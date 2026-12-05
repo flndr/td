@@ -337,7 +337,6 @@ function building(g: G, x: number, y: number, w: number, h: number, o: RoofOpts 
       g.fillStyle = rgba('#5d78b0', 0.07 + rnd() * 0.06); g.fill();
     }
   }
-  // tile-grid hint: faint lighter inner frame per tile so build spots read without a hard grid
   g.restore();
   // parapet inner shadow and outer lit rim
   rr(g, x + m, y + m, w - m * 2, h - m * 2, 0.012);
@@ -655,10 +654,13 @@ function mgNest(g: G, a: number, col: string, fire: boolean) {
       const ang = back + 0.55 + t * (TAU - 1.1);
       const bx = Math.cos(ang) * R, by = Math.sin(ang) * R;
       g.save(); g.translate(bx, by); g.rotate(ang + Math.PI / 2);
-      const L = bw * (0.92 + rnd() * 0.12), W = 0.085;
-      solid(g, () => { g.beginPath(); g.ellipse(0, 0, L / 2, W / 2, 0, 0, TAU); }, { top: '#a4a698', mid: '#62655a', bot: '#24261f', shadow: 0.025, ext: 0.06, bevel: 0.008 });
-      g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.005;
-      g.beginPath(); g.moveTo(-L * 0.3, 0); g.lineTo(L * 0.3, 0); g.stroke();
+      const L = bw * (1.12 + rnd() * 0.1), W = 0.095;
+      g.rotate((rnd() - 0.5) * 0.12);
+      solid(g, () => rr(g, -L / 2, -W / 2, L, W, 0.034), { top: '#a4a698', mid: '#62655a', bot: '#24261f', shadow: 0.025, ext: 0.07, bevel: 0.01 });
+      // tied ends and a seam crease
+      g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 0.006;
+      g.beginPath(); g.moveTo(-L / 2 + 0.018, -W * 0.3); g.lineTo(-L / 2 + 0.018, W * 0.3); g.moveTo(L / 2 - 0.018, -W * 0.3); g.lineTo(L / 2 - 0.018, W * 0.3); g.stroke();
+      g.strokeStyle = 'rgba(255,255,240,0.12)'; g.beginPath(); g.moveTo(-L * 0.3, -W * 0.18); g.lineTo(L * 0.3, -W * 0.18); g.stroke();
       g.restore();
     }
   }
@@ -1077,6 +1079,20 @@ export function paintBoss(g: G, x: number, y: number, S: number, ang = 0, hp = 0
   g.beginPath(); g.moveTo(0.38, -0.3); g.lineTo(0.38, 0.3); g.moveTo(-0.42, -0.3); g.lineTo(-0.42, 0.3); g.stroke();
   // engine deck grilles glowing hot at the back
   for (let k = 0; k < 5; k++) { g.fillStyle = rgba('#FF6A2A', 0.55 - k * 0.07); g.fillRect(-0.58, -0.2 + k * 0.085, 0.13, 0.03); }
+  // ember heat bleeding through the armour from the engine, molten seams
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = rad(g, -0.5, 0, 0, 0.6, [[0, 'rgba(255,90,40,0.35)'], [1, 'rgba(255,40,20,0)']]); g.fillRect(-0.7, -0.4, 1.4, 0.8);
+  const sr = mulberry32(44);
+  g.lineWidth = 0.008;
+  for (let k = 0; k < 7; k++) {
+    let x = -0.5 + sr() * 0.9, y = (sr() - 0.5) * 0.5;
+    g.beginPath(); g.moveTo(x, y);
+    for (let q = 0; q < 4; q++) { x += (sr() - 0.3) * 0.08; y += (sr() - 0.5) * 0.08; g.lineTo(x, y); }
+    g.strokeStyle = rgba('#FF7A3A', 0.25 + sr() * 0.3); g.stroke();
+  }
+  g.globalCompositeOperation = 'source-over';
+  // side skirts' bolts
+  for (let k = -0.5; k <= 0.45; k += 0.19) for (const yy of [-0.27, 0.27]) { circ(g, k, yy, 0.013); g.fillStyle = '#5a2016'; g.fill(); }
   g.restore();
   g.save(); g.shadowColor = EDGE; g.shadowBlur = 0.14 * px; hull(); g.strokeStyle = EDGE; g.lineWidth = 0.03; g.stroke(); g.restore();
   hull(); g.strokeStyle = rgba(HOT, 0.8); g.lineWidth = 0.01; g.stroke();
@@ -1084,7 +1100,7 @@ export function paintBoss(g: G, x: number, y: number, S: number, ang = 0, hp = 0
   g.save(); g.translate(0.02, 0);
   const tur = () => { g.beginPath(); g.moveTo(-0.28, -0.2); g.lineTo(0.08, -0.25); g.quadraticCurveTo(0.28, -0.22, 0.3, -0.06); g.lineTo(0.3, 0.06); g.quadraticCurveTo(0.28, 0.22, 0.08, 0.25); g.lineTo(-0.28, 0.2); g.quadraticCurveTo(-0.4, 0, -0.28, -0.2); g.closePath(); };
   // barrel
-  const brl = () => rr(g, 0.2, -0.05, 0.9, 0.1, 0.03);
+  const brl = () => rr(g, 0.2, -0.055, 0.9, 0.11, 0.03);
   g.save(); g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 0.08 * px; g.shadowOffsetY = 0.08 * px; brl(); g.fillStyle = '#050102'; g.fill(); g.restore();
   brl(); g.fillStyle = lin(g, 0, -0.04, 0, 0.04, [[0, '#4a1a14'], [0.5, '#1e0808'], [1, '#0a0203']]); g.fill();
   g.save(); g.shadowColor = EDGE; g.shadowBlur = 0.08 * px; brl(); g.strokeStyle = rgba(EDGE, 0.9); g.lineWidth = 0.016; g.stroke(); g.restore();
@@ -1102,6 +1118,10 @@ export function paintBoss(g: G, x: number, y: number, S: number, ang = 0, hp = 0
   circ(g, -0.12, 0.09, 0.05); g.fillStyle = '#160505'; g.fill(); g.strokeStyle = rgba(EDGE, 0.5); g.lineWidth = 0.008; g.stroke();
   g.fillStyle = rad(g, 0.08, 0, 0, 0.09, [[0, '#fff0e0'], [0.4, '#FF9A50'], [1, 'rgba(255,60,30,0)']]);
   circ(g, 0.08, 0, 0.09); g.fill();
+  // commander's machine gun and whip antenna
+  g.strokeStyle = '#0a0203'; g.lineWidth = 0.025; g.beginPath(); g.moveTo(-0.12, -0.07); g.lineTo(0.08, -0.17); g.stroke();
+  g.strokeStyle = rgba(EDGE, 0.8); g.lineWidth = 0.008; g.stroke();
+  g.strokeStyle = rgba(HOT, 0.5); g.lineWidth = 0.006; g.beginPath(); g.moveTo(-0.24, 0.15); g.lineTo(-0.62, 0.32); g.stroke();
   g.restore();
   g.restore();
   // health arc
@@ -1196,8 +1216,6 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
     for (const d of [23.95 + 3.2, 8.2]) {
       const p = at(P, d, 0);
       q.save(); q.translate(p.x, p.y); q.rotate(Math.atan2(p.hy, p.hx));
-      q.fillStyle = 'rgba(0,0,0,0)';
-      q.clearRect(-0.22, -0.5, 0.44, 1);
       q.fillStyle = '#0e121b'; q.fillRect(-0.24, -0.5, 0.48, 1);
       q.beginPath(); q.rect(-0.24, -0.5, 0.48, 1); fillNoise(q, 202, 0.7, 0.16, 0.5, 1);
       for (let k = -4; k <= 4; k++) { q.fillStyle = 'rgba(228,235,248,0.7)'; q.fillRect(-0.2, k * 0.105 - 0.035, 0.4, 0.07); }
@@ -1294,11 +1312,6 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   circ(g, 3.5, 6.5, 0.42); g.strokeStyle = '#3a4252'; g.lineWidth = 0.03; g.stroke();
   bench(g, 2.6, 7.62, 0); bench(g, 4.3, 7.62, 0);
   for (const [x, y] of [[2.35, 6.9], [4.75, 6.75], [3.0, 7.75]] as [number, number][]) { circ(g, x, y, 0.03); g.fillStyle = '#4a5468'; g.fill(); led(g, x, y, 0.016, LAMP_HOT, 4); }
-  // plaza: fountain basin and planters
-  {
-    const fx0 = 6.0, fy0 = 7.55;
-    void fx0; void fy0;
-  }
   // bus bay along col 0, rows 5-8
   bus(g, 0.45, 6.75, Math.PI / 2);
   // bus shelter
@@ -1308,10 +1321,8 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   g.restore();
   pool(g, 0.42, 5.4, 0.35, WINDOW, 0.18);
   // parking lot bays + cars (bays are tile-aligned, half a tile wide)
-  g.save();
   bays(g, 0.25, 9.18, 15, 0.5, 0.78, 1);
   bays(g, 0.25, 10.82, 15, 0.5, 0.78, -1);
-  g.restore();
   bays(g, 0.25, 11.82, 7, 0.5, 0.75, -1);
   // cars in the bays not used by towers
   {
@@ -1326,7 +1337,6 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
     }
   }
   // right kerbside bays
-  bays(g, 9.15, 8.3, 1, 0.85, 0.0, 1);
   for (let k = 0; k < 7; k++) { g.strokeStyle = 'rgba(215,225,245,0.5)'; g.lineWidth = 0.018; g.beginPath(); g.moveTo(9.2, 8.3 + k * 0.5); g.lineTo(9.95, 8.3 + k * 0.5); g.stroke(); }
   car(g, 9.56, 8.55, Math.PI, '#3a4152'); car(g, 9.56, 9.55, 0, '#1d3a44', 1); car(g, 9.56, 10.05, Math.PI, '#53607a'); car(g, 9.56, 11.05, 0, '#2a3550');
   // bottom-left roof
@@ -1334,7 +1344,6 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   // trees: park, plaza planters, kerbs
   tree(g, 2.55, 6.55, 0.3, 11); tree(g, 4.45, 6.55, 0.28, 12); tree(g, 2.5, 7.25, 0.22, 13); tree(g, 4.5, 7.3, 0.24, 14); tree(g, 3.55, 7.45, 0.2, 15);
   tree(g, 7.4, 7.55, 0.2, 16); tree(g, 0.45, 8.6, 0.25, 17); tree(g, 2.6, 12.4, 0.2, 18); tree(g, 6.6, 12.35, 0.2, 19);
-  tree(g, 9.5, 12.0, 0.0001, 20);
 
   // ---- 4. the underpass: a highway overpass crossing the entrance at the top-left
   const deck = () => { g.beginPath(); g.moveTo(-0.3, 1.15); g.lineTo(2.6, -0.35); };
@@ -1444,8 +1453,7 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   // ---- 8. ground effects on the street: toxin pool, frost, scorch
   if (o.fx !== false) {
     // frost slick from the cryo sprayers
-    for (const [c, r, d] of [[6, 3, 9.8], [5, 10, 33.8]] as [number, number, number][]) {
-      void c; void r;
+    for (const d of [9.8, 33.8]) {
       const p = at(P, d, 0);
       g.save(); g.globalCompositeOperation = 'lighter';
       pool(g, p.x, p.y, 0.75, ROLE_COLOR.snare, 0.28, 1.2, 0.8);
@@ -1805,7 +1813,7 @@ export function paintTowerPortrait(role: Role, g: G, size = 320) {
 }
 
 export function paintBossPortrait(g: G, size = 320) {
-  const S = size * 0.36;
+  const S = size * 0.34;
   g.save();
   g.setTransform(S, 0, 0, S, size / 2, size / 2);
   // a stretch of wet street under it
@@ -1822,11 +1830,11 @@ export function paintBossPortrait(g: G, size = 320) {
   pool(g, -0.9, -0.9, 1.4, LAMP, 0.14);
   // embers trailing behind it
   const es: Enemy[] = [];
-  for (let k = 0; k < 7; k++) es.push({ t: k % 3 ? 'mite' : 'drone', x: -1.15 - k * 0.22 - rnd() * 0.1, y: (rnd() - 0.5) * 0.85, hx: 1, hy: 0, hp: 1 });
+  for (const [x, y, t] of [[-1.12, -0.3, 'mite'], [-1.3, 0.05, 'drone'], [-1.1, 0.33, 'mite'], [-1.36, -0.42, 'spark'], [-1.38, 0.42, 'spark']] as [number, number, EType][]) es.push({ t, x, y, hx: 1, hy: 0, hp: 1 });
   g.save(); g.globalCompositeOperation = 'lighter'; for (const e of es) enemyHalo(g, e); g.restore();
   for (const e of es) enemyBody(g, e);
   g.setTransform(1, 0, 0, 1, 0, 0);
-  paintBoss(g, size / 2 - S * 0.12, size / 2, S, 0, 0.64);
+  paintBoss(g, size / 2 - S * 0.25, size / 2, S, 0, 0.64);
   const vg = g.createRadialGradient(size / 2, size / 2, size * 0.3, size / 2, size / 2, size * 0.75);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,8,0.6)');
   g.fillStyle = vg; g.fillRect(0, 0, size, size);

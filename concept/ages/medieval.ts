@@ -293,7 +293,7 @@ function paintLane(s: Scene, seed: number): Puddle[] {
       g.restore();
     }
   }
-  // central drain channel: a narrow strip of grey slabs with a dark trickle
+  // central drain: a shallow dished gutter of narrow setts with a wet trickle and the odd iron grate
   {
     const line = (o: number) => {
       g.beginPath();
@@ -302,19 +302,24 @@ function paintLane(s: Scene, seed: number): Puddle[] {
         if (i) g.lineTo(x, y); else g.moveTo(x, y);
       }
     };
-    line(0); g.strokeStyle = 'rgba(16,16,22,0.85)'; g.lineWidth = 0.11; g.stroke();
-    // slab joints
-    for (let d = 0.1; d < path.len; d += 0.21) {
+    line(0); g.strokeStyle = 'rgba(16,16,22,0.8)'; g.lineWidth = 0.13; g.stroke();
+    for (let d = 0.1; d < path.len; d += 0.075) {
       path.at(d, 0, pt);
       const a = Math.atan2(pt.hy, pt.hx);
       g.save(); g.translate(pt.x, pt.y); g.rotate(a);
-      g.fillStyle = shade('#7b7f88', 0.8 + rnd() * 0.3);
-      rr(g, -0.095, -0.045, 0.18, 0.09, 0.015); g.fill();
-      g.fillStyle = 'rgba(10,10,16,0.9)';
-      g.fillRect(-0.095, -0.012, 0.18, 0.024);
+      for (const o of [-0.035, 0.035]) { g.fillStyle = shade('#7c7f86', 0.6 + rnd() * 0.3); rr(g, -0.03, o - 0.025, 0.062, 0.05, 0.012); g.fill(); }
       g.restore();
     }
-    line(0); g.strokeStyle = 'rgba(40,50,70,0.6)'; g.lineWidth = 0.014; g.stroke();
+    line(0); g.strokeStyle = 'rgba(8,10,16,0.75)'; g.lineWidth = 0.022; g.stroke();
+    for (let d = 3; d < path.len - 2; d += 4.3) {
+      path.at(d, 0, pt);
+      const a = Math.atan2(pt.hy, pt.hx);
+      g.save(); g.translate(pt.x, pt.y); g.rotate(a);
+      rr(g, -0.09, -0.07, 0.18, 0.14, 0.015); g.fillStyle = '#26282e'; g.fill();
+      for (let k = -3; k <= 3; k++) { g.fillStyle = '#050608'; g.fillRect(k * 0.022 - 0.006, -0.055, 0.012, 0.11); }
+      rr(g, -0.09, -0.07, 0.18, 0.14, 0.015); g.strokeStyle = 'rgba(160,170,190,0.4)'; g.lineWidth = 0.01; g.stroke();
+      g.restore();
+    }
   }
   // kerb stones along both edges
   for (const side of [-1, 1]) {
@@ -1005,8 +1010,10 @@ function towerMarksman(g: G, aim: number, col: string) {
   const bow = () => { g.beginPath(); g.moveTo(0.02, -0.5); g.quadraticCurveTo(0.08, -0.48, 0.12, -0.36); g.quadraticCurveTo(0.26, -0.1, 0.24, 0); g.quadraticCurveTo(0.26, 0.1, 0.12, 0.36); g.quadraticCurveTo(0.08, 0.48, 0.02, 0.5); };
   g.save(); g.rotate(-aim); g.translate(0.12, 0.2); g.rotate(aim); bow(); g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 0.05; g.stroke(); g.restore();
   bow(); g.strokeStyle = IRON_D; g.lineWidth = 0.06; g.stroke();
-  bow(); g.strokeStyle = '#8f98ac'; g.lineWidth = 0.036; g.stroke();
-  g.save(); g.translate(-0.008, -0.008); bow(); g.strokeStyle = rgba(MOON, 0.8); g.lineWidth = 0.012; g.stroke(); g.restore();
+  bow(); g.strokeStyle = '#a4aec4'; g.lineWidth = 0.038; g.stroke();
+  g.save(); g.translate(-0.008, -0.008); bow(); g.strokeStyle = rgba(MOON, 0.85); g.lineWidth = 0.014; g.stroke(); g.restore();
+  // role-colour painted bow tips (nocks)
+  for (const sg of [-1, 1]) { circ(g, 0.025, sg * 0.49, 0.03); g.fillStyle = col; glowFill(g, col, 0.1); circ(g, 0.025, sg * 0.49, 0.014); g.fillStyle = '#e8fff8'; g.fill(); }
   // string, drawn
   g.beginPath(); g.moveTo(0.02, -0.5); g.lineTo(-0.16, 0); g.lineTo(0.02, 0.5); g.strokeStyle = 'rgba(220,235,245,0.8)'; g.lineWidth = 0.008; g.stroke();
   // long bolt with glowing mint head
@@ -1035,7 +1042,9 @@ function stoneRingSquare(g: G, S: number, seed: number) {
       rr(g, x, y, mw, mh, 0.008); g.fill();
     }
   }
-  rr(g, -S + 0.07, -S + 0.07, S * 2 - 0.14, S * 2 - 0.14, 0.01); g.fillStyle = '#2b2622'; g.fill();
+  const fl = () => rr(g, -S + 0.07, -S + 0.07, S * 2 - 0.14, S * 2 - 0.14, 0.01);
+  planks(g, fl, -S, -S, S, S, 0.055, 0, seed, '#7a6a5c');
+  fl(); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.02; g.stroke();
 }
 
 function towerRally(g: G, t: number, col: string) {
@@ -1241,7 +1250,7 @@ export function paintBoss(g: G, x: number, y: number, ang = 0, hp = 0.64, scale 
   g.save();
   g.translate(x, y); g.scale(scale, scale);
   // ember light on the ground
-  g.save(); g.globalCompositeOperation = 'lighter'; radial(g, 0, 0, 1.4, '#ff3a1a', 0.5); g.restore();
+  g.save(); g.globalCompositeOperation = 'lighter'; radial(g, 0, 0, 1.3, '#ff3a1a', 0.35); g.restore();
   const L = 0.56, W = 0.42;  // base half length (along travel) / half width
   const PL = 0.27, PW = 0.22; // platform half sizes
   // long shadow from its height (in world space: bottom-right)
@@ -1281,7 +1290,7 @@ export function paintBoss(g: G, x: number, y: number, ang = 0, hp = 0.64, scale 
     const wa = nrm + ang; // world facing
     const lit = 0.5 + 0.5 * Math.cos(wa + Math.PI * 0.75);
     poly(g, p);
-    g.fillStyle = mix('#0e0605', '#6a4030', lit); g.fill();
+    g.fillStyle = mix('#0b0504', '#4a2a20', lit); g.fill();
     // stitched hide panels
     g.save(); poly(g, p); g.clip();
     for (let i = 0; i < 6; i++) {
@@ -1328,6 +1337,15 @@ export function paintBoss(g: G, x: number, y: number, ang = 0, hp = 0.64, scale 
     g.fillStyle = '#2a1410'; g.fillRect(mx, s * PW - 0.025, 0.05, 0.05);
   }
   plat(); glowStroke(g, col, 0.018, 0.1);
+  // the swarm mans it: a few embers crowding the fighting platform
+  for (const [ex, ey, er] of [[-0.12, -0.08, 0.05], [0.05, 0.1, 0.045], [0.14, -0.06, 0.05], [-0.04, 0.02, 0.04], [-0.17, 0.11, 0.04]] as [number, number, number][]) {
+    g.save(); g.globalCompositeOperation = 'lighter'; radial(g, ex, ey, er * 3, '#ff5a1a', 0.5); g.restore();
+    circ(g, ex + 0.008, ey + 0.012, er); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill();
+    circ(g, ex, ey, er);
+    const eg = g.createRadialGradient(ex - er * 0.3, ey - er * 0.3, 0, ex, ey, er);
+    eg.addColorStop(0, '#fff0dc'); eg.addColorStop(0.4, '#ffb070'); eg.addColorStop(1, '#e0401a');
+    g.fillStyle = eg; g.fill();
+  }
   // folded drawbridge ramp at the front (direction of travel)
   const ramp = () => rr(g, L - 0.01, -0.24, 0.14, 0.48, 0.02);
   ramp(); g.fillStyle = '#1e0e0a'; g.fill();
@@ -1536,7 +1554,7 @@ export function paintBoard(canvas: HTMLCanvasElement) {
   roundTower(g, kx + 1.12, ky + 0.35, 0.5, 62, false);
 
   // ---------- light map ----------
-  const { c: Lc, L } = newLightMap(W, H, S, 0, 0, '#3b4252');
+  const { c: Lc, L } = newLightMap(W, H, S, 0, 0, '#3a4358');
   // moon: cold wash, brighter top-left
   {
     const gr = L.createLinearGradient(0, 0, COLS, ROWS);
@@ -1560,7 +1578,7 @@ export function paintBoard(canvas: HTMLCanvasElement) {
   addLight(L, { x: kx, y: ky - 0.2, r: 2.4, col: '#ff9a40', a: 0.7 });
   addLight(L, { x: kx, y: ky - 0.1, r: 1.0, col: '#ffcf8a', a: 0.8 });
   // tower role pools
-  for (const [role, c, r] of BOARD_TOWERS) addLight(L, { x: c + 0.5, y: r + 0.5, r: 1.3, col: ROLE_COLOR[role], a: 0.5 });
+  for (const [role, c, r] of BOARD_TOWERS) addLight(L, { x: c + 0.5, y: r + 0.5, r: 1.35, col: ROLE_COLOR[role], a: 0.62 });
   // swarm ember light on the cobbles
   const bossD = 17.2;
   const ens = enemiesOnLane(path, rnd, bossD);
@@ -1809,7 +1827,7 @@ export function paintBossPortrait(canvas: HTMLCanvasElement) {
   // a few embers trailing behind it
   const rnd = mulberry32(3);
   const ens: Enemy[] = [];
-  for (let i = 0; i < 9; i++) { const t: EType = i % 3 ? 'mite' : 'swarmling'; ens.push({ x: -1.0 - rnd() * 0.3 + (i % 3) * 0.1, y: (rnd() - 0.5) * 0.6, hx: 1, hy: 0, type: t, r: E_R[t] }); }
+  for (let i = 0; i < 6; i++) { const t: EType = i % 3 ? 'mite' : 'swarmling'; ens.push({ x: -0.95 - i * 0.12 - rnd() * 0.05, y: (i % 2 ? 0.22 : -0.2) + (rnd() - 0.5) * 0.1, hx: 1, hy: 0, type: t, r: E_R[t] }); }
   g.save(); g.globalCompositeOperation = 'lighter'; for (const e of ens) emberHalo(g, e); g.restore();
   for (const e of ens) emberBody(g, e);
   paintBoss(g, 0.05, 0, 0, 0.64);

@@ -211,18 +211,14 @@ function gatling(g: G, col: string, aim: number, fire: boolean) {
   wheel(g, -0.03, -0.29, 0.3, 0.07, -1);
   wheel(g, -0.03, 0.29, 0.3, 0.07, 1);
   // curved gun shield with an enamel stripe
-  const shield = () => { g.beginPath(); g.arc(-0.42, 0, 0.53, -0.47, 0.47); g.arc(-0.42, 0, 0.47, 0.47, -0.47, true); g.closePath(); };
-  body(g, shield, { mat: IRON, h: 0.12, ext: 0.25, cx: 0.08, bevel: 0.01 });
-  g.save(); g.beginPath(); g.arc(-0.42, 0, 0.5, -0.44, 0.44); g.strokeStyle = rgba(col, 0.9); g.lineWidth = 0.014; g.shadowColor = col; g.shadowBlur = 0.08 * PX; g.stroke(); g.restore();
-  for (const a of [-0.36, -0.18, 0.18, 0.36]) rivet(g, -0.42 + Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.01);
+  const shield = () => { g.beginPath(); g.arc(-0.42, 0, 0.55, -0.55, 0.55); g.arc(-0.42, 0, 0.47, 0.55, -0.55, true); g.closePath(); };
+  body(g, shield, { mat: enamel(col), h: 0.12, ext: 0.25, cx: 0.08, bevel: 0.01, edge: col, edgeW: 0.014, glow: 0.12 });
+  for (const a of [-0.45, -0.25, 0.25, 0.45]) rivet(g, -0.42 + Math.cos(a) * 0.51, Math.sin(a) * 0.51, 0.011);
   // breech casing
   body(g, () => rrect(g, -0.21, -0.1, 0.27, 0.2, 0.04), { mat: BRASS, h: 0.09, ext: 0.16, cx: -0.08 });
   // six-barrel cluster: three tubes visible from above, two clamp bands, muzzle collar
-  cylX(g, 0.03, 0.58, 0.078, ['#8a9aa6', '#2a333c', '#07090b'], 0.09, 0.03);
-  for (const y of [-0.05, 0, 0.05]) {
-    g.beginPath(); g.moveTo(0.06, y + 0.021); g.lineTo(0.56, y + 0.021); g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.008; g.stroke();
-    g.beginPath(); g.moveTo(0.06, y - 0.008); g.lineTo(0.56, y - 0.008); g.strokeStyle = 'rgba(210,230,240,0.28)'; g.lineWidth = 0.006; g.stroke();
-  }
+  rrect(g, 0.03, -0.075, 0.55, 0.15, 0.02); g.fillStyle = '#05070a'; g.fill();
+  for (const y of [-0.052, 0.052, 0]) { g.save(); g.translate(0, y); cylX(g, 0.03, 0.6, y === 0 ? 0.026 : 0.022, ['#c0d0da', '#3a4650', '#07090b'], 0.09, 0.012); g.restore(); }
   for (const x of [0.2, 0.42]) body(g, () => rrect(g, x, -0.088, 0.035, 0.176, 0.012), { mat: BRASS, h: 0.02, ext: 0.09, cx: x, bevel: 0.006 });
   body(g, () => rrect(g, 0.55, -0.085, 0.04, 0.17, 0.015), { mat: BRASS, h: 0.02, ext: 0.09, cx: 0.57, bevel: 0.006 });
   for (const y of [-0.05, 0, 0.05]) lens(g, 0.6, y, 0.016, col, fire ? 1 : 0.5);
@@ -357,75 +353,75 @@ function barbed(g: G, col: string, seed: number) {
 }
 
 function factory(g: G, col: string, fire: boolean) {
-  // brick block with a saw-tooth roof; the north-light skylights glow gold from the works inside
-  const x0 = -0.4, y0 = -0.3, w = 0.74, h = 0.66;
+  // brick block with a two-bay saw-tooth roof; the north-light glazing glows gold from the works inside
+  const x0 = -0.4, y0 = -0.32, w = 0.76, h = 0.68;
   const block = () => rrect(g, x0, y0, w, h, 0.03);
-  body(g, block, { mat: BRICK, h: 0.18, ext: 0.45, edge: col, edgeW: 0.016, glow: 0.1, bevel: 0.016 });
-  // parapet brick courses
+  body(g, block, { mat: BRICK, h: 0.2, ext: 0.45, edge: col, edgeW: 0.018, glow: 0.12, bevel: 0.016 });
   g.save(); block(); g.clip();
   g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.005;
-  for (let x = x0; x < x0 + w; x += 0.045) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + 0.035); g.moveTo(x + 0.022, y0 + h - 0.035); g.lineTo(x + 0.022, y0 + h); g.stroke(); }
+  for (let x = x0; x < x0 + w; x += 0.045) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + 0.04); g.moveTo(x + 0.022, y0 + h - 0.04); g.lineTo(x + 0.022, y0 + h); g.stroke(); }
   g.restore();
-  const teeth = 3, tw = (h - 0.08) / teeth;
+  const teeth = 2, tw = (h - 0.09) / teeth;
   for (let t = 0; t < teeth; t++) {
-    const ty = y0 + 0.04 + t * tw;
-    const slope = () => rrect(g, x0 + 0.04, ty, w - 0.08, tw, 0.005);
+    const ty = y0 + 0.045 + t * tw;
     const gr = g.createLinearGradient(0, ty + tw, 0, ty);
-    gr.addColorStop(0, '#0e1214'); gr.addColorStop(0.75, '#3a4448'); gr.addColorStop(1, '#5a666a');
-    slope(); g.fillStyle = gr; g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 0.004;
-    for (let x = x0 + 0.08; x < x0 + w - 0.05; x += 0.06) { g.beginPath(); g.moveTo(x, ty + 0.01); g.lineTo(x, ty + tw - 0.035); g.stroke(); }
+    gr.addColorStop(0, '#161c1e'); gr.addColorStop(0.7, '#56626a'); gr.addColorStop(1, '#7e8a90');
+    g.fillStyle = gr; g.fillRect(x0 + 0.045, ty, w - 0.09, tw - 0.09);
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.005;
+    for (let x = x0 + 0.09; x < x0 + w - 0.05; x += 0.055) { g.beginPath(); g.moveTo(x, ty + 0.01); g.lineTo(x, ty + tw - 0.1); g.stroke(); }
     // skylight glass on the steep face
-    const sy = ty + tw - 0.04;
-    g.save(); g.shadowColor = col; g.shadowBlur = 0.1 * PX;
-    const sg = g.createLinearGradient(0, sy, 0, sy + 0.04);
-    sg.addColorStop(0, mix(col, '#ffffff', 0.55)); sg.addColorStop(1, mix(col, '#5a3000', 0.35));
-    g.fillStyle = sg; g.fillRect(x0 + 0.05, sy, w - 0.1, 0.034); g.restore();
-    g.fillStyle = 'rgba(20,14,4,0.9)';
-    for (let x = x0 + 0.05; x < x0 + w - 0.05; x += 0.052) g.fillRect(x, sy, 0.01, 0.034);
-    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x0 + 0.04, sy + 0.034, w - 0.08, 0.008);
+    const sy = ty + tw - 0.09, sh = 0.075;
+    g.save(); g.shadowColor = col; g.shadowBlur = 0.14 * PX;
+    const sg = g.createLinearGradient(0, sy, 0, sy + sh);
+    sg.addColorStop(0, mix(col, '#ffffff', 0.6)); sg.addColorStop(1, mix(col, '#7a3a00', 0.3));
+    g.fillStyle = sg; g.fillRect(x0 + 0.05, sy, w - 0.1, sh); g.restore();
+    g.fillStyle = 'rgba(30,18,4,0.9)';
+    for (let x = x0 + 0.05; x < x0 + w - 0.05; x += 0.06) g.fillRect(x, sy, 0.012, sh);
+    g.fillRect(x0 + 0.05, sy + sh * 0.5 - 0.005, w - 0.1, 0.01);
+    g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x0 + 0.045, sy + sh, w - 0.09, 0.015);
   }
-  glowAt(g, x0 + w / 2, 0, 0.5, col, 0.25);
+  glowAt(g, x0 + w / 2, 0.05, 0.5, col, 0.25);
   // turning gear bolted to the gable wall
-  const gx = -0.36, gy = 0.3;
-  dropShadow(g, () => gearPath(g, gx, gy, 0.17, 12, 0.035, 0.1), 0.12);
-  const gg = () => gearPath(g, gx, gy, 0.17, 12, 0.035, 0.1);
-  body(g, gg, { mat: BRASS, h: 0, ext: 0.17, cx: gx, cy: gy, edge: col, edgeW: 0.012, glow: 0.1 });
-  circ(g, gx, gy, 0.1); g.strokeStyle = 'rgba(30,20,5,0.9)'; g.lineWidth = 0.02; g.stroke();
-  for (let k = 0; k < 5; k++) { const a = 0.4 + (k * TAU) / 5; g.save(); g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + Math.cos(a) * 0.1, gy + Math.sin(a) * 0.1); g.strokeStyle = 'rgba(30,20,5,0.9)'; g.lineWidth = 0.026; g.stroke(); g.restore(); }
-  sphere(g, gx, gy, 0.04, BRASS);
-  // smokestack: round brick chimney top
-  const cx = 0.28, cy = -0.26;
-  body(g, () => circ(g, cx, cy, 0.12), { mat: BRICK, h: 0.42, ext: 0.12, cx, cy, bevel: 0.012 });
-  circ(g, cx, cy, 0.105); g.strokeStyle = '#1a1c1e'; g.lineWidth = 0.022; g.stroke(); // iron band
-  circ(g, cx, cy, 0.068); g.fillStyle = '#050403'; g.fill();
-  glowAt(g, cx, cy, 0.09, '#ffb040', 0.6);
+  const gx = -0.36, gy = 0.32;
+  const gg = () => gearPath(g, gx, gy, 0.18, 12, 0.04, 0.1);
+  dropShadow(g, gg, 0.12);
+  body(g, gg, { mat: BRASS, h: 0, ext: 0.18, cx: gx, cy: gy, edge: col, edgeW: 0.012, glow: 0.1 });
+  circ(g, gx, gy, 0.1); g.strokeStyle = 'rgba(30,20,5,0.9)'; g.lineWidth = 0.022; g.stroke();
+  for (let k = 0; k < 5; k++) { const a = 0.4 + (k * TAU) / 5; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + Math.cos(a) * 0.1, gy + Math.sin(a) * 0.1); g.strokeStyle = 'rgba(30,20,5,0.9)'; g.lineWidth = 0.028; g.stroke(); }
+  sphere(g, gx, gy, 0.045, BRASS);
+  // smokestack: round brick chimney top with a smoke puff
+  const cx = 0.3, cy = -0.28;
+  body(g, () => circ(g, cx, cy, 0.13), { mat: BRICK, h: 0.45, ext: 0.13, cx, cy, bevel: 0.012 });
+  circ(g, cx, cy, 0.112); g.strokeStyle = '#1a1c1e'; g.lineWidth = 0.024; g.stroke();
+  circ(g, cx, cy, 0.072); g.fillStyle = '#050403'; g.fill();
+  glowAt(g, cx, cy, 0.1, '#ffb040', 0.6);
+  for (let k = 0; k < 6; k++) smokePuff(g, cx + 0.06 + k * 0.06, cy + 0.02 + k * 0.03, 0.06 + k * 0.025, 0.35 - k * 0.045, '#8a9494');
   if (fire) {
-    // a coin rises from the works
-    g.save(); g.translate(0.02, -0.02);
+    g.save(); g.translate(0.05, 0.0);
     g.shadowColor = col; g.shadowBlur = 0.2 * PX;
     circ(g, 0, 0, 0.085); g.fillStyle = col; g.fill(); g.shadowBlur = 0;
     circ(g, 0, 0, 0.06); g.strokeStyle = mix(col, '#7a4a00', 0.5); g.lineWidth = 0.012; g.stroke();
     g.fillStyle = '#fff6d0'; g.fillRect(-0.012, -0.035, 0.024, 0.07);
     g.restore();
-    glowAt(g, 0.02, -0.02, 0.3, col, 0.6);
+    glowAt(g, 0.05, 0, 0.3, col, 0.6);
   }
 }
 
 function sharpshooter(g: G, col: string, aim: number, fire: boolean) {
+  g.save(); g.rotate(Math.PI / 4); aim -= Math.PI / 4;
   // lattice watchtower: splayed legs and braces below the platform cast a long shadow
   const legs = () => {
     g.beginPath();
-    for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { g.moveTo(sx * 0.2, sy * 0.2); g.lineTo(sx * 0.42, sy * 0.42); }
-    g.moveTo(0.42, 0.42); g.lineTo(-0.42, 0.42); g.lineTo(-0.42, -0.42); g.lineTo(0.42, -0.42); g.closePath();
-    g.moveTo(0.42, 0.42); g.lineTo(-0.2, 0.2); g.moveTo(-0.42, 0.42); g.lineTo(0.2, 0.2);
-    g.moveTo(-0.42, -0.42); g.lineTo(-0.2, 0.2); g.moveTo(0.42, -0.42); g.lineTo(0.2, 0.2);
+    for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { g.moveTo(sx * 0.2, sy * 0.2); g.lineTo(sx * 0.33, sy * 0.33); }
+    g.moveTo(0.33, 0.33); g.lineTo(-0.33, 0.33); g.lineTo(-0.33, -0.33); g.lineTo(0.33, -0.33); g.closePath();
+    g.moveTo(0.33, 0.33); g.lineTo(-0.2, 0.2); g.moveTo(-0.33, 0.33); g.lineTo(0.2, 0.2);
+    g.moveTo(-0.33, -0.33); g.lineTo(-0.2, 0.2); g.moveTo(0.33, -0.33); g.lineTo(0.2, 0.2);
   };
   g.save(); g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 0.12 * PX; g.shadowOffsetX = 0.3 * PX; g.shadowOffsetY = 0.45 * PX;
   legs(); g.strokeStyle = '#000'; g.lineWidth = 0.035; g.stroke(); g.restore();
   legs(); g.strokeStyle = '#2a3036'; g.lineWidth = 0.03; g.stroke();
   legs(); g.strokeStyle = 'rgba(160,175,185,0.25)'; g.lineWidth = 0.01; g.stroke();
-  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { body(g, () => rrect(g, sx * 0.42 - 0.035, sy * 0.42 - 0.035, 0.07, 0.07, 0.01), { mat: IRON, h: 0.02, ext: 0.05, cx: sx * 0.42, cy: sy * 0.42, bevel: 0.008 }); }
+  for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) { body(g, () => rrect(g, sx * 0.33 - 0.035, sy * 0.33 - 0.035, 0.07, 0.07, 0.01), { mat: IRON, h: 0.02, ext: 0.05, cx: sx * 0.33, cy: sy * 0.33, bevel: 0.008 }); }
   // timber platform with railing
   const plat = () => rrect(g, -0.25, -0.25, 0.5, 0.5, 0.02);
   dropShadow(g, plat, 0.35, 0.65);
@@ -462,6 +458,7 @@ function sharpshooter(g: G, col: string, aim: number, fire: boolean) {
   // bipod
   g.beginPath(); g.moveTo(0.42, 0); g.lineTo(0.38, -0.11); g.moveTo(0.42, 0); g.lineTo(0.38, 0.11); g.strokeStyle = '#1a1f24'; g.lineWidth = 0.016; g.stroke();
   if (fire) glowAt(g, 0.88, 0, 0.22, col, 1);
+  g.restore();
   g.restore();
 }
 

@@ -314,7 +314,7 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
       const n2 = tex[i * 3], patch = tex[i * 3 + 1], n3 = tex[i * 3 + 2];
       // moss: deep green to blue-green, darker in hollows, brighter tips
       const m = Math.min(1, Math.max(0, (patch - 0.35) * 2.2));
-      let r = 30 + 12 * m, gg = 54 + 8 * m, b = 44 + 14 * m;
+      let r = 30 + 10 * m, gg = 58 + 8 * m, b = 40 + 16 * m;
       const tip = Math.max(0, n3 - 0.55) * 2.2 * (0.4 + n2);
       r += tip * 16; gg += tip * 30; b += tip * 16;
       // leaf litter (dead leaves, needles)
@@ -322,7 +322,7 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
       r += (62 - r) * lit * 0.75; gg += (50 - gg) * lit * 0.75; b += (36 - b) * lit * 0.75;
       // clearings: shorter, flattened grass with bare earth showing
       const bare = C * Math.max(0, Math.min(1, (fbm(x * 6, y * 6, seed + 401, 2) - 0.35) * 2.5));
-      r += (62 - r) * C * 0.55; gg += (78 - gg) * C * 0.55; b += (62 - b) * C * 0.55;
+      r += (66 - r) * C * 0.6; gg += (86 - gg) * C * 0.6; b += (64 - b) * C * 0.6;
       r += (78 - r) * bare * 0.5; gg += (72 - gg) * bare * 0.5; b += (60 - b) * bare * 0.5;
       // trail: packed earth, worn lighter centre, pebbles
       const dirt = Math.min(1, T * 1.25);
@@ -341,9 +341,9 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
       const rt = Math.min(1, Rt * 1.5) * (1 - 0.6 * C);
       r += (58 - r) * rt; gg += (46 - gg) * rt; b += (38 - b) * rt;
       // light: cool ambient + moon
-      const occl = Math.max(0.55, Math.min(1.15, 0.85 + hgt[i] * 0.25)) * (0.8 + 0.2 * Math.max(C, dirt));
+      const occl = Math.max(0.55, Math.min(1.15, 0.85 + hgt[i] * 0.25)) * (0.66 + 0.34 * Math.max(C, dirt));
       const amb = 0.34 * occl, k = dif * 0.95;
-      let R = r * (amb * 0.82 + k * 0.78), Gc = gg * (amb * 0.95 + k * 0.92), B = b * (amb * 1.2 + k * 1.05);
+      let R = r * (amb * 0.8 + k * 0.8), Gc = gg * (amb * 0.95 + k * 0.95), B = b * (amb * 1.1 + k * 1.0);
       // canopy shade near trees, a little moon dapple elsewhere
       let shade = 1;
       for (const [tx, ty, tr] of L.trees) {
@@ -1097,142 +1097,196 @@ export function paintEmber(g: G, v: View, x: number, y: number, kind: EmberKind,
 }
 
 // ---------- boss ----------
-export interface BossOpts { angle?: number; hp?: number; time?: number }
-// The Mammoth, heading +x when angle = 0. Size ~1.8 tiles long with the tusks.
+export interface BossOpts { angle?: number; hp?: number; time?: number; scale?: number }
+// The Mammoth, heading +x when angle = 0: a shaggy dark mass with a glowing ember rim,
+// a domed head, long tapering tusks and a trunk hanging forward between them.
 export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {}) {
   const col = STONE_EMBER.boss;
   const hot = '#FFB070';
   const ang = o.angle ?? 0;
+  const K = o.scale ?? 1;
   const rnd = mulberry32(808);
-  setT(g, v, x, y);
+  setT(g, v, x, y, 0, K);
   g.save(); g.globalCompositeOperation = 'lighter';
-  pool(g, 0, 0, 1.55, mix(col, '#b0101a', 0.35), 0.8);
+  pool(g, 0, 0, 1.5, mix(col, '#b0101a', 0.35), 0.8);
   g.restore();
-  setT(g, v, x, y, ang);
-  // shaggy silhouette: union of body + head, sampled around the centre, hair tufts on the body
-  const inside = (px: number, py: number) => {
-    const b = ((px + 0.16) / 0.52) ** 2 + (py / 0.42) ** 2 <= 1;
-    const h = ((px - 0.44) / 0.22) ** 2 + (py / 0.25) ** 2 <= 1;
-    const n = px > 0.1 && px < 0.4 && Math.abs(py) < 0.3;
-    return b || h || n;
+  setT(g, v, x, y, ang, K);
+  // silhouette from a smooth union of body and head (signed distance, soft min)
+  const el = (px: number, py: number, cx: number, rx: number, ry: number) => (Math.hypot((px - cx) / rx, py / ry) - 1) * Math.min(rx, ry);
+  const sdf = (px: number, py: number) => {
+    const a = el(px, py, -0.14, 0.56, 0.43);
+    const b = el(px, py, 0.4, 0.26, 0.3);
+    const k = 0.14, h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
+    return b * (1 - h) + a * h - k * h * (1 - h);
   };
-  const N = 120;
+  const N = 140;
   const outline: [number, number][] = [];
+  const normal: [number, number][] = [];
   for (let i = 0; i < N; i++) {
     const a = (i / N) * TAU;
-    let t = 0.1;
-    while (t < 1 && inside(Math.cos(a) * t, Math.sin(a) * t)) t += 0.004;
-    const head = Math.cos(a) > 0.5 && Math.abs(Math.sin(a)) < 0.45;
-    const tuft = head ? 0 : (i % 2 ? 0.045 : -0.005) * (0.6 + 0.8 * hash2(i, 3, 9));
-    outline.push([Math.cos(a) * (t + tuft), Math.sin(a) * (t + tuft)]);
+    let t = 0.05;
+    while (t < 1.2 && sdf(Math.cos(a) * t, Math.sin(a) * t) < 0) t += 0.003;
+    const px = Math.cos(a) * t, py = Math.sin(a) * t;
+    outline.push([px, py]);
+    const e = 0.01;
+    const nx = sdf(px + e, py) - sdf(px - e, py), ny = sdf(px, py + e) - sdf(px, py - e);
+    const l = Math.hypot(nx, ny) || 1;
+    normal.push([nx / l, ny / l]);
   }
-  const silhouette = () => {
+  const silhouette = (grow = 0) => {
     g.beginPath();
-    for (let i = 0; i < N; i++) {
-      const p = outline[i], q = outline[(i + 1) % N];
-      if (i === 0) g.moveTo((outline[N - 1][0] + p[0]) / 2, (outline[N - 1][1] + p[1]) / 2);
-      g.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+    for (let i = 0; i <= N; i++) {
+      const p = outline[i % N], n = normal[i % N];
+      const X = p[0] + n[0] * grow, Y = p[1] + n[1] * grow;
+      if (i) g.lineTo(X, Y); else g.moveTo(X, Y);
     }
     g.closePath();
   };
   // drop shadow
   g.save();
   g.translate(Math.cos(-ang) * 0.07 - Math.sin(-ang) * 0.11, Math.sin(-ang) * 0.07 + Math.cos(-ang) * 0.11);
-  g.filter = `blur(${(0.08 * v.S).toFixed(1)}px)`;
-  silhouette(); g.fillStyle = 'rgba(0,0,0,0.85)'; g.fill();
+  g.filter = `blur(${(0.1 * v.S * K).toFixed(1)}px)`;
+  silhouette(0.05); g.fillStyle = 'rgba(0,0,0,0.85)'; g.fill();
   g.restore();
-  // feet peeking out at the sides
-  for (const [fx, fy] of [[0.12, 0.42], [0.12, -0.42], [-0.45, 0.36], [-0.45, -0.36]]) {
-    g.beginPath(); g.ellipse(fx, fy, 0.08, 0.06, 0, 0, TAU);
-    g.fillStyle = '#140604'; g.fill();
-    g.strokeStyle = rgba(col, 0.85); g.lineWidth = 0.014; g.stroke();
-  }
-  // tusks: thick ivory, sweeping out and forward, tips turning in
+  // tapering tusk along a cubic bezier
+  const tusk = (s: number) => {
+    const P = [[0.5, s * 0.12], [0.86, s * 0.3], [1.12, s * 0.56], [1.18, s * 0.26]];
+    const L: [number, number][] = [], R: [number, number][] = [];
+    const M = 28;
+    for (let i = 0; i <= M; i++) {
+      const t = i / M, u = 1 - t;
+      const bx = u * u * u * P[0][0] + 3 * u * u * t * P[1][0] + 3 * u * t * t * P[2][0] + t * t * t * P[3][0];
+      const by = u * u * u * P[0][1] + 3 * u * u * t * P[1][1] + 3 * u * t * t * P[2][1] + t * t * t * P[3][1];
+      const dx = 3 * u * u * (P[1][0] - P[0][0]) + 6 * u * t * (P[2][0] - P[1][0]) + 3 * t * t * (P[3][0] - P[2][0]);
+      const dy = 3 * u * u * (P[1][1] - P[0][1]) + 6 * u * t * (P[2][1] - P[1][1]) + 3 * t * t * (P[3][1] - P[2][1]);
+      const l = Math.hypot(dx, dy) || 1;
+      const w = 0.055 * (1 - t) + 0.006;
+      L.push([bx - (dy / l) * w, by + (dx / l) * w]);
+      R.push([bx + (dy / l) * w, by - (dx / l) * w]);
+    }
+    g.beginPath();
+    L.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+    for (let i = R.length - 1; i >= 0; i--) g.lineTo(R[i][0], R[i][1]);
+    g.closePath();
+  };
   for (const s of [-1, 1]) {
-    const tusk = () => { g.beginPath(); g.moveTo(0.56, s * 0.1); g.bezierCurveTo(0.8, s * 0.26, 1.0, s * 0.56, 1.16, s * 0.42); g.quadraticCurveTo(1.24, s * 0.32, 1.18, s * 0.2); };
-    g.save(); g.shadowColor = col; g.shadowBlur = 0.12 * v.S;
-    tusk(); g.strokeStyle = '#4a200e'; g.lineWidth = 0.1; g.stroke();
+    g.save(); g.shadowColor = col; g.shadowBlur = 0.12 * v.S * K;
+    tusk(s); g.fillStyle = '#3a1a0c'; g.fill();
     g.restore();
-    const tg = g.createLinearGradient(0.56, 0, 1.2, 0);
-    tg.addColorStop(0, '#b89a74'); tg.addColorStop(1, '#fff2d8');
-    tusk(); g.strokeStyle = tg; g.lineWidth = 0.072; g.stroke();
-    g.beginPath(); g.moveTo(0.6, s * 0.11); g.bezierCurveTo(0.82, s * 0.24, 1.0, s * 0.5, 1.13, s * 0.4);
-    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 0.014; g.stroke();
+    const tg = g.createLinearGradient(0.5, 0, 1.2, s * 0.4);
+    tg.addColorStop(0, '#8a7050'); tg.addColorStop(0.4, '#e6d2ae'); tg.addColorStop(1, '#fff6e2');
+    tusk(s); g.fillStyle = tg; g.fill();
+    tusk(s); g.strokeStyle = 'rgba(60,30,10,0.8)'; g.lineWidth = 0.008; g.stroke();
+    // growth rings on the ivory
+    for (let k = 1; k < 5; k++) {
+      const t = k / 6, u = 1 - t;
+      const bx = u * u * u * 0.5 + 3 * u * u * t * 0.86 + 3 * u * t * t * 1.12 + t * t * t * 1.18;
+      const by = s * (u * u * u * 0.12 + 3 * u * u * t * 0.3 + 3 * u * t * t * 0.56 + t * t * t * 0.26);
+      circle(g, bx, by, 0.006); g.fillStyle = 'rgba(90,60,30,0.5)'; g.fill();
+    }
   }
-  // trunk hanging forward between the tusks, wrinkled
-  const trunk = () => { g.beginPath(); g.moveTo(0.6, 0); g.bezierCurveTo(0.78, 0.0, 0.86, -0.02, 0.92, 0.04); g.bezierCurveTo(0.96, 0.08, 0.93, 0.13, 0.88, 0.12); };
-  trunk(); g.strokeStyle = '#120504'; g.lineWidth = 0.11; g.stroke();
-  trunk(); g.strokeStyle = '#3a160c'; g.lineWidth = 0.075; g.stroke();
-  for (let k = 0; k < 6; k++) {
-    const tx = 0.64 + k * 0.045;
-    g.beginPath(); g.moveTo(tx, -0.032); g.lineTo(tx + 0.006, 0.032);
-    g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.008; g.stroke();
+  // trunk: thick, tapering, hanging forward between the tusks, curled tip
+  {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      pts.push([0.56 + t * 0.44, Math.sin(t * 2.2) * 0.03 + (t > 0.8 ? (t - 0.8) * 0.5 : 0)]);
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const t = i / 24;
+      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]);
+      g.strokeStyle = '#100403'; g.lineWidth = 0.14 * (1 - t * 0.6); g.stroke();
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const t = i / 24;
+      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]);
+      g.strokeStyle = mix('#3e170c', '#1c0805', t); g.lineWidth = 0.11 * (1 - t * 0.6); g.stroke();
+    }
+    for (let i = 3; i < 22; i += 2) {
+      const [px, py] = pts[i], w = 0.05 * (1 - (i / 24) * 0.6);
+      g.beginPath(); g.moveTo(px, py - w); g.quadraticCurveTo(px + 0.012, py, px, py + w);
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.006; g.stroke();
+    }
+    g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py - 0.045 * (1 - (i / 24) * 0.6)) : g.moveTo(px, py - 0.055)));
+    g.strokeStyle = rgba(col, 0.6); g.lineWidth = 0.01; g.stroke();
   }
-  trunk(); g.strokeStyle = rgba(col, 0.8); g.lineWidth = 0.012; g.stroke();
-  // body: dark shaggy mass, warmer on the dome of the head and the shoulder hump
-  const bg = g.createRadialGradient(0.15, -0.1, 0.02, -0.05, 0, 0.75);
-  bg.addColorStop(0, '#4e1e10'); bg.addColorStop(0.45, '#26100a'); bg.addColorStop(1, '#0b0403');
+  // glowing ember rim, drawn under the fur fringe
+  g.save();
+  g.shadowColor = col; g.shadowBlur = 0.2 * v.S * K;
+  silhouette(0.01); g.strokeStyle = col; g.lineWidth = 0.05; g.stroke();
+  g.restore();
+  // body fill
+  const bg = g.createRadialGradient(0.12, -0.1, 0.02, -0.05, 0, 0.75);
+  bg.addColorStop(0, '#4e1e10'); bg.addColorStop(0.45, '#25100a'); bg.addColorStop(1, '#0d0504');
   silhouette(); g.fillStyle = bg; g.fill();
-  g.save(); silhouette(); g.clip();
-  // fur: long strands falling from the spine to the flanks, swept back
-  for (let k = 0; k < 900; k++) {
-    const px = -0.7 + rnd() * 1.0, py = (rnd() * 2 - 1) * 0.46;
+  // fur: locks falling from the spine to the flanks, swept back
+  g.save(); silhouette(0.02); g.clip();
+  for (let k = 0; k < 700; k++) {
+    const px = -0.72 + rnd() * 1.0, py = (rnd() * 2 - 1) * 0.44;
+    if (sdf(px, py) > 0) continue;
     const side = Math.sign(py) || 1;
-    const a = side * (Math.PI / 2 + 0.55) + (rnd() - 0.5) * 0.35;
-    const l = 0.05 + rnd() * 0.1 * (0.5 + Math.abs(py));
+    const a = side * (Math.PI / 2 + 0.6) + (rnd() - 0.5) * 0.3;
+    const l = 0.05 + rnd() * 0.12;
     g.beginPath(); g.moveTo(px, py);
-    g.quadraticCurveTo(px + Math.cos(a) * l * 0.5 - 0.01, py + Math.sin(a) * l * 0.5, px + Math.cos(a) * l, py + Math.sin(a) * l);
+    g.quadraticCurveTo(px + Math.cos(a) * l * 0.5 - 0.015, py + Math.sin(a) * l * 0.5, px + Math.cos(a) * l, py + Math.sin(a) * l);
     const w = rnd();
-    g.strokeStyle = w < 0.12 ? rgba(mix(col, '#ffffff', 0.1), 0.3) : w < 0.5 ? 'rgba(110,50,26,0.5)' : 'rgba(0,0,0,0.5)';
-    g.lineWidth = 0.007 + rnd() * 0.008;
+    g.strokeStyle = w < 0.45 ? 'rgba(120,56,30,0.45)' : 'rgba(0,0,0,0.5)';
+    g.lineWidth = 0.008 + rnd() * 0.01;
     g.stroke();
   }
-  // head: domed skull, shorter hair
-  const hg = g.createRadialGradient(0.42, -0.06, 0.01, 0.44, 0, 0.26);
-  hg.addColorStop(0, '#6a2c16'); hg.addColorStop(0.6, '#2a120a'); hg.addColorStop(1, 'rgba(10,4,3,0)');
-  g.fillStyle = hg; g.beginPath(); g.ellipse(0.44, 0, 0.24, 0.27, 0, 0, TAU); g.fill();
-  for (let k = 0; k < 120; k++) {
-    const a = rnd() * TAU, d = Math.sqrt(rnd()) * 0.2;
-    const px = 0.44 + Math.cos(a) * d, py = Math.sin(a) * d;
-    g.beginPath(); g.moveTo(px, py); g.lineTo(px - 0.03, py + Math.sign(py) * 0.02);
-    g.strokeStyle = rnd() < 0.5 ? 'rgba(130,60,30,0.45)' : 'rgba(0,0,0,0.45)'; g.lineWidth = 0.007; g.stroke();
-  }
-  // neck crease and spine
-  g.beginPath(); g.moveTo(0.24, -0.3); g.quadraticCurveTo(0.18, 0, 0.24, 0.3);
-  g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.03; g.stroke();
-  g.beginPath(); g.moveTo(-0.62, 0); g.quadraticCurveTo(-0.2, -0.015, 0.18, 0);
-  g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.035; g.stroke();
+  // domed head with shorter hair, shoulder hump highlight
+  const hg = g.createRadialGradient(0.4, -0.07, 0.01, 0.42, 0, 0.3);
+  hg.addColorStop(0, 'rgba(120,52,26,0.75)'); hg.addColorStop(0.6, 'rgba(40,16,8,0.4)'); hg.addColorStop(1, 'rgba(10,4,3,0)');
+  g.fillStyle = hg; g.beginPath(); g.ellipse(0.42, 0, 0.3, 0.32, 0, 0, TAU); g.fill();
+  const sg = g.createRadialGradient(0.05, -0.08, 0.01, 0.05, 0, 0.3);
+  sg.addColorStop(0, 'rgba(110,48,24,0.55)'); sg.addColorStop(1, 'rgba(10,4,3,0)');
+  g.fillStyle = sg; g.beginPath(); g.ellipse(0.05, 0, 0.32, 0.3, 0, 0, TAU); g.fill();
   // embers glowing through the hide
   g.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 9; k++) {
-    let cx = -0.55 + rnd() * 0.75, cy = (rnd() * 2 - 1) * 0.3;
+  for (let k = 0; k < 5; k++) {
+    let cx = -0.5 + rnd() * 0.7, cy = (rnd() * 2 - 1) * 0.25;
     g.beginPath(); g.moveTo(cx, cy);
     for (let q = 0; q < 4; q++) { cx += -0.04 - rnd() * 0.04; cy += Math.sign(cy) * 0.03 + (rnd() - 0.5) * 0.05; g.lineTo(cx, cy); }
-    g.strokeStyle = rgba(col, 0.4); g.lineWidth = 0.013; g.stroke();
+    g.strokeStyle = rgba(col, 0.25); g.lineWidth = 0.01; g.stroke();
   }
   g.restore();
-  // ears: small, flat against the sides of the head
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.ellipse(0.32, s * 0.26, 0.1, 0.065, s * 0.6, 0, TAU);
-    g.fillStyle = '#1e0b07'; g.fill();
-    g.strokeStyle = rgba(col, 0.85); g.lineWidth = 0.016; g.stroke();
+  // shaggy fringe: locks hanging over the rim, warm-lit tips
+  for (let i = 0; i < N; i++) {
+    const [px, py] = outline[i], [nx, ny] = normal[i];
+    if (px > 0.25 && Math.abs(py) < 0.22) continue; // keep the face clean
+    for (let q = 0; q < 1; q++) {
+      const l = 0.025 + rnd() * 0.05;
+      const bx = px - nx * 0.04, by = py - ny * 0.04;
+      const ex = px + nx * l - 0.03 - rnd() * 0.02, ey = py + ny * l;
+      g.beginPath(); g.moveTo(bx, by); g.quadraticCurveTo(px + nx * l * 0.4, py + ny * l * 0.4 + (rnd() - 0.5) * 0.02, ex, ey);
+      g.strokeStyle = '#1a0805'; g.lineWidth = 0.02; g.stroke();
+      g.strokeStyle = rgba(rnd() < 0.6 ? col : hot, 0.5); g.lineWidth = 0.007; g.stroke();
+    }
   }
-  // glowing warm outline
+  // the ember rim again, thin and hot, over the fringe
   g.save();
-  g.shadowColor = col; g.shadowBlur = 0.16 * v.S;
-  silhouette(); g.strokeStyle = col; g.lineWidth = 0.035; g.stroke();
+  g.shadowColor = col; g.shadowBlur = 0.1 * v.S * K;
+  silhouette(0.015); g.strokeStyle = rgba(col, 0.75); g.lineWidth = 0.022; g.stroke();
   g.restore();
-  silhouette(); g.strokeStyle = rgba(hot, 0.85); g.lineWidth = 0.01; g.stroke();
+  silhouette(0.015); g.strokeStyle = rgba(hot, 0.6); g.lineWidth = 0.007; g.stroke();
+  // small ears on the sides of the head
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(0.36, s * 0.22); g.quadraticCurveTo(0.34, s * 0.4, 0.2, s * 0.38); g.quadraticCurveTo(0.18, s * 0.28, 0.24, s * 0.22); g.closePath();
+    const eg = g.createLinearGradient(0.36, s * 0.22, 0.2, s * 0.38);
+    eg.addColorStop(0, '#5a2412'); eg.addColorStop(1, '#1a0805');
+    g.fillStyle = eg; g.fill();
+    g.strokeStyle = rgba(col, 0.6); g.lineWidth = 0.01; g.stroke();
+  }
   // tail tuft
-  g.beginPath(); g.moveTo(-0.66, 0); g.quadraticCurveTo(-0.78, 0.05, -0.84, -0.02);
+  g.beginPath(); g.moveTo(-0.7, 0); g.quadraticCurveTo(-0.82, 0.04, -0.88, -0.02);
   g.strokeStyle = col; g.lineWidth = 0.03; g.stroke();
   // eyes
   g.save(); g.globalCompositeOperation = 'lighter';
-  for (const s of [-1, 1]) glowDot(g, 0.52, s * 0.15, 0.1, '#FFB040', 1, 1);
+  for (const s of [-1, 1]) glowDot(g, 0.53, s * 0.17, 0.1, '#FFB040', 1, 1);
   g.restore();
-  for (const s of [-1, 1]) { circle(g, 0.52, s * 0.15, 0.02); g.fillStyle = '#fff6d8'; g.fill(); }
+  for (const s of [-1, 1]) { circle(g, 0.53, s * 0.17, 0.02); g.fillStyle = '#fff6d8'; g.fill(); }
   // health arc, as on the existing boss
-  setT(g, v, x, y);
+  setT(g, v, x, y, 0, K);
   const f = Math.max(0, Math.min(1, o.hp ?? 1));
   const R = 1.08;
   g.lineCap = 'round';

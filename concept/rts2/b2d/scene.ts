@@ -4,7 +4,7 @@ import { R, at, beginShadows, endShadows, rng } from './engine';
 import { paintTerrain, catmull, makeNoise, type TerrainSpec } from './terrain';
 import { drawTower, roleRing, ROLE_COLOR, ROLES, type Role } from './towers';
 import { boulder, tree, pine, bush } from './nature';
-import { TAU, M, box, rgba, getFrame, setFrame, CAM, face, tube, sphere, P, glow, depthL, cyl, contact } from './engine';
+import { TAU, M, box, rgba, getFrame, setFrame, CAM, face, tube, sphere, P, glow, depthL, cyl, contact, yawScreen } from './engine';
 import { unit, tank, healthBar, type UnitKind } from './units';
 import { scorch, frostPatch, frostShards, poisonPool, poisonHaze, tracer, shell, explosion, arc, damage, sniperTrail, SP } from './fx';
 
@@ -121,7 +121,7 @@ export function makeSwarm(path: ReturnType<typeof buildPath>, bossD: number): Fo
     if (d > path.len - 1.9) break;
     const off = k === 'truck' ? (r() - 0.5) * 0.2 : (r() - 0.5) * 0.5;
     path.at(d, off, pp);
-    foes.push({ kind: k, x: pp.x, y: pp.y, yaw: Math.atan2(pp.hy, pp.hx), ph: r(), d });
+    foes.push({ kind: k, x: pp.x, y: pp.y, yaw: yawScreen(pp.hx, pp.hy), ph: r(), d });
   }
   return foes;
 }
@@ -147,18 +147,19 @@ export function paintBoard(cv: HTMLCanvasElement) {
   objs.push({ x: 1.5, y: 1.4, draw: () => { at(1.5, 1.4); bridge(); } });
   objs.push({ x: 4.5, y: 13.1, draw: () => { at(4.5, 13.1); hq(); } });
   const aimAt = (c: number, r: number, tx: number, ty: number) => Math.atan2(ty - (r + 0.55), tx - (c + 0.5));
+  const aimS = (c: number, r: number, tx: number, ty: number) => yawScreen(tx - (c + 0.5), ty - (r + 0.55));
   const AIM: Record<string, [number, number]> = { '2,3': [2.8, 2.5], '6,7': [6.2, 8.5], '4,3': [6.1, 5.5], '3,9': [6.0, 11.5], '6,3': [6.55, 2.5], '6,9': [7.45, 8.5], '2,10': [2.2, 8.5], '3,6': [2.0, 5.5], '5,10': [5.5, 11.6] };
   for (const t of PLACED) {
     const x = t.c + 0.5, y = t.r + 0.55;
     roleRing(x, y, ROLE_COLOR[t.role]);
     const tg = AIM[t.c + ',' + t.r];
-    const aim = tg ? aimAt(t.c, t.r, tg[0], tg[1]) : t.aim;
+    const aim = tg ? aimS(t.c, t.r, tg[0], tg[1]) : t.aim;
     objs.push({ x, y, draw: () => { at(x, y, 0, TK); drawTower(t.role, aim, t.fire, 0); } });
   }
   for (const f of foes) objs.push({ x: f.x, y: f.y, draw: () => { at(f.x, f.y, f.yaw, f.kind === 'truck' ? UK * 0.9 : UK); unit(f.kind, f.ph); } });
   path.at(bossD, 0, pp);
-  const boss = { x: pp.x, y: pp.y, yaw: Math.atan2(pp.hy, pp.hx) };
-  objs.push({ x: boss.x, y: boss.y, draw: () => { at(boss.x, boss.y, boss.yaw, 0.95); tank(boss.yaw + 0.9 - boss.yaw, 0.3); } });
+  const boss = { x: pp.x, y: pp.y, yaw: yawScreen(pp.hx, pp.hy) };
+  objs.push({ x: boss.x, y: boss.y, draw: () => { at(boss.x, boss.y, boss.yaw, 0.95); tank(yawScreen(3.5 - boss.x, 6.55 - boss.y), 0.3, false); } });
   drawObjects(objs, W, H);
   // air effects
   frostShards(6.55, 2.5, 0.38);

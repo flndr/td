@@ -307,10 +307,11 @@ export function sniperNest(aim: number, fire = false) {
   const L = 0.56, Dd = 0.5;
   box(-L / 2, -Dd / 2, 0, L, Dd, 0.24, M('#9d9888', { tex: 0.35 }), { bevel: 0.6 });
   // slit window and door on the visible faces
-  face([[-L / 2 + 0.08, Dd / 2 + 0.001, 0.15], [L / 2 - 0.08, Dd / 2 + 0.001, 0.15], [L / 2 - 0.08, Dd / 2 + 0.001, 0.19], [-L / 2 + 0.08, Dd / 2 + 0.001, 0.19]], M('#1e2226'), { tex: 0 });
+  face([[-L / 2 + 0.08, Dd / 2 + 0.001, 0.1], [L / 2 - 0.08, Dd / 2 + 0.001, 0.1], [L / 2 - 0.08, Dd / 2 + 0.001, 0.14], [-L / 2 + 0.08, Dd / 2 + 0.001, 0.14]], M('#1e2226'), { tex: 0 });
   face([[-L / 2 - 0.001, 0.02, 0], [-L / 2 - 0.001, 0.14, 0], [-L / 2 - 0.001, 0.14, 0.16], [-L / 2 - 0.001, 0.02, 0.16]], paint('marksman', { spec: 0.1 }), { tex: 0.2 });
   groove([[-L / 2, -Dd / 2 + 0.001, 0.1], [L / 2, -Dd / 2, 0.1]], 0.2);
-  box(-L / 2 - 0.01, -Dd / 2 - 0.01, 0.24, L + 0.02, Dd + 0.02, 0.025, paint('marksman', { spec: 0.15 }), { bevel: 0.5 });
+  box(-L / 2 - 0.006, -Dd / 2 - 0.006, 0.17, L + 0.012, Dd + 0.012, 0.04, paint('marksman', { spec: 0.15 }), { bevel: 0.3, noTop: true });
+  box(-L / 2 - 0.015, -Dd / 2 - 0.015, 0.24, L + 0.03, Dd + 0.03, 0.03, M('#b3ae9e', { tex: 0.35 }), { bevel: 0.6 });
   // roof parapet of sandbags (back) + camo net over the rear half
   const bags: [V3, () => void][] = [];
   for (let i = 0; i < 5; i++) bags.push([[-0.22 + i * 0.11, -0.2, 0.3], () => tube([-0.27 + i * 0.11, -0.2, 0.3], [-0.17 + i * 0.11, -0.2, 0.3], 0.036, SAND, { rim: 0.35, seg: 12 })]);

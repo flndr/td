@@ -72,6 +72,12 @@ export function getFrame() { return { ...o }; }
 export function setFrame(f: typeof o) { Object.assign(o, f); }
 // Yaw that turns local +X towards the world ground direction (dx, dy).
 export function yawTo(dx: number, dy: number) { return Math.atan2(dy, dx); }
+// World yaw whose turned projection points along the top-down screen direction (dx, dy):
+// used for things that move along or aim across the flat board, so they line up with it on screen.
+export function yawScreen(dx: number, dy: number) {
+  const u = dx, v = dy / CAM.sE;
+  return Math.atan2(u * CAM.sa + v * CAM.ca, u * CAM.ca - v * CAM.sa);
+}
 
 // local -> world offset from anchor (tiles)
 export function Wl(X: number, Y: number, Z: number): V3 { const k = o.k; return [(X * o.c - Y * o.s) * k, (X * o.s + Y * o.c) * k, Z * k + o.z]; }

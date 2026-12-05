@@ -1,5 +1,5 @@
 // The red swarm: tiny soldiers and vehicles built from the same primitives, any facing, simple walk.
-import { R, at, box, tube, cyl, sphere, frustum, face, contact, M, getFrame, setFrame, P, plane, depthL, TAU, rgba, type V3, type Mat } from './engine';
+import { R, at, box, tube, cyl, sphere, frustum, face, contact, M, getFrame, setFrame, P, plane, depthL, TAU, rgba, groove, glow, type V3, type Mat } from './engine';
 
 export const RED = M('#cc2a1e', { spec: 0.2, pw: 16, tex: 0 });
 export const RED_D = M('#8e1c16', { spec: 0.15, tex: 0 });
@@ -144,54 +144,81 @@ export function unit(kind: UnitKind, ph: number) {
 
 // ---------- the Tank (age boss) ----------
 export function tank(aim: number, ph = 0, fire = false) {
-  const red = M('#c42a20', { spec: 0.3, pw: 22, tex: 0.18 });
-  const redD = M('#8c1c16', { spec: 0.2, tex: 0.18 });
-  const steel = M('#3b3e42', { spec: 0.35, tex: 0.15 });
-  const L = 1.15, W = 0.66, tw = 0.16;
-  contact(0, 0, 0, L * 0.62, W * 0.6, 0.55);
-  // tracks (two long boxes with road wheels on the visible side)
+  const red = M('#c42a20', { spec: 0.35, pw: 22, tex: 0.3 });
+  const redD = M('#9a2018', { spec: 0.25, tex: 0.3 });
+  const trackM = M('#2b2c2e', { spec: 0.15, tex: 0.35 });
+  const steel = M('#45484d', { spec: 0.4, tex: 0.2 });
+  const L = 1.15, W = 0.68, tw = 0.17;
+  contact(0, 0, 0, L * 0.62, W * 0.62, 0.6);
   const track = (sy: number) => {
-    const y0 = sy > 0 ? W / 2 - tw : -W / 2;
-    box(-L / 2, y0, 0.0, L, tw, 0.14, M('#2a2b2d', { spec: 0.15, tex: 0.3 }), { bevel: 0.4 });
-    // track links on the outer face
-    const yo = sy > 0 ? W / 2 + 0.001 : -W / 2 - 0.001;
+    const yc = sy * (W / 2 - tw / 2);
+    box(-L / 2 + 0.06, yc - tw / 2, 0.02, L - 0.12, tw, 0.13, trackM, { bevel: 0.3 });
+    for (const x of [-L / 2 + 0.07, L / 2 - 0.07]) tube([x, yc - tw / 2, 0.075], [x, yc + tw / 2, 0.075], 0.07, trackM, { seg: 16, capMat: steel });
+    // road wheels + track links on the outer face
+    const yo = yc + sy * (tw / 2 + 0.002);
     if (R.pass === 'draw' && depthL(0, sy, 0) > 0) {
-      for (let i = 0; i < 6; i++) { const x = -L / 2 + 0.11 + i * (L - 0.22) / 5; tube([x, yo, 0.065], [x, yo + sy * 0.012, 0.065], 0.05, M('#4a4d52', { spec: 0.4, tex: 0.1 }), { seg: 14 }); }
-      for (let i = 0; i < 22; i++) { const x = -L / 2 + (i + ((ph * 4) % 1)) * L / 22; const a = P(x, yo, 0.0), b = P(x, yo, 0.14); const g = R.g; g.strokeStyle = 'rgba(10,10,12,0.35)'; g.lineWidth = R.S / 160; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
+      for (let i = 0; i < 5; i++) {
+        const x = -L / 2 + 0.2 + i * (L - 0.4) / 4;
+        plane([x, yo, 0.07], [1, 0, 0], [0, 0, 1], (q) => {
+          q.beginPath(); q.arc(0, 0, 0.055, 0, TAU);
+          const gr = q.createRadialGradient(-0.015, 0.015, 0, 0, 0, 0.055); gr.addColorStop(0, '#6a6e74'); gr.addColorStop(0.7, '#3e4146'); gr.addColorStop(1, '#1c1d20');
+          q.fillStyle = gr; q.fill(); q.beginPath(); q.arc(0, 0, 0.018, 0, TAU); q.fillStyle = '#25272a'; q.fill();
+        });
+      }
+      const g = R.g; g.strokeStyle = 'rgba(8,8,10,0.4)'; g.lineWidth = Math.max(0.6, R.S / 170);
+      for (let i = 0; i < 26; i++) { const x = -L / 2 + 0.06 + ((i + (ph * 3) % 1) * (L - 0.12)) / 26; const a = P(x, yo, 0.125), b = P(x, yo - sy * tw, 0.15); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }
     }
   };
   const hull = () => {
-    // hull: low box with sloped glacis (wedge) and fenders
-    box(-L / 2 + 0.04, -W / 2 + 0.02, 0.1, L - 0.2, W - 0.04, 0.14, red, { bevel: 0.7 });
-    face([[L / 2 - 0.16, -W / 2 + 0.02, 0.24], [L / 2 - 0.16, W / 2 - 0.02, 0.24], [L / 2 - 0.01, W / 2 - 0.02, 0.13], [L / 2 - 0.01, -W / 2 + 0.02, 0.13]], red, { tex: 0.18 });
-    face([[L / 2 - 0.01, -W / 2 + 0.02, 0.13], [L / 2 - 0.01, W / 2 - 0.02, 0.13], [L / 2 - 0.05, W / 2 - 0.02, 0.08], [L / 2 - 0.05, -W / 2 + 0.02, 0.08]], redD, { tex: 0.18 });
-    for (const sy of [-1, 1]) face([[L / 2 - 0.16, sy * (W / 2 - 0.02), 0.24], [L / 2 - 0.01, sy * (W / 2 - 0.02), 0.13], [L / 2 - 0.05, sy * (W / 2 - 0.02), 0.08], [L / 2 - 0.16, sy * (W / 2 - 0.02), 0.1]], redD, { tex: 0.18, out: [0, sy, 0] });
-    for (const sy of [-1, 1]) box(-L / 2, sy > 0 ? W / 2 - tw - 0.01 : -W / 2 - 0.01, 0.14, L - 0.02, tw + 0.02, 0.02, redD, { bevel: 0.6 });
-    // engine deck grille and stowage boxes
-    for (let i = 0; i < 5; i++) { const x = -L / 2 + 0.08 + i * 0.035; face([[x, -0.14, 0.241], [x + 0.018, -0.14, 0.241], [x + 0.018, 0.14, 0.241], [x, 0.14, 0.241]], M('#5a1410'), { tex: 0 }); }
-    box(-L / 2 + 0.02, -W / 2 + 0.04, 0.24, 0.12, 0.1, 0.05, M('#6a6448', { tex: 0.3 }), { bevel: 0.5 });
+    box(-L / 2 + 0.03, -W / 2 + tw - 0.01, 0.06, L - 0.2, W - 2 * tw + 0.02, 0.1, redD, { bevel: 0.4 });
+    // upper hull: one prism-like body with sloped glacis and rear
+    const yw = W / 2 + 0.01, zb = 0.15, zt = 0.27;
+    const xr = -L / 2 + 0.02, xf = L / 2 - 0.02, xg = L / 2 - 0.22;
+    const top: V3[] = [[xr + 0.06, -yw + 0.03, zt], [xg, -yw + 0.03, zt], [xg, yw - 0.03, zt], [xr + 0.06, yw - 0.03, zt]];
+    for (const sy of [-1, 1]) face([[xr, sy * yw, zb], [xf, sy * yw, zb], [xg, sy * (yw - 0.03), zt], [xr + 0.06, sy * (yw - 0.03), zt]], red, { out: [0, sy, 0.3], ao: 0.18 });
+    face([[xf, -yw, zb], [xf, yw, zb], [xg, yw - 0.03, zt], [xg, -yw + 0.03, zt]], red, { out: [1, 0, 0.6], tex: 0.3 });
+    face([[xr, -yw, zb], [xr, yw, zb], [xr + 0.06, yw - 0.03, zt], [xr + 0.06, -yw + 0.03, zt]], redD, { out: [-1, 0, 0.3] });
+    face(top, red, { grad: 0.18 });
+    face([[xr, -yw, zb], [xf, -yw, zb], [xf, yw, zb], [xr, yw, zb]], redD, { out: [0, 0, -1] });
+    // skirts: panel lines along the sides
+    for (const sy of [-1, 1]) for (let k = 1; k < 6; k++) { const x = xr + (k * (xf - xr)) / 6; groove([[x, sy * yw, zb], [x - 0.01, sy * (yw - 0.03), zt]], 0.35, 0.7); }
+    groove([[xg, -yw + 0.03, zt], [xg, yw - 0.03, zt]], 0.4);
+    // engine grille, exhausts, stowage, lights
+    for (let i = 0; i < 6; i++) { const x = xr + 0.1 + i * 0.03; face([[x, -0.16, zt + 0.001], [x + 0.016, -0.16, zt + 0.001], [x + 0.016, 0.16, zt + 0.001], [x, 0.16, zt + 0.001]], M('#4a100c'), { tex: 0 }); }
+    box(xr + 0.06, yw - 0.13, zt, 0.16, 0.09, 0.05, M('#6c6650', { tex: 0.4 }), { bevel: 0.5 });
+    box(xr + 0.06, -yw + 0.04, zt, 0.12, 0.08, 0.05, M('#6c6650', { tex: 0.4 }), { bevel: 0.5 });
+    for (const sy of [-1, 1]) { const [lx, ly] = P(xf - 0.04, sy * 0.24, zb + 0.04); if (R.pass === 'draw') glow(lx, ly, R.S * 0.05, '#fff6d0', 0.7); }
   };
   const turret = () => {
     const f = getFrame(); at(f.x, f.y, aim, f.k, f.z);
-    contact(0.02, 0, 0.24, 0.3, 0.26, 0.4);
-    // angular turret: hexagonal prism with a chamfered top
-    const poly: [number, number][] = [[0.24, -0.1], [0.24, 0.1], [0.06, 0.22], [-0.22, 0.2], [-0.22, -0.2], [0.06, -0.22]];
-    const lo = 0.24, hi = 0.38;
-    // sides
-    const top: [number, number][] = poly.map(([x, y]) => [x * 0.86 - 0.01, y * 0.82]);
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length], ta = top[i], tb = top[(i + 1) % poly.length];
-      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-      face([[a[0], a[1], lo], [b[0], b[1], lo], [tb[0], tb[1], hi], [ta[0], ta[1], hi]], red, { out: [mx, my, -0.4], ao: 0.1, tex: 0.18 });
+    contact(0.0, 0, 0.27, 0.32, 0.27, 0.45);
+    const lo = 0.27, hi = 0.43;
+    const base: [number, number][] = [[0.27, -0.12], [0.27, 0.12], [0.08, 0.24], [-0.28, 0.22], [-0.34, 0.14], [-0.34, -0.14], [-0.28, -0.22], [0.08, -0.24]];
+    const top: [number, number][] = base.map(([x, y]) => [x * 0.85 - 0.02, y * 0.8]);
+    const n = base.length;
+    const sides: { pts: V3[]; c: V3 }[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = base[i], b = base[(i + 1) % n], ta = top[i], tb = top[(i + 1) % n];
+      sides.push({ pts: [[a[0], a[1], lo], [b[0], b[1], lo], [tb[0], tb[1], hi], [ta[0], ta[1], hi]], c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -0.3] });
     }
-    face(top.map(([x, y]) => [x, y, hi] as V3), red, { grad: 0.1, tex: 0.18 });
-    // hatch, sight, gun
-    cyl(-0.06, 0.07, hi, 0.06, 0.03, redD);
-    box(0.02, -0.15, hi, 0.07, 0.06, 0.04, steel, { bevel: 0.5 });
-    tube([0.2, 0, 0.31], [0.32, 0, 0.31], 0.045, redD, {});
-    tube([0.3, 0, 0.31], [0.86, 0, 0.32], 0.028, M('#3a3c40', { spec: 0.5, tex: 0.1 }), { aoA: 0.3 });
-    tube([0.56, 0, 0.315], [0.66, 0, 0.317], 0.04, M('#3a3c40', { spec: 0.5, tex: 0.1 }));
-    if (fire && R.pass === 'draw') { const [x, y] = P(0.9, 0, 0.32); const gr = R.g; void gr; }
+    if (R.pass === 'shadow') { face(sides.flatMap((q) => q.pts), red); }
+    else for (const sd of sides) face(sd.pts, red, { out: sd.c, ao: 0.12, tex: 0.3 });
+    face(top.map(([x, y]) => [x, y, hi] as V3), red, { grad: 0.2, tex: 0.3 });
+    groove([[-0.05, -0.19, hi], [-0.05, 0.19, hi]], 0.35);
+    // mantlet + gun with fume extractor
+    box(0.2, -0.08, 0.3, 0.1, 0.16, 0.11, redD, { bevel: 0.6 });
+    const gm = M('#33363a', { spec: 0.55, pw: 30, tex: 0.15 });
+    tube([0.28, 0, 0.355], [0.95, 0, 0.365], 0.026, gm, { aoA: 0.35 });
+    tube([0.58, 0, 0.36], [0.7, 0, 0.362], 0.04, gm);
+    tube([0.93, 0, 0.365], [0.99, 0, 0.366], 0.034, gm);
+    // commander cupola with hatch and MG, smoke dischargers, antenna
+    cyl(-0.12, 0.09, hi, 0.075, 0.05, redD, { rim: 0.2 });
+    cyl(-0.13, 0.09, hi + 0.05, 0.06, 0.012, steel);
+    tube([-0.08, 0.13, hi + 0.08], [0.06, 0.14, hi + 0.085], 0.008, gm);
+    for (const sy of [-1, 1]) for (let k = 0; k < 3; k++) tube([0.06, sy * (0.18 + k * 0.016), hi - 0.04], [0.12, sy * (0.19 + k * 0.016), hi - 0.0], 0.009, steel, { seg: 8 });
+    box(-0.32, -0.15, hi - 0.06, 0.06, 0.3, 0.05, M('#6c6650', { tex: 0.4 }), { bevel: 0.5 });
+    tube([-0.26, -0.15, hi], [-0.3, -0.16, hi + 0.42], 0.004, gm, { seg: 6 });
+    if (fire && R.pass === 'draw') { const [x, y] = P(1.02, 0, 0.366); glow(x, y, R.S * 0.2, '#ffcf70', 0.9); }
     setFrame(f);
   };
   const tracks: [V3, () => void][] = [[[0, -W / 2, 0.07], () => track(-1)], [[0, W / 2, 0.07], () => track(1)]];

@@ -155,9 +155,11 @@ type EnemySpec = Pick<EnemyDef, 'name' | 'hp' | 'speed' | 'r' | 'gold' | 'xp' | 
 // Swarm density: every regular enemy comes DENSITY times as often with 1/DENSITY of the hp, armour,
 // gold, xp and wave-budget weight written below. Bosses are not affected.
 export const DENSITY = 4;
+// Regular enemies move at this share of the speeds written below: a slower, denser stream.
+export const SWARM_SPEED = 0.65;
 function enemy(id: EnemyId, s: EnemySpec): EnemyDef {
   const d = { id, armor: 0, shield: 0, split: 0, heal: 0, lives: 1, boss: false, ...s };
-  if (!d.boss) { d.hp /= DENSITY; d.armor /= DENSITY; d.gold /= DENSITY; d.xp /= DENSITY; d.w /= DENSITY; }
+  if (!d.boss) { d.hp /= DENSITY; d.armor /= DENSITY; d.gold /= DENSITY; d.xp /= DENSITY; d.w /= DENSITY; d.speed *= SWARM_SPEED; }
   return d;
 }
 export const ENEMIES: Record<EnemyId, EnemyDef> = {

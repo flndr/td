@@ -1502,26 +1502,15 @@ export function paintBoard(canvas: HTMLCanvasElement) {
   // ---------- town gate (entrance, top-left) ----------
   const gx = path.px[0];
   // gatehouse block over the lane
-  const gh = () => rr(g, gx - 0.62, -0.25, 1.24, 0.66, 0.03);
+  const gh = () => rr(g, gx - 0.62, -0.25, 1.24, 0.69, 0.03);
   castShadow(g, gh, 0.5, 0.8);
   gh(); litFill(g, gx - 0.6, -0.25, gx + 0.6, 0.35, '#a6a8b0', '#3a3c46');
   g.save(); gh(); g.clip();
   for (let yy = -0.25; yy < 0.35; yy += 0.1) for (let xx = gx - 0.62 + ((yy * 10) % 2 ? 0.08 : 0); xx < gx + 0.62; xx += 0.17) { g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 0.008; g.strokeRect(xx, yy, 0.17, 0.1); }
   g.restore();
-  // murder-hole slot and raised portcullis teeth along the inner face
-  g.fillStyle = '#060608'; g.fillRect(gx - 0.42, 0.3, 0.84, 0.09);
-  for (let k = 0; k < 8; k++) {
-    const tx = gx - 0.38 + k * 0.108;
-    g.fillStyle = '#2a2e38'; g.fillRect(tx - 0.012, 0.31, 0.024, 0.1);
-    poly(g, [tx - 0.016, 0.41, tx + 0.016, 0.41, tx, 0.46]); g.fillStyle = '#9aa2b4'; g.fill();
-  }
-  g.fillStyle = '#3a3e4a'; g.fillRect(gx - 0.42, 0.33, 0.84, 0.02);
-  // the swarm's glow seeps under the raised portcullis
-  g.save(); g.globalCompositeOperation = 'lighter';
-  g.fillStyle = 'rgba(255,90,30,0.35)'; g.fillRect(gx - 0.42, 0.3, 0.84, 0.09);
-  g.restore();
-  roundTower(g, gx - 0.9, 0.3, 0.42, 51, true);
-  roundTower(g, gx + 0.9, 0.3, 0.42, 52, true);
+  g.fillStyle = '#060608'; g.fillRect(gx - 0.46, 0.36, 0.92, 0.08);
+  roundTower(g, gx - 0.92, 0.32, 0.46, 51, true);
+  roundTower(g, gx + 0.92, 0.32, 0.46, 52, true);
 
   // ---------- castle keep gatehouse (exit, bottom) ----------
   const kx = path.px[path.n - 1];
@@ -1603,6 +1592,21 @@ export function paintBoard(canvas: HTMLCanvasElement) {
     g.strokeStyle = 'rgba(200,220,255,0.35)'; g.lineWidth = 0.01;
     g.beginPath(); g.moveTo(-p.rx * 0.6, -p.ry * 0.2); g.lineTo(p.rx * 0.2, -p.ry * 0.5); g.stroke();
     g.restore();
+  }
+  // town gate portcullis, half raised, back-lit by the swarm pouring in from outside
+  {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    radial(g, gx, 0.42, 0.8, '#ff5a20', 0.55);
+    g.fillStyle = 'rgba(255,110,40,0.45)'; g.fillRect(gx - 0.44, 0.38, 0.88, 0.2);
+    g.restore();
+    g.strokeStyle = '#12141a'; g.lineWidth = 0.03;
+    g.beginPath();
+    for (let k = 0; k < 8; k++) { const tx = gx - 0.39 + k * 0.111; g.moveTo(tx, 0.36); g.lineTo(tx, 0.58); }
+    for (const yy of [0.42, 0.52]) { g.moveTo(gx - 0.44, yy); g.lineTo(gx + 0.44, yy); }
+    g.stroke();
+    g.strokeStyle = 'rgba(170,180,200,0.55)'; g.lineWidth = 0.008;
+    g.beginPath(); for (let k = 0; k < 8; k++) { const tx = gx - 0.39 + k * 0.111 - 0.008; g.moveTo(tx, 0.36); g.lineTo(tx, 0.57); } g.stroke();
+    for (let k = 0; k < 8; k++) { const tx = gx - 0.39 + k * 0.111; poly(g, [tx - 0.02, 0.58, tx + 0.02, 0.58, tx, 0.64]); g.fillStyle = '#8a92a6'; g.fill(); }
   }
   // lit windows (sparse) and lanterns
   g.save(); g.globalCompositeOperation = 'lighter';

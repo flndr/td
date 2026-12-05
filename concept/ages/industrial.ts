@@ -727,20 +727,6 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
   g.lineJoin = 'round'; g.lineCap = 'round';
   const col = '#FF2E63', warm = '#FF7A2A';
   const hp = o.hp ?? 0.68;
-  // smoke plume: drifts behind and downwind, underlit by the firebox
-  if (o.smoke !== false) {
-    const rnd = mulberry32(77);
-    g.save(); g.rotate(ang);
-    for (let k = 0; k < 26; k++) {
-      const t = k / 25;
-      const px = 0.3 - t * 2.6 + (rnd() - 0.5) * 0.15, py = t * t * 0.9 + (rnd() - 0.5) * 0.25 * (0.3 + t);
-      smokePuff(g, px, py, 0.16 + t * 0.42, 0.5 * (1 - t * 0.7), mix('#4a4038', '#7a8a8a', t));
-    }
-    g.save(); g.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 7; k++) { const t = k / 6; smokePuff(g, 0.3 - t * 0.6, t * 0.05, 0.16 + t * 0.1, 0.12 * (1 - t), warm); }
-    g.restore();
-    g.restore();
-  }
   // warm under-glow on the cobbles
   glowAt(g, 0, 0, 1.5, '#c0102a', 0.38);
   g.rotate(ang);
@@ -798,6 +784,18 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
   body(g, () => circ(g, -0.69, 0, 0.12), { mat: ['#7a4436', '#2e1212', '#0a0404'], h: 0.08, ext: 0.12, cx: -0.69, bevel: 0.01 });
   cylX(g, -0.69, -0.4, 0.025, ['#7a4436', '#2e1212', '#0a0404'], 0.06, 0.01);
   for (let k = 0; k < 8; k++) { const a = (k * TAU) / 8; rivet(g, -0.69 + Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.01); }
+  // smoke plume from the stack, rolling back over the cab and downwind (drawn over the body)
+  if (o.smoke !== false) {
+    const rnd = mulberry32(77);
+    for (let k = 0; k < 30; k++) {
+      const t = k / 29;
+      const px = 0.62 - t * 2.9 + (rnd() - 0.5) * 0.12, py = t * t * 0.7 + Math.sin(t * 6) * 0.08 * t + (rnd() - 0.5) * 0.2 * t;
+      smokePuff(g, px, py, 0.1 + t * 0.42, (0.5 - t * 0.38) * (0.7 + rnd() * 0.5), mix('#3a302a', '#8a9898', t));
+    }
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 6; k++) { const t = k / 5; smokePuff(g, 0.62 - t * 0.5, t * 0.03, 0.1 + t * 0.08, 0.16 * (1 - t), warm); }
+    g.restore();
+  }
   // health arc around the boss (stadium-shaped ellipse arc, as the game's boss ring)
   g.rotate(-ang);
   g.restore();
@@ -1694,7 +1692,7 @@ const PORTRAIT_GROUND: Record<Role, 'basket' | 'bond' | 'iron'> = {
 export function paintTowerPortrait(cv: HTMLCanvasElement, role: Role, size = 320) {
   cv.width = size; cv.height = size;
   const g = cv.getContext('2d')!;
-  const S = 150;
+  const S = 172;
   portraitGround(g, size, S, PORTRAIT_GROUND[role], 7 + ROLES.indexOf(role));
   portraitLight(g, size, S, ROLE_COLOR[role]);
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1724,8 +1722,8 @@ export function paintBossPortrait(cv: HTMLCanvasElement, size = 320) {
   // a few embers escorting it
   g.setTransform(S, 0, 0, S, size / 2, size / 2);
   const foes: Enemy[] = [
-    { x: -1.25, y: -0.25, hx: 1, hy: 0, type: 'mite', r: 0.13, d: 0 }, { x: -1.15, y: 0.2, hx: 1, hy: 0, type: 'spark', r: 0.085, d: 0 },
-    { x: 1.32, y: 0.18, hx: 1, hy: 0, type: 'runner', r: 0.12, d: 0 }, { x: -1.0, y: 0.32, hx: 1, hy: 0, type: 'gear', r: 0.24, d: 0.4 },
+    { x: -1.15, y: -0.62, hx: 1, hy: 0, type: 'mite', r: 0.13, d: 0 }, { x: -0.7, y: 0.75, hx: 1, hy: 0, type: 'spark', r: 0.085, d: 0 },
+    { x: 1.2, y: -0.62, hx: 1, hy: 0, type: 'runner', r: 0.12, d: 0 }, { x: 0.6, y: 0.78, hx: 1, hy: 0, type: 'rivet', r: 0.18, d: 0.4 },
   ];
   for (const e of foes) drawFoeTrail(g, e);
   g.save(); g.globalCompositeOperation = 'lighter'; for (const e of foes) drawFoeHalo(g, e); g.restore();

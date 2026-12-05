@@ -32,7 +32,7 @@ const MOON = '#b8c8ee';          // moonlit edge colour
 const LANTERN = '#ffb15a';       // the only warm light on the player's side
 const STONE_L = '#646d84', STONE_D = '#1b1f2b';
 const OAK_L = '#5a4f47', OAK_D = '#1d1916';
-const IRON_L = '#7a8296', IRON_D = '#14161d';
+const IRON_D = '#14161d';
 const EMBER_TINT = '#ff2a1a';
 
 // ---------------------------------------------------------------- helpers
@@ -60,9 +60,7 @@ function blob(g: G, rnd: () => number, cx: number, cy: number, rx: number, ry: n
   for (let i = 0; i < n; i++) {
     const a = rot + (i / n) * TAU;
     const k = 1 - j / 2 + rnd() * j;
-    const ca = Math.cos(a) * rx * k, sa = Math.sin(a) * ry * k;
-    p.push([cx + ca * Math.cos(rot) - sa * Math.sin(rot) * 0 , cy + sa]);
-    p[i] = [cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k];
+    p.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k]);
   }
   g.beginPath();
   const m = (i: number) => [(p[i % n][0] + p[(i + 1) % n][0]) / 2, (p[i % n][1] + p[(i + 1) % n][1]) / 2];

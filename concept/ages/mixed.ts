@@ -143,7 +143,7 @@ export const AHEAD: Slot[] = [
   ['shooter', 6, 9, 1],   // Sling Thrower (plague slot)
   ['shooter', 2, 10, 5],  // Machine-Gun Nest (storm slot)
 ];
-const STONE_AMBIENT = '#a9c4c0';   // moonlight on moss: cool blue-green
+const STONE_AMBIENT = '#bcd2cc';   // moonlight on moss: cool blue-green
 const MODERN_AMBIENT = '#c6cee2';  // wet street light
 
 interface Mob { kind: stone.EmberKind; x: number; y: number; hx: number; hy: number; d: number; slowed: boolean }
@@ -246,7 +246,7 @@ export function paintAhead(c: HTMLCanvasElement) {
   for (const [role, cc, r, age] of AHEAD) paintBadge(g, cc + 0.5, r + 0.5, S, age, role);
   text(g, S, boss.x + 0.3, boss.y - 1.05, '120', 'crit');
   text(g, S, 9.5, 6.95, '+12', 'gold');
-  text(g, S, 6.9, 8.0, '31', 'dmg');
+  text(g, S, 7.75, 8.2, '31', 'dmg');
 }
 
 // ---------------------------------------------------------------- board 2: relics on a modern street

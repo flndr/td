@@ -263,9 +263,11 @@ function createEngine(): Engine | null {
 }
 
 // Older iOS needs a buffer actually started inside the gesture to unlock output.
+// The shell calls unlock() from pointerdown (not a user activation for audio on iOS) and again
+// from touchend (which is), so keep priming on every gesture until the context actually runs.
 function primeSilent(ctx: AudioContext): void {
   if (primed) return;
-  primed = true;
+  if (stateOf(ctx) === 'running') primed = true;
   const src = ctx.createBufferSource();
   src.buffer = ctx.createBuffer(1, 1, 22050);
   src.connect(ctx.destination);

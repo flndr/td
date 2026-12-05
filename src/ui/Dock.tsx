@@ -73,7 +73,7 @@ function Upgrade({ s, track }: { s: SelView; track: Track }) {
   else {
     price = (
       <span class="up-price">
-        <GoldIcon size={9} color="currentColor" />{fmt(q.cost)}
+        <span class="up-cost"><GoldIcon size={9} color="currentColor" />{fmt(q.cost)}</span>
         {mul !== 1 && q.levels > 0 && <span class="up-n">+{q.levels}</span>}
       </span>
     );

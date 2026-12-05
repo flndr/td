@@ -38,6 +38,9 @@ html, body {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* iOS ignores user-scalable=no; this stops double-tap zoom on non-button areas (HUD text, dock
+     background, overlay backdrops) without relying only on the touchend handler in shell.ts. */
+  touch-action: manipulation;
 }
 
 #app {
@@ -138,7 +141,7 @@ button:disabled { cursor: default; }
 }
 .hud-stat .num { display: inline-block; transform-origin: 30% 50%; }
 .hud-stat.lives { color: var(--life); min-width: 50px; }
-.hud-stat.gold { color: var(--gold); flex: 1; min-width: 0; }
+.hud-stat.gold { color: var(--gold); flex: 1; min-width: 0; overflow: hidden; }
 .hud-btns { display: flex; gap: 8px; margin-left: auto; }
 .btn.speed { color: var(--cyan); border-color: var(--cyan); font-size: 16px; }
 
@@ -434,7 +437,8 @@ button:disabled { cursor: default; }
 .up-name { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .up-lv { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .up-tip { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.up-price { display: flex; align-items: center; gap: 3px; font-size: 14px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+.up-price { display: flex; flex-wrap: wrap; height: 17px; overflow: hidden; max-width: 100%; align-items: center; gap: 0 3px; font-size: 14px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+.up-cost { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; height: 17px; }
 .up-n { font-size: 11px; color: #061018; background: var(--gold); border-radius: 4px; padding: 0 3px; margin-left: 2px; }
 .up-max { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: var(--tc); }
 .up.poor { border-color: var(--line2); background: var(--btn); }
@@ -568,6 +572,9 @@ button:disabled { cursor: default; }
 .menu-h { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 0.16em; text-align: center; }
 @media (max-width: 359px) {
   .menu-h { font-size: 22px; letter-spacing: 0.1em; }
+  .hud { gap: 6px; }
+  .hud-wave { min-width: 48px; }
+  .hud-stat { font-size: 15px; gap: 4px; }
   .tray-name, .tray-price { font-size: 11px; }
   .tray-txt { column-gap: 3px; }
 }

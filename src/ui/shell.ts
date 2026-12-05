@@ -293,7 +293,7 @@ export function startApp(impl: Impl): void {
   }
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || drag || !canPlay()) return;
+    if (!e.isPrimary || !canPlay()) return; // a new primary pointer replaces a drag whose pointerup was lost
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -333,6 +333,7 @@ export function startApp(impl: Impl): void {
   window.addEventListener('pointercancel', (e) => {
     if (drag && e.pointerId === drag.id) { drag = null; view.ghost = null; }
   });
+  window.addEventListener('blur', () => { drag = null; view.ghost = null; });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -418,7 +419,7 @@ export function startApp(impl: Impl): void {
       sync();
     },
     trayDown(type, e) {
-      if (!e.isPrimary || drag || !canPlay()) return;
+      if (!e.isPrimary || !canPlay()) return; // a new primary pointer replaces a drag whose pointerup was lost
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const wasArmed = S.armed.value === type;
       if (!wasArmed) {

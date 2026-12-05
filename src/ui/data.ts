@@ -17,7 +17,13 @@ export function enemyName(id: EnemyId): string {
 export const metaDefs = META as readonly MetaDef[];
 export const rarity = RARITY as readonly { name: string; color: string }[];
 export const tierName = (t: number): string => (TIER_NAMES as readonly string[])[t] ?? String(t + 1);
-export const fmt = (n: number): string => (cfgFmt as (n: number) => string)(n);
+// config.fmt stops at Qi and then grows without bound ("577057852480Qi"); past that the UI switches
+// to a short exponent form ("5.77e26") so prices and gold still fit their boxes.
+export const fmt = (n: number): string => {
+  if (n !== n) return '0'; // NaN never reaches the screen
+  if (isFinite(n) && Math.abs(n) >= 1e21) return n.toExponential(2).replace('e+', 'e');
+  return (cfgFmt as (n: number) => string)(n);
+};
 export const metaCost = (lv: number): number => (cfgMetaCost as (n: number) => number)(lv);
 export const shardsFor = (w: number): number => (cfgShardsFor as (n: number) => number)(w);
 

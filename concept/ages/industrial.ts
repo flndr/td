@@ -297,8 +297,8 @@ function cannon(g: G, col: string, aim: number, fire: boolean) {
 function barbed(g: G, col: string, seed: number) {
   const rnd = mulberry32(seed);
   const base = () => circ(g, 0, 0, 0.44);
-  body(g, base, { mat: ['#3a3e40', '#1a1d1f', '#08090a'], h: 0.015, bevel: 0.012 });
-  edgeGlow(g, base, rgba(col, 0.6), 0.012, 0.1);
+  body(g, base, { mat: ['#34404a', '#161c22', '#06080a'], h: 0.015, bevel: 0.012 });
+  edgeGlow(g, base, col, 0.02, 0.14);
   // churned ground with frost glints
   for (let i = 0; i < 40; i++) { const a = rnd() * TAU, r = 0.1 + rnd() * 0.32; g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.35)' : 'rgba(170,200,210,0.12)'; circ(g, Math.cos(a) * r, Math.sin(a) * r, 0.006 + rnd() * 0.012); g.fill(); }
   // concertina coil: overlapping loops of wire around a ring of iron pickets
@@ -315,7 +315,7 @@ function barbed(g: G, col: string, seed: number) {
   };
   g.save(); g.translate(0.02, 0.035); loops('rgba(0,0,0,0.6)', 0.014, 0); g.restore();
   loops('#4a5258', 0.012, 0);
-  loops(rgba(mix(col, '#ffffff', 0.3), 0.75), 0.005, 0.06);
+  loops(rgba(col, 0.95), 0.006, 0.1);
   // barbs
   g.strokeStyle = rgba(mix(col, '#ffffff', 0.4), 0.9); g.lineWidth = 0.006;
   for (let k = 0; k < 60; k++) {
@@ -425,12 +425,12 @@ function sharpshooter(g: G, col: string, aim: number, fire: boolean) {
   // timber platform with railing
   const plat = () => rrect(g, -0.25, -0.25, 0.5, 0.5, 0.02);
   dropShadow(g, plat, 0.35, 0.65);
-  body(g, plat, { mat: enamel(col), h: 0, ext: 0.3, bevel: 0.014 });
+  body(g, plat, { mat: ['#a07e5a', '#4e3826', '#1a120a'], h: 0, ext: 0.3, bevel: 0.014 });
   g.save(); plat(); g.clip(); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.006;
   for (let x = -0.25; x < 0.25; x += 0.062) { g.beginPath(); g.moveTo(x, -0.25); g.lineTo(x, 0.25); g.stroke(); }
   g.restore();
   rrect(g, -0.235, -0.235, 0.47, 0.47, 0.02); g.strokeStyle = '#14181c'; g.lineWidth = 0.03; g.stroke();
-  edgeGlow(g, () => rrect(g, -0.235, -0.235, 0.47, 0.47, 0.02), col, 0.022, 0.16);
+  edgeGlow(g, () => rrect(g, -0.235, -0.235, 0.47, 0.47, 0.02), col, 0.034, 0.2);
   for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) rivet(g, sx * 0.235, sy * 0.235, 0.02, true);
   // mint pennant streaming in the wind
   g.save(); g.translate(-0.235, -0.235);
@@ -606,7 +606,7 @@ export function paintTower(role: Role, g: G, x: number, y: number, S: number, o:
   const prevPX = PX;
   g.save();
   g.translate(x, y); g.scale(S, S);
-  PX = S * Math.hypot(g.getTransform().a, g.getTransform().b) / S;
+  { const m = g.getTransform(); PX = Math.hypot(m.a, m.b); } // device px per tile, including any outer scale
   g.lineJoin = 'round'; g.lineCap = 'round';
   if (o.ring !== false) roleRing(g, col);
   switch (role) {
@@ -649,14 +649,14 @@ function drawFoeTrail(g: G, e: Enemy) {
   const step = e.type === 'runner' ? 0.13 : 0.09 + e.r * 0.35;
   for (let k = 1; k <= n; k++) {
     const x = e.x - e.hx * step * k + Math.sin(k * 2.1 + e.d) * 0.03, y = e.y - e.hy * step * k + Math.cos(k * 1.7 + e.d) * 0.03;
-    smokePuff(g, x, y, e.r * (0.8 + k * 0.32), 0.62 * (1 - k / (n + 1)), '#100c0b');
+    smokePuff(g, x, y, e.r * (0.7 + k * 0.3), 0.55 * (1 - k / (n + 1)), '#0a0605');
   }
 }
 function drawFoeHalo(g: G, e: Enemy) {
   const col = FOE_COLOR[e.type];
   const hc = mix(col, '#c0102a', 0.38);
   const HR = e.r * (e.r > 0.16 ? 2.9 : 3.0);
-  const a = e.r > 0.16 ? 0.5 : 0.36;
+  const a = e.r > 0.16 ? 0.62 : 0.5;
   const gr = g.createRadialGradient(e.x, e.y, 0, e.x, e.y, HR);
   gr.addColorStop(0, rgba(hc, 0.9 * a)); gr.addColorStop(0.3, rgba(hc, 0.45 * a)); gr.addColorStop(0.65, rgba(hc, 0.12 * a)); gr.addColorStop(1, rgba(hc, 0));
   g.fillStyle = gr; g.fillRect(e.x - HR, e.y - HR, HR * 2, HR * 2);
@@ -728,7 +728,7 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
   const col = '#FF2E63', warm = '#FF7A2A';
   const hp = o.hp ?? 0.68;
   // warm under-glow on the cobbles
-  glowAt(g, 0, 0, 1.5, '#c0102a', 0.38);
+  glowAt(g, 0, 0, 1.6, '#d0202a', 0.55);
   g.rotate(ang);
   const L = 0.95, Wd = 0.34; // half length, half width
   const hull = () => {
@@ -740,10 +740,10 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
   for (const xx of [-0.62, -0.28, 0.08, 0.44]) for (const s of [-1, 1]) { rrect(g, xx - 0.11, s * (Wd + 0.015) - 0.035, 0.22, 0.07, 0.02); g.fillStyle = '#0a0606'; g.fill(); g.strokeStyle = rgba(warm, 0.55); g.lineWidth = 0.012; g.stroke(); }
   dropShadow(g, hull, 0.16, 0.9);
   const hg = g.createLinearGradient(0, -Wd, 0, Wd);
-  hg.addColorStop(0, '#5a2a24'); hg.addColorStop(0.35, '#2a0e10'); hg.addColorStop(1, '#0c0406');
+  hg.addColorStop(0, '#7a3a30'); hg.addColorStop(0.35, '#3a1416'); hg.addColorStop(1, '#100506');
   hull(); g.fillStyle = hg; g.fill();
   // glowing warm outline (ember style)
-  g.save(); g.shadowColor = col; g.shadowBlur = 0.2 * PX; hull(); g.strokeStyle = col; g.lineWidth = 0.035; g.stroke(); g.restore();
+  g.save(); g.shadowColor = col; g.shadowBlur = 0.3 * PX; hull(); g.strokeStyle = col; g.lineWidth = 0.045; g.stroke(); g.stroke(); g.restore();
   hull(); g.strokeStyle = '#ffb0a0'; g.lineWidth = 0.01; g.stroke();
   // armour plates with rivet seams
   g.save(); hull(); g.clip();
@@ -794,8 +794,8 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
     const rnd = mulberry32(77);
     for (let k = 0; k < 30; k++) {
       const t = k / 29;
-      const px = 0.62 - t * 2.2 + (rnd() - 0.5) * 0.12, py = Math.pow(t, 0.8) * 1.0 + Math.sin(t * 6) * 0.08 * t + (rnd() - 0.5) * 0.2 * t;
-      smokePuff(g, px, py, 0.08 + t * 0.4, (0.5 - t * 0.38) * (0.7 + rnd() * 0.5), mix('#8a7062', '#a8b6b6', t));
+      const px = 0.62 - t * 2.6 + (rnd() - 0.5) * 0.12, py = Math.pow(t, 0.9) * 0.45 + Math.sin(t * 6) * 0.1 * t + (rnd() - 0.5) * 0.2 * t;
+      smokePuff(g, px, py, 0.08 + t * 0.4, (t < 0.45 ? 0.1 + t * 0.4 : 0.55 - t * 0.42) * (0.7 + rnd() * 0.5), mix('#8a7062', '#a8b6b6', t));
     }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 6; k++) { const t = k / 5; smokePuff(g, 0.62 - t * 0.5, t * 0.03, 0.1 + t * 0.08, 0.16 * (1 - t), warm); }
@@ -1039,6 +1039,20 @@ function sawRoof(g: G, x0: number, y0: number, x1: number, y1: number, teethH: n
     g.fillStyle = 'rgba(10,14,14,0.85)';
     for (let x = x0 + 0.06; x < x1 - 0.06; x += 0.07) g.fillRect(x, ty + teethH - 0.07, 0.012, 0.055);
     g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x0 + 0.06, ty + teethH - 0.015, x1 - x0 - 0.12, 0.012);
+  }
+}
+
+function factoryFront(g: G, x0: number, x1: number, yTop: number, yBot: number, rnd: () => number) {
+  // the mill's long brick front, seen slightly from the front, with tall gas-lit windows and a loading door
+  archFace(g, x0, x1, yTop, yBot, 7.35, 7.85, rnd, () => {
+    g.fillStyle = '#0a0c0a'; g.fillRect(7.3, yTop, 0.6, yBot - yTop);
+    g.fillStyle = 'rgba(160,220,170,0.25)'; g.fillRect(7.35, yTop + 0.12, 0.5, yBot - yTop - 0.12);
+  });
+  for (let x = x0 + 0.25; x < x1 - 0.1; x += 0.36) {
+    if (Math.abs(x - 7.6) < 0.4) continue;
+    g.fillStyle = '#081010'; g.fillRect(x - 0.06, yTop + 0.06, 0.12, yBot - yTop - 0.1);
+    g.fillStyle = '#9adcb0'; g.fillRect(x - 0.05, yTop + 0.07, 0.1, yBot - yTop - 0.12);
+    g.fillStyle = 'rgba(8,14,12,0.9)'; g.fillRect(x - 0.005, yTop + 0.07, 0.01, yBot - yTop - 0.12); g.fillRect(x - 0.05, (yTop + yBot) / 2, 0.1, 0.01);
   }
 }
 
@@ -1395,8 +1409,9 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   wet.push([7.2, 4.65, 0.2], [2.55, 7.6, 0.18], [6.2, 10.7, 0.2], [9.5, 9.4, 0.16], [1.4, 3.6, 0.17]);
   for (const [x, y, s] of wet) { puddleShape(g, x, y, s, Math.floor(x * 100 + y)); g.fillStyle = 'rgba(4,8,10,0.75)'; g.fill(); }
   // scenery
-  sawRoof(g, 5.05, -0.2, 10.2, 1.22, 0.36);
-  fence(g, [[5.0, 1.32], [10.1, 1.32]]);
+  sawRoof(g, 5.05, -0.2, 10.2, 0.98, 0.36);
+  factoryFront(g, 5.05, 10.2, 0.98, 1.32, rnd);
+  fence(g, [[5.0, 1.42], [10.1, 1.42]]);
   fence(g, [[0.15, 0.75], [0.15, 2.9]]);
   fence(g, [[9.85, 8.1], [9.85, 11.9]]);
   chimneyTop(g, 9.5, 2.1, 0.22, 1.4);
@@ -1453,7 +1468,7 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   g.restore();
   // factory skylights faintly lit from inside (cool, not warm)
   g.save(); g.globalCompositeOperation = 'lighter';
-  for (let ty = -0.2 + 0.06; ty + 0.36 <= 1.22 - 0.04; ty += 0.36) {
+  for (let ty = -0.2 + 0.06; ty + 0.36 <= 0.98 - 0.04; ty += 0.36) {
     const gy = ty + 0.29;
     const gg = g.createLinearGradient(0, gy, 0, gy + 0.055); gg.addColorStop(0, 'rgba(170,230,190,0.75)'); gg.addColorStop(1, 'rgba(90,160,120,0.35)');
     g.fillStyle = gg; g.fillRect(5.11, gy, 4.98, 0.055);
@@ -1462,8 +1477,9 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   }
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = 'rgba(8,12,12,0.9)';
-  for (let ty = -0.2 + 0.06; ty + 0.36 <= 1.22 - 0.04; ty += 0.36) for (let x = 5.11; x < 10.1; x += 0.07) g.fillRect(x, ty + 0.29, 0.012, 0.055);
+  for (let ty = -0.2 + 0.06; ty + 0.36 <= 0.98 - 0.04; ty += 0.36) for (let x = 5.11; x < 10.1; x += 0.07) g.fillRect(x, ty + 0.29, 0.012, 0.055);
   g.restore();
+  for (let x = 5.3; x < 10.1; x += 0.36) if (Math.abs(x - 7.6) >= 0.4) glowAt(g, x, 1.15, 0.28, GAS, 0.35);
   // chimney flues: a dull ember deep inside
   for (const [x, y, r] of [[9.5, 2.1, 0.22], [0.5, 9.45, 0.2], [3.25, 13.95, 0.2], [5.75, 13.95, 0.2]] as [number, number, number][]) glowAt(g, x, y, r * 0.8, '#ff7030', 0.35);
   // furnace door: the one strong warm light the swarm is drawn to

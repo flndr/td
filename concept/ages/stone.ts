@@ -492,9 +492,9 @@ function log(g: G, v: View, x0: number, y0: number, x1: number, y1: number, r: n
     g.beginPath(); g.moveTo(xa, yy); g.lineTo(xb, yy + (rnd() - 0.5) * 0.02);
     g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 0.01 + rnd() * 0.01; g.stroke();
   }
-  for (let k = 0; k < 10; k++) {
-    g.fillStyle = rnd() < 0.5 ? 'rgba(66,110,72,0.6)' : 'rgba(40,74,52,0.7)';
-    circle(g, rnd() * L, -r * up * (0.2 + rnd() * 0.6), r * (0.2 + rnd() * 0.3)); g.fill();
+  for (let k = 0; k < Math.round(L * 40); k++) {
+    g.fillStyle = rnd() < 0.5 ? 'rgba(66,110,72,0.4)' : 'rgba(40,74,52,0.5)';
+    g.beginPath(); g.ellipse(rnd() * L, -r * up * (0.1 + rnd() * 0.7), r * (0.1 + rnd() * 0.2), r * (0.06 + rnd() * 0.1), rnd(), 0, TAU); g.fill();
   }
   g.restore();
   // cut end with rings at x = 0
@@ -584,40 +584,56 @@ function cave(g: G, v: View) {
   for (let k = 0; k < 8; k++) stoneBody(g, v, x + (rnd() - 0.5) * 1.3, y + 0.45 + rnd() * 0.3, 0.03 + rnd() * 0.04, 40 + k, { moss: 0, shadow: 0.6 });
 }
 
+// A tiny tribesman seen from above (head, shoulders, arms), facing +x.
+function person(g: G, v: View, x: number, y: number, ang: number, k: number, cloak: string, seed: number) {
+  const rnd = mulberry32(seed);
+  g.save();
+  g.translate(x, y); g.rotate(ang); g.scale(k, k);
+  shadowed(g, v, 0.04 * k, 0.02, 0.04, 0.85, () => {
+    g.beginPath(); g.ellipse(-0.02, 0, 0.09, 0.15, 0, 0, TAU);
+    g.fillStyle = hideFill(g, -0.02, 0, 0.15, cloak, '#140e0a'); g.fill();
+  });
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(0.0, s * 0.11); g.quadraticCurveTo(0.08, s * 0.12, 0.12, s * 0.04);
+    g.strokeStyle = '#7a5a40'; g.lineWidth = 0.035; g.stroke();
+  }
+  circle(g, 0.0, 0, 0.06); g.fillStyle = '#1a120c'; g.fill();
+  circle(g, -0.01, -0.015, 0.03); g.fillStyle = 'rgba(120,90,70,0.35)'; g.fill();
+  void rnd;
+  g.restore();
+}
+
 function camp(g: G, v: View, path: Path) {
   const [fx, fy] = bonfirePos(path);
-  // crescent of sharpened stakes around the camp
-  for (let k = 0; k < 17; k++) {
-    const a = Math.PI * (-0.08 + 1.16 * (k / 16));
-    const sx = fx + Math.cos(a) * 1.75, sy = fy + Math.sin(a) * 0.62 + 0.15;
-    shadowed(g, v, 0.03, 0.04, 0.06, 0.85, () => { circle(g, sx, sy, 0.055); g.fillStyle = '#2b241d'; g.fill(); });
-    circle(g, sx - 0.014, sy - 0.014, 0.024); g.fillStyle = '#7d6a52'; g.fill();
+  // a fence of sharpened stakes around the camp
+  for (let k = 0; k < 19; k++) {
+    const a = Math.PI * (-0.1 + 1.2 * (k / 18));
+    const sx = fx + Math.cos(a) * 2.1, sy = fy + Math.sin(a) * 0.75 + 0.2;
+    if (sx > fx - 0.6 && sx < fx + 0.6 && sy < fy) continue;
+    shadowed(g, v, 0.04, 0.05, 0.08, 0.85, () => { circle(g, sx, sy, 0.07); g.fillStyle = '#2b241d'; g.fill(); });
+    circle(g, sx - 0.018, sy - 0.018, 0.035); g.fillStyle = '#8a765c'; g.fill();
+    circle(g, sx, sy, 0.012); g.fillStyle = '#3a2e22'; g.fill();
   }
-  // sitting logs around the fire
-  log(g, v, fx - 0.95, fy - 0.35, fx - 0.75, fy + 0.35, 0.085, 71);
-  log(g, v, fx + 0.95, fy - 0.35, fx + 0.75, fy + 0.35, 0.085, 72);
-  // hides and a drying frame
-  for (const s of [-1, 1]) {
-    const hx = fx + s * 1.3, hy = fy + 0.05;
-    shadowed(g, v, 0.05, 0.03, 0.05, 0.8, () => {
-      blob(g, hx, hy, 0.17, mulberry32(80 + s), 9, 0.3, 1.2, 0.8);
-      g.fillStyle = hideFill(g, hx, hy, 0.2, '#6e5a44', '#231a12'); g.fill();
-    });
-    blob(g, hx, hy, 0.17, mulberry32(80 + s), 9, 0.3, 1.2, 0.8);
-    g.strokeStyle = 'rgba(170,150,120,0.35)'; g.lineWidth = 0.01; g.setLineDash([0.015, 0.012]); g.stroke(); g.setLineDash([]);
-  }
-  // fire pit: ash bed, ring of stones, a star of burning logs
+  // sitting logs in a ring around the fire, a tribesman on each
+  const seats: [number, number][] = [[Math.PI * 0.95, 0.85], [Math.PI * 0.05, 0.85], [Math.PI * 0.62, 0.7], [Math.PI * 0.38, 0.7]];
+  seats.forEach(([a, d], i) => {
+    const sx = fx + Math.cos(a) * d, sy = fy + Math.sin(a) * d * 0.8;
+    const t = a + Math.PI / 2;
+    log(g, v, sx - Math.cos(t) * 0.24, sy - Math.sin(t) * 0.24, sx + Math.cos(t) * 0.24, sy + Math.sin(t) * 0.24, 0.07, 71 + i);
+    person(g, v, sx + Math.cos(a) * 0.1, sy + Math.sin(a) * 0.1, a + Math.PI, 0.85, i % 2 ? '#6e5a44' : '#5c4834', 90 + i);
+  });
+  // fire pit: ash bed, ring of stones, a star of logs
   circle(g, fx, fy, 0.4);
   const ash = g.createRadialGradient(fx, fy, 0, fx, fy, 0.4);
   ash.addColorStop(0, '#3a2014'); ash.addColorStop(0.6, '#1c130e'); ash.addColorStop(1, '#100c09');
   g.fillStyle = ash; g.fill();
   for (let k = 0; k < 13; k++) {
     const a = (k / 13) * TAU;
-    stoneBody(g, v, fx + Math.cos(a) * 0.41, fy + Math.sin(a) * 0.37, 0.07, 60 + k, { moss: 0, shadow: 0.6, light: '#7a7470' });
+    stoneBody(g, v, fx + Math.cos(a) * 0.4, fy + Math.sin(a) * 0.36, 0.065, 60 + k, { moss: 0, shadow: 0.6, light: '#7a7470' });
   }
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * TAU + 0.4;
-    g.beginPath(); g.moveTo(fx + Math.cos(a) * 0.04, fy + Math.sin(a) * 0.04); g.lineTo(fx + Math.cos(a) * 0.32, fy + Math.sin(a) * 0.32);
+    g.beginPath(); g.moveTo(fx + Math.cos(a) * 0.03, fy + Math.sin(a) * 0.03); g.lineTo(fx + Math.cos(a) * 0.33, fy + Math.sin(a) * 0.33);
     g.strokeStyle = '#140d08'; g.lineWidth = 0.075; g.stroke();
     g.strokeStyle = '#4a3220'; g.lineWidth = 0.03; g.stroke();
   }
@@ -689,17 +705,23 @@ export function paintLights(g: G, v: View, path: Path, time: number) {
     for (const s of [-1, 1]) glowDot(g, ex + s * 0.025, ey, 0.035, '#FF7A2A', 0.9, 0.7);
   }
   g.restore();
-  // flames
+  // flames seen from above: tongues licking out from the log star, a hot core
   g.save();
   g.globalCompositeOperation = 'lighter';
   const rnd = mulberry32(Math.floor(time * 10));
-  for (let k = 0; k < 9; k++) {
-    const a = rnd() * TAU, d = rnd() * 0.12;
-    const x = fx + Math.cos(a) * d, y = fy + Math.sin(a) * d - 0.04;
-    glowDot(g, x, y, 0.18 + rnd() * 0.12, k % 3 ? '#FF8A2A' : '#FFC860', 0.6, 0.45);
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * TAU + rnd() * 0.4;
+    const L = 0.16 + rnd() * 0.14;
+    const gx = fx + Math.cos(a) * L * 0.5, gy = fy + Math.sin(a) * L * 0.5;
+    g.save(); g.translate(gx, gy); g.rotate(a);
+    const fg = g.createRadialGradient(-L * 0.3, 0, 0, 0, 0, L * 0.7);
+    fg.addColorStop(0, 'rgba(255,200,110,0.55)'); fg.addColorStop(0.5, 'rgba(255,120,40,0.35)'); fg.addColorStop(1, 'rgba(255,80,20,0)');
+    g.fillStyle = fg;
+    g.beginPath(); g.ellipse(0, 0, L * 0.7, L * 0.28, 0, 0, TAU); g.fill();
+    g.restore();
   }
-  glowDot(g, fx, fy - 0.02, 0.26, '#FFB050', 0.85, 0.8);
-  for (let k = 0; k < 6; k++) glowDot(g, fx + (rnd() - 0.5) * 0.5, fy - 0.2 - rnd() * 0.6, 0.03, '#FFA040', 0.8, 0.6);
+  glowDot(g, fx, fy, 0.22, '#FF9A3C', 0.7, 0.35);
+  for (let k = 0; k < 8; k++) glowDot(g, fx + (rnd() - 0.5) * 0.7, fy - 0.15 - rnd() * 0.7, 0.025, '#FFA040', 0.8, 0.5);
   g.restore();
 }
 
@@ -712,7 +734,7 @@ export function paintTowerFloor(g: G, role: StoneRole, v: View, x: number, y: nu
   setT(g, v);
   g.save();
   g.globalCompositeOperation = 'lighter';
-  pool(g, x, y, 1.15, col, 0.55);
+  pool(g, x, y, 1.15, col, 0.75);
   g.beginPath(); g.arc(x, y, 0.47, 0, TAU);
   g.strokeStyle = rgba(col, 0.16); g.lineWidth = 0.07; g.stroke();
   g.strokeStyle = rgba(col, 0.38); g.lineWidth = 0.018; g.stroke();
@@ -743,6 +765,7 @@ function hideFill(g: G, x: number, y: number, r: number, light = '#7a6248', dark
 // Sling Thrower: a hunter on a flat rock, whirling a sling (cyan trail), a pile of stones.
 function slinger(g: G, v: View, x: number, y: number, ang: number, time: number) {
   const col = ROLE_COLOR.shooter;
+  const skin = '#8a6448', skinLit = '#b88a66';
   setT(g, v, x, y);
   // flat rock slab
   stoneBody(g, v, 0.02, 0.03, 0.37, 301, { moss: 0.35, light: '#6c7882', dark: '#14191e', flat: 0.88 });
@@ -752,58 +775,78 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
     const a = rnd() * TAU, d = rnd() * 0.07;
     stoneBody(g, v, -0.2 + Math.cos(a) * d, 0.2 + Math.sin(a) * d, 0.04 + rnd() * 0.015, 310 + k, { moss: 0, light: '#9aa4ac', shadow: 0.7 });
   }
-  // the hunter, facing the target
+  // the hunter, facing the target (+x after rotation)
   setT(g, v, x, y, ang, 1.35);
-  // cyan whirl: motion trail of the sling around the raised hand
-  const hx = 0.02, hy = 0.1; // throwing hand over the right shoulder
-  const R = 0.22;
+  const hx = 0.03, hy = 0.13; // throwing hand, raised over the right shoulder
+  const R = 0.21;
   const spin = time * 9;
+  // feet planted wide, toes forward
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.ellipse(0.09, s * 0.085, 0.045, 0.026, s * 0.2, 0, TAU);
+    g.fillStyle = skin; g.fill();
+  }
+  // cyan whirl: motion trail of the sling around the raised hand
   g.save();
   g.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 18; k++) {
-    const f = k / 18;
-    const a = spin - f * 4.2;
+  for (let k = 0; k < 20; k++) {
+    const f = k / 20;
+    const a = spin - f * 5.0;
     g.beginPath(); g.arc(hx, hy, R, a - 0.25, a);
     g.strokeStyle = rgba(col, 0.85 * (1 - f) * (1 - f));
     g.lineWidth = 0.04 * (1 - f * 0.6);
     g.stroke();
   }
+  g.beginPath(); g.arc(hx, hy, R, 0, TAU); g.strokeStyle = rgba(col, 0.12); g.lineWidth = 0.012; g.stroke();
   g.restore();
-  // body: hide cloak over the shoulders, seen from above
-  shadowed(g, v, 0.05, 0.03, 0.05, 0.8, () => {
-    g.beginPath(); g.ellipse(-0.04, 0, 0.11, 0.17, 0, 0, TAU);
-    g.fillStyle = hideFill(g, -0.04, 0, 0.17, '#7d6449', '#1c140e'); g.fill();
-  });
-  // fur trim and cyan-painted stripes on the cloak
-  g.beginPath(); g.ellipse(-0.04, 0, 0.11, 0.17, 0, 0, TAU);
-  g.strokeStyle = '#a58c6a'; g.lineWidth = 0.014; g.setLineDash([0.012, 0.01]); g.stroke(); g.setLineDash([]);
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(-0.12, s * 0.06); g.lineTo(-0.02, s * 0.1);
-    g.strokeStyle = rgba(col, 0.75); g.lineWidth = 0.014; g.stroke();
+  // shoulders: fur cloak seen from above, wider than deep
+  const cloak = () => { g.beginPath(); g.ellipse(-0.04, 0, 0.1, 0.17, 0, 0, TAU); };
+  shadowed(g, v, 0.05, 0.03, 0.05, 0.85, () => { cloak(); g.fillStyle = hideFill(g, -0.04, 0, 0.17, '#8a6e50', '#1c140e'); g.fill(); });
+  g.save(); cloak(); g.clip();
+  for (let k = 0; k < 40; k++) {
+    const py = -0.17 + rnd() * 0.34, px = -0.13 + rnd() * 0.16;
+    g.beginPath(); g.moveTo(px, py); g.lineTo(px - 0.03, py + Math.sign(py) * 0.012);
+    g.strokeStyle = rnd() < 0.5 ? 'rgba(200,170,130,0.35)' : 'rgba(0,0,0,0.35)'; g.lineWidth = 0.006; g.stroke();
   }
-  // arms: left forward (aiming), right raised to the sling
-  g.beginPath(); g.moveTo(0.0, -0.12); g.quadraticCurveTo(0.12, -0.14, 0.18, -0.06);
-  g.strokeStyle = '#5a4434'; g.lineWidth = 0.045; g.stroke();
-  g.beginPath(); g.moveTo(0.0, 0.12); g.lineTo(hx, hy);
-  g.strokeStyle = '#5a4434'; g.lineWidth = 0.045; g.stroke();
-  circle(g, 0.18, -0.06, 0.022); g.fillStyle = '#7a5a44'; g.fill();
+  g.restore();
+  // cyan war paint on the cloak
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(-0.12, s * 0.07); g.lineTo(-0.03, s * 0.12);
+    g.strokeStyle = rgba(col, 0.85); g.lineWidth = 0.014; g.stroke();
+  }
+  // arms: left reaching forward (aiming), right raised to the sling
+  const arm = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number) => {
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1);
+    g.strokeStyle = '#2a1c12'; g.lineWidth = 0.05; g.stroke();
+    g.strokeStyle = skin; g.lineWidth = 0.034; g.stroke();
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1);
+    g.strokeStyle = rgba(skinLit, 0.6); g.lineWidth = 0.01; g.stroke();
+    circle(g, x1, y1, 0.024); g.fillStyle = skin; g.fill();
+  };
+  arm(-0.02, -0.13, 0.2, -0.07, 0.12, -0.17);
+  arm(-0.02, 0.13, hx, hy, 0.0, 0.17);
   // sling cord from the hand to the pouch at the leading end of the whirl
   const px = hx + Math.cos(spin) * R, py = hy + Math.sin(spin) * R;
   g.beginPath(); g.moveTo(hx, hy); g.lineTo(px, py);
-  g.strokeStyle = '#c8b090'; g.lineWidth = 0.008; g.stroke();
-  // head: dark hair, cyan feathers trailing back
+  g.strokeStyle = '#d8c0a0'; g.lineWidth = 0.008; g.stroke();
+  // head: dark tied-back hair, two cyan feathers trailing back
   for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(-0.02, s * 0.02); g.quadraticCurveTo(-0.12, s * 0.06, -0.17, s * 0.04);
-    g.strokeStyle = col; g.lineWidth = 0.022; g.stroke();
-    g.strokeStyle = '#e8fbff'; g.lineWidth = 0.006; g.stroke();
+    g.beginPath(); g.moveTo(-0.03, s * 0.015); g.quadraticCurveTo(-0.12, s * 0.06, -0.18, s * 0.035);
+    g.strokeStyle = '#0c2830'; g.lineWidth = 0.03; g.stroke();
+    g.strokeStyle = col; g.lineWidth = 0.02; g.stroke();
+    g.strokeStyle = '#e8fbff'; g.lineWidth = 0.005; g.stroke();
   }
-  shadowed(g, v, 0.03, 0.02, 0.03, 0.8, () => { circle(g, 0.01, 0, 0.075); g.fillStyle = '#16100c'; g.fill(); });
-  const hg = g.createRadialGradient(-0.01, -0.03, 0, 0.01, 0, 0.075);
-  hg.addColorStop(0, '#4a3a2e'); hg.addColorStop(1, '#120c08');
-  circle(g, 0.01, 0, 0.075); g.fillStyle = hg; g.fill();
-  circle(g, 0.01, 0, 0.075); g.strokeStyle = 'rgba(180,220,230,0.25)'; g.lineWidth = 0.008; g.stroke();
+  shadowed(g, v, 0.03, 0.02, 0.03, 0.85, () => { circle(g, 0.01, 0, 0.068); g.fillStyle = '#16100c'; g.fill(); });
+  const hg = g.createRadialGradient(-0.01, -0.03, 0, 0.01, 0, 0.07);
+  hg.addColorStop(0, '#5a4636'); hg.addColorStop(1, '#120c08');
+  circle(g, 0.01, 0, 0.068); g.fillStyle = hg; g.fill();
+  for (let k = 0; k < 9; k++) {
+    const a = Math.PI + (k - 4) * 0.28;
+    g.beginPath(); g.moveTo(0.04, (k - 4) * 0.008); g.quadraticCurveTo(0.0, (k - 4) * 0.014, 0.01 + Math.cos(a) * 0.065, Math.sin(a) * 0.065);
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.004; g.stroke();
+  }
+  circle(g, -0.045, 0, 0.018); g.fillStyle = '#2a1e16'; g.fill(); // hair knot
+  circle(g, 0.01, 0, 0.068); g.strokeStyle = 'rgba(180,220,230,0.3)'; g.lineWidth = 0.007; g.stroke();
   // glowing stone in the pouch
-  setT(g, v, x, y, ang, 1.35);
   g.save(); g.globalCompositeOperation = 'lighter';
   glowDot(g, px, py, 0.1, col, 1, 0.95);
   g.restore();
@@ -962,7 +1005,7 @@ function hut(g: G, v: View, x: number, y: number, time: number) {
     for (let k = 0; k < 3; k++) { circle(g, bx, by, r * (0.55 + k * 0.17)); g.strokeStyle = k % 2 ? '#6e5634' : '#2c2216'; g.lineWidth = 0.012; g.stroke(); }
     const rnd = mulberry32(seed);
     g.save(); g.globalCompositeOperation = 'lighter';
-    glowDot(g, bx, by, r * 1.3, col, 0.5, 0.15);
+    glowDot(g, bx, by, r * 1.6, col, 0.8, 0.3);
     g.restore();
     for (let k = 0; k < 7; k++) {
       const a = rnd() * TAU, d = rnd() * r * 0.55;
@@ -972,10 +1015,11 @@ function hut(g: G, v: View, x: number, y: number, time: number) {
       g.fillStyle = '#FFF4C0'; g.fill();
     }
   };
-  basket(0.3, 0.24, 0.1, 61);
-  basket(0.12, 0.36, 0.075, 62);
+  basket(0.32, 0.22, 0.11, 61);
+  basket(0.12, 0.36, 0.085, 62);
+  basket(-0.34, 0.2, 0.07, 63);
   // the tent: 8 hide panels converging to the smoke hole
-  const N = 8, R = 0.31;
+  const N = 8, R = 0.33;
   const cx = -0.04, cy = -0.02;
   const corner = (k: number) => { const a = (k / N) * TAU + 0.2; const rr = R * (k % 2 ? 0.96 : 1.04); return [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr] as const; };
   shadowed(g, v, 0.08, 0.05, 0.08, 0.9, () => {
@@ -1024,7 +1068,7 @@ function hut(g: G, v: View, x: number, y: number, time: number) {
   // smoke hole glow
   g.save(); g.globalCompositeOperation = 'lighter';
   const p = 0.8 + 0.2 * Math.sin(time * 3);
-  glowDot(g, cx, cy, 0.12, col, 0.75 * p, 0.6);
+  glowDot(g, cx, cy, 0.16, col, 0.9 * p, 0.7);
   g.restore();
 }
 
@@ -1112,10 +1156,11 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
   // silhouette from a smooth union of body and head (signed distance, soft min)
   const el = (px: number, py: number, cx: number, rx: number, ry: number) => (Math.hypot((px - cx) / rx, py / ry) - 1) * Math.min(rx, ry);
   const sdf = (px: number, py: number) => {
-    const a = el(px, py, -0.14, 0.56, 0.43);
-    const b = el(px, py, 0.4, 0.26, 0.3);
-    const k = 0.14, h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
-    return b * (1 - h) + a * h - k * h * (1 - h);
+    const smin = (a: number, b: number, k: number) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k)); return b * (1 - h) + a * h - k * h * (1 - h); };
+    const shoulders = el(px, py, 0.0, 0.4, 0.45);
+    const hips = el(px, py, -0.4, 0.34, 0.31);
+    const head = el(px, py, 0.42, 0.25, 0.29);
+    return smin(smin(shoulders, hips, 0.2), head, 0.1);
   };
   const N = 140;
   const outline: [number, number][] = [];
@@ -1148,7 +1193,7 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
   g.restore();
   // tapering tusk along a cubic bezier
   const tusk = (s: number) => {
-    const P = [[0.5, s * 0.12], [0.86, s * 0.3], [1.12, s * 0.56], [1.18, s * 0.26]];
+    const P = [[0.5, s * 0.13], [0.84, s * 0.34], [1.08, s * 0.58], [1.26, s * 0.42]];
     const L: [number, number][] = [], R: [number, number][] = [];
     const M = 28;
     for (let i = 0; i <= M; i++) {
@@ -1158,7 +1203,7 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
       const dx = 3 * u * u * (P[1][0] - P[0][0]) + 6 * u * t * (P[2][0] - P[1][0]) + 3 * t * t * (P[3][0] - P[2][0]);
       const dy = 3 * u * u * (P[1][1] - P[0][1]) + 6 * u * t * (P[2][1] - P[1][1]) + 3 * t * t * (P[3][1] - P[2][1]);
       const l = Math.hypot(dx, dy) || 1;
-      const w = 0.055 * (1 - t) + 0.006;
+      const w = 0.07 * (1 - t) + 0.008;
       L.push([bx - (dy / l) * w, by + (dx / l) * w]);
       R.push([bx + (dy / l) * w, by - (dx / l) * w]);
     }
@@ -1178,35 +1223,48 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
     // growth rings on the ivory
     for (let k = 1; k < 5; k++) {
       const t = k / 6, u = 1 - t;
-      const bx = u * u * u * 0.5 + 3 * u * u * t * 0.86 + 3 * u * t * t * 1.12 + t * t * t * 1.18;
-      const by = s * (u * u * u * 0.12 + 3 * u * u * t * 0.3 + 3 * u * t * t * 0.56 + t * t * t * 0.26);
+      const bx = u * u * u * 0.5 + 3 * u * u * t * 0.84 + 3 * u * t * t * 1.08 + t * t * t * 1.26;
+      const by = s * (u * u * u * 0.13 + 3 * u * u * t * 0.34 + 3 * u * t * t * 0.58 + t * t * t * 0.42);
       circle(g, bx, by, 0.006); g.fillStyle = 'rgba(90,60,30,0.5)'; g.fill();
     }
   }
-  // trunk: thick, tapering, hanging forward between the tusks, curled tip
+  // trunk: thick, tapering, hanging forward between the tusks, tip curled to one side
   {
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= 24; i++) {
-      const t = i / 24;
-      pts.push([0.56 + t * 0.44, Math.sin(t * 2.2) * 0.03 + (t > 0.8 ? (t - 0.8) * 0.5 : 0)]);
+    const C = [[0.5, 0], [0.82, 0.02], [0.98, -0.06], [1.06, 0.06]];
+    const M = 30;
+    const Lp: [number, number][] = [], Rp: [number, number][] = [], mid: [number, number, number, number][] = [];
+    for (let i = 0; i <= M; i++) {
+      const t = i / M, u = 1 - t;
+      const bx = u * u * u * C[0][0] + 3 * u * u * t * C[1][0] + 3 * u * t * t * C[2][0] + t * t * t * C[3][0];
+      const by = u * u * u * C[0][1] + 3 * u * u * t * C[1][1] + 3 * u * t * t * C[2][1] + t * t * t * C[3][1];
+      const dx = 3 * u * u * (C[1][0] - C[0][0]) + 6 * u * t * (C[2][0] - C[1][0]) + 3 * t * t * (C[3][0] - C[2][0]);
+      const dy = 3 * u * u * (C[1][1] - C[0][1]) + 6 * u * t * (C[2][1] - C[1][1]) + 3 * t * t * (C[3][1] - C[2][1]);
+      const l = Math.hypot(dx, dy) || 1;
+      const w = 0.085 * (1 - t) + 0.03 * t;
+      Lp.push([bx - (dy / l) * w, by + (dx / l) * w]);
+      Rp.push([bx + (dy / l) * w, by - (dx / l) * w]);
+      mid.push([bx, by, -dy / l * w, dx / l * w]);
     }
-    for (let i = 1; i < pts.length; i++) {
-      const t = i / 24;
-      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]);
-      g.strokeStyle = '#100403'; g.lineWidth = 0.14 * (1 - t * 0.6); g.stroke();
+    const shape = () => {
+      g.beginPath();
+      Lp.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+      const [ex, ey] = [(Lp[M][0] + Rp[M][0]) / 2, (Lp[M][1] + Rp[M][1]) / 2];
+      g.quadraticCurveTo(ex + 0.04, ey + 0.01, Rp[M][0], Rp[M][1]);
+      for (let i = M; i >= 0; i--) g.lineTo(Rp[i][0], Rp[i][1]);
+      g.closePath();
+    };
+    g.save(); g.shadowColor = col; g.shadowBlur = 0.12 * v.S * K;
+    shape(); g.strokeStyle = col; g.lineWidth = 0.03; g.stroke();
+    g.restore();
+    const tg = g.createLinearGradient(0, -0.08, 0, 0.08);
+    tg.addColorStop(0, '#4a1c0e'); tg.addColorStop(1, '#140604');
+    shape(); g.fillStyle = tg; g.fill();
+    for (let i = 3; i < M; i += 2) {
+      const [bx, by, nx, ny] = mid[i];
+      g.beginPath(); g.moveTo(bx + nx, by + ny); g.quadraticCurveTo(bx + 0.012, by, bx - nx, by - ny);
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.007; g.stroke();
     }
-    for (let i = 1; i < pts.length; i++) {
-      const t = i / 24;
-      g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]);
-      g.strokeStyle = mix('#3e170c', '#1c0805', t); g.lineWidth = 0.11 * (1 - t * 0.6); g.stroke();
-    }
-    for (let i = 3; i < 22; i += 2) {
-      const [px, py] = pts[i], w = 0.05 * (1 - (i / 24) * 0.6);
-      g.beginPath(); g.moveTo(px, py - w); g.quadraticCurveTo(px + 0.012, py, px, py + w);
-      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.006; g.stroke();
-    }
-    g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py - 0.045 * (1 - (i / 24) * 0.6)) : g.moveTo(px, py - 0.055)));
-    g.strokeStyle = rgba(col, 0.6); g.lineWidth = 0.01; g.stroke();
+    shape(); g.strokeStyle = rgba(hot, 0.7); g.lineWidth = 0.008; g.stroke();
   }
   // glowing ember rim, drawn under the fur fringe
   g.save();
@@ -1215,7 +1273,7 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
   g.restore();
   // body fill
   const bg = g.createRadialGradient(0.12, -0.1, 0.02, -0.05, 0, 0.75);
-  bg.addColorStop(0, '#4e1e10'); bg.addColorStop(0.45, '#25100a'); bg.addColorStop(1, '#0d0504');
+  bg.addColorStop(0, '#5a2412'); bg.addColorStop(0.45, '#2c130b'); bg.addColorStop(1, '#0d0504');
   silhouette(); g.fillStyle = bg; g.fill();
   // fur: locks falling from the spine to the flanks, swept back
   g.save(); silhouette(0.02); g.clip();
@@ -1223,8 +1281,8 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
     const px = -0.72 + rnd() * 1.0, py = (rnd() * 2 - 1) * 0.44;
     if (sdf(px, py) > 0) continue;
     const side = Math.sign(py) || 1;
-    const a = side * (Math.PI / 2 + 0.6) + (rnd() - 0.5) * 0.3;
-    const l = 0.05 + rnd() * 0.12;
+    const a = Math.PI - side * (0.35 + Math.abs(py) * 1.6) + (rnd() - 0.5) * 0.3;
+    const l = 0.05 + rnd() * 0.1;
     g.beginPath(); g.moveTo(px, py);
     g.quadraticCurveTo(px + Math.cos(a) * l * 0.5 - 0.015, py + Math.sin(a) * l * 0.5, px + Math.cos(a) * l, py + Math.sin(a) * l);
     const w = rnd();
@@ -1234,8 +1292,9 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
   }
   // domed head with shorter hair, shoulder hump highlight
   const hg = g.createRadialGradient(0.4, -0.07, 0.01, 0.42, 0, 0.3);
-  hg.addColorStop(0, 'rgba(120,52,26,0.75)'); hg.addColorStop(0.6, 'rgba(40,16,8,0.4)'); hg.addColorStop(1, 'rgba(10,4,3,0)');
+  hg.addColorStop(0, 'rgba(150,70,34,0.85)'); hg.addColorStop(0.55, 'rgba(60,24,12,0.6)'); hg.addColorStop(1, 'rgba(10,4,3,0)');
   g.fillStyle = hg; g.beginPath(); g.ellipse(0.42, 0, 0.3, 0.32, 0, 0, TAU); g.fill();
+
   const sg = g.createRadialGradient(0.05, -0.08, 0.01, 0.05, 0, 0.3);
   sg.addColorStop(0, 'rgba(110,48,24,0.55)'); sg.addColorStop(1, 'rgba(10,4,3,0)');
   g.fillStyle = sg; g.beginPath(); g.ellipse(0.05, 0, 0.32, 0.3, 0, 0, TAU); g.fill();
@@ -1267,22 +1326,14 @@ export function paintBoss(g: G, v: View, x: number, y: number, o: BossOpts = {})
   silhouette(0.015); g.strokeStyle = rgba(col, 0.75); g.lineWidth = 0.022; g.stroke();
   g.restore();
   silhouette(0.015); g.strokeStyle = rgba(hot, 0.6); g.lineWidth = 0.007; g.stroke();
-  // small ears on the sides of the head
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(0.36, s * 0.22); g.quadraticCurveTo(0.34, s * 0.4, 0.2, s * 0.38); g.quadraticCurveTo(0.18, s * 0.28, 0.24, s * 0.22); g.closePath();
-    const eg = g.createLinearGradient(0.36, s * 0.22, 0.2, s * 0.38);
-    eg.addColorStop(0, '#5a2412'); eg.addColorStop(1, '#1a0805');
-    g.fillStyle = eg; g.fill();
-    g.strokeStyle = rgba(col, 0.6); g.lineWidth = 0.01; g.stroke();
-  }
   // tail tuft
   g.beginPath(); g.moveTo(-0.7, 0); g.quadraticCurveTo(-0.82, 0.04, -0.88, -0.02);
   g.strokeStyle = col; g.lineWidth = 0.03; g.stroke();
   // eyes
   g.save(); g.globalCompositeOperation = 'lighter';
-  for (const s of [-1, 1]) glowDot(g, 0.53, s * 0.17, 0.1, '#FFB040', 1, 1);
+  for (const s of [-1, 1]) glowDot(g, 0.42, s * 0.22, 0.07, '#FFB040', 1, 1);
   g.restore();
-  for (const s of [-1, 1]) { circle(g, 0.53, s * 0.17, 0.02); g.fillStyle = '#fff6d8'; g.fill(); }
+  for (const s of [-1, 1]) { circle(g, 0.42, s * 0.22, 0.014); g.fillStyle = '#fff6d8'; g.fill(); }
   // health arc, as on the existing boss
   setT(g, v, x, y, 0, K);
   const f = Math.max(0, Math.min(1, o.hp ?? 1));

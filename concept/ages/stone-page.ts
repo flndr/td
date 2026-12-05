@@ -181,7 +181,7 @@ function boardScene(): HTMLCanvasElement {
   // tar pit pulse rings (the snare's slow aura)
   for (const [sx, sy] of snares) {
     g.save(); g.setTransform(S, 0, 0, S, 0, 0); g.globalCompositeOperation = 'lighter';
-    g.strokeStyle = rgba(ROLE_COLOR.snare, 0.22); g.lineWidth = 0.03;
+    g.strokeStyle = rgba(ROLE_COLOR.snare, 0.13); g.lineWidth = 0.025;
     g.beginPath(); g.arc(sx, sy, 1.25, 0, TAU); g.stroke();
     g.restore();
   }

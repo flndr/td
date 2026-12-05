@@ -145,15 +145,17 @@ export function truck() {
 
 export function tank(turretYaw = 0) {
   const g = K.group();
-  const red = K.paint(RED, 0.45), redd = K.paint(0x9a1d15, 0.5), dk = K.paint(0x2e3033, 0.6), steel = K.metal(0x55585c, 0.4);
+  const red = K.paint(0xb3211a, 0.5), redd = K.paint(0x7e1812, 0.55), dk = K.paint(0x2e3033, 0.6), steel = K.metal(0x55585c, 0.4);
   // tracks
   for (const s of [-1, 1]) {
     const tr = K.box(0.2, 0.2, 1.22, K.matte(0x262626, 0.85), 0.07, s * 0.36, 0.0, 0); g.add(tr);
     for (let i = 0; i < 6; i++) { const w = wheel(0.075, 0.03, K.metal(0x3a3c3e, 0.5)); w.position.set(s * 0.465, 0.09, -0.45 + i * 0.18); g.add(w); }
     // track pads
     for (let i = 0; i < 22; i++) g.add(K.box(0.205, 0.012, 0.03, K.metal(0x3a3a3a, 0.6), 0.003, s * 0.36, 0.198, -0.58 + i * 0.055));
-    // fenders
+    // fenders and armoured side skirts in panels
     g.add(K.box(0.24, 0.025, 1.24, redd, 0.008, s * 0.37, 0.205, 0));
+    for (let i = 0; i < 5; i++) g.add(K.box(0.025, 0.11, 0.23, i % 2 ? red : redd, 0.006, s * 0.49, 0.1, -0.48 + i * 0.24));
+    g.add(K.box(0.02, 0.012, 1.2, K.metal(0x2a2a2a), 0.003, s * 0.5, 0.215, 0));
   }
   // hull with sloped glacis
   const hs = new THREE.Shape();
@@ -164,6 +166,8 @@ export function tank(turretYaw = 0) {
   g.add(K.box(0.5, 0.012, 0.6, dk, 0.004, 0, 0.36, -0.2)); // engine deck
   for (let i = 0; i < 5; i++) g.add(K.box(0.42, 0.012, 0.03, K.metal(0x222222), 0.003, 0, 0.37, -0.4 + i * 0.07));
   for (const s of [-1, 1]) g.add(K.at(K.sphere(0.03, K.glow(0xfff0c0, 1.2)), s * 0.2, 0.28, 0.66));
+  // exhausts and tow hooks
+  for (const s of [-1, 1]) { g.add(K.box(0.12, 0.05, 0.04, K.metal(0x2a2724, 0.6), 0.008, s * 0.15, 0.27, -0.66)); g.add(K.box(0.05, 0.04, 0.05, K.metal(0x333333), 0.008, s * 0.2, 0.12, 0.66)); }
   // turret
   const t = K.group(); t.position.set(0, 0.36, -0.05); t.rotation.y = turretYaw; g.add(t);
   const ts = new THREE.Shape();
@@ -178,6 +182,10 @@ export function tank(turretYaw = 0) {
   const ev = K.barrel(0.05, 0.12, K.paint(0x2e3033, 0.5), 18); ev.position.set(0, 0.085, 0.62); t.add(ev);
   t.add(K.box(0.04, 0.04, 0.05, K.metal(0x222222), 0.006, 0.18, 0.2, 0.05));
   t.add(K.cyl(0.004, 0.004, 0.3, K.metal(0x999999), 6, -0.18, 0.18, -0.22));
+  // turret roof panel, smoke dischargers, periscopes
+  t.add(K.box(0.3, 0.012, 0.3, redd, 0.004, 0, 0.29, -0.04));
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const sd = K.barrel(0.014, 0.06, K.metal(0x2b2b2b)); sd.position.set(s * (0.22 + k * 0.02), 0.22, 0.12 + k * 0.03); sd.rotation.y = s * 0.6; t.add(sd); }
+  for (const x of [-0.05, 0.05]) t.add(K.box(0.03, 0.025, 0.02, K.glass(0x6a8aa0), 0.004, x, 0.29, 0.14));
   // stowage boxes
   for (const s of [-1, 1]) t.add(K.box(0.06, 0.08, 0.2, K.paint(0x5a2a1f, 0.6), 0.01, s * 0.27, 0.05, -0.1));
   return g;

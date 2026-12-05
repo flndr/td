@@ -33,7 +33,41 @@ export function renderUnit(type, hx, hy, phase, ppt, q = 0, ss = 2) {
   return E.renderSprite(root, { x0: -w, z0: -1.45 * w, w: 2 * w, h: 2.1 * w }, ppt, { quality: q, ss, shadowSize: 512 });
 }
 
+function howitzerParts(aim, part) {
+  const m = TW.howitzer(aim);
+  for (const c of m.root.children) c.visible = part === 'base' ? c !== m.turn : c === m.turn;
+  return m.root;
+}
 window.jobs = {
+  async turntable(a) {
+    const DIR = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+    const NAMES = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
+    const win = { x0: -0.8, z0: -1.05, w: 1.6, h: 1.6 };
+    const rows = [[78, 'board scale (78 px/tile)'], [180, 'enlarged']];
+    const cell = (p) => Math.round(1.6 * p);
+    const W = 8 * cell(180) + 20, Hh = 40 + cell(78) + 40 + cell(180) + 20;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(T.paint({ W, H: Hh, ppt: 120, ox: 0, oy: 0 }), 0, 0);
+    ctx.font = 'bold 18px sans-serif'; ctx.fillStyle = '#fff';
+    let y = 30;
+    const t0 = performance.now();
+    for (const [ppt, label] of rows) {
+      ctx.fillStyle = '#fff'; ctx.fillText('Howitzer turret, 8 facings, ' + label + ': static base sprite + one turret sprite per facing', 12, y - 8);
+      const base = E.renderSprite(howitzerParts(0, 'base'), win, ppt, { quality: 1, ss: 3 });
+      for (let i = 0; i < 8; i++) {
+        const tur = E.renderSprite(howitzerParts(E.yawFor(DIR[i][0], DIR[i][1]), 'turret'), win, ppt, { quality: 1, ss: 3 });
+        const cx = 10 + i * cell(180) + cell(180) / 2, cy = y + -win.z0 * ppt + 6;
+        const se = SIN_E();
+        T.ring(ctx, cx, cy + 2, 0.53 * ppt, 0.53 * se * ppt, '#5b8cff', 0.5);
+        place(ctx, base, cx, cy, { shadowAlpha: 0.8 });
+        place(ctx, tur, cx, cy, { shadowAlpha: 0.5 });
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(NAMES[i], cx - 8, y + cell(ppt) + 10);
+      }
+      y += cell(ppt) + 40;
+    }
+    return { 'turntable.png': url(cv), ms: Math.round(performance.now() - t0) };
+  },
   async board(a) {
     const { canvas, timing } = await buildBoard(a);
     const small = document.createElement('canvas'); small.width = 390; small.height = 546;
@@ -70,9 +104,9 @@ window.jobs = {
     return { 'units.png': url(cv), ms: Math.round(performance.now() - t0) };
   },
   async boss(a) {
-    const ppt = 156, span = 320 / ppt;
-    const root = new K.THREE.Group(); const m = U.tank(a.turret ?? 0.5); root.add(m); m.rotation.y = E.yawFor(1, 0.6);
-    const win = { x0: -span / 2, z0: -1.1, w: span, h: span };
+    const ppt = 120, span = 320 / ppt;
+    const root = new K.THREE.Group(); const m = U.tank(a.turret ?? -0.35); root.add(m); m.rotation.y = E.yawFor(1, 0.6);
+    const win = { x0: -span / 2, z0: -1.45, w: span, h: span };
     const s = E.renderSprite(root, win, ppt, { quality: 1 });
     const road = { xs: [], ys: [] }; for (let i = 0; i < 200; i++) { road.xs.push(3 + i * 0.03); road.ys.push(5.5 + i * 0.018); }
     const ground = T.paint({ W: 320, H: 320, ppt, ox: 5.5 + win.x0, oy: 5.5 + win.z0, road });

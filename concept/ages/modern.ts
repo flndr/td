@@ -1138,7 +1138,14 @@ export function paintBoss(g: G, x: number, y: number, S: number, ang = 0, hp = 0
 
 // ------------------------------------------------------------------ the board
 
-export interface BoardOpts { towers?: boolean; swarm?: boolean; fx?: boolean }
+export interface BoardTower { role: Role; c: number; r: number; x: number; y: number; ang: number; tgt: { x: number; y: number } | null }
+export interface BoardOpts {
+  towers?: boolean; swarm?: boolean; fx?: boolean;
+  // optional hooks (used by mixed.ts): replace a tower's body painter, skip a tower's attack, run extra art after the towers
+  towerPainter?: (t: BoardTower, g: G, xPx: number, yPx: number, S: number) => boolean;
+  skipAttack?: (t: BoardTower) => boolean;
+  afterTowers?: (g: G, towers: BoardTower[], enemies: Enemy[], boss: { x: number; y: number }) => void;
+}
 
 export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   const P = buildPath();
@@ -1505,11 +1512,12 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
 
   // ---- 10. towers
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-  if (o.towers !== false) for (const t of towers) { const [x, y] = P2(t.c, t.r); paintTower(t.role, g, x, y, S, { angle: t.ang, fire: o.fx !== false }); }
+  if (o.towers !== false) for (const t of towers) { const [x, y] = P2(t.c, t.r); if (o.towerPainter && o.towerPainter(t, g, x, y, S)) continue; paintTower(t.role, g, x, y, S, { angle: t.ang, fire: o.fx !== false }); }
   g.restore();
 
   // ---- 11. attacks frozen mid-action
-  if (o.fx !== false && o.towers !== false) attacks(g, towers, enemies, bp);
+  if (o.fx !== false && o.towers !== false) attacks(g, o.skipAttack ? towers.filter((t) => !o.skipAttack!(t)) : towers, enemies, bp);
+  if (o.afterTowers) { g.save(); o.afterTowers(g, towers, enemies, bp); g.restore(); }
 
   // lamp heads on top of everything at ground level
   for (const [x, y, ang] of lamps) lampPost(g, x, y, ang);

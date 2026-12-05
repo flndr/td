@@ -90,7 +90,8 @@ describe('wave timer', () => {
       const fx = g as unknown as { fx: { death(e: { gold: number }): void } };
       const old = fx.fx.death;
       fx.fx.death = (e) => { killGold += e.gold; old(e); };
-      run(g, w1.spawns[w1.spawns.length - 1].t + 6);
+      (g as unknown as { nextWaveIn: number }).nextWaveIn = 1e9; // keep wave 2 away
+      run(g, w1.spawns[w1.spawns.length - 1].t + 12);
       expect(g.stats.kills).toBe(w1.spawns.length);
       const bonus = g.gold - 1000 - killGold;
       const base = w1.gold * CLEAR_BONUS;

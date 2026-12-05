@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ENEMIES, TOWERS, goldScale } from '../src/config';
+import { ENEMIES, SPLASH_SOFTCAP, TOWERS, goldScale } from '../src/config';
 import { dummy, givePerk, recorder, rich, run } from './helpers';
 
 describe('towers', () => {
@@ -73,6 +73,16 @@ describe('towers', () => {
     expect(r.calls.blast).toBeGreaterThanOrEqual(1);
     expect(r.sounds).toContain('nova_fire');
     expect(r.sounds).toContain('nova_hit');
+  });
+
+  test('area damage softens past SPLASH_SOFTCAP targets (sqrt falloff)', () => {
+    const g = rich();
+    const t = g.build('cryo', 4, 3)!;
+    const es = Array.from({ length: 20 }, (_, i) => dummy(g, 'mite', 3.0 + i * 0.15, 2.5, 0, 30));
+    g.step(1 / 60);
+    const n = es.filter((e) => e.hp < e.maxHp).length;
+    expect(n).toBeGreaterThan(SPLASH_SOFTCAP);
+    for (const e of es) if (e.hp < e.maxHp) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * Math.sqrt(SPLASH_SOFTCAP / n), 4);
   });
 
   test('Cryo: pulses damage and slow on everything in range', () => {

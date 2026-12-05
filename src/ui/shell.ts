@@ -47,6 +47,10 @@ export function startApp(impl: Impl): void {
   let previewWave = -1;
   let selKey = '';
   let costKey = '';
+  // When the perk overlay (re)appears, ignore picks for a moment: with several level-ups queued,
+  // a double tap (or a tap meant for the board) would otherwise pick a card nobody has read.
+  const PERK_GUARD_MS = 350;
+  let perkAt = 0;
 
   function persist(): void {
     S.saveData.value = { ...data, meta: { ...data.meta } };
@@ -179,7 +183,7 @@ export function startApp(impl: Impl): void {
       S.started.value = g.started;
       S.countdown.value = g.nextWaveIn;
       S.bonus.value = g.started ? Math.floor(g.callBonus()) : 0;
-      S.canCall.value = (g as GameApi & { canCall?: boolean }).canCall !== false;
+      S.canCall.value = g.canCall !== false;
 
       if (previewWave !== g.wave) {
         previewWave = g.wave;
@@ -206,6 +210,7 @@ export function startApp(impl: Impl): void {
           view.ghost = null;
           drag = null;
           S.perk.value = { level: g.level - g.pendingPerks + 1, cards };
+          perkAt = performance.now();
         }
       } else if (g.pendingPerks === 0 && S.perk.value) {
         S.perk.value = null;
@@ -460,7 +465,7 @@ export function startApp(impl: Impl): void {
       sync();
     },
     pickPerk(id) {
-      if (!S.perk.value) return;
+      if (!S.perk.value || performance.now() - perkAt < PERK_GUARD_MS) return;
       game.pickPerk(id);
       audio.play('perk');
       S.perk.value = null;
@@ -574,4 +579,9 @@ export function startApp(impl: Impl): void {
   }
   resetRunUi();
   requestAnimationFrame(frame);
+
+  // Handle for automated playtests: only in dev or in builds made with VITE_QA=1 (absent from normal builds).
+  if (import.meta.env.DEV || import.meta.env.VITE_QA) {
+    (window as unknown as Record<string, unknown>).__td = { get game() { return game; }, view, fx, renderer, S };
+  }
 }

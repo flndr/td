@@ -1,7 +1,7 @@
 // The simulation. Pure logic: no DOM, no canvas, no timers, no Math.random.
 // Everything visible or audible goes out through opts.fx and opts.sfx.
 import {
-  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, ENEMIES, MAX_LIVE, PERKS, RARITY, SELL_REFUND, START_GOLD, START_LIVES,
+  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, ENEMIES, MAX_LIVE, PERKS, RARITY, SELL_REFUND, START_GOLD, START_LIVES,
   TIER_AT, TIER_BONUS, TIER_NAMES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
@@ -520,7 +520,7 @@ export class Game implements GameApi {
       const sp = run.def.spawns;
       if (run.i >= sp.length) continue;
       run.t += dt;
-      while (run.i < sp.length && sp[run.i].t <= run.t) {
+      while (run.i < sp.length && sp[run.i].t <= run.t && this.enemies.length < HARD_CAP) {
         this.spawnEnemy(sp[run.i].type, run, 0, NaN);
         run.i++;
       }
@@ -747,7 +747,8 @@ export class Game implements GameApi {
       const e = q[this.dqHead++];
       n++;
       if (e.def.split > 0) {
-        for (let k = 0; k < e.def.split; k++) {
+        // at the hard cap the extra mites are simply not released (performance guard)
+        for (let k = 0; k < e.def.split && this.enemies.length < HARD_CAP; k++) {
           e.run.left++;
           this.spawnEnemy('mite', e.run, Math.max(0, e.d + (this.rnd() - 0.5) * 0.4), NaN);
         }
@@ -765,7 +766,8 @@ export class Game implements GameApi {
         if (this.hitTokens >= 2) { this.hitTokens -= 2; this.fx.blast(e.x, e.y, BOOM_R, '#FF7A1A'); }
         const m = this.query(e.x, e.y, BOOM_R, true);
         // copy out: hurt() can kill and queue, but never queries, so qb stays valid here
-        for (let k = 0; k < m; k++) this.hurt(this.qb[k], dmg, e.lastSrc, F_QUIET);
+        const f = splashScale(m);
+        for (let k = 0; k < m; k++) this.hurt(this.qb[k], dmg * f, e.lastSrc, F_QUIET);
       }
     }
     if (this.dqHead >= q.length) { q.length = 0; this.dqHead = 0; }
@@ -930,7 +932,8 @@ export class Game implements GameApi {
       if (this.time < s.t0 + s.dur) { i++; continue; }
       if (s.kind === 'nova') {
         const n = this.query(s.x1, s.y1, s.radius, true);
-        for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg, s.src, F_CRIT);
+        const f = splashScale(n);
+        for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, s.src, F_CRIT);
         this.fx.blast(s.x1, s.y1, s.radius, s.src.def.color);
         this.sfx('nova_hit');
       } else {
@@ -961,11 +964,12 @@ export class Game implements GameApi {
       z.tick++;
       const n = this.query(z.x, z.y, z.r, true);
       const until = this.time + POISON_LINGER;
+      const f = splashScale(n);
       for (let k = 0; k < n; k++) {
         const e = this.qb[k];
         if (e.poison <= z.dps) { e.poison = z.dps; e.poisonSrc = z.src; }
         if (e.poisonUntil < until) e.poisonUntil = until;
-        this.hurt(e, z.dps * 0.25, z.src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
+        this.hurt(e, z.dps * 0.25 * f, z.src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
       }
     }
   }
@@ -975,13 +979,14 @@ export class Game implements GameApi {
     if (n === 0) return false;
     const s = t.s;
     const freeze = this.mods.t.cryo.freeze;
+    const f = splashScale(n);
     this.fired(t, this.qb[0]);
     // copy hits into candE-free iteration: hurt never queries, so qb stays valid
     for (let k = 0; k < n; k++) {
       const e = this.qb[k];
       this.slowE(e, s.slow, s.dur);
       if (freeze > 0 && !e.boss && this.rnd() < freeze) e.frozenUntil = this.time + 1;
-      this.hurt(e, s.dmg, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
+      this.hurt(e, s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
     }
     this.fx.ring(t.x, t.y, s.range, t.def.color);
     this.sfx('cryo');
@@ -1070,12 +1075,20 @@ export class Game implements GameApi {
         if (perp <= half + o.r) this.qb[m++] = o;
       }
     }
-    for (let k = 0; k < m; k++) this.hurt(this.qb[k], t.s.dmg, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
+    const f = splashScale(m);
+    for (let k = 0; k < m; k++) this.hurt(this.qb[k], t.s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
     this.fx.beam(t.x, t.y, x1, y1, t.s.width, t.def.color);
     this.sfx('lance');
     return true;
   }
 }
+
+/**
+ * Area hits (Nova, Cryo, Lance, Venom pools, Chain Reaction) do full damage to up to SPLASH_SOFTCAP enemies;
+ * past that each target takes sqrt(SPLASH_SOFTCAP / n) of it, so the total keeps growing (with sqrt n)
+ * but a dense swarm does not multiply area damage without limit.
+ */
+function splashScale(n: number): number { return n <= SPLASH_SOFTCAP ? 1 : Math.sqrt(SPLASH_SOFTCAP / n); }
 
 /** Mk tier (0 = Mk I) for a tower whose three track levels add up to `levels`. */
 export function tierOf(levels: number): number {

@@ -165,8 +165,8 @@ describe('enemy mechanics', () => {
     hurt(g, e, 10);
     expect(hp - e.hp).toBeCloseTo(10 - e.armor, 6);
     hp = e.hp;
-    hurt(g, e, 2);
-    expect(hp - e.hp).toBeCloseTo(0.6, 6);
+    hurt(g, e, e.armor); // would be 0 after armour: the 30% floor applies
+    expect(hp - e.hp).toBeCloseTo(e.armor * 0.3, 6);
   });
 
   test('armour scales with the wave like hp', () => {
@@ -218,7 +218,7 @@ describe('enemy mechanics', () => {
 
   test('shields absorb first and regenerate after 3 s without hits', () => {
     const g = rich();
-    const e = dummy(g, 'shield', 4.5, 2.5, 0, 1);
+    const e = dummy(g, 'shield', 4.5, 2.5, 0, 30);
     expect(e.maxShield).toBeCloseTo(e.maxHp * ENEMIES.shield.shield, 6);
     hurt(g, e, 5);
     expect(e.hp).toBe(e.maxHp);

@@ -276,7 +276,9 @@ export class Fx implements FxApi {
     this.xx[i] = x + (rnd() - 0.5) * 0.2; this.xy[i] = y - 0.2;
     const life = kind === 'crit' ? 0.9 : kind === 'info' ? 1.3 : kind === 'gold' ? 0.9 : 0.6;
     this.xLife[i] = life; this.xMax[i] = life;
-    this.xStr[i] = kind === 'gold' && str[0] !== '+' ? '+' + str : str;
+    // bare amounts get a plus sign; sentences such as "WAVE 21 CLEAR +56" are left alone
+    const c0 = str.charCodeAt(0);
+    this.xStr[i] = kind === 'gold' && c0 >= 48 && c0 <= 57 ? '+' + str : str;
     this.xKind[i] = kind;
     this.xColor[i] = color ?? '';
   }

@@ -166,7 +166,9 @@ button:disabled { cursor: default; }
   min-width: 0;
   height: 36px;
   display: flex;
+  flex-wrap: wrap; /* groups that do not fit wrap onto a hidden second line instead of being cut in half */
   align-items: center;
+  align-content: flex-start;
   gap: 8px;
   padding: 0 8px;
   border: 1px solid var(--line);
@@ -175,8 +177,9 @@ button:disabled { cursor: default; }
   overflow: hidden;
   white-space: nowrap;
 }
-.pv-lbl { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; display: flex; gap: 4px; align-items: baseline; }
-.pv-lbl b { color: var(--text); font-size: 13px; letter-spacing: 0.02em; }
+.pv > * { height: 34px; flex: none; }
+.pv-lbl { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; display: flex; align-items: center; }
+.pv-lbl b { color: var(--text); font-size: 13px; letter-spacing: 0.02em; margin-left: 4px; }
 .pv-g { display: flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 700; color: #ffc9a8; }
 .pv-boss {
   display: flex;
@@ -320,8 +323,18 @@ button:disabled { cursor: default; }
   transition: transform 70ms ease-out, background-color 120ms, border-color 120ms;
 }
 .tray-btn .cicon { flex: none; }
-.tray-txt { display: flex; align-items: baseline; gap: 5px; line-height: 1.1; }
-.tray-name { font-size: 12px; font-weight: 700; color: var(--text); }
+.tray-txt {
+  display: flex;
+  flex-wrap: wrap; /* long prices (copies get dearer) drop under the name instead of spilling out */
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 5px;
+  row-gap: 0;
+  max-width: 100%;
+  padding: 0 2px;
+  line-height: 1.1;
+}
+.tray-name { font-size: 12px; font-weight: 700; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-price { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 .tray-btn.poor .cicon { opacity: 0.35; }
 .tray-btn.poor .tray-name { color: var(--muted); }
@@ -552,7 +565,12 @@ button:disabled { cursor: default; }
   max-height: 100%;
   overflow: hidden;
 }
-.menu-h { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 0.16em; }
+.menu-h { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: 0.16em; text-align: center; }
+@media (max-width: 359px) {
+  .menu-h { font-size: 22px; letter-spacing: 0.1em; }
+  .tray-name, .tray-price { font-size: 11px; }
+  .tray-txt { column-gap: 3px; }
+}
 .menu-sub { margin: -4px 0 2px; font-size: 12px; color: var(--muted); text-align: center; line-height: 1.35; }
 .menu-row { display: flex; gap: 8px; width: 100%; }
 .summary { width: 100%; display: flex; flex-direction: column; gap: 5px; padding: 8px 2px 4px; }

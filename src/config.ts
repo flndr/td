@@ -13,7 +13,7 @@ export const WAYPOINTS: [number, number][] = [
   [1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3],
 ];
 
-export const START_GOLD = 260;
+export const START_GOLD = 320;
 export const START_LIVES = 20;
 export const SELL_REFUND = 0.7;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
@@ -25,6 +25,7 @@ export const CALL_BONUS = 0.35;  // early call pays this share of the next wave'
 export const CLEAR_BONUS = 0.12; // share of a wave's kill gold paid when all of it is dead or leaked
 export const MAX_SPAWNING = 2;   // waves still spawning at once before calling early is refused
 export const MAX_LIVE = 300;     // calling early is refused while this many enemies are alive
+export const SPLASH_SOFTCAP = 8;  // area hits do full damage to this many enemies, then sqrt falloff (see game.ts)
 export const HARD_CAP = 450;     // spawning and the wave timer hold while this many enemies are alive (performance)
 
 export const TOWER_ORDER: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'mint'];
@@ -45,7 +46,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   pulse: {
     name: 'Pulse', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 3.5, rate: 4, range: 2.4 },
+    base: { dmg: 3, rate: 4, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -85,7 +86,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   lance: {
     name: 'Lance', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 70, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 50, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],
@@ -154,9 +155,9 @@ for (const id of TOWER_ORDER) {
 type EnemySpec = Pick<EnemyDef, 'name' | 'hp' | 'speed' | 'r' | 'gold' | 'xp' | 'color' | 'w'> & Partial<EnemyDef>;
 // Swarm density: every regular enemy comes DENSITY times as often with 1/DENSITY of the hp, armour,
 // gold, xp and wave-budget weight written below. Bosses are not affected.
-export const DENSITY = 4;
+export const DENSITY = 5;
 // Regular enemies move at this share of the speeds written below: a slower, denser stream.
-export const SWARM_SPEED = 0.65;
+export const SWARM_SPEED = 0.8;
 function enemy(id: EnemyId, s: EnemySpec): EnemyDef {
   const d = { id, armor: 0, shield: 0, split: 0, heal: 0, lives: 1, boss: false, ...s };
   if (!d.boss) { d.hp /= DENSITY; d.armor /= DENSITY; d.gold /= DENSITY; d.xp /= DENSITY; d.w /= DENSITY; d.speed *= SWARM_SPEED; }
@@ -164,26 +165,26 @@ function enemy(id: EnemyId, s: EnemySpec): EnemyDef {
 }
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   mite:      enemy('mite',      { name: 'Mite',      hp: 10,  speed: 1.0,  r: 0.13,  gold: 1,   xp: 1,   color: '#FF7A1A', w: 1 }),
-  runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 1.9,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.0 }),
+  runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 1.9,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.4 }),
   swarmling: enemy('swarmling', { name: 'Swarmling', hp: 3.2, speed: 1.25, r: 0.085, gold: 0.4, xp: 0.4, color: '#FF9A5C', w: 0.36 }),
   brute:     enemy('brute',     { name: 'Brute',     hp: 60,  speed: 0.6,  r: 0.24,  gold: 6,   xp: 5,   color: '#FF4D4D', w: 4.5, armor: 3 }),
   shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8 }),
   splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4 }),
   healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05 }),
-  boss:      enemy('boss',      { name: 'Titan',     hp: 700, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 4, lives: 5, boss: true }),
+  boss:      enemy('boss',      { name: 'Titan',     hp: 450, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 5, boss: true }),
 };
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
 // Gentle for the first waves, then steeper: the late game is where runs end.
 export function hpScale(w: number): number {
-  return Math.pow(1.1, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE));
+  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE));
 }
-export const HP_KNEE = 20;
-export const HP_LATE = 1.055;
-export function goldScale(w: number): number { return 1.4 * Math.pow(1.045, w - 1); }
+export const HP_KNEE = 10;
+export const HP_LATE = 1.04;
+export function goldScale(w: number): number { return 1.55 * Math.pow(1.045, w - 1); }
 export function xpScale(w: number): number { return 1 + 0.01 * (w - 1); }
 export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
-export function xpNeed(level: number): number { return Math.round(10 + 6 * level + 0.6 * level * level); }
+export function xpNeed(level: number): number { return Math.round(2 + 5 * level + 0.6 * level * level); }
 
 export function mulberry32(a: number): () => number {
   return function () {
@@ -194,7 +195,7 @@ export function mulberry32(a: number): () => number {
   };
 }
 
-export const MAX_PER_WAVE = 550;
+export const MAX_PER_WAVE = 650;
 
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
 export function makeWave(w: number): WaveDef {
@@ -211,11 +212,11 @@ export function makeWave(w: number): WaveDef {
     budget *= 0.6;
   } else if (w <= 2) {
     parts.mite = 1;
-  } else if (w % 5 === 0 && open.includes('swarmling')) {
+  } else if (w % 5 === 0 && w >= 15) {
     theme = 'horde'; parts.swarmling = 0.85; parts.mite = 0.15;
   } else {
     const roll = rnd();
-    if (roll < 0.2 && open.includes('runner')) { theme = 'rush'; parts.runner = 0.7; parts.mite = 0.3; }
+    if (roll < 0.2 && w >= 18) { theme = 'rush'; parts.runner = 0.7; parts.mite = 0.3; }
     else if (roll < 0.4 && open.includes('brute')) {
       theme = 'heavy'; parts.brute = 0.45; parts.mite = 0.3;
       if (open.includes('shield')) parts.shield = 0.25; else parts.mite += 0.25;

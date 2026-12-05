@@ -81,8 +81,8 @@ describe('waves', () => {
       expect(bosses > 0).toBe(d.boss);
       expect(d.spawns.length).toBeGreaterThan(0);
       expect(d.spawns.length - bosses).toBeLessThanOrEqual(MAX_PER_WAVE + 3);
-      expect(d.dur).toBeGreaterThanOrEqual(8);
-      expect(d.dur).toBeLessThanOrEqual(15);
+      expect(d.dur).toBeGreaterThanOrEqual(10);
+      expect(d.dur).toBeLessThanOrEqual(18);
       expect(d.hpMul).toBeGreaterThanOrEqual(1);
       expect(Number.isFinite(d.gold) && d.gold > 0).toBe(true);
       for (let i = 1; i < d.spawns.length; i++) expect(d.spawns[i].t).toBeGreaterThanOrEqual(d.spawns[i - 1].t);
@@ -90,6 +90,10 @@ describe('waves', () => {
       expect(total).toBe(d.spawns.length);
       for (const g of d.groups) expect(ENEMIES[g.type]).toBeDefined();
     }
+  });
+
+  test('wave 1 is already a stream of 30+ enemies', () => {
+    expect(makeWave(1).spawns.length).toBeGreaterThanOrEqual(30);
   });
 
   test('waves get bigger and tougher', () => {

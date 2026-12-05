@@ -74,7 +74,7 @@ function Preview() {
   const groups = p.groups.filter((g) => g.type !== 'boss').slice(0, p.boss ? 2 : 3);
   return (
     <div class="pv" aria-label={`Next wave ${p.wave}: ${p.groups.map((g) => `${g.count} ${enemyName(g.type)}`).join(', ')}`}>
-      <span class="pv-lbl">NEXT<b>{p.wave}</b></span>
+      <span class="pv-lbl"><span>NEXT<b>{p.wave}</b></span></span>
       {p.boss && (
         <span class="pv-boss"><SkullIcon size={13} />BOSS</span>
       )}

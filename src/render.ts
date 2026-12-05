@@ -130,6 +130,16 @@ export class Renderer implements RendererApi {
       gr.addColorStop(0, 'rgba(255,30,60,0)'); gr.addColorStop(1, 'rgba(255,30,60,0.9)');
       g.fillStyle = gr; g.fillRect(0, 0, 64, 90);
     }
+    // Floating-text sprites drawn before the web font arrived use the fallback font; re-bake them
+    // once fonts finish loading so the board matches the DOM.
+    try {
+      const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+      if (fonts) {
+        const drop = () => this.dropTexts();
+        fonts.addEventListener?.('loadingdone', drop);
+        fonts.ready?.then(drop, () => {});
+      }
+    } catch { /* no FontFaceSet: keep the fallback-font sprites */ }
     this.flash = makeCanvas(64, 90);
     {
       const g = this.flash.getContext('2d')!;
@@ -137,6 +147,11 @@ export class Renderer implements RendererApi {
       gr.addColorStop(0, 'rgba(255,220,230,0.9)'); gr.addColorStop(1, 'rgba(255,60,100,0.5)');
       g.fillStyle = gr; g.fillRect(0, 0, 64, 90);
     }
+  }
+
+  private dropTexts(): void {
+    this.texts.clear();
+    this.slotSpr.fill(null); this.slotStr.fill('');
   }
 
   setState(state: RenderState): void {
@@ -986,7 +1001,12 @@ export class Renderer implements RendererApi {
       else if (age < 0.08) k = 0.7 + age * 3.75;
       ctx.globalAlpha = a;
       const w = sp.w * k, h = sp.h * k;
-      ctx.drawImage(sp.c, fx.xx[i] * S - w / 2, fx.xy[i] * S - h / 2, w, h);
+      // keep labels inside the board (a tier-up on an edge column was cut in half)
+      let tx = fx.xx[i] * S - w / 2, ty = fx.xy[i] * S - h / 2;
+      if (tx + w > this.W) tx = this.W - w;
+      if (tx < 0) tx = 0;
+      if (ty < 0) ty = 0;
+      ctx.drawImage(sp.c, tx, ty, w, h);
     }
     ctx.globalAlpha = 1;
   }

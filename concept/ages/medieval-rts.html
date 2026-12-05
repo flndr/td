@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8" /><title>Medieval Age - RTS style test</title>
+<style>body{margin:0;background:#15161a;color:#ddd;font:14px system-ui,sans-serif;padding:16px}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}canvas{display:block}figcaption{font-size:12px;opacity:.7}h2{font-weight:600}</style></head>
+<body>
+<h2>Medieval Age, three-quarter daylight (remastered)</h2>
+<div class="row">
+<figure><canvas id="board-day" width="780" height="1092" style="width:390px"></canvas><figcaption>day</figcaption></figure>
+<figure><canvas id="board-dusk" width="780" height="1092" style="width:390px"></canvas><figcaption>dusk</figcaption></figure>
+</div>
+<h2>Towers and boss</h2><div class="row" id="towers"></div>
+<h2>Units</h2><canvas id="units" width="840" height="220"></canvas>
+<h2>Compare</h2><canvas id="compare" width="1580" height="1092" style="width:790px"></canvas>
+<script type="module">
+import { paintBoard, paintTowerPortrait, paintBossPortrait, paintUnitSheet, paintCompare } from './medieval-rts.ts';
+const roles = ['shooter','bombard','snare','treasury','marksman','rally','plague'];
+paintBoard(document.getElementById('board-day'), 'day');
+paintBoard(document.getElementById('board-dusk'), 'dusk');
+const wrap = document.getElementById('towers');
+for (const r of roles) { const c = document.createElement('canvas'); c.width = 320; c.height = 320; c.id = 'tower-' + r; paintTowerPortrait(c, r); wrap.append(c); }
+const b = document.createElement('canvas'); b.width = 320; b.height = 320; b.id = 'boss'; paintBossPortrait(b); wrap.append(b);
+paintUnitSheet(document.getElementById('units'));
+// the earlier night board is handed in by the capture script (window.__before, a data URL)
+window.__compare = (src) => new Promise((res) => { const im = new Image(); im.onload = () => { paintCompare(document.getElementById('compare'), im, document.getElementById('board-day')); res(true); }; im.src = src; });
+window.__done = true;
+</script></body></html>

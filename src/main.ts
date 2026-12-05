@@ -5,7 +5,21 @@ import { Game } from './game';
 import { Fx } from './fx';
 import { Renderer } from './render';
 
+const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap';
+
+// The web font is optional (system-ui fallback). A render-blocking <link rel=stylesheet> in the HTML
+// kept the page blank for as long as the font host hung, so the stylesheet is attached here instead.
+function loadFont(): void {
+  try {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = FONT_CSS;
+    document.head.appendChild(link);
+  } catch { /* fallback font */ }
+}
+
 async function boot(): Promise<void> {
+  loadFont();
   let impl: Impl = { Game, Fx, Renderer };
   // Dev-only fakes (stripped from production builds): run the UI without the real modules.
   if (import.meta.env.DEV && new URLSearchParams(location.search).has('fake')) {

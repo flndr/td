@@ -13,7 +13,8 @@
     <title>Neon Swarm</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
+    <!-- Fetched early but attached from src/main.ts, so a slow or hanging font host cannot block the first paint. -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap" />
     <style>
       html, body { margin: 0; height: 100%; background: #070812; }
     </style>

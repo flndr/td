@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import type { EnemyId, MetaId, PerkDef, TargetMode, TowerId, Track } from '../types';
 import { defaults, type SaveData, type Speed } from '../save';
 
-export const GAME_NAME = 'NEON SWARM';
+export const GAME_NAME = 'AGE OF DEFENSE';
 
 export type Screen = 'title' | 'run' | 'lab';
 export type BuyMul = 1 | 10 | 0; // 0 = Max

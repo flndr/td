@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bronze Age concept</title>
+<style>
+  body { background: #05060c; color: #cfd6ff; font: 14px system-ui, sans-serif; margin: 16px; }
+  h2 { font-weight: 600; margin: 24px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  canvas { display: block; }
+  figure { margin: 0; } figcaption { opacity: .7; margin-top: 4px; }
+  .small canvas { width: 390px; height: auto; }
+</style>
+</head>
+<body>
+<h1>Bronze Age</h1>
+<div id="root"></div>
+<script type="module">
+  import { paintBoard, paintTowerPortrait, paintBossPortrait, paintLineup, ROLES } from './bronze.ts';
+  const root = document.getElementById('root');
+  const out = {};
+  const add = (title, name, draw, cls = '') => {
+    const f = document.createElement('figure'); if (cls) f.className = cls;
+    const c = document.createElement('canvas'); draw(c);
+    const cap = document.createElement('figcaption'); cap.textContent = title;
+    f.append(c, cap); row.append(f);
+    out[name] = c;
+  };
+  let row;
+  const section = (t) => { const h = document.createElement('h2'); h.textContent = t; root.append(h); row = document.createElement('div'); row.className = 'row'; root.append(row); };
+  const q = new URLSearchParams(location.search);
+  const only = q.get('only');
+  window.__out = out;
+  if (!only || only === 'boards') {
+    section('Boards');
+    add('Greenwood', 'board', (c) => paintBoard(c, { biome: 'greenwood' }));
+    add('Dunes', 'board-dunes', (c) => paintBoard(c, { biome: 'dunes' }));
+  }
+  if (!only || only === 'towers') {
+    section('Towers');
+    for (const r of ROLES) add(r, 'tower-' + r, (c) => paintTowerPortrait(c, r));
+    add('boss', 'boss', (c) => paintBossPortrait(c));
+    section('At in-game size (36 px tile, 1x)');
+    add('36px', 'lineup36', (c) => paintLineup(c, 36));
+    add('72px', 'lineup72', (c) => paintLineup(c, 72));
+    add('36px dunes', 'lineup36d', (c) => paintLineup(c, 36, 'dunes'));
+  }
+  window.__done = true;
+</script>
+</body>
+</html>

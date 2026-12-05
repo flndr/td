@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Medieval Age - concept</title>
+<style>
+  body { margin: 0; background: #05060c; color: #cfd6ea; font: 14px system-ui, sans-serif; padding: 16px; }
+  h2 { font-weight: 600; margin: 18px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  figure { margin: 0; } figcaption { font-size: 12px; opacity: .7; margin-top: 4px; }
+  canvas { display: block; }
+  #board { width: 390px; height: 546px; }
+</style>
+</head>
+<body>
+<h2>Medieval Age - Greenwood, waves 21-30</h2>
+<div class="row">
+  <figure><canvas id="board" width="780" height="1092"></canvas><figcaption>board (shown at phone size, 390 px)</figcaption></figure>
+</div>
+<h2>Towers</h2>
+<div class="row" id="towers"></div>
+<h2>Age boss: Siege Tower</h2>
+<div class="row"><figure><canvas id="boss" width="320" height="320"></canvas></figure></div>
+<script type="module">
+  import { paintBoard, paintTowerPortrait, paintBossPortrait } from './medieval.ts';
+  const roles = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague'];
+  const names = { shooter: 'Repeating Crossbow', bombard: 'Trebuchet', snare: 'Caltrop Scatterer', treasury: 'Mint', marksman: 'Arbalest Tower', rally: 'Bell Tower', plague: "Alchemist's Cauldron" };
+  paintBoard(document.getElementById('board'));
+  const wrap = document.getElementById('towers');
+  for (const r of roles) {
+    const f = document.createElement('figure');
+    const c = document.createElement('canvas'); c.width = 320; c.height = 320; c.id = 'tower-' + r;
+    paintTowerPortrait(c, r);
+    const cap = document.createElement('figcaption'); cap.textContent = names[r] + ' (' + r + ')';
+    f.append(c, cap); wrap.append(f);
+  }
+  paintBossPortrait(document.getElementById('boss'));
+  window.__done = true;
+</script>
+</body>
+</html>

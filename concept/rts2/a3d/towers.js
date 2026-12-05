@@ -3,7 +3,7 @@
 import * as K from './kit.js';
 const { THREE } = K;
 
-const GUN = 0x3c4046, STEEL = 0x5a5f66, OLIVE = 0x5c6045, CONC = 0x86837b;
+const GUN = 0x3c4046, STEEL = 0x5a5f66, OLIVE = 0x5c6045, CONC = 0x75726b;
 
 export function rod(a, b, r, mat, seg = 10) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);

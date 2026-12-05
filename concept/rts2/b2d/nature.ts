@@ -3,6 +3,7 @@ import { R, P, Pg, Wl, Nl, M, face, frustum, sphere, contact, rng, shadeW, css, 
 
 // Low-poly boulder: noisy rings of vertices, flat-shaded facets (the facets read as rock planes).
 export function boulder(seed: number, size: number, col = '#8d877c', squash = 0.62) {
+  col = mixHex(col, '#8a7a62', 0.35);
   const r = rng(seed);
   const n = 7 + Math.floor(r() * 3);
   const rings: V3[][] = [];
@@ -85,19 +86,25 @@ export function tree(seed: number, sc = 1) {
   void Wl; void Nl; void visibleW; void CAM; void SHX; void SHY; void scrW;
 }
 
-// Conifer: stacked cones.
+// Conifer: stacked jagged skirts of flat-shaded triangles (reads as needle clumps).
 export function pine(seed: number, sc = 1) {
   const r = rng(seed);
   const h = (0.85 + r() * 0.3) * sc;
-  const needle = M(['#2f5a32', '#355e36', '#2b5230'][Math.floor(r() * 3)], { tex: 0.4 });
+  const col = ['#2f5a32', '#355e36', '#2b5230'][Math.floor(r() * 3)];
   const bark = M('#4a3a2c');
   if (R.pass === 'draw') contact(0, 0, 0, 0.18 * sc, 0.16 * sc, 0.5);
   frustum([0, 0, 0], [0, 0, 0.2 * sc], 0.04 * sc, 0.03 * sc, bark);
   const tiers = 4;
-  for (let i = 0; i < tiers; i++) {
-    const z0 = 0.12 * sc + (i / tiers) * h * 0.75, z1 = z0 + h * 0.38;
-    const rr = (0.26 - i * 0.05) * sc * (0.9 + r() * 0.2);
-    frustum([0, 0, z0], [0, 0, z1], rr, 0.01, needle, { rim: 0.25, seg: 9 });
+  for (let t = 0; t < tiers; t++) {
+    const z0 = 0.12 * sc + (t / tiers) * h * 0.72, z1 = z0 + h * 0.36;
+    const rr = (0.27 - t * 0.05) * sc * (0.9 + r() * 0.2);
+    const n = 14, rot = r() * TAU;
+    const ring: V3[] = [];
+    for (let i = 0; i < n; i++) { const a = rot + (i / n) * TAU; const k = i % 2 ? 0.72 : 1; ring.push([Math.cos(a) * rr * k, Math.sin(a) * rr * k, z0 + (i % 2 ? 0.03 * sc : -0.01 * sc)]); }
+    const apex: V3 = [0, 0, z1];
+    if (R.pass === 'shadow') { face(ring.concat([apex]), M(col)); const hh = hull2(ring.concat([apex]).map((q) => Pg(...q))); const gs = R.gs!; gs.beginPath(); hh.forEach(([x, y], k) => (k ? gs.lineTo(x, y) : gs.moveTo(x, y))); gs.closePath(); gs.fillStyle = '#000'; gs.fill(); continue; }
+    const tris = ring.map((p, i) => { const q = ring[(i + 1) % n]; return { pts: [p, q, apex] as V3[], d: depthL((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, z0) }; }).sort((a, b) => a.d - b.d);
+    for (const tr of tris) face(tr.pts, M(col, { tex: 0.3 }), { out: [(tr.pts[0][0] + tr.pts[1][0]) / 2, (tr.pts[0][1] + tr.pts[1][1]) / 2, 0.15], tex: 0.3 });
   }
 }
 
@@ -110,4 +117,9 @@ export function bush(seed: number, sc = 1) {
   for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.08 * sc; bs.push([[Math.cos(a) * d, Math.sin(a) * d, 0.06 * sc], (0.07 + r() * 0.05) * sc]); }
   bs.sort((a, b) => depthL(...a[0]) - depthL(...b[0]));
   for (const [c, rr] of bs) sphere(c, rr, leaf, { dome: false });
+}
+
+function mixHex(a: string, b: string, t: number) {
+  const A = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), B = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }

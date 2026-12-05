@@ -53,7 +53,8 @@ export function setCamera(azDeg: number, elDeg: number) {
 export function norm3(v: V3): V3 { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
 export const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const SUN: V3 = norm3([-0.44, -0.5, 0.75]);
+// Shading sun: north-west and high, swung a little west so the faces the camera sees get modelled light.
+export const SUN: V3 = norm3([-0.6, -0.24, 0.74]);
 export const SHX = -SUN[0] / SUN[2], SHY = -SUN[1] / SUN[2];
 let HALF: V3 = [0, 0, 1];
 setCamera(30, 50);
@@ -111,12 +112,12 @@ export function shadeW(mat: Mat, n: V3, mul = 1): number[] {
   const base = rgbOf(mat.c);
   if (mat.emis && mat.emis >= 1) return [base[0], base[1], base[2]];
   const d = dot3(n, SUN);
-  const amb = 0.5 + 0.12 * (n[2] * 0.5 + 0.5);
-  const dif = Math.max(0, d) * 0.6;
+  const amb = 0.56 + 0.1 * (n[2] * 0.5 + 0.5);
+  const dif = Math.max(0, d) * 0.58;
   const bounce = Math.max(0, -n[2]) * 0.06 + Math.max(0, -d) * 0.04;
   let r = base[0] * (amb * 0.92 + dif * 1.06 + bounce) * mul;
   let gg = base[1] * (amb * 0.97 + dif * 1.0 + bounce * 0.95) * mul;
-  let b = base[2] * (amb * 1.1 + dif * 0.9 + bounce * 0.8) * mul;
+  let b = base[2] * (amb * 1.05 + dif * 0.92 + bounce * 0.8) * mul;
   if (mat.spec) {
     const s = mat.spec * Math.pow(Math.max(0, dot3(n, HALF)), mat.pw ?? 30) * 255;
     r += s; gg += s * 0.98; b += s * 0.94;
@@ -330,7 +331,26 @@ export function frustum(a: V3, b: V3, ra: number, rb: number, mat: Mat, op: CylO
   }
   const g = R.g;
   const SA = RA.map(scrW), SB = RB.map(scrW);
-  const sil = hull2(SA.concat(SB));
+  const facingB = dot3(ax, CAM.VC) > 0;
+  const openFace = facingB ? op.capB === false : op.capA === false;
+  let sil: [number, number][];
+  if (openFace) {
+    // only the camera-facing half of the mantle (the open end is attached to something)
+    const V0 = CAM.VC, va0 = dot3(V0, ax);
+    let w0 = norm3([V0[0] - va0 * ax[0], V0[1] - va0 * ax[1], V0[2] - va0 * ax[2]]);
+    if (Math.abs(va0) > 0.999) w0 = p1;
+    const q0 = norm3(cross3(ax, w0));
+    const half = (c: V3, r: number, rev: boolean) => {
+      const out: [number, number][] = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = -Math.PI / 2 + (i / 16) * Math.PI;
+        const rr = r * k, cs = Math.cos(t) * rr, sn = Math.sin(t) * rr;
+        out.push(scrW([c[0] + w0[0] * cs + q0[0] * sn, c[1] + w0[1] * cs + q0[1] * sn, c[2] + w0[2] * cs + q0[2] * sn]));
+      }
+      return rev ? out.reverse() : out;
+    };
+    sil = half(aw, ra, false).concat(half(bw, rb, true));
+  } else sil = hull2(SA.concat(SB));
   // gradient across the silhouette, perpendicular to the projected axis
   const V = CAM.VC;
   const va = dot3(V, ax);

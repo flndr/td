@@ -39,7 +39,7 @@ export function paintUnits(cv: HTMLCanvasElement) {
     for (let f = 0; f < 4; f++) { const cx = lab + (f + 4) * cell + cell / 2, cy = 30 + r * cell + cell * 0.72; at(cx / S, cy / S, Math.PI + 0.5); unit('rifleman', f / 4); }
     // true board scale row
     R.S = 78;
-    UNIT_KINDS.forEach((k, i) => { const cx = lab + 40 + i * 90, cy = 30 + (r + 1) * cell + 70; at(cx / 78, cy / 78, 0.4 + i * 0.7); unit(k, 0.3); });
+    UNIT_KINDS.forEach((k, i) => { const cx = lab + 40 + i * 90, cy = 30 + (r + 1) * cell + 70; at(cx / 78, cy / 78, 0.4 + i * 0.7, k === 'truck' ? 1.24 : 1.38); unit(k, 0.3); });
   };
   withShadow(W, H, draw, 1.5);
   UNIT_KINDS.forEach((k, r) => label(g, UNIT_NAME[k], 8, 30 + r * cell + cell * 0.6));

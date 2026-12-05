@@ -1,5 +1,5 @@
 // The red swarm: tiny soldiers and vehicles built from the same primitives, any facing, simple walk.
-import { R, at, box, tube, cyl, sphere, frustum, face, contact, M, getFrame, setFrame, P, plane, depthL, TAU, rgba, groove, glow, type V3, type Mat } from './engine';
+import { R, at, box, tube, cyl, sphere, frustum, face, contact, M, getFrame, setFrame, P, plane, depthL, TAU, rgba, groove, glow, edgeLine, type V3, type Mat } from './engine';
 
 export const RED = M('#cc2a1e', { spec: 0.2, pw: 16, tex: 0 });
 export const RED_D = M('#8e1c16', { spec: 0.15, tex: 0 });
@@ -144,8 +144,9 @@ export function unit(kind: UnitKind, ph: number) {
 
 // ---------- the Tank (age boss) ----------
 export function tank(aim: number, ph = 0, fire = false) {
-  const red = M('#c42a20', { spec: 0.35, pw: 22, tex: 0.3 });
-  const redD = M('#9a2018', { spec: 0.25, tex: 0.3 });
+  const red = M('#b8261c', { spec: 0.35, pw: 22, tex: 0.3 });
+  const redD = M('#8e1c15', { spec: 0.25, tex: 0.3 });
+  const redT = M('#d8342a', { spec: 0.45, pw: 26, tex: 0.3 });
   const trackM = M('#2b2c2e', { spec: 0.15, tex: 0.35 });
   const steel = M('#45484d', { spec: 0.4, tex: 0.2 });
   const L = 1.15, W = 0.68, tw = 0.17;
@@ -191,7 +192,7 @@ export function tank(aim: number, ph = 0, fire = false) {
   };
   const turret = () => {
     const f = getFrame(); at(f.x, f.y, aim, f.k, f.z);
-    contact(0.0, 0, 0.27, 0.32, 0.27, 0.45);
+    contact(0.0, 0, 0.27, 0.4, 0.34, 0.7);
     const lo = 0.27, hi = 0.43;
     const base: [number, number][] = [[0.27, -0.12], [0.27, 0.12], [0.08, 0.24], [-0.28, 0.22], [-0.34, 0.14], [-0.34, -0.14], [-0.28, -0.22], [0.08, -0.24]];
     const top: [number, number][] = base.map(([x, y]) => [x * 0.85 - 0.02, y * 0.8]);
@@ -202,8 +203,9 @@ export function tank(aim: number, ph = 0, fire = false) {
       sides.push({ pts: [[a[0], a[1], lo], [b[0], b[1], lo], [tb[0], tb[1], hi], [ta[0], ta[1], hi]], c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -0.3] });
     }
     if (R.pass === 'shadow') { face(sides.flatMap((q) => q.pts), red); }
-    else for (const sd of sides) face(sd.pts, red, { out: sd.c, ao: 0.12, tex: 0.3 });
-    face(top.map(([x, y]) => [x, y, hi] as V3), red, { grad: 0.2, tex: 0.3 });
+    else for (const sd of sides) face(sd.pts, redT, { out: sd.c, ao: 0.25, tex: 0.3 });
+    face(top.map(([x, y]) => [x, y, hi] as V3), redT, { grad: 0.2, tex: 0.3 });
+    for (let i = 0; i < n; i++) { const a = top[i], b = top[(i + 1) % n]; edgeLine([a[0], a[1], hi], [b[0], b[1], hi], '#fff0e0', 0.35, 1); }
     groove([[-0.05, -0.19, hi], [-0.05, 0.19, hi]], 0.35);
     // mantlet + gun with fume extractor
     box(0.2, -0.08, 0.3, 0.1, 0.16, 0.11, redD, { bevel: 0.6 });

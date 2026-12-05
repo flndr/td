@@ -83,7 +83,7 @@ export function paint(opts) {
   const D = img.data;
   const road = opts.road ? stampLine(W, H, ppt, ox, oy, opts.road.xs, opts.road.ys, 0.9) : null;
   const strm = opts.stream ? stampLine(W, H, ppt, ox, oy, opts.stream.xs, opts.stream.ys, 0.75) : null;
-  const G1 = hex(0x4f622c), G2 = hex(0x66763a), G3 = hex(0x7b7a46), GD = hex(0x3f5026);
+  const G1 = hex(0x4a5b2c), G2 = hex(0x5f6e37), G3 = hex(0x767647), GD = hex(0x3d4b28);
   const EA = hex(0x84704f), EB = hex(0x6c5a3e);
   const AS = hex(0x4e4f50);
   const aprons = opts.aprons || [], earth = opts.earth || [], rough = opts.rough || [];
@@ -100,7 +100,7 @@ export function paint(opts) {
       const n3 = vnoise(gx * 0.45 + 3, gy * 0.45 - 5);
       const sp = hashPx(gx, gy);
       const sp2 = hashPx(gx >> 1, (gy >> 1) + 999);
-      let t = clamp(n1 * 1.7 - 0.38);
+      let t = clamp(n1 * 1.4 - 0.2);
       let r = mix(G1[0], G2[0], t), g = mix(G1[1], G2[1], t), b = mix(G1[2], G2[2], t);
       const dry = sstep(0.56, 0.78, fbm(tx * 0.33 + 11, ty * 0.33 - 4, 3));
       r = mix(r, G3[0], dry * 0.5); g = mix(g, G3[1], dry * 0.5); b = mix(b, G3[2], dry * 0.5);
@@ -108,7 +108,7 @@ export function paint(opts) {
       const blade = vnoise(gx * 0.9, gy * 0.32 + (gx & 7) * 3.1);
       const fine = (n2 - 0.5) * 12 + (n3 - 0.5) * 12 + (sp - 0.5) * 14 + (sp2 - 0.5) * 8 + (blade - 0.5) * 16;
       r += fine * 0.9; g += fine * 1.05; b += fine * 0.5;
-      const tuft = sstep(0.68, 0.8, vnoise(tx * 11 + 91, ty * 11 + 13)) * 0.35;
+      const tuft = sstep(0.7, 0.82, vnoise(tx * 13 + 91, ty * 13 + 13)) * 0.18;
       r = mix(r, GD[0], tuft); g = mix(g, GD[1], tuft); b = mix(b, GD[2], tuft);
       // tiny flowers / light blades
       if (sp > 0.996) { r += 50; g += 45; b += 20; }

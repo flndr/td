@@ -20,7 +20,7 @@ export const TOWERS = [
   ['snare', 6, 3, 0.3], ['snare', 5, 10, 1.2], ['treasury', 9, 7, 0], ['marksman', 3, 6, -1.5],
   ['rally', 5, 6, 0.9], ['plague', 6, 9, 3.0], ['storm', 2, 10, 0],
 ];
-export const STREAM = [[-0.3, 11.7], [1.2, 11.95], [2.8, 12.2], [4.5, 12.38], [5.8, 12.55], [6.7, 12.95], [7.3, 13.55], [7.7, 14.4]];
+export const STREAM = [[-0.3, 11.65], [1.2, 11.9], [2.8, 12.1], [4.5, 12.3], [5.8, 12.42], [6.8, 12.8], [7.4, 13.5], [7.75, 14.4]];
 
 function wrap(model, yaw = 0) { const r = new THREE.Group(); r.add(model); model.rotation.y = yaw; return r; }
 // a model placed so that its local board offsets land where they should (props built in board offsets)
@@ -87,9 +87,9 @@ export async function buildBoard(opts = {}) {
   const road = { xs: Array.from(path.px), ys: Array.from(path.py) };
   const stream = T.catmull(STREAM, 24);
   const aprons = TOWERS.map(([, c, r]) => ({ x: c + 0.5, y: r + 0.52, rx: 0.6, ry: 0.6 * se + 0.07 }));
-  aprons.push({ x: 4.5, y: 13.55, rx: 2.15, ry: 0.62 });
+  aprons.push({ x: 4.5, y: 13.6, rx: 1.95, ry: 0.6 });
   const earth = [{ x: 8.3, y: 0.7, r: 0.55, ry: 0.35 }, { x: 0.45, y: 9.6, r: 0.4 }, { x: 7.4, y: 6.6, r: 0.28 }, { x: 9.3, y: 12.2, r: 0.45 }, { x: 3.2, y: 4.3, r: 0.25 }, { x: 1.5, y: 13.2, r: 0.5, ry: 0.3 }];
-  const rough = [{ x: 0.35, y: 1.6, rx: 0.65, ry: 3.1 }, { x: 3.2, y: 0.25, rx: 1.4, ry: 0.55 }, { x: 0.3, y: -0.2, rx: 0.9, ry: 0.8 }];
+  const rough = [{ x: 0.35, y: 2.2, rx: 0.75, ry: 2.8 }, { x: 0.6, y: 0.4, rx: 0.75, ry: 1.3 }, { x: 2.6, y: 0.5, rx: 0.6, ry: 1.0 }, { x: 3.9, y: 0.45, rx: 1.6, ry: 0.6 }];
   const ground = T.paint({ W, H, ppt: PPT, ox: 0, oy: 0, road, stream, aprons, earth, rough });
   timing.terrain = Math.round(performance.now() - t0);
   const ctx = ground.getContext('2d');
@@ -104,28 +104,27 @@ export async function buildBoard(opts = {}) {
 
   // HQ gate, seen nearly straight on
   {
-    const m = wrap(PR.hq(), E.yawFor(0, 1) + 0.22);
-    add(E.renderSprite(m, { x0: -2.25, z0: -1.85, w: 4.5, h: 2.45 }, PPT, { quality: 1, ss: 2, shadowSize: 2048 }), 4.5, 13.42);
+    const hm = PR.hq(); hm.scale.setScalar(0.85); const m = wrap(hm, E.yawFor(0, 1) + 0.22);
+    add(E.renderSprite(m, { x0: -2.25, z0: -1.75, w: 4.5, h: 2.75 }, PPT, { quality: 1, ss: 2, shadowSize: 2048 }), 4.5, 13.5);
   }
   // bridge parapets, aligned with the road (board vertical)
   {
-    const m = wrap(PR.bridge(0.8 / se, 0.86), E.yawFor(0, 1));
+    const m = wrap(PR.bridge(0.78 / se, 0.84), E.yawFor(0, 1));
     add(E.renderSprite(m, { x0: -0.65, z0: -0.7, w: 1.3, h: 1.3 }, PPT, { quality: 1, ss: 3 }), 4.5, STREAM[3][1] - 0.02, STREAM[3][1] - 0.3);
   }
   // ridge and entrance cutting: rocks laid out in board offsets
-  const ridgeSprite = (ptsBoard, seed, width, cx, cy, win, scale = 1) => {
-    const local = ptsBoard.map(([x, y]) => E.boardToWorld(x - cx, y - cy));
-    const m = PR.ridge(local, seed, width, scale);
+  const ridgeSprite = (ptsBoard, seed, width, height, cx, cy, win) => {
+    const local = ptsBoard.map(([x, y]) => [x - cx, y - cy]);
+    const m = PR.ridgeField(local, (bx, by) => E.boardToWorld(bx, by), { width, height, seed });
     return E.renderSprite(m, win, PPT, { quality: 1, ss: 2, shadowSize: 2048 });
   };
-  add(ridgeSprite([[0.25, -0.6], [0.35, 0.6], [0.5, 1.4]], 11, 0.7, 0.35, 0.4, { x0: -0.9, z0: -1.4, w: 1.8, h: 2.6 }, 1.25), 0.35, 0.4, 0.2);
-  add(ridgeSprite([[0.5, 1.6], [0.3, 2.7], [0.35, 4.3]], 12, 0.6, 0.4, 3.0, { x0: -0.9, z0: -2.0, w: 1.8, h: 3.6 }, 1.0), 0.4, 3.0, 2.0);
-  add(ridgeSprite([[2.15, -0.5], [2.6, 0.45], [3.4, 0.6], [4.6, 0.25], [5.2, -0.4]], 13, 0.7, 3.4, 0.2, { x0: -1.8, z0: -1.2, w: 3.6, h: 2.0 }, 1.2), 3.4, 0.2, 0.1);
+  add(ridgeSprite([[0.2, -0.9], [0.45, 0.3], [0.62, 1.4], [0.4, 2.4], [0.25, 3.4], [0.3, 4.5]], 11, 0.45, 0.55, 0.45, 1.8, { x0: -1.2, z0: -3.6, w: 2.4, h: 6.9 }), 0.45, 1.8, 0.3);
+  add(ridgeSprite([[2.55, -0.9], [2.5, 0.35], [2.85, 1.05], [3.6, 0.75], [4.6, 0.4], [5.5, -0.4]], 13, 0.45, 0.55, 3.6, 0.3, { x0: -2.0, z0: -1.8, w: 4.4, h: 3.2 }), 3.6, 0.3, 0.5);
   timing.props = Math.round(performance.now() - t1); t1 = performance.now();
 
   // trees in clumps
   const treeSpots = [
-    [6.3, 0.5, 'd'], [7.1, 0.2, 'd'], [7.8, 0.75, 'c'], [9.3, 0.4, 'c'], [8.8, 1.2, 'd'], [9.55, 1.5, 'c'], [5.6, 0.15, 'b'],
+    [6.4, 0.6, 'd'], [7.1, 0.25, 'd'], [7.8, 0.75, 'c'], [9.3, 0.4, 'c'], [8.8, 1.2, 'd'], [9.55, 1.5, 'c'], 
     [9.5, 3.2, 'd'], [9.6, 4.3, 'c'], [9.2, 5.1, 'b'],
     [9.45, 9.4, 'd'], [9.5, 10.6, 'c'], [9.2, 12.6, 'd'], [9.6, 13.5, 'c'], [8.6, 13.4, 'b'], [8.6, 12.2, 'b'],
     [0.4, 10.2, 'd'], [0.35, 11.0, 'c'], [1.2, 10.4, 'b'], [0.5, 13.1, 'd'], [1.4, 13.7, 'c'], [0.3, 7.2, 'b'],
@@ -137,7 +136,7 @@ export async function buildBoard(opts = {}) {
     if (!treeCache[key]) {
       const m = k === 'd' ? PR.tree(17 + v * 7, 1.15 + v * 0.06) : k === 'c' ? PR.conifer(5 + v, 1.2 + v * 0.08) : PR.bush(3 + v, 1.4);
       const big = k !== 'b';
-      treeCache[key] = E.renderSprite(m, big ? { x0: -0.6, z0: -1.25, w: 1.2, h: 1.6 } : { x0: -0.3, z0: -0.4, w: 0.6, h: 0.6 }, PPT, { quality: 1, ss: 2 });
+      treeCache[key] = E.renderSprite(m, big ? { x0: -0.65, z0: -1.35, w: 1.6, h: 2.1 } : { x0: -0.35, z0: -0.45, w: 0.85, h: 0.8 }, PPT, { quality: 1, ss: 2 });
     }
     add(treeCache[key], x, y);
   });
@@ -179,7 +178,7 @@ export async function buildBoard(opts = {}) {
   // ---------- ground decals (under sprites) ----------
   for (const [role, c, r] of TOWERS) T.ring(ctx, (c + 0.5) * PPT, (r + 0.52) * PPT, 0.53 * PPT, 0.53 * se * PPT, css(K.ROLE[role]), 0.5);
   // stream shadow under the bridge deck
-  ctx.save(); ctx.fillStyle = 'rgba(10,20,25,0.35)'; ctx.fillRect(4.92 * PPT, (STREAM[3][1] - 0.36) * PPT, 0.18 * PPT, 0.7 * PPT); ctx.restore();
+  ctx.save(); ctx.fillStyle = 'rgba(10,20,25,0.35)'; ctx.fillRect(4.95 * PPT, (STREAM[3][1] - 0.36) * PPT, 0.16 * PPT, 0.72 * PPT); ctx.restore();
   // scorch where the howitzer shell landed earlier
   const fr = rng(77);
   radial(ctx, 2.55 * PPT, 8.55 * PPT, 0.5 * PPT, [[0, 'rgba(25,20,15,0.75)'], [0.6, 'rgba(35,28,20,0.35)'], [1, 'rgba(0,0,0,0)']], 'source-over', 0.8);

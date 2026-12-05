@@ -165,7 +165,7 @@ export function howitzer(aim: number, recoil = 0) {
 
 // ---------- Cryo Sprayer (Snare) ----------
 function frostTank(x: number, y: number, r: number, h: number) {
-  const frost = M('#e6eef2', { spec: 0.3, pw: 18, tex: 0.35 });
+  const frost = M('#e9f0f3', { spec: 0.12, pw: 10, tex: 0.4 });
   cyl(x, y, 0.07, r, h, frost, { rim: 0.25, capB: false });
   sphere([x, y, 0.07 + h], r, frost, { dome: true });
   // ice-blue painted bands
@@ -310,7 +310,7 @@ export function sniperNest(aim: number, fire = false) {
   face([[-L / 2 + 0.08, Dd / 2 + 0.001, 0.1], [L / 2 - 0.08, Dd / 2 + 0.001, 0.1], [L / 2 - 0.08, Dd / 2 + 0.001, 0.14], [-L / 2 + 0.08, Dd / 2 + 0.001, 0.14]], M('#1e2226'), { tex: 0 });
   face([[-L / 2 - 0.001, 0.02, 0], [-L / 2 - 0.001, 0.14, 0], [-L / 2 - 0.001, 0.14, 0.16], [-L / 2 - 0.001, 0.02, 0.16]], paint('marksman', { spec: 0.1 }), { tex: 0.2 });
   groove([[-L / 2, -Dd / 2 + 0.001, 0.1], [L / 2, -Dd / 2, 0.1]], 0.2);
-  box(-L / 2 - 0.006, -Dd / 2 - 0.006, 0.17, L + 0.012, Dd + 0.012, 0.04, paint('marksman', { spec: 0.15 }), { bevel: 0.3, noTop: true });
+  box(-L / 2 - 0.006, -Dd / 2 - 0.006, 0.16, L + 0.012, Dd + 0.012, 0.06, paint('marksman', { spec: 0.15 }), { bevel: 0.3, noTop: true });
   box(-L / 2 - 0.015, -Dd / 2 - 0.015, 0.24, L + 0.03, Dd + 0.03, 0.03, M('#b3ae9e', { tex: 0.35 }), { bevel: 0.6 });
   // roof parapet of sandbags (back) + camo net over the rear half
   const bags: [V3, () => void][] = [];
@@ -331,6 +331,7 @@ export function sniperNest(aim: number, fire = false) {
     g.restore();
     for (let i = 0; i <= 12; i++) { const x = -0.28 + i * 0.047; const [p0, p1] = P(x, -0.04, 0.4); g.fillStyle = i % 2 ? 'rgba(64,76,44,0.95)' : 'rgba(90,100,60,0.95)'; g.beginPath(); g.ellipse(p0, p1 + R.S * 0.01, R.S * 0.02, R.S * 0.013, 0, 0, TAU); g.fill(); }
   }
+  box(0.08, 0.02, 0.27, 0.14, 0.12, 0.035, paint('marksman'), { bevel: 0.6 });
   sniperRifle(aim, fire);
 }
 
@@ -467,8 +468,9 @@ export function arcHead(aim: number, fire = false, seed = 1) {
     const z = 0.43;
     const vio = paint('storm');
     // yoke on a swivel, two forward-angled electrodes with copper tips
-    cyl(0, 0, z - 0.04, 0.06, 0.04, STEEL_D);
-    box(-0.06, -0.14, z, 0.12, 0.28, 0.05, vio, { bevel: 0.6 });
+    cyl(0, 0, z - 0.04, 0.05, 0.05, STEEL_D);
+    sphere([0, 0, z + 0.03], 0.05, vio);
+    tube([-0.01, -0.15, z + 0.04], [-0.01, 0.15, z + 0.04], 0.026, vio, { rim: 0.25 });
     const tips: V3[] = [];
     parts([-1, 1].map((s) => [[0.15, s * 0.1, z + 0.08], () => {
       tube([0.0, s * 0.13, z + 0.04], [0.3, s * 0.065, z + 0.12], 0.022, STEEL, {});
@@ -493,8 +495,8 @@ export function arcProjector(aim: number, fire = false, seed = 1) {
   const vio = paint('storm');
   // two tall capacitor cans at the rear, a violet housing, an insulator column carrying the head
   const can = (x: number, y: number) => {
-    cyl(x, y, 0.08, 0.085, 0.3, M('#4a4f58', { spec: 0.45, pw: 24, tex: 0.12 }), { aoA: 0.35, capB: false, rim: 0.25 });
-    for (let k = 0; k < 4; k++) cyl(x, y, 0.13 + k * 0.05, 0.088, 0.012, M('#30343a'), { capA: false, capB: false });
+    cyl(x, y, 0.08, 0.085, 0.3, M('#7a808a', { spec: 0.5, pw: 24, tex: 0.15 }), { capB: false, rim: 0.25 });
+    for (let k = 0; k < 4; k++) cyl(x, y, 0.13 + k * 0.05, 0.088, 0.012, M('#4a4f58'), { capA: false, capB: false });
     cyl(x, y, 0.38, 0.09, 0.03, vio, {});
     insulator(x, y, 0.41, 0.07, 0.022);
     sphere([x, y, 0.49], 0.03, M('#c87a40', { spec: 0.8, pw: 40 }));

@@ -99,9 +99,9 @@ export function shell(a: [number, number], b: [number, number], t: number, apex:
   const ang = Math.atan2(y2 - y, x2 - x);
   g.save(); g.translate(x, y); g.rotate(ang);
   const gr = g.createLinearGradient(0, -R.S * 0.025, 0, R.S * 0.025); gr.addColorStop(0, '#9aa0a4'); gr.addColorStop(0.4, '#5a6066'); gr.addColorStop(1, '#2a2e32');
-  g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, R.S * 0.08, R.S * 0.034, 0, 0, TAU); g.fill();
+  g.fillStyle = gr; g.beginPath(); g.ellipse(0, 0, R.S * 0.11, R.S * 0.045, 0, 0, TAU); g.fill();
   g.restore();
-  glow(x, y, R.S * 0.08, '#ffb060', 0.5);
+  glow(x, y, R.S * 0.16, '#ffb060', 0.7);
 }
 
 export function explosion(x: number, y: number, r: number, seed = 2) {

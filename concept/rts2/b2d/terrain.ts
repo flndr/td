@@ -95,11 +95,11 @@ export interface TerrainSpec {
 export interface View { x0: number; y0: number; S: number; w: number; h: number }
 
 const C = {
-  grassA: [70, 94, 44], grassB: [84, 106, 50], grassC: [60, 82, 40], grassDry: [112, 112, 70],
+  grassA: [66, 88, 43], grassB: [78, 98, 48], grassC: [56, 76, 39], grassDry: [104, 104, 68],
   earth: [134, 112, 80], earthD: [112, 92, 64], gravel: [150, 140, 120],
   asph: [84, 86, 88], asphD: [66, 68, 72], asphL: [112, 112, 110],
   mud: [96, 84, 64], water: [50, 90, 112], waterDeep: [34, 66, 90], waterShal: [92, 124, 126],
-  rock: [138, 132, 120], rockD: [104, 98, 90], rockL: [176, 170, 156],
+  rock: [138, 128, 112], rockD: [100, 92, 80], rockL: [170, 160, 140],
   conc: [158, 154, 144],
 };
 

@@ -1627,10 +1627,10 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   // ===== 6. the swarm =====
   g.setTransform(S, 0, 0, S, 0, 0);
   const vis = foes.filter((e) => e.y > 0.3);
-  for (const e of vis) drawFoeTrail(g, e);
   g.save(); g.globalCompositeOperation = 'lighter';
   for (const e of foes) drawFoeHalo(g, e);
   g.restore();
+  for (const e of vis) drawFoeTrail(g, e);
   for (const e of vis) drawFoeBody(g, e);
   // marksman pierce hits
   for (const e of foes) if (Math.abs(e.y - 6.0) < 0.5 && e.x < 3.0 && e.x > 1.0 && Math.abs((e.y - 6.5) - ((5.55 - 6.5) / (1.1 - 2.64)) * (e.x - 2.64)) < 0.18) glowAt(g, e.x, e.y, 0.3, ROLE_COLOR.marksman, 0.9);

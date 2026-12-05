@@ -66,13 +66,13 @@ export function paintBadge(g: G, x: number, y: number, S: number, age: Age, role
   const col = COL[role];
   g.save();
   g.setTransform(S, 0, 0, S, 0, 0);
-  const cx = x + 0.3, cy = y + 0.38;
-  const w = 0.2 + NUM[age].length * 0.075, h = 0.19;
+  const cx = x + 0.3, cy = y + 0.36;
+  const w = 0.22 + NUM[age].length * 0.09, h = 0.23;
   // chip
   g.beginPath(); g.roundRect(cx - w / 2, cy - h / 2, w, h, 0.05);
   g.fillStyle = 'rgba(6,8,16,0.88)'; g.fill();
   g.strokeStyle = rgba(col, 0.85); g.lineWidth = 0.014; g.stroke();
-  g.font = `700 0.15px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `700 0.185px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#eef3ff';
   g.fillText(NUM[age], cx, cy + 0.008);
   // pips

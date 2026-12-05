@@ -1,0 +1,215 @@
+// Bots that play only through GameApi. Used by scripts/sim.ts (balance) and tests (long-run sanity).
+import { COLS, ROWS, PERKS, TOWERS, TRACK_STEP, mulberry32 } from '../src/config';
+import type { GameApi, PerkDef, TowerId, Track } from '../src/types';
+
+export interface Bot {
+  name: string;
+  /** Called every decision tick (and whenever perks are pending). */
+  act(g: GameApi): void;
+}
+
+/** Free tiles sorted by how much lane a tower of this range would cover there. */
+export function spots(g: GameApi, range: number): { c: number; r: number; score: number }[] {
+  const out: { c: number; r: number; score: number }[] = [];
+  const p = g.path;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!g.canBuild(c, r)) continue;
+      let score = 0;
+      for (let i = 0; i < p.n; i += 4) {
+        const dx = p.px[i] - (c + 0.5), dy = p.py[i] - (r + 0.5);
+        if (dx * dx + dy * dy <= range * range) score++;
+      }
+      out.push({ c, r, score });
+    }
+  }
+  out.sort((a, b) => b.score - a.score || a.r - b.r || a.c - b.c);
+  return out;
+}
+
+function buildBest(g: GameApi, type: TowerId): boolean {
+  if (g.gold < g.cost(type)) return false;
+  let list;
+  if (type === 'mint') list = spots(g, 2.5).reverse();
+  else if (type === 'beacon') {
+    // where it touches the most firing towers
+    list = spots(g, 0).map((s) => {
+      let n = 0;
+      for (const t of g.towers) {
+        if (t.type === 'beacon' || t.type === 'mint') continue;
+        if (Math.hypot(t.x - s.c - 0.5, t.y - s.r - 0.5) <= 1.8) n++;
+      }
+      return { ...s, score: n };
+    }).sort((a, b) => b.score - a.score);
+  } else list = spots(g, TOWERS[type].base.range);
+  const s = list[0];
+  if (!s) return false;
+  return g.build(type, s.c, s.r) !== null;
+}
+
+/** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */
+const SPLASH: Record<TowerId, number> = { pulse: 1, nova: 3, cryo: 4, tesla: 1, lance: 4, venom: 3, beacon: 0, mint: 0 };
+
+/** Estimated value per gold of one level of a track (dps-like units). */
+function upgradeValue(g: GameApi, t: GameApi['towers'][number], k: Track): number {
+  const step = TRACK_STEP[t.type][k].step;
+  const dps = g.dps(t) * SPLASH[t.type];
+  if (t.type === 'mint') {
+    if (k === 0) return t.s.income * t.s.rate * step * 25;
+    if (k === 1) return t.s.income * t.s.rate * step * 25;
+    return 0;
+  }
+  if (t.type === 'beacon') {
+    let sum = 0;
+    for (const o of g.towers) {
+      if (o.type === 'beacon' || o.type === 'mint') continue;
+      if (Math.hypot(o.x - t.x, o.y - t.y) <= t.s.range) sum += g.dps(o) * SPLASH[o.type];
+    }
+    return k === 0 ? sum * step * 0.5 : k === 1 ? sum * step * 0.5 : 0;
+  }
+  if (k === 0 || k === 1) return dps * step;
+  switch (t.type) {
+    case 'pulse': return dps * step * (g.mods.critMul - 1);
+    case 'nova': case 'venom': return dps * step * 1.5;
+    case 'cryo': return dps * 0.8 + 1;
+    case 'tesla': return (dps / (t.s.chain + 1)) * 0.6;
+    case 'lance': return dps * step;
+  }
+  return 0;
+}
+
+/** Cheapest upgrade among the allowed tracks; buys it if affordable. */
+function upgradeCheapest(g: GameApi, tracks: (t: TowerId) => Track[]): boolean {
+  let best: { t: GameApi['towers'][number]; k: Track; cost: number } | null = null;
+  for (const t of g.towers) {
+    for (const k of tracks(t.type)) {
+      const q = g.upgradeQuote(t, k, 1);
+      if (q.maxed) continue;
+      if (!best || q.cost < best.cost) best = { t, k, cost: q.cost };
+    }
+  }
+  if (!best) return false;
+  return g.upgrade(best.t, best.k, 1) > 0;
+}
+
+const PERK_PREF = ['echo', 'boom', 'dmg', 'rate', 'pulse', 'tesla', 'nova', 'execute', 'critmul', 'crit', 'lance', 'venom', 'beacon', 'xp', 'range', 'gold', 'cryo', 'interest', 'cost', 'mint', 'lives'];
+
+function pickSensible(g: GameApi): void {
+  while (g.pendingPerks > 0) {
+    const ch = g.perkChoices();
+    if (!ch.length) return;
+    const lowLives = g.lives < g.maxLives * 0.5;
+    const rank = (p: PerkDef) => (lowLives && p.id === 'lives' ? -1 : PERK_PREF.indexOf(p.id));
+    const p = [...ch].sort((a, b) => rank(a) - rank(b))[0];
+    g.pickPerk(p.id);
+  }
+}
+
+function pickRandom(g: GameApi, rnd: () => number): void {
+  while (g.pendingPerks > 0) {
+    const ch = g.perkChoices();
+    if (!ch.length) return;
+    g.pickPerk(ch[Math.floor(rnd() * ch.length)].id);
+  }
+}
+
+const MIXED_ORDER: TowerId[] = [
+  'pulse', 'pulse', 'nova', 'cryo', 'tesla', 'pulse', 'venom', 'mint', 'lance', 'nova', 'beacon',
+  'tesla', 'pulse', 'lance', 'venom', 'nova', 'beacon', 'tesla', 'mint', 'lance', 'cryo', 'pulse', 'nova',
+  'tesla', 'lance', 'beacon', 'venom', 'nova', 'tesla', 'lance', 'pulse', 'beacon', 'nova', 'tesla', 'lance',
+];
+
+// How a sensible player splits gold between tower types (relative weights).
+const SPEND_WEIGHT: Record<TowerId, number> = { pulse: 1, nova: 1, tesla: 1, lance: 1, venom: 0.8, cryo: 0.6, beacon: 0.8, mint: 0.5 };
+
+/** A sensible player: a varied build in a fixed order, gold spread over the tower types, best track per gold. */
+export function mixedBot(callEarly = true): Bot {
+  let built = 0;
+  return {
+    name: callEarly ? 'mixed' : 'mixedSafe',
+    act(g) {
+      pickSensible(g);
+      if (!g.started) {
+        buildBest(g, 'pulse'); buildBest(g, 'pulse'); buildBest(g, 'pulse');
+        built = 2;
+        g.start();
+      }
+      for (let guard = 0; guard < 80; guard++) {
+        const next = MIXED_ORDER[built % MIXED_ORDER.length];
+        const want = Math.min(4 + g.wave / 4, 40);
+        if (g.towers.length < want) {
+          if (g.gold < g.cost(next)) break; // save for the next tower
+          if (!buildBest(g, next)) built++; else built++;
+          continue;
+        }
+        // upgrade: the type with the least gold in it (by weight), its cheapest tower, best track per gold
+        const spent = {} as Record<TowerId, number>;
+        for (const t of g.towers) spent[t.type] = (spent[t.type] ?? 0) + t.spent;
+        let type: TowerId | null = null;
+        for (const k of Object.keys(spent) as TowerId[]) {
+          if (!type || spent[k] / SPEND_WEIGHT[k] < spent[type] / SPEND_WEIGHT[type]) type = k;
+        }
+        let tw: GameApi['towers'][number] | null = null;
+        for (const t of g.towers) if (t.type === type && (!tw || t.spent < tw.spent)) tw = t;
+        if (!tw) break;
+        let bk: Track = 0, bs = -1, bc = 0;
+        for (const k of [0, 1, 2] as Track[]) {
+          const q = g.upgradeQuote(tw, k, 1);
+          if (q.maxed) continue;
+          const sc = upgradeValue(g, tw, k) / q.cost;
+          if (sc > bs) { bs = sc; bk = k; bc = q.cost; }
+        }
+        if (bs < 0 || bc > g.gold) break;
+        g.upgrade(tw, bk, 1);
+      }
+      if (callEarly && g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+    },
+  };
+}
+
+/** Spams one tower type and upgrades the cheapest track. Random perks unless `sensible`. */
+export function monoBot(type: TowerId, seed = 1, sensible = false): Bot {
+  const rnd = mulberry32(seed * 31 + 7);
+  return {
+    name: type + 'Only',
+    act(g) {
+      if (sensible) pickSensible(g); else pickRandom(g, rnd);
+      if (!g.started) {
+        // the opening is always Pulse (the cheapest tower), then only `type`
+        buildBest(g, 'pulse'); buildBest(g, 'pulse');
+        if (type === 'pulse') buildBest(g, 'pulse');
+        g.start();
+      }
+      for (let guard = 0; guard < 50; guard++) {
+        const levels = g.towers.reduce((a, t) => a + t.lv[0] + t.lv[1] + t.lv[2], 0);
+        const mine = g.towers.filter((t) => t.type === type).length;
+        if ((mine === 0 || levels >= g.towers.length * 3) && g.gold >= g.cost(type)) { if (buildBest(g, type)) continue; }
+        if (mine === 0 && type !== 'pulse') break; // save for the first one
+        if (!upgradeCheapest(g, () => [0, 1, 2])) break;
+      }
+    },
+  };
+}
+
+export function pulseOnlyBot(seed = 1): Bot { return monoBot('pulse', seed); }
+
+export function rusherBot(): Bot {
+  const inner = mixedBot(false);
+  return {
+    name: 'rusher',
+    act(g) {
+      inner.act(g);
+      if (g.canCall) g.callWave();
+    },
+  };
+}
+
+export function idleBot(seed = 1): Bot {
+  const rnd = mulberry32(seed);
+  return {
+    name: 'idle',
+    act(g) { pickRandom(g, rnd); if (!g.started) g.start(); },
+  };
+}
+
+export const ALL_PERK_IDS = PERKS.map((p) => p.id);

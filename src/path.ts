@@ -1,12 +1,13 @@
-import { COLS, ROWS, WAYPOINTS } from './config.js';
+import { COLS, ROWS, WAYPOINTS } from './config';
+import type { Path, PathPoint } from './types';
 
 const STEP = 0.05; // sample spacing in tiles
 const CORNER = 0.5; // corner rounding radius in tiles
 
 // Builds a densely sampled, rounded-corner lane so enemies can be placed by distance travelled.
-export function buildPath() {
-  const pts = WAYPOINTS.map(([c, r]) => [c + 0.5, r + 0.5]);
-  const raw = [];
+export function buildPath(): Path {
+  const pts: [number, number][] = WAYPOINTS.map(([c, r]): [number, number] => [c + 0.5, r + 0.5]);
+  const raw: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i];
     const [bx, by] = pts[i + 1];
@@ -70,7 +71,7 @@ export function buildPath() {
   return {
     len, n, px, py, tx, ty, blocked, pts,
     // Writes x, y and heading (hx, hy) for distance d and lateral lane offset `off` into out.
-    at(d, off, out) {
+    at(d: number, off: number, out: PathPoint): PathPoint {
       let f = d / STEP;
       if (f < 0) f = 0; else if (f > n - 1.001) f = n - 1.001;
       const i = f | 0;

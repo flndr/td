@@ -158,7 +158,7 @@ export interface FxSink {
   death(e: Enemy): void;
   spawn(e: Enemy): void;   // called for bosses only
   leak(e: Enemy): void;    // an enemy reached the exit
-  text(x: number, y: number, str: string, kind: TextKind): void;
+  text(x: number, y: number, str: string, kind: TextKind, color?: string): void; // color: optional tint for info texts (e.g. the tower colour)
   shake(amount: number): void; // 0..1
   towerEvent(t: Tower, kind: TowerEvent): void;
 }
@@ -211,6 +211,9 @@ export interface GameApi extends RenderState {
   nextWave(): WaveDef;                 // recipe of the wave that goes out next
   callBonus(): number;                 // gold paid if the next wave is called right now
   callWave(): number;                  // send the next wave now; returns the bonus paid
+  // Added by sim: false while 2 waves are still spawning or 300+ enemies are alive; callWave()
+  // then does nothing and callBonus() is 0 (keeps spam-calling from flooding a phone). Grey out the button.
+  readonly canCall?: boolean;
   perkChoices(): PerkDef[];            // three options while pendingPerks > 0 (stable until picked)
   pickPerk(id: string): void;
 }

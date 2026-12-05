@@ -22,6 +22,7 @@ export interface Impl {
 
 const STEP = 1 / 60;
 const MAX_DPR = 2;
+const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to rotate
 
 export function startApp(impl: Impl): void {
   const data = load();
@@ -244,7 +245,7 @@ export function startApp(impl: Impl): void {
   }
 
   function canPlay(): boolean {
-    return S.screen.value === 'run' && !game.over && !S.perk.value && !(S.paused.value && S.menu.value);
+    return S.screen.value === 'run' && !game.over && !S.perk.value && !S.rotate.value && !(S.paused.value && S.menu.value);
   }
 
   function ghostAt(type: TowerId, c: number, r: number): void {
@@ -339,11 +340,20 @@ export function startApp(impl: Impl): void {
 
   // ---------- canvas sizing ----------
   let fitW = 0, fitH = 0, fitDpr = 0;
+  const touchFirst = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   function fit(): void {
     const w = boardEl.clientWidth;
     const hh = boardEl.clientHeight;
     if (w <= 0 || hh <= 0) return;
     const tile = Math.max(4, Math.floor(Math.min(w / COLS, hh / ROWS)));
+    // Keyed on the resulting tile size, not orientation alone: a wide desktop window still gets a
+    // playable board and never sees the hint.
+    // Touch devices only: a small desktop window cannot be "rotated" and keeps its (small) board.
+    const sideways = touchFirst && window.innerWidth > window.innerHeight && tile < MIN_TILE;
+    if (S.rotate.value !== sideways) {
+      S.rotate.value = sideways;
+      if (sideways) { drag = null; view.ghost = null; }
+    }
     const cw = tile * COLS;
     const ch = tile * ROWS;
     const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1, view.quality === 'low' ? 1.5 : MAX_DPR);
@@ -552,8 +562,10 @@ export function startApp(impl: Impl): void {
     last = now;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.25) dt = 0.25;
-    const running = S.screen.value === 'run' && !S.paused.value && !S.perk.value && !game.over && game.pendingPerks === 0;
-    if (S.screen.value === 'run' && !game.over) playTime += dt;
+    const running = S.screen.value === 'run' && !S.paused.value && !S.perk.value && !S.rotate.value && !game.over && game.pendingPerks === 0;
+    // Only time actually played counts: not paused, in menus, picking perks, sideways or hidden
+    // (rAF stops while hidden and dt is clamped on return).
+    if (running && !document.hidden) playTime += dt;
     let gdt = 0;
     if (running) {
       const sp = S.speed.value;

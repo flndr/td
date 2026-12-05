@@ -667,3 +667,19 @@ button:disabled { cursor: default; }
 .btn.send.poor .send-bonus { color: var(--muted); }
 .shell.s-title .hud, .shell.s-title .waverow, .shell.s-title .dock,
 .shell.s-lab .hud, .shell.s-lab .waverow, .shell.s-lab .dock { visibility: hidden; }
+
+/* rotate hint (phone held sideways): above every other overlay */
+.ov-rotate {
+  position: fixed;
+  z-index: 20;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background: rgba(5, 6, 14, 0.96);
+  color: var(--cyan);
+}
+.rot-ico { filter: drop-shadow(0 0 10px rgba(41, 224, 255, 0.5)); animation: rotNudge 2.4s ease-in-out infinite; }
+@keyframes rotNudge { 0%, 40% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+.ov-rotate .menu-h { color: var(--text); font-size: 22px; }
+.rot-sub { margin: 0; max-width: 320px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .rot-ico { animation: none; } }

@@ -1,8 +1,8 @@
 // Root component: HUD rows, the board canvas (owned by main.ts after mount), the dock, overlays.
 import { Dock } from './Dock';
 import { Hud, WaveRow } from './Hud';
-import { GameOver, Lab, PauseMenu, PerkPick, Title } from './Overlays';
-import { menu, over, paused, perk, screen } from './store';
+import { GameOver, Lab, PauseMenu, PerkPick, RotateHint, Title } from './Overlays';
+import { menu, over, paused, perk, rotate, screen } from './store';
 import { PlayIcon } from './icons';
 import { act } from './store';
 
@@ -33,6 +33,7 @@ export function App() {
       {sc === 'run' && o && <GameOver />}
       {sc === 'run' && !o && pk && <PerkPick />}
       {sc === 'run' && !o && !pk && p && m && <PauseMenu />}
+      {rotate.value && <RotateHint />}
     </div>
   );
 }

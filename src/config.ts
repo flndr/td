@@ -26,7 +26,11 @@ export const CLEAR_BONUS = 0.12; // share of a wave's kill gold paid when all of
 export const MAX_SPAWNING = 2;   // waves still spawning at once before calling early is refused
 export const MAX_LIVE = 300;     // calling early is refused while this many enemies are alive
 export const SPLASH_SOFTCAP = 8;  // area hits do full damage to this many enemies, then sqrt falloff (see game.ts)
-export const HARD_CAP = 450;     // spawning and the wave timer hold while this many enemies are alive (performance)
+export const HARD_CAP = 450;      // spawning and the wave timer hold while this many enemies are alive (performance)
+export const MAX_SLOW = 0.85;     // no stack of slows takes more than 85% of an enemy's speed
+export const FREEZE_TIME = 1.5;     // Deep Freeze holds an enemy still this long...
+export const FREEZE_IMMUNE = 1.5;   // ...then it cannot be frozen again for this long after thawing
+export const MAX_ZONES = 24;      // live Venom pools; a glob landing on an existing pool refreshes it instead
 
 export const TOWER_ORDER: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'mint'];
 
@@ -66,7 +70,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   cryo: {
     name: 'Cryo', role: 'Slow', color: '#A8E6FF', cost: 90,
     blurb: 'Pulses frost that slows and chips every enemy nearby.',
-    base: { dmg: 4, rate: 0.85, range: 1.8, slow: 0.35, dur: 1.6 },
+    base: { dmg: 5, rate: 0.85, range: 1.8, slow: 0.35, dur: 1.6 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 45, 1.3],
       ['Speed', 'mul', 0.09, '+{}% pulse rate', 12, 55, 1.36],
@@ -330,13 +334,20 @@ export function applyMeta(m: Mods, meta: MetaLevels): Mods {
   return m;
 }
 
+function compactSci(n: number): string {
+  const [m, e] = n.toExponential(2).split('e');
+  return m + 'e' + e.replace('+', '');
+}
+
 export function fmt(n: number): string {
   n = Math.floor(n);
-  if (!isFinite(n)) return '∞';
+  if (!isFinite(n)) return n < 0 ? '-∞' : '∞';
+  if (n < 0) return '-' + fmt(-n);
   if (n < 10000) return n.toLocaleString('en-US');
   const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
   let u = -1;
   let v = n;
   while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+  if (v >= 1000) return compactSci(n); // past the last suffix: "5.77e29"
   return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + units[u];
 }

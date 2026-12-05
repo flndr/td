@@ -5,8 +5,8 @@ import type { RendererApi, RenderState, ViewState, TowerId, EnemyId, Tower, Path
 import { COLS, ROWS, TOWERS } from './config';
 import {
   TAU, TOWER_COLOR, ENEMY_COLOR, ENEMY_R, PYLONS, type Sprite, type EnemySprites,
-  glow, streak, rgba, mix, makeCanvas, mulberry32, bake,
-  towerBase, towerHead, coin, enemySprites, iceShell, shieldRing, chevron, trail,
+  glow, streak, rgba, mix, makeCanvas, releaseCanvas, releaseSprite, releaseEnemySprites, mulberry32, bake,
+  towerBase, towerHead, coin, enemySprites, chevron, trail,
 } from './sprites';
 import { Fx, P_SPARK, P_EMBER, P_HOT, P_SCORCH, MAX_PARTICLES, MAX_LINES, MAX_RINGS, MAX_LIGHTS, MAX_TEXTS, BOLT_PTS } from './fx';
 
@@ -17,6 +17,7 @@ const MAXT = 7; // tiers with distinct art (Mk I..VII)
 const GATE = '#FF9F43';
 const CORE_STEPS = 8;
 const TOWER_POOL = 1.15;
+const MAX_BARS = 10;
 const DASH_SEL = [0.22, 0.14], DASH_GUIDE = [0.12, 0.1], DASH_GHOST = [0.18, 0.12], NO_DASH: number[] = [];
 const FONT = "'Chakra Petch', system-ui, sans-serif";
 
@@ -33,8 +34,19 @@ class Bank {
   coins: (Sprite | undefined)[] = [];
   enemies: Partial<Record<EnemyId, EnemySprites>> = {};
   trails = new Map<string, Sprite>();
-  private _ice?: Sprite; private _shield?: Sprite; private _chev?: Sprite; private _puddle?: Sprite; private _shadow?: Sprite;
+  private _chev?: Sprite; private _puddle?: Sprite; private _shadow?: Sprite;
   constructor(readonly S: number) {}
+  // returns every canvas this bank baked to the recycle pool
+  release(): void {
+    for (const s of this.base) releaseSprite(s);
+    for (const s of this.head) releaseSprite(s);
+    for (const s of this.coins) releaseSprite(s);
+    for (const k in this.enemies) releaseEnemySprites(this.enemies[k as EnemyId]);
+    for (const s of this.trails.values()) releaseSprite(s);
+    releaseSprite(this._chev); releaseSprite(this._puddle); releaseSprite(this._shadow);
+    this.base = []; this.head = []; this.coins = []; this.enemies = {}; this.trails.clear();
+    this._chev = this._puddle = this._shadow = undefined;
+  }
   towerBase(t: TowerId, tier: number): Sprite {
     const k = TIX[t] * MAXT + Math.min(tier, MAXT - 1);
     return this.base[k] ??= towerBase(t, Math.min(tier, MAXT - 1), this.S);
@@ -55,8 +67,6 @@ class Bank {
     if (!s) { s = trail(color, this.S); this.trails.set(color, s); }
     return s;
   }
-  get ice() { return this._ice ??= iceShell(this.S); }
-  get shield() { return this._shield ??= shieldRing(this.S); }
   get chev() { return this._chev ??= chevron(this.S); }
   get shadow() {
     return this._shadow ??= bake(1, Math.min(this.S, 64), (g) => {
@@ -86,7 +96,9 @@ class Bank {
   }
 }
 
-interface TextSprite { c: HTMLCanvasElement; w: number; h: number }
+// One reusable canvas per floating-text slot: a new number re-renders into its slot's canvas
+// (grown, never shrunk) instead of allocating a canvas, so text creates no canvas churn.
+interface TextSlot { c: HTMLCanvasElement; g: CanvasRenderingContext2D; w: number; h: number; str: string; kind: string; color: string }
 
 export class Renderer implements RendererApi {
   tile = 36;
@@ -97,16 +109,15 @@ export class Renderer implements RendererApi {
   private state: RenderState | null = null;
   private board: HTMLCanvasElement | null = null;
   private boardKey = 0;
+  private sized = false;
+  private barIx = new Int32Array(MAX_BARS);
   private bank: Bank;
   private iconBanks = new Map<number, Bank>();
   private pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 0 };
   // per-colour-index sprite caches
   private cSoft: Sprite[] = []; private cHot: Sprite[] = []; private cPool: Sprite[] = []; private cStreak: HTMLCanvasElement[] = []; private cTPool: Sprite[] = [];
   // text sprites
-  private texts = new Map<string, TextSprite>();
-  private slotStr: string[] = new Array(MAX_TEXTS).fill('');
-  private slotKind: string[] = new Array(MAX_TEXTS).fill('');
-  private slotSpr: (TextSprite | null)[] = new Array(MAX_TEXTS).fill(null);
+  private textSlots: TextSlot[] = [];
   private vignette: HTMLCanvasElement;
   private flash: HTMLCanvasElement;
   private coreCols: string[] = [];
@@ -149,9 +160,9 @@ export class Renderer implements RendererApi {
     }
   }
 
+  // forces every live text to re-render (new font or new size); keeps the canvases
   private dropTexts(): void {
-    this.texts.clear();
-    this.slotSpr.fill(null); this.slotStr.fill('');
+    for (const t of this.textSlots) t.str = '\u0000';
   }
 
   setState(state: RenderState): void {
@@ -162,20 +173,28 @@ export class Renderer implements RendererApi {
   resize(cssW: number, cssH: number, dpr: number): void {
     // keep the board's COLS:ROWS aspect, fitting inside the given box
     const tile = Math.max(4, Math.min(cssW / COLS, cssH / ROWS));
-    this.tile = tile;
-    this.dpr = Math.min(Math.max(dpr || 1, 1), 2);
+    const d = Math.min(Math.max(dpr || 1, 1), 2);
     const w = tile * COLS, h = tile * ROWS;
-    this.W = Math.round(w * this.dpr);
-    this.H = Math.round(h * this.dpr);
-    this.S = this.W / COLS;
-    this.canvas.width = this.W;
-    this.canvas.height = this.H;
+    const W = Math.round(w * d), H = Math.round(h * d);
+    this.tile = tile;
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
+    // Mobile Safari fires resize whenever its toolbars move: if the pixel size is unchanged,
+    // keep every cache (setting canvas.width would also needlessly clear the backing store).
+    if (this.sized && W === this.W && H === this.H && d === this.dpr) return;
+    this.sized = true;
+    this.dpr = d;
+    this.W = W;
+    this.H = H;
+    this.S = W / COLS;
+    this.canvas.width = W;
+    this.canvas.height = H;
+    // size-dependent sprites go back to the recycle pool and are re-baked lazily into it
+    this.bank.release();
     this.bank = new Bank(this.S);
+    for (const s of this.cTPool) releaseSprite(s);
     this.cTPool = [];
-    this.texts.clear();
-    this.slotSpr.fill(null); this.slotStr.fill('');
+    this.dropTexts();
     this.boardKey = 0;
   }
 
@@ -214,7 +233,7 @@ export class Renderer implements RendererApi {
 
     const key = this.W * 4 + this.H * 65536 + (low ? 1 : 2);
     if (key !== this.boardKey || !this.board) {
-      this.board = buildBoard(st.path, this.W, this.H, this.S, low);
+      this.board = buildBoard(this.board, st.path, this.W, this.H, this.S, low);
       this.boardKey = key;
     }
     const S = this.S;
@@ -440,7 +459,7 @@ export class Renderer implements RendererApi {
       const big = e.r > 0.16;
       let hr = sp.halo.h * (e.r / sp.r);
       let a = big ? 0.5 : swarmA;
-      if (e.type === 'healer') { const p = 0.5 + 0.5 * Math.sin(time * 4 + e.id); hr *= 1 + p * 0.5; a += p * 0.2; }
+      if (e.type === 'healer') { const p = 0.5 + 0.5 * Math.sin(time * 4 + e.id); a += p * 0.45; }
       if (e.boss) a = 0.7;
       if (sp.combo) { this.spr(sp.combo, e.x, e.y, hr, 0.9); continue; }
       this.spr(sp.halo, e.x, e.y, hr, a);
@@ -450,34 +469,33 @@ export class Renderer implements RendererApi {
       const e = es[i];
       if (!e.alive || e.type !== 'runner') continue;
       const tr = bank.trail(e.def.color);
-      const c = e.hx * S * 0.45, s = e.hy * S * 0.45;
+      const c = e.hx * S, s = e.hy * S;
       ctx.setTransform(c, s, -s, c, ox + e.x * S, oy + e.y * S);
       ctx.drawImage(tr.c, -tr.h, -tr.h, tr.h * 2, tr.h * 2);
     }
     ctx.setTransform(S, 0, 0, S, ox, oy);
-    const poisonCi = this.fx.color('#9BFF3D');
-    const poisonSp = this.soft(poisonCi);
+    // per-state overlays: per-type sprites baked at exact size, so each is one 1:1 blit
     for (let i = 0; i < n; i++) {
       const e = es[i];
       if (!e.alive || e.poisonUntil <= time || e.poison <= 0) continue;
-      const f = 0.35 + 0.25 * Math.sin(now * 13 + e.id * 1.7);
-      this.spr(poisonSp, e.x, e.y, e.r * 2, f);
+      const ps = bank.enemy(e.type).poison;
+      const h = ps.h * (e.r / ENEMY_R[e.type]);
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 13 + e.id * 1.7);
+      ctx.drawImage(ps.c, e.x - h, e.y - h, h * 2, h * 2);
     }
-    // shields
-    const sh = bank.shield;
     for (let i = 0; i < n; i++) {
       const e = es[i];
       if (!e.alive || e.shield <= 0 || e.maxShield <= 0) continue;
+      const sh = bank.enemy(e.type).shieldS;
       const f = Math.min(1, e.shield / e.maxShield);
-      const rr = e.r * (1.55 + 0.05 * Math.sin(now * 6 + e.id));
-      ctx.globalAlpha = 0.35 + 0.65 * f;
-      ctx.drawImage(sh.c, e.x - rr * sh.h, e.y - rr * sh.h, rr * sh.h * 2, rr * sh.h * 2);
+      const h = sh.h * (e.r / ENEMY_R[e.type]);
+      ctx.globalAlpha = (0.35 + 0.65 * f) * (0.85 + 0.15 * Math.sin(now * 6 + e.id));
+      ctx.drawImage(sh.c, e.x - h, e.y - h, h * 2, h * 2);
     }
 
     // solid bodies
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    const ice = bank.ice;
     for (let i = 0; i < n; i++) {
       const e = es[i];
       if (!e.alive) continue;
@@ -518,23 +536,33 @@ export class Renderer implements RendererApi {
         ctx.globalAlpha = 1;
       }
       if (frozen) {
-        const rr = e.r * 1.25;
+        const sh = sp.shell;
+        const h = sh.h * k;
         ctx.globalAlpha = 0.85;
-        ctx.drawImage(ice.c, e.x - rr * ice.h, e.y - rr * ice.h, rr * ice.h * 2, rr * ice.h * 2);
+        ctx.drawImage(sh.c, e.x - h, e.y - h, h * 2, h * 2);
         ctx.globalAlpha = 1;
       }
     }
 
-    // health bars for the larger types, only when damaged
-    ctx.fillStyle = 'rgba(8,4,10,0.85)';
+    // health bars: only the damaged large enemies nearest the exit (stacked bars of a whole
+    // brute column read as a pile of orange lines). Top-N by distance, no allocation.
+    const top = this.barIx;
+    let nb = 0;
     for (let i = 0; i < n; i++) {
       const e = es[i];
       if (!e.alive || e.boss || e.r < 0.16 || e.hp >= e.maxHp) continue;
+      if (nb === MAX_BARS && es[top[nb - 1]].d >= e.d) continue;
+      let j = nb < MAX_BARS ? nb++ : nb - 1;
+      while (j > 0 && es[top[j - 1]].d < e.d) { top[j] = top[j - 1]; j--; }
+      top[j] = i;
+    }
+    ctx.fillStyle = 'rgba(8,4,10,0.85)';
+    for (let q = 0; q < nb; q++) {
+      const e = es[top[q]];
       ctx.fillRect(e.x - e.r - 0.02, e.y - e.r - 0.13, e.r * 2 + 0.04, 0.07);
     }
-    for (let i = 0; i < n; i++) {
-      const e = es[i];
-      if (!e.alive || e.boss || e.r < 0.16 || e.hp >= e.maxHp) continue;
+    for (let q = 0; q < nb; q++) {
+      const e = es[top[q]];
       const f = Math.max(0, e.hp / e.maxHp);
       ctx.fillStyle = f > 0.5 ? '#FFB347' : f > 0.25 ? '#FF7A3D' : '#FF3D5A';
       ctx.fillRect(e.x - e.r, e.y - e.r - 0.115, e.r * 2 * f, 0.04);
@@ -989,11 +1017,7 @@ export class Renderer implements RendererApi {
     for (let i = 0; i < MAX_TEXTS; i++) {
       if (!fx.xAlive[i]) continue;
       const str = fx.xStr[i], kind = fx.xKind[i];
-      let sp = this.slotSpr[i];
-      if (!sp || this.slotStr[i] !== str || this.slotKind[i] !== kind + fx.xColor[i]) {
-        sp = this.textSprite(str, kind, fx.xColor[i]);
-        this.slotSpr[i] = sp; this.slotStr[i] = str; this.slotKind[i] = kind + fx.xColor[i];
-      }
+      const sp = this.textSlot(i, str, kind, fx.xColor[i]);
       const age = fx.xMax[i] - fx.xLife[i];
       const a = Math.min(1, fx.xLife[i] / 0.25);
       let k = 1;
@@ -1006,29 +1030,43 @@ export class Renderer implements RendererApi {
       if (tx + w > this.W) tx = this.W - w;
       if (tx < 0) tx = 0;
       if (ty < 0) ty = 0;
-      ctx.drawImage(sp.c, tx, ty, w, h);
+      ctx.drawImage(sp.c, 0, 0, sp.w, sp.h, tx, ty, w, h);
     }
     ctx.globalAlpha = 1;
   }
 
-  private textSprite(str: string, kind: string, color: string): TextSprite {
-    const key = kind + '|' + color + '|' + str;
-    let t = this.texts.get(key);
-    if (t) return t;
-    if (this.texts.size > 400) this.texts.clear();
-    const d = this.dpr;
-    const size = (kind === 'crit' ? 17 : kind === 'dmg' ? 11 : 13) * d * Math.max(0.8, Math.min(1.3, this.tile / 38));
-    const c = makeCanvas(1, 1);
-    const g = c.getContext('2d')!;
+  private textSlot(i: number, str: string, kind: string, color: string): TextSlot {
+    let t = this.textSlots[i];
+    if (!t) {
+      const c = makeCanvas(64, 32);
+      t = { c, g: c.getContext('2d')!, w: 0, h: 0, str: '\u0000', kind: '', color: '' };
+      this.textSlots[i] = t;
+    }
+    if (t.str === str && t.kind === kind && t.color === color) return t;
+    t.str = str; t.kind = kind; t.color = color;
+    const g = t.g;
+    const size = (kind === 'crit' ? 17 : kind === 'dmg' ? 11 : 13) * this.dpr * Math.max(0.8, Math.min(1.3, this.tile / 38));
     const font = `700 ${Math.round(size)}px ${FONT}`;
     g.font = font;
     const w = Math.ceil(g.measureText(str).width + size * 0.8);
     const h = Math.ceil(size * 1.6);
-    c.width = w; c.height = h;
+    if (w > t.c.width || h > t.c.height) {
+      // grow in steps so a slot settles after a few texts; resizing resets the context state
+      t.c.width = Math.max(t.c.width, Math.ceil(w / 32) * 32);
+      t.c.height = Math.max(t.c.height, Math.ceil(h / 16) * 16);
+    } else {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1;
+      g.shadowBlur = 0;
+      g.clearRect(0, 0, t.c.width, t.c.height);
+    }
+    t.w = w; t.h = h;
     g.font = font;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineJoin = 'round';
+    g.globalAlpha = 1;
+    g.shadowBlur = 0;
     const fill = kind === 'crit' ? '#FFF3C4' : kind === 'gold' ? '#FFD23F' : kind === 'info' ? (color || '#E8ECFF') : '#FFE6CC';
     g.lineWidth = size * (kind === 'dmg' ? 0.22 : 0.26);
     g.strokeStyle = 'rgba(5,6,14,0.9)';
@@ -1045,8 +1083,8 @@ export class Renderer implements RendererApi {
       g.globalAlpha = 0.5;
       g.fillText(str, w / 2, h / 2 - size * 0.04);
     }
-    t = { c, w, h };
-    this.texts.set(key, t);
+    g.shadowBlur = 0;
+    g.globalAlpha = 1;
     return t;
   }
 
@@ -1211,11 +1249,11 @@ export class Renderer implements RendererApi {
     g.drawImage(sp.body.c, -sp.body.h, -sp.body.h, sp.body.h * 2, sp.body.h * 2);
     if (sp.extra) g.drawImage(sp.extra.c, -sp.extra.h, -sp.extra.h, sp.extra.h * 2, sp.extra.h * 2);
     if (type === 'shield') {
-      const s = shieldRing(S);
-      const rr = r * 1.5;
+      const s = sp.shieldS;
       g.globalAlpha = 0.9;
-      g.drawImage(s.c, -rr * s.h, -rr * s.h, rr * s.h * 2, rr * s.h * 2);
+      g.drawImage(s.c, -s.h, -s.h, s.h * 2, s.h * 2);
     }
+    releaseEnemySprites(sp); // one-off bake at icon size
     return c;
   }
 }
@@ -1239,8 +1277,11 @@ function coreX(path: Path): number {
 
 // Pre-renders the static battlefield: floor plates, circuit traces, the lane trench with rails,
 // the gate and the reactor housing, grain and vignette.
-function buildBoard(path: Path, W: number, H: number, S: number, low: boolean): HTMLCanvasElement {
-  const c = makeCanvas(W, H);
+function buildBoard(reuse: HTMLCanvasElement | null, path: Path, W: number, H: number, S: number, low: boolean): HTMLCanvasElement {
+  // the board canvas is kept across rebuilds; setting its size also clears it and resets state
+  const c = reuse ?? makeCanvas(W, H);
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d')!;
   const rnd = mulberry32(0x5eed);
   // base: deep blue-black with a soft cool centre
@@ -1408,6 +1449,7 @@ function buildBoard(path: Path, W: number, H: number, S: number, low: boolean): 
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(p, 0, 0);
     g.restore();
+    releaseCanvas(p); // full-board scratch: free its backing store right away
   }
   // glowing cyan rails along both sides
   const rail = (off: number) => {
@@ -1498,6 +1540,7 @@ function buildBoard(path: Path, W: number, H: number, S: number, low: boolean): 
     nq.putImageData(img, 0, 0);
     const pat = g.createPattern(nc, 'repeat');
     if (pat) { g.fillStyle = pat; g.fillRect(0, 0, W, H); }
+    releaseCanvas(nc);
   }
   return c;
 }

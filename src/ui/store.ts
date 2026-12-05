@@ -39,6 +39,9 @@ export interface OverView {
 export const screen = signal<Screen>('title');
 export const labFrom = signal<'title' | 'over'>('title');
 export const paused = signal(false);
+// Phone held sideways: the board would be too small to play, so a full-screen hint shows and the
+// simulation holds until the viewport is usable again.
+export const rotate = signal(false);
 export const menu = signal(false); // pause menu open (paused can be true with the menu closed, to plan)
 export const over = signal<OverView | null>(null);
 export const perk = signal<PerkView | null>(null);

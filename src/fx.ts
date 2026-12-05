@@ -270,10 +270,25 @@ export class Fx implements FxApi {
 
   text(x: number, y: number, str: string, kind: TextKind, color?: string): void {
     if (this.low && kind === 'dmg' && rnd() < 0.5) return;
+    // de-clutter crowds: stack above recent labels nearby; drop plain damage numbers when
+    // three are already piled there (crits, gold and info always show)
+    let ty = y - 0.2;
+    let near = 0;
+    for (let pass = 0; pass < 4; pass++) {
+      let hit = false;
+      for (let k = 0; k < MAX_TEXTS; k++) {
+        if (!this.xAlive[k] || this.xMax[k] - this.xLife[k] > 0.35) continue;
+        if (Math.abs(this.xx[k] - x) < 0.45 && Math.abs(this.xy[k] - ty) < 0.24) { hit = true; break; }
+      }
+      if (!hit) break;
+      near++;
+      ty -= 0.26;
+    }
+    if (near >= 3 && kind === 'dmg') return;
     const i = this.xCur;
     this.xCur = (i + 1) % MAX_TEXTS;
     this.xAlive[i] = 1;
-    this.xx[i] = x + (rnd() - 0.5) * 0.2; this.xy[i] = y - 0.2;
+    this.xx[i] = x + (rnd() - 0.5) * 0.2; this.xy[i] = ty;
     const life = kind === 'crit' ? 0.9 : kind === 'info' ? 1.3 : kind === 'gold' ? 0.9 : 0.6;
     this.xLife[i] = life; this.xMax[i] = life;
     // bare amounts get a plus sign; sentences such as "WAVE 21 CLEAR +56" are left alone

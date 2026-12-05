@@ -1,7 +1,7 @@
 // The simulation. Pure logic: no DOM, no canvas, no timers, no Math.random.
 // Everything visible or audible goes out through opts.fx and opts.sfx.
 import {
-  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, ENEMIES, MAX_LIVE, PERKS, RARITY, SELL_REFUND, START_GOLD, START_LIVES,
+  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, FREEZE_TIME, FREEZE_IMMUNE, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY, SELL_REFUND, START_GOLD, START_LIVES,
   TIER_AT, TIER_BONUS, TIER_NAMES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
@@ -31,7 +31,7 @@ interface EnemyX extends Enemy {
 }
 
 interface ShellX extends Shell { src: TowerX; dmg: number; dur2: number }
-interface ZoneX extends Zone { src: TowerX; dps: number; tick: number }
+interface ZoneX extends Zone { src: TowerX; dps: number; base: number; tick: number }
 
 interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
 
@@ -102,6 +102,7 @@ export class Game implements GameApi {
   private choices: PerkDef[] | null = null;
   private picks = 0;
   private shotMark = 0;
+  private full = false;
   private textTokens = 4;
   private hitTokens = 10;
   private owned: Record<TowerId, number>;
@@ -329,7 +330,7 @@ export class Game implements GameApi {
         break;
     }
     s.crit = Math.min(1, s.crit);
-    s.slow = Math.min(0.85, s.slow);
+    s.slow = Math.min(MAX_SLOW, s.slow);
     s.chain = Math.round(s.chain);
   }
 
@@ -496,7 +497,10 @@ export class Game implements GameApi {
     this.hitTokens = Math.min(10, this.hitTokens + 40 * dt);
 
     // Performance safety: with HARD_CAP enemies alive, spawning and the wave timer hold until some die.
+    // While it holds, the swarm shrugs off slows and freezes (see speedOf), so the pile either dies or
+    // walks to the exit and costs lives: the run always moves towards an end.
     const full = this.enemies.length >= HARD_CAP;
+    this.full = full;
     if (this.started && !full) {
       this.nextWaveIn -= dt;
       if (this.nextWaveIn <= 0) this.sendWave();
@@ -554,8 +558,9 @@ export class Game implements GameApi {
   }
 
   private speedOf(e: EnemyX): number {
+    if (this.full) return e.speed; // the capped swarm pushes through crowd control
     if (this.time < e.frozenUntil) return 0;
-    return e.speed * (this.time < e.slowUntil ? 1 - e.slow : 1);
+    return e.speed * (this.time < e.slowUntil ? 1 - Math.min(e.slow, MAX_SLOW) : 1);
   }
 
   private moveEnemies(dt: number): void {
@@ -937,15 +942,40 @@ export class Game implements GameApi {
         this.fx.blast(s.x1, s.y1, s.radius, s.src.def.color);
         this.sfx('nova_hit');
       } else {
-        const z = this.zonePool.pop() ?? ({} as ZoneX);
-        z.x = s.x1; z.y = s.y1; z.r = s.radius; z.born = this.time; z.until = this.time + s.dur2;
-        z.src = s.src; z.dps = s.dmg; z.tick = 0;
-        this.zones.push(z);
+        this.landPool(s);
       }
       list[i] = list[list.length - 1];
       list.pop();
       this.shellPool.push(s);
     }
+  }
+
+  /**
+   * A Venom glob landing on (most of) an existing pool refreshes and tops up that pool instead of adding
+   * another; past MAX_ZONES the pool closest to drying up is recycled. Same damage on the lane, far fewer zones.
+   */
+  private landPool(s: ShellX): void {
+    const until = this.time + s.dur2;
+    let soonest: ZoneX | null = null;
+    for (const o of this.zones) {
+      const dx = o.x - s.x1, dy = o.y - s.y1;
+      const near = Math.min(o.r, s.radius) * 0.6;
+      if (dx * dx + dy * dy <= near * near) {
+        // stack like separate overlapping pools would: the old pool's share decays with its remaining time
+        const left = Math.max(0, o.until - this.time) / Math.max(0.01, s.dur2);
+        o.dps = s.dmg + o.dps * Math.min(1, left);
+        if (s.dmg >= o.base) { o.base = s.dmg; o.src = s.src; }
+        if (s.radius > o.r) o.r = s.radius;
+        if (until > o.until) o.until = until;
+        return;
+      }
+      if (!soonest || o.until < soonest.until) soonest = o;
+    }
+    let z: ZoneX;
+    if (this.zones.length >= MAX_ZONES && soonest) z = soonest;
+    else { z = this.zonePool.pop() ?? ({} as ZoneX); this.zones.push(z); }
+    z.x = s.x1; z.y = s.y1; z.r = s.radius; z.born = this.time; z.until = until;
+    z.src = s.src; z.dps = s.dmg; z.base = s.dmg; z.tick = 0;
   }
 
   private zoneStep(): void {
@@ -967,7 +997,7 @@ export class Game implements GameApi {
       const f = splashScale(n);
       for (let k = 0; k < n; k++) {
         const e = this.qb[k];
-        if (e.poison <= z.dps) { e.poison = z.dps; e.poisonSrc = z.src; }
+        if (e.poison <= z.base) { e.poison = z.base; e.poisonSrc = z.src; }
         if (e.poisonUntil < until) e.poisonUntil = until;
         this.hurt(e, z.dps * 0.25 * f, z.src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
       }
@@ -985,7 +1015,8 @@ export class Game implements GameApi {
     for (let k = 0; k < n; k++) {
       const e = this.qb[k];
       this.slowE(e, s.slow, s.dur);
-      if (freeze > 0 && !e.boss && this.rnd() < freeze) e.frozenUntil = this.time + 1;
+      // a thawed enemy cannot be frozen again for FREEZE_IMMUNE seconds, so it is never held still for good
+      if (freeze > 0 && !e.boss && this.time >= e.frozenUntil + FREEZE_IMMUNE && this.rnd() < freeze) e.frozenUntil = this.time + FREEZE_TIME;
       this.hurt(e, s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
     }
     this.fx.ring(t.x, t.y, s.range, t.def.color);

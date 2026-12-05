@@ -112,6 +112,7 @@ const view: ViewState = { selected: st.towers.find((t) => t.type === 'tesla' && 
 for (const m of (q.get('off') ?? '').split(',').filter(Boolean)) (Renderer.prototype as unknown as Record<string, () => void>)[m] = () => {};
 const renderer = new Renderer(canvas, fx, view);
 renderer.setState(st as RenderState);
+(window as unknown as { __renderer: unknown }).__renderer = renderer;
 
 function fit() {
   const w = q.has('w') ? Number(q.get('w')) : Math.min(window.innerWidth, 520);
@@ -241,9 +242,24 @@ function fire(t: Tower, e: Enemy) {
   }
 }
 
+// ?state=frozen|slowed|poison|shield|plain forces one per-enemy state on every enemy (cost profiling)
+const FORCE = q.get('state');
+// ?pile=1 (with ?state=) heaps every enemy into ~1 tile of lane, like the playtest's frozen pile
+const PILE = q.has('pile');
+const PILE_D = 14;
 function step(dt: number) {
   st.time += dt;
   const time = st.time;
+  if (FORCE) {
+    for (const e of st.enemies) {
+      if (PILE) { e.d = PILE_D + (e.id % 40) * 0.03; place(e); }
+      e.frozenUntil = FORCE === 'frozen' ? time + 1 : 0;
+      e.slow = 0.4; e.slowUntil = FORCE === 'slowed' ? time + 1 : 0;
+      e.poison = 3; e.poisonUntil = FORCE === 'poison' ? time + 1 : 0;
+      e.maxShield = e.maxHp; e.shield = FORCE === 'shield' ? e.maxHp : 0;
+      e.flash = 0;
+    }
+  }
   // enemies
   for (const e of st.enemies) {
     let sp = e.speed;

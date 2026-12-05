@@ -23,7 +23,10 @@ function Toggles() {
 
 export function Title() {
   const s = saveData.value;
-  const [a, b] = GAME_NAME.split(' ');
+  // Last word on the second line ("AGE OF" / "DEFENSE"); a plain split dropped every word after the second.
+  const words = GAME_NAME.split(' ');
+  const b = words.length > 1 ? words.pop() : '';
+  const a = words.join(' ');
   return (
     <div class="ov ov-title" role="dialog" aria-label={GAME_NAME}>
       <div class="ttl">
@@ -39,6 +42,21 @@ export function Title() {
         <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />LAB</button>
         <Toggles />
       </div>
+    </div>
+  );
+}
+
+export function RotateHint() {
+  return (
+    <div class="ov ov-rotate" role="dialog" aria-label="Turn your phone upright to play">
+      <svg class="rot-ico" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <rect x="20" y="6" width="24" height="42" rx="4" fill="none" stroke="currentColor" stroke-width="3" />
+        <path d="M29 42H35" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+        <path d="M10 46A24 24 0 0 0 30 58" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" />
+        <path d="M24 54L30 58L26 63" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <h2 class="menu-h">ROTATE YOUR PHONE</h2>
+      <p class="rot-sub">The battlefield needs portrait. The game is on hold until you turn it upright.</p>
     </div>
   );
 }

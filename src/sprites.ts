@@ -42,11 +42,34 @@ export function mix(a: string, b: string, t: number): string {
   return '#' + f(0) + f(1) + f(2);
 }
 
+// Canvas recycling. Released canvases are shrunk to 0x0 at once (which frees the backing store
+// promptly in WebKit) and kept for reuse, so a resize re-bakes into the same canvas objects
+// instead of allocating a fresh set.
+const spare: HTMLCanvasElement[] = [];
+const MAX_SPARE = 160;
+
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+  const c = spare.pop() ?? document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
   return c;
+}
+
+export function releaseCanvas(c: HTMLCanvasElement | null | undefined): void {
+  if (!c) return;
+  c.width = 0;
+  c.height = 0;
+  if (spare.length < MAX_SPARE && spare.indexOf(c) < 0) spare.push(c);
+}
+
+export function releaseSprite(s: Sprite | null | undefined): void {
+  if (s) releaseCanvas(s.c);
+}
+
+export function releaseEnemySprites(e: EnemySprites | undefined): void {
+  if (!e) return;
+  // halo/body/... are all per-type bakes (never shared), so all of them can go
+  for (const s of [e.halo, e.body, e.white, e.ice, e.shell, e.shieldS, e.poison, e.extra, e.combo]) releaseSprite(s);
 }
 
 export function mulberry32(a: number): () => number {
@@ -819,6 +842,10 @@ export interface EnemySprites {
   ice: Sprite;    // icy silhouette tint for slowed enemies
   r: number;      // radius the sprites were baked for
   extra?: Sprite; // boss inner layer
+  // per-state overlays, all baked per type at exact size (each blits 1:1, like the body)
+  shell: Sprite;  // ice shell for frozen enemies
+  shieldS: Sprite; // shield bubble
+  poison: Sprite; // green shimmer glow
   combo?: Sprite; // halo + body in one additive sprite (swarmling sparks: one draw instead of two)
 }
 
@@ -951,7 +978,17 @@ export function enemySprites(type: EnemyId, S: number): EnemySprites {
     g.globalAlpha = a;
     g.fillStyle = fill; g.fill();
   });
-  const res: EnemySprites = { halo, body, white: sil('#ffffff', 1), ice: sil('#9fe6ff', 0.85), r };
+  const PR = r * 2;
+  const poison = bake(PR * 2, S, (g) => {
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, PR);
+    gr.addColorStop(0, 'rgba(155,255,61,0.9)'); gr.addColorStop(0.3, 'rgba(155,255,61,0.45)');
+    gr.addColorStop(0.65, 'rgba(155,255,61,0.12)'); gr.addColorStop(1, 'rgba(155,255,61,0)');
+    g.fillStyle = gr; g.fillRect(-PR, -PR, PR * 2, PR * 2);
+  });
+  const res: EnemySprites = {
+    halo, body, white: sil('#ffffff', 1), ice: sil('#9fe6ff', 0.85), r,
+    shell: iceShell(r * 1.25, S), shieldS: shieldRing(r * 1.6, S), poison,
+  };
   if (type === 'swarmling') {
     res.combo = bake(HR * 2, S, (g) => {
       g.save();
@@ -983,8 +1020,11 @@ export function enemySprites(type: EnemyId, S: number): EnemySprites {
 }
 
 // Ice shell for frozen enemies (unit radius 1).
-export function iceShell(S: number): Sprite {
-  return bake(2.4, S * 0.2, (g, px) => {
+// Baked at the exact on-screen size for radius rr tiles, so it blits 1:1 every frame.
+export function iceShell(rr: number, S: number): Sprite {
+  return bake(2.4 * rr, S, (g, px) => {
+    g.scale(rr, rr);
+    px *= rr;
     poly(g, 6, 1.05, 0.2);
     const gr = g.createLinearGradient(-1, -1, 1, 1);
     gr.addColorStop(0, 'rgba(235,252,255,0.75)'); gr.addColorStop(0.5, 'rgba(140,210,255,0.4)'); gr.addColorStop(1, 'rgba(80,150,220,0.55)');
@@ -996,9 +1036,11 @@ export function iceShell(S: number): Sprite {
   });
 }
 
-// Shield bubble for Wardens (unit radius 1).
-export function shieldRing(S: number): Sprite {
-  return bake(2.6, S * 0.2, (g, px) => {
+// Shield bubble for Wardens, radius rr tiles, baked at exact size.
+export function shieldRing(rr: number, S: number): Sprite {
+  return bake(2.6 * rr, S, (g, px) => {
+    g.scale(rr, rr);
+    px *= rr;
     circle(g, 0, 0, 1);
     const gr = g.createRadialGradient(0, 0, 0.6, 0, 0, 1);
     gr.addColorStop(0, 'rgba(255,200,120,0)'); gr.addColorStop(1, 'rgba(255,200,120,0.35)');
@@ -1020,13 +1062,14 @@ export function chevron(S: number): Sprite {
   });
 }
 
-// Runner trail: soft tapered streak behind, along -x from the origin. Length 1 tile.
+// Runner trail: soft tapered streak behind, along -x from the origin, 0.45 tiles long, exact size.
 export function trail(color: string, S: number): Sprite {
-  return bake(2, Math.min(S, 48), (g) => {
-    const gr = g.createLinearGradient(-1, 0, 0, 0);
+  const L = 0.45;
+  return bake(L * 2, S, (g) => {
+    const gr = g.createLinearGradient(-L, 0, 0, 0);
     gr.addColorStop(0, rgba(color, 0));
     gr.addColorStop(1, rgba(color, 0.7));
     g.fillStyle = gr;
-    g.beginPath(); g.moveTo(0, -0.08); g.lineTo(-1, 0); g.lineTo(0, 0.08); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(0, -0.036); g.lineTo(-L, 0); g.lineTo(0, 0.036); g.closePath(); g.fill();
   });
 }

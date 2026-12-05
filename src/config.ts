@@ -20,7 +20,7 @@ export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 
 export const TIER_AT = [6, 15, 28, 45, 70, 100]; // total upgrade levels needed for Mk II, III, ...
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 export const TIER_BONUS = 0.25; // +25% damage per Mk tier (Beacon: boost strength, Mint: income)
-export const WAVE_GAP = 7; // seconds between the last spawn of a wave and the next wave
+export const WAVE_GAP = 4; // seconds between the last spawn of a wave and the next wave
 export const CALL_BONUS = 0.35;  // early call pays this share of the next wave's kill gold (full countdown skipped)
 export const CLEAR_BONUS = 0.12; // share of a wave's kill gold paid when all of it is dead or leaked
 export const MAX_SPAWNING = 2;   // waves still spawning at once before calling early is refused
@@ -152,8 +152,13 @@ for (const id of TOWER_ORDER) {
 // ---- Enemies ----
 // Enemies are warm-coloured; towers are cool. hp/gold are wave-1 values and scale with the wave.
 type EnemySpec = Pick<EnemyDef, 'name' | 'hp' | 'speed' | 'r' | 'gold' | 'xp' | 'color' | 'w'> & Partial<EnemyDef>;
+// Swarm density: every regular enemy comes DENSITY times as often with 1/DENSITY of the hp, armour,
+// gold, xp and wave-budget weight written below. Bosses are not affected.
+export const DENSITY = 4;
 function enemy(id: EnemyId, s: EnemySpec): EnemyDef {
-  return { id, armor: 0, shield: 0, split: 0, heal: 0, lives: 1, boss: false, ...s };
+  const d = { id, armor: 0, shield: 0, split: 0, heal: 0, lives: 1, boss: false, ...s };
+  if (!d.boss) { d.hp /= DENSITY; d.armor /= DENSITY; d.gold /= DENSITY; d.xp /= DENSITY; d.w /= DENSITY; }
+  return d;
 }
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   mite:      enemy('mite',      { name: 'Mite',      hp: 10,  speed: 1.0,  r: 0.13,  gold: 1,   xp: 1,   color: '#FF7A1A', w: 1 }),
@@ -187,14 +192,14 @@ export function mulberry32(a: number): () => number {
   };
 }
 
-export const MAX_PER_WAVE = 260;
+export const MAX_PER_WAVE = 550;
 
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
 export function makeWave(w: number): WaveDef {
   const rnd = mulberry32(w * 7919 + 13);
   const open = (Object.keys(UNLOCK_AT) as EnemyId[]).filter((k) => (UNLOCK_AT[k] ?? Infinity) <= w);
   const boss = w % 10 === 0;
-  let budget = 14 + 4.2 * w + 0.03 * w * w;
+  let budget = 8 + 4.6 * w + 0.03 * w * w;
   const parts: Partial<Record<EnemyId, number>> = {}; // type -> share of budget
   let theme: WaveDef['theme'] = 'mixed';
   if (boss) {
@@ -237,7 +242,7 @@ export function makeWave(w: number): WaveDef {
     hpMul = 1 / k;
     groups = groups.map((g) => ({ type: g.type, count: Math.max(1, Math.round(g.count * k)) }));
   }
-  const dur = Math.min(15, 8 + w * 0.12);
+  const dur = Math.min(18, 10 + w * 0.12);
   const spawns: { t: number; type: EnemyId }[] = [];
   for (const g of groups) {
     const burst = g.type === 'swarmling' ? 5 : g.type === 'mite' && g.count > 40 ? 2 : 1;

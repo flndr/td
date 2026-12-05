@@ -7,7 +7,7 @@ import { idleBot, mixedBot, pulseOnlyBot, rusherBot, type Bot } from './bots';
 export interface RunResult {
   bot: string; seed: number; wave: number; kills: number; perks: number; peak: number; level: number;
   firstLevelWave: number; perksBy30: number; minutes: number; msPerStep: number;
-  incomeBands: number[]; share: Record<TowerId, number>; avgLive25: number; over150From25: number;
+  incomeBands: number[]; share: Record<TowerId, number>; avgLive12: number; over200From12: number; over150From20: number;
   waveSecs: number;
 }
 
@@ -22,7 +22,7 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   const income = new Array(BANDS.length).fill(0);
   let lastEarned = 0;
   let steps = 0;
-  let liveSum25 = 0, liveN25 = 0, over150 = 0;
+  let liveSum12 = 0, liveN12 = 0, over200 = 0, liveN20 = 0, over150 = 0;
   const t0 = performance.now();
   let stepMs = 0;
   let nextAct = 0;
@@ -38,7 +38,10 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
     if (g.enemies.length > peak) peak = g.enemies.length;
     if (!firstLevelWave && g.level > 1) firstLevelWave = g.wave;
     if (perksBy30 < 0 && g.wave > 30) perksBy30 = g.level - 1;
-    if (g.wave >= 25 && (steps % 30) === 0) { liveSum25 += g.enemies.length; liveN25++; if (g.enemies.length >= 150) over150++; }
+    if (g.wave >= 12 && (steps % 30) === 0) {
+      liveSum12 += g.enemies.length; liveN12++; if (g.enemies.length >= 200) over200++;
+      if (g.wave >= 20) { liveN20++; if (g.enemies.length >= 150) over150++; }
+    }
     const earned = g.stats.goldEarned;
     const band = BANDS.findIndex((b) => g.wave <= b);
     if (band >= 0) income[band] += earned - lastEarned;
@@ -57,7 +60,7 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   return {
     bot: bot.name, seed, wave: g.wave, kills: g.stats.kills, perks: g.level - 1, peak, level: g.level,
     firstLevelWave, perksBy30, minutes: g.time / 60, msPerStep: stepMs / steps, incomeBands: bandsPerWave,
-    share, avgLive25: liveN25 ? liveSum25 / liveN25 : 0, over150From25: liveN25 ? over150 / liveN25 : 0,
+    share, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
     waveSecs: g.time / Math.max(1, g.wave),
   };
 }
@@ -79,20 +82,22 @@ if (import.meta.main) {
   };
   const which = names.length ? names : Object.keys(makers);
   console.log(`seeds=${seeds} maxWave=${maxWave} meta=${metaMax ? 'all max' : 'none'}`);
-  console.log('bot        seed wave  kills perks 1stLv p@30  peak avgLive25 >=150  min  s/wave ms/step | gold/wave by band ' + BANDS.join(','));
+  console.log('bot        seed wave  kills perks 1stLv p@30  peak live@12+ >=200@12+ >=150@20+  min  s/wave ms/step | gold/wave by band ' + BANDS.join(','));
   for (const name of which) {
     const res: RunResult[] = [];
     for (let s = 1; s <= seeds; s++) {
       const r = runOne(makers[name](s), s * 1000 + 7, maxWave, meta);
       res.push(r);
       console.log(
-        `${name.padEnd(10)} ${pad(r.seed, 4)} ${pad(r.wave, 4)} ${pad(r.kills, 6)} ${pad(r.perks, 5)} ${pad(r.firstLevelWave, 5)} ${pad(r.perksBy30, 4)} ${pad(r.peak, 5)} ${pad(r.avgLive25.toFixed(0), 9)} ${pad((r.over150From25 * 100).toFixed(0) + '%', 5)} ${pad(r.minutes.toFixed(1), 4)} ${pad(r.waveSecs.toFixed(1), 7)} ${pad(r.msPerStep.toFixed(3), 7)} | ` +
+        `${name.padEnd(10)} ${pad(r.seed, 4)} ${pad(r.wave, 4)} ${pad(r.kills, 6)} ${pad(r.perks, 5)} ${pad(r.firstLevelWave, 5)} ${pad(r.perksBy30, 4)} ${pad(r.peak, 5)} ${pad(r.avgLive12.toFixed(0), 8)} ${pad((r.over200From12 * 100).toFixed(0) + '%', 9)} ${pad((r.over150From20 * 100).toFixed(0) + '%', 9)} ${pad(r.minutes.toFixed(1), 4)} ${pad(r.waveSecs.toFixed(1), 7)} ${pad(r.msPerStep.toFixed(3), 7)} | ` +
         r.incomeBands.map(k).join(' '),
       );
     }
     const share = {} as Record<string, number>;
     for (const r of res) for (const t of TOWER_ORDER) share[t] = (share[t] ?? 0) + r.share[t] / res.length;
     const waves = res.map((r) => r.wave).sort((a, b) => a - b);
+    const avg = (f: (r: RunResult) => number) => res.reduce((a, r) => a + f(r), 0) / res.length;
+    console.log(`  -> ${name}: mean kills ${avg((r) => r.kills).toFixed(0)}, mean live@12+ ${avg((r) => r.avgLive12).toFixed(0)}, >=200@12+ ${(avg((r) => r.over200From12) * 100).toFixed(0)}%, >=150@20+ ${(avg((r) => r.over150From20) * 100).toFixed(0)}%`);
     console.log(`  -> ${name}: waves ${waves.join(' ')} (median ${waves[waves.length >> 1]}); damage share ` +
       TOWER_ORDER.filter((t) => share[t] > 0.001).map((t) => `${t} ${(share[t] * 100).toFixed(0)}%`).join(', '));
   }

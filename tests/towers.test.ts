@@ -23,8 +23,9 @@ describe('towers', () => {
     expect(r.calls.ev_fire).toBe(1);
     expect(t.recoil).toBeGreaterThan(0.8);
     expect(t.angle).toBeCloseTo(-Math.PI / 2, 1);
+    const e2 = dummy(g, 'mite', 4.5, 2.5, 0, 30);
+    void e2;
     run(g, 1);
-    expect(t.recoil).toBe(0.0 + t.recoil); // still a number
     const shots = r.calls.tracer;
     expect(shots).toBeGreaterThanOrEqual(Math.floor(t.s.rate)); // ~rate shots per second
     expect(shots).toBeLessThanOrEqual(Math.ceil(t.s.rate) + 2);
@@ -154,9 +155,9 @@ describe('towers', () => {
     expect(e.poisonUntil).toBeGreaterThan(g.time + 1.5);
     expect(e.hp).toBeLessThan(e.maxHp);
     expect(r.sounds).toContain('venom');
+    g.sell(t);
     run(g, t.s.dur + 0.1);
-    // pools expire
-    g.towers.length = 0;
+    expect(g.zones.length).toBe(0); // pools expire
   });
 
   test('Beacon: boosts towers in range; overlapping Beacons do not stack, strongest wins', () => {
@@ -206,9 +207,9 @@ describe('towers', () => {
 
   test('dps is positive for firing towers', () => {
     const g = rich();
-    let c = 0;
+    let c = 3;
     for (const id of ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom'] as const) {
-      const t = g.build(id, c++, 0 + 13)!;
+      const t = g.build(id, c++, 0)!;
       expect(t).not.toBeNull();
       expect(g.dps(t)).toBeGreaterThan(0);
       expect(t.def).toBe(TOWERS[id]);

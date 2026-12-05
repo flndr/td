@@ -110,7 +110,10 @@ const FERNS: [number, number, number][] = [ // x, y, size
   [4.4, 7.35, 0.32], [9.35, 8.75, 0.34], [1.1, 10.85, 0.36], [7.4, 9.3, 0.3], [2.4, 13.6, 0.38], [6.6, 13.5, 0.4],
   [8.1, 12.45, 0.38], [3.6, 4.6, 0.26], [0.45, 7.75, 0.28], [6.85, 12.0, 0.26],
 ];
-export const CAVE = { x: 1.5, y: 0.42 };
+export const CAVE = { x: 1.5, y: 0.62 };
+// Clusters of faintly glowing fungus at tree roots: cool light, so they read as the player's side of the palette.
+const SHROOMS: [number, number][] = [[8.65, 1.55], [0.4, 5.55], [9.55, 5.35], [7.3, 12.75], [1.55, 12.85], [0.35, 8.4], [9.45, 11.4], [5.6, 0.35]];
+const SHROOM = '#8CF0DC';
 
 function bonfirePos(path: Path): [number, number] {
   for (let i = path.n - 1; i > 0; i--) if (path.py[i] <= ROWS) return [path.px[i], ROWS - 0.6];
@@ -131,14 +134,14 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
   const S = v.S;
   const W = Math.round(wT * S), H = Math.round(hT * S);
   const rnd = mulberry32(L.seed);
-  const mk = () => { const c = makeCanvas(W, H); const q = c.getContext('2d')!; q.setTransform(S, 0, 0, S, -x0 * S, -y0 * S); q.lineCap = 'round'; q.lineJoin = 'round'; return [c, q] as const; };
+  const mk = () => { const q = makeCanvas(W, H).getContext('2d')!; q.setTransform(S, 0, 0, S, -x0 * S, -y0 * S); q.lineCap = 'round'; q.lineJoin = 'round'; return q; };
   // structure height (grey, 128 = neutral)
-  const [hc, hq] = mk();
+  const hq = mk();
   hq.save(); hq.setTransform(1, 0, 0, 1, 0, 0); hq.fillStyle = 'rgb(128,128,128)'; hq.fillRect(0, 0, W, H); hq.restore();
   // masks: trail (R = trail, G = worn centre, B = pebbles); clearings (R), roots (G), litter (B)
-  const [tc, tq] = mk();
-  const [cc, cq] = mk();
-  const [rc, rq] = mk();
+  const tq = mk();
+  const cq = mk();
+  const rq = mk();
   const blurPx = (t: number) => `blur(${Math.max(0.5, t * S).toFixed(1)}px)`;
 
   const lane = L.path;
@@ -284,8 +287,9 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
       h -= C * 0.05 + T * 0.32;
       const Rk = rd[i * 4] / 255;
       if (Rk > 0) {
-        const ridge = 1 - Math.abs(2 * fbm(x * 2.2, y * 2.2, seed + 701, 4) - 1);
-        h = h * (1 - Rk) + Rk * (1.1 + ridge * 0.55 + (n3 - 0.5) * 0.05);
+        const ridge = 1 - Math.abs(2 * fbm(x * 1.5, y * 1.5, seed + 701, 4) - 1);
+        const ridge2 = 1 - Math.abs(2 * vnoise(x * 5, y * 5, seed + 709) - 1);
+        h = h * (1 - Rk) + Rk * (1.2 + ridge * 0.9 + ridge2 * 0.12 + (n3 - 0.5) * 0.03);
       }
       h += Rt * 0.25 * (1 - 0.7 * C);
       hgt[i] = h;
@@ -528,7 +532,7 @@ function treeCrown(g: G, v: View, x: number, y: number, R: number, seed: number)
   g.restore();
   for (const [cx, cy, r] of clumps) {
     const gr = g.createRadialGradient(cx - r * 0.45, cy - r * 0.5, r * 0.05, cx, cy, r * 1.1);
-    gr.addColorStop(0, '#4f8072'); gr.addColorStop(0.35, '#22423a'); gr.addColorStop(0.8, '#0d1b18'); gr.addColorStop(1, '#050a09');
+    gr.addColorStop(0, '#5e9482'); gr.addColorStop(0.35, '#284c42'); gr.addColorStop(0.8, '#0f201c'); gr.addColorStop(1, '#050a09');
     shadowed(g, v, r * 0.35, r * 0.1, r * 0.15, 0.6, () => { blob(g, cx, cy, r, rnd, 10, 0.3); g.fillStyle = gr; g.fill(); });
     // leaf texture: small lit flecks on the moon side, dark flecks elsewhere
     for (let k = 0; k < 26; k++) {
@@ -559,6 +563,22 @@ const CAVE_ROCKS: [number, number, number][] = [
 function cave(g: G, v: View) {
   const { x, y } = CAVE;
   const rnd = mulberry32(77);
+  // cracks and ledges across the outcrop
+  g.save();
+  g.beginPath();
+  for (const [rx, ry, rr] of CAVE_ROCKS) { g.moveTo(rx + rr * 0.9, ry); g.arc(rx, ry, rr * 0.9, 0, TAU); }
+  g.clip();
+  for (let k = 0; k < 16; k++) {
+    let cx = -0.3 + rnd() * 4, cy = -0.4 + rnd() * 1.8;
+    const pts: [number, number][] = [[cx, cy]];
+    let a = rnd() * TAU;
+    for (let q = 0; q < 6; q++) { a += (rnd() - 0.5) * 1.2; cx += Math.cos(a) * 0.12; cy += Math.sin(a) * 0.12; pts.push([cx, cy]); }
+    g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px, py) : g.moveTo(px, py)));
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.022; g.stroke();
+    g.beginPath(); pts.forEach(([px, py], i) => (i ? g.lineTo(px - 0.012, py - 0.014) : g.moveTo(px - 0.012, py - 0.014)));
+    g.strokeStyle = 'rgba(190,210,220,0.14)'; g.lineWidth = 0.01; g.stroke();
+  }
+  g.restore();
   const mouth = () => {
     g.beginPath(); g.moveTo(x - 0.5, y + 0.36);
     g.bezierCurveTo(x - 0.6, y - 0.2, x - 0.32, y - 0.55, x, y - 0.55);
@@ -579,8 +599,8 @@ function cave(g: G, v: View) {
   g.beginPath(); g.moveTo(x - 0.5, y + 0.36);
   g.bezierCurveTo(x - 0.6, y - 0.2, x - 0.32, y - 0.55, x, y - 0.55);
   g.bezierCurveTo(x + 0.32, y - 0.55, x + 0.6, y - 0.2, x + 0.5, y + 0.36);
-  g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 0.07; g.stroke();
-  g.strokeStyle = 'rgba(170,190,200,0.28)'; g.lineWidth = 0.014; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 0.12; g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.05; g.stroke();
   for (let k = 0; k < 8; k++) stoneBody(g, v, x + (rnd() - 0.5) * 1.3, y + 0.45 + rnd() * 0.3, 0.03 + rnd() * 0.04, 40 + k, { moss: 0, shadow: 0.6 });
 }
 
@@ -606,21 +626,21 @@ function person(g: G, v: View, x: number, y: number, ang: number, k: number, clo
 function camp(g: G, v: View, path: Path) {
   const [fx, fy] = bonfirePos(path);
   // a fence of sharpened stakes around the camp
-  for (let k = 0; k < 19; k++) {
-    const a = Math.PI * (-0.1 + 1.2 * (k / 18));
-    const sx = fx + Math.cos(a) * 2.1, sy = fy + Math.sin(a) * 0.75 + 0.2;
-    if (sx > fx - 0.6 && sx < fx + 0.6 && sy < fy) continue;
+  for (let k = 0; k < 23; k++) {
+    const a = Math.PI * (0.98 + 1.04 * (k / 22));
+    const sx = fx + Math.cos(a) * 2.15, sy = fy + Math.sin(a) * 1.25 + 0.35;
+    if (sx > fx - 0.62 && sx < fx + 0.62) continue;
     shadowed(g, v, 0.04, 0.05, 0.08, 0.85, () => { circle(g, sx, sy, 0.07); g.fillStyle = '#2b241d'; g.fill(); });
     circle(g, sx - 0.018, sy - 0.018, 0.035); g.fillStyle = '#8a765c'; g.fill();
     circle(g, sx, sy, 0.012); g.fillStyle = '#3a2e22'; g.fill();
   }
   // sitting logs in a ring around the fire, a tribesman on each
-  const seats: [number, number][] = [[Math.PI * 0.95, 0.85], [Math.PI * 0.05, 0.85], [Math.PI * 0.62, 0.7], [Math.PI * 0.38, 0.7]];
+  const seats: [number, number][] = [[Math.PI * 1.0, 0.9], [Math.PI * 0.0, 0.9], [Math.PI * 1.3, 0.95], [Math.PI * 1.7, 0.95]];
   seats.forEach(([a, d], i) => {
     const sx = fx + Math.cos(a) * d, sy = fy + Math.sin(a) * d * 0.8;
     const t = a + Math.PI / 2;
     log(g, v, sx - Math.cos(t) * 0.24, sy - Math.sin(t) * 0.24, sx + Math.cos(t) * 0.24, sy + Math.sin(t) * 0.24, 0.07, 71 + i);
-    person(g, v, sx + Math.cos(a) * 0.1, sy + Math.sin(a) * 0.1, a + Math.PI, 0.85, i % 2 ? '#6e5a44' : '#5c4834', 90 + i);
+    person(g, v, sx - Math.cos(a) * 0.04, sy - Math.sin(a) * 0.04, a + Math.PI, 1.25, i % 2 ? '#7a644c' : '#66503a', 90 + i);
   });
   // fire pit: ash bed, ring of stones, a star of logs
   circle(g, fx, fy, 0.4);
@@ -637,6 +657,35 @@ function camp(g: G, v: View, path: Path) {
     g.strokeStyle = '#140d08'; g.lineWidth = 0.075; g.stroke();
     g.strokeStyle = '#4a3220'; g.lineWidth = 0.03; g.stroke();
   }
+}
+
+function shrooms(g: G, v: View, x: number, y: number, seed: number) {
+  const rnd = mulberry32(seed);
+  for (let k = 0; k < 6; k++) {
+    const a = rnd() * TAU, d = rnd() * 0.13;
+    const mx = x + Math.cos(a) * d, my = y + Math.sin(a) * d, r = 0.022 + rnd() * 0.03;
+    shadowed(g, v, 0.02, 0.01, 0.02, 0.8, () => { circle(g, mx, my, r); g.fillStyle = '#1c3a38'; g.fill(); });
+    const mg = g.createRadialGradient(mx - r * 0.3, my - r * 0.3, 0, mx, my, r);
+    mg.addColorStop(0, '#d8fff4'); mg.addColorStop(0.5, '#6ab8a8'); mg.addColorStop(1, '#1a3a36');
+    circle(g, mx, my, r); g.fillStyle = mg; g.fill();
+  }
+}
+
+// Small dressing around a single clearing (portraits): grass, pebbles, a fern in a corner.
+export function paintPatchDecor(g: G, v: View, cx: number, cy: number, seed: number) {
+  setT(g, v);
+  g.lineCap = 'round';
+  const rnd = mulberry32(seed);
+  for (let k = 0; k < 60; k++) {
+    const a = rnd() * TAU, d = 0.5 + rnd() * 0.6;
+    grassTuft(g, cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.06 + rnd() * 0.05, rnd);
+  }
+  for (let k = 0; k < 14; k++) {
+    const a = rnd() * TAU, d = 0.5 + rnd() * 0.5;
+    stoneBody(g, v, cx + Math.cos(a) * d, cy + Math.sin(a) * d, 0.02 + rnd() * 0.03, 900 + k + seed * 20, { moss: 0, shadow: 0.5 });
+  }
+  const fa = rnd() * TAU;
+  fern(g, v, cx + Math.cos(fa) * 0.92, cy + Math.sin(fa) * 0.92, 0.34, seed * 7);
 }
 
 // Static board at v.S px per tile (canvas of COLS*S x ROWS*S at v.ox, v.oy).
@@ -675,6 +724,7 @@ export function paintBoard(g: G, v: View, path: Path, towerTiles: [number, numbe
   for (const [x0, y0, x1, y1, r] of LOGS) log(g, v, x0, y0, x1, y1, r, Math.round(x0 * 100));
   for (const [x, y, r, s] of BOULDERS) stoneBody(g, v, x, y, r, s, { moss: 0.7 });
   for (const [x, y, s] of FERNS) fern(g, v, x, y, s, Math.round(x * 31 + y * 7));
+  for (const [x, y] of SHROOMS) shrooms(g, v, x, y, Math.round(x * 71 + y * 3));
   camp(g, v, path);
   cave(g, v);
   for (const [x, y, R] of TREES) treeCrown(g, v, x, y, R, Math.round(x * 13 + y * 101));
@@ -686,6 +736,18 @@ export function paintBoard(g: G, v: View, path: Path, towerTiles: [number, numbe
   g.fillStyle = vg; g.fillRect(v.ox, v.oy, W, H);
 }
 
+// Region of the cave roof: redraw the finished board inside it after the swarm so that enemies
+// still inside the cave are hidden under the rock (pass a snapshot of the board taken before the swarm).
+export function paintCaveRoof(g: G, v: View, snapshot: HTMLCanvasElement) {
+  g.save();
+  setT(g, v);
+  g.beginPath(); g.rect(-0.5, -0.5, 4.2, CAVE.y - 0.12 + 0.5);
+  g.clip();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(snapshot, 0, 0);
+  g.restore();
+}
+
 // Additive night light that belongs to the board: the bonfire and the swarm glow in the cave.
 export function paintLights(g: G, v: View, path: Path, time: number) {
   const [fx, fy] = bonfirePos(path);
@@ -694,10 +756,11 @@ export function paintLights(g: G, v: View, path: Path, time: number) {
   g.globalCompositeOperation = 'lighter';
   const fl = 0.85 + 0.1 * Math.sin(time * 7.3) + 0.05 * Math.sin(time * 17);
   pool(g, fx, fy - 0.1, 2.6, '#FF7A2A', 0.42 * fl);
-  pool(g, fx, fy, 1.1, '#FFA040', 0.5 * fl);
+  pool(g, fx, fy, 1.3, '#FFA040', 0.75 * fl);
   // cave: the swarm boiling inside
   pool(g, CAVE.x, CAVE.y - 0.1, 1.6, '#FF5A1A', 0.5);
   pool(g, CAVE.x, CAVE.y - 0.3, 0.6, '#FF8A3A', 0.7);
+  for (const [x, y] of SHROOMS) { pool(g, x, y, 0.55, SHROOM, 0.35); glowDot(g, x, y, 0.16, SHROOM, 0.35, 0.3); }
   // eyes of the swarm in the dark of the cave
   const er = mulberry32(5);
   for (let k = 0; k < 6; k++) {
@@ -768,7 +831,7 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
   const skin = '#8a6448', skinLit = '#b88a66';
   setT(g, v, x, y);
   // flat rock slab
-  stoneBody(g, v, 0.02, 0.03, 0.37, 301, { moss: 0.35, light: '#6c7882', dark: '#14191e', flat: 0.88 });
+  stoneBody(g, v, 0.02, 0.03, 0.38, 301, { moss: 0.35, light: '#56616a', dark: '#0e1216', flat: 0.88 });
   // ammo pile
   const rnd = mulberry32(17);
   for (let k = 0; k < 7; k++) {
@@ -776,76 +839,69 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
     stoneBody(g, v, -0.2 + Math.cos(a) * d, 0.2 + Math.sin(a) * d, 0.04 + rnd() * 0.015, 310 + k, { moss: 0, light: '#9aa4ac', shadow: 0.7 });
   }
   // the hunter, facing the target (+x after rotation)
-  setT(g, v, x, y, ang, 1.35);
-  const hx = 0.03, hy = 0.13; // throwing hand, raised over the right shoulder
-  const R = 0.21;
+  setT(g, v, x, y, ang, 1.3);
+  const hx = 0.06, hy = 0.27; // throwing hand, arm stretched out to the right
+  const R = 0.15;
   const spin = time * 9;
   // feet planted wide, toes forward
   for (const s of [-1, 1]) {
-    g.beginPath(); g.ellipse(0.09, s * 0.085, 0.045, 0.026, s * 0.2, 0, TAU);
+    g.beginPath(); g.ellipse(0.1, s * 0.08, 0.045, 0.026, s * 0.2, 0, TAU);
     g.fillStyle = skin; g.fill();
   }
-  // cyan whirl: motion trail of the sling around the raised hand
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  for (let k = 0; k < 20; k++) {
-    const f = k / 20;
-    const a = spin - f * 5.0;
-    g.beginPath(); g.arc(hx, hy, R, a - 0.25, a);
-    g.strokeStyle = rgba(col, 0.85 * (1 - f) * (1 - f));
-    g.lineWidth = 0.04 * (1 - f * 0.6);
-    g.stroke();
-  }
-  g.beginPath(); g.arc(hx, hy, R, 0, TAU); g.strokeStyle = rgba(col, 0.12); g.lineWidth = 0.012; g.stroke();
-  g.restore();
   // shoulders: fur cloak seen from above, wider than deep
-  const cloak = () => { g.beginPath(); g.ellipse(-0.04, 0, 0.1, 0.17, 0, 0, TAU); };
-  shadowed(g, v, 0.05, 0.03, 0.05, 0.85, () => { cloak(); g.fillStyle = hideFill(g, -0.04, 0, 0.17, '#8a6e50', '#1c140e'); g.fill(); });
+  const cloak = () => { g.beginPath(); g.ellipse(-0.03, 0, 0.1, 0.18, 0, 0, TAU); };
+  shadowed(g, v, 0.05, 0.03, 0.05, 0.85, () => { cloak(); g.fillStyle = hideFill(g, -0.03, 0, 0.18, '#b89470', '#3a2a1c'); g.fill(); });
   g.save(); cloak(); g.clip();
   for (let k = 0; k < 40; k++) {
-    const py = -0.17 + rnd() * 0.34, px = -0.13 + rnd() * 0.16;
+    const py = -0.18 + rnd() * 0.36, px = -0.12 + rnd() * 0.16;
     g.beginPath(); g.moveTo(px, py); g.lineTo(px - 0.03, py + Math.sign(py) * 0.012);
-    g.strokeStyle = rnd() < 0.5 ? 'rgba(200,170,130,0.35)' : 'rgba(0,0,0,0.35)'; g.lineWidth = 0.006; g.stroke();
+    g.strokeStyle = rnd() < 0.5 ? 'rgba(230,200,160,0.35)' : 'rgba(0,0,0,0.35)'; g.lineWidth = 0.006; g.stroke();
   }
   g.restore();
-  // cyan war paint on the cloak
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(-0.12, s * 0.07); g.lineTo(-0.03, s * 0.12);
-    g.strokeStyle = rgba(col, 0.85); g.lineWidth = 0.014; g.stroke();
-  }
-  // arms: left reaching forward (aiming), right raised to the sling
+  // arms: left reaching forward towards the target, right stretched out to the sling
   const arm = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number) => {
     g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1);
     g.strokeStyle = '#2a1c12'; g.lineWidth = 0.05; g.stroke();
     g.strokeStyle = skin; g.lineWidth = 0.034; g.stroke();
     g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1);
     g.strokeStyle = rgba(skinLit, 0.6); g.lineWidth = 0.01; g.stroke();
-    circle(g, x1, y1, 0.024); g.fillStyle = skin; g.fill();
+    circle(g, x1, y1, 0.026); g.fillStyle = skin; g.fill();
   };
-  arm(-0.02, -0.13, 0.2, -0.07, 0.12, -0.17);
-  arm(-0.02, 0.13, hx, hy, 0.0, 0.17);
-  // sling cord from the hand to the pouch at the leading end of the whirl
+  arm(-0.01, -0.14, 0.22, -0.08, 0.12, -0.19);
+  arm(-0.01, 0.15, hx, hy, 0.0, 0.24);
+  // cyan whirl: the sling spinning around the outstretched hand
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  for (let k = 0; k < 20; k++) {
+    const f = k / 20;
+    const a = spin - f * 5.0;
+    g.beginPath(); g.arc(hx, hy, R, a - 0.25, a);
+    g.strokeStyle = rgba(col, 0.9 * (1 - f) * (1 - f));
+    g.lineWidth = 0.035 * (1 - f * 0.6);
+    g.stroke();
+  }
+  g.beginPath(); g.arc(hx, hy, R, 0, TAU); g.strokeStyle = rgba(col, 0.18); g.lineWidth = 0.01; g.stroke();
+  g.restore();
   const px = hx + Math.cos(spin) * R, py = hy + Math.sin(spin) * R;
   g.beginPath(); g.moveTo(hx, hy); g.lineTo(px, py);
-  g.strokeStyle = '#d8c0a0'; g.lineWidth = 0.008; g.stroke();
-  // head: dark tied-back hair, two cyan feathers trailing back
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(-0.03, s * 0.015); g.quadraticCurveTo(-0.12, s * 0.06, -0.18, s * 0.035);
-    g.strokeStyle = '#0c2830'; g.lineWidth = 0.03; g.stroke();
-    g.strokeStyle = col; g.lineWidth = 0.02; g.stroke();
-    g.strokeStyle = '#e8fbff'; g.lineWidth = 0.005; g.stroke();
-  }
-  shadowed(g, v, 0.03, 0.02, 0.03, 0.85, () => { circle(g, 0.01, 0, 0.068); g.fillStyle = '#16100c'; g.fill(); });
-  const hg = g.createRadialGradient(-0.01, -0.03, 0, 0.01, 0, 0.07);
-  hg.addColorStop(0, '#5a4636'); hg.addColorStop(1, '#120c08');
-  circle(g, 0.01, 0, 0.068); g.fillStyle = hg; g.fill();
+  g.strokeStyle = '#e8d4b4'; g.lineWidth = 0.008; g.stroke();
+  // head: dark hair with a cyan headband and one feather
+  shadowed(g, v, 0.03, 0.02, 0.03, 0.85, () => { circle(g, 0.0, 0, 0.075); g.fillStyle = '#16100c'; g.fill(); });
+  const hg = g.createRadialGradient(-0.02, -0.03, 0, 0, 0, 0.075);
+  hg.addColorStop(0, '#6a5444'); hg.addColorStop(1, '#120c08');
+  circle(g, 0.0, 0, 0.075); g.fillStyle = hg; g.fill();
   for (let k = 0; k < 9; k++) {
     const a = Math.PI + (k - 4) * 0.28;
-    g.beginPath(); g.moveTo(0.04, (k - 4) * 0.008); g.quadraticCurveTo(0.0, (k - 4) * 0.014, 0.01 + Math.cos(a) * 0.065, Math.sin(a) * 0.065);
+    g.beginPath(); g.moveTo(0.04, (k - 4) * 0.008); g.quadraticCurveTo(-0.01, (k - 4) * 0.014, Math.cos(a) * 0.07, Math.sin(a) * 0.07);
     g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.004; g.stroke();
   }
-  circle(g, -0.045, 0, 0.018); g.fillStyle = '#2a1e16'; g.fill(); // hair knot
-  circle(g, 0.01, 0, 0.068); g.strokeStyle = 'rgba(180,220,230,0.3)'; g.lineWidth = 0.007; g.stroke();
+  circle(g, 0.0, 0, 0.068); g.strokeStyle = col; g.lineWidth = 0.014; g.stroke();
+  g.beginPath(); g.moveTo(-0.05, -0.03); g.quadraticCurveTo(-0.13, -0.06, -0.19, -0.02);
+  g.strokeStyle = '#0c2830'; g.lineWidth = 0.032; g.stroke();
+  g.strokeStyle = col; g.lineWidth = 0.022; g.stroke();
+  g.strokeStyle = '#e8fbff'; g.lineWidth = 0.005; g.stroke();
+  g.beginPath(); g.arc(0.0, 0, 0.05, Math.PI * 1.05, Math.PI * 1.55);
+  g.strokeStyle = 'rgba(190,220,230,0.35)'; g.lineWidth = 0.012; g.stroke();
   // glowing stone in the pouch
   g.save(); g.globalCompositeOperation = 'lighter';
   glowDot(g, px, py, 0.1, col, 1, 0.95);

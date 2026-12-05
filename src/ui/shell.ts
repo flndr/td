@@ -399,6 +399,8 @@ export function startApp(impl: Impl): void {
     setSound(on) {
       data.sound = on;
       audio.setEnabled(on);
+      // A running AudioContext keeps the audio hardware awake; park it while sound is off.
+      if (on) audio.unlock(); else audio.suspend();
       persist();
       uiTap();
     },
@@ -490,9 +492,11 @@ export function startApp(impl: Impl): void {
   S.iconEpoch.value++;
 
   // ---------- global input hygiene ----------
-  document.addEventListener('pointerdown', () => audio.unlock(), true);
+  // Unlock/resume audio on every gesture (iOS: 'interrupted' after calls/Siri/backgrounding needs a tap).
+  const unlockAudio = () => { if (data.sound) audio.unlock(); };
+  document.addEventListener('pointerdown', unlockAudio, true);
   document.addEventListener('touchstart', () => {}, { passive: true }); // enables :active on iOS
-  document.addEventListener('touchend', () => audio.unlock(), true);
+  document.addEventListener('touchend', unlockAudio, true);
   const block = (e: Event) => e.preventDefault();
   document.addEventListener('gesturestart', block as EventListener, { passive: false } as AddEventListenerOptions);
   document.addEventListener('gesturechange', block as EventListener, { passive: false } as AddEventListenerOptions);
@@ -514,7 +518,7 @@ export function startApp(impl: Impl): void {
       audio.suspend();
       if (S.screen.value === 'run' && !game.over && !S.paused.value && !S.perk.value) pause();
       save(data);
-    } else {
+    } else if (data.sound) {
       audio.resume();
     }
   });

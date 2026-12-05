@@ -40,7 +40,7 @@ function stats(type: TowerId, tier: number): TowerStats {
   };
 }
 
-interface St extends RenderState { towers: Tower[]; enemies: Enemy[]; shells: Shell[]; zones: Zone[] }
+interface St extends RenderState { time: number; towers: Tower[]; enemies: Enemy[]; shells: Shell[]; zones: Zone[] }
 let nextId = 1;
 function newState(path: Path): St {
   return { time: 10, towers: [], enemies: [], shells: [], zones: [], path, lives: 20, maxLives: 20, wave: 52, over: false } as St;
@@ -79,8 +79,14 @@ function boardScene(): HTMLCanvasElement {
   for (const [role, c, r] of LAYOUT) addTower(st, ROLE_TOWER[role], c, r, role === 'treasury' ? 3 : 2);
   const MIX: EnemyId[] = ['mite', 'mite', 'mite', 'mite', 'mite', 'swarmling', 'swarmling', 'swarmling', 'swarmling', 'swarmling', 'runner', 'runner', 'brute', 'shield', 'splitter', 'healer'];
   const NE = 120;
-  for (let i = 0; i < NE; i++) addEnemy(st, MIX[Math.floor(rnd() * MIX.length)], 0.3 + (i / NE) * path.len * 0.93 + rnd() * 0.15);
-  const boss = addEnemy(st, 'boss', path.len * 0.5);
+  const bossD = path.len * 0.42;
+  for (let i = 0; i < NE; i++) {
+    let d = 0.3 + (i / NE) * path.len * 0.93 + rnd() * 0.15;
+    if (Math.abs(d - bossD) < 0.8) d += 1.6;
+    addEnemy(st, MIX[Math.floor(rnd() * MIX.length)], d);
+  }
+  const boss = addEnemy(st, 'boss', bossD);
+  boss.speed = 0; // keep it in the middle third for the side-by-side
   boss.hp = boss.maxHp * 0.62;
 
   const fx = new Fx();
@@ -203,11 +209,8 @@ function portrait(kind: Role | 'boss'): HTMLCanvasElement {
   if (kind === 'boss') {
     const e = addEnemy(st, 'boss', 1);
     e.x = cx; e.y = cy; e.hp = e.maxHp * 0.62;
-    for (let i = 0; i < 10; i++) {
-      const m = addEnemy(st, i % 3 ? 'mite' : 'swarmling', 1);
-      const a = -0.6 + rnd() * 1.4, r = 0.75 + rnd() * 0.25;
-      m.x = cx + Math.cos(a) * r; m.y = cy + Math.sin(a) * r;
-    }
+    const around: [EnemyId, number, number][] = [['swarmling', -0.88, -0.2], ['mite', -0.8, 0.28], ['swarmling', 0.85, 0.3], ['mite', 0.86, -0.25], ['swarmling', 0.7, 0.62]];
+    for (const [k, dx, dy] of around) { const m = addEnemy(st, k, 1); m.x = cx + dx; m.y = cy + dy; }
     st.time = 3.2;
   } else {
     const type = ROLE_TOWER[kind];

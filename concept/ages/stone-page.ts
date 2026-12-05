@@ -6,8 +6,8 @@ import { buildPath } from '../../src/path';
 import { COLS, ROWS } from '../../src/config';
 import { mulberry32, TAU, rgba, mix } from '../../src/sprites';
 import {
-  paintBoard, paintLights, paintTower, paintTowerFloor, paintBoss, paintEmber, paintGround,
-  STONE_ROLES, ROLE_COLOR, STONE_EMBER, EMBER_R, type StoneRole, type EmberKind, type View,
+  paintBoard, paintLights, paintCaveRoof, paintPatchDecor, paintTower, paintTowerFloor, paintBoss, paintEmber, paintGround,
+  STONE_ROLES, ROLE_COLOR, EMBER_R, type StoneRole, type EmberKind, type View,
 } from './stone';
 
 type G = CanvasRenderingContext2D;
@@ -73,6 +73,8 @@ function boardScene(): HTMLCanvasElement {
   paintBoard(g, v, path, LAYOUT.map(([, cc, r]) => [cc, r]));
   paintLights(g, v, path, TIME);
   for (const [role, cc, r] of LAYOUT) paintTowerFloor(g, role, v, cc + 0.5, r + 0.5);
+  const snapshot = canvas(c.width, c.height);
+  snapshot.getContext('2d')!.drawImage(c, 0, 0);
 
   // swarm
   const rnd = mulberry32(2024);
@@ -100,12 +102,13 @@ function boardScene(): HTMLCanvasElement {
   for (const m of mobs) { g.globalAlpha = m.kind === 'brute' ? 0.5 : 0.36; paintEmber(g, v, m.x, m.y, m.kind, m.hx, m.hy, 'halo'); }
   g.restore();
   for (const m of mobs) paintEmber(g, v, m.x, m.y, m.kind, m.hx, m.hy, 'body');
+  paintCaveRoof(g, v, snapshot);
   // slowed enemies get a pale tar sheen
   for (const m of mobs) {
     if (!m.slowed) continue;
     g.save();
     g.setTransform(S, 0, 0, S, 0, 0);
-    g.globalAlpha = 0.45;
+    g.globalAlpha = 0.28;
     g.fillStyle = '#9fd8ff';
     g.beginPath(); g.arc(m.x, m.y, EMBER_R[m.kind] * 0.9, 0, TAU); g.fill();
     g.restore();
@@ -207,9 +210,8 @@ function portrait(role: StoneRole): HTMLCanvasElement {
   const g = c.getContext('2d')!;
   const cx = 4.5, cy = 6.5;
   const v: View = { S, ox: 160 - cx * S, oy: 160 - cy * S };
-  const clear: [number, number][] = [];
-  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) clear.push([4 + dc, 6 + dr]);
-  paintGround(g, v, cx - 1, cy - 1, 2, 2, { clearings: clear, trees: [[cx + 1.6, cy - 1.7, 0.9]], seed: 77 + STONE_ROLES.indexOf(role) });
+  paintGround(g, v, cx - 1, cy - 1, 2, 2, { clearings: [[4, 6]], trees: [[cx + 1.6, cy - 1.7, 0.9]], seed: 77 + STONE_ROLES.indexOf(role) });
+  paintPatchDecor(g, v, cx, cy, 5 + STONE_ROLES.indexOf(role));
   paintTower(g, role, v, cx, cy, { angle: -Math.PI / 4, time: 0.9 });
   vignette(g, 320, 320);
   return c;

@@ -1,0 +1,2999 @@
+{
+  "title": "Age of Defense: tower abilities",
+  "version": 1,
+  "structure": {
+    "rule": "Three paths per family, each a ladder of tiers. At every pick the player advances one path by one tier. Tiers accumulate: tier 3 includes tiers 1 and 2. Any split of the picks is allowed (5-0-0, 3-2-0, 2-2-1 ...). The last tier of each path is its showpiece.",
+    "pick_counts": {
+      "shooter": 5,
+      "bombard": 5,
+      "snare": 5,
+      "marksman": 5,
+      "rally": 5,
+      "plague": 4,
+      "storm": 3,
+      "treasury": 5
+    },
+    "tier_scale": {
+      "five_picks": 1.0,
+      "plague": 1.25,
+      "storm": 1.67
+    },
+    "id_format": "family.path.tier"
+  },
+  "statuses": [
+    {
+      "id": "slowed",
+      "name": "Slowed",
+      "icon": "snail / down chevron",
+      "line": "Moves slower. Never more than 85% slower.",
+      "rule": "One slow value per enemy (existing slowE). A stronger slow replaces a weaker one and refreshes; an equal one extends; a weaker one waits until the current one ends.",
+      "stacking": "strongest wins",
+      "cap": "85% (MAX_SLOW)",
+      "bosses": "take half the value (Anchor: 75%; Flash Freeze and Standstill pulses: full), always under the 85% cap",
+      "live_cap": "ignored while 450 enemies are alive (existing speedOf rule)",
+      "sources": [
+        "snare (all pulses)",
+        "shooter.longshot.3",
+        "snare.brittle.5",
+        "snare.tide.4",
+        "snare.tide.5",
+        "rally.drums.4",
+        "rally.signal.4",
+        "plague.flood.4",
+        "treasury.toll.2",
+        "treasury.toll.5"
+      ]
+    },
+    {
+      "id": "frozen",
+      "name": "Frozen",
+      "icon": "snowflake (per-form art: tar, net, caltrops, wire, ice, bubble)",
+      "line": "Held still for 1.5 s, then cannot be frozen again for 1.5 s.",
+      "rule": "Every freeze goes through one gate, freeze(e): not a boss, not within FREEZE_IMMUNE after its last thaw, not at the live cap. Sets frozenUntil = now + FREEZE_TIME. A frozen enemy also counts as Slowed for every 'slowed' check.",
+      "stacking": "cannot stack or extend: a frozen enemy cannot be frozen again until it has thawed and its immunity has passed",
+      "cap": "1.5 s frozen, then 1.5 s immune (worst case 50% of the time)",
+      "bosses": "never frozen",
+      "live_cap": "ignored while 450 enemies are alive",
+      "sources": [
+        "Deep Freeze perk",
+        "snare.frost.1",
+        "snare.frost.5"
+      ]
+    },
+    {
+      "id": "poisoned",
+      "name": "Poisoned",
+      "icon": "green drop",
+      "line": "Takes poison damage every second, through armour.",
+      "rule": "Existing poison field: damage per second, ignores armour, ticked per frame in moveEnemies. Lingers 2 s after the source stops touching it, or the source's linger (Long Rot 8 s).",
+      "stacking": "strongest wins (existing rule); linger takes the longest",
+      "cap": "Build-up multiplies up to x4",
+      "bosses": "full",
+      "live_cap": "keeps ticking (damage is never switched off)",
+      "sources": [
+        "plague (pools)",
+        "plague.carrier.1",
+        "plague.corrosion.4",
+        "rally.signal.4"
+      ]
+    },
+    {
+      "id": "burning",
+      "name": "Burning",
+      "icon": "white flame",
+      "line": "Takes fire damage every second for 2 s, through armour.",
+      "rule": "New field pair like poison (burn per second, burnUntil, burnSrc), ticked in the same loop. Each new application refreshes 2 s. Drawn as a cool white flame, never orange (the swarm is warm). An enemy can be Burning and Poisoned at once: they are different statuses and both tick.",
+      "stacking": "strongest wins; a single source's burn per second is capped at 3x that tower's per-hit damage",
+      "cap": "per source: 3x its per-hit damage per second",
+      "bosses": "full",
+      "live_cap": "keeps ticking",
+      "sources": [
+        "shooter.hailstorm.5",
+        "bombard.siege.2",
+        "marksman.painter.3"
+      ]
+    },
+    {
+      "id": "exposed",
+      "name": "Exposed",
+      "icon": "cracked diamond",
+      "line": "Takes more damage from everything.",
+      "rule": "Damage taken x(1 + exposed), applied in hurt() after the crit roll and before armour. A value and a timer per enemy.",
+      "stacking": "strongest wins, never adds; a weaker application waits for the stronger to end",
+      "cap": "+50%",
+      "bosses": "full value (it is meant for them)",
+      "live_cap": "unaffected",
+      "sources": [
+        "snare.brittle.1",
+        "snare.brittle.5",
+        "bombard.siege.4",
+        "marksman.painter.1",
+        "marksman.painter.5",
+        "rally.banner.3",
+        "rally.banner.4"
+      ]
+    },
+    {
+      "id": "cracked",
+      "name": "Cracked",
+      "icon": "broken plate",
+      "line": "Armour partly or fully gone; shields stop recharging.",
+      "rule": "Armour counts as armour x (1 - cracked) in hurt(); while cracked, shield regeneration is paused. A value and a timer per enemy. Shred builds it up 5 points per hit to its own cap; other sources set their value.",
+      "stacking": "strongest wins (highest value); Shred adds up to 50% from its own hits",
+      "cap": "100% (armour 0; the 30% damage floor no longer matters)",
+      "bosses": "full",
+      "live_cap": "unaffected",
+      "sources": [
+        "shooter.hailstorm.3",
+        "bombard.heavy.3",
+        "plague.corrosion.1",
+        "rally.signal.4"
+      ]
+    },
+    {
+      "id": "shoved",
+      "name": "Shoved",
+      "icon": "back arrow",
+      "line": "Pushed back up the lane, a limited distance in its whole life.",
+      "rule": "Any push or pull reduces the enemy's lane distance and draws from its lifetime budget (field 'pushed'): 2.0 tiles for small enemies, 1.2 for large (r >= 0.2), 0.6 for bosses. One push moves at most 1.0 tile; the same enemy is moved at most once per 0.25 s (pushes in between are dropped). No ability ever moves an enemy toward the exit. Never below the lane start. Mites released by a Splitter inherit its spent budget. An enemy whose budget is spent gets a faint 'slipped free' tint and no longer jolts.",
+      "stacking": "adds until the budget is spent, then nothing",
+      "cap": "2.0 / 1.2 / 0.6 tiles per life",
+      "bosses": "0.6 tiles per life and the small per-ability boss values",
+      "live_cap": "switched off while 450 enemies are alive, like slows",
+      "sources": [
+        "bombard.heavy.2",
+        "bombard.heavy.5",
+        "snare.tide.1",
+        "snare.tide.3",
+        "snare.tide.5",
+        "marksman.executioner.3",
+        "marksman.executioner.5",
+        "rally.drums.4",
+        "plague.carrier.3"
+      ]
+    },
+    {
+      "id": "gilded",
+      "name": "Gilded",
+      "icon": "coin",
+      "line": "Pays more gold when it dies.",
+      "rule": "Kill gold x(1 + gilded). Toll Booth multiplies on top; Lucky Strike sets the cap. The run perk Bounty and the Treasury Bounty track apply as today, outside the cap.",
+      "stacking": "strongest wins between gild sources",
+      "cap": "all Treasury-ability kill-gold bonuses on one enemy together at most x4",
+      "bosses": "full",
+      "live_cap": "unaffected",
+      "sources": [
+        "treasury.toll.1",
+        "treasury.toll.2",
+        "treasury.toll.4",
+        "treasury.toll.5",
+        "treasury.mercenaries.2",
+        "rally.signal.4"
+      ]
+    },
+    {
+      "id": "charged",
+      "name": "Charged",
+      "icon": "small bolt",
+      "line": "Lightning jumps to it from farther away.",
+      "rule": "Every Storm's jumps reach a Charged enemy from 1.5x its jump range (capped at 3.5 tiles). With Static Charge, other towers' hits on it spark arcs (that Storm's token bucket).",
+      "stacking": "timer refresh only",
+      "cap": "jump reach 3.5 tiles",
+      "bosses": "full",
+      "live_cap": "unaffected",
+      "sources": [
+        "storm.static.2",
+        "rally.signal.4"
+      ]
+    }
+  ],
+  "shared_rules": [
+    {
+      "name": "Skystrike (strikes anywhere on the board)",
+      "rule": "Bombard Skyfall and Storm Thunderhead pick their spot from one density map: the enemy count of every lane tile, read from the existing bucket counts once per step and only when a strike is due. A strike chooses the densest tile, shows a target marker 0.6 s before it lands, and locks that tile against other strikes for 0.5 s so two strikes do not land on one knot. At most 6 board-wide strikes start per second over the whole board; later ones wait a frame. Mercenaries volleys and Long Watch aim anywhere too but use normal targeting (furthest along, toughest), not the map."
+    },
+    {
+      "name": "% of max health",
+      "rule": "Effects that take a share of max health (Heartseeker 2% a hit, Kill Shot 6% every 3 s, Wither's floor) hit bosses at the stated value and never more than 6% in one hit. Culling (the run perk) still never executes bosses."
+    },
+    {
+      "name": "Counters",
+      "rule": "Every 'every Nth shot' counter (Barrage, Golden Shot, Carpet, The Big One, Skyfall, Flare) counts every shot the tower fires: Echo repeats and free Rally shots included. Counters belong to the tower and survive age steps. Shown as a ring of pips round the base."
+    },
+    {
+      "name": "Timers",
+      "rule": "Every 'every N s' timer (Flash Freeze, Standstill, Riptide, Thunderhead, Spotter, Volley Call) runs only while a wave is on the board and is shown as a thin arc on the tower base."
+    },
+    {
+      "name": "Boost-like effects",
+      "rule": "Rally boosts: strongest wins (as today). Cool Heads and Paymaster are separate kinds: strongest of each kind wins, then they multiply with the Rally boost. The panel says which source won ('Rate x1.2 from Cool Heads, +34% from Bell Tower')."
+    },
+    {
+      "name": "Which statuses switch off at the live cap",
+      "rule": "While 450 enemies are alive: Slowed, Frozen and Shoved are ignored (the existing speedOf rule, extended to pushes and Delirium). Damage statuses keep ticking."
+    }
+  ],
+  "limits": [
+    {
+      "name": "Hits per shot",
+      "rule": "At most 48 enemy hits from one shot of one tower, counting pierces, bounces, prongs, tree branches and barrage shots. Beyond that the shot stops."
+    },
+    {
+      "name": "Sub-blasts per shell",
+      "rule": "At most 12 extra blasts per shell (bomblets, mini-bomblets, carpet blasts each count). Skip and Aftershock count."
+    },
+    {
+      "name": "Live shells",
+      "rule": "At most 400 shells in flight on the board. Past that, new bomblets merge into their parent blast (radius x1.3) instead of flying."
+    },
+    {
+      "name": "Pools",
+      "rule": "MAX_ZONES rises from 24 to 32. At the cap, the oldest pool of the same tower is recycled first, Bog pools last. Carriers (5 per tower, 24 on the board), Miasma clouds (1 per tower), Afterglow scars (4 per tower, 24 on the board) and Gold Dust or Golden Road (1 per Treasury) are separate small lists outside the pool cap."
+    },
+    {
+      "name": "Death queue",
+      "rule": "Shrapnel, Shatter bursts, Spreading Chill, Arc sparks, Pandemic, Contagion, Chain Reaction and splits share the existing queue and QUEUE_CAP of 120 per step."
+    },
+    {
+      "name": "Tracers",
+      "rule": "Per-tower coalescing: at most one tracer per target slot per 1/30 s; above 15 shots a second a tower draws one persistent stream line per target instead. The shared tracer buffer grows from 40 to 96."
+    },
+    {
+      "name": "Beams and bolts",
+      "rule": "At most 10 beam segments per Marksman shot; Sweep is drawn as one fan shape. Each Storm shot is one batched polyline set of at most 64 segments; Overload's arcs are one ring."
+    },
+    {
+      "name": "Free shots",
+      "rule": "Volley Call and Grand Volley fire at most 20 free shots per frame over the board; the rest go in the next frame."
+    },
+    {
+      "name": "Arcs from Static Charge",
+      "rule": "At most 10 per second per Storm (token bucket); an arc never triggers another arc."
+    },
+    {
+      "name": "Sounds",
+      "rule": "At most one sound per tower per 60 ms (pitch-varied); one sound per cluster, not per bomblet; one looping buzz for Arc Welder."
+    }
+  ],
+  "free_improvements": [
+    {
+      "name": "'Thickest' targeting mode",
+      "rule": "A fourth mode for Bombard, Plague and Storm (and the Snare once it has Long Throw): aim at the lane tile in range with the most enemies, from the bucket counts. It is too obviously right to be an ability."
+    },
+    {
+      "name": "Boost and status readout",
+      "rule": "Tower panel line 'Boosted by: Bell Tower +34% (Mentor x2)'; on a Rally, '3 of 8 towers take a stronger boost from another Rally'. Champion and Relay are unreadable without it."
+    },
+    {
+      "name": "Beam falloff per lane crossing",
+      "rule": "The Marksman's crowd falloff counts each lane crossing of the beam separately, so longer beams do not get weaker per enemy. Needed by Horizon, cheap for everyone."
+    },
+    {
+      "name": "Same-tower pool recycling",
+      "rule": "At the pool cap, recycle the oldest pool of the same tower first, so one Flood tower is not wiped out by another Plague's puddles."
+    },
+    {
+      "name": "Range ring variants",
+      "rule": "Dead ring for Artillery, whole-map icon for Long Watch, field marker for Long Throw, toll arc for Toll Booth, drawn when the tower is selected."
+    },
+    {
+      "name": "Damage by source",
+      "rule": "The panel shows the tower's damage dealt (already tracked) and, for Plague and Storm, the share from statuses and arcs."
+    },
+    {
+      "name": "Tracer coalescing",
+      "rule": "See limits; worth doing before any ability ships because Hailstorm makes it necessary."
+    }
+  ],
+  "renames": [
+    {
+      "old": "Cluster Shells (perk)",
+      "new": "Blast Powder",
+      "why": "Clashes with the Cluster path and Cluster Bomb. New text: 'Bombards +25% damage, +10% blast radius'."
+    },
+    {
+      "old": "Railgun (perk)",
+      "new": "Deadeye",
+      "why": "Must read for a Ballista too, and the Future form is already called Rail Lance. 'Marksmen +35% damage, wider shots'."
+    },
+    {
+      "old": "Perk texts naming old towers",
+      "new": "family names",
+      "why": "Pulse, Nova, Cryo, Tesla, Lance, Venom, Beacon, Mints become Shooters, Bombards, Snares, Storms, Marksmen, Plagues, Rallies, Treasuries in every perk description."
+    },
+    {
+      "old": "Deep Freeze (perk)",
+      "new": "keep the name",
+      "why": "Text becomes 'Snares +40% damage, 6% chance to freeze (Frozen)'; it uses the shared freeze gate."
+    },
+    {
+      "old": "Twin-Link (perk)",
+      "new": "keep the name",
+      "why": "Text 'Shooters hit +1 extra target, +15% damage'; it adds to Double and Triple Shot."
+    },
+    {
+      "old": "Bounty (Treasury track)",
+      "new": "Tithe",
+      "why": "Optional: the track and the run perk are both called Bounty."
+    },
+    {
+      "old": "Rally 'Shockwave' (designer name)",
+      "new": "Shock Ring",
+      "why": "The Bombard keeps Shockwave."
+    }
+  ],
+  "pick_flow": {
+    "trigger": "The pick is part of the Advance purchase (or the build, for late families); the sheet pauses the game and nothing is spent until a card is taken.",
+    "plan": "Per family, one remembered path per pick number. With a plan slot, Advance is one tap with a toast; the 'Remember' box is pre-ticked when the slot is empty, unticked when the player goes against the plan.",
+    "later": "'Later' pays and advances, banks the pick; banked picks never expire; '!' on the tower and a HUD counter.",
+    "bulk": "x10 and Max stop at the fifth upgrade of the age; advancing is always its own tap.",
+    "order": [
+      "ability pick the player triggered",
+      "epic perk pick from a new tech level",
+      "waiting level-up perks"
+    ],
+    "selling": "Selling loses the tower's picks, banked ones included.",
+    "typical_run": {
+      "pick_points": 37,
+      "picks": 93,
+      "real_decisions": 35,
+      "sheets": 35,
+      "one_tap_picks": 58
+    }
+  },
+  "families": [
+    {
+      "id": "shooter",
+      "name": "Shooter",
+      "code_id": "pulse",
+      "role_colour": "#29E0FF",
+      "starts": "Stone",
+      "forms": [
+        "Sling Thrower",
+        "Archer Tower",
+        "Repeating Crossbow",
+        "Gatling Gun",
+        "Machine-Gun Nest",
+        "Pulse Laser"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Bronze",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Fast single target. Its abilities work on many small hits: more bullets, faster bullets, bullets that go through.",
+      "paths": [
+        {
+          "id": "shooter.volley",
+          "slot": "A",
+          "name": "Volley",
+          "identity": "More bullets: every shot hits several enemies.",
+          "icon_hint": "fan of three arrows",
+          "colour_hint": "#29E0FF",
+          "tiers": [
+            {
+              "id": "shooter.volley.1",
+              "tier": 1,
+              "name": "Double Shot",
+              "line": "Every shot also hits a second enemy.",
+              "rule": "+1 target per shot (s.multi +1), full damage, own crit roll per target. Adds to the Twin-Link perk; MAX_MULTI 8 still holds.",
+              "numbers": {
+                "extra_targets": 1
+              },
+              "tradeoff": null,
+              "visual": "Two tracers leave in a narrow fan; the form shows a second stone, arrow, barrel cluster or emitter lens.",
+              "effort": "small",
+              "extends": "s.multi in computeStats / firePulse",
+              "works_with": null,
+              "card_numbers": "Targets {1+multi} -> {2+multi}",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.volley.2",
+              "tier": 2,
+              "name": "Triple Shot",
+              "line": "Hits a third enemy. Spare shots hit the main target instead.",
+              "rule": "+1 more target (+2 in all). If fewer enemies are in range than shots, every spare shot hits the main target again (own crit roll), so a lone boss takes all of them.",
+              "numbers": {
+                "extra_targets": 2,
+                "spare_shots_to_main": true
+              },
+              "tradeoff": null,
+              "visual": "Three-way fan; on a lone target the tracers converge on it.",
+              "effort": "small",
+              "extends": "firePulse target loop",
+              "works_with": null,
+              "card_numbers": "Targets {2+multi} -> {3+multi}; lone target hit x3",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.volley.3",
+              "tier": 3,
+              "name": "Ricochet",
+              "line": "Critical hits bounce to a nearby enemy and can crit again.",
+              "rule": "When a hit from this tower crits, the shot bounces to the nearest enemy not yet hit by this shot within 1.6 tiles, full damage, fresh crit roll. The chain goes on while it crits, up to 3 bounces per shot. Bounces count toward the 48 hits-per-shot cap.",
+              "numbers": {
+                "bounce_range": 1.6,
+                "max_bounces": 3
+              },
+              "tradeoff": null,
+              "visual": "White-cyan zig-zag with a ping spark at each bounce; the crit sound rises in pitch per bounce.",
+              "effort": "medium",
+              "extends": "hurt() returns crit; nearest-unmarked loop from fireTesla",
+              "works_with": "Crit perks (Sharp Eyes, Lethality); Pinning Fire on the Longshot path",
+              "card_numbers": "Crit {crit%}: up to 3 bounces",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.volley.4",
+              "tier": 4,
+              "name": "Shrapnel",
+              "line": "Enemies it kills burst into 3 fragments that hit enemies nearby.",
+              "rule": "On a kill by this tower (bounces included) 3 fragments hit the 3 nearest enemies within 1.0 tile for 50% of the killing hit, no crit; fragment kills make no more fragments. Goes through the death queue.",
+              "numbers": {
+                "fragments": 3,
+                "radius": 1.0,
+                "damage_share": 0.5
+              },
+              "tradeoff": null,
+              "visual": "A small cyan three-line starburst at the dead enemy; no extra sound.",
+              "effort": "medium",
+              "extends": "death queue (dq, QUEUE_CAP)",
+              "works_with": null,
+              "card_numbers": "Kill -> 3 x {0.5*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.volley.5",
+              "tier": 5,
+              "name": "Barrage",
+              "line": "Every 8th shot fires at every enemy in range at once.",
+              "rule": "A counter (Echo and free Rally shots count). The 8th shot fires one shot at every enemy in range, up to 24, each with the tower's other abilities (bounces, fragments).",
+              "numbers": {
+                "every": 8,
+                "max_targets": 24
+              },
+              "tradeoff": null,
+              "visual": "A ring of 8 pips round the base fills; the barrage is a radial burst of tracers and a muzzle-flash ring.",
+              "effort": "small",
+              "extends": "counter on tower + inRange()",
+              "works_with": null,
+              "card_numbers": "Every 8th shot: all {n_in_range} enemies in range",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "shooter.hailstorm",
+          "slot": "B",
+          "name": "Hailstorm",
+          "identity": "Close and furious: short range, extreme fire rate, shreds armour.",
+          "icon_hint": "hail streaks",
+          "colour_hint": "#89EEFF",
+          "tiers": [
+            {
+              "id": "shooter.hailstorm.1",
+              "tier": 1,
+              "name": "Hailstorm",
+              "line": "Range x0.6, fire rate x2.5. Put it right at a bend.",
+              "rule": "Range x0.6, fire rate x2.5, damage per shot unchanged.",
+              "numbers": {
+                "range_mul": 0.6,
+                "rate_mul": 2.5
+              },
+              "tradeoff": "Range x0.6 for 2.5x the shots; at a bend it still covers two lane runs.",
+              "visual": "The head spins with a blur; tracers merge into a stream; spent stones, arrows or casings pile up at the base.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {0.6*range}; Rate {rate} -> {2.5*rate}/s",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.hailstorm.2",
+              "tier": 2,
+              "name": "Wind-Up",
+              "line": "The longer it keeps firing, the faster it fires: up to double.",
+              "rule": "While it has fired in the last 1.5 s, fire rate +20% per second of firing, up to +100%. 1.5 s without a target resets it.",
+              "numbers": {
+                "per_second": 0.2,
+                "max": 1.0,
+                "reset_after": 1.5
+              },
+              "tradeoff": "Slow start in every wave.",
+              "visual": "An arc meter on the base fills; the sling whirls faster, gatling barrels glow, the laser goes from cyan to white; pitch rises.",
+              "effort": "small",
+              "extends": "one float per tower in towerStep",
+              "works_with": null,
+              "card_numbers": "Rate {rate} -> up to {2*rate}/s",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.hailstorm.3",
+              "tier": 3,
+              "name": "Shred",
+              "line": "Each hit cracks armour a little more: up to half of it gone.",
+              "rule": "Each hit raises the target's Cracked by 5 points, up to 50%, lasting 3 s after its last hit (shared status: armour counts at x(1-cracked), shields stop recharging). Its own shield damage x2.",
+              "numbers": {
+                "cracked_per_hit": 0.05,
+                "cracked_cap": 0.5,
+                "duration": 3,
+                "shield_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "Grey flakes fly off hit enemies; big ones get a cracked outline.",
+              "effort": "small",
+              "extends": "Cracked status in hurt()",
+              "works_with": "Every tower that hits armour after it, especially Marksman and Bombard",
+              "card_numbers": "Armour on target: -5% per hit, to -50%",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.hailstorm.4",
+              "tier": 4,
+              "name": "Focus Fire",
+              "line": "Each hit in a row on the same enemy deals 4% more, up to triple.",
+              "rule": "Consecutive shots with the same main target: +4% damage per hit, up to +200% (50 hits). A new main target resets it. Extra targets get half the bonus. Best on Strong targeting.",
+              "numbers": {
+                "per_hit": 0.04,
+                "max": 2.0
+              },
+              "tradeoff": "Resets on every target switch.",
+              "visual": "The tracer to the locked enemy thickens and whitens; a small reticle sits on it.",
+              "effort": "small",
+              "extends": "two fields per tower (lockId, lockN)",
+              "works_with": null,
+              "card_numbers": "Damage {dmg} -> up to {3*dmg} on one target",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.hailstorm.5",
+              "tier": 5,
+              "name": "Firestorm",
+              "line": "At full spin it fires at triple speed and sets enemies Burning.",
+              "rule": "Wind-Up now goes to +200%. While Wind-Up is full, every hit sets Burning: 40% of the hit per second for 2 s (shared Burning).",
+              "numbers": {
+                "windup_max": 2.0,
+                "burn_share": 0.4,
+                "burn_time": 2
+              },
+              "tradeoff": null,
+              "visual": "At full spin the stream turns white-hot; burning enemies carry a cool white flame (never orange: the swarm is warm).",
+              "effort": "medium",
+              "extends": "Burning status, Wind-Up cap",
+              "works_with": null,
+              "card_numbers": "Rate up to {3*rate}/s; burn {0.4*dmg}/s",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "shooter.longshot",
+          "slot": "C",
+          "name": "Longshot",
+          "identity": "Far and piercing: covers a long stretch, shots go through.",
+          "icon_hint": "long arrow through a ring",
+          "colour_hint": "#1FA8BF",
+          "tiers": [
+            {
+              "id": "shooter.longshot.1",
+              "tier": 1,
+              "name": "Eagle Eye",
+              "line": "Range x1.8, fire rate x0.8. Covers a long stretch of lane.",
+              "rule": "Range x1.8, fire rate x0.8.",
+              "numbers": {
+                "range_mul": 1.8,
+                "rate_mul": 0.8
+              },
+              "tradeoff": "-20% fire rate for 3.2x the area.",
+              "visual": "The form grows taller (lookout rock, crow's nest, scope, sensor mast); dashed long range ring; long thin tracers.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {1.8*range}; Rate {rate} -> {0.8*rate}/s",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.longshot.2",
+              "tier": 2,
+              "name": "Piercing",
+              "line": "Shots go through their target and hit the 2 enemies behind it.",
+              "rule": "After the main hit the shot carries on 1.5 tiles along its line and hits the next 2 enemies within 0.2 tiles of it at 75%, own crit roll each.",
+              "numbers": {
+                "pierce": 2,
+                "length": 1.5,
+                "damage": 0.75
+              },
+              "tradeoff": null,
+              "visual": "The tracer runs through the target to the last enemy pierced with a spark on each; hard tips on the ammunition.",
+              "effort": "medium",
+              "extends": "slim-rectangle scan of 3x3 buckets, shotMark",
+              "works_with": null,
+              "card_numbers": "Hits per target 1 -> 3",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.longshot.3",
+              "tier": 3,
+              "name": "Pinning Fire",
+              "line": "Hits slow enemies 20%; slowed enemies are crit 40% more often.",
+              "rule": "Each hit Slows 20% for 0.6 s (shared Slowed). Hits on Slowed or Frozen enemies get +40% crit chance (crit still caps at 100%).",
+              "numbers": {
+                "slow": 0.2,
+                "slow_time": 0.6,
+                "crit_bonus": 0.4
+              },
+              "tradeoff": null,
+              "visual": "Hit enemies trail a short cyan streak; crits on slowed enemies spark frost-blue.",
+              "effort": "small",
+              "extends": "slowE per hit, crit roll in hurt()",
+              "works_with": "Snare slows count; Ricochet on the Volley path",
+              "card_numbers": "Crit vs slowed {crit%} -> {crit%+40}",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.longshot.4",
+              "tier": 4,
+              "name": "Deep Pierce",
+              "line": "Shots ignore armour and go through 4 enemies, 2.5 tiles deep.",
+              "rule": "Piercing becomes 4 enemies over 2.5 tiles at 90%. Every hit of this tower ignores armour.",
+              "numbers": {
+                "pierce": 4,
+                "length": 2.5,
+                "damage": 0.9,
+                "ignores_armour": true
+              },
+              "tradeoff": null,
+              "visual": "The tracer becomes a hard white needle; no armour sparks on hits.",
+              "effort": "small",
+              "extends": "F_PIERCE flag, Piercing numbers",
+              "works_with": null,
+              "card_numbers": "Hits per target 3 -> 5; armour ignored",
+              "showpiece": false
+            },
+            {
+              "id": "shooter.longshot.5",
+              "tier": 5,
+              "name": "Golden Shot",
+              "line": "Every 12th shot is golden: 15x damage, always crits, hits all in line.",
+              "rule": "A counter (Echo and free shots count). The 12th shot deals x15 damage, always crits, and hits every enemy on the line from the tower to the end of its range (width 0.3, crowd falloff from 16).",
+              "numbers": {
+                "every": 12,
+                "damage_mul": 15,
+                "width": 0.3,
+                "falloff_from": 16
+              },
+              "tradeoff": null,
+              "visual": "A ring of 12 pips fills; the golden shot is a thick white-gold line with a flash and a crack.",
+              "effort": "medium",
+              "extends": "counter + the Marksman line test",
+              "works_with": null,
+              "card_numbers": "Every 12th: {15*dmg} x crit, whole line",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "The Lawnmower",
+          "picks": "Hailstorm 2 + Volley 3",
+          "picture": "At a bend: 2.5x rate climbing to 5x, three targets per shot, crits bouncing through the crowd."
+        },
+        {
+          "name": "The Lighthouse",
+          "picks": "Longshot 5",
+          "picture": "Middle of the board: long thin lines that pierce five deep without armour, a golden crack every 12th shot."
+        },
+        {
+          "name": "The Can Opener",
+          "picks": "Hailstorm 4 + Volley 1",
+          "picture": "A spun-up double stream that cracks armour to half and triples on the boss; the Marksman next to it hits bare metal."
+        }
+      ],
+      "balance_notes": "Volley wants crowds anywhere; Hailstorm wants a bend and armour; Longshot wants a tile far from the lane or a long straight. Hailstorm and Eagle Eye multiply if both are taken (range x1.08, rate x2): a legal way to buy back the range with a pick, shown on the card in real numbers. Good mixes: Volley 3 + Longshot 2 (three piercing shots), Longshot 3 + Volley 2 (crit-on-slowed plus three targets), Hailstorm 2 + Longshot 3."
+    },
+    {
+      "id": "bombard",
+      "name": "Bombard",
+      "code_id": "nova",
+      "role_colour": "#5B8CFF",
+      "starts": "Stone",
+      "forms": [
+        "Rock Thrower",
+        "Catapult",
+        "Trebuchet",
+        "Field Cannon",
+        "Howitzer",
+        "Nova Cannon"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Bronze",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Area damage at the moment of impact. Nothing here leaves dangerous ground behind: that is the Plague's job.",
+      "paths": [
+        {
+          "id": "bombard.cluster",
+          "slot": "A",
+          "name": "Cluster",
+          "identity": "More bangs: shells burst, skip and erupt down the lane.",
+          "icon_hint": "burst of five dots",
+          "colour_hint": "#5B8CFF",
+          "tiers": [
+            {
+              "id": "bombard.cluster.1",
+              "tier": 1,
+              "name": "Cluster Bomb",
+              "line": "Each shell bursts into 3 bomblets that land along the lane.",
+              "rule": "On impact 3 bomblets land 0.18 s later on the lane at +0.55, +1.1 and -0.55 tiles of lane distance from the impact (lane offset alternating +-0.15): 40% damage, 55% radius, may crit, each with its own crowd falloff. Bomblets never trigger Echo or more bomblets (except Chain Cluster).",
+              "numbers": {
+                "bomblets": 3,
+                "damage": 0.4,
+                "radius": 0.55,
+                "offsets": [
+                  0.55,
+                  1.1,
+                  -0.55
+                ]
+              },
+              "tradeoff": null,
+              "visual": "The shell cracks into glowing pellets that skip down the lane and pop in a ripple (one sound per cluster). Form marks: net bag of stones, bundle of pots, canister rounds, split lens.",
+              "effort": "small",
+              "extends": "shells pool (bomblet flag), path.at",
+              "works_with": null,
+              "card_numbers": "Blasts per shell 1 -> 4",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.cluster.2",
+              "tier": 2,
+              "name": "Skip Shot",
+              "line": "Shells bounce once up the lane and blast again where they land.",
+              "rule": "After the first impact the shell hops 1.0 tile toward the entrance (0.22 s) and blasts again at 70%, full radius. Cluster Bomb bursts on the last landing only.",
+              "numbers": {
+                "hops": 1,
+                "hop_length": 1.0,
+                "damage": 0.7
+              },
+              "tradeoff": null,
+              "visual": "A skipping boulder, a ricocheting ball, a beam that steps up the road; two thuds.",
+              "effort": "small",
+              "extends": "shell re-arms itself in shellStep",
+              "works_with": null,
+              "card_numbers": "Second blast {0.7*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.cluster.3",
+              "tier": 3,
+              "name": "Aftershock",
+              "line": "The ground erupts again where the shell hit, 0.6 s later.",
+              "rule": "0.6 s after the first impact a second blast at the same point: 60% damage, full radius. The stream has moved on, so it hits mostly new enemies. Not on bomblets.",
+              "numbers": {
+                "delay": 0.6,
+                "damage": 0.6
+              },
+              "tradeoff": null,
+              "visual": "The ground cracks and glows, then bursts; a rumble then a boom.",
+              "effort": "small",
+              "extends": "delayed shell entry (x0 = x1)",
+              "works_with": null,
+              "card_numbers": "Delayed blast {0.6*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.cluster.4",
+              "tier": 4,
+              "name": "Chain Cluster",
+              "line": "Bomblets burst again: each throws 2 small ones further on.",
+              "rule": "Every Cluster bomblet splits once more into 2 mini-bomblets (+-0.55 tiles along the lane): 25% damage, 40% radius, one level only. Sub-blasts per shell capped at 12.",
+              "numbers": {
+                "minis_per_bomblet": 2,
+                "damage": 0.25,
+                "radius": 0.4,
+                "cap_per_shell": 12
+              },
+              "tradeoff": null,
+              "visual": "A two-stage ripple of pops down the lane.",
+              "effort": "small",
+              "extends": "bomblet flag depth 2",
+              "works_with": null,
+              "card_numbers": "Blasts per shell 4 -> 10",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.cluster.5",
+              "tier": 5,
+              "name": "Carpet",
+              "line": "Every 4th shot is a carpet: 6 full blasts walking down the lane.",
+              "rule": "A counter (Echo counts). The 4th shell lands as 6 full-damage blasts 0.5 tiles apart from the impact toward the exit, 0.08 s apart. Each carpet blast clusters (3 bomblets, no second split).",
+              "numbers": {
+                "every": 4,
+                "blasts": 6,
+                "step": 0.5,
+                "interval": 0.08
+              },
+              "tradeoff": null,
+              "visual": "A line of explosions running down the road; shake 0.2.",
+              "effort": "medium",
+              "extends": "shell sequence in shellStep",
+              "works_with": null,
+              "card_numbers": "Every 4th: 6 x {dmg} along 3 tiles",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "bombard.heavy",
+          "slot": "B",
+          "name": "Heavy",
+          "identity": "Fewer, bigger shells that shove the swarm back and crack armour.",
+          "icon_hint": "big round shell",
+          "colour_hint": "#A5C0FF",
+          "tiers": [
+            {
+              "id": "bombard.heavy.1",
+              "tier": 1,
+              "name": "Heavy Payload",
+              "line": "Fires 60% slower; each shot hits 3x harder in a 50% bigger blast.",
+              "rule": "Fire rate x0.4, damage x3, radius x1.5, and this tower's crowd falloff starts at 16 targets instead of 8. Single target x1.2, thick crowd about x1.9.",
+              "numbers": {
+                "rate_mul": 0.4,
+                "damage_mul": 3,
+                "radius_mul": 1.5,
+                "falloff_from": 16
+              },
+              "tradeoff": "Fire rate x0.4.",
+              "visual": "An oversized boulder, bomb or beam pulse; deep boom; a crater decal that fades in 1 s; shake 0.25.",
+              "effort": "small",
+              "extends": "computeStats + per-tower softcap in splashScale",
+              "works_with": null,
+              "card_numbers": "Rate {rate} -> {0.4*rate}/s; Dmg {dmg} -> {3*dmg}; Blast {radius} -> {1.5*radius}",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.heavy.2",
+              "tier": 2,
+              "name": "Shockwave",
+              "line": "Blasts knock enemies back down the lane.",
+              "rule": "Every enemy hit is Shoved back 0.35 tiles x (1 - 0.5 x distance from centre / radius); large enemies 0.15, bosses 0.05. Shared Shoved budget.",
+              "numbers": {
+                "push": 0.35,
+                "push_large": 0.15,
+                "push_boss": 0.05
+              },
+              "tradeoff": null,
+              "visual": "A white shock ring; dots visibly thrown back; a heavy thump.",
+              "effort": "small",
+              "extends": "e.d -= push, Shoved budget",
+              "works_with": "Plague pools and Snare fields: enemies walk through them again",
+              "card_numbers": "Shove 0.35 tiles",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.heavy.3",
+              "tier": 3,
+              "name": "Sunder",
+              "line": "Blasts crack armour: everything hit loses 60% armour for 4 s.",
+              "rule": "Enemies hit are Cracked 60% for 4 s (armour x0.4, shields stop recharging). Shared Cracked: strongest wins.",
+              "numbers": {
+                "cracked": 0.6,
+                "duration": 4
+              },
+              "tradeoff": null,
+              "visual": "White fracture overlay on enemies r >= 0.17, a brighter tint on small ones; a crunch.",
+              "effort": "small",
+              "extends": "Cracked status",
+              "works_with": "Shooter and Marksman hits after it",
+              "card_numbers": "Armour of hit enemies -60%",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.heavy.4",
+              "tier": 4,
+              "name": "Direct Hit",
+              "line": "The enemy it aims at takes 3x damage, ignoring armour; shells home in.",
+              "rule": "The shell homes on its aimed enemy and lands on it even if it moved; that enemy takes x3 damage ignoring armour; the rest of the blast is normal. Best on Strong targeting.",
+              "numbers": {
+                "damage_mul": 3,
+                "homing": true
+              },
+              "tradeoff": null,
+              "visual": "A white pin sits on the aimed enemy during the flight; a heavier hit text.",
+              "effort": "small",
+              "extends": "aim kept on the shell, one extra hurt()",
+              "works_with": null,
+              "card_numbers": "Aimed enemy {dmg} -> {3*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.heavy.5",
+              "tier": 5,
+              "name": "The Big One",
+              "line": "Every 5th shell is the Big One: 6x damage, double blast, huge shove.",
+              "rule": "A counter (Echo counts). The 5th shell deals x6 damage, radius x2, crowd falloff from 32, Shockwave push x2 (budget still applies), shake 0.5.",
+              "numbers": {
+                "every": 5,
+                "damage_mul": 6,
+                "radius_mul": 2,
+                "falloff_from": 32
+              },
+              "tradeoff": null,
+              "visual": "The shell is drawn huge with a long shadow; a flash ring rolls out; a very low boom.",
+              "effort": "small",
+              "extends": "counter + multipliers",
+              "works_with": null,
+              "card_numbers": "Every 5th: {6*dmg} in {2*radius} tiles",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "bombard.siege",
+          "slot": "C",
+          "name": "Siege",
+          "identity": "Far reach and fire: long range, burning shells, flares, strikes from the sky.",
+          "icon_hint": "high arc",
+          "colour_hint": "#4469BF",
+          "tiers": [
+            {
+              "id": "bombard.siege.1",
+              "tier": 1,
+              "name": "Artillery",
+              "line": "Range x2, a slightly bigger blast; cannot hit right next to itself.",
+              "rule": "Range x2, radius x1.15, minimum range 1.2 tiles, flight 0.8 s (same lead prediction).",
+              "numbers": {
+                "range_mul": 2,
+                "radius_mul": 1.15,
+                "min_range": 1.2,
+                "flight": 0.8
+              },
+              "tradeoff": "Nothing within 1.2 tiles can be targeted.",
+              "visual": "A much higher arc whose ground shadow grows before impact; a falling whistle; raised arm or barrel; the dead ring drawn when selected.",
+              "effort": "small",
+              "extends": "computeStats + min-range test in targets()",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {2*range}; dead zone 1.2",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.siege.2",
+              "tier": 2,
+              "name": "Incendiary",
+              "line": "Blasts set enemies Burning; poisoned ones take their poison at once.",
+              "rule": "Enemies hit are Burning: 30% of the blast damage per second for 2 s (shared Burning). Poisoned enemies hit also take their remaining poison at once x1.5 (poison per second x seconds left); the poison stays on.",
+              "numbers": {
+                "burn_share": 0.3,
+                "burn_time": 2,
+                "poison_burst_mul": 1.5
+              },
+              "tradeoff": null,
+              "visual": "Cool-white flames on burning enemies; a green-white flash on poisoned ones.",
+              "effort": "small",
+              "extends": "Burning status; reads e.poison in the blast loop",
+              "works_with": "Plague (poison it detonates)",
+              "card_numbers": "Burn {0.3*dmg}/s",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.siege.3",
+              "tier": 3,
+              "name": "Twin Salvo",
+              "line": "Fires two shells at two different enemies, each at 75%.",
+              "rule": "Each shot fires 2 shells at the 2 best targets at least 1.2 tiles apart (one target: both land on it), 75% damage each, every on-hit ability on both.",
+              "numbers": {
+                "shells": 2,
+                "damage": 0.75,
+                "min_apart": 1.2
+              },
+              "tradeoff": null,
+              "visual": "Two arms or barrels; two arcs per volley.",
+              "effort": "small",
+              "extends": "targets(t, 2) with distance filter",
+              "works_with": null,
+              "card_numbers": "Shells per shot 1 -> 2 at {0.75*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.siege.4",
+              "tier": 4,
+              "name": "Flare",
+              "line": "Every 3rd shell is a flare: enemies it lights are Exposed +25% for 4 s.",
+              "rule": "Every 3rd shell also lights everything within 1.5x its radius: Exposed +25% for 4 s (shared Exposed: strongest wins).",
+              "numbers": {
+                "every": 3,
+                "exposed": 0.25,
+                "duration": 4,
+                "radius_mul": 1.5
+              },
+              "tradeoff": null,
+              "visual": "A lingering white magnesium glow on lit enemies (tint only).",
+              "effort": "small",
+              "extends": "Exposed status",
+              "works_with": "Every other tower hitting the lit enemies",
+              "card_numbers": "Lit enemies take +25%",
+              "showpiece": false
+            },
+            {
+              "id": "bombard.siege.5",
+              "tier": 5,
+              "name": "Skyfall",
+              "line": "Every 4th shell falls on the biggest crowd anywhere on the map: 4x.",
+              "rule": "A counter (Echo counts). The 4th shell goes straight up and lands 1.5 s later on the densest lane tile of the whole board (shared Skystrike rule), x4 damage, radius x2, falloff from 16. Range does not matter for it.",
+              "numbers": {
+                "every": 4,
+                "damage_mul": 4,
+                "radius_mul": 2,
+                "delay": 1.5,
+                "falloff_from": 16
+              },
+              "tradeoff": null,
+              "visual": "A target circle on the crowd, a rising whistle, a pillar flash. Per form: a boulder flung off the screen, trebuchet stone, mortar round, howitzer shell, orbital beam.",
+              "effort": "medium",
+              "extends": "density map from bucket counts, shell re-target",
+              "works_with": null,
+              "card_numbers": "Every 4th: {4*dmg} anywhere",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "Carpet Bomber",
+          "picks": "Cluster 3 + Heavy 2",
+          "picture": "Heavy shells whose bomblets inherit x3, skipping and erupting down a bend while the shock throws the front back."
+        },
+        {
+          "name": "Earthquake",
+          "picks": "Heavy 5",
+          "picture": "A slow, enormous thump every few seconds; armour cracked, the boss pinned under direct hits, every 5th shell a mushroom flash."
+        },
+        {
+          "name": "Orbital",
+          "picks": "Siege 5",
+          "picture": "A back-row gun covering half the board, setting the lane alight, lighting targets for everyone, and dropping a pillar of light on the thickest knot."
+        }
+      ],
+      "balance_notes": "Cluster wins on dense waves, Heavy on armour and bosses, Siege on placement and team play. Heavy Payload multiplies into everything (bomblets, Twin Salvo, Skyfall), so Heavy 1-2 is a strong splash in any mix; it is not a free win because it cuts the fire rate that Cluster and Siege counters run on. Good mixes: Cluster 3 + Heavy 2, Siege 3 + Cluster 2 (two clustered shells from far away), Heavy 2 + Siege 2 + Cluster 1."
+    },
+    {
+      "id": "snare",
+      "name": "Snare",
+      "code_id": "cryo",
+      "role_colour": "#A8E6FF",
+      "starts": "Stone",
+      "forms": [
+        "Tar Pit",
+        "Net Thrower",
+        "Caltrop Scatterer",
+        "Barbed-Wire Post",
+        "Cryo Sprayer",
+        "Stasis Emitter"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Bronze",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Slows an area. Its abilities freeze, make enemies take more, or drag them back. 'Slowed' and 'Frozen' are game words in every age; the art changes per form (tar, net, caltrops, wire, ice, stasis).",
+      "paths": [
+        {
+          "id": "snare.frost",
+          "slot": "A",
+          "name": "Frost",
+          "identity": "Freeze and shatter: stops crowds dead, then breaks them.",
+          "icon_hint": "crystal",
+          "colour_hint": "#A8E6FF",
+          "tiers": [
+            {
+              "id": "snare.frost.1",
+              "tier": 1,
+              "name": "Flash Freeze",
+              "line": "Every 6 s its pulse freezes everything it touches.",
+              "rule": "A 6 s timer; the next pulse after it is ready Freezes every enemy in range (shared Frozen: 1.5 s, then 1.5 s immunity, never bosses, off at the live cap). Bosses in that pulse take its full slow instead of half.",
+              "numbers": {
+                "every": 6
+              },
+              "tradeoff": null,
+              "visual": "The role ring flashes white a beat before; a hard white ring and a crack; enemies snap to the frozen look (stuck in tar, netted, pinned, snagged, iced, held in a bubble).",
+              "effort": "small",
+              "extends": "freeze() gate (Deep Freeze path)",
+              "works_with": null,
+              "card_numbers": "Freeze all in {range} tiles every 6 s",
+              "showpiece": false
+            },
+            {
+              "id": "snare.frost.2",
+              "tier": 2,
+              "name": "Rapid Pulse",
+              "line": "Range x0.6, pulse rate x3: a small, frantic field.",
+              "rule": "Range x0.6, pulse rate x3, pulse damage x0.8 (about 2.4x the damage on a shorter stretch).",
+              "numbers": {
+                "range_mul": 0.6,
+                "rate_mul": 3,
+                "damage_mul": 0.8
+              },
+              "tradeoff": "Range x0.6.",
+              "visual": "A stutter of small rings; the tower shivers; a fast tick (rate-limited).",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {0.6*range}; Pulses {rate} -> {3*rate}/s",
+              "showpiece": false
+            },
+            {
+              "id": "snare.frost.3",
+              "tier": 3,
+              "name": "Shatter",
+              "line": "Frozen enemies in its field take double damage and burst on death.",
+              "rule": "Enemies Frozen inside its field (by anything) take x2 from every source while frozen; one that dies frozen bursts for 10% of its max health to enemies within 0.9 tiles (death queue). Bosses are never frozen, so never shattered.",
+              "numbers": {
+                "damage_mul": 2,
+                "burst": 0.1,
+                "burst_radius": 0.9
+              },
+              "tradeoff": null,
+              "visual": "Frozen enemies glint; on death a shard star and a glassy crack (tar shards, torn net, popped bubble).",
+              "effort": "small",
+              "extends": "per-enemy shatter flag, death queue",
+              "works_with": "Deep Freeze perk; Marksman Catalyst",
+              "card_numbers": "Frozen enemies take x2",
+              "showpiece": false
+            },
+            {
+              "id": "snare.frost.4",
+              "tier": 4,
+              "name": "Thermal Shock",
+              "line": "Every 4th pulse is a heat flash: 5x damage to slowed and frozen foes.",
+              "rule": "Every 4th pulse does not slow or freeze; it deals x5 pulse damage to every Slowed or Frozen enemy in range and ends their freeze (their immunity starts).",
+              "numbers": {
+                "every": 4,
+                "damage_mul": 5
+              },
+              "tradeoff": "That pulse does not slow.",
+              "visual": "A white-hot ring breaks the blue rhythm (white, not orange); a sizzle.",
+              "effort": "small",
+              "extends": "pulse counter in fireCryo",
+              "works_with": null,
+              "card_numbers": "Every 4th pulse: {5*dmg} to slowed",
+              "showpiece": false
+            },
+            {
+              "id": "snare.frost.5",
+              "tier": 5,
+              "name": "Standstill",
+              "line": "Every 12 s a huge pulse freezes everything within 2.5x its range.",
+              "rule": "A 12 s timer: one pulse with 2.5x range Freezes every non-boss enemy in it (shared Frozen rules, Shatter applies), and bosses in it take its full slow for 1.5 s (85% cap).",
+              "numbers": {
+                "every": 12,
+                "range_mul": 2.5
+              },
+              "tradeoff": null,
+              "visual": "The area dims and one huge ring rolls out. Per form: tar flood, net cascade, caltrop rain, wire snap, nitrogen burst, stasis bubble.",
+              "effort": "small",
+              "extends": "timer + freeze() gate",
+              "works_with": null,
+              "card_numbers": "Every 12 s: freeze all in {2.5*range} tiles",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "snare.brittle",
+          "slot": "B",
+          "name": "Brittle",
+          "identity": "Support: enemies take more damage, neighbours fire faster.",
+          "icon_hint": "cracked shield",
+          "colour_hint": "#CFF1FF",
+          "tiers": [
+            {
+              "id": "snare.brittle.1",
+              "tier": 1,
+              "name": "Brittle",
+              "line": "Enemies it slows are Exposed: +20% damage from everything.",
+              "rule": "Its pulses set Exposed +20% for as long as its slow lasts (shared Exposed: strongest wins, cap 50%).",
+              "numbers": {
+                "exposed": 0.2
+              },
+              "tradeoff": null,
+              "visual": "A cracked white outline on exposed enemies; damage numbers on them are ice-blue.",
+              "effort": "small",
+              "extends": "Exposed status in hurt()",
+              "works_with": "Every damage tower",
+              "card_numbers": "Enemies in field take +20%",
+              "showpiece": false
+            },
+            {
+              "id": "snare.brittle.2",
+              "tier": 2,
+              "name": "Wide Field",
+              "line": "Range x1.7, pulse damage x0.5. Slows and marks a whole bend.",
+              "rule": "Range x1.7, pulse damage x0.5.",
+              "numbers": {
+                "range_mul": 1.7,
+                "damage_mul": 0.5
+              },
+              "tradeoff": "Pulse damage x0.5.",
+              "visual": "A huge ground ring; the pulse drifts flakes, ash or loose net.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {1.7*range}; Dmg {dmg} -> {0.5*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "snare.brittle.3",
+              "tier": 3,
+              "name": "Cool Heads",
+              "line": "Towers next to it fire 20% faster. Adds on top of Rally boosts.",
+              "rule": "Every non-Snare tower whose centre is within 1.5 tiles gets fire rate x1.2. Several Cool Heads: strongest wins; it multiplies with Rally boosts.",
+              "numbers": {
+                "reach": 1.5,
+                "rate_mul": 1.2
+              },
+              "tradeoff": null,
+              "visual": "Thin ice-blue lines (rope and buckets, copper pipes, light conduits) to each cooled tower; frost on their barrels.",
+              "effort": "small",
+              "extends": "recompute() pass beside the Rally loop",
+              "works_with": "Every neighbouring tower",
+              "card_numbers": "Neighbours: rate x1.2",
+              "showpiece": false
+            },
+            {
+              "id": "snare.brittle.4",
+              "tier": 4,
+              "name": "Anchor",
+              "line": "Big enemies and bosses feel its slow and take 3x pulse damage.",
+              "rule": "Against large enemies (r >= 0.2) and bosses: bosses take 75% of its slow instead of 50% (85% cap holds, never frozen); its pulse damage on them x3 and not reduced by crowd falloff.",
+              "numbers": {
+                "boss_slow_share": 0.75,
+                "damage_mul_large": 3
+              },
+              "tradeoff": null,
+              "visual": "Chains, tar strands or wire drawn from the tower to big enemies in the field; a heavy clank.",
+              "effort": "small",
+              "extends": "slowE parameter, branch in fireCryo",
+              "works_with": null,
+              "card_numbers": "Boss slow {0.5*slow} -> {0.75*slow}; big x3",
+              "showpiece": false
+            },
+            {
+              "id": "snare.brittle.5",
+              "tier": 5,
+              "name": "Shared Chill",
+              "line": "Towers within 2.5 tiles carry its cold: their hits slow and expose.",
+              "rule": "Every tower within 2.5 tiles applies this Snare's slow (its current value, 1.0 s) and its Brittle Exposed on every hit, wherever that hit lands.",
+              "numbers": {
+                "reach": 2.5,
+                "slow_time": 1.0
+              },
+              "tradeoff": null,
+              "visual": "Those towers' shots get an ice-blue edge; frost links pulse from the Snare to them.",
+              "effort": "medium",
+              "extends": "slowE + Exposed per hit for flagged towers",
+              "works_with": "Every neighbouring tower; best with Marksman and Longshot Shooters",
+              "card_numbers": "{n_near} towers carry slow {slow} + exposed",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "snare.tide",
+          "slot": "C",
+          "name": "Tide",
+          "identity": "Reach and shove: drags the swarm back and throws its field far away.",
+          "icon_hint": "wave arrow pointing back",
+          "colour_hint": "#7EACBF",
+          "tiers": [
+            {
+              "id": "snare.tide.1",
+              "tier": 1,
+              "name": "Undertow",
+              "line": "Pulses shove enemies back along the lane a little.",
+              "rule": "Each pulse Shoves every non-boss enemy in range back 0.12 tiles (shared Shoved budget).",
+              "numbers": {
+                "push": 0.12
+              },
+              "tradeoff": null,
+              "visual": "The ring contracts inward instead of expanding; enemies jolt back; a low whump.",
+              "effort": "small",
+              "extends": "e.d -= push, Shoved budget",
+              "works_with": "Plague pools, Bombard blasts",
+              "card_numbers": "Shove 0.12 per pulse",
+              "showpiece": false
+            },
+            {
+              "id": "snare.tide.2",
+              "tier": 2,
+              "name": "Long Throw",
+              "line": "Throws its field onto the lane up to twice its range away.",
+              "rule": "It aims at one enemy within range x2 by its targeting mode (First, Strong, Last, Thickest) and centres its pulse there with radius range x0.65. Every pulse effect applies there.",
+              "numbers": {
+                "reach_mul": 2,
+                "field_mul": 0.65
+              },
+              "tradeoff": "The field is smaller.",
+              "visual": "A tar glob, weighted net, caltrop handful, wire bola, nitrogen canister or stasis seed flies out; the ring opens where it lands.",
+              "effort": "medium",
+              "extends": "targets() on a longer tile list + query() at the target",
+              "works_with": null,
+              "card_numbers": "Reach {range} -> {2*range}; field {0.65*range}",
+              "showpiece": false
+            },
+            {
+              "id": "snare.tide.3",
+              "tier": 3,
+              "name": "Gather",
+              "line": "Pulses pull enemies ahead of the field back into one tight knot.",
+              "rule": "Enemies in the field that are closer to the exit than the field's centre are pulled back toward it by up to 0.2 tiles per pulse; lateral offset halved. Never moves anyone toward the exit; Shoved budget; bosses not moved.",
+              "numbers": {
+                "pull": 0.2,
+                "offset_mul": 0.5
+              },
+              "tradeoff": null,
+              "visual": "A spiral ring; dots visibly bunch into a ball.",
+              "effort": "small",
+              "extends": "lane distance of the field centre, Shoved budget",
+              "works_with": "Bombard and Plague (one blast, one pool on the knot)",
+              "card_numbers": "Pull 0.2 per pulse",
+              "showpiece": false
+            },
+            {
+              "id": "snare.tide.4",
+              "tier": 4,
+              "name": "Spreading Chill",
+              "line": "Slowed enemies that die pass their slow to everyone around them.",
+              "rule": "When an enemy slowed by this tower dies, every enemy within 1.0 tile gets that slow for its full duration and 50% of the pulse damage once. Freezes do not spread. Death queue.",
+              "numbers": {
+                "radius": 1.0,
+                "damage_share": 0.5
+              },
+              "tradeoff": null,
+              "visual": "A small burst of frost, tar spatter or net fragments at the death.",
+              "effort": "small",
+              "extends": "death queue",
+              "works_with": null,
+              "card_numbers": "Kill in field -> slow spreads 1 tile",
+              "showpiece": false
+            },
+            {
+              "id": "snare.tide.5",
+              "tier": 5,
+              "name": "Riptide",
+              "line": "Every 10 s a wave rolls up the lane, dragging everyone back 1 tile.",
+              "rule": "Every 10 s a wave starts at the field and travels 3 tiles toward the entrance at 6 tiles/s. Every enemy it passes is Shoved back 1.0 tile (bosses 0.3; shared budget) and Slowed 50% for 2 s.",
+              "numbers": {
+                "every": 10,
+                "length": 3,
+                "push": 1.0,
+                "push_boss": 0.3,
+                "slow": 0.5,
+                "slow_time": 2
+              },
+              "tradeoff": null,
+              "visual": "A wave rolls up the road: tar flood, sweeping net, caltrop sweep, whipping wire, nitrogen fog wall, a stasis rewind ripple.",
+              "effort": "medium",
+              "extends": "moving segment along path, Shoved budget",
+              "works_with": null,
+              "card_numbers": "Every 10 s: 3 tiles of lane pushed back 1",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "Glacier Heart",
+          "picks": "Brittle 5",
+          "picture": "A support ring in the middle of eight guns: the whole bend is exposed, neighbours fire faster, bosses crawl, and every gun within 2.5 tiles slows what it hits."
+        },
+        {
+          "name": "Shatterstorm",
+          "picks": "Frost 3 + Brittle 2",
+          "picture": "A tiny, furious field that freezes every 6 s; frozen enemies take x2 x1.2 and burst into each other."
+        },
+        {
+          "name": "The Riptide",
+          "picks": "Tide 5",
+          "picture": "Sits inside a cluster, throws its field two bends away, gathers the head of each wave into a knot and rolls it back into the guns."
+        }
+      ],
+      "balance_notes": "Frost kills crowds itself, Brittle makes other towers kill, Tide buys time and reach. Brittle is the obvious 'every cluster wants one' path, so its later tiers lean on neighbours and give little to a lone Snare; Frost is the better pick for a Snare standing alone at a bend. Rapid Pulse and Wide Field multiply if both are taken (range x1.02, three pulses at 0.4 damage), shown in real numbers. Good mixes: Frost 3 + Brittle 2, Tide 2 + Frost 3 (a thrown field that freezes far away), Brittle 3 + Tide 2."
+    },
+    {
+      "id": "marksman",
+      "name": "Marksman",
+      "code_id": "lance",
+      "role_colour": "#3DFFC8",
+      "starts": "Bronze",
+      "forms": [
+        "Ballista",
+        "Arbalest Tower",
+        "Sharpshooter",
+        "Sniper Nest",
+        "Rail Lance"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Build (Ballista)",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Long-range pierce. Its abilities work on the line: its length, its shape, what happens along it and who it is aimed at. No ability adds shots per second.",
+      "paths": [
+        {
+          "id": "marksman.lance",
+          "slot": "A",
+          "name": "Lance",
+          "identity": "The line itself: longer, split, growing, aimed through the most enemies.",
+          "icon_hint": "line with a fork",
+          "colour_hint": "#3DFFC8",
+          "tiers": [
+            {
+              "id": "marksman.lance.1",
+              "tier": 1,
+              "name": "Horizon",
+              "line": "Shots never stop: they fly on to the edge of the map.",
+              "rule": "The beam continues past its range to the board edge (grid walk along the ray). Range still decides what it can aim at. Its crowd falloff counts each lane crossing separately (8 per crossing).",
+              "numbers": {
+                "falloff_per_crossing": 8
+              },
+              "tradeoff": null,
+              "visual": "The shot leaves the screen; a longer arm or barrel.",
+              "effort": "medium",
+              "extends": "DDA grid walk instead of t.tiles loop",
+              "works_with": null,
+              "card_numbers": "Beam {range} -> to the map edge",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.lance.2",
+              "tier": 2,
+              "name": "Trident",
+              "line": "At the first enemy it hits, the shot splits into three.",
+              "rule": "At the first enemy hit the beam splits: the centre goes on, two prongs leave at +-20 degrees to the same end length, 60% damage. Each enemy is hit once per shot.",
+              "numbers": {
+                "prongs": 2,
+                "angle": 20,
+                "damage": 0.6
+              },
+              "tradeoff": null,
+              "visual": "A forked bolt, a quarrel bursting in three, flechettes, sabot petals, a prism splitting the beam.",
+              "effort": "medium",
+              "extends": "three line tests from the split point",
+              "works_with": null,
+              "card_numbers": "Lines per shot 1 -> 3",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.lance.3",
+              "tier": 3,
+              "name": "Momentum",
+              "line": "Each enemy the shot kills makes it 15% stronger for the rest of the way.",
+              "rule": "Hits are applied in order along each line; every kill adds +15% damage to the hits after it on that line, up to +300%, applied after falloff.",
+              "numbers": {
+                "per_kill": 0.15,
+                "max": 3.0
+              },
+              "tradeoff": null,
+              "visual": "The beam is drawn thicker and brighter in steps after each kill.",
+              "effort": "small",
+              "extends": "sort hits by 'along', apply in order",
+              "works_with": null,
+              "card_numbers": "Up to {4*dmg} at the end of a line",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.lance.4",
+              "tier": 4,
+              "name": "Line Up",
+              "line": "Aims along whichever line will hit the most enemies.",
+              "rule": "Before firing it tests the line through each of up to 8 candidates from its targeting mode and fires along the one crossing the most enemies (a boss counts as 5); ties go to the mode's favourite.",
+              "numbers": {
+                "candidates": 8,
+                "boss_weight": 5
+              },
+              "tradeoff": null,
+              "visual": "A faint mint aiming line flickers along the chosen line just before the shot; a spotting glass on the tower.",
+              "effort": "medium",
+              "extends": "8 line counts per shot (candE)",
+              "works_with": null,
+              "card_numbers": "Aims through the densest of 8 lines",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.lance.5",
+              "tier": 5,
+              "name": "Starburst",
+              "line": "The shot splits into five, and each one bounces once off the map edge.",
+              "rule": "Trident makes 5 lines (+-15 and +-30 degrees) at 75%. Every line that reaches the board edge reflects once and flies on to the edge again. At most 10 line segments per shot.",
+              "numbers": {
+                "prongs": 4,
+                "damage": 0.75,
+                "reflections": 1,
+                "max_segments": 10
+              },
+              "tradeoff": null,
+              "visual": "A mint starburst that ricochets across the whole board.",
+              "effort": "medium",
+              "extends": "line tests + reflection at the board edge",
+              "works_with": null,
+              "card_numbers": "Lines per shot 3 -> 10",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "marksman.executioner",
+          "slot": "B",
+          "name": "Executioner",
+          "identity": "Boss killer: slow, enormous hits that push big enemies back.",
+          "icon_hint": "closing reticle",
+          "colour_hint": "#94FFE1",
+          "tiers": [
+            {
+              "id": "marksman.executioner.1",
+              "tier": 1,
+              "name": "Heavy Draw",
+              "line": "Half the shots, each 2.6x as strong and 60% wider.",
+              "rule": "Fire rate x0.5, damage x2.6, beam width x1.6; the beam lingers 0.4 s.",
+              "numbers": {
+                "rate_mul": 0.5,
+                "damage_mul": 2.6,
+                "width_mul": 1.6
+              },
+              "tradeoff": "Fire rate x0.5.",
+              "visual": "A bigger bolt, a heavy winch, a long capacitor glow; a thick lingering beam; shake 0.1.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Rate {rate} -> {0.5*rate}/s; Dmg {dmg} -> {2.6*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.executioner.2",
+              "tier": 2,
+              "name": "Heartseeker",
+              "line": "Always aims at the biggest enemy in range and tears off 2% of its health.",
+              "rule": "Target priority: boss, then large enemy (r >= 0.2), then its targeting mode. The main target takes +2% of its max health (shield first) on top. The targeting control shows 'Big first' while it applies.",
+              "numbers": {
+                "max_hp_share": 0.02
+              },
+              "tradeoff": "Overrides the targeting mode while a big enemy is in range.",
+              "visual": "A reticle locks onto the big enemy before the shot; a large crack spark and a % number.",
+              "effort": "small",
+              "extends": "custom score in targets(), extra term in fireLance",
+              "works_with": null,
+              "card_numbers": "+2% of target's max health",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.executioner.3",
+              "tier": 3,
+              "name": "Pin Down",
+              "line": "Hits shove big enemies and bosses back along the lane.",
+              "rule": "Large enemies hit are Shoved 0.35 tiles, bosses 0.2 (shared budget), at most once per 1.5 s per enemy from Pin Down.",
+              "numbers": {
+                "push_large": 0.35,
+                "push_boss": 0.2,
+                "cooldown": 1.5
+              },
+              "tradeoff": null,
+              "visual": "The enemy jolts and slides back with a dust trail; bolts stay stuck in the boss sprite for a second.",
+              "effort": "small",
+              "extends": "Shoved budget",
+              "works_with": null,
+              "card_numbers": "Bosses pushed 0.2 per hit",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.executioner.4",
+              "tier": 4,
+              "name": "Needle Point",
+              "line": "Its shots ignore armour, and the first enemy hit always crits.",
+              "rule": "Every hit ignores armour; the first enemy on the line is a guaranteed crit.",
+              "numbers": {
+                "ignores_armour": true,
+                "first_hit_crit": true
+              },
+              "tradeoff": null,
+              "visual": "A hair-bright core inside the beam; a large crit number on the first enemy.",
+              "effort": "small",
+              "extends": "F_PIERCE + forced crit",
+              "works_with": null,
+              "card_numbers": "First hit {dmg} -> {critMul*dmg}",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.executioner.5",
+              "tier": 5,
+              "name": "Kill Shot",
+              "line": "With a boss in range it charges 3 s, then hits it for 10x + 6% health.",
+              "rule": "While a boss is in range its normal shots pause and it charges for 3 s, then fires a Kill Shot at the boss: x10 damage, guaranteed crit, +6% of the boss's max health, Shove 0.4 (budget). Then it repeats. Without a boss it fires normally.",
+              "numbers": {
+                "charge": 3,
+                "damage_mul": 10,
+                "max_hp_share": 0.06,
+                "push": 0.4
+              },
+              "tradeoff": "Normal shots pause while it charges.",
+              "visual": "A mint-white reticle closes on the boss over 3 s; a screen-wide crack; shake 0.4.",
+              "effort": "small",
+              "extends": "charge timer on the tower",
+              "works_with": null,
+              "card_numbers": "Every 3 s on a boss: {10*dmg} + 6%",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "marksman.painter",
+          "slot": "C",
+          "name": "Painter",
+          "identity": "Support sniper: paints enemies for every tower, from anywhere on the map.",
+          "icon_hint": "dot with a brush stroke",
+          "colour_hint": "#2EBF96",
+          "tiers": [
+            {
+              "id": "marksman.painter.1",
+              "tier": 1,
+              "name": "Paint",
+              "line": "Everything the shot hits is Exposed: +15% damage from all for 4 s.",
+              "rule": "Enemies hit are Exposed +15% for 4 s (shared Exposed: strongest wins, cap 50%).",
+              "numbers": {
+                "exposed": 0.15,
+                "duration": 4
+              },
+              "tradeoff": null,
+              "visual": "A mint ribbon, signal lamp, laser dot or holo reticle; a thin mint rim on painted enemies.",
+              "effort": "small",
+              "extends": "Exposed status",
+              "works_with": "Every other tower",
+              "card_numbers": "Painted enemies take +15%",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.painter.2",
+              "tier": 2,
+              "name": "Long Watch",
+              "line": "Can shoot anywhere on the map; the shot ends 1.5 tiles past its target.",
+              "rule": "Its targeting range is the whole board. The beam ends 1.5 tiles past the target (with Horizon it goes on to the edge).",
+              "numbers": {
+                "beam_past_target": 1.5
+              },
+              "tradeoff": "Loses the long tail behind the target unless it has Horizon.",
+              "visual": "A tall mast or scope; the range ring is replaced by a small whole-map icon.",
+              "effort": "small",
+              "extends": "computeTiles with the board diagonal",
+              "works_with": "Horizon on the Lance path",
+              "card_numbers": "Range {range} -> whole map",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.painter.3",
+              "tier": 3,
+              "name": "Afterglow",
+              "line": "Shots leave a glowing line on the lane for 2 s that sets foes Burning.",
+              "rule": "The lane part of each beam stays as a scar for 2 s; enemies on it are Burning at 30% of the shot's damage per second (shared Burning). At most 4 scars per tower, 24 on the board; ticks 4 times a second.",
+              "numbers": {
+                "duration": 2,
+                "burn_share": 0.3,
+                "max_per_tower": 4
+              },
+              "tradeoff": null,
+              "visual": "A mint scorch line that fades; burning bolts stuck in the ground early, a molten glass line in the Future.",
+              "effort": "medium",
+              "extends": "line-zone list modelled on zones",
+              "works_with": null,
+              "card_numbers": "Scar burns {0.3*dmg}/s",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.painter.4",
+              "tier": 4,
+              "name": "Catalyst",
+              "line": "Hits set off poison and burning at once; frozen enemies take 2x.",
+              "rule": "Enemies hit that are Poisoned or Burning take their remaining poison and burn at once x1.5 (the statuses stay on); Frozen enemies hit take x2 from this shot.",
+              "numbers": {
+                "dot_burst_mul": 1.5,
+                "frozen_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "Green and white flashes along the beam where it crosses poisoned or burning enemies.",
+              "effort": "small",
+              "extends": "reads poison / burn / frozenUntil in fireLance",
+              "works_with": "Plague, Snare, Bombard Incendiary, Shooter Firestorm, its own Afterglow",
+              "card_numbers": "Burst = remaining poison+burn x1.5",
+              "showpiece": false
+            },
+            {
+              "id": "marksman.painter.5",
+              "tier": 5,
+              "name": "Sweep",
+              "line": "Each shot is swept 60 degrees across the lane; paint rises to +30%.",
+              "rule": "Each shot is held 0.5 s and swept 60 degrees from the target toward the enemies behind it (5 sub-beams, one fan on screen); each enemy is hit once. Paint becomes +30% for 6 s.",
+              "numbers": {
+                "sweep_deg": 60,
+                "sub_beams": 5,
+                "exposed": 0.3,
+                "duration": 6
+              },
+              "tradeoff": null,
+              "visual": "A lighthouse fan sweeping across the lane.",
+              "effort": "medium",
+              "extends": "5 sub-beams over 0.5 s sharing one shot mark",
+              "works_with": null,
+              "card_numbers": "Painted +15% -> +30%",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "The Meridian",
+          "picks": "Lance 5",
+          "picture": "Each shot splits into five beams that run to the edges and bounce back, swelling with every kill. Mint starbursts across the whole screen."
+        },
+        {
+          "name": "The Executioner",
+          "picks": "Executioner 5",
+          "picture": "Ignores the swarm while a boss is near: a closing reticle, a crack, 6% of its health gone, the boss shoved back."
+        },
+        {
+          "name": "The Painter",
+          "picks": "Painter 3 + Lance 2",
+          "picture": "Fires from anywhere through anything, with Horizon and Trident: a screen-long fan of painted, burning enemies for the rest of the board to kill."
+        }
+      ],
+      "balance_notes": "Lance is for dense waves, Executioner for bosses and armour, Painter for team play. Heavy Draw makes every other path hit harder per shot but halves the shot rate the Painter's coverage runs on. Long Watch plus Horizon is the named pair (shown as 'Works with' on both cards). Good mixes: Painter 2 + Lance 3, Executioner 2 + Lance 3 (heavy split beams), Executioner 3 + Painter 2."
+    },
+    {
+      "id": "rally",
+      "name": "Rally",
+      "code_id": "beacon",
+      "role_colour": "#E8F0FF",
+      "starts": "Bronze",
+      "forms": [
+        "War Drums",
+        "Bell Tower",
+        "Signal Tower",
+        "Radar Tower",
+        "Uplink Spire"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Build (War Drums)",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Boosts nearby towers. Number boosts never stack (strongest wins, as today); abilities of different kinds from different Rallies all apply. A Rally never becomes a gun of its own.",
+      "paths": [
+        {
+          "id": "rally.drums",
+          "slot": "A",
+          "name": "Drums",
+          "identity": "The beat: free volleys and shock rings on a rhythm.",
+          "icon_hint": "drum with rings",
+          "colour_hint": "#E8F0FF",
+          "tiers": [
+            {
+              "id": "rally.drums.1",
+              "tier": 1,
+              "name": "Volley Call",
+              "line": "Every 3 s, every tower it boosts fires one free extra shot at once.",
+              "rule": "A beat timer of 3 s divided by (1 + this Rally's rate boost). On the beat every boosted tower with a target fires once without touching its cooldown (no Echo roll).",
+              "numbers": {
+                "beat": 3.0
+              },
+              "tradeoff": null,
+              "visual": "A white ring leaves the Rally and every neighbour fires in the same frame; drum, bell, steam whistle, radar ping, crystal chime.",
+              "effort": "small",
+              "extends": "timer + list of boosted towers from recompute()",
+              "works_with": null,
+              "card_numbers": "+1 free shot per {3/(1+buffRate)} s",
+              "showpiece": false
+            },
+            {
+              "id": "rally.drums.2",
+              "tier": 2,
+              "name": "Shock Ring",
+              "line": "Each beat also sends out a ring that hits for half its towers' average.",
+              "rule": "On each beat: damage = 0.5 x the average per-shot damage (after boost) of the towers it boosts, to every enemy within its range + 0.5 tiles, with the usual crowd falloff.",
+              "numbers": {
+                "share_of_avg_hit": 0.5,
+                "extra_reach": 0.5
+              },
+              "tradeoff": null,
+              "visual": "A sharp white ring; a deep boom.",
+              "effort": "small",
+              "extends": "the Snare pulse code with another damage source",
+              "works_with": null,
+              "card_numbers": "Ring hits {0.5*avg_hit}",
+              "showpiece": false
+            },
+            {
+              "id": "rally.drums.3",
+              "tier": 3,
+              "name": "Crescendo",
+              "line": "While its towers keep firing, boost and beat climb to double over 8 s.",
+              "rule": "A ramp from 0 to 1 rising 1/8 per second while any boosted tower fired in the last second, falling 1/3 per second otherwise. Boost x(1 + ramp), rate part capped at +200% per tower; beat interval divided by (1 + ramp).",
+              "numbers": {
+                "ramp_time": 8,
+                "fall_per_s": 0.333
+              },
+              "tradeoff": "Weak at the start of each wave.",
+              "visual": "The beat speeds up audibly; the aura brightens; the panel shows a live 'x1.6' badge rather than moving numbers.",
+              "effort": "medium",
+              "extends": "dynamic boost fields (dynD, dynR) at 4 Hz",
+              "works_with": null,
+              "card_numbers": "Boost {buffDmg} -> up to {2*buffDmg}",
+              "showpiece": false
+            },
+            {
+              "id": "rally.drums.4",
+              "tier": 4,
+              "name": "Rout",
+              "line": "The shock ring shoves enemies back and slows them 30% for 1 s.",
+              "rule": "Shock Ring also Shoves non-boss enemies 0.15 tiles (shared budget) and Slows them 30% for 1 s.",
+              "numbers": {
+                "push": 0.15,
+                "slow": 0.3,
+                "slow_time": 1
+              },
+              "tradeoff": null,
+              "visual": "Dust kicked back with the ring; enemies stagger.",
+              "effort": "small",
+              "extends": "Shoved budget, slowE",
+              "works_with": null,
+              "card_numbers": "Ring: shove 0.15, slow 30%",
+              "showpiece": false
+            },
+            {
+              "id": "rally.drums.5",
+              "tier": 5,
+              "name": "Grand Volley",
+              "line": "Every 4th beat, every tower it boosts fires 5 free shots in 1 s.",
+              "rule": "Every 4th beat each boosted tower (the whole network with Relay) fires 5 free shots spread over 1 s, staggered per tower (at most 20 free shots per frame).",
+              "numbers": {
+                "every_beats": 4,
+                "shots": 5,
+                "spread": 1.0
+              },
+              "tradeoff": null,
+              "visual": "Every neighbour flashes white; a long drum roll, bell peal, siren, radar sweep or crystal choir.",
+              "effort": "small",
+              "extends": "beat counter",
+              "works_with": null,
+              "card_numbers": "Every 4th beat: 5 free shots each",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "rally.banner",
+          "slot": "B",
+          "name": "Banner",
+          "identity": "One hero: pours everything into a single tower and hunts bosses.",
+          "icon_hint": "pennant",
+          "colour_hint": "#F2F7FF",
+          "tiers": [
+            {
+              "id": "rally.banner.1",
+              "tier": 1,
+              "name": "Champion",
+              "line": "All its boost goes to one tower: three times as strong there.",
+              "rule": "It picks one champion in range (default: most damage dealt; the player can tap 'Make champion' in any boosted tower's panel). The champion gets boost x3; other towers get nothing from this Rally. Rate part capped at +200%.",
+              "numbers": {
+                "boost_mul": 3
+              },
+              "tradeoff": "The other towers in its range lose its boost.",
+              "visual": "A solid white tether to the champion; a pennant or crown on it; a white core in its shots; a fanfare when crowned.",
+              "effort": "small",
+              "extends": "champion id saved on the Rally",
+              "works_with": null,
+              "card_numbers": "Champion: +{buffDmg} -> +{3*buffDmg}",
+              "showpiece": false
+            },
+            {
+              "id": "rally.banner.2",
+              "tier": 2,
+              "name": "Mentor",
+              "line": "Older towers it boosts get +50% more boost for each age they lag.",
+              "rule": "For a boosted tower older than this Rally: boost x(1 + 0.5 x age gap). Applies to the champion too. Rate part capped at +200%.",
+              "numbers": {
+                "per_age_gap": 0.5
+              },
+              "tradeoff": "Nothing for towers of its own age or newer.",
+              "visual": "Small white chevrons, one per age, under the age badge of lifted towers.",
+              "effort": "small",
+              "extends": "tower age in recompute()",
+              "works_with": null,
+              "card_numbers": "Stone tower next to Future Rally: x3.5",
+              "showpiece": false
+            },
+            {
+              "id": "rally.banner.3",
+              "tier": 3,
+              "name": "Spotter",
+              "line": "Every 2 s marks the toughest enemy within 3 tiles: Exposed +30%.",
+              "rule": "Every 2 s it marks the enemy with the most health + shield within 3.0 tiles (bosses included) for 4 s: Exposed +30% (shared, strongest wins).",
+              "numbers": {
+                "every": 2,
+                "reach": 3.0,
+                "exposed": 0.3,
+                "duration": 4
+              },
+              "tradeoff": null,
+              "visual": "A white diamond reticle over the marked enemy and a dotted sight line; a lock click. Per form: banner, lantern, semaphore, dish, drone.",
+              "effort": "small",
+              "extends": "targets() in Strong mode every 2 s, Exposed",
+              "works_with": "Marksman and Bombard",
+              "card_numbers": "Toughest enemy takes +30%",
+              "showpiece": false
+            },
+            {
+              "id": "rally.banner.4",
+              "tier": 4,
+              "name": "Hold the Line",
+              "line": "While a boss is near, its boost doubles and the boss is marked.",
+              "rule": "Checked 4 times a second: while any boss is within its range + 2.5 tiles, boost x2 (rate part capped +200%) and Spotter marks that boss first.",
+              "numbers": {
+                "boost_mul": 2,
+                "extra_reach": 2.5
+              },
+              "tradeoff": "Does nothing between bosses.",
+              "visual": "The banner, lamp or beam flares bright; a war horn when it triggers.",
+              "effort": "medium",
+              "extends": "dynamic boost at 4 Hz",
+              "works_with": null,
+              "card_numbers": "Boss near: boost x2",
+              "showpiece": false
+            },
+            {
+              "id": "rally.banner.5",
+              "tier": 5,
+              "name": "Ascend",
+              "line": "Its champion fights one age ahead: double power and a white halo.",
+              "rule": "The champion gets one extra age power step (damage x2) on top of the boost; a Future champion gets x2 as 'Beyond'.",
+              "numbers": {
+                "power_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "The champion shimmers with a ghost of its next form (in the Future, a white halo).",
+              "effort": "medium",
+              "extends": "multiplier in computeStats; ghost overlay in the renderer",
+              "works_with": null,
+              "card_numbers": "Champion damage x2",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "rally.signal",
+          "slot": "C",
+          "name": "Signal",
+          "identity": "Reach and network: wider boosts, longer range, linked Rallies.",
+          "icon_hint": "antenna with waves",
+          "colour_hint": "#AEB4BF",
+          "tiers": [
+            {
+              "id": "rally.signal.1",
+              "tier": 1,
+              "name": "Broadcast",
+              "line": "Range x2, boost x0.6. Reaches a whole cluster from the back.",
+              "rule": "Range x2 (1.8 -> 3.6 tiles), boost x0.6.",
+              "numbers": {
+                "range_mul": 2,
+                "boost_mul": 0.6
+              },
+              "tradeoff": "Boost x0.6.",
+              "visual": "A taller mast or standard; a wide faint ring.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Range {range} -> {2*range}; boost x0.6",
+              "showpiece": false
+            },
+            {
+              "id": "rally.signal.2",
+              "tier": 2,
+              "name": "Lookout",
+              "line": "Towers it boosts see 0.8 tiles farther.",
+              "rule": "Boosted towers get +0.8 tiles of range, flat (strongest wins): a Snare goes 1.8 -> 2.6, a Marksman 5.0 -> 5.8.",
+              "numbers": {
+                "range_add": 0.8
+              },
+              "tradeoff": null,
+              "visual": "Boosted towers' range rings get a white outer band; a small lookout flag on them.",
+              "effort": "small",
+              "extends": "recompute() before computeTiles()",
+              "works_with": null,
+              "card_numbers": "Neighbours' range +0.8",
+              "showpiece": false
+            },
+            {
+              "id": "rally.signal.3",
+              "tier": 3,
+              "name": "Relay",
+              "line": "Links to Rallies within 3 tiles; their towers get the best boost.",
+              "rule": "Rallies within 3.0 tiles of a Relay Rally join its network (chaining through other Relays). Every tower boosted by any member gets the strongest boost in the network; the network shares one beat if any member has Volley Call.",
+              "numbers": {
+                "link": 3.0
+              },
+              "tradeoff": null,
+              "visual": "Thin white light lines between linked Rallies; a pulse runs along them on each beat.",
+              "effort": "medium",
+              "extends": "union-find over Rallies in recompute()",
+              "works_with": "Every other Rally, any path",
+              "card_numbers": "Network: {n_linked} Rallies",
+              "showpiece": false
+            },
+            {
+              "id": "rally.signal.4",
+              "tier": 4,
+              "name": "Combined Arms",
+              "line": "Towers it boosts borrow a trick from each family next to them.",
+              "rule": "For each family among the towers it boosts, every other boosted tower's hits gain: Snare - Slow 15% for 0.8 s; Plague - Poison 15% of the hit per second; Marksman - 25% of hits ignore armour; Bombard - Cracked 20%; Storm - Charged 2 s; Shooter - every 4th shot +1 target; Treasury next to it - kills Gilded +20%.",
+              "numbers": {
+                "slow": 0.15,
+                "poison_share": 0.15,
+                "armour_ignore_chance": 0.25,
+                "cracked": 0.2,
+                "charged": 2,
+                "gilded": 0.2
+              },
+              "tradeoff": "Wants a mixed cluster.",
+              "visual": "Boosted towers show tiny pips in the borrowed families' colours; their hits are tinted.",
+              "effort": "large",
+              "extends": "a flag per tower read in each fire function",
+              "works_with": "Every family (says which in the panel)",
+              "card_numbers": "Tricks: {families_in_range}",
+              "showpiece": false
+            },
+            {
+              "id": "rally.signal.5",
+              "tier": 5,
+              "name": "Call to Arms",
+              "line": "Every tower on the board gets half its boost, wherever it stands.",
+              "rule": "Towers outside its range (and network) get 0.5x its boost; strongest wins with every other boost. Towers in range get the full boost.",
+              "numbers": {
+                "board_share": 0.5
+              },
+              "tradeoff": null,
+              "visual": "On each change, a white thread flickers from every tower to the Rally; age badges glow briefly.",
+              "effort": "small",
+              "extends": "recompute() pass",
+              "works_with": null,
+              "card_numbers": "All {n_towers} towers: +{0.5*buffDmg}",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "The Conductor",
+          "picks": "Drums 2 + Signal 3",
+          "picture": "Cheap Rallies linked across the board share one beat: every 3 s twenty towers fire together and every Rally sends out a shock ring."
+        },
+        {
+          "name": "The Kingmaker",
+          "picks": "Banner 5",
+          "picture": "One champion, kept old on purpose: a Stone Age sling thrower tethered to a crystal spire, boosted x3 x3.5, fighting an age ahead."
+        },
+        {
+          "name": "Command Post",
+          "picks": "Signal 3 + Banner 2",
+          "picture": "A network of cheap Rallies carrying one strong boost across the board, with a mentor for the old towers."
+        }
+      ],
+      "balance_notes": "Drums makes the cluster act together, Banner makes one tower absurd, Signal spreads the boost wide. Champion is a real loss for a wide cluster and a big gain beside one Marksman or Bombard, so no path is best for every Rally. Good mixes: Drums 2 + Signal 3 (one beat over the whole network), Banner 2 + Drums 3 (a mentored champion that fires on every beat), Signal 3 + Banner 2."
+    },
+    {
+      "id": "plague",
+      "name": "Plague",
+      "code_id": "venom",
+      "role_colour": "#9BFF3D",
+      "starts": "Medieval",
+      "forms": [
+        "Alchemist's Cauldron",
+        "Chem Works",
+        "Toxin Sprayer",
+        "Nanite Hive"
+      ],
+      "picks": 4,
+      "pick_points": [
+        "Build (Cauldron)",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "What stays behind: pools, poison that lasts, sick enemies that carry it. Four picks, so each tier is about a quarter bigger than a five-pick tier.",
+      "paths": [
+        {
+          "id": "plague.carrier",
+          "slot": "A",
+          "name": "Carrier",
+          "identity": "The disease: sick enemies carry the poison into the swarm.",
+          "icon_hint": "dot with a haze ring",
+          "colour_hint": "#9BFF3D",
+          "tiers": [
+            {
+              "id": "plague.carrier.1",
+              "tier": 1,
+              "name": "Patient Zero",
+              "line": "The enemy it aims at becomes a carrier, poisoning everyone near it.",
+              "rule": "Every 2.5 s its current target is infected for 6 s: a cloud of radius 0.8 follows it and gives this tower's poison (full strength) to every enemy it touches, every 0.25 s. At most 3 carriers per tower, 24 on the board. Strong targeting makes the biggest enemy the carrier.",
+              "numbers": {
+                "every": 2.5,
+                "duration": 6,
+                "radius": 0.8,
+                "max_per_tower": 3
+              },
+              "tradeoff": null,
+              "visual": "The carrier glows sick green with a haze drifting behind it; a wet cough. Per form: brew splash, chemical dart, tagged spray, nanites riding it.",
+              "effort": "medium",
+              "extends": "carrier list, query() per carrier per 0.25 s, status only",
+              "works_with": null,
+              "card_numbers": "Up to 3 walking clouds",
+              "showpiece": false
+            },
+            {
+              "id": "plague.carrier.2",
+              "tier": 2,
+              "name": "Long Rot",
+              "line": "Poison clings: enemies stay poisoned 8 s after leaving, not 2.",
+              "rule": "This tower's poison lingers 8 s after the enemy leaves a pool or cloud (base 2 s).",
+              "numbers": {
+                "linger": 8
+              },
+              "tradeoff": null,
+              "visual": "Poisoned enemies keep dripping green; a green tail on bigger dots.",
+              "effort": "small",
+              "extends": "per-enemy linger from the source",
+              "works_with": "Bombard Incendiary and Marksman Catalyst (more poison to set off)",
+              "card_numbers": "Linger 2 s -> 8 s",
+              "showpiece": false
+            },
+            {
+              "id": "plague.carrier.3",
+              "tier": 3,
+              "name": "Delirium",
+              "line": "Poisoned enemies stumble back up the lane now and then.",
+              "rule": "Each second a non-boss enemy poisoned by this tower has a 15% chance to walk backwards for 0.6 s at its own speed (counts against the Shoved budget); 2 s before it can stumble again; off at the live cap.",
+              "numbers": {
+                "chance_per_s": 0.15,
+                "duration": 0.6,
+                "immunity": 2
+              },
+              "tradeoff": null,
+              "visual": "Single dots turn round and wobble; a delirious stream.",
+              "effort": "small",
+              "extends": "per-enemy timer in moveEnemies, Shoved budget",
+              "works_with": null,
+              "card_numbers": "15%/s: walk back 0.6 s",
+              "showpiece": false
+            },
+            {
+              "id": "plague.carrier.4",
+              "tier": 4,
+              "name": "Pandemic",
+              "line": "Carriers that die pass the disease on; 5 carriers with bigger clouds.",
+              "rule": "When a carrier dies, the nearest enemy within 2 tiles becomes a carrier for the time left + 3 s. Up to 5 carriers per tower; cloud radius 1.1.",
+              "numbers": {
+                "jump_range": 2,
+                "extra_time": 3,
+                "max_per_tower": 5,
+                "radius": 1.1
+              },
+              "tradeoff": null,
+              "visual": "The haze leaps from the corpse to the next host; the stream fills with green halos.",
+              "effort": "small",
+              "extends": "carrier list, death hook",
+              "works_with": null,
+              "card_numbers": "Carriers 3 -> 5; cloud 0.8 -> 1.1",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "plague.flood",
+          "slot": "B",
+          "name": "Flood",
+          "identity": "The ground: fewer, huge pools that crawl, grow and never dry.",
+          "icon_hint": "puddle",
+          "colour_hint": "#C8FF94",
+          "tiers": [
+            {
+              "id": "plague.flood.1",
+              "tier": 1,
+              "name": "Flood",
+              "line": "Throws 65% slower, but pools are twice as wide and last 3x longer.",
+              "rule": "Fire rate x0.35, pool radius x2, pool life x3, poison x1.25.",
+              "numbers": {
+                "rate_mul": 0.35,
+                "radius_mul": 2,
+                "life_mul": 3,
+                "poison_mul": 1.25
+              },
+              "tradeoff": "Fire rate x0.35.",
+              "visual": "A whole vat tipped over; a huge glug; a lake over a lane corner.",
+              "effort": "small",
+              "extends": "computeStats multipliers (fewer zones: a performance win)",
+              "works_with": null,
+              "card_numbers": "Pool {radius} -> {2*radius}; life {dur} -> {3*dur} s",
+              "showpiece": false
+            },
+            {
+              "id": "plague.flood.2",
+              "tier": 2,
+              "name": "Creeping Slick",
+              "line": "Pools crawl up the lane toward the oncoming swarm.",
+              "rule": "Its pools move toward the entrance along the lane at 0.35 tiles/s and merge when they meet.",
+              "numbers": {
+                "speed": 0.35
+              },
+              "tradeoff": null,
+              "visual": "Pools slide up the road leaving a wet sheen; a crawling silver-green carpet on the Hive.",
+              "effort": "small",
+              "extends": "zone keeps lane distance, path.at each step",
+              "works_with": null,
+              "card_numbers": "Pools crawl 0.35 tiles/s",
+              "showpiece": false
+            },
+            {
+              "id": "plague.flood.3",
+              "tier": 3,
+              "name": "Corpse Bloom",
+              "line": "Each enemy that dies in its pools makes the pool grow and last longer.",
+              "rule": "Every kill inside: +6% radius (up to 2.5x its starting radius) and +0.5 s life (up to 15 s).",
+              "numbers": {
+                "radius_per_kill": 0.06,
+                "radius_cap": 2.5,
+                "life_per_kill": 0.5,
+                "life_cap": 15
+              },
+              "tradeoff": null,
+              "visual": "The pool swells in pulses; small green blooms where enemies die.",
+              "effort": "small",
+              "extends": "pool remembered on the enemy at its last tick",
+              "works_with": null,
+              "card_numbers": "Pool grows with every kill",
+              "showpiece": false
+            },
+            {
+              "id": "plague.flood.4",
+              "tier": 4,
+              "name": "Bog",
+              "line": "Pools slow 35% and never dry up while an enemy stands in them.",
+              "rule": "Enemies in its pools are Slowed 35% (shared Slowed, bosses half). A pool with an enemy inside does not expire (life capped at 20 s). At the pool cap its pools are recycled last.",
+              "numbers": {
+                "slow": 0.35,
+                "life_cap": 20
+              },
+              "tradeoff": null,
+              "visual": "Darker, glossy swamp; reeds, sludge pipes or nanite mesh at the edge; enemies wade with small steps.",
+              "effort": "small",
+              "extends": "slowE in zoneStep, expiry check",
+              "works_with": null,
+              "card_numbers": "Pools: slow 35%, last while busy",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "plague.corrosion",
+          "slot": "C",
+          "name": "Corrosion",
+          "identity": "The melt: strips armour, grows on bosses, and wraps the tower in fog.",
+          "icon_hint": "dripping drop",
+          "colour_hint": "#74BF2E",
+          "tiers": [
+            {
+              "id": "plague.corrosion.1",
+              "tier": 1,
+              "name": "Acid Bath",
+              "line": "Poisoned enemies lose all armour and their shields stop recharging.",
+              "rule": "While poisoned by this tower an enemy is Cracked 100% (armour 0 for every tower, shields do not recharge); shields take x2 from its poison.",
+              "numbers": {
+                "cracked": 1.0,
+                "shield_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "A sizzling overlay on armoured enemies; shields flicker.",
+              "effort": "small",
+              "extends": "Cracked status",
+              "works_with": "Shooter and Marksman most of all",
+              "card_numbers": "Poisoned: armour 0",
+              "showpiece": false
+            },
+            {
+              "id": "plague.corrosion.2",
+              "tier": 2,
+              "name": "Build-up",
+              "line": "Poison grows the longer an enemy stays poisoned: up to 4x after 6 s.",
+              "rule": "Each second an enemy stays poisoned by this tower its poison rises by +50% of the base, to x4 after 6 s; it resets when the poison ends.",
+              "numbers": {
+                "per_second": 0.5,
+                "max_mul": 4
+              },
+              "tradeoff": null,
+              "visual": "The green on the enemy deepens to toxic white-green; a rising hiss on bosses.",
+              "effort": "small",
+              "extends": "one field (poisonAge) on the enemy",
+              "works_with": null,
+              "card_numbers": "Poison {dmg}/s -> up to {4*dmg}/s",
+              "showpiece": false
+            },
+            {
+              "id": "plague.corrosion.3",
+              "tier": 3,
+              "name": "Wither",
+              "line": "Poisoned enemies shrivel: max health drops to 60% (bosses 80%).",
+              "rule": "While poisoned by this tower max health shrinks 5% per second, down to 60% (bosses 80%); current health is clamped; Menders heal only to the shrunken maximum.",
+              "numbers": {
+                "per_second": 0.05,
+                "floor": 0.6,
+                "floor_boss": 0.8
+              },
+              "tradeoff": null,
+              "visual": "Withered enemies are drawn a little smaller and paler.",
+              "effort": "small",
+              "extends": "maxHp change on the poison tick",
+              "works_with": null,
+              "card_numbers": "Max health down to 60%",
+              "showpiece": false
+            },
+            {
+              "id": "plague.corrosion.4",
+              "tier": 4,
+              "name": "Miasma",
+              "line": "It also wraps itself in a permanent toxic cloud that never dries.",
+              "rule": "As well as throwing, it keeps a permanent cloud of radius 1.7 around itself (Pool track scales it) that poisons everything inside at 1.5x its poison per second. One per tower, outside the pool cap.",
+              "numbers": {
+                "radius": 1.7,
+                "poison_mul": 1.5
+              },
+              "tradeoff": null,
+              "visual": "A slowly turning green fog round the tower (one rotated sprite); a hex-cell haze on the Hive.",
+              "effort": "small",
+              "extends": "one never-expiring zone per tower",
+              "works_with": null,
+              "card_numbers": "Permanent cloud {1.7} tiles",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "Black Death",
+          "picks": "Carrier 4",
+          "picture": "Five walking clouds infect the stream; when a carrier falls, the disease jumps on. The lane behind the Hive is full of enemies falling over on their own."
+        },
+        {
+          "name": "The Swamp",
+          "picks": "Flood 4",
+          "picture": "A few huge lakes that crawl up the road, grow with every death and turn to bog; also the cheapest build on the pool cap."
+        },
+        {
+          "name": "The Fog",
+          "picks": "Corrosion 2 + Carrier 2",
+          "picture": "Armour gone and poison building on everything the carriers touch, for eight seconds after: every Shooter down the lane hits bare targets."
+        }
+      ],
+      "balance_notes": "Carrier spreads poison through the stream, Flood holds ground, Corrosion turns the Plague into a team and boss tool. Carrier and Corrosion multiply each other (carriers spread the status that Acid Bath and Build-up ride on), so Corrosion is the strong second path for either. Good mixes: Carrier 2 + Corrosion 2, Flood 2 + Carrier 2 (long-lived lakes plus carriers that keep the poison going), Corrosion 3 + Flood 1."
+    },
+    {
+      "id": "storm",
+      "name": "Storm",
+      "code_id": "tesla",
+      "role_colour": "#B38CFF",
+      "starts": "Industrial",
+      "forms": [
+        "Tesla Coil",
+        "Arc Projector",
+        "Storm Lattice"
+      ],
+      "picks": 3,
+      "pick_points": [
+        "Build (Tesla Coil)",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Chain lightning. Three picks, so each tier is about two-thirds bigger than a five-pick tier. 'Jump' is the one word for a hop in every text.",
+      "paths": [
+        {
+          "id": "storm.fork",
+          "slot": "A",
+          "name": "Fork",
+          "identity": "The tree: lightning splits and leaps across the board.",
+          "icon_hint": "branching bolt",
+          "colour_hint": "#B38CFF",
+          "tiers": [
+            {
+              "id": "storm.fork.1",
+              "tier": 1,
+              "name": "Fork",
+              "line": "Lightning branches: every jump splits in two.",
+              "rule": "The chain becomes a tree: each struck enemy jumps to the 2 nearest unhit enemies within jump range. Falloff per generation, not per hit. Hits per shot capped at 1 + 2 x chain (and 48).",
+              "numbers": {
+                "split": 2
+              },
+              "tradeoff": null,
+              "visual": "A real lightning tree, one batched path per shot; a louder crack.",
+              "effort": "medium",
+              "extends": "breadth-first queue in fireTesla, one query per struck enemy",
+              "works_with": null,
+              "card_numbers": "Hits per shot {1+chain} -> {1+2*chain}",
+              "showpiece": false
+            },
+            {
+              "id": "storm.fork.2",
+              "tier": 2,
+              "name": "Leaping Arc",
+              "line": "Jumps reach 3 tiles and cross to other lane rows; kills throw sparks.",
+              "rule": "Jump range 3.0 tiles (from 1.6); once per shot a jump prefers an enemy on another lane row; range +20%. Enemies killed by its lightning spark a 2-jump mini chain at 40% (at most 3 per shot, death queue).",
+              "numbers": {
+                "jump": 3.0,
+                "range_mul": 1.2,
+                "spark_jumps": 2,
+                "spark_damage": 0.4,
+                "max_sparks": 3
+              },
+              "tradeoff": null,
+              "visual": "Long arcs over the ground between lane rows; small violet starbursts on kills.",
+              "effort": "medium",
+              "extends": "per-tower jump distance, death queue",
+              "works_with": null,
+              "card_numbers": "Jump 1.6 -> 3.0 tiles",
+              "showpiece": false
+            },
+            {
+              "id": "storm.fork.3",
+              "tier": 3,
+              "name": "Storm Tree",
+              "line": "The first strike splits in three, every jump in two, with no falloff.",
+              "rule": "The first generation splits in 3, later ones in 2; damage falloff is switched off; at most 48 hits per shot.",
+              "numbers": {
+                "first_split": 3,
+                "falloff": 0,
+                "max_hits": 48
+              },
+              "tradeoff": null,
+              "visual": "A screen-filling violet tree.",
+              "effort": "medium",
+              "extends": "Fork queue settings",
+              "works_with": null,
+              "card_numbers": "No falloff; up to 48 hits",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "storm.thunder",
+          "slot": "B",
+          "name": "Thunder",
+          "identity": "The beat: giant slow strikes, bosses hammered, bolts from the sky.",
+          "icon_hint": "cloud with a bolt",
+          "colour_hint": "#D5C0FF",
+          "tiers": [
+            {
+              "id": "storm.thunder.1",
+              "tier": 1,
+              "name": "Thunderclap",
+              "line": "One giant strike every 2.5 s: 4x damage, +4 jumps, no falloff.",
+              "rule": "Fire rate x0.33, damage x4, chain +4, no falloff.",
+              "numbers": {
+                "rate_mul": 0.33,
+                "damage_mul": 4,
+                "chain_add": 4,
+                "falloff": 0
+              },
+              "tradeoff": "Fire rate x0.33.",
+              "visual": "The tower visibly charges (growing glow and hum), then a thick white-violet bolt; shake 0.25; a thunderclap.",
+              "effort": "small",
+              "extends": "computeStats + flag in fireTesla",
+              "works_with": null,
+              "card_numbers": "Rate {rate} -> {0.33*rate}; Dmg {dmg} -> {4*dmg}; jumps +4",
+              "showpiece": false
+            },
+            {
+              "id": "storm.thunder.2",
+              "tier": 2,
+              "name": "Rebound",
+              "line": "Spare jumps strike the main target again; each strike on it adds 10%.",
+              "rule": "Jumps that find no unhit enemy strike the first target again at 80%. Consecutive shots on the same main target: +10% per shot, up to +100%; resets on a new target.",
+              "numbers": {
+                "rebound_damage": 0.8,
+                "per_shot": 0.1,
+                "max": 1.0
+              },
+              "tradeoff": null,
+              "visual": "The bolt zig-zags between the target and the sky; it thickens and whitens as the stack grows.",
+              "effort": "small",
+              "extends": "chain loop fallback + two fields",
+              "works_with": null,
+              "card_numbers": "Lone target: {1+chain} strikes",
+              "showpiece": false
+            },
+            {
+              "id": "storm.thunder.3",
+              "tier": 3,
+              "name": "Thunderhead",
+              "line": "Every 5 s a bolt from the sky strikes the biggest crowd anywhere, 3x.",
+              "rule": "Every 5 s a full chain with all its abilities starts on the densest lane tile of the board, or on a boss when one is alive (alternating), at x3 damage, ignoring range (shared Skystrike rule).",
+              "numbers": {
+                "every": 5,
+                "damage_mul": 3
+              },
+              "tradeoff": null,
+              "visual": "A cloud shadow drifts over the target, then a vertical bolt from the top of the screen; the tower's crown flashes in sync.",
+              "effort": "medium",
+              "extends": "density map from bucket counts",
+              "works_with": null,
+              "card_numbers": "Every 5 s: {3*dmg} chain anywhere",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "storm.static",
+          "slot": "C",
+          "name": "Static",
+          "identity": "The hum: a constant arc that charges enemies for the whole team.",
+          "icon_hint": "zigzag in a circle",
+          "colour_hint": "#8669BF",
+          "tiers": [
+            {
+              "id": "storm.static.1",
+              "tier": 1,
+              "name": "Arc Welder",
+              "line": "Range x0.6, fire rate x4, damage x0.3; half of armour ignored.",
+              "rule": "Range x0.6, fire rate x4, damage x0.3, chain -1 (at least 2); its hits ignore half of armour.",
+              "numbers": {
+                "range_mul": 0.6,
+                "rate_mul": 4,
+                "damage_mul": 0.3,
+                "chain_add": -1,
+                "armour_ignore": 0.5
+              },
+              "tradeoff": "Range x0.6, damage per hit x0.3.",
+              "visual": "A sustained crackling arc flickering between enemies near the tower; one looping buzz per tower.",
+              "effort": "small",
+              "extends": "computeStats multipliers",
+              "works_with": null,
+              "card_numbers": "Rate {rate} -> {4*rate}; Range {range} -> {0.6*range}",
+              "showpiece": false
+            },
+            {
+              "id": "storm.static.2",
+              "tier": 2,
+              "name": "Static Charge",
+              "line": "Its hits Charge enemies: other towers' hits on them spark arcs.",
+              "rule": "Enemies it hits are Charged for 3 s (shared). When another tower hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for 30% of that hit (credited to this Storm), at most 10 arcs per second per Storm. Its lightning deals +40% to Slowed and x2 to Frozen enemies.",
+              "numbers": {
+                "duration": 3,
+                "arc_share": 0.3,
+                "arcs_per_s": 10,
+                "slowed_mul": 1.4,
+                "frozen_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "Charged enemies crackle with violet sparks; other towers' hits throw mini bolts.",
+              "effort": "medium",
+              "extends": "Charged status, token bucket per Storm",
+              "works_with": "Shooter (many hits), Marksman; Snare (slowed and frozen)",
+              "card_numbers": "Others' hits spark 30%",
+              "showpiece": false
+            },
+            {
+              "id": "storm.static.3",
+              "tier": 3,
+              "name": "Overload",
+              "line": "Four times a second, arcs strike every enemy in range at once.",
+              "rule": "On top of its normal shots, every 0.25 s an arc hits every enemy in range (at most 16) for 25% damage, each arc jumping once more.",
+              "numbers": {
+                "tick": 0.25,
+                "max_targets": 16,
+                "damage": 0.25,
+                "extra_jump": 1
+              },
+              "tradeoff": null,
+              "visual": "A permanent ring of arcs round the tower; the coil, electrodes or crystals blaze.",
+              "effort": "medium",
+              "extends": "inRange() + one query per target per tick",
+              "works_with": null,
+              "card_numbers": "Every 0.25 s: all in range for {0.25*dmg}",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "Hammer of the Sky",
+          "picks": "Thunder 3",
+          "picture": "Giant slow beats on the boss, spare jumps hammering it, and a sky bolt on the thickest knot every 5 s."
+        },
+        {
+          "name": "The Web",
+          "picks": "Fork 3",
+          "picture": "A screen-filling tree with no falloff that leaps between lane rows and throws sparks from every kill."
+        },
+        {
+          "name": "The Grid",
+          "picks": "Static 2 + Fork 1",
+          "picture": "A hum that never stops: everything nearby forked and Charged, and every bullet from the neighbouring guns sparks."
+        }
+      ],
+      "balance_notes": "Fork for dense crowds, Thunder for bosses and board-wide reach, Static for the team and armour. Thunderclap and Arc Welder multiply if both are taken (rate x1.32, damage x1.2, range x0.6, +3 jumps, no falloff), shown in real numbers. Good mixes: Fork 2 + Thunder 1 (giant trees), Thunder 2 + Static 1 (a Charged boss), Static 2 + Fork 1."
+    },
+    {
+      "id": "treasury",
+      "name": "Treasury",
+      "code_id": "mint",
+      "role_colour": "#FFD23F",
+      "starts": "Stone",
+      "forms": [
+        "Forager's Hut",
+        "Trading Post",
+        "Mint",
+        "Factory",
+        "Bank Tower",
+        "Matter Forge"
+      ],
+      "picks": 5,
+      "pick_points": [
+        "Bronze",
+        "Medieval",
+        "Industrial",
+        "Modern",
+        "Future"
+      ],
+      "summary": "Makes gold. Its abilities tie gold to the lane and the current wave rather than to the Treasury's own size, or turn gold into something else, so a Treasury cannot snowball.",
+      "paths": [
+        {
+          "id": "treasury.toll",
+          "slot": "A",
+          "name": "Toll",
+          "identity": "The lane pays: kills, bosses and gold dust near it pay more.",
+          "icon_hint": "coin on a road",
+          "colour_hint": "#FFD23F",
+          "tiers": [
+            {
+              "id": "treasury.toll.1",
+              "tier": 1,
+              "name": "Toll Booth",
+              "line": "Enemies killed within 2 tiles of it pay double gold.",
+              "rule": "Kills within 2.0 tiles pay x2 kill gold (strongest Toll Booth wins; Treasury kill-gold bonuses on one enemy cap at x4).",
+              "numbers": {
+                "radius": 2.0,
+                "gold_mul": 2
+              },
+              "tradeoff": "Wants a tile by the lane, where guns also want to be.",
+              "visual": "A dashed gold arc across the lane (toll gate, turnstile, barrier, scanner gate); kills in it burst into a few coins.",
+              "effort": "small",
+              "extends": "per-tile multiplier array read in kill()",
+              "works_with": null,
+              "card_numbers": "Kill gold in 2 tiles x2",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.toll.2",
+              "tier": 2,
+              "name": "Gold Dust",
+              "line": "Each payout dusts the nearest lane: enemies there slow 25%, pay +50%.",
+              "rule": "On every payout (the gold is still paid) a dust zone of radius 0.9 lies on the lane point nearest to it (within 3 tiles) for 4 s. Enemies in it are Slowed 25% and Gilded +50% for 3 s.",
+              "numbers": {
+                "radius": 0.9,
+                "duration": 4,
+                "slow": 0.25,
+                "gilded": 0.5
+              },
+              "tradeoff": null,
+              "visual": "A glittering gold patch on the road; gilded enemies sparkle gold over their ember colour.",
+              "effort": "medium",
+              "extends": "one zone per Treasury on the pool code",
+              "works_with": null,
+              "card_numbers": "Dust: slow 25%, +50% gold",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.toll.3",
+              "tier": 3,
+              "name": "Shakedown",
+              "line": "Big enemies and bosses near it drop gold as they lose health.",
+              "rule": "Enemies r >= 0.2 within 2.5 tiles pay 10% of their kill gold for each 10% of max health they lose there, up to +100%.",
+              "numbers": {
+                "radius": 2.5,
+                "max_extra": 1.0
+              },
+              "tradeoff": null,
+              "visual": "Coins spill from big enemies as they are hit (capped); a thin gold thread to the Treasury.",
+              "effort": "small",
+              "extends": "paid-fraction field, per-tile mask",
+              "works_with": null,
+              "card_numbers": "Boss pays up to x2",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.toll.4",
+              "tier": 4,
+              "name": "Lucky Strike",
+              "line": "One kill in 8 in its zone pays 4x and gilds the enemies around it.",
+              "rule": "1 in 8 kills inside its Toll zone pays the x4 cap, and sprays coins that Gild every enemy within 1 tile (+50%).",
+              "numbers": {
+                "chance": 0.125,
+                "gold_mul": 4,
+                "gild_radius": 1.0
+              },
+              "tradeoff": null,
+              "visual": "A coin fountain and a slot-machine chime; small screen sparkle.",
+              "effort": "small",
+              "extends": "kill() hook",
+              "works_with": null,
+              "card_numbers": "1 in 8 kills: x4",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.toll.5",
+              "tier": 5,
+              "name": "Golden Road",
+              "line": "Its dust becomes a permanent gold road 3 tiles long.",
+              "rule": "The Gold Dust zone becomes a permanent strip along the 3 tiles of lane nearest to it: Slowed 35%, Gilded +75%. Payouts no longer move it.",
+              "numbers": {
+                "length": 3,
+                "slow": 0.35,
+                "gilded": 0.75
+              },
+              "tradeoff": null,
+              "visual": "A glittering road in the age's material: gold-sand trail, bronze plates, gilded cobbles, brass rails, gold asphalt, a gold light strip.",
+              "effort": "medium",
+              "extends": "capsule zone along path",
+              "works_with": null,
+              "card_numbers": "Permanent: slow 35%, +75% gold",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "treasury.mercenaries",
+          "slot": "B",
+          "name": "Mercenaries",
+          "identity": "Gold that fights: payouts hire volleys that strike the swarm.",
+          "icon_hint": "coin with crossed blades",
+          "colour_hint": "#FFE695",
+          "tiers": [
+            {
+              "id": "treasury.mercenaries.1",
+              "tier": 1,
+              "name": "Mercenaries",
+              "line": "Half of each payout hires a volley that strikes the front of the swarm.",
+              "rule": "The converted share G becomes damage 2 x G x (health per gold this wave), split over 6 shots at the 6 enemies furthest along the lane anywhere. Armour applies; no crits. Pegged to the wave, so it never falls off or runs away.",
+              "numbers": {
+                "share": 0.5,
+                "ratio": 2,
+                "shots": 6
+              },
+              "tradeoff": "Half the payout gold.",
+              "visual": "Gold tracers from the Treasury: sling stones, arrows, bolts, musket smoke, rifle tracers, a swarm of small gold drones.",
+              "effort": "small",
+              "extends": "tracer + hurt() on payout",
+              "works_with": null,
+              "card_numbers": "Payout {income} -> {0.5*income} gold + volley",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.mercenaries.2",
+              "tier": 2,
+              "name": "Bounty Hunters",
+              "line": "Half the volley hunts the toughest enemies; its kills pay double.",
+              "rule": "3 of the volley's shots go to the 3 enemies with the most health + shield; enemies killed by the volley are Gilded x2 (within the x4 cap).",
+              "numbers": {
+                "hunted": 3,
+                "gold_mul": 2
+              },
+              "tradeoff": null,
+              "visual": "Gold reticles on the hunted targets.",
+              "effort": "small",
+              "extends": "targets() in Strong mode",
+              "works_with": null,
+              "card_numbers": "3 shots on the toughest",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.mercenaries.3",
+              "tier": 3,
+              "name": "Siege Crew",
+              "line": "Volley shots explode, hitting everything within half a tile.",
+              "rule": "Each volley shot blasts radius 0.5 at full shot damage, with crowd falloff.",
+              "numbers": {
+                "radius": 0.5
+              },
+              "tradeoff": null,
+              "visual": "Small gold bursts where the shots land.",
+              "effort": "small",
+              "extends": "query() per volley shot",
+              "works_with": null,
+              "card_numbers": "Volley shots blast 0.5",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.mercenaries.4",
+              "tier": 4,
+              "name": "Paymaster",
+              "line": "Each payout pays the troops: towers around it fire 20% faster.",
+              "rule": "Towers within 1.8 tiles get fire rate x1.2. Not a Rally boost: it multiplies with one; strongest Paymaster wins.",
+              "numbers": {
+                "reach": 1.8,
+                "rate_mul": 1.2
+              },
+              "tradeoff": null,
+              "visual": "Coins arc to each neighbour on every payout; neighbours flash gold.",
+              "effort": "small",
+              "extends": "recompute() pass",
+              "works_with": null,
+              "card_numbers": "Neighbours: rate x1.2",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.mercenaries.5",
+              "tier": 5,
+              "name": "Private Army",
+              "line": "The whole payout hires troops: triple the volley, no gold kept.",
+              "rule": "Mercenaries take the whole payout (no gold from the timer) at ratio 3: about 3x the volley damage of tier 1. Hired troops stand round the tower.",
+              "numbers": {
+                "share": 1.0,
+                "ratio": 3
+              },
+              "tradeoff": "No timer gold at all.",
+              "visual": "Hired slingers, archers, crossbowmen, riflemen and soldiers stand round it by age; in the Future gold drones orbit it.",
+              "effort": "small",
+              "extends": "converter share",
+              "works_with": null,
+              "card_numbers": "Volley x3; payout gold -> 0",
+              "showpiece": true
+            }
+          ]
+        },
+        {
+          "id": "treasury.patron",
+          "slot": "C",
+          "name": "Patron",
+          "identity": "The long game: cheaper ages, wave harvests, XP and Wonders.",
+          "icon_hint": "laurel",
+          "colour_hint": "#BF9E2F",
+          "tiers": [
+            {
+              "id": "treasury.patron.1",
+              "tier": 1,
+              "name": "Patron",
+              "line": "Age steps for the towers around it cost 25% less.",
+              "rule": "Towers within 1.8 tiles pay x0.75 for their age steps (not the Treasury itself). Strongest Patron wins; multiplies with Fire Sale.",
+              "numbers": {
+                "reach": 1.8,
+                "price_mul": 0.75
+              },
+              "tradeoff": "No effect unless you advance those neighbours.",
+              "visual": "A small gold laurel on each patronised tower; their Advance button shows the old price struck through; coins fly into the tower when it advances.",
+              "effort": "small",
+              "extends": "age-step price function",
+              "works_with": null,
+              "card_numbers": "Neighbours' age steps -25%",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.patron.2",
+              "tier": 2,
+              "name": "Harvest",
+              "line": "No timer: each cleared wave pays 6 payouts; an early call pays 1 more.",
+              "rule": "The timer stops. When a wave is cleared it pays 6 payouts; each early call of the next wave pays 1 payout at once.",
+              "numbers": {
+                "per_clear": 6,
+                "per_early_call": 1
+              },
+              "tradeoff": "Nothing while you wait.",
+              "visual": "The Treasury fills during the wave (baskets, amphorae, sacks, crates, vault counter, ingots) and bursts on clear: 'HARVEST +X'.",
+              "effort": "small",
+              "extends": "runDone() and callWave() hooks",
+              "works_with": null,
+              "card_numbers": "Per wave: about 4-5 -> 6 payouts (+1 per early call)",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.patron.3",
+              "tier": 3,
+              "name": "Tuition",
+              "line": "Half of each payout becomes XP instead, at double value.",
+              "rule": "The converted share G becomes XP = 2 x G x (XP per gold this wave), so perks come sooner.",
+              "numbers": {
+                "share": 0.5,
+                "ratio": 2
+              },
+              "tradeoff": "Half the payout gold.",
+              "visual": "Payouts float as teal '+XP'; a lamp, scroll or screen glows on the Treasury.",
+              "effort": "small",
+              "extends": "addXp()",
+              "works_with": null,
+              "card_numbers": "Payout {income} -> {0.5*income} gold + XP",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.patron.4",
+              "tier": 4,
+              "name": "Jackpot",
+              "line": "Most payouts are smaller, but one in ten pays eight times as much.",
+              "rule": "Each payout (gold and converted shares): 90% chance of x0.45, 10% chance of x8 (average x1.2).",
+              "numbers": {
+                "low": 0.45,
+                "high": 8,
+                "chance": 0.1
+              },
+              "tradeoff": "Spiky income.",
+              "visual": "A spinning token over the Treasury on each payout; a jackpot sprays coins with a small shake.",
+              "effort": "small",
+              "extends": "payout roll",
+              "works_with": null,
+              "card_numbers": "Average payout x1.2",
+              "showpiece": false
+            },
+            {
+              "id": "treasury.patron.5",
+              "tier": 5,
+              "name": "Wonder",
+              "line": "Stops paying gold to build a Wonder; each one gives a free epic perk.",
+              "rule": "All payout gold goes into Wonder progress 1:1. A Wonder costs 8x the wave gold of the wave it starts in; each next one on this Treasury costs 50% more. A finished Wonder grants an epic perk pick (queued like level-up perks).",
+              "numbers": {
+                "cost_wave_gold": 8,
+                "growth": 1.5
+              },
+              "tradeoff": "No timer gold.",
+              "visual": "Scaffolding grows on the tile as a ring fills: standing stone, ziggurat, cathedral spire, clock tower, skyscraper crown, alien arch. It stays drawn when finished.",
+              "effort": "medium",
+              "extends": "progress state + perk screen call",
+              "works_with": null,
+              "card_numbers": "Next Wonder: {8*wave_gold} gold of payouts",
+              "showpiece": true
+            }
+          ]
+        }
+      ],
+      "dream_builds": [
+        {
+          "name": "The Mercenary Company",
+          "picks": "Mercenaries 3 + Toll 2",
+          "picture": "At the bend: every payout a volley of exploding shots hunts the front and the toughest, in a toll zone dusted gold."
+        },
+        {
+          "name": "Wonder of the World",
+          "picks": "Patron 5",
+          "picture": "In the middle of the main battery: cheaper ages next to it, wave harvests, XP, and a Wonder rising every few waves for an epic perk."
+        },
+        {
+          "name": "The Gold Rush",
+          "picks": "Toll 5",
+          "picture": "A lane that turns to gold: double tolls, a permanent slowing gold road, bosses that pay double. Strong, and capped at x4 kill gold per enemy."
+        }
+      ],
+      "balance_notes": "Toll multiplies kill gold (fixed per wave), Mercenaries turns gold into damage, Patron turns it into ages, XP and perks. None of them grows with the Treasury's own size. Converters split each payout into equal shares (gold, Mercenaries, Tuition); Private Army and Wonder take the gold share. Good mixes: Mercenaries 3 + Toll 2, Patron 2 + Mercenaries 3, Toll 3 + Patron 2."
+    }
+  ]
+}

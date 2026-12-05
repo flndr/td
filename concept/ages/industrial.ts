@@ -1283,10 +1283,15 @@ function lampPost(g: G, x: number, y: number) {
 }
 
 function smokeTrail(g: G, x: number, y: number, rnd: () => number, len = 2.2, dir = 0.35, scale = 1) {
-  for (let k = 0; k < 18; k++) {
-    const t = k / 17;
-    const px = x + Math.cos(dir) * t * len + (rnd() - 0.5) * 0.2 * t, py = y + Math.sin(dir) * t * len + (rnd() - 0.5) * 0.25 * t;
-    smokePuff(g, px, py, (0.14 + t * 0.6) * scale, 0.42 * (1 - t * 0.75), mix('#6a6660', '#9aaaaa', t));
+  // billowing plume that meanders downwind and thins out
+  const n = 34;
+  for (let k = 0; k < n; k++) {
+    const t = k / (n - 1);
+    const wob = Math.sin(t * 7 + x) * 0.22 * t;
+    const px = x + Math.cos(dir) * t * len - Math.sin(dir) * wob + (rnd() - 0.5) * 0.25 * t;
+    const py = y + Math.sin(dir) * t * len + Math.cos(dir) * wob + (rnd() - 0.5) * 0.25 * t;
+    const r = (0.1 + t * 0.45) * scale * (0.7 + rnd() * 0.6);
+    smokePuff(g, px, py, r, 0.26 * (1 - t * 0.85) * (0.6 + rnd() * 0.6), mix('#5a5650', '#90a0a0', t));
   }
 }
 
@@ -1388,7 +1393,7 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   const wet: [number, number, number][] = [];
   for (const d of [2.0, 7.5, 14.0, 19.6, 25.0, 31.5, 36.5]) { path.at(d, (rnd() - 0.5) * 0.3, P); wet.push([P.x, P.y, 0.13 + rnd() * 0.08]); }
   wet.push([7.2, 4.65, 0.2], [2.55, 7.6, 0.18], [6.2, 10.7, 0.2], [9.5, 9.4, 0.16], [1.4, 3.6, 0.17]);
-  for (const [x, y, s] of wet) { puddleShape(g, x, y, s, Math.floor(x * 100 + y)); g.fillStyle = 'rgba(8,14,16,0.55)'; g.fill(); }
+  for (const [x, y, s] of wet) { puddleShape(g, x, y, s, Math.floor(x * 100 + y)); g.fillStyle = 'rgba(4,8,10,0.75)'; g.fill(); }
   // scenery
   sawRoof(g, 5.05, -0.2, 10.2, 1.22, 0.36);
   fence(g, [[5.0, 1.32], [10.1, 1.32]]);
@@ -1433,13 +1438,17 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   for (const [x, y, s] of wet) {
     const L = lampLight(x, y);
     g.save(); puddleShape(g, x, y, s, Math.floor(x * 100 + y)); g.clip();
-    // find the nearest lamp: its reflection is a soft streak pointing away from it
+    // the nearest lamp mirrored in the water, plus a cool sheen
     let best = LAMPS[0], bd = 1e9; for (const l of LAMPS) { const d = Math.hypot(l.x - x, l.y - y); if (d < bd) { bd = d; best = l; } }
-    const ax = x - best.x, ay = y - best.y, al = Math.hypot(ax, ay) || 1;
-    const gr = g.createLinearGradient(x - (ax / al) * s, y - (ay / al) * s, x + (ax / al) * s, y + (ay / al) * s);
-    gr.addColorStop(0, rgba(GAS, 0.75 * Math.min(1, L + 0.35))); gr.addColorStop(0.6, rgba(GAS, 0.18)); gr.addColorStop(1, rgba('#5a8a9a', 0.12));
-    g.fillStyle = gr; g.fillRect(x - s * 2, y - s * 2, s * 4, s * 4);
+    const ax = (best.x - x) / (bd || 1), ay = (best.y - y) / (bd || 1);
+    const rx = x + ax * s * 0.55, ry = y + ay * s * 0.35;
+    g.fillStyle = 'rgba(70,120,130,0.10)'; g.fillRect(x - s * 2, y - s * 2, s * 4, s * 4);
+    const rg = g.createRadialGradient(rx, ry, 0, rx, ry, s * 0.9);
+    const k = Math.min(1, L + 0.3);
+    rg.addColorStop(0, rgba('#f0fff0', 0.9 * k)); rg.addColorStop(0.2, rgba(GAS, 0.5 * k)); rg.addColorStop(1, rgba(GAS, 0));
+    g.fillStyle = rg; g.fillRect(x - s * 2, y - s * 2, s * 4, s * 4);
     g.restore();
+    puddleShape(g, x, y, s, Math.floor(x * 100 + y)); g.strokeStyle = rgba(GAS, 0.18 * k); g.lineWidth = 0.008; g.stroke();
   }
   g.restore();
   // factory skylights faintly lit from inside (cool, not warm)
@@ -1472,7 +1481,7 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
   // ===== 4. smoke and fog (under towers and swarm) =====
   const srnd = mulberry32(99);
   smokeTrail(g, 9.5, 2.1, srnd, 1.6, 0.9, 0.9);
-  smokeTrail(g, 0.5, 9.45, srnd, 1.8, 0.4, 0.9);
+  smokeTrail(g, 0.5, 9.45, srnd, 1.4, 0.75, 0.8);
   smokeTrail(g, 3.25, 13.95, srnd, 1.6, -0.9, 0.9);
   smokeTrail(g, 5.75, 13.95, srnd, 1.6, -0.6, 0.9);
   for (let i = 0; i < 16; i++) {

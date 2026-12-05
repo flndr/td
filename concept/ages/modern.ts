@@ -8,7 +8,7 @@ import { mulberry32, mix, rgba } from '../../src/sprites';
 import type { Path } from '../../src/types';
 
 type G = CanvasRenderingContext2D;
-const TAU = Math.PI * 2;
+export const TAU = Math.PI * 2;
 
 export type Role = 'shooter' | 'bombard' | 'snare' | 'treasury' | 'marksman' | 'rally' | 'plague' | 'storm';
 export const ROLES: Role[] = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
@@ -28,14 +28,14 @@ export const PLACEMENT: [Role, number, number][] = [
 ];
 
 // Light of the age: cool white lamps, never sodium orange.
-const LAMP = '#dfe9ff';
-const LAMP_HOT = '#f4f8ff';
+export const LAMP = '#dfe9ff';
+export const LAMP_HOT = '#f4f8ff';
 const SEARCH = '#cfe0ff';
-const WINDOW = '#bcd3ff';
+export const WINDOW = '#bcd3ff';
 
 // ------------------------------------------------------------------ helpers
 
-function rr(g: G, x: number, y: number, w: number, h: number, r: number) {
+export function rr(g: G, x: number, y: number, w: number, h: number, r: number) {
   r = Math.min(r, w / 2, h / 2);
   g.beginPath();
   g.moveTo(x + r, y);
@@ -45,8 +45,8 @@ function rr(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.arcTo(x, y, x + w, y, r);
   g.closePath();
 }
-function circ(g: G, x: number, y: number, r: number) { g.beginPath(); g.arc(x, y, r, 0, TAU); }
-function poly(g: G, n: number, r: number, rot = 0, x = 0, y = 0) {
+export function circ(g: G, x: number, y: number, r: number) { g.beginPath(); g.arc(x, y, r, 0, TAU); }
+export function poly(g: G, n: number, r: number, rot = 0, x = 0, y = 0) {
   g.beginPath();
   for (let i = 0; i < n; i++) {
     const a = rot + (i * TAU) / n;
@@ -54,7 +54,7 @@ function poly(g: G, n: number, r: number, rot = 0, x = 0, y = 0) {
   }
   g.closePath();
 }
-function blob(g: G, x: number, y: number, r: number, rnd: () => number, wob = 0.25, n = 14) {
+export function blob(g: G, x: number, y: number, r: number, rnd: () => number, wob = 0.25, n = 14) {
   const k: number[] = [];
   for (let i = 0; i < n; i++) k.push(1 - wob / 2 + rnd() * wob);
   g.beginPath();
@@ -73,22 +73,22 @@ function blob(g: G, x: number, y: number, r: number, rnd: () => number, wob = 0.
 }
 
 // px per tile of the current transform (for shadowBlur, which ignores transforms)
-function pxs(g: G): number { const m = g.getTransform(); return Math.hypot(m.a, m.b); }
+export function pxs(g: G): number { const m = g.getTransform(); return Math.hypot(m.a, m.b); }
 
-function lin(g: G, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
+export function lin(g: G, x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) {
   const gr = g.createLinearGradient(x0, y0, x1, y1);
   for (const [o, c] of stops) gr.addColorStop(o, c);
   return gr;
 }
-function rad(g: G, x: number, y: number, r0: number, r1: number, stops: [number, string][], x1 = x, y1 = y) {
+export function rad(g: G, x: number, y: number, r0: number, r1: number, stops: [number, string][], x1 = x, y1 = y) {
   const gr = g.createRadialGradient(x, y, r0, x1, y1, r1);
   for (const [o, c] of stops) gr.addColorStop(o, c);
   return gr;
 }
 
 // Solid object with volume: drop shadow, top-left lit gradient, bevel, optional coloured edge.
-interface SolidOpts { at?: [number, number]; top?: string; mid?: string; bot?: string; edge?: string; edgeW?: number; glow?: number; shadow?: number; ext?: number; bevel?: number }
-function solid(g: G, shape: () => void, o: SolidOpts = {}) {
+export interface SolidOpts { at?: [number, number]; top?: string; mid?: string; bot?: string; edge?: string; edgeW?: number; glow?: number; shadow?: number; ext?: number; bevel?: number }
+export function solid(g: G, shape: () => void, o: SolidOpts = {}) {
   const px = pxs(g);
   const ext = o.ext ?? 0.4;
   const sh = o.shadow ?? 0.06;
@@ -123,7 +123,7 @@ function solid(g: G, shape: () => void, o: SolidOpts = {}) {
 }
 
 // glowing dot (lamp, LED, lens)
-function led(g: G, x: number, y: number, r: number, col: string, halo = 4) {
+export function led(g: G, x: number, y: number, r: number, col: string, halo = 4) {
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.fillStyle = rad(g, x, y, 0, r * halo, [[0, rgba(col, 0.55)], [0.35, rgba(col, 0.18)], [1, rgba(col, 0)]]);
@@ -134,7 +134,7 @@ function led(g: G, x: number, y: number, r: number, col: string, halo = 4) {
 }
 
 // additive light pool
-function pool(g: G, x: number, y: number, r: number, col: string, a: number, sx = 1, sy = 1) {
+export function pool(g: G, x: number, y: number, r: number, col: string, a: number, sx = 1, sy = 1) {
   g.save();
   g.globalCompositeOperation = 'lighter';
   g.translate(x, y); g.scale(sx, sy);
@@ -143,7 +143,7 @@ function pool(g: G, x: number, y: number, r: number, col: string, a: number, sx 
   g.restore();
 }
 
-function glowLine(g: G, col: string, w: number, blur: number, core = true) {
+export function glowLine(g: G, col: string, w: number, blur: number, core = true) {
   const px = pxs(g);
   g.save();
   g.shadowColor = col; g.shadowBlur = blur * px;
@@ -176,7 +176,7 @@ function noise(seed: number, n: number, density: number, light: number, dark: nu
   return c;
 }
 // fill the current path with speckle at device-pixel scale (k = device px per noise px)
-function fillNoise(g: G, seed: number, density: number, light: number, dark: number, k = 1) {
+export function fillNoise(g: G, seed: number, density: number, light: number, dark: number, k = 1) {
   const pat = g.createPattern(noise(seed, 128, density, light, dark), 'repeat')!;
   const px = pxs(g);
   pat.setTransform(new DOMMatrix([k / px, 0, 0, k / px, 0, 0]));
@@ -186,14 +186,14 @@ function fillNoise(g: G, seed: number, density: number, light: number, dark: num
 
 // ------------------------------------------------------------------ the lane
 
-function lanePath(g: G, P: Path, off = 0, from = 0, to = P.n - 1) {
+export function lanePath(g: G, P: Path, off = 0, from = 0, to = P.n - 1) {
   g.beginPath();
   for (let i = from; i <= to; i += 2) {
     const x = P.px[i] - P.ty[i] * off, y = P.py[i] + P.tx[i] * off;
     if (i === from) g.moveTo(x, y); else g.lineTo(x, y);
   }
 }
-function at(P: Path, d: number, off = 0) {
+export function at(P: Path, d: number, off = 0) {
   const o = { x: 0, y: 0, hx: 1, hy: 0 };
   P.at(d, off, o);
   return o;
@@ -219,7 +219,7 @@ function acUnit(g: G, x: number, y: number, w: number, h: number) {
   if (w > h) for (let k = 0; k < 4; k++) { const yy = -h / 2 + 0.02 + k * (h - 0.04) / 3; g.beginPath(); g.moveTo(w / 2 - 0.12, yy); g.lineTo(w / 2 - 0.03, yy); g.stroke(); }
   g.restore();
 }
-function vent(g: G, x: number, y: number, r: number) {
+export function vent(g: G, x: number, y: number, r: number) {
   solid(g, () => circ(g, x, y, r), { at: [x, y], top: '#59647c', mid: '#2b3242', bot: '#10131a', shadow: 0.03, ext: r, bevel: r * 0.25 });
   circ(g, x, y, r * 0.45); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill();
 }
@@ -348,7 +348,7 @@ function building(g: G, x: number, y: number, w: number, h: number, o: RoofOpts 
 // ------------------------------------------------------------------ vehicles, trees, street furniture
 
 const CAR_COLS = ['#2a3550', '#3a4152', '#1d3a44', '#4a5262', '#262a36', '#53607a', '#203048', '#5a6b80'];
-function car(g: G, x: number, y: number, ang: number, col: string, lights = 0, L = 0.46, W = 0.22) {
+export function car(g: G, x: number, y: number, ang: number, col: string, lights = 0, L = 0.46, W = 0.22) {
   g.save();
   g.translate(x, y); g.rotate(ang);
   if (lights > 0) {
@@ -400,7 +400,7 @@ function bus(g: G, x: number, y: number, ang: number) {
   g.restore();
   g.restore();
 }
-function tree(g: G, x: number, y: number, r: number, seed: number) {
+export function tree(g: G, x: number, y: number, r: number, seed: number) {
   const rnd = mulberry32(seed);
   // shadow
   g.save(); g.fillStyle = 'rgba(0,0,6,0.5)';
@@ -433,7 +433,7 @@ function lampPost(g: G, x: number, y: number, ang: number, glowing = true) {
   g.restore();
   if (glowing) led(g, ax, ay, 0.026, LAMP_HOT, 3.5);
 }
-function bench(g: G, x: number, y: number, ang: number) {
+export function bench(g: G, x: number, y: number, ang: number) {
   g.save(); g.translate(x, y); g.rotate(ang);
   solid(g, () => rr(g, -0.12, -0.035, 0.24, 0.07, 0.01), { top: '#4a4f5c', mid: '#2a2e38', bot: '#111318', shadow: 0.02, ext: 0.12, bevel: 0.006 });
   g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.005;
@@ -523,13 +523,13 @@ function bays(g: G, x0: number, y0: number, n: number, bw: number, bl: number, d
 
 // ------------------------------------------------------------------ the swarm
 
-type EType = 'mite' | 'spark' | 'drone' | 'brute' | 'splitter' | 'healer';
+export type EType = 'mite' | 'spark' | 'drone' | 'brute' | 'splitter' | 'healer';
 // tinted towards red-orange compared with the neon age
 const ECOL: Record<EType, string> = { mite: '#FF5A1C', spark: '#FF7A3C', drone: '#FFA030', brute: '#FF3030', splitter: '#FF4A70', healer: '#FFCF70' };
 const ER: Record<EType, number> = { mite: 0.13, spark: 0.085, drone: 0.12, brute: 0.24, splitter: 0.2, healer: 0.16 };
 export interface Enemy { t: EType; x: number; y: number; hx: number; hy: number; hp: number }
 
-function enemyHalo(g: G, e: Enemy, k = 1) {
+export function enemyHalo(g: G, e: Enemy, k = 1) {
   const col = ECOL[e.t];
   const r = ER[e.t];
   const hc = mix(col, '#c0102a', 0.35);
@@ -537,7 +537,7 @@ function enemyHalo(g: G, e: Enemy, k = 1) {
   g.fillStyle = rad(g, e.x, e.y, 0, HR, [[0, rgba(hc, 0.85)], [0.3, rgba(hc, 0.42)], [0.65, rgba(hc, 0.11)], [1, rgba(hc, 0)]]);
   circ(g, e.x, e.y, HR); g.fill();
 }
-function enemyBody(g: G, e: Enemy) {
+export function enemyBody(g: G, e: Enemy) {
   const col = ECOL[e.t];
   const r = ER[e.t];
   const hot = mix(col, '#ffffff', 0.55);
@@ -636,8 +636,8 @@ export function paintTower(role: Role, g: G, x: number, y: number, S: number, o:
   g.restore();
 }
 
-const STEEL = { top: '#5a6680', mid: '#283044', bot: '#0b0e16' };
-const DARKSTEEL = { top: '#3c465c', mid: '#1a2030', bot: '#07090e' };
+export const STEEL = { top: '#5a6680', mid: '#283044', bot: '#0b0e16' };
+export const DARKSTEEL = { top: '#3c465c', mid: '#1a2030', bot: '#07090e' };
 const CONCRETE = { top: '#4a505e', mid: '#2a2e38', bot: '#12141a' };
 
 function mgNest(g: G, a: number, col: string, fire: boolean) {
@@ -1527,7 +1527,7 @@ export function paintBoard(g: G, S = 78, o: BoardOpts = {}) {
   g.restore();
 }
 
-function makeSwarm(P: Path): Enemy[] {
+export function makeSwarm(P: Path): Enemy[] {
   const rnd = mulberry32(0x5a17);
   const out: Enemy[] = [];
   const add = (t: EType, d: number, off: number) => { const p = at(P, d, off); out.push({ t, x: p.x, y: p.y, hx: p.hx, hy: p.hy, hp: 1 }); };

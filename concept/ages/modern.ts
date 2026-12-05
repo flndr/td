@@ -525,8 +525,8 @@ function bays(g: G, x0: number, y0: number, n: number, bw: number, bl: number, d
 
 export type EType = 'mite' | 'spark' | 'drone' | 'brute' | 'splitter' | 'healer';
 // tinted towards red-orange compared with the neon age
-const ECOL: Record<EType, string> = { mite: '#FF5A1C', spark: '#FF7A3C', drone: '#FFA030', brute: '#FF3030', splitter: '#FF4A70', healer: '#FFCF70' };
-const ER: Record<EType, number> = { mite: 0.13, spark: 0.085, drone: 0.12, brute: 0.24, splitter: 0.2, healer: 0.16 };
+export const ECOL: Record<EType, string> = { mite: '#FF5A1C', spark: '#FF7A3C', drone: '#FFA030', brute: '#FF3030', splitter: '#FF4A70', healer: '#FFCF70' };
+export const ER: Record<EType, number> = { mite: 0.13, spark: 0.085, drone: 0.12, brute: 0.24, splitter: 0.2, healer: 0.16 };
 export interface Enemy { t: EType; x: number; y: number; hx: number; hy: number; hp: number }
 
 export function enemyHalo(g: G, e: Enemy, k = 1) {

@@ -1,13 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { Game } from '../src/game';
 import { ENEMIES, TOWERS, goldScale } from '../src/config';
-import { dummy, recorder, rich, run } from './helpers';
-
-export function givePerk(g: Game, id: string, n: number): void {
-  const x = g as unknown as { perks: Map<string, number>; recompute(): void };
-  x.perks.set(id, n);
-  x.recompute();
-}
+import { dummy, givePerk, recorder, rich, run } from './helpers';
 
 describe('towers', () => {
   test('Pulse: instant hits on one target, tracer, sound, recoil, head turns', () => {

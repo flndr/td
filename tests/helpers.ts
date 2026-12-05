@@ -63,3 +63,10 @@ export function run(g: Game, seconds: number): void {
   const n = Math.round(seconds * 60);
   for (let i = 0; i < n; i++) g.step(1 / 60);
 }
+
+/** Sets a perk's stack count directly and recomputes (tests only). */
+export function givePerk(g: Game, id: string, n: number): void {
+  const x = g as unknown as { perks: Map<string, number>; recompute(): void };
+  x.perks.set(id, n);
+  x.recompute();
+}

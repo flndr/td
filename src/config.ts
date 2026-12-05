@@ -13,7 +13,7 @@ export const WAYPOINTS: [number, number][] = [
   [1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3],
 ];
 
-export const START_GOLD = 220;
+export const START_GOLD = 260;
 export const START_LIVES = 20;
 export const SELL_REFUND = 0.7;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
@@ -75,7 +75,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   tesla: {
     name: 'Tesla', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 30, rate: 1.2, range: 2.3, chain: 4 },
+    base: { dmg: 36, rate: 1.2, range: 2.3, chain: 4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -85,7 +85,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   lance: {
     name: 'Lance', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 80, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 70, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],
@@ -95,7 +95,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   venom: {
     name: 'Venom', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 16, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 14, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.22, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],
@@ -172,7 +172,7 @@ export function hpScale(w: number): number {
   return Math.pow(1.1, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE));
 }
 export const HP_KNEE = 20;
-export const HP_LATE = 1.06;
+export const HP_LATE = 1.055;
 export function goldScale(w: number): number { return 1.4 * Math.pow(1.045, w - 1); }
 export function xpScale(w: number): number { return 1 + 0.01 * (w - 1); }
 export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
@@ -293,7 +293,7 @@ export const PERKS: PerkDef[] = [
   { id: 'boom', name: 'Chain Reaction', desc: 'Dying enemies explode for 8% of their health', rarity: 2, max: 3, apply: (m, n) => { m.boom = 0.08 * n; } },
   { id: 'execute', name: 'Culling', desc: 'Enemies below 6% health die instantly', rarity: 2, max: 5, apply: (m, n) => { m.execute = 0.06 * n; } },
   { id: 'echo', name: 'Echo', desc: '12% chance every shot fires twice', rarity: 2, max: 8, apply: (m, n) => { m.echo = 0.12 * n; } },
-  { id: 'interest', name: 'Interest', desc: 'Earn 3% of your gold each wave', rarity: 2, max: 5, apply: (m, n) => { m.interest = 0.03 * n; } },
+  { id: 'interest', name: 'Interest', desc: 'Each cleared wave pays 3% of your gold (capped)', rarity: 2, max: 5, apply: (m, n) => { m.interest = 0.03 * n; } },
   { id: 'cost', name: 'Fire Sale', desc: 'Everything costs 7% less', rarity: 2, max: 8, apply: (m, n) => { m.cost *= Math.pow(0.93, n); } },
   { id: 'lives', name: 'Reinforce', desc: '+5 lives right now', rarity: 1, instant: 'lives', apply: () => {} },
 ];

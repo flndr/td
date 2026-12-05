@@ -183,8 +183,11 @@ export function monoBot(type: TowerId, seed = 1, sensible = false): Bot {
       for (let guard = 0; guard < 50; guard++) {
         const levels = g.towers.reduce((a, t) => a + t.lv[0] + t.lv[1] + t.lv[2], 0);
         const mine = g.towers.filter((t) => t.type === type).length;
-        if ((mine === 0 || levels >= g.towers.length * 3) && g.gold >= g.cost(type)) { if (buildBest(g, type)) continue; }
-        if (mine === 0 && type !== 'pulse') break; // save for the first one
+        const wantNew = (mine === 0 || levels >= g.towers.length * 2) && spots(g, 0).length > 0;
+        if (wantNew) {
+          if (g.gold >= g.cost(type) && buildBest(g, type)) continue;
+          if (g.cost(type) < 4 * g.towers.reduce((m, t) => Math.max(m, g.upgradeQuote(t, 0, 1).cost), 0) || mine === 0) break; // save for it
+        }
         if (!upgradeCheapest(g, () => [0, 1, 2])) break;
       }
     },

@@ -167,13 +167,12 @@ export class Game implements GameApi {
       mode: 'first', s: emptyStats(), angle: -Math.PI / 2, cd: 0, charge: 1, recoil: 0, buffed: false,
       kills: 0, dealt: 0, born: this.time, tierAt: -1, tiles: new Int32Array(0), aim: null, bd: 0, br: 0,
     };
-    if (type === 'mint') t.cd = 0; // first payout after one full period (set in recompute)
     this.towers.push(t);
     this.grid[r * COLS + c] = t;
     this.owned[type]++;
     this.stats.byTower[type].built++;
     this.recompute();
-    if (type === 'mint') { t.cd = 1 / t.s.rate; t.charge = 0; }
+    if (type === 'mint') { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
     this.fx.towerEvent(t, 'place');
     return t;
   }
@@ -411,7 +410,8 @@ export class Game implements GameApi {
     if (run.cleared || run.left > 0 || run.i < run.def.spawns.length) return;
     run.cleared = true;
     const base = run.def.gold * this.mods.gold * CLEAR_BONUS;
-    const interest = Math.min(this.gold * this.mods.interest, Math.max(50, run.def.gold * this.mods.gold));
+    // Interest on gold held, capped at twice the wave's kill gold (at least 100) so hoarding cannot snowball.
+    const interest = Math.min(this.gold * this.mods.interest, Math.max(100, 2 * run.def.gold * this.mods.gold));
     const bonus = Math.round(base + interest);
     if (bonus > 0) {
       this.addGold(bonus);
@@ -1077,7 +1077,8 @@ export class Game implements GameApi {
   }
 }
 
-function tierOf(levels: number): number {
+/** Mk tier (0 = Mk I) for a tower whose three track levels add up to `levels`. */
+export function tierOf(levels: number): number {
   let n = 0;
   for (const a of TIER_AT) if (levels >= a) n++;
   return n;
@@ -1090,4 +1091,3 @@ function emptyStats(): TowerStats {
   };
 }
 
-export { tierOf };

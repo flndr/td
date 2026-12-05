@@ -16,6 +16,8 @@ const TIX: Record<TowerId, number> = { pulse: 0, nova: 1, cryo: 2, tesla: 3, lan
 const MAXT = 7; // tiers with distinct art (Mk I..VII)
 const GATE = '#FF9F43';
 const CORE_STEPS = 8;
+const TOWER_POOL = 1.15;
+const DASH_SEL = [0.22, 0.14], DASH_GUIDE = [0.12, 0.1], DASH_GHOST = [0.18, 0.12], NO_DASH: number[] = [];
 const FONT = "'Chakra Petch', system-ui, sans-serif";
 
 const FALLBACK_RANGE: Record<TowerId, number> = { pulse: 2.4, nova: 3, cryo: 1.8, tesla: 2.3, lance: 5, venom: 2.6, beacon: 1.8, mint: 0 };
@@ -94,12 +96,12 @@ export class Renderer implements RendererApi {
   private W = 360; private H = 504;
   private state: RenderState | null = null;
   private board: HTMLCanvasElement | null = null;
-  private boardKey = '';
+  private boardKey = 0;
   private bank: Bank;
   private iconBanks = new Map<number, Bank>();
   private pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 0 };
   // per-colour-index sprite caches
-  private cSoft: Sprite[] = []; private cHot: Sprite[] = []; private cPool: Sprite[] = []; private cStreak: HTMLCanvasElement[] = [];
+  private cSoft: Sprite[] = []; private cHot: Sprite[] = []; private cPool: Sprite[] = []; private cStreak: HTMLCanvasElement[] = []; private cTPool: Sprite[] = [];
   // text sprites
   private texts = new Map<string, TextSprite>();
   private slotStr: string[] = new Array(MAX_TEXTS).fill('');
@@ -108,6 +110,7 @@ export class Renderer implements RendererApi {
   private vignette: HTMLCanvasElement;
   private flash: HTMLCanvasElement;
   private coreCols: string[] = [];
+  private ghostT = { type: 'pulse' as TowerId, tier: 0, angle: -Math.PI / 2, recoil: 0, id: 0 };
 
   private fx: Fx;
 
@@ -138,7 +141,7 @@ export class Renderer implements RendererApi {
 
   setState(state: RenderState): void {
     this.state = state;
-    this.boardKey = '';
+    this.boardKey = 0;
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
@@ -155,15 +158,30 @@ export class Renderer implements RendererApi {
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
     this.bank = new Bank(this.S);
+    this.cTPool = [];
     this.texts.clear();
     this.slotSpr.fill(null); this.slotStr.fill('');
-    this.boardKey = '';
+    this.boardKey = 0;
   }
 
   // ---------- sprite lookups by fx colour index ----------
   private soft(ci: number): Sprite { return this.cSoft[ci] ??= glow(this.fx.colors[ci], 'soft'); }
   private hot(ci: number): Sprite { return this.cHot[ci] ??= glow(this.fx.colors[ci], 'hot'); }
   private pool(ci: number): Sprite { return this.cPool[ci] ??= glow(this.fx.colors[ci], 'pool'); }
+  // tower light pool baked at native pixel size (radius TOWER_POOL tiles) so it blits 1:1
+  private tpool(ci: number): Sprite {
+    let s = this.cTPool[ci];
+    if (!s) {
+      const col = this.fx.colors[ci];
+      s = bake(TOWER_POOL * 2, this.S, (g) => {
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, TOWER_POOL);
+        gr.addColorStop(0, rgba(col, 0.55)); gr.addColorStop(0.25, rgba(col, 0.32)); gr.addColorStop(0.55, rgba(col, 0.11)); gr.addColorStop(1, rgba(col, 0));
+        g.fillStyle = gr; g.fillRect(-TOWER_POOL, -TOWER_POOL, TOWER_POOL * 2, TOWER_POOL * 2);
+      });
+      this.cTPool[ci] = s;
+    }
+    return s;
+  }
   private streakOf(ci: number): HTMLCanvasElement { return this.cStreak[ci] ??= streak(this.fx.colors[ci]); }
 
   // ---------- frame ----------
@@ -179,7 +197,7 @@ export class Renderer implements RendererApi {
     ctx.globalCompositeOperation = 'source-over';
     if (!st) { ctx.fillStyle = '#05060c'; ctx.fillRect(0, 0, this.W, this.H); return; }
 
-    const key = this.W + 'x' + this.H + (low ? 'L' : 'H');
+    const key = this.W * 4 + this.H * 65536 + (low ? 1 : 2);
     if (key !== this.boardKey || !this.board) {
       this.board = buildBoard(st.path, this.W, this.H, this.S, low);
       this.boardKey = key;
@@ -222,7 +240,7 @@ export class Renderer implements RendererApi {
           if (tt > 0) k += tt * 0.9;
         }
         if (t.type === 'lance') k += t.charge * 0.2;
-        this.spr(this.pool(fx.color(t.def.color)), t.x, t.y, 1.25 + t.tier * 0.06, Math.min(1, k));
+        this.spr(this.tpool(fx.color(t.def.color)), t.x, t.y, TOWER_POOL, Math.min(1, k));
       }
     }
     for (let i = 0; i < MAX_LIGHTS; i++) {
@@ -348,7 +366,9 @@ export class Renderer implements RendererApi {
     const gx = this.state ? gateX(this.state.path) : 1.5;
     const ci = this.fx.color(GATE);
     const f = 0.7 + 0.2 * Math.sin(now * 3.1) + 0.1 * Math.sin(now * 11.3);
-    this.spr(this.pool(ci), gx, 0.05, 1.5, f * 0.9);
+    this.spr(this.pool(ci), gx, 0.3, 1.9, f);
+    this.spr(this.pool(ci), gx, 0.2, 1.0, f);
+    this.spr(this.soft(ci), gx, 0.15, 0.6, f * 0.6);
     this.spr(this.hot(ci), gx - 0.47, 0.1, 0.16, f);
     this.spr(this.hot(ci), gx + 0.47, 0.1, 0.16, f);
     // energy curtain
@@ -407,6 +427,7 @@ export class Renderer implements RendererApi {
       let a = big ? 0.5 : swarmA;
       if (e.type === 'healer') { const p = 0.5 + 0.5 * Math.sin(time * 4 + e.id); hr *= 1 + p * 0.5; a += p * 0.2; }
       if (e.boss) a = 0.7;
+      if (sp.combo) { this.spr(sp.combo, e.x, e.y, hr, 0.9); continue; }
       this.spr(sp.halo, e.x, e.y, hr, a);
     }
     ctx.globalAlpha = 0.7;
@@ -458,6 +479,7 @@ export class Renderer implements RendererApi {
       }
       const frozen = e.frozenUntil > time;
       const slowed = !frozen && e.slowUntil > time && e.slow > 0;
+      if (sp.combo && !frozen && !slowed && e.flash <= 0.05) continue; // already drawn in the additive pass
       if (rotd) {
         const c = Math.cos(ang) * S * k, s = Math.sin(ang) * S * k;
         ctx.setTransform(c, s, -s, c, ox + e.x * S, oy + e.y * S);
@@ -705,9 +727,9 @@ export class Renderer implements RendererApi {
           ctx.lineTo(t.x, t.y);
         }
       }
-      ctx.globalAlpha = 0.16;
+      ctx.globalAlpha = 0.3;
       ctx.strokeStyle = TOWER_COLOR.beacon;
-      ctx.lineWidth = 0.02;
+      ctx.lineWidth = 0.025;
       ctx.stroke();
       ctx.globalAlpha = 1;
       const hs = this.hot(fx.color(TOWER_COLOR.beacon));
@@ -721,7 +743,7 @@ export class Renderer implements RendererApi {
           const dx = t.x - b.x, dy = t.y - b.y;
           if (dx * dx + dy * dy > r2) continue;
           const f = (now * 0.8 + j * 0.37) % 1;
-          this.spr(hs, b.x + dx * f, b.y + dy * f, 0.06, Math.sin(f * Math.PI) * 0.9);
+          this.spr(hs, b.x + dx * f, b.y + dy * f, 0.09, Math.sin(f * Math.PI));
         }
       }
     }
@@ -1023,12 +1045,12 @@ export class Renderer implements RendererApi {
         ctx.strokeStyle = rgba(col, 0.25);
         ctx.lineWidth = 0.09;
         ctx.stroke();
-        ctx.setLineDash([0.22, 0.14]);
+        ctx.setLineDash(DASH_SEL);
         ctx.lineDashOffset = -now * 0.4;
         ctx.strokeStyle = rgba(col, 0.85);
         ctx.lineWidth = 0.03;
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(NO_DASH);
       }
       this.brackets(sel.c, sel.r, col, 0.9 + 0.1 * Math.sin(now * 5));
     }
@@ -1039,12 +1061,12 @@ export class Renderer implements RendererApi {
       // guide lines along the row and column
       ctx.strokeStyle = rgba(col, 0.35);
       ctx.lineWidth = 0.02;
-      ctx.setLineDash([0.12, 0.1]);
+      ctx.setLineDash(DASH_GUIDE);
       ctx.beginPath();
       ctx.moveTo(0, y); ctx.lineTo(gh.c, y); ctx.moveTo(gh.c + 1, y); ctx.lineTo(COLS, y);
       ctx.moveTo(x, 0); ctx.lineTo(x, gh.r); ctx.moveTo(x, gh.r + 1); ctx.lineTo(x, ROWS);
       ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.setLineDash(NO_DASH);
       ctx.fillStyle = rgba(col, gh.ok ? 0.12 : 0.22);
       ctx.fillRect(gh.c + 0.03, gh.r + 0.03, 0.94, 0.94);
       const range = baseRange(gh.type);
@@ -1055,13 +1077,14 @@ export class Renderer implements RendererApi {
         ctx.fill();
         ctx.strokeStyle = rgba(col, 0.7);
         ctx.lineWidth = 0.03;
-        ctx.setLineDash([0.18, 0.12]);
+        ctx.setLineDash(DASH_GHOST);
         ctx.lineDashOffset = -now * 0.4;
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(NO_DASH);
       }
       ctx.globalAlpha = gh.ok ? 0.7 : 0.4;
-      const fake = { type: gh.type, tier: 0, angle: -Math.PI / 2, recoil: 0, id: 0 };
+      const fake = this.ghostT;
+      fake.type = gh.type;
       this.rot(this.bank.towerBase(gh.type, 0), x, y, 0, 1, ox, oy);
       this.drawHead(fake, x, y, 1, now, ox, oy);
       ctx.setTransform(S, 0, 0, S, ox, oy);

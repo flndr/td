@@ -90,19 +90,19 @@ export function glow(color: string, kind: 'soft' | 'hot' | 'pool' | 'ring' = 'so
   const g = c.getContext('2d')!;
   const r = px / 2;
   if (kind === 'ring') {
+    // glowing ring of radius 1 (sprite half extent h > 1 leaves room for the glow)
+    const rr = r - 12;
     g.translate(r, r);
     g.shadowColor = color;
     g.shadowBlur = 10;
     g.strokeStyle = rgba(color, 0.9);
     g.lineWidth = 4;
-    g.beginPath(); g.arc(0, 0, r - 12, 0, TAU); g.stroke();
+    g.beginPath(); g.arc(0, 0, rr, 0, TAU); g.stroke();
     g.shadowBlur = 0;
     g.strokeStyle = 'rgba(255,255,255,0.8)';
     g.lineWidth = 1.5;
-    g.beginPath(); g.arc(0, 0, r - 12, 0, TAU); g.stroke();
-    s = { c, h: 1 + 12 / (r - 12) };
-    // h here = sprite half extent relative to ring radius 1
-    s.h = r / (r - 12);
+    g.beginPath(); g.arc(0, 0, rr, 0, TAU); g.stroke();
+    s = { c, h: r / rr };
   } else {
     const gr = g.createRadialGradient(r, r, 0, r, r, r);
     if (kind === 'hot') {
@@ -819,6 +819,7 @@ export interface EnemySprites {
   ice: Sprite;    // icy silhouette tint for slowed enemies
   r: number;      // radius the sprites were baked for
   extra?: Sprite; // boss inner layer
+  combo?: Sprite; // halo + body in one additive sprite (swarmling sparks: one draw instead of two)
 }
 
 function enemyShape(type: EnemyId, r: number): (g: G) => void {
@@ -918,14 +919,11 @@ export function enemySprites(type: EnemyId, S: number): EnemySprites {
       }
       case 'healer': {
         const hg = g.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r);
-        hg.addColorStop(0, '#FFF6C8'); hg.addColorStop(0.5, '#FFC93A'); hg.addColorStop(1, '#A85A00');
+        hg.addColorStop(0, '#FFFBEA'); hg.addColorStop(0.55, '#FFE6A8'); hg.addColorStop(1, '#D08A3A');
         shape(g); g.fillStyle = hg; g.fill();
-        shape(g); g.strokeStyle = '#FFE08A'; g.lineWidth = r * 0.1; g.stroke();
+        circle(g, 0, 0, r * 1.02); g.strokeStyle = '#FF9A3A'; g.lineWidth = r * 0.14; g.stroke();
         const k = r * 0.2, L = r * 0.62;
-        g.fillStyle = '#5a2400';
-        g.fillRect(-L - 0.008, -k - 0.008, L * 2 + 0.016, k * 2 + 0.016);
-        g.fillRect(-k - 0.008, -L - 0.008, k * 2 + 0.016, L * 2 + 0.016);
-        g.fillStyle = '#ffffff';
+        g.fillStyle = '#FF5A1A';
         g.fillRect(-L, -k, L * 2, k * 2);
         g.fillRect(-k, -L, k * 2, L * 2);
         break;
@@ -954,6 +952,16 @@ export function enemySprites(type: EnemyId, S: number): EnemySprites {
     g.fillStyle = fill; g.fill();
   });
   const res: EnemySprites = { halo, body, white: sil('#ffffff', 1), ice: sil('#9fe6ff', 0.85), r };
+  if (type === 'swarmling') {
+    res.combo = bake(HR * 2, S, (g) => {
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 0.85;
+      g.drawImage(halo.c, 0, 0, g.canvas.width, g.canvas.height);
+      g.restore();
+      g.drawImage(body.c, -body.h, -body.h, body.h * 2, body.h * 2);
+    });
+  }
   if (type === 'boss') {
     res.extra = bake(r * 1.6, S, (g, px) => {
       const rr = r * 0.55;

@@ -334,7 +334,7 @@ export function paintGround(g: G, v: View, x0: number, y0: number, wT: number, h
       const Rk = rd[i * 4] / 255;
       if (Rk > 0) {
         const lich = Math.max(0, (patch - 0.55) * 3) * (n3 > 0.5 ? 1 : 0.4);
-        const rr = 74 + n2 * 30 + lich * 18, rg = 82 + n2 * 30 + lich * 34, rb = 90 + n2 * 30 + lich * 10;
+        const rr = 96 + n2 * 40 + lich * 20, rg = 104 + n2 * 40 + lich * 36, rb = 112 + n2 * 40 + lich * 12;
         r += (rr - r) * Rk; gg += (rg - gg) * Rk; b += (rb - b) * Rk;
       }
       // roots: dark bark
@@ -553,6 +553,7 @@ function treeCrown(g: G, v: View, x: number, y: number, R: number, seed: number)
 const CAVE_ROCKS: [number, number, number][] = [
   [0.05, 0.05, 0.8], [0.6, -0.25, 0.6], [1.5, -0.3, 0.78], [2.4, -0.25, 0.6], [2.95, 0.15, 0.7], [0.2, 0.75, 0.5],
   [2.85, 0.8, 0.42], [-0.15, 1.3, 0.4], [3.4, -0.1, 0.5], [0.85, 0.05, 0.3], [2.15, 0.05, 0.3],
+  [0.3, 1.35, 0.42], [2.75, 1.3, 0.3], [3.4, 0.65, 0.38],
 ];
 
 function cave(g: G, v: View) {
@@ -812,70 +813,67 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
 // Rock Thrower: a log lever balanced on a forked stump, a boulder in its cradle, a boulder pile.
 function rockThrower(g: G, v: View, x: number, y: number, ang: number, fire: number) {
   const col = ROLE_COLOR.bombard;
+  void fire;
   setT(g, v, x, y);
-  // ring of packing stones around the fulcrum
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * TAU + 0.3;
-    stoneBody(g, v, Math.cos(a) * 0.17, Math.sin(a) * 0.17, 0.05, 400 + k, { moss: 0.2, shadow: 0.7 });
-  }
-  // boulder pile (ammunition) at the back-left
-  const pa = ang + Math.PI * 0.72;
-  for (let k = 0; k < 4; k++) {
-    const a = pa + (k - 1.5) * 0.45;
-    stoneBody(g, v, Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0.075 + (k % 2) * 0.02, 420 + k, { moss: 0.3, light: '#7c8892' });
-  }
+  // boulder pile (ammunition) behind the lever
+  const pa = ang + Math.PI * 0.75;
+  const pile: [number, number, number][] = [[0.3, 0, 0.09], [0.36, 0.5, 0.075], [0.34, -0.5, 0.07], [0.22, 0.25, 0.06]];
+  for (const [d, da, r] of pile) stoneBody(g, v, Math.cos(pa + da) * d, Math.sin(pa + da) * d, r, 420 + Math.round(r * 100), { moss: 0.3, light: '#7c8892' });
   setT(g, v, x, y, ang);
-  // lever: long log, throwing end towards the target (+x), short weighted end back
-  const L0 = -0.36, L1 = 0.42, lr = 0.055;
-  const lift = fire; // 0 = cocked, 1 = thrown
-  void lift;
-  shadowed(g, v, 0.05, 0.04, 0.07, 0.85, () => {
-    g.beginPath(); g.moveTo(L0, -lr); g.lineTo(L1, -lr * 0.85); g.lineTo(L1, lr * 0.85); g.lineTo(L0, lr); g.closePath();
+  // lever: a thick log, throwing end towards the target (+x)
+  const L0 = -0.4, L1 = 0.3, lr = 0.07;
+  const logShape = () => { g.beginPath(); g.moveTo(L0, -lr); g.lineTo(L1, -lr * 0.85); g.lineTo(L1, lr * 0.85); g.lineTo(L0, lr); g.closePath(); };
+  shadowed(g, v, 0.06, 0.05, 0.09, 0.9, () => {
+    logShape();
     const lg = g.createLinearGradient(0, -lr, 0, lr);
-    lg.addColorStop(0, '#6a5a46'); lg.addColorStop(0.5, '#3a2e22'); lg.addColorStop(1, '#120d09');
+    lg.addColorStop(0, '#7a684f'); lg.addColorStop(0.45, '#40321f'); lg.addColorStop(1, '#130d08');
     g.fillStyle = lg; g.fill();
   });
-  for (let k = 0; k < 6; k++) {
-    g.beginPath(); g.moveTo(L0 + 0.05 + k * 0.12, -lr * 0.5); g.lineTo(L0 + 0.13 + k * 0.12, -lr * 0.4);
-    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.008; g.stroke();
+  g.save(); logShape(); g.clip();
+  for (let k = 0; k < 9; k++) {
+    const yy = -lr + (k + 0.5) * (lr * 2 / 9);
+    g.beginPath(); g.moveTo(L0, yy); g.lineTo(L1, yy + 0.004);
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 0.005; g.stroke();
   }
-  // blue ochre bands painted on the log
-  for (const bx of [-0.2, 0.2, 0.28]) {
-    g.fillStyle = rgba(col, 0.85);
-    g.fillRect(bx, -lr * 0.95, 0.025, lr * 1.9);
-  }
-  // counterweight: net bundle of stones on the short end
-  g.save();
-  stoneBody(g, v, L0 - 0.02, 0, 0.1, 431, { moss: 0, light: '#68727a' });
+  g.restore();
+  // blue ochre bands
+  for (const bx of [-0.25, 0.14, 0.2]) { g.fillStyle = rgba(col, 0.9); g.fillRect(bx, -lr * 0.95, 0.022, lr * 1.9); }
+  // counterweight: a net full of stones on the short end
+  stoneBody(g, v, L0 - 0.02, 0, 0.11, 431, { moss: 0, light: '#68727a' });
   g.beginPath();
-  for (let k = -2; k <= 2; k++) { g.moveTo(L0 - 0.1, k * 0.04); g.lineTo(L0 + 0.08, k * 0.04 + 0.02); g.moveTo(L0 - 0.02 + k * 0.04, -0.1); g.lineTo(L0 - 0.02 + k * 0.04 + 0.01, 0.1); }
-  g.strokeStyle = 'rgba(190,170,130,0.45)'; g.lineWidth = 0.006; g.stroke();
-  g.restore();
-  // forked stump (fulcrum) with blue lashing
-  shadowed(g, v, 0.04, 0.03, 0.05, 0.8, () => { circle(g, -0.02, 0, 0.09); g.fillStyle = '#3c3024'; g.fill(); });
-  for (let k = 1; k < 4; k++) { circle(g, -0.02, 0, 0.09 * k / 4); g.strokeStyle = 'rgba(20,12,6,0.6)'; g.lineWidth = 0.006; g.stroke(); }
+  for (let k = -2; k <= 2; k++) { g.moveTo(L0 - 0.12, k * 0.045); g.lineTo(L0 + 0.09, k * 0.045 + 0.02); g.moveTo(L0 - 0.02 + k * 0.045, -0.11); g.lineTo(L0 - 0.02 + k * 0.045 + 0.01, 0.11); }
+  g.strokeStyle = 'rgba(200,180,140,0.5)'; g.lineWidth = 0.007; g.stroke();
+  // fulcrum: two forked posts either side of the log, lashed with blue cord
   for (const s of [-1, 1]) {
-    circle(g, -0.02, s * 0.085, 0.035); g.fillStyle = '#4c3e2e'; g.fill();
+    shadowed(g, v, 0.03, 0.03, 0.05, 0.85, () => { circle(g, -0.08, s * 0.12, 0.05); g.fillStyle = '#3c2e20'; g.fill(); });
+    for (let k = 1; k < 3; k++) { circle(g, -0.08, s * 0.12, 0.05 * k / 3); g.strokeStyle = 'rgba(15,8,4,0.6)'; g.lineWidth = 0.005; g.stroke(); }
+    circle(g, -0.095, s * 0.105, 0.02); g.fillStyle = 'rgba(160,140,110,0.5)'; g.fill();
   }
-  g.beginPath(); g.moveTo(-0.07, -0.07); g.lineTo(0.03, 0.07); g.moveTo(0.03, -0.07); g.lineTo(-0.07, 0.07);
-  g.strokeStyle = col; g.lineWidth = 0.016; g.stroke();
-  // cradle at the throwing end: woven hide cup holding the boulder
-  g.beginPath(); g.ellipse(L1, 0, 0.12, 0.13, 0, 0, TAU);
-  g.fillStyle = '#2a2018'; g.fill();
-  g.strokeStyle = '#8a7050'; g.lineWidth = 0.012; g.stroke();
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * TAU;
-    g.beginPath(); g.moveTo(L1 + Math.cos(a) * 0.08, Math.sin(a) * 0.08); g.lineTo(L1 + Math.cos(a) * 0.125, Math.sin(a) * 0.13);
-    g.strokeStyle = rgba(col, 0.7); g.lineWidth = 0.008; g.stroke();
+  g.beginPath(); g.moveTo(-0.08, -0.12); g.lineTo(-0.08, 0.12);
+  g.strokeStyle = '#2a1f14'; g.lineWidth = 0.03; g.stroke();
+  for (const dx of [-0.11, -0.05]) {
+    g.beginPath(); g.moveTo(-0.08 + dx * 0.2, -lr - 0.01); g.lineTo(-0.08 - dx * 0.2, lr + 0.01);
+    g.strokeStyle = col; g.lineWidth = 0.014; g.stroke();
   }
-  stoneBody(g, v, L1, 0, 0.1, 440, { moss: 0.25, light: '#8c98a2', dark: '#1a1f24' });
-  // a blue handprint on the boulder
+  // cradle at the throwing end: a hide cup with a big boulder in it
+  g.beginPath(); g.ellipse(L1 + 0.06, 0, 0.16, 0.16, 0, 0, TAU);
+  shadowed(g, v, 0.04, 0.03, 0.05, 0.8, () => { g.fillStyle = '#2a2018'; g.fill(); });
+  g.beginPath(); g.ellipse(L1 + 0.06, 0, 0.16, 0.16, 0, 0, TAU);
+  g.strokeStyle = '#8a7050'; g.lineWidth = 0.014; g.stroke();
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * TAU;
+    g.beginPath(); g.moveTo(L1 + 0.06 + Math.cos(a) * 0.12, Math.sin(a) * 0.12); g.lineTo(L1 + 0.06 + Math.cos(a) * 0.16, Math.sin(a) * 0.16);
+    g.strokeStyle = rgba(col, 0.8); g.lineWidth = 0.009; g.stroke();
+  }
+  stoneBody(g, v, L1 + 0.06, 0, 0.13, 440, { moss: 0.25, light: '#9aa6b0', dark: '#1a1f24' });
+  // blue handprint on the boulder
   g.save(); g.globalCompositeOperation = 'lighter';
-  glowDot(g, L1 - 0.01, -0.01, 0.07, col, 0.6, 0.2);
+  glowDot(g, L1 + 0.05, -0.01, 0.1, col, 0.7, 0.2);
   g.restore();
-  g.fillStyle = rgba(mix(col, '#ffffff', 0.3), 0.9);
-  circle(g, L1 - 0.01, 0, 0.025); g.fill();
-  for (let k = 0; k < 4; k++) { circle(g, L1 + 0.025, (k - 1.5) * 0.017, 0.008); g.fill(); }
+  g.fillStyle = rgba(mix(col, '#ffffff', 0.35), 0.95);
+  circle(g, L1 + 0.05, 0, 0.03); g.fill();
+  for (let k = 0; k < 4; k++) { circle(g, L1 + 0.09, (k - 1.5) * 0.02, 0.01); g.fill(); }
+  circle(g, L1 + 0.04, -0.045, 0.01); g.fill();
 }
 
 // Tar Pit: a black, glossy pool with bones at its rim; the gloss catches the moon in ice blue.

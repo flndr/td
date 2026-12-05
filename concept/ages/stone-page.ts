@@ -112,7 +112,7 @@ function boardScene(): HTMLCanvasElement {
   }
   // boss
   path.at(bossD, 0, pt);
-  paintBoss(g, v, pt.x, pt.y, { angle: Math.atan2(pt.hy, pt.hx), hp: 0.62, time: TIME, scale: 0.85 });
+  paintBoss(g, v, pt.x, pt.y, { angle: Math.atan2(pt.hy, pt.hx), hp: 0.62, time: TIME, scale: 1 });
   const boss = { x: pt.x, y: pt.y };
 
   // towers, each aimed at a nearby enemy

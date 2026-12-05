@@ -644,12 +644,12 @@ function foeShape(g: G, type: Foe, r: number) {
 }
 
 function drawFoeTrail(g: G, e: Enemy) {
-  // sooty smoke puffs streaming behind each ember
-  const n = e.type === 'runner' ? 5 : 3;
-  const step = e.type === 'runner' ? 0.13 : 0.1 + e.r * 0.3;
+  // sooty smoke puffs streaming behind each ember, widening and fading
+  const n = e.type === 'runner' ? 6 : 5;
+  const step = e.type === 'runner' ? 0.13 : 0.09 + e.r * 0.35;
   for (let k = 1; k <= n; k++) {
-    const x = e.x - e.hx * step * k, y = e.y - e.hy * step * k;
-    smokePuff(g, x, y, e.r * (0.9 + k * 0.35), 0.5 * (1 - k / (n + 1)), '#4a4440');
+    const x = e.x - e.hx * step * k + Math.sin(k * 2.1 + e.d) * 0.03, y = e.y - e.hy * step * k + Math.cos(k * 1.7 + e.d) * 0.03;
+    smokePuff(g, x, y, e.r * (0.8 + k * 0.32), 0.62 * (1 - k / (n + 1)), '#100c0b');
   }
 }
 function drawFoeHalo(g: G, e: Enemy) {
@@ -794,8 +794,8 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
     const rnd = mulberry32(77);
     for (let k = 0; k < 30; k++) {
       const t = k / 29;
-      const px = 0.62 - t * 2.9 + (rnd() - 0.5) * 0.12, py = t * t * 0.7 + Math.sin(t * 6) * 0.08 * t + (rnd() - 0.5) * 0.2 * t;
-      smokePuff(g, px, py, 0.1 + t * 0.42, (0.55 - t * 0.4) * (0.7 + rnd() * 0.5), mix('#7a6458', '#a8b6b6', t));
+      const px = 0.62 - t * 2.2 + (rnd() - 0.5) * 0.12, py = Math.pow(t, 0.8) * 1.0 + Math.sin(t * 6) * 0.08 * t + (rnd() - 0.5) * 0.2 * t;
+      smokePuff(g, px, py, 0.08 + t * 0.4, (0.5 - t * 0.38) * (0.7 + rnd() * 0.5), mix('#8a7062', '#a8b6b6', t));
     }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 6; k++) { const t = k / 5; smokePuff(g, 0.62 - t * 0.5, t * 0.03, 0.1 + t * 0.08, 0.16 * (1 - t), warm); }
@@ -1046,14 +1046,14 @@ function coalHeap(g: G, x: number, y: number, rx: number, ry: number, seed: numb
   const rnd = mulberry32(seed);
   dropShadow(g, () => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); }, 0.08, 0.8);
   const gr = g.createRadialGradient(x - rx * 0.3, y - ry * 0.3, 0, x, y, Math.max(rx, ry));
-  gr.addColorStop(0, '#3a3e40'); gr.addColorStop(1, '#0a0b0c');
+  gr.addColorStop(0, '#5a6062'); gr.addColorStop(1, '#141618');
   g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fillStyle = gr; g.fill();
   for (let i = 0; i < 160; i++) {
     const a = rnd() * TAU, f = Math.sqrt(rnd());
     const px = x + Math.cos(a) * rx * f, py = y + Math.sin(a) * ry * f, s = 0.015 + rnd() * 0.03;
     ngon(g, 5, s, rnd() * TAU, px, py);
-    g.fillStyle = mix('#2a2e30', '#000', rnd() * 0.7 + (f * 0.3)); g.fill();
-    if (rnd() < 0.4) { g.fillStyle = `rgba(200,220,220,${0.15 + (1 - f) * 0.25})`; g.fillRect(px - s * 0.4, py - s * 0.5, s * 0.5, s * 0.25); }
+    g.fillStyle = mix('#4a5052', '#000', rnd() * 0.6 + (f * 0.3)); g.fill();
+    if (rnd() < 0.55) { g.fillStyle = `rgba(210,230,230,${0.3 + (1 - f) * 0.4})`; g.fillRect(px - s * 0.4, py - s * 0.5, s * 0.6, s * 0.3); }
   }
 }
 
@@ -1567,14 +1567,14 @@ export function paintBoard(cv: HTMLCanvasElement, o: BoardOpts = {}) {
         const col = ROLE_COLOR.snare;
         const r2 = mulberry32(seed);
         g.save(); g.globalCompositeOperation = 'lighter';
-        for (let d = d0; d < d1; d += 0.09) {
-          path.at(d, (r2() - 0.5) * 0.5, P);
+        for (let d = d0; d < d1; d += 0.06) {
+          path.at(d, (r2() - 0.5) * 0.6, P);
           g.beginPath(); g.ellipse(P.x, P.y, 0.1, 0.07, r2() * TAU, 0, TAU);
-          g.strokeStyle = rgba(col, 0.35); g.lineWidth = 0.008; g.shadowColor = col; g.shadowBlur = 0.06 * S; g.stroke();
+          g.strokeStyle = rgba(col, 0.6); g.lineWidth = 0.01; g.shadowColor = col; g.shadowBlur = 0.08 * S; g.stroke();
         }
         g.restore();
         for (let d = d0; d < d1; d += 0.5) { path.at(d, -0.4, P); circ(g, P.x, P.y, 0.025); g.fillStyle = '#20282c'; g.fill(); path.at(d, 0.4, P); circ(g, P.x, P.y, 0.025); g.fill(); }
-        path.at((d0 + d1) / 2, 0, P); glowAt(g, P.x, P.y, 0.9, col, 0.18);
+        path.at((d0 + d1) / 2, 0, P); glowAt(g, P.x, P.y, 1.0, col, 0.3);
       };
       tangle(7.6, 9.4, 21);
       tangle(35.6, 37.6, 22);
@@ -1722,6 +1722,7 @@ export function paintBossPortrait(cv: HTMLCanvasElement, size = 320) {
   const path: Path = straightPath(-span / 2 - 0.5, span / 2 + 0.5);
   laneSurface(g, path, rnd);
   portraitLight(g, size, S, null, true);
+  void 0;
   g.setTransform(1, 0, 0, 1, 0, 0);
   paintBoss(g, size / 2 + 6, size / 2, 0, S, { hp: 0.66 });
   // a few embers escorting it

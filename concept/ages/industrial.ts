@@ -751,6 +751,11 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
   for (const xx of [-0.55, -0.15, 0.25, 0.6]) { g.beginPath(); g.moveTo(xx, -Wd); g.lineTo(xx, Wd); g.stroke(); }
   for (const xx of [-0.55, -0.15, 0.25, 0.6]) for (let k = -3; k <= 3; k++) { circ(g, xx + 0.025, k * 0.09, 0.011); g.fillStyle = rgba('#ff9a70', 0.6); g.fill(); }
   g.restore();
+  // glowing gun ports along both flanks
+  for (const xx of [-0.35, 0.05, 0.45]) for (const sd of [-1, 1]) {
+    g.save(); g.shadowColor = warm; g.shadowBlur = 0.1 * PX;
+    g.fillStyle = '#ffc080'; rrect(g, xx - 0.05, sd * (Wd - 0.035) - 0.012, 0.1, 0.024, 0.01); g.fill(); g.restore();
+  }
   // cowcatcher / ram at the front
   const ram = () => { g.beginPath(); g.moveTo(L - 0.05, -0.22); g.lineTo(L + 0.22, 0); g.lineTo(L - 0.05, 0.22); g.closePath(); };
   body(g, ram, { mat: ['#9a5444', '#3a1614', '#0a0304'], h: 0.04, ext: 0.2, cx: L + 0.05, bevel: 0.01 });
@@ -790,7 +795,7 @@ export function paintBoss(g: G, x: number, y: number, ang: number, S: number, o:
     for (let k = 0; k < 30; k++) {
       const t = k / 29;
       const px = 0.62 - t * 2.9 + (rnd() - 0.5) * 0.12, py = t * t * 0.7 + Math.sin(t * 6) * 0.08 * t + (rnd() - 0.5) * 0.2 * t;
-      smokePuff(g, px, py, 0.1 + t * 0.42, (0.5 - t * 0.38) * (0.7 + rnd() * 0.5), mix('#3a302a', '#8a9898', t));
+      smokePuff(g, px, py, 0.1 + t * 0.42, (0.55 - t * 0.4) * (0.7 + rnd() * 0.5), mix('#7a6458', '#a8b6b6', t));
     }
     g.save(); g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 6; k++) { const t = k / 5; smokePuff(g, 0.62 - t * 0.5, t * 0.03, 0.1 + t * 0.08, 0.16 * (1 - t), warm); }

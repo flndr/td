@@ -744,7 +744,7 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
   const col = ROLE_COLOR.shooter;
   setT(g, v, x, y);
   // flat rock slab
-  stoneBody(g, v, 0.02, 0.03, 0.4, 301, { moss: 0.35, light: '#6c7882', dark: '#14191e', flat: 0.88 });
+  stoneBody(g, v, 0.02, 0.03, 0.37, 301, { moss: 0.35, light: '#6c7882', dark: '#14191e', flat: 0.88 });
   // ammo pile
   const rnd = mulberry32(17);
   for (let k = 0; k < 7; k++) {
@@ -752,10 +752,10 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
     stoneBody(g, v, -0.2 + Math.cos(a) * d, 0.2 + Math.sin(a) * d, 0.04 + rnd() * 0.015, 310 + k, { moss: 0, light: '#9aa4ac', shadow: 0.7 });
   }
   // the hunter, facing the target
-  setT(g, v, x, y, ang);
+  setT(g, v, x, y, ang, 1.35);
   // cyan whirl: motion trail of the sling around the raised hand
-  const hx = 0.02, hy = 0.12; // throwing hand over the right shoulder
-  const R = 0.26;
+  const hx = 0.02, hy = 0.1; // throwing hand over the right shoulder
+  const R = 0.22;
   const spin = time * 9;
   g.save();
   g.globalCompositeOperation = 'lighter';
@@ -763,8 +763,8 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
     const f = k / 18;
     const a = spin - f * 4.2;
     g.beginPath(); g.arc(hx, hy, R, a - 0.25, a);
-    g.strokeStyle = rgba(col, 0.55 * (1 - f) * (1 - f));
-    g.lineWidth = 0.035 * (1 - f * 0.6);
+    g.strokeStyle = rgba(col, 0.85 * (1 - f) * (1 - f));
+    g.lineWidth = 0.04 * (1 - f * 0.6);
     g.stroke();
   }
   g.restore();
@@ -802,7 +802,7 @@ function slinger(g: G, v: View, x: number, y: number, ang: number, time: number)
   circle(g, 0.01, 0, 0.075); g.fillStyle = hg; g.fill();
   circle(g, 0.01, 0, 0.075); g.strokeStyle = 'rgba(180,220,230,0.25)'; g.lineWidth = 0.008; g.stroke();
   // glowing stone in the pouch
-  setT(g, v, x, y, ang);
+  setT(g, v, x, y, ang, 1.35);
   g.save(); g.globalCompositeOperation = 'lighter';
   glowDot(g, px, py, 0.1, col, 1, 0.95);
   g.restore();
@@ -1062,9 +1062,9 @@ export function paintEmber(g: G, v: View, x: number, y: number, kind: EmberKind,
     const gr = g.createRadialGradient(r * 0.2, -r * 0.2, 0, 0, 0, r * 1.2);
     gr.addColorStop(0, mix(col, '#000', 0.45)); gr.addColorStop(1, '#140504');
     body(); g.fillStyle = gr; g.fill();
-    g.save(); g.shadowColor = col; g.shadowBlur = 0.08 * v.S; body(); g.strokeStyle = col; g.lineWidth = r * 0.22; g.stroke(); g.restore();
+    g.save(); g.shadowColor = col; g.shadowBlur = 0.06 * v.S; body(); g.strokeStyle = col; g.lineWidth = r * 0.12; g.stroke(); g.restore();
     body(); g.strokeStyle = hot; g.lineWidth = r * 0.05; g.stroke();
-    const cg = g.createRadialGradient(r * 0.2, 0, 0, r * 0.2, 0, r * 0.5);
+    const cg = g.createRadialGradient(r * 0.45, 0, 0, r * 0.45, 0, r * 0.4);
     cg.addColorStop(0, '#fff0d0'); cg.addColorStop(0.4, hot); cg.addColorStop(1, rgba(col, 0));
     g.fillStyle = cg; g.fillRect(-r * 0.3, -r * 0.5, r, r);
     for (const s of [-1, 1]) {

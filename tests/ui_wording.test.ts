@@ -17,6 +17,9 @@ describe('permanent upgrades in the machine game', () => {
     expect(metaEffect('dmg', 1, true)).toContain('machine damage');
     expect(metaEffect('heirloom', 1)).toContain('age steps');
     expect(metaEffect('heirloom', 1, true)).toContain('machine levels');
+    // XP: what it does for the player in the machine game (levels sooner, each an item pick); the tower game's line stays
+    expect(metaEffect('xp', 1, true)).toMatch(/levels come sooner.*item pick/);
+    expect(metaEffect('xp', 1)).toBe('x1.08 XP');
   });
   test('Salvage and Overdrive are renamed for the player there; ids and the tower game\'s names stay', () => {
     const byId = (id: string) => metaDefs.find((d) => d.id === id)!;

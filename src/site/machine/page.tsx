@@ -5,13 +5,14 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { ItemDef, MachineSheet, MasteryId, SheetSection } from '../../mastery/contract';
-import { ITEMS } from '../../mastery/data/items';
+import { ITEMS, ITEM_RULES } from '../../mastery/data/items';
 import { MASTERY_RULES, PRESET_BUILDS } from '../../mastery/data/rules';
 import { LaneGlyph } from '../../mastery/glyphs';
 import { TREE, itemSlots, lanesOf, levelCap, maxLanes, machineName, pointsAt, pointsSpent, overdriveAt } from '../../mastery/model';
 import { changedOnly, diffSheets, type Tone } from '../../mastery/sheet';
 import { SiteNav } from '../shared/nav';
 import { BoardMachine, Layers, preloadFrames } from './art';
+import { Phones } from './phones';
 import {
   FRAMES, LANE_IDS, SITE_ROOT, ageCaps, defaultState, focusOf, gold, itemsByRarity, laneOrdered, makeHash, mountPair, overdriveExample,
   parseHash, pointFacts, presetBuild, priceCurve, range, shownPresets, slotSteps, toggleMount, type PageState,
@@ -258,7 +259,12 @@ function SheetSec({ presets, id, live, onPick }: { presets: typeof PRESET_BUILDS
       <div class="s-wrap">
         <span class="s-kick">A real machine</span>
         <h2 id="mc-sheet" class="s-h2">Its character sheet</h2>
-        <p class="s-lead">Every machine has one: what it does, in the game's own numbers. Pick one of the design's example machines.</p>
+        <p class="s-lead">Every machine has one: what it does, in the game's own numbers. In the game, every node of the tree also shows what it would change on the sheet before you buy it.</p>
+        <Phones label="The character sheet and a node window in the game" shots={[
+          { file: 'machines-screen-sheet.webp', caption: 'The sheet in the game' },
+          { file: 'machines-screen-node.webp', caption: 'A node: its change before you buy it' },
+        ]} />
+        <p class="mc-sub">Here, pick one of the design's example machines:</p>
         <div class="mc-tabs" role="tablist" aria-label="Example machines">
           {presets.map((x) => {
             const r = laneOrdered(lanesOf(presetBuild(x)));
@@ -360,6 +366,12 @@ function Items({ live, preset }: { live: Live | null; preset: typeof PRESET_BUIL
         <span class="s-kick">Items</span>
         <h2 id="mc-items" class="s-h2">Fitted to one machine</h2>
         <p class="s-lead">Items picked up during a run are fitted to one machine and work for it alone. The slots open with its level. Tap an item to see what it would change on <b>{preset.name}</b>.</p>
+        <Phones row label="Picking and fitting an item in the game" shots={[
+          { file: 'machines-screen-item-pick.webp', caption: 'A level-up: pick one of three' },
+          { file: 'machines-screen-fit-now.webp', caption: 'Fit it now, or keep it in the stash' },
+          { file: 'machines-screen-fit-target.webp', caption: 'Each machine shows its before and after' },
+        ]} />
+        <p class="mc-sub">Fitting is free. Taking an item off stops the machine's weapons for {ITEM_RULES.unfitPause} seconds{ITEM_RULES.stackOnOneMachine ? '' : '; a machine carries one of each'}.</p>
         <ol class="mc-slots" aria-label={`Item slots by level; ${preset.name} at level ${b.level} has ${itemSlots(b.level)}`}>
           {steps.map((s) => <li key={s.level} class={b.level >= s.level ? 'on' : ''}><b>{s.slots}</b><span>from level {s.level}</span></li>)}
         </ol>

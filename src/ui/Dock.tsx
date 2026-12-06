@@ -6,7 +6,7 @@ import { fmt, towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, move, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, menu, move, over as gameOver, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
 import * as M from './machines/store';
@@ -166,7 +166,9 @@ function MachineDock() {
   }, []);
   return (
     <footer class="dock mdock">
-      <MachineTray hint={waveHint()} />
+      {/* The wave hint speaks only to the bare board: while a sheet, the fit mode, a move, a machine's panel or
+          page, the age banner, the pause menu or the result card is up, it would sit on (or under) what the player is reading, so it waits. */}
+      <MachineTray hint={bar || M.sheet.value || M.sel.value || M.page.value || M.ageBanner.value || menu.value || gameOver.value ? null : waveHint()} />
       <div ref={over} class={'dock-over' + (M.sel.value || bar ? ' with-panel' : '')}>
         {!M.sheet.value && <Flash />}
         {move.value ? <MachineMoveBar /> : M.fit.value ? <FitBar /> : <MachinePanel />}

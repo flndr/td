@@ -172,17 +172,42 @@
 .item > span:last-child { font-size: 14px; line-height: 1.4; color: var(--s-muted); }
 
 /* lab */
-.lab-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-@media (min-width: 900px) { .lab-in { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: 48px; } }
-.lab-pic { margin: 0; justify-self: center; width: min(100%, 340px); }
-.lab-pic img { width: 100%; height: auto; border-radius: 16px; border: 1.5px solid var(--s-shard); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); background: #0e1420; }
+.lab-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+@media (min-width: 900px) { .lab-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 48px; } }
 
-/* gameplay pictures (machine game, when they exist) */
-.gal-strip { list-style: none; margin: 24px auto 0; display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; scroll-padding-inline: calc(var(--s-sal) + 16px); }
-.gal-strip li { flex: 0 0 auto; scroll-snap-align: start; }
-.gal-strip figure { margin: 0; width: min-content; min-width: min(240px, 70vw); }
-.gal-strip img { height: min(110vw, 460px); width: auto; max-width: 86vw; object-fit: cover; border-radius: 12px; border: 1px solid var(--s-hair2); background: var(--s-ground2); }
-.gal-strip figcaption { margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--s-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+/* screenshots: a tap opens them large (Viewer) */
+.pic { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; cursor: zoom-in; touch-action: manipulation; border-radius: 12px; }
+.pic img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--s-hair2); background: #0e1420; }
+.pic:active img { opacity: 0.85; }
+.screens { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 560px; }
+.screens figure { margin: 0; }
+.screens figcaption, .gal-strip figcaption {
+  margin-top: 6px; font-size: 12px; line-height: 1.4; color: var(--s-muted2);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;
+}
+@media (min-width: 720px) { .screens { gap: 16px; } .screens figcaption, .gal-strip figcaption { font-size: 13px; } }
+.lab-in .screens { margin-top: 14px; justify-self: center; width: 100%; }
+
+/* gameplay pictures: tall phone views and wide close-ups in one strip */
+.gal-strip { list-style: none; margin: 22px auto 0; display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; scroll-padding-inline: calc(var(--s-sal) + 16px); overscroll-behavior-x: contain; scrollbar-width: thin; }
+.gal-strip li { flex: none; scroll-snap-align: start; }
+.gal-strip figure { margin: 0; }
+.gal-strip li.tall { width: min(46vw, 210px); }
+.gal-strip li.wide { width: min(84vw, 520px); }
+@media (min-width: 900px) { .gal-strip { --gh: 420px; } .gal-strip li.tall { width: calc(var(--gh) * 780 / 1688); } .gal-strip li.wide { width: min(560px, calc(var(--gh) * 780 / 440)); } }
+
+/* the picture viewer */
+.viewer {
+  position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: calc(var(--s-sat) + 56px) calc(var(--s-sar) + 12px) calc(var(--s-sab) + 12px) calc(var(--s-sal) + 12px);
+  background: rgba(4, 6, 10, 0.94); cursor: zoom-out; animation: tmFade 160ms ease-out;
+}
+.viewer img { max-width: 100%; max-height: calc(100% - 5.6em); width: auto; height: auto; min-height: 0; object-fit: contain; border-radius: 10px; }
+.viewer p { flex: none; max-width: 640px; font-size: 13px; line-height: 1.4; color: var(--s-muted); text-align: center; max-height: 5.6em; overflow: hidden; }
+.viewer-x {
+  position: absolute; top: calc(var(--s-sat) + 6px); right: calc(var(--s-sar) + 8px); width: 44px; height: 44px; display: grid; place-items: center;
+  border-radius: 10px; border: 1.5px solid #2a3157; background: #0d1124; color: var(--s-text); cursor: pointer;
+}
 
 /* status and the classic game */
 .st-plate { padding: 20px; }
@@ -190,7 +215,6 @@
 .st-plate p { margin-top: 10px; color: var(--s-muted); font-size: 15px; line-height: 1.5; max-width: 680px; }
 .st-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .classic { display: flex; gap: 12px; align-items: center; margin-top: 18px; padding: 10px; border-radius: 12px; border: 1px solid var(--s-hair); }
-.classic img { flex: none; width: 56px; height: 84px; object-fit: cover; object-position: 50% 40%; border-radius: 8px; filter: saturate(0.7); opacity: 0.85; }
 .classic p { font-size: 14px; line-height: 1.45; color: var(--s-muted2); }
 .classic b { color: var(--s-muted); }
 

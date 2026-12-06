@@ -50,7 +50,8 @@ export function metaEffect(id: MetaId, lv: number, machines = false): string {
   switch (id) {
     case 'dmg': return `${x(m.dmg / base.dmg)} ${machines ? 'machine' : 'tower'} damage`;
     case 'gold': return `${x(m.gold / base.gold)} gold from kills`;
-    case 'xp': return `${x(m.xp / base.xp)} XP`;
+    // the machine game: XP raises YOUR level, and every level is an item pick
+    case 'xp': return machines ? `${x(m.xp / base.xp)} XP: your levels come sooner, each an item pick` : `${x(m.xp / base.xp)} XP`;
     case 'crit': return `+${Math.round((m.crit - base.crit) * 100)}% crit chance`;
     case 'heirloom': return `${machines ? 'machine levels' : 'age steps'} ${Math.round((1 - heirloomMul({ heirloom: lv })) * 100)}% cheaper`;
     case 'start': return `+${60 * lv} starting gold`;

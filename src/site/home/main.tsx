@@ -2,13 +2,13 @@
 // and items comes from the game's data at build time (virtual:site-machine, vite.site.config.ts); the masteries
 // and combinations are being rethought, so this file holds no names, numbers or lines of its own about them.
 //   hero       the machine itself (layered portrait), changing its frame and two modules, or under the thumb
-//   machine    the three frames side by side
+//   machine    the three frames side by side, the sheet and the panel in the game
 //   masteries  the eight lanes as cards
 //   pairs      a few named pairs (a first draft)
-//   tree       a live miniature of the tree with the example builds lighting up
-//   items      what the picks of a run became
-//   lab        the Machine Lab with a real screenshot
-//   gallery    gameplay pictures of the machine game, once shots.json has them (files "machines-*")
+//   gallery    gameplay pictures of the machine game (shots.json, "machines-*"), each opens large on a tap
+//   tree       a live miniature of the tree with the example builds lighting up; the tree and a node window
+//   items      what the picks of a run became; picking and fitting one in the game
+//   lab        the Machine Lab with its two screenshots
 //   status     early preview, and the classic game as a footnote
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -16,10 +16,9 @@ import '../shared/site.css';
 import './home.css';
 import { SiteNav } from '../shared/nav';
 import { MachinePic, laneOf } from '../shared/machine-pic';
-import { shotsMatching, type Shot } from '../shared/shots';
+import { shot, shotsMatching, type Shot } from '../shared/shots';
 import { MACHINE, type SitePair } from 'virtual:site-machine';
 import { LaneGlyph } from '../../mastery/glyphs';
-import labPic from './pics/lab.webp?url';
 
 const ROOT = './';
 const L = MACHINE.lanes;
@@ -51,6 +50,57 @@ function Dot({ id }: { id: string }) {
 /** Two lane names in their colours. */
 function PairName({ a, b }: { a: string; b: string }) {
   return <span class="pn"><span style={{ color: laneOf(a)?.colour }}>{laneOf(a)?.title}</span> + <span style={{ color: laneOf(b)?.colour }}>{laneOf(b)?.title}</span></span>;
+}
+
+// ---------------------------------------------------------------- screenshots (shots.json, set "machines")
+
+/** The screenshot open large, if any (one viewer for the page). */
+let openShot: (s: Shot | null) => void = () => {};
+
+/** A screenshot that opens large on a tap. Its box has the picture's size before it loads (no jump). */
+function Pic({ s, class: cls }: { s: Shot; class?: string }) {
+  return (
+    <button type="button" class={'pic' + (cls ? ' ' + cls : '')} onClick={() => openShot(s)} aria-label={'Show larger: ' + s.alt}>
+      <img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} loading="lazy" decoding="async" />
+    </button>
+  );
+}
+
+/** Game screens beside each other, with their descriptions. Files missing from shots.json are left out. */
+function Screens({ files, label }: { files: string[]; label: string }) {
+  const list = files.map((f) => shot(f)).filter((x): x is Shot => !!x);
+  if (!list.length) return null;
+  return (
+    <ul class="screens" aria-label={label}>
+      {list.map((x) => <li key={x.file}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>)}
+    </ul>
+  );
+}
+
+function Viewer() {
+  const [s, set] = useState<Shot | null>(null);
+  openShot = set;
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!s) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const ov = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    close.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') set(null); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.documentElement.style.overflow = ov; window.removeEventListener('keydown', onKey); prev?.focus(); };
+  }, [s]);
+  if (!s) return null;
+  return (
+    <div class="viewer" role="dialog" aria-modal="true" aria-label="Picture" onClick={() => set(null)}>
+      <img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} />
+      <p>{s.alt}</p>
+      <button ref={close} type="button" class="viewer-x" aria-label="Close picture" onClick={() => set(null)}>
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+      </button>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------- hero
@@ -155,6 +205,7 @@ function Machine() {
             </li>
           ))}
         </ol>
+        <Screens files={['machines-screen-sheet.webp', 'machines-screen-panel.webp']} label="The machine in the game" />
         <a class="s-btn sec-btn" href={ROOT + 'machine/'}>The machine: frames, levels, points <Arrow /></a>
       </div>
     </section>
@@ -321,6 +372,7 @@ function Tree() {
         </div>
         <TreeMini />
       </div>
+      <div class="s-wrap"><Screens files={['machines-screen-tree.webp', 'machines-screen-node.webp']} label="The tree in the game" /></div>
     </section>
   );
 }
@@ -350,6 +402,7 @@ function Items() {
             </li>
           ))}
         </ul>
+        <Screens files={['machines-screen-item-pick.webp', 'machines-screen-fit-target.webp']} label="Items in the game" />
         <a class="s-btn sec-btn" href={ROOT + 'machine/#items'}>Every item <Arrow /></a>
       </div>
     </section>
@@ -359,7 +412,6 @@ function Items() {
 // ---------------------------------------------------------------- lab
 
 function Lab() {
-  const s = shotsMatching(/^machines-lab/)[0];
   return (
     <section class="s-sec sec-lab" id="lab" aria-labelledby="lab-h">
       <div class="s-wrap lab-in">
@@ -369,9 +421,7 @@ function Lab() {
           <p class="s-lead">Put machines side by side on test lanes, give each a build, send any wave of the game at them and compare damage, damage per gold and kills. It runs the game's own simulation, and a setup can be copied as a link.</p>
           <a class="s-btn lab sec-btn" href={ROOT + 'lab/'}>Open the lab <Arrow /></a>
         </div>
-        <figure class="lab-pic">
-          <img src={s ? s.url : labPic} alt={s ? s.alt : 'The Machine Lab on a phone: two machines with the same build on test lanes, wave 20 coming down both'} width={s?.w || 780} height={s?.h || 1280} loading="lazy" decoding="async" />
-        </figure>
+        <Screens files={['machines-lab-lanes.webp', 'machines-lab-results.webp']} label="The Machine Lab" />
       </div>
     </section>
   );
@@ -379,18 +429,29 @@ function Lab() {
 
 // ---------------------------------------------------------------- gameplay pictures (once they exist)
 
+/** The gameplay pictures not shown elsewhere on the page, in this order: the tall hero, then each age's phone
+ *  view next to a close-up. Pictures shots.json does not list are skipped; new "machines-" files that are not
+ *  named here go to the end. */
+const GALLERY_ORDER = [
+  'machines-hero-tall', 'machines-combo-avalanche', 'machines-industrial-phone', 'machines-combo-acid-storm',
+  'machines-modern-phone', 'machines-combo-aurora', 'machines-future-phone', 'machines-combo-spark-repeater',
+];
+/** Shown in other sections, or a second view of a picture the gallery already has. */
+const NOT_IN_GALLERY = /^machines-(screen-|lab-|hero-wide|[a-z]+-board)/;
+
 function Gallery() {
-  const shots: Shot[] = shotsMatching(/^machines-/).filter((s) => !/^machines-lab/.test(s.file));
+  const rank = (f: string): number => { const i = GALLERY_ORDER.indexOf(f.replace(/\.webp$/, '')); return i < 0 ? 99 : i; };
+  const shots: Shot[] = shotsMatching(/^machines-/).filter((x) => !NOT_IN_GALLERY.test(x.file)).sort((a, b) => rank(a.file) - rank(b.file));
   if (!shots.length) return null;
   return (
-    <section class="s-sec gallery" aria-labelledby="gal-h">
+    <section class="s-sec gallery" id="gallery" aria-labelledby="gal-h">
       <div class="s-wrap">
         <span class="s-kick">From the game</span>
         <h2 class="s-h2" id="gal-h">On the board</h2>
       </div>
       <ul class="gal-strip s-wrap">
-        {shots.map((s) => (
-          <li key={s.file}><figure><img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} loading="lazy" decoding="async" /><figcaption>{s.alt}</figcaption></figure></li>
+        {shots.map((x) => (
+          <li key={x.file} class={(x.w || 780) > (x.h || 1688) ? 'wide' : 'tall'}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>
         ))}
       </ul>
     </section>
@@ -400,7 +461,6 @@ function Gallery() {
 // ---------------------------------------------------------------- status and the classic game
 
 function Status() {
-  const old = shotsMatching(/^(medieval|stone|bronze)-phone/)[0];
   return (
     <section class="s-sec sec-status" id="status" aria-labelledby="st-h">
       <div class="s-wrap">
@@ -414,7 +474,6 @@ function Status() {
           </div>
         </div>
         <aside class="classic" aria-label="The classic game">
-          {old && <img src={old.url} alt="" width={old.w || 780} height={old.h || 1688} loading="lazy" decoding="async" />}
           <p><b>The classic game.</b> Before the {MACHINE.name.toLowerCase()} there were eight tower types and six ages, from the Stone Age on. That version stays playable. <a href={ROOT + 'classic/'}>Play the classic game</a></p>
         </aside>
       </div>
@@ -447,13 +506,14 @@ function App() {
         <Machine />
         <Masteries />
         <Pairs />
+        <Gallery />
         <Tree />
         <Items />
         <Lab />
-        <Gallery />
         <Status />
       </main>
       <Footer />
+      <Viewer />
     </>
   );
 }

@@ -234,3 +234,20 @@
 .mc-fold summary span { font-size: 12.5px; color: var(--s-muted2); }
 .mc-slots li.on { border-color: var(--s-brass); background: color-mix(in srgb, var(--s-brass) 12%, var(--s-card)); }
 .mc-slots li.on b { color: var(--s-brass); }
+
+/* ---------- screens of the game, phone-shaped ---------- */
+.mc-sub { margin-top: 14px; font-size: 14.5px; color: var(--s-muted); }
+.mc-phones { margin-top: 16px; display: flex; gap: 10px; justify-content: flex-start; min-width: 0; max-width: 100%; }
+.mc-phone { margin: 0; flex: 0 1 220px; min-width: 0; max-width: 260px; display: flex; flex-direction: column; gap: 6px; }
+.mc-phone-f { position: relative; width: 100%; border-radius: 22px; padding: 5px; background: #05080d; border: 1.5px solid #2a3350; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); overflow: hidden; box-sizing: border-box; }
+.mc-phone-f img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 17px; background: var(--s-card); }
+.mc-phone figcaption { font-size: 12.5px; color: var(--s-muted2); line-height: 1.3; text-align: center; }
+/* a row of three: scrolls sideways inside itself on a phone, never the page */
+.mc-phones.is-row { overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; scrollbar-width: thin; overscroll-behavior-x: contain; }
+.mc-phones.is-row .mc-phone { flex: 0 0 min(200px, 58vw); scroll-snap-align: start; }
+@media (min-width: 760px) {
+  .mc-phones { gap: 20px; }
+  .mc-phone { flex-basis: 240px; }
+  .mc-phones.is-row { overflow: visible; }
+  .mc-phones.is-row .mc-phone { flex: 0 1 240px; }
+}

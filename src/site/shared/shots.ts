@@ -1,6 +1,7 @@
-// Gameplay screenshots, if another agent has put them in src/site/assets/shots/ (WebP plus shots.json).
-// Until then every lookup returns null and the pages fall back to the board images and sprites.
-// Vite emits each found file as a hashed asset of the site build (no file: nothing emitted, no error).
+// Gameplay screenshots of the machine game from src/site/assets/shots/ (machines-*.webp, described in shots.json
+// with `set: 'machines'`). Only these are taken: the classic game's screenshots in the same folder (`set:
+// 'classic'`) are not shipped with the site. Vite emits each found file as a hashed asset of the site build, so
+// a picture costs only when a page imports this module; a lookup of a missing file returns null.
 
 export interface Shot {
   url: string;
@@ -11,7 +12,9 @@ export interface Shot {
   alt: string;
 }
 
-const urls = import.meta.glob('../assets/shots/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+// the boards (second views of the phone shots) and the wide hero (the link preview and README use it) are not
+// shown on any page, so they are left out too
+const urls = import.meta.glob(['../assets/shots/machines-*.webp', '!**/machines-*-board.webp', '!**/machines-hero-wide.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const lists = import.meta.glob('../assets/shots/shots.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
 function parse(): Shot[] {

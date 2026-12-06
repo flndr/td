@@ -18,6 +18,8 @@ export interface FightResult {
   bandProgress: number[]; bandLive: number[];
   /** Gate strength lost per band of ten waves; wave of the first leak (0 = none). */
   bandLoss: number[]; firstLeak: number;
+  /** Gate strength lost per wave (index = wave - 1). */
+  waveLoss: number[];
 }
 
 const CHECK = [10, 20, 30, 45, 60];
@@ -27,6 +29,7 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
   let regDeaths = 0, regProg = 0, regFirst = 0, regLeaks = 0, livesReg = 0, livesBoss = 0;
   const bp: number[] = [], bn: number[] = [], bl: number[] = [], bls: number[] = [], loss: number[] = [];
   let firstLeak = 0;
+  const wl: number[] = [];
   const bosses: BossRow[] = [];
   const noop = () => {};
   const fx: FxSink = {
@@ -45,6 +48,7 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
       const lives = e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1);
       const b = Math.floor((e.wave - 1) / 10);
       loss[b] = (loss[b] ?? 0) + lives;
+      wl[e.wave - 1] = (wl[e.wave - 1] ?? 0) + lives;
       if (!firstLeak) firstLeak = e.wave;
       if (e.boss) { livesBoss += lives; bosses.push({ wave: e.wave, age: !!e.ageBoss, killed: false, progress: 1, hpLeft: Math.max(0, e.hp) / e.maxHp, lives }); }
       else { livesReg += lives; regLeaks++; }
@@ -65,6 +69,7 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
     regLeaks, livesRegular: livesReg, livesBoss, bosses: bosses.filter((b) => b.wave <= maxWave), ahead,
     bandProgress: bn.map((n, i) => (n ? bp[i] / n : NaN)), bandLive: bls.map((n, i) => (n ? bl[i] / n : NaN)),
     bandLoss: Array.from({ length: Math.ceil(g.wave / 10) }, (_, i) => loss[i] ?? 0), firstLeak,
+    waveLoss: Array.from({ length: g.wave }, (_, i) => wl[i] ?? 0),
   };
 }
 
@@ -89,6 +94,11 @@ export function fightTable(makers: Record<string, () => Bot>, seeds: number, max
     out.push(`        progress at death by 10-wave band: ${Array.from({ length: nb }, (_, k) => (band((r) => r.bandProgress, k) * 100).toFixed(0)).join(' ')}`);
     out.push(`        live enemies by band:              ${Array.from({ length: nb }, (_, k) => band((r) => r.bandLive, k).toFixed(0)).join(' ')}`);
     const nl = Math.max(...rs.map((r) => r.bandLoss.length));
+    // T6: cliffs. Largest single-wave loss before the run's last ten waves; waves losing 1-10; waves from first leak to the end
+    const cl = rs.map((r) => { const n = r.waveLoss.length; const early = r.waveLoss.slice(0, Math.max(0, n - 10)); return early.length ? Math.max(...early) : 0; });
+    const small = rs.map((r) => r.waveLoss.filter((x) => x >= 1 && x <= 10).length);
+    const fall = rs.map((r) => (r.over && r.firstLeak ? r.wave - r.firstLeak + 1 : 0));
+    out.push(`        T6: largest single-wave loss before the last ten waves ${cl.map((x) => x.toFixed(0)).join(' ')}; waves losing 1-10: ${small.join(' ')}; waves from the first leak to the fall: ${fall.join(' ')}`);
     out.push(`        gate lost by band (mean of runs alive then): ${Array.from({ length: nl }, (_, k) => band((r) => r.bandLoss, k).toFixed(0)).join(' ')}; first leak at wave ${rs.map((r) => r.firstLeak).join(' ')}`);
   }
   return out;

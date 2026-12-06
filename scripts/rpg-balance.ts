@@ -98,6 +98,7 @@ export function allBuilds(): string[] {
 }
 
 function pickBuilds(spec: string): string[] {
+  if (spec.includes(',') && spec.split(',').every((x) => !x.includes('/'))) return spec.split(',').flatMap(pickBuilds);
   if (spec === 'all') return allBuilds();
   if (spec === 'specs') return allBuilds().filter((k) => k.includes('/spec/'));
   if ((WEAPON_IDS as readonly string[]).includes(spec)) return allBuilds().filter((k) => k.startsWith(`${spec}/`));
@@ -154,7 +155,7 @@ export function profileOne(build: string, level: number, crowd: Crowd, extra?: (
   if (!p.ok) throw new Error(p.reason);
   const t = p.tower;
   f.setLevel(t.id, level);
-  spendWish(t, wishFor(build), (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok);
+  spendWish(t, wishFor(build), (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
   extra?.(f, t);
   const wave = WAVE_AT[level] ?? Math.round(level * 1.75);
   const ref = FIGHT_RULES.refTowerDps(wave);
@@ -238,6 +239,14 @@ export function boardTable(rows: BoardResult[]): string {
   return grid(['build', 'waves', 'mean', 'w40 front/lost', 'w60', 'w80', 'w100', 'top sources'], lines);
 }
 
+/** A probe, never data: `gunner:4,beam:2` multiplies those weapons' base damage for this process only. */
+function applyScales(spec: string): void {
+  for (const part of spec.split(',').filter(Boolean)) {
+    const [w, k] = part.split(':');
+    (WEAPONS[w as WeaponId].base as Record<string, number>).damage *= Number(k);
+  }
+}
+
 /* ---------------------------------------------------------------- command line */
 
 if (import.meta.main) {
@@ -249,6 +258,7 @@ if (import.meta.main) {
     // --scale=<k>: a probe, never data: the weapon's base damage x k for this run only (how much power a board needs)
     const k = Number(arg('scale', '1'));
     if (k !== 1) (WEAPONS[arg('build', 'gunner').split('/')[0] as WeaponId].base as Record<string, number>).damage *= k;
+    applyScales(arg('scales', ''));
     const r = runBoard(arg('build', 'gunner/spec/rapid'), Number(arg('seed', '1')), Number(arg('max', '200')));
     if (json) await Bun.write(json, JSON.stringify(r)); else console.log(JSON.stringify(r));
   } else if (mode === 'matrix') {
@@ -313,6 +323,7 @@ if (import.meta.main) {
     }
     if (json) await Bun.write(json, JSON.stringify(all));
   } else if (mode === 'mixed') {
+    applyScales(arg('scales', ''));
     const pol = arg('policy', 'specialist');
     const seeds = arg('seeds', '1,2').split(',').map(Number);
     const mix: WeaponId[] = ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'];

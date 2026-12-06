@@ -51,6 +51,7 @@ const WEAPON_COLOR: Record<WeaponId, string> = {
 
 function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
   const ctx = canvas.getContext('2d')!;
+  const reader = fight.subscribe();
   let sel: number | null = null;
   let gh: Ghost | null = null;
   let tile = 30, ox = 0, oy = 0, dpr = 1, q: 'high' | 'low' = 'high';
@@ -68,7 +69,7 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
   resize();
 
   const draw = (dt: number) => {
-    for (const e of fight.drainEvents()) {
+    for (const e of reader.drain()) {
       if (e.type === 'levelUp') flashes.push({ x: e.x, y: e.y, t: 1.2, text: `Lv ${e.amount}`, color: '#ffc940' });
       else if (e.type === 'leak') flashes.push({ x: e.x, y: Math.min(e.y, fight.rows - 0.4), t: 1, text: `-${e.amount}`, color: '#ff6b7d' });
     }
@@ -158,6 +159,6 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
     select: (id) => { sel = id; },
     ghost: (g) => { gh = g; },
     quality: (v) => { q = v; resize(); },
-    destroy: () => { /* nothing held */ },
+    destroy: () => reader.close(),
   };
 }

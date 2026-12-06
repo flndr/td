@@ -85,15 +85,19 @@ export interface Run {
   played: number;
   /** Last node each tower bought (for "repeat last"). */
   lastBought: Map<number, NodeId>;
-  /** The game's own reader of the fight's events (the renderer drains the default reader itself). */
+  /** The game's reader of the fight's events: the fight's default reader (drainEvents). The renderer takes its own
+   *  reader with subscribe(). The default reader cannot be closed, and one that nobody drains holds every event
+   *  back until the fight's buffer is full (then the newest, gameOver included, are dropped), so the game drains it. */
   events: EventReader;
   result: RunResult | null;
 }
 export let run: Run | null = null;
+/** Changes with every new or continued run: the board (and its renderer) is made anew for each. */
+export const runId = signal(0);
 export const result = signal<RunResult | null>(null);
 
 function adopt(fight: FightApi, seed: number, played: number): Run {
-  return { fight, seed, played, lastBought: new Map(), events: fight.subscribe(), result: null };
+  return { fight, seed, played, lastBought: new Map(), events: { drain: () => fight.drainEvents(), close: () => {} }, result: null };
 }
 
 /** The test fight with its cheats (?qa) exists only in a build made with VITE_QA=1. */
@@ -115,6 +119,7 @@ export function newRun(): void {
 function startWith(r: Run): void {
   run?.events.close();
   run = r;
+  runId.value++;
   selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null;
   quick.value = null; userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
   screen.value = 'board';

@@ -140,9 +140,28 @@ const NODE_BY_ID = new Map<string, NodeDef>();
 for (const w of Object.values(WEAPONS)) for (const n of [...w.primary, ...w.secondary.nodes]) NODE_BY_ID.set(n.id, n);
 for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) NODE_BY_ID.set(n.id, n);
 
-/** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. */
-export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number },
-  wish: NonNullable<BotPolicy['wish']>, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean): void {
+/** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. A keystone of the strict
+ *  part that the tower's level does not allow yet is skipped (the points go on down the list); when the level comes
+ *  the tower resets its points (free in the prototype, RESPEC_COST) and buys the strict part in order, keystone
+ *  included: what a player who knows the build does. */
+const KEY_LEVEL = (n: NodeDef | undefined): number => {
+  const r = n?.requires?.find((q) => 'level' in q) as { level: number } | undefined;
+  return n && (n.kind === 'keystone' || n.kind === 'hybridKeystone') && r ? r.level : 0;
+};
+const RESPECCED = new WeakMap<object, Set<string>>();
+export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number; level: number },
+  wish: NonNullable<BotPolicy['wish']>, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
+  // a keystone whose level has come but that the tower could not buy in order: reset once and rebuild
+  if (respec) for (const item of wish.strict) {
+    const id = item.split('@')[0];
+    const lv = KEY_LEVEL(NODE_BY_ID.get(id));
+    if (!lv || t.level < lv || t.build.ranks[id]) continue;
+    const done = RESPECCED.get(t) ?? new Set<string>();
+    if (done.has(id)) continue;
+    done.add(id); RESPECCED.set(t, done);
+    respec();
+    break;
+  }
   for (let guard = 0; guard < 80 && t.pointsFree > 0; guard++) {
     let bought = false, blocked = false;
     for (const item of wish.strict) {
@@ -155,6 +174,7 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
       const n = NODE_BY_ID.get(id);
       const want = rk ? Number(rk) : (n?.ranks.length ?? 1);
       if ((t.build.ranks[id] ?? 0) >= want) continue;
+      if (respec && t.level < KEY_LEVEL(n)) continue;      // not yet: spend on down the list meanwhile
       if (buy(id)) bought = true; else blocked = true;
       break;
     }
@@ -167,7 +187,7 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
   if (policy.wish) {
-    spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok);
+    spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
     return;
   }
   const { list, secondary } = wishList(t.weapon, policy);

@@ -6,7 +6,7 @@ import { WEAPON_IDS } from '../contract';
 import { Portrait } from '../ui/portrait';
 import { Board } from './board';
 import { SettingsCard } from './overlays';
-import { continueRun, hasSave, newRun, savedSummary, screen, settings, toTitle } from './store';
+import { continueRun, hasSave, newRun, runId, savedSummary, screen, settings, toTitle } from './store';
 import { watchSize } from './measure';
 
 export function App(): JSX.Element {
@@ -22,7 +22,7 @@ export function App(): JSX.Element {
             <p class="rg-fine">{String((err as Error)?.message ?? err)}</p>
             <button type="button" class="rg-btn rg-gold rg-wide" onClick={() => { toTitle(); resetErr(); }}>Back to the title</button>
           </div>
-        ) : screen.value === 'title' ? <Title /> : <Board />}
+        ) : screen.value === 'title' ? <Title /> : <Board key={runId.value} />}
       </div>
     </div>
   );

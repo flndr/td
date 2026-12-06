@@ -23,7 +23,7 @@ const ranks = (n: number, f: (r: number) => RankDef): RankDef[] => Array.from({ 
 const STATS: StatDef[] = [
   { id: 'gunner.spinMax', label: 'Spin-up at full spin', unit: '%', base: 0, conditional: true },
   { id: 'gunner.spinTime', label: 'Time to full spin', unit: 's', digits: 1, base: 3, lowerIsBetter: true, conditional: true },
-  { id: 'gunner.twinEvery', label: 'Shots per extra bullet', base: 4, lowerIsBetter: true, conditional: true, min: 2, integer: true },
+  { id: 'gunner.twinEvery', label: 'Shots per extra bullet', base: 3, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.ricochets', label: 'Ricochets', base: 0, conditional: true, min: 0, integer: true },
   { id: 'gunner.ricochetReach', label: 'Ricochet reach', digits: 1, base: 8, conditional: true },
   { id: 'gunner.armorPen', label: 'Armour ignored', unit: '%', base: 0, min: 0, max: 100 },
@@ -115,7 +115,7 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:gunner/twin-feed', kind: 'mechanic', name: 'Twin Feed', glyph: 'ammo', path: 'rapid', col: 0, row: 3,
-    ranks: [{ text: 'Every 4th shot fires a second bullet at the same target' }],
+    ranks: [{ text: 'Every 3rd shot fires a second bullet at the same target' }],
     cost: [2], requires: [{ node: 'p:gunner/fire-rate', rank: 2 }], grants: ['gunner.twinFeed'],
   },
   {
@@ -126,24 +126,24 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/ricochet', kind: 'mechanic', name: 'Ricochet', glyph: 'split', path: 'rapid', col: 0, row: 5,
     ranks: [
-      { text: 'A bullet that kills its target flies on to the nearest enemy within 8, once', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 1 }] },
       { text: 'A bullet that kills its target flies on to the nearest enemy within 8, up to 2 times', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 2 }] },
+      { text: 'A bullet that kills its target flies on to the nearest enemy within 8, up to 4 times', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 4 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:gunner/twin-feed' }], grants: ['gunner.ricochet'],
   },
   {
     id: 'p:gunner/gatling', kind: 'keystone', name: 'Gatling', glyph: 'spin', path: 'rapid', col: 0.5, row: 6,
     ranks: [{
-      text: 'Six rotating barrels. Fire rate +50%, damage -30% per shot. Spin-up climbs 50 points higher (+50% even without Spin-Up)',
+      text: 'Six rotating barrels that start slow and climb. Fire rate x0.6, damage x2.4. Spin-up climbs 250 points higher (+250% even without Spin-Up)',
       mods: [
-        { stat: 'rate', op: 'mul', value: 1.5 },
-        { stat: 'damage', op: 'mul', value: 0.7 },
-        { stat: 'gunner.spinMax', op: 'add', value: 50 },
+        { stat: 'rate', op: 'mul', value: 0.6 },
+        { stat: 'damage', op: 'mul', value: 2.4 },
+        { stat: 'gunner.spinMax', op: 'add', value: 250 },
       ],
     }],
     cost: [5], requires: [{ tree: 'p:gunner', path: 'rapid', points: 7 }, { level: KEYSTONE_LEVEL }],
     exclusive: 'p:gunner/spec', grants: ['gunner.spinUp'],
-    tradeoff: 'Damage per shot -30%: armour takes a bigger share of every bullet, and full power needs time to spin up.',
+    tradeoff: 'Cold barrels fire 40% slower: after every pause the Gatling needs its spin-up time to reach full fire, so gaps between enemies and short fights cost it most of its power.',
   },
 
   /* ---------- Heavy Fire: calibre, armour, stun ---------- */
@@ -175,9 +175,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/autocannon', kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 2.5, row: 6,
     ranks: [{
-      text: 'Heavy-calibre barrel. Damage +90%, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
+      text: 'Heavy-calibre barrel. Damage x5, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
       mods: [
-        { stat: 'damage', op: 'mul', value: 1.9 },
+        { stat: 'damage', op: 'mul', value: 5 },
         { stat: 'rate', op: 'mul', value: 0.55 },
         { stat: 'gunner.armorPen', op: 'add', value: 40 },
         { stat: 'gunner.staggerEvery', op: 'add', value: -4 },
@@ -223,10 +223,10 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/sniper', kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 4.5, row: 6,
     ranks: [{
-      text: 'Long precision barrel. Range +60%, damage x3, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
+      text: 'Long precision barrel. Range +60%, damage x8, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
       mods: [
         { stat: 'range', op: 'mul', value: 1.6 },
-        { stat: 'damage', op: 'mul', value: 3 },
+        { stat: 'damage', op: 'mul', value: 8 },
         { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'crit', op: 'add', value: 10 },
         { stat: 'critMult', op: 'add', value: 1 },

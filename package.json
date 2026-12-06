@@ -14,6 +14,7 @@
     "build:lab": "tsc --noEmit && vite build --config vite.lab.config.ts",
     "dev:lab": "vite --config vite.lab.config.ts --open /lab.html",
     "build:mastery": "tsc --noEmit && vite build --config vite.mastery.config.ts",
+    "build:rpg": "tsc --noEmit && vite build --config vite.rpg.config.ts",
     "build:catalogue": "tsc --noEmit && vite build --config vite.catalogue.config.ts",
     "build:site": "tsc --noEmit && vite build --config vite.site.config.ts",
     "dev:site": "vite --config vite.site.config.ts",

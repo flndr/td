@@ -127,7 +127,7 @@ export type GlyphId =
   | 'damage' | 'rate' | 'range' | 'crit' | 'critDamage' | 'speed' | 'pierce' | 'armor' | 'blast' | 'radius'
   | 'split' | 'multi' | 'homing' | 'chain' | 'charge' | 'focus' | 'heat' | 'spin' | 'ammo' | 'reload'
   | 'target' | 'mark' | 'stagger' | 'burn' | 'shock' | 'pull' | 'trail' | 'lock' | 'overload' | 'shield'
-  | 'duration' | 'cooldown' | 'gateway' | 'star';
+  | 'duration' | 'cooldown' | 'gateway' | 'star' | 'knockback';
 
 export type Req =
   | { node: NodeId; rank?: number }                       // that node at that rank (default 1)

@@ -1,0 +1,79 @@
+// Pieces every screen uses: the frame (head, body, foot), the points chip, state badges, names of trees.
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
+import type { NodeState, PairId, TreeId, WeaponId } from '../contract';
+import { PAIRS, WEAPONS } from '../data';
+import { IcBack, IcCheck, IcCross, IcDot, IcLock, IcStar } from './icons';
+
+export function Frame({ title, sub, onBack, right, children, foot, bodyClass = '' }: {
+  title: string; sub?: string; onBack?: () => void; right?: ComponentChildren; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
+}): JSX.Element {
+  return (
+    <div class="rp-frame">
+      <header class="rp-head">
+        {onBack ? <button type="button" class="rp-icon" aria-label="Back" onClick={onBack}><IcBack /></button> : <span class="rp-head-gap" />}
+        <div class="rp-head-t"><h1>{title}</h1>{sub && <span>{sub}</span>}</div>
+        <div class="rp-head-r">{right}</div>
+      </header>
+      <main class={`rp-body ${bodyClass}`}>{children}</main>
+      {foot && <footer class="rp-foot">{foot}</footer>}
+    </div>
+  );
+}
+
+/** Unspent points, always in sight on the build screens. Negative when the level was lowered under what is spent. */
+export function Points({ free, big = false }: { free: number; big?: boolean }): JSX.Element {
+  return (
+    <span class={`rp-pts${free < 0 ? ' is-over' : ''}${big ? ' is-big' : ''}`} aria-label={`${free} skill points left`}>
+      <IcStar size={big ? 18 : 14} /><b class="rp-num">{free}</b>{big && <span>{Math.abs(free) === 1 ? 'point' : 'points'}</span>}
+    </span>
+  );
+}
+
+export const STATE_WORD: Record<NodeState, string> = {
+  maxed: 'Maxed', owned: 'Owned', available: 'Available', unaffordable: 'Need points', locked: 'Locked', excluded: 'Excluded',
+};
+export function StateBadge({ state }: { state: NodeState }): JSX.Element {
+  const ic = state === 'maxed' || state === 'owned' ? <IcCheck size={13} /> : state === 'locked' ? <IcLock size={13} /> : state === 'excluded' ? <IcCross size={13} /> : state === 'unaffordable' ? <IcStar size={12} /> : <IcDot size={12} />;
+  return <span class={`rp-badge is-${state}`}>{ic}{STATE_WORD[state]}</span>;
+}
+
+export const wname = (w: WeaponId): string => WEAPONS[w].name;
+export const pairName = (p: WeaponId, s: WeaponId): string | null => PAIRS[`${p}+${s}` as PairId]?.name ?? null;
+
+export function treeTitle(tree: TreeId): string {
+  const [kind, rest] = tree.split(':') as ['p' | 's' | 'x', string];
+  if (kind === 'x') {
+    const [p, s] = rest.split('+') as [WeaponId, WeaponId];
+    return pairName(p, s) ?? `${wname(p)} + ${wname(s)}`;
+  }
+  return wname(rest as WeaponId);
+}
+export function treeRole(tree: TreeId): 'primary' | 'secondary' | 'synergy' {
+  return tree.startsWith('p:') ? 'primary' : tree.startsWith('s:') ? 'secondary' : 'synergy';
+}
+
+/** A button that repeats while held (level steps). The first step is on press; a keyboard press steps once. */
+export function HoldButton({ onStep, label, disabled, children }: { onStep: () => void; label: string; disabled?: boolean; children: ComponentChildren }): JSX.Element {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const step = useRef(onStep);
+  step.current = onStep;
+  const stop = (): void => { clearTimeout(timer.current); timer.current = undefined; };
+  useEffect(() => stop, []);
+  useEffect(() => { if (disabled) stop(); }, [disabled]);
+  const start = (e: PointerEvent): void => {
+    if (disabled) return;
+    e.preventDefault();
+    step.current();
+    let wait = 380;
+    const tick = (): void => { step.current(); wait = Math.max(45, wait * 0.8); timer.current = setTimeout(tick, wait); };
+    timer.current = setTimeout(tick, wait);
+  };
+  return (
+    <button type="button" class="rp-btn rp-sq" aria-label={label} disabled={disabled}
+      onPointerDown={start} onPointerUp={stop} onPointerCancel={stop} onPointerLeave={stop} onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => { if (e.detail === 0) onStep(); }}>
+      {children}
+    </button>
+  );
+}

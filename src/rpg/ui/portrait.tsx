@@ -1,0 +1,212 @@
+// A tower's picture. The artist's layered images when src/rpg/art.ts has them (stacked, back to front); else our
+// own stand-in: a gunmetal turret on an armoured plinth, one silhouette per weapon, varied by specialization
+// (the index of its PATHS entry), with purple-lit hardware once a secondary mastery is fitted.
+import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import { towerPortrait } from '../art';
+import { PATHS, type WeaponId } from '../contract';
+
+interface Props { weapon: WeaponId; spec: string | null; secondary: WeaponId | null; class?: string; label?: string }
+
+export function Portrait({ weapon, spec, secondary, class: cls = '', label }: Props): JSX.Element {
+  const [broken, setBroken] = useState(false);
+  let art: ReturnType<typeof towerPortrait> = null;
+  try { art = towerPortrait(weapon, spec, secondary); } catch { art = null; }
+  if (art && art.layers.length && !broken) {
+    return (
+      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `${art.w} / ${art.h}` }}>
+        {art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} onError={() => setBroken(true)} />)}
+      </div>
+    );
+  }
+  const v = Math.max(0, PATHS[weapon].findIndex((p) => p.id === spec)); // 0 also when not specialized
+  return (
+    <div class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon}>
+      <svg viewBox="0 0 200 160" aria-hidden="true">
+        <Defs />
+        <ellipse cx="100" cy="152" rx="78" ry="6" fill="#000" opacity="0.45" />
+        <Base />
+        <g>{HEADS[weapon](spec ? v : -1)}</g>
+        {secondary && <Secondary w={secondary} />}
+      </svg>
+    </div>
+  );
+}
+
+function Defs(): JSX.Element {
+  return (
+    <defs>
+      <linearGradient id="rpM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6d778a" /><stop offset="0.45" stop-color="#3a4252" /><stop offset="1" stop-color="#1d222c" /></linearGradient>
+      <linearGradient id="rpM2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5465" /><stop offset="1" stop-color="#171b23" /></linearGradient>
+      <linearGradient id="rpB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c313b" /><stop offset="0.5" stop-color="#5d6474" /><stop offset="1" stop-color="#1b1f27" /></linearGradient>
+      <filter id="rpGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+    </defs>
+  );
+}
+
+const S = { stroke: '#0a0d13', 'stroke-width': 1.4, 'stroke-linejoin': 'round' } as const;
+const Or = (x: number, y: number, w: number, h: number): JSX.Element => <rect x={x} y={y} width={w} height={h} rx="1" fill="#ff9a2e" filter="url(#rpGlow)" />;
+const Cy = (x: number, y: number, w: number, h: number): JSX.Element => <rect x={x} y={y} width={w} height={h} rx="1" fill="#3ee6ff" filter="url(#rpGlow)" />;
+
+function Base(): JSX.Element {
+  return (
+    <g>
+      <path {...S} fill="url(#rpM2)" d="M26 150L44 128H156L174 150Z" />
+      <path {...S} fill="url(#rpM)" d="M44 128L52 120H148L156 128Z" />
+      <path {...S} fill="url(#rpM2)" d="M60 120L70 106H130L140 120Z" />
+      <path fill="none" stroke="#7d879b" stroke-width="0.8" opacity="0.6" d="M48 131H152M66 109H134" />
+      <path {...S} fill="#232934" d="M76 136H124L120 146H80Z" />
+      {Cy(88, 139, 24, 4)}
+      {Or(36, 140, 10, 3)}{Or(154, 140, 10, 3)}
+      {Or(64, 124, 12, 2.5)}{Or(124, 124, 12, 2.5)}
+      <rect {...S} x="84" y="98" width="32" height="10" rx="2" fill="url(#rpB)" />
+    </g>
+  );
+}
+
+/** The housing every head sits in; `w` widens it. */
+function Body({ x = 62, w = 56, y = 54, h = 46 }: { x?: number; w?: number; y?: number; h?: number }): JSX.Element {
+  return (
+    <g>
+      <path {...S} fill="url(#rpM)" d={`M${x + 8} ${y}H${x + w - 6}L${x + w} ${y + 8}V${y + h - 8}L${x + w - 8} ${y + h}H${x + 6}L${x} ${y + h - 10}V${y + 10}Z`} />
+      <path {...S} fill="url(#rpM2)" d={`M${x + 4} ${y + 18}H${x + w * 0.55}L${x + w * 0.62} ${y + h - 6}H${x + 6}Z`} />
+      <path fill="none" stroke="#8d97ab" stroke-width="0.8" opacity="0.55" d={`M${x + 9} ${y + 3}H${x + w - 8}`} />
+      {Or(x + w * 0.35, y + 4, 12, 3)}
+      {Cy(x + 10, y + h - 14, 10, 3)}
+      <rect x={x + 10} y={y + 24} width="2" height="8" fill="#3ee6ff" opacity="0.9" /><rect x={x + 14} y={y + 24} width="2" height="8" fill="#3ee6ff" opacity="0.9" />
+    </g>
+  );
+}
+
+type Head = (v: number) => JSX.Element;
+
+const gunner: Head = (v) => {
+  const n = v === 1 ? 2 : v === 2 ? 1 : 3;
+  const len = v === 2 ? 190 : v === 0 ? 178 : 170;
+  const th = v === 1 ? 11 : v === 2 ? 7 : 6;
+  const ys = n === 3 ? [70, 78, 86] : n === 2 ? [70, 84] : [79];
+  return (
+    <g>
+      <Body />
+      <rect {...S} x="114" y="62" width="14" height="38" rx="3" fill="url(#rpB)" />
+      {ys.map((y) => <rect key={y} {...S} x="126" y={y} width={len - 126} height={th} rx="2" fill="url(#rpB)" />)}
+      <rect {...S} x="138" y="64" width="6" height="34" rx="2" fill="#2a303b" />
+      {v !== 2 && <rect {...S} x={len - 16} y="64" width="7" height="34" rx="2" fill="#2a303b" />}
+      {ys.map((y) => <circle key={'m' + y} cx={len} cy={y + th / 2} r={th / 2 - 1} fill="#0a0d13" />)}
+      {v === 2 && <g><rect {...S} x="128" y="62" width="34" height="9" rx="3" fill="url(#rpM)" /><circle cx="162" cy="66.5" r="3" fill="#3ee6ff" filter="url(#rpGlow)" /></g>}
+    </g>
+  );
+};
+
+const cannon: Head = (v) => {
+  const end = v === 2 ? 186 : 176;
+  const r = v === 0 ? 15 : 12;
+  return (
+    <g>
+      <Body w={60} />
+      <path {...S} fill="url(#rpB)" d={`M118 ${80 - r - 2}L${end - 10} ${80 - r + 3}V${80 + r - 3}L118 ${80 + r + 2}Z`} />
+      <rect {...S} x="130" y={80 - r - 1} width="10" height={2 * r + 2} rx="2" fill="#2a303b" />
+      {Or(132, 80 - r + 2, 6, 2)}
+      <rect {...S} x={end - 12} y={80 - r - 3} width="14" height={2 * r + 6} rx="3" fill="url(#rpM)" />
+      {v === 1
+        ? [72, 80, 88].map((y) => <circle key={y} cx={end + 1} cy={y} r="3" fill="#0a0d13" />)
+        : <ellipse cx={end + 1} cy="80" rx="3" ry={r - 3} fill="#0a0d13" />}
+      {v === 2 && <rect {...S} x="150" y={80 - r - 6} width="18" height="5" rx="2" fill="url(#rpM2)" />}
+    </g>
+  );
+};
+
+const missile: Head = (v) => {
+  const cols = v === 0 ? 3 : 2, rows = v === 0 ? 3 : v === 1 ? 1 : 2;
+  const cellH = 48 / rows;
+  const tips: JSX.Element[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const y = 56 + cellH * r + cellH / 2, x = 146 + c * 0, rr = cellH * 0.32;
+    if (c > 0) continue;
+    tips.push(<g key={r}><rect {...S} x={x - 6} y={y - rr} width="10" height={rr * 2} fill="#cfd5df" /><path {...S} fill="#ff9a2e" d={`M${x + 4} ${y - rr}L${x + 4 + rr * 2} ${y}L${x + 4} ${y + rr}Z`} /></g>);
+  }
+  return (
+    <g>
+      <Body x={58} w={44} />
+      <path {...S} fill="url(#rpM)" d="M96 50H146L150 56V102L146 108H96Z" />
+      {Array.from({ length: rows }, (_, r) => <rect key={r} x="100" y={57 + cellH * r} width="44" height={cellH - 4} rx="2" fill="#1a1f28" />)}
+      {tips}
+      {Or(102, 104, 14, 2.5)}
+      {v === 2 && <g><path {...S} fill="url(#rpB)" d="M112 50V40" /><path {...S} fill="url(#rpM2)" d="M100 40Q114 26 128 40Z" /><circle cx="114" cy="37" r="2.5" fill="#3ee6ff" filter="url(#rpGlow)" /></g>}
+    </g>
+  );
+};
+
+const railgun: Head = (v) => {
+  const end = v === 0 ? 192 : 182;
+  const rails = v === 2 ? [62, 77, 92] : [64, 90];
+  const th = v === 1 ? 9 : 6;
+  return (
+    <g>
+      <Body x={56} w={52} />
+      {v === 1 && [118, 140, 162].map((x) => <rect key={x} {...S} x={x} y="58" width="9" height="46" rx="2" fill="url(#rpM)" />)}
+      {rails.map((y) => <path key={y} {...S} fill="url(#rpB)" d={`M104 ${y}H${end}L${end - 4} ${y + th}H104Z`} />)}
+      {Cy(108, (rails[0]! + rails[rails.length - 1]!) / 2 + th / 2 - 2, end - 116, 3)}
+      {rails.slice(1).map((y, i) => <rect key={'g' + y} x="108" y={(rails[i]! + th + y) / 2 - 1} width={end - 120} height="2" fill="#3ee6ff" opacity="0.5" />)}
+    </g>
+  );
+};
+
+const arc: Head = (v) => {
+  const coils = v === 0 ? [124, 136, 148, 160] : [128, 146];
+  const spread = v === 1 ? 20 : 14;
+  return (
+    <g>
+      <Body />
+      {[-1, 1].map((s) => (
+        <path key={s} {...S} fill="url(#rpB)" d={`M114 ${80 + s * 6}Q140 ${80 + s * (spread + 8)} 170 ${80 + s * spread}L172 ${80 + s * (spread - 6)}Q142 ${80 + s * spread} 114 ${80 + s * 1}Z`} />
+      ))}
+      {coils.map((x) => [-1, 1].map((s) => {
+        const t = (x - 114) / 56, y = 80 + s * (4 + spread * 0.75 * Math.sin(t * Math.PI * 0.75));
+        return <ellipse key={x + 's' + s} cx={x} cy={y} rx="3" ry="6.5" fill="#2a303b" stroke="#3ee6ff" stroke-width="1.2" />;
+      }))}
+      <path fill="none" stroke="#bff6ff" stroke-width="1.6" filter="url(#rpGlow)" d={`M170 ${80 - spread + 3}L164 76L172 80L165 ${80 + spread - 3}`} />
+      {v === 2 && [-1, 1].map((s) => <g key={'p' + s}><rect {...S} x={s < 0 ? 46 : 140} y="110" width="14" height="10" fill="url(#rpM)" /><rect {...S} x={s < 0 ? 50 : 144} y="96" width="6" height="14" fill="url(#rpB)" /><circle cx={s < 0 ? 53 : 147} cy="94" r="2.5" fill="#3ee6ff" filter="url(#rpGlow)" /></g>)}
+    </g>
+  );
+};
+
+const beam: Head = (v) => {
+  const end = v === 0 ? 182 : 168;
+  const lensR = v === 1 ? 17 : 11;
+  return (
+    <g>
+      <Body />
+      <path {...S} fill="url(#rpB)" d={`M116 70H${end - 8}L${end} 74V86L${end - 8} 90H116Z`} />
+      {(v === 2 ? [130, 142, 154] : [134, 152]).map((x) => <rect key={x} {...S} x={x} y="66" width="6" height="28" rx="2" fill="url(#rpM)" />)}
+      {v === 2 && [130, 142, 154].map((x) => <rect key={'c' + x} x={x + 1.5} y="68" width="3" height="3" fill="#3ee6ff" />)}
+      <ellipse {...S} cx={end + 2} cy="80" rx={v === 1 ? 6 : 4} ry={lensR} fill="url(#rpM)" />
+      <ellipse cx={end + 4} cy="80" rx={v === 1 ? 3.5 : 2.5} ry={lensR - 4} fill="#3ee6ff" filter="url(#rpGlow)" />
+    </g>
+  );
+};
+
+const HEADS: Record<WeaponId, Head> = { gunner, cannon, missile, railgun, arc, beam };
+
+/** The secondary mastery's hardware: a purple-lit module on the back of the housing, shaped by the lending weapon. */
+function Secondary({ w }: { w: WeaponId }): JSX.Element {
+  const P = '#b26bff';
+  const glow = (el: JSX.Element): JSX.Element => <g filter="url(#rpGlow)">{el}</g>;
+  const accent: Record<WeaponId, JSX.Element> = {
+    gunner: <g><circle {...S} cx="58" cy="66" r="10" fill="url(#rpM)" />{glow(<circle cx="58" cy="66" r="4" fill={P} />)}</g>,
+    cannon: <g><rect {...S} x="44" y="58" width="20" height="10" rx="3" fill="url(#rpB)" />{glow(<rect x="46" y="61" width="6" height="4" fill={P} />)}</g>,
+    missile: <g><path {...S} fill="url(#rpM)" d="M44 52H64V70H44Z" />{glow(<path fill={P} d="M48 56L58 61L48 66Z" />)}</g>,
+    railgun: <g>{[48, 56].map((x) => <rect key={x} {...S} x={x} y="46" width="5" height="26" fill="url(#rpB)" />)}{glow(<rect x="53" y="48" width="3" height="22" fill={P} />)}</g>,
+    arc: <g>{[50, 60].map((x) => <g key={x}><rect {...S} x={x - 3} y="44" width="6" height="22" fill="#2a303b" />{[48, 54, 60].map((y) => <ellipse key={y} cx={x} cy={y} rx="5" ry="1.8" fill="none" stroke={P} stroke-width="1.3" />)}</g>)}{glow(<path fill="none" stroke={P} stroke-width="1.3" d="M50 42L55 38L60 42" />)}</g>,
+    beam: <g><rect {...S} x="44" y="56" width="18" height="14" rx="3" fill="url(#rpM)" />{glow(<circle cx="53" cy="63" r="4.5" fill={P} />)}</g>,
+  };
+  return (
+    <g>
+      <path {...S} fill="url(#rpM2)" d="M50 70H66V98H54L50 92Z" />
+      {glow(<rect x="54" y="76" width="3" height="16" rx="1" fill={P} />)}
+      {glow(<rect x="60" y="76" width="3" height="16" rx="1" fill={P} />)}
+      {accent[w]}
+      {glow(<rect x="86" y="101" width="28" height="2.5" rx="1" fill={P} />)}
+    </g>
+  );
+}

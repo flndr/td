@@ -1,0 +1,50 @@
+// Lab: quick renders of whole towers for iterating on the models (no layers, no atlas).
+//   flock <lock> bun art/rpg/bake.ts run /art/rpg/lab.js shot '{"spec":"plain","secondary":"arc"}'
+//   flock <lock> bun art/rpg/bake.ts run /art/rpg/lab.js lineup '{}'
+import * as K from '../kit/index.js';
+import { yawForFacing } from '../kit/engine.js';
+import { render, onGround } from './render.js';
+
+async function T() { return import('./tower.js?' + Date.now()); }
+
+/** One tower at one facing. size: output px of the window's width. */
+export async function shot({ weapon = 'gunner', spec = 'plain', secondary = null, facing = 1, size = 600, ss = 2, q = 1, win = { x0: -0.8, z0: -1.2, w: 1.75, h: 1.65 }, name } = {}) {
+  const { assemble } = await T();
+  const t = await assemble(weapon, spec, secondary);
+  t.turn.rotation.y = yawForFacing(facing, 16);
+  const t0 = performance.now();
+  const s = render(t.root, win, size / win.w, { quality: q, ss });
+  const c = onGround(s);
+  return { [(name ?? `shot-${weapon}-${spec}${secondary ? '+' + secondary : ''}-f${facing}`) + '.png']: c.toDataURL('image/png'), ms: String(Math.round(performance.now() - t0)) };
+}
+
+/** The four heads side by side (and again with a secondary) at one facing. */
+export async function lineup({ weapon = 'gunner', secondary = 'arc', facing = 1, size = 420, ss = 2, q = 1 } = {}) {
+  const { assemble, weaponModule } = await T();
+  const specs = Object.keys((await weaponModule(weapon)).HEADS);
+  const win = { x0: -0.8, z0: -1.2, w: 1.75, h: 1.65 };
+  const rows = secondary ? [null, secondary] : [null];
+  const W = Math.round(size), H = Math.round(size * win.h / win.w);
+  const c = document.createElement('canvas'); c.width = W * specs.length; c.height = H * rows.length;
+  const x = c.getContext('2d');
+  const t0 = performance.now();
+  for (let r = 0; r < rows.length; r++) for (let i = 0; i < specs.length; i++) {
+    const t = await assemble(weapon, specs[i], rows[r]);
+    t.turn.rotation.y = yawForFacing(facing, 16);
+    const s = render(t.root, win, size / win.w, { quality: q, ss });
+    x.drawImage(onGround(s), i * W, r * H);
+    x.font = '600 16px sans-serif'; x.fillStyle = '#fff'; x.fillText(`${specs[i]}${rows[r] ? ' + ' + rows[r] : ''}`, i * W + 8, r * H + 20);
+  }
+  return { [`lineup-${weapon}-f${facing}.png`]: c.toDataURL('image/png'), ms: String(Math.round(performance.now() - t0)) };
+}
+
+/** Render-time probe at board resolution: one head facing with base holdout. */
+export async function probe({ ppt = 156, ss = 3, q = 1 } = {}) {
+  const { assemble } = await T();
+  const t = await assemble('gunner', 'plain', null);
+  K.markOccluders(t.base, true);
+  const win = { x0: -0.8, z0: -0.95, w: 1.6, h: 1.25 };
+  const t0 = performance.now();
+  const s = render(t.root, win, ppt, { quality: q, ss });
+  return { W: String(s.W), H: String(s.H), ms: String(Math.round(performance.now() - t0)) };
+}

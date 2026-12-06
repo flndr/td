@@ -1,0 +1,449 @@
+// The tower RPG's rules engine against a small fixture (not the designers' data).
+import { describe, expect, test } from 'bun:test';
+import type { NodeDef, PairDef, RpgRules, TowerBuild, WeaponDef } from '../src/rpg/contract';
+import { createModel } from '../src/rpg/model';
+
+/* ---------- fixture ---------- */
+
+const RULES: RpgRules = {
+  levelCap: 40,
+  pointsPerLevel: 1,
+  xpToNext: (level) => level * 100,
+  perLevel: [{ stat: 'damage', op: 'pct', value: 3 }],
+  gateway: { cost: 2, level: 8 },
+  keystoneLevel: 12,
+  hybridKeystoneLevel: 20,
+};
+
+const n = (d: Partial<NodeDef> & Pick<NodeDef, 'id' | 'ranks' | 'cost'>): NodeDef =>
+  ({ kind: 'attribute', name: d.id.split('/')[1], glyph: 'damage', col: 0, row: 1, ...d });
+
+const GUNNER: WeaponDef = {
+  id: 'gunner', name: 'Gunner', line: 'Test gun.', delivery: 'projectile',
+  base: { damage: 48, rate: 10, range: 12, crit: 5, critMult: 2 },
+  stats: [
+    { id: 'gunner.spinMax', label: 'Spin-up', unit: '%', conditional: true },
+    { id: 'gunner.pierce', label: 'Pierce' },
+    { id: 'gunner.cooldown', label: 'Overheat pause', unit: 's', digits: 1, base: 2, lowerIsBetter: true },
+  ],
+  mechanics: [{ id: 'gunner.spinUp', name: 'Spin-up', text: 'Fire rate climbs by up to {gunner.spinMax} while firing.', stats: ['gunner.spinMax'] }],
+  primary: [
+    n({ id: 'p:gunner/root', name: 'Gunner', row: 0, ranks: [{ text: 'Gunner.' }], cost: [1] }),
+    n({ id: 'p:gunner/fire-rate', name: 'Fire Rate', path: 'rapid', requires: [{ node: 'p:gunner/root' }],
+      ranks: [15, 30, 45].map((v) => ({ text: `Fire rate +${v}%`, mods: [{ stat: 'rate', op: 'pct' as const, value: v }] })), cost: [1, 1, 1] }),
+    n({ id: 'p:gunner/spin-up', name: 'Spin-Up', kind: 'mechanic', path: 'rapid', requires: [{ node: 'p:gunner/fire-rate', rank: 2 }],
+      grants: ['gunner.spinUp'],
+      ranks: [20, 40].map((v) => ({ text: `Spin-up to +${v}%`, mods: [{ stat: 'gunner.spinMax', op: 'add' as const, value: v }] })), cost: [2, 2] }),
+    n({ id: 'p:gunner/cooling', name: 'Cooling', path: 'rapid',
+      ranks: [{ text: 'Pause -0.5 s', mods: [{ stat: 'gunner.cooldown', op: 'add', value: -0.5 }] }], cost: [1] }),
+    n({ id: 'p:gunner/damage', name: 'Damage', path: 'heavy',
+      ranks: [12, 24, 36].map((v) => ({ text: `Damage +${v}%`, mods: [{ stat: 'damage', op: 'pct' as const, value: v }] })), cost: [1, 1, 1] }),
+    n({ id: 'p:gunner/heavy-rounds', name: 'Heavy Rounds', kind: 'mechanic', path: 'heavy',
+      ranks: [{ text: 'Pierce +2', mods: [{ stat: 'gunner.pierce', op: 'add', value: 2 }] }], cost: [2] }),
+    n({ id: 'p:gunner/range', name: 'Range', path: 'precision',
+      ranks: [8, 16, 24].map((v) => ({ text: `Range +${v}%`, mods: [{ stat: 'range', op: 'pct' as const, value: v }] })), cost: [1, 1, 1] }),
+    n({ id: 'p:gunner/crit', name: 'Crit', path: 'precision',
+      ranks: [4, 8, 12].map((v) => ({ text: `Crit +${v}%`, mods: [{ stat: 'crit', op: 'add' as const, value: v }] })), cost: [1, 1, 1] }),
+    n({ id: 'p:gunner/gatling', name: 'Gatling', kind: 'keystone', path: 'rapid', exclusive: 'p:gunner/spec', row: 5,
+      requires: [{ tree: 'p:gunner', path: 'rapid', points: 5 }, { level: 12 }], tradeoff: 'Damage x0.7',
+      ranks: [{ text: 'Fire rate +50%, damage x0.7', mods: [{ stat: 'rate', op: 'pct', value: 50 }, { stat: 'damage', op: 'mul', value: 0.7 }] }], cost: [5] }),
+    // No level requirement in the data: the rules' keystone level applies anyway.
+    n({ id: 'p:gunner/sniper', name: 'Sniper', kind: 'keystone', path: 'precision', exclusive: 'p:gunner/spec', row: 5,
+      requires: [{ tree: 'p:gunner', path: 'precision', points: 2 }],
+      ranks: [{ text: 'Range +50%, fire rate x0.5, crit damage +1', mods: [{ stat: 'range', op: 'pct', value: 50 }, { stat: 'rate', op: 'mul', value: 0.5 }, { stat: 'critMult', op: 'add', value: 1 }] }], cost: [5] }),
+  ],
+  secondary: { signature: 'Repetition', paths: [], stats: [], mechanics: [], nodes: [
+    n({ id: 's:gunner/gateway', kind: 'gateway', ranks: [{ text: 'Gunner mastery' }], cost: [2], requires: [{ level: 8 }] }),
+  ] },
+};
+
+const ARC: WeaponDef = {
+  id: 'arc', name: 'Arc', line: 'Test arc.', delivery: 'chain',
+  base: { damage: 30, rate: 2, range: 10, crit: 0, critMult: 2 },
+  stats: [], mechanics: [],
+  primary: [n({ id: 'p:arc/root', row: 0, ranks: [{ text: 'Arc.' }], cost: [1] })],
+  secondary: {
+    signature: 'Chaining', paths: [{ id: 'reach', name: 'Reach' }, { id: 'power', name: 'Power' }],
+    stats: [
+      { id: 'arc.jumps', label: 'Jumps', base: 2, conditional: true },
+      { id: 'arc.share', label: 'Chain damage', unit: '%', base: 30, conditional: true },
+    ],
+    mechanics: [{ id: 'arc.chain', name: 'Chaining', text: 'Hits jump to {arc.jumps} more enemies for {arc.share} of the damage.', stats: ['arc.jumps', 'arc.share'] }],
+    nodes: [
+      // Data says 2 points and level 8, as the rules do; the model uses RULES.gateway either way.
+      n({ id: 's:arc/gateway', kind: 'gateway', ranks: [{ text: 'Arc mastery' }], cost: [2], requires: [{ level: 8 }] }),
+      n({ id: 's:arc/jumps', name: 'More Jumps', path: 'reach',
+        ranks: [1, 2].map((v) => ({ text: `+${v} jumps`, mods: [{ stat: 'arc.jumps', op: 'add' as const, value: v }] })), cost: [1, 1] }),
+      n({ id: 's:arc/voltage', name: 'Voltage', path: 'power',
+        ranks: [{ text: 'Chain damage +20%', mods: [{ stat: 'arc.share', op: 'add', value: 20 }] }], cost: [2] }),
+    ],
+  },
+};
+
+const BEAM: WeaponDef = {
+  id: 'beam', name: 'Beam', line: 'Test beam.', delivery: 'beam',
+  base: { damage: 400, rate: 5, range: 10, crit: 10, critMult: 1.5 },
+  stats: [], mechanics: [],
+  directDps: { formula: 'continuous', note: 'Damage is per second of contact.' },
+  primary: [n({ id: 'p:beam/root', row: 0, ranks: [{ text: 'Beam.' }], cost: [1] })],
+  secondary: { signature: 'Focusing', paths: [], stats: [], mechanics: [], nodes: [
+    n({ id: 's:beam/gateway', kind: 'gateway', ranks: [{ text: 'Beam mastery' }], cost: [2], requires: [{ level: 8 }] }),
+  ] },
+};
+
+const GUNNER_ARC: PairDef = {
+  id: 'gunner+arc', primary: 'gunner', secondary: 'arc', name: 'Conductive Ammunition',
+  text: 'Hits build charge.', role: 'Crowds.', bullets: ['Chains'],
+  gateway: { text: 'Every hit chains to nearby enemies.', mods: [{ stat: 'damage', op: 'pct', value: 5 }, { stat: 'gunner+arc.charge', op: 'add', value: 10 }], grants: ['arc.chain'] },
+  stats: [{ id: 'gunner+arc.charge', label: 'Charge per hit', conditional: true }],
+  mechanics: [],
+  nodes: [
+    n({ id: 'x:gunner+arc/static', name: 'Static', kind: 'hybrid',
+      requires: [{ tree: 'p:gunner', path: 'rapid', points: 3 }, { tree: 's:arc', points: 3 }],
+      ranks: [{ text: 'Charge +5', mods: [{ stat: 'gunner+arc.charge', op: 'add', value: 5 }] }], cost: [2] }),
+    n({ id: 'x:gunner+arc/thunderstorm', name: 'Thunderstorm', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone',
+      requires: [{ node: 'x:gunner+arc/static' }, { level: 20 }], ranks: [{ text: 'Storm.' }], cost: [5] }),
+    n({ id: 'x:gunner+arc/overload', name: 'Overload Rounds', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone',
+      requires: [{ node: 'x:gunner+arc/static' }, { level: 20 }], ranks: [{ text: 'Overload.' }], cost: [5] }),
+  ],
+};
+
+const M = createModel({ weapons: { gunner: GUNNER, arc: ARC, beam: BEAM }, pairs: { 'gunner+arc': GUNNER_ARC }, rules: RULES });
+
+/** Buys every id in order, failing loudly if one is refused. */
+function buyAll(b: TowerBuild, ...ids: string[]): TowerBuild {
+  for (const id of ids) {
+    const next = M.buy(b, id);
+    if (!next) throw new Error(`could not buy ${id}: ${M.offer(b, id).blockers.join(' ')}`);
+    b = next;
+  }
+  return b;
+}
+const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
+
+/* ---------- tests ---------- */
+
+describe('builds and points', () => {
+  test('a new tower owns its root for free and has level x points', () => {
+    const b = M.newBuild('gunner', 5);
+    expect(b).toEqual({ weapon: 'gunner', level: 5, xp: 0, ranks: { 'p:gunner/root': 1 }, secondary: null });
+    const s = M.sheet(b);
+    expect([s.pointsTotal, s.pointsSpent, s.pointsFree]).toEqual([5, 0, 5]);
+    expect(M.nodeState(b, 'p:gunner/root')).toBe('maxed');
+  });
+
+  test('buying never changes the build it was given', () => {
+    const b = M.newBuild('gunner', 5);
+    const copy = JSON.parse(JSON.stringify(b));
+    buyAll(b, 'p:gunner/fire-rate');
+    expect(b).toEqual(copy);
+  });
+
+  test('trees of a build', () => {
+    let b = M.newBuild('gunner', 10);
+    expect(M.treesOf(b)).toEqual(['p:gunner']);
+    b = M.pickSecondary(b, 'arc')!;
+    expect(M.treesOf(b)).toEqual(['p:gunner', 's:arc', 'x:gunner+arc']);
+  });
+
+  test('tree lookup and links', () => {
+    expect(M.treeNodes('p:gunner').length).toBe(10);
+    expect(M.node('s:arc/jumps')?.name).toBe('More Jumps');
+    expect(M.node('p:gunner/nope')).toBeUndefined();
+    expect(M.treeOf('x:gunner+arc/static')).toBe('x:gunner+arc');
+    expect(M.links('p:gunner')).toEqual([
+      { from: 'p:gunner/root', to: 'p:gunner/fire-rate' },
+      { from: 'p:gunner/fire-rate', to: 'p:gunner/spin-up' },
+    ]);
+    expect(M.links('x:gunner+arc').map((l) => l.to)).toEqual(['x:gunner+arc/thunderstorm', 'x:gunner+arc/overload']);
+  });
+});
+
+describe('stat math', () => {
+  test('level 1: base values and dps with expected crit', () => {
+    const s = M.sheet(M.newBuild('gunner'));
+    expect(s.stats.damage).toBe(48);
+    close(s.stats.dps, 48 * 10 * (1 + 0.05 * (2 - 1)));
+    expect(s.lines.map((l) => l.id)).toEqual(['dps', 'damage', 'rate', 'range', 'crit', 'critMult', 'gunner.pierce', 'gunner.cooldown']);
+    expect(s.lines.find((l) => l.id === 'rate')?.text).toBe('10/s');
+    expect(s.lines.find((l) => l.id === 'critMult')?.text).toBe('2x');
+  });
+
+  test('every level adds RULES.perLevel', () => {
+    close(M.sheet(M.newBuild('gunner', 11)).stats.damage, 48 * 1.3);
+  });
+
+  test('ranks hold the whole effect; add, pct and mul combine', () => {
+    let b = M.newBuild('gunner', 20);
+    b = buyAll(b, 'p:gunner/fire-rate', 'p:gunner/fire-rate');
+    close(M.sheet(b).stats.rate, 10 * 1.3);
+    b = buyAll(b, 'p:gunner/fire-rate', 'p:gunner/spin-up', 'p:gunner/damage', 'p:gunner/gatling');
+    const s = M.sheet(b);
+    close(s.stats.rate, 10 * (1 + 0.45 + 0.5));
+    close(s.stats.damage, 48 * (1 + 0.57 + 0.12) * 0.7);
+    close(s.stats.dps, s.stats.damage * s.stats.rate * 1.05);
+    expect(s.spec).toEqual({ id: 'rapid', name: 'Rapid Fire', keystoneName: 'Gatling' });
+    b = buyAll(b, 'p:gunner/crit', 'p:gunner/crit');
+    close(M.sheet(b).stats.crit, 13);
+  });
+
+  test('crit expectation is capped at 100%', () => {
+    const big: WeaponDef = { ...GUNNER, id: 'cannon', base: { ...GUNNER.base, crit: 150 }, primary: [], secondary: { ...GUNNER.secondary, nodes: [] } };
+    const m = createModel({ weapons: { cannon: big }, pairs: {}, rules: RULES });
+    close(m.sheet(m.newBuild('cannon')).stats.dps, 48 * 10 * 2);
+  });
+
+  test("'continuous' weapons: damage is per second, rate does not change dps", () => {
+    close(M.sheet(M.newBuild('beam')).stats.dps, 400 * (1 + 0.1 * 0.5));
+  });
+
+  test('mechanics switch on with their node and print their stats', () => {
+    let b = buyAll(M.newBuild('gunner', 10), 'p:gunner/fire-rate', 'p:gunner/fire-rate');
+    expect(M.sheet(b).has['gunner.spinUp']).toBeUndefined();
+    expect(M.sheet(b).mechanics).toEqual([]);
+    b = buyAll(b, 'p:gunner/spin-up', 'p:gunner/spin-up');
+    const s = M.sheet(b);
+    expect(s.has['gunner.spinUp']).toBe(true);
+    expect(s.mechanics[0].text).toBe('Fire rate climbs by up to 40% while firing.');
+    expect(s.mechanics[0].lines[0]).toMatchObject({ id: 'gunner.spinMax', text: '40%', conditional: true });
+    // Conditional stats stay out of the direct lines and out of dps.
+    expect(s.lines.some((l) => l.id === 'gunner.spinMax')).toBe(false);
+    close(s.stats.dps, s.stats.damage * s.stats.rate * 1.05);
+  });
+
+  test('statDef and formatStat', () => {
+    expect(M.statDef('rate')?.unit).toBe('/s');
+    expect(M.statDef('arc.jumps')?.label).toBe('Jumps');
+    expect(M.statDef('dps')?.label).toBe('Direct DPS');
+    expect(M.formatStat({ id: 'x', label: 'x', unit: '/s', digits: 1 }, 11.5)).toBe('11.5/s');
+    expect(M.formatStat({ id: 'x', label: 'x', unit: '/s', digits: 1 }, 10)).toBe('10/s');
+    expect(M.formatStat({ id: 'x', label: 'x', unit: 's', digits: 1 }, 1.5)).toBe('1.5 s');
+    expect(M.formatStat({ id: 'x', label: 'x' }, 12345.6)).toBe('12,346');
+    expect(M.formatStat({ id: 'x', label: 'x', unit: '%' }, 5)).toBe('5%');
+  });
+});
+
+describe('requirements, exclusivity, points', () => {
+  test('a node requirement with a rank', () => {
+    let b = buyAll(M.newBuild('gunner', 10), 'p:gunner/fire-rate');
+    expect(M.nodeState(b, 'p:gunner/spin-up')).toBe('locked');
+    expect(M.offer(b, 'p:gunner/spin-up').blockers).toEqual(['Needs Fire Rate at rank 2 (it is 1).']);
+    expect(M.buy(b, 'p:gunner/spin-up')).toBeNull();
+    b = buyAll(b, 'p:gunner/fire-rate');
+    expect(M.nodeState(b, 'p:gunner/spin-up')).toBe('available');
+  });
+
+  test('path points and level', () => {
+    let b = buyAll(M.newBuild('gunner', 9), 'p:gunner/fire-rate', 'p:gunner/fire-rate');
+    expect(M.pointsIn(b, 'p:gunner')).toBe(2);
+    expect(M.pointsIn(b, 'p:gunner', 'rapid')).toBe(2);
+    expect(M.pointsIn(b, 'p:gunner', 'heavy')).toBe(0);
+    expect(M.offer(b, 'p:gunner/gatling').blockers).toEqual([
+      'Needs 5 points in Rapid Fire (you have 2).',
+      'Needs tower level 12 (it is 9).',
+    ]);
+    b = buyAll(b, 'p:gunner/fire-rate', 'p:gunner/spin-up');
+    b = buyAll(M.setLevel(b, 12), 'p:gunner/damage', 'p:gunner/damage', 'p:gunner/damage', 'p:gunner/range', 'p:gunner/range', 'p:gunner/range');
+    expect(M.pointsIn(b, 'p:gunner', 'rapid')).toBe(5);
+    expect(M.nodeState(b, 'p:gunner/gatling')).toBe('unaffordable');
+    expect(M.offer(b, 'p:gunner/gatling').blockers).toEqual(['Costs 5 points (you have 1).']);
+    b = M.setLevel(b, 16);
+    expect(M.nodeState(b, 'p:gunner/gatling')).toBe('available');
+  });
+
+  test('the rules gate keystones by level even when the data does not', () => {
+    const b = buyAll(M.newBuild('gunner', 11), 'p:gunner/range', 'p:gunner/crit');
+    expect(M.offer(b, 'p:gunner/sniper').blockers).toEqual(['Needs tower level 12 (it is 11).']);
+  });
+
+  test('keystones exclude each other', () => {
+    let b = buyAll(M.newBuild('gunner', 30), 'p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/spin-up', 'p:gunner/gatling', 'p:gunner/range', 'p:gunner/crit');
+    expect(M.nodeState(b, 'p:gunner/sniper')).toBe('excluded');
+    expect(M.offer(b, 'p:gunner/sniper').blockers).toEqual(['You already chose Gatling.']);
+    expect(M.buy(b, 'p:gunner/sniper')).toBeNull();
+  });
+
+  test('ranks: owned, maxed, affordability of the next rank', () => {
+    let b = M.newBuild('gunner', 2);
+    b = buyAll(b, 'p:gunner/fire-rate');
+    expect(M.nodeState(b, 'p:gunner/fire-rate')).toBe('owned');
+    b = buyAll(b, 'p:gunner/fire-rate');
+    expect(M.sheet(b).pointsFree).toBe(0);
+    expect(M.nodeState(b, 'p:gunner/fire-rate')).toBe('owned');
+    expect(M.offer(b, 'p:gunner/fire-rate')).toMatchObject({ can: false, blockers: ['Costs 1 point (you have 0).'] });
+    expect(M.buy(b, 'p:gunner/fire-rate')).toBeNull();
+    b = buyAll(M.setLevel(b, 3), 'p:gunner/fire-rate');
+    expect(M.nodeState(b, 'p:gunner/fire-rate')).toBe('maxed');
+    expect(M.buy(M.setLevel(b, 10), 'p:gunner/fire-rate')).toBeNull();
+    expect(M.nodeState(M.newBuild('gunner', 1), 'p:gunner/damage')).toBe('available');
+    expect(M.nodeState(M.newBuild('gunner', 1), 'p:gunner/heavy-rounds')).toBe('unaffordable');
+  });
+});
+
+describe('secondary mastery and pairing', () => {
+  test('options, level gate and cost', () => {
+    const low = M.newBuild('gunner', 7);
+    const opts = M.secondaryOptions(low);
+    expect(opts.map((o) => o.weapon)).toEqual(['cannon', 'missile', 'railgun', 'arc', 'beam']);
+    const arc = opts.find((o) => o.weapon === 'arc')!;
+    expect(arc.pair?.name).toBe('Conductive Ammunition');
+    expect(arc.can).toBe(false);
+    expect(arc.blockers).toEqual(['Needs tower level 8 (it is 7).']);
+    expect(opts.find((o) => o.weapon === 'beam')!.pair).toBeNull();
+    expect(M.pickSecondary(low, 'arc')).toBeNull();
+    const poor = buyAll(M.newBuild('gunner', 8), 'p:gunner/damage', 'p:gunner/damage', 'p:gunner/damage', 'p:gunner/range', 'p:gunner/range', 'p:gunner/range', 'p:gunner/crit');
+    expect(M.secondaryOptions(poor).find((o) => o.weapon === 'arc')!.blockers).toEqual(['Costs 2 points (you have 1).']);
+    expect(M.secondaryOptions(M.newBuild('gunner', 8)).find((o) => o.weapon === 'arc')!.can).toBe(true);
+  });
+
+  test('the gateway is never bought through buy()', () => {
+    const b = M.newBuild('gunner', 10);
+    expect(M.buy(b, 's:arc/gateway')).toBeNull();
+    const o = M.offer(b, 's:arc/gateway');
+    expect(o.can).toBe(true);
+    expect(o.cost).toBe(2);
+    expect(o.text).toBe('Every hit chains to nearby enemies.');
+    expect(o.gains.map((g) => g.id)).toEqual(['arc.chain']);
+  });
+
+  test('picking a secondary buys its gateway and applies the pairing', () => {
+    const b0 = M.newBuild('gunner', 10);
+    expect(M.nodeState(b0, 's:arc/jumps')).toBe('locked');
+    expect(M.offer(b0, 's:arc/jumps').blockers).toEqual(['Needs Arc as the secondary mastery.']);
+    const b = M.pickSecondary(b0, 'arc')!;
+    expect(b.secondary).toBe('arc');
+    expect(b.ranks['s:arc/gateway']).toBe(1);
+    const s = M.sheet(b);
+    expect(s.pointsSpent).toBe(2);
+    expect(M.pointsIn(b, 's:arc')).toBe(2);
+    expect(s.pair?.id).toBe('gunner+arc');
+    close(s.stats.damage, 48 * (1 + 0.27 + 0.05));
+    expect(s.has['arc.chain']).toBe(true);
+    expect(s.mechanics.map((m) => m.text)).toEqual(['Hits jump to 2 more enemies for 30% of the damage.']);
+    expect(M.nodeState(b, 's:arc/gateway')).toBe('maxed');
+    expect(M.nodeState(b, 's:arc/jumps')).toBe('available');
+    expect(M.nodeState(b, 's:beam/gateway')).toBe('excluded');
+    expect(M.offer(b, 's:beam/gateway').blockers).toEqual(['You already chose Arc as the secondary mastery.']);
+    expect(M.pickSecondary(b, 'beam')).toBeNull();
+    expect(M.pickSecondary(b0, 'gunner')).toBeNull();
+    expect(M.secondaryOptions(b).every((o) => !o.can)).toBe(true);
+  });
+
+  test('hybrid nodes need points in both trees; hybrid keystones exclude each other', () => {
+    let b = M.pickSecondary(M.newBuild('gunner', 10), 'arc')!;
+    expect(M.offer(b, 'x:gunner+arc/static').blockers).toEqual([
+      'Needs 3 points in Rapid Fire (you have 0).',
+      'Needs 3 points in Arc mastery (you have 2).',
+    ]);
+    b = buyAll(b, 'p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/fire-rate', 's:arc/jumps', 'x:gunner+arc/static');
+    close(M.sheet(b).stats['gunner+arc.charge'], 15);
+    expect(M.offer(b, 'x:gunner+arc/thunderstorm').blockers[0]).toBe('Needs tower level 20 (it is 10).');
+    b = buyAll(M.setLevel(b, 25), 'x:gunner+arc/thunderstorm');
+    expect(M.sheet(b).synergy?.name).toBe('Thunderstorm');
+    expect(M.nodeState(b, 'x:gunner+arc/overload')).toBe('excluded');
+    expect(M.offer(b, 'x:gunner+arc/overload').blockers).toEqual(['You already chose Thunderstorm.']);
+  });
+
+  test('a pairing tree of a secondary not chosen stays shut', () => {
+    const b = M.newBuild('gunner', 30);
+    expect(M.nodeState(b, 'x:gunner+arc/static')).toBe('locked');
+    expect(M.offer(b, 'x:gunner+arc/static').blockers[0]).toBe('Needs Arc as the secondary mastery.');
+  });
+});
+
+describe('reset, levels, experience', () => {
+  test('reset keeps weapon, level and xp; clears ranks and secondary; root stays', () => {
+    let b = M.addXp(M.newBuild('gunner', 10), 50);
+    b = buyAll(M.pickSecondary(b, 'arc')!, 'p:gunner/damage', 's:arc/jumps');
+    const r = M.reset(b);
+    expect(r).toEqual({ weapon: 'gunner', level: 10, xp: 50, ranks: { 'p:gunner/root': 1 }, secondary: null });
+    expect(M.sheet(r).pointsFree).toBe(10);
+  });
+
+  test('setLevel clamps and refuses to drop below what is owned', () => {
+    expect(M.setLevel(M.newBuild('gunner'), 99).level).toBe(40);
+    expect(M.setLevel(M.newBuild('gunner', 5), 0).level).toBe(1);
+    const b = buyAll(M.newBuild('gunner', 5), 'p:gunner/damage', 'p:gunner/damage', 'p:gunner/damage');
+    expect(M.setLevel(b, 3).level).toBe(3);
+    expect(M.setLevel(b, 2)).toBe(b);
+    const g = M.pickSecondary(M.newBuild('gunner', 8), 'arc')!;
+    expect(M.setLevel(g, 7)).toBe(g); // the gateway needs level 8
+  });
+
+  test('addXp levels up through xpToNext and stops at the cap', () => {
+    const b = M.newBuild('gunner');
+    expect(M.addXp(b, 99)).toMatchObject({ level: 1, xp: 99 });
+    expect(M.addXp(b, 100)).toMatchObject({ level: 2, xp: 0 });
+    expect(M.addXp(b, 100 + 200 + 50)).toMatchObject({ level: 3, xp: 50 });
+    expect(M.addXp(b, 1e9)).toMatchObject({ level: 40, xp: 0 });
+    expect(M.addXp(b, -5)).toBe(b);
+  });
+});
+
+describe('offers', () => {
+  test('lines: dps and core stats always, other stats when they change, with deltas', () => {
+    const b = M.newBuild('gunner', 3);
+    const o = M.offer(b, 'p:gunner/fire-rate');
+    expect(o).toMatchObject({ state: 'available', rankNow: 0, rankMax: 3, cost: 1, can: true, blockers: [], text: 'Fire rate +15%', pointsFree: 3, pointsAfter: 2 });
+    expect(o.lines.map((l) => l.id)).toEqual(['dps', 'damage', 'rate', 'range', 'crit', 'critMult']);
+    expect(o.lines.find((l) => l.id === 'rate')).toMatchObject({ before: '10/s', after: '11.5/s', delta: '+15%', dir: 'up' });
+    expect(o.lines.find((l) => l.id === 'dps')).toMatchObject({ delta: '+15%', dir: 'up' });
+    expect(o.lines.find((l) => l.id === 'range')).toMatchObject({ before: '12', after: '12', delta: '', dir: 'same' });
+    expect(o.ranks).toEqual([
+      { rank: 1, text: 'Fire rate +15%', cost: 1, owned: false },
+      { rank: 2, text: 'Fire rate +30%', cost: 1, owned: false },
+      { rank: 3, text: 'Fire rate +45%', cost: 1, owned: false },
+    ]);
+    const o2 = M.offer(buyAll(b, 'p:gunner/fire-rate'), 'p:gunner/fire-rate');
+    expect(o2.text).toBe('Fire rate +30%');
+    expect(o2.lines.find((l) => l.id === 'rate')).toMatchObject({ before: '11.5/s', after: '13/s', delta: '+13%' });
+  });
+
+  test('absolute deltas, lowerIsBetter and trade-offs', () => {
+    const b = M.newBuild('gunner', 20);
+    expect(M.offer(b, 'p:gunner/crit').lines.find((l) => l.id === 'crit')).toMatchObject({ before: '5%', after: '9%', delta: '+4%', dir: 'up' });
+    expect(M.offer(b, 'p:gunner/heavy-rounds').lines.find((l) => l.id === 'gunner.pierce')).toMatchObject({ before: '0', after: '2', delta: '+2', dir: 'up' });
+    const cool = M.offer(b, 'p:gunner/cooling').lines.find((l) => l.id === 'gunner.cooldown');
+    expect(cool).toMatchObject({ before: '2 s', after: '1.5 s', delta: '-0.5 s', dir: 'up' });
+    const g = buyAll(b, 'p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/spin-up');
+    const o = M.offer(g, 'p:gunner/gatling');
+    expect(o.tradeoff).toBe('Damage x0.7');
+    expect(o.lines.find((l) => l.id === 'damage')).toMatchObject({ delta: '-30%', dir: 'down' });
+    // Conditional stats that change are listed and flagged.
+    const spin = M.offer(buyAll(b, 'p:gunner/fire-rate', 'p:gunner/fire-rate'), 'p:gunner/spin-up');
+    expect(spin.lines.find((l) => l.id === 'gunner.spinMax')).toMatchObject({ after: '20%', delta: '+20%', conditional: true });
+    expect(spin.gains.map((m) => m.id)).toEqual(['gunner.spinUp']);
+  });
+
+  test('a maxed node shows its current rank and no change', () => {
+    const b = buyAll(M.newBuild('gunner', 10), 'p:gunner/cooling');
+    const o = M.offer(b, 'p:gunner/cooling');
+    expect(o).toMatchObject({ state: 'maxed', cost: 0, can: false, text: 'Pause -0.5 s', pointsAfter: o.pointsFree });
+    expect(o.lines.every((l) => l.delta === '' && l.dir === 'same')).toBe(true);
+  });
+
+  test("an offer's after equals the sheet after buying", () => {
+    let b = M.pickSecondary(M.newBuild('gunner', 30), 'arc')!;
+    const path = ['p:gunner/fire-rate', 'p:gunner/fire-rate', 'p:gunner/damage', 'p:gunner/fire-rate', 'p:gunner/spin-up', 's:arc/jumps',
+      'p:gunner/gatling', 'x:gunner+arc/static', 's:arc/voltage', 'p:gunner/crit', 'x:gunner+arc/overload'];
+    for (const id of path) {
+      const o = M.offer(b, id);
+      expect(o.can).toBe(true);
+      const after = M.buy(b, id)!;
+      const s = M.sheet(after);
+      for (const l of o.lines) {
+        const def = M.statDef(l.id, after)!;
+        expect(l.after).toBe(M.formatStat(def, s.stats[l.id] ?? def.base ?? 0));
+      }
+      expect(s.pointsFree).toBe(o.pointsAfter);
+      b = after;
+    }
+  });
+
+  test('the gateway offer previews the pairing', () => {
+    const o = M.offer(M.newBuild('gunner', 10), 's:arc/gateway');
+    expect(o.lines.find((l) => l.id === 'damage')?.delta).toBe('+3.9%');
+    expect(o.lines.find((l) => l.id === 'gunner+arc.charge')).toMatchObject({ after: '10', conditional: true });
+    expect(o.pointsAfter).toBe(8);
+  });
+});

@@ -81,3 +81,17 @@ nothing, design it: a real change of the attack that follows from both weapons, 
 `bunx tsc --noEmit` is clean; `bun test tests/rpg_data.test.ts` passes for your weapon once that test exists
 (ids unique and well formed, every requirement resolves, costs match ranks, three keystones in one exclusive
 group, five pairings, budgets in range). Remove `stub: true`.
+
+## Rulings on questions that came up (2026-12-06)
+
+- The gateway's 2 points count as points spent in `s:<w>`: `{ tree: 's:arc', points: 3 }` is met by the gateway
+  plus one more point.
+- The gateway node of `s:<w>` may itself grant the lent mechanic in its general form (`grants`) and carry mods;
+  what a pairing adds on top goes in `PairDef.gateway`.
+- A weapon's secondary tree uses its own stat and mechanic ids, apart from its primary's (for example
+  `railgun.passes` in `s:railgun` and `railgun.pierce` in `p:railgun`), so they never collide.
+- Budgets: "55 to 65 in all" for a primary tree counts the root and all three keystones. "16 to 20 besides the
+  gateway" for a secondary tree counts its keystones.
+- Stats that need a cap in the fight (armour ignore at 100%, fire rate at 40/s): say so in a comment; the fight
+  will clamp them.
+- Glyph `knockback` exists now.

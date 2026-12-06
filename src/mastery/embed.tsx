@@ -581,16 +581,17 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
               <div class="mt-scroll" ref={scroller}>{treeBody}</div>
             </div>
           )}
-          <div class="mt-pane mt-pane-view"><div class="mt-scroll">{body}</div></div>
+          <div class="mt-pane mt-pane-view">
+            <div class="mt-scroll" ref={view === 'lanes' ? scroller : undefined}>{body}</div>
+            {window_ && <aside class="mt-side is-win" aria-label="Details">{window_}</aside>}
+          </div>
         </div>
       ) : (
         <div class="mt-scroll" ref={scroller}>{body}</div>
       )}
       {!wide && props.dock && <div class="mt-dock" role="toolbar">{props.dock}</div>}
 
-      {window_ && (wide
-        ? <aside class="mt-side is-win" aria-label="Details">{window_}</aside>
-        : <aside class="mt-sheet is-win" aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>)}
+      {window_ && !wide && <aside class="mt-sheet is-win" aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
 
       {showNext && !toast && (
         <div class="mt-float mt-follow" style={nextId ? { '--c': TREE.lane[TREE.nodes[nextId].lane].colour } : undefined}>

@@ -187,6 +187,37 @@ const COMBOS: readonly Combo[] = [
   // ================================================================ Cryo + Lance (snare + marksman)
 
   // ================================================================ Chem + Mortar (plague + bombard)
+  // The first design's three nodes, UNCHANGED: rank 1 is already the owner's kind of fusion (the blast poisons
+  // in an area), rank 2 a set-up and pay-off, rank 3 a chain reaction.
+  combo('plague', 'bombard', {
+    name: 'Blight Battery',
+    line: 'Dirty shells: every blast poisons, pools go off under shellfire, the dead burst.',
+    fantasy: 'Green-trailed shells land in its own pools and the pools go up in a flash of poison and fire; what dies there bursts and poisons the next rank. It is fun because the ground it has soaked is primed: every shell into a pool is a second, bigger explosion.',
+    ideas: [
+      'Slop Shell: every 4th shell carries a full pool and leaves it where it lands.',
+      'Splash Back: a shell landing in a pool throws the pool outward: it is 30% wider from then on.',
+      'Crater Sump: a pool that lands where a shell has just hit lasts twice as long.',
+      'Fume Trail: shells leave a thin toxic cloud under their flight path for 2 s.',
+      'Deep Dose: enemies standing in one of its pools take 50% more from its blasts.',
+      'Second Helping: every enemy that bursts in a Toxic Cascade makes the next shell come 10% sooner.',
+    ],
+  }, [
+    { name: 'Dirty Shells',
+      line: 'Its shells splash chem: enemies they hit are Poisoned at 30% strength for 3 s.',
+      rule: 'Every enemy hit by a blast of its Mortar (bomblets included) is Poisoned at 30% of its Chem\'s poison per second for 3 s (shared Poisoned: strongest wins, so its pools overwrite it).',
+      numbers: { poison_share: 0.3, duration: 3 },
+      impl: 'on-hit status (free): hit hook on the Mortar module, Poisoned with the poison value of the sibling Chem module' },
+    { name: 'Flashpoint',
+      line: 'A shell landing in one of its pools sets it off: 2 s of poison at once, then fire.',
+      rule: 'When a shell of its Mortar (not a bomblet) lands inside a pool or cloud of its Chem, every enemy in that pool takes its poison per second x 2 s at once and is Burning at 40% of the blast per second for 2 s (shared Burning). The pool stays. At most once per pool every 1.5 s.',
+      numbers: { seconds: 2, burn_share: 0.4, burn_time: 2, pool_gap: 1.5 },
+      impl: 'zone and landing (free): land hook on the Mortar module, ctx.zone lookup of the Chem module\'s pools, poison burst, Burning' },
+    { name: 'Toxic Cascade',
+      line: 'Poisoned enemies killed by its shells burst, hurting and poisoning all around them.',
+      rule: 'When its Mortar kills a Poisoned enemy, the enemy bursts: every enemy within 1 tile takes 10% of the victim\'s max health (at most 3x the Mortar\'s hit) and is Poisoned at the Chem\'s full strength for 4 s. Enemies killed by a burst burst too, at most 12 bursts per shell (death queue).',
+      numbers: { radius: 1, max_hp_share: 0.1, poison_time: 4, max_bursts: 12 },
+      impl: 'kill and death (free): kill hook on the Mortar module (victim Poisoned), death queue, Poisoned' },
+  ]),
 
   // ================================================================ Chem + Lance (plague + marksman)
 

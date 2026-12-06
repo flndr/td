@@ -518,7 +518,10 @@
 .mt-has-dock > .mt-float { bottom: calc(var(--dock-h) + var(--sab) + 8px); }
 .mt-toast { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; font-size: 13.5px; line-height: 1.35; font-weight: 600; min-height: 52px; }
 .mt-toast > span { flex: 1; }
-.mt-phone.mt-has-win > .mt-toast { bottom: auto; top: calc(var(--sat) + 8px); z-index: 70; }
+/* with a window open the toast stands just under the head (--mt-toph, measured by embed.tsx): level, points and
+   tabs stay in sight, and the window's own button below stays free */
+.mt-phone.mt-has-win > .mt-toast { bottom: auto; top: calc(var(--mt-toph, 0px) + 6px); z-index: 70; }
+.mt-hd-extra { margin-top: 4px; min-width: 0; }
 .mt-play { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-color: var(--brass-dim); }
 .mt-play-txt { flex: 1; min-width: 0; }
 .mt-play-txt b { display: block; font-size: 16px; line-height: 1.2; color: var(--cream); }

@@ -281,10 +281,13 @@ export interface ItemsViewProps {
   onItem: (item: ItemId, slot: number | null) => void;
   /** An empty slot was tapped. */
   onEmptySlot?: (slot: number) => void;
+  /** Seconds the weapons pause when an item is taken off, as the host has it (0: no pause, the line is left out).
+   *  Default: ITEM_RULES.unfitPause. */
+  takeOffPause?: number;
 }
 const RARITIES = ['epic', 'rare', 'common'] as const;
 
-export function ItemsView({ build: b, catalogue, fitted, stash, onItem, onEmptySlot }: ItemsViewProps): JSX.Element {
+export function ItemsView({ build: b, catalogue, fitted, stash, onItem, onEmptySlot, takeOffPause = ITEM_RULES.unfitPause }: ItemsViewProps): JSX.Element {
   const slots = slotsOf(b, fitted);
   const nextSlots = ITEM_RULES.slotsAtLevel.filter((l) => l > b.level);
   const held = (id: ItemId): number => (stash ? stash.filter((s) => s === id).length : Infinity);
@@ -331,7 +334,7 @@ export function ItemsView({ build: b, catalogue, fitted, stash, onItem, onEmptyS
           {nextSlots.map((l) => <span key={l} class="mt-slot is-locked"><span class="mt-slot-plus"><LockI size={16} /></span><span class="mt-slot-name">Level {l}</span></span>)}
         </div>
         <p class="mt-iv-note">
-          An item works for the one machine it is fitted to. Fitting is free{ITEM_RULES.unfitPause > 0 ? `; taking one off stops the machine's weapons for ${ITEM_RULES.unfitPause} s` : ''}
+          An item works for the one machine it is fitted to. Fitting is free{takeOffPause > 0 ? `; taking one off stops the machine's weapons for ${takeOffPause} s` : ''}
           {ITEM_RULES.stackOnOneMachine ? '.' : ', and a machine carries one of each.'}
         </p>
       </div>

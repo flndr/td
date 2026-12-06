@@ -138,6 +138,12 @@ export interface MachineScreenProps {
   dock?: ComponentChildren;
   /** Under the character sheet. */
   sheetExtra?: ComponentChildren;
+  /** Host controls in the head, under the tabs (phone) or beside them (wide): always in reach without scrolling
+   *  (the Machine Lab: aim per weapon). */
+  headExtra?: ComponentChildren;
+  /** Seconds the weapons pause when an item is taken off, for the Items view's note. Default: the host's
+   *  takeOffQuote(0)?.pause when it reports one, else ITEM_RULES.unfitPause; 0 leaves the sentence out. */
+  takeOffPause?: number;
   /** Under the head of the Combos view (the preview: a first-draft note, a link to the full catalogue). */
   combosNote?: ComponentChildren;
   /** Over everything: the host's own sheets and cards. */
@@ -227,6 +233,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   const { build: live, version = 0, catalogue = ITEMS } = props;
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const topBar = useRef<HTMLDivElement>(null);
 
   // the machine as it is now: the host may change `build` in place, so its contents are the key, not its identity
   const key = `${version}|${live.level}|${live.worldAge}|${live.nodes.join(',')}|${(live.items ?? []).join(',')}`;
@@ -245,11 +252,13 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    const read = (): void => { setWidth(el.clientWidth); setHeight(el.clientHeight); };
+    // the head's height places the toast under it while a window is open (it never covers level and points)
+    const read = (): void => { setWidth(el.clientWidth); setHeight(el.clientHeight); if (topBar.current) el.style.setProperty('--mt-toph', topBar.current.offsetHeight + 'px'); };
     read();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(read);
     ro.observe(el);
+    if (topBar.current) ro.observe(topBar.current);
     return () => ro.disconnect();
   }, []);
   const wide = props.layout === 'wide' || (props.layout !== 'phone' && width >= 1280);
@@ -525,7 +534,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   );
 
   const body = view === 'machine' ? sheetBody
-    : view === 'items' ? <ItemsView build={b} catalogue={catalogue} fitted={slots} stash={props.stash ?? null} onItem={(id, slot) => setWin({ kind: 'item', id, slot })} />
+    : view === 'items' ? <ItemsView build={b} catalogue={catalogue} fitted={slots} stash={props.stash ?? null}
+      takeOffPause={props.takeOffPause ?? props.takeOffQuote?.(0)?.pause ?? undefined} onItem={(id, slot) => setWin({ kind: 'item', id, slot })} />
       : view === 'combos' ? <CombosView build={b} wide={wide} note={props.combosNote} onPair={(p) => setWin({ kind: 'pair', key: p.key })} />
         : view === 'lanes' ? (
           <div class="mt-all">
@@ -584,7 +594,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   return (
     <div ref={root} class={'mt-root mt-vars ' + (wide ? 'mt-wide' : 'mt-phone') + (short ? ' mt-short' : '') + (props.busy ? ' is-playing' : '') + (win ? ' mt-has-win' : '') + (props.dock && !wide ? ' mt-has-dock' : '') + (showNext && !toast ? ' mt-has-follow' : '')}
       style={height > 0 ? { '--mt-h': `${height}px` } : undefined}>
-      <div class="mt-top">
+      <div class="mt-top" ref={topBar}>
         {head}
         {od > 0 && <p class="mt-od-note"><BoltI size={13} /> {od} overdrive {od === 1 ? 'level' : 'levels'} above the cap of {capNow}: power only, no point.</p>}
         {!wide && (
@@ -592,6 +602,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
             {views.map((v) => <button key={v} class={'mt-tab' + (view === v ? ' is-on' : '')} role="tab" aria-selected={view === v} onClick={() => { setView(v); setWin(null); }}>{VIEW_NAME[v]}</button>)}
           </nav>
         )}
+        {props.headExtra && <div class="mt-hd-extra">{props.headExtra}</div>}
         {!wide && !short && view === 'tree' && rail}
         {!wide && !short && (view === 'tree' || view === 'lanes') && strip}
       </div>

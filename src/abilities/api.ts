@@ -65,6 +65,23 @@ export interface SynergyImpl {
   hooks: TierHooks;
   /** true if it needs the family's onDeath listener of `on` to run (as TierImpl.listensDeaths). */
   listensDeaths?: boolean;
+  /** SYN_* bits this effect switches on for the module (TowerHooks.flags): what the core or the module's family
+   *  code must do differently while the node is owned. */
+  flags?: number;
+}
+/** SynergyImpl.flags / TowerHooks.flags. Append only. */
+export const SYN_FIRE = 1;           // the module uses its family's own fire function even without a tier
+export const SYN_CHARGES = 2;        // it sets Charged: tier-less Arcs then look for Charged enemies (the core's anyCharge)
+export const SYN_ARC_FREE_JUMP = 4;  // storm.ts strike(): jumps onto Slowed or Frozen enemies are free (Superconductor)
+export const SYN_GUN_FEED = 8;       // shooter.ts: bounces and fragments are told to the gun's synergy (Charge Feed)
+
+/** The module of mastery `type` on t's machine (t itself if it is that mastery), or null. No allocation. */
+export function sibling(t: SimTower, type: MasteryId): SimTower | null {
+  const m = t.host;
+  if (!m) return null;
+  const mods = m.modules;
+  for (let i = 0; i < mods.length; i++) if (mods[i].type === type) return mods[i];
+  return null;
 }
 
 export interface SimTower extends Tower {
@@ -135,6 +152,9 @@ export interface SimEnemy extends Enemy {
   lastSrc: SimTower | null;    // last tower that hit it
   mark: number;                // per-shot "already hit" marker: ability-writable (family fire functions set e.mark = ctx.shotMark)
   ti: number;                  // bucket tile index or -1
+  // ---- private marks of synergy nodes (src/abilities/synergies.ts writes them; fixtures may leave them out) ----
+  rangedUntil?: number;        // Ranging Shot: ranged by a Lance until this game time
+  doseA?: number; doseB?: number; // Shock Dose: game times of its last two doses (older, newer)
 }
 
 export interface SimShell extends Shell {
@@ -254,6 +274,10 @@ export interface AbilityCtx {
   /** Adds a zone outside the pool cap (miasma, cloud, scar, dust, road, field, wave, strike); pooled. */
   zone(t: SimTower, kind: Exclude<Zone['kind'], 'pool'>): SimZone;
   removeZone(z: SimZone): void;
+  /** Every live zone of the board (pools, clouds, ...; an entry may be past its `until` until the core's next
+   *  zone step: check it). Read-only: add with zone(), take away with removeZone(). The game's context always
+   *  has it; a fixture may leave it out. */
+  readonly zones?: readonly SimZone[];
 
   // ---- economy ----
   addGold(v: number, x: number, y: number): void; // pays and shows "+v" at (x, y)
@@ -334,6 +358,9 @@ export type AdvanceHook = (t: SimTower, fromAge: AgeIx, ctx: AbilityCtx) => void
 /** Card number variables (UI, not hot): add tier-specific values to `vars` for the card_numbers template
  *  (n_in_range, n_linked, avg_hit, ...). Stats fields are already in vars. */
 export type CardVarsHook = (t: SimTower, vars: Record<string, number>, ctx: AbilityCtx | null) => void;
+/** kill(), BEFORE the kill gold is counted: for the Rally whose boost the killer carries (killer.boostSrc), when
+ *  that Rally owns the hook. May: gild(e) so that this kill pays it, counters. Must not hurt or query. */
+export type ClaimHook = (rally: SimTower, e: SimEnemy, killer: SimTower, ctx: AbilityCtx) => void;
 
 export interface TierHooks {
   stats?: StatsHook; aura?: AuraHook; boost?: BoostHook; step?: StepHook;
@@ -342,6 +369,11 @@ export interface TierHooks {
   waveClear?: WaveHook; waveCall?: WaveHook;
   built?: LifeHook; advanced?: AdvanceHook; picked?: LifeHook; sold?: LifeHook;
   cardVars?: CardVarsHook;
+  /** recompute(): a second stats pass after EVERY tower's stats hooks and before the Rally pass (also after a
+   *  single tower's restat). May read the finished own stats of the sibling modules of t's machine and change
+   *  t's `s` (a reach that follows a sibling's). Synergy nodes only. */
+  lateStats?: StatsHook;
+  claim?: ClaimHook;
 }
 
 /** Family-level hooks (one per family module). */
@@ -378,19 +410,23 @@ export interface TowerHooks {
   waveClear: WaveHook[] | null; waveCall: WaveHook[] | null;
   built: LifeHook[] | null; advanced: AdvanceHook[] | null; picked: LifeHook[] | null; sold: LifeHook[] | null;
   cardVars: CardVarsHook[] | null;
+  lateStats: StatsHook[] | null; claim: ClaimHook[] | null;
+  /** SYN_* bits of the machine's synergy nodes that name this module (0 for a tower without any). */
+  flags: number;
   fire: ((t: SimTower, ctx: AbilityCtx) => boolean) | null;
   listensDeaths: boolean;
 }
 
 export const HOOK_NAMES = [
   'stats', 'aura', 'boost', 'step', 'preHit', 'hit', 'kill', 'shot', 'pulse', 'land', 'zoneTick', 'payout',
-  'waveClear', 'waveCall', 'built', 'advanced', 'picked', 'sold', 'cardVars',
+  'waveClear', 'waveCall', 'built', 'advanced', 'picked', 'sold', 'cardVars', 'lateStats', 'claim',
 ] as const satisfies readonly (keyof TierHooks)[];
 
 export const EMPTY_HOOKS: Readonly<TowerHooks> = Object.freeze({
   stats: null, aura: null, boost: null, step: null, preHit: null, hit: null, kill: null, shot: null,
   pulse: null, land: null, zoneTick: null, payout: null, waveClear: null, waveCall: null,
   built: null, advanced: null, picked: null, sold: null, cardVars: null, fire: null, listensDeaths: false,
+  lateStats: null, claim: null, flags: 0,
 });
 
 export type { PathIx };

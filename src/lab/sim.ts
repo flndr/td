@@ -379,6 +379,10 @@ export class Lane {
       const target = this.towers.find((o) => o.t && o.cfg.c === ch[0] && o.cfg.r === ch[1]);
       if (!target?.t || !g.makeChampion(tw.t, target.t.id)) tw.err = 'Champion refused (needs the Banner path and a tower in range)';
     }
+    // the wave clock runs (Treasury payouts, Mercenaries, Rally beats and other timers need a started game), but
+    // the game never sends a wave of its own: the lab places the schedule itself
+    (g as unknown as { started: boolean; nextWaveIn: number }).started = true;
+    (g as unknown as { started: boolean; nextWaveIn: number }).nextWaveIn = Infinity;
     g.takeEvents();
     this.shots.length = 0; this.texts.length = 0;
     this.k = 0; this.passStart = 0; this.passRuns = []; this.leakedHp = 0; this.spawned = 0; this.spawnedHp = 0;

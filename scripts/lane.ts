@@ -157,6 +157,8 @@ export interface LaneResult {
   stoppedHp: number; gate: number; time: number; spent: number; mainSpent: number; gold: number;
   /** Health kept from the gate per gold spent on all towers of the lane. */
   worth: number; err: string;
+  /** Runs summed into this result (sumResults). */
+  runs?: number;
 }
 
 export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: number; meta?: MetaLevels; perks?: boolean } = {}): LaneResult {
@@ -238,6 +240,7 @@ export function sumResults(rs: LaneResult[]): LaneResult {
     o.spent = r.spent; o.mainSpent = r.mainSpent; o.err ||= r.err;
   }
   o.worth = o.spent > 0 ? o.stoppedHp / o.spent / rs.length : 0;
+  o.runs = rs.length;
   return o;
 }
 
@@ -315,7 +318,7 @@ Options:
 Columns: dealt = damage dealt; kills; leak = enemies leaked; kept = health + shields they still had at the gate;
 stop% = share of the wave's health that did not reach the gate; gate = gate strength they would cost; gold =
 tower gold spent; worth = health stopped per gold (main tower plus supports); earned = gold earned on the lane
-(kill gold and payouts). Support rows in sweep/worth: add = health stopped beyond the partner alone, per
+(kill gold and payouts); for a Treasury: waves until its extra gold pays back its price. Support rows in sweep/worth: add = health stopped beyond the partner alone, per
 support gold, as a ratio to the partner's own worth.`);
 }
 
@@ -384,8 +387,8 @@ function main(): void {
             const sg = pair.spent - alone.spent;
             gold = sg;
             const add = (pair.stoppedHp - alone.stoppedHp) / Math.max(1, sg) / (alone.stoppedHp / Math.max(1, alone.spent));
-            const goldBack = f === 'treasury' ? ` g${fmt((pair.gold - alone.gold) / Math.max(1, sg))}` : '';
-            cells.push(pad(`${(100 * pair.stoppedHp / Math.max(1, pair.spawnedHp)).toFixed(0)}% / x${add.toFixed(2)}${goldBack}`, 28));
+            const goldBack = f === 'treasury' ? ` payback ${fmt(Math.max(1, sg) * (pair.runs ?? 1) / Math.max(1e-9, pair.gold - alone.gold))}w` : '';
+            cells.push(pad(`${(100 * pair.stoppedHp / Math.max(1, pair.spawnedHp)).toFixed(0)}% / x${add.toFixed(2)}${goldBack}`, 30));
           } else {
             const r = againstWorld([{ family: f, age, build: b }], world, { seeds, meta, dense, hp, load, boss, perks });
             gold = r.spent;
@@ -417,7 +420,7 @@ function main(): void {
         const pair = againstWorld([p, { family: f, age, build: b }], age, { seeds, meta, dense, hp, load, boss, perks });
         const sg = pair.spent - alone.spent;
         const add = (pair.stoppedHp - alone.stoppedHp) / Math.max(1, sg) / (alone.stoppedHp / Math.max(1, alone.spent));
-        const goldBack = f === 'treasury' ? ` g${fmt((pair.gold - alone.gold) / Math.max(1, sg))}` : '';
+        const goldBack = f === 'treasury' ? ` payback ${fmt(Math.max(1, sg) * (pair.runs ?? 1) / Math.max(1e-9, pair.gold - alone.gold))}w` : '';
         row.push(pad(`${(100 * pair.stoppedHp / Math.max(1, pair.spawnedHp)).toFixed(0)}% / x${add.toFixed(2)}${goldBack}`, 26));
       }
     }

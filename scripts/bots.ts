@@ -144,7 +144,9 @@ function leaking(g: GameApi): boolean {
 /** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. Off by default: measured
  *  in the second balance pass, selling a front tower for a new Storm, Plague or Snare costs the mixed bot about 16
  *  waves (8 seeds, decent meta: mean 117.6 never selling against 101.3), at a 70% or a 90% refund alike. */
-export const BOT_OPTS = { rebuild: false, move: true, rallyGain: 2, overtime: true };
+/** tryLate: build one tower of each late family as soon as it unlocks (fourth pass: measured 5.6 waves worse for
+ *  the mixed bot, 8 seeds, so off by default; late families are still a loss when bought at unlock). */
+export const BOT_OPTS = { rebuild: false, move: true, rallyGain: 2, overtime: true, tryLate: false };
 
 function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
@@ -343,7 +345,7 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
         while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
         // a late family is tried as soon as it unlocks, as a player would (fourth pass: Storms unlocked so late in
         // the order that the bot never built one before its run ended)
-        const fresh = LATE.find((f) => order.includes(f) && g.isUnlocked(f) && !g.towers.some((t) => t.type === f));
+        const fresh = BOT_OPTS.tryLate ? LATE.find((f) => order.includes(f) && g.isUnlocked(f) && !g.towers.some((t) => t.type === f)) : undefined;
         if (fresh && g.towers.length >= 4) {
           if (g.gold < g.cost(fresh)) break;
           buildBest(g, fresh); takePicks(g);

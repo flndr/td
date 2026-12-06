@@ -93,7 +93,12 @@ function siteHead(): Plugin {
         const path = is404 ? null : rel.replace(/index\.html$/, '');
         const tags = headTags({ root, path, ...readTitle(html), icons: root + 'play/icons/', appTags: true });
         let out = html.replace('</head>', tags + '\n  </head>');
-        if (is404) out = out.replace(/<head>/i, '<head>\n    ' + baseScript());
+        if (is404) {
+          const assets: { tag: 'script' | 'link'; rel?: string; src: string }[] = [];
+          out = out.replace(/\s*<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g, (_m, src: string) => { assets.push({ tag: 'script', src }); return ''; });
+          out = out.replace(/\s*<link rel="(stylesheet|modulepreload)"[^>]*href="([^"]+)"[^>]*>/g, (_m, rel: string, src: string) => { assets.push({ tag: 'link', rel, src }); return ''; });
+          out = out.replace(/(<meta charset="utf-8" \/>)/i, '$1\n    ' + baseScript(assets));
+        }
         return out;
       },
     },

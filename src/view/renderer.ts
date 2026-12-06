@@ -94,6 +94,9 @@ export class SpriteRenderer implements RendererApi {
   private uStat = new Int32Array(MAX_ITEMS);
   private uElite = new Uint8Array(MAX_ITEMS);
   private markTop = new Int32Array(3);
+  /** Screen rects (x, y, w, h) of boss and champion name, bar and crest blocks this frame. */
+  private res = new Float32Array(32);
+  private nRes = 0;
   private markVal = new Float64Array(3);
   private pipOcc = new Uint8Array(PIP_COLS * PIP_ROWS);
   private eliteBase = new Map<number, number>();
@@ -493,6 +496,8 @@ export class SpriteRenderer implements RendererApi {
   private drawZones(zs: readonly Zone[], time: number, nowMs: number): void {
     if (!zs.length) return;
     const ctx = this.ctx, S = this.S, bk = this.bk!;
+    let plague = 0;
+    this.plagueDirty = false;
     for (let i = 0; i < zs.length; i++) {
       const z = zs[i];
       const kind = z.kind ?? 'pool';
@@ -504,17 +509,18 @@ export class SpriteRenderer implements RendererApi {
       const gx = z.x * S, gy = (z.y + 0.5) * S, r = z.r * S;
       switch (kind) {
         case 'pool': {
-          // glossy poison pool: dark rim, green body, a highlight, bubbles; translucent, so the lane stays readable
+          // Plague pool: drawn into the shared plague layer (a darker rim ellipse under a lighter body, so where
+          // pools overlap they merge into one shape with one outer rim), composited once at low opacity below;
+          // only the bubbles go straight onto the board
+          const g = this.plagueLayer();
+          if (!g) break;
+          plague++; this.growBox(gx, gy, r * 1.05);
+          g.globalAlpha = a;
+          g.fillStyle = '#2F6A12';
+          g.beginPath(); g.ellipse(gx, gy, r * 0.95, r * 0.77, 0, 0, TAU); g.fill();
+          g.fillStyle = '#8ED83A';
+          g.beginPath(); g.ellipse(gx, gy, r * 0.86, r * 0.68, 0, 0, TAU); g.fill();
           a *= 0.6;
-          ctx.globalAlpha = a * 0.9;
-          const s = bk.scorch[2];
-          ctx.drawImage(s.c, gx - r * 1.15, gy - r * 0.95, r * 2.3, r * 1.9);
-          ctx.fillStyle = '#3E7A18';
-          ctx.beginPath(); ctx.ellipse(gx, gy, r * 0.92, r * 0.74, 0, 0, TAU); ctx.fill();
-          ctx.fillStyle = '#8ED83A';
-          ctx.beginPath(); ctx.ellipse(gx - r * 0.06, gy - r * 0.05, r * 0.78, r * 0.6, 0, 0, TAU); ctx.fill();
-          ctx.fillStyle = 'rgba(240,255,210,0.55)';
-          ctx.beginPath(); ctx.ellipse(gx - r * 0.3, gy - r * 0.28, r * 0.22, r * 0.1, -0.3, 0, TAU); ctx.fill();
           const b = bk.bubble;
           for (let q = 0; q < 3; q++) {
             const ph = (time * 0.8 + q * 0.33 + i * 0.17) % 1;
@@ -525,11 +531,15 @@ export class SpriteRenderer implements RendererApi {
           break;
         }
         case 'miasma': case 'cloud': {
+          // into the plague layer too, so overlapping clouds and pools never add up past its one opacity
+          const g = this.plagueLayer();
+          if (!g) break;
+          plague++; this.growBox(gx, gy, r * 1.4);
           const p = bk.puff[4];
-          ctx.globalAlpha = a * 0.35;
+          g.globalAlpha = a * 0.8;
           for (let q = 0; q < 3; q++) {
             const an = time * 0.4 + q * 2.1 + i;
-            ctx.drawImage(p.c, gx + Math.cos(an) * r * 0.3 - r, gy + Math.sin(an) * r * 0.2 - r * 0.8, r * 2, r * 1.6);
+            g.drawImage(p.c, gx + Math.cos(an) * r * 0.3 - r, gy + Math.sin(an) * r * 0.2 - r * 0.8, r * 2, r * 1.6);
           }
           break;
         }
@@ -623,8 +633,49 @@ export class SpriteRenderer implements RendererApi {
         }
       }
     }
+    if (plague && this.plagueC) {
+      // one composite of the touched area: soft, low opacity, lower still when the board is busy
+      const b = this.pBox;
+      const x0 = Math.max(0, Math.floor(b[0])), y0 = Math.max(0, Math.floor(b[1]));
+      const x1 = Math.min(this.W, Math.ceil(b[2])), y1 = Math.min(this.H, Math.ceil(b[3]));
+      if (x1 > x0 && y1 > y0) {
+        ctx.globalAlpha = 0.34 * (1 - 0.35 * this.fx.load);
+        ctx.drawImage(this.plagueC, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      }
+    }
     ctx.globalAlpha = 1;
   }
+
+  /** The offscreen layer plague pools and clouds are drawn into (board size, cleared once per frame on first
+   *  use). Drawn onto the board, never read back. */
+  private plagueLayer(): CanvasRenderingContext2D | null {
+    if (!this.plagueC || this.plagueC.width !== this.W || this.plagueC.height !== this.H) {
+      this.plagueC = canvas(this.W, this.H);
+      this.plagueG = this.plagueC.getContext('2d');
+      this.plagueDirty = false;
+      this.pBox.fill(0);
+    }
+    const g = this.plagueG;
+    if (!g) return null;
+    if (!this.plagueDirty) {
+      // clear only what was drawn last time
+      const b = this.pBox;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+      if (b[2] > b[0]) g.clearRect(b[0] - 2, b[1] - 2, b[2] - b[0] + 4, b[3] - b[1] + 4);
+      b[0] = Infinity; b[1] = Infinity; b[2] = -Infinity; b[3] = -Infinity;
+      this.plagueDirty = true;
+    }
+    return g;
+  }
+  private growBox(x: number, y: number, r: number): void {
+    const b = this.pBox;
+    if (x - r < b[0]) b[0] = x - r; if (y - r < b[1]) b[1] = y - r;
+    if (x + r > b[2]) b[2] = x + r; if (y + r > b[3]) b[3] = y + r;
+  }
+  private pBox = new Float64Array([0, 0, 0, 0]);
+  private plagueC: HTMLCanvasElement | null = null;
+  private plagueG: CanvasRenderingContext2D | null = null;
+  private plagueDirty = false;
 
   private drawDecals(): void {
     const fx = this.fx, ctx = this.ctx, S = this.S, bk = this.bk!;
@@ -1074,6 +1125,7 @@ export class SpriteRenderer implements RendererApi {
       }
       ctx.globalAlpha = 1;
     }
+    this.nRes = 0;
     // crests over age bosses (gold on red, above the name) and champions (smaller, red on white), always shown
     const barK2 = Math.max(0.6, Math.min(1, this.tile / 38));
     for (let i = 0; i < ne; i++) {
@@ -1087,6 +1139,14 @@ export class SpriteRenderer implements RendererApi {
       if (boss) y -= this.label(this.bossName(e, this.uSheet[i])).height + d;
       const r = Math.max(4 * d, (boss ? 0.13 : 0.09) * S);
       crest(ctx, e.x * S, y - r - 2 * d, r, boss);
+      // keep floating numbers off this name / bar / crest block (drawTexts nudges them aside)
+      if (this.nRes < 8) {
+        const o = this.nRes++ * 4;
+        const lw = boss ? this.label(this.bossName(e, this.uSheet[i])).width : 0;
+        const bw = Math.max(lw, (boss ? 1.5 : 0.7) * S);
+        this.res[o] = e.x * S - bw / 2; this.res[o + 1] = y - 2 * r - 2 * d;
+        this.res[o + 2] = bw; this.res[o + 3] = (e.y + 0.5) * S - this.unitTop(e, i) * k - (y - 2 * r - 2 * d);
+      }
     }
     // towers: age pips, pending pick, ability meter and pips, received boosts
     const ts = st.towers;
@@ -1648,7 +1708,18 @@ export class SpriteRenderer implements RendererApi {
       const age = fx.xMax[i] - fx.xLife[i];
       const pop = (fx.xKind[i] === 'crit' && age < 0.12 ? 1 + (0.12 - age) * 4 : 1) * (fx.xScale[i] || 1);
       ctx.globalAlpha = Math.min(1, f * 3);
-      const x = Math.max(s.w / 2, Math.min(this.W - s.w / 2, fx.xx[i] * S)), y = (fx.xy[i] + 0.5) * S;
+      let x = Math.max(s.w / 2, Math.min(this.W - s.w / 2, fx.xx[i] * S));
+      const y = (fx.xy[i] + 0.5) * S;
+      // never over a boss's or champion's name and bar: slide sideways out of the block
+      if (fx.xKind[i] !== 'info') {
+        const hw = (s.w * pop) / 2, hh = (s.h * pop) / 2;
+        for (let q = 0; q < this.nRes; q++) {
+          const o = q * 4, rx = this.res[o], ry = this.res[o + 1], rw = this.res[o + 2], rh = this.res[o + 3];
+          if (x + hw < rx || x - hw > rx + rw || y + hh < ry || y - hh > ry + rh) continue;
+          const left = rx - hw - 2, right = rx + rw + hw + 2;
+          x = (x - left < right - x && left >= hw) || right > this.W - hw ? left : right;
+        }
+      }
       if (pop !== 1) ctx.drawImage(s.c, 0, 0, s.w, s.h, x - (s.w * pop) / 2, y - (s.h * pop) / 2, s.w * pop, s.h * pop);
       else ctx.drawImage(s.c, 0, 0, s.w, s.h, Math.round(x - s.w / 2), Math.round(y - s.h / 2), s.w, s.h);
     }

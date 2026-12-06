@@ -70,11 +70,15 @@ export function readTitle(html: string): { title: string; description: string } 
 
 /**
  * First thing in the 404 page's <head>: GitHub Pages serves 404.html at whatever address was asked for, so the
- * page sets a <base> to the site root before any relative address is read. Root: SITE_PATH when the address
- * is under it; else, on *.github.io, the first path segment (project site); else '/'.
+ * page works out the site root, sets a <base> to it and only then adds its own scripts and styles (`assets`,
+ * taken out of the built HTML so the browser does not fetch them early against the wrong address).
+ * Root: SITE_PATH when the address is under it; else, on *.github.io, the first path segment (project site);
+ * else '/'.
  */
-export function baseScript(): string {
-  return `<script>(function(){var p=${JSON.stringify(SITE_PATH)},l=location.pathname,b='/';` +
+export function baseScript(assets: { tag: 'script' | 'link'; rel?: string; src: string }[]): string {
+  return `<script>(function(){var p=${JSON.stringify(SITE_PATH)},l=location.pathname,b='/',d=document,h=d.head;` +
     `if(l.indexOf(p)===0)b=p;else if(/\\.github\\.io$/.test(location.hostname)){var m=/^\\/[^\\/]+\\//.exec(l);if(m)b=m[0];}` +
-    `document.write('<base href="'+b+'">');})();</script>`;
+    `var e=d.createElement('base');e.href=b;h.appendChild(e);` +
+    `${JSON.stringify(assets)}.forEach(function(a){var x;if(a.tag==='script'){x=d.createElement('script');x.type='module';x.crossOrigin='';x.src=a.src;}` +
+    `else{x=d.createElement('link');x.rel=a.rel;x.crossOrigin='';x.href=a.src;}h.appendChild(x);});})();</script>`;
 }

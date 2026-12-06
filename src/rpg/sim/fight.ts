@@ -49,6 +49,7 @@ const MAX_EVENTS = 8192;
 const MAX_TAGS = LIMITS.tagsPerEnemy;
 const ASSIST_SLOTS = 6;
 const MAX_BURNS = 16;
+const DOT_TICKS = 15;         // damage over time ticks every 15 ticks (0.25 s)
 const ALL_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near', 'thickest'];
 const PLAIN_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near'];
 
@@ -190,7 +191,7 @@ class Action {
   e: En | null = null; eId = -1; x = 0; y = 0; r = 0; amount = 0;
   crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
   exclude = -1; stun = 0; push = 0; slow = 0; slowTime = 0;
-  tagKey = -1; root = 0;
+  tagKey = -1; root = 0; group = 0;
   // a chain's progress (continuations of a chain with a per-jump delay)
   cont = false; index = 0; made = 0; first: En | null = null; firstId = -1; last: En | null = null; lastId = -1;
   readonly visited: number[] = [];
@@ -1367,6 +1368,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const ev = this.emit(crit ? 'crit' : 'hit', e.x, e.y);
       if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; }
     }
+    // a killed enemy is dead (alive false) before any hook sees the hit
+    const died = h.killed && e.alive;
+    if (died) this.kill(e, t);
     if (t) {
       for (const i of t.hooks.hit) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
@@ -1379,8 +1383,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         i.impl.hooks.crit!(this.ctx, h);
       }
     }
-    if (h.killed && e.alive) {
-      this.kill(e, t);
+    if (died) {
       if (t) for (const i of t.hooks.kill) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
         this.ctx.bind(t, i, h.lineage, depth, h.proc);
@@ -1524,9 +1527,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
   private dotT = 0;
   private dotStep(): void {
-    this.dotT += TICK;
-    if (this.dotT < 0.25) return;
-    const dt = this.dotT;
+    if (++this.dotT < DOT_TICKS) return;
+    const dt = this.dotT * TICK;
     this.dotT = 0;
     for (const e of this.enemies) {
       if (!e.alive || e.burns.length === 0) continue;
@@ -1614,6 +1616,18 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         if (e) this.resolve(t, e, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
         return;
       case 'explode': {
+        const X = this.blastObj;
+        X.x = a.x; X.y = a.y; X.r = a.r; X.amount = a.amount; X.name = a.name; X.cause = a.cause; X.stun = a.stun; X.push = a.push;
+        X.slow = a.slow; X.slowTime = a.slowTime; X.group = a.group; X.cancel = false; X.origin = a.inst ? a.inst.impl.id : '';
+        X.exclude = a.exclude >= 0 ? this.enemies.find((o) => o.id === a.exclude) ?? null : null;
+        for (const i of t.hooks.explode) {
+          if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
+          this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
+          i.impl.hooks.explode!(this.ctx, X as Explosion);
+        }
+        if (X.cancel) return;
+        a.x = X.x; a.y = X.y; a.r = X.r; a.amount = X.amount; a.stun = X.stun; a.push = X.push; a.slow = X.slow; a.slowTime = X.slowTime;
+        a.exclude = X.exclude ? X.exclude.id : -1;
         const ev = this.emit('explosion', a.x, a.y);
         if (ev) { ev.r = a.r; ev.amount = a.amount; ev.tower = t.id; ev.name = a.name; ev.weapon = t.weapon; }
         const list = this.query(a.x, a.y, a.r, true, null);
@@ -1625,7 +1639,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const hits = list.slice(); // phase 2: no copy (resolve may run queries through hooks)
         let hitN = 0;
         for (const o of hits) if (o.id !== a.exclude && o.alive) hitN++;
-        this.beginGroup(hitN);
+        this.group = a.group; this.groupSize = hitN;
         for (const o of hits) {
           if (o.id === a.exclude || !o.alive) continue;
           this.resolve(t, o, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
@@ -1680,6 +1694,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
   }
 
+  private readonly blastObj = { x: 0, y: 0, r: 0, amount: 0, name: '', cause: 'explosion' as Cause, stun: 0, push: 0, slow: 0, slowTime: 0, group: 0, cancel: false, origin: '', exclude: null as Foe | null };
   private readonly jumpObj = { name: '', from: null as unknown as Foe, to: null as unknown as Foe, index: 0, amount: 0, fork: false, rebound: false, x0: 0, y0: 0 };
   private readonly endObj = { name: '', first: null as unknown as Foe, last: null as unknown as Foe, jumps: 0, left: 0, amount: 0, x: 0, y: 0 };
 
@@ -2091,9 +2106,10 @@ class CtxImpl implements Ctx<any> {
     a.e = e as En; a.eId = e.id; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
     if (o?.name) a.name = o.name;
   }
-  explode(x: number, y: number, radius: number, amount: number, o?: ExplodeOpts): void {
+  explode(x: number, y: number, radius: number, amount: number, o?: ExplodeOpts): number {
     const a = this.f.newAction(this.t, this.i, 'explode', this.cause(o?.cause ?? 'explosion'), this.lin, this.dep + 1, o?.delay ?? 0);
-    if (!a) return;
+    if (!a) return 0;
+    a.group = this.f.nextGroup();
     a.x = x; a.y = y; a.r = radius; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
     a.exclude = o?.exclude ? o.exclude.id : -1; a.stun = o?.stun ?? 0; a.push = o?.push ?? 0; a.slow = o?.slow ?? 0; a.slowTime = o?.slowTime ?? 0;
     if (o?.name) a.name = o.name;

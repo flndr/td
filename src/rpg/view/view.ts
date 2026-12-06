@@ -323,52 +323,53 @@ export class View implements Cam {
     // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
     // the cheap filter is exact here ('high' would rebuild mipmaps of canvas sources on every draw)
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
-    let pt = performance.now();
     const P = this.prof;
+    if (P) g.getImageData(0, 0, 1, 1);
+    let pt = performance.now();
     g.drawImage(this.boardLayer!, 0, 0);
-    if (P) { const q = performance.now(); P[0] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[0] += q - pt; pt = q; }
     
-    if (P) { const q = performance.now(); P[1] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[1] += q - pt; pt = q; }
     this.drawFieldsGround(g, sp);
-    if (P) { const q = performance.now(); P[2] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[2] += q - pt; pt = q; }
     this.fx.drawGround(g, this, sp, now);
-    if (P) { const q = performance.now(); P[3] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[3] += q - pt; pt = q; }
     if (this.ghostSpec) this.drawBuildMarks(g);
-    if (P) { const q = performance.now(); P[4] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[4] += q - pt; pt = q; }
     this.drawRanges(g);
-    if (P) { const q = performance.now(); P[5] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[5] += q - pt; pt = q; }
     this.drawShadows(g);
-    if (P) { const q = performance.now(); P[6] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[6] += q - pt; pt = q; }
     this.drawGroundStatus(g, sp);
-    if (P) { const q = performance.now(); P[7] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[7] += q - pt; pt = q; }
     this.drawStanding(g);
-    if (P) { const q = performance.now(); P[8] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[8] += q - pt; pt = q; }
     this.drawOverhead(g, sp);
-    if (P) { const q = performance.now(); P[9] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[9] += q - pt; pt = q; }
     this.parts.drawSmoke(g, this, sp);
-    if (P) { const q = performance.now(); P[10] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[10] += q - pt; pt = q; }
     this.drawProjectiles(g, sp);
-    if (P) { const q = performance.now(); P[11] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[11] += q - pt; pt = q; }
     this.drawLinks(g, sp);
-    if (P) { const q = performance.now(); P[12] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[12] += q - pt; pt = q; }
     this.drawFieldsAir(g, sp);
-    if (P) { const q = performance.now(); P[13] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[13] += q - pt; pt = q; }
     this.fx.drawAir(g, this, sp, now);
-    if (P) { const q = performance.now(); P[14] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[14] += q - pt; pt = q; }
     this.parts.drawGlow(g, this, sp);
-    if (P) { const q = performance.now(); P[15] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[15] += q - pt; pt = q; }
     this.drawBars(g);
-    if (P) { const q = performance.now(); P[16] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[16] += q - pt; pt = q; }
     this.drawTowerHud(g, sp);
-    if (P) { const q = performance.now(); P[17] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[17] += q - pt; pt = q; }
     this.drawSelection(g);
-    if (P) { const q = performance.now(); P[18] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[18] += q - pt; pt = q; }
     this.drawGhost(g);
-    if (P) { const q = performance.now(); P[19] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[19] += q - pt; pt = q; }
     this.nums.draw(g, this, now);
-    if (P) { const q = performance.now(); P[20] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[20] += q - pt; pt = q; }
     this.drawWarn(g);
-    if (P) { const q = performance.now(); P[21] += q - pt; pt = q; }
+    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[21] += q - pt; pt = q; }
   }
 
   /* ------------------------------------------------------------------ ground */

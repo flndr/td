@@ -55,7 +55,7 @@ function patternGLSL() {
   // planks: gaps across the grain every uSize, butt joints along it, per-plank tint
   float across = AXIS == 1 ? pl.x : (side > 0.5 ? pl.y : (AXIS == 0 ? p.z : p.x));
   float pi = floor(across / uSize);
-  float jl = 0.32 + 0.2 * h21(vec2(pi, 3.0));
+  float jl = 0.7 + 0.5 * h21(vec2(pi, 3.0));
   float pj = floor((along + h21(vec2(pi, 1.0)) * jl) / jl);
   float gap = max(groove(fract(across / uSize), 0.07), groove(fract((along + h21(vec2(pi, 1.0)) * jl) / jl), 0.02));
   col *= 0.86 + 0.28 * h21(vec2(pi, pj));
@@ -98,7 +98,7 @@ function patternGLSL() {
   float f1 = fbm3(p * 7.0);
   float f2 = vn3(p * 30.0);
   float strata = 0.5 + 0.5 * sin(p.y * 70.0 + f1 * 6.0);
-  float crack = 1.0 - smoothstep(0.0, 0.035, abs(vn3(p * 11.0) - 0.5));
+  float crack = 1.0 - smoothstep(0.0, 0.03, abs(fbm3(p * 9.0 + 5.0) - 0.5));
   col *= 0.78 + 0.4 * f1 + (f2 - 0.5) * 0.25 - strata * 0.08;
   col *= 1.0 - crack * 0.45;
   col = mix(col, uC2, smoothstep(0.62, 0.75, fbm3(p * 5.0 + 3.0)) * 0.6 * smoothstep(0.3, 0.8, n.y));
@@ -144,8 +144,8 @@ function patternGLSL() {
   // bronze / copper / brass: green patina in hollows and low areas, polished highs
   float pt = fbm3(p * 8.0);
   float lowPat = 1.0 - smoothstep(0.0, 0.35, vWY);
-  float pat = smoothstep(0.5, 0.8, pt + lowPat * 0.25 + (1.0 - n.y) * 0.05);
-  col = mix(col, uC2, pat * 0.75);
+  float pat = smoothstep(0.66, 0.9, pt + lowPat * 0.2 + (1.0 - n.y) * 0.04);
+  col = mix(col, uC2, pat * 0.6);
   sdRough += pat * 0.45;
   metalnessOverride = 1.0 - pat * 0.85;
 #endif
@@ -170,7 +170,7 @@ function patternGLSL() {
   // painted metal or armour panels: seams in a staggered grid, rivets along the seams, per-panel tint
   float ps = uSize;
   float prow = floor(pl.y / ps);
-  vec2 pc = vec2(pl.x / (ps * 1.6) + mod(prow, 2.0) * 0.37, pl.y / ps);
+  vec2 pc = vec2(pl.x / (ps * 2.2) + mod(prow, 2.0) * 0.37, pl.y / ps);
   vec2 pidx = floor(pc);
   vec2 pf = fract(pc);
   float seam = max(groove(pf.x, 0.022), groove(pf.y, 0.035));
@@ -181,8 +181,8 @@ function patternGLSL() {
     riv = (1.0 - smoothstep(0.004, 0.007, rd));
   }
   col *= 0.94 + 0.12 * h21(pidx);
-  col *= 1.0 - seam * 0.55;
-  col *= 1.0 + riv * 0.25;
+  col *= 1.0 - seam * 0.4;
+  col *= 1.0 + riv * 0.18;
   sdH += -seam * 0.004 + riv * 0.004;
 #endif
 #if KIND == 14
@@ -343,9 +343,9 @@ export function hide(color = 0x8a6a48, o = {}) { return surface('hide', color, {
 /** Thatch, straw, reeds, brush (fibres along axis). */
 export function thatch(color = 0xa48a52, o = {}) { return surface('thatch', color, { rough: 1, grime: 0.4, c2: 0x6e5a32, axis: 'y', edge: 0.6, wear: 0, ...o }); }
 /** Plaster, render, adobe, daub. c2: what shows where it has fallen off. */
-export function plaster(color = 0xd8cfbd, o = {}) { return surface('plaster', color, { rough: 0.92, grime: 0.5, c2: 0x8e5a40, edge: 0.8, wear: 0.15, ...o }); }
+export function plaster(color = 0xbdb29e, o = {}) { return surface('plaster', color, { rough: 0.92, grime: 0.5, c2: 0x8e5a40, edge: 0.8, wear: 0.15, ...o }); }
 /** Bone, ivory, horn. */
-export function bone(color = 0xe2d6bb, o = {}) { return surface('ceramic', color, { rough: 0.6, grime: 0.3, edge: 1.1, wear: 0, ...o }); }
+export function bone(color = 0xd2c6a8, o = {}) { return surface('ceramic', color, { rough: 0.6, grime: 0.3, edge: 1.1, wear: 0, ...o }); }
 /** Fur (mammoth, elephant hide uses hide()). */
 export function fur(color = 0x5a3e28, o = {}) { return surface('thatch', color, { rough: 1, grime: 0.2, c2: darker(color, 0.6), axis: 'y', scale: 0.7, edge: 0.4, wear: 0, ...o }); }
 /** Leaves and needles. Use vertex colours for per-clump variety (o.vertexColors). */

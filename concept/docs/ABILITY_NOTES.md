@@ -241,3 +241,40 @@ Persistent, on the Rally: `meter` = beat phase (or Spotter's timer without Drums
 - Relay spreads every member's boost to every tower the network reaches; the shared beat is run by the fastest Volley Call member.
 - Call to Arms also gives towers outside its range half of Lookout's range bonus.
 - Combined Arms: the Cracked duration (2 s) is not in the rule text; the Treasury trick gilds only the killing hit.
+
+---
+
+# Added later: Treasury (done, 15 tiers)
+
+## Treasury: for the simulation core
+1. Make Shakedown's cap exact: in `src/abilities/statuses.ts` `killGoldMul`, cap at `GILD_CAP - e.shakePaid` instead of `GILD_CAP`. Until then, if a gild or toll rises after gold was shaken out of an enemy, its total can exceed x4 by up to +100%.
+2. Assumptions the module relies on (confirm they stay true): received marks `TM_PATRON` and `TM_PAID` are cleared at each recompute; `onDeath` runs for `treasury.toll.4` (declared `listensDeaths`); `stepFamily` runs while any Treasury exists; Harvest sets `s.rate = 0` and the core skips that tower's timer, paying through `ctx.payout` on a cleared wave (six payouts) and on an early call (one), each at most once per wave number.
+3. For the panel, exported by the module: `treasuryView(t)` (the split, the last payout's gold, hired gold, Tuition share, XP, Wonder share, Jackpot multiplier, volley damage, totals, banked troops), `payoutSplit(t)` (the line "1/3 gold, 1/3 Mercenaries, 1/3 XP"), `payoutTimerStopped(t)`. The UI needs a way to reach these through `GameApi` (for example in `boostInfo`).
+4. Harvest has no fill meter during a wave because the module cannot see wave progress; expose wave progress on the context if the meter is wanted.
+
+## Treasury: for the renderer
+| Tier id | What should be seen |
+|---|---|
+| `treasury.toll.1` | coins on a toll kill, flying to the booth at (x1, y1) |
+| `treasury.toll.2` | a gold dust patch dropped, r = 0.9; it stays as a zone of kind `dust` |
+| `treasury.toll.3` | coins spilling from a big enemy towards the Treasury at (x1, y1) |
+| `treasury.toll.4` | a coin fountain, r = 1 (Lucky Strike) |
+| `treasury.toll.5` | a road being laid from (x, y) to (x1, y1); it stays as a permanent zone of kind `road` |
+| `treasury.mercenaries.2` | a reticle on a hunted target |
+| `treasury.mercenaries.3` | a small burst where a hired shot lands, r = 0.5 |
+| `treasury.mercenaries.4` | coins arcing to each neighbouring tower at (x1, y1) on every payout |
+| `treasury.patron.2` | the harvest bursting, r = number of payouts, with a "HARVEST" text |
+| `treasury.patron.3` | an experience glow, with a teal "+N XP" text |
+| `treasury.patron.4` | a token on every payout, r = the multiplier rolled; a small shake on a jackpot |
+| `treasury.patron.5` | a Wonder finished, r = how many so far |
+Hired volleys are drawn as tracers with `SHOT_LOOK.treasury[age]`. A Wonder in progress sets `t.meter` (progress) and `t.pips` (finished).
+
+## Treasury: balance notes
+- Golden Road with Toll Booth reaches about x3.5 kill gold per enemy on its own; the Gold Rush build lives near the x4 cap, as designed.
+- Jackpot volleys at x8 can wipe the front of a wave, but they are pegged to the wave's numbers.
+- Tested: over every split of up to five picks across 120 waves, each payout's parts add up to its amount, no payout exceeds eight times its income, experience stays pegged to the wave, kill gold stays at or under x4 including Shakedown's share, Wonder prices grow x1.5 each, and the hired-troop bank is capped.
+
+## Treasury: deviations worth knowing
+- Paymaster does not speed up other Treasuries (their "rate" is their payout timer).
+- Hired troops wait when no enemy is on the board and fire as one volley when enemies appear; the bank holds at most seven payouts' worth.
+- With Mercenaries also owned, Tuition's "half" becomes a third (equal shares, as FINAL.md rules); the card line was not changed and now overstates it.

@@ -49,6 +49,9 @@ interface Icon { c: HTMLCanvasElement; kind: 0 | 1; id: string; age: number; exa
 export class SpriteRenderer implements RendererApi {
   tile = 36;
   top = 18;
+  /** Images the current view still waits for (board, units, towers on the board; icons not counted). */
+  loading = 0;
+  private formSeen = new Uint8Array(8 * NAGES);
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
   private S = 36;
@@ -265,6 +268,26 @@ export class SpriteRenderer implements RendererApi {
       let si = f * kd.frames + fr;
       if (si >= kd.sprites.length) si = si % kd.sprites.length;
       this.uSheet[i] = sa; this.uFace[i] = f; this.uSprite[i] = si;
+    }
+
+    // ---- what the view still waits for ----
+    {
+      let w = this.art.boardWaiting(this.shownAge) ? 1 : 0;
+      for (let a = 0; a < NAGES; a++) {
+        if (this.sheetFor[a] !== -2 && this.sheetFor[a] !== a && this.art.unitWaiting(a)) w++;
+        if (this.bossFor[a] !== -2 && this.bossFor[a] !== a && this.art.bossWaiting(a)) w++;
+      }
+      const seen = this.formSeen;
+      seen.fill(0);
+      const ts = st.towers;
+      for (let i = 0; i < ts.length; i++) {
+        const fam = towerFamily(ts[i]), age = towerAge(ts[i]);
+        const slot = FAMILY_IX[fam] * NAGES + age;
+        if (seen[slot]) continue;
+        seen[slot] = 1;
+        if (this.art.towerWaiting(fam, age)) w++;
+      }
+      this.loading = w;
     }
 
     // ---- shadows ----

@@ -316,7 +316,7 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 setInterval(() => {
   const mem = renderer.memory();
-  info.textContent = `${note}\nworld ${AGES[st.worldAge]} | ${st.enemies.length} units, ${st.towers.length} towers | particles ${fx.pCount} | decoded art ${mem.images} images ${(mem.bytes / 1048576).toFixed(1)} MB\nkeys: A advance world, R reset, B boss, S select, G ghost`;
+  info.textContent = `${note}\nworld ${AGES[st.worldAge]} | ${st.enemies.length} units, ${st.towers.length} towers | particles ${fx.pCount} | waiting for ${renderer.loading} | decoded art ${mem.images} images ${(mem.bytes / 1048576).toFixed(1)} MB\nkeys: A advance world, R reset, B boss, S select, G ghost`;
 }, 500);
 
 /** Draw cost: mean ms per draw() call (JS issuing only) and with rasterisation forced (dev-only readback). */

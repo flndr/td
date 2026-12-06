@@ -189,6 +189,12 @@ export class ArtBank {
     return e && e.state === READY ? e.img : null;
   }
 
+  /** True while the wanted (exact) image is queued or decoding; unbaked art and given-up loads are not waited for. */
+  towerWaiting(fam: Family, age: number): boolean { return waiting(this.formEntry[FAMILY_IX[fam] * NAGES + age]); }
+  unitWaiting(age: number): boolean { return waiting(this.unitEntry[age]); }
+  bossWaiting(age: number): boolean { return waiting(this.bossEntry[age]); }
+  boardWaiting(age: number): boolean { return waiting(this.boardEntry[age]); }
+
   /** Start loading an age's board and units ahead of time (shortly before the world advances). */
   prefetch(age: number, t: number): void {
     if (age < 0 || age >= NAGES) return;
@@ -229,6 +235,9 @@ export class ArtBank {
   }
 }
 
+function waiting(e: Entry | null | undefined): boolean {
+  return !!e && (e.state === LOADING || (e.state === FAILED && e.tries < 3));
+}
 const NEAR: number[][] = [0, 1, 2, 3, 4, 5].map(nearOrder);
 const UK: Record<UnitKindId, number> = { mite: 0, runner: 1, swarmling: 2, brute: 3, shield: 4, splitter: 5, healer: 6, champion: 7 };
 

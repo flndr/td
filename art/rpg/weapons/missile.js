@@ -222,8 +222,8 @@ function swarm() {
   const M = R.mats();
   const head = K.group(yoke());
   const muzzles = [], barrels = [];
-  const y0 = 0.1, h = 0.25, d = 0.46, z = 0.0, gap = 0.045;
-  const rc = 0.026, cols = 5, rows = 4, len = 0.075;
+  const y0 = 0.1, h = 0.25, d = 0.42, z = 0.0, gap = 0.045;
+  const rc = 0.026, cols = 5, rows = 4, len = 0.2;
   const faceW = (cols + 0.5) * rc * Math.sqrt(3);
   const w = faceW + 0.035;
   // both pods are raised on the trunnion axle at (ay, az), elevated by `tilt` (nose up)
@@ -243,6 +243,14 @@ function swarm() {
     inner.add(H.g);
     // a dark collar frame around the protruding tube bundle
     inner.add(R.cbox(faceW + 0.03, H.h + 0.03, 0.03, M.dark, { c: 0.02, b: 0.006 }, cx, cy - (H.h + 0.03) / 2, P.zf + 0.03));
+    // a bolted strap band around the bundle near its mouth
+    { const bw = faceW + 0.026, bh = H.h + 0.022, bz = P.zf + len * 0.62;
+      for (const sy of [-1, 1]) inner.add(R.cbox(bw, 0.014, 0.03, M.dark, { c: 0.004, b: 0.003 }, cx, cy + sy * bh / 2 - 0.007, bz));
+      for (const s2 of [-1, 1]) {
+        inner.add(R.cbox(0.014, bh, 0.03, M.dark, { c: 0.004, b: 0.003 }, cx + s2 * bw / 2, cy - bh / 2, bz));
+        inner.add(R.onFace(R.strip(0.05, 0.009, 'orange', { vertical: true }), [cx + s2 * (bw / 2 + 0.008), cy, bz], [s2, 0, 0]));
+      }
+      inner.add(R.bolts([cx - bw * 0.3, cy + bh / 2 + 0.001, bz], [cx + bw * 0.3, cy + bh / 2 + 0.001, bz], 3, [0, 1, 0], 0.005)); }
     muzzles.push(R.muzzle(inner, cx, cy, P.zf + len + 0.01));
     const c = tf([cx, cy, 0]);
     barrels.push({ x: c[0], y: tf([cx, cy, P.zf])[1], z0: P.zf - 0.1, z1: P.zf + len, r: Math.hypot(faceW, H.h) / 2 + 0.012, cluster: true });

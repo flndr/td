@@ -97,7 +97,7 @@ export const PACE = [[1, 1], [8, 10], [25, 20], [45, 30], [70, 40]] as const;
 
 /** Experience one average tower earns in wave w (geometric between knots, then +4% a wave), fitted with
  *  RULES.xpToNext to PACE. A tower placed late earns by the same wave curve, so it catches up quickly. */
-export const TOWER_XP = [[1, 125], [8, 130], [25, 105], [45, 290], [70, 380]] as const;
+export const TOWER_XP = [[1, 125], [8, 130], [25, 100], [45, 330], [70, 430]] as const;
 export function towerXp(w: number): number {
   const last = TOWER_XP[TOWER_XP.length - 1];
   return w > last[0] ? last[1] * Math.pow(1.04, w - last[0]) : knot(TOWER_XP, Math.max(1, w), true);
@@ -207,9 +207,14 @@ export function refHit(w: number): number { return refTowerDps(w) / 10; }
 
 /** Health of a whole wave (ordinary enemies): HP_SECONDS of the expected board's direct DPS, times a
  *  difficulty that starts gentle (the first waves are a power fantasy) and climbs past wave 100 until the gate
- *  falls: x DIFFICULTY between knots, then x LATE per wave. */
+ *  falls: x DIFFICULTY between knots, then x LATE per wave.
+ *  Phase 3: the reference board (direct DPS only) badly under-counts a real board once mechanics, keystones and
+ *  pairings come in, so from wave 8 to 45 the knots climb x3 above phase 2's (0.6, 1.0, 1.45 at 1, 10, 30; 1.55,
+ *  1.65 at 60, 100). Before, a board killed everything in the first tenth of the lane from wave 10 to 90 and then
+ *  fell off a cliff; now a thoughtless board starts to leak between waves 20 and 30 and a good one is pressed
+ *  between 30 and 80, wins its gate back, and erodes from 120 on (bot tables in TOWER_RPG_FIGHT.md). */
 export const HP_SECONDS = 20;
-export const DIFFICULTY = [[1, 0.6], [10, 1.0], [30, 1.45], [60, 1.55], [100, 1.65]] as const;
+export const DIFFICULTY = [[1, 0.6], [8, 0.91], [20, 2.0], [30, 3.6], [45, 4.5], [60, 4.65], [100, 4.95]] as const;
 export const LATE = 1.05;
 export function waveHp(w: number): number {
   const late = w > 100 ? Math.pow(LATE, w - 100) : 1;

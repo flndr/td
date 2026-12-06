@@ -14,8 +14,9 @@ import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { execSync } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { join, normalize, resolve } from 'node:path';
+import { join, normalize, relative, resolve } from 'node:path';
 import { MANIFEST, AGE_IDS, FAMILIES } from './src/art/manifest';
+import { baseScript, headTags, readTitle } from './scripts/site-meta';
 
 function commitInfo(): { commit: string; date: string } {
   const env = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
@@ -36,6 +37,7 @@ const ALL_PAGES: Record<string, string> = {
   towers: resolve(__dirname, 'site/towers/index.html'),
   enemies: resolve(__dirname, 'site/enemies/index.html'),
   leaderboard: resolve(__dirname, 'site/leaderboard/index.html'),
+  notfound: resolve(__dirname, 'site/404.html'),
 };
 const only = (process.env.SITE_PAGES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const PAGES = only.length ? Object.fromEntries(Object.entries(ALL_PAGES).filter(([k]) => only.includes(k))) : ALL_PAGES;
@@ -71,6 +73,33 @@ function siteArt(): Plugin {
   };
 }
 
+/**
+ * Head tags of every site page (scripts/site-meta.ts): icons from play/icons/, the web manifest at the site
+ * root, Apple home-screen tags, canonical and link previews with absolute addresses from SITE_URL.
+ * The 404 page also gets the <base> script first, since GitHub Pages serves it at any depth.
+ * Runs after Vite's own HTML processing, so these addresses are left as written.
+ */
+function siteHead(): Plugin {
+  const siteDir = resolve(__dirname, 'site');
+  return {
+    name: 'site-head',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const rel = relative(siteDir, ctx.filename).split('\\').join('/');
+        const is404 = rel === '404.html';
+        const depth = rel.split('/').length - 1;
+        const root = is404 ? '' : depth ? '../'.repeat(depth) : './';
+        const path = is404 ? null : rel.replace(/index\.html$/, '');
+        const tags = headTags({ root, path, ...readTitle(html), icons: root + 'play/icons/', appTags: true });
+        let out = html.replace('</head>', tags + '\n  </head>');
+        if (is404) out = out.replace(/<head>/i, '<head>\n    ' + baseScript());
+        return out;
+      },
+    },
+  };
+}
+
 /** Dev only: serve the game's art and fonts under /play/art/ and /play/fonts/ as the assembled site does. */
 function devArt(): Plugin {
   const root = resolve(__dirname, 'public');
@@ -93,8 +122,9 @@ function devArt(): Plugin {
 export default defineConfig({
   root: 'site',
   base: './',
-  publicDir: false,
-  plugins: [preact(), siteArt(), devArt()],
+  // manifest.webmanifest and og.jpg (made by scripts/site-icons.ts) go to the site root
+  publicDir: resolve(__dirname, 'site/public'),
+  plugins: [preact(), siteArt(), siteHead(), devArt()],
   define: { __SITE_BUILD__: JSON.stringify(BUILD) },
   build: {
     target: ['es2020', 'safari14'],

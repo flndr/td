@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import './nav.css';
 import { ensureSiteFonts } from './fonts';
 
-export type SitePage = 'home' | 'play' | 'towers' | 'enemies' | 'lab' | 'leaderboard';
+export type SitePage = 'home' | 'play' | 'towers' | 'enemies' | 'lab' | 'leaderboard' | 'notfound';
 
 export interface SiteNavProps {
   /** Internal: false when the page brings its own Chakra Petch faces (the Tower Lab). */

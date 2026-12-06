@@ -1,0 +1,106 @@
+// Makes the site's icons and link-preview image with headless Chromium (Playwright, already installed).
+// Run: bun scripts/site-icons.ts   (outputs are committed; run again only when the icon or the hero shot changes)
+//
+// Writes:
+//   public/icons/favicon.svg            vector favicon (rounded tile)
+//   public/icons/favicon-32.png         32 px favicon
+//   public/icons/apple-touch-icon.png   180 px, opaque, full square (iOS rounds the corners itself)
+//   public/icons/icon-192.png           manifest icon
+//   public/icons/icon-512.png           manifest icon
+//   public/icons/icon-maskable-512.png  manifest icon, purpose "maskable" (glyph inside the 80 % safe circle)
+//   site/public/og.jpg                  1200 x 630 link preview: src/site/assets/shots/hero-wide.webp with the title
+// public/ ships with the game (play/icons/) and the lab (lab/icons/); site/public/ with the site root.
+//
+// The icon is our own: the brass gate glyph of the site menu (two pointed towers, a wall and an arched door)
+// on the site's dark slate blue.
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = resolve(import.meta.dir, '..');
+const ICONS = resolve(ROOT, 'public/icons');
+const SITE_PUBLIC = resolve(ROOT, 'site/public');
+
+const SLATE = '#0e1420';
+const SLATE2 = '#1b2436';
+const BRASS = '#d9c38a';
+const BRASS_DARK = '#a8925c';
+const CREAM = '#f6f1e4';
+
+/**
+ * The icon as SVG. `shape`: 'round' a rounded tile with transparent corners (favicon), 'square' an opaque full
+ * square (touch and manifest icons). `scale`: size of the glyph relative to the tile (smaller for maskable).
+ */
+export function iconSvg(shape: 'round' | 'square', scale: number): string {
+  const s = 512;
+  const bg = shape === 'round'
+    ? `<rect x="0" y="0" width="${s}" height="${s}" rx="112" fill="url(#bg)"/><rect x="14" y="14" width="${s - 28}" height="${s - 28}" rx="100" fill="none" stroke="${BRASS}" stroke-opacity="0.55" stroke-width="10"/>`
+    : `<rect x="0" y="0" width="${s}" height="${s}" fill="url(#bg)"/>`;
+  // glyph drawn in a 32-unit box (the nav's GateMark), centred and scaled
+  const k = (s * scale) / 32;
+  const o = (s - 32 * k) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s} ${s}" width="${s}" height="${s}">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${SLATE2}"/><stop offset="1" stop-color="${SLATE}"/></linearGradient>
+  <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${CREAM}"/><stop offset="0.35" stop-color="${BRASS}"/><stop offset="1" stop-color="${BRASS_DARK}"/></linearGradient>
+</defs>
+${bg}
+<g transform="translate(${o.toFixed(2)} ${(o + k * 0.6).toFixed(2)}) scale(${k.toFixed(4)})">
+  <path d="M4 29V9l4-3 4 3v4h8V9l4-3 4 3v20h-9v-7a3 3 0 0 0-6 0v7z" fill="url(#gold)" stroke="${SLATE}" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M7 12h2M23 12h2" stroke="${SLATE}" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M12 16h8" stroke="${SLATE}" stroke-width="0.9" stroke-linecap="round" opacity="0.7"/>
+</g>
+</svg>`;
+}
+
+const font = (w: number): string => 'data:font/woff2;base64,' + readFileSync(resolve(ROOT, `public/fonts/ChakraPetch-${w}-latin.woff2`)).toString('base64');
+
+function ogHtml(heroDataUrl: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#3d5028;font-family:'Chakra Petch',system-ui,sans-serif}
+@font-face{font-family:'Chakra Petch';font-weight:700;src:url(${font(700)}) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:500;src:url(${font(500)}) format('woff2')}
+.bg{position:absolute;inset:0;background:url(${heroDataUrl}) center/cover no-repeat}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,12,.62) 0%,rgba(5,8,12,.25) 48%,rgba(5,8,12,0) 70%)}
+.plate{position:absolute;left:64px;top:150px;padding:22px 40px 26px;border-radius:20px;background:rgba(14,20,32,.93);border:2.5px solid ${BRASS};box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.l1{display:block;font-size:34px;font-weight:700;letter-spacing:.34em;color:${BRASS}}
+.l2{display:block;font-size:104px;line-height:1;font-weight:700;letter-spacing:.06em;color:${CREAM}}
+.tag{position:absolute;left:64px;top:400px;max-width:560px;padding:12px 18px;border-radius:12px;background:rgba(14,20,32,.86);color:#e6e9ef;font-size:28px;font-weight:500;line-height:1.3}
+</style></head><body><div class="bg"></div><div class="shade"></div>
+<div class="plate"><span class="l1">AGE OF</span><span class="l2">DEFENSE</span></div>
+<div class="tag">Tower defense for your phone, from the Stone Age to the Future.</div>
+</body></html>`;
+}
+
+async function main(): Promise<void> {
+  mkdirSync(ICONS, { recursive: true });
+  mkdirSync(SITE_PUBLIC, { recursive: true });
+  const round = iconSvg('round', 0.72);
+  const square = iconSvg('square', 0.66);   // touch icon: about 17 % margin each side, clear of iOS rounding
+  const maskable = iconSvg('square', 0.5);  // glyph well inside the 80 % safe circle
+  writeFileSync(resolve(ICONS, 'favicon.svg'), round);
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const shot = async (svg: string, size: number, file: string, transparent: boolean): Promise<void> => {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<!doctype html><html><body style="margin:0;background:${transparent ? 'transparent' : SLATE}">${svg.replace('width="512" height="512"', `width="${size}" height="${size}"`)}</body></html>`);
+    await page.screenshot({ path: file, omitBackground: transparent, clip: { x: 0, y: 0, width: size, height: size } });
+    console.log('wrote', file);
+  };
+  await shot(round, 32, resolve(ICONS, 'favicon-32.png'), true);
+  await shot(square, 180, resolve(ICONS, 'apple-touch-icon.png'), false);
+  await shot(square, 192, resolve(ICONS, 'icon-192.png'), false);
+  await shot(square, 512, resolve(ICONS, 'icon-512.png'), false);
+  await shot(maskable, 512, resolve(ICONS, 'icon-maskable-512.png'), false);
+
+  const hero = readFileSync(resolve(ROOT, 'src/site/assets/shots/hero-wide.webp')).toString('base64');
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.setContent(ogHtml('data:image/webp;base64,' + hero), { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: resolve(SITE_PUBLIC, 'og.jpg'), type: 'jpeg', quality: 86 });
+  console.log('wrote', resolve(SITE_PUBLIC, 'og.jpg'));
+  await browser.close();
+}
+
+if (import.meta.main) await main();

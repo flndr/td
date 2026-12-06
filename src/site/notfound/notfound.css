@@ -1,0 +1,14 @@
+/* 404 page: one plate on the game's grass. */
+.nf {
+  min-height: calc(100vh - var(--s-nav-h) - var(--s-sat));
+  min-height: calc(100svh - var(--s-nav-h) - var(--s-sat));
+  display: flex; align-items: center;
+  background: radial-gradient(ellipse at 50% 40%, #4a5f33 0%, #34461f 55%, #26331a 100%);
+  padding-bottom: var(--s-sab);
+}
+.nf-in { display: flex; justify-content: center; padding-top: 32px; padding-bottom: 32px; }
+.nf-plate { width: 100%; max-width: 460px; padding: 24px 20px; text-align: center; }
+.nf-h { font-size: clamp(26px, 7vw, 34px); color: var(--s-cream); }
+.nf-p { margin-top: 10px; color: var(--s-muted); }
+.nf-btns { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.nf-btns .s-btn { width: 100%; }

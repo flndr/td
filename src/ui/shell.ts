@@ -747,6 +747,20 @@ export function startApp(impl: Impl): void {
     const sheetDps = cards.every((c) => !c.tierId || (c.before.dpsKnown !== false && c.after.dpsKnown !== false));
     const reach = cards.some((c) => c.before.hits !== undefined) ? '' : reachNote(t, ''); // cards with hits say it themselves
     const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : withReach(segsOf(cards[p] ?? null, sheetDps), reach))) as PickOffer['numbers'];
+    // An Advance sheet: every card's "after" includes the age step, so each card also says what its tier adds
+    // compared with the lowest card on the sheet (the closest thing to a plain Advance), so the jump is not read
+    // as the tier's own effect.
+    if (forAdvance && sheetDps) {
+      const dpsOf = (c: PickCard | undefined) => (c && c.tierId && c.after.dps > 0 ? c.after.dps : 0);
+      const all = cards.map(dpsOf).filter((v) => v > 0);
+      const low = all.length > 1 ? Math.min(...all) : 0;
+      if (low > 0) for (let p = 0; p < 3; p++) {
+        const v = dpsOf(cards[p]);
+        if (!v || numbers[p].length === 0) continue;
+        const r = v / low;
+        if (r > 1.04) numbers[p] = [...numbers[p], { kind: 'text', text: `Against the lowest card: x${(Math.round(r * 10) / 10).toFixed(1)} DPS` }];
+      }
+    }
     const aq = forAdvance ? game.advanceQuote(t) : null;
     const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
     const moreAfter = reason === 'change' ? 0 : (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;
@@ -757,6 +771,7 @@ export function startApp(impl: Impl): void {
     };
     // pickOffer cannot yet show the cards "as if the last pick were undone" (needed call: see the report);
     // its numbers still count the current pick, so the sheet says so instead of implying an exact swap.
+    if (forAdvance && t.age < 5) offer.numbersNote = `Numbers include the Advance to ${formName(t.type, (t.age + 1) as AgeIx)}: compare the cards with each other.`;
     if (current && !exactChange) {
       const cur = tierAt(t.type, slotIx(current), t.paths[slotIx(current)]);
       offer.numbersNote = `The numbers below still include ${cur ? TIERS[cur as TierId].name : 'your last pick'}, which this change removes: a guide, not the exact result.`;

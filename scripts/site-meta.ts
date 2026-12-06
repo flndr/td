@@ -1,0 +1,80 @@
+// Head tags shared by the website build (vite.site.config.ts) and the assembly (scripts/site-assemble.ts):
+// icons, web manifest, canonical address and link previews (Open Graph, Twitter).
+//
+// SITE_URL (env) is the public address of the site root, used ONLY where an absolute address is required
+// (canonical, og:url, og:image). Default: https://flndr.github.io/td/. Everything else stays relative.
+
+export const SITE_URL = ((process.env.SITE_URL || 'https://flndr.github.io/td/').trim()).replace(/\/*$/, '/');
+/** Path part of SITE_URL ('/td/'). */
+export const SITE_PATH = new URL(SITE_URL).pathname;
+
+export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'Age of Defense: towers holding a crowded road, with the game\'s title on a dark plate.' };
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+export interface MetaOpts {
+  /** Relative path from the page to the site root ('./', '../'), or '' when the page sets a <base> to the root. */
+  root: string;
+  /** Page address relative to the site root ('', 'towers/', 'play/'); null: no canonical (the 404 page). */
+  path: string | null;
+  title: string;
+  description: string;
+  /** Icons: where they are relative to the page ('play/icons/' from the root, 'icons/' inside play/). */
+  icons: string;
+  /** Also add icons, manifest and Apple home-screen tags (site pages; the game and lab HTML carry their own). */
+  appTags: boolean;
+}
+
+export function headTags(o: MetaOpts): string {
+  const t: string[] = [];
+  if (o.appTags) {
+    t.push(
+      `<link rel="manifest" href="${o.root}manifest.webmanifest" />`,
+      `<link rel="icon" href="${o.icons}favicon.svg" type="image/svg+xml" />`,
+      `<link rel="icon" href="${o.icons}favicon-32.png" sizes="32x32" type="image/png" />`,
+      `<link rel="apple-touch-icon" href="${o.icons}apple-touch-icon.png" />`,
+      `<meta name="apple-mobile-web-app-capable" content="yes" />`,
+      `<meta name="mobile-web-app-capable" content="yes" />`,
+      `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />`,
+      `<meta name="apple-mobile-web-app-title" content="Age of Defense" />`,
+    );
+  }
+  const url = o.path === null ? null : SITE_URL + o.path;
+  if (url) t.push(`<link rel="canonical" href="${url}" />`);
+  t.push(
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="Age of Defense" />`,
+    `<meta property="og:title" content="${esc(o.title)}" />`,
+    `<meta property="og:description" content="${esc(o.description)}" />`,
+    ...(url ? [`<meta property="og:url" content="${url}" />`] : []),
+    `<meta property="og:image" content="${SITE_URL}${OG_IMAGE.file}" />`,
+    `<meta property="og:image:type" content="image/jpeg" />`,
+    `<meta property="og:image:width" content="${OG_IMAGE.w}" />`,
+    `<meta property="og:image:height" content="${OG_IMAGE.h}" />`,
+    `<meta property="og:image:alt" content="${esc(OG_IMAGE.alt)}" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:title" content="${esc(o.title)}" />`,
+    `<meta name="twitter:description" content="${esc(o.description)}" />`,
+    `<meta name="twitter:image" content="${SITE_URL}${OG_IMAGE.file}" />`,
+  );
+  return t.map((s) => '    ' + s).join('\n');
+}
+
+/** Title and description as written in an HTML file. */
+export function readTitle(html: string): { title: string; description: string } {
+  const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const title = unesc(/<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() ?? 'Age of Defense');
+  const description = unesc(/<meta\s+name="description"\s+content="([^"]*)"/i.exec(html)?.[1] ?? 'A tower defense game for your phone. Hold the gate from the Stone Age to the Future.');
+  return { title, description };
+}
+
+/**
+ * First thing in the 404 page's <head>: GitHub Pages serves 404.html at whatever address was asked for, so the
+ * page sets a <base> to the site root before any relative address is read. Root: SITE_PATH when the address
+ * is under it; else, on *.github.io, the first path segment (project site); else '/'.
+ */
+export function baseScript(): string {
+  return `<script>(function(){var p=${JSON.stringify(SITE_PATH)},l=location.pathname,b='/';` +
+    `if(l.indexOf(p)===0)b=p;else if(/\\.github\\.io$/.test(location.hostname)){var m=/^\\/[^\\/]+\\//.exec(l);if(m)b=m[0];}` +
+    `document.write('<base href="'+b+'">');})();</script>`;
+}

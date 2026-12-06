@@ -1,0 +1,17 @@
+{
+  "name": "Age of Defense",
+  "short_name": "Age of Defense",
+  "description": "A tower defense game for your phone. Hold the gate from the Stone Age to the Future.",
+  "id": "play/",
+  "start_url": "play/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#070812",
+  "background_color": "#070812",
+  "icons": [
+    { "src": "play/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "play/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "play/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

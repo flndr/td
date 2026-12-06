@@ -26,5 +26,10 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 initShare();
 
+// the website's menu when the lab is built for the site (VITE_SITE=1); without the flag this builds to nothing.
+// The menu bar takes the top safe area, so the lab leaves it out (lab-site class, lab.css).
+if (import.meta.env.VITE_SITE) document.documentElement.classList.add('lab-site');
+if (import.meta.env.VITE_SITE) void import('../site/shared/nav').then((m) => m.mountSiteNav('lab', '../'));
+
 const el = document.getElementById('app');
 if (el) render(<App />, el);

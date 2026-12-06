@@ -97,3 +97,101 @@ describe('lab lanes', () => {
     expect(t.spent).toBeGreaterThan(0);
   });
 });
+
+// ---------- round 2: shared setups (src/lab/setup.ts) and the replay (src/lab/replay.ts) ----------
+import { decodeSetup, encodeSetup, setupText, findCode, type Setup } from '../src/lab/setup';
+import { replay, replaySetup } from '../src/lab/replay';
+import * as E from '../src/lab/engine';
+
+function richSetup(): Setup {
+  const shooter = normalize({ family: 'shooter', c: 4, r: LANE_ROW - 1, age: 3, buy: [10, 3, 2], paths: [2, 1, 0], order: [1, 0, 0], mode: 'strong' });
+  const rally = normalize({ family: 'rally', c: 5, r: LANE_ROW - 1, age: 2, buy: [6, 2, 2], paths: [0, 2, 0], mode: 'first', champion: [4, LANE_ROW - 1] });
+  const bombard = normalize({ family: 'bombard', c: 6, r: LANE_ROW + 1, age: 2, buy: [8, 1, 1], paths: [1, 0, 1], order: [2, 0], mode: 'thickest' });
+  return {
+    source: { mode: 'custom', wave: 37, ageOverride: 3, kinds: ['brute', 'shield', 'champion'], count: 24, spacing: 0.35, even: true, repeat: false, seed: 5 },
+    lanes: [[shooter, rally], [shooter], [bombard, rally], [{ ...shooter, c: 2 }]],
+    meta: { dmg: 3, crit: 1 },
+    build: { commit: 'abc1234', sim: 'deadbeef' },
+  };
+}
+
+describe('lab setups', () => {
+  test('round trip: four lanes, a custom stream, picks on several paths in order, a Rally with a hand-picked champion', () => {
+    const s = richSetup();
+    const code = encodeSetup(s);
+    expect(code.startsWith('AODLAB1.')).toBe(true);
+    expect(code).toMatch(/^AODLAB1\.[A-Za-z0-9_-]+$/);
+    const d = decodeSetup('some words before ' + code + ' and after');
+    if (!d.ok) throw new Error(d.error);
+    expect(d.notes).toEqual([]);
+    expect(d.setup.source).toEqual(s.source);
+    expect(d.setup.meta).toEqual(s.meta);
+    expect(d.setup.build).toEqual(s.build!);
+    expect(d.setup.lanes).toEqual(s.lanes);
+    expect(d.setup.lanes[0][0].order).toEqual([1, 0, 0]);
+    expect(d.setup.lanes[0][1].champion).toEqual([4, LANE_ROW - 1]);
+    // a link and the whole copied text load the same
+    expect(decodeSetup('https://x.example/td/lab/lab.html#' + code).ok).toBe(true);
+    const text = setupText({ ...s, results: [] }, 0);
+    expect(findCode(text)).not.toBeNull();
+  });
+
+  test('damaged and unknown-version codes are refused with a plain reason, never a throw', () => {
+    const code = encodeSetup(richSetup());
+    const bad = ['', 'hello', code.slice(0, 30), code.replace('AODLAB1.', 'AODLAB9.'), 'AODLAB1.!!!!', 'AODLAB1.' + btoa('[1,2,3]'), 'AODLAB1.' + btoa('{"a":1}'),
+      'AODLAB1.' + btoa(JSON.stringify([1, '', '', [0, 999, -1, '0', 1, 1, 0, 0, 1], [], [[]]])),
+      'AODLAB1.' + btoa(JSON.stringify([1, '', '', [0, 20, -1, '0', 1, 1, 0, 0, 1], [], [[[42, 4, 5, 0, 0, 0, 0, '', 0]]]]))];
+    for (const b of bad) {
+      const d = decodeSetup(b);
+      expect(d.ok).toBe(false);
+      if (!d.ok) expect(d.error.length).toBeGreaterThan(10);
+    }
+    const v9 = decodeSetup(code.replace('AODLAB1.', 'AODLAB9.'));
+    expect(!v9.ok && v9.error).toContain('version 9');
+  });
+
+  test('results ride along in "Copy setup" and a replay of the same code matches them', () => {
+    const s = richSetup();
+    s.lanes = s.lanes.slice(0, 2);
+    s.source = { ...s.source, count: 10 };
+    const first = replaySetup(s);
+    const withRes = { ...s, results: first.lanes.map((l) => l.result) };
+    const text = setupText(withRes, 0);
+    const again = replay(text);
+    if (typeof again === 'string') throw new Error(again);
+    expect(again.setup.results!.length).toBe(2);
+    again.lanes.forEach((l, i) => {
+      expect(l.result.dealt).toBe(withRes.results[i].dealt);
+      expect(l.result.kills).toBe(withRes.results[i].kills);
+    });
+  });
+
+  test('a replay equals the page\'s "Run to end" for the same code', async () => {
+    const code = encodeSetup({ ...richSetup(), source: { ...defaultSource(), wave: 22 } });
+    const d = decodeSetup(code);
+    if (!d.ok) throw new Error(d.error);
+    E.applySetup(d.setup);
+    await E.runToEnd();
+    const page = E.laneStats().map((s) => [s.dealt, s.kills, s.leaked, s.leakedHp, s.clearAt, s.spent]);
+    const r = replay(code);
+    if (typeof r === 'string') throw new Error(r);
+    expect(r.lanes.map((l) => [l.stats.dealt, l.stats.kills, l.stats.leaked, l.stats.leakedHp, l.stats.clearAt, l.stats.spent])).toEqual(page);
+    expect(r.lanes.length).toBe(4);
+  });
+
+  test('lanes can be added up to four and removed down to one', () => {
+    E.applySetup({ ...richSetup(), lanes: [[defaultTower()]] });
+    E.removeLane(0);
+    expect(E.lanes.length).toBe(1);
+    E.addLane(); E.addLane(); E.addLane(); E.addLane();
+    expect(E.lanes.length).toBe(4);
+    expect(E.configs.value.length).toBe(4);
+    E.removeLane(1);
+    expect(E.lanes.length).toBe(3);
+  });
+
+  test('the schedule carries elites', () => {
+    const s = makeSchedule({ ...defaultSource(), wave: 40 });
+    expect(s.spawns.every((x) => typeof x.elite === 'boolean')).toBe(true);
+  });
+});

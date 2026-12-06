@@ -188,3 +188,4 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-area { width: 100%; margin: 6px 0; padding: 8px; border-radius: 10px; border: 1.5px solid var(--line2); background: #05060e; color: var(--text); font: 12px/16px ui-monospace, Menlo, monospace; resize: vertical; -webkit-user-select: text; user-select: text; }
 .lab-area.hidden { display: none; }
 .lab-paste { font-size: 16px; line-height: 20px; } /* 16 px: iOS does not zoom into the field */
+.lab-site .lab { padding-top: 6px; } /* site build: the site's menu bar above already pads the top safe area */

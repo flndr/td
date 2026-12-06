@@ -67,6 +67,7 @@ export interface Spawn {
   t: number; type: EnemyId; ageBoss: boolean;
   hp: number; shield: number; armor: number; speed: number; off: number;
   gold: number; xp: number; healT: number; age: AgeIx;
+  elite: boolean;
 }
 
 export interface Schedule {
@@ -137,7 +138,7 @@ export function makeSchedule(src: SourceConfig): Schedule {
       }
       out.push({
         t: ref.time, type: e.type, ageBoss: e.ageBoss, hp, shield, armor: e.armor, speed, off: e.off,
-        gold: e.gold, xp: e.xp, healT: e.healT, age: s.ageOverride >= 0 ? (s.ageOverride as AgeIx) : e.age,
+        gold: e.gold, xp: e.xp, healT: e.healT, elite: e.elite, age: s.ageOverride >= 0 ? (s.ageOverride as AgeIx) : e.age,
       });
     }
     list.length = 0;
@@ -413,7 +414,7 @@ export class Lane {
       e.hp = e.maxHp = e.maxHp0 = s.hp;
       e.shield = e.maxShield = s.shield;
       e.armor = s.armor; e.speed = s.speed; e.gold = s.gold; e.xp = s.xp; e.healT = s.healT;
-      e.age = s.age; e.ageBoss = s.ageBoss;
+      e.age = s.age; e.ageBoss = s.ageBoss; e.elite = s.elite;
       this.spawned++;
       this.spawnedHp += s.hp + s.shield;
     }

@@ -64,11 +64,14 @@ const SCENERY = new Uint8Array(NT); // scenery plots: never buildable
 for (const [c, r] of SCENERY_TILES) SCENERY[r * COLS + c] = 1;
 const TESLA_JUMP = 1.6;
 const BOOM_R = 0.9;
-const HEAL_R = 1.3;
+/** Mender heal radius in tiles (exported for the site's pages). */
+export const HEAL_R = 1.3;
 const HEAL_GAP = 0.49;      // one Mender heal per enemy per this many seconds (heals do not stack)
-const SHIELD_DELAY = 3;
+/** Seconds without a hit before a Warden's shield starts to recharge (exported for the site's pages). */
+export const SHIELD_DELAY = 3;
 const SHIELD_REGEN = 0.25;   // fraction of max shield per second once regenerating
-const ARMOR_FLOOR = 0.3;     // a hit always does at least 30% of its damage
+/** A hit always does at least this share of its damage, whatever the armour (exported for the site's pages). */
+export const ARMOR_FLOOR = 0.3;
 const POISON_LINGER = 2;
 const QUEUE_CAP = 120;       // death effects (explosions, splits, contagion, family onDeath) processed per step
 const BIG_R = 0.2;           // enemies at least this large count as "large" (gold texts, kill_big)

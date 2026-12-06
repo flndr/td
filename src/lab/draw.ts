@@ -234,6 +234,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number
   let sa = tab.get(key);
   if (sa === undefined) { sa = boss ? art.bossSheetAge(e.age, nowMs) : art.unitSheetAge(e.age, nowMs); tab.set(key, sa); }
   const gx = e.x * S, gy = Y(e.y);
+  if (e.elite) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(gx, gy, S * 0.22, S * 0.11, 0, 0, Math.PI * 2); ctx.stroke(); } // elite: gold ring at its feet
   const p = sa >= 0 ? art.unit(sa, u, e.age) : null;
   if (p) {
     const kd = p.kind;

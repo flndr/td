@@ -71,6 +71,7 @@ function addEnemy(type: EnemyId, d: number): Enemy {
     ...enemyAgeFields(st.worldAge, d, HP[type]),
   } as Enemy;
   e.ageBoss = type === 'boss';
+  e.elite = type !== 'boss' && rnd() < 0.08;
   place(e);
   st.enemies.push(e);
   return e;

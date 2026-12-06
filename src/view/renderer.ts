@@ -1119,9 +1119,11 @@ export class SpriteRenderer implements RendererApi {
     ctx.globalAlpha = 1;
   }
 
-  /** Elite: spawned with about three times the health of its kind in that wave (the simulation has no flag;
-   *  its spread is +-30% and elites x3, so anything above 1.6x the wave's base health for the kind is one). */
+  /** Elite: the simulation's `elite` flag; without it, inferred: spawned with about three times the health of
+   *  its kind in that wave (its spread is +-30% and elites x3, so anything above 1.6x the wave's base health for the kind is one). */
   private isElite(e: Enemy): boolean {
+    const flag = (e as Enemy & { elite?: boolean }).elite;
+    if (flag !== undefined) return flag; // the simulation's own flag; the inference below is only a fallback
     const run = (e as Enemy & { run?: { def?: { hpMul?: number } } }).run;
     const hs = (CONFIG as { hpScale?: (w: number) => number }).hpScale;
     if (!run || !hs || e.boss || !e.def) return false;

@@ -15,7 +15,7 @@ export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.15 };
 /** Families whose damage steps by more than AGE_STEP.dmg per age (second balance pass): the Shooter hits one enemy
  *  per target while area families gain with crowd size, which grows with the ages; without this it falls to a
  *  tenth of par by the Industrial Age. TUNE. */
-export const AGE_STEP_DMG: Partial<Record<TowerId, number>> = { shooter: 2.75 };
+export const AGE_STEP_DMG: Partial<Record<TowerId, number>> = { shooter: 2.35 };
 /** Damage multiplier per age step of a family. */
 export function ageDmgStep(family: TowerId): number { return AGE_STEP_DMG[family] ?? AGE_STEP.dmg; }
 /**

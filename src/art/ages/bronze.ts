@@ -10,7 +10,28 @@ export const bronze: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 225722,
+    bytes: 224514,
+    front: {
+      image: "art/bronze/board-front.webp",
+      bytes: 25556,
+      sprites: [
+        {
+          frame: [1, 1, 383, 183, 195, 98],
+          at: [585, 78],
+          y: 0.5,
+        },
+        {
+          frame: [144, 185, 149, 163, 73, 92],
+          at: [78, 1053],
+          y: 13,
+        },
+        {
+          frame: [1, 185, 142, 181, 62, 110],
+          at: [702, 1053],
+          y: 13,
+        },
+      ],
+    },
   },
   towers: {
     shooter: {

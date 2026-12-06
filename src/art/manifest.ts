@@ -48,6 +48,32 @@ export interface Board {
   origin: Offset;
   /** Bytes of the image file, for loading budgets. */
   bytes: number;
+  /**
+   * Optional front-scenery overlay (ages baked before it existed have none and look as before).
+   * The board image already contains all scenery; tall scenery on the three scenery plots is ALSO given
+   * here as sprites, so it can cover towers and units standing north of it. Draw each sprite in the
+   * y-sorted pass together with towers and units, sorting by `y` (ground y in tiles, the same scale as a
+   * tower's tile centre r + 0.5 and a unit's position): a tower whose ground y is smaller (further north)
+   * is drawn first and gets covered; anything with a larger y draws over it as usual. Its pixels equal
+   * the board image's pixels at that place (ground and shadows excluded), so drawing it is invisible
+   * where nothing stands behind it. Draw with the Frame rule at board pixel `at` (scale 1).
+   */
+  front?: BoardFront;
+}
+
+export interface BoardFront {
+  /** Atlas URL, e.g. 'art/modern/board-front.webp'. */
+  image: string;
+  bytes: number;
+  sprites: BoardFrontSprite[];
+}
+
+export interface BoardFrontSprite {
+  frame: Frame;
+  /** Board pixel (78 px/tile, same space as the board image) where the frame's anchor goes. */
+  at: Offset;
+  /** Ground y in tiles used for sorting with towers and units. */
+  y: number;
 }
 
 /** Ground shadows: soft black alpha masks, stored at half size. Draw with the sheet's scale. */

@@ -333,6 +333,7 @@ export function startApp(impl: Impl): void {
       modeNote: modes.length ? undefined
         : t.type === 'snare' ? 'Hits everything in range' : t.type === 'rally' ? 'Boosts towers in range' : t.type === 'treasury' ? 'Pays out on a timer' : undefined,
       sell: Math.floor(game.sellValue(t)),
+      sellConfirm: t.lv[0] + t.lv[1] + t.lv[2] > 0 || t.age > FAMILIES[t.type].firstAge,
       canChangeLast: game.canChangePick(t) && t.lastPick >= 0,
       lastSlot: t.lastPick >= 0 ? SLOT_OF[t.lastPick] : null,
     };

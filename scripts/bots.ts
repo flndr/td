@@ -130,7 +130,10 @@ function sellForTile(g: GameApi, type: TowerId, free: { c: number; r: number } |
   return place(g, type, c, r);
 }
 
-function buildBest(g: GameApi, type: TowerId, rebuild = true): boolean {
+/** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. */
+export const BOT_OPTS = { rebuild: true };
+
+function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
   let list;
   if (type === 'treasury') list = spots(g, 2.5).reverse();

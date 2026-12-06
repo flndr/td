@@ -965,6 +965,6 @@ export const future: AgeArt | null = {
     tops: [79, 74, 65, 66, 67, 66, 65, 74, 79, 74, 64, 64, 64, 64, 64, 74],
     radius: 58,
     image: "art/future/boss.webp",
-    bytes: 347532,
+    bytes: 347586,
   },
 };

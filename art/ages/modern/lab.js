@@ -47,3 +47,25 @@ async function drawTowers(c) {
     if (t.idle) draw(img, t.idle.frames[0], gx, gy);
   }
 }
+
+// check the front overlay against the board: draw every front sprite over the board image and report the
+// largest per-channel difference inside the sprites (WebP noise only); also returns the overlay alone
+export async function frontCheck({ age = 'modern' } = {}) {
+  const man = await (await fetch(`/art/.cache/${age}.json`, { cache: 'no-store' })).json();
+  const load = async (u) => { const im = new Image(); im.src = '/public/' + u + '?' + Date.now(); await im.decode(); return im; };
+  const board = await load(man.board.image), F = man.board.front;
+  if (!F) return { result: 'no front field' };
+  const atlas = await load(F.image);
+  const mk = () => { const c = document.createElement('canvas'); c.width = 780; c.height = 1170; return c; };
+  const a = mk(), b = mk(), o = mk();
+  a.getContext('2d').drawImage(board, 0, 0); b.getContext('2d').drawImage(board, 0, 0);
+  const oc = o.getContext('2d'); oc.fillStyle = '#ff00ff'; oc.fillRect(0, 0, 780, 1170);
+  for (const s of F.sprites) {
+    const [x, y, w, h, ax, ay] = s.frame;
+    for (const ctx of [b.getContext('2d'), oc]) ctx.drawImage(atlas, x, y, w, h, s.at[0] - ax, s.at[1] - ay, w, h);
+  }
+  const da = a.getContext('2d').getImageData(0, 0, 780, 1170).data, db = b.getContext('2d').getImageData(0, 0, 780, 1170).data;
+  let max = 0, sum = 0, n = 0;
+  for (let i = 0; i < da.length; i += 4) { const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2])); if (d > 0) { n++; sum += d; } max = Math.max(max, d); }
+  return { 'front-overlay.png': o.toDataURL('image/png'), result: `sprites ${F.sprites.length}, ${(F.bytes / 1024).toFixed(1)} KB, changed px ${n}, mean diff ${(sum / Math.max(1, n)).toFixed(2)}, max diff ${max}`, sprites: JSON.stringify(F.sprites) };
+}

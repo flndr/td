@@ -104,7 +104,7 @@ async function main() {
       else console.log(`partial bake: src/art/ages/${age}.ts left unchanged until board, units and boss have all been baked (data kept in art/.cache/${age}.json)`);
       // remove stale images of this age
       if (!flags.has('--keep')) {
-        const used = new Set<string>([merged.board?.image, merged.units?.image, merged.boss?.image, ...Object.values(merged.towers as Record<string, any>).map((t) => t.image)].filter(Boolean).map((s: string) => s.split('/').pop()!));
+        const used = new Set<string>([merged.board?.image, merged.board?.front?.image, merged.units?.image, merged.boss?.image, ...Object.values(merged.towers as Record<string, any>).map((t) => t.image)].filter(Boolean).map((s: string) => s.split('/').pop()!));
         for (const f of readdirSync(outDir)) if (!used.has(f)) { unlinkSync(join(outDir, f)); console.log('removed stale', f); }
       }
       let total = 0; for (const f of readdirSync(outDir)) total += Bun.file(join(outDir, f)).size;

@@ -1,7 +1,7 @@
 // Tower panel, ages version (FINAL.md 5.2): header, stats, waiting pick, the three ability paths as
 // tier sockets, the age progress / Advance row, targeting, and the three upgrade tracks.
 import type { ComponentChild } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { AgeBadge, Portrait, Price, useLongPress } from './common';
 import { ChevronI, CloseI, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
 import { ageName, fmt, formName, nextTier, numeral, readable, roleColour, SLOTS } from './helpers';
@@ -113,6 +113,27 @@ function TrackBtn({ tr, i, locked, mul, onUp }: { tr: TrackView; i: 0 | 1 | 2; l
   );
 }
 
+/** Sell, at the far end of the panel (away from a thumb resting on the board). A tower with anything bought
+ *  beyond its build price asks once: the first tap turns the button into CONFIRM for a few seconds. */
+function SellRow({ sell, confirm, onSell }: { sell: number; confirm: boolean; onSell: () => void }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    const id = setTimeout(() => setAsking(false), 3000);
+    return () => clearTimeout(id);
+  }, [asking]);
+  const tap = () => { if (!confirm || asking) onSell(); else setAsking(true); };
+  return (
+    <div class="ag-sell-row">
+      <span class="ag-sell-note">{asking ? 'Tap again to sell. Upgrades are not refunded in full.' : ''}</span>
+      <button class={'ag-btn ag-sell' + (asking ? ' asking' : '')}
+        aria-label={asking ? `Confirm: sell for ${fmt(sell)} gold` : `Sell for ${fmt(sell)} gold`} onClick={tap}>
+        <span class="ag-sell-l">{asking ? 'CONFIRM' : 'SELL'}</span><Price v={sell} />
+      </button>
+    </div>
+  );
+}
+
 export function TowerPanel(p: TowerPanelProps) {
   const t = p.tower;
   const f = t.family;
@@ -139,9 +160,6 @@ export function TowerPanel(p: TowerPanelProps) {
             <span class="ag-pn-famname">{f.name}</span>
           </span>
         </span>
-        <button class="ag-btn ag-sell" aria-label={`Sell for ${fmt(t.sell)} gold`} onClick={p.onSell}>
-          <span class="ag-sell-l">SELL</span><Price v={t.sell} />
-        </button>
         <button class="ag-btn ag-sq" aria-label="Close tower panel" onClick={p.onClose}><CloseI size={18} /></button>
       </header>
 
@@ -231,6 +249,7 @@ export function TowerPanel(p: TowerPanelProps) {
         <div class="ag-ups">
           {t.tracks.map((tr, i) => <TrackBtn key={i} tr={tr} i={i as 0 | 1 | 2} locked={atStep} mul={p.buyMul} onUp={p.onUpgrade} />)}
         </div>
+        <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
       </div>
     </section>
   );

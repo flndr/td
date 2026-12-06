@@ -154,6 +154,8 @@ export interface TowerView {
   /** Shown instead of the targeting control when `modes` is empty ("Boosts towers in range"). */
   modeNote?: string;
   sell: number;
+  /** Something was bought beyond the build price: selling asks once (second tap on CONFIRM). */
+  sellConfirm?: boolean;
   /** The most recent pick can still be changed for free (until the next wave starts). */
   canChangeLast?: boolean;
   /** Path of the most recent pick, so the panel can label it. */

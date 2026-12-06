@@ -182,6 +182,13 @@ export async function bakeAge(def, opts = {}) {
     const canvas = await buildBoard(def.board, { log, warn });
     const e = enc('board', canvas, 0.86);
     man.board = { image: e.image, w: canvas.width, h: canvas.height, ppt: PPT, origin: [0, PPT / 2], bytes: e.bytes };
+    // front-scenery overlay: plot scenery as sprites sorted with towers and units (see board.js frontPieces)
+    if (canvas.front && canvas.front.length) {
+      const pk = pack(canvas.front, 1024);
+      const f = enc('board-front', pk.canvas, 0.9);
+      man.board.front = { image: f.image, bytes: f.bytes, sprites: canvas.front.map((p, i) => ({ frame: pk.frames[i], at: p.at, y: p.y })) };
+      log(`board front overlay: ${canvas.front.length} sprites (${canvas.front.map((p) => p.name ?? '?').join(', ')}), ${(f.bytes / 1024).toFixed(1)} KB`);
+    }
     log(`board: ${Math.round(performance.now() - t0)} ms`);
   }
   return { files, manifest: man, log: logs, warn };

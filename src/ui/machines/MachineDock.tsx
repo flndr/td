@@ -67,7 +67,8 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
     </div>
   );
 }
-const frameNow = (): number => Math.max(0, S.worldAge.value - 3);
+/** The frame machines wear now: the world age counted from the clock's first age. */
+const frameNow = (): number => Math.max(0, S.worldAge.value - S.clock.value.firstAge);
 
 // ---------- the compact machine panel ----------
 function LevelButton({ v }: { v: M.PanelView }): JSX.Element {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
 import { GAME_NAME, act, inSite, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
-import { AGES } from '../data/ages';
+import { AGES, CLOCK_MASTERY } from '../data/ages';
 import type { ShareRow } from './store';
 import * as M from './machines/store';
 import { laneColour, laneTitle } from './machines/logic';
@@ -74,7 +74,7 @@ export function Title() {
   // The machine game starts in the Industrial Age and keeps its own records.
   const mm = M.on.value;
   const best = mm ? s.bestM : s.best;
-  const bestAge = mm ? Math.max(3, s.bestAgeM) : s.bestAge;
+  const bestAge = mm ? Math.max(CLOCK_MASTERY.firstAge, s.bestAgeM) : s.bestAge;
   const firstAge = mm ? 'Industrial Age' : 'Stone Age';
   return (
     <div class="ov ov-title" role="dialog" aria-label={GAME_NAME}>

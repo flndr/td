@@ -11,7 +11,9 @@ import { TREE, canBuy, levelCap } from '../src/mastery/model';
 import { spineId as S, tierNodeId as T, type Grade, type NodeId } from '../src/mastery/contract';
 import { synergyCoverage } from '../src/abilities/synergies';
 import { synergyIds } from '../src/abilities/registry';
-import { HIT_CAP, SYN_CHARGES, type SimEnemy, type SimShell, type SimTower } from '../src/abilities/api';
+import { HIT_CAP, SYN_CHARGES, type AbilityCtx, type SimEnemy, type SimShell, type SimTower } from '../src/abilities/api';
+import { SHELL } from '../src/abilities/bombard';
+import { CHARGE_JUMP_CAP, CHARGE_JUMP_MUL } from '../src/abilities/statuses';
 import { BURN_TIME } from '../src/abilities/statuses';
 import { TIERS } from '../src/data/abilities';
 import type { GameOptions, Machine, TowerId } from '../src/types';
@@ -90,6 +92,29 @@ function away(g: Game, m: { x: number; y: number }, r: number): number {
   }
   throw new Error('no lane point that far away');
 }
+/** An enemy beyond a plain jump of `arc` from e and inside a Charged one, outside the Arc's own range. */
+function beyondJump(g: Game, m: { x: number; y: number }, e: SimEnemy, arc: SimTower): SimEnemy {
+  const jump = arc.s.jump ?? 1.6;
+  for (let dd = 1.4; dd < 4; dd += 0.05) {
+    for (const sgn of [1, -1]) {
+      const p = g.path.at(e.d + sgn * dd, 0, PT);
+      const d = Math.hypot(p.x - e.x, p.y - e.y);
+      if (d > jump + 0.05 && d < jump * 1.5 - 0.05 && Math.hypot(p.x - m.x, p.y - m.y) > arc.s.range + 0.05) return foe(g, e, 1e12, 'brute', sgn * dd);
+    }
+  }
+  throw new Error('no lane point beyond a jump and inside a Charged one');
+}
+/** One payout of a rig right now (as its timer makes them), without starting the waves. */
+function payout(g: Game, rig: SimTower): void { (g as unknown as { ctx: AbilityCtx }).ctx.payout(rig, rig.s.income); }
+/** Gold the kill of a 1-health enemy in front of `at` pays when `gun` shoots it. */
+function killGold(g: Game, at: { x: number; y: number }, gun: SimTower, prep?: (e: SimEnemy) => void): number {
+  const e = foe(g, at, 1);
+  prep?.(e);
+  const before = g.stats.goldEarned;
+  once(g, gun);
+  expect(e.alive).toBe(false);
+  return g.stats.goldEarned - before;
+}
 const never = (t: SimTower): void => { t.cd = 1e9; };
 /** t fires once now (if it has a target) and then never again. */
 function once(g: Game, t: SimTower): void { t.cd = 0; g.step(DT); t.cd = 1e9; }
@@ -124,10 +149,11 @@ describe('synergies: the catalogue against the data', () => {
       const d = SYNERGIES.find((x) => x.id === id)!;
       const nodes = pairNodes(d.a, d.b, d.rank);
       const g = world(ageOf(nodes));
-      const m = build(g, nodes.filter((n) => !n.startsWith('syn:')));
+      const m = build(g, nodes.filter((n) => !COVER.missing.includes(n)));
       const before = [mod(g, m, d.a).hk, mod(g, m, d.b).hk];
-      for (const n of nodes.filter((x) => x.startsWith('syn:'))) if (COVER.missing.includes(n)) expect(g.buyNode(m, n)).toBe(true);
-      if (nodes.filter((x) => x.startsWith('syn:')).every((n) => COVER.missing.includes(n))) expect([mod(g, m, d.a).hk, mod(g, m, d.b).hk]).toEqual(before);
+      for (const n of nodes) if (COVER.missing.includes(n)) expect(g.buyNode(m, n)).toBe(true);
+      expect(mod(g, m, d.a).hk).toEqual(before[0]);
+      expect(mod(g, m, d.b).hk).toEqual(before[1]);
       run(g, 0.5);
     }
   });
@@ -159,15 +185,6 @@ describe('synergies: Salvage + Command', () => {
     const gun = mod(p.g, gm, 'shooter');
     expect(gun.boostSrc).toBe(p.B.id);
     return { ...p, rig: p.A, cmd: p.B, gm, gun };
-  }
-  /** Gold the kill of a 1-health enemy in front of the gun pays. */
-  function killGold(g: Game, gm: Machine, gun: SimTower, prep?: (e: SimEnemy) => void): number {
-    const e = foe(g, gm, 1);
-    prep?.(e);
-    const before = g.stats.goldEarned;
-    once(g, gun);
-    expect(e.alive).toBe(false);
-    return g.stats.goldEarned - before;
   }
 
   node(syn('treasury', 'rally', 1), 'Salvage Orders: kills of a weapon it boosts pay more, inside the x4 cap; not after a refund', () => {
@@ -365,16 +382,7 @@ describe('synergies: Gun + Arc', () => {
       never(gun);
     }
     // a second enemy beyond a plain jump and inside a Charged one: the tier-less Arc reaches it only while Charged
-    const jump = arc.s.jump ?? 1.6;
-    let o: SimEnemy | null = null;
-    for (let dd = 1.4; dd < 4 && !o; dd += 0.05) {
-      for (const sgn of [1, -1]) {
-        const p = g.path.at(e.d + sgn * dd, 0, PT);
-        const d = Math.hypot(p.x - e.x, p.y - e.y);
-        if (d > jump + 0.1 && d < jump * 1.5 - 0.1 && Math.hypot(p.x - m.x, p.y - m.y) > Math.max(arc.s.range, gun.s.range) + 0.1) { o = foe(g, e, 1e12, 'brute', sgn * dd); break; }
-      }
-    }
-    expect(o).not.toBe(null);
+    const o: SimEnemy | null = beyondJump(g, m, e, arc);
     never(gun);
     const strike = (): number => { const hp = o!.hp; once(g, arc); return hp - o!.hp; };
     expect(strike()).toBe(0);
@@ -920,6 +928,378 @@ describe('synergies: the designers\' favourites, rank 1', () => {
     once(g, lance);
     expect(arc.dealt).toBe(d1);
     expect(charged(g, a)).toBe(false);
+  });
+});
+
+// =====================================================================================================
+describe('synergies: Salvage + a weapon, rank 1', () => {
+  node(syn('treasury', 'shooter', 1), 'Running Tally: kills in quick succession pay more for each step of the tally; it lapses, and it has a top', () => {
+    const { g, m, B: gun, id } = pair('treasury', 'shooter', 1);
+    const N = num(id);
+    never(gun);
+    const g1 = killGold(g, m, gun), g2 = killGold(g, m, gun), g3 = killGold(g, m, gun);
+    expect(g2 / g1).toBeCloseTo(1 + N.per_step, 6);
+    expect(g3 / g1).toBeCloseTo(1 + 2 * N.per_step, 6);
+    expect(killGold(g, m, gun, (e) => { e.boss = true; }) / g1).toBeCloseTo(1 + 3 * N.per_step * N.boss_share, 6);
+    for (let i = 0; i < N.max_steps + 5; i++) killGold(g, m, gun);
+    expect(killGold(g, m, gun) / g1).toBeCloseTo(1 + N.max_steps * N.per_step, 6); // the top
+    expect(gun.pips).toBe(N.max_steps);
+    run(g, N.window + 0.2);
+    expect(gun.pips).toBe(0);
+    expect(killGold(g, m, gun) / g1).toBeCloseTo(1, 6);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(killGold(g, m, gun) / g1).toBeCloseTo(1, 6);
+    expect(killGold(g, m, gun) / g1).toBeCloseTo(1, 6);
+  });
+
+  node(syn('treasury', 'storm', 1), 'Electroplate: what the Arc strikes is Gilded, and its jumps reach a Gilded enemy as far as a Charged one', () => {
+    const { g, m, B: arc, id } = pair('treasury', 'storm', 1);
+    const N = num(id);
+    expect([N.jump_mul, N.jump_cap]).toEqual([CHARGE_JUMP_MUL, CHARGE_JUMP_CAP]); // the reach Charged gives
+    never(arc);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2);
+    const o = beyondJump(g, m, e, arc);
+    const strike = (): number => { const hp = o.hp; once(g, arc); return hp - o.hp; };
+    expect(strike()).toBe(0);
+    expect(g.time < e.gildedUntil ? e.gilded : 0).toBeCloseTo(N.gilded, 9);
+    expect(e.gildedUntil - g.time).toBeCloseTo(N.duration, 1);
+    expect(g.time < boss.gildedUntil ? boss.gilded : 0).toBeCloseTo(N.boss_gilded, 9);
+    o.gilded = 0.1; o.gildedUntil = g.time + 9; // gold from any source conducts
+    expect(strike()).toBeGreaterThan(0);
+    expect(g.refundNode(m, id)).toBe(true);
+    o.gilded = 0.1; o.gildedUntil = g.time + 9;
+    expect(strike()).toBe(0);
+  });
+
+  node(syn('treasury', 'snare', 1), 'Frozen Asset: on a payout the enemy worth the most gold in the cold field is frozen and Gilded; freezes are kept', () => {
+    const { g, m, A: rig, B: cryo, id } = pair('treasury', 'snare', 1);
+    const N = num(id);
+    never(cryo);
+    // nobody in the field: kept, up to its limit
+    for (let i = 0; i < N.kept + 3; i++) payout(g, rig);
+    expect(cryo.ab[21]).toBe(N.kept);
+    const poor = foe(g, m), rich = foe(g, m, 1e12, 'brute', 0.2);
+    rich.gold = poor.gold * 5;
+    g.step(DT);
+    expect(frozen(g, rich)).toBe(true);
+    expect(g.time < rich.gildedUntil ? rich.gilded : 0).toBeCloseTo(N.gilded, 9);
+    expect(frozen(g, poor)).toBe(false);
+    expect(cryo.ab[21]).toBe(N.kept - 1);
+    // the next kept one waits release_gap; a boss cannot freeze: the full slow and its own gild
+    rich.alive = false; poor.alive = false;
+    const boss = foe(g, m, 1e12, 'boss');
+    run(g, N.release_gap + 0.1);
+    expect(boss.frozenUntil).toBe(0);
+    expect(boss.slow).toBeCloseTo(cryo.s.slow, 9);
+    expect(g.time < boss.gildedUntil ? boss.gilded : 0).toBeCloseTo(N.boss_gilded, 9);
+    expect(g.refundNode(m, id)).toBe(true);
+    const next = foe(g, m);
+    payout(g, rig);
+    run(g, N.release_gap + 0.5);
+    expect(next.frozenUntil).toBe(0);
+    expect(g.familyView(rig).treasury!.total.payouts).toBeGreaterThan(0); // the plain rig's panel numbers are kept
+  });
+
+  node(syn('treasury', 'plague', 1), 'Leaching: an enemy Poisoned by its Chem drips a share of its kill gold a second, up to its limit', () => {
+    const { g, m, B: chem, id } = pair('treasury', 'plague', 1);
+    const N = num(id);
+    const e = foe(g, m);
+    e.gold = 1000;
+    run(g, 2); // the first pool has landed
+    const g0 = g.stats.goldEarned, t0 = g.time;
+    run(g, 5);
+    const rate = (g.stats.goldEarned - g0) / (g.time - t0) / (1000 * g.mods.gold);
+    expect(rate).toBeGreaterThan(N.per_second * 0.75);
+    expect(rate).toBeLessThan(N.per_second * 1.25);
+    expect(e.poisonSrc as SimTower).toBe(chem);
+    run(g, N.max_share / N.per_second + 2);
+    expect(e.leached!).toBeCloseTo(N.max_share, 6); // never more in its whole life
+    expect(e.shakePaid).toBeCloseTo(N.max_share, 6); // and it counts toward the x4 on its kill gold
+    const g1 = g.stats.goldEarned;
+    run(g, 3);
+    expect(g.stats.goldEarned).toBe(g1);
+    expect((g.stats.goldEarned - 0) / (1000 * g.mods.gold)).toBeGreaterThan(N.max_share * 0.9);
+    const fresh = foe(g, m, 1e12, 'brute', 0.1);
+    fresh.gold = 1000;
+    expect(g.refundNode(m, id)).toBe(true);
+    const g2 = g.stats.goldEarned;
+    run(g, 3);
+    expect(g.stats.goldEarned).toBe(g2);
+  });
+
+  node(syn('treasury', 'bombard', 1), 'Pressed Scrap: a payout fires a free scrap shell, stronger for each kill of the mortar since the last; shells are kept', () => {
+    const { g, m, A: rig, B: mortar, id } = pair('treasury', 'bombard', 1);
+    const N = num(id);
+    never(mortar);
+    const flying = () => (g.shells as SimShell[]).filter((s) => s.src === mortar);
+    for (let i = 0; i < N.kept + 3; i++) payout(g, rig); // no target: kept, up to its limit
+    g.step(DT);
+    expect(flying().length).toBe(0);
+    expect(mortar.ab[21]).toBe(N.kept);
+    foe(g, m);
+    mortar.ab[20] = 5; // five kills since the last scrap shell
+    run(g, 0.3);
+    expect(flying().length).toBe(1);
+    expect(flying()[0].dmg).toBeCloseTo(mortar.s.dmg * (1 + Math.min(N.max_bonus, 5 * N.per_kill)), 6);
+    expect(flying()[0].tag & SHELL.SYN_B).toBe(SHELL.SYN_B);
+    expect(mortar.cd).toBeGreaterThan(1e8);
+    expect(mortar.ab[21]).toBe(N.kept - 1);
+    run(g, N.release_gap); // the next kept one, without a bonus now
+    expect(mortar.ab[21]).toBe(N.kept - 2);
+    expect(flying().some((s) => Math.abs(s.dmg - mortar.s.dmg) < 1e-6)).toBe(true);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, 2);
+    payout(g, rig);
+    run(g, 0.3);
+    expect(flying().length).toBe(0);
+  });
+
+  node(syn('treasury', 'marksman', 1), 'Clean Kill: a lance hit that kills an enemy with more than half its health left pays more; never a boss', () => {
+    const { g, m, B: lance, id } = pair('treasury', 'marksman', 1);
+    const N = num(id);
+    never(lance);
+    const worn = killGold(g, m, lance, (e) => { e.maxHp = 10; e.hp = 10 * N.health_above * 0.9; });
+    const clean = killGold(g, m, lance, (e) => { e.maxHp = 10; e.hp = 10; });
+    const boss = killGold(g, m, lance, (e) => { e.boss = true; });
+    expect(clean / worn).toBeCloseTo(1 + N.gold_bonus, 6);
+    expect(boss / worn).toBeCloseTo(1, 6);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(killGold(g, m, lance) / worn).toBeCloseTo(1, 6);
+  });
+});
+
+// =====================================================================================================
+describe('synergies: Command + a weapon, rank 1', () => {
+  node(syn('rally', 'storm', 1), 'Live Links: a standing arc (to the lane when it is alone) hurts and Charges what stands under it', () => {
+    const { g, m, B: arc, id } = pair('rally', 'storm', 1);
+    const N = num(id);
+    never(arc);
+    const e = foe(g, m), out = foe(g, m, 1e12, 'brute', away(g, m, 4));
+    run(g, 2);
+    expect(charged(g, e)).toBe(true);
+    expect(arc.dealt / 2).toBeGreaterThan(arc.s.dmg * N.damage_per_s * 0.8);
+    expect(arc.dealt / 2).toBeLessThanOrEqual(arc.s.dmg * N.damage_per_s * 1.01);
+    expect(out.hp).toBe(out.maxHp);
+    // a machine in its reach: the arc runs to it (the lane arc is gone)
+    const other = build(g, [S('bombard', 0)], 0, beside(g, m));
+    never(mod(g, other, 'bombard'));
+    expect(g.refundNode(m, id)).toBe(true);
+    const d = arc.dealt;
+    run(g, 1);
+    expect(arc.dealt).toBe(d);
+  });
+
+  node(syn('rally', 'snare', 1), 'Sprung Trap: a pulse that catches enough enemies calls a free shot from boosted weapons and one more pulse, with a gap', () => {
+    const rec = recorder();
+    const { g, m, A: cmd, B: cryo, id } = pair('rally', 'snare', 1, [], { fx: rec.fx, sfx: rec.sfx });
+    const N = num(id);
+    never(cryo);
+    const mortar = mod(g, build(g, [S('bombard', 0)], 0, beside(g, m)), 'bombard');
+    expect(mortar.boostSrc).toBe(cmd.id);
+    never(mortar);
+    const traps = () => rec.calls['ability_' + id] ?? 0;
+    const fires = (t: SimTower) => rec.events.filter((ev) => ev.t === t && ev.kind === 'fire').length;
+    for (let i = 0; i < N.enemies - 1; i++) foe(g, m, 1e12, 'mite', (i - 2) * 0.1);
+    once(g, cryo);
+    expect(traps()).toBe(0); // one short
+    foe(g, m, 1e12, 'mite', 0.35);
+    const [p0, f0] = [fires(cryo), fires(mortar)];
+    once(g, cryo);
+    expect(traps()).toBe(1);
+    expect(fires(mortar) - f0).toBe(N.free_shots);
+    expect(fires(cryo) - p0).toBe(2); // the pulse and one more at once
+    cryo.s.rate = 10; cryo.cd = 0;
+    const t0 = g.time;
+    run(g, 2 * N.min_gap + 0.5);
+    expect(traps() - 1).toBeLessThanOrEqual(Math.floor((g.time - t0) / N.min_gap) + 1);
+    expect(traps() - 1).toBeGreaterThanOrEqual(1);
+    expect(g.refundNode(m, id)).toBe(true);
+    const n = traps();
+    run(g, N.min_gap + 1);
+    expect(traps()).toBe(n);
+  });
+
+  node(syn('rally', 'plague', 1), 'Accelerant: its pools smoulder, and hits of weapons it boosts set enemies Poisoned by its Chem Burning', () => {
+    const { g, m, A: cmd, B: chem, id } = pair('rally', 'plague', 1);
+    const N = num(id);
+    expect(N.burn_time).toBe(BURN_TIME);
+    const gun = mod(g, build(g, [S('shooter', 0)], 0, beside(g, m)), 'shooter');
+    expect(gun.boostSrc).toBe(cmd.id);
+    never(gun);
+    gun.s.crit = 0;
+    const e = foe(g, m);
+    run(g, 2);
+    expect(poisoned(g, e)).toBe(true);
+    expect(e.burn).toBeCloseTo(chem.s.dmg * N.own_pool_burn, 6);
+    expect(e.burnSrc as SimTower).toBe(chem);
+    gun.s.dmg = chem.s.dmg * 10; // (a hit big enough for its fire to be the stronger one: strongest wins)
+    once(g, gun);
+    expect(e.burn).toBeCloseTo(gun.s.dmg * N.burn_share, 6);
+    expect(e.burnSrc as SimTower).toBe(gun);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, BURN_TIME + 0.5);
+    once(g, gun);
+    expect(g.time < e.burnUntil).toBe(false);
+  });
+
+  node(syn('rally', 'bombard', 1), 'Follow-Up: a kill by a weapon it boosts inside the mortar\'s range calls a shell onto the spot, once a second', () => {
+    const { g, m, A: cmd, B: mortar, id } = pair('rally', 'bombard', 1);
+    const N = num(id);
+    never(mortar);
+    const gm = build(g, [S('shooter', 0)], 0, beside(g, m));
+    const gun = mod(g, gm, 'shooter');
+    expect(gun.boostSrc).toBe(cmd.id);
+    never(gun);
+    const flying = () => (g.shells as SimShell[]).filter((s) => s.src === mortar);
+    killGold(g, gm, gun);
+    expect(flying().length).toBe(1);
+    expect(flying()[0].dmg).toBeCloseTo(mortar.s.dmg * N.damage, 9);
+    expect(flying()[0].radius).toBeCloseTo(mortar.s.radius, 9);
+    expect(mortar.cd).toBeGreaterThan(1e8);
+    killGold(g, gm, gun); // inside the same second: none
+    expect(flying().length).toBe(1);
+    run(g, 1 / N.max_per_s + 0.1);
+    expect(flying().length).toBe(0);
+    expect(g.refundNode(m, id)).toBe(true);
+    killGold(g, gm, gun);
+    expect(flying().length).toBe(0);
+  });
+
+  node(syn('rally', 'marksman', 1), 'Converge: a lone lance fires one more thin beam through its target a moment after the shot', () => {
+    const { g, m, B: lance, id } = pair('rally', 'marksman', 1);
+    const N = num(id);
+    never(lance);
+    lance.s.crit = 0;
+    const e = foe(g, m);
+    once(g, lance);
+    expect(lance.dealt).toBeCloseTo(lance.s.dmg, 6);
+    run(g, 0.5);
+    expect(lance.dealt).toBeCloseTo(lance.s.dmg * (1 + N.damage), 6);
+    expect(e.hp).toBeLessThan(e.maxHp);
+    expect(g.refundNode(m, id)).toBe(true);
+    const d = lance.dealt;
+    once(g, lance);
+    run(g, 0.5);
+    expect(lance.dealt - d).toBeCloseTo(lance.s.dmg, 6);
+  });
+});
+
+// =====================================================================================================
+describe('synergies: the other weapon pairs, rank 1', () => {
+  node(syn('shooter', 'snare', 1), 'Ice Rounds: every Nth gun shot Freezes what it hits and Slows everything round it', () => {
+    const { g, m, A: gun, B: cryo, id } = pair('shooter', 'snare', 1);
+    const N = num(id);
+    never(gun); never(cryo);
+    const a = foe(g, m), b = foe(g, m, 1e12, 'brute', -0.4);
+    for (let i = 1; i < N.every; i++) once(g, gun);
+    expect(frozen(g, a) || frozen(g, b) || slowed(g, a) || slowed(g, b)).toBe(false);
+    once(g, gun);
+    const hit = gun.aim as SimEnemy, near = hit === a ? b : a;
+    expect(frozen(g, hit)).toBe(true);
+    expect(frozen(g, near)).toBe(false);
+    expect(near.slow).toBeCloseTo(cryo.s.slow, 9);
+    expect(near.slowUntil - g.time).toBeCloseTo(N.slow_time, 1);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, 4);
+    const until = hit.frozenUntil;
+    for (let i = 0; i < 2 * N.every; i++) once(g, gun);
+    expect(hit.frozenUntil).toBe(until);
+  });
+
+  node(syn('shooter', 'plague', 1), 'Dosed Rounds: every gun hit adds a dose of the Chem\'s poison, up to its full strength', () => {
+    const { g, m, A: gun, B: chem, id } = pair('shooter', 'plague', 1);
+    const N = num(id);
+    never(gun); never(chem);
+    const e = foe(g, m);
+    once(g, gun);
+    expect(e.poison).toBeCloseTo(chem.s.dmg * N.dose, 9);
+    expect(e.poisonSrc as SimTower).toBe(chem);
+    once(g, gun);
+    expect(e.poison).toBeCloseTo(chem.s.dmg * N.dose * 2, 9);
+    for (let i = 0; i < 2 / N.dose; i++) once(g, gun);
+    expect(e.poison).toBeCloseTo(chem.s.dmg * N.max, 9);
+    expect(e.poisonUntil - g.time).toBeCloseTo(Math.max(N.duration, chem.s.linger ?? 2), 1);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, N.duration + 3);
+    once(g, gun);
+    expect(poisoned(g, e)).toBe(false);
+  });
+
+  node(syn('shooter', 'marksman', 1), 'Slipstream: for a moment after a lance shot, every gun shot also sends a round down that beam', () => {
+    const { g, m, A: gun, B: lance, id } = pair('shooter', 'marksman', 1);
+    const N = num(id);
+    never(gun); never(lance);
+    gun.s.crit = 0;
+    foe(g, m);
+    const shot = (): number => { const d = gun.dealt; once(g, gun); return gun.dealt - d; };
+    expect(shot()).toBeCloseTo(gun.s.dmg, 6);
+    once(g, lance);
+    expect(shot()).toBeCloseTo(gun.s.dmg * (1 + N.damage), 6);
+    run(g, N.duration + 0.1);
+    expect(shot()).toBeCloseTo(gun.s.dmg, 6);
+    once(g, lance);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(shot()).toBeCloseTo(gun.s.dmg, 6);
+  });
+
+  node(syn('storm', 'bombard', 1), 'Thunder Shells: what a blast hits is Charged, and it throws arcs of the Arc\'s damage to enemies outside it', () => {
+    const { g, m, A: arc, B: mortar, id } = pair('storm', 'bombard', 1);
+    const N = num(id);
+    never(arc); never(mortar);
+    const a = foe(g, m), o = foe(g, m, 1e12, 'brute', -(mortar.s.radius + 0.9));
+    const gap = Math.hypot(a.x - o.x, a.y - o.y);
+    expect(gap).toBeGreaterThan(mortar.s.radius + 0.3);
+    expect(gap).toBeLessThan(mortar.s.radius + (arc.s.jump ?? 1.6));
+    once(g, mortar); run(g, 0.6);
+    expect(charged(g, a) && charged(g, o)).toBe(true);
+    expect(arc.dealt).toBeCloseTo(arc.s.dmg * N.arc_damage, 6); // one enemy outside the blast: one arc
+    expect(arc.cd).toBeGreaterThan(1e8);
+    expect(g.refundNode(m, id)).toBe(true);
+    const d = arc.dealt;
+    run(g, N.charged + 0.5);
+    once(g, mortar); run(g, 0.6);
+    expect(arc.dealt).toBe(d);
+    expect(charged(g, a)).toBe(false);
+  });
+
+  node(syn('snare', 'marksman', 1), 'Cold Bore: a lance shot Freezes the first enemy it hits and Slows the others; a boss is Slowed', () => {
+    const { g, m, A: cryo, B: lance, id } = pair('snare', 'marksman', 1);
+    const N = num(id);
+    never(cryo); never(lance);
+    const a = foe(g, m), b = foe(g, m, 1e12, 'brute', 0.08, 0.1);
+    once(g, lance);
+    expect(a.hp < a.maxHp && b.hp < b.maxHp).toBe(true);
+    const [ice, cold] = frozen(g, a) ? [a, b] : [b, a];
+    expect(frozen(g, ice)).toBe(true);
+    expect(frozen(g, cold)).toBe(false);
+    expect(cold.slow).toBeCloseTo(cryo.s.slow * N.slow_share, 9);
+    expect(cold.slowUntil - g.time).toBeCloseTo(N.slow_time, 1);
+    a.alive = false; b.alive = false;
+    const boss = foe(g, m, 1e12, 'boss');
+    once(g, lance);
+    expect(boss.frozenUntil).toBe(0);
+    expect(boss.slow).toBeCloseTo(cryo.s.slow * N.slow_share * 0.5, 9);
+    expect(g.refundNode(m, id)).toBe(true);
+    const c = foe(g, m);
+    boss.alive = false;
+    once(g, lance);
+    expect(c.frozenUntil).toBe(0);
+    expect(slowed(g, c)).toBe(false);
+  });
+
+  node(syn('plague', 'marksman', 1), 'Venom Slug: every enemy the Lance hits is Poisoned with the Chem\'s poison', () => {
+    const { g, m, A: chem, B: lance, id } = pair('plague', 'marksman', 1);
+    const N = num(id);
+    never(chem); never(lance);
+    const e = foe(g, m);
+    once(g, lance);
+    expect(e.poison).toBeCloseTo(chem.s.dmg * N.poison_share, 9);
+    expect(e.poisonSrc as SimTower).toBe(chem);
+    expect(e.poisonUntil - g.time).toBeCloseTo(N.duration, 1);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, N.duration + 0.5);
+    once(g, lance);
+    expect(poisoned(g, e)).toBe(false);
   });
 });
 

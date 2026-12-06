@@ -14,11 +14,14 @@ import { FitBar, Flash, MachineMoveBar, MachinePanel, MachineTray } from './mach
 // Wording from the balance pass (SIM_REPORT, "UI for the wide lesson").
 const ARMOUR_HINT = 'Armoured: Brutes and Wardens shrug off weak hits — upgrade damage or bring Bombards';
 const HEAL_HINT = 'Menders heal the pack — focus them or burst the crowd';
+// The machine game says the same in its own words (levels and the Mortar, not upgrades and Bombards).
+const ARMOUR_HINT_M = 'Armoured: Brutes and Wardens shrug off weak hits — level up a hard hitter or bring a Mortar';
 function waveHint(): string | null {
   const p = preview.value;
   if (!p || screen.value !== 'run') return null;
-  if (p.armoured && p.healers) return `${ARMOUR_HINT}. ${HEAL_HINT}.`;
-  return p.armoured ? ARMOUR_HINT : p.healers ? HEAL_HINT : null;
+  const armour = M.on.value ? ARMOUR_HINT_M : ARMOUR_HINT;
+  if (p.armoured && p.healers) return `${armour}. ${HEAL_HINT}.`;
+  return p.armoured ? armour : p.healers ? HEAL_HINT : null;
 }
 
 function Tray() {

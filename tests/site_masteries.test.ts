@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test';
 import { FAMILY_ABILITIES } from '../src/data/abilities';
 import type { MasteryRules } from '../src/mastery/contract';
 import { MASTERY_RULES } from '../src/mastery/data/rules';
-import { decode } from '../src/mastery/model';
+import { TIERS, type TierId } from '../src/data/abilities';
+import { TREE, decode } from '../src/mastery/model';
 import { hashOf, ladderBuild, pageData, parseHash, search, tierBuild } from '../src/site/masteries/data';
 import { diff, figures, ladder, tierOffer } from '../src/site/masteries/numbers';
 
@@ -153,5 +154,88 @@ describe('masteries page numbers (the sandbox)', () => {
         diff(o!); // must not throw
       }));
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The machine game's words. Every text the masteries page and the tree show for a lane, its grades, paths and
+// tiers (name, card line, full rule, trade-off, the number line on the sheet) and every line of the sheets the page
+// shows must use them: machine (not tower), the mastery names, items (not perks), the three ages.
+const OLD_WORDS: readonly RegExp[] = [
+  /\btowers?\b/i, /\bfamil(y|ies)\b/i, /\bperks?\b/i, /\bage steps?\b/i, /\bwonders?\b/i, /\badvance\b/i,
+  /\b(Stone|Bronze|Medieval)\b/i,
+  /\b(Shooter|Bombard|Snare|Storm|Marksman|Plague|Rally|Rallies|Treasury)\b/,
+];
+/** Phrases where a listed word is right. Prototype is not listed above: it is the current name of the Salvage
+ *  showpiece (rules.text). "Storm" is plain English inside two-word names (Storm Lattice, Storm Tree, Acid Storm,
+ *  Storm Rail); alone it is the old name of the Arc. */
+const ALLOWED: readonly RegExp[] = [/\bStorm (?=[A-Z][a-z])/g, /(?<=[A-Z][a-z]+ )Storm\b/g];
+function oldWords(text: string): string[] {
+  let t = text;
+  for (const a of ALLOWED) t = t.replace(a, '');
+  return OLD_WORDS.map((re) => re.exec(t)?.[0]).filter((m): m is string => !!m);
+}
+function expectMachineWords(where: string, text: string | null | undefined): void {
+  if (!text) return;
+  const hits = oldWords(text);
+  if (hits.length) throw new Error(`${where} uses the old game's words (${hits.join(', ')}): ${text}`);
+}
+
+describe('masteries in the machine game\'s words', () => {
+  const d = pageData();
+  test('the test catches the old words', () => {
+    expect(oldWords('Stone tower next to Future Rally')).toEqual(['tower', 'Stone', 'Rally']);
+    expect(oldWords('Storm Lattice: 32% more damage. A free epic item pick.')).toEqual([]);
+  });
+
+  test('lanes, grades, paths and tiers as the tree and the page show them', () => {
+    for (const l of TREE.lanes) {
+      expectMachineWords(l.id, l.title);
+      expectMachineWords(l.id, l.installs);
+      for (const c of l.core) { expectMachineWords(c.id, c.name); expectMachineWords(c.id, c.line); }
+      for (const p of l.paths) {
+        expectMachineWords(p.id, p.name);
+        expectMachineWords(p.id, p.identity);
+        for (const t of p.tiers) {
+          expectMachineWords(t.id, t.name);
+          expectMachineWords(t.id, t.line);
+          expectMachineWords(t.id + ' rule', t.rule);
+          expectMachineWords(t.id + ' trade-off', t.tradeoff);
+          // the template of its number line on the machine's sheet
+          const over = MASTERY_RULES.text[t.tierId];
+          expectMachineWords(t.id + ' card', over?.card !== undefined ? over.card : TIERS[t.tierId as TierId].cardNumbers);
+        }
+      }
+    }
+    for (const l of d.lanes) for (const p of l.partners) { expectMachineWords(p.key, p.name); expectMachineWords(p.key, p.line); }
+  });
+
+  test('every sheet and offer the page shows', () => {
+    const sheetWords = (where: string, s: import('../src/mastery/contract').MachineSheet): void => {
+      for (const l of s.headline) expectMachineWords(where, `${l.label}: ${l.text} ${l.note ?? ''}`);
+      for (const sec of s.sections) {
+        expectMachineWords(where, sec.title);
+        for (const l of sec.lines) expectMachineWords(`${where} ${sec.title}`, `${l.label}: ${l.text} ${l.note ?? ''}`);
+        for (const e of sec.effects) expectMachineWords(`${where} ${e.id}`, `${e.name}: ${e.text}`);
+      }
+    };
+    for (const l of d.lanes) {
+      for (const r of ladder(d, l.id)) sheetWords(`${l.id} grade ${r.grade}`, r.sheet);
+      l.paths.forEach((p, pi) => p.tiers.forEach((t, ti) => {
+        const o = tierOffer(d, l.id, pi, ti);
+        if (o) { sheetWords(t.tierId + ' before', o.before); sheetWords(t.tierId + ' after', o.after); }
+      }));
+    }
+  });
+
+  test('no number line prints a placeholder of a board the machine is not on', () => {
+    // card lines that counted towers or families on the board read 0 on a machine alone ("Tricks: 0")
+    for (const l of d.lanes) l.paths.forEach((p, pi) => p.tiers.forEach((t, ti) => {
+      const o = tierOffer(d, l.id, pi, ti);
+      for (const s of o?.after.sections ?? []) for (const e of s.effects) {
+        if (e.id !== t.node) continue;
+        expect(/\(\D*\b0 (weapons|machines|uplinks)\b|: 0\)$/.test(e.text), `${t.tierId}: ${e.text}`).toBe(false);
+      }
+    }));
   });
 });

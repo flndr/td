@@ -108,7 +108,7 @@ export function initShare(): void {
     const p = firstPreset();
     if (p) {
       showPreset(p, false);
-      showHintOnce(`This is the preset "${p.name}". Tap any socket to see what it changes. Presets has ${PRESET_BUILDS.length} machines to watch being built.`);
+      showHintOnce(`This is the preset "${p.name}". Tap any socket to see what it changes; Presets has ${PRESET_BUILDS.length - 1} more.`);
     } else replaceBuild({ level: levelCap(0), worldAge: 0, nodes: [] }, false);
   }
   try { window.addEventListener('hashchange', () => { if (/AOM1\./i.test(location.hash) && location.hash.slice(1) !== encode(build.value)) { const r = loadText(location.hash); say(r.text); } }); } catch { /* viewer */ }

@@ -249,6 +249,7 @@ const SHAPE_NAMES = ['straight', 'u'] as const;
 let SEEDS = 1;
 /** Rows after the build's last level in the build table (spare levels, then overdrive). */
 let EXTRA = 10;
+let WALK = false;
 let RUNS = 0;
 /** Above this share of the wave stopped the result saturates: the load is raised x4 (up to 4 times) and the
  *  absolute health stopped at the higher load is used, so a strong module is not capped at "everything died". */
@@ -381,11 +382,12 @@ function odGold(cap: number, j: number): number {
   const o = odRules();
   return (o.base ?? levelGold(cap + 1)) * Math.pow(o.growth ?? RULES.levelGold.growth, j - 1);
 }
-/** Damage multiplier of the levels: additive (1 + pct x level) as the contract reads, or compounding
- *  ((1 + pct)^level) when the rules (or --set perLevel.compound=true) say so. Worth is taken as proportional. */
+/** Damage multiplier of the levels: compounding ((1 + pct)^level), as rules.ts says in its comment, or additive
+ *  (1 + pct x level) with --set perLevel.compound=false. Worth is taken as proportional to damage (a guess: it
+ *  overstates the bonus where a lane already stops nearly everything). */
 function levelMul(level: number, od = 0): number {
   const p = RULES.perLevel.damagePct / 100, q = (odRules().damagePct ?? RULES.perLevel.damagePct) / 100;
-  if ((RULES.perLevel as { compound?: boolean }).compound) return Math.pow(1 + p, level) * Math.pow(1 + q, od);
+  if ((RULES.perLevel as { compound?: boolean }).compound !== false) return Math.pow(1 + p, level) * Math.pow(1 + q, od);
   return 1 + p * level + q * od;
 }
 
@@ -499,11 +501,21 @@ async function cmdBuild(b: { name: string; nodes: Node[]; level: number; world: 
     prev = wv;
   };
   const steps = stepsOf(b.nodes, levels + EXTRA, b.world);
+  // --walk: each level measured in the world age it is first reachable in (by levelCapByWorldAge), so worth is
+  // in that age's unit; the jump into a new age is not comparable and is marked 'age'
+  const worldAt = (L: number): number => {
+    if (!WALK) return b.world;
+    for (let w = 0; w <= b.world; w++) if (levelCapOf(w) >= L) return w;
+    return b.world;
+  };
+  let wPrev = worldAt(1);
   for (const st of steps) {
     const L = st.level, od = Math.max(0, L - cap);
     const price = od > 0 ? odGold(cap, od) : levelGold(L);
     gold += price;
-    const mw = machineWorth(st.owned, Math.min(L, cap), b.world, od);
+    const wL = worldAt(L);
+    if (wL !== wPrev) { prev = 0; console.log(`  -- ${RULES.worldAges[wL]?.name}: waves of old world age ${oldWorldOf(wL)}, new unit --`); wPrev = wL; }
+    const mw = machineWorth(st.owned, Math.min(L, cap), wL, od);
     if (L <= levels) show(String(L), st.bought.map(short).join(', ') || (od ? `overdrive (${gfmt(price)})` : '(bank)'), st.banked, mw, gold, od ? 'od' : '');
     else if (od === 0) show(String(L), '(spare point)', st.banked, mw, gold, 'spare');
     else show(`${L} OD${od}`, `overdrive (${gfmt(price)})`, st.banked, mw, gold, 'od');
@@ -761,7 +773,8 @@ function usage(): void {
   bun scripts/mastery-model.ts cap [--world W]   greedy best machine within the point cap vs one full lane and all eight
   bun scripts/mastery-model.ts stack        several modules on one tile vs separate tiles vs the model's sum vs deepening one lane
 
-Options: --seeds N (default 1), --half late|early (which 30-wave era of a world age the waves come from; default late), --extra N (build: rows after the build: spare levels then overdrive; default 10),
+Options: --seeds N (default 1), --half late|early (which 30-wave era of a world age the waves come from; default late), --extra N (build: rows after the build: spare levels then overdrive; default 10), --walk (build: measure each
+level in the world age it is first reachable in, by levelCapByWorldAge, instead of all in the build's world),
 --set key.path=value (repeatable; try other design numbers, e.g. --set levelGold.growth=1.15 --set perLevel.compound=true),
 --sim-root DIR or MM_SIM_ROOT=DIR (load the simulation from a frozen copy; the mastery data stays the live tree's), --old-world a,b,c (old world age standing for each new world age; default: the
 highest grade open in that world by gradeAge), --world W (build: show in world W instead of the preset's).
@@ -777,11 +790,13 @@ async function main(): Promise<void> {
   const opt = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   SEEDS = Number(opt('--seeds') ?? 1);
   EXTRA = Number(opt('--extra') ?? 10);
+  WALK = args.includes('--walk');
   if (opt('--half') === 'early') HALF = 'early';
   const ow = opt('--old-world');
   if (ow) OLD_WORLD = ow.split(',').map(Number);
   const worldOpt = opt('--world');
-  const rest = args.slice(1).filter((a, i, l) => !a.startsWith('--') && !(i > 0 && l[i - 1].startsWith('--')));
+  const VALUED = new Set(['--seeds', '--extra', '--set', '--sim-root', '--world', '--old-world', '--half']);
+  const rest = args.slice(1).filter((a, i, l) => !a.startsWith('--') && !(i > 0 && VALUED.has(l[i - 1])));
   const t0 = performance.now();
   const cmd = args[0];
   if (cmd === 'build') {

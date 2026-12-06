@@ -115,6 +115,8 @@ export const starting = signal(false);
 export const resume = signal<{ wave: number } | null>(null);
 /** A short line on the board (e.g. "Run restored: wave 12 starts over"); null = none. */
 export const notice = signal<string | null>(null);
+/** The game runs inside the website (served at play/ beside it): show links back to it. */
+export const inSite = signal(false);
 /** A build that was refused: why (tray line) and where (a red flash on that tile, board px). */
 export const refusal = signal<{ key: number; text: string; x: number; y: number; s: number } | null>(null);
 

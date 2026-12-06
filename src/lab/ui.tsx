@@ -19,6 +19,8 @@ import type { AgeIx, MetaId, TargetMode } from '../types';
 
 const fmt = (n: number): string => (n !== n ? '0' : gameFmt(n));
 const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' s' : Math.round(s) + ' s');
+/** Clear time only when the towers killed everything; with leaks or still running: '–'. */
+const clearText = (s: LaneStats): string => (s.leaked > 0 || s.clearAt < 0 ? '–' : fmtS(s.clearAt));
 const pct = (f: number): string => (f * 100 >= 99.95 ? '100' : (f * 100).toFixed(1)) + '%';
 const AGE_SHORT = ['Stone', 'Bronze', 'Medieval', 'Industrial', 'Modern', 'Future'];
 const MODE_NAME: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
@@ -71,7 +73,7 @@ export function App() {
         ) : null}
         <Compare />
         <p class="lab-foot">
-          Each lane is its own copy of the game's simulation on a straight lane, fed the same enemies (made once by the
+          Each lane is its own copy of the game's simulation on {src.shape === 'u' ? 'a U-turn lane (two runs joined at the right)' : 'a straight lane'}, fed the same enemies (made once by the
           game's wave code). Towers are built with the game's own build, upgrade, Advance and pick, with unlimited gold;
           "gold" is what they cost in this wave's world. Permanent upgrades and level-up perks are off unless set under Modifiers.
         </p>
@@ -169,7 +171,7 @@ function LaneBox({ ix }: { ix: number }) {
         <span><i>DMG</i> {fmt(st.dealt)}</span>
         <span><i>DPS</i> {fmt(st.dps)}<em> now {fmt(st.recent)}</em></span>
         <span><i>Kills</i> {fmt(st.kills)}</span>
-        <span><i>Clear</i> {fmtS(st.clearAt)}</span>
+        <span><i>Clear</i> {clearText(st)}</span>
         <span class={st.leaked ? 'bad' : ''}><i>Leaked</i> {fmt(st.leaked)}{st.leaked ? <em> {fmt(st.leakedHp)} hp</em> : null}</span>
         <span><i>/gold</i> {st.perGold >= 100 ? fmt(st.perGold) : st.perGold.toFixed(2)}</span>
       </div>
@@ -196,7 +198,7 @@ const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => n
   { id: 'stopped', name: 'Stopped', val: (s) => s.stopped, show: (s) => pct(s.stopped), tip: 'Share of the stream\'s health that did not reach the exit.' },
   { id: 'perGold', name: 'Dmg/gold', val: (s) => s.perGold, show: (s) => (s.perGold >= 100 ? fmt(s.perGold) : s.perGold.toFixed(2)), tip: 'Damage per gold spent on the lane\'s towers.' },
   { id: 'kills', name: 'Kills', val: (s) => s.kills, show: (s) => fmt(s.kills), tip: 'Enemies killed (mites released by Splitters count).' },
-  { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 ? Infinity : s.clearAt), show: (s) => fmtS(s.clearAt), low: true, tip: 'Seconds until the last enemy died or left (lower is better).' },
+  { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 || s.leaked > 0 ? Infinity : s.clearAt), show: clearText, low: true, tip: 'Seconds until the towers killed the whole stream; a lane that let enemies through has not cleared it (lower is better).' },
 ];
 
 /** How a lane compares with the best one: "-23%" down to a tenth, then "÷38" (best is 38 times as good). */
@@ -263,11 +265,10 @@ function Controls() {
       <button class="lab-btn lab-play" onClick={() => {
         if (E.finished.value) { E.resetAll(); E.playing.value = true; } else E.playing.value = !E.playing.value;
       }} disabled={!!busy}>{E.finished.value ? 'Again' : E.playing.value ? 'Pause' : 'Play'}</button>
-      <div class="lab-speeds">
-        {([1, 2, 4, 8] as E.Speed[]).map((s) => (
-          <button key={s} class={'lab-btn lab-spd' + (E.speed.value === s ? ' on' : '')} onClick={() => (E.speed.value = s)}>{s}x</button>
-        ))}
-      </div>
+      {/* one 44 px button that steps through the speeds (four buttons would be under 44 px wide on a phone) */}
+      <button class="lab-btn lab-spd1" aria-label="simulation speed" onClick={() => (E.speed.value = ({ 1: 2, 2: 4, 4: 8, 8: 1 } as const)[E.speed.value])}>
+        <span class="lab-spd-l">speed</span><b>{E.speed.value}x</b>
+      </button>
       <button class="lab-btn lab-end" disabled={!!busy} onClick={() => { E.resetAll(); E.runToEnd(); }}>{busy || 'Run to end'}</button>
       <span class="lab-clock">{t.toFixed(1)} s</span>
     </nav>
@@ -321,7 +322,7 @@ function SourceSheet() {
   };
   return (
     <>
-      <SheetHead title="Enemies" sub="The same for all four lanes" />
+      <SheetHead title="Enemies" sub={E.configs.value.length === 1 ? 'For the lane' : E.configs.value.length === 2 ? 'The same for both lanes' : `The same for all ${E.configs.value.length === 3 ? 'three' : 'four'} lanes`} />
       <div class="lab-sh-b">
         <div class="lab-seg">
           <button class={'lab-btn' + (s.mode === 'wave' ? ' on' : '')} onClick={() => up({ mode: 'wave' })}>Real wave</button>

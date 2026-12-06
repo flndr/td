@@ -1,0 +1,297 @@
+// The mastery tree as one SVG: lanes as conduits, core nodes as big sockets on the spine, tier nodes on three
+// branches, synergies as hexagonal couplings on the seam between two lanes. Geometry comes from layout.ts (two
+// arrangements of the same graph), state from store.ts.
+import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { NodeId } from './contract';
+import { MASTERY_RULES } from './data/rules';
+import { LaneGlyph, LockI, PathGlyph } from './glyphs';
+import { layoutTree, type Mode, type NodeGeo, type TreeLayout } from './layout';
+import { TREE, coreCount, cost, nodeLabel, numeral, reasonText, type MachineBuild, type TreeNode } from './model';
+import {
+  build, buyNode, fresh, hovered, owned, playing, pts, quickBuy, routeSet, selected, spentBy, statuses, wide, type NodeStatus,
+} from './store';
+
+const layouts: Partial<Record<Mode, TreeLayout>> = {};
+export function getLayout(mode: Mode): TreeLayout { return layouts[mode] ?? (layouts[mode] = layoutTree(TREE, mode)); }
+
+/** A tap on a node: with quick buy on, a node that can be bought is bought at once; otherwise it is selected. */
+export function tapNode(id: NodeId): void {
+  if (playing.value) return;
+  if (quickBuy.value && statuses.value.get(id)?.state === 'buy') { buyNode(id); selected.value = null; return; }
+  selected.value = selected.value === id ? null : id;
+}
+
+const AGE_OF_GRADE = MASTERY_RULES.gradeAge;
+/** Runs of neighbouring grades that open in the same world age. */
+export const AGE_GROUPS: { age: number; from: number; to: number }[] = (() => {
+  const out: { age: number; from: number; to: number }[] = [];
+  AGE_OF_GRADE.forEach((a, g) => {
+    const last = out[out.length - 1];
+    if (last && last.age === a) last.to = g; else out.push({ age: a, from: g, to: g });
+  });
+  return out;
+})();
+
+function hexHalves(r: number, flat: boolean): [string, string] {
+  const h = r * 0.866, q = r / 2;
+  const f = (n: number): string => String(Math.round(n * 10) / 10);
+  return flat
+    ? [`M${f(-r)} 0L${f(-q)} ${f(-h)}L${f(q)} ${f(-h)}L${f(r)} 0Z`, `M${f(r)} 0L${f(q)} ${f(h)}L${f(-q)} ${f(h)}L${f(-r)} 0Z`]
+    : [`M0 ${f(-r)}L${f(-h)} ${f(-q)}L${f(-h)} ${f(q)}L0 ${f(r)}Z`, `M0 ${f(-r)}L${f(h)} ${f(-q)}L${f(h)} ${f(q)}L0 ${f(r)}Z`];
+}
+
+function stateWords(n: TreeNode, st: NodeStatus, b: MachineBuild): string {
+  if (st.state === 'owned') return 'Installed';
+  if (st.state === 'buy') return `Can be bought for ${pts(cost(b, n.id))}`;
+  return 'Locked: ' + st.check.reasons.map((r) => reasonText(r)).join('. ');
+}
+
+function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
+  n: TreeNode; g: NodeGeo; st: NodeStatus; mode: Mode; hit: number; sel: boolean; onRoute: boolean; isFresh: boolean; price: number;
+}): JSX.Element {
+  const lane = TREE.lane[n.lane];
+  const r = g.r;
+  const big = mode === 'bands';
+  const cls = `nd nd-${n.kind} is-${st.state}` + (st.near ? ' is-near' : '') + (sel ? ' is-sel' : '') + (onRoute ? ' is-route' : '') + (isFresh ? ' is-fresh' : '')
+    + (n.kind === 'tier' && n.last ? ' is-cap' : '');
+  const style: Record<string, string> = { '--c': lane.colour };
+  if (n.kind === 'synergy') style['--c2'] = TREE.lane[n.laneB].colour;
+  const half = Math.max(hit, r * 2 + 6) / 2;
+  let inner: JSX.Element;
+  if (n.kind === 'core') {
+    inner = (
+      <>
+        <circle class="nd-body" r={r} />
+        <circle class="nd-in" r={r - (big ? 5 : 4)} />
+        <text class="nd-num" y={big ? 5.2 : 4.6} font-size={big ? 15 : 13}>{numeral(n.grade)}</text>
+      </>
+    );
+  } else if (n.kind === 'tier') {
+    const s = big ? 19 : 16;
+    inner = (
+      <>
+        {n.last && <circle class="nd-capring" r={r + (big ? 3.4 : 3)} />}
+        <circle class="nd-body" r={r} />
+        <g class="nd-glyph" transform={`translate(${-s / 2} ${-s / 2})`}><PathGlyph id={n.pathId} size={s} /></g>
+      </>
+    );
+  } else {
+    const [a, b] = hexHalves(r, big);
+    inner = (
+      <>
+        <path class="nd-body nd-ha" d={a} />
+        <path class="nd-body nd-hb" d={b} />
+        <text class="nd-num" y={big ? 3.8 : 3.2} font-size={big ? 10.5 : 9}>{numeral(n.rank - 1)}</text>
+      </>
+    );
+  }
+  const br = big ? 7.5 : 6.4;
+  const bo = r * 0.74 + (n.kind === 'core' ? 1 : 0);
+  return (
+    <g class={cls} style={style} transform={`translate(${g.x} ${g.y})`} role="button" tabIndex={0} data-id={n.id}
+      aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, build.value)}`}
+      onClick={(e) => { e.stopPropagation(); tapNode(n.id); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapNode(n.id); } }}
+      onMouseEnter={() => { if (wide.value) hovered.value = n.id; }}
+      onMouseLeave={() => { if (hovered.value === n.id) hovered.value = null; }}>
+      <rect class="nd-hit" x={-half} y={-half} width={half * 2} height={half * 2} />
+      <circle class="nd-halo" r={r + (big ? 5 : 4)} />
+      {onRoute && <circle class="nd-routering" r={r + (big ? 5 : 4.5)} />}
+      {inner}
+      {st.state === 'buy' && (
+        <g class="nd-badge" transform={`translate(${bo} ${-bo})`}>
+          <circle r={br} />
+          <text y={big ? 3.3 : 2.9} font-size={big ? 9.5 : 8.4}>{price}</text>
+        </g>
+      )}
+      {sel && (() => {
+        const k = r + (big ? 8 : 7), t = big ? 7 : 6;
+        return <path class="nd-sel" d={`M${-k} ${-k + t}V${-k}H${-k + t}M${k - t} ${-k}H${k}V${-k + t}M${k} ${k - t}V${k}H${k - t}M${-k + t} ${k}H${-k}V${k - t}`} />;
+      })()}
+    </g>
+  );
+}
+
+/** Approximate width of a label in Chakra Petch 600 at `size` px (the font may not be loaded when this runs). */
+const textWidth = (s: string, size: number): number => s.length * size * 0.58;
+
+export function TreeView(): JSX.Element {
+  const mode: Mode = wide.value ? 'columns' : 'bands';
+  const L = getLayout(mode);
+  const bands = mode === 'bands';
+  const b = build.value;
+  const st = statuses.value;
+  const own = owned.value;
+  const sel = selected.value;
+  const route = routeSet.value;
+  const fr = fresh.value;
+  const spentLanes = spentBy.value.lanes;
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  const lit: JSX.Element[] = [];
+  const dim: JSX.Element[] = [];
+  const hot: JSX.Element[] = [];
+  for (const k of L.links) {
+    const a = own.has(k.from), z = own.has(k.to);
+    const colour = TREE.lane[k.lane].colour;
+    const isRoute = route.has(k.to) && (route.has(k.from) || a);
+    if (a && z) {
+      const isFresh = fr.has(k.to) || fr.has(k.from);
+      lit.push(<path key={k.key + 'g'} class={`lk-glow lk-${k.kind}`} d={k.d} style={{ '--c': colour }} />);
+      lit.push(<path key={k.key} class={`lk lk-${k.kind} is-lit` + (isFresh ? ' is-fresh' : '')} d={k.d} style={{ '--c': colour }} pathLength={isFresh ? 1 : undefined} />);
+    } else if (isRoute) {
+      hot.push(<path key={k.key} class={`lk lk-${k.kind} is-route`} d={k.d} />);
+    } else if (a && st.get(k.to)?.state === 'buy') {
+      dim.push(<path key={k.key} class={`lk lk-${k.kind} is-next`} d={k.d} style={{ '--c': colour }} />);
+    } else {
+      dim.push(<path key={k.key} class={`lk lk-${k.kind}`} d={k.d} />);
+    }
+  }
+
+  return (
+    <div class={`tr tr-${mode}`} style={{ '--tr-w': String(L.w), '--tr-h': String(L.h) }}>
+      <svg ref={svgRef} class="tr-svg" viewBox={`0 0 ${L.w} ${L.h}`} role="group" aria-label="Mastery tree"
+        onClick={() => { selected.value = null; }}>
+        <defs>
+          <pattern id="tr-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="rgba(4,7,13,0.42)" />
+            <path d="M0 0V7" stroke="rgba(170,185,220,0.09)" stroke-width="1.4" />
+          </pattern>
+        </defs>
+
+        {L.lanes.map((lg) => {
+          const lane = TREE.lane[lg.id];
+          const on = own.has(lane.core[0].id);
+          return (
+            <g key={lg.id} id={`lane-${lg.id}`} class={'ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
+              <rect class="ln-plate" x={lg.x} y={lg.y} width={lg.w} height={lg.h} rx={bands ? 9 : 10} />
+              {bands
+                ? <rect class="ln-edge" x={lg.x} y={lg.y + 8} width="3" height={lg.h - 16} rx="1.5" />
+                : <rect class="ln-edge" x={lg.x + 10} y={lg.y} width={lg.w - 20} height="3" rx="1.5" />}
+              <path class="sp-case" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
+              <path class="sp-bore" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
+            </g>
+          );
+        })}
+
+        {dim}
+        {lit}
+        {hot}
+
+        {/* columns of a world age the world has not reached */}
+        {L.grades.filter((g) => AGE_OF_GRADE[g.grade] > b.worldAge).map((g) => (
+          bands
+            ? <rect key={g.grade} class="tr-aged" x={g.a} y={0} width={g.b - g.a} height={L.h} />
+            : <rect key={g.grade} class="tr-aged" x={L.across.a} y={g.a} width={L.w - L.across.a} height={g.b - g.a} />
+        ))}
+
+        {/* wide screens: the grade numerals and the ages down the left edge */}
+        {!bands && AGE_GROUPS.map((grp) => {
+          const a = L.grades[grp.from].a, z = L.grades[grp.to].b;
+          const locked = grp.age > b.worldAge;
+          const name = MASTERY_RULES.worldAges[grp.age]?.name ?? '';
+          return (
+            <g key={grp.from} class={'ax' + (locked ? ' is-locked' : '')}>
+              <path class="ax-brace" d={`M40 ${a + 6}H36V${z - 6}H40`} />
+              <text class="ax-age" transform={`translate(12 ${(a + z) / 2}) rotate(-90)`}
+                textLength={textWidth(name, 10.5) * 1.12 > z - a - 16 ? z - a - 16 : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
+              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="ax-num" x={27} y={g.c + 4}>{numeral(g.grade)}</text>)}
+            </g>
+          );
+        })}
+
+        {L.lanes.map((lg) => {
+          const lane = TREE.lane[lg.id];
+          const grade = coreCount(b, lg.id);
+          const note = grade
+            ? `Core ${numeral(grade - 1)} · ${pts(spentLanes[lg.id])}`
+            : `Not installed · ${pts(cost(b, lane.core[0].id))}`;
+          return (
+            <g key={lg.id} class={'lh' + (grade ? ' is-on' : '')} style={{ '--c': lane.colour }}>
+              <g class="lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
+                <LaneGlyph id={lg.id} size={bands ? 17 : 19} />
+              </g>
+              <text class="lh-title" x={lg.title.x} y={lg.title.y}>{lane.title}</text>
+              <text class="lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
+              {lg.paths.map((pl) => {
+                const p = lane.paths.find((q) => q.id === pl.id)!;
+                const has = p.tiers.some((t) => own.has(t.id));
+                const size = bands ? 10 : 10.5;
+                const w = textWidth(p.name, size);
+                const squeeze = w > pl.max ? pl.max : undefined;
+                return pl.rotate
+                  ? <text key={pl.id} class={'pl' + (has ? ' is-on' : '')} transform={`translate(${pl.x + 3.6} ${pl.y}) rotate(-90)`} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>
+                  : <text key={pl.id} class={'pl' + (has ? ' is-on' : '')} x={pl.x} y={pl.y + 3.5} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>;
+              })}
+            </g>
+          );
+        })}
+
+        {TREE.list.map((n) => {
+          const s = st.get(n.id)!;
+          return (
+            <NodeView key={n.id} n={n} g={L.nodes[n.id]} st={s} mode={mode} hit={L.hit} sel={sel === n.id}
+              onRoute={route.has(n.id) && sel !== n.id} isFresh={fr.has(n.id)} price={s.state === 'buy' ? cost(b, n.id) : 0} />
+          );
+        })}
+      </svg>
+      {!bands && <Tip svg={svgRef} layout={L} />}
+    </div>
+  );
+}
+
+/** The short tooltip under the mouse (wide screens). */
+function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: TreeLayout }): JSX.Element | null {
+  const id = hovered.value;
+  const [, force] = useState(0);
+  useEffect(() => { force((n) => n + 1); }, [id]);
+  if (!id || !svg.current) return null;
+  const n = TREE.nodes[id];
+  const g = layout.nodes[id];
+  const st = statuses.value.get(id);
+  if (!n || !g || !st) return null;
+  const box = svg.current.getBoundingClientRect();
+  const k = box.width / layout.w;
+  const x = g.x * k, y = g.y * k;
+  const flip = x > box.width - 250;
+  const below = y < 120;
+  const lane = TREE.lane[n.lane];
+  const b = build.value;
+  const where = n.kind === 'core' ? `${lane.title} · Core ${numeral(n.grade)}`
+    : n.kind === 'tier' ? `${lane.title} · ${lane.paths[n.path].name} ${numeral(n.tier - 1)}`
+      : `Synergy ${numeral(n.rank - 1)} · ${lane.title} + ${TREE.lane[n.laneB].title}`;
+  return (
+    <div class={'tip' + (flip ? ' is-flip' : '') + (below ? ' is-below' : '')} style={{ left: `${x}px`, top: `${y + (below ? g.r * k + 12 : -g.r * k - 12)}px`, '--c': lane.colour }}>
+      <b>{n.name}</b>
+      <span class="tip-where">{where}</span>
+      <span class="tip-line">{n.line}</span>
+      <span class={`tip-state is-${st.state}`}>
+        {st.state === 'owned' ? 'Installed' : st.state === 'buy' ? `Buy for ${pts(cost(b, id))}` : <><LockI size={12} /> {reasonText(st.check.reasons[0])}</>}
+      </span>
+    </div>
+  );
+}
+
+/** The whole tree as a thumbnail: one dot per node, lit where the build owns it. The shape of a build at a glance,
+ *  and everything it leaves dark. */
+export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?: string }): JSX.Element {
+  const dx = 4.6, dy = 5.2, laneW = dx * 4 + 5;
+  const w = TREE.lanes.length * laneW - 1, h = dy * 6 + 2;
+  return (
+    <svg class="mini" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label ?? 'The shape of this build in the tree'}>
+      {TREE.lanes.map((l, i) => {
+        const x0 = i * laneW + 2.2;
+        return (
+          <g key={l.id} style={{ '--c': l.colour }}>
+            {l.core.map((c) => <circle key={c.id} class={nodes.has(c.id) ? 'is-on' : ''} cx={x0} cy={c.column * dy + 3.4} r="1.75" />)}
+            {l.paths.map((p) => p.tiers.map((t) => <circle key={t.id} class={nodes.has(t.id) ? 'is-on' : ''} cx={x0 + (p.ix + 1) * dx} cy={t.column * dy + 3.4} r="1.25" />))}
+            {TREE.synergies.filter((s) => s.lane === l.id).map((s) => (
+              <rect key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} x={x0 + 4 * dx - 1.1} y={s.column * dy + 2.3} width="2.2" height="2.2" transform={`rotate(45 ${x0 + 4 * dx} ${s.column * dy + 3.4})`} />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

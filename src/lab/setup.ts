@@ -239,7 +239,7 @@ export function otText(t: TowerConfig): string {
 }
 
 export function resultLine(r: LaneResult): string {
-  return `dmg ${fmt(r.dealt)} · dps ${fmt(r.dps)} · kills ${r.kills} · leaked ${r.leaked} (${fmt(r.leakedHp)} hp) · clear ${fmtS(r.clearAt)} · gold ${fmt(r.spent)} · ${pg(r.spent > 0 ? r.dealt / r.spent : 0)}/gold`;
+  return `dmg ${fmt(r.dealt)} · dps ${fmt(r.dps)} · kills ${r.kills} · leaked ${r.leaked} (${fmt(r.leakedHp)} hp) · clear ${r.leaked > 0 ? 'not cleared' : fmtS(r.clearAt)} · gold ${fmt(r.spent)} · ${pg(r.spent > 0 ? r.dealt / r.spent : 0)}/gold`;
 }
 
 /** The text "Copy setup" puts on the clipboard: a few readable lines, then the code (with the results in it). */

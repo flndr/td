@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
-import { GAME_NAME, act, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
+import { GAME_NAME, act, inSite, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
 import { AGES } from '../data/ages';
 import type { ShareRow } from './store';
 
@@ -91,6 +91,7 @@ export function Title() {
           )}
           <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />UPGRADES</button>
           <Toggles />
+          {inSite.value && <div class="site-links"><a class="site-link" href="../">Website</a></div>}
           {r && armedId === 'new' && <p class="ttl-note">The run in progress ends and pays its shards, as if lost at wave {fmt(r.wave)}.</p>}
           {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
           <p class={'ttl-load' + (titleArt.value === 'loading' ? ' on' : '')} role="status" aria-hidden={titleArt.value !== 'loading'}>
@@ -156,6 +157,7 @@ export function PauseMenu() {
             {armedId === 'quit' ? 'TAP TO CONFIRM' : 'QUIT TO TITLE'}
           </button>
         </div>
+        {inSite.value && <div class="site-links"><a class="site-link" href="../">Website</a><span class="site-note">your run is kept</span></div>}
       </div>
     </div>
   );
@@ -186,6 +188,9 @@ export function GameOver() {
         <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>
         <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />UPGRADES</button>
         <button class="btn link" onClick={() => act().toTitle()}>Title screen</button>
+        {inSite.value && (
+          <div class="site-links"><a class="site-link" href="../leaderboard/">Leaderboard</a><a class="site-link" href="../">Website</a></div>
+        )}
       </div>
     </div>
   );

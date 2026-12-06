@@ -93,6 +93,14 @@ export function startApp(impl: Impl): void {
   S.saveData.value = { ...data };
   S.speed.value = data.speed;
 
+  // Inside the website the game is served at .../play/ beside the landing page; the standalone page (the
+  // artifact) never is, so nothing is fetched or shown there. Confirmed by the site's leaderboard page existing.
+  try {
+    if (/\/play\/(index\.html)?$/.test(location.pathname) && typeof fetch === 'function') {
+      fetch('../leaderboard/', { method: 'HEAD' }).then((r) => { if (r.ok) S.inSite.value = true; }, () => { /* standalone */ });
+    }
+  } catch { /* no location: standalone */ }
+
   const root = document.getElementById('app')!;
   render(h(App, null), root);
 

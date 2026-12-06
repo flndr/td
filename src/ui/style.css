@@ -912,3 +912,9 @@ button:disabled { cursor: default; }
    wave row with the boss bar) fade out cleanly instead of sticking out at its sides; the top HUD stays above it. */
 .agesrow, .waverow { transition: opacity 150ms ease; }
 .shell.shifted .agesrow, .shell.shifted .waverow { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* Back to the website (only when the game runs inside it). Quiet links, 44 px tall. */
+.site-links { display: flex; justify-content: center; align-items: center; gap: 18px; }
+.site-link { display: inline-flex; align-items: center; height: 44px; padding: 0 6px; color: var(--muted); font-size: 13px; letter-spacing: 0.08em;
+  text-decoration: underline; text-underline-offset: 3px; }
+.site-note { font-size: 12px; color: var(--muted); }

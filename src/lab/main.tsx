@@ -17,9 +17,8 @@ try {
   document.head.appendChild(style);
 } catch { /* system font */ }
 
-// no pinch zoom on iOS (the viewport tag alone is ignored by Safari); double-tap zoom is off through
-// `touch-action: manipulation` in lab.css, so fast taps still click
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// pinch zoom stays on (small labels, accessibility); double-tap zoom is off through `touch-action: manipulation`
+// in lab.css, so fast taps still click
 
 // read-only hook for automated checks (numbers exactly as the readouts get them)
 (window as unknown as { __lab: unknown }).__lab = { stats: laneStats, towers: () => lanes.map((l) => l.towers.map((t) => ({ form: t.t?.form, age: t.t?.age, paths: t.t?.paths, lv: t.t?.lv, spent: t.t?.spent, err: t.err }))) };
@@ -30,6 +29,17 @@ initShare();
 // The menu bar takes the top safe area, so the lab leaves it out (lab-site class, lab.css).
 if (import.meta.env.VITE_SITE) document.documentElement.classList.add('lab-site');
 if (import.meta.env.VITE_SITE) void import('../site/shared/nav').then((m) => m.mountSiteNav('lab', '../'));
+// sheets open below the site's menu bar: its height goes into --lab-navh (lab.css), kept up to date
+if (import.meta.env.VITE_SITE) {
+  const track = (): void => {
+    const nav = document.getElementById('site-nav');
+    if (!nav) { setTimeout(track, 100); return; }
+    const set = () => document.documentElement.style.setProperty('--lab-navh', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(nav);
+  };
+  track();
+}
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

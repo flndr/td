@@ -195,3 +195,18 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-ot-row b { font-size: 13px; }
 .lab-ot-b { display: flex; gap: 4px; flex: none; }
 .lab-ot-add { min-width: 50px; padding: 0 6px; font-size: 12px; border-color: rgba(255, 210, 63, 0.45); color: var(--gold); }
+/* site build: sheets start below the site's menu bar (its height in --lab-navh, set by main.tsx) */
+.lab-site .lab-scrim { top: var(--lab-navh, 0px); }
+.lab-site .lab-sheet { max-height: calc(100vh - var(--lab-navh, 0px) - 12px); max-height: calc(100dvh - var(--lab-navh, 0px) - 12px); }
+/* tap targets: at least 44 px everywhere */
+.lab-wavestep { flex-direction: row; }
+.lab-wavestep .lab-sq { height: auto; min-height: 44px; font-size: 20px; border-radius: 10px; }
+.lab-x { position: relative; }
+.lab-x::after { content: ''; position: absolute; left: 0; right: 0; top: -7px; bottom: -7px; } /* 44 x 44 hit area in a 30 px tall header */
+.lab-tab { min-height: 44px; }
+.lab-lane-s i { font-size: 11px; }
+/* wide screens: the controls stay a phone-width bar in the middle */
+.lab-ctl { padding-left: max(calc(var(--sal) + 8px), calc((100vw - 640px) / 2 + 8px)); padding-right: max(calc(var(--sar) + 8px), calc((100vw - 640px) / 2 + 8px)); }
+.lab-spd1 { min-width: 60px; padding: 0 8px; flex-direction: column; gap: 0; line-height: 1; }
+.lab-spd1 b { font-size: 16px; color: var(--cyan); }
+.lab-spd-l { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

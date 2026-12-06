@@ -105,10 +105,9 @@ function Ages() {
             <li class="age-card" key={a.id}>
               <div class={'age-pic' + (s ? ' shot' : '')}>
                 <LazyImg src={s ? s.url : boardUrl(a.id)} alt={s ? s.alt : `The map in the ${a.name}`} w={s?.w || 780} h={s?.h || 1170} />
-                <span class="age-n">{i + 1}</span>
               </div>
               <div class="age-txt">
-                <h3>{a.name}</h3>
+                <h3><span class="age-n" aria-hidden="true">{i + 1}</span>{a.name}</h3>
                 <p class="age-w s-num">{a.waves}</p>
                 <p>{a.line}</p>
                 <p class="age-boss">{a.boss}</p>
@@ -206,7 +205,7 @@ function Lab() {
         <div class="lab-copy">
           <span class="s-kick">Tower Lab</span>
           <h2 class="s-h2" id="lab-h">Test before you spend</h2>
-          <p class="s-lead">Four test lanes side by side. Pick towers, their age, upgrades and abilities, send any wave of the game at them and compare damage, damage per gold, kills and how fast each lane clears. It runs the game's own simulation.</p>
+          <p class="s-lead">Up to four test lanes side by side. Pick towers, their age, upgrades and abilities, send any wave of the game at them and compare damage, damage per gold, kills and how fast each lane clears. It runs the game's own simulation.</p>
           <a class="s-btn lab sec-btn" href={ROOT + 'lab/'}>Open the Tower Lab</a>
         </div>
         <div class="lab-pic s-plate" aria-hidden="true">

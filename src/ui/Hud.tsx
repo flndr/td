@@ -5,7 +5,7 @@ import { CanvasIcon } from './CanvasIcon';
 import { enemyName, fmt } from './data';
 import { GateIcon, GoldIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
 import {
-  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, maxLives, perksWaiting, picksWaiting,
+  act, bonus, bossBar, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, maxLives, perksWaiting, picksWaiting,
   preview, speed, started, techLevel, wave, wavesToAdvance, worldAge, xpFrac,
 } from './store';
 import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
@@ -116,6 +116,21 @@ export function AgesRow() {
   );
 }
 
+/** In the wave row while a boss or champion is out: health left as a bar and a number. */
+function BossBar() {
+  const b = bossBar.value;
+  if (!b) return null;
+  return (
+    <div class={'boss-bar' + (b.age ? ' age' : '')} role="status" aria-label={`${b.name}: ${Math.ceil(b.frac * 100)}% health left`}>
+      <span class="boss-row">
+        <span class="boss-n">{b.name}</span>
+        <span class="boss-v">{fmt(b.left)}<span class="boss-of"> / {fmt(b.max)}</span></span>
+      </span>
+      <span class="boss-track"><span class="boss-fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, b.frac))})` }} /></span>
+    </div>
+  );
+}
+
 function Preview() {
   const p = preview.value;
   if (!p) return <div class="pv" />;
@@ -150,7 +165,8 @@ export function WaveRow() {
         <span class="xpbar"><span class="xpfill" style={xpStyle} /></span>
       </div>
       <div class="short-only short-world"><World /></div>
-      <Preview />
+      {/* While a boss or champion is out its health bar takes the preview's place (never over the board). */}
+      {bossBar.value ? <BossBar /> : <Preview />}
       <div class="short-only short-badges"><Badges /></div>
       {go ? (
         <button class={'btn send' + (canCall.value ? '' : ' poor')} aria-label="Send the next wave now for bonus gold" onClick={() => act().sendWave()}>

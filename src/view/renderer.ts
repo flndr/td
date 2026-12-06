@@ -21,12 +21,12 @@ import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_F
 import { buildFallbackBoard } from './fallback';
 import {
   DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
-  K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE,
+  K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE, K_CROSS,
   BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE,
   type FxHost,
 } from './dayfx';
 import {
-  COLS, ROWS, VIEW_ROWS, PPT, TAU, NAGES, FAMILY_IX, ROLE, BIG_UNIT, UNIT_CLASS, FIRST_AGE, WAVES_PER_AGE,
+  COLS, ROWS, VIEW_ROWS, PPT, TAU, NAGES, FAMILY_IX, UNIT_IX, ROLE, BIG_UNIT, UNIT_CLASS, FIRST_AGE, WAVES_PER_AGE,
   towerAge, towerFamily, towerAdvancedAt, worldAgeOf, enemyAge, enemyWalk, enemyUnit, enemyStatus, shellProj, clampAge,
   familyOfTowerId, unitOfEnemyId,
   SM_SLOWED, SM_FROZEN, SM_POISONED, SM_BURNING, SM_EXPOSED, SM_CRACKED, SM_GILDED, SM_CHARGED,
@@ -38,6 +38,7 @@ const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
 const BAR_COLS = 14, BAR_ROWS = 45; // health-bar thinning grid: 0.75 x 0.4 tiles over y -1.5 .. 16.5
 const MAX_BARS = 512;
+const PIP_COLS = 20, PIP_ROWS = 50; // kind-pip thinning grid: 0.5 x 0.36 tiles over y -1.5 .. 16.5
 const FRONT_ITEM = 1 << 20; // sort items at or above this are front-scenery sprites: FRONT_ITEM + slot * 4096 + index
 const FRONT_ALL = 1, FRONT_ABOVE = 2, FRONT_BELOW = 3;
 const SWEEP_MS = 1500;
@@ -89,6 +90,9 @@ export class SpriteRenderer implements RendererApi {
   private uSprite = new Int16Array(MAX_ITEMS); // per enemy: sprite index (-1 marker)
   private uSheet = new Int8Array(MAX_ITEMS);  // per enemy: sheet age drawn (-1 marker)
   private uStat = new Int32Array(MAX_ITEMS);
+  private uElite = new Uint8Array(MAX_ITEMS);
+  private pipOcc = new Uint8Array(PIP_COLS * PIP_ROWS);
+  private eliteBase = new Map<number, number>();
   private sheetFor = new Int8Array(NAGES);
   private bossFor = new Int8Array(NAGES);
   private grid = new Int16Array(COLS * ROWS);
@@ -283,6 +287,7 @@ export class SpriteRenderer implements RendererApi {
       let sa = tab[age];
       if (sa === -2) { sa = boss ? this.art.bossSheetAge(age, nowMs) : this.art.unitSheetAge(age, nowMs); tab[age] = sa; }
       this.uStat[i] = enemyStatus(e, time);
+      this.uElite[i] = u === 'boss' || u === 'champion' ? 0 : this.isElite(e) ? 1 : 0;
       if (sa < 0) { this.uSheet[i] = -1; this.uSprite[i] = UNIT_CLASS[u]; this.uFace[i] = 0; continue; }
       const p = this.art.unit(sa, u, age);
       if (!p) { this.uSheet[i] = -1; this.uSprite[i] = UNIT_CLASS[u]; this.uFace[i] = 0; continue; }
@@ -527,28 +532,41 @@ export class SpriteRenderer implements RendererApi {
           break;
         }
         case 'road': {
-          // Golden Road: a thin gilded sheen on the road, never hiding it: a translucent gold wash, two fine
-          // gold edges and a slow glint travelling along it (the road, units and gate stay readable)
-          const x1 = z.x1 * S, y1 = (z.y1 + 0.5) * S;
-          const len = Math.hypot(x1 - gx, y1 - gy) || 1;
-          const w = Math.max(4, Math.min(z.r * 2, 0.7) * S);
-          const nx = (-(y1 - gy) / len) * w * 0.5, ny = ((x1 - gx) / len) * w * 0.5;
-          ctx.lineCap = 'butt';
-          ctx.globalAlpha = a * 0.2;
-          ctx.lineWidth = w; ctx.strokeStyle = '#F6CF4A';
-          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
-          ctx.globalAlpha = a * 0.5;
-          ctx.lineWidth = Math.max(1, 1.2 * this.dpr); ctx.strokeStyle = '#FFE08A';
+          // Golden Road: a thin gilded sheen on the road surface along the lane's own path (the samples the
+          // units walk) between the zone's two ends: a translucent gold wash, two fine gold edges and a slow
+          // glint travelling along it. The road, units and gate stay readable.
+          const path = this.st?.path;
+          if (!path || !path.n) break;
+          const span = this.roadSpan(z, path);
+          const i0 = span[0], i1 = span[1];
+          if (i1 <= i0) break;
+          const w = Math.max(4, Math.min(z.r * 2, 0.7) * S), hw = w / (2 * S);
+          const step = 3; // every 0.15 tiles
+          const px = path.px, py = path.py, tx = path.tx, ty = path.ty;
+          ctx.lineJoin = 'round';
           ctx.beginPath();
-          ctx.moveTo(gx + nx, gy + ny); ctx.lineTo(x1 + nx, y1 + ny);
-          ctx.moveTo(gx - nx, gy - ny); ctx.lineTo(x1 - nx, y1 - ny);
-          ctx.stroke();
-          ctx.globalAlpha = a * 0.55;
-          ctx.lineCap = 'round';
+          for (let q = i0; ; q = Math.min(i1, q + step)) {
+            const X = px[q] * S, Y = (py[q] + 0.5) * S;
+            if (q === i0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+            if (q === i1) break;
+          }
+          ctx.lineCap = 'butt';
+          ctx.globalAlpha = a * 0.2; ctx.lineWidth = w; ctx.strokeStyle = '#F6CF4A'; ctx.stroke();
+          ctx.globalAlpha = a * 0.55; ctx.lineCap = 'round';
           ctx.setLineDash([0.35 * S, 3 * S]); ctx.lineDashOffset = -(nowMs / 1000) * S * 0.9 - i * S;
-          ctx.lineWidth = w * 0.35; ctx.strokeStyle = '#FFF6D8';
-          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.lineWidth = w * 0.35; ctx.strokeStyle = '#FFF6D8'; ctx.stroke();
           ctx.setLineDash([]); ctx.lineDashOffset = 0;
+          ctx.globalAlpha = a * 0.5; ctx.lineWidth = Math.max(1, 1.2 * this.dpr); ctx.strokeStyle = '#FFE08A';
+          ctx.beginPath();
+          for (let side = -1; side <= 1; side += 2) {
+            for (let q = i0; ; q = Math.min(i1, q + step)) {
+              const X = (px[q] - ty[q] * hw * side) * S, Y = (py[q] + tx[q] * hw * side + 0.5) * S;
+              if (q === i0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+              if (q === i1) break;
+            }
+          }
+          ctx.stroke();
+          ctx.lineJoin = 'miter';
           break;
         }
         case 'dust': {
@@ -864,7 +882,8 @@ export class SpriteRenderer implements RendererApi {
     const u = enemyUnit(e);
     const p = this.art.unit(sa, u, sa)!;
     const fr = p.kind.sprites[this.uSprite[i]];
-    const kk = st & SM_WITHERED ? k * 0.85 : k;
+    let kk = st & SM_WITHERED ? k * 0.85 : k;
+    if (this.uElite[i]) kk *= 1.15; // elites (three times the health) stand a little larger
     if (st & SM_CARRIER) {
       const h = this.bk!.puff[4];
       const r = (p.kind.radius * 2.2 + 6) * k;
@@ -971,12 +990,49 @@ export class SpriteRenderer implements RendererApi {
         ctx.fillStyle = f > 0.5 ? '#7BDB3A' : f > 0.25 ? '#F2C12E' : '#F0502E';
         ctx.fillRect(x, y, w * f, h);
         if (e.maxShield > 0 && e.shield > 0) { ctx.fillStyle = '#9FE4FF'; ctx.fillRect(x, y, w * clamp01(e.shield / e.maxShield), h * 0.45); }
+        if (e.armor > 0 && u !== 'boss') { ctx.lineWidth = d; ctx.strokeStyle = '#AEB8C6'; ctx.strokeRect(x - d * 0.5, y - d * 0.5, w + d, h + d); } // armoured: a steel rim
         if (u === 'boss') {
           const name = this.bossName(e, this.uSheet[i]);
           const lab = this.label(name);
           ctx.drawImage(lab, Math.round(Math.max(2, Math.min(this.W - lab.width - 2, e.x * S - lab.width / 2))), Math.round(y - lab.height - d));
         }
       }
+    }
+    // kind pips left of the health bar's place, so a warned player can find them: armour (steel shield),
+    // Warden shield state (cyan: full, filling arc while recharging, grey with a red slash when broken),
+    // Mender (green cross), elite (gold diamond). Thinned to one unit's pips per small patch of board.
+    {
+      const occ = this.pipOcc;
+      occ.fill(0);
+      const barK3 = Math.max(0.6, Math.min(1, this.tile / 38));
+      const pr = Math.max(3.2 * d, 0.075 * S);
+      for (let i = 0; i < ne; i++) {
+        if (this.uSheet[i] === -2) continue;
+        const e = ens[i];
+        const u = enemyUnit(e);
+        if (u === 'boss' || u === 'champion') continue;
+        const armoured = e.armor > 0, warden = e.maxShield > 0, mender = (e.def?.heal ?? 0) > 0, elite = this.uElite[i] === 1;
+        if (!armoured && !warden && !mender && !elite) continue;
+        const top = this.unitTop(e, i);
+        const cx = (e.x / 0.5) | 0, cy = ((e.y - top / PPT + 1.5) / 0.36) | 0;
+        const ci = (cy < 0 ? 0 : cy >= PIP_ROWS ? PIP_ROWS - 1 : cy) * PIP_COLS + (cx < 0 ? 0 : cx >= PIP_COLS ? PIP_COLS - 1 : cx);
+        if (occ[ci]) continue;
+        occ[ci] = 1;
+        const h = 3.2 * d * barK3;
+        let x = e.x * S - 0.21 * S - pr - 1.5 * d;
+        const y = (e.y + 0.5) * S - top * k - h / 2 - 4 * d;
+        if (armoured) { pipArmour(ctx, x, y, pr); x -= pr * 2.1; }
+        if (warden) {
+          const f = e.maxShield > 0 ? clamp01(e.shield / e.maxShield) : 0;
+          const at = (e as Enemy & { shieldAt?: number }).shieldAt ?? -99;
+          const recharging = f > 0 && f < 0.999 && time - at > 3;
+          pipShield(ctx, x, y, pr, f, recharging ? 0.6 + 0.4 * Math.sin(nowMs / 120) : 1);
+          x -= pr * 2.1;
+        }
+        if (mender) { pipCross(ctx, x, y, pr); x -= pr * 2.1; }
+        if (elite) pipElite(ctx, x, y, pr);
+      }
+      ctx.globalAlpha = 1;
     }
     // crests over age bosses (gold on red, above the name) and champions (smaller, red on white), always shown
     const barK2 = Math.max(0.6, Math.min(1, this.tile / 38));
@@ -1061,6 +1117,23 @@ export class SpriteRenderer implements RendererApi {
       ctx.beginPath(); ctx.ellipse(gx, gy, r2, r2 * 0.72, 0, 0, TAU); ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Elite: spawned with about three times the health of its kind in that wave (the simulation has no flag;
+   *  its spread is +-30% and elites x3, so anything above 1.6x the wave's base health for the kind is one). */
+  private isElite(e: Enemy): boolean {
+    const run = (e as Enemy & { run?: { def?: { hpMul?: number } } }).run;
+    const hs = (CONFIG as { hpScale?: (w: number) => number }).hpScale;
+    if (!run || !hs || e.boss || !e.def) return false;
+    const key = e.wave * 16 + UNIT_IX[enemyUnit(e)];
+    let base = this.eliteBase.get(key);
+    if (base === undefined) {
+      if (this.eliteBase.size > 512) this.eliteBase.clear();
+      base = e.def.hp * hs(e.wave) * (run.def?.hpMul ?? 1);
+      this.eliteBase.set(key, base);
+    }
+    const h0 = (e as Enemy & { maxHp0?: number }).maxHp0 ?? e.maxHp;
+    return base > 0 && h0 > base * 1.6;
   }
 
   private unitTop(e: Enemy, i: number): number {
@@ -1175,6 +1248,23 @@ export class SpriteRenderer implements RendererApi {
     ctx.fillStyle = 'rgba(20,16,14,0.85)'; dot(ctx, gx, head, r + 1.2 * d);
     ctx.fillStyle = '#FFFFFF'; dot(ctx, gx, head, r);
   }
+
+  /** Path sample range [i0, i1] a line zone covers: the samples nearest its two ends (cached per zone object;
+   *  zones are pooled, so the cache is checked against the ends). */
+  private roadSpan(z: Zone, path: { n: number; px: Float32Array; py: Float32Array }): Float64Array {
+    let c = this.roadCache.get(z);
+    if (c && c[2] === z.x && c[3] === z.y && c[4] === z.x1 && c[5] === z.y1 && c[6] === path.n) return c;
+    if (!c) { c = new Float64Array(7); this.roadCache.set(z, c); }
+    const near = (x: number, y: number): number => {
+      let best = 0, bd = Infinity;
+      for (let q = 0; q < path.n; q++) { const dx = path.px[q] - x, dy = path.py[q] - y, d2 = dx * dx + dy * dy; if (d2 < bd) { bd = d2; best = q; } }
+      return best;
+    };
+    const a = near(z.x, z.y), b = near(z.x1, z.y1);
+    c[0] = Math.min(a, b); c[1] = Math.max(a, b); c[2] = z.x; c[3] = z.y; c[4] = z.x1; c[5] = z.y1; c[6] = path.n;
+    return c;
+  }
+  private roadCache = new WeakMap<Zone, Float64Array>();
 
   /** Launch point of a lobbed shell: the ground under the launching tower's muzzle (from the manifest's
    *  `grounds` when present) and the muzzle's height; bomblets and skips start on the ground where they are. */
@@ -1353,6 +1443,15 @@ export class SpriteRenderer implements RendererApi {
           const sc = 1 + 1.6 * f * f;
           ctx.globalAlpha = Math.min(1, f * 4);
           ctx.drawImage(s.c, gx - s.ax * sc, gy - 0.12 * S - s.ay * sc, s.w * sc, s.h * sc);
+          break;
+        }
+        case K_CROSS: {
+          const r = fx.pSize[i] * S, t = r * 0.38;
+          ctx.globalAlpha = Math.min(1, f * 2.5);
+          ctx.fillStyle = 'rgba(10,50,16,0.8)';
+          ctx.fillRect(gx - r - 1, gy - t - 1, r * 2 + 2, t * 2 + 2); ctx.fillRect(gx - t - 1, gy - r - 1, t * 2 + 2, r * 2 + 2);
+          ctx.fillStyle = '#7CFF86';
+          ctx.fillRect(gx - r, gy - t, r * 2, t * 2); ctx.fillRect(gx - t, gy - r, t * 2, r * 2);
           break;
         }
         case K_GLINT: {
@@ -1723,6 +1822,48 @@ function frame(ctx: CanvasRenderingContext2D, img: CanvasImageSource, f: Frame, 
 }
 function spr(ctx: CanvasRenderingContext2D, s: Spr, x: number, y: number): void {
   ctx.drawImage(s.c, Math.round(x - s.ax), Math.round(y - s.ay));
+}
+function pipBack(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string): void {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = 'rgba(16,12,10,0.85)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, TAU);
+  ctx.fillStyle = fill; ctx.fill();
+}
+/** Armour pip: a steel shield on a dark disc. */
+function pipArmour(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  pipBack(ctx, x, y, r, '#3A3F48');
+  const w = r * 0.5;
+  ctx.beginPath();
+  ctx.moveTo(x - w, y - r * 0.45); ctx.lineTo(x + w, y - r * 0.45); ctx.lineTo(x + w, y + r * 0.05);
+  ctx.quadraticCurveTo(x + w * 0.8, y + r * 0.45, x, y + r * 0.6); ctx.quadraticCurveTo(x - w * 0.8, y + r * 0.45, x - w, y + r * 0.05);
+  ctx.closePath(); ctx.fillStyle = '#C9D1DC'; ctx.fill();
+}
+/** Warden shield pip: cyan arc filled to the shield's fraction; grey with a red slash when broken. */
+function pipShield(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, f: number, alpha: number): void {
+  pipBack(ctx, x, y, r, f > 0 ? '#14404E' : '#4A4A4A');
+  if (f > 0) {
+    ctx.globalAlpha = alpha;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r * 0.78, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.closePath();
+    ctx.fillStyle = '#7FE6FF'; ctx.fill();
+    ctx.globalAlpha = 1;
+  } else {
+    ctx.lineCap = 'round'; ctx.lineWidth = r * 0.3; ctx.strokeStyle = '#FF4A3A';
+    ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.45); ctx.lineTo(x + r * 0.45, y - r * 0.45); ctx.stroke();
+  }
+}
+/** Mender pip: a white cross on green. */
+function pipCross(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  pipBack(ctx, x, y, r, '#2FA544');
+  const a = r * 0.5, t = r * 0.17;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(x - a, y - t, a * 2, t * 2); ctx.fillRect(x - t, y - a, t * 2, a * 2);
+}
+/** Elite pip: a gold diamond. */
+function pipElite(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  pipBack(ctx, x, y, r, '#5A3A00');
+  const a = r * 0.55;
+  ctx.beginPath(); ctx.moveTo(x, y - a); ctx.lineTo(x + a * 0.75, y); ctx.lineTo(x, y + a); ctx.lineTo(x - a * 0.75, y); ctx.closePath();
+  ctx.fillStyle = '#FFD23F'; ctx.fill();
 }
 /** A small heraldic crest (shield shape) centred at (x, y), half-height r: gold on red for the age boss,
  *  red on white for a champion. */

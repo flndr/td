@@ -56,14 +56,16 @@ export interface BuildTrayProps {
   onCancel?: () => void;
   /** A warning about the coming wave (armour, Menders), shown instead of the usage line when nothing is armed. */
   hint?: string | null;
+  /** Why the last build was refused (scenery, road, gold): shown above everything else for a moment. */
+  alert?: string | null;
 }
 
-export function BuildTray({ tiles, focus, onCancel, hint }: BuildTrayProps) {
+export function BuildTray({ tiles, focus, onCancel, hint, alert }: BuildTrayProps) {
   const f = focus?.family;
   return (
     <div class="ag-tray">
       <div class="ag-tray-info">
-        {f && focus!.locked ? (
+        {alert ? <span class="ag-tray-txt ag-tray-alert" role="alert">{alert}</span> : f && focus!.locked ? (
           <span class="ag-tray-txt"><LockI size={12} /> <b style={{ color: readable(roleColour(f), '#0B0E1C') }}>{f.name.toUpperCase()}</b> unlocks at {ageName(firstAge(f))} tech: advance any tower to the {ageName(firstAge(f))} Age.</span>
         ) : f ? (
           <>

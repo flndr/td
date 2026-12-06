@@ -5,7 +5,7 @@ import { towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, preview, screen, selected, sheet, toast, unlocked, type FamilyDetails,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
 
@@ -41,7 +41,7 @@ function Tray() {
       const i = [...(e.currentTarget as HTMLElement).querySelectorAll('.ag-tile-b')].indexOf((e.target as Element).closest('.ag-tile-b') as Element);
       if (i >= 0) act().trayKey(towerOrder[i]);
     }}>
-      <BuildTray tiles={tiles} focus={focus} onCancel={() => act().disarm()} hint={waveHint()} />
+      <BuildTray tiles={tiles} focus={focus} onCancel={() => act().disarm()} hint={waveHint()} alert={refusal.value?.text ?? null} />
     </div>
   );
 }

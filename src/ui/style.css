@@ -839,11 +839,12 @@ button:disabled { cursor: default; }
 }
 
 /* Boss bar over the board's top edge; lives lost at the gate and by the counter. */
-.boss-bar { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 4; width: min(92%, 360px); display: flex; align-items: center; gap: 8px;
-  padding: 5px 10px; border-radius: 10px; background: rgba(10, 14, 22, 0.86); border: 1px solid rgba(255, 92, 92, 0.55); pointer-events: none; }
+.boss-bar { flex: 1; min-width: 0; height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 10px;
+  border-radius: 10px; background: rgba(30, 10, 14, 0.9); border: 1px solid rgba(255, 92, 92, 0.55); }
+.boss-bar .boss-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
 .boss-bar.age { border-color: #ff5c5c; }
-.boss-n { flex: none; max-width: 40%; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #ffd2d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.boss-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.boss-n { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #ffd2d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boss-track { display: block; width: 100%; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .boss-fill { display: block; height: 100%; background: #ff5c5c; transform-origin: 0 50%; transition: transform 120ms linear; }
 .boss-v { flex: none; font-size: 12px; font-weight: 700; color: #f4f7ff; font-variant-numeric: tabular-nums; }
 .boss-of { color: var(--muted); font-weight: 600; }
@@ -852,7 +853,7 @@ button:disabled { cursor: default; }
 .gate-loss b { color: var(--life); font-size: 18px; }
 @keyframes lossIn { 0% { opacity: 0; transform: translate(-50%, 8px); } 8% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
 .hud-stat.lives { position: relative; }
-.life-loss { position: absolute; left: 100%; top: -2px; margin-left: 2px; font-size: 13px; font-weight: 700; color: var(--life); pointer-events: none; animation: lossIn2 2600ms ease-out both; }
+.life-loss { position: absolute; left: 18px; top: calc(100% + 1px); z-index: 6; padding: 0 5px; border-radius: 6px; background: rgba(10, 14, 22, 0.92); font-size: 13px; font-weight: 700; color: var(--life); pointer-events: none; animation: lossIn2 2600ms ease-out both; }
 @keyframes lossIn2 { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Gate strength in the HUD: icon, label, number, bar; the colour follows how much is left. */
@@ -874,3 +875,18 @@ button:disabled { cursor: default; }
 .pv.armoured { border-color: rgba(185, 195, 214, 0.7); }
 .pv.healers { border-color: rgba(127, 224, 138, 0.7); }
 .dock .ag-tray-hint { color: #ffe3a3; }
+@media (max-width: 359px) { .boss-of { display: none; } }
+
+/* Refused build: the tile flashes red; the tray line says why. */
+.refused-tile { position: absolute; z-index: 3; pointer-events: none; border-radius: 4px; border: 2px solid #ff5c5c; background: rgba(255, 60, 60, 0.35);
+  animation: refusedFlash 900ms ease-out both; }
+@keyframes refusedFlash { 0% { opacity: 0; } 12% { opacity: 1; } 40% { opacity: 0.55; } 55% { opacity: 1; } 100% { opacity: 0; } }
+.dock .ag-tray-alert { color: #ff9a9a; font-weight: 700; }
+/* Input guard made visible: whatever appears fades in over exactly the guard time (250 ms) and is live once
+   fully shown; a two-step button's second state (CONFIRM, TAP AGAIN) is dimmed for its own 350 ms. */
+.panel-wrap { animation-duration: 250ms; }
+.sheet-layer .ag-sheet { animation-duration: 250ms; }
+.ov { animation-duration: 250ms; }
+.ov-perk .perk-card { animation-duration: 250ms; }
+.btn.warn { animation: armIn 350ms steps(1, end) both; }
+@keyframes armIn { from { opacity: 0.5; } to { opacity: 1; } }

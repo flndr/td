@@ -5,7 +5,7 @@ import { CanvasIcon } from './CanvasIcon';
 import { ABILITY_DATA, familyOf } from './abilityData';
 import { rarity } from './data';
 import { PickSheet, Reference, ResultCard, WorldAgeBanner } from './ages';
-import { act, banner, ref, refHelpers, saveData, sheet, spot, techLevel, type SheetView } from './store';
+import { act, banner, ref, refHelpers, refusal, saveData, sheet, spot, techLevel, type SheetView } from './store';
 import type { FamilyId, PathSlot } from './ages/types';
 
 function PickSheetView({ sh }: { sh: Extract<SheetView, { kind: 'pick' }> }) {
@@ -65,6 +65,13 @@ export function SheetLayer() {
 }
 
 /** Dims the board and spotlights the picking tower; shifts the board up when it would sit under the sheet. */
+/** Red flash on a tile where a build was refused. */
+export function RefusedTile() {
+  const r = refusal.value;
+  if (!r) return null;
+  return <div class="refused-tile" key={r.key} aria-hidden="true" style={{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.s}px`, height: `${r.s}px` }} />;
+}
+
 export function Spot() {
   const s = spot.value;
   if (!s || !s.dim) return null;
@@ -80,7 +87,7 @@ export function BannerLayer() {
   if (b.kind === 'world') {
     return (
       <div class="ov ov-banner" key={b.key}>
-        <WorldAgeBanner age={b.age} changes={b.changes} defeated={b.defeated ?? undefined} onClose={() => act().closeBanner()} />
+        <WorldAgeBanner age={b.age} changes={b.changes} defeated={b.defeated ?? undefined} broke={!!b.broke} onClose={() => act().closeBanner()} />
       </div>
     );
   }

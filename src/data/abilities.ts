@@ -369,7 +369,7 @@ export const TIERS: Readonly<Record<TierId, TierDef>> = {
     rule: "Enemies Frozen inside its field (by anything) take x2 from every source while frozen; enemies slowed by this Snare inside its field take x1.25 from every source while slowed (bosses included); one that dies frozen bursts for 10% of its max health, at most 3x this Snare's own hit, to enemies within 0.9 tiles (death queue). Bosses are never frozen.",
     numbers: {"damage_mul":2,"slowed_mul":1.25,"burst":0.1,"burst_radius":0.9}, tradeoff: null,
     visual: "Frozen enemies glint; on death a shard star and a glassy crack (tar shards, torn net, popped bubble).",
-    effort: "small", worksWith: "Deep Freeze perk; Marksman Catalyst", cardNumbers: "Frozen enemies take x{t_damage_mul}", showpiece: false },
+    effort: "small", worksWith: "Deep Freeze perk; Marksman Catalyst", cardNumbers: "Frozen enemies take x{t_damage_mul}, slowed x{t_slowed_mul}", showpiece: false },
   "snare.frost.4": { id: "snare.frost.4", family: "snare", path: 0, pathId: "snare.frost", tier: 4, name: "Thermal Shock",
     line: "Every 4th pulse is a heat flash: 3x damage to slowed and frozen foes.",
     rule: "Every 4th pulse does not slow or freeze; it deals x3 pulse damage to every Slowed or Frozen enemy in range and ends their freeze (their immunity starts).",

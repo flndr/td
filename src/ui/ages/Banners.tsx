@@ -11,6 +11,8 @@ export interface WorldAgeBannerProps {
   changes: string[];
   /** The boss that ended the previous age, for the line above the title. */
   defeated?: string;
+  /** The age boss got through the gate instead of being killed: say so ("MAMMOTH BROKE THROUGH"). */
+  broke?: boolean;
   onClose: () => void;
 }
 
@@ -20,7 +22,7 @@ export function WorldAgeBanner(p: WorldAgeBannerProps) {
   return (
     <section class="ag-banner world" role="alertdialog" aria-label={`The world has entered the ${ageName(a)} Age`}>
       <div class="ag-banner-top">
-        <span class="ag-lbl">{p.defeated ? `${p.defeated.toUpperCase()} DEFEATED · ` : ''}THE WORLD HAS ENTERED</span>
+        <span class="ag-lbl">{p.defeated ? `${p.defeated.toUpperCase()} ${p.broke ? 'BROKE THROUGH' : 'DEFEATED'} · ` : ''}THE WORLD HAS ENTERED</span>
         <button class="ag-btn ag-sq ag-plain" aria-label="Close" onClick={p.onClose}><CloseI size={18} /></button>
       </div>
       <h2 class="ag-banner-h">the {ageName(a)} Age</h2>

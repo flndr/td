@@ -62,7 +62,7 @@ export interface ToastView {
 
 /** Modal moments between sheets: the world changing age, or an advance that raised the tech level. */
 export type BannerView =
-  | { kind: 'world'; key: number; age: AgeIx; defeated: string | null; changes: string[] }
+  | { kind: 'world'; key: number; age: AgeIx; defeated: string | null; broke?: boolean; changes: string[] }
   | { kind: 'tech'; key: number; tech: AgeIx; towerId: number; type: TowerId; age: AgeIx; tierId: string | null;
     unlocked: TowerId[]; epic: boolean; advanced: boolean };
 
@@ -109,6 +109,8 @@ export const starting = signal(false);
 export const resume = signal<{ wave: number } | null>(null);
 /** A short line on the board (e.g. "Run restored: wave 12 starts over"); null = none. */
 export const notice = signal<string | null>(null);
+/** A build that was refused: why (tray line) and where (a red flash on that tile, board px). */
+export const refusal = signal<{ key: number; text: string; x: number; y: number; s: number } | null>(null);
 
 export const armed = signal<TowerId | null>(null);
 /** A locked family tapped in the tray: the info line says what unlocks it. */

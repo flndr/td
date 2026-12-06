@@ -822,8 +822,7 @@ describe('real game: each path to its showpiece in real waves', () => {
     expect(ctx.hurt(a, 10, null, 0) / hb).toBeLessThan(SH_MUL - 0.01); // the frozen bonus is gone
   });
 
-  // Needs the core to use shatterMul() in hurt() and dot() (see the snare report); enable once it does.
-  test.todo('Shatter in the core: enemies slowed by the Snare in its field take slowed_mul from every source', () => {
+  test('Shatter in the core: enemies slowed by the Snare in its field take slowed_mul from every source', () => {
     const { g } = realGame(15);
     snareOf(g, 5, 3, P('000'));
     const ctx = gi(g).ctx;
@@ -1089,7 +1088,7 @@ describe('real game: pick cards tell the truth', () => {
   const expected: Partial<Record<TierId, (s: StatView, g: Game, t: SimTower) => number[]>> = {
     'snare.frost.1': (s) => [s.range, FF_EVERY],
     'snare.frost.2': (s) => [s.range, s.range * RP_RANGE, s.rate, s.rate * RP_RATE],
-    'snare.frost.3': () => [SH_MUL],
+    'snare.frost.3': () => [SH_MUL, SH_SLOWED],
     'snare.frost.4': (s) => [TS_EVERY, s.dmg * TS_MUL],
     'snare.frost.5': (s) => [SS_EVERY, s.range * SS_RANGE],
     'snare.brittle.1': () => [num('snare.brittle.1', 'exposed') * 100],

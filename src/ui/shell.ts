@@ -16,13 +16,13 @@ import * as S from './store';
 import type { BuyMul, PerkCard, SelView, ShareRow, SheetView } from './store';
 import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef, waveTraits } from './data';
 import { ABILITY_DATA, familyOf, SLOT_OF, slotIx } from './abilityData';
-import { fillCardNumbers } from './ages/cardNumbers';
+import { cardSegments, fillCardNumbers } from './ages/cardNumbers';
 import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
 import { clearRun, load, loadRun, save, saveRun, type PlanSlot, type RunRecord, type Speed } from '../save';
 import { audio } from '../audio';
 // world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
 import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
-import { COLS, ROWS } from '../config';
+import { COLS, ROWS, SCENERY_TILES } from '../config';
 import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
 import { cardLine } from '../abilities/cards';
@@ -43,13 +43,12 @@ const MAX_DPR = 2;
 const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to rotate
 // When a choice sheet (re)appears, ignore taps on it for a moment: a double tap (or a tap meant for
 // the button underneath) would otherwise take a card nobody has read.
-const SHEET_GUARD_MS = 350;
+const SHEET_GUARD_MS = 250;
 // Input guard (one tap never acts on two things): whenever a panel, sheet, banner, menu or bar appears, every
 // click, and every pointerdown off the board, is swallowed until the touches down at that moment have lifted
 // and this long has passed. The browser's compatibility click after a tap is the usual victim.
-const INPUT_GUARD_MS = 350;
+const INPUT_GUARD_MS = 250; // equal to the appear animations (style.css): a control is live when it is fully shown
 const TOAST_MS = 4000;
-const GAP_MS = 1000; // without GameApi.inGap: the board must be empty this long to count as a gap
 // PLAY tapped while the first board is still on its way: wait at most this long for it, then start with
 // the stand-in board (a connection that slow would otherwise keep the player on the title forever).
 const START_WAIT_MS = 12000;
@@ -58,26 +57,10 @@ const sum3 = (p: readonly number[]): number => p[0] + p[1] + p[2];
 const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].paths[p].tiers.length;
 const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.replace(/ Age$/, '');
 
-/** "Targets 2 → 3 · DPS 96 → 144" (PickCard.numbers) into the segments the pick card draws. */
-// The simulation's card lines print big numbers in full ("32,300,000"); the interface shows every number
-// with one formatter. Direction (gain / loss) is read before reformatting.
-// Card numbers arrive as finished text from the simulation (its own number format: no decimals from 10 up, one
-// below 10, rates with "/s"); only a big number still printed in full ("32,300,000") goes through the one
-// formatter. Numbers with a suffix ("12.4K") or after an "x" are left exactly as they are.
-const refmt = (str: string): string =>
-  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m, at: number, all: string) => {
-    if (/[x×]/i.test(all[at - 1] ?? '') || /[KMBTQe]/.test(all[at + m.length] ?? '')) return m;
-    const v = parseFloat(m.replace(/,/g, ''));
-    return v >= 10000 ? fmt(v) : m;
-  });
-/** A rate without its unit gets "/s" ("Rate 1.55 -> 0.51" reads "Rate 1.6 -> 0.51/s"). */
-const withUnit = (label: string, after: string): string => (/\brate\b/i.test(label) && !/\/\s*s\b|%|x\d|\bs\b/i.test(after) ? after + '/s' : after);
-
 /** withDps: the sheet shows DPS figures at all (false on every card as soon as one card's figure is unknown). */
 function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   if (!card || !card.tierId) return [];
-  const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {})
-    .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: withUnit(sg.label, refmt(sg.after)) } : { kind: 'text', text: refmt(sg.text) }));
+  const segs = cardSegments(card.numbers);
   const b = card.before.dps; const a = card.after.dps;
   const known = withDps && card.before.dpsKnown !== false && card.after.dpsKnown !== false;
   // dpsKnown false: the build's damage per second is not an honest sum (bounces, volleys...): no DPS figure,
@@ -125,7 +108,6 @@ export function startApp(impl: Impl): void {
   let pickQ: number[] = [];
   let epicAuto = false;      // an epic perk was queued by a tech level: offer it as the next sheet
   let perkSnooze = -1;       // "Later" on a level-up sheet: not again until a wave after this one
-  let emptySince = -1;
   let iconUntil = 0;         // keep redrawing tray icons until then (art arriving)
   let lastIconBump = 0;
   let wasLoading = false;
@@ -136,6 +118,8 @@ export function startApp(impl: Impl): void {
   const warmed = new Set<string>(); // tower forms whose art was requested ahead of an Advance
   let savedWave = -1;        // wave whose start was last written to the run save
   let bossId = 0, bossName = '', prevLeaked = 0, lossAt = 0;
+  let restoredWave = 0;      // the wave a continued run starts over (0: not a restored run)
+  let ageBossRef: GameApi['enemies'][number] | null = null; // the age boss last seen (did it die or get through?)
   let noticeUntil = 0;
   game = makeGame();
   // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
@@ -164,6 +148,8 @@ export function startApp(impl: Impl): void {
 
   // ---------- run lifecycle ----------
   function resetRunUi(): void {
+    restoredWave = 0;
+    ageBossRef = null;
     view.selected = null;
     view.ghost = null;
     drag = null;
@@ -176,7 +162,6 @@ export function startApp(impl: Impl): void {
     pickQ = [];
     epicAuto = false;
     perkSnooze = -1;
-    emptySince = -1;
     maxWorld = game.worldAge;
     bestAgeAtStart = data.bestAge;
     warmed.clear();
@@ -233,6 +218,7 @@ export function startApp(impl: Impl): void {
     resumeRec = null;
     S.resume.value = null;
     resetRunUi();
+    restoredWave = r.wave;
     playTime = r.playTime;
     maxWorld = Math.max(maxWorld, r.maxWorld) as AgeIx;
     savedWave = game.wave;
@@ -255,10 +241,11 @@ export function startApp(impl: Impl): void {
 
   // Awards shards and records the best wave once per run.
   function endRun(): { shards: number; best: boolean } {
-    if (runEnded || !game.started) return { shards: 0, best: false };
+    // A restored run counts as started even before START: quitting it pays like losing at its wave.
+    if (runEnded || (!game.started && restoredWave <= 0)) { if (!runEnded) clearRun(); return { shards: 0, best: false }; }
     runEnded = true;
     clearRun();
-    const w = game.wave;
+    const w = Math.max(game.wave, restoredWave);
     const shards = shardsFor(w);
     const best = w > data.best;
     data.best = Math.max(data.best, w);
@@ -480,17 +467,13 @@ export function startApp(impl: Impl): void {
     if (key !== selKey) { selKey = key; S.selected.value = v; }
   }
 
-  function inGap(): boolean {
-    if (!game.started) return true;
-    if (typeof game.inGap === 'boolean') return game.inGap;
-    return emptySince >= 0 && performance.now() - emptySince >= GAP_MS;
-  }
 
   function sync(): void {
     const g = game;
     handleEvents();
     if (g.started && g.wave !== savedWave && S.screen.value === 'run') { savedWave = g.wave; persistRun(); }
     if (S.notice.value && (performance.now() > noticeUntil || g.started)) S.notice.value = null;
+    if (S.refusal.value && performance.now() > refusalUntil) S.refusal.value = null;
     batch(() => {
       const gd = Math.floor(g.gold);
       if (gd - prevGold >= Math.max(20, prevGold * 0.08) && S.screen.value === 'run') S.goldBump.value++;
@@ -510,6 +493,7 @@ export function startApp(impl: Impl): void {
       for (const e of g.enemies) if (e.alive && e.boss && (!boss || (e.ageBoss && !boss.ageBoss) || (e.ageBoss === boss.ageBoss && e.maxHp > boss.maxHp))) boss = e;
       if (boss) {
         bossId = boss.id;
+        if (boss.ageBoss) ageBossRef = boss;
         bossName = boss.ageBoss ? AGES[boss.age].boss : `${ageName(boss.age)} champion`;
         const max = boss.maxHp + boss.maxShield, left = Math.max(0, boss.hp) + Math.max(0, boss.shield);
         const bb = S.bossBar.value;
@@ -626,7 +610,10 @@ export function startApp(impl: Impl): void {
     for (const ev of evs) {
       if (ev.kind === 'worldAge') {
         noteWorld();
-        bannerQ.push({ kind: 'world', key: ++seq, age: ev.age, defeated: ev.age > 0 ? AGES[ev.age - 1].boss : null, changes: worldChanges(ev.age) });
+        // What the age boss did: a leaked enemy is removed alive with health left; a killed one has none.
+        const broke = !!ageBossRef && !ageBossRef.alive && ageBossRef.hp > 0;
+        bannerQ.push({ kind: 'world', key: ++seq, age: ev.age, defeated: ev.age > 0 ? AGES[ev.age - 1].boss : null, broke, changes: worldChanges(ev.age) });
+        ageBossRef = null;
         iconUntil = performance.now() + 15000;
       } else if (ev.kind === 'tech') {
         const fresh = { ...S.fresh.value };
@@ -669,7 +656,8 @@ export function startApp(impl: Impl): void {
     // with the setting "Open perks automatically" they open in the gap between waves.
     if (game.pendingPerks > 0 && !drag && !S.armed.value) {
       if (!data.perkIntro) openPerkSheet(false, true);
-      else if (data.autoPerks && game.wave !== perkSnooze && inGap()) openPerkSheet(false);
+      // AUTO: at the level-up itself (the sheet pauses the game; the rest follow in a row from pickPerk).
+      else if (data.autoPerks && game.wave !== perkSnooze) openPerkSheet(false);
     }
   }
 
@@ -826,8 +814,26 @@ export function startApp(impl: Impl): void {
     else view.ghost = { type, c, r, ok };
   }
 
+  // A refused build is visible, not only audible (a muted phone): the tile flashes red, the tray line says why.
+  let refusalUntil = 0;
+  function refuse(c: number, r: number, text: string): void {
+    audio.play('error');
+    const tile = renderer.tile > 0 ? renderer.tile : canvas.getBoundingClientRect().width / COLS;
+    S.refusal.value = { key: ++seq, text, x: c * tile, y: (renderer.top ?? 0) + r * tile, s: tile };
+    refusalUntil = performance.now() + 2500;
+  }
+  function whyNot(type: TowerId, c: number, r: number): string | null {
+    if (!game.isUnlocked(type)) return 'Locked: advance a tower to unlock it';
+    if (SCENERY_TILES.some(([sc, sr]) => sc === c && sr === r)) return 'Scenery: nothing can be built here';
+    if (game.towerAt(c, r)) return 'A tower already stands there';
+    if (!game.canBuild(c, r)) return 'That is the road: build beside it';
+    if (game.gold < game.cost(type)) return `Not enough gold: ${fmt(Math.ceil(game.cost(type)))} needed`;
+    return null;
+  }
+
   function tryBuild(type: TowerId, c: number, r: number): boolean {
-    if (!game.isUnlocked(type) || !game.canBuild(c, r) || game.gold < game.cost(type)) { audio.play('error'); return false; }
+    const why = whyNot(type, c, r);
+    if (why) { refuse(c, r, why); return false; }
     const t = game.build(type, c, r);
     if (!t) { audio.play('error'); return false; }
     audio.play('place');
@@ -1431,7 +1437,6 @@ export function startApp(impl: Impl): void {
     } else {
       acc = 0;
     }
-    if (game.started && !game.enemies.some((e) => e.alive)) { if (emptySince < 0) emptySince = now; } else emptySince = -1;
     try {
       fx.update(gdt);
       renderer.draw(now);

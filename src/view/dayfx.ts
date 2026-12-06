@@ -459,9 +459,12 @@ export class DayFx implements FxApi {
     // coins for payouts (bare amounts only; sentences such as "WAVE 21 CLEAR +56" are banners)
     const c0 = str.charCodeAt(0);
     const bare = (c0 >= 48 && c0 <= 57) || (c0 === 43 && str.indexOf(' ') < 0);
-    if (kind === 'gold' && bare) this.coins(x, y, str);
     if (kind === 'dmg' || kind === 'crit') { this.damage(x, y, str, kind); return; }
-    if (kind === 'gold' && bare && this.goldMerge(x, y, str)) return;
+    if (kind === 'gold' && bare) {
+      const merged = this.goldMerge(x, y, str);
+      if (!merged || rnd() < 0.3) this.coins(x, y, str); // a merged payout still sometimes throws a coin or two
+      if (merged) return;
+    }
     let ty = y - 0.2;
     let near = 0;
     for (let pass = 0; pass < 4; pass++) {

@@ -59,14 +59,14 @@ function addTower(type: TowerId, c: number, r: number, age: number): Tower {
   return t;
 }
 function edef(id: EnemyId): EnemyDef {
-  return { id, name: id, color: '#FF7A1A', hp: HP[id], speed: SPEED[id], r: R[id], gold: 1, xp: 1, w: 1, armor: 0, shield: id === 'shield' ? 0.6 : 0, split: 0, heal: 0, lives: 1, boss: id === 'boss' };
+  return { id, name: id, color: '#FF7A1A', hp: HP[id], speed: SPEED[id], r: R[id], gold: 1, xp: 1, w: 1, armor: id === 'brute' || id === 'boss' ? 3 : 0, shield: id === 'shield' ? 0.6 : 0, split: 0, heal: id === 'healer' ? 0.05 : 0, lives: 1, boss: id === 'boss' };
 }
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 0 };
 function addEnemy(type: EnemyId, d: number): Enemy {
   const def = edef(type);
   const e = {
     id: nextId++, type, def, wave: type === 'boss' ? st.worldAge * 30 + 30 : st.wave, d, off: (rnd() * 2 - 1) * Math.max(0, 0.38 - def.r), x: 0, y: 0, hx: 0, hy: 1, r: def.r,
-    hp: HP[type], maxHp: HP[type], shield: def.shield * HP[type], maxShield: def.shield * HP[type], armor: 0, speed: SPEED[type] * 0.7,
+    hp: HP[type], maxHp: HP[type], shield: def.shield * HP[type], maxShield: def.shield * HP[type], armor: def.armor, speed: SPEED[type] * 0.7,
     slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0, flash: 0, alive: true, boss: type === 'boss', gold: 1, xp: 1,
     ...enemyAgeFields(st.worldAge, d, HP[type]),
   } as Enemy;
@@ -133,8 +133,11 @@ st.zones.push({ x: 1.5, y: 6.6, r: 0.75, born: -5, until: Infinity, kind: 'pool'
 st.zones.push({ x: 8.5, y: 9.5, r: 0.8, born: -5, until: Infinity, kind: 'dust', x1: 8.5, y1: 9.5, fam: 'treasury' });
 st.zones.push({ x: 2.5, y: 8.5, r: 0.1, born: -5, until: Infinity, kind: 'scar', x1: 5.5, y1: 8.5, fam: 'marksman' });
 // Golden Road (treasury.toll.5) down the last stretch of lane and through the gate
-st.zones.push({ x: 4.5, y: 11.5, r: 0.45, born: -5, until: Infinity, kind: 'road', x1: 4.5, y1: 14.6, fam: 'treasury' });
-st.zones.push({ x: 4.5, y: 11.5, r: 0.45, born: -5, until: Infinity, kind: 'road', x1: 8.5, y1: 11.5, fam: 'treasury' });
+for (const [d0, d1] of [[path.len - 3, path.len], [path.len * 0.42, path.len * 0.42 + 3]]) {
+  // laid like the simulation does: the ends are lane points 3 tiles of lane apart (here one across a bend)
+  path.at(d0, 0, pt); const x0 = pt.x, y0 = pt.y; path.at(d1, 0, pt);
+  st.zones.push({ x: x0, y: y0, r: 0.45, born: -5, until: Infinity, kind: 'road', x1: pt.x, y1: pt.y, fam: 'treasury' });
+}
 
 // ?scene=plain: the bare board (frame-time baseline). ?scene=units: every unit kind, champion and boss spread
 // along the lane at 60% health, standing still, no towers (health bars and marks against the sprite tops).

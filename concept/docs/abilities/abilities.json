@@ -1150,7 +1150,7 @@
               "effort": "small",
               "extends": "per-enemy shatter flag, death queue",
               "works_with": "Deep Freeze perk; Marksman Catalyst",
-              "card_numbers": "Frozen enemies take x{t_damage_mul}",
+              "card_numbers": "Frozen enemies take x{t_damage_mul}, slowed x{t_slowed_mul}",
               "showpiece": false
             },
             {

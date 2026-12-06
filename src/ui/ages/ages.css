@@ -886,3 +886,6 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 }
 .ag-ref-sub { margin: 10px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ag-muted2); }
 .ag-trait-ico { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; color: var(--sc); }
+.shell .ag-sell.arming { opacity: 0.5; }
+/* "NEW" tags on tray tiles stay inside the tile (the row above used to clip them). */
+.shell .dock .ag-tile-new { top: 2px; left: auto; right: 3px; transform: none; }

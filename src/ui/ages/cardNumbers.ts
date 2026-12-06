@@ -66,9 +66,13 @@ export function fillTemplate(template: string, vars: CardVars): string {
   });
 }
 
+const SUFFIX: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12, Qa: 1e15, Qi: 1e18 };
+/** The first number of a text, with the formatter's suffixes ("12.4K") and exponents ("5.77e29") read back. */
 const firstNum = (s: string): number | null => {
-  const m = /[+-]?\d[\d,]*(?:\.\d+)?/.exec(s);
-  return m ? parseFloat(m[0].replace(/,/g, '')) : null;
+  const m = /[+-]?\d[\d,]*(?:\.\d+)?(?:e\d+)?(Qa|Qi|[KMBT])?/.exec(s);
+  if (!m) return null;
+  const v = parseFloat(m[0].replace(/,/g, ''));
+  return m[1] ? v * SUFFIX[m[1]] : v;
 };
 
 /** Splits a filled template into change and text segments; a lower "after" number is a loss. */
@@ -80,10 +84,19 @@ export function fillCardNumbers(template: string | null, vars: CardVars): CardNu
     if (at < 0) return { kind: 'text', text: seg };
     const left = seg.slice(0, at).trim();
     const after = seg.slice(at + 2).trim();
-    const m = /([+-]?\d[\d.,]*%?(?:\s?(?:s|tiles?|\/s))?)$/.exec(left);
+    const m = /([+-]?\d[\d.,]*(?:e\d+)?(?:Qa|Qi|[KMBT])?%?(?:\s?(?:s|tiles?|\/s))?)$/.exec(left);
     const before = m ? m[1] : left;
     const label = m ? left.slice(0, m.index).trim() : '';
     const b = firstNum(before); const a = firstNum(after);
     return { kind: 'change', label, before, after, dir: b !== null && a !== null && a < b ? 'loss' : 'gain' };
   }).filter((s) => s.kind === 'change' || s.text.length > 0);
+}
+
+/**
+ * A pick card's number line as the simulation sends it (PickCard.numbers, "Targets 2 → 3 · DPS 96 → 144") into
+ * the segments the card draws. The numbers are left exactly as they arrive: the simulation formats every number
+ * of a line by one rule, and shortening only some of them made lines like "Payout 10.0K -> 5,002".
+ */
+export function cardSegments(numbers: string): CardNumberSeg[] {
+  return fillCardNumbers(numbers.replace(/→/g, '->').replace(/ · /g, ';'), {});
 }

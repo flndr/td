@@ -83,7 +83,7 @@ export default async function board(B) {
   T.road(B.path, trail);
   T.road([[1.5, -1.2], [1.5, -0.1]], trail);
   T.road([[4.5, 13.8], [4.5, 15.0]], trail);
-  T.darken([[-0.3, -0.06], [3.3, -0.06]], 0.14, 0.3);
+  T.darken([[-0.3, -0.12], [3.3, -0.12]], 0.1, 0.2);
   T.darken([[3.3, -0.04], [10.3, -0.04]], 0.2, 0.35); // the forest's shade on the clearing's edge
 
   // ---- the entrance: a rock face with a cave mouth over the trail ----
@@ -130,7 +130,7 @@ export default async function board(B) {
 /** The cave mouth: a dark opening in a rock mass, framed by boulders, facing the camera. */
 export function cave() {
   const g = K.group(), part = K.group();
-  const rk = (s) => rockMat([0x6b6152, 0x625a4c, 0x75695a][s % 3], { grime: 0.4 });
+  const rk = (s) => rockMat([0x5a5246, 0x524a40, 0x60574a][s % 3], { grime: 0.5 });
   // the mass behind
   const mass = K.lumpy(new THREE.IcosahedronGeometry(0.5, 4), 0.09, 3.5, 7, 1);
   const mm = new THREE.Mesh(mass, rk(0)); mm.scale.set(1.25, 0.95, 0.6); mm.position.set(0, 0.12, -0.32); part.add(mm);

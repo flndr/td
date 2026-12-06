@@ -188,7 +188,7 @@ describe('towers', () => {
   test('Treasury: pays income on a timer only after start; Bounty adds kill gold', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx }, 10000);
-    const m = g.build('treasury', 0, 13)!;
+    const m = g.build('treasury', 2, 13)!;
     const gold0 = g.gold;
     run(g, 6);
     expect(g.gold).toBe(gold0);
@@ -201,7 +201,7 @@ describe('towers', () => {
     expect(g.dps(m)).toBe(0);
     // bounty
     const h = rich({}, 1e6);
-    const mm = h.build('treasury', 0, 13)!;
+    const mm = h.build('treasury', 2, 13)!;
     h.upgrade(mm, 2, 5);
     expect(mm.s.bounty).toBeCloseTo(0.1, 9);
     const e = dummy(h, 'mite', 4.5, 2.5, 0, 1);
@@ -212,9 +212,9 @@ describe('towers', () => {
 
   test('dps is positive for firing towers', () => {
     const g = rich();
-    let c = 3;
+    let c = 2;
     for (const id of ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague'] as const) {
-      const t = g.build(id, c++, 0)!;
+      const t = g.build(id, c++, 3)!;
       expect(t).not.toBeNull();
       expect(g.dps(t)).toBeGreaterThan(0);
       expect(t.def).toBe(TOWERS[id]);

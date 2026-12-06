@@ -5,9 +5,9 @@ import * as K from '../../kit/index.js';
 import { rockMat, woodMat, boneMat, ropeMat, featherFan, club, spear, stoneLump } from './lib.js';
 const { THREE, TEAM, TEAM_DARK } = K;
 
-const redHide = () => K.hide(TEAM, { c2: 0x8e1a12, grime: 0.25, side: THREE.FrontSide });
-const redHideD = () => K.hide(TEAM_DARK, { c2: 0x5a120c, grime: 0.3, side: THREE.FrontSide });
-const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.8, wear: 0.2 });
+const redHide = () => K.hide(TEAM, { c2: 0x8e1a12, grime: 0.25, spec: 0.3, side: THREE.FrontSide });
+const redHideD = () => K.hide(TEAM_DARK, { c2: 0x5a120c, grime: 0.3, spec: 0.3, side: THREE.FrontSide });
+const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.8, wear: 0.2, spec: 0.3 });
 const skinM = () => K.surface('plain', 0xa8785a, { rough: 0.7, grime: 0.15, edge: 0.6, wear: 0 });
 const wraps = () => K.hide(0x4a3a2a, { side: THREE.FrontSide });
 const flint = () => rockMat(0x5c5650, { grime: 0.2 });
@@ -90,7 +90,7 @@ export function shieldRaider(phase = 0) {
   const h = K.humanoid({ phase, pose: 'shield', mats: raiderMats(), headgear: hairFeathers(2) });
   const s = K.group(); s.position.set(0.04, -0.02, 0.07); s.rotation.x = 1.25; h.handL.add(s);
   const frame = woodMat(0x6a4a2c);
-  const hideS = K.hide(TEAM, { c2: 0x7a160f, side: THREE.DoubleSide });
+  const hideS = K.hide(TEAM, { c2: 0x7a160f, spec: 0.3, side: THREE.DoubleSide });
   const shp = K.lathe([[0, 0], [0.11, 0.004], [0.12, 0.014], [0, 0.018]], hideS, 18); shp.scale.set(1, 1, 1.7); shp.rotation.x = -Math.PI / 2; shp.position.set(0, -0.12, -0.008); s.add(shp);
   s.add(K.tube([[-0.1, -0.12, 0.014], [0, -0.13, 0.018], [0.1, -0.12, 0.014]], 0.007, frame, 8, 5));
   s.add(K.rod([0, 0.07, 0.014], [0, -0.32, 0.014], 0.008, frame));
@@ -123,6 +123,7 @@ export function litter(phase = 0) {
     r.g.position.set(x, -0.08 + 0.04, z); r.g.rotation.y = yaw; deck.add(r.g);
     const sp = spear(0.3, woodMat(0x7a5a3a), flint()); sp.rotation.x = 0.2; r.handR.add(sp);
   }
+  g.scale.setScalar(0.86);
   return g;
 }
 
@@ -153,7 +154,7 @@ export function rhinoRider(phase = 0) {
   const g = K.group();
   const coat = K.fur(0x6a5038, { c2: 0x3e2c1e }), horn = K.bone(0xb8a888);
   const q = K.quadruped({
-    phase, length: 0.52, height: 0.2, girth: 0.12, legR: 0.034, bodyMat: coat,
+    phase, length: 0.58, height: 0.21, girth: 0.13, legR: 0.036, bodyMat: coat,
     neck: [0.01, 0.0],
     head: (hd) => {
       const sk = K.sphere(1, coat, 0, -0.02, 0.07, 14); sk.scale.set(0.08, 0.08, 0.13); hd.add(sk);
@@ -178,7 +179,7 @@ export function rhinoRider(phase = 0) {
   h.body.add(K.box(0.15, 0.05, 0.1, K.fur(0x3a2c20), 0.02, 0, 0.1, -0.01));
   h.g.position.set(0, 0.2, -0.05); g.add(h.g);
   const sp = spear(0.4, woodMat(0x7a5a3a), flint(), 0.35); sp.rotation.x = 0.5; h.handR.add(sp);
-  g.scale.setScalar(1.05);
+  g.scale.setScalar(1.12);
   return g;
 }
 

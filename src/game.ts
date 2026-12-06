@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -60,6 +60,8 @@ const NOOP_FX: FxSink = {
 const NOOP_SFX: SfxSink = () => {};
 
 const NT = COLS * ROWS;
+const SCENERY = new Uint8Array(NT); // scenery plots: never buildable
+for (const [c, r] of SCENERY_TILES) SCENERY[r * COLS + c] = 1;
 const TESLA_JUMP = 1.6;
 const BOOM_R = 0.9;
 const HEAL_R = 1.3;
@@ -253,7 +255,7 @@ export class Game implements GameApi {
   canBuild(c: number, r: number): boolean {
     if (this.over || c < 0 || r < 0 || c >= COLS || r >= ROWS || (c | 0) !== c || (r | 0) !== r) return false;
     const i = r * COLS + c;
-    return !this.path.blocked[i] && !this.grid[i];
+    return !this.path.blocked[i] && !this.grid[i] && !SCENERY[i];
   }
 
   towerAt(c: number, r: number): Tower | null {

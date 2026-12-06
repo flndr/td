@@ -14,6 +14,14 @@ export const WAYPOINTS: [number, number][] = [
   [1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3],
 ];
 
+// Scenery plots of the Greenwood map (the same in every age): never buildable. The art kit carries the same
+// list; they must match exactly. [column, row], 0-based.
+export const SCENERY_TILES: readonly (readonly [number, number])[] = [
+  [5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [9, 1],   // north-east plot
+  [0, 12], [1, 12], [0, 13], [1, 13],               // south-west plot
+  [9, 12], [8, 13], [9, 13],                        // south-east plot
+];
+
 export const START_GOLD = 320;
 export const START_LIVES = 20;
 export const SELL_REFUND = 0.7;

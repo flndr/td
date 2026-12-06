@@ -76,7 +76,12 @@ export interface TowerForm {
    * (one or more barrels), relative to the anchor, where flashes and projectiles start.
    * `spin` true means the part turns continuously (e.g. a radar dish) instead of aiming.
    */
-  turret?: { frames: Frame[]; muzzles: Offset[][]; spin?: boolean };
+  turret?: {
+    frames: Frame[]; muzzles: Offset[][]; spin?: boolean;
+    /** Optional: for each muzzle of each facing, the ground point directly beneath it (relative to the
+     * anchor). Start a projectile's ground shadow here; the muzzle point itself includes height. */
+    grounds?: Offset[][];
+  };
   /**
    * Short idle loop for forms that do not turn: frames drawn instead of nothing on top of the base
    * (they contain only the animated part, drawn after the base with the same anchor). Play at `fps`.
@@ -84,6 +89,8 @@ export interface TowerForm {
   idle?: { frames: Frame[]; fps: number };
   /** Muzzle / effect origins of a form without a turret (e.g. twin electrodes), relative to the anchor. */
   muzzles?: Offset[];
+  /** Optional: ground point beneath each of `muzzles` (for projectile shadows). */
+  grounds?: Offset[];
   /** Ground shadow (index = facing when the form has a turret). */
   shadow: ShadowSet;
   /** Height of the sprite's top above the anchor, px (positive number), for badges and labels. */
@@ -104,8 +111,10 @@ export interface UnitKind {
   sprites: Frame[];
   /** Ground shadow per facing. */
   shadow: ShadowSet;
-  /** Height of the sprite's top above the anchor, px, for health bars. */
+  /** Height of the sprite's top above the anchor, px (highest over all facings and frames). */
   top: number;
+  /** Optional: top per facing (index = facing), px; place health bars with this so they sit on the model. */
+  tops?: number[];
   /** Footprint radius in px (horizontal), for hit tests of effects and spacing. */
   radius: number;
 }

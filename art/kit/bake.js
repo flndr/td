@@ -8,6 +8,10 @@ export const TOWER_WIN = { x0: -0.9, z0: -1.9, w: 1.8, h: 2.55 };
 const TURRET_FACINGS = 16;
 const r2 = (v) => Math.round(v * 10) / 10;
 
+// muzzle positions relative to the anchor at their real height, and the ground point beneath each
+function groundPoints(objs) {
+  return (objs || []).map((o) => { o.updateWorldMatrix(true, false); const v = new THREE.Vector3(); o.getWorldPosition(v); const p = project(v.x, 0, v.z); return [r2(p.x * PPT), r2(p.y * PPT)]; });
+}
 function worldPoints(objs) {
   return (objs || []).map((o) => { o.updateWorldMatrix(true, false); const v = new THREE.Vector3(); o.getWorldPosition(v); const p = project(v.x, v.y, v.z); return [r2(p.x * PPT), r2(p.y * PPT)]; });
 }
@@ -28,7 +32,7 @@ export function bakeTower(family, spec, age, log = () => {}) {
   const out = { id: spec.id, name: spec.name, family, age, base: 0 };
   let top = baseT.ay;
   if (m.turn) {
-    const frames = [], muzzles = [];
+    const frames = [], muzzles = [], grounds = [];
     for (let i = 0; i < TURRET_FACINGS; i++) {
       const mm = spec.build({ aim: 0, t: 0 });
       markOccluders(mm.root, true); markOccluders(mm.turn, false);
@@ -38,12 +42,12 @@ export function bakeTower(family, spec, age, log = () => {}) {
       frames.push(pieces.length); pieces.push(tr);
       top = Math.max(top, tr.ay);
       shadowPieces.push(trimShadow(s));
-      muzzles.push(worldPoints(mm.muzzles));
+      muzzles.push(worldPoints(mm.muzzles)); grounds.push(groundPoints(mm.muzzles));
     }
-    out.turret = { frames, muzzles, spin: !!spec.spin };
+    out.turret = { frames, muzzles, grounds, spin: !!spec.spin };
   } else {
     shadowPieces.push(trimShadow(base));
-    out.muzzles = worldPoints(m.muzzles);
+    out.muzzles = worldPoints(m.muzzles); out.grounds = groundPoints(m.muzzles);
     if (m.anim && spec.idle) {
       const frames = [];
       for (let k = 0; k < spec.idle.frames; k++) {
@@ -73,9 +77,9 @@ export function bakeTower(family, spec, age, log = () => {}) {
     shadow: { scale: 2, frames: F.slice(nCol) },
     top: Math.round(top),
   };
-  if (out.turret) res.turret = { frames: out.turret.frames.map((i) => F[i]), muzzles: out.turret.muzzles, ...(out.turret.spin ? { spin: true } : {}) };
+  if (out.turret) res.turret = { frames: out.turret.frames.map((i) => F[i]), muzzles: out.turret.muzzles, grounds: out.turret.grounds, ...(out.turret.spin ? { spin: true } : {}) };
   if (out.idle) res.idle = { frames: out.idle.frames.map((i) => F[i]), fps: out.idle.fps };
-  if (out.muzzles) res.muzzles = out.muzzles;
+  if (out.muzzles) { res.muzzles = out.muzzles; res.grounds = out.grounds; }
   log(`tower ${family} (${spec.name}): ${pieces.length} frames, ${Math.round(performance.now() - t0)} ms`);
   return { entry: res, canvas: pk.canvas, warn };
 }
@@ -87,19 +91,22 @@ export function renderUnit(spec, facings) {
   const win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
   const sprites = [], shadows = [];
   let top = 0, radius = 0;
+  const tops = [];
   for (let f = 0; f < facings; f++) {
+    let ft = 0;
     for (let k = 0; k < frames; k++) {
       const g = spec.build(k / frames);
       const root = new THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
       const sp = renderSprite(root, win, PPT, { quality: spec.quality ?? 0, ss: spec.ss ?? 4, shadowSize: 512, ground: k === 0 });
       const tr = trimColor(sp);
       sprites.push(tr);
-      top = Math.max(top, tr.ay);
+      top = Math.max(top, tr.ay); ft = Math.max(ft, tr.ay);
       radius = Math.max(radius, tr.ax, tr.w - tr.ax);
       if (k === 0) shadows.push(trimShadow(sp, spec.shadowStrength ?? 0.75));
     }
+    tops.push(Math.round(ft));
   }
-  return { sprites, shadows, frames, top: Math.round(top), radius: Math.round(radius * 0.8) };
+  return { sprites, shadows, frames, top: Math.round(top), tops, radius: Math.round(radius * 0.8) };
 }
 
 /** Bake the ordinary kinds and the champion into one atlas. */
@@ -124,7 +131,7 @@ export function bakeUnits(units, log = () => {}) {
       kind, name: M.spec.name, facings: M.facings, frames: M.r.frames, stride: M.spec.stride ?? 0.5,
       sprites: pk.frames.slice(M.start, M.start + M.n),
       shadow: { scale: 2, frames: pk.frames.slice(M.sh, M.sh + M.facings) },
-      top: M.r.top, radius: M.r.radius,
+      top: M.r.top, tops: M.r.tops, radius: M.r.radius,
     };
   }
   return { kinds: out, canvas: pk.canvas };
@@ -137,7 +144,7 @@ export function bakeBoss(spec, log = () => {}) {
   const n = r.sprites.length;
   log(`boss (${spec.name}): ${n} frames, ${Math.round(performance.now() - t0)} ms`);
   return {
-    entry: { kind: 'boss', name: spec.name, facings: 16, frames: r.frames, stride: spec.stride ?? 1, sprites: pk.frames.slice(0, n), shadow: { scale: 2, frames: pk.frames.slice(n) }, top: r.top, radius: r.radius },
+    entry: { kind: 'boss', name: spec.name, facings: 16, frames: r.frames, stride: spec.stride ?? 1, sprites: pk.frames.slice(0, n), shadow: { scale: 2, frames: pk.frames.slice(n) }, top: r.top, tops: r.tops, radius: r.radius },
     canvas: pk.canvas,
   };
 }

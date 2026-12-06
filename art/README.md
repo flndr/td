@@ -127,7 +127,20 @@ export default async function board(B) {
 - Board space: x 0..10, y -0.5..14.5 tiles; the image is 780 x 1170. Tile (c, r) covers x c..c+1,
   y r..r+1. The lane enters at the top at x 1.5 and leaves at the bottom at x 4.5 (`B.entry()`,
   `B.exit()`); the road must be visibly continuous off both edges.
-- **Nothing that stands may touch a buildable tile.** Every tile of the 10 x 14 grid that is not a lane
+- **Scenery plots: three fixed corners of the map that are never buildable, in every age.** They are
+  `K.SCENERY_PLOTS` (also `B.SCENERY_PLOTS`, `B.isPlotTile(c, r)`), the single source on the art side;
+  the game's `canBuild()` refuses the same tiles:
+  - north-east, 6 tiles: (5,0) (6,0) (7,0) (8,0) (9,0) (9,1): two rows above the lane; the big one.
+  - south-west, 4 tiles: (0,12) (1,12) (0,13) (1,13): a 2 x 2 block beside the stream.
+  - south-east, 3 tiles: (9,12) (8,13) (9,13): an L in the corner beside the exit.
+  **Every age must fill all three** with standing scenery of its era, so the map keeps its shape
+  through the ages: a stand of trees or a grove, a ridge or rock field, a building group of the age
+  (hut cluster, farmstead, workshop, depot, block of the future city), a pond or spring. Tall things
+  are welcome (trees, roofs, crags): they may rise as high as looks good as long as they do not cover
+  the lane (in the north-east plot the lane is two rows down; the southern plots sit beside the exit
+  road and must leave it visible). Ground under them: paint a matching base (earth, rock, paving,
+  water) so the plot reads as one place. The baker does not warn for these tiles.
+- **Nothing else that stands may touch a buildable tile.** Every tile of the 10 x 14 grid that is not a lane
   tile is buildable. Standing scenery goes in the top margin (y -0.5..0), the bottom margin (y 14..14.5)
   and on lane tiles beside the road. Flat pieces (`{ flat: true }`, at most 0.05 tall: outcrops, leaf
   litter, puddles, ruts) may lie anywhere. `B.place` checks this and warns.
@@ -317,7 +330,7 @@ Units (all nine required; suggestions, the choice is yours):
 
 The board for each age is Greenwood in that age (AGES.md, the lane column and the ground column),
 in daylight: Stone a forest clearing with a game trail, roots, boulders and tree crowns at the edges;
-Bronze cleared fields, packed-earth road with stone kerbs, mud-brick walls and a palisade at the
+Fill the three scenery plots in every age (section 2). Bronze cleared fields, packed-earth road with stone kerbs, mud-brick walls and a palisade at the
 edges; Medieval cobblestone road, the town wall along an edge, timber and thatch roofs in the margins;
 Industrial cobbles with tram rails, brick yards, iron fences in the margins; Future a maglev guideway
 (`road kind: 'glass'`), white ceramic and graphite city edge, crystal spires in the margins. Entrance
@@ -337,7 +350,8 @@ with the player's references (`/tmp/claude-0/s/158573741181/scratchpad/refs/`):
 3. Do units read as red figures against the ground at 1x, in all 8 facings, with a visible walk?
 4. Does the ground look calm and natural (no tile pattern, no bright blotches, no hard outlines)?
 5. Is anything you made close to something in the references or another game? Redesign it.
-6. Is everything inside the limits (no WARNING lines in the bake)?
+6. Is everything inside the limits (no WARNING lines in the bake)? Are all three scenery plots
+   filled, and does the lane stay fully visible next to them?
 7. Does it feel like the same game as Modern (scale, light, shadow, pad size)?
 
 Then open the runtime preview with your age (`?age=<age>`): if it looks right there, the game will
@@ -373,6 +387,9 @@ show the same.
   grey stowage, grilles and a darker second red, and keep red the dominant colour.
 - Ridges whose skirt reached y >= 0 triggered "stands on buildable tile": keep a ridge's crest at
   y -0.4 or above with width 0.26 or less.
-- Corner dressing: the only standing scenery that fits on the board itself sits on the outer corner
+- Before the scenery plots existed the Modern board read as empty at phone size: use the plots fully.
+- Manifest extras the baker now writes (no work for you): `turret.grounds` / `grounds` (ground point
+  under each muzzle) and `tops` (sprite top per facing for units and boss).
+- Corner dressing: besides the scenery plots, the only standing scenery that fits on the board sits on the outer corner
   of a lane tile at a turn (see the loop over waypoints in modern/board.js); keep it low (shrubs,
   posts, stones), never trees.

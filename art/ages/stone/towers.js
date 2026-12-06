@@ -59,9 +59,9 @@ export function slingThrower() {
 // at the long end, a net of stones as the counterweight. The frame turns on the heap.
 export function rockThrower() {
   const root = K.group(pad('bombard'));
-  root.add(K.at(stoneRing(0.35, 10, 0.055, 4, 0, rockMat(0x6e665a)), 0, 0.05, 0));
+  root.add(K.at(stoneRing(0.35, 10, 0.055, 4, 0, rockMat(0x5a5348)), 0, 0.05, 0));
   // the boulder heap (fulcrum), static and round
-  const heap = stonePile(11, 0.17, 9, 0.075, rockMat(0x665e52));
+  const heap = stonePile(11, 0.17, 9, 0.075, rockMat(0x5e574c));
   heap.position.y = 0.04; root.add(heap);
 
   const wood = woodMat(0x5e4028), rope = ropeMat(), blue = dye('bombard'), blueP = daub('bombard');
@@ -78,9 +78,9 @@ export function rockThrower() {
   const ax = K.barrel(0.026, 0.36, wood, 10); ax.rotation.y = Math.PI / 2; ax.position.set(-0.18, PY, 0); turn.add(ax);
   for (const s of [-1, 1]) turn.add(K.at(K.cyl(0.034, 0.034, 0.04, rope, 10), s * 0.13, PY - 0.02, 0));
   // the lever: long end forward and up (the throwing cup), short end back and down (counterweight)
-  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.68; turn.add(arm);
+  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.88; turn.add(arm);
   const beam = K.barrel(0.046, 0.86, wood, 10, 0.034); beam.position.z = -0.28; arm.add(beam);
-  for (const z of [0.08, 0.2, 0.32]) { const b = K.barrel(0.05, 0.05, blue, 10); b.position.z = z; arm.add(b); }
+  for (const z of [0.1, 0.3]) { const b = K.barrel(0.05, 0.06, blue, 10); b.position.z = z; arm.add(b); }
   // throwing cup of blue hide on the long end, with a boulder in it
   const cup = K.lathe([[0.0, 0.0], [0.07, 0.004], [0.11, 0.04], [0.118, 0.075], [0.11, 0.08]], K.hide(ROLE_PAINT.bombard, { c2: 0x23365e }), 16);
   cup.position.set(0, 0.02, 0.52); arm.add(cup);
@@ -105,7 +105,7 @@ export function tarPit({ t = 0 } = {}) {
   const pm = new THREE.Mesh(pool, tar); pm.rotation.x = -Math.PI / 2; pm.position.y = 0.077; root.add(pm);
   for (const [x, z, r] of [[-0.08, 0.05, 0.05], [0.1, -0.08, 0.04], [0.06, 0.12, 0.03]]) { const d = K.sphere(r, tar, x, 0.077, z, 16); d.scale.y = 0.18; root.add(d); }
   // ring of stones, a few daubed with ice-blue handprint bands
-  root.add(K.at(stoneRing(0.33, 11, 0.06, 7, 0, rockMat(0x6e665a)), 0, 0.04, 0));
+  root.add(K.at(stoneRing(0.33, 11, 0.06, 7, 0, rockMat(0x5c554a)), 0, 0.04, 0));
   for (const a of [0.6, 2.4, 4.2]) root.add(K.at(K.box(0.05, 0.03, 0.05, daub('snare'), 0.012), Math.cos(a) * 0.335, 0.115, Math.sin(a) * 0.335));
   // bones: ribs rising out of the tar, a long bone and a tusk on the rim
   const bm = boneMat();

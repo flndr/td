@@ -31,6 +31,8 @@ Later rulings, made during the build:
 - Secondary hits (bounces, arcs, fragments) do not carry the Snare's Shared Chill.
 - Run length: a first run without permanent upgrades ends in the Medieval or early Industrial world (about waves 70 to 100); after a few runs the Modern world; with most permanent upgrades the Future world (wave 151). Permanent upgrades are made stronger to allow that (damage compounds per level; a new one makes age steps cheaper); pacing target: Modern by about the third or fourth run, Future by about the tenth.
 
+- Scenery plots: the Greenwood map has three fixed plots, the same tiles in every age, that can never be built on, so the board has room for standing scenery (the art lead found the boards looked empty because every non-lane tile was buildable). Tiles (column, row; 0-based): north-east (5,0) (6,0) (7,0) (8,0) (9,0) (9,1); south-west (0,12) (1,12) (0,13) (1,13); south-east (9,12) (8,13) (9,13). 90 buildable tiles remain. The art kit carries the list (`K.SCENERY_PLOTS`, `B.isPlotTile` in `art/kit/core.js`); the game must carry the same list (`SCENERY_TILES` in `src/config.ts`, refused by `canBuild`; asked of the simulation core, not yet confirmed).
+
 ## Where everything is
 
 - Repository: `/home/user/td`, remote `flndr/td`, branch `claude/tower-defense-game` (the repository was empty; default branch name `develop` has no commits). A stop hook in this environment requires committing and pushing whenever the tree is dirty; the tree is often in an intermediate state while agents work.
@@ -59,10 +61,12 @@ Done:
 - Modern Age art (first pass), pipeline, kit, README.
 - A first in-progress build is published (see table).
 
-Still running when this was written:
-- Five age artists (Stone, Bronze, Medieval, Industrial, Future), each producing tower forms, nine unit kinds, a boss and the Greenwood board for its age.
-- Simulation core: fair cross-family balance harness, outlier tiers, permanent-upgrade rework and pacing, more tests, benchmark, final report.
-- Art lead: finishing the Modern Age, kit internals, the runtime preview page; all ages should be re-baked once at the end.
+Art lead's report (received): pipeline, manifest, kit, README and the Modern Age are done; the Modern Age weighs about 730 KB, so six ages should come to about 4.5 to 6 MB; a frame of the preview page takes 1.5 to 1.7 ms here (no GPU, only comparable with itself). The kit's insides changed after the "kit ready" signal (tone mapping that keeps hues, deeper team red, darker grass), so every age must be re-baked once at the end. The kit is now FROZEN, insides included (signal "scenery plots in kit" received). Each bake now also writes optional manifest fields: `grounds` (ground point under each muzzle, for shot shadows) and `tops` (sprite top per facing, for health bars); the renderer does not use them yet.
+
+Still running when this was last updated:
+- Five age artists (Stone, Bronze, Medieval, Industrial, Future), each producing tower forms, nine unit kinds, a boss and the Greenwood board for its age. All five have been told about the scenery plots and the final re-bake against the frozen kit.
+- Simulation core: fair cross-family balance harness, outlier tiers, permanent-upgrade rework and pacing, more tests, benchmark, final report; plus the scenery tiles in `src/config.ts` and `canBuild`.
+- Art lead: filling the three plots on the Modern board, re-baking Modern, fixing the Modern boss's top.
 
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).
@@ -72,7 +76,7 @@ Not started:
 ## Follow-ups collected from reports (nobody is on these yet unless noted)
 
 - UI: family-specific panel details (a Rally's "make champion" action and live multiplier; a Treasury's payout split and what a payout became) once the simulation exposes them (it now has `makeChampion` and `familyView`); the components' own number formatter (`src/ui/ages/helpers.ts`) stops at "Qi"; a `pickOffer` mode for changing the last pick, so the change sheet's numbers are exact.
-- Renderer: boss health bar sits too high (needs a per-facing top from the art); check the ability-effect table against `ABILITY_NOTES.md` for Bombard, Snare, Marksman, Rally, Treasury; the "pin" on a Direct Hit target; permanent Relay lines between Rallies; a tier preview on the board while a pick card is selected; a real stream effect for very fast Shooters.
+- Renderer: boss health bar sits too high (use the new per-facing `tops` from the manifest); shot shadows start slightly off (use the new `grounds`); the build grid and placement preview must not show the scenery tiles as buildable; check the ability-effect table against `ABILITY_NOTES.md` for Bombard, Snare, Marksman, Rally, Treasury; the "pin" on a Direct Hit target; permanent Relay lines between Rallies; a tier preview on the board while a pick card is selected; a real stream effect for very fast Shooters.
 - Simulation (already sent to the core): card template fixes in `abilities.json` (Chain Cluster 6 to 12; Mercenaries and Tuition shares; Flash Freeze `{field}`; Miasma radius; Rally boosts as percentages; Barrage wording), `ctx.towerSound` with pitch and volume, export `BEAM_CROSSING`, exact Shakedown cap, the crit-path cost spike, `dps()` reflecting abilities.
 - Concept canvas: not updated since the build started; it still shows the earlier night renders for the ages. Update or leave as a record once the real art exists.
 

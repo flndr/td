@@ -2,7 +2,7 @@
 // and the shared statuses as game.ts applies them.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
-import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP } from '../src/config';
+import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
 import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
@@ -104,14 +104,14 @@ describe('the age step', () => {
 
   test('Treasury x1.6 income, Rally x1.5 boost per age step', () => {
     const g = rich();
-    const m = g.build('treasury', 0, 13)!;
+    const m = g.build('treasury', 2, 13)!;
     const b = g.build('rally', 4, 3)!;
     const inc = m.s.income, bd = b.s.buffDmg;
     fill5(g, m); g.advance(m, null);
     fill5(g, b); g.advance(b, null);
     // the five levels changed income and boost too: compare with the same levels at the old age
     const h = rich();
-    const m2 = h.build('treasury', 0, 13)!; const b2 = h.build('rally', 4, 3)!;
+    const m2 = h.build('treasury', 2, 13)!; const b2 = h.build('rally', 4, 3)!;
     fill5(h, m2); fill5(h, b2);
     expect(m.s.income / m2.s.income).toBeCloseTo(AGE_STEP.treasuryIncome, 6);
     expect(b.s.buffDmg / b2.s.buffDmg).toBeCloseTo(AGE_STEP.rallyBoost, 6);
@@ -487,5 +487,19 @@ describe('permanent upgrades worth ages', () => {
     a.advance(ta, 0); b.advance(tb, 0);
     a.upgrade(ta, 0, 5); b.upgrade(tb, 0, 5);
     expect(b.advanceQuote(tb).cost / a.advanceQuote(ta).cost).toBeCloseTo(0.96 ** 5, 2);
+  });
+});
+
+describe('scenery plots', () => {
+  test('the three Greenwood plots can never be built on; 88 tiles stay buildable (101 off the lane - 13)', () => {
+    const g = rich();
+    for (const [c, r] of SCENERY_TILES) {
+      expect(g.canBuild(c, r)).toBe(false);
+      expect(g.build('shooter', c, r)).toBeNull();
+    }
+    expect(SCENERY_TILES.length).toBe(13);
+    let n = 0;
+    for (let r = 0; r < 14; r++) for (let c = 0; c < 10; c++) if (g.canBuild(c, r)) n++;
+    expect(n).toBe(88);
   });
 });

@@ -13,7 +13,16 @@ const TURF = { c: [[32, 46, 33], [41, 56, 39], [52, 66, 46]], blade: [96, 104, 8
 
 // landscaped areas (tiles): irregular plazas of hexagonal ceramic pavers whose edges fray into the
 // turf, and a few translucent floor panels (rounded rectangles) with conduits beneath
-const PLAZAS = [[3.7, 0.75, 1.35, 0.55], [6.9, 3.85, 0.85, 0.5], [2.6, 6.85, 1.05, 0.5], [1.7, 9.95, 1.2, 0.55], [7.2, 12.95, 1.5, 0.62], [9.55, 6.9, 0.32, 1.1], [0.45, 3.9, 0.3, 0.55]];
+const PLAZAS = [[3.9, 0.8, 0.55, 0.32], [7.3, 13.0, 0.6, 0.34], [1.4, 10.0, 0.45, 0.3]];
+// footpaths of small ceramic pavers winding through the turf
+const PATHS = [
+  [[2.6, -0.6], [3.2, 0.3], [3.9, 0.8], [5.4, 1.1], [7.2, 0.9], [9.55, 0.6], [10.4, 0.6]],
+  [[9.55, 0.6], [9.45, 3.2], [9.6, 6.9], [9.45, 10.5], [9.55, 13.0], [9.5, 14.6]],
+  [[-0.4, 3.9], [1.6, 3.7], [3.5, 4.1], [5.6, 3.6], [7.6, 3.85]],
+  [[9.5, 6.9], [7.0, 7.1], [4.5, 6.6], [2.4, 6.95]],
+  [[-0.4, 10.0], [1.4, 10.0], [3.6, 9.6], [6.0, 10.1], [7.8, 9.8]],
+  [[4.95, 12.6], [6.0, 13.2], [7.3, 13.0], [9.5, 13.0]],
+];
 const PANELS = [[3.05, 3.42, 4.55, 4.48, 0.1], [4.9, 6.45, 6.3, 7.5, 0.1], [0.75, 12.45, 2.35, 13.45, 0.1], [6.55, 9.5, 7.45, 10.45, 0.1]];
 
 function rrDist(x, y, [x0, y0, x1, y1, r]) {
@@ -23,9 +32,24 @@ function rrDist(x, y, [x0, y0, x1, y1, r]) {
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
+/** Distance (tiles) from a board point to a sampled line {xs, ys}, via a bucket grid (exact within 1 tile). */
+function lineDistance(line) {
+  const xs = line.xs, ys = line.ys, G = 1, grid = new Map();
+  for (let i = 0; i < xs.length; i++) { const k = Math.floor(xs[i] / G) + ',' + Math.floor(ys[i] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+  return (x, y) => {
+    const cx = Math.floor(x / G), cy = Math.floor(y / G);
+    let best = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const L = grid.get((cx + a) + ',' + (cy + b)); if (!L) continue;
+      for (const i of L) { const d = (xs[i] - x) ** 2 + (ys[i] - y) ** 2; if (d < best) best = d; }
+    }
+    return Math.sqrt(best);
+  };
+}
+
 /** Distance (tiles) from any board point to the lane centre line, via a bucket grid of path samples. */
 function laneDistance(path) {
-  const xs = path.px, ys = path.py, G = 0.5, grid = new Map();
+  const xs = path.px, ys = path.py, G = 1, grid = new Map();
   for (let i = 0; i < xs.length; i++) { const k = Math.floor(xs[i] / G) + ',' + Math.floor(ys[i] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
   // extend straight off both edges
   const ext = [[1.5, -1.5, 1.5, 0], [4.5, 14, 4.5, 15.5]];
@@ -60,39 +84,38 @@ export default async function board(B) {
     { x: 6.9, y: 3.9, r: 0.35, kind: 'moss', strength: 0.45 },
   ]);
 
-  // ceramic paving: hexagonal pavers, close cool greys; at the fraying edge pavers drop out into turf
-  const HS = 0.11; // paver circumradius
+  // ceramic paving: small hexagonal pavers in close cool greys, laid as footpaths and small plazas;
+  // at the edges pavers drop out into the turf
+  const HS = 0.05; // paver circumradius
   const hexCell = (x, y) => {
-    // nearest centre of a pointy hex grid
     const q = (x * Math.sqrt(3) / 3 - y / 3) / HS, r = (y * 2 / 3) / HS;
     let rx = Math.round(q), ry = Math.round(r), rz = Math.round(-q - r);
     const dx = Math.abs(rx - q), dy = Math.abs(ry - r), dz = Math.abs(rz + q + r);
     if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz;
     const cx = HS * Math.sqrt(3) * (rx + ry / 2), cy = HS * 1.5 * ry;
-    // distance to the hex border (0 at the edge)
     const px = Math.abs(x - cx), py = Math.abs(y - cy);
     const edge = HS * Math.sqrt(3) / 2 - Math.max(px, px * 0.5 + py * Math.sqrt(3) / 2);
     return { id: hash2(rx + 500, ry + 91), cx, cy, edge };
   };
-  for (const [px0, py0, rx, ry] of PLAZAS) {
-    T.fn((x, y, c, gx, gy) => {
-      const h = hexCell(x, y);
-      const dC = Math.hypot((h.cx - px0) / rx, (h.cy - py0) / ry) + (fbm2(h.cx * 2.2 + 70, h.cy * 2.2, 3) - 0.5) * 0.7;
-      if (dC > 1.05) return;
-      const keep = dC < 0.7 ? 1 : (h.id > (dC - 0.7) / 0.35 ? 1 : 0);
-      if (!keep) return;
-      const gr = (hash2(gx, gy) - 0.5) * 8 + (noise2(gx * 0.5, gy * 0.5) - 0.5) * 5;
-      const dirt = smoothstep(0.55, 0.85, fbm2(x * 1.6 + 5, y * 1.6, 3)) * 12;
-      const v0 = 100 + (h.id - 0.5) * 10 + gr - dirt;
-      const seam = smoothstep(0.014, 0.004, h.edge);
-      const moss = seam * (dC > 0.55 ? 0.8 : 0.25);
-      let r = mix(v0, 58, seam * 0.75), g = mix(v0 + 2, 62, seam * 0.75), b = mix(v0 + 3, 62, seam * 0.75);
-      r = mix(r, 40, moss * 0.5); g = mix(g, 54, moss * 0.5); b = mix(b, 38, moss * 0.5);
-      // rounded top lit from the north-west
-      const lit = smoothstep(0.0, 0.03, h.edge) * ((h.cy - y) * 0.5 + (h.cx - x) * 0.3) * 60;
-      c[0] = r + lit; c[1] = g + lit; c[2] = b + lit;
-    }, px0 - rx * 1.4, py0 - ry * 1.4, px0 + rx * 1.4, py0 + ry * 1.4);
-  }
+  const pathD = PATHS.map((pts) => lineDistance(K.catmull(pts, 16)));
+  const PW = 0.1; // half width of a footpath
+  T.fn((x, y, c, gx, gy) => {
+    const h = hexCell(x, y);
+    let dn = 9; // normalised distance of the paver centre to the paved area (<1 inside)
+    for (const f of pathD) dn = Math.min(dn, f(h.cx, h.cy) / PW);
+    for (const [px0, py0, rx, ry] of PLAZAS) dn = Math.min(dn, Math.hypot((h.cx - px0) / rx, (h.cy - py0) / ry));
+    dn += (noise2(h.cx * 5 + 30, h.cy * 5) - 0.5) * 0.35;
+    if (dn > 1.15) return;
+    if (dn > 0.75 && h.id < (dn - 0.75) / 0.4) return;
+    const gr = (hash2(gx, gy) - 0.5) * 7;
+    const dirt = smoothstep(0.55, 0.85, fbm2(x * 1.6 + 5, y * 1.6, 3)) * 10;
+    const v0 = 86 + (h.id - 0.5) * 10 + gr - dirt;
+    const seam = smoothstep(0.012, 0.003, h.edge);
+    let r = mix(v0, 46, seam * 0.7), g = mix(v0 + 2, 54, seam * 0.7), b = mix(v0 + 2, 46, seam * 0.7);
+    const lit = smoothstep(0.0, 0.015, h.edge) * ((h.cy - y) * 0.5 + (h.cx - x) * 0.3) * 80;
+    const w = dn > 0.9 ? 0.85 : 1;
+    c[0] = mix(c[0], r + lit, w); c[1] = mix(c[1], g + lit, w); c[2] = mix(c[2], b + lit, w);
+  }, -0.5, -0.6, 10.5, 14.6);
   // translucent panels: dark glass in ceramic frames, conduits glowing faintly beneath
   for (const [i, R] of PANELS.entries()) {
     const vertical = (R[3] - R[1]) > (R[2] - R[0]);
@@ -125,9 +148,9 @@ export default async function board(B) {
   // ---- the guideway ----
   const snap = T.buf.slice();
   const HW = 0.31;
-  T.road(B.path, { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
-  T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
-  T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
+  T.road(B.path, { kind: 'glass', width: HW * 2, strip: [30, 38, 46] });
+  T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'glass', width: HW * 2, strip: [30, 38, 46] });
+  T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'glass', width: HW * 2, strip: [30, 38, 46] });
   T.rails(B.path, { gauge: 0.3 });
   T.rails([[1.5, -1.4], [1.5, -0.2]], { gauge: 0.3 });
   T.rails([[4.5, 13.8], [4.5, 15.0]], { gauge: 0.3 });
@@ -135,11 +158,11 @@ export default async function board(B) {
   const ld = laneDistance(B.path);
   T.fn((x, y, c, gx, gy) => {
     const d = ld(x, y);
-    if (d < HW - 0.005 || d > HW + 0.6) return;
+    if (d < HW - 0.08 || d > HW + 0.7) return;
     const k = (Math.round((y + 0.5) * 78 - 0.5) * T.W + Math.round(x * 78 - 0.5)) * 3;
     const orig = [snap[k], snap[k + 1], snap[k + 2]];
     if (!(orig[0] >= 0)) return;
-    const back = smoothstep(HW + 0.07, HW + 0.1, d);
+    const back = smoothstep(HW + 0.07, HW + 0.1, d) * (d < HW ? 0 : 1);
     for (let j = 0; j < 3; j++) c[j] = mix(c[j], orig[j], back);
     // kerb: pale ceramic band with joints, a dark gap against the glass
     const kb = smoothstep(HW + 0.085, HW + 0.07, d) * smoothstep(HW - 0.004, HW + 0.012, d);
@@ -150,8 +173,14 @@ export default async function board(B) {
       const gap = smoothstep(0.012, 0.0, Math.abs(d - HW - 0.008));
       c[0] = mix(c[0], 34, gap * 0.8); c[1] = mix(c[1], 38, gap * 0.8); c[2] = mix(c[2], 42, gap * 0.8);
     }
+    // a dark glass margin inside the kerb (covers the painter's bright rim)
+    const dm = smoothstep(HW - 0.05, HW - 0.035, d) * (d < HW + 0.004 ? 1 : 0);
+    if (dm > 0) { const v = 30 + (hash2(gx, gy) - 0.5) * 5; c[0] = mix(c[0], v, dm); c[1] = mix(c[1], v + 5, dm); c[2] = mix(c[2], v + 10, dm); }
+    // straight light strips inside the glass, just within the kerbs
+    const ls = smoothstep(0.011, 0.004, Math.abs(d - (HW - 0.06)));
+    if (ls > 0) { c[0] = mix(c[0], 150, ls * 0.85); c[1] = mix(c[1], 204, ls * 0.85); c[2] = mix(c[2], 204, ls * 0.85); }
     // soft shade where the kerb meets the turf
-    const sh = smoothstep(HW + 0.16, HW + 0.085, d) * (1 - kb);
+    const sh = smoothstep(HW + 0.16, HW + 0.085, d) * (1 - kb) * (d > HW ? 1 : 0);
     c[0] *= 1 - sh * 0.25; c[1] *= 1 - sh * 0.25; c[2] *= 1 - sh * 0.25;
   }, -0.2, -0.6, 10.2, 14.6);
 
@@ -173,8 +202,8 @@ export default async function board(B) {
 
   // ---- bottom margin: the shield generator gate, perimeter wall, terraces, landing pad ----
   B.place(gate(), 4.5, 14.27, { name: 'gate', ss: 2, quality: 1, sort: 14.27 });
-  B.place(terrace(1.5), 1.25, 14.2, { name: 'terrace', sort: 14.15 });
-  B.place(landingPad(), 7.75, 14.24, { name: 'landing pad', sort: 14.14 });
+  B.place(terrace(2.3), 1.55, 14.2, { name: 'terrace', sort: 14.15 });
+  B.place(landingPad(), 7.7, 14.22, { name: 'landing pad', sort: 14.14 });
   B.place(spire(41, 0.55), 9.55, 14.24, { name: 'spire', sort: 14.2 });
   for (const [x0, x1] of [[-0.1, 3.62], [5.38, 10.1]]) B.place(perimeterWall(x1 - x0), (x0 + x1) / 2, 14.4, { name: 'wall', sort: 14.4 });
 }
@@ -304,12 +333,12 @@ export function terrace(L) {
 export function landingPad() {
   const g = K.group(), part = K.group();
   const W = white(), Wp = whiteP(), G = graph(), Gp = graphP();
-  part.add(K.box(0.9, 0.025, 0.26, G, 0.008, 0, 0, 0));
+  part.add(K.box(1.1, 0.025, 0.27, G, 0.008, 0, 0, 0));
   part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, 0.11));
   part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, -0.11));
   for (const x of [-0.4, 0.4]) part.add(K.at(K.sphere(0.014, K.glow(0xffe0a0, 1.8)), x, 0.03, 0.11));
   // the craft: sleek ceramic hull, dark canopy, two engine pods; nose to board east
-  const c = K.group(); c.position.set(0.02, 0.04, 0); part.add(c);
+  const c = K.group(); c.position.set(0.02, 0.04, 0); c.scale.setScalar(1.45); part.add(c);
   c.add(K.box(0.36, 0.02, 0.06, Gp, 0.006, 0, 0, 0));
   const hull = K.profile([[-0.24, 0.02], [0.18, 0.02], [0.27, 0.06], [0.16, 0.11], [-0.1, 0.12], [-0.25, 0.08]], 0.15, W, 0.02);
   hull.rotation.y = Math.PI / 2; c.add(hull);
@@ -343,43 +372,45 @@ export function perimeterWall(L) {
   return g;
 }
 
-/** The defended gate: the arcology's shield generator built as a gate over the guideway, facing the camera. */
+/** The defended gate: the arcology's shield generator built as a gate over the guideway, facing the camera.
+ *  Two ceramic generator towers on graphite plinths, a lintel over the guideway, and on it the generator
+ *  ring standing on edge with its crystal core; a teal shield band runs along the towers. */
 export function gate() {
   const g = K.group(), part = K.group();
   const W = white(), Wp = whiteP(), G = graph(), Gp = graphP(), iv = ivory();
   const teal = K.glow(0x8fe6e0, 1.8), C = crys(0x9fd8d4, 0x6fe0d6, 0.5);
-  // two pylons either side of the guideway
   for (const s of [-1, 1]) {
     const x = s * 0.56;
     const t = K.group(); t.position.x = x; part.add(t);
-    t.add(K.bcyl(0.21, 0.07, G, 0.014, 8));
-    t.add(K.at(K.lathe([[0, 0], [0.17, 0], [0.17, 0.04], [0.14, 0.3], [0.115, 0.5], [0.12, 0.53], [0, 0.53]], W, 8), 0, 0.07, 0));
-    t.add(K.at(K.bcyl(0.13, 0.03, iv, 0.008, 8), 0, 0.33, 0));
-    t.add(K.at(K.torus(0.152, 0.01, teal, 8), 0, 0.2, 0));
-    t.add(K.at(K.box(0.06, 0.16, 0.012, dglass(), 0.003), 0, 0.12, 0.165));
-    t.add(K.at(K.box(0.04, 0.012, 0.014, teal, 0.003), 0, 0.3, 0.16));
-    t.add(K.at(K.bcyl(0.13, 0.04, Gp, 0.01, 8), 0, 0.6, 0));
-    // emitter crystal crowning each pylon
-    const cr = shard(0.2, 0.06, C, 0, 0, 7 + (s > 0 ? 1 : 0)); cr.position.y = 0.64; t.add(cr);
-    // low guard by the road
-    t.add(K.at(K.box(0.08, 0.1, 0.22, iv, 0.014), -s * 0.2, 0.0, 0.08));
+    t.add(K.box(0.42, 0.08, 0.36, G, 0.016, 0, 0, 0));
+    // the housing: a chamfered ceramic block
+    t.add(K.profile([[-0.16, 0], [0.16, 0], [0.16, 0.26], [0.1, 0.36], [-0.12, 0.36], [-0.16, 0.3]], 0.34, W, 0.02).translateY(0.08));
+    t.add(K.box(0.345, 0.03, 0.2, iv, 0.008, 0, 0.44, -0.02));
+    t.add(K.box(0.04, 0.2, 0.012, teal, 0.003, s * 0.08, 0.12, 0.165));
+    t.add(K.box(0.12, 0.14, 0.012, dglass(), 0.004, -s * 0.06, 0.13, 0.163));
+    t.add(K.at(K.vent(0.12, 0.06, 0.04, Wp, Gp), -s * 0.06, 0.29, 0.13));
+    // tower rising from the housing, crowned by an emitter crystal
+    t.add(K.at(K.lathe([[0, 0], [0.12, 0], [0.12, 0.03], [0.1, 0.2], [0.085, 0.3], [0.1, 0.32], [0, 0.32]], Wp, 8), 0, 0.46, -0.03));
+    t.add(K.at(K.torus(0.106, 0.01, teal, 8), 0, 0.6, -0.03));
+    t.add(K.at(K.bcyl(0.09, 0.04, Gp, 0.01, 8), 0, 0.78, -0.03));
+    const cr = shard(0.2, 0.06, C, 0, 0, 7 + (s > 0 ? 1 : 0)); cr.position.set(0, 0.82, -0.03); t.add(cr);
+    // kerb guard beside the guideway
+    t.add(K.at(K.box(0.07, 0.09, 0.26, iv, 0.014), -s * 0.24, 0.0, 0.06));
   }
-  // the arch over the guideway
-  const archG = new THREE.TorusGeometry(0.56, 0.055, 10, 32, Math.PI);
-  const archM = new THREE.Mesh(archG, W); archM.position.set(0, 0.6, 0); part.add(archM);
-  const ribG = new THREE.TorusGeometry(0.56, 0.03, 8, 32, Math.PI);
-  for (const z of [-0.06, 0.06]) { const rb = new THREE.Mesh(ribG, Gp); rb.position.set(0, 0.6, z); part.add(rb); }
-  // generator drum on the apex, with a crystal core in a window
-  const top = K.group(); top.position.set(0, 1.12, 0); part.add(top);
-  const drum = K.barrel(0.12, 0.34, W, 24); drum.rotation.y = Math.PI / 2; drum.position.x = -0.17; top.add(drum);
-  for (const s of [-1, 1]) { const cap = K.barrel(0.125, 0.04, Gp, 24); cap.rotation.y = Math.PI / 2; cap.position.x = s * 0.17 - 0.02; top.add(cap); }
-  for (const s of [-1, 1]) { const b = K.barrel(0.124, 0.02, teal, 24); b.rotation.y = Math.PI / 2; b.position.x = s * 0.09 - 0.01; top.add(b); }
-  top.add(K.at(K.box(0.12, 0.08, 0.02, dglass(0x1c3a40), 0.006), 0, -0.04, 0.115));
-  top.add(K.at(K.sphere(0.03, K.glow(0xbff4ee, 1.6)), 0, 0.0, 0.11));
-  // a dish emitter on top
-  const dish = K.lathe([[0, 0], [0.05, 0.005], [0.1, 0.03], [0.12, 0.05]], K.paint(0xc9cdcf, { panels: 0, side: THREE.DoubleSide, rough: 0.4 }), 24);
-  dish.position.set(0, 0.11, 0); top.add(dish);
-  top.add(K.at(K.sphere(0.022, teal), 0, 0.14, 0));
+  // lintel over the guideway
+  part.add(K.box(0.84, 0.12, 0.26, W, 0.022, 0, 0.44, -0.02));
+  part.add(K.box(0.86, 0.025, 0.28, G, 0.008, 0, 0.43, -0.02));
+  part.add(K.box(0.6, 0.016, 0.012, teal, 0.003, 0, 0.49, 0.112));
+  // the generator ring on edge, its crystal core inside
+  const ring = K.group(); ring.position.set(0, 0.76, -0.02); part.add(ring);
+  const rg = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 12, 40), W); ring.add(rg);
+  const rg2 = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 40), Gp); rg2.scale.z = 2.4; ring.add(rg2);
+  const rg3 = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.008, 6, 40), teal); rg3.position.z = 0.03; ring.add(rg3);
+  for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) ring.add(K.at(K.box(0.06, 0.06, 0.12, Gp, 0.012), Math.cos(a) * 0.2, Math.sin(a) * 0.2 - 0.03, -0.06));
+  const core = shard(0.2, 0.06, C, 0, 0, 3); core.position.set(0, -0.1, 0); ring.add(core);
+  ring.add(K.at(K.sphere(0.04, K.glow(0xbff4ee, 1.4)), 0, 0.0, 0.0));
+  // ring stand on the lintel
+  part.add(K.box(0.22, 0.06, 0.18, Gp, 0.012, 0, 0.56, -0.02));
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);
   return g;

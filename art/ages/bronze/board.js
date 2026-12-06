@@ -73,8 +73,8 @@ export default async function board(B) {
   T.darken([[-0.3, -0.12], [10.3, -0.12]], 0.1, 0.25);
 
   // ---- north edge: palisade with a rough stone gateway where the road comes in; trees behind ----
-  const trees = [[0.3, -0.1, 0], [3.4, -0.08, 1], [6.1, -0.1, 0], [8.9, -0.08, 1]];
-  trees.forEach(([x, y, k], i) => B.place(k ? K.tree(31 + i * 5, 1.05) : K.tree(53 + i * 3, 1.15, { leaves: K.LEAVES.dark }), x, y, { name: 'tree', sort: y }));
+  const trees = [[0.3, -0.28, 0], [3.4, -0.25, 1], [6.1, -0.28, 0], [8.9, -0.25, 1]];
+  trees.forEach(([x, y, k], i) => B.place(k ? K.tree(31 + i * 5, 1.05) : K.tree(53 + i * 3, 1.15, { leaves: K.LEAVES.dark }), x, y, { name: 'tree', sort: y, shadow: 0.45 }));
   for (const [x0, x1] of [[-0.2, 0.92], [2.08, 10.2]]) B.place(palisade(x1 - x0, Math.round(x0 * 10) + 5), (x0 + x1) / 2, -0.3, { name: 'palisade', sort: -0.3 });
   B.place(stoneGate(), 1.5, 0.12, { name: 'stone gateway', ss: 2, quality: 1, sort: 0.12 });
 

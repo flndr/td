@@ -68,7 +68,7 @@ export function trebuchet() {
   // the arm, just after a throw: long end up and forward, short end down at the back with the counterweight
   const A = -0.62;
   const arm = K.group(); arm.position.set(0, P, 0); arm.rotation.x = A; t.add(arm);
-  const LA = 0.46, SA = 0.15;
+  const LA = 0.43, SA = 0.15;
   arm.add(K.taper([[0, 0, -SA], [0, 0, 0], [0, 0, LA]], 0.036, 0.016, L.oak(0x76552f, 'z'), 6, 8));
   for (const z of [-0.1, 0.1]) { const c = K.cyl(0.04, 0.04, 0.022, iron, 10); c.geometry.translate(0, -0.011, 0); c.position.set(0, 0, z); c.rotation.x = Math.PI / 2; arm.add(c); }
   // counterweight: hangs from the short end, kept vertical

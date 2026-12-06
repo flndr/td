@@ -9,6 +9,19 @@ export const PPT = 78;
 export const COLS = 10, ROWS = 14, MARGIN = 0.5;
 export const BOARD_W = COLS * PPT, BOARD_H = (ROWS + 2 * MARGIN) * PPT; // 780 x 1170
 
+/**
+ * Scenery plots (ruling after the Modern bake): fixed tiles of the Greenwood map that can never be built on,
+ * the same in every age. Every age fills all three with standing scenery of its era. [column, row].
+ * The game's canBuild() refuses the same list: keep the two identical.
+ */
+export const SCENERY_PLOTS = {
+  northEast: [[5, 0], [6, 0], [7, 0], [8, 0], [9, 0], [9, 1]],
+  southWest: [[0, 12], [1, 12], [0, 13], [1, 13]],
+  southEast: [[9, 12], [8, 13], [9, 13]],
+};
+export const PLOT_TILES = [...SCENERY_PLOTS.northEast, ...SCENERY_PLOTS.southWest, ...SCENERY_PLOTS.southEast];
+export const isPlotTile = (c, r) => PLOT_TILES.some(([pc, pr]) => pc === c && pr === r);
+
 /** Camera: orthographic, 50 degrees above the ground, turned 30 degrees (camera south-south-west of the model). */
 export const CAM = { elev: 50, turn: 30 };
 /** Sun from the board's north-west. az: degrees on the board from north (up), clockwise. */

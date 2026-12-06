@@ -8,8 +8,9 @@
 // RULE (ruling 13): nothing that stands may touch a buildable tile. B.place() checks every model's
 // ground contact against the tile grid and reports violations as warnings in the bake log. Allowed:
 // the margins (y < 0 or y > 14), lane tiles (as long as the road stays visible), and `flat: true`
-// pieces (no taller than 0.05 tile) anywhere.
-import { THREE, PPT, COLS, ROWS, BOARD_W, BOARD_H, rng } from './core.js';
+// pieces (no taller than 0.05 tile) anywhere, and the three SCENERY_PLOTS (core.js), which are
+// never buildable and must be filled with standing scenery in every age.
+import { THREE, PPT, COLS, ROWS, BOARD_W, BOARD_H, rng, SCENERY_PLOTS, PLOT_TILES, isPlotTile } from './core.js';
 import { renderSprite, project, boardToWorld, atBoard, yawFor } from './engine.js';
 import { createGround } from './terrain.js';
 import { buildPath } from '/src/path.ts';
@@ -22,11 +23,11 @@ export function makeBoard(log = () => {}, warn = () => {}) {
   const lane = new Uint8Array(COLS * ROWS);
   for (let i = 0; i < COLS * ROWS; i++) lane[i] = path.blocked[i];
   const isLane = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && lane[r * COLS + c] === 1;
-  const isBuildable = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && lane[r * COLS + c] === 0;
+  const isBuildable = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && lane[r * COLS + c] === 0 && !isPlotTile(c, r);
   const ground = createGround({ W: BOARD_W, H: BOARD_H, ppt: PPT, ox: 0, oy: -0.5 });
   const items = [], overlays = [], afters = [];
   const B = {
-    PPT, W: BOARD_W, H: BOARD_H, COLS, ROWS, path, ground, isLane, isBuildable, SHOWCASE_TILES,
+    PPT, W: BOARD_W, H: BOARD_H, COLS, ROWS, path, ground, isLane, isBuildable, isPlotTile, SCENERY_PLOTS, PLOT_TILES, SHOWCASE_TILES,
     /** Board point (tiles) -> board image pixel. */
     px: (x, y) => [x * PPT, (y + 0.5) * PPT],
     /** World ground point for a board offset (for building multi-part scenery in board coordinates). */
@@ -122,7 +123,7 @@ function check(root, bx, by, opts, warn) {
       const fx = x - c, fy = y - r;
       if (fx < 0.05 || fx > 0.95 || fy < 0.05 || fy > 0.95) continue; // tolerance at tile borders
       const path = laneCache || (laneCache = buildPath());
-      if (!path.blocked[r * COLS + c]) bad.add(c + ',' + r);
+      if (!path.blocked[r * COLS + c] && !isPlotTile(c, r)) bad.add(c + ',' + r);
     }
   });
   if (bad.size) warn(`${opts.name ?? 'scenery'} at (${bx}, ${by}) stands on buildable tile(s) ${[...bad].join(' ')}`);

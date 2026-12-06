@@ -10,7 +10,7 @@ export const bronze: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 227252,
+    bytes: 217960,
   },
   towers: {
     shooter: {

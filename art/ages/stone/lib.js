@@ -11,7 +11,7 @@ export const ropeMat = () => K.rope(0x9a8156);
 
 /** Stone Age tower pad: a low round slab of rough stone with the role stripe, no bolts. */
 export function pad(role, o = {}) {
-  return K.foundation(role, { mat: rockMat(0x625a4e, { grime: 0.5 }), shape: 'round', bolts: false, ...o });
+  return K.foundation(role, { mat: rockMat(0x584f44, { grime: 0.5 }), shape: 'round', bolts: false, ...o });
 }
 
 /** Lumpy natural stone of radius r (tiles) squashed by flat, sitting on y = 0. */

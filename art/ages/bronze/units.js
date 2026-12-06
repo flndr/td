@@ -46,11 +46,12 @@ function horse(phase, o = {}) {
   const q = K.quadruped({
     phase, length: o.length ?? 0.27, height: o.height ?? 0.16, girth: o.girth ?? 0.058, legR: 0.014, bodyMat: coat, neck: [0.04, 0.0],
     head: (hd) => {
-      hd.add(K.rod([0, -0.02, -0.01], [0, 0.06, 0.04], 0.03, coat, 10)); // neck
-      const sk = K.box(0.04, 0.04, 0.09, coat, 0.015, 0, 0.04, 0.08); sk.rotation.x = 0.6; hd.add(sk);
-      hd.add(K.box(0.012, 0.03, 0.07, mane, 0.004, 0, 0.065, 0.0));
-      for (const s of [-1, 1]) hd.add(K.at(K.cyl(0.0, 0.009, 0.025, coat, 5), s * 0.012, 0.09, 0.045));
-      if (o.plume) hd.add(K.at(K.sphere(0.016, plume()), 0, 0.1, 0.04));
+      hd.add(K.taper([[0, -0.03, -0.03], [0, 0.03, 0.01], [0, 0.085, 0.04]], 0.034, 0.022, coat, 10, 8)); // neck
+      const sk = K.box(0.036, 0.036, 0.085, coat, 0.014, 0, 0.0, 0.0); sk.position.set(0, 0.07, 0.075); sk.rotation.x = 0.95; hd.add(sk);
+      hd.add(K.box(0.01, 0.025, 0.08, mane, 0.003, 0, 0.055, 0.0));
+      hd.children[hd.children.length - 1].rotation.x = -0.7;
+      for (const s of [-1, 1]) hd.add(K.at(K.cyl(0.0, 0.008, 0.022, coat, 5), s * 0.011, 0.095, 0.05));
+      if (o.plume) hd.add(K.at(K.sphere(0.014, plume()), 0, 0.11, 0.05));
     },
   });
   q.body.add(K.rod([0, 0.01, -0.13], [0, -0.06, -0.17], 0.012, mane, 6)); // tail
@@ -60,11 +61,11 @@ export function rider(phase = 0) {
   const g = K.group();
   const q = horse(phase, { color: 0x8a6440 });
   g.add(q.g);
-  q.body.add(K.box(0.13, 0.02, 0.12, redCloth(), 0.006, 0, 0.05, -0.0)); // saddle cloth
-  for (const s of [-1, 1]) q.body.add(K.box(0.008, 0.05, 0.11, redCloth(), 0.002, s * 0.065, 0.01, 0));
+  q.body.add(K.box(0.125, 0.016, 0.1, redCloth(), 0.006, 0, 0.05, -0.01)); // saddle cloth
+  for (const s of [-1, 1]) q.body.add(K.box(0.008, 0.045, 0.09, redCloth(), 0.002, s * 0.062, 0.012, -0.01));
   const h = K.humanoid({ phase: 0.25, pose: 'raise', stride: 0, headgear: helmetFn({ crestMat: plume() }), mats: MATS() });
-  h.g.position.set(0, 0.07, -0.01);
-  h.legs.forEach((leg, i) => { leg.rotation.set(-1.1, 0, (i ? -1 : 1) * 0.35); });
+  h.g.position.set(0, -0.085, -0.02);
+  h.legs.forEach((leg, i) => { leg.rotation.set(-0.7, 0, (i ? 1 : -1) * 0.6); });
   h.armR.rotation.set(-2.3 - Math.sin(phase * Math.PI * 2) * 0.15, 0, -0.2);
   q.body.add(h.g);
   const jv = K.group(); jv.add(K.rod([0, -0.08, -0.08], [0, 0.04, 0.2], 0.006, shaft(), 5)); jv.add(K.at(K.cyl(0, 0.011, 0.04, brightBronze(), 6), 0, 0.04, 0.2)); jv.children[1].rotation.x = 1.15;
@@ -188,7 +189,7 @@ export function priest(phase = 0) {
 // champion: two-horse war chariot with a driver and an archer
 export function chariot(phase = 0) {
   const g = K.group();
-  for (const s of [-1, 1]) { const q = horse(phase + (s > 0 ? 0.1 : 0), { color: s > 0 ? 0x6a4630 : 0x7e5838, plume: true, length: 0.28, height: 0.17 }); q.g.position.set(s * 0.085, 0, 0.18); g.add(q.g); q.body.add(K.box(0.12, 0.05, 0.16, redCloth(), 0.01, 0, 0.02, 0.0)); }
+  for (const s of [-1, 1]) { const q = horse(phase + (s > 0 ? 0.1 : 0), { color: s > 0 ? 0x6a4630 : 0x7e5838, plume: true, length: 0.28, height: 0.17 }); q.g.position.set(s * 0.085, 0, 0.18); g.add(q.g); q.body.add(K.box(0.11, 0.016, 0.1, redCloth(), 0.005, 0, 0.052, 0.0)); q.body.add(K.box(0.03, 0.03, 0.03, dullBronze(), 0.006, 0, 0.06, 0.1)); }
   const wd = K.wood(0x5a4630), wdD = K.wood(0x3e2e20);
   g.add(K.rod([0, 0.1, -0.15], [0, 0.17, 0.32], 0.012, wdD, 6)); // pole
   g.add(K.box(0.26, 0.022, 0.03, wdD, 0.006, 0, 0.19, 0.27)); // yoke
@@ -275,7 +276,7 @@ export function elephant(phase = 0) {
 
 export const UNITS = {
   mite: { name: 'Spearman', build: spearman, frames: 4, stride: 0.4, size: 0.27 },
-  runner: { name: 'Javelin Rider', build: rider, frames: 4, stride: 0.6, size: 0.3 },
+  runner: { name: 'Javelin Rider', build: rider, frames: 4, stride: 0.6, size: 0.34 },
   swarmling: { name: 'War Hound', build: hound, frames: 4, stride: 0.36, size: 0.2 },
   brute: { name: 'Bronze Axeman', build: axeman, frames: 4, stride: 0.42, size: 0.32 },
   shield: { name: 'Tower Shield', build: towerShield, frames: 4, stride: 0.4, size: 0.3 },

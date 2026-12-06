@@ -10,7 +10,7 @@ export const industrial: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 272630,
+    bytes: 268908,
   },
   towers: {
     shooter: {

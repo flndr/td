@@ -14,6 +14,8 @@ const SOOTY = { c: [[33, 40, 31], [43, 51, 38], [55, 61, 46]], blade: [94, 98, 8
 const CINDER = [[46, 44, 42], [64, 60, 56]];
 
 const PUDDLES = [[1.48, 1.2, 0.2, 0.12], [5.2, 2.55, 0.26, 0.1], [8.45, 4.1, 0.14, 0.2], [3.4, 5.42, 0.3, 0.11], [1.55, 7.2, 0.12, 0.22], [6.1, 8.58, 0.24, 0.1], [8.5, 10.1, 0.12, 0.18], [4.52, 12.9, 0.14, 0.18]];
+// brick-paved yards on open ground (flat paint, worn and frayed)
+const YARDS = [[5.0, 3.9, 0.75, 0.4], [2.9, 10.0, 0.6, 0.35], [7.1, 12.8, 0.6, 0.35], [9.5, 6.9, 0.35, 0.45], [0.45, 12.0, 0.35, 0.5]];
 const MANHOLES = [[3.3, 2.5], [8.5, 3.6], [6.6, 5.5], [1.5, 6.9], [4.0, 8.5], [8.5, 10.6], [6.3, 11.5], [4.5, 13.4], [1.5, 0.7]];
 // gas lamps at the outer corners of the bends (lane tiles, beside the road)
 const LAMPS = [[1.1, 2.9], [8.9, 2.1], [8.9, 5.9], [1.1, 5.1], [1.1, 8.9], [8.9, 8.1], [8.9, 11.9], [4.1, 11.1]];
@@ -30,8 +32,12 @@ export default async function board(B) {
     { x: 2.6, y: 12.6, r: 0.6, ry: 0.35, kind: 'cinder', colors: CINDER, strength: 0.5 },
     { x: 7.6, y: 3.7, r: 0.35, kind: 'earth', strength: 0.4 },
     { x: 3.2, y: 7.1, r: 0.35, kind: 'moss', strength: 0.45 },
-    { x: 9.4, y: 12.8, r: 0.4, kind: 'earth', strength: 0.45 },
-    { x: 0.5, y: 4.0, r: 0.3, kind: 'gravel', strength: 0.35 },
+    { x: 9.4, y: 12.8, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.45 },
+    { x: 0.5, y: 4.0, r: 0.35, kind: 'cinder', colors: CINDER, strength: 0.45 },
+    { x: 6.0, y: 1.0, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
+    { x: 4.0, y: 6.8, r: 0.6, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
+    { x: 9.5, y: 9.5, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.45 },
+    { x: 7.0, y: 10.0, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
     { x: 5.5, y: 10.0, r: 0.35, kind: 'moss', strength: 0.4 },
     // cinder under the yards along both edges
     { x: 5.5, y: -0.3, r: 5.5, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.7 },
@@ -41,7 +47,9 @@ export default async function board(B) {
   brickPaving(T, (x, y) => {
     const top = smoothstep(0.2, -0.15, y + (fbm2(x * 1.5, 3) - 0.5) * 0.3);
     const bot = smoothstep(13.85, 14.15, y - (fbm2(x * 1.5, 9) - 0.5) * 0.3);
-    return Math.max(top, bot) * (0.55 + 0.45 * fbm2(x * 2 + 5, y * 2));
+    let yard = 0;
+    for (const [cx, cy, rx, ry] of YARDS) yard = Math.max(yard, smoothstep(1.0, 0.7, Math.hypot((x - cx) / rx, (y - cy) / ry) + (fbm2(x * 2.4 + cx, y * 2.4, 3) - 0.5) * 0.7) * 0.7);
+    return Math.max(top, bot, yard) * (0.55 + 0.45 * fbm2(x * 2 + 5, y * 2));
   });
   // the street: stone setts with kerbs, two tram rails set into it
   const SW = 0.76;

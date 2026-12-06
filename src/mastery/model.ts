@@ -690,7 +690,7 @@ export function decode(text: string, tree: Tree = TREE, catalogue: readonly Item
 
 /** Everything in the rules and the synergies that the tree cannot be built from as the contract describes.
  *  Empty when the data is sound. Each entry is a full sentence that names the place. */
-export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[] = SYNERGIES, pairDefs: readonly PairDef[] = PAIRS): string[] {
+export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[] = SYNERGIES, pairDefs: readonly PairDef[] = tree === TREE ? PAIRS : []): string[] {
   const { rules } = tree;
   const out: string[] = [];
   const families = Object.keys(FAMILY_ABILITIES) as MasteryId[];

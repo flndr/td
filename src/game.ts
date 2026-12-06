@@ -270,6 +270,9 @@ export class Game implements GameApi {
   private offerCache = new Map<string, SheetOffer | null>();
   private offerRev = -1;
   private readonly waypoints: GameOptions['waypoints'];
+  /** A lane lent to the next game built: a hidden copy runs on its original's lane (a lane never changes once
+   *  built, and building one costs more than the rest of the copy). */
+  private static lent: Path | null = null;
   private shotMark = 0;
   private shotHits = 0;
   private curFlags = 0;
@@ -336,7 +339,8 @@ export class Game implements GameApi {
     this.seed = (opts.seed ?? 1337) >>> 0;
     this.rs = this.seed | 0;
     this.waypoints = opts.waypoints;
-    this.path = buildPath(opts.waypoints);
+    this.path = Game.lent ?? buildPath(opts.waypoints);
+    Game.lent = null;
     this.scenery = opts.waypoints ? new Uint8Array(NT) : SCENERY; // a custom lane (Tower Lab) has no scenery plots
     const lane: number[] = [];
     for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
@@ -2054,6 +2058,7 @@ export class Game implements GameApi {
 
   /** A hidden copy of the whole board as it stands, for offers: the purchase is made on it for real. */
   private scratch(): Game {
+    Game.lent = this.path;
     const g = Game.restore(this.makeSave(), { clock: this.clock, waypoints: this.waypoints }, true);
     g.wHpPerGold = this.wHpPerGold; g.wXpPerGold = this.wXpPerGold; g.wGold = this.wGold;
     return g;

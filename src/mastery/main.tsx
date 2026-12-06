@@ -1,11 +1,12 @@
 // Mastery preview entry (mastery.html): the interactive tree of the one machine. Built by `bun run build:mastery`
 // into dist-mastery/.
 import { render } from 'preact';
-import './mastery.css';
+import './preview.css';
 import { initShare } from './share';
-import { build, statuses, wide } from './store';
+import { build, view } from './store';
 import { TREE, dataProblems, encode } from './model';
-import { App } from './ui';
+import { HAS_SANDBOX } from './numbers';
+import { App } from './preview';
 
 // Chakra Petch ships with the page (public/fonts/ -> dist-mastery/fonts/, SIL OFL 1.1). Declared here with URLs
 // relative to the page, so it loads from the page's own origin (also under sub-paths and offline);
@@ -23,20 +24,14 @@ try {
 // `touch-action: manipulation` in mastery.css, so fast taps still click
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-// wide screens get the tree as columns side by side
-try {
-  const mq = matchMedia('(min-width: 1280px)');
-  wide.value = mq.matches;
-  mq.addEventListener('change', (e) => { wide.value = e.matches; });
-} catch { /* old browser: the phone layout */ }
-
 initShare();
 
 // read-only hook for automated checks
 (window as unknown as { __mastery: unknown }).__mastery = {
   build: () => build.value,
   code: () => encode(build.value),
-  state: (id: string) => statuses.value.get(id)?.state,
+  view: () => view.value,
+  sandbox: () => HAS_SANDBOX,
   nodes: () => TREE.list.length,
   problems: () => dataProblems(),
 };

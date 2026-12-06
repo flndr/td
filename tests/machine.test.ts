@@ -423,6 +423,12 @@ const LVL = () => 1 + MASTERY_RULES.perLevel.damagePct / 100;
 /** A number of a tier's rule (src/data/abilities.ts). */
 const tierNum = (id: keyof typeof TIERS, key: string): number => (TIERS[id].numbers as unknown as Record<string, number>)[key];
 const EXP = () => MASTERY_RULES.gradeStepExp ?? 1;
+/** Focus (rules.focus): what a machine with ONE mastery gets on damage and payouts for its spare points; else 1. */
+const FOCUS = (m: Machine): number =>
+  (m.modules.length === 1 && m.pointsLeft > 0 ? 1 + (MASTERY_RULES.focus?.pctPerPoint ?? 0) / 100 * m.pointsLeft : 1);
+/** What a lane's core grades give besides the power step, at grade g (1 / 0 when the rules give nothing there). */
+const GRADE = (f: TowerId, key: 'rate' | 'radius' | 'width' | 'crit' | 'chain', g: number): number =>
+  MASTERY_GRADES[f][key]?.[g] ?? (key === 'crit' || key === 'chain' ? 0 : 1);
 
 /** A game on the rework's clock (the world starts Industrial), rich unless told otherwise; `age` = tree age 0..2. */
 function world(age = 0, gold = 1e12, seed = 11): Game {
@@ -566,16 +572,16 @@ describe('machines: nodes', () => {
     expect(m.pointsLeft).toBe(12 - MASTERY_RULES.cost.install[0]);
     expect(g.nodeQuote(m, S('shooter', 0))).toMatchObject({ owned: true, ok: false, refundable: true });
     consistent(g);
-    // grade 0 is the family's plain tower, times the level bonus
-    expect(t.s.dmg).toBeCloseTo(TOWERS.shooter.base.dmg * LVL() ** 12, 9);
-    expect([t.s.rate, t.s.range, t.s.crit]).toEqual([TOWERS.shooter.base.rate, TOWERS.shooter.base.range, 0]);
-    // grade II: the old age step (to the rules' exponent) and what the tracks used to give
+    // grade 0 is the family's plain tower, times the level bonus (and Focus for its spare points: one mastery)
+    expect(t.s.dmg).toBeCloseTo(TOWERS.shooter.base.dmg * LVL() ** 12 * FOCUS(m), 9);
+    expect([t.s.rate, t.s.range, t.s.crit]).toEqual([TOWERS.shooter.base.rate * GRADE('shooter', 'rate', 0), TOWERS.shooter.base.range, GRADE('shooter', 'crit', 0)]);
+    // grade II: the old age step (to the rules' exponent) and what the rules' grade table gives besides
     expect(g.buyNode(m, S('shooter', 1))).toBe(true);
     expect(t.grade).toBe(1);
-    expect(t.s.dmg).toBeCloseTo(TOWERS.shooter.base.dmg * ageDmgStep('shooter') ** EXP() * LVL() ** 12, 9);
-    expect(t.s.rate).toBeCloseTo(TOWERS.shooter.base.rate * MASTERY_GRADES.shooter.rate![1], 9);
+    expect(t.s.dmg).toBeCloseTo(TOWERS.shooter.base.dmg * ageDmgStep('shooter') ** EXP() * LVL() ** 12 * FOCUS(m), 9);
+    expect(t.s.rate).toBeCloseTo(TOWERS.shooter.base.rate * GRADE('shooter', 'rate', 1), 9);
     expect(g.buyNode(m, S('shooter', 2))).toBe(true);
-    expect(t.s.crit).toBeCloseTo(MASTERY_GRADES.shooter.crit![2], 9);
+    expect(t.s.crit).toBeCloseTo(GRADE('shooter', 'crit', 2), 9);
     expect(m.pointsLeft).toBe(pointsLeft(m));
     expect(m.pointsLeft).toBe(12 - MASTERY_RULES.cost.install[0] - MASTERY_RULES.cost.core[1] - MASTERY_RULES.cost.core[2]);
     // a second lane costs the second install price and is a second module on the same tile
@@ -613,15 +619,18 @@ describe('machines: nodes', () => {
     expect(MASTERY_RULES.gradeAge[3]).toBeGreaterThan(0);
     expect(g.buyNode(m, S('shooter', 3))).toBe(false);
     expect(canBuy(m, S('shooter', 3)).reasons.some((r) => r.kind === 'age')).toBe(true);
-    // a synergy needs both lanes' core nodes of its column; owning it changes nothing yet (stage 3)
+    // a combination node needs both lanes' core nodes of its column
     expect(g.buyNode(m, Y('rally', 'shooter', 1))).toBe(false);
     expect(g.buyNode(m, S('rally', 0))).toBe(true);
     expect(g.buyNode(m, S('rally', 1))).toBe(true);
-    const before = [t.s.dmg, t.s.rate, t.s.range, t.hk];
     expect(g.buyNode(m, Y('rally', 'shooter', 1))).toBe(true);
     expect(m.nodes[m.nodes.length - 1]).toBe(Y('rally', 'shooter', 1));
-    expect([t.s.dmg, t.s.rate, t.s.range, t.hk]).toEqual(before);
     expect(g.machineView(m).synergies).toEqual([Y('rally', 'shooter', 1)]);
+    // refused: a third mastery (rule 4a: the rules' maxLanes)
+    if ((MASTERY_RULES.maxLanes ?? 2) <= 2) {
+      expect(g.buyNode(m, S('bombard', 0))).toBe(false);
+      expect(canBuy(m, S('bombard', 0)).reasons.some((r) => r.kind === 'lanes')).toBe(true);
+    }
     // refused: more than the points allow
     expect(m.pointsLeft).toBe(pointsLeft(m));
     const dear = TREE.list.find((n) => !m.nodes.includes(n.id) && canBuy(m, n.id).reasons.length === 1 && canBuy(m, n.id).reasons[0].kind === 'points');
@@ -660,13 +669,13 @@ describe('machines: nodes', () => {
 
   test('refunds: nothing owned may depend on the node; points return; a refunded install takes the module off', () => {
     const g = world();
-    const m = machine(g, 0, 20, [S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), S('bombard', 0), S('bombard', 1), S('rally', 0), S('rally', 1), Y('rally', 'shooter', 1)]);
-    const t = mod(g, m, 'shooter'), b = mod(g, m, 'bombard');
+    const m = machine(g, 0, 20, [S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), S('rally', 0), S('rally', 1), Y('rally', 'shooter', 1)]);
+    const t = mod(g, m, 'shooter'), b = mod(g, m, 'rally');
     const left = m.pointsLeft;
     // blocked: the tier hangs on Core II, the synergy on both Core IIs, grade II on grade I
     expect(g.refundNode(m, S('shooter', 1))).toBe(false);
     expect(g.refundNode(m, S('rally', 1))).toBe(false);
-    expect(g.refundNode(m, S('bombard', 0))).toBe(false);
+    expect(g.refundNode(m, S('rally', 0))).toBe(false);
     expect(g.nodeQuote(m, S('shooter', 1))).toMatchObject({ owned: true, refundable: false });
     expect(g.refundNode(m, T('shooter.volley.2'))).toBe(false); // not owned
     // a tier
@@ -683,21 +692,21 @@ describe('machines: nodes', () => {
     expect(t.s.dmg).toBeCloseTo(dmg / ageDmgStep('shooter') ** EXP(), 9);
     // an install: the module goes, for no gold; installs are counted, so the refund returns the LAST install price
     const gold = g.gold;
-    expect(g.refundNode(m, S('bombard', 1))).toBe(true);
-    const back = nodeCost(m, S('bombard', 0));
-    expect(back).toBe(MASTERY_RULES.cost.install[2]); // three lanes run: the third install's price comes back
+    expect(g.refundNode(m, S('rally', 1))).toBe(true);
+    const back = nodeCost(m, S('rally', 0));
+    expect(back).toBe(MASTERY_RULES.cost.install[1]); // two lanes run: the second install's price comes back
     const before = m.pointsLeft;
-    expect(g.refundNode(m, S('bombard', 0))).toBe(true);
+    expect(g.refundNode(m, S('rally', 0))).toBe(true);
     expect(m.pointsLeft).toBe(before + back);
     expect(g.gold).toBe(gold);
-    expect(g.moduleOf(m, 'bombard')).toBe(null);
+    expect(g.moduleOf(m, 'rally')).toBe(null);
     expect(g.towers.indexOf(b)).toBe(-1);
-    expect(same(m.modules, [t, mod(g, m, 'rally')])).toBe(true);
+    expect(same(m.modules, [t])).toBe(true);
     expect(validate(m).ok).toBe(true);
     expect(m.pointsLeft).toBe(pointsLeft(m));
     consistent(g);
     // everything back: an empty machine again, all its points unspent
-    for (const id of [S('rally', 1), S('rally', 0), S('shooter', 0)]) expect(g.refundNode(m, id)).toBe(true);
+    for (const id of [S('shooter', 0)]) expect(g.refundNode(m, id)).toBe(true);
     expect([m.nodes.length, m.modules.length, m.main, m.pointsLeft, g.towers.length]).toEqual([0, 0, null, 20, 0]);
     expect(g.towerAt(m.c, m.r)).toBe(null);
     consistent(g);
@@ -732,13 +741,13 @@ describe('machines: nodes', () => {
     run(g, 2);
     expect(t.dealt).toBeGreaterThan(d0);
     // several refunds add up, to REFUND_PAUSE_MAX at most
-    const more = [S('shooter', 2), S('bombard', 0), S('snare', 0)];
+    const more = [S('shooter', 2), S('rally', 1), T('shooter.longshot.1')];
     for (const id of more) expect(g.buyNode(m, id)).toBe(true);
     run(g, UNDO_WINDOW + 0.5);
-    for (const id of [S('snare', 0), S('bombard', 0), S('shooter', 2)]) expect(g.refundNode(m, id)).toBe(true);
+    for (const id of [T('shooter.longshot.1'), S('rally', 1), S('shooter', 2)]) expect(g.refundNode(m, id)).toBe(true);
     expect(t.cd).toBeGreaterThan(3 * REFUND_PAUSE - 0.01);
     expect(t.cd).toBeLessThanOrEqual(3 * REFUND_PAUSE + 1);
-    for (let k = 0; k < 4; k++) { expect(g.buyNode(m, S('bombard', 0))).toBe(true); poke(g).time += UNDO_WINDOW + 1; expect(g.refundNode(m, S('bombard', 0))).toBe(true); }
+    for (let k = 0; k < 4; k++) { expect(g.buyNode(m, S('rally', 1))).toBe(true); poke(g).time += UNDO_WINDOW + 1; expect(g.refundNode(m, S('rally', 1))).toBe(true); }
     expect(t.cd).toBe(REFUND_PAUSE_MAX);
   });
 });
@@ -746,25 +755,24 @@ describe('machines: nodes', () => {
 describe('machines: several masteries on one tile', () => {
   test('every weapon fires by itself with its own range and cooldown; the machine\'s own Command boosts them', () => {
     const g = world();
-    const m = machine(g, 0, 20, [S('shooter', 0), S('bombard', 0), S('snare', 0), S('storm', 0)]);
-    const [gun, mortar, cryo, arc] = (['shooter', 'bombard', 'snare', 'storm'] as const).map((f) => mod(g, m, f));
-    expect([gun.s.range, mortar.s.range, cryo.s.range, arc.s.range]).toEqual([2.4, 3, 1.8, 2.3]);
-    expect(new Set([gun, mortar, cryo, arc].map((t) => t.id)).size).toBe(4);
+    const m = machine(g, 0, 20, [S('shooter', 0), S('bombard', 0)]);
+    const [gun, mortar] = (['shooter', 'bombard'] as const).map((f) => mod(g, m, f));
+    expect([gun.s.range, mortar.s.range]).toEqual([TOWERS.shooter.base.range, TOWERS.bombard.base.range]);
+    expect(gun.id).not.toBe(mortar.id);
     expect(gun.buffed).toBe(false);
     const e = dummy(g, 'brute', m.x, m.y, 0, 90);
     e.hp = e.maxHp = 1e15;
     g.start();
     run(g, 6);
-    for (const t of [gun, mortar, cryo, arc]) expect(t.dealt).toBeGreaterThan(0);
-    expect(new Set([gun, mortar, cryo, arc].map((t) => Math.round(t.dealt))).size).toBe(4);
-    expect(gun.kills + mortar.kills + cryo.kills + arc.kills).toBeGreaterThanOrEqual(0);
+    for (const t of [gun, mortar]) expect(t.dealt).toBeGreaterThan(0);
+    expect(Math.round(gun.dealt)).not.toBe(Math.round(mortar.dealt));
     // decision (a) of the design: a machine's own support works on its own weapons
-    g.refundNode(m, S('storm', 0));
+    g.refundNode(m, S('bombard', 0));
     expect(g.buyNode(m, S('rally', 0))).toBe(true);
     const cmd = mod(g, m, 'rally');
     expect(cmd.s.buffDmg).toBeCloseTo(MASTERY_GRADES.rally.buffDmg![0], 9);
     expect(cmd.s.range).toBeCloseTo(MASTERY_GRADES.rally.range![0], 9);
-    for (const t of [gun, mortar, cryo]) { expect(t.buffed).toBe(true); expect(t.bd).toBeCloseTo(cmd.s.buffDmg, 9); expect(t.boostSrc).toBe(cmd.id); }
+    for (const t of [gun]) { expect(t.buffed).toBe(true); expect(t.bd).toBeCloseTo(cmd.s.buffDmg, 9); expect(t.boostSrc).toBe(cmd.id); }
     expect(cmd.buffed).toBe(false);
     expect(gun.s.dmg).toBeCloseTo(TOWERS.shooter.base.dmg * LVL() ** 20 * (1 + cmd.s.buffDmg), 6);
     // and a machine next to it gets the same boost on every weapon

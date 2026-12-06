@@ -209,6 +209,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   // loses no damage (it stays in its parent's generation), until the shot has hit freeMax enemies
   const freeMax = freeHits(t);
   let freeN = 0; // free nodes so far: len - freeN nodes count against cap
+  let limit = freeMax > cap ? freeMax : cap; // with free jumps: the most enemies the shot hits in all
   const statik = hasTier(t, 'storm.static.2'); // Static Charge: a node this Storm Charged jumps once more
   const jump = t.s.jump ?? 1.6;
   const reach = maxReach(jump);
@@ -218,17 +219,17 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   first.mark = mark;
   nodes[0] = first; gen[0] = 0; parent[0] = -1;
   let len = 1;
-  for (let head = 0; head < len && (len - freeN < cap || len < freeMax); head++) {
+  for (let head = 0; head < len && (freeMax > 0 ? len < limit && (len - freeN < cap || len < freeMax) : len < cap); head++) {
     const cur = nodes[head];
     let k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
-    if (statik && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { k++; if (cap < MAX_HITS) cap++; }
+    if (statik && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { k++; if (cap < MAX_HITS) { cap++; if (cap > limit) limit = cap; } }
     const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
     let nc = 0;
     if (freeMax > 0) {
       // children one at a time, counted as they are chosen: nearest first; one that would use up a jump only
       // while the shot has jumps left, a Slowed or Frozen one for free while it is under freeMax hits
       const time = ctx.time;
-      while (nc < k && len < MAX_HITS) {
+      while (nc < k && len < limit) {
         const canPay = len - freeN < cap, canFree = len < freeMax;
         if (!canPay && !canFree) break;
         let best = -1, bd = Infinity, bestFree = false, row = false;

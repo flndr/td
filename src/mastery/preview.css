@@ -1,0 +1,4 @@
+/* The mastery preview page around the machine screen: the page itself (the screen fills it and scrolls inside). */
+html, body { margin: 0; height: 100%; background: #0a0f18; overflow: hidden; overscroll-behavior: none; }
+#app { height: 100vh; height: 100dvh; }
+body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }

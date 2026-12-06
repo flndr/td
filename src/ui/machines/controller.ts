@@ -68,6 +68,8 @@ interface FollowSave { name: string; ref: string; nodes: string[] }
 interface RunExtra { follow?: [number, FollowSave][]; run?: unknown; port?: unknown; copied?: FollowSave | null }
 
 const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
+/** Headline figures of the sheet as the compact panel labels them (unknown keys keep the sheet's own label). */
+const SHORT_LABEL: Record<string, string> = { dps: 'Damage/s', targets: 'Targets', range: 'Reach', gold: 'Gold/s', income: 'Gold/s', boost: 'Boost', slow: 'Slow' };
 const isScenery = (c: number, r: number): boolean => SCENERY_TILES.some(([sc, sr]) => sc === c && sr === r);
 
 export type MachineMode = ReturnType<typeof createMachineMode>;
@@ -285,7 +287,8 @@ export function createMachineMode(env: ShellEnv) {
       follow: p ? p.name : null,
       lanes: lanes.map((l) => l.mastery), frame: m.worldAge,
       level: m.level, levelCap: mv.levelCap, overdrive: m.overdrive, points: m.points, pointsLeft: m.pointsLeft,
-      headline: sheet.headline.slice(0, 5),
+      // the level is in the panel's title line; the rest of the headline, short enough for a thumb's glance
+      headline: sheet.headline.filter((l) => l.key !== 'level' && l.key !== 'items').slice(0, 4).map((l) => ({ ...l, label: SHORT_LABEL[l.key] ?? l.label })),
       lv: levelView(m),
       next, planDone: !!p && !next,
       installs, modules,
@@ -495,7 +498,8 @@ export function createMachineMode(env: ShellEnv) {
       const seen = new Set<string>();
       for (const sec of d.sections) {
         for (const l of sec.lines) {
-          if (l.tone === 'same' || seen.has(l.label)) continue;
+          // the slot it takes and the gold in the machine are not what the item does
+          if (l.tone === 'same' || seen.has(l.label) || (sec.id === 'machine' && /^(slots|slotsFree|gold|items)$/.test(l.key))) continue;
           seen.add(l.label);
           changes.push({ label: sec.mastery && d.sections.filter((x) => x.mastery).length > 1 ? `${laneTitle(sec.mastery)}: ${l.label}` : l.label, before: l.before?.text ?? '–', after: l.after?.text ?? '–', tone: l.tone });
         }

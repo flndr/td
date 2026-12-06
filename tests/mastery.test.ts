@@ -760,7 +760,6 @@ describe('the tree drawing (layout.ts)', () => {
 
 describe('the design data', () => {
   test('the fixed test tree is sound, and the checker catches broken data', () => {
-    expect(dataProblems(T, SYN)).toEqual([]);
     expect(dataProblems(T, SYN, PAIR_DEFS)).toEqual([]);
     const badSyn = [syn('shooter', 'bombard', 1, 1), syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 2, 3), syn('plague', 'plague', 1, 1)];
     const badPairs: PairDef[] = [{ a: 'marksman', b: 'shooter', name: 'X', line: 'y', fantasy: '' }, { a: 'snare', b: 'storm', name: '', line: '', fantasy: '' }];
@@ -778,7 +777,7 @@ describe('the design data', () => {
     expect(p).toContain('synergy syn:marksman+shooter:1: a (marksman) must come before b (shooter) in rules.laneOrder; the id is then "syn:shooter+marksman:1"');
     expect(p).toContain('synergy syn:snare+storm:2: rank 1 of the same pair is missing');
     const short = buildTree({ ...RULES, cost: { ...RULES.cost, install: [1, 2, 3] as unknown as MasteryRules['cost']['install'] } }, SYN);
-    expect(dataProblems(short, SYN).join('\n')).toContain('rules.cost.install: needs one price per lane a machine can run (8), has 3');
+    expect(dataProblems(short, SYN, PAIR_DEFS).join('\n')).toContain('rules.cost.install: needs one price per lane a machine can run (8), has 3');
   });
 
   test('rules.ts and synergies.ts are sound', () => {

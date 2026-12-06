@@ -26,7 +26,7 @@ import * as St from './abilities/statuses';
 import { cardLine } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
 import { shotCap, stormChargeArc } from './abilities/storm';
-import { sharedChillHit } from './abilities/snare';
+import { sharedChillHit, shatterMul } from './abilities/snare';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
@@ -1481,7 +1481,7 @@ export class Game implements GameApi {
     }
     if (crit) dmg *= this.mods.critMul;
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
-    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= SHATTER_MUL;
+    if (e.eflags & EF_SHATTER) dmg *= shatterMul(e, time);
     if (!(flags & F_PIERCE)) {
       let a = time < e.crackedUntil ? e.armor * (1 - e.cracked) : e.armor;
       if (flags & F_HALFARMOR) a *= 0.5;
@@ -1542,7 +1542,7 @@ export class Game implements GameApi {
     const time = this.time;
     if (src) dmg *= src.dynDmg * dynIn(src);
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
-    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= SHATTER_MUL;
+    if (e.eflags & EF_SHATTER) dmg *= shatterMul(e, time);
     let taken = 0;
     if (e.shield > 0) {
       const a = e.shield < dmg ? e.shield : dmg;
@@ -2314,10 +2314,8 @@ function validSave(x: unknown): x is RunSave {
 }
 const META_IDS = new Set<string>(['dmg', 'heirloom', 'gold', 'start', 'xp', 'lives', 'crit']);
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
-/** Shatter: Frozen enemies inside the field take this much (snare.frost.3 damage_mul, from the data). */
 /** Candidate lines a tier-less Marksman compares per shot (fireLance). */
 const LANCE_CANDIDATES = 3;
-const SHATTER_MUL = TIERS['snare.frost.3'].numbers.damage_mul as number;
 
 /**
  * Area hits (Bombard, Snare, Marksman, Plague pools, Chain Reaction) do full damage to up to `soft` enemies

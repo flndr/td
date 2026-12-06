@@ -1,0 +1,101 @@
+/* The site menu (nav.tsx). Self-contained: every class starts with "sn-" and the variables are set on the
+   bar itself, so it can sit on a page that does not use site.css (the Tower Lab). */
+.sn, .sn-sheet {
+  --sn-plate: rgba(12, 17, 27, 0.94);
+  --sn-hair: rgba(255, 255, 255, 0.1);
+  --sn-text: #eef1f6;
+  --sn-muted: #a9b2c6;
+  --sn-brass: #d9c38a;
+  --sn-cream: #f6f1e4;
+  --sn-cyan: #29e0ff;
+  --sn-ink: #04121a;
+  font-family: 'Chakra Petch', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+.sn *, .sn-sheet * { box-sizing: border-box; }
+
+.sn {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(env(safe-area-inset-right, 0px) + 8px) 0 calc(env(safe-area-inset-left, 0px) + 12px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--sn-plate);
+  border-bottom: 1px solid var(--sn-hair);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--sn-text);
+}
+.sn-in { width: 100%; max-width: 1120px; margin: 0 auto; display: flex; align-items: center; gap: 8px; height: 100%; }
+
+.sn-name {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 6px;
+  color: var(--sn-cream); text-decoration: none; font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap;
+}
+.sn-mark { width: 26px; height: 26px; flex: none; }
+.sn-sp { flex: 1; }
+
+.sn-links { display: none; list-style: none; margin: 0; padding: 0; align-items: center; gap: 2px; }
+.sn-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px;
+  color: var(--sn-muted); text-decoration: none; font-weight: 700; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.sn-link:hover { color: var(--sn-text); background: rgba(255, 255, 255, 0.05); }
+.sn-link[aria-current='page'] { color: var(--sn-cream); box-shadow: inset 0 -2px 0 var(--sn-brass); border-radius: 10px 10px 0 0; }
+
+.sn-play {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 10px;
+  background: var(--sn-cyan); color: var(--sn-ink); border: 1.5px solid #9ff2ff; text-decoration: none;
+  font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; position: relative;
+}
+.sn-play::after { content: ''; position: absolute; inset: -3px -2px; } /* 44 px tall touch area */
+.sn-play:active { background: #7eecff; }
+
+.sn-menu {
+  width: 48px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border: 1.5px solid #2a3157; border-radius: 10px; background: #0d1124; color: var(--sn-text); cursor: pointer; padding: 0;
+  touch-action: manipulation;
+}
+.sn-menu:active { background: #151a30; }
+
+.sn a:focus-visible, .sn button:focus-visible, .sn-sheet a:focus-visible, .sn-sheet button:focus-visible { outline: 2px solid var(--sn-cyan); outline-offset: 2px; }
+
+@media (min-width: 760px) {
+  .sn { padding-left: calc(env(safe-area-inset-left, 0px) + 24px); padding-right: calc(env(safe-area-inset-right, 0px) + 24px); height: calc(60px + env(safe-area-inset-top, 0px)); }
+  .sn-links { display: flex; }
+  .sn-menu { display: none; }
+  .sn-play { min-height: 44px; }
+  .sn-play::after { display: none; }
+}
+
+/* Phone menu: a sheet that rises from the bottom, links within thumb reach. */
+.sn-sheet { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: flex-end; }
+.sn-back { position: absolute; inset: 0; background: rgba(4, 6, 10, 0.6); border: 0; padding: 0; margin: 0; cursor: pointer; }
+.sn-panel {
+  position: relative; background: #0e1420; border-top: 1.5px solid var(--sn-brass); border-radius: 18px 18px 0 0;
+  padding: 10px calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 12px) calc(env(safe-area-inset-left, 0px) + 12px);
+  color: var(--sn-text); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  animation: snUp 180ms ease-out;
+}
+@keyframes snUp { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sn-panel { animation: none; } }
+.sn-grab { width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); margin: 0 auto 8px; }
+.sn-sheet ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sn-row {
+  display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 16px; border-radius: 12px;
+  color: var(--sn-text); text-decoration: none; font-weight: 700; font-size: 17px; letter-spacing: 0.1em; text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid transparent;
+}
+.sn-row:active { background: rgba(255, 255, 255, 0.08); }
+.sn-row[aria-current='page'] { border-color: var(--sn-brass); color: var(--sn-cream); }
+.sn-row.play { background: var(--sn-cyan); color: var(--sn-ink); }
+.sn-row small { margin-left: auto; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--sn-muted); }
+.sn-row.play small { color: rgba(4, 18, 26, 0.75); }
+.sn-close {
+  margin-top: 8px; width: 100%; min-height: 52px; border-radius: 12px; border: 1.5px solid #2a3157; background: #0d1124; color: var(--sn-muted);
+  font: inherit; font-weight: 700; font-size: 14px; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+}

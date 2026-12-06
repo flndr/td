@@ -17,7 +17,7 @@ export const art = new ArtBank(MANIFEST);
 export const VIEW_TOP = LANE_ROW - 1 - 0.4;
 export const VIEW_ROWS = 3 + 0.4 - 0.15;
 
-const GROUND = ['#4d5a2c', '#7a6a3c', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
+const GROUND = ['#4d5a2c', '#66603a', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
 const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6c645a', '#7d7a70', '#8a929c'];
 const SHORT: Record<TowerId, string> = { shooter: 'S', bombard: 'B', snare: 'N', storm: 'T', marksman: 'M', plague: 'P', rally: 'R', treasury: '$' };
 

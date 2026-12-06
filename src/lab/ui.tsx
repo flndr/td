@@ -174,13 +174,13 @@ function LaneMeter({ ix }: { ix: number }) {
   return <div class="lab-meter" title={m.name}><div style={{ width: Math.max(0, Math.min(100, w)) + '%' }} /></div>;
 }
 
-const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => number; show: (s: LaneStats) => string; low?: boolean }[] = [
-  { id: 'dealt', name: 'Damage', val: (s) => s.dealt, show: (s) => fmt(s.dealt) },
-  { id: 'dps', name: 'DPS', val: (s) => s.dps, show: (s) => fmt(s.dps) },
-  { id: 'stopped', name: 'Stopped', val: (s) => s.stopped, show: (s) => pct(s.stopped) },
-  { id: 'perGold', name: 'Dmg/gold', val: (s) => s.perGold, show: (s) => (s.perGold >= 100 ? fmt(s.perGold) : s.perGold.toFixed(2)) },
-  { id: 'kills', name: 'Kills', val: (s) => s.kills, show: (s) => fmt(s.kills) },
-  { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 ? Infinity : s.clearAt), show: (s) => fmtS(s.clearAt), low: true },
+const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => number; show: (s: LaneStats) => string; low?: boolean; tip?: string }[] = [
+  { id: 'dealt', name: 'Damage', val: (s) => s.dealt, show: (s) => fmt(s.dealt), tip: 'Health and shields taken off enemies (no overkill).' },
+  { id: 'dps', name: 'DPS', val: (s) => s.dps, show: (s) => fmt(s.dps), tip: 'Damage per second from the first spawn until the lane was clear.' },
+  { id: 'stopped', name: 'Stopped', val: (s) => s.stopped, show: (s) => pct(s.stopped), tip: 'Share of the stream\'s health that did not reach the exit.' },
+  { id: 'perGold', name: 'Dmg/gold', val: (s) => s.perGold, show: (s) => (s.perGold >= 100 ? fmt(s.perGold) : s.perGold.toFixed(2)), tip: 'Damage per gold spent on the lane\'s towers.' },
+  { id: 'kills', name: 'Kills', val: (s) => s.kills, show: (s) => fmt(s.kills), tip: 'Enemies killed (mites released by Splitters count).' },
+  { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 ? Infinity : s.clearAt), show: (s) => fmtS(s.clearAt), low: true, tip: 'Seconds until the last enemy died or left (lower is better).' },
 ];
 
 /** How a lane compares with the best one: "-23%" down to a tenth, then "÷38" (best is 38 times as good). */
@@ -208,6 +208,7 @@ function Compare() {
           ))}
         </div>
       </div>
+      <p class="lab-note lab-tip">{m.tip}</p>
       {st.map((s, i) => {
         const v = vals[i];
         const w = isFinite(v) && top > 0 ? Math.max(1, (v / top) * 100) : 0;

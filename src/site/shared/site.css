@@ -1,6 +1,6 @@
 /* Age of Defense website: variables and base styles shared by every site page (landing, towers,
    leaderboard). The game's own look: daylight ground, dark slate plates, warm gold hairlines, no glow.
-   No web fonts are fetched: 'Chakra Petch' is used only if the device happens to have it.
+   Chakra Petch comes from the game's own copy (play/fonts/), declared by fonts.ts when SiteNav renders.
    The menu's own styles live in nav.css (imported by nav.tsx), so a page that only wants the menu
    (the Tower Lab) does not take these base styles. */
 :root {

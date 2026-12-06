@@ -16,10 +16,13 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './nav.css';
+import { ensureSiteFonts } from './fonts';
 
 export type SitePage = 'home' | 'play' | 'towers' | 'enemies' | 'lab' | 'leaderboard';
 
 export interface SiteNavProps {
+  /** Internal: false when the page brings its own Chakra Petch faces (the Tower Lab). */
+  fonts?: boolean;
   /** Which page this is: its link is marked as the current page. */
   page: SitePage;
   /** Relative path from this page to the site root, ending in "/" ("./" or "../"). */
@@ -58,7 +61,8 @@ function MenuIcon() {
   );
 }
 
-export function SiteNav({ page, root }: SiteNavProps) {
+export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
+  if (fonts) ensureSiteFonts(root);
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
@@ -130,5 +134,5 @@ export function mountSiteNav(page: SitePage, root: string): void {
   const host = document.createElement('div');
   host.id = 'site-nav';
   document.body.insertBefore(host, document.body.firstChild);
-  render(<SiteNav page={page} root={root} />, host);
+  render(<SiteNav page={page} root={root} fonts={false} />, host);
 }

@@ -6,7 +6,7 @@ import { advanceTo, rich } from './helpers';
 import { familyCards, familyForms, FAMILY_ORDER, PLANS } from '../src/site/towers/data';
 import { FAMILIES, FUTURE } from '../src/data/ages';
 import { FAMILY_ABILITIES } from '../src/data/abilities';
-import type { PathIx, StatView, TowerId } from '../src/types';
+import type { PathIx, StatView } from '../src/types';
 
 function finite(s: StatView, where: string): void {
   for (const [k, v] of Object.entries(s)) {
@@ -59,7 +59,7 @@ describe('towers page data', () => {
       const t = g.build(f, 0, 0)!;
       advanceTo(g, t, FUTURE, () => null); // five upgrades on track 0 per age, picks banked
       while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
-      const last = familyForms(f, 0).rows.at(-1)!;
+      const last = familyForms(f, 0).rows[familyForms(f, 0).rows.length - 1];
       for (const k of ['dmg', 'rate', 'range', 'radius', 'slow', 'chain', 'width', 'buffDmg', 'buffRate', 'income', 'bounty'] as const) {
         expect(last.full.stats[k]).toBeCloseTo(t.s[k], 6);
       }
@@ -78,7 +78,7 @@ describe('towers page data', () => {
       if (FAMILIES[f].buildPick) g.pick(t, picks[n++]);
       advanceTo(g, t, FUTURE, () => picks[n++] ?? null);
       while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
-      const last = d.rows.at(-1)!;
+      const last = d.rows[d.rows.length - 1];
       expect(last.paths).toEqual([t.paths[0], t.paths[1], t.paths[2]]);
       expect(last.full.stats.dmg).toBeCloseTo(t.s.dmg, 6);
       expect(last.full.stats.rate).toBeCloseTo(t.s.rate, 6);
@@ -90,7 +90,7 @@ describe('towers page data', () => {
       const cards = familyCards(f);
       const fa = FAMILY_ABILITIES[f];
       for (let p = 0; p < 3; p++) {
-        expect(cards[p].map((c) => c.id)).toEqual(fa.paths[p].tiers.slice(0, FAMILIES[f].picks) as string[]);
+        expect(cards[p].map((c) => c.id as string)).toEqual(fa.paths[p].tiers.slice(0, FAMILIES[f].picks) as string[]);
         for (const c of cards[p]) { finite(c.before, c.id); finite(c.after, c.id); expect(c.numbers).not.toContain('NaN'); }
         // ages strictly increase along a path
         for (let i = 1; i < cards[p].length; i++) expect(cards[p][i].age).toBeGreaterThan(cards[p][i - 1].age);
@@ -98,7 +98,7 @@ describe('towers page data', () => {
       // independent check of path A's last offered card: helpers tower that took path A at every pick before it
       const g = rich();
       const t = g.build(f, 0, 0)!;
-      const want = cards[0].at(-1)!;
+      const want = cards[0][cards[0].length - 1];
       if (FAMILIES[f].buildPick) g.pick(t, 0);
       advanceTo(g, t, want.age - 1, () => 0);
       while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);

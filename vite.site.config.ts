@@ -5,7 +5,7 @@
 //
 // The site ships NO art of its own: pages load the game's images from play/art/ with relative paths
 // ("./play/art/..." on the landing page, "../play/art/..." one level down). In dev (`bun run dev:site`) the
-// server maps /play/art/ to public/art/.
+// server maps /play/art/ and /play/fonts/ to public/.
 //
 // virtual:site-art gives the pages the few manifest numbers they need (each tower form's base and one turret
 // frame, the board images), so the 200 KB manifest does not ship to the site.
@@ -71,19 +71,19 @@ function siteArt(): Plugin {
   };
 }
 
-/** Dev only: serve the game's art under /play/art/ as the assembled site does. */
+/** Dev only: serve the game's art and fonts under /play/art/ and /play/fonts/ as the assembled site does. */
 function devArt(): Plugin {
-  const root = resolve(__dirname, 'public/art');
+  const root = resolve(__dirname, 'public');
   return {
     name: 'site-dev-art',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const m = /\/play\/art\/([^?#]+)/.exec(req.url ?? '');
+        const m = /\/play\/((?:art|fonts)\/[^?#]+)/.exec(req.url ?? '');
         if (!m) return next();
         const p = normalize(join(root, decodeURIComponent(m[1])));
         if (!p.startsWith(root) || !existsSync(p) || !statSync(p).isFile()) return next();
-        res.setHeader('Content-Type', p.endsWith('.webp') ? 'image/webp' : 'application/octet-stream');
+        res.setHeader('Content-Type', p.endsWith('.webp') ? 'image/webp' : p.endsWith('.woff2') ? 'font/woff2' : 'application/octet-stream');
         createReadStream(p).pipe(res);
       });
     },

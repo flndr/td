@@ -41,7 +41,7 @@ export interface KindText { role: string; danger: string; answer: string }
 
 export function kindText(kind: KindId, c: KindCtx): KindText {
   const { s, basic } = c;
-  const vsBasic = (v: number) => pct(v / basic.hp);
+  const vsBasic = (v: number) => (v / basic.hp >= 1.5 ? `${times(v / basic.hp)} a basic's health` : `${pct(v / basic.hp)} of a basic's health`);
   switch (kind) {
     case 'mite': return {
       role: 'Basic foot soldier',
@@ -51,16 +51,16 @@ export function kindText(kind: KindId, c: KindCtx): KindText {
     case 'runner': return {
       role: 'Fast',
       danger: `Runs ${times(s.speed / basic.speed)} as fast as a basic and crosses the whole lane in ${secs(s.crossSec)}. Slow-firing towers get one shot at it; later some waves are mostly runners.`,
-      answer: `Only ${vsBasic(s.hp)} of a basic's health: slow it early and put fast single-target fire behind the slow.`,
+      answer: `It has ${vsBasic(s.hp)}. Slow it early and put fast single-target fire behind the slow.`,
     };
     case 'swarmling': return {
       role: 'Tiny and numerous',
-      danger: `${vsBasic(s.hp)} of a basic's health, but in packs of ${s.pack}, and some waves are a horde of almost nothing else. Far more targets than single-shot towers can handle.`,
+      danger: `${vsBasic(s.hp)}, but in packs of ${s.pack}, and some waves are a horde of almost nothing else. Far more targets than single-shot towers can handle.`,
       answer: `Splash, chains and pools: Bombard, Storm, Plague. A leak costs only ${s.lives}.`,
     };
     case 'brute': return {
       role: 'Armoured',
-      danger: `${vsBasic(s.hp)} of a basic's health, and armour ${num(s.armor)}: every hit loses that much, though a hit always keeps part of its damage. Small fast hits barely scratch it.`,
+      danger: `${vsBasic(s.hp)}, and armour ${num(s.armor)}: every hit loses that much, though a hit always keeps part of its damage. Small fast hits barely scratch it.`,
       answer: `Few heavy hits (Marksman, Bombard) or abilities that crack or pierce armour. A leak costs ${s.lives}.`,
     };
     case 'shield': return {

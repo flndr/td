@@ -148,7 +148,7 @@ function KindCard({ kind, info }: { kind: KindId; info: WaveInfo }) {
   return (
     <article id={'k-' + kind} class={'en-card' + (boss ? ' boss' : '') + (on ? ' focus' : '') + (!s.possible ? ' off' : '')}>
       <header class="en-card-h">
-        <Sprite age={ageId} kind={kind} size={boss ? 112 : 88} maxZoom={3} label={name} />
+        <Sprite age={ageId} kind={kind} size={boss ? 112 : 88} maxZoom={2} label={name} />
         <div class="en-card-t">
           <span class="en-role">{t.role}</span>
           <h3><a href={makeHash({ age: ageId, kind, wave: w })} class="en-name">{name}</a></h3>
@@ -157,7 +157,7 @@ function KindCard({ kind, info }: { kind: KindId; info: WaveInfo }) {
       </header>
       <dl class="en-stats">
         <Stat k="Health" v={num(s.hp)} sub={boss ? (s.wave !== w ? `wave ${s.wave}` : undefined) : `${num(s.hpLo)}–${num(s.hpHi)}`} />
-        {!boss && <Stat k={`Elite (${pct(s.eliteChance)} of them)`} v={`${num(s.eliteLo)}–${num(s.eliteHi)}`} />}
+        {!boss && <Stat k={`Elite \u00b7 ${pct(s.eliteChance)}`} v={num(s.hp * (s.eliteLo / s.hpLo))} sub={`${num(s.eliteLo)}\u2013${num(s.eliteHi)}`} />}
         {s.shield > 0 && <Stat k="Shield" v={num(s.shield)} sub={`+${pct(s.shieldShare)} of health`} />}
         <Stat k="Armour" v={s.armor > 0 ? num(s.armor) : 'none'} sub={s.armor > 0 ? 'off every hit' : undefined} />
         <Stat k="Speed" v={speed(s.speed) + ' t/s'} sub={`lane in ${secs(s.crossSec)}`} />

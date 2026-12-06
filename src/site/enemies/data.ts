@@ -8,7 +8,9 @@
 // Pure: no DOM. tests/site_enemies.test.ts checks it against a real Game sending real waves.
 import { Game } from '../../game';
 import { ENEMIES, ENEMY_SPREAD, PACK, UNLOCK_AT, WAVE_GAP, makeWave } from '../../config';
-import { AGES, AGE_BOSS, AGE_IDS, WORLD_AGE_WAVES, hasAgeBoss, worldAgeOfWave } from '../../data/ages';
+import {
+  AGES, AGE_BOSS, AGE_IDS, FIRST_WORLD_AGE, FUTURE, firstWaveOfAge, hasAgeBoss, isAgeBossWave, lastWaveOfAge, worldAgeOfWave,
+} from '../../data/ages';
 import type { AgeId, AgeIx, Enemy, EnemyId, WaveDef } from '../../types';
 
 export const MAX_WAVE = 200;
@@ -277,7 +279,7 @@ export function waveInfo(w: number): WaveInfo {
     gold: def.gold,
     hpMul: def.hpMul,
     leakAll,
-    advancesWorld: !!def.ageBoss && w % WORLD_AGE_WAVES === 0 && worldAgeOfWave(w + 1) > worldAgeOfWave(w),
+    advancesWorld: !!def.ageBoss && isAgeBossWave(w) && worldAgeOfWave(w + 1) > worldAgeOfWave(w),
   };
 }
 
@@ -298,13 +300,31 @@ export function curve(): CurvePoint[] {
 
 // ---------- ages ----------
 
-export interface AgeSpan { ix: AgeIx; id: AgeId; name: string; first: number; last: number }
-/** The waves of each world age within 1..MAX_WAVE. */
+/** A world age the run reaches within waves 1..MAX_WAVE. `final`: the last age (it never ends; Future). */
+export interface AgeSpan { ix: AgeIx; id: AgeId; name: string; first: number; last: number; final: boolean }
+let spanCache: AgeSpan[] | null = null;
+/** The world ages a run passes through within 1..MAX_WAVE, in order, on the game's world clock (ages before the
+ *  clock's first age, or past wave MAX_WAVE, are left out). */
 export function ageSpans(): AgeSpan[] {
-  return AGES.map((a, i) => {
-    const next = AGES[i + 1];
-    return { ix: a.ix, id: a.id, name: a.name, first: a.firstWave, last: next ? next.firstWave - 1 : MAX_WAVE };
-  });
+  if (spanCache) return spanCache;
+  const out: AgeSpan[] = [];
+  for (let ix = FIRST_WORLD_AGE; ix <= FUTURE; ix++) {
+    const first = firstWaveOfAge(ix);
+    if (!(first >= 1) || first > MAX_WAVE) continue;
+    const last = lastWaveOfAge(ix);
+    out.push({ ix: ix as AgeIx, id: AGE_IDS[ix], name: AGES[ix].name, first, last: Math.min(MAX_WAVE, last), final: !Number.isFinite(last) });
+  }
+  return (spanCache = out);
+}
+/** The span of world age ix; an age the run never reaches maps to the nearest one it does. */
+export function spanOf(ix: number): AgeSpan {
+  const spans = ageSpans();
+  return spans.find((s) => s.ix === ix) ?? (ix < spans[0].ix ? spans[0] : spans[spans.length - 1]);
+}
+/** Waves in an age (for "wave 12 of 30"); null for the final age, which never ends. */
+export function ageLength(ix: number): number | null {
+  const s = spanOf(ix);
+  return s.final ? null : s.last - s.first + 1;
 }
 /** Waves that carry an age boss within 1..MAX_WAVE. */
 export function ageBossWaves(): number[] {
@@ -314,9 +334,10 @@ export function ageBossWaves(): number[] {
 }
 /** A wave in age `ix` at the same place inside the age as wave w (for switching ages without losing the spot). */
 export function waveInAge(ix: AgeIx, w: number): number {
-  const span = ageSpans()[ix];
+  const span = spanOf(ix);
+  w = clampWave(w);
   if (w >= span.first && w <= span.last) return w;
-  const off = (clampWave(w) - 1) % WORLD_AGE_WAVES;
+  const off = w - spanOf(worldAgeOfWave(w)).first;
   return Math.min(span.last, span.first + off);
 }
 

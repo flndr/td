@@ -5,11 +5,11 @@ import { CanvasIcon } from './CanvasIcon';
 import { enemyName, fmt } from './data';
 import { GateIcon, GoldIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
 import {
-  act, bonus, bossBar, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, maxLives, perksWaiting, picksWaiting,
+  act, bonus, bossBar, canCall, clock, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, maxLives, perksWaiting, picksWaiting,
   preview, speed, started, techLevel, wave, wavesToAdvance, worldAge, xpFrac,
 } from './store';
 import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
-import { AGES, WORLD_AGE_WAVES } from '../data/ages';
+import { AGES, clockFirstWave, clockLastWave } from '../data/ages';
 
 const goldText = computed(() => fmt(gold.value));
 const livesText = computed(() => fmt(Math.max(0, lives.value)));
@@ -88,10 +88,12 @@ function World() {
   // The component counts from the wave number; the game's wavesToAdvance is the source of truth, so the
   // wave passed in is the one that makes the component's count agree with it.
   const left = wavesToAdvance.value;
-  const w = isFinite(left) && a < 5 ? (a + 1) * WORLD_AGE_WAVES + 1 - Math.max(1, left) : Math.max(1, wave.value);
+  const ck = clock.value;
+  const last = clockLastWave(ck, a); // the age-boss wave of this age on the game's clock
+  const w = isFinite(left) && a < 5 ? last + 1 - Math.max(1, left) : Math.max(1, wave.value);
   const bossNow = isFinite(left) && left === 0;
   return (
-    <WorldAge wave={bossNow ? (a + 1) * WORLD_AGE_WAVES : w} per={WORLD_AGE_WAVES} age={a}
+    <WorldAge wave={bossNow ? last : w} per={ck.ageWaves} first={clockFirstWave(ck, a)} age={a}
       bossName={AGES[a]?.boss} onClick={() => act().openRef({ fromTower: false })} />
   );
 }

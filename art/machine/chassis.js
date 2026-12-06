@@ -24,7 +24,7 @@ export function chassis(frame) {
   // ---- pad: octagon (industrial, modern) or round (future), with a neutral trim ring
   const padR = 0.42, padH = 0.055;
   g.add(fut ? K.bcyl(padR, padH, P.pad, 0.014, 40) : K.octagon(padR, padH, P.pad, 0.014));
-  const trim = K.torus(fut ? 0.37 : 0.355, 0.007, fut ? P.lit('rally', 0.8) : P.metal, fut ? 48 : 8);
+  const trim = K.torus(fut ? 0.37 : 0.355, fut ? 0.005 : 0.007, fut ? K.glow(0xd08040, 0.5) : P.metal, fut ? 48 : 8);
   if (!fut) trim.rotation.y = Math.PI / 8;
   trim.position.y = padH; g.add(trim);
   if (!fut) g.add(K.boltRing(padR - 0.03, padH - 0.004, 12, P.rivet, 0.011));

@@ -9,11 +9,11 @@
 import { ENEMIES, PERKS, TOWERS, TOWER_ORDER, makeWave } from '../config';
 import { buildPath } from '../path';
 import { enemyAgeFields, towerAgeFields } from '../data/entity';
-import { FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formId, worldAgeOfWave } from '../data/ages';
+import { FAMILIES, UPGRADES_PER_AGE, WORLD_CLOCK, clockAgeOfWave, clockIsAgeBossWave, clockLastWave, formId } from '../data/ages';
 import { FAMILY_ABILITIES, tierAt } from '../data/abilities';
 import { TM_PICK, TM_SHOWPIECE } from '../data/marks';
 import { cardLine } from '../abilities/cards';
-import type { MoveQuote,
+import type { MoveQuote, WorldClock,
   AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyDef, FxSink, GameApi, GameEvent, GameOptions, Mods, Path, PathIx, PathPoint,
   PerkDef, PickCard, RunStats, Shell, SfxSink, StatView, TargetMode, Tower, TowerDef, TowerId, TowerStats, Track, UpgradeQuote,
   WaveDef, Zone,
@@ -58,6 +58,8 @@ export class FakeGame implements GameApi {
   wave = 0;
   over = false;
   worldAge: AgeIx = 0;
+  /** The world clock, as the real game takes it from GameOptions.clock. */
+  private clock: WorldClock = WORLD_CLOCK;
   worldAgeAt = -1;
   techLevel: AgeIx = 0;
   pendingEpic = 0;
@@ -84,6 +86,8 @@ export class FakeGame implements GameApi {
   private pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 0 };
 
   constructor(opts: GameOptions = {}) {
+    this.clock = opts.clock ?? WORLD_CLOCK;
+    this.worldAge = this.clock.firstAge;
     this.fx = opts.fx;
     this.sfx = opts.sfx;
     this.path = buildPath() as unknown as Path;
@@ -97,7 +101,7 @@ export class FakeGame implements GameApi {
 
   get wavesToAdvance(): number {
     if (this.worldAge >= 5) return Infinity;
-    return Math.max(0, (this.worldAge + 1) * WORLD_AGE_WAVES - this.wave);
+    return Math.max(0, clockLastWave(this.clock, this.worldAge) - this.wave);
   }
   get picksWaiting(): number { let n = 0; for (const t of this.towers) n += t.pendingPicks; return n; }
   get inGap(): boolean { return this.queue.length === 0 && !this.enemies.some((e) => e.alive); }
@@ -254,7 +258,7 @@ export class FakeGame implements GameApi {
   private spawn(type: string): void {
     const def = EDEFS[type];
     const hp = def.hp * Math.pow(1.12, this.wave - 1);
-    const age = worldAgeOfWave(this.wave);
+    const age = clockAgeOfWave(this.clock, this.wave);
     const e: Enemy = {
       id: this.nid++, type: def.id ?? (type as Enemy['type']), def, wave: this.wave, d: 0, off: (Math.random() - 0.5) * 0.5,
       x: 0, y: 0, hx: 0, hy: 1, r: def.r, hp, maxHp: hp, shield: 0, maxShield: 0, armor: 0,
@@ -271,14 +275,14 @@ export class FakeGame implements GameApi {
     this.wave++;
     // Simplified world advance: the first wave of a new age moves the world (the real game advances when
     // the age-boss wave is resolved and holds the next wave until then).
-    const age = worldAgeOfWave(this.wave);
+    const age = clockAgeOfWave(this.clock, this.wave);
     if (age > this.worldAge) {
       this.worldAge = age;
       this.worldAgeAt = this.time;
       this.fx?.worldAge(age, this.wave - 1);
       this.events.push({ kind: 'worldAge', age, wave: this.wave - 1 });
     }
-    if (this.wave % WORLD_AGE_WAVES === 0 && this.wave <= WORLD_AGE_WAVES * 5) {
+    if (clockIsAgeBossWave(this.clock, this.wave)) {
       this.events.push({ kind: 'ageBoss', age: this.worldAge, wave: this.wave });
     }
     const w = makeWaveT(this.wave);

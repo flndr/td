@@ -3,10 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { ENEMIES, UNLOCK_AT } from '../src/config';
-import { AGE_BOSS, AGES, worldAgeOfWave } from '../src/data/ages';
+import { AGE_BOSS, FIRST_WORLD_AGE, FUTURE, firstWaveOfAge, lastWaveOfAge, worldAgeOfWave } from '../src/data/ages';
 import type { Enemy, WaveDef } from '../src/types';
 import {
-  KIND_IDS, MAX_WAVE, ORDINARY, ageBossWaves, ageSpans, bossSlowShare, championsIn, curve, kindOfSpawn, kindStats,
+  KIND_IDS, MAX_WAVE, ORDINARY, ageBossWaves, ageLength, ageSpans, spanOf, bossSlowShare, championsIn, curve, kindOfSpawn, kindStats,
   makeHash, nextAgeBossWave, nextChampionWave, parseHash, waveInAge, waveInfo, type KindId,
 } from '../src/site/enemies/data';
 
@@ -41,7 +41,7 @@ function pickWaves(): number[] {
     const n = waveInfo(w).groups.length;
     if (championsIn(w) === 0 && n >= best) { best = n; varied = w; }
   }
-  const future = AGES[AGES.length - 1].firstWave;
+  const future = firstWaveOfAge(FUTURE);
   const late = Math.min(MAX_WAVE, future + 7);
   return [varied, firstBoss, late];
 }
@@ -166,8 +166,20 @@ describe('enemies page: waves, curve, ages, links', () => {
     expect(spans[spans.length - 1].last).toBe(MAX_WAVE);
     for (const s of spans) for (const w of [s.first, s.last]) expect(worldAgeOfWave(w)).toBe(s.ix);
     for (const w of ageBossWaves()) expect(waveInfo(w).ageBoss).toBe(true);
-    expect(waveInAge(2, 5)).toBe(spans[2].first + 4);
-    expect(waveInAge(0, 5)).toBe(5);
+    expect(spans[0].ix).toBe(FIRST_WORLD_AGE);
+    for (let i = 1; i < spans.length; i++) { expect(spans[i].ix - spans[i - 1].ix).toBe(1); expect(spans[i].first).toBe(spans[i - 1].last + 1); }
+    for (const s of spans) {
+      expect(s.first).toBe(firstWaveOfAge(s.ix));
+      expect(s.final).toBe(!Number.isFinite(lastWaveOfAge(s.ix)));
+      expect(ageLength(s.ix)).toBe(s.final ? null : lastWaveOfAge(s.ix) - firstWaveOfAge(s.ix) + 1);
+      expect(spanOf(s.ix)).toBe(s);
+    }
+    // switching ages keeps the place inside the age
+    const a = spans[0], b = spans[Math.min(1, spans.length - 1)];
+    expect(waveInAge(b.ix, a.first + 4)).toBe(Math.min(b.last, b.first + 4));
+    expect(waveInAge(a.ix, a.first + 4)).toBe(a.first + 4);
+    // an age the clock never reaches maps to the nearest one it does
+    if (FIRST_WORLD_AGE > 0) expect(spanOf(0)).toBe(spans[0]);
   });
   test('the age boss of a world-advancing wave advances the world', () => {
     const w = nextAgeBossWave(1);

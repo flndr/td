@@ -68,17 +68,6 @@ function bombard(P) {
   g.add(K.at(K.box(0.12, 0.05, 0.08, P.dark, 0.01), bx, by - 0.04, bz - 0.02));
   for (const sx of [-1, 1]) g.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), bx + sx * 0.075, by, bz - 0.02));
   g.add(xcyl(0.02, 0.17, P.metal, bx, by + 0.07, bz - 0.02, 12));
-  if (mod(P)) {
-    // a four-tube launcher box, raised forward
-    const L = K.group(); L.position.set(bx, by + 0.07, bz - 0.02); L.rotation.x = -0.7; g.add(L);
-    L.add(K.box(0.15, 0.14, 0.22, P.role(R), 0.014, 0, -0.07, -0.06));
-    L.add(K.at(K.box(0.154, 0.02, 0.05, P.metal2, 0.005), 0, -0.01, -0.12));
-    for (const [dx, dy] of [[-0.036, -0.035], [0.036, -0.035], [-0.036, 0.035], [0.036, 0.035]]) {
-      L.add(K.at(K.barrel(0.028, 0.012, P.black, 16), dx, dy, 0.045));
-      L.add(K.at(K.sphere(0.02, P.metal, 0, 0, 0, 10), dx, dy, 0.04));
-    }
-    return g;
-  }
   // the tube: short and fat, raised forward
   const tube = K.group(); tube.position.set(bx, by + 0.07, bz - 0.02); tube.rotation.x = -0.95; g.add(tube);
   tube.add(K.at(K.barrel(0.062, 0.22, P.role(R), 24, 0.056), 0, 0, -0.06));
@@ -87,6 +76,10 @@ function bombard(P) {
   tube.add(K.at(K.barrel(0.044, 0.01, P.black, 20), 0, 0, 0.165));
   tube.add(K.at(K.sphere(0.06, P.dark, 0, 0, -0.06, 16), 0, 0, -0.06));
   if (fut(P)) tube.add(K.at(K.barrel(0.064, 0.01, P.lit(R, 2.2), 24), 0, 0, 0.06));
+  if (mod(P)) for (const sx of [-1, 1]) {   // hydraulic recoil buffers along the tube
+    tube.add(K.at(K.barrel(0.016, 0.14, P.black, 10), sx * 0.075, 0, -0.06));
+    tube.add(K.at(K.barrel(0.009, 0.1, P.rod, 8), sx * 0.075, 0, 0.06));
+  }
   // ready shells in a rack beside it
   for (let i = 0; i < 3; i++) {
     const sx = bx - 0.1, sz = bz + 0.03 - i * 0.045;
@@ -152,6 +145,16 @@ function treasuryParts(P, g) {
   } else {
     g.add(K.at(K.box(0.05, 0.12, 0.08, P.role(R), 0.01), cx + 0.1, y0 + 0.025, cz));
     g.add(K.at(K.box(0.054, 0.012, 0.084, fut(P) ? P.lit(R, 2) : P.metal2, 0.004), cx + 0.1, y0 + 0.12, cz));
+  }
+  // salvage: an open bin of scrap behind the press, the raw stuff the rig turns into gold
+  const bin = K.group(); bin.position.set(cx + 0.02, y0 + 0.025, cz - 0.085); g.add(bin);
+  bin.add(K.box(0.13, 0.05, 0.06, P.dark, 0.006));
+  bin.add(K.at(K.box(0.134, 0.012, 0.064, P.roleP(R), 0.003), 0, 0.045, 0));
+  const scrap = [P.metal, P.rod, P.dark, P.body2, P.metal2];
+  for (let i = 0; i < 9; i++) {
+    const r0 = K.rng(31 + i); const w = 0.02 + r0() * 0.025;
+    const b = K.box(w, 0.012 + r0() * 0.01, 0.015 + r0() * 0.02, scrap[i % scrap.length], 0.003, -0.05 + i * 0.012, 0.045 + r0() * 0.012, -0.015 + r0() * 0.03);
+    b.rotation.set(r0() * 0.9 - 0.45, r0() * 3, r0() * 0.9 - 0.45); bin.add(b);
   }
   // the gold it makes: a stack of ingots and a fresh coin under the ram
   const gold = K.gold();
@@ -282,8 +285,12 @@ function storm(P) {
   g.add(K.at(K.sphere(0.022, K.glow(0xe6d8ff, 3.2), 0, 0, 0, 12), sx, sy + 0.165, sz));
   g.add(K.at(K.sphere(0.034, K.surface('plain', 0xb38cff, { emissive: 0xb38cff, emissiveIntensity: 1.2, grime: 0, edge: 0 }), 0, 0, 0, 12), sx, sy + 0.165, sz));
   if (fut(P)) {
-    // no cage: two lit rings float around the gap
-    for (const [yy, rr] of [[sy + 0.12, 0.1], [sy + 0.26, 0.12]]) { const t = K.torus(rr, 0.01, P.lit(R, 2.4), 32); t.scale.set(1, 1, 0.8); t.position.set(sx, yy, sz); g.add(t); }
+    // no cage: two tall forked blades in violet composite with lit tips, the arc between them
+    for (const d of [-1, 1]) {
+      g.add(K.taper([[sx + d * 0.03, sy + 0.12, sz], [sx + d * 0.07, sy + 0.25, sz], [sx + d * 0.13, sy + 0.38, sz]], 0.022, 0.01, P.roleP(R), 16, 8));
+      g.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 10), sx + d * 0.13, sy + 0.385, sz));
+    }
+    g.add(K.tube([[sx - 0.06, sy + 0.28, sz], [sx - 0.02, sy + 0.3, sz + 0.005], [sx + 0.02, sy + 0.285, sz], [sx + 0.07, sy + 0.31, sz]], 0.007, K.glow(0xc9a8ff, 3.2), 12, 5));
     return g;
   }
   // cage: four bars and two rings around the gap

@@ -179,7 +179,20 @@ type GameX = {
 };
 const X = (g: Game): GameX => g as unknown as GameX;
 
+let CUR_WP: readonly (readonly [number, number])[] = [];
+type StackApi = { machineAt?(c: number, r: number): unknown; stackModule?(m: unknown, t: Tower): boolean };
 function placeTower(g: Game, r: TowerReq): Tower | string {
+  const sg = g as unknown as StackApi;
+  if (r.stackOn && typeof sg.stackModule === 'function' && typeof sg.machineAt === 'function') {
+    // the simulation's own helper (stage 0 on): build the module on a scratch game, then stack it on the machine
+    const scratch = new Game({ seed: 1, waypoints: CUR_WP });
+    X(scratch).techLevel = 5; X(scratch).gold = 1e15;
+    const t = placeTower(scratch, { ...r, at: r.stackOn, stackOn: undefined });
+    if (typeof t === 'string') return t;
+    const m = sg.machineAt(r.stackOn[0], r.stackOn[1]);
+    if (!m || !sg.stackModule(m, t)) return 'stackModule refused';
+    return t;
+  }
   const age = Math.max(FAMILIES[r.m].firstAge, Math.min(5, r.age)) as AgeIx;
   const cfg = normalize({ family: r.m, c: r.at[0], r: r.at[1], age, buy: stdBuy(r.m, age), paths: [0, 0, 0], mode: 'first' });
   X(g).wave = 30 * age + 1; X(g).worldAge = age;
@@ -188,8 +201,8 @@ function placeTower(g: Game, r: TowerReq): Tower | string {
   (t as { pendingPicks: number }).pendingPicks = r.picks.length;
   for (const p of r.picks) if (!g.pick(t, p)) return `pick on path ${p} refused`;
   if (r.stackOn) {
-    // a second module on an occupied tile (the trick of mastery-arch/modbench.ts): built beside, then moved
-    // onto the tile without the game's move action (which refuses occupied tiles)
+    // before stage 0 (no stackModule): a second module on an occupied tile, built beside, then moved onto the
+    // tile without the game's move action (which refuses occupied tiles)
     const st = t as unknown as SimTower & { c: number; r: number; x: number; y: number };
     const gx = g as unknown as { grid: (Tower | null)[]; recompute(): void };
     const cols = gx.grid.length / 14 | 0;
@@ -212,6 +225,7 @@ function runLane(towers: TowerReq[], stream: Stream, shape: Shape, seed: number)
   x.techLevel = 5; x.gold = 1e15; x.lives = x.maxLives = 1e12;
   for (const [k, v] of Object.entries(typicalPerks(stream.defs[0].w))) if (v > 0) x.perks.set(k, v);
   x.recompute();
+  CUR_WP = shape.waypoints;
   for (const t of towers) { const r = placeTower(g, t); if (typeof r === 'string') throw new Error(`${t.m} age ${t.age}: ${r}`); }
   x.wave = stream.defs[0].w; x.worldAge = stream.worldAge;
   x.measureWave(stream.defs[0]);

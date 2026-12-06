@@ -1,5 +1,6 @@
 // UI state as signals. The game loop refreshes these ~10 times a second (and right after every
 // player action); components bind them straight into JSX so only the changed text updates.
+import { WORLD_CLOCK } from '../data/ages';
 import { signal } from '@preact/signals';
 import type { AgeIx, EnemyId, MetaId, PerkDef, TargetMode, TowerId, Track } from '../types';
 import { defaults, type PlanSlot, type SaveData, type Speed } from '../save';
@@ -101,6 +102,8 @@ export const preview = signal<PreviewView | null>(null);
 
 // ---- ages ----
 export const worldAge = signal<AgeIx>(0);
+/** The world clock of the running game (first age, waves per age): the HUD counts with it, never with constants. */
+export const clock = signal<import('../types').WorldClock>(WORLD_CLOCK);
 export const wavesToAdvance = signal(Infinity);
 export const techLevel = signal<AgeIx>(0);
 export const picksWaiting = signal(0);   // banked ability picks over all towers

@@ -57,8 +57,8 @@
 }
 .en-chip.on { border-color: var(--s-gold); color: var(--s-gold); }
 .en-chip:disabled { opacity: 0.35; cursor: default; }
-.en-ages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-@media (min-width: 720px) { .en-ages { grid-template-columns: repeat(6, 1fr); } }
+.en-ages { --en-n: 6; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+@media (min-width: 720px) { .en-ages { grid-template-columns: repeat(var(--en-n), 1fr); } }
 .en-age {
   min-height: 52px; border-radius: 12px; border: 1.5px solid var(--s-hair2); background: var(--s-card);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;

@@ -11,7 +11,7 @@ import { AGE_IDS } from '../../data/ages';
 import type { AgeIx } from '../../types';
 import { SITE_ROOT, buildInfo } from './config';
 import {
-  KIND_IDS, MAX_WAVE, ageBossWaves, ageSpans, bossSlowShare, championsIn, clampWave, curve, kindStats,
+  KIND_IDS, MAX_WAVE, ageBossWaves, ageLength, ageSpans, spanOf, bossSlowShare, championsIn, clampWave, curve, kindStats,
   makeHash, nextAgeBossWave, nextChampionWave, parseHash, waveInAge, waveInfo, type KindId, type WaveInfo,
 } from './data';
 import { ART, Sprite, loadArt, unitName } from './sprite';
@@ -53,7 +53,8 @@ function applyHash(scroll: boolean): void {
 
 function Stepper() {
   const w = wave.value;
-  const span = SPANS[age.value];
+  const span = spanOf(age.value);
+  const len = ageLength(age.value);
   const boss = nextAgeBossWave(w);
   const champ = nextChampionWave(w);
   const [draft, setDraft] = useState<string | null>(null);
@@ -72,7 +73,7 @@ function Stepper() {
         <button class="en-step" type="button" aria-label="Next wave" disabled={w >= MAX_WAVE} onClick={() => setWave(w + 1)}>&rsaquo;</button>
         <div class="en-bar-age">
           <b>{span.name}</b>
-          <span>wave {w - span.first + 1} of {span.last === MAX_WAVE && age.value === 5 ? 'the last age' : span.last - span.first + 1}</span>
+          <span>{len === null ? `wave ${w - span.first + 1} of the last age` : `wave ${w - span.first + 1} of ${len}`}</span>
           <span class="en-bar-next">
             {boss === w ? 'Champions + age boss' : champ === w ? `Champion wave · boss in ${boss - w}` : `Champion in ${champ - w} · boss in ${boss - w}`}
           </span>
@@ -103,11 +104,11 @@ function Controls() {
           <button key={b} type="button" class={'en-chip s-num' + (b === w ? ' on' : '')} aria-pressed={b === w} onClick={() => setWave(b)}>{b}</button>
         ))}
       </div>
-      <div class="en-ages" role="group" aria-label="World age">
+      <div class="en-ages" role="group" aria-label="World age" style={{ '--en-n': String(SPANS.length) }}>
         {SPANS.map((s) => (
           <button key={s.id} type="button" class={'en-age' + (s.ix === age.value ? ' on' : '')} aria-pressed={s.ix === age.value}
             onClick={() => setWave(waveInAge(s.ix, w))}>
-            <b>{s.name.replace(' Age', '')}</b><small class="s-num">{s.first}{'–'}{s.last === MAX_WAVE ? s.last + '+' : s.last}</small>
+            <b>{s.name.replace(' Age', '')}</b><small class="s-num">{s.first}{'–'}{s.final ? s.last + '+' : s.last}</small>
           </button>
         ))}
       </div>
@@ -133,8 +134,8 @@ function KindCard({ kind, info }: { kind: KindId; info: WaveInfo }) {
     championGap: nextChampionWave(nextChampionWave(1) + 1) - nextChampionWave(1),
     bossGap: nextAgeBossWave(nextAgeBossWave(1) + 1) - nextAgeBossWave(1),
     bossSlow: bossSlowShare(),
-    ageName: SPANS[s.age].name,
-    nextAgeName: s.age < 5 && waveInfo(s.wave).advancesWorld ? SPANS[s.age + 1].name : null,
+    ageName: spanOf(s.age).name,
+    nextAgeName: waveInfo(s.wave).advancesWorld ? spanOf(s.age + 1).name : null,
   };
   const t = kindText(kind, ctx);
   const name = unitName(art, kind) ?? (art === null ? t.role : ' ');
@@ -173,7 +174,7 @@ function KindCard({ kind, info }: { kind: KindId; info: WaveInfo }) {
 }
 
 function Kinds({ info }: { info: WaveInfo }) {
-  const span = SPANS[age.value];
+  const span = spanOf(age.value);
   return (
     <section class="en-sec" id="kinds" aria-labelledby="kinds-h">
       <div class="s-wrap">
@@ -196,7 +197,7 @@ function WaveBrowser({ info }: { info: WaveInfo }) {
   const w = info.w;
   const ageId = AGE_IDS[info.age];
   const art = ART.value[ageId];
-  const span = SPANS[info.age];
+  const span = spanOf(info.age);
   const max = Math.max(...info.groups.map((g) => g.hp), 1);
   return (
     <section class="en-sec alt" id="waves" aria-labelledby="waves-h">
@@ -210,10 +211,10 @@ function WaveBrowser({ info }: { info: WaveInfo }) {
           </div>
         </div>
         <p class="s-lead">
-          {span.name}, wave {w - span.first + 1} of its {span.last - span.first + 1}{info.age === 5 ? '+' : ''}. {THEME_NAME[info.theme] ?? info.theme}.
+          {span.name}, wave {w - span.first + 1}{span.final ? ' of the last age' : ` of its ${span.last - span.first + 1}`}. {THEME_NAME[info.theme] ?? info.theme}.
           {info.champions > 0 && ` ${info.champions} champion${info.champions > 1 ? 's' : ''}.`}
           {info.ageBoss && ` The age boss, ${unitName(art, 'ageboss') ?? 'the age boss'}, comes behind them.`}
-          {info.advancesWorld && ` Once it is resolved, the world moves to the ${SPANS[info.age + 1].name}.`}
+          {info.advancesWorld && ` Once it is resolved, the world moves to the ${spanOf(info.age + 1).name}.`}
         </p>
         <div class="en-tiles">
           <div class="en-tile"><span class="s-lbl">Enemies</span><b class="s-num">{info.count}</b></div>
@@ -275,7 +276,7 @@ function Curves() {
               <thead><tr><th>Wave</th><th>Age</th><th>Wave health</th><th>Basic enemy</th></tr></thead>
               <tbody>
                 {pts.filter((p) => p.w === 1 || p.w % 10 === 0).map((p) => (
-                  <tr key={p.w}><td>{p.w}</td><td>{SPANS[p.age].name.replace(' Age', '')}</td><td>{num(p.total)}</td><td>{num(p.basic)}</td></tr>
+                  <tr key={p.w}><td>{p.w}</td><td>{spanOf(p.age).name.replace(' Age', '')}</td><td>{num(p.total)}</td><td>{num(p.basic)}</td></tr>
                 ))}
               </tbody>
             </table>

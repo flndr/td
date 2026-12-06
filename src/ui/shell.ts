@@ -25,7 +25,7 @@ import { abandonedRunEntry, endedRunEntry } from './runRecord';
 // world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
 import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
 import { COLS, MOVE_PAUSE, OVERTIME_MUL, ROWS, SCENERY_TILES } from '../config';
-import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
+import { AGES, AGE_IDS, CLOCK_MASTERY, FAMILIES, UPGRADES_PER_AGE, WORLD_CLOCK, clockLastWave, formName } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
 import { cardLine } from '../abilities/cards';
 import type {
@@ -115,6 +115,13 @@ export function startApp(impl: Impl): void {
   const sfx = (name: Parameters<typeof audio.play>[0], opts?: Parameters<typeof audio.play>[1]) => audio.play(name, opts);
   const sound = (name: string) => audio.play(name as Parameters<typeof audio.play>[0]);
 
+  // The world clock of new runs: the game's (WORLD_CLOCK). Dev and QA builds can try the rework's clock with
+  // ?clock=mastery. The HUD counts every age with S.clock, never with fixed numbers.
+  let runClock = WORLD_CLOCK;
+  try {
+    if ((import.meta.env.DEV || import.meta.env.VITE_QA) && new URLSearchParams(location.search).get('clock') === 'mastery') runClock = CLOCK_MASTERY;
+  } catch { /* no location */ }
+  S.clock.value = runClock;
   let game: GameApi;
   let runEnded = false;
   let playTime = 0; // wall-clock seconds spent in the current run
@@ -162,7 +169,7 @@ export function startApp(impl: Impl): void {
   }
 
   function makeGame(): GameApi {
-    const g = new impl.Game({ fx, sfx, meta: { ...data.meta } });
+    const g = new impl.Game({ fx, sfx, meta: { ...data.meta }, clock: runClock });
     renderer.setState(g);
     fx.clear();
     iconUntil = performance.now() + 20000;
@@ -653,8 +660,8 @@ export function startApp(impl: Impl): void {
   function worldChanges(age: AgeIx): string[] {
     const a = AGES[age];
     const out = [`Greenwood is now drawn in the ${a.name}.`, `The swarm marches as ${ageName(age)} units, and it is tougher.`];
-    if (age < 5) out.push(`Next age boss: the ${a.boss} on wave ${(age + 1) * WORLD_AGE_WAVES}.`);
-    else out.push('From here it is endless: a Harvester every 30 waves.');
+    if (age < 5) out.push(`Next age boss: the ${a.boss} on wave ${clockLastWave(S.clock.value, age)}.`);
+    else out.push(`From here it is endless: a Harvester every ${S.clock.value.ageWaves} waves.`);
     out.push('Your towers keep their forms. Advance them to reach new ones.');
     return out;
   }

@@ -67,7 +67,7 @@ export function Curve({ title, color, points, wave, spans, onPick }: Props) {
           {spans.map((s, i) => (
             <g key={s.id}>
               {i % 2 === 1 && <rect x={x(s.first) - 0.5} y={PAD.t} width={x(Math.min(n, s.last)) - x(s.first) + 1} height={H - PAD.t - PAD.b} class="en-band" />}
-              <text x={(x(s.first) + x(Math.min(n, s.last))) / 2} y={PAD.t - 8} class="en-ax" text-anchor="middle">{short ? SHORT[i] : s.name.replace(' Age', '')}</text>
+              <text x={(x(s.first) + x(Math.min(n, s.last))) / 2} y={PAD.t - 8} class="en-ax" text-anchor="middle">{short ? SHORT[s.ix] : s.name.replace(' Age', '')}</text>
             </g>
           ))}
           {ticks.map((t) => (

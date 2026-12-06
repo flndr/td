@@ -10,6 +10,8 @@ export interface WorldAgeProps {
   wave: number;
   /** Waves per world age (30). */
   per: number;
+  /** First wave of this world age (the world clock's; default a * per + 1, a clock starting in the Stone Age). */
+  first?: number;
   /** World age now (normally floor((wave - 1) / per), passed in so the game stays the source). */
   age: AgeIndex;
   /** Age boss of this age, shown when the current wave is the boss wave. */
@@ -18,10 +20,10 @@ export interface WorldAgeProps {
 }
 
 /** "MEDIEVAL AGE" / "16 waves to Industrial" + bar. In the Future: "endless". */
-export function WorldAge({ wave, per, age, bossName, onClick }: WorldAgeProps) {
+export function WorldAge({ wave, per, age, first, bossName, onClick }: WorldAgeProps) {
   const a = clampAge(age);
-  const start = a * per + 1;
-  const next = (a + 1) * per + 1;
+  const start = first !== undefined && first > 0 ? first : a * per + 1;
+  const next = start + per;
   const left = Math.max(0, next - Math.max(wave, start));
   const frac = a >= 5 ? 1 : Math.max(0, Math.min(1, (Math.max(wave, start) - start) / per));
   const bossWave = a < 5 && wave === next - 1;

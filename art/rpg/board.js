@@ -8,12 +8,13 @@ import { trimShadow, pack, encode } from '../kit/pack.js';
 import { render } from './render.js';
 import { overLayer, trimColor } from './layers.js';
 
-/** Pixels per tile of the board sprites: twice the 78 px of the board image (draw at k = tilePx / 156). */
-export const BOARD_PPT = 156;
+/** Pixels per tile of the board sprites: four times the 78 px of the board image (draw at k = tilePx / 312;
+ *  a 39 CSS px tile at DPR 3 is 117 px, so sprites are always drawn down, never up). */
+export const BOARD_PPT = 312;
 export const FACINGS = 16;
 const SH = 0.8;                       // ground shadow strength (as the kit's tower baker)
-const OPT = { quality: 1, ss: 3 };    // colour layers
-const CMP = { quality: 0, ss: 2, ground: false, glow: false, detail: 1 };   // S/B pair for cast shadows on lower layers
+const OPT = { quality: 1, ss: 2 };    // colour layers: rendered at 2 x 2 samples per output pixel, box-filtered down
+const CMP = { quality: 0, ss: 1, ground: false, glow: false, detail: 1 };   // S/B pair for cast shadows on lower layers
 const r1 = (v) => Math.round(v * 10) / 10;
 
 async function T() { return import('./tower.js?' + Date.now()); }
@@ -104,7 +105,7 @@ export async function bakeHead({ weapon = 'gunner', spec = 'plain' } = {}) {
     const pts = pointsOf(a.muzzles);
     muzzles.push(pts.map((p) => p[0])); grounds.push(pts.map((p) => p[1]));
   }
-  const pk = pack(pieces.concat(shadows), 2048);
+  const pk = pack(pieces.concat(shadows), 4096);
   const F = pk.frames.map(round2);
   const enc = encode(pk.canvas, { format: 'png' });
   const key = `${weapon}/${spec}`;
@@ -145,7 +146,7 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
     if (!okPiece(sh)) errors.push(`${weapon}/${spec}+${secondary} facing ${i}: empty shadow frame`);
     pieces.push(col); shadows.push(sh); top = Math.max(top, col.ay);
   }
-  const pk = pack(pieces.concat(shadows), 2048);
+  const pk = pack(pieces.concat(shadows), 4096);
   const F = pk.frames.map(round2);
   const enc = encode(pk.canvas, { format: 'png' });
   const key = `${weapon}/${spec}+${secondary}`;

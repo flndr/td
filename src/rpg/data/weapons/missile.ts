@@ -20,7 +20,7 @@
 // - Fire rate: Swarm Launcher (x3.5) with Missile Hail (x1.8) and a full Belt Feed reaches about 40/s; the s:gunner
 //   tree can push it past. Cap fire rate at 40/s.
 // - missile.splash (blast damage to others) could reach 110% with Blast Charge and Superheated Warheads: capped at
-//   100% in its StatDef (Airburst sets it to the target's damage anyway).
+//   100% in its StatDef (Overhead Detonation sets it to the target's damage anyway).
 // - Stuns (cannon.concussion via Double Detonation) on a fast Swarm with Bursting Pods could hold a crowd forever:
 //   the fight should not stun the same enemy again within 1 s of a stun ending.
 // - Re-targets, hunts, pierces, jumps and chain reactions are counts with small bases; the fight should still keep a

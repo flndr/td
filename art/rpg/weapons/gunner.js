@@ -80,6 +80,11 @@ export function housing(o = {}) {
     g.add(R.bolts([xs, yo1 - 0.014, zo0 + 0.03], [xs, yo1 - 0.014, zo1 - 0.05], 3, n, 0.0055));
     g.add(R.bolts([xs, yo0 + 0.012, zo0 + 0.02], [xs, yo0 + 0.012, zo0 + 0.06], 2, n, 0.005));
   }
+  // cable runs along both cheeks, from the rear box to the front
+  for (const sx of [-1, 1]) {
+    const xc = sx * (w / 2 + ch - 0.01 + 0.03);
+    g.add(cable([[xc * 0.8, y0 + 0.11, zb - 0.02], [xc, y0 + 0.06, zb + 0.06], [xc, y0 + 0.055, zf - 0.12], [xc * 0.9, y0 + 0.07, zf - 0.04]], 0.009, 2));
+  }
   // rear: armour box with vents and a cyan strip
   g.add(R.cbox(w * 0.7, h * 0.6, 0.04, M.plate2, { c: 0.02, b: 0.01 }, 0, y0 + h * 0.2, zb - 0.012));
   g.add(R.onFace(R.vents(w * 0.5, 0.06, 4, { lit: 'orange' }), [0, y0 + h * 0.72, zb - 0.032], [0, 0, -1]));
@@ -101,22 +106,153 @@ export function mantlet(z, y, w, h, r) {
   return g;
 }
 
-/** Rotary barrel cluster along +Z: n barrels of radius rb on a circle of radius rc, from z0 to z1. */
+// ---------------------------------------------------------------- weapon parts (heavy)
+
+/** Hex bolts around the z axis at radius R, at z (facing +Z). */
+function ringBolts(R0, z, n, y, x = 0, r = 0.0065) {
+  const g = K.group();
+  for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; g.add(R.onFace(R.bolt(r), [x + Math.cos(a) * R0, y + Math.sin(a) * R0, z], [0, 0, 1])); }
+  return g;
+}
+/** Bolts on the outside of a ring (facing outward), n around, at z. */
+function rimBolts(R0, z, n, y, x = 0, r = 0.0055) {
+  const g = K.group();
+  for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; g.add(R.onFace(R.bolt(r), [x + Math.cos(a) * R0, y + Math.sin(a) * R0, z], [Math.cos(a), Math.sin(a), 0])); }
+  return g;
+}
+
+/** Rotary barrel cluster along +Z: n thick barrels of radius rb on a circle of radius rc, from z0 to z1, with
+ *  bolted clamp rings, a wide front muzzle ring holding the barrels and a breech drum. */
 export function rotary(n, rc, rb, z0, z1, y, o = {}) {
   const M = R.mats();
   const g = K.group();
-  g.add(R.zTube(rc * 0.55, z0, z1 - 0.02, M.dark, 0, y, 12));                  // spindle
+  g.add(R.zTube(rc - rb * 0.6, z0, z1 - 0.01, M.dark, 0, y, 16));                   // spindle
   for (let i = 0; i < n; i++) {
-    const a = i / n * Math.PI * 2 + (o.phase ?? 0.3);
+    const a = i / n * Math.PI * 2 + (o.phase ?? Math.PI / 2);
     const x = Math.cos(a) * rc, yy = y + Math.sin(a) * rc;
-    g.add(R.zTube(rb, z0, z1, M.steel, x, yy, 12));
-    g.add(R.zRing(rb * 1.18, 0.022, z1 - 0.022, M.steelLight, x, yy, 12, 0.004)); // muzzle lip
-    g.add(R.boreCap(rb * 0.62, z1, x, yy));
+    g.add(R.zTube(rb, z0, z1, M.steel, x, yy, 16));
+    g.add(R.zRing(rb * 1.22, 0.03, z1 - 0.03, M.steelLight, x, yy, 16, 0.005));    // muzzle lip
+    g.add(R.boreCap(rb * 0.66, z1, x, yy));
   }
-  // clamp rings
-  for (const [t, l] of o.clamps ?? [[0.12, 0.035], [0.78, 0.028]]) g.add(R.zRing(rc + rb + 0.012, l, z0 + (z1 - z0) * t, M.dark, 0, y, 24, 0.007));
-  // rear drum (the breech that spins)
-  g.add(R.zRing(rc + rb + 0.018, o.breech ?? 0.07, z0 - 0.01, M.steel, 0, y, 24, 0.01));
+  const RR = rc + rb;
+  for (const [t, l] of o.clamps ?? [[0.3, 0.035]]) {
+    const z = z0 + (z1 - z0) * t;
+    g.add(R.zRing(RR + 0.012, l, z, M.dark, 0, y, 24, 0.008));
+    g.add(rimBolts(RR + 0.012, z + l / 2, 6, y));
+  }
+  // wide muzzle ring: a thick bolted plate around the barrel ends
+  const mz = z1 - (o.ring ?? 0.06);
+  g.add(R.zRing(RR + 0.02, 0.045, mz, M.plateDark, 0, y, 8, 0.01));
+  g.add(R.zRing(RR + 0.008, 0.012, mz + 0.045, M.steel, 0, y, 24, 0.004));
+  g.add(ringBolts(RR + 0.007, mz + 0.046, 8, y));
+  // breech drum
+  g.add(R.zRing(RR + 0.016, o.breech ?? 0.06, z0 - 0.01, M.steel, 0, y, 24, 0.01));
+  return g;
+}
+
+/** Octagonal armoured shroud along +Z (r = circumradius) with rows of cooling slots and a strip on top. */
+export function shroud(r, z0, z1, y, o = {}) {
+  const M = R.mats();
+  const g = K.group();
+  const d = R.drum(r, z1 - z0, o.mat ?? M.plate2, 8, 0.012);
+  d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, y, z0);
+  g.add(d);
+  // end bands
+  for (const z of [z0, z1 - 0.022]) { const b = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); b.rotation.set(Math.PI / 2, 0, Math.PI / 8); b.position.set(0, y, z); g.add(b); }
+  // cooling slots on the side facets and a strip on the top facet
+  const ap = r * Math.cos(Math.PI / 8);
+  const L = z1 - z0 - 0.06, nS = Math.max(2, Math.round(L / (o.slotStep ?? 0.035)));
+  for (const k of [1, 2, 3, 5, 6, 7]) {
+    const a = k * Math.PI / 4;
+    for (let i = 0; i < nS; i++) {
+      const z = z0 + 0.04 + (i + 0.5) * L / nS;
+      const slot = R.cbox(r * 0.42, 0.007, 0.012, M.black, { c: 0.002, b: 0.001 });
+      R.onFace(slot, [Math.sin(a) * (ap + 0.001), y + Math.cos(a) * (ap + 0.001), z], [Math.sin(a), Math.cos(a), 0]);
+      slot.rotateZ(Math.PI / 2);
+      g.add(slot);
+    }
+  }
+  if (o.strip !== false) { const s = R.strip(L * 0.7, 0.014, o.strip ?? 'orange', { vertical: true }); R.onFace(s, [0, y + ap + 0.002, (z0 + z1) / 2], [0, 1, 0]); g.add(s); }
+  return g;
+}
+
+/** Ammunition drum (axis along x), radius r, width w, centred at the origin. */
+export function ammoDrum(r, w) {
+  const M = R.mats();
+  const g = K.group();
+  const c = (rr, ww, mat, x, seg = 20) => { const m = new R.THREE.Mesh(new R.THREE.CylinderGeometry(rr, rr, ww, seg), mat); m.rotation.z = Math.PI / 2; m.position.x = x; return m; };
+  g.add(c(r, w, M.plate2, 0));
+  for (const s of [-1, 1]) {
+    g.add(c(r + 0.006, 0.016, M.dark, s * (w / 2 - 0.008)));
+    g.add(c(r * 0.82, 0.01, M.plate, s * (w / 2 + 0.004), 8));
+    g.add(c(r * 0.36, 0.014, M.steel, s * (w / 2 + 0.01), 6));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(R.onFace(R.bolt(0.0055), [s * (w / 2 + 0.009), Math.sin(a) * r * 0.62, Math.cos(a) * r * 0.62], [s, 0, 0])); }
+  }
+  for (const x of [-w * 0.2, w * 0.2]) g.add(c(r + 0.004, 0.01, M.dark, x));                     // ribs
+  { const st = R.strip(w * 0.7, 0.016, 'orange'); R.onFace(st, [0, r + 0.002, 0], [0, 1, 0]); g.add(st); }
+  return g;
+}
+
+/** Ammunition belt along a curve: a chain of cartridge links. */
+export function belt(points, w = 0.05) {
+  const M = R.mats();
+  const g = K.group();
+  const c = new R.THREE.CatmullRomCurve3(points.map((p) => new R.THREE.Vector3(...p)));
+  const n = Math.max(4, Math.round(c.getLength() / 0.02));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, p = c.getPointAt(t), tan = c.getTangentAt(t);
+    const link = R.cbox(w, 0.02, 0.014, i % 2 ? M.dark : M.steelLight, { c: 0.004, b: 0.002 });
+    link.geometry.translate(0, -0.01, 0);
+    link.position.copy(p); link.quaternion.setFromUnitVectors(new R.THREE.Vector3(0, 0, 1), tan);
+    g.add(link);
+  }
+  return g;
+}
+
+/** Radial cooling fins around the z axis: n fins from radius r0 to r1, length l, starting at z. */
+export function fins(n, r0, r1, l, z, y) {
+  const M = R.mats();
+  const g = K.group();
+  for (let i = 0; i < n; i++) {
+    const a = (i + 0.5) / n * Math.PI * 2;
+    const f = R.cbox(0.012, r1 - r0, l, M.plate, { c: 0.003, b: 0.003 }, 0, r0, l / 2);
+    const h = K.group(f); h.rotation.z = a - Math.PI / 2; h.position.set(0, y, z);
+    g.add(h);
+  }
+  return g;
+}
+
+/** Slotted muzzle brake: a heavy chamfered block w x h x d centred on (x, y), from z to z + d, with side ports. */
+export function brake(w, h, d, x, y, z, bore) {
+  const M = R.mats();
+  const g = K.group();
+  g.add(R.cbox(w, h, d, M.plateDark, { c: Math.min(w, h) * 0.22, b: 0.01 }, x, y - h / 2, z + d / 2));
+  const nP = 3;
+  for (let i = 0; i < nP; i++) {
+    const zz = z + d * (0.22 + i * 0.27);
+    for (const sx of [-1, 1]) g.add(R.cbox(0.006, h * 0.62, d * 0.13, M.black, { c: 0.002, b: 0.001 }, x + sx * (w / 2 + 0.0005), y - h * 0.31, zz));
+    g.add(R.cbox(w * 0.6, 0.006, d * 0.13, M.black, { c: 0.002, b: 0.001 }, x, y + h / 2 - 0.002, zz));
+  }
+  g.add(R.cbox(w * 0.86, h * 0.86, 0.014, M.steel, { c: Math.min(w, h) * 0.2, b: 0.004 }, x, y - h * 0.43, z + d));
+  g.add(R.boreCap(bore, z + d + 0.014, x, y));
+  return g;
+}
+
+/** A hydraulic recoil piston from a to b: sleeve on the a side, bright rod on the b side, end caps. */
+function piston(a, b, r) {
+  const M = R.mats();
+  const m = a.map((v, i) => v + (b[i] - v) * 0.55);
+  return K.group(K.rod(a, m, r, M.dark, 12), K.rod(m, b, r * 0.55, M.steelLight, 10),
+    R.cbox(r * 2.6, r * 2.6, r * 2.2, M.plate2, { c: r * 0.6, b: 0.003 }, a[0], a[1] - r * 1.3, a[2]),
+    R.cbox(r * 2.2, r * 2.2, r * 2, M.plate2, { c: r * 0.5, b: 0.003 }, b[0], b[1] - r * 1.1, b[2]));
+}
+
+/** Cable run along points (thick insulated cable with clamp blocks). */
+export function cable(points, r = 0.01, clamps = 3) {
+  const M = R.mats();
+  const g = K.group(K.tube(points, r, M.rubber, 24, 8));
+  const c = new R.THREE.CatmullRomCurve3(points.map((p) => new R.THREE.Vector3(...p)));
+  for (let i = 0; i < clamps; i++) { const p = c.getPointAt((i + 1) / (clamps + 1)); g.add(R.cbox(r * 3.2, r * 2.6, r * 2.4, M.dark, { c: r * 0.6, b: 0.002 }, p.x, p.y - r * 1.3, p.z)); }
   return g;
 }
 
@@ -125,17 +261,24 @@ export function rotary(n, rc, rb, z0, z1, y, o = {}) {
 function plain() {
   const M = R.mats();
   const head = K.group(yoke());
-  const H = housing({ w: 0.28, h: 0.23, d: 0.38, z: -0.03, y0: 0.05 });
+  const H = housing({ w: 0.28, h: 0.23, d: 0.36, z: -0.07, y0: 0.05 });
   head.add(H.g);
-  const gy = 0.165;
-  head.add(mantlet(H.zf - 0.02, gy, 0.24, 0.2, 0.09));
-  const z0 = H.zf + 0.04, z1 = 0.5;
-  head.add(rotary(6, 0.05, 0.021, z0, z1, gy, { clamps: [[0.1, 0.04], [0.8, 0.03]] }));
+  const gy = 0.17;
+  head.add(mantlet(H.zf - 0.02, gy, 0.26, 0.21, 0.1));
+  const z0 = H.zf + 0.05, z1 = 0.58;
+  // heavy armoured shroud over the rear of a thick six-barrel cluster
+  head.add(shroud(0.125, z0 - 0.02, z0 + 0.15, gy));
+  head.add(rotary(6, 0.058, 0.026, z0 + 0.1, z1, gy, { clamps: [[0.35, 0.035]], breech: 0.04 }));
+  // ammunition drum on the left side with a feed chute into the shroud
+  const dx = -(H.w / 2 + 0.05);
+  head.add(K.at(ammoDrum(0.085, 0.09), dx, 0.15, -0.1));
+  head.add(R.cbox(0.07, 0.06, 0.1, M.dark, { c: 0.012, b: 0.006 }, dx + 0.02, 0.2, 0.0));
+  head.add(belt([[dx + 0.02, 0.255, -0.02], [dx + 0.03, 0.28, 0.08], [-0.09, 0.26, z0 + 0.02], [-0.07, 0.22, z0 + 0.06]], 0.045));
   const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
   const hp = R.hardPoints({
-    top: [[-0.07, H.yt + 0.04, -0.12], [0.07, H.yt + 0.04, -0.12]], roofY: H.yt + 0.04,
-    sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.05], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.05], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0, z1, r: 0.05 + 0.021, cluster: true }],
+    top: [[-0.07, H.yt + 0.04, -0.14], [0.07, H.yt + 0.04, -0.14]], roofY: H.yt + 0.04,
+    sides: [{ p: [H.w / 2 + 0.005, 0.17, -0.07], n: [1, 0, 0] }, { p: [dx - 0.05, 0.15, -0.1], n: [-1, 0, 0] }],
+    barrels: [{ x: 0, y: gy, z0: z0 + 0.15, z1, r: 0.058 + 0.026, cluster: true }],
     back: [0, 0.17, H.zb],
   });
   return { head, muzzles, hp };
@@ -144,81 +287,78 @@ function plain() {
 function rapid() {
   const M = R.mats();
   const head = K.group(yoke());
-  const H = housing({ w: 0.3, h: 0.25, d: 0.4, z: -0.04, y0: 0.05, cheek: 0.06 });
+  const H = housing({ w: 0.3, h: 0.25, d: 0.36, z: -0.1, y0: 0.05, cheek: 0.06 });
   head.add(H.g);
-  const gy = 0.175;
-  head.add(mantlet(H.zf - 0.02, gy, 0.27, 0.22, 0.11));
-  const z0 = H.zf + 0.045, z1 = 0.58;
-  // big eight-barrel cluster with a perforated cooling shroud over its rear half
-  head.add(rotary(8, 0.064, 0.021, z0, z1, gy, { clamps: [[0.08, 0.045], [0.5, 0.03], [0.84, 0.035]], breech: 0.08, phase: 0.2 }));
-  const shroud = R.zTube(0.098, z0 + 0.06, z0 + 0.17, M.plateDark, 0, gy, 16);
-  head.add(shroud);
-  for (let i = 0; i < 3; i++) head.add(R.zRing(0.1, 0.012, z0 + 0.075 + i * 0.035, M.black, 0, gy, 16, 0.003));
-  // ammunition drum on the left side (-x), fed by a chute into the housing
-  const dx = -(H.w / 2 + 0.065);
-  const drum = K.group();
-  const dcyl = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.1, 0.1, 0.1, 16), M.plate2);
-  dcyl.rotation.z = Math.PI / 2; drum.add(dcyl);
-  for (const s of [-1, 1]) { const rim = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.104, 0.104, 0.018, 16), M.dark); rim.rotation.z = Math.PI / 2; rim.position.x = s * 0.045; drum.add(rim); }
-  for (const s of [-1, 1]) { const cap = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.085, 0.09, 0.012, 8), M.plate); cap.rotation.z = Math.PI / 2; cap.position.x = s * 0.058; drum.add(cap);
-    const hub = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.035, 0.035, 0.012, 6), M.steel); hub.rotation.z = Math.PI / 2; hub.position.x = s * 0.066; drum.add(hub); }
-  drum.add(R.onFace(R.strip(0.1, 0.014, 'orange'), [-0.0, 0.104, 0.0], [0, 1, 0]));
-  for (const a of [0.9, 2.2, 3.5]) drum.add(R.onFace(R.strip(0.06, 0.012, 'cyan'), [-0.064, Math.sin(a) * 0.05, Math.cos(a) * 0.05], [-1, 0, 0], a));
-  drum.position.set(dx, 0.17, -0.07);
-  head.add(drum);
-  head.add(R.cbox(0.06, 0.05, 0.08, M.dark, { c: 0.01 }, dx + 0.04, 0.24, 0.0));
+  const gy = 0.18;
+  // massive drive housing with radial cooling fins
+  const dz0 = H.zf - 0.03, dz1 = H.zf + 0.13;
+  const dh = R.drum(0.15, dz1 - dz0, M.plateDark, 12, 0.014); dh.rotation.x = Math.PI / 2; dh.position.set(0, gy, dz0); head.add(dh);
+  head.add(fins(14, 0.15, 0.185, 0.09, dz0 + 0.035, gy));
+  for (const z of [dz0 + 0.02, dz1 - 0.012]) { head.add(R.zRing(0.17, 0.016, z - 0.008, M.dark, 0, gy, 24, 0.004)); head.add(rimBolts(0.17, z, 10, gy)); }
+  head.add(R.zRing(0.13, 0.03, dz1, M.steel, 0, gy, 24, 0.008));
+  // huge eight-barrel cluster with three bolted clamps
+  const z0 = dz1 + 0.02, z1 = 0.7;
+  head.add(rotary(8, 0.08, 0.028, z0, z1, gy, { clamps: [[0.12, 0.04], [0.45, 0.032], [0.72, 0.032]], breech: 0.05, phase: Math.PI / 8 }));
+  // twin ammunition drums with feed belts into the drive housing
+  for (const sx of [-1, 1]) {
+    const dx = sx * (H.w / 2 + 0.06);
+    head.add(K.at(ammoDrum(0.1, 0.1), dx, 0.17, -0.13));
+    head.add(belt([[dx * 0.9, 0.28, -0.08], [dx * 0.85, 0.3, 0.0], [sx * 0.13, 0.29, dz0 + 0.02], [sx * 0.08, 0.25, dz0 + 0.05]], 0.05));
+  }
   const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
   const hp = R.hardPoints({
-    top: [[-0.07, H.yt + 0.04, -0.13], [0.07, H.yt + 0.04, -0.13]], roofY: H.yt + 0.04,
-    sides: [{ p: [dx - 0.05, 0.17, -0.07], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.05], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: z0 + 0.17, z1, r: 0.064 + 0.021, cluster: true }],
+    top: [[-0.07, H.yt + 0.04, -0.18], [0.07, H.yt + 0.04, -0.18]], roofY: H.yt + 0.04,
+    sides: [{ p: [H.w / 2 + 0.12, 0.1, 0.06], n: [1, 0, 0] }, { p: [-(H.w / 2 + 0.12), 0.1, 0.06], n: [-1, 0, 0] }],
+    barrels: [{ x: 0, y: gy, z0: z0 + 0.06, z1, r: 0.08 + 0.028, cluster: true }],
     back: [0, 0.17, H.zb],
   });
   return { head, muzzles, hp };
 }
 
-/** A heavy barrel along +Z with a recoil sleeve and a slotted muzzle brake. */
+/** A heavy barrel along +Z: thick recoil sleeve with bands, long tube, big slotted muzzle brake. */
 function heavyBarrel(x, y, z0, z1, r) {
   const M = R.mats();
   const g = K.group();
-  g.add(R.zTube(r * 1.55, z0, z0 + (z1 - z0) * 0.34, M.dark, x, y, 16));                 // recoil sleeve
-  g.add(R.zRing(r * 1.7, 0.03, z0 + (z1 - z0) * 0.3, M.steel, x, y, 16, 0.006));
-  g.add(R.zTube(r, z0, z1 - 0.07, M.steel, x, y, 16, r * 0.92));
-  // muzzle brake: a chamfered block with side ports
-  const bz = z1 - 0.075;
-  g.add(R.cbox(r * 2.6, r * 2.3, 0.075, M.plateDark, { c: r * 0.7, b: 0.008 }, x, y - r * 1.15, bz + 0.0375));
-  for (const k of [0.25, 0.6]) for (const sx of [-1, 1]) g.add(R.cbox(0.004, r * 1.3, 0.016, M.black, { c: 0.001, b: 0.001 }, x + sx * r * 1.3, y - r * 0.65, bz + 0.075 * k));
-  g.add(R.boreCap(r * 0.7, z1 - 0.0005, x, y));
-  g.add(R.zRing(r * 1.12, 0.012, z1 - 0.1, M.steelLight, x, y, 16, 0.003));
+  const zs = z0 + 0.2;
+  g.add(R.zTube(r * 1.65, z0, zs, M.plateDark, x, y, 16));
+  for (const t of [0.15, 0.55, 0.92]) g.add(R.zRing(r * 1.8, 0.022, z0 + (zs - z0) * t - 0.011, M.dark, x, y, 16, 0.005));
+  g.add(R.zTube(r, zs, z1 - 0.12, M.steel, x, y, 18, r * 0.95));
+  g.add(R.zRing(r * 1.2, 0.02, zs + 0.12, M.steelLight, x, y, 16, 0.004));
+  g.add(brake(r * 3.2, r * 2.7, 0.13, x, y, z1 - 0.13, r * 0.7));
   return g;
 }
 
 function heavy() {
   const M = R.mats();
   const head = K.group(yoke());
-  // lower, wider, longer housing with a heavy glacis: a tank-like block
-  const H = housing({ w: 0.34, h: 0.21, d: 0.44, z: -0.05, y0: 0.05, cheek: 0.05 });
+  const H = housing({ w: 0.34, h: 0.21, d: 0.42, z: -0.08, y0: 0.05, cheek: 0.05 });
   head.add(H.g);
   const gy = 0.155;
-  head.add(mantlet(H.zf - 0.02, gy, 0.32, 0.19, 0.08));
-  const z0 = H.zf + 0.03, z1 = 0.62, r = 0.03, sep = 0.062;
-  for (const sx of [-1, 1]) head.add(heavyBarrel(sx * sep, gy, z0, z1, r));
-  head.add(R.cbox(sep * 2 + 0.05, 0.03, 0.05, M.plate2, { c: 0.01 }, 0, gy - 0.015, z0 + 0.22));
-  // ammunition box on the left side (-x, the side the camera sees when the gun aims east), belt chute
-  const bx = -(H.w / 2 + 0.03);
-  head.add(R.cbox(0.11, 0.15, 0.22, M.plate2, { c: 0.02, b: 0.01 }, bx, 0.07, -0.06));
-  head.add(R.cbox(0.114, 0.026, 0.224, M.dark, { c: 0.006 }, bx, 0.17, -0.06));
-  head.add(R.onFace(R.strip(0.13, 0.016, 'orange'), [bx - 0.056, 0.12, -0.06], [-1, 0, 0]));
-  head.add(R.onFace(R.vents(0.11, 0.04, 3, { lit: 'cyan' }), [bx - 0.056, 0.185 - 0.03, -0.06], [-1, 0, 0]));
-  head.add(R.bolts([bx - 0.056, 0.085, -0.15], [bx - 0.056, 0.085, 0.03], 4, [-1, 0, 0], 0.0055));
-  head.add(R.cbox(0.06, 0.04, 0.1, M.dark, { c: 0.008 }, bx + 0.03, 0.18, 0.08));
-  // a small roof ammunition hopper for a different top silhouette
-  head.add(R.cbox(0.1, 0.05, 0.12, M.plateDark, { c: 0.015, b: 0.008 }, 0.06, H.yt + 0.06, -0.17));
-  const muzzles = [R.muzzle(head, -sep, gy, z1 + 0.01), R.muzzle(head, sep, gy, z1 + 0.01)];
+  head.add(mantlet(H.zf - 0.02, gy, 0.34, 0.2, 0.08));
+  const z0 = H.zf + 0.03, z1 = 0.72, r = 0.036, sep = 0.075;
+  for (const sx of [-1, 1]) {
+    head.add(heavyBarrel(sx * sep, gy, z0, z1, r));
+    // thick recoil pistons under each barrel
+    head.add(piston([sx * sep, gy - 0.075, z0 - 0.03], [sx * sep, gy - 0.075, z0 + 0.19], 0.018));
+  }
+  head.add(R.cbox(sep * 2 + 0.06, 0.035, 0.06, M.plate2, { c: 0.012 }, 0, gy - 0.02, z0 + 0.12));
+  // big box magazine on the roof, belt chutes down to both breeches
+  const mx = -0.02, mz = -0.12, my = H.yt + 0.02;
+  head.add(R.cbox(0.2, 0.15, 0.22, M.plate2, { c: 0.025, b: 0.012 }, mx, my, mz));
+  head.add(R.cbox(0.21, 0.03, 0.225, M.dark, { c: 0.008 }, mx, my + 0.15, mz));
+  head.add(R.cbox(0.16, 0.012, 0.17, M.plate, { c: 0.008, b: 0.004 }, mx, my + 0.18, mz));
+  for (const sx of [-1, 1]) {
+    head.add(R.onFace(R.strip(0.14, 0.016, 'orange'), [mx + sx * 0.101, my + 0.09, mz], [sx, 0, 0]));
+    head.add(R.onFace(R.vents(0.12, 0.035, 3, { slotLit: 'cyan' }), [mx + sx * 0.101, my + 0.05, mz], [sx, 0, 0]));
+    head.add(R.bolts([mx + sx * 0.101, my + 0.13, mz - 0.09], [mx + sx * 0.101, my + 0.13, mz + 0.09], 4, [sx, 0, 0], 0.0055));
+    head.add(belt([[mx + sx * 0.06, my + 0.03, mz + 0.11], [sx * 0.07, my + 0.02, mz + 0.2], [sx * sep, gy + 0.08, H.zf - 0.03], [sx * sep, gy + 0.05, z0 + 0.01]], 0.04));
+  }
+  head.add(R.onFace(R.strip(0.1, 0.018, 'cyan'), [mx, my + 0.09, mz + 0.111], [0, 0, 1]));
+  const muzzles = [R.muzzle(head, -sep, gy, z1 + 0.015), R.muzzle(head, sep, gy, z1 + 0.015)];
   const hp = R.hardPoints({
-    top: [[-0.08, H.yt + 0.04, -0.13], [0.0, H.yt + 0.04, -0.21]], roofY: H.yt + 0.04,
-    sides: [{ p: [bx - 0.055, 0.1, -0.06], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.06], n: [1, 0, 0] }],
-    barrels: [{ x: -sep, y: gy, z0: z0 + 0.26, z1: z1 - 0.08, r }, { x: sep, y: gy, z0: z0 + 0.26, z1: z1 - 0.08, r }],
+    top: [[0.12, H.yt + 0.04, -0.06], [0.12, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,
+    sides: [{ p: [H.w / 2 + 0.005, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.005, 0.15, -0.08], n: [-1, 0, 0] }],
+    barrels: [{ x: -sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }, { x: sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }],
     back: [0, 0.15, H.zb],
   });
   return { head, muzzles, hp };
@@ -227,35 +367,37 @@ function heavy() {
 function precision() {
   const M = R.mats();
   const head = K.group(yoke((COLLAR_R - 0.03) / SCALE));
-  const H = housing({ w: 0.24, h: 0.2, d: 0.44, z: -0.06, y0: 0.05, cheek: 0.045, long: 0.03 });
+  const H = housing({ w: 0.24, h: 0.2, d: 0.44, z: -0.09, y0: 0.05, cheek: 0.045, long: 0.02 });
   head.add(H.g);
   const gy = 0.15;
-  head.add(mantlet(H.zf - 0.02, gy, 0.2, 0.16, 0.05));
-  const z0 = H.zf + 0.03, z1 = 0.68, r = 0.016;
-  // long slender barrel: thicker fluted chamber, thin long tube, small muzzle brake
-  head.add(R.zTube(0.034, z0, z0 + 0.16, M.dark, 0, gy, 16));
-  for (let i = 0; i < 4; i++) head.add(R.zRing(0.036, 0.008, z0 + 0.025 + i * 0.033, M.black, 0, gy, 16, 0.002));
-  head.add(R.zTube(r, z0 + 0.16, z1 - 0.05, M.steel, 0, gy, 14, r * 0.85));
-  head.add(R.zRing(0.024, 0.02, z0 + 0.4, M.steel, 0, gy, 14, 0.004));
-  head.add(R.cbox(0.045, 0.036, 0.055, M.plateDark, { c: 0.01, b: 0.006 }, 0, gy - 0.018, z1 - 0.0275));
-  for (const sx of [-1, 1]) head.add(R.cbox(0.003, 0.02, 0.012, M.black, { c: 0.0008, b: 0.0008 }, sx * 0.023, gy - 0.01, z1 - 0.03));
-  head.add(R.boreCap(0.011, z1, 0, gy));
-  // long sight on top: tube on two mounts, cyan lens at the front, orange at the rear
-  const sy = H.yt + 0.085, sz0 = -0.12, sz1 = 0.2;
-  for (const zz of [-0.06, 0.12]) head.add(R.cbox(0.03, sy - H.yt - 0.02, 0.03, M.dark, { c: 0.006 }, 0, H.yt + 0.02, zz));
-  head.add(R.zTube(0.03, sz0, sz1, M.plateDark, 0, sy, 16));
-  head.add(R.zTube(0.038, sz1 - 0.06, sz1, M.dark, 0, sy, 16, 0.042));
-  head.add(R.zRing(0.034, 0.02, sz0 + 0.03, M.steel, 0, sy, 16, 0.004));
-  const lens = R.zTube(0.034, sz1, sz1 + 0.004, R.lit('cyan', 3.4), 0, sy, 16); lens.userData.noShadow = true; head.add(lens);
-  const lens2 = R.zTube(0.02, sz0 - 0.004, sz0, R.lit('orange', 2.6), 0, sy, 12); lens2.userData.noShadow = true; head.add(lens2);
-  // a stabiliser fin under the barrel's front (a precision silhouette cue)
-  head.add(K.at(R.slab([[0, 0], [0.12, 0], [0.12, 0.012], [0.02, 0.035], [0, 0.035]], 0.012, M.plate2, 0.003), 0, gy - 0.05, z0 + 0.06));
-  const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
+  head.add(mantlet(H.zf - 0.02, gy, 0.2, 0.17, 0.06));
+  const z0 = H.zf + 0.03, zs = z0 + 0.3, z1 = 0.78, r = 0.028;
+  // barrel shroud with cooling slots, then a long thick-walled barrel and a huge muzzle brake
+  head.add(shroud(0.062, z0 - 0.01, zs, gy, { slotStep: 0.03, strip: 'cyan' }));
+  head.add(R.zTube(r, zs - 0.01, z1 - 0.13, M.steel, 0, gy, 18, r * 0.92));
+  head.add(R.zRing(r * 1.3, 0.024, zs + 0.1, M.dark, 0, gy, 16, 0.005));
+  head.add(brake(0.085, 0.075, 0.13, 0, gy, z1 - 0.13, r * 0.6));
+  // large sensor block on top: armoured box on two mounts, big cyan lens, orange rear eye
+  const sy = H.yt + 0.06, sz0 = -0.2, sz1 = 0.1;
+  for (const zz of [-0.12, 0.04]) head.add(R.cbox(0.05, sy - H.yt + 0.02, 0.04, M.dark, { c: 0.008 }, 0, H.yt - 0.01, zz));
+  head.add(R.cbox(0.11, 0.1, sz1 - sz0, M.plate2, { c: 0.025, b: 0.01 }, 0, sy, (sz0 + sz1) / 2));
+  head.add(R.cbox(0.08, 0.02, (sz1 - sz0) * 0.7, M.plate, { c: 0.008, b: 0.004 }, 0, sy + 0.1, (sz0 + sz1) / 2 - 0.02));
+  head.add(R.zRing(0.05, 0.04, sz1 - 0.005, M.dark, 0, sy + 0.05, 20, 0.008));
+  const lens = R.zTube(0.04, sz1 + 0.03, sz1 + 0.036, R.lit('cyan', 3.6), 0, sy + 0.05, 20); lens.userData.noShadow = true; head.add(lens);
+  const eye = R.zTube(0.022, sz0 - 0.006, sz0, R.lit('orange', 3), 0, sy + 0.05, 14); eye.userData.noShadow = true; head.add(eye);
+  for (const sx of [-1, 1]) { head.add(R.onFace(R.strip(0.16, 0.012, 'orange'), [sx * 0.056, sy + 0.035, (sz0 + sz1) / 2], [sx, 0, 0])); head.add(R.onFace(R.vents(0.08, 0.03, 4, { vertical: true }), [sx * 0.056, sy + 0.085, (sz0 + sz1) / 2 - 0.06], [sx, 0, 0])); }
+  // counterweight at the back: stacked heavy plates, bolted
+  const cz = H.zb - 0.06;
+  head.add(R.cbox(0.26, 0.17, 0.08, M.plateDark, { c: 0.03, b: 0.012 }, 0, 0.06, cz));
+  head.add(R.cbox(0.22, 0.13, 0.03, M.plate2, { c: 0.025, b: 0.008 }, 0, 0.08, cz - 0.05));
+  head.add(R.onFace(R.strip(0.14, 0.016, 'orange'), [0, 0.18, cz - 0.066], [0, 0, -1]));
+  head.add(R.bolts([-0.09, 0.105, cz - 0.066], [0.09, 0.105, cz - 0.066], 4, [0, 0, -1], 0.007));
+  const muzzles = [R.muzzle(head, 0, gy, z1 + 0.02)];
   const hp = R.hardPoints({
-    top: [[-0.065, H.yt + 0.04, -0.2], [0.065, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,
-    sides: [{ p: [-H.w / 2 - 0.005, 0.15, -0.06], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.06], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: z0 + 0.2, z1: z1 - 0.06, r }],
-    back: [0, 0.15, H.zb],
+    top: [[-0.09, H.yt + 0.04, -0.3], [0.09, H.yt + 0.04, -0.3]], roofY: H.yt + 0.04,
+    sides: [{ p: [H.w / 2 + 0.005, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.005, 0.15, -0.08], n: [-1, 0, 0] }],
+    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: z1 - 0.15, r }],
+    back: [0, 0.15, cz],
   });
   return { head, muzzles, hp };
 }

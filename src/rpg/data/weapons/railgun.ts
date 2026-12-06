@@ -135,7 +135,7 @@ const PRIMARY: NodeDef[] = [
     ranks: [rk('Each hit strips 10% of the enemy\'s armour for 4 s, up to 3 times', add('railgun.shred', 10))],
   },
   {
-    id: `${P}/shock-stop`, kind: 'mechanic', name: 'Shock Stop', glyph: 'stagger', path: 'mass', col: 2, row: 4,
+    id: `${P}/shock-stop`, kind: 'mechanic', name: 'Impact Stun', glyph: 'stagger', path: 'mass', col: 2, row: 4,
     cost: [2], requires: [{ node: `${P}/momentum-transfer` }], grants: ['railgun.stagger'],
     ranks: [rk('The first enemy each shot hits is stunned for 0.3 s', add('railgun.stagger', 0.3))],
   },
@@ -290,7 +290,7 @@ export const WEAPON: WeaponDef = {
     { id: 'railgun.wake', name: 'Sonic Wake', text: 'Enemies a shot pierces are slowed by {railgun.wakeSlow}% for {railgun.wakeTime} s.', stats: ['railgun.wakeSlow', 'railgun.wakeTime'] },
     { id: 'railgun.knockback', name: 'Momentum Transfer', text: 'Enemies a shot pierces are pushed back {railgun.knockback}.', stats: ['railgun.knockback'] },
     { id: 'railgun.shred', name: 'Shatter', text: 'Each hit strips {railgun.shred}% of the enemy\'s armour for 4 s, up to 3 times.', stats: ['railgun.shred'] },
-    { id: 'railgun.stagger', name: 'Shock Stop', text: 'The first enemy each shot hits is stunned for {railgun.stagger} s.', stats: ['railgun.stagger'] },
+    { id: 'railgun.stagger', name: 'Impact Stun', text: 'The first enemy each shot hits is stunned for {railgun.stagger} s.', stats: ['railgun.stagger'] },
     { id: 'railgun.twin', name: 'Twin Rail', text: 'Every {railgun.twinEvery}th shot, one more line fires beside the first, dealing {railgun.sideDamage}% damage.', stats: ['railgun.twinEvery', 'railgun.sideDamage'] },
     { id: 'railgun.splay', name: 'Wide Gauge', text: 'Side lines splay outward by {railgun.splay}°, so they cover a band that widens with distance.', stats: ['railgun.splay'] },
     { id: 'railgun.lattice', name: 'Lattice Lines', text: 'An enemy hit by two or more lines of the same shot takes {railgun.latticeBonus}% more damage from each.', stats: ['railgun.latticeBonus'] },
@@ -638,8 +638,8 @@ const BEAM: PairDef = {
   mechanics: [
     { id: 'railgun+beam.focus', name: 'Focal Line', text: 'Each enemy a shot pierces gains 1 s of Lock; at {beam.lockTime} it is fully Locked and takes +{railgun+beam.lockDamage} damage from this tower, scaled by Lock strength ({beam.lockPower}). Lock fades {railgun+beam.lockFade} after the last pierce.', stats: ['railgun+beam.lockDamage', 'railgun+beam.lockFade', 'beam.lockTime', 'beam.lockPower'] },
     { id: 'railgun+beam.refraction', name: 'Refraction', text: 'A shot that pierces a fully Locked enemy also gives 1 s of Lock to every enemy within 2 of the line.', stats: [] },
-    { id: 'railgun+beam.held', name: 'Held Line', text: 'After each shot the rails hold a beam on the same line for 0.6 s, dealing {railgun+beam.holdDamage} of the shot\'s damage per second to everything on it and adding Lock.', stats: ['railgun+beam.holdDamage'] },
-    { id: 'railgun+beam.burnThrough', name: 'Burn-Through', text: 'A fully Locked enemy no longer slows the shot: it costs no pierce and no damage, and its armour is ignored.', stats: [] },
+    { id: 'railgun+beam.held', name: 'Held Line', text: 'After each shot the rails hold a beam on the same line for 0.6 s, dealing {railgun+beam.holdDamage} of the shot\'s damage per second to everything on it and adding Lock (full at {beam.lockTime}).', stats: ['railgun+beam.holdDamage', 'beam.lockTime'] },
+    { id: 'railgun+beam.burnThrough', name: 'Burn-Through', text: 'An enemy at full Lock ({beam.lockTime} of pierces) no longer slows the shot: it costs no pierce and no damage, and its armour is ignored.', stats: ['beam.lockTime'] },
     { id: 'railgun+beam.focalPoint', name: 'Focal Point', text: 'Every shot is aimed through the same lead enemy until it dies.', stats: [] },
   ],
   nodes: [

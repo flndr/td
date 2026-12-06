@@ -18,7 +18,7 @@ export function render(model, win, ppt, opts = {}) {
   if (!meshes.some((m) => isEmissive(m.material) && !m.userData.occluder && m.visible !== false)) return s;
   const prev = meshes.map((m) => m.userData.occluder);
   for (const m of meshes) if (!isEmissive(m.material)) m.userData.occluder = true;
-  const e = renderSprite(model, win, ppt, { quality: 0, ss: 2, ground: false, detail: 0, exposure: 0.62 });
+  const e = renderSprite(model, win, ppt, { quality: 0, ss: 1, ground: false, detail: 0, exposure: 0.62 });
   meshes.forEach((m, i) => { m.userData.occluder = prev[i]; });
   applyGlow(s, e, ppt, opts.glow || {});
   return s;

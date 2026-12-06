@@ -17,15 +17,15 @@ hardware (`secondary/arc.js`) are the pilot: read them before you model anything
 
 | Item | Value |
 |---|---|
-| Board sprites | **156 px per tile** (twice the 78 px of the board image). Draw at k = tilePx / 156 (k = 0.5 on the phone board, 39 CSS px tiles at 2x) |
-| Footprint | the base stays inside its tile (feet at radius 0.47); with the barrel sideways a tower covers 1.05 (plain) to 1.3 (Sniper) tiles |
-| Height | head top about 0.9 tile above the tile centre on screen (140 px at 156 px/tile); coils of a secondary up to 1.0 |
+| Board sprites | **312 px per tile** (four times the 78 px of the board image), rendered with 2 x 2 samples per pixel (624 px per tile) and box-filtered down. Drawn at k = tilePx / 312, always DOWN: 0.25 on a 39 CSS px tile at DPR 2, 0.375 at DPR 3, 0.5 on a 156 px desktop tile |
+| Footprint | the base stays inside its tile (feet at radius 0.47); with the weapon sideways a tower covers 1.2 (Gunner) to 1.45 (Sniper) tiles: the weapon is the dominant mass and reaches well past the base |
+| Height | head top about 0.9 tile above the tile centre on screen (about 280 px at 312 px/tile); coils of a secondary up to 1.05 |
 | Facings | 16, index 0 = east, clockwise on screen (4 = south, 8 = west, 12 = north), as `src/art/manifest.ts` |
 | Anchor | every frame (base, head, hardware, shadows) is anchored at the centre of the tower's ground tile |
 | Pivot | every head turns about `PIVOT` = (0, 0.33, 0), the centre of the collar's top face (`base.js`) |
 | Shadows | soft alpha masks at half size (`shadowScale` 2), one per facing: the WHOLE tower's shadow at that facing |
-| Portraits | 1024 x 1024 px, the same camera and light, head aimed east-south-east; registered layers on one canvas |
-| Images | WebP, lossy colour (quality 84) and lossy alpha (alpha quality 70), encoded by ImageMagick (`convert`, libwebp) from the PNG the page renders |
+| Portraits | **1536 x 1536 px** (2 x 2 samples per pixel), the same camera and light, weapon in profile (aimed east, 12 degrees toward the camera); registered layers on one canvas |
+| Images | WebP, colour quality 95 (no visible blocks at 300 % zoom) and **lossless alpha** (clean edges, no fringe), encoded by ImageMagick (`convert`, libwebp 1.3) from the PNG the page renders (the browser's encoder cannot set these) |
 
 Camera and sun are the kit's (`CAM` 50 degrees elevation, turned 30; sun from the north-west). Never change them:
 the board, the old ages and these towers share one projection.
@@ -33,11 +33,11 @@ the board, the old ages and these towers share one projection.
 ## 2. Layers and how a tower is composed
 
 ```
-board (one tower on tile c, r; anchor gx, gy = tile centre in canvas px; k = tilePx / 156)
+board (one tower on tile c, r; anchor gx, gy = tile centre in canvas px; k = tilePx / 312)
   ground pass   shadow:  hardware.shadows[f]  if the tower has hardware, else  head.shadows[f]   (x shadowScale)
   standing pass base.frame -> head.frames[f] -> hardware.frames[f]                               (sorted by ground y)
 
-portrait (one canvas of 1024 x 1024)
+portrait (one canvas of 1536 x 1536)
   base.webp (with its ground shadow) -> <weapon>/<spec>.webp -> <weapon>/<spec>+<secondary>.webp
 ```
 
@@ -48,9 +48,14 @@ tower. `src/rpg/art.ts` has `towerBoardArt(weapon, spec, secondary)` (what to lo
 `drawTowerShadow`, `drawTower`, `towerFacing(dx, dy)` and `towerPortrait(weapon, spec, secondary)`.
 A secondary whose hardware is not drawn yet for that head draws the tower without it (never a missing tower).
 
+Drawing quality: the sprites are always reduced (4:1 at DPR 2). `drawTower` sets `imageSmoothingQuality = 'high'`;
+Chrome and Safari then filter properly. A renderer that draws many towers per frame may instead pre-scale each
+atlas once to the current tile size (draw it into an offscreen canvas at k with high-quality smoothing, halving
+step by step for large reductions, and scale the frame numbers by k): same picture, cheaper frames.
+
 Frame format: `[x, y, w, h, ax, ay]` (rectangle in the atlas, anchor inside it), exactly as `src/art/manifest.ts`:
 `ctx.drawImage(img, x, y, w, h, gx - ax * k * s, gy - ay * k * s, w * k * s, h * k * s)`, s = 1 for colour and
-`shadowScale` for shadow frames. Muzzles: `head.muzzles[f]` (one point per barrel, px at 156 px/tile from the
+`shadowScale` for shadow frames. Muzzles: `head.muzzles[f]` (one point per barrel, px at 312 px/tile from the
 anchor, including height) and `head.grounds[f]` (the ground point beneath).
 
 ## 3. Naming
@@ -120,7 +125,11 @@ so re-baking one head replaces only that head's entry in the manifest.
 - `R.hardPoints({ top, sides, barrels, back, roofY })`: the mounting places a head exposes (section 7).
 - `base.js`: `base()`, `PIVOT`, `COLLAR_R` (a head's yoke must stay inside the collar), `FOOT_R`.
 - `render.js`: `render()` = the kit's `renderSprite` plus a glow pass (bloom) for emissive parts.
-- Weapon helpers you may reuse from `weapons/gunner.js`: `yoke()`, `housing()`, `mantlet()`, `rotary()`.
+- Weapon helpers you may reuse from `weapons/gunner.js`: `yoke()` (the turning drum every head starts with),
+  `housing()` (layered armoured body: core, stepped roof, three-plate cheeks, cable runs, rear vents), `mantlet()`,
+  `rotary()` (barrel cluster with bolted clamps and a muzzle ring), `shroud()` (octagonal slotted barrel shroud),
+  `ammoDrum()`, `belt()` (ammunition belt along a curve), `fins()` (radial cooling fins), `brake()` (slotted
+  muzzle brake), `cable()` (insulated cable with clamps).
 
 ## 7. Adding a weapon (Cannon, Missile Launcher, Railgun, Arc, Beam)
 
@@ -145,7 +154,7 @@ Cannon one fat short barrel with a big muzzle ring; Missile Launcher a box of 2 
 orange-tipped missiles; Railgun a long open rail assembly with glowing cyan coils between the rails; Arc
 insulator stacks and emitter prongs, never a coil with a ball on top; Beam a lens emitter with a focusing
 barrel). Each specialization must change the silhouette (barrel count, length, bulk, an added drum or box),
-not only details. Barrels may reach 0.55 to 0.68 tiles from the pivot before SCALE (0.7 to 0.85 tile after):
+not only details. Barrels may reach 0.55 to 0.68 tiles from the pivot before SCALE (0.7 to 0.98 tile after):
 longer than that and the tower covers its neighbours. Keep the base (do not model your own): it is the shared
 family piece.
 

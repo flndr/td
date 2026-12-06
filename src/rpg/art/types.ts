@@ -2,8 +2,10 @@
 // Scheme and numbers: art/rpg/README.md.
 //
 // Board sprites
-// - Scale: BOARD images are drawn at `board.ppt` = 156 px per tile (twice the 78 px of the board image).
-//   Draw at k = tilePx / 156: on the phone board (39 CSS px tiles at devicePixelRatio 2 = 78 backing px) k = 0.5.
+// - Scale: BOARD images are drawn at `board.ppt` = 312 px per tile (four times the 78 px of the board image).
+//   Draw at k = tilePx / 312, always DOWN: a 39 CSS px tile is 78 device px at DPR 2 (k = 0.25) and 117 at
+//   DPR 3 (k = 0.375). Set ctx.imageSmoothingQuality = 'high' (a plain bilinear 4:1 reduction shimmers); a
+//   renderer that draws many towers may pre-scale each atlas once to the current tile size (see README).
 // - Frame: [x, y, w, h, ax, ay] as in src/art/manifest.ts: the rectangle in the atlas and the anchor inside it.
 //   The anchor of EVERY frame (base, head, hardware, shadows) is the centre of the tower's ground tile.
 //     ctx.drawImage(img, x, y, w, h, gx - ax * k * s, gy - ay * k * s, w * k * s, h * k * s)
@@ -15,7 +17,7 @@
 //     2. standing pass (sorted by ground y with units): base.frame, head.frames[f], hardware.frames[f]
 //   Upper layers are already cut where lower parts hide them, and carry their shadows on the lower parts, so
 //   plain drawing in this order is correct.
-// - Muzzles: head.muzzles[f] (one point per barrel), px at 156 px/tile relative to the anchor, including
+// - Muzzles: head.muzzles[f] (one point per barrel), px at 312 px/tile relative to the anchor, including
 //   height; head.grounds[f] are the ground points beneath them (start projectile shadows there).
 //
 // Portraits
@@ -29,7 +31,7 @@ export interface RpgBoardBase {
   frame: Frame;
   /** The base's own ground shadow (for a tower without a head, e.g. while it is being built). */
   shadow: Frame;
-  /** Height of the sprite's top above the anchor, px at 156 px/tile. */
+  /** Height of the sprite's top above the anchor, px at 312 px/tile. */
   top: number;
 }
 
@@ -41,7 +43,7 @@ export interface RpgBoardHead {
   frames: Frame[];
   /** shadows[f]: the whole tower's ground shadow at facing f (half size, draw with shadowScale). */
   shadows: Frame[];
-  /** muzzles[f][barrel], grounds[f][barrel]: px relative to the anchor at 156 px/tile. */
+  /** muzzles[f][barrel], grounds[f][barrel]: px relative to the anchor at 312 px/tile. */
   muzzles: Offset[][];
   grounds: Offset[][];
   /** Highest top of the head over all facings (px above the anchor) and per facing. */

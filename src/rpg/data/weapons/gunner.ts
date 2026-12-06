@@ -144,7 +144,7 @@ const PRIMARY: NodeDef[] = [
     tradeoff: 'Damage per shot -30%: armour takes a bigger share of every bullet, and full power needs time to spin up.',
   },
 
-  /* ---------- Heavy Fire: calibre, armour, stagger ---------- */
+  /* ---------- Heavy Fire: calibre, armour, stun ---------- */
   {
     id: 'p:gunner/heavy-calibre', kind: 'attribute', name: 'Heavy Calibre', glyph: 'damage', path: 'heavy', col: 2, row: 1,
     ranks: ranks(3, (r) => ({ text: `Damage +${12 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 12 * r }] })),
@@ -673,8 +673,8 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.primedCrits', name: 'Primed Crits',
-      text: 'Every critical hit is an explosive round too.',
-      stats: [],
+      text: 'Every critical hit is an explosive round too, exploding for {cannon.payload} of the hit within {cannon.radius}.',
+      stats: ['cannon.payload', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.feedback', name: 'Fire Discipline',
@@ -688,8 +688,8 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.shellRounds', name: 'Shell Rounds',
-      text: 'Every hit sets off an explosion, not only explosive rounds.',
-      stats: [],
+      text: 'Every hit sets off an explosion of {cannon.payload} of the hit within {cannon.radius}, not only explosive rounds.',
+      stats: ['cannon.payload', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.limpet', name: 'Limpet Rounds',
@@ -794,8 +794,8 @@ const GUNNER_MISSILE: PairDef = {
     },
     {
       id: 'gunner+missile.rocket', name: 'Micro-Rockets',
-      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in and explodes for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within 4.',
-      stats: ['gunner+missile.rocketEvery', 'gunner+missile.rocketDamage'],
+      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in (turning to another enemy within {missile.seekReach} if its target dies) and explodes for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within 4.',
+      stats: ['gunner+missile.rocketEvery', 'gunner+missile.rocketDamage', 'missile.seekReach'],
     },
     {
       // Fragments do not split again and do not count as hits for counters.

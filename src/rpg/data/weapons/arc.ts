@@ -434,145 +434,148 @@ export const WEAPON: WeaponDef = {
 
 /* ================================ pairings: arc + <secondary> ================================ */
 
-const HK = 20; // RULES.hybridKeystoneLevel
+// Every pairing tree has the game's shape: three hybrid nodes in row 0, one per Arc path, each needing 4 points
+// in that path and 3 in the secondary tree; the exclusive keystones side by side in row 2, each needing level 20,
+// 10 points in p:arc, 6 in the secondary tree and 4 in the pairing tree. Every pairing reads or changes the
+// secondary tree's shared numbers (cannon.payload, beam.lockTime, gunner.nth, missile.seekReach, railgun.passes ...).
+type ArcOther = 'gunner' | 'cannon' | 'missile' | 'railgun' | 'beam';
+const pairReqs = (other: ArcOther, path: string): NodeDef['requires'] => [{ tree: 'p:arc', path, points: 4 }, { tree: `s:${other}`, points: 3 }];
+const hkReqs = (other: ArcOther): NodeDef['requires'] => [
+  { level: 20 }, { tree: 'p:arc', points: 10 }, { tree: `s:${other}`, points: 6 }, { tree: `x:arc+${other}`, points: 4 },
+]; // level 20 = RULES.hybridKeystoneLevel
 
-// Arc + Cannon, the owner's Cascade Detonation.
-// Chain Lightning: long chains bank the most energy, so the final blast is huge and lands far from the tower.
-// High Voltage: one or two jumps; a small blast, but a stunned final target cannot walk out of it.
-// Tesla Network: blasts land in the middle of the links; Chain Demolition turns every linked enemy into a bomb.
+// Arc + Cannon, the owner's Cascade Detonation. The final explosion is a Cannon mastery explosion: its damage is
+// cannon.payload (raised to 40% by the gateway) plus a share per jump, its radius cannon.radius, its stun
+// cannon.concussion; Volatile and Chain Reaction work on it.
+// Chain Lightning: long chains bank the most energy (Volatile Charge), so the final explosion lands far and hard.
+// High Voltage: one or two jumps; a small explosion, but Stunning Cascade holds the crowd in it.
+// Tesla Network: explosions land in the middle of the links; Wide Cascade covers the linked crowd.
 const ARC_CANNON: PairDef = {
   id: 'arc+cannon', primary: 'arc', secondary: 'cannon',
   name: 'Cascade Detonation',
-  text: 'Each jump of a bolt stores explosive energy. The last enemy of the chain detonates and the blast hits everything around it.',
+  text: 'Each jump of a bolt stores explosive energy. The last enemy of the chain explodes and the explosion hits everything around it.',
   role: 'Crowd clearing that hits hardest at the far end of the chain.',
-  bullets: ['The last enemy of every chain explodes', 'Longer chains, bigger explosions', 'Blasts hit enemies the jumps missed'],
+  bullets: ['The last enemy of every chain explodes', 'Longer chains, bigger explosions', 'Explosions hit enemies the jumps missed'],
   gateway: {
-    text: "The last enemy of each chain detonates: 40% of the hit's damage plus 20% per jump made, in a radius of 1 tile",
+    text: "The last enemy of each chain explodes: 40% of the hit's damage plus 20% per jump made, to every enemy within 4",
+    mods: [{ stat: 'cannon.payload', op: 'add', value: 10 }],
     grants: ['arc+cannon.cascade'],
   },
   stats: [
-    { id: 'arc+cannon.blast', label: 'Final blast', unit: '%', base: 40, conditional: true },
-    { id: 'arc+cannon.perJump', label: 'Blast per jump', unit: '%', base: 20, conditional: true },
-    { id: 'arc+cannon.radius', label: 'Blast radius', digits: 1, base: 4, conditional: true },
-    { id: 'arc+cannon.blastStun', label: 'Blast stun', unit: 's', digits: 1, base: 0, conditional: true },
-    { id: 'arc+cannon.loops', label: 'Restarts per bolt', base: 0, conditional: true },
+    { id: 'arc+cannon.perJump', label: 'Explosion damage per jump', unit: '%', base: 20, min: 0, conditional: true },
+    { id: 'arc+cannon.loops', label: 'Restarts per bolt', base: 0, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     {
       id: 'arc+cannon.cascade', name: 'Cascade Detonation',
-      text: "The last enemy of a chain explodes for {arc+cannon.blast}% of the hit's damage plus {arc+cannon.perJump}% per jump, in radius {arc+cannon.radius}.",
-      stats: ['arc+cannon.blast', 'arc+cannon.perJump', 'arc+cannon.radius'],
-    },
-    {
-      id: 'arc+cannon.stagger', name: 'Concussive blast',
-      text: 'The final blast stuns the enemies it hits for {arc+cannon.blastStun}s.',
-      stats: ['arc+cannon.blastStun'],
+      text: "The last enemy of a chain explodes for {cannon.payload} of the hit's damage plus {arc+cannon.perJump} per jump made, to every enemy within {cannon.radius}.",
+      stats: ['cannon.payload', 'arc+cannon.perJump', 'cannon.radius'],
     },
     {
       id: 'arc+cannon.demolition', name: 'Chain Demolition',
       text: 'Every enemy on the chain explodes as the bolt leaves it, not only the last one.',
-      stats: ['arc+cannon.blast', 'arc+cannon.perJump', 'arc+cannon.radius'],
+      stats: ['cannon.payload', 'arc+cannon.perJump', 'cannon.radius'],
     },
     {
       id: 'arc+cannon.finalCharge', name: 'Final Charge',
-      text: 'Jumps deal little damage and store it all: the final blast carries {arc+cannon.perJump}% per jump.',
-      stats: ['arc+cannon.perJump', 'arc+cannon.radius'],
+      text: 'Jumps deal little damage and store it all: the final explosion carries {arc+cannon.perJump} per jump.',
+      stats: ['arc+cannon.perJump', 'cannon.radius'],
     },
     {
       id: 'arc+cannon.loop', name: 'Detonation Loop',
-      text: 'When the final blast kills an enemy, a new chain starts from it, up to {arc+cannon.loops} times per bolt.',
+      text: 'When the final explosion kills an enemy, a new chain starts from it, up to {arc+cannon.loops} times per bolt.',
       stats: ['arc+cannon.loops'],
     },
   ],
   nodes: [
     {
-      id: 'x:arc+cannon/volatile-charge', kind: 'hybrid', name: 'Volatile Charge', glyph: 'blast', col: 1, row: 0,
+      id: 'x:arc+cannon/volatile-charge', kind: 'hybrid', name: 'Volatile Charge', glyph: 'blast', col: 0.5, row: 0,
       ranks: [
-        { text: 'Blast per jump +10 points', mods: [{ stat: 'arc+cannon.perJump', op: 'add', value: 10 }] },
-        { text: 'Blast per jump +20 points', mods: [{ stat: 'arc+cannon.perJump', op: 'add', value: 20 }] },
+        { text: 'Explosion damage per jump +10 points', mods: [{ stat: 'arc+cannon.perJump', op: 'add', value: 10 }] },
+        { text: 'Explosion damage per jump +20 points', mods: [{ stat: 'arc+cannon.perJump', op: 'add', value: 20 }] },
       ],
-      cost: [2, 2], requires: [{ tree: 'p:arc', path: 'chain', points: 3 }, { tree: 's:cannon', points: 4 }],
+      cost: [2, 2], requires: pairReqs('cannon', 'chain'),
     },
     {
-      id: 'x:arc+cannon/wide-blast', kind: 'hybrid', name: 'Wide Blast', glyph: 'radius', col: 2.5, row: 0,
-      ranks: steps(2, 25, 'Blast radius', 'arc+cannon.radius', 'pct'),
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 6 }, { tree: 's:cannon', points: 5 }],
+      id: 'x:arc+cannon/stunning-cascade', kind: 'hybrid', name: 'Stunning Cascade', glyph: 'stagger', col: 2.5, row: 0,
+      ranks: [{ text: 'Explosions stun the enemies they hit for 0.5 s', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.5 }] }],
+      cost: [3], requires: pairReqs('cannon', 'voltage'), grants: ['cannon.concussion'],
     },
     {
-      id: 'x:arc+cannon/concussive-blast', kind: 'hybrid', name: 'Concussive Blast', glyph: 'stagger', col: 4, row: 0,
-      ranks: [{ text: 'The final blast stuns the enemies it hits for 0.5 s', mods: [{ stat: 'arc+cannon.blastStun', op: 'add', value: 0.5 }] }],
-      cost: [3], requires: [{ tree: 'p:arc', path: 'voltage', points: 4 }, { tree: 's:cannon', points: 4 }],
-      grants: ['arc+cannon.stagger'],
+      id: 'x:arc+cannon/wide-cascade', kind: 'hybrid', name: 'Wide Cascade', glyph: 'radius', col: 4.5, row: 0,
+      ranks: steps(2, 25, 'Explosion radius', 'cannon.radius', 'pct'),
+      cost: [2, 2], requires: pairReqs('cannon', 'network'),
     },
     {
-      id: 'x:arc+cannon/chain-demolition', kind: 'hybridKeystone', name: 'Chain Demolition', glyph: 'blast', col: 1, row: 2,
+      id: 'x:arc+cannon/chain-demolition', kind: 'hybridKeystone', name: 'Chain Demolition', glyph: 'blast', col: 0.5, row: 2,
       ranks: [{
-        text: 'Every enemy on the chain explodes, not only the last. Final blast and blast per jump -50%',
-        mods: [{ stat: 'arc+cannon.blast', op: 'mul', value: 0.5 }, { stat: 'arc+cannon.perJump', op: 'mul', value: 0.5 }],
+        text: 'Every enemy on the chain explodes, not only the last. Explosion damage and damage per jump are halved',
+        mods: [{ stat: 'cannon.payload', op: 'mul', value: 0.5 }, { stat: 'arc+cannon.perJump', op: 'mul', value: 0.5 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+cannon', points: 4 }], exclusive: 'x:arc+cannon/keystone',
+      cost: [5], requires: hkReqs('cannon'), exclusive: 'x:arc+cannon/keystone',
       grants: ['arc+cannon.demolition'],
-      tradeoff: 'Each explosion is half as strong: a carpet of small blasts instead of one big one.',
+      tradeoff: 'Each explosion is half as strong: a carpet of small explosions instead of one big one.',
     },
     {
       id: 'x:arc+cannon/final-charge', kind: 'hybridKeystone', name: 'Final Charge', glyph: 'overload', col: 2.5, row: 2,
       ranks: [{
-        text: 'Blast per jump x3, blast radius +50%. Jump damage x0.3',
+        text: 'Explosion damage per jump x3, explosion radius +50%. Jump damage x0.3',
         mods: [
           { stat: 'arc+cannon.perJump', op: 'mul', value: 3 },
-          { stat: 'arc+cannon.radius', op: 'pct', value: 50 },
+          { stat: 'cannon.radius', op: 'pct', value: 50 },
           { stat: 'arc.chainShare', op: 'mul', value: 0.3 },
         ],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+cannon', points: 4 }], exclusive: 'x:arc+cannon/keystone',
+      cost: [5], requires: hkReqs('cannon'), exclusive: 'x:arc+cannon/keystone',
       grants: ['arc+cannon.finalCharge'],
       tradeoff: 'Jumps barely hurt the enemies they pass: everything rides on the one explosion at the end.',
     },
     {
-      id: 'x:arc+cannon/detonation-loop', kind: 'hybridKeystone', name: 'Detonation Loop', glyph: 'chain', col: 4, row: 2,
+      id: 'x:arc+cannon/detonation-loop', kind: 'hybridKeystone', name: 'Detonation Loop', glyph: 'chain', col: 4.5, row: 2,
       ranks: [{
-        text: 'When the final blast kills, a new chain starts from that enemy, up to 2 times per bolt. Blast radius -30%',
-        mods: [{ stat: 'arc+cannon.loops', op: 'add', value: 2 }, { stat: 'arc+cannon.radius', op: 'mul', value: 0.7 }],
+        text: 'When the final explosion kills, a new chain starts from that enemy, up to 2 times per bolt. Explosion radius -30%',
+        mods: [{ stat: 'arc+cannon.loops', op: 'add', value: 2 }, { stat: 'cannon.radius', op: 'mul', value: 0.7 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+cannon', points: 4 }], exclusive: 'x:arc+cannon/keystone',
+      cost: [5], requires: hkReqs('cannon'), exclusive: 'x:arc+cannon/keystone',
       grants: ['arc+cannon.loop'],
-      tradeoff: 'Smaller blasts; it needs kills to keep going, so it is weak against tough enemies.',
+      tradeoff: 'Smaller explosions; it needs kills to keep going, so it is weak against tough enemies.',
     },
   ],
 };
 
-// Arc + Beam, the owner's Lightning Tether: links that stay after the strike, and (the Beam's focusing) grow
-// stronger the longer they hold.
-// Chain Lightning: many jumps make many tethers at once, spread thin across the crowd.
-// High Voltage: one or two tethers, but on heavy hits: Focal Tether makes it a boss killer.
-// Tesla Network: the natural partner; Focused Links lets its links ramp like tethers.
+// Arc + Beam, the owner's Lightning Tether: links that stay after the strike and grow stronger the longer they
+// hold. The growth is the Beam mastery's Lock: a tether fills Lock in half the mastery's Lock time (it lives only
+// 2 s), and a full Lock adds its bonus scaled by Lock strength, so Quick Lock and Concentrate work on tethers.
+// Chain Lightning: many jumps make many tethers at once; Steady Current keeps the thin web alive.
+// High Voltage: one or two tethers, but on heavy hits: Accumulator and Focal Tether make it a boss killer.
+// Tesla Network: the natural partner; Focused Links lets its links fill Lock like tethers.
 const ARC_BEAM: PairDef = {
   id: 'arc+beam', primary: 'arc', secondary: 'beam',
   name: 'Lightning Tether',
   text: 'After a bolt strikes, the enemies it joined stay tethered by electricity. A tether keeps damaging both ends and grows stronger the longer it holds.',
   role: 'Damage that keeps working between shots, best against dense and slow waves.',
-  bullets: ['Tethers stay between enemies after the strike', 'Tethers grow stronger while they hold', 'Damage keeps flowing between bolts'],
+  bullets: ['Tethers stay between enemies after the strike', 'Tethers fill Lock and grow stronger while they hold', 'Damage keeps flowing between bolts'],
   gateway: {
-    text: "Enemies joined by a jump stay tethered for 2 s. A tether deals 20% of the tower's damage per second to both ends, +25% for every second it holds (at most +100%)",
+    text: "Enemies joined by a jump stay tethered for 2 s. A tether deals 20% of the tower's damage per second to both ends; it fills Lock in 2 s and at full Lock deals +100%",
+    mods: [{ stat: 'beam.lockTime', op: 'mul', value: 0.5 }],
     grants: ['arc+beam.tether'],
   },
   stats: [
-    { id: 'arc+beam.tetherTime', label: 'Tether duration', unit: 's', digits: 1, base: 2, conditional: true },
-    { id: 'arc+beam.tetherDamage', label: 'Tether damage per second', unit: '%', base: 20, conditional: true },
-    { id: 'arc+beam.ramp', label: 'Growth per second', unit: '%', base: 25, conditional: true },
-    { id: 'arc+beam.rampMax', label: 'Most growth', unit: '%', base: 100, conditional: true },
-    { id: 'arc+beam.snap', label: 'Snap damage', unit: '%', base: 0, conditional: true },
+    { id: 'arc+beam.tetherTime', label: 'Tether duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'arc+beam.tetherDamage', label: 'Tether damage per second', unit: '%', base: 20, min: 0, conditional: true },
+    { id: 'arc+beam.lockDamage', label: 'Tether bonus at full Lock', unit: '%', base: 100, min: 0, conditional: true },
+    { id: 'arc+beam.snap', label: 'Snap damage', unit: '%', base: 0, min: 0, conditional: true },
   ],
   mechanics: [
     {
       id: 'arc+beam.tether', name: 'Lightning Tether',
-      text: "Enemies joined by a jump stay tethered for {arc+beam.tetherTime}s. A tether deals {arc+beam.tetherDamage}% of the tower's damage per second to both ends, growing {arc+beam.ramp}% per second up to +{arc+beam.rampMax}%.",
-      stats: ['arc+beam.tetherTime', 'arc+beam.tetherDamage', 'arc+beam.ramp', 'arc+beam.rampMax'],
+      text: "Enemies joined by a jump stay tethered for {arc+beam.tetherTime}. A tether deals {arc+beam.tetherDamage} of the tower's damage per second to both ends; it fills Lock over {beam.lockTime} and at full Lock deals +{arc+beam.lockDamage} more, scaled by Lock strength ({beam.lockPower}).",
+      stats: ['arc+beam.tetherTime', 'arc+beam.tetherDamage', 'arc+beam.lockDamage', 'beam.lockTime', 'beam.lockPower'],
     },
     {
       id: 'arc+beam.focusedLinks', name: 'Focused Links',
-      text: 'Static links grow stronger the longer they hold, as tethers do.',
-      stats: ['arc+beam.ramp', 'arc+beam.rampMax'],
+      text: 'Static links fill Lock as tethers do (over {beam.lockTime}) and gain the same bonus at full Lock.',
+      stats: ['arc+beam.lockDamage', 'beam.lockTime'],
     },
     {
       id: 'arc+beam.web', name: 'Tether Web',
@@ -581,113 +584,105 @@ const ARC_BEAM: PairDef = {
     },
     {
       id: 'arc+beam.focal', name: 'Focal Tether',
-      text: "Every tether pours its damage into the bolt's first target instead of its two ends.",
-      stats: ['arc+beam.tetherDamage', 'arc+beam.rampMax'],
+      text: "Every tether pours its damage into the bolt's first target instead of its two ends, full-Lock bonus ({beam.lockPower} strength) included.",
+      stats: ['arc+beam.tetherDamage', 'arc+beam.lockDamage', 'beam.lockPower'],
     },
     {
       id: 'arc+beam.snapLine', name: 'Snap Line',
-      text: 'A tether at full strength snaps: {arc+beam.snap}% of the tower\'s damage to both ends at once, and both are stunned for 0.5 s.',
-      stats: ['arc+beam.snap'],
+      text: 'A tether at full Lock (after {beam.lockTime}) snaps: {arc+beam.snap} of the tower\'s damage to both ends at once, and both are stunned for 0.5 s.',
+      stats: ['arc+beam.snap', 'beam.lockTime'],
     },
   ],
   nodes: [
     {
-      id: 'x:arc+beam/steady-current', kind: 'hybrid', name: 'Steady Current', glyph: 'duration', col: 1, row: 0,
+      id: 'x:arc+beam/steady-current', kind: 'hybrid', name: 'Steady Current', glyph: 'duration', col: 0.5, row: 0,
       ranks: steps(2, 1, 'Tether duration', 'arc+beam.tetherTime', 'add', ' s'),
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 4 }, { tree: 's:beam', points: 3 }],
+      cost: [2, 2], requires: pairReqs('beam', 'chain'),
     },
     {
       id: 'x:arc+beam/accumulator', kind: 'hybrid', name: 'Accumulator', glyph: 'focus', col: 2.5, row: 0,
       ranks: [1, 2].map((r) => ({
-        text: `Growth per second +${15 * r} points, most growth +${50 * r} points`,
-        mods: [{ stat: 'arc+beam.ramp', op: 'add' as const, value: 15 * r }, { stat: 'arc+beam.rampMax', op: 'add' as const, value: 50 * r }],
+        text: `Time to full Lock -${15 * r}%, tether bonus at full Lock +${50 * r} points`,
+        mods: [{ stat: 'beam.lockTime', op: 'pct' as const, value: -15 * r }, { stat: 'arc+beam.lockDamage', op: 'add' as const, value: 50 * r }],
       })),
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 4 }, { tree: 's:beam', points: 5 }],
+      cost: [2, 2], requires: pairReqs('beam', 'voltage'),
     },
     {
-      id: 'x:arc+beam/focused-links', kind: 'hybrid', name: 'Focused Links', glyph: 'lock', col: 4, row: 0,
-      ranks: [{ text: 'Static links grow stronger the longer they hold, as tethers do' }],
-      cost: [3], requires: [{ tree: 'p:arc', path: 'network', points: 4 }, { tree: 's:beam', points: 4 }],
+      id: 'x:arc+beam/focused-links', kind: 'hybrid', name: 'Focused Links', glyph: 'lock', col: 4.5, row: 0,
+      ranks: [{ text: 'Static links fill Lock as tethers do and gain the same bonus at full Lock' }],
+      cost: [3], requires: pairReqs('beam', 'network'),
       grants: ['arc+beam.focusedLinks'],
     },
     {
-      id: 'x:arc+beam/tether-web', kind: 'hybridKeystone', name: 'Tether Web', glyph: 'chain', col: 1, row: 2,
+      id: 'x:arc+beam/tether-web', kind: 'hybridKeystone', name: 'Tether Web', glyph: 'chain', col: 0.5, row: 2,
       ranks: [{
         text: 'Tethers last while both ends are in range; tether damage +10 points. Fire rate -30%',
         mods: [{ stat: 'arc+beam.tetherDamage', op: 'add', value: 10 }, { stat: 'rate', op: 'mul', value: 0.7 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+beam', points: 4 }], exclusive: 'x:arc+beam/keystone',
+      cost: [5], requires: hkReqs('beam'), exclusive: 'x:arc+beam/keystone',
       grants: ['arc+beam.web'],
       tradeoff: 'Fewer bolts: new enemies join the web slowly, and fast ones run out of range.',
     },
     {
       id: 'x:arc+beam/focal-tether', kind: 'hybridKeystone', name: 'Focal Tether', glyph: 'focus', col: 2.5, row: 2,
       ranks: [{
-        text: "All tethers pour their damage into the bolt's first target; most growth +100 points. Tethers no longer hurt their other ends",
-        mods: [{ stat: 'arc+beam.rampMax', op: 'add', value: 100 }],
+        text: "All tethers pour their damage into the bolt's first target; tether bonus at full Lock +100 points. Tethers no longer hurt their other ends",
+        mods: [{ stat: 'arc+beam.lockDamage', op: 'add', value: 100 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+beam', points: 4 }], exclusive: 'x:arc+beam/keystone',
+      cost: [5], requires: hkReqs('beam'), exclusive: 'x:arc+beam/keystone',
       grants: ['arc+beam.focal'],
       tradeoff: 'The crowd is no longer hurt by tethers: all their damage goes to one enemy.',
     },
     {
-      id: 'x:arc+beam/snap-line', kind: 'hybridKeystone', name: 'Snap Line', glyph: 'shock', col: 4, row: 2,
+      id: 'x:arc+beam/snap-line', kind: 'hybridKeystone', name: 'Snap Line', glyph: 'shock', col: 4.5, row: 2,
       ranks: [{
-        text: "A tether at full strength snaps for 250% of the tower's damage to both ends and stuns them 0.5 s. Tether duration -50%",
+        text: "A tether at full Lock snaps for 250% of the tower's damage to both ends and stuns them for 0.5 s. Tether duration -50%",
         mods: [{ stat: 'arc+beam.snap', op: 'add', value: 250 }, { stat: 'arc+beam.tetherTime', op: 'mul', value: 0.5 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+beam', points: 4 }], exclusive: 'x:arc+beam/keystone',
+      cost: [5], requires: hkReqs('beam'), exclusive: 'x:arc+beam/keystone',
       grants: ['arc+beam.snapLine'],
-      tradeoff: 'Tethers last half as long, so only fast growth reaches the snap.',
+      tradeoff: 'Tethers last half as long, so only a fast Lock reaches the snap.',
     },
   ],
 };
 
-// Arc + Gunner: the Gunner's repetition turns the bolt into a rapid volley, and repeated strikes on one enemy
-// make the chains from it stronger.
-// Chain Lightning: many small bolts each start a long chain; Scatter Volley spreads them over the crowd.
-// High Voltage: the volley gives back the fire rate High Voltage takes; Hammer Bolt fits its heavy hits.
-// Tesla Network: many bolts refresh links often; Storm Gatling keeps the network fed.
+// Arc + Gunner: the Gunner's repetition turns the bolt into a rapid volley. Every bolt counts for the Gunner
+// mastery's hit counter (gunner.nth, gunner.countPower): Spark Spray and Hammer Bolt fire on that count; Storm
+// Gatling is the mastery's wind-up (gunner.windUp).
+// Chain Lightning: many small bolts each start a long chain; Spark Spray forks them over the crowd.
+// High Voltage: the volley gives back the fire rate High Voltage takes; Rolling Thunder and Hammer Bolt fit its heavy hits.
+// Tesla Network: many bolts refresh links often; Held Charge keeps the build-up through switches.
 const ARC_GUNNER: PairDef = {
   id: 'arc+gunner', primary: 'arc', secondary: 'gunner',
   name: 'Storm Volley',
   text: 'The Arc fires its bolts in rapid volleys of smaller bolts. Every bolt in a row on the same enemy makes the jumps from it stronger.',
   role: 'Steady pressure on the lead enemy, with chains that grow while it holds its aim.',
-  bullets: ['Twice the bolts at a little over half the damage', 'Bolts on the same enemy build up jump damage', 'Switching target loses the build-up'],
+  bullets: ['Twice the bolts at a little over half the damage', 'Bolts on the same enemy build up jump damage', 'Every bolt counts for the hit counter'],
   gateway: {
-    text: 'Fire rate x2, damage x0.55. Each bolt on the same enemy as the last adds +4 points of jump damage, up to 5 times; lost on a new target',
+    text: 'Fire rate x2, damage x0.55. Each bolt on the same enemy as the last adds +4 points of jump damage, up to 5 times; lost on a new target. Every bolt counts as a hit',
     mods: [{ stat: 'rate', op: 'mul', value: 2 }, { stat: 'damage', op: 'mul', value: 0.55 }],
     grants: ['arc+gunner.volley'],
   },
   stats: [
-    { id: 'arc+gunner.stackShare', label: 'Jump damage per stack', unit: '%', base: 4, conditional: true },
-    { id: 'arc+gunner.stackMax', label: 'Most stacks', base: 5, conditional: true },
-    { id: 'arc+gunner.stackHold', label: 'Stacks kept after switching', unit: 's', digits: 1, base: 0, conditional: true },
-    { id: 'arc+gunner.sprayEvery', label: 'Spray: every Nth bolt', base: 0, lowerIsBetter: true, conditional: true },
-    // Spin-up: with Gunner rate nodes on top, fire rate can reach about 20/s; keep the cap of 40/s in the model.
-    { id: 'arc+gunner.spinMax', label: 'Spin-up at most', unit: '%', base: 0, conditional: true },
-    { id: 'arc+gunner.hammerEvery', label: 'Hammer: every Nth bolt', base: 0, lowerIsBetter: true, conditional: true },
+    { id: 'arc+gunner.stackShare', label: 'Jump damage per stack', unit: '%', base: 4, min: 0, conditional: true },
+    { id: 'arc+gunner.stackMax', label: 'Most stacks', base: 5, integer: true, min: 0, conditional: true },
+    { id: 'arc+gunner.stackHold', label: 'Stacks kept after switching', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
   ],
   mechanics: [
     {
       id: 'arc+gunner.volley', name: 'Storm Volley',
-      text: 'Each bolt on the same enemy as the last adds +{arc+gunner.stackShare} points of jump damage, up to {arc+gunner.stackMax} times. Stacks are lost on a new target after {arc+gunner.stackHold}s.',
-      stats: ['arc+gunner.stackShare', 'arc+gunner.stackMax', 'arc+gunner.stackHold'],
+      text: 'Each bolt on the same enemy as the last adds +{arc+gunner.stackShare} points of jump damage, up to {arc+gunner.stackMax} times; stacks are kept {arc+gunner.stackHold} after a switch. Every bolt counts as a hit for the Gunner mastery (every {gunner.nth} hits).',
+      stats: ['arc+gunner.stackShare', 'arc+gunner.stackMax', 'arc+gunner.stackHold', 'gunner.nth'],
     },
     {
       id: 'arc+gunner.spray', name: 'Spark Spray',
-      text: 'Every {arc+gunner.sprayEvery}th bolt forks at every jump.',
-      stats: ['arc+gunner.sprayEvery'],
-    },
-    {
-      id: 'arc+gunner.spin', name: 'Storm Gatling',
-      text: 'While it keeps firing, fire rate climbs to +{arc+gunner.spinMax}% over 3 s; it falls back when the tower has no target.',
-      stats: ['arc+gunner.spinMax'],
+      text: 'Every {gunner.nth}th bolt forks at every jump.',
+      stats: ['gunner.nth'],
     },
     {
       id: 'arc+gunner.hammer', name: 'Hammer Bolt',
-      text: 'Every {arc+gunner.hammerEvery}th bolt is a hammer: x4 damage and 2 more jumps.',
-      stats: ['arc+gunner.hammerEvery'],
+      text: 'Every {gunner.nth}th bolt is a hammer: x4 damage, scaled by the repeat damage ({gunner.countPower}), and 2 more jumps.',
+      stats: ['gunner.nth', 'gunner.countPower'],
     },
     {
       id: 'arc+gunner.scatter', name: 'Scatter Volley',
@@ -697,62 +692,63 @@ const ARC_GUNNER: PairDef = {
   ],
   nodes: [
     {
-      id: 'x:arc+gunner/rolling-thunder', kind: 'hybrid', name: 'Rolling Thunder', glyph: 'multi', col: 1, row: 0,
+      id: 'x:arc+gunner/spark-spray', kind: 'hybrid', name: 'Spark Spray', glyph: 'split', col: 0.5, row: 0,
+      ranks: [{ text: 'Every 8th bolt (the hit counter) forks at every jump' }],
+      cost: [3], requires: pairReqs('gunner', 'chain'),
+      grants: ['arc+gunner.spray'],
+    },
+    {
+      id: 'x:arc+gunner/rolling-thunder', kind: 'hybrid', name: 'Rolling Thunder', glyph: 'multi', col: 2.5, row: 0,
       ranks: [1, 2].map((r) => ({
         text: `Jump damage per stack +${2 * r} points, most stacks +${2 * r}`,
         mods: [{ stat: 'arc+gunner.stackShare', op: 'add' as const, value: 2 * r }, { stat: 'arc+gunner.stackMax', op: 'add' as const, value: 2 * r }],
       })),
-      cost: [2, 2], requires: [{ tree: 'p:arc', path: 'chain', points: 3 }, { tree: 's:gunner', points: 4 }],
+      cost: [2, 2], requires: pairReqs('gunner', 'voltage'),
     },
     {
-      id: 'x:arc+gunner/held-charge', kind: 'hybrid', name: 'Held Charge', glyph: 'duration', col: 2.5, row: 0,
+      id: 'x:arc+gunner/held-charge', kind: 'hybrid', name: 'Held Charge', glyph: 'duration', col: 4.5, row: 0,
       ranks: steps(2, 1, 'Stacks kept after switching target', 'arc+gunner.stackHold', 'add', ' s'),
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 4 }, { tree: 's:gunner', points: 3 }],
+      cost: [2, 2], requires: pairReqs('gunner', 'network'),
     },
     {
-      id: 'x:arc+gunner/spark-spray', kind: 'hybrid', name: 'Spark Spray', glyph: 'split', col: 4, row: 0,
-      ranks: [{ text: 'Every 8th bolt forks at every jump', mods: [{ stat: 'arc+gunner.sprayEvery', op: 'add', value: 8 }] }],
-      cost: [3], requires: [{ tree: 'p:arc', points: 6 }, { tree: 's:gunner', points: 5 }],
-      grants: ['arc+gunner.spray'],
-    },
-    {
-      id: 'x:arc+gunner/storm-gatling', kind: 'hybridKeystone', name: 'Storm Gatling', glyph: 'spin', col: 1, row: 2,
+      id: 'x:arc+gunner/storm-gatling', kind: 'hybridKeystone', name: 'Storm Gatling', glyph: 'spin', col: 0.5, row: 2,
       ranks: [{
-        text: 'Fire rate climbs to +60% over 3 s of firing. Jump damage -15 points',
-        mods: [{ stat: 'arc+gunner.spinMax', op: 'add', value: 60 }, { stat: 'arc.chainShare', op: 'add', value: -15 }],
+        text: 'Wind-up: while it keeps firing, fire rate climbs over 4 s to +60%. Jump damage -15 points',
+        mods: [{ stat: 'gunner.windUp', op: 'add', value: 35 }, { stat: 'arc.chainShare', op: 'add', value: -15 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+gunner', points: 4 }], exclusive: 'x:arc+gunner/keystone',
-      grants: ['arc+gunner.spin'],
-      tradeoff: 'Each jump is weaker, and the speed is lost whenever the tower has nothing to shoot.',
+      cost: [5], requires: hkReqs('gunner'), exclusive: 'x:arc+gunner/keystone',
+      grants: ['gunner.windUp'],
+      tradeoff: 'Each jump is weaker, and the speed is lost whenever the tower pauses.',
     },
     {
       id: 'x:arc+gunner/hammer-bolt', kind: 'hybridKeystone', name: 'Hammer Bolt', glyph: 'overload', col: 2.5, row: 2,
       ranks: [{
-        text: 'Every 6th bolt is a hammer: x4 damage and 2 more jumps. Fire rate -20%',
-        mods: [{ stat: 'arc+gunner.hammerEvery', op: 'add', value: 6 }, { stat: 'rate', op: 'mul', value: 0.8 }],
+        text: 'Every 6th bolt (hit counter -2) is a hammer: x4 damage and 2 more jumps. Fire rate -20%',
+        mods: [{ stat: 'gunner.nth', op: 'add', value: -2 }, { stat: 'rate', op: 'mul', value: 0.8 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+gunner', points: 4 }], exclusive: 'x:arc+gunner/keystone',
+      cost: [5], requires: hkReqs('gunner'), exclusive: 'x:arc+gunner/keystone',
       grants: ['arc+gunner.hammer'],
       tradeoff: 'Fewer bolts per second; the damage comes in heavy beats.',
     },
     {
-      id: 'x:arc+gunner/scatter-volley', kind: 'hybridKeystone', name: 'Scatter Volley', glyph: 'target', col: 4, row: 2,
+      id: 'x:arc+gunner/scatter-volley', kind: 'hybridKeystone', name: 'Scatter Volley', glyph: 'target', col: 4.5, row: 2,
       ranks: [{
         text: 'Bolts in a row start at different enemies; stacks count every bolt. Damage -15%',
         mods: [{ stat: 'damage', op: 'mul', value: 0.85 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+gunner', points: 4 }], exclusive: 'x:arc+gunner/keystone',
+      cost: [5], requires: hkReqs('gunner'), exclusive: 'x:arc+gunner/keystone',
       grants: ['arc+gunner.scatter'],
       tradeoff: 'No focus: the lead enemy no longer takes every bolt, and each bolt hits 15% softer.',
     },
   ],
 };
 
-// Arc + Missile: the Missile's pursuit frees the chain from its short reach: jumps that find nothing nearby
-// fly on as homing sparks.
-// Chain Lightning: many jumps on a thin wave become many sparks; Hunter Swarm suits it best.
-// High Voltage: few, heavy jumps; Pursuit Lock sends the leftovers back into the one tough target.
-// Tesla Network: sparks reach far enemies and link them into the network across the whole range.
+// Arc + Missile: the Missile's pursuit frees the chain from its short reach: jumps that find nothing nearby fly
+// on as homing sparks. Their reach is the Missile mastery's re-target reach (missile.seekReach, doubled by the
+// gateway) and their damage its fly-on damage (missile.carryDamage), so Long Pursuit and the Pursuit path work.
+// Chain Lightning: many jumps on a thin wave become many sparks; Warhead Sparks and Hunter Swarm suit it best.
+// High Voltage: few, heavy jumps; Target Priority and Pursuit Lock send them into the one tough target.
+// Tesla Network: sparks reach far enemies and link them into the network; Far Sparks widens that reach.
 const ARC_MISSILE: PairDef = {
   id: 'arc+missile', primary: 'arc', secondary: 'missile',
   name: 'Seeker Sparks',
@@ -760,20 +756,19 @@ const ARC_MISSILE: PairDef = {
   role: 'Chains that still pay off on thin, spread-out waves.',
   bullets: ['Unused jumps become homing sparks', 'Sparks hunt enemies far from the chain', 'Good against spread-out waves'],
   gateway: {
-    text: 'When no enemy is within jump range, the remaining jumps fly on as homing sparks that reach up to 4 tiles, each with 60% of a jump\'s damage',
+    text: "When no enemy is within jump range, the remaining jumps fly on as homing sparks that reach up to 16, each with 60% of a jump's damage",
+    mods: [{ stat: 'missile.seekReach', op: 'mul', value: 2 }],
     grants: ['arc+missile.seek'],
   },
   stats: [
-    { id: 'arc+missile.seekRange', label: 'Spark reach', digits: 1, base: 16, conditional: true },
-    { id: 'arc+missile.sparkShare', label: 'Spark damage', unit: '%', base: 60, conditional: true },
-    { id: 'arc+missile.sparkBlast', label: 'Spark blast', unit: '%', base: 0, conditional: true },
-    { id: 'arc+missile.swarm', label: 'Sparks per bolt', base: 0, conditional: true },
+    { id: 'arc+missile.sparkBlast', label: 'Spark explosion', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'arc+missile.swarm', label: 'Sparks per bolt', base: 0, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     {
       id: 'arc+missile.seek', name: 'Seeker Sparks',
-      text: "Jumps that find no enemy within jump range become homing sparks that reach {arc+missile.seekRange}, each with {arc+missile.sparkShare}% of a jump's damage.",
-      stats: ['arc+missile.seekRange', 'arc+missile.sparkShare'],
+      text: "Jumps that find no enemy within jump range become homing sparks that reach {missile.seekReach}, each with {missile.carryDamage} of a jump's damage.",
+      stats: ['missile.seekReach', 'missile.carryDamage'],
     },
     {
       id: 'arc+missile.priority', name: 'Target Priority',
@@ -782,18 +777,18 @@ const ARC_MISSILE: PairDef = {
     },
     {
       id: 'arc+missile.warhead', name: 'Warhead Sparks',
-      text: 'A spark bursts where it lands: {arc+missile.sparkBlast}% of its damage to enemies within half a tile.',
+      text: 'A spark explodes where it lands: {arc+missile.sparkBlast} of its damage to enemies within 2.',
       stats: ['arc+missile.sparkBlast'],
     },
     {
       id: 'arc+missile.hunterSwarm', name: 'Hunter Swarm',
-      text: 'Every bolt also launches {arc+missile.swarm} homing sparks at other enemies in range; each starts its own chain of 1 jump.',
-      stats: ['arc+missile.swarm', 'arc+missile.sparkShare'],
+      text: 'Every bolt also launches {arc+missile.swarm} homing sparks at other enemies within {missile.seekReach}, each with {missile.carryDamage} of the hit; each starts its own chain of 1 jump.',
+      stats: ['arc+missile.swarm', 'missile.seekReach', 'missile.carryDamage'],
     },
     {
       id: 'arc+missile.relentless', name: 'Relentless Bolt',
-      text: 'The chain ignores jump range: every jump hunts the nearest enemy not yet hit, anywhere within the spark reach.',
-      stats: ['arc+missile.seekRange'],
+      text: 'The chain ignores jump range: every jump hunts the nearest enemy not yet hit, anywhere within {missile.seekReach}.',
+      stats: ['missile.seekReach'],
     },
     {
       id: 'arc+missile.lock', name: 'Pursuit Lock',
@@ -803,98 +798,91 @@ const ARC_MISSILE: PairDef = {
   ],
   nodes: [
     {
-      id: 'x:arc+missile/long-pursuit', kind: 'hybrid', name: 'Long Pursuit', glyph: 'homing', col: 1, row: 0,
-      ranks: steps(2, 25, 'Spark reach', 'arc+missile.seekRange', 'pct'),
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 4 }, { tree: 's:missile', points: 3 }],
+      id: 'x:arc+missile/warhead-sparks', kind: 'hybrid', name: 'Warhead Sparks', glyph: 'blast', col: 0.5, row: 0,
+      ranks: [
+        { text: 'Sparks explode on landing for 40% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 40 }] },
+        { text: 'Sparks explode on landing for 80% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 80 }] },
+      ],
+      cost: [3, 3], requires: pairReqs('missile', 'chain'),
+      grants: ['arc+missile.warhead'],
     },
     {
       id: 'x:arc+missile/target-priority', kind: 'hybrid', name: 'Target Priority', glyph: 'target', col: 2.5, row: 0,
       ranks: [{ text: 'Jumps and sparks pick the enemy with the most health in reach' }],
-      cost: [2], requires: [{ tree: 'p:arc', points: 4 }, { tree: 's:missile', points: 4 }],
+      cost: [2], requires: pairReqs('missile', 'voltage'),
       grants: ['arc+missile.priority'],
     },
     {
-      id: 'x:arc+missile/warhead-sparks', kind: 'hybrid', name: 'Warhead Sparks', glyph: 'blast', col: 4, row: 0,
-      ranks: [
-        { text: 'Sparks burst on landing for 40% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 40 }] },
-        { text: 'Sparks burst on landing for 80% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 80 }] },
-      ],
-      cost: [3, 3], requires: [{ tree: 'p:arc', path: 'chain', points: 4 }, { tree: 's:missile', points: 5 }],
-      grants: ['arc+missile.warhead'],
+      id: 'x:arc+missile/far-sparks', kind: 'hybrid', name: 'Far Sparks', glyph: 'homing', col: 4.5, row: 0,
+      ranks: steps(2, 25, 'Re-target reach (spark reach)', 'missile.seekReach', 'pct'),
+      cost: [2, 2], requires: pairReqs('missile', 'network'),
     },
     {
-      id: 'x:arc+missile/hunter-swarm', kind: 'hybridKeystone', name: 'Hunter Swarm', glyph: 'multi', col: 1, row: 2,
+      id: 'x:arc+missile/hunter-swarm', kind: 'hybridKeystone', name: 'Hunter Swarm', glyph: 'multi', col: 0.5, row: 2,
       ranks: [{
         text: 'Every bolt also launches 3 homing sparks at other enemies, each starting a chain of 1 jump. Damage -35%',
         mods: [{ stat: 'arc+missile.swarm', op: 'add', value: 3 }, { stat: 'damage', op: 'mul', value: 0.65 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+missile', points: 4 }], exclusive: 'x:arc+missile/keystone',
+      cost: [5], requires: hkReqs('missile'), exclusive: 'x:arc+missile/keystone',
       grants: ['arc+missile.hunterSwarm'],
       tradeoff: 'The main bolt is a third weaker: power spread across the board instead of on the lead enemy.',
     },
     {
       id: 'x:arc+missile/relentless-bolt', kind: 'hybridKeystone', name: 'Relentless Bolt', glyph: 'homing', col: 2.5, row: 2,
       ranks: [{
-        text: 'Every jump hunts the nearest new enemy anywhere within spark reach; spark reach +25%. Fire rate -25%',
-        mods: [{ stat: 'arc+missile.seekRange', op: 'pct', value: 25 }, { stat: 'rate', op: 'mul', value: 0.75 }],
+        text: 'Every jump hunts the nearest new enemy anywhere within spark reach; re-target reach +25%. Fire rate -25%',
+        mods: [{ stat: 'missile.seekReach', op: 'pct', value: 25 }, { stat: 'rate', op: 'mul', value: 0.75 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+missile', points: 4 }], exclusive: 'x:arc+missile/keystone',
+      cost: [5], requires: hkReqs('missile'), exclusive: 'x:arc+missile/keystone',
       grants: ['arc+missile.relentless'],
       tradeoff: 'A quarter fewer bolts; each one travels far but slowly from enemy to enemy.',
     },
     {
-      id: 'x:arc+missile/pursuit-lock', kind: 'hybridKeystone', name: 'Pursuit Lock', glyph: 'lock', col: 4, row: 2,
+      id: 'x:arc+missile/pursuit-lock', kind: 'hybridKeystone', name: 'Pursuit Lock', glyph: 'lock', col: 4.5, row: 2,
       ranks: [{
         text: "Leftover jumps turn back into the bolt's first target at full jump damage. Jump damage -20 points",
         mods: [{ stat: 'arc.chainShare', op: 'add', value: -20 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+missile', points: 4 }], exclusive: 'x:arc+missile/keystone',
+      cost: [5], requires: hkReqs('missile'), exclusive: 'x:arc+missile/keystone',
       grants: ['arc+missile.lock'],
       tradeoff: 'Every jump is weaker; it pays off only when the first target is alone or very tough.',
     },
   ],
 };
 
-// Arc + Railgun: the Railgun's penetration makes each jump a straight lance that strikes every enemy between
-// its two ends.
-// Chain Lightning: long jumps through a packed lane hit many enemies twice; Lance Chain multiplies that.
-// High Voltage: one heavy jump, but Breach Bolt drives the first hit through the whole line first.
-// Tesla Network: links lie along the lances, so enemies walking the lane cross them.
+// Arc + Railgun: the Railgun's piercing makes each jump a straight lance that strikes every enemy between its two
+// ends. The lance pierces like the Railgun mastery says: up to railgun.passes enemies (2 from the gateway), losing
+// railgun.passLoss each; Breaching Current is the mastery's Exit Wound (railgun.exposed).
+// Chain Lightning: long jumps through a packed lane hit many enemies twice; Focused Lance and Lance Chain multiply that.
+// High Voltage: one heavy jump, but Overshoot and Breach Bolt drive the first hit through the whole line first.
+// Tesla Network: links lie along the lances; Breaching Current weakens everything walking into them.
 const ARC_RAILGUN: PairDef = {
   id: 'arc+railgun', primary: 'arc', secondary: 'railgun',
   name: 'Lancing Arc',
-  text: 'Each jump becomes a straight lance of lightning. It strikes every enemy on the line between its two ends, not only the one it jumps to.',
+  text: 'Each jump becomes a straight lance of lightning. It pierces the enemies on the line between its two ends, not only the one it jumps to.',
   role: 'Chains that rake a packed lane, hitting enemies between the jumps.',
-  bullets: ['Jumps strike everything on their line', 'Best on narrow, crowded lanes', 'Lances weaken the armour of what they cross'],
+  bullets: ['Jumps pierce the enemies on their line', 'Best on narrow, crowded lanes', 'Lances weaken what they pierce'],
   gateway: {
-    text: "Every jump also strikes each enemy on the line between its two ends, with 40% of the jump's damage",
+    text: "Every jump also pierces up to 2 enemies on the line between its two ends, each taking 40% of the jump's damage (60% lost)",
+    mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }, { stat: 'railgun.passLoss', op: 'add', value: 30 }],
     grants: ['arc+railgun.lance'],
   },
-  stats: [
-    { id: 'arc+railgun.lineShare', label: 'Line damage', unit: '%', base: 40, conditional: true },
-    { id: 'arc+railgun.overpen', label: 'Bolt pierces on', digits: 1, base: 0, conditional: true },
-    { id: 'arc+railgun.breach', label: 'Breached: damage taken', unit: '%', base: 0, conditional: true },
-  ],
+  stats: [],
   mechanics: [
     {
       id: 'arc+railgun.lance', name: 'Lancing Arc',
-      text: "Every jump strikes each enemy on its line with {arc+railgun.lineShare}% of the jump's damage.",
-      stats: ['arc+railgun.lineShare'],
+      text: "Every jump pierces up to {railgun.passes} enemies on its line, each taking the jump's damage less {railgun.passLoss}.",
+      stats: ['railgun.passes', 'railgun.passLoss'],
     },
     {
-      id: 'arc+railgun.overpenetration', name: 'Overpenetration',
-      text: "The bolt goes on past its first target for {arc+railgun.overpen}, striking each enemy on that line with the hit's full damage.",
-      stats: ['arc+railgun.overpen'],
-    },
-    {
-      id: 'arc+railgun.breaching', name: 'Breaching Current',
-      text: 'Enemies struck by a lance take +{arc+railgun.breach}% damage from this tower for 3 s.',
-      stats: ['arc+railgun.breach'],
+      id: 'arc+railgun.overshoot', name: 'Overshoot',
+      text: "The bolt pierces its first target and up to {railgun.passes} more enemies on that line, losing {railgun.passLoss} per enemy, before the chain starts.",
+      stats: ['railgun.passes', 'railgun.passLoss'],
     },
     {
       id: 'arc+railgun.lanceChain', name: 'Lance Chain',
-      text: 'Jumps reach twice as far, and lances strike with {arc+railgun.lineShare}% of the jump.',
-      stats: ['arc+railgun.lineShare', 'arc.chainRange'],
+      text: 'Jumps reach twice as far, and lances lose no damage.',
+      stats: ['arc.chainRange', 'railgun.passLoss'],
     },
     {
       id: 'arc+railgun.breachBolt', name: 'Breach Bolt',
@@ -904,36 +892,39 @@ const ARC_RAILGUN: PairDef = {
   ],
   nodes: [
     {
-      id: 'x:arc+railgun/focused-lance', kind: 'hybrid', name: 'Focused Lance', glyph: 'pierce', col: 1, row: 0,
-      ranks: steps(2, 15, 'Line damage', 'arc+railgun.lineShare', 'add', ' points'),
-      cost: [2, 2], requires: [{ tree: 'p:arc', path: 'chain', points: 3 }, { tree: 's:railgun', points: 4 }],
-    },
-    {
-      id: 'x:arc+railgun/overpenetration', kind: 'hybrid', name: 'Overpenetration', glyph: 'speed', col: 2.5, row: 0,
-      ranks: [{ text: 'The bolt goes on 1 tile past its first target at full damage', mods: [{ stat: 'arc+railgun.overpen', op: 'add', value: 4 }] }],
-      cost: [3], requires: [{ tree: 'p:arc', path: 'voltage', points: 3 }, { tree: 's:railgun', points: 4 }],
-      grants: ['arc+railgun.overpenetration'],
-    },
-    {
-      id: 'x:arc+railgun/breaching-current', kind: 'hybrid', name: 'Breaching Current', glyph: 'armor', col: 4, row: 0,
+      id: 'x:arc+railgun/focused-lance', kind: 'hybrid', name: 'Focused Lance', glyph: 'pierce', col: 0.5, row: 0,
       ranks: [
-        { text: 'Enemies a lance strikes take +8% damage from this tower for 3 s', mods: [{ stat: 'arc+railgun.breach', op: 'add', value: 8 }] },
-        { text: 'Enemies a lance strikes take +16% damage from this tower for 3 s', mods: [{ stat: 'arc+railgun.breach', op: 'add', value: 16 }] },
+        { text: 'Lances lose 15 points less damage per enemy', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -15 }] },
+        { text: 'Lances lose 30 points less damage per enemy', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -30 }] },
       ],
-      cost: [2, 2], requires: [{ tree: 'p:arc', points: 6 }, { tree: 's:railgun', points: 5 }],
-      grants: ['arc+railgun.breaching'],
+      cost: [2, 2], requires: pairReqs('railgun', 'chain'),
+    },
+    {
+      id: 'x:arc+railgun/overshoot', kind: 'hybrid', name: 'Overshoot', glyph: 'speed', col: 2.5, row: 0,
+      ranks: [{ text: 'The bolt pierces its first target and the enemies behind it on that line before the chain starts' }],
+      cost: [3], requires: pairReqs('railgun', 'voltage'),
+      grants: ['arc+railgun.overshoot'],
+    },
+    {
+      id: 'x:arc+railgun/breaching-current', kind: 'hybrid', name: 'Breaching Current', glyph: 'armor', col: 4.5, row: 0,
+      ranks: [
+        { text: 'Enemies an attack pierces take 8% more damage from this tower for 2 s', mods: [{ stat: 'railgun.exposed', op: 'add', value: 8 }] },
+        { text: 'Enemies an attack pierces take 16% more damage from this tower for 2 s', mods: [{ stat: 'railgun.exposed', op: 'add', value: 16 }] },
+      ],
+      cost: [2, 2], requires: pairReqs('railgun', 'network'),
+      grants: ['railgun.exitWound'],
     },
     {
       id: 'x:arc+railgun/lance-chain', kind: 'hybridKeystone', name: 'Lance Chain', glyph: 'chain', col: 1.5, row: 2,
       ranks: [{
-        text: 'Jump range x2, line damage +60 points. Jumps -1',
+        text: 'Jump range x2 and lances lose no damage. Jumps -1',
         mods: [
           { stat: 'arc.chainRange', op: 'mul', value: 2 },
-          { stat: 'arc+railgun.lineShare', op: 'add', value: 60 },
+          { stat: 'railgun.passLoss', op: 'mul', value: 0 },
           { stat: 'arc.chainJumps', op: 'add', value: -1 },
         ],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+railgun', points: 4 }], exclusive: 'x:arc+railgun/keystone',
+      cost: [5], requires: hkReqs('railgun'), exclusive: 'x:arc+railgun/keystone',
       grants: ['arc+railgun.lanceChain'],
       tradeoff: 'One jump fewer: a few long lances instead of a busy chain.',
     },
@@ -943,7 +934,7 @@ const ARC_RAILGUN: PairDef = {
         text: 'The bolt pierces every enemy in a line up to its range; the chain starts from the last one. Jump damage -25 points',
         mods: [{ stat: 'arc.chainShare', op: 'add', value: -25 }],
       }],
-      cost: [5], requires: [{ level: HK }, { tree: 'x:arc+railgun', points: 4 }], exclusive: 'x:arc+railgun/keystone',
+      cost: [5], requires: hkReqs('railgun'), exclusive: 'x:arc+railgun/keystone',
       grants: ['arc+railgun.breachBolt'],
       tradeoff: 'Jumps are weaker; enemies off the line get much less.',
     },

@@ -9,7 +9,7 @@ import { render } from './render.js';
 import { overLayer, withGround, toCanvas } from './layers.js';
 
 /** Portrait canvas, window (screen tiles around the tile centre) and the aim of the head (board direction). */
-export const PORTRAIT = { size: 1024, win: { x0: -0.64, z0: -1.16, w: 1.62, h: 1.62 }, aim: [1, 0.42] };
+export const PORTRAIT = { size: 1536, win: { x0: -0.62, z0: -1.18, w: 1.76, h: 1.76 }, aim: [1, 0.22] };
 const PPT = PORTRAIT.size / PORTRAIT.win.w;
 const SHADOW_K = 0.62;
 const OPT = { quality: 1, ss: 2 };

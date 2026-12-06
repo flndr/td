@@ -39,7 +39,7 @@ export function towerPortrait(weapon: WeaponId, spec: string | null, secondary: 
 
 /** Everything the board renderer needs for one tower (see src/rpg/art/types.ts for the drawing rules). */
 export interface TowerBoardArt {
-  /** Pixels per tile of every frame (156): draw at k = tilePx / ppt. */
+  /** Pixels per tile of every frame (312): draw at k = tilePx / ppt, always downward; use imageSmoothingQuality "high". */
   ppt: number;
   /** Drawing scale of shadow frames (2: stored at half size). */
   shadowScale: number;
@@ -75,6 +75,8 @@ type Img = CanvasImageSource;
 type Frame = readonly [number, number, number, number, number, number];
 function blit(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy: number, k: number) {
   if (f[2] <= 1 && f[3] <= 1) return;
+  // the sprites are always drawn down from 312 px per tile: a high-quality filter keeps edges clean
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * k, gy - f[5] * k, f[2] * k, f[3] * k);
 }
 

@@ -8,7 +8,7 @@ import { render, onGround } from './render.js';
 async function T() { return import('./tower.js?' + Date.now()); }
 
 /** One tower at one facing. size: output px of the window's width. */
-export async function shot({ weapon = 'gunner', spec = 'plain', secondary = null, facing = 1, size = 600, ss = 2, q = 1, win = { x0: -0.8, z0: -1.2, w: 1.75, h: 1.65 }, name } = {}) {
+export async function shot({ weapon = 'gunner', spec = 'plain', secondary = null, facing = 1, size = 600, ss = 2, q = 1, win = { x0: -0.7, z0: -1.3, w: 2.0, h: 1.75 }, name } = {}) {
   const { assemble } = await T();
   const t = await assemble(weapon, spec, secondary);
   t.turn.rotation.y = yawForFacing(facing, 16);
@@ -22,7 +22,7 @@ export async function shot({ weapon = 'gunner', spec = 'plain', secondary = null
 export async function lineup({ weapon = 'gunner', secondary = 'arc', facing = 1, size = 420, ss = 2, q = 1 } = {}) {
   const { assemble, weaponModule } = await T();
   const specs = Object.keys((await weaponModule(weapon)).HEADS);
-  const win = { x0: -0.8, z0: -1.2, w: 1.75, h: 1.65 };
+  const win = { x0: -0.7, z0: -1.3, w: 2.0, h: 1.75 };
   const rows = secondary ? [null, secondary] : [null];
   const W = Math.round(size), H = Math.round(size * win.h / win.w);
   const c = document.createElement('canvas'); c.width = W * specs.length; c.height = H * rows.length;
@@ -47,4 +47,18 @@ export async function probe({ ppt = 156, ss = 3, q = 1 } = {}) {
   const t0 = performance.now();
   const s = render(t.root, win, ppt, { quality: q, ss });
   return { W: String(s.W), H: String(s.H), ms: String(Math.round(performance.now() - t0)) };
+}
+
+/** Debug: bounding boxes and NaN check of each head. */
+export async function bounds({ weapon = 'gunner' } = {}) {
+  const { assemble, weaponModule } = await T();
+  const out = {};
+  for (const spec of Object.keys((await weaponModule(weapon)).HEADS)) {
+    const t = await assemble(weapon, spec, null);
+    t.root.updateMatrixWorld(true);
+    let bad = [];
+    t.root.traverse((o) => { if (o.isMesh) { const b = new K.THREE.Box3().setFromObject(o); if (![b.min.x, b.max.x, b.min.y, b.max.y].every(Number.isFinite) || b.max.length() > 3) bad.push(o.geometry.type + ' ' + JSON.stringify(b.min) + JSON.stringify(b.max)); } });
+    out[spec] = bad.slice(0, 4).join(' | ') || 'ok';
+  }
+  return out;
 }

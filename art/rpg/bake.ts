@@ -41,9 +41,9 @@ const server = Bun.serve({
 });
 
 let failed = false;
-/** WebP settings of every shipped image: lossy colour, lossy alpha (the browser's encoder keeps alpha lossless,
- *  which doubles the size of soft shadows and glow halos), so the page returns PNG and ImageMagick encodes. */
-export const WEBP = { quality: 84, alphaQuality: 70, method: 6 };
+/** WebP settings of every shipped image: near-lossless colour (quality 95: no visible blocks at 300 % zoom) and
+ *  lossless alpha (clean edges, no fringe). The page returns PNG and ImageMagick (libwebp) encodes. */
+export const WEBP = { quality: 95, alphaQuality: 100, method: 6 };
 function writeDataUrl(file: string, url: string) {
   mkdirSync(dirname(file), { recursive: true });
   const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
@@ -90,8 +90,8 @@ async function run(mod: string, fn: string, arg: unknown, out: string) {
 function manifest() {
   const dir = join(ROOT, 'art/rpg/.cache');
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
-  const board: any = { ppt: 156, shadowScale: 2, base: null, heads: {}, hardware: {} };
-  const portrait: any = { size: 1024, base: null, layers: {} };
+  const board: any = { ppt: 312, shadowScale: 2, base: null, heads: {}, hardware: {} };
+  const portrait: any = { size: 1536, base: null, layers: {} };
   let bytes = 0;
   for (const f of files) {
     const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));

@@ -57,7 +57,7 @@ export function build(hp) {
   // coils on the roof
   const tops = [];
   hp.top.slice(0, 2).forEach((p, i) => {
-    const c = coilStack({ n: 5, r: 0.042, step: 0.026 });
+    const c = coilStack({ n: 5, r: 0.05, step: 0.03 });
     c.position.set(...p);
     g.add(c);
     tops.push([p[0], p[1] + c.userData.top, p[2]]);
@@ -84,7 +84,7 @@ export function build(hp) {
   const s = hp.sides[0];
   if (s) {
     const pod = K.group();
-    pod.add(R.cbox(0.05, 0.1, 0.17, M.plateDark, { c: 0.014, b: 0.008 }, 0.025, -0.05, 0));
+    pod.add(R.cbox(0.06, 0.12, 0.2, M.plateDark, { c: 0.014, b: 0.008 }, 0.025, -0.05, 0));
     for (const zz of [-0.045, 0.0, 0.045]) {
       const w = R.cbox(0.006, 0.06, 0.026, R.lit('purple', 3.4), { c: 0.004, b: 0.002 }, 0.052, -0.03, zz);
       w.userData.noShadow = true; pod.add(w);
@@ -97,7 +97,11 @@ export function build(hp) {
     // cable from the pod up to the first coil
     if (tops.length) {
       const p0 = [s.p[0] + s.n[0] * 0.03, s.p[1] + 0.05, s.p[2] - 0.06], p1 = [hp.top[0][0] - 0.03, hp.top[0][1] + 0.01, hp.top[0][2] - 0.02];
-      g.add(K.tube([p0, [p0[0] + s.n[0] * 0.02, (p0[1] + p1[1]) / 2 + 0.03, (p0[2] + p1[2]) / 2 - 0.03], p1], 0.008, M.rubber, 12, 6));
+      for (let k = 0; k < Math.min(2, hp.top.length); k++) {
+        const q1 = [hp.top[k][0] + (hp.top[k][0] < 0 ? -0.04 : 0.04) * 0, hp.top[k][1] + 0.012, hp.top[k][2] - 0.055];
+        g.add(K.tube([p0, [p0[0] + s.n[0] * 0.03, (p0[1] + q1[1]) / 2 + 0.05, (p0[2] + q1[2]) / 2 - 0.05], q1], 0.013, M.rubber, 16, 8));
+        g.add(R.cbox(0.04, 0.03, 0.03, M.dark, { c: 0.006 }, q1[0], q1[1] - 0.012, q1[2]));
+      }
     }
   }
   return g;

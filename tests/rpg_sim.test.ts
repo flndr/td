@@ -1088,3 +1088,54 @@ describe('phase 3: the run\'s rules', () => {
     expect(far.trainXp).toBe(near.trainXp);
   });
 });
+
+describe('phase 3: fixes from the Railgun owner', () => {
+  test('ctx.launch copies flagsFrom at call time: the next attack of another tower does not change the flags', () => {
+    const F = shotFlagOf('test.core3.flag');
+    let seen = 0, flagged = 0;
+    const m = defineMechanic({
+      id: 'railgun.pierce', makes: 'projectile',
+      hooks: {
+        fire(ctx, shot) {
+          if (shot.cause !== 'attack') return;
+          ctx.flag(shot, F);
+          ctx.launch({ kind: 'slug', target: shot.target, damage: 1, speed: 30, flagsFrom: shot });
+        },
+        land(ctx, l) { if (l.shot.cause === 'projectile') { seen++; if (ctx.flagged(l.shot, F)) flagged++; } },
+      },
+    });
+    const f = createTestFight({ seed: 15, mechanics: [m] });
+    const [c, r] = tileNear(f, 12);
+    const a = f.place('railgun', c, r);
+    const [c2, r2] = tileNear(f, 12);
+    const b = f.place('gunner', c2, r2);          // fires in the same tick, after the railgun: reuses the scratch shot
+    if (!a.ok || !b.ok) throw new Error('place');
+    f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    collect(f, 60);
+    expect(seen).toBeGreaterThan(0);
+    expect(flagged).toBe(seen);
+  });
+
+  test('a shot that turned to an enemy and pierced it flies on along its heading', () => {
+    const { f, t } = shooter('missile', 12, (s) => {
+      s.delivery = 'projectile'; s.speed = 12; s.homing = false; s.pierce = 3; s.carry = 1; s.carryOnHit = true; s.reach = 3;
+    });
+    const a = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const b = f.spawn('brute', { d: 13.5, hp: 1e9, speed: 0, armor: 0 });
+    const order: number[] = [];
+    const after: { x: number; y: number }[] = [];
+    for (let i = 0; i < 90; i++) {
+      f.step();
+      for (const e of f.drainEvents()) if ((e.type === 'hit' || e.type === 'crit') && !order.includes(e.enemy)) order.push(e.enemy);
+      if (order.length >= 2) { const p = f.projectiles.find((x) => x.tower === t.id); if (p) after.push({ x: p.x, y: p.y }); if (after.length >= 6) break; }
+    }
+    expect(order.length).toBe(2);                     // the first hit, then the turn to the other, pierced
+    expect(after.length).toBeGreaterThan(2);
+    const [p1, p2] = order[0] === a.id ? [a, b] : [b, a];
+    const head = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    const flown = Math.atan2(after[after.length - 1].y - after[0].y, after[after.length - 1].x - after[0].x);
+    let d = Math.abs(head - flown); if (d > Math.PI) d = 2 * Math.PI - d;
+    expect(d).toBeLessThan(0.6);
+    expect(Math.hypot(after[after.length - 1].x - p2.x, after[after.length - 1].y - p2.y)).toBeGreaterThan(0.2);
+  });
+});

@@ -220,6 +220,8 @@ class Action {
   crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
   exclude = -1; stun = 0; push = 0; slow = 0; slowTime = 0;
   tagKey = -1; root = 0; group = 0;
+  /** A launch's flagsFrom, copied when ctx.launch was called (the shot it names may be reused before it runs). */
+  ff0 = 0; ff1 = 0;
   // a chain's progress (continuations of a chain with a per-jump delay)
   cont = false; index = 0; made = 0; first: En | null = null; firstId = -1; last: En | null = null; lastId = -1;
   readonly visited: number[] = [];
@@ -1391,6 +1393,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       p.hits.push(e);
       if (h.killed) p.kills++;
       p.x = e.x; p.y = e.y;
+      // it reached the enemy it turned to: from here it flies on along its heading (a pierced, still living chase
+      // target must not pull it back: the angle to a point it stands on is meaningless)
+      if (e === tg) p.chase = false;
       if (shot.carry > 0 && (h.killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
         const nt = this.nearestFresh(e.x, e.y, shot.carryReach || shot.reach || 2, p.hits, shot.pick);
         if (nt) {
@@ -1838,7 +1843,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
         shot.carryShare = L.carryShare ?? 1; shot.retargetBonus = L.retargetBonus ?? 0; shot.sweep = !!L.sweep;
         shot.pierceGain = L.pierceGain ?? 0; shot.pick = L.pick ?? 'near'; shot.carryReach = L.carryReach ?? 0;
-        if (L.flagsFrom) { shot.flags0 |= L.flagsFrom.flags0; shot.flags1 |= L.flagsFrom.flags1; }
+        shot.flags0 |= a.ff0; shot.flags1 |= a.ff1;
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
         shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root; shot.src = a.inst ? a.inst.src : 'primary';
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
@@ -2310,6 +2315,10 @@ class CtxImpl implements Ctx<any> {
     const L = a.launch as LaunchSpec & Record<string, unknown>;
     for (const k of Object.keys(L)) if (k !== 'kind' && k !== 'damage') L[k] = undefined;
     Object.assign(L, spec);
+    // the flags of flagsFrom are copied now: from a fire hook it is the core's scratch shot, which the next attack
+    // of any tower overwrites before this launch runs
+    a.ff0 = spec.flagsFrom ? spec.flagsFrom.flags0 : 0; a.ff1 = spec.flagsFrom ? spec.flagsFrom.flags1 : 0;
+    L.flagsFrom = undefined;
   }
   repeat(o?: RepeatOpts): void {
     const a = this.f.newAction(this.t, this.i, 'repeat', o?.asAttack ? 'attack' : 'repeat', this.lin, this.dep + 1, o?.delay ?? 0);

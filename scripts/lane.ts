@@ -42,6 +42,7 @@ export function typicalPerks(w: number): Record<string, number> {
 }
 
 type GameX = {
+  started: boolean; nextWaveIn: number;
   perks: Map<string, number>; recompute(): void;
   wave: number; worldAge: AgeIx; lives: number; maxLives: number; gold: number; techLevel: number;
   enemies: SimEnemy[]; runs: SimWaveRun[]; measureWave(def: WaveDef): void;
@@ -180,6 +181,9 @@ export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: numbe
   });
   x.wave = stream.defs[0].w; x.worldAge = stream.worldAge;
   x.measureWave(stream.defs[0]);
+  // the game clock runs (Treasury timers and other wave-clock mechanics need started), but the game never sends
+  // a wave of its own: the stream is the only source of enemies
+  x.started = true; x.nextWaveIn = Infinity;
   g.takeEvents();
   const runs: SimWaveRun[] = stream.defs.map((def) => ({ def, i: def.spawns.length, t: 0, left: 0, cleared: false }));
   const perSeg = stream.defs.map(() => 0);

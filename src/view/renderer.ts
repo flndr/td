@@ -1655,6 +1655,18 @@ export class SpriteRenderer implements RendererApi {
     drawFit(g, m, px);
   }
 
+  /**
+   * Keep a tower form's atlas wanted (loaded at low priority, then kept) while this is called; it is freed
+   * about 6 s after the last call, like any form no longer drawn. For the shell: call about once a second
+   * while a tower is one upgrade from its age step or its pick sheet is open, with the age it will reach.
+   */
+  prefetchTower(type: TowerId, age: AgeIx): void {
+    const fam = familyOfTowerId(type);
+    const a = clampAge(age);
+    if (a < FIRST_AGE[fam]) return;
+    this.art.prefetchForm(fam, a, typeof performance !== 'undefined' ? performance.now() : 0);
+  }
+
   /** Decoded art in memory (for the dev page and reports). */
   memory(): { images: number; bytes: number; list: string[] } { return this.art.memory(); }
 }

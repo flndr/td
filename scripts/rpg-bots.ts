@@ -328,6 +328,33 @@ function lateOf(samples: readonly WaveSample[], lives: readonly TowerLife[]): Bo
   return { wave: L.bornWave, to20, after10 };
 }
 
+/* ---------------------------------------------------------------- full load */
+
+/** The performance budget: 30 towers at level 40 with full builds (specialists and hybrids in turn, every
+ *  weapon), 450 enemies on the lane, every mechanic; milliseconds per tick (the budget: 2). */
+export function benchFullLoad(ticks = 600): { msPerTick: number; enemies: number; towers: number; p99: number } {
+  const f = createTestFight({ seed: 7, mechanics: REGISTRY });
+  const cache = new Map<WeaponId, Float64Array>();
+  f.addGold(1e12);
+  const mix: WeaponId[] = ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'];
+  for (let i = 0; i < 30; i++) {
+    const w = mix[i % 6];
+    const tile = bestTile(f, w, cache);
+    if (!tile) break;
+    const p = f.place(w, tile[0], tile[1]);
+    if (!p.ok) break;
+    f.setLevel(p.tower.id, 40);
+    spendPoints(f, p.tower, { ...(i % 2 ? POLICIES.hybrid : POLICIES.specialist), weapons: mix, keystone: i % 3 });
+  }
+  const len = f.lane.len;
+  for (let k = 0; k < 450; k++) f.spawn((['mite', 'brute', 'shield', 'runner', 'splitter', 'healer'] as const)[k % 6], { d: 1 + (k / 450) * (len * 0.8), off: ((k % 7) - 3) * 0.08, hp: 1e13, speed: 0.15, wave: 60 });
+  for (let k = 0; k < 60; k++) f.step();
+  const times: number[] = [];
+  for (let k = 0; k < ticks; k++) { const t0 = performance.now(); f.step(); times.push(performance.now() - t0); f.drainEvents(); }
+  times.sort((a, b) => a - b);
+  return { msPerTick: times.reduce((a, b) => a + b, 0) / times.length, enemies: f.enemies.length, towers: f.towers.length, p99: times[Math.floor(times.length * 0.99)] };
+}
+
 /* ---------------------------------------------------------------- the tables */
 
 function dropText(r: BotResult): string {
@@ -416,6 +443,11 @@ if (import.meta.main) {
   const json = arg('json', '');
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
   const rows: BotResult[] = [];
+  if (process.argv.includes('--bench')) {
+    const b = benchFullLoad();
+    console.log(`full load: ${b.towers} towers at level 40, ${b.enemies} enemies: ${b.msPerTick.toFixed(3)} ms per tick (p99 ${b.p99.toFixed(3)})`);
+    process.exit(0);
+  }
   if (process.argv.includes('--pace')) {
     // the pace does not depend on enemy health (experience is a share of each wave's): an easier board lets the
     // run last to level 40

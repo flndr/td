@@ -845,7 +845,7 @@
 .mt-root.mt-short .mt-pl-box { height: 47px; }
 .mt-short .mt-pl-box b { font-size: 23px; line-height: 23px; }
 .mt-short .mt-hd-x { height: 47px; }
-.mt-short .mt-tabs { margin-top: 4px; height: 45px; }
+.mt-short .mt-tabs { margin-top: 4px; height: 47px; } /* 47 - 2 x 1.5 px border = 44 px tabs: the touch minimum */
 .mt-inhead { padding: 0 calc(var(--sar) + 8px) 0 calc(var(--sal) + 8px); }
 .mt-inhead .mt-rail { margin-top: 5px; }
 .mt-instrip { position: sticky; top: 0; z-index: 4; padding: 0 calc(var(--sar) + 8px) 3px calc(var(--sal) + 8px); background: var(--bg); border-bottom: 1px solid var(--hair); box-shadow: 0 8px 14px -12px rgba(0, 0, 0, 0.8); }

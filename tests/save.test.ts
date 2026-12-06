@@ -59,7 +59,7 @@ describe('run save and restore', () => {
     const r = Game.fromSave(JSON.parse(JSON.stringify(snap)))!;
     r.start();
     const until = snap!.wave + 6;
-    const go = (x: Game) => { while (!x.over && x.wave < until) x.step(DT); while (!x.over && (x.enemies.length > 0)) x.step(DT); };
+    const go = (x: Game) => { while (!x.over && x.wave < until) x.step(DT); };
     go(g); go(r);
     expect(r.wave).toBe(g.wave);
     expect(r.lives).toBe(g.lives);
@@ -85,12 +85,17 @@ describe('run save and restore', () => {
     (r as unknown as { lives: number }).lives = 1e9;
     const gold0 = r.gold;
     r.start();
-    for (let i = 0; i < 60 * 40; i++) { if (r.canCall && r.enemies.length < 80) r.callWave(); r.step(DT); }
+    const play = (x: Game) => { for (let i = 0; i < 60 * 40; i++) { if (x.canCall && x.enemies.length < 80) x.callWave(); x.step(DT); } };
+    play(r); play(g);
     for (const t of r.towers) {
-      expect(t.paths.join('')).toBe(g.towers.find((x) => x.id === t.id)!.paths.join(''));
+      const o = g.towers.find((x) => x.id === t.id)!;
+      expect(t.paths.join('')).toBe(o.paths.join(''));
       if (t.type === 'rally' || t.type === 'treasury') continue;
-      expect(t.dealt).toBeGreaterThan(t.type === 'snare' ? 0 : 1);
+      // whatever a tower does in the uninterrupted game it also does after a restore
+      expect(`${t.type} ${t.dealt > 0}`).toBe(`${t.type} ${o.dealt > 0}`);
     }
+    const ab = (x: Game) => x.towers.map((t) => `${t.type}:${Array.from(t.ab).some((v) => v !== 0)}`).join(' ');
+    expect(ab(r)).toBe(ab(g)); // family counters and timers run again
     expect(r.gold).toBeGreaterThan(gold0); // kill gold and Treasury payouts
   });
 

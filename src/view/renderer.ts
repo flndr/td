@@ -324,6 +324,7 @@ export class SpriteRenderer implements RendererApi {
 
     // ---- shadows ----
     this.drawShadows(st, ne, nowMs);
+    this.drawBossRings(st, ne, nowMs, k);
 
     // ---- rings, range, selection ----
     this.drawRings(st, nowMs);
@@ -977,6 +978,20 @@ export class SpriteRenderer implements RendererApi {
         }
       }
     }
+    // crests over age bosses (gold on red, above the name) and champions (smaller, red on white), always shown
+    const barK2 = Math.max(0.6, Math.min(1, this.tile / 38));
+    for (let i = 0; i < ne; i++) {
+      if (this.uSheet[i] === -2) continue;
+      const e = ens[i];
+      const u = enemyUnit(e);
+      if (u !== 'boss' && u !== 'champion') continue;
+      const boss = u === 'boss';
+      const h = (boss ? 5 : 3.2) * d * barK2;
+      let y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
+      if (boss) y -= this.label(this.bossName(e, this.uSheet[i])).height + d;
+      const r = Math.max(4 * d, (boss ? 0.13 : 0.09) * S);
+      crest(ctx, e.x * S, y - r - 2 * d, r, boss);
+    }
     // towers: age pips, pending pick, ability meter and pips, received boosts
     const ts = st.towers;
     for (let i = 0; i < ts.length; i++) {
@@ -1015,6 +1030,37 @@ export class SpriteRenderer implements RendererApi {
         }
       }
     }
+  }
+
+  /** Ground mark under age bosses (a slow, strong red ring with a faint red wash) and champions (a lighter,
+   *  thinner ring), drawn with the shadows so it never covers a sprite; reads at 39 px tiles. */
+  private drawBossRings(st: RenderState, ne: number, nowMs: number, k: number): void {
+    const ctx = this.ctx, S = this.S, d = this.dpr, ens = st.enemies;
+    for (let i = 0; i < ne; i++) {
+      if (this.uSheet[i] === -2) continue;
+      const e = ens[i];
+      const u = enemyUnit(e);
+      if (u !== 'boss' && u !== 'champion') continue;
+      const boss = u === 'boss';
+      let rad = boss ? 0.62 * S : 0.4 * S;
+      if (this.uSheet[i] >= 0) { const p = this.art.unit(this.uSheet[i], u, this.uSheet[i]); if (p) rad = Math.max(rad, p.kind.radius * k * 1.15); }
+      const ph = (nowMs / (boss ? 1400 : 1800) + i * 0.13) % 1;
+      const gx = e.x * S, gy = (e.y + 0.5) * S;
+      if (boss) {
+        ctx.globalAlpha = 0.16; ctx.fillStyle = '#E0281E';
+        ctx.beginPath(); ctx.ellipse(gx, gy, rad, rad * 0.72, 0, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = boss ? 0.85 : 0.6;
+      ctx.lineWidth = (boss ? 4.5 : 3) * d; ctx.strokeStyle = 'rgba(40,0,0,0.45)';
+      ctx.beginPath(); ctx.ellipse(gx, gy, rad, rad * 0.72, 0, 0, TAU); ctx.stroke();
+      ctx.lineWidth = (boss ? 2.6 : 1.6) * d; ctx.strokeStyle = '#FF3B2A'; ctx.stroke();
+      // a second ring rolling outward and fading, slowly
+      ctx.globalAlpha = (boss ? 0.7 : 0.45) * (1 - ph);
+      const r2 = rad * (1 + ph * 0.45);
+      ctx.lineWidth = (boss ? 2.2 : 1.4) * d;
+      ctx.beginPath(); ctx.ellipse(gx, gy, r2, r2 * 0.72, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   private unitTop(e: Enemy, i: number): number {
@@ -1665,6 +1711,22 @@ function frame(ctx: CanvasRenderingContext2D, img: CanvasImageSource, f: Frame, 
 }
 function spr(ctx: CanvasRenderingContext2D, s: Spr, x: number, y: number): void {
   ctx.drawImage(s.c, Math.round(x - s.ax), Math.round(y - s.ay));
+}
+/** A small heraldic crest (shield shape) centred at (x, y), half-height r: gold on red for the age boss,
+ *  red on white for a champion. */
+function crest(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, boss: boolean): void {
+  const w = r * 0.85;
+  ctx.beginPath();
+  ctx.moveTo(x - w, y - r * 0.8); ctx.lineTo(x + w, y - r * 0.8); ctx.lineTo(x + w, y);
+  ctx.quadraticCurveTo(x + w * 0.9, y + r * 0.7, x, y + r); ctx.quadraticCurveTo(x - w * 0.9, y + r * 0.7, x - w, y);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = r * 0.45; ctx.strokeStyle = 'rgba(20,10,8,0.85)'; ctx.stroke();
+  ctx.fillStyle = boss ? '#C8241B' : '#F4F0E8'; ctx.fill();
+  ctx.lineWidth = r * 0.18; ctx.strokeStyle = boss ? '#FFD23F' : '#C8241B'; ctx.stroke();
+  // a chevron inside
+  ctx.beginPath(); ctx.moveTo(x - w * 0.5, y - r * 0.3); ctx.lineTo(x, y + r * 0.2); ctx.lineTo(x + w * 0.5, y - r * 0.3);
+  ctx.lineWidth = r * 0.22; ctx.strokeStyle = boss ? '#FFD23F' : '#C8241B'; ctx.stroke();
 }
 function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
   ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();

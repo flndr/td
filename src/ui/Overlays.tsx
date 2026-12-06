@@ -43,6 +43,10 @@ function Toggles() {
         <GfxIcon />
         <span>Graphics <b>{s.quality === 'high' ? 'HIGH' : 'LOW'}</b></span>
       </button>
+      <button class={'btn tog' + (s.autoPerks ? ' on' : '')} aria-pressed={s.autoPerks}
+        aria-label={`Open perks automatically: ${s.autoPerks ? 'on' : 'off'}`} onClick={() => act().setAutoPerks(!s.autoPerks)}>
+        <span>Perks <b>{s.autoPerks ? 'AUTO' : 'BADGE'}</b></span>
+      </button>
     </div>
   );
 }

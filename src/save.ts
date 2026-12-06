@@ -22,6 +22,10 @@ export interface SaveData {
   lastPicks: Plans;
   /** Furthest world age reached in any run (0 stone .. 5 future). */
   bestAge: number;
+  /** Setting "Open perks automatically" (level-up perks open between waves); off: they wait under the badge. */
+  autoPerks: boolean;
+  /** The first level-up perk opened by itself once, with a line about the badge. */
+  perkIntro: boolean;
 }
 
 const KEY = 'neon-swarm.save.v1';
@@ -30,7 +34,7 @@ const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marks
 const MAX_PICKS = 5;
 
 export function defaults(): SaveData {
-  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0 };
+  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0, autoPerks: false, perkIntro: false };
 }
 
 // Plans from untrusted storage: only known families, at most five picks, only A/B/C or null.
@@ -85,6 +89,9 @@ export function load(): SaveData {
       plans: readPlans(o.plans),
       lastPicks: readPlans(o.lastPicks),
       bestAge: Math.min(5, num(o.bestAge, 0)),
+      autoPerks: o.autoPerks === true,
+      // players from before the badge existed have seen perks: no intro for them
+      perkIntro: o.perkIntro === true || num(o.runs, 0) > 0,
     };
   } catch {
     return d;

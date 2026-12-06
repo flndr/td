@@ -506,7 +506,7 @@ export class DayFx implements FxApi {
         this.xVal[k] += v; this.xN[k]++;
         if (crit && kk !== 'crit') { this.xKind[k] = 'crit'; this.xLife[k] = this.xMax[k] = 0.9; }
         this.xStr[k] = fmt(this.xVal[k]) + (this.xKind[k] === 'crit' ? '!' : '');
-        this.xScale[k] = Math.min(1.6, 1 + 0.14 * Math.log2(this.xN[k]));
+        this.xScale[k] = Math.min(this.xKind[k] === 'crit' ? 1.25 : 1.4, 1 + 0.1 * Math.log2(this.xN[k]));
       } else if (crit && kk !== 'crit') { this.xStr[k] = str; this.xKind[k] = 'crit'; this.xLife[k] = this.xMax[k] = 0.9; }
       return;
     }

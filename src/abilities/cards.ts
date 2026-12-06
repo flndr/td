@@ -6,12 +6,14 @@
 import { TIERS, type TierId } from '../data/abilities';
 import { HIT_CAP } from './api';
 
+/** Card number format (playtest): whole numbers from 10 up (thousands separated), one decimal from 1 to 10, two
+ *  below 1 (shoves, radii and shares such as 0.35 stay exact). */
 export function fmtNum(v: number): string {
   if (!isFinite(v)) return '∞';
   const a = Math.abs(v);
   if (a >= 1000) return Math.round(v).toLocaleString('en-US');
-  if (a >= 100) return v.toFixed(0);
-  if (a >= 10) return (Math.round(v * 10) / 10).toString();
+  if (a >= 10) return Math.round(v).toString();
+  if (a >= 1) return (Math.round(v * 10) / 10).toString();
   return (Math.round(v * 100) / 100).toString();
 }
 

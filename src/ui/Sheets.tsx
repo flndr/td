@@ -31,6 +31,7 @@ function PerkSheetView({ sh }: { sh: Extract<SheetView, { kind: 'perk' }> }) {
       <div class="perk-head">
         <span class={'perk-lv' + (sh.epic ? ' epic' : '')}>{title}</span>
         <span class="perk-sub">{sub}{sh.more > 0 ? ` · ${sh.more} more after this` : ''}</span>
+        {sh.intro && <span class="perk-intro">Level-ups wait under the ✦ badge at the top and never expire. Tap it any time; this first one opened by itself.</span>}
       </div>
       <div class="perk-cards" key={sh.key}>
         {sh.cards.map(({ def, owned }, i) => {

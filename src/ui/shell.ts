@@ -61,13 +61,18 @@ const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.re
 /** "Targets 2 → 3 · DPS 96 → 144" (PickCard.numbers) into the segments the pick card draws. */
 // The simulation's card lines print big numbers in full ("32,300,000"); the interface shows every number
 // with one formatter. Direction (gain / loss) is read before reformatting.
+// Card numbers arrive as finished text (cardLine); the interface's rule for them: from 10 up no decimals (gold,
+// damage, percentages), one decimal from 1 to 10, two below 1; big numbers through the one formatter.
+const num1 = (v: number): string => (v >= 1000 ? fmt(Math.round(v)) : v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
 const refmt = (str: string): string =>
-  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m) => { const v = parseFloat(m.replace(/,/g, '')); return v >= 10000 ? fmt(v) : m; });
+  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m, at: number, all: string) => (/[x×]/i.test(all[at - 1] ?? '') ? m : num1(parseFloat(m.replace(/,/g, '')))));
+/** A rate without its unit gets "/s" ("Rate 1.55 -> 0.51" reads "Rate 1.6 -> 0.51/s"). */
+const withUnit = (label: string, after: string): string => (/\brate\b/i.test(label) && !/\/\s*s\b|%|x\d|\bs\b/i.test(after) ? after + '/s' : after);
 
 function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   if (!card || !card.tierId) return [];
   const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {})
-    .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: refmt(sg.after) } : { kind: 'text', text: refmt(sg.text) }));
+    .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: withUnit(sg.label, refmt(sg.after)) } : { kind: 'text', text: refmt(sg.text) }));
   const b = card.before.dps; const a = card.after.dps;
   const known = card.before.dpsKnown !== false && card.after.dpsKnown !== false;
   // dpsKnown false: the build's damage per second is not an honest sum (bounces, volleys...): no DPS figure,
@@ -615,17 +620,23 @@ export function startApp(impl: Impl): void {
     }
     if (game.pendingEpic > 0 && epicAuto) { openPerkSheet(true); return; }
     if (game.pendingEpic === 0) epicAuto = false;
-    if (game.pendingPerks > 0 && game.wave !== perkSnooze && inGap() && !drag && !S.armed.value) openPerkSheet(false);
+    // Level-up perks wait under the badge. The very first one opens by itself (with a line about the badge);
+    // with the setting "Open perks automatically" they open in the gap between waves.
+    if (game.pendingPerks > 0 && !drag && !S.armed.value) {
+      if (!data.perkIntro) openPerkSheet(false, true);
+      else if (data.autoPerks && game.wave !== perkSnooze && inGap()) openPerkSheet(false);
+    }
   }
 
-  function openPerkSheet(epic: boolean): boolean {
+  function openPerkSheet(epic: boolean, intro = false): boolean {
     const defs = epic ? game.epicChoices() : game.perkChoices();
     if (!defs.length) return false;
     const cards: PerkCard[] = defs.map((def) => ({ def, owned: game.perks.get(def.id) ?? 0 }));
     view.ghost = null;
     drag = null;
     const more = (epic ? game.pendingEpic - 1 + game.pendingPerks : game.pendingPerks - 1);
-    S.sheet.value = { kind: 'perk', key: ++seq, epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, more) };
+    if (intro && !data.perkIntro) { data.perkIntro = true; persist(); }
+    S.sheet.value = { kind: 'perk', key: ++seq, epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, more), intro };
     sheetAt = performance.now();
     return true;
   }
@@ -977,6 +988,11 @@ export function startApp(impl: Impl): void {
       persist();
       uiTap();
     },
+    setAutoPerks(on) {
+      uiTap();
+      data.autoPerks = on;
+      persist();
+    },
     setQuality(high) {
       uiTap();
       data.quality = high ? 'high' : 'low';
@@ -1125,6 +1141,8 @@ export function startApp(impl: Impl): void {
       if (!sh || sh.kind !== 'perk' || guarded()) return;
       if (sh.epic) game.pickEpic(id); else game.pickPerk(id);
       audio.play('perk');
+      // Everything waiting in a row: the next perk sheet follows at once (the game stays paused).
+      if (game.pendingEpic > 0 ? openPerkSheet(true) : game.pendingPerks > 0 ? openPerkSheet(false) : false) { sync(); return; }
       closeSheet();
       sync();
     },

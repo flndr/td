@@ -1,7 +1,7 @@
 // Tower panel, ages version (FINAL.md 5.2): header, stats, waiting pick, the three ability paths as
 // tier sockets, the age progress / Advance row, targeting, and the three upgrade tracks.
 import type { ComponentChild } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { AgeBadge, Portrait, Price, useLongPress } from './common';
 import { ChevronI, CloseI, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
 import { ageName, fmt, formName, nextTier, numeral, readable, roleColour, SLOTS } from './helpers';
@@ -98,11 +98,14 @@ function PathRow({ path, owned, open, last, canChange, onToggle, onInfo, onChang
 }
 
 function TrackBtn({ tr, i, locked, mul, onUp }: { tr: TrackView; i: 0 | 1 | 2; locked: boolean; mul: BuyMul; onUp: (t: 0 | 1 | 2) => void }) {
-  const lvl = tr.cap !== undefined ? `${tr.level}/${tr.cap}` : `${tr.level}`;
+  // The five-per-age rule is the main limit (the age row says it); a track's lifetime cap shows only when
+  // it is close (two levels or fewer left), so nobody plans twelve SPEED upgrades in one age.
+  const near = tr.cap !== undefined && tr.cap - tr.level <= 2;
+  const lvl = near ? `${tr.level}/${tr.cap}` : `Lv ${tr.level}`;
   const cls = 'ag-up' + (locked ? ' locked' : tr.maxed ? ' maxed' : tr.afford ? '' : ' poor');
   return (
     <button class={cls} disabled={locked || tr.maxed}
-      aria-label={`Upgrade ${tr.name}, level ${lvl}. ${tr.tip}. ${locked ? 'Advance first' : tr.maxed ? 'Maxed' : `Costs ${fmt(tr.cost)} gold`}`}
+      aria-label={`Upgrade ${tr.name}, level ${tr.level}${tr.cap !== undefined ? ` of at most ${tr.cap}` : ''}. ${tr.tip}. ${locked ? 'Advance first' : tr.maxed ? 'Maxed' : `Costs ${fmt(tr.cost)} gold`}`}
       onClick={() => onUp(i)}>
       <span class="ag-up-head"><span class="ag-up-name">{tr.name}</span><span class="ag-up-lv">{lvl}</span></span>
       <span class="ag-up-tip">{tr.tip}</span>
@@ -145,6 +148,11 @@ export function TowerPanel(p: TowerPanelProps) {
   const [open, setOpen] = useState<PathSlot | null>(p.initialOpen ?? null);
   const planTier = adv.plan ? f.paths.find((x) => x.slot === adv.plan!.slot)?.tiers.find((x) => x.id === adv.plan!.tierId) : null;
   const planPath = adv.plan ? f.paths.find((x) => x.slot === adv.plan!.slot) : null;
+  // "More below": the body scrolls (small screens) and its end is not in view.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const check = () => { const b = bodyRef.current; const m = !!b && b.scrollTop + b.clientHeight < b.scrollHeight - 6; if (m !== more) setMore(m); };
+  useLayoutEffect(check);
 
   return (
     <section class="ag-panel" style={{ '--rc': rc, '--rct': readable(rc, '#0E1420') }} aria-label={`${name} panel`}>
@@ -163,7 +171,7 @@ export function TowerPanel(p: TowerPanelProps) {
         <button class="ag-btn ag-sq" aria-label="Close tower panel" onClick={p.onClose}><CloseI size={18} /></button>
       </header>
 
-      <div class="ag-pn-body">
+      <div class="ag-pn-body" ref={bodyRef} onScroll={check}>
         <div class="ag-pn-stats">
           <span class="ag-tab">{t.stats}</span>
           {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
@@ -194,7 +202,7 @@ export function TowerPanel(p: TowerPanelProps) {
             <span class="ag-age-pips" aria-hidden="true">
               {Array.from({ length: adv.per }, (_, i) => <i key={i} class={i < adv.bought ? 'on' : ''} />)}
             </span>
-            <span class="ag-age-txt"><b class="ag-tab">{adv.bought}/{adv.per}</b> · then Advance to {nextForm}</span>
+            <span class="ag-age-txt"><b class="ag-tab">{adv.bought} of {adv.per}</b> this age · then Advance to {nextForm}</span>
           </div>
         )}
         {adv.state === 'future' && (
@@ -227,29 +235,33 @@ export function TowerPanel(p: TowerPanelProps) {
           </div>
         )}
 
-        <div class="ag-ctl-row">
-          {t.modes.length > 0 || t.modeLocked ? (
-            <div class={'ag-seg' + (t.modeLocked ? ' locked' : '') + (t.modes.length > 3 ? ' m4' : '')} role="group" aria-label="Targeting">
-              {t.modeLocked
-                ? <button class="ag-seg-b on" disabled>{t.modeLocked}</button>
-                : t.modes.map((m) => (
-                  <button key={m} class={'ag-seg-b' + (t.mode === m ? ' on' : '')} aria-pressed={t.mode === m} onClick={() => p.onMode(m)}>
-                    {MODE_LABEL[m]}
-                  </button>
-                ))}
-            </div>
-          ) : <div class="ag-mode-note">{t.modeNote ?? ''}</div>}
-          <div class="ag-seg ag-seg-mul" role="group" aria-label={atStep ? 'Buy amount (stops at the age step)' : 'Buy amount'}>
-            {MULS.map((m) => (
-              <button key={m.id} class={'ag-seg-b' + (p.buyMul === m.id ? ' on' : '')} aria-pressed={p.buyMul === m.id}
-                disabled={atStep} onClick={() => p.onBuyMul(m.id)}>{m.label}</button>
-            ))}
-          </div>
-        </div>
-        <div class="ag-ups">
-          {t.tracks.map((tr, i) => <TrackBtn key={i} tr={tr} i={i as 0 | 1 | 2} locked={atStep} mul={p.buyMul} onUp={p.onUpgrade} />)}
-        </div>
         <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
+      </div>
+      {more && <span class="ag-pn-more" aria-hidden="true">More below ↓</span>}
+      {/* Targeting, buy amount and the three upgrades never scroll away (375 x 667 shows them all). */}
+      <div class="ag-pn-foot">
+          <div class="ag-ctl-row">
+            {t.modes.length > 0 || t.modeLocked ? (
+              <div class={'ag-seg' + (t.modeLocked ? ' locked' : '') + (t.modes.length > 3 ? ' m4' : '')} role="group" aria-label="Targeting">
+                {t.modeLocked
+                  ? <button class="ag-seg-b on" disabled>{t.modeLocked}</button>
+                  : t.modes.map((m) => (
+                    <button key={m} class={'ag-seg-b' + (t.mode === m ? ' on' : '')} aria-pressed={t.mode === m} onClick={() => p.onMode(m)}>
+                      {MODE_LABEL[m]}
+                    </button>
+                  ))}
+              </div>
+            ) : <div class="ag-mode-note">{t.modeNote ?? ''}</div>}
+            <div class="ag-seg ag-seg-mul" role="group" aria-label={atStep ? 'Buy amount (stops at the age step)' : 'Buy amount'}>
+              {MULS.map((m) => (
+                <button key={m.id} class={'ag-seg-b' + (p.buyMul === m.id ? ' on' : '')} aria-pressed={p.buyMul === m.id}
+                  disabled={atStep} onClick={() => p.onBuyMul(m.id)}>{m.label}</button>
+              ))}
+            </div>
+          </div>
+          <div class="ag-ups">
+            {t.tracks.map((tr, i) => <TrackBtn key={i} tr={tr} i={i as 0 | 1 | 2} locked={atStep} mul={p.buyMul} onUp={p.onUpgrade} />)}
+          </div>
       </div>
     </section>
   );

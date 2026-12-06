@@ -331,24 +331,27 @@ export const RARITY = [
 
 // ---- Permanent upgrades bought with shards between runs. ----
 // Each level multiplies (compounds), so permanent upgrades are worth ages, not a few waves (lead's ruling).
+/** What one level of each permanent upgrade does (multipliers compound per level). TUNE (pacing). */
+export const META_STEP = { dmg: 1.1, gold: 1.06, xp: 1.08, crit: 0.02, heirloom: 0.96 };
+const pct = (v: number) => Math.round(Math.abs(v) * 1000) / 10;
 export const META: MetaDef[] = [
-  { id: 'dmg', name: 'Overdrive', desc: 'x1.1 tower damage per level', max: 30 },
-  { id: 'heirloom', name: 'Heirloom', desc: 'Every age step costs 4% less per level', max: 12 },
-  { id: 'gold', name: 'Salvage', desc: 'x1.06 gold from kills per level', max: 20 },
+  { id: 'dmg', name: 'Overdrive', desc: `x${META_STEP.dmg} tower damage per level`, max: 30 },
+  { id: 'heirloom', name: 'Heirloom', desc: `Every age step costs ${pct(1 - META_STEP.heirloom)}% less per level`, max: 12 },
+  { id: 'gold', name: 'Salvage', desc: `x${META_STEP.gold} gold from kills per level`, max: 20 },
   { id: 'start', name: 'Head Start', desc: '+60 starting gold', max: 20 },
-  { id: 'xp', name: 'Fast Learner', desc: 'x1.08 XP per level', max: 15 },
+  { id: 'xp', name: 'Fast Learner', desc: `x${META_STEP.xp} XP per level`, max: 15 },
   { id: 'lives', name: 'Hull Plating', desc: '+2 lives', max: 10 },
-  { id: 'crit', name: 'Precision', desc: '+2% crit chance', max: 10 },
+  { id: 'crit', name: 'Precision', desc: `+${pct(META_STEP.crit)}% crit chance`, max: 10 },
 ];
 /** Age-step price multiplier from Heirloom levels. */
-export function heirloomMul(meta: MetaLevels): number { return Math.pow(0.96, meta.heirloom || 0); }
+export function heirloomMul(meta: MetaLevels): number { return Math.pow(META_STEP.heirloom, meta.heirloom || 0); }
 export function metaCost(n: number): number { return Math.round(8 * Math.pow(1.24, n)); }
 export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 5); }
 export function applyMeta(m: Mods, meta: MetaLevels): Mods {
-  m.dmg *= Math.pow(1.1, meta.dmg || 0);
-  m.gold *= Math.pow(1.06, meta.gold || 0);
-  m.xp *= Math.pow(1.08, meta.xp || 0);
-  m.crit += 0.02 * (meta.crit || 0);
+  m.dmg *= Math.pow(META_STEP.dmg, meta.dmg || 0);
+  m.gold *= Math.pow(META_STEP.gold, meta.gold || 0);
+  m.xp *= Math.pow(META_STEP.xp, meta.xp || 0);
+  m.crit += META_STEP.crit * (meta.crit || 0);
   return m;
 }
 

@@ -106,7 +106,8 @@ export function PickSheet(p: PickSheetProps) {
   let sub = `${f.name} · ${ageName(o.age)} Age · pick ${pickNo} of ${f.picks}`;
   if (o.reason === 'build') sub += ' · chosen when built';
   const notes: string[] = [];
-  if (o.moreAfter) notes.push(`${o.moreAfter} more ${o.moreAfter === 1 ? 'pick' : 'picks'} after this.`);
+  // moreAfter counts the epic perks that follow this sheet (a new tech level), never more ability picks.
+  if (o.moreAfter) notes.push(`Then: ${o.moreAfter === 1 ? 'an epic perk' : `${o.moreAfter} epic perks`}.`);
   if (o.reason === 'build' && picksAtBuild(f)) notes.push(`${plural(f)} start in the ${f.starts} Age, so they pick when built.`);
   if (o.reason === 'banked') notes.push('A waiting pick: free, take it now or later.');
   if (o.reason === 'change') notes.push('Change your last pick for free until the next wave starts.');

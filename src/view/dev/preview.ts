@@ -132,6 +132,9 @@ addEnemy('boss', path.len * 0.48);
 st.zones.push({ x: 1.5, y: 6.6, r: 0.75, born: -5, until: Infinity, kind: 'pool', x1: 1.5, y1: 6.6, fam: 'plague' });
 st.zones.push({ x: 8.5, y: 9.5, r: 0.8, born: -5, until: Infinity, kind: 'dust', x1: 8.5, y1: 9.5, fam: 'treasury' });
 st.zones.push({ x: 2.5, y: 8.5, r: 0.1, born: -5, until: Infinity, kind: 'scar', x1: 5.5, y1: 8.5, fam: 'marksman' });
+// Golden Road (treasury.toll.5) down the last stretch of lane and through the gate
+st.zones.push({ x: 4.5, y: 11.5, r: 0.45, born: -5, until: Infinity, kind: 'road', x1: 4.5, y1: 14.6, fam: 'treasury' });
+st.zones.push({ x: 4.5, y: 11.5, r: 0.45, born: -5, until: Infinity, kind: 'road', x1: 8.5, y1: 11.5, fam: 'treasury' });
 
 // ?scene=plain: the bare board (frame-time baseline). ?scene=units: every unit kind, champion and boss spread
 // along the lane at 60% health, standing still, no towers (health bars and marks against the sprite tops).
@@ -230,7 +233,7 @@ function target(t: Tower): Enemy | null {
 function hurt(e: Enemy, amt: number) {
   e.flash = 1;
   e.hp -= amt;
-  if (rnd() < (STRESS ? 0.25 : 0.15)) { const crit = rnd() < 0.08; fx.text(e.x, e.y - e.r, String(Math.round(amt * (crit ? 4 : 1))), crit ? 'crit' : 'dmg'); }
+  if (rnd() < (STRESS ? 1 : 0.15)) { const crit = rnd() < 0.08; fx.text(e.x, e.y - e.r, String(Math.round(amt * (crit ? 4 : 1))), crit ? 'crit' : 'dmg'); }
   if (e.hp <= 0) {
     fx.death(e);
     if (rnd() < 0.1) fx.text(e.x, e.y, '' + Math.ceil(rnd() * 12), 'gold');

@@ -818,3 +818,9 @@ button:disabled { cursor: default; }
 .ov-title .tstat { background: rgba(255, 255, 255, 0.04); }
 .ov-title .btn.primary, .ov-lab .btn.primary { box-shadow: none; }
 .ttl-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; }
+
+.perk-intro { margin-top: 6px; max-width: 340px; font-size: 13px; line-height: 17px; color: var(--text); text-align: center; text-transform: none; letter-spacing: 0; }
+/* Waiting perks: the badge pulses so it cannot be missed. */
+.ag-hbadge.perk { animation: perkPulse 1.6s ease-in-out infinite; }
+@keyframes perkPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0); } 50% { box-shadow: 0 0 0 4px rgba(255, 210, 63, 0.45); } }
+@media (prefers-reduced-motion: reduce) { .ag-hbadge.perk { animation: none; } }

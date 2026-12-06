@@ -2,7 +2,7 @@
 // and the shared statuses as game.ts applies them.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
-import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
+import { META_STEP, TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
 import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
@@ -484,7 +484,7 @@ describe('permanent upgrades worth ages', () => {
     const ta = a.build('shooter', 4, 3)!, tb = b.build('shooter', 4, 3)!;
     for (const [g, t] of [[a, ta], [b, tb]] as const) { g.upgrade(t, 0, 5); }
     expect(b.advanceQuote(tb).cost).toBe(Math.round(Math.round(ADVANCE_BASE.shooter) * 0.96 ** 5));
-    expect(tb.s.dmg / ta.s.dmg).toBeCloseTo(1.08 ** 10, 6);
+    expect(tb.s.dmg / ta.s.dmg).toBeCloseTo(META_STEP.dmg ** 10, 6);
     a.advance(ta, 0); b.advance(tb, 0);
     a.upgrade(ta, 0, 5); b.upgrade(tb, 0, 5);
     expect(b.advanceQuote(tb).cost / a.advanceQuote(ta).cost).toBeCloseTo(0.96 ** 5, 2);
@@ -572,5 +572,21 @@ describe('caps of the second balance pass', () => {
     const hp0 = e.hp;
     inn(g).ctx.pctHurt(e, 0.5, t, F_NOHOOK);
     expect(hp0 - e.hp).toBeCloseTo(Math.min(0.5 * e.maxHp, PCT_HIT_MUL * ownHit(t)), 3);
+  });
+});
+
+describe('player-facing names', () => {
+  test('no player-facing string names a tower of another game ("Tesla")', async () => {
+    const { TIERS, FAMILY_ABILITIES } = await import('../src/data/abilities');
+    const { FORMS } = await import('../src/data/ages');
+    const { PERKS, META } = await import('../src/config');
+    const texts: string[] = [];
+    for (const t of Object.values(TIERS)) texts.push(t.name, t.line, t.rule, t.cardNumbers ?? '', t.tradeoff ?? '');
+    for (const f of Object.values(FAMILY_ABILITIES)) texts.push(f.name, f.summary, ...f.pickPoints, ...f.dreamBuilds.map((d) => d.name + d.picture), ...f.paths.map((p) => p.name + p.identity));
+    for (const f of Object.values(FORMS)) texts.push(f.name);
+    for (const t of Object.values(TOWERS)) texts.push(t.name, t.blurb, t.role);
+    for (const p of PERKS) texts.push(p.name, p.desc);
+    for (const m of META) texts.push(m.name, m.desc);
+    expect(texts.filter((s) => /tesla/i.test(s))).toEqual([]);
   });
 });

@@ -41,7 +41,7 @@ export interface OverView {
  */
 export type SheetView =
   | { kind: 'pick'; key: number; towerId: number; offer: PickOffer; preselect: PlanSlot | null }
-  | { kind: 'perk'; key: number; epic: boolean; level: number; cards: PerkCard[]; more: number };
+  | { kind: 'perk'; key: number; epic: boolean; level: number; cards: PerkCard[]; more: number; intro?: boolean };
 
 /** The short result note above the panel after a pick (48 pt toast, FINAL.md 5.1 "Taps"). */
 export interface ToastView {
@@ -155,6 +155,8 @@ export interface Controller {
   cycleSpeed(): void;
   setSound(on: boolean): void;
   setQuality(high: boolean): void;
+  /** Setting: level-up perks open by themselves between waves (default off: the badge). */
+  setAutoPerks(on: boolean): void;
   sendWave(): void;
   trayDown(type: TowerId, e: PointerEvent): void;
   trayKey(type: TowerId): void;

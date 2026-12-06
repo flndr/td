@@ -424,7 +424,7 @@
               "effort": "medium",
               "extends": "hurt() returns crit; nearest-unmarked loop from fireTesla",
               "works_with": "Crit perks (Sharp Eyes, Lethality); Pinning Fire on the Longshot path",
-              "card_numbers": "Crit {crit%}: up to {t_max_bounces} bounces",
+              "card_numbers": "Each crit: up to {t_max_bounces} bounces",
               "showpiece": false
             },
             {
@@ -477,7 +477,7 @@
             {
               "id": "shooter.hailstorm.1",
               "tier": 1,
-              "name": "Hailstorm",
+              "name": "Spray",
               "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}. Put it right at a bend.",
               "rule": "Range x0.6, fire rate x2.5, damage per shot unchanged.",
               "numbers": {
@@ -489,7 +489,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate} -> {t_rate_mul*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate}/s -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
@@ -508,7 +508,7 @@
               "effort": "small",
               "extends": "one float per tower in towerStep",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> up to {(1+t_max)*rate}/s",
+              "card_numbers": "Rate {rate}/s -> up to {(1+t_max)*rate}/s",
               "showpiece": false
             },
             {
@@ -593,7 +593,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate} -> {t_rate_mul*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate}/s -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
@@ -856,7 +856,7 @@
               "effort": "small",
               "extends": "computeStats + per-tower softcap in splashScale",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}; Blast {radius} -> {t_radius_mul*radius}; one target x{t_rate_mul*t_damage_mul}/s",
+              "card_numbers": "Rate {rate}/s -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}; Blast {radius} -> {t_radius_mul*radius}; single target x{t_rate_mul*t_damage_mul} per second",
               "showpiece": false
             },
             {
@@ -1130,7 +1130,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {t_range_mul*range}; Pulses {rate} -> {t_rate_mul*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Pulses {rate}/s -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
@@ -1201,7 +1201,7 @@
             {
               "id": "snare.brittle.1",
               "tier": 1,
-              "name": "Brittle",
+              "name": "Frostbite",
               "line": "Enemies it slows are Exposed: +{{exposed%}}% damage from everything.",
               "rule": "Its pulses set Exposed +20% for as long as its slow lasts (shared Exposed: strongest wins, cap 50%).",
               "numbers": {
@@ -1561,7 +1561,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}",
+              "card_numbers": "Rate {rate}/s -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}",
               "showpiece": false
             },
             {
@@ -1797,7 +1797,7 @@
               "id": "rally.drums.1",
               "tier": 1,
               "name": "Volley Call",
-              "line": "Every {{beat}} s, every tower it boosts fires one free extra shot at once.",
+              "line": "Every {{beat}} s (sooner with Tempo), every tower it boosts fires a free shot.",
               "rule": "A beat timer of 4 s divided by (1 + this Rally's rate boost). On the beat every boosted tower with a target fires once without touching its cooldown (no Echo roll).",
               "numbers": {
                 "beat": 4.0
@@ -1825,7 +1825,7 @@
               "effort": "small",
               "extends": "the Snare pulse code with another damage source",
               "works_with": null,
-              "card_numbers": "Ring hits {t_share_of_avg_hit*avg_hit}",
+              "card_numbers": "Ring: {t_share_of_avg_hit%}% of nearby towers' average hit",
               "showpiece": false
             },
             {
@@ -2224,7 +2224,7 @@
             {
               "id": "plague.flood.1",
               "tier": 1,
-              "name": "Flood",
+              "name": "Deluge",
               "line": "Throws {{100-rate_mul%}}% slower, but pools are {{radius_mul}}x as wide and last {{life_mul}}x longer.",
               "rule": "Fire rate x0.35, pool radius x2, pool life x3, poison x1.25.",
               "numbers": {
@@ -2431,7 +2431,7 @@
             {
               "id": "storm.fork.1",
               "tier": 1,
-              "name": "Fork",
+              "name": "Split Bolt",
               "line": "Lightning branches: every jump splits in two.",
               "rule": "The chain becomes a tree: each struck enemy jumps to the 2 nearest unhit enemies within jump range. Falloff per generation, not per hit. Hits per shot capped at 1 + 2 x chain (and 48).",
               "numbers": {
@@ -2512,7 +2512,7 @@
               "effort": "small",
               "extends": "computeStats + flag in fireTesla",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}; Dmg {dmg} -> {t_damage_mul*dmg}; jumps +{t_chain_add}",
+              "card_numbers": "Rate {rate}/s -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}; jumps +{t_chain_add}",
               "showpiece": false
             },
             {
@@ -2580,7 +2580,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}; Range {range} -> {t_range_mul*range}",
+              "card_numbers": "Rate {rate}/s -> {t_rate_mul*rate}/s; Range {range} -> {t_range_mul*range}",
               "showpiece": false
             },
             {
@@ -2785,7 +2785,7 @@
             {
               "id": "treasury.mercenaries.1",
               "tier": 1,
-              "name": "Mercenaries",
+              "name": "Hired Guns",
               "line": "Half of each payout hires a volley that strikes the front of the swarm.",
               "rule": "The converted share G becomes damage {{ratio}} x G x (health per gold this wave), split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. Pegged to the wave, so it never falls off or runs away.",
               "numbers": {
@@ -2885,7 +2885,7 @@
             {
               "id": "treasury.patron.1",
               "tier": 1,
-              "name": "Patron",
+              "name": "Sponsor",
               "line": "Age steps for the towers around it cost {{100-price_mul%}}% less.",
               "rule": "Towers within 1.8 tiles pay x0.75 for their age steps (not the Treasury itself). Strongest Patron wins; multiplies with Fire Sale.",
               "numbers": {

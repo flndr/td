@@ -14,7 +14,7 @@
 //  - Damage and enemy movement from hooks always go through ctx.hurt() and the status functions in statuses.ts.
 //  - Use ctx.rnd() (seeded), never Math.random(). No DOM, no timers.
 import type {
-  AgeIx, Enemy, FxSink, Machine, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
+  AgeIx, Enemy, FxSink, Machine, Mods, Path, PathIx, RunStats, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
 } from '../types';
 import type { TierId } from '../data/abilities';
 import type { ItemId, MasteryId, NodeId, SynergyNodeId } from '../mastery/contract';
@@ -25,7 +25,11 @@ import type { ItemId, MasteryId, NodeId, SynergyNodeId } from '../mastery/contra
 // fields marked "ability-writable".
 // ---------------------------------------------------------------------------------------------------------
 
-export interface SimWaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
+export interface SimWaveRun {
+  def: WaveDef; i: number; t: number; left: number; cleared: boolean;
+  /** Core-owned: what the run had when this wave was sent (GameApi.snapshot(true) takes back what came since). */
+  led?: { stats: RunStats; xpTotal: number; livesLost: number; goldDebt: number; xpDebt: number };
+}
 
 /**
  * The machine as the simulation holds it (mastery rework; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): the
@@ -47,10 +51,9 @@ export interface SimMachine extends Machine {
   itemAt: number[];
   /** The machine's own modifier set: the board's (permanent upgrades, the old game's perks) with its fitted
    *  items applied on top (config.ts ITEM_EFFECTS). Null while it carries no item and for a legacy machine:
-   *  the board's set then applies (ctx.mods). Rebuilt by every recompute. */
+   *  the board's set then applies. Rebuilt by every recompute. Ability code reads modifiers through ctx.mods,
+   *  which is this set while the module's own fire function runs. */
   mods: Mods | null;
-  /** Dividend Unit: share of the gold spent on the machine it pays after each cleared wave (0 = none). */
-  dividend: number;
 }
 
 /**
@@ -219,6 +222,8 @@ export interface AbilityCtx {
   readonly worldAge: AgeIx;
   readonly waveActive: boolean;  // enemies of a sent wave are on the board or still spawning ("every N s" timers run only then)
   readonly full: boolean;        // live cap (HARD_CAP 450) reached: Slowed, Frozen, Shoved, Delirium do nothing (statuses.ts checks it)
+  /** The modifier set: the board's (permanent upgrades, the old game's perks). While a module's own fire function
+   *  runs it is that module's machine's set (the board's plus the items fitted to the machine). */
   readonly mods: Mods;
   readonly path: Path;
   readonly towers: readonly SimTower[];

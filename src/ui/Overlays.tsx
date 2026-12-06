@@ -5,17 +5,22 @@ import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './
 import { GAME_NAME, act, inSite, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
 import { AGES } from '../data/ages';
 import type { ShareRow } from './store';
+import * as M from './machines/store';
+import { laneColour, laneTitle } from './machines/logic';
+import { Lane } from './machines/parts';
 
 const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name;
 
-// Run summary by family: damage share bar, kills and towers built.
+// Run summary by family: damage share bar, kills and towers built. The machine game: by mastery (lane names),
+// and "built" counts the machines that installed it.
 function FamilySummary({ rows, max = 8 }: { rows: ShareRow[]; max?: number }) {
+  const mm = M.on.value;
   return (
-    <div class="summary" aria-label="Damage by tower family">
-      <div class="sum-h">BY FAMILY · DAMAGE · KILLS · BUILT</div>
-      {rows.length === 0 && <div class="sum-empty">No towers built yet.</div>}
+    <div class="summary" aria-label={mm ? 'Damage by mastery' : 'Damage by tower family'}>
+      <div class="sum-h">{mm ? 'BY MASTERY · DAMAGE · KILLS · INSTALLED' : 'BY FAMILY · DAMAGE · KILLS · BUILT'}</div>
+      {rows.length === 0 && <div class="sum-empty">{mm ? 'No mastery installed yet.' : 'No towers built yet.'}</div>}
       {rows.slice(0, max).map((r) => {
-        const d = tdef(r.type);
+        const d = mm ? { name: laneTitle(r.type), color: laneColour(r.type) } : tdef(r.type);
         return (
           <div class="sum-row" key={r.type}>
             <span class="sum-name" style={{ color: d.color }}>{d.name}</span>
@@ -44,9 +49,15 @@ function Toggles() {
         <span>Graphics <b>{s.quality === 'high' ? 'HIGH' : 'LOW'}</b></span>
       </button>
       <button class={'btn tog' + (s.autoPerks ? ' on' : '')} aria-pressed={s.autoPerks}
-        aria-label={`Open perks automatically: ${s.autoPerks ? 'on' : 'off'}`} onClick={() => act().setAutoPerks(!s.autoPerks)}>
-        <span>Perks <b>{s.autoPerks ? 'AUTO' : 'BADGE'}</b></span>
+        aria-label={`Open ${M.on.value ? 'item picks' : 'perks'} automatically: ${s.autoPerks ? 'on' : 'off'}`} onClick={() => act().setAutoPerks(!s.autoPerks)}>
+        <span>{M.on.value ? 'Items' : 'Perks'} <b>{s.autoPerks ? 'AUTO' : 'BADGE'}</b></span>
       </button>
+      {M.on.value && (
+        <button class={'btn tog' + (s.treePause ? ' on' : '')} aria-pressed={s.treePause}
+          aria-label={`The game pauses while a machine's tree or character page is open: ${s.treePause ? 'on' : 'off'}`} onClick={() => M.act().setTreePause(!s.treePause)}>
+          <span>Tree <b>{s.treePause ? 'PAUSES' : 'LIVE'}</b></span>
+        </button>
+      )}
     </div>
   );
 }
@@ -60,18 +71,23 @@ export function Title() {
   const words = GAME_NAME.split(' ');
   const b = words.length > 1 ? words.pop() : '';
   const a = words.join(' ');
+  // The machine game starts in the Industrial Age and keeps its own records.
+  const mm = M.on.value;
+  const best = mm ? s.bestM : s.best;
+  const bestAge = mm ? Math.max(3, s.bestAgeM) : s.bestAge;
+  const firstAge = mm ? 'Industrial Age' : 'Stone Age';
   return (
     <div class="ov ov-title" role="dialog" aria-label={GAME_NAME}>
-      {/* The picture: the Stone Age board in daylight, shown once the renderer has fetched it (same file). */}
-      <img class={'ttl-pic' + (titleArt.value === 'ready' ? ' on' : '')} src={titleArt.value === 'ready' ? 'art/stone/board.webp' : undefined} alt="" aria-hidden="true" />
+      {/* The picture: the first age's board in daylight, shown once the renderer has fetched it (same file). */}
+      <img class={'ttl-pic' + (titleArt.value === 'ready' ? ' on' : '')} src={titleArt.value === 'ready' ? (mm ? 'art/industrial/board.webp' : 'art/stone/board.webp') : undefined} alt="" aria-hidden="true" />
       <div class="ttl">
         <h1 class="ttl-plate"><span class="l1">{a}</span><span class="l2">{b ?? ''}</span></h1>
-        <p class="tag">Hold the gate from the Stone Age to the Future</p>
+        <p class="tag">{mm ? 'One machine, your build: hold the gate from steam into the future' : 'Hold the gate from the Stone Age to the Future'}</p>
       </div>
       <div class="ttl-foot">
         <div class="ttl-stats">
-          <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? fmt(s.best) : '-'}</span></div>
-          <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{s.best > 0 ? ageName(s.bestAge).replace(/ Age$/, '') : '-'}</span></div>
+          <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{best > 0 ? fmt(best) : '-'}</span></div>
+          <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{best > 0 ? ageName(bestAge).replace(/ Age$/, '') : '-'}</span></div>
           <div class="tstat"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={14} />{fmt(s.shards)}</span></div>
         </div>
         <div class="ttl-btns">
@@ -95,7 +111,7 @@ export function Title() {
           {r && armedId === 'new' && <p class="ttl-note">The run in progress ends and pays its shards, as if lost at wave {fmt(r.wave)}.</p>}
           {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
           <p class={'ttl-load' + (titleArt.value === 'loading' ? ' on' : '')} role="status" aria-hidden={titleArt.value !== 'loading'}>
-            <i class="ttl-spin" />Loading the Stone Age…
+            <i class="ttl-spin" />Loading the {firstAge}…
           </p>
         </div>
       </div>
@@ -141,12 +157,12 @@ export function PauseMenu() {
     <div class="ov ov-pause" role="dialog" aria-label="Paused">
       <div class="menu">
         <h2 class="menu-h">PAUSED</h2>
-        <p class="menu-sub">Wave {fmt(Math.max(1, wave.value))} · {ageName(worldAge.value)} · Tech {ageName(techLevel.value).replace(/ Age$/, '')} · Level {fmt(level.value)}<br />PLAN keeps the game paused so you can build and upgrade</p>
+        <p class="menu-sub">Wave {fmt(Math.max(1, wave.value))} · {ageName(worldAge.value)} · {M.on.value ? `${M.boardCount.value} ${M.boardCount.value === 1 ? 'machine' : 'machines'}` : `Tech ${ageName(techLevel.value).replace(/ Age$/, '')}`} · Level {fmt(level.value)}<br />PLAN keeps the game paused so you can build and {M.on.value ? 'level up' : 'upgrade'}</p>
         <div class="menu-row">
           <button class="btn big primary" onClick={() => act().resume()}><PlayIcon size={18} />RESUME</button>
           <button class="btn big plan" onClick={() => act().plan()}>PLAN</button>
         </div>
-        <button class="btn mid abil" onClick={() => act().openRef({ fromTower: false })}>ABILITIES &amp; PLANS</button>
+        {!M.on.value && <button class="btn mid abil" onClick={() => act().openRef({ fromTower: false })}>ABILITIES &amp; PLANS</button>}
         <FamilySummary rows={rows} max={6} />
         <Toggles />
         <div class="menu-row">
@@ -166,6 +182,7 @@ export function PauseMenu() {
 export function GameOver() {
   const o = over.value;
   if (!o) return null;
+  const mo = M.on.value ? M.over.value : null; // the machine game's figures of the run
   return (
     <div class="ov ov-over" role="dialog" aria-label="Game over">
       <div class="menu">
@@ -180,9 +197,17 @@ export function GameOver() {
           <div class="og"><span class="lbl">KILLS</span><span class="v">{fmt(o.kills)}</span></div>
           <div class="og"><span class="lbl">TIME</span><span class="v">{clock(o.time)}</span></div>
           <div class="og"><span class="lbl">WORLD AGE</span><span class="v">{ageName(o.age).replace(/ Age$/, '')}{o.bestAge && <span class="newbest sm">BEST</span>}</span></div>
-          <div class="og"><span class="lbl">TECH</span><span class="v">{ageName(o.tech).replace(/ Age$/, '')}</span></div>
-          <div class="og"><span class="lbl">LEVEL</span><span class="v">{fmt(o.level)}</span></div>
+          {mo
+            ? <div class="og"><span class="lbl">MACHINES BUILT</span><span class="v">{fmt(mo.built)}</span></div>
+            : <div class="og"><span class="lbl">TECH</span><span class="v">{ageName(o.tech).replace(/ Age$/, '')}</span></div>}
+          {mo && <div class="og"><span class="lbl">HIGHEST LEVEL</span><span class="v">{mo.topLevel > 0 ? fmt(mo.topLevel) : '-'}</span></div>}
+          <div class="og"><span class="lbl">{mo ? 'YOUR LEVEL' : 'LEVEL'}</span><span class="v">{fmt(o.level)}</span></div>
           <div class="og"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={13} />+{fmt(o.shards)}</span></div>
+          {mo && (
+            <div class="og wide"><span class="lbl">MAIN LANES</span>
+              <span class="v lanes">{mo.lanes.length ? mo.lanes.slice(0, 4).map((l) => <span class="og-lane" key={l} style={{ color: laneColour(l) }}><Lane id={l} size={15} />{laneTitle(l)}</span>) : '-'}</span>
+            </div>
+          )}
         </div>
         <FamilySummary rows={shares.value} max={8} />
         <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>

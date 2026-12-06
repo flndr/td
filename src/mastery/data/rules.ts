@@ -20,7 +20,7 @@ export const MASTERY_RULES: MasteryRules = {
   laneOrder: ['treasury', 'rally', 'shooter', 'storm', 'snare', 'plague', 'bombard', 'marksman'],
   // The player's ruling: a machine runs at most two masteries, and every pair has its combination nodes.
   maxLanes: 2,
-  // Two full lanes and their three combination nodes cost 79 to 91; one full lane costs 36 to 42.
+  // Two full lanes and their three combination nodes cost 82 to 91; one full lane costs 36 to 42.
   pointCap: 60,
   cost: {
     // First core node of a lane: 1 point for the first mastery, 2 for the second. With two masteries at most
@@ -276,12 +276,13 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
     nodes: [
       // Industrial
       S('storm', 0), S('storm', 1), S('storm', 2), S('snare', 0), S('snare', 1), Y('storm', 'snare', 1),
-      T('snare.brittle.1'), T('snare.frost.1'), T('snare.tide.1'), S('snare', 2), T('snare.brittle.2'), T('snare.tide.2'),
+      T('snare.brittle.1'), T('snare.frost.1'), S('snare', 2), T('snare.brittle.2'),
       // Modern
       S('storm', 3), S('snare', 3), Y('storm', 'snare', 2), T('storm.static.1'), T('storm.fork.1'),
-      S('storm', 4), T('storm.static.2'), T('storm.fork.2'), S('snare', 4), T('snare.brittle.3'),
+      T('storm.thunder.1'), S('storm', 4), T('storm.static.2'), T('storm.fork.2'), T('storm.thunder.2'),
+      S('snare', 4), T('snare.brittle.3'),
       // Future
-      T('snare.brittle.4'), S('storm', 5), S('snare', 5), Y('storm', 'snare', 3), T('storm.static.3'), T('storm.fork.3'),
+      S('storm', 5), S('snare', 5), Y('storm', 'snare', 3), T('storm.static.3'), T('storm.fork.3'),
     ],
   },
   {
@@ -321,14 +322,15 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
     story: 'A wide cold field over acid pools: the pools slow, every cold pulse makes the poison bite at once, and every six seconds the pools freeze whatever stands in them. Cryo and Chem together hold a bend and melt it.',
     nodes: [
       // Industrial
-      S('plague', 0), S('plague', 1), S('plague', 2), T('plague.corrosion.1'), T('plague.carrier.1'), T('plague.flood.1'),
+      S('plague', 0), S('plague', 1), S('plague', 2), T('plague.corrosion.1'), T('plague.carrier.1'),
       S('snare', 0), S('snare', 1), Y('snare', 'plague', 1), T('snare.brittle.1'), T('snare.frost.1'),
-      S('snare', 2), T('snare.brittle.2'), T('snare.tide.1'), T('snare.tide.2'),
+      S('snare', 2), T('snare.brittle.2'),
       // Modern
       S('plague', 3), T('plague.corrosion.2'), S('snare', 3), Y('snare', 'plague', 2), T('plague.carrier.2'),
       S('plague', 4), T('plague.corrosion.3'), T('plague.carrier.3'), S('snare', 4), T('snare.brittle.3'),
+      T('snare.brittle.4'),
       // Future
-      T('snare.brittle.4'), S('plague', 5), S('snare', 5), Y('snare', 'plague', 3), T('plague.corrosion.4'),
+      S('plague', 5), S('snare', 5), Y('snare', 'plague', 3), T('plague.corrosion.4'), T('plague.carrier.4'),
     ],
   },
   {

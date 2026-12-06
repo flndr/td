@@ -6,6 +6,9 @@ import { BannerLayer, MoveMarks, RefLayer, RefusedTile, SheetLayer, Spot } from 
 import { act, artLoading, banner, lifeLoss, menu, notice, over, paused, ref, rotate, screen, sheet, spot } from './store';
 import { fmt } from './data';
 import { PlayIcon } from './icons';
+import * as M from './machines/store';
+import { AgeBanner, FitMarks, MachineSheetLayer } from './machines/MachineSheets';
+import { MachinePageLayer } from './machines/MachinePages';
 
 /** At the gate (bottom of the board): the gate strength the last leak took, and who took it. */
 function GateLoss() {
@@ -25,11 +28,15 @@ export function App() {
   const bn = banner.value;
   const p = paused.value;
   const m = menu.value;
-  const modal = !!sh || !!bn || !!ref.value;
-  const dim = sc !== 'run' || !!o || (sh?.kind === 'perk') || !!bn || (p && m);
+  const mm = M.on.value;
+  const msh = mm ? M.sheet.value : null;
+  const mbn = mm ? M.ageBanner.value : null;
+  const mpg = mm ? M.page.value : null;
+  const modal = !!sh || !!bn || !!ref.value || !!msh || !!mbn || !!mpg;
+  const dim = sc !== 'run' || !!o || (sh?.kind === 'perk') || !!bn || (p && m) || !!msh || !!mbn;
   const sp = spot.value;
   return (
-    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}` + (modal ? ' modal' : '') + (sp && sp.shift < 0 ? ' shifted' : '')}>
+    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}` + (modal ? ' modal' : '') + (sp && sp.shift < 0 ? ' shifted' : '') + (mm ? ' mm' : '')}>
       <div class="play" aria-hidden={sc !== 'run'}>
         <Hud />
         <AgesRow />
@@ -40,6 +47,7 @@ export function App() {
             <Spot />
             <RefusedTile />
             <MoveMarks />
+            {mm && <FitMarks />}
           </div>
           {sc === 'run' && artLoading.value && !o && (
             <div class="art-loading" role="status"><i />Loading art…</div>
@@ -62,6 +70,9 @@ export function App() {
       {sc === 'run' && !o && <SheetLayer />}
       {sc === 'run' && !o && !sh && <BannerLayer />}
       {sc === 'run' && !o && !sh && !bn && p && m && <PauseMenu />}
+      {mm && sc === 'run' && !o && <MachinePageLayer />}
+      {mm && sc === 'run' && !o && <MachineSheetLayer />}
+      {mm && sc === 'run' && !o && !msh && <AgeBanner />}
       {sc === 'run' && !o && <RefLayer />}
       {rotate.value && <RotateHint />}
     </div>

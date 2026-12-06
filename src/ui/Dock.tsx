@@ -8,6 +8,8 @@ import {
   act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, move, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
+import * as M from './machines/store';
+import { FitBar, Flash, MachineMoveBar, MachinePanel, MachineTray } from './machines/MachineDock';
 
 // Wording from the balance pass (SIM_REPORT, "UI for the wide lesson").
 const ARMOUR_HINT = 'Armoured: Brutes and Wardens shrug off weak hits — upgrade damage or bring Bombards';
@@ -144,7 +146,22 @@ function Toast() {
   );
 }
 
+/** The machine game's dock: one Machine in the tray; over the board its panel, the result line, the bars. */
+function MachineDock() {
+  const bar = !!move.value || !!M.fit.value;
+  return (
+    <footer class="dock mdock">
+      <MachineTray hint={waveHint()} />
+      <div class={'dock-over' + (M.sel.value || bar ? ' with-panel' : '')}>
+        {!M.sheet.value && <Flash />}
+        {move.value ? <MachineMoveBar /> : M.fit.value ? <FitBar /> : <MachinePanel />}
+      </div>
+    </footer>
+  );
+}
+
 export function Dock() {
+  if (M.on.value) return <MachineDock />;
   return (
     <footer class="dock">
       <Tray />

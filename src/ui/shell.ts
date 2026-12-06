@@ -24,6 +24,7 @@ import * as M from './machines/store';
 import { machineModeWanted } from './machines/mode';
 import { createMachineMode, type MachineMode } from './machines/controller';
 import { mainLanes, readRunMachines } from './machines/logic';
+import { setPageHost } from './machines/MachinePages';
 import { audio } from '../audio';
 import { appendRun } from '../site/shared/runs';
 import { abandonedRunEntry, endedRunEntry } from './runRecord';
@@ -183,6 +184,7 @@ export function startApp(impl: Impl): void {
     sheetGuarded: () => guarded(),
     tileAt: (x, y) => tileAt(x, y),
   }) : null;
+  if (mm) setPageHost(mm.host);
   // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
   let resumeRec: RunRecord | null = loadRun(slot);
   if (resumeRec && impl.Game.fromSave) {

@@ -5,6 +5,10 @@ import type {
   EnemyDef, EnemyId, MetaDef, MetaLevels, Mods, PerkDef, TowerBase, TowerDef, TowerId, TowerMods,
   TrackDef, WaveDef, WaveSpawn, WorldClock,
 } from './types';
+import type { ItemDef, MasteryGrades } from './mastery/contract';
+import { MASTERY_RULES } from './mastery/data/rules';
+
+export type { MasteryGrades };
 
 export const COLS = 10;
 export const ROWS = 14;
@@ -178,23 +182,12 @@ const SPEC: Record<TowerId, TowerSpec> = {
 // systems and the Cryo have their own grade-I numbers. Source: concept/docs/MASTERY.md 4.4 and 3.6 (the design
 // owns these numbers; they are here only because MASTERY_RULES has them as card text, not as numbers). TUNE.
 // Every list is indexed by grade 0..5 and holds the value AT that grade (multipliers and additions cumulative).
-export interface MasteryGrades {
-  rate?: readonly number[];      // fire-rate multiplier ("fires 15% faster", compounding)
-  crit?: readonly number[];      // crit chance added
-  radius?: readonly number[];    // blast / pool radius multiplier
-  chain?: readonly number[];     // lightning jumps added
-  width?: readonly number[];     // beam width multiplier
-  slow?: readonly number[];      // Cryo: the slow itself (replaces the tower's base slow)
-  buffDmg?: readonly number[];   // Command: damage boost fraction
-  buffRate?: readonly number[];  // Command: fire-rate boost fraction
-  range?: readonly number[];     // Command: reach in tiles (replaces the tower's base range)
-  income?: number;               // Salvage: gold per payout at grade 0, before the income step and the level bonus
-  period?: readonly number[];    // Salvage: payout period multiplier ("payouts come 10% sooner" = 0.9)
-  bounty?: readonly number[];    // Salvage: kill-gold fraction added board-wide (the strongest rig counts)
-}
+// The shape (MasteryGrades) lives in src/mastery/contract.ts since the design ships its own table as
+// MASTERY_RULES.grades: MASTERY_GRADES below reads that table whenever it is there (per lane, at the moment it
+// is read, so a tool that changes the rules between runs is seen at once) and falls back to this one.
 const cumMul = (steps: readonly number[]): number[] => { let v = 1; return steps.map((x) => (v *= x)); };
 const cumAdd = (steps: readonly number[]): number[] => { let v = 0; return steps.map((x) => (v += x)); };
-export const MASTERY_GRADES: Record<TowerId, MasteryGrades> = {
+const OWN_GRADES: Record<TowerId, MasteryGrades> = {
   // Gun: II, IV, VI fire 15% faster; III, V, VI crit 10% more often
   shooter: { rate: cumMul([1, 1.15, 1, 1.15, 1, 1.15]), crit: cumAdd([0, 0, 0.1, 0, 0.1, 0.1]) },
   // Mortar: II, V blast 10% wider, VI 15%; III, IV fire 15% faster
@@ -212,6 +205,12 @@ export const MASTERY_GRADES: Record<TowerId, MasteryGrades> = {
   // Salvage: 4 gold every 5 s; kills pay 5% more at III and 10% at V; payouts 10% sooner at IV and 20% at VI
   treasury: { income: 4, period: [1, 1, 1, 0.9, 0.9, 0.8], bounty: [0, 0, 0.05, 0.05, 0.1, 0.1] },
 };
+/** What a lane's core grades give besides the power step, read at stats time: the design's table
+ *  (MASTERY_RULES.grades) for every lane it lists, else the simulation's own. A live view, not a copy. */
+export const MASTERY_GRADES = {} as Record<TowerId, MasteryGrades>;
+for (const id of TOWER_ORDER) {
+  Object.defineProperty(MASTERY_GRADES, id, { enumerable: true, get: (): MasteryGrades => MASTERY_RULES.grades?.[id] ?? OWN_GRADES[id] });
+}
 
 function fullBase(b: Partial<TowerBase>): TowerBase {
   return {
@@ -423,9 +422,76 @@ export function baseMods(): Mods {
   }
   return {
     dmg: 1, rate: 1, range: 1, gold: 1, xp: 1, crit: 0, critMul: 2.5, cost: 1,
-    execute: 0, boom: 0, echo: 0, interest: 0, t,
+    execute: 0, boom: 0, echo: 0, interest: 0, t, dividend: 0,
   };
 }
+/** Makes dst a copy of src (every field, the per-family sets included) and returns it. Allocates nothing. */
+export function copyMods(dst: Mods, src: Mods): Mods {
+  dst.dmg = src.dmg; dst.rate = src.rate; dst.range = src.range; dst.gold = src.gold; dst.xp = src.xp;
+  dst.crit = src.crit; dst.critMul = src.critMul; dst.cost = src.cost;
+  dst.execute = src.execute; dst.boom = src.boom; dst.echo = src.echo; dst.interest = src.interest;
+  dst.dividend = src.dividend ?? 0;
+  for (const k of TOWER_ORDER) {
+    const a = dst.t[k], b = src.t[k];
+    a.dmg = b.dmg; a.multi = b.multi; a.radius = b.radius; a.chain = b.chain; a.width = b.width;
+    a.slow = b.slow; a.freeze = b.freeze; a.spread = b.spread; a.power = b.power; a.income = b.income;
+  }
+  return dst;
+}
+
+// ---- Items (vision pillar 9): what the perk picks became. The catalogue is the design's
+// (src/mastery/data/items.ts); here is only HOW each effect changes a machine's own modifier set. ----
+// An item names the old perk whose KIND of effect it carries (ItemDef.perk) and brings its own numbers
+// (ItemDef.numbers: an item works for one machine, so they are larger than the old perk's). The simulation
+// builds every machine's own Mods from the board's set (permanent upgrades, and the old game's perks) and
+// applies its fitted items on top, n = how many copies the machine carries. Everything adds or multiplies,
+// so an item composes with whatever the set already holds. A missing number leaves the set unchanged.
+/** v[key] if it is a number, else the neutral value d. */
+const nv = (v: Readonly<Record<string, number>>, key: string, d: number): number => {
+  const x = v[key];
+  return typeof x === 'number' && isFinite(x) ? x : d;
+};
+export type ItemEffect = (m: Mods, v: Readonly<Record<string, number>>, n: number) => void;
+/** Effects by the old perk an item carries. Keys of `v` are the item's `numbers` (data/items.ts). */
+export const ITEM_EFFECTS: Readonly<Record<string, ItemEffect>> = {
+  dmg: (m, v, n) => { m.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); },
+  rate: (m, v, n) => { m.rate *= Math.pow(nv(v, 'rate_mul', 1), n); },
+  range: (m, v, n) => { m.range *= Math.pow(nv(v, 'range_mul', 1), n); },
+  gold: (m, v, n) => { m.gold *= Math.pow(nv(v, 'gold_mul', 1), n); },
+  xp: (m, v, n) => { m.xp *= Math.pow(nv(v, 'xp_mul', 1), n); },
+  crit: (m, v, n) => { m.crit += nv(v, 'crit_add', 0) * n; },
+  critmul: (m, v, n) => { m.critMul += nv(v, 'crit_mul_add', 0) * n; },
+  shooter: (m, v, n) => { m.t.shooter.multi += nv(v, 'extra_targets', 0) * n; m.t.shooter.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); },
+  bombard: (m, v, n) => { m.t.bombard.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); m.t.bombard.radius *= Math.pow(nv(v, 'radius_mul', 1), Math.min(n, 6)); },
+  snare: (m, v, n) => { m.t.snare.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); m.t.snare.freeze = Math.min(0.5, m.t.snare.freeze + nv(v, 'freeze_chance', 0) * n); },
+  storm: (m, v, n) => { m.t.storm.chain += nv(v, 'extra_jumps', 0) * n; m.t.storm.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); },
+  marksman: (m, v, n) => { m.t.marksman.dmg *= Math.pow(nv(v, 'damage_mul', 1), n); m.t.marksman.width *= Math.pow(nv(v, 'width_mul', 1), Math.min(n, 6)); },
+  plague: (m, v, n) => { m.t.plague.dmg *= Math.pow(nv(v, 'poison_mul', 1), n); m.t.plague.spread += nv(v, 'spread', 0) * n; },
+  rally: (m, v, n) => { m.t.rally.power *= Math.pow(nv(v, 'boost_mul', 1), n); },
+  treasury: (m, v, n) => { m.t.treasury.income *= Math.pow(nv(v, 'payout_mul', 1), n); },
+  boom: (m, v, n) => { m.boom += nv(v, 'max_hp_share', 0) * n; },
+  execute: (m, v, n) => { m.execute += nv(v, 'health_share', 0) * n; },
+  echo: (m, v, n) => { m.echo += nv(v, 'chance', 0) * n; },
+  cost: (m, v, n) => { m.cost *= Math.pow(nv(v, 'level_price_mul', 1), n); },
+};
+/** Effects of items that carry no old perk, by item id. */
+export const ITEM_OWN_EFFECTS: Readonly<Record<string, ItemEffect>> = {
+  // Dividend Unit: after each cleared wave the machine pays this share of the gold spent on it
+  'dividend-unit': (m, v, n) => { m.dividend = (m.dividend ?? 0) + nv(v, 'share_of_spent', 0) * n; },
+};
+/** How a fitted item changes its machine's modifier set; null for an item that is not fitted ('use') or that
+ *  the simulation does not know. */
+export function itemEffect(it: ItemDef): ItemEffect | null {
+  if (it.kind !== 'fit') return null;
+  return (it.perk !== undefined ? ITEM_EFFECTS[it.perk] : ITEM_OWN_EFFECTS[it.id]) ?? null;
+}
+/** Gate strength a 'use' item adds at once (the old Reinforce perk), 0 for any other item. */
+export function itemGate(it: ItemDef): number {
+  return it.kind === 'use' && it.perk === 'lives' ? nv(it.numbers, 'gate_strength', REINFORCE_LIVES) : 0;
+}
+/** Machine levels at which the run gets an epic item pick, the first time ANY machine reaches them (the
+ *  design's ruling: what replaces the old tech level; six picks in a run). TUNE. */
+export const EPIC_ITEM_LEVELS: readonly number[] = [10, 20, 30, 40, 50, 60];
 
 export const PERKS: PerkDef[] = [
   { id: 'dmg', name: 'Hollow Points', desc: 'All towers +15% damage', rarity: 0, apply: (m, n) => { m.dmg *= Math.pow(1.15, n); } },

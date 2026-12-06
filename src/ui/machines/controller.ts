@@ -1094,7 +1094,12 @@ export function createMachineMode(env: ShellEnv) {
     attach, exportRun, stale, figures, sync, select, track, pointerUp, doubleTap, trayDown, escape, blocking, pausing,
     onWorldAge, pumpItems, moveConfirm, moveEnd,
     /** The tree / page host buys, refunds and levels through these. */
-    host: { machine: pageMachine, buyNode, refundNode, buyLevels, port: () => port, nameOf, planOf: (m: Machine) => follow.get(m.id) ?? null, stepOf },
+    host: {
+      machine: pageMachine, buyNode, refundNode, buyLevels, port: () => port, nameOf, planOf: (m: Machine) => follow.get(m.id) ?? null, stepOf,
+      nodeQuote: (m: Machine, node: NodeId) => g().nodeQuote!(m, node),
+      levelQuote: (m: Machine, count: number) => g().levelQuote!(m, count),
+      gold: () => Math.floor(g().gold),
+    },
     setEpicAuto(v: boolean) { epicAuto = v; },
     selected: () => selM,
     armed: () => M.armed.value,

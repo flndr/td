@@ -95,6 +95,9 @@ export interface Mods {
   crit: number; critMul: number; cost: number;
   execute: number; boom: number; echo: number; interest: number;
   t: Record<TowerId, TowerMods>;
+  /** Items only (a machine's own set): share of the gold spent on the machine that it pays after each cleared
+   *  wave (Dividend Unit). Absent or 0 = none. */
+  dividend?: number;
 }
 
 export interface PerkDef {
@@ -634,13 +637,15 @@ export interface GameApi extends RenderState {
   dpsKnown?(t: Tower): boolean;
   /** The run as it stood at the start of the current wave (taken by the game each time a wave is sent), for
    *  saving; null before the first wave. Plain JSON: store it with JSON.stringify. Restore: Game.fromSave.
-   *  snapshot(true): a RunSave of THIS moment instead, never null (valid before the first wave too): the board
-   *  as it stands now (machines, levels, nodes, items, stash, gate, picks waiting, rng). A wave in progress is
-   *  not saved: Continue sends that wave again from its start on an empty board, and what the run earned since
-   *  that wave was sent is taken back so that reloading cannot farm it: gold, xp and levels of the player and
-   *  the run's statistics fall back by what they gained since then (gold never below zero, never above what
-   *  the player holds now; spending stays spent, purchases stay bought). With no wave in progress nothing is
-   *  taken back. See Game.snapshot in game.ts for the exact rule. */
+   *  snapshot(true): a RunSave of THIS moment instead (valid before the first wave too; null only when the
+   *  run is over): the board as it stands now (machines, levels, nodes, items, stash, picks waiting, rng).
+   *  A wave in progress is not saved: Continue sends the oldest wave still on the board again from its start,
+   *  on an empty board, and what the run received since that wave was sent is taken back, so that reloading
+   *  cannot farm it: gold and the xp bar fall back by what they gained (never below zero), the run's
+   *  statistics go back to that moment, and the gate gets back what it lost to that wave. What cannot be
+   *  taken back because it is spent (gold put into machines, xp that became a level of the player) is carried
+   *  as RunSave.owed and paid back first by what the run earns after Continue: a wave never pays twice, and
+   *  purchases, levels and items stay. With no wave on the board nothing is taken back. */
   snapshot?(now?: boolean): RunSave | null;
   /** Exact cards for changing the last pick (canChangePick true; [] otherwise). `before` is the tower as it is;
    *  for path p, `after` is the tower with its last pick removed and p's next tier taken instead; the card of the
@@ -806,6 +811,10 @@ export interface RunSave {
   stash?: string[];
   /** Epic picks already given for machine levels (the first machine to reach level 10, 20 ... 60); absent = 0. */
   epicLevels?: number;
+  /** snapshot(true) only: gold and xp the run already received from the wave it will play again and no longer
+   *  holds (spent, or turned into levels of the player). What the run earns after Continue pays this back
+   *  first, so a wave never pays twice. Absent = nothing owed. */
+  owed?: { gold: number; xp: number };
 }
 
 /** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */

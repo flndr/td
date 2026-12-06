@@ -8,7 +8,7 @@ import type { ItemDef, NodeId, SheetOffer } from './contract';
 import { ITEM_RULES } from './data/items';
 import { MASTERY_RULES } from './data/rules';
 import { CheckI, ChevI, CloseI, GoldI, LaneGlyph, LockI, NextI, PathGlyph, PlusI } from './glyphs';
-import { TREE, ageName, canRefund, cost, lanesRun, levelCap, nodeLabel, numeral, overdriveAt, reasonText, type MachineBuild, type Route } from './model';
+import { TREE, ageName, canRefund, cost, lanesOf, lanesRun, levelCap, machinePair, maxLanes, nodeLabel, numeral, overdriveAt, pairOf, reasonText, type MachineBuild, type PairInfo, type Route } from './model';
 import { changedOnly, diffOffer, type LineChange, type SectionChange, type SheetDiff, type Tone } from './sheet';
 import { nodeWhere, pts, type NodeStatus } from './tree';
 
@@ -183,7 +183,12 @@ export function NodeWindow({ id, build: b, status: st, left, route, offer, refun
   const block = blockers.length
     ? `${blockers.slice(0, 3).join(', ')}${blockers.length > 3 ? ` and ${blockers.length - 3} more` : ''} ${blockers.length === 1 ? 'depends' : 'depend'} on it. Refund ${blockers.length === 1 ? 'that' : 'those'} first.`
     : '';
-  const routeOk = !!route && route.nodes.length > 1 && route.age <= b.worldAge && route.cost <= left;
+  const routeOk = !!route && route.nodes.length > 1 && route.age <= b.worldAge && route.cost <= left && !route.nodes.some((r) => st.check.reasons.some((x) => x.kind === 'lanes') && r === id);
+  // a second mastery: the combination it makes with the first, and the Focus it ends
+  const run = lanesOf(b);
+  const second = install && st.state !== 'owned' && run.length === 1 && maxLanes() >= 2;
+  const fuse = second ? pairOf(run[0], n.lane) : null;
+  const focusEnds = second ? Math.max(0, left) * (RULES.focus?.pctPerPoint ?? 0) : 0;
   return (
     <Win cls={`is-${st.state}`} colour={lane.colour} icon={<NodeIcon id={id} state={st.state} />} title={n.name} where={nodeWhere(n)} onClose={onClose}
       actions={
@@ -222,7 +227,10 @@ export function NodeWindow({ id, build: b, status: st, left, route, offer, refun
       {n.kind === 'tier' && <p class="mt-dt-sub"><b>{lane.paths[n.path].name}:</b> {lane.paths[n.path].identity}{n.last ? ' This is the end of the branch.' : ''}</p>}
       {n.kind === 'tier' && n.tradeoff && <p class="mt-dt-trade"><b>Trade-off:</b> {n.tradeoff}</p>}
 
-      <Changes offer={offer} title={st.state === 'owned' ? 'Without it, this machine would change' : 'What it changes on this machine'} />
+      {fuse && <p class="mt-dt-fuse"><Hex a={TREE.lane[fuse.a].colour} b={TREE.lane[fuse.b].colour} state="buy" size={22} /><span>With {TREE.lane[run[0]].title} it makes <b>{fuse.name}</b>{fuse.line ? `: ${fuse.line}` : '.'}</span></p>}
+      {focusEnds > 0 && <p class="mt-dt-trade"><b>Focus ends:</b> a one-mastery machine has +{focusEnds}% for its {left} spare {left === 1 ? 'point' : 'points'}. A second mastery takes that away.</p>}
+
+      <Changes offer={offer} title={st.state === 'owned' ? 'What it gives this machine' : 'What it changes on this machine'} />
 
       {st.state === 'locked' && (
         <ul class="mt-dt-why">
@@ -359,6 +367,58 @@ export function ItemWindow({ item, build: b, slot, freeSlot, fittedElsewhere, he
       <Changes offer={offer} title={fitted ? 'Without it, this machine would change' : 'What it changes on this machine'} catalogue={catalogue} />
       {!fitted && why && item.kind === 'fit' && <ul class="mt-dt-why"><li><LockI size={14} /> <span>{why}</span></li></ul>}
       <Rule text={item.rule} resetOn={item.id} />
+    </Win>
+  );
+}
+
+// ---------- a pair of masteries ----------
+export interface PairWindowProps {
+  pair: PairInfo;
+  build: MachineBuild;
+  onClose: () => void;
+  /** Load a machine with these two masteries (the preview). */
+  onTry?: () => void;
+  /** One of its nodes was tapped and this machine runs the pair: open that node. */
+  onNode?: (node: NodeId) => void;
+}
+
+export function PairWindow({ pair, build: b, onClose, onTry, onNode }: PairWindowProps): JSX.Element {
+  const a = TREE.lane[pair.a], z = TREE.lane[pair.b];
+  const mine = machinePair(b) === pair;
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => { setOpen(null); }, [pair.key]);
+  return (
+    <Win cls="mt-win-pair" colour={a.colour} icon={<Hex a={a.colour} b={z.colour} state="owned" size={48} />} title={pair.name}
+      where={<>{a.title} + {z.title}{mine ? ' · this machine' : ''}</>} onClose={onClose}
+      actions={
+        <>
+          {onTry && <button class="mt-big mt-big-buy" onClick={onTry}>Try it<small>a machine with {a.title} and {z.title}</small></button>}
+          {!onTry && <button class="mt-big" disabled>{mine ? 'This machine runs it' : 'A combination'}<small>{mine ? 'its nodes are in the tree' : `install ${a.title} and ${z.title} on one machine`}</small></button>}
+        </>
+      }>
+      <div class="mt-dt-chips">
+        <span class="mt-chip" style={{ '--c': a.colour }}><LaneGlyph id={a.id} size={13} /> {a.title}</span>
+        <span class="mt-chip" style={{ '--c': z.colour }}><LaneGlyph id={z.id} size={13} /> {z.title}</span>
+        {mine && <span class="mt-chip mt-chip-owned"><CheckI size={13} /> This machine</span>}
+      </div>
+      {pair.line && <p class="mt-dt-line">{pair.line}</p>}
+      {pair.fantasy && <p class="mt-dt-sub">{pair.fantasy}</p>}
+      {pair.nodes.length === 0 && <p class="mt-dt-sub">The nodes of this combination are not written yet.</p>}
+      <ol class="mt-pair-nodes" style={{ '--c': a.colour, '--c2': z.colour }}>
+        {pair.nodes.map((n) => (
+          <li key={n.id}>
+            <Hex a={a.colour} b={z.colour} rank={n.rank} state={b.nodes.includes(n.id) ? 'owned' : 'buy'} size={34} />
+            <div>
+              <b>{n.name}</b>
+              <span class="mt-pair-where">Needs Core {numeral(n.column)} of both · {pts(n.baseCost)}</span>
+              <p>{n.line}</p>
+              <button class="mt-dt-more" aria-expanded={open === n.id} onClick={() => setOpen(open === n.id ? null : n.id)}>Full rule <ChevI open={open === n.id} size={14} /></button>
+              {open === n.id && <div class="mt-dt-ruletext"><p>{n.rule}</p></div>}
+              {mine && onNode && <button class="mt-btn mt-pair-open" onClick={() => onNode(n.id)}>Open in the tree</button>}
+            </div>
+          </li>
+        ))}
+      </ol>
     </Win>
   );
 }

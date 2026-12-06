@@ -15,21 +15,25 @@
 // and its tier nodes as `paths`. Module stats: moduleStats(); the old game runs beside it untouched.
 import {
   MACHINE_PRICE_GROWTH, MASTERY_GRADES, MAX_MACHINES, REFUND_PAUSE, REFUND_PAUSE_MAX, UNDO_WINDOW,
+  EPIC_ITEM_LEVELS, copyMods, itemEffect, itemGate,
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWaveFor, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeId, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
+  AdvanceQuote, AgeId, AgeIx, BoostInfo, FamilyView, FitQuote, TakeOffQuote, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
   MachineView, MetaLevels, Mods, MoveQuote, NodeOffer, NodeQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, WorldClock, Zone,
 } from './types';
-import type { NodeId } from './mastery/contract';
+import type { ItemDef, ItemId, MachineSheet, NodeId, SheetEffect, SheetOffer, SheetSection, StatLine } from './mastery/contract';
 import { MASTERY_RULES } from './mastery/data/rules';
+import { ITEMS, ITEM_RULES } from './mastery/data/items';
+import { PAIRS } from './mastery/data/synergies';
 import {
-  TREE, buyable, canRefund, cost as nodeCost, levelCap, levelGold, overdriveAt, pointsAt, pointsSpent, validate,
+  TREE, buyable, canRefund, cost as nodeCost, itemSlots as slotsAt, levelCap, levelGold, numeral, overdriveAt, pointsAt, pointsSpent,
+  routeTo, validate,
 } from './mastery/model';
 import type { PlayOptions, SoundName } from './audio';
 import {
@@ -38,7 +42,7 @@ import {
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
 import * as St from './abilities/statuses';
-import { cardLine } from './abilities/cards';
+import { cardLine, fmtNum } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
 import './abilities/synergies'; // registers the effects of the tree's combination nodes (registerSynergies)
 import { shotCap, stormChargeArc } from './abilities/storm';
@@ -208,6 +212,28 @@ export class Game implements GameApi {
   private picks = 0;
   private epicChoiceList: PerkDef[] | null = null;
   private epicPicks = 0;
+  // ---- items (vision pillar 9) ----
+  /** The run's inventory: items picked and not fitted or used, oldest first. */
+  stash: ItemId[] = [];
+  private itemChoiceList: ItemDef[] | null = null;
+  private itemChoiceEpic = false;
+  /** Epic picks already given for machine levels (EPIC_ITEM_LEVELS). */
+  private epicLevels = 0;
+  /** The board's modifier set while a module's own fire function runs: its machine's (ctx.mods). */
+  private fireMods: Mods | null = null;
+  // ---- snapshot(true): what the run still owes of a wave it was paid for before a reload, and the counters
+  //      the ledger of every sent wave is cut from ----
+  private goldDebt = 0;
+  private xpDebt = 0;
+  private xpTotal = 0;        // xp received this run (never falls)
+  private livesLost = 0;      // gate strength lost to leaks this run (never falls)
+  // ---- sheets and offers: for screens, cached until the board changes ----
+  /** Bumped by every recompute, sync and sent wave: everything a sheet shows changes only there. */
+  private rev = 0;
+  private sheetCache = new WeakMap<Machine, { rev: number; sheet: MachineSheet }>();
+  private offerCache = new Map<string, SheetOffer | null>();
+  private offerRev = -1;
+  private readonly waypoints: GameOptions['waypoints'];
   private shotMark = 0;
   private shotHits = 0;
   private curFlags = 0;
@@ -273,6 +299,7 @@ export class Game implements GameApi {
     this.meta = opts.meta ?? {};
     this.seed = (opts.seed ?? 1337) >>> 0;
     this.rs = this.seed | 0;
+    this.waypoints = opts.waypoints;
     this.path = buildPath(opts.waypoints);
     this.scenery = opts.waypoints ? new Uint8Array(NT) : SCENERY; // a custom lane (Tower Lab) has no scenery plots
     const lane: number[] = [];
@@ -348,7 +375,7 @@ export class Game implements GameApi {
     const m: MachineX = {
       id, c, r, x: c + 0.5, y: r + 0.5, legacy: true, level: 0, worldAge: this.masteryAge, points: 0, pointsLeft: 0,
       overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge, mode: 'first', nodeAt: [],
-      items: [], itemSlots: 0, itemAt: [], mods: null, dividend: 0,
+      items: [], itemSlots: 0, itemAt: [], mods: null,
     };
     this.machines.push(m);
     this.grid[r * COLS + c] = m;
@@ -374,7 +401,11 @@ export class Game implements GameApi {
   private treeMachine(m: Machine): MachineX | null {
     const x = m as MachineX;
     if (x.legacy || !this.onBoard(x)) return null;
-    if (x.worldAge !== this.masteryAge) this.sync(x);
+    if (x.worldAge !== this.masteryAge) {
+      const left = x.pointsLeft;
+      this.sync(x);
+      if (x.pointsLeft !== left) this.recompute(); // Focus counts the spare points
+    }
     return x;
   }
 
@@ -383,7 +414,10 @@ export class Game implements GameApi {
    *  machine's gold (by the points in its lane: what the Treasury and Mercenaries pegs and the tools read). */
   private sync(m: MachineX): void {
     m.worldAge = this.masteryAge;
+    this.rev++;
     if (m.legacy) return;
+    m.itemSlots = slotsAt(m.level);
+    while (m.items.length < m.itemSlots) { m.items.push(null); m.itemAt.push(-Infinity); }
     m.points = pointsAt(m.level, m.worldAge);
     m.overdrive = overdriveAt(m.level, m.worldAge);
     const ps = pointsSpent(m);
@@ -431,14 +465,22 @@ export class Game implements GameApi {
     return p;
   }
 
-  /** Gold for machine level n before a Parts Depot: the rules' price x Fire Sale x Heirloom. */
-  private levelPrice(n: number): number {
-    return Math.round(levelGold(n) * this.mods.cost * heirloomMul(this.meta));
+  /** Gold for level n of machine m before a Parts Depot: the rules' price x Fire Sale x Heirloom, and the
+   *  machine's own price items (Supply Contract). */
+  private levelPrice(m: MachineX, n: number): number {
+    return Math.round(levelGold(n) * (m.mods ?? this.mods).cost * heirloomMul(this.meta));
   }
 
   /** Damage and payout multiplier of a machine's levels, overdrive levels included (rules.perLevel, compounding). */
   private levelMul(m: Machine): number {
     return Math.pow(1 + MASTERY_RULES.perLevel.damagePct / 100, m.level);
+  }
+
+  /** Focus (rules.focus): a machine that runs ONE mastery gets +pctPerPoint % for every mastery point it has
+   *  not spent, on what the level bonus applies to. 1 = none (no rule, no module, or a second mastery). */
+  private focusMul(m: Machine): number {
+    const fr = MASTERY_RULES.focus;
+    return fr && m.modules.length === 1 && m.pointsLeft > 0 ? 1 + fr.pctPerPoint / 100 * m.pointsLeft : 1;
   }
 
   levelQuote(m: Machine, count: number): LevelQuote {
@@ -448,14 +490,14 @@ export class Game implements GameApi {
     const want = count >= 1 ? Math.min(Math.floor(count), LEVELS_PER_CALL) : 0; // 0 levels asked: only the price of the next
     let levels = 0, cost = 0, full = 0;
     for (; levels < want; levels++) {
-      const f = this.levelPrice(x.level + levels + 1);
+      const f = this.levelPrice(x, x.level + levels + 1);
       const c = Math.round(f * patron);
       if (cost + c > this.gold) break;
       cost += c;
       full += f;
     }
     if (levels === 0) {
-      full = this.levelPrice(x.level + 1);
+      full = this.levelPrice(x, x.level + 1);
       cost = Math.round(full * patron);
     }
     const to = x.level + levels;
@@ -475,6 +517,13 @@ export class Game implements GameApi {
     x.level = q.toLevel;
     this.sync(x);
     this.recompute(); // the level bonus is in every module's stats
+    // an epic item pick the first time any machine of the run reaches level 10, 20 ... (EPIC_ITEM_LEVELS)
+    while (this.epicLevels < EPIC_ITEM_LEVELS.length && x.level >= EPIC_ITEM_LEVELS[this.epicLevels]) {
+      this.epicLevels++;
+      this.pendingEpic++;
+      this.events.push({ kind: 'epic', source: 'level' });
+      this.sfx(epicQueuedSound());
+    }
     this.fx.machineEvent?.(x, 'level');
     return q.levels;
   }
@@ -495,6 +544,14 @@ export class Game implements GameApi {
   buyNode(m: Machine, node: NodeId): boolean {
     const x = this.treeMachine(m);
     if (!x || this.over || !buyable(x, node)) return false;
+    this.grant(x, node);
+    this.fx.machineEvent?.(x, 'node', node);
+    return true;
+  }
+
+  /** Gives machine x a node and everything it does (the caller checked that it may have it; the hidden copies
+   *  that offers are read from give nodes without asking for points). */
+  private grant(x: MachineX, node: NodeId): void {
     const n = TREE.nodes[node];
     x.nodes.push(node);
     x.nodeAt.push(this.time);
@@ -519,8 +576,6 @@ export class Game implements GameApi {
       this.rehook(x, n.lane, n.laneB);
       this.recompute();
     }
-    this.fx.machineEvent?.(x, 'node', node);
-    return true;
   }
 
   refundNode(m: Machine, node: NodeId): boolean {
@@ -528,8 +583,26 @@ export class Game implements GameApi {
     if (!x || this.over) return false;
     const i = x.nodes.indexOf(node);
     if (i < 0 || !canRefund(x, node).ok) return false;
-    const n = TREE.nodes[node];
     const undo = this.time - x.nodeAt[i] <= UNDO_WINDOW;
+    this.revoke(x, i);
+    if (!undo) {
+      // the machine's weapons stand still: REFUND_PAUSE per refunded node, REFUND_PAUSE_MAX at most
+      for (let k = 0; k < x.modules.length; k++) {
+        const w = x.modules[k];
+        if (w.type === 'treasury' || w.type === 'rally') continue;
+        w.cd = Math.max(w.cd, Math.min(REFUND_PAUSE_MAX, Math.max(0, w.cd) + REFUND_PAUSE));
+        w.aim = null;
+      }
+    }
+    this.fx.machineEvent?.(x, 'refund', node);
+    return true;
+  }
+
+  /** Takes the node at position i of x.nodes off the machine with everything it did (the caller checked that
+   *  nothing owned depends on it). */
+  private revoke(x: MachineX, i: number): void {
+    const node = x.nodes[i];
+    const n = TREE.nodes[node];
     x.nodes.splice(i, 1);
     x.nodeAt.splice(i, 1);
     const t = this.moduleOf(x, n.lane) as TowerX;
@@ -562,17 +635,6 @@ export class Game implements GameApi {
       this.rehook(x, n.lane, n.laneB);
       this.recompute();
     }
-    if (!undo) {
-      // the machine's weapons stand still: REFUND_PAUSE per refunded node, REFUND_PAUSE_MAX at most
-      for (let k = 0; k < x.modules.length; k++) {
-        const w = x.modules[k];
-        if (w.type === 'treasury' || w.type === 'rally') continue;
-        w.cd = Math.max(w.cd, Math.min(REFUND_PAUSE_MAX, Math.max(0, w.cd) + REFUND_PAUSE));
-        w.aim = null;
-      }
-    }
-    this.fx.machineEvent?.(x, 'refund', node);
-    return true;
   }
 
   moduleOf(m: Machine, mastery: TowerId): Tower | null {
@@ -607,7 +669,7 @@ export class Game implements GameApi {
     return {
       level: x.level, levelCap: levelCap(x.worldAge), pointCap: MASTERY_RULES.pointCap, points: x.points, pointsSpent: ps.total,
       pointsLeft: x.pointsLeft, overdrive: x.overdrive, levelMul: this.levelMul(x), gold, sellValue, patron,
-      nextLevel: Math.round(this.levelPrice(x.level + 1) * patron),
+      nextLevel: Math.round(this.levelPrice(x, x.level + 1) * patron),
       lanes: x.modules.map((t) => ({ mastery: t.type, module: t, grade: t.grade ?? 0, points: ps.lanes[t.type], main: t === x.main })),
       synergies: x.nodes.filter((id) => TREE.nodes[id].kind === 'synergy'),
     };
@@ -628,14 +690,21 @@ export class Game implements GameApi {
       if (n.kind === 'core') {
         const y = this.blankModule(0, x, n.lane);
         y.grade = n.grade;
+        // as it would stand on the machine: Focus counts the points left after the install, a second lane ends it
+        const left = x.pointsLeft;
+        x.modules.push(y);
+        x.pointsLeft = left - routeTo(x, node).cost;
         this.restat(y);
+        x.modules.pop();
+        x.pointsLeft = left;
         out.after = view(y);
       }
       return out;
     }
     // before and after through a temporary change of the module itself, as pickOffer does
     out.before = view(t);
-    const save = { grade: t.grade, paths: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], hk: t.hk, s: cloneStats(t.s) };
+    const save = { grade: t.grade, paths: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], hk: t.hk, s: cloneStats(t.s), left: x.pointsLeft };
+    if (x.nodes.indexOf(node) < 0) x.pointsLeft -= nodeCost(x, node); // Focus: the node's points are no longer spare
     if (n.kind === 'core') {
       t.grade = Math.max(t.grade ?? 0, n.grade);
       this.restat(t);
@@ -647,7 +716,7 @@ export class Game implements GameApi {
       t.hk = buildHooks(t);
       this.restat(t);
       const vars: Record<string, number> = {
-        ...(cloneStats(t.s) as unknown as Record<string, number>), dps: this.dps(t), critMul: this.mods.critMul, wave: this.wave,
+        ...(cloneStats(t.s) as unknown as Record<string, number>), dps: this.dps(t), critMul: this.modsOf(t).critMul, wave: this.wave,
         wave_gold: this.wGold, n_towers: this.towers.length,
       };
       t.paths[p] = Math.max(save.paths[p], n.tier);
@@ -661,6 +730,7 @@ export class Game implements GameApi {
     t.grade = save.grade;
     t.paths = save.paths;
     t.hk = save.hk;
+    x.pointsLeft = save.left;
     Object.assign(t.s, save.s);
     return out;
   }
@@ -840,6 +910,7 @@ export class Game implements GameApi {
     for (let i = 0; i < mods.length; i++) this.unplace(mods[i]);
     const v = this.machineSellValue(x);
     this.gold += v;
+    for (let i = 0; i < x.items.length; i++) { const it = x.items[i]; if (it !== null) this.stash.push(it); } // its items come off
     for (let i = 0; i < mods.length; i++) {
       const t = mods[i];
       const k = this.towers.indexOf(t);
@@ -965,22 +1036,33 @@ export class Game implements GameApi {
   setMode(t: Tower, mode: TargetMode): void { t.mode = mode; }
 
   dps(t: Tower): number {
-    const s = t.s;
-    const m = this.mods;
-    const critF = 1 + Math.min(1, s.crit) * (m.critMul - 1);
-    const echo = 1 + m.echo;
     const x = t as TowerX;
     const dyn = (x.dynDmg ?? 1) * (x.dynRate ?? 1) * (x.dynDmgIn ?? 1) * (x.dynRateIn ?? 1);
+    return this.standingDps(t) * dyn;
+  }
+
+  /** dps(t) without what builds up while it fights (Wind-Up, Crescendo ...): the figure of the character sheet. */
+  private standingDps(t: Tower): number {
+    const s = t.s;
+    const m = this.modsOf(t as TowerX);
+    const critF = 1 + Math.min(1, s.crit) * (m.critMul - 1);
+    const echo = 1 + m.echo;
     switch (t.type) {
-      case 'shooter': case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
+      case 'shooter': case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo;
       case 'storm': {
         // a lone target: the first strike, plus Rebound's spare jumps at 80% (storm.thunder.2)
         const rebound = hasTier(t, 'storm.thunder.2') ? 1 + 0.8 * Math.max(0, s.chain) : 1;
-        return s.dmg * s.rate * critF * echo * rebound * dyn;
+        return s.dmg * s.rate * critF * echo * rebound;
       }
-      case 'plague': return s.dmg * 2 * dyn;
+      case 'plague': return s.dmg * 2;
       default: return 0;
     }
+  }
+
+  /** The modifier set that applies to tower t: its machine's own (its fitted items) or the board's. */
+  private modsOf(t: TowerX | null): Mods {
+    const h = t !== null ? t.host : undefined;
+    return h && h.mods ? h.mods : this.mods;
   }
 
   hitsPerShot(t: Tower): number {
@@ -1405,6 +1487,9 @@ export class Game implements GameApi {
       if (n && !p.instant) p.apply(m, n);
     }
     this.mods = m;
+    this.rev++;
+    // every machine's own set: the board's with its fitted items on top (none fitted: the board's itself)
+    for (let i = 0; i < this.machines.length; i++) { const mc = this.machines[i]; if (!mc.legacy) this.machineMods(mc); }
     const ctx = this.ctx;
     const towers = this.towers;
     let bounty = 0, combat = 0, treSpent = 0, treInc = 0;
@@ -1470,6 +1555,26 @@ export class Game implements GameApi {
     this.anyClaim = anyClaim;
     this.deathFams = deathFams;
     this.anyCharge = anyCharge || towers.some((t) => (t.borrow & STORM_BIT) !== 0);
+  }
+
+  /** A machine's own modifier set from the board's and its fitted items (config.ts ITEM_EFFECTS); null when it
+   *  carries none. Reuses the machine's object. */
+  private machineMods(mc: MachineX): void {
+    const items = mc.items;
+    let any = false;
+    for (let i = 0; i < items.length; i++) if (items[i] !== null) { any = true; break; }
+    if (!any) { mc.mods = null; return; }
+    const mm = copyMods(mc.mods ?? baseMods(), this.mods);
+    for (let i = 0; i < items.length; i++) {
+      const id = items[i];
+      if (id === null || items.indexOf(id) !== i) continue; // every item once, with its count
+      let n = 0;
+      for (let k = i; k < items.length; k++) if (items[k] === id) n++;
+      const def = ITEM_BY_ID.get(id);
+      const fx = def ? itemEffect(def) : null;
+      if (def && fx) fx(mm, def.numbers, n);
+    }
+    mc.mods = mm;
   }
 
   /** Stats of one tower from scratch: base and levels, age step, perks and meta, then its stats hooks. */
@@ -1546,12 +1651,13 @@ export class Game implements GameApi {
    */
   private moduleStats(t: TowerX): void {
     const b = t.def.base;
-    const m = this.mods;
+    const host = t.host as MachineX;
+    const m = host.mods ?? this.mods; // its fitted items work for this machine only
     const tm = m.t[t.type];
     const G = MASTERY_GRADES[t.type];
     const g = t.grade as number;
     const e = g * (MASTERY_RULES.gradeStepExp ?? 1);
-    const lvl = this.levelMul(t.host as MachineX);
+    const lvl = this.levelMul(host) * this.focusMul(host);
     const s = t.s;
     s.dmg = b.dmg * (e > 0 ? Math.pow(ageDmgStep(t.type), e) : 1) * lvl * m.dmg * tm.dmg;
     s.rate = b.rate * m.rate * (G.rate ? G.rate[g] : 1);
@@ -1688,7 +1794,11 @@ export class Game implements GameApi {
     // keeps worldAge in step when a test or tool sets `wave` directly
     const wa = clockAgeOfWave(this.clock, this.wave);
     if (wa > this.worldAge) { this.worldAge = wa; this.worldAgeAt = this.time; this.reframe(); }
-    this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
+    this.runs.push({
+      def, i: 0, t: 0, left: def.spawns.length, cleared: false,
+      led: { stats: this.save.stats, xpTotal: this.xpTotal, livesLost: this.livesLost, goldDebt: this.goldDebt, xpDebt: this.xpDebt },
+    });
+    this.rev++; // the wave's gold is in some card lines
     const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
     this.nextWaveIn = this.countdownFull = last + WAVE_GAP;
     this.measureWave(def);
@@ -1736,6 +1846,14 @@ export class Game implements GameApi {
       this.addGold(bonus);
       this.fx.text(COLS / 2, 1.4, 'WAVE ' + run.def.w + ' CLEAR +' + fmt(bonus), 'gold');
     }
+    // Dividend Unit (item): a machine that carries one pays its share of the gold spent on it
+    for (let i = 0; i < this.machines.length; i++) {
+      const mc = this.machines[i];
+      const share = mc.mods !== null ? mc.mods.dividend ?? 0 : 0;
+      if (!(share > 0)) continue;
+      const pay = Math.round(mc.spent * share);
+      if (pay > 0) { this.addGold(pay); this.fx.text(mc.x, mc.y - 0.4, '+' + fmt(pay), 'gold'); }
+    }
     for (const t of this.towers) {
       const wh = t.hk.waveClear;
       if (wh) for (let k = 0; k < wh.length; k++) wh[k](t, run.def.w, this.ctx);
@@ -1745,8 +1863,10 @@ export class Game implements GameApi {
 
   /** Every machine's frame follows the world age. */
   private reframe(): void {
+    let points = false;
     for (let i = 0; i < this.machines.length; i++) {
       const m = this.machines[i];
+      const left = m.pointsLeft;
       m.frame = this.worldAge;
       if (!m.legacy) {
         // a machine's modules look like the frame; a higher level cap turns overdrive levels into points
@@ -1757,7 +1877,9 @@ export class Game implements GameApi {
         }
       }
       this.sync(m);
+      if (m.pointsLeft !== left) points = true;
     }
+    if (points) this.recompute(); // only machines with a tree gain points: the old game recomputes as it did
   }
 
   /** The age-boss wave is resolved: the board and the swarm move up one age (BUILD_PLAN 4.4). */
@@ -1815,6 +1937,8 @@ export class Game implements GameApi {
   }
 
   private addXp(v: number): void {
+    this.xpTotal += v;
+    if (this.xpDebt > 0) { const p = v < this.xpDebt ? v : this.xpDebt; this.xpDebt -= p; v -= p; } // snapshot(true): owed first
     this.xp += v;
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
@@ -1826,8 +1950,9 @@ export class Game implements GameApi {
   }
 
   private addGold(v: number): void {
-    this.gold += v;
     this.stats.goldEarned += v;
+    if (this.goldDebt > 0) { const p = v < this.goldDebt ? v : this.goldDebt; this.goldDebt -= p; v -= p; } // snapshot(true): owed first
+    this.gold += v;
   }
 
   /**
@@ -2026,6 +2151,8 @@ export class Game implements GameApi {
     e.alive = false;
     e.run.left--;
     this.stats.leaked++;
+    const lost = Math.min(this.lives, e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1));
+    this.livesLost += lost;
     this.lives = Math.max(0, this.lives - e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1));
     this.fx.leak(e);
     this.sfx('leak');
@@ -2209,7 +2336,7 @@ export class Game implements GameApi {
       const c = src.s.crit + critAdd;
       if (c > 0 && this.rnd() < c) crit = true;
     }
-    if (crit) dmg *= this.mods.critMul;
+    if (crit) dmg *= this.modsOf(src).critMul;
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
     if (e.eflags & EF_SHATTER) dmg *= shatterMul(e, time);
     if (!(flags & F_PIERCE)) {
@@ -2234,7 +2361,8 @@ export class Game implements GameApi {
     }
     this.stats.dealt += taken;
     if (taken > this.stats.bestHit) this.stats.bestHit = taken;
-    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute && this.cullOk(e, src)) e.hp = 0;
+    const cull = this.modsOf(src).execute;
+    if (e.hp > 0 && !e.boss && cull > 0 && e.hp < e.maxHp * cull && this.cullOk(e, src)) e.hp = 0;
     if (!(flags & F_QUIET)) {
       if (crit && this.textTokens >= 1) {
         this.textTokens--;
@@ -2287,7 +2415,8 @@ export class Game implements GameApi {
       e.lastSrc = src;
     }
     this.stats.dealt += taken;
-    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute && this.cullOk(e, src)) e.hp = 0;
+    const cull = this.modsOf(src).execute;
+    if (e.hp > 0 && !e.boss && cull > 0 && e.hp < e.maxHp * cull && this.cullOk(e, src)) e.hp = 0;
     if (e.hp <= 0 && e.alive) this.kill(e, src);
   }
 
@@ -2308,9 +2437,10 @@ export class Game implements GameApi {
     }
     let toll = 1;
     if (e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS) toll = this.toll[(e.y | 0) * COLS + (e.x | 0)];
-    const g = e.gold * this.mods.gold * (1 + this.bounty) * St.killGoldMul(e, toll, this.time);
+    const km = this.modsOf(src); // kill gold and xp items count for the machine whose weapon made the kill
+    const g = e.gold * km.gold * (1 + this.bounty) * St.killGoldMul(e, toll, this.time);
     this.addGold(g);
-    this.addXp(e.xp * this.mods.xp);
+    this.addXp(e.xp * km.xp);
     this.stats.kills++;
     this.stepKills++;
     if (src) {
@@ -2327,7 +2457,7 @@ export class Game implements GameApi {
       this.sfx(e.ageBoss ? ageBossDeathSound(AGE_IDS[e.age]) : 'boss_die');
     } else this.sfx(DEATH_SND[e.age][big ? 1 : 0]);
     if (big) this.fx.text(e.x, e.y - e.r - 0.2, '+' + fmt(g), 'gold');
-    if (e.def.split > 0 || this.mods.boom > 0 || this.deathFams.length > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
+    if (e.def.split > 0 || this.modsOf(e.lastSrc).boom > 0 || this.deathFams.length > 0 || (e.poison > 0 && this.time < e.poisonUntil && this.modsOf(e.poisonSrc).t.plague.spread > 0)) {
       this.dq.push(e);
     }
     this.runDone(e.run);
@@ -2349,7 +2479,7 @@ export class Game implements GameApi {
           m.hp = m.maxHp = m.maxHp0 = e.maxHp0 * SPLIT_SHARE / e.def.split;
         }
       }
-      if (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil) {
+      if (e.poison > 0 && this.time < e.poisonUntil && this.modsOf(e.poisonSrc).t.plague.spread > 0) {
         const m = this.queryInto(e.x, e.y, BOOM_R, true, this.qb);
         for (let k = 0; k < m; k++) {
           const o = this.qb[k];
@@ -2357,10 +2487,11 @@ export class Game implements GameApi {
           o.poisonUntil = Math.max(o.poisonUntil, this.time + POISON_LINGER);
         }
       }
-      if (this.mods.boom > 0 && e.hp <= 0) {
+      const boom = this.modsOf(e.lastSrc).boom; // the explosion belongs to the machine that made the kill
+      if (boom > 0 && e.hp <= 0) {
         // Chain Reaction (a percent-of-health effect): at most PCT_HIT_MUL x the killer's own hit per enemy hit
         const ks = e.lastSrc;
-        let dmg = e.maxHp * this.mods.boom;
+        let dmg = e.maxHp * boom;
         if (ks) dmg = Math.min(dmg, PCT_HIT_MUL * ownHit(ks)) / (ks.dynDmg * dynIn(ks));
         if (this.hitTokens >= 2) { this.hitTokens -= 2; this.fx.blast(e.x, e.y, BOOM_R, '#FF7A1A'); }
         const m = this.queryInto(e.x, e.y, BOOM_R, true, this.qb);
@@ -2399,9 +2530,11 @@ export class Game implements GameApi {
   private towerStep(dt: number): void {
     const rdec = dt / 0.15;
     const ctx = this.ctx;
-    const echo = this.mods.echo;
+    const boardEcho = this.mods.echo;
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
+      const tm = t.host !== undefined ? t.host.mods : null;
+      const echo = tm !== null && tm !== undefined ? tm.echo : boardEcho; // a machine's own double-shot chance
       if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - rdec);
       const sh = t.hk.step;
       if (sh) for (let k = 0; k < sh.length; k++) sh[k](t, dt, ctx);
@@ -2541,7 +2674,15 @@ export class Game implements GameApi {
   /** Fires once if there is a target (family fire for towers that own a tier). False when nothing is in range. */
   private fire(t: TowerX): boolean {
     const f = t.hk.fire;
-    return f ? f(t, this.ctx) : this.coreFire(t);
+    if (!f) return this.coreFire(t);
+    const own = t.host !== undefined ? t.host.mods : null;
+    if (own === null || own === undefined) return f(t, this.ctx);
+    // a family's own fire function reads ctx.mods: while it runs, that is its machine's set (fitted items)
+    const prev = this.fireMods;
+    this.fireMods = own;
+    const ok = f(t, this.ctx);
+    this.fireMods = prev;
+    return ok;
   }
 
   private coreFire(t: TowerX): boolean {
@@ -2750,7 +2891,7 @@ export class Game implements GameApi {
     const n = this.inRangeInto(t, this.qb);
     if (n === 0) return false;
     const s = t.s;
-    const freeze = this.mods.t.snare.freeze;
+    const freeze = this.modsOf(t).t.snare.freeze;
     const f = splashScale(n, s.falloff ?? SPLASH_SOFTCAP);
     const ctx = this.ctx;
     this.beginShot();
@@ -2934,7 +3075,7 @@ export class Game implements GameApi {
       get worldAge() { return g.worldAge; },
       get waveActive() { return g.runs.length > 0; },
       get full() { return g.full; },
-      get mods() { return g.mods; },
+      get mods() { return g.fireMods ?? g.mods; },
       path: g.path,
       get towers() { return g.towers; },
       get enemies() { return g.enemies; },

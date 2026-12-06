@@ -10,6 +10,8 @@ import {
 } from './store';
 import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
 import { AGES, clockFirstWave, clockLastWave } from '../data/ages';
+import * as M from './machines/store';
+import { MachineBadges, MachineWorld } from './machines/MachineHud';
 
 const goldText = computed(() => fmt(gold.value));
 const livesText = computed(() => fmt(Math.max(0, lives.value)));
@@ -71,7 +73,7 @@ export function Hud() {
         <span ref={goldRef} class="num" aria-label="Gold">{goldText}</span>
       </div>
       {/* Short screens: no ages row, so the tech level sits here (pips and age; pips only on very narrow ones). */}
-      <div class="short-only short-tech"><TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} /></div>
+      {!M.on.value && <div class="short-only short-tech"><TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} /></div>}
       <div class="hud-btns">
         <button class="btn sq speed" aria-label={speedLabel} onClick={() => act().cycleSpeed()}>{speedText}</button>
         <button class={'btn sq' + (paused.value ? ' on' : '')} aria-label={paused.value ? 'Resume' : 'Pause'} onClick={() => act().togglePause()}>
@@ -84,6 +86,7 @@ export function Hud() {
 
 // World age with the waves until it advances, tech level, and the badges for waiting picks and perks.
 function World() {
+  if (M.on.value) return <MachineWorld />; // the tree's three ages, and what each opens
   const a = worldAge.value;
   // The component counts from the wave number; the game's wavesToAdvance is the source of truth, so the
   // wave passed in is the one that makes the component's count agree with it.
@@ -99,6 +102,7 @@ function World() {
 }
 
 function Badges() {
+  if (M.on.value) return <MachineBadges />; // item picks, the stash, machines with points
   return (
     <>
       <PerkBadge count={perksWaiting.value} epic={epicWaiting.value > 0} onClick={() => act().openPerks()} />
@@ -112,7 +116,7 @@ export function AgesRow() {
   return (
     <div class="ag-hudrow agesrow">
       <World />
-      <TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} />
+      {!M.on.value && <TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} />}
       <Badges />
     </div>
   );

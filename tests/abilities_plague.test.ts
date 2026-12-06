@@ -19,6 +19,8 @@ import { F_DOT, F_PIERCE, F_QUIET, type SimEnemy, type SimTower, type SimZone } 
 const PZ_EVERY = num('plague.carrier.1', 'every');
 const PZ_DUR = num('plague.carrier.1', 'duration');
 const PZ_MAX = num('plague.carrier.1', 'max_per_tower');
+const numOr = (id: keyof typeof TIERS, k: string, d: number) => { const v = TIERS[id].numbers[k]; return typeof v === 'number' ? v : d; };
+const PZ_POISON = numOr('plague.carrier.1', 'poison_mul', 2);
 const ROT = num('plague.carrier.2', 'linger');
 const DEL_DUR = num('plague.carrier.3', 'duration');
 const DEL_IMM = num('plague.carrier.3', 'immunity');
@@ -97,7 +99,7 @@ function crowd(h: Harness, n: number, d0 = 5, gap = 0.3, type: 'brute' | 'mite' 
 
 // ======================================================================================== A. Carrier
 describe('A1 Patient Zero', () => {
-  test('on its timer its target becomes a carrier whose cloud poisons enemies near it with full poison', () => {
+  test('on its timer its target becomes a carrier whose cloud poisons enemies near it at its multiple of the poison', () => {
     const h = harness();
     const t = plagueTower(h, [1, 0, 0]);
     const [a, b] = [h.enemy('brute', { d: 6, hp: 1e6 }), h.enemy('brute', { d: 6.3, hp: 1e6 })];
@@ -111,7 +113,7 @@ describe('A1 Patient Zero', () => {
     expect(h.fx.count('ability_plague.carrier.1')).toBe(1);
     h.step(0.3);
     expect(St.isPoisoned(a, h.ctx.time) && St.isPoisoned(b, h.ctx.time)).toBe(true);
-    expect(a.poison).toBeCloseTo(t.s.dmg);
+    expect(a.poison).toBeCloseTo(t.s.dmg * PZ_POISON);
     expect(a.poisonSrc).toBe(t);
   });
   test('the cloud follows the carrier and ends after its duration (flag cleared, zone removed)', () => {

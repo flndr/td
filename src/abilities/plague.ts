@@ -34,10 +34,15 @@ const A1 = 'plague.carrier.1', A2 = 'plague.carrier.2', A3 = 'plague.carrier.3',
 const B1 = 'plague.flood.1', B2 = 'plague.flood.2', B3 = 'plague.flood.3', B4 = 'plague.flood.4';
 const C1 = 'plague.corrosion.1', C2 = 'plague.corrosion.2', C3 = 'plague.corrosion.3', C4 = 'plague.corrosion.4';
 
+/** A tier number that may not be in the data yet: its value there, else `dflt`. */
+function numOr(id: TierId, key: string, dflt: number): number { const v = TIERS[id].numbers[key]; return typeof v === 'number' ? v : dflt; }
+
 const PZ_EVERY = num(A1, 'every');
 const PZ_DUR = num(A1, 'duration');
 const PZ_R = num(A1, 'radius');
 const PZ_MAX = num(A1, 'max_per_tower');
+// carrier clouds poison at this multiple of the tower's poison (data key `poison_mul`, third balance pass)
+const PZ_POISON = numOr(A1, 'poison_mul', 2);
 const ROT_LINGER = num(A2, 'linger');
 const DEL_CHANCE = num(A3, 'chance_per_s');
 const DEL_DUR = num(A3, 'duration');
@@ -59,8 +64,6 @@ const BOG_SLOW = num(B4, 'slow');
 const BOG_LIFE_CAP = num(B4, 'life_cap');
 const ACID_CRACK = num(C1, 'cracked');
 const ACID_SHIELD = num(C1, 'shield_mul');
-/** A tier number that may not be in the data yet: its value there, else `dflt`. */
-function numOr(id: TierId, key: string, dflt: number): number { const v = TIERS[id].numbers[key]; return typeof v === 'number' ? v : dflt; }
 // Acid Bath also Exposes (shared status, total cap +50%) while it holds; data key `exposed` (lead-approved proposal)
 const ACID_EXPOSED = numOr(C1, 'exposed', 0.15);
 const BUILD_PER_S = num(C2, 'per_second');
@@ -212,7 +215,7 @@ function stepCarriers(S: PlagueState, ctx: AbilityCtx): void {
       S.cNext[i] = time + TICK;
       z.r = cloudR(t);
       const n = ctx.query(e.x, e.y, z.r, true, qbuf);
-      const dps = t.s.dmg, lg = lingerOf(t);
+      const dps = t.s.dmg * PZ_POISON, lg = lingerOf(t);
       for (let k = 0; k < n; k++) poison(qbuf[k], dps, lg, t, ctx);
       z.inside = n;
     }

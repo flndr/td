@@ -3,6 +3,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import type { NodeDef, Req, WeaponId } from '../../contract';
 import { KIND_LABEL, MECHS, RULES, anchor, codes, costText, mechText, modText, nodeCost, ordered, pathName, reqText, totals, treeOfId, wname, type TreeView } from '../derive';
 import { KindIcon, TreeDiagram } from './tree';
+import { jump } from '../state';
 
 export const Chip = ({ tone, children }: { tone: 'p' | 's' | 'x' | 'muted' | 'warn' | 'ok' | 'owner' | 'new'; children: ComponentChildren }): JSX.Element => (
   <span class={`bk-chip c-${tone}`}>{children}</span>
@@ -117,7 +118,7 @@ export function TotalsBox({ tree, tone }: { tree: TreeView; tone: 'p' | 's' | 'x
 }
 
 /** A tree's nodes by path: root and shared nodes first, then each path, keystones last in their path. */
-export function NodeList({ tree, tone }: { tree: TreeView; tone: 'p' | 's' | 'x' }): JSX.Element {
+export function NodeList({ tree, tone, treeAnchor }: { tree: TreeView; tone: 'p' | 's' | 'x'; treeAnchor?: string }): JSX.Element {
   const code = codes(tree.nodes);
   const all = ordered(tree.nodes);
   const ids = new Set(tree.paths.map((p) => p.id));
@@ -135,7 +136,7 @@ export function NodeList({ tree, tone }: { tree: TreeView; tone: 'p' | 's' | 'x'
         const pts = own.filter((n) => n.kind !== 'keystone').reduce((a, n) => a + nodeCost(n), 0);
         return (
           <section key={p.id} class="bk-pathsec">
-            <h4 class="bk-pathh">{pathName(tree.id, p.id)} <span>{own.length} nodes · {pts} points{own.some((n) => n.kind === 'keystone') ? ' + keystone' : ''}</span></h4>
+            <h4 class="bk-pathh"><span class="bk-pathh-t">{pathName(tree.id, p.id)} <span>{own.length} nodes · {pts} points{own.some((n) => n.kind === 'keystone') ? ' + keystone' : ''}</span></span>{treeAnchor ? <button class="bk-up" onClick={() => jump(treeAnchor)} aria-label="Back to the drawn tree">Tree ↑</button> : null}</h4>
             {own.length ? own.map((n) => <NodeCard key={n.id} n={n} code={code.get(n.id)} tone={tone} />) : <Pending>No nodes in this path yet.</Pending>}
           </section>
         );
@@ -148,12 +149,12 @@ export function NodeList({ tree, tone }: { tree: TreeView; tone: 'p' | 's' | 'x'
 export function TreeAndList({ tree, tone, label }: { tree: TreeView; tone: 'p' | 's' | 'x'; label: string }): JSX.Element {
   return (
     <div class="bk-tl">
-      <div class="bk-tl-tree">
+      <div class="bk-tl-tree" id={`draw-${tree.id.replace(/[^a-z0-9]+/gi, '-')}`}>
         <TreeDiagram tree={tree} tone={tone} label={label} />
         <Legend tone={tone} />
         <TotalsBox tree={tree} tone={tone} />
       </div>
-      <div class="bk-tl-list"><NodeList tree={tree} tone={tone} /></div>
+      <div class="bk-tl-list"><NodeList tree={tree} tone={tone} treeAnchor={`draw-${tree.id.replace(/[^a-z0-9]+/gi, '-')}`} /></div>
     </div>
   );
 }

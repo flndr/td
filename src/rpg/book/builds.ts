@@ -100,17 +100,19 @@ export function plansFor(w: WeaponId): Plan[] {
       if (!('tree' in r)) continue;
       if (r.tree === `p:${w}`) fills.push({ fill: r.path ? pathNodes(r.path) : [...pathNodes(path), ...restPrimary(path)], tree: r.tree, path: r.path, upTo: r.points });
       else if (r.tree === `s:${pair.secondary}`) fills.push({ fill: secNodes.filter((id) => !r.path || sec.find((x) => x.id === id)?.path === r.path), tree: r.tree, path: r.path, upTo: r.points });
+      else if (r.tree === `x:${pair.id}`) fills.push({ fill: hybrids.map((h) => h.id), tree: r.tree, upTo: r.points });
     }
     plans.push({
       key: `${w}/hybrid/${pair.id}`, weapon: w, kind: 'hybrid', path, pair, keystone: key,
       title: `${pair.name}${key ? ` · ${key.name}` : ''}`,
-      how: `${pathInfo.name} path to 8 points, the ${wname(pair.secondary)} gateway at level ${RULES.gateway.level} or later, then what the pairing's nodes ask for in both trees, the hybrid nodes${key ? ` and the ${key.name} keystone` : ''}, the ${pathInfo.keystoneName} keystone, then the rest of ${pathInfo.name}, the ${wname(pair.secondary)} mastery and the ${wname(w)} tree.`,
+      how: `${pathInfo.name} path to 8 points, the ${pathInfo.keystoneName} keystone when it opens, the ${wname(pair.secondary)} gateway from level ${RULES.gateway.level}, then what the pairing's nodes ask for in all three trees${key ? `, the ${key.name} keystone when it opens` : ''}, the hybrid nodes, then the rest of ${pathInfo.name}, the ${wname(pair.secondary)} mastery and the ${wname(w)} tree.`,
       steps: [
         { fill: pathNodes(path), tree: `p:${w}`, path, upTo: 8 },
+        { node: keyOf(path) },
         { node: gate },
         ...fills,
-        ...wanted.map((n) => ({ node: n.id })),
-        { node: keyOf(path) },
+        ...(key ? [{ node: key.id }] : []),
+        ...hybrids.map((n) => ({ node: n.id })),
         ...pathNodes(path).map((id) => ({ node: id })),
         ...secNodes.map((id) => ({ node: id })),
         ...restPrimary(path).map((id) => ({ node: id })),

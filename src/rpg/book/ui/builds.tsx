@@ -2,8 +2,8 @@
 import type { JSX } from 'preact';
 import type { NodeId, Sheet, StatLine, WeaponId } from '../../contract';
 import { attempt, modelStatus, type BuildResult } from '../builds';
-import { BUDGET, globalFindings, weaponFindings, type Finding } from '../checks';
-import { NODES, RULES, WEAPON_IDS, W, anchor, isStub, pairOf, primaryTree, secondaryTree, totals, treeOfId, wname } from '../derive';
+import { BUDGET, buildFindings, globalFindings, weaponFindings, type Finding } from '../checks';
+import { NODES, RULES, WEAPON_IDS, anchor, baseDps, isStub, pairOf, primaryTree, secondaryTree, totals, treeOfId, wname } from '../derive';
 import * as M from '../../model';
 import { builds, jump, openPair } from '../state';
 import { Chip, Pending } from './common';
@@ -159,10 +159,10 @@ export function ChecksChapter(): JSX.Element {
   const cap = RULES.levelCap * RULES.pointsPerLevel;
   const dps = WEAPON_IDS.map((w) => {
     const l1 = attempt(() => M.sheet(M.newBuild(w, 1)));
-    const base = W(w)?.base;
     const list = (all?.[w] ?? []).filter((b) => b.ok);
-    return { w, l1: l1.ok ? dpsOf(l1.v) : null, base: base?.damage != null && base?.rate != null ? base.damage * base.rate : null, list };
+    return { w, l1: l1.ok ? dpsOf(l1.v) : null, base: baseDps(w), list };
   });
+  const bf = buildFindings(dps.flatMap((d) => d.list.map((b) => ({ w: d.w, title: b.plan.title, stats: b.sheet?.stats ?? {}, free: b.sheet?.pointsFree ?? 0, missed: b.missed }))));
   const builtAll = dps.flatMap((d) => d.list.map((b) => ({ w: d.w, b, v: dpsOf(b.sheet) ?? 0 })));
   const notes: string[] = [];
   if (builtAll.length) {
@@ -216,7 +216,7 @@ export function ChecksChapter(): JSX.Element {
       <h3 id="checks-dps">Direct DPS side by side</h3>
       <div class="bk-tablebox" role="region" aria-label="DPS by weapon" tabIndex={0}>
         <table class="bk-cmp">
-          <thead><tr><th /><th>Base<small>damage × rate</small></th><th>Level 1<small>model</small></th><th>vs {BUDGET.yardstickDps}</th><th>Specialists, Lv {RULES.levelCap}</th><th>Hybrids, Lv {RULES.levelCap}</th></tr></thead>
+          <thead><tr><th /><th>Base<small>no crits</small></th><th>Level 1<small>model</small></th><th>vs {BUDGET.yardstickDps}</th><th>Specialists, Lv {RULES.levelCap}</th><th>Hybrids, Lv {RULES.levelCap}</th></tr></thead>
           <tbody>
             {dps.map((d) => (
               <tr key={d.w}>
@@ -235,12 +235,30 @@ export function ChecksChapter(): JSX.Element {
       {notes.length ? <ul class="bk-bullets">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul> : null}
 
       <h3 id="checks-findings">Findings</h3>
+      <FindingSummary findings={[...glob, ...bf, ...[...findings.values()].flat()]} />
       {glob.length ? <FindingList title="All data" list={glob} /> : null}
+      {all ? <FindingList title="Example builds" list={bf} /> : null}
       {WEAPON_IDS.map((w) => <FindingList key={w} title={wname(w)} list={findings.get(w) ?? []} />)}
     </section>
   );
 }
 
+
+function FindingSummary({ findings }: { findings: Finding[] }): JSX.Element {
+  const problems = findings.filter((f) => f.level === 'problem').length;
+  const noKey = findings.filter((f) => /has no hybrid keystone/.test(f.text)).length;
+  const noEffect = findings.filter((f) => /changes nothing/.test(f.text)).length;
+  const words = findings.filter((f) => /does not show the number/.test(f.text)).length;
+  const missing = findings.filter((f) => /is not designed yet/.test(f.text)).length;
+  return (
+    <ul class="bk-bullets">
+      <li>{problems ? <b>{problems} problem{problems === 1 ? '' : 's'} break a rule of the README.</b> : 'No finding breaks a rule of the README.'}</li>
+      <li>{missing ? `${missing} pairing${missing === 1 ? ' is' : 's are'} not designed yet.` : 'All thirty pairings are designed.'} {noKey ? `${noKey} pairing${noKey === 1 ? ' has' : 's have'} no hybrid keystone.` : 'Every designed pairing has at least one hybrid keystone.'}</li>
+      <li>{words} rank text{words === 1 ? '' : 's'} do not print the number their modifier carries. Most say it another way (“every 8th hit”, “all armour”); they are listed per weapon so a designer can check each.</li>
+      {noEffect ? <li>{noEffect} node{noEffect === 1 ? '' : 's'} change nothing on the sheet (no modifier, no mechanic).</li> : null}
+    </ul>
+  );
+}
 
 function FindingList({ title, list }: { title: string; list: Finding[] }): JSX.Element {
   const problems = list.filter((f) => f.level === 'problem');

@@ -14,7 +14,6 @@ const PPT = PORTRAIT.size / PORTRAIT.win.w;
 const SHADOW_K = 0.62;
 const OPT = { quality: 1, ss: 2 };
 const CMP = { quality: 1, ss: 1, glow: false };
-const WEBP_Q = 0.86;
 
 async function T() { return import('./tower.js?' + Date.now()); }
 const b64 = (s) => 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(s)));
@@ -33,7 +32,7 @@ export async function portraitBase() {
   const S = render(t.root, PORTRAIT.win, PPT, OPT);
   const L = withGround(S, SHADOW_K), errors = [];
   edgeCheck(L, 'portrait base', errors); emptyCheck(L, 'portrait base', errors);
-  const enc = encode(toCanvas(L), { quality: WEBP_Q });
+  const enc = encode(toCanvas(L), { format: 'png' });
   return {
     'public/art/rpg/portrait/base.webp': enc.url,
     'art/rpg/.cache/portrait-base.json': b64(JSON.stringify({ key: 'base', image: 'art/rpg/portrait/base.webp', bytes: enc.bytes })),
@@ -54,7 +53,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
   const B = render((await make(null, (t) => markOccluders(t.turn, true))).root, PORTRAIT.win, PPT, CMP);
   const head = overLayer(A, S, B, { k: SHADOW_K });
   edgeCheck(A, `portrait ${weapon}/${spec}`, errors); emptyCheck(head, `portrait ${weapon}/${spec}`, errors);
-  const eh = encode(toCanvas(head), { quality: WEBP_Q });
+  const eh = encode(toCanvas(head), { format: 'png' });
   out[`public/art/rpg/portrait/${weapon}/${spec}.webp`] = eh.url;
   const entries = [{ key: `${weapon}/${spec}`, image: `art/rpg/portrait/${weapon}/${spec}.webp`, bytes: eh.bytes }];
   // hardware over head and base
@@ -65,7 +64,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
       const B2 = render((await make(sec, (t) => markOccluders(t.hw, true))).root, PORTRAIT.win, PPT, CMP);
       const hw = overLayer(A2, S2, B2, { k: SHADOW_K });
       edgeCheck(A2, `portrait ${weapon}/${spec}+${sec}`, errors); emptyCheck(hw, `portrait ${weapon}/${spec}+${sec}`, errors);
-      const e = encode(toCanvas(hw), { quality: WEBP_Q });
+      const e = encode(toCanvas(hw), { format: 'png' });
       out[`public/art/rpg/portrait/${weapon}/${spec}+${sec}.webp`] = e.url;
       entries.push({ key: `${weapon}/${spec}+${sec}`, image: `art/rpg/portrait/${weapon}/${spec}+${sec}.webp`, bytes: e.bytes });
     }

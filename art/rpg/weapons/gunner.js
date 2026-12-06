@@ -196,27 +196,30 @@ function heavyBarrel(x, y, z0, z1, r) {
 function heavy() {
   const M = R.mats();
   const head = K.group(yoke());
-  const H = housing({ w: 0.32, h: 0.25, d: 0.42, z: -0.05, y0: 0.05, cheek: 0.05 });
+  // lower, wider, longer housing with a heavy glacis: a tank-like block
+  const H = housing({ w: 0.34, h: 0.21, d: 0.44, z: -0.05, y0: 0.05, cheek: 0.05 });
   head.add(H.g);
-  const gy = 0.17;
-  head.add(mantlet(H.zf - 0.02, gy, 0.3, 0.2, 0.08));
-  const z0 = H.zf + 0.03, z1 = 0.62, r = 0.03, sep = 0.058;
+  const gy = 0.155;
+  head.add(mantlet(H.zf - 0.02, gy, 0.32, 0.19, 0.08));
+  const z0 = H.zf + 0.03, z1 = 0.62, r = 0.03, sep = 0.062;
   for (const sx of [-1, 1]) head.add(heavyBarrel(sx * sep, gy, z0, z1, r));
-  // bridge plate joining the two barrels
   head.add(R.cbox(sep * 2 + 0.05, 0.03, 0.05, M.plate2, { c: 0.01 }, 0, gy - 0.015, z0 + 0.22));
-  // ammunition box on the right side (+x), belt chute into the housing
-  const bx = H.w / 2 + 0.055;
-  head.add(R.cbox(0.1, 0.14, 0.2, M.plate2, { c: 0.02, b: 0.01 }, bx, 0.1, -0.05));
-  head.add(R.cbox(0.104, 0.025, 0.204, M.dark, { c: 0.006 }, bx, 0.2, -0.05));
-  head.add(R.onFace(R.strip(0.12, 0.013, 'orange'), [bx + 0.051, 0.15, -0.05], [1, 0, 0]));
-  head.add(R.onFace(R.vents(0.1, 0.04, 3), [bx + 0.051, 0.215 - 0.035, -0.05], [1, 0, 0]));
-  head.add(R.cbox(0.05, 0.04, 0.06, M.dark, { c: 0.008 }, bx - 0.04, 0.21, 0.06));
+  // ammunition box on the left side (-x, the side the camera sees when the gun aims east), belt chute
+  const bx = -(H.w / 2 + 0.03);
+  head.add(R.cbox(0.11, 0.15, 0.22, M.plate2, { c: 0.02, b: 0.01 }, bx, 0.07, -0.06));
+  head.add(R.cbox(0.114, 0.026, 0.224, M.dark, { c: 0.006 }, bx, 0.17, -0.06));
+  head.add(R.onFace(R.strip(0.13, 0.016, 'orange'), [bx - 0.056, 0.12, -0.06], [-1, 0, 0]));
+  head.add(R.onFace(R.vents(0.11, 0.04, 3, { lit: 'cyan' }), [bx - 0.056, 0.185 - 0.03, -0.06], [-1, 0, 0]));
+  head.add(R.bolts([bx - 0.056, 0.085, -0.15], [bx - 0.056, 0.085, 0.03], 4, [-1, 0, 0], 0.0055));
+  head.add(R.cbox(0.06, 0.04, 0.1, M.dark, { c: 0.008 }, bx + 0.03, 0.18, 0.08));
+  // a small roof ammunition hopper for a different top silhouette
+  head.add(R.cbox(0.1, 0.05, 0.12, M.plateDark, { c: 0.015, b: 0.008 }, 0.06, H.yt + 0.06, -0.17));
   const muzzles = [R.muzzle(head, -sep, gy, z1 + 0.01), R.muzzle(head, sep, gy, z1 + 0.01)];
   const hp = R.hardPoints({
-    top: [[-0.075, H.yt + 0.04, -0.14], [0.075, H.yt + 0.04, -0.14]], roofY: H.yt + 0.04,
-    sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.06], n: [-1, 0, 0] }, { p: [bx + 0.05, 0.12, -0.05], n: [1, 0, 0] }],
+    top: [[-0.08, H.yt + 0.04, -0.13], [0.0, H.yt + 0.04, -0.21]], roofY: H.yt + 0.04,
+    sides: [{ p: [bx - 0.055, 0.1, -0.06], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.06], n: [1, 0, 0] }],
     barrels: [{ x: -sep, y: gy, z0: z0 + 0.26, z1: z1 - 0.08, r }, { x: sep, y: gy, z0: z0 + 0.26, z1: z1 - 0.08, r }],
-    back: [0, 0.17, H.zb],
+    back: [0, 0.15, H.zb],
   });
   return { head, muzzles, hp };
 }

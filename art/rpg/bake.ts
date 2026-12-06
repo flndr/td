@@ -14,7 +14,7 @@
 //                                  data: URLs are written under --out (default: the scratch folder rpg-art)
 // Every bake step checks its frames (no missing facing, no empty 1 x 1 frame) and exits 1 on a failure.
 import { chromium, type Page } from 'playwright';
-import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync, unlinkSync, statSync } from 'fs';
 import { join, dirname, extname } from 'path';
 
 const ROOT = join(import.meta.dir, '../..');
@@ -41,9 +41,21 @@ const server = Bun.serve({
 });
 
 let failed = false;
+/** WebP settings of every shipped image: lossy colour, lossy alpha (the browser's encoder keeps alpha lossless,
+ *  which doubles the size of soft shadows and glow halos), so the page returns PNG and ImageMagick encodes. */
+export const WEBP = { quality: 84, alphaQuality: 70, method: 6 };
 function writeDataUrl(file: string, url: string) {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'));
+  const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  if (file.endsWith('.webp') && url.startsWith('data:image/png')) {
+    const tmp = file + '.tmp.png';
+    writeFileSync(tmp, buf);
+    const r = Bun.spawnSync(['convert', tmp, '-quality', String(WEBP.quality), '-define', `webp:alpha-quality=${WEBP.alphaQuality}`, '-define', `webp:method=${WEBP.method}`, '-define', 'webp:exact=false', file]);
+    unlinkSync(tmp);
+    if (r.exitCode !== 0) { failed = true; console.log('WEBP ENCODE FAILED for', file, r.stderr.toString()); }
+    return;
+  }
+  writeFileSync(file, buf);
 }
 
 async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
@@ -66,7 +78,7 @@ async function run(mod: string, fn: string, arg: unknown, out: string) {
   const t0 = Date.now();
   const res = await withPage((page) => page.evaluate(async ([m, f, a]) => (window as any).artRun(m, f, a), [mod, fn, arg] as const)) as Record<string, unknown>;
   for (const [name, val] of Object.entries(res || {})) {
-    if (typeof val === 'string' && val.startsWith('data:')) { writeDataUrl(join(out, name), val); console.log('wrote', join(out, name).replace(ROOT + '/', ''), `(${(Math.floor((val.length - val.indexOf(',')) * 3 / 4) / 1024).toFixed(1)} KB)`); }
+    if (typeof val === 'string' && val.startsWith('data:')) { writeDataUrl(join(out, name), val); console.log('wrote', join(out, name).replace(ROOT + '/', ''), `(${(statSync(join(out, name)).size / 1024).toFixed(1)} KB)`); }
     else if (name === 'errors' && Array.isArray(val) && val.length) { failed = true; for (const e of val) console.log('FRAME ERROR', e); }
     else console.log(name + ':', typeof val === 'string' ? val : JSON.stringify(val));
   }
@@ -92,7 +104,10 @@ function manifest() {
   // drop entries whose image is gone (a piece removed from the sources)
   const exists = (img: string) => existsSync(join(ROOT, 'public', img));
   for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) if (!exists(m[k].image)) delete m[k];
-  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) bytes += m[k].bytes;
+  // bytes from the files on disk (the page only saw the PNG it encoded)
+  const size = (img: string) => statSync(join(ROOT, 'public', img)).size;
+  for (const e of [board.base, portrait.base]) if (e) e.bytes = size(e.image);
+  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) { m[k].bytes = size(m[k].image); bytes += m[k].bytes; }
   if (board.base) bytes += board.base.bytes; if (portrait.base) bytes += portrait.base.bytes;
   const j = (v: unknown) => JSON.stringify(v);
   const block = (m: Record<string, unknown>) => '{\n' + Object.keys(m).sort().map((k) => `    ${j(k)}: ${j(m[k])},`).join('\n') + '\n  }';

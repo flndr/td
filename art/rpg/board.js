@@ -14,7 +14,6 @@ export const FACINGS = 16;
 const SH = 0.8;                       // ground shadow strength (as the kit's tower baker)
 const OPT = { quality: 1, ss: 3 };    // colour layers
 const CMP = { quality: 0, ss: 2, ground: false, glow: false, detail: 1 };   // S/B pair for cast shadows on lower layers
-const WEBP_Q = 0.88;
 const r1 = (v) => Math.round(v * 10) / 10;
 
 async function T() { return import('./tower.js?' + Date.now()); }
@@ -65,7 +64,7 @@ export async function bakeBase() {
   if (!okPiece(col)) errors.push('base: empty colour frame');
   if (!okPiece(sh)) errors.push('base: empty shadow frame');
   const pk = pack([col, sh], 1024);
-  const enc = encode(pk.canvas, { quality: WEBP_Q });
+  const enc = encode(pk.canvas, { format: 'png' });
   const F = pk.frames.map(round2);
   const entry = { image: 'art/rpg/board/base.webp', bytes: enc.bytes, frame: F[0], shadow: F[1], top: Math.round(col.ay) };
   return {
@@ -107,7 +106,7 @@ export async function bakeHead({ weapon = 'gunner', spec = 'plain' } = {}) {
   }
   const pk = pack(pieces.concat(shadows), 2048);
   const F = pk.frames.map(round2);
-  const enc = encode(pk.canvas, { quality: WEBP_Q });
+  const enc = encode(pk.canvas, { format: 'png' });
   const key = `${weapon}/${spec}`;
   const entry = {
     image: `art/rpg/board/${weapon}/${spec}.webp`, bytes: enc.bytes,
@@ -148,7 +147,7 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
   }
   const pk = pack(pieces.concat(shadows), 2048);
   const F = pk.frames.map(round2);
-  const enc = encode(pk.canvas, { quality: WEBP_Q });
+  const enc = encode(pk.canvas, { format: 'png' });
   const key = `${weapon}/${spec}+${secondary}`;
   const entry = { image: `art/rpg/board/${weapon}/${spec}+${secondary}.webp`, bytes: enc.bytes, frames: F.slice(0, FACINGS), shadows: F.slice(FACINGS), top: Math.round(top) };
   return {

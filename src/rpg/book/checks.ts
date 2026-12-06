@@ -26,15 +26,15 @@ const close = (a: number, b: number): boolean => Math.abs(a - b) < 0.051 || (b !
 /** The numbers a modifier would print as ("+12" for pct 12; "0.8" or "20" for mul 0.8; "3" for add 3). */
 function modCandidates(m: Mod): number[] {
   const v = Math.abs(m.value);
-  if (m.op === 'mul') return [v, Math.round(Math.abs(m.value - 1) * 1000) / 10, Math.round(v * 100)];
-  if (m.op === 'add') {
-    const def = STATS.get(m.stat);
-    const base = def?.base;
-    const out = [v];
-    if (base) out.push(Math.round((v / base) * 1000) / 10);
-    return out;
+  const base = STATS.get(m.stat)?.base;
+  const out = [v];
+  if (m.op === 'mul') out.push(Math.round(Math.abs(m.value - 1) * 1000) / 10, Math.round(v * 100), Math.round(1 / Math.max(0.0001, v) * 100) / 100);
+  if (base != null) {
+    if (m.op === 'add') out.push(base + m.value, Math.abs(base + m.value), base !== 0 ? Math.round((m.value / base) * 1000) / 10 : v);
+    if (m.op === 'mul') out.push(Math.round(base * m.value * 100) / 100);
+    if (m.op === 'pct') out.push(Math.round(base * (1 + m.value / 100) * 100) / 100);
   }
-  return [v];
+  return out;
 }
 
 function checkText(n: NodeDef, where: string, out: Finding[]): void {
@@ -44,14 +44,14 @@ function checkText(n: NodeDef, where: string, out: Finding[]): void {
       if (!STATS.has(m.stat)) out.push({ level: 'problem', where, text: `${n.name}, rank ${i + 1}: modifies the stat "${m.stat}", which no weapon, mastery or pairing declares.`, anchor: n.id });
       if (m.value === 0 || (m.op === 'mul' && m.value === 1)) continue;
       if (!modCandidates(m).some((c) => nums.some((x) => close(x, c)))) {
-        out.push({ level: 'note', where, text: `${n.name}, rank ${i + 1}: the text "${r.text}" does not show the number of its modifier (${m.stat} ${m.op} ${m.value}).`, anchor: n.id });
+        out.push({ level: 'note', where, text: `${n.name}, rank ${i + 1}: the text "${r.text}" does not show the number of its modifier (${STATS.get(m.stat)?.label ?? m.stat}: ${m.op} ${m.value}). Often only the wording; worth a look.`, anchor: n.id });
       }
     }
     if (i > 0) {
       const prev = n.ranks[i - 1]?.mods ?? [];
       for (const m of r?.mods ?? []) {
         const p = prev.find((x) => x.stat === m.stat && x.op === m.op);
-        if (p && m.op !== 'mul' && Math.abs(m.value) < Math.abs(p.value)) {
+        if (p && m.op !== 'mul' && !STATS.get(m.stat)?.lowerIsBetter && Math.abs(m.value) < Math.abs(p.value) && Math.sign(m.value) === Math.sign(p.value)) {
           out.push({ level: 'note', where, text: `${n.name}: rank ${i + 1} gives less ${STATS.get(m.stat)?.label ?? m.stat} (${m.value}) than rank ${i} (${p.value}). Ranks hold the whole effect, so a rank is expected to include the one before.`, anchor: n.id });
         }
       }
@@ -153,5 +153,19 @@ export function pairFindings(p: PairDef): Finding[] {
 export function globalFindings(): Finding[] {
   const out: Finding[] = [];
   for (const id of new Set(DUPLICATE_IDS)) out.push({ level: 'problem', where: 'All data', text: `The node id "${id}" is used more than once.` });
+  return out;
+}
+
+/** What the example builds show: stats past the README's caps, points left, keystones not reached. */
+export function buildFindings(list: { w: WeaponId; title: string; stats: Record<string, number>; free: number; missed: string[] }[]): Finding[] {
+  const out: Finding[] = [];
+  for (const b of list) {
+    const where = `${wname(b.w)}: ${b.title}`;
+    if ((b.stats.rate ?? 0) > 40) out.push({ level: 'problem', where, text: `${where} reaches a fire rate of ${b.stats.rate.toFixed(1)}/s at level ${RULES.levelCap}; the README caps it at 40.` });
+    if ((b.stats.range ?? 0) > 30) out.push({ level: 'problem', where, text: `${where} reaches a range of ${b.stats.range.toFixed(1)}; the README caps it at 30.` });
+    if ((b.stats.crit ?? 0) > 100) out.push({ level: 'problem', where, text: `${where} reaches ${Math.round(b.stats.crit)}% crit chance; above 100% is wasted.` });
+    if (b.missed.length) out.push({ level: 'note', where, text: `${where} does not reach ${b.missed.join(' and ')} by level ${RULES.levelCap} with the book's priority order.` });
+    if (b.free > 1) out.push({ level: 'note', where, text: `${where} ends with ${b.free} points it cannot spend usefully: the next node in its order costs more.` });
+  }
   return out;
 }

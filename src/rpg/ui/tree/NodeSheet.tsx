@@ -2,7 +2,7 @@
 // (from the model's offer, the same calculation the fight uses), mechanics, trade-off, all ranks, what is
 // missing, points now and after, and the Upgrade button. Inspection is always possible; buying only by the button.
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { CORE_STATS, type NodeId, type Offer, type OfferLine, type TowerBuild } from '../../contract';
 import { formatStat, offer as getOffer, sheet as getSheet, statDef, treeOf } from '../../model';
 import { Glyph } from './glyph';
@@ -38,7 +38,7 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
   const bumped = !!o && prevRank.current?.id === nodeId && o.rankNow > prevRank.current.rank;
   prevRank.current = o ? { id: nodeId, rank: o.rankNow } : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.preventDefault(); closeRef.current(); } };
     document.addEventListener('keydown', key);
     sheetRef.current?.focus({ preventScroll: true });

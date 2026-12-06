@@ -2,7 +2,7 @@
 // secondary mastery.
 import type { JSX } from 'preact';
 import { LATER_WEAPONS, type NodeKind, type WeaponId } from '../../contract';
-import { DELIVERY_WORDS, KIND_LABEL, NODES, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mechText, modText, nodeCost, primaryTree, secondaryTree, STATS, wname } from '../derive';
+import { baseDps, DELIVERY_WORDS, KIND_LABEL, NODES, PATHS, RULES, W, WEAPON_IDS, fmt, isStub, mechText, modText, nodeCost, primaryTree, secondaryTree, STATS, wname } from '../derive';
 import { OWNER_ROSTER, PILLARS, VISION_LINE, ruling } from '../owner';
 import { Chip, Mechanics, Pending, TreeAndList } from './common';
 import { KindIcon } from './tree';
@@ -153,7 +153,7 @@ function RosterCard({ w }: { w: WeaponId }): JSX.Element {
           {core.map((id) => (
             <div key={id}><dt>{STATS.get(id)?.label ?? id}</dt><dd>{d.base?.[id] != null ? fmt(STATS.get(id), d.base[id]) : '—'}</dd></div>
           ))}
-          <div class="is-dps"><dt>Direct DPS</dt><dd>{d.base?.damage != null && d.base?.rate != null ? Math.round(d.base.damage * d.base.rate) : '—'}</dd></div>
+          <div class="is-dps"><dt>Direct DPS</dt><dd>{baseDps(w) != null ? Math.round(baseDps(w)!) : '—'}</dd></div>
         </dl>
       ) : null}
       <p class="bk-sig"><span class="bk-lbl">Lends as secondary</span>{stub ? OWNER_ROSTER[w]?.signature ?? '—' : d.secondary?.signature}</p>

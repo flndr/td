@@ -215,3 +215,12 @@ export function totals(t: TreeView): TreeTotals {
 }
 
 export const anchor = (id: string): string => 'n-' + id.replace(/[^a-zA-Z0-9]+/g, '-');
+
+/** Direct damage per second from the base numbers alone (no crits): damage x rate, or damage for a continuous weapon. */
+export function baseDps(w: WeaponId): number | null {
+  const d = W(w);
+  const b = d?.base;
+  if (b?.damage == null) return null;
+  if (d.directDps?.formula === 'continuous') return b.damage;
+  return b.rate != null ? b.damage * b.rate : null;
+}

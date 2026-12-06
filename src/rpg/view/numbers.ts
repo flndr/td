@@ -1,0 +1,139 @@
+// Damage numbers and quiet pops (gold, experience). Damage is merged per enemy over a short window, so a
+// crowd shows one number per enemy at most, growing while hits land; crits are bigger and gold; big numbers
+// are abbreviated (51.2K). A hard cap keeps the numbers from ever hiding the fight.
+import type { Cam } from './fx';
+
+export const N_DMG = 0, N_CRIT = 1, N_GOLD = 2, N_XP = 3, N_LEVEL = 4, N_INFO = 5;
+
+class Num {
+  kind = 0; enemy = -1; amount = 0; t0 = 0; last = 0; x = 0; y = 0; pop = 0; text = ''; textAmt = -1; big = false;
+}
+
+const MAX = 36;
+const MERGE = 0.32;     // seconds: hits on one enemy within this join its number
+const LIFE = 0.85;
+
+export function short(v: number): string {
+  const a = Math.abs(v);
+  if (a < 1000) return a < 10 && a % 1 !== 0 ? v.toFixed(1) : String(Math.round(v));
+  const u = a < 1e6 ? ['K', 1e3] : a < 1e9 ? ['M', 1e6] : a < 1e12 ? ['B', 1e9] : ['T', 1e12];
+  const q = v / (u[1] as number);
+  return (Math.abs(q) < 100 ? q.toFixed(1) : String(Math.round(q))) + u[0];
+}
+
+export class Numbers {
+  private list: Num[] = [];
+  private pool: Num[] = [];
+  private font = '';
+  private fontBig = '';
+  private fontSmall = '';
+  private S = 0;
+  constructor() { for (let i = 0; i < MAX + 8; i++) this.pool.push(new Num()); }
+
+  private take(now: number): Num {
+    let n = this.pool.pop();
+    if (!n) {
+      // full: drop the oldest non-crit number
+      let k = 0;
+      for (let i = 0; i < this.list.length; i++) if (this.list[i].kind !== N_CRIT && this.list[i].kind !== N_LEVEL) { k = i; break; }
+      n = this.list.splice(k, 1)[0];
+    }
+    n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false;
+    this.list.push(n);
+    return n;
+  }
+
+  damage(enemy: number, amount: number, crit: boolean, x: number, y: number, now: number): void {
+    if (amount <= 0) return;
+    // merge into this enemy's open number
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const n = this.list[i];
+      if (n.enemy === enemy && (n.kind === N_DMG || n.kind === N_CRIT) && now - n.last < MERGE && now - n.t0 < 0.7) {
+        n.amount += amount; n.last = now; n.x = x; n.y = y;
+        if (crit && n.kind !== N_CRIT) { n.kind = N_CRIT; n.pop = now; }
+        else if (crit) n.pop = now;
+        return;
+      }
+    }
+    // a crowd: when nearly full, small plain hits join the nearest open number instead
+    if (this.list.length >= MAX - 6 && !crit) {
+      let best: Num | null = null, bd = 0.7 * 0.7;
+      for (const n of this.list) {
+        if (n.kind !== N_DMG || now - n.t0 > 0.45) continue;
+        const d = (n.x - x) * (n.x - x) + (n.y - y) * (n.y - y);
+        if (d < bd) { bd = d; best = n; }
+      }
+      if (best) { best.amount += amount; best.last = now; return; }
+    }
+    const n = this.take(now);
+    n.kind = crit ? N_CRIT : N_DMG; n.enemy = enemy; n.amount = amount; n.x = x; n.y = y;
+  }
+
+  pop(kind: number, amount: number, x: number, y: number, now: number, text = ''): void {
+    const n = this.take(now);
+    n.kind = kind; n.enemy = -1; n.amount = amount; n.x = x; n.y = y; n.text = text; n.textAmt = text ? amount : -1;
+  }
+
+  sweep(now: number): void {
+    let j = 0;
+    for (let i = 0; i < this.list.length; i++) {
+      const n = this.list[i];
+      const life = n.kind === N_LEVEL ? 1.6 : n.kind === N_GOLD || n.kind === N_XP ? 1.0 : LIFE + (n.last - n.t0);
+      if (now - n.t0 >= life) this.pool.push(n); else this.list[j++] = n;
+    }
+    this.list.length = j;
+  }
+
+  draw(g: CanvasRenderingContext2D, c: Cam, now: number): void {
+    const S = c.S;
+    if (S !== this.S) {
+      this.S = S;
+      const f = "'Chakra Petch', ui-rounded, system-ui, sans-serif";
+      this.font = `700 ${Math.round(S * 0.3)}px ${f}`;
+      this.fontBig = `700 ${Math.round(S * 0.42)}px ${f}`;
+      this.fontSmall = `600 ${Math.round(S * 0.24)}px ${f}`;
+    }
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    for (const n of this.list) {
+      const age = now - n.t0;
+      const hold = n.last - n.t0;
+      let life: number, rise: number;
+      if (n.kind === N_LEVEL) { life = 1.6; rise = 0.55; }
+      else if (n.kind === N_GOLD || n.kind === N_XP) { life = 1.0; rise = 0.45; }
+      else { life = LIFE + hold; rise = 0.42; }
+      const q = Math.max(0, (age - hold) / (life - hold));
+      const fade = q > 0.6 ? 1 - (q - 0.6) / 0.4 : 1;
+      const popT = Math.max(0, 1 - (now - n.pop) / 0.14);
+      let font = this.font, fill = '#FFFFFF', stroke = '#1A0E08', scale = 1;
+      let text: string;
+      if (n.kind === N_CRIT) { font = this.fontBig; fill = '#FFD34A'; stroke = '#3A1400'; scale = 1 + 0.35 * popT; }
+      else if (n.kind === N_DMG) { scale = 1 + 0.18 * popT; }
+      else if (n.kind === N_GOLD) { font = this.fontSmall; fill = '#FFD86A'; stroke = '#2A1800'; }
+      else if (n.kind === N_XP) { font = this.fontSmall; fill = '#8FF0FF'; stroke = '#05202A'; }
+      else if (n.kind === N_LEVEL) { font = this.fontBig; fill = '#FFE58A'; stroke = '#3A2000'; scale = 1 + 0.4 * Math.max(0, 1 - age / 0.2); }
+      else { font = this.fontSmall; fill = '#E8F0FF'; stroke = '#081020'; }
+      if (n.kind === N_DMG || n.kind === N_CRIT) {
+        if (n.textAmt !== n.amount) { n.text = short(n.amount); n.textAmt = n.amount; }
+        text = n.text;
+      } else if (n.kind === N_GOLD) { if (n.textAmt !== n.amount) { n.text = '+' + short(n.amount); n.textAmt = n.amount; } text = n.text; }
+      else if (n.kind === N_XP) { if (n.textAmt !== n.amount) { n.text = '+' + short(n.amount) + ' xp'; n.textAmt = n.amount; } text = n.text; }
+      else text = n.text;
+      const X = Math.round(c.ox + n.x * S);
+      const Y = Math.round(c.oy + (n.y - 0.45 - rise * easeOut(q)) * S);
+      g.globalAlpha = fade * (n.kind === N_XP ? 0.85 : 1);
+      g.font = font;
+      if (scale !== 1) { g.save(); g.translate(X, Y); g.scale(scale, scale); }
+      const x = scale !== 1 ? 0 : X, y = scale !== 1 ? 0 : Y;
+      g.strokeStyle = stroke; g.lineWidth = Math.max(2, S * (n.kind === N_CRIT || n.kind === N_LEVEL ? 0.075 : 0.06));
+      g.strokeText(text, x, y);
+      g.fillStyle = fill; g.fillText(text, x, y);
+      if (scale !== 1) g.restore();
+    }
+    g.globalAlpha = 1;
+  }
+
+  get count(): number { return this.list.length; }
+}
+
+function easeOut(t: number): number { return 1 - (1 - t) * (1 - t); }

@@ -377,6 +377,8 @@ export function CombosView({ build: b, wide, onPair, note }: CombosViewProps): J
         <p>A machine runs {maxLanes() === 2 ? 'two' : maxLanes()} masteries. Which two decides its combination lane: three nodes that neither mastery has alone.{withNodes < TREE.pairs.length ? ` ${withNodes} of the ${TREE.pairs.length} pairs are written so far.` : ''}</p>
         {note}
       </div>
+      {/* at phone width the grid keeps 44 px cells and scrolls sideways inside this box, never the page */}
+      <div class="mt-cv-gridbox">
       <div class="mt-cv-grid" role="grid" aria-label="Masteries against masteries" style={{ '--n': String(lanes.length) }}>
         <span class="mt-cv-corner" />
         {lanes.map((l) => (
@@ -404,6 +406,7 @@ export function CombosView({ build: b, wide, onPair, note }: CombosViewProps): J
             })}
           </Fragment>
         ))}
+      </div>
       </div>
       {!wide && (
         <>

@@ -98,7 +98,8 @@
 }
 .mt-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: 20px; }
 /* (--mt-h: the screen's own height in px, set by embed.tsx; no viewport units, the host may be a page viewer) */
-.mt-phone.mt-has-win > .mt-scroll { padding-bottom: calc(var(--mt-h, 100vh) * 0.64); }
+/* room under the tree for the open window: what it covers, measured (--mt-winh, embed.tsx), else a share of the height */
+.mt-phone.mt-has-win > .mt-scroll { padding-bottom: calc(var(--mt-winh, calc(var(--mt-h, 100vh) * 0.64)) + 16px); }
 .mt-phone.mt-has-follow > .mt-scroll { padding-bottom: 84px; }
 .mt-dock {
   flex: none; z-index: 6; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
@@ -370,9 +371,9 @@
   box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.5);
   animation: mt-rise 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-.mt-root .mt-grab { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 20px; margin: -6px 0 0; touch-action: none; cursor: grab; }
-/* its hit area is 44 px tall in the middle: it reaches down over the title line, clear of the close button */
-.mt-grab::after { content: ''; position: absolute; left: 50%; top: 0; width: 132px; height: 44px; margin-left: -66px; }
+/* the handle is a 44 px tall button, 132 px wide in the middle: it reaches down over the title line (its text is
+   not a target), clear of the close button at the right; the negative margins keep the window's look */
+.mt-root .mt-grab { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: center; width: 132px; height: 44px; margin: -6px auto -24px; padding-top: 8px; touch-action: none; cursor: grab; }
 .mt-grab i { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--hair2); }
 /* a node's window never hides its node: it leaves the upper part of the tree in view at any height */
 .mt-phone .mt-sheet.is-win.is-node { max-height: min(56%, 620px); }
@@ -852,7 +853,8 @@
 /* windows: a node's leaves its node in view; the others may take more, and every one scrolls inside itself with
    its action stuck to its bottom edge (.mt-dt-act) */
 .mt-short .mt-sheet.is-win { max-height: 70%; padding-bottom: 10px; }
-.mt-phone.mt-short .mt-sheet.is-win.is-node { max-height: 55%; }
+.mt-phone.mt-short .mt-sheet.is-win.is-node { max-height: min(55%, calc(100% - var(--mt-toph, 110px) - 124px)); }
+/* (the head, the grade strip stuck under it and a node's height stay above a node's window, at 360 x 520 too) */
 .mt-short .mt-dt-title h2 { font-size: 18px; }
 .mt-short .mt-ni { width: 40px; height: 40px; }
 .mt-short .mt-dt-chips { margin-top: 7px; }
@@ -860,10 +862,13 @@
 .mt-short .mt-ch { margin-top: 9px; padding: 8px 10px 9px; }
 .mt-root.mt-short .mt-big { min-height: 50px; padding: 4px 10px; }
 .mt-short .mt-dt-act { margin-top: 8px; }
-.mt-phone.mt-short.mt-has-win > .mt-scroll { padding-bottom: calc(var(--mt-h, 100vh) * 0.6); }
+.mt-phone.mt-short.mt-has-win > .mt-scroll { padding-bottom: calc(var(--mt-winh, calc(var(--mt-h, 100vh) * 0.6)) + 16px); }
 /* the pair grid: its cells are as wide as eight in a row allow (about 39 px at 390); at least 44 px tall */
-.mt-phone .mt-cv-cell, .mt-phone .mt-cv-axis.is-row { min-height: 44px; }
-.mt-phone .mt-cv-axis { min-height: 44px; }
+/* the pair grid at phone width: every cell and lane button at least 44 x 44; the grid is wider than a 390 px
+   screen then and scrolls sideways inside its own box (.mt-cv-gridbox), never the page */
+.mt-phone .mt-cv-cell, .mt-phone .mt-cv-axis { min-height: 44px; min-width: 44px; }
+.mt-phone .mt-cv-grid { grid-template-columns: 44px repeat(var(--n), minmax(44px, 1fr)); }
+.mt-cv-gridbox { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--steel) transparent; margin: 0 calc((var(--sar) + 12px) * -1) 0 calc((var(--sal) + 12px) * -1); padding: 0 calc(var(--sar) + 12px) 4px calc(var(--sal) + 12px); }
 
 /* ---------- a combination node's own numbers, and figures inside sentences ---------- */
 .mt-figure { color: var(--cream); font-weight: 700; }

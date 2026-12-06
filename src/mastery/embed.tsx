@@ -202,11 +202,14 @@ function Grab({ onClose }: { onClose: () => void }): JSX.Element {
     y0.current = null;
     const el = (e.currentTarget as HTMLElement).parentElement;
     if (el) el.style.transform = '';
-    if (dy > 56 || Math.abs(dy) < 4) onClose();
+    if (dy > 56) onClose();
   };
   return (
     <button class="mt-grab" aria-label="Close" onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
-      onPointerMove={move} onPointerUp={end} onPointerCancel={() => { y0.current = null; }}><i /></button>
+      onPointerMove={move} onPointerUp={end} onPointerCancel={() => { y0.current = null; }}
+      // a tap closes on click, not on pointerup: closing on pointerup let the tap's click fall through to the node
+      // under the vanished window, which opened it again
+      onClick={onClose}><i /></button>
   );
 }
 
@@ -234,6 +237,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const topBar = useRef<HTMLDivElement>(null);
+  const winSheet = useRef<HTMLElement>(null);
 
   // the machine as it is now: the host may change `build` in place, so its contents are the key, not its identity
   const key = `${version}|${live.level}|${live.worldAge}|${live.nodes.join(',')}|${(live.items ?? []).join(',')}`;
@@ -290,6 +294,24 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     setToast(props.message);
     toastTimer.current = setTimeout(() => setToast(null), 5600);
   }, [props.message?.key]);
+
+  // ---- an open window over the tree: the scrolling area gets as much room at its end as the window covers
+  // (--mt-winh), so every node can be scrolled clear of it
+  useEffect(() => {
+    const host = root.current, el = winSheet.current;
+    if (!host) return;
+    if (!el) { host.style.removeProperty('--mt-winh'); return; }
+    const set = (): void => {
+      const sc = scroller.current;
+      const covered = sc ? Math.max(0, sc.getBoundingClientRect().bottom - el.getBoundingClientRect().top) : el.offsetHeight;
+      host.style.setProperty('--mt-winh', Math.ceil(covered) + 'px');
+    };
+    set();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [win === null, wide]);
 
   // ---- what was bought a moment ago: for the motion, and for the sheet's highlights
   const prevNodes = useRef<readonly NodeId[]>(b.nodes);
@@ -628,7 +650,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
       )}
       {!wide && props.dock && <div class="mt-dock" role="toolbar">{props.dock}</div>}
 
-      {window_ && !wide && <aside class={'mt-sheet is-win' + (win?.kind === 'node' ? ' is-node' : '')} aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
+      {window_ && !wide && <aside ref={winSheet} class={'mt-sheet is-win' + (win?.kind === 'node' ? ' is-node' : '')} aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
 
       {showNext && !toast && (
         <div class="mt-float mt-follow" style={nextId ? { '--c': TREE.lane[TREE.nodes[nextId].lane].colour } : undefined}>

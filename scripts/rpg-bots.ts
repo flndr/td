@@ -406,6 +406,7 @@ if (import.meta.main) {
   const pol = arg('policy', 'all');
   const weapons = arg('weapon', 'mix');
   const lateAt = Number(arg('late', '0')) || undefined;
+  const difficulty = Number(arg('difficulty', '1'));
   const report = process.argv.includes('--report');
   const json = arg('json', '');
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
@@ -416,7 +417,7 @@ if (import.meta.main) {
     for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5, lateAt }));
   } else {
     for (const name of pol === 'all' ? Object.keys(POLICIES) : pol.split(',')) {
-      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave, lateAt }));
+      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave, lateAt, difficulty }));
     }
   }
   console.log(table(rows));

@@ -7,9 +7,6 @@ import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { F_ROCKET, pct } from './shared';
 
-/** Micro-Rockets' text: "explodes ... on every enemy within 4" (range units; the data has no stat for it). */
-const ROCKET_RADIUS = 4;
-
 /**
  * Seeker Rounds (gateway): "Bullets curve onto their target and never miss a moving enemy. A bullet whose target
  * dies first turns to another enemy within {missile.seekReach}, up to {missile.redirects} times."
@@ -70,7 +67,7 @@ export const fan = defineMechanic<{ k: number; pool: Foe[]; dist: number[] }>({
 /**
  * Micro-Rockets: "Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in (turning to another enemy
  * within {missile.seekReach} if its target dies) and explodes for {gunner+missile.rocketDamage} of the tower's damage
- * on every enemy within 4."
+ * on every enemy within {gunner+missile.rocketRadius}."
  * Counts the tower's own shots; the counted shot itself becomes the rocket (it deals no bullet hit, its target is
  * caught by the explosion). It turns up to missile.redirects times (at least once, as the text says); wherever it
  * ends, on its target or on the ground, it explodes there.
@@ -93,7 +90,7 @@ export const rocket = defineMechanic<{ n: number }>({
     },
     land(ctx, l) {
       if (!ctx.flagged(l.shot, F_ROCKET)) return;
-      ctx.explode(l.x, l.y, units(ROCKET_RADIUS), pct(ctx.stat('gunner+missile.rocketDamage')) * ctx.stat('damage'), {
+      ctx.explode(l.x, l.y, units(ctx.stat('gunner+missile.rocketRadius')), pct(ctx.stat('gunner+missile.rocketDamage')) * ctx.stat('damage'), {
         name: 'gunner+missile.rocket',
       });
     },

@@ -70,9 +70,11 @@ export const fixation = defineMechanic({
   },
 });
 
-/** Seconds between two damage steps of the tracer (the core's own link and zone step). */
+/** Not a stat: how often the tracer's damage per second is paid out (the core's own link and zone step); the
+ *  design number is the damage per second. */
 const TRACER_STEP = 0.25;
-/** Half-width of the tracer's line in tiles: the core's default link width, so what is drawn is what burns. */
+/** Not a stat: half-width of the tracer's line in tiles, the core's default drawn link width, so what is drawn is
+ *  what burns ("every enemy on that line"). */
 const TRACER_WIDTH = 0.08;
 
 /**
@@ -119,7 +121,8 @@ export const tracer = defineMechanic<{ link: Link | null; next: number }>({
  * 70% more" is beam.lockKeep, which the Beam's Lock reads.)
  * Each kill by the tower's attacks banks killLock; when the tower next takes a target (the retarget hook, which
  * runs after the Lock's own switch rule), the bank is pushed onto the Lock and the Lock owner carries on from
- * there. Several kills before the next target add up, to a full Lock at most.
+ * there. Several kills before the next target add up, to a full Lock at most. With the Beam mastery's Singularity
+ * Lens ("no other node gives the Lock back") the bank is dropped.
  */
 export const rolling = defineMechanic<{ bank: number }>({
   id: 'gunner+beam.rolling',
@@ -128,7 +131,7 @@ export const rolling = defineMechanic<{ bank: number }>({
     kill(ctx) { ctx.state.bank = Math.min(1, ctx.state.bank + pct(ctx.stat('gunner+beam.killLock'))); },
     retarget(ctx, _from, to) {
       if (!to || ctx.state.bank <= 0) return;
-      pushLock(ctx, ctx.state.bank);
+      if (!ctx.has('beam.singularity')) pushLock(ctx, ctx.state.bank);
       ctx.state.bank = 0;
     },
   },

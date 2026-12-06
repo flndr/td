@@ -1,16 +1,15 @@
 // The five pairings with the Beam as PRIMARY: beam+gunner (Rotary Lens), beam+cannon (Thermal Rupture),
 // beam+missile (Hunter Beam), beam+railgun (Lancing Beam), beam+arc (Ion Channel). Each builds on its secondary
 // tree's shared stats (gunner.windUp, cannon.payload, missile.seekReach, railgun.passes, arc.jumps ...) and, where
-// the other implementer publishes one, its shared meter or helper (the spin meter, the Arc's startChain).
+// the other implementer publishes one, its shared meter or helper (the spin meter, the Cannon's explosion).
 import { CAUSES, type Ctx, type Foe, type Tag } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
-import { startChain } from '../arc/shared';
 import { cannonExplosion, fused } from '../cannon/shared';
 import {
   focusBefore, focusFull, focusPct, holdReach, isContact, isMainTick, isPulse, nearestN, setFocusPct, within,
 } from './primary';
-import { beamDps, leaving, live, noteShot, rangeTiles, ref, type Ref } from './shared';
+import { LATE, beamDps, beamRate, leaving, live, noteLive, rangeTiles, ref, type Ref } from './shared';
 
 const bit = (c: (typeof CAUSES)[number]) => 1 << CAUSES.indexOf(c);
 const FULL = 1 - 1e-9;
@@ -66,10 +65,11 @@ const BOLT = shotFlag('beam+gunner.bolt');
 export const bolts = defineMechanic<{ n: number }>({
   id: 'beam+gunner.bolts',
   makes: 'projectile',
+  orders: { modify: LATE },
   state: () => ({ n: 0 }),
   hooks: {
+    modify(ctx, l) { noteLive(ctx, l); },
     fire(ctx, shot) {
-      noteShot(ctx, shot);
       if (shot.cause !== 'attack' || ctx.tower.spin < FULL) return;
       const st = ctx.state;
       st.n++;
@@ -115,21 +115,22 @@ function contactPressure(ctx: Ctx<any>, seconds: number): number {
  *  Ruptures may set off ruptures (Chain Rupture): allowed to depth 5 by `again`, each enemy at most once per 0.5 s. */
 export const rupture = defineMechanic({
   id: 'beam+cannon.rupture',
+  orders: { modify: LATE },
   makes: 'explosion',
   again: LIMITS.maxDepth - 1,
   listens: ['attack', 'effect'],
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     hit(ctx, hit) {
       if (!isContact(hit)) return;
-      ctx.addTag(hit.enemy, PRESSURE, contactPressure(ctx, 1 / Math.max(0.1, ctx.stat('rate'))), 6);
+      ctx.addTag(hit.enemy, PRESSURE, contactPressure(ctx, 1 / beamRate(ctx)), 6);
     },
     full(ctx, e, tag) {
       if (tag.key !== PRESSURE.key) return;
       if (!ctx.readyOn(e, RUPTURE_GUARD, GUARD_SECONDS)) return;   // stays full: ruptures at the next add after it
       ctx.setTag(e, PRESSURE, 0, 6);
       const n = ctx.tag(e, RUPTURES);
-      const growth = ctx.has('beam+cannon.criticalPressure') ? 1 + (ctx.stat('beam+cannon.ruptureGrowth') / 100) * Math.min(n, 6) : 1;
+      const growth = ctx.has('beam+cannon.criticalPressure') ? 1 + (ctx.stat('beam+cannon.ruptureGrowth') / 100) * Math.min(n, Math.max(0, ctx.stat('beam+cannon.growthSteps'))) : 1;
       // A Cannon mastery explosion (cannon.payload % of the beam's damage per second within cannon.radius): it
       // hits the ruptured enemy too ("to it and every enemy"), so no setter is spared.
       cannonExplosion(ctx, e.x, e.y, beamDps(ctx), null, { name: 'beam+cannon.rupture', mult: growth });
@@ -208,10 +209,11 @@ const SPARK = shotFlag('beam+missile.spark');
  *  nearest enemies within the Missile mastery's re-target reach (missile.seekReach), one spark each. */
 export const spark = defineMechanic<HuntSt>({
   id: 'beam+missile.spark',
+  orders: { modify: LATE },
   makes: 'projectile',
   state: () => ({ last: null, x: 0, y: 0, focus: 0 }),
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     tick(ctx) {
       const st = ctx.state;
       const t = ctx.target;
@@ -231,18 +233,19 @@ export const spark = defineMechanic<HuntSt>({
 const HUNT = new WeakMap<object, { x: number; y: number; focus: number }>();
 
 /** Focus Relay: "The enemy a spark hits becomes the next target and starts with {beam+missile.relayFocus} of the
- *  focus." The focus the beam had when its prey died. Its aim runs before every other (order -30) while the enemy
- *  is in range; Focused Laser ("always starts from zero") still wins over the focus it brings. */
-export const relay = defineMechanic<{ next: Ref | null; focus: number; give: number }>({
+ *  focus." The focus the beam had when its prey died. Its aim runs before every other (orders.aim) while the enemy
+ *  is in range; its retarget runs after beam.focus's reset, so the focus is given at the switch. Focused Laser
+ *  ("always starts from zero") still wins over the focus it brings. */
+export const relay = defineMechanic<{ next: Ref | null; focus: number }>({
   id: 'beam+missile.relay',
-  order: -30,
+  orders: { aim: -30 },
   listens: ['projectile'],
-  state: () => ({ next: null, focus: 0, give: -1 }),
+  state: () => ({ next: null, focus: 0 }),
   hooks: {
     hit(ctx, hit) {
       if (!ctx.flagged(hit.shot, SPARK) || !hit.enemy.alive) return;
       const focus = (HUNT.get(ctx.tower)?.focus ?? 0) * ctx.stat('beam+missile.relayFocus') / 100;
-      if (hit.enemy === ctx.target) { ctx.state.give = Math.max(ctx.state.give, focus); return; }   // already on it
+      if (hit.enemy === ctx.target) { give(ctx, focus); return; }   // already on it
       ctx.state.next = ref(hit.enemy);
       ctx.state.focus = focus;
     },
@@ -252,31 +255,28 @@ export const relay = defineMechanic<{ next: Ref | null; focus: number; give: num
       if (!within(ctx, e, holdReach(ctx))) { ctx.state.next = null; return undefined; }
       return e;
     },
-    // The switch's own reset (beam.focus, order -10) runs after this hook (order -30): the relayed focus is given
-    // at the next tick, before the focus climbs or is used.
     retarget(ctx, _from, to) {
       const e = live(ctx.state.next);
       if (!e || to !== e) return;
       ctx.state.next = null;
-      ctx.state.give = ctx.state.focus;
-    },
-    tick(ctx) {
-      if (ctx.state.give < 0) return;
-      if (!ctx.has('beam.focusedLaser')) setFocusPct(ctx, Math.max(focusPct(ctx), ctx.state.give));   // Focused Laser: "always from zero"
-      ctx.state.give = -1;
+      give(ctx, ctx.state.focus);
     },
   },
 });
+function give(ctx: Ctx<any>, focus: number): void {
+  if (!ctx.has('beam.focusedLaser')) setFocusPct(ctx, Math.max(focusPct(ctx), focus));
+}
 
-/** Seeker Swarm: "While firing, the beam sheds {beam+missile.shedRate} homing seekers at other enemies in twice its
- *  range, each for {beam+missile.shedShare} of its damage per second." Shed evenly while it has a target, each at
- *  a random other enemy within twice the range. */
+/** Seeker Swarm: "While firing, the beam sheds {beam+missile.shedRate} homing seekers at other enemies within
+ *  {beam+missile.shedReach} its range, each for {beam+missile.shedShare} of its damage per second." Shed evenly while
+ *  it has a target, each at a random other enemy within shedReach x the live range. */
 export const seekers = defineMechanic<{ acc: number }>({
   id: 'beam+missile.seekers',
+  orders: { modify: LATE },
   makes: 'projectile',
   state: () => ({ acc: 0 }),
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     tick(ctx) {
       const t = ctx.target;
       if (!t) return;
@@ -284,7 +284,7 @@ export const seekers = defineMechanic<{ acc: number }>({
       st.acc += ctx.stat('beam+missile.shedRate') * ctx.dt;
       while (st.acc >= 1) {
         st.acc -= 1;
-        const list = ctx.near(ctx.tower.x, ctx.tower.y, rangeTiles(ctx) * 2, t);
+        const list = ctx.near(ctx.tower.x, ctx.tower.y, rangeTiles(ctx) * ctx.stat('beam+missile.shedReach'), t);
         if (list.length === 0) continue;
         const e = list[Math.floor(ctx.random() * list.length)];
         ctx.launch({ kind: 'spark', look: 'beam+missile.seekers', target: e, homing: true, damage: beamDps(ctx) * ctx.stat('beam+missile.shedShare') / 100 });
@@ -388,7 +388,7 @@ const ION = 'beam+arc.ion', WEB = 'beam+arc.web', PULSE_ARCS = 'beam+arc.pulseAr
 const CHAIN_BIT = bit('chain');
 /** One arc chain from `from` with the Arc mastery's jumps and range; share of `amount` each jump. */
 function arcs(ctx: Ctx<any>, from: Foe, name: string, amount: number, share: number): void {
-  startChain(ctx, from, {
+  ctx.chain(from, {     // the core starts a chain from where a just-killed origin stood
     name, cause: 'chain', amount, share,
     jumps: Math.floor(ctx.stat('arc.jumps')), range: units(ctx.stat('arc.jumpRange')),
   });
@@ -437,13 +437,13 @@ export const web = defineMechanic({
   },
 });
 
-/** Carried Focus: "Arcs carry {beam+arc.carryFocus} of the focus bonus." Ion Channel's, Ion Web's and Overload
- *  Discharge's arcs (a pulse's arcs carry the pulse, which already holds the focus). */
+/** Carried Focus: "Arcs carry {beam+arc.carryFocus} of the focus bonus." Ion Channel's and Ion Web's arcs (a
+ *  pulse's arcs carry the pulse, and Overload Discharge's the beam's damage, which already hold the focus). */
 export const carriedFocus = defineMechanic({
   id: 'beam+arc.carriedFocus',
   hooks: {
     chain(ctx, spec) {
-      if (spec.name !== ION && spec.name !== WEB && spec.name !== OVERLOAD) return;
+      if (spec.name !== ION && spec.name !== WEB) return;
       spec.amount *= 1 + (focusPct(ctx) / 100) * ctx.stat('beam+arc.carryFocus') / 100;
     },
   },
@@ -464,19 +464,19 @@ export const pulseArcs = defineMechanic({
 });
 
 /** Overload Discharge: "When focus fills, the target discharges {arc.jumps} jumps for {arc.discharge} of the beam's
- *  damage per second each; focus then falls to half." Each jump deals arc.discharge % of the beam's damage per
- *  second without focus (Carried Focus adds it, as for every arc). */
+ *  damage per second each, focus included; focus then falls to {beam+arc.dischargeFocus} of its cap." */
 export const overload = defineMechanic({
   id: 'beam+arc.discharge',
+  orders: { modify: LATE },
   makes: 'chain',
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     tick(ctx) {
       const t = ctx.target;
       if (!t || !focusFull(ctx)) return;
-      arcs(ctx, t, OVERLOAD, unfocused(ctx, beamDps(ctx)), ctx.stat('arc.discharge') / 100);
-      ctx.show(t.x, t.y, units(ctx.stat('arc.jumpRange')), t.x, t.y, t);
-      setFocusPct(ctx, focusPct(ctx) / 2);
+      arcs(ctx, t, OVERLOAD, beamDps(ctx), ctx.stat('arc.discharge') / 100);
+      ctx.discharge?.(t, beamDps(ctx) * ctx.stat('arc.discharge') / 100);
+      setFocusPct(ctx, ctx.stat('beam.focusMax') * ctx.stat('beam+arc.dischargeFocus') / 100);
     },
   },
 });

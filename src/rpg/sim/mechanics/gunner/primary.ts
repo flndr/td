@@ -1,37 +1,31 @@
 // The Gunner's own tree p:gunner: Spin-Up, Twin Feed, Ricochet, Armour-Piercing Rounds, Stun Rounds, Shredder,
 // Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
-import type { Sheet } from '../../../contract';
 import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { SHRED, SHRED_SECONDS, STAGGER_HITS, WEAK_HITS, counts, pct } from './shared';
-
-/** Spin-Up's text: "It spins down after 1 s without a target." (no stat in the data). */
-const SPIN_GRACE = 1;
+import { SHRED, STAGGER_HITS, WEAK_HITS, counts, pct } from './shared';
 
 /**
  * Spin-Up (Rapid Fire node, granted again by the Gatling keystone).
  * "While the tower fires without a pause, its fire rate climbs over {gunner.spinTime} to +{gunner.spinMax}. It
- * spins down after 1 s without a target."
- * Reading: the climb is linear over spinTime while the tower has a target (a change of target is no pause). After
- * 1 s without a target it spins down at the same pace it climbed (a Gatling's barrels run down, they do not stop
- * dead). The meter is ctx.tower.spin (shared, see contract.ts): a value a pairing wrote since this mechanic's last
- * tick is taken over; the core zeroing it on a new sheet (a level-up, a node) is not (the private value carries on).
+ * spins down after {gunner.spinGrace} without a target."
+ * Reading: the climb is linear while the tower has a target (a change of target is no pause). After spinGrace
+ * without a target it spins down at the same pace it climbed (a Gatling's barrels run down, they do not stop dead).
+ * The meter is ctx.tower.spin (shared, see contract.ts): read, grown and written back each tick, so a pairing's push
+ * carries on from there; the core keeps it over a new sheet while this mechanic stays on.
  */
-export const spinUp = defineMechanic<{ v: number; idle: number; wrote: number; sheet: Sheet | null }>({
+export const spinUp = defineMechanic<{ idle: number }>({
   id: 'gunner.spinUp',
-  state: () => ({ v: 0, idle: 0, wrote: 0, sheet: null }),
+  state: () => ({ idle: 0 }),
   hooks: {
     tick(ctx) {
       const st = ctx.state;
-      if (ctx.tower.sheet === st.sheet && Math.abs(ctx.tower.spin - st.wrote) > 1e-9) st.v = ctx.tower.spin;
-      st.sheet = ctx.tower.sheet;
+      let v = ctx.tower.spin;
       const step = ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.spinTime'));
-      if (ctx.tower.activity !== 'idle') { st.idle = 0; st.v = Math.min(1, st.v + step); }
-      else { st.idle += ctx.dt; if (st.idle > SPIN_GRACE) st.v = Math.max(0, st.v - step); }
-      ctx.meter('spin', st.v);
-      st.wrote = st.v;
+      if (ctx.tower.activity !== 'idle') { st.idle = 0; v = Math.min(1, v + step); }
+      else { st.idle += ctx.dt; if (st.idle > ctx.stat('gunner.spinGrace')) v = Math.max(0, v - step); }
+      ctx.meter('spin', v);
     },
-    modify(ctx, live) { live.rate *= 1 + pct(ctx.stat('gunner.spinMax')) * ctx.state.v; },
+    modify(ctx, live) { live.rate *= 1 + pct(ctx.stat('gunner.spinMax')) * ctx.tower.spin; },
     off(ctx) { ctx.meter('spin', 0); },
   },
 });
@@ -59,30 +53,17 @@ export const twinFeed = defineMechanic<{ n: number }>({
 /**
  * Ricochet: "A bullet that kills its target flies on to the nearest enemy within {gunner.ricochetReach}, up to
  * {gunner.ricochets} times."
- * The core's carry (Shot.carry, reach) does the flying on, at full damage (the text names no loss). Shot.reach
- * is one number for carries and re-targets (Seeker Rounds), so the larger reach wins.
- * With Penetrator Rounds (gunner+railgun) an enemy the bullet pierces and kills also counts: a new bullet with
- * the hit's damage ricochets from it (cause 'projectile', so it never ricochets twice by itself: makes).
+ * The core's carry does the flying on (Shot.carry with its own reach, carryReach), at full damage (the text names no
+ * loss). The core carries after every kill in flight, pierced enemies included, which is what Penetrator Rounds
+ * (gunner+railgun) asks ("every enemy pierced counts as hit ... for Ricochet").
  */
 export const ricochet = defineMechanic({
   id: 'gunner.ricochet',
-  makes: 'projectile',
   hooks: {
     fire(ctx, shot) {
       if (shot.delivery !== 'projectile') return;
       shot.carry = Math.max(shot.carry, ctx.stat('gunner.ricochets'));
-      shot.reach = Math.max(shot.reach, units(ctx.stat('gunner.ricochetReach')));
-    },
-    kill(ctx, hit) {
-      if (hit.pierced === 0 || !counts(ctx, hit)) return;
-      const n = ctx.stat('gunner.ricochets');
-      const reach = units(ctx.stat('gunner.ricochetReach'));
-      const next = ctx.nearest(hit.x, hit.y, reach, hit.enemy);
-      if (n < 1 || !next) return;
-      ctx.launch({
-        kind: 'bullet', look: 'gunner.ricochet', x: hit.x, y: hit.y, target: next, damage: hit.amount,
-        carry: n - 1, reach, crit: 'roll',
-      });
+      shot.carryReach = units(ctx.stat('gunner.ricochetReach'));
     },
   },
 });
@@ -112,9 +93,9 @@ export const stagger = defineMechanic({
   },
 });
 
-/** Shredder: "Each hit strips {gunner.shred} of the target's armour for 3 s, up to {gunner.shredMax}."
+/** Shredder: "Each hit strips {gunner.shred} of the target's armour for {gunner.shredTime}, up to {gunner.shredMax}."
  *  Reading: one shred value per enemy shared by every Gunner (it is the enemy's armour), each hit adds and
- *  renews it for 3 s; a tower never pushes it above its own shredMax. The core caps all shred at 75%. */
+ *  renews it for shredTime; a tower never pushes it above its own shredMax. The core caps all shred at 75%. */
 export const shred = defineMechanic({
   id: 'gunner.shred',
   hooks: {
@@ -122,7 +103,7 @@ export const shred = defineMechanic({
       if (hit.killed || !counts(ctx, hit)) return;
       const max = pct(ctx.stat('gunner.shredMax'));
       const now = ctx.tag(hit.enemy, SHRED);
-      ctx.setTag(hit.enemy, SHRED, Math.max(now, Math.min(max, now + pct(ctx.stat('gunner.shred')))), SHRED_SECONDS);
+      ctx.setTag(hit.enemy, SHRED, Math.max(now, Math.min(max, now + pct(ctx.stat('gunner.shred')))), ctx.stat('gunner.shredTime'));
     },
   },
 });

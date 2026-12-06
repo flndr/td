@@ -4,7 +4,7 @@
 import { ST_STUNNED, type ChainSpec, type Ctx, type Foe, type Shot } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { arcLinks, lastBolt, makeLink, markEnds, takeLinksOf } from './links';
-import { hitDamage, ref, startChain } from './shared';
+import { hitDamage, ref } from './shared';
 import { CHAIN_BOLT } from './tags';
 
 /* ---------- shot flags the pairings set on a bolt and arc.chain reads when the bolt's chain starts ---------- */
@@ -14,9 +14,6 @@ export const SPRAY = shotFlag('arc+gunner.spray');
 export const HAMMER = shotFlag('arc+gunner.hammer');
 /** Overload (arc.overload): an overloaded bolt. */
 export const OVERLOADED = shotFlag('arc.overload');
-/** Hammer Bolt's "2 more jumps": in the node and mechanic text only (no stat). */
-export const HAMMER_JUMPS = 2;
-
 /** The spec of the bolt's chain: {arc.chainJumps} jumps within {arc.chainRange}, each {arc.chainShare}% of the hit,
  *  growing by {arc.chainGrowth} with Chain Lightning. Pairings change it further in their `chain` hooks. */
 export function boltSpec(ctx: Ctx<any>, amount: number): Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'> {
@@ -30,29 +27,30 @@ export function boltSpec(ctx: Ctx<any>, amount: number): Partial<ChainSpec> & Pi
   };
 }
 
-/** Starts the chain of one bolt from `from` with `amount` (the hit's damage). */
-export function boltChain(ctx: Ctx<any>, from: Foe, amount: number, shot: Shot | null, dying = false): Foe | null {
+/** Starts the chain of one bolt from `from` with `amount` (the hit's damage). The shot goes with the chain (the
+ *  core keeps a stable copy), so `chain` hooks can read its flags (Spark Spray, Hammer Bolt). A dead `from` (the
+ *  bolt killed it) is fine: the core starts the chain where it stood. */
+export function boltChain(ctx: Ctx<any>, from: Foe, amount: number, shot: Shot | null): void {
   const spec = boltSpec(ctx, amount);
-  if (shot && ctx.flagged(shot, HAMMER)) spec.jumps += HAMMER_JUMPS;
-  if (shot && ctx.flagged(shot, SPRAY)) spec.fork = 1;
+  spec.shot = shot;
   const rec = lastBolt(ctx.tower);
   rec.amount = amount;
   rec.first = ref(from);
-  return startChain(ctx, from, spec, dying);
+  ctx.chain(from, spec);
 }
 
 /** arc.chain (Jumping Bolt, the root): "Each bolt strikes its target, then jumps up to {arc.chainJumps} times to
  *  the nearest enemy not yet hit within {arc.chainRange}. Each jump deals {arc.chainShare}% of the hit."
  *  "The hit" = the bolt's damage on its target before armour, crit included. One chain per bolt: from the first
  *  enemy it hits (Overshoot's line), or from the last one (Breach Bolt, in `land`). A bolt that kills its target
- *  still jumps (startChain). Jumps never start jumps (makes 'chain'). */
+ *  still jumps (from where it stood). Jumps never start jumps (makes 'chain'). */
 export const chain = defineMechanic({
   id: 'arc.chain',
   makes: 'chain',
   hooks: {
     hit(ctx, hit) {
       if (hit.pierced !== 0 || ctx.has('arc+railgun.breachBolt')) return;
-      boltChain(ctx, hit.enemy, hitDamage(hit), hit.shot, hit.killed);
+      boltChain(ctx, hit.enemy, hitDamage(hit), hit.shot);
     },
     land(ctx, l) {
       if (!ctx.has('arc+railgun.breachBolt') || !l.enemy) return;
@@ -71,27 +69,11 @@ export const fork = defineMechanic({
 });
 
 /** arc.rebound: "When no new enemy is within jump range, the jump returns to an enemy already hit, with
- *  {arc.reboundShare}% of its damage." The core makes the return jump (ChainSpec.rebound) but does not apply the
- *  share; this mechanic applies it in preHit to a jump that reaches an enemy the chain has already hit. */
-export const rebound = defineMechanic<{ on: boolean; seen: number[] }>({
+ *  {arc.reboundShare}% of its damage." The core makes the return jump and applies the share (ChainSpec.rebound). */
+export const rebound = defineMechanic({
   id: 'arc.rebound',
-  state: () => ({ on: false, seen: [] }),
-  listens: ['chain'],
   hooks: {
-    chain(ctx, spec) {
-      if (spec.name !== CHAIN_BOLT) return;
-      spec.rebound = ctx.stat('arc.reboundShare') / 100;
-      ctx.state.on = true;
-      ctx.state.seen.length = 0;
-      if (spec.origin) ctx.state.seen.push(spec.origin.id);
-    },
-    preHit(ctx, hit) {
-      const st = ctx.state;
-      if (!st.on || hit.name !== CHAIN_BOLT || hit.pierced !== 0) return;
-      if (st.seen.includes(hit.enemy.id)) hit.amount *= ctx.stat('arc.reboundShare') / 100;
-    },
-    jump(ctx, j) { if (ctx.state.on && j.name === CHAIN_BOLT) ctx.state.seen.push(j.to.id); },
-    chainEnd(ctx, end) { if (end.name === CHAIN_BOLT) ctx.state.on = false; },
+    chain(ctx, spec) { if (spec.name === CHAIN_BOLT) spec.rebound = ctx.stat('arc.reboundShare') / 100; },
   },
 });
 
@@ -142,16 +124,15 @@ export const overload = defineMechanic<{ n: number }>({
   },
 });
 
-/** "for 3 s" of Ionize: in the node and mechanic texts only (no stat). */
-export const IONIZE_TIME = 3;
-export const IONIZED = defineTag({ id: 'arc.ionizeMark', perTower: true, role: 'mark', keep: IONIZE_TIME });
+/** Ionize's mark; each set lasts {arc.ionizeTime} (passed with every set). */
+export const IONIZED = defineTag({ id: 'arc.ionizeMark', perTower: true, role: 'mark' });
 
-/** arc.ionizeMark (Ionize): "A bolt's first target takes +{arc.ionize}% damage from this tower for 3 s." A mark of
+/** arc.ionizeMark (Ionize): "A bolt's first target takes +{arc.ionize}% damage from this tower for {arc.ionizeTime}." A mark of
  *  this tower (the core sums it under the one cap on extra damage taken); renewed by every bolt. */
 export const ionizeMark = defineMechanic({
   id: 'arc.ionizeMark',
   hooks: {
-    hit(ctx, hit) { if (hit.pierced === 0) ctx.setTag(hit.enemy, IONIZED, ctx.stat('arc.ionize') / 100, IONIZE_TIME); },
+    hit(ctx, hit) { if (hit.pierced === 0) ctx.setTag(hit.enemy, IONIZED, ctx.stat('arc.ionize') / 100, ctx.stat('arc.ionizeTime')); },
   },
 });
 

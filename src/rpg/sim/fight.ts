@@ -10,7 +10,7 @@ import { RULES } from '../data/rules';
 import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet } from '../model';
 import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
 import { WEAPON_IDS } from '../contract';
-import { WEAPONS } from '../data';
+import { PAIRS, WEAPONS } from '../data';
 import {
   CAUSES, TICK,
   ST_CHARGED, ST_EXPOSED, ST_LINKED, ST_LOCKED, ST_MARKED, ST_PUSHED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED, ST_BURNING,
@@ -19,7 +19,7 @@ import {
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
   type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
   type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
-  type WavePreview, type Zone, type ZoneSpec, type FightSave, type Explosion,
+  type WavePreview, type Zone, type ZoneSpec, type FightSave, type Explosion, type BuildSource, type CallBonus, type EventReader,
 } from './contract';
 import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from './board';
 import { buildRegistry, tagDefByKey, units } from './registry';
@@ -60,6 +60,25 @@ const SHOT_KIND: Record<Delivery, ProjectileKind | 'none'> = {
   projectile: 'bullet', shell: 'shell', homing: 'missile', line: 'none', bolt: 'none', beam: 'none',
 };
 
+/** Pairing mechanics a hybrid keystone grants: mechanic id -> the hybridKeystone nodes that grant it. Read once
+ *  per mechanic when it switches on for a tower (BuildSource), never per event. */
+const KEYSTONE_GRANTS = new Map<string, string[]>();
+for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) if (n.kind === 'hybridKeystone') {
+  for (const g of n.grants ?? []) { const a = KEYSTONE_GRANTS.get(g) ?? []; a.push(n.id); KEYSTONE_GRANTS.set(g, a); }
+}
+/** Where a mechanic sits in a tower's build: its own weapon's mechanics are 'primary', another weapon's (the lent
+ *  mastery) and a pairing's are 'secondary', a pairing's that a hybrid keystone of this tower grants 'keystone'. */
+export function buildSource(id: string, build: TowerBuild): BuildSource {
+  const dot = id.indexOf('.');
+  const head = dot > 0 ? id.slice(0, dot) : id;
+  if (head.includes('+')) {
+    const by = KEYSTONE_GRANTS.get(id);
+    if (by) for (const n of by) if ((build.ranks[n] ?? 0) > 0) return 'keystone';
+    return 'secondary';
+  }
+  return head === build.weapon ? 'primary' : 'secondary';
+}
+
 /* ====================================================================================================== */
 /* entities                                                                                                 */
 /* ====================================================================================================== */
@@ -98,14 +117,14 @@ class ShotImpl implements Shot {
   target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
   pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0; sweep = false; pick: 'near' | 'strong' = 'near';
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
-  // internal: lineage and depth of the shot
-  lineage = ATTACK_BIT; depth = 0; root = 0;
+  // internal: lineage and depth of the shot, where in the build it comes from
+  lineage = ATTACK_BIT; depth = 0; root = 0; src: BuildSource = 'primary';
   reset(): this {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
     this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.sweep = false; this.pick = 'near'; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
-    this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0;
+    this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0; this.src = 'primary';
     return this;
   }
   copy(o: ShotImpl): this {
@@ -124,6 +143,7 @@ class Pj implements ProjectileView {
   /** Where its target last stood (re-targets search from there). */
   lx = 0; ly = 0;
   get damage(): number { return this.shot.damage; }
+  get source(): BuildSource { return this.shot.src; }
 }
 
 interface Inst {
@@ -134,6 +154,8 @@ interface Inst {
   listens: number;
   makes: number;
   cd: Float64Array;
+  /** Where in the tower's build it sits (set when the sheet is taken). */
+  src: BuildSource;
 }
 
 type HookName = 'tick' | 'modify' | 'aim' | 'retarget' | 'fire' | 'preHit' | 'hit' | 'crit' | 'kill' | 'death' | 'land' | 'explode' | 'chain' | 'jump' | 'chainEnd' | 'full' | 'inZone' | 'linkTick' | 'expire';
@@ -171,14 +193,14 @@ class ZoneImpl implements Zone, FieldView {
   x = 0; y = 0; x1 = 0; y1 = 0; r = 0; born = 0; until = 0; power = 1; dps = 0; mechanic = '';
   every = 0.25; next = 0; once = false; hitIds: number[] = []; followTower = false; followId = -1; alive = true;
   followEn: En | null = null; followPj: Pj | null = null;
-  owner: Tw | null = null; inst: Inst | null = null;
+  owner: Tw | null = null; inst: Inst | null = null; source: BuildSource = 'primary';
   end(): void { this.until = -1; }
 }
 
 class LinkImpl implements LinkView {
   id = 0; kind: LinkKind = 'tether'; look = ''; tower = -1; x0 = 0; y0 = 0; x1 = 0; y1 = 0; a = -1; b = -1; power = 0; width = 0.08;
   aEn: En | null = null; pj: Pj | null = null; pjId = -1; bEn!: En; age = 0; dps = 0; toA = true; until = 0; mechanic = ''; next = 0; alive = true;
-  owner: Tw | null = null; inst: Inst | null = null;
+  owner: Tw | null = null; inst: Inst | null = null; source: BuildSource = 'primary';
 }
 // LinkView carries the ends as ids (a, b); mechanics get a facade (linkFacade) whose a and b are Foes.
 
@@ -206,6 +228,15 @@ function blankChain(): ChainSpec {
 /* ====================================================================================================== */
 /* the fight                                                                                                */
 /* ====================================================================================================== */
+
+/** One reader of the events (subscribe): a cursor into the fight's event buffer and its own output array. */
+class Reader implements EventReader {
+  cursor = 0; open = true;
+  readonly out: FightEvent[] = [];
+  constructor(private readonly f: Fight) {}
+  drain(): readonly FightEvent[] { return this.f.readFor(this); }
+  close(): void { this.f.unsubscribe(this); }
+}
 
 export function createFight(opts: FightOptions = {}): FightApi { return new Fight(opts); }
 /** The same fight with the test controls (FightTest). Tests and bots only. */
@@ -247,7 +278,10 @@ class Fight implements FightTest {
   private readonly pjPool: Pj[] = [];
   private readonly ev: FightEvent[] = [];
   private evN = 0;
-  private readonly evOut: FightEvent[] = [];
+  /** Readers of the events; the first is drainEvents()'s. Events before every reader's cursor are reused. */
+  private readonly readers: Reader[] = [];
+  private readonly main: Reader;
+  readonly callBonus: CallBonus & { gold: number; max: number; perSecond: number; ok: boolean } = { gold: 0, max: 0, perSecond: 0, ok: false };
   private hitEvents = 0;
   private readonly pt = { x: 0, y: 0, hx: 0, hy: 1 };
   // spatial buckets (old game's bucket(), copied)
@@ -296,6 +330,8 @@ class Fight implements FightTest {
     this.difficulty = opts.difficulty ?? 1;
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
+    this.main = new Reader(this);
+    this.readers.push(this.main);
   }
 
   /* ---------------------------------------------------------------- read helpers */
@@ -333,15 +369,40 @@ class Fight implements FightTest {
     if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '' }; this.ev.push(ev); }
     this.evN++;
     ev.type = type; ev.time = this.time; ev.tower = -1; ev.enemy = -1; ev.weapon = null; ev.x = x; ev.y = y; ev.x1 = x; ev.y1 = y;
-    ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = '';
+    ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = ''; ev.source = null;
     return ev;
   }
-  drainEvents(): readonly FightEvent[] {
-    const out = this.evOut;
-    out.length = this.evN;
-    for (let i = 0; i < this.evN; i++) out[i] = this.ev[i];
-    this.evN = 0;
+  drainEvents(): readonly FightEvent[] { return this.readFor(this.main); }
+  subscribe(): EventReader {
+    const r = new Reader(this);
+    r.cursor = this.evN;
+    this.readers.push(r);
+    return r;
+  }
+  readFor(r: Reader): readonly FightEvent[] {
+    const out = r.out;
+    if (!r.open) { out.length = 0; return out; }
+    const n = this.evN - r.cursor;
+    out.length = n;
+    for (let i = 0; i < n; i++) out[i] = this.ev[r.cursor + i];
+    r.cursor = this.evN;
     return out;
+  }
+  unsubscribe(r: Reader): void {
+    if (!r.open || r === this.main) return;
+    r.open = false;
+    this.readers.splice(this.readers.indexOf(r), 1);
+    r.out.length = 0;
+  }
+  /** At the start of a tick: events every reader has drained are reused (their objects move to the back). */
+  private compactEvents(): void {
+    let min = this.evN;
+    for (const r of this.readers) if (r.cursor < min) min = r.cursor;
+    if (min <= 0) return;
+    const ev = this.ev, keep = this.evN - min;
+    for (let i = 0; i < keep; i++) { const a = ev[i]; ev[i] = ev[min + i]; ev[min + i] = a; }
+    this.evN = keep;
+    for (const r of this.readers) r.cursor -= min;
   }
 
   /* ---------------------------------------------------------------- commands */
@@ -493,7 +554,7 @@ class Fight implements FightTest {
   moveQuote(id: number, c: number, r: number): { ok: boolean; cost: number; afford: boolean; reason: string } {
     const t = this.tw(id);
     if (!t) return { ok: false, cost: 0, afford: false, reason: 'There is no such tower.' };
-    const cost = Math.ceil(t.spent * MOVE.fee);
+    const cost = Math.ceil(t.price * MOVE.fee);   // phase 3: the purchase price only, training not counted
     const reason = this.over ? 'The run is over.' : !this.buildable(c, r) ? 'Towers cannot stand on the lane or the scenery.'
       : this.towerAt(c, r) ? 'A tower already stands there.' : '';
     const ok = reason === '';
@@ -520,8 +581,7 @@ class Fight implements FightTest {
     if (!this.started) { this.started = true; this.sendWave(); return { ok: true, wave: this.wave, bonus: 0 }; }
     this.updateCanCall();
     if (!this.canCall) return this.refuse('wave', 'Too many enemies are still on the lane.');
-    const frac = Math.max(0, Math.min(1, this.nextWaveIn / Math.max(1e-9, this.countdownFull)));
-    const bonus = Math.round(this.nextWave().gold * CALL_BONUS * frac);
+    const bonus = this.callBonus.gold;
     if (bonus > 0) {
       this.gold += bonus; this.stats.goldEarned += bonus;
       const ev = this.emit('gold', BOARD_COLS / 2, 0.8);
@@ -559,7 +619,7 @@ class Fight implements FightTest {
         inst = {
           impl, state: impl.state ? impl.state() : undefined, order: impl.order ?? 0, seq: 0,
           listens: impl.listens ? impl.listens.reduce((s, c) => s | bit(c), 0) : DEFAULT_LISTENS,
-          makes: impl.makes ? bit(impl.makes) : 0, cd: new Float64Array(4),
+          makes: impl.makes ? bit(impl.makes) : 0, cd: new Float64Array(4), src: buildSource(id, build),
         };
         next.push(inst);
         inst.seq = seq++;
@@ -567,6 +627,7 @@ class Fight implements FightTest {
         continue;
       }
       inst.seq = seq++;
+      inst.src = buildSource(id, build);   // a keystone bought later turns a pairing's mechanic into its effect
       next.push(inst);
     }
     for (const gone of old.values()) this.callOff(t, gone);
@@ -640,6 +701,17 @@ class Fight implements FightTest {
     let spawning = 0;
     for (const r of this.runs) if (r.i < r.def.spawns.length) spawning++;
     this.canCall = !this.over && (!this.started || (spawning < MAX_SPAWNING && this.enemies.length < MAX_LIVE_CALL));
+    // the early-call bonus as callWave() would pay it now: the next wave's gold x CALL_BONUS x the share of the
+    // countdown still to run
+    const cb = this.callBonus;
+    const live = this.started && !this.over;
+    const max = live ? this.nextWave().gold * CALL_BONUS : 0;
+    const full = Math.max(1e-9, this.countdownFull);
+    const frac = Math.max(0, Math.min(1, this.nextWaveIn / full));
+    cb.ok = this.canCall;
+    cb.max = Math.round(max);
+    cb.gold = live && this.canCall ? Math.round(max * frac) : 0;
+    cb.perSecond = live && this.canCall && frac > 0 ? max / full : 0;
   }
 
   private spawnStep(dt: number): void {
@@ -700,6 +772,7 @@ class Fight implements FightTest {
   step(): void {
     if (this.over) return;
     const dt = TICK;
+    this.compactEvents();
     this.time += dt;
     this.tick++;
     this.hitEvents = 0;
@@ -1025,6 +1098,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (from) {
       shot.flags0 |= from.shot.flags0; shot.flags1 |= from.shot.flags1;
       if (from.shot.look) shot.look = from.shot.look;
+      if (from.inst) shot.src = from.inst.src;
     }
     t.shots++;
     shot.index = t.shots;
@@ -1037,9 +1111,13 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
     t.recoil = 1;
     const ev = this.emit('fire', t.x, t.y);
-    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; }
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; ev.source = shot.src; }
     this.deliver(t, shot, t.x, t.y, -1);
+    // an instant line: the event carries where the line really ends (the event object stays valid this tick)
+    if (ev && shot.delivery === 'line') { ev.x1 = this.lineEnd.x; ev.y1 = this.lineEnd.y; ev.r = 1; }
   }
+  /** Where the last instant line (lineHits) ended: the end of its reach. */
+  private readonly lineEnd = { x: 0, y: 0 };
 
   /** Runs a shot by its delivery from (ox, oy). Instant ones resolve now; flying ones become projectiles.
    *  reach: a line's length or a flight's (default from the tower's range). */
@@ -1092,6 +1170,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const len = Math.max(range, behind + 0.5);
     const ang = Math.atan2(ty - oy, tx - ox);
     const ex = ox + Math.cos(ang) * len, ey = oy + Math.sin(ang) * len;
+    this.lineEnd.x = ex; this.lineEnd.y = ey;
     const onLine = this.queryLine(ox, oy, ex, ey, 0.15);
     const ux = Math.cos(ang), uy = Math.sin(ang);
     let last: En | null = n > 0 ? target : null;
@@ -1216,6 +1295,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         if (!h.free) dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain); else pierced--;
       }
     }
+    if (p.hits.length === 0) this.landEvent(p, p.tx, p.ty);
     if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, pierced, p.kills, p.hits, p.launcher);
     // fly on: a shell that killed (or any, with carryOnHit) is thrown on to the next enemy and lands again
     if (shot.carry > 0 && hitE && (killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
@@ -1297,7 +1377,14 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private endFlight(p: Pj): void {
     p.alive = false;
     const last = p.hits.length ? p.hits[p.hits.length - 1] : null;
+    if (!last && (p.shot.homing || p.kind === 'missile' || p.kind === 'rocket' || p.kind === 'shell' || p.kind === 'bomblet')) this.landEvent(p, p.x, p.y);
     if (p.owner) this.landing(p.owner, p.shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits, p.launcher);
+  }
+
+  /** A shell or missile ended its flight without hitting an enemy itself. */
+  private landEvent(p: Pj, x: number, y: number): void {
+    const ev = this.emit('land', x, y);
+    if (ev) { ev.tower = p.tower; ev.weapon = p.weapon; ev.name = p.look; ev.cause = p.shot.cause; ev.source = p.shot.src; }
   }
 
   /** The nearest alive enemy within r that is not in `skip`. */
@@ -1666,7 +1753,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         a.x = X.x; a.y = X.y; a.r = X.r; a.amount = X.amount; a.stun = X.stun; a.push = X.push; a.slow = X.slow; a.slowTime = X.slowTime;
         a.exclude = X.exclude ? X.exclude.id : -1;
         const ev = this.emit('explosion', a.x, a.y);
-        if (ev) { ev.r = a.r; ev.amount = a.amount; ev.tower = t.id; ev.name = a.name; ev.weapon = t.weapon; }
+        if (ev) { ev.r = a.r; ev.amount = a.amount; ev.tower = t.id; ev.name = a.name; ev.weapon = t.weapon; ev.source = a.inst ? a.inst.src : 'primary'; }
         const list = this.query(a.x, a.y, a.r, true, null);
         if (list.length > LIMITS.areaTargets) {
           list.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
@@ -1705,10 +1792,14 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.pierceGain = L.pierceGain ?? 0; shot.pick = L.pick ?? 'near'; shot.carryReach = L.carryReach ?? 0;
         if (L.flagsFrom) { shot.flags0 |= L.flagsFrom.flags0; shot.flags1 |= L.flagsFrom.flags1; }
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
-        shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root;
+        shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root; shot.src = a.inst ? a.inst.src : 'primary';
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
         if (shot.delivery === 'line' || shot.delivery === 'bolt' || shot.delivery === 'beam') {
+          // an instant line or bolt from a point: a 'fire' event from where it starts (cause: its own)
+          const ev = shot.delivery === 'beam' ? null : this.emit('fire', ox, oy);
+          if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = shot.cause; ev.source = shot.src; }
           this.deliver(t, shot, ox, oy, L.reach ?? -1);
+          if (ev && shot.delivery === 'line') { ev.x1 = this.lineEnd.x; ev.y1 = this.lineEnd.y; ev.r = 1; }
           return;
         }
         const p = this.deliver(t, shot, ox, oy, -1);
@@ -1766,7 +1857,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       let amount = spec.amount * Math.max(0, spec.share + spec.growth * (index - 1));
       if (rebound) amount *= spec.rebound;
       const ev = this.emit('chain', sx, sy);
-      if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; ev.weapon = t.weapon; }
+      if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; ev.weapon = t.weapon; ev.source = a.inst ? a.inst.src : 'primary'; }
       if (spec.pierce > 0) {
         let d = amount * (1 - spec.pierceLoss), n = 0;
         const line = this.queryLine(sx, sy, to.x, to.y, 0.15).slice();
@@ -1857,7 +1948,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   newZone(t: Tw, i: Inst, spec: ZoneSpec): ZoneImpl {
     const z = new ZoneImpl(); // phase 2: pooled
-    z.id = this.nextId++; z.kind = spec.kind; z.look = spec.look ?? ''; z.tower = t.id; z.owner = t; z.inst = i; z.mechanic = i.impl.id;
+    z.id = this.nextId++; z.kind = spec.kind; z.look = spec.look ?? ''; z.tower = t.id; z.owner = t; z.inst = i; z.mechanic = i.impl.id; z.source = i.src;
     z.line = spec.x1 !== undefined; z.x = spec.x; z.y = spec.y; z.x1 = spec.x1 ?? spec.x; z.y1 = spec.y1 ?? spec.y; z.r = spec.r;
     z.born = this.time; z.until = this.time + spec.seconds; z.dps = spec.dps ?? 0; z.every = spec.every ?? 0.25; z.next = this.time;
     z.once = !!spec.once; z.followTower = spec.follow === 'tower';
@@ -1873,7 +1964,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   newLink(t: Tw, i: Inst | null, kind: LinkKind, look: string, a: En | null, b: En, seconds: number, dps: number, width: number, pj: Pj | null): LinkImpl {
     const l = new LinkImpl();
-    l.id = this.nextId++; l.kind = kind; l.look = look; l.tower = t.id; l.owner = t; l.inst = i; l.mechanic = i ? i.impl.id : '';
+    l.id = this.nextId++; l.kind = kind; l.look = look; l.tower = t.id; l.owner = t; l.inst = i; l.mechanic = i ? i.impl.id : ''; l.source = i ? i.src : 'primary';
     l.aEn = pj ? null : a; l.pj = pj; l.pjId = pj ? pj.id : -1; l.bEn = b; l.a = l.aEn ? l.aEn.id : -1; l.b = b.id; l.until = this.time + seconds; l.dps = dps; l.width = width; l.next = this.time;
     let mine = 0;
     for (const o of this.links) if (o.owner === t && o.alive) mine++;
@@ -2111,7 +2202,7 @@ class CtxImpl implements Ctx<any> {
   }
   discharge(e: Foe, amount: number): void {
     const ev = this.f.emit('discharge', e.x, e.y);
-    if (ev) { ev.enemy = e.id; ev.tower = this.t.id; ev.amount = amount; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; }
+    if (ev) { ev.enemy = e.id; ev.tower = this.t.id; ev.amount = amount; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; ev.source = this.i.src; }
   }
 
   get time(): number { return this.f.time; }
@@ -2183,7 +2274,7 @@ class CtxImpl implements Ctx<any> {
   }
   zap(x: number, y: number, e: Foe, amount: number, o?: DamageOpts): void {
     const ev = this.f.emit('chain', x, y);
-    if (ev) { ev.x1 = e.x; ev.y1 = e.y; ev.enemy = e.id; ev.tower = this.t.id; ev.name = o?.name ?? this.i.impl.id; ev.amount = amount; ev.weapon = this.t.weapon; }
+    if (ev) { ev.x1 = e.x; ev.y1 = e.y; ev.enemy = e.id; ev.tower = this.t.id; ev.name = o?.name ?? this.i.impl.id; ev.amount = amount; ev.weapon = this.t.weapon; ev.source = this.i.src; }
     this.damage(e, amount, { ...o, cause: o?.cause ?? 'chain' });
   }
   stun(e: Foe, seconds: number): void { this.f.stunE(e as En, seconds, this.t); }
@@ -2249,7 +2340,7 @@ class CtxImpl implements Ctx<any> {
   }
   show(x: number, y: number, r = 0, x1 = x, y1 = y, e: Foe | null = null): void {
     const ev = this.f.emit('effect', x, y);
-    if (ev) { ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.tower = this.t.id; ev.enemy = e ? e.id : -1; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; }
+    if (ev) { ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.tower = this.t.id; ev.enemy = e ? e.id : -1; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; ev.source = this.i.src; }
   }
 
   near(x: number, y: number, r: number, exclude?: Foe | null): readonly Foe[] { return this.f.query(x, y, r, true, (exclude ?? null) as En | null); }

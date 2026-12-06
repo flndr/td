@@ -6,7 +6,6 @@
 // a chain jump's first target, a beam tick. Here: a hit of the tower's attack or repeat on the first enemy it
 // reaches (Hit.pierced 0). A shell that lands beside its target did not hit; its blast is the Cannon's explosion
 // (cause 'explosion') and does not count; the Arc's jumps (cause 'chain') do not count.
-import type { Sheet } from '../../../contract';
 import { defineMechanic } from '../../registry';
 import { pct } from './shared';
 
@@ -14,28 +13,26 @@ import { pct } from './shared';
  * Wind-Up: "While the tower attacks without a pause, its fire rate climbs over {gunner.windTime} to +{gunner.windUp}.
  * A pause longer than {gunner.windHold} resets it."
  * A pause is time without a target (a tower holding a stored shot, activity 'charging', still attacks). The climb
- * is linear; the reset is to zero. The meter is ctx.tower.spin (shared, see contract.ts): a value a pairing wrote
- * since this mechanic's last tick is taken over; the core zeroing it on a new sheet is not.
+ * is linear; the reset is to zero. The meter is ctx.tower.spin (shared, see contract.ts): read, grown and written
+ * back each tick (the core keeps it over a new sheet while this mechanic stays on).
  */
-export const windUp = defineMechanic<{ v: number; pause: number; wrote: number; sheet: Sheet | null }>({
+export const windUp = defineMechanic<{ pause: number }>({
   id: 'gunner.windUp',
-  state: () => ({ v: 0, pause: 0, wrote: 0, sheet: null }),
+  state: () => ({ pause: 0 }),
   hooks: {
     tick(ctx) {
       const st = ctx.state;
-      if (ctx.tower.sheet === st.sheet && Math.abs(ctx.tower.spin - st.wrote) > 1e-9) st.v = ctx.tower.spin;
-      st.sheet = ctx.tower.sheet;
+      let v = ctx.tower.spin;
       if (ctx.tower.activity !== 'idle') {
         st.pause = 0;
-        st.v = Math.min(1, st.v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
+        v = Math.min(1, v + ctx.dt / Math.max(ctx.dt, ctx.stat('gunner.windTime')));
       } else {
         st.pause += ctx.dt;
-        if (st.pause > ctx.stat('gunner.windHold')) st.v = 0;
+        if (st.pause > ctx.stat('gunner.windHold')) v = 0;
       }
-      ctx.meter('spin', st.v);
-      st.wrote = st.v;
+      ctx.meter('spin', v);
     },
-    modify(ctx, live) { live.rate *= 1 + pct(ctx.stat('gunner.windUp')) * ctx.state.v; },
+    modify(ctx, live) { live.rate *= 1 + pct(ctx.stat('gunner.windUp')) * ctx.tower.spin; },
     off(ctx) { ctx.meter('spin', 0); },
   },
 });

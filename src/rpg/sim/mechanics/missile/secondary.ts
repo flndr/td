@@ -1,33 +1,26 @@
 // The Missile mastery (tree s:missile): homing and pursuit lent to ANY of the six attacks. 6 mechanics.
 //
 // How each delivery takes it (the core's deliveries, contract.ts Delivery):
-// - 'projectile' (Gunner bullet) and 'homing' (a missile): they fly, so the core turns them (Shot.retargets) and
-//   carries them on after a kill (Shot.carry); these mechanics set those fields in a fire hook.
-// - 'shell' (Cannon): the core lands a lobbed shell where its target was going and cannot turn or carry it in the
-//   air. When the target died first, or a shell kills it, the same attack is launched again from the landing point
-//   as a short lob at the new enemy (cause and damage of the original; its landing gets the Cannon's own blast as
-//   any shell does). In the game every Cannon with this mastery also has cannon+missile's Guided Shells (its
-//   gateway), which turns the shell into a homing flight that the core turns and carries itself; the lob path
-//   here is the fallback for a lobbed shell. PHASE2: drop it if the core lets lobbed shells re-target.
+// - 'projectile' (Gunner bullet), 'homing' (a missile) and 'shell' (Cannon, lobbed or guided): they travel, so the
+//   core turns them when the target dies (Shot.retargets, reach measured from where the target stood) and carries
+//   them on after a kill (Shot.carry, carryShare, carryReach); these mechanics set those fields in a fire hook.
 // - 'line' (Railgun), 'bolt' (Arc), 'beam' (Beam): instant, so a target can never die "before the attack lands":
-//   Pursuit and Second Wind do nothing there (the X+missile pairings say what homing does on those weapons).
-//   Relentless Pursuit's fly-on after a kill is launched from the kill point as the same kind of attack (a line, a
-//   bolt; a beam tick flies on as a bolt).
+//   Pursuit, Second Wind and Overkill Guard do nothing there (the texts say so). Relentless Pursuit's fly-on after
+//   a kill is launched from the kill point as the same kind of attack (a line, a bolt; a beam tick flies on as a
+//   bolt): the core carries only what travels.
 import type { Ctx, Foe, Hit, Shot } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { MARK_ONLY, TAG, TURNED, capTurns, doomed, ranked } from './shared';
+import { MARK_ONLY, TAG, capTurns, doomed, ranked } from './shared';
 
-const flies = (s: Shot) => s.delivery === 'projectile' || s.delivery === 'homing';
+const travels = (s: Shot) => s.delivery === 'projectile' || s.delivery === 'homing' || s.delivery === 'shell';
 
-/** Re-launches an attack from (x, y) at `to`: the shell's way of turning or flying on (see the header). */
-function relaunch(ctx: Ctx<any>, shot: Shot, x: number, y: number, to: Foe, damage: number, retargets: number, turned: boolean): void {
-  const lob = shot.delivery === 'shell';
+/** Launches an instant attack again from (x, y) at `to` (Relentless Pursuit on lines, bolts and beam ticks). */
+function relaunch(ctx: Ctx<any>, shot: Shot, x: number, y: number, to: Foe, damage: number): void {
   ctx.launch({
     kind: shot.kind === 'none' ? 'spark' : shot.kind,
-    delivery: lob ? 'shell' : shot.delivery === 'beam' ? 'bolt' : shot.delivery,
-    flight: lob ? 0.35 : undefined, x, y, target: to, damage, cause: shot.cause, look: shot.look,
+    delivery: shot.delivery === 'beam' ? 'bolt' : shot.delivery,
+    x, y, target: to, damage, cause: 'repeat', look: shot.look, flagsFrom: shot,
     pierce: shot.pierce, pierceLoss: shot.pierceLoss, armorIgnore: shot.armorIgnore, crit: 'roll', size: shot.size,
-    retargets, reach: shot.reach, flags: turned ? [TURNED] : undefined,
   });
 }
 
@@ -37,34 +30,22 @@ export const redirect = defineMechanic({
   id: 'missile.redirect',
   hooks: {
     fire(ctx, shot) {
-      if (!flies(shot)) return;
+      if (!travels(shot)) return;
       shot.retargets = Math.max(shot.retargets, capTurns(ctx.stat('missile.redirects')));
       shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
-    },
-    land(ctx, L) {
-      // A shell whose target died before it came down: turn it (the header). A shell that simply missed a living
-      // target (it slipped out) is not turned: the text is about a target that dies.
-      const s = L.shot;
-      if (s.delivery !== 'shell' || L.enemy || !s.target || s.target.alive) return;
-      const left = ctx.flagged(s, TURNED) ? s.retargets : capTurns(ctx.stat('missile.redirects'));
-      if (left <= 0) return;
-      const to = ctx.nearest(L.x, L.y, units(ctx.stat('missile.seekReach')));
-      if (to) relaunch(ctx, s, L.x, L.y, to, s.damage, left - 1, true);
     },
   },
 });
 
-/** Turned: a flying attack whose core turn count went down, or a re-launched shell. */
+/** Turned: a travelling attack whose turn count (set by Pursuit at launch, spent by the core) went down. */
 function turned(ctx: Ctx<any>, hit: Hit): boolean {
   const s = hit.shot;
-  if (!s) return false;
-  if (ctx.flagged(s, TURNED)) return true;
-  return flies(s) && ctx.has('missile.redirect') && s.retargets < capTurns(ctx.stat('missile.redirects'));
+  return !!s && travels(s) && ctx.has('missile.redirect') && s.retargets < capTurns(ctx.stat('missile.redirects'));
 }
 
 /** Second Wind: "An attack that has turned to a new target deals +{missile.redirectBonus} damage." Once, however
  *  often it turned (the core's own retargetBonus would compound per turn, so it stays 0 and the bonus is applied
- *  here, on the hits after the turn). */
+ *  here, on the hits after the turn; Shot.retargetBonus stays 0). */
 export const secondWind = defineMechanic({
   id: 'missile.secondWind',
   hooks: {
@@ -103,9 +84,9 @@ export const tag = defineMechanic({
 });
 
 /** Relentless Pursuit: "An attack that kills its target flies on to the next enemy within {missile.seekReach} with
- *  {missile.carryDamage} of its damage, up to {missile.carryOn} times." Flying attacks: the core's carry (each
- *  fly-on takes carryDamage of the damage it had, so the second fly-on has 60% of 60%). Shells, lines, bolts and
- *  beam ticks: a kill launches the attack again from the kill point (see the header), as a repeat; the depth of
+ *  {missile.carryDamage} of its damage, up to {missile.carryOn} times." Bullets, missiles and shells: the core's
+ *  carry (each fly-on takes carryDamage of the damage it had, so the second fly-on has 60% of 60%). Lines, bolts
+ *  and beam ticks: a kill launches the attack again from the kill point (see the header), as a repeat; the depth of
  *  the kill counts the fly-ons made (`again` lets a fly-on's kill go on, the check stops it at carryOn). */
 export const relentless = defineMechanic({
   id: 'missile.relentless',
@@ -113,18 +94,18 @@ export const relentless = defineMechanic({
   again: 'missile.carryOn',
   hooks: {
     fire(ctx, shot) {
-      if (!flies(shot)) return;
+      if (!travels(shot)) return;
       shot.carry = Math.max(shot.carry, capTurns(ctx.stat('missile.carryOn')));
       shot.carryShare = ctx.stat('missile.carryDamage') / 100;
-      shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
+      shot.carryReach = Math.max(shot.carryReach, units(ctx.stat('missile.seekReach')));
     },
     kill(ctx, hit) {
       const s = hit.shot;
-      if (!s || flies(s) || hit.pierced > 0) return;
+      if (!s || travels(s) || hit.pierced > 0) return;
       const n = capTurns(ctx.stat('missile.carryOn'));
       if (hit.depth >= n) return;
       const to = ctx.nearest(hit.x, hit.y, units(ctx.stat('missile.seekReach')), hit.enemy);
-      if (to) relaunch(ctx, { ...s, cause: 'repeat' }, hit.x, hit.y, to, s.damage * ctx.stat('missile.carryDamage') / 100, 0, false);
+      if (to) relaunch(ctx, s, hit.x, hit.y, to, s.damage * ctx.stat('missile.carryDamage') / 100);
     },
   },
 });

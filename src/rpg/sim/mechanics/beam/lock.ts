@@ -9,7 +9,7 @@
 // tag 'beam.lock' and the target. What a full Lock gives is the pairing's, scaled by beam.lockPower / 100.
 import type { Ctx, Foe, Tag } from '../../contract';
 import { defineMechanic, defineTag } from '../../registry';
-import { kept, leaving, live, publish, ref, reconcile, registry, type Kept, type Ref } from './shared';
+import { leaving, live, ref, registry, type Ref } from './shared';
 
 /** The id of the Lock tag: filter `full` hooks with `tag.id === LOCK_ID`. */
 export const LOCK_ID = 'beam.lock';
@@ -20,7 +20,9 @@ export const LOCK: Tag = defineTag({ id: LOCK_ID, perTower: true, max: 1, view: 
 const LOCK_MARK = defineTag({ id: 'beam.lockMark', perTower: false, role: 'exposed', keep: 0.25 });
 
 interface Mem { r: Ref; v: number }
-interface LockSt extends Kept {
+interface LockSt {
+  /** The fill, 0..1 (mirrored on ctx.tower.lock, which is read back each tick to take pushes). */
+  v: number;
   /** The fill just before the last target switch (for pairings that pass a Lock on: Lock Relay). */
   before: number;
   /** Split Focus: the Lock left on enemies the tower turned away from (newest last). */
@@ -66,18 +68,17 @@ export function isLock(tag: Tag): boolean { return tag.id === LOCK_ID; }
 export const lock = defineMechanic<LockSt>({
   id: 'beam.lock',
   order: -20,                              // before every pairing: they read a Lock already brought up to date
-  state: () => ({ ...kept(), before: 0, mem: [], full: false }),
+  state: () => ({ v: 0, before: 0, mem: [], full: false }),
   hooks: {
     on(ctx) { LOCKS.set(ctx.tower, ctx.state); },
     off(ctx) { LOCKS.drop(ctx.tower); },
     tick(ctx) {
       const st = ctx.state;
-      reconcile(ctx, 'lock', st);          // a pairing's push (Rolling Lock) since the last tick
-      st.v = Math.max(0, Math.min(1, st.v));
+      st.v = ctx.tower.lock;               // the meter is the truth: it carries a pairing's push (Rolling Lock)
       const t = ctx.target;
       if (t) st.v = Math.min(1, st.v + ctx.dt / lockTime(ctx));
       if (st.v >= FULL) st.v = 1;          // exactly 1, so the tag reaches its max
-      publish(ctx, 'lock', st);
+      ctx.meter('lock', st.v);
       if (t) {
         ctx.setTag(t, LOCK, st.v, 0.5);
         if (st.v >= FULL && !st.full) ctx.addTag(t, LOCK, 0, 0.5);   // at max: the `full` hooks run once
@@ -95,7 +96,7 @@ export const lock = defineMechanic<LockSt>({
         if (from) ctx.clearTag(from, LOCK);
       }
       st.full = st.v >= FULL;              // a switch that keeps a full Lock does not count as a new fill
-      publish(ctx, 'lock', st);
+      ctx.meter('lock', st.v);
       if (to) ctx.setTag(to, LOCK, st.v, 0.5);
     },
   },
@@ -124,7 +125,7 @@ export const splitFocus = defineMechanic({
         if (e) ctx.clearTag(e, LOCK);
       }
       st.full = st.v >= FULL;
-      publish(ctx, 'lock', st);
+      ctx.meter('lock', st.v);
       if (to) ctx.setTag(to, LOCK, st.v, 0.5);
     },
   },
@@ -135,13 +136,16 @@ export const splitFocus = defineMechanic({
 export const singularity = defineMechanic({
   id: 'beam.singularity',
   order: -19,
+  // Its retarget runs after every pairing's: "a switch keeps nothing and nothing gives the Lock back" (the data
+  // fix: Singularity beats Lock Relay, Rolling Lock and any push in a retarget hook).
+  orders: { retarget: 1000 },
   hooks: {
     retarget(ctx, from, _to, why) {
       const st = LOCKS.get(ctx.tower);
       if (!st || !leaving(from, why)) return;
       st.v = 0; st.full = false;
-      publish(ctx, 'lock', st);
-      void ctx.stat('beam.lockPower');     // the strength pairings scale by (lockPower above)
+      ctx.meter('lock', 0);
+      if (ctx.target) ctx.setTag(ctx.target, LOCK, 0, 0.5);
     },
   },
 });
@@ -150,20 +154,11 @@ export const singularity = defineMechanic({
 
 /** Overfocus: "At full Lock, hits deal +{beam.overfocus} damage." The attack's damage (every hit it makes). Not
  *  scaled by lockPower: the text does not say so; lockPower scales what the PAIRING gives. */
-export const overfocus = defineMechanic<{ on: boolean }>({
+export const overfocus = defineMechanic({
   id: 'beam.overfocus',
   order: -18,
-  state: () => ({ on: false }),
   hooks: {
-    modify(ctx, live) {
-      ctx.state.on = lockFull(ctx);
-      if (ctx.state.on) live.damage *= 1 + ctx.stat('beam.overfocus') / 100;
-    },
-    /** Live modifiers are gathered before the target is picked: a shot right after a switch that emptied the
-     *  Lock does not keep the bonus. */
-    fire(ctx, shot) {
-      if (shot.cause === 'attack' && ctx.state.on && !lockFull(ctx)) shot.damage /= 1 + ctx.stat('beam.overfocus') / 100;
-    },
+    modify(ctx, live) { if (lockFull(ctx)) live.damage *= 1 + ctx.stat('beam.overfocus') / 100; },
   },
 });
 
@@ -182,40 +177,37 @@ export const lockMark = defineMechanic({
   },
 });
 
-/** Lock Heat: "At full Lock, hits set the target burning for {beam.lockBurn} of the hit's damage over 2 s." Each
- *  hit on the target adds its own burn (they stack: the core's burn keeps only the strongest one, so the heat is
- *  dealt here as damage over time, cause 'dot', every 0.25 s). */
-interface Heat { r: Ref; parts: { dps: number; from: number; until: number }[] }
-const HEAT_TIME = 2;
-export const lockHeat = defineMechanic<{ list: Heat[]; last: number }>({
+/** Lock Heat: "At full Lock, hits set the target burning for {beam.lockBurn} of the hit's damage over
+ *  {beam.lockBurnTime}." Each hit's burn stacks (ctx.dot). Hits are pooled per enemy and released as one stack every
+ *  HEAT_BUCKET seconds, so a Gatling's 40 hits a second do not need 80 stacks: the total and the duration are the
+ *  text's, only the start of each burn is rounded to the bucket. */
+const HEAT_BUCKET = 0.5;   // implementation: stacks per enemy are limited (16 burns in all); not a design number
+interface Heat { r: Ref; pool: number }
+export const lockHeat = defineMechanic<{ list: Heat[]; next: number }>({
   id: 'beam.lockHeat',
   order: -18,
   makes: 'dot',
-  state: () => ({ list: [], last: 0 }),
+  state: () => ({ list: [], next: 0 }),
   hooks: {
     hit(ctx, hit) {
       if (!lockFull(ctx) || hit.enemy !== ctx.target || hit.dealt <= 0) return;
-      const share = ctx.stat('beam.lockBurn') / 100;
-      if (share <= 0) return;
-      const st = ctx.state;
-      let h = st.list.find((x) => live(x.r) === hit.enemy);
-      if (!h) { h = { r: ref(hit.enemy), parts: [] }; st.list.push(h); }
-      h.parts.push({ dps: (hit.dealt * share) / HEAT_TIME, from: ctx.time, until: ctx.time + HEAT_TIME });
+      const amount = hit.dealt * ctx.stat('beam.lockBurn') / 100;
+      if (amount <= 0) return;
+      let h = ctx.state.list.find((x) => live(x.r) === hit.enemy);
+      if (!h) { h = { r: ref(hit.enemy), pool: 0 }; ctx.state.list.push(h); }
+      h.pool += amount;
     },
     tick(ctx) {
       const st = ctx.state;
-      if (st.list.length === 0 || ctx.time < st.last + 0.25) return;
-      const from = st.last;
-      st.last = ctx.time;
-      st.list = st.list.filter((h) => {
+      if (st.list.length === 0 || ctx.time < st.next) return;
+      st.next = ctx.time + HEAT_BUCKET;
+      const time = Math.max(0.05, ctx.stat('beam.lockBurnTime'));
+      const stacks = Math.ceil(time / HEAT_BUCKET) + 1;
+      for (const h of st.list) {
         const e = live(h.r);
-        if (!e) return false;
-        let dmg = 0;
-        for (const p of h.parts) dmg += p.dps * Math.max(0, Math.min(ctx.time, p.until) - Math.max(from, p.from));
-        h.parts = h.parts.filter((p) => p.until > ctx.time);
-        if (dmg > 0) ctx.damage(e, dmg, { cause: 'dot', name: 'beam.lockHeat' });
-        return h.parts.length > 0;
-      });
+        if (e && h.pool > 0) ctx.dot!(e, h.pool / time, time, { name: 'beam.lockHeat', stacks });
+      }
+      st.list.length = 0;
     },
   },
 });

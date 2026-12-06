@@ -21,24 +21,13 @@ import type { Ctx, Foe, Hit, Shot, ShotFlag, TowerView } from '../../contract';
 import { defineTag, shotFlag, units } from '../../registry';
 import { CAPS, LIMITS } from '../../rules';
 
-/* ---------------------------------------------------------------- numbers the data does not hold */
-// Each is a number a text names or implies but no stat carries; the report to the lead lists them.
+/* ---------------------------------------------------------------- implementation constants */
+// Every design number is a stat of the sheet. What is left here is how the core draws a line, not a design number.
 
-/** Half-width of a rail for predictions (Lattice Lines, Live Line, Held Line): the core's own line width
- *  (fight.ts lineHits queries the line at 0.15 tiles plus the enemy's radius). */
+/** Half-width of a rail for predictions (Lattice Lines, Live Line, Held Line, the aim searches): the core's own
+ *  line width (fight.ts lineHits queries a line at 0.15 tiles plus the enemy's radius). Not a stat: it must match
+ *  the core, not be tuned. */
 export const LINE_W = 0.15;
-/** Tiles between two parallel rails (Twin Rail, Multi-Rail). With the core's half-width 0.15 a small enemy (radius
- *  0.13) stands on one rail only; a brute (0.24) between two rails, a champion (0.36) or a boss (0.42) on two: "an
- *  enemy wide enough to stand on two lines takes both" (the data's comment on the Rails path). */
-export const RAIL_GAP = 0.5;
-/** Shatter: "strips 10% of the enemy's armour for 4 s, up to 3 times". */
-export const SHATTER_TIME = 4;
-export const SHATTER_STACKS = 3;
-/** Exit Wound: "for 2 s". Armour Breaker: "for 4 s". */
-export const EXIT_TIME = 2;
-export const SUNDER_TIME = 4;
-/** Spall: "throws fragments at 1 enemy beside it": the nearest other enemy within this many range units (1 tile). */
-export const SPALL_REACH = 4;
 
 /* ---------------------------------------------------------------- shot flags */
 
@@ -46,8 +35,6 @@ export const SPALL_REACH = 4;
 export const SIDE = shotFlag('railgun.side');
 const SIDE_B0 = shotFlag('railgun.side.b0');
 const SIDE_B1 = shotFlag('railgun.side.b1');
-/** A segment of a slug after its first one (Seeking Slug's turns and flights on). */
-export const CONT = shotFlag('railgun.cont');
 /** The slug flying its path back (Return Run). */
 export const RETURN = shotFlag('railgun.return');
 
@@ -61,19 +48,21 @@ export function sideIndex(ctx: Ctx<any>, shot: Shot | null): number {
   if (!ctx.flagged(shot, SIDE)) return 0;
   return (ctx.flagged(shot, SIDE_B0) ? 1 : 0) + (ctx.flagged(shot, SIDE_B1) ? 2 : 0);
 }
-/** The first slug of a shot on its main rail (not a side line, not a later segment, not the way back). */
+/** The slug of a shot on its main rail (not a side line, not the way back). */
 export function mainSlug(ctx: Ctx<any>, shot: Shot | null): boolean {
-  return !!shot && !ctx.flagged(shot, SIDE) && !ctx.flagged(shot, CONT) && !ctx.flagged(shot, RETURN);
+  return !!shot && !ctx.flagged(shot, SIDE) && !ctx.flagged(shot, RETURN);
 }
 
 /* ---------------------------------------------------------------- per-enemy tags */
 
+// Their time is set at every add from the stat ('railgun.shredTime', 'railgun.exposedTime', 'railgun.sunderTime');
+// the definitions keep the core's default.
 /** Shatter: this tower's armour strip on an enemy (a fraction of its armour; the core sums every shred). */
-export const SHATTER = defineTag({ id: 'railgun.shred', perTower: true, role: 'shred', keep: SHATTER_TIME });
+export const SHATTER = defineTag({ id: 'railgun.shred', perTower: true, role: 'shred' });
 /** Exit Wound: +railgun.exposed damage taken from THIS tower (the text: "from this tower"): a mark. */
-export const EXIT = defineTag({ id: 'railgun.exitWound', perTower: true, role: 'mark', keep: EXIT_TIME });
+export const EXIT = defineTag({ id: 'railgun.exitWound', perTower: true, role: 'mark' });
 /** Armour Breaker: armour lost "against every tower": one value for every tower (the strongest is kept). */
-export const SUNDER = defineTag({ id: 'railgun.sunder', perTower: false, role: 'shred', keep: SUNDER_TIME });
+export const SUNDER = defineTag({ id: 'railgun.sunder', perTower: false, role: 'shred' });
 
 /* ---------------------------------------------------------------- small helpers */
 
@@ -81,9 +70,8 @@ export const pct = (v: number): number => v / 100;
 /** Integer count of a stat (counts on the sheet may carry float noise). */
 export const count = (v: number): number => Math.max(0, Math.round(v));
 
-/** The tower's range in tiles from the sheet, capped as the core caps it. API GAP: a mechanic cannot read the
- *  live range (the core's live modifiers); no Railgun mechanic changes it, so the sheet's range is the range. */
-export function rangeTiles(ctx: Ctx<any>): number { return units(Math.min(CAPS.range, ctx.stat('range'))); }
+/** The tower's live range in tiles (ctx.range; the sheet's, capped as the core caps it, where a ctx has none). */
+export function rangeTiles(ctx: Ctx<any>): number { return ctx.range ?? units(Math.min(CAPS.range, ctx.stat('range'))); }
 
 /** Primary reading 2: an enemy a slug of this tower pierced (every hit of a shot). */
 export function slugHit(hit: Hit): boolean { return !!hit.shot; }

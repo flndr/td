@@ -127,11 +127,10 @@ describe('p:gunner', () => {
     const run = (withRicochet: boolean) => {
       const nodes: Buy[] = [['p:gunner/fire-rate', 2], 'p:gunner/twin-feed'];
       if (withRicochet) nodes.push('p:gunner/ricochet');
-      // in line behind the target: the core's carried bullets steer at the missile turn rate, so an enemy close
-      // beside the kill would be circled, not reached (reported to the lead)
-      const { f, t, s } = bench({ nodes, tile: END });
-      const a = foe(f, 10.5, { hp: 1 });                  // the target ('first'), dies to one bullet
-      const b = foe(f, 10.5 - units(s['gunner.ricochetReach']) * 0.6);
+      // beside the kill, at a right angle to the bullet's flight: a carried bullet re-aims at once
+      const { f, t, s } = bench({ nodes });
+      const a = foe(f, 7, { hp: 1 });                     // the target ('first'), dies to one bullet
+      const b = foe(f, 7 - units(s['gunner.ricochetReach']) * 0.6);
       let killed = false;
       for (let k = 0; k < 120 && !killed; k++) { f.step(); killed = f.drainEvents().some((x) => x.type === 'kill' && x.enemy === a.id); }
       expect(killed).toBe(true);
@@ -471,7 +470,7 @@ describe('gunner+beam (with the Beam mastery owner\'s beam.* mechanics)', () => 
   });
 
   test('Searing Lock: at full Lock shots ignore lockPen x lockPower of the armour', () => {
-    const { f, s } = bench({ secondary: 'beam', also: BEAM_OWNER, nodes: [...HEAVY4, ...S3, ['x:gunner+beam/searing-lock', 2]] });
+    const { f, s } = bench({ secondary: 'beam', also: BEAM_OWNER, nodes: [...HEAVY4, ...S3, 'x:gunner+beam/searing-lock'] });
     const e = foe(f, 7, { armor: 20 });
     const early = hitsOn(collect(f, 60), e.id).find((x) => x.type === 'hit')!;
     expect(early.amount).toBeCloseTo(s.damage - 20, 6);
@@ -685,9 +684,10 @@ describe('gunner+missile', () => {
 
   test('Seeker Rounds (gateway): a bullet whose target dies first turns to another enemy within seekReach', () => {
     const turned = (secondary: WeaponId | undefined) => {
-      const { f, t } = bench({ secondary, tile: END });
-      const a = foe(f, 10.5);
-      const b = foe(f, 9.6, { off: 0.35 });                // beside the line: a straight bullet passes it
+      // close beside the target, at a right angle to the flight: a straight bullet passes it, a turned one re-aims
+      const { f, t } = bench({ secondary });
+      const a = foe(f, 7);
+      const b = foe(f, 6.2);
       for (let k = 0; k < 60 && !f.drainEvents().some((x) => x.type === 'fire'); k++) f.step();
       expect(f.projectiles.length).toBe(1);
       (a as { alive: boolean }).alive = false;             // dies before the bullet lands

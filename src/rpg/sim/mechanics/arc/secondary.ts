@@ -1,8 +1,8 @@
-// The Arc mastery (tree s:arc) on any primary: charge and discharge, jumping hits, shock, conduction, Runaway
+// The Arc mastery (tree s:arc) on any primary: charge and discharge, shock, conduction, Runaway
 // Current, Capacitor Burst. Shared with every '<weapon>+arc' pairing: see ./SHARED.md.
-import { defineMechanic, units } from '../../registry';
-import { addCharge, conduct, conductedFull, discharge, hitDamage, startChain } from './shared';
-import { CHAIN_HIT, CHARGE } from './tags';
+import { defineMechanic } from '../../registry';
+import { addCharge, conduct, discharge, viaJump } from './shared';
+import { CHAIN_DISCHARGE, CHARGE } from './tags';
 
 /** arc.charge: "Each hit adds {arc.chargePerHit} charge to the enemy. At {arc.chargeMax} it discharges:
  *  {arc.discharge}% of the tower's damage to it, then {arc.jumps} jumps to enemies within {arc.jumpRange}, each
@@ -10,7 +10,10 @@ import { CHAIN_HIT, CHARGE } from './tags';
  *  Hits: the tower's own attacks and repeats, its secondary projectiles and its explosions (a Cannon blast charges
  *  every enemy in it: cannon+arc's gateway). Hits that already come from a discharge (its jumps, an explosion it set
  *  off) never charge, by rule 2, unless Runaway Current's depth allows it. The full hook discharges whoever filled
- *  the charge (a hit, Thunderstrike, a field, a pairing's add), at most once a second per enemy (SPENT). */
+ *  the charge (a hit, Thunderstrike, a field, a pairing's add), at most once per {arc.dischargeGuard} per enemy
+ *  (SPENT) - except a charge completed through a jump (ctx.lineage holds 'chain': Conduction), which waits for the
+ *  enemy's next hit; Runaway Current discharges those. Reading: an explosion set off by a jump counts as part of
+ *  that jump. On a Beam each tick is a hit (beam+arc scales arc.chargePerHit x0.1 for that). */
 export const charge = defineMechanic({
   id: 'arc.charge',
   makes: 'discharge',
@@ -20,41 +23,26 @@ export const charge = defineMechanic({
     hit(ctx, hit) { addCharge(ctx, hit.enemy, ctx.stat('arc.chargePerHit')); },
     full(ctx, e, tag) {
       if (tag.key !== CHARGE.key) return;      // other mechanics' tags with a threshold (fuses, counters)
+      if (viaJump(ctx)) return;                // filled by a jump: Runaway Current's, or the next hit's
       discharge(ctx, e);
     },
   },
 });
 
-/** arc.jump: "Every hit jumps on to {arc.jumps} enemies within {arc.jumpRange}, one after another, each jump with
- *  {arc.jumpShare}% of the hit's damage." Every hit of the tower's own attack (each enemy a shot pierces too) and
- *  of its repeats; the jumps (cause 'chain') never jump again (makes 'chain'). */
-export const jump = defineMechanic({
-  id: 'arc.jump',
-  makes: 'chain',
-  hooks: {
-    hit(ctx, hit) {
-      startChain(ctx, hit.enemy, {
-        name: CHAIN_HIT, cause: 'chain', amount: hitDamage(hit),
-        jumps: ctx.stat('arc.jumps'), range: units(ctx.stat('arc.jumpRange')), share: ctx.stat('arc.jumpShare') / 100,
-      }, hit.killed);
-    },
-  },
-});
-
-/** arc.shock: "A discharge stuns the charged enemy for {arc.shockTime}s." Every discharge hit of this tower (cause
- *  'discharge': arc.charge's and any pairing's that deals its discharge with that cause). */
+/** arc.shock: "A discharge stuns the charged enemy for {arc.shockTime}s." Every Arc discharge of this tower: the
+ *  hit of cause 'discharge' named 'arc.charge' (arc.charge's, Runaway Current's and any pairing's discharge() call).
+ *  Other stored-energy hits (the Beam's Capacitor pulses, Snap Line) are not Arc discharges. */
 export const shock = defineMechanic({
   id: 'arc.shock',
   listens: ['discharge'],
   hooks: {
-    hit(ctx, hit) { if (hit.pierced === 0) ctx.stun(hit.enemy, ctx.stat('arc.shockTime')); },
+    hit(ctx, hit) { if (hit.name === CHAIN_DISCHARGE && hit.pierced === 0) ctx.stun(hit.enemy, ctx.stat('arc.shockTime')); },
   },
 });
 
 /** arc.conduction: "Each jump also leaves {arc.conductShare}% of a hit's charge ({arc.chargePerHit}) on the enemy it
- *  reaches." Every jump of this tower (any chain: discharges, jumping hits, a pairing's arcs). Reading: conduction
- *  spreads charge but never completes one by itself; the enemy then discharges at its next hit, or at once with
- *  Runaway Current (arc.chainReaction). */
+ *  reaches." Every jump of this tower (any chain: discharges, a pairing's arcs). A charge it completes is "filled by
+ *  a jump": the enemy discharges at its next hit, or at once with Runaway Current. */
 export const conduction = defineMechanic({
   id: 'arc.conduction',
   hooks: {
@@ -63,18 +51,19 @@ export const conduction = defineMechanic({
 });
 
 /** arc.chainReaction (Runaway Current): "An enemy whose charge a jump fills discharges at once. Up to
- *  {arc.cascadeDepth} discharges can set one another off." Runs after Conduction on the same jump (order 1); a
- *  discharge set off from a discharge's jump is allowed while the depth is within arc.cascadeDepth (rule 2 with
- *  `again`): the first discharge comes from a hit, then at most arc.cascadeDepth more in a row. 'arc.conductShare'
- *  is Conduction's amount (Runaway Current adds 50 points to it). */
+ *  {arc.cascadeDepth} discharges in a row after the first." Its full hook takes exactly the charges completed
+ *  through a jump (ctx.lineage holds 'chain'; arc.charge takes the others). A discharge whose lineage already holds
+ *  a discharge is allowed while the depth is within arc.cascadeDepth (rule 2 with `again`): a hit-filled discharge's
+ *  jumps fill at depth 1, the next at 2, the next at 3: arc.cascadeDepth discharges after the first.
+ *  {arc.conductShare} is Conduction's amount (Runaway Current adds to it and grants Conduction). */
 export const chainReaction = defineMechanic({
   id: 'arc.chainReaction',
   makes: 'discharge',
   again: 'arc.cascadeDepth',
-  order: 1,
   hooks: {
-    jump(ctx, j) {
-      if (ctx.stat('arc.conductShare') > 0 && conductedFull(ctx, j.to)) discharge(ctx, j.to);
+    full(ctx, e, tag) {
+      if (tag.key !== CHARGE.key || !viaJump(ctx) || !(ctx.stat('arc.conductShare') > 0)) return;
+      discharge(ctx, e);
     },
   },
 });
@@ -94,4 +83,4 @@ export const capacitor = defineMechanic({
   },
 });
 
-export const SECONDARY = [charge, jump, shock, conduction, chainReaction, capacitor];
+export const SECONDARY = [charge, shock, conduction, chainReaction, capacitor];

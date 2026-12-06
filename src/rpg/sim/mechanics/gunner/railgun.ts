@@ -54,8 +54,8 @@ export const overPen = defineMechanic({
   },
 });
 
-/** Kinetic Spike: "Bullets lose no damage as they pierce enemies and gain {gunner+railgun.spike} for each enemy
- *  pierced." The gain is the core's pierceGain: x (1 + spike) at each enemy, so it compounds. */
+/** Kinetic Spike: "Bullets lose no damage as they pierce enemies and gain {gunner+railgun.spike} more at each enemy
+ *  they pierce (the gains compound)." The core's pierceGain: x (1 + spike) at each enemy. */
 export const spike = defineMechanic({
   id: 'gunner+railgun.spike',
   hooks: {

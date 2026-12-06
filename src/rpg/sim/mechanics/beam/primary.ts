@@ -10,15 +10,14 @@
 //   heavy ticks stay 'attack' and carry the shot flag 'beam.pulse'. isPulse() tells both apart from the rest.
 import type { Ctx, Foe, Hit, Link, Tag } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
-import { beamDps, kept, leaving, noteShot, publish, rangeTiles, reconcile, registry, type Kept } from './shared';
+import { LATE, beamDps, beamRate, leaving, noteLive, rangeTiles, registry } from './shared';
 
 /* ---------------------------------------------------------------- focus state, shared by the Beam's mechanics */
 
-interface FocusSt extends Kept {
-  /** Focus bonus in % of damage: Kept.v. The meter is v / focusMax. */
+interface FocusSt {
+  /** Focus bonus in % of damage. The meter (ctx.tower.focus) is v / focusMax. */
+  v: number;
   before: number;
-  /** The focus the live modifiers were gathered with this tick. */
-  applied: number;
 }
 const FOCUS = registry<FocusSt>();
 const FULL = 1 - 1e-9;
@@ -35,7 +34,11 @@ export function setFocusPct(ctx: Ctx<any>, pct: number): void {
   const st = FOCUS.get(ctx.tower);
   if (!st) return;
   st.v = Math.max(0, Math.min(ctx.stat('beam.focusMax'), pct));
-  publish(ctx, 'focus', st, ctx.stat('beam.focusMax'));
+  writeFocus(ctx, st);
+}
+function writeFocus(ctx: Ctx<any>, st: FocusSt): void {
+  const max = ctx.stat('beam.focusMax');
+  ctx.meter('focus', max > 0 ? st.v / max : 0);
 }
 
 /** Pulses: a Capacitor pulse, or a heavy tick of Pulsed Laser. */
@@ -60,32 +63,25 @@ export function isContact(hit: Hit): boolean {
 export const focus = defineMechanic<FocusSt>({
   id: 'beam.focus',
   order: -10,
-  state: () => ({ ...kept(), before: 0, applied: 0 }),
+  state: () => ({ v: 0, before: 0 }),
   hooks: {
     on(ctx) { FOCUS.set(ctx.tower, ctx.state); },
     off(ctx) { FOCUS.drop(ctx.tower); },
     tick(ctx) {
       const st = ctx.state;
       const max = ctx.stat('beam.focusMax');
-      reconcile(ctx, 'focus', st, max);
       if (ctx.target) st.v += ctx.stat('beam.focusRate') * ctx.dt;
       st.v = Math.max(0, Math.min(max, st.v));
       if (max > 0 && st.v >= max * FULL) st.v = max;
-      publish(ctx, 'focus', st, max);
+      writeFocus(ctx, st);
     },
-    modify(ctx, live) { live.damage *= 1 + ctx.state.v / 100; ctx.state.applied = ctx.state.v; },
-    /** The core gathers live modifiers before it picks the target: a shot fired right after a switch carries the
-     *  focus of before. Brought to the focus it has now. */
-    fire(ctx, shot) {
-      const st = ctx.state;
-      if (shot.cause === 'attack' && st.applied !== st.v) shot.damage *= (1 + st.v / 100) / (1 + st.applied / 100);
-    },
+    modify(ctx, live) { live.damage *= 1 + ctx.state.v / 100; },
     retarget(ctx, from, _to, why) {
       const st = ctx.state;
       if (!leaving(from, why)) return;
       st.before = st.v;
       st.v = 0;
-      publish(ctx, 'focus', st, ctx.stat('beam.focusMax'));
+      writeFocus(ctx, st);
     },
   },
 });
@@ -181,10 +177,11 @@ export const spill = defineMechanic({
  *  touch (one burn per enemy: the core keeps the stronger and the longer). Sweep hits are beam contact too. */
 export const scorch = defineMechanic({
   id: 'beam.scorch',
+  orders: { modify: LATE },
   makes: 'dot',
   listens: ['attack', 'effect'],
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     hit(ctx, hit) {
       if (!isContact(hit)) return;
       const dps = beamDps(ctx) * ctx.stat('beam.burnShare') / 100;
@@ -241,10 +238,11 @@ export function nearestN(list: readonly Foe[], x: number, y: number, n: number):
  *  and releases on that target: cause 'discharge', crit rolled, the beam's live damage per second x pulseShare. */
 export const capacitor = defineMechanic<{ t: number }>({
   id: 'beam.capacitor',
+  orders: { modify: LATE },
   makes: 'discharge',
   state: () => ({ t: 0 }),
   hooks: {
-    fire(ctx, shot) { noteShot(ctx, shot); },
+    modify(ctx, l) { noteLive(ctx, l); },
     tick(ctx) {
       const st = ctx.state;
       const every = Math.max(0.1, ctx.stat('beam.pulseInterval'));
@@ -294,6 +292,7 @@ export const overcharge = defineMechanic({
 export const pulsedLaser = defineMechanic<{ last: number }>({
   id: 'beam.pulsedLaser',
   order: 10,
+  orders: { modify: LATE },
   state: () => ({ last: 0 }),
   hooks: {
     fire(ctx, shot) {
@@ -303,8 +302,9 @@ export const pulsedLaser = defineMechanic<{ last: number }>({
       shot.size = 1.6;
       ctx.state.last = ctx.time;
     },
+    modify(ctx, l) { noteLive(ctx, l); },
     tick(ctx) {
-      const rate = Math.max(0.1, ctx.stat('rate'));
+      const rate = beamRate(ctx);
       ctx.meter('charge', ctx.target ? Math.min(1, (ctx.time - ctx.state.last) * rate) : 0);
     },
   },

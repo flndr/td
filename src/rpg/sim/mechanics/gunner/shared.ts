@@ -24,9 +24,9 @@ export function counts(ctx: Ctx<unknown>, hit: Hit): boolean {
 
 export const STAGGER_HITS = defineTag({ id: 'gunner.stagger.hits', perTower: true });
 export const WEAK_HITS = defineTag({ id: 'gunner.weakPoint.hits', perTower: true });
-/** Shredder: one value for every Gunner (the enemy's own armour state), refreshed by each hit, 3 s (the text). */
-export const SHRED_SECONDS = 3;
-export const SHRED = defineTag({ id: 'gunner.shred', perTower: false, role: 'shred', keep: SHRED_SECONDS });
+/** Shredder: one value for every Gunner (the enemy's own armour state); each hit sets it for 'gunner.shredTime'
+ *  seconds (setTag's seconds), so the tag's own keep never applies. */
+export const SHRED = defineTag({ id: 'gunner.shred', perTower: false, role: 'shred' });
 
 /* ---------- shot flags ---------- */
 

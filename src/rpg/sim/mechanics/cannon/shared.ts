@@ -16,45 +16,26 @@ import type { Cause, Ctx, DamageOpts, Foe, Hit, Landing, Shot, TargetMode, Tower
 import { CAUSES } from '../../contract';
 import { defineTag, shotFlag, units } from '../../registry';
 
-/* ---------- numbers fixed by the mechanic texts (the data has no stat for them; see the report) ---------- */
+/* ---------- implementation constants (no stat: none of them is a design number) ---------- */
+// Every number the texts give is read from the sheet. These only pace things the texts leave to the fight:
 
-/** Plunging Fire: "for every range unit they fly beyond 8". */
-export const PLUNGE_FREE_UNITS = 8;
-/** Aftershock: "0.6 s after impact". */
-export const AFTERSHOCK_DELAY = 0.6;
-/** Armour Crack: "Stacks fade 4 s after the last hit". */
-export const CRACK_KEEP = 4;
-/** Relay Explosion and Blast Channel: "within 2" (range units, like every distance on the sheet). */
-export const SMALL_BLAST_UNITS = 2;
-/** Storm Front: "losing 20% of its damage per jump". */
-export const STORM_LOSS = 0.2;
-/** Tunnel Shell: "explodes 0.4 s later". */
-export const TUNNEL_DELAY = 0.4;
-
-/* ---------- flight and pacing for drawing (not balance numbers: they only decide when a thing lands) ---------- */
-
-/** Homing bomblets (Hunter Bomblets), seeking fragments and guided shells, tiles per second. The guided shell
- *  flies at the speed of the core's lobbed shell (SHELL_SPEED in fight.ts). */
+/** Flight speed (tiles per second) of homing bomblets (Hunter Bomblets) and seeking fragments: how soon they arrive,
+ *  not how hard they hit (the texts give neither a speed nor a time; lobbed bomblets use the core's shell flight). */
 export const BOMBLET_SPEED = 12;
 export const FRAGMENT_SPEED = 14;
-export const GUIDED_SPEED = 9;
-/** The shells of one Rolling Barrage salvo leave this far apart. */
+/** Rolling Barrage: the shells of one salvo leave this far apart (the text says "salvos", not how tight; any small
+ *  gap keeps the shells from landing as one). */
 export const SALVO_GAP = 0.12;
-/** Lance Emitters re-judge their second enemy this often. */
+/** Lance Emitters re-judge which enemy is nearest this often (a sampling period of the continuous lance). */
 export const LANCE_TICK = 0.25;
-/** Rattle forgets the blasts on an enemy this long after the last one (the text gives no time; long enough for
- *  the slowest Cannon, Heavy Artillery at 0.75 shells a second, to land four). */
-export const RATTLE_KEEP = 10;
 
 /* ---------- flags and tags ---------- */
 
 /** Explosive round (public, see the header). */
 export const EXPLOSIVE = shotFlag('cannon.explosive');
-/** A guided shell (cannon+missile): its blast is set off by each hit in flight, not by its landing. */
-export const GUIDED = shotFlag('cannon+missile.guided');
 /** Every Nth shell at the same target (cannon.breach). */
 export const BREACH = shotFlag('cannon.breach');
-/** A hammer shell (cannon+gunner.hammer): twice the blast radius. */
+/** A hammer shell (cannon+gunner.hammer): its blast radius x {cannon+gunner.hammerRadius}. */
 export const HAMMER = shotFlag('cannon+gunner.hammer');
 /** The shell of a Capacitor Shell cycle that throws the arcs (cannon+arc.capacitor). */
 export const CAPACITOR = shotFlag('cannon+arc.capacitor');
@@ -63,12 +44,13 @@ export const BOMBLET = shotFlag('cannon.bomblets');
 export const SPLIT = shotFlag('cannon.resplit');
 
 /** Armour Crack: +damage taken from every tower (role 'exposed', under the core's one cap). The value is the
- *  fraction (stacks x crack / 100); each Cannon keeps its own stacks on an enemy. */
-export const CRACK = defineTag({ id: 'cannon.crack', perTower: true, role: 'exposed', keep: CRACK_KEEP });
-/** Breaching Round: shells this tower fired at an enemy. */
-export const BREACH_COUNT = defineTag({ id: 'cannon.breach.count', perTower: true, keep: 30 });
-/** Rattle: blasts this tower caught an enemy in. */
-export const RATTLE_COUNT = defineTag({ id: 'cannon+gunner.rattle.count', perTower: true, keep: RATTLE_KEEP });
+ *  fraction (stacks x crack / 100); each Cannon keeps its own stacks on an enemy. Every set gives it
+ *  {cannon.crackTime} seconds (the tag's own keep is only the fallback). */
+export const CRACK = defineTag({ id: 'cannon.crack', perTower: true, role: 'exposed' });
+/** Breaching Round: shells this tower fired at an enemy (never forgotten: "every Nth shell at the same target"). */
+export const BREACH_COUNT = defineTag({ id: 'cannon.breach.count', perTower: true, keep: Infinity });
+/** Rattle: blasts this tower caught an enemy in (never forgotten: "every Nth blast on the same enemy"). */
+export const RATTLE_COUNT = defineTag({ id: 'cannon+gunner.rattle.count', perTower: true, keep: Infinity });
 /** Thermal Lance: the Lock an emitter holds (the fullest of the enemy's emitters), drawn as EnemyView.lock. It is a
  *  per-tower tag, so the tower's `death` hooks (Meltdown) run when an enemy with emitters dies. */
 export const EMITTER_LOCK = defineTag({ id: 'cannon+beam.lock', perTower: true, view: 'lock' });
@@ -105,11 +87,9 @@ export function copyInto(out: Foe[], list: readonly Foe[]): Foe[] {
   return out;
 }
 
-/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. An enemy the
- *  current hit has just killed (still `alive` inside a hit hook, health at 0) is left out. */
+/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. */
 export function nearList(ctx: Ctx<any>, x: number, y: number, r: number, out: Foe[], exclude: Foe | null = null): Foe[] {
-  out.length = 0;
-  for (const e of ctx.near(x, y, r, exclude)) if (e.hp > 0) out.push(e);
+  copyInto(out, ctx.near(x, y, r, exclude));
   out.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y));
   return out;
 }
@@ -129,18 +109,18 @@ export function outsideList(ctx: Ctx<any>, x: number, y: number, r: number, reac
 /**
  * One blast of a Cannon shell, as every blast-driven mechanic sees it (Blast, Aftershock, Shockwave and Knockback on
  * the target, Bomblets, Seeded Blast, Conductive Shrapnel, Seeking Fragments, Rattle, Breaching Charge ...).
- * A blast happens where the shell LANDS (core `land` hook); a guided shell (cannon+missile) instead blasts at every
- * enemy it hits in flight (core `hit` hook), so a Stalker Shell that flies on explodes again at each kill.
- * Reused: never keep it.
+ * A blast happens where the shell LANDS (core `land` hook): a guided shell lands on its target, and a shell that
+ * flies on after a kill (Stalker Shell) lands, and blasts, again at each enemy. Reused: never keep it.
  */
 export interface Blast {
   x: number;
   y: number;
-  /** Radius in tiles ({cannon.blastRadius}, x2 for a hammer shell). */
+  /** Radius in tiles ({cannon.blastRadius}, x {cannon+gunner.hammerRadius} for a hammer shell). */
   r: number;
   /** The shell's damage ("of the shell's damage"). */
   shell: number;
-  /** Damage of the blast to each enemy in it: {cannon.blast} % of the shell (Kinetic Core added). */
+  /** Damage of the blast to each enemy in it: {cannon.blast} % of the shell (Kinetic Core adds to the explosion
+   *  itself, in its explode hook). */
   amount: number;
   /** The enemy the shell hit directly (the blast spares it: "every OTHER enemy"), or null. */
   enemy: Foe | null;
@@ -152,20 +132,18 @@ const B: Blast = { x: 0, y: 0, r: 0, shell: 0, amount: 0, enemy: null, shot: nul
 
 /** Radius of this shell's blast, in tiles. */
 export function blastRadius(ctx: Ctx<any>, shot: Shot | null): number {
-  return units(ctx.stat('cannon.blastRadius')) * (ctx.flagged(shot, HAMMER) ? 2 : 1);
+  return units(ctx.stat('cannon.blastRadius')) * (ctx.flagged(shot, HAMMER) ? ctx.stat('cannon+gunner.hammerRadius') : 1);
 }
 
-/** Damage of the blast to each enemy in it, for a shell of `shell` damage that pierced `pierced` enemies. */
-export function blastAmount(ctx: Ctx<any>, shell: number, pierced: number): number {
-  // Kinetic Core: "The final blast gains {cannon+railgun.kinetic} damage for every enemy the shell pierced."
-  const kinetic = ctx.has('cannon+railgun.kinetic') ? pct(ctx.stat('cannon+railgun.kinetic')) * pierced : 0;
-  return shell * pct(ctx.stat('cannon.blast')) * (1 + kinetic);
+/** Damage of the blast to each enemy in it, for a shell of `shell` damage. */
+export function blastAmount(ctx: Ctx<any>, shell: number): number {
+  return shell * pct(ctx.stat('cannon.blast'));
 }
 
-function fill(ctx: Ctx<any>, shot: Shot, x: number, y: number, enemy: Foe | null, pierced: number): Blast {
+function fill(ctx: Ctx<any>, shot: Shot, x: number, y: number, enemy: Foe | null): Blast {
   B.shot = shot; B.enemy = enemy; B.shell = shot.damage;
   B.r = blastRadius(ctx, shot);
-  B.amount = blastAmount(ctx, shot.damage, pierced);
+  B.amount = blastAmount(ctx, shot.damage);
   B.tunnel = ctx.has('cannon+railgun.tunnel');
   B.x = x; B.y = y;
   if (ctx.has('cannon+railgun.breach')) {
@@ -178,19 +156,10 @@ function fill(ctx: Ctx<any>, shot: Shot, x: number, y: number, enemy: Foe | null
   return B;
 }
 
-/** The blast of a shell that ended its flight, or null (not a shell of the attack; a guided shell that already
- *  blasted at its hits). */
+/** The blast of a shell that ended its flight, or null (not a shell of the attack). */
 export function landBlast(ctx: Ctx<any>, l: Landing): Blast | null {
   if (!isShell(l.shot)) return null;
-  if (ctx.flagged(l.shot, GUIDED) && l.hits.length > 0) return null;
-  return fill(ctx, l.shot, l.x, l.y, l.enemy, l.pierced);
-}
-
-/** The blast of a guided shell hitting an enemy in flight, or null for any other hit. */
-export function hitBlast(ctx: Ctx<any>, hit: Hit): Blast | null {
-  const shot = hit.shot;
-  if (!isShell(shot) || hit.cause === 'projectile' || !ctx.flagged(shot, GUIDED)) return null;
-  return fill(ctx, shot, hit.x, hit.y, hit.enemy, 0);
+  return fill(ctx, l.shot, l.x, l.y, l.enemy);
 }
 
 /** Enemies the blast catches besides its direct target (the same set its explosion hits), nearest first. */
@@ -202,7 +171,8 @@ export function caught(ctx: Ctx<any>, b: Blast, out: Foe[]): Foe[] {
   return out;
 }
 
-/** Names of the explosions that are "a blast" of the shell (Shockwave stuns in every one of them). */
+/** Names of the explosions that are "a blast" of the shell (Shockwave stuns in every one of them; Kinetic Core
+ *  strengthens the shell's blast and its aftershock). */
 export const BLAST_NAMES: readonly string[] = ['cannon.blast', 'cannon.aftershock', 'cannon+railgun.tunnel'];
 
 /* ---------- targeting: Dead Zone and Spotter ---------- */
@@ -249,18 +219,18 @@ export interface CannonExplosionOpts extends DamageOpts {
 
 /**
  * One Cannon mastery explosion: {cannon.payload} % of `hitDamage` to every enemy within {cannon.radius} of (x, y).
- * `setter` (the enemy whose hit set it off) is spared, unless the tower has Shaped Charge ("also hit the enemy that
- * set them off"). Name 'cannon.explosion' unless opts.name. Its stun is Concussion's (cannon.concussion listens to
- * every Cannon mastery explosion of the tower, see isMasteryExplosion). Acts through the caller's ctx: the caller's makes, lineage and depth apply.
+ * `setter` (the enemy whose hit set it off) is spared; Shaped Charge's explode hook un-spares it ("also hit the
+ * enemy that set them off"). Name 'cannon.explosion' unless opts.name. Its stun is Concussion's (cannon.concussion
+ * stuns in every Cannon mastery explosion of the tower, see isMasteryExplosion). Acts through the caller's ctx: the
+ * caller's makes, lineage and depth apply. Returns the explosion's group id (0 if none was made).
  */
-export function cannonExplosion(ctx: Ctx<any>, x: number, y: number, hitDamage: number, setter: Foe | null, o?: CannonExplosionOpts): void {
+export function cannonExplosion(ctx: Ctx<any>, x: number, y: number, hitDamage: number, setter: Foe | null, o?: CannonExplosionOpts): number {
   const amount = hitDamage * pct(ctx.stat('cannon.payload')) * (o?.mult ?? 1);
   const r = units(ctx.stat('cannon.radius')) * (o?.radiusMul ?? 1);
-  if (!(amount > 0) || !(r > 0)) return;
-  const shaped = ctx.has('cannon.shapedCharge');
+  if (!(amount > 0) || !(r > 0)) return 0;
   const name = o?.name ?? 'cannon.explosion';
   MASTERY_NAMES.add(name);
-  ctx.explode(x, y, r, amount, { ...o, cause: 'explosion', name, exclude: shaped ? null : setter });
+  return ctx.explode(x, y, r, amount, { ...o, cause: 'explosion', name, exclude: setter });
 }
 
 /** Names of explosions made through cannonExplosion() (a pairing may give its own name). */

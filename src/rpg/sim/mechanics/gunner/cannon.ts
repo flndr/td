@@ -9,12 +9,6 @@ import { defineMechanic, defineTag, units } from '../../registry';
 import { cannonExplosion, fused } from '../cannon/shared';
 import { F_BARRAGE, hitPower, pct, perTower } from './shared';
 
-/** Fire Discipline's text: "An explosion that hits 3 or more enemies counts as 3 hits". */
-const DISCIPLINE_HITS = 3;
-/** Saturation Barrage's text: "shells land over 1.5 s", "At most one barrage every 2 s". */
-const BARRAGE_SPAN = 1.5;
-const BARRAGE_GUARD = 2;
-
 /** The belt: the count toward the next explosive round, shared by Detonator Rounds and Fire Discipline. */
 const belt = perTower(() => ({ n: 0, armed: -1 }));
 
@@ -66,10 +60,9 @@ export const blast = defineMechanic({
   },
 });
 
-/** Primed Crits: "Every critical hit is an explosive round too, exploding for {cannon.payload} of the hit within
- *  {cannon.radius}." The explosion is made by gunner+cannon.blast (above), so a crit that is also the counted round
- *  explodes once. Reading: the crit explodes; it does not take the explosive round's x blastMult as well (the
- *  mechanic's text names only the explosion). */
+/** Primed Crits: "Every critical hit also explodes, for {cannon.payload} of the hit within {cannon.radius}." The
+ *  explosion is made by gunner+cannon.blast (above), so a crit that is also the counted round explodes once; a crit
+ *  takes no x blastMult. */
 export const primedCrits = defineMechanic({ id: 'gunner+cannon.primedCrits', hooks: {} });
 
 /** Shell Rounds: "Every hit sets off an explosion of {cannon.payload} of the hit within {cannon.radius}, not only
@@ -78,33 +71,33 @@ export const primedCrits = defineMechanic({ id: 'gunner+cannon.primedCrits', hoo
 export const shellRounds = defineMechanic({ id: 'gunner+cannon.shellRounds', hooks: {} });
 
 /**
- * Fire Discipline: "An explosion that hits 3 or more enemies counts as 3 hits toward the next explosive round."
- * Any explosion of this tower (explosive rounds, shell rounds, barrage shells, limpets, the Cannon mastery's),
- * once per explosion. Its hits share a group id; they are counted here as they land (Hit.groupSize also counts an
- * enemy the explosion spares, the round's own target), and the third one adds 3 to the belt. It only feeds the
- * count; the round itself comes with the next hit.
+ * Fire Discipline: "An explosion that hits {gunner+cannon.disciplineHits} or more enemies counts as that many hits
+ * toward the next explosive round." Any explosion of this tower (explosive rounds, shell rounds, barrage shells,
+ * limpets, the Cannon mastery's), once per explosion (its hits share a group; Hit.groupSize counts the enemies it
+ * actually hit). It only feeds the count; the round itself comes with the next hit.
  */
-export const feedback = defineMechanic<{ group: number; n: number }>({
+export const feedback = defineMechanic<{ group: number }>({
   id: 'gunner+cannon.feedback',
-  state: () => ({ group: 0, n: 0 }),
+  state: () => ({ group: 0 }),
   listens: ['explosion'],
   hooks: {
     hit(ctx, hit) {
-      const st = ctx.state;
-      if (hit.group === 0) return;
-      if (hit.group !== st.group) { st.group = hit.group; st.n = 0; }
-      if (++st.n === DISCIPLINE_HITS) belt(ctx).n += DISCIPLINE_HITS;
+      const n = ctx.stat('gunner+cannon.disciplineHits');
+      if (hit.group === 0 || hit.group === ctx.state.group || hit.groupSize < n) return;
+      ctx.state.group = hit.group;
+      belt(ctx).n += n;
     },
   },
 });
 
 /**
  * Saturation Barrage: "Every {gunner+cannon.barrageEvery} hits call a barrage: {gunner+cannon.barrageShells} shells
- * land over 1.5 s on the most crowded spot in range, each an explosion of {gunner+cannon.barrageDamage} of the
- * tower's damage within {cannon.radius}. At most one barrage every 2 s."
+ * land over {gunner+cannon.barrageSpan} on the most crowded spot in range, each an explosion of
+ * {gunner+cannon.barrageDamage} of the tower's damage within {cannon.radius}. At most one barrage every
+ * {gunner+cannon.barrageGuard}."
  * Hits as for the explosive round. The spot is chosen when the barrage is called (the point in range with the
  * most enemies within the radius); the shells are lobbed (the core's shell flight) and land one after another,
- * the first at once after its flight, the last 1.5 s later. A count reached during the 2 s guard waits for it.
+ * the first at once after its flight, the last barrageSpan later. A count reached during the guard waits for it.
  * Its own hits are explosions, so they never count toward another barrage.
  */
 export const barrage = defineMechanic<{ n: number }>({
@@ -115,15 +108,16 @@ export const barrage = defineMechanic<{ n: number }>({
     hit(ctx, hit) {
       if (hit.cause === 'projectile' || hit.pierced > 0) return;
       const st = ctx.state;
-      if (++st.n < ctx.stat('gunner+cannon.barrageEvery') || !ctx.ready(BARRAGE_GUARD)) return;
+      if (++st.n < ctx.stat('gunner+cannon.barrageEvery') || !ctx.ready(ctx.stat('gunner+cannon.barrageGuard'))) return;
       st.n = 0;
       const shells = ctx.stat('gunner+cannon.barrageShells');
+      const span = ctx.stat('gunner+cannon.barrageSpan');
       const spot = ctx.densest(units(ctx.stat('cannon.radius')));
       if (spot.n === 0) return;
       for (let k = 0; k < shells; k++) {
         ctx.launch({
           kind: 'shell', delivery: 'shell', look: 'gunner+cannon.barrage', tx: spot.x, ty: spot.y, damage: 0,
-          delay: shells > 1 ? (k * BARRAGE_SPAN) / (shells - 1) : 0, flags: [F_BARRAGE],
+          delay: shells > 1 ? (k * span) / (shells - 1) : 0, flags: [F_BARRAGE],
         });
       }
     },

@@ -5,16 +5,10 @@
 // arc.jumpRange, arc.jumpShare, arc.conductShare. Nothing of the discharge is copied here: these mechanics fill
 // charge, call the Arc's discharge(), shape it, or react to its jumps. Owner: the Gunner mechanic implementer.
 import type { Foe, Zone } from '../../contract';
-import { LIMITS } from '../../rules';
 import { defineMechanic, units } from '../../registry';
-import { addCharge, conduct, conductedFull, discharge, fillCharge, hitDamage, startChain } from '../arc/shared';
+import { addCharge, conduct, conductedFull, discharge, fillCharge, hitDamage } from '../arc/shared';
 import { CHAIN_DISCHARGE } from '../arc/tags';
 import { F_OVERLOAD, pct } from './shared';
-
-/** Thunderstrike's text: "the jumps of that discharge reach twice as far". */
-const STRIKE_REACH = 2;
-/** Conductive Field's text: "grows around it over 3 s". */
-const FIELD_GROW = 3;
 
 /**
  * Shockbreaker: "Discharges deal {gunner+arc.shield} damage to shields."
@@ -33,9 +27,9 @@ export const shockbreaker = defineMechanic({
 });
 
 /**
- * Thunderstrike: "A critical hit fills its target's charge at once, and the jumps of that discharge reach twice as
- * far." A crit of the tower's attack or repeat discharges the enemy at once through the Arc's discharge(), with the
- * jump range x2. Inside the Arc's once-a-second guard it cannot discharge: the charge is then filled, and the
+ * Thunderstrike: "A critical hit fills its target's charge at once, and the jumps of that discharge reach
+ * {gunner+arc.strikeReach} as far." A crit of the tower's attack or repeat discharges the enemy at once through the Arc's discharge(), with the
+ * jump range x strikeReach. Inside the Arc's once-a-second guard it cannot discharge: the charge is then filled, and the
  * enemy discharges (at the normal range) on the first hit after the guard.
  */
 export const thunderstrike = defineMechanic({
@@ -44,26 +38,26 @@ export const thunderstrike = defineMechanic({
   hooks: {
     crit(ctx, hit) {
       if (hit.killed) return;
-      if (!discharge(ctx, hit.enemy, { rangeMul: STRIKE_REACH })) fillCharge(ctx, hit.enemy);
+      if (!discharge(ctx, hit.enemy, { rangeMul: ctx.stat('gunner+arc.strikeReach') })) fillCharge(ctx, hit.enemy);
     },
   },
 });
 
 /**
  * Thunderstorm: "Jumps carry {arc.conductShare} of a hit's charge on to the enemies they reach, so discharges set
- * off more discharges through a crowd. An enemy discharges at most once per second."
+ * off more discharges through a crowd, up to {arc.cascadeDepth} in a row after the first. An enemy discharges at
+ * most once per {arc.dischargeGuard}."
  * Every jump of this tower (discharge lightning, overload lightning) leaves arc.conductShare % of arc.chargePerHit
  * on the enemy it reaches (the Arc's conduct(); if the tower also owns the Arc's Conduction, that one already
  * leaves it: the stat is the sum of both). An enemy a jump brings to full discharges at once (the Arc's
- * discharge(), which keeps every enemy to one discharge a second).
- * Loop guard: makes 'discharge', so a discharge's jump reaches this hook only by `again`. The data gives
- * Thunderstorm no depth of its own (its guard is the once-a-second rule), so `again` is the core's depth limit:
- * a cascade runs at most LIMITS.maxDepth discharges deep within one tick, each enemy at most once a second.
+ * discharge(), which keeps every enemy to one discharge per arc.dischargeGuard).
+ * Loop guard: makes 'discharge', so a discharge's jump reaches this hook only by `again`: arc.cascadeDepth
+ * discharges in a row after the first (the keystone adds 3), the same count as the Arc's Runaway Current.
  */
 export const thunderstorm = defineMechanic({
   id: 'gunner+arc.thunderstorm',
   makes: 'discharge',
-  again: LIMITS.maxDepth,
+  again: 'arc.cascadeDepth',
   order: 1,                                // after the Arc's Conduction on the same jump
   hooks: {
     jump(ctx, j) {
@@ -77,8 +71,8 @@ export const thunderstorm = defineMechanic({
  * Overload Rounds: "Every {gunner+arc.overloadEvery}th shot is an overload round: {gunner+arc.overloadDamage}
  * damage, it fills its target's charge, and lightning jumps from it to {gunner+arc.overloadJumps} more enemies."
  * Counts the tower's own shots (not repeats). The lightning is a chain named 'gunner+arc.overload' with the Arc
- * mastery's jump range and jump share of the round's hit (crit included); it starts where the target died if the
- * round killed it (the Arc's startChain()).
+ * mastery's jump range and jump share of the round's hit (crit included); if the round killed its target the
+ * core starts the chain from where it stood.
  */
 export const overload = defineMechanic<{ n: number }>({
   id: 'gunner+arc.overload',
@@ -96,7 +90,7 @@ export const overload = defineMechanic<{ n: number }>({
     hit(ctx, hit) {
       if (hit.pierced > 0 || !ctx.flagged(hit.shot, F_OVERLOAD)) return;
       if (!hit.killed) fillCharge(ctx, hit.enemy);
-      startChain(ctx, hit.enemy, {
+      ctx.chain(hit.enemy, {
         name: 'gunner+arc.overload', cause: 'chain', amount: hitDamage(hit), jumps: ctx.stat('gunner+arc.overloadJumps'),
         range: units(ctx.stat('arc.jumpRange')), share: pct(ctx.stat('arc.jumpShare')),
       });
@@ -105,7 +99,7 @@ export const overload = defineMechanic<{ n: number }>({
 });
 
 /**
- * Conductive Field: "While the tower fires without a pause, an electric field grows around it over 3 s to radius
+ * Conductive Field: "While the tower fires without a pause, an electric field grows around it over {gunner+arc.fieldGrow} to radius
  * {gunner+arc.fieldRadius}. Enemies inside take {gunner+arc.fieldDps} of the tower's direct DPS each second and
  * gain {gunner+arc.fieldCharge} charge each second."
  * A pause is a tick without a target: the field collapses and grows again from nothing. "Direct DPS" is the
@@ -125,7 +119,7 @@ export const field = defineMechanic<{ t: number; zone: Zone | null }>({
         return;
       }
       st.t += ctx.dt;
-      const grow = Math.min(1, st.t / FIELD_GROW);
+      const grow = Math.min(1, st.t / Math.max(ctx.dt, ctx.stat('gunner+arc.fieldGrow')));
       if (!st.zone) {
         st.zone = ctx.zone({ kind: 'field', look: 'gunner+arc.field', x: ctx.tower.x, y: ctx.tower.y, r: 0, seconds: Infinity, follow: 'tower' });
       }

@@ -1,22 +1,18 @@
 // The Cannon's own tree (p:cannon): the blast of every shell and the mechanics of the Heavy Shells, Cluster and
 // Siege paths. Numbers only from the sheet (ctx.stat); distances are range units converted with units().
-import type { Ctx, Foe, Hit, Landing, Shot } from '../../contract';
+import type { Ctx, Foe, Landing, Shot } from '../../contract';
 import { CAUSES } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import {
-  AFTERSHOCK_DELAY, BLAST_NAMES, BOMBLET, BOMBLET_SPEED, BREACH, BREACH_COUNT, CRACK, PLUNGE_FREE_UNITS,
-  SPLIT, blastRadius, cannonAim, copyInto, dist, hitBlast, isShell, landBlast, nearList, pct,
+  BLAST_NAMES, BOMBLET, BOMBLET_SPEED, BREACH, BREACH_COUNT, CRACK,
+  SPLIT, blastRadius, cannonAim, copyInto, dist, isShell, landBlast, nearList, pct,
   type Blast,
 } from './shared';
 
-/** Runs `on` for every blast of the tower's shells: where a shell lands, or where a guided shell hits. */
-function blastHooks<S>(on: (ctx: Ctx<S>, b: Blast) => void): {
-  land(ctx: Ctx<S>, l: Landing): void; hit(ctx: Ctx<S>, h: Hit): void;
-} {
-  return {
-    land(ctx, l) { const b = landBlast(ctx, l); if (b) on(ctx, b); },
-    hit(ctx, h) { const b = hitBlast(ctx, h); if (b) on(ctx, b); },
-  };
+/** Runs `on` for every blast of the tower's shells: wherever a shell lands (a guided or flying-on shell lands at
+ *  every enemy it reaches). */
+function blastHooks<S>(on: (ctx: Ctx<S>, b: Blast) => void): { land(ctx: Ctx<S>, l: Landing): void } {
+  return { land(ctx, l) { const b = landBlast(ctx, l); if (b) on(ctx, b); } };
 }
 export { blastHooks };
 
@@ -58,14 +54,10 @@ export const blast = defineMechanic({
  *  after a stun) turns repeated stuns into a rhythm. */
 export const shockwave = defineMechanic({
   id: 'cannon.shockwave',
-  listens: ['attack', 'repeat', 'explosion'],
+  listens: ['attack', 'repeat', 'explosion'],   // attack: its land hook answers the shells; explosion: the blasts' hits
   hooks: {
     land(ctx, l) { const b = landBlast(ctx, l); if (b?.enemy) ctx.stun(b.enemy, ctx.stat('cannon.stagger')); },
-    hit(ctx, hit) {
-      if (hit.cause === 'explosion') { if (BLAST_NAMES.includes(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.stagger')); return; }
-      const b = hitBlast(ctx, hit);
-      if (b?.enemy) ctx.stun(b.enemy, ctx.stat('cannon.stagger'));
-    },
+    hit(ctx, hit) { if (hit.cause === 'explosion' && BLAST_NAMES.includes(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.stagger')); },
   },
 });
 
@@ -78,25 +70,20 @@ export const knockback = defineMechanic({
   hooks: {
     land(ctx, l) { const b = landBlast(ctx, l); if (b?.enemy) ctx.push(b.enemy, units(ctx.stat('cannon.knock'))); },
     hit(ctx, hit) {
-      if (hit.cause === 'explosion') {
-        if (hit.name === 'cannon.blast' || hit.name === 'cannon+railgun.tunnel') ctx.push(hit.enemy, units(ctx.stat('cannon.knock')));
-        return;
-      }
-      const b = hitBlast(ctx, hit);
-      if (b?.enemy) ctx.push(b.enemy, units(ctx.stat('cannon.knock')));
+      if (hit.cause === 'explosion' && (hit.name === 'cannon.blast' || hit.name === 'cannon+railgun.tunnel')) ctx.push(hit.enemy, units(ctx.stat('cannon.knock')));
     },
   },
 });
 
-/** cannon.aftershock: "0.6 s after impact the ground blasts again, with the same radius, for {cannon.aftershock} of
- *  the blast." A second explosion on the same spot; the ground blasts, so it spares nobody (the shell's target
- *  too, if it still stands there). */
+/** cannon.aftershock: "{cannon.aftershockDelay} after impact the ground blasts again, with the same radius, for
+ *  {cannon.aftershock} of the blast." A second explosion on the same spot; the ground blasts, so it spares nobody
+ *  (the shell's target too, if it still stands there). */
 export const aftershock = defineMechanic({
   id: 'cannon.aftershock',
   makes: 'explosion',
   hooks: blastHooks((ctx, b) => {
     const amount = b.amount * pct(ctx.stat('cannon.aftershock'));
-    if (amount > 0) ctx.explode(b.x, b.y, b.r, amount, { delay: AFTERSHOCK_DELAY, name: 'cannon.aftershock' });
+    if (amount > 0) ctx.explode(b.x, b.y, b.r, amount, { delay: ctx.stat('cannon.aftershockDelay'), name: 'cannon.aftershock' });
   }),
 });
 
@@ -171,10 +158,6 @@ export const bomblets = defineMechanic({
       const b = landBlast(ctx, l);
       if (b && !ctx.has('cannon.clusterCannon') && !ctx.has('cannon+missile.hunterBomblets')) throwBomblets(ctx, b, 'scatter');
     },
-    hit(ctx, hit) {
-      const b = hitBlast(ctx, hit);
-      if (b && !ctx.has('cannon.clusterCannon') && !ctx.has('cannon+missile.hunterBomblets')) throwBomblets(ctx, b, 'scatter');
-    },
   },
 });
 
@@ -227,7 +210,7 @@ export const airburst = defineMechanic({
 });
 
 /** cannon.crack: "Each shell cracks its target: it takes {cannon.crack} more damage from every tower per stack, up
- *  to {cannon.crackStacks} stacks. Stacks fade 4 s after the last hit." Every enemy a shell hits directly (a
+ *  to {cannon.crackStacks} stacks. Stacks fade {cannon.crackTime} after the last hit." Every enemy a shell hits directly (a
  *  piercing shell cracks each); the crack is an 'exposed' tag, so every tower's hits count it, under the core's
  *  one cap on extra damage taken. */
 export const crack = defineMechanic({
@@ -239,13 +222,13 @@ export const crack = defineMechanic({
       const most = Math.floor(ctx.stat('cannon.crackStacks'));
       if (!(per > 0) || most <= 0) return;
       const stacks = Math.min(most, Math.round(ctx.tag(hit.enemy, CRACK) / per) + 1);
-      ctx.setTag(hit.enemy, CRACK, stacks * per);
+      ctx.setTag(hit.enemy, CRACK, stacks * per, ctx.stat('cannon.crackTime'));
     },
   },
 });
 
-/** cannon.plunge: "Shells gain {cannon.plunge} damage for every range unit they fly beyond 8." The distance from
- *  the tower to the target when the shell is fired. */
+/** cannon.plunge: "Shells gain {cannon.plunge} damage for every range unit they fly beyond {cannon.plungeFree}."
+ *  The distance from the tower to the target when the shell is fired. */
 export const plunge = defineMechanic({
   id: 'cannon.plunge',
   hooks: {
@@ -253,7 +236,7 @@ export const plunge = defineMechanic({
       const tg = shot.target;
       if (!tg || !isShell(shot)) return;
       const flown = dist(tg.x, tg.y, ctx.tower.x, ctx.tower.y) / units(1);   // tiles -> range units
-      const extra = Math.max(0, flown - PLUNGE_FREE_UNITS);
+      const extra = Math.max(0, flown - ctx.stat('cannon.plungeFree'));
       shot.damage *= 1 + pct(ctx.stat('cannon.plunge')) * extra;
     },
   },

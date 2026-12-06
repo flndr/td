@@ -3,10 +3,13 @@ import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { lockFull, lockPower } from '../beam/lock';
 import {
-  MARK, POD, RIPPLE, capTurns, doomed, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked,
+  MARK, MARK_ONLY, POD, RIPPLE, capTurns, doomed, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked,
 } from './shared';
 
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
+/** Draw scales of the Swarm's small missiles and the Cruise Missile (looks only, no effect on the fight). */
+const SWARM_SIZE = 0.7;
+const CRUISE_SIZE = 1.5;
 
 /** "Missiles steer toward their target and cannot miss." The core's homing delivery does the flying and the
  *  steering (speed from 'missile.speed', its own turn rate); this keeps every launch of the tower homing, whatever
@@ -130,7 +133,7 @@ export const ripple = defineMechanic<{ n: number }>({
 export const swarm = defineMechanic({
   id: 'missile.swarm',
   hooks: {
-    fire(_ctx, shot) { if (isMissileShot(shot)) { shot.size *= 0.7; shot.look = 'missile.swarm'; } },
+    fire(_ctx, shot) { if (isMissileShot(shot)) { shot.size *= SWARM_SIZE; shot.look = 'missile.swarm'; } },
   },
 });
 
@@ -192,14 +195,13 @@ export const cruise = defineMechanic({
       if (best) return best;
       return any && sort ? null : undefined;
     },
-    fire(_ctx, shot) { if (isMissileShot(shot)) { shot.size *= 1.5; shot.look = 'missile.cruise'; } },
+    fire(_ctx, shot) { if (isMissileShot(shot)) { shot.size *= CRUISE_SIZE; shot.look = 'missile.cruise'; } },
   },
 });
 
-/** Pursuit Logic: "If its target dies before impact, a missile turns to the nearest enemy instead of exploding on
- *  empty ground, up to {missile.retargets} times." The core turns the shot (Shot.retargets); "nearest" is looked
- *  for within the tower's range around the missile (the text gives no reach). Pods and ripples turn too
- *  (launchMissile). */
+/** Pursuit Logic: "If its target dies before impact, a missile turns to the nearest enemy within range instead of
+ *  exploding on empty ground, up to {missile.retargets} times." The core turns the shot (Shot.retargets), looking
+ *  within the tower's live range around where the dead target stood. Pods and ripples turn too (launchMissile). */
 export const retarget = defineMechanic({
   id: 'missile.retarget',
   hooks: {
@@ -242,7 +244,7 @@ export const mark = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (!isMissileHit(hit) || !hit.enemy.alive) return;
-      ctx.setTag(hit.enemy, MARK, Math.max(1e-6, ctx.stat('missile.markDamage') / 100), ctx.stat('missile.markTime'));
+      ctx.setTag(hit.enemy, MARK, Math.max(MARK_ONLY, ctx.stat('missile.markDamage') / 100), ctx.stat('missile.markTime'));
     },
   },
 });
@@ -259,9 +261,9 @@ export const terminal = defineMechanic({
   },
 });
 
-/** Seeker Battery: "A missile that kills its target flies on to the nearest enemy with full damage, up to
- *  {missile.hunts} times." The core's carry (Shot.carry, carryShare 1 = full damage), looking within the tower's
- *  range around the kill. The keystone's other numbers are stats, its marking is missile.mark (granted). */
+/** Seeker Battery: "A missile that kills its target flies on to the nearest enemy within range with full damage, up
+ *  to {missile.hunts} times." The core's carry (Shot.carry, carryShare 1 = full damage, carryReach = the tower's
+ *  live range). The keystone's other numbers are stats, its marking is missile.mark (granted). */
 export const hunt = defineMechanic({
   id: 'missile.hunt',
   hooks: {
@@ -269,7 +271,7 @@ export const hunt = defineMechanic({
       if (!isMissileShot(shot)) return;
       shot.carry = Math.max(shot.carry, capTurns(ctx.stat('missile.hunts')));
       shot.carryShare = 1;
-      shot.reach = Math.max(shot.reach, rangeTiles(ctx));
+      shot.carryReach = Math.max(shot.carryReach, rangeTiles(ctx));
     },
   },
 });

@@ -24,10 +24,7 @@ export const MARK_ONLY = 1e-6;
  *  Bursting Pods extend the pairings to. */
 export const POD = shotFlag('missile.pod');
 export const RIPPLE = shotFlag('missile.ripple');
-/** An attack that turned to a new enemy by a re-launch (shells: the core cannot turn a lobbed shell). */
-export const TURNED = shotFlag('missile.turned');
-
-/** Rail Launch: the look of its missiles and the name of its pierces on the way (hits that carry no shot). */
+/** Rail Launch: the look of its missiles. */
 export const RAIL_NAME = 'missile+railgun.railLaunch';
 
 export const isPod = (ctx: Ctx<any>, shot: Shot | null): boolean => ctx.flagged(shot, POD) || ctx.flagged(shot, RIPPLE);
@@ -35,12 +32,12 @@ export const isPod = (ctx: Ctx<any>, shot: Shot | null): boolean => ctx.flagged(
 /** A shot of the launcher: the main missile, a pod or a ripple (all fly as kind 'missile'). */
 export function isMissileShot(shot: Shot | null): boolean { return !!shot && shot.kind === 'missile'; }
 /** A hit by one of the launcher's missiles (its impact or a pierce on the way), not a blast, spark or burn. */
-export function isMissileHit(hit: Hit): boolean { return isMissileShot(hit.shot) || hit.name === RAIL_NAME; }
+export function isMissileHit(hit: Hit): boolean { return isMissileShot(hit.shot); }
 
 /* ---------------------------------------------------------------- numbers */
 
-/** The tower's range in tiles from the sheet (the range the texts mean: "the edge of range", "in range"). */
-export function rangeTiles(ctx: Ctx<any>): number { return units(ctx.stat('range')); }
+/** The tower's live range in tiles (the range the texts mean: "the edge of range", "within range"). */
+export function rangeTiles(ctx: Ctx<any>): number { return ctx.range ?? units(ctx.stat('range')); }
 
 /** Long Flight: damage x (1 + flightBonus x share of range flown). The flight is measured as the distance from the
  *  tower to the impact point ("+X on a target at the edge of range"), at most the whole range. A steering missile
@@ -59,15 +56,8 @@ export function impactDamage(ctx: Ctx<any>, shot: Shot, x: number, y: number): n
   return shot.damage * flightFactor(ctx, x, y);
 }
 
-/** The damage of one of this tower's missiles in flight. API GAP: ProjectileView does not carry the shot's
- *  damage, so it is rebuilt from the sheet and the missile's look (main, pod, ripple); live multipliers (Lock,
- *  wind-up) are not in it. PHASE2: read it from the projectile when the core exposes it. */
-export function flyingDamage(ctx: Ctx<any>, p: ProjectileView): number {
-  let d = ctx.stat('damage');
-  if (p.look === 'missile.pods') d *= ctx.stat('missile.podDamage') / 100;
-  else if (p.look === 'missile.ripple') d *= ctx.stat('missile.rippleDamage') / 100;
-  return d;
-}
+/** The live damage of one of this tower's missiles in flight (ProjectileView.damage, kept up to date by the core). */
+export function flyingDamage(p: ProjectileView): number { return p.damage ?? 0; }
 
 /** Enough already on its way to kill it: the damage of this tower's shots in flight at e, against its health and
  *  shield (armour and marks are not counted: the guard errs on the side of firing). */
@@ -96,50 +86,51 @@ export const capTurns = (n: number): number => Math.max(0, Math.min(LIMITS.retar
 
 /* ---------------------------------------------------------------- the launcher's extra missiles */
 
+/** Line half-width for "on the straight line to the target" (an implementation tolerance, not a design number:
+ *  about a small enemy's radius). */
+const LINE_WIDTH = 0.1;
+
+/**
+ * Rail Launch's pierces: "pierce every enemy on the straight line to their target ... then explode on it". The shot
+ * sweeps (Shot.sweep: it hits whatever its straight path crosses) and is given exactly as many pierces as enemies
+ * stand on the line to its target at launch, so it goes through them and stops (lands, explodes) on the target.
+ */
+export function railPierces(ctx: Ctx<any>, x0: number, y0: number, target: Foe): number {
+  let n = 0;
+  for (const e of ctx.line(x0, y0, target.x, target.y, LINE_WIDTH)) if (e !== target) n++;
+  return Math.min(LIMITS.pierce, n);
+}
+
+/** Draw scale of pods and ripples against the main missile (looks only). */
+const POD_SIZE = 0.55;
+
 /**
  * Launches a pod or ripple missile from the tower at `target`: a homing missile with `share` of the main missile's
  * damage that carries what makes a missile a missile on this tower: Pursuit Logic's turns, the Seeker's fly-ons,
- * and with Needle Pods the Piercing Pursuit of missile+railgun (or Rail Launch's pierces on the way).
- * Its hits have cause 'projectile'; the warhead, marks, Long Flight, Penetrator and the Lock lens treat them as
- * missiles. API GAP: LaunchSpec has no carryShare, so a pod's loss per enemy pierced is applied by Needle Pods'
- * preHit from Hit.pierced instead.
+ * and with Needle Pods the Piercing Pursuit of missile+railgun (or Rail Launch's sweep). Its hits have cause
+ * 'projectile'; the warhead, marks, Long Flight, Penetrator and the Lock lens treat them as missiles.
  */
 export function launchMissile(ctx: Ctx<any>, main: Shot, target: Foe, share: number, flag: ShotFlag, look: string): void {
   const spec: LaunchSpec = {
     kind: 'missile', delivery: 'homing', homing: true, look, target, damage: main.damage * share,
-    speed: main.speed, crit: 'roll', size: 0.55 * main.size, flags: [flag], cause: 'projectile',
+    speed: main.speed, crit: 'roll', size: POD_SIZE * main.size, flags: [flag], cause: 'projectile',
   };
   if (ctx.has('missile.retarget')) { spec.retargets = capTurns(ctx.stat('missile.retargets')); spec.reach = rangeTiles(ctx); }
   let carry = 0;
-  if (ctx.has('missile.hunt')) { carry += ctx.stat('missile.hunts'); spec.reach = Math.max(spec.reach ?? 0, rangeTiles(ctx)); }
+  if (ctx.has('missile.hunt')) { carry += ctx.stat('missile.hunts'); spec.carryReach = rangeTiles(ctx); spec.carryShare = 1; }
   if (ctx.has('missile+railgun.needlePods')) {
+    const keep = Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100);
     if (ctx.has('missile+railgun.railLaunch')) {
-      railPierce(ctx, ctx.tower.x, ctx.tower.y, target, spec.damage * Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100), main.speed, main.armorIgnore);
+      spec.sweep = true;
+      spec.pierce = railPierces(ctx, ctx.tower.x, ctx.tower.y, target);
+      spec.pierceLoss = 1 - keep;
     } else if (ctx.has('missile+railgun.pursuit')) {
       carry += ctx.stat('railgun.passes');
       spec.carryOnHit = true;
-      spec.reach = Math.max(spec.reach ?? 0, units(ctx.stat('missile+railgun.reach')));
+      spec.carryShare = keep;
+      spec.carryReach = Math.max(spec.carryReach ?? 0, units(ctx.stat('missile+railgun.reach')));
     }
   }
   if (carry > 0) spec.carry = capTurns(carry);
   ctx.launch(spec);
-}
-
-/**
- * Rail Launch: "pierce every enemy on the straight line to their target with no damage lost, then explode on it".
- * PHASE2: pierce in flight. The core's flight lets a missile aimed at an enemy hit only that enemy before its first
- * hit (a missile never strikes a bystander on its way), so a missile cannot pierce what stands BEFORE its target.
- * Until the core has a way to say "this shot hits whatever its straight path crosses" (a rail flag on the Shot),
- * each enemy on the straight line at launch takes the missile's damage when the missile passes it (delay =
- * distance / speed), as a hit of the attack named RAIL_NAME (Long Flight, Penetrator, marks treat it as the
- * missile's). At most LIMITS.pierce of them.
- */
-export function railPierce(ctx: Ctx<any>, x0: number, y0: number, target: Foe, damage: number, speed: number, armorIgnore: number): void {
-  let n = 0;
-  for (const e of ctx.line(x0, y0, target.x, target.y, 0.15)) {
-    if (e === target) continue;
-    if (n++ >= LIMITS.pierce) break;
-    const d = Math.hypot(e.x - x0, e.y - y0);
-    ctx.damage(e, damage, { cause: 'attack', crit: 'roll', armorIgnore, name: RAIL_NAME, delay: speed > 0 ? d / speed : 0 });
-  }
 }

@@ -21,6 +21,12 @@ export interface FamilyDetails {
 export interface SelView { id: number; type: TowerId; view: TowerView; family: FamilyDetails | null }
 
 /** "Make champion" in progress: the Rally, the tower tapped (if any), and a hint when a tap was refused. */
+/** Move mode: the tower being moved, what a move or swap costs, the free tiles, and the chosen target. */
+export interface MoveView {
+  towerId: number; name: string; moveCost: number; swapMin: number; swapMax: number;
+  free: [number, number][]; tile: number; top: number;
+  target: { kind: 'move' | 'swap'; c: number; r: number; cost: number; afford: boolean; other: string | null; x: number; y: number } | null;
+}
 export interface ChampView { rallyId: number; rallyName: string; targetId: number; targetName: string; refused: string }
 
 export interface PerkCard { def: PerkDef; owned: number }
@@ -135,6 +141,7 @@ export const banner = signal<BannerView | null>(null);
 export const ref = signal<RefView | null>(null);
 /** Board shift (px) and spotlight while a pick sheet is open, so the tower stays visible above it. */
 export const champ = signal<ChampView | null>(null);
+export const move = signal<MoveView | null>(null);
 export const spot = signal<{ shift: number; x: number; y: number; r: number; dim: boolean } | null>(null);
 
 export const saveData = signal<SaveData>(defaults());
@@ -207,6 +214,10 @@ export interface Controller {
   championStart(): void;
   championConfirm(): void;
   championCancel(): void;
+  /** Tower panel MOVE: choose a free tile (move) or another tower (swap) on the board, then confirm. */
+  moveStart(): void;
+  moveConfirm(): void;
+  moveCancel(): void;
   buyMeta(id: MetaId): void;
   towerIcon(type: TowerId, size: number, tier?: number): HTMLCanvasElement | null;
   enemyIcon(type: EnemyId, size: number): HTMLCanvasElement | null;

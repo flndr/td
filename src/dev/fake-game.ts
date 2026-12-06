@@ -13,7 +13,7 @@ import { FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formId, worldAgeOfWave } f
 import { FAMILY_ABILITIES, tierAt } from '../data/abilities';
 import { TM_PICK, TM_SHOWPIECE } from '../data/marks';
 import { cardLine } from '../abilities/cards';
-import type {
+import type { MoveQuote,
   AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyDef, FxSink, GameApi, GameEvent, GameOptions, Mods, Path, PathIx, PathPoint,
   PerkDef, PickCard, RunStats, Shell, SfxSink, StatView, TargetMode, Tower, TowerDef, TowerId, TowerStats, Track, UpgradeQuote,
   WaveDef, Zone,
@@ -467,6 +467,36 @@ export class FakeGame implements GameApi {
     this.towers = this.towers.filter((x) => x !== t);
     this.fx?.towerEvent(t, 'sell');
     return v;
+  }
+  // Move and swap, as in the real game: 10% of the gold spent (a swap: of the cheaper tower), rounded up.
+  moveQuote(t: Tower, c: number, r: number): MoveQuote {
+    const ok = !this.over && this.towers.includes(t) && (c !== t.c || r !== t.r) && this.canBuild(c, r);
+    const cost = Math.ceil(t.spent * 0.1);
+    return { ok, cost, afford: this.gold >= cost };
+  }
+  moveTower(t: Tower, c: number, r: number): boolean {
+    const q = this.moveQuote(t, c, r);
+    if (!q.ok || !q.afford) return false;
+    this.gold -= q.cost;
+    t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5; t.cd = Math.max(t.cd, 2);
+    this.fx?.towerEvent(t, 'place');
+    return true;
+  }
+  swapQuote(a: Tower, b: Tower): MoveQuote {
+    const ok = !this.over && a !== b && this.towers.includes(a) && this.towers.includes(b);
+    const cost = Math.ceil(Math.min(a.spent, b.spent) * 0.1);
+    return { ok, cost, afford: this.gold >= cost };
+  }
+  swapTowers(a: Tower, b: Tower): boolean {
+    const q = this.swapQuote(a, b);
+    if (!q.ok || !q.afford) return false;
+    this.gold -= q.cost;
+    const { c, r } = a;
+    a.c = b.c; a.r = b.r; a.x = a.c + 0.5; a.y = a.r + 0.5;
+    b.c = c; b.r = r; b.x = c + 0.5; b.y = r + 0.5;
+    a.cd = Math.max(a.cd, 2); b.cd = Math.max(b.cd, 2);
+    this.fx?.towerEvent(a, 'place'); this.fx?.towerEvent(b, 'place');
+    return true;
   }
   setMode(t: Tower, mode: TargetMode): void { t.mode = mode; }
   dps(t: Tower): number { return t.type === 'rally' || t.type === 'treasury' ? 0 : t.s.dmg * t.s.rate * (1 + t.s.multi); }

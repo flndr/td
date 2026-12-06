@@ -889,3 +889,8 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .shell .ag-sell.arming { opacity: 0.5; }
 /* "NEW" tags on tray tiles stay inside the tile (the row above used to clip them). */
 .shell .dock .ag-tile-new { top: 2px; left: auto; right: 3px; transform: none; }
+/* MOVE beside SELL: same shape, neutral colour (SELL is the destructive one). */
+.ag-pn-acts { flex: none; display: flex; gap: 6px; align-items: flex-start; }
+.ag-move { height: 44px; padding: 0 10px; flex-direction: column; gap: 0; line-height: 1.15; flex: none; border-color: rgba(143, 199, 255, 0.6); }
+.ag-move .ag-sell-l { color: #8fc7ff; }
+.ag-move .ag-price { font-size: 13px; }

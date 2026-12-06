@@ -27,6 +27,8 @@ export interface SaveData {
   autoPerks: boolean;
   /** The first level-up perk opened by itself once, with a line about the badge. */
   perkIntro: boolean;
+  /** The hint "you can move or swap towers" was shown once (a new family unlocked on a crowded board). */
+  moveHint: boolean;
 }
 
 const KEY = 'age-of-defense.save.v1';
@@ -49,7 +51,7 @@ const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marks
 const MAX_PICKS = 5;
 
 export function defaults(): SaveData {
-  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0, autoPerks: false, perkIntro: false };
+  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0, autoPerks: false, perkIntro: false, moveHint: false };
 }
 
 // Plans from untrusted storage: only known families, at most five picks, only A/B/C or null.
@@ -111,6 +113,7 @@ export function load(): SaveData {
       autoPerks: o.autoPerks === true,
       // players from before the badge existed have seen perks: no intro for them
       perkIntro: o.perkIntro === true || num(o.runs, 0) > 0,
+      moveHint: o.moveHint === true,
     };
   } catch {
     return d;

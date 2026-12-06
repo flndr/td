@@ -156,6 +156,8 @@ export interface TowerView {
   sell: number;
   /** Something was bought beyond the build price: selling asks once (second tap on CONFIRM). */
   sellConfirm?: boolean;
+  /** Gold a move to a free tile costs (absent: moving is not offered). */
+  moveCost?: number;
   /** The most recent pick can still be changed for free (until the next wave starts). */
   canChangeLast?: boolean;
   /** Path of the most recent pick, so the panel can label it. */

@@ -27,6 +27,8 @@ export interface TowerPanelProps {
   onChangeLast?: () => void;
   /** Path row expanded when the panel opens. */
   initialOpen?: PathSlot | null;
+  /** MOVE: start choosing a new tile (or a tower to swap with) on the board. */
+  onMove?: () => void;
   /** Family-specific block under the stats (Rally champion, Treasury payout); omitted when empty. */
   details?: ComponentChild;
 }
@@ -196,7 +198,14 @@ export function TowerPanel(p: TowerPanelProps) {
             <span class="ag-tab">{t.stats}</span>
             {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
           </div>
-          <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
+          <div class="ag-pn-acts">
+            {p.onMove && t.moveCost !== undefined && (
+              <button class="ag-btn ag-move" aria-label={`Move or swap this tower, from ${fmt(t.moveCost)} gold`} onClick={p.onMove}>
+                <span class="ag-sell-l">MOVE</span><Price v={t.moveCost} />
+              </button>
+            )}
+            <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
+          </div>
         </div>
         {p.details}
 

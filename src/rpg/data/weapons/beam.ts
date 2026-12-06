@@ -75,7 +75,7 @@ const mechanics: MechanicDef[] = [
     text: 'Pulses stun their target for {beam.staggerTime}.',
     stats: ['beam.staggerTime'] },
   { id: 'beam.overcharge', name: 'Overcharge',
-    text: 'When a pulse kills, {beam.overchargeShare} of the damage left over jumps to the nearest enemy.',
+    text: 'When a pulse kills, {beam.overchargeShare} of the damage left over jumps to the nearest enemy within range.',
     stats: ['beam.overchargeShare'] },
   { id: 'beam.focusedLaser', name: 'Focused Laser',
     text: 'A narrow white-hot beam: focus builds at {beam.focusRate} up to +{beam.focusMax}, but a new target always starts from zero.',
@@ -135,7 +135,7 @@ const primary: NodeDef[] = [
     requires: [{ node: 'p:beam/exposed' }], cost: [1], grants: ['beam.lockOn'],
     ranks: [{ text: 'Targets the enemy with the most health in range and stays on it until it dies or leaves range' }] },
   { id: 'p:beam/focused-laser', kind: 'keystone', name: 'Focused Laser', glyph: 'target', path: 'focus', col: 0.5, row: 6,
-    requires: [{ tree: 'p:beam', path: 'focus', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
+    requires: [{ tree: 'p:beam', path: 'focus', points: 7 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.focusedLaser'],
     ranks: [{
       text: 'Focus builds 50% faster and its cap rises by +150%. Damage x0.8; a new target always starts with no focus',
@@ -186,7 +186,7 @@ const primary: NodeDef[] = [
     ranks: [{ text: 'Every enemy the beam or its spill touches burns for 20% of the beam\'s damage per second for 2 s',
       mods: [{ stat: 'beam.burnShare', op: 'add', value: 20 }] }] },
   { id: 'p:beam/sweeping-laser', kind: 'keystone', name: 'Sweeping Laser', glyph: 'multi', path: 'sweep', col: 2.5, row: 6,
-    requires: [{ tree: 'p:beam', path: 'sweep', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
+    requires: [{ tree: 'p:beam', path: 'sweep', points: 7 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.sweepingLaser'],
     ranks: [{
       text: 'The beam fans out: 3 more enemies within 8 of the target take its full damage. Damage x0.75, focus cap halved',
@@ -233,10 +233,10 @@ const primary: NodeDef[] = [
     ranks: [{ text: 'Pulses stun their target for 0.3 s', mods: [{ stat: 'beam.staggerTime', op: 'add', value: 0.3 }] }] },
   { id: 'p:beam/overcharge', kind: 'mechanic', name: 'Overcharge', glyph: 'overload', path: 'pulse', col: 5, row: 5,
     requires: [{ node: 'p:beam/hard-light' }, { tree: 'p:beam', path: 'pulse', points: 6 }], cost: [3], grants: ['beam.overcharge'],
-    ranks: [{ text: 'When a pulse kills, 80% of the damage left over jumps to the nearest enemy',
+    ranks: [{ text: 'When a pulse kills, 80% of the damage left over jumps to the nearest enemy within range',
       mods: [{ stat: 'beam.overchargeShare', op: 'add', value: 80 }] }] },
   { id: 'p:beam/pulsed-laser', kind: 'keystone', name: 'Pulsed Laser', glyph: 'ammo', path: 'pulse', col: 4.5, row: 6,
-    requires: [{ tree: 'p:beam', path: 'pulse', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
+    requires: [{ tree: 'p:beam', path: 'pulse', points: 7 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.pulsedLaser'],
     ranks: [{
       text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x1.2, crit damage +0.5x; 1 hit a second instead of 10',
@@ -265,6 +265,7 @@ const secStats: StatDef[] = [
   { id: 'beam.overfocus', label: 'Damage at full Lock', unit: '%', base: 0, max: 100, conditional: true },
   { id: 'beam.markAmp', label: 'Lock mark', unit: '%', base: 0, max: 50, conditional: true },
   { id: 'beam.lockBurn', label: 'Lock burn', unit: '%', base: 0, max: 100, conditional: true },
+  { id: 'beam.lockBurnTime', label: 'Lock burn duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
 ];
 
 const secMechanics: MechanicDef[] = [
@@ -276,9 +277,9 @@ const secMechanics: MechanicDef[] = [
   { id: 'beam.lockMark', name: 'Lock Mark',
     text: 'At full Lock the target takes +{beam.markAmp} damage from every tower.', stats: ['beam.markAmp'] },
   { id: 'beam.lockHeat', name: 'Lock Heat',
-    text: 'At full Lock, hits set the target burning for {beam.lockBurn} of the hit\'s damage over 2 s.', stats: ['beam.lockBurn'] },
+    text: 'At full Lock, hits set the target burning for {beam.lockBurn} of the hit\'s damage over {beam.lockBurnTime}.', stats: ['beam.lockBurn', 'beam.lockBurnTime'] },
   { id: 'beam.singularity', name: 'Singularity Lens',
-    text: 'Lock strength {beam.lockPower}, but a new target always starts from an empty Lock.', stats: ['beam.lockPower'] },
+    text: 'Lock strength {beam.lockPower}, but a new target always starts from an empty Lock: a switch keeps nothing, and no other node gives the Lock back.', stats: ['beam.lockPower'] },
   { id: 'beam.splitFocus', name: 'Split Focus',
     text: 'Lock is held on up to {beam.lockTargets} enemies at once: coming back to one resumes its Lock.', stats: ['beam.lockTargets'] },
 ];
@@ -331,7 +332,7 @@ const secNodes: NodeDef[] = [
         { stat: 'beam.lockTime', op: 'add', value: 1 },
         { stat: 'beam.lockKeep', op: 'mul', value: 0 },
       ] }],
-    tradeoff: 'Slower to fill (+1 s) and nothing is kept on a switch: only for towers that stay on one enemy.' },
+    tradeoff: 'Slower to fill (+1 s), and a target switch keeps no Lock at all: Residual Lock keeps nothing and no other node gives the Lock back. Only for towers that stay on one enemy.' },
   { id: 's:beam/split-focus', kind: 'keystone', name: 'Split Focus', glyph: 'split', col: 3.5, row: 4,
     requires: [{ tree: S, path: 'persistence', points: 4 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.splitFocus'],
     ranks: [{ text: 'Lock is held on up to 3 enemies at once; coming back to one resumes its Lock. Lock strength x0.75',
@@ -371,16 +372,18 @@ export const WEAPON: WeaponDef = {
 
 /* ====================================================================================================== */
 /* Pairings with the Beam as PRIMARY. Each tree: hybrid nodes in row 0 (one per Beam path, and one that    */
-/* needs 6 points in p:beam and 5 in the secondary tree), two exclusive keystones side by side in row 2.  */
+/* needs 6 points in p:beam and 4 in the secondary tree), two exclusive keystones side by side in row 2,  */
+/* each needing level 20, 8 points in p:beam, 4 in the secondary tree and 3 in the pairing tree (the data */
+/* fix: a level 20 tower that took the gateway at level 8 can own one).                                  */
 /* Every pairing reads or changes the secondary tree's shared numbers (cannon.payload, gunner.windUp ...). */
 /* ====================================================================================================== */
 
 type BeamOther = 'gunner' | 'cannon' | 'missile' | 'railgun' | 'arc';
 const hyReqs = (other: BeamOther, path?: string): NodeDef['requires'] => path
   ? [{ tree: 'p:beam', path, points: 4 }, { tree: `s:${other}`, points: 3 }]
-  : [{ tree: 'p:beam', points: 6 }, { tree: `s:${other}`, points: 5 }];
+  : [{ tree: 'p:beam', points: 6 }, { tree: `s:${other}`, points: 4 }];
 const hkReqs = (other: BeamOther): NodeDef['requires'] =>
-  [LV_HYBRID, { tree: 'p:beam', points: 10 }, { tree: `s:${other}`, points: 6 }, { tree: `x:beam+${other}`, points: 4 }];
+  [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: `s:${other}`, points: 4 }, { tree: `x:beam+${other}`, points: 3 }];
 
 /* ---------- beam+cannon: Thermal Rupture (the owner's) ----------
  * A rupture is a Cannon mastery explosion: its damage is cannon.payload (x5 here: of the beam's damage per second,
@@ -408,8 +411,9 @@ const cannon: PairDef = {
     { id: 'beam+cannon.spreadPressure', label: 'Pressure passed on', unit: '%', base: 0, min: 0, max: 100, conditional: true },
     { id: 'beam+cannon.pulsePressure', label: 'Pressure per pulse', unit: '%', base: 0, min: 0, max: 100, conditional: true },
     { id: 'beam+cannon.residualPressure', label: 'Pressure kept', unit: '%', base: 0, min: 0, max: 90, conditional: true },
-    // CAP: a sixth rupture on the same enemy is the strongest (+150% at 25 per step).
+    // CAP: growth stops after beam+cannon.growthSteps steps: six steps of 25% make +150%.
     { id: 'beam+cannon.ruptureGrowth', label: 'Growth per rupture', unit: '%', base: 0, min: 0, max: 50, conditional: true },
+    { id: 'beam+cannon.growthSteps', label: 'Rupture growth steps', base: 6, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     { id: 'beam+cannon.rupture', name: 'Thermal Rupture',
@@ -420,8 +424,8 @@ const cannon: PairDef = {
     { id: 'beam+cannon.chargedPulses', name: 'Charged Pulses',
       text: 'Each pulse adds {beam+cannon.pulsePressure} pressure to its target at once.', stats: ['beam+cannon.pulsePressure'] },
     { id: 'beam+cannon.criticalPressure', name: 'Critical Pressure',
-      text: 'After a rupture the enemy keeps {beam+cannon.residualPressure} pressure, and each rupture on it is {beam+cannon.ruptureGrowth} stronger than the last, up to six times.',
-      stats: ['beam+cannon.residualPressure', 'beam+cannon.ruptureGrowth'] },
+      text: 'After a rupture the enemy keeps {beam+cannon.residualPressure} pressure, and each rupture on it is {beam+cannon.ruptureGrowth} stronger than the last, up to {beam+cannon.growthSteps} times.',
+      stats: ['beam+cannon.residualPressure', 'beam+cannon.ruptureGrowth', 'beam+cannon.growthSteps'] },
   ],
   nodes: [
     { id: 'x:beam+cannon/pressure-valves', kind: 'hybrid', name: 'Pressure Valves', glyph: 'cooldown', col: 0.5, row: 0,
@@ -559,27 +563,28 @@ const missile: PairDef = {
     { id: 'beam+missile.relayFocus', label: 'Focus passed by spark', unit: '%', base: 0, min: 0, max: 100, conditional: true },
     { id: 'beam+missile.shedRate', label: 'Seekers', unit: '/s', digits: 1, base: 0, min: 0, max: 4, conditional: true },
     { id: 'beam+missile.shedShare', label: 'Seeker damage', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+    { id: 'beam+missile.shedReach', label: 'Seeker reach (of range)', unit: 'x', digits: 1, base: 2, min: 0, conditional: true },
   ],
   mechanics: [
     // CAP: missile.seekReach is capped at 24, so range plus pursuit stays near 30 or below.
     { id: 'beam+missile.pursuit', name: 'Hunter Beam',
       text: 'The beam holds its target up to {missile.seekReach} beyond its own range, focus intact.', stats: ['missile.seekReach'] },
     { id: 'beam+missile.spark', name: 'Homing Spark',
-      text: 'When the beam\'s target dies, {beam+missile.sparkCount} homing spark(s) fly to the nearest enemies for {missile.carryDamage} of the beam\'s damage per second, focus included.',
-      stats: ['beam+missile.sparkCount', 'missile.carryDamage'] },
+      text: 'When the beam\'s target dies, {beam+missile.sparkCount} homing spark(s) fly to the nearest enemies within {missile.seekReach} for {missile.carryDamage} of the beam\'s damage per second, focus included.',
+      stats: ['beam+missile.sparkCount', 'missile.carryDamage', 'missile.seekReach'] },
     { id: 'beam+missile.relay', name: 'Focus Relay',
       text: 'The enemy a spark hits becomes the next target and starts with {beam+missile.relayFocus} of the focus.', stats: ['beam+missile.relayFocus'] },
     { id: 'beam+missile.seekers', name: 'Seeker Swarm',
-      text: 'While firing, the beam sheds {beam+missile.shedRate} homing seekers at other enemies in twice its range, each for {beam+missile.shedShare} of its damage per second.',
-      stats: ['beam+missile.shedRate', 'beam+missile.shedShare'] },
+      text: 'While firing, the beam sheds {beam+missile.shedRate} homing seekers at other enemies within {beam+missile.shedReach} its range, each for {beam+missile.shedShare} of its damage per second.',
+      stats: ['beam+missile.shedRate', 'beam+missile.shedShare', 'beam+missile.shedReach'] },
   ],
   nodes: [
     { id: 'x:beam+missile/homing-spark', kind: 'hybrid', name: 'Homing Spark', glyph: 'homing', col: 0.5, row: 0,
       requires: hyReqs('missile', 'focus'), cost: [2, 2],
       grants: ['beam+missile.spark'],
       ranks: [
-        { text: 'A kill sends a homing spark to the nearest enemy for 60% of the beam\'s damage per second, focus included' },
-        { text: 'A kill sends a homing spark to the nearest enemy for 100% of the beam\'s damage per second, focus included', mods: [{ stat: 'missile.carryDamage', op: 'add', value: 40 }] },
+        { text: 'A kill sends a homing spark to the nearest enemy within 8 for 60% of the beam\'s damage per second, focus included' },
+        { text: 'A kill sends a homing spark to the nearest enemy within 8 for 100% of the beam\'s damage per second, focus included', mods: [{ stat: 'missile.carryDamage', op: 'add', value: 40 }] },
       ] },
     { id: 'x:beam+missile/split-spark', kind: 'hybrid', name: 'Split Spark', glyph: 'split', col: 2, row: 0,
       requires: hyReqs('missile', 'sweep'), cost: [2],
@@ -598,13 +603,14 @@ const missile: PairDef = {
     { id: 'x:beam+missile/tireless-chase', kind: 'hybridKeystone', name: 'Tireless Chase', glyph: 'lock', col: 1.5, row: 2,
       requires: hkReqs('missile'), cost: [5],
       exclusive: 'x:beam+missile/keystone',
-      ranks: [{ text: 'Re-target reach (pursuit range) +8 and focus builds 30% faster. The beam never changes target before its prey dies; range x0.85',
+      // The hold until the prey dies is Hunter Beam's own (the gateway); this keystone adds reach and focus speed.
+      ranks: [{ text: 'Re-target reach (pursuit range) +8 and focus builds 30% faster. Range x0.85',
         mods: [
           { stat: 'missile.seekReach', op: 'add', value: 8 },
           { stat: 'beam.focusRate', op: 'pct', value: 30 },
           { stat: 'range', op: 'mul', value: 0.85 },
         ] }],
-      tradeoff: 'It picks new targets from a shorter range (x0.85) and will not let go of a prey to help elsewhere.' },
+      tradeoff: 'It picks new targets from a shorter range (x0.85).' },
     { id: 'x:beam+missile/seeker-swarm', kind: 'hybridKeystone', name: 'Seeker Swarm', glyph: 'homing', col: 3.5, row: 2,
       requires: hkReqs('missile'), cost: [5],
       exclusive: 'x:beam+missile/keystone', grants: ['beam+missile.seekers'],
@@ -710,13 +716,18 @@ const arc: PairDef = {
   role: 'Spreads a focused beam into the crowd around its target.',
   bullets: ['Arcs leap from the target to nearby enemies', 'Arcs can carry the focus', 'Full focus can discharge a big chain'],
   gateway: {
-    text: 'The beam\'s target arcs to 2 nearby enemies within 6, each taking 30% of the beam\'s damage',
-    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.jumpRange', op: 'add', value: -2 }],
-    grants: ['beam+arc.ion'],
+    // arc.charge (the data fix): every tick charges the target, so the Arc mastery's Charge path and Conduction work
+    // on the Beam. A tick is a tenth of the beam's Damage (which is per second) and comes 10 times a second, while a
+    // discharge is a share of the whole Damage: x0.1 charge (1 a tick) makes the target discharge every 10 s, worth
+    // 15% of the beam's damage, what a discharge is worth on a Gunner.
+    text: 'The beam\'s target arcs to 2 nearby enemies within 6, each taking 30% of the beam\'s damage. Every tick adds 1 charge to its enemy',
+    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.jumpRange', op: 'add', value: -2 }, { stat: 'arc.chargePerHit', op: 'mul', value: 0.1 }],
+    grants: ['beam+arc.ion', 'arc.charge'],
   },
   stats: [
     { id: 'beam+arc.carryFocus', label: 'Focus in arcs', unit: '%', base: 0, min: 0, max: 100, conditional: true },
     { id: 'beam+arc.pulseArc', label: 'Pulse arc damage', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+    { id: 'beam+arc.dischargeFocus', label: 'Focus left after a discharge', unit: '%', base: 50, min: 0, max: 100, conditional: true },
   ],
   mechanics: [
     { id: 'beam+arc.ion', name: 'Ion Channel',
@@ -727,8 +738,8 @@ const arc: PairDef = {
     { id: 'beam+arc.pulseArcs', name: 'Pulse Arcs',
       text: 'Each pulse also arcs down the chain for {beam+arc.pulseArc} of its damage.', stats: ['beam+arc.pulseArc'] },
     { id: 'beam+arc.discharge', name: 'Overload Discharge',
-      text: 'When focus fills, the target discharges {arc.jumps} jumps for {arc.discharge} of the beam\'s damage per second each; focus then falls to half.',
-      stats: ['arc.jumps', 'arc.discharge'] },
+      text: 'When focus fills, the target discharges {arc.jumps} jumps for {arc.discharge} of the beam\'s damage per second each, focus included; focus then falls to {beam+arc.dischargeFocus} of its cap.',
+      stats: ['arc.jumps', 'arc.discharge', 'beam+arc.dischargeFocus'] },
     { id: 'beam+arc.web', name: 'Ion Web',
       text: 'Every enemy the beam touches (spill and sweep included) starts its own arcs.', stats: [] },
   ],
@@ -756,7 +767,7 @@ const arc: PairDef = {
     { id: 'x:beam+arc/overload-discharge', kind: 'hybridKeystone', name: 'Overload Discharge', glyph: 'shock', col: 1.5, row: 2,
       requires: hkReqs('arc'), cost: [5],
       exclusive: 'x:beam+arc/keystone', grants: ['beam+arc.discharge'], revokes: ['beam+arc.ion'],
-      ranks: [{ text: 'When focus fills, the target discharges 6 jumps for 200% of the beam\'s damage per second each; focus falls to half. No more steady arcs',
+      ranks: [{ text: 'When focus fills, the target discharges 6 jumps for 200% of the beam\'s damage per second each, focus included; focus falls to half. No more steady arcs',
         mods: [
           { stat: 'arc.jumps', op: 'add', value: 4 },
           { stat: 'arc.discharge', op: 'add', value: 50 },

@@ -37,7 +37,8 @@ const HYBRID_KEY_LEVEL: Req = { level: RULES.hybridKeystoneLevel };
 
 const PRIMARY_STATS: StatDef[] = [
   { id: 'railgun.armorPen', label: 'Armour ignored', unit: '%', min: 0, max: 100 },
-  { id: 'railgun.pierce', label: 'Enemies pierced', integer: true, min: 1, conditional: true },
+  // The TOTAL number of enemies one slug hits (its target included). The lent railgun.passes counts EXTRA enemies.
+  { id: 'railgun.pierce', label: 'Enemies hit per shot', integer: true, min: 1, conditional: true },
   { id: 'railgun.falloff', label: 'Damage lost per enemy', unit: '%', lowerIsBetter: true, min: 0, max: 100, conditional: true },
   { id: 'railgun.lines', label: 'Parallel lines', integer: true, min: 1, conditional: true },
   { id: 'railgun.sideDamage', label: 'Side line damage', unit: '%', base: 60, conditional: true },
@@ -50,16 +51,21 @@ const PRIMARY_STATS: StatDef[] = [
   { id: 'railgun.splay', label: 'Side line splay', unit: '°', base: 0, conditional: true },
   { id: 'railgun.latticeBonus', label: 'Crossed-line bonus', unit: '%', base: 0, conditional: true },
   { id: 'railgun.momentum', label: 'Damage gained per enemy', unit: '%', base: 0, conditional: true },
+  { id: 'railgun.shredTime', label: 'Shatter duration', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
+  { id: 'railgun.shredStacks', label: 'Shatter stacks', base: 3, integer: true, min: 0, conditional: true },
+  // Range units (4 to a tile): half a tile between two parallel lines (Twin Rail, Multi-Rail).
+  { id: 'railgun.railGap', label: 'Gap between lines', digits: 1, base: 2, min: 0, conditional: true },
 ];
 
 /* ---------- the primary tree p:railgun (61 points in all) ---------- */
 
-const KEYSTONE_REQ = (path: string): Req[] => [{ tree: P, path, points: 8 }, KEY_LEVEL];
+// 7 points in the path + 5 for the keystone: a level 12 tower can own it (the data fix).
+const KEYSTONE_REQ = (path: string): Req[] => [{ tree: P, path, points: 7 }, KEY_LEVEL];
 
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Rail Coil', glyph: 'railgun', col: 2.5, row: 0, cost: [1],
-    ranks: [rk('Shots pierce up to 3 enemies in a line, losing 20% damage per enemy, and ignore 30% of armour')],
+    ranks: [rk('Shots hit up to 3 enemies in a line, losing 20% damage per enemy, and ignore 30% of armour')],
     grants: ['railgun.pierce'],
   },
 
@@ -132,7 +138,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/shatter`, kind: 'mechanic', name: 'Shatter', glyph: 'armor', path: 'mass', col: 3, row: 3,
     cost: [2], requires: [{ node: `${P}/tungsten-core` }], grants: ['railgun.shred'],
-    ranks: [rk('Each hit strips 10% of the enemy\'s armour for 4 s, up to 3 times', add('railgun.shred', 10))],
+    ranks: [rk('Each hit strips 10% of the enemy\'s armour for 4 s, up to 3 stacks', add('railgun.shred', 10))],
   },
   {
     id: `${P}/shock-stop`, kind: 'mechanic', name: 'Impact Stun', glyph: 'stagger', path: 'mass', col: 2, row: 4,
@@ -211,19 +217,22 @@ const SECONDARY_STATS: StatDef[] = [
   { id: 'railgun.exposed', label: 'Exit wound', unit: '%', base: 0, conditional: true },
   { id: 'railgun.spall', label: 'Spall damage', unit: '%', base: 0, conditional: true },
   { id: 'railgun.sunder', label: 'Armour sundered', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+  { id: 'railgun.exposedTime', label: 'Exit wound duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
+  { id: 'railgun.sunderTime', label: 'Armour sundered duration', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
+  { id: 'railgun.spallReach', label: 'Spall reach', digits: 1, base: 4, min: 0, conditional: true },
 ];
 
 const SECONDARY: NodeDef[] = [
   {
     id: `${S}/gateway`, kind: 'gateway', name: 'Railgun Mastery', glyph: 'gateway', col: 2.5, row: 0, cost: [2],
     requires: [{ level: RULES.gateway.level }], grants: ['railgun.passThrough', 'railgun.breach'],
-    ranks: [rk('Attacks pierce 1 enemy and keep going (losing 30% damage) and ignore 20% of armour')],
+    ranks: [rk('Attacks pierce their target and hit 1 more enemy behind it (losing 30% damage) and ignore 20% of armour')],
   },
   // Penetration: more enemies passed, less lost on the way.
   {
     id: `${S}/hardened-tips`, kind: 'attribute', name: 'Hardened Tips', glyph: 'pierce', path: 'through', col: 1, row: 1,
     cost: [1, 1, 1], requires: [{ node: `${S}/gateway` }],
-    ranks: steps(3, 5, (v) => `Attacks lose ${v}% less damage per enemy passed`, (v) => [add('railgun.passLoss', -v)]),
+    ranks: steps(3, 5, (v) => `Attacks lose ${v}% less damage per enemy pierced`, (v) => [add('railgun.passLoss', -v)]),
   },
   {
     id: `${S}/deep-penetration`, kind: 'mechanic', name: 'Deep Penetration', glyph: 'pierce', path: 'through', col: 0.5, row: 2,
@@ -255,7 +264,7 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/spall`, kind: 'mechanic', name: 'Spall', glyph: 'split', path: 'breach', col: 4.5, row: 2,
     cost: [1], requires: [{ node: `${S}/penetrator-core` }], grants: ['railgun.spall'],
-    ranks: [rk('An attack that pierces an enemy throws fragments at 1 enemy beside it for 30% damage', add('railgun.spall', 30))],
+    ranks: [rk('An attack that pierces an enemy throws fragments at the nearest enemy within 4 of it for 30% damage', add('railgun.spall', 30))],
   },
   // Keystones: specialise the lent mechanic. One of the two.
   {
@@ -285,18 +294,18 @@ export const WEAPON: WeaponDef = {
   base: { damage: 160, rate: 2.5, range: 16, crit: 5, critMult: 2, 'railgun.armorPen': 30, 'railgun.pierce': 3, 'railgun.falloff': 20, 'railgun.lines': 1 },
   stats: PRIMARY_STATS,
   mechanics: [
-    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Each shot pierces up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% damage per enemy pierced, and ignores {railgun.armorPen}% of armour.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.armorPen'] },
+    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Shots hit up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% damage per enemy pierced, and ignore {railgun.armorPen}% of armour.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.armorPen'] },
     { id: 'railgun.lineAim', name: 'Lead Solution', text: 'Each shot is aimed along the line that crosses the most enemies in range.', stats: [] },
     { id: 'railgun.wake', name: 'Sonic Wake', text: 'Enemies a shot pierces are slowed by {railgun.wakeSlow}% for {railgun.wakeTime} s.', stats: ['railgun.wakeSlow', 'railgun.wakeTime'] },
     { id: 'railgun.knockback', name: 'Momentum Transfer', text: 'Enemies a shot pierces are pushed back {railgun.knockback}.', stats: ['railgun.knockback'] },
-    { id: 'railgun.shred', name: 'Shatter', text: 'Each hit strips {railgun.shred}% of the enemy\'s armour for 4 s, up to 3 times.', stats: ['railgun.shred'] },
+    { id: 'railgun.shred', name: 'Shatter', text: 'Each hit strips {railgun.shred}% of the enemy\'s armour for {railgun.shredTime}, up to {railgun.shredStacks} stacks.', stats: ['railgun.shred', 'railgun.shredTime', 'railgun.shredStacks'] },
     { id: 'railgun.stagger', name: 'Impact Stun', text: 'The first enemy each shot hits is stunned for {railgun.stagger} s.', stats: ['railgun.stagger'] },
-    { id: 'railgun.twin', name: 'Twin Rail', text: 'Every {railgun.twinEvery}th shot, one more line fires beside the first, dealing {railgun.sideDamage}% damage.', stats: ['railgun.twinEvery', 'railgun.sideDamage'] },
+    { id: 'railgun.twin', name: 'Twin Rail', text: 'Every {railgun.twinEvery}th shot, one more line fires beside the first, {railgun.railGap} from it, dealing {railgun.sideDamage}% damage.', stats: ['railgun.twinEvery', 'railgun.sideDamage', 'railgun.railGap'] },
     { id: 'railgun.splay', name: 'Wide Gauge', text: 'Side lines splay outward by {railgun.splay}°, so they cover a band that widens with distance.', stats: ['railgun.splay'] },
     { id: 'railgun.lattice', name: 'Lattice Lines', text: 'An enemy hit by two or more lines of the same shot takes {railgun.latticeBonus}% more damage from each.', stats: ['railgun.latticeBonus'] },
     { id: 'railgun.hypervelocity', name: 'Hypervelocity', text: 'Shots arrive instantly and lose no damage along the line: up to {railgun.pierce} enemies take the full hit.', stats: ['railgun.pierce'] },
     { id: 'railgun.massDriver', name: 'Mass Driver', text: 'One enormous slug that ignores all armour and gains {railgun.momentum}% damage for each enemy it passes.', stats: ['railgun.momentum', 'railgun.pierce'] },
-    { id: 'railgun.multiRail', name: 'Multi-Rail', text: 'Every shot fires {railgun.lines} parallel lines; side lines deal {railgun.sideDamage}% of the main line\'s damage.', stats: ['railgun.lines', 'railgun.sideDamage'] },
+    { id: 'railgun.multiRail', name: 'Multi-Rail', text: 'Every shot fires {railgun.lines} parallel lines, {railgun.railGap} apart; side lines deal {railgun.sideDamage}% of the main line\'s damage.', stats: ['railgun.lines', 'railgun.sideDamage', 'railgun.railGap'] },
   ],
   primary: PRIMARY,
   secondary: {
@@ -307,10 +316,10 @@ export const WEAPON: WeaponDef = {
       { id: 'railgun.passThrough', name: 'Piercing', text: 'Attacks pierce up to {railgun.passes} more enemies, losing {railgun.passLoss}% damage per enemy pierced.', stats: ['railgun.passes', 'railgun.passLoss'] },
       { id: 'railgun.breach', name: 'Breach', text: 'Attacks ignore {railgun.armorIgnore}% of armour.', stats: ['railgun.armorIgnore'] },
       { id: 'railgun.alignShots', name: 'Line Up', text: 'The tower picks the target with the most enemies lined up behind it.', stats: [] },
-      { id: 'railgun.exitWound', name: 'Exit Wound', text: 'Enemies an attack pierces take {railgun.exposed}% more damage from this tower for 2 s.', stats: ['railgun.exposed'] },
-      { id: 'railgun.spall', name: 'Spall', text: 'An attack that pierces an enemy throws fragments at 1 enemy beside it for {railgun.spall}% damage.', stats: ['railgun.spall'] },
+      { id: 'railgun.exitWound', name: 'Exit Wound', text: 'Enemies an attack pierces take {railgun.exposed}% more damage from this tower for {railgun.exposedTime}.', stats: ['railgun.exposed', 'railgun.exposedTime'] },
+      { id: 'railgun.spall', name: 'Spall', text: 'An attack that pierces an enemy throws fragments at the nearest enemy within {railgun.spallReach} of it for {railgun.spall}% damage.', stats: ['railgun.spall', 'railgun.spallReach'] },
       { id: 'railgun.lancing', name: 'Lancing Line', text: 'Attacks pierce up to {railgun.passes} more enemies with no loss of damage.', stats: ['railgun.passes'] },
-      { id: 'railgun.sunder', name: 'Armour Breaker', text: 'Attacks ignore all armour; enemies they pierce lose {railgun.sunder}% armour for 4 s, against every tower.', stats: ['railgun.sunder'] },
+      { id: 'railgun.sunder', name: 'Armour Breaker', text: 'Attacks ignore all armour; enemies they pierce lose {railgun.sunder}% armour for {railgun.sunderTime}, against every tower.', stats: ['railgun.sunder', 'railgun.sunderTime'] },
     ],
     nodes: SECONDARY,
   },
@@ -318,15 +327,17 @@ export const WEAPON: WeaponDef = {
 
 /* ---------- pairings: the Railgun as PRIMARY ---------- */
 
-// Every pairing tree has the game's shape: three hybrid nodes in row 0 (12 points), one per Railgun path, each
+// Every pairing tree has the game's shape: three hybrid nodes in row 0 (13 points), one per Railgun path, each
 // needing 4 points in that path and 3 in the secondary tree; three exclusive keystones side by side in row 2, each
-// needing level 20, 10 points in p:railgun, 6 in the secondary tree and 4 in the pairing tree.
+// needing level 20, 8 points in p:railgun, 4 in the secondary tree and 3 in the pairing tree. The data fix: a level
+// 20 tower that took the gateway at level 8 owns a keystone at once, which needs one hybrid node whose first rank
+// costs 3 (8 + 4 + 3 + 5 = 20): the single-rank node of each pairing costs 3 (it cost 2).
 // Every pairing builds on its secondary tree's shared numbers (arc.jumps, missile.redirects, gunner.windUp,
 // cannon.payload, beam.lockTime ...): points spent in s:<other> always make the pairing stronger.
 type Other = Exclude<WeaponId, 'railgun'>;
 const pairReqs = (other: Other, path: string): Req[] => [{ tree: P, path, points: 4 }, { tree: `s:${other}`, points: 3 }];
 const hkReqs = (other: Other): Req[] =>
-  [HYBRID_KEY_LEVEL, { tree: P, points: 10 }, { tree: `s:${other}`, points: 6 }, { tree: `x:railgun+${other}`, points: 4 }];
+  [HYBRID_KEY_LEVEL, { tree: P, points: 8 }, { tree: `s:${other}`, points: 4 }, { tree: `x:railgun+${other}`, points: 3 }];
 
 /* railgun+arc: Conductive Spine (the owner's name and effect).
  * The spine is Arc lightning: its share is the Arc mastery's jump damage (arc.jumpShare, set to 25% by the gateway
@@ -362,7 +373,7 @@ const ARC: PairDef = {
   nodes: [
     {
       id: 'x:railgun+arc/closed-circuit', kind: 'hybrid', name: 'Closed Circuit', glyph: 'charge', col: 0.5, row: 0,
-      cost: [2], requires: pairReqs('arc', 'velocity'), grants: ['railgun+arc.circuit'],
+      cost: [3], requires: pairReqs('arc', 'velocity'), grants: ['railgun+arc.circuit'],
       ranks: [rk('The spine deals 8% more for each enemy in it', add('railgun+arc.linkBonus', 8))],
     },
     {
@@ -388,9 +399,9 @@ const ARC: PairDef = {
     {
       id: 'x:railgun+arc/return-stroke', kind: 'hybridKeystone', name: 'Return Stroke', glyph: 'overload', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('arc'), exclusive: 'x:railgun+arc/keystone', grants: ['railgun+arc.returnStroke'],
-      ranks: [rk('The lightning runs the spine out and back: each linked enemy takes the spine damage twice. Shots pierce 1 enemy fewer',
+      ranks: [rk('The lightning runs the spine out and back: each linked enemy takes the spine damage twice. Shots hit 1 enemy fewer',
         add('railgun+arc.strokes', 1), add('railgun.pierce', -1))],
-      tradeoff: 'Each shot pierces 1 enemy fewer.',
+      tradeoff: 'Each shot hits 1 enemy fewer.',
     },
     {
       id: 'x:railgun+arc/ground-fault', kind: 'hybridKeystone', name: 'Ground Fault', glyph: 'blast', col: 4.5, row: 2,
@@ -418,12 +429,15 @@ const MISSILE: PairDef = {
     text: 'After piercing an enemy, the slug turns once toward the nearest enemy it has not hit, within 8',
     grants: ['railgun+missile.seek'],
   },
-  stats: [],
+  stats: [
+    { id: 'railgun+missile.killPierce', label: 'Enemies added by a kill', base: 1, integer: true, min: 0, conditional: true },
+  ],
   mechanics: [
     { id: 'railgun+missile.seek', name: 'Seeking Slug', text: 'After piercing an enemy, the slug turns toward the nearest enemy it has not hit within {missile.seekReach}, up to {missile.redirects} times.', stats: ['missile.redirects', 'missile.seekReach'] },
-    { id: 'railgun+missile.picking', name: 'Target Picking', text: 'Turns go to the enemy with the most health in reach, and the slug deals +{missile.redirectBonus} damage after each turn.', stats: ['missile.redirectBonus'] },
-    { id: 'railgun+missile.hunt', name: 'Hunting Slug', text: 'The slug turns after every enemy it pierces, up to {missile.redirects} times.', stats: ['missile.redirects', 'railgun.pierce'] },
-    { id: 'railgun+missile.killChain', name: 'Kill Chain', text: 'When the slug kills, it pierces 1 more enemy and gets back the damage it lost on the way.', stats: [] },
+    { id: 'railgun+missile.picking', name: 'Target Picking', text: 'Turns go to the enemy with the most health in reach, and the slug deals +{missile.redirectBonus} damage after it has turned.', stats: ['missile.redirectBonus'] },
+    // Hunting Slug adds no rule of its own: it is Seeking Slug with ten more turns (its mods), said plainly.
+    { id: 'railgun+missile.hunt', name: 'Hunting Slug', text: 'Seeking Slug with many more turns: the slug turns after each enemy it pierces, up to {missile.redirects} times in all.', stats: ['missile.redirects', 'railgun.pierce'] },
+    { id: 'railgun+missile.killChain', name: 'Kill Chain', text: 'When the slug kills, it hits {railgun+missile.killPierce} more enemy and gets back the damage it lost on the way.', stats: ['railgun+missile.killPierce'] },
     { id: 'railgun+missile.returnRun', name: 'Return Run', text: 'At the end of its flight the slug turns around once and flies its whole path back, hitting everything on it again.', stats: [] },
   ],
   nodes: [
@@ -437,8 +451,8 @@ const MISSILE: PairDef = {
     },
     {
       id: 'x:railgun+missile/target-picking', kind: 'hybrid', name: 'Target Picking', glyph: 'target', col: 2.5, row: 0,
-      cost: [2], requires: pairReqs('missile', 'mass'), grants: ['railgun+missile.picking', 'missile.secondWind'],
-      ranks: [rk('Turns go to the enemy with the most health in reach; the slug deals +15% damage after each turn', add('missile.redirectBonus', 15))],
+      cost: [3], requires: pairReqs('missile', 'mass'), grants: ['railgun+missile.picking', 'missile.secondWind'],
+      ranks: [rk('Turns go to the enemy with the most health in reach; the slug deals +15% damage after it has turned', add('missile.redirectBonus', 15))],
     },
     {
       id: 'x:railgun+missile/wide-seeker', kind: 'hybrid', name: 'Wide Seeker', glyph: 'homing', col: 4.5, row: 0,
@@ -448,16 +462,16 @@ const MISSILE: PairDef = {
     {
       id: 'x:railgun+missile/hunting-slug', kind: 'hybridKeystone', name: 'Hunting Slug', glyph: 'homing', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('missile'), exclusive: 'x:railgun+missile/keystone', grants: ['railgun+missile.hunt'],
-      ranks: [rk('The slug turns after every enemy it pierces: re-targets +10. Damage -15%',
+      ranks: [rk('Re-targets +10: the slug can turn after each enemy it pierces, up to that many more times. Damage -15%',
         add('missile.redirects', 10), pct('damage', -15))],
       tradeoff: 'Damage -15%, also on the first enemy.',
     },
     {
       id: 'x:railgun+missile/kill-chain', kind: 'hybridKeystone', name: 'Kill Chain', glyph: 'chain', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('missile'), exclusive: 'x:railgun+missile/keystone', grants: ['railgun+missile.killChain'],
-      ranks: [rk('When the slug kills, it pierces 1 more enemy and gets back the damage it lost on the way. Shots start with 1 pierce fewer',
+      ranks: [rk('When the slug kills, it hits 1 more enemy and gets back the damage it lost on the way. Shots hit 1 enemy fewer',
         add('railgun.pierce', -1))],
-      tradeoff: 'One pierce fewer until the slug kills.',
+      tradeoff: 'One enemy fewer per shot until the slug kills.',
     },
     {
       id: 'x:railgun+missile/return-run', kind: 'hybridKeystone', name: 'Return Run', glyph: 'reload', col: 4.5, row: 2,
@@ -479,7 +493,7 @@ const MISSILE: PairDef = {
 const GUNNER: PairDef = {
   id: 'railgun+gunner', primary: 'railgun', secondary: 'gunner',
   name: 'Rail Burst',
-  text: 'The rails cycle like a rapid-fire gun: every shot becomes a quick burst of lighter slugs down the same line.',
+  text: 'The rails cycle like a rapid-fire gun: every shot becomes a burst of lighter slugs down the same line.',
   role: 'Steady line pressure: many light piercing hits instead of one heavy one.',
   bullets: ['Each shot is a burst of 3 slugs', 'Every slug counts for the hit counter', 'Lighter slugs: armour matters more'],
   gateway: {
@@ -490,13 +504,14 @@ const GUNNER: PairDef = {
   stats: [
     { id: 'railgun+gunner.burst', label: 'Slugs per burst', base: 3, integer: true, min: 1 },
     { id: 'railgun+gunner.trackBonus', label: 'Same-track bonus', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'railgun+gunner.stitchBand', label: 'Stitch band width', digits: 1, base: 4, min: 0, conditional: true },
   ],
   mechanics: [
-    { id: 'railgun+gunner.burst', name: 'Rail Burst', text: 'Each shot is a quick burst of {railgun+gunner.burst} lighter slugs down the same line; every slug counts as a hit for the Gunner mastery (every {gunner.nth} hits).', stats: ['railgun+gunner.burst', 'gunner.nth'] },
+    { id: 'railgun+gunner.burst', name: 'Rail Burst', text: 'Each shot is a burst of {railgun+gunner.burst} lighter slugs down the same line; every slug counts as a hit for the Gunner mastery (every {gunner.nth} hits).', stats: ['railgun+gunner.burst', 'gunner.nth'] },
     { id: 'railgun+gunner.sameTrack', name: 'Same Track', text: 'Each slug of a burst that follows another through the same enemy deals {railgun+gunner.trackBonus} more than the one before.', stats: ['railgun+gunner.trackBonus'] },
-    { id: 'railgun+gunner.tracer', name: 'Tracer Slug', text: 'Every {gunner.nth}th slug pierces every enemy on its line and loses no damage.', stats: ['gunner.nth'] },
-    { id: 'railgun+gunner.stitch', name: 'Stitch Line', text: 'The slugs of a burst step sideways, so one burst covers a band 4 wide.', stats: [] },
-    { id: 'railgun+gunner.drumfire', name: 'Drumfire', text: 'Every {gunner.nth} slugs, the next burst fires as one slug with the whole burst\'s damage, twice the pierces and no damage loss.', stats: ['gunner.nth'] },
+    { id: 'railgun+gunner.tracer', name: 'Tracer Slug', text: 'Every {gunner.nth}th slug (its own count, at the hit counter\'s number) pierces every enemy on its line and loses no damage.', stats: ['gunner.nth'] },
+    { id: 'railgun+gunner.stitch', name: 'Stitch Line', text: 'The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide.', stats: ['railgun+gunner.stitchBand'] },
+    { id: 'railgun+gunner.drumfire', name: 'Drumfire', text: 'Every {gunner.nth} slugs (its own count, at the hit counter\'s number), the next burst fires as one slug with the whole burst\'s damage, hitting twice as many enemies with no damage loss.', stats: ['gunner.nth'] },
   ],
   nodes: [
     {
@@ -517,17 +532,17 @@ const GUNNER: PairDef = {
     },
     {
       id: 'x:railgun+gunner/tracer-slug', kind: 'hybrid', name: 'Tracer Slug', glyph: 'pierce', col: 4.5, row: 0,
-      cost: [2], requires: pairReqs('gunner', 'multi'), grants: ['railgun+gunner.tracer'],
-      ranks: [rk('Every 8th slug (the hit counter) pierces every enemy on its line and loses no damage')],
+      cost: [3], requires: pairReqs('gunner', 'multi'), grants: ['railgun+gunner.tracer'],
+      ranks: [rk('Every 8th slug (its own count, at the hit counter\'s number) pierces every enemy on its line and loses no damage')],
     },
     {
       id: 'x:railgun+gunner/rail-gatling', kind: 'hybridKeystone', name: 'Rail Gatling', glyph: 'spin', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('gunner'), exclusive: 'x:railgun+gunner/keystone', grants: ['gunner.windUp'],
       // Cap note: with every fire-rate node, Hypervelocity and the burst the sheet reads about 19/s; full wind-up
       // takes it to about 34/s, under the 40/s ceiling.
-      ranks: [rk('Wind-up: while firing without a pause, fire rate climbs over 4 s to +80%. Shots pierce 1 enemy fewer',
+      ranks: [rk('Wind-up: while firing without a pause, fire rate climbs over 4 s to +80%. Shots hit 1 enemy fewer',
         add('gunner.windUp', 55), add('railgun.pierce', -1))],
-      tradeoff: 'One pierce fewer; the bonus needs 4 s of firing and is lost after a pause.',
+      tradeoff: 'One enemy fewer per shot; the bonus needs 4 s of firing and is lost after a pause.',
     },
     {
       id: 'x:railgun+gunner/stitch-line', kind: 'hybridKeystone', name: 'Stitch Line', glyph: 'split', col: 2.5, row: 2,
@@ -538,7 +553,7 @@ const GUNNER: PairDef = {
     {
       id: 'x:railgun+gunner/drumfire', kind: 'hybridKeystone', name: 'Drumfire', glyph: 'overload', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('gunner'), exclusive: 'x:railgun+gunner/keystone', grants: ['railgun+gunner.drumfire'],
-      ranks: [rk('Every 8 slugs (the hit counter), the next burst fires as one slug with the whole burst\'s damage, twice the pierces and no damage loss. Fire rate -15%', pct('rate', -15))],
+      ranks: [rk('Every 8 slugs (its own count, at the hit counter\'s number), the next burst fires as one slug with the whole burst\'s damage, hitting twice as many enemies with no damage loss. Fire rate -15%', pct('rate', -15))],
       tradeoff: 'Fire rate -15%.',
     },
   ],
@@ -573,7 +588,7 @@ const CANNON: PairDef = {
   nodes: [
     {
       id: 'x:railgun+cannon/sympathetic', kind: 'hybrid', name: 'Sympathetic Charge', glyph: 'chain', col: 0.5, row: 0,
-      cost: [2], requires: pairReqs('cannon', 'velocity'), grants: ['cannon.chainReaction'],
+      cost: [3], requires: pairReqs('cannon', 'velocity'), grants: ['cannon.chainReaction'],
       ranks: [rk('An enemy killed by an explosion explodes in turn, 1 link in a row', add('cannon.chainLinks', 1))],
     },
     {
@@ -634,11 +649,15 @@ const BEAM: PairDef = {
     { id: 'railgun+beam.lockDamage', label: 'Damage taken at full Lock', unit: '%', base: 30, min: 0, conditional: true },
     { id: 'railgun+beam.lockFade', label: 'Lock fades after', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
     { id: 'railgun+beam.holdDamage', label: 'Held line damage', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'railgun+beam.lockPerPierce', label: 'Lock per pierce', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
+    { id: 'railgun+beam.refractLock', label: 'Refraction Lock', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
+    { id: 'railgun+beam.refractReach', label: 'Refraction reach', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'railgun+beam.holdTime', label: 'Held line duration', unit: 's', digits: 1, base: 0.6, min: 0, conditional: true },
   ],
   mechanics: [
-    { id: 'railgun+beam.focus', name: 'Focal Line', text: 'Each enemy a shot pierces gains 1 s of Lock; at {beam.lockTime} it is fully Locked and takes +{railgun+beam.lockDamage} damage from this tower, scaled by Lock strength ({beam.lockPower}). Lock fades {railgun+beam.lockFade} after the last pierce.', stats: ['railgun+beam.lockDamage', 'railgun+beam.lockFade', 'beam.lockTime', 'beam.lockPower'] },
-    { id: 'railgun+beam.refraction', name: 'Refraction', text: 'A shot that pierces a fully Locked enemy also gives 1 s of Lock to every enemy within 2 of the line.', stats: [] },
-    { id: 'railgun+beam.held', name: 'Held Line', text: 'After each shot the rails hold a beam on the same line for 0.6 s, dealing {railgun+beam.holdDamage} of the shot\'s damage per second to everything on it and adding Lock (full at {beam.lockTime}).', stats: ['railgun+beam.holdDamage', 'beam.lockTime'] },
+    { id: 'railgun+beam.focus', name: 'Focal Line', text: 'Each enemy a shot pierces gains {railgun+beam.lockPerPierce} of Lock; at {beam.lockTime} it is fully Locked and takes +{railgun+beam.lockDamage} damage from this tower, scaled by Lock strength ({beam.lockPower}). Lock fades {railgun+beam.lockFade} after the last pierce.', stats: ['railgun+beam.lockPerPierce', 'railgun+beam.lockDamage', 'railgun+beam.lockFade', 'beam.lockTime', 'beam.lockPower'] },
+    { id: 'railgun+beam.refraction', name: 'Refraction', text: 'A shot that pierces a fully Locked enemy also gives {railgun+beam.refractLock} of Lock to every enemy within {railgun+beam.refractReach} of the line.', stats: ['railgun+beam.refractLock', 'railgun+beam.refractReach'] },
+    { id: 'railgun+beam.held', name: 'Held Line', text: 'After each shot the rails hold a beam on the same line for {railgun+beam.holdTime}, dealing {railgun+beam.holdDamage} of the shot\'s damage per second to everything on it and adding Lock (full at {beam.lockTime}).', stats: ['railgun+beam.holdDamage', 'railgun+beam.holdTime', 'beam.lockTime'] },
     { id: 'railgun+beam.burnThrough', name: 'Burn-Through', text: 'An enemy at full Lock ({beam.lockTime} of pierces) no longer slows the shot: it costs no pierce and no damage, and its armour is ignored.', stats: ['beam.lockTime'] },
     { id: 'railgun+beam.focalPoint', name: 'Focal Point', text: 'Every shot is aimed through the same lead enemy until it dies.', stats: [] },
   ],
@@ -658,7 +677,7 @@ const BEAM: PairDef = {
     },
     {
       id: 'x:railgun+beam/refraction', kind: 'hybrid', name: 'Refraction', glyph: 'split', col: 4.5, row: 0,
-      cost: [2], requires: pairReqs('beam', 'multi'), grants: ['railgun+beam.refraction'],
+      cost: [3], requires: pairReqs('beam', 'multi'), grants: ['railgun+beam.refraction'],
       ranks: [rk('A shot that pierces a fully Locked enemy also gives 1 s of Lock to every enemy within 2 of the line')],
     },
     {

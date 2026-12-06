@@ -97,9 +97,9 @@ async function phone(which) {
   // top bar and bottom panel stand-ins
   ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, BOARD_Y);
   ctx.fillRect(0, BOARD_Y + 15 * T, W, H - BOARD_Y - 15 * T);
-  ctx.fillStyle = '#e8eef6'; ctx.font = `600 ${15 * DPR}px sans-serif`;
+  ctx.fillStyle = "#e8eef6"; ctx.font = `600 ${12.5 * DPR}px sans-serif`;
   ctx.fillText(which === 'new' ? 'World art for the new game: board 156 px/tile, units and boss 234 px/tile' : 'Old 78 px world art (board, units, boss), same scene', 10 * DPR, 30 * DPR);
-  ctx.font = `${12 * DPR}px sans-serif`; ctx.fillStyle = '#9fb0c4';
+  ctx.font = `${10.5 * DPR}px sans-serif`; ctx.fillStyle = "#9fb0c4";
   ctx.fillText(`iPhone 390 x 844 CSS px at DPR 3 (1170 x 2532), tile ${T} px. Gunner towers: 312 px/tile.`, 10 * DPR, 54 * DPR);
   if (which === 'new') ctx.fillText(`Drawn at k = ${(T / A.board.ppt).toFixed(2)} (board) and ${(T / A.boss.ppt).toFixed(2)} (units, boss): always downward.`, 10 * DPR, 74 * DPR);
   else ctx.fillText('Drawn at k = 1.50: enlarged, so everything is soft.', 10 * DPR, 74 * DPR);

@@ -411,15 +411,22 @@ export function walker(phase = 0) {
   // cab: a chamfered red shell, raked front, panel seams; canopy; side vents
   hull.add(R.slab([[-0.2, 0.0], [0.17, 0.0], [0.26, 0.06], [0.2, 0.15], [-0.14, 0.17], [-0.21, 0.1]], 0.24, P.redP, 0.022).translateY(0.03));
   hull.add(R.slab([[-0.19, 0.12], [0.15, 0.12], [0.19, 0.155], [-0.13, 0.205], [-0.2, 0.17]], 0.18, P.red, 0.016).translateY(0.0));
-  hull.add(R.cbox(0.15, 0.05, 0.14, P.glass, { c: 0.02, taper: 0.25 }, 0, 0.17, 0.05)); // canopy
-  hull.add(R.cbox(0.152, 0.008, 0.02, P.frame, { c: 0.003 }, 0, 0.19, 0.06));
-  hull.add(K.at(strip(0.14, 0.01), 0, 0.12, 0.236).rotateX(-0.6));
+  // canopy: a raked dark windscreen on the front slope (a flat dark top read as a hole from above)
+  const ws = R.cbox(0.15, 0.012, 0.09, P.glass, { c: 0.012 }, 0, 0, 0); ws.position.set(0, 0.168, 0.15); ws.rotation.x = 0.62; hull.add(ws);
+  hull.add(K.at(strip(0.12, 0.006, { frame: 0.002 }), 0, 0.17, 0.205).rotateX(-0.95));
+  // roof: an armour plate with a lit spine, bolts and a sensor mast
+  hull.add(R.cbox(0.13, 0.02, 0.17, P.redD, { c: 0.01, taper: 0.15 }, 0, 0.195, -0.02));
+  hull.add(K.at(strip(0.12, 0.008, { vertical: true }), 0, 0.216, -0.02).rotateX(-Math.PI / 2));
+  for (const sx of [-1, 1]) for (const z of [-0.08, 0.04]) hull.add(K.at(R.bolt(0.006), sx * 0.05, 0.215, z).rotateX(-Math.PI / 2));
+  hull.add(K.rod([0.08, 0.2, -0.06], [0.09, 0.32, -0.08], 0.005, P.steelL, 6));
+  { const ml = K.at(K.sphere(0.01, lit(3.2), 0, 0, 0, 10), 0.09, 0.325, -0.08); ml.userData.noShadow = true; hull.add(ml); }
+    hull.add(K.at(strip(0.14, 0.01), 0, 0.12, 0.236).rotateX(-0.6));
   for (const s of [-1, 1]) {
     hull.add(K.at(R.vents(0.1, 0.05, 3), s * 0.122, 0.12, -0.04).rotateY(s * Math.PI / 2));
     hull.add(K.at(lens(0.012), s * 0.07, 0.07, 0.25));
   }
   // missile pod on the back: a box with a 2 x 3 grid of red-tipped tubes facing forward and up
-  const pod = K.group(); pod.position.set(0, 0.2, -0.12); pod.rotation.x = -0.35; hull.add(pod);
+  const pod = K.group(); pod.position.set(-0.075, 0.2, -0.13); pod.rotation.x = -0.3; hull.add(pod);
   pod.add(R.cbox(0.16, 0.08, 0.1, P.frame, { c: 0.014 }, 0, 0, 0));
   pod.add(R.cbox(0.164, 0.02, 0.104, P.red, { c: 0.006 }, 0, 0.06, 0));
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
@@ -511,18 +518,18 @@ export function harvester(phase = 0) {
       hip.rotation.y = s * (k - 1) * -0.45 + sw * 0.28 * s * -1;
       hip.add(K.at(K.sphere(0.05, P.steel, 0, 0, 0, 16), 0, 0, 0));
       hip.add(K.at(R.zRing(0.056, 0.03, -0.015, P.frame, 0, 0, 16), 0, 0, 0).rotateY(Math.PI / 2));
-      const up = [s * 0.4, 0.24 + lift * 0.08, 0], kn = [s * 0.7, -bodyY + 0.03 + lift * 0.07, 0];
+      const up = [s * 0.4, 0.17 + lift * 0.08, 0], kn = [s * 0.7, -bodyY + 0.03 + lift * 0.07, 0];
       // upper leg: red armoured beam with a light strip and a hydraulic ram under it
-      hip.add(beam([0, 0, 0], [s * 0.2, 0.18 + lift * 0.04, 0], 0.08, 0.07, P.red, 0.018));
-      hip.add(beam([s * 0.2, 0.18 + lift * 0.04, 0], up, 0.07, 0.06, P.red, 0.016));
-      hip.add(K.rod([s * 0.06, -0.03, 0], [s * 0.3, 0.14 + lift * 0.05, 0], 0.012, P.steelL, 8));
+      hip.add(beam([0, 0, 0], [s * 0.2, 0.14 + lift * 0.04, 0], 0.09, 0.08, P.red, 0.02));
+      hip.add(beam([s * 0.2, 0.14 + lift * 0.04, 0], up, 0.08, 0.07, P.red, 0.018));
+      hip.add(K.rod([s * 0.06, -0.04, 0], [s * 0.3, 0.1 + lift * 0.05, 0], 0.014, P.steelL, 8));
       hip.add(K.at(K.sphere(0.046, P.steel, 0, 0, 0, 14), ...up));
       hip.add(K.at(K.sphere(0.012, lit(3), 0, 0, 0, 10), up[0], up[1] + 0.045, up[2]));
       // lower leg: a dark tapered strut with an armour plate and a steel spike foot
       const mid = [s * 0.6, 0.06 + lift * 0.06, 0];
-      hip.add(beam(up, mid, 0.05, 0.05, P.frame, 0.012));
+      hip.add(beam(up, mid, 0.064, 0.06, P.frame, 0.014));
       hip.add(beam([up[0] + s * 0.03, up[1] + 0.02, 0], [mid[0] - s * 0.04, mid[1] + 0.04, 0], 0.056, 0.03, P.redD, 0.01));
-      hip.add(K.taper([mid, kn], 0.026, 0.008, P.steelL, 8, 8));
+      hip.add(K.taper([mid, kn], 0.034, 0.01, P.steelL, 8, 8));
       hip.add(K.at(R.zRing(0.03, 0.03, 0, P.frame, 0, 0, 12), ...mid).rotateX(Math.PI / 2));
     }
   });

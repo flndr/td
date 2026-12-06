@@ -1,6 +1,6 @@
 // The tower RPG game build: rpggame.html with script and style inlined into ONE dist-rpggame/index.html, with
-// relative paths (works from any sub-path and as uploaded files). Beside it only what the page loads: the fonts
-// and the art under public/art/rpg/. Nothing else of public/ is shipped.
+// relative paths (works from any sub-path and as uploaded files). Beside it only what the page loads: the fonts,
+// the art under public/art/rpg/, and the old Future board and units the renderer still falls back to. Nothing else of public/ is shipped.
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -17,6 +17,11 @@ const shipOnlyWhatIsUsed = {
     mkdirSync(fonts, { recursive: true });
     for (const f of readdirSync('public/fonts')) if (f.endsWith('.woff2') || f === 'OFL.txt') cpSync(join('public/fonts', f), join(fonts, f));
     if (existsSync('public/art/rpg')) cpSync('public/art/rpg', join(outDir, 'art/rpg'), { recursive: true });
+    // the renderer stands in with the old Future board and units while the RPG world art is unfinished
+    if (existsSync('public/art/future')) {
+      mkdirSync(join(outDir, 'art/future'), { recursive: true });
+      for (const f of readdirSync('public/art/future')) if (!f.startsWith('tower-')) cpSync(join('public/art/future', f), join(outDir, 'art/future', f));
+    }
   },
 };
 

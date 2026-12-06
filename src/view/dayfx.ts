@@ -995,6 +995,10 @@ export class DayFx implements FxApi {
         this.burst(K_CHUNK, CHUNK_STONE, x, y, 0.2, 6, 1.6, 2.4, 0.6, 0.05, 0, 0.6);
         this.mfx.delete(m.id);
         break;
+      default: // 'item': an item fitted or taken off: a small violet flash
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.4, 0, 0, 0, 0.15, 0.5);
+        this.addRing(RING_PULSE, this.ringColor('#B98BFF'), x, y, 0.6, 0.4);
+        break;
       case 'move':
         this.puffs(PUFF_DUST, x, y + 0.1, 0, 6, 0.4, 0.6, 0.16, 0.1);
         this.addRing(RING_SELECT, 0, x, y, 0.55, 0.3);

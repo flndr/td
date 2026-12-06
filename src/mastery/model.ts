@@ -3,11 +3,12 @@
 // randomness; it reads only the contract, the design data (data/rules.ts, data/synergies.ts) and the game's
 // ability data. Everything takes the tree as its last argument and uses the tree of the shipped data by default.
 //
-// The rules it implements are the six in contract.ts:
+// The rules it implements are those of contract.ts:
 // 1. points = min(level, the level cap of the world age, pointCap).
 // 2. core nodes chain and are gated by the world age; a lane's first core node costs install[lanes already run].
 // 3. a tier needs the tier before it and the core node of its column.
-// 4. a synergy needs both lanes' core nodes of its column and the rank below it.
+// 4. a synergy (a combination node of ANY two masteries) needs both lanes' core nodes of its column and the rank
+//    below it.   4a. a machine runs at most maxLanes masteries (two): a further lane cannot be installed.
 // 5. a node can be refunded when nothing owned depends on it.
 // 6. levels above the cap are overdrive: power, no point, the price keeps rising; a higher cap turns them into points.
 //
@@ -15,12 +16,12 @@
 // the machine runs. So a price is always asked for a machine: cost(build, id).
 import { FAMILY_ABILITIES, TIERS, type PathId, type TierId } from '../data/abilities';
 import {
-  spineId, synergyId, tierNodeId,
-  type Grade, type ItemDef, type ItemId, type ItemRules, type MasteryId, type MasteryRules, type NodeId, type PresetBuild, type SynergyDef,
+  DEFAULT_MAX_LANES, spineId, synergyId, tierNodeId,
+  type Grade, type ItemDef, type ItemId, type ItemRules, type MasteryId, type MasteryRules, type NodeId, type PairDef, type PresetBuild, type SynergyDef,
 } from './contract';
 import { ITEMS, ITEM_RULES } from './data/items';
 import { MASTERY_RULES } from './data/rules';
-import { SYNERGIES } from './data/synergies';
+import { PAIRS, SYNERGIES } from './data/synergies';
 
 export const GRADES: readonly Grade[] = [0, 1, 2, 3, 4, 5];
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI'] as const;
@@ -86,6 +87,21 @@ export interface LaneDef {
    *  it depends on how many lanes a machine runs). */
   cost: number;
 }
+/** One of the pairs of masteries: its combination nodes, and what a machine running both is called. */
+export interface PairInfo {
+  /** `${a}+${b}`, a before b in rules.laneOrder. */
+  key: string;
+  a: MasteryId; b: MasteryId;
+  /** The hybrid's name; until the catalogue names the pair, the two lane names ("Cryo + Mortar"). */
+  name: string;
+  /** One sentence about what the two do together ('' until the catalogue has it). */
+  line: string;
+  fantasy: string;
+  /** True when the catalogue (PAIRS) names this pair. */
+  named: boolean;
+  /** Its combination nodes by rank. */
+  nodes: readonly SynergyNode[];
+}
 export interface Tree {
   rules: MasteryRules;
   /** Every node by id. */
@@ -96,6 +112,10 @@ export interface Tree {
   lanes: readonly LaneDef[];
   lane: Readonly<Record<MasteryId, LaneDef>>;
   synergies: readonly SynergyNode[];
+  /** Every pair of two lanes, in lane order (0+1, 0+2, ... 6+7): 28 for eight lanes. */
+  pairs: readonly PairInfo[];
+  /** The same by key `${a}+${b}` (a before b in the lane order). */
+  pair: Readonly<Record<string, PairInfo>>;
   /** For every node id: the nodes that require it. */
   dependents: Readonly<Record<string, readonly NodeId[]>>;
   /** Points of the whole tree: every node, all eight lanes installed. */
@@ -109,8 +129,11 @@ export function installCost(lanes: number, rules: MasteryRules = MASTERY_RULES):
   return list[Math.max(0, Math.min(list.length - 1, lanes))];
 }
 
-/** Builds the node graph from the game's ability data, the rules and the synergies. */
-export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readonly SynergyDef[] = SYNERGIES): Tree {
+/** Most masteries one machine can run (rule 4a). */
+export function maxLanes(rules: MasteryRules = MASTERY_RULES): number { return Math.max(1, rules.maxLanes ?? DEFAULT_MAX_LANES); }
+
+/** Builds the node graph from the game's ability data, the rules, the combination nodes and the pairs' names. */
+export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readonly SynergyDef[] = SYNERGIES, pairDefs: readonly PairDef[] = PAIRS): Tree {
   const nodes: Record<string, TreeNode> = {};
   const list: TreeNode[] = [];
   const lanes: LaneDef[] = [];
@@ -174,7 +197,23 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
     totalCost += n.kind === 'core' && n.install ? installCost(installs++, rules) : n.baseCost;
   }
   for (const n of list) for (const r of n.requires) dependents[r]?.push(n.id);
-  return { rules, nodes, list, lanes, lane, synergies: syn, dependents, totalCost };
+
+  const pairs: PairInfo[] = [];
+  const pair: Record<string, PairInfo> = {};
+  for (let i = 0; i < lanes.length; i++) {
+    for (let j = i + 1; j < lanes.length; j++) {
+      const a = lanes[i], b = lanes[j];
+      const def = pairDefs.find((p) => (p.a === a.id && p.b === b.id) || (p.a === b.id && p.b === a.id));
+      const own = syn.filter((n) => (n.lane === a.id && n.laneB === b.id) || (n.lane === b.id && n.laneB === a.id)).sort((x, y) => x.rank - y.rank);
+      const info: PairInfo = {
+        key: `${a.id}+${b.id}`, a: a.id, b: b.id,
+        name: def?.name || `${a.title} + ${b.title}`, line: def?.line ?? '', fantasy: def?.fantasy ?? '', named: !!def?.name, nodes: own,
+      };
+      pairs.push(info);
+      pair[info.key] = info;
+    }
+  }
+  return { rules, nodes, list, lanes, lane, synergies: syn, pairs, pair, dependents, totalCost };
 }
 
 /** The tree of the shipped data. */
@@ -282,6 +321,31 @@ export function pointsSpent(b: MachineBuild, tree: Tree = TREE): PointsSpent {
   }
   return { total, lanes, synergies, installed };
 }
+/** The masteries the machine runs, in the order it installed them. */
+export function lanesOf(b: MachineBuild, tree: Tree = TREE): MasteryId[] {
+  const out: MasteryId[] = [];
+  for (const id of b.nodes) {
+    const n = tree.nodes[id];
+    if (n && n.kind === 'core' && n.install) out.push(n.lane);
+  }
+  return out;
+}
+/** The pair of two masteries, whichever way round they are given; null for unknown lanes or twice the same. */
+export function pairOf(x: MasteryId, y: MasteryId, tree: Tree = TREE): PairInfo | null {
+  return tree.pair[`${x}+${y}`] ?? tree.pair[`${y}+${x}`] ?? null;
+}
+/** The pair a machine runs: its first two masteries; null while it runs fewer than two. */
+export function machinePair(b: MachineBuild, tree: Tree = TREE): PairInfo | null {
+  const run = lanesOf(b, tree);
+  return run.length >= 2 ? pairOf(run[0], run[1], tree) : null;
+}
+/** What a machine is called by its build: its pair's name with two masteries, its lane's name with one, and the
+ *  machine's own name while it runs none. */
+export function machineName(b: MachineBuild, tree: Tree = TREE): string {
+  const run = lanesOf(b, tree);
+  if (run.length >= 2) return pairOf(run[0], run[1], tree)?.name ?? `${tree.lane[run[0]].title} + ${tree.lane[run[1]].title}`;
+  return run.length === 1 ? tree.lane[run[0]].title : tree.rules.machine.name;
+}
 /** Core nodes owned in a lane: 0 = not installed, 6 = grade VI. */
 export function coreCount(b: MachineBuild, m: MasteryId): number {
   let n = 0;
@@ -295,6 +359,8 @@ export type Reason =
   | { kind: 'unknown' }
   | { kind: 'owned' }
   | { kind: 'age'; age: number }
+  /** Rule 4a: the machine already runs as many masteries as it can (`lanes`, in install order). */
+  | { kind: 'lanes'; max: number; lanes: readonly MasteryId[] }
   | { kind: 'needs'; node: NodeId }
   | { kind: 'points'; need: number; have: number };
 export interface BuyCheck { ok: boolean; reasons: readonly Reason[] }
@@ -303,10 +369,15 @@ const OK: BuyCheck = Object.freeze({ ok: true, reasons: Object.freeze([]) as rea
 const OWNED: BuyCheck = Object.freeze({ ok: false, reasons: Object.freeze([{ kind: 'owned' }]) as readonly Reason[] });
 const UNKNOWN: BuyCheck = Object.freeze({ ok: false, reasons: Object.freeze([{ kind: 'unknown' }]) as readonly Reason[] });
 
-/** True when everything a node needs besides points is there: its required nodes and the world age. Allocates nothing. */
+/** Rule 4a: this node would install a further lane on a machine that already runs as many as it can. */
+function laneFull(b: MachineBuild, n: TreeNode, tree: Tree): boolean {
+  return n.kind === 'core' && n.install && !b.nodes.includes(n.id) && lanesRun(b, tree) >= maxLanes(tree.rules);
+}
+/** True when everything a node needs besides points is there: its required nodes, the world age, and for a
+ *  lane's first core node a free place for one more mastery. Allocates nothing. */
 export function unlocked(b: MachineBuild, id: NodeId, tree: Tree = TREE): boolean {
   const n = tree.nodes[id];
-  if (!n || n.age > b.worldAge) return false;
+  if (!n || n.age > b.worldAge || laneFull(b, n, tree)) return false;
   for (let i = 0; i < n.requires.length; i++) if (!b.nodes.includes(n.requires[i])) return false;
   return true;
 }
@@ -323,6 +394,7 @@ export function canBuy(b: MachineBuild, id: NodeId, tree: Tree = TREE): BuyCheck
   if (b.nodes.includes(id)) return OWNED;
   let reasons: Reason[] | null = null;
   if (n.age > b.worldAge) reasons = [{ kind: 'age', age: n.age }];
+  if (laneFull(b, n, tree)) (reasons || (reasons = [])).push({ kind: 'lanes', max: maxLanes(tree.rules), lanes: lanesOf(b, tree) });
   for (let i = 0; i < n.requires.length; i++) {
     if (!b.nodes.includes(n.requires[i])) (reasons || (reasons = [])).push({ kind: 'needs', node: n.requires[i] });
   }
@@ -418,6 +490,9 @@ export function validate(b: MachineBuild, tree: Tree = TREE): Validation {
     if (done.includes(id)) { errors.push({ index, node: id, text: 'It is in the build twice.' }); return; }
     const why: string[] = [];
     if (n.age > b.worldAge) why.push(reasonText({ kind: 'age', age: n.age }, tree));
+    if (n.kind === 'core' && n.install && lanes >= maxLanes(rules)) {
+      why.push(reasonText({ kind: 'lanes', max: maxLanes(rules), lanes: lanesOf({ level: b.level, worldAge: b.worldAge, nodes: done }, tree) }, tree));
+    }
     for (const r of n.requires) if (!done.includes(r)) why.push(reasonText({ kind: 'needs', node: r }, tree) + ' first');
     sum += n.kind === 'core' && n.install ? installCost(lanes++, rules) : n.baseCost;
     if (sum > have && !over) {
@@ -462,12 +537,15 @@ export function nodeLabel(id: NodeId, tree: Tree = TREE): string {
   return n.kind === 'core' ? `Core ${numeral(n.grade)} of ${tree.lane[n.lane].title}` : n.name;
 }
 const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]);
 /** A reason in plain words, without a full stop. */
 export function reasonText(r: Reason, tree: Tree = TREE): string {
   switch (r.kind) {
     case 'unknown': return 'There is no such node';
     case 'owned': return 'Already installed';
     case 'age': return `The world must reach the ${ageName(r.age, tree.rules)}`;
+    case 'lanes': return `This machine already runs ${COUNT[r.max] ?? r.max} ${r.max === 1 ? 'mastery' : 'masteries'}: ${listed(r.lanes.map((m) => tree.lane[m]?.title ?? m))}`;
     case 'needs': return `Needs ${nodeLabel(r.node, tree)}`;
     case 'points': return `Needs ${pts(r.need)}, you have ${r.have}`;
   }
@@ -539,7 +617,13 @@ export function encode(b: MachineBuild, tree: Tree = TREE): string {
 }
 
 export type Decoded =
-  | { ok: true; build: MachineBuild; /** Nodes of the code that the current rules no longer allow. */ dropped: readonly NodeId[] }
+  | {
+    ok: true; build: MachineBuild;
+    /** Nodes of the code that the current rules no longer allow. */
+    dropped: readonly NodeId[];
+    /** A sentence for each thing left out that the player should know of (a third mastery from an older code). */
+    notes: readonly string[];
+  }
   | { ok: false; error: string };
 
 /** Reads a code out of any text (the code alone, a link with it in the hash, a whole pasted message).
@@ -590,17 +674,23 @@ export function decode(text: string, tree: Tree = TREE, catalogue: readonly Item
   const level = Number(levelStr);
   const fitted = fit({ level, worldAge, nodes: canonicalOrder(known, tree) }, tree);
   const dropped = [...want.filter((id) => !tree.nodes[id]), ...fitted.dropped];
-  if (!itemIds.length) return { ok: true, build: fitted.build, dropped };
+  const notes: string[] = [];
+  const lost = fitted.dropped.map((id) => tree.nodes[id]).filter((n): n is CoreNode => !!n && n.kind === 'core' && n.install && n.age <= worldAge);
+  const kept = lanesOf(fitted.build, tree);
+  if (lost.length && kept.length >= maxLanes(rules)) {
+    notes.push(`A machine runs ${COUNT[maxLanes(rules)] ?? maxLanes(rules)} masteries at most: ${listed(lost.map((n) => tree.lane[n.lane].title))} ${lost.length === 1 ? 'was' : 'were'} left out.`);
+  }
+  if (!itemIds.length) return { ok: true, build: fitted.build, dropped, notes };
   const items: (ItemId | null)[] = itemIds.slice(0, itemSlots(level, itemRules)).map((id) => (catalogue.some((it) => it.id === id && it.kind === 'fit') ? id : null));
   while (items.length < itemSlots(level, itemRules)) items.push(null);
-  return { ok: true, build: { ...fitted.build, items }, dropped };
+  return { ok: true, build: { ...fitted.build, items }, dropped, notes };
 }
 
 // ---------- checks for the design data ----------
 
 /** Everything in the rules and the synergies that the tree cannot be built from as the contract describes.
  *  Empty when the data is sound. Each entry is a full sentence that names the place. */
-export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[] = SYNERGIES): string[] {
+export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[] = SYNERGIES, pairDefs: readonly PairDef[] = PAIRS): string[] {
   const { rules } = tree;
   const out: string[] = [];
   const families = Object.keys(FAMILY_ABILITIES) as MasteryId[];
@@ -657,7 +747,8 @@ export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[]
     seen.add(s.id);
     const ia = order.indexOf(s.a), ib = order.indexOf(s.b);
     if (ia < 0 || ib < 0) { out.push(`${at}: "${s.a}" or "${s.b}" is not a lane.`); continue; }
-    if (ib !== ia + 1) out.push(`${at}: ${s.a} and ${s.b} must be neighbours in rules.laneOrder, with a (${s.a}) right before b (${s.b}).`);
+    if (ia === ib) out.push(`${at}: a combination needs two different masteries.`);
+    else if (ib < ia) out.push(`${at}: a (${s.a}) must come before b (${s.b}) in rules.laneOrder; the id is then "${synergyId(s.b, s.a, s.rank)}".`);
     if (s.id !== synergyId(s.a, s.b, s.rank)) out.push(`${at}: the id must be "${synergyId(s.a, s.b, s.rank)}" for a, b and rank as given.`);
     if (![1, 2, 3].includes(s.rank)) out.push(`${at}: rank ${s.rank} is not 1, 2 or 3.`);
     if (!Number.isInteger(s.column) || s.column < 0 || s.column > 5) out.push(`${at}: column ${s.column} is not a grade column (0 to 5).`);
@@ -668,6 +759,17 @@ export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[]
     }
     if (!s.name || !s.line || !s.rule) out.push(`${at}: name, line and rule must all be filled in.`);
   }
+  const pairSeen = new Set<string>();
+  for (const p of pairDefs) {
+    const at = `pair ${p.a}+${p.b}`;
+    const ia = order.indexOf(p.a), ib = order.indexOf(p.b);
+    if (ia < 0 || ib < 0) { out.push(`${at}: "${p.a}" or "${p.b}" is not a lane.`); continue; }
+    if (ia >= ib) out.push(`${at}: a (${p.a}) must come before b (${p.b}) in rules.laneOrder.`);
+    if (pairSeen.has(`${p.a}+${p.b}`)) out.push(`${at}: the pair is listed twice.`);
+    pairSeen.add(`${p.a}+${p.b}`);
+    if (!p.name || !p.line) out.push(`${at}: name and line must be filled in.`);
+  }
+  if (rules.maxLanes !== undefined && (!Number.isInteger(rules.maxLanes) || rules.maxLanes < 1)) out.push(`rules.maxLanes: ${rules.maxLanes} is not a number of masteries (1 or more).`);
   if (rules.pointCap >= tree.totalCost) out.push(`rules.pointCap (${rules.pointCap}) is not below the cost of the whole tree (${tree.totalCost}): a machine could own everything.`);
   return out;
 }

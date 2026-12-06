@@ -1034,8 +1034,9 @@ export class SpriteRenderer implements RendererApi {
       ctx.fillRect(x - a, y - t, a * 2, t * 2); ctx.fillRect(x - t, y - a, t * 2, a * 2);
       x -= r * 2.4;
     }
-    const mm = m as Machine & { items?: readonly unknown[]; itemSlots?: number };
-    if ((this.view as ViewState & { stashHasItem?: boolean }).stashHasItem && mm.items && (mm.itemSlots ?? 0) > mm.items.length) {
+    const mm = m as Machine & { items?: readonly (string | null)[] };
+    // items: one entry per slot, null = free
+    if ((this.view as ViewState & { stashHasItem?: boolean }).stashHasItem && mm.items && mm.items.indexOf(null) >= 0) {
       ctx.fillStyle = 'rgba(14,10,8,0.85)'; ctx.fillRect(x - r - 1.4 * d, y - r - 1.4 * d, (r + 1.4 * d) * 2, (r + 1.4 * d) * 2);
       ctx.fillStyle = '#B98BFF'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
       ctx.fillStyle = '#2A1650'; ctx.fillRect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9);

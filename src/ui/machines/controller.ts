@@ -64,7 +64,6 @@ export interface ShellEnv {
   tileAt(x: number, y: number): Tile;
 }
 
-type XView = ViewState & { selectedMachine?: Machine | null; stashHasItem?: boolean; ghost: (NonNullable<ViewState['ghost']> & { machine?: boolean }) | null };
 interface FollowSave { name: string; ref: string; nodes: string[] }
 interface RunExtra { follow?: [number, FollowSave][]; run?: unknown; port?: unknown; copied?: FollowSave | null }
 
@@ -74,7 +73,7 @@ const isScenery = (c: number, r: number): boolean => SCENERY_TILES.some(([sc, sr
 export type MachineMode = ReturnType<typeof createMachineMode>;
 
 export function createMachineMode(env: ShellEnv) {
-  const view = env.view as XView;
+  const view: ViewState = env.view;
   const data = env.data;
   const g = (): GameApi => env.game();
   const mg = (): MachineGame => env.game() as unknown as MachineGame;
@@ -559,16 +558,16 @@ export function createMachineMode(env: ShellEnv) {
   function pumpItems(force = false): boolean {
     if (M.sheet.value || M.fit.value || M.ageBanner.value || M.page.value) return false;
     const game = g();
-    const epic = port.epicWaiting();
-    if (epic > 0 && (epicAuto || force)) return openItemSheet(true);
-    if (epic === 0) epicAuto = false;
-    const normal = port.picksWaiting() - epic;
-    if (normal > 0) {
-      if (force) return openItemSheet(false);
-      if (M.armed.value) return false;
-      if (!data.perkIntro) return openItemSheet(false, true);
-      if (data.autoPerks && game.wave !== itemSnooze) return openItemSheet(false);
-    }
+    const waiting = port.picksWaiting();
+    if (waiting <= 0) { epicAuto = false; return false; }
+    const epic = port.epicWaiting() > 0; // epic picks come first
+    if (force) return openItemSheet(epic);
+    if (epic && epicAuto) return openItemSheet(true);
+    if (M.armed.value) return false;
+    // The very first pick opens by itself (with a line about the badge); after that picks wait under the badge,
+    // or open by themselves with the setting "Open perks automatically".
+    if (!data.perkIntro) return openItemSheet(epic, true);
+    if (data.autoPerks && game.wave !== itemSnooze) return openItemSheet(epic);
     return false;
   }
   function stashRows(forMachine: Machine | null): Extract<M.MSheet, { kind: 'stash' }>['rows'] {
@@ -989,8 +988,7 @@ export function createMachineMode(env: ShellEnv) {
       if (env.shellModal() || M.sheet.value || M.ageBanner.value || M.fit.value || g().over) return;
       ui();
       M.page.value = null;
-      if (port.epicWaiting() > 0) openItemSheet(true);
-      else if (port.picksWaiting() > 0) openItemSheet(false);
+      if (port.picksWaiting() > 0) openItemSheet(port.epicWaiting() > 0);
     },
     pickItem(id) {
       const sh = M.sheet.value;

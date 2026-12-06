@@ -5,13 +5,13 @@
 // on the shipped data and name the preset and the node when something is wrong.
 import { describe, expect, test } from 'bun:test';
 import { FAMILY_ABILITIES, TIERS, type TierId } from '../src/data/abilities';
-import { spineId, synergyId, tierNodeId, type CoreText, type Grade, type MasteryId, type MasteryRules, type NodeId, type SynergyDef } from '../src/mastery/contract';
+import { DEFAULT_MAX_LANES, spineId, synergyId, tierNodeId, type CoreText, type Grade, type MasteryId, type MasteryRules, type NodeId, type PairDef, type SynergyDef } from '../src/mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
-import { SYNERGIES } from '../src/mastery/data/synergies';
+import { PAIRS, SYNERGIES } from '../src/mastery/data/synergies';
 import { layoutTree } from '../src/mastery/layout';
 import {
   TREE, buildTree, buy, buyable, canBuy, canRefund, canonicalOrder, coreCount, cost, dataProblems, decode, encode, fit,
-  installCost, lanesRun, levelCap, levelGold, levelGoldSum, nextNode, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
+  installCost, itemSlots, lanesOf, lanesRun, levelCap, levelGold, levelGoldSum, machineName, machinePair, maxLanes, nextNode, pairOf, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
   reasonText, refund, routeTo, spent, unlocked, validate, type MachineBuild, type Tree,
 } from '../src/mastery/model';
 
@@ -29,6 +29,8 @@ const RULES: MasteryRules = {
   gradeAge: [0, 0, 1, 1, 2, 2],
   levelCapByWorldAge: [20, 40, 60],
   laneOrder: ['treasury', 'rally', 'shooter', 'marksman', 'bombard', 'plague', 'snare', 'storm'],
+  // the general rules are tested on a tree that lets a machine run every lane; rule 4a has its own tree (T2) below
+  maxLanes: 8,
   pointCap: 60,
   // install: the n-th lane costs n points; core[0] is unused; tiers by column II..VI
   cost: { install: [1, 2, 3, 4, 5, 6, 7, 8], core: [9, 2, 2, 2, 3, 3], tier: [1, 1, 2, 2, 3], synergy: [2, 3, 4] },
@@ -46,8 +48,12 @@ const syn = (a: MasteryId, b: MasteryId, rank: 1 | 2 | 3, column: Grade): Synerg
 const SYN: SynergyDef[] = [
   syn('shooter', 'marksman', 1, 1), syn('shooter', 'marksman', 2, 3), syn('shooter', 'marksman', 3, 5),
   syn('snare', 'storm', 1, 3),
+  syn('rally', 'storm', 1, 1),       // two lanes that are not next to each other
 ];
-const T: Tree = buildTree(RULES, SYN);
+const PAIR_DEFS: PairDef[] = [{ a: 'shooter', b: 'marksman', name: 'Railgunner', line: 'Bullets mark, the rail kills.', fantasy: 'A. B.' }];
+const T: Tree = buildTree(RULES, SYN, PAIR_DEFS);
+/** The same tree under the shipped ruling: a machine runs two masteries at most. */
+const T2: Tree = buildTree({ ...RULES, maxLanes: undefined }, SYN, PAIR_DEFS);
 const S = (m: MasteryId, g: number): NodeId => spineId(m, g as Grade);
 const tn = (t: TierId): NodeId => tierNodeId(t);
 const mk = (level: number, worldAge: number, nodes: NodeId[] = []): MachineBuild => ({ level, worldAge, nodes });
@@ -359,13 +365,118 @@ describe('rule 4: a synergy needs both core nodes of its column and the rank bel
     expect(canBuy(b2, s2, T).ok).toBe(true);
     expect(texts(b2, s3)).toEqual(['Needs Core VI of Gunner', 'Needs Core VI of Rail', `Needs ${T.nodes[s2].name}`]);
   });
-  test('a synergy belongs to the two lanes next to each other', () => {
+  test('a synergy belongs to two different lanes, any two, the earlier lane first', () => {
+    expect(T.synergies.some((s) => T.lane[s.laneB].index > T.lane[s.lane].index + 1)).toBe(true);
+    const far = synergyId('rally', 'storm', 1);
+    expect(texts(buyAll(mk(20, 2), [S('rally', 0), S('rally', 1)]), far)).toEqual(['Needs Core II of Arc']);
+    expect(canBuy(buyAll(mk(20, 2), [S('rally', 0), S('rally', 1), S('storm', 0), S('storm', 1)]), far, T).ok).toBe(true);
     for (const tree of [T, TREE]) for (const s of tree.synergies) {
-      expect(tree.lane[s.laneB].index).toBe(tree.lane[s.lane].index + 1);
+      expect(tree.lane[s.laneB].index).toBeGreaterThan(tree.lane[s.lane].index);
       expect(s.requires).toContain(spineId(s.lane, s.column));
       expect(s.requires).toContain(spineId(s.laneB, s.column));
       if (s.rank > 1) expect(s.requires).toContain(synergyId(s.lane, s.laneB, (s.rank - 1) as 1 | 2));
     }
+  });
+});
+
+describe('rule 4a: a machine runs two masteries at most', () => {
+  test('a third lane cannot be installed, and the reason names the two it runs', () => {
+    expect(maxLanes(T2.rules)).toBe(DEFAULT_MAX_LANES);
+    expect(maxLanes(RULES)).toBe(8);
+    const one = buyAll(mk(20, 0), [S('snare', 0)], T2);
+    expect(canBuy(one, S('bombard', 0), T2).ok).toBe(true);
+    const two = buyAll(one, [S('bombard', 0)], T2);
+    expect(lanesOf(two, T2)).toEqual(['snare', 'bombard']);
+    expect(texts(two, S('shooter', 0), T2)).toEqual(['This machine already runs two masteries: Cryo and Mortar']);
+    expect(unlocked(two, S('shooter', 0), T2)).toBe(false);
+    expect(buyable(two, S('shooter', 0), T2)).toBe(false);
+    expect(buy(two, S('shooter', 0), T2)).toBeNull();
+    // the two it runs go on as before
+    expect(canBuy(two, S('snare', 1), T2).ok).toBe(true);
+    expect(canBuy(two, S('bombard', 1), T2).ok).toBe(true);
+    // every reason at once: world age, the lanes, the points
+    expect(texts({ ...two, level: 2 }, S('shooter', 0), T2)).toEqual(['This machine already runs two masteries: Cryo and Mortar', 'Needs 3 points, you have 0']);
+    // refunding a lane makes room again (the model's refund rules)
+    const freed = refund(two, S('bombard', 0), T2)!;
+    expect(canBuy(freed, S('shooter', 0), T2).ok).toBe(true);
+    // a plan skips what the machine cannot have
+    expect(nextNode([S('shooter', 0), S('snare', 1)], two, false, T2)).toBe(S('snare', 1));
+  });
+
+  test('validate and fit: a build with a third lane from an older code loses that lane', () => {
+    const old = [S('snare', 0), S('snare', 1), S('bombard', 0), S('shooter', 0), S('shooter', 1), tn('shooter.volley.1'), S('bombard', 1)];
+    expect(validate(mk(30, 1, old), T).ok).toBe(true);
+    const v = validate(mk(30, 1, old), T2);
+    expect(v.ok).toBe(false);
+    expect(v.errors[0]).toEqual({ index: 3, node: S('shooter', 0), text: 'This machine already runs two masteries: Cryo and Mortar.' });
+    const f = fit(mk(30, 1, old), T2);
+    expect(f.build.nodes).toEqual([S('snare', 0), S('snare', 1), S('bombard', 0), S('bombard', 1)]);
+    expect(f.dropped).toEqual([S('shooter', 0), S('shooter', 1), tn('shooter.volley.1')]);
+    expect(validate(f.build, T2).ok).toBe(true);
+    // and through the share code, with a note for the player
+    const d = decode(encode(mk(30, 1, old), T), T2);
+    if (!d.ok) throw new Error(d.error);
+    expect(lanesOf(d.build, T2).length).toBe(2);
+    expect(d.notes.length).toBe(1);
+    expect(d.notes[0]).toContain('A machine runs two masteries at most');
+    expect(validate(d.build, T2).ok).toBe(true);
+  });
+
+  test('pairs: every two lanes are a pair, named by the catalogue or by their two lanes', () => {
+    for (const tree of [T, TREE]) {
+      const n = tree.lanes.length;
+      expect(tree.pairs.length).toBe((n * (n - 1)) / 2);
+      for (const p of tree.pairs) {
+        expect(tree.lane[p.a].index).toBeLessThan(tree.lane[p.b].index);
+        expect(tree.pair[p.key]).toBe(p);
+        expect(pairOf(p.b, p.a, tree)).toBe(p);
+        expect(p.name.length).toBeGreaterThan(0);
+        for (const s of p.nodes) expect([s.lane, s.laneB].sort()).toEqual([p.a, p.b].sort());
+        expect(p.nodes.map((s) => s.rank)).toEqual(p.nodes.map((_, i) => i + 1));
+      }
+      expect(tree.pairs.reduce((sum, p) => sum + p.nodes.length, 0)).toBe(tree.synergies.length);
+    }
+    expect(pairOf('marksman', 'shooter', T)!.name).toBe('Railgunner');
+    expect(pairOf('marksman', 'shooter', T)!.named).toBe(true);
+    expect(pairOf('snare', 'storm', T)!.name).toBe('Cryo + Arc');
+    expect(pairOf('snare', 'storm', T)!.named).toBe(false);
+    expect(pairOf('snare', 'snare', T)).toBeNull();
+    // a machine is called by its pair, by its one lane, or by the machine's own name
+    expect(machineName(mk(20, 0), T2)).toBe('Test Machine');
+    expect(machineName(buyAll(mk(20, 0), [S('marksman', 0)], T2), T2)).toBe('Rail');
+    const both = buyAll(mk(20, 0), [S('marksman', 0), S('shooter', 0)], T2);
+    expect(machineName(both, T2)).toBe('Railgunner');
+    expect(machinePair(both, T2)!.key).toBe('shooter+marksman');
+    expect(machinePair(mk(20, 0), T2)).toBeNull();
+  });
+
+  test('items ride along: slots by level, kept by buy, refund and fit, and written into the code', () => {
+    const rules = { slotsAtLevel: [1, 10, 20], unfitPause: 2, stackOnOneMachine: false };
+    expect(itemSlots(0, rules)).toBe(0);
+    expect(itemSlots(1, rules)).toBe(1);
+    expect(itemSlots(19, rules)).toBe(2);
+    expect(itemSlots(60, rules)).toBe(3);
+    const cat = [
+      { id: 'amp', name: 'Amp', rarity: 'common' as const, kind: 'fit' as const, line: 'x', rule: 'y', numbers: {} },
+      { id: 'big-one', name: 'Big', rarity: 'epic' as const, kind: 'fit' as const, line: 'x', rule: 'y', numbers: {} },
+      { id: 'quick', name: 'Quick', rarity: 'rare' as const, kind: 'use' as const, line: 'x', rule: 'y', numbers: {} },
+    ];
+    const b: MachineBuild = { level: 24, worldAge: 1, nodes: [S('shooter', 0), S('shooter', 1)], items: ['amp', null, 'big-one'] };
+    expect(buy(b, tn('shooter.volley.1'), T)!.items).toEqual(['amp', null, 'big-one']);
+    expect(refund(b, S('shooter', 1), T)!.items).toEqual(['amp', null, 'big-one']);
+    expect(fit({ ...b, level: 1 }, T).build.items).toEqual(['amp', null, 'big-one']);
+    const code = encode(b, T);
+    expect(code).toBe('AOM1.24.m.sh2~amp~-~big-one');
+    const d = decode(`see https://x.y/#${code} thanks`, T, cat, rules);
+    if (!d.ok) throw new Error(d.error);
+    expect(d.build.items).toEqual(['amp', null, 'big-one']);
+    expect(encode(d.build, T)).toBe(code);
+    // an older code has no items; an unknown item, a 'use' item and a slot the level does not have are left out
+    const plain = decode('AOM1.24.m.sh2', T, cat, rules);
+    expect(plain.ok && plain.build.items).toBe(undefined);
+    const odd = decode('AOM1.12.m.sh2~nope~quick~amp', T, cat, rules);
+    expect(odd.ok && odd.build.items).toEqual([null, null]);
+    expect(encode({ level: 3, worldAge: 0, nodes: [], items: [null, null] }, T)).toBe('AOM1.3.i');
   });
 });
 
@@ -528,7 +639,7 @@ describe('share code', () => {
     const code = encode(b, T);
     // the same lanes in another order (the pair still next to each other, the other way round)
     const other = buildTree({ ...RULES, laneOrder: ['storm', 'snare', 'marksman', 'shooter', 'plague', 'bombard', 'rally', 'treasury'] },
-      [syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 1, 3)].map((s) => (s.a === 'snare' ? { ...s, a: 'storm' as MasteryId, b: 'snare' as MasteryId, id: synergyId('storm', 'snare', 1) } : s)));
+      [syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 1, 3)].map((s) => (s.a === 'snare' ? { ...s, a: 'storm' as MasteryId, b: 'snare' as MasteryId, id: synergyId('storm', 'snare', 1) } : s)), []);
     const d = decode(code, other);
     if (!d.ok) throw new Error(d.error);
     expect(d.dropped).toEqual([]);
@@ -587,22 +698,28 @@ describe('the tree drawing (layout.ts)', () => {
 describe('the design data', () => {
   test('the fixed test tree is sound, and the checker catches broken data', () => {
     expect(dataProblems(T, SYN)).toEqual([]);
-    const bad = buildTree({ ...RULES, levelCapByWorldAge: [20, 40, 50], gradeAge: [0, 0, 1, 1, 0, 3], text: { 'no.such': { name: 'x' } } },
-      [syn('shooter', 'bombard', 1, 1), syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 2, 3)]);
-    const p = dataProblems(bad, [syn('shooter', 'bombard', 1, 1), syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 2, 3)]).join('\n');
+    expect(dataProblems(T, SYN, PAIR_DEFS)).toEqual([]);
+    const badSyn = [syn('shooter', 'bombard', 1, 1), syn('marksman', 'shooter', 1, 1), syn('snare', 'storm', 2, 3), syn('plague', 'plague', 1, 1)];
+    const badPairs: PairDef[] = [{ a: 'marksman', b: 'shooter', name: 'X', line: 'y', fantasy: '' }, { a: 'snare', b: 'storm', name: '', line: '', fantasy: '' }];
+    const bad = buildTree({ ...RULES, maxLanes: 0, levelCapByWorldAge: [20, 40, 50], gradeAge: [0, 0, 1, 1, 0, 3], text: { 'no.such': { name: 'x' } } }, badSyn, badPairs);
+    const p = dataProblems(bad, badSyn, badPairs).join('\n');
+    expect(p).toContain('rules.maxLanes: 0 is not a number of masteries');
+    expect(p).toContain('pair marksman+shooter: a (marksman) must come before b (shooter)');
+    expect(p).toContain('pair snare+storm: name and line must be filled in');
+    expect(p).toContain('synergy syn:plague+plague:1: a combination needs two different masteries');
     expect(p).toContain('levelCapByWorldAge: the last entry (50) must equal pointCap (60)');
     expect(p).toContain('rules.gradeAge[4]');
     expect(p).toContain('rules.gradeAge[5]: 3 is not a world age');
     expect(p).toContain('"no.such" is neither a path id nor a tier id');
-    expect(p).toContain('synergy syn:shooter+bombard:1: shooter and bombard must be neighbours');
-    expect(p).toContain('synergy syn:marksman+shooter:1: marksman and shooter must be neighbours');
+    expect(p).not.toContain('synergy syn:shooter+bombard:1');   // any two lanes may combine
+    expect(p).toContain('synergy syn:marksman+shooter:1: a (marksman) must come before b (shooter) in rules.laneOrder; the id is then "syn:shooter+marksman:1"');
     expect(p).toContain('synergy syn:snare+storm:2: rank 1 of the same pair is missing');
     const short = buildTree({ ...RULES, cost: { ...RULES.cost, install: [1, 2, 3] as unknown as MasteryRules['cost']['install'] } }, SYN);
     expect(dataProblems(short, SYN).join('\n')).toContain('rules.cost.install: needs one price per lane a machine can run (8), has 3');
   });
 
   test('rules.ts and synergies.ts are sound', () => {
-    const problems = dataProblems(TREE, SYNERGIES);
+    const problems = dataProblems(TREE, SYNERGIES, PAIRS);
     if (problems.length) throw new Error('The mastery data breaks the contract:\n- ' + problems.join('\n- '));
     expect(TREE.rules).toBe(MASTERY_RULES);
     expect(levelCap(TREE.rules.worldAges.length - 1)).toBe(MASTERY_RULES.pointCap);

@@ -33,13 +33,14 @@ import {
 } from './mastery/model';
 import type { PlayOptions, SoundName } from './audio';
 import {
-  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, BOOST_CAP_CHAMPION, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, BOOST_CAP_CHAMPION, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, SYN_CHARGES, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimMachine, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
 import * as St from './abilities/statuses';
 import { cardLine } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
+import './abilities/synergies'; // registers the effects of the tree's combination nodes (registerSynergies)
 import { shotCap, stormChargeArc } from './abilities/storm';
 import { sharedChillHit, shatterMul } from './abilities/snare';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
@@ -226,6 +227,8 @@ export class Game implements GameApi {
   private famStates = new Map<TowerId, unknown>();
   private deathFams: FamilyModule[] = [];
   private anyCharge = false;
+  /** Some Rally module owns a `claim` hook (recompute): kill() then asks the killer's Rally before the gold. */
+  private anyClaim = false;
   private wHpPerGold = 1;
   private effT = 0;           // board efficiency sampling (ctx.hpPerGold)
   private effLast = 0;
@@ -1412,6 +1415,8 @@ export class Game implements GameApi {
     this.combatSpent = combat;
     this.treSecs = treInc > 0 ? treSpent / treInc : 0;
     this.bounty = bounty;
+    // synergy nodes whose module follows a sibling's finished stats (a reach), before the Rally pass reads reaches
+    for (const t of towers) if (t.hk.lateStats) this.lateStats(t);
     for (const t of towers) {
       t.bd = 0; t.br = 0; t.boostSrc = 0; t.coolRate = 1; t.payRate = 1; t.rangeAdd = 0; t.ascend = 1; t.patron = 1;
       t.chillSrc = null; t.borrow = 0; t.link = -1; t.marks &= ~RECV_MARKS;
@@ -1448,7 +1453,7 @@ export class Game implements GameApi {
       const ah = t.hk.aura;
       if (ah) for (let k = 0; k < ah.length; k++) ah[k](t, ctx);
     }
-    let anyCharge = false;
+    let anyCharge = false, anyClaim = false;
     const deathFams: FamilyModule[] = [];
     for (const t of towers) {
       this.finishStats(t);
@@ -1459,7 +1464,10 @@ export class Game implements GameApi {
         if (fm.onDeath && deathFams.indexOf(fm) < 0) deathFams.push(fm);
       }
       if (t.paths[2] >= 2 && hasTier(t, STATIC_CHARGE)) anyCharge = true;
+      if (t.hk.flags & SYN_CHARGES) anyCharge = true;
+      if (t.hk.claim) anyClaim = true;
     }
+    this.anyClaim = anyClaim;
     this.deathFams = deathFams;
     this.anyCharge = anyCharge || towers.some((t) => (t.borrow & STORM_BIT) !== 0);
   }
@@ -1589,7 +1597,14 @@ export class Game implements GameApi {
   /** One tower's stats again with the received effects of the last recompute (pickOffer). */
   private restat(t: TowerX): void {
     this.computeStats(t);
+    if (t.hk.lateStats) this.lateStats(t);
     this.finishStats(t);
+  }
+
+  /** The lateStats hooks of t (synergy nodes): its stats may follow those of its machine's other modules. */
+  private lateStats(t: TowerX): void {
+    const lh = t.hk.lateStats;
+    if (lh) for (let k = 0; k < lh.length; k++) lh[k](t, t.s, this.ctx);
   }
 
   private towerMarks(t: TowerX): void {
@@ -1922,6 +1937,7 @@ export class Game implements GameApi {
       slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
       pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,
       shakePaid: 0, pinAt: -99, eflags: 0, marks: 0, burnSrc: null,
+      rangedUntil: 0, doseA: -99, doseB: -99, // private marks of synergy nodes (src/abilities/synergies.ts)
     };
     St.resetStatuses(e);
     const p = this.path.at(d, off, this.pt);
@@ -2284,6 +2300,12 @@ export class Game implements GameApi {
     e.alive = false;
     e.hp = 0;
     e.run.left--;
+    if (this.anyClaim && src && src.boostSrc !== 0) {
+      // the Rally whose boost the killer carries claims the kill before its gold is counted (synergy nodes)
+      const b = this.byId.get(src.boostSrc);
+      const ch = b ? b.hk.claim : null;
+      if (ch) for (let k = 0; k < ch.length; k++) ch[k](b as TowerX, e, src, this.ctx);
+    }
     let toll = 1;
     if (e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS) toll = this.toll[(e.y | 0) * COLS + (e.x | 0)];
     const g = e.gold * this.mods.gold * (1 + this.bounty) * St.killGoldMul(e, toll, this.time);
@@ -2954,6 +2976,7 @@ export class Game implements GameApi {
       lob: (t, x1, y1, dmg, radius, flight) => g.lob(t, x1, y1, dmg, radius, flight),
       zone: (t, kind) => g.newZone(t, kind),
       removeZone: (z) => { z.until = -1; },
+      get zones() { return g.zones; },
       addGold: (v, x, y) => {
         if (!(v > 0)) return;
         g.addGold(v);

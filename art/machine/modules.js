@@ -107,7 +107,7 @@ function bombard(P) {
   for (const sx of [-1, 1]) T.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), sx * 0.075, 0, 0));
   T.add(xcyl(0.02, 0.17, P.metal, 0, 0.07, 0, 12));
   // the tube: short and fat, raised forward
-  const tube = K.group(); tube.position.set(0, 0.07, 0); tube.rotation.x = -0.95; T.add(tube);
+  const tube = K.group(); tube.position.set(0, 0.07, 0); tube.rotation.x = P.board ? -1.3 : -0.95; T.add(tube);
   g.userData.muzzle = K.muzzle(tube, 0, 0, 0.17);
   tube.add(K.at(K.barrel(0.062, 0.22, P.role(R), 24, 0.056), 0, 0, -0.06));
   tube.add(K.at(K.barrel(0.07, 0.03, P.metal, 24), 0, 0, 0.14));

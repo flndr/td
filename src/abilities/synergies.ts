@@ -1813,6 +1813,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
   'syn:plague+marksman:1': { keys: ['poison_share', 'duration'], rule: 'cdaf8d83', make: venomSlug },
   'syn:storm+marksman:1': { keys: ['arc_damage', 'max_arcs', 'charged'], rule: 'b59a40f4', make: liveRail },
 };
+import { WEAPON_SPECS } from './synergies.weapons'; Object.assign(SPECS, WEAPON_SPECS); // the weapon pairs' other ranks (their own file)
 
 /** A short mark of a rule's wording with its digits taken out, so tuning a number does not change it and a
  *  rewritten mechanic does (FNV-1a over the letters). */

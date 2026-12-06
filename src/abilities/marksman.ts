@@ -474,7 +474,8 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   let ux = e.x - t.x, uy = e.y - t.y;
   const dist = Math.hypot(ux, uy);
   if (dist > 1e-6) { ux /= dist; uy /= dist; } else { ux = 1; uy = 0; }
-  const L = beamLen(t, ux, uy, dist, horizon, longWatch);
+  let L = beamLen(t, ux, uy, dist, horizon, longWatch);
+  if (L < dist && t.borrow !== 0) L = dist; // a target beyond its beam (a spotted enemy, Indirect Fire): the beam reaches it
 
   // ---- the shot
   aimAt(t, e, ctx);
@@ -523,6 +524,54 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   sound(t, ctx);
   S.t = null;
   return true;
+}
+
+/** For synergy nodes (Scrap Slug): true while a Sweep shot of t is still being held: the sub-beams fired now
+ *  belong to the shot that was fired when the hold began. */
+export function lanceShotHeld(t: SimTower): boolean { return hasTier(t, SWEEP) && t.ab[AB_SW_LEFT] > 0; }
+
+/**
+ * For synergy nodes (Full Battery): the shot of t fired once more from (ox, oy) through the point (tx, ty), as
+ * the fire function fires it from the tower: the line with t's own length rules from there (its range, Horizon,
+ * Long Watch), Trident's and Starburst's prongs, Momentum, Needle Point's first crit, Catalyst, Afterglow, and
+ * through the hit hooks everything t's hits do, at `mul` x its damage. It begins its own shot (its own mark and
+ * 48 hits). It is no shot of the tower: no counter, no shot hook, no cooldown, the tower does not turn, it is
+ * never held as a Sweep, and neither Heartseeker's share (the main target's own) nor a Kill Shot comes with it.
+ */
+export function lanceCopy(t: SimTower, ox: number, oy: number, tx: number, ty: number, mul: number, ctx: AbilityCtx): void {
+  let ux = tx - ox, uy = ty - oy;
+  const dist = Math.hypot(ux, uy);
+  if (!(dist > 1e-6)) return;
+  ux /= dist; uy /= dist;
+  const horizon = hasTier(t, HORIZON);
+  const edge = edgeDist(ox, oy, ux, uy);
+  const own = hasTier(t, LONGWATCH) ? dist + LW_PAST : t.s.range;
+  const L = horizon || own > edge ? edge : own;
+  S.t = t; S.mark = ctx.beginShot(t); S.hits = 0; S.n = 4; S.dmg = t.s.dmg * mul; S.segs = 0; // (n = 4: drawn quietly)
+  S.first = hasTier(t, NEEDLE);
+  S.momentum = hasTier(t, MOMENTUM);
+  S.catalyst = hasTier(t, CATALYST);
+  S.sweep = null; S.sweepN = 0;
+  S.split = false; S.lastE = null;
+  const afterglow = hasTier(t, AFTERGLOW);
+  const starburst = hasTier(t, STARBURST), trident = starburst || hasTier(t, TRIDENT);
+  const reflect = starburst ? SB_REFLECT : 0;
+  line(t, ox, oy, ux, uy, L, horizon, reflect, 1, 0, afterglow, ctx);
+  if (trident && S.split) { // the prongs, as the fire function splits them
+    const prongs = starburst ? SB_PRONGS : TRI_PRONGS;
+    const stepA = starburst ? SB_OUTER / (prongs / 2) : TRI_ANGLE;
+    const pm = starburst ? SB_DMG : TRI_DMG;
+    const sx = S.splitX, sy = S.splitY, mom0 = S.splitMom;
+    const rest = L - S.splitAlong;
+    const a0 = Math.atan2(uy, ux);
+    for (let i = 0; i < prongs; i++) {
+      const a = a0 + ((i & 1) ? -1 : 1) * ((i >> 1) + 1) * stepA;
+      const px = Math.cos(a), py = Math.sin(a);
+      const pe = edgeDist(sx, sy, px, py);
+      line(t, sx, sy, px, py, horizon ? pe : Math.min(rest, pe), horizon, reflect, pm, mom0, afterglow, ctx);
+    }
+  }
+  S.t = null;
 }
 
 /** Line Up: of up to 8 candidates from the targeting mode, the line whose hits are worth the most, that is the

@@ -3706,7 +3706,7 @@ export class Game implements GameApi {
     let dx = e.x - t.x, dy = e.y - t.y;
     const l = Math.hypot(dx, dy) || 1;
     dx /= l; dy /= l;
-    const range = l > t.s.range ? l : t.s.range; // (a target beyond its range: Indirect Fire; the beam reaches it)
+    const range = l > t.s.range && t.borrow !== 0 ? l : t.s.range; // (a spotted enemy beyond its range, Indirect Fire: the beam reaches it)
     const x1 = t.x + dx * range, y1 = t.y + dy * range;
     const half = t.s.width / 2;
     const qb = this.qb;

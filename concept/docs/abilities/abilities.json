@@ -582,13 +582,13 @@
               "id": "shooter.longshot.1",
               "tier": 1,
               "name": "Eagle Eye",
-              "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}. Covers a long stretch of lane.",
-              "rule": "Range x1.8, fire rate x0.8.",
+              "line": "Range x{{range_mul}}: covers a long stretch of lane.",
+              "rule": "Range x{{range_mul}}, fire rate x{{rate_mul}}.",
               "numbers": {
                 "range_mul": 1.8,
-                "rate_mul": 0.8
+                "rate_mul": 1.0
               },
-              "tradeoff": "-20% fire rate for 3.2x the area.",
+              "tradeoff": null,
               "visual": "The form grows taller (lookout rock, crow's nest, scope, sensor mast); dashed long range ring; long thin tracers.",
               "effort": "small",
               "extends": "computeStats multipliers",
@@ -1835,7 +1835,7 @@
               "tier": 3,
               "name": "Crescendo",
               "line": "While its towers keep firing, boost and beat climb to double over {{ramp_time}} s.",
-              "rule": "A ramp from 0 to 1 rising 1/8 per second while any boosted tower fired in the last second, falling 1/3 per second otherwise. Boost x(1 + ramp), rate part capped at +200% per tower; beat interval divided by (1 + ramp).",
+              "rule": "A ramp from 0 to 1 rising 1/{{ramp_time}} per second while any boosted tower fired in the last second, falling {{fall_per_s}} per second otherwise. Boost x(1 + ramp), rate part capped at +200% per tower; beat interval divided by (1 + ramp).",
               "numbers": {
                 "ramp_time": 8,
                 "fall_per_s": 0.333
@@ -1900,8 +1900,8 @@
               "id": "rally.banner.1",
               "tier": 1,
               "name": "Champion",
-              "line": "All its boost goes to one tower: three times as strong there.",
-              "rule": "It picks one champion in range (default: most damage dealt; the player can tap 'Make champion' in any boosted tower's panel). The champion gets boost x3; other towers get nothing from this Rally. Rate part capped at +200%.",
+              "line": "All its boost goes to one tower: x{{boost_mul}} as strong there.",
+              "rule": "It picks one champion in range (default: most damage dealt; the player can tap 'Make champion' in any boosted tower's panel). The champion gets boost x{{boost_mul}}; other towers get nothing from this Rally. Rate part capped at +200%.",
               "numbers": {
                 "boost_mul": 3
               },

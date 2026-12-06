@@ -127,7 +127,7 @@ function sellForTile(g: GameApi, type: TowerId, free: { c: number; r: number } |
   const { c, r } = pick.o;
   if (g.gold + g.sellValue(pick.o) < price) return false;
   g.sell(pick.o);
-  return g.build(type, c, r) !== null;
+  return place(g, type, c, r);
 }
 
 function buildBest(g: GameApi, type: TowerId, rebuild = true): boolean {
@@ -148,7 +148,15 @@ function buildBest(g: GameApi, type: TowerId, rebuild = true): boolean {
   const s = list[0];
   if (rebuild && (EARLY[type] > 0 || FAMILIES[type].firstAge > 0) && type !== 'rally' && sellForTile(g, type, s)) return true;
   if (!s) return false;
-  return g.build(type, s.c, s.r) !== null;
+  return place(g, type, s.c, s.r);
+}
+
+/** Area towers aim where the swarm is thickest, as a player would set them (pools, blasts and chains). */
+const THICK: Partial<Record<TowerId, boolean>> = { plague: true, bombard: true, storm: true };
+function place(g: GameApi, type: TowerId, c: number, r: number): boolean {
+  const t = g.build(type, c, r);
+  if (t && THICK[type] && g.modes(t).includes('thickest')) g.setMode(t, 'thickest');
+  return t !== null;
 }
 
 /** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */

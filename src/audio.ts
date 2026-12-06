@@ -162,7 +162,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('sine', 2400, 2250, 0.08, 1, { a: 0.002 }),
     tone('triangle', 3600, 3500, 0.05, 0.3, { a: 0.002 }),
   ]),
-  hit: snd(LOW, 80, 0.222, true, [
+  hit: snd(LOW, 80, 0.196, true, [
     noise('bandpass', 3200, 2600, 0.025, 1, { q: 1.2 }),
   ], 'hit'),
 
@@ -204,7 +204,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     noise('lowpass', 3200, 500, 0.18, 1),
     tone('square', 190, 55, 0.14, 0.5, { lp: 1200 }),
   ], 'big'),
-  boss_spawn: snd(HIGH, 400, 1.32, false, [
+  boss_spawn: snd(HIGH, 400, 1.447, false, [
     tone('sawtooth', 55, 49, 0.9, 1, { lp: 1000, a: 0.15 }),
     tone('sawtooth', 82.8, 73.5, 0.9, 0.7, { lp: 1000, a: 0.2 }),
     noise('lowpass', 440, 240, 0.9, 0.27, { a: 0.3 }),
@@ -298,7 +298,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'shot'),
 
   // --- bombard: area damage, launch ---
-  bombard_stone: snd(MID, 90, 0.593, true, [           // thrown rock: lever whoosh + knock
+  bombard_stone: snd(MID, 90, 0.668, true, [           // thrown rock: lever whoosh + knock
     noise('bandpass', 500, 900, 0.15, 0.7, { q: 1.5, a: 0.05 }),
     ...thump(120, 90, 0.06, 0.5, { a: 0.003 }),
   ]),
@@ -332,12 +332,12 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...thump(100, 50, 0.14, 1, { a: 0.003 }),
     noise('lowpass', 600, 500, 0.1, 0.6),
   ], 'boom'),
-  bombard_hit_bronze: snd(MID, 150, 0.829, true, [
+  bombard_hit_bronze: snd(MID, 150, 0.945, true, [
     ...thump(90, 45, 0.16, 1, { a: 0.003 }),
     noise('lowpass', 1200, 500, 0.2, 0.7),
     noise('bandpass', 2000, 1500, 0.05, 0.3, { q: 2, at: 0.06 }),
   ], 'boom'),
-  bombard_hit_medieval: snd(MID, 150, 0.608, true, [
+  bombard_hit_medieval: snd(MID, 150, 0.516, true, [
     ...thump(80, 40, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 1800, 500, 0.3, 0.8),
   ], 'boom'),
@@ -357,7 +357,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'boom'),
 
   // --- snare: slows an area ---
-  snare_stone: snd(MID, 120, 0.25, true, [           // tar pit: gloop
+  snare_stone: snd(MID, 120, 0.273, true, [           // tar pit: gloop
     ...thump(180, 90, 0.12, 1, { a: 0.01 }),
     tone('sine', 260, 140, 0.08, 0.6, { at: 0.1 }),
     noise('lowpass', 500, 500, 0.15, 0.3),
@@ -417,7 +417,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- marksman: long-range pierce ---
-  marksman_bronze: snd(MID, 90, 0.777, true, [        // ballista: heavy twang + bolt
+  marksman_bronze: snd(MID, 90, 0.706, true, [        // ballista: heavy twang + bolt
     tone('triangle', 110, 90, 0.15, 1, { a: 0.002, lp: 1200 }),
     noise('bandpass', 1200, 600, 0.15, 0.4, { q: 1.2, at: 0.03 }),
   ]),
@@ -452,7 +452,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   rally_medieval: snd(MID, 300, 0.068, false, [       // bell
     ...bell(660, 0.7, 1),
   ]),
-  rally_industrial: snd(MID, 300, 0.227, false, [     // steam whistle, then telegraph clicks
+  rally_industrial: snd(MID, 300, 0.248, false, [     // steam whistle, then telegraph clicks
     noise('bandpass', 900, 900, 0.25, 0.8, { q: 20, a: 0.03 }),
     tone('sine', 900, 900, 0.25, 0.3, { a: 0.03 }),
     ...rep(3, 0.06, () => [tone('square', 1000, 1000, 0.04, 0.3, { lp: 2500, a: 0.002 })], 0.28),
@@ -521,7 +521,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- impacts for single-target shots (frequent) ---
-  hit_dry: snd(LOW, 80, 0.218, true, [                // stone/arrow/bolt: soft thock
+  hit_dry: snd(LOW, 80, 0.252, true, [                // stone/arrow/bolt: soft thock
     noise('bandpass', 1500, 1000, 0.03, 1, { q: 1.5 }),
     tone('sine', 300, 200, 0.02, 0.4, { a: 0.001 }),
   ], 'hit'),
@@ -557,16 +557,16 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'death'),
 
   // --- enemy deaths: large units and vehicles ---
-  death_big_stone: snd(MID, 120, 0.585, true, [
+  death_big_stone: snd(MID, 120, 0.665, true, [
     ...thump(160, 50, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.2, 0.7),
   ], 'big'),
-  death_big_bronze: snd(MID, 120, 0.526, true, [
+  death_big_bronze: snd(MID, 120, 0.481, true, [
     ...thump(140, 45, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 1400, 500, 0.2, 0.8),
     tone('triangle', 300, 200, 0.06, 0.3, { lp: 1800 }),
   ], 'big'),
-  death_big_medieval: snd(MID, 120, 0.368, true, [      // crash + armour clatter
+  death_big_medieval: snd(MID, 120, 0.402, true, [      // crash + armour clatter
     ...thump(130, 45, 0.2, 0.8, { a: 0.003 }),
     noise('lowpass', 2500, 500, 0.22, 0.9),
     ...rep(3, 0.03, (i) => [tone('triangle', 2000 + i * 350, 1900 + i * 350, 0.05, 0.25, { a: 0.001 })]),

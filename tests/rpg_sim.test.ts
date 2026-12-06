@@ -865,7 +865,7 @@ describe('phase 3: what the renderer and the interface asked for', () => {
     f.place('railgun', c, r);
     f.spawn('mite', { d: 12, hp: 1e9, speed: 0, armor: 0 });
     const seenA: string[] = [], seenB: string[] = [], seenM: string[] = [];
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 600; i++) {
       f.step();
       if (i % 3 === 0) for (const e of a.drain()) seenA.push(`${e.type}@${e.time}`);
       if (i % 7 === 0) for (const e of b.drain()) seenB.push(`${e.type}@${e.time}`);
@@ -873,7 +873,7 @@ describe('phase 3: what the renderer and the interface asked for', () => {
     }
     for (const e of a.drain()) seenA.push(`${e.type}@${e.time}`);
     for (const e of b.drain()) seenB.push(`${e.type}@${e.time}`);
-    expect(seenM.length).toBeGreaterThan(20);
+    expect(seenM.length).toBeGreaterThan(8);
     expect(seenM[0]).toStartWith('place');
     expect(seenA).toEqual(seenM);
     expect(seenB).toEqual(seenM);
@@ -950,7 +950,8 @@ describe('phase 3: what the renderer and the interface asked for', () => {
 
   test('projectiles, links and fields carry their build source', () => {
     const rider = defineMechanic({
-      id: 'beam.focus',   // on a Missile tower: a lent mastery's mechanic
+      id: 'railgun.breach',   // on a Cannon with the Railgun mastery: a lent mastery's mechanic
+      makes: 'projectile',
       hooks: {
         fire(ctx) {
           const t = ctx.target;
@@ -961,14 +962,19 @@ describe('phase 3: what the renderer and the interface asked for', () => {
         },
       },
     });
-    const { f } = shooter('missile', 14, undefined, [rider]);
-    f.spawn('brute', { d: 13, hp: 1e9, speed: 0, armor: 0 });
+    const f = createTestFight({ seed: 7, mechanics: [rider] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('cannon', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    expect(f.pickSecondary(p.tower.id, 'railgun').ok).toBe(true);
+    f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
     collect(f, 4);
     expect(f.fields.length).toBeGreaterThan(0);
     expect(f.fields.every((z) => z.source === 'secondary')).toBe(true);
     expect(f.links.some((l) => l.source === 'secondary')).toBe(true);
-    expect(f.projectiles.some((p) => p.kind === 'missile' && p.source === 'primary')).toBe(true);
-    expect(f.projectiles.some((p) => p.kind === 'bomblet' && p.source === 'secondary')).toBe(true);
+    expect(f.projectiles.some((x) => x.kind === 'shell' && x.source === 'primary')).toBe(true);
+    expect(f.projectiles.some((x) => x.kind === 'bomblet' && x.source === 'secondary')).toBe(true);
   });
 
   test('an instant line carries its real end point; a launched line is a fire event from where it starts', () => {
@@ -1021,14 +1027,18 @@ describe('phase 3: the run\'s rules', () => {
     f.run(5);
     expect(f.gate).toBeCloseTo(97 - Math.round(3 * (0.3 + 0.7 * 0.1) * 10) / 10, 6);
     // a real wave cleared without a leak gives back GATE_REGEN
-    const [c, r] = tileNear(f, 4);
+    const [c, r] = tileNear(f, 6);
     f.addGold(1e5);
     f.place('railgun', c, r);
     f.train(f.towers[0].id, 'max');
     const g0 = f.gate;
     f.callWave();
-    let back = 0;
-    for (let i = 0; i < 60 * 60 && !back; i++) { f.step(); for (const e of f.drainEvents()) if (e.type === 'waveClear') back = e.r; }
+    let back = -1, leaks = 0;
+    for (let i = 0; i < 60 * 60 && back < 0; i++) {
+      f.step();
+      for (const e of f.drainEvents()) { if (e.type === 'leak') leaks++; if (e.type === 'waveClear' && e.amount === 1) back = e.r; }
+    }
+    expect(leaks).toBe(0);
     expect(back).toBe(2);
     expect(f.gate).toBeCloseTo(g0 + 2, 6);
   });

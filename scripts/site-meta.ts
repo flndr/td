@@ -8,7 +8,7 @@ export const SITE_URL = ((process.env.SITE_URL || 'https://flndr.github.io/td/')
 /** Path part of SITE_URL ('/td/'). */
 export const SITE_PATH = new URL(SITE_URL).pathname;
 
-export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'Age of Defense: the machine in its three frames, with the game\'s title.' };
+export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'Age of Defense: machines throw lightning into the swarm and the Harvester in the Future Age, with the game\'s title.' };
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 

@@ -1,44 +1,36 @@
 # Age of Defense
 
-**Website: https://flndr.github.io/td/** (the machine game, an early preview: https://flndr.github.io/td/play/;
-the classic tower game: https://flndr.github.io/td/classic/)
+**Website: https://flndr.github.io/td/** · play the early preview: https://flndr.github.io/td/play/
 
-![A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd.](src/site/assets/shots/hero-wide.webp)
+![A Future Age fight: lightning from the machines runs into the swarm on the upper lane while the Harvester, the age boss, takes hits in its red ring.](src/site/assets/shots/machines-hero-wide.webp)
 
-A tower defense game for the phone browser, built portrait-first for the iPhone.
+A tower defense game for the phone browser, built portrait-first for the iPhone. There is one tower: the
+**machine**, an AI machine you place beside the road and grow, level by level, through its own mastery tree,
+from the Industrial Age into the future.
 
-Each tower moves up through six technology ages on its own: Stone, Bronze, Medieval, Industrial, Modern and Future.
-You pay for every step with gold. Meanwhile the world moves up an age every 30 waves, and the board and the enemies
-change with it. The last wave of each age brings that age's boss.
+- **One machine, many builds.** Gold buys levels, levels give points, points buy nodes in the machine's tree.
+  The points run out long before the tree does, so every machine is a choice.
+- **Eight masteries.** The tree has a lane for each: a weapon or system bolted onto the machine, made stronger
+  grade by grade, with three branches of abilities. A machine runs **at most two** masteries.
+- **Two masteries and their combination.** Every pair of masteries has its own combination nodes, things
+  neither can do alone.
+- **Items.** The picks during a run are items: you fit them to one machine, in slots that open with its level.
+- **The Machine Lab.** Put machines side by side on test lanes, send any wave at them and compare the numbers.
 
-- **Eight tower families**: Shooter, Bombard, Snare, Treasury, Marksman, Rally, Plague and Storm. Each family has
-  its own form in every age (an Archer Tower in the Bronze Age, for example). Four families are open from the start.
-  The other four unlock as your best tower reaches later ages.
-- **Five upgrades per age**, spread over three upgrade tracks. After that a tower can **Advance** into its next
-  age, or keep upgrading in its current age at a price surcharge that rises with each extra level ("overtime").
-- **An ability pick at every age step**: each family has three ability paths. A pick moves one path up by a tier.
-  You can keep a pick for later, and you can change your last pick until the next wave starts.
-- **Permanent upgrades between runs**: a run earns shards, and shards buy upgrades that carry over to later runs.
+**Early preview.** The machine game is playable; its balance is not done, and the masteries and the
+combinations are still being shaped, so their names and numbers change. The website reads them from the game's
+data (`src/mastery/data/`), so it follows those changes. The direction is written down in
+[`concept/docs/VISION.md`](concept/docs/VISION.md).
 
 <p>
-  <img src="src/site/assets/shots/industrial-phone.webp" width="260" alt="Age of Defense on a phone, Industrial Age, wave 101: gatling guns, field cannons and lightning cages hold a factory road packed with enemies and three champions.">
-  <img src="src/site/assets/shots/detail-sweep.webp" width="260" alt="The world changing age: a bright band sweeps down the board, turning the Stone Age meadow into the Bronze Age desert after the Mammoth falls.">
-  <img src="src/site/assets/shots/industrial-board.webp" width="260" alt="Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below.">
+  <img src="src/site/assets/shots/machines-screen-tree.webp" width="240" alt="The machine's tree in the game: the Gun lane above, the Mortar lane below and their combination lane between them.">
+  <img src="src/site/assets/shots/machines-screen-node.webp" width="240" alt="A node window from the tree: what the node changes on this machine, before and after, in green.">
+  <img src="src/site/assets/shots/machines-screen-fit-target.webp" width="240" alt="Fitting an item: machines with a free slot are marked on the board, with the chosen machine's numbers before and after.">
 </p>
-
-## Where this is going
-
-The live game is the version described on this page. The next version is being designed now and changes the
-towers completely: there will be one tower, an AI machine that you augment through a large mastery tree. Today's
-eight tower families become eight masteries inside that tree, neighbouring masteries unlock synergies, and a
-machine never has enough points for everything, so every machine is a choice. The game will start in the
-Industrial Age; the Stone, Bronze and Medieval ages go. The direction is written down in
-[`concept/docs/VISION.md`](concept/docs/VISION.md).
 
 ## Where to play
 
-The website is live on GitHub Pages. It shows the machine game; the menu has the first five pages in its bar
-and the rest under "More".
+The website is live on GitHub Pages. Its menu has the first five pages in the bar and the rest under "More".
 
 | Page | Address |
 |---|---|
@@ -51,10 +43,15 @@ and the rest under "More".
 | Combinations (a first draft, being reworked) | https://flndr.github.io/td/combinations/ |
 | Enemies | https://flndr.github.io/td/enemies/ |
 | Leaderboard (kept in your browser for now) | https://flndr.github.io/td/leaderboard/ |
-| Classic: the tower game described below | https://flndr.github.io/td/classic/ |
+| Classic: the earlier tower game | https://flndr.github.io/td/classic/ |
 
-The old address `towers/` points on to the masteries. The games are made for a phone held upright; everything
-also runs in a desktop browser.
+The old address `towers/` points on to the masteries. The game is made for a phone held upright; everything also
+runs in a desktop browser.
+
+**The classic game.** Before the machine, Age of Defense had eight tower types that each climbed six ages, from
+the Stone Age to the Future, with upgrades, Advance and ability picks. That version stays playable under
+`classic/`; the eight tower types live on as the eight masteries. Its code is still in the repository: the game
+builds as the classic game without `VITE_MACHINES=1` and switches to the machine game with `?machines=1`.
 
 ## Running it locally
 
@@ -63,13 +60,15 @@ TypeScript and the other tools come in through `bun install`.
 
 ```sh
 bun install
-bun run dev          # Vite dev server for the game (http://localhost:5173/, also reachable on the local network)
-bun run dev:lab      # the same, but opens the Tower Lab (/lab.html)
+bun run dev          # Vite dev server for the game, machine mode (http://localhost:5173/, also on the local network)
+bun run dev:lab      # the same, but opens the Machine Lab (/lab.html); /mastery.html and /catalogue.html are the tree and the combinations
 bun run typecheck    # tsc --noEmit (TypeScript strict)
 bun test             # unit tests (tests/*.test.ts)
-bun run build        # typecheck, then the game build into dist/
+bun run build        # typecheck, then the game build into dist/ (the classic game; machine mode with ?machines=1)
 bun run build:play   # typecheck, then the machine game (VITE_MACHINES=1) into dist-play/
-bun run build:lab    # typecheck, then the Tower Lab build into dist-lab/
+bun run build:lab    # typecheck, then the Machine Lab build into dist-lab/
+bun run build:mastery    # typecheck, then the mastery tree page into dist-mastery/
+bun run build:catalogue  # typecheck, then the combinations catalogue into dist-catalogue/
 bun run preview      # serves dist/ the way a static host would
 bun run dev:site     # Vite dev server for the website pages
 bun run build:site   # typecheck, then the website build into dist-site/
@@ -84,12 +83,12 @@ What the builds produce:
 | `bun run build` | `dist/index.html`: one self-contained page with script and style inlined. Next to it, `dist/art/<age>/*.webp`: the sprite atlases, copied from `public/art/`. Art loads on demand while you play, so the page has to be served over HTTP together with its `art/` folder. |
 | `bun run build:lab` | `dist-lab/lab.html` plus `dist-lab/art/`. The lab draws its own ground, so the board images are left out. The page shows which commit and which version of the simulation it was built from. |
 | `bun run build:site` | `dist-site/`: landing, machine, masteries, enemies, leaderboard, the `towers/` pointer and the 404 page. They ship no art of their own and load the game's images from `play/art/` (the machine's layered pictures from `play/art/machine/`). The machine data they show is read from `src/mastery/` at build time. |
-| `bun run site` | `site-out/`, exactly what GitHub Pages serves: the website at the root; `play/` the machine game (`VITE_MACHINES=1`, without the Stone, Bronze and Medieval art); `classic/` the tower game; `lab/`, `tree/` and `combinations/` from the lab, mastery and catalogue builds, built with `VITE_SITE=1` so they show the website's menu. About 24 MB. |
+| `bun run site` | `site-out/`, exactly what GitHub Pages serves: the website at the root; `play/` the machine game (`VITE_MACHINES=1`, without the Stone, Bronze and Medieval art); `classic/` the tower game; `lab/`, `tree/` and `combinations/` from the lab, mastery and catalogue builds, built with `VITE_SITE=1` so they show the website's menu. About 23 MB. |
 
 ### Tests
 
 - **Unit tests** (`bun test`) run the real simulation without a browser. They cover the economy, the tower ladder
-  and age steps, world ages, waves and the lane, perks, stalls, run save and restore, the Tower Lab's lanes, and
+  and age steps, world ages, waves and the lane, perks, stalls, run save and restore, the Machine Lab's lanes, and
   every tier of all eight ability families. Each family has its own test file, including tests that check the
   ability cards' text against the data.
 - **Touch end-to-end scripts** live in `tests/e2e/` (`*.e2e.cjs`, so `bun test` never picks them up). They drive a
@@ -180,21 +179,35 @@ What the builds produce:
   - `bands.ts`: power of fully upgraded towers per age.
   - `refund.ts`: selling and rebuilding.
   - `bench.ts`: step time with about 400 enemies.
-  - `lane.ts`: one tower on a straight lane against real waves (a headless Tower Lab).
-  - `lab-replay.ts`: replays a setup copied from the Tower Lab and prints its readouts.
+  - `lane.ts`: one tower on a straight lane against real waves (a headless Machine Lab).
+  - `lab-replay.ts`: replays a setup copied from the Machine Lab and prints its readouts.
 - Reports are in `concept/docs/SIM_REPORT.md`.
 
-**Tower Lab** (`src/lab/`, page `lab.html`)
-- A test bench for judging towers. Four independent straight lanes each run a real `Game`. The same enemies cross
-  every lane, from a wave of any world age or a single enemy kind. You give each lane its own tower setup and
-  compare the results.
+**Machine and mastery tree** (`src/mastery/`, `src/ui/machines/`; pages `mastery.html`, `catalogue.html`)
+- `src/mastery/contract.ts` is the contract of the one-machine system; `src/mastery/data/` holds its rules,
+  lanes, combinations and items (being reworked); `model.ts` builds the tree from them.
+- `embed.tsx` is the machine screen (tree, sheet, items, combinations) used by the game, the tree page and the lab.
+- `src/ui/machines/` is the machine game's interface; `mode.ts` is the switch between the machine game and the
+  classic game. `src/catalogue/` is the combinations page.
+- The machine's art: layered portraits in `public/art/machine/<frame>/` (chassis plus one module per mastery)
+  and its board sprites (`src/art/machine.ts`).
+
+**Machine Lab** (`src/lab/`, page `lab.html`)
+- A test bench for judging builds. Independent straight lanes each run a real `Game`. The same enemies cross every
+  lane, from a wave of any world age or a single enemy kind. You give each lane its own machine and build and
+  compare the results; a setup can be shared as a link.
 
 **Website** (`src/site/`, HTML entries in `site/`, config `vite.site.config.ts`)
-- Pages built around the game: a landing page, a towers page with every family, form and ability path, an enemies
-  page, a leaderboard and a shared menu. The towers page computes its stats in the browser through the game's own
-  code.
+- Pages built around the game: the landing page, the machine, the masteries, the enemies, a leaderboard, a
+  pointer for the old towers address, the 404 page and a shared menu (`src/site/shared/nav.tsx`), which the lab,
+  the tree and the catalogue also show when built with `VITE_SITE=1`.
+- What the pages say about the machine comes from `src/mastery/` at build time (`virtual:site-machine` in
+  `vite.site.config.ts`); the machine's pictures load from the game's `play/art/machine/`.
+- Gameplay screenshots are in `src/site/assets/shots/` with `shots.json`; only the machine game's (`machines-*`)
+  ship with the site.
 - The leaderboard keeps finished runs on this device for now (`src/site/shared/runs.ts`).
-- `scripts/site-assemble.ts` puts the website, the game and the lab together into `site-out/`.
+- `scripts/site-assemble.ts` puts the website, both games, the lab, the tree and the catalogue together into
+  `site-out/`.
 
 ### Folder map
 
@@ -204,15 +217,17 @@ src/
   abilities/                           ability framework and the eight family modules
   data/                                ages, marks, generated ability data
   view/                                sprite renderer, daylight effects, image loader
-  ui/                                  app shell and Preact interface (ui/ages/: presentational pieces)
+  ui/                                  app shell and Preact interface (ui/machines/: the machine game; ui/ages/: shared pieces)
   audio.ts audio-map.ts                synthesized sound
   art/                                 art manifest and generated per-age art data
-  lab/                                 Tower Lab
+  mastery/                             the machine: contract, data, tree model, machine screen, tree page
+  catalogue/                           combinations page
+  lab/                                 Machine Lab
   site/                                website pages and shared menu (site/ at the root: their HTML entries)
   dev/                                 dev-only stand-ins and showcase
   render.ts sprites.ts fx.ts           old neon renderer (still reachable with ?r=neon)
 art/                                   3D sources, shared kit, baker, preview page
-public/art/                            baked atlases, one folder per age
+public/art/                            baked atlases, one folder per age; machine/: the machine's portraits and board sprites
 public/fonts/                          the Chakra Petch font and its licence
 scripts/                               bots, balance scripts, ability-data generator, site assembly
 tests/                                 unit tests; tests/e2e/: touch scripts
@@ -248,18 +263,17 @@ This is already done.
 ## State of the project
 
 **What works:**
-- The full game loop: building by tap or drag, upgrades, Advance and ability picks for all eight families, world
-  ages with their bosses, perks, game over, permanent upgrades, and saving and continuing a run.
-- Finished art for all six ages.
-- Synthesized sound for every age.
-- The unit tests and the touch scripts pass in headless Chromium at phone sizes.
-- The smallest phone screen fully supported is 375 x 667. A 320 px wide screen must still not break.
+- The machine game, as an early preview: placing machines, levels and points, the mastery tree with its node
+  windows, at most two masteries per machine and their combination nodes, items, the character sheet, world ages
+  from the Industrial Age with their bosses, and saving and continuing a run.
+- The tree page, the combinations catalogue and the Machine Lab, all on the website.
+- The classic tower game, unchanged, under `classic/`.
+- Synthesized sound; the unit tests and the touch scripts pass in headless Chromium at phone sizes.
 
 **In progress:**
-- **Balance.** It is being reworked: the difficulty curve, how much each family is worth, and the pacing of
-  permanent upgrades. Some families still add little to a run. Numbers change often; `abilities.json` and
-  `src/config.ts` are the current truth.
-- The website and the Tower Lab are live and still being extended.
+- **The masteries and the combinations are being rethought**, and balance work on them is paused until then.
+  Their current state is `src/mastery/data/`.
+- The website follows the data and is being extended page by page.
 - The leaderboard only keeps runs in your own browser; a shared leaderboard is planned.
 
 **Not yet tested:**
@@ -269,7 +283,8 @@ This is already done.
 
 ## Originality
 
-Every design in the game is its own: the towers, the units, the bosses, the boards and the interface. The look is
+Every design in the game is its own: the machine and its modules, the towers of the classic game, the units, the
+bosses, the boards, the mastery tree and the interface. The look is
 meant to recall remastered 1990s real-time strategy games (daylight, small 3D-rendered units, natural ground), but
 it does not copy any building, unit, symbol, interface or map from any game.
 

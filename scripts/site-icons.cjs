@@ -10,8 +10,8 @@
 //   public/icons/icon-192.png           manifest icon
 //   public/icons/icon-512.png           manifest icon
 //   public/icons/icon-maskable-512.png  manifest icon, purpose "maskable" (glyph inside the 80 % safe circle)
-//   site/public/og.jpg                  1200 x 630 link preview: the machine in its three frames (the layered
-//                                       pictures of public/art/machine/) with the title
+//   site/public/og.jpg                  1200 x 630 link preview: src/site/assets/shots/machines-hero-wide.webp
+//                                       (a Future Age fight) with the title
 // `node scripts/site-icons.cjs --og` writes the link preview only.
 // public/ ships with the game (play/icons/) and the lab (lab/icons/); site/public/ with the site root.
 //
@@ -60,30 +60,18 @@ ${bg}
 
 const font = (w) => 'data:font/woff2;base64,' + readFileSync(resolve(ROOT, `public/fonts/ChakraPetch-${w}-latin.woff2`)).toString('base64');
 
-/** The machine for the preview: frame and the two modules it carries (an art choice, not game data). */
-const OG_MACHINES = [['industrial', ['shooter', 'storm']], ['modern', ['bombard', 'snare']], ['future', ['rally', 'marksman']]];
-// layers drawn back to front in the art's order (src/mastery/art.ts MACHINE_ART.order)
-const ART_ORDER = ['rally', 'bombard', 'storm', 'snare', 'plague', 'marksman', 'treasury', 'shooter'];
-
-function machineLayers(frame, mods) {
-  const layer = (n) => 'data:image/webp;base64,' + readFileSync(resolve(ROOT, `public/art/machine/${frame}/${n}.webp`)).toString('base64');
-  const ordered = ART_ORDER.filter((m) => mods.includes(m));
-  return ['chassis', ...ordered].map((n) => `<img src="${layer(n)}">`).join('');
-}
-
 function ogHtml() {
-  const ms = OG_MACHINES.map(([f, mods], i) => `<div class="m m${i}">${machineLayers(f, mods)}</div>`).join('');
+  const hero = 'data:image/webp;base64,' + readFileSync(resolve(ROOT, 'src/site/assets/shots/machines-hero-wide.webp')).toString('base64');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;width:1200px;height:630px;overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;
-  background:linear-gradient(rgba(217,195,138,.06) 1px,transparent 1px) 0 0/36px 36px,linear-gradient(90deg,rgba(217,195,138,.06) 1px,transparent 1px) 0 0/36px 36px,radial-gradient(ellipse at 62% 62%,#1d2a48 0%,#0b1018 70%)}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0b1018;font-family:'Chakra Petch',system-ui,sans-serif}
 @font-face{font-family:'Chakra Petch';font-weight:700;src:url(${font(700)}) format('woff2')}
 @font-face{font-family:'Chakra Petch';font-weight:500;src:url(${font(500)}) format('woff2')}
-.m{position:absolute;width:520px;height:520px}.m img{position:absolute;inset:0;width:100%;height:100%}
-.m0{left:420px;top:150px;width:440px;height:440px}.m1{left:610px;top:40px;width:470px;height:470px}.m2{left:760px;top:150px;width:520px;height:520px}
-.kick{position:absolute;left:64px;top:120px;font-size:24px;font-weight:700;letter-spacing:.22em;color:${BRASS}}
-.h{position:absolute;left:60px;top:160px;font-size:96px;line-height:.98;font-weight:700;letter-spacing:.05em;color:${CREAM}}
-.tag{position:absolute;left:64px;top:390px;max-width:430px;color:#d5dae4;font-size:28px;font-weight:500;line-height:1.3}
-</style></head><body>${ms}
+.bg{position:absolute;inset:0;background:url(${hero}) 70% 50%/cover no-repeat}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,11,18,.96) 0%,rgba(8,11,18,.9) 44%,rgba(8,11,18,.35) 66%,rgba(8,11,18,0) 84%)}
+.kick{position:absolute;left:64px;top:132px;font-size:20px;font-weight:700;letter-spacing:.22em;color:${BRASS}}
+.h{position:absolute;left:60px;top:170px;font-size:96px;line-height:.98;font-weight:700;letter-spacing:.05em;color:${CREAM}}
+.tag{position:absolute;left:64px;top:398px;max-width:440px;color:#d5dae4;font-size:28px;font-weight:500;line-height:1.3}
+</style></head><body><div class="bg"></div><div class="shade"></div>
 <div class="kick">START WITH STEAM. END WITH A MONSTER.</div>
 <div class="h">AGE OF<br>DEFENSE</div>
 <div class="tag">One machine, a mastery tree. A tower defense for your phone.</div>

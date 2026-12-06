@@ -103,7 +103,7 @@ function LaneBox({ ix }: { ix: number }) {
   const st = lane.stats();
   const cfgs = E.configs.value[ix];
   const ref = useRef<HTMLCanvasElement>(null);
-  const onTap = (ev: PointerEvent) => {
+  const onTap = (ev: MouseEvent) => {
     const cv = ref.current;
     if (!cv) return;
     const rect = cv.getBoundingClientRect();
@@ -126,7 +126,8 @@ function LaneBox({ ix }: { ix: number }) {
         <span class="lab-lane-t">{cfgs.length ? cfgs.map(towerShort).join(' + ') : 'No tower: tap a tile beside the lane'}</span>
         <span class="lab-gold">{fmt(st.spent)} g</span>
       </div>
-      <canvas id={'lane-cv-' + ix} ref={ref} class="lab-cv" onPointerUp={onTap} />
+      <canvas id={'lane-cv-' + ix} ref={ref} class="lab-cv" onClick={onTap} />
+      <LaneMeter ix={ix} />
       {err ? <div class="lab-err">{err}</div> : null}
       <div class="lab-lane-s">
         <span><i>DMG</i> {fmt(st.dealt)}</span>
@@ -141,6 +142,17 @@ function LaneBox({ ix }: { ix: number }) {
 }
 
 // ---------- comparison ----------
+
+/** Thin bar under a lane: its value of the chosen comparison metric against the best lane. */
+function LaneMeter({ ix }: { ix: number }) {
+  void E.tick.value;
+  const m = METRICS.find((x) => x.id === metric.value)!;
+  const vals = E.lanes.map((l) => m.val(l.stats()));
+  const fin = vals.filter((v) => isFinite(v) && v > 0);
+  const v = vals[ix];
+  const w = !isFinite(v) || !fin.length ? 0 : m.low ? (Math.min(...fin) / v) * 100 : (v / Math.max(...fin)) * 100;
+  return <div class="lab-meter" title={m.name}><div style={{ width: Math.max(0, Math.min(100, w)) + '%' }} /></div>;
+}
 
 const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => number; show: (s: LaneStats) => string; low?: boolean }[] = [
   { id: 'dealt', name: 'Damage', val: (s) => s.dealt, show: (s) => fmt(s.dealt) },

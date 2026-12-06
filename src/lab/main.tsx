@@ -2,6 +2,7 @@
 import { render } from 'preact';
 import './lab.css';
 import { App } from './ui';
+import { laneStats, lanes } from './engine';
 
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap';
 try {
@@ -19,6 +20,9 @@ document.addEventListener('touchend', (e) => {
   if (now - lastTouch < 350) e.preventDefault();
   lastTouch = now;
 }, { passive: false });
+
+// read-only hook for automated checks (numbers exactly as the readouts get them)
+(window as unknown as { __lab: unknown }).__lab = { stats: laneStats, towers: () => lanes.map((l) => l.towers.map((t) => ({ form: t.t?.form, age: t.t?.age, paths: t.t?.paths, lv: t.t?.lv, spent: t.t?.spent, err: t.err }))) };
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

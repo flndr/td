@@ -1783,7 +1783,7 @@
         "Modern",
         "Future"
       ],
-      "summary": "Boosts nearby towers. Number boosts never stack (strongest wins, as today); abilities of different kinds from different Rallies all apply. A Rally never becomes a gun of its own.",
+      "summary": "Boosts nearby towers. Number boosts never stack (strongest wins, as today); abilities of different kinds from different Rallies all apply. A Rally never becomes a gun of its own. Only the strongest Rally boost counts on each tower.",
       "paths": [
         {
           "id": "rally.drums",

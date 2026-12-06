@@ -492,3 +492,235 @@ Written at a milestone so that someone else can pick the work up if this agent i
 2. The boss kill point (target: the second half of the lane).
 3. Re-measure family worth (`scripts/marginal.ts`), the paths (`scripts/tiers.ts full:...`) and pacing (`scripts/meta.ts --seeds 5`) on the new curve. Retune Modern at run 3–4 and Future at run 8–10. The gate-100 state before the curve work had Future at run 10 but a plateau.
 4. Hand the two family tests on (Marksman "Lance 5 … Momentum", Shooter "Hailstorm 5 … spins up"): both expect kills or spin-up inside windows that the tougher waves no longer give.
+
+## Third pass (2026-12-06)
+
+Brief: `BALANCE_INPUT_3.md`, plus the lead's later rulings after the first real player's feedback, which took priority ("regular enemies way too weak, bosses walk through"; then T1 to T6). All measurements are on the committed game (no scratch copy), with the mixed bot unless named. Seeds are s x 1000 + 7.
+
+### Difficulty curve (the player's feedback; done first)
+- **Gate strength 100** instead of 20 lives. A leak costs by kind: swarm kinds 1, Warden, Splitter and Mender 2, Brute 3, champion 15, age boss 30. Hull Plating +10 per level, Reinforce +25. The field names `lives` and `maxLives` are unchanged.
+- **Age steps.** One that puts a tower more than one age ahead of the world costs x4 per extra age (`AHEAD_PRICE`), counted against the world age 10 waves ahead (`AHEAD_LEAD`). Base prices are doubled (`ADVANCE_BASE`).
+- **Regular health per band of ten waves** (`HP_BANDS`): x5.3, 6.4, 6.6, 8.8, 9.4, 8, 4.7, 2.2, 1.3, then x1 from wave 100. Bosses get x1.6 and kill gold x1.8 until wave 45, both fading to x1 at wave 90 (`EARLY_HP`). Armour does not take the health factor.
+- **World-age step** x2.4 to x1.5, with the rest spread over the 30 waves of the age (`AGE_GROWTH`).
+- **Spread inside a wave** (`ENEMY_SPREAD`): health x0.7–1.3, 8% elites with x3 health, speed x0.8–1.2. Enemies arrive in packs of 3–10 by kind (`PACK`).
+- **Menders' heals do not stack** (one heal per enemy per 0.5 s). Twenty Menders used to give a crowd about 30% regeneration per second.
+- **Bosses:** champion health 450 to 900; age boss 3 to 1.5 times a champion.
+- **Bots:**
+  - tall (a few towers, the most advanced first, no hoarding), wide (many cheap towers), idle4 (the starting gold only, never touched);
+  - a second line built near the exit for three waves after a leak;
+  - mixed build order with fewer late-family copies and more Rallies.
+- **Measuring:** `scripts/fight.ts` reports kill position, bosses, the share of gate loss, ages ahead, gate loss per band, and cliffs (T6).
+
+**Before** (start of the pass, gate 20; waves 1–60, 6 seeds): every bot passed wave 60 without losing a life.
+- Regular enemies died at 6–10% of the lane.
+- Champions were killed 54/54 and age bosses 12/12.
+- The tall bot was 3 ages ahead at wave 30.
+
+**After** (`fight.ts --waves 200`, no permanent upgrades, 6 seeds):
+
+| Bot | Falls at waves | Gate loss per 10-wave band (mean of runs alive) | Largest single-wave loss before the last 10 | First leak → fall (waves) | Share of loss to bosses | Champions / age bosses killed, mean kill point |
+|---|---|---|---|---|---|---|
+| idle4 | 12 12 12 13 12 12 | first leak at wave 8–9 | 0 | 4–5 | – | – |
+| no advance | 24 24 31 33 25 23 | 0 17 70 41 | 0–15 | 3–14 | 30% | – |
+| tall | 90 81 81 90 74 66 | 0 0 0 0 5 17 26 53 21 | 30–45 | 11–22 | 52% | 54/70, 9/12, at 33% |
+| mixed | 97 93 83 92 92 60 | 0 0 5 0 0 13 0 28 60 24 | 0–30 | 4–31 | 68% | 72/89, 10/16, at 42% |
+| wide | 44 24 56 60 50 41 | 3 7 24 13 34 92 | 0–45 | 2–20 | 32% | 22/31, 3/5, at 55% |
+
+Kill front (mixed, mean lane progress at death per band): 13 12 8 8 6 4 5 6 10 26%. Live enemies per band: 85–360.
+
+- **T1, met.** The untouched starting board leaks from wave 8–9 and falls at 12–13. The bot that never advances falls at 23–33.
+- **T6, met for idle4 and mixed.** The idle board falls over 4–5 waves. Mixed's largest single-wave loss before its last ten waves is at most 30.
+- **T2, partly met.** The run length is right (mixed 60–97). The drip exists for tall but not for mixed, which loses almost nothing before wave 78: its mid-game surplus over the waves is large. Raising waves 21–70 by a further x1.6–2 left mixed unchanged and killed tall and wide by waves 25–50.
+- **T3, partly met.** Tall 52% to bosses, wide 32%, mixed 68%.
+- **T4, partly met.** Kill rates are 77–81% for champions and 60–75% for age bosses, at 33–55% of the lane: later than before (16%), but not yet the second half.
+- **T5, partly met.** Tall (median 81) is level with mixed (92). Wide (median ~47) is not.
+  - Wide's runs end to Brutes, Wardens and Menders: many cheap towers with only the cheapest track stay at the armour floor.
+  - Tall's short runs earlier were hoarding for age steps priced x4 or x16 by the ahead rule. The bot no longer hoards, and a human would hit the same trap.
+- **Kill front: not moved.** Health up to x15, spawns twice as dense and enemies twice as fast all left it at 10–20%. The front tiles reach every arriving enemy at once; moving the front needs a weaker entrance (geometry) or a larger reshape of the economy.
+
+### Family worth (marginal waves; mixed bot, 8 seeds)
+Mean wave reached with all families, then the waves lost when the family is left out.
+
+| Family | Start of pass, no upgrades (88.1) | Start of pass, with upgrades (117.0) | End, no upgrades (86.3) | End, with upgrades (101.1) |
+|---|---|---|---|---|
+| Shooter | 4.6 | 13.0 | 17.4 | −7.8 |
+| Bombard | 8.7 | 23.7 | 48 (runs end at waves 13–14 without them) | 3.8 |
+| Snare | 3.3 | −1.4 | 3.3 | 0.6 |
+| Treasury | 5.7 | 3.2 | 9.9 | −0.4 |
+| Marksman | −4.4 | −5.4 | −2.1 | −5.0 |
+| Rally | 14.0 | 25.5 | 21.5 | 9.8 |
+| Plague | 8.1 | 19.6 | 1.5 | −5.5 |
+| Storm | 1.8 | 2.9 | 0.2 | −4.0 |
+
+Not reached. With upgrades the runs now stop at a wall around waves 100–107, where the health factor has faded and permanent upgrades do not carry the board further. All families bunch there, so the measure barely separates them.
+
+Experiments with the Marksman (8 seeds each): Executioner plan, Lance plan, Painter plan, half the build-price premium, placement off the short-range tiles. None moved it beyond ±3 waves. The Painter plan was best (+1.8 without upgrades, −1.1 with) and is the bots' plan now.
+
+The Storm experiments did not help either: damage x2.7, half the premium, First targeting, entrance or exit placement. A fresh Storm does matter in a run, though (principle 3): in its first 10 waves it makes 6–72% of all kills on 5–11% of the board's gold. Removing it changes nothing because the kills it makes would otherwise be made by others.
+
+Rallies already do not stack: since the first pass only the strongest damage boost and the strongest rate boost reach a tower. Weakening the Rally (boost 0.12, Power +4%) left it at 19 waves and broke two Rally family tests. Reverted.
+
+### Paths (`tiers.ts`, the full path against the same tower with no tiers, 2 seeds; harness damage, not leaks)
+- **Shooter:** Volley x7.9, Hailstorm x7.2, Longshot x7.2.
+- **Bombard:** Cluster x5.2, Heavy x5.2, Siege x18.7 → x8.0 (Skyfall x2 every 6th, Artillery x1.4, Twin Salvo 60%).
+- **Snare:** x1.5 / 2.2 / 1.5. It is a control family; damage is not its measure.
+- **Treasury:** the Mercenaries path deals board x15 of a lone Shooter partner; the other paths are economy.
+- **Marksman:** Lance x4.9, Executioner x1.6 → x2.2 (Heavy Draw x0.7 rate, x2.2 damage; Heartseeker bosses only), Painter x5.1 (Afterglow 0.3 → 0.15).
+- **Rally (board):** Drums x3.1, Banner x8.4, Signal x0.6 (with one partner the Signal path cannot show; it is about many towers).
+- **Plague:** Carrier x2.1–2.3 (data changes did not move it: request below), Flood x3.1, Corrosion x8.0.
+- **Storm:** Fork x10.3 → x6.6 (Storm Tree 30 hits), Thunder x5.3, Static x3.3.
+
+Picks:
+- Ascend board x2.0: the champion cap of 25 works.
+- Mentor and Hold the Line x1.00 in the harness (no age gap, no boss there).
+- Acid Bath x1.16; Thunderclap x2.4; Arc Welder x1.25; Heavy Draw x1.19.
+- Shatter x1.01 and Momentum x1.00: requests below.
+- Heartseeker x1.00 (no boss in the harness).
+
+### Pacing with permanent upgrades (`meta.ts --seeds 5`, median wave per run)
+Before (start of pass): 88, 105, 129, 131, 129, 143, 129, 134, 150, 159, 168, 160.
+
+| Run | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Median wave | 83 | 96 | 107 | 111 | 132 | 142 | 115 | 142 | 150 | 159 | 167 | 168 |
+
+Modern at run 5 (target 3–4), Future at run 9–10 (target 8–10). Run 7 dips, so the runs are not all monotonic. Changes: Overdrive back to x1.08; shards halved (`shardsFor` divisor 5 → 10).
+
+### Every data and constant change of this pass
+- **`src/config.ts`:**
+  - `START_LIVES` 100, `LIVES_PER_META` 10, `REINFORCE_LIVES` 25;
+  - leak costs per kind (Warden, Splitter, Mender 2; Brute 3; champion 15);
+  - champion health 900; Mender heal 0.05 without stacking (core);
+  - `EARLY_HP`, `HP_BANDS`, `AGE_GROWTH`, `ENEMY_SPREAD`, `PACK`, `WAVE_DUR` (old values; the knob is new);
+  - Storm base damage 150 with base chain 1;
+  - `META_STEP.dmg` 1.08; `shardsFor` divisor 10.
+- **`src/data/ages.ts`:** `ADVANCE_BASE` doubled; `AHEAD_PRICE` 4; `AHEAD_LEAD` 10; `TOUGH_STEP` 1.5; `AGE_BOSS` hp 1.5, lives 2.
+- **`src/abilities/api.ts`:** `BOOST_CAP_CHAMPION` 25; `healedAt` on enemies.
+- **`src/game.ts`:**
+  - the champion cap; the ahead price;
+  - boss and armour factors;
+  - wave spread; Mender heals; Heartseeker `bigFirst` bosses only;
+  - the tier-less Marksman compares 3 lines;
+  - `changeOffer`; plain Treasury payouts recorded for `familyView`.
+- **`abilities.json`:**
+  - Firestorm `windup_max` 1.2 and its line;
+  - Shatter, Heartseeker, Kill Shot, Afterglow and Line Up texts with the caps;
+  - Acid Bath `exposed` 0.15 with its line, card and rule;
+  - Rally cards (`champ_boost`, `crescendo_boost`, `boost_cap`);
+  - Storm: Storm Tree card and line, Thunderclap line;
+  - Kill Shot x2 and new texts; Heavy Draw rate x0.7, damage x2.2;
+  - Thunderclap x3; Arc Welder x0.5 at rate x3;
+  - Momentum 0.3 per kill; Flash Freeze every 4 s;
+  - Skyfall x2 every 6th; Artillery x1.4; Twin Salvo 60%;
+  - Storm Tree 30 hits; Leaping Arc sparks 20%;
+  - Patient Zero 5 carriers at radius 1.2; Pandemic jump 3, 6 carriers at radius 1.3;
+  - Afterglow 0.15.
+  - The generator knows `pct_cap`, `hit_cap` and `boost_cap`.
+- **Bots:** marksman plan Painter; marksman placement penalty 1.0; new build order; tall, wide and idle bots; second line; `fight.ts`; kills per gold in `sim.ts`.
+- **Tests (mine):** champion cap, `changeOffer`, Treasury payouts, the mass-kill sound and the caps from earlier passes; gate and lives constants; age-step price with the ahead rule; `rich()` with 1e15 gold; save-restore tolerance.
+
+### Requests to family agents (exact)
+- **Marksman:** in `marksman.ts` (about line 485) `bigOnly` should test `fav.boss` only, matching the core's `bigFirst`, which now prefers bosses only.
+- **Momentum:** also gain on every enemy hit, not only kills, with a new data number `per_hit` 0.03 up to `max`. Kills are rare at its age, and it measures +0% alone.
+- **Snare, Shatter:** the x2 also for enemies Slowed by this Snare inside its field, with a new data number `slowed_mul` 1.25. It measures +1%, because freezes are rare.
+- **Plague, Carrier path:** carrier clouds give `poison_mul` (new, 2.0) times the tower's poison. The path stays at x2.1–2.3 whatever the data numbers.
+- **Rally:** the card variables `champ_boost` / `crescendo_boost` / `ascend_mul` and `rallyLiveMul` should use `BOOST_CAP_CHAMPION` for the champion (today they use `BOOST_CAP`, so the cards understate a champion).
+- **UI:**
+  - "Gate" instead of lives, and "The gate has fallen";
+  - Hull Plating and Reinforce texts come from config;
+  - "Boss first" instead of "Big first";
+  - `changeOffer(t)` gives exact change cards (`kept` marks the current path).
+
+### Measured against reasoned
+- **Measured:** every table above, the Marksman and Storm experiments, the fresh-Storm kill shares, and the causes of the short tall and wide runs (hoarding; armoured waves).
+- **Reasoned:**
+  - that the kill front is a matter of tower placement and not of health;
+  - that the mixed bot's mid-game surplus comes from its composition (Rallies, spend-down) rather than from any single number.
+
+### Finish
+- `bun test`: 507 pass, 0 fail.
+- `bun run typecheck`: clean.
+- `bun run build`: fine.
+
+### State and next steps
+1. **The wall around wave 100–107 with permanent upgrades.** The extra health has faded there, so meta runs bunch at the Modern wall. Pacing has Modern too late (run 5). Extend `HP_BANDS` past wave 100 at a lower level, or slow the meta.
+2. **T2 drip for mixed and the boss kill point (T4).** Mixed needs mid-game pressure that does not delete tall and wide. Candidates: armour that matters less for cheap towers (helps wide), or bosses that resist slows late in the walk.
+3. **Family worth on the new curve:** Marksman, Storm and Plague (with upgrades) are below zero; the requests above are the next lever.
+4. **The kill front** needs a geometry or economy decision by the lead.
+
+### Handover for the fourth pass
+
+**Where every target stands** (measured at the end of the third pass; tables above):
+
+| Target | State | Figures |
+|---|---|---|
+| T1, standing still loses | met | idle4 leaks from wave 8–9 and falls at 12–13; the bot that never advances falls at 23–33 |
+| T2, keeping up costs a steady drip | run length met, drip met for tall only | mixed falls at 60–97 but loses almost nothing before wave 78 |
+| T3, regulars and bosses share the loss | partly met | share to bosses: tall 52%, wide 32%, mixed 68% |
+| T4, bosses about 4 in 5, late in the lane | partly met | champions 77–81%, age bosses 60–75%, at 33–55% of the lane |
+| T5, tall, mixed and wide end close together | met for tall and mixed; wide up to about 25 waves earlier is accepted by the lead | medians: tall 81, mixed 92, wide about 47 |
+| T6, no cliffs | met for idle4 and mixed; tall and wide have single waves of 30–45 | |
+| Every family worth about 3 waves or more | not met | Marksman, Storm, Plague and Shooter fail with permanent upgrades; Marksman and Storm fail without; Snare and Treasury are marginal |
+| Hit matters in its unlock world (principle 3) | met for Storm | a fresh Storm makes 6–72% of kills in its first 10 waves |
+| Picks never worth nothing | open | Shatter, Momentum and the Carrier path (requests above); Mentor and Hold the Line show only in their situations |
+| Full paths about 5 to 8 times | mostly met | Siege 8.0, Fork 6.6; low: Executioner 2.2, Carrier 2.3, Thunder 5.3, Static 3.3, Snare (control) |
+| Pacing (each run further; Modern run 3–4, Future run 8–10) | not met | run 7 dips; Modern at run 5; Future at run 9–10 |
+| Damage dealers 0.7–1.6 times par | superseded | the lead now measures by marginal waves |
+| Treasury converters about 1.3 | met | `CONVERT_PAR` 1.3; measured 1.1–1.3 with converter tiers |
+| Card lines true | met | 507 tests pass, including every family's card test |
+| `changeOffer` | done | |
+| Treasury payouts recorded for every Treasury | done | |
+
+**Levers added** (constant, where, and what moving it did):
+
+| Constant | Where | What moving it did |
+|---|---|---|
+| `START_LIVES` 100, `LIVES_PER_META` 10, `REINFORCE_LIVES` 25; enemy `lives` (1/2/3, champion 15) and `AGE_BOSS.lives` 2 | config.ts, data/ages.ts | turned sudden deaths into runs that fall over several waves |
+| `HP_BANDS` (regular health per 10-wave band, x1 from wave 100) | config.ts | the main difficulty lever |
+| `EARLY_HP.boss`, `.gold`, `.peak`, `.until` (bosses and kill gold until wave 45, fading to x1 at 90) | config.ts | |
+| `AHEAD_PRICE` 4 | data/ages.ts | made 2 ahead a stretch and 3 rare |
+| `AHEAD_LEAD` 10 | data/ages.ts | let towers step up just before the world advances; softened the wall at wave 61 a little |
+| `ADVANCE_BASE` doubled | data/ages.ts | slowed early advancing; this is also part of the late-game weakness |
+| `TOUGH_STEP` 1.5 with `AGE_GROWTH` | data/ages.ts, config.ts | keeps the same total per age, but it is a step, not a cliff; did not by itself remove the wall at waves 61–70 |
+| `ENEMY_SPREAD` (health 0.6 spread, 8% elites at x3, speed 0.4 spread) and `PACK` (pack sizes by kind) | config.ts | made the idle board fall over 4–5 waves instead of one; little effect on mixed |
+| `WAVE_DUR` (spawn time) | config.ts | denser spawns did not move the kill front, filled the 450 live cap (where crowd control stops) and broke family real-wave tests; left at the old values |
+| `MAX_PER_WAVE` 650 | config.ts | 900 smoothed the wall at waves 61–70 (mixed reached 88–98), but held the board at the live cap and broke 8 Treasury long-run tests |
+| Champion health 900, `AGE_BOSS.hp` 1.5 | config.ts, data/ages.ts | 600–900 moved the kill point from 36% to 42% of the lane and lowered the kill rate; age boss x2 gave only 46% kills for mixed |
+| `BOOST_CAP_CHAMPION` 25 | api.ts | Ascend measurable (x2); Mentor and Hold the Line still situational |
+| Mender heal without stacking | game.ts `HEAL_GAP` | removed the wall at waves 66–68 caused by heal stacks |
+| Armour without the early factor | game.ts | the heavy waves are no longer walls |
+
+**Scripts:**
+
+| Command | What it does |
+|---|---|
+| `bun run scripts/fight.ts --seeds 6 --waves 200 [tall mixed wide idle4 noAdvance]` | the T1–T6 table (about 10 minutes for all bots) |
+| `bun run scripts/marginal.ts --seeds 8 [--meta decent] [baseline family ...]` | marginal waves (about 20 minutes per meta level) |
+| `bun run scripts/meta.ts --seeds 5` | pacing (about 25 minutes) |
+| `bun run scripts/tiers.ts --seeds 2 --secs 25 full:<family>:<path> <tierId> ...` | path and pick worth in a busy-lane harness (damage, not leaks) |
+| `bun run scripts/sim.ts mixed --seeds 10 [--decent]` | shares, lifetime damage and kills per gold |
+| `bun run scripts/refund.ts`, `bun run scripts/bands.ts`, `bun run scripts/bench.ts`, `bun run scripts/fair.ts` | as in the earlier passes |
+
+Measure from a snapshot copy of the repository (`cp -r src scripts concept` into a scratch folder with `node_modules` linked), so that edits do not leak into a running batch. Machine time: one mixed run is 2–6 s.
+
+**Tried and did not work** (do not try again without a new idea):
+- To move the kill front: regular health up to x15; spawns twice as dense; enemies twice as fast; storm placed at the exit; storm on First targeting.
+- To make Storm worth waves: damage x2.7.
+- To make the Marksman worth waves: damage x1.5; no build-price premium; Bombard-priced upgrades; the Executioner plan (worse); the Lance plan (about 0).
+- To weaken the Rally: 0.12 boost with Power +4%. It still added 19 waves and broke Rally tests.
+- For pacing: a hump-shaped early health factor (x8 or x15 killed tall and wide); doubling champion health (fewer kills); the sell-and-rebuild rule (−16 waves); a 90% refund.
+- For the Carrier path: more carriers, Delirium 0.3 (no change).
+
+**Open problems, in order:**
+1. **Families that add no waves or cost waves on this curve:** Marksman (both conditions); Storm (both); Plague, Shooter and Treasury with permanent upgrades; Snare (small). With upgrades all runs bunch at the wall around waves 100–107, so the measure barely separates families. Fix the wall first, then re-measure.
+2. **The wall at waves 100–107 with permanent upgrades** (`HP_BANDS` ends at wave 100; the base curve takes over). Extend the bands past 100 at a lower level, or flatten the base growth there.
+3. **Pacing:** run 7 dips and Modern comes at run 5. Re-tune `shardsFor`, `metaCost` or `META_STEP` after point 2.
+4. **Age bosses:** killed 63% by mixed, and every boss dies before the second half of the lane. Candidates: bosses resist slows late in their walk; bosses with more health but less armour.
+5. **The family requests above:** Marksman `bigOnly`, Momentum per hit, Shatter on slowed enemies, Carrier poison, Rally cap variables.
+6. **UI for the wide lesson:** the next-wave preview should say "Armoured: Brutes and Wardens shrug off weak hits — upgrade damage or bring Bombards" when Brutes and Wardens are most of a wave's health, and "Menders heal the pack — focus them or burst the crowd" when it carries Menders. The game knows both from `nextWave().groups`.
+
+**How to use the Tower Lab harness** (`src/lab/sim.ts`, `src/lab/engine.ts`) before going back to the bots:
+- For each family and each age it can have, put one tower with five upgrades per age (the 3/1/1 pattern from `bands.ts`) on one isolated straight lane. Feed it the real wave of the first, middle and last wave of the matching world age, and read kills, leaks and damage per gold.
+- That gives a per-age worth table without the kill race of the full board (who stands at the front). Set each family's base damage so that a tower kills a similar share of a wave of its own world age per gold spent.
+- Then set the tiers so that a single pick adds 40–80% and a full path 5–8 times, measured in leaks on the lane, not damage.
+- Only then go back to the bots and marginal waves, which judge composition. The lab cannot judge Rally, Snare or Treasury alone; use two lanes with a partner tower for those.

@@ -14,8 +14,8 @@ import type { Enemy, Tower, TowerId } from '../types';
 export const art = new ArtBank(MANIFEST);
 
 /** Top of the strip in tile rows (room above the upper slot row for tall sprites) and its height in tiles. */
-export const VIEW_TOP = LANE_ROW - 1 - 0.55;
-export const VIEW_ROWS = 3 + 0.55 + 0.1;
+export const VIEW_TOP = LANE_ROW - 1 - 0.4;
+export const VIEW_ROWS = 3 + 0.4 - 0.15;
 
 const GROUND = ['#4d5a2c', '#7a6a3c', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
 const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6c645a', '#7d7a70', '#8a929c'];
@@ -97,7 +97,7 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
 
   // health bars (after everything, so they read clearly)
   for (const e of g.enemies) {
-    if (!e.alive) continue;
+    if (!e.alive || (!e.boss && e.hp >= e.maxHp && e.shield >= e.maxShield)) continue; // full health: no bar (crowds stay readable)
     const big = e.boss;
     const w = (big ? 0.8 : e.r >= 0.2 ? 0.5 : 0.32) * S;
     const x = e.x * S - w / 2, y = Y(e.y) - (big ? 0.95 : 0.55) * S;
@@ -218,7 +218,7 @@ function drawTower(ctx: CanvasRenderingContext2D, t: Tower, S: number, k: number
   const n = t.age - FAMILIES[t.type].firstAge + 1;
   for (let i = 0; i < n; i++) {
     ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(gx - (n * 5) / 2 + i * 5, Y(t.y + 1) - 5, 3.5, 3.5);
+    ctx.fillRect(gx - (n * 5) / 2 + i * 5, Y(t.y) + S * 0.36, 3.5, 3.5);
   }
 }
 

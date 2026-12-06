@@ -913,7 +913,7 @@ export const FAMILY_ABILITIES: Readonly<Record<TowerId, FamilyAbilityDef>> = {
   },
   rally: {
     id: "rally", name: "Rally", roleColour: "#E8F0FF", picks: 5, pickPoints: ["Build (War Drums)","Medieval","Industrial","Modern","Future"],
-    summary: "Boosts nearby towers. Number boosts never stack (strongest wins, as today); abilities of different kinds from different Rallies all apply. A Rally never becomes a gun of its own.",
+    summary: "Boosts nearby towers. Number boosts never stack (strongest wins, as today); abilities of different kinds from different Rallies all apply. A Rally never becomes a gun of its own. Only the strongest Rally boost counts on each tower.",
     paths: [
       { id: "rally.drums", family: "rally", ix: 0, slot: "A", name: "Drums", identity: "The beat: free volleys and shock rings on a rhythm.", glyph: "drum with rings", tint: "#E8F0FF",
         tiers: ["rally.drums.1","rally.drums.2","rally.drums.3","rally.drums.4","rally.drums.5"] },

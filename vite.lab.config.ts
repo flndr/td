@@ -7,7 +7,7 @@ import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 function commit(): string {
@@ -35,9 +35,19 @@ function simHash(): string {
 
 const BUILD = { commit: commit(), sim: simHash(), time: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' };
 
+/** The lab draws its own ground: the board images (the largest files) are not shipped with it. */
+const dropBoards = {
+  name: 'lab-drop-boards',
+  closeBundle(): void {
+    const art = 'dist-lab/art';
+    if (!existsSync(art)) return;
+    for (const age of readdirSync(art)) for (const f of readdirSync(join(art, age))) if (f.startsWith('board')) rmSync(join(art, age, f));
+  },
+};
+
 export default defineConfig({
   base: './',
-  plugins: [preact(), viteSingleFile()],
+  plugins: [preact(), viteSingleFile(), dropBoards],
   define: { __LAB_BUILD__: JSON.stringify(BUILD) },
   build: {
     target: ['es2020', 'safari14'],

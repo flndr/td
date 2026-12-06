@@ -119,22 +119,25 @@ const cannon: Head = (v) => {
 };
 
 const missile: Head = (v) => {
-  const cols = v === 0 ? 3 : 2, rows = v === 0 ? 3 : v === 1 ? 1 : 2;
+  // swarm: many small tubes; cruise: one big; guidance: two, with a sensor dish
+  const rows = v === 0 ? 3 : v === 1 ? 1 : 2;
   const cellH = 48 / rows;
-  const tips: JSX.Element[] = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const y = 56 + cellH * r + cellH / 2, x = 146 + c * 0, rr = cellH * 0.32;
-    if (c > 0) continue;
-    tips.push(<g key={r}><rect {...S} x={x - 6} y={y - rr} width="10" height={rr * 2} fill="#cfd5df" /><path {...S} fill="#ff9a2e" d={`M${x + 4} ${y - rr}L${x + 4 + rr * 2} ${y}L${x + 4} ${y + rr}Z`} /></g>);
-  }
   return (
     <g>
       <Body x={58} w={44} />
       <path {...S} fill="url(#rpM)" d="M96 50H146L150 56V102L146 108H96Z" />
-      {Array.from({ length: rows }, (_, r) => <rect key={r} x="100" y={57 + cellH * r} width="44" height={cellH - 4} rx="2" fill="#1a1f28" />)}
-      {tips}
+      {Array.from({ length: rows }, (_, r) => {
+        const y = 56 + cellH * r + cellH / 2, rr = cellH * 0.3;
+        return (
+          <g key={r}>
+            <rect x="100" y={y - cellH / 2 + 2} width="46" height={cellH - 4} rx="2" fill="#141820" />
+            <rect {...S} x="128" y={y - rr} width="20" height={rr * 2} fill="#cfd5df" />
+            <path {...S} fill="#ff9a2e" d={`M148 ${y - rr}L${148 + rr * 2.2} ${y}L148 ${y + rr}Z`} />
+          </g>
+        );
+      })}
       {Or(102, 104, 14, 2.5)}
-      {v === 2 && <g><path {...S} fill="url(#rpB)" d="M112 50V40" /><path {...S} fill="url(#rpM2)" d="M100 40Q114 26 128 40Z" /><circle cx="114" cy="37" r="2.5" fill="#3ee6ff" filter="url(#rpGlow)" /></g>}
+      {v === 2 && <g><path {...S} fill="none" d="M112 50V42" /><path {...S} fill="url(#rpM2)" d="M100 42Q114 28 128 42Z" /><circle cx="114" cy="39" r="2.5" fill="#3ee6ff" filter="url(#rpGlow)" /></g>}
     </g>
   );
 };
@@ -155,20 +158,26 @@ const railgun: Head = (v) => {
 };
 
 const arc: Head = (v) => {
-  const coils = v === 0 ? [124, 136, 148, 160] : [128, 146];
-  const spread = v === 1 ? 20 : 14;
+  // an emitter block wound with ring coils, two forward electrodes with the discharge between them.
+  // chaining: more coils; voltage: heavier electrodes; network: two relay masts on the plinth
+  const coils = v === 0 ? [118, 127, 136, 145] : [121, 133, 145];
+  const gap = v === 1 ? 15 : 11;
   return (
     <g>
       <Body />
+      <rect {...S} x="112" y="64" width="42" height="32" rx="4" fill="url(#rpM2)" />
+      {coils.map((x) => <g key={x}><rect {...S} x={x - 3} y="60" width="6" height="40" rx="2.5" fill="#2a303b" /><rect x={x - 1} y="62" width="2" height="36" fill="#3ee6ff" opacity="0.85" filter="url(#rpGlow)" /></g>)}
       {[-1, 1].map((s) => (
-        <path key={s} {...S} fill="url(#rpB)" d={`M114 ${80 + s * 6}Q140 ${80 + s * (spread + 8)} 170 ${80 + s * spread}L172 ${80 + s * (spread - 6)}Q142 ${80 + s * spread} 114 ${80 + s * 1}Z`} />
+        <path key={s} {...S} fill="url(#rpB)" d={`M152 ${80 + s * 4}L178 ${80 + s * gap}V${80 + s * (gap + (v === 1 ? 8 : 6))}L150 ${80 + s * 14}Z`} />
       ))}
-      {coils.map((x) => [-1, 1].map((s) => {
-        const t = (x - 114) / 56, y = 80 + s * (4 + spread * 0.75 * Math.sin(t * Math.PI * 0.75));
-        return <ellipse key={x + 's' + s} cx={x} cy={y} rx="3" ry="6.5" fill="#2a303b" stroke="#3ee6ff" stroke-width="1.2" />;
-      }))}
-      <path fill="none" stroke="#bff6ff" stroke-width="1.6" filter="url(#rpGlow)" d={`M170 ${80 - spread + 3}L164 76L172 80L165 ${80 + spread - 3}`} />
-      {v === 2 && [-1, 1].map((s) => <g key={'p' + s}><rect {...S} x={s < 0 ? 46 : 140} y="110" width="14" height="10" fill="url(#rpM)" /><rect {...S} x={s < 0 ? 50 : 144} y="96" width="6" height="14" fill="url(#rpB)" /><circle cx={s < 0 ? 53 : 147} cy="94" r="2.5" fill="#3ee6ff" filter="url(#rpGlow)" /></g>)}
+      <path fill="none" stroke="#d8fbff" stroke-width="1.7" filter="url(#rpGlow)" d={`M178 ${80 - gap}L171 ${80 - 3}L180 ${80 + 2}L172 ${80 + gap}`} />
+      {v === 2 && [-1, 1].map((s) => (
+        <g key={'p' + s}>
+          <rect {...S} x={s < 0 ? 44 : 142} y="110" width="16" height="10" fill="url(#rpM)" />
+          <path {...S} fill="url(#rpB)" d={s < 0 ? 'M49 110L51 92H55L57 110Z' : 'M147 110L149 92H153L155 110Z'} />
+          <rect x={s < 0 ? 47 : 145} y="96" width="12" height="2" fill="#3ee6ff" filter="url(#rpGlow)" />
+        </g>
+      ))}
     </g>
   );
 };

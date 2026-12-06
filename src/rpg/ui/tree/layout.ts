@@ -13,6 +13,8 @@ export interface LNode {
   shape: Shape;
   /** Name printed under the node (keystones always; every node in small trees). */
   label: boolean;
+  /** Room the label takes under the node, in world units (links leave from below it). */
+  below: number;
 }
 
 export interface LTag { path: string; name: string; x: number; y: number; w: number }
@@ -30,8 +32,8 @@ export interface Layout {
 }
 
 export const COL_W = 62;
-const ROW_H = 80;
-const ROW_H_SMALL = 104;
+const ROW_H = 68;
+const ROW_H_SMALL = 118;
 const TAG_GAP = 34;
 
 export function treeKind(tree: TreeId): 'p' | 's' | 'x' { return tree[0] as 'p' | 's' | 'x'; }
@@ -69,7 +71,11 @@ export function layoutTree(tree: TreeId, defs: NodeDef[]): Layout {
   const nodes: LNode[] = defs.map((def) => {
     const shape = shapeOf(def);
     const r = shape === 'hex' ? 31 : shape === 'gate' ? 25 : 21;
-    return { def, x: def.col * COL_W, y: yOf(def.row), r, shape, label: small || shape === 'hex' };
+    const label = small || shape === 'hex';
+    const nameLines = def.name.length > 13 ? 2 : 1;
+    const hints = small ? (def.requires ?? []).filter((q) => !('node' in q)).length : 0;
+    const below = label ? 10 + (def.ranks.length > 1 ? 8 : 0) + nameLines * 14 + hints * 12 : 0;
+    return { def, x: def.col * COL_W, y: yOf(def.row), r, shape, label, below };
   });
   const byId = new Map(nodes.map((n) => [n.def.id, n]));
 
@@ -97,7 +103,7 @@ export function layoutTree(tree: TreeId, defs: NodeDef[]): Layout {
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const n of nodes) {
-    const below = n.label ? (small ? 52 : 30) : 12;
+    const below = n.label ? n.below + 4 : 12;
     minX = Math.min(minX, n.x - Math.max(n.r, n.label ? COL_W * 0.7 : 0));
     maxX = Math.max(maxX, n.x + Math.max(n.r, n.label ? COL_W * 0.7 : 0));
     minY = Math.min(minY, n.y - n.r - 6);

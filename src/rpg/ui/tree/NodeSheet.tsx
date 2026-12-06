@@ -100,7 +100,7 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
 
   let reason = '';
   if (!o.can) {
-    if (maxed) reason = `All ${o.rankMax} rank${o.rankMax > 1 ? 's' : ''} owned`;
+    if (maxed) reason = o.rankMax > 1 ? `All ${o.rankMax} ranks owned` : 'Owned';
     else if (o.state === 'unaffordable') reason = `Need ${o.cost - o.pointsFree} more point${o.cost - o.pointsFree === 1 ? '' : 's'}`;
     else reason = o.blockers[0] ?? STATE_LABEL[o.state];
   }
@@ -234,7 +234,7 @@ function Head(p: { title: string; onClose: () => void; onHandle: (e: PointerEven
       </button>
       <span class="rt-sh-title">{p.title}</span>
       <button type="button" class="rt-x" aria-label="Close" onClick={p.onClose}>
-        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <span class="rt-x-c"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </header>
   );

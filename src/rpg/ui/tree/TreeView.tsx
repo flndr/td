@@ -75,7 +75,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
     const { w, h } = size();
     const L = layRef.current;
     const bw = L.maxX - L.minX, bh = L.maxY - L.minY;
-    const pad = 8, bottomPad = 52; // room for the zoom buttons in the lower right corner
+    const pad = 8, bottomPad = 50; // room for the zoom buttons in the lower right corner
     const s = Math.max(MIN_S, Math.min(FIT_MAX, (w - pad * 2) / bw, (h - pad - bottomPad) / bh));
     return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: pad + Math.max(0, (h - pad - bottomPad - bh * s) / 2) - L.minY * s };
   };
@@ -223,7 +223,10 @@ export function TreeView(props: TreeViewProps): JSX.Element {
             if (!a || !b) return null;
             const lit = owned(e.from) && owned(e.to);
             const next = !lit && owned(e.from) && ['available', 'unaffordable'].includes(states.get(e.to) ?? '');
-            const y1 = a.y + a.r, y2 = b.y - b.r, my = (y1 + y2) / 2;
+            const y2 = b.y - b.r;
+            const under = a.y + a.r + (lay.small ? a.below : 0);
+            const y1 = under < y2 - 16 ? under : a.y + a.r;
+            const my = (y1 + y2) / 2;
             const d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`;
             return (
               <g key={`${e.from}>${e.to}`} class={lit ? 'rt-l-lit' : next ? 'rt-l-next' : 'rt-l-off'}>
@@ -241,7 +244,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         ))}
         {lay.ors.map((o, i) => <div key={i} class="rt-or rt-pos" style={{ '--x': o.x, '--y': o.y }}>or</div>)}
         {lay.nodes.map((n) => n.label && (
-          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': lay.colW * 1.45 }}>
+          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)}${n.def.ranks.length > 1 ? ' rt-label-rk' : ''}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': lay.colW * 1.45 }}>
             <span class="rt-label-name">{n.def.name}</span>
             {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).map((h, i) => (
               <span key={i} class={`rt-hint${h.met ? ' rt-met' : ''}`}>{h.met ? '✓ ' : ''}{h.text}</span>

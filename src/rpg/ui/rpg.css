@@ -295,7 +295,7 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 .rp-sgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 @media (min-width: 520px) { .rp-sgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .rp-scell { min-height: 74px; padding: 6px 4px; display: grid; justify-items: center; align-content: center; gap: 2px; text-align: center; color: var(--muted); min-width: 0; }
-.rp-scell b { font-size: 13.5px; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-scell b { font-size: 13px; line-height: 1.15; color: var(--text); max-width: 100%; overflow-wrap: anywhere; }
 .rp-scell > span { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; letter-spacing: 0.05em; }
 .rp-scell.is-on { color: var(--purple); border: 1.5px solid var(--purple); background: linear-gradient(180deg, rgba(90, 50, 160, 0.45), rgba(30, 16, 60, 0.7)); box-shadow: 0 0 16px rgba(178, 107, 255, 0.35); }
 .rp-scell.is-locked:not(.is-on) { opacity: 0.75; border-style: dashed; }
@@ -316,44 +316,20 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 
 /* ---------- message line ---------- */
 .rp-toast {
-  position: absolute; left: 10px; right: 10px; bottom: calc(var(--sab) + 76px); z-index: 30;
+  position: absolute; left: 10px; right: 10px; top: calc(var(--sat) + 58px); z-index: 30;
   display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 2px 4px 2px 14px; border-radius: 12px;
   background: rgba(14, 24, 44, 0.97); border: 1px solid var(--edge2); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7); font-size: 13.5px;
   animation: rp-in 160ms ease-out;
 }
 .rp-toast span { flex: 1; min-width: 0; }
-@keyframes rp-in { from { opacity: 0; transform: translateY(8px); } }
-
-/* ---------- stand-ins for the tree agent's parts (until src/rpg/ui/tree/ is in) ---------- */
-.rp-sti { position: absolute; inset: 0; overflow: auto; }
-.rp-sti-in { position: relative; margin: 0 auto; }
-.rp-sti-links { position: absolute; inset: 0; }
-.rp-sti-links line { stroke: var(--edge2); stroke-width: 2; }
-.rp-sti-n { position: absolute; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--edge2); background: #0d1628; color: var(--muted); }
-.rp-sti-n.is-key { border-radius: 12px; }
-.rp-sti-n.is-available { border-color: var(--gold); color: var(--gold); }
-.rp-sti-n.is-owned, .rp-sti-n.is-maxed { border-color: var(--cyan); color: var(--cyan); background: #0e2a3a; }
-.rp-sti-n.is-locked, .rp-sti-n.is-excluded { border-style: dashed; opacity: 0.7; }
-.rp-sti-n.is-sel { box-shadow: 0 0 0 3px #fff; }
-.rp-sti-r { position: absolute; bottom: -14px; font-size: 10px; color: var(--muted); }
-.rp-sti-m { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #0a1222; border: 1px solid currentColor; }
-.rp-sheetwrap { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; }
-.rp-sheet-bg { position: absolute; inset: 0; background: rgba(2, 5, 12, 0.6); }
-.rp-sheet { position: relative; max-height: 86%; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; border: 1px solid var(--edge2); background: linear-gradient(180deg, #13203a, #0b1324); }
-.rp-sheet-h { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; gap: 8px; align-items: center; padding: 8px 8px 6px 12px; color: var(--cyan); }
-.rp-sheet-t { display: grid; min-width: 0; color: var(--text); }
-.rp-sheet-t span { font-size: 12px; color: var(--muted); }
-.rp-sheet-body { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 8px; font-size: 13.5px; display: grid; gap: 8px; align-content: start; }
-.rp-sheet-f { padding: 8px 12px calc(var(--sab) + 10px); }
-.rp-cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
-.rp-cmp th { text-align: left; font-weight: 500; color: var(--muted); }
-.rp-cmp td { text-align: right; font-variant-numeric: tabular-nums; padding: 3px 0 3px 6px; }
-.rp-cmp tr.is-up td:last-child { color: var(--good); } .rp-cmp tr.is-down td:last-child { color: var(--bad); }
-.rp-trade { color: #ffc1ca; }
+/* taps go through the message to what is under it, except on its Undo */
+.rp-toast { pointer-events: none; }
+.rp-toast .rp-btn { pointer-events: auto; }
+@keyframes rp-in { from { opacity: 0; transform: translateY(-8px); } }
 
 @media (max-height: 560px) {
   .rp-hero { min-height: 120px; }
-  .rp-hero-pic { max-height: 150px; }
+  .rp-hero-pic { max-height: 128px; }
   .rp-lv b { font-size: 30px; }
   .rp-h2 { margin-top: 12px; }
 }

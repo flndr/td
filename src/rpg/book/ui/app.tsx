@@ -1,0 +1,245 @@
+// The book's frame: a bar with the contents and the search on a phone, a fixed contents column on a wide
+// screen, the chapters, the pairing page and the search panel.
+import type { JSX } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { PairId, WeaponId } from '../../contract';
+import { MECHS, PAIRS, RULES, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
+import { jump, menuOpen, openPair, query, searchOpen } from '../state';
+import { BuildsChapter, ChecksChapter } from './builds';
+import { RosterChapter, RulesChapter, WeaponChapter } from './chapters';
+import { PairSheet, PairingsChapter } from './pairs';
+
+interface Entry { id: string; label: string; depth: 0 | 1 | 2; note?: string }
+
+function contents(): Entry[] {
+  const e: Entry[] = [
+    { id: 'top', label: 'Design book', depth: 0 },
+    { id: 'rules', label: '1 · The idea and the rules', depth: 0 },
+    { id: 'rules-kinds', label: 'Node kinds and costs', depth: 1 },
+    { id: 'rules-gates', label: 'When things open', depth: 1 },
+    { id: 'rules-open', label: 'Open decisions for the owner', depth: 1 },
+    { id: 'roster', label: '2 · The roster', depth: 0 },
+    { id: 'weapons', label: '3 · The six weapons', depth: 0 },
+  ];
+  WEAPON_IDS.forEach((w, i) => {
+    e.push({ id: `w-${w}`, label: `3.${i + 1} ${wname(w)}`, depth: 1, note: isStub(w) ? 'being designed' : undefined });
+    if (!isStub(w)) {
+      e.push({ id: `w-${w}-primary`, label: 'Primary tree', depth: 2 });
+      e.push({ id: `w-${w}-secondary`, label: 'As a secondary mastery', depth: 2 });
+    }
+  });
+  e.push(
+    { id: 'pairings', label: '4 · The pairings', depth: 0 },
+    { id: 'pairings-list', label: 'All thirty, as a list', depth: 1 },
+    { id: 'builds', label: '5 · Example builds', depth: 0 },
+  );
+  for (const w of WEAPON_IDS) e.push({ id: `builds-${w}`, label: wname(w), depth: 1 });
+  e.push(
+    { id: 'checks', label: '6 · Consistency', depth: 0 },
+    { id: 'checks-budgets', label: 'Tree budgets', depth: 1 },
+    { id: 'checks-dps', label: 'Direct DPS side by side', depth: 1 },
+    { id: 'checks-findings', label: 'Findings', depth: 1 },
+  );
+  return e;
+}
+
+function Contents({ current }: { current: string }): JSX.Element {
+  const list = useMemo(contents, []);
+  return (
+    <nav class="bk-toc" aria-label="Contents">
+      <ul>
+        {list.map((x) => (
+          <li key={x.id}>
+            <button class={`bk-toc-i d-${x.depth}${current === x.id ? ' is-cur' : ''}`} onClick={() => jump(x.id)}>
+              <span>{x.label}</span>{x.note ? <small>{x.note}</small> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/* ---------- search ---------- */
+
+interface Hit { title: string; where: string; text: string; go: () => void }
+interface Doc { title: string; where: string; body: string; go: () => void }
+
+function buildIndex(): Doc[] {
+  const docs: Doc[] = [];
+  const pairGo = (id: PairId) => (): void => { searchOpen.value = false; openPair.value = id; };
+  for (const w of WEAPON_IDS) {
+    const d = W(w);
+    if (!d) continue;
+    docs.push({ title: d.name, where: 'Weapon', body: [d.line, d.secondary?.signature].join(' '), go: () => jump(`w-${w}`) });
+  }
+  for (const [id, info] of NODES) {
+    const n = info.def;
+    const tree = info.tree;
+    const where = tree.startsWith('p:') ? `${wname(tree.slice(2) as WeaponId)} tree` : tree.startsWith('s:') ? `${wname(tree.slice(2) as WeaponId)} mastery` : `Pairing ${tree.slice(2).split('+').map((x) => wname(x as WeaponId)).join(' + ')}`;
+    const body = [...(n.ranks ?? []).map((r) => r?.text), n.tradeoff].filter(Boolean).join(' · ');
+    docs.push({ title: n.name, where, body, go: tree.startsWith('x:') ? pairGo(tree.slice(2) as PairId) : () => jump(anchor(id)) });
+  }
+  for (const p of Object.values(PAIRS)) {
+    if (!p) continue;
+    docs.push({ title: p.name, where: `Pairing ${wname(p.primary)} + ${wname(p.secondary)}`, body: [p.text, p.role, ...(p.bullets ?? []), p.gateway?.text].join(' · '), go: pairGo(p.id) });
+  }
+  for (const [id, m] of MECHS) {
+    const owner = id.split('.')[0];
+    const go = owner.includes('+') ? pairGo(owner as PairId) : () => jump((WEAPON_IDS as readonly string[]).includes(owner) ? `w-${owner}` : 'roster');
+    docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: m.text, go });
+  }
+  return docs;
+}
+
+function snippet(body: string, words: string[]): string {
+  const low = body.toLowerCase();
+  const i = Math.min(...words.map((w) => { const k = low.indexOf(w); return k < 0 ? Infinity : k; }));
+  if (!Number.isFinite(i)) return body.slice(0, 120);
+  const from = Math.max(0, i - 40);
+  return (from > 0 ? '…' : '') + body.slice(from, from + 140) + (from + 140 < body.length ? '…' : '');
+}
+
+function Marked({ text, words }: { text: string; words: string[] }): JSX.Element {
+  if (!words.length) return <>{text}</>;
+  const re = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'ig');
+  const parts = text.split(re);
+  return <>{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
+}
+
+function Search(): JSX.Element | null {
+  const input = useRef<HTMLInputElement>(null);
+  const index = useMemo(buildIndex, []);
+  useEffect(() => { if (searchOpen.value) { input.current?.focus(); document.documentElement.classList.add('bk-lock'); } return () => document.documentElement.classList.remove('bk-lock'); }, [searchOpen.value]);
+  if (!searchOpen.value) return null;
+  const q = query.value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter((w) => w.length > 0);
+  let hits: Hit[] = [];
+  if (words.length) {
+    const scored = index.map((d) => {
+      const t = d.title.toLowerCase(), b = d.body.toLowerCase(), w = d.where.toLowerCase();
+      if (!words.every((x) => t.includes(x) || b.includes(x) || w.includes(x))) return null;
+      const score = words.reduce((s, x) => s + (t.startsWith(x) ? 6 : t.includes(x) ? 4 : 0) + (b.includes(x) ? 1 : 0), 0);
+      return { d, score };
+    }).filter((x): x is { d: Doc; score: number } => !!x).sort((a, b) => b.score - a.score).slice(0, 60);
+    hits = scored.map(({ d }) => ({ title: d.title, where: d.where, text: snippet(d.body, words), go: d.go }));
+  }
+  const close = (): void => { searchOpen.value = false; };
+  return (
+    <div class="bk-modal bk-search" role="dialog" aria-modal="true" aria-label="Search the book" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div class="bk-sheet">
+        <div class="bk-sheet-bar">
+          <label class="bk-sfield">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" /><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+            <input ref={input} type="search" placeholder="Names and texts" value={query.value} onInput={(e) => { query.value = (e.target as HTMLInputElement).value; }} aria-label="Search names and texts" enterKeyHint="search" autoComplete="off" autoCorrect="off" spellcheck={false} />
+          </label>
+          <button class="bk-sq" onClick={close} aria-label="Close search"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /></svg></button>
+        </div>
+        <div class="bk-sheet-body">
+          {!words.length ? <p class="bk-small">Search weapon, node, mechanic and pairing names and every rank's text. {index.length} entries.</p> : !hits.length ? <p class="bk-small">Nothing found for “{query.value}”.</p> : (
+            <ul class="bk-hits">
+              {hits.map((h, i) => (
+                <li key={i}>
+                  <button class="bk-hit" onClick={h.go}>
+                    <span class="bk-hit-w">{h.where}</span>
+                    <span class="bk-hit-t"><Marked text={h.title} words={words} /></span>
+                    {h.text ? <span class="bk-hit-x"><Marked text={h.text} words={words} /></span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- the book ---------- */
+
+const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings', 'builds', 'checks'];
+const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings', builds: 'Example builds', checks: 'Consistency' };
+
+export function App(): JSX.Element {
+  const [cur, setCur] = useState('top');
+  useEffect(() => {
+    let raf = 0;
+    const on = (): void => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        let c = 'top';
+        for (const id of CHAPTERS) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 90) c = id; }
+        setCur(c);
+      });
+    };
+    window.addEventListener('scroll', on, { passive: true });
+    on();
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      if (searchOpen.value) searchOpen.value = false;
+      else if (openPair.value) openPair.value = null;
+      else menuOpen.value = false;
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  useEffect(() => { document.documentElement.classList.toggle('bk-lock-m', menuOpen.value); }, [menuOpen.value]);
+  const curTitle = cur.startsWith('w-') ? wname(cur.slice(2) as WeaponId) : TITLES[cur] ?? 'Design book';
+  const designed = WEAPON_IDS.filter((w) => !isStub(w)).length;
+  const pairs = WEAPON_IDS.flatMap((p) => WEAPON_IDS.filter((s) => s !== p && pairOf(p, s))).length;
+  return (
+    <>
+      <header class="bk-bar">
+        <button class="bk-barbtn" onClick={() => { menuOpen.value = !menuOpen.value; }} aria-expanded={menuOpen.value} aria-label="Contents">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+          <span>Contents</span>
+        </button>
+        <p class="bk-bar-t">{curTitle}</p>
+        <button class="bk-sq" onClick={() => { menuOpen.value = false; searchOpen.value = true; }} aria-label="Search">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" /><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+        </button>
+      </header>
+      <aside class={`bk-side${menuOpen.value ? ' is-open' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) menuOpen.value = false; }}>
+        <div class="bk-side-in">
+          <div class="bk-side-h">
+            <p class="bk-side-t">Tower RPG<br /><b>Design book</b></p>
+            <button class="bk-sq bk-side-s" onClick={() => { menuOpen.value = false; searchOpen.value = true; }} aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" /><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></button>
+          </div>
+          <Contents current={cur} />
+        </div>
+      </aside>
+      <main class="bk-main">
+        <div id="top" class="bk-cover">
+          <p class="bk-kicker">Tower RPG · design, not yet built</p>
+          <h1>Design book</h1>
+          <p class="bk-lead">Every weapon, its trees, the thirty pairings with their synergies and keystones, example builds with numbers, and a consistency check, all read from the game's data. Nothing here is implemented in the game yet.</p>
+          <div class="bk-facts">
+            <div><span class="bk-fact-n">{designed}/6</span><span>weapons designed</span></div>
+            <div><span class="bk-fact-n">{pairs}/30</span><span>pairings designed</span></div>
+            <div><span class="bk-fact-n">{NODES.size}</span><span>nodes in the data</span></div>
+          </div>
+          <p class="bk-small">Colours: <span class="bk-wn t-p">cyan</span> primary, <span class="bk-wn t-s">purple</span> secondary, <span class="bk-wn t-x">gold</span> synergies. Shapes tell node kinds apart: circle attribute, diamond mechanic, octagon gateway, rounded square hybrid, hexagon keystone.</p>
+        </div>
+        <RulesChapter />
+        <RosterChapter />
+        <section id="weapons" class="bk-chapter bk-part">
+          <p class="bk-kicker">Chapter 3</p>
+          <h2>The six weapons</h2>
+          <p>Per weapon: its primary tree, drawn and as a list by path, with totals against the {RULES.levelCap * RULES.pointsPerLevel} points a tower has; then the same weapon as somebody else's secondary mastery.</p>
+        </section>
+        {WEAPON_IDS.map((w, i) => <WeaponChapter key={w} w={w} index={i} />)}
+        <PairingsChapter />
+        <BuildsChapter />
+        <ChecksChapter />
+        <footer class="bk-foot">
+          <p class="bk-small">Read from src/rpg/data (the six weapon files and their pairings), src/rpg/model.ts, the owner's design document and VISION.md. Rebuild the book to follow the design.</p>
+        </footer>
+      </main>
+      <PairSheet />
+      <Search />
+    </>
+  );
+}

@@ -93,7 +93,7 @@ export interface StatDef {
  *  direct damage works differently (a continuous beam) says how in WeaponDef.directDps. */
 export const CORE_STATS: readonly StatDef[] = [
   { id: 'damage', label: 'Damage' },
-  { id: 'rate', label: 'Fire rate', unit: '/s', digits: 1 },
+  { id: 'rate', label: 'Fire rate', unit: '/s', digits: 1, min: 0.1, max: 40 },
   { id: 'range', label: 'Range', digits: 1 },
   { id: 'crit', label: 'Crit chance', unit: '%', min: 0, max: 100 },
   { id: 'critMult', label: 'Crit damage', unit: 'x', digits: 1 },
@@ -168,6 +168,8 @@ export interface NodeDef {
   exclusive?: string;
   /** Mechanics this node switches on (from its first rank). */
   grants?: string[];
+  /** Mechanics this node switches OFF (a keystone that removes the blast, the focus ...). They leave the sheet. */
+  revokes?: string[];
   /** What the tower gives up, in plain words, when the node has a price beyond points. The numbers of the
    *  trade-off are ordinary mods in `ranks`. */
   tradeoff?: string;

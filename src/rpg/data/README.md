@@ -103,3 +103,5 @@ group, five pairings, budgets in range). Remove `stub: true`.
   primary's stats and the secondary tree's stats.
 - Stuns, slows and push-back on champions and bosses will be weakened by the fight (a share of the duration and
   a pause before the next one). Design for ordinary enemies and say where a boss rule matters.
+- Fire rate is capped at 40/s in the core stat. A node may switch a mechanic off with `revokes` (a keystone
+  that removes the blast or the focus): the mechanic then leaves the sheet instead of showing a zero.

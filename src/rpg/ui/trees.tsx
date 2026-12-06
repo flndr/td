@@ -157,7 +157,8 @@ function Overview({ b }: { b: TowerBuild }): JSX.Element {
               <div class="rp-ovp">
                 {paths.map((p) => {
                   const n = pointsIn(b, tree, p.id);
-                  return <div key={p.id} class="rp-ovp-r"><span>{p.name}</span><i><em style={{ width: Math.min(100, n * 6) + '%' }} /></i><b class="rp-num">{n}</b></div>;
+                  const top = Math.max(1, ...paths.map((q) => pointsIn(b, tree, q.id)));
+                  return <div key={p.id} class="rp-ovp-r"><span>{p.name}</span><i role="img" aria-label={`${n} points`}><em style={{ width: (n / top) * 100 + '%' }} /></i><b class="rp-num">{n}</b></div>;
                 })}
               </div>
             )}

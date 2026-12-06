@@ -969,7 +969,7 @@ describe('real game', () => {
     has('treasury.toll.4', `1 in ${Math.round(1 / LUCKY_CH)}`, 'x' + fmtNum(Math.min(CAP, LUCKY_MUL)));
     has('treasury.toll.5', pct(ROAD_SLOW), pct(ROAD_GILD));
     has('treasury.mercenaries.2', `${HUNTED} shots`);
-    has('treasury.mercenaries.3', fmtNum(num('treasury.mercenaries.3', 'radius')));
+    has('treasury.mercenaries.3', fmtNum(num('treasury.mercenaries.3', 'radius')), pct(num('treasury.mercenaries.3', 'blast_share')));
     has('treasury.mercenaries.4', 'x' + fmtNum(PAY_MUL));
     const f1 = frac([0, 1, 0]), f5 = frac([0, 5, 0]);
     has('treasury.mercenaries.5', 'x' + fmtNum((ARMY_RATIO * f5.hire) / (MERC_RATIO * f1.hire)), '→ ' + fmtNum(f5.gold));

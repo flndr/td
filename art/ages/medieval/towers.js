@@ -50,43 +50,43 @@ export function repeatingCrossbow() {
 export function trebuchet() {
   const root = K.group(L.pad('bombard'));
   const oakM = L.oak(), oakD = L.oak(L.OAK_D), blue = K.paint(ROLE_PAINT.bombard, { panels: 0, rough: 0.7 }), iron = L.ironM();
-  root.add(K.at(K.bcyl(0.36, 0.035, L.plank(0x5b4430, 'x'), 0.008, 28), 0, 0.055, 0));
+  root.add(K.at(K.bcyl(0.36, 0.035, L.plank(0x4a3828, 'x'), 0.008, 28), 0, 0.055, 0));
   root.add(L.band(0.362, 0.07, iron, 0.012));
   // stones ready by the turntable (static)
   for (const [x, z, r] of [[-0.3, 0.17, 0.045], [-0.25, 0.25, 0.04], [-0.33, 0.25, 0.035]]) root.add(K.at(K.sphere(r, L.rubble(0x8d8779)), x, 0.055 + r * 0.8, z));
   const t = K.group(); t.position.set(0, 0.09, 0); root.add(t);
   // base frame: two long sills along z and cross beams
-  for (const sx of [-1, 1]) t.add(K.box(0.045, 0.045, 0.6, L.oak(L.OAK_D, 'z'), 0.008, sx * 0.13, 0, 0));
-  for (const z of [-0.26, 0.0, 0.26]) t.add(K.box(0.3, 0.035, 0.04, oakD, 0.008, 0, 0.01, z));
-  const P = 0.44; // pivot height
+  for (const sx of [-1, 1]) t.add(K.box(0.05, 0.05, 0.62, L.oak(L.OAK_D, 'z'), 0.008, sx * 0.13, 0, 0));
+  for (const z of [-0.27, 0.0, 0.27]) t.add(K.box(0.31, 0.04, 0.045, oakD, 0.008, 0, 0.01, z));
+  const P = 0.38; // pivot height
   for (const sx of [-1, 1]) {
-    t.add(K.rod([sx * 0.13, 0.03, -0.26], [sx * 0.11, P, 0], 0.022, oakM, 6));
-    t.add(K.rod([sx * 0.13, 0.03, 0.26], [sx * 0.11, P, 0], 0.022, oakM, 6));
-    t.add(K.rod([sx * 0.125, 0.18, -0.16], [sx * 0.125, 0.18, 0.16], 0.016, oakD, 6));
+    t.add(K.rod([sx * 0.13, 0.03, -0.25], [sx * 0.11, P, 0], 0.026, oakM, 6));
+    t.add(K.rod([sx * 0.13, 0.03, 0.25], [sx * 0.11, P, 0], 0.026, oakM, 6));
+    t.add(K.rod([sx * 0.125, 0.16, -0.15], [sx * 0.125, 0.16, 0.15], 0.018, oakD, 6));
   }
-  t.add(K.rod([-0.14, P, 0], [0.14, P, 0], 0.016, iron, 8)); // axle
-  // the arm: long end up and back, short end down in front with the counterweight
-  const arm = K.group(); arm.position.set(0, P, 0); arm.rotation.x = 0.95; t.add(arm); // +rotation tips +Z end down
-  const LA = 0.62, SA = 0.16;
-  arm.add(K.taper([[0, 0, SA], [0, 0, 0], [0, 0, -LA]], 0.03, 0.014, L.oak(0x76552f, 'z'), 6, 8));
-  for (const z of [-0.12, 0.08]) { const c = K.cyl(0.033, 0.033, 0.02, iron, 10); c.geometry.translate(0, -0.01, 0); c.position.set(0, 0, z); c.rotation.x = Math.PI / 2; arm.add(c); }
+  t.add(K.rod([-0.15, P, 0], [0.15, P, 0], 0.018, iron, 8)); // axle
+  // the arm, just after a throw: long end up and forward, short end down at the back with the counterweight
+  const A = -0.72;
+  const arm = K.group(); arm.position.set(0, P, 0); arm.rotation.x = A; t.add(arm);
+  const LA = 0.5, SA = 0.15;
+  arm.add(K.taper([[0, 0, -SA], [0, 0, 0], [0, 0, LA]], 0.036, 0.016, L.oak(0x76552f, 'z'), 6, 8));
+  for (const z of [-0.1, 0.1]) { const c = K.cyl(0.04, 0.04, 0.022, iron, 10); c.geometry.translate(0, -0.011, 0); c.position.set(0, 0, z); c.rotation.x = Math.PI / 2; arm.add(c); }
   // counterweight: hangs from the short end, kept vertical
-  const cw = K.group(); cw.position.set(0, 0, SA); cw.rotation.x = -0.95; arm.add(cw);
-  cw.add(K.rod([0, 0, 0], [0, -0.07, 0], 0.012, iron));
-  cw.add(K.box(0.2, 0.15, 0.14, L.plank(0x5e4632, 'y'), 0.01, 0, -0.22, 0));
-  cw.add(K.box(0.204, 0.035, 0.144, blue, 0.006, 0, -0.12, 0));
-  for (const sx of [-1, 1]) cw.add(K.box(0.012, 0.155, 0.146, iron, 0.002, sx * 0.07, -0.222, 0));
-  cw.add(K.box(0.18, 0.03, 0.12, L.rubble(0x8a8476), 0.008, 0, -0.075, 0)); // stones heaped in the box
-  // sling hanging from the long tip with a stone in its pouch
-  const tip = K.group(); tip.position.set(0, 0, -LA); tip.rotation.x = -0.95; arm.add(tip);
-  tip.add(K.rod([0, 0, 0], [0, -0.16, 0.03], 0.005, K.rope()));
-  tip.add(K.at(K.sphere(0.04, L.rubble(0x8d8779)), 0, -0.18, 0.035));
-  tip.add(K.at(K.sphere(0.03, K.hide(0x6a4a30)), 0, -0.2, 0.035));
-  // blue pennant on the arm head and blue shields on the frame
-  for (const sx of [-1, 1]) { const sh = L.heater(0.08, 0.095, blue, K.paint(0xdcd8cc, { panels: 0 })); sh.position.set(sx * 0.16, 0.05, 0.2); sh.rotation.y = sx * Math.PI / 2; t.add(sh); }
-  const fl = K.flag(0.15, 0.08, L.roleCloth('bombard'), 0.3, 0.02); fl.position.set(0.14, P + 0.12, 0); fl.rotation.y = Math.PI / 2; t.add(fl);
-  t.add(K.cyl(0.008, 0.01, 0.17, oakD, 6, 0.14, P, 0));
-  const mz = K.muzzle(tip, 0, -0.18, 0.035);
+  const cw = K.group(); cw.position.set(0, 0, -SA); cw.rotation.x = -A; arm.add(cw);
+  cw.add(K.rod([0, 0, 0], [0, -0.06, 0], 0.014, iron));
+  cw.add(K.box(0.22, 0.15, 0.15, L.plank(0x5e4632, 'y'), 0.01, 0, -0.21, 0));
+  cw.add(K.box(0.226, 0.06, 0.156, blue, 0.006, 0, -0.13, 0));
+  for (const sx of [-1, 1]) cw.add(K.box(0.014, 0.155, 0.158, iron, 0.002, sx * 0.08, -0.212, 0));
+  cw.add(K.box(0.2, 0.03, 0.13, L.rubble(0x8a8476), 0.008, 0, -0.072, 0)); // stones heaped in the box
+  // sling flying from the long tip, the stone just leaving it
+  const tip = K.group(); tip.position.set(0, 0, LA); tip.rotation.x = -A; arm.add(tip);
+  tip.add(K.rod([0, 0, 0], [0, 0.03, 0.12], 0.006, K.rope()));
+  tip.add(K.at(K.sphere(0.028, K.hide(0x6a4a30)), 0, 0.035, 0.13));
+  tip.add(K.at(K.sphere(0.042, L.rubble(0x8d8779)), 0, 0.05, 0.17));
+  // blue shields on the frame and a blue pennant on a pole at the back
+  for (const sx of [-1, 1]) { const sh = L.heater(0.09, 0.105, blue, K.paint(0xdcd8cc, { panels: 0 })); sh.position.set(sx * 0.16, 0.06, 0.16); sh.rotation.y = sx * Math.PI / 2; t.add(sh); }
+  t.add(L.pennant('bombard', 0.0, 0.03, -0.29, 0.3, 0.15, 0.08, 0.3, Math.PI / 2 + 0.4));
+  const mz = K.muzzle(tip, 0, 0.05, 0.17);
   return { root, turn: t, muzzles: [mz] };
 }
 
@@ -99,7 +99,7 @@ export function caltropScatterer({ t = 0 } = {}) {
   // spikes around the foot: pairs of crossed iron stakes pointing out
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2 + 0.1, r0 = 0.3, r1 = 0.43;
-    root.add(K.taper([[Math.cos(a) * r0, 0.07, Math.sin(a) * r0], [Math.cos(a) * r1, 0.16, Math.sin(a) * r1]], 0.014, 0.002, iron, 4, 5));
+    root.add(K.taper([[Math.cos(a) * r0, 0.07, Math.sin(a) * r0], [Math.cos(a) * r1, 0.19, Math.sin(a) * r1]], 0.022, 0.003, iron, 4, 6));
   }
   root.add(K.at(K.bcyl(0.33, 0.02, L.rubble(0x6e685e), 0.006, 28), 0, 0.055, 0));
   // squat tapering tower
@@ -111,15 +111,15 @@ export function caltropScatterer({ t = 0 } = {}) {
   // hopper: a timber funnel on the roof, ice bands
   root.add(K.at(K.lathe([[0.07, 0], [0.16, 0.12], [0.17, 0.13], [0.15, 0.13], [0.06, 0.02], [0, 0.02]], L.plank(0x6a4c30, 'y'), 8), 0, 0.4, 0));
   root.add(K.at(L.band(0.165, 0.0, ice, 0.022), 0, 0.5, 0));
-  root.add(K.at(K.cyl(0.14, 0.12, 0.02, iron, 16), 0, 0.5, 0)); // caltrops heaped in the hopper
+  root.add(K.at(K.cyl(0.14, 0.12, 0.02, K.surface('stone', 0x2e2c2a, { rough: 0.9, grime: 0.4 }), 16), 0, 0.5, 0)); // caltrops heaped in the hopper
   for (let i = 0; i < 6; i++) { const a = i * 1.1; root.add(K.at(K.cyl(0, 0.012, 0.03, iron, 4), Math.cos(a) * 0.08, 0.52, Math.sin(a) * 0.08)); }
   // the flinger: spins under the hopper
   const anim = K.group(); anim.position.set(0, 0.4, 0); anim.rotation.y = -t * (Math.PI * 2 / 3); root.add(anim);
   anim.add(K.cyl(0.05, 0.05, 0.04, iron, 12, 0, -0.02, 0));
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    anim.add(K.rod([0, 0, 0], [c * 0.32, 0.03, s * 0.32], 0.017, oakM, 6));
-    const cup = K.box(0.08, 0.04, 0.06, ice, 0.01, c * 0.33, 0.02, s * 0.33); cup.rotation.y = -a; anim.add(cup);
+    anim.add(K.rod([0, 0, 0], [c * 0.32, 0.03, s * 0.32], 0.024, oakM, 6));
+    const cup = K.box(0.1, 0.05, 0.075, ice, 0.01, c * 0.33, 0.02, s * 0.33); cup.rotation.y = -a; anim.add(cup);
     anim.add(K.at(K.cyl(0, 0.012, 0.025, iron, 4), c * 0.33, 0.06, s * 0.33));
   }
   return { root, anim, muzzles: [K.muzzle(root, 0, 0.45, 0.0)] };
@@ -185,8 +185,8 @@ export function arbalestTower() {
   for (const y of [0.3]) root.add(K.box(0.02, 0.07, 0.022, K.surface('plain', 0x141210, { grime: 0 }), 0.003, -S / 2, y, 0));
   // timber gallery (hoarding) jutting out at the top, painted mint
   const yg = 0.08 + H;
-  root.add(K.box(S + 0.1, 0.1, S + 0.1, L.plank(0x5e4632, 'y'), 0.01, 0, yg, 0));
-  root.add(K.box(S + 0.106, 0.035, S + 0.106, mint, 0.006, 0, yg + 0.055, 0));
+  root.add(K.box(S + 0.1, 0.1, S + 0.1, K.planks(ROLE_PAINT.marksman, { axis: 'y', size: 0.045, c2: 0x1e6a52 }), 0.01, 0, yg, 0));
+  root.add(K.box(S + 0.106, 0.025, S + 0.106, oakD, 0.006, 0, yg, 0));
   for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) root.add(K.rod([x * (S / 2 + 0.04), yg + 0.002, z * (S / 2 + 0.04)], [x * S / 2, yg - 0.08, z * S / 2], 0.012, oakD));
   root.add(K.box(S + 0.11, 0.025, S + 0.11, oakD, 0.006, 0, yg + 0.1, 0));
   // mint banner down the front face
@@ -214,36 +214,33 @@ export function arbalestTower() {
 // A stone plinth, an open oak belfry under a steep slate spire, white banners; the bronze bell swings.
 export function bellTower({ t = 0 } = {}) {
   const root = K.group(L.pad('rally'));
-  const st = L.stoneMat(0x938b7c), stD = L.stoneMat(L.STONE_D), white = K.cloth(0xdcdcd4, { grime: 0.2 }), oakM = L.oak(), oakD = L.oak(L.OAK_D), sl = L.slate(0x4a4e55);
-  const S = 0.38, H1 = 0.24;
+  const st = L.stoneMat(0x6f695e), stD = L.stoneMat(0x57524a), white = K.cloth(0xe2e2da, { grime: 0.15 }), oakM = L.oak(), oakD = L.oak(L.OAK_D), sl = L.slate(0x4a4e55);
+  const S = 0.38, H1 = 0.26;
   root.add(K.box(S, H1, S, st, 0.014, 0, 0.055, 0));
   root.add(K.box(S + 0.02, 0.035, S + 0.02, stD, 0.008, 0, 0.055 + H1, 0));
-  root.add(K.box(0.1, 0.15, 0.02, L.plank(0x4e3520, 'y'), 0.006, 0, 0.055, S / 2));
-  const y1 = 0.055 + H1 + 0.035, HB = 0.3;
-  // four oak posts with braces, a floor and a rail
+  const y1 = 0.055 + H1 + 0.035, HB = 0.33;
+  // white banners hanging down the plinth on the two faces we see
+  for (const [x, z, ry] of [[0.07, S / 2 + 0.008, 0], [-S / 2 - 0.008, 0.07, -Math.PI / 2], [-S / 2 - 0.008, -0.09, -Math.PI / 2], [-0.09, S / 2 + 0.008, 0]]) {
+    const bw = L.banner(white, 0.11, 0.21, K.paint(0x7e848c, { panels: 0 })); bw.position.set(x, y1 - 0.01, z); bw.rotation.y = ry; root.add(bw);
+    const rodm = K.box(0.13, 0.014, 0.014, oakD, 0.003, 0, 0, 0); rodm.position.set(x, y1 - 0.012, z); rodm.rotation.y = ry; root.add(rodm);
+  }
+  // four oak posts with a top frame and a low rail
   const P = S / 2 - 0.03;
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) root.add(K.box(0.045, HB, 0.045, oakM, 0.008, x * P, y1, z * P));
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) root.add(K.box(0.04, HB, 0.04, oakM, 0.008, x * P, y1, z * P));
   for (const s of [-1, 1]) {
     root.add(K.box(S - 0.02, 0.035, 0.04, oakD, 0.006, 0, y1 + HB - 0.035, s * P));
     root.add(K.box(0.04, 0.035, S - 0.02, oakD, 0.006, s * P, y1 + HB - 0.035, 0));
-    root.add(K.box(S - 0.02, 0.025, 0.035, oakD, 0.005, 0, y1 + 0.08, s * P));
-    root.add(K.box(0.035, 0.025, S - 0.02, oakD, 0.005, s * P, y1 + 0.08, 0));
   }
-  root.add(K.box(0.04, 0.04, S - 0.04, oakD, 0.006, 0, y1 + HB - 0.08, 0)); // bell beam along z... across x below
+  root.add(K.box(S - 0.04, 0.04, 0.04, oakD, 0.006, 0, y1 + HB - 0.075, 0)); // bell beam
   // steep pyramid spire
-  const sp = L.cone(S / 2 * 1.42, 0.26, sl, 4, 0.03); sp.rotation.y = Math.PI / 4; sp.position.y = y1 + HB; root.add(sp);
-  root.add(K.at(K.sphere(0.02, K.gold()), 0, y1 + HB + 0.27, 0));
-  // white banners hanging from the rail on the two faces we see
-  const bw = L.banner(white, 0.12, 0.22, K.paint(0x8a8f96, { panels: 0 }));
-  bw.position.set(0, y1 + 0.075, S / 2 + 0.01); root.add(bw);
-  const bw2 = L.banner(white, 0.12, 0.22, K.paint(0x8a8f96, { panels: 0 }));
-  bw2.position.set(-S / 2 - 0.01, y1 + 0.075, 0); bw2.rotation.y = -Math.PI / 2; root.add(bw2);
+  const sp = L.cone(S / 2 * 1.42, 0.24, sl, 4, 0.03); sp.rotation.y = Math.PI / 4; sp.position.y = y1 + HB; root.add(sp);
+  root.add(K.at(K.sphere(0.02, K.gold()), 0, y1 + HB + 0.25, 0));
   // the bell swings about x
-  const anim = K.group(); anim.position.set(0, y1 + HB - 0.08, 0); anim.rotation.x = Math.sin(t * Math.PI * 2) * 0.55; root.add(anim);
-  anim.add(K.box(0.05, 0.03, 0.05, oakD, 0.006, 0, -0.01, 0));
-  const bell = K.lathe([[0, -0.03], [0.04, -0.035], [0.055, -0.07], [0.065, -0.14], [0.09, -0.19], [0.092, -0.2], [0, -0.2]], K.bronze(0xa8743a), 24);
+  const anim = K.group(); anim.position.set(0, y1 + HB - 0.075, 0); anim.rotation.x = Math.sin(t * Math.PI * 2) * 0.6; root.add(anim);
+  anim.add(K.box(0.06, 0.03, 0.06, oakD, 0.006, 0, -0.02, 0));
+  const bell = K.lathe([[0, -0.02], [0.045, -0.025], [0.065, -0.06], [0.075, -0.13], [0.1, -0.19], [0.104, -0.205], [0, -0.205]], K.bronze(0xb07a3c, { rough: 0.3 }), 24);
   anim.add(bell);
-  anim.add(K.at(K.sphere(0.02, L.ironM()), 0, -0.195, 0));
+  anim.add(K.at(K.sphere(0.022, L.ironM()), 0, -0.2, 0));
   return { root, anim, muzzles: [K.muzzle(root, 0, y1 + 0.15, 0)] };
 }
 
@@ -255,7 +252,7 @@ export function alchemistCauldron({ t = 0 } = {}) {
   const st = L.stoneMat(0x80796b), stD = L.stoneMat(L.STONE_D), green = K.paint(ROLE_PAINT.plague, { panels: 0, rough: 0.7 }), oakM = L.oak(), oakD = L.oak(L.OAK_D), iron = L.ironM(0x2e2c2a);
   // hearth ring
   root.add(K.at(K.lathe([[0, 0], [0.3, 0], [0.3, 0.09], [0.27, 0.1], [0, 0.1]], st, 20), 0, 0.055, 0));
-  root.add(K.at(K.cyl(0.24, 0.24, 0.01, K.glow(0xff7a2a, 0.9), 20), 0, 0.15, 0));
+  root.add(K.at(K.cyl(0.24, 0.24, 0.01, K.glow(0xd8642a, 0.45), 20), 0, 0.15, 0));
   for (let i = 0; i < 5; i++) { const a = i * 1.25; const lg = K.log(0.022, 0.16, oakD, L.oak(0x8a6a48)); lg.position.set(Math.cos(a) * 0.17, 0.165, Math.sin(a) * 0.17); lg.rotation.y = -a + Math.PI; root.add(lg); }
   // the cauldron
   const cy = 0.15;

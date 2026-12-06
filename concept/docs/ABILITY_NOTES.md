@@ -357,3 +357,29 @@ Guarantees re-run through the real game with real waves (damage turned off so th
 Cards: checked true, except Flash Freeze with Long Throw: the template says "Freeze all in {range}" (the reach) while the tower freezes in the smaller thrown field; change the `snare.frost.1` template to `{field}` in `abilities.json`.
 Rule gap to decide: `hurt()` calls `sharedChillHit` only for hits without `F_NOHOOK`, so bounces, arcs and fragments from a carrier tower do not carry the chill, while the rule says "every hit". Lead's ruling: leave it; secondary hits do not carry the chill, and the tier's rule text in the data should say "direct hits".
 Balance as seen in play: **Frost is clearly too strong as a damage dealer**: five Frost Snares (12.5% of the towers) do 20 to 31% of all damage. Cause: nearly everything in a Snare's field is slowed, so Thermal Shock's x5 lands every fourth pulse, doubling the average pulse on top of Rapid Pulse's 2.4x. Options: x5 only to frozen enemies, x3 instead of x5, or every sixth pulse. Brittle 5 deals almost no damage itself, as a support path should; Tide 5 is weak on damage and is the crowd-control path. Cost: the Snare code is at most about 0.023 ms per step for five towers.
+
+## Shooter (pass 2 done) — no core defects
+Module changes: uses the framework's `MAX_MULTI`, `ctx.tracer` and `ctx.towerSound`; keeps its own stream thinning above 15 shots a second (the core's `ctx.tracer` limits each target slot to one tracer per 1/30 s but has no stream rule); all hit hooks now skip `F_DOT` ticks; a `cardVars` hook fixes the Triple Shot card ("Targets 3 -> 4" for a tower with Double Shot was really 2 -> 3, because the card variables already include owned tiers). 46 tests, including real-game tests of each pure path, the dream builds, Hailstorm with Eagle Eye on one tower (range x1.08, rate x2 in the real stats) and the limits (48 hits per shot at the live cap, Cracked exactly 50%, Burning under its cap, tracers 8 to 14 a second for one target above 15 shots a second, one fire sound per 60 ms).
+Lost, because `ctx.towerSound` takes no pitch or volume: Wind-Up's rising pitch, Hailstorm's quieter shot, Golden Shot's louder one. Wanted from the core: `ctx.towerSound(t, name, opts?)`, and a real `fx.stream`.
+Card wording: Barrage with no enemies in range reads "all 0 enemies in range"; a template such as "up to 24" would read better.
+Observation that matters for testing and balance: a Future Shooter grown with its 25 upgrades in Damage does about 13,800 per hit against wave-40 enemies of about 4,200 health, so everything dies in one shot and hit-based tiers (Shred, Firestorm) never show.
+Unexplained: crit-heavy builds (Volley 5, the Lawnmower, Golden Shot) show occasional slow steps of 5 to 10 ms; with Crit removed Volley 5's spikes disappear (p99 0.15 ms). No heap growth measured. Worth a profiler run on the core's crit path (floating text allocation on crits is a suspect).
+Measured:
+| Build | x a Future Shooter with no tiers, from wave 60 | from wave 120 | share of all damage, 6 Shooters among 24 other Future towers, from wave 100 |
+|---|---|---|---|
+| no tiers | 1 | 1 | 27% |
+| Volley 5 | 15 | 9 | 82% |
+| Hailstorm 5 | 10 | 11 | 80% |
+| Longshot 5 | 5 | 21 | 91% |
+| Lawnmower (Volley 3 + Hailstorm 2) | 15 | 26 | 91% |
+| Can Opener (1-4-0) | 13 | 12 | 85% |
+| mix 2-1-2 | 14 | 12 | 82% |
+Balance as seen in play: every full path is 5 to 25 times a plain Future Shooter, and late-wave armour makes it worse (plain hits sit at the 30% floor, so anything that removes armour multiplies by about 3 on top). The Lawnmower is the strongest build measured. Longshot 5 is weak early and the strongest single path late. Firestorm is not the outlier feared. With tiers, six Shooters take 80 to 91% of all damage on a mixed board: either the Shooter's tiers or its plain power are too generous next to the other families. Cost: at most about 0.15 ms extra per step for eight Shooters.
+
+## Cross-family picture after seven second passes (lead's summary for the balance pass)
+Each family's author measured its own towers against a "reference board" of the others and several report 80 to 98% of all damage for their own family with tiers (Shooter, Bombard, converter Treasury), while Storm, an untiered Marksman and Plague's Carrier path are at a tenth to a third of par. These cannot all be true on one board: the measurements differ in which tiers the reference towers had, where towers stood and where upgrades went. What they agree on:
+1. Ability tiers multiply a tower by 5 to 25 times at the top of a path. That is far more than the "big step" the design intended next to the x2 age step, and it is why whichever family has its tiers dominates.
+2. Base family power by age is uneven before any tier: late-start families far too weak, Bombard strong, an untiered Marksman at 0.08x.
+3. Putting all 25 ladder upgrades into Damage one-shots everything for a long time, which hides hit-based tiers; the unlimited Damage track's growth against enemy health needs a look.
+4. Late-wave armour pushes plain hits to the 30% floor, so armour removal (Shred, Deep Pierce, Acid Bath, Sunder, Needle Point) is worth about x3 and compounds.
+A fair comparison needs one harness that puts every family on the same board with the same gold, lets a sensible bot pick, and reports damage per gold spent by family and by build. That belongs to the simulation core's balance pass.

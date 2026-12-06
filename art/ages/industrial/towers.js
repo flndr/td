@@ -43,12 +43,16 @@ export function gatling() {
   for (const z of [0.02, 0.33]) { const ring = K.barrel(0.046, 0.025, brass, 18); ring.position.z = z; gun.add(ring); }
   const mid = K.barrel(0.04, 0.02, iron, 18); mid.position.z = 0.18; gun.add(mid);
   // hopper: a tall brass magazine box on top
-  gun.add(K.box(0.05, 0.13, 0.07, brass, 0.008, 0, 0.0, -0.05));
-  gun.add(K.box(0.056, 0.02, 0.076, cy, 0.004, 0, 0.12, -0.05));
+  gun.add(K.box(0.06, 0.16, 0.08, brass, 0.01, 0, 0.0, -0.05));
+  gun.add(K.box(0.066, 0.022, 0.086, cyB, 0.004, 0, 0.15, -0.05));
   // crank on the right
   gun.add(K.rod([0.05, -0.01, -0.09], [0.09, -0.01, -0.09], 0.008, iron));
   gun.add(K.rod([0.09, -0.01, -0.09], [0.09, -0.07, -0.11], 0.008, iron));
   gun.add(K.at(K.sphere(0.014, K.wood(0x3e2a18)), 0.1, -0.07, -0.11));
+  // riveted cyan shield plate in front of the wheels, barrels through it
+  const sh = K.box(0.36, 0.17, 0.018, cy, 0.008, 0, 0.09, 0.15); sh.rotation.x = -0.1; tt.add(sh);
+  tt.add(K.box(0.364, 0.02, 0.022, K.brass(), 0.004, 0, 0.255, 0.165));
+  tt.add(K.rivets([-0.16, 0.12, 0.162], [0.16, 0.12, 0.162], 9, K.brass(), 0.007));
   // cyan lens on the sight
   gun.add(K.at(K.sphere(0.012, K.glow(ROLE.shooter, 2)), 0, 0.055, 0.02));
   const mz = K.muzzle(gun, 0, 0, 0.36);
@@ -113,30 +117,30 @@ function coil(a, b, R, turns, mat) {
 }
 export function barbedWire() {
   const root = K.group(pad('snare'));
-  const ice = M.enamel('snare'), iceB = M.trim('snare'), iron = M.iron(), wire = K.steel(0x7d7f80, { rough: 0.5 });
+  const ice = M.enamel('snare'), iceB = M.trim('snare'), iron = M.iron(), wire = K.steel(0xa4a6a8, { rough: 0.45 });
   // earth mound inside the pad
-  root.add(K.at(K.lathe([[0, 0], [0.34, 0], [0.3, 0.025], [0.15, 0.04], [0, 0.045]], K.stone(0x4a443a, { c2: 0x3a3428 }), 28), 0, 0.055, 0));
+  root.add(K.at(K.lathe([[0, 0], [0.34, 0], [0.3, 0.025], [0.15, 0.04], [0, 0.045]], K.stone(0x2f2a24, { c2: 0x24201b }), 28), 0, 0.055, 0));
   const posts = [];
   for (let i = 0; i < 5; i++) {
     const a = -Math.PI / 2 + (i - 2) * 0.95 + Math.PI; // around the back and sides
     posts.push([Math.cos(a) * 0.3, Math.sin(a) * 0.3]);
   }
-  const H = 0.36;
+  const H = 0.4;
   posts.forEach(([x, z], i) => {
-    const p = K.box(0.035, H, 0.035, iron, 0.006, x, 0.06, z); p.rotation.y = i * 0.4; root.add(p);
-    root.add(K.at(K.box(0.05, 0.035, 0.05, ice, 0.006), x, 0.06 + H, z));
-    root.add(K.at(K.box(0.04, 0.03, 0.04, ice, 0.006), x, 0.1, z));
+    const p = K.box(0.05, H, 0.05, ice, 0.008, x, 0.06, z); p.rotation.y = i * 0.4; root.add(p);
+    root.add(K.at(K.box(0.064, 0.03, 0.064, iron, 0.006), x, 0.06 + H, z));
+    root.add(K.at(K.box(0.06, 0.05, 0.06, iron, 0.006), x, 0.06, z));
   });
   for (let i = 0; i < posts.length - 1; i++) {
     const [x0, z0] = posts[i], [x1, z1] = posts[i + 1];
-    root.add(coil([x0, 0.13, z0], [x1, 0.13, z1], 0.065, 5, wire));
+    root.add(coil([x0, 0.15, z0], [x1, 0.15, z1], 0.08, 5, wire));
     root.add(K.rod([x0, 0.36, z0], [x1, 0.36, z1], 0.005, wire));
     root.add(K.rod([x0, 0.27, z0], [x1, 0.27, z1], 0.005, wire));
   }
   // the winch: an ice-blue frame with a wire drum and a crank
   const w = K.group(); w.position.set(0.02, 0.07, 0.12); root.add(w);
   for (const sx of [-1, 1]) { const fr = K.profile([[-0.07, 0], [0.07, 0], [0.03, 0.16], [-0.03, 0.16]], 0.03, ice, 0.006); fr.position.x = sx * 0.11; w.add(fr); }
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.19, 24), K.surface('rope', 0x6e7072, { rough: 0.6, metal: 0.5, axis: 'x' }));
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.19, 24), K.surface('rope', 0x9a9c9e, { rough: 0.5, metal: 0.6, axis: 'x' }));
   drum.rotation.z = Math.PI / 2; drum.position.y = 0.12; w.add(drum);
   for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.014, 24), iceB); f.rotation.z = Math.PI / 2; f.position.set(sx * 0.1, 0.12, 0); w.add(f); }
   w.add(K.rod([0.13, 0.12, 0], [0.17, 0.12, 0], 0.01, iron));
@@ -166,7 +170,7 @@ export function factory({ t = 0 } = {}) {
     root.add(K.box(W + 0.01, 0.014, 0.02, gold, 0.003, 0, y0 + H + 0.112, zb + 0.004));
   }
   // windows and a door on the front, gold-framed
-  for (const x of [-0.18, 0.05]) {
+  for (const x of [-0.2]) {
     root.add(K.box(0.1, 0.11, 0.01, gl, 0.003, x, y0 + 0.07, z0 + D / 2 + 0.002));
     root.add(K.box(0.11, 0.014, 0.016, stone, 0.003, x, y0 + 0.18, z0 + D / 2 + 0.002));
   }
@@ -175,11 +179,11 @@ export function factory({ t = 0 } = {}) {
   const ch = chimney(0.075, 0.36, M.brick(0x6e4a3a)); ch.position.set(0.2, y0 + H, z0 - 0.12); root.add(ch);
   root.add(K.at(K.box(0.082, 0.018, 0.082, gold, 0.004), 0.2, y0 + H + 0.22, z0 - 0.12));
   // gear axle housing on the right side
-  root.add(K.at(K.box(0.05, 0.08, 0.08, M.iron(), 0.008), W / 2 + 0.02, y0 + 0.1, z0 + 0.05));
+  root.add(K.at(K.box(0.07, 0.07, 0.03, M.iron(), 0.008), 0.15, y0 + 0.125, z0 + D / 2 + 0.01));
   // anim: the gear (on the right end wall, facing +x), and smoke from the chimney
   const anim = K.group(); root.add(anim);
-  const gr = gear(0.15, 0.03, 12, gold, M.iron());
-  gr.rotation.y = Math.PI / 2; gr.position.set(W / 2 + 0.06, y0 + 0.17, z0 + 0.05);
+  const gr = gear(0.13, 0.03, 12, gold, M.iron());
+  gr.position.set(0.15, y0 + 0.16, z0 + D / 2 + 0.035);
   gr.rotateZ(t * Math.PI * 2 / 12);
   anim.add(gr);
   for (let k = 0; k < 3; k++) {
@@ -251,8 +255,8 @@ export function signalTower({ t = 0 } = {}) {
   const arms = [[0.6 + 0.5 * Math.sin(ph), H - 0.18, 1], [-0.9 + 0.6 * Math.sin(ph + 2.1), H - 0.36, -1]];
   for (const [ang, y, side] of arms) {
     const a = K.group(); a.position.set(mx + side * 0.03, y, mz + 0.07); a.rotation.z = side * ang; anim.add(a);
-    a.add(K.box(0.24, 0.045, 0.018, wh, 0.005, side * 0.13, -0.022, 0));
-    a.add(K.box(0.06, 0.047, 0.02, K.paint(0x2a2c30, { panels: 0 }), 0.004, side * 0.22, -0.023, 0));
+    a.add(K.box(0.3, 0.06, 0.022, wh, 0.006, side * 0.16, -0.03, 0));
+    a.add(K.box(0.08, 0.062, 0.024, K.paint(0x2a2c30, { panels: 0 }), 0.004, side * 0.27, -0.031, 0));
     a.add(K.at(K.sphere(0.012, K.glow(ROLE.rally, 2)), side * 0.02, 0, 0.012));
   }
   const u = t;
@@ -321,7 +325,7 @@ export function teslaCoil({ t = 0 } = {}) {
   // slim secondary coil: dark core wound with copper bands
   const Hc = 0.3;
   root.add(K.cyl(0.045, 0.05, Hc, K.paint(0x2e2a26, { panels: 0 }), 18, 0, top, 0));
-  for (let i = 0; i < 9; i++) root.add(K.at(K.cyl(0.049, 0.049, 0.018, cu, 18), 0, top + 0.03 + i * 0.03, 0));
+  for (let i = 0; i < 12; i++) root.add(K.at(K.cyl(0.05, 0.05, 0.016, cu, 18), 0, top + 0.02 + i * 0.023, 0));
   root.add(K.at(K.bcyl(0.06, 0.02, vio, 0.005, 18), 0, top + Hc, 0));
   // wide flat ring on top: a flattened toroid with an open centre
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.034, 12, 40), K.steel(0xaab0b6, { rough: 0.3 }));

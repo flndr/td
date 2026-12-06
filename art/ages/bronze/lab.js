@@ -7,7 +7,7 @@ import * as BD from './board.js';
 
 function model(what, yaw, t) {
   const [kind, name] = what.split(':');
-  if (kind === 'tower') { const m = TOWERS[name].build({ aim: 0, t }); if (m.turn) m.turn.rotation.y = yaw; return { root: m.root, win: { x0: -0.9, z0: -1.9, w: 1.8, h: 2.55 } }; }
+  if (kind === 'tower') { const m = TOWERS[name].build({ aim: 0, t }); if (m.turn) m.turn.rotation.y = yaw; return { root: m.root, win: { x0: -0.6, z0: -1.25, w: 1.25, h: 1.55 } }; }
   if (kind === 'unit' || kind === 'boss') {
     const spec = kind === 'boss' ? BOSS : UNITS[name];
     const g = spec.build(t); const root = K.group(g); g.rotation.y = yaw;

@@ -1100,9 +1100,10 @@ export function startApp(impl: Impl): void {
     }
     // Art still arriving: say so on the board and keep the tray icons fresh until it has.
     const loading = (renderer.loading ?? 0) > 0;
+    const showLoading = loading && S.screen.value === 'run';
+    if (S.artLoading.value !== showLoading) S.artLoading.value = showLoading;
     if (loading !== wasLoading) {
       wasLoading = loading;
-      S.artLoading.value = loading && S.screen.value === 'run';
       if (!loading) S.iconEpoch.value++;
     }
     if ((loading || now < iconUntil) && now - lastIconBump > 1500) { lastIconBump = now; S.iconEpoch.value++; }

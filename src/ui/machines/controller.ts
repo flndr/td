@@ -312,9 +312,9 @@ export function createMachineMode(env: ShellEnv) {
     const fights = m.modules.some((t) => t.type !== 'rally' && t.type !== 'treasury');
     const warn = !m.modules.length ? 'No mastery yet: it does nothing until you choose one.'
       : fights ? null
-        : m.modules.length >= 2 ? 'No weapon: this machine earns and boosts, it does not fight. Keep fighting machines near it.'
-          : m.modules[0].type === 'treasury' ? 'No weapon: a salvage rig earns gold and does not fight. Add a weapon as its second mastery.'
-            : 'No weapon: a command uplink boosts weapons near it and does not fight. Add a weapon as its second mastery.';
+        : m.modules.length >= 2 ? 'No weapon: it earns and boosts, it does not fight. Keep fighting machines near it.'
+          : m.modules[0].type === 'treasury' ? 'No weapon: it earns gold and does not fight. Add a weapon as its second mastery.'
+            : 'No weapon: it boosts weapons near it and does not fight. Add a weapon as its second mastery.';
     return {
       id: m.id, name: nameOf(m),
       sub: `Level ${m.level}${m.overdrive > 0 ? ` (${m.overdrive} overdrive)` : ''} · ${frameName(m.worldAge)}`,

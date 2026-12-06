@@ -232,6 +232,8 @@ export function MachinePanel(): JSX.Element | null {
     for (const c of Array.from(b.children)) ro.observe(c);
     return () => ro.disconnect();
   }, [v?.id, v?.modules.length, v?.notes.length, !!v?.pair]);
+  // another machine, or its first mastery just installed: the scrolling part starts at its top again (its note first)
+  useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [v?.id, v?.modules.length]);
   if (!v) return null;
   const freeSlots = v.slots.filter((s) => !s.id).length;
   return (

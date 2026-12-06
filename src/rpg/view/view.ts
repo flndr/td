@@ -284,7 +284,9 @@ export class View implements Cam {
 
     // enemies by id (for events of this tick)
     this.enemyById.clear();
-    for (const e of F.enemies) this.enemyById.set(e.id, e);
+    let alive = 0;
+    for (const e of F.enemies) { this.enemyById.set(e.id, e); if (e.alive) alive++; }
+    this.crowd = alive;
     // towers: facing and muzzle
     for (const t of F.towers) {
       const v = this.tv(t);
@@ -578,9 +580,11 @@ export class View implements Cam {
       }
       if ((st & ST_CHARGED) && e.charge > 0) {
         const c = Math.min(1, e.charge);
-        g.globalAlpha = 0.35; g.strokeStyle = '#3D8BFF'; g.lineWidth = Math.max(2, S * 0.04);
-        g.beginPath(); g.arc(X, Y, R * 0.9, 0, TAU); g.stroke();
-        g.globalAlpha = 1; g.strokeStyle = c > 0.8 ? '#F6FFFF' : '#8CEBFF'; g.lineWidth = Math.max(2, S * 0.04);
+        if (this.crowd <= 90) {
+          g.globalAlpha = 0.35; g.strokeStyle = '#3D8BFF'; g.lineWidth = Math.max(2, S * 0.04);
+          g.beginPath(); g.arc(X, Y, R * 0.9, 0, TAU); g.stroke();
+        }
+        g.globalAlpha = this.crowd > 90 ? 0.4 + 0.6 * c : 1; g.strokeStyle = c > 0.8 ? '#F6FFFF' : '#8CEBFF'; g.lineWidth = Math.max(2, S * 0.04);
         g.beginPath(); g.arc(X, Y, R * 0.9, -Math.PI / 2, -Math.PI / 2 + c * TAU); g.stroke();
       }
     }
@@ -950,13 +954,18 @@ export class View implements Cam {
 
   private drawBars(g: CanvasRenderingContext2D): void {
     const S = this.S;
-    const bh = Math.max(3, Math.round(S * 0.055));
+    // a crowd: thinner bars, and one bar per small cell of the board (the most hurt wins), so a packed lane
+    // shows a readable row of bars instead of a green smear
+    const crowd = this.crowd > 90;
+    const bh = crowd ? Math.max(2, Math.round(S * 0.035)) : Math.max(3, Math.round(S * 0.055));
+    if (crowd) this.markBarCells();
     for (const e of this.fight.enemies) {
       if (!e.alive) continue;
       const boss = e.rank === 'boss', champ = e.rank === 'champion';
       const hurt = e.hp < e.maxHp - 1e-6;
       const icons = e.status & (ST_EXPOSED | ST_SHREDDED);
       if (!hurt && !boss && !champ && !(e.maxShield > 0 && e.shield < e.maxShield) && !icons) continue;
+      if (crowd && !boss && !champ && this.barOwner[this.barCell(e)] !== e.id) continue;
       const u = this.unitGfx(e.kind);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       const w = Math.round(S * (boss ? 1.3 : champ ? 0.9 : e.rank === 'elite' ? 0.6 : 0.48));
@@ -1014,6 +1023,23 @@ export class View implements Cam {
     }
     if (this.frame % 120 === 0 && this.hpLag.size > 600) {
       for (const id of this.hpLag.keys()) if (!this.enemyById.has(id)) this.hpLag.delete(id);
+    }
+  }
+
+  /** Alive enemies this frame. */
+  crowd = 0;
+  private barBest = new Float32Array(64 * 64);
+  private barOwner = new Int32Array(64 * 64);
+  private barCell(e: EnemyView): number {
+    const cx = Math.max(0, Math.min(63, Math.floor(e.x / 0.42))), cy = Math.max(0, Math.min(63, Math.floor((e.y + 1) / 0.3)));
+    return cy * 64 + cx;
+  }
+  private markBarCells(): void {
+    this.barBest.fill(2); this.barOwner.fill(-1);
+    for (const e of this.fight.enemies) {
+      if (!e.alive || e.hp >= e.maxHp) continue;
+      const k = this.barCell(e), q = e.hp / e.maxHp;
+      if (q < this.barBest[k]) { this.barBest[k] = q; this.barOwner[k] = e.id; }
     }
   }
 

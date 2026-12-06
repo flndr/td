@@ -110,7 +110,7 @@ export class Numbers {
       const popT = Math.max(0, 1 - (now - n.pop) / 0.14);
       let font = this.font, fill = '#FFFFFF', stroke = '#1A0E08', scale = 1;
       let text: string;
-      if (n.kind === N_CRIT) { font = this.fontBig; fill = '#FFD34A'; stroke = '#3A1400'; scale = 1 + 0.35 * popT; }
+      if (n.kind === N_CRIT) { font = this.list.length > 24 ? this.font : this.fontBig; fill = '#FFD34A'; stroke = '#3A1400'; scale = 1 + 0.35 * popT; }
       else if (n.kind === N_DMG) { scale = 1 + 0.18 * popT; }
       else if (n.kind === N_GOLD) { font = this.fontSmall; fill = '#FFD86A'; stroke = '#2A1800'; }
       else if (n.kind === N_XP) { font = this.fontSmall; fill = '#8FF0FF'; stroke = '#05202A'; }

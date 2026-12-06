@@ -216,8 +216,8 @@ export class Fx {
               this.strokePts(g, m, it.tint.core, Math.max(1, w * 0.45), 0.8 * f);
             }
           }
-          g.globalAlpha = f;
-          put(g, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : 0.32));
+          g.globalAlpha = boltLow ? f * 0.5 : f;
+          put(g, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : boltLow ? 0.22 : 0.32));
           break;
         }
         case FX_BLAST: {

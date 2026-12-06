@@ -146,7 +146,7 @@ export class Game implements GameApi {
   stats: RunStats;
   /** Extra: false while too many waves are still spawning, the board is overfull, or the world is about to advance. */
   canCall = false;
-  /** Extra: total Treasury bounty (fraction of kill gold added). */
+  /** Extra: Treasury bounty (fraction of kill gold added): the strongest Treasury's, not the sum (fourth pass). */
   bounty = 0;
   techLevel: AgeIx = 0;
   pendingEpic = 0;
@@ -836,7 +836,7 @@ export class Game implements GameApi {
     let bounty = 0, combat = 0, treSpent = 0, treInc = 0;
     for (const t of towers) {
       this.computeStats(t);
-      if (t.type === 'treasury') { bounty += t.s.bounty; treSpent += t.spent; treInc += t.s.income * t.s.rate; } else combat += t.spent;
+      if (t.type === 'treasury') { if (t.s.bounty > bounty) bounty = t.s.bounty; treSpent += t.spent; treInc += t.s.income * t.s.rate; } else combat += t.spent;
     }
     this.combatSpent = combat;
     this.treSecs = treInc > 0 ? treSpent / treInc : 0;

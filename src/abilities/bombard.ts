@@ -93,6 +93,8 @@ const TWIN_K = 8;             // Twin Salvo: candidates looked at for the second
 // ---------------------------------------------------------------- t.ab slots (bombard towers)
 const AB_SHOTS = 0;           // shots fired (Carpet "every 4th shot", The Big One); survives advances
 const AB_SHELLS = 1;          // shells fired (Flare "every 3rd shell", Skyfall "every 4th shell": Twin Salvo fires 2 a shot)
+const AB_PEND = 4;            // Artillery spread aim: PEND_N pairs (enemy id, landing time) of this tower's shells in flight
+const PEND_N = 8;
 
 // ---------------------------------------------------------------- shell.tag bits
 const ROLE = 7;               // low 3 bits: role of the shell
@@ -185,11 +187,27 @@ function stepFamily(_dt: number, ctx: AbilityCtx): void {
 }
 
 // ---------------------------------------------------------------- fire (copy of game.ts fireLob, extended)
-function launch(t: SimTower, e: SimEnemy, dmg: number, radius: number, tag: number, ctx: AbilityCtx): SimShell | null {
+/** Artillery: true while a shell of t aimed at e is still in flight. */
+function pending(t: SimTower, e: SimEnemy, now: number): boolean {
+  const ab = t.ab;
+  for (let i = 0; i < PEND_N; i++) if (ab[AB_PEND + 2 * i] === e.id && ab[AB_PEND + 2 * i + 1] > now) return true;
+  return false;
+}
+/** Artillery: remember that a shell of t lands on e at `until` (replaces the slot that ends first). */
+function addPending(t: SimTower, e: SimEnemy, until: number): void {
+  const ab = t.ab;
+  let best = 0;
+  for (let i = 1; i < PEND_N; i++) if (ab[AB_PEND + 2 * i + 1] < ab[AB_PEND + 2 * best + 1]) best = i;
+  ab[AB_PEND + 2 * best] = e.id; ab[AB_PEND + 2 * best + 1] = until;
+}
+
+/** Fires one shell at e, led onto the lane; `back` = tiles behind the lead point (Artillery spread aim). */
+function launch(t: SimTower, e: SimEnemy, dmg: number, radius: number, tag: number, ctx: AbilityCtx, back = 0): SimShell | null {
   const flight = t.paths[2] >= 1 ? AR_FLIGHT : SHELL_FLIGHT;
-  const p = ctx.path.at(Math.min(ctx.path.len, e.d + speedOf(e, ctx) * flight), e.off, pt);
+  const p = ctx.path.at(Math.max(0, Math.min(ctx.path.len, e.d + speedOf(e, ctx) * flight - back)), e.off, pt);
   const sh = ctx.lob(t, p.x, p.y, dmg, radius, flight);
   if (!sh) return null;
+  if (t.paths[2] >= 1) addPending(t, e, sh.t0 + sh.dur);
   sh.gen = 0; sh.tag = tag; sh.sub = SUB_CAP;
   sh.aim = t.paths[1] >= 4 ? e : null;   // Direct Hit: homes on the aimed enemy
   sh.size = 1; sh.high = t.paths[2] >= 1 ? 2 : 1;
@@ -200,8 +218,17 @@ function launch(t: SimTower, e: SimEnemy, dmg: number, radius: number, tag: numb
 function fire(t: SimTower, ctx: AbilityCtx): boolean {
   const C = t.paths[0], H = t.paths[1], S = t.paths[2];
   const shells = S >= 3 ? TS_N : 1;
-  const k = ctx.targets(t, shells > 1 ? TWIN_K : 1, tb);
+  let k = ctx.targets(t, shells > 1 || S >= 1 ? TWIN_K : 1, tb);
   if (k === 0) return false;
+  // Artillery spreads its aim: skip enemies a shell of this tower is already flying to; when every candidate
+  // has one, aim at the front enemy's lead point 0.5 x radius further back (the pack behind it)
+  let back = 0;
+  if (S >= 1) {
+    let n = 0;
+    const now = ctx.time;
+    for (let j = 0; j < k; j++) if (!pending(t, tb[j], now)) tb[n++] = tb[j];
+    if (n === 0) { k = 1; back = 0.5 * t.s.radius; } else k = n;
+  }
   ctx.beginShot(t);
   const e0 = tb[0];
   t.aim = e0;

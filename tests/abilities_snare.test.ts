@@ -995,7 +995,7 @@ describe('real game: limits under real crowds', () => {
     expect(spentMax).toBeGreaterThan(0); // budgets were really spent: the limit is what held them
   });
 
-  test('live cap: at HARD_CAP enemies nothing is frozen, shoved or knotted, slows do not slow, damage still lands', () => {
+  test('live cap: at HARD_CAP nothing is frozen, shoved or knotted, slows count at half strength, damage still lands', () => {
     const { g } = realGame(10);
     const ts = [...freezeBoard(g), snareOf(g, 8, 1, P('22222')), snareOf(g, 3, 3, P('02022'))];
     g.setMode(ts[6], 'last');
@@ -1004,11 +1004,11 @@ describe('real game: limits under real crowds', () => {
     g.start();
     // top the real waves up past the live cap with stationary-free walkers along the lane
     for (let i = 0; i < 470; i++) g.spawnAt(i % 3 ? 'mite' : 'runner', 2 + (i % 60) * 0.1, ((i % 5) - 2) * 0.1, 28);
-    let fullSteps = 0, dealtWhileFull = 0;
-    const snap = new Map<number, { fu: number; pushed: number; off: number; d: number }>();
+    let fullSteps = 0, dealtWhileFull = 0, slowedAtCap = 0;
+    const snap = new Map<number, { fu: number; pushed: number; off: number; d: number; slow: number; until: number }>();
     for (let i = 0; i < 60 * 30; i++) {
       snap.clear();
-      for (const e of g.enemies as SimEnemy[]) snap.set(e.id, { fu: e.frozenUntil, pushed: e.pushed, off: e.off, d: e.d });
+      for (const e of g.enemies as SimEnemy[]) snap.set(e.id, { fu: e.frozenUntil, pushed: e.pushed, off: e.off, d: e.d, slow: e.slow, until: e.slowUntil });
       const dealt0 = g.stats.dealt;
       if (g.canCall) g.callWave();
       g.step(DT);
@@ -1021,10 +1021,15 @@ describe('real game: limits under real crowds', () => {
         expect(e.frozenUntil).toBe(s.fu);
         expect(e.pushed).toBe(s.pushed);
         expect(e.off).toBe(s.off);
-        expect(e.d - s.d).toBeCloseTo(e.speed * DT, 9); // full speed: slows ignored, nothing pushed
+        // at the cap a slow counts at half strength; freezes are ignored and nothing is pushed
+        const slowed = g.time < s.until;
+        if (slowed && s.slow > 0) slowedAtCap++;
+        const want = e.speed * (slowed ? 1 - 0.5 * Math.min(s.slow, MAX_SLOW) : 1) * DT;
+        expect(e.d - s.d).toBeCloseTo(want, 9);
       }
     }
     expect(fullSteps).toBeGreaterThan(60);
+    expect(slowedAtCap).toBeGreaterThan(100); // slowed walkers were really checked at the cap
     expect(dealtWhileFull).toBeGreaterThan(0);
   });
 

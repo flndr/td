@@ -724,3 +724,17 @@ Measure from a snapshot copy of the repository (`cp -r src scripts concept` into
 - That gives a per-age worth table without the kill race of the full board (who stands at the front). Set each family's base damage so that a tower kills a similar share of a wave of its own world age per gold spent.
 - Then set the tiers so that a single pick adds 40–80% and a full path 5–8 times, measured in leaks on the lane, not damage.
 - Only then go back to the bots and marginal waves, which judge composition. The lab cannot judge Rally, Snare or Treasury alone; use two lanes with a partner tower for those.
+
+## Fourth pass (in progress): state and next steps (2026-12-06)
+
+Written at a milestone so the work can be picked up. The full report follows when the pass ends.
+
+**Done (in the repository, suite green):**
+- Step 0: the core uses `shatterMul(e, time)` in `hurt()` and `dot()`; data keys `marksman.lance.3.per_hit` 0.03, `snare.frost.3.slowed_mul` 1.25, `plague.carrier.1.poison_mul` 2 with their texts; Thunderclap and Storm Tree read "at full damage" (the generator refuses that wording if their falloff becomes non-zero).
+- `scripts/lane.ts` (straight-lane harness; `--help`): `run`, `sweep <family>`, `worth`, `calibrate`; `--shape u`; fixed calibration in `scripts/lane-cal.json` (recalibrated once after the armour change; do not recalibrate casually, it moves every baseline).
+- Armour follows enemy health to wave 15, then x12 per world age (`ARMOR_KNEE`, `ARMOR_GROWTH`, `armorScale` in config.ts); champion armour 3 -> 0.6. Before, from the Bronze Age every standard hit of every family was below Brute and boss armour (a flat x0.3 for all).
+- Family numbers from the eight analysts (`concept/docs/balance4/*.md`), re-measured after the armour change (list in the message to the lead and in the final report).
+- `Enemy.elite`; exported `HEAL_R`, `SHIELD_DELAY`, `ARMOR_FLOOR`; Move and swap (`moveQuote`/`moveTower`/`swapQuote`/`swapTowers`, `MOVE_PRICE` 0.1, `MOVE_PAUSE` 2 s; tests/move.test.ts); `dps()` single-target for every family plus `hitsPerShot()`; Treasury Bounty strongest-wins.
+- Bots: crowd value from `hitsPerShot`; Plague and Storm swap onto the best entrance tile; Snare next to damage towers; a Rally skipped when it reaches fewer than 2 unboosted towers.
+
+**Next:** boss health (bosses now die at 27% of the lane, 90% killed); mid-run pressure (T2: mixed loses nothing before wave ~70); Marksman and Plague still cost waves in runs (bots' Marksman plan to Lance is being tested); Rally numbers wait for two Rally tests; Snare half-slow at the live cap waits for the Snare test; pacing with permanent upgrades.

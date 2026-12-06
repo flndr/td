@@ -36,6 +36,7 @@ import type { TowerId } from '../types';
 import { FAMILY_IDS } from '../data/ages';
 import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../data/marks';
 import { defineFamily, num, tier } from './define';
+import { TIERS, type TierId } from '../data/abilities';
 import {
   BOOST_CAP, BOOST_CAP_CHAMPION, F_CRIT, F_DOT, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type HitMod, type SimEnemy, type SimTower, type TierHooks,
@@ -43,12 +44,18 @@ import {
 import { charge, crack, expose, gild, poison, POISON_LINGER, shove, slow } from './statuses';
 
 // ------------------------------------------------------------------------------------------------ numbers
+/** A tier number that may not exist yet in the data (falls back to `def`). */
+function numOr(id: TierId, key: string, def: number): number {
+  const v = TIERS[id].numbers[key];
+  return typeof v === 'number' ? v : def;
+}
 const N = {
   beat: num('rally.drums.1', 'beat'),
   ringShare: num('rally.drums.2', 'share_of_avg_hit'),
   ringReach: num('rally.drums.2', 'extra_reach'),
   rampTime: num('rally.drums.3', 'ramp_time'),
   rampFall: num('rally.drums.3', 'fall_per_s'),
+  rampMax: numOr('rally.drums.3', 'max', 1),  // boost and beat x(1 + max x ramp)
   routPush: num('rally.drums.4', 'push'),
   routSlow: num('rally.drums.4', 'slow'),
   routSlowTime: num('rally.drums.4', 'slow_time'),
@@ -94,7 +101,7 @@ const AB_BEATS = 1;       // beats so far (leader; Grand Volley counts them)
 const AB_SPOT = 2;        // Spotter timer, s
 const AB_TICK = 3;        // 4 Hz timer for Crescendo / Hold the Line
 const AB_HTL = 4;         // Hold the Line active (1) or not (0)
-const AB_RAMP = 5;        // Crescendo ramp 0..1 (the panel's live "x(1 + ramp)" badge)
+const AB_RAMP = 5;        // Crescendo ramp 0..1 (the panel's live "x(1 + max x ramp)" badge)
 const AB_DEALT = 6;       // Crescendo: damage dealt by its towers at the last check
 const AB_ACTIVE = 7;      // Crescendo: last time its towers dealt damage (0 = never)
 const AB_CHAMP = 8;       // Champion: tower id (ids start at 1; 0 = none)
@@ -405,7 +412,7 @@ function holdTheLine(R: SimTower, rs: RS, ctx: AbilityCtx): void {
 
 function dynMul(R: SimTower): number {
   let m = 1;
-  if (has(R, A, 3)) m *= 1 + R.ab[AB_RAMP];
+  if (has(R, A, 3)) m *= 1 + N.rampMax * R.ab[AB_RAMP];
   if (has(R, B, 4) && R.ab[AB_HTL]) m *= N.htlMul;
   return m;
 }
@@ -420,7 +427,7 @@ function beat(fs: FS, R: SimTower, rs: RS, dt: number, ctx: AbilityCtx): void {
   if (ctx.waveActive) {
     let ramp = 0;
     for (const M of rs.net) if (has(M, A, 3) && M.ab[AB_RAMP] > ramp) ramp = M.ab[AB_RAMP];
-    R.ab[AB_BEAT] += dt * (1 + R.s.buffRate) * (1 + ramp) / N.beat;
+    R.ab[AB_BEAT] += dt * (1 + R.s.buffRate) * (1 + N.rampMax * ramp) / N.beat;
     if (R.ab[AB_BEAT] >= 1) {
       R.ab[AB_BEAT] -= 1;
       if (R.ab[AB_BEAT] >= 1) R.ab[AB_BEAT] = 0;
@@ -580,7 +587,7 @@ function onCardVars(t: SimTower, vars: Record<string, number>, ctx: AbilityCtx |
   vars.boost_cap = cap;
   vars.boost_cap_champion = BOOST_CAP_CHAMPION;
   vars.champ_boost = champ;
-  vars.crescendo_boost = Math.min(2 * t.s.buffDmg, cap - 1);
+  vars.crescendo_boost = Math.min((1 + N.rampMax) * t.s.buffDmg, cap - 1);
   vars.ascend_mul = Math.max(1, Math.min(N.ascend, BOOST_CAP_CHAMPION / (1 + champ)));
 }
 

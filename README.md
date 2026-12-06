@@ -1,5 +1,9 @@
 # Age of Defense
 
+**Play it: https://flndr.github.io/td/** (the game itself: https://flndr.github.io/td/play/)
+
+![A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd.](src/site/assets/shots/hero-wide.webp)
+
 A tower defense game for the phone browser, built portrait-first for the iPhone.
 
 Each tower moves up through six technology ages on its own: Stone, Bronze, Medieval, Industrial, Modern and Future.
@@ -9,28 +13,32 @@ change with it. The last wave of each age brings that age's boss.
 - **Eight tower families**: Shooter, Bombard, Snare, Treasury, Marksman, Rally, Plague and Storm. Each family has
   its own form in every age (an Archer Tower in the Bronze Age, for example). Four families are open from the start.
   The other four unlock as your best tower reaches later ages.
-- **Five upgrades per age**, spread over three upgrade tracks. After that the only thing a tower can buy is
-  **Advance**, the step into its next age.
+- **Five upgrades per age**, spread over three upgrade tracks. After that a tower can **Advance** into its next
+  age, or keep upgrading in its current age at a price surcharge that rises with each extra level ("overtime").
 - **An ability pick at every age step**: each family has three ability paths. A pick moves one path up by a tier.
   You can keep a pick for later, and you can change your last pick until the next wave starts.
 - **Permanent upgrades between runs**: a run earns shards, and shards buy upgrades that carry over to later runs.
 
-<!-- SCREENSHOTS: no gameplay pictures are in the repository yet. When they exist in
-     src/site/assets/shots/, add one or two here, for example:
-     ![The Medieval board in play](src/site/assets/shots/<file>.webp) -->
-*Screenshots: still to come.*
+<p>
+  <img src="src/site/assets/shots/industrial-phone.webp" width="260" alt="Age of Defense on a phone, Industrial Age, wave 101: gatling guns, field cannons and lightning cages hold a factory road packed with enemies and three champions.">
+  <img src="src/site/assets/shots/detail-sweep.webp" width="260" alt="The world changing age: a bright band sweeps down the board, turning the Stone Age meadow into the Bronze Age desert after the Mammoth falls.">
+  <img src="src/site/assets/shots/industrial-board.webp" width="260" alt="Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below.">
+</p>
 
 ## Where to play
 
-The game is meant to be published on GitHub Pages at **https://flndr.github.io/td/**. **It is not live yet.** Pages
-must first be switched on in the repository settings (see [Deployment](#deployment)), and then a deployment has
-to run.
+The website is live on GitHub Pages:
 
-What the site holds depends on which commit gets published:
+| Page | Address |
+|---|---|
+| Landing page | https://flndr.github.io/td/ |
+| The game | https://flndr.github.io/td/play/ |
+| Towers: every family, form and ability path | https://flndr.github.io/td/towers/ |
+| Enemies | https://flndr.github.io/td/enemies/ |
+| Leaderboard (kept in your browser for now; a shared board comes later) | https://flndr.github.io/td/leaderboard/ |
+| Tower Lab | https://flndr.github.io/td/lab/ |
 
-- The workflow as it stands today puts the game at the site root and the Tower Lab under `lab/`.
-- The website being built now under `src/site/` will change that: a landing page at the root, the game under
-  `play/`, the Tower Lab under `lab/`, and pages for towers and enemies.
+The game is made for a phone held upright. It also runs in a desktop browser.
 
 ## Running it locally
 
@@ -46,6 +54,10 @@ bun test             # unit tests (tests/*.test.ts)
 bun run build        # typecheck, then the game build into dist/
 bun run build:lab    # typecheck, then the Tower Lab build into dist-lab/
 bun run preview      # serves dist/ the way a static host would
+bun run dev:site     # Vite dev server for the website pages
+bun run build:site   # typecheck, then the website build into dist-site/
+bun run site         # builds everything and assembles the whole website into site-out/
+bun run assemble:site  # only the assembly, from existing dist/, dist-lab/ and dist-site/
 ```
 
 What the builds produce:
@@ -55,13 +67,8 @@ What the builds produce:
 | `bun run build` | `dist/index.html`: one self-contained page with script and style inlined. Next to it, `dist/art/<age>/*.webp`: the sprite atlases, copied from `public/art/`. Art loads on demand while you play, so the page has to be served over HTTP together with its `art/` folder. |
 | `bun run build:lab` | `dist-lab/lab.html` plus `dist-lab/art/`. The lab draws its own ground, so the board images are left out. The page shows which commit and which version of the simulation it was built from. |
 
-The website build is still being written:
-- `vite.site.config.ts` builds the landing page and the towers, enemies and leaderboard pages into `dist-site/`.
-- A planned assembly step will combine the website, the game (under `play/`) and the lab (under `lab/`) into
-  `site-out/`.
-
-Neither step has a script in `package.json` yet, and the website build did not complete when this README was
-written.
+| `bun run build:site` | `dist-site/`: the landing, towers, enemies and leaderboard pages. They ship no art of their own and load the game's images from `play/art/`. |
+| `bun run site` | `site-out/`: the website at the root, the game under `play/`, the Tower Lab under `lab/`. This is exactly what GitHub Pages serves. Run it with `VITE_SITE=1` so the lab shows the website's menu. |
 
 ### Tests
 
@@ -72,13 +79,14 @@ written.
 - **Touch end-to-end scripts** live in `tests/e2e/` (`*.e2e.cjs`, so `bun test` never picks them up). They drive a
   built page with real touch input through Playwright: one tap only selects a tower (the "ghost tap" guard),
   the main player flows, loading on a slow connection, the next-wave hints, and saving and continuing a run.
-  They need a build made with `VITE_QA=1` and a Playwright install outside this project. See
+  They need a build made with `VITE_QA=1` and a Playwright installation. Playwright is not a dependency of
+  this project; point `NODE_PATH` at the `node_modules` folder where it is installed. See
   [`tests/e2e/README.md`](tests/e2e/README.md) for the exact commands, for example:
 
   ```sh
   VITE_QA=1 bunx vite build --outDir /tmp/td-qa
   bunx vite preview --outDir /tmp/td-qa --port 4173 --strictPort &
-  NODE_PATH=/opt/node-tools/node_modules node tests/e2e/ghost-tap.e2e.cjs
+  NODE_PATH=<folder with playwright>/node_modules node tests/e2e/ghost-tap.e2e.cjs
   ```
 
 ### Development pages
@@ -156,6 +164,8 @@ written.
   - `bands.ts`: power of fully upgraded towers per age.
   - `refund.ts`: selling and rebuilding.
   - `bench.ts`: step time with about 400 enemies.
+  - `lane.ts`: one tower on a straight lane against real waves (a headless Tower Lab).
+  - `lab-replay.ts`: replays a setup copied from the Tower Lab and prints its readouts.
 - Reports are in `concept/docs/SIM_REPORT.md`.
 
 **Tower Lab** (`src/lab/`, page `lab.html`)
@@ -163,10 +173,12 @@ written.
   every lane, from a wave of any world age or a single enemy kind. You give each lane its own tower setup and
   compare the results.
 
-**Website** (`src/site/`, in progress)
+**Website** (`src/site/`, HTML entries in `site/`, config `vite.site.config.ts`)
 - Pages built around the game: a landing page, a towers page with every family, form and ability path, an enemies
-  page, and a shared menu.
-- A local leaderboard keeps finished runs on this device.
+  page, a leaderboard and a shared menu. The towers page computes its stats in the browser through the game's own
+  code.
+- The leaderboard keeps finished runs on this device for now (`src/site/shared/runs.ts`).
+- `scripts/site-assemble.ts` puts the website, the game and the lab together into `site-out/`.
 
 ### Folder map
 
@@ -180,12 +192,13 @@ src/
   audio.ts audio-map.ts                synthesized sound
   art/                                 art manifest and generated per-age art data
   lab/                                 Tower Lab
-  site/                                website (in progress)
+  site/                                website pages and shared menu (site/ at the root: their HTML entries)
   dev/                                 dev-only stand-ins and showcase
   render.ts sprites.ts fx.ts           old neon renderer (still reachable with ?r=neon)
 art/                                   3D sources, shared kit, baker, preview page
 public/art/                            baked atlases, one folder per age
-scripts/                               bots, balance scripts, ability-data generator
+public/fonts/                          the Chakra Petch font and its licence
+scripts/                               bots, balance scripts, ability-data generator, site assembly
 tests/                                 unit tests; tests/e2e/: touch scripts
 concept/docs/                          design documents, rulings, reports (LEAD_NOTES.md is the best entry point)
 deploy/LIVE                            the commit GitHub Pages publishes
@@ -203,13 +216,18 @@ push, because the branch gets many work-in-progress commits.
 **What it does:**
 1. Checks out the commit named on the first line of `deploy/LIVE`, so only a commit someone has checked gets
    published.
-2. Installs with Bun, typechecks, runs the unit tests and builds the game and the Tower Lab.
-3. Puts the pieces together and deploys them. It also writes the published commit to `version.txt`.
+2. Installs with Bun, typechecks and runs the unit tests.
+3. Builds the game, the Tower Lab and the website, and assembles them with `scripts/site-assemble.ts`.
+4. Deploys the result. The live site's `version.txt` (https://flndr.github.io/td/version.txt) names the
+   published commit.
 
-**To publish a commit:** check it, write its full hash on the first line of `deploy/LIVE`, then commit and push.
+**To publish a commit:**
+1. Check it in a clean clone: `bun install`, `bun run typecheck`, `bun test`, `VITE_SITE=1 bun run site`.
+2. Write its full hash on the first line of `deploy/LIVE`.
+3. Commit and push to the branch.
 
-**One-time setup:** in the repository, open Settings > Pages > Build and deployment and set Source to
-**GitHub Actions**. Until this is done, the workflow cannot deploy.
+**Setup:** the repository's Pages source is set to **GitHub Actions** (Settings > Pages > Build and deployment).
+This is already done.
 
 ## State of the project
 
@@ -225,7 +243,8 @@ push, because the branch gets many work-in-progress commits.
 - **Balance.** It is being reworked: the difficulty curve, how much each family is worth, and the pacing of
   permanent upgrades. Some families still add little to a run. Numbers change often; `abilities.json` and
   `src/config.ts` are the current truth.
-- The website and the Tower Lab.
+- The website and the Tower Lab are live and still being extended.
+- The leaderboard only keeps runs in your own browser; a shared leaderboard is planned.
 
 **Not yet tested:**
 - Nothing has run on a real phone. Frame rate, safe areas, sound unlocking and memory on an actual iPhone are
@@ -240,4 +259,7 @@ it does not copy any building, unit, symbol, interface or map from any game.
 
 ## Licence
 
-No licence has been chosen yet.
+No licence has been chosen yet for the game's code and art.
+
+The interface font, Chakra Petch, is included in `public/fonts/`. It is licensed under the SIL Open Font
+License 1.1; the licence text is in [`public/fonts/OFL.txt`](public/fonts/OFL.txt).

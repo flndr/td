@@ -89,7 +89,7 @@ export function Title() {
               {busy ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />PLAY</>}
             </button>
           )}
-          <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />LAB</button>
+          <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />UPGRADES</button>
           <Toggles />
           {r && armedId === 'new' && <p class="ttl-note">The run in progress ends and pays its shards, as if lost at wave {fmt(r.wave)}.</p>}
           {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
@@ -184,7 +184,7 @@ export function GameOver() {
         </div>
         <FamilySummary rows={shares.value} max={8} />
         <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>
-        <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />LAB</button>
+        <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />UPGRADES</button>
         <button class="btn link" onClick={() => act().toTitle()}>Title screen</button>
       </div>
     </div>
@@ -194,10 +194,10 @@ export function GameOver() {
 export function Lab() {
   const s = saveData.value;
   return (
-    <div class="ov ov-lab" role="dialog" aria-label="Lab: permanent upgrades">
+    <div class="ov ov-lab" role="dialog" aria-label="Upgrades: permanent upgrades paid in shards">
       <div class="lab-head">
         <button class="btn sq" aria-label="Back" onClick={() => act().closeLab()}><BackIcon /></button>
-        <h2 class="menu-h">LAB</h2>
+        <h2 class="menu-h">UPGRADES</h2>
         <span class="lab-bal" aria-label="Shards"><ShardIcon size={15} />{fmt(s.shards)}</span>
       </div>
       <p class="lab-sub">Permanent upgrades. They apply to every run from now on.</p>

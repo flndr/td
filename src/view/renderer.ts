@@ -39,6 +39,8 @@ const BUCKET_PER_TILE = 24;
 const BAR_COLS = 14, BAR_ROWS = 45; // health-bar thinning grid: 0.75 x 0.4 tiles over y -1.5 .. 16.5
 const MAX_BARS = 512;
 const PIP_COLS = 20, PIP_ROWS = 50; // kind-pip thinning grid: 0.5 x 0.36 tiles over y -1.5 .. 16.5
+const FLASH_SLOTS = 4096; // per-enemy hit-flash state, by id (collisions only shorten a flash)
+const FLASH_GAP = 0.3;    // s between two flash pulses of one enemy
 const FRONT_ITEM = 1 << 20; // sort items at or above this are front-scenery sprites: FRONT_ITEM + slot * 4096 + index
 const FRONT_ALL = 1, FRONT_ABOVE = 2, FRONT_BELOW = 3;
 const SWEEP_MS = 1500;
@@ -91,6 +93,8 @@ export class SpriteRenderer implements RendererApi {
   private uSheet = new Int8Array(MAX_ITEMS);  // per enemy: sheet age drawn (-1 marker)
   private uStat = new Int32Array(MAX_ITEMS);
   private uElite = new Uint8Array(MAX_ITEMS);
+  private markTop = new Int32Array(3);
+  private markVal = new Float64Array(3);
   private pipOcc = new Uint8Array(PIP_COLS * PIP_ROWS);
   private eliteBase = new Map<number, number>();
   private sheetFor = new Int8Array(NAGES);
@@ -274,6 +278,7 @@ export class SpriteRenderer implements RendererApi {
     const ens = st.enemies;
     const ne = Math.min(ens.length, MAX_ITEMS - 64);
     this.sheetFor.fill(-2); this.bossFor.fill(-2);
+    this.markTop.fill(-1); this.markVal.fill(-1);
     const sweeping = this.sweepT0 >= 0, sweepY = this.sweepY;
     for (let i = 0; i < ne; i++) {
       const e = ens[i];
@@ -287,6 +292,15 @@ export class SpriteRenderer implements RendererApi {
       let sa = tab[age];
       if (sa === -2) { sa = boss ? this.art.bossSheetAge(age, nowMs) : this.art.unitSheetAge(age, nowMs); tab[age] = sa; }
       this.uStat[i] = enemyStatus(e, time);
+      if (this.uStat[i] & (SM_EXPOSED | SM_MARKED)) {
+        // keep the three toughest marked enemies (they get the full brackets)
+        const v = e.maxHp, mt = this.markTop, mv = this.markVal;
+        if (v > mv[2]) {
+          if (v > mv[0]) { mt[2] = mt[1]; mv[2] = mv[1]; mt[1] = mt[0]; mv[1] = mv[0]; mt[0] = i; mv[0] = v; }
+          else if (v > mv[1]) { mt[2] = mt[1]; mv[2] = mv[1]; mt[1] = i; mv[1] = v; }
+          else { mt[2] = i; mv[2] = v; }
+        }
+      }
       this.uElite[i] = u === 'boss' || u === 'champion' ? 0 : this.isElite(e) ? 1 : 0;
       if (sa < 0) { this.uSheet[i] = -1; this.uSprite[i] = UNIT_CLASS[u]; this.uFace[i] = 0; continue; }
       const p = this.art.unit(sa, u, age);
@@ -875,7 +889,8 @@ export class SpriteRenderer implements RendererApi {
     if (sa < 0) {
       const m = bk.unitMarker[this.uSprite[i]];
       ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay));
-      if (e.flash > 0.1) { ctx.globalAlpha = e.flash * 0.6; ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay - 1)); ctx.globalAlpha = 1; }
+      const fa = this.flashAlpha(e, time);
+      if (fa > 0.05) { ctx.globalAlpha = fa * 0.5; ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay - 1)); ctx.globalAlpha = 1; }
       this.bodyMarks(st, gx, gy, 16 * k, time, i);
       return;
     }
@@ -893,25 +908,50 @@ export class SpriteRenderer implements RendererApi {
     }
     frame(ctx, p.img, fr, gx, gy, kk);
     if (st & SM_WITHERED && p.sil) { ctx.globalAlpha = 0.3; frame(ctx, p.sil, fr, gx, gy, kk); ctx.globalAlpha = 1; }
-    // hit flash and the frozen look: the unit's own ice-white silhouette over it
+    // hit flash and the frozen look: the unit's own ice-white silhouette over it. The flash is a short pulse
+    // started by a fresh hit, at most once per FLASH_GAP per enemy (under sustained fire the simulation's flash
+    // stays near 1, which used to paint the sprite white), weaker on champions and bosses.
     const frozen = (st & SM_FROZEN) !== 0;
-    let a = e.flash > 0.05 ? e.flash * 0.75 : 0;
-    if (frozen) a = Math.max(a, 0.55);
+    const big = u === 'boss' ? 2 : u === 'champion' ? 1 : 0;
+    let a = this.flashAlpha(e, time) * (big === 2 ? 0.3 : big === 1 ? 0.45 : 0.6);
+    if (frozen) a = Math.max(a, big ? 0.25 : 0.4);
     if (a > 0.02 && p.sil) { ctx.globalAlpha = a; frame(ctx, p.sil, fr, gx, gy, kk); ctx.globalAlpha = 1; }
     if (st) { const tp = p.kind.tops; this.bodyMarks(st, gx, gy, (tp && tp.length ? tp[this.uFace[i] % tp.length] : p.kind.top) * k * 0.55, time, i); }
   }
+
+  /** Strength 0..1 of an enemy's hit flash now: a 0.12 s pulse from the last fresh hit, refractory FLASH_GAP. */
+  private flashAlpha(e: Enemy, time: number): number {
+    const h = e.id & (FLASH_SLOTS - 1);
+    const prev = this.flPrev[h], f = e.flash;
+    this.flPrev[h] = f;
+    if (this.flId[h] !== e.id) { this.flId[h] = e.id; this.flT0[h] = -99; }
+    if (f > prev + 0.05 && time - this.flT0[h] > FLASH_GAP) this.flT0[h] = time;
+    const dt = time - this.flT0[h];
+    return dt >= 0 && dt < 0.12 ? 1 - dt / 0.12 : 0;
+  }
+  private flT0 = new Float64Array(FLASH_SLOTS);
+  private flPrev = new Float32Array(FLASH_SLOTS);
+  private flId = new Int32Array(FLASH_SLOTS).fill(-1);
 
   /** Status marks drawn with the unit (in sort order): slowed at the feet, frozen ice, flames, cracks, brackets, sparks. */
   private bodyMarks(st: number, gx: number, gy: number, mid: number, time: number, i: number): void {
     if (!st) return;
     const ctx = this.ctx, m = this.bk!.mark;
     const blink = ((time * 6 + i * 0.37) | 0) & 1;
-    if (st & SM_SLOWED) spr(ctx, m[MARK_SLOW], gx, gy);
+    if (st & SM_SLOWED) { ctx.globalAlpha = 0.55; spr(ctx, m[MARK_SLOW], gx, gy); ctx.globalAlpha = 1; }
     if (st & SM_FROZEN) spr(ctx, m[MARK_FROZEN], gx, gy);
     if (st & SM_BURNING) spr(ctx, m[MARK_BURN0 + blink], gx, gy);
     if (st & SM_CRACKED) spr(ctx, m[MARK_CRACKED], gx, gy - mid);
     if (st & SM_CHARGED) spr(ctx, m[MARK_CHARGE0 + blink], gx, gy - mid);
-    if (st & (SM_EXPOSED | SM_MARKED)) spr(ctx, m[MARK_EXPOSED], gx, gy - mid);
+    if (st & (SM_EXPOSED | SM_MARKED)) {
+      // brackets only on the few highest-value marked enemies; the rest carry a small white dot
+      if (i === this.markTop[0] || i === this.markTop[1] || i === this.markTop[2]) spr(ctx, m[MARK_EXPOSED], gx, gy - mid);
+      else {
+        const r = Math.max(1.6 * this.dpr, 0.035 * this.S);
+        ctx.fillStyle = 'rgba(20,14,10,0.8)'; dot(ctx, gx, gy - mid * 1.6, r + this.dpr);
+        ctx.fillStyle = '#FFFFFF'; dot(ctx, gx, gy - mid * 1.6, r);
+      }
+    }
   }
 
   private drawSells(k: number): void {

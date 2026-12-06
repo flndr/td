@@ -70,6 +70,8 @@ export function generate(): string {
       p.tiers.forEach((t, ti) => {
         if (t.id !== `${p.id}.${ti + 1}` || t.tier !== ti + 1) errors.push(`tier id ${t.id} at ${p.id}[${ti}]`);
         if (t.showpiece !== (ti === p.tiers.length - 1)) errors.push(`${t.id}: showpiece flag`);
+        // typed "full damage" / "no falloff" wording is only true while the tier's falloff number is 0
+        if (/full damage|no falloff/i.test(t.line + ' ' + t.rule) && 'falloff' in t.numbers && t.numbers.falloff !== 0) errors.push(`${t.id}: text says no falloff but falloff is ${t.numbers.falloff}`);
         tierIds.push(t.id);
       });
     });

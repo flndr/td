@@ -2474,8 +2474,8 @@
               "id": "storm.fork.3",
               "tier": 3,
               "name": "Storm Tree",
-              "line": "The first strike splits in {{first_split}}, every jump in two; falloff {{falloff%}}% per jump.",
-              "rule": "The first generation splits in {{first_split}}, later ones in 2; damage falloff per jump is {{falloff%}}%; at most {{max_hits}} hits per shot.",
+              "line": "The first strike splits in {{first_split}}, every jump in two, all at full damage.",
+              "rule": "The first generation splits in {{first_split}}, later ones in 2; every jump at full damage (no falloff); at most {{max_hits}} hits per shot.",
               "numbers": {
                 "first_split": 3,
                 "falloff": 0,
@@ -2503,8 +2503,8 @@
               "id": "storm.thunder.1",
               "tier": 1,
               "name": "Thunderclap",
-              "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps, falloff {{falloff%}}%.",
-              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}, damage falloff per jump {{falloff%}}%.",
+              "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps at full damage.",
+              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}; every jump at full damage (no falloff).",
               "numbers": {
                 "rate_mul": 0.33,
                 "damage_mul": 3,

@@ -31,6 +31,8 @@ export interface TowerPanelProps {
   details?: ComponentChild;
 }
 
+/** A two-step button's second state ignores taps this long after it appears (Sell CONFIRM). */
+export const CONFIRM_GUARD_MS = 350;
 const MODE_LABEL: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
 const MULS: { id: BuyMul; label: string }[] = [{ id: 1, label: 'x1' }, { id: 10, label: 'x10' }, { id: 0, label: 'Max' }];
 
@@ -125,10 +127,24 @@ function SellRow({ sell, confirm, onSell }: { sell: number; confirm: boolean; on
     const id = setTimeout(() => setAsking(false), 3000);
     return () => clearTimeout(id);
   }, [asking]);
-  const tap = () => { if (!confirm || asking) onSell(); else setAsking(true); };
+  // The CONFIRM state appears under the finger: it ignores taps (and looks not yet live) for 350 ms, so a quick
+  // double tap cannot sell.
+  const askAt = useRef(0);
+  const [live, setLive] = useState(true);
+  useEffect(() => {
+    if (!asking) { setLive(true); return; }
+    setLive(false);
+    const id = setTimeout(() => setLive(true), CONFIRM_GUARD_MS);
+    return () => clearTimeout(id);
+  }, [asking]);
+  const tap = () => {
+    if (!confirm) { onSell(); return; }
+    if (!asking) { askAt.current = performance.now(); setAsking(true); return; }
+    if (performance.now() - askAt.current >= CONFIRM_GUARD_MS) onSell();
+  };
   return (
     <div class="ag-sell-row">
-      <button class={'ag-btn ag-sell' + (asking ? ' asking' : '')}
+      <button class={'ag-btn ag-sell' + (asking ? ' asking' : '') + (live ? '' : ' arming')}
         aria-label={asking ? `Confirm: sell for ${fmt(sell)} gold` : `Sell for ${fmt(sell)} gold`} onClick={tap}>
         <span class="ag-sell-l">{asking ? 'CONFIRM' : 'SELL'}</span><Price v={sell} />
       </button>

@@ -37,6 +37,7 @@ export const K_BUBBLE = 7; // poison bubble rising
 export const K_SCORCH = 8; // ground decal (colour = SCORCH_*), drawn on the ground layer
 export const K_GLINT = 9;  // twinkle star (colour = GLINT_*)
 export const K_RETICLE = 10; // target reticle closing in (colour 0 white, 1 role-less mint)
+export const K_CROSS = 11;   // small green healing cross rising (Mender heals)
 
 export const PUFF_SMOKE = 0, PUFF_DARK = 1, PUFF_DUST = 2, PUFF_WHITE = 3, PUFF_GAS = 4, PUFF_FROST = 5, PUFF_TAR = 6;
 export const NPUFF = 7;
@@ -365,8 +366,15 @@ export class DayFx implements FxApi {
       }
       return;
     }
-    // heal pulses and other rings: a coloured pulse
-    this.addRing(RING_PULSE, this.ringColor(color), x, y, r, 0.45);
+    // not at a tower: a Mender's heal (the only ring the simulation sends from an enemy): a green pulse and
+    // small green crosses rising over the healed area
+    void color;
+    this.addRing(RING_PULSE, this.ringColor('#5BE36A'), x, y, r, 0.55);
+    const n = this.low ? 2 : 4;
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.2832, rr = r * 0.6 * Math.sqrt(rnd());
+      this.p(K_CROSS, 0, x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.8, 0.15, 0, 0, 0.5, 0.7, 0.07, 0, 1);
+    }
   }
 
   blast(x: number, y: number, r: number, _color: string): void {
@@ -453,6 +461,7 @@ export class DayFx implements FxApi {
     const bare = (c0 >= 48 && c0 <= 57) || (c0 === 43 && str.indexOf(' ') < 0);
     if (kind === 'gold' && bare) this.coins(x, y, str);
     if (kind === 'dmg' || kind === 'crit') { this.damage(x, y, str, kind); return; }
+    if (kind === 'gold' && bare && this.goldMerge(x, y, str)) return;
     let ty = y - 0.2;
     let near = 0;
     for (let pass = 0; pass < 4; pass++) {
@@ -475,6 +484,10 @@ export class DayFx implements FxApi {
     this.xKind[i] = kind;
     this.xColor[i] = color ?? '';
     this.xScale[i] = 1;
+    this.xVal[i] = NaN; this.xN[i] = 1;
+    if (kind === 'gold' && bare && this.goldNext === this.goldNext) {
+      this.xVal[i] = this.goldNext; this.xAx[i] = this.goldAx; this.xAy[i] = this.goldAy; this.goldNext = NaN;
+    }
   }
 
   /**
@@ -536,6 +549,31 @@ export class DayFx implements FxApi {
     this.xKind[i] = kind; this.xColor[i] = '';
     this.xVal[i] = v; this.xN[i] = 1; this.xScale[i] = 1;
   }
+  /**
+   * Bare gold pop-ups ("+4") merge like damage numbers: one sum per patch of board per moment, at most a few
+   * alive. Returns true when the amount was merged or dropped; false lets text() place a new pop-up.
+   */
+  private goldMerge(x: number, y: number, str: string): boolean {
+    const v = parseAmount(str.charCodeAt(0) === 43 ? str.slice(1) : str);
+    if (v !== v) return false;
+    let live = 0;
+    for (let k = 0; k < MAX_TEXTS; k++) {
+      if (!this.xAlive[k] || this.xKind[k] !== 'gold') continue;
+      live++;
+      const age = this.xMax[k] - this.xLife[k];
+      if (age > 0.45 || Math.abs(this.xAx[k] - x) > 0.7 || Math.abs(this.xAy[k] - y) > 0.45 || this.xVal[k] !== this.xVal[k]) continue;
+      this.xVal[k] += v; this.xN[k]++;
+      this.xStr[k] = '+' + fmt(this.xVal[k]);
+      this.xScale[k] = Math.min(1.3, 1 + 0.08 * Math.log2(this.xN[k]));
+      return true;
+    }
+    if (live >= (this.low ? 5 : 10)) return true;
+    // placed by text(); remember where it landed and its value for later merges
+    this.goldNext = v; this.goldAx = x; this.goldAy = y;
+    return false;
+  }
+  private goldNext = NaN; private goldAx = 0; private goldAy = 0;
+
   private dmgLast = 0;
   private dmgRate = 0;
 

@@ -1,5 +1,5 @@
 // Full-screen overlays: title, perk pick, pause menu, game over, lab.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
 import { GAME_NAME, act, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
@@ -118,15 +118,18 @@ export function RotateHint() {
 }
 
 // Two-tap confirm without dialogs.
+// The "tap again" state ignores taps for 350 ms after it appears (a quick double tap must not confirm).
 function useConfirm(): [string | null, (id: string, run: () => void) => void] {
   const [armedId, setArmed] = useState<string | null>(null);
+  const at = useRef(0);
   useEffect(() => {
     if (!armedId) return;
     const t = setTimeout(() => setArmed(null), 2600);
     return () => clearTimeout(t);
   }, [armedId]);
   return [armedId, (id, run) => {
-    if (armedId === id) { setArmed(null); run(); } else { act().ui(); setArmed(id); }
+    if (armedId === id) { if (performance.now() - at.current >= 350) { setArmed(null); run(); } }
+    else { act().ui(); at.current = performance.now(); setArmed(id); }
   }];
 }
 

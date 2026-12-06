@@ -4,7 +4,7 @@
 // explosions and kills, is here, and works on every primary by itself.
 import { CAUSES } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { EXPLOSIVE, cannonExplosion, hitDamage, pct } from './shared';
+import { EXPLOSIVE, cannonExplosion, hitDamage, isMasteryExplosion, pct } from './shared';
 
 /** cannon.explosion (the gateway): "Explosions set off by this tower deal {cannon.payload} of the hit that set them
  *  off to every enemy within {cannon.radius}." The numbers are cannonExplosion()'s; this mechanic sets off the
@@ -21,14 +21,15 @@ export const explosion = defineMechanic({
   },
 });
 
-/** cannon.concussion: "Explosions stun the enemies they hit for {cannon.concussion}." Every explosion of this tower
- *  (the mastery's, the pairing's, Volatile's, Chain Reaction's, and the primary's own warheads). The core's stun
- *  rule applies (champions, bosses, immunity after a stun), so explosions in a row do not hold a crowd forever. */
+/** cannon.concussion: "Explosions stun the enemies they hit for {cannon.concussion}." Explosions ADDED by the Cannon
+ *  mastery only (isMasteryExplosion: cannonExplosion(), the pairing's detonations, Volatile, Chain Reaction), never
+ *  the primary's own blast (a missile's warhead): the lead's ruling on the design's glossary. The core's stun rule
+ *  (champions, bosses, immunity after a stun) keeps explosions in a row from holding a crowd forever. */
 export const concussion = defineMechanic({
   id: 'cannon.concussion',
   listens: ['explosion'],
   hooks: {
-    hit(ctx, hit) { ctx.stun(hit.enemy, ctx.stat('cannon.concussion')); },
+    hit(ctx, hit) { if (isMasteryExplosion(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.concussion')); },
   },
 });
 
@@ -45,7 +46,7 @@ export const volatile = defineMechanic({
   listens: CAUSES,
   hooks: {
     kill(ctx, hit) {
-      if (hit.cause === 'explosion' && ctx.has('cannon.chainReaction')) return;
+      if (hit.cause === 'explosion' && isMasteryExplosion(hit.name) && ctx.has('cannon.chainReaction')) return;
       const e = hit.enemy;
       const amount = e.maxHp * pct(ctx.stat('cannon.deathBlast'));
       const r = units(ctx.stat('cannon.radius'));
@@ -66,7 +67,7 @@ export const shortFuse = defineMechanic({ id: 'cannon.shortFuse', hooks: {} });
 export const shapedCharge = defineMechanic({ id: 'cannon.shapedCharge', hooks: {} });
 
 /** cannon.chainReaction: "An enemy killed by an explosion explodes too, up to {cannon.chainLinks} links in a row."
- *  It explodes like the explosion that killed it (the same damage per enemy) within {cannon.radius}. The links are
+ *  Explosions added by the Cannon mastery (isMasteryExplosion), not the primary's own blast. It explodes like the explosion that killed it (the same damage per enemy) within {cannon.radius}. The links are
  *  counted by depth: this mechanic makes explosions and listens to explosion kills, so rule 2 would stop it at once;
  *  `again: 'cannon.chainLinks'` lets it through while the killing hit's depth is at most chainLinks. An explosion
  *  set off by a hit of the attack has depth 1, so its kills give exactly chainLinks links (an explosion that starts
@@ -78,6 +79,7 @@ export const chainReaction = defineMechanic({
   listens: ['explosion'],
   hooks: {
     kill(ctx, hit) {
+      if (!isMasteryExplosion(hit.name)) return;   // a kill by the primary's own blast is not "killed by an explosion"
       const e = hit.enemy;
       const r = units(ctx.stat('cannon.radius'));
       if (hit.amount > 0 && r > 0) ctx.explode(e.x, e.y, r, hit.amount, { name: 'cannon.chainReaction' });

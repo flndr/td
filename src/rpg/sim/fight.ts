@@ -95,7 +95,7 @@ class En implements EnemyView {
 class ShotImpl implements Shot {
   tower = 0; delivery: Delivery = 'projectile'; kind: ProjectileKind | 'none' = 'bullet'; look = ''; cause: Cause = 'attack';
   target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
-  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0;
+  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0; sweep = false;
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
   // internal: lineage and depth of the shot
   lineage = ATTACK_BIT; depth = 0; root = 0;
@@ -103,7 +103,7 @@ class ShotImpl implements Shot {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
-    this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
+    this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.sweep = false; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
     this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0;
     return this;
   }
@@ -120,6 +120,9 @@ class Pj implements ProjectileView {
   pierced = 0; kills = 0; owner: Tw | null = null; launcher: Inst | null = null; dist = 0; maxDist = 8; toPoint = false; chase = false;
   readonly shot = new ShotImpl();
   readonly hits: En[] = [];
+  /** Where its target last stood (re-targets search from there). */
+  lx = 0; ly = 0;
+  get damage(): number { return this.shot.damage; }
 }
 
 interface Inst {
@@ -1126,6 +1129,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0; p.dist = 0; p.chase = false; p.toPoint = false; p.launcher = null;
     const target = shot.target && shot.target.alive ? shot.target as En : null;
     p.target = target; p.targetId = target ? target.id : -1;
+    p.lx = target ? target.x : shot.tx; p.ly = target ? target.y : shot.ty;
     p.lob = shot.delivery === 'shell';
     const A = this.aimPt;
     if (p.lob) {
@@ -1168,7 +1172,18 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   private lobStep(p: Pj): void {
     const shot = p.shot;
-    const tg0 = this.liveTarget(p);
+    let tg0 = this.liveTarget(p);
+    if (tg0) { p.lx = tg0.x; p.ly = tg0.y; }
+    else if (p.targetId >= 0 && shot.retargets > 0) {
+      // its target died in flight: it turns to the nearest enemy around where the target stood
+      tg0 = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits);
+      if (tg0) {
+        shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg0; p.targetId = tg0.id;
+        const A = this.aimPt;
+        this.lead(tg0, Math.max(0, p.flight - p.age), A);
+        p.tx = A.x; p.ty = A.y;
+      }
+    }
     if (shot.homing && tg0) { p.tx = tg0.x; p.ty = tg0.y; }    // a guided shell follows its target in flight
     p.t = Math.min(1, p.age / p.flight);
     p.x = p.x0 + (p.tx - p.x0) * p.t; p.y = p.y0 + (p.ty - p.y0) * p.t;
@@ -1189,8 +1204,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private flyStep(p: Pj, dt: number): void {
     const shot = p.shot;
     let tg = this.liveTarget(p);
-    if (!tg && p.targetId >= 0 && shot.retargets > 0) {
-      tg = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
+    if (tg) { p.lx = tg.x; p.ly = tg.y; }
+    else if (p.targetId >= 0 && shot.retargets > 0) {
+      tg = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits);
       if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; p.chase = true; }
     }
     if (tg && p.chase && !shot.homing) { p.tx = tg.x; p.ty = tg.y; p.angle = Math.atan2(tg.y - p.y, tg.x - p.x); }
@@ -1204,7 +1220,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
     // Before its first hit a shot aimed at an enemy can only hit that enemy. If it died, the shot flies on to
     // where it was aiming (turning if it can) and is wasted there.
-    const aimed = p.targetId >= 0 && p.hits.length === 0 && !p.toPoint;
+    const aimed = p.targetId >= 0 && p.hits.length === 0 && !p.toPoint && !shot.sweep;
     const step = Math.max(1, shot.speed) * dt;
     const nx = p.x + Math.cos(p.angle) * step, ny = p.y + Math.sin(p.angle) * step;
     const crossed = this.capsule(p.x, p.y, nx, ny, PJ_RADIUS);
@@ -1634,6 +1650,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.damage = L.damage; shot.speed = L.speed ?? BULLET_SPEED; shot.homing = !!L.homing;
         shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
+        shot.carryShare = L.carryShare ?? 1; shot.retargetBonus = L.retargetBonus ?? 0; shot.sweep = !!L.sweep;
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
         shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root;
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;

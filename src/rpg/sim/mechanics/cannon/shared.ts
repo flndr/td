@@ -251,14 +251,29 @@ export interface CannonExplosionOpts extends DamageOpts {
  * One Cannon mastery explosion: {cannon.payload} % of `hitDamage` to every enemy within {cannon.radius} of (x, y).
  * `setter` (the enemy whose hit set it off) is spared, unless the tower has Shaped Charge ("also hit the enemy that
  * set them off"). Name 'cannon.explosion' unless opts.name. Its stun is Concussion's (cannon.concussion listens to
- * every explosion of the tower). Acts through the caller's ctx: the caller's makes, lineage and depth apply.
+ * every Cannon mastery explosion of the tower, see isMasteryExplosion). Acts through the caller's ctx: the caller's makes, lineage and depth apply.
  */
 export function cannonExplosion(ctx: Ctx<any>, x: number, y: number, hitDamage: number, setter: Foe | null, o?: CannonExplosionOpts): void {
   const amount = hitDamage * pct(ctx.stat('cannon.payload')) * (o?.mult ?? 1);
   const r = units(ctx.stat('cannon.radius')) * (o?.radiusMul ?? 1);
   if (!(amount > 0) || !(r > 0)) return;
   const shaped = ctx.has('cannon.shapedCharge');
-  ctx.explode(x, y, r, amount, { ...o, cause: 'explosion', name: o?.name ?? 'cannon.explosion', exclude: shaped ? null : setter });
+  const name = o?.name ?? 'cannon.explosion';
+  MASTERY_NAMES.add(name);
+  ctx.explode(x, y, r, amount, { ...o, cause: 'explosion', name, exclude: shaped ? null : setter });
+}
+
+/** Names of explosions made through cannonExplosion() (a pairing may give its own name). */
+const MASTERY_NAMES = new Set<string>(['cannon.explosion', 'cannon.volatile', 'cannon.chainReaction']);
+
+/**
+ * True for an explosion ADDED by the Cannon mastery (the design's vocabulary: a "blast" is a shell's or missile's
+ * own explosion, an "explosion" one the Cannon mastery adds): anything made through cannonExplosion(), the death
+ * explosions (Volatile, Chain Reaction), and every explosion of an X+cannon pairing mechanic (its name starts with
+ * '<weapon>+cannon.'). A primary's own blast ('missile.warhead', 'cannon.blast' ...) is not one.
+ */
+export function isMasteryExplosion(name: string): boolean {
+  return MASTERY_NAMES.has(name) || /^[a-z]+\+cannon\./.test(name);
 }
 
 /** A build-up that ends in a detonation needs {cannon.fuse} % of its normal amount (at least the stat's floor). */

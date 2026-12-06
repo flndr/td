@@ -423,6 +423,35 @@ describe('s:cannon on other primaries', () => {
     });
   }
 
+  test('missile: Concussion stuns in the Cannon mastery\'s explosion, not in the missile\'s own warhead blast', () => {
+    // stand-ins: the Missile's warhead (its own blast at impact) and Double Detonation (a mastery explosion 0.3 s later)
+    const warhead = defineMechanic({
+      id: 'missile.warhead', makes: 'explosion',
+      hooks: { hit(ctx, hit) { ctx.explode(hit.x, hit.y, 1, hit.amount * 0.5, { exclude: hit.enemy, name: 'missile.warhead' }); } },
+    });
+    const double = defineMechanic({
+      id: 'missile+cannon.double', makes: 'explosion',
+      hooks: { hit(ctx, hit) { cannonExplosion(ctx, hit.x, hit.y, hitDamage(hit), hit.enemy, { delay: 0.3, name: 'missile+cannon.double' }); } },
+    });
+    const f = fight([warhead, double]);
+    const t = tower(f, 'missile');
+    second(f, t, 'cannon');
+    expect(t.sheet.has['cannon.concussion']).toBe(true);
+    foe(f, 8);
+    const a = foe(f, 7.4);
+    const evs = collect(f, 1.5);
+    const war = hitsOn(evs, a, 'explosion').filter((x) => x.name === 'missile.warhead');
+    const dbl = hitsOn(evs, a, 'explosion').filter((x) => x.name === 'missile+cannon.double');
+    expect(war.length).toBeGreaterThan(0);
+    expect(dbl.length).toBeGreaterThan(0);
+    const stuns = of(evs, 'stun').filter((x) => x.enemy === a.id);
+    expect(stuns.length).toBeGreaterThan(0);
+    expect(stuns[0].time).toBeCloseTo(dbl[0].time, 6);
+    expect(stuns.every((s) => dbl.some((d) => d.time === s.time))).toBe(true);
+    expect(stuns.some((s) => s.time === war[0].time)).toBe(false);
+    expect(stuns[0].amount).toBeCloseTo(S(t, 'cannon.concussion'), 6);
+  });
+
   for (const w of ['gunner', 'missile'] as const) {
     test(`${w}: cannon.shortFuse: build-ups that end in a detonation need fuse% of their normal amount (fused())`, () => {
       let seen = -1;

@@ -166,6 +166,8 @@ export interface ProjectileView {
   readonly t: number;
   /** Draw scale, 1 = normal. */
   readonly size: number;
+  /** The live damage it carries (what a hit would deal before the pipeline). */
+  readonly damage?: number;
 }
 
 /** A standing line: a beam from a tower to its target, a tether or static link between two enemies, a tracer
@@ -606,8 +608,8 @@ export interface Shot {
   pierce: number;
   pierceLoss: number;
   pierceGain: number;
-  /** When its target dies first: turns to another enemy within `reach` tiles, up to `retargets` times, with
-   *  damage x (1 + retargetBonus) after a turn. */
+  /** When its target dies first: turns to another enemy within `reach` tiles of where the target stood (flying
+   *  shots and lobbed shells alike), up to `retargets` times, with damage x (1 + retargetBonus) after a turn. */
   retargets: number;
   reach: number;
   retargetBonus: number;
@@ -615,6 +617,8 @@ export interface Shot {
   carryOnHit: boolean;
   /** Reach for carrying on (after a kill or a hit), when it differs from the re-target reach; 0 = `reach`. */
   carryReach: number;
+  /** A flying shot that hits whatever its straight path crosses, not only its target (Rail Launch). */
+  sweep: boolean;
   /** After it KILLS its target: flies on to the next enemy within `reach`, up to `carry` times, with
    *  carryShare of its damage. */
   carry: number;
@@ -807,6 +811,9 @@ export interface LaunchSpec {
   reach?: number;
   carry?: number;
   carryOnHit?: boolean;
+  carryShare?: number;
+  retargetBonus?: number;
+  sweep?: boolean;
   armorIgnore?: number;
   crit?: 'never' | 'roll';
   size?: number;

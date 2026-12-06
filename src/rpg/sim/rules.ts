@@ -60,8 +60,8 @@ export const ARMOR_FLOOR = 0.25;
  *  the pause after a stun ends before the next one takes (ordinary enemies too: stun-locks become rhythms),
  *  `slow` scales the share, `push` is the lifetime budget of push-back in tiles. */
 export const STATUS_RULE: Readonly<Record<'normal' | 'large' | 'champion' | 'boss', { stun: number; immune: number; slow: number; push: number }>> = {
-  normal: { stun: 1, immune: 0.5, slow: 1, push: 2 },
-  large: { stun: 1, immune: 0.8, slow: 1, push: 1.2 },
+  normal: { stun: 1, immune: 1, slow: 1, push: 2 },
+  large: { stun: 1, immune: 1, slow: 1, push: 1.2 },
   champion: { stun: 0.5, immune: 2, slow: 0.5, push: 0.6 },
   boss: { stun: 0.25, immune: 4, slow: 0.35, push: 0.3 },
 };

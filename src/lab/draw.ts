@@ -8,14 +8,15 @@ import { enemyUnit } from '../view/vtypes';
 import { COLS } from '../config';
 import { FAMILIES } from '../data/ages';
 import { TOWERS } from '../config';
-import { LANE_ROW, SLOT_ROWS, type Lane } from './sim';
+import { type Lane, type ShapeDef } from './sim';
 import type { Enemy, Tower, TowerId } from '../types';
 
 export const art = new ArtBank(MANIFEST);
 
-/** Top of the strip in tile rows (room above the upper slot row for tall sprites) and its height in tiles. */
-export const VIEW_TOP = LANE_ROW - 1 - 0.4;
-export const VIEW_ROWS = 3 + 0.4 - 0.15;
+/** Top of a lane's strip in tile rows (room above the first row for tall sprites) and its height in tiles. */
+export function viewOf(sh: ShapeDef): { top: number; rows: number } {
+  return { top: sh.rows[0] - 0.4, rows: sh.rows[1] - sh.rows[0] + 1 + 0.4 - 0.15 };
+}
 
 const GROUND = ['#4d5a2c', '#66603a', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
 const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6c645a', '#7d7a70', '#8a929c'];
@@ -32,6 +33,9 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   const cssW = cv.clientWidth;
   if (!cssW) return;
   const S = cssW / COLS;
+  const sh = lane.shapeDef;
+  const { top: VIEW_TOP, rows: VIEW_ROWS } = viewOf(sh);
+  const SLOT_ROWS = sh.slotRows;
   const cssH = S * VIEW_ROWS;
   const W = Math.round(cssW * dpr), H = Math.round(cssH * dpr);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.height = cssH + 'px'; }
@@ -51,16 +55,27 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
     if ((c + r) % 2) ctx.fillRect(c * S, Y(r), S, S);
   }
-  ctx.fillStyle = LANE_COL[wa];
-  ctx.fillRect(0, Y(LANE_ROW) + S * 0.08, cssW, S * 0.84);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(0, Y(LANE_ROW) + S * 0.08, cssW, 2);
-  ctx.fillRect(0, Y(LANE_ROW + 1) - S * 0.08 - 2, cssW, 2);
+  // the lane: its corner points as one thick line (a dark edge under the lane colour), entry and exit marked
+  const pts = g.path.pts;
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  for (const [w, col] of [[0.9, 'rgba(0,0,0,0.22)'], [0.8, LANE_COL[wa]]] as const) {
+    ctx.strokeStyle = col; ctx.lineWidth = S * w;
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x * S, Y(y)); else ctx.lineTo(x * S, Y(y)); });
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.font = `700 ${Math.round(S * 0.24)}px 'Chakra Petch', system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  if (pts.length > 2) {
+    ctx.fillText('IN →', 2, Y(pts[0][1]) - S * 0.2);
+    ctx.fillText('← OUT', 2, Y(pts[pts.length - 1][1]) + S * 0.3);
+  }
   // free slots: a faint plus
   ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 1.5;
   for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
-    if (lane.towerAt(c, r) >= 0) continue;
+    if (!g.canBuild(c, r)) continue;
     const cx = (c + 0.5) * S, cy = Y(r + 0.5), q = S * 0.12;
     ctx.beginPath(); ctx.moveTo(cx - q, cy); ctx.lineTo(cx + q, cy); ctx.moveTo(cx, cy - q); ctx.lineTo(cx, cy + q); ctx.stroke();
   }

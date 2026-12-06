@@ -11,6 +11,7 @@ import type { PathIx, StatView } from '../src/types';
 function finite(s: StatView, where: string): void {
   for (const [k, v] of Object.entries(s)) {
     if (typeof v !== 'number') continue;
+    if (k === 'hits' && v === Infinity) continue; // a field (Snare pulse, Plague pools) hurts everything in it
     if (!Number.isFinite(v)) throw new Error(`${where}: ${k} = ${v}`);
   }
 }
@@ -64,6 +65,8 @@ describe('towers page data', () => {
         expect(last.full.stats[k]).toBeCloseTo(t.s[k], 6);
       }
       expect(last.full.stats.dps).toBeCloseTo(g.dps(t), 4);
+      const api = g as unknown as { hitsPerShot?(t: unknown): number };
+      if (api.hitsPerShot) expect(last.full.stats.hits).toBe(api.hitsPerShot(t));
       expect(last.full.lv).toEqual([t.lv[0], t.lv[1], t.lv[2]]);
     }
   });

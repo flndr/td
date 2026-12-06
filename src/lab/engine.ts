@@ -2,7 +2,7 @@
 // per frame), "run to the end at once", and copy between lanes. UI state lives in signals (Preact).
 import { signal } from '@preact/signals';
 import {
-  DT, LANES, Lane, defaultSource, defaultTower, makeSchedule, normalize, newTower,
+  DT, LANES, Lane, shapeOf, defaultSource, defaultTower, makeSchedule, normalize, newTower,
   type LaneStats, type Schedule, type SourceConfig, type TowerConfig,
 } from './sim';
 import { defaultSetup, resultOf, type BuildId, type Setup } from './setup';
@@ -56,6 +56,9 @@ export function resetAll(): void {
 }
 
 export function setSource(s: SourceConfig): void {
+  // towers on rows the new lane shape does not offer go (the U-turn has more rows than the straight lane)
+  const rows = shapeOf(s).slotRows;
+  if (configs.value.some((l) => l.some((c) => !rows.includes(c.r)))) configs.value = configs.value.map((l) => l.filter((c) => rows.includes(c.r)));
   source.value = s;
   sched = makeSchedule(s);
   updateInfo();

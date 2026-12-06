@@ -189,3 +189,4 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-area.hidden { display: none; }
 .lab-paste { font-size: 16px; line-height: 20px; } /* 16 px: iOS does not zoom into the field */
 .lab-site .lab { padding-top: 6px; } /* site build: the site's menu bar above already pads the top safe area */
+.lab-seg-tight { margin-top: 0; }

@@ -352,8 +352,8 @@ describe('Siege path (real game)', () => {
 
   test('without Artillery the aim does not spread: two quick shells land on the front enemy', () => {
     const w = world();
-    const front = foe(w, 7.5);
-    foe(w, 6.5);
+    const front = foe(w, 7.0);
+    foe(w, 6.0);
     const t = bombard(w, [1]);
     fireNow(w, t); fireNow(w, t);
     for (const s of w.g.shells as SimShell[]) expect(lane(w, s.x1, s.y1)).toBeCloseTo(front.d, 1);

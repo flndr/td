@@ -25,6 +25,7 @@ const ROT = num('plague.carrier.2', 'linger');
 const DEL_DUR = num('plague.carrier.3', 'duration');
 const DEL_IMM = num('plague.carrier.3', 'immunity');
 const PAN_EXTRA = num('plague.carrier.4', 'extra_time');
+const PAN_RANGE = num('plague.carrier.4', 'jump_range');
 const PAN_MAX = num('plague.carrier.4', 'max_per_tower');
 const PAN_R = num('plague.carrier.4', 'radius');
 const FL_RATE = num('plague.flood.1', 'rate_mul');
@@ -144,13 +145,22 @@ describe('A1 Patient Zero', () => {
     h2.step(PZ_EVERY * 2);
     expect(carriers(h2)).toBe(0);
   });
-  test('carriers per tower are capped; strong targeting picks the toughest', () => {
+  test('carriers per tower are capped; the carrier is the enemy furthest back in range, whatever the mode', () => {
+    for (const mode of ['first', 'strong', 'last'] as const) {
+      const h = harness();
+      plagueTower(h, [1, 0, 0], { mode });
+      const front = h.enemy('brute', { d: 6.5, hp: 5e6 }); // furthest along and toughest
+      const back = h.enemy('mite', { d: 4.4, hp: 1e6 });   // most recently entered, still in range
+      toInfection(h);
+      expect(back.eflags & EF_CARRIER).toBeTruthy();
+      expect(front.eflags & EF_CARRIER).toBe(0);
+    }
     const h = harness();
     const t = plagueTower(h, [1, 0, 0], { mode: 'strong' });
     const es = crowd(h, 12, 4.4, 0.35);
     const big = h.enemy('brute', { d: 5.1, hp: 5e6 });
     toInfection(h);
-    expect(big.eflags & EF_CARRIER).toBeTruthy();
+    expect(es[0].eflags & EF_CARRIER).toBeTruthy();
     for (let k = 0; k < PZ_MAX + 3; k++) { holdCarriers(h); h.step(PZ_EVERY); }
     expect(carriers(h)).toBe(PZ_MAX);
     expect(es.concat(big).filter((e) => e.eflags & EF_CARRIER).length).toBe(PZ_MAX);
@@ -242,12 +252,13 @@ describe('A3 Delirium', () => {
 });
 
 describe('A4 Pandemic', () => {
-  test('a carrier that dies passes the disease to the nearest enemy in reach, with extra time', () => {
+  test('a carrier that dies passes the disease to the enemy furthest down the lane in reach, with extra time', () => {
     const h = harness();
     const t = plagueTower(h, [4, 0, 0]);
-    const a = h.enemy('brute', { d: 7.5, hp: 100 }); // furthest along: the first target
-    const near = h.enemy('mite', { d: 7.2, hp: 1e6 });
-    h.enemy('mite', { d: 6, hp: 1e6 });
+    const a = h.enemy('brute', { d: 5, hp: 100 }); // furthest back: the carrier
+    h.enemy('mite', { d: 5.3, hp: 1e6 });            // nearest, but further back
+    const near = h.enemy('mite', { d: 5 + PAN_RANGE * 0.6, hp: 1e6 }); // in reach and furthest down the lane
+    h.enemy('mite', { d: 5 + PAN_RANGE + 1, hp: 1e6 }); // further down still, but out of reach
     toInfection(h);
     expect(a.eflags & EF_CARRIER).toBeTruthy();
     expect(zonesOf(h, 'cloud')[0].r).toBeCloseTo(PAN_R);
@@ -280,8 +291,8 @@ describe('A4 Pandemic', () => {
     for (const c of ['nopan', 'leak', 'alone'] as const) {
       const h = harness();
       const t = plagueTower(h, [c === 'nopan' ? 3 : 4, 0, 0]);
-      const a = h.enemy('brute', { d: 7.5, hp: 100 });
-      const b = h.enemy('mite', { d: 7.2, hp: 1e6 });
+      const a = h.enemy('brute', { d: 5, hp: 100 });
+      const b = h.enemy('mite', { d: 5.3, hp: 1e6 });
       if (c === 'alone') { b.x = 30; b.y = 30; }
       toInfection(h);
       expect(a.eflags & EF_CARRIER).toBeTruthy();

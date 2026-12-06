@@ -10,10 +10,10 @@ import { BUILD, copyText, linkFor, loadText, loadNote, resetToDefault } from './
 import { setupText } from './setup';
 import { drawLane, artTick } from './draw';
 import {
-  LANES, SLOT_ROWS, STREAM_KINDS, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
+  LANES, SHAPE, SHAPES, STREAM_KINDS, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
   type LaneStats, type SourceConfig, type StreamKind, type TowerConfig,
 } from './sim';
-import { VIEW_TOP } from './draw';
+import { viewOf } from './draw';
 import type { AgeIx, MetaId, TargetMode } from '../types';
 
 
@@ -55,7 +55,7 @@ export function App() {
       ) : null}
       <section class="lab-source">
         <button class="lab-src-main" onClick={() => (sheet.value = { kind: 'source' })}>
-          <span class="lab-lbl">{src.mode === 'wave' ? 'Real wave' : 'Custom stream'}{src.repeat ? ' · repeat' : ''}</span>
+          <span class="lab-lbl">{src.mode === 'wave' ? 'Real wave' : 'Custom stream'}{src.repeat ? ' · repeat' : ''} · {SHAPE[src.shape ?? 'straight'].name} lane</span>
           <b>{info.label}</b>
           <span class="lab-mut">{AGES[info.worldAge].name} · {info.count} enemies over {info.last.toFixed(1)} s · {fmt(info.totalHp)} health</span>
         </button>
@@ -142,11 +142,11 @@ function LaneBox({ ix }: { ix: number }) {
     const rect = cv.getBoundingClientRect();
     const S = rect.width / 10;
     const c = Math.floor((ev.clientX - rect.left) / S);
-    const r = Math.floor((ev.clientY - rect.top) / S + VIEW_TOP);
+    const r = Math.floor((ev.clientY - rect.top) / S + viewOf(lane.shapeDef).top);
     if (c < 0 || c > 9) return;
     const at = lane.towerAt(c, r);
     if (at >= 0) { sheet.value = { kind: 'tower', lane: ix, idx: at }; return; }
-    if (SLOT_ROWS.includes(r)) {
+    if (lane.shapeDef.slotRows.includes(r) && lane.game.canBuild(c, r)) {
       const idx = E.addTower(ix, c, r, cfgs.length ? 'rally' : 'shooter');
       sheet.value = { kind: 'tower', lane: ix, idx };
     }
@@ -325,6 +325,15 @@ function SourceSheet() {
           <button class={'lab-btn' + (s.mode === 'wave' ? ' on' : '')} onClick={() => up({ mode: 'wave' })}>Real wave</button>
           <button class={'lab-btn' + (s.mode === 'custom' ? ' on' : '')} onClick={() => up({ mode: 'custom' })}>Custom stream</button>
         </div>
+        <div class="lab-row col">
+          <span class="lab-lbl">Lane shape (all lanes)</span>
+          <div class="lab-seg lab-seg-tight">
+            {SHAPES.map((sh) => (
+              <button key={sh} class={'lab-btn' + ((s.shape ?? 'straight') === sh ? ' on' : '')} onClick={() => up({ shape: sh })}>{SHAPE[sh].name}</button>
+            ))}
+          </div>
+          <span class="lab-note">{(s.shape ?? 'straight') === 'u' ? 'Two runs joined at the right: towers between them reach both, beams and splashes cross the lane twice.' : 'One run from left to right: the plainest test, the worst case for beams.'}</span>
+        </div>
         <div class="lab-row">
           <span class="lab-lbl">{s.mode === 'wave' ? 'Wave' : 'As tough as wave'}</span>
           <div class="lab-step">
@@ -451,6 +460,12 @@ function ModsSheet() {
   );
 }
 
+/** "up to N targets" for the game's hitsPerShot (Infinity: a pulse or pools that hurt everything in the field). */
+function hitsText(n: number): string {
+  if (!isFinite(n)) return 'everything in its field';
+  return n <= 1 ? 'one target' : `up to ${Math.round(n)} targets`;
+}
+
 /** Rally: choose its champion by hand (Make champion, needs the Banner path) or leave it to the game. */
 function ChampionPick({ lane, idx, cfg, set }: { lane: number; idx: number; cfg: TowerConfig; set: (p: Partial<TowerConfig>) => void }) {
   const L = E.lanes[lane];
@@ -498,7 +513,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
       <div class="lab-sh-b">
         <div class="lab-readout">
           <span><i>Gold spent (prices of wave {E.source.value.wave}'s world)</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
-          <span><i>Game's DPS estimate</i> <b>{t && g.dps(t) > 0 ? fmt(g.dps(t)) + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
+          <span><i>Damage</i> <b>{t && g.dps(t) > 0 ? `${fmt(g.dps(t))}/s, ${hitsText(g.hitsPerShot ? g.hitsPerShot(t) : 1)}` + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
           <span><i>Range</i> <b>{t ? t.s.range.toFixed(2) : '–'}</b></span>
           {t && f === 'treasury' ? <span><i>Paid out this run</i> <b class="lab-goldc">{fmt(g.familyView(t).treasury?.total.gold ?? 0)} gold</b> <i>in {g.familyView(t).treasury?.total.payouts ?? 0} payouts</i></span> : null}
           {built?.err ? <span class="bad">{built.err}</span> : null}

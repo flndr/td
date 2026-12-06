@@ -333,7 +333,50 @@ describe('storm: Thunder path', () => {
   });
 });
 
+describe('storm: Fork + Thunderclap', () => {
+  test('Thunderclap\'s damage multiplier rides on the first strike of a tree only; a linear chain keeps it on every hit', () => {
+    const h = harness();
+    const t = h.tower('storm', { at: AT, paths: [1, 1, 0], lv: [0, 0, 4] });
+    const es = crowd(h, 120);
+    h.fire(t);
+    const ds = es.filter((e) => e.hp < e.maxHp).map((e) => e.maxHp - e.hp).sort((x, y) => y - x);
+    expect(ds.length).toBe(shotCap(t));
+    expect(ds[0]).toBeCloseTo(t.s.dmg);                          // the first strike: x damage_mul (in t.s.dmg)
+    const loss = Math.min(1 - FALLOFF, N.clapFalloff);
+    // every later generation: the tower's damage without Thunderclap's multiplier, with Thunderclap's falloff
+    expect(onSteps(ds.slice(1), t.s.dmg / N.clapDmg, loss)).toBe(true);
+    if (N.clapDmg > 1) expect(ds[1]).toBeLessThan(t.s.dmg);
+    // Thunderclap alone (linear chain): every hit keeps the multiplier (falloff aside)
+    const h2 = harness();
+    const t2 = h2.tower('storm', { at: AT, paths: [0, 1, 0], lv: [0, 0, 4] });
+    const es2 = crowd(h2, 120);
+    h2.fire(t2);
+    const ds2 = es2.filter((e) => e.hp < e.maxHp).map((e) => e.maxHp - e.hp).sort((x, y) => y - x);
+    ds2.forEach((d, i) => expect(d).toBeCloseTo(fall(t2.s.dmg, loss, i)));
+  });
+});
+
 describe('storm: Static path', () => {
+  test('static.2 Static Charge: an enemy this Storm Charged jumps once more; Charged by another Storm or without the tier, no', () => {
+    const shot = (paths: [number, number, number], chargedBy: 'self' | 'other' | 'none') => {
+      const h = harness();
+      const t = h.tower('storm', { at: AT, paths, lv: [0, 0, 4] });
+      const other = h.tower('storm', { at: AT2 });
+      const es = crowd(h, 150);
+      if (chargedBy !== 'none') for (const e of es) St.charge(e, 100, chargedBy === 'self' ? t : other, h.ctx);
+      h.fire(t);
+      return { n: hitCount(es), chain: t.s.chain };
+    };
+    const plain = shot([0, 0, 2], 'none');
+    expect(plain.n).toBe(1 + plain.chain);                        // a linear chain
+    expect(shot([0, 0, 2], 'other').n).toBe(1 + plain.chain);     // Charged by someone else: nothing extra
+    expect(shot([0, 0, 1], 'self').n).toBe(1 + plain.chain);      // Arc Welder alone: no Static Charge, nothing extra
+    const self = shot([0, 0, 2], 'self');
+    expect(self.n).toBeGreaterThan(1 + plain.chain);              // every Charged node branches once more
+    expect(self.n).toBeLessThanOrEqual(Math.min(HIT_CAP, 1 + 2 * plain.chain));
+  });
+
+
   test('static.1 Arc Welder: shorter, faster, lighter, one jump fewer (at least 2), part of armour ignored', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
@@ -764,7 +807,8 @@ describe('storm in the real game: paths to the top, dream builds, limits', () =>
     waves(g, 60, 40);
     expect(t.dealt).toBeGreaterThan(0);
     expect(sp.arcs).toBeGreaterThan(0);
-    expect(maxOf(sp.stormShot)).toBeLessThanOrEqual(Math.min(HIT_CAP, 1 + N.split * t.s.chain));
+    // Static Charge's extra jumps (Charged enemies) may grow a shot past 1 + split x chain, never past the hit cap
+    expect(maxOf(sp.stormShot)).toBeLessThanOrEqual(HIT_CAP);
     expect(sp.maxShotHits).toBeLessThanOrEqual(HIT_CAP);
   });
 

@@ -489,6 +489,8 @@ export class Lane {
     };
   }
 
+  get shapeDef(): ShapeDef { return SHAPE[this.sched.shape]; }
+
   towerAt(c: number, r: number): number { return this.towers.findIndex((t) => t.cfg.c === c && t.cfg.r === r); }
 }
 

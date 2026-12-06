@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
 import { num } from '../src/abilities/define';
 import { shooter } from '../src/abilities/shooter';
-import { F_CRIT, F_DOT, MAX_MULTI, type SimEnemy, type SimTower } from '../src/abilities/api';
+import { F_CRIT, F_DOT, MAX_MULTI, PCT_HIT_MUL, type SimEnemy, type SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
 import { BURN_CAP_PER_HIT } from '../src/abilities/statuses';
 import { TM_SPUN } from '../src/data/marks';
@@ -27,6 +27,7 @@ const N = {
   wuPer: num('shooter.hailstorm.2', 'per_second'), wuMax: num('shooter.hailstorm.2', 'max'), wuReset: num('shooter.hailstorm.2', 'reset_after'),
   shStep: num('shooter.hailstorm.3', 'cracked_per_hit'), shCap: num('shooter.hailstorm.3', 'cracked_cap'),
   shTime: num('shooter.hailstorm.3', 'duration'), shShield: num('shooter.hailstorm.3', 'shield_mul'),
+  shExp: (TIERS['shooter.hailstorm.3'].numbers as Record<string, unknown>).exposed as number ?? 0.1, // module default until in the data
   ffStep: num('shooter.hailstorm.4', 'per_hit'), ffMax: num('shooter.hailstorm.4', 'max'),
   fsMax: num('shooter.hailstorm.5', 'windup_max'), fsBurn: num('shooter.hailstorm.5', 'burn_share'),
   eagleRange: num('shooter.longshot.1', 'range_mul'), eagleRate: num('shooter.longshot.1', 'rate_mul'),
@@ -149,29 +150,40 @@ describe('A. Volley', () => {
     expect(h.fx.count('ability_shooter.volley.3')).toBeGreaterThan(0);
   });
 
-  test('Shrapnel: a kill bursts into fragments on the nearest enemies within its radius, a share of the hit; no chains', () => {
+  test('Shrapnel: a kill bursts into fragments on the nearest enemies within its radius: a share of the victim\'s max health, capped', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [4, 0, 0], at: ABOVE });
     expect(t.hk.listensDeaths).toBe(true);
-    const [victim] = mites(h, [6], 1);
-    const near = mites(h, range(N.fragN, 6 + N.fragR / (N.fragN + 1), N.fragR / (N.fragN + 1)), 1000);
-    const extra = mites(h, [6 + N.fragR * 0.99], 1000); // inside the radius, but not among the nearest
-    const outside = mites(h, [6 - N.fragR - 0.2], 1000);
-    h.hit(t, victim, 10, 0);
+    const cap = PCT_HIT_MUL * t.s.dmg;
+    // a small victim: share x its max health, under the cap
+    const smallHp = (cap / N.fragShare) * 0.5;
+    const [victim] = mites(h, [6], smallHp);
+    const near = mites(h, range(N.fragN, 6 + N.fragR / (N.fragN + 1), N.fragR / (N.fragN + 1)), 1e9);
+    const extra = mites(h, [6 + N.fragR * 0.99], 1e9); // inside the radius, but not among the nearest
+    const outside = mites(h, [6 - N.fragR - 0.2], 1e9);
+    h.hit(t, victim, smallHp * 2, 0);
     expect(victim.alive).toBe(false);
     h.flushDeaths();
-    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * t.s.dmg);
+    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * smallHp);
     expect(lost(extra[0])).toBe(0);
     expect(lost(outside[0])).toBe(0);
     expect(h.fx.count('ability_shooter.volley.4')).toBe(1);
     h.flushDeaths(); // a second delivery of the same death pays nothing
-    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * t.s.dmg);
+    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * smallHp);
+    // a big victim: the fragments stop at PCT_HIT_MUL x the tower's own hit, however big it was
+    const g0 = harness();
+    const t0 = g0.tower('shooter', { paths: [4, 0, 0], at: ABOVE });
+    const [big] = mites(g0, [6], (cap / N.fragShare) * 50);
+    const by = mites(g0, [6 + N.fragR * 0.5], 1e12);
+    g0.hit(t0, big, big.maxHp * 2, 0);
+    g0.flushDeaths();
+    expect(lost(by[0])).toBeCloseTo(PCT_HIT_MUL * t0.s.dmg);
 
     // fragment kills make no more fragments
     const g = harness();
     const t2 = g.tower('shooter', { paths: [4, 0, 0], at: ABOVE });
     const [v2] = mites(g, [6], 1);
-    const weak = mites(g, [6 + N.fragR * 0.5], 1e-3);
+    const weak = mites(g, [6 + N.fragR * 0.5], N.fragShare * 1e-3);
     const beyond = mites(g, [6 + N.fragR * 1.3], 1000); // within reach of the weak one, not of the victim
     g.hit(t2, v2, 10, 0);
     g.flushDeaths();
@@ -246,8 +258,12 @@ describe('B. Hailstorm', () => {
     const e = h.enemy('brute', { d: 7, hp: 1e6, armor: 2 });
     h.hit(t, e, 3);
     expect(e.cracked).toBeCloseTo(N.shStep);
+    expect(St.exposedMul(e, h.ctx.time)).toBe(1);           // not Exposed below the cap
     for (let i = 0; i < Math.ceil(N.shCap / N.shStep) + 5; i++) h.hit(t, e, 3);
     expect(e.cracked).toBeCloseTo(Math.min(N.shCap, St.CRACKED_CAP));
+    expect(St.exposedMul(e, h.ctx.time)).toBeCloseTo(1 + N.shExp); // at the cap: Exposed too
+    h.ctx.time += N.shTime * 0.5;
+    expect(St.exposedMul(e, h.ctx.time)).toBeCloseTo(1 + N.shExp);
     expect(St.armorNow(e, h.ctx.time)).toBeCloseTo(2 * (1 - N.shCap));
     h.ctx.time += N.shTime + 0.1;
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
@@ -273,7 +289,8 @@ describe('B. Hailstorm', () => {
     const [e] = mites(h, [7], 1e12);
     let prev = e.hp;
     const per: number[] = [];
-    for (let i = 0; i < FOCUS_N + 20; i++) { h.fire(t); per.push(prev - e.hp); prev = e.hp; }
+    // per-shot damage with the Exposed that Shred (owned on this path) adds at its cap divided out
+    for (let i = 0; i < FOCUS_N + 20; i++) { const x = St.exposedMul(e, h.ctx.time); h.fire(t); per.push((prev - e.hp) / x); prev = e.hp; }
     expect(per[0]).toBeCloseTo(t.s.dmg);
     expect(per[1]).toBeCloseTo(t.s.dmg * (1 + N.ffStep));
     expect(per[per.length - 1]).toBeCloseTo(t.s.dmg * (1 + N.ffMax));
@@ -289,10 +306,10 @@ describe('B. Hailstorm', () => {
     const [a, b] = mites(g, [8, 7], 1e12);
     const k = Math.floor(FOCUS_N / 2);
     for (let i = 0; i < k; i++) g.fire(t2);
-    const ha = a.hp, hb = b.hp;
+    const ha = a.hp, hb = b.hp, xa = St.exposedMul(a, g.ctx.time), xb = St.exposedMul(b, g.ctx.time);
     g.fire(t2); // k in a row before this shot
-    expect(ha - a.hp).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k));
-    expect(hb - b.hp).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k / 2));
+    expect((ha - a.hp) / xa).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k));
+    expect((hb - b.hp) / xb).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k / 2));
   });
 
   test('Firestorm: Wind-Up to its higher cap; Burning only at full spin, a share of the hit per second', () => {
@@ -308,7 +325,7 @@ describe('B. Hailstorm', () => {
     expect(St.isBurning(e, h.ctx.time)).toBe(true);
     expect(e.burnSrc).toBe(t);
     // the last hit was at the Focus Fire cap; burn = share of it, within the per-source cap
-    const hit = t.s.dmg * (1 + N.ffMax);
+    const hit = t.s.dmg * (1 + N.ffMax) * St.exposedMul(e, h.ctx.time); // taken, with Shred's Exposed at its cap
     expect(e.burn).toBeCloseTo(Math.min(N.fsBurn, BURN_CAP_PER_HIT) * hit);
   });
 });

@@ -2,7 +2,6 @@
 // A SheetOffer is the sheet before and after a purchase or a fitting; diffSheets says, section by section and
 // line by line (by section id and line key, as the contract asks), what is new, gone, better or worse.
 import type { MachineSheet, MasteryId, SheetEffect, SheetOffer, SheetSection, StatLine } from './contract';
-import { TREE, coreCount, pointsSpent, type MachineBuild, type Tree } from './model';
 
 /** How a line, an effect or a section differs between two sheets. `changed` = different, neither better nor worse. */
 export type Tone = 'better' | 'worse' | 'changed' | 'new' | 'gone' | 'same';
@@ -134,15 +133,4 @@ export function sheetKey(s: MachineSheet | null | undefined): string {
     k += ']';
   }
   return k;
-}
-
-/** A machine's name by its build: its lanes by points, the heaviest first ("Gun and Arc machine"). */
-export function buildName(b: MachineBuild, tree: Tree = TREE): string {
-  const sp = pointsSpent(b, tree).lanes;
-  const run = tree.lanes.filter((l) => coreCount(b, l.id) > 0).sort((x, y) => sp[y.id] - sp[x.id] || x.index - y.index);
-  const base = tree.rules.machine.name;
-  if (!run.length) return `Bare ${base.toLowerCase()}`;
-  if (run.length === 1) return `${run[0].title} ${base.toLowerCase()}`;
-  if (run.length === 2) return `${run[0].title} and ${run[1].title} ${base.toLowerCase()}`;
-  return `${run[0].title}, ${run[1].title} and ${run.length - 2} more`;
 }

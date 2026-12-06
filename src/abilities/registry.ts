@@ -4,7 +4,7 @@
 import type { TowerId } from '../types';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  EMPTY_HOOKS, HOOK_NAMES, SYN_FIRE, type FamilyModule, type SimTower, type SynergyImpl, type TierImpl, type TowerHooks,
+  EMPTY_HOOKS, HOOK_NAMES, SYN_FIRE, SYN_PAYOUT_WATCH, type FamilyModule, type SimTower, type SynergyImpl, type TierImpl, type TowerHooks,
 } from './api';
 import { shooter } from './shooter';
 import { bombard } from './bombard';
@@ -68,6 +68,9 @@ export function registerSynergies(list: readonly SynergyImpl[]): () => void {
 
 /** The node ids that have at least one registered effect (the tree lists the others as "no effect yet"). */
 export function synergyIds(): string[] { return [...SYNERGY.keys()]; }
+/** The registered effects of one node (the game calls their `picked` on a purchase and `sold` on a refund). */
+export function synergyImpls(id: string): readonly SynergyImpl[] { return SYNERGY.get(id) ?? NO_IMPLS; }
+const NO_IMPLS: readonly SynergyImpl[] = [];
 
 /**
  * Builds the hook table for a tower from its family and paths, then, for a machine's module, the hooks of the
@@ -105,6 +108,7 @@ export function buildHooks(t: Pick<SimTower, 'type' | 'paths' | 'host'>): TowerH
         if (s.on !== t.type) continue;
         merge(s.hooks as Record<string, unknown>, s.listensDeaths);
         if (s.flags) (h as unknown as TowerHooks).flags |= s.flags;
+        if (s.hooks.payout && s.flags && s.flags & SYN_PAYOUT_WATCH) (h as unknown as TowerHooks).watchers++;
       }
     }
   }

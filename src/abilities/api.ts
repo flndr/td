@@ -77,6 +77,7 @@ export const SYN_FIRE = 1;           // the module uses its family's own fire fu
 export const SYN_CHARGES = 2;        // it sets Charged: tier-less Arcs then look for Charged enemies (the core's anyCharge)
 export const SYN_ARC_FREE_JUMP = 4;  // storm.ts strike(): jumps onto Slowed or Frozen enemies are free (Superconductor)
 export const SYN_GUN_FEED = 8;       // shooter.ts: bounces and fragments are told to the gun's synergy (Charge Feed)
+export const SYN_PAYOUT_WATCH = 16;  // its payout hook only watches (returns the amount as it got it): TowerHooks.watchers
 
 /** The module of mastery `type` on t's machine (t itself if it is that mastery), or null. No allocation. */
 export function sibling(t: SimTower, type: MasteryId): SimTower | null {
@@ -283,6 +284,10 @@ export interface AbilityCtx {
    *  zone step: check it). Read-only: add with zone(), take away with removeZone(). The game's context always
    *  has it; a fixture may leave it out. */
   readonly zones?: readonly SimZone[];
+  /** Every shell in flight, the newest at the end (the shells a shot launched are the last ones, with t0 equal
+   *  to the time, until the step's shells land). Read-only list; ability-writable shell fields may be set. The
+   *  game's context always has it; a fixture may leave it out. */
+  readonly shells?: readonly SimShell[];
 
   // ---- economy ----
   addGold(v: number, x: number, y: number): void; // pays and shows "+v" at (x, y)
@@ -363,9 +368,10 @@ export type AdvanceHook = (t: SimTower, fromAge: AgeIx, ctx: AbilityCtx) => void
 /** Card number variables (UI, not hot): add tier-specific values to `vars` for the card_numbers template
  *  (n_in_range, n_linked, avg_hit, ...). Stats fields are already in vars. */
 export type CardVarsHook = (t: SimTower, vars: Record<string, number>, ctx: AbilityCtx | null) => void;
-/** kill(), BEFORE the kill gold is counted: for the Rally whose boost the killer carries (killer.boostSrc), when
- *  that Rally owns the hook. May: gild(e) so that this kill pays it, counters. Must not hurt or query. */
-export type ClaimHook = (rally: SimTower, e: SimEnemy, killer: SimTower, ctx: AbilityCtx) => void;
+/** kill(), BEFORE the kill gold is counted: for the killer itself (t === killer) and for the Rally whose boost
+ *  the killer carries (t = that Rally, killer.boostSrc), when t owns the hook. May: gild(e) so that this kill
+ *  pays it, counters. Must not hurt or query. */
+export type ClaimHook = (t: SimTower, e: SimEnemy, killer: SimTower, ctx: AbilityCtx) => void;
 
 export interface TierHooks {
   stats?: StatsHook; aura?: AuraHook; boost?: BoostHook; step?: StepHook;
@@ -418,6 +424,9 @@ export interface TowerHooks {
   lateStats: StatsHook[] | null; claim: ClaimHook[] | null;
   /** SYN_* bits of the machine's synergy nodes that name this module (0 for a tower without any). */
   flags: number;
+  /** How many of its payout hooks only watch (SYN_PAYOUT_WATCH): a Treasury whose payout hooks are all of that
+   *  kind is still a plain rig, and the core keeps its panel numbers. */
+  watchers: number;
   fire: ((t: SimTower, ctx: AbilityCtx) => boolean) | null;
   listensDeaths: boolean;
 }
@@ -431,7 +440,7 @@ export const EMPTY_HOOKS: Readonly<TowerHooks> = Object.freeze({
   stats: null, aura: null, boost: null, step: null, preHit: null, hit: null, kill: null, shot: null,
   pulse: null, land: null, zoneTick: null, payout: null, waveClear: null, waveCall: null,
   built: null, advanced: null, picked: null, sold: null, cardVars: null, fire: null, listensDeaths: false,
-  lateStats: null, claim: null, flags: 0,
+  lateStats: null, claim: null, flags: 0, watchers: 0,
 });
 
 export type { PathIx };

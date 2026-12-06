@@ -128,7 +128,6 @@ function SellRow({ sell, confirm, onSell }: { sell: number; confirm: boolean; on
   const tap = () => { if (!confirm || asking) onSell(); else setAsking(true); };
   return (
     <div class="ag-sell-row">
-      <span class="ag-sell-note">{asking ? 'Tap again to sell. Upgrades are not refunded in full.' : ''}</span>
       <button class={'ag-btn ag-sell' + (asking ? ' asking' : '')}
         aria-label={asking ? `Confirm: sell for ${fmt(sell)} gold` : `Sell for ${fmt(sell)} gold`} onClick={tap}>
         <span class="ag-sell-l">{asking ? 'CONFIRM' : 'SELL'}</span><Price v={sell} />
@@ -174,9 +173,14 @@ export function TowerPanel(p: TowerPanelProps) {
       {/* The "More below" chip floats over the body's end (absolute), so showing it never changes the layout. */}
       <div class="ag-pn-bodywrap">
       <div class="ag-pn-body" ref={bodyRef} onScroll={check}>
-        <div class="ag-pn-stats">
-          <span class="ag-tab">{t.stats}</span>
-          {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
+        {/* Sell sits beside the stats: always in view without scrolling (never half-cut at the fold), and a
+            header's height away from the board edge where a thumb rests. */}
+        <div class="ag-pn-top">
+          <div class="ag-pn-stats">
+            <span class="ag-tab">{t.stats}</span>
+            {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
+          </div>
+          <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
         </div>
         {p.details}
 
@@ -198,7 +202,6 @@ export function TowerPanel(p: TowerPanelProps) {
           ))}
         </div>
 
-        <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
       </div>
       {more && <span class="ag-pn-more" aria-hidden="true">More below ↓</span>}
       </div>

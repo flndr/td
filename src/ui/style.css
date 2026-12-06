@@ -854,3 +854,13 @@ button:disabled { cursor: default; }
 .hud-stat.lives { position: relative; }
 .life-loss { position: absolute; left: 100%; top: -2px; margin-left: 2px; font-size: 13px; font-weight: 700; color: var(--life); pointer-events: none; animation: lossIn2 2600ms ease-out both; }
 @keyframes lossIn2 { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Gate strength in the HUD: icon, label, number, bar; the colour follows how much is left. */
+.hud-stat.gate { gap: 5px; }
+.gate-col { display: flex; flex-direction: column; line-height: 1; gap: 2px; }
+.gate-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); }
+.gate-bar { display: block; width: 44px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.gate-fill { display: block; height: 100%; transform-origin: 0 50%; transition: transform 200ms ease, background-color 200ms; }
+.hud-stat.gate.ok { color: #9be27a; } .hud-stat.gate.ok .gate-fill { background: #7fd16b; }
+.hud-stat.gate.low { color: var(--gold); } .hud-stat.gate.low .gate-fill { background: var(--gold); }
+.hud-stat.gate.crit { color: var(--life); } .hud-stat.gate.crit .gate-fill { background: var(--life); }

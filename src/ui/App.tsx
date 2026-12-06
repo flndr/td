@@ -20,13 +20,13 @@ function BossBar() {
   );
 }
 
-/** At the gate (bottom of the board): the lives the last leak took, and who took them. */
+/** At the gate (bottom of the board): the gate strength the last leak took, and who took it. */
 function GateLoss() {
   const l = lifeLoss.value;
   if (!l) return null;
   return (
     <div class="gate-loss" key={l.key} role="status">
-      <b>-{fmt(l.n)}</b>{l.who ? <span> {l.who} got through</span> : <span> {l.n === 1 ? 'life' : 'lives'}</span>}
+      {l.who ? <><span>{l.who} got through: </span><b>-{fmt(l.n)}</b></> : <><span>Gate </span><b>-{fmt(l.n)}</b></>}
     </div>
   );
 }

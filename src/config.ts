@@ -184,37 +184,44 @@ function enemy(id: EnemyId, s: EnemySpec): EnemyDef {
 }
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
   mite:      enemy('mite',      { name: 'Mite',      hp: 10,  speed: 1.0,  r: 0.13,  gold: 1,   xp: 1,   color: '#FF7A1A', w: 1 }),
-  runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 1.9,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.4 }),
+  runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 3.0,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.4 }),
   swarmling: enemy('swarmling', { name: 'Swarmling', hp: 3.2, speed: 1.25, r: 0.085, gold: 0.4, xp: 0.4, color: '#FF9A5C', w: 0.36 }),
   brute:     enemy('brute',     { name: 'Brute',     hp: 60,  speed: 0.6,  r: 0.24,  gold: 6,   xp: 5,   color: '#FF4D4D', w: 4.5, armor: 3, lives: 3 }),
   shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8, lives: 2 }),
   splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4, lives: 2 }),
   healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05, lives: 2 }),
-  boss:      enemy('boss',      { name: 'Titan',     hp: 450, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 15, boss: true }),
+  boss:      enemy('boss',      { name: 'Titan',     hp: 900, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 15, boss: true }),
 };
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
 // Gentle for the first waves, then steeper: the late game is where runs end.
 // Toughness step: x TOUGH_STEP per world age of the wave (BUILD.md ruling 8), so it is exact in the preview.
 export function hpScale(w: number): number {
-  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w)) * earlyHp(w);
+  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w))
+    * Math.pow(AGE_GROWTH, w - 1) * earlyHp(w);
 }
 /** Early waves are a fight (third pass, the first real player: "regular enemies way too weak, bosses too
- *  strong"): regular health x up to EARLY_HP.mul and bosses x up to EARLY_HP.boss, rising from x1 at wave 1 to the
- *  full factor at wave EARLY_HP.peak and falling back to x1 at wave EARLY_HP.until, so the first waves and the late
- *  game are unchanged. hpScale carries the regular factor; bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { mul: 1, boss: 1.6, peak: 30, until: 90 };
-function fade(m: number, w: number): number {
+ *  strong"): regular health x EARLY_HP.mul and bosses x EARLY_HP.boss from wave 1 to wave EARLY_HP.peak, then
+ *  falling linearly to x1 at wave EARLY_HP.until, so the late game is unchanged. Kill gold x EARLY_HP.gold on the
+ *  same curve, so a player who spends everything keeps up while one who stands still falls behind. hpScale carries the regular factor;
+ *  bossHpMul() turns it into the boss factor. TUNE. */
+export const EARLY_HP = { start: 5, mul: 12, boss: 1.6, gold: 1.8, peak: 60, until: 100 };
+/** The factor m at wave w: from `start` (regular health) or m (boss, gold) at wave 1 up to m at the peak, then
+ *  falling linearly to x1 at `until`. */
+function fade(m: number, w: number, start = m): number {
   const { peak, until } = EARLY_HP;
-  if (w <= 1 || w >= until) return 1;
-  const k = w < peak ? (w - 1) / (peak - 1) : (until - w) / (until - peak);
-  return 1 + (m - 1) * k;
+  if (w >= until) return 1;
+  if (w <= peak) return start + (m - start) * (Math.max(1, w) - 1) / (peak - 1);
+  return 1 + (m - 1) * (until - w) / (until - peak);
 }
-export function earlyHp(w: number): number { return fade(EARLY_HP.mul, w); }
+export function earlyHp(w: number): number { return fade(EARLY_HP.mul, w, EARLY_HP.start); }
 export function bossHpMul(w: number): number { return fade(EARLY_HP.boss, w) / earlyHp(w); }
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;
-export function goldScale(w: number): number { return 1.55 * Math.pow(1.045, w - 1); }
+/** Third pass: part of the old step between world ages moved into the waves of an age, so the world age is felt
+ *  as a step but not as a cliff: AGE_GROWTH^30 x TOUGH_STEP equals the old step of 2.4 per age. */
+export const AGE_GROWTH = Math.pow(2.4 / TOUGH_STEP, 1 / 30);
+export function goldScale(w: number): number { return 1.55 * Math.pow(1.045, w - 1) * fade(EARLY_HP.gold, w); }
 export function xpScale(w: number): number { return 1 + 0.01 * (w - 1); }
 export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
 export function xpNeed(level: number): number { return Math.round(2 + 5 * level + 0.6 * level * level); }
@@ -228,7 +235,7 @@ export function mulberry32(a: number): () => number {
   };
 }
 
-export const MAX_PER_WAVE = 650;
+export const MAX_PER_WAVE = 900;
 /** Seconds over which a wave's enemies spawn: base + perWave x w, at most max. Shorter = denser crowds that fill
  *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
 export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };

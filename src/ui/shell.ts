@@ -394,7 +394,7 @@ export function startApp(impl: Impl): void {
       family: fam, age: t.age, stats: statLine(t), boost: boostLine(t),
       split: [t.paths[0], t.paths[1], t.paths[2]], pending: t.pendingPicks, advance, tracks,
       modes, mode: t.mode,
-      modeLocked: t.s.bigFirst ? 'Big first' : undefined,
+      modeLocked: t.s.bigFirst ? 'Boss first' : undefined,
       modeNote: modes.length ? undefined
         : t.type === 'snare' ? 'Hits everything in range' : t.type === 'rally' ? 'Boosts towers in range' : t.type === 'treasury' ? 'Pays out on a timer' : undefined,
       sell: Math.floor(game.sellValue(t)),
@@ -572,16 +572,28 @@ export function startApp(impl: Impl): void {
     checkOver();
   }
 
-  // A tower one upgrade from its age step: fetch its next form's art now, so the Advance morphs into the
-  // real sprite instead of the nearest stand-in. towerIcon() is the only request the renderer offers the
-  // shell; it loads the form's atlas at icon priority (the icon itself is never shown).
+  // A tower one upgrade from its age step (or with an Advance sheet open): keep its next form's art loaded, so
+  // the Advance morphs into the real sprite instead of the nearest stand-in. The renderer's prefetchTower keeps
+  // an atlas wanted while it is asked about once a second; without it (older renderer, fake) towerIcon()
+  // starts the fetch once per form.
+  let lastWarm = 0;
   function warmForms(): void {
+    const now = performance.now();
+    if (now - lastWarm < 1000) return;
+    lastWarm = now;
+    const sh = S.sheet.value;
+    const sheetT = sh && sh.kind === 'pick' && sh.offer.reason === 'advance' ? towerById(sh.towerId) : null;
+    const seen = new Set<string>();
     for (const t of game.towers) {
-      if (t.age >= 5 || t.ageUps < UPGRADES_PER_AGE - 1) continue;
-      const k = t.type + (t.age + 1);
+      if (t.age >= 5 || (t.ageUps < UPGRADES_PER_AGE - 1 && t !== sheetT)) continue;
+      const to = (t.age + 1) as AgeIx;
+      const k = t.type + to;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (renderer.prefetchTower) { try { renderer.prefetchTower(t.type, to); } catch { /* optional */ } continue; }
       if (warmed.has(k)) continue;
       warmed.add(k);
-      try { renderer.towerIcon(t.type, 16, t.age + 1); } catch { /* icons are optional */ }
+      try { renderer.towerIcon(t.type, 16, to); } catch { /* icons are optional */ }
     }
   }
 
@@ -675,7 +687,10 @@ export function startApp(impl: Impl): void {
 
   function openPickSheet(t: Tower, reason: PickOffer['reason'], preselect: PlanSlot | null): void {
     const forAdvance = reason === 'advance';
-    const cards = game.pickOffer(t, forAdvance);
+    // A change: exact cards from changeOffer when the simulation has it (the last pick undone), else pickOffer.
+    const exact = reason === 'change' && game.changeOffer ? game.changeOffer(t) : null;
+    const exactChange = !!exact && exact.length === 3;
+    const cards: PickCard[] = exactChange ? exact! : game.pickOffer(t, forAdvance);
     const split: [number, number, number] = [t.paths[0], t.paths[1], t.paths[2]];
     let pickIndex = sum3(t.paths);
     let current: PathSlot | null = null;
@@ -698,7 +713,7 @@ export function startApp(impl: Impl): void {
     };
     // pickOffer cannot yet show the cards "as if the last pick were undone" (needed call: see the report);
     // its numbers still count the current pick, so the sheet says so instead of implying an exact swap.
-    if (current) {
+    if (current && !exactChange) {
       const cur = tierAt(t.type, slotIx(current), t.paths[slotIx(current)]);
       offer.numbersNote = `The numbers below still include ${cur ? TIERS[cur as TierId].name : 'your last pick'}, which this change removes: a guide, not the exact result.`;
     }

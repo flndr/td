@@ -85,6 +85,7 @@ export interface SimEnemy extends Enemy {
   run: SimWaveRun;
   shieldAt: number;            // game time of the last hit (shield regen starts 3 s later)
   healT: number; healN: number; // Mender heal timer / counter
+  healedAt?: number;           // game time of the last heal received (one Mender heal per 0.5 s, third pass)
   poisonSrc: SimTower | null;  // tower credited with poison damage
   burnSrc: SimTower | null;    // tower credited with burn damage
   lastSrc: SimTower | null;    // last tower that hit it

@@ -1,11 +1,11 @@
-// Top two rows: HUD (wave, lives, gold, speed, pause) and the wave row (level, preview, send).
+// Top two rows: HUD (wave, gate strength, gold, speed, pause) and the wave row (level, preview, send).
 import { computed, useSignalEffect } from '@preact/signals';
 import { useRef } from 'preact/hooks';
 import { CanvasIcon } from './CanvasIcon';
 import { enemyName, fmt } from './data';
-import { GoldIcon, HeartIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
+import { GateIcon, GoldIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
 import {
-  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, perksWaiting, picksWaiting,
+  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, maxLives, perksWaiting, picksWaiting,
   preview, speed, started, techLevel, wave, wavesToAdvance, worldAge, xpFrac,
 } from './store';
 import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
@@ -13,6 +13,10 @@ import { AGES, WORLD_AGE_WAVES } from '../data/ages';
 
 const goldText = computed(() => fmt(gold.value));
 const livesText = computed(() => fmt(Math.max(0, lives.value)));
+// Gate strength: a number with a small bar (current of maximum) that turns gold, then red, as it runs low.
+const gateFrac = computed(() => (maxLives.value > 0 ? Math.max(0, Math.min(1, lives.value / maxLives.value)) : 1));
+const gateStyle = computed(() => `transform: scaleX(${gateFrac.value})`);
+const gateTone = computed(() => (gateFrac.value > 0.6 ? 'ok' : gateFrac.value > 0.3 ? 'low' : 'crit'));
 const waveText = computed(() => fmt(Math.max(1, wave.value)));
 const speedText = computed(() => `${speed.value}x`);
 const speedLabel = computed(() => `Game speed ${speed.value} times. Tap to change.`);
@@ -53,9 +57,13 @@ export function Hud() {
         <span class="lbl">WAVE</span>
         <span class="big">{waveText}</span>
       </div>
-      <div class="hud-stat lives">
-        <HeartIcon size={14} />
-        <span ref={lifeRef} class="num" aria-label="Lives">{livesText}</span>
+      <div class={'hud-stat lives gate ' + gateTone.value} aria-label={`Gate strength ${livesText.value} of ${fmt(maxLives.value)}`}>
+        <GateIcon size={15} />
+        <span class="gate-col">
+          <span class="gate-lbl">GATE</span>
+          <span ref={lifeRef} class="num">{livesText}</span>
+          <span class="gate-bar"><span class="gate-fill" style={gateStyle} /></span>
+        </span>
         {lifeLoss.value && <span class="life-loss" key={lifeLoss.value.key} aria-hidden="true">-{fmt(lifeLoss.value.n)}</span>}
       </div>
       <div class="hud-stat gold">

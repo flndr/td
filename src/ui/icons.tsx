@@ -12,6 +12,13 @@ export const GoldIcon = ({ size = 12, color = 'var(--gold)' }: P) =>
 export const HeartIcon = ({ size = 12, color = 'var(--life)' }: P) =>
   svg(size, '0 0 12 12', <path d="M6 10.5L1.5 6A2.6 2.6 0 0 1 6 3A2.6 2.6 0 0 1 10.5 6Z" fill="none" stroke={color} stroke-width="2" stroke-linejoin="round" />);
 
+/** The gate (gate strength in the HUD): a small fortified arch. */
+export const GateIcon = ({ size = 12, color = 'currentColor' }: P) =>
+  svg(size, '0 0 12 12', [
+    <path key="a" d="M1.5 11V3.5H3V2H5V3.5H7V2H9V3.5H10.5V11" fill="none" stroke={color} stroke-width="1.5" stroke-linejoin="round" />,
+    <path key="b" d="M4.5 11V8A1.5 1.5 0 0 1 7.5 8V11" fill="none" stroke={color} stroke-width="1.5" />,
+  ]);
+
 export const ShardIcon = ({ size = 12, color = 'var(--shard)' }: P) =>
   svg(size, '0 0 12 12', [
     <path key="a" d="M6 0.8L10 4.5L6 11.2L2 4.5Z" fill="none" stroke={color} stroke-width="1.6" stroke-linejoin="round" />,

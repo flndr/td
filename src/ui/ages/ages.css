@@ -875,3 +875,12 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .shell .dock .ag-tile-b .ag-tile-name { line-height: 15px; flex: none; }
 .shell .dock .ag-tile-b .ag-price { line-height: 15px; flex: none; }
 .shell .dock .ag-tile-un { line-height: 13px; }
+/* Stats with Sell beside them (top of the panel body). */
+.ag-pn-top { flex: none; display: flex; align-items: flex-start; gap: 8px; }
+.ag-pn-top > .ag-pn-stats { flex: 1; min-width: 0; }
+.shell .ag-pn-top .ag-sell-row { flex: none; min-height: 0; }
+@media (max-width: 359px) {
+  .shell .hud-stat.gate > svg { display: none; }
+  .shell .gate-lbl { letter-spacing: 0.04em; }
+  .shell .gate-bar { width: 36px; }
+}

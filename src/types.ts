@@ -522,5 +522,8 @@ export interface RendererApi {
   resize(cssW: number, cssH: number, dpr: number): void; // field size in CSS px, always COLS:ROWS
   draw(nowMs: number): void;
   towerIcon(type: TowerId, cssSize: number, tier?: number): HTMLCanvasElement; // for build buttons
+  /** Added by the UI (implemented by SpriteRenderer): keep the atlas of `type` in age `age` loaded while this is
+   *  called about once a second (the shell asks for a tower's next form ahead of its Advance). */
+  prefetchTower?(type: TowerId, age: AgeIx): void;
   enemyIcon(type: EnemyId, cssSize: number): HTMLCanvasElement;                // for the wave preview
 }

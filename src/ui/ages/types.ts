@@ -149,7 +149,7 @@ export interface TowerView {
   /** Modes offered (First/Strong/Last, plus Thickest where it applies). Empty: no targeting. */
   modes: TargetMode[];
   mode: TargetMode;
-  /** Heartseeker: targeting fixed, show this label ("Big first") on a disabled control. */
+  /** Heartseeker: targeting fixed, show this label ("Boss first") on a disabled control. */
   modeLocked?: string;
   /** Shown instead of the targeting control when `modes` is empty ("Boosts towers in range"). */
   modeNote?: string;

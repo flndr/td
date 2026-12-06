@@ -23,12 +23,14 @@ export function ageDmgStep(family: TowerId): number { return AGE_STEP_DMG[family
  * then x Fire Sale (mods.cost) x Patron. TUNE (balance pass in scripts/sim.ts).
  */
 export const ADVANCE_BASE: Record<TowerId, number> = {
-  shooter: 200, bombard: 300, snare: 240, treasury: 420, marksman: 300, rally: 320, plague: 300, storm: 320,
+  shooter: 400, bombard: 600, snare: 480, treasury: 840, marksman: 600, rally: 640, plague: 600, storm: 640,
 };
 export const ADVANCE_GROWTH = 5;
 /** An age step that would put a tower more than one age ahead of the world costs this much more per age beyond
  *  one (third pass, the first real player advanced so fast that regular waves were no fight). TUNE. */
 export const AHEAD_PRICE = 4;
+/** "Ahead" is measured against the world age of this many waves from now. TUNE. */
+export const AHEAD_LEAD = 10;
 /**
  * Power bands by age (lead's ruling after the second pass): a form's strength depends on its age, not on how many
  * steps its family has had. A family that starts in a later age is built with the track levels of the ages it
@@ -38,7 +40,7 @@ export const AHEAD_PRICE = 4;
  */
 export const SKIPPED_LEVELS: readonly [number, number, number] = [3, 1, 1];
 /** Toughness step: enemy health and armour x TOUGH_STEP per world age of their wave, on top of hpScale. TUNE. */
-export const TOUGH_STEP = 2.4;
+export const TOUGH_STEP = 1.5;
 /** Age boss (BUILD.md ruling 8): a 'boss' with x hp, x gold and x lives of a champion. TUNE. */
 export const AGE_BOSS = { hp: 2, gold: 3, lives: 2 };
 /** Seconds between the end of an age-boss wave and the first wave of the new world age (board sweep). */

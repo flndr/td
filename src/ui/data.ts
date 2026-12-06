@@ -1,5 +1,5 @@
 // Typed views of the static config for the UI.
-import { ENEMIES, META, applyMeta, baseMods, heirloomMul, RARITY, TIER_NAMES, TOWERS, TOWER_ORDER, metaCost as cfgMetaCost, shardsFor as cfgShardsFor } from '../config';
+import { ENEMIES, LIVES_PER_META, META, applyMeta, baseMods, heirloomMul, RARITY, TIER_NAMES, TOWERS, TOWER_ORDER, metaCost as cfgMetaCost, shardsFor as cfgShardsFor } from '../config';
 import type { EnemyId, MetaDef, MetaId, MetaLevels, TowerDef, TowerId } from '../types';
 
 type TowerInfo = Pick<TowerDef, 'name' | 'role' | 'color' | 'cost' | 'blurb' | 'tracks'>;
@@ -23,7 +23,7 @@ export const shardsFor = (w: number): number => (cfgShardsFor as (n: number) => 
 
 // What a permanent upgrade does at a level, computed with the game's own functions (levels compound).
 // Head Start and Hull Plating have no exported function in config.ts: they add START_GOLD-side +60 gold and
-// +2 lives per level (game.ts constructor), mirrored here.
+// LIVES_PER_META gate strength per level (game.ts constructor), mirrored here.
 export function metaEffect(id: MetaId, lv: number): string {
   const base = baseMods();
   const m = applyMeta(baseMods(), { [id]: lv } as MetaLevels);
@@ -35,7 +35,7 @@ export function metaEffect(id: MetaId, lv: number): string {
     case 'crit': return `+${Math.round((m.crit - base.crit) * 100)}% crit chance`;
     case 'heirloom': return `age steps ${Math.round((1 - heirloomMul({ heirloom: lv })) * 100)}% cheaper`;
     case 'start': return `+${60 * lv} starting gold`;
-    case 'lives': return `+${2 * lv} lives`;
+    case 'lives': return `+${LIVES_PER_META * lv} gate strength`;
   }
 }
 

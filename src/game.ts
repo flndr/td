@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, earlyHp, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -30,7 +30,7 @@ import { sharedChillHit } from './abilities/snare';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
-  ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
+  ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, ageDmgStep, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
@@ -65,6 +65,7 @@ for (const [c, r] of SCENERY_TILES) SCENERY[r * COLS + c] = 1;
 const TESLA_JUMP = 1.6;
 const BOOM_R = 0.9;
 const HEAL_R = 1.3;
+const HEAL_GAP = 0.49;      // one Mender heal per enemy per this many seconds (heals do not stack)
 const SHIELD_DELAY = 3;
 const SHIELD_REGEN = 0.25;   // fraction of max shield per second once regenerating
 const ARMOR_FLOOR = 0.3;     // a hit always does at least 30% of its damage
@@ -437,7 +438,8 @@ export class Game implements GameApi {
     const toAge = (t.age + 1) as AgeIx;
     const ready = t.ageUps >= UPGRADES_PER_AGE;
     // one age ahead of the world is the normal strong state; each age beyond that costs AHEAD_PRICE times more
-    const ahead = Math.max(0, toAge - this.worldAge - 1);
+    // (counted against the world of AHEAD_LEAD waves from now, so towers can step up before the world does)
+    const ahead = Math.max(0, toAge - Math.max(this.worldAge, worldAgeOfWave(this.wave + AHEAD_LEAD)) - 1);
     const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * Math.pow(AHEAD_PRICE, ahead) * this.mods.cost * heirloomMul(this.meta));
     const cost = Math.round(fullCost * ((t as TowerX).patron ?? 1));
     return { ready, toAge, toForm: formId(t.type, toAge), cost: ready ? cost : 0, fullCost: ready ? fullCost : 0, afford: ready && this.gold >= cost };
@@ -1189,7 +1191,7 @@ export class Game implements GameApi {
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
-      armor: def.armor * hpScale(w) * run.def.hpMul * (def.boss ? bossHpMul(w) : 1),
+      armor: def.armor * (hpScale(w) / earlyHp(w)) * run.def.hpMul, // the early health factor is health only
       speed: def.speed * speedScale(w), slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
       flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
@@ -1421,6 +1423,9 @@ export class Game implements GameApi {
       for (let k = 0; k < n; k++) {
         const o = this.qb[k];
         if (o === e || o.hp >= o.maxHp) continue;
+        // Menders do not stack: an enemy takes one heal per HEAL_GAP however many Menders stand around it
+        if (o.healedAt !== undefined && this.time - o.healedAt < HEAL_GAP) continue;
+        o.healedAt = this.time;
         o.hp = Math.min(o.maxHp, o.hp + o.maxHp * e.def.heal * 0.5);
         healed = true;
       }

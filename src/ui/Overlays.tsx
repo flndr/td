@@ -165,7 +165,7 @@ export function GameOver() {
     <div class="ov ov-over" role="dialog" aria-label="Game over">
       <div class="menu">
         <SkullIcon size={34} />
-        <h2 class="menu-h over-h">GATE BREACHED</h2>
+        <h2 class="menu-h over-h">THE GATE HAS FALLEN</h2>
         <div class="over-wave">
           <span class="lbl">WAVE REACHED</span>
           <span class="ow-n">{fmt(o.wave)}</span>

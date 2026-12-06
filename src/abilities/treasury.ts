@@ -18,6 +18,8 @@
 //
 // Persistent state for the panel lives in t.ab (slots below) and is read through treasuryView()/payoutSplit().
 import { fmtNum } from './cards';
+import { procSound } from '../audio-map';
+import type { SoundName } from '../audio';
 import { defineFamily, num, tier } from './define';
 import { BIG_R, GILD_CAP, gild, slow } from './statuses';
 import { F_NOHOOK, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
@@ -196,7 +198,7 @@ const tgtV = new Float64Array(16);       // their sort keys
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
 
 /** One sound per tower per 60 ms: ctx.towerSound does the gating. */
-function sfx(t: SimTower, name: 'ability' | 'ability_big' | 'bonus', ctx: AbilityCtx): void { ctx.towerSound(t, name); }
+function sfx(t: SimTower, name: SoundName, ctx: AbilityCtx): void { ctx.towerSound(t, name); }
 
 // ---------------------------------------------------------------------------------------------------------
 // Kill gold
@@ -412,7 +414,7 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   t.ab[AB_LAST_DMG] = total;
   t.ab[AB_SUM_DMG] += total;
   t.recoil = 1;
-  sfx(t, 'ability', ctx);
+  sfx(t, procSound(false), ctx); // in-combat proc (ability / ability_big are for taking a pick)
   return true;
 }
 
@@ -452,7 +454,7 @@ function addWonder(t: SimTower, v: number, ctx: AbilityCtx): void {
     a[AB_WONDER_COST] = 0;
     ctx.queueEpic('wonder');
     ctx.fx.ability('treasury.patron.5', t.x, t.y, t.x, t.y, a[AB_WONDERS], t); // r = Wonders finished so far
-    sfx(t, 'ability_big', ctx);
+    sfx(t, procSound(true), ctx);
     wonderPrice(t, ctx);
   }
   wonderMeter(t);

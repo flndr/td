@@ -146,7 +146,7 @@ function buildBest(g: GameApi, type: TowerId, rebuild = true): boolean {
     }).sort((a, b) => b.score - a.score);
   } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
   const s = list[0];
-  if (rebuild && (EARLY[type] > 0 || FAMILIES[type].firstAge > 0) && type !== 'rally' && sellForTile(g, type, s)) return true;
+  if (rebuild && EARLY[type] > 0 && sellForTile(g, type, s)) return true;
   if (!s) return false;
   return place(g, type, s.c, s.r);
 }

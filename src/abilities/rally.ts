@@ -31,6 +31,7 @@
 // Combined Arms (rally.signal.4) needs the simulation core: see borrowPreHit / borrowHit at the bottom.
 import { SPLASH_SOFTCAP } from '../config';
 import type { SoundName } from '../audio';
+import { procSound } from '../audio-map';
 import type { TowerId } from '../types';
 import { FAMILY_IDS } from '../data/ages';
 import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../data/marks';
@@ -233,7 +234,7 @@ function pickChampion(R: SimTower, ctx: AbilityCtx): void {
   R.ab[AB_CHAMP] = id;
   if (best) { // crowned: tether + fanfare
     ctx.fx.ability('rally.banner.1', R.x, R.y, best.x, best.y, 0, R);
-    sfx(R, 'ability', ctx);
+    sfx(R, procSound(false), ctx);
   }
 }
 
@@ -394,7 +395,7 @@ function holdTheLine(R: SimTower, rs: RS, ctx: AbilityCtx): void {
   R.ab[AB_HTL] = boss ? 1 : 0;
   if (boss && !was) {
     ctx.fx.ability('rally.banner.4', R.x, R.y, boss.x, boss.y, R.s.range + N.htlReach, R);
-    sfx(R, 'ability_big', ctx);
+    sfx(R, procSound(true), ctx);
     R.ab[AB_SPOT] = N.spotEvery; // mark the boss now
   }
 }
@@ -447,7 +448,7 @@ function onBeat(fs: FS, L: SimTower, rs: RS, ctx: AbilityCtx): void {
     const n = list.length, per = N.gvSpread / N.gvShots;
     for (let k = 0; k < n; k++) for (let j = 0; j < N.gvShots; j++) enqueue(fs, list[k], now + (j + k / n) * per);
     for (const M of rs.net) if (has(M, A, 5)) ctx.fx.ability('rally.drums.5', M.x, M.y, M.x, M.y, M.s.range, M);
-    sfx(L, 'ability_big', ctx);
+    sfx(L, procSound(true), ctx);
   } else {
     sfx(L, BEAT_SFX[L.age] ?? 'rally_bronze', ctx);
   }
@@ -520,7 +521,7 @@ function spotter(fs: FS, R: SimTower, rs: RS, dt: number, ctx: AbilityCtx): void
   rs.mark = pick;
   rs.markUntil = time + N.spotDur;
   ctx.fx.ability('rally.banner.3', R.x, R.y, pick.x, pick.y, 0, R);
-  sfx(R, 'ability', ctx);
+  sfx(R, procSound(false), ctx);
 }
 
 function unmark(fs: FS, rs: RS, time: number): void {
@@ -660,7 +661,7 @@ export function makeChampion(R: SimTower, towerId: number, ctx: AbilityCtx): boo
   if (R.ab[AB_CHAMP] !== X.id) {
     R.ab[AB_CHAMP] = X.id;
     ctx.fx.ability('rally.banner.1', R.x, R.y, X.x, X.y, 0, R);
-    sfx(R, 'ability', ctx);
+    sfx(R, procSound(false), ctx);
   }
   R.ab[AB_CHAMP_LOCK] = 1;
   R.ab[AB_CHAMP_REPICK] = 0;

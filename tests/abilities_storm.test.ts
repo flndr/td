@@ -8,6 +8,7 @@ import { FAMILY_MODULES } from '../src/abilities/registry';
 import { stormChargeArc, shotCap, overload } from '../src/abilities/storm';
 import { num } from '../src/abilities/define';
 import { fmtNum } from '../src/abilities/cards';
+import { procSound } from '../src/audio-map';
 import { F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
 import { TM_CHARGING, EF_FAMILY } from '../src/data/marks';
@@ -237,6 +238,9 @@ describe('storm: Thunder path', () => {
     for (const e of hit) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg);
     expect(h.fx.count('shake')).toBe(1);
     expect(h.fx.count('ability_storm.thunder.1')).toBe(1);
+    // a combat proc sound, never the pick fanfare
+    expect(h.sounds).toContain(procSound(true));
+    expect(h.sounds.some((n) => n === 'ability' || n === 'ability_big')).toBe(false);
   });
 
   test('thunder.2 Rebound: a lone target takes 1 + chain strikes; the stack grows per shot to its cap, resets', () => {
@@ -301,6 +305,8 @@ describe('storm: Thunder path', () => {
     expect(boss.hp).toBe(boss.maxHp);
     h.step(EVERY + SKY_WARN); // next marker one period after the strike, its strike SKY_WARN later
     expect(boss.hp).toBeLessThan(boss.maxHp); // alternates to the boss
+    expect(h.sounds).toContain(procSound(true));
+    expect(h.sounds.some((n) => n === 'ability' || n === 'ability_big')).toBe(false);
     expect(t.meter).toBeGreaterThanOrEqual(0);
   });
 });

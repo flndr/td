@@ -31,7 +31,7 @@
 }
 .hero-frames button::after { content: ''; position: absolute; inset: -5px -4px; } /* 44 px touch area */
 .hero-frames button[aria-pressed='true'] { color: var(--s-cream); border-color: var(--s-brass); background: rgba(40, 34, 18, 0.85); }
-.hero-cap { width: 100%; min-height: 3.4em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; text-align: center; justify-content: center; }
+.hero-cap { position: relative; z-index: 1; width: 100%; min-height: 3.4em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; text-align: center; justify-content: center; }
 .hero-cap b { font-size: 15px; color: var(--s-cream); line-height: 1.2; }
 .hero-cap .pn { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-muted2); }
 .hero-cl { flex: 1 0 100%; font-size: 13px; line-height: 1.35; color: var(--s-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }

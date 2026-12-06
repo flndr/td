@@ -40,9 +40,13 @@ if (import.meta.env.VITE_SITE) {
   const track = (): void => {
     const nav = document.getElementById('site-nav');
     if (!nav) { setTimeout(track, 100); return; }
-    const set = () => document.documentElement.style.setProperty('--lab-navh', nav.getBoundingClientRect().height + 'px');
+    // --lab-navh: where the bar ends now (it scrolls away with the page: then 0), so the machine screen and the
+    // sheets start right under it and never leave a strip of the page above them
+    const set = () => document.documentElement.style.setProperty('--lab-navh', Math.max(0, Math.round(nav.getBoundingClientRect().bottom)) + 'px');
     set();
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(nav);
+    window.addEventListener('scroll', set, { passive: true });
+    window.addEventListener('resize', set);
   };
   track();
 }

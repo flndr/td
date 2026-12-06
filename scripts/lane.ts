@@ -32,10 +32,11 @@ export const MAIN_AT: [number, number] = [4, 5];
 export const SUPPORT_AT: [number, number][] = [[4, 7], [5, 5], [3, 5], [5, 7], [3, 7], [6, 5], [2, 5]];
 /** Lane shapes: the lab's straight lane, and a U (two runs on rows 4 and 6, turning at column 8, the towers on
  *  row 5 between them) where a beam or a long range crosses the lane twice, as at the real map's bends. */
-export interface Shape { name: string; waypoints: readonly (readonly [number, number])[]; main: [number, number]; support: [number, number][] }
+export interface Shape { name: string; waypoints: readonly (readonly [number, number])[]; main: [number, number]; support: [number, number][]; rally: [number, number][] }
 export const SHAPES: Record<string, Shape> = {
-  straight: { name: 'straight', waypoints: LANE_WAYPOINTS, main: MAIN_AT, support: SUPPORT_AT },
-  u: { name: 'u', waypoints: [[-1, 4], [8, 4], [8, 6], [-1, 6]], main: [4, 5], support: [[5, 5], [3, 5], [6, 5], [2, 5], [4, 3], [4, 7], [5, 3]] },
+  // a Rally's base reach is 1.8 tiles: on the straight lane it stands behind the main tower, touching it and its neighbours
+  straight: { name: 'straight', waypoints: LANE_WAYPOINTS, main: MAIN_AT, support: SUPPORT_AT, rally: [[4, 4], [5, 4], [3, 4], [6, 4]] },
+  u: { name: 'u', waypoints: [[-1, 4], [8, 4], [8, 6], [-1, 6]], main: [4, 5], support: [[5, 5], [3, 5], [6, 5], [2, 5], [4, 3], [4, 7], [5, 3]], rally: [[4, 3], [4, 7], [5, 3], [3, 3]] },
 };
 let SHAPE: Shape = SHAPES.straight;
 /** Sets the lane shape for every following run ('straight' or 'u'). */
@@ -188,8 +189,9 @@ export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: numbe
   // build each tower priced in its own world age (no "ahead" premium); then move to the stream's wave and world
   const built: Tower[] = [];
   let err = '';
+  let si = 0, ri = 0;
   towers.forEach((s, i) => {
-    const at = s.at ?? (i === 0 ? SHAPE.main : SHAPE.support[(i - 1) % SHAPE.support.length]);
+    const at = s.at ?? (i === 0 ? SHAPE.main : s.family === 'rally' ? SHAPE.rally[ri++ % SHAPE.rally.length] : SHAPE.support[si++ % SHAPE.support.length]);
     const cfg = toConfig(s, at);
     x.wave = 30 * cfg.age + 1; x.worldAge = cfg.age;
     const r = buildTower(g, cfg);
@@ -304,7 +306,8 @@ real waves; every configuration meets exactly the same enemies (fixed spawn sche
 
   bun run scripts/lane.ts run --lane <towers> [--lane <towers> ...] [--wave W] [--waves N] [--world A] [options]
       One row per --lane. <towers> = tower specs joined by '+'; the first is the main tower at (4,5) above the
-      lane, the others stand at (4,7) (5,5) (3,5) (5,7) ... unless at= is given.
+      lane, the others stand at (4,7) (5,5) (3,5) (5,7) ... (a Rally at (4,4) (5,4) ..., behind the main tower,
+      where its base reach touches it) unless at= is given.
       Tower spec: family[,age=A][,build=none|A|B|C|plan|a-b-c][,buy=d.r.t][,at=c:r][,mode=first|strong|last]
         build: ability tiers per path; A/B/C = all picks earned at that age on one path; plan = the bots' plan.
         buy:   track levels bought (default the standard 3/1/1 per age, five upgrades per age).

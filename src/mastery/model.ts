@@ -16,8 +16,9 @@
 import { FAMILY_ABILITIES, TIERS, type PathId, type TierId } from '../data/abilities';
 import {
   spineId, synergyId, tierNodeId,
-  type Grade, type MasteryId, type MasteryRules, type NodeId, type PresetBuild, type SynergyDef,
+  type Grade, type ItemDef, type ItemId, type ItemRules, type MasteryId, type MasteryRules, type NodeId, type PresetBuild, type SynergyDef,
 } from './contract';
+import { ITEMS, ITEM_RULES } from './data/items';
 import { MASTERY_RULES } from './data/rules';
 import { SYNERGIES } from './data/synergies';
 
@@ -182,8 +183,19 @@ export const TREE: Tree = buildTree();
 // ---------- a machine's build ----------
 
 /** What one machine has. `level` counts every level bought, overdrive levels included (rule 6);
- *  `nodes` are in the order they were bought. */
-export interface MachineBuild { level: number; worldAge: number; nodes: readonly NodeId[] }
+ *  `nodes` are in the order they were bought. `items` (optional: the tree's rules never read it) are its item
+ *  slots in order, null for an empty one; buy, refund and fit carry it along untouched. */
+export interface MachineBuild { level: number; worldAge: number; nodes: readonly NodeId[]; items?: readonly (ItemId | null)[] }
+/** The same machine with other nodes. */
+const withNodes = (b: MachineBuild, nodes: readonly NodeId[], worldAge = b.worldAge): MachineBuild =>
+  (b.items ? { level: b.level, worldAge, nodes, items: b.items } : { level: b.level, worldAge, nodes });
+
+/** Item slots a machine of this level has (ItemRules.slotsAtLevel: one slot per level threshold reached). */
+export function itemSlots(level: number, rules: ItemRules = ITEM_RULES): number {
+  let n = 0;
+  for (const l of rules.slotsAtLevel) if (level >= l) n++;
+  return n;
+}
 
 const clampAge = (worldAge: number, rules: MasteryRules): number =>
   Math.max(0, Math.min(rules.worldAges.length - 1, Math.floor(worldAge) || 0));
@@ -321,7 +333,7 @@ export function canBuy(b: MachineBuild, id: NodeId, tree: Tree = TREE): BuyCheck
 }
 /** The build after buying the node, or null when it cannot be bought. */
 export function buy(b: MachineBuild, id: NodeId, tree: Tree = TREE): MachineBuild | null {
-  return buyable(b, id, tree) ? { level: b.level, worldAge: b.worldAge, nodes: [...b.nodes, id] } : null;
+  return buyable(b, id, tree) ? withNodes(b, [...b.nodes, id]) : null;
 }
 
 // ---------- refunding (rule 5) ----------
@@ -338,7 +350,7 @@ export function canRefund(b: MachineBuild, id: NodeId, tree: Tree = TREE): Refun
 }
 /** The build after refunding the node (its points come back), or null when something owned depends on it. */
 export function refund(b: MachineBuild, id: NodeId, tree: Tree = TREE): MachineBuild | null {
-  return canRefund(b, id, tree).ok ? { level: b.level, worldAge: b.worldAge, nodes: b.nodes.filter((n) => n !== id) } : null;
+  return canRefund(b, id, tree).ok ? withNodes(b, b.nodes.filter((n) => n !== id)) : null;
 }
 
 // ---------- reaching a node ----------
@@ -423,7 +435,7 @@ export function validate(b: MachineBuild, tree: Tree = TREE): Validation {
 export function fit(b: MachineBuild, tree: Tree = TREE): { build: MachineBuild; dropped: readonly NodeId[] } {
   const kept: NodeId[] = [];
   const dropped: NodeId[] = [];
-  const cur: MachineBuild = { level: b.level, worldAge: clampAge(b.worldAge, tree.rules), nodes: kept };
+  const cur = withNodes(b, kept, clampAge(b.worldAge, tree.rules));
   for (const id of b.nodes) {
     if (buyable(cur, id, tree)) kept.push(id); else if (!kept.includes(id)) dropped.push(id);
   }
@@ -468,8 +480,10 @@ export function reasonText(r: Reason, tree: Tree = TREE): string {
 // each lane, each path and each lane pair goes. Lanes, paths and the world age are written as the shortest
 // prefix of their id that no other id shares, never as positions: reordering the data does not change a code.
 
+// Items (optional) follow as ~<item id> per slot in slot order, "-" for an empty slot before a filled one:
+// AOM1.24.m.sh4l2v3~dmg~-~crit. A code without them is a machine without items, so older codes keep loading.
 const CODE = 'AOM1';
-const CODE_RE = /AOM1\.\d{1,4}\.[a-z]+(?:\.[a-z]+(?:_[a-z]+)?\d(?:[a-z]+\d)*)*/i;
+const CODE_RE = /AOM1\.\d{1,4}\.[a-z]+(?:\.[a-z]+(?:_[a-z]+)?\d(?:[a-z]+\d)*)*(?:~[\w%-]*)*/i;
 
 function shortKeys(ids: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -518,21 +532,27 @@ export function encode(b: MachineBuild, tree: Tree = TREE): string {
   }
   for (const key of [...pairs.keys()].sort()) parts.push(key + pairs.get(key));
   const age = rules.worldAges[clampAge(b.worldAge, rules)];
-  return [CODE, String(Math.max(0, Math.floor(b.level) || 0)), ageKey[age.id], ...parts].join('.');
+  const slots = [...(b.items ?? [])];
+  while (slots.length && !slots[slots.length - 1]) slots.pop();
+  const items = slots.map((id) => '~' + (id ? encodeURIComponent(id) : '-')).join('');
+  return [CODE, String(Math.max(0, Math.floor(b.level) || 0)), ageKey[age.id], ...parts].join('.') + items;
 }
 
 export type Decoded =
   | { ok: true; build: MachineBuild; /** Nodes of the code that the current rules no longer allow. */ dropped: readonly NodeId[] }
   | { ok: false; error: string };
 
-/** Reads a code out of any text (the code alone, a link with it in the hash, a whole pasted message). */
-export function decode(text: string, tree: Tree = TREE): Decoded {
+/** Reads a code out of any text (the code alone, a link with it in the hash, a whole pasted message).
+ *  Items the code names come back in `build.items` (only those the catalogue knows, in as many slots as the
+ *  machine's level has); a code without items gives a build without `items`. */
+export function decode(text: string, tree: Tree = TREE, catalogue: readonly ItemDef[] = ITEMS, itemRules: ItemRules = ITEM_RULES): Decoded {
   const { rules } = tree;
   let src = text;
   try { src = decodeURIComponent(text); } catch { /* not an encoded address */ }
   const m = CODE_RE.exec(src);
   if (!m) return { ok: false, error: 'There is no machine code in this text. A code starts with AOM1.' };
-  const [, levelStr, ageStr, ...parts] = m[0].split('.');
+  const [nodePart, ...itemIds] = m[0].split('~');
+  const [, levelStr, ageStr, ...parts] = nodePart.split('.');
   const ageId = resolveKey(ageStr.toLowerCase(), rules.worldAges.map((a) => a.id));
   if (ageId === null) return { ok: false, error: `The code names a world age ("${ageStr}") this version does not have.` };
   const worldAge = rules.worldAges.findIndex((a) => a.id === ageId);
@@ -567,9 +587,13 @@ export function decode(text: string, tree: Tree = TREE): Decoded {
     }
   }
   const known = want.filter((id) => tree.nodes[id]);
-  const fitted = fit({ level: Number(levelStr), worldAge, nodes: canonicalOrder(known, tree) }, tree);
+  const level = Number(levelStr);
+  const fitted = fit({ level, worldAge, nodes: canonicalOrder(known, tree) }, tree);
   const dropped = [...want.filter((id) => !tree.nodes[id]), ...fitted.dropped];
-  return { ok: true, build: fitted.build, dropped };
+  if (!itemIds.length) return { ok: true, build: fitted.build, dropped };
+  const items: (ItemId | null)[] = itemIds.slice(0, itemSlots(level, itemRules)).map((id) => (catalogue.some((it) => it.id === id && it.kind === 'fit') ? id : null));
+  while (items.length < itemSlots(level, itemRules)) items.push(null);
+  return { ok: true, build: { ...fitted.build, items }, dropped };
 }
 
 // ---------- checks for the design data ----------

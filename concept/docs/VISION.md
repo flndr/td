@@ -40,8 +40,11 @@ huge mastery tree into something monstrous, from the Industrial Age into the fut
 3. **You cannot have it all.** A machine's points are capped far below the cost of the tree. Choosing lanes is the
    game's main decision, and it must be felt: a specialist, a deep pair and a broad hybrid are all good and all
    give something up.
-4. **Lanes and couplings.** The eight masteries are the eight tower types of the old game, kept with all their
-   abilities. Neighbouring lanes couple: advancing both unlocks synergies that neither has alone. Lane order matters.
+4. **Two masteries and their combination.** A machine runs at most two of the eight masteries (the eight tower
+   types of the old game, kept with all their abilities). The combination is where the fun is: EVERY pair of
+   masteries, 28 in all, has its own combination nodes that fuse the two, in the player's words "mortar combined
+   with cryo will damage and freeze in an area of effect, or arc and gun will enable hits to jump to other
+   enemies". A machine is known by its pair. A machine with one mastery only is a specialist.
 5. **Watch it grow.** The tree is a screen the player enjoys looking at: lanes as conduits, nodes as sockets that
    light up, a build with a shape of its own. On the board the machine visibly carries what it has: its frame of
    the age and a module for each mastery it runs.
@@ -71,20 +74,21 @@ The contract is `src/mastery/contract.ts`; the design with its numbers is `MASTE
 - The tree has eight lanes. A lane has a spine of six core grades and three branches (the old family's three
   ability paths; all 111 ability tiers are kept as nodes). Buying a lane's first core node installs that mastery's
   weapon or system on the machine.
-- Between neighbouring lanes sit synergy nodes, three ranks per pair, 21 in all.
+- A machine runs at most two masteries. Every pair of masteries has combination nodes (three ranks to start with, 28 pairs, 84 nodes), which need both lanes at the node's grade. The catalogue is `COMBINATIONS_WEAPONS.md` (the 15 pairs among the six weapons) and `COMBINATIONS_SUPPORT.md` (the 13 pairs with Salvage or Command).
 - The world age gates the tree's columns and the level cap. The point cap is far below the tree's total cost.
 - A node can be refunded when nothing the machine owns depends on it.
 - Every node, synergy and item has an offer: the machine's sheet as it is and as it would be. A node or item that changes nothing visible on the sheet is a bug.
 - The perks of the old game are the first items: fitted to a machine they affect that machine only; a machine has a few item slots that grow with its level.
 
-## Decisions that are the player's (asked on 2026-12-06; until answered, the assumption applies)
+## The player's answers (2026-12-06)
 
-| Question | Assumption we build the preview on |
+| Question | Answer |
 |---|---|
-| Does each lane a machine takes give it another weapon that fires on its own, or is there one weapon that other lanes modify? | Each installed mastery is its own weapon or system. It reuses every existing ability and is the simpler rule. |
-| Many machines on the board (dozens, as with the old towers) or a few big ones? | Fewer, bigger machines, with saved builds that new machines can follow. The number is open. |
-| Which ages follow the Industrial Age? | Industrial, Modern, Future (their art exists). New ages after the Future are possible. |
-| Do the enemies become machines too? | Open. The existing enemies of the three kept ages stay until decided. |
+| One weapon or several per machine? | "Max 2 main weapons per machine. But combinations is what makes the fun: for example mortar combined with cryo will damage and freeze in an area of effect. Or arc and gun will enable hits to jump to other enemies and so on. There are so many cool ideas. Find them for me." Read as: at most two masteries per machine (each its own weapon or system), and every pair has combination nodes that fuse the two. Whether Command and Salvage count toward the two is the lead's reading (they do) and can be changed. |
+| Many machines or a few big ones? | "Not relevant currently." The rising price per machine stays; no fixed limit. |
+| New ages after the Future? | "Maybe we do that later." Three ages now: Industrial, Modern, Future. |
+| Enemies as one red army that turns into machines over the ages (`WORLD.md`)? | "Ok." |
+| Lane names Salvage, Command, Gun, Arc, Cryo, Chem, Mortar, Lance? | "Ok fine." Gold stays gold for now. |
 
 ## What stays from the game so far
 

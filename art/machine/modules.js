@@ -23,9 +23,9 @@ export const TURNING = ['shooter', 'bombard', 'marksman', 'storm'];
 export const ANIMATED = ['treasury', 'rally', 'snare', 'plague'];
 /** Board: pivot (hard point) about which a module is enlarged, and the factor for the large and the small size. */
 const BOARD_GROW = {
-  shooter: [[-0.3, 0.5, 0], 1.85, 1.0], marksman: [[0.3, 0.5, 0], 1.75, 1.0], bombard: [[-0.24, 0.6, 0.02], 2.0, 1.1],
-  storm: [[0.26, 0.6, -0.07], 1.75, 1.0], rally: [[-0.02, 0.4, -0.25], 1.35, 1.0], snare: [[-0.27, 0.055, 0.15], 1.75, 1.0],
-  treasury: [[0.0, 0.055, 0.28], 1.55, 0.95], plague: [[0.29, 0.055, 0.1], 1.75, 1.0],
+  shooter: [[-0.3, 0.5, 0], 2.05, 1.3], marksman: [[0.3, 0.5, 0], 1.9, 1.3], bombard: [[-0.24, 0.6, 0.02], 2.2, 1.4],
+  storm: [[0.26, 0.6, -0.07], 1.9, 1.3], rally: [[-0.02, 0.4, -0.25], 1.45, 1.15], snare: [[-0.27, 0.055, 0.15], 1.9, 1.3],
+  treasury: [[0.0, 0.055, 0.28], 1.7, 1.2], plague: [[0.29, 0.055, 0.1], 1.9, 1.3],
 };
 /** Board: where the module sits instead of its portrait place (added before enlarging). */
 const BOARD_MOVE = { treasury: [0.06, 0, -0.02], plague: [0.01, 0, -0.04] };

@@ -1,0 +1,364 @@
+// The windows of the machine screen: what opens when a node, an item or the level is tapped. Each explains its
+// subject in plain words and shows what it changes on the machine's sheet: the lines that differ, before and
+// after, better in green, worse in red (trade-offs are shown as they are), new lines and effects marked "new".
+// Props only: the host hands in the SheetOffer (the sheet before and after); sheet.ts compares the two.
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { ItemDef, NodeId, SheetOffer } from './contract';
+import { ITEM_RULES } from './data/items';
+import { MASTERY_RULES } from './data/rules';
+import { CheckI, ChevI, CloseI, GoldI, LaneGlyph, LockI, NextI, PathGlyph, PlusI } from './glyphs';
+import { TREE, ageName, canRefund, cost, lanesRun, levelCap, nodeLabel, numeral, overdriveAt, reasonText, type MachineBuild, type Route } from './model';
+import { changedOnly, diffOffer, type LineChange, type SectionChange, type SheetDiff, type Tone } from './sheet';
+import { nodeWhere, pts, type NodeStatus } from './tree';
+
+const RULES = MASTERY_RULES;
+export const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th');
+
+/** Gold as the game writes it ("9,999", "12.4K", "1.24M" ... then "5.77e29"); kept here so the screens do not pull
+ *  in the game's whole configuration for one formatter. */
+export function fmt(value: number): string {
+  const n = Math.floor(value);
+  if (n !== n || !isFinite(n)) return n > 0 ? '∞' : '0';
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${Math.floor(n / 1000)},${String(n % 1000).padStart(3, '0')}`;
+  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
+  let u = -1, v = n;
+  while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+  if (v >= 1000) return n.toExponential(2).replace('+', '');
+  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + units[u];
+}
+
+/** A synergy's mark outside the tree: the same two-coloured hexagon, with its rank. */
+export function Hex({ a, b, rank, state, size }: { a: string; b: string; rank?: number; state: 'owned' | 'buy' | 'locked'; size: number }): JSX.Element {
+  return (
+    <svg class={`mt-hex is-${state}`} width={size} height={size} viewBox="-18 -18 36 36" aria-hidden="true" style={{ '--c': a, '--c2': b }}>
+      <path class="mt-hex-a" d="M-15 0L-7.5 -13L7.5 -13L15 0Z" />
+      <path class="mt-hex-b" d="M15 0L7.5 13L-7.5 13L-15 0Z" />
+      {rank !== undefined && <text y="4.2" text-anchor="middle" font-size="11.5" font-weight="700">{numeral(rank - 1)}</text>}
+    </svg>
+  );
+}
+export function NodeIcon({ id, state }: { id: NodeId; state: 'owned' | 'buy' | 'locked' }): JSX.Element {
+  const n = TREE.nodes[id];
+  const lane = TREE.lane[n.lane];
+  if (n.kind === 'synergy') return <Hex a={lane.colour} b={TREE.lane[n.laneB].colour} rank={n.rank} state={state} size={48} />;
+  return (
+    <span class={`mt-ni mt-ni-${n.kind} is-${state}`} style={{ '--c': lane.colour }} aria-hidden="true">
+      {n.kind === 'core' ? <b>{numeral(n.grade)}</b> : <PathGlyph id={n.pathId} size={24} />}
+    </span>
+  );
+}
+
+// ---------- what changes on the sheet ----------
+const TONE_WORD: Record<Tone, string> = { better: '', worse: 'worse', changed: '', new: 'new', gone: 'gone', same: '' };
+
+function Arrow({ tone, up }: { tone: Tone; up: boolean }): JSX.Element | null {
+  if (tone !== 'better' && tone !== 'worse' && tone !== 'changed') return null;
+  return <svg class="mt-ch-arrow" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d={up ? 'M5 1L9.2 8.5H0.8Z' : 'M5 9L0.8 1.5H9.2Z'} /></svg>;
+}
+
+/** One changed line: label, the value before, the value after, and whether that is better, worse or new. */
+export function LineRow({ l, big }: { l: LineChange; big?: boolean }): JSX.Element {
+  const up = !!l.before && !!l.after && l.after.value >= l.before.value;
+  return (
+    <div class={`mt-ch-line is-${l.tone}` + (big ? ' is-big' : '')}>
+      <span class="mt-ch-label">{l.label}</span>
+      <span class="mt-ch-vals">
+        {l.before && l.tone !== 'same' && <span class="mt-ch-before">{l.before.text}</span>}
+        {l.before && l.after && l.tone !== 'same' && <span class="mt-ch-to" aria-label="becomes">→</span>}
+        {l.after && <b class="mt-ch-after">{l.after.text}</b>}
+        <Arrow tone={l.tone} up={up} />
+        {TONE_WORD[l.tone] && <i class="mt-ch-tag">{TONE_WORD[l.tone]}</i>}
+      </span>
+    </div>
+  );
+}
+
+function SectionBlock({ s }: { s: SectionChange }): JSX.Element {
+  const lane = s.mastery ? TREE.lane[s.mastery] : null;
+  return (
+    <div class={`mt-ch-sec is-${s.tone}`} style={lane ? { '--c': lane.colour } : undefined}>
+      <div class="mt-ch-sechead">
+        {lane && <span class="mt-ch-glyph"><LaneGlyph id={lane.id} size={14} /></span>}
+        <b>{s.title}</b>
+        {s.was && <span class="mt-ch-was">was {s.was}</span>}
+        {s.tone === 'new' && <i class="mt-ch-tag">new</i>}
+        {s.tone === 'gone' && <i class="mt-ch-tag">gone</i>}
+      </div>
+      {s.lines.map((l) => <LineRow key={l.key} l={s.tone === 'new' ? { ...l, tone: 'same' } : l} />)}
+      {s.effects.map((e) => (
+        <p key={e.effect.id} class={`mt-ch-effect is-${s.tone === 'new' ? 'same' : e.tone}`}>
+          <b>{e.effect.name}</b>{e.tone === 'new' && s.tone !== 'new' && <i class="mt-ch-tag">new</i>}{e.tone === 'gone' && <i class="mt-ch-tag">gone</i>}
+          <span>{e.effect.text}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** What an offer changes: the headline figures first, then every section with what differs in it. */
+export function Changes({ offer, title, catalogue }: { offer: SheetOffer | null; title: string; catalogue?: readonly ItemDef[] }): JSX.Element | null {
+  if (!offer) return null;
+  const d: SheetDiff = changedOnly(diffOffer(offer));
+  const itemName = (id: string | null): string => (id ? catalogue?.find((it) => it.id === id)?.name ?? id : 'empty');
+  return (
+    <div class="mt-ch">
+      <span class="mt-lbl">{title}</span>
+      {d.changes === 0 && <p class="mt-ch-none">Nothing on the sheet changes.</p>}
+      {d.headline.length > 0 && <div class="mt-ch-head">{d.headline.map((l) => <LineRow key={l.key} l={l} big />)}</div>}
+      {d.sections.map((s) => <SectionBlock key={s.id} s={s} />)}
+      {d.slots.map((sl) => (
+        <div key={sl.slot} class="mt-ch-line is-changed">
+          <span class="mt-ch-label">Item slot {sl.slot + 1}</span>
+          <span class="mt-ch-vals"><span class="mt-ch-before">{itemName(sl.before)}</span><span class="mt-ch-to">→</span><b class="mt-ch-after">{itemName(sl.after)}</b></span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- the frame every window shares ----------
+export function Win({ icon, title, where, colour, onClose, children, actions, cls }: {
+  icon: ComponentChildren; title: string; where: ComponentChildren; colour?: string; onClose: () => void; children: ComponentChildren; actions: ComponentChildren; cls?: string;
+}): JSX.Element {
+  return (
+    <div class={'mt-dt' + (cls ? ' ' + cls : '')} style={colour ? { '--c': colour } : undefined}>
+      <div class="mt-dt-head">
+        {icon}
+        <div class="mt-dt-title">
+          <h2>{title}</h2>
+          <span class="mt-dt-where">{where}</span>
+        </div>
+        <button class="mt-sq mt-dt-x" aria-label="Close" onClick={onClose}><CloseI size={18} /></button>
+      </div>
+      {children}
+      <div class="mt-dt-act">{actions}</div>
+    </div>
+  );
+}
+
+function Rule({ text, extra, resetOn }: { text: string; extra?: ComponentChildren; resetOn: string }): JSX.Element | null {
+  const [more, setMore] = useState(false);
+  useEffect(() => { setMore(false); }, [resetOn]);
+  if (!text) return null;
+  return (
+    <div class="mt-dt-rule">
+      <button class="mt-dt-more" aria-expanded={more} onClick={() => setMore(!more)}>Full rule <ChevI open={more} size={14} /></button>
+      {more && <div class="mt-dt-ruletext"><p>{text}</p>{extra}</div>}
+    </div>
+  );
+}
+
+// ---------- a node ----------
+export interface NodeWindowProps {
+  id: NodeId;
+  build: MachineBuild;
+  status: NodeStatus;
+  /** Unspent points. */
+  left: number;
+  /** What still has to be bought for it (null when it is owned). */
+  route: Route | null;
+  /** The sheet before and after buying it, from the host. */
+  offer: SheetOffer | null;
+  /** Seconds the machine's weapons would stand still after refunding it. */
+  refundPause: number;
+  onClose: () => void;
+  onBuy: () => void;
+  onRefund: () => void;
+  onBuyRoute: () => void;
+  /** Follow the way there as a plan (absent: the host does not follow builds). */
+  onFollowRoute?: () => void;
+}
+
+export function NodeWindow({ id, build: b, status: st, left, route, offer, refundPause, onClose, onBuy, onRefund, onBuyRoute, onFollowRoute }: NodeWindowProps): JSX.Element {
+  const n = TREE.nodes[id];
+  const lane = TREE.lane[n.lane];
+  const price = cost(b, id);
+  const install = n.kind === 'core' && n.install;
+  const lanes = lanesRun(b);
+  const cap = levelCap(b.worldAge);
+  const refund = st.state === 'owned' ? canRefund(b, id) : null;
+  const blockers = refund && !refund.ok ? refund.blockedBy.map((d) => nodeLabel(d)) : [];
+  const block = blockers.length
+    ? `${blockers.slice(0, 3).join(', ')}${blockers.length > 3 ? ` and ${blockers.length - 3} more` : ''} ${blockers.length === 1 ? 'depends' : 'depend'} on it. Refund ${blockers.length === 1 ? 'that' : 'those'} first.`
+    : '';
+  const routeOk = !!route && route.nodes.length > 1 && route.age <= b.worldAge && route.cost <= left;
+  return (
+    <Win cls={`is-${st.state}`} colour={lane.colour} icon={<NodeIcon id={id} state={st.state} />} title={n.name} where={nodeWhere(n)} onClose={onClose}
+      actions={
+        <>
+          {st.state === 'owned' && (
+            <button class="mt-big mt-big-refund" disabled={!!block} onClick={onRefund}>
+              Refund<small>{pts(price)} back{refundPause > 0 ? ` · weapons pause ${refundPause} s` : ''}</small>
+            </button>
+          )}
+          {st.state === 'buy' && <button class="mt-big mt-big-buy" onClick={onBuy}>Buy<small>{pts(price)}</small></button>}
+          {st.state === 'locked' && routeOk && (
+            <button class="mt-big mt-big-buy" onClick={onBuyRoute}>Buy the way there<small>{route!.nodes.length} nodes · {pts(route!.cost)}</small></button>
+          )}
+          {st.state === 'locked' && !routeOk && <button class="mt-big" disabled>Locked<small>{reasonText(st.check.reasons[0])}</small></button>}
+          {st.state === 'locked' && !routeOk && onFollowRoute && route && route.nodes.length > 0 && (
+            <button class="mt-big mt-big-alt" onClick={onFollowRoute}><span><NextI size={15} /> Follow</span><small>buy it step by step</small></button>
+          )}
+        </>
+      }>
+      <div class="mt-dt-chips">
+        <span class={`mt-chip mt-chip-${st.state}`}>
+          {st.state === 'owned' ? <><CheckI size={13} /> Installed</> : st.state === 'buy' ? <><PlusI size={13} /> Can buy now</> : <><LockI size={13} /> Locked</>}
+        </span>
+        <span class="mt-chip mt-chip-cost">{st.state === 'owned' ? `Refund: ${pts(price)}` : `Cost: ${pts(price)}`}</span>
+        {install && st.state !== 'owned' && <span class="mt-chip mt-chip-note">{ordinal(lanes + 1)} lane</span>}
+      </div>
+
+      <p class="mt-dt-line">{n.line}</p>
+      {install && (
+        <p class="mt-dt-sub">
+          {st.state === 'owned'
+            ? `Installing is priced by how many lanes the machine runs, so a refund gives back the price of its ${ordinal(lanes)} lane.`
+            : `Each lane a machine adds costs more to install (${RULES.cost.install.slice(0, 4).join(', ')}, ...). This would be its ${ordinal(lanes + 1)}: ${pts(price)}.`}
+        </p>
+      )}
+      {n.kind === 'tier' && <p class="mt-dt-sub"><b>{lane.paths[n.path].name}:</b> {lane.paths[n.path].identity}{n.last ? ' This is the end of the branch.' : ''}</p>}
+      {n.kind === 'tier' && n.tradeoff && <p class="mt-dt-trade"><b>Trade-off:</b> {n.tradeoff}</p>}
+
+      <Changes offer={offer} title={st.state === 'owned' ? 'Without it, this machine would change' : 'What it changes on this machine'} />
+
+      {st.state === 'locked' && (
+        <ul class="mt-dt-why">
+          {st.check.reasons.map((r, i) => <li key={i}><LockI size={14} /> <span>{reasonText(r)}{r.kind === 'points' && b.level < cap ? '. A level gives one more.' : ''}</span></li>)}
+        </ul>
+      )}
+      {st.state !== 'owned' && route && route.nodes.length > 1 && (
+        <div class="mt-dt-route">
+          <span class="mt-lbl">The way there: {route.nodes.length} nodes, {pts(route.cost)} in all (you have {left})</span>
+          <ol>
+            {route.nodes.map((rid) => (
+              <li key={rid} class={rid === id ? 'is-goal' : ''} style={{ '--c': TREE.lane[TREE.nodes[rid].lane].colour }}><span>{nodeLabel(rid)}</span></li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {block && <p class="mt-dt-block"><LockI size={14} /> <span>{block}</span></p>}
+      <Rule text={n.rule} resetOn={id} />
+    </Win>
+  );
+}
+
+// ---------- the level ----------
+export interface LevelQuoteLike { levels: number; cost: number; fullCost?: number; toLevel?: number; points?: number; overdrive?: number }
+export interface LevelWindowProps {
+  build: MachineBuild;
+  /** Level steps offered, as the host's quote takes them: 1, 5, 10, Infinity ("max"). */
+  counts: readonly number[];
+  quote?: (count: number) => LevelQuoteLike | null;
+  /** The sheet before and after one more level. */
+  offer: SheetOffer | null;
+  gold?: number;
+  onClose: () => void;
+  onBuyLevel?: (count: number) => void;
+}
+
+export function LevelWindow({ build: b, counts, quote, offer, gold, onClose, onBuyLevel }: LevelWindowProps): JSX.Element {
+  const cap = levelCap(b.worldAge);
+  const od = overdriveAt(b.level, b.worldAge);
+  const nextIsOver = b.level >= cap;
+  const last = RULES.worldAges.length - 1;
+  return (
+    <Win cls="mt-win-level" icon={<span class="mt-ni mt-ni-level" aria-hidden="true"><b>{b.level}</b></span>} title={`Level ${b.level}`}
+      where={od > 0 ? `${cap} with points + ${od} overdrive` : `cap ${cap} in the ${ageName(b.worldAge)}`} onClose={onClose}
+      actions={onBuyLevel ? counts.map((c) => {
+        const q = quote?.(c) ?? null;
+        const n = q ? q.levels : c === Infinity ? 0 : c;
+        const off = !!q && q.levels === 0;
+        return (
+          <button key={String(c)} class={'mt-big' + (c === counts[0] ? ' mt-big-buy' : ' mt-big-alt')} disabled={off} onClick={() => onBuyLevel(c)}>
+            {c === Infinity ? 'Max' : `+${c}`}{c === Infinity && n > 0 ? ` (+${n})` : ''}
+            {q && <small><GoldI size={10} /> {fmt(q.cost)}{off ? ' needed' : ''}</small>}
+          </button>
+        );
+      }) : null}>
+      <p class="mt-dt-line">
+        {nextIsOver
+          ? 'The next level is an overdrive level: the same power, no point.'
+          : `Every level gives one mastery point and +${RULES.perLevel.damagePct}% damage.`}
+      </p>
+      <p class="mt-dt-sub">
+        {nextIsOver
+          ? (b.worldAge < last
+            ? `The ${ageName(b.worldAge)} gives points up to level ${cap}. Overdrive levels bought now become points when the ${ageName(b.worldAge + 1)} raises the cap to ${levelCap(b.worldAge + 1)}.`
+            : `A machine never holds more than ${RULES.pointCap} points. Levels past that still make it stronger.`)
+          : `Points come up to level ${cap} in the ${ageName(b.worldAge)}; past that a level is overdrive: power only.`}
+        {gold !== undefined ? ` You have ${fmt(gold)} gold.` : ''}
+      </p>
+      <Changes offer={offer} title="What one more level changes" />
+    </Win>
+  );
+}
+
+// ---------- an item ----------
+export const RARITY_WORD: Record<string, string> = { common: 'Common', rare: 'Rare', epic: 'Epic' };
+
+export function ItemIcon({ item, size = 46 }: { item: ItemDef; size?: number }): JSX.Element {
+  const lane = item.mastery ? TREE.lane[item.mastery] : null;
+  return (
+    <span class={`mt-it-icon is-${item.rarity}`} style={{ width: `${size}px`, height: `${size}px` }} aria-hidden="true">
+      {lane ? <LaneGlyph id={lane.id} size={Math.round(size * 0.48)} /> : (
+        <svg width={Math.round(size * 0.5)} height={Math.round(size * 0.5)} viewBox="0 0 20 20">
+          <path d="M10 2.5L16.5 6.2V13.8L10 17.5L3.5 13.8V6.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M10 6.5V13.5M6.5 10H13.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+export interface ItemWindowProps {
+  item: ItemDef;
+  build: MachineBuild;
+  /** The slot it sits in, or null when it is not fitted. */
+  slot: number | null;
+  /** The slot a fit would use (the first free one), or null when every slot is taken. */
+  freeSlot: number | null;
+  /** Fitted somewhere on this machine already. */
+  fittedElsewhere: boolean;
+  /** The player holds it (the game's stash); always true in the preview. */
+  held: boolean;
+  offer: SheetOffer | null;
+  catalogue: readonly ItemDef[];
+  onClose: () => void;
+  onFit?: () => void;
+  onTakeOff?: () => void;
+}
+
+export function ItemWindow({ item, build: b, slot, freeSlot, fittedElsewhere, held, offer, catalogue, onClose, onFit, onTakeOff }: ItemWindowProps): JSX.Element {
+  const lane = item.mastery ? TREE.lane[item.mastery] : null;
+  const runsLane = !lane || b.nodes.includes(lane.core[0].id);
+  const why = item.kind !== 'fit' ? 'It is used from the stash at once: it is not fitted to a machine.'
+    : !held ? 'You do not hold this item.'
+      : !runsLane ? `This machine does not run ${lane!.title}.`
+        : fittedElsewhere && !ITEM_RULES.stackOnOneMachine ? 'This machine already carries one: the same item cannot be fitted twice.'
+          : freeSlot === null ? 'Every slot is taken: take an item off first.' : '';
+  const fitted = slot !== null;
+  return (
+    <Win cls={`mt-win-item is-${item.rarity}`} colour={lane?.colour} icon={<ItemIcon item={item} />} title={item.name}
+      where={<>{RARITY_WORD[item.rarity] ?? item.rarity} item{lane ? ` · ${lane.title}` : ''}</>} onClose={onClose}
+      actions={
+        fitted
+          ? (onTakeOff && <button class="mt-big mt-big-refund" onClick={onTakeOff}>Take off<small>slot {slot + 1} is free again{ITEM_RULES.unfitPause > 0 ? ` · weapons pause ${ITEM_RULES.unfitPause} s` : ''}</small></button>)
+          : why || !onFit
+            ? <button class="mt-big" disabled>Cannot be fitted<small>{why || 'Fitting is not offered here.'}</small></button>
+            : <button class="mt-big mt-big-buy" onClick={onFit}>Fit<small>into slot {freeSlot! + 1} · free</small></button>
+      }>
+      <div class="mt-dt-chips">
+        <span class={`mt-chip mt-chip-rarity is-${item.rarity}`}>{RARITY_WORD[item.rarity] ?? item.rarity}</span>
+        {fitted ? <span class="mt-chip mt-chip-owned"><CheckI size={13} /> Fitted in slot {slot + 1}</span> : <span class="mt-chip">{item.kind === 'fit' ? 'Takes one slot' : 'Used at once'}</span>}
+        {lane && <span class="mt-chip mt-chip-note">{lane.title} only</span>}
+      </div>
+      <p class="mt-dt-line">{item.line}</p>
+      <Changes offer={offer} title={fitted ? 'Without it, this machine would change' : 'What it changes on this machine'} catalogue={catalogue} />
+      {!fitted && why && item.kind === 'fit' && <ul class="mt-dt-why"><li><LockI size={14} /> <span>{why}</span></li></ul>}
+      <Rule text={item.rule} resetOn={item.id} />
+    </Win>
+  );
+}

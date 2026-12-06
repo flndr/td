@@ -80,14 +80,39 @@ const MODULES: Record<string, { at: [number, number]; body: JSX.Element }> = {
   snare: { at: [100, 176], body: <g><ellipse cx="100" cy="177" rx="52" ry="8" /><path d="M48 177L42 177M152 177L158 177M62 171L58 167M138 171L142 167M100 185V190" /><path class="mt-pt-wave" d="M70 183L66 188M130 183L134 188" /></g> },
 };
 
-export function Schematic({ build, fresh, detail }: { build: MachineBuild; fresh: ReadonlySet<string>; detail?: boolean }): JSX.Element {
+export interface PortraitProps {
+  build: MachineBuild;
+  /** The machine's frame: an index into the world ages (0 = the first), or a frame id of MACHINE_ART.frames.
+   *  Default: the build's world age. */
+  frame?: number | string;
+  /** Nodes bought a moment ago: a new module plays its short motion. */
+  fresh?: ReadonlySet<string>;
+  /** Draw the finer lines of the schematic (large portraits). */
+  detail?: boolean;
+}
+const NONE: ReadonlySet<string> = new Set();
+/** Frame as an index into the world ages. */
+function frameIndex(frame: number | string | undefined, worldAge: number): number {
   const ages = MASTERY_RULES.worldAges.length;
+  let i = worldAge;
+  if (typeof frame === 'number') i = frame;
+  else if (typeof frame === 'string') {
+    const at = MACHINE_ART.frames.indexOf(frame);
+    const byAge = MASTERY_RULES.worldAges.findIndex((a) => a.id === frame);
+    i = at >= 0 ? at : byAge >= 0 ? byAge : worldAge;
+  }
+  return Math.max(0, Math.min(ages - 1, Math.floor(i) || 0));
+}
+
+export function Schematic({ build, frame, fresh = NONE, detail }: PortraitProps): JSX.Element {
+  const ages = MASTERY_RULES.worldAges.length;
+  const age = frameIndex(frame, build.worldAge);
   // three drawn frames, spread over however many ages the rules have
-  const k = ages <= 1 ? 0 : Math.round((build.worldAge / (ages - 1)) * 2);
+  const k = ages <= 1 ? 0 : Math.round((age / (ages - 1)) * 2);
   const runs = (m: MasteryId): number => GRADES.filter((g) => build.nodes.includes(spineId(m, g))).length;
   return (
     <svg class={`mt-pt-svg mt-pt-k${k}`} viewBox="0 0 200 200" role="img"
-      aria-label={`${MASTERY_RULES.machine.name}, ${MASTERY_RULES.worldAges[build.worldAge]?.frame ?? ''}: ${TREE.lanes.filter((l) => runs(l.id)).map((l) => l.title).join(', ') || 'no mastery installed'}`}>
+      aria-label={`${MASTERY_RULES.machine.name}, ${MASTERY_RULES.worldAges[age]?.frame ?? ''}: ${TREE.lanes.filter((l) => runs(l.id)).map((l) => l.title).join(', ') || 'no mastery installed'}`}>
       <circle class="mt-pt-bg" cx="100" cy="104" r="94" />
       <circle class="mt-pt-ring" cx="100" cy="104" r="94" />
       {detail && <circle class="mt-pt-ring2" cx="100" cy="104" r="70" />}
@@ -113,10 +138,10 @@ export function Schematic({ build, fresh, detail }: { build: MachineBuild; fresh
 const schematicOnly = ((): boolean => { try { return /[?&]art=0\b/.test(location.search); } catch { return false; } })();
 
 /** The portrait: the layered pictures when they exist, else the schematic. */
-export function Portrait({ build, fresh, detail }: { build: MachineBuild; fresh: ReadonlySet<string>; detail?: boolean }): JSX.Element {
+export function Portrait({ build, frame: frameProp, fresh = NONE, detail }: PortraitProps): JSX.Element {
   const [broken, setBroken] = useState(false);
-  if (!MACHINE_ART.available || broken || schematicOnly) return <Schematic build={build} fresh={fresh} detail={detail} />;
-  const frame = MACHINE_ART.frames[Math.max(0, Math.min(MACHINE_ART.frames.length - 1, build.worldAge))];
+  if (!MACHINE_ART.available || broken || schematicOnly) return <Schematic build={build} frame={frameProp} fresh={fresh} detail={detail} />;
+  const frame = MACHINE_ART.frames[Math.max(0, Math.min(MACHINE_ART.frames.length - 1, frameIndex(frameProp, build.worldAge)))];
   const dir = `${MACHINE_ART.base}/${frame}`;
   const runs = MACHINE_ART.order.filter((m) => build.nodes.includes(spineId(m, 0)));
   return (

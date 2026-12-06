@@ -36,11 +36,12 @@ export const MASTERY_RULES: MasteryRules = {
   // If all the gold of a run went into one machine it would reach the caps at about waves 25, 75 and 150.
   // Overdrive levels go on along the same curve.
   levelGold: { base: 100, growth: 1.17 },
-  // Compounding: 10 levels = x3.1, 20 levels = x9.6. Applies to every weapon's damage and to salvage payouts.
-  // Five points below the price growth, so worth per gold falls gently in overdrive (4% a level) and never rises.
-  perLevel: { damagePct: 12 },
+  // Compounding: 10 levels = x2.6, 20 levels = x6.7. Applies to every weapon's damage and to salvage payouts.
+  // Power grows as (gold spent)^0.61 along the curve, as in version 0 (5% at x1.08): in overdrive, worth per gold
+  // falls by a quarter for every doubling of the gold put in. It never rises (that takes 17% a level).
+  perLevel: { damagePct: 10 },
   // A core grade carries the old age step to the power 0.4: +32% damage (Gun +36%, Lance +40%), where version 0
-  // had double damage. With the level bought alongside, a new grade raises a machine's worth by about x1.5.
+  // had double damage. With the level bought alongside, a new grade raises a one-weapon machine by x1.45 to x1.53.
   gradeStepExp: 0.4,
 
   lanes: {
@@ -191,9 +192,9 @@ export const MASTERY_RULES: MasteryRules = {
     'rally.drums.2': { line: 'Each beat also sends out a ring that hits for half its weapons\' average.' },
     'rally.drums.3': { line: 'While its weapons keep firing, boost and beat climb to x1.5 over 8 s.' },
     'rally.drums.5': { line: 'Every 4th beat, every weapon it boosts fires 3 free shots in 1 s.' },
-    'rally.banner.1': { name: 'Prime Unit', line: 'All its boost goes to one machine: x2 as strong there.' },
+    'rally.banner.1': { name: 'Prime Unit', line: 'All its boost goes to one other machine: x2 as strong there.' },
     'rally.banner.2': { name: 'Jump Start', line: 'Weapons it boosts get +50% more boost for each grade they are behind it.' },
-    'rally.banner.5': { line: 'Its prime machine fights one grade ahead: double power and a white halo.' },
+    'rally.banner.5': { line: 'Its prime machine fights with double power and wears a white halo.' },
     'rally.signal.2': { name: 'Shared Sensors', line: 'Weapons it boosts see 0.8 tiles farther.' },
     'rally.signal.3': { line: 'Links to uplinks within 3 tiles; their machines get the best boost.' },
     'rally.signal.4': { line: 'Weapons it boosts borrow a trick from each mastery fighting beside them.' },
@@ -300,9 +301,8 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
     nodes: [
       // Industrial
       S('shooter', 0), S('shooter', 1), T('shooter.hailstorm.1'), T('shooter.volley.1'),
-      S('storm', 0), S('storm', 1), Y('shooter', 'storm', 1),
       S('shooter', 2), T('shooter.hailstorm.2'), T('shooter.volley.2'), T('shooter.longshot.1'), T('shooter.longshot.2'),
-      S('storm', 2),
+      S('storm', 0), S('storm', 1), Y('shooter', 'storm', 1), S('storm', 2),
       // Modern
       S('shooter', 3), S('storm', 3), Y('shooter', 'storm', 2), T('shooter.hailstorm.3'), T('shooter.volley.3'),
       S('shooter', 4), T('shooter.hailstorm.4'), T('shooter.volley.4'),
@@ -316,11 +316,10 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
     story: 'What the cap forbids: it wanted both of Cryo\'s great synergies, Superconductor with the Arc and Black Ice with the Chem, and that costs 66 points. At 60 it has the first, stops one grade before the second, and owns just two small tiers besides.',
     nodes: [
       // Industrial
-      S('snare', 0), S('snare', 1), T('snare.frost.1'), T('snare.brittle.1'),
-      S('storm', 0), S('storm', 1), Y('storm', 'snare', 1), S('plague', 0), S('plague', 1), Y('snare', 'plague', 1),
-      S('snare', 2),
+      S('storm', 0), S('storm', 1), S('storm', 2), S('snare', 0), S('snare', 1), Y('storm', 'snare', 1),
+      T('snare.frost.1'), T('snare.brittle.1'), S('snare', 2), S('plague', 0), S('plague', 1),
       // Modern
-      S('storm', 2), S('plague', 2), S('snare', 3), S('storm', 3), Y('storm', 'snare', 2), S('plague', 3),
+      Y('snare', 'plague', 1), S('plague', 2), S('snare', 3), S('storm', 3), Y('storm', 'snare', 2), S('plague', 3),
       Y('snare', 'plague', 2),
       // Future
       S('snare', 4), S('storm', 4), S('plague', 4), S('snare', 5), S('storm', 5), Y('storm', 'snare', 3),

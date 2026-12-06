@@ -12,7 +12,7 @@ import { trimColor, trimShadow, pack, encode } from '../kit/pack.js';
 import { TOWER_WIN } from '../kit/bake.js';
 
 const PPT = K.PPT;
-const SCALE = 0.72;          // the whole machine on the board (keeps the head under the solid-body limit)
+const SCALE = 0.66;          // the whole machine on the board (keeps the head under the solid-body limit)
 const FACINGS = 16;
 const IDLE_FRAMES = 4;
 const IDLE_FPS = { treasury: 6, rally: 4, snare: 4, plague: 4 };
@@ -63,21 +63,21 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
   const opt = { quality: 1, ss: 3 };
   const pieces = [], warn = [];
   const add = (p) => { pieces.push(p); return pieces.length - 1; };
-  const s0 = renderSprite(scaled(C.chassis(frame)), TOWER_WIN, PPT, opt);
+  const s0 = renderSprite(scaled(C.chassis(frame, { board: true })), TOWER_WIN, PPT, opt);
   const ch = trimColor(s0);
   const entry = { chassis: { base: add(ch), shadow: add(trimShadow(s0, SH)), top: Math.round(ch.ay), bands: {} }, large: {}, small: {} };
   let top = ch.ay;
   for (const m of ORDER) {
-    const s = renderSprite(scaled(K.markOccluders(C.chassis(frame)), C.band(frame, m)), TOWER_WIN, PPT, { ...opt, ground: false });
+    const s = renderSprite(scaled(K.markOccluders(C.chassis(frame, { board: true })), C.band(frame, m)), TOWER_WIN, PPT, { ...opt, ground: false });
     entry.chassis.bands[m] = add(trimColor(s));
   }
   // module layer at idle time t (null: rest): colour cut by the chassis, plus the module's shadow on the chassis
   const layer = (m, size, t, hideTurn) => {
     const a = M.moduleParts(frame, m, { board: size, t });
     if (hideTurn) a.turn.visible = false;
-    const A = renderSprite(scaled(K.markOccluders(C.chassis(frame)), a.root), TOWER_WIN, PPT, opt);
+    const A = renderSprite(scaled(K.markOccluders(C.chassis(frame, { board: true })), a.root), TOWER_WIN, PPT, opt);
     const b = M.moduleParts(frame, m, { board: size, t });
-    const B = renderSprite(scaled(C.chassis(frame), K.markOccluders(b.root)), TOWER_WIN, PPT, opt);
+    const B = renderSprite(scaled(C.chassis(frame, { board: true }), K.markOccluders(b.root)), TOWER_WIN, PPT, opt);
     return trimColor(moduleLayer(s0, A, B));
   };
   for (const size of ['large', 'small']) for (const m of ORDER) {
@@ -85,7 +85,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
     const col = layer(m, size, 0, turns);
     let mtop = col.empty ? 0 : col.ay;
     const full = M.moduleParts(frame, m, { board: size });
-    const S = renderSprite(scaled(K.markOccluders(C.chassis(frame)), K.markOccluders(full.root)), TOWER_WIN, PPT, { ...opt, ss: 2 });
+    const S = renderSprite(scaled(K.markOccluders(C.chassis(frame, { board: true })), K.markOccluders(full.root)), TOWER_WIN, PPT, { ...opt, ss: 2 });
     const sd = trimShadow(shadowDelta(s0, S), 1);
     const holder = scaled(full.root); holder.updateMatrixWorld(true);
     const [mz, gr] = pointOf(full.muzzle);
@@ -97,7 +97,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
         // everything but the aiming part is a holdout: the chassis and the module's own static parts
         K.markOccluders(p.root, true); K.markOccluders(p.turn, false);
         p.turn.rotation.y = yawForFacing(i, FACINGS);
-        const root = scaled(K.markOccluders(C.chassis(frame)), p.root);
+        const root = scaled(K.markOccluders(C.chassis(frame, { board: true })), p.root);
         const sp = renderSprite(root, TOWER_WIN, PPT, { ...opt, ground: false });
         const tr = trimColor(sp);
         frames.push(add(tr)); if (!tr.empty) mtop = Math.max(mtop, tr.ay);
@@ -116,7 +116,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
     entry[size][m] = e;
   }
   // width of the machine with every large module at rest (the tile is 78 px)
-  { const g = scaled(C.chassis(frame), ...ORDER.map((m) => M.moduleParts(frame, m, { board: 'large' }).root)); g.updateMatrixWorld(true);
+  { const g = scaled(C.chassis(frame, { board: true }), ...ORDER.map((m) => M.moduleParts(frame, m, { board: 'large' }).root)); g.updateMatrixWorld(true);
     let x0 = 1e9, x1 = -1e9; const v = new K.THREE.Vector3();
     g.traverse((o) => { if (o.isMesh) { const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); const px = project(v.x, v.y, v.z).x * PPT; x0 = Math.min(x0, px); x1 = Math.max(x1, px); } } });
     warn.push(`all eight large at rest span ${Math.round(x0)}..${Math.round(x1)} px around the anchor`); }
@@ -159,9 +159,12 @@ function tsFile(all) {
 //   ctx.drawImage(img, x, y, w, h, gx - ax * k * s, gy - ay * k * s, w * k * s, h * k * s)
 // s = 1 for colour frames, s = shadowScale (2) for shadow frames (stored at half size).
 // 1. Ground pass: chassis.shadow, then the shadow of every installed module (any order).
-// 2. Standing pass (sorted by ground y with towers and units): chassis.base, then for each installed mastery
-//    in \`order\` (back to front): module.base, then, if the module has a turret, turret.frames[facing]
-//    (16 facings, index 0 = east, clockwise on screen; facingIndex() of the aim direction).
+// 2. Standing pass (sorted by ground y with towers and units): chassis.base, then chassis.bands[main mastery]
+//    (the paint band in its role colour), then for each installed mastery in \`order\` (back to front) its
+//    module, taken from \`modules\` (large) for the machine's two strongest masteries and from \`small\` for the
+//    rest: module.base, or idle.frames[floor(time * fps) % frames.length] instead of base when the module has
+//    an idle loop; then, if it has a turret, turret.frames[facing] (16 facings, index 0 = east, clockwise on
+//    screen; facingIndex() of the aim direction).
 // Layers are cut where the chassis hides them, so plain drawing in this order is correct.
 // Shots start at module.muzzle (or turret.muzzles[facing]), relative to the anchor in px at 78 px/tile and
 // including height; module.ground (turret.grounds[facing]) is the ground point beneath it.
@@ -179,6 +182,10 @@ export interface MachineBoardModule {
   muzzle: Offset;
   /** Ground point beneath \`muzzle\`. */
   ground: Offset;
+  /** Highest point of this module's frames (base, idle, turret), px above the anchor: marks over the module go here. */
+  top: number;
+  /** Idle loop for modules that do not turn: frames drawn INSTEAD of \`base\` (frames[0] equals base). */
+  idle?: { frames: Frame[]; fps: number };
   /** The aiming part at 16 facings, drawn right after \`base\`; muzzles and grounds per facing. */
   turret?: { frames: Frame[]; muzzles: Offset[]; grounds: Offset[] };
 }
@@ -193,8 +200,12 @@ export interface MachineBoardFrame {
   shadowScale: number;
   /** Draw order of the modules, back to front, after the chassis. */
   order: readonly MasteryId[];
-  chassis: { base: Frame; shadow: Frame; top: number };
+  /** bands[m]: the paint band in m's role colour, drawn right after chassis.base (use the main mastery). */
+  chassis: { base: Frame; shadow: Frame; top: number; bands: Record<MasteryId, Frame> };
+  /** Large modules: for the machine's two strongest masteries (they set its silhouette). */
   modules: Record<MasteryId, MachineBoardModule>;
+  /** Small modules (sockets) at the same hard points: for every other installed mastery. */
+  small: Record<MasteryId, MachineBoardModule>;
   /** Highest sprite top over all layers, px above the anchor (for badges and bars). */
   top: number;
 }

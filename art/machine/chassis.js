@@ -16,7 +16,7 @@ export const HP = {
   head: [0.0, 0.8, 0.03],
 };
 
-export function chassis(frame) {
+export function chassis(frame, o = {}) {
   const P = palette(frame);
   const g = K.group();
   const ind = frame === 'industrial', mod = frame === 'modern', fut = frame === 'future';
@@ -63,7 +63,7 @@ export function chassis(frame) {
     // firebox door with a glowing grate: the machine's heart
     g.add(zcyl(0.08, 0.04, P.dark, 0, 0.4, 0.212, 24));
     g.add(zring(0.08, 0.011, P.metal, 0, 0.4, 0.234));
-    g.add(zcyl(0.062, 0.012, K.glow(0xff8a2a, 2.6), 0, 0.4, 0.236, 24));
+    g.add(zcyl(0.062, 0.012, K.glow(0xff8a2a, o.board ? 1.2 : 2.6), 0, 0.4, 0.236, 24));
     for (let i = -1; i <= 1; i++) g.add(K.at(K.box(0.012, 0.11, 0.012, P.dark, 0.003), i * 0.03, 0.345, 0.246));
     g.add(K.at(K.box(0.02, 0.02, 0.02, P.metal, 0.004), 0.07, 0.39, 0.236));
     // two gauges on the chest
@@ -173,7 +173,7 @@ export function chassis(frame) {
 /** A paint band around the upper torso in a mastery's role colour (board: the machine's main mastery). */
 export function band(frame, role) {
   const P = palette(frame);
-  const [[r1, y1], [r2, y2]] = frame === 'industrial' ? [[0.214, 0.525], [0.201, 0.58]] : frame === 'modern' ? [[0.22, 0.505], [0.22, 0.56]] : [[0.222, 0.5], [0.211, 0.55]];
+  const [[r1, y1], [r2, y2]] = frame === 'industrial' ? [[0.226, 0.47], [0.204, 0.585]] : frame === 'modern' ? [[0.222, 0.46], [0.222, 0.56]] : [[0.226, 0.44], [0.207, 0.56]];
   const m = K.lathe([[r1 - 0.012, y1], [r1, y1], [r2, y2], [r2 - 0.012, y2]], K.paint(K.ROLE_PAINT[role], { panels: 0, rough: 0.55 }), frame === 'modern' ? 12 : 40);
   return K.group(m);
 }

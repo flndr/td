@@ -19,11 +19,16 @@ export type TierNodeId = `tier:${TierId}`;
 export type SynergyNodeId = `syn:${MasteryId}+${MasteryId}:${1 | 2 | 3}`;
 export type NodeId = SpineNodeId | TierNodeId | SynergyNodeId;
 
+/** A machine runs at most this many masteries unless MasteryRules.maxLanes says otherwise. */
+export const DEFAULT_MAX_LANES = 2;
+
 export const spineId = (m: MasteryId, g: Grade): SpineNodeId => `spine:${m}:${g}`;
 export const tierNodeId = (t: TierId): TierNodeId => `tier:${t}`;
 export const synergyId = (a: MasteryId, b: MasteryId, rank: 1 | 2 | 3): SynergyNodeId => `syn:${a}+${b}:${rank}`;
 
-/** A synergy between two neighbouring lanes. `a` comes before `b` in MasteryRules.laneOrder. */
+/** A combination node between two masteries: ANY two of the eight, not only neighbours (player's ruling of
+ *  2026-12-06). `a` comes before `b` in MasteryRules.laneOrder. A machine runs at most MasteryRules.maxLanes
+ *  masteries (two), so it has at most one pair and one pair's combination nodes. */
 export interface SynergyDef {
   id: SynergyNodeId;
   a: MasteryId; b: MasteryId; rank: 1 | 2 | 3;
@@ -35,6 +40,14 @@ export interface SynergyDef {
   numbers: Readonly<Record<string, number>>;
   /** For the simulation: which kind of hook it needs (the row of section 4 in concept/docs/MASTERY_BUILD_PLAN.md). */
   impl?: string;
+}
+
+/** One of the 28 pairs of masteries: what a machine running both is called and what the pair is about. */
+export interface PairDef {
+  a: MasteryId; b: MasteryId;   // a before b in laneOrder
+  name: string;                 // the hybrid's name, e.g. for Cryo + Mortar; our own, in the machine theme
+  line: string;                 // one sentence: what the two do together (<= 90 characters)
+  fantasy: string;              // two sentences for the catalogue: what it looks like on the board, why it is fun
 }
 
 /** An example build shown in the preview: the nodes in the order they are bought. Must be legal under the rules. */
@@ -55,8 +68,10 @@ export interface MasteryRules {
   gradeAge: readonly [number, number, number, number, number, number];
   /** Highest machine level while the world is in age i (same length as worldAges; the last equals pointCap). */
   levelCapByWorldAge: readonly number[];
-  /** Lane order. Synergies exist only between neighbours in this list (first and last are not neighbours). */
+  /** Lane order: the order in which lanes are shown and in which a pair's two ids are written. */
   laneOrder: readonly MasteryId[];
+  /** Most masteries one machine can run (player's ruling: two). Missing means DEFAULT_MAX_LANES. */
+  maxLanes?: number;
   /** Most levels (= mastery points) one machine can ever have. Far below the cost of the whole tree. */
   pointCap: number;
   /** Points a node costs.
@@ -82,6 +97,9 @@ export interface MasteryRules {
    *  root). The rest of a machine's growth comes from levels, so that power rises smoothly (vision, pillar 1).
    *  Missing means 1. */
   gradeStepExp?: number;
+  /** Per lane, what its core grades give besides the power step. Missing means the simulation's own table
+   *  (MASTERY_GRADES in src/config.ts); once the design ships it, that table reads this. */
+  grades?: Readonly<Record<MasteryId, MasteryGrades>>;
   /** Per lane: its new name, what its first core node installs on the machine, and its six core grades. */
   lanes: Readonly<Record<MasteryId, {
     title: string;
@@ -94,6 +112,23 @@ export interface MasteryRules {
 }
 export interface CoreText { name: string; line: string }
 
+/** What a lane's core grades give besides the power step: every list is indexed by grade 0..5 and holds the
+ *  value AT that grade (multipliers and additions cumulative). The simulation reads these at stats time. */
+export interface MasteryGrades {
+  rate?: readonly number[];      // fire-rate multiplier
+  crit?: readonly number[];      // crit chance added
+  radius?: readonly number[];    // blast / pool radius multiplier
+  chain?: readonly number[];     // lightning jumps added
+  width?: readonly number[];     // beam width multiplier
+  slow?: readonly number[];      // Cryo: the slow itself (replaces the module's base slow)
+  buffDmg?: readonly number[];   // Command: damage boost fraction
+  buffRate?: readonly number[];  // Command: fire-rate boost fraction
+  range?: readonly number[];     // Command: reach in tiles (replaces the module's base range)
+  income?: number;               // Salvage: gold per payout at grade 0, before the income step and the level bonus
+  period?: readonly number[];    // Salvage: payout period multiplier (0.9 = payouts come 10% sooner)
+  bounty?: readonly number[];    // Salvage: kill-gold fraction added board-wide (the strongest rig counts)
+}
+
 // The rules of the tree, version 0 (lead's ruling; the design may ask to change them):
 // 1. A machine has a level; each level is bought with gold. Its mastery points are min(level, the level cap of
 //    the world age, pointCap). Points never expire.
@@ -103,7 +138,9 @@ export interface CoreText { name: string; line: string }
 //    core node is its next grade. A machine can run several masteries at once.
 // 3. tier(path, k) needs tier(path, k - 1) and the core node of the tier's column
 //    (column = 6 - tiersInPath + k - 1, so every path ends in the last column).
-// 4. synergy(a+b, rank) needs both core nodes of its column and the rank below it.
+// 4. synergy(a+b, rank) needs both core nodes of its column and the rank below it. Every pair of masteries has
+//    combination nodes; the machine must run both lanes.
+// 4a. A machine runs at most maxLanes masteries (two): a grade-0 core node of a further lane cannot be bought.
 // 5. A node can be refunded when nothing owned depends on it.
 // 6. Gold never dead-ends (vision, pillar 1): a machine can buy levels past the level cap of the world age and
 //    past pointCap. Such overdrive levels give the same per-level power and no point, at a price that keeps

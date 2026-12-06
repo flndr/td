@@ -1,14 +1,17 @@
-// Synergy nodes between neighbouring lanes. Owner: the mastery design (concept/docs/MASTERY.md, section 6).
-// Lane order: treasury, rally, shooter, storm, snare, plague, bombard, marksman
-// (shown as Salvage, Command, Gun, Arc, Cryo, Chem, Mortar, Lance). Seven pairs, three ranks each.
-// Rank 1 sits in grade column 1 (II), rank 2 in column 3 (IV), rank 3 in column 5 (VI): with the shipped
-// gradeAge that is one rank per world age. Every synergy works with the two masteries' base weapons alone; no
-// rank needs a tier. `impl` names the hook row of MASTERY_BUILD_PLAN.md section 4 it needs: 18 use the free
-// rows, one changes the Arc's chain loop, two need the cross-module trigger.
-// All numbers are starting values to tune.
-import type { SynergyDef } from '../contract';
+// Combination nodes of the mastery tree. Since the player's ruling of 2026-12-06 EVERY pair of masteries has
+// them (28 pairs), and a machine runs at most two masteries. The catalogue is written in two files:
+//   combos.weapons.ts  the 15 pairs among Gun, Arc, Cryo, Chem, Mortar, Lance
+//   combos.support.ts  the 13 pairs that involve Salvage or Command
+// This file is the index (owner: the lead). It merges them: a pair that one of the two files covers uses that
+// file's nodes; a pair not covered yet falls back to the first design's node list below (seven neighbouring
+// pairs, three ranks each), so the tree stays whole while the catalogue is being written.
+// Rank 1 sits in grade column 1 (II), rank 2 in column 3 (IV), rank 3 in column 5 (VI) unless a pair says otherwise.
+import type { PairDef, SynergyDef } from '../contract';
+import { PAIRS_WEAPONS, SYNERGIES_WEAPONS } from './combos.weapons';
+import { PAIRS_SUPPORT, SYNERGIES_SUPPORT } from './combos.support';
 
-export const SYNERGIES: readonly SynergyDef[] = [
+/** The first design's nodes (neighbouring pairs only): used for a pair until the catalogue covers it. */
+const FIRST_DESIGN: readonly SynergyDef[] = [
   // ---------------------------------------------------------------- Salvage + Command (treasury + rally)
   { id: 'syn:treasury+rally:1', a: 'treasury', b: 'rally', rank: 1, column: 1, name: 'Salvage Orders',
     line: 'Enemies killed by a weapon it boosts pay 15% more gold.',
@@ -128,3 +131,12 @@ export const SYNERGIES: readonly SynergyDef[] = [
     numbers: { every: 3, shells: 4, damage: 0.75, delay: 0.5 },
     impl: 'cross-module trigger (new hook siblingShot, or shot + ctx.lob with the stats of the sibling Mortar module): shot counter on the Lance module -> Mortar shells on its targets' },
 ];
+
+const pairKey = (d: { a: string; b: string }): string => `${d.a}+${d.b}`;
+const CATALOGUE: readonly SynergyDef[] = [...SYNERGIES_SUPPORT, ...SYNERGIES_WEAPONS];
+const covered = new Set(CATALOGUE.map(pairKey));
+
+/** Every combination node of the tree. */
+export const SYNERGIES: readonly SynergyDef[] = [...FIRST_DESIGN.filter(d => !covered.has(pairKey(d))), ...CATALOGUE];
+/** The pairs that have a name so far (all 28 when the catalogue is complete). */
+export const PAIRS: readonly PairDef[] = [...PAIRS_SUPPORT, ...PAIRS_WEAPONS];

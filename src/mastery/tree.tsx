@@ -1,27 +1,48 @@
-// The mastery tree as one SVG: lanes as conduits, core nodes as big sockets on the spine, tier nodes on three
-// branches, synergies as hexagonal couplings on the seam between two lanes. Geometry comes from layout.ts (two
-// arrangements of the same graph), state from store.ts.
+// The mastery tree as one SVG, driven by props only: lanes as conduits, core nodes as big sockets on the spine, tier
+// nodes on three branches, synergies as hexagonal couplings on the seam between two lanes. Geometry comes from
+// layout.ts (two arrangements of the same graph); what a node's state is comes from the model through
+// nodeStatuses(). No store: the host says which machine, which node is selected and what a tap does.
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { NodeId } from './contract';
 import { MASTERY_RULES } from './data/rules';
 import { LaneGlyph, LockI, PathGlyph } from './glyphs';
-import { layoutTree, type Mode, type NodeGeo, type TreeLayout } from './layout';
-import { TREE, coreCount, cost, nodeLabel, numeral, reasonText, type MachineBuild, type TreeNode } from './model';
-import {
-  build, buyNode, fresh, hovered, owned, playing, pts, quickBuy, routeSet, selected, spentBy, statuses, toast, wide, type NodeStatus,
-} from './store';
+import { NAME_LINE, NAME_WIDTH, layoutTree, railPath, type Mode, type NodeGeo, type TreeLayout } from './layout';
+import { TREE, canBuy, coreCount, cost, nodeLabel, numeral, pointsSpent, reasonText, type BuyCheck, type MachineBuild, type TreeNode } from './model';
 
-const layouts: Partial<Record<Mode, TreeLayout>> = {};
-export function getLayout(mode: Mode): TreeLayout { return layouts[mode] ?? (layouts[mode] = layoutTree(TREE, mode)); }
+export const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
 
-/** A tap on a node: with quick buy on, a node that can be bought is bought at once; otherwise it is selected. */
-export function tapNode(id: NodeId): void {
-  if (playing.value) return;
-  hovered.value = null;
-  toast.value = null;
-  if (quickBuy.value && statuses.value.get(id)?.state === 'buy') { buyNode(id); selected.value = null; return; }
-  selected.value = selected.value === id ? null : id;
+// ---------- node states ----------
+export type NodeState = 'owned' | 'buy' | 'locked';
+export interface NodeStatus {
+  state: NodeState;
+  /** Locked only for lack of points: everything it needs is there. */
+  near: boolean;
+  /** Its column belongs to a world age that is not reached. */
+  aged: boolean;
+  check: BuyCheck;
+}
+/** The state of every node of the tree for one machine. */
+export function nodeStatuses(b: MachineBuild): Map<string, NodeStatus> {
+  const out = new Map<string, NodeStatus>();
+  for (const n of TREE.list) {
+    const check = canBuy(b, n.id);
+    const isOwned = b.nodes.includes(n.id);
+    const state: NodeState = isOwned ? 'owned' : check.ok ? 'buy' : 'locked';
+    const near = state === 'locked' && check.reasons.every((r) => r.kind === 'points');
+    out.set(n.id, { state, near, aged: n.age > b.worldAge, check });
+  }
+  return out;
+}
+
+// ---------- layouts ----------
+const layouts = new Map<string, TreeLayout>();
+/** The tree's geometry: 'bands' for the phone, 'columns' for wide screens; `names` = lanes drawn tall with names. */
+export function getLayout(mode: Mode, names?: ReadonlySet<string>): TreeLayout {
+  const key = mode + ':' + (mode === 'bands' && names ? TREE.lanes.filter((l) => names.has(l.id)).map((l) => l.id).join(',') : '');
+  let L = layouts.get(key);
+  if (!L) { L = layoutTree(TREE, mode, mode === 'bands' ? names : undefined); layouts.set(key, L); }
+  return L;
 }
 
 const AGE_OF_GRADE = MASTERY_RULES.gradeAge;
@@ -49,14 +70,31 @@ function stateWords(n: TreeNode, st: NodeStatus, b: MachineBuild): string {
   return 'Locked: ' + st.check.reasons.map((r) => reasonText(r)).join('. ');
 }
 
-function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
-  n: TreeNode; g: NodeGeo; st: NodeStatus; mode: Mode; hit: number; sel: boolean; onRoute: boolean; isFresh: boolean; price: number;
+/** Approximate width of a label in Chakra Petch 600 at `size` px (the font may not be loaded when this runs). */
+const textWidth = (s: string, size: number): number => s.length * size * 0.56;
+
+/** A name on at most two lines, broken at the space that keeps the longer line shortest. */
+export function nameLines(name: string): string[] {
+  const words = name.trim().split(/\s+/);
+  if (words.length < 2 || name.length <= 10) return [name];
+  let best = [name], bestLen = name.length;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const len = Math.max(a.length, b.length);
+    if (len < bestLen) { best = [a, b]; bestLen = len; }
+  }
+  return best;
+}
+
+function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b, onTap, onHover }: {
+  n: TreeNode; g: NodeGeo; st: NodeStatus; mode: Mode; hit: number; sel: boolean; onRoute: boolean; isFresh: boolean; isNext: boolean; price: number;
+  b: MachineBuild; onTap: (id: NodeId) => void; onHover: ((id: NodeId | null) => void) | null;
 }): JSX.Element {
   const lane = TREE.lane[n.lane];
   const r = g.r;
   const big = mode === 'bands';
   const cls = `mt-nd mt-nd-${n.kind} is-${st.state}` + (st.near ? ' is-near' : '') + (sel ? ' is-sel' : '') + (onRoute ? ' is-route' : '') + (isFresh ? ' is-fresh' : '')
-    + (n.kind === 'tier' && n.last ? ' is-cap' : '');
+    + (isNext ? ' is-next' : '') + (n.kind === 'tier' && n.last ? ' is-cap' : '');
   const style: Record<string, string> = { '--c': lane.colour };
   if (n.kind === 'synergy') style['--c2'] = TREE.lane[n.laneB].colour;
   const half = Math.max(hit, r * 2 + 6) / 2;
@@ -79,28 +117,34 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
       </>
     );
   } else {
-    const [a, b] = hexHalves(r, big);
+    const [a, z] = hexHalves(r, big);
     inner = (
       <>
         <path class="mt-nd-body mt-nd-ha" d={a} />
-        <path class="mt-nd-body mt-nd-hb" d={b} />
+        <path class="mt-nd-body mt-nd-hb" d={z} />
         <text class="mt-nd-num" y={big ? 3.8 : 3.5} font-size={big ? 10.5 : 10}>{numeral(n.rank - 1)}</text>
       </>
     );
   }
   const br = big ? 7.5 : 6.4;
   const bo = r * 0.74 + (n.kind === 'core' ? 1 : 0);
+  const lines = g.named ? nameLines(n.name) : null;
   return (
     <g class={cls} style={style} transform={`translate(${g.x} ${g.y})`} role="button" tabIndex={0} data-id={n.id}
-      aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, build.value)}`}
-      onClick={(e) => { e.stopPropagation(); tapNode(n.id); }}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapNode(n.id); } }}
-      onMouseEnter={() => { if (wide.value && selected.value !== n.id) hovered.value = n.id; }}
-      onMouseLeave={() => { if (hovered.value === n.id) hovered.value = null; }}>
+      aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, b)}`}
+      onClick={(e) => { e.stopPropagation(); onTap(n.id); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(n.id); } }}
+      onMouseEnter={onHover ? () => onHover(n.id) : undefined}
+      onMouseLeave={onHover ? () => onHover(null) : undefined}>
       <rect class="mt-nd-hit" x={-half} y={-half} width={half * 2} height={half * 2} />
       <circle class="mt-nd-halo" r={r + (big ? 5 : 4)} />
       {onRoute && <circle class="mt-nd-routering" r={r + (big ? 5 : 4.5)} />}
+      {isNext && <circle class="mt-nd-nextring" r={r + (big ? 6.5 : 5.5)} />}
       {inner}
+      {lines && lines.map((t, i) => (
+        <text key={i} class="mt-nm" y={r + NAME_LINE + i * NAME_LINE}
+          textLength={textWidth(t, 9) > NAME_WIDTH ? NAME_WIDTH : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
+      ))}
       {st.state === 'buy' && (
         <g class="mt-nd-badge" transform={`translate(${bo} ${-bo})`}>
           <circle r={br} />
@@ -115,37 +159,50 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
   );
 }
 
-/** Approximate width of a label in Chakra Petch 600 at `size` px (the font may not be loaded when this runs). */
-const textWidth = (s: string, size: number): number => s.length * size * 0.58;
+export interface TreeViewProps {
+  build: MachineBuild;
+  statuses: ReadonlyMap<string, NodeStatus>;
+  /** 'bands': lanes stacked down the page (phone). 'columns': lanes side by side (wide screens). */
+  mode: Mode;
+  /** Lanes drawn tall with every node's name under its socket (phone arrangement). */
+  names?: ReadonlySet<string>;
+  selected: NodeId | null;
+  /** Nodes on the way to the selected locked node. */
+  route: ReadonlySet<string>;
+  /** Nodes bought a moment ago: their socket and links play their short motion. */
+  fresh: ReadonlySet<string>;
+  /** The followed build's next node, marked in the tree. */
+  next?: NodeId | null;
+  onTap: (id: NodeId) => void;
+  /** A tap on the drawing where no node is. */
+  onBackground?: () => void;
+}
 
-export function TreeView(): JSX.Element {
-  const mode: Mode = wide.value ? 'columns' : 'bands';
-  const L = getLayout(mode);
+export function TreeView({ build: b, statuses: st, mode, names, selected: sel, route, fresh: fr, next, onTap, onBackground }: TreeViewProps): JSX.Element {
+  const L = getLayout(mode, names);
   const bands = mode === 'bands';
-  const b = build.value;
-  const st = statuses.value;
-  const own = owned.value;
-  const sel = selected.value;
-  const route = routeSet.value;
-  const fr = fresh.value;
-  const spentLanes = spentBy.value.lanes;
+  const own = (id: string): boolean => st.get(id)?.state === 'owned';
+  const spentLanes = pointsSpent(b).lanes;
   const svgRef = useRef<SVGSVGElement>(null);
+  const [hovered, setHovered] = useState<NodeId | null>(null);
+  const hover = bands ? null : (id: NodeId | null): void => { setHovered(id && id !== sel ? id : null); };
 
   const lit: JSX.Element[] = [];
   const dim: JSX.Element[] = [];
   const hot: JSX.Element[] = [];
   for (const k of L.links) {
-    const a = own.has(k.from), z = own.has(k.to);
+    const a = own(k.from), z = own(k.to);
     const colour = TREE.lane[k.lane].colour;
     const isRoute = route.has(k.to) && (route.has(k.from) || a);
     if (a && z) {
       const isFresh = fr.has(k.to) || fr.has(k.from);
-      lit.push(<path key={k.key + 'g'} class={`mt-lk-glow mt-lk-${k.kind}`} d={k.d} style={{ '--c': colour }} />);
-      lit.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-lit` + (isFresh ? ' is-fresh' : '')} d={k.d} style={{ '--c': colour }} pathLength={isFresh ? 1 : undefined} />);
+      const d = k.kind === 'rail' ? railPath(L, k, own) : k.d;
+      lit.push(<path key={k.key + 'g'} class={`mt-lk-glow mt-lk-${k.kind}`} d={d} style={{ '--c': colour }} />);
+      lit.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-lit` + (isFresh ? ' is-fresh' : '')} d={d} style={{ '--c': colour }} pathLength={isFresh ? 1 : undefined} />);
     } else if (isRoute) {
-      hot.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-route`} d={k.d} />);
+      hot.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-route`} d={k.kind === 'rail' ? railPath(L, k, (id) => own(id) || route.has(id)) : k.d} />);
     } else if (a && st.get(k.to)?.state === 'buy') {
-      dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-next`} d={k.d} style={{ '--c': colour }} />);
+      dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-next`} d={k.kind === 'rail' ? railPath(L, k, own) : k.d} style={{ '--c': colour }} />);
     } else {
       dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind}`} d={k.d} />);
     }
@@ -153,10 +210,9 @@ export function TreeView(): JSX.Element {
 
   return (
     <div class={`mt-tr mt-tr-${mode}`} style={{ '--tr-w': String(L.w), '--tr-h': String(L.h) }}>
-      <svg ref={svgRef} class="mt-tr-svg" viewBox={`0 0 ${L.w} ${L.h}`} role="group" aria-label="Mastery tree"
-        onClick={() => { selected.value = null; }}>
+      <svg ref={svgRef} class="mt-tr-svg" viewBox={`0 0 ${L.w} ${L.h}`} role="group" aria-label="Mastery tree" onClick={() => { setHovered(null); onBackground?.(); }}>
         <defs>
-          <pattern id="tr-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern id="mt-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="7" height="7" fill="rgba(4,7,13,0.42)" />
             <path d="M0 0V7" stroke="rgba(170,185,220,0.09)" stroke-width="1.4" />
           </pattern>
@@ -164,9 +220,9 @@ export function TreeView(): JSX.Element {
 
         {L.lanes.map((lg) => {
           const lane = TREE.lane[lg.id];
-          const on = own.has(lane.core[0].id);
+          const on = own(lane.core[0].id);
           return (
-            <g key={lg.id} id={`lane-${lg.id}`} class={'mt-ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
+            <g key={lg.id} data-lane={lg.id} class={'mt-ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
               <rect class="mt-ln-plate" x={lg.x} y={lg.y} width={lg.w} height={lg.h} rx={bands ? 9 : 10} />
               {bands
                 ? <rect class="mt-ln-edge" x={lg.x} y={lg.y + 8} width="3" height={lg.h - 16} rx="1.5" />
@@ -218,10 +274,9 @@ export function TreeView(): JSX.Element {
               <text class="mt-lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
               {lg.paths.map((pl) => {
                 const p = lane.paths.find((q) => q.id === pl.id)!;
-                const has = p.tiers.some((t) => own.has(t.id));
+                const has = p.tiers.some((t) => own(t.id));
                 const size = bands ? 10 : 10.5;
-                const w = textWidth(p.name, size);
-                const squeeze = w > pl.max ? pl.max : undefined;
+                const squeeze = textWidth(p.name, size) > pl.max ? pl.max : undefined;
                 return pl.rotate
                   ? <text key={pl.id} class={'mt-pl' + (has ? ' is-on' : '')} transform={`translate(${pl.x + 3.6} ${pl.y}) rotate(-90)`} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>
                   : <text key={pl.id} class={'mt-pl' + (has ? ' is-on' : '')} x={pl.x} y={pl.y + 3.5} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>;
@@ -231,44 +286,36 @@ export function TreeView(): JSX.Element {
         })}
 
         {TREE.list.map((n) => {
-          const s = st.get(n.id)!;
-          if (!L.nodes[n.id]) return null; // a synergy the data puts between lanes that are not neighbours has no place
+          const s = st.get(n.id);
+          const g = L.nodes[n.id];
+          if (!s || !g) return null; // a synergy the data puts between lanes that are not neighbours has no place
           return (
-            <NodeView key={n.id} n={n} g={L.nodes[n.id]} st={s} mode={mode} hit={L.hit} sel={sel === n.id}
-              onRoute={route.has(n.id) && sel !== n.id} isFresh={fr.has(n.id)} price={s.state === 'buy' ? cost(b, n.id) : 0} />
+            <NodeView key={n.id} n={n} g={g} st={s} mode={mode} hit={L.hit} sel={sel === n.id} b={b} onTap={(id) => { setHovered(null); onTap(id); }} onHover={hover}
+              onRoute={route.has(n.id) && sel !== n.id} isFresh={fr.has(n.id)} isNext={next === n.id && sel !== n.id} price={s.state === 'buy' ? cost(b, n.id) : 0} />
           );
         })}
       </svg>
-      {!bands && <Tip svg={svgRef} layout={L} />}
+      {!bands && hovered && <Tip id={hovered} svg={svgRef.current} layout={L} st={st.get(hovered)} b={b} />}
     </div>
   );
 }
 
 /** The short tooltip under the mouse (wide screens). */
-function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: TreeLayout }): JSX.Element | null {
-  const id = hovered.value;
-  const [, force] = useState(0);
-  useEffect(() => { force((n) => n + 1); }, [id]);
-  if (!id || !svg.current) return null;
+function Tip({ id, svg, layout, st, b }: { id: NodeId; svg: SVGSVGElement | null; layout: TreeLayout; st: NodeStatus | undefined; b: MachineBuild }): JSX.Element | null {
   const n = TREE.nodes[id];
   const g = layout.nodes[id];
-  const st = statuses.value.get(id);
-  if (!n || !g || !st) return null;
-  const box = svg.current.getBoundingClientRect();
-  const host = svg.current.parentElement?.getBoundingClientRect() ?? box;
+  if (!svg || !n || !g || !st) return null;
+  const box = svg.getBoundingClientRect();
+  const host = svg.parentElement?.getBoundingClientRect() ?? box;
   const k = box.width / layout.w;
   const x = box.left - host.left + g.x * k, y = box.top - host.top + g.y * k;
   const flip = x > box.width - 250;
   const below = y < 120;
   const lane = TREE.lane[n.lane];
-  const b = build.value;
-  const where = n.kind === 'core' ? `${lane.title} · Core ${numeral(n.grade)}`
-    : n.kind === 'tier' ? `${lane.title} · ${lane.paths[n.path].name} ${numeral(n.tier - 1)}`
-      : `Synergy ${numeral(n.rank - 1)} · ${lane.title} + ${TREE.lane[n.laneB].title}`;
   return (
     <div class={'mt-tip' + (flip ? ' is-flip' : '') + (below ? ' is-below' : '')} style={{ left: `${x}px`, top: `${y + (below ? g.r * k + 12 : -g.r * k - 12)}px`, '--c': lane.colour }}>
       <b>{n.name}</b>
-      <span class="mt-tip-where">{where}</span>
+      <span class="mt-tip-where">{nodeWhere(n)}</span>
       <span class="mt-tip-line">{n.line}</span>
       <span class={`mt-tip-state is-${st.state}`}>
         {st.state === 'owned' ? 'Installed' : st.state === 'buy' ? `Buy for ${pts(cost(b, id))}` : <><LockI size={12} /> {reasonText(st.check.reasons[0])}</>}
@@ -277,7 +324,15 @@ function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: 
   );
 }
 
-/** The whole tree as a thumbnail: one dot per node, lit where the build owns it. The shape of a build at a glance,
+/** Where a node sits, in words: "Gun · Core II", "Gun · Volley III", "Synergy I · Gun + Arc". */
+export function nodeWhere(n: TreeNode): string {
+  const lane = TREE.lane[n.lane];
+  return n.kind === 'core' ? `${lane.title} · Core ${numeral(n.grade)}`
+    : n.kind === 'tier' ? `${lane.title} · ${lane.paths[n.path].name} ${numeral(n.tier - 1)}`
+      : `Synergy ${numeral(n.rank - 1)} · ${lane.title} + ${TREE.lane[n.laneB].title}`;
+}
+
+/** The whole tree as a thumbnail: one mark per node, lit where the build owns it. The shape of a build at a glance,
  *  and everything it leaves dark. */
 export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?: string }): JSX.Element {
   const dx = 5, dy = 5.6, laneW = dx * 4 + 5.5;

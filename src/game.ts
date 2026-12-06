@@ -220,6 +220,7 @@ export class Game implements GameApi {
   private shellPool: ShellX[] = [];
   private zonePool: ZoneX[] = [];
   private pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
+  private readonly scenery: Uint8Array;
 
   constructor(opts: GameOptions = {}) {
     this.fx = opts.fx ?? NOOP_FX;
@@ -227,7 +228,8 @@ export class Game implements GameApi {
     this.meta = opts.meta ?? {};
     this.seed = (opts.seed ?? 1337) >>> 0;
     this.rs = this.seed | 0;
-    this.path = buildPath();
+    this.path = buildPath(opts.waypoints);
+    this.scenery = opts.waypoints ? new Uint8Array(NT) : SCENERY; // a custom lane (Tower Lab) has no scenery plots
     const lane: number[] = [];
     for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
     this.laneTiles = Int32Array.from(lane);
@@ -271,7 +273,7 @@ export class Game implements GameApi {
   canBuild(c: number, r: number): boolean {
     if (this.over || c < 0 || r < 0 || c >= COLS || r >= ROWS || (c | 0) !== c || (r | 0) !== r) return false;
     const i = r * COLS + c;
-    return !this.path.blocked[i] && !this.grid[i] && !SCENERY[i];
+    return !this.path.blocked[i] && !this.grid[i] && !this.scenery[i];
   }
 
   towerAt(c: number, r: number): Tower | null {

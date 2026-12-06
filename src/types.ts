@@ -367,7 +367,12 @@ export type GameEvent =
   | { kind: 'ageBoss'; age: AgeIx; wave: number }                 // an age-boss wave was sent
   | { kind: 'epic'; source: 'tech' | 'wonder' };                  // an epic perk pick was queued
 
-export interface GameOptions { fx?: FxSink; sfx?: SfxSink; meta?: MetaLevels; seed?: number }
+export interface GameOptions {
+  fx?: FxSink; sfx?: SfxSink; meta?: MetaLevels; seed?: number;
+  /** Added for the Tower Lab (src/lab): a custom lane as tile-centre waypoints (default WAYPOINTS). With a custom
+   *  lane the Greenwood scenery plots are not blocked. Not saved in a RunSave. */
+  waypoints?: readonly (readonly [number, number])[];
+}
 
 // Implemented by `class Game` in game.ts: `new Game(opts: GameOptions)`.
 export interface GameApi extends RenderState {

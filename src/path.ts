@@ -5,8 +5,8 @@ const STEP = 0.05; // sample spacing in tiles
 const CORNER = 0.5; // corner rounding radius in tiles
 
 // Builds a densely sampled, rounded-corner lane so enemies can be placed by distance travelled.
-export function buildPath(): Path {
-  const pts: [number, number][] = WAYPOINTS.map(([c, r]): [number, number] => [c + 0.5, r + 0.5]);
+export function buildPath(waypoints: readonly (readonly [number, number])[] = WAYPOINTS): Path {
+  const pts: [number, number][] = waypoints.map(([c, r]): [number, number] => [c + 0.5, r + 0.5]);
   const raw: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i];

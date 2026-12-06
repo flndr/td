@@ -1,3 +1,3 @@
-0cf2e9af907761f7596af9148ca4f016143cbcaa
+52440fb2de7e36cfaece67d785fa599e7d2c1c9e
 # First line: the commit that GitHub Pages publishes. Changing this file starts the deployment (see .github/workflows/pages.yml).
-# Verified from a clean clone on 2026-12-06: typecheck, 920 tests, site assembled, all twelve pages loaded at 390x590 and 1280 wide with no errors and no outside hosts.
+# Verified from a clean clone on 2026-12-06: typecheck, 929 tests, the game's touch test at 390x590, site assembled, all twelve pages loaded at 390x590 and 1280 wide with no errors and no outside hosts.

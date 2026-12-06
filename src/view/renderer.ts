@@ -341,9 +341,9 @@ export class SpriteRenderer implements RendererApi {
       const e = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
       this.sweepY = -0.6 + e * (VIEW_ROWS + 0.2);
       // dust and sparkle along the line
-      if (!this.fx.low && Math.random() < 0.7) {
+      if (!this.fx.low && Math.random() < 0.35) {
         const x = Math.random() * COLS;
-        this.fx.p(K_PUFF, Math.random() < 0.5 ? PUFF_DUST : PUFF_WHITE, x, this.sweepY, 0.05, 0, 0.3, 0.3, 0.7, 0.18, 0.3, 1.5);
+        this.fx.p(K_PUFF, Math.random() < 0.5 ? PUFF_DUST : PUFF_WHITE, x, this.sweepY, 0.05, 0, 0.2, 0.15, 0.5, 0.14, 0.2, 1.5);
       }
     }
   }
@@ -787,7 +787,7 @@ export class SpriteRenderer implements RendererApi {
         if (u === 'boss') {
           const name = this.bossName(e);
           const lab = this.label(name);
-          ctx.drawImage(lab, Math.round(e.x * S - lab.width / 2), Math.round(y - lab.height - d));
+          ctx.drawImage(lab, Math.round(Math.max(2, Math.min(this.W - lab.width - 2, e.x * S - lab.width / 2))), Math.round(y - lab.height - d));
         }
       }
     }
@@ -1193,7 +1193,7 @@ export class SpriteRenderer implements RendererApi {
       const age = fx.xMax[i] - fx.xLife[i];
       const pop = fx.xKind[i] === 'crit' && age < 0.12 ? 1 + (0.12 - age) * 4 : 1;
       ctx.globalAlpha = Math.min(1, f * 3);
-      const x = fx.xx[i] * S, y = (fx.xy[i] + 0.5) * S;
+      const x = Math.max(s.w / 2, Math.min(this.W - s.w / 2, fx.xx[i] * S)), y = (fx.xy[i] + 0.5) * S;
       if (pop !== 1) ctx.drawImage(s.c, 0, 0, s.w, s.h, x - (s.w * pop) / 2, y - (s.h * pop) / 2, s.w * pop, s.h * pop);
       else ctx.drawImage(s.c, 0, 0, s.w, s.h, Math.round(x - s.w / 2), Math.round(y - s.h / 2), s.w, s.h);
     }

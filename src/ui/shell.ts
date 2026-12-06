@@ -101,6 +101,7 @@ export function startApp(impl: Impl): void {
   let lastIconBump = 0;
   let wasLoading = false;
   let maxWorld: AgeIx = 0;
+  let bestAgeAtStart = data.bestAge;
 
   function persist(): void {
     S.saveData.value = { ...data, meta: { ...data.meta }, plans: { ...data.plans }, lastPicks: { ...data.lastPicks } };
@@ -133,6 +134,7 @@ export function startApp(impl: Impl): void {
     perkSnooze = -1;
     emptySince = -1;
     maxWorld = game.worldAge;
+    bestAgeAtStart = data.bestAge;
     game.takeEvents();
     batch(() => {
       S.armed.value = null;
@@ -165,19 +167,18 @@ export function startApp(impl: Impl): void {
   }
 
   // Awards shards and records the best wave once per run.
-  function endRun(): { shards: number; best: boolean; bestAge: boolean } {
-    if (runEnded || !game.started) return { shards: 0, best: false, bestAge: false };
+  function endRun(): { shards: number; best: boolean } {
+    if (runEnded || !game.started) return { shards: 0, best: false };
     runEnded = true;
     const w = game.wave;
     const shards = shardsFor(w);
     const best = w > data.best;
-    const bestAge = maxWorld > data.bestAge;
     data.best = Math.max(data.best, w);
     data.bestAge = Math.max(data.bestAge, maxWorld);
     data.shards += shards;
     data.runs += 1;
     persist();
-    return { shards, best, bestAge };
+    return { shards, best };
   }
 
   function toTitle(): void {
@@ -190,7 +191,6 @@ export function startApp(impl: Impl): void {
   function checkOver(): void {
     if (!game.over || S.over.value || S.screen.value !== 'run') return;
     noteWorld();
-    const before = data.bestAge;
     const r = endRun();
     view.ghost = null;
     drag = null;
@@ -203,7 +203,7 @@ export function startApp(impl: Impl): void {
       S.shares.value = computeShares();
       S.over.value = {
         wave: game.wave, best: r.best, kills: game.stats.kills, time: playTime, shards: r.shards, level: game.level,
-        age: game.worldAge, tech: game.techLevel, bestAge: r.bestAge || (maxWorld > 0 && maxWorld >= before && before === game.worldAge && false),
+        age: game.worldAge, tech: game.techLevel, bestAge: r.shards >= 0 && maxWorld > bestAgeAtStart,
       };
     });
   }
@@ -484,9 +484,9 @@ export function startApp(impl: Impl): void {
     let current: PathSlot | null = null;
     if (reason === 'advance') pickIndex = advancePick(t);
     if (reason === 'change' && t.lastPick >= 0) {
-      split[t.lastPick]--;
+      split[t.lastPick as PathIx]--;
       pickIndex = sum3(split);
-      current = SLOT_OF[t.lastPick];
+      current = SLOT_OF[t.lastPick as PathIx];
     }
     const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, true))) as PickOffer['numbers'];
     const aq = forAdvance ? game.advanceQuote(t) : null;

@@ -1,8 +1,34 @@
 // Full-screen overlays: title, perk pick, pause menu, game over, lab.
 import { useEffect, useState } from 'preact/hooks';
-import { clock, fmt, metaCost, metaDefs, metaEffect, rarity, tdef } from './data';
+import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
-import { GAME_NAME, act, level, over, perk, saveData, shares, wave } from './store';
+import { GAME_NAME, act, level, over, saveData, shares, techLevel, wave, worldAge } from './store';
+import { AGES } from '../data/ages';
+import type { ShareRow } from './store';
+
+const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name;
+
+// Run summary by family: damage share bar, kills and towers built.
+function FamilySummary({ rows, max = 8 }: { rows: ShareRow[]; max?: number }) {
+  return (
+    <div class="summary" aria-label="Damage by tower family">
+      <div class="sum-h">BY FAMILY · DAMAGE · KILLS · BUILT</div>
+      {rows.length === 0 && <div class="sum-empty">No towers built yet.</div>}
+      {rows.slice(0, max).map((r) => {
+        const d = tdef(r.type);
+        return (
+          <div class="sum-row" key={r.type}>
+            <span class="sum-name" style={{ color: d.color }}>{d.name}</span>
+            <span class="sum-bar"><span class="sum-fill" style={`background:${d.color};transform:scaleX(${r.share})`} /></span>
+            <span class="sum-pct">{Math.round(r.share * 100)}%</span>
+            <span class="sum-k">{fmt(r.kills)}</span>
+            <span class="sum-b">{r.built}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function Toggles() {
   const s = saveData.value;
@@ -31,10 +57,11 @@ export function Title() {
     <div class="ov ov-title" role="dialog" aria-label={GAME_NAME}>
       <div class="ttl">
         <h1 class="logo"><span class="l1">{a}</span><span class="l2">{b ?? ''}</span></h1>
-        <p class="tag">Endless neon tower defense</p>
+        <p class="tag">Hold the gate from the Stone Age to the Future</p>
       </div>
       <div class="ttl-stats">
         <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? s.best : '-'}</span></div>
+        <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{s.best > 0 ? ageName(s.bestAge).replace(/ Age$/, '') : '-'}</span></div>
         <div class="tstat"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={14} />{fmt(s.shards)}</span></div>
       </div>
       <div class="ttl-btns">
@@ -61,37 +88,6 @@ export function RotateHint() {
   );
 }
 
-export function PerkPick() {
-  const p = perk.value;
-  if (!p) return null;
-  return (
-    <div class="ov ov-perk" role="dialog" aria-label={`Level ${p.level}: choose a perk`}>
-      <div class="perk-head">
-        <span class="perk-lv">LEVEL {p.level}</span>
-        <span class="perk-sub">Choose one upgrade</span>
-      </div>
-      <div class="perk-cards">
-        {p.cards.map(({ def, owned }, i) => {
-          const r = rarity[def.rarity] ?? rarity[0];
-          const cap = def.max != null ? `${owned}/${def.max}` : owned > 0 ? `x${owned}` : '';
-          return (
-            <button key={def.id} class="perk-card" style={`--rc:${r.color};animation-delay:${i * 60}ms`}
-              aria-label={`${def.name}, ${r.name}. ${def.desc}.${owned ? ` Owned ${owned}.` : ''}`}
-              onClick={() => act().pickPerk(def.id)}>
-              <span class="pc-top">
-                <span class="pc-rar">{r.name.toUpperCase()}</span>
-                {cap && <span class="pc-own">OWNED {cap}</span>}
-              </span>
-              <span class="pc-name">{def.name}</span>
-              <span class="pc-desc">{def.desc}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // Two-tap confirm without dialogs.
 function useConfirm(): [string | null, (id: string, run: () => void) => void] {
   const [armedId, setArmed] = useState<string | null>(null);
@@ -112,25 +108,13 @@ export function PauseMenu() {
     <div class="ov ov-pause" role="dialog" aria-label="Paused">
       <div class="menu">
         <h2 class="menu-h">PAUSED</h2>
-        <p class="menu-sub">Wave {Math.max(1, wave.value)} · Level {level.value} · PLAN keeps the game paused so you can build and upgrade</p>
+        <p class="menu-sub">Wave {Math.max(1, wave.value)} · {ageName(worldAge.value)} · Tech {ageName(techLevel.value).replace(/ Age$/, '')} · Level {level.value}<br />PLAN keeps the game paused so you can build and upgrade</p>
         <div class="menu-row">
           <button class="btn big primary" onClick={() => act().resume()}><PlayIcon size={18} />RESUME</button>
           <button class="btn big plan" onClick={() => act().plan()}>PLAN</button>
         </div>
-        <div class="summary" aria-label="Damage by tower type">
-          <div class="sum-h">DAMAGE SHARE</div>
-          {rows.length === 0 && <div class="sum-empty">No damage dealt yet.</div>}
-          {rows.slice(0, 6).map((r) => {
-            const d = tdef(r.type);
-            return (
-              <div class="sum-row" key={r.type}>
-                <span class="sum-name" style={{ color: d.color }}>{d.name}</span>
-                <span class="sum-bar"><span class="sum-fill" style={`background:${d.color};transform:scaleX(${r.share})`} /></span>
-                <span class="sum-pct">{Math.round(r.share * 100)}%</span>
-              </div>
-            );
-          })}
-        </div>
+        <button class="btn mid abil" onClick={() => act().openRef({ fromTower: false })}>ABILITIES &amp; PLANS</button>
+        <FamilySummary rows={rows} max={6} />
         <Toggles />
         <div class="menu-row">
           <button class={'btn mid' + (armedId === 'restart' ? ' warn' : '')} onClick={() => confirm('restart', () => act().restart())}>
@@ -152,7 +136,7 @@ export function GameOver() {
     <div class="ov ov-over" role="dialog" aria-label="Game over">
       <div class="menu">
         <SkullIcon size={34} />
-        <h2 class="menu-h over-h">CORE BREACHED</h2>
+        <h2 class="menu-h over-h">GATE BREACHED</h2>
         <div class="over-wave">
           <span class="lbl">WAVE REACHED</span>
           <span class="ow-n">{o.wave}</span>
@@ -161,9 +145,12 @@ export function GameOver() {
         <div class="over-grid">
           <div class="og"><span class="lbl">KILLS</span><span class="v">{fmt(o.kills)}</span></div>
           <div class="og"><span class="lbl">TIME</span><span class="v">{clock(o.time)}</span></div>
+          <div class="og"><span class="lbl">WORLD AGE</span><span class="v">{ageName(o.age).replace(/ Age$/, '')}{o.bestAge && <span class="newbest sm">BEST</span>}</span></div>
+          <div class="og"><span class="lbl">TECH</span><span class="v">{ageName(o.tech).replace(/ Age$/, '')}</span></div>
           <div class="og"><span class="lbl">LEVEL</span><span class="v">{o.level}</span></div>
           <div class="og"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={13} />+{fmt(o.shards)}</span></div>
         </div>
+        <FamilySummary rows={shares.value} max={8} />
         <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>
         <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />LAB</button>
         <button class="btn link" onClick={() => act().toTitle()}>Title screen</button>

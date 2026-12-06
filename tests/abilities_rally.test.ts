@@ -3,9 +3,11 @@
 // and strongest wins, `aura` hooks, finish (dmg x(1+bd) x ascend, rate x(1+br), range + rangeAdd).
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
-import type { BoostOut, SimEnemy, SimTower } from '../src/abilities/api';
+import type { AbilityCtx, BoostOut, SimEnemy, SimTower } from '../src/abilities/api';
+import type { Game } from '../src/game';
+import { advanceTo, dummy, recorder, rich } from './helpers';
 import { FAMILY_IDS } from '../src/data/ages';
-import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../src/data/marks';
+import { EF_MARKED, SM_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../src/data/marks';
 import { num } from '../src/abilities/define';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from '../src/abilities/rally';
 import { FAMILY_MODULES } from '../src/abilities/registry';
@@ -84,6 +86,18 @@ describe('rally.drums (A)', () => {
     h.ctx.waveActive = false;
     h.step(interval * 3);
     expect(spy.n(s1)).toBe(1); // timers run only while a wave is on the board
+  });
+
+  test('Volley Call from two overlapping Rallies applies once: the tower follows the faster beat', () => {
+    const h = harness();
+    const fast = h.tower('rally', { paths: [1, 0, 0], at: [3, 3], age: 1, lv: [0, 12, 0] });
+    h.tower('rally', { paths: [1, 0, 0], at: [5, 3], age: 1 });
+    const s = h.tower('shooter', { at: [4, 3] });
+    full(h); big(h);
+    const spy = spyFree(h);
+    h.step(30);
+    const beats = Math.floor(30 / (num('rally.drums.1', 'beat') / (1 + fast.s.buffRate)));
+    expect(spy.n(s)).toBe(beats);
   });
 
   test('Volley Call: a faster rate boost (Tempo) speeds up the beat', () => {
@@ -613,5 +627,289 @@ describe('builds and limits', () => {
     full(h);
     expect(R.hk.boost?.length).toBe(3);
     expect(s.bd).toBeCloseTo(R.s.buffDmg * 3, 9);
+  });
+});
+
+// ================================================================================================
+// The real Game: real picks (build pick + one per age step), real waves, the core's own boost pass,
+// step hooks, free shots and hurt(). Assertions are about behaviour, not balance numbers.
+// ================================================================================================
+type G = InstanceType<typeof Game>;
+type Plan = (0 | 1 | 2)[];
+interface RealRig { g: G; ctx: AbilityCtx; rec: ReturnType<typeof recorder> }
+
+function realGame(): RealRig {
+  const rec = recorder();
+  const g = rich({ fx: rec.fx, sfx: rec.sfx }, 1e15);
+  (g as unknown as { lives: number }).lives = 1e9;
+  return { g, ctx: (g as unknown as { ctx: AbilityCtx }).ctx, rec };
+}
+/** A Rally built at (c, r), its build pick and four age-step picks following `plan`, Future at the end. */
+function realRally(g: G, c: number, r: number, plan: Plan): SimTower {
+  const R = g.build('rally', c, r)!;
+  expect(R).toBeTruthy();
+  expect(g.pick(R, plan[0])).toBe(true);
+  advanceTo(g, R, 5, (_t, i) => plan[i + 1]);
+  expect(R.paths[0] + R.paths[1] + R.paths[2]).toBe(5);
+  return R as SimTower;
+}
+/** A tower of `type` at (c, r), advanced to `age` (picks on path p). */
+function realTower(g: G, type: TowerId, c: number, r: number, age = 5, p: 0 | 1 | 2 = 0): SimTower {
+  const t = g.build(type, c, r)!;
+  expect(t).toBeTruthy();
+  while (t.pendingPicks > 0) g.pick(t, p);
+  if (age > t.age) advanceTo(g, t, age, () => p);
+  return t as SimTower;
+}
+/** Starts real waves at `wave` and keeps a few on the board. */
+function waves(g: G, wave: number): void {
+  (g as unknown as { wave: number }).wave = wave - 1;
+  g.start();
+}
+function play(g: G, seconds: number, keep = 25, each?: () => void): void {
+  for (let i = 0, n = Math.round(seconds * 60); i < n; i++) {
+    if (g.canCall && g.enemies.length < keep) g.callWave();
+    g.step(1 / 60);
+    each?.();
+  }
+}
+/** Counts ctx.freeShot calls (per tower id, and the most in one step) in the real game. */
+function realSpy(rig: RealRig) {
+  const counts = new Map<number, number>();
+  const ctx = rig.ctx as { freeShot: (t: SimTower) => boolean };
+  const orig = ctx.freeShot;
+  let perStep = 0, maxPerStep = 0, lastT = -1;
+  ctx.freeShot = (t: SimTower) => {
+    if (rig.g.time !== lastT) { lastT = rig.g.time; perStep = 0; }
+    perStep++; if (perStep > maxPerStep) maxPerStep = perStep;
+    counts.set(t.id, (counts.get(t.id) ?? 0) + 1);
+    return orig(t);
+  };
+  return { n: (t: SimTower) => counts.get(t.id) ?? 0, max: () => maxPerStep, total: () => [...counts.values()].reduce((a, b) => a + b, 0) };
+}
+// Layout: the Rally at (3,4) sits between the lane rows 2 and 5; neighbours (2,3) (4,3) (2,4) (4,4) (3,3).
+
+describe('real game: pure paths with real picks', () => {
+  test('Drums 5: beats fire free shots for its towers, Shock Ring hurts, Crescendo ramps, Grand Volley comes', () => {
+    const rig = realGame();
+    const { g, rec } = rig;
+    const sh = realTower(g, 'shooter', 2, 3);
+    const mk = realTower(g, 'marksman', 4, 3);
+    const R = realRally(g, 3, 4, [0, 0, 0, 0, 0]);
+    expect(R.paths).toEqual([5, 0, 0]);
+    expect(sh.bd).toBeGreaterThan(0);
+    const spy = realSpy(rig);
+    waves(g, 35);
+    const tough = dummy(g, 'brute', 3.5, 5.5, 0, 35) as SimEnemy; // stays by the Rally for the ring
+    tough.hp = tough.maxHp = 1e15;
+    play(g, 40);
+    expect(rec.calls['ability_rally.drums.1'] ?? 0).toBeGreaterThan(5);
+    expect(rec.calls['ability_rally.drums.2'] ?? 0).toBeGreaterThan(5);
+    expect(rec.calls['ability_rally.drums.5'] ?? 0).toBeGreaterThan(0);
+    expect(spy.n(sh)).toBeGreaterThan(10);
+    expect(spy.n(mk)).toBeGreaterThan(10);
+    expect(spy.max()).toBeLessThanOrEqual(20);
+    expect(R.dealt).toBeGreaterThan(0);
+    expect(R.ab[5]).toBeGreaterThan(0); // Crescendo ramp
+    expect(R.pipsMax).toBe(4);
+    expect(R.meter).toBeGreaterThanOrEqual(0);
+  });
+
+  test('Banner 5: one ascended champion, the rest of its range unboosted; Hold the Line and the boss mark', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const a = realTower(g, 'marksman', 4, 3);
+    const b = realTower(g, 'shooter', 2, 3);
+    a.dealt = 1e6; // make the default champion certain
+    const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]);
+    expect(R.link).toBe(a.id);
+    expect(a.marks & TM_CHAMPION).toBeTruthy();
+    expect(a.marks & TM_ASCENDED).toBeTruthy();
+    expect(a.ascend).toBe(2);
+    expect(b.bd).toBe(0);
+    expect(a.bd).toBeGreaterThan(0);
+    expect(g.boostInfo(a).rallyId).toBe(R.id);
+    waves(g, 35);
+    const boss = dummy(g, 'boss', 6.5, 2.5, 0, 35) as SimEnemy;
+    boss.hp = boss.maxHp = 1e15;
+    play(g, 3);
+    expect(R.ab[4]).toBe(1); // Hold the Line on
+    expect((a.dynDmgIn ?? 1)).toBeGreaterThan(1.5);
+    expect(boss.eflags & EF_MARKED).toBeTruthy();
+    expect(boss.marks & SM_MARKED).toBeTruthy(); // the core draws the reticle
+    expect(boss.exposed).toBeCloseTo(num('rally.banner.3', 'exposed'), 9);
+    boss.alive = false; boss.hp = 0;
+    play(g, 1);
+    expect(R.ab[4]).toBe(0);
+    expect((a.dynDmgIn ?? 1)).toBe(1);
+  });
+
+  test('Signal 5: doubled range, Lookout band, borrowed tricks, half the boost to towers anywhere', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const near = realTower(g, 'snare', 4, 3);
+    const sh = realTower(g, 'shooter', 2, 3);
+    const far = realTower(g, 'shooter', 9, 13);
+    const plain = g.build('rally', 0, 0)!; // a plain Rally to compare the base range with
+    const R = realRally(g, 3, 4, [2, 2, 2, 2, 2]);
+    expect(R.s.range).toBeCloseTo(plain.s.range * 2, 6);
+    expect(near.rangeAdd).toBeCloseTo(num('rally.signal.2', 'range_add'), 9);
+    expect(near.marks & TM_LOOKOUT).toBeTruthy();
+    expect(near.borrow & BIT('shooter')).toBeTruthy();
+    expect(sh.borrow & BIT('snare')).toBeTruthy();
+    expect(sh.borrow & BIT('shooter')).toBe(0);
+    expect(far.bd).toBeCloseTo(num('rally.signal.5', 'board_share') * R.s.buffDmg, 9);
+    expect(sh.bd).toBeCloseTo(R.s.buffDmg, 9);
+  });
+
+  test('Signal 4 in play: a boosted Shooter hits with the borrowed Snare, Bombard and Plague tricks', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const sh = realTower(g, 'shooter', 4, 3, 1);
+    realTower(g, 'snare', 0, 3, 0);   // in the Rally's doubled range, far from the target
+    realTower(g, 'bombard', 0, 4, 0);
+    realTower(g, 'plague', 2, 4, 2);
+    realRally(g, 3, 4, [2, 2, 2, 2, 2]);
+    expect(sh.borrow & (BIT('snare') | BIT('bombard') | BIT('plague'))).toBe(BIT('snare') | BIT('bombard') | BIT('plague'));
+    waves(g, 2);
+    const e = dummy(g, 'brute', 5.5, 2.5, 0, 2) as SimEnemy;
+    e.hp = e.maxHp = 1e12;
+    play(g, 1, 0);
+    expect(e.lastSrc).toBe(sh);
+    expect(e.slowUntil).toBeGreaterThan(g.time);
+    expect(e.cracked).toBeCloseTo(num('rally.signal.4', 'cracked'), 9);
+    expect(e.poisonUntil).toBeGreaterThan(g.time);
+  });
+});
+
+describe('real game: dream builds, a mixed build, limits, cards', () => {
+  test('The Conductor (Drums 2 + Signal 3): linked Rallies share one beat and each rings', () => {
+    const rig = realGame();
+    const { g, rec } = rig;
+    const t1 = realTower(g, 'shooter', 0, 3);
+    const t2 = realTower(g, 'shooter', 5, 4);
+    const plan: Plan = [0, 2, 0, 2, 2];
+    realRally(g, 1, 4, plan);
+    realRally(g, 4, 4, plan);
+    const spy = realSpy(rig);
+    waves(g, 35);
+    play(g, 20);
+    const beats = rec.calls['ability_rally.drums.1'] ?? 0;
+    const rings = rec.calls['ability_rally.drums.2'] ?? 0;
+    expect(beats).toBeGreaterThan(4);
+    expect(beats % 2).toBe(0); // every beat shows at both members
+    expect(rings).toBe(beats);
+    expect(rec.calls['ability_rally.signal.3'] ?? 0).toBe(beats / 2);
+    expect(Math.abs(spy.n(t1) - spy.n(t2))).toBeLessThanOrEqual(1); // one shared beat for both clusters
+  });
+
+  test('The Kingmaker (Banner 5): a Stone Age champion beside a Future Rally, Mentor x3.5 and Ascend', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const old = realTower(g, 'shooter', 4, 3, 0); // stays in the Stone Age
+    const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]);
+    expect(R.link).toBe(old.id);
+    const per = num('rally.banner.2', 'per_age_gap');
+    expect(old.bd).toBeCloseTo(R.s.buffDmg * num('rally.banner.1', 'boost_mul') * (1 + per * 5), 6);
+    expect(old.br).toBeLessThanOrEqual(Math.max(2, R.s.buffRate) + 1e-9);
+    expect(old.ascend).toBe(2);
+  });
+
+  test('Command Post (Signal 3 + Banner 2): the network carries the mentored champion boost, only to the champion', () => {
+    // Banner 2 includes Champion, so what the network spreads is "everything to one tower": a tower near a
+    // plain member is not lifted by the Command Post (see the report: the dream build reads wider than it is).
+    const rig = realGame();
+    const { g } = rig;
+    const champ = realTower(g, 'marksman', 5, 4, 1);
+    champ.dealt = 1e6;
+    const old = realTower(g, 'shooter', 0, 3, 1); // near the plain member only
+    const cp = realRally(g, 4, 4, [2, 1, 2, 1, 2]); // Broadcast, Champion, Lookout, Mentor, Relay
+    expect(cp.paths).toEqual([0, 2, 3]);
+    const member = g.build('rally', 1, 4)!; // a plain Rally within 3 tiles: linked through the Relay
+    expect(cp.link).toBe(champ.id);
+    const per = num('rally.banner.2', 'per_age_gap');
+    expect(champ.bd).toBeCloseTo(cp.s.buffDmg * num('rally.banner.1', 'boost_mul') * (1 + per * 4), 6);
+    expect(champ.rangeAdd).toBeCloseTo(num('rally.signal.2', 'range_add'), 9);
+    expect(old.bd).toBeCloseTo(member.s.buffDmg, 9);
+    expect(old.rangeAdd).toBe(0);
+  });
+
+  test('mixed Drums 3 + Banner 2: the mentored champion fires on every beat, the other tower does not', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const champ = realTower(g, 'marksman', 4, 3, 1);
+    champ.dealt = 1e6;
+    const other = realTower(g, 'shooter', 2, 3, 1);
+    realRally(g, 3, 4, [0, 1, 0, 1, 0]);
+    const spy = realSpy(rig);
+    waves(g, 35);
+    play(g, 15);
+    expect(spy.n(champ)).toBeGreaterThan(2);
+    expect(spy.n(other)).toBe(0);
+    expect(other.bd).toBe(0);
+  });
+
+  test('limits in a real crowd: 48 hits per ring, push budgets, Exposed cap, nothing moves at the live cap', () => {
+    const rig = realGame();
+    const { g, ctx } = rig;
+    realTower(g, 'shooter', 2, 3);
+    realTower(g, 'marksman', 4, 3);
+    const R = realRally(g, 3, 4, [0, 0, 0, 0, 0]);
+    // count the ring's hits per step through the real hurt()
+    const c = ctx as { hurt: AbilityCtx['hurt'] };
+    const hurt = c.hurt;
+    let ringHits = 0, worst = 0, lastT = -1;
+    c.hurt = (e, dmg, src, flags) => {
+      if (src === R) { if (g.time !== lastT) { lastT = g.time; ringHits = 0; } if (++ringHits > worst) worst = ringHits; }
+      return hurt(e, dmg, src, flags);
+    };
+    waves(g, 35);
+    const crowd: SimEnemy[] = [];
+    for (let i = 0; i < 120; i++) { const e = dummy(g, i % 9 === 0 ? 'brute' : 'mite', 1.6 + (i % 40) * 0.17, i < 60 ? 2.5 : 5.5, 0, 35) as SimEnemy; e.hp = e.maxHp = 1e12; crowd.push(e); }
+    play(g, 30, 0);
+    expect(worst).toBe(48);
+    for (const e of crowd) {
+      expect(e.pushed).toBeLessThanOrEqual(pushBudget(e) + 1e-9);
+      expect(e.exposed).toBeLessThanOrEqual(0.5);
+    }
+    expect(crowd.some((e) => e.pushed > 0)).toBe(true);
+    // the live cap: fill the board, then nothing is shoved by Rout
+    const rig2 = realGame();
+    const g2 = rig2.g;
+    realTower(g2, 'shooter', 2, 3);
+    realRally(g2, 3, 4, [0, 0, 0, 0, 0]);
+    waves(g2, 35);
+    const fill: SimEnemy[] = [];
+    for (let i = 0; i < 460; i++) { const e = dummy(g2, 'mite', 1.6 + (i % 40) * 0.17, i % 2 ? 2.5 : 5.5, 0, 35) as SimEnemy; e.hp = e.maxHp = 1e12; fill.push(e); }
+    play(g2, 1, 0);
+    expect(rig2.ctx.full).toBe(true);
+    const d0 = fill.map((e) => e.pushed);
+    play(g2, 10, 0);
+    expect(fill.every((e, i) => e.pushed === d0[i])).toBe(true);
+  });
+
+  test('pick sheet: every Rally card line renders with real numbers and says what the tier does', () => {
+    const rig = realGame();
+    const { g } = rig;
+    realTower(g, 'shooter', 2, 3);
+    realTower(g, 'snare', 4, 3);
+    const R = g.build('rally', 3, 4)!;
+    const cards = g.pickOffer(R, false);
+    expect(cards.map((c) => c.tierId)).toEqual(['rally.drums.1', 'rally.banner.1', 'rally.signal.1']);
+    for (const c of cards) expect(c.numbers).not.toContain('?');
+    // Volley Call: "+1 free shot per X s" with X = the real beat
+    const beat = num('rally.drums.1', 'beat') / (1 + R.s.buffRate);
+    expect(cards[0].numbers).toContain(String(Math.round(beat * 100) / 100));
+    // Broadcast: "Range r -> 2r"
+    expect(cards[2].numbers).toContain(String(Math.round(R.s.range * 100) / 100));
+    expect(cards[2].after.range).toBeCloseTo(R.s.range * 2, 6);
+    g.pick(R, 2);
+    // the next sheet (on the advance): Lookout, Relay need no extra variables; Relay counts the network
+    const next = g.pickOffer(R, true);
+    for (const c of next) expect(c.numbers).not.toContain('?');
+    const r2 = realRally(g, 0, 4, [2, 2, 0, 0, 0]);
+    expect(r2.paths).toEqual([3, 0, 2]);
+    const third = g.pickOffer(r2, true);
+    for (const c of third) expect(c.numbers).not.toContain('?');
   });
 });

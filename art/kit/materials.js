@@ -308,7 +308,7 @@ export function brass(o = {}) { return bronze(0xb5974a, { c2: 0x6b7a4a, ...o });
 export function gold(o = {}) { return surface('plain', 0xd9a83a, { rough: 0.28, metal: 1, grime: 0.15, wear: 0, edge: 1.4, ...o }); }
 /** Concrete. size: formwork joint spacing on walls. Default darker than the test's (pads were too bright). */
 export function concrete(color = 0x8a867c, o = {}) { return surface('concrete', color, { rough: 0.92, grime: 0.55, size: 0.16, wear: 0.15, edge: 0.8, ...o }); }
-export function asphalt(o = {}) { return surface('concrete', 0x3d3e40, { rough: 0.95, grime: 0.3, size: 99, edge: 0.5, ...o }); }
+export function asphalt(o = {}) { const { color = 0x3d3e40, ...r } = o; return surface('concrete', color, { rough: 0.95, grime: 0.3, size: 99, edge: 0.5, ...r }); }
 export function rubber(o = {}) { return surface('plain', 0x222324, { rough: 0.75, grime: 0.3, edge: 0.6, wear: 0, ...o }); }
 /** Plastic or composite, lightly textured. */
 export function plastic(color, o = {}) { return surface('plain', color, { rough: 0.5, grime: 0.3, wear: 0.2, ...o }); }

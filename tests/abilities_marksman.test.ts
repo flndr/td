@@ -33,7 +33,8 @@ describe('family fire basics', () => {
     expect(lost(a)).toBeCloseTo(t.s.dmg);
     expect(lost(b)).toBeCloseTo(t.s.dmg);
     expect(h.fx.count('beam')).toBe(1);
-    expect(h.sounds).toEqual(['lance']);
+    expect(h.sounds.length).toBe(1);
+    expect(h.sounds[0].startsWith('marksman_')).toBe(true);
   });
   test('nothing in range: no shot', () => {
     const { h, t } = setup([0, 0, 1]);
@@ -406,5 +407,192 @@ describe('builds', () => {
     expect(t.aim).toBe(brute);
     expect(lost(brute)).toBeCloseTo(t.s.dmg + 200);
     expect(lost(mite)).toBe(0);
+  });
+});
+
+// =====================================================================================================
+// In the real game (src/game.ts): towers built, advanced and picked as a player would, real waves.
+// =====================================================================================================
+import { Game } from '../src/game';
+import { recorder, rich, advanceTo, dummy, run, type Rec } from './helpers';
+import { HARD_CAP } from '../src/config';
+import type { Enemy, Tower } from '../src/types';
+
+type G = { g: Game; rec: Rec; t: Tower };
+const cast = <T>(x: unknown) => x as T;
+
+/** A Marksman at tile (c, r) taken to Future with the five picks in `plan` (build pick first). */
+function real(plan: (0 | 1 | 2 | null)[], at: [number, number] = [4, 4], g0?: { g: Game; rec: Rec }): G {
+  const rec = g0?.rec ?? recorder();
+  const g = g0?.g ?? rich({ fx: rec.fx, sfx: rec.sfx });
+  cast<{ lives: number }>(g).lives = 1e9;
+  const t = g.build('marksman', at[0], at[1])!;
+  expect(t).toBeTruthy();
+  expect(t.pendingPicks).toBe(1);
+  expect(g.pick(t, plan[0]!)).toBe(true);
+  advanceTo(g, t, 5, (_t, i) => plan[i + 1]);
+  return { g, rec, t };
+}
+/** Spawns a stationary enemy and makes it as tough as asked. */
+function tough(g: Game, type: Parameters<Game['spawnAt']>[0], x: number, y: number, hp = 1e15): Enemy {
+  const e = dummy(g, type, x, y);
+  e.hp = e.maxHp = hp;
+  return e;
+}
+/** Exactly one shot of t on the next step. */
+function oneShot(g: Game, t: Tower): void {
+  cast<{ cd: number }>(t).cd = 0;
+  g.step(1 / 60);
+}
+/** Runs real waves from `wave` for `seconds`, calling the next wave whenever allowed; calls `each` per step. */
+function waves(g: Game, wave: number, seconds: number, each?: () => void): void {
+  cast<{ wave: number }>(g).wave = wave;
+  g.start();
+  for (let i = 0; i < seconds * 60; i++) {
+    if (g.canCall && g.enemies.length < 300) g.callWave();
+    g.step(1 / 60);
+    each?.();
+  }
+}
+const hitBy = (list: Enemy[]) => list.filter((e) => !e.alive || e.hp < e.maxHp).length;
+
+describe('real game: picks reach the top tier of each path', () => {
+  test('paths and stats after real picks', () => {
+    const a = real([0, 0, 0, 0, 0]);
+    expect(a.t.paths).toEqual([5, 0, 0]);
+    const b = real([1, 1, 1, 1, 1]);
+    expect(b.t.paths).toEqual([0, 5, 0]);
+    expect(b.t.s.bigFirst).toBe(1);
+    const c = real([2, 2, 2, 2, 2]);
+    expect(c.t.paths).toEqual([0, 0, 5]);
+    expect(c.t.s.range).toBeGreaterThanOrEqual(Math.hypot(COLS, ROWS));
+  });
+});
+
+describe('real game: Lance 5 (The Meridian)', () => {
+  test('one shot: five lines bounce into 10 segments, at most 48 hits, every enemy once', () => {
+    const { g, rec, t } = real([0, 0, 0, 0, 0]);
+    const crowd: Enemy[] = [];
+    for (const [x, y] of [[2.5, 2.5], [4.5, 2.5], [6.5, 2.5], [8.5, 4], [3.5, 5.5], [4.5, 5.5], [6.5, 5.5], [4.5, 8.5], [6.5, 8.5], [8.5, 10], [6.5, 11.5], [4.5, 13]] as const) {
+      for (let i = 0; i < 15; i++) crowd.push(tough(g, 'mite', x, y));
+    }
+    const beams = rec.calls.beam ?? 0;
+    oneShot(g, t);
+    expect((rec.calls.beam ?? 0) - beams).toBe(10);
+    expect(rec.calls['ability_marksman.lance.5']).toBe(1);
+    const n = hitBy(crowd);
+    expect(n).toBeGreaterThan(8);
+    expect(n).toBeLessThanOrEqual(SHOT_HITS);
+  });
+  test('in real waves: starbursts fire and kills feed Momentum', () => {
+    const { g, rec, t } = real([0, 0, 0, 0, 0]);
+    waves(g, 60, 40);
+    expect(rec.calls['ability_marksman.lance.5'] ?? 0).toBeGreaterThan(3);
+    expect(rec.calls['ability_marksman.lance.3'] ?? 0).toBeGreaterThan(0);
+    expect(t.kills).toBeGreaterThan(0);
+  });
+});
+
+describe('real game: Executioner 5 (Kill Shot)', () => {
+  test('a boss in range: normal shots pause, then a crit x10 + 6% hit and a shove inside the boss budget', () => {
+    const { g, rec, t } = real([1, 1, 1, 1, 1]);
+    const boss = tough(g, 'boss', 4.5, 5.5, 1e15);
+    tough(g, 'mite', 4.5, 2.5, 1e15);
+    const d0 = boss.d;
+    run(g, 0.5);
+    expect(t.marks & TM_CHARGING).toBeTruthy();
+    expect(rec.calls.beam ?? 0).toBe(0);              // no normal shots while charging
+    run(g, 2.7);
+    expect(rec.calls['ability_marksman.executioner.5']).toBe(1);
+    expect(boss.maxHp - boss.hp).toBeGreaterThanOrEqual(0.06 * boss.maxHp);
+    expect(d0 - boss.d).toBeGreaterThan(0.3);
+    run(g, 12);
+    expect(rec.calls['ability_marksman.executioner.5']).toBeGreaterThanOrEqual(4);
+    expect(cast<{ pushed: number }>(boss).pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);
+  });
+  test('in real waves: the age boss of wave 30 meets Kill Shots', () => {
+    const { g, rec } = real([1, 1, 1, 1, 1]);
+    waves(g, 29, 120);
+    expect(rec.calls['ability_marksman.executioner.5'] ?? 0).toBeGreaterThan(0);
+  });
+  test('the Kill Shot card shows the hit it really lands (10x, crit)', () => {
+    // Future reached with the last pick banked: the sheet offers Kill Shot
+    const { g, t } = real([1, 1, 1, 1, null]);
+    expect(t.paths).toEqual([0, 4, 0]);
+    expect(t.pendingPicks).toBe(1);
+    const card = g.pickOffer(t, false).find((c) => c.tierId === 'marksman.executioner.5')!;
+    const shown = Number(card.numbers.split(':')[1].split('+')[0].replace(/[^0-9]/g, ''));
+    expect(g.pick(t, 1)).toBe(true);
+    expect(shown / (10 * t.s.dmg * g.mods.critMul)).toBeCloseTo(1, 2);
+  });
+});
+
+describe('real game: Painter 5 (Sweep) and The Painter (Painter 3 + Lance 2)', () => {
+  test('Sweep in real waves: fans fire, painted +30%, from anywhere on the map', () => {
+    const { g, rec } = real([2, 2, 2, 2, 2], [0, 0]);
+    let painted = 0;
+    waves(g, 60, 30, () => { for (const e of g.enemies) if (e.exposed > 0.29 && g.time < e.exposedUntil) painted++; });
+    expect(rec.calls['ability_marksman.painter.5'] ?? 0).toBeGreaterThan(3);
+    expect(painted).toBeGreaterThan(0);
+    for (const e of g.enemies) expect(e.exposed).toBeLessThanOrEqual(St.EXPOSED_CAP);
+  });
+  test('The Painter: split beams from anywhere leave burning scars, 4 per tower, 24 on the board', () => {
+    const rec = recorder();
+    const g = rich({ fx: rec.fx, sfx: rec.sfx });
+    const ts: Tower[] = [];
+    const spotsList: [number, number][] = [[0, 0], [9, 0], [0, 4], [4, 4], [9, 7], [0, 10], [3, 7], [6, 7]];
+    for (const at of spotsList) ts.push(real([0, 0, 2, 2, 2], at, { g, rec }).t);
+    let burning = 0, maxScars = 0;
+    waves(g, 60, 30, () => {
+      const sc = g.zones.filter((z) => z.kind === 'scar' && g.time < z.until).length;
+      if (sc > maxScars) maxScars = sc;
+      for (const e of g.enemies) if (e.burn > 0 && g.time < e.burnUntil) burning++;
+    });
+    expect(burning).toBeGreaterThan(0);
+    expect(maxScars).toBeGreaterThan(0);
+    expect(maxScars).toBeLessThanOrEqual(24);
+    const ctx = cast<{ ctx: Parameters<typeof scarCount>[0] }>(g).ctx;
+    for (const t of ts) expect(scarCount(ctx, cast<SimTower>(t))).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('real game: mixed Executioner 3 + Painter 2, and the limits under real crowds', () => {
+  test('Pin Down from anywhere: pushes stay inside every enemy\'s lifetime budget', () => {
+    const { g, rec } = real([1, 2, 1, 2, 1], [0, 0]);
+    let over = 0;
+    const seen = new Set<Enemy>();
+    waves(g, 60, 40, () => {
+      for (const e of g.enemies) {
+        if (e.pushed > 0) seen.add(e);
+        if (e.pushed > St.pushBudget(cast<SimEnemy>(e)) + 1e-9) over++;
+      }
+    });
+    expect(over).toBe(0);
+    expect(rec.calls['ability_marksman.executioner.3'] ?? 0).toBeGreaterThan(0);
+    expect(seen.size).toBeGreaterThan(0);
+  });
+  test('at the live-enemy cap nothing is shoved, damage still lands', () => {
+    const { g, t } = real([1, 2, 1, 2, 1]);
+    const big: Enemy[] = [];
+    for (let i = 0; i < HARD_CAP; i++) big.push(tough(g, i % 2 ? 'brute' : 'splitter', 1.5 + (i % 8), 5.5));
+    const boss = tough(g, 'boss', 4.5, 5.5);
+    oneShot(g, t);
+    run(g, 2);
+    expect(g.enemies.length).toBeGreaterThanOrEqual(HARD_CAP);
+    expect(big.every((e) => e.pushed === 0) && boss.pushed === 0).toBe(true);
+    expect(hitBy([...big, boss])).toBeGreaterThan(0);
+  });
+  test('every build keeps 48 hits and 10 beams per shot in a packed lane', () => {
+    for (const plan of [[0, 0, 0, 0, 0], [0, 0, 2, 2, 2], [2, 2, 2, 2, 2], [1, 0, 0, 1, 0], [0, 1, 2, 0, 1]] as (0 | 1 | 2)[][]) {
+      const { g, rec, t } = real(plan);
+      const crowd: Enemy[] = [];
+      for (let i = 0; i < 300; i++) crowd.push(tough(g, 'mite', 1.5 + (i % 15) * 0.5, [2.5, 5.5, 8.5][i % 3]));
+      const beams = rec.calls.beam ?? 0;
+      oneShot(g, t);
+      expect((rec.calls.beam ?? 0) - beams).toBeLessThanOrEqual(10);
+      expect(hitBy(crowd)).toBeLessThanOrEqual(SHOT_HITS);
+      run(g, 0.6); // Sweep's later sub-beams share the cap (painted = hit by a beam; scar burns paint nothing)
+      if (t.paths[2] > 0) expect(crowd.filter((e) => e.exposed > 0).length).toBeLessThanOrEqual(SHOT_HITS);
+    }
   });
 });

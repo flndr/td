@@ -166,8 +166,9 @@ export class FakeGame implements GameApi {
     this.started = true;
     this.lives = 17;
     this.sendWave();
-    this.nextWaveIn = s === 'world' ? 4 : 20;
+    this.nextWaveIn = 99;
     for (let i = 0; i < 300; i++) this.step(1 / 60);
+    this.nextWaveIn = s === 'world' ? 4 : 20;
     this.events = [];
   }
 

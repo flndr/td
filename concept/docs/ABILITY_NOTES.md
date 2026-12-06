@@ -278,3 +278,17 @@ Hired volleys are drawn as tracers with `SHOT_LOOK.treasury[age]`. A Wonder in p
 - Paymaster does not speed up other Treasuries (their "rate" is their payout timer).
 - Hired troops wait when no enemy is on the board and fire as one volley when enemies appear; the bank holds at most seven payouts' worth.
 - With Mercenaries also owned, Tuition's "half" becomes a third (equal shares, as FINAL.md rules); the card line was not changed and now overstates it.
+
+---
+
+# Second pass (each family in the real game): findings
+
+## Storm (pass 2 done)
+Works in the real game: per-shot hits stay within the 48-hit limit and the Fork cap in every real-game test, Static Charge arcs come through the `hurt()` call site, arcs stay at 10 a second per Storm and never set off another arc. Pick cards checked true. Cost: the most expensive builds (Fork 3, Static 3) add about 0.02 ms per Storm per step, about the same as a Shooter.
+
+Core defects reported, with evidence:
+1. `dps()` in `src/game.ts` ignores Storm tiers: it still sums the chain falloff, so the Fork card shows "DPS 160 -> 160" (`pickOffer(t, false)` on a new Storm), and Storm Tree's and Thunderclap's missing falloff are not counted. It should count hits per shot (`shotCap` is exported from `storm.ts`) and drop the falloff with Thunderclap or Storm Tree. The same question applies to every family whose tiers change what a shot does: `dps()` feeds the pick cards and the panel.
+2. **Families that start in a later age end up far weaker (structural, balance).** `computeStats` applies `AGE_STEP.dmg` once per age step a tower has taken, and the five-upgrades-per-age rule gives a Shooter about 25 damage-track levels by Future against about 10 for a Storm. Measured at Future: a Shooter hits for 25,139, a Storm (1-1-1) for 2,292; twelve Future Shooters deal 2.4e6 per tower per second against 1.7e5 for twelve Storms; on a mixed board at wave 150 six Storms (15% of the towers) deal 0.1% of the damage. The same must hold, less severely, for Plague (starts Medieval) and Marksman and Rally (start Bronze). A form's strength should depend on its age, not on how many steps that particular family has had: a newly built late-family tower needs the power of the ages its family skipped (in its base stats or as built-in levels), with its price to match.
+3. Bombard outlier: in the mixed-board benchmark Bombards dealt the large majority of all damage, with single shells around 7e6 damage (see Bombard's own warning about Heavy Payload).
+
+Tier strength as seen in play: the whole family is too weak for the structural reason above; within the family Overload (Static 3) is weakest (about a fifth of the other top builds, because Arc Welder's x0.3 carries into every Overload arc), Thunder 3 and Fork 2 + Thunder 1 are strongest and Thunder 3 is also the cheapest to run; nothing in Storm is too strong at present numbers.

@@ -34,6 +34,12 @@ import {
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
+import {
+  EF_CARRIER as EF_CARRIER_, EF_MARKED as EF_MARKED_, SM_BURNING as SM_BURNING_, SM_CARRIER as SM_CARRIER_,
+  SM_CHARGED as SM_CHARGED_, SM_CRACKED as SM_CRACKED_, SM_EXPOSED as SM_EXPOSED_, SM_FROZEN as SM_FROZEN_,
+  SM_GILDED as SM_GILDED_, SM_MARKED as SM_MARKED_, SM_POISONED as SM_POISONED_, SM_SHOVED as SM_SHOVED_,
+  SM_SLIPPED as SM_SLIPPED_, SM_SLOWED as SM_SLOWED_, SM_WITHERED as SM_WITHERED_,
+} from './data/marks';
 import { TM_ASCENDED, TM_CHAMPION, TM_CHILLED, TM_COOLED, TM_LOOKOUT, TM_PAID, TM_PATRON, TM_PICK, TM_SHOWPIECE } from './data/marks';
 import {
   abilitySound, advanceSound, bossSpawnSound, deathSound, fireSound, impactSound, payoutSound, techLevelSound,
@@ -74,6 +80,8 @@ const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
 const BEAM_CROSSING = 1.5;   // lane-distance jump that starts a new lane crossing of a beam (falloff per crossing)
 const PICK_EPIC_RARITY = 2;
+/** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
+const HIRE_VALUE = 0.2;
 // Tower marks written by other towers' aura hooks: cleared at the start of every recompute().
 const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLED | TM_PAID | TM_LOOKOUT;
 const BOG: TierId = 'plague.flood.4';
@@ -152,6 +160,7 @@ export class Game implements GameApi {
   /** Wave number of an age-boss wave that is out and not yet resolved: the next wave is held (BUILD_PLAN 4.4). */
   private worldPending = 0;
   private dirty = false;
+  private stepNo = 0;
   private freeShots = 0;
   private strikeTokens = STRIKES_PER_SEC;
   private strikeLock = new Float64Array(NT);
@@ -802,7 +811,9 @@ export class Game implements GameApi {
     hp *= hpScale(def.w) * def.hpMul;
     xp *= xpScale(def.w);
     const g = Math.max(1e-9, def.gold);
-    this.wHpPerGold = hp / g;
+    // Scaled so that gold turned into damage (Mercenaries: 2-3 x G x hpPerGold) can never pay itself back
+    // through kill gold: the hired hp is worth at most HIRE_VALUE x 3 of the gold that hired it.
+    this.wHpPerGold = (hp / g) * HIRE_VALUE;
     this.wXpPerGold = xp / g;
     this.wGold = def.gold * this.mods.gold;
   }
@@ -917,6 +928,7 @@ export class Game implements GameApi {
   step(dt: number): void {
     if (this.over || !(dt > 0)) return;
     this.time += dt;
+    this.stepNo++;
     this.textTokens = Math.min(4, this.textTokens + 12 * dt);
     this.hitTokens = Math.min(10, this.hitTokens + 40 * dt);
     this.strikeTokens = Math.min(STRIKES_PER_SEC, this.strikeTokens + STRIKES_PER_SEC * dt);
@@ -1023,13 +1035,15 @@ export class Game implements GameApi {
       }
       if (e.poison > 0) {
         if (time < e.poisonUntil) {
-          this.hurt(e, e.poison * dt, e.poisonSrc, F_PIERCE | F_QUIET | F_DOT);
+          const ps = e.poisonSrc;
+          if (ps && (ps.hk.preHit || ps.hk.hit || ps.borrow !== 0)) this.hurt(e, e.poison * dt, ps, F_PIERCE | F_QUIET | F_DOT);
+          else this.dot(e, e.poison * dt, ps);
           if (!e.alive) continue;
         } else e.poison = 0;
       }
       if (e.burn > 0) {
         if (time < e.burnUntil) {
-          this.hurt(e, e.burn * dt, e.burnSrc, F_PIERCE | F_QUIET | F_DOT | F_NOHOOK);
+          this.dot(e, e.burn * dt, e.burnSrc);
           if (!e.alive) continue;
         } else e.burn = 0;
       }
@@ -1047,7 +1061,24 @@ export class Game implements GameApi {
       if (e.d >= path.len) { this.leak(e); if (this.over) return; continue; }
       path.at(e.d, e.off, pt);
       e.x = pt.x; e.y = pt.y; e.hx = pt.hx; e.hy = pt.hy;
-      e.marks = St.statusMarks(e, time);
+      // status marks for drawing (same bits as statuses.statusMarks, inlined: this loop is the hottest); each
+      // enemy is refreshed every other step, alternating halves of the list (at most one frame late)
+      if (((i ^ this.stepNo) & 1) !== 0) continue;
+      let mk = e.eflags & (EF_CARRIER_ | EF_MARKED_) ? (e.eflags & EF_CARRIER_ ? SM_CARRIER_ : 0) | (e.eflags & EF_MARKED_ ? SM_MARKED_ : 0) : 0;
+      if (time < e.slowUntil) mk |= SM_SLOWED_;
+      if (time < e.frozenUntil) mk |= SM_FROZEN_;
+      if (e.poison > 0) mk |= SM_POISONED_;
+      if (e.burn > 0) mk |= SM_BURNING_;
+      if (time < e.exposedUntil) mk |= SM_EXPOSED_;
+      if (time < e.crackedUntil && e.cracked > 0) mk |= SM_CRACKED_;
+      if (e.pushed > 0) {
+        if (time - e.pushAt < St.SHOVE_MARK) mk |= SM_SHOVED_;
+        if (e.pushed >= St.pushBudget(e) - 1e-6) mk |= SM_SLIPPED_;
+      }
+      if (time < e.gildedUntil) mk |= SM_GILDED_;
+      if (time < e.chargedUntil) mk |= SM_CHARGED_;
+      if (e.maxHp < e.maxHp0) mk |= SM_WITHERED_;
+      e.marks = mk;
     }
   }
 
@@ -1287,6 +1318,34 @@ export class Game implements GameApi {
     }
     if (e.hp <= 0 && e.alive) this.kill(e, src);
     return taken;
+  }
+
+  /**
+   * Damage over time without hooks (poison of a source with no preHit/hit hooks, every burn tick): the same
+   * result as hurt(e, dmg, src, F_PIERCE | F_QUIET | F_DOT | F_NOHOOK), without its branches. Hot path.
+   */
+  private dot(e: EnemyX, dmg: number, src: TowerX | null): void {
+    if (!(dmg > 0)) return;
+    const time = this.time;
+    if (src) dmg *= src.dynDmg * (src.dynDmgIn ?? 1);
+    if (time < e.exposedUntil) dmg *= 1 + e.exposed;
+    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= 2;
+    let taken = 0;
+    if (e.shield > 0) {
+      const a = e.shield < dmg ? e.shield : dmg;
+      e.shield -= a; dmg -= a; taken += a;
+    }
+    e.shieldAt = time;
+    taken += e.hp < dmg ? e.hp : dmg;
+    e.hp -= dmg;
+    if (src) {
+      src.dealt += taken;
+      this.stats.byTower[src.type].dealt += taken;
+      e.lastSrc = src;
+    }
+    this.stats.dealt += taken;
+    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute) e.hp = 0;
+    if (e.hp <= 0 && e.alive) this.kill(e, src);
   }
 
   private kill(e: EnemyX, src: TowerX | null): void {

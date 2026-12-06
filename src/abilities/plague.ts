@@ -19,9 +19,9 @@
 import { TRACK_STEP } from '../config';
 import { EF_CARRIER } from '../data/marks';
 import type { PathPoint, TowerId } from '../types';
-import { F_NOHOOK, F_PIERCE, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
+import { F_DOT, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
-import { POISON_LINGER, crack, exposedMul, isPoisoned, poison, pushLeft, slow } from './statuses';
+import { POISON_LINGER, crack, isPoisoned, poison, pushLeft, slow } from './statuses';
 
 const FAM: TowerId = 'plague';
 
@@ -160,7 +160,7 @@ function infect(S: PlagueState, t: SimTower, e: SimEnemy, ctx: AbilityCtx): bool
   e.eflags |= EF_CARRIER;
   placeCloud(S.cZ[i]!, e, t);
   ctx.fx.ability(A1, t.x, t.y, e.x, e.y, S.cZ[i]!.r, t);
-  ctx.sfx('venom');
+  ctx.towerSound(t, 'venom');
   return true;
 }
 /** Pandemic: the disease leaves the corpse of carrier i for the nearest enemy within range. */
@@ -178,7 +178,9 @@ function jump(S: PlagueState, i: number, ctx: AbilityCtx): boolean {
   const left = Math.max(0, S.cUntil[i] - ctx.time);
   e.eflags &= ~EF_CARRIER;
   best.eflags |= EF_CARRIER;
-  S.cE[i] = best; S.cUntil[i] = ctx.time + left + PAN_EXTRA;
+  // time left + 3 s, but never more than a fresh carrier's 6 s + 3 s: a chain through a dense stream would
+  // otherwise grow without end (each death adds 3 s) and one carrier would live for the whole wave
+  S.cE[i] = best; S.cUntil[i] = ctx.time + Math.min(left + PAN_EXTRA, PZ_DUR + PAN_EXTRA);
   placeCloud(S.cZ[i]!, best, t);
   ctx.fx.ability(A4, e.x, e.y, best.x, best.y, PAN_R, t);
   return true;
@@ -340,11 +342,6 @@ function sweep(ctx: AbilityCtx): void {
     if (p2 >= 1) {
       // Acid Bath: Cracked 100% while poisoned by it; shields take x2 from its poison
       crack(e, ACID_CRACK, STATUS_HOLD, ctx);
-      if (e.shield > 0) {
-        const extra = Math.min(e.shield, e.poison * TICK * (ACID_SHIELD - 1)) / exposedMul(e, time);
-        if (extra > 0) ctx.hurt(e, extra, t, F_PIERCE | F_QUIET | F_NOHOOK);
-        if (!e.alive) continue;
-      }
       if (p2 >= 2) {
         // Build-up: +50% of the base per second poisoned, up to x4
         const mul = Math.min(BUILD_MAX, 1 + BUILD_PER_S * (time - e.poisonSince));
@@ -455,8 +452,15 @@ export const plague = defineFamily('plague', {
   ],
   // C. Corrosion: The melt: strips armour, grows on bosses, and wraps the tower in fog.
   C: [
-    // Acid Bath: Poisoned enemies lose all armour and their shields stop recharging. (family sweep)
-    tier(C1, {}),
+    // Acid Bath: Poisoned enemies lose all armour and their shields stop recharging. Cracked: family sweep.
+    // Shields take x2 from its poison: its poison ticks (F_DOT) eat shield at double rate, health as normal.
+    tier(C1, {
+      preHit(_t, e, h) {
+        if (!(h.flags & F_DOT) || !(e.shield > 0)) return;
+        const half = e.shield / ACID_SHIELD; // poison that strips the whole shield at x2
+        h.dmg = h.dmg <= half ? h.dmg * ACID_SHIELD : h.dmg + e.shield - half;
+      },
+    }),
     // Build-up: Poison grows the longer an enemy stays poisoned: up to 4x after 6 s. (family sweep)
     tier(C2, {}),
     // Wither: Poisoned enemies shrivel: max health drops to 60% (bosses 80%). (family sweep)

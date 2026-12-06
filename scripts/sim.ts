@@ -2,13 +2,14 @@
 import { Game } from '../src/game';
 import { META, TOWER_ORDER } from '../src/config';
 import type { MetaLevels, TowerId } from '../src/types';
-import { idleBot, mixedBot, shooterOnlyBot, rusherBot, type Bot } from './bots';
+import { idleBot, mixedBot, shooterOnlyBot, rusherBot, focusBot, familyBot, type Bot } from './bots';
+import { FAMILY_IDS } from '../src/data/ages';
 
 export interface RunResult {
   bot: string; seed: number; wave: number; kills: number; perks: number; peak: number; level: number;
   firstLevelWave: number; perksBy30: number; minutes: number; msPerStep: number;
   incomeBands: number[]; share: Record<TowerId, number>; avgLive12: number; over200From12: number; over150From20: number;
-  waveSecs: number;
+  waveSecs: number; worldAge: number; techLevel: number; advances: number; tiers: number;
 }
 
 const BANDS = [10, 25, 50, 75, 100, 150, 200];
@@ -28,9 +29,11 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   let nextAct = 0;
   const maxTime = maxWave * 40 + 120;
   bot.act(g);
+  let advances = 0;
   while (!g.over && g.wave < maxWave && g.time < maxTime) {
     if (g.pendingPerks > 0 || g.time >= nextAct) { bot.act(g); nextAct = g.time + 0.5; }
     if (g.pendingPerks > 0) bot.act(g);
+    for (const e of g.takeEvents()) if (e.kind === 'tech') advances++;
     const s0 = performance.now();
     g.step(dt);
     stepMs += performance.now() - s0;
@@ -61,7 +64,8 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
     bot: bot.name, seed, wave: g.wave, kills: g.stats.kills, perks: g.level - 1, peak, level: g.level,
     firstLevelWave, perksBy30, minutes: g.time / 60, msPerStep: stepMs / steps, incomeBands: bandsPerWave,
     share, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
-    waveSecs: g.time / Math.max(1, g.wave),
+    waveSecs: g.time / Math.max(1, g.wave), worldAge: g.worldAge, techLevel: g.techLevel, advances,
+    tiers: g.towers.reduce((a, t) => a + t.paths[0] + t.paths[1] + t.paths[2], 0),
   };
 }
 
@@ -74,14 +78,19 @@ if (import.meta.main) {
   const seeds = opt('--seeds', 4);
   const maxWave = opt('--waves', 200);
   const metaMax = args.includes('--meta');
+  const metaDecent = args.includes('--decent');
   const names = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--') && args[i - 1] !== '--meta'));
   const meta: MetaLevels = {};
   if (metaMax) for (const m of META) meta[m.id] = m.max;
+  // "a few permanent upgrades": about 150 shards' worth, spread like a player would
+  if (metaDecent) Object.assign(meta, { dmg: 6, gold: 5, start: 4, xp: 3, lives: 3, crit: 2 });
   const makers: Record<string, (s: number) => Bot> = {
-    mixed: () => mixedBot(true), shooterOnly: (s) => shooterOnlyBot(s), rusher: () => rusherBot(), idle: (s) => idleBot(s),
+    mixed: () => mixedBot(true), noAdvance: () => mixedBot(true, false), shooterOnly: (s) => shooterOnlyBot(s), rusher: () => rusherBot(), idle: (s) => idleBot(s),
+    focus: () => focusBot('bombard'), focusShooter: () => focusBot('shooter'),
   };
-  const which = names.length ? names : Object.keys(makers);
-  console.log(`seeds=${seeds} maxWave=${maxWave} meta=${metaMax ? 'all max' : 'none'}`);
+  for (const f of FAMILY_IDS) makers['fam_' + f] = () => familyBot(f);
+  const which = names.length ? names : ['mixed', 'noAdvance', 'focus', 'shooterOnly', 'rusher', 'idle'];
+  console.log(`seeds=${seeds} maxWave=${maxWave} meta=${metaMax ? 'all max' : metaDecent ? 'decent' : 'none'}`);
   console.log('bot        seed wave  kills perks 1stLv p@30  peak live@12+ >=200@12+ >=150@20+  min  s/wave ms/step | gold/wave by band ' + BANDS.join(','));
   for (const name of which) {
     const res: RunResult[] = [];
@@ -98,6 +107,7 @@ if (import.meta.main) {
     const waves = res.map((r) => r.wave).sort((a, b) => a - b);
     const avg = (f: (r: RunResult) => number) => res.reduce((a, r) => a + f(r), 0) / res.length;
     console.log(`  -> ${name}: mean kills ${avg((r) => r.kills).toFixed(0)}, mean live@12+ ${avg((r) => r.avgLive12).toFixed(0)}, >=200@12+ ${(avg((r) => r.over200From12) * 100).toFixed(0)}%, >=150@20+ ${(avg((r) => r.over150From20) * 100).toFixed(0)}%`);
+    console.log(`  -> ${name}: world age ${res.map((r) => r.worldAge).join(' ')}, tech ${res.map((r) => r.techLevel).join(' ')}, tiers ${res.map((r) => r.tiers).join(' ')}, ms/step ${avg((r) => r.msPerStep).toFixed(3)}`);
     console.log(`  -> ${name}: waves ${waves.join(' ')} (median ${waves[waves.length >> 1]}); damage share ` +
       TOWER_ORDER.filter((t) => share[t] > 0.001).map((t) => `${t} ${(share[t] * 100).toFixed(0)}%`).join(', '));
   }

@@ -37,11 +37,11 @@ export default async function board(B) {
   T.darken([[-0.3, -0.05], [10.3, -0.05]], 0.12, 0.25);
 
   // ---- ridge along the north edge, cut by the road (the entrance) ----
-  const ridgeL = [[-0.6, -0.55], [-0.1, -0.33], [0.55, -0.3], [0.95, -0.42]];
-  const ridgeR = [[2.05, -0.42], [2.5, -0.3], [3.4, -0.32], [4.4, -0.38], [5.5, -0.3], [6.6, -0.36], [7.7, -0.3], [8.8, -0.38], [10.6, -0.32]];
+  const ridgeL = [[-0.6, -0.6], [-0.1, -0.42], [0.55, -0.4], [0.95, -0.48]];
+  const ridgeR = [[2.05, -0.48], [2.5, -0.4], [3.4, -0.42], [4.4, -0.46], [5.5, -0.4], [6.6, -0.45], [7.7, -0.4], [8.8, -0.46], [10.6, -0.42]];
   for (const [pts, seed, cx] of [[ridgeL, 11, 0.2], [ridgeR, 13, 5.0]]) {
     const local = pts.map(([x, y]) => [x - cx, y + 0.35]);
-    const m = K.ridge(local, K.boardToWorld, { width: 0.3, height: 0.42, seed, boulders: 3, shrubs: 3 });
+    const m = K.ridge(local, K.boardToWorld, { width: 0.26, height: 0.42, seed, boulders: 3, shrubs: 3 });
     B.place(m, cx, -0.35, { name: 'ridge', ss: 2, quality: 1, sort: -0.6 });
   }
   // cut faces either side of the road
@@ -65,8 +65,28 @@ export default async function board(B) {
   // low shrubs along the wall
   [[0.6, 14.12], [1.9, 14.1], [8.2, 14.1], [9.4, 14.12], [6.3, 14.1]].forEach(([x, y], i) => B.place(K.bush(40 + i, 1.4), x, y + 0.02, { name: 'shrub', sort: y }));
 
+  // low shrubs and white marker posts on the free outer corners of the lane's turns (lane tiles)
+  const W = [[1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3]];
+  for (let i = 1; i < W.length - 1; i++) {
+    const [c, r] = W[i];
+    const d1 = [Math.sign(W[i][0] - W[i - 1][0]), Math.sign(W[i][1] - W[i - 1][1])], d2 = [Math.sign(W[i + 1][0] - c), Math.sign(W[i + 1][1] - r)];
+    const ox = d1[0] - d2[0], oy = d1[1] - d2[1];
+    const x = c + 0.5 + ox * 0.37, y = r + 0.5 + oy * 0.37;
+    B.place(cornerDressing(i), x, y, { name: 'corner shrub', sort: y });
+  }
   // flat rock outcrops on open ground (allowed on tiles: they do not stand)
   [[7.3, 3.6, 0.16], [0.4, 6.6, 0.13], [9.4, 9.6, 0.15], [2.6, 12.9, 0.12]].forEach(([x, y, s], i) => B.place(K.outcrop(70 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+}
+
+/** A shrub clump with two white-and-red marker posts (fits the free corner of a lane tile). */
+function cornerDressing(seed) {
+  const g = K.group(K.bush(90 + seed, 1.0));
+  const post = K.paint(0xd8d6ce, { panels: 0 }), band = K.paint(0xa8261c, { panels: 0 });
+  for (const [x, z] of [[0.07, 0.05], [-0.06, 0.08]]) {
+    g.add(K.box(0.022, 0.12, 0.022, post, 0.004, x, 0, z));
+    g.add(K.box(0.024, 0.025, 0.024, band, 0.003, x, 0.085, z));
+  }
+  return g;
 }
 
 /** Road bridge: concrete deck edges with parapet walls and railings either side of the road, abutments
@@ -75,6 +95,10 @@ export function bridge() {
   const g = K.group();
   const conc = K.concrete(0x726e66, { size: 0.1 }), dk = K.concrete(0x55524c), rail = K.paint(0x4d565e, { panels: 0 });
   const len = 1.0 / K.SIN_E; // world length covering 1.0 tile on screen
+  const deck = K.group();
+  deck.add(K.box(0.86, 0.02, len - 0.1, K.asphalt({ color: 0x2c2d2f }), 0.004, 0, -0.012, 0));
+  deck.add(K.box(0.84, 0.14, 0.06, dk, 0.01, 0, -0.16, len / 2 - 0.08)); // south face of the deck over the water
+  deck.rotation.y = K.yawFor(0, 1); g.add(deck);
   for (const s of [-1, 1]) {
     const part = K.group();
     part.add(K.box(0.09, 0.07, len, conc, 0.014, 0, 0, 0)); // parapet wall
@@ -119,7 +143,7 @@ export function gate() {
   const dk = K.paint(0x30343a, { panels: 0 }), glassM = K.glass(0x22364a), steelM = K.paint(0x56606a, { panels: 0.09 });
   const part = K.group();
   for (const s of [-1, 1]) {
-    const t = K.group(); t.position.x = s * 0.6; part.add(t);
+    const t = K.group(); t.position.x = s * 0.66; t.scale.set(1.2, 1.45, 1.0); part.add(t);
     t.add(K.box(0.42, 0.06, 0.4, concD, 0.012, 0, 0, 0)); // plinth
     t.add(K.box(0.38, 0.62, 0.36, conc, 0.022, 0, 0.05, 0));
     for (const yy of [0.2, 0.38]) t.add(K.box(0.385, 0.014, 0.365, concD, 0.004, 0, yy, 0)); // floor lines
@@ -136,15 +160,16 @@ export function gate() {
     t.add(K.at(K.sackRing(0.24, 2, 10, [K.sandbagCloth(0xa8976e), K.sandbagCloth(0x968660)], 11 + s, Math.PI / 2 * -1), 0, 0, 0.0));
   }
   // lintel: operations room bridging the road
-  part.add(K.box(0.84, 0.18, 0.3, conc, 0.02, 0, 0.44, -0.02));
-  part.add(K.box(0.86, 0.05, 0.32, trim, 0.008, 0, 0.5, -0.02));
-  part.add(K.box(0.6, 0.06, 0.012, glassM, 0.003, 0, 0.555, 0.135));
-  part.add(K.box(0.56, 0.012, 0.014, K.glow(0xe8f2ff, 0.6), 0.002, 0, 0.58, 0.136));
-  part.add(K.box(0.88, 0.04, 0.34, concD, 0.01, 0, 0.62, -0.02));
-  part.add(K.at(K.stencil('number', 0.14, 0.07, 0xd8d2bc, { text: '01' }), 0, 0.4, 0.132));
+  part.add(K.box(0.9, 0.26, 0.3, conc, 0.02, 0, 0.62, -0.02));
+  part.add(K.box(0.92, 0.06, 0.32, trim, 0.008, 0, 0.7, -0.02));
+  part.add(K.box(0.62, 0.07, 0.012, glassM, 0.003, 0, 0.78, 0.135));
+  part.add(K.box(0.58, 0.014, 0.014, K.glow(0xe8f2ff, 0.6), 0.002, 0, 0.81, 0.136));
+  part.add(K.box(0.94, 0.05, 0.34, concD, 0.01, 0, 0.88, -0.02));
+  part.add(K.at(K.stencil('number', 0.16, 0.08, 0xd8d2bc, { text: '01' }), 0, 0.64, 0.132));
+  part.add(K.at(K.vent(0.2, 0.06, 0.1, K.steel(0x777c80), K.gunmetal()), 0.15, 0.93, -0.06));
   // open blast doors folded back along the passage
   for (const s of [-1, 1]) {
-    const d = K.box(0.03, 0.36, 0.3, steelM, 0.006, s * 0.37, 0.04, -0.02);
+    const d = K.box(0.03, 0.54, 0.3, steelM, 0.006, s * 0.37, 0.04, -0.02);
     part.add(d);
     part.add(K.box(0.034, 0.05, 0.3, K.hazardMat(), 0.004, s * 0.37, 0.04, -0.02));
   }
@@ -155,8 +180,8 @@ export function gate() {
   // concrete road blocks staggered outside the gate
   for (const [x, z] of [[-0.3, 0.3], [0.26, 0.36]]) part.add(K.profile([[-0.06, 0], [0.06, 0], [0.025, 0.09], [-0.025, 0.09]], 0.2, conc, 0.008).translateX(x).translateZ(z));
   // flag mast with a plain blue pennant on the left tower
-  part.add(K.cyl(0.009, 0.012, 0.42, K.steel(0xc9cdd1), 8, -0.66, 0.72, -0.08));
-  const fl = K.flag(0.22, 0.13, K.cloth(0x2f6bb0), 0.2, 0.015); fl.position.set(-0.66, 1.06, -0.08); fl.rotation.y = -0.4; part.add(fl);
+  part.add(K.cyl(0.009, 0.012, 0.4, K.steel(0xc9cdd1), 8, -0.72, 1.05, -0.08));
+  const fl = K.flag(0.22, 0.13, K.cloth(0x2f6bb0), 0.2, 0.015); fl.position.set(-0.72, 1.38, -0.08); fl.rotation.y = -0.4; part.add(fl);
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);
   return g;

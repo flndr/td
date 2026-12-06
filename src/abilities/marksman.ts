@@ -12,9 +12,9 @@
 //  - at most 48 hits per shot (ctx.canHit(), plus our own count across Sweep's sub-beams), every enemy once;
 //  - at most 10 beam segments per shot (Starburst's max_segments, applied to every shot);
 //  - crowd falloff counted per lane crossing of each segment (FINAL 3 "Beam falloff per lane crossing"; Horizon
-//    "8 per crossing"): hits on one segment are grouped by the lane run the beam crosses and each group gets
-//    splashScale(n) with the tower's s.falloff (SPLASH_SOFTCAP 8) on its own; prongs and reflections are
-//    separate segments with their own crossings;
+//    "8 per crossing"), grouped as the core's fireLance does (a lane-distance jump > 1.5 between neighbours along
+//    the segment starts a new crossing); each group gets sqrt falloff past s.falloff (SPLASH_SOFTCAP 8);
+//    prongs and reflections are separate segments with their own crossings;
 //  - pushes only through statuses.shove (Shoved budget, PUSH_GAP, nothing at the live cap);
 //  - %-of-max-health hits: never more than 6% of max health in one hit, landed exactly (not raised by Exposed);
 //  - Exposed only through statuses.expose (strongest wins, cap 50%).
@@ -23,6 +23,8 @@ import type { PathPoint } from '../types';
 import { SHOT_LOOK } from '../data/ages';
 import { TM_CHARGING } from '../data/marks';
 import { TIERS, type TierId } from '../data/abilities';
+import { AGES, fireSound } from '../audio-map';
+import type { SoundName } from '../audio';
 import { defineFamily, num, tier } from './define';
 import {
   F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET,
@@ -79,12 +81,13 @@ export const SHOT_HITS = 48;          // hits per shot
 export const MAX_PCT_HIT = 0.06;      // a %-of-max-health hit never takes more than 6% of max health
 export const SCARS_BOARD = 24;        // Afterglow scars on the board
 const SWEEP_HOLD = 0.5;               // Sweep: "each shot is held 0.5 s" (rule text; not a data number)
+const BEAM_CROSSING = 1.5;            // lane-distance jump that starts a new lane crossing (same as game.ts, private there)
 const SCAR_TICK = 0.25;               // Afterglow "ticks 4 times a second"
-const SOUND_GAP = 0.06;               // one sound per tower per 60 ms
 const BOARD_DIAG = Math.hypot(COLS, ROWS);
+const FIRE_SND: readonly SoundName[] = AGES.map((a) => fireSound('marksman', a));
 
 // ---------------------------------------------------------------- tower ab slots (marksman only)
-const AB_SND = 0;        // last sound time + 1 (0 = never)
+// slot 0: unused (was the sound gate; the core's ctx.towerSound does that now)
 const AB_KS_T = 1;       // Kill Shot charge, seconds
 const AB_KS_BOSS = 2;    // id of the boss being charged at
 const AB_KS_ON = 3;      // 1 while a boss is in range (normal shots pause)
@@ -120,7 +123,7 @@ const HA = new Float64Array(1024);         // their 'along' values
 const HG = new Int32Array(1024);           // their lane-crossing group
 const RA0 = new Float64Array(64);          // lane runs along the current segment: start ...
 const RA1 = new Float64Array(64);          // ... and end (distance along the segment)
-const GN = new Int32Array(64);             // hits per lane crossing
+const GN = new Int32Array(1024);           // hits per lane crossing
 const PT: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
 const HS_TEXT = Math.round(HS_SHARE * 100) + '%';
 const KS_TEXT = Math.round(KS_SHARE * 100) + '%';
@@ -158,11 +161,9 @@ function hasTier(t: SimTower, id: TierId): boolean {
   const d = TIERS[id];
   return t.paths[d.path] >= d.tier;
 }
+/** The fire sound of the tower's form (as the core's fireLance), at most one per tower per 60 ms (core gate). */
 function sound(t: SimTower, ctx: AbilityCtx): void {
-  const last = t.ab[AB_SND];
-  if (last !== 0 && ctx.time + 1 - last < SOUND_GAP) return;
-  t.ab[AB_SND] = ctx.time + 1;
-  ctx.sfx('lance');
+  ctx.towerSound(t, FIRE_SND[t.age]);
 }
 
 function aimAt(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
@@ -238,13 +239,12 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
     HA[m] = (e.x - x0) * ux + (e.y - y0) * uy;
     m++;
   }
-  const nr = laneRuns(x0, y0, ux, uy, len, ctx);
-  // group by lane crossing (nearest run by midpoint split; one group when the centre line crosses no lane tile)
-  const groups = nr > 0 ? nr : 1;
-  for (let g = 0; g < groups; g++) GN[g] = 0;
+  // group by lane crossing, the core's rule (fireLance): hits sorted along the segment, a jump of more than
+  // BEAM_CROSSING in lane distance between neighbours starts a new crossing
   let g = 0;
+  GN[0] = 0;
   for (let k = 0; k < m; k++) {
-    while (g + 1 < nr && HA[k] > (RA1[g] + RA0[g + 1]) / 2) g++;
+    if (k > 0 && Math.abs(HB[k].d - HB[k - 1].d) > BEAM_CROSSING && g + 1 < GN.length) { g++; GN[g] = 0; }
     HG[k] = g; GN[g]++;
   }
   const cap = t.s.falloff ?? SPLASH_SOFTCAP;
@@ -602,7 +602,13 @@ export const marksman = defineFamily('marksman', {
       // Needle Point: every hit ignores armour (the first enemy's forced crit is set by the fire function)
       preHit: (_t, _e, h) => { h.flags |= F_PIERCE; },
     }),
-    tier(KILLSHOT, { step: killShotStep, picked: (t) => { t.ab[AB_KS_T] = 0; t.ab[AB_KS_ON] = 0; } }),
+    tier(KILLSHOT, {
+      step: killShotStep,
+      picked: (t) => { t.ab[AB_KS_T] = 0; t.ab[AB_KS_ON] = 0; },
+      // the card's "{10*dmg}" is a guaranteed crit: show the hit it really lands (a Kill Shot tower has no other
+      // path to offer, so no other card is evaluated with this hook in place)
+      cardVars: (_t, vars) => { if (vars.critMul > 0) vars.dmg *= vars.critMul; },
+    }),
   ],
   // C. Painter: Support sniper: paints enemies for every tower, from anywhere on the map.
   C: [

@@ -8,6 +8,10 @@ import { EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../src/data/marks';
 import type { SimEnemy, SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
 import { sharedChillHit } from '../src/abilities/snare';
+import type { AbilityCtx } from '../src/abilities/api';
+import type { Game } from '../src/game';
+import type { PathIx, Tower } from '../src/types';
+import { advanceTo, dummy, givePerk, recorder, rich, type Rec } from './helpers';
 
 const N = (id: TierId, k: string) => TIERS[id].numbers[k] as number;
 const DT = 1 / 60;
@@ -616,5 +620,358 @@ describe('limits: the snare can never lock the game', () => {
     const burst = es.filter((e, i) => e !== v && e.hp < before[i]).length;
     expect(burst).toBeLessThanOrEqual(48);
     expect(burst).toBeGreaterThan(0);
+  });
+});
+
+// =====================================================================================================
+// The real game (src/game.ts): towers advanced with real picks, real waves, the real hurt() and statuses.
+// Assertions are about behaviour and the hard limits, never about balance numbers.
+// =====================================================================================================
+interface GameIn { ctx: AbilityCtx; lives: number; wave: number; full: boolean; zones: { kind: string }[] }
+const gi = (g: Game) => g as unknown as GameIn;
+
+function realGame(seed = 42): { g: Game; r: Rec } {
+  const r = recorder();
+  const g = rich({ seed, fx: r.fx, sfx: r.sfx });
+  gi(g).lives = 1e9;
+  return { g, r };
+}
+/** A Snare advanced age by age with the given picks (path per age step). */
+function snareOf(g: Game, c: number, row: number, picks: PathIx[]): SimTower {
+  const t = g.build('snare', c, row);
+  if (!t) throw new Error('cannot build at ' + c + ',' + row);
+  advanceTo(g, t, picks.length, (_t, i) => picks[i]);
+  return t as SimTower;
+}
+const P = (s: string) => [...s].map((ch) => Number(ch) as PathIx); // '00011' -> Frost, Frost, Frost, Brittle, Brittle
+/** Steps the game, calling waves whenever allowed (crowded lane), with an optional check after every step. */
+function play(g: Game, seconds: number, each?: () => void, callWaves = true): void {
+  const n = Math.round(seconds * 60);
+  for (let i = 0; i < n; i++) {
+    if (callWaves && g.canCall) g.callWave();
+    g.step(DT);
+    each?.();
+  }
+}
+/** Towers keep their effects but deal (almost) no damage, so the crowd lives on and the limits are tested
+ *  against enemies that stay in the fields (stats are recomputed only on build/pick/upgrade). */
+function blunt(ts: Tower[]): void { for (const t of ts) t.s.dmg = 1e-6; }
+
+/** Watches every live enemy every step for the freeze / slow / push guarantees. */
+function guard(g: Game) {
+  const rec = new Map<number, { fz: boolean; since: number; thaw: number; d: number; frozenSteps: number; steps: number }>();
+  const out = { freezes: 0, maxRun: 0, minGap: Infinity, worstShare: 0, bossFrozen: 0, maxSlow: 0, overBudget: 0, towardExit: 0, bigJump: 0, spent: 0, enemies: 0 };
+  const check = () => {
+    const time = g.time;
+    for (const e of g.enemies as SimEnemy[]) {
+      if (!e.alive) continue;
+      let r = rec.get(e.id);
+      if (!r) { r = { fz: false, since: 0, thaw: -99, d: e.d, frozenSteps: 0, steps: 0 }; rec.set(e.id, r); out.enemies++; }
+      const fz = St.isFrozen(e, time);
+      if (fz && !r.fz) { out.freezes++; r.since = time; out.minGap = Math.min(out.minGap, time - r.thaw); }
+      if (!fz && r.fz) { r.thaw = time; out.maxRun = Math.max(out.maxRun, time - r.since); }
+      if (fz) { r.frozenSteps++; out.maxRun = Math.max(out.maxRun, time - r.since); }
+      r.fz = fz; r.steps++;
+      if (r.steps >= 600) out.worstShare = Math.max(out.worstShare, r.frozenSteps / r.steps);
+      if (fz && e.boss) out.bossFrozen++;
+      if (time < e.slowUntil) out.maxSlow = Math.max(out.maxSlow, e.slow);
+      if (e.pushed > St.pushBudget(e) + 1e-9) out.overBudget++;
+      if (e.d > r.d + e.speed * DT + 1e-9) out.towardExit++;       // faster than walking = moved toward the exit
+      if (r.d - e.d > St.PUSH_MAX + 1e-9) out.bigJump++;          // more than one push in one step
+      r.d = e.d;
+    }
+    out.spent = 0;
+    for (const e of g.enemies) if (e.alive && e.pushed >= St.pushBudget(e as SimEnemy) - 1e-6) out.spent++;
+  };
+  return { check, out };
+}
+
+describe('real game: each path to its showpiece in real waves', () => {
+  test('Frost 5: Flash Freeze, Thermal Shock and Standstill fire in play; frozen enemies in the field take x2', () => {
+    const { g, r } = realGame(1);
+    const t = snareOf(g, 5, 3, P('00000'));
+    expect([...t.paths]).toEqual([5, 0, 0]);
+    blunt([t]);
+    gi(g).wave = 20;
+    g.start();
+    let frozenSeen = 0, flagged = 0;
+    play(g, 40, () => {
+      for (const e of g.enemies as SimEnemy[]) {
+        if (e.alive && St.isFrozen(e, g.time)) { frozenSeen++; if (e.eflags & EF_IN_SHATTER) flagged++; }
+      }
+    });
+    expect(r.calls['ability_snare.frost.1'] ?? 0).toBeGreaterThan(0);
+    expect(r.calls['ability_snare.frost.4'] ?? 0).toBeGreaterThan(0);
+    expect(r.calls['ability_snare.frost.5'] ?? 0).toBeGreaterThan(0);
+    expect(frozenSeen).toBeGreaterThan(0);
+    expect(flagged).toBeGreaterThan(0);
+  });
+
+  test('Shatter in the core: hurt() doubles damage on frozen enemies inside a Shatter field, only there', () => {
+    const { g } = realGame(13);
+    snareOf(g, 5, 3, P('000'));
+    const ctx = gi(g).ctx;
+    const a = dummy(g, 'mite', 5.4, 2.5) as SimEnemy;   // in the field
+    const b = dummy(g, 'mite', 2.5, 8.5) as SimEnemy;   // far from it
+    const c = dummy(g, 'mite', 5.6, 2.5) as SimEnemy;   // in the field, not frozen
+    for (const e of [a, b, c]) { e.hp = e.maxHp = 1e6; e.armor = 0; e.shield = e.maxShield = 0; }
+    g.step(DT);
+    St.freeze(a, ctx); St.freeze(b, ctx);
+    for (let i = 0; i < 20; i++) g.step(DT); // the 4 Hz refresh
+    expect(St.isFrozen(a, g.time) && St.isFrozen(b, g.time)).toBe(true);
+    expect(a.eflags & EF_IN_SHATTER).toBeTruthy();
+    expect(b.eflags & EF_IN_SHATTER).toBe(0);
+    expect(c.eflags & EF_IN_SHATTER).toBe(0);
+    const ha = ctx.hurt(a, 10, null, 0), hb = ctx.hurt(b, 10, null, 0), hc = ctx.hurt(c, 10, null, 0);
+    expect(ha / hb).toBeCloseTo(2, 5);
+    expect(hc).toBeCloseTo(hb, 5);
+    // after the thaw the flag goes and the bonus with it
+    for (let i = 0; i < 120; i++) g.step(DT);
+    expect(a.eflags & EF_IN_SHATTER).toBe(0);
+    expect(ctx.hurt(a, 10, null, 0)).toBeCloseTo(hb, 5);
+  });
+
+  test('Brittle 5 (Glacier Heart): neighbours fire faster, carry the chill, and their hits slow + expose far away', () => {
+    const { g } = realGame(2);
+    const t = snareOf(g, 5, 3, P('11111'));
+    const sh = g.build('shooter', 6, 3) as SimTower;
+    const far = g.build('shooter', 2, 10) as SimTower;
+    expect(sh.coolRate).toBeGreaterThan(1);
+    expect(sh.chillSrc).toBe(t);
+    expect(sh.marks & TM_COOLED).toBeTruthy();
+    expect(sh.marks & TM_CHILLED).toBeTruthy();
+    expect(far.chillSrc).toBe(null);
+    expect(far.coolRate).toBe(1);
+    // the shooter's real shots (through the core's hurt) slow and expose, wherever they land
+    const e = dummy(g, 'brute', 7.4, 2.5) as SimEnemy;   // out of the Snare's own field? no matter: check slowSrc
+    e.hp = e.maxHp = 1e9;
+    let slowedByChill = 0;
+    g.start();
+    play(g, 10, () => { if (e.slowSrc === t.id && e.exposedUntil > g.time) slowedByChill++; }, false);
+    expect(slowedByChill).toBeGreaterThan(0);
+    // selling the Snare clears the marks on its neighbours
+    g.sell(t);
+    expect(sh.chillSrc).toBe(null);
+    expect(sh.coolRate).toBe(1);
+    expect(sh.marks & (TM_COOLED | TM_CHILLED)).toBe(0);
+  });
+
+  test('Tide 5 (The Riptide): thrown field, knots and waves rolling the crowd back, in real waves', () => {
+    const { g, r } = realGame(3);
+    const t = snareOf(g, 5, 3, P('22222'));
+    expect(g.modes(t)).toEqual(['first', 'strong', 'last', 'thickest']);
+    g.setMode(t, 'thickest');
+    blunt([t]);
+    gi(g).wave = 20;
+    g.start();
+    const { check, out } = guard(g);
+    let waveZone = 0;
+    play(g, 45, () => { check(); if (gi(g).zones.some((z) => z.kind === 'wave')) waveZone++; });
+    expect(r.calls['ability_snare.tide.2'] ?? 0).toBeGreaterThan(0);
+    expect(r.calls['ability_snare.tide.3'] ?? 0).toBeGreaterThan(0);
+    expect(r.calls['ability_snare.tide.5'] ?? 0).toBeGreaterThanOrEqual(3);
+    expect(waveZone).toBeGreaterThan(0);
+    expect(out.overBudget).toBe(0);
+    expect(out.towardExit).toBe(0);
+    expect(out.bigJump).toBe(0);
+    expect(gi(g).zones.filter((z) => z.kind === 'wave').length).toBeLessThanOrEqual(1);
+  });
+
+  test('Spreading Chill and Shatter bursts run from the real death queue', () => {
+    const a = realGame(4);
+    snareOf(a.g, 5, 3, P('2222'));
+    a.g.start();
+    play(a.g, 40);
+    expect(a.r.calls['ability_snare.tide.4'] ?? 0).toBeGreaterThan(0);
+    const b = realGame(4);
+    snareOf(b.g, 5, 3, P('000'));
+    b.g.start();
+    play(b.g, 40);
+    expect(b.r.calls['ability_snare.frost.3'] ?? 0).toBeGreaterThan(0);
+  });
+});
+
+describe('real game: dream and mixed builds', () => {
+  test('Shatterstorm (Frost 3 + Brittle 2): tiny field, freezes, exposes and shatters', () => {
+    const { g, r } = realGame(5);
+    const t = snareOf(g, 5, 3, P('00011'));
+    expect([...t.paths]).toEqual([3, 2, 0]);
+    const plain = g.build('snare', 9, 6)!;
+    expect(t.s.range / plain.s.range).toBeCloseTo(0.6 * 1.7, 5);
+    blunt([t]);
+    let exposedFrozen = 0;
+    g.start();
+    play(g, 40, () => {
+      for (const e of g.enemies as SimEnemy[]) if (e.alive && St.isFrozen(e, g.time) && e.exposedUntil > g.time) exposedFrozen++;
+    });
+    expect(exposedFrozen).toBeGreaterThan(0);
+    expect(r.calls['ability_snare.frost.1'] ?? 0).toBeGreaterThan(0);
+  });
+
+  test('Tide 2 + Frost 3: a thrown field that freezes far from the tower', () => {
+    const { g } = realGame(6);
+    const t = snareOf(g, 3, 1, P('22000'));
+    expect([...t.paths]).toEqual([3, 0, 2]);
+    blunt([t]);
+    gi(g).wave = 20;
+    g.start();
+    let farFrozen = 0;
+    play(g, 40, () => {
+      for (const e of g.enemies as SimEnemy[]) {
+        if (!e.alive || !St.isFrozen(e, g.time)) continue;
+        const d = Math.hypot(e.x - t.x, e.y - t.y);
+        if (d > t.s.range / 2 + 0.3) farFrozen++; // beyond the field it would have round itself
+      }
+    });
+    expect(farFrozen).toBeGreaterThan(0);
+  });
+
+  test('mixed Brittle 3 + Tide 2: exposes a far field and cools neighbours', () => {
+    const { g } = realGame(7);
+    const t = snareOf(g, 5, 3, P('11122'));
+    expect([...t.paths]).toEqual([0, 3, 2]);
+    const sh = g.build('shooter', 6, 3) as SimTower;
+    expect(sh.coolRate).toBeGreaterThan(1);
+    blunt([t]);
+    g.start();
+    let exposedFar = 0;
+    play(g, 30, () => {
+      for (const e of g.enemies as SimEnemy[]) if (e.alive && e.exposedUntil > g.time && Math.hypot(e.x - t.x, e.y - t.y) > 2) exposedFar++;
+    });
+    expect(exposedFar).toBeGreaterThan(0);
+  });
+});
+
+describe('real game: limits under real crowds', () => {
+  /** The strongest freezing board, Deep Freeze at its cap, slows pushed past the cap, no damage. */
+  function freezeBoard(g: Game): SimTower[] {
+    const ts = [
+      snareOf(g, 5, 3, P('00000')), snareOf(g, 5, 1, P('00000')), snareOf(g, 6, 3, P('00011')),
+      snareOf(g, 4, 1, P('02211')), snareOf(g, 9, 4, P('11110')),
+    ];
+    givePerk(g, 'snare', 20); // Deep Freeze: 50% freeze chance per pulse (its cap)
+    for (const t of ts) { t.s.dmg = 1e-6; t.s.slow = 0.99; }
+    return ts;
+  }
+
+  test('freeze and slow: 1.5 s frozen at most, 1.5 s immune after, never bosses, never past 85%', () => {
+    const { g } = realGame(8);
+    freezeBoard(g);
+    gi(g).wave = 28; // the age boss of wave 30 comes through
+    g.start();
+    const { check, out } = guard(g);
+    play(g, 120, check);
+    expect(out.freezes).toBeGreaterThan(50);          // the board really froze a crowd
+    expect(out.maxRun).toBeLessThanOrEqual(FREEZE_TIME + DT + 1e-9);
+    expect(out.minGap).toBeGreaterThanOrEqual(FREEZE_IMMUNE - DT - 1e-9);
+    expect(out.worstShare).toBeLessThanOrEqual(0.5 + 0.03);
+    expect(out.bossFrozen).toBe(0);
+    expect(out.maxSlow).toBeLessThanOrEqual(MAX_SLOW);
+    expect(g.enemies.some((e) => e.boss) || out.enemies > 0).toBe(true);
+  });
+
+  test('push budgets: the strongest shoving board never moves anyone toward the exit or past its budget', () => {
+    const { g } = realGame(9);
+    const ts = [
+      snareOf(g, 5, 3, P('22222')), snareOf(g, 6, 1, P('22222')), snareOf(g, 4, 3, P('02022')),
+      snareOf(g, 7, 3, P('12122')), snareOf(g, 9, 4, P('22222')),
+    ];
+    g.setMode(ts[2], 'last'); g.setMode(ts[3], 'thickest');
+    blunt(ts);
+    gi(g).wave = 28;
+    g.start();
+    const { check, out } = guard(g);
+    let spentMax = 0;
+    play(g, 120, () => { check(); spentMax = Math.max(spentMax, out.spent); });
+    expect(out.enemies).toBeGreaterThan(50);
+    expect(out.overBudget).toBe(0);
+    expect(out.towardExit).toBe(0);
+    expect(out.bigJump).toBe(0);
+    expect(spentMax).toBeGreaterThan(0); // budgets were really spent: the limit is what held them
+  });
+
+  test('live cap: at 450 enemies nothing is frozen, shoved or knotted, slows do not slow, damage still lands', () => {
+    const { g } = realGame(10);
+    const ts = [...freezeBoard(g), snareOf(g, 8, 1, P('22222')), snareOf(g, 3, 3, P('02022'))];
+    g.setMode(ts[6], 'last');
+    for (const t of ts) t.s.dmg = 1e-6;
+    gi(g).wave = 28;
+    g.start();
+    // top the real waves up past the live cap with stationary-free walkers along the lane
+    for (let i = 0; i < 470; i++) g.spawnAt(i % 3 ? 'mite' : 'runner', 2 + (i % 60) * 0.1, ((i % 5) - 2) * 0.1, 28);
+    let fullSteps = 0, dealtWhileFull = 0;
+    const snap = new Map<number, { fu: number; pushed: number; off: number; d: number }>();
+    for (let i = 0; i < 60 * 30; i++) {
+      snap.clear();
+      for (const e of g.enemies as SimEnemy[]) snap.set(e.id, { fu: e.frozenUntil, pushed: e.pushed, off: e.off, d: e.d });
+      const dealt0 = g.stats.dealt;
+      if (g.canCall) g.callWave();
+      g.step(DT);
+      if (!gi(g).full) continue;
+      fullSteps++;
+      dealtWhileFull += g.stats.dealt - dealt0;
+      for (const e of g.enemies as SimEnemy[]) {
+        const s = snap.get(e.id);
+        if (!s || !e.alive) continue;
+        expect(e.frozenUntil).toBe(s.fu);
+        expect(e.pushed).toBe(s.pushed);
+        expect(e.off).toBe(s.off);
+        expect(e.d - s.d).toBeCloseTo(e.speed * DT, 9); // full speed: slows ignored, nothing pushed
+      }
+    }
+    expect(fullSteps).toBeGreaterThan(60);
+    expect(dealtWhileFull).toBeGreaterThan(0);
+  });
+
+  test('hits per pulse in a real crowd: at most 48 enemies damaged by one pulse', () => {
+    const { g } = realGame(11);
+    const t = snareOf(g, 5, 3, P('11'));
+    const es: SimEnemy[] = [];
+    for (let i = 0; i < 120; i++) { const e = dummy(g, 'mite', 3.5 + (i % 40) * 0.12, 2.5, ((i % 3) - 1) * 0.15) as SimEnemy; e.hp = e.maxHp = 1e9; es.push(e); }
+    t.cd = 0;
+    const hp0 = es.map((e) => e.hp);
+    g.step(DT); // one pulse
+    const hit = es.filter((e, i) => e.hp < hp0[i]).length;
+    expect(hit).toBeGreaterThan(0);
+    expect(hit).toBeLessThanOrEqual(48);
+    expect(es.filter((e) => e.slowUntil > g.time).length).toBeGreaterThan(48);
+  });
+});
+
+describe('real game: pick cards tell the truth', () => {
+  test('card lines match what the tier then does', () => {
+    const { g } = realGame(12);
+    const t = g.build('snare', 5, 3) as SimTower;
+    const card = (p: PathIx) => g.pickOffer(t, false)[p].numbers;
+    const range0 = t.s.range;
+    expect(card(0)).toContain(String(Math.round(range0 * 100) / 100)); // Flash Freeze: in {range} tiles
+    // Wide Field: "Range a -> b; Dmg c -> d" and the tower then has b and d
+    const wf = g.pickOffer(t, true)[1];
+    advanceTo(g, t, 2, (_t, i) => [1, 1][i] as PathIx);
+    expect(wf.tierId).toBe('snare.brittle.1');
+    const offer = g.pickOffer(t, false);
+    expect(offer[0].numbers).toContain('Freeze all in');
+    // Anchor card: boss slow half -> 75% of the current slow
+    advanceTo(g, t, 3, () => 1);
+    const anchor = g.pickOffer(t, false)[1];
+    expect(anchor.tierId).toBe('snare.brittle.4');
+    const nums = anchor.numbers.match(/[\d.]+/g)!.map(Number);
+    expect(nums[0]).toBeCloseTo(t.s.slow * 0.5, 1);   // the card rounds to two digits
+    expect(nums[1]).toBeCloseTo(t.s.slow * 0.75, 1);
+    // Shared Chill card counts the towers that would carry it
+    g.build('shooter', 6, 3); g.build('bombard', 4, 4);
+    advanceTo(g, t, 4, () => 1);
+    const sc = g.pickOffer(t, false)[1];
+    expect(sc.tierId).toBe('snare.brittle.5');
+    expect(sc.numbers.startsWith('2 towers')).toBe(true);
+    // Rapid Pulse / Long Throw cards: the after-stats equal the card's after-values
+    const u = g.build('snare', 9, 6) as SimTower;
+    advanceTo(g, u, 1, () => 0);
+    const rp = g.pickOffer(u, false)[0];
+    expect(rp.tierId).toBe('snare.frost.2');
+    expect(rp.after.range).toBeCloseTo(rp.before.range * 0.6, 5);
+    expect(rp.after.rate).toBeCloseTo(rp.before.rate * 3, 5);
+    const lt = g.pickOffer(u, false)[2];
+    expect(lt.tierId).toBe('snare.tide.1');
   });
 });

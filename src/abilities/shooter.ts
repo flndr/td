@@ -5,20 +5,19 @@
 //    Focus Fire, Barrage and Golden Shot, with module-level buffers only;
 //  - per-hit tiers (Ricochet, Shred, Pinning Fire, Deep Pierce, Firestorm) are small preHit/hit hooks;
 //  - secondary damage (Ricochet bounces, Shrapnel fragments) uses F_NOHOOK and never recurses;
-//  - visuals are coalesced per tower: at most one tracer per target slot per 1/30 s, and above 15 shots/s one
-//    batch per STREAM_GAP (tracers live ~0.09 s, so the batches join into a steady stream line per target);
-//  - at most one sound per tower per 60 ms.
+//  - tracers go through ctx.tracer (the core keeps one per target slot per 1/30 s); above 15 shots/s the module
+//    also thins them to one batch per STREAM_GAP (tracers live ~0.09 s, so the batches join into a stream line);
+//  - sounds go through ctx.towerSound (at most one per tower per 60 ms).
 // Numbers come from src/data/abilities.ts through num().
 import { defineFamily, num, tier } from './define';
 import {
-  F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET,
+  F_CRIT, F_DOT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET, MAX_MULTI,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
 import { burn, isSlowed, shred, slow } from './statuses';
 import { EF_FAMILY, TM_SPUN } from '../data/marks';
-import { SHOT_LOOK } from '../data/ages';
 import { AGES, fireSound } from '../audio-map';
-import type { PlayOptions, SoundName } from '../audio';
+import type { SoundName } from '../audio';
 
 // ---------------------------------------------------------------- numbers (generated data)
 const V1_EXTRA = num('shooter.volley.1', 'extra_targets');
@@ -63,11 +62,8 @@ const GOLD_W = num('shooter.longshot.5', 'width');
 const GOLD_FALL = num('shooter.longshot.5', 'falloff_from');
 
 // ---------------------------------------------------------------- engine constants (not balance numbers)
-const MAX_MULTI = 8;            // game.ts MAX_MULTI: Twin-Link + Double/Triple Shot never exceed it
-const TRACER_GAP = 1 / 30;      // at most one tracer per target slot per 1/30 s (FINAL.md limits)
 const STREAM_RATE = 15;         // above this many shots per second a tower draws a stream instead
 const STREAM_GAP = 0.08;        // one tracer batch per 0.08 s: tracers live ~0.09 s, so they join into a line
-const SFX_GAP = 0.06;           // one sound per tower per 60 ms
 const FX_GAP = 1 / 30;          // Ricochet zig-zags per tower
 const DYN_GAP = 0.25;           // dynRate written at most 4 times a second
 const FOCUS_FX_GAP = 0.25;      // Focus Fire reticle refresh
@@ -75,8 +71,8 @@ const EF_SHRAP = EF_FAMILY.shooter; // this enemy was killed by a Shrapnel tower
 const HIT_CAP = 48;
 
 // ---------------------------------------------------------------- per-tower slots (t.ab)
-const S_TRACER_AT = 0;  // next time a tracer batch may be drawn
-const S_SFX_AT = 1;     // next time a sound may play
+const S_TRACER_AT = 0;  // next time a tracer batch may be drawn (stream thinning above 15 shots/s)
+// slot 1 was the module's own sound gate (now ctx.towerSound); left unused
 const S_FX_AT = 2;      // next time a Ricochet zig-zag may be drawn
 const S_FIRE_UNTIL = 3; // Wind-Up: fired recently while time < this
 const S_SPIN = 4;       // Wind-Up: current bonus (0..cap); > 0 also means "this module wrote dynRate"
@@ -92,7 +88,6 @@ const TGT: SimEnemy[] = [];   // main targets / barrage targets
 const LINE: SimEnemy[] = [];  // pierce and golden line
 const BOUNCE: SimEnemy[] = []; // Ricochet search
 const FRAG: SimEnemy[] = [];  // Shrapnel search
-const SND: PlayOptions = { vol: 1, pitch: 1 };
 const FIRE_SND: readonly SoundName[] = AGES.map((a) => fireSound('shooter', a));
 
 // State of the shot being fired by fire() (hit hooks run synchronously inside ctx.hurt and read it).
@@ -113,17 +108,10 @@ function initState(): ShooterState {
   return { ringE: new Array<SimEnemy | null>(RING).fill(null), ringT: new Array<SimTower | null>(RING).fill(null), ringD: new Float64Array(RING), head: 0 };
 }
 
-// ---------------------------------------------------------------- visuals and sound helpers
-function sound(t: SimTower, ctx: AbilityCtx, name: SoundName, vol: number, pitch: number): void {
-  if (ctx.time < t.ab[S_SFX_AT]) return;
-  t.ab[S_SFX_AT] = ctx.time + SFX_GAP;
-  SND.vol = vol; SND.pitch = pitch;
-  ctx.sfx(name, SND);
-}
-
 // ---------------------------------------------------------------- fire
-/** One projectile: hit e, then pierce behind it. Draws its tracer (to the last enemy pierced) when `draw`. */
-function projectile(t: SimTower, e: SimEnemy, mul: number, extraMul: number, pierce: boolean, draw: boolean, ctx: AbilityCtx): void {
+/** One projectile: hit e, then pierce behind it. Draws its tracer (to the last enemy pierced) in target slot
+ *  `slot`, or none when slot < 0. */
+function projectile(t: SimTower, e: SimEnemy, mul: number, extraMul: number, pierce: boolean, slot: number, ctx: AbilityCtx): void {
   if (!e.alive || !ctx.canHit()) return;
   const ex = e.x, ey = e.y;
   let endX = ex, endY = ey;
@@ -151,7 +139,7 @@ function projectile(t: SimTower, e: SimEnemy, mul: number, extraMul: number, pie
       k++;
     }
   }
-  if (draw) ctx.fx.tracer(t.x, t.y, endX, endY, t.def.color, SHOT_LOOK.shooter[t.age], t.age);
+  if (slot >= 0) ctx.tracer(t, slot, endX, endY);
 }
 
 /** Golden Shot: x15, always crits, every enemy on the line to the end of the range (crowd falloff). */
@@ -211,36 +199,37 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
     }
   }
 
-  // tracer coalescing
-  let draw = time >= ab[S_TRACER_AT];
-  if (draw) ab[S_TRACER_AT] = time + (t.s.rate * t.dynRate > STREAM_RATE ? STREAM_GAP : TRACER_GAP);
+  // tracers: the core coalesces per slot (1/30 s); a stream (> 15 shots/s) is thinned further here
+  let draw = true;
+  if (t.s.rate * t.dynRate * (t.dynRateIn ?? 1) > STREAM_RATE) {
+    draw = time >= ab[S_TRACER_AT];
+    if (draw) ab[S_TRACER_AT] = time + STREAM_GAP;
+  }
 
   if (barrage) {
     for (let i = 0; i < n && ctx.canHit(); i++) {
       bounceLeft = RICO_MAX; // every barrage shot carries its own bounces
-      projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, false, ctx);
+      projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, -1, ctx);
     }
     ctx.fx.ability('shooter.volley.5', t.x, t.y, t.x, t.y, t.s.range, t);
   } else {
     const m = n < k ? n : k;
     for (let i = 0; i < m; i++) {
       if (i === 0 && gold) golden(t, main, mul, extraMul, ctx);
-      else projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, draw, ctx);
+      else projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, draw ? i : -1, ctx);
     }
     // Triple Shot: spare shots go into the main target (own crit roll each)
-    if (pa >= 2) for (let s = n; s < k; s++) projectile(t, main, mul, extraMul, false, draw, ctx);
+    if (pa >= 2) for (let s = n; s < k; s++) projectile(t, main, mul, extraMul, false, draw ? s : -1, ctx);
   }
   curT = null;
 
-  const spin = ab[S_SPIN];
-  if (gold) sound(t, ctx, FIRE_SND[t.age], 1, 0.75);
-  else sound(t, ctx, FIRE_SND[t.age], pb >= 1 ? 0.7 : 1, (pb >= 1 ? 1.15 : 1) + 0.15 * spin);
+  ctx.towerSound(t, FIRE_SND[t.age]);
   return true;
 }
 
 // ---------------------------------------------------------------- Ricochet (hit hook, volley.3)
 function ricochet(t: SimTower, e: SimEnemy, _taken: number, crit: boolean, ctx: AbilityCtx): void {
-  if (!crit) return;
+  if (!crit || ctx.hitFlags & F_DOT) return;
   const mark = ctx.shotMark;
   if (bounceMark !== mark) { bounceMark = mark; bounceLeft = RICO_MAX; }
   e.mark = mark;
@@ -270,7 +259,7 @@ function ricochet(t: SimTower, e: SimEnemy, _taken: number, crit: boolean, ctx: 
       ctx.fx.ability('shooter.volley.3', cur.x, cur.y, best.x, best.y, b, t);
       if (b >= RICO_MAX || !c) t.ab[S_FX_AT] = ctx.time + FX_GAP;
     }
-    if (c) sound(t, ctx, 'crit', 0.8, 1 + 0.15 * b);
+    if (c) ctx.towerSound(t, 'crit');
     if (!c) break;
     cur = best;
   }
@@ -339,7 +328,7 @@ function windUpStep(t: SimTower, dt: number, ctx: AbilityCtx): void {
 function windUpShot(t: SimTower, _free: boolean, ctx: AbilityCtx): void { t.ab[S_FIRE_UNTIL] = ctx.time + WU_RESET; }
 
 function firestormHit(t: SimTower, e: SimEnemy, taken: number, _crit: boolean, ctx: AbilityCtx): void {
-  if (!e.alive || t.ab[S_SPIN] < FS_MAX) return;
+  if (!e.alive || t.ab[S_SPIN] < FS_MAX || ctx.hitFlags & F_DOT) return;
   burn(e, taken * FS_BURN, hitDmg(t), t, ctx);
 }
 
@@ -364,6 +353,13 @@ export const shooter = defineFamily('shooter', {
     // Double Shot: Every shot also hits a second enemy.
     tier('shooter.volley.1', {
       stats: (_t, s) => { s.multi = Math.min(MAX_MULTI, s.multi + V1_EXTRA); },
+      // Card templates count targets as "{1+multi}" / "{2+multi}" with multi = the extra targets from elsewhere
+      // (Twin-Link). pickOffer's vars hold the tower's multi before the offered tier, which already includes
+      // Double Shot once it is owned; t.s here is the tower WITH the offered tier, so subtract our own share.
+      cardVars: (t, vars) => {
+        const own = t.paths[0] >= 2 ? V2_EXTRA : V1_EXTRA;
+        vars.multi = Math.max(0, t.s.multi - own);
+      },
     }),
     // Triple Shot: Hits a third enemy. Spare shots hit the main target instead. (spare shots: fire())
     tier('shooter.volley.2', {
@@ -395,9 +391,9 @@ export const shooter = defineFamily('shooter', {
     tier('shooter.hailstorm.3', {
       preHit: (_t, e, h: HitMod) => {
         // x2 against the shield only: the part of the hit the shield absorbs counts double
-        if (e.shield > 0) { const extra = e.shield / SHRED_SHIELD; h.dmg += h.dmg < extra ? h.dmg * (SHRED_SHIELD - 1) : extra * (SHRED_SHIELD - 1); }
+        if (e.shield > 0 && !(h.flags & F_DOT)) { const extra = e.shield / SHRED_SHIELD; h.dmg += h.dmg < extra ? h.dmg * (SHRED_SHIELD - 1) : extra * (SHRED_SHIELD - 1); }
       },
-      hit: (_t, e, _taken, _crit, ctx) => { if (e.alive) shred(e, SHRED_STEP, SHRED_CAP, SHRED_TIME, ctx); },
+      hit: (_t, e, _taken, _crit, ctx) => { if (e.alive && !(ctx.hitFlags & F_DOT)) shred(e, SHRED_STEP, SHRED_CAP, SHRED_TIME, ctx); },
     }),
     // Focus Fire: Each hit in a row on the same enemy deals 4% more, up to triple. (lock: fire())
     tier('shooter.hailstorm.4', {}),
@@ -415,7 +411,7 @@ export const shooter = defineFamily('shooter', {
     // Pinning Fire: Hits slow enemies 20%; slowed enemies are crit 40% more often.
     tier('shooter.longshot.3', {
       preHit: (_t, e, h, ctx) => { if (isSlowed(e, ctx.time)) h.critAdd += PIN_CRIT; },
-      hit: (t, e, _taken, _crit, ctx) => { if (e.alive && !ctx.full) slow(e, PIN_SLOW, PIN_TIME, t, ctx); },
+      hit: (t, e, _taken, _crit, ctx) => { if (e.alive && !ctx.full && !(ctx.hitFlags & F_DOT)) slow(e, PIN_SLOW, PIN_TIME, t, ctx); },
     }),
     // Deep Pierce: Shots ignore armour and go through 4 enemies, 2.5 tiles deep. (pierce numbers: fire())
     tier('shooter.longshot.4', {

@@ -2,8 +2,8 @@
 //
 // How it is built
 //  - The family `fire` replaces the core fireLob for a Bombard owning any tier (a copy of fireLob, extended):
-//    one shot = 1 shell (2 with Twin Salvo), led onto the lane like the core, plus the shot counter that drives
-//    Carpet / The Big One / Flare / Skyfall (one counter per tower in t.ab, Echo and free shots count).
+//    one shot = 1 shell (2 with Twin Salvo), led onto the lane like the core, plus the counters in t.ab (Echo and
+//    free shots count): shots for Carpet / The Big One, shells for Flare / Skyfall (their lines say "shell").
 //  - The core blast in shellStep() does the damage of every shell (root shells, bomblets, skips, aftershocks,
 //    carpet blasts): query(x1, y1, radius), crowd falloff, hurt(F_CRIT). Then ONE central land routine (attached
 //    to the first tier of each path, run once per landing) applies the on-hit abilities to the blast's hits and
@@ -13,10 +13,11 @@
 //  - Pushes only through statuses.shove (shared Shoved budget and the live-cap rule), Cracked/Burning/Exposed only
 //    through statuses.ts, damage only through ctx.hurt with F_NOHOOK for secondary damage.
 //  - Skyfall goes through ctx.claimStrike() (shared Skystrike rule) from stepFamily, 0.6 s before it lands.
-//  - Per-shell crowd falloff (The Big One 32, Skyfall 16) is written to `shell.falloff` (see ShellF below): the
-//    core blast should read it (default = src.s.falloff); requested from the simulation core.
+//  - Per-shell crowd falloff (The Big One 32, Skyfall 16) is written to `shell.falloff`, which the core blast reads.
 //  - No allocation in fire / land / stepFamily: module-level scratch buffers only.
-import { COLS, MAX_SLOW, SPLASH_SOFTCAP } from '../config';
+import { fireSound } from '../audio-map';
+import { COLS, MAX_SLOW, SHELL_FLIGHT, SPLASH_SOFTCAP } from '../config';
+import { AGE_IDS } from '../data/ages';
 import { TIERS } from '../data/abilities';
 import type { PathPoint } from '../types';
 import {
@@ -79,7 +80,6 @@ const SF_FALL = num('bombard.siege.5', 'falloff_from');
 
 // ---------------------------------------------------------------- constants from rule text / shared rules
 // (not in the generated numbers; the values are those written in FINAL.md)
-const BASE_FLIGHT = 0.45;     // mirrors SHELL_FLIGHT in game.ts (core fireLob)
 const BOMBLET_FLIGHT = 0.18;  // Cluster Bomb: "land 0.18 s later"
 const LANE_JITTER = 0.15;     // Cluster Bomb: "lane offset alternating +-0.15"
 const SKIP_TIME = 0.22;       // Skip Shot: "hops 1.0 tile ... (0.22 s)"
@@ -87,13 +87,12 @@ const MINI_OFF = 0.55;        // Chain Cluster: "+-0.55 tiles along the lane"
 const MERGE_R = 1.3;          // live-shell cap: "new bomblets merge into their parent blast (radius x1.3)"
 const MARKER_LEAD = 0.6;      // Skystrike: "shows a target marker 0.6 s before it lands"
 const SKY_WAIT_MAX = 1;       // Skyfall: give up waiting for a strike slot after this long (then lands on its target)
-const SFX_GAP = 0.06;         // sounds: at most one per tower per 60 ms
 const SHAKE_HEAVY = 0.25, SHAKE_BIG = 0.5, SHAKE_CARPET = 0.2; // "shake 0.25 / 0.5 / 0.2"
 const TWIN_K = 8;             // Twin Salvo: candidates looked at for the second target
 
 // ---------------------------------------------------------------- t.ab slots (bombard towers)
-const AB_SHOTS = 0;           // shots fired (counter for Carpet / The Big One / Flare / Skyfall); survives advances
-const AB_SFX = 1;             // last fire sound time + 1
+const AB_SHOTS = 0;           // shots fired (Carpet "every 4th shot", The Big One); survives advances
+const AB_SHELLS = 1;          // shells fired (Flare "every 3rd shell", Skyfall "every 4th shell": Twin Salvo fires 2 a shot)
 
 // ---------------------------------------------------------------- shell.tag bits
 const ROLE = 7;               // low 3 bits: role of the shell
@@ -111,9 +110,6 @@ const T_CARPET = 128;         // Carpet shell (lands as a carpet)
 const SKIP_SHIFT = 9;         // bits 9..10: Skip hops done
 const SKIP_MASK = 3 << SKIP_SHIFT;
 
-/** Shell with the per-shell crowd falloff requested from the core (optional until the core adds it). */
-type ShellF = SimShell & { falloff?: number };
-
 // ---------------------------------------------------------------- scratch (module level, allocated once)
 const tb: SimEnemy[] = new Array(TWIN_K);
 const pick: SimEnemy[] = new Array(Math.max(2, TS_N));
@@ -121,8 +117,10 @@ const qb: SimEnemy[] = [];    // own query buffer (grows once to the largest cro
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
 
 function splash(n: number, from: number): number { return n <= from ? 1 : Math.sqrt(from / n); }
-function falloffOf(sh: SimShell, t: SimTower): number { return (sh as ShellF).falloff ?? t.s.falloff ?? SPLASH_SOFTCAP; }
-function setFalloff(sh: SimShell, v: number): void { (sh as ShellF).falloff = v; }
+function falloffOf(sh: SimShell): number { return sh.falloff; }
+function setFalloff(sh: SimShell, v: number): void { sh.falloff = v; }
+/** Fire sound of each age's form (built once: fireSound builds strings). */
+const FIRE_SND = AGE_IDS.map((a) => fireSound('bombard', a));
 /** Even share of `total` over `parts`, part i. */
 function share(total: number, parts: number, i: number): number {
   if (parts <= 0 || total <= 0) return 0;
@@ -134,11 +132,6 @@ function speedOf(e: SimEnemy, ctx: AbilityCtx): number {
   if (ctx.full) return e.speed;
   if (ctx.time < e.frozenUntil) return 0;
   return e.speed * (ctx.time < e.slowUntil ? 1 - Math.min(e.slow, MAX_SLOW) : 1);
-}
-function sound(t: SimTower, ctx: AbilityCtx): void {
-  if (ctx.time + 1 - t.ab[AB_SFX] < SFX_GAP) return;
-  t.ab[AB_SFX] = ctx.time + 1;
-  ctx.sfx('nova_fire');
 }
 
 // ---------------------------------------------------------------- Skyfall: shells waiting for a strike
@@ -193,7 +186,7 @@ function stepFamily(_dt: number, ctx: AbilityCtx): void {
 
 // ---------------------------------------------------------------- fire (copy of game.ts fireLob, extended)
 function launch(t: SimTower, e: SimEnemy, dmg: number, radius: number, tag: number, ctx: AbilityCtx): SimShell | null {
-  const flight = t.paths[2] >= 1 ? AR_FLIGHT : BASE_FLIGHT;
+  const flight = t.paths[2] >= 1 ? AR_FLIGHT : SHELL_FLIGHT;
   const p = ctx.path.at(Math.min(ctx.path.len, e.d + speedOf(e, ctx) * flight), e.off, pt);
   const sh = ctx.lob(t, p.x, p.y, dmg, radius, flight);
   if (!sh) return null;
@@ -220,8 +213,6 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   t.ab[AB_SHOTS] = shot;
   const carpet = C >= 5 && shot % CP_EVERY === 0;
   const big = H >= 5 && shot % BO_EVERY === 0;
-  const flare = S >= 4 && shot % FL_EVERY === 0;
-  const sky = S >= 5 && shot % SF_EVERY === 0;
 
   // Twin Salvo: the best targets at least TS_APART from every other chosen one; spare shells on the first
   pick[0] = e0;
@@ -237,11 +228,15 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   const r = t.s.radius;
   for (let i = 0; i < shells; i++) {
     const e = i < m ? pick[i] : e0;
-    if (i > 0) { launch(t, e, dmg, r, R_ROOT, ctx); continue; }
-    const tag = R_ROOT | (flare ? T_FLARE : 0) | (carpet ? T_CARPET : 0);
+    const shell = t.ab[AB_SHELLS] + 1;
+    t.ab[AB_SHELLS] = shell;
+    const flare = S >= 4 && shell % FL_EVERY === 0;
+    const sky = S >= 5 && shell % SF_EVERY === 0;
+    const tag = R_ROOT | (flare ? T_FLARE : 0) | (i === 0 && carpet ? T_CARPET : 0);
     if (sky) {
-      // goes straight up; the landing tile is claimed 0.6 s before it lands (stepFamily)
-      const sh = ctx.lob(t, t.x, t.y, dmg * SF_DMG, r * SF_R, SF_DELAY);
+      // goes straight up; the landing tile is claimed 0.6 s before it lands (stepFamily). x4 of the tower's
+      // damage: it leaves the Twin Salvo pair, so the 75% does not apply (the card shows 4 x dmg)
+      const sh = ctx.lob(t, t.x, t.y, t.s.dmg * SF_DMG, r * SF_R, SF_DELAY);
       if (!sh) continue;
       sh.gen = 0; sh.tag = tag | T_SKY | T_UNCLAIMED; sh.sub = SUB_CAP; sh.aim = null; sh.size = 1.4; sh.high = 4;
       setFalloff(sh, Math.max(SF_FALL, t.s.falloff ?? SPLASH_SOFTCAP));
@@ -253,7 +248,7 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
       st.due[j] = sh.t0 + sh.dur;
       continue;
     }
-    if (big) {
+    if (i === 0 && big) {
       const sh = launch(t, e, dmg * BO_DMG, r * BO_R, tag | T_BIG, ctx);
       if (sh) { sh.size = 2; setFalloff(sh, Math.max(BO_FALL, t.s.falloff ?? SPLASH_SOFTCAP)); }
       continue;
@@ -264,8 +259,8 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   // counter ring: the showpiece counter, else Flare
   const every = C >= 5 ? CP_EVERY : H >= 5 ? BO_EVERY : S >= 5 ? SF_EVERY : S >= 4 ? FL_EVERY : 0;
   t.pipsMax = every;
-  t.pips = every ? shot % every : 0;
-  sound(t, ctx);
+  t.pips = every ? (S >= 4 && C < 5 && H < 5 ? t.ab[AB_SHELLS] : shot) % every : 0;
+  ctx.towerSound(t, FIRE_SND[t.age]);
   return true;
 }
 
@@ -317,7 +312,7 @@ function landAll(t: SimTower, sh: SimShell, hits: readonly SimEnemy[], n: number
   const root = role === R_ROOT;
   const first = root && skips === 0;
   const D = sh.dmg, R = sh.radius, x = sh.x1, y = sh.y1;
-  const f = splash(n, falloffOf(sh, t));
+  const f = splash(n, falloffOf(sh));
   const time = ctx.time;
 
   // Heavy 4, Direct Hit: the aimed enemy takes x3 in all, through armour (the core blast already dealt ~1x)
@@ -393,7 +388,7 @@ function landAll(t: SimTower, sh: SimShell, hits: readonly SimEnemy[], n: number
         if (!c) continue;
         c.x0 = p.x; c.y0 = p.y; c.gen = 1; c.tag = R_CARPET; c.aim = null; c.size = 1; c.high = 0;
         c.sub = Math.min(CB_N, share(left, parts, i));
-        setFalloff(c, falloffOf(sh, t));
+        setFalloff(c, falloffOf(sh));
         lx = p.x; ly = p.y;
       }
       const own = Math.min(CB_N, share(left, parts, 0));
@@ -410,7 +405,7 @@ function landAll(t: SimTower, sh: SimShell, hits: readonly SimEnemy[], n: number
       if (c) {
         sh.sub--;
         c.x0 = x; c.y0 = y; c.gen = 1; c.tag = R_AFTER; c.aim = null; c.sub = 0; c.size = 1; c.high = 0;
-        setFalloff(c, falloffOf(sh, t));
+        setFalloff(c, falloffOf(sh));
         ctx.fx.ability('bombard.cluster.3', x, y, x, y, R, t);
       }
     }

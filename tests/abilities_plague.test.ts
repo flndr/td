@@ -7,7 +7,7 @@ import { num } from '../src/abilities/define';
 import { plagueState } from '../src/abilities/plague';
 import * as St from '../src/abilities/statuses';
 import { EF_CARRIER } from '../src/data/marks';
-import type { SimEnemy, SimTower, SimZone } from '../src/abilities/api';
+import { F_DOT, F_PIERCE, F_QUIET, type SimEnemy, type SimTower, type SimZone } from '../src/abilities/api';
 
 type Paths = [number, number, number];
 const AT: [number, number] = [4, 3]; // (4.5, 3.5): the lane runs along y = 2.5 for d = 4..9 just above it
@@ -214,6 +214,21 @@ describe('A4 Pandemic', () => {
     expect(zonesOf(h, 'cloud')[0].follow).toBe(near);
     expect(h.fx.count('ability_plague.carrier.4')).toBe(1);
   });
+  test('a chain of jumps never lives longer than a fresh carrier plus the bonus (6 + 3 s)', () => {
+    const h = harness();
+    const t = plagueTower(h, [4, 0, 0]);
+    const es = crowd(h, 30, 4.2, 0.15);
+    h.step(2.55);
+    for (let k = 0; k < 20; k++) {
+      const S = plagueState(h.ctx);
+      const c = S.cE.slice(0, S.n).find((e) => e && e.alive);
+      if (!c) break;
+      h.hit(t, c, 1e9);
+      h.step(1 / 60);
+      for (let i = 0; i < S.n; i++) expect(S.cUntil[i] - h.ctx.time).toBeLessThanOrEqual(9 + 1e-6);
+    }
+    expect(es.filter((e) => !e.alive).length).toBeGreaterThan(5);
+  });
   test('no jump without Pandemic, for a leaked carrier, or with nobody within 2 tiles', () => {
     for (const c of ['nopan', 'leak', 'alone'] as const) {
       const h = harness();
@@ -373,10 +388,18 @@ describe('C1 Acid Bath', () => {
     h.step(0.02);
     expect(St.isCracked(e, h.ctx.time)).toBe(true);
     expect(St.armorNow(e, h.ctx.time)).toBe(0);
-    h.step(0.5);
-    // 3 sweeps x 4/s x 0.25 s of extra shield damage, no health lost
-    expect(sh0 - s.shield).toBeCloseTo(3 * 4 * 0.25 * (num('plague.corrosion.1', 'shield_mul') - 1), 3);
+    // its poison ticks (F_DOT) eat shield at x2; a plain hit does not
+    const DOT = F_PIERCE | F_QUIET | F_DOT;
+    h.hit(t, s, 1, DOT);
+    expect(sh0 - s.shield).toBeCloseTo(num('plague.corrosion.1', 'shield_mul'));
+    h.hit(t, s, 1, F_PIERCE);
+    expect(sh0 - s.shield).toBeCloseTo(3);
     expect(s.hp).toBe(hp0);
+    // a tick bigger than the shield: x2 only on the shield part, the rest hits health normally
+    const left = s.shield;
+    h.hit(t, s, left, DOT);
+    expect(s.shield).toBe(0);
+    expect(hp0 - s.hp).toBeCloseTo(left / 2);
     h.step(1.5);
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
   });
@@ -545,14 +568,259 @@ describe('limits', () => {
     expect(es.every((e) => e.stumbleUntil === 0 && e.slow === 0)).toBe(true);
     expect(es.some((e) => St.isPoisoned(e, h.ctx.time))).toBe(true);
   });
-  test('Acid Bath extra shield damage is secondary (no hooks) and never touches health', () => {
+  test('Acid Bath doubles only poison ticks of its own tower on shields', () => {
     const h = harness();
-    const t = plagueTower(h, [0, 0, 1]);
+    plagueTower(h, [0, 0, 1]);
+    const o = plagueTower(h, [0, 0, 0], { at: [6, 3] });
     const s = h.enemy('shield', { d: 7, hp: 1000 });
-    const hp0 = s.hp;
-    St.poison(s, 1e6, 5, t, h.ctx);
-    h.step(0.02);
-    expect(s.shield).toBe(0);
-    expect(s.hp).toBe(hp0);
+    const sh0 = s.shield;
+    h.hit(o, s, 1, F_PIERCE | F_QUIET | F_DOT);
+    expect(sh0 - s.shield).toBeCloseTo(1);
+  });
+
+});
+
+// ======================================================================================== the real game
+// Towers advanced with real picks, real waves (a late start so the lane is crowded), the real core calling every
+// hook. Assertions are about behaviour (it happens, it stays inside its limits), not balance numbers.
+import { Game } from '../src/game';
+import { spots } from '../scripts/bots';
+import { advanceTo, recorder, type Rec } from './helpers';
+import type { AbilityCtx } from '../src/abilities/api';
+import { MAX_SLOW } from '../src/config';
+import { MAX_ZONES } from '../src/config';
+
+interface Live { g: Game; r: Rec; ctx: AbilityCtx; ts: SimTower[] }
+/** A game with `n` Plague towers on the best lane spots, each advanced to the age its picks need (build pick,
+ *  then one pick per age step) with `paths`, started at `wave`. */
+function live(paths: Paths, o: { n?: number; wave?: number; seed?: number; others?: boolean } = {}): Live {
+  const r = recorder();
+  const g = new Game({ seed: o.seed ?? 3, fx: r.fx, sfx: r.sfx });
+  const w = g as unknown as { gold: number; lives: number; wave: number; techLevel: number; ctx: AbilityCtx };
+  w.gold = 1e12; w.lives = 1e9; w.techLevel = 5;
+  const seq: (0 | 1 | 2)[] = [];
+  for (let p = 0; p < 3; p++) for (let k = 0; k < paths[p]; k++) seq.push(p as 0 | 1 | 2);
+  const sp = spots(g, 2.6);
+  const ts: SimTower[] = [];
+  for (let k = 0; k < (o.n ?? 1); k++) {
+    const t = g.build('plague', sp[k].c, sp[k].r)! as SimTower;
+    let i = 0;
+    if (seq.length) {
+      expect(g.pick(t, seq[i++])).toBe(true);
+      if (seq.length > 1) advanceTo(g, t, 2 + seq.length - 1, () => seq[i++]);
+    }
+    expect([...t.paths]).toEqual(paths);
+    ts.push(t);
+  }
+  w.wave = o.wave ?? 30;
+  g.start();
+  return { g, r, ctx: w.ctx, ts };
+}
+/** Runs the game for `seconds`, calling waves while fewer than `crowd` enemies are alive; `each` after every step. */
+function play(L: Live, seconds: number, each?: () => void, crowd = 250): void {
+  for (let s = 0; s < seconds * 60; s++) {
+    L.g.step(1 / 60);
+    if (L.g.canCall && L.g.enemies.length < crowd) L.g.callWave();
+    each?.();
+  }
+}
+const alive = (g: Game) => (g.enemies as SimEnemy[]).filter((e) => e.alive);
+
+describe('real game: Carrier path (Black Death, 4-0-0)', () => {
+  test('carriers walk with clouds, poison lingers 8 s, enemies stumble back within their push budget, Pandemic passes it on', () => {
+    const L = live([4, 0, 0]);
+    const t = L.ts[0];
+    let carriersSeen = 0, longPoison = 0, stumbling = 0, maxLeft = 0, maxCarriers = 0, cloudsOk = true;
+    play(L, 60, () => {
+      const S = plagueState(L.ctx);
+      maxCarriers = Math.max(maxCarriers, S.n);
+      for (let i = 0; i < S.n; i++) {
+        maxLeft = Math.max(maxLeft, S.cUntil[i] - L.g.time);
+        const z = S.cZ[i]!;
+        if (!L.g.zones.includes(z) || z.kind !== 'cloud' || (S.cE[i]!.alive && Math.hypot(z.x - S.cE[i]!.x, z.y - S.cE[i]!.y) > 1e-6)) cloudsOk = false;
+      }
+      for (const e of alive(L.g)) {
+        if (e.eflags & EF_CARRIER) carriersSeen++;
+        if (e.poisonSrc === t && e.poisonUntil - L.g.time > 6) longPoison++;
+        if (L.g.time < e.stumbleUntil) { stumbling++; expect(e.boss).toBe(false); }
+        expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + 1e-9);
+      }
+    });
+    expect(carriersSeen).toBeGreaterThan(0);
+    expect(maxCarriers).toBeLessThanOrEqual(num('plague.carrier.4', 'max_per_tower'));
+    expect(cloudsOk).toBe(true);
+    expect(longPoison).toBeGreaterThan(0);
+    expect(stumbling).toBeGreaterThan(0);
+    expect(L.g.enemies.some((e) => (e as SimEnemy).pushed > 0) || L.g.stats.kills > 0).toBe(true);
+    expect(L.r.calls['ability_plague.carrier.1']).toBeGreaterThan(0);
+    expect(L.r.calls['ability_plague.carrier.4']).toBeGreaterThan(0);
+    // a chain never outlives a fresh carrier's time plus the Pandemic bonus
+    expect(maxLeft).toBeLessThanOrEqual(num('plague.carrier.1', 'duration') + num('plague.carrier.4', 'extra_time') + 1e-6);
+    // selling takes carriers and clouds with it
+    L.g.sell(t);
+    L.g.step(1 / 60);
+    expect(plagueState(L.ctx).n).toBe(0);
+    expect(L.g.zones.filter((z) => z.kind === 'cloud').length).toBe(0);
+    expect(alive(L.g).some((e) => e.eflags & EF_CARRIER)).toBe(false);
+  });
+});
+
+describe('real game: Flood path (The Swamp, 0-4-0)', () => {
+  test('few huge pools that crawl toward the entrance, bloom on deaths, slow 35% and outlast their throw', () => {
+    const L = live([0, 4, 0]);
+    const t = L.ts[0];
+    const base = new Game({ seed: 3 }).build('plague', 0, 0); // a fresh tower for the base radius
+    let crawled = 0, bloomed = 0, slowed = 0, maxPools = 0, maxLife = 0;
+    const lastD = new Map<SimZone, number>();
+    play(L, 60, () => {
+      const pools = (L.g.zones as SimZone[]).filter((z) => z.kind === 'pool' && z.src === t);
+      maxPools = Math.max(maxPools, pools.length);
+      for (const z of pools) {
+        const d0 = lastD.get(z);
+        if (d0 !== undefined && z.d >= 0 && z.d < d0) crawled++;
+        lastD.set(z, z.d);
+        if (z.r > z.r0 + 1e-9) bloomed++;
+        expect(z.r).toBeLessThanOrEqual(num('plague.flood.3', 'radius_cap') * z.r0 + 1e-9);
+        maxLife = Math.max(maxLife, L.g.time - z.born);
+      }
+      for (const e of alive(L.g)) if (e.slowSrc === t.id && L.g.time < e.slowUntil) { slowed++; expect(e.slow).toBeLessThanOrEqual(MAX_SLOW); }
+    });
+    expect(t.s.radius).toBeGreaterThanOrEqual(2 * (base?.s.radius ?? 0) - 1e-9);
+    expect(crawled).toBeGreaterThan(0);
+    expect(bloomed).toBeGreaterThan(0);
+    expect(L.r.calls['ability_plague.flood.3']).toBeGreaterThan(0);
+    expect(slowed).toBeGreaterThan(0);
+    expect(maxLife).toBeGreaterThan(t.s.dur); // busy bog pools (and blooms) outlive one throw's life
+    expect(maxPools).toBeLessThanOrEqual(MAX_ZONES);
+  });
+});
+
+describe('real game: Corrosion path (0-0-4)', () => {
+  test('one permanent cloud, armour gone while poisoned, poison builds up, max health shrinks to the floor; it still throws', () => {
+    const L = live([0, 0, 4], { wave: 60 }); // tough enough to stay poisoned for seconds
+    const t = L.ts[0];
+    let cracked = 0, built = 0, withered = 0, threw = 0, crackedWithout = 0;
+    play(L, 60, () => {
+      expect((L.g.zones as SimZone[]).filter((z) => z.kind === 'miasma').length).toBe(1);
+      if (L.g.shells.some((s) => (s as unknown as { src: SimTower }).src === t)) threw++;
+      for (const e of alive(L.g)) {
+        const mine = e.poisonSrc === t && St.isPoisoned(e, L.g.time);
+        if (mine && St.isCracked(e, L.g.time)) cracked++;
+        if (!mine && St.isCracked(e, L.g.time) && L.g.time > e.poisonUntil + 1) crackedWithout++;
+        if (mine && e.poison > t.s.dmg * 1.6) built++;
+        expect(e.poison).toBeLessThanOrEqual(t.s.dmg * num('plague.corrosion.2', 'max_mul') + 1e-6);
+        if (e.maxHp < e.maxHp0) withered++;
+        expect(e.maxHp).toBeGreaterThanOrEqual(e.maxHp0 * (e.boss ? 0.8 : 0.6) - 1e-6);
+        expect(e.hp).toBeLessThanOrEqual(e.maxHp + 1e-6);
+      }
+    });
+    expect(cracked).toBeGreaterThan(0);
+    expect(crackedWithout).toBe(0);
+    expect(built).toBeGreaterThan(0);
+    expect(withered).toBeGreaterThan(0);
+    expect(threw).toBeGreaterThan(0);
+    L.g.sell(t);
+    L.g.step(1 / 60);
+    expect(L.g.zones.filter((z) => z.kind === 'miasma').length).toBe(0);
+  });
+});
+
+describe('real game: mixed builds', () => {
+  test('The Fog (2-0-2): carriers spread poison that strips armour and lingers', () => {
+    const L = live([2, 0, 2]);
+    const t = L.ts[0];
+    let both = 0;
+    play(L, 40, () => {
+      for (const e of alive(L.g)) if (e.poisonSrc === t && St.isCracked(e, L.g.time) && e.poisonUntil - L.g.time > 6) both++;
+    });
+    expect(both).toBeGreaterThan(0);
+    expect(L.r.calls['ability_plague.carrier.1']).toBeGreaterThan(0);
+  });
+  test('Flood 2 + Carrier 2 (2-2-0): crawling lakes and carriers; Flood stats in play', () => {
+    const L = live([2, 2, 0]);
+    const t = L.ts[0];
+    let crawl = 0, car = 0;
+    play(L, 40, () => {
+      if (plagueState(L.ctx).n > 0) car++;
+      for (const z of L.g.zones as SimZone[]) if (z.kind === 'pool' && z.src === t && z.d >= 0) crawl++;
+    });
+    expect(t.s.linger).toBe(num('plague.carrier.2', 'linger'));
+    expect(crawl).toBeGreaterThan(0);
+    expect(car).toBeGreaterThan(0);
+  });
+  test('Corrosion 3 + Flood 1 (0-1-3): wide pools carry Acid Bath, Build-up and Wither', () => {
+    const L = live([0, 1, 3]);
+    const t = L.ts[0];
+    let w = 0, c = 0;
+    play(L, 40, () => { for (const e of alive(L.g)) { if (e.maxHp < e.maxHp0) w++; if (e.poisonSrc === t && St.isCracked(e, L.g.time)) c++; } });
+    expect(w).toBeGreaterThan(0);
+    expect(c).toBeGreaterThan(0);
+  });
+});
+
+describe('real game: limits under real crowds', () => {
+  test('many Plague towers: pools within the cap, carriers within 24, shells within 400, statuses within caps', () => {
+    for (const p of [[4, 0, 0], [0, 4, 0], [1, 1, 2]] as Paths[]) {
+      const L = live(p, { n: 10, wave: 40 });
+      let maxPools = 0, maxCar = 0, maxShells = 0;
+      play(L, 30, () => {
+        maxPools = Math.max(maxPools, L.g.zones.filter((z) => z.kind === 'pool').length);
+        maxCar = Math.max(maxCar, plagueState(L.ctx).n);
+        maxShells = Math.max(maxShells, L.g.shells.length);
+        for (const e of alive(L.g)) {
+          expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + 1e-9);
+          expect(e.cracked).toBeLessThanOrEqual(St.CRACKED_CAP);
+          expect(e.slow).toBeLessThanOrEqual(MAX_SLOW);
+        }
+      }, 400);
+      expect(maxPools).toBeLessThanOrEqual(MAX_ZONES);
+      expect(maxCar).toBeLessThanOrEqual(24);
+      expect(maxShells).toBeLessThanOrEqual(400);
+      if (p[0] >= 1) expect(maxCar).toBeGreaterThan(0);
+      const miasmas = L.g.zones.filter((z) => z.kind === 'miasma').length;
+      expect(miasmas).toBe(p[2] >= 4 ? 10 : 0);
+    }
+  });
+  test('at the live cap nothing walks back (Delirium) and nothing moves backwards; poison keeps ticking', () => {
+    const L = live([3, 0, 0], { n: 2, wave: 60 });
+    const prev = new Map<SimEnemy, number>();
+    let fullSteps = 0, poisoned = 0;
+    for (let s = 0; s < 60 * 40; s++) {
+      const full = (L.ctx as { full: boolean }).full;
+      if (full) for (const e of alive(L.g)) prev.set(e, e.d);
+      L.g.step(1 / 60);
+      if (L.g.canCall) L.g.callWave();
+      if (full && (L.ctx as { full: boolean }).full) {
+        fullSteps++;
+        for (const e of alive(L.g)) {
+          const d0 = prev.get(e);
+          if (d0 !== undefined) expect(e.d).toBeGreaterThanOrEqual(d0 - 1e-9);
+          if (e.poisonSrc && St.isPoisoned(e, L.g.time)) poisoned++;
+        }
+      }
+      prev.clear();
+    }
+    expect(fullSteps).toBeGreaterThan(0);
+    expect(poisoned).toBeGreaterThan(0);
+  });
+});
+
+describe('real game: pick cards', () => {
+  test('card numbers match what the tiers do', () => {
+    const g = new Game({ seed: 3 });
+    Object.assign(g as unknown as object, { gold: 1e12, techLevel: 5 });
+    const t = g.build('plague', spots(g, 2.6)[0].c, spots(g, 2.6)[0].r)!;
+    const cards = g.pickOffer(t, false);
+    const flood = cards.find((c) => c.tierId === 'plague.flood.1')!;
+    const fmt = (v: number) => String(+v.toFixed(2));
+    expect(flood.numbers).toContain(fmt(t.s.radius));
+    expect(flood.numbers).toContain(fmt(2 * t.s.radius));
+    expect(flood.after.radius).toBeCloseTo(2 * t.s.radius);
+    expect(flood.after.dur).toBeCloseTo(3 * t.s.dur);
+    expect(cards.find((c) => c.tierId === 'plague.carrier.1')!.numbers).toContain(String(num('plague.carrier.1', 'max_per_tower')));
+    g.pick(t, 0);
+    const c2 = g.pickOffer(t, false).find((c) => c.tierId === 'plague.carrier.2')!;
+    expect(c2.numbers).toContain('8');
+    expect(c2.after.linger).toBe(8);
   });
 });

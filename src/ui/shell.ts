@@ -472,7 +472,7 @@ export function startApp(impl: Impl): void {
     view.ghost = null;
     drag = null;
     const more = (epic ? game.pendingEpic - 1 + game.pendingPerks : game.pendingPerks - 1);
-    S.sheet.value = { kind: 'perk', key: ++seq, epic, level: game.level - game.pendingPerks + 1, cards, more: Math.max(0, more) };
+    S.sheet.value = { kind: 'perk', key: ++seq, epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, more) };
     sheetAt = performance.now();
     return true;
   }
@@ -786,7 +786,6 @@ export function startApp(impl: Impl): void {
       sync();
     },
     trayDown(type, e) {
-      if (import.meta.env.DEV) console.warn('trayDown', type, e.isPrimary, canPlay(), S.sheet.value, S.paused.value, S.menu.value, !!S.banner.value, !!S.ref.value);
       if (!e.isPrimary || !canPlay()) return; // a new primary pointer replaces a drag whose pointerup was lost
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!game.isUnlocked(type)) { S.armed.value = null; S.lockedFocus.value = type; audio.play('error'); return; }

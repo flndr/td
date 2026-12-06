@@ -1,6 +1,6 @@
 // Bots that play only through GameApi. Used by scripts/sim.ts (balance) and tests (long-run sanity).
 import { COLS, ROWS, PERKS, TOWERS, TRACK_STEP, mulberry32 } from '../src/config';
-import type { GameApi, PerkDef, TowerId, Track } from '../src/types';
+import type { GameApi, PathIx, PerkDef, Tower, TowerId, Track } from '../src/types';
 
 export interface Bot {
   name: string;
@@ -27,8 +27,63 @@ export function spots(g: GameApi, range: number): { c: number; r: number; score:
   return out;
 }
 
+// Fixed ability plans per family (path per pick number): a sensible player's first plan.
+export const PLANS: Record<TowerId, PathIx[]> = {
+  shooter: [0, 0, 2, 0, 0],   // Volley (Double, Triple), Eagle Eye, Ricochet, Shrapnel
+  bombard: [1, 0, 0, 1, 0],   // Heavy Payload, Cluster Bomb, Skip Shot, Shockwave, Aftershock
+  snare: [0, 1, 0, 1, 0],     // Flash Freeze, Brittle, ...
+  treasury: [1, 1, 1, 0, 1],  // Mercenaries, Bounty Hunters, Siege Crew, Toll Booth, Paymaster
+  marksman: [1, 1, 0, 1, 0],
+  rally: [0, 1, 0, 1, 0],
+  plague: [0, 2, 0, 2],
+  storm: [0, 1, 0],
+};
+
+/** The plan's path for t's next pick (falls back to any path with room). */
+export function planPath(t: Tower, plans: Record<TowerId, PathIx[]> = PLANS): PathIx {
+  const n = t.paths[0] + t.paths[1] + t.paths[2];
+  const want = plans[t.type][n] ?? 0;
+  const full = plans[t.type].length;
+  if (t.paths[want] < full) return want;
+  for (const p of [0, 1, 2] as PathIx[]) if (t.paths[p] < full) return p;
+  return want;
+}
+
+/** Takes every banked pick by the plan and every epic perk by preference. */
+export function takePicks(g: GameApi, plans: Record<TowerId, PathIx[]> = PLANS): void {
+  for (const t of g.towers) while (t.pendingPicks > 0) if (!g.pick(t, planPath(t, plans))) break;
+  while (g.pendingEpic > 0) {
+    const ch = g.epicChoices();
+    if (!ch.length) break;
+    const p = [...ch].sort((a, b) => PERK_PREF.indexOf(a.id) - PERK_PREF.indexOf(b.id))[0];
+    g.pickEpic(p.id);
+  }
+}
+
+/** Buys the next thing for one tower: its best track, or the age step at 5/5. 'save' = wants gold for it. */
+function improve(g: GameApi, t: Tower, advance: boolean, plans: Record<TowerId, PathIx[]> = PLANS): 'bought' | 'save' | 'none' {
+  let bk: Track = 0, bs = -1, bc = 0, need = false;
+  for (const k of [0, 1, 2] as Track[]) {
+    const q = g.upgradeQuote(t, k, 1);
+    if (q.needAdvance) { need = true; continue; }
+    if (q.maxed) continue;
+    const sc = upgradeValue(g, t, k) / q.cost;
+    if (sc > bs) { bs = sc; bk = k; bc = q.cost; }
+  }
+  if (need) {
+    if (!advance) return 'none';
+    const a = g.advanceQuote(t);
+    if (!a.ready) return 'none';
+    if (!a.afford) return 'save';
+    return g.advance(t, planPath(t, plans)) ? 'bought' : 'none';
+  }
+  if (bs < 0) return 'none';
+  if (bc > g.gold) return 'save';
+  return g.upgrade(t, bk, 1) > 0 ? 'bought' : 'none';
+}
+
 function buildBest(g: GameApi, type: TowerId): boolean {
-  if (g.gold < g.cost(type)) return false;
+  if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
   let list;
   if (type === 'treasury') list = spots(g, 2.5).reverse();
   else if (type === 'rally') {
@@ -85,10 +140,16 @@ function upgradeCheapest(g: GameApi, tracks: (t: TowerId) => Track[]): boolean {
     for (const k of tracks(t.type)) {
       const q = g.upgradeQuote(t, k, 1);
       if (q.maxed) continue;
+      if (q.needAdvance) {
+        const a = g.advanceQuote(t);
+        if (a.ready && a.afford && (!best || a.cost < best.cost)) best = { t, k: -1 as unknown as Track, cost: a.cost };
+        continue;
+      }
       if (!best || q.cost < best.cost) best = { t, k, cost: q.cost };
     }
   }
   if (!best) return false;
+  if ((best.k as number) < 0) return g.advance(best.t, planPath(best.t));
   return g.upgrade(best.t, best.k, 1) > 0;
 }
 
@@ -122,47 +183,101 @@ const MIXED_ORDER: TowerId[] = [
 // How a sensible player splits gold between tower types (relative weights).
 const SPEND_WEIGHT: Record<TowerId, number> = { shooter: 1, bombard: 1, storm: 1, marksman: 1, plague: 0.8, snare: 0.6, rally: 0.8, treasury: 0.5 };
 
-/** A sensible player: a varied build in a fixed order, gold spread over the tower types, best track per gold. */
-export function mixedBot(callEarly = true): Bot {
+/** A sensible player: a varied build in a fixed order (locked families skipped), gold spread over the tower
+ *  types, best track per gold, the age step when a tower has its five upgrades, picks by a fixed plan.
+ *  advance = false: never takes an age step (the "never advances" reference bot). */
+export function mixedBot(callEarly = true, advance = true, name?: string): Bot {
   let built = 0;
   return {
-    name: callEarly ? 'mixed' : 'mixedSafe',
+    name: name ?? (!advance ? 'noAdvance' : callEarly ? 'mixed' : 'mixedSafe'),
     act(g) {
       pickSensible(g);
+      takePicks(g);
       if (!g.started) {
         buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter');
         built = 2;
         g.start();
       }
       for (let guard = 0; guard < 80; guard++) {
-        const next = MIXED_ORDER[built % MIXED_ORDER.length];
+        let next = MIXED_ORDER[built % MIXED_ORDER.length];
+        let skip = 0;
+        while (!g.isUnlocked(next) && skip++ < MIXED_ORDER.length) next = MIXED_ORDER[++built % MIXED_ORDER.length];
         const want = Math.min(4 + g.wave / 4, 40);
-        if (g.towers.length < want) {
+        if (g.towers.length < want && g.isUnlocked(next)) {
           if (g.gold < g.cost(next)) break; // save for the next tower
-          if (!buildBest(g, next)) built++; else built++;
+          buildBest(g, next); built++;
+          takePicks(g);
           continue;
         }
-        // upgrade: the type with the least gold in it (by weight), its cheapest tower, best track per gold
+        // upgrade: the type with the least gold in it (by weight), its cheapest tower
         const spent = {} as Record<TowerId, number>;
         for (const t of g.towers) spent[t.type] = (spent[t.type] ?? 0) + t.spent;
         let type: TowerId | null = null;
         for (const k of Object.keys(spent) as TowerId[]) {
           if (!type || spent[k] / SPEND_WEIGHT[k] < spent[type] / SPEND_WEIGHT[type]) type = k;
         }
-        let tw: GameApi['towers'][number] | null = null;
-        for (const t of g.towers) if (t.type === type && (!tw || t.spent < tw.spent)) tw = t;
-        if (!tw) break;
-        let bk: Track = 0, bs = -1, bc = 0;
-        for (const k of [0, 1, 2] as Track[]) {
-          const q = g.upgradeQuote(tw, k, 1);
-          if (q.maxed) continue;
-          const sc = upgradeValue(g, tw, k) / q.cost;
-          if (sc > bs) { bs = sc; bk = k; bc = q.cost; }
+        let tw: Tower | null = null;
+        for (const t of g.towers) {
+          if (t.type !== type) continue;
+          // a tower stuck at 5/5 that may not advance is skipped
+          if (!advance && t.ageUps >= 5 && t.age < 5) continue;
+          if (!tw || t.spent < tw.spent) tw = t;
         }
-        if (bs < 0 || bc > g.gold) break;
-        g.upgrade(tw, bk, 1);
+        if (!tw) break;
+        const r = improve(g, tw, advance);
+        if (r !== 'bought') break;
       }
       if (callEarly && g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+    },
+  };
+}
+
+/** Pours everything into one tower of `type` (after a small opening), then builds only when it is maxed out. */
+export function focusBot(type: TowerId = 'bombard'): Bot {
+  let main: Tower | null = null;
+  return {
+    name: 'focus_' + type,
+    act(g) {
+      pickSensible(g);
+      takePicks(g);
+      if (!g.started) {
+        buildBest(g, 'shooter'); buildBest(g, 'shooter');
+        g.start();
+      }
+      if (!main || g.towers.indexOf(main) < 0) {
+        if (!buildBest(g, type)) return;
+        main = g.towers[g.towers.length - 1];
+      }
+      for (let guard = 0; guard < 40; guard++) {
+        const r = improve(g, main, true);
+        if (r === 'bought') { takePicks(g); continue; }
+        break;
+      }
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+    },
+  };
+}
+
+/** Builds only `type` after the shooter opening (when locked: shooters until it unlocks), advances by plan. */
+export function familyBot(type: TowerId): Bot {
+  return {
+    name: 'fam_' + type,
+    act(g) {
+      pickSensible(g);
+      takePicks(g);
+      if (!g.started) { buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter'); g.start(); }
+      const want = Math.min(4 + g.wave / 4, 40);
+      for (let guard = 0; guard < 60; guard++) {
+        const kind = g.isUnlocked(type) ? type : 'shooter';
+        if (g.towers.length < want) {
+          if (g.gold < g.cost(kind)) break;
+          buildBest(g, kind); takePicks(g); continue;
+        }
+        let tw: Tower | null = null;
+        for (const t of g.towers) if (!tw || t.spent < tw.spent) tw = t;
+        if (!tw || improve(g, tw, true) !== 'bought') break;
+      }
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
     },
   };
 }
@@ -174,6 +289,7 @@ export function monoBot(type: TowerId, seed = 1, sensible = false): Bot {
     name: type + 'Only',
     act(g) {
       if (sensible) pickSensible(g); else pickRandom(g, rnd);
+      takePicks(g);
       if (!g.started) {
         // the opening is always Shooter (the cheapest tower), then only `type`
         buildBest(g, 'shooter'); buildBest(g, 'shooter');
@@ -211,7 +327,7 @@ export function idleBot(seed = 1): Bot {
   const rnd = mulberry32(seed);
   return {
     name: 'idle',
-    act(g) { pickRandom(g, rnd); if (!g.started) g.start(); },
+    act(g) { pickRandom(g, rnd); takePicks(g); if (!g.started) g.start(); },
   };
 }
 

@@ -1,0 +1,215 @@
+// Greenwood in the Bronze Age, daylight: the forest has been cleared into fields (dry earth, stubble,
+// a few green plots), the lane is a packed-earth road with stone kerbs and cart ruts. A palisade and a
+// few surviving trees along the north edge, a rough stone gateway where the road enters (top-left), low
+// mud-brick walls along the south edge and a temple pylon gateway with fire bowls where it leaves.
+import * as K from '../../kit/index.js';
+import { dullBronze, timber, timberDark, mud, pot, amphora } from './lib.js';
+const { THREE } = K;
+const { fbm2, noise2, hash2, smoothstep, mix, clamp } = K;
+
+// dry cleared ground: close natural earth tones, a touch darker than the kit's 'field'
+const FIELDS = { c: [[66, 58, 42], [80, 70, 50], [94, 84, 60]], blade: [124, 112, 80], dark: [44, 38, 28], dry: [100, 88, 62] };
+
+// field plots: a patchwork of slightly rotated strips, independent of the tile grid
+const KINDS = ['stubble', 'fallow', 'green', 'ploughed', 'stubble', 'green', 'fallow', 'stubble'];
+function plotAt(x, y) {
+  // rotate the plot grid a little, strips of uneven width
+  const a = 0.09, u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a);
+  const row = Math.floor(v / 1.7 + 0.3);
+  const off = hash2(row, 11) * 3;
+  const w = 1.6 + hash2(row, 7) * 1.4;
+  const col = Math.floor((u + off) / w);
+  const fu = ((u + off) / w) - col, fv = (v / 1.7 + 0.3) - row;
+  const id = hash2(col * 3 + 1, row * 5 + 2);
+  const kind = KINDS[Math.floor(id * KINDS.length)];
+  const edge = Math.min(fu * w, (1 - fu) * w, fv * 1.7, (1 - fv) * 1.7);
+  // furrow direction alternates between plots
+  const dir = hash2(col, row + 40) > 0.5;
+  return { kind, edge, along: dir ? u : v, id };
+}
+
+export default async function board(B) {
+  const T = B.ground;
+  T.base(FIELDS, { calm: 0.8, seed: 3 });
+  // the fields: each plot tints the ground; soft baulks (grassy strips) between plots
+  T.fn((x, y, c, gx, gy) => {
+    const p = plotAt(x + (fbm2(x * 1.3, y * 1.3, 2) - 0.5) * 0.25, y + (fbm2(x * 1.3 + 9, y * 1.3, 2) - 0.5) * 0.25);
+    const fine = hash2(gx, gy) - 0.5, n = fbm2(x * 2 + 30, y * 2, 3);
+    const inside = smoothstep(0.03, 0.16, p.edge);
+    let tgt = null, k = 0;
+    if (p.kind === 'green') { // young crop or pasture in rows
+      const rows = 0.5 + 0.5 * Math.sin(p.along * 52);
+      tgt = [56 + rows * 8 + fine * 14 + n * 8, 66 + rows * 10 + fine * 14 + n * 10, 40 + rows * 4 + fine * 10]; k = 0.75;
+    } else if (p.kind === 'stubble') { // cut straw: pale, fine rows
+      const rows = 0.5 + 0.5 * Math.sin(p.along * 64);
+      tgt = [104 + rows * 10 + fine * 22, 92 + rows * 9 + fine * 20, 62 + rows * 6 + fine * 14]; k = 0.6;
+    } else if (p.kind === 'ploughed') { // dark furrows
+      const rows = 0.5 + 0.5 * Math.sin(p.along * 40);
+      tgt = [62 + rows * 14 + fine * 14, 50 + rows * 12 + fine * 12, 36 + rows * 9 + fine * 10]; k = 0.75;
+    } else { // fallow: dry earth with weeds
+      const weed = smoothstep(0.55, 0.75, noise2(gx * 0.12, gy * 0.12));
+      tgt = [mix(84, 60, weed) + fine * 18, mix(72, 66, weed) + fine * 16, mix(52, 40, weed) + fine * 12]; k = 0.45;
+    }
+    const w = inside * k * (0.85 + 0.15 * n);
+    for (let i = 0; i < 3; i++) c[i] = mix(c[i], tgt[i], w);
+    // baulk: a strip of rough grass between plots
+    const baulk = smoothstep(0.1, 0.02, p.edge) * 0.6;
+    if (baulk > 0) { const gr = [44 + fine * 16, 52 + fine * 16, 34 + fine * 10]; for (let i = 0; i < 3; i++) c[i] = mix(c[i], gr[i], baulk); }
+  });
+  T.patches([
+    { x: 0.4, y: 9.6, r: 0.4, kind: 'earth', strength: 0.5 },
+    { x: 9.3, y: 6.6, r: 0.35, kind: 'moss', strength: 0.4 },
+    { x: 6.2, y: 12.8, r: 0.4, kind: 'earth', strength: 0.4 },
+    // trodden ground at both ends of the road
+    { x: 1.5, y: -0.25, r: 1.0, ry: 0.35, kind: 'earth', strength: 0.7 },
+    { x: 4.5, y: 14.35, r: 1.4, ry: 0.3, kind: 'earth', strength: 0.7 },
+    // under the palisade and the walls
+    { x: 5.5, y: -0.4, r: 5.5, ry: 0.22, kind: 'earth', strength: 0.5 },
+    { x: 1.8, y: 14.45, r: 2.2, ry: 0.18, kind: 'earth', strength: 0.5 },
+    { x: 7.8, y: 14.45, r: 2.4, ry: 0.18, kind: 'earth', strength: 0.5 },
+  ]);
+  T.road(B.path, { kind: 'earth', width: 0.62, kerb: true });
+  T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'earth', width: 0.62, kerb: true });
+  T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'earth', width: 0.62, kerb: true });
+  T.darken([[-0.3, -0.12], [10.3, -0.12]], 0.1, 0.25);
+
+  // ---- north edge: palisade with a rough stone gateway where the road comes in; trees behind ----
+  const trees = [[0.25, -0.62, 0], [3.1, -0.6, 1], [4.6, -0.64, 0], [6.3, -0.6, 1], [8.0, -0.63, 0], [9.6, -0.6, 1]];
+  trees.forEach(([x, y, k], i) => B.place(k ? K.tree(31 + i * 5, 1.05) : K.tree(53 + i * 3, 1.15, { leaves: K.LEAVES.dark }), x, y, { name: 'tree', sort: y - 0.3 }));
+  for (const [x0, x1] of [[-0.2, 0.92], [2.08, 10.2]]) B.place(palisade(x1 - x0, Math.round(x0 * 10) + 5), (x0 + x1) / 2, -0.22, { name: 'palisade', sort: -0.22 });
+  B.place(stoneGate(), 1.5, -0.2, { name: 'stone gateway', ss: 2, quality: 1, sort: -0.2 });
+
+  // ---- lane-side clutter (on lane tiles, off the road) ----
+  B.place(potGroup(1), 1.86, 0.55, { name: 'pots', sort: 0.55 });
+  B.place(potGroup(2), 8.86, 2.3, { name: 'pots', sort: 2.3 });
+  B.place(K.rocks(5, 3, 0.05, 0.04), 0.14, 6.6, { name: 'kerb stones', sort: 6.6 });
+  B.place(potGroup(3), 7.14, 8.85, { name: 'pots', sort: 8.85 });
+  B.place(K.bush(12, 1.1, { leaves: K.LEAVES.dry }), 8.87, 10.3, { name: 'bush', sort: 10.3 });
+  B.place(K.bush(14, 1.0, { leaves: K.LEAVES.dry }), 0.13, 3.3, { name: 'bush', sort: 3.3 });
+  B.place(K.rocks(9, 3, 0.05, 0.04), 4.86, 12.6, { name: 'kerb stones', sort: 12.6 });
+
+  // ---- south edge: the temple pylon gateway and mud-brick walls ----
+  B.place(pylon(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });
+  for (const [x0, x1] of [[-0.1, 3.45], [5.55, 10.1]]) B.place(mudWall(x1 - x0), (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
+  [[0.7, 14.12], [2.4, 14.1], [7.0, 14.1], [8.9, 14.12]].forEach(([x, y], i) => B.place(i % 2 ? potGroup(10 + i) : K.bush(40 + i, 1.2, { leaves: K.LEAVES.dry }), x, y, { name: 'margin', sort: y }));
+
+  // flat stones lying in the fields (allowed on tiles)
+  [[7.3, 3.6, 0.12], [0.5, 6.5, 0.1], [9.4, 9.6, 0.12], [2.6, 12.9, 0.1]].forEach(([x, y, s], i) => B.place(K.outcrop(80 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+}
+
+/** Clay pots and an amphora in a small group. */
+function potGroup(seed) {
+  const r = K.rng(seed), g = K.group();
+  const mats = [K.terracotta(0xa0603c), K.terracotta(0x8e6a48, { c2: 0x6a4a30 }), K.terracotta(0x946048)];
+  const n = 2 + Math.floor(r() * 2);
+  for (let i = 0; i < n; i++) {
+    const m = mats[Math.floor(r() * mats.length)];
+    const p = i === 0 && r() > 0.4 ? amphora(m, 0.9) : pot(m, 0.8 + r() * 0.4);
+    p.position.set((r() - 0.5) * 0.12, 0, (r() - 0.5) * 0.1); p.rotation.y = r() * 6; g.add(p);
+  }
+  return g;
+}
+
+/** A palisade of sharpened logs along board x, length L tiles. */
+export function palisade(L, seed = 1) {
+  const r = K.rng(seed), part = K.group();
+  const n = Math.round(L / 0.075);
+  const bk = K.bark(0x5a4836), end = K.wood(0x8a7050);
+  for (let i = 0; i < n; i++) {
+    const x = -L / 2 + (i + 0.5) * L / n, h = 0.42 + r() * 0.08, rr = 0.032 + r() * 0.006;
+    const log = K.group();
+    log.add(K.cyl(rr, rr * 1.05, h, bk, 8, 0, 0, 0));
+    log.add(K.cyl(0.0, rr, 0.06, end, 8, 0, h, 0));
+    log.position.set(x, 0, (r() - 0.5) * 0.015); log.rotation.z = (r() - 0.5) * 0.06;
+    part.add(log);
+  }
+  for (const y of [0.12, 0.3]) part.add(K.box(L, 0.03, 0.02, timberDark(), 0.006, 0, y, 0.04));
+  part.rotation.y = K.yawFor(0, 1);
+  return K.group(part);
+}
+
+/** Rough stone gateway: two piers of stacked rough blocks with a lintel slab, the road passing under. */
+export function stoneGate() {
+  const g = K.group(), part = K.group();
+  const st = (c) => K.stone(c, { c2: 0x5a6038 });
+  const cols = [0x857c6c, 0x77705f, 0x8c8272];
+  for (const s of [-1, 1]) {
+    let y = 0;
+    for (let k = 0; k < 4; k++) {
+      const h = 0.13 + (k % 2) * 0.03, w = 0.22 - k * 0.012;
+      const b = K.box(w, h, 0.22 - k * 0.01, st(cols[(k + (s > 0 ? 1 : 0)) % 3]), 0.03, s * 0.48 + (k % 2 ? 0.01 : -0.01) * s, y, 0);
+      b.geometry = K.lumpy(b.geometry, 0.012, 14, k * 7 + s);
+      b.rotation.y = (k % 2 ? 0.08 : -0.06);
+      part.add(b); y += h;
+    }
+  }
+  const lin = K.box(1.26, 0.13, 0.26, st(0x80786a), 0.035, 0, 0.6, 0);
+  lin.geometry = K.lumpy(lin.geometry, 0.014, 10, 3);
+  part.add(lin);
+  // a capstone and two torches in brackets
+  part.add(K.box(0.3, 0.07, 0.18, st(0x8c8272), 0.025, 0.1, 0.73, 0));
+  for (const s of [-1, 1]) {
+    part.add(K.rod([s * 0.36, 0.3, 0.12], [s * 0.36, 0.46, 0.15], 0.012, timberDark(), 6));
+    part.add(K.at(K.sphere(0.03, K.glow(0xffb050, 2.0)), s * 0.36, 0.49, 0.155));
+  }
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** Low mud-brick wall with a plastered coping, length L along board x. */
+export function mudWall(L) {
+  const g = K.group(), part = K.group();
+  const mb = mud(), cap = K.plaster(0xa89276, { c2: 0x8a7058 });
+  part.add(K.box(L, 0.2, 0.12, mb, 0.012, 0, 0, 0));
+  part.add(K.box(L + 0.01, 0.03, 0.14, cap, 0.008, 0, 0.2, 0));
+  const n = Math.max(2, Math.round(L / 0.6));
+  for (let i = 0; i <= n; i++) part.add(K.box(0.1, 0.25, 0.15, mb, 0.012, -L / 2 + i * L / n, 0, 0));
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** The defended gate: a temple pylon gateway facing the camera, two battered towers with a lintel and fire bowls. */
+export function pylon() {
+  const g = K.group(), part = K.group();
+  const plas = K.plaster(0xb2a184, { c2: 0x8e7a5c, size: 0.12 }), mb = K.mudBrick(0xa08a68), dk = K.plaster(0x8a7658, { c2: 0x6a5840 });
+  const band = K.cloth(0x2f5f8a, { side: THREE.FrontSide }), white = K.cloth(0xd8d4c8, { side: THREE.FrontSide });
+  for (const s of [-1, 1]) {
+    // a battered (tapering) tower: wide at the foot, narrower at the top
+    const tw = K.group(); tw.position.x = s * 0.5; part.add(tw);
+    const geo = new THREE.CylinderGeometry(0.2, 0.27, 0.62, 4, 1); geo.rotateY(Math.PI / 4); geo.scale(1.0, 1, 0.75); geo.translate(0, 0.31, 0);
+    tw.add(new THREE.Mesh(geo, plas));
+    tw.add(K.box(0.3, 0.06, 0.24, dk, 0.012, 0, 0.6, 0)); // cornice
+    tw.add(K.box(0.34, 0.03, 0.27, plas, 0.01, 0, 0.66, 0));
+    // painted bands on the face (plain, no emblems)
+    tw.add(K.box(0.3, 0.035, 0.01, band, 0.003, 0, 0.47, 0.155));
+    tw.add(K.box(0.32, 0.02, 0.01, white, 0.003, 0, 0.43, 0.165));
+    tw.add(K.box(0.06, 0.24, 0.012, dk, 0.004, 0, 0.12, 0.175)); // recessed slot
+    // mast with a white pennant on the outer side
+    tw.add(K.cyl(0.01, 0.012, 0.5, timberDark(), 6, s * 0.13, 0.4, 0.12));
+    const fl = K.flag(0.16, 0.06, K.cloth(0xdcdcd4), 0.3, 0.01); fl.position.set(s * 0.13, 0.86, 0.12); fl.rotation.y = s > 0 ? 0 : Math.PI; tw.add(fl);
+  }
+  // the lintel over the road
+  part.add(K.box(0.76, 0.14, 0.2, plas, 0.015, 0, 0.42, 0));
+  part.add(K.box(0.8, 0.04, 0.22, dk, 0.008, 0, 0.56, 0));
+  part.add(K.box(0.7, 0.03, 0.01, band, 0.003, 0, 0.47, 0.101));
+  part.add(K.at(K.cyl(0.05, 0.05, 0.012, dullBronze(), 20), 0, 0.49, 0.105));
+  part.children[part.children.length - 1].rotation.x = Math.PI / 2;
+  // open gate leaves (timber, bronze studs) folded back inside the passage
+  for (const s of [-1, 1]) {
+    const lf = K.box(0.03, 0.38, 0.22, K.planks(0x5e4630, { axis: 'y', size: 0.05 }), 0.006, s * 0.28, 0.0, -0.08); part.add(lf);
+  }
+  // fire bowls on stands in front of each tower
+  for (const s of [-1, 1]) {
+    const x = s * 0.5, z = 0.3;
+    part.add(K.at(K.cyl(0.03, 0.045, 0.2, mb, 10), x, 0, z));
+    part.add(K.at(K.lathe([[0, 0], [0.04, 0], [0.085, 0.05], [0.09, 0.065], [0.08, 0.065], [0.06, 0.03], [0, 0.03]], dullBronze(), 18), x, 0.2, z));
+    part.add(K.at(K.sphere(0.065, K.glow(0xff8a2a, 2.6)), x, 0.26, z));
+    part.children[part.children.length - 1].scale.set(1, 0.5, 1);
+    part.add(K.at(K.cyl(0.0, 0.05, 0.1, K.glow(0xffc060, 2.2), 10), x, 0.26, z));
+  }
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}

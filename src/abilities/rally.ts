@@ -115,6 +115,7 @@ interface RS {
   reach: SimTower[];           // towers its network boosts (= own when not linked); shared between members
   reachSet: Set<SimTower>;
   leader: SimTower | null;     // the network member that runs the shared beat (owns Volley Call), or null
+  beat: SimTower[];            // leader only: the towers that fire on its beat (each tower follows one beat)
   mark: SimEnemy | null;       // Spotter's current mark
   markUntil: number;
   boss: SimEnemy | null;       // Hold the Line: the boss in reach at the last check
@@ -139,7 +140,7 @@ const EMPTY: SimTower[] = [];
 function rsOf(fs: FS, R: SimTower): RS {
   let rs = fs.per.get(R);
   if (!rs) {
-    rs = { own: [], net: [R], reach: [], reachSet: new Set(), leader: null, mark: null, markUntil: 0, boss: null };
+    rs = { own: [], net: [R], reach: [], reachSet: new Set(), leader: null, beat: [], mark: null, markUntil: 0, boss: null };
     fs.per.set(R, rs);
   }
   return rs;
@@ -242,7 +243,7 @@ function rebuild(fs: FS, ctx: AbilityCtx): void {
   for (const t of ctx.towers) if (t.type === 'rally') rl.push(t);
   for (const R of rl) {
     const rs = rsOf(fs, R);
-    rs.own = []; rs.net = EMPTY; rs.leader = null;
+    rs.own = []; rs.net = EMPTY; rs.leader = null; rs.beat = [];
     if (has(R, B, 1)) pickChampion(R, ctx);
   }
   // direct boosts of every Rally (tierless ones too: they can be network members)
@@ -285,6 +286,18 @@ function rebuild(fs: FS, ctx: AbilityCtx): void {
       rs.net = comp; rs.reach = reach; rs.reachSet = reachSet; rs.leader = leader;
     }
   }
+  // Volley Call from several Rallies applies once: a tower covered by several beats follows the fastest one
+  // (strongest rate boost, then lowest id), so its free shots never stack.
+  const follow = new Map<SimTower, SimTower>();
+  for (const R of rl) {
+    const L = rsOf(fs, R).leader;
+    if (L !== R) continue;
+    for (const X of rsOf(fs, R).reach) {
+      const cur = follow.get(X);
+      if (!cur || L.s.buffRate > cur.s.buffRate || (L.s.buffRate === cur.s.buffRate && L.id < cur.id)) follow.set(X, L);
+    }
+  }
+  for (const [X, L] of follow) rsOf(fs, L).beat.push(X);
   // rally.signal.5 Call to Arms: a thread flickers from every tower to the Rally on each change
   for (const R of rl) if (has(R, C, 5)) ctx.fx.ability('rally.signal.5', R.x, R.y, R.x, R.y, 0, R);
 }
@@ -420,7 +433,7 @@ function enqueue(fs: FS, X: SimTower, due: number): void {
 
 function onBeat(fs: FS, L: SimTower, rs: RS, ctx: AbilityCtx): void {
   const beats = ++L.ab[AB_BEATS];
-  const list = rs.reach;
+  const list = rs.beat;
   const now = ctx.time;
   for (const X of list) enqueue(fs, X, now); // Volley Call: every boosted tower fires once
   let grand = false;

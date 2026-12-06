@@ -183,7 +183,9 @@ export interface AbilityCtx {
   addGold(v: number, x: number, y: number): void; // pays and shows "+v" at (x, y)
   addXp(v: number): void;
   queueEpic(source: 'wonder'): void;              // Wonder
-  /** Current wave's health per gold and xp per gold (Mercenaries, Tuition pegging). */
+  /** Current wave's health per gold and xp per gold (Mercenaries, Tuition pegging). hpPerGold is the wave's
+   *  health per kill gold x 0.2 (game.ts HIRE_VALUE), so damage bought with gold can never pay itself back
+   *  through kill gold (no Treasury snowball). */
   readonly hpPerGold: number;
   readonly xpPerGold: number;
   readonly waveGold: number;                      // kill gold of the current wave (Wonder price)

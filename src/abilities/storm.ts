@@ -15,6 +15,8 @@
 //
 // The Static Charge arc for OTHER towers' hits needs one call from the core's hurt(): see stormChargeArc() below.
 import { COLS } from '../config';
+import { fireSound } from '../audio-map';
+import { AGE_IDS } from '../data/ages';
 import { TM_CHARGING, EF_FAMILY } from '../data/marks';
 import { TIERS, type TierId } from '../data/abilities';
 import {
@@ -68,8 +70,9 @@ const SKY_WARN = 0.6;           // Skystrike: the target marker shows 0.6 s befo
 const SKY_TOP = -0.5;           // the sky bolt starts at the top edge of the board (half-tile margin)
 const SKY_FIND = 1.0;           // a sky bolt lands on the enemy nearest its tile centre within this many tiles
 const ARC_BUCKET = 0.2;         // token bucket depth in seconds of arcs (10/s -> 2 stored arcs)
-const SFX_GAP = 0.06;
-const EPS = 1e-9;              // timers summed from 1/60 steps           // at most one sound per tower per 60 ms
+const EPS = 1e-9;               // timers summed from 1/60 steps
+
+const FIRE_SOUND = AGE_IDS.map((a) => fireSound('storm', a)); // by age index
 
 // ---------------------------------------------------------------------------------------------------- t.ab slots
 const AB_STACK_ID = 0;   // Rebound: id of the last main target
@@ -85,7 +88,6 @@ const AB_HEAD_BOSS = 9;  // Thunderhead: id of the boss the pending strike follo
 const AB_TOKENS = 10;    // Static Charge: arc tokens
 const AB_TOKEN_AT = 11;  // Static Charge: time of the last refill
 const AB_OV_T = 12;      // Overload: tick timer
-const AB_SFX_AT = 13;    // last sound time + 1 (0 = never)
 
 // ---------------------------------------------------------------------------------------------------- enemy flags
 const EF_SPARK = EF_FAMILY.storm;  // killed by a Leaping Arc shot that still had a spark left: spark on death
@@ -114,11 +116,10 @@ function hasTier(t: SimTower, id: TierId): boolean {
   return t.paths[d.path] >= d.tier;
 }
 
+/** The form's fire sound for a normal shot, 'ability_big' for Thunderclap and Thunderhead; ctx.towerSound keeps
+ *  it to one per tower per 60 ms. */
 function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
-  const at = t.ab[AB_SFX_AT];
-  if (at !== 0 && ctx.time - (at - 1) < SFX_GAP) return;
-  t.ab[AB_SFX_AT] = ctx.time + 1;
-  ctx.sfx(big ? 'ability_big' : 'tesla');
+  ctx.towerSound(t, big ? 'ability_big' : FIRE_SOUND[t.age]);
 }
 
 /** Farthest any jump of t can reach (a Charged enemy: x1.5, cap 3.5). */

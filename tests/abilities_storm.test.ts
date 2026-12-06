@@ -477,3 +477,235 @@ describe('storm: bolts', () => {
     expect(p.maxPts).toBeLessThanOrEqual(16);
   });
 });
+
+// =====================================================================================================
+// Second pass: the real Game (src/game.ts) with real picks, real waves and the core's own call sites.
+// =====================================================================================================
+import type { Game } from '../src/game';
+import type { Enemy, Tower } from '../src/types';
+import { rich, advanceTo, dummy, run, recorder } from './helpers';
+
+type Spy = {
+  maxShotHits: number;              // most hits any shot reached (the core's own counter)
+  stormShot: Map<number, number>;   // storm shot mark -> its lightning hits (no F_NOHOOK)
+  arcs: number;                     // storm hits flagged F_NOHOOK (Static Charge arcs, kill sparks)
+  far: number;                      // storm hits on enemies farther than range + 4 tiles from the tower
+  struck: Set<Enemy>;
+};
+/** Wraps the real game's hurt() (core fire functions, ctx.hurt and the Static Charge call site all go through it). */
+function spy(g: Game): Spy {
+  const G = g as unknown as { hurt(e: Enemy, d: number, s: SimTower | null, f: number): number; shotHits: number; shotMark: number };
+  const s: Spy = { maxShotHits: 0, stormShot: new Map(), arcs: 0, far: 0, struck: new Set() };
+  const hurt = G.hurt.bind(g);
+  G.hurt = (e, d, src, f) => {
+    const alive = e.alive;
+    const r = hurt(e, d, src, f);
+    if (G.shotHits > s.maxShotHits) s.maxShotHits = G.shotHits;
+    if (src && src.type === 'storm' && alive) {
+      s.struck.add(e);
+      if (f & 8) s.arcs++;
+      else s.stormShot.set(G.shotMark, (s.stormShot.get(G.shotMark) ?? 0) + 1);
+      if (Math.hypot(e.x - src.x, e.y - src.y) > src.s.range + 4) s.far++;
+    }
+    return r;
+  };
+  return s;
+}
+const maxOf = (m: Map<number, number>) => Math.max(0, ...m.values());
+
+/** A Storm built at (4, 3) with picks: the build pick, then one per advance to Future. */
+function stormWith(g: Game, picks: [0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2], at: [number, number] = [4, 3]): Tower {
+  const t = g.build('storm', at[0], at[1])!;
+  expect(t).toBeTruthy();
+  expect(t.pendingPicks).toBe(1);
+  expect(g.pick(t, picks[0])).toBe(true);
+  advanceTo(g, t, 5, (_t, i) => picks[i + 1]);
+  expect(t.age).toBe(5);
+  return t;
+}
+/** Stationary enemies along the lane row above the tower (x 2.6 .. 7.4). */
+function wall(g: Game, n: number, type: 'mite' | 'brute' = 'mite'): Enemy[] {
+  const out: Enemy[] = [];
+  for (let i = 0; i < n; i++) out.push(dummy(g, type, 2.6 + (4.8 * i) / n, 2.5, ((i % 5) - 2) * 0.12, 60));
+  return out;
+}
+/** Real waves from `wave` on, calling the next one whenever allowed, for `seconds`. */
+function waves(g: Game, wave: number, seconds: number): void {
+  const w = g as unknown as { wave: number; lives: number };
+  w.lives = 1e9;
+  w.wave = wave;
+  g.start();
+  for (let i = 0; i < seconds * 60; i++) { g.step(1 / 60); if (g.canCall && g.enemies.length < 300) g.callWave(); }
+}
+
+describe('storm in the real game: paths to the top, dream builds, limits', () => {
+  test('The Web (Fork 3): trees of more than 1 + chain hits, never past 48; sparks from kills; in real waves', () => {
+    const r = recorder();
+    const g = rich({ fx: r.fx, sfx: r.sfx });
+    const t = stormWith(g, [0, 0, 0]);
+    expect(t.paths).toEqual([3, 0, 0]);
+    g.upgrade(t, 2, 12); // chain track up: Storm Tree still stops at 48
+    expect((t as SimTower).s.jump).toBe(3);
+    const sp = spy(g);
+    wall(g, 120);
+    run(g, 2);
+    expect(maxOf(sp.stormShot)).toBe(48);
+    expect(sp.maxShotHits).toBeLessThanOrEqual(48);
+    // real waves at a high world age: kills throw sparks (death queue), still inside the cap
+    const g2 = rich({ fx: r.fx, sfx: r.sfx });
+    const t2 = stormWith(g2, [0, 0, 0]);
+    const sp2 = spy(g2);
+    waves(g2, 40, 40);
+    expect(t2.dealt).toBeGreaterThan(0);
+    expect(maxOf(sp2.stormShot)).toBeGreaterThan(1 + t2.s.chain);
+    expect(sp2.maxShotHits).toBeLessThanOrEqual(48);
+    expect(r.calls['ability_storm.fork.2'] ?? 0).toBeGreaterThan(0);
+    expect(sp2.arcs).toBeGreaterThan(0); // spark hits
+  });
+
+  test('Hammer of the Sky (Thunder 3): slow giant beats, a lone boss hit 1 + chain times, sky bolts far out of range', () => {
+    const r = recorder();
+    const g = rich({ fx: r.fx, sfx: r.sfx });
+    const t = stormWith(g, [1, 1, 1]);
+    expect(t.paths).toEqual([0, 3, 0]);
+    const sp = spy(g);
+    const boss = dummy(g, 'boss', 4.5, 2.5, 0, 60);
+    run(g, 0.05);
+    expect(maxOf(sp.stormShot)).toBe(1 + t.s.chain); // first shot: main hit + spare jumps rebounding
+    expect(r.calls.shake ?? 0).toBeGreaterThan(0);
+    void boss;
+    // Thunderhead: a knot far down the lane and a real wave on the board; the knot is struck from the sky
+    const g2 = rich({ fx: r.fx, sfx: r.sfx });
+    stormWith(g2, [1, 1, 1]);
+    const knot: Enemy[] = [];
+    for (let i = 0; i < 30; i++) knot.push(dummy(g2, 'mite', 6.05 + (i % 10) * 0.09, 11.5, ((i % 3) - 1) * 0.2, 60));
+    const sp2 = spy(g2);
+    const before = r.calls['ability_storm.thunder.3'] ?? 0;
+    waves(g2, 1, 12);
+    expect((r.calls['ability_storm.thunder.3'] ?? 0) - before).toBeGreaterThanOrEqual(2);
+    expect(knot.some((e) => sp2.struck.has(e))).toBe(true);
+    expect(sp2.far).toBeGreaterThan(0);
+    expect(sp2.maxShotHits).toBeLessThanOrEqual(48);
+  });
+
+  test('Overload (Static 3): rings 4 times a second, everything near Charged, other towers\' hits spark at most 10 arcs/s', () => {
+    const r = recorder();
+    const g = rich({ fx: r.fx, sfx: r.sfx });
+    const t = stormWith(g, [2, 2, 2]);
+    expect(t.paths).toEqual([0, 0, 3]);
+    g.build('shooter', 5, 3);
+    g.build('shooter', 3, 3);
+    const es = wall(g, 40, 'brute');
+    for (const e of es) { e.hp = e.maxHp = 1e12; }
+    const sp = spy(g);
+    const ring0 = r.calls['ability_storm.static.3'] ?? 0;
+    run(g, 4);
+    const rings = (r.calls['ability_storm.static.3'] ?? 0) - ring0;
+    expect(rings).toBeGreaterThanOrEqual(15);
+    expect(rings).toBeLessThanOrEqual(17);
+    expect(es.filter((e) => St.isCharged(e as SimEnemy, (g as unknown as { time: number }).time)).length).toBeGreaterThan(0);
+    expect(sp.arcs).toBeGreaterThan(10);
+    expect(sp.arcs).toBeLessThanOrEqual(4 * num('storm.static.2', 'arcs_per_s') + 3);
+    expect(sp.maxShotHits).toBeLessThanOrEqual(48);
+  });
+
+  test('The Grid (Static 2 + Fork 1) next to two Shooters in real waves: forked, Charged, sparking', () => {
+    const g = rich();
+    const t = g.build('storm', 4, 3)!;
+    g.pick(t, 2);
+    advanceTo(g, t, 4, () => 2);
+    expect(t.paths).toEqual([0, 0, 2]);
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    g.advance(t, 0);
+    expect(t.paths).toEqual([1, 0, 2]);
+    g.build('shooter', 5, 3); g.build('shooter', 3, 3);
+    const sp = spy(g);
+    waves(g, 60, 40);
+    expect(t.dealt).toBeGreaterThan(0);
+    expect(sp.arcs).toBeGreaterThan(0);
+    expect(maxOf(sp.stormShot)).toBeLessThanOrEqual(Math.min(48, 1 + 2 * t.s.chain));
+    expect(sp.maxShotHits).toBeLessThanOrEqual(48);
+  });
+
+  test('worst mix 1-1-1 with the chain track maxed on a 250-enemy wall: every shot <= min(48, 1 + 2 x chain)', () => {
+    const g = rich();
+    const t = stormWith(g, [0, 1, 2]);
+    expect(t.paths).toEqual([1, 1, 1]);
+    g.upgrade(t, 2, 12);
+    const cap = Math.min(48, 1 + 2 * t.s.chain);
+    const es = wall(g, 250);
+    for (const e of es) St.charge(e as SimEnemy, 100, t as SimTower, (g as unknown as { ctx: never }).ctx);
+    const sp = spy(g);
+    run(g, 3);
+    expect(sp.stormShot.size).toBeGreaterThanOrEqual(4);
+    expect(maxOf(sp.stormShot)).toBeLessThanOrEqual(cap);
+    expect(maxOf(sp.stormShot)).toBeGreaterThan(1 + t.s.chain);
+    expect(sp.maxShotHits).toBeLessThanOrEqual(48);
+  });
+
+  test('live cap (450 alive): the Storm keeps striking, nothing it does moves an enemy', () => {
+    const g = rich();
+    const t = stormWith(g, [0, 1, 2]);
+    const es: Enemy[] = [];
+    for (let i = 0; i < 460; i++) es.push(dummy(g, 'brute', 1 + (i % 9), [2.5, 5.5, 8.5][i % 3], 0, 60));
+    for (const e of es) { e.hp = e.maxHp = 1e12; }
+    const d0 = es.map((e) => e.d);
+    run(g, 1);
+    expect((g as unknown as { full: boolean }).full).toBe(true);
+    expect(t.dealt).toBeGreaterThan(0);
+    expect(es.map((e) => e.d)).toEqual(d0);
+    expect(es.every((e) => e.pushed === 0)).toBe(true);
+  });
+});
+
+describe('storm pick cards in the real game', () => {
+  test('every card line matches what the tier then does', () => {
+    const g = rich();
+    const t = g.build('storm', 4, 3)! as SimTower;
+    const c0 = g.pickOffer(t, false);
+    const chain = t.s.chain, rate = t.s.rate, dmg = t.s.dmg, range = t.s.range;
+    expect(c0.map((c) => c.tierId)).toEqual(['storm.fork.1', 'storm.thunder.1', 'storm.static.1']);
+    expect(c0[0].numbers).toContain(`${1 + chain} → ${1 + 2 * chain}`);
+    expect(c0[1].after.rate / rate).toBeCloseTo(0.33);
+    expect(c0[1].after.dmg / dmg).toBeCloseTo(4);
+    expect(c0[1].after.chain - chain).toBe(4);
+    expect(c0[2].after.range / range).toBeCloseTo(0.6);
+    expect(c0[2].after.rate / rate).toBeCloseTo(4);
+    // take Fork: a shot really reaches 1 + 2 x chain on a crowd
+    g.pick(t, 0);
+    expect(shotCap(t)).toBe(1 + 2 * chain);
+    // advance offers: Leaping Arc (jump 1.6 -> 3.0), Thunderclap, Arc Welder
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    const c1 = g.pickOffer(t, true);
+    expect(c1[0].tierId).toBe('storm.fork.2');
+    expect(c1[0].after.jump).toBe(3);
+    expect(c1[0].numbers).toContain('3');
+    g.advance(t, 1); // Thunderclap
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    const c2 = g.pickOffer(t, true);
+    expect(c2.map((c) => c.tierId)).toEqual(['storm.fork.2', 'storm.thunder.2', 'storm.static.1']);
+    // "Lone target: {1+chain} strikes": take it and hit a lone boss
+    expect(c2[1].numbers).toContain(`${1 + c2[1].after.chain}`);
+    g.advance(t, 1);
+    const sp = spy(g);
+    dummy(g, 'boss', 4.5, 2.5, 0, 60).speed = 0;
+    run(g, 0.05);
+    // Fork + Rebound on a lone target: 1 + chain strikes (no unhit neighbour)
+    expect(maxOf(sp.stormShot)).toBe(1 + t.s.chain);
+  });
+
+  test('showpiece cards: Thunderhead {3*dmg}, Overload {0.25*dmg}, Storm Tree', () => {
+    for (const p of [0, 1, 2] as const) {
+      const g = rich();
+      const t = g.build('storm', 4, 3)! as SimTower;
+      g.pick(t, p);
+      advanceTo(g, t, 4, () => p);
+      while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+      const card = g.pickOffer(t, true)[p];
+      expect(card.tierId).toBe((['storm.fork.3', 'storm.thunder.3', 'storm.static.3'] as const)[p]);
+      expect(card.numbers.length).toBeGreaterThan(0);
+      expect(card.numbers).not.toContain('?');
+      if (p === 1) expect(card.numbers).toContain(String(Math.round(3 * card.after.dmg)).slice(0, 2));
+    }
+  });
+});

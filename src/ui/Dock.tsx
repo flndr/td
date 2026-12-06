@@ -77,7 +77,7 @@ export function Dock() {
   return (
     <footer class="dock">
       <Tray />
-      <div class="dock-over">
+      <div class={'dock-over' + (selected.value ? ' with-panel' : '')}>
         <Toast />
         <Panel />
       </div>

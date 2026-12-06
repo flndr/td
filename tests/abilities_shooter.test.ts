@@ -7,6 +7,12 @@ import { shooter } from '../src/abilities/shooter';
 import { F_CRIT, type SimEnemy, type SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
 import { TM_SPUN } from '../src/data/marks';
+import { F_DOT } from '../src/abilities/api';
+import type { Game } from '../src/game';
+import type { PathIx, Tower } from '../src/types';
+import { dummy, fireSound, recorder, rich, run, type Rec } from './helpers';
+import { spots } from '../scripts/bots';
+import { AGES } from '../src/audio-map';
 
 // Geometry (src/path.ts): the lane runs straight along y = 2.5 from x = 2.39 (d = 4) to x = 7.89 (d = 9.5).
 // A tower at tile [5, 1] stands one tile above that run; a tower at [0, 2] looks straight down it.
@@ -420,33 +426,6 @@ describe('builds and limits', () => {
     for (const e of es) expect(lost(e)).toBeCloseTo(t.s.dmg * h.ctx.mods.critMul);
   });
 
-  test('tracer coalescing: one tracer per target slot per 1/30 s; a stream above 15 shots/s', () => {
-    const h = harness();
-    const t = h.tower('shooter', { paths: [1, 0, 0], at: ABOVE });
-    mites(h, [6, 7], 1e9);
-    for (let i = 0; i < 10; i++) h.fire(t);
-    expect(h.fx.count('tracer')).toBe(2);
-    h.ctx.time += 1 / 30;
-    h.fire(t);
-    expect(h.fx.count('tracer')).toBe(4);
-    const g = harness();
-    const u = g.tower('shooter', { paths: [0, 1, 0], at: ABOVE });
-    u.s.rate = 40;
-    mites(g, [6.5], 1e9);
-    for (let i = 0; i < 60; i++) { g.ctx.time += 1 / 60; g.fire(u); }
-    expect(g.fx.count('tracer')).toBeLessThanOrEqual(14);
-    expect(g.fx.count('tracer')).toBeGreaterThanOrEqual(10);
-  });
-
-  test('sound: at most one per tower per 60 ms', () => {
-    const h = harness();
-    const t = h.tower('shooter', { paths: [0, 1, 0], at: ABOVE });
-    mites(h, [6.5], 1e9);
-    for (let i = 0; i < 60; i++) { h.ctx.time += 1 / 60; h.fire(t); }
-    expect(h.sounds.length).toBeLessThanOrEqual(17);
-    expect(h.sounds.length).toBeGreaterThan(5);
-  });
-
   test('a changed pick that removes Wind-Up gives back the normal fire rate', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 2, 0], at: ABOVE });
@@ -464,5 +443,276 @@ describe('builds and limits', () => {
     const h = harness();
     const t = h.tower('shooter', { at: ABOVE });
     expect(t.hk.fire).toBeNull();
+  });
+});
+
+// =====================================================================================================
+// Through the real Game: real picks, real waves, the core's hurt()/kill()/death queue/tracers/sounds.
+// Balance-independent: assertions are about what happens, not how much.
+// =====================================================================================================
+
+type Inner = { hurt(e: SimEnemy, d: number, s: SimTower | null, f: number): number; shotMark: number; lives: number; gold: number; wave: number; full: boolean };
+const inner = (g: Game) => g as unknown as Inner;
+
+/** A Future shooter grown with real picks; its 25 upgrades go into Speed and Crit (no Damage), so wave
+ *  enemies survive several hits and statuses can be seen. */
+function grow(g: Game, t: Tower, plan: PathIx[]): void {
+  for (const p of plan) {
+    while (t.ageUps < 5) {
+      if (g.upgrade(t, 1, 5 - t.ageUps) === 0 && g.upgrade(t, 2, 5 - t.ageUps) === 0 && g.upgrade(t, 0, 5 - t.ageUps) === 0) throw new Error('cannot upgrade');
+    }
+    if (!g.advance(t, p)) throw new Error('advance refused');
+  }
+}
+
+interface Play { g: Game; r: Rec; t: SimTower }
+function setup(plan: PathIx[], range = 1.5): Play {
+  const r = recorder();
+  const g = rich({ fx: r.fx, sfx: r.sfx });
+  inner(g).lives = 1e9;
+  const sp = spots(g, range)[0];
+  const t = g.build('shooter', sp.c, sp.r)! as SimTower;
+  grow(g, t, plan);
+  expect([...t.paths].reduce((a, b) => a + b, 0)).toBe(plan.length);
+  return { g, r, t };
+}
+
+interface Watch { maxHits: number; shots: number; dmgArgs: number[]; cracked: number; burn: number; burnOverPerHit: number; slow: number; burnSeen: number; crackSeen: number; slowSeen: number }
+/** Counts hits per shot of t (inside its family fire) and samples statuses on the board. */
+function watch(p: Play): Watch {
+  const w: Watch = { maxHits: 0, shots: 0, dmgArgs: [], cracked: 0, burn: 0, burnOverPerHit: 0, slow: 0, burnSeen: 0, crackSeen: 0, slowSeen: 0 };
+  const { g, t } = p;
+  const fire = t.hk.fire!;
+  let inFire = false, hits = 0;
+  t.hk.fire = (x, ctx) => {
+    inFire = true; hits = 0;
+    const ok = fire(x, ctx);
+    inFire = false;
+    if (ok) { w.shots++; if (hits > w.maxHits) w.maxHits = hits; }
+    return ok;
+  };
+  const inn = inner(g);
+  const hurt = inn.hurt.bind(g);
+  inn.hurt = (e, d, s, f) => {
+    if (s === t && inFire && !(f & F_DOT) && e.alive) { hits++; if (w.dmgArgs.length < 5000) w.dmgArgs.push(d); }
+    return hurt(e, d, s, f);
+  };
+  return w;
+}
+function sample(p: Play, w: Watch): void {
+  const time = p.g.time;
+  for (const e of p.g.enemies as SimEnemy[]) {
+    if (time < e.crackedUntil) { w.crackSeen++; if (e.cracked > w.cracked) w.cracked = e.cracked; }
+    if (e.burn > 0 && time < e.burnUntil && e.burnSrc === p.t) { w.burnSeen++; if (e.burn > w.burn) w.burn = e.burn; }
+    if (time < e.slowUntil) { w.slowSeen++; if (e.slow > w.slow) w.slow = e.slow; }
+  }
+}
+/** Real waves from `wave`, calling the next one whenever fewer than `keep` enemies are alive. */
+function play(p: Play, w: Watch | null, seconds: number, wave: number, keep = 200): void {
+  const { g } = p;
+  inner(g).gold = 0;
+  inner(g).wave = wave;
+  g.start();
+  for (let i = 0; i < Math.round(seconds * 60); i++) {
+    if (g.canCall && g.enemies.length < keep) g.callWave();
+    g.step(1 / 60);
+    if (w && i % 6 === 0) sample(p, w);
+  }
+}
+const A: PathIx = 0, B: PathIx = 1, C: PathIx = 2;
+
+describe('real game: each path to its showpiece', () => {
+  test('Volley 5: three targets, bounces, fragments and Barrage bursts in real waves', () => {
+    const p = setup([A, A, A, A, A]);
+    const w = watch(p);
+    expect(p.t.s.multi).toBe(2);
+    expect(p.t.hk.listensDeaths).toBe(true);
+    play(p, w, 40, 20);
+    expect(w.shots).toBeGreaterThan(50);
+    expect(p.t.kills).toBeGreaterThan(0);
+    expect(p.r.calls['ability_shooter.volley.3'] ?? 0).toBeGreaterThan(0);
+    expect(p.r.calls['ability_shooter.volley.4'] ?? 0).toBeGreaterThan(0);
+    const bursts = p.r.calls['ability_shooter.volley.5'] ?? 0;
+    expect(bursts).toBeGreaterThan(0);
+    expect(bursts).toBeLessThanOrEqual(Math.ceil(w.shots / 8) + 1);
+    expect(p.t.pipsMax).toBe(8);
+    expect(w.maxHits).toBeGreaterThan(3);   // a barrage hits more than the three targets
+    expect(w.maxHits).toBeLessThanOrEqual(48);
+  });
+
+  test('Hailstorm 5: spins up to triple speed, white-hot, sets Burning; Shred cracks up to 50%', () => {
+    const p = setup([B, B, B, B, B]);
+    const w = watch(p);
+    play(p, w, 40, 40);
+    expect(p.t.dynRate).toBeCloseTo(3);
+    expect(p.t.marks & TM_SPUN).toBeTruthy();
+    expect(w.burnSeen).toBeGreaterThan(0);
+    expect(w.burn).toBeLessThanOrEqual(3 * Math.max(...w.dmgArgs) + 1e-6); // per-source burn cap
+    expect(w.crackSeen).toBeGreaterThan(0);
+    expect(w.cracked).toBeCloseTo(0.5);           // reaches its cap and never passes it
+    expect(w.maxHits).toBeLessThanOrEqual(48);
+  });
+
+  test('Longshot 5 (the Lighthouse): pinning slows, piercing lines, golden shots, armour ignored', () => {
+    const p = setup([C, C, C, C, C], 4);
+    const w = watch(p);
+    play(p, w, 40, 40);
+    expect(w.slowSeen).toBeGreaterThan(0);
+    expect(w.slow).toBeLessThanOrEqual(0.2 + 1e-9);
+    expect(p.r.calls['ability_shooter.longshot.5'] ?? 0).toBeGreaterThan(0);
+    expect(p.t.pipsMax).toBe(12);
+    expect(w.maxHits).toBeGreaterThan(5);         // a golden line goes through more than main + 4 pierced
+    expect(w.maxHits).toBeLessThanOrEqual(48);
+    // armour: a heavily armoured stationary brute takes the full shot, not the 30% floor
+    const q = setup([C, C, C, C, C], 4);
+    const br = dummy(q.g, 'brute', q.t.x + 1, q.t.y + 1, 0, 120) as SimEnemy;
+    expect(br.armor).toBeGreaterThan(q.t.s.dmg * 10);
+    q.g.start();
+    for (let i = 0; i < 120 && br.hp === br.maxHp; i++) q.g.step(1 / 60);
+    expect(br.maxHp - br.hp).toBeGreaterThanOrEqual(q.t.s.dmg * 0.99);
+  });
+});
+
+describe('real game: dream builds and a mix', () => {
+  test('The Lawnmower (Hailstorm 2 + Volley 3): three targets at a bend, rate climbing to x2, crits bouncing', () => {
+    const p = setup([B, B, A, A, A]);
+    expect([...p.t.paths]).toEqual([3, 2, 0]);
+    const w = watch(p);
+    play(p, w, 30, 40);
+    expect(p.t.s.multi).toBe(2);
+    expect(p.t.dynRate).toBeCloseTo(2);
+    expect(p.r.calls['ability_shooter.volley.3'] ?? 0).toBeGreaterThan(0);
+    expect(w.maxHits).toBeGreaterThanOrEqual(4);  // 3 targets + a bounce
+  });
+
+  test('The Can Opener (Hailstorm 4 + Volley 1): a double stream that cracks to half and triples on a lone boss', () => {
+    const p = setup([B, A, B, B, B]);
+    expect([...p.t.paths]).toEqual([1, 4, 0]);
+    const w = watch(p);
+    const boss = dummy(p.g, 'boss', p.t.x + 0.6, p.t.y + 0.6, 0, 150) as SimEnemy;
+    boss.hp = boss.maxHp = 1e15;
+    p.g.start();
+    run(p.g, 20);
+    expect(boss.alive).toBe(true);
+    // Focus Fire: the per-shot damage passed to hurt() climbs from x1 to x3 (spare shots are Triple Shot only)
+    const first = w.dmgArgs[0], last = w.dmgArgs[w.dmgArgs.length - 1];
+    expect(last / first).toBeCloseTo(3);
+    expect(boss.cracked).toBeCloseTo(0.5);
+    expect(p.r.calls['ability_shooter.hailstorm.4'] ?? 0).toBeGreaterThan(0);
+  });
+
+  test('mixed Volley 2 + Hailstorm 1 + Longshot 2: three piercing shots from a short-range fast gun', () => {
+    const p = setup([A, B, C, A, C]);
+    expect([...p.t.paths]).toEqual([2, 1, 2]);
+    const w = watch(p);
+    play(p, w, 30, 30);
+    expect(p.t.s.multi).toBe(2);
+    expect(w.maxHits).toBeGreaterThan(3);         // pierce hits on top of the three targets
+    expect(w.maxHits).toBeLessThanOrEqual(3 * 3);
+  });
+
+  test('Hailstorm + Eagle Eye picked on one tower multiply (range x1.08, rate x2) in the real stats', () => {
+    const g = rich();
+    const plain = g.build('shooter', 4, 3)!;
+    const both = g.build('shooter', 5, 1)!;
+    grow(g, plain, [A, A, A, A, A]);
+    grow(g, both, [B, C, A, A, A]);
+    expect(both.s.range / plain.s.range).toBeCloseTo(0.6 * 1.8);
+    expect(both.s.rate / plain.s.rate).toBeCloseTo(2.5 * 0.8);
+  });
+});
+
+describe('real game: limits', () => {
+  test('at the live-enemy cap Pinning Fire slows nothing; damage keeps working', () => {
+    const p = setup([C, C, C, A, A], 4);
+    const { g, t } = p;
+    for (let i = 0; i < 450; i++) dummy(g, 'mite', 1 + (i % 30) * 0.3, 2.5, 0, 200);
+    for (const e of g.enemies as SimEnemy[]) e.speed = 0;
+    g.start();
+    run(g, 3);
+    expect(inner(g).full).toBe(true);
+    expect(t.dealt).toBeGreaterThan(0);
+    expect((g.enemies as SimEnemy[]).filter((e) => e.slowUntil > 0).length).toBe(0);
+  });
+
+  test('tracers: at most one per target slot per 1/30 s, thinned to a stream above 15 shots a second', () => {
+    const p = setup([B, B, B, B, B]);
+    const { g, r, t } = p;
+    const e = dummy(g, 'mite', t.x + 0.5, t.y + 1, 0, 150) as SimEnemy;
+    e.hp = e.maxHp = 1e15;
+    g.start();
+    run(g, 8); // spin up
+    expect(t.s.rate * t.dynRate).toBeGreaterThan(15);
+    const lines = () => (r.calls.tracer ?? 0) + (r.calls.beam ?? 0);
+    const before = lines(), shots = t.dealt;
+    run(g, 1);
+    expect(t.dealt).toBeGreaterThan(shots);
+    expect(lines() - before).toBeLessThanOrEqual(14);
+    expect(lines() - before).toBeGreaterThanOrEqual(8);
+  });
+
+  test('sound: the fire sound at most once per tower per 60 ms', () => {
+    const p = setup([B, B, B, B, B]);
+    const { g, r, t } = p;
+    const e = dummy(g, 'mite', t.x + 0.5, t.y + 1, 0, 150) as SimEnemy;
+    e.hp = e.maxHp = 1e15;
+    g.start();
+    run(g, 8);
+    const name = fireSound('shooter', AGES[t.age]);
+    const n0 = r.sounds.filter((x) => x === name).length;
+    run(g, 1);
+    const n = r.sounds.filter((x) => x === name).length - n0;
+    expect(n).toBeGreaterThan(5);
+    expect(n).toBeLessThanOrEqual(17);
+  });
+
+  test('a lone boss under Barrage + Triple Shot: never more than 48 hits per shot, statuses within caps', () => {
+    const p = setup([A, A, A, A, A]);
+    const w = watch(p);
+    play(p, w, 30, 60, 450);
+    expect(w.maxHits).toBeLessThanOrEqual(48);
+    expect(w.slow).toBeLessThanOrEqual(0.85);
+  });
+});
+
+describe('real game: pick cards tell the truth', () => {
+  test('every shooter card renders without unknown variables along a whole ladder', () => {
+    for (const plan of [[A, A, A, A], [B, B, B, B], [C, C, C, C], [A, B, C, A]] as PathIx[][]) {
+      const g = rich();
+      const t = g.build('shooter', 5, 1)!;
+      for (let i = 0; i <= plan.length; i++) {
+        while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+        for (const c of g.pickOffer(t, true)) if (c.tierId) expect(c.numbers).not.toContain('?');
+        if (i < plan.length) g.advance(t, plan[i]);
+      }
+    }
+  });
+
+  test('Double and Triple Shot cards count the targets the tower really gets', () => {
+    const g = rich();
+    const t = g.build('shooter', 5, 1)! as SimTower;
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    const c1 = g.pickOffer(t, true)[0];
+    expect(c1.numbers).toContain('1 → 2');
+    g.advance(t, A);
+    expect(1 + t.s.multi).toBe(2);
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    const c2 = g.pickOffer(t, true)[0];
+    expect(c2.tierId).toBe('shooter.volley.2');
+    expect(c2.numbers).toContain('2 → 3');
+    g.advance(t, A);
+    expect(1 + t.s.multi).toBe(3);
+  });
+
+  test('Hailstorm and Eagle Eye cards: the after-stats match the printed multipliers', () => {
+    const g = rich();
+    const t = g.build('shooter', 5, 1)!;
+    while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+    const [v, h, e] = g.pickOffer(t, true);
+    expect(h.after.range / v.after.range).toBeCloseTo(0.6);
+    expect(h.after.rate / v.after.rate).toBeCloseTo(2.5);
+    expect(e.after.range / v.after.range).toBeCloseTo(1.8);
+    expect(e.after.rate / v.after.rate).toBeCloseTo(0.8);
+    expect(h.numbers).toContain(`${+(v.after.range * 0.6).toFixed(2)}`.slice(0, 3));
   });
 });

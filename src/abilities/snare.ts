@@ -22,6 +22,9 @@
 import { FREEZE_TIME, SPLASH_SOFTCAP } from '../config';
 import { EF_FAMILY, EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../data/marks';
 import type { PathPoint } from '../types';
+import type { SoundName } from '../audio';
+import { fireSound } from '../audio-map';
+import { AGE_IDS } from '../data/ages';
 import { F_CRIT, F_NOHOOK, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
 import {
@@ -70,19 +73,21 @@ const BOSS_SLOW = 0.5;          // the shared default boss share of a slow (stat
 const SHATTER_TICK = 0.25;      // EF_IN_SHATTER refresh interval
 const MAX_WAVES = 6;            // Riptide waves alive board-wide at once (later launches wait for the next pulse)
 const TIMER_EPS = 1e-6;         // float slack for timers
-const SOUND_GAP = 0.06;         // at most one sound per tower per 60 ms
 const LOUD_HITS = 4;            // hits after the 4th of one pulse are quiet (as the core pulse)
 const ANCHOR_FX = 3;            // Anchor chain effects per pulse
 // Riptide marks which wave already passed an enemy in the family's three reserved eflags bits (gen 1..7).
 const GEN_SHIFT = Math.round(Math.log2(EF_FAMILY.snare));
 const GEN_MASK = 7 << GEN_SHIFT;
 
+/** Pulse sound per form age, built once (fireSound builds a string per call). */
+const PULSE_SND: SoundName[] = AGE_IDS.map((a) => fireSound('snare', a));
+
 // ---------------------------------------------------------------- t.ab slots
 const S_FF = 0;      // Flash Freeze timer (s, while a wave is on the board)
 const S_SS = 1;      // Standstill timer
 const S_RIP = 2;     // Riptide timer
 const S_PULSES = 3;  // pulses fired (Thermal Shock counter; survives age steps)
-const S_SFX = 4;     // time of the last sound + 1 (0 = never)
+// slot 4 is unused (was the sound gate, now ctx.towerSound)
 const S_DC = 5;      // lane distance nearest the tower + 1 (0 = not computed yet)
 const S_FX = 6;      // centre of the last field (Long Throw), x
 const S_FY = 7;      //   y
@@ -107,11 +112,10 @@ function initState(): SnareState {
 function state(ctx: AbilityCtx): SnareState { return ctx.famState('snare', initState); }
 
 // ---------------------------------------------------------------- helpers
-function sound(t: SimTower, ctx: AbilityCtx, name: 'cryo' | 'ability' | 'ability_big'): void {
-  const last = t.ab[S_SFX];
-  if (last !== 0 && ctx.time - (last - 1) < SOUND_GAP) return;
-  t.ab[S_SFX] = ctx.time + 1;
-  ctx.sfx(name);
+/** The pulse sound of the tower's form (as the core pulse), or an ability sound; ctx.towerSound keeps one per
+ *  tower per 60 ms. */
+function sound(t: SimTower, ctx: AbilityCtx, name: SoundName | null): void {
+  ctx.towerSound(t, name ?? PULSE_SND[t.age]);
 }
 
 /** Lane distance nearest the tower (cached: towers do not move). */
@@ -237,7 +241,7 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   else if (push > 0) ctx.fx.ability('snare.tide.1', cx, cy, cx, cy, r, t);
   if (still || flash) showMeter(t);
   if (p[0] >= 4) { t.pipsMax = TS_EVERY; t.pips = pulses % TS_EVERY; }
-  sound(t, ctx, still ? 'ability_big' : flash || heat ? 'ability' : 'cryo');
+  sound(t, ctx, still ? 'ability_big' : flash || heat ? 'ability' : null);
 
   // Riptide: launched by the first pulse after its timer is ready, from the downstream edge of the field
   if (p[2] >= 5 && ab[S_RIP] >= RT_EVERY) {
@@ -401,7 +405,11 @@ export const snare = defineFamily('snare', {
   // A. Frost: Freeze and shatter: stops crowds dead, then breaks them.
   A: [
     // Flash Freeze: Every 6 s its pulse freezes everything it touches. (pulse branch in fire)
-    tier('snare.frost.1', { step: (t, dt, ctx) => timer(t, S_FF, FF_EVERY, dt, ctx) }),
+    // cardVars: `field` = the radius it really freezes in (with Long Throw the thrown field, not the reach).
+    tier('snare.frost.1', {
+      step: (t, dt, ctx) => timer(t, S_FF, FF_EVERY, dt, ctx),
+      cardVars: (t, vars) => { const r = vars.range; if (typeof r === 'number') vars.field = t.paths[2] >= 2 ? r * LT_FIELD / LT_REACH : r; },
+    }),
     // Rapid Pulse: Range x0.6, pulse rate x3: a small, frantic field.
     tier('snare.frost.2', { stats: (_t, s) => { s.range *= RP_RANGE; s.rate *= RP_RATE; s.dmg *= RP_DMG; } }),
     // Shatter: Frozen enemies in its field take double damage and burst on death. (flag + death queue)

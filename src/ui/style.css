@@ -735,7 +735,7 @@ button:disabled { cursor: default; }
 .ov-banner { justify-content: center; z-index: 25; background: rgba(5, 6, 14, 0.6); }
 .ov-banner > * { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; }
 .perk-lv.epic { color: #cdb6ff; text-shadow: 0 0 16px rgba(179, 140, 255, 0.6); }
-.perk-later { width: 100%; height: 44px; font-size: 12px; color: var(--muted); }
+.perk-later { flex: none; width: 100%; height: 44px; font-size: 12px; color: var(--muted); }
 
 /* menus */
 .menu { overflow-y: auto; overscroll-behavior: contain; }
@@ -748,3 +748,12 @@ button:disabled { cursor: default; }
 .dock .ag-tray-info { min-height: 26px; }
 .dock .ag-tile-b { min-height: 0; padding: 3px 2px; }
 .dock .ag-tile-ico { width: 24px; height: 24px; }
+/* Without a panel the toast sits just above the tray (over the bottom of the board), never on the tiles. */
+.dock-over:not(.with-panel) { bottom: 100%; }
+.dock-over:not(.with-panel) .toast-wrap { padding-top: 8px; }
+.dock .ag-tray-info { height: 30px; overflow: hidden; }
+.dock .ag-tray-txt { font-size: 11.5px; line-height: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-height: 700px) {
+  .play .agesrow { display: none; }
+  .panel-wrap { --ag-panel-h: 68vh; }
+}

@@ -19,7 +19,7 @@ import { noise2, fbm2, hash2, clamp, mix, smoothstep, rgb as hexRgb } from './co
 
 /** Ground palettes: [dark, mid, light, blade-light, blade-dark] in sRGB 0..255. Age artists may pass their own. */
 export const GROUND = {
-  grass: { c: [[34, 47, 32], [44, 58, 38], [56, 68, 44]], blade: [104, 106, 80], dark: [18, 26, 18], dry: [80, 80, 56] },
+  grass: { c: [[34, 47, 32], [44, 58, 38], [56, 68, 44]], blade: [88, 94, 68], dark: [18, 26, 18], dry: [80, 80, 56] },
   meadow: { c: [[46, 60, 36], [60, 74, 42], [80, 86, 50]], blade: [110, 112, 78], dark: [30, 40, 26], dry: [110, 100, 62] },
   forest: { c: [[30, 38, 26], [40, 48, 30], [54, 56, 36]], blade: [78, 82, 56], dark: [18, 22, 16], dry: [70, 58, 38] },
   dirt: { c: [[82, 68, 50], [100, 84, 62], [118, 102, 78]], blade: [140, 124, 98], dark: [58, 48, 36], dry: [124, 108, 82] },
@@ -169,7 +169,7 @@ export function createGround({ W, H, ppt, ox = 0, oy = 0 }) {
             r -= patch * 8; g -= patch * 8; b -= patch * 7;
             if (o.lines !== false) {
               const brk = noise2(i * 0.25, 5) > 0.3 ? 1 : 0.35;
-              const el = smoothstep(0.016, 0.007, Math.abs(al - (hw - 0.045))) * 0.5 * brk * (sp > 0.15 ? 1 : 0.3);
+              const el = smoothstep(0.014, 0.006, Math.abs(al - (hw0 - 0.05))) * 0.42 * brk * (sp > 0.15 ? 1 : 0.3);
               const dash = (s % 0.6) < 0.3 ? 1 : 0;
               const cl = smoothstep(0.018, 0.008, al) * dash * 0.55 * (0.6 + 0.4 * noise2(i * 0.3, 2)) * (sp > 0.1 ? 1 : 0.4);
               r = mix(r, 196, el); g = mix(g, 196, el); b = mix(b, 186, el);

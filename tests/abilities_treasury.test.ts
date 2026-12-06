@@ -1,13 +1,15 @@
-// Treasury abilities (src/abilities/treasury.ts) through the harness. The harness has no economy, so mk() adds the
-// two pieces of the core's AbilityCtx this family uses (ctx.toll, reset before the aura hooks at every recompute,
-// and ctx.payout, which chains the payout hooks and pays what comes out), and the helpers below stand in for
-// treasuryStep (timer), kill() (core kill gold = killGoldMul(e, toll of its tile)) and runDone()/callWave().
+// Treasury abilities (src/abilities/treasury.ts): first through the harness (ctx.toll, ctx.payout as in the core;
+// the helpers below stand in for treasuryStep's timer, kill()'s kill gold = killGoldMul(e, toll of its tile), and
+// runDone()/callWave()), then through the real Game (describe 'real game').
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
 import { COLS, ROWS } from '../src/config';
 import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
-import type { SimEnemy, SimTower } from '../src/abilities/api';
+import type { AbilityCtx, SimEnemy, SimTower } from '../src/abilities/api';
+import { Game } from '../src/game';
+import { fmtNum } from '../src/abilities/cards';
+import { advanceTo, dAt, rich, run } from './helpers';
 import {
   AB_BANK, AB_LAST_DMG, AB_LAST_KIND, AB_LAST_MUL, AB_WONDERS, AB_WONDER_COST, PK_BANKED, PK_GOLD, PK_VOLLEY, PK_XP,
   PK_WONDER, payoutSplit, payoutTimerStopped, treasuryView,
@@ -15,24 +17,9 @@ import {
 
 type P = [number, number, number];
 
-function mk(seed = 7): Harness {
-  const h = harness(seed);
-  const toll = new Float32Array(COLS * ROWS).fill(1);
-  const c = h.ctx as unknown as { toll: Float32Array; payout: (t: SimTower, amount: number) => number };
-  c.toll = toll;
-  c.payout = (t, amount) => pay(h, t, amount);
-  const rec = h.recompute;
-  h.recompute = () => { toll.fill(1); rec(); };
-  h.recompute();
-  return h;
-}
+function mk(seed = 7): Harness { return harness(seed); }
 /** The core's payout(): each hook gets what the previous one returned; the result is paid. */
-function pay(h: Harness, t: SimTower, amount: number): number {
-  let g = amount;
-  if (t.hk.payout) for (const f of t.hk.payout) g = f(t, g, h.ctx);
-  if (g > 0) h.gold += g;
-  return g > 0 ? g : 0;
-}
+function pay(h: Harness, t: SimTower, amount: number): number { return h.ctx.payout(t, amount); }
 /** The core's treasuryStep timer firing once (it skips towers whose rate is 0: Harvest). */
 function timer(h: Harness, t: SimTower): number { return t.s.rate > 0 ? pay(h, t, t.s.income) : 0; }
 function tollOf(h: Harness, e: SimEnemy): number {
@@ -328,6 +315,26 @@ describe('Mercenaries path', () => {
     expect(z.alive).toBe(false);
     expect(h3.gold - g1 - paid).toBeCloseTo(0);
   });
+  test('a volley kill that finishes a wave runs Harvest payouts safely (no nested volley over the same targets)', () => {
+    const h = mk();
+    const { t } = byLane(h, [0, 2, 2]);
+    const es: SimEnemy[] = [];
+    for (let i = 0; i < 4; i++) es.push(h.enemy('mite', { d: 5 + i, hp: 0.001, armor: 0 }));
+    let nested = 0;
+    // the last kill "clears the wave": the core's runDone runs waveClear from inside kill()
+    const kill = (t.hk.kill ?? [])[0];
+    (t.hk as { kill: unknown }).kill = [(x: SimTower, e: SimEnemy, ctx: typeof h.ctx) => {
+      kill?.(x, e, ctx);
+      if (es.every((q) => !q.alive)) { nested++; clear(h, x, 1); }
+    }];
+    expect(() => h.ctx.payout(t, t.s.income)).not.toThrow();
+    expect(nested).toBe(1);
+    expect(t.ab[AB_BANK]).toBeGreaterThan(0); // the harvest's hires wait for the next enemies
+    h.enemy('mite', { d: 3, hp: 1e9, armor: 0 });
+    h.step(0.3);
+    expect(t.ab[AB_BANK]).toBe(0);
+  });
+
   test('Siege Crew: each shot blasts radius 0.5; a blast never exceeds 48 hits', () => {
     const h = mk();
     const { t } = byLane(h, [0, 3, 0]);
@@ -645,4 +652,253 @@ describe('limits: nothing can run away', () => {
     expect(v.last.volleyDmg).toBeGreaterThan(0);
     expect(v.banked).toBe(0);
   });
+});
+
+// =====================================================================================================
+// Real game: towers advanced with real picks, real waves, the core's own call sites.
+// =====================================================================================================
+type G = InstanceType<typeof Game>;
+interface Inner { ctx: AbilityCtx; toll: Float32Array; lives: number; wave: number; kill(e: SimEnemy, src: SimTower | null): void }
+const inner = (g: G) => g as unknown as Inner;
+
+/** A buildable tile whose nearest lane point is within 1 tile, and the next free one after it. */
+function laneSpots(g: G, n: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let r = 0; r < ROWS && out.length < n; r++) for (let c = 0; c < COLS && out.length < n; c++) {
+    if (!g.canBuild(c, r)) continue;
+    const d = dAt(g, c + 0.5, r + 0.5);
+    const p = g.path.at(d, 0, { x: 0, y: 0, hx: 0, hy: 1 });
+    if (Math.hypot(p.x - c - 0.5, p.y - r - 0.5) <= 1.01) out.push([c, r]);
+  }
+  return out;
+}
+/** A Treasury at a lane spot, advanced to Future with the given picks (one path letter per pick). */
+function realTreasury(g: G, picks: (0 | 1 | 2)[], at?: [number, number]): SimTower {
+  const [c, r] = at ?? laneSpots(g, 1)[0];
+  const t = g.build('treasury', c, r)!;
+  expect(t).not.toBeNull();
+  advanceTo(g, t, picks.length, (_t, i) => picks[i]);
+  return t as SimTower;
+}
+/** A free tile within Patron/Paymaster reach (1.8) of t. */
+function neighbour(g: G, t: SimTower): [number, number] {
+  for (let r = t.r - 1; r <= t.r + 1; r++) for (let c = t.c - 1; c <= t.c + 1; c++) if (g.canBuild(c, r)) return [c, r];
+  throw new Error('no free neighbour');
+}
+function counts(picks: (0 | 1 | 2)[]): P { const p: P = [0, 0, 0]; for (const x of picks) p[x]++; return p; }
+function stationary(g: G, type: Parameters<G['spawnAt']>[0], d: number, wave = 1): SimEnemy {
+  const e = g.spawnAt(type, d, 0, wave) as SimEnemy;
+  e.speed = 0;
+  return e;
+}
+
+describe('real game', () => {
+  test('Toll 5 (The Gold Rush): a permanent road slows and gilds; kills on it pay 3.5x to 4x', () => {
+    const g = rich();
+    const t = realTreasury(g, [0, 0, 0, 0, 0]);
+    expect(t.paths).toEqual([5, 0, 0]);
+    run(g, 0.3);
+    const road = g.zones.find((z) => z.kind === 'road');
+    expect(road).toBeDefined();
+    expect(road!.until).toBe(Infinity);
+    const d = dAt(g, t.x, t.y);
+    const e = stationary(g, 'mite', d);
+    run(g, 0.5);
+    expect(e.slow).toBeCloseTo(num('treasury.toll.5', 'slow'));
+    expect(e.gilded).toBeCloseTo(num('treasury.toll.5', 'gilded'));
+    // kill it with a shooter next door; the gold it pays against its base kill gold
+    const spot = laneSpots(g, 3).find(([c, r]) => c !== t.c || r !== t.r)!;
+    const base = e.gold * g.mods.gold * (1 + g.bounty);
+    const g0 = g.gold;
+    g.build('shooter', spot[0], spot[1]);
+    const spent = g0 - g.gold;
+    let guard = 0;
+    while (e.alive && guard++ < 600) g.step(1 / 60);
+    expect(e.alive).toBe(false);
+    const ratio = (g.gold - g0 + spent) / base;
+    expect(ratio).toBeGreaterThanOrEqual(3.5 - 1e-6);
+    expect(ratio).toBeLessThanOrEqual(4 + 1e-6);
+  });
+
+  test('Mercenaries 5 (Private Army): no payout gold, real volleys kill in real waves', () => {
+    const g = rich();
+    inner(g).lives = 1e9;
+    const t = realTreasury(g, [1, 1, 1, 1, 1]);
+    expect(t.paths).toEqual([0, 5, 0]);
+    g.start();
+    run(g, 40);
+    const v = treasuryView(t);
+    expect(v.total.payouts).toBeGreaterThan(3);
+    expect(v.total.gold).toBe(0);
+    expect(v.total.hired).toBeGreaterThan(0);
+    expect(t.dealt).toBeGreaterThan(0);
+    expect(t.kills).toBeGreaterThan(0);
+  });
+
+  test('Patron 5 (Wonder of the World): cheaper neighbour ages, no timer, harvests build Wonders that queue epics, XP flows', () => {
+    const g = rich();
+    inner(g).lives = 1e9;
+    const t = realTreasury(g, [2, 2, 2, 2, 2]);
+    expect(t.paths).toEqual([0, 0, 5]);
+    expect(t.s.rate).toBe(0);
+    expect(g.familyView(t).timerStopped).toBe(true);
+    const ns = neighbour(g, t);
+    const n = g.build('shooter', ns[0], ns[1])!;
+    g.upgrade(n, 0, 5);
+    const q = g.advanceQuote(n);
+    expect(q.ready).toBe(true);
+    expect(q.cost).toBeCloseTo(q.fullCost * num('treasury.patron.1', 'price_mul'), 0);
+    const tq = g.advanceQuote(t);
+    expect(tq.cost).toBe(tq.fullCost); // never its own
+    const xp0 = g.xp + g.level * 1e9;
+    const epic0 = g.pendingEpic;
+    g.start();
+    for (let i = 0; i < 60 * 300 && t.ab[AB_WONDERS] < 1; i++) { g.step(1 / 60); if (g.canCall) g.callWave(); }
+    expect(t.ab[AB_WONDERS]).toBeGreaterThanOrEqual(1);
+    expect(g.pendingEpic).toBeGreaterThan(epic0);
+    expect(treasuryView(t).total.gold).toBe(0);
+    expect(g.xp + g.level * 1e9).toBeGreaterThan(xp0);
+  });
+
+  test('The Mercenary Company (Mercenaries 3 + Toll 2): half gold, exploding hunting volleys, dust on the lane', () => {
+    const g = rich();
+    inner(g).lives = 1e9;
+    const picks: (0 | 1 | 2)[] = [1, 1, 1, 0, 0];
+    const t = realTreasury(g, picks);
+    expect(t.paths).toEqual(counts(picks));
+    g.start();
+    run(g, 30);
+    const v = treasuryView(t);
+    expect(v.split).toMatchObject({ gold: 0.5, mercenaries: 0.5 });
+    expect(v.total.gold).toBeGreaterThan(0);
+    expect(v.total.volleyDmg).toBeGreaterThan(0);
+    expect(t.dealt).toBeGreaterThan(0);
+    expect(g.zones.some((z) => z.kind === 'dust') || v.last.kind !== 0).toBe(true);
+  });
+
+  test('mixed build (Toll 1, Mercenaries 2, Patron 2): Harvest pays volleys and gold on clears, tolls on kills', () => {
+    const g = rich();
+    inner(g).lives = 1e9;
+    const picks: (0 | 1 | 2)[] = [2, 1, 2, 1, 0];
+    const t = realTreasury(g, picks);
+    expect(t.paths).toEqual([1, 2, 2]);
+    expect(t.s.rate).toBe(0);
+    g.start();
+    for (let i = 0; i < 60 * 120; i++) { g.step(1 / 60); if (g.canCall) g.callWave(); }
+    const v = treasuryView(t);
+    expect(v.total.payouts % 1).toBe(0);
+    expect(v.total.payouts).toBeGreaterThanOrEqual(6);
+    expect(v.total.gold).toBeGreaterThan(0);
+    expect(v.total.hired).toBeGreaterThan(0);
+    expect(inner(g).toll.some((x) => x > 1)).toBe(true);
+  });
+
+  test('limits under a real crowd: volley shots stay under 48 hits; at the live cap the road gilds but does not slow', () => {
+    const g = rich();
+    const t = realTreasury(g, [0, 0, 0, 0, 0]);
+    run(g, 0.3);
+    const d = dAt(g, t.x, t.y);
+    for (let i = 0; i < 460; i++) stationary(g, 'mite', d + (i % 10) * 0.05, 1);
+    run(g, 0.6);
+    const near = g.enemies.filter((e) => Math.abs(e.d - d) < 0.5);
+    expect(near.length).toBeGreaterThan(0);
+    for (const e of near) { expect(e.slow).toBe(0); expect(e.gilded).toBeGreaterThan(0); }
+    // hits per volley shot, counted at the core's hurt
+    const h = rich();
+    const m = realTreasury(h, [1, 1, 1, 1, 1]);
+    const c = inner(h).ctx as unknown as { hurt: AbilityCtx['hurt']; beginShot: AbilityCtx['beginShot'] };
+    let shot = 0, maxHits = 0;
+    const hurt = c.hurt, begin = c.beginShot;
+    c.beginShot = (x) => { if (x === m) shot = 0; return begin(x); };
+    c.hurt = (e, dmg, src, flags) => { if (src === m) { shot++; maxHits = Math.max(maxHits, shot); } return hurt(e, dmg, src, flags); };
+    for (let i = 0; i < 300; i++) h.spawnAt('brute', 12, 0, 120).speed = 0;
+    h.start();
+    run(h, 12);
+    expect(treasuryView(m).total.payouts).toBeGreaterThan(0);
+    expect(maxHits).toBeGreaterThan(1);
+    expect(maxHits).toBeLessThanOrEqual(48);
+  });
+
+  test('pick sheet numbers: each Treasury card line is true of what the tier then does', () => {
+    const g = rich();
+    const t = g.build('treasury', ...laneSpots(g, 1)[0])! as SimTower;
+    g.upgrade(t, 0, 5);
+    const cards = g.pickOffer(t, true);
+    for (const c of cards) expect(c.numbers).not.toContain('?');
+    const b = cards[1];
+    expect(b.tierId).toBe('treasury.mercenaries.1');
+    // "Payout X -> X/2 gold + volley": take it and pay once
+    g.advance(t, 1);
+    const inc = t.s.income;
+    expect(b.numbers).toContain(fmtNum(inc));
+    expect(b.numbers).toContain(fmtNum(inc / 2));
+    const gold = inner(g).ctx.payout(t, inc);
+    expect(gold).toBeCloseTo(inc / 2);
+    // Wonder's card reads the wave gold
+    const w = g.build('treasury', ...laneSpots(g, 2)[1])! as SimTower;
+    advanceTo(g, w, 4, () => 2);
+    // card variables for the converter share (the templates say 0.5; with both converters it is a third)
+    const both = g.build('treasury', ...laneSpots(g, 3)[2])! as SimTower;
+    advanceTo(g, both, 3, (_t, i) => ([2, 2, 2] as const)[i]);
+    const vars: Record<string, number> = {};
+    both.paths = [0, 1, 3];
+    (g as unknown as { recompute(): void }).recompute();
+    for (const f of both.hk.cardVars ?? []) f(both, vars, inner(g).ctx);
+    expect(vars.gold_share).toBeCloseTo(1 / 3);
+    expect(vars.hire_share).toBeCloseTo(1 / 3);
+    expect(vars.xp_share).toBeCloseTo(1 / 3);
+    const wc = g.pickOffer(w, true)[2];
+    expect(wc.tierId).toBe('treasury.patron.5');
+    expect(wc.numbers).not.toContain('?');
+  });
+});
+
+describe('real game: nothing runs away over long runs', () => {
+  const builds: [string, (0 | 1 | 2)[]][] = [
+    ['Toll 5', [0, 0, 0, 0, 0]], ['Mercenaries 5', [1, 1, 1, 1, 1]], ['Patron 5', [2, 2, 2, 2, 2]],
+    ['Mercenary Company', [1, 1, 1, 0, 0]], ['Toll 3 + Patron 2', [0, 0, 0, 2, 2]], ['Patron 3 + Mercenaries 2', [2, 2, 2, 1, 1]],
+    ['Jackpot + Mercenaries', [2, 2, 2, 2, 1]], ['Toll 4 + Mercenaries 1', [0, 0, 0, 0, 1]],
+  ];
+  for (const [name, picks] of builds) {
+    test(`${name}: payouts stay within x8 of income, XP pegged, kill gold <= x4, income unchanged`, () => {
+      const g = rich({ seed: 5 });
+      const I = inner(g);
+      I.lives = 1e9;
+      const spots = laneSpots(g, 4);
+      const t = realTreasury(g, picks, spots[0]);
+      realTreasury(g, picks, spots[1]); // a second one overlapping (strongest wins, no stacking)
+      for (const s of spots.slice(2)) { const x = g.build('shooter', s[0], s[1])!; advanceTo(g, x, 5, () => 0); }
+      const income = t.s.income;
+      I.wave = 120; // high world age, tanky crowded lane
+      let sumBase = 0, sumCore = 0, maxXpPG = 0, over = 0;
+      const kill = I.kill.bind(g);
+      I.kill = (e, src) => {
+        const base = e.gold * g.mods.gold * (1 + g.bounty);
+        const toll = e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS ? I.toll[(e.y | 0) * COLS + (e.x | 0)] : 1;
+        const m = St.killGoldMul(e, toll, g.time);
+        sumBase += base; sumCore += base * m;
+        if (m + e.shakePaid > St.GILD_CAP + 1e-9) over++;
+        kill(e, src);
+      };
+      g.start();
+      for (let i = 0; i < 60 * 240; i++) {
+        g.step(1 / 60);
+        if (g.canCall && g.enemies.length < 400) g.callWave();
+        maxXpPG = Math.max(maxXpPG, I.ctx.xpPerGold);
+        if (i % 60 === 0) for (const e of g.enemies) expect((e as SimEnemy).shakePaid).toBeLessThanOrEqual(1 + 1e-9);
+      }
+      const v = treasuryView(t);
+      expect(v.total.payouts).toBeGreaterThan(0);
+      const parts = v.total.gold + v.total.hired + v.total.wonder;
+      expect(parts).toBeLessThanOrEqual(v.total.payouts * income * 8 + 1e-6);
+      expect(v.total.xp).toBeLessThanOrEqual(v.total.payouts * 2 * income * 8 * maxXpPG + 1e-6);
+      let bonus = 0;
+      for (const x of g.towers) if (x.type === 'treasury') bonus += treasuryView(x).total.killBonus;
+      expect(sumCore + bonus).toBeLessThanOrEqual(St.GILD_CAP * sumBase + 1e-6);
+      expect(over).toBe(0);
+      (g as unknown as { recompute(): void }).recompute();
+      expect(t.s.income).toBe(income);
+      expect(g.wave).toBeGreaterThan(125);
+    }, 60000);
+  }
 });

@@ -1013,6 +1013,31 @@ describe('weapon synergies: whole machines', () => {
     for (const t of a.towers) expect((t as SimTower).dynDmg).toBe(1);
   });
 
+  test('the nodes fight beside every path of their two lanes, and can go in the middle of the fight', () => {
+    for (const [a, b] of PAIRS) for (let p = 0; p < 3; p++) {
+      const g = new Game({ seed: 3 + p, clock: CLOCK_MASTERY });
+      poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 5; poke(g).wave = 60;
+      for (let k = 0; k < 2; k++) {
+        const m = build(g, pairNodes(a, b, 3), k);
+        // as many tiers of one path of each lane as its points allow (the other machine: the next path)
+        for (const [f, q] of [[a, (p + k) % 3], [b, (p + 2 * k) % 3]] as [TowerId, number][]) {
+          for (const t of TREE.lane[f].paths[q]?.tiers ?? []) if (!canBuy(m, t.id).ok || !g.buyNode(m, t.id)) break;
+        }
+      }
+      g.start();
+      for (let i = 0; i < 25 * 60; i++) { g.step(DT); if (g.canCall && g.enemies.length < 150) g.callWave(); }
+      expect(g.over).toBe(false);
+      for (const t of g.towers as SimTower[]) {
+        for (const v of t.ab) expect(Number.isFinite(v)).toBe(true);
+        expect(Number.isFinite(t.dealt) && Number.isFinite(t.cd) && t.dynRate > 0 && t.dynDmg > 0).toBe(true);
+      }
+      for (const z of g.zones as SimZone[]) expect(Number.isFinite(z.x + z.y + z.r + z.born)).toBe(true);
+      for (const mc of g.machines) for (const r of [3, 2, 1]) expect(g.refundNode(mc, syn(a, b, r))).toBe(true);
+      run(g, 3);
+      for (const t of g.towers as SimTower[]) { expect(t.hk.flags).toBe(0); expect(t.dynDmg).toBe(1); }
+    }
+  }, 30000);
+
   test('a crowded step with these nodes owned stays cheap and keeps nothing', () => {
     const { heapStats } = require('bun:jsc') as { heapStats(): { objectCount: number } };
     const time = (withNodes: boolean): { ms: number; live: number; grown: number } => {

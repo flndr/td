@@ -138,7 +138,9 @@ const SPEC: Record<TowerId, TowerSpec> = {
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 80, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    // dmg: poison per second of a grade-I module. It was 80, set for a tower that began in the third age; a
+    // module starts at grade I in the first (MASTERY_NUMBERS.md round 3: its bare spine was 18 to 30 times the others').
+    base: { dmg: 5, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.25, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],

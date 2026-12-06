@@ -10,16 +10,16 @@
 // statuses.ts, secondary damage with F_NOHOOK behind ctx.canHit(), counters and timers in `ab` slots.
 //
 // A machine runs two masteries, so the nodes on one module all belong to ONE pair: slots are chosen per pair,
-// clear of the family's own (0..12) and of the pair's rank 1 in synergies.ts. Three nodes continue a rank 1 of
-// that file through its slots (named below with their node): Glass Targets and Mad Minute make the next shot the
-// Nth of Ice Rounds' and Grenade Belt's counters.
+// clear of the family's own (the Mortar's reach to 19) and of the pair's rank 1 in synergies.ts. Two nodes
+// continue a rank 1 of that file through its slots (named below with their node): Glass Targets and Mad Minute
+// make the next shot the Nth of Ice Rounds' and of Grenade Belt's counter.
 //
 // What the framework gained for them (additive; a module without such a node pays one flag or null check):
 //   api.ts       SYN_ARC_FAR, SYN_LANCE_BEND; SimZone.extra (a pool outside the board's pool cap).
 //   game.ts      landPool passes over `extra` pools (it neither counts, tops up nor recycles them).
 //   storm.ts     stormFar.target: the shot may start on an enemy the synergy names (Far Strike).
 //   marksman.ts  lanceBend.turn (the centre line's last hit, before the prongs), lanceExtend() (one more segment
-//                of the shot with everything a lance segment does).
+//                of the shot with everything a lance segment does), lanceSweeping() (a held Sweep).
 //   plague.ts    plagueInfect() / plagueRelease(): a carrier without the Patient Zero tier (Outbreak Shot).
 import { COLS, FREEZE_IMMUNE, FREEZE_TIME, ROWS, SPLASH_SOFTCAP } from '../config';
 import type { TowerId } from '../types';
@@ -439,6 +439,9 @@ function beltFedLance(d: SynergyDef): SynergyImpl[] {
         const time = ctx.time;
         if (time < ab[L_BF_NEXT] - EPS) return;
         if (time > ab[L_BF_UNTIL]) { ab[L_BF_LEFT] = 0; return; } // the burst is over
+        // (nothing to shoot at, or its last shot is still being swept: it tries again next step, without taking
+        // one of the board's free shots)
+        if (lanceSweeping(t) || ctx.targets(t, 1, QB) === 0) return;
         // one burst shot: the lance's own shot with all its abilities, at `damage` of its NORMAL damage (Heavy
         // Slug's multiplier comes out); only this shot is scaled
         const was = t.dynDmg;
@@ -447,7 +450,7 @@ function beltFedLance(d: SynergyDef): SynergyImpl[] {
         const ok = ctx.freeShot(t);
         beltShot = null;
         if (ok && was > 0 && lanceSweeping(t)) ab[L_BF_HELD] = was; else t.dynDmg = was;
-        if (!ok) return; // no target in range (or the board's free shots are spent): it tries again next step
+        if (!ok) return; // the board's free shots of this step are spent: it tries again next step
         ab[L_BF_LEFT]--;
         ab[L_BF_NEXT] += ab[L_BF_GAP];
       },
@@ -775,6 +778,7 @@ function frostGate(d: SynergyDef): SynergyImpl[] {
   return [{
     id: d.id, on: 'marksman', hooks: {
       shot: (t, _free, ctx) => {
+        t.ab[L_FG_ARM] = 0;
         const c = t.ab[L_FG_N] + 1;
         if (c < N.every) { t.ab[L_FG_N] = c; return; }
         t.ab[L_FG_N] = 0;

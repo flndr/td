@@ -418,7 +418,7 @@ function groundFault(d: SynergyDef): SynergyImpl[] {
   };
   return [{
     id: d.id, on: 'storm', flags: F_GROUND, listensDeaths: true, hooks: {
-      picked: (t) => { t.ab[A_GF_TOK] = 0; t.ab[A_GF_AT] = 0; },
+      picked: (t, ctx) => { t.ab[A_GF_TOK] = Math.max(1, N.max_per_s * BUCKET); t.ab[A_GF_AT] = ctx.time; }, // (a full bucket)
     },
   }];
 }
@@ -984,9 +984,14 @@ function spottingNet(d: SynergyDef): SynergyImpl[] {
         for (let i = 0; i < k; i++) SEEN[TILES[i]] = 0;
         if (k === 0) { t.spot = null; return; }
         const cur = t.spot;
-        const out = cur && cur.length === k ? cur : new Int32Array(k);
+        let same = cur !== null && cur !== undefined && cur.length === k;
+        for (let i = 0; same && i < k; i++) if ((cur as Int32Array)[i] !== TILES[i]) same = false;
+        if (same) return;
+        // the net changed: a new list (the old one may be read by nobody else), and every spotter shows
+        const out = new Int32Array(k);
         for (let i = 0; i < k; i++) out[i] = TILES[i];
         t.spot = out;
+        for (let i = 0; i < n; i++) ctx.fx.ability(d.id, t.x, t.y, LINK.x[i], LINK.y[i], R, t);
       },
       sold: (t) => { t.spot = null; },
     },
@@ -1014,6 +1019,7 @@ function spottingNet(d: SynergyDef): SynergyImpl[] {
         ab[R_FU_LAND] = sh.t0 + sh.dur;
         mortar.recoil = 1;
         ctx.fx.ability(FOLLOW_ID, mortar.x, mortar.y, e.x, e.y, mortar.s.radius, mortar);
+        ctx.fx.ability(d.id, killer.x, killer.y, e.x, e.y, 0, mortar); // (the spotter's call)
       },
     },
   }];

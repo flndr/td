@@ -1123,11 +1123,24 @@ export class View implements Cam {
     const a = this.now - this.warnT;
     if (a > 1.2 || a < 0) return;
     const f = (1 - a / 1.2) * (this.warnBoss ? 0.55 : 0.35);
-    const W = this.W, H = this.H;
-    const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
-    gr.addColorStop(0, 'rgba(255,30,20,0)'); gr.addColorStop(1, `rgba(255,30,20,${f.toFixed(3)})`);
-    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // four edge bands stretched from one small baked gradient (a full-screen gradient costs too much fill)
+    const W = this.W, H = this.H, e = Math.round(Math.min(W, H) * 0.14);
+    if (!this.warnBand) {
+      const c = makeCanvas(256, 256, true), q = c.getContext('2d')!;
+      const gr = q.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, 'rgba(255,30,20,1)'); gr.addColorStop(1, 'rgba(255,30,20,0)');
+      q.fillStyle = gr; q.fillRect(0, 0, 256, 64);
+      this.warnBand = c;
+    }
+    const b = this.warnBand;
+    g.globalAlpha = f;
+    g.drawImage(b, 0, 0, 256, 64, 0, 0, W, e);
+    g.save(); g.translate(0, H); g.scale(1, -1); g.drawImage(b, 0, 0, 256, 64, 0, 0, W, e); g.restore();
+    g.save(); g.rotate(-Math.PI / 2); g.scale(-1, 1); g.drawImage(b, 0, 0, 256, 64, 0, 0, H, e); g.restore();
+    g.save(); g.translate(W, 0); g.rotate(Math.PI / 2); g.drawImage(b, 0, 0, 256, 64, 0, 0, H, e); g.restore();
+    g.globalAlpha = 1;
   }
+  private warnBand: HTMLCanvasElement | null = null;
 
   weaponOf(tower: number): WeaponId | null {
     if (tower < 0) return null;
@@ -1141,7 +1154,8 @@ export class View implements Cam {
     this.parts.burst(n, tint.g, x, y, z, speed, ang, spread, this.rnd, P_SPARK, life, 1);
   }
   smoke(n: number, x: number, y: number, z: number, size: number, dark = false): void {
-    if (this.low) return;
+    if (this.low || this.parts.smokes > 110) return;
+    this.parts.smokes += n;
     for (let i = 0; i < n; i++) this.parts.emit(dark ? P_SMOKE_DARK : P_SMOKE, 0, x + (this.rnd() - 0.5) * size * 0.4, y + (this.rnd() - 0.5) * size * 0.4, z + this.rnd() * 0.1, (this.rnd() - 0.5) * 0.6, (this.rnd() - 0.5) * 0.6, 0.3 + this.rnd() * 0.3, 0.8 + this.rnd() * 0.6, size * (0.8 + this.rnd() * 0.5));
   }
 }

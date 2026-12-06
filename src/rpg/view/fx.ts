@@ -35,14 +35,18 @@ export class Fx {
     let it = this.pool.pop();
     if (!it) { // over budget: reuse the oldest
       it = this.items.shift()!;
+      this.counts[it.type]--;
     }
     it.type = type; it.t0 = now; it.life = life; it.x = it.x1 = x; it.y = it.y1 = y; it.z = it.z1 = z;
     it.r = 0; it.w = 0; it.tint = tint; it.tint2 = tint; it.seed = (this.seedN = (this.seedN * 16807) % 2147483647) % 100000; it.n = 0; it.big = false;
     this.items.push(it);
+    this.counts[type]++;
     return it;
   }
 
   get count(): number { return this.items.length; }
+  /** Live items per type, as of the last sweep (plus those added since). */
+  readonly counts = new Int16Array(32);
 
   /** Retire finished items. */
   sweep(now: number): void {
@@ -50,7 +54,7 @@ export class Fx {
     let j = 0;
     for (let i = 0; i < a.length; i++) {
       const it = a[i];
-      if (now - it.t0 >= it.life) this.pool.push(it); else a[j++] = it;
+      if (now - it.t0 >= it.life) { this.pool.push(it); this.counts[it.type]--; } else a[j++] = it;
     }
     a.length = j;
   }
@@ -86,7 +90,7 @@ export class Fx {
           g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1, S * 0.015);
           g.beginPath(); g.ellipse(X, Y, rr * 0.97, rr, 0, 0, TAU); g.stroke();
         }
-        if (!c.low) { g.globalAlpha = (1 - a) * 0.2; put(g, sp.halo[it.tint.g], X, Y, it.r * S * 1.1); }
+        if (!c.low && it.r >= 0.9) { g.globalAlpha = (1 - a) * 0.2; put(g, sp.halo[it.tint.g], X, Y, it.r * S * 1.1); }
       } else if (it.type === FX_RING) {
         const q = easeOut(a);
         const rr = it.r * S * (0.15 + 0.85 * q);
@@ -348,6 +352,8 @@ export class Particles {
   age: Float32Array; life: Float32Array; size: Float32Array;
   kind: Uint8Array; tint: Uint8Array;
   cap = 1;
+  /** Smoke and dust puffs alive (they are the costliest to fill). */
+  smokes = 0;
 
   constructor(max: number) {
     this.max = max;
@@ -374,12 +380,13 @@ export class Particles {
   }
 
   update(dt: number): void {
-    let j = 0;
+    let j = 0, sm = 0;
     const n = this.n;
     for (let i = 0; i < n; i++) {
       const age = this.age[i] + dt;
       if (age >= this.life[i]) continue;
       const k = this.kind[i];
+      if (k === P_SMOKE || k === P_SMOKE_DARK || k === P_DUST) sm++;
       let vx = this.vx[i], vy = this.vy[i], vz = this.vz[i];
       let z = this.z[i] + vz * dt;
       if (k === P_SPARK || k === P_DEBRIS || k === P_COIN) {
@@ -396,6 +403,7 @@ export class Particles {
       j++;
     }
     this.n = j;
+    this.smokes = sm;
   }
 
   /** Smoke and dust (normal blending): before the additive pass. */

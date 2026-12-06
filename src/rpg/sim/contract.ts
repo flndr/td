@@ -758,6 +758,25 @@ export interface ChainEnd {
   readonly y?: number;
 }
 
+/** An explosion about to go off (explode hooks). */
+export interface Explosion {
+  x: number;
+  y: number;
+  r: number;
+  amount: number;
+  stun: number;
+  push: number;
+  slow: number;
+  slowTime: number;
+  exclude: Foe | null;
+  cancel: boolean;
+  /** The name it carries and the mechanic that made it; its group id; its cause. */
+  readonly name: string;
+  readonly origin: string;
+  readonly group: number;
+  readonly cause: Cause;
+}
+
 export interface DamageOpts {
   /** Default: the mechanic's `makes`, else 'effect'. */
   cause?: Cause;
@@ -947,7 +966,8 @@ export interface Ctx<S> {
 
   // ---- effects (queued; see the propagation rules) ----
   damage(e: Foe, amount: number, opts?: DamageOpts): void;
-  explode(x: number, y: number, radius: number, amount: number, opts?: ExplodeOpts): void;
+  /** Returns the explosion's group id (Hit.group of its hits, Explosion.group in explode hooks), known at once. */
+  explode(x: number, y: number, radius: number, amount: number, opts?: ExplodeOpts): number;
   /** A chain from `from`; if `from` is dead when it runs (killed by the very hit), it starts where it stood.
    *  `spec.shot` is copied: the chain's hooks see a stable shot however late it runs. */
   chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay?: number): void;
@@ -1032,10 +1052,14 @@ export interface Hooks<S> {
   preHit?(ctx: Ctx<S>, hit: Hit): void;
   hit?(ctx: Ctx<S>, hit: Hit): void;
   crit?(ctx: Ctx<S>, hit: Hit): void;
-  /** The hit killed (any eligible cause of this tower). Runs after hit and crit. */
+  /** The hit killed (any eligible cause of this tower). Runs after hit and crit. A killed enemy is already dead
+   *  (alive false, hit.killed true) in preHit's successors: hit, crit and kill hooks all see it dead. */
   kill?(ctx: Ctx<S>, hit: Hit): void;
   /** An enemy that carries a per-tower tag of this tower died, whoever killed it (Limpet Rounds, Meltdown). */
   death?(ctx: Ctx<S>, e: Foe): void;
+  /** An explosion of this tower (any mechanic's) is about to go off: change it or cancel it. The mechanic that
+   *  made it sees it too. Hookless switches that change another mechanic's blast belong here. */
+  explode?(ctx: Ctx<S>, x: Explosion): void;
   /** A shot of this tower ended its flight. The mechanic that launched a projectile (ctx.launch) always sees its
    *  landing, whatever it makes: what it does there is one deeper, so MAX_DEPTH still ends a loop. */
   land?(ctx: Ctx<S>, landing: Landing): void;

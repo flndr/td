@@ -10,7 +10,8 @@ import { N_GOLD, N_LEVEL, N_XP } from './numbers';
 import { styleOf, TINTS, type Style } from './palette';
 import type { View } from './view';
 
-const MAX_IMPACTS = 36; // per frame
+const MAX_IMPACTS = 10; // per frame
+const MAX_LIVE_IMPACTS = 40;
 const mz = { x: 0, y: 0, z: 0 };
 
 /** Known effect names and how they look. Unknown names fall back by shape. */
@@ -37,7 +38,7 @@ export function route(v: View, ev: FightEvent): void {
       const e = v.enemyById.get(ev.enemy);
       const crit = ev.type === 'crit';
       v.nums.damage(ev.enemy, ev.amount, crit, ev.x, ev.y - (e ? v.hitH(e) * 1.6 : 0.3), now);
-      if (v.impacts >= MAX_IMPACTS) return;
+      if (v.impacts >= MAX_IMPACTS || v.fx.counts[FX_IMPACT] >= MAX_LIVE_IMPACTS) return;
       const h = v.hitH(e);
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : null);
@@ -272,7 +273,7 @@ function blast(v: View, st: Style, x: number, y: number, r: number): void {
   const now = v.now;
   const it = v.fx.add(FX_BLAST, now, 0.55, x, y, 0, st.tint); it.r = r;
   if (st.fam === 'h') it.tint2 = TINTS.purple;
-  const s = v.fx.add(FX_SCORCH, now, 2.6, x, y, 0, st.tint); s.r = r * 0.55;
+  if (v.fx.counts[FX_SCORCH] < (v.low ? 4 : 10)) { const s = v.fx.add(FX_SCORCH, now, 2, x, y, 0, st.tint); s.r = r * 0.55; }
   v.sparks(Math.min(18, 6 + Math.round(r * 8)), st.tint, x, y, 0.12, 2.5 + r * 2.5, 0, Math.PI, 0.4);
   if (!v.low) for (let i = 0; i < 4; i++) v.parts.emit(P_DEBRIS, 0, x, y, 0.1, (v.rnd() - 0.5) * 3 * r, (v.rnd() - 0.5) * 3 * r, 1.2 + v.rnd() * 1.5, 0.8, 1.2);
   v.smoke(Math.min(5, 2 + Math.round(r * 2)), x, y, 0.2, r * 0.9, true);

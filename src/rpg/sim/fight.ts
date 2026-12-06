@@ -19,7 +19,7 @@ import {
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
   type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
   type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
-  type WavePreview, type Zone, type ZoneSpec, type FightSave,
+  type WavePreview, type Zone, type ZoneSpec, type FightSave, type Explosion,
 } from './contract';
 import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from './board';
 import { buildRegistry, tagDefByKey, units } from './registry';
@@ -136,8 +136,8 @@ interface Inst {
   cd: Float64Array;
 }
 
-type HookName = 'tick' | 'modify' | 'aim' | 'retarget' | 'fire' | 'preHit' | 'hit' | 'crit' | 'kill' | 'death' | 'land' | 'chain' | 'jump' | 'chainEnd' | 'full' | 'inZone' | 'linkTick' | 'expire';
-const HOOK_NAMES: readonly HookName[] = ['tick', 'modify', 'aim', 'retarget', 'fire', 'preHit', 'hit', 'crit', 'kill', 'death', 'land', 'chain', 'jump', 'chainEnd', 'full', 'inZone', 'linkTick', 'expire'];
+type HookName = 'tick' | 'modify' | 'aim' | 'retarget' | 'fire' | 'preHit' | 'hit' | 'crit' | 'kill' | 'death' | 'land' | 'explode' | 'chain' | 'jump' | 'chainEnd' | 'full' | 'inZone' | 'linkTick' | 'expire';
+const HOOK_NAMES: readonly HookName[] = ['tick', 'modify', 'aim', 'retarget', 'fire', 'preHit', 'hit', 'crit', 'kill', 'death', 'land', 'explode', 'chain', 'jump', 'chainEnd', 'full', 'inZone', 'linkTick', 'expire'];
 
 class Tw implements TowerView {
   id = 0; c = 0; r = 0; x = 0; y = 0; weapon: WeaponId = 'gunner';
@@ -276,12 +276,14 @@ class Fight implements FightTest {
   drop(why: string, n = 1): void { this.stats.dropped += n; this.stats.droppedBy[why] = (this.stats.droppedBy[why] ?? 0) + n; }
   /** The root (the attack, tick or zone pulse an effect comes from) of what is being handled now. */
   curRoot = 0;
+  /** The enemy killed by the hit whose hit and crit hooks are running: it may still be tagged. */
+  dying: En | null = null;
   private rootSeq = 0;
   newRoot(): number { return (this.curRoot = ++this.rootSeq); }
   /** Per-root counters of ctx.perRoot: `${root}|${tower}|${mechanic}|${key}`. Cleared when it grows large (a root
    *  lives a few seconds at most). */
   readonly rootCounts = new Map<string, number>();
-  private beginGroup(n: number): void { this.group = ++this.groupSeq; this.groupSize = n; }
+  nextGroup(): number { return ++this.groupSeq; }
   private endGroup(): void { this.group = 0; this.groupSize = 1; }
 
   constructor(opts: FightOptions) {
@@ -1193,12 +1195,26 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     p.alive = false;
     const tg = this.liveTarget(p);
     let hitE: En | null = null;
+    let killed = false;
     if (tg && Math.hypot(tg.x - p.tx, tg.y - p.ty) <= tg.r + 0.3) {
       hitE = tg;
       p.hits.push(tg);
-      if (this.hitShot(p.owner, tg, shot.damage, shot, 0).killed) p.kills++;
+      killed = this.hitShot(p.owner, tg, shot.damage, shot, 0).killed;
+      if (killed) p.kills++;
     }
     if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits, p.launcher);
+    // fly on: a shell that killed (or any, with carryOnHit) is thrown on to the next enemy and lands again
+    if (shot.carry > 0 && hitE && (killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
+      const nt = this.nearestFresh(p.tx, p.ty, shot.carryReach || shot.reach || 2, p.hits);
+      if (nt) {
+        shot.carry--; shot.damage *= shot.carryShare;
+        p.alive = true; p.x0 = p.x = p.tx; p.y0 = p.y = p.ty; p.age = 0; p.t = 0; p.target = nt; p.targetId = nt.id;
+        const A = this.aimPt;
+        A.x = nt.x; A.y = nt.y;
+        for (let k = 0; k < 2; k++) { p.flight = SHELL_BASE + Math.hypot(A.x - p.x0, A.y - p.y0) / SHELL_SPEED; if (!shot.homing) this.lead(nt, p.flight, A); }
+        p.tx = A.x; p.ty = A.y; p.lx = nt.x; p.ly = nt.y;
+      }
+    }
   }
 
   /** Flat flight: steer (homing), move, and hit whatever the path crosses, piercing, pursuing or stopping. */
@@ -1210,6 +1226,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       tg = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits);
       if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; p.chase = true; }
     }
+    if (!tg && shot.homing && p.targetId >= 0 && !p.toPoint) { this.endFlight(p); return; }   // explodes where it is
     if (tg && p.chase && !shot.homing) { p.tx = tg.x; p.ty = tg.y; p.angle = Math.atan2(tg.y - p.y, tg.x - p.x); }
     else if (tg && shot.homing) {
       p.tx = tg.x; p.ty = tg.y;
@@ -1368,9 +1385,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const ev = this.emit(crit ? 'crit' : 'hit', e.x, e.y);
       if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; }
     }
-    // a killed enemy is dead (alive false) before any hook sees the hit
+    // a killed enemy is dead (alive false) before any hook sees the hit; hit and crit hooks may still tag it
+    // (the killing hit's own charge counts), then its death hooks run, then the kill hooks
     const died = h.killed && e.alive;
-    if (died) this.kill(e, t);
+    if (died) { this.kill(e, t); this.dying = e; }
     if (t) {
       for (const i of t.hooks.hit) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
@@ -1384,6 +1402,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       }
     }
     if (died) {
+      this.dying = null;
+      this.deathHooks(e);
       if (t) for (const i of t.hooks.kill) {
         if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
         this.ctx.bind(t, i, h.lineage, depth, h.proc);
@@ -1416,7 +1436,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       for (let k = 0; k < e.def.split; k++) this.splits.push({ d: Math.max(0.01, e.d + (k - (e.def.split - 1) / 2) * 0.12), off: e.off, hp: share, run: e.run, wave: e.wave, pushed: e.pushed, xp: e.riderXp });
     }
     for (const l of this.links) if (l.alive && (l.bEn === e || l.aEn === e)) l.until = -2;
-    // death hooks of every tower that has a per-tower tag on it
+    const ev = this.emit('kill', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.tower = t ? t.id : -1; ev.amount = e.gold; ev.weapon = t ? t.weapon : null; }
+  }
+
+  /** Death hooks of every tower that has a per-tower tag on the enemy that died. */
+  private deathHooks(e: En): void {
     for (let k = 0; k < MAX_TAGS; k++) {
       const key = e.tKey[k];
       if (key < 0 || this.time >= e.tUntil[k] || !tagDefByKey(key).perTower) continue;
@@ -1427,8 +1452,6 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const o = this.tw(src);
       if (o) for (const i of o.hooks.death) { this.ctx.bind(o, i, 0, 1, 1); i.impl.hooks.death!(this.ctx, e); }
     }
-    const ev = this.emit('kill', e.x, e.y);
-    if (ev) { ev.enemy = e.id; ev.tower = t ? t.id : -1; ev.amount = e.gold; ev.weapon = t ? t.weapon : null; }
   }
 
   /** A tower touched (status, mark, tag: mark = true) or hurt an enemy: the assist slots. */
@@ -2113,6 +2136,7 @@ class CtxImpl implements Ctx<any> {
     a.x = x; a.y = y; a.r = radius; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
     a.exclude = o?.exclude ? o.exclude.id : -1; a.stun = o?.stun ?? 0; a.push = o?.push ?? 0; a.slow = o?.slow ?? 0; a.slowTime = o?.slowTime ?? 0;
     if (o?.name) a.name = o.name;
+    return a.group;
   }
   chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay = 0): void {
     const a = this.f.newAction(this.t, this.i, 'chain', spec.cause ?? 'chain', this.lin, this.dep + 1, delay);
@@ -2172,7 +2196,7 @@ class CtxImpl implements Ctx<any> {
   private src(tag: Tag): number { return tagDefByKey(tag.key).perTower ? this.t.id : 0; }
   addTag(e: Foe, tag: Tag, amount: number, seconds?: number): number {
     const en = e as En;
-    if (!en.alive) return 0;
+    if (!en.alive && en !== this.f.dying) return 0;
     const v = this.tag(e, tag) + amount;
     this.f.tagSet(en, tag.key, this.src(tag), v, seconds);
     const def = tagDefByKey(tag.key);
@@ -2185,7 +2209,7 @@ class CtxImpl implements Ctx<any> {
     }
     return v;
   }
-  setTag(e: Foe, tag: Tag, value: number, seconds?: number): void { if ((e as En).alive) this.f.tagSet(e as En, tag.key, this.src(tag), value, seconds); }
+  setTag(e: Foe, tag: Tag, value: number, seconds?: number): void { if ((e as En).alive || e === this.f.dying) this.f.tagSet(e as En, tag.key, this.src(tag), value, seconds); }
   clearTag(e: Foe, tag: Tag): void {
     const en = e as En;
     const k = this.f.tagSlot(en, tag.key, this.src(tag));

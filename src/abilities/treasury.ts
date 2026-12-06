@@ -19,7 +19,6 @@ import { fmtNum } from './cards';
 import { defineFamily, num, tier } from './define';
 import { BIG_R, GILD_CAP, gild, slow } from './statuses';
 import { F_NOHOOK, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
-import { hasTier } from './registry';
 import { SHOT_LOOK } from '../data/ages';
 import { TM_PAID, TM_PATRON } from '../data/marks';
 import { SPLASH_SOFTCAP } from '../config';
@@ -214,8 +213,8 @@ export function killToll(e: SimEnemy, ctx: AbilityCtx): number {
     const s = st(ctx);
     if (s.nl < LUCK_CAP) { s.lkX[s.nl] = e.x; s.lkY[s.nl] = e.y; s.lkT[s.nl] = lucky; s.nl++; }
   } else if (booth) ctx.fx.ability('treasury.toll.1', e.x, e.y, booth.x, booth.y, 0, booth);
-  const paid = e.shakePaid > 0 ? e.shakePaid : 0;
-  const cap = GILD_CAP - paid;
+  const shook = e.shakePaid > 0 ? e.shakePaid : 0;
+  const cap = GILD_CAP - shook;
   if (mul > cap) mul = cap;
   return mul / g;
 }
@@ -255,7 +254,7 @@ function payout(t: SimTower, amount: number, ctx: AbilityCtx): number {
   if (hire > 0) {
     // hired gold waits (bank) when nobody is on the board; one volley fires everything hired so far
     let bank = a[AB_BANK] + hire;
-    const cap = BANK_PAYOUTS * t.s.income * JP_HIGH;
+    const cap = BANK_PAYOUTS * t.s.income * (owns(t, 2, 4) ? JP_HIGH : 1);
     if (bank > cap) bank = cap;
     if (fireVolley(t, bank, ctx)) { a[AB_BANK] = 0; kind |= PK_VOLLEY; } else { a[AB_BANK] = bank; kind |= PK_BANKED; }
   }
@@ -305,6 +304,7 @@ function anyEnemy(ctx: AbilityCtx): boolean {
 
 /** Inserts e into tgt[from..from+n) sorted by key descending, keeping at most k; returns the new count. */
 function topK(e: SimEnemy, key: number, from: number, n: number, k: number): number {
+  if (k <= 0) return 0;
   if (n === k && key <= tgtV[from + n - 1]) return n;
   let i = n < k ? n : k - 1;
   while (i > 0 && tgtV[from + i - 1] < key) { tgt[from + i] = tgt[from + i - 1]; tgtV[from + i] = tgtV[from + i - 1]; i--; }
@@ -580,16 +580,15 @@ function stepFamily(_dt: number, ctx: AbilityCtx): void {
   s.next = ctx.time + TICK;
   s.stamp++;
   const tw = ctx.towers;
-  let shake = false;
   for (let i = 0; i < tw.length; i++) {
     const t = tw[i];
     if (t.type !== 'treasury') continue;
     if (t.paths[0] >= 5) ensureRoad(t, ctx);
-    if (t.paths[0] >= 3) { tickShakedown(t, ctx, s); shake = true; }
+    if (t.paths[0] >= 3) tickShakedown(t, ctx, s);
     if (t.paths[1] >= 1 && t.ab[AB_BANK] > 0 && fireVolley(t, t.ab[AB_BANK], ctx)) t.ab[AB_BANK] = 0;
     if (t.paths[2] >= 5) { wonderPrice(t, ctx); wonderMeter(t); }
   }
-  if (shake || s.shE.some !== undefined) sweepShakedown(s);
+  sweepShakedown(s);
   tickZones(ctx);
 }
 
@@ -670,6 +669,3 @@ export const treasury = defineFamily('treasury', {
     }),
   ],
 }, { stepFamily });
-
-// keep hasTier referenced for readers looking for the ownership rule (registry.hasTier is equivalent to owns())
-void hasTier;

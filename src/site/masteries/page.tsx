@@ -111,7 +111,7 @@ const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
 const kindClass = (k: string): string => 'ms-kind ms-kind-' + k;
 
 function Shaping(): JSX.Element {
-  return <p class="ms-shaping">Masteries are still being shaped: the owner is rethinking their types and combinations, so names, grades and numbers here change with the game's data.</p>;
+  return <p class="ms-shaping">Masteries are still being shaped: their types and combinations are being rethought, so names, grades and numbers here will change with the game.</p>;
 }
 
 // ---------------------------------------------------------------------------------------------------------

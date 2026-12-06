@@ -21,10 +21,12 @@ export interface TrayView {
   /** The build new machines follow ('' = none: machines are placed empty). */
   defaultName: string;
   defaultLanes: TowerId[];
+  /** The player never chose: new machines follow the design's starter build (the preset marked `starter`). */
+  starter: boolean;
   /** One round of "Level all": machines that would buy a level, and the gold together (0 = nothing affordable). */
   round: { buys: number; cost: number; machines: number };
 }
-export const tray = signal<TrayView>({ cost: 0, afford: false, ok: true, machines: 0, full: false, defaultName: '', defaultLanes: [], round: { buys: 0, cost: 0, machines: 0 } });
+export const tray = signal<TrayView>({ cost: 0, afford: false, ok: true, machines: 0, full: false, defaultName: '', defaultLanes: [], starter: false, round: { buys: 0, cost: 0, machines: 0 } });
 export const armed = signal(false);
 export const mul = signal<LevelMul>(1);
 
@@ -114,7 +116,9 @@ export const page = signal<PageView | null>(null);
 export const version = signal(0);
 
 // ---------- sheets of the machine game (one at a time, like ../store sheet) ----------
-export interface BuildRow extends Plan { lanes: TowerId[]; cost: number; left: number; kind: 'preset' | 'saved' | 'copied'; isDefault: boolean; following: boolean }
+export interface BuildRow extends Plan { lanes: TowerId[]; cost: number; left: number; kind: 'preset' | 'saved' | 'copied'; isDefault: boolean; following: boolean;
+  /** The design's starter build: what new machines follow until the player chooses another. */
+  starter: boolean }
 export type MSheet =
   /** Follow a build: presets, saved builds, the copied one, a pasted code; `machineId` 0 = choosing the default
    *  for new machines from the tray. */

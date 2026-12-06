@@ -45,6 +45,7 @@
 .mtr-build-n { max-width: 100%; font-size: 13px; line-height: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mtr-build-l { width: 100%; display: flex; align-items: center; gap: 4px; font-size: 10.5px; }
 .mtr-build-c { margin-left: auto; color: var(--cyan, #29e0ff); font-weight: 700; letter-spacing: 0.04em; }
+.mtr-build-c.starter { color: var(--ag-gold); text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.06em; }
 .mtr-all { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; border-color: rgba(255, 210, 63, 0.55); background: color-mix(in srgb, var(--ag-gold) 9%, var(--ag-btn)); }
 .mtr-all.poor { border-color: var(--ag-line2); background: var(--ag-btn); }
 .mtr-all:disabled { opacity: 0.5; }

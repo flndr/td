@@ -43,7 +43,7 @@ function BuildsSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'builds' }> }): JSX
         <p class="ms-sub">
           {forMachine
             ? <>A machine that follows a build buys its next node by itself whenever it gains a point: levelling is one tap. {sh.following ? <>It follows <b>{sh.following}</b>.</> : 'It follows none.'}</>
-            : <>Every machine you place starts on this build and installs its first node at once. The star marks it.</>}
+            : <>Every machine you place starts on this build and installs its first node at once. The star marks it.{sh.rows.some((r) => r.starter) && <> Until you choose one, new machines follow the starter build, <b>{sh.rows.find((r) => r.starter)!.name}</b>.</>}</>}
         </p>
         {(sh.note || sh.error) && <p class={'ms-note' + (sh.error ? ' err' : '')} role="status">{sh.error || sh.note}</p>}
         <div class="ms-body sheet-scroll">
@@ -69,6 +69,7 @@ function BuildsSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'builds' }> }): JSX
                         <b class="ms-build-n">{r.name}</b>
                         {r.following && <span class="ms-tag">following</span>}
                         {r.isDefault && <span class="ms-tag gold">default</span>}
+                        {r.starter && !r.isDefault && <span class="ms-tag">starter</span>}
                       </span>
                       <span class="ms-build-l">
                         {r.lanes.map(laneTitle).join(' + ') || 'No mastery'} · {r.nodes.length} nodes · {r.cost} points

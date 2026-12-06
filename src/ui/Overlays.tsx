@@ -54,7 +54,7 @@ function Toggles() {
       </button>
       {M.on.value && (
         <button class={'btn tog' + (s.treePause ? ' on' : '')} aria-pressed={s.treePause}
-          aria-label={`The game pauses while a machine's panel, its tree or its character page is open: ${s.treePause ? 'on' : 'off'}`} onClick={() => M.act().setTreePause(!s.treePause)}>
+          aria-label={`The game pauses while a machine sheet is open (its panel, its tree, its character page, the builds, the stash):${s.treePause ? 'on' : 'off'}`} onClick={() => M.act().setTreePause(!s.treePause)}>
           <span>Panels <b>{s.treePause ? 'PAUSE' : 'LIVE'}</b></span>
         </button>
       )}

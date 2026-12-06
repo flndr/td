@@ -360,6 +360,7 @@ export function createMachineMode(env: ShellEnv) {
     const v: M.TrayView = {
       cost: q.cost, afford: q.afford, ok: q.ok, machines: q.machines, full: q.machines >= MAX_MACHINES,
       defaultName: dp ? dp.name : '', defaultLanes: dp ? planLanes(dp.nodes).slice(0, 3) : [],
+      starter: !!dp && data.defaultBuild === '',
       round: { buys: round.buys.length, cost: round.cost, machines: round.machines },
     };
     const key = JSON.stringify(v);
@@ -633,7 +634,7 @@ export function createMachineMode(env: ShellEnv) {
     const def = defaultRef();
     const row = (p: Plan, kind: M.BuildRow['kind']): M.BuildRow => ({
       ...p, lanes: planLanes(p.nodes), cost: planCost(p.nodes), left: m ? planLeft(p.nodes, m) : p.nodes.length, kind,
-      isDefault: !!p.ref && p.ref === def, following: !!cur && cur.name === p.name && cur.nodes.length === p.nodes.length,
+      isDefault: !!p.ref && p.ref === def, starter: kind === 'preset' && !!p.ref && p.ref === firstDefault(), following: !!cur && cur.name === p.name && cur.nodes.length === p.nodes.length,
     });
     const rows: M.BuildRow[] = [];
     if (copied) rows.push(row(copied, 'copied'));
@@ -848,9 +849,11 @@ export function createMachineMode(env: ShellEnv) {
 
   /** Board input is blocked and nothing else may open (a sheet, the age banner, a full page). */
   const blocking = (): boolean => !!(M.sheet.value || M.ageBanner.value || M.page.value);
-  /** The simulation stands still: a sheet or the banner, choosing a machine for an item, and, while the setting
-   *  says so (Panels PAUSE / LIVE), a machine's panel or its page: nothing is lost behind what the player reads. */
-  const pausing = (): boolean => !!(M.sheet.value || M.ageBanner.value || M.fit.value || ((M.page.value || selM) && data.treePause));
+  /** The simulation stands still: an item pick or the banner, choosing a machine for an item, and, while the
+   *  setting says so (Panels PAUSE / LIVE), every machine sheet: its panel, its tree and character page, the
+   *  builds and the stash. One setting for all of them: nothing is lost behind what the player reads. */
+  const sheetPauses = (s: M.MSheet): boolean => s.kind === 'items' || s.kind === 'picked' || data.treePause;
+  const pausing = (): boolean => !!((M.sheet.value && sheetPauses(M.sheet.value)) || M.ageBanner.value || M.fit.value || ((M.page.value || selM) && data.treePause));
 
   // ---------- actions for the components ----------
   const actions: M.MachineActions = {

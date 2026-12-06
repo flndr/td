@@ -89,11 +89,11 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
             <button class="ag-btn mtr-cancel" onClick={() => M.act().disarm()}>CANCEL</button>
           </span>
         )}
-        <button class="mtr-build" aria-label={t.defaultName ? `New machines follow the build ${t.defaultName}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
+        <button class="mtr-build" aria-label={t.defaultName ? `New machines follow the ${t.starter ? 'starter ' : ''}build ${t.defaultName}${t.starter ? ' until you choose another' : ''}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
           onClick={() => M.act().openDefaultBuild()}>
           <span class="ag-lbl">NEW MACHINES</span>
           <span class="mtr-build-n">{t.defaultName || 'Empty'}</span>
-          <span class="mtr-build-l">{t.defaultLanes.length ? t.defaultLanes.map((l) => <Lane key={l} id={l} size={13} />) : <span class="mut">no build</span>}<span class="mtr-build-c">change</span></span>
+          <span class="mtr-build-l">{t.defaultLanes.length ? t.defaultLanes.map((l) => <Lane key={l} id={l} size={13} />) : <span class="mut">no build</span>}<span class={'mtr-build-c' + (t.starter ? ' starter' : '')}>{t.starter ? 'starter' : 'change'}</span></span>
         </button>
         <button class={'mtr-all' + (r.buys > 0 ? '' : ' poor')} disabled={r.machines === 0}
           aria-label={r.buys > 0 ? `Level all: ${r.buys} ${r.buys === 1 ? 'machine gains' : 'machines gain'} a level for ${fmt(r.cost)} gold, builds are followed. Hold to repeat` : 'Level all: not enough gold for any machine'}

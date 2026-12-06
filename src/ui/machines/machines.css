@@ -267,8 +267,8 @@
    keeps its own line here too (the tower game folds it into the wave row): the world age, the item pick, the
    stash and the points chip never squeeze the next-wave preview or the boss bar. */
 @media (max-height: 700px) {
-  .shell.mm .play .agesrow { display: flex; height: 44px; padding-bottom: 2px; }
-  .shell.mm .agesrow .ag-wa, .shell.mm .agesrow .ag-hbadge { height: 40px; }
+  .shell.mm .play .agesrow { display: flex; height: 48px; padding-bottom: 2px; }
+  .shell.mm .agesrow .ag-wa, .shell.mm .agesrow .ag-hbadge { height: 44px; }
   .shell.mm .short-only { display: none; }
   .shell.mm .waverow .lvl { display: flex; }
 }

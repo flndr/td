@@ -240,16 +240,26 @@ function Dock(): JSX.Element {
   return <div class="dock" role="toolbar" aria-label="Machine actions"><ActionButtons labels={false} /></div>;
 }
 
+/** A synergy's mark outside the tree: the same two-coloured hexagon, with its rank. */
+function Hex({ a, b, rank, state, size }: { a: string; b: string; rank?: number; state: 'owned' | 'buy' | 'locked'; size: number }): JSX.Element {
+  return (
+    <svg class={`hex is-${state}`} width={size} height={size} viewBox="-18 -18 36 36" aria-hidden="true" style={{ '--c': a, '--c2': b }}>
+      <path class="hex-a" d="M-15 0L-7.5 -13L7.5 -13L15 0Z" />
+      <path class="hex-b" d="M15 0L7.5 13L-7.5 13L-15 0Z" />
+      {rank !== undefined && <text y="4.2" text-anchor="middle" font-size="11.5" font-weight="700">{numeral(rank - 1)}</text>}
+    </svg>
+  );
+}
+
 // ---------- node detail ----------
 function NodeIcon({ id }: { id: NodeId }): JSX.Element {
   const n = TREE.nodes[id];
   const st = statuses.value.get(id);
   const lane = TREE.lane[n.lane];
-  const style: Record<string, string> = { '--c': lane.colour };
-  if (n.kind === 'synergy') style['--c2'] = TREE.lane[n.laneB].colour;
+  if (n.kind === 'synergy') return <Hex a={lane.colour} b={TREE.lane[n.laneB].colour} rank={n.rank} state={st?.state ?? 'locked'} size={48} />;
   return (
-    <span class={`ni ni-${n.kind} is-${st?.state ?? 'locked'}`} style={style} aria-hidden="true">
-      {n.kind === 'core' ? <b>{numeral(n.grade)}</b> : n.kind === 'tier' ? <PathGlyph id={n.pathId} size={24} /> : <b>{numeral(n.rank - 1)}</b>}
+    <span class={`ni ni-${n.kind} is-${st?.state ?? 'locked'}`} style={{ '--c': lane.colour }} aria-hidden="true">
+      {n.kind === 'core' ? <b>{numeral(n.grade)}</b> : <PathGlyph id={n.pathId} size={24} />}
     </span>
   );
 }
@@ -368,6 +378,29 @@ function Detail({ id }: { id: NodeId }): JSX.Element {
   );
 }
 
+/** The handle on top of a bottom sheet: drag it down (or tap it) to close the sheet. */
+function Grab({ onClose }: { onClose: () => void }): JSX.Element {
+  const y0 = useRef<number | null>(null);
+  const move = (e: PointerEvent): void => {
+    if (y0.current === null) return;
+    const sheetEl = (e.currentTarget as HTMLElement).parentElement;
+    const dy = Math.max(0, e.clientY - y0.current);
+    if (sheetEl) sheetEl.style.transform = `translateY(${dy}px)`;
+  };
+  const end = (e: PointerEvent): void => {
+    if (y0.current === null) return;
+    const dy = e.clientY - y0.current;
+    y0.current = null;
+    const sheetEl = (e.currentTarget as HTMLElement).parentElement;
+    if (sheetEl) sheetEl.style.transform = '';
+    if (dy > 56 || Math.abs(dy) < 4) onClose();
+  };
+  return (
+    <button class="grab" aria-label="Close" onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
+      onPointerMove={move} onPointerUp={end} onPointerCancel={() => { y0.current = null; }}><i /></button>
+  );
+}
+
 function DetailPanel(): JSX.Element | null {
   const id = selected.value;
   const isWide = wide.value;
@@ -390,7 +423,7 @@ function DetailPanel(): JSX.Element | null {
     const leftSide = L.nodes[id].x > L.w * 0.6;
     return <aside class={'side' + (leftSide ? ' is-left' : '')} aria-label="Node detail"><Detail id={id} /></aside>;
   }
-  return <aside class="sheet is-node" aria-label="Node detail"><span class="grab" aria-hidden="true" /><Detail id={id} /></aside>;
+  return <aside class="sheet is-node" aria-label="Node detail"><Grab onClose={() => { selected.value = null; }} /><Detail id={id} /></aside>;
 }
 
 // ---------- presets ----------
@@ -425,7 +458,7 @@ function Modal({ title, kick, children, cls }: { title: string; kick: string; ch
   return (
     <div class="modal" role="dialog" aria-modal="true" aria-label={title} onClick={() => { sheet.value = null; }}>
       <div class={`sheet is-modal ${cls}`} onClick={(e) => e.stopPropagation()}>
-        <span class="grab" aria-hidden="true" />
+        <Grab onClose={() => { sheet.value = null; }} />
         <div class="mo-head">
           <div><span class="kick">{kick}</span><h2>{title}</h2></div>
           <button class="sq" aria-label="Close" onClick={() => { sheet.value = null; }}><CloseI size={18} /></button>
@@ -644,7 +677,7 @@ function Summary(): JSX.Element {
               );
             })}
             <div class={'bar bar-syn' + (sp.synergies ? '' : ' is-zero')} role="row" title={`Synergies: ${pts(sp.synergies)}`}>
-              <span class="bar-name" role="cell"><span class="bar-sw bar-sw-syn" />Synergies</span>
+              <span class="bar-name" role="cell"><span class="bar-sw bar-sw-syn"><Hex a="currentColor" b="currentColor" state={sp.synergies ? 'owned' : 'locked'} size={20} /></span>Synergies</span>
               <span class="bar-track" role="cell"><i style={{ width: `${(sp.synergies / maxLane) * 100}%` }} /><b class="num">{sp.synergies}</b></span>
             </div>
           </div>
@@ -686,8 +719,8 @@ function Summary(): JSX.Element {
           {syn.length === 0 && <p class="mo-empty">None. A synergy needs two neighbouring lanes, both with the core socket of its column.</p>}
           <ul class="syns">
             {syn.map((s) => (
-              <li key={s.id} style={{ '--c': TREE.lane[s.lane].colour, '--c2': TREE.lane[s.laneB].colour }}>
-                <span class="syn-hex" aria-hidden="true"><b>{numeral(s.rank - 1)}</b></span>
+              <li key={s.id}>
+                <Hex a={TREE.lane[s.lane].colour} b={TREE.lane[s.laneB].colour} rank={s.rank} state="owned" size={34} />
                 <div><b>{s.name}</b><span class="syn-pair">{TREE.lane[s.lane].title} + {TREE.lane[s.laneB].title}</span><p>{s.line}</p></div>
               </li>
             ))}

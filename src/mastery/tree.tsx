@@ -208,7 +208,7 @@ export function TreeView(): JSX.Element {
           const grade = coreCount(b, lg.id);
           const note = grade
             ? `Core ${numeral(grade - 1)} · ${pts(spentLanes[lg.id])}`
-            : `Not installed · ${pts(cost(b, lane.core[0].id))}`;
+            : `Install: ${pts(cost(b, lane.core[0].id))}`;
           return (
             <g key={lg.id} class={'lh' + (grade ? ' is-on' : '')} style={{ '--c': lane.colour }}>
               <g class="lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
@@ -291,8 +291,7 @@ export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?:
               <rect key={t.id} class={nodes.has(t.id) ? 'is-on' : ''} x={x0 + (p.ix + 1) * dx + 0.5} y={t.column * dy + 0.6} width={dx - 1.8} height={dy - 1.8} rx="1" />
             )))}
             {TREE.synergies.filter((s) => s.lane === l.id).map((s) => (
-              <rect key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} x={x0 + 4 * dx + 0.7} y={s.column * dy + 1.5} width="2.6" height="2.6"
-                transform={`rotate(45 ${x0 + 4 * dx + 2} ${s.column * dy + 2.8})`} />
+              <circle key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} cx={x0 + 4 * dx + 2} cy={s.column * dy + 2.5} r="1.5" />
             ))}
           </g>
         );

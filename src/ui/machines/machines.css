@@ -279,3 +279,6 @@
   .mtr-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 5px; }
   .mtr-tile .mm-por { display: none; }
 }
+
+/* a phone turned sideways: the "rotate your phone" screen lies over the machine's page and sheets too */
+.shell.mm .ov-rotate { z-index: 60; }

@@ -287,6 +287,29 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await closePanel();
   });
 
+  await step('the setting Tree PAUSES / LIVE (pause menu): with LIVE the game runs on behind the tree', async () => {
+    await tapS('.hud-btns .btn.sq >> nth=1', 500);
+    assert(await has('.ov-pause'), 'no pause menu');
+    const tog = '.ov-pause .btn.tog >> nth=3';
+    assert(/Tree\s*PAUSES/i.test(await page.locator(tog).innerText()), 'default is not PAUSES: ' + await page.locator(tog).innerText());
+    await shot('18b-pause-menu');
+    await tapS(tog, 300);
+    assert(await ev(() => window.__td.data.treePause === false), 'setting not changed');
+    await tapS('.ov-pause .btn.primary', 400);
+    await tile(A[0], A[1], 600);
+    await tapS('.mp-act.tree', 800);
+    const t0 = await ev(() => window.__td.game.time);
+    await wait(700);
+    assert((await ev(() => window.__td.game.time)) > t0 + 0.3, 'the game did not run on behind the tree');
+    await tapRoot('.mt-hd-x');
+    await closePanel();
+    // back to the default
+    await tapS('.hud-btns .btn.sq >> nth=1', 500);
+    await tapS(tog, 300);
+    await tapS('.ov-pause .btn.primary', 400);
+    assert(await ev(() => window.__td.data.treePause === true), 'setting not restored');
+  });
+
   // ---------------------------------------------------------------- no chores
   await step('the HUD chip counts machines with unspent points; a tap cycles through them', async () => {
     const s = await st();

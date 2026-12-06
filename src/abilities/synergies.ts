@@ -1814,6 +1814,7 @@ const SPECS: Readonly<Record<string, Spec>> = {
   'syn:storm+marksman:1': { keys: ['arc_damage', 'max_arcs', 'charged'], rule: 'b59a40f4', make: liveRail },
 };
 import { WEAPON_SPECS } from './synergies.weapons'; Object.assign(SPECS, WEAPON_SPECS); // the weapon pairs' other ranks (their own file)
+import { SPECS_SUPPORT } from './synergies.support'; Object.assign(SPECS, SPECS_SUPPORT); // ranks 2 and 3 of the Salvage and Command pairs (their own file)
 
 /** A short mark of a rule's wording with its digits taken out, so tuning a number does not change it and a
  *  rewritten mechanic does (FNV-1a over the letters). */

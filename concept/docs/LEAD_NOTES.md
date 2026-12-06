@@ -28,6 +28,8 @@ Written by the lead (main session) on 2026-12-06 so the work can continue after 
 
 - ANSWERS TO THE LEAD'S FIVE QUESTIONS (2026-12-06): "1. max 2 main weapons per machine. But combinations is what makes the fun: for example mortar combines with cryo will damage and freeze in an area of effect. Or arc and gun will enable hits to jump to other enemies and so on. There are so many cool ideas. Find them for me. 2. [how many machines] not relevant currently. 3. [ages after the Future] maybe we do that later. 4. [enemies: one red army that turns into machines] ok. 5. [lane names Salvage, Command, Gun, Arc, Cryo, Chem, Mortar, Lance] ok fine."
 
+- FIRST REAL PLAY OF THE MACHINE GAME (2026-12-06, on an iPhone in the Brave browser, inside the claude.ai page viewer): the run ended at wave 10 after 1:19 with two machines (highest level 4), and the game-over card had no visible button: "How to continue after a game is lost. Didn't see any button, clicked around, nothing worked." The viewer gives the page only about 390 x 590 CSS pixels; everything had been tested at 390 x 844 and 375 x 667.
+
 ## Rulings the lead made on the player's behalf (they can overrule any)
 
 All in `BUILD.md`. In short: five upgrades per age then Advance; a new tower starts in its family's first form; four families from the start, the rest unlock by tech level (the highest age any tower reached); one map (Greenwood) drawn once per age; board has half a tile of margin above and below; picks can be deferred and the last one changed until the next wave; level-up perks wait as a badge; Treasury's age step x1.6; art ships as separate image files next to a single HTML page.
@@ -251,7 +253,7 @@ Not started:
 
 ## What has NOT been verified
 
-- Nothing has run on a real iPhone: frame rate, safe areas, sound unlock, memory.
+- The player has now played on a real iPhone (in a browser, inside the claude.ai page viewer). KNOWN FROM THAT: the page area there is only about 390 x 590 CSS pixels; `100vh` may not be the visible area. Still unverified on the device: frame rate, safe areas, sound unlock, memory.
 - Nobody has heard any sound.
 - Whether the new build's art files load inside the Claude app's page viewer (first multi-file build).
 - Balance is in flux; individual family measurements contradict each other (see the cross-family summary in `ABILITY_NOTES.md`).

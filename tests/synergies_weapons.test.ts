@@ -12,6 +12,7 @@ import { spineId as S, tierNodeId as T, type Grade, type NodeId } from '../src/m
 import { synergyCoverage } from '../src/abilities/synergies';
 import { WEAPON_SPECS } from '../src/abilities/synergies.weapons';
 import { SYN_ARC_FAR, SYN_LANCE_BEND, type SimEnemy, type SimTower, type SimZone } from '../src/abilities/api';
+import { lanceSweeping } from '../src/abilities/marksman';
 import { TIERS } from '../src/data/abilities';
 import { EF_CARRIER } from '../src/data/marks';
 import type { GameOptions, Machine, TowerId } from '../src/types';
@@ -499,6 +500,28 @@ describe('weapon synergies: Gun + Lance', () => {
     const want = Math.min(N.max_shots, Math.floor(gun.s.rate * N.duration + 1e-9));
     expect(lance.dealt - d1).toBeCloseTo(want * lance.s.dmg / HS.damage_mul * N.damage, 3);
   });
+
+  node(syn('shooter', 'marksman', 3), 'Belt-Fed Lance: with Sweep the whole fan of a burst shot is a burst shot', () => {
+    const SWEEP = ['marksman.painter.1', 'marksman.painter.2', 'marksman.painter.3', 'marksman.painter.4', 'marksman.painter.5'] as const;
+    const { g, m, A: gun, B: lance, id } = pair('shooter', 'marksman', 3, SWEEP.map((t) => T(t)));
+    const N = num(id);
+    never(gun); never(lance);
+    foe(g, m);
+    for (let i = 1; i < N.every; i++) { once(g, lance); run(g, 1); }
+    once(g, lance); // the Nth shot: its own fan is a normal shot
+    expect(lanceSweeping(lance)).toBe(true);
+    expect(lance.dynDmg).toBe(1);
+    let held = 0, other = 0;
+    for (let i = 0; i < 3 * 60; i++) {
+      g.step(DT);
+      if (lance.dynDmg === 1) continue;
+      if (lanceSweeping(lance) && Math.abs(lance.dynDmg - N.damage) < 1e-9) held++; else other++;
+    }
+    expect(held).toBeGreaterThan(10); // the fans of its burst shots, swept at the burst's damage
+    expect(other).toBe(0);
+    expect(lance.dynDmg).toBe(1);
+    expect(lanceSweeping(lance)).toBe(false);
+  });
 });
 
 // =====================================================================================================
@@ -652,20 +675,23 @@ describe('weapon synergies: Arc + Lance', () => {
     expect(strike()).toBe(0);
   });
 
-  /** A lance shot at `a` with other enemies beside its line: [what the lance dealt, turns shown]. */
-  function crooked(extra: readonly NodeId[], chain: number, others: number): { dealt: number; turns: number; dmg: number; hits: number[]; refund: () => number } {
+  /**
+   * A lance shot at `a` with other enemies placed round the bend of the lane so that the shot can turn from one to
+   * the next (each within the reach of a turn of the one before, off the segments flown before, and the one
+   * after next out of reach): what the lance dealt, the turns shown, each enemy's loss, the beams drawn.
+   */
+  function crooked(extra: readonly NodeId[], chain: number, others: number) {
     const rec = recorder();
     const { g, m, A: arc, B: lance, id } = pair('storm', 'marksman', 3, extra, { fx: rec.fx, sfx: rec.sfx });
     const N = num(id);
     never(arc); never(lance);
-    lance.mode = 'first';
-    const a = foe(g, m, 1e12, 'brute', 1.2); // the first on the lane: the lance aims at it
+    lance.mode = 'strong';
+    const a = foe(g, m, 2e12, 'brute', -1); // the strongest: the lance aims at it
     const all: SimEnemy[] = [a];
-    let prev = a, from = m as { x: number; y: number };
-    for (let i = 0; i < others; i++) {
-      // each next one beside the line the shot has flown so far, inside the reach of a turn
-      const o = foe(g, m, 1e12, 'brute', beside(g, m, from, prev, N.turn_reach - 0.4, 0.9, 0.8, a.d - 0.05, all));
-      all.push(o); from = prev; prev = o;
+    for (const dd of [1, 3.5, 6, 8].slice(0, others)) all.push(foe(g, m, 1e12, 'brute', dd));
+    for (let i = 1; i < all.length; i++) {
+      expect(Math.hypot(all[i].x - all[i - 1].x, all[i].y - all[i - 1].y)).toBeLessThan(N.turn_reach - 0.3);
+      if (i > 1) expect(Math.hypot(all[i].x - all[i - 2].x, all[i].y - all[i - 2].y)).toBeGreaterThan(N.turn_reach + 0.02);
     }
     arc.s.chain = chain;
     expect(lance.hk.flags & SYN_LANCE_BEND).toBe(SYN_LANCE_BEND);
@@ -673,44 +699,57 @@ describe('weapon synergies: Arc + Lance', () => {
     const dealt = shot();
     expect(lance.aim as SimEnemy).toBe(a);
     return {
-      dealt, turns: rec.calls['ability_' + id] ?? 0, dmg: lance.s.dmg, hits: all.map((e) => e.maxHp - e.hp),
-      refund: () => { expect(g.refundNode(m, id)).toBe(true); expect(lance.hk.flags).toBe(lance.hk.flags & ~SYN_LANCE_BEND); arc.s.chain = chain; return shot(); },
+      dealt, turns: rec.calls['ability_' + id] ?? 0, dmg: lance.s.dmg, hits: all.map((e) => e.maxHp - e.hp), beams: rec.calls.beam ?? 0,
+      refund: (): number => { expect(g.refundNode(m, id)).toBe(true); expect(lance.hk.flags & SYN_LANCE_BEND).toBe(0); arc.s.chain = chain; return shot(); },
     };
   }
 
   node(syn('storm', 'marksman', 3), 'Crooked Lance: at its last hit the shot turns toward the nearest enemy it has not hit and flies on weaker, once per few jumps', () => {
-    const N = num(syn('storm', 'marksman', 3));
+    const N = num(syn('storm', 'marksman', 3)), f = N.falloff;
     // a bare Arc with jumps for one turn: the line, then one more segment at `falloff`
     const one = crooked([], N.jumps_per_turn, 3);
     expect(one.turns).toBe(1);
+    expect(one.dealt).toBeCloseTo(one.dmg * (1 + f), 3);
     expect(one.hits[0]).toBeGreaterThanOrEqual(one.dmg - 0.01);
-    expect(one.dealt).toBeGreaterThanOrEqual(one.dmg * (1 + N.falloff) - 1e-6);
-    expect(one.hits.slice(1).filter((h) => h >= one.dmg * N.falloff - 0.01).length).toBeGreaterThanOrEqual(1);
+    expect(one.hits[1]).toBeGreaterThanOrEqual(one.dmg * f - 0.01);
     // fewer jumps than one turn needs: a straight shot
     const none = crooked([], N.jumps_per_turn - 1, 3);
     expect(none.turns).toBe(0);
-    expect(none.dealt).toBeLessThan(one.dealt);
-    // jumps for two turns; and never more than max_turns
-    const two = crooked([], 2 * N.jumps_per_turn, 4);
+    expect(none.dealt).toBeCloseTo(none.dmg, 3);
+    // jumps for two turns: each at `falloff` of the one before; every enemy once
+    const two = crooked([], 2 * N.jumps_per_turn, 3);
     expect(two.turns).toBe(2);
-    expect(two.dealt).toBeGreaterThanOrEqual(two.dmg * (1 + N.falloff + N.falloff * N.falloff) - 1e-6);
-    const many = crooked([], 50, 6);
+    expect(two.dealt).toBeCloseTo(two.dmg * (1 + f + f * f), 3);
+    // never more than max_turns, however many jumps (a fourth enemy stands ready for one more)
+    const many = crooked([], 50, 4);
     expect(many.turns).toBe(N.max_turns);
+    let sum = 0;
+    for (let k = 0, v = 1; k <= N.max_turns; k++, v *= f) sum += v;
+    expect(many.dealt).toBeCloseTo(many.dmg * sum, 3);
     // refunded: straight again
-    expect(one.refund()).toBeLessThan(one.dealt);
+    expect(one.refund()).toBeCloseTo(one.dmg, 3);
   });
 
-  node(syn('storm', 'marksman', 3), 'Crooked Lance: a lance with tiers bends inside its own shot, the centre line only, inside the segment limit', () => {
-    const N = num(syn('storm', 'marksman', 3));
+  node(syn('storm', 'marksman', 3), 'Crooked Lance: a lance with tiers bends inside its own shot, before its prongs, inside the segment limit', () => {
+    const N = num(syn('storm', 'marksman', 3)), f = N.falloff;
     const painter = crooked([T('marksman.painter.1')], N.jumps_per_turn, 3);
     expect(painter.turns).toBe(1);
-    expect(painter.dealt).toBeGreaterThanOrEqual(painter.dmg * (1 + N.falloff) - 1e-6);
+    expect(painter.dealt).toBeCloseTo(painter.dmg * (1 + f), 3);
+    expect(painter.refund()).toBeLessThan(painter.dealt); // (Paint: the second shot finds its target Exposed)
+    // Trident: the centre line bends; the prongs fly as before
     const trident = crooked([T('marksman.lance.1'), T('marksman.lance.2')], N.jumps_per_turn, 3);
     expect(trident.turns).toBe(1);
-    const star = crooked([T('marksman.lance.1'), T('marksman.lance.2'), T('marksman.lance.3'), T('marksman.lance.4'), T('marksman.lance.5')], 50, 6);
-    expect(star.turns).toBeGreaterThanOrEqual(1);
-    expect(star.turns).toBeLessThanOrEqual(N.max_turns);
-    for (const h of star.hits) expect(h).toBeGreaterThanOrEqual(0);
+    expect(trident.dealt).toBeGreaterThanOrEqual(trident.dmg * (1 + f) - 0.01);
+    // Starburst: the turns come first, and the whole shot stays inside the lance's limit of segments
+    const star = crooked([T('marksman.lance.1'), T('marksman.lance.2'), T('marksman.lance.3'), T('marksman.lance.4'), T('marksman.lance.5')], 50, 4);
+    expect(star.turns).toBe(N.max_turns);
+    expect(star.beams).toBeLessThanOrEqual(tnum('marksman.lance.5').max_segments);
+    expect(star.beams).toBeGreaterThan(N.max_turns + 1);
+    // Sweep: the aimed beam of the fan bends; the later beams pass over what the turns hit
+    const SWEEP = ['marksman.painter.1', 'marksman.painter.2', 'marksman.painter.3', 'marksman.painter.4', 'marksman.painter.5'] as const;
+    const sweep = crooked(SWEEP.map((id) => T(id)), N.jumps_per_turn, 3);
+    expect(sweep.turns).toBe(1);
+    expect(sweep.hits[1]).toBeGreaterThanOrEqual(sweep.dmg * f - 0.01);
   });
 });
 
@@ -861,25 +900,31 @@ describe('weapon synergies: Chem + Lance', () => {
 
   node(syn('plague', 'marksman', 3), 'Outbreak Shot: the first enemies of every Nth lance shot carry clouds of the Chem\'s poison; the Chem\'s carrier limits hold', () => {
     const { g, m, chem, lance, id, N, row, by, clouds, carriers, volley } = outbreak([], 7);
-    for (let i = 1; i < N.every; i++) once(g, lance);
+    for (let i = 1; i < N.every; i++) { once(g, lance); run(g, 0.3); }
     expect(carriers().length).toBe(0);
+    expect(poisoned(g, by)).toBe(false); // beside the line and outside the vial's pool
     once(g, lance);
     for (const e of row) expect(e.hp).toBeLessThan(e.maxHp);
-    expect(by.hp).toBe(by.maxHp); // beside the line
     expect(carriers().length).toBe(N.carriers);
     expect(clouds().length).toBe(N.carriers);
     for (const z of clouds()) expect(z.r).toBeCloseTo(N.radius, 9);
-    // the cloud gives the Chem's poison at full strength to what it touches (Venom Slug poisons only what the lance hits)
-    expect(poisoned(g, by)).toBe(false);
+    // the clouds give the Chem's poison at full strength to what they touch
     run(g, 0.3);
     expect(poisoned(g, by)).toBe(true);
     expect(by.poison).toBeCloseTo(chem.s.dmg, 6);
     expect(by.poisonSrc as SimTower).toBe(chem);
-    // the Chem's limit of carriers holds, the oldest replaced
-    const PZ = tnum('plague.carrier.1');
+    // the same enemies again: they carry on, no more of them
     volley();
-    expect(carriers().length).toBe(Math.min(PZ.max_per_tower, row.length));
-    expect(clouds().length).toBe(carriers().length);
+    expect(carriers().length).toBe(N.carriers);
+    // another group: the Chem's limit of carriers holds, the oldest replaced
+    const PZ = tnum('plague.carrier.1');
+    expect(2 * N.carriers).toBeGreaterThan(PZ.max_per_tower);
+    const front: SimEnemy[] = [];
+    for (let i = 0; i < N.carriers; i++) front.push(foe(g, m, 1e12, 'mite', 3 + 0.004 * i, 0));
+    volley();
+    expect(front.every((e) => (e.eflags & EF_CARRIER) !== 0)).toBe(true);
+    expect(carriers().length).toBe(PZ.max_per_tower);
+    expect(clouds().length).toBe(PZ.max_per_tower);
     // they last `duration`
     run(g, N.duration + 0.3);
     expect(carriers().length).toBe(0);

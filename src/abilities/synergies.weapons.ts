@@ -34,7 +34,7 @@ import {
   type AbilityCtx, type SimEnemy, type SimShell, type SimTower, type SimZone, type SynergyImpl,
 } from './api';
 import { SHELL } from './bombard';
-import { SCARS_BOARD, lanceBeamLength, lanceBend, lanceExtend } from './marksman';
+import { SCARS_BOARD, lanceBeamLength, lanceBend, lanceExtend, lanceSweeping } from './marksman';
 import { plagueInfect, plagueRelease } from './plague';
 import { freeze, isPoisoned, slow } from './statuses';
 import { stormFar } from './storm';
@@ -62,6 +62,7 @@ const L_BF_LEFT = 17;    // Belt-Fed Lance: burst shots still to fire
 const L_BF_NEXT = 18;    // Belt-Fed Lance: time of the next burst shot
 const L_BF_GAP = 19;     // Belt-Fed Lance: time between two burst shots
 const L_BF_UNTIL = 20;   // Belt-Fed Lance: game time the burst ends
+const L_BF_HELD = 21;    // Belt-Fed Lance: the lance's dynDmg to put back when the fan of a burst shot is swept out (0 = none held)
 const A_AC_NEXT = 16;    // Afterclap: earliest time of the next shell
 const M_SEED_N = 20;     // Storm Seed: mortar shots counted
 const L_FG_N = 17;       // Frost Gate: lance shots counted
@@ -241,7 +242,7 @@ function creepingFrost(d: SynergyDef): SynergyImpl[] {
         ab[G_CF_TOK] -= 1;
         ctx.fx.ability(d.id, e.x, e.y, best.x, best.y, best.r, t);
       },
-      picked: (t) => { t.ab[G_CF_TOK] = 0; t.ab[G_CF_AT] = 0; },
+      picked: (t) => { t.ab[G_CF_TOK] = 1; t.ab[G_CF_AT] = 0; }, // (a token to start with)
     },
   }];
 }
@@ -397,7 +398,7 @@ function hotReload(d: SynergyDef): SynergyImpl[] {
         lance.cd = cd > 0 ? cd : 0;
         ctx.fx.ability(d.id, e.x, e.y, lance.x, lance.y, N.per_crit, lance);
       },
-      picked: (t) => { t.ab[G_HR_TOK] = 0; t.ab[G_HR_AT] = 0; },
+      picked: (t) => { t.ab[G_HR_TOK] = 1; t.ab[G_HR_AT] = 0; }, // (a token to start with)
     },
   }];
 }
@@ -428,6 +429,12 @@ function beltFedLance(d: SynergyDef): SynergyImpl[] {
       },
       step: (t, _dt, ctx) => {
         const ab = t.ab;
+        if (ab[L_BF_HELD] > 0) {
+          // a burst shot with Sweep: the later beams of its fan are that shot's too; the lance fires nothing else
+          // until the fan is swept out
+          if (lanceSweeping(t)) return;
+          t.dynDmg = ab[L_BF_HELD]; ab[L_BF_HELD] = 0;
+        }
         if (!(ab[L_BF_LEFT] > 0)) return;
         const time = ctx.time;
         if (time < ab[L_BF_NEXT] - EPS) return;
@@ -439,13 +446,13 @@ function beltFedLance(d: SynergyDef): SynergyImpl[] {
         beltShot = t;
         const ok = ctx.freeShot(t);
         beltShot = null;
-        t.dynDmg = was;
+        if (ok && was > 0 && lanceSweeping(t)) ab[L_BF_HELD] = was; else t.dynDmg = was;
         if (!ok) return; // no target in range (or the board's free shots are spent): it tries again next step
         ab[L_BF_LEFT]--;
         ab[L_BF_NEXT] += ab[L_BF_GAP];
       },
-      picked: (t) => { t.ab[L_BF_N] = 0; t.ab[L_BF_LEFT] = 0; },
-      sold: (t) => { t.ab[L_BF_LEFT] = 0; },
+      picked: (t) => { t.ab[L_BF_N] = 0; t.ab[L_BF_LEFT] = 0; t.ab[L_BF_HELD] = 0; },
+      sold: (t) => { const ab = t.ab; ab[L_BF_LEFT] = 0; if (ab[L_BF_HELD] > 0) { t.dynDmg = ab[L_BF_HELD]; ab[L_BF_HELD] = 0; } },
     },
   }];
 }

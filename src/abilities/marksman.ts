@@ -210,6 +210,9 @@ export function lanceBeamLength(t: SimTower, ux: number, uy: number, dist: numbe
   return beamLen(t, ux, uy, dist, hasTier(t, HORIZON), hasTier(t, LONGWATCH));
 }
 
+/** For synergy nodes (Belt-Fed Lance): t's last shot is still being held and swept (Sweep's later beams follow). */
+export function lanceSweeping(t: SimTower): boolean { return t.ab[AB_SW_LEFT] > 0 && hasTier(t, SWEEP); }
+
 /** Crooked Lance (src/abilities/synergies.weapons.ts sets it; only for a module that carries SYN_LANCE_BEND): called
  *  from the fire function when the centre line of a shot has hit an enemy, with the last one it hit, before any
  *  prong is fired. It may add segments to the shot with lanceExtend(). */

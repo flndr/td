@@ -39,6 +39,10 @@ export interface BotPolicy {
   train: number;
   /** Call the next wave as soon as the lane is empty. */
   callEarly: boolean;
+  /** A fixed build for every tower (balance instrument, scripts/rpg-balance.ts): `strict` is bought in order, each
+   *  item to its rank (`<node>@<rank>`, default all ranks; `secondary:<weapon>` picks the mastery), waiting for
+   *  points rather than skipping; then `greedy` as the other policies do (the first item it can buy). */
+  wish?: { secondary: WeaponId | null; strict: string[]; greedy: string[] };
 }
 
 /** The board when wave `wave` was sent. */
@@ -88,6 +92,9 @@ export interface BotResult {
   late: { wave: number; to20: number; after10: number } | null;
   /** First wave the gate lost strength. */
   firstLeak: number;
+  /** Damage by weapon (all towers of that weapon), and by weapon and source. */
+  byWeapon: Record<string, number>;
+  byWeaponSource: Record<string, Record<string, number>>;
 }
 
 /** The registry, loaded defensively: while implementers are mid-change a mechanic file may not load; the bots
@@ -130,10 +137,39 @@ function wishList(weapon: WeaponId, policy: BotPolicy): { list: NodeId[]; second
 }
 
 const NODE_BY_ID = new Map<string, NodeDef>();
-for (const w of Object.values(WEAPONS)) for (const n of w.primary) NODE_BY_ID.set(n.id, n);
+for (const w of Object.values(WEAPONS)) for (const n of [...w.primary, ...w.secondary.nodes]) NODE_BY_ID.set(n.id, n);
+for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) NODE_BY_ID.set(n.id, n);
+
+/** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. */
+export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number },
+  wish: NonNullable<BotPolicy['wish']>, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean): void {
+  for (let guard = 0; guard < 80 && t.pointsFree > 0; guard++) {
+    let bought = false, blocked = false;
+    for (const item of wish.strict) {
+      if (item.startsWith('secondary:')) {
+        if (t.build.secondary) continue;
+        if (pick(item.slice(10) as WeaponId)) bought = true; else blocked = true;
+        break;
+      }
+      const [id, rk] = item.split('@');
+      const n = NODE_BY_ID.get(id);
+      const want = rk ? Number(rk) : (n?.ranks.length ?? 1);
+      if ((t.build.ranks[id] ?? 0) >= want) continue;
+      if (buy(id)) bought = true; else blocked = true;
+      break;
+    }
+    if (blocked) return;
+    if (!bought) for (const id of wish.greedy) if (buy(id)) { bought = true; break; }
+    if (!bought) return;
+  }
+}
 
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
+  if (policy.wish) {
+    spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok);
+    return;
+  }
   const { list, secondary } = wishList(t.weapon, policy);
   if (secondary && !t.build.secondary && t.level >= 8 && t.pointsFree >= 2) f.pickSecondary(t.id, secondary);
   for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
@@ -283,13 +319,20 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   }
   sample();
   const bySource: Record<string, number> = {};
-  for (const t of f.towers) for (const [k, v] of Object.entries(t.dealtBy ?? {})) bySource[k] = (bySource[k] ?? 0) + v;
+  const byWeapon: Record<string, number> = {};
+  const byWeaponSource: Record<string, Record<string, number>> = {};
+  for (const t of f.towers) for (const [k, v] of Object.entries(t.dealtBy ?? {})) {
+    bySource[k] = (bySource[k] ?? 0) + v;
+    byWeapon[t.weapon] = (byWeapon[t.weapon] ?? 0) + v;
+    const ws = (byWeaponSource[t.weapon] ??= {});
+    ws[k] = (ws[k] ?? 0) + v;
+  }
   return {
     policy: policy.name, weapons: policy.weapons.join('/'), seed, wave: f.wave, seconds: Math.round(f.time),
     towers: f.towers.length, levels: f.towers.map((t) => t.level), pace, bySource, dropped: f.stats.dropped,
     droppedBy: { ...(f.stats.droppedBy ?? {}) },
     msPerTick: (performance.now() - t0) / Math.max(1, ticks),
-    samples, lives, starve: starvation(samples), late: lateOf(samples, lives), firstLeak,
+    samples, lives, starve: starvation(samples), late: lateOf(samples, lives), firstLeak, byWeapon, byWeaponSource,
   };
 }
 

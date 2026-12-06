@@ -9,7 +9,8 @@ import { newBuild, sheet } from '../model';
 import { Dock } from './dock';
 import { Hud, setUserPause } from './hud';
 import { Overlays } from './overlays';
-import { wname } from './common';
+import { pathNameOf, tenths, wname } from './common';
+import { suggest } from './suggest';
 import {
   banner, bump, clearSave, done, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
   saveRun, say, screensOpen, selected, settings, userPaused,
@@ -28,6 +29,8 @@ export let boardView: BoardView | null = null;
 /** No taps until then (a tap that closed a sheet must not land on the board under it). */
 let tapGuard = 0;
 export function guardTaps(ms = 350): void { tapGuard = performance.now() + ms; }
+/** True right after a tap opened something: the browser's click that follows a touch must not close it again. */
+export function tapsGuarded(): boolean { return performance.now() < tapGuard; }
 
 export function Board(): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -51,9 +54,7 @@ export function Board(): JSX.Element {
       const f = r.fight;
       if (f.started && !f.paused && !f.over) r.played += dt;
       f.frame(dt);
-      const evs = r.drain();
-      handle(evs);
-      r.batch = evs;
+      handle(r.events.drain());
       // the selection and the ghost, every frame (cheap)
       const sel = selected.value;
       view.select(sel !== null && f.tower(sel) ? sel : null);
@@ -140,9 +141,14 @@ export function confirmGhost(): void {
   const f = r.fight;
   if (m.kind === 'place') {
     const res = f.place(m.weapon, g.c, g.r);
-    if (done(res)) {
+    if (done(res) && res.ok) {
       ghostTile.value = null;
-      if (!f.started) say('Placed. Start the first wave when you are ready.', 'info');
+      // the first tower sends wave 1 at once: the run starts with something to watch
+      if (!f.started) done(f.callWave());
+      // a new tower comes with a point: offer its first node right away (one tap, or Not now)
+      const t = res.tower;
+      const sug = t.pointsFree > 0 ? suggest(t.build, undefined, pathNameOf) : null;
+      if (sug) { quick.value = { tower: t.id, node: sug.node.id }; guardTaps(450); }
     }
   } else if (m.kind === 'move') {
     const mv = moveCommand(f);
@@ -191,7 +197,7 @@ function handle(evs: readonly FightEvent[]): void {
       case 'leak':
         if (now > leakUntil) leakSum = 0;
         leakSum += e.amount; leakUntil = now + 1800; gateHit.value = now;
-        say(`Leak! The gate loses ${Math.round(leakSum)}`, 'bad', -1, 1.8);
+        say(`Leak! The gate loses ${tenths(leakSum)}`, 'bad', -1, 1.8);
         break;
       case 'waveStart':
         if (e.name === 'champion' || e.name === 'boss') {
@@ -204,8 +210,7 @@ function handle(evs: readonly FightEvent[]): void {
         say(boss ? 'The boss is on the lane!' : 'A champion is on the lane!', 'wave', -2, 2.4);
         break;
       }
-      case 'waveClear': say(`Wave ${e.amount} cleared`, 'wave', -3, 1.8); saveRun(); break;
-      case 'gold': if (e.amount > 0) say(`+${Math.round(e.amount)} gold`, 'gold', -4, 1.8); break;
+      case 'waveClear': say(`Wave ${e.amount} cleared${e.r > 0 ? ` · gate +${tenths(e.r)}` : ''}`, 'wave', -3, 1.6); saveRun(); break;
       case 'gameOver': finish(); break;
       default: break;
     }

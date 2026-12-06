@@ -1,7 +1,7 @@
 // The board and enemy art the renderer draws from, behind one adapter. The tower RPG's own world art
 // (src/rpg/art/world.ts, every atlas with its own pixels per tile) is used as soon as its bake is complete;
 // until then the old Future board and units (src/art/ages/future.ts, 78 px per tile) stand in.
-// THE SWITCH: `WORLD_ART ?? null` below; when the new art lands nothing else changes.
+// The switch is per piece: the board and each enemy kind come from the new art when it has them, else from the old.
 import { WORLD_ART } from '../art/world';
 import { future } from '../../art/ages/future';
 import type { Frame, Offset, UnitKind } from '../../art/manifest';
@@ -37,26 +37,39 @@ export interface WorldSource {
   id: string;
   board: WBoard;
   units: Record<EnemyKind, WUnit>;
+  /** Pieces drawn from the old art because the new art lacks them. */
+  fallback?: string[];
 }
 
-function fromNew(): WorldSource | null {
-  const W = WORLD_ART;
-  if (!W) return null;
-  const unit = (u: typeof W.boss): WUnit => ({
-    image: u.image, shadowImage: u.shadowImage, ppt: u.ppt, facings: u.facings, frames: u.frames, stride: u.stride,
+type NewUnit = { image: string; shadowImage: string; ppt: number; facings: number; frames: number; stride: number; sprites: Frame[]; shadow: { scale: number; frames: Frame[] }; tops?: number[]; top: number; radius: number };
+
+function newUnit(u: NewUnit | null | undefined): WUnit | null {
+  if (!u || !u.image || !u.sprites || u.sprites.length < u.facings * u.frames || !u.shadow || u.shadow.frames.length < u.facings) return null;
+  return {
+    image: u.image, shadowImage: u.shadowImage || u.image, ppt: u.ppt || 234, facings: u.facings, frames: u.frames, stride: u.stride,
     sprites: u.sprites, shadowScale: u.shadow.scale, shadows: u.shadow.frames,
     tops: u.tops ?? new Array(u.facings).fill(u.top), radius: u.radius,
-  });
-  const k = W.units;
-  return {
-    id: 'rpg',
-    board: { image: W.board.image, ppt: W.board.ppt, origin: W.board.origin, w: W.board.w, h: W.board.h,
-      front: W.board.front ? { image: W.board.front.image, sprites: W.board.front.sprites } : null },
-    units: {
-      mite: unit(k.mite), runner: unit(k.runner), swarmling: unit(k.swarmling), brute: unit(k.brute), shield: unit(k.shield),
-      splitter: unit(k.splitter), healer: unit(k.healer), champion: unit(k.champion), boss: unit(W.boss),
-    },
   };
+}
+
+const KINDS: readonly EnemyKind[] = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'champion', 'boss'];
+
+/** Per piece: the new art where it exists and is complete, the old Future art for anything missing. */
+function build(): WorldSource {
+  const old = fromFuture();
+  const W = WORLD_ART as unknown as { board?: { image: string; ppt: number; origin: Offset; w: number; h: number; front?: { image: string; sprites: { frame: Frame; at: Offset; y: number }[] } }; units?: Record<string, NewUnit>; boss?: NewUnit } | null;
+  const fallback: string[] = [];
+  let board = old.board;
+  if (W?.board?.image && W.board.ppt) {
+    const B = W.board;
+    board = { image: B.image, ppt: B.ppt, origin: B.origin, w: B.w, h: B.h, front: B.front ? { image: B.front.image, sprites: B.front.sprites } : null };
+  } else fallback.push('board');
+  const units = {} as Record<EnemyKind, WUnit>;
+  for (const k of KINDS) {
+    const n = newUnit(k === 'boss' ? W?.boss : W?.units?.[k]);
+    if (n) units[k] = n; else { units[k] = old.units[k]; fallback.push(k); }
+  }
+  return { id: fallback.length ? (fallback.length === KINDS.length + 1 ? 'future' : 'rpg (old: ' + fallback.join(', ') + ')') : 'rpg', board, units, fallback };
 }
 
 function fromFuture(): WorldSource {
@@ -79,4 +92,4 @@ function fromFuture(): WorldSource {
   };
 }
 
-export const WORLD: WorldSource = fromNew() ?? fromFuture();
+export const WORLD: WorldSource = build();

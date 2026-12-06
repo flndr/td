@@ -3,7 +3,7 @@
 // every look can be judged without the game. ?shot=1 hides the bars; ?bench=1 records frame times in
 // window.__bench; ?low=1 starts in low quality.
 import { createTestFight, type EnemyKind, type EnemyView, type FieldKind, type FieldView, type FightEvent, type FightEventType,
-  type FightTest, type LinkKind, type LinkView, type ProjectileKind, type ProjectileView, type TowerView,
+  type FightTest, type EventReader, type LinkKind, type LinkView, type ProjectileKind, type ProjectileView, type TowerView,
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_LOCKED, ST_MARKED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED } from '../sim';
 import type { WeaponId } from '../contract';
 import { examples } from '../ui/examples';
@@ -46,16 +46,28 @@ class Inject {
 
 let nextFake = 1_000_000;
 
+/** A reader of the fight's events with the scene's injected events appended. */
+function injectedReader(f: FightTest, inj: Inject): EventReader {
+  const r = FightProto.subscribe.call(f);
+  const buf: FightEvent[] = [];
+  return {
+    drain() {
+      const a = r.drain();
+      if (!inj.events.length) return a;
+      buf.length = 0; for (const e of a) buf.push(e); for (const e of inj.events) buf.push(e); inj.events = [];
+      return buf;
+    },
+    close() { r.close(); },
+  };
+}
+let FightProto: { subscribe(this: FightTest): EventReader };
+
 function wrap(f: FightTest, inj: Inject): Fight {
   const ens: EnemyView[] = [];
   return new Proxy(f as unknown as Fight, {
     get(target, prop) {
       const t = target as unknown as FightTest;
-      if (prop === 'drainEvents') return () => {
-        const a = t.drainEvents();
-        if (!inj.events.length) return a;
-        const out = [...a, ...inj.events]; inj.events = []; return out;
-      };
+      if (prop === 'subscribe') return () => injectedReader(t, inj);
       if (prop === 'links') return inj.links.length ? [...t.links, ...inj.links] : t.links;
       if (prop === 'fields') return inj.fields.length ? [...t.fields, ...inj.fields] : t.fields;
       if (prop === 'projectiles') return inj.projectiles.length ? [...t.projectiles, ...inj.projectiles] : t.projectiles;
@@ -393,19 +405,14 @@ function start(name: string): void {
   view?.destroy();
   scene = SCENES.find((s) => s.name === name) ?? SCENES[0];
   fight = createTestFight({ seed: 7, startGold: 1e9 });
+  FightProto = Object.getPrototypeOf(fight);
   inj = new Inject();
   st = { t: 0, acc: {}, sel: null, view: null, ids: [] };
   scene.setup(fight, inj, st);
   if (!scene.proxy) {
     // events only: patch the instance (no proxy in the way of the measured path)
-    const orig = fight.drainEvents.bind(fight);
-    const buf: FightEvent[] = [];
-    fight.drainEvents = () => {
-      const a = orig();
-      if (!inj.events.length) return a;
-      buf.length = 0; for (const e of a) buf.push(e); for (const e of inj.events) buf.push(e); inj.events = [];
-      return buf;
-    };
+    const f0 = fight, i0 = inj;
+    (fight as { subscribe: () => EventReader }).subscribe = () => injectedReader(f0, i0);
   }
   const F: Fight = scene.proxy ? wrap(fight, inj) : fight;
   view = createBoardView(canvas, F, { base: '/', quality: params.get('low') ? 'low' : 'high' });

@@ -3,9 +3,8 @@
 // try/catch (the viewer may forbid it).
 import { signal } from '@preact/signals';
 import * as SIM from '../sim';
-import * as FIGHT from '../sim/fight';
-import type { FightApi, FightEvent, Result, TargetMode, TowerView } from '../sim';
-import { createFight } from '../sim';
+import type { EventReader, FightApi, FightSave, Result, TowerView } from '../sim';
+import { createFight, loadFight } from '../sim';
 import type { NodeId, WeaponId } from '../contract';
 import { WEAPONS } from '../data';
 
@@ -63,7 +62,7 @@ export function say(text: string, kind: Toast['kind'] = 'info', tower?: number, 
   const now = performance.now();
   const list = toasts.value.filter((t) => t.until > now && !(tower !== undefined && t.tower === tower && t.kind === kind));
   list.push({ id: ++toastId, text, kind, tower, until: now + seconds * 1000 });
-  toasts.value = list.slice(-2);
+  toasts.value = list.slice(-1);
 }
 export function pruneToasts(): void {
   const now = performance.now();
@@ -86,35 +85,35 @@ export interface Run {
   played: number;
   /** Last node each tower bought (for "repeat last"). */
   lastBought: Map<number, NodeId>;
-  /** The fight's events of this frame, handed on to the renderer by the tapped drainEvents. */
-  batch: readonly FightEvent[];
-  drain: () => readonly FightEvent[];
-  /** Waves reached when the result was made. */
+  /** The game's own reader of the fight's events (the renderer drains the default reader itself). */
+  events: EventReader;
   result: RunResult | null;
 }
 export let run: Run | null = null;
 export const result = signal<RunResult | null>(null);
 
-const EMPTY: readonly FightEvent[] = [];
-
 function adopt(fight: FightApi, seed: number, played: number): Run {
-  // One reader of events: the game drains them after each frame, then hands the same batch to the renderer
-  // (which calls fight.drainEvents() itself inside draw()).
-  const drain = fight.drainEvents.bind(fight);
-  const r: Run = { fight, seed, played, lastBought: new Map(), batch: EMPTY, drain, result: null };
-  (fight as { drainEvents: () => readonly FightEvent[] }).drainEvents = () => { const b = r.batch; r.batch = EMPTY; return b; };
-  return r;
+  return { fight, seed, played, lastBought: new Map(), events: fight.subscribe(), result: null };
 }
 
-const qa = (() => { try { return new URLSearchParams(location.search).has('qa'); } catch { return false; } })();
+/** The test fight with its cheats (?qa) exists only in a build made with VITE_QA=1. */
+const qa = (() => {
+  if (!import.meta.env.VITE_QA) return false;
+  try { return new URLSearchParams(location.search).has('qa'); } catch { return false; }
+})();
+
+/** The speed a run starts at (decided by playing: 1x makes the first minute dull). */
+export const START_SPEED: 1 | 2 | 3 = 2;
 
 export function newRun(): void {
   const seed = (Math.random() * 0x7fffffff) | 0;
-  const fight = qa ? SIM.createTestFight({ seed }) : createFight({ seed });
+  const fight = import.meta.env.VITE_QA && qa ? SIM.createTestFight({ seed }) : createFight({ seed });
+  fight.setSpeed(START_SPEED);
   startWith(adopt(fight, seed, 0));
 }
 
 function startWith(r: Run): void {
+  run?.events.close();
   run = r;
   selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null;
   quick.value = null; userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
@@ -124,84 +123,34 @@ function startWith(r: Run): void {
 
 export function toTitle(): void {
   if (run && !run.fight.over) saveRun();
+  run?.events.close();
   run = null;
   result.value = null; screensOpen.value = null; userPaused.value = false;
   screen.value = 'title';
-  hasSave.value = savedRunExists();
+  hasSave.value = readSave() !== null;
 }
 
-/* ---------------------------------------------------------------- what the fight may offer later */
+/* ---------------------------------------------------------------- moving and saving */
 
-type AnyFight = Record<string, unknown>;
-/** The move command, when the fight has one. */
-export function moveCommand(f: FightApi): ((tower: number, c: number, r: number) => Result) | null {
-  const m = (f as unknown as AnyFight).move;
-  return typeof m === 'function' ? (m as (t: number, c: number, r: number) => Result).bind(f) : null;
-}
-/** The fight's quote for a move to (c, r), when it has one. */
 export interface MoveQuote { ok: boolean; cost: number; afford: boolean; reason: string }
+/** The fight's quote for moving a tower to (c, r). */
 export function moveQuote(f: FightApi, tower: number, c: number, r: number): MoveQuote | null {
-  const q = (f as unknown as AnyFight).moveQuote;
-  if (typeof q !== 'function') return null;
-  try { return (q as (t: number, c: number, r: number) => MoveQuote).call(f, tower, c, r); } catch { return null; }
+  return f.moveQuote ? f.moveQuote(tower, c, r) : null;
 }
-/** The targeting modes a tower may use (the fight's list when it has one). */
-export function targetModes(f: FightApi, tower: number): readonly TargetMode[] {
-  const m = (f as unknown as AnyFight).modes;
-  if (typeof m === 'function') { try { return (m as (t: number) => readonly TargetMode[]).call(f, tower); } catch { /* default */ } }
-  return ['first', 'last', 'strong', 'near'];
+export function moveCommand(f: FightApi): ((tower: number, c: number, r: number) => Result) | null {
+  return f.move ? f.move.bind(f) : null;
 }
 
-/** The fight's save, when it has one: a JSON string (or a JSON-able object). */
-function fightSave(f: FightApi): string | null {
-  const o = f as unknown as AnyFight;
-  for (const k of ['save', 'toJSON', 'snapshot']) {
-    const fn = o[k];
-    if (typeof fn === 'function') {
-      try {
-        const v = (fn as () => unknown).call(f);
-        if (typeof v === 'string') return v;
-        if (v && typeof v === 'object') return JSON.stringify(v);
-      } catch (e) { console.warn('save failed', e); return null; }
-    }
-  }
-  return null;
-}
-/** A fight from a save, when the fight's module can load one. */
-const LOADERS = ['loadFight', 'restoreFight', 'fightFromJSON', 'fromSave'];
-function loader(): ((s: unknown) => unknown) | null {
-  for (const S of [SIM, FIGHT] as unknown as AnyFight[]) for (const k of LOADERS) if (typeof S[k] === 'function') return S[k] as (s: unknown) => unknown;
-  return null;
-}
-function fightLoad(json: string): FightApi | null {
-  const fn = loader();
-  if (!fn) return null;
-  for (const arg of [safeParse(json), json]) {
-    try { const f = fn(arg); if (f && typeof f === 'object' && 'frame' in (f as object)) return f as FightApi; } catch { /* try the other form */ }
-  }
-  return null;
-}
-function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { return null; } }
-
-/** Whether this build of the fight can save and load at all. */
-let saveSupport: boolean | null = null;
-export function canSave(): boolean {
-  if (saveSupport === null) {
-    const probe = createFight({ seed: 1 }) as unknown as AnyFight;
-    saveSupport = loader() !== null && ['save', 'toJSON', 'snapshot'].some((k) => typeof probe[k] === 'function');
-  }
-  return saveSupport;
-}
-
-interface Saved { v: 1; fight: string; seed: number; played: number; wave: number; gold: number; towers: number; at: number }
+interface Saved { v: 2; fight: FightSave; seed: number; played: number; wave: number; at: number }
 
 export function saveRun(): void {
   const r = run;
-  if (!r || r.fight.over || !r.fight.started) return;
-  const json = fightSave(r.fight);
-  if (!json) return;
-  const s: Saved = { v: 1, fight: json, seed: r.seed, played: r.played, wave: r.fight.wave, gold: Math.floor(r.fight.gold), towers: r.fight.towers.length, at: Date.now() };
-  try { localStorage.setItem(RUN_KEY, JSON.stringify(s)); hasSave.value = true; } catch { /* no storage */ }
+  if (!r || r.fight.over || !r.fight.started || !r.fight.save) return;
+  try {
+    const s: Saved = { v: 2, fight: r.fight.save(), seed: r.seed, played: r.played, wave: r.fight.wave, at: Date.now() };
+    localStorage.setItem(RUN_KEY, JSON.stringify(s));
+    hasSave.value = true;
+  } catch { /* no storage, or the save failed: this visit only */ }
 }
 export function clearSave(): void {
   try { localStorage.removeItem(RUN_KEY); } catch { /* nothing */ }
@@ -212,27 +161,28 @@ function readSave(): Saved | null {
     const raw = localStorage.getItem(RUN_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Saved;
-    return s && s.v === 1 && typeof s.fight === 'string' ? s : null;
+    return s && s.v === 2 && s.fight && typeof s.fight === 'object' ? s : null;
   } catch { return null; }
 }
-function savedRunExists(): boolean { return readSave() !== null && canSave(); }
-export const hasSave = signal(savedRunExists());
+export const hasSave = signal(readSave() !== null);
+/** For the Continue button. The fight's save is the board as it was when the oldest wave still on it was sent,
+ *  so that wave starts again. */
 export function savedSummary(): string {
   const s = readSave();
   if (!s) return '';
-  // the fight's save holds the board as it was when the oldest wave on it was sent: that is where Continue starts
-  const inner = safeParse(s.fight) as { wave?: number; towers?: unknown[] } | null;
-  const wave = (typeof inner?.wave === 'number' ? inner.wave : s.wave) + 1;
-  const towers = Array.isArray(inner?.towers) ? inner.towers.length : s.towers;
-  return `Wave ${wave} · ${towers} ${towers === 1 ? 'tower' : 'towers'}`;
+  const next = s.fight.wave + 1;
+  const replay = s.wave > s.fight.wave;
+  const n = s.fight.towers.length;
+  return `${replay ? `wave ${next} starts again` : `wave ${next} next`} · ${n} ${n === 1 ? 'tower' : 'towers'}`;
 }
 
 export function continueRun(): boolean {
   const s = readSave();
   if (!s) return false;
-  const f = fightLoad(s.fight);
-  if (!f) { say('This save no longer fits the game.', 'bad'); clearSave(); return false; }
+  let f: FightApi;
+  try { f = loadFight(s.fight); } catch { say('This save no longer fits the game.', 'bad'); clearSave(); return false; }
   f.setPaused(false);
+  f.setSpeed(START_SPEED);
   startWith(adopt(f, s.seed, s.played));
   say(`Welcome back. Wave ${f.wave + 1} comes next.`, 'info');
   return true;

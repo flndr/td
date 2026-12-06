@@ -6,8 +6,8 @@ import {
   FX_BLAST, FX_BOLT, FX_BUILD, FX_DISCHARGE, FX_FLASH, FX_IMPACT, FX_LEVEL, FX_LINE, FX_MARK, FX_PLACE, FX_RAIL,
   FX_RING, FX_SCORCH, FX_SELL, FX_SPIKE, FX_STRIKE, FX_STUN, P_COIN, P_DEBRIS, P_DUST, P_EMBER,
 } from './fx';
-import { N_GOLD, N_LEVEL, N_XP } from './numbers';
-import { styleOf, TINTS, type Style } from './palette';
+import { N_GOLD, N_INFO, N_LEVEL, N_XP } from './numbers';
+import { styleOf, TINTS, type Style, type Tint } from './palette';
 import type { View } from './view';
 
 const MAX_IMPACTS = 10; // per frame
@@ -34,6 +34,14 @@ export function route(v: View, ev: FightEvent): void {
   const now = v.now;
   switch (ev.type) {
     case 'fire': return fire(v, ev);
+    case 'land': return land(v, ev);
+    case 'waveClear': {
+      if (ev.r > 0) {
+        const L = v.fight.lane, n = L.px.length - 1;
+        v.nums.pop(N_INFO, ev.r, L.px[n], Math.min(v.fight.rows - 0.2, L.py[n]), now, '+' + (Math.round(ev.r * 10) / 10) + ' gate');
+      }
+      return;
+    }
     case 'hit': case 'crit': {
       const e = v.enemyById.get(ev.enemy);
       const crit = ev.type === 'crit';
@@ -99,13 +107,13 @@ export function route(v: View, ev: FightEvent): void {
     }
     case 'explosion': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-      const st = styleOf(ev.name, t ? t.weapon : 'cannon');
+      const st = styleOf(ev.name, t ? t.weapon : ev.weapon ?? 'cannon', ev.source);
       blast(v, st, ev.x, ev.y, Math.max(0.3, ev.r));
       return;
     }
     case 'chain': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-      const st = styleOf(ev.name, t ? t.weapon : 'arc');
+      const st = styleOf(ev.name, t ? t.weapon : ev.weapon ?? 'arc', ev.source);
       if (v.fx.counts[FX_BOLT] > 40) return; // a storm: more segments add nothing readable
       const e = v.enemyById.get(ev.enemy);
       const it = v.fx.add(FX_BOLT, now, 0.2, ev.x, ev.y, 0.2, st.tint);
@@ -115,7 +123,7 @@ export function route(v: View, ev: FightEvent): void {
     }
     case 'discharge': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-      const st = styleOf(ev.name, t ? t.weapon : 'arc');
+      const st = styleOf(ev.name, t ? t.weapon : ev.weapon ?? 'arc', ev.source);
       const e = v.enemyById.get(ev.enemy);
       const it = v.fx.add(FX_DISCHARGE, now, 0.3, ev.x, ev.y, v.hitH(e), st.tint); it.r = Math.max(0.5, ev.r || 0.7);
       const r = v.fx.add(FX_RING, now, 0.35, ev.x, ev.y, 0, st.tint); r.r = it.r; r.tint2 = st.fam === 'h' ? TINTS.purple : st.tint;
@@ -221,60 +229,69 @@ export function route(v: View, ev: FightEvent): void {
 
 function fire(v: View, ev: FightEvent): void {
   const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-  if (!t) return;
+  const weapon = t ? t.weapon : ev.weapon;
+  if (!weapon) return;
   const now = v.now;
-  v.muzzle(t, mz);
-  const st = styleOf(ev.name, t.weapon);
+  const st = styleOf(ev.name, weapon, ev.source);
   const tint = st.tint;
-  const lots = v.impacts >= MAX_IMPACTS;
-  switch (t.weapon) {
-    case 'gunner': {
-      if (lots && t.shots % 3) return;
-      const it = v.fx.add(FX_FLASH, now, 0.06, mz.x, mz.y, mz.z, tint); it.r = st.fam === 'p' ? 0.2 : 0.26;
-      return;
-    }
-    case 'cannon': {
-      const it = v.fx.add(FX_FLASH, now, 0.12, mz.x, mz.y, mz.z, tint); it.r = 0.42;
-      v.smoke(3, mz.x, mz.y, mz.z, 0.45);
-      return;
-    }
-    case 'missile': {
-      const it = v.fx.add(FX_FLASH, now, 0.08, mz.x, mz.y, mz.z, tint); it.r = 0.24;
-      v.smoke(1, mz.x, mz.y, mz.z, 0.35);
-      return;
-    }
-    case 'railgun': {
-      // the slug's line flashes through the whole reach at once
-      const range = v.rangeOf(t);
-      const a = Math.atan2(ev.y1 - t.y, ev.x1 - t.x);
-      const ex = t.x + Math.cos(a) * range, ey = t.y + Math.sin(a) * range;
-      const it = v.fx.add(FX_RAIL, now, 0.42, mz.x, mz.y, mz.z, tint);
-      it.x1 = ex; it.y1 = ey; it.z1 = 0.18; it.w = 0.04 * (st.fam === 'p' ? 1 : 1.2);
-      it.tint2 = st.fam === 'p' ? TINTS.white : st.tint2;
-      const f = v.fx.add(FX_FLASH, now, 0.1, mz.x, mz.y, mz.z, tint); f.r = 0.34;
-      return;
-    }
-    case 'arc': {
-      const e = v.enemyById.get(t.target);
-      const it = v.fx.add(FX_BOLT, now, 0.17, mz.x, mz.y, mz.z, tint);
-      it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.032; it.big = true;
-      const f = v.fx.add(FX_FLASH, now, 0.08, mz.x, mz.y, mz.z, tint); f.r = 0.22;
-      return;
-    }
-    case 'beam': {
-      // the standing beam link is the attack; a soft pulse at the lens on its first tick only
-      if (t.shots % 20 !== 1) return;
-      const f = v.fx.add(FX_FLASH, now, 0.1, mz.x, mz.y, mz.z, tint); f.r = 0.22;
-      return;
-    }
+  // a mechanic's line or bolt starts where it was launched; the tower's own attack at its muzzle
+  const fromTower = !!t && Math.abs(ev.x - t.x) < 0.05 && Math.abs(ev.y - t.y) < 0.05;
+  if (fromTower) v.muzzle(t!, mz); else { mz.x = ev.x; mz.y = ev.y; mz.z = 0.2; }
+  const e = ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : t ? v.enemyById.get(t.target) : undefined;
+  // instant lines carry their real end (r = 1): drawn exactly from start to end, whatever the weapon
+  if (ev.r === 1 && st.w !== 'arc') {
+    const it = v.fx.add(FX_RAIL, now, weapon === 'railgun' ? 0.42 : 0.32, mz.x, mz.y, mz.z, tint);
+    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18; it.w = weapon === 'railgun' ? 0.04 : 0.03;
+    it.tint2 = st.fam === 'p' ? TINTS.white : st.tint2;
+    flash(v, fromTower, tint, 0.1, weapon === 'railgun' ? 0.34 : 0.22);
+    return;
   }
+  if (st.w === 'arc' || weapon === 'arc') {
+    const it = v.fx.add(FX_BOLT, now, 0.17, mz.x, mz.y, mz.z, tint);
+    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = fromTower ? 0.032 : 0.026; it.big = fromTower;
+    if (st.fam === 'h') it.tint2 = TINTS.purple;
+    flash(v, fromTower, tint, 0.08, 0.22);
+    return;
+  }
+  if (!fromTower) return; // a mechanic's projectile: its flight is drawn from the projectile itself
+  const lots = v.impacts >= MAX_IMPACTS;
+  switch (weapon) {
+    case 'gunner': {
+      if (lots && t!.shots % 3) return;
+      flash(v, fromTower, tint, 0.06, st.fam === 'p' ? 0.2 : 0.26);
+      return;
+    }
+    case 'cannon': flash(v, fromTower, tint, 0.12, 0.42); v.smoke(3, mz.x, mz.y, mz.z, 0.45); return;
+    case 'missile': flash(v, fromTower, tint, 0.08, 0.24); v.smoke(1, mz.x, mz.y, mz.z, 0.35); return;
+    case 'railgun': flash(v, fromTower, tint, 0.1, 0.3); return;
+    case 'beam': if (t!.shots % 20 === 1) flash(v, fromTower, tint, 0.1, 0.22); return;
+  }
+}
+
+/** A shell, bomblet, missile or rocket that ended its flight without hitting anyone itself: a burst there. */
+function land(v: View, ev: FightEvent): void {
+  const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
+  const weapon = t ? t.weapon : ev.weapon ?? 'cannon';
+  const st = styleOf(ev.name, weapon, ev.source);
+  const small = ev.name.includes('bomblet') || ev.name.includes('rocket') || ev.name.includes('pod');
+  const r = small ? 0.3 : weapon === 'cannon' ? 0.5 : 0.38;
+  const it = v.fx.add(FX_BLAST, v.now, 0.45, ev.x, ev.y, 0, st.tint); it.r = r;
+  if (st.fam === 'h') it.tint2 = TINTS.purple;
+  v.sparks(small ? 4 : 7, st.tint, ev.x, ev.y, 0.1, 2.6, 0, Math.PI, 0.3);
+  v.smoke(small ? 1 : 2, ev.x, ev.y, 0.1, r, true);
+  if (!small && v.fx.counts[FX_SCORCH] < (v.low ? 0 : 6)) { const s = v.fx.add(FX_SCORCH, v.now, 1.6, ev.x, ev.y, 0, st.tint); s.r = r * 0.6; }
+}
+
+function flash(v: View, on: boolean, tint: Tint, life: number, r: number): void {
+  if (!on) return;
+  const f = v.fx.add(FX_FLASH, v.now, life, mz.x, mz.y, mz.z, tint); f.r = r;
 }
 
 function blast(v: View, st: Style, x: number, y: number, r: number): void {
   const now = v.now;
   const it = v.fx.add(FX_BLAST, now, 0.55, x, y, 0, st.tint); it.r = r;
   if (st.fam === 'h') it.tint2 = TINTS.purple;
-  if (v.fx.counts[FX_SCORCH] < (v.low ? 4 : 10)) { const s = v.fx.add(FX_SCORCH, now, 2, x, y, 0, st.tint); s.r = r * 0.55; }
+  if (v.fx.counts[FX_SCORCH] < (v.low ? 0 : 6)) { const s = v.fx.add(FX_SCORCH, now, 2, x, y, 0, st.tint); s.r = r * 0.55; }
   v.sparks(Math.min(18, 6 + Math.round(r * 8)), st.tint, x, y, 0.12, 2.5 + r * 2.5, 0, Math.PI, 0.4);
   if (!v.low) for (let i = 0; i < 4; i++) v.parts.emit(P_DEBRIS, 0, x, y, 0.1, (v.rnd() - 0.5) * 3 * r, (v.rnd() - 0.5) * 3 * r, 1.2 + v.rnd() * 1.5, 0.8, 1.2);
   v.smoke(Math.min(5, 2 + Math.round(r * 2)), x, y, 0.2, r * 0.9, true);
@@ -283,7 +300,7 @@ function blast(v: View, st: Style, x: number, y: number, r: number): void {
 function effect(v: View, ev: FightEvent): void {
   const now = v.now;
   const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-  const st = styleOf(ev.name, t ? t.weapon : null);
+  const st = styleOf(ev.name, t ? t.weapon : ev.weapon, ev.source);
   const e = ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : undefined;
   const h = e ? v.hitH(e) : 0.2;
   const isLine = (ev.x1 !== 0 || ev.y1 !== 0) && (Math.abs(ev.x1 - ev.x) + Math.abs(ev.y1 - ev.y) > 0.05);

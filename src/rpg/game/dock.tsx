@@ -3,13 +3,13 @@ import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { WEAPON_IDS, type WeaponId } from '../contract';
 import type { TargetMode, TowerView } from '../sim';
-import { FIGHT_RULES } from '../sim';
+import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
 import { confirmGhost } from './board';
 import { IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
 import { openScreens } from './screens';
 import {
-  bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected, targetModes,
+  bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected,
 } from './store';
 import { suggest } from './suggest';
 
@@ -50,7 +50,7 @@ function Tray(): JSX.Element {
               }}>
               <Portrait weapon={w} spec={null} secondary={null} class="rg-wpn-pic" label={wname(w)} />
               <span class="rg-wpn-n">{wname(w)}</span>
-              <span class="rg-wpn-c rg-num">{gold(q.cost)}</span>
+              <span class="rg-wpn-c rg-num">{q.ok ? gold(q.cost) : 'Full'}</span>
             </button>
           );
         })}
@@ -64,26 +64,25 @@ function WaveBar(): JSX.Element {
   const f = run!.fight;
   const p = f.nextWave();
   if (!f.started) {
+    // the first tower placed sends wave 1 (board.tsx confirmGhost)
     return (
       <div class="rg-bar">
-        <p class="rg-bar-t">{f.towers.length === 0
-          ? <>You have <b>{gold(f.gold)} gold</b>. Tap a weapon, then a tile beside the lane.</>
-          : <>Towers ready. Send wave 1 when you are.</>}</p>
-        <button type="button" class="rg-btn rg-gold rg-bar-go" onClick={() => { done(f.callWave()); }}>Start</button>
+        <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon, then a tile beside the lane: wave 1 comes when your first tower stands.</p>
       </div>
     );
   }
-  const bonus = Math.round(p.gold * FIGHT_RULES.CALL_BONUS);
+  const cb = f.callBonus;
   const groups = p.groups.slice(0, 3).map((g) => `${g.count} ${g.kind}`).join(' · ');
   return (
     <div class={`rg-bar is-${p.kind}`}>
       <div class="rg-bar-t">
-        <b>Next: wave {p.wave}{p.kind !== 'normal' ? ` · ${p.kind}` : ''}</b>
+        <b>Next: wave {p.wave}{p.kind !== 'normal' ? ` · ${p.kind}` : ''}{Number.isFinite(f.nextWaveIn) ? ` · ${Math.ceil(f.nextWaveIn)}s` : ''}</b>
         <span>{groups}</span>
       </div>
-      <button type="button" class="rg-btn rg-bar-go" aria-disabled={!f.canCall}
-        onClick={() => { const x = f.callWave(); if (done(x) && x.ok && x.bonus <= 0) say(`Wave ${x.wave} called`, 'wave', -4, 1.4); }}>
-        <span class="rg-2l"><b>Call now</b><em>up to +{bonus}</em></span>
+      <button type="button" class="rg-btn rg-bar-go" aria-disabled={!cb.ok}
+        aria-label={cb.ok ? `Call wave ${p.wave} now for ${Math.floor(cb.gold)} gold` : 'Call now: not possible yet'}
+        onClick={() => { done(f.callWave()); }}>
+        <span class="rg-2l"><b>Call now</b><em>{cb.ok ? `+${Math.floor(cb.gold)} gold` : 'not yet'}</em></span>
       </button>
     </div>
   );
@@ -140,10 +139,11 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const s = t.sheet;
   const [sellArm, setSellArm] = useState<{ id: number; until: number } | null>(null);
   const byId = new Map(s.lines.map((l) => [l.id, l]));
+  const top = t.level >= RULES.levelCap;
   const xpPct = t.xpNext > 0 ? Math.min(100, (t.xp / t.xpNext) * 100) : 100;
   const q1 = f.trainQuote(t.id, 1);
   const qm = f.trainQuote(t.id, 'max');
-  const modes = targetModes(f, t.id);
+  const modes = f.modes(t.id);
   const sug = t.pointsFree > 0 ? suggest(t.build, r.lastBought.get(t.id), pathNameOf) : null;
   const sell = f.sellValue(t.id);
   const armed = sellArm && sellArm.id === t.id && sellArm.until > performance.now();
@@ -151,6 +151,8 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
   const sub = [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wname(t.build.secondary)}` : null, s.synergy?.name ?? null].filter(Boolean).join(' · ');
   const nextMode = (): TargetMode => modes[(modes.indexOf(t.targeting) + 1) % modes.length] ?? 'first';
+  const num = (id: string) => byId.get(id);
+  const dps = num('dps');
   return (
     <section class="rg-panel" aria-label={`${wname(t.weapon)} tower`}>
       <div class="rg-p-head">
@@ -158,10 +160,12 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
         <div class="rg-p-name">
           <b>{wname(t.weapon)}</b>
           <span>{sub || 'Not specialized'}</span>
+          <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'} · range {num('range')?.text ?? '—'}</em>
         </div>
-        <div class="rg-p-lv" aria-label={`Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
+        <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
           <span>Lv <b class="rg-num">{t.level}</b></span>
-          <i class="rg-xp"><i style={{ width: `${xpPct}%` }} /></i>
+          <i class={`rg-xp${top ? ' is-top' : ''}`}><i style={{ width: `${xpPct}%` }} /></i>
+          {top && <em class="rg-p-top">highest</em>}
         </div>
         <button type="button" class="rg-icon" aria-label="Close" onClick={() => { selected.value = null; bump(); }}><IcCross /></button>
       </div>
@@ -171,10 +175,10 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           return <span key={id}><em>{id === 'dps' ? 'DPS' : l?.label ?? id}</em><b class="rg-num">{id === 'dps' && l ? big(l.value) : l?.text ?? '—'}</b></span>;
         })}
       </div>
-      <div class="rg-p-cta">
+      <div class="rg-p-row">
         {t.pointsFree > 0 ? (
           <button type="button" class="rg-btn rg-gold rg-p-pts" onClick={() => openScreens(t.id, 'trees')}>
-            <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'} to spend</span>
+            <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}<span class="rg-p-long"> to spend</span></span>
           </button>
         ) : (
           <button type="button" class="rg-btn rg-cyan rg-p-pts" onClick={() => openScreens(t.id, 'tower')}>
@@ -186,19 +190,26 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
             <span class="rg-2l"><em>{sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
           </button>
         )}
-      </div>
-      <div class="rg-p-acts">
+        <i class="rg-p-br" aria-hidden="true" />
         <button type="button" class="rg-btn rg-act" aria-label={`Targeting: ${MODE_NAME[t.targeting] ?? t.targeting}. Tap to change.`}
           onClick={() => { done(f.setTargeting(t.id, nextMode())); }}>
           <IcTarget size={16} /><span class="rg-2l"><em>Target</em><b>{MODE_NAME[t.targeting] ?? t.targeting}</b></span>
         </button>
-        <button type="button" class="rg-btn rg-act" aria-disabled={!q1.afford} onClick={() => { const x = f.train(t.id, 1); done(x); }}>
-          <span class="rg-2l"><em>Train +1</em><b>{q1.cost ? `${short(q1.cost)}g` : '—'}</b></span>
-        </button>
-        <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
-          onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
-          <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels} · ${short(qm.cost)}g` : '—'}</b></span>
-        </button>
+        {top ? (
+          <button type="button" class="rg-btn rg-act rg-act-wide" aria-disabled="true" onClick={() => say(q1.reason, 'info')}>
+            <span class="rg-2l"><em>Train</em><b>Highest level</b></span>
+          </button>
+        ) : (
+          <>
+            <button type="button" class="rg-btn rg-act" aria-disabled={!q1.afford} onClick={() => { done(f.train(t.id, 1)); }}>
+              <span class="rg-2l"><em>Train +1</em><b>{q1.cost ? `${short(q1.cost)}g` : '—'}</b></span>
+            </button>
+            <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
+              onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
+              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels} · ${short(qm.cost)}g` : '—'}</b></span>
+            </button>
+          </>
+        )}
         {canMove && (
           <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
             <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? `${short(moveFee)}g` : ''}</b></span>
@@ -208,7 +219,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           onClick={() => {
             if (!armed) { setSellArm({ id: t.id, until: performance.now() + 3000 }); return; }
             const x = f.sell(t.id);
-            if (done(x) && x.ok) { say(`Sold for ${x.refund} gold`, 'gold'); selected.value = null; r.lastBought.delete(t.id); }
+            if (done(x) && x.ok) { say(`Sold for ${x.refund} gold`, 'info'); selected.value = null; r.lastBought.delete(t.id); }
             setSellArm(null);
           }}>
           <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+{short(sell)}</b></span>

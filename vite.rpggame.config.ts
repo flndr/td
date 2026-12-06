@@ -1,27 +1,42 @@
 // The tower RPG game build: rpggame.html with script and style inlined into ONE dist-rpggame/index.html, with
-// relative paths (works from any sub-path and as uploaded files). Beside it only what the page loads: the fonts,
-// the art under public/art/rpg/, and the old Future board and units the renderer still falls back to. Nothing else of public/ is shipped.
+// relative paths (works from any sub-path and as uploaded files). Beside it only what the page loads: the fonts
+// and the images the bundle names. Nothing else of public/ is shipped. VITE_QA=1 keeps the ?qa test switch (for
+// the screenshot scripts; build that into another folder with --outDir); a published build has no such switch.
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
 let outDir = 'dist-rpggame';
 const shipOnlyWhatIsUsed = {
   name: 'rpggame-ship',
   configResolved(c: { root: string; build: { outDir: string } }): void { outDir = resolve(c.root, c.build.outDir); },
   closeBundle(): void {
-    if (existsSync(join(outDir, 'rpggame.html'))) renameSync(join(outDir, 'rpggame.html'), join(outDir, 'index.html'));
+    const page = join(outDir, 'index.html');
+    if (existsSync(join(outDir, 'rpggame.html'))) renameSync(join(outDir, 'rpggame.html'), page);
     const fonts = join(outDir, 'fonts');
     mkdirSync(fonts, { recursive: true });
     for (const f of readdirSync('public/fonts')) if (f.endsWith('.woff2') || f === 'OFL.txt') cpSync(join('public/fonts', f), join(fonts, f));
-    if (existsSync('public/art/rpg')) cpSync('public/art/rpg', join(outDir, 'art/rpg'), { recursive: true });
-    // the renderer stands in with the old Future board and units while the RPG world art is unfinished
-    if (existsSync('public/art/future')) {
-      mkdirSync(join(outDir, 'art/future'), { recursive: true });
-      for (const f of readdirSync('public/art/future')) if (!f.startsWith('tower-')) cpSync(join('public/art/future', f), join(outDir, 'art/future', f));
+    // The art: every image path the bundled page names (the art manifests list them in full), and nothing else.
+    // The renderer draws the RPG world art when it is baked (src/rpg/view/world.ts, WORLD_ART) and only then; the
+    // old Future board it fell back to is named in the bundle too, so it ships only while the new board is absent.
+    const html = readFileSync(page, 'utf8');
+    const used = new Set(html.match(/art\/[A-Za-z0-9_\-/.]+\.(?:webp|png|jpg|svg)/g) ?? []);
+    const world = [...used].some((u) => u.startsWith('art/rpg/world/board') && existsSync(join('public', u)));
+    const weight: Record<string, number> = {};
+    for (const u of used) {
+      if (world && u.startsWith('art/future/')) continue;
+      const src = join('public', u);
+      if (!existsSync(src)) continue;
+      mkdirSync(dirname(join(outDir, u)), { recursive: true });
+      cpSync(src, join(outDir, u));
+      const folder = u.split('/').slice(0, 3).join('/');
+      weight[folder] = (weight[folder] ?? 0) + statSync(src).size;
     }
+    const kb = (n: number) => `${Math.round(n / 1024)} kB`;
+    console.log(`\nrpggame: index.html ${kb(statSync(page).size)}`);
+    for (const [k, v] of Object.entries(weight).sort()) console.log(`rpggame: ${k} ${kb(v)}`);
   },
 };
 

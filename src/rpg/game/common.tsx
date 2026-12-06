@@ -28,6 +28,11 @@ export function short(n: number): string {
   if (n >= 1e3) return formatNumber(n / 1e3, 1) + 'k';
   return formatNumber(Math.round(n));
 }
+/** One decimal only when needed: 3, 2.4. */
+export function tenths(n: number): string {
+  const v = Math.round(n * 10) / 10;
+  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+}
 export function clock(s: number): string {
   const t = Math.max(0, Math.floor(s));
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;

@@ -1,7 +1,7 @@
 // Colours of everything the weapons do, and which family a mechanic's effect belongs to:
 // the primary mastery in the weapon's own colours, a SECONDARY mastery in purple, a hybrid keystone in gold.
 import type { WeaponId } from '../contract';
-import { PAIRS } from '../data';
+import type { BuildSource } from '../sim';
 
 /** One effect colour: a white-hot core, the main colour, and a deep edge for glows. */
 export interface Tint { core: string; main: string; deep: string; /** index into the baked glow sprites */ g: number }
@@ -26,50 +26,39 @@ export const WEAPON_TINT: Record<WeaponId, Tint> = {
   gunner: TINTS.bullet, cannon: TINTS.shell, missile: TINTS.missile, railgun: TINTS.rail, arc: TINTS.arc, beam: TINTS.beam,
 };
 
-/** Family of a mechanic's effect: 'p' primary, 's' a secondary mastery, 'h' a hybrid keystone. */
+/** Family of an effect: 'p' the primary mastery, 's' a secondary mastery, 'h' a hybrid keystone. */
 export type Fam = 'p' | 's' | 'h';
-
-const HYBRID = new Set<string>();
-for (const p of Object.values(PAIRS)) {
-  if (!p) continue;
-  for (const n of p.nodes) if (n.kind === 'hybridKeystone') for (const g of n.grants ?? []) HYBRID.add(g);
-}
 
 const WEAPONS: readonly string[] = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'];
 
 export interface Style {
   fam: Fam;
-  /** The weapon whose kind of effect it is (a pairing 'a+b.x' looks like b's mechanic). */
+  /** The weapon whose KIND of effect it is (its shape): a pairing 'a+b.x' or a lent 'b.x' looks like b's mechanic. */
   w: WeaponId;
   tint: Tint;
-  /** For hybrid keystones: the second colour mixed in. */
+  /** A second colour mixed in: the lending weapon's own colour for secondary effects, purple for keystones. */
   tint2: Tint;
 }
 
 const caches = new Map<string, Map<string, Style>>();
 
-/** Style of a mechanic id or look ('' = the plain attack of `weapon`). */
-export function styleOf(name: string, weapon: WeaponId | null): Style {
-  let cache = caches.get(weapon ?? '');
-  if (!cache) { cache = new Map(); caches.set(weapon ?? '', cache); }
+/** Style of an effect. The colour family comes ONLY from the fight's `source` (absent = primary); the name (a
+ *  mechanic id or look, '' = the plain attack) only says what kind of effect it is. */
+export function styleOf(name: string, weapon: WeaponId | null, source?: BuildSource | null): Style {
+  const ck = (weapon ?? '') + (source === 'secondary' ? '/s' : source === 'keystone' ? '/k' : '/p');
+  let cache = caches.get(ck);
+  if (!cache) { cache = new Map(); caches.set(ck, cache); }
   let s = cache.get(name);
   if (s) return s;
   const dot = name.indexOf('.');
   const head = dot > 0 ? name.slice(0, dot) : name;
   const plus = head.indexOf('+');
-  if (plus > 0) {
-    const b = head.slice(plus + 1);
-    const w = (WEAPONS.includes(b) ? b : weapon ?? 'gunner') as WeaponId;
-    s = HYBRID.has(name)
-      ? { fam: 'h', w, tint: TINTS.gold, tint2: TINTS.purple }
-      : { fam: 's', w, tint: TINTS.purple, tint2: WEAPON_TINT[w] };
-  } else {
-    const w = (WEAPONS.includes(head) ? head : weapon ?? 'gunner') as WeaponId;
-    // another weapon's own mechanic on this tower ('arc.charge' on a Gunner) is lent by its secondary mastery
-    s = weapon && w !== weapon
-      ? { fam: 's', w, tint: TINTS.purple, tint2: WEAPON_TINT[w] }
-      : { fam: 'p', w, tint: WEAPON_TINT[w], tint2: WEAPON_TINT[w] };
-  }
+  const kind = plus > 0 ? head.slice(plus + 1) : head;
+  const w = (WEAPONS.includes(kind) ? kind : weapon ?? 'gunner') as WeaponId;
+  const own = WEAPON_TINT[weapon ?? w];
+  if (source === 'keystone') s = { fam: 'h', w, tint: TINTS.gold, tint2: TINTS.purple };
+  else if (source === 'secondary') s = { fam: 's', w, tint: TINTS.purple, tint2: WEAPON_TINT[w] };
+  else s = { fam: 'p', w: weapon ?? w, tint: own, tint2: own };
   cache.set(name, s);
   return s;
 }

@@ -5,10 +5,10 @@
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_LOCKED, ST_MARKED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED,
-  type EnemyKind, type EnemyView, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
+  type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
 import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
-import { Fx, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
+import { Fx, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
 import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
@@ -16,7 +16,9 @@ import { TowerArt, type TowerLook } from './towers';
 import { WORLD, type WUnit } from './world';
 import { route } from './events';
 
-export type Fight = FightView & { drainEvents(): readonly FightEvent[] };
+/** What the view reads: the fight's read side and its events, through its own reader when the fight offers
+ *  subscribe() (so the interface can read events too), else the default drainEvents(). */
+export type Fight = FightView & { drainEvents(): readonly FightEvent[]; subscribe?(): EventReader };
 
 export interface BoardViewOptions {
   /** Prefix for image URLs (default '': relative to the page, as the art manifests give them). */
@@ -28,7 +30,7 @@ export interface BoardViewOptions {
 
 export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
 
-export interface ViewInfo { fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
+export interface ViewInfo { fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
 
@@ -79,6 +81,24 @@ export class View implements Cam {
   readonly rnd = () => { this.rs = (this.rs * 16807) % 2147483647; return (this.rs - 1) / 2147483646; };
   private maxDpr: number;
   private destroyed = false;
+  private reader: EventReader | null = null;
+  // brightness budget: additive glow granted per cell of 0.6 tiles, reset every frame
+  private glowGrid = new Float32Array(1);
+  private glowCols = 1;
+  private glowCell = 1;
+  glowCap(X: number, Y: number, e: number): number {
+    if (e <= 0) return 1;
+    const cx = Math.floor(X / this.glowCell), cy = Math.floor(Y / this.glowCell);
+    if (cx < 0 || cy < 0 || cx >= this.glowCols) return 1;
+    const k = cy * this.glowCols + cx;
+    if (k >= this.glowGrid.length) return 1;
+    const used = this.glowGrid[k];
+    const CAP = 1.4;
+    // a little over budget: dimmed; far over: not drawn at all (saves the fill as well)
+    const m = used >= CAP * 2 ? 0 : used >= CAP ? 0.12 : Math.min(1, Math.max(0.12, (CAP - used) / e));
+    this.glowGrid[k] = used + e * m;
+    return m;
+  }
   /** Dev: per stage milliseconds, summed (set to a Float64Array to measure). */
   prof: Float64Array | null = null;
 
@@ -87,6 +107,7 @@ export class View implements Cam {
     this.images = new Images(opts.base ?? '');
     this.images.onReady = () => { this.boardDirty = true; };
     this.towerArt = new TowerArt(this.images);
+    this.reader = typeof fight.subscribe === 'function' ? fight.subscribe() : null;
     this.low = opts.quality === 'low';
     this.maxDpr = opts.maxDpr ?? 3;
     this.resize();
@@ -116,6 +137,9 @@ export class View implements Cam {
     }
     this.boardDirty = true;
     this.buildPath = null;
+    this.glowCell = Math.max(8, Math.round(S * 0.6));
+    this.glowCols = Math.ceil(W / this.glowCell) + 1;
+    this.glowGrid = new Float32Array(this.glowCols * (Math.ceil(H / this.glowCell) + 1));
   }
 
   quality(level: 'high' | 'low'): void { this.low = level === 'low'; this.parts.cap = this.low ? 0.25 : 1; }
@@ -154,12 +178,14 @@ export class View implements Cam {
 
   destroy(): void {
     this.destroyed = true;
+    this.reader?.close(); this.reader = null;
     this.tvs.clear(); this.trails.clear(); this.hpLag.clear(); this.units.clear();
     this.boardLayer = null;
   }
 
   info(): ViewInfo {
     return {
+      fields: this.fight.fields.length, links: this.fight.links.length,
       fxByType: Array.from(this.fx.counts.slice(0, 19)),
       enemies: this.fight.enemies.length, towers: this.fight.towers.length, projectiles: this.fight.projectiles.length,
       fx: this.fx.count, particles: this.parts.n, numbers: this.nums.count, S: this.S, dpr: this.dpr, world: WORLD.id,
@@ -308,7 +334,8 @@ export class View implements Cam {
 
     // events
     this.impacts = 0;
-    const evs = F.drainEvents();
+    this.glowGrid.fill(0);
+    const evs = this.reader ? this.reader.drain() : F.drainEvents();
     for (let i = 0; i < evs.length; i++) route(this, evs[i]);
 
     this.fx.sweep(now);
@@ -384,7 +411,7 @@ export class View implements Cam {
   private drawFieldsGround(g: CanvasRenderingContext2D, sp: Sprites): void {
     const S = this.S, now = this.now;
     for (const f of this.fight.fields) {
-      const st = styleOf(f.look, this.weaponOf(f.tower));
+      const st = styleOf(f.look, this.weaponOf(f.tower), f.source);
       const fade = this.fieldFade(f);
       if (fade <= 0) continue;
       const tint = st.tint;
@@ -393,8 +420,8 @@ export class View implements Cam {
         const X1 = this.ox + f.x1 * S, Y1 = this.oy + f.y1 * S;
         g.globalCompositeOperation = 'lighter';
         g.lineCap = 'round';
-        g.globalAlpha = 0.22 * fade; g.strokeStyle = tint.deep; g.lineWidth = f.r * 2 * S;
-        g.beginPath(); g.moveTo(X, Y); g.lineTo(X1, Y1); g.stroke();
+        g.beginPath(); g.moveTo(X, Y); g.lineTo(X1, Y1);
+        if (!this.low && this.fight.fields.length < 16) { g.globalAlpha = 0.22 * fade; g.strokeStyle = tint.deep; g.lineWidth = f.r * 2 * S; g.stroke(); }
         g.globalAlpha = 0.35 * fade; g.strokeStyle = tint.main; g.lineWidth = Math.max(1, f.r * 0.5 * S);
         g.stroke();
         g.globalCompositeOperation = 'source-over';
@@ -405,7 +432,7 @@ export class View implements Cam {
         g.globalAlpha = 0.8 * fade; put(g, sp.scorch, X, Y, R * 1.15);
         g.globalCompositeOperation = 'lighter';
         g.globalAlpha = (0.35 + 0.15 * Math.sin(now * 9 + f.id)) * fade;
-        put(g, sp.halo[(f.look ? tint : TINTS.shell).g], X, Y, R);
+        gput(g, this, sp.halo[(f.look ? tint : TINTS.shell).g], X, Y, R);
         g.globalCompositeOperation = 'source-over';
         if (!this.low && this.rnd() < 0.5) {
           const a = this.rnd() * TAU, d = Math.sqrt(this.rnd()) * f.r;
@@ -416,7 +443,7 @@ export class View implements Cam {
       // field / strike footprint: a disc with a turning rim
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = 0.28 * fade * (0.85 + 0.15 * Math.sin(now * 4 + f.id));
-      put(g, sp.halo[tint.g], X, Y, R * 1.05);
+      gput(g, this, sp.halo[tint.g], X, Y, R * 1.05);
       g.globalAlpha = 0.75 * fade;
       g.strokeStyle = tint.main; g.lineWidth = Math.max(1, S * 0.025);
       g.setLineDash([S * 0.16, S * 0.1]); g.lineDashOffset = -now * S * 0.4;
@@ -437,7 +464,7 @@ export class View implements Cam {
     for (const f of this.fight.fields) {
       const fade = this.fieldFade(f);
       if (fade <= 0) continue;
-      const st = styleOf(f.look, this.weaponOf(f.tower));
+      const st = styleOf(f.look, this.weaponOf(f.tower), f.source);
       const tint = st.tint;
       const X = this.ox + f.x * S, Y = this.oy + f.y * S;
       const step = Math.floor(now / 0.05);
@@ -445,8 +472,8 @@ export class View implements Cam {
         // a live line: arcs crawl along it
         const X1 = this.ox + f.x1 * S, Y1 = this.oy + f.y1 * S;
         const n = this.fx.jag(X, Y - S * 0.05, X1, Y1 - S * 0.05, f.id * 31 + step * 7, S * 0.09, S * 0.14);
-        this.fx.strokePts(g, n, tint.main, S * 0.03, 0.85 * fade);
-        this.fx.strokePts(g, n, tint.core, Math.max(1, S * 0.012), fade);
+        if (!this.low && this.fight.fields.length < 16) this.fx.strokePts(g, n, tint.main, S * 0.03, 0.85 * fade);
+        this.fx.strokePts(g, n, tint.core, Math.max(1, S * (this.low ? 0.016 : 0.012)), fade);
         continue;
       }
       if (f.kind === 'strike') {
@@ -454,7 +481,7 @@ export class View implements Cam {
         const top = Math.max(0, Y - S * 7);
         g.globalAlpha = 0.9 * fade;
         g.drawImage(sp.column[tint.g], 0, 0, 128, 96, X - w * 1.6, top, w * 3.2, Y - top);
-        g.globalAlpha = fade; put(g, sp.glow[tint.g], X, Y, f.r * S * 1.3);
+        g.globalAlpha = fade; gput(g, this, sp.glow[tint.g], X, Y, f.r * S * 1.3);
       } else if (f.kind === 'field' && st.w === 'arc' && !this.low) {
         // a conductive field: small arcs inside
         for (let k = 0; k < 2; k++) {
@@ -529,6 +556,7 @@ export class View implements Cam {
       if (!v || !v.look) continue;
       blit(g, v.look.shadows[v.f], this.ox + t.x * S, this.oy + t.y * S);
     }
+    if (this.low && this.crowd > 60) return; // low quality in a crowd: towers keep their shadows, enemies go without
     for (const e of this.fight.enemies) {
       if (!e.alive) continue;
       const u = this.unitGfx(e.kind);
@@ -553,7 +581,7 @@ export class View implements Cam {
         const pulse = 0.5 + 0.5 * Math.sin(now * (boss ? 3 : 4) + e.id);
         g.globalCompositeOperation = 'lighter';
         g.globalAlpha = (boss ? 0.45 : 0.3) + 0.2 * pulse;
-        put(g, sp.halo[(boss ? TINTS.red : TINTS.gold).g], X, Y, R * (boss ? 2.1 : 1.7));
+        gput(g, this, sp.halo[(boss ? TINTS.red : TINTS.gold).g], X, Y, R * (boss ? 2.1 : 1.7));
         g.globalAlpha = 0.85; g.strokeStyle = boss ? '#FF5A4A' : '#FFD45A'; g.lineWidth = Math.max(1.5, S * 0.03);
         g.setLineDash([S * 0.12, S * 0.08]); g.lineDashOffset = now * S * (boss ? 0.3 : 0.5);
         g.beginPath(); g.arc(X, Y, R * (boss ? 1.6 : 1.35), 0, TAU); g.stroke();
@@ -629,7 +657,7 @@ export class View implements Cam {
     const gx = this.ox + t.x * S, gy = this.oy + t.y * S - v.lift * S * 0.08;
     if (v.lift > 0.02) {
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 * v.lift;
-      put(g, this.sp!.halo[TINTS.rail.g], gx, this.oy + t.y * S, S * 0.6);
+      gput(g, this, this.sp!.halo[TINTS.rail.g], gx, this.oy + t.y * S, S * 0.6);
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
     if (L.base) blit(g, L.base, gx, gy);
@@ -641,7 +669,7 @@ export class View implements Cam {
     const lt = this.now - v.levelT;
     if (lt < 0.6) {
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = (1 - lt / 0.6) * 0.8;
-      put(g, this.sp!.glow[TINTS.gold.g], gx, gy - S * 0.3, S * 0.75);
+      gput(g, this, this.sp!.glow[TINTS.gold.g], gx, gy - S * 0.3, S * 0.75);
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     }
   }
@@ -662,8 +690,9 @@ export class View implements Cam {
     const fr = uu.frames > 1 ? Math.floor((e.walk / uu.stride) * uu.frames) % uu.frames : 0;
     const idx = f * uu.frames + (fr < 0 ? fr + uu.frames : fr);
     blit(g, u.spr.frames[idx], X, Y);
-    if (e.flash > 0.05 && u.spr.white && !this.low) {
-      g.globalAlpha = e.flash * 0.6;
+    if (e.flash > 0.05 && u.spr.white && !this.low && (this.crowd < 200 || e.flash > 0.7)) {
+      // a beam hits every tick: keep big targets readable under a constant flash
+      g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5);
       blit(g, u.spr.white[idx], X, Y);
       g.globalAlpha = 1;
     }
@@ -734,7 +763,7 @@ export class View implements Cam {
         g.moveTo(X + d, cy + d - k); g.lineTo(X + d, cy + d); g.lineTo(X + d - k, cy + d);
         g.moveTo(X - d + k, cy + d); g.lineTo(X - d, cy + d); g.lineTo(X - d, cy + d - k);
         g.stroke();
-        if (q >= 1) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 + 0.3 * Math.sin(now * 12); put(g, sp.halo[TINTS.beam.g], X, cy, R * 1.2); g.globalCompositeOperation = 'source-over'; }
+        if (q >= 1) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 + 0.3 * Math.sin(now * 12); gput(g, this, sp.halo[TINTS.beam.g], X, cy, R * 1.2); g.globalCompositeOperation = 'source-over'; }
         g.globalAlpha = 1;
       }
     }
@@ -753,7 +782,7 @@ export class View implements Cam {
       put(g, sp.blob, X, Y, S * (p.kind === 'shell' ? 0.13 : 0.08) * (1 - p.z * 0.12) * p.size);
       if (p.kind === 'shell' && p.t > 0.25) {
         const TX = this.ox + p.tx * S, TY = this.oy + p.ty * S;
-        const tint = styleOf(p.look, p.weapon).tint;
+        const tint = styleOf(p.look, p.weapon, p.source).tint;
         g.globalAlpha = 0.35 * p.t; g.strokeStyle = tint.main; g.lineWidth = Math.max(1, S * 0.015);
         g.beginPath(); g.arc(TX, TY, S * 0.25 * (1.4 - p.t * 0.6), 0, TAU); g.stroke();
       }
@@ -763,7 +792,7 @@ export class View implements Cam {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     for (const p of F.projectiles) {
-      const st = styleOf(p.look, p.weapon);
+      const st = styleOf(p.look, p.weapon, p.source);
       const tint = st.tint;
       const v = p.tower >= 0 ? this.tvs.get(p.tower) : undefined;
       // start at the muzzle: blend the muzzle offset out over the first tile
@@ -787,17 +816,17 @@ export class View implements Cam {
           if (!this.low) { g.globalAlpha = 0.4; g.strokeStyle = tint.deep; g.lineWidth = w * 3.2; g.beginPath(); g.moveTo(X, Y); g.lineTo(tx, ty); g.stroke(); }
           g.globalAlpha = 0.95; g.strokeStyle = tint.main; g.lineWidth = w * 1.4; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.7, Y - sa * len * 0.7); g.stroke();
           g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.7); g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.35, Y - sa * len * 0.35); g.stroke();
-          if (p.kind === 'slug' || st.fam !== 'p') { g.globalAlpha = 0.8; put(g, sp.glow[tint.g], X, Y, S * (p.kind === 'slug' ? 0.22 : 0.14) * p.size); }
+          if (p.kind === 'slug' || st.fam !== 'p') { g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X, Y, S * (p.kind === 'slug' ? 0.22 : 0.14) * p.size); }
           break;
         }
         case 'spark': {
           const fl = 0.7 + 0.3 * Math.sin(this.now * 40 + p.id);
-          g.globalAlpha = fl; put(g, sp.glow[tint.g], X, Y, S * 0.16 * p.size);
+          g.globalAlpha = fl; gput(g, this, sp.glow[tint.g], X, Y, S * 0.16 * p.size);
           break;
         }
         case 'shell': case 'bomblet': {
           const r = S * (p.kind === 'shell' ? 0.075 : 0.045) * p.size;
-          g.globalAlpha = 0.7; put(g, sp.glow[tint.g], X, Y, r * 2.6);
+          g.globalAlpha = 0.7; gput(g, this, sp.glow[tint.g], X, Y, r * 2.6);
           g.globalCompositeOperation = 'source-over';
           g.globalAlpha = 1; g.fillStyle = '#2A2422'; g.beginPath(); g.arc(X, Y, r, 0, TAU); g.fill();
           g.fillStyle = tint.main; g.beginPath(); g.arc(X - r * 0.3, Y - r * 0.3, r * 0.45, 0, TAU); g.fill();
@@ -849,7 +878,7 @@ export class View implements Cam {
     let dx = Math.cos(p.angle), dy = Math.sin(p.angle);
     if (tr.n > 1) { const ex = tr.xs[0] - tr.xs[1], ey = tr.ys[0] - tr.ys[1] - (tr.zs[0] - tr.zs[1]); const l = Math.hypot(ex, ey); if (l > 1e-4) { dx = ex / l; dy = ey / l; } }
     const L = S * 0.16 * small * p.size;
-    g.globalAlpha = 0.9; put(g, sp.glow[tint.g], X - dx * L * 0.6, Y - dy * L * 0.6, S * 0.2 * small);
+    g.globalAlpha = 0.9; gput(g, this, sp.glow[tint.g], X - dx * L * 0.6, Y - dy * L * 0.6, S * 0.2 * small);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.strokeStyle = '#D8DEE6'; g.lineWidth = Math.max(2, S * 0.05 * small);
@@ -885,7 +914,7 @@ export class View implements Cam {
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const l of F.links) {
       const t = l.tower >= 0 ? F.tower(l.tower) : null;
-      const st = styleOf(l.look, t ? t.weapon : l.kind === 'beam' ? 'beam' : null);
+      const st = styleOf(l.look, t ? t.weapon : l.kind === 'beam' ? 'beam' : null, l.source);
       const tint = st.tint;
       this.end(l.a, l.x0, l.y0, l.tower, this.pa);
       this.end(l.b, l.x1, l.y1, -1, this.pb);
@@ -899,13 +928,13 @@ export class View implements Cam {
           if (!this.low) { g.globalAlpha = 0.35; g.strokeStyle = tint.deep; g.lineWidth = w * 4; line(g, X0, Y0, X1, Y1); }
           g.globalAlpha = 0.9; g.strokeStyle = tint.main; g.lineWidth = w * 1.5; line(g, X0, Y0, X1, Y1);
           g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.5); line(g, X0, Y0, X1, Y1);
-          put(g, sp.glow[tint.g], X1, Y1, S * 0.35);
+          gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.35);
           break;
         }
         case 'tracer': {
           g.globalAlpha = 0.7; g.strokeStyle = tint.main; g.lineWidth = Math.max(1, S * 0.012);
           g.setLineDash([S * 0.06, S * 0.05]); g.lineDashOffset = -now * S * 1.5; line(g, X0, Y0, X1, Y1); g.setLineDash([]);
-          g.globalAlpha = 0.9; put(g, sp.glow[tint.g], X1, Y1, S * 0.14);
+          g.globalAlpha = 0.9; gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.14);
           break;
         }
         case 'link': {
@@ -914,7 +943,7 @@ export class View implements Cam {
           if (!this.low) this.fx.strokePts(g, n, tint.deep, S * 0.07, 0.3);
           this.fx.strokePts(g, n, tint.main, Math.max(1, S * 0.025), 0.85);
           this.fx.strokePts(g, n, tint.core, Math.max(1, S * 0.01), 0.95);
-          g.globalAlpha = 0.8; put(g, sp.glow[tint.g], X0, Y0, S * 0.15); put(g, sp.glow[tint.g], X1, Y1, S * 0.15);
+          g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X0, Y0, S * 0.15); gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.15);
           break;
         }
         default: { // tether: a taut energy cord with pulses running along it
@@ -923,7 +952,7 @@ export class View implements Cam {
           g.globalAlpha = 0.85; g.strokeStyle = tint.main; g.lineWidth = Math.max(1, w * 0.9); line(g, X0, Y0, X1, Y1);
           g.globalAlpha = 0.9; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.9);
           g.setLineDash([S * 0.05, S * 0.22]); g.lineDashOffset = -now * S * 1.2; line(g, X0, Y0, X1, Y1); g.setLineDash([]);
-          g.globalAlpha = 0.7; put(g, sp.glow[tint.g], X0, Y0, S * 0.13); put(g, sp.glow[tint.g], X1, Y1, S * 0.13);
+          g.globalAlpha = 0.7; gput(g, this, sp.glow[tint.g], X0, Y0, S * 0.13); gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.13);
         }
       }
     }
@@ -942,8 +971,8 @@ export class View implements Cam {
       g.globalAlpha = 0.55; g.strokeStyle = tint2 !== tint ? tint2.main : tint.core; g.lineWidth = Math.max(1, w * 1.1);
       g.setLineDash([S * 0.08, S * 0.2]); g.lineDashOffset = -now * S * 6; line(g, X0, Y0, X1, Y1); g.setLineDash([]);
     }
-    g.globalAlpha = 0.95; put(g, sp.glow[tint.g], X0, Y0, S * (0.18 + 0.12 * power));
-    g.globalAlpha = fl; put(g, sp.glow[tint.g], X1, Y1, S * (0.26 + 0.28 * power));
+    g.globalAlpha = 0.95; gput(g, this, sp.glow[tint.g], X0, Y0, S * (0.18 + 0.12 * power));
+    g.globalAlpha = fl; gput(g, this, sp.glow[tint.g], X1, Y1, S * (0.26 + 0.28 * power));
     if (!this.low && this.rnd() < 0.5 + power * 0.5) {
       const dx = X1 - X0, dy = Y1 - Y0, L = Math.hypot(dx, dy) || 1;
       const ang = Math.atan2(-dy / L, -dx / L);
@@ -1062,12 +1091,12 @@ export class View implements Cam {
         for (let b = 0; b < ms.length; b++) {
           const mx = gx + ms[b][0], my = gy + ms[b][1];
           if (t.spin > 0.02) {
-            g.globalAlpha = 0.25 + 0.5 * t.spin; put(g, sp.halo[TINTS.bullet.g], mx, my, S * (0.08 + 0.12 * t.spin));
+            g.globalAlpha = 0.25 + 0.5 * t.spin; gput(g, this, sp.halo[TINTS.bullet.g], mx, my, S * (0.08 + 0.12 * t.spin));
             g.globalAlpha = 0.7 * t.spin; g.strokeStyle = TINTS.bullet.core; g.lineWidth = Math.max(1, S * 0.012);
             const a0 = now * (6 + 30 * t.spin);
             for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(mx, my, S * 0.06, a0 + k * TAU / 3, a0 + k * TAU / 3 + 0.9); g.stroke(); }
           } else {
-            g.globalAlpha = 0.4 + 0.3 * Math.sin(now * 10); put(g, sp.glow[tint.g], mx, my, S * 0.16);
+            g.globalAlpha = 0.4 + 0.3 * Math.sin(now * 10); gput(g, this, sp.glow[tint.g], mx, my, S * 0.16);
           }
         }
         g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;

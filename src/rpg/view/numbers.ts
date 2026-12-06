@@ -6,7 +6,7 @@ import type { Cam } from './fx';
 export const N_DMG = 0, N_CRIT = 1, N_GOLD = 2, N_XP = 3, N_LEVEL = 4, N_INFO = 5;
 
 class Num {
-  kind = 0; enemy = -1; amount = 0; t0 = 0; last = 0; x = 0; y = 0; pop = 0; text = ''; textAmt = -1; big = false; lift = 0; tw = 0; twFor = ''; twFont = '';
+  kind = 0; enemy = -1; amount = 0; t0 = 0; last = 0; x = 0; y = 0; pop = 0; text = ''; textAmt = -1; big = false; live = false; lift = 0; tw = 0; twFor = ''; twFont = '';
 }
 
 const MAX = 36;
@@ -32,6 +32,13 @@ export class Numbers {
   private nb = 0;
   constructor() { for (let i = 0; i < MAX + 8; i++) this.pool.push(new Num()); }
 
+  /** The open damage number of each enemy (O(1) merging in a crowd). */
+  private open = new Map<number, Num>();
+  private retire(n: Num): void {
+    n.live = false;
+    if (n.enemy >= 0 && this.open.get(n.enemy) === n) this.open.delete(n.enemy);
+  }
+
   private take(now: number): Num {
     let n = this.pool.pop();
     if (!n) {
@@ -39,8 +46,9 @@ export class Numbers {
       let k = 0;
       for (let i = 0; i < this.list.length; i++) if (this.list[i].kind !== N_CRIT && this.list[i].kind !== N_LEVEL) { k = i; break; }
       n = this.list.splice(k, 1)[0];
+      this.retire(n);
     }
-    n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false; n.lift = 0; n.twFor = '';
+    n.live = true; n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false; n.lift = 0; n.twFor = '';
     this.list.push(n);
     return n;
   }
@@ -48,9 +56,9 @@ export class Numbers {
   damage(enemy: number, amount: number, crit: boolean, x: number, y: number, now: number): void {
     if (amount <= 0) return;
     // merge into this enemy's open number
-    for (let i = this.list.length - 1; i >= 0; i--) {
-      const n = this.list[i];
-      if (n.enemy === enemy && (n.kind === N_DMG || n.kind === N_CRIT) && now - n.last < MERGE && now - n.t0 < 0.7) {
+    {
+      const n = this.open.get(enemy);
+      if (n && n.live && n.enemy === enemy && (n.kind === N_DMG || n.kind === N_CRIT) && now - n.last < MERGE && now - n.t0 < 0.7) {
         n.amount += amount; n.last = now; n.x = x; n.y = y;
         if (crit && n.kind !== N_CRIT) { n.kind = N_CRIT; n.pop = now; }
         else if (crit) n.pop = now;
@@ -69,6 +77,7 @@ export class Numbers {
     }
     const n = this.take(now);
     n.kind = crit ? N_CRIT : N_DMG; n.enemy = enemy; n.amount = amount; n.x = x; n.y = y;
+    this.open.set(enemy, n);
   }
 
   pop(kind: number, amount: number, x: number, y: number, now: number, text = ''): void {
@@ -81,7 +90,7 @@ export class Numbers {
     for (let i = 0; i < this.list.length; i++) {
       const n = this.list[i];
       const life = n.kind === N_LEVEL ? 1.6 : n.kind === N_GOLD || n.kind === N_XP ? 1.0 : LIFE + (n.last - n.t0);
-      if (now - n.t0 >= life) this.pool.push(n); else this.list[j++] = n;
+      if (now - n.t0 >= life) { this.retire(n); this.pool.push(n); } else this.list[j++] = n;
     }
     this.list.length = j;
   }

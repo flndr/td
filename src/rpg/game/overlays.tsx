@@ -1,7 +1,7 @@
 // What lies over the board: messages, announcements, the points counter, the pause card (over the stage); the
 // quick-buy sheet, the tower screens, settings and the result card (over everything).
 import type { JSX } from 'preact';
-import { guardTaps } from './board';
+import { guardTaps, tapsGuarded } from './board';
 import { IcStar, big, clock, wname } from './common';
 import { setUserPause } from './hud';
 import { OfferView } from './offer';
@@ -91,15 +91,16 @@ function QuickSheet(): JSX.Element | null {
   const o = offer(t.build, qk.node);
   const close = () => { quick.value = null; guardTaps(); bump(); };
   return (
-    <div class="rg-scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div class="rg-scrim" onClick={(e) => { if (e.target === e.currentTarget && !tapsGuarded()) close(); }}>
       <div class="rg-sheet" role="dialog" aria-label={o.node.name}>
         <div class="rg-sheet-body">
           <p class="rg-lbl">{wname(t.weapon)} · Lv {t.level} · <IcStar size={12} /> {t.pointsFree}</p>
           <OfferView b={t.build} id={qk.node} />
         </div>
         <div class="rg-sheet-foot">
-          <button type="button" class="rg-btn" onClick={close}>Close</button>
+          <button type="button" class="rg-btn" onClick={() => { if (!tapsGuarded()) close(); }}>Not now</button>
           <button type="button" class="rg-btn rg-gold rg-grow" aria-disabled={!o.can} onClick={() => {
+            if (tapsGuarded()) return;
             const x = r.fight.buy(t.id, qk.node);
             if (!done(x)) return;
             r.lastBought.set(t.id, qk.node);

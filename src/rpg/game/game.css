@@ -140,15 +140,42 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-p-stats em { font-style: normal; font-size: 10px; color: var(--muted2); text-transform: uppercase; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; }
 .rg-p-stats b { font-size: 13px; }
 .rg-p-stats span:first-child b { color: var(--gold); }
-.rg-p-cta { display: flex; gap: 6px; }
-.rg-p-pts { flex: 1.2; min-width: 0; min-height: 48px; font-size: 15px; }
-.rg-p-pts span { overflow: hidden; text-overflow: ellipsis; }
-.rg-p-sug { flex: 1; min-width: 0; min-height: 48px; padding: 0 6px 0 10px; border-color: var(--gold-d) !important; }
+/* actions: on tall screens two rows (points + suggestion, then the five actions); on short screens (.hs) one
+   row that scrolls sideways inside itself, so the board keeps its size */
+.rg-p-row { display: flex; flex-wrap: wrap; gap: 5px 4px; }
+.rg-p-br { flex-basis: 100%; height: 0; }
+.rg-p-pts { flex: 1.2 1 0; min-width: 0; min-height: 48px; font-size: 15px; }
+.rg-p-pts > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rg-p-sug { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 6px 0 10px; border-color: var(--gold-d) !important; }
 .rg-p-sug .rg-2l { justify-items: start; flex: 1; }
 .rg-p-sug .rg-2l em { color: var(--gold); }
-.rg-p-acts { display: flex; gap: 4px; }
-.rg-act { flex: 1; min-width: 0; padding: 0 4px; gap: 3px; }
+.rg-act { flex: 1 1 0; min-width: 0; padding: 0 4px; gap: 3px; }
+.rg-act-wide { flex: 2 1 0; }
 .rg-act.is-armed { border-color: var(--bad) !important; background: linear-gradient(180deg, #4a1724, #2a0d15); }
+.rg-p-nums { display: none; }
+.rg-p-top { font-style: normal; font-size: 10px; color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; }
+.rg-xp.is-top i { background: linear-gradient(90deg, #d8900f, var(--gold)); box-shadow: 0 0 6px var(--gold); }
+:where(.hs) .rg-dock:has(.rg-panel) { padding-top: 4px; padding-bottom: calc(var(--sab) + 4px); }
+:where(.hs) .rg-panel { gap: 3px; }
+:where(.hs) .rg-p-stats { display: none; }
+:where(.hs) .rg-p-nums { display: block; font-style: normal; font-size: 11px; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(.hs) .rg-p-nums b { font-size: 11px; color: var(--gold); }
+:where(.hs) .rg-p-name { line-height: 1.15; }
+:where(.hs) .rg-p-name b { font-size: 14px; }
+:where(.hs) .rg-p-name span { font-size: 11px; }
+:where(.hs) .rg-p-head { grid-template-columns: 40px minmax(0, 1fr) auto 44px; gap: 5px; min-height: 44px; }
+:where(.hs) .rg-p-pic { width: 40px; height: 34px; }
+:where(.hs) .rg-p-lv { width: 64px; }
+:where(.hs) .rg-p-lv b { font-size: 17px; }
+:where(.hs) .rg-p-row { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 1px; }
+:where(.hs) .rg-p-row::-webkit-scrollbar { display: none; }
+:where(.hs) .rg-p-br { display: none; }
+:where(.hs) .rg-p-row > .rg-btn { flex: none; min-height: 46px; }
+:where(.hs) .rg-p-pts { min-width: 104px; font-size: 14px; padding: 0 10px; }
+:where(.hs) .rg-p-long { display: none; }
+:where(.hs) .rg-p-sug { width: 150px; }
+:where(.hs) .rg-act { min-width: 74px; }
+:where(.hs) .rg-act-wide { min-width: 120px; }
 :where(.wn) .rg-act > .rg-ic { display: none; }
 
 /* over the stage */
@@ -170,7 +197,7 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-banner.is-boss { border-color: var(--bad); background: rgba(46, 8, 18, 0.9); box-shadow: 0 0 34px rgba(255, 60, 90, 0.5); }
 .rg-banner.is-boss b { color: #ff9aa8; }
 @keyframes rg-in { from { transform: scale(0.85); opacity: 0; } }
-.rg-toasts { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
+.rg-toasts { position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
 .rg-toast {
   max-width: 100%; padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 600; text-align: center;
   background: rgba(10, 18, 34, 0.92); border: 1px solid var(--edge2); animation: rg-in 0.2s ease-out;

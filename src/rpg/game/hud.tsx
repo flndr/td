@@ -1,6 +1,6 @@
 // The HUD: pause, wave and its timer, the gate, gold, speed. One row, always in view.
 import type { JSX } from 'preact';
-import { IcCoin, IcGate, IcPause, IcPlay, gold } from './common';
+import { IcCoin, IcGate, IcPause, IcPlay, gold, tenths } from './common';
 import { bump, gateHit, rev, run, userPaused } from './store';
 
 export function setUserPause(p: boolean): void {
@@ -28,8 +28,8 @@ export function Hud(): JSX.Element | null {
         <b class="rg-num">Wave {Math.max(1, f.wave)}</b>
         <span>{next}</span>
       </div>
-      <div class={`rg-hud-cell rg-hud-gate${hit ? ' is-hit' : ''}${gatePct < 0.3 ? ' is-low' : ''}`} aria-label={`Gate ${Math.ceil(f.gate)} of ${f.gateMax}`}>
-        <b class="rg-num"><IcGate size={15} />{Math.ceil(f.gate)}</b>
+      <div class={`rg-hud-cell rg-hud-gate${hit ? ' is-hit' : ''}${gatePct < 0.3 ? ' is-low' : ''}`} aria-label={`Gate ${tenths(f.gate)} of ${f.gateMax}`}>
+        <b class="rg-num"><IcGate size={15} />{tenths(f.gate)}</b>
         <i class="rg-hud-bar"><i style={{ width: `${gatePct * 100}%` }} /></i>
       </div>
       <div class="rg-hud-cell rg-hud-gold" aria-label={`${gold(f.gold)} gold`}>

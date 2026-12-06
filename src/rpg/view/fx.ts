@@ -1,10 +1,25 @@
 // Effects and particles: pooled, no allocation per frame. Everything is drawn as vectors (lines, arcs,
 // gradients) or from the baked vector sprites of ./sprites.ts. Positions are in board tiles; z is height
 // above the ground in tiles (drawn as screen-up).
-import { put, type Sprites } from './sprites';
+import { put, type Spr, type Sprites } from './sprites';
 import { TINTS, TINT_LIST, type Tint } from './palette';
 
-export interface Cam { S: number; ox: number; oy: number; low: boolean }
+export interface Cam {
+  S: number; ox: number; oy: number; low: boolean;
+  /** Brightness budget per area: asks to add `e` (alpha x size in tiles) of additive glow at screen (X, Y);
+   *  returns the share granted (0..1), so stacked glows never burn a spot of the fight to white. */
+  glowCap(X: number, Y: number, e: number): number;
+}
+
+/** An additive glow sprite through the area's brightness budget. */
+export function gput(g: CanvasRenderingContext2D, c: Cam, s: Spr, X: number, Y: number, rad: number): void {
+  const a = g.globalAlpha;
+  const m = c.glowCap(X, Y, a * Math.min(2.5, rad / c.S));
+  if (m < 0.02) return;
+  g.globalAlpha = a * m;
+  put(g, s, X, Y, rad);
+  g.globalAlpha = a;
+}
 
 export const FX_FLASH = 1, FX_RAIL = 2, FX_BOLT = 3, FX_BLAST = 4, FX_RING = 5, FX_DISCHARGE = 6, FX_STRIKE = 7,
   FX_SCORCH = 8, FX_LEVEL = 9, FX_PLACE = 10, FX_MARK = 11, FX_LINE = 12, FX_IMPACT = 13, FX_SELL = 14, FX_BUILD = 15,
@@ -86,17 +101,19 @@ export class Fx {
           g.globalAlpha = (1 - q) * 0.9;
           g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.06 * (1 - q) + S * 0.015);
           g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
+          if (this.counts[FX_BLAST] > 8 || c.low) continue;
           g.globalAlpha = (1 - q) * 0.5;
           g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1, S * 0.015);
           g.beginPath(); g.ellipse(X, Y, rr * 0.97, rr, 0, 0, TAU); g.stroke();
         }
-        if (!c.low && it.r >= 0.9) { g.globalAlpha = (1 - a) * 0.2; put(g, sp.halo[it.tint.g], X, Y, it.r * S * 1.1); }
+        if (!c.low && it.r >= 0.9) { g.globalAlpha = (1 - a) * 0.2; gput(g, c, sp.halo[it.tint.g], X, Y, it.r * S * 1.1); }
       } else if (it.type === FX_RING) {
         const q = easeOut(a);
         const rr = it.r * S * (0.15 + 0.85 * q);
         g.globalAlpha = (1 - a) * 0.95;
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.05 * (1 - a));
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
+        if (c.low || this.counts[FX_RING] > 8) continue;
         g.globalAlpha = (1 - a) * 0.6; g.strokeStyle = it.tint2.core; g.lineWidth = Math.max(1, S * 0.012);
         g.beginPath(); g.ellipse(X, Y, rr * 0.75, rr * 0.75, 0, 0, TAU); g.stroke();
       } else if (it.type === FX_PLACE || it.type === FX_SELL) {
@@ -113,7 +130,7 @@ export class Fx {
         g.globalAlpha = (1 - a) * 0.8;
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.03);
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
-        put(g, sp.halo[it.tint.g], X, Y, rr * 1.3);
+        gput(g, c, sp.halo[it.tint.g], X, Y, rr * 1.3);
       } else if (it.type === FX_LEVEL) {
         for (let k = 0; k < 2; k++) {
           const q = Math.min(1, Math.max(0, a * 1.6 - k * 0.25));
@@ -146,7 +163,7 @@ export class Fx {
         case FX_FLASH: {
           const f = 1 - a;
           g.globalAlpha = f;
-          put(g, sp.glow[it.tint.g], X, Y, it.r * S * (1 + 0.4 * a));
+          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (1 + 0.4 * a));
           g.globalAlpha = f * f;
           g.save(); g.translate(X, Y); g.rotate(it.seed);
           put(g, sp.flash6, 0, 0, it.r * S * 0.7 * (0.8 + 0.3 * a));
@@ -190,8 +207,8 @@ export class Fx {
               g.stroke();
             }
             g.globalAlpha = coreA;
-            put(g, sp.glow[it.tint.g], X, Y, S * 0.45);
-            put(g, sp.glow[it.tint.g], X1, Y1, S * 0.3);
+            gput(g, c, sp.glow[it.tint.g], X, Y, S * 0.45);
+            gput(g, c, sp.glow[it.tint.g], X1, Y1, S * 0.3);
           }
           break;
         }
@@ -217,16 +234,16 @@ export class Fx {
             }
           }
           g.globalAlpha = boltLow ? f * 0.5 : f;
-          put(g, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : boltLow ? 0.22 : 0.32));
+          gput(g, c, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : boltLow ? 0.22 : 0.32));
           break;
         }
         case FX_BLAST: {
           const R = it.r * S;
-          if (age < 0.09 && !blastLow && it.r >= 0.7) { g.globalAlpha = 1 - age / 0.09; put(g, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
+          if (age < 0.09 && !blastLow && it.r >= 0.7) { g.globalAlpha = 1 - age / 0.09; gput(g, c, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
           const q = Math.min(1, age / (it.life * 0.85));
           g.globalAlpha = Math.pow(1 - q, 1.4);
-          put(g, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)));
-          if (it.tint2 !== it.tint) { g.globalAlpha = Math.pow(1 - q, 2) * 0.8; put(g, sp.halo[it.tint2.g], X, Y, R * 1.2); }
+          gput(g, c, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)));
+          if (it.tint2 !== it.tint) { g.globalAlpha = Math.pow(1 - q, 2) * 0.8; gput(g, c, sp.halo[it.tint2.g], X, Y, R * 1.2); }
           break;
         }
         case FX_DISCHARGE: {
@@ -241,7 +258,7 @@ export class Fx {
             this.strokePts(g, n, it.tint.main, S * 0.03, 0.9 * f);
             this.strokePts(g, n, it.tint.core, Math.max(1, S * 0.012), f);
           }
-          g.globalAlpha = f * 0.85; put(g, sp.glow[it.tint.g], X, Y, it.r * S * 0.5 * (1 + a * 0.3));
+          g.globalAlpha = f * 0.85; gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * 0.5 * (1 + a * 0.3));
           break;
         }
         case FX_STRIKE: {
@@ -250,7 +267,7 @@ export class Fx {
           const top = Math.max(0, Y - S * 7);
           g.globalAlpha = f;
           g.drawImage(sp.column[it.tint.g], 0, 0, 128, 96, X - w * 1.8, top, w * 3.6, Y - top);
-          put(g, sp.glow[it.tint.g], X, Y, it.r * S * 1.6);
+          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * 1.6);
           break;
         }
         case FX_LEVEL: {
@@ -260,7 +277,7 @@ export class Fx {
           const yb = c.oy + it.y * S;
           g.globalAlpha = f;
           g.drawImage(sp.column[TINTS.gold.g], 0, 0, 128, 96, X - w, yb - h, w * 2, h);
-          put(g, sp.glow[TINTS.gold.g], X, yb - S * 0.35, S * 0.9 * f);
+          gput(g, c, sp.glow[TINTS.gold.g], X, yb - S * 0.35, S * 0.9 * f);
           break;
         }
         case FX_BUILD: {
@@ -288,7 +305,7 @@ export class Fx {
         }
         case FX_IMPACT: {
           g.globalAlpha = 1 - a;
-          put(g, sp.glow[it.tint.g], X, Y, it.r * S * (0.7 + 0.5 * a));
+          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (0.7 + 0.5 * a));
           if (it.big) {
             g.save(); g.translate(X, Y); g.rotate(it.seed * 0.01);
             g.globalAlpha = (1 - a) * (1 - a);
@@ -310,8 +327,8 @@ export class Fx {
           g.beginPath(); g.moveTo(X, Y + S * 0.1); g.lineTo(X, Y - h); g.stroke();
           g.globalAlpha = f; g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1, S * 0.018);
           g.beginPath(); g.moveTo(X, Y + S * 0.1); g.lineTo(X, Y - h); g.stroke();
-          put(g, sp.glow[it.tint.g], X, Y, it.r * S * (0.6 + 0.4 * a));
-          if (it.tint2 !== it.tint) { g.globalAlpha = f * 0.7; put(g, sp.halo[it.tint2.g], X, Y, it.r * S); }
+          gput(g, c, sp.glow[it.tint.g], X, Y, it.r * S * (0.6 + 0.4 * a));
+          if (it.tint2 !== it.tint) { g.globalAlpha = f * 0.7; gput(g, c, sp.halo[it.tint2.g], X, Y, it.r * S); }
           break;
         }
       }
@@ -468,7 +485,7 @@ export class Particles {
         const q = this.age[i] / this.life[i];
         g.globalAlpha = (1 - q);
         const X = c.ox + this.x[i] * S, Y = c.oy + (this.y[i] - this.z[i]) * S;
-        put(g, sp.glow[t], X, Y, this.size[i] * S * 0.12);
+        gput(g, c, sp.glow[t], X, Y, this.size[i] * S * 0.12);
       }
     }
     g.globalAlpha = 1;

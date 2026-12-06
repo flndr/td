@@ -8,8 +8,13 @@ const { THREE } = K;
 
 /** Board-aligned group: its +Z faces board south (the camera), x runs along board east. */
 function aligned(...kids) { const p = K.group(...kids); p.rotation.y = K.yawFor(0, 1); return K.group(p); }
-/** Put obj at board offset (bx, by) from the plot anchor, rotated so its +Z faces board south. */
-function put(plot, obj, bx, by, yaw = 0) { const w = K.group(obj); obj.rotation.y = K.yawFor(0, 1) + yaw; K.atBoard(w, bx, by); plot.add(w); return w; }
+/**
+ * Add obj to a plot list at board offset (bx, by) from the plot's anchor, rotated so its +Z faces board
+ * south. A plot is a list of { model, bx, by }: each standing thing is placed as its own model at its real
+ * ground position, so the game can y-sort it against towers. plotGroup() joins a list for lab views.
+ */
+function put(plot, obj, bx, by, yaw = 0) { obj.rotation.y = K.yawFor(0, 1) + yaw; const w = K.group(obj); plot.push({ model: w, bx, by }); return w; }
+export function plotGroup(list) { const g = K.group(); for (const { model, bx, by } of list) { K.atBoard(model, bx, by); g.add(model); } return g; }
 
 // ---------------------------------------------------------------- date palm
 /** A date palm: ringed, gently leaning trunk; a crown of long arching fronds; two date clusters. h: trunk height (tiles). */
@@ -83,7 +88,7 @@ function shaduf() {
 }
 /** The north-east plot (anchor 7.5, 0.5): an irrigated date-palm grove with a well and a water lift. */
 export function palmGrove() {
-  const plot = K.group();
+  const plot = [];
   const palms = [
     [-2.05, -0.2, 1.05], [-1.2, 0.18, 1.2], [-0.45, -0.25, 1.15], [0.55, 0.15, 1.25], [1.25, -0.28, 1.1],
     [1.95, 0.1, 1.2], [1.9, 1.05, 1.05], [-1.75, 0.35, 0.8],
@@ -134,7 +139,7 @@ function granary(s = 1) {
 }
 /** The south-west plot (anchor 1.0, 13.0): a two-storey mud-brick house with a front stair, a low house, two big granaries. */
 export function farmstead() {
-  const plot = K.group();
+  const plot = [];
   const main = K.group();
   const W = 1.0, Hh = 0.5, D = 0.72;
   main.add(block(W, Hh, D, plasterLight(), { doorX: -0.25, windows: [0.05, 0.3] }));
@@ -167,7 +172,7 @@ const dressed = (c = 0x9c8662) => K.masonry(c, { size: 0.3, c2: 0x76664e, grime:
 function stoneBlock(w, h, d, m, x, y, z, ry = 0) { const b = K.box(w, h, d, m, 0.018, x, y, z); b.rotation.y = ry; return b; }
 /** The south-east plot (anchor 9.0, 13.0): a stepped quarry face in the corner, stacked blocks, shear legs with a hanging block, a sledge. */
 export function quarryYard() {
-  const plot = K.group();
+  const plot = [];
   // the quarry face: three stepped benches of sandstone with a rough, boulder-strewn top
   const face = K.group();
   const benches = [[0.7, 0.8, 0.56, 0.0, -0.16], [0.82, 0.52, 0.78, 0.0, -0.05], [0.92, 0.26, 0.96, 0.03, 0.03]];

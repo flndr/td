@@ -1,0 +1,33 @@
+# Touch end-to-end checks (not part of `bun test`)
+
+Playwright scripts that drive the real game with real touch input (CDP `Input.dispatchTouchEvent` in a
+touch-enabled phone context), against a built page. File names end in `.e2e.cjs`, so `bun test` never
+picks them up.
+
+- `ghost-tap.e2e.cjs`: a tap on a tower only selects it. It taps towers on every board row with the panel
+  closed, with another tower's panel open, and as fast double taps; opens a build-pick sheet with a board
+  tap; checks that selling an upgraded tower asks once and that the build tray ends inside the screen.
+  Exit code 1 on any failure.
+- `flows.e2e.cjs`: the player flows, a screenshot each: title waiting for the first board, arming the tray
+  (touch tap, Playwright tap, mouse click), tap-then-tap and drag placement, scenery and lane refusals,
+  five upgrades, Advance and pick, changing the last pick, the epic perk, a deferred pick, Rally champion,
+  Treasury panel, perks badge, speed, pause, reference page, sell, a world-age change with its boss, game
+  over and the shop (Heirloom). Exit code 1 on any failed step.
+- `loading.e2e.cjs`: first load, a tower advancing into an age whose art is not fetched yet, and a world-age
+  change, with screenshots; `SLOW=1` throttles the connection (400 ms latency, 60 KB/s).
+- `lib.cjs`: shared helpers (touch tap and drag, screenshots).
+
+## Run
+
+```sh
+VITE_QA=1 bunx vite build --outDir /tmp/td-qa      # VITE_QA exposes window.__td, which the scripts read
+bunx vite preview --outDir /tmp/td-qa --port 4173 --strictPort &
+NODE_PATH=/opt/node-tools/node_modules node tests/e2e/ghost-tap.e2e.cjs
+VP='{"width":320,"height":568}' NODE_PATH=/opt/node-tools/node_modules node tests/e2e/ghost-tap.e2e.cjs
+NODE_PATH=/opt/node-tools/node_modules node tests/e2e/flows.e2e.cjs
+SLOW=1 NODE_PATH=/opt/node-tools/node_modules node tests/e2e/loading.e2e.cjs
+```
+
+Environment: `URL` (default `http://127.0.0.1:4173/`), `VP` (viewport JSON, default 390 x 844), `SHOTS`
+(screenshot folder, default `<tmp>/td-e2e-shots`), `PFX` (screenshot name prefix). Playwright is the
+preinstalled one in `/opt/node-tools/node_modules` (no dependency of this project).

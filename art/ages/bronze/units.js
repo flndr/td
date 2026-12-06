@@ -229,14 +229,18 @@ export function elephant(phase = 0) {
       hd.children[hd.children.length - 1].position.set(0, 0.1, 0.07);
       // big round ear flaps, a little away from the head
       for (const s of [-1, 1]) {
-        const ear = K.lathe([[0, -0.006], [0.12, -0.004], [0.135, 0], [0.12, 0.006], [0, 0.008]], K.hide(0x6e6862, { c2: 0x8a6a62, side: THREE.DoubleSide }), 20);
+        const ear = K.lathe([[0, -0.006], [0.14, -0.004], [0.155, 0], [0.14, 0.006], [0, 0.008]], K.hide(0x6e6862, { c2: 0x8a6a62, side: THREE.DoubleSide }), 20);
         ear.rotation.set(0, 0, s * Math.PI / 2); ear.rotation.y = s * 0.45; ear.position.set(s * 0.14, 0.0, -0.03); ear.scale.set(1, 1, 1.15);
         hd.add(ear);
       }
       // trunk: thick, curling down and forward
       hd.add(K.taper([[0, -0.03, 0.15], [0, -0.14, 0.22], [0, -0.26, 0.25], [0, -0.34, 0.31], [0, -0.35, 0.37]], 0.055, 0.022, skinM, 24, 10));
       // short tusks
-      for (const s of [-1, 1]) hd.add(K.taper([[s * 0.06, -0.07, 0.15], [s * 0.07, -0.13, 0.23], [s * 0.06, -0.12, 0.29]], 0.02, 0.006, K.bone(0xe2d8c0), 10, 8));
+      for (const s of [-1, 1]) {
+        hd.add(K.taper([[s * 0.06, -0.07, 0.14], [s * 0.075, -0.16, 0.22], [s * 0.075, -0.17, 0.32], [s * 0.065, -0.12, 0.4]], 0.026, 0.008, K.bone(0xe8dfc8), 12, 8));
+        hd.add(K.at(K.cyl(0.02, 0.024, 0.03, brightBronze(), 10), s * 0.074, -0.165, 0.26)); // bronze tusk rings
+        hd.children[hd.children.length - 1].rotation.x = Math.PI / 2;
+      }
       for (const s of [-1, 1]) hd.add(K.at(K.sphere(0.012, K.surface('plain', 0x1a1612)), s * 0.1, 0.06, 0.13));
       // red forehead cloth with a bronze fringe
       const fc = K.box(0.16, 0.12, 0.02, redCloth(), 0.008, 0, 0.0, 0.16); fc.rotation.x = -0.3; hd.add(fc);
@@ -248,10 +252,10 @@ export function elephant(phase = 0) {
   q.legs.forEach((leg) => leg.scale.set(1.15, 1, 1.15));
   q.body.add(K.rod([0, 0.05, -L / 2], [0, -0.14, -L / 2 - 0.05], 0.014, skinM));
   // caparison: a big red blanket over the back with dark red border
-  const cap = K.lathe([[0.262, -0.02], [0.262, 0.04], [0.235, 0.13], [0.15, 0.215], [0.0, 0.238]], redCloth(), 24);
+  const cap = K.lathe([[0.262, -0.1], [0.264, 0.04], [0.235, 0.13], [0.15, 0.215], [0.0, 0.238]], redCloth(), 24);
   cap.scale.set(1, 1, 1.05); cap.position.set(0, 0.0, -0.02); q.body.add(cap);
-  const bd = K.cyl(0.266, 0.266, 0.035, redDark(), 24, 0, -0.04, -0.02); bd.scale.set(1, 1, 1.05); q.body.add(bd);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; q.body.add(K.at(K.sphere(0.016, dullBronze()), Math.cos(a) * 0.27, -0.035, -0.02 + Math.sin(a) * 0.27 * 1.05)); }
+  const bd = K.cyl(0.268, 0.268, 0.04, redDark(), 24, 0, -0.12, -0.02); bd.scale.set(1, 1, 1.05); q.body.add(bd);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; q.body.add(K.at(K.sphere(0.017, brightBronze()), Math.cos(a) * 0.272, -0.1, -0.02 + Math.sin(a) * 0.272 * 1.05)); }
   // the howdah: a square timber box with red panels and a flat canopy on four posts
   const hw = K.group(); hw.position.set(0, R * 0.95 + 0.0, -0.08); q.body.add(hw);
   const wd = K.wood(0x5a4630), pl = K.planks(0x6e5638, { axis: 'x', size: 0.05 });
@@ -259,8 +263,10 @@ export function elephant(phase = 0) {
   for (const [w, d, x, z] of [[0.34, 0.03, 0, 0.165], [0.34, 0.03, 0, -0.165], [0.03, 0.36, 0.155, 0], [0.03, 0.36, -0.155, 0]]) hw.add(K.box(w, 0.1, d, K.planks(TEAM, { axis: 'x', size: 0.05, c2: TEAM_DARK, grime: 0.35 }), 0.006, x, 0.03, z));
   for (const [w, d, x, z] of [[0.36, 0.02, 0, 0.17], [0.36, 0.02, 0, -0.17], [0.02, 0.36, 0.165, 0], [0.02, 0.36, -0.165, 0]]) hw.add(K.box(w, 0.02, d, dullBronze(), 0.004, x, 0.13, z));
   for (const [x, z] of [[-0.16, -0.17], [0.16, -0.17], [-0.16, 0.17], [0.16, 0.17]]) hw.add(K.box(0.025, 0.26, 0.025, wd, 0.005, x, 0.03, z));
-  hw.add(K.box(0.4, 0.025, 0.42, K.cloth(TEAM_DARK, { side: THREE.DoubleSide }), 0.008, 0, 0.29, 0));
-  hw.add(K.box(0.41, 0.03, 0.43, K.cloth(0xd8d0b8, { side: THREE.FrontSide }), 0.008, 0, 0.275, 0));
+  // no roof: the crew stands in the open; round shields hung along both sides, a pennant at the back
+  for (const sx of [-1, 1]) for (const z of [-0.09, 0.09]) { const sh = roundShield(0.07); sh.position.set(sx * 0.175, 0.09, z); if (sx > 0) sh.rotation.y = Math.PI; hw.add(sh); }
+  hw.add(K.cyl(0.01, 0.012, 0.6, wd, 6, -0.15, 0.03, -0.16));
+  { const fl = K.flag(0.2, 0.09, K.cloth(TEAM, { side: THREE.DoubleSide }), 0.3, 0.012); fl.position.set(-0.15, 0.6, -0.16); fl.rotation.y = Math.PI; hw.add(fl); }
   // warriors in the howdah
   for (const [x, z, sp] of [[-0.07, 0.05, 1], [0.08, -0.05, 0]]) {
     const h = K.humanoid({ phase: 0, pose: sp ? 'raise' : 'aim', stride: 0, headgear: helmetFn({ crestMat: plume() }), mats: MATS() });

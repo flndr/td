@@ -14,7 +14,7 @@ function model(what, yaw, t) {
     const g = spec.build(t); const root = K.group(g); g.rotation.y = yaw;
     const s = spec.size; return { root, win: { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s } };
   }
-  if (kind === 'plot') { const g = SC[name](); const root = K.group(g); const W = { palmGrove: 5.4, farmstead: 2.6, quarryYard: 2.6 }[name] ?? 2.4; return { root, win: { x0: -W / 2, z0: -W * 0.62, w: W, h: W * 0.9 } }; }
+  if (kind === 'plot') { const g = SC.plotGroup(SC[name]()); const root = K.group(g); const W = { palmGrove: 5.4, farmstead: 2.6, quarryYard: 2.6 }[name] ?? 2.4; return { root, win: { x0: -W / 2, z0: -W * 0.62, w: W, h: W * 0.9 } }; }
   const g = (BD[name] ?? SC[name])(); g.rotation.y = yaw; const root = K.group(g);
   return { root, win: { x0: -1.0, z0: -1.4, w: 2.0, h: 1.8 } };
 }

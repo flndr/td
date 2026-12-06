@@ -4,7 +4,7 @@
 // Also decides what stays in memory (tick()): the world's board (plus the previous one during the
 // age sweep and the next one shortly before the world advances), unit sheets of ages on the board,
 // tower atlases of forms on the board or asked for as icons in the last few seconds.
-import type { AgeArt, BossSheet, Family, Manifest, TowerForm, UnitKind, UnitKindId } from '../art/manifest';
+import type { AgeArt, BoardFrontSprite, BossSheet, Family, Manifest, TowerForm, UnitKind, UnitKindId } from '../art/manifest';
 import { ImageCache, READY, FAILED, LOADING, type Entry, type Img } from './loader';
 import { AGES, FAMILY_IX, FAMILY_LIST, NAGES, type AgeIx } from './vtypes';
 
@@ -49,6 +49,8 @@ export class ArtBank {
   private unitEntry: (Entry | null)[] = [];
   private bossEntry: (Entry | null)[] = [];
   private boardEntry: (Entry | null)[] = [];
+  /** Front-scenery overlay atlas per age (Board.front; null when the age's board has none). */
+  private frontEntry: (Entry | null)[] = [];
   private ages: (AgeArt | null)[] = [];
   private sils = new Map<Entry, HTMLCanvasElement | null>();
   private picks: TowerPick[] = [];
@@ -73,6 +75,7 @@ export class ArtBank {
       this.unitEntry[a] = art ? this.cache.entry(art.units.image) : null;
       this.bossEntry[a] = art ? this.cache.entry(art.boss.image) : null;
       this.boardEntry[a] = art ? this.cache.entry(art.board.image) : null;
+      this.frontEntry[a] = art?.board.front ? this.cache.entry(art.board.front.image) : null;
     }
     for (const fam of FAMILY_LIST) {
       for (let a = 0; a < NAGES; a++) {
@@ -185,6 +188,21 @@ export class ArtBank {
     return p;
   }
 
+  /**
+   * Front-scenery sprites of age `a`'s board and their atlas, or null (no field, or not decoded yet).
+   * Only ever the exact age: an overlay must match the board image it is drawn over. Requests the atlas.
+   */
+  boardFront(a: number, t: number): { img: Img; sprites: readonly BoardFrontSprite[] } | null {
+    const e = this.frontEntry[a];
+    const f = this.ages[a]?.board.front;
+    if (!e || !f) return null;
+    if (e.state === READY) { e.lastUse = t; const p = this.frontPick[a]; p.img = e.img!; p.sprites = f.sprites; return p; }
+    if (e.state !== FAILED || e.tries < 3) this.cache.want(e, PRI_BOARD - 1, t);
+    return null;
+  }
+  private frontPick = [0, 1, 2, 3, 4, 5].map(() => ({ img: null as unknown as Img, sprites: [] as readonly BoardFrontSprite[] }));
+  frontWaiting(age: number): boolean { return waiting(this.frontEntry[age]); }
+
   boardImage(a: number): Img | null {
     const e = this.boardEntry[a];
     return e && e.state === READY ? e.img : null;
@@ -201,6 +219,8 @@ export class ArtBank {
     if (age < 0 || age >= NAGES) return;
     const b = this.boardEntry[age], u = this.unitEntry[age], bo = this.bossEntry[age];
     if (b) this.cache.want(b, PRI_PREFETCH, t);
+    const fr = this.frontEntry[age];
+    if (fr) this.cache.want(fr, PRI_PREFETCH, t);
     if (u) this.cache.want(u, PRI_PREFETCH, t);
     if (bo) this.cache.want(bo, PRI_PREFETCH - 1, t);
   }
@@ -222,6 +242,8 @@ export class ArtBank {
     for (let a = 0; a < NAGES; a++) {
       const b = this.boardEntry[a];
       if (b && b.state === READY && !this.keepBoard[a] && t - b.lastUse > 1000) this.cache.release(b);
+      const fr = this.frontEntry[a]; // the overlay goes with its board
+      if (fr && fr.state === READY && !this.keepBoard[a] && t - fr.lastUse > 1000) this.cache.release(fr);
       const u = this.unitEntry[a], bo = this.bossEntry[a];
       if (u && u.state === READY && !this.keepUnits[a] && t - u.lastUse > KEEP_MS) this.cache.release(u);
       if (bo && bo.state === READY && !this.keepBoss[a] && t - bo.lastUse > KEEP_MS) this.cache.release(bo);

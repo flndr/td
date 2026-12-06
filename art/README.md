@@ -40,6 +40,18 @@ src/art/ages/<age>.ts     generated data for your age (written by the baker; nev
 
 Run from `/home/user/td`. The baker serves files itself; you do not need vite to bake.
 
+**One bake at a time, across all agents.** Several bakers at once ran the machine out of memory: one
+artist's page lost its WebGL context and the bake still exited 0 with boss facings missing. Run every
+bake, and every lab that renders models, behind the shared lock:
+`flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/bake.ts <args>`. Review sheets only read the atlases
+and need no lock. While iterating, bake only the part you changed (`board`, `towers:<family>`, `units`).
+
+**After every bake, check that nothing is missing** (exit code 0 does not prove it): on the review
+sheets every ordinary kind shows 8 facings with its walk frames, the champion and the boss 16 facings
+each, every turret 16 facings; in `art/.cache/<age>.json` each unit kind's `sprites` has facings x
+frames entries and `tops` has one entry per facing, and the boss has 16. A sprite that is an empty
+1 x 1 frame or a missing facing means the render failed: re-bake that part behind the lock.
+
 | What | Command |
 |---|---|
 | Bake a whole age | `bun art/bake.ts <age>` (about 4 to 5 minutes) |
@@ -47,6 +59,8 @@ Run from `/home/user/td`. The baker serves files itself; you do not need vite to
 | Review sheets | `bun art/bake.ts run /art/kit/review.js sheets '{"age":"<age>"}'` (writes `<age>-towers.png`, `-turrets.png`, `-units.png`, `-boss.png`, `-board.png`, `-board-390.png`) |
 | Review into a folder | add `--out /tmp/claude-0/s/158573741181/scratchpad/<age>-art` |
 | Run any lab function | `bun art/bake.ts run /art/ages/<age>/lab.js myFn '{"x":1}'` (returned `data:` URLs are written as files) |
+| Board preview without baking (with the baked towers drawn on the showcase tiles) | `bun art/bake.ts run /art/ages/modern/lab.js boardShot '{}' --out <dir>` (copy the lab to your age) |
+| Check the front overlay against the board | `bun art/bake.ts run /art/ages/modern/lab.js frontCheck '{"age":"<age>"}' --out <dir>` |
 | Runtime preview | `bunx vite --port <port> --strictPort --bypass-lock`, open `http://localhost:<port>/art/preview/index.html?age=<age>&n=400&w=390` (`w=780` for 1:1, `freeze=1` to stop time) |
 | Preview screenshots + frame time | `bun art/preview/shot.ts <age> <port> <outdir>` (with the vite server running) |
 | Typecheck | `bun run typecheck` (your generated `src/art/ages/<age>.ts` must pass) |
@@ -139,17 +153,33 @@ export default async function board(B) {
   are welcome (trees, roofs, crags): they may rise as high as looks good as long as they do not cover
   the lane (in the north-east plot the lane is two rows down; the southern plots sit beside the exit
   road and must leave it visible). Ground under them: paint a matching base (earth, rock, paving,
-  water) so the plot reads as one place. The baker does not warn for these tiles.
+  water) so the plot reads as one place. The baker does not warn for these tiles. Make each plot a
+  different kind of place, big enough to read at phone size (a tile is 39 px there), and turn buildings
+  so the camera sees a lit wall: with the sun in the north-west, a wall facing due south (the camera)
+  gets only sky light; turn the front 15 to 30 degrees east of south (yaw `K.yawFor(sin a, cos a)`) so the
+  west end, which the sun lights, shows too. Modern: farmstead (north-east), house with garage (south-west),
+  water tower with pump house (south-east), in `art/ages/modern/plots.js`.
+- **Front-scenery overlay (automatic).** The board image is flat, so the renderer would draw a tower on
+  (9,11) over a water tower standing in front of it on (9,12). The baker therefore also writes every
+  standing model that `B.place` finds on a plot tile as its own sprite (`board-front.webp`, manifest
+  `board.front`), sorted by the model's placement y together with towers and units. You need do
+  nothing: place plot scenery with `B.place` at its real ground point (the y you pass is its sort line,
+  so place a building at its base centre, not at an offset origin). `opts.front: false` leaves a model
+  out, `true` forces one in; `opts.frontY` sets another sort y. Shadows stay in the board image only;
+  the overlay costs about 25 KB per age.
 - **Nothing else that stands may touch a buildable tile.** Every tile of the 10 x 14 grid that is not a lane
   tile is buildable. Standing scenery goes in the top margin (y -0.5..0), the bottom margin (y 14..14.5)
   and on lane tiles beside the road. Flat pieces (`{ flat: true }`, at most 0.05 tall: outcrops, leaf
   litter, puddles, ruts) may lie anywhere. `B.place` checks this and warns.
 - Things in the top margin are cut by the top edge (you see the lower part of a forest or wall: good).
+  The image ends at y -0.5, so very little shows of anything whose ground point is at y -0.2 or further
+  north: put what must be seen (a roof, a silo, a crag) on its ground point at y 0 or below, inside a
+  plot, and keep the margin for backdrops.
   Things in the bottom margin rise over row 13; keep them low (under 0.6 tile) except the gate.
 - The entrance (top-left, where the lane enters) and the defended gate (bottom, centred on x 4.5,
   facing the camera) are required. The gate is the landmark: chunky, about 1.5 tiles wide, open in the
   middle so the road visibly passes through it, flanked by a low perimeter wall along the bottom edge.
-- `B.place(model, x, y, opts)`: opts `{ name, sort, flat, quality, ss, yaw, facing: [hx, hy], shadow, win }`.
+- `B.place(model, x, y, opts)`: opts `{ name, sort, flat, quality, ss, yaw, facing: [hx, hy], shadow, win, front, frontY }`.
   `sort` sets north-to-south order (default y). Models are built in world units like towers; use
   `K.yawFor(0, 1)` to turn a model's +Z toward the camera (board south) and `K.atBoard(obj, bx, by)` to
   lay out sub-parts in board offsets (bridges, walls along a direction).
@@ -247,7 +277,8 @@ covers most needs; for a new pattern, make it from geometry (bands, planks, stud
 - Ground shadows are separate soft alpha masks stored at half size (`shadow.scale = 2`); towers with a
   turning part have one per facing (the whole tower's shadow at that facing).
 - One WebP atlas per tower form (`tower-<family>.webp`), one for the age's units including the
-  champion (`units.webp`), one for the boss (`boss.webp`), one board (`board.webp`).
+  champion (`units.webp`), one for the boss (`boss.webp`), one board (`board.webp`) and the board's
+  front-scenery overlay (`board-front.webp`, see section 2).
 - Typical sizes (Modern): tower atlas 7 to 50 KB, units 140 KB, boss 95 KB, board 260 KB; an age
   about 0.7 MB. Keep yours within 1 MB (units and boss atlases above 250 KB mean the render windows,
   `size`, are too big or the models too detailed: trim them).
@@ -369,6 +400,22 @@ show the same.
   concrete (`K.concrete()` default) and keep large light surfaces under about 75% brightness.
 - The test's grass was saturated yellow-green and uniform: use `base('grass')` or a palette with the
   same darkness; never brighten the ground to make it "nicer".
+- **Each age's ground must have its own character.** All six boards were dark green lawn told apart only
+  by the road; at thumbnail size they must differ by their ground. Keep about half the ground calm and
+  add what the age has beside its road, in low contrast (towers must read on every buildable tile; judge
+  with towers drawn on the board): Stone wild meadow, bare earth and rock; Bronze dry ochre earth and
+  irrigated plots; Medieval crop-coloured strip fields; Industrial cinder, soot and brick; Modern mown
+  lawn with a wheat field with tramlines, a ploughed field, hedges, an asphalt yard with painted bays and
+  concrete aprons (`art/ages/modern/ground.js`); Future turf with ceramic paving. Fields and yards are
+  flat paint (`T.fn`), so they may cover buildable tiles; a hedge painted with a lit rim and a soft shadow
+  reads as standing without standing.
+- `T.road()` always paints a brown earth verge on both sides, whatever the road kind (asphalt, paving,
+  glass): plan the ground beside the road with that band in mind, and paint over it afterwards with
+  `T.fn` if your age wants another verge.
+- three.js `parent.add(child)` returns the PARENT, so `g.add(K.box(...)).rotation.x = 1` rotates the whole
+  group, not the box. Make the child, rotate it, then add it (or use `K.rot(K.box(...), x, y, z)`).
+- `K.flag(0, h, ...)` (zero width) is a degenerate plane: it renders nothing or NaN normals. Give every
+  flag and banner a real width.
 - The test's ridge had a hard outline where it met the grass: ridges now fade into the ground
   (`fadeBase`) and need a rock or earth patch painted beneath them.
 - The test's trees stood on buildable tiles: scenery is now checked against the grid.

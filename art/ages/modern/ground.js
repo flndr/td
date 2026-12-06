@@ -129,10 +129,13 @@ export function asphaltYard(T, rect, { bays = 0.34, bayDepth = 0.5, hatch } = {}
     const w = smoothstep(0.015, -0.015, d);
     if (w <= 0) return;
     const gr = grain(gx, gy), n = fbm2(x * 2.6 + 3, y * 2.6, 3), sp = hash2(gx, gy);
-    let v = 72 + (n - 0.5) * 12 + gr * 10;
+    let v = 76 + (n - 0.5) * 16 + gr * 10;
     const oil = smoothstep(0.68, 0.8, fbm2(x * 3 + 21, y * 3, 3)) * 10;
     v -= oil;
     let col = [v, v, v + 2];
+    // grass and moss creeping in along cracks and the edges
+    const weed = Math.max(smoothstep(-0.16, -0.02, d), smoothstep(0.016, 0.004, Math.abs(noise2(x * 5 + 3, y * 5) - 0.5))) * (hash2(gx >> 1, gy >> 1) > 0.45 ? 0.5 : 0.15);
+    col = [mix(col[0], 54, weed), mix(col[1], 64, weed), mix(col[2], 42, weed)];
     // gravel shoulder at the border
     const sh = smoothstep(-0.07, -0.0, d);
     col = [mix(col[0], 104 + gr * 20, sh * 0.7), mix(col[1], 100 + gr * 20, sh * 0.7), mix(col[2], 92 + gr * 18, sh * 0.7)];

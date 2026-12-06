@@ -262,7 +262,13 @@ export default async function board(B) {
   // south-west: a landing pad with a parked craft and cargo pods
   B.place(landingPad(), 1.0, 13.0, { name: 'landing pad', ss: 2, quality: 1, sort: 13.0 });
   // south-east: a grove of big crystal spires among rocks, with a relay mast
-  B.place(crystalGrove(), 9.25, 13.2, { name: 'crystal grove', ss: 2, quality: 1, sort: 13.2 });
+  // each piece of the grove is its own model, placed at its own ground point so it sorts correctly
+  const GROVE = [[0.05, 0.25], [0.25, -0.75], [0.0, 0.1], [-0.75, 0.35], [0.45, 0.4], [-0.4, 0.15], [-0.55, 0.0]];
+  GROVE.forEach(([bx, by], i) => {
+    const m = crystalGrove(i);
+    m.children.forEach((c) => { c.position.x = 0; c.position.z = 0; });
+    B.place(m, 9.25 + bx, 13.2 + by, { name: 'crystal grove', ss: 2, quality: 1 });
+  });
 
   // ---- bottom margin: the shield generator gate, perimeter wall, terraces, landing pad ----
   B.place(gate(), 4.5, 14.27, { name: 'gate', ss: 2, quality: 1, sort: 14.27 });
@@ -482,11 +488,12 @@ export function greenhouse() {
 }
 
 /** South-east plot: big faceted crystal spires grown up among rocks, and a slim relay mast. */
-export function crystalGrove() {
+export function crystalGrove(only = null) {
   const g = K.group();
+  let n = -1;
   const C = crys(0x86bfc0, 0x5fd6cf, 0.2), C2 = crys(0xa8cfd4, 0x7fd8d0, 0.16);
   // positions in board offsets from (9.25, 13.2); plot: (9,12) (8,13) (9,13)
-  const add = (o, bx, by) => { K.atBoard(o, bx, by); g.add(o); };
+  const add = (o, bx, by) => { n++; if (only !== null && only !== n) return; K.atBoard(o, bx, by); g.add(o); };
   const rocks = K.rocks(19, 9, 0.45, 0.13); add(rocks, 0.05, 0.25);
   const big = [[0.25, -0.75, 1.15, 0.13, 3], [0.0, 0.1, 0.95, 0.12, 5], [-0.75, 0.35, 0.6, 0.09, 7], [0.45, 0.4, 0.55, 0.08, 9], [-0.4, 0.15, 0.4, 0.07, 11]];
   for (const [bx, by, h, r, sd] of big) {

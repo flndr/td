@@ -42,7 +42,7 @@ export default async function board(B) {
   hedge(T, [[2.46, 3.06], [7.7, 3.06]], 0.07);
   ploughedField(T, [5.3, 9.14, 7.8, 10.86]);
   hedge(T, [[5.16, 9.12], [5.16, 10.88]]);
-  asphaltYard(T, [0.06, 9.16, 2.9, 10.84], { hatch: [2.1, 10.2, 2.76, 10.72] });
+  asphaltYard(T, [0.06, 9.2, 2.7, 10.8], { hatch: [1.96, 10.22, 2.58, 10.7] });
   T.patches([{ x: 9.25, y: 10.0, r: 0.3, ry: 0.75, kind: 'gravel', strength: 0.7 }]); // gravel lay-by beside the road
   // ---- ground of the three scenery plots ----
   concreteApron(T, [5.12, 0.04, 9.96, 0.98], { tone: 94 }); // farmyard (north-east)

@@ -147,6 +147,13 @@ function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boole
       }
       return { ...s, score: n };
     }).sort((a, b) => b.score - a.score);
+  } else if (type === 'marksman') {
+    // a long beam reaches the lane from almost anywhere: a player keeps the tiles inside the bends for the short
+    // range towers and puts it where its own reach is good and theirs is poor
+    const far = spots(g, TOWERS.marksman.base.range), near = spots(g, 2.5);
+    const nb = near.length ? near[0].score : 1, fb = far.length ? far[0].score : 1;
+    const nearOf = new Map(near.map((n) => [n.r * COLS + n.c, n.score]));
+    list = far.map((f) => ({ ...f, score: f.score / fb - 0.7 * (nearOf.get(f.r * COLS + f.c) ?? 0) / nb })).sort((a, b) => b.score - a.score);
   } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
   const s = list[0];
   if (rebuild && EARLY[type] > 0 && sellForTile(g, type, s)) return true;

@@ -791,3 +791,10 @@ button:disabled { cursor: default; }
 .champ-btns { display: flex; gap: 8px; }
 .champ-cancel { flex: 1; height: 44px; }
 .champ-ok { flex: 2; height: 44px; }
+/* The tray fits its dock exactly (it ran 2 px past an 844 px screen): the grid takes what is left after the
+   info line, two equal rows, and the dock keeps the home-indicator room (safe-area inset) below the tiles. */
+.dock { box-sizing: border-box; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+.dock .tray2 { height: 100%; min-height: 0; }
+.dock .ag-tray { box-sizing: border-box; height: 100%; min-height: 0; }
+.dock .ag-tray-grid { flex: 1; min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.dock .ag-tile-b { min-height: 0; overflow: hidden; }

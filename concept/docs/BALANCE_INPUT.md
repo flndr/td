@@ -125,3 +125,14 @@ Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are ex
 
 Exported from `src/audio-map.ts`: `massKillSound(count, age)` (null below `MASS_KILL_MIN = 12`; 12 to 35 small, 36 to 119 mid, 120 or more big; play once at the end of a step with that many kills, in addition to single death sounds); `ageBossDeathSound(age)` (for age bosses only, instead of the generic boss death); `epicQueuedSound()` (when an epic perk is queued). `world_age`, `tech_level`, advance and ability sounds are currently played by both `game.ts` and the UI shell: decide one owner each (lead's preference: the game owns sounds for things that happen in the simulation, the shell owns sounds for taps).
 
+## Playtest findings for the simulation agent (added after the restart)
+
+From `PLAYTEST_1.md`, finding 8, plus a larger item:
+1. Zero values on cards ("Crit 0: up to 3 bounces", "all 0 enemies in range", "Ring hits 0"): a card must never show a zero that only reflects the board at that moment.
+2. Volley Call: text "Every 4 s" against numbers "per 3.48 s".
+3. Number format on cards: gold and damage without decimals from 10 up, one decimal below 10, rates with "/s".
+4. The tier-I cards of the other paths lose their DPS figures at picks 4 and 5.
+5. Pandemic "Carriers 3 -> 5" against Patient Zero's 4.
+6. No tier may carry its path's name ("Hailstorm | Hailstorm").
+7. Run save and restore (after balance): a snapshot taken at the start of a wave holding everything that defines the run but no enemies; versioned, validated JSON; `snapshot()` and a restore factory on `GameApi`; a test that a restored run continues like an uninterrupted one from that wave start and that every family's abilities work after a restore. Signatures to the lead as soon as fixed, for the UI agent.
+

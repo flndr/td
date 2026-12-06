@@ -73,7 +73,7 @@ export function rockThrower() {
     m.position.y = cy + h * 0.85; m.position.x = (i % 3 - 1) * 0.008; cy += h * 1.62; cairn.add(m);
   });
   const turn = K.group(); turn.position.set(0, 0.06, 0); root.add(turn);
-  const PY = 0.42; // pivot height
+  const PY = 0.4; // pivot height
   // forked posts either side, standing in the heap, with blue-painted bands
   for (const s of [-1, 1]) {
     turn.add(K.rod([s * 0.17, 0.0, -0.03], [s * 0.13, PY - 0.01, 0.0], 0.036, wood));

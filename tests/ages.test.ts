@@ -6,7 +6,7 @@ import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '.
 import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
-import { F_DOT, F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
+import { BOOST_CAP, F_DOT, F_NOHOOK, PCT_HIT_MUL, ownHit, type SimEnemy, type SimTower } from '../src/abilities/api';
 import type { GameEvent, Tower } from '../src/types';
 import { advanceTo, dummy, givePerk, recorder, rich, run, setGold } from './helpers';
 import { MASS_KILL_MIN } from '../src/audio-map';
@@ -519,5 +519,58 @@ describe('sounds of many deaths', () => {
     expect(kill(MASS_KILL_MIN)).toBe(1);
     expect(kill(200)).toBe(1);
     expect(kill(0)).toBe(0);
+  });
+});
+
+describe('caps of the second balance pass', () => {
+  type PQ = { processQueue(): void; bucket(): void };
+  test('no stack of received boosts multiplies a hit by more than BOOST_CAP, live boosts included', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)! as SimTower;
+    const e = dummy(g, 'brute', 3, 2, 0, 1) as SimEnemy;
+    e.hp = e.maxHp = 1e12; e.armor = 0;
+    t.dynDmgIn = 50; // e.g. Crescendo or Hold the Line on top of a Champion
+    const taken = inn(g).hurt(e, t.s.dmg, t, F_NOHOOK);
+    expect(taken).toBeCloseTo(BOOST_CAP * t.s.dmg, 6);
+    expect(ownHit(t)).toBeCloseTo(BOOST_CAP * t.s.dmg, 6);
+  });
+  test('Chain Reaction: an exploding enemy hits its neighbours for at most PCT_HIT_MUL x the killer\'s own hit', () => {
+    const g = rich();
+    givePerk(g, 'boom', 3);
+    const t = g.build('shooter', 4, 3)! as SimTower;
+    const a = dummy(g, 'mite', 3, 2, 0, 120) as SimEnemy, b = dummy(g, 'mite', 3, 2, 0, 120) as SimEnemy;
+    b.armor = 0;
+    const hp0 = b.hp;
+    expect(0.24 * a.maxHp).toBeGreaterThan(PCT_HIT_MUL * ownHit(t)); // the cap is what binds here
+    inn(g).hurt(a, a.hp * 2, t, F_NOHOOK);
+    expect(a.alive).toBe(false);
+    (g as unknown as PQ).bucket();
+    (g as unknown as PQ).processQueue();
+    const lost = hp0 - b.hp;
+    expect(lost).toBeGreaterThan(0);
+    expect(lost).toBeLessThanOrEqual(PCT_HIT_MUL * ownHit(t) * (1 + 1e-9));
+  });
+  test('Culling takes at most PCT_HIT_MUL x the hitting tower\'s own hit; weak enemies still die', () => {
+    const g = rich();
+    givePerk(g, 'execute', 5); // below 30% health
+    const t = g.build('shooter', 4, 3)! as SimTower;
+    const tough = dummy(g, 'mite', 3, 2, 0, 120) as SimEnemy;
+    tough.armor = 0; tough.hp = tough.maxHp * 0.2;
+    inn(g).hurt(tough, 1, t, F_NOHOOK);
+    expect(tough.alive).toBe(true);
+    const weak = dummy(g, 'mite', 3, 2, 0, 1) as SimEnemy;
+    weak.hp = weak.maxHp * 0.2;
+    inn(g).hurt(weak, 0.01, t, F_NOHOOK);
+    expect(weak.alive).toBe(false);
+  });
+  test('ctx.pctHurt lands min(share x max health, PCT_HIT_MUL x own hit)', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)! as SimTower;
+    const e = dummy(g, 'brute', 3, 2, 0, 120) as SimEnemy;
+    e.armor = 0; e.shield = 0; e.maxShield = 0;
+    t.dynDmg = 2; // a dynamic multiplier must not be applied twice
+    const hp0 = e.hp;
+    inn(g).ctx.pctHurt(e, 0.5, t, F_NOHOOK);
+    expect(hp0 - e.hp).toBeCloseTo(Math.min(0.5 * e.maxHp, PCT_HIT_MUL * ownHit(t)), 3);
   });
 });

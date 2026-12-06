@@ -10,7 +10,7 @@
 // Board space: x, y in tiles; device pixel = (x * S, (y + 0.5) * S) with S = device px per tile; the
 // canvas is 10 x 15 tiles (half a tile of margin above and below the 10 x 14 grid).
 import type { EnemyId, FxApi, RenderState, RendererApi, Shell, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
-import { MANIFEST, facingIndex, type Frame, type Manifest } from '../art/manifest';
+import { MANIFEST, facingIndex, type BoardFrontSprite, type Frame, type Manifest } from '../art/manifest';
 import * as CONFIG from '../config';
 import { SM_CARRIER, SM_MARKED, SM_WITHERED } from '../data/marks';
 import { TM_SHOWPIECE, TM_PICK, TM_ASCENDED, TM_COOLED, TM_PATRON, TM_CHILLED, TM_PAID, TM_LOOKOUT, TM_SPUN } from '../data/marks';
@@ -38,6 +38,8 @@ const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
 const BAR_COLS = 20, BAR_ROWS = 64; // health-bar thinning grid: 0.5 x 0.28 tiles over y -1.5 .. 16.4
 const MAX_BARS = 512;
+const FRONT_ITEM = 1 << 20; // sort items at or above this are front-scenery sprites: FRONT_ITEM + slot * 4096 + index
+const FRONT_ALL = 1, FRONT_ABOVE = 2, FRONT_BELOW = 3;
 const SWEEP_MS = 1500;
 const SWEEP_WAIT_MS = 2500; // longest wait for the new board before sweeping to a stand-in
 const FONT = "'Chakra Petch', system-ui, -apple-system, sans-serif";
@@ -262,6 +264,7 @@ export class SpriteRenderer implements RendererApi {
     // ---- ground: zones, decals ----
     this.drawZones(st.zones, time, nowMs);
     this.drawDecals();
+    this.drawGhostGround(st);
 
     // ---- resolve units (age, sheet, facing, frame) ----
     const ens = st.enemies;
@@ -295,7 +298,7 @@ export class SpriteRenderer implements RendererApi {
 
     // ---- what the view still waits for ----
     {
-      let w = this.art.boardWaiting(this.shownAge) ? 1 : 0;
+      let w = this.art.boardWaiting(this.shownAge) || this.art.frontWaiting(this.shownAge) ? 1 : 0;
       let sub = this.art.boardAge(this.shownAge, nowMs) === this.shownAge ? 0 : 1;
       for (let a = 0; a < NAGES; a++) {
         if (this.sheetFor[a] !== -2 && this.sheetFor[a] !== a) { sub++; if (this.art.unitWaiting(a)) w++; }
@@ -331,6 +334,7 @@ export class SpriteRenderer implements RendererApi {
     for (let q = 0; q < n; q++) {
       const it = sorted[q];
       if (it < 0) this.drawTower(st.towers[-it - 1], nowMs, time, k);
+      else if (it >= FRONT_ITEM) this.drawFront((it - FRONT_ITEM) >> 12, (it - FRONT_ITEM) & 4095, k);
       else this.drawUnit(ens[it], it, time, k);
     }
     this.drawSells(k);
@@ -406,7 +410,8 @@ export class SpriteRenderer implements RendererApi {
 
   private boardFor(age: number, nowMs: number): Img | HTMLCanvasElement {
     const a = this.art.boardAge(age, nowMs);
-    if (a >= 0) { const img = this.art.boardImage(a); if (img) return img; }
+    this.boardDrawn = -1;
+    if (a >= 0) { const img = this.art.boardImage(a); if (img) { this.boardDrawn = a; return img; } }
     const st = this.st!;
     const key = `${this.W}x${this.H}:${age}`;
     if (key !== this.fallbackKey || !this.fallback) {
@@ -418,20 +423,49 @@ export class SpriteRenderer implements RendererApi {
 
   private drawBoard(_st: RenderState, nowMs: number): void {
     const ctx = this.ctx;
+    this.frontCut[0] = 0; this.frontCut[1] = 0;
     if (this.sweepT0 < 0) {
       const b = this.boardFor(this.shownAge, nowMs);
       ctx.drawImage(b, 0, 0, b.width, b.height, 0, 0, this.W, this.H);
+      this.setFront(0, this.boardDrawn, FRONT_ALL, nowMs);
       return;
     }
-    // below the line: the old age; above it: the new one
+    // below the line: the old age; above it: the new one (each with its own front scenery, cut at the line)
     const old = this.boardFor(this.sweepFrom, nowMs);
     ctx.drawImage(old, 0, 0, old.width, old.height, 0, 0, this.W, this.H);
+    this.setFront(1, this.boardDrawn, FRONT_BELOW, nowMs);
     const nb = this.boardFor(this.sweepTo, nowMs);
     const fy = Math.max(0, Math.min(1, (this.sweepY + 0.5) / VIEW_ROWS));
+    this.frontLine = this.H * fy;
     if (fy > 0) {
       const sh = nb.height * fy;
       ctx.drawImage(nb, 0, 0, nb.width, sh, 0, 0, this.W, this.H * fy);
+      this.setFront(0, this.boardDrawn, FRONT_ABOVE, nowMs);
     }
+  }
+
+  /** Front-scenery overlay slot: the sprites of the board image actually drawn (exact age only; none over
+   *  the fallback board or before the overlay atlas is decoded), and which side of the sweep line they keep. */
+  private setFront(slot: number, age: number, cut: number, nowMs: number): void {
+    const f = age >= 0 ? this.art.boardFront(age, nowMs) : null;
+    if (!f || !f.sprites.length) return;
+    this.frontImg[slot] = f.img; this.frontList[slot] = f.sprites; this.frontCut[slot] = cut;
+  }
+
+  /** One front-scenery sprite (in the y-sorted pass), cut at the sweep line when the board is changing. */
+  private drawFront(slot: number, si: number, k: number): void {
+    const img = this.frontImg[slot]!, sp = this.frontList[slot][si], f = sp.frame;
+    const w = f[2], h = f[3];
+    let x0 = sp.at[0] * k - f[4] * k, y0 = sp.at[1] * k - f[5] * k;
+    if (k === 1) { x0 = Math.round(x0); y0 = Math.round(y0); }
+    let sy = 0, sh = h;
+    const cut = this.frontCut[slot];
+    if (cut !== FRONT_ALL) {
+      const c = (this.frontLine - y0) / k; // source rows above the line
+      if (cut === FRONT_ABOVE) { if (c <= 0) return; if (c < h) sh = c; }
+      else { if (c >= h) return; if (c > 0) { sy = c; sh = h - c; } }
+    }
+    this.ctx.drawImage(img, f[0], f[1] + sy, w, sh, x0, y0 + sy * k, w * k, sh * k);
   }
 
   // ---------- ground ----------
@@ -706,6 +740,12 @@ export class SpriteRenderer implements RendererApi {
     for (let i = 0; i < ts.length && n < MAX_ITEMS; i++) { keys[n] = ts[i].y; items[n++] = -i - 1; }
     const ens = st.enemies;
     for (let i = 0; i < ne && n < MAX_ITEMS; i++) { if (this.uSheet[i] === -2) continue; keys[n] = ens[i].y; items[n++] = i; }
+    // front scenery sprites (static per age, ~13): merged into the same sort by their ground y
+    for (let slot = 0; slot < 2; slot++) {
+      if (!this.frontCut[slot]) continue;
+      const l = this.frontList[slot];
+      for (let q = 0; q < l.length && n < MAX_ITEMS; q++) { keys[n] = l[q].y; items[n++] = FRONT_ITEM + slot * 4096 + q; }
+    }
     counts.fill(0);
     for (let i = 0; i < n; i++) {
       let b = ((keys[i] + 2) * BUCKET_PER_TILE) | 0;
@@ -731,6 +771,12 @@ export class SpriteRenderer implements RendererApi {
     return n;
   }
   private uKeyTmp = new Float32Array(MAX_ITEMS);
+  // front scenery: two slots (the board, or during the sweep the new board above the line and the old below)
+  private boardDrawn = -1;
+  private frontImg: (Img | null)[] = [null, null];
+  private frontList: (readonly BoardFrontSprite[])[] = [[], []];
+  private frontCut = new Int8Array(2);
+  private frontLine = 0;
   private barOcc = new Uint8Array(BAR_COLS * BAR_ROWS);
   private barIx = new Int32Array(MAX_BARS);
 
@@ -1395,14 +1441,11 @@ export class SpriteRenderer implements RendererApi {
 
   // ---------- placement ghost ----------
 
-  private drawGhost(st: RenderState, nowMs: number, k: number): void {
-    const gh = this.view.ghost;
-    if (!gh) return;
+  /** Placement hints on the ground (under the front scenery): a faint outline on every free buildable tile,
+   *  a red wash on the scenery plots. Only while a tower is being placed. */
+  private drawGhostGround(st: RenderState): void {
+    if (!this.view.ghost) return;
     const ctx = this.ctx, S = this.S, d = this.dpr;
-    const fam = familyOfTowerId(gh.type);
-    const gx = (gh.c + 0.5) * S, gy = (gh.r + 1) * S;
-    // scenery plots are never buildable, whatever the shell says
-    const ok = gh.ok && !isScenery(gh.c, gh.r);
     // tile hints: a faint outline on every free buildable tile; scenery plots get a red wash instead
     const blocked = st.path?.blocked;
     ctx.beginPath();
@@ -1414,6 +1457,16 @@ export class SpriteRenderer implements RendererApi {
     ctx.lineWidth = 1 * d; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.stroke();
     ctx.fillStyle = 'rgba(150,20,10,0.22)';
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (SCENERY[r * COLS + c]) ctx.fillRect(c * S + 1, (r + 0.5) * S + 1, S - 2, S - 2);
+  }
+
+  private drawGhost(st: RenderState, nowMs: number, k: number): void {
+    const gh = this.view.ghost;
+    if (!gh) return;
+    const ctx = this.ctx, S = this.S, d = this.dpr;
+    const fam = familyOfTowerId(gh.type);
+    const gx = (gh.c + 0.5) * S, gy = (gh.r + 1) * S;
+    // scenery plots are never buildable, whatever the shell says
+    const ok = gh.ok && !isScenery(gh.c, gh.r);
     // guides along the row and the column
     ctx.lineWidth = 1 * d;
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';

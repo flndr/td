@@ -281,9 +281,10 @@ export default async function board(B) {
   B.place(potGroup(21), 1.86, 0.8, { name: 'pots', sort: 0.8 });
 
   // ---- scenery plots (never buildable, filled in every age) ----
-  B.place(palmGrove(), 7.5, 0.5, { name: 'NE palm grove', ss: 2, sort: 0.5, shadow: 0.7 });
-  B.place(farmstead(), 1.0, 13.0, { name: 'SW farmstead', ss: 2, quality: 1, sort: 13.0 });
-  B.place(quarryYard(), 9.0, 13.0, { name: 'SE quarry yard', ss: 2, quality: 1, sort: 13.0 });
+  // each standing thing is its own model at its real ground position (the game y-sorts plot scenery against towers)
+  for (const [fn, ax, ay, name] of [[palmGrove, 7.5, 0.5, 'NE palm grove'], [farmstead, 1.0, 13.0, 'SW farmstead'], [quarryYard, 9.0, 13.0, 'SE quarry yard']]) {
+    fn().forEach(({ model, bx, by }, i) => B.place(model, ax + bx, ay + by, { name: `${name} ${i}`, ss: 2, quality: 1, shadow: 0.75 }));
+  }
 
   // ---- south edge: the temple pylon gateway and mud-brick walls ----
   B.place(pylon(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });

@@ -247,7 +247,8 @@ export function toxin() {
 export function arc({ t = 0 } = {}) {
   const root = K.group(pad('storm'));
   const vio = K.paint(ROLE_PAINT.storm, { panels: 0.1 }), dk = K.paint(0x33363f, { panels: 0.1 }), cer = K.ceramic(0xe8e0d0), cu = K.copper();
-  root.add(K.box(0.6, 0.11, 0.44, dk, 0.015, 0, 0.055, 0));
+  root.add(K.box(0.6, 0.05, 0.44, dk, 0.012, 0, 0.055, 0)); // dark plinth
+  root.add(K.box(0.58, 0.075, 0.42, vio, 0.015, 0, 0.09, 0)); // violet capacitor cabinet (reads at 1x)
   root.add(K.box(0.012, 0.06, 0.3, vio, 0.004, -0.302, 0.08, 0));
   root.add(K.at(K.stencil('stripes', 0.2, 0.03, 0xd9aa1c), 0.17, 0.12, 0.222));
   for (let i = 0; i < 4; i++) {

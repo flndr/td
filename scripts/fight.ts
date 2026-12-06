@@ -5,7 +5,7 @@
 import { Game } from '../src/game';
 import { AGE_BOSS } from '../src/data/ages';
 import type { Enemy, FxSink, MetaLevels } from '../src/types';
-import { mixedBot, tallBot, wideBot, type Bot } from './bots';
+import { idleBuildBot, mixedBot, tallBot, wideBot, type Bot } from './bots';
 
 export interface BossRow { wave: number; age: boolean; killed: boolean; progress: number; hpLeft: number; lives: number }
 export interface FightResult {
@@ -16,6 +16,8 @@ export interface FightResult {
   ahead: Record<number, number>;
   /** Per band of ten waves (index 0 = waves 1-10): mean lane progress at death of regular enemies, mean live enemies. */
   bandProgress: number[]; bandLive: number[];
+  /** Gate strength lost per band of ten waves; wave of the first leak (0 = none). */
+  bandLoss: number[]; firstLeak: number;
 }
 
 const CHECK = [10, 20, 30, 45, 60];
@@ -23,7 +25,8 @@ const CHECK = [10, 20, 30, 45, 60];
 export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {}): FightResult {
   let g: Game;
   let regDeaths = 0, regProg = 0, regFirst = 0, regLeaks = 0, livesReg = 0, livesBoss = 0;
-  const bp: number[] = [], bn: number[] = [], bl: number[] = [], bls: number[] = [];
+  const bp: number[] = [], bn: number[] = [], bl: number[] = [], bls: number[] = [], loss: number[] = [];
+  let firstLeak = 0;
   const bosses: BossRow[] = [];
   const noop = () => {};
   const fx: FxSink = {
@@ -40,6 +43,9 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
     },
     leak(e: Enemy) {
       const lives = e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1);
+      const b = Math.floor((e.wave - 1) / 10);
+      loss[b] = (loss[b] ?? 0) + lives;
+      if (!firstLeak) firstLeak = e.wave;
       if (e.boss) { livesBoss += lives; bosses.push({ wave: e.wave, age: !!e.ageBoss, killed: false, progress: 1, hpLeft: Math.max(0, e.hp) / e.maxHp, lives }); }
       else { livesReg += lives; regLeaks++; }
     },
@@ -58,6 +64,7 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
     wave: g.wave, over: g.over, regDeaths, regProgress: regDeaths ? regProg / regDeaths : 0, regFirstQuarter: regDeaths ? regFirst / regDeaths : 0,
     regLeaks, livesRegular: livesReg, livesBoss, bosses: bosses.filter((b) => b.wave <= maxWave), ahead,
     bandProgress: bn.map((n, i) => (n ? bp[i] / n : NaN)), bandLive: bls.map((n, i) => (n ? bl[i] / n : NaN)),
+    bandLoss: Array.from({ length: Math.ceil(g.wave / 10) }, (_, i) => loss[i] ?? 0), firstLeak,
   };
 }
 
@@ -81,6 +88,8 @@ export function fightTable(makers: Record<string, () => Bot>, seeds: number, max
     const band = (f: (r: FightResult) => number[], k: number) => { const v = rs.map((r) => f(r)[k]).filter((x) => x === x && x !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
     out.push(`        progress at death by 10-wave band: ${Array.from({ length: nb }, (_, k) => (band((r) => r.bandProgress, k) * 100).toFixed(0)).join(' ')}`);
     out.push(`        live enemies by band:              ${Array.from({ length: nb }, (_, k) => band((r) => r.bandLive, k).toFixed(0)).join(' ')}`);
+    const nl = Math.max(...rs.map((r) => r.bandLoss.length));
+    out.push(`        gate lost by band (mean of runs alive then): ${Array.from({ length: nl }, (_, k) => band((r) => r.bandLoss, k).toFixed(0)).join(' ')}; first leak at wave ${rs.map((r) => r.firstLeak).join(' ')}`);
   }
   return out;
 }
@@ -89,7 +98,9 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const opt = (n: string, d: number) => { const i = args.indexOf(n); return i >= 0 ? Number(args[i + 1]) : d; };
   const seeds = opt('--seeds', 6), waves = opt('--waves', 60);
-  const all: Record<string, () => Bot> = { tall: () => tallBot(), mixed: () => mixedBot(true), wide: () => wideBot() };
+  const all: Record<string, () => Bot> = {
+    tall: () => tallBot(), mixed: () => mixedBot(true), wide: () => wideBot(), idle4: () => idleBuildBot(), noAdvance: () => mixedBot(true, false),
+  };
   const names = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
   const makers: Record<string, () => Bot> = {};
   for (const n of names.length ? names : Object.keys(all)) makers[n] = all[n];

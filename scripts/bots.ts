@@ -338,6 +338,19 @@ function spendDown(g: GameApi, advance: boolean): void {
   }
 }
 
+/** Spends the starting gold on four basic towers (three Shooters, one Bombard) and never touches anything again,
+ *  not even perks: "standing still must lose" (third pass, T1). */
+export function idleBuildBot(): Bot {
+  return {
+    name: 'idle4',
+    act(g) {
+      if (g.started) return;
+      buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'bombard');
+      g.start();
+    },
+  };
+}
+
 /** Plays like the first real player (third pass): a few towers on good tiles, every coin into upgrades and the
  *  age step as early as possible (the most advanced tower first), a new tower only now and then. */
 export function tallBot(): Bot {

@@ -452,3 +452,6 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
   .bk-open { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .is-flash { animation: none; outline: 2px solid var(--gold); } }
+
+.bk-syn { font-family: var(--head); font-weight: 700; color: var(--gold); }
+@media (min-width: 760px) { .bk-strip ol { columns: 2; column-gap: 28px; } .bk-strip li { break-inside: avoid; } }

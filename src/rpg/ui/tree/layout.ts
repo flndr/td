@@ -30,6 +30,10 @@ export interface Layout {
   /** Small trees print names and requirement hints under every node. */
   small: boolean;
   colW: number;
+  /** Smallest zoom at which no two nodes' 44 px touch areas overlap. */
+  noOverlap: number;
+  /** Radius of the smallest node (world units). */
+  minR: number;
 }
 
 export const COL_W = 62;
@@ -87,7 +91,7 @@ export function layoutTree(tree: TreeId, defs: NodeDef[]): Layout {
     if (!pn.length) continue;
     const xs = pn.map((n) => n.x);
     const top = Math.min(...pn.filter((n) => n.def.row === Math.min(...pn.map((m) => m.def.row))).map((n) => n.y - n.r));
-    tags.push({ path: p.id, name: p.name, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: top - 20, w: COL_W * 1.9 });
+    tags.push({ path: p.id, name: p.name, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: top - 20, w: COL_W * 1.6 });
   }
 
   // "or" chips between neighbouring alternatives of one exclusive group on the same row.
@@ -115,7 +119,15 @@ export function layoutTree(tree: TreeId, defs: NodeDef[]): Layout {
     minY = Math.min(minY, t.y - 14);
   }
   if (!nodes.length) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
-  return { nodes, byId, tags, ors, minX: minX - 8, minY: minY - 8, maxX: maxX + 8, maxY: maxY + 8, small, colW: COL_W };
+  let noOverlap = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const d = Math.max(Math.abs(nodes[i].x - nodes[j].x), Math.abs(nodes[i].y - nodes[j].y));
+      if (d > 0) noOverlap = Math.max(noOverlap, 44.5 / d);
+    }
+  }
+  const minR = nodes.length ? Math.min(...nodes.map((n) => n.r)) : 21;
+  return { nodes, byId, tags, ors, minX: minX - 4, minY: minY - 6, maxX: maxX + 4, maxY: maxY + 6, small, colW: COL_W, noOverlap, minR };
 }
 
 /** A short hint of a node's tree-point and level requirements ("Rapid Fire 2/4"), for small trees. */

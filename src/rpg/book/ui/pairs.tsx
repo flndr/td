@@ -137,7 +137,7 @@ function PairBody({ p }: { p: PairDef }): JSX.Element {
         <p class="bk-small">{RULES.gateway.cost} points, from level {RULES.gateway.level}.</p>
         <p>{p.gateway?.text}</p>
         {p.gateway?.mods?.length ? <p class="bk-nums"><span class="bk-lbl">Numbers</span>{p.gateway.mods.map(modText).join(' · ')}</p> : null}
-        <Mechanics ids={p.gateway?.grants} />
+        <Mechanics ids={p.gateway?.grants} mods={p.gateway?.mods} />
       </div>
 
       <h3 class="bk-treeh t-x"><span class="bk-swatch" />Hybrid nodes <span class="bk-h-n">{hybrids.length} · {hPts} points</span></h3>
@@ -154,7 +154,7 @@ function PairBody({ p }: { p: PairDef }): JSX.Element {
                 <p class="bk-kcard-n">{k.name}</p>
                 <p class="bk-small">{nodeCost(k)} points{own ? <> · <Chip tone="owner">{own.pair === p.id ? "owner's name" : `owner's name for ${own.left} + ${own.right}`}</Chip></> : null}</p>
                 <p>{k.ranks?.[0]?.text}</p>
-                {k.grants?.map((g) => { const m = MECHS.get(g); return <p key={g} class="bk-mech"><b>{m?.name ?? g}</b>{m ? ` — ${mechText(m)}` : ''}</p>; })}
+                {k.grants?.map((g) => { const m = MECHS.get(g); return <p key={g} class="bk-mech"><b>{m?.name ?? g}</b>{m ? ` — ${mechText(m, k.ranks?.[0]?.mods)}` : ''}</p>; })}
                 <div class={`bk-trade${k.tradeoff ? '' : ' is-missing'}`}><span class="bk-lbl">Trade-off</span><p>{k.tradeoff || 'None written.'}</p></div>
                 <Requirements n={k} />
                 {k.ranks?.[0]?.mods?.length ? <p class="bk-nums"><span class="bk-lbl">Numbers</span>{k.ranks[0].mods.map(modText).join(' · ')}</p> : null}

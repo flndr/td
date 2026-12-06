@@ -3,7 +3,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PairId, WeaponId } from '../../contract';
-import { MECHS, PAIRS, RULES, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
+import { MECHS, PAIRS, RULES, mechText, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
 import { jump, menuOpen, openPair, query, searchOpen } from '../state';
 import { BuildsChapter, ChecksChapter } from './builds';
 import { RosterChapter, RulesChapter, WeaponChapter } from './chapters';
@@ -87,7 +87,7 @@ function buildIndex(): Doc[] {
   for (const [id, m] of MECHS) {
     const owner = id.split('.')[0];
     const go = owner.includes('+') ? pairGo(owner as PairId) : () => jump((WEAPON_IDS as readonly string[]).includes(owner) ? `w-${owner}` : 'roster');
-    docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: m.text, go });
+    docs.push({ title: m.name, where: `Mechanic · ${m.from}`, body: mechText(m), go });
   }
   return docs;
 }

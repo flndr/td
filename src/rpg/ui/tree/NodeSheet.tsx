@@ -111,52 +111,41 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
         ref={sheetRef} data-node={def.id} data-state={o.state}>
         <Head title={maxed ? 'Node details' : 'Upgrade node'} onClose={onClose} onHandle={handleDown} />
         <div class="rt-sh-body">
-          <div class="rt-hero">
+          <div class={`rt-hero${bumped ? ' rt-bumped' : ''}`}>
             <span class={`rt-hero-node rt-s-${o.state} rt-sh-${shapeOf(def)}`}>
               <NodeGfx def={def} shape={shapeOf(def)} state={o.state} rank={o.rankNow} cost={o.cost} showCost={false} />
             </span>
             <div class="rt-hero-text">
               <h2 id={titleId}>{def.name}</h2>
-              <div class="rt-kind">{KIND_LABEL[def.kind]}</div>
               <div class="rt-tags">
                 <span class={`rt-chip rt-c-${kind}`}>{treeName(tree)}</span>
-                {pathName && <span class="rt-chip rt-c-path">{pathName} path</span>}
+                {pathName && <span class="rt-chip rt-c-path">{pathName}</span>}
+                <span class="rt-kind">{KIND_LABEL[def.kind]}</span>
+              </div>
+              <div class="rt-rankline">
+                <span class="rt-rk" aria-label={maxed ? `Rank ${o.rankNow} of ${o.rankMax}` : `Rank ${o.rankNow} of ${o.rankMax}, next ${nextRank}`}>
+                  {maxed ? <>{o.rankNow}/{o.rankMax}</> : <>{o.rankNow}/{o.rankMax}<span class="rt-rk-arrow" aria-hidden="true">&raquo;</span><b>{nextRank}/{o.rankMax}</b></>}
+                </span>
+                <span class="rt-pips" aria-hidden="true">
+                  {Array.from({ length: o.rankMax }, (_, i) => (
+                    <span key={i} class={`rt-pip${i < o.rankNow ? ' rt-pip-on' : i === o.rankNow && !maxed ? ' rt-pip-next' : ''}`} />
+                  ))}
+                </span>
                 <span class={`rt-chip rt-c-state rt-cs-${o.state}`}><StateMark state={o.state} />{STATE_LABEL[o.state]}</span>
               </div>
             </div>
           </div>
 
-          <div class={`rt-rankbox${bumped ? ' rt-bumped' : ''}`}>
-            {maxed ? (
-              <div class="rt-rk"><span class="rt-rk-l">Rank</span><span class="rt-rk-v">{o.rankNow} / {o.rankMax}</span><span class="rt-rk-max">Maxed</span></div>
-            ) : (
-              <>
-                <div class="rt-rk"><span class="rt-rk-l">Current</span><span class="rt-rk-v">{o.rankNow} / {o.rankMax}</span></div>
-                <span class="rt-rk-arrow" aria-label="becomes">&raquo;</span>
-                <div class="rt-rk"><span class="rt-rk-l">Next</span><span class="rt-rk-v">{nextRank} / {o.rankMax}</span></div>
-              </>
-            )}
-            <div class="rt-pips" role="img" aria-label={`${o.rankNow} of ${o.rankMax} ranks owned`}>
-              {Array.from({ length: o.rankMax }, (_, i) => (
-                <span key={i} class={`rt-pip${i < o.rankNow ? ' rt-pip-on' : i === o.rankNow && !maxed ? ' rt-pip-next' : ''}`} />
-              ))}
-            </div>
-          </div>
-
           <section class="rt-sec">
-            <h3>{maxed ? 'Effect' : o.rankNow === 0 ? 'Effect' : `Next rank (${nextRank}/${o.rankMax})`}</h3>
+            <h4 class="rt-h-eff">{maxed || o.rankNow === 0 ? 'Effect' : `Next rank (${nextRank}/${o.rankMax})`}</h4>
             <p class="rt-effect">{fill(o.text)}</p>
           </section>
 
-          {!o.can && !maxed && o.blockers.length > 0 && (
-            <section class="rt-sec rt-missing">
-              <h3><Glyph id="lock" size={16} /> What is missing</h3>
-              <ul>{o.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
-            </section>
-          )}
+          {o.state === 'locked' && o.blockers.length > 0 && <Missing blockers={o.blockers} />}
+
 
           <section class="rt-sec">
-            <h3>{maxed ? 'Stats' : 'Stat changes (if upgraded)'}</h3>
+            <h4 class="rt-h-tab">{maxed ? 'Stats' : 'Stat changes (if upgraded)'}</h4>
             <StatTable lines={core} maxed={maxed} />
             {other.length > 0 && <><h4>Other stats</h4><StatTable lines={other} maxed={maxed} /></>}
             {cond.length > 0 && (
@@ -167,6 +156,8 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
               </div>
             )}
           </section>
+
+          {o.state !== 'locked' && !o.can && !maxed && o.blockers.length > 0 && <Missing blockers={o.blockers} />}
 
           {o.gains.length > 0 && (
             <section class="rt-sec">
@@ -237,6 +228,15 @@ function Head(p: { title: string; onClose: () => void; onHandle: (e: PointerEven
         <span class="rt-x-c"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </header>
+  );
+}
+
+function Missing(p: { blockers: string[] }): JSX.Element {
+  return (
+    <section class="rt-sec rt-missing">
+      <h3><Glyph id="lock" size={16} /> What is missing</h3>
+      <ul>{p.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>
+    </section>
   );
 }
 

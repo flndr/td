@@ -1,6 +1,6 @@
 // Pieces used in several chapters: a node as a book entry, a tree's node list by path, totals, chips.
 import type { ComponentChildren, JSX } from 'preact';
-import type { NodeDef, Req, WeaponId } from '../../contract';
+import type { Mod, NodeDef, Req, WeaponId } from '../../contract';
 import { KIND_LABEL, MECHS, RULES, anchor, codes, costText, mechText, modText, nodeCost, ordered, pathName, reqText, totals, treeOfId, wname, type TreeView } from '../derive';
 import { KindIcon, TreeDiagram } from './tree';
 import { jump } from '../state';
@@ -36,7 +36,7 @@ export function Requirements({ n }: { n: NodeDef }): JSX.Element | null {
   );
 }
 
-export function Mechanics({ ids, title = 'Switches on' }: { ids: string[] | undefined; title?: string }): JSX.Element | null {
+export function Mechanics({ ids, title = 'Switches on', mods }: { ids: string[] | undefined; title?: string; mods?: Mod[] }): JSX.Element | null {
   if (!ids?.length) return null;
   return (
     <div class="bk-mechs">
@@ -45,7 +45,7 @@ export function Mechanics({ ids, title = 'Switches on' }: { ids: string[] | unde
         const m = MECHS.get(id);
         return (
           <p key={id} class="bk-mech">
-            <b>{m?.name ?? id}</b>{m ? <> — {mechText(m)}</> : <em class="bk-bad"> (not declared in the data)</em>}
+            <b>{m?.name ?? id}</b>{m ? <> — {mechText(m, mods)}</> : <em class="bk-bad"> (not declared in the data)</em>}
           </p>
         );
       })}
@@ -81,7 +81,7 @@ export function NodeCard({ n, code, tone }: { n: NodeDef; code?: string; tone: '
         </ol>
       )}
       <Requirements n={n} />
-      <Mechanics ids={n.grants} />
+      <Mechanics ids={n.grants} mods={n.ranks?.[0]?.mods} />
       {n.tradeoff ? <div class="bk-trade"><span class="bk-lbl">Trade-off</span><p>{n.tradeoff}</p></div> : big ? <div class="bk-trade is-missing"><span class="bk-lbl">Trade-off</span><p>None written.</p></div> : null}
       {n.exclusive ? <p class="bk-excl">Excludes every other node of its group ({n.exclusive.split('/').pop()}).</p> : null}
       <NumbersLine n={n} />

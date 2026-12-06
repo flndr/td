@@ -169,12 +169,18 @@ export function fmt(def: StatDef | undefined, v: number): string {
   return u === 'x' ? `×${s}` : `${s}${u}`;
 }
 
-/** A mechanic's text with {stat.id} replaced by "label value" at the stat's base value. */
-export function mechText(m: MechanicDef): string {
+/** A mechanic's text with {stat.id} replaced by the stat's value: its base, with `mods` applied by the contract's
+ *  rule (base + adds) x (1 + pcts / 100) x muls, so a node's card shows the numbers that node alone gives. A
+ *  value that is still 0 prints as the stat's name in brackets. */
+export function mechText(m: MechanicDef, mods: Mod[] = []): string {
   return String(m.text ?? '').replace(/\{([^}]+)\}/g, (_, id: string) => {
     const s = STATS.get(id);
     if (!s) return `[${id}?]`;
-    return s.base != null ? fmt(s, s.base) : s.label;
+    const own = mods.filter((x) => x.stat === id);
+    let v = (s.base ?? 0) + sum(own.filter((x) => x.op === 'add').map((x) => x.value));
+    v *= 1 + sum(own.filter((x) => x.op === 'pct').map((x) => x.value)) / 100;
+    for (const x of own) if (x.op === 'mul') v *= x.value;
+    return v === 0 && !own.length ? `[${s.label.toLowerCase()}]` : fmt(s, v);
   });
 }
 

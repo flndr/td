@@ -5,7 +5,7 @@
 // requestAnimationFrame, so panning re-renders nothing. The link layer is one scaled SVG; nodes, tags and labels
 // are positioned from the same variables but keep readable text and a touch area of at least 44 px at any zoom.
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { NodeId, NodeState, TowerBuild, TreeId } from '../../contract';
 import { links, nodeState, offer, pointsIn, treeNodes } from '../../model';
 import { NodeGfx } from './nodegfx';
@@ -26,6 +26,7 @@ const FIT_MAX = 1.3;
 const DRAG_PX = 8;
 
 interface Cam { s: number; tx: number; ty: number }
+type FitMode = 'whole' | 'width';
 
 export function TreeView(props: TreeViewProps): JSX.Element {
   const { build, tree, selected, onInspect } = props;
@@ -40,6 +41,9 @@ export function TreeView(props: TreeViewProps): JSX.Element {
   const dragged = useRef(false); // the current gesture is a drag, not a tap
   const raf = useRef(0);
   const anim = useRef(0);
+  const [mode, setMode] = useState<FitMode>('whole');
+  const modeRef = useRef<FitMode>('whole');
+  const userMode = useRef<FitMode | null>(null);
   const layRef = useRef(lay);
   layRef.current = lay;
 
@@ -71,15 +75,30 @@ export function TreeView(props: TreeViewProps): JSX.Element {
     return { s, tx, ty };
   };
 
-  const fitCam = (): Cam => {
+  /** The whole tree in the box. */
+  const wholeCam = (): Cam => {
     const { w, h } = size();
     const L = layRef.current;
     const bw = L.maxX - L.minX, bh = L.maxY - L.minY;
-    const pad = 8, bottomPad = 50; // room for the zoom buttons in the lower right corner
+    const pad = 6, bottomPad = 50; // room for the zoom buttons in the lower right corner
     const s = Math.max(MIN_S, Math.min(FIT_MAX, (w - pad * 2) / bw, (h - pad - bottomPad) / bh));
     return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: pad + Math.max(0, (h - pad - bottomPad - bh * s) / 2) - L.minY * s };
   };
-  const minScale = (): number => Math.min(MIN_S * 2, fitCam().s * 0.8);
+  /** The tree as wide as the box, its top (root and path tags) in view; never so small that touch areas overlap. */
+  const widthCam = (): Cam => {
+    const { w } = size();
+    const L = layRef.current;
+    const bw = L.maxX - L.minX;
+    const s = Math.max(L.noOverlap, Math.min(FIT_MAX, (w - 4) / bw));
+    return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: 6 - L.minY * s };
+  };
+  /** Whole tree only while nodes stay at least 40 px across and no touch areas overlap. */
+  const autoMode = (): FitMode => {
+    const L = layRef.current;
+    const s = wholeCam().s;
+    return s * L.minR * 2 >= 40 && s >= L.noOverlap ? 'whole' : 'width';
+  };
+  const minScale = (): number => Math.min(MIN_S * 2, wholeCam().s * 0.8);
 
   const set = (c: Cam): void => { cam.current = clamp(c); schedule(); };
 
@@ -106,14 +125,23 @@ export function TreeView(props: TreeViewProps): JSX.Element {
     if (smooth) tween(next); else set(next);
   };
 
-  const fit = (smooth: boolean): void => {
+  const fit = (smooth: boolean, m?: FitMode): void => {
     touched.current = false;
-    const c = clamp(fitCam());
+    const want = m ?? userMode.current ?? autoMode();
+    if (want !== mode) setMode(want);
+    modeRef.current = want;
+    const c = clamp(want === 'whole' ? wholeCam() : widthCam());
     if (smooth) tween(c); else { cam.current = c; write(); }
+  };
+  const toggleFit = (): void => {
+    const next: FitMode = modeRef.current === 'whole' ? 'width' : 'whole';
+    userMode.current = next;
+    fit(true, next);
   };
 
   // Open fitted; refit when the box changes size, unless the player has moved the view.
   useEffect(() => {
+    userMode.current = null;
     fit(false);
     const vp = vpRef.current;
     if (!vp || typeof ResizeObserver === 'undefined') return;
@@ -265,8 +293,11 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         <button type="button" class="rt-zbtn" aria-label="Zoom out" onClick={() => { const c = center(); zoomAt(1 / 1.35, c.x, c.y, true); }}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14" /></svg>
         </button>
-        <button type="button" class="rt-zbtn" aria-label="Fit the tree to the screen" onClick={() => fit(true)}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        <button type="button" class="rt-zbtn" data-fit={mode} onClick={toggleFit}
+          aria-label={mode === 'whole' ? 'Fit the tree to the width' : 'Show the whole tree'}>
+          {mode === 'whole'
+            ? <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 12h18M3 12l3.5-3.5M3 12l3.5 3.5M21 12l-3.5-3.5M21 12l-3.5 3.5M3 4v16M21 4v16" /></svg>
+            : <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>}
         </button>
       </div>
     </div>

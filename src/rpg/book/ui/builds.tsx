@@ -2,7 +2,7 @@
 import type { JSX } from 'preact';
 import type { NodeId, Sheet, StatLine, WeaponId } from '../../contract';
 import { attempt, modelStatus, type BuildResult } from '../builds';
-import { BUDGET, buildFindings, globalFindings, weaponFindings, type Finding } from '../checks';
+import { BUDGET, buildFindings, globalFindings, spreadFindings, weaponFindings, type Finding } from '../checks';
 import { NODES, RULES, WEAPON_IDS, anchor, baseDps, isStub, pairOf, primaryTree, secondaryTree, totals, treeOfId, wname } from '../derive';
 import * as M from '../../model';
 import { builds, jump, openPair } from '../state';
@@ -50,7 +50,7 @@ function WeaponBuilds({ w, list }: { w: WeaponId; list: BuildResult[] }): JSX.El
                   <thead>
                     <tr><th />
                       <th class="is-l1">Level 1</th>
-                      {ok.map((b) => <th key={b.plan.key} class={b.plan.kind === 'hybrid' ? 'is-hy' : ''}>{b.plan.kind === 'hybrid' ? b.plan.pair?.name : b.plan.title.replace(' specialist', '')}<small>{b.plan.kind === 'hybrid' ? `+ ${wname(b.plan.pair!.secondary)}` : 'specialist'}</small></th>)}
+                      {ok.map((b) => <th key={b.plan.key} class={b.plan.kind === 'hybrid' ? 'is-hy' : ''}>{b.plan.kind === 'hybrid' ? b.plan.pair?.name : b.plan.title.replace(' specialist', '')}<small>{b.plan.kind === 'hybrid' ? `+ ${wname(b.plan.pair!.secondary)} · ${b.plan.keystone?.name ?? ''}` : 'specialist'}</small></th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -61,6 +61,8 @@ function WeaponBuilds({ w, list }: { w: WeaponId; list: BuildResult[] }): JSX.El
                         {ok.map((b) => <td key={b.plan.key}>{line(b.sheet, r.id)?.text ?? '—'}</td>)}
                       </tr>
                     ))}
+                    <tr class="is-pts"><th>Specialization</th><td class="is-l1">—</td>{ok.map((b) => <td key={b.plan.key}>{b.sheet?.spec?.keystoneName ?? '—'}</td>)}</tr>
+                    <tr class="is-pts"><th>Synergy</th><td class="is-l1">—</td>{ok.map((b) => <td key={b.plan.key}>{b.sheet?.synergy?.name ?? '—'}</td>)}</tr>
                     <tr class="is-pts"><th>Points: {wname(w)} tree</th><td class="is-l1">0</td>{ok.map((b) => <td key={b.plan.key}>{b.points.p}</td>)}</tr>
                     <tr class="is-pts"><th>Points: secondary</th><td class="is-l1">—</td>{ok.map((b) => <td key={b.plan.key}>{b.plan.pair ? b.points.s : '—'}</td>)}</tr>
                     <tr class="is-pts"><th>Points: pairing</th><td class="is-l1">—</td>{ok.map((b) => <td key={b.plan.key}>{b.plan.pair ? b.points.x : '—'}</td>)}</tr>
@@ -96,7 +98,8 @@ function BuildCard({ b }: { b: BuildResult }): JSX.Element {
         {b.points.x ? <span class="t-x" style={{ flexGrow: b.points.x }}>{b.points.x}</span> : null}
       </div>
       <p class="bk-small">{total} points spent: {b.points.p} in the primary tree{b.plan.pair ? `, ${b.points.s} in the ${wname(b.plan.pair.secondary)} mastery, ${b.points.x} in the pairing` : ''}.</p>
-      <p><span class="bk-lbl">Specialization</span>{s?.spec?.keystoneName ?? 'none'}{b.plan.pair ? <><span class="bk-lbl">Synergy</span>{s?.synergy?.name ?? 'none'}</> : null}</p>
+      <p><span class="bk-lbl">Specialization</span>{s?.spec?.keystoneName ?? 'none'}</p>
+      {b.plan.pair ? <p><span class="bk-lbl">Synergy</span><span class="bk-syn">{s?.synergy?.name ?? 'none'}</span></p> : null}
       {b.missed.length ? <p class="bk-warnline">Not reached by level {RULES.levelCap}: {b.missed.join(', ')}.</p> : null}
       {cond.length ? (
         <div class="bk-mechs">
@@ -142,8 +145,8 @@ function Strip({ b }: { b: BuildResult }): JSX.Element {
   }
   flushGap(RULES.levelCap + 1);
   return (
-    <details class="bk-fold bk-strip" open>
-      <summary>Level by level: {b.plan.title}</summary>
+    <details class="bk-fold bk-strip">
+      <summary>Level by level: {b.plan.title} <span class="bk-h-n">tap to open</span></summary>
       <p class="bk-small">What was bought at each level, with its cost. <span class="bk-wn t-p">Primary</span>, <span class="bk-wn t-s">secondary</span>, <span class="bk-wn t-x">pairing</span>.</p>
       <ol>{rows}</ol>
     </details>
@@ -162,7 +165,10 @@ export function ChecksChapter(): JSX.Element {
     const list = (all?.[w] ?? []).filter((b) => b.ok);
     return { w, l1: l1.ok ? dpsOf(l1.v) : null, base: baseDps(w), list };
   });
-  const bf = buildFindings(dps.flatMap((d) => d.list.map((b) => ({ w: d.w, title: b.plan.title, stats: b.sheet?.stats ?? {}, free: b.sheet?.pointsFree ?? 0, missed: b.missed }))));
+  const bf = [
+    ...buildFindings(dps.flatMap((d) => d.list.map((b) => ({ w: d.w, title: b.plan.title, stats: b.sheet?.stats ?? {}, free: b.sheet?.pointsFree ?? 0, missed: b.missed })))),
+    ...spreadFindings(dps.map((d) => ({ w: d.w, specs: d.list.filter((b) => b.plan.kind === 'specialist').map((b) => ({ title: b.plan.title, dps: dpsOf(b.sheet) ?? 0 })) }))),
+  ];
   const builtAll = dps.flatMap((d) => d.list.map((b) => ({ w: d.w, b, v: dpsOf(b.sheet) ?? 0 })));
   const notes: string[] = [];
   if (builtAll.length) {
@@ -236,7 +242,7 @@ export function ChecksChapter(): JSX.Element {
 
       <h3 id="checks-findings">Findings</h3>
       <FindingSummary findings={[...glob, ...bf, ...[...findings.values()].flat()]} />
-      {glob.length ? <FindingList title="All data" list={glob} /> : null}
+      {glob.length ? <FindingList title="All data and the owner's names" list={glob} /> : null}
       {all ? <FindingList title="Example builds" list={bf} /> : null}
       {WEAPON_IDS.map((w) => <FindingList key={w} title={wname(w)} list={findings.get(w) ?? []} />)}
     </section>

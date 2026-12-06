@@ -157,7 +157,7 @@ async function main() {
         if (!secs || secs.includes('none')) await run('/art/rpg/board.js', 'bakeHead', { weapon, spec }, ROOT);
         for (const s of secs ?? allSecs) if (s !== 'none') await run('/art/rpg/board.js', 'bakeHardware', { weapon, spec, secondary: s }, ROOT);
       }
-      if (!args.includes('--no-portraits')) for (const spec of only) await run('/art/rpg/portrait.js', 'portraitHead', { weapon, spec, secondaries: secs ?? allSecs }, ROOT);
+      if (!args.includes('--no-portraits')) for (const spec of only) await run('/art/rpg/portrait.js', 'portraitHead', { weapon, spec, secondaries: (secs ?? allSecs).filter((x) => x !== 'none') }, ROOT);
       manifest();
     } else {
       console.log('usage: bun art/rpg/bake.ts weapon <weapon> | base | manifest | run <module> <fn> [json]');

@@ -1,6 +1,7 @@
 // The consistency page: what the lead and the owner should look at. Every finding is a plain sentence. The
 // budgets are those of src/rpg/data/README.md; the sentences name where each number comes from.
 import { CORE_STATS, type Mod, type NodeDef, type PairDef, type TreeId, type WeaponId } from '../contract';
+import { OWNER_SYNERGIES } from './owner';
 import { DUPLICATE_IDS, MECHS, NODES, PATHS, RULES, STATS, WEAPON_IDS, W, isStub, nodeCost, pairOf, pairTree, primaryTree, secondaryTree, totals, wname } from './derive';
 
 export interface Finding { level: 'problem' | 'note'; where: string; text: string; anchor?: string }
@@ -153,6 +154,44 @@ export function pairFindings(p: PairDef): Finding[] {
 export function globalFindings(): Finding[] {
   const out: Finding[] = [];
   for (const id of new Set(DUPLICATE_IDS)) out.push({ level: 'problem', where: 'All data', text: `The node id "${id}" is used more than once.` });
+  // mechanic texts that print a stat nobody declares; mechanics nothing switches on
+  const granted = new Set<string>();
+  for (const { def } of NODES.values()) for (const g of def.grants ?? []) granted.add(g);
+  for (const w of WEAPON_IDS) for (const s of WEAPON_IDS) for (const g of pairOf(w, s)?.gateway?.grants ?? []) granted.add(g);
+  for (const [id, m] of MECHS) {
+    for (const ref of String(m.text ?? '').matchAll(/\{([^}]+)\}/g)) if (!STATS.has(ref[1])) out.push({ level: 'problem', where: m.from, text: `The mechanic ${m.name} prints {${ref[1]}}, a stat nobody declares.` });
+    if (!granted.has(id)) out.push({ level: 'note', where: m.from, text: `The mechanic ${m.name} (${m.from}) is declared, but no node and no gateway switches it on.` });
+  }
+  // requirements that ask for more points than the tree holds
+  for (const { def, tree } of NODES.values()) for (const r of def.requires ?? []) {
+    if (!('tree' in r)) continue;
+    const holds = [...NODES.values()].filter((x) => x.tree === r.tree && (!r.path || x.def.path === r.path) && !x.def.exclusive).reduce((a, x) => a + nodeCost(x.def), 0)
+      + Math.max(0, ...[...NODES.values()].filter((x) => x.tree === r.tree && (!r.path || x.def.path === r.path) && x.def.exclusive).map((x) => nodeCost(x.def)));
+    if (r.points > holds) out.push({ level: 'problem', where: tree, text: `${def.name} needs ${r.points} points in ${r.tree}${r.path ? ` (${r.path})` : ''}, which holds only ${holds}.`, anchor: def.id });
+  }
+  // the owner's names for these six weapons that the design does not use
+  for (const o of OWNER_SYNERGIES) {
+    if (!o.pair || !o.name) continue;
+    const [a, b] = o.pair.split('+') as [WeaponId, WeaponId];
+    const p = pairOf(a, b);
+    if (!p) continue;
+    const names = [p.name, ...(p.nodes ?? []).map((n) => n.name)].map((x) => x.toLowerCase());
+    if (!names.includes(o.name.toLowerCase())) {
+      const elsewhere = [...NODES.values()].find((x) => x.def.name.toLowerCase() === o.name!.toLowerCase());
+      out.push({ level: 'note', where: `${wname(a)} + ${wname(b)}`, text: `The owner's name “${o.name}” (${o.source}) for ${wname(a)} + ${wname(b)} is not used in that pairing${elsewhere ? `; it appears in ${elsewhere.tree}` : ''}.` });
+    }
+  }
+  return out;
+}
+
+/** Specializations of one weapon far apart in direct DPS at the cap. */
+export function spreadFindings(rows: { w: WeaponId; specs: { title: string; dps: number }[] }[]): Finding[] {
+  const out: Finding[] = [];
+  for (const r of rows) {
+    if (r.specs.length < 2) continue;
+    const best = r.specs.reduce((a, b) => (b.dps > a.dps ? b : a));
+    for (const s of r.specs) if (s !== best && s.dps < best.dps * 0.6) out.push({ level: 'note', where: wname(r.w), text: `${wname(r.w)}: the ${s.title} has ${Math.round((s.dps / best.dps) * 100)}% of the ${best.title}'s direct DPS at level ${RULES.levelCap}. Fine if its area, chains or control make up for it; check that it does.` });
+  }
   return out;
 }
 

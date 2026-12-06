@@ -247,7 +247,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('square', 880, 880, 0.08, 0.6, { lp: 2500 }),
     tone('square', 660, 660, 0.1, 0.6, { lp: 2500, at: 0.1 }),
   ]),
-  wave: snd(HIGH, 300, 0.669, false, [
+  wave: snd(HIGH, 300, 0.6, false, [
     noise('bandpass', 400, 2400, 0.4, 0.8, { q: 1.5, a: 0.25 }),
     tone('sawtooth', 220, 330, 0.35, 0.35, { lp: 1500, a: 0.05 }),
   ]),
@@ -327,11 +327,11 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'shot'),
 
   // --- bombard: area damage, launch ---
-  bombard_stone: snd(MID, 90, 0.694, true, [           // thrown rock: lever whoosh + knock
+  bombard_stone: snd(MID, 90, 0.788, true, [           // thrown rock: lever whoosh + knock
     noise('bandpass', 500, 900, 0.15, 0.7, { q: 1.5, a: 0.05 }),
     ...thump(120, 90, 0.06, 0.5, { a: 0.003 }),
   ]),
-  bombard_bronze: snd(MID, 90, 1.226, true, [         // catapult: arm thunk
+  bombard_bronze: snd(MID, 90, 1.104, true, [         // catapult: arm thunk
     ...thump(140, 80, 0.12, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.08, 0.5),
     tone('triangle', 300, 260, 0.05, 0.3, { lp: 1800 }),
@@ -358,7 +358,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- bombard impacts: stone thud -> explosions ---
-  bombard_hit_stone: snd(MID, 150, 1.483, true, [
+  bombard_hit_stone: snd(MID, 150, 1.5, true, [
     ...thump(130, 70, 0.14, 1, { a: 0.003 }),
     noise('lowpass', 1400, 600, 0.1, 0.6),
   ], 'boom'),
@@ -462,7 +462,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...thump(200, 90, 0.08, 0.5, { a: 0.001 }),
     noise('lowpass', 2500, 500, 0.25, 0.4, { at: 0.02 }),
   ]),
-  marksman_modern: snd(MID, 100, 0.318, true, [        // heavy sniper: boom + long tail
+  marksman_modern: snd(MID, 100, 0.369, true, [        // heavy sniper: boom + long tail
     noise('highpass', 1500, 1500, 0.05, 1, { a: 0.001 }),
     ...thump(120, 40, 0.25, 1, { a: 0.001 }),
     noise('lowpass', 1500, 500, 0.5, 0.5, { at: 0.03 }),
@@ -589,7 +589,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'death'),
 
   // --- enemy deaths: large units and vehicles ---
-  death_big_stone: snd(MID, 120, 0.821, true, [
+  death_big_stone: snd(MID, 120, 0.748, true, [
     ...thump(200, 80, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.2, 0.7),
   ], 'big'),
@@ -703,44 +703,44 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...arp('triangle', [659, 880, 1175], 0.04, 0.12, 0.6, { a: 0.003, at: 0.04 }),
   ]),
   // --- many deaths in one simulation step (one set for all ages; see massKillSound) ---
-  mass_kill_small: snd(HIGH, 250, 0.2, true, [          // about a dozen
+  mass_kill_small: snd(HIGH, 250, 0.304, true, [          // about a dozen
     ...massKill(3, 0.12, 0.8),
   ], 'mass'),
-  mass_kill_mid: snd(HIGH, 350, 0.24, true, [           // several dozen
+  mass_kill_mid: snd(HIGH, 350, 0.313, true, [           // several dozen
     ...massKill(5, 0.2, 0.9),
     ...thump(200, 110, 0.12, 0.5, { a: 0.003 }),
   ], 'mass'),
-  mass_kill_big: snd(HIGH, 500, 0.28, true, [           // hundreds
+  mass_kill_big: snd(HIGH, 500, 0.439, true, [           // hundreds
     ...massKill(8, 0.32, 1),
     ...thump(170, 80, 0.2, 0.8, { a: 0.003 }),
     tone('sawtooth', 1800, 220, 0.3, 0.25, { lp: 3000, at: 0.02 }),
   ], 'mass'),
 
   // --- age boss deaths (bigger than boss_die; world_age usually follows) ---
-  boss_die_stone: snd(HIGH, 500, 0.6, false, bossDeath(140, [          // mammoth falls: rock and earth
+  boss_die_stone: snd(HIGH, 500, 1.22, false, bossDeath(140, [          // mammoth falls: rock and earth
     ...rep(4, 0.12, () => [noise('lowpass', 1200, 500, 0.12, 0.6, { a: 0.003 })], 0.25),
   ])),
-  boss_die_bronze: snd(HIGH, 500, 0.6, false, bossDeath(150, [         // war elephant: crash and splintering howdah
+  boss_die_bronze: snd(HIGH, 500, 1.226, false, bossDeath(150, [         // war elephant: crash and splintering howdah
     ...rep(3, 0.1, () => [noise('bandpass', 1800, 1100, 0.08, 0.6, { q: 2 })], 0.2),
     tone('sawtooth', 98, 70, 0.7, 0.3, { lp: 1200, at: 0.15 }),
   ])),
-  boss_die_medieval: snd(HIGH, 500, 0.6, false, bossDeath(130, [       // siege tower collapses: timber crash
+  boss_die_medieval: snd(HIGH, 500, 1.222, false, bossDeath(130, [       // siege tower collapses: timber crash
     ...rep(5, 0.09, (i) => [tone('triangle', 420 - i * 30, 300 - i * 20, 0.09, 0.35, { lp: 1500 })], 0.2),
     noise('bandpass', 900, 500, 0.6, 0.5, { q: 1.2, at: 0.25 }),
   ])),
-  boss_die_industrial: snd(HIGH, 500, 0.6, false, bossDeath(140, [     // locomotive bursts: iron clang and steam
+  boss_die_industrial: snd(HIGH, 500, 0.871, false, bossDeath(140, [     // locomotive bursts: iron clang and steam
     ...bell(330, 0.9, 0.5, { at: 0.05 }, [1, 2.2, 3.1]),
     noise('bandpass', 3000, 2000, 0.8, 0.4, { q: 0.8, a: 0.1, at: 0.2 }),
   ])),
-  boss_die_modern: snd(HIGH, 500, 0.6, false, bossDeath(150, [         // tank: secondary explosions
+  boss_die_modern: snd(HIGH, 500, 1.15, false, bossDeath(150, [         // tank: secondary explosions
     ...rep(3, 0.2, () => [...thump(160, 60, 0.2, 0.6, { a: 0.003 }), noise('lowpass', 3000, 600, 0.2, 0.5)], 0.25),
   ])),
-  boss_die_future: snd(HIGH, 500, 0.6, false, bossDeath(160, [         // alien walker: collapsing energy, shimmer
+  boss_die_future: snd(HIGH, 500, 1.029, false, bossDeath(160, [         // alien walker: collapsing energy, shimmer
     tone('sine', 1760, 110, 1.1, 0.3, { a: 0.01, vib: [6, 20] }),
     tone('triangle', 2349, 1175, 0.5, 0.12, { at: 0.3, a: 0.05 }),
   ])),
 
-  epic_queued: snd(HIGH, 1000, 0.18, false, [          // an epic perk pick is waiting
+  epic_queued: snd(HIGH, 1000, 0.154, false, [          // an epic perk pick is waiting
     ...arp('sine', [1175, 1568, 1976], 0.07, 0.2, 0.7, { a: 0.008 }),
     ...arp('triangle', [587, 784, 988], 0.07, 0.16, 0.3, { a: 0.008 }),
   ]),

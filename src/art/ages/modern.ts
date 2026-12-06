@@ -1,12 +1,12 @@
 // HAND-MADE EXAMPLE ENTRY (format illustration only; the images do not exist yet).
-// art/bake.ts overwrites this file with the real data when the Modern Age is baked.
+// art/bake.ts overwrites this file with the real data when the Modern Age is fully baked.
 import type { AgeArt, Frame, UnitKind } from '../manifest';
 
 const f = (x: number, y: number, w: number, h: number, ax: number, ay: number): Frame => [x, y, w, h, ax, ay];
-const walker = (kind: UnitKind['kind'], name: string, row: number): UnitKind => ({
-  kind, name, facings: 8, frames: 4, stride: 0.5,
-  sprites: Array.from({ length: 32 }, (_, i) => f(i * 32, row * 40, 32, 40, 16, 34)),
-  shadow: { scale: 2, frames: Array.from({ length: 8 }, (_, i) => f(i * 20, 400 + row * 12, 20, 12, 6, 4)) },
+const kind = (k: UnitKind['kind'], name: string, row: number, facings = 8, frames = 4): UnitKind => ({
+  kind: k, name, facings, frames, stride: 0.5,
+  sprites: Array.from({ length: facings * frames }, (_, i) => f(i * 32, row * 40, 32, 40, 16, 34)),
+  shadow: { scale: 2, frames: Array.from({ length: facings }, (_, i) => f(i * 20, 400 + row * 12, 20, 12, 6, 4)) },
   top: 30, radius: 9,
 });
 
@@ -30,11 +30,11 @@ export const modern: AgeArt | null = {
   units: {
     image: 'art/modern/units.webp', bytes: 0,
     kinds: {
-      mite: walker('mite', 'Rifleman', 0), runner: walker('runner', 'Motorbike Scout', 1),
-      swarmling: walker('swarmling', 'Drone', 2), brute: walker('brute', 'Heavy Trooper', 3),
-      shield: walker('shield', 'Shield Carrier', 4), splitter: walker('splitter', 'Light Truck', 5),
-      healer: walker('healer', 'Medic', 6), champion: { ...walker('champion', 'Armoured Car', 7), facings: 16, frames: 1 },
+      mite: kind('mite', 'Rifleman', 0), runner: kind('runner', 'Motorbike Scout', 1),
+      swarmling: kind('swarmling', 'Drone', 2), brute: kind('brute', 'Heavy Trooper', 3),
+      shield: kind('shield', 'Shield Carrier', 4), splitter: kind('splitter', 'Light Truck', 5),
+      healer: kind('healer', 'Medic', 6), champion: kind('champion', 'Armoured Car', 7, 16, 1),
     },
   },
-  boss: { ...walker('boss', 'Tank', 8), facings: 16, frames: 1, image: 'art/modern/boss.webp', bytes: 0 },
+  boss: { ...kind('boss', 'Tank', 8, 16, 1), image: 'art/modern/boss.webp', bytes: 0 },
 };

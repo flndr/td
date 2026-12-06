@@ -12,6 +12,20 @@ export const WORLD_AGE_WAVES = 30;
 export const UPGRADES_PER_AGE = 5;
 /** Power step per advance (BUILD.md ruling 4). TUNE. Applied once per age above the family's first age. */
 export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.5 };
+/**
+ * Price of the age step (advance) of a tower now in absolute age `age`: ADVANCE_BASE[family] x ADVANCE_GROWTH^age,
+ * then x Fire Sale (mods.cost) x Patron. TUNE (balance pass in scripts/sim.ts).
+ */
+export const ADVANCE_BASE: Record<TowerId, number> = {
+  shooter: 200, bombard: 300, snare: 240, treasury: 420, marksman: 300, rally: 320, plague: 300, storm: 320,
+};
+export const ADVANCE_GROWTH = 5;
+/** Toughness step: enemy health and armour x TOUGH_STEP per world age of their wave, on top of hpScale. TUNE. */
+export const TOUGH_STEP = 1.5;
+/** Age boss (BUILD.md ruling 8): a 'boss' with x hp, x gold and x lives of a champion. TUNE. */
+export const AGE_BOSS = { hp: 5, gold: 4, lives: 2 };
+/** Seconds between the end of an age-boss wave and the first wave of the new world age (board sweep). */
+export const WORLD_ADVANCE_GAP = 6;
 
 export const AGES: readonly AgeDef[] = [
   { id: 'stone', ix: 0, name: 'Stone Age', firstWave: 1, boss: 'Mammoth' },
@@ -78,6 +92,8 @@ export function worldAgeOfWave(w: number): AgeIx {
 }
 /** True for the last wave of an age before Future (30, 60, 90, 120, 150): it carries the age boss. */
 export function isAgeBossWave(w: number): boolean { return w > 0 && w % WORLD_AGE_WAVES === 0 && w <= WORLD_AGE_WAVES * FUTURE; }
+/** True for every wave that carries an age boss: the five world-advancing ones and the Harvester every 30 waves after 150. */
+export function hasAgeBoss(w: number): boolean { return w > 0 && w % WORLD_AGE_WAVES === 0; }
 /** Sprite facing 0..7 for an angle in radians (0 = east, 2 = south, 4 = west, 6 = north; screen y down). */
 export function facing8(angle: number): number { return (((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8); }
 /** Walk-cycle frame for an enemy: frames per tile of walking `perTile`, `frames` frames in the cycle. */

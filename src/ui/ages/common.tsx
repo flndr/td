@@ -12,13 +12,15 @@ import type { Portrait as PortraitT } from './types';
  *  - md: 7 px pips with short label
  *  - lg: 10 px pips with "Bronze Age" and "Age 2 of 6"
  */
-export function AgeBadge({ age, size = 'sm', colour, label }: {
+export function AgeBadge({ age, size = 'sm', colour, label, pips = true }: {
   age: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   /** Outline / pip colour; defaults to the neutral text colour. Role colours work well. */
   colour?: string;
   /** Show the age name (default: on for md and lg, off for xs and sm). */
   label?: boolean;
+  /** Show the pips (default true). A chip with only the name: pips={false} label. */
+  pips?: boolean;
 }) {
   const a = clampAge(age);
   const showLabel = label ?? (size === 'md' || size === 'lg');
@@ -26,9 +28,11 @@ export function AgeBadge({ age, size = 'sm', colour, label }: {
   return (
     <span class={`ag-badge ag-badge-${size}`} style={c ? { '--bc': c } : undefined}
       role="img" aria-label={`${AGE_NAMES[a]} Age, age ${a + 1} of 6`}>
-      <span class="ag-badge-pips" aria-hidden="true">
-        {AGE_NAMES.map((_, i) => <i key={i} class={i <= a ? 'on' : ''} />)}
-      </span>
+      {pips && (
+        <span class="ag-badge-pips" aria-hidden="true">
+          {AGE_NAMES.map((_, i) => <i key={i} class={i <= a ? 'on' : ''} />)}
+        </span>
+      )}
       {showLabel && size !== 'lg' && <span class="ag-badge-name" aria-hidden="true">{AGE_NAMES[a].toUpperCase()}</span>}
       {showLabel && size === 'lg' && (
         <span class="ag-badge-lg" aria-hidden="true">

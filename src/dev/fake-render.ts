@@ -53,8 +53,16 @@ function glyph(g: CanvasRenderingContext2D, type: TowerId, s: number, color: str
   }
 }
 
+const SLOW = typeof location !== 'undefined' && new URLSearchParams(location.search).has('slow');
+
 export class FakeRenderer implements RendererApi {
   tile = 0;
+  /** Half a tile of margin above the grid, like the sprite renderer (BUILD.md ruling 13). */
+  top = 0;
+  /** With `&slow=1`: pretends the art of a run / a new world age takes 3 s to arrive. */
+  loading = 0;
+  private loadUntil = 0;
+  private seenAge = -1;
   private g: CanvasRenderingContext2D;
   private st: RenderState | null = null;
   private dpr = 1;
@@ -63,19 +71,27 @@ export class FakeRenderer implements RendererApi {
   constructor(private canvas: HTMLCanvasElement, private fx: FxApi, private view: ViewState) {
     this.g = canvas.getContext('2d')!;
   }
-  setState(s: RenderState): void { this.st = s; }
+  setState(s: RenderState): void {
+    this.st = s;
+    this.seenAge = s.worldAge;
+    if (SLOW) this.loadUntil = performance.now() + 3000;
+  }
   resize(w: number, h: number, dpr: number): void {
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.tile = w / COLS;
+    this.top = this.tile / 2;
   }
   draw(): void {
     const { g, st, tile: T } = this;
     if (!st || !T) return;
+    if (st.worldAge !== this.seenAge) { this.seenAge = st.worldAge; if (SLOW) this.loadUntil = performance.now() + 3000; }
+    this.loading = performance.now() < this.loadUntil ? 4 : 0;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    g.fillStyle = '#070a18';
+    g.fillStyle = ['#0b1a10', '#1a160b', '#14141a', '#1a1010', '#0e1420', '#081a1e'][st.worldAge] ?? '#070a18';
     g.fillRect(0, 0, this.w, this.h);
+    g.translate(0, this.top);
     g.strokeStyle = '#121735';
     g.lineWidth = 1;
     g.beginPath();
@@ -94,7 +110,16 @@ export class FakeRenderer implements RendererApi {
       g.strokeStyle = TCOL[sel.type].color; g.globalAlpha = 0.5; g.lineWidth = 1.5;
       g.beginPath(); g.arc(sel.x * T, sel.y * T, sel.s.range * T, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
     }
-    for (const t of st.towers) this.towerAt(t.type, t.x * T, t.y * T, T, t === sel);
+    for (const t of st.towers) {
+      this.towerAt(t.type, t.x * T, t.y * T, T, t === sel);
+      // age pips under the tower, "!" for a banked pick
+      g.fillStyle = '#fff';
+      for (let i = 0; i <= t.age; i++) g.fillRect(t.x * T - T * 0.3 + i * T * 0.11, t.y * T + T * 0.36, T * 0.07, T * 0.07);
+      if (t.pendingPicks > 0) {
+        g.font = `700 ${Math.round(T * 0.4)}px system-ui`; g.textAlign = 'center';
+        g.fillText('!', t.x * T + T * 0.38, t.y * T - T * 0.2);
+      }
+    }
     for (const e of st.enemies) {
       if (!e.alive) continue;
       g.fillStyle = e.flash > 0.5 ? '#fff' : ECOL[e.type].color;
@@ -127,7 +152,7 @@ export class FakeRenderer implements RendererApi {
     glyph(g, type, T * 0.8, col);
     g.restore();
   }
-  towerIcon(type: TowerId, size: number): HTMLCanvasElement {
+  towerIcon(type: TowerId, size: number, _age?: number): HTMLCanvasElement {
     const c = document.createElement('canvas');
     c.width = c.height = size * 2;
     const g = c.getContext('2d')!;

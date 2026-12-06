@@ -1,5 +1,6 @@
 // All tunable game data lives here: map, towers, enemies, perks, waves, meta upgrades.
 // Distances are in tiles, times in seconds.
+import { AGE_BOSS, TOUGH_STEP, hasAgeBoss, worldAgeOfWave } from './data/ages';
 import type {
   EnemyDef, EnemyId, MetaDef, MetaLevels, Mods, PerkDef, TowerBase, TowerDef, TowerId, TowerMods,
   TrackDef, WaveDef,
@@ -17,9 +18,8 @@ export const START_GOLD = 320;
 export const START_LIVES = 20;
 export const SELL_REFUND = 0.7;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
-export const TIER_AT = [6, 15, 28, 45, 70, 100]; // total upgrade levels needed for Mk II, III, ...
+/** @deprecated Mk tiers are gone (BUILD.md ruling 4: a tower's rank is its age). Kept only until the UI stops importing it. */
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-export const TIER_BONUS = 0.25; // +25% damage per Mk tier (Rally: boost strength, Treasury: income)
 export const WAVE_GAP = 4; // seconds between the last spawn of a wave and the next wave
 export const CALL_BONUS = 0.35;  // early call pays this share of the next wave's kill gold (full countdown skipped)
 export const CLEAR_BONUS = 0.12; // share of a wave's kill gold paid when all of it is dead or leaked
@@ -30,7 +30,7 @@ export const HARD_CAP = 450;      // spawning and the wave timer hold while this
 export const MAX_SLOW = 0.85;     // no stack of slows takes more than 85% of an enemy's speed
 export const FREEZE_TIME = 1.5;     // Deep Freeze holds an enemy still this long...
 export const FREEZE_IMMUNE = 1.5;   // ...then it cannot be frozen again for this long after thawing
-export const MAX_ZONES = 24;      // live Plague pools; a glob landing on an existing pool refreshes it instead
+export const MAX_ZONES = 32;      // live Plague pools; a glob landing on an existing pool refreshes it instead
 
 export const TOWER_ORDER: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'treasury'];
 
@@ -180,8 +180,9 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
 // Gentle for the first waves, then steeper: the late game is where runs end.
+// Toughness step: x TOUGH_STEP per world age of the wave (BUILD.md ruling 8), so it is exact in the preview.
 export function hpScale(w: number): number {
-  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE));
+  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w));
 }
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;
@@ -261,17 +262,20 @@ export function makeWave(w: number): WaveDef {
       for (let j = 0; j < burst && left > 0; j++, left--) spawns.push({ t: t + j * 0.04, type: g.type });
     }
   }
+  const ageBoss = hasAgeBoss(w);
   if (boss) {
+    // champions every 10 waves; on the last wave of an age the age boss walks in behind them
     const n = 1 + Math.floor(w / 40);
     for (let i = 0; i < n; i++) spawns.push({ t: dur * 0.35 + i * 2.5, type: 'boss' });
-    groups.unshift({ type: 'boss', count: n });
+    if (ageBoss) spawns.push({ t: dur * 0.35 + n * 2.5 + 1.5, type: 'boss', ageBoss: true });
+    groups.unshift({ type: 'boss', count: n + (ageBoss ? 1 : 0) });
   }
   spawns.sort((a, b) => a.t - b.t);
   let gold = 0;
   // Kill gold of the whole wave, including the mites that splitters release.
-  for (const s of spawns) gold += ENEMIES[s.type].gold + ENEMIES[s.type].split * ENEMIES.mite.gold;
+  for (const s of spawns) gold += (ENEMIES[s.type].gold + ENEMIES[s.type].split * ENEMIES.mite.gold) * (s.ageBoss ? AGE_BOSS.gold : 1);
   gold *= goldScale(w);
-  return { w, theme, boss, groups, spawns, dur, hpMul, gold };
+  return { w, theme, boss, groups, spawns, dur, hpMul, gold, ageBoss };
 }
 
 // ---- Perks: picked one of three at each level-up; all stack without limit unless max is set. ----

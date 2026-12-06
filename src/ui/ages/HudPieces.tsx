@@ -50,8 +50,7 @@ export function TechChip({ tech, onClick }: { tech: AgeIndex; onClick?: () => vo
   const inner = (
     <>
       <span class="ag-lbl">TECH</span>
-      <AgeBadge age={tech} size="sm" />
-      <span class="ag-tech-n">{ageName(tech)}</span>
+      <span class="ag-tech-v"><AgeBadge age={tech} size="xs" /><span class="ag-tech-n">{ageName(tech)}</span></span>
     </>
   );
   const label = `Tech level: ${ageName(tech)}`;

@@ -97,7 +97,7 @@ export interface PerkDef {
   apply(m: Mods, n: number): void; // n = how many times this perk was picked
 }
 
-export interface WaveSpawn { t: number; type: EnemyId }
+export interface WaveSpawn { t: number; type: EnemyId; ageBoss?: boolean } // ageBoss: this boss is the age boss (Mammoth ... Harvester)
 export interface WaveDef {
   w: number;
   theme: 'mixed' | 'rush' | 'horde' | 'heavy' | 'boss';
@@ -105,6 +105,8 @@ export interface WaveDef {
   groups: { type: EnemyId; count: number }[]; // for the "next wave" preview
   spawns: WaveSpawn[];                         // sorted by t (seconds from wave start)
   dur: number; hpMul: number; gold: number;
+  /** Added for ages: the wave carries its age's boss (waves 30, 60, ..., 150; Harvester every 30 after). */
+  ageBoss?: boolean;
 }
 
 export type MetaId = 'dmg' | 'gold' | 'start' | 'xp' | 'lives' | 'crit';
@@ -194,6 +196,8 @@ export interface Enemy {
   // ---- ages: drawing only (BUILD.md ruling 9) ----
   age: AgeIx;                    // world age when it spawned; picks the unit sprite (`${AGE_IDS[age]}.${type}`)
   walk: number;                  // distance walked in tiles, for the walk cycle (frame = floor(walk * k) % frames); == d unless shoved
+  ageBoss: boolean;              // the age boss of its world age (Mammoth, War Elephant, Siege Tower, Ironclad Locomotive, Tank,
+                                 // Harvester): type 'boss' with boss = true, drawn as AGES[age].boss, tougher (AGE_BOSS in data/ages.ts)
 
   // ---- the nine shared statuses (FINAL.md section 3; rules and the only write path: src/abilities/statuses.ts) ----
   // Every status is a plain value plus an "until" game time; a status is active while game.time < until.
@@ -422,6 +426,9 @@ export interface GameApi extends RenderState {
   pickEpic(id: string): void;
   /** Events since the last call, oldest first; the list is handed over (the simulation starts a new one). */
   takeEvents(): GameEvent[];
+  /** Added by the UI: true while no wave is spawning and no enemy is alive (the gap between waves, where
+   *  waiting level-up perks open by themselves). Optional; without it the shell waits for an empty board. */
+  readonly inGap?: boolean;
 }
 
 // ---------- visuals ----------
@@ -445,6 +452,10 @@ export interface RendererApi {
   /** CSS px from the top of the canvas to the top of row 0 (BUILD.md ruling 13: half a tile of scenery margin
    *  above and below the grid). Absent or 0 = no margin. The shell maps taps with it: r = floor((y - top) / tile). */
   readonly top?: number;
+  /** Added by the UI: images the current view still waits for (board, units, towers on the board; icons
+   *  not counted). Absent or 0 = everything wanted is drawn with its real art. The shell shows a small
+   *  "Loading art" note while it is above 0 and redraws build-tray icons when it drops to 0. */
+  readonly loading?: number;
   setState(state: RenderState): void;        // call at the start of every run
   resize(cssW: number, cssH: number, dpr: number): void; // field size in CSS px, always COLS:ROWS
   draw(nowMs: number): void;

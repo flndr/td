@@ -4,3 +4,7 @@ export * from './shapes.js';
 export * from './materials.js';
 export * from './detail.js';
 export { renderSprite, yawFor, yawForFacing, project, boardToWorld, atBoard, markOccluders, spriteCanvas, shadowCanvas, pointPx } from './engine.js';
+export * from './nature.js';
+export { createGround, GROUND, catmull, toLine } from './terrain.js';
+export { humanoid, quadruped, SKIN } from './rigs.js';
+export * from './towerkit.js';

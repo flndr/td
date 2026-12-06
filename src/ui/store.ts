@@ -1,39 +1,57 @@
 // UI state as signals. The game loop refreshes these ~10 times a second (and right after every
 // player action); components bind them straight into JSX so only the changed text updates.
 import { signal } from '@preact/signals';
-import type { EnemyId, MetaId, PerkDef, TargetMode, TowerId, Track } from '../types';
-import { defaults, type SaveData, type Speed } from '../save';
+import type { AgeIx, EnemyId, MetaId, PerkDef, TargetMode, TowerId, Track } from '../types';
+import { defaults, type PlanSlot, type SaveData, type Speed } from '../save';
+import type { PickOffer, TowerView } from './ages/types';
 
 export const GAME_NAME = 'AGE OF DEFENSE';
 
 export type Screen = 'title' | 'run' | 'lab';
 export type BuyMul = 1 | 10 | 0; // 0 = Max
 
-export interface Quote { levels: number; cost: number; maxed: boolean; afford: boolean }
-
-export interface SelView {
-  id: number;
-  type: TowerId;
-  tier: number;
-  lv: [number, number, number];
-  kills: number;
-  dps: number;
-  mode: TargetMode;
-  sell: number;
-  quotes: [Quote, Quote, Quote];
-  extra: string; // stat line for Rally / Treasury
-}
+/** The selected tower as the panel shows it (TowerView of the ages components plus its id). */
+export interface SelView { id: number; type: TowerId; view: TowerView }
 
 export interface PerkCard { def: PerkDef; owned: number }
-export interface PerkView { level: number; cards: PerkCard[] }
 
 export interface PreviewView { wave: number; boss: boolean; groups: { type: EnemyId; count: number }[] }
 
-export interface ShareRow { type: TowerId; dealt: number; share: number; kills: number }
+export interface ShareRow { type: TowerId; dealt: number; share: number; kills: number; built: number }
 
 export interface OverView {
   wave: number; best: boolean; kills: number; time: number; shards: number; level: number;
+  age: AgeIx; tech: AgeIx; bestAge: boolean;
 }
+
+/**
+ * The one choice sheet on screen (FINAL.md 4.1.6: one at a time). The game is paused while it is open.
+ *  - pick: an ability pick for a tower (advance, build pick, banked pick, change of the last pick)
+ *  - perk: a run perk; `epic` for the tech-level epic pick, otherwise a waiting level-up
+ */
+export type SheetView =
+  | { kind: 'pick'; key: number; towerId: number; offer: PickOffer; preselect: PlanSlot | null }
+  | { kind: 'perk'; key: number; epic: boolean; level: number; cards: PerkCard[]; more: number };
+
+/** The short result note above the panel after a pick (48 pt toast, FINAL.md 5.1 "Taps"). */
+export interface ToastView {
+  key: number;
+  towerId: number;
+  type: TowerId;
+  age: AgeIx;
+  tierId: string | null;   // null: the pick was banked ("Later")
+  canChange: boolean;
+  planned: boolean;        // taken from the remembered plan without a sheet
+}
+
+/** Modal moments between sheets: the world changing age, or an advance that raised the tech level. */
+export type BannerView =
+  | { kind: 'world'; key: number; age: AgeIx; defeated: string | null; changes: string[] }
+  | { kind: 'tech'; key: number; tech: AgeIx; towerId: number; type: TowerId; age: AgeIx; tierId: string | null;
+    unlocked: TowerId[]; epic: boolean; advanced: boolean };
+
+/** The reference page ("Abilities"), over everything else. */
+export interface RefView { key: number; family: TowerId; tierId: string | null; statuses: boolean; towerId: number }
 
 // ---------- signals ----------
 export const screen = signal<Screen>('title');
@@ -44,7 +62,6 @@ export const paused = signal(false);
 export const rotate = signal(false);
 export const menu = signal(false); // pause menu open (paused can be true with the menu closed, to plan)
 export const over = signal<OverView | null>(null);
-export const perk = signal<PerkView | null>(null);
 export const shares = signal<ShareRow[]>([]);
 
 export const gold = signal(0);
@@ -60,7 +77,18 @@ export const canCall = signal(true); // false while the simulation refuses an ea
 export const speed = signal<Speed>(1);
 export const preview = signal<PreviewView | null>(null);
 
+// ---- ages ----
+export const worldAge = signal<AgeIx>(0);
+export const wavesToAdvance = signal(Infinity);
+export const techLevel = signal<AgeIx>(0);
+export const picksWaiting = signal(0);   // banked ability picks over all towers
+export const perksWaiting = signal(0);   // level-up perks + epic perks waiting
+export const epicWaiting = signal(0);    // of which epic
+export const artLoading = signal(false); // the renderer still waits for images of the current view
+
 export const armed = signal<TowerId | null>(null);
+/** A locked family tapped in the tray: the info line says what unlocks it. */
+export const lockedFocus = signal<TowerId | null>(null);
 export const buyMul = signal<BuyMul>(1);
 export const selected = signal<SelView | null>(null);
 export const costs = signal<Record<TowerId, number>>({
@@ -69,17 +97,29 @@ export const costs = signal<Record<TowerId, number>>({
 export const afford = signal<Record<TowerId, boolean>>({
   shooter: false, bombard: false, snare: false, storm: false, marksman: false, plague: false, rally: false, treasury: false,
 });
+export const unlocked = signal<Record<TowerId, boolean>>({
+  shooter: true, bombard: true, snare: true, storm: true, marksman: true, plague: true, rally: true, treasury: true,
+});
+/** Families unlocked in this run and not yet built or tapped ("NEW" in the tray). */
+export const fresh = signal<Partial<Record<TowerId, boolean>>>({});
+
+export const sheet = signal<SheetView | null>(null);
+export const toast = signal<ToastView | null>(null);
+export const banner = signal<BannerView | null>(null);
+export const ref = signal<RefView | null>(null);
+/** Board shift (px) and spotlight while a pick sheet is open, so the tower stays visible above it. */
+export const spot = signal<{ shift: number; x: number; y: number; r: number } | null>(null);
 
 export const saveData = signal<SaveData>(defaults());
 
-// Bumped when the renderer (icon source) is ready or the quality changes.
+// Bumped when the renderer (icon source) is ready, the quality changes or art finished loading.
 export const iconEpoch = signal(0);
 
 // Small counters bumped to trigger one-shot animations.
 export const goldBump = signal(0);
 export const lifeHit = signal(0);
 
-// ---------- actions (installed by main.ts) ----------
+// ---------- actions (installed by shell.ts) ----------
 export interface Controller {
   play(): void;
   openLab(from: 'title' | 'over'): void;
@@ -102,7 +142,30 @@ export interface Controller {
   setMode(m: TargetMode): void;
   setMul(m: BuyMul): void;
   upgrade(track: Track): void;
+  // ---- ages and abilities ----
+  /** Advance button: with a plan for this pick, pay + advance + take it; otherwise open the pick sheet. */
+  advance(): void;
+  /** Plan chip on the Advance button: open the sheet anyway. */
+  advanceChoose(): void;
+  /** Open the sheet for a banked pick of the selected tower (or of `towerId`). */
+  openPick(towerId?: number): void;
+  /** Re-pick the most recent tier of a tower for free (until the next wave). */
+  changePick(towerId?: number): void;
+  takePick(slot: PlanSlot, remember: boolean): void;
+  laterPick(): void;
+  closeSheet(): void;
   pickPerk(id: string): void;
+  /** "Later" on a level-up perk sheet: it waits for the next gap or a tap on the badge. */
+  laterPerk(): void;
+  /** HUD perk badge: open the waiting epic or level-up perk now. */
+  openPerks(): void;
+  /** HUD picks badge: select the next tower with a banked pick. */
+  nextPickTower(): void;
+  dismissToast(): void;
+  closeBanner(): void;
+  openRef(o?: { family?: TowerId; tierId?: string | null; statuses?: boolean; fromTower?: boolean }): void;
+  closeRef(): void;
+  setPlan(family: TowerId, plan: PlanSlot[]): void;
   buyMeta(id: MetaId): void;
   towerIcon(type: TowerId, size: number, tier?: number): HTMLCanvasElement | null;
   enemyIcon(type: EnemyId, size: number): HTMLCanvasElement | null;

@@ -1,8 +1,12 @@
 // Persistence in localStorage. Every access is wrapped: in sandboxed viewers storage can be
 // missing or throw on access, and the game must keep working (in memory) without it.
-import type { MetaId, MetaLevels, Quality } from './types';
+import type { MetaId, MetaLevels, Quality, TowerId } from './types';
 
 export type Speed = 1 | 2 | 3;
+/** Ability path of a pick: A (top card), B, C. */
+export type PlanSlot = 'A' | 'B' | 'C';
+/** Per family, one entry per pick number (0-based); null = nothing remembered for that pick. */
+export type Plans = Partial<Record<TowerId, (PlanSlot | null)[]>>;
 
 export interface SaveData {
   best: number;     // best wave reached
@@ -12,13 +16,36 @@ export interface SaveData {
   quality: Quality;
   speed: Speed;
   runs: number;
+  /** Remembered path per family and pick number (FINAL.md 4.1.2, BUILD.md ruling 11). */
+  plans: Plans;
+  /** Path taken last time per family and pick number (the "LAST" tag on the pick sheet). */
+  lastPicks: Plans;
+  /** Furthest world age reached in any run (0 stone .. 5 future). */
+  bestAge: number;
 }
 
 const KEY = 'neon-swarm.save.v1';
 const META_IDS: MetaId[] = ['dmg', 'gold', 'start', 'xp', 'lives', 'crit'];
+const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
+const MAX_PICKS = 5;
 
 export function defaults(): SaveData {
-  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0 };
+  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0 };
+}
+
+// Plans from untrusted storage: only known families, at most five picks, only A/B/C or null.
+function readPlans(v: unknown): Plans {
+  const out: Plans = {};
+  if (!v || typeof v !== 'object') return out;
+  const o = v as Record<string, unknown>;
+  for (const f of FAMILY_IDS) {
+    const a = o[f];
+    if (!Array.isArray(a)) continue;
+    const slots = a.slice(0, MAX_PICKS).map((x): PlanSlot | null => (x === 'A' || x === 'B' || x === 'C' ? x : null));
+    while (slots.length && slots[slots.length - 1] === null) slots.pop();
+    if (slots.length) out[f] = slots;
+  }
+  return out;
 }
 
 function storage(): Storage | null {
@@ -55,6 +82,9 @@ export function load(): SaveData {
       quality: o.quality === 'low' ? 'low' : 'high',
       speed: sp === 2 || sp === 3 ? sp : 1,
       runs: num(o.runs, 0),
+      plans: readPlans(o.plans),
+      lastPicks: readPlans(o.lastPicks),
+      bestAge: Math.min(5, num(o.bestAge, 0)),
     };
   } catch {
     return d;

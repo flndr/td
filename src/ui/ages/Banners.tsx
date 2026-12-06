@@ -24,7 +24,7 @@ export function WorldAgeBanner(p: WorldAgeBannerProps) {
         <button class="ag-btn ag-sq ag-plain" aria-label="Close" onClick={p.onClose}><CloseI size={18} /></button>
       </div>
       <h2 class="ag-banner-h">the {ageName(a)} Age</h2>
-      <AgeBadge age={a} size="lg" />
+      <AgeBadge age={a} size="lg" label={false} />
       <ul class="ag-banner-list">
         {p.changes.map((c, i) => <li key={i}>{c}</li>)}
       </ul>

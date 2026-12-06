@@ -36,3 +36,7 @@ body.pv-single { overflow: hidden; }
 .pv-flowres { top: 150px; }
 .pv-reopen { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); padding: 0 16px; }
 .pv-perk { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.pv-toastpad { padding: 0 12px 42px; }
+.pv-row .ag-wa { flex: 1 1 160px; }
+.pv-tile { width: 68px; }
+.pv-tile .ag-tile-b { width: 68px; }

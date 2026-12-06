@@ -1,0 +1,1374 @@
+// SpriteRenderer: draws the battlefield from the pre-rendered art atlases (src/art/manifest.ts) plus a
+// daylight 2D effects layer (DayFx). Implements RendererApi; pair it with DayFx:
+//   const fx = new DayFx(); const r = new SpriteRenderer(canvas, fx, view);
+//
+// Frame order (manifest header): board; ground decals and zones; every ground shadow; role rings, range
+// and selection; everything standing sorted by ground y (tower base + turning part, units, champions,
+// bosses); overhead marks (bars, badges, statuses above heads); lobbed shells; effects; floating text;
+// the age sweep band; the placement ghost with its guides.
+//
+// Board space: x, y in tiles; device pixel = (x * S, (y + 0.5) * S) with S = device px per tile; the
+// canvas is 10 x 15 tiles (half a tile of margin above and below the 10 x 14 grid).
+import type { EnemyId, FxApi, RenderState, RendererApi, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
+import { MANIFEST, facingIndex, type Frame, type Manifest } from '../art/manifest';
+import { TM_SHOWPIECE, TM_PICK, TM_ASCENDED, TM_COOLED, TM_PATRON, TM_CHILLED, TM_PAID, TM_LOOKOUT, TM_SPUN } from '../data/marks';
+import { ArtBank, type TowerPick } from './art';
+import type { Img } from './loader';
+import { Baked, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
+import { buildFallbackBoard } from './fallback';
+import {
+  DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
+  K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE,
+  BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE,
+  type FxHost,
+} from './dayfx';
+import {
+  COLS, ROWS, VIEW_ROWS, PPT, TAU, NAGES, FAMILY_IX, ROLE, BIG_UNIT, UNIT_CLASS, FIRST_AGE, WAVES_PER_AGE,
+  towerAge, towerFamily, towerAdvancedAt, worldAgeOf, enemyAge, enemyWalk, enemyUnit, enemyStatus, shellProj, clampAge,
+  familyOfTowerId, unitOfEnemyId,
+  SM_SLOWED, SM_FROZEN, SM_POISONED, SM_BURNING, SM_EXPOSED, SM_CRACKED, SM_GILDED, SM_CHARGED,
+  type AgeIx,
+} from './vtypes';
+
+const MAX_ITEMS = 2048;
+const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
+const BUCKET_PER_TILE = 24;
+const SWEEP_MS = 1500;
+const SWEEP_WAIT_MS = 2500; // longest wait for the new board before sweeping to a stand-in
+const FONT = "'Chakra Petch', system-ui, -apple-system, sans-serif";
+
+const SPARK_COLS = ['#FFE680', '#E8FBFF', '#D9B8FF', '#FFD23F', '#C6FF7A', '#FFFFFF'];
+const CHUNK_COLS = ['#6B5236', '#8C8880', '#C8281E', '#4A4E56', '#8A6234', '#6E1410'];
+const BOLT_COLS: [string, string][] = [['rgba(70,20,140,0.55)', '#B98BFF'], ['rgba(20,50,140,0.55)', '#8FB8FF'], ['rgba(0,80,90,0.55)', '#7FF6FF']];
+
+interface TextSlot { c: HTMLCanvasElement; g: CanvasRenderingContext2D; w: number; h: number; str: string; kind: string; color: string }
+interface Icon { c: HTMLCanvasElement; kind: 0 | 1; id: string; age: number; exact: boolean; px: number }
+
+export class SpriteRenderer implements RendererApi {
+  tile = 36;
+  top = 18;
+  private ctx: CanvasRenderingContext2D;
+  private dpr = 1;
+  private S = 36;
+  private W = 360; private H = 540;
+  private sized = false;
+  private st: RenderState | null = null;
+  private fx: DayFx;
+  readonly art: ArtBank;
+  private bk: Baked | null = null;
+  private fallback: HTMLCanvasElement | null = null;
+  private fallbackKey = '';
+
+  // world age and the sweep
+  private shownAge: AgeIx = 0;
+  private sweepFrom: AgeIx = 0;
+  private sweepTo: AgeIx = 0;
+  private sweepT0 = -1;      // ms when the sweep line started moving
+  private sweepAsk = -1;     // ms when the change was seen (waiting for the new board)
+  private sweepY = -1;       // board y of the line (tiles), -1 = no sweep
+  private lastTick = 0;
+
+  // per-frame buffers (no allocation in draw)
+  private keys = new Float32Array(MAX_ITEMS);
+  private items = new Int32Array(MAX_ITEMS);
+  private sorted = new Int32Array(MAX_ITEMS);
+  private counts = new Int32Array(NBUCKET + 1);
+  private uFace = new Int16Array(MAX_ITEMS);  // per enemy: facing index
+  private uSprite = new Int16Array(MAX_ITEMS); // per enemy: sprite index (-1 marker)
+  private uSheet = new Int8Array(MAX_ITEMS);  // per enemy: sheet age drawn (-1 marker)
+  private uStat = new Int32Array(MAX_ITEMS);
+  private sheetFor = new Int8Array(NAGES);
+  private bossFor = new Int8Array(NAGES);
+  private grid = new Int16Array(COLS * ROWS);
+  private bucketA = new Int16Array(MAX_P);
+  private bucketN = new Int16Array(8);
+  private bucketOff = new Int16Array(8);
+  private mz = new Float32Array(2);
+
+  private textSlots: TextSlot[] = [];
+  private labels = new Map<string, HTMLCanvasElement>();
+  private icons: Icon[] = [];
+  private iconVersion = -1;
+  private ox = 0; private oy = 0;
+
+  constructor(private canvas: HTMLCanvasElement, fx: FxApi, private view: ViewState, manifest: Manifest = MANIFEST) {
+    this.fx = fx instanceof DayFx ? fx : new DayFx();
+    this.ctx = canvas.getContext('2d', { alpha: false })!;
+    this.art = new ArtBank(manifest);
+    const host: FxHost = {
+      towerAt: (x, y) => this.towerAt(x, y),
+      muzzle: (t, out) => this.muzzle(t, out),
+      worldAge: () => this.shownAge,
+    };
+    this.fx.host = host;
+    try {
+      const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+      if (fonts) fonts.ready?.then(() => { for (const t of this.textSlots) t.str = '\u0000'; this.labels.clear(); }, () => {});
+    } catch { /* fallback font */ }
+  }
+
+  setState(state: RenderState): void {
+    this.st = state;
+    this.shownAge = worldAgeOf(state);
+    this.sweepY = -1; this.sweepT0 = -1; this.sweepAsk = -1;
+    this.fx.ageEvent = -1;
+  }
+
+  resize(cssW: number, cssH: number, dpr: number): void {
+    const tile = Math.max(4, Math.min(cssW / COLS, cssH / VIEW_ROWS));
+    const d = Math.min(Math.max(dpr || 1, 1), 2);
+    const w = tile * COLS, h = tile * VIEW_ROWS;
+    const W = Math.round(w * d), H = Math.round(h * d);
+    this.tile = tile;
+    this.top = tile / 2;
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    if (this.sized && W === this.W && H === this.H && d === this.dpr) return;
+    this.sized = true;
+    this.dpr = d; this.W = W; this.H = H;
+    this.S = W / COLS;
+    this.canvas.width = W; this.canvas.height = H;
+    this.bk = new Baked(this.S);
+    for (const t of this.textSlots) t.str = '\u0000';
+    this.labels.clear();
+    this.fallbackKey = '';
+  }
+
+  // ---------- FxHost ----------
+
+  private rebuildGrid(st: RenderState): void {
+    this.grid.fill(-1);
+    const ts = st.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      if (t.c >= 0 && t.c < COLS && t.r >= 0 && t.r < ROWS) this.grid[t.r * COLS + t.c] = i;
+    }
+  }
+
+  private towerAt(x: number, y: number): Tower | null {
+    const st = this.st;
+    if (!st) return null;
+    const c = Math.floor(x), r = Math.floor(y);
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) return null;
+    let i = this.grid[r * COLS + c];
+    const ts = st.towers;
+    if (i < 0 || i >= ts.length || ts[i].c !== c || ts[i].r !== r) {
+      // grid is from the last frame: a tower built this tick; search
+      i = -1;
+      for (let k = 0; k < ts.length; k++) if (ts[k].c === c && ts[k].r === r) { i = k; break; }
+      if (i < 0) return null;
+    }
+    return ts[i];
+  }
+
+  private muzzle(t: Tower, out: Float32Array): void {
+    const p = this.art.tower(towerFamily(t), towerAge(t), performance.now());
+    const tf = this.fx.towers.get(t.id);
+    const barrel = tf ? tf.barrel : 0;
+    if (p) {
+      const tu = p.form.turret;
+      if (tu && tu.muzzles.length) {
+        const f = tu.spin ? 4 : facing16(t.angle);
+        const list = tu.muzzles[f] ?? tu.muzzles[0];
+        if (list && list.length) { const m = list[barrel % list.length]; out[0] = m[0] / PPT; out[1] = -m[1] / PPT; return; }
+      }
+      const ms = p.form.muzzles;
+      if (ms && ms.length) { const m = ms[barrel % ms.length]; out[0] = m[0] / PPT; out[1] = -m[1] / PPT; return; }
+      out[0] = Math.cos(t.angle) * 0.2; out[1] = (p.form.top * 0.75) / PPT;
+      return;
+    }
+    out[0] = Math.cos(t.angle) * 0.3; out[1] = 0.4;
+  }
+
+  // ---------- frame ----------
+
+  draw(nowMs: number): void {
+    const ctx = this.ctx;
+    const st = this.st;
+    const fx = this.fx;
+    const bk = this.bk;
+    const low = this.view.quality === 'low';
+    fx.low = low;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (!st || !bk) { ctx.fillStyle = '#4C6630'; ctx.fillRect(0, 0, this.W, this.H); return; }
+    const S = this.S, k = S / PPT;
+    const time = st.time;
+
+    // ---- housekeeping: icons, memory, world age ----
+    if (this.art.version !== this.iconVersion) this.refreshIcons(nowMs);
+    else if (this.icons.length && nowMs - this.lastTick > 500) this.keepIcons(nowMs);
+    this.rebuildGrid(st);
+    this.ageStep(st, nowMs);
+    if (nowMs - this.lastTick > 1000) {
+      this.lastTick = nowMs;
+      const keepB = this.art.keepBoard, keepU = this.art.keepUnits;
+      keepB.fill(0); keepU.fill(0);
+      keepB[this.shownAge] = 1; keepU[this.shownAge] = 1;
+      if (this.sweepY >= 0 || this.sweepAsk >= 0) { keepB[this.sweepFrom] = 1; keepB[this.sweepTo] = 1; keepU[this.sweepTo] = 1; }
+      // shortly before the world advances (the age-boss wave), fetch the next board and units
+      const wa = this.shownAge;
+      if (wa < 5 && st.wave % WAVES_PER_AGE >= WAVES_PER_AGE - 2 || (wa < 5 && st.wave % WAVES_PER_AGE === 0 && st.wave > 0)) {
+        keepB[wa + 1] = 1; keepU[wa + 1] = 1;
+        this.art.prefetch(wa + 1, nowMs);
+      }
+      this.art.tick(nowMs);
+    }
+
+    // ---- shake ----
+    let ox = 0, oy = 0;
+    if (fx.shakeAmt > 0.01) {
+      const a = fx.shakeAmt * fx.shakeAmt * 0.12 * S;
+      ox = Math.round((Math.random() * 2 - 1) * a);
+      oy = Math.round((Math.random() * 2 - 1) * a);
+      ctx.fillStyle = '#3B4A2A';
+      ctx.fillRect(0, 0, this.W, this.H);
+    }
+    this.ox = ox; this.oy = oy;
+    ctx.setTransform(1, 0, 0, 1, ox, oy);
+
+    // ---- board ----
+    this.drawBoard(st, nowMs);
+
+    // ---- ground: zones, decals ----
+    this.drawZones(st.zones, time, nowMs);
+    this.drawDecals();
+
+    // ---- resolve units (age, sheet, facing, frame) ----
+    const ens = st.enemies;
+    const ne = Math.min(ens.length, MAX_ITEMS - 64);
+    this.sheetFor.fill(-2); this.bossFor.fill(-2);
+    const sweepY = this.sweepY;
+    for (let i = 0; i < ne; i++) {
+      const e = ens[i];
+      if (!e.alive) { this.uSheet[i] = -2; continue; }
+      let age = enemyAge(e, this.shownAge);
+      if (sweepY >= 0) { const sa = e.y < sweepY ? this.sweepTo : this.sweepFrom; if (sa > age) age = sa; }
+      else if (this.shownAge > age) age = this.shownAge;
+      const u = enemyUnit(e);
+      const boss = u === 'boss';
+      const tab = boss ? this.bossFor : this.sheetFor;
+      let sa = tab[age];
+      if (sa === -2) { sa = boss ? this.art.bossSheetAge(age, nowMs) : this.art.unitSheetAge(age, nowMs); tab[age] = sa; }
+      this.uStat[i] = enemyStatus(e, time);
+      if (sa < 0) { this.uSheet[i] = -1; this.uSprite[i] = UNIT_CLASS[u]; this.uFace[i] = 0; continue; }
+      const p = this.art.unit(sa, u, age);
+      if (!p) { this.uSheet[i] = -1; this.uSprite[i] = UNIT_CLASS[u]; this.uFace[i] = 0; continue; }
+      const kd = p.kind;
+      const f = facingIndex(e.hx, e.hy, kd.facings);
+      let fr = 0;
+      if (kd.frames > 1) fr = Math.floor((enemyWalk(e) / kd.stride) * kd.frames) % kd.frames;
+      if (fr < 0) fr += kd.frames;
+      let si = f * kd.frames + fr;
+      if (si >= kd.sprites.length) si = si % kd.sprites.length;
+      this.uSheet[i] = sa; this.uFace[i] = f; this.uSprite[i] = si;
+    }
+
+    // ---- shadows ----
+    this.drawShadows(st, ne, nowMs);
+
+    // ---- rings, range, selection ----
+    this.drawRings(st, nowMs);
+
+    // ---- everything standing, sorted by ground y ----
+    const n = this.sortItems(st, ne);
+    const sorted = this.sorted;
+    for (let q = 0; q < n; q++) {
+      const it = sorted[q];
+      if (it < 0) this.drawTower(st.towers[-it - 1], nowMs, time, k);
+      else this.drawUnit(ens[it], it, time, k);
+    }
+    this.drawSells(k);
+
+    // ---- overhead marks ----
+    this.drawOverhead(st, ne, nowMs, time, k);
+
+    // ---- lobbed shells, effects, texts ----
+    this.drawShells(st, time, k);
+    this.drawFx(k, nowMs);
+    this.drawTexts();
+
+    // ---- sweep band, flashes ----
+    if (this.sweepY >= 0) {
+      const y = (this.sweepY + 0.5) * S;
+      ctx.drawImage(bk.sweep.c, 0, y - bk.sweep.ay, this.W, bk.sweep.h);
+    }
+    if (fx.leakFlash > 0.02) {
+      ctx.globalAlpha = fx.leakFlash * 0.5;
+      ctx.fillStyle = '#E0281E';
+      ctx.fillRect(0, this.H - S * 0.35, this.W, S * 0.35);
+      ctx.globalAlpha = 1;
+    }
+    if (fx.bossFlash > 0.02) {
+      ctx.globalAlpha = fx.bossFlash * 0.18;
+      ctx.fillStyle = '#FFF6E0';
+      ctx.fillRect(0, 0, this.W, this.H);
+      ctx.globalAlpha = 1;
+    }
+
+    // ---- placement ghost ----
+    this.drawGhost(st, nowMs, k);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // ---------- world age and the sweep ----------
+
+  private ageStep(st: RenderState, nowMs: number): void {
+    const fx = this.fx;
+    let want = worldAgeOf(st);
+    if (fx.ageEvent >= 0) { want = Math.max(want, fx.ageEvent) as AgeIx; fx.ageEvent = -1; }
+    if (this.sweepY < 0 && this.sweepAsk < 0) {
+      if (want < this.shownAge) { this.shownAge = want; return; } // a new run
+      if (want > this.shownAge) {
+        this.sweepFrom = this.shownAge; this.sweepTo = want;
+        this.sweepAsk = nowMs;
+        this.art.boardAge(want, nowMs);
+        this.art.unitSheetAge(want, nowMs);
+      }
+    }
+    if (this.sweepAsk >= 0) {
+      // wait (a little) for the new board so the sweep reveals real art, never blocking a frame
+      const ready = this.art.boardAge(this.sweepTo, nowMs) === this.sweepTo || !this.art.baked(this.sweepTo);
+      if (ready || nowMs - this.sweepAsk > SWEEP_WAIT_MS) { this.sweepAsk = -1; this.sweepT0 = nowMs; this.sweepY = -0.5; }
+    }
+    if (this.sweepT0 >= 0) {
+      const p = (nowMs - this.sweepT0) / SWEEP_MS;
+      if (p >= 1) {
+        this.shownAge = this.sweepTo; this.sweepY = -1; this.sweepT0 = -1;
+        return;
+      }
+      const e = p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
+      this.sweepY = -0.6 + e * (VIEW_ROWS + 0.2);
+      // dust and sparkle along the line
+      if (!this.fx.low && Math.random() < 0.7) {
+        const x = Math.random() * COLS;
+        this.fx.p(K_PUFF, Math.random() < 0.5 ? PUFF_DUST : PUFF_WHITE, x, this.sweepY, 0.05, 0, 0.3, 0.3, 0.7, 0.18, 0.3, 1.5);
+      }
+    }
+  }
+
+  private boardFor(age: number, nowMs: number): Img | HTMLCanvasElement {
+    const a = this.art.boardAge(age, nowMs);
+    if (a >= 0) { const img = this.art.boardImage(a); if (img) return img; }
+    const st = this.st!;
+    const key = `${this.W}x${this.H}:${age}`;
+    if (key !== this.fallbackKey || !this.fallback) {
+      this.fallback = buildFallbackBoard(this.fallback, st.path, this.W, this.H, this.S, age);
+      this.fallbackKey = key;
+    }
+    return this.fallback;
+  }
+
+  private drawBoard(_st: RenderState, nowMs: number): void {
+    const ctx = this.ctx;
+    if (this.sweepY < 0) {
+      const b = this.boardFor(this.shownAge, nowMs);
+      ctx.drawImage(b, 0, 0, b.width, b.height, 0, 0, this.W, this.H);
+      return;
+    }
+    // below the line: the old age; above it: the new one
+    const old = this.boardFor(this.sweepFrom, nowMs);
+    ctx.drawImage(old, 0, 0, old.width, old.height, 0, 0, this.W, this.H);
+    const nb = this.boardFor(this.sweepTo, nowMs);
+    const fy = Math.max(0, Math.min(1, (this.sweepY + 0.5) / VIEW_ROWS));
+    if (fy > 0) {
+      const sh = nb.height * fy;
+      ctx.drawImage(nb, 0, 0, nb.width, sh, 0, 0, this.W, this.H * fy);
+    }
+  }
+
+  // ---------- ground ----------
+
+  private drawZones(zs: readonly Zone[], time: number, nowMs: number): void {
+    if (!zs.length) return;
+    const ctx = this.ctx, S = this.S, bk = this.bk!;
+    for (let i = 0; i < zs.length; i++) {
+      const z = zs[i];
+      const kind = z.kind ?? 'pool';
+      let a = 1;
+      const age = time - z.born;
+      if (age < 0.25) a = age / 0.25;
+      if (z.until !== Infinity) { const left = z.until - time; if (left < 0.6) a = Math.min(a, left / 0.6); }
+      if (a <= 0) continue;
+      const gx = z.x * S, gy = (z.y + 0.5) * S, r = z.r * S;
+      switch (kind) {
+        case 'pool': {
+          // glossy poison pool: dark rim, green body, a highlight, bubbles
+          ctx.globalAlpha = a * 0.9;
+          const s = bk.scorch[2];
+          ctx.drawImage(s.c, gx - r * 1.15, gy - r * 0.95, r * 2.3, r * 1.9);
+          ctx.fillStyle = '#3E7A18';
+          ctx.beginPath(); ctx.ellipse(gx, gy, r * 0.92, r * 0.74, 0, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#8ED83A';
+          ctx.beginPath(); ctx.ellipse(gx - r * 0.06, gy - r * 0.05, r * 0.78, r * 0.6, 0, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(240,255,210,0.55)';
+          ctx.beginPath(); ctx.ellipse(gx - r * 0.3, gy - r * 0.28, r * 0.22, r * 0.1, -0.3, 0, TAU); ctx.fill();
+          const b = bk.bubble;
+          for (let q = 0; q < 3; q++) {
+            const ph = (time * 0.8 + q * 0.33 + i * 0.17) % 1;
+            const an = q * 2.1 + i * 1.3;
+            ctx.globalAlpha = a * (1 - ph);
+            ctx.drawImage(b.c, gx + Math.cos(an) * r * 0.45 - b.ax, gy + Math.sin(an) * r * 0.3 - b.ay - ph * 4);
+          }
+          break;
+        }
+        case 'miasma': case 'cloud': {
+          const p = bk.puff[4];
+          ctx.globalAlpha = a * 0.35;
+          for (let q = 0; q < 3; q++) {
+            const an = time * 0.4 + q * 2.1 + i;
+            ctx.drawImage(p.c, gx + Math.cos(an) * r * 0.3 - r, gy + Math.sin(an) * r * 0.2 - r * 0.8, r * 2, r * 1.6);
+          }
+          break;
+        }
+        case 'scar': case 'road': {
+          const x1 = z.x1 * S, y1 = (z.y1 + 0.5) * S;
+          ctx.globalAlpha = a;
+          ctx.lineCap = 'round';
+          ctx.lineWidth = Math.max(3, (kind === 'road' ? z.r * 2 : 0.16) * S);
+          ctx.strokeStyle = kind === 'road' ? 'rgba(120,80,0,0.45)' : 'rgba(10,60,50,0.5)';
+          ctx.beginPath(); ctx.moveTo(gx, gy + 1); ctx.lineTo(x1, y1 + 1); ctx.stroke();
+          ctx.lineWidth *= 0.7;
+          ctx.strokeStyle = kind === 'road' ? '#F2C431' : ROLE.marksman;
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
+          break;
+        }
+        case 'dust': {
+          ctx.globalAlpha = a * 0.5;
+          ctx.fillStyle = '#F2C431';
+          ctx.beginPath(); ctx.ellipse(gx, gy, r, r * 0.8, 0, 0, TAU); ctx.fill();
+          const gl = bk.glint[0];
+          for (let q = 0; q < 4; q++) {
+            const ph = (nowMs / 900 + q * 0.25 + i * 0.1) % 1;
+            ctx.globalAlpha = a * Math.sin(ph * Math.PI);
+            ctx.drawImage(gl.c, gx + Math.cos(q * 1.9 + i) * r * 0.6 - gl.ax, gy + Math.sin(q * 2.7 + i) * r * 0.5 - gl.ay);
+          }
+          break;
+        }
+        case 'field': {
+          ctx.globalAlpha = a * 0.8;
+          ctx.setLineDash([S * 0.15, S * 0.1]);
+          ctx.lineWidth = 2 * this.dpr;
+          ctx.strokeStyle = ROLE[z.fam as keyof typeof ROLE] ?? '#FFFFFF';
+          ctx.beginPath(); ctx.ellipse(gx, gy, r, r, 0, 0, TAU); ctx.stroke();
+          ctx.setLineDash([]);
+          break;
+        }
+        case 'wave': {
+          ctx.globalAlpha = a * 0.85;
+          ctx.lineWidth = 0.18 * S; ctx.strokeStyle = 'rgba(220,245,255,0.9)';
+          ctx.beginPath(); ctx.ellipse(gx, gy, Math.max(2, r), Math.max(2, r * 0.8), 0, 0, TAU); ctx.stroke();
+          break;
+        }
+        case 'strike': {
+          const left = Math.max(0, z.until - time);
+          const rr = r * (0.6 + Math.min(1, left) * 0.6);
+          ctx.globalAlpha = a;
+          ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+          ctx.beginPath(); ctx.ellipse(gx, gy, rr, rr * 0.8, 0, 0, TAU); ctx.stroke();
+          ctx.lineWidth = 1.6 * this.dpr; ctx.strokeStyle = '#FF4A3A';
+          ctx.beginPath(); ctx.ellipse(gx, gy, rr, rr * 0.8, 0, 0, TAU);
+          ctx.moveTo(gx - rr * 1.2, gy); ctx.lineTo(gx + rr * 1.2, gy); ctx.moveTo(gx, gy - rr); ctx.lineTo(gx, gy + rr); ctx.stroke();
+          break;
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawDecals(): void {
+    const fx = this.fx, ctx = this.ctx, S = this.S, bk = this.bk!;
+    for (let i = 0; i < MAX_P; i++) {
+      if (!fx.pAlive[i] || fx.pKind[i] !== K_SCORCH) continue;
+      const f = fx.pLife[i] / fx.pMax[i];
+      const s = bk.scorch[fx.pCol[i]];
+      const r = fx.pSize[i] * S;
+      ctx.globalAlpha = Math.min(1, f * 2);
+      ctx.drawImage(s.c, fx.px[i] * S - r, (fx.py[i] + 0.5) * S - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- shadows ----------
+
+  private drawShadows(st: RenderState, ne: number, nowMs: number): void {
+    const ctx = this.ctx, S = this.S, k = S / PPT;
+    ctx.globalAlpha = 1;
+    const ts = st.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const p = this.art.tower(towerFamily(t), towerAge(t), nowMs);
+      if (!p) continue;
+      const sh = p.form.shadow;
+      const fr = sh.frames.length > 1 ? sh.frames[(p.form.turret?.spin ? spinFacing(st.time) : facing16(t.angle)) % sh.frames.length] : sh.frames[0];
+      if (fr) frame(ctx, p.img, fr, t.x * S, (t.y + 0.5) * S + dropY(t, st.time, S), k * sh.scale);
+    }
+    const ens = st.enemies;
+    let sheetAge = -1, img: Img | null = null;
+    for (let i = 0; i < ne; i++) {
+      const sa = this.uSheet[i];
+      if (sa < 0) continue;
+      const e = ens[i];
+      const u = enemyUnit(e);
+      if (sa !== sheetAge || u === 'boss') { sheetAge = sa; }
+      const p = this.art.unit(sa, u, sa);
+      if (!p) continue;
+      img = p.img;
+      const sh = p.kind.shadow;
+      const fr = sh.frames.length > 1 ? sh.frames[this.uFace[i] % sh.frames.length] : sh.frames[0];
+      if (fr) frame(ctx, img, fr, e.x * S, (e.y + 0.5) * S, k * sh.scale);
+      if (u === 'boss') sheetAge = -1;
+    }
+    // lobbed shells: shadows on the ground
+    const bk = this.bk!;
+    const shs = st.shells;
+    for (let i = 0; i < shs.length; i++) {
+      const s = shs[i];
+      const u = clamp01((st.time - s.t0) / s.dur);
+      const gx = (s.x0 + (s.x1 - s.x0) * u) * S, gy = (s.y0 + (s.y1 - s.y0) * u + 0.5) * S;
+      const h = arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1) * 4 * u * (1 - u);
+      const sz = (s.size ?? 1) * (0.3 + 0.15 / (1 + h)) * S;
+      ctx.globalAlpha = 0.5 / (1 + h * 1.5);
+      ctx.drawImage(bk.blob.c, gx - sz, gy - sz * 0.62, sz * 2, sz * 1.24);
+    }
+    // direct shots in an arc (pebbles, arrows, bolts)
+    const fx = this.fx;
+    const blob = bk.blob;
+    for (let i = 0; i < MAX_PROJ; i++) {
+      if (!fx.jAlive[i] || fx.jArc[i] <= 0) continue;
+      const u = fx.jT[i] / fx.jDur[i];
+      const gx = (fx.jx0[i] + (fx.jx1[i] - fx.jx0[i]) * u) * S, gy = (fx.jy0[i] + (fx.jy1[i] - fx.jy0[i]) * u + 0.5) * S;
+      const sz = 0.07 * S;
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(blob.c, gx - sz, gy - sz * 0.62, sz * 2, sz * 1.24);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- rings ----------
+
+  private drawRings(st: RenderState, nowMs: number): void {
+    const ctx = this.ctx, S = this.S, bk = this.bk!;
+    const ts = st.towers;
+    const sel = this.view.selected;
+    // range of the selected tower, on the ground
+    if (sel && ts.indexOf(sel) >= 0 && sel.s.range > 0) {
+      const gx = sel.x * S, gy = (sel.y + 0.5) * S, r = sel.s.range * S;
+      ctx.fillStyle = 'rgba(255,255,255,0.13)';
+      ctx.beginPath(); ctx.arc(gx, gy, r, 0, TAU); ctx.fill();
+      ctx.lineWidth = 3.5 * this.dpr; ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.stroke();
+      ctx.lineWidth = 1.8 * this.dpr; ctx.strokeStyle = rgba(ROLE[towerFamily(sel)], 0.95); ctx.stroke();
+      if ((sel.marks ?? 0) & TM_LOOKOUT) {
+        ctx.lineWidth = 1 * this.dpr; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.beginPath(); ctx.arc(gx, gy, r + 0.08 * S, 0, TAU); ctx.stroke();
+      }
+    }
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const gx = t.x * S, gy = (t.y + 0.5) * S;
+      const ring = bk.ring[FAMILY_IX[towerFamily(t)]];
+      ctx.drawImage(ring.c, Math.round(gx - ring.ax), Math.round(gy - ring.ay));
+      const m = t.marks ?? 0;
+      if (m & TM_SHOWPIECE) {
+        ctx.globalAlpha = 0.7;
+        ctx.drawImage(ring.c, gx - ring.ax * 1.18, gy - ring.ay * 1.18, ring.w * 1.18, ring.h * 1.18);
+        ctx.globalAlpha = 1;
+      }
+      if (m & TM_ASCENDED) {
+        ctx.globalAlpha = 0.5 + 0.3 * Math.sin(nowMs / 300);
+        ctx.drawImage(bk.ringSel.c, gx - bk.ringSel.ax * 1.1, gy - bk.ringSel.ay * 1.1, bk.ringSel.w * 1.1, bk.ringSel.h * 1.1);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (sel && ts.indexOf(sel) >= 0) {
+      const gx = sel.x * S, gy = (sel.y + 0.5) * S;
+      const p = 1 + 0.06 * Math.sin(nowMs / 160);
+      const r = bk.ringSel;
+      ctx.drawImage(r.c, gx - r.ax * p, gy - r.ay * p, r.w * p, r.h * p);
+    }
+    // rally tethers
+    let any = false;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const l = t.link ?? -1;
+      if (l < 0) continue;
+      let o: Tower | null = null;
+      for (let q = 0; q < ts.length; q++) if (ts[q].id === l) { o = ts[q]; break; }
+      if (!o) continue;
+      if (!any) { ctx.beginPath(); any = true; }
+      ctx.moveTo(t.x * S, (t.y + 0.5) * S); ctx.lineTo(o.x * S, (o.y + 0.5) * S);
+    }
+    if (any) {
+      ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
+      ctx.setLineDash([6 * this.dpr, 5 * this.dpr]); ctx.lineDashOffset = -nowMs / 40;
+      ctx.lineWidth = 1.5 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    }
+  }
+
+  // ---------- sorting ----------
+
+  /** Towers and live units sorted by ground y: counting sort into 1/24-tile buckets (stable, O(n)), then an
+   *  insertion pass on the exact keys, which is nearly free because the buckets leave almost nothing out of order. */
+  private sortItems(st: RenderState, ne: number): number {
+    const keys = this.keys, items = this.items, counts = this.counts, sorted = this.sorted;
+    let n = 0;
+    const ts = st.towers;
+    for (let i = 0; i < ts.length && n < MAX_ITEMS; i++) { keys[n] = ts[i].y; items[n++] = -i - 1; }
+    const ens = st.enemies;
+    for (let i = 0; i < ne && n < MAX_ITEMS; i++) { if (this.uSheet[i] === -2) continue; keys[n] = ens[i].y; items[n++] = i; }
+    counts.fill(0);
+    for (let i = 0; i < n; i++) {
+      let b = ((keys[i] + 2) * BUCKET_PER_TILE) | 0;
+      if (b < 0) b = 0; else if (b >= NBUCKET) b = NBUCKET - 1;
+      counts[b + 1]++;
+    }
+    for (let b = 0; b < NBUCKET; b++) counts[b + 1] += counts[b];
+    const tmpK = this.uKeyTmp;
+    for (let i = 0; i < n; i++) {
+      let b = ((keys[i] + 2) * BUCKET_PER_TILE) | 0;
+      if (b < 0) b = 0; else if (b >= NBUCKET) b = NBUCKET - 1;
+      const o = counts[b]++;
+      sorted[o] = items[i]; tmpK[o] = keys[i];
+    }
+    for (let i = 1; i < n; i++) {
+      const kk = tmpK[i];
+      if (kk >= tmpK[i - 1]) continue;
+      const it = sorted[i];
+      let j = i - 1;
+      while (j >= 0 && tmpK[j] > kk) { tmpK[j + 1] = tmpK[j]; sorted[j + 1] = sorted[j]; j--; }
+      tmpK[j + 1] = kk; sorted[j + 1] = it;
+    }
+    return n;
+  }
+  private uKeyTmp = new Float32Array(MAX_ITEMS);
+
+  // ---------- standing things ----------
+
+  private drawTower(t: Tower, nowMs: number, time: number, k: number): void {
+    const ctx = this.ctx, S = this.S, bk = this.bk!;
+    const fam = towerFamily(t);
+    const gx = t.x * S;
+    let gy = (t.y + 0.5) * S + dropY(t, time, S);
+    // the Advance: a short pop while the new form appears
+    let sc = 1;
+    const adv = towerAdvancedAt(t);
+    if (adv >= 0 && time - adv < 0.5 && time >= adv) { const p = (time - adv) / 0.5; sc = 1 + 0.22 * Math.sin(p * Math.PI) * (1 - p * 0.5); }
+    const p = this.art.tower(fam, towerAge(t), nowMs);
+    if (!p) {
+      const m = bk.towerMarker[FAMILY_IX[fam]];
+      ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay));
+      if (fam !== 'treasury' && fam !== 'rally' && fam !== 'snare') {
+        const tm = bk.turretMarker;
+        const c = Math.cos(t.angle), s = Math.sin(t.angle);
+        ctx.setTransform(c, s * 0.8, -s, c * 0.8 + 0.2, gx + this.ox, gy - 30 * k + this.oy);
+        ctx.drawImage(tm.c, -tm.ax - t.recoil * 3 * k, -tm.ay);
+        ctx.setTransform(1, 0, 0, 1, this.ox, this.oy);
+      }
+      return;
+    }
+    const kk = k * sc;
+    frame(ctx, p.img, p.form.base, gx, gy, kk);
+    const tu = p.form.turret;
+    if (tu && tu.frames.length) {
+      const spin = tu.spin === true;
+      const f = spin ? spinFacing(time) : facing16(t.angle);
+      const fr = tu.frames[f % tu.frames.length];
+      let rx = 0, ry = 0;
+      if (!spin && t.recoil > 0) { rx = -Math.cos(t.angle) * t.recoil * 3 * k; ry = -Math.sin(t.angle) * t.recoil * 2.4 * k; }
+      frame(ctx, p.img, fr, gx + rx, gy + ry, kk);
+    } else if (p.form.idle && p.form.idle.frames.length) {
+      const id = p.form.idle;
+      const spun = ((t.marks ?? 0) & TM_SPUN) !== 0;
+      const fr = id.frames[Math.floor(nowMs / 1000 * id.fps * (spun ? 2 : 1)) % id.frames.length];
+      frame(ctx, p.img, fr, gx, gy, kk);
+    }
+  }
+
+  private drawUnit(e: Enemy, i: number, time: number, k: number): void {
+    const ctx = this.ctx, S = this.S, bk = this.bk!;
+    const gx = e.x * S, gy = (e.y + 0.5) * S;
+    const sa = this.uSheet[i];
+    const st = this.uStat[i];
+    if (sa < 0) {
+      const m = bk.unitMarker[this.uSprite[i]];
+      ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay));
+      if (e.flash > 0.1) { ctx.globalAlpha = e.flash * 0.6; ctx.drawImage(m.c, Math.round(gx - m.ax), Math.round(gy - m.ay - 1)); ctx.globalAlpha = 1; }
+      this.bodyMarks(st, gx, gy, 16 * k, time, i);
+      return;
+    }
+    const u = enemyUnit(e);
+    const p = this.art.unit(sa, u, sa)!;
+    const fr = p.kind.sprites[this.uSprite[i]];
+    frame(ctx, p.img, fr, gx, gy, k);
+    // hit flash and the frozen look: the unit's own ice-white silhouette over it
+    const frozen = (st & SM_FROZEN) !== 0;
+    let a = e.flash > 0.05 ? e.flash * 0.75 : 0;
+    if (frozen) a = Math.max(a, 0.55);
+    if (a > 0.02 && p.sil) { ctx.globalAlpha = a; frame(ctx, p.sil, fr, gx, gy, k); ctx.globalAlpha = 1; }
+    if (st) this.bodyMarks(st, gx, gy, p.kind.top * k * 0.55, time, i);
+  }
+
+  /** Status marks drawn with the unit (in sort order): slowed at the feet, frozen ice, flames, cracks, brackets, sparks. */
+  private bodyMarks(st: number, gx: number, gy: number, mid: number, time: number, i: number): void {
+    if (!st) return;
+    const ctx = this.ctx, m = this.bk!.mark;
+    const blink = ((time * 6 + i * 0.37) | 0) & 1;
+    if (st & SM_SLOWED) spr(ctx, m[MARK_SLOW], gx, gy);
+    if (st & SM_FROZEN) spr(ctx, m[MARK_FROZEN], gx, gy);
+    if (st & SM_BURNING) spr(ctx, m[MARK_BURN0 + blink], gx, gy);
+    if (st & SM_CRACKED) spr(ctx, m[MARK_CRACKED], gx, gy - mid);
+    if (st & SM_CHARGED) spr(ctx, m[MARK_CHARGE0 + blink], gx, gy - mid);
+    if (st & SM_EXPOSED) spr(ctx, m[MARK_EXPOSED], gx, gy - mid);
+  }
+
+  private drawSells(k: number): void {
+    const fx = this.fx, ctx = this.ctx, S = this.S;
+    for (const s of fx.sells) {
+      if (!s.alive) continue;
+      const p = this.art.tower(familyOfTowerId(s.type), s.age, performance.now());
+      const f = s.t / 0.45;
+      ctx.globalAlpha = 1 - f;
+      const gx = s.x * S, gy = (s.y + 0.5) * S + f * 0.25 * S;
+      if (p) frame(ctx, p.img, p.form.base, gx, gy, k * (1 - f * 0.3));
+      else { const m = this.bk!.towerMarker[FAMILY_IX[familyOfTowerId(s.type)]]; ctx.drawImage(m.c, gx - m.ax, gy - m.ay); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- overhead ----------
+
+  private drawOverhead(st: RenderState, ne: number, nowMs: number, time: number, k: number): void {
+    const ctx = this.ctx, S = this.S, bk = this.bk!, d = this.dpr;
+    const ens = st.enemies;
+    const u1 = S / PPT;
+    // statuses above heads: poisoned bubbles, gilded sparkle
+    const m = bk.mark;
+    const blink = ((nowMs / 250) | 0) & 1;
+    for (let i = 0; i < ne; i++) {
+      const s = this.uStat[i];
+      if (!(s & (SM_POISONED | SM_GILDED)) || this.uSheet[i] === -2) continue;
+      const e = ens[i];
+      const top = this.unitTop(e, i) * k;
+      const gx = e.x * S, gy = (e.y + 0.5) * S - top;
+      if (s & SM_POISONED) spr(ctx, m[MARK_POISON0 + ((blink + i) & 1)], gx - 4 * u1, gy);
+      if (s & SM_GILDED) spr(ctx, m[MARK_GILD0 + ((blink + i + 1) & 1)], gx + 5 * u1, gy);
+    }
+    // health bars: large units only; bosses get a wide labelled bar
+    ctx.fillStyle = 'rgba(20,16,14,0.8)';
+    ctx.beginPath();
+    let bars = 0;
+    for (let i = 0; i < ne; i++) {
+      if (this.uSheet[i] === -2) continue;
+      const e = ens[i];
+      const u = enemyUnit(e);
+      if (!BIG_UNIT[u] || (e.hp >= e.maxHp && e.shield >= e.maxShield && u !== 'boss')) continue;
+      const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
+      const h = (u === 'boss' ? 5 : 3.2) * d;
+      const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
+      ctx.rect(x - d, y - d, w + 2 * d, h + 2 * d);
+      bars++;
+    }
+    if (bars) {
+      ctx.fill();
+      for (let i = 0; i < ne; i++) {
+        if (this.uSheet[i] === -2) continue;
+        const e = ens[i];
+        const u = enemyUnit(e);
+        if (!BIG_UNIT[u] || (e.hp >= e.maxHp && e.shield >= e.maxShield && u !== 'boss')) continue;
+        const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
+        const h = (u === 'boss' ? 5 : 3.2) * d;
+        const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
+        const f = clamp01(e.hp / e.maxHp);
+        ctx.fillStyle = f > 0.5 ? '#7BDB3A' : f > 0.25 ? '#F2C12E' : '#F0502E';
+        ctx.fillRect(x, y, w * f, h);
+        if (e.maxShield > 0 && e.shield > 0) { ctx.fillStyle = '#9FE4FF'; ctx.fillRect(x, y, w * clamp01(e.shield / e.maxShield), h * 0.45); }
+        if (u === 'boss') {
+          const name = this.bossName(e);
+          const lab = this.label(name);
+          ctx.drawImage(lab, Math.round(e.x * S - lab.width / 2), Math.round(y - lab.height - d));
+        }
+      }
+    }
+    // towers: age pips, pending pick, ability meter and pips, received boosts
+    const ts = st.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const gx = t.x * S, gy = (t.y + 0.5) * S;
+      const b = bk.badge[towerAge(t)];
+      spr(ctx, b, gx, gy + 0.36 * S);
+      const marks = t.marks ?? 0;
+      if (t.buffed) spr(ctx, bk.boost, gx + b.w / 2 + 6 * u1, gy + 0.36 * S);
+      // received boosts: tiny dots left of the badge
+      let dx = gx - b.w / 2 - 5 * u1;
+      if (marks & (TM_COOLED | TM_CHILLED)) { ctx.fillStyle = '#9FE4FF'; dot(ctx, dx, gy + 0.36 * S, 2.6 * u1); dx -= 6 * u1; }
+      if (marks & (TM_PATRON | TM_PAID)) { ctx.fillStyle = '#FFD23F'; dot(ctx, dx, gy + 0.36 * S, 2.6 * u1); }
+      if ((t.pendingPicks ?? 0) > 0 || (marks & TM_PICK)) {
+        const p = this.art.tower(towerFamily(t), towerAge(t), nowMs);
+        const top = (p ? p.form.top : 44) * k;
+        spr(ctx, bk.pick, gx, gy - top - 8 * u1 + Math.sin(nowMs / 180 + i) * 2.5 * u1);
+      }
+      const meter = t.meter ?? -1;
+      if (meter >= 0) {
+        const rx = 0.42 * S, ry = 0.34 * S;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 5 * u1; ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath(); ctx.ellipse(gx, gy, rx, ry, 0, Math.PI * 0.6, Math.PI * 2.4); ctx.stroke();
+        ctx.lineWidth = 3 * u1; ctx.strokeStyle = meter >= 1 ? '#FFFFFF' : ROLE[towerFamily(t)];
+        ctx.beginPath(); ctx.ellipse(gx, gy, rx, ry, 0, Math.PI * 0.6, Math.PI * (0.6 + 1.8 * clamp01(meter))); ctx.stroke();
+        if (meter >= 1) spr(ctx, bk.ready, gx + rx * 0.95, gy - ry * 0.2);
+      }
+      const pm = t.pipsMax ?? 0;
+      if (pm > 0) {
+        const n = Math.min(pm, 16);
+        for (let q = 0; q < n; q++) {
+          const a = Math.PI * 0.62 + (Math.PI * 1.76 * (q + 0.5)) / n;
+          ctx.fillStyle = q < (t.pips ?? 0) ? '#FFFFFF' : 'rgba(0,0,0,0.4)';
+          dot(ctx, gx + Math.cos(a) * 0.46 * S, gy + Math.sin(a) * 0.37 * S, 2.2 * u1);
+        }
+      }
+    }
+  }
+
+  private unitTop(e: Enemy, i: number): number {
+    const sa = this.uSheet[i];
+    if (sa >= 0) { const p = this.art.unit(sa, enemyUnit(e), sa); if (p) return p.kind.top; }
+    return [16, 20, 26, 46][UNIT_CLASS[enemyUnit(e)]];
+  }
+
+  private bossName(e: Enemy): string {
+    const age = enemyAge(e, this.shownAge);
+    const a = this.art.ageArt(age);
+    if (a) return a.boss.name.toUpperCase();
+    return ['MAMMOTH', 'WAR ELEPHANT', 'SIEGE TOWER', 'IRONCLAD LOCOMOTIVE', 'TANK', 'HARVESTER'][age];
+  }
+
+  private label(str: string): HTMLCanvasElement {
+    let c = this.labels.get(str);
+    if (c) return c;
+    const d = this.dpr;
+    const fs = Math.round(Math.max(9, this.tile * 0.28) * d);
+    c = canvas(1, 1);
+    let g = c.getContext('2d')!;
+    g.font = `700 ${fs}px ${FONT}`;
+    const w = Math.ceil(g.measureText(str).width) + 6 * d;
+    c.width = w; c.height = fs + 6 * d;
+    g = c.getContext('2d')!;
+    g.font = `700 ${fs}px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round'; g.lineWidth = 3 * d; g.strokeStyle = 'rgba(20,14,10,0.9)';
+    g.strokeText(str, w / 2, c.height / 2);
+    g.fillStyle = '#FFFFFF'; g.fillText(str, w / 2, c.height / 2);
+    this.labels.set(str, c);
+    return c;
+  }
+
+  // ---------- lobbed shells ----------
+
+  private drawShells(st: RenderState, time: number, k: number): void {
+    const shs = st.shells;
+    if (!shs.length) return;
+    const ctx = this.ctx, S = this.S, bk = this.bk!;
+    for (let i = 0; i < shs.length; i++) {
+      const s = shs[i];
+      const u = clamp01((time - s.t0) / s.dur);
+      const H = arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1);
+      const kind = shellProj(s);
+      const pi = PROJ_IX[kind];
+      const sz = s.size ?? 1;
+      const pos = (uu: number, out: Float32Array) => {
+        out[0] = (s.x0 + (s.x1 - s.x0) * uu) * S;
+        out[1] = (s.y0 + (s.y1 - s.y0) * uu + 0.5 - (0.35 * (1 - uu) + H * 4 * uu * (1 - uu))) * S;
+      };
+      // smoke trail behind gunpowder shells and the glow trail of plasma
+      if (kind === 'cannonball' || kind === 'shell' || kind === 'plasma') {
+        const pf = kind === 'plasma' ? bk.glint[2] : bk.puff[0];
+        for (let q = 3; q >= 1; q--) {
+          const uu = u - q * 0.045;
+          if (uu <= 0) continue;
+          pos(uu, this.mz);
+          ctx.globalAlpha = 0.45 * (1 - q / 4);
+          const r = (kind === 'plasma' ? 0.08 : 0.06 + q * 0.025) * S;
+          ctx.drawImage(pf.c, this.mz[0] - r, this.mz[1] - r, r * 2, r * 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+      pos(u, this.mz);
+      const body = bk.proj[pi];
+      if (kind === 'shell') {
+        // nose along the flight direction on screen
+        const du = 0.01;
+        const x0 = this.mz[0], y0 = this.mz[1];
+        pos(Math.min(1, u + du), this.mz);
+        const a = Math.atan2(this.mz[1] - y0, this.mz[0] - x0);
+        const c = Math.cos(a) * sz, sn = Math.sin(a) * sz;
+        ctx.setTransform(c, sn, -sn, c, x0 + this.ox, y0 + this.oy);
+        ctx.drawImage(body.c, -body.ax, -body.ay);
+        ctx.setTransform(1, 0, 0, 1, this.ox, this.oy);
+      } else if (sz !== 1) {
+        ctx.drawImage(body.c, this.mz[0] - body.ax * sz, this.mz[1] - body.ay * sz, body.w * sz, body.h * sz);
+      } else {
+        ctx.drawImage(body.c, Math.round(this.mz[0] - body.ax), Math.round(this.mz[1] - body.ay));
+      }
+    }
+    void k;
+  }
+
+  // ---------- effects ----------
+
+  private drawFx(k: number, _nowMs: number): void {
+    const fx = this.fx, ctx = this.ctx, S = this.S, bk = this.bk!, d = this.dpr;
+    const u1 = S / PPT;
+    // rings on the ground
+    for (let i = 0; i < MAX_RINGS; i++) {
+      if (!fx.rAlive[i]) continue;
+      const p = 1 - fx.rLife[i] / fx.rMax[i];
+      const style = fx.rStyle[i];
+      const r = fx.rR[i] * S * (style === RING_SHOCK ? 0.3 + 0.7 * Math.sqrt(p) : style === RING_IN ? 1 - 0.85 * p : 0.25 + 0.75 * p);
+      const gx = fx.rx[i] * S, gy = (fx.ry[i] + 0.5) * S;
+      const a = 1 - p;
+      ctx.beginPath(); ctx.ellipse(gx, gy, r, r * 0.82, 0, 0, TAU);
+      if (style === RING_SHOCK) {
+        ctx.globalAlpha = a * 0.7;
+        ctx.lineWidth = (2 + 5 * a) * u1; ctx.strokeStyle = '#D8C49A'; ctx.stroke();
+      } else {
+        const col = style === RING_SELECT ? '#FFFFFF' : fx.ringCols[fx.rCol[i]] ?? '#FFFFFF';
+        ctx.globalAlpha = a;
+        ctx.lineWidth = (4 + 3 * a) * u1; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
+        ctx.lineWidth = (2 + 2.5 * a) * u1; ctx.strokeStyle = col; ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // projectiles (direct shots)
+    this.drawProj(u1);
+
+    // beams
+    for (let i = 0; i < MAX_BEAMS; i++) {
+      if (!fx.bAlive[i]) continue;
+      const f = fx.bLife[i] / fx.bMax[i];
+      const x0 = fx.bx0[i] * S, y0 = (fx.by0[i] + 0.5 - fx.bz0[i]) * S;
+      const x1 = fx.bx1[i] * S, y1 = (fx.by1[i] + 0.5 - 0.1) * S;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      const w = fx.bW[i] * S;
+      switch (fx.bStyle[i]) {
+        case BEAM_CONTRAIL: {
+          // a hot streak at first, then a white smoke line that widens and fades
+          const age = 1 - f;
+          ctx.globalAlpha = f * 0.35; ctx.lineWidth = (2.5 + age * 6) * u1; ctx.strokeStyle = '#5A5A5A'; ctx.stroke();
+          ctx.globalAlpha = f * 0.85; ctx.lineWidth = (1.5 + age * 5) * u1; ctx.strokeStyle = '#F4F4F0'; ctx.stroke();
+          if (age < 0.18) { ctx.globalAlpha = 1; ctx.lineWidth = 2 * u1; ctx.strokeStyle = '#FFE680'; ctx.stroke(); }
+          break;
+        }
+        case BEAM_LASER: case BEAM_RAIL: {
+          ctx.globalAlpha = f; ctx.lineWidth = w + 4 * u1; ctx.strokeStyle = 'rgba(0,70,60,0.45)'; ctx.stroke();
+          ctx.lineWidth = w * (0.5 + f * 0.5); ctx.strokeStyle = '#3DFFC8'; ctx.stroke();
+          ctx.lineWidth = Math.max(1.5 * u1, w * 0.3 * f); ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+          break;
+        }
+        case BEAM_COLOR: {
+          ctx.globalAlpha = f; ctx.lineWidth = w + 3 * u1; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+          ctx.lineWidth = w; ctx.strokeStyle = fx.ringCols[fx.bCol[i]] ?? '#FFFFFF'; ctx.stroke();
+          break;
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // lightning: dark edge, coloured body, white core; jagged midpoints re-rolled 30 times a second
+    const tick = (fx.time * 30) | 0;
+    for (let i = 0; i < MAX_BOLTS; i++) {
+      if (!fx.lAlive[i]) continue;
+      const n = fx.lN[i];
+      const o = i * BOLT_PTS * 2;
+      const f = fx.lLife[i] / fx.lMax[i];
+      let h = (fx.lSeed[i] * 2654435761 + tick * 40503) >>> 0;
+      ctx.beginPath();
+      let px = fx.lPts[o] * S, py = (fx.lPts[o + 1] + 0.5 - fx.lZ0[i]) * S;
+      ctx.moveTo(px, py);
+      for (let q = 1; q < n; q++) {
+        const x = fx.lPts[o + q * 2] * S, y = (fx.lPts[o + q * 2 + 1] + 0.5 - 0.15) * S;
+        const dx = x - px, dy = y - py;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len, ny = dx / len;
+        for (let s = 1; s <= 3; s++) {
+          h = (h * 1664525 + 1013904223) >>> 0;
+          const j = ((h / 4294967296) - 0.5) * Math.min(len * 0.35, 0.3 * S);
+          ctx.lineTo(px + dx * s / 4 + nx * j, py + dy * s / 4 + ny * j);
+        }
+        ctx.lineTo(x, y);
+        px = x; py = y;
+      }
+      const [edge, body] = BOLT_COLS[fx.lStyle[i]];
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.globalAlpha = Math.min(1, f * 1.5);
+      ctx.lineWidth = 6 * u1; ctx.strokeStyle = edge; ctx.stroke();
+      ctx.lineWidth = 3.4 * u1; ctx.strokeStyle = body; ctx.stroke();
+      ctx.lineWidth = 1.4 * u1; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // particles: sprites first, then batched sparks and chunks
+    const bucketA = this.bucketA, bucketN = this.bucketN, bucketOff = this.bucketOff;
+    bucketN.fill(0);
+    // count sparks/chunks per colour (sparks use buckets 0..5 by colour, chunks share the same arrays later)
+    let nAlive = 0;
+    for (let i = 0; i < MAX_P; i++) {
+      if (!fx.pAlive[i]) continue;
+      nAlive++;
+      const kind = fx.pKind[i];
+      if (kind === K_SPARK || kind === K_SCORCH || kind === K_CHUNK) continue;
+      const f = fx.pLife[i] / fx.pMax[i];
+      const gx = fx.px[i] * S, gy = (fx.py[i] + 0.5 - fx.pz[i]) * S;
+      switch (kind) {
+        case K_PUFF: {
+          const s = bk.puff[fx.pCol[i]];
+          const r = fx.pSize[i] * S;
+          ctx.globalAlpha = Math.min(1, f * 1.8) * 0.85;
+          ctx.drawImage(s.c, gx - r, gy - r, r * 2, r * 2);
+          break;
+        }
+        case K_FIRE: {
+          const r = fx.pSize[i] * S;
+          ctx.globalAlpha = Math.min(1, f * 2.2);
+          ctx.drawImage(bk.fire.c, gx - r, gy - r, r * 2, r * 2);
+          break;
+        }
+        case K_FLASH: {
+          const s = bk.flash[fx.pCol[i]];
+          const r = fx.pSize[i] * S * (0.7 + 0.3 * f);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = Math.min(1, f * 1.5);
+          ctx.drawImage(s.c, gx - r, gy - r, r * 2, r * 2);
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case K_COIN: {
+          const s = bk.coin[((fx.time * 14 + i) | 0) & 3];
+          ctx.globalAlpha = Math.min(1, f * 3);
+          if (fx.pz[i] > 0.02) { const b = bk.blob; ctx.globalAlpha *= 0.6; ctx.drawImage(b.c, gx - b.ax * 0.3, (fx.py[i] + 0.5) * S - b.ay * 0.3, b.w * 0.3, b.h * 0.3); ctx.globalAlpha = Math.min(1, f * 3); }
+          ctx.drawImage(s.c, Math.round(gx - s.ax), Math.round(gy - s.ay));
+          break;
+        }
+        case K_SHARD: { const s = bk.shard; ctx.globalAlpha = Math.min(1, f * 2); ctx.drawImage(s.c, Math.round(gx - s.ax), Math.round(gy - s.ay)); break; }
+        case K_BUBBLE: { const s = bk.bubble; ctx.globalAlpha = Math.min(1, f * 2); ctx.drawImage(s.c, Math.round(gx - s.ax), Math.round(gy - s.ay)); break; }
+        case K_RETICLE: {
+          // brackets closing on the target
+          const s = bk.mark[MARK_EXPOSED];
+          const sc = 1 + 1.6 * f * f;
+          ctx.globalAlpha = Math.min(1, f * 4);
+          ctx.drawImage(s.c, gx - s.ax * sc, gy - 0.12 * S - s.ay * sc, s.w * sc, s.h * sc);
+          break;
+        }
+        case K_GLINT: {
+          const s = bk.glint[fx.pCol[i]];
+          const r = fx.pSize[i] * S * (0.6 + 0.4 * Math.sin(f * Math.PI));
+          ctx.globalAlpha = Math.min(1, f * 2);
+          ctx.drawImage(s.c, gx - r, gy - r, r * 2, r * 2);
+          break;
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (nAlive) {
+      // sparks: one stroke per colour
+      for (let pass = 0; pass < 2; pass++) {
+        const wantKind = pass === 0 ? K_CHUNK : K_SPARK;
+        bucketN.fill(0);
+        for (let i = 0; i < MAX_P; i++) if (fx.pAlive[i] && fx.pKind[i] === wantKind) bucketN[fx.pCol[i] & 7]++;
+        let off = 0;
+        for (let b = 0; b < 8; b++) { bucketOff[b] = off; off += bucketN[b]; bucketN[b] = 0; }
+        for (let i = 0; i < MAX_P; i++) if (fx.pAlive[i] && fx.pKind[i] === wantKind) { const b = fx.pCol[i] & 7; bucketA[bucketOff[b] + bucketN[b]++] = i; }
+        for (let b = 0; b < 8; b++) {
+          const cnt = bucketN[b];
+          if (!cnt) continue;
+          ctx.beginPath();
+          for (let q = 0; q < cnt; q++) {
+            const i = bucketA[bucketOff[b] + q];
+            const gx = fx.px[i] * S, gy = (fx.py[i] + 0.5 - fx.pz[i]) * S;
+            if (wantKind === K_CHUNK) {
+              const s = Math.max(1.5 * d, fx.pSize[i] * S);
+              ctx.rect(gx - s / 2, gy - s / 2, s, s);
+            } else {
+              const sc = 0.035 * S;
+              ctx.moveTo(gx, gy);
+              ctx.lineTo(gx - fx.pvx[i] * sc, gy - (fx.pvy[i] - fx.pvz[i]) * sc);
+            }
+          }
+          if (wantKind === K_CHUNK) {
+            ctx.fillStyle = CHUNK_COLS[b] ?? '#555';
+            ctx.fill();
+            ctx.lineWidth = 0.8 * d; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
+          } else {
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 3 * u1; ctx.strokeStyle = 'rgba(60,30,0,0.35)'; ctx.stroke();
+            ctx.lineWidth = 1.6 * u1; ctx.strokeStyle = SPARK_COLS[b] ?? '#FFF'; ctx.stroke();
+          }
+        }
+      }
+    }
+    void k;
+  }
+
+  private drawProj(u1: number): void {
+    const fx = this.fx, ctx = this.ctx, S = this.S;
+    // pass 0: pebbles (dark squares); 1: arrow/bolt shafts; 2: arrow heads/fletching; 3: bullets; 4: lasers
+    for (let pass = 0; pass < 5; pass++) {
+      let any = false;
+      ctx.beginPath();
+      for (let i = 0; i < MAX_PROJ; i++) {
+        if (!fx.jAlive[i]) continue;
+        const kind = fx.jKind[i];
+        const kp = kind === 0 ? 0 : kind === 1 || kind === 2 ? 1 : kind === 3 ? 3 : kind === 4 ? 4 : -1;
+        if (kp < 0 || (pass === 2 ? kp !== 1 : kp !== pass)) continue;
+        const u = fx.jT[i] / fx.jDur[i];
+        const arc = fx.jArc[i];
+        const z = fx.jz0[i] + (fx.jz1[i] - fx.jz0[i]) * u + arc * 4 * u * (1 - u);
+        const gx = (fx.jx0[i] + (fx.jx1[i] - fx.jx0[i]) * u) * S;
+        const gy = (fx.jy0[i] + (fx.jy1[i] - fx.jy0[i]) * u + 0.5 - z) * S;
+        // screen-space direction
+        const dzdu = (fx.jz1[i] - fx.jz0[i]) + arc * 4 * (1 - 2 * u);
+        let dx = fx.jx1[i] - fx.jx0[i], dy = (fx.jy1[i] - fx.jy0[i]) - dzdu;
+        const l = Math.hypot(dx, dy) || 1;
+        dx /= l; dy /= l;
+        any = true;
+        if (pass === 0) { const s = 3.2 * u1; ctx.rect(gx - s / 2, gy - s / 2, s, s); }
+        else if (pass === 1) { const L = (kind === 2 ? 0.26 : 0.2) * S; ctx.moveTo(gx, gy); ctx.lineTo(gx - dx * L, gy - dy * L); }
+        else if (pass === 2) { const L = (kind === 2 ? 0.26 : 0.2) * S; const f = 0.05 * S; ctx.moveTo(gx - dx * L, gy - dy * L); ctx.lineTo(gx - dx * (L - f), gy - dy * (L - f)); }
+        else { const L = (kind === 4 ? 0.3 : 0.34) * S; ctx.moveTo(gx, gy); ctx.lineTo(gx - dx * L, gy - dy * L); }
+      }
+      if (!any) continue;
+      ctx.lineCap = 'round';
+      switch (pass) {
+        case 0: ctx.fillStyle = '#4A443C'; ctx.fill(); break;
+        case 1: ctx.lineWidth = 2.6 * u1; ctx.strokeStyle = '#3B2A18'; ctx.stroke(); ctx.lineWidth = 1.4 * u1; ctx.strokeStyle = '#B08850'; ctx.stroke(); break;
+        case 2: ctx.lineWidth = 3 * u1; ctx.strokeStyle = '#F2F2EA'; ctx.stroke(); break;
+        case 3: ctx.lineWidth = 3.4 * u1; ctx.strokeStyle = 'rgba(70,40,0,0.45)'; ctx.stroke(); ctx.lineWidth = 1.8 * u1; ctx.strokeStyle = '#FFE680'; ctx.stroke(); break;
+        case 4: ctx.lineWidth = 4 * u1; ctx.strokeStyle = 'rgba(0,70,90,0.5)'; ctx.stroke(); ctx.lineWidth = 2.2 * u1; ctx.strokeStyle = '#8FF6FF'; ctx.stroke(); break;
+      }
+    }
+  }
+
+  // ---------- floating text ----------
+
+  private textSlot(i: number, str: string, kind: string, color: string): TextSlot {
+    let s = this.textSlots[i];
+    if (!s) { const c = canvas(8, 8); s = { c, g: c.getContext('2d')!, w: 0, h: 0, str: '\u0000', kind: '', color: '' }; this.textSlots[i] = s; }
+    if (s.str === str && s.kind === kind && s.color === color) return s;
+    const d = this.dpr;
+    const size = (kind === 'crit' ? 17 : kind === 'dmg' ? 11.5 : 13) * d * Math.max(0.8, Math.min(1.3, this.tile / 38));
+    const g = s.g;
+    g.font = `700 ${Math.round(size)}px ${FONT}`;
+    const w = Math.ceil(g.measureText(str).width + size * 0.6) + 4;
+    const h = Math.ceil(size * 1.45) + 4;
+    if (s.c.width < w || s.c.height < h) { s.c.width = Math.max(s.c.width, w); s.c.height = Math.max(s.c.height, h); }
+    else g.clearRect(0, 0, s.c.width, s.c.height);
+    g.font = `700 ${Math.round(size)}px ${FONT}`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const fill = kind === 'crit' ? '#FFE14D' : kind === 'gold' ? '#FFD23F' : kind === 'info' ? (color || '#FFFFFF') : '#FFFFFF';
+    const edge = kind === 'gold' ? '#5A3A00' : kind === 'crit' ? '#5A1A00' : 'rgba(18,16,22,0.92)';
+    g.lineWidth = Math.max(2.5, size * 0.24); g.strokeStyle = edge;
+    g.strokeText(str, w / 2, h / 2);
+    g.fillStyle = fill; g.fillText(str, w / 2, h / 2);
+    s.w = w; s.h = h; s.str = str; s.kind = kind; s.color = color;
+    return s;
+  }
+
+  private drawTexts(): void {
+    const fx = this.fx, ctx = this.ctx, S = this.S;
+    for (let i = 0; i < MAX_TEXTS; i++) {
+      if (!fx.xAlive[i]) continue;
+      const s = this.textSlot(i, fx.xStr[i], fx.xKind[i], fx.xColor[i]);
+      const f = fx.xLife[i] / fx.xMax[i];
+      const age = fx.xMax[i] - fx.xLife[i];
+      const pop = fx.xKind[i] === 'crit' && age < 0.12 ? 1 + (0.12 - age) * 4 : 1;
+      ctx.globalAlpha = Math.min(1, f * 3);
+      const x = fx.xx[i] * S, y = (fx.xy[i] + 0.5) * S;
+      if (pop !== 1) ctx.drawImage(s.c, 0, 0, s.w, s.h, x - (s.w * pop) / 2, y - (s.h * pop) / 2, s.w * pop, s.h * pop);
+      else ctx.drawImage(s.c, 0, 0, s.w, s.h, Math.round(x - s.w / 2), Math.round(y - s.h / 2), s.w, s.h);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- placement ghost ----------
+
+  private drawGhost(st: RenderState, nowMs: number, k: number): void {
+    const gh = this.view.ghost;
+    if (!gh) return;
+    const ctx = this.ctx, S = this.S, d = this.dpr;
+    const fam = familyOfTowerId(gh.type);
+    const gx = (gh.c + 0.5) * S, gy = (gh.r + 1) * S;
+    // guides along the row and the column
+    ctx.lineWidth = 1 * d;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.setLineDash([4 * d, 4 * d]);
+    ctx.beginPath();
+    ctx.moveTo(0, gy); ctx.lineTo(this.W, gy);
+    ctx.moveTo(gx, 0.5 * S); ctx.lineTo(gx, (ROWS + 0.5) * S);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // tile
+    ctx.fillStyle = gh.ok ? 'rgba(120,255,140,0.28)' : 'rgba(255,70,50,0.32)';
+    ctx.fillRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
+    ctx.lineWidth = 2 * d; ctx.strokeStyle = gh.ok ? '#B8FFC0' : '#FF6A50';
+    ctx.strokeRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
+    // range
+    const range = GHOST_RANGE[gh.type] ?? 0;
+    if (range > 0) {
+      ctx.beginPath(); ctx.arc(gx, gy, range * S, 0, TAU);
+      ctx.fillStyle = gh.ok ? 'rgba(255,255,255,0.1)' : 'rgba(255,80,60,0.1)'; ctx.fill();
+      ctx.setLineDash([8 * d, 6 * d]);
+      ctx.lineWidth = 1.8 * d; ctx.strokeStyle = gh.ok ? 'rgba(255,255,255,0.85)' : 'rgba(255,110,90,0.85)'; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    // the form (always the family's first form) at half strength
+    const age = FIRST_AGE[fam];
+    const p = this.art.tower(fam, age, nowMs);
+    ctx.globalAlpha = gh.ok ? 0.7 : 0.4;
+    const ring = this.bk!.ring[FAMILY_IX[fam]];
+    ctx.drawImage(ring.c, gx - ring.ax, gy - ring.ay);
+    if (p) {
+      frame(ctx, p.img, p.form.base, gx, gy, k);
+      const tu = p.form.turret;
+      if (tu && tu.frames.length) frame(ctx, p.img, tu.frames[4 % tu.frames.length], gx, gy, k);
+    } else {
+      const m = this.bk!.towerMarker[FAMILY_IX[fam]];
+      ctx.drawImage(m.c, gx - m.ax, gy - m.ay);
+    }
+    ctx.globalAlpha = 1;
+    if (!gh.ok) {
+      ctx.lineWidth = 3 * d; ctx.strokeStyle = '#FF3B2A'; ctx.lineCap = 'round';
+      const r = S * 0.22;
+      ctx.beginPath(); ctx.moveTo(gx - r, gy - r); ctx.lineTo(gx + r, gy + r); ctx.moveTo(gx + r, gy - r); ctx.lineTo(gx - r, gy + r); ctx.stroke();
+    }
+    void st;
+  }
+
+  // ---------- icons ----------
+
+  towerIcon(type: TowerId, cssSize: number, tier?: number): HTMLCanvasElement {
+    const fam = familyOfTowerId(type);
+    const age = Math.max(FIRST_AGE[fam], clampAge(tier ?? FIRST_AGE[fam]));
+    return this.icon(0, type, age, cssSize);
+  }
+
+  enemyIcon(type: EnemyId, cssSize: number): HTMLCanvasElement {
+    return this.icon(1, type, this.shownAge, cssSize);
+  }
+
+  private icon(kind: 0 | 1, id: string, age: number, cssSize: number): HTMLCanvasElement {
+    const ratio = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
+    const px = Math.max(8, Math.round(cssSize * ratio));
+    for (const ic of this.icons) if (ic.kind === kind && ic.id === id && ic.age === age && ic.px === px) return ic.c;
+    const c = canvas(px, px);
+    c.style.width = cssSize + 'px'; c.style.height = cssSize + 'px';
+    const ic: Icon = { c, kind, id, age, exact: false, px };
+    this.icons.push(ic);
+    if (this.icons.length > 96) this.icons.shift();
+    this.paintIcon(ic, typeof performance !== 'undefined' ? performance.now() : 0);
+    return c;
+  }
+
+  private refreshIcons(nowMs: number): void {
+    this.iconVersion = this.art.version;
+    for (const ic of this.icons) if (!ic.exact) this.paintIcon(ic, nowMs);
+  }
+
+  /** Icons still drawn from a stand-in keep their atlas wanted so it loads. */
+  private keepIcons(nowMs: number): void {
+    for (const ic of this.icons) {
+      if (ic.exact) continue;
+      if (ic.kind === 0) this.art.towerForIcon(familyOfTowerId(ic.id as TowerId), ic.age, nowMs);
+      else this.art.unitSheetAge(ic.age, nowMs);
+    }
+  }
+
+  private paintIcon(ic: Icon, nowMs: number): void {
+    const g = ic.c.getContext('2d')!;
+    const px = ic.px;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    if (ic.kind === 0) {
+      const fam = familyOfTowerId(ic.id as TowerId);
+      const p: TowerPick | null = this.art.towerForIcon(fam, ic.age, nowMs);
+      if (p) {
+        const fr = p.form.turret?.frames[4 % (p.form.turret.frames.length || 1)];
+        fitFrames(g, p.img, p.form.base, fr ?? null, px);
+        ic.exact = p.exact;
+        return;
+      }
+      const m = new Baked(px / 0.95).towerMarker[FAMILY_IX[fam]];
+      drawFit(g, m, px);
+      return;
+    }
+    const u = unitOfEnemyId(ic.id as EnemyId, ic.id === 'boss' ? 30 : 1);
+    const sa = u === 'boss' ? this.art.bossSheetAge(ic.age, nowMs) : this.art.unitSheetAge(ic.age, nowMs);
+    const p = sa >= 0 ? this.art.unit(sa, u, ic.age) : null;
+    if (p) {
+      const kd = p.kind;
+      const f = facingIndex(0.35, 1, kd.facings);
+      fitFrames(g, p.img, kd.sprites[(f * kd.frames) % kd.sprites.length], null, px);
+      ic.exact = p.exact;
+      return;
+    }
+    const m = new Baked(px / 0.7).unitMarker[UNIT_CLASS[u]];
+    drawFit(g, m, px);
+  }
+
+  /** Decoded art in memory (for the dev page and reports). */
+  memory(): { images: number; bytes: number; list: string[] } { return this.art.memory(); }
+}
+
+// ---------- helpers ----------
+
+const GHOST_RANGE: Partial<Record<TowerId, number>> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
+
+function clamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
+function facing16(angle: number): number {
+  let i = Math.round(angle / (TAU / 16)) % 16;
+  if (i < 0) i += 16;
+  return i;
+}
+function spinFacing(time: number): number { return ((time * 6) | 0) % 16; }
+/** Height of a lob's arc in tiles. */
+function arcH(x0: number, y0: number, x1: number, y1: number, high: number): number {
+  return (0.45 + Math.hypot(x1 - x0, y1 - y0) * 0.22) * high;
+}
+/** A freshly placed tower drops onto its tile. */
+function dropY(t: Tower, time: number, S: number): number {
+  const a = time - t.born;
+  if (a < 0 || a >= 0.22) return 0;
+  const p = 1 - a / 0.22;
+  return -p * p * 0.5 * S;
+}
+
+function frame(ctx: CanvasRenderingContext2D, img: CanvasImageSource, f: Frame, gx: number, gy: number, k: number): void {
+  const w = f[2], h = f[3];
+  if (k === 1) ctx.drawImage(img, f[0], f[1], w, h, Math.round(gx - f[4]), Math.round(gy - f[5]), w, h);
+  else ctx.drawImage(img, f[0], f[1], w, h, gx - f[4] * k, gy - f[5] * k, w * k, h * k);
+}
+function spr(ctx: CanvasRenderingContext2D, s: Spr, x: number, y: number): void {
+  ctx.drawImage(s.c, Math.round(x - s.ax), Math.round(y - s.ay));
+}
+function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+
+/** Draws base (+ turret) frames fitted into a px x px icon, anchor-aligned. */
+function fitFrames(g: CanvasRenderingContext2D, img: CanvasImageSource, base: Frame, top: Frame | null, px: number): void {
+  let x0 = -base[4], y0 = -base[5], x1 = base[2] - base[4], y1 = base[3] - base[5];
+  if (top) { x0 = Math.min(x0, -top[4]); y0 = Math.min(y0, -top[5]); x1 = Math.max(x1, top[2] - top[4]); y1 = Math.max(y1, top[3] - top[5]); }
+  const w = x1 - x0, h = y1 - y0;
+  const s = (px * 0.92) / Math.max(w, h);
+  const ox = (px - w * s) / 2 - x0 * s, oy = (px - h * s) / 2 - y0 * s;
+  g.drawImage(img, base[0], base[1], base[2], base[3], ox - base[4] * s, oy - base[5] * s, base[2] * s, base[3] * s);
+  if (top) g.drawImage(img, top[0], top[1], top[2], top[3], ox - top[4] * s, oy - top[5] * s, top[2] * s, top[3] * s);
+}
+function drawFit(g: CanvasRenderingContext2D, m: Spr, px: number): void {
+  const s = (px * 0.92) / Math.max(m.w, m.h);
+  g.drawImage(m.c, (px - m.w * s) / 2, (px - m.h * s) / 2, m.w * s, m.h * s);
+}
+
+export { NAGES };

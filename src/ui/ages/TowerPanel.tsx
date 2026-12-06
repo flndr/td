@@ -2,7 +2,7 @@
 // tier sockets, the age progress / Advance row, targeting, and the three upgrade tracks.
 import { useState } from 'preact/hooks';
 import { AgeBadge, Portrait, Price, useLongPress } from './common';
-import { ChevronI, CloseI, FamilyGlyph, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
+import { ChevronI, CloseI, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
 import { ageName, fmt, formName, nextTier, numeral, readable, roleColour, SLOTS } from './helpers';
 import type { BuyMul, PathDef, PathSlot, TargetMode, TowerView, TrackView } from './types';
 
@@ -67,7 +67,7 @@ function PathRow({ path, owned, open, last, canChange, onToggle, onInfo, onChang
         <PathGlyph id={path.id} color={t} />
         <span class="ag-path-name">{path.name}</span>
         <Sockets path={path} owned={owned} onLong={onInfo} />
-        <span class="ag-path-next">{nx ? <>next: <b>{nx.name}</b></> : 'complete'}</span>
+        <span class="ag-path-next">{nx ? nx.name : 'complete'}</span>
         <ChevronI size={14} open={open} />
       </button>
       {open && (
@@ -125,12 +125,15 @@ export function TowerPanel(p: TowerPanelProps) {
   return (
     <section class="ag-panel" style={{ '--rc': rc, '--rct': readable(rc, '#0E1420') }} aria-label={`${name} panel`}>
       <header class="ag-pn-head">
-        <Portrait src={t.portrait} colour={rc} size={44} alt={`${name}, ${ageName(t.age)} Age ${f.name}`} />
+        <span class="ag-pn-por">
+          <Portrait src={t.portrait} colour={rc} size={44} alt={`${name}, ${ageName(t.age)} Age ${f.name}`} />
+          <AgeBadge age={t.age} size="xs" />
+        </span>
         <span class="ag-pn-id">
           <span class="ag-pn-name">{name}</span>
           <span class="ag-pn-fam">
-            <FamilyGlyph id={f.id} size={12} />{f.name.toUpperCase()}
-            <AgeBadge age={t.age} size="sm" colour={rc} label />
+            <AgeBadge age={t.age} size="sm" colour={rc} label pips={false} />
+            <span class="ag-pn-famname">{f.name}</span>
           </span>
         </span>
         <button class="ag-btn ag-sell" aria-label={`Sell for ${fmt(t.sell)} gold`} onClick={p.onSell}>
@@ -153,7 +156,8 @@ export function TowerPanel(p: TowerPanelProps) {
           </button>
         )}
 
-        <div class="ag-paths" role="group" aria-label="Ability paths">
+        <div class="ag-paths" role="group" aria-label="Ability paths"
+          style={{ '--nameW': `${Math.max(...f.paths.map((x) => x.name.length)) * 7.8 + 4}px` }}>
           {f.paths.map((path, i) => (
             <PathRow key={path.id} path={path} owned={t.split[i]} open={open === SLOTS[i]}
               last={t.lastSlot === SLOTS[i]} canChange={!!t.canChangeLast}
@@ -201,21 +205,19 @@ export function TowerPanel(p: TowerPanelProps) {
           </div>
         )}
 
-        {t.modes.length > 0 || t.modeLocked ? (
-          <div class={'ag-seg' + (t.modeLocked ? ' locked' : '')} role="group" aria-label="Targeting">
-            {t.modeLocked
-              ? <button class="ag-seg-b on" disabled>{t.modeLocked}</button>
-              : t.modes.map((m) => (
-                <button key={m} class={'ag-seg-b' + (t.mode === m ? ' on' : '')} aria-pressed={t.mode === m} onClick={() => p.onMode(m)}>
-                  {MODE_LABEL[m]}
-                </button>
-              ))}
-          </div>
-        ) : t.modeNote ? <div class="ag-mode-note">{t.modeNote}</div> : null}
-
-        <div class="ag-ups-head">
-          <span class="ag-lbl">UPGRADES</span>
-          <div class="ag-seg ag-seg-mul" role="group" aria-label="Buy amount">
+        <div class="ag-ctl-row">
+          {t.modes.length > 0 || t.modeLocked ? (
+            <div class={'ag-seg' + (t.modeLocked ? ' locked' : '') + (t.modes.length > 3 ? ' m4' : '')} role="group" aria-label="Targeting">
+              {t.modeLocked
+                ? <button class="ag-seg-b on" disabled>{t.modeLocked}</button>
+                : t.modes.map((m) => (
+                  <button key={m} class={'ag-seg-b' + (t.mode === m ? ' on' : '')} aria-pressed={t.mode === m} onClick={() => p.onMode(m)}>
+                    {MODE_LABEL[m]}
+                  </button>
+                ))}
+            </div>
+          ) : <div class="ag-mode-note">{t.modeNote ?? ''}</div>}
+          <div class="ag-seg ag-seg-mul" role="group" aria-label={atStep ? 'Buy amount (stops at the age step)' : 'Buy amount'}>
             {MULS.map((m) => (
               <button key={m.id} class={'ag-seg-b' + (p.buyMul === m.id ? ' on' : '')} aria-pressed={p.buyMul === m.id}
                 disabled={atStep} onClick={() => p.onBuyMul(m.id)}>{m.label}</button>

@@ -143,8 +143,8 @@ function patternGLSL() {
 #if KIND == 10
   // bronze / copper / brass: green patina in hollows and low areas, polished highs
   float pt = fbm3(p * 8.0);
-  float lowp = 1.0 - smoothstep(0.0, 0.35, vWY);
-  float pat = smoothstep(0.5, 0.8, pt + lowp * 0.25 + (1.0 - n.y) * 0.05);
+  float lowPat = 1.0 - smoothstep(0.0, 0.35, vWY);
+  float pat = smoothstep(0.5, 0.8, pt + lowPat * 0.25 + (1.0 - n.y) * 0.05);
   col = mix(col, uC2, pat * 0.75);
   sdRough += pat * 0.45;
   metalnessOverride = 1.0 - pat * 0.85;

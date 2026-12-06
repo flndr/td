@@ -6,6 +6,8 @@
 // Ground positions are in tiles; z is height above the ground in tiles (screen y = y - z).
 import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
 import type { Family } from '../art/manifest';
+import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
+  V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE } from './abilityfx';
 import {
   shotProj, towerAge, towerFamily, enemyAge, enemyUnit, clampAge, ROLE, FAMILY_IX, type ProjKind,
 } from './vtypes';
@@ -18,6 +20,7 @@ export const BOLT_PTS = 16;
 export const MAX_RINGS = 64;
 export const MAX_TEXTS = 60;
 export const MAX_SELLS = 12;
+export const MAX_LATER = 32;
 
 // particle kinds
 export const K_PUFF = 0;   // soft smoke / dust / mist / gas ball, grows and fades (colour = PUFF_*)
@@ -30,6 +33,7 @@ export const K_SHARD = 6;  // ice crystal shard with gravity
 export const K_BUBBLE = 7; // poison bubble rising
 export const K_SCORCH = 8; // ground decal (colour = SCORCH_*), drawn on the ground layer
 export const K_GLINT = 9;  // twinkle star (colour = GLINT_*)
+export const K_RETICLE = 10; // target reticle closing in (colour 0 white, 1 role-less mint)
 
 export const PUFF_SMOKE = 0, PUFF_DARK = 1, PUFF_DUST = 2, PUFF_WHITE = 3, PUFF_GAS = 4, PUFF_FROST = 5, PUFF_TAR = 6;
 export const NPUFF = 7;
@@ -58,6 +62,7 @@ export const BEAM_COLOR = 3;    // ability line in a ring colour (bCol indexes r
 export const RING_SHOCK = 0;   // dust shock ring on the ground (blasts, boss steps)
 export const RING_PULSE = 1;   // coloured pulse ring (snare, heal), colour index into ringCols
 export const RING_SELECT = 2;  // bright white ring (tower placed / upgraded)
+export const RING_IN = 3;      // ring closing inward, colour index into ringCols
 
 /** Lookups the renderer provides (bound in its constructor). */
 export interface FxHost {
@@ -153,7 +158,7 @@ export class DayFx implements FxApi {
 
   clear(): void {
     this.pAlive.fill(0); this.jAlive.fill(0); this.bAlive.fill(0); this.lAlive.fill(0);
-    this.rAlive.fill(0); this.xAlive.fill(0);
+    this.rAlive.fill(0); this.xAlive.fill(0); this.dAlive.fill(0);
     for (const s of this.sells) s.alive = false;
     this.towers.clear();
     this.shakeAmt = 0; this.leakFlash = 0; this.bossFlash = 0; this.pCount = 0;
@@ -460,9 +465,8 @@ export class DayFx implements FxApi {
   worldAge(age: AgeIx, _wave: number): void { this.ageEvent = age; }
 
   /**
-   * One-shot ability visual. Ids are 'family.path.tier'; this draws a family-flavoured burst (ring in the
-   * role colour plus the family's particles) and, for line effects, a coloured line. Specific ids can get
-   * their own look here later without touching the simulation.
+   * One-shot ability visual: the tier id is looked up in ABILITY_LOOK (abilityfx.ts) for one of a small set
+   * of verbs; ids not in the table use their family's default verb, so nothing is ever invisible.
    */
   ability(tier: string, x: number, y: number, x1: number, y1: number, r: number, _src: Tower | null): void {
     let fam = this.abilityFam.get(tier);
@@ -471,19 +475,116 @@ export class DayFx implements FxApi {
       fam = FAMILY_IX[f] === undefined ? 'shooter' : f;
       this.abilityFam.set(tier, fam);
     }
+    const look = ABILITY_LOOK[tier];
+    const verb = look ? look[0] : FAMILY_DEFAULT[fam] ?? V_BURST;
+    const col = this.ringColor(look && look[1] ? '#FFFFFF' : ROLE[fam]);
     const rr = r > 0 ? r : 0.8;
-    if (x1 !== x || y1 !== y) this.addBeam(BEAM_COLOR, x, y, 0.15, x1, y1, Math.max(0.08, rr * 0.3), 0.45, this.ringColor(ROLE[fam]));
-    this.addRing(RING_PULSE, this.ringColor(ROLE[fam]), x, y, rr, 0.5);
+    const line = x1 !== x || y1 !== y;
     const n = this.low ? 4 : 9;
-    switch (fam) {
-      case 'snare': this.burst(K_SHARD, 0, x, y, 0.2, n, 1.6 * rr, 2, 0.7, 0.07, 0, 1); this.puffs(PUFF_FROST, x, y, 0.05, 4, rr * 0.5, 0.8, 0.2, 0.15); break;
-      case 'plague': this.puffs(PUFF_GAS, x, y, 0.05, 6, rr * 0.5, 1.0, 0.22, 0.2); this.burst(K_BUBBLE, 0, x, y, 0.1, n, 0.6, 0.8, 0.8, 0.05, 0, 1.5); break;
-      case 'storm': this.burst(K_SPARK, SPARK_VIOLET, x, y, 0.2, n * 2, 3 * rr, 1.5, 0.35, 0.07, 0, 3); break;
-      case 'treasury': this.burst(K_COIN, 0, x, y, 0.3, n, 1.2, 3, 0.9, 0.075, 0, 0.8); break;
-      case 'bombard': this.blast(x, y, rr, ''); break;
-      case 'rally': case 'marksman': this.burst(K_GLINT, fam === 'rally' ? GLINT_WHITE : GLINT_CYAN, x, y, 0.3, n, 1.2 * rr, 1.5, 0.7, 0.09, 0, 1.2); break;
-      default: this.burst(K_SPARK, SPARK_HOT, x, y, 0.2, n, 2.5 * rr, 1.2, 0.3, 0.07, 0, 3); break;
+    switch (verb) {
+      case V_RING: this.addRing(RING_PULSE, col, x, y, rr, 0.5); break;
+      case V_CONTRACT: this.addRing(RING_IN, col, x, y, rr, 0.5); this.puffs(PUFF_DUST, x, y, 0, 3, rr * 0.5, 0.6, 0.16, 0.1); break;
+      case V_FAN: {
+        this.addRing(RING_SELECT, 0, x, y, 0.6, 0.3);
+        this.p(K_FLASH, FLASH_FIRE, x, y, 0.4, 0, 0, 0, 0.1, 0.5);
+        const m = this.low ? 6 : 12, L = Math.max(1.5, rr);
+        for (let k = 0; k < m; k++) { const a = (k / m) * 6.2832; this.proj(PROJ_IX.bullet, x, y, 0.4, x + Math.cos(a) * L, y + Math.sin(a) * L, 0.1, 0.12, 0); }
+        break;
+      }
+      case V_STRIKE: {
+        if (fam === 'storm') this.addBolt(x, y, 10, x, y, 1);
+        else this.addBeam(BEAM_COLOR, x, y, 9, x, y, 0.25, 0.35, this.ringColor('#FFF6D0'));
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.2, 0, 0, 0, 0.15, rr * 0.9);
+        if (fam !== 'storm') this.blast(x, y, rr, ''); else this.addRing(RING_SHOCK, 0, x, y, rr, 0.4);
+        this.shake(0.3);
+        break;
+      }
+      case V_CLOUD: {
+        const pc = fam === 'plague' ? PUFF_GAS : fam === 'snare' ? PUFF_FROST : PUFF_DUST;
+        this.puffs(pc, x, y, 0.05, this.low ? 4 : 8, rr * 0.6, 1.3, Math.max(0.2, rr * 0.35), 0.12);
+        if (fam === 'plague') this.burst(K_BUBBLE, 0, x, y, 0.1, n, 0.6, 0.8, 0.8, 0.05, 0, 1.5);
+        break;
+      }
+      case V_SHOVE: {
+        const ex = line ? x1 : x, ey = line ? y1 : y;
+        for (let k = 0; k <= 4; k++) { const f = k / 4; this.p(K_PUFF, PUFF_DUST, x + (ex - x) * f, y + (ey - y) * f, 0.03, 0, 0, 0.1, 0.5 + f * 0.3, 0.1, 0.15, 2); }
+        this.addRing(RING_SHOCK, 0, x, y, rr * 0.8, 0.35);
+        break;
+      }
+      case V_LINE:
+        if (line) this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, 0.07, 0.45, col);
+        else this.addRing(RING_PULSE, col, x, y, rr, 0.45);
+        break;
+      case V_CHAIN:
+        if (line) this.addBolt(x, y, 0.3, x1, y1, fam === 'storm' ? 0 : 2);
+        else this.burst(K_SPARK, SPARK_VIOLET, x, y, 0.2, n * 2, 3 * rr, 1.5, 0.35, 0.07, 0, 3);
+        break;
+      case V_RIPPLE: {
+        const ex = line ? x1 : x, ey = line ? y1 : y;
+        const m = line ? 5 : 3;
+        for (let k = 0; k < m; k++) {
+          const f = m > 1 ? k / (m - 1) : 0;
+          const jx = line ? 0 : (rnd() - 0.5) * rr, jy = line ? 0 : (rnd() - 0.5) * rr;
+          this.later(x + (ex - x) * f + jx, y + (ey - y) * f + jy, Math.max(0.35, rr * 0.5), k * 0.09);
+        }
+        break;
+      }
+      case V_COINS: this.burst(K_COIN, 0, x, y, 0.3, n, 1.2, 3, 0.9, 0.075, 0, 0.8); this.p(K_GLINT, GLINT_GOLD, x, y, 0.4, 0, 0, 0.3, 0.5, 0.18, 0, 1); break;
+      case V_RETICLE: this.p(K_RETICLE, look && look[1] ? 0 : 1, x, y, 0, 0, 0, 0, 0.8, 1, 0, 0); break;
+      case V_FREEZE:
+        this.addRing(RING_SELECT, 0, x, y, rr, 0.5);
+        this.burst(K_SHARD, 0, x, y, 0.2, n, 1.6 * rr, 2, 0.7, 0.07, 0, 1);
+        this.puffs(PUFF_FROST, x, y, 0.05, 5, rr * 0.5, 0.9, 0.22, 0.12);
+        break;
+      case V_WAVE: {
+        const ex = line ? x1 : x, ey = line ? y1 : y;
+        for (let k = 0; k <= 6; k++) { const f = k / 6; this.p(K_PUFF, fam === 'snare' ? PUFF_FROST : PUFF_WHITE, x + (ex - x) * f, y + (ey - y) * f, 0.05, 0, 0, 0.1, 0.8, 0.2, 0.2, 2); }
+        break;
+      }
+      case V_STAR: {
+        const m = this.low ? 4 : 8, L = Math.max(0.5, rr);
+        for (let k = 0; k < m; k++) { const a = (k / m) * 6.2832 + 0.2; this.addBeam(BEAM_COLOR, x, y, 0.15, x + Math.cos(a) * L, y + Math.sin(a) * L, 0.05, 0.3, col); }
+        break;
+      }
+      case V_FLARE:
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.5, 0, 0, 0, 0.2, 0.8);
+        this.addRing(RING_SELECT, 0, x, y, 0.7, 0.4);
+        this.burst(K_GLINT, fam === 'treasury' ? GLINT_GOLD : GLINT_WHITE, x, y, 0.5, n, 1, 1.6, 0.7, 0.09, 0, 1.2);
+        break;
+      default: {
+        this.addRing(RING_PULSE, col, x, y, rr, 0.45);
+        switch (fam) {
+          case 'snare': this.burst(K_SHARD, 0, x, y, 0.2, n, 1.6 * rr, 2, 0.7, 0.07, 0, 1); break;
+          case 'plague': this.burst(K_BUBBLE, 0, x, y, 0.1, n, 0.6, 0.8, 0.8, 0.05, 0, 1.5); break;
+          case 'storm': this.burst(K_SPARK, SPARK_VIOLET, x, y, 0.2, n * 2, 3 * rr, 1.5, 0.35, 0.07, 0, 3); break;
+          case 'treasury': this.burst(K_COIN, 0, x, y, 0.3, n, 1.2, 3, 0.9, 0.075, 0, 0.8); break;
+          case 'bombard': this.puffs(PUFF_DUST, x, y, 0, 5, rr * 0.5, 0.8, 0.2, 0.1); this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, n, 2, 2.5, 0.8, 0.05, 0, 0.6); break;
+          case 'rally': case 'marksman': this.burst(K_GLINT, fam === 'rally' ? GLINT_WHITE : GLINT_CYAN, x, y, 0.3, n, 1.2 * rr, 1.5, 0.7, 0.09, 0, 1.2); break;
+          default: this.burst(K_SPARK, SPARK_HOT, x, y, 0.2, n, 2.5 * rr, 1.2, 0.3, 0.07, 0, 3); break;
+        }
+      }
     }
+  }
+
+  // delayed small blasts (ripples of explosions)
+  dAlive = new Uint8Array(MAX_LATER); dx = new Float32Array(MAX_LATER); dy = new Float32Array(MAX_LATER);
+  dR = new Float32Array(MAX_LATER); dT = new Float32Array(MAX_LATER);
+  private dCur = 0;
+  private later(x: number, y: number, r: number, delay: number): void {
+    const i = this.dCur;
+    this.dCur = i + 1 === MAX_LATER ? 0 : i + 1;
+    this.dAlive[i] = 1; this.dx[i] = x; this.dy[i] = y; this.dR[i] = r; this.dT[i] = delay;
+  }
+
+  /** A lightning arc from (x0, y0) at height z0 to (x1, y1); style 0 violet, 1 blue, 2 teal-white. */
+  private addBolt(x0: number, y0: number, z0: number, x1: number, y1: number, style: number): void {
+    const i = this.lCur;
+    this.lCur = i + 1 === MAX_BOLTS ? 0 : i + 1;
+    this.lAlive[i] = 1; this.lN[i] = 2; this.lLife[i] = 0.2; this.lMax[i] = 0.2; this.lStyle[i] = style;
+    this.lSeed[i] = (rnd() * 65535) | 0; this.lZ0[i] = z0;
+    const o = i * BOLT_PTS * 2;
+    this.lPts[o] = x0; this.lPts[o + 1] = y0; this.lPts[o + 2] = x1; this.lPts[o + 3] = y1;
+    this.p(K_FLASH, FLASH_WHITE, x1, y1, 0.15, 0, 0, 0, 0.1, 0.4);
   }
   private abilityFam = new Map<string, Family>();
 
@@ -591,6 +692,16 @@ export class DayFx implements FxApi {
       if (t >= this.jDur[i]) {
         this.jAlive[i] = 0;
         this.land(i);
+      }
+    }
+    for (let i = 0; i < MAX_LATER; i++) {
+      if (this.dAlive[i] && (this.dT[i] -= dt) <= 0) {
+        this.dAlive[i] = 0;
+        const x = this.dx[i], y = this.dy[i], r = this.dR[i];
+        this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, 0.25, r * 0.5, r * 0.8, 0);
+        this.puffs(PUFF_DARK, x, y, 0.1, 2, r * 0.4, 0.8, r * 0.3, 0.3);
+        this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, 4, 2 * r, 2.5, 0.7, 0.045, 0, 0.6);
+        this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, 1.2, r * 0.5, 0, 0);
       }
     }
     for (let i = 0; i < MAX_BEAMS; i++) if (this.bAlive[i] && (this.bLife[i] -= dt) <= 0) this.bAlive[i] = 0;

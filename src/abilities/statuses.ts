@@ -17,7 +17,7 @@ import type { PathPoint } from '../types';
 import type { AbilityCtx, SimEnemy, SimTower } from './api';
 import {
   SM_BURNING, SM_CHARGED, SM_CRACKED, SM_EXPOSED, SM_FROZEN, SM_GILDED, SM_POISONED, SM_SLIPPED, SM_SLOWED,
-  SM_WITHERED, SM_CARRIER, EF_CARRIER,
+  SM_WITHERED, SM_CARRIER, EF_CARRIER, SM_SHOVED, SM_MARKED, EF_MARKED,
 } from '../data/marks';
 
 export const BIG_R = 0.2;             // "large" enemies (r >= 0.2)
@@ -35,6 +35,7 @@ export const GILD_CAP = 4;            // all Treasury kill-gold bonuses on one e
 export const CHARGE_JUMP_MUL = 1.5;
 export const CHARGE_JUMP_CAP = 3.5;
 export const POISON_LINGER = 2;
+export const SHOVE_MARK = 0.15;       // SM_SHOVED shows this long after a push
 
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
 
@@ -200,10 +201,12 @@ export function statusMarks(e: SimEnemy, t: number): number {
   if (e.burn > 0 && t < e.burnUntil) m |= SM_BURNING;
   if (t < e.exposedUntil) m |= SM_EXPOSED;
   if (t < e.crackedUntil && e.cracked > 0) m |= SM_CRACKED;
+  if (t - e.pushAt < SHOVE_MARK) m |= SM_SHOVED;
   if (e.pushed >= pushBudget(e) - 1e-6) m |= SM_SLIPPED;
   if (t < e.gildedUntil) m |= SM_GILDED;
   if (t < e.chargedUntil) m |= SM_CHARGED;
   if (e.eflags & EF_CARRIER) m |= SM_CARRIER;
   if (e.maxHp < e.maxHp0) m |= SM_WITHERED;
+  if (e.eflags & EF_MARKED) m |= SM_MARKED;
   return m;
 }

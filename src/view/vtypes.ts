@@ -62,7 +62,11 @@ export function enemyWalk(e: Enemy): number { return (e.walk as number | undefin
  * comes on the last wave of each age (30, 60, ...), so the wave number tells them apart.
  */
 export function enemyUnit(e: Enemy): UnitKindId | 'boss' {
-  if (e.type === 'boss') return e.wave % WAVES_PER_AGE === 0 ? 'boss' : 'champion';
+  if (e.type === 'boss') {
+    const ab = e.ageBoss as boolean | undefined;
+    if (ab !== undefined) return ab ? 'boss' : 'champion';
+    return e.wave % WAVES_PER_AGE === 0 ? 'boss' : 'champion';
+  }
   return e.type as UnitKindId;
 }
 

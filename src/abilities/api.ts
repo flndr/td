@@ -47,6 +47,9 @@ export interface SimTower extends Tower {
   //      (constants at the top of its file); slots are 0 at build and survive advances (counters do). ----
   ab: Float64Array;            // AB_SLOTS numbers
   hk: TowerHooks;              // hook table for this tower (buildHooks); EMPTY_HOOKS when it owns no tiers
+  // ---- core-owned bookkeeping (read-only for ability code; optional so test fixtures need not set them) ----
+  trAt?: Float64Array;         // last tracer time per target slot (tracer coalescing, ctx.tracer)
+  sndAt?: number;              // game time of the last sound of this tower (one per 60 ms, ctx.towerSound)
 }
 export const AB_SLOTS = 24;
 
@@ -89,6 +92,10 @@ export const F_NOHOOK = 8;     // do not run the source's preHit/hit hooks (seco
 export const F_FORCECRIT = 16; // always crits (Golden Shot, Needle Point first enemy, Kill Shot)
 export const F_HALFARMOR = 32; // armour counts half (Arc Welder)
 export const F_FREE = 64;      // a free shot (Volley Call, Grand Volley): counts for counters, no Echo roll
+/** Damage over time (poison and burn ticks, set by the core). Does not count against the 48-hit cap. Poison
+ *  ticks run the poison source's preHit/hit hooks (check ctx.hitFlags & F_DOT in a hit hook to skip them);
+ *  burn ticks never run hooks. */
+export const F_DOT = 128;
 
 /** Scratch passed to preHit hooks; one shared instance, valid only during the call. */
 export interface HitMod {
@@ -143,12 +150,19 @@ export interface AbilityCtx {
   beginShot(t: SimTower): number;
   readonly shotMark: number;
   canHit(): boolean;               // false once 48 hits were dealt by the current shot
+  /** Flags of the hurt() call currently running (valid inside preHit/hit hooks; read h.flags in preHit). */
+  readonly hitFlags: number;
   /** Queues e for deferred death processing (family onDeath listeners run from the death queue). */
   defer(e: SimEnemy): void;
   /** Runs the core fire function of the tower's family (what the tower did before abilities). */
   baseFire(t: SimTower): boolean;
   /** Fire t once more right now as a free shot (Volley Call, Grand Volley); false if no target. Max 20 per step board-wide. */
   freeShot(t: SimTower): boolean;
+  /** Draws t's shot look (SHOT_LOOK by family and age) from t to (x1, y1) with tracer coalescing: at most one
+   *  tracer per target slot (0..8) per 1/30 s. Marksman/rally forms draw a beam look the same way. */
+  tracer(t: SimTower, slot: number, x1: number, y1: number): void;
+  /** Plays a sound for tower t, at most one per tower per 60 ms (later calls in that window are dropped). */
+  towerSound(t: SimTower, name: Parameters<SfxSink>[0]): void;
 
   // ---- things on the board ----
   /** Launches a shell from t (pooled). Returns null at the live-shell cap (400). Caller sets gen/aim/tag. */
@@ -165,6 +179,13 @@ export interface AbilityCtx {
   readonly hpPerGold: number;
   readonly xpPerGold: number;
   readonly waveGold: number;                      // kill gold of the current wave (Wonder price)
+  /** A Treasury payout through t's payout hooks (Harvest calls it from waveClear/waveCall): runs the hooks on
+   *  `amount`, pays what they return with the usual text and sound, returns the gold paid. */
+  payout(t: SimTower, amount: number): number;
+  /** Toll Booth map, one entry per board tile (row * COLS + col): kill-gold multiplier where an enemy dies
+   *  (1 = none). Reset to 1 at every recompute() before the aura hooks; Toll aura hooks raise entries
+   *  (strongest wins: only write a larger value). kill() reads it into killGoldMul (cap x4 with Gilded). */
+  readonly toll: Float32Array;
 
   // ---- bookkeeping ----
   markDirty(): void;               // recompute stats at the end of this step (rare: champion changed, ...)
@@ -244,6 +265,10 @@ export interface FamilyHooks {
   onDeath?: (e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx) => void;
   /** Once per step while any tower of this family is on the board (carrier lists, scars, Riptide waves). */
   stepFamily?: (dt: number, ctx: AbilityCtx) => void;
+  /** Called from hurt() when a tower OTHER than e.chargeSrc hits a Charged enemy (time < e.chargedUntil,
+   *  e.chargeSrc != 0, flags without F_NOHOOK or F_DOT), after the damage landed. Only the module of the
+   *  family of the charging tower is called (in practice: storm, Static Charge). Arcs must use F_NOHOOK. */
+  chargedHit?: (e: SimEnemy, src: SimTower, taken: number, ctx: AbilityCtx) => void;
 }
 
 export interface TierImpl {

@@ -1,26 +1,527 @@
 // Storm abilities: three paths, 3 tiers each. Owner: the storm ability agent.
-// Every tier is a typed stub with no behaviour yet. Fill in hooks (see src/abilities/api.ts for signatures and
-// cost rules, concept/docs/BUILD_PLAN.md for semantics) and test with tests/harness.ts.
-// Read numbers with num('<tier id>', '<key>') from the generated data, never as literals.
-import { defineFamily, tier } from './define';
+// FINAL.md "Storm (tesla)", shared rules (Skystrike, timers) and limits (48 hits per shot, 64 bolt segments per
+// shot, Static Charge arcs 10/s per Storm that never trigger another arc, death-queue sparks).
+//
+// How a shot works (family `fire`, a copy of game.ts fireTesla extended):
+//   1. the main target by mode; Rebound stack (Arc Focus) updated;
+//   2. strike(): ONE breadth-first pass collects the whole tree (linear chain = split 1): one ctx.query per struck
+//      enemy, at most `cap` nodes (1 + chain; Fork 1 + 2 x chain; Storm Tree 48; never more than 48), jumps reach
+//      jumpTo() (Charged x1.5, cap 3.5);
+//   3. damage per node with falloff per generation (off with Thunderclap / Storm Tree), each hit behind ctx.canHit();
+//   4. Rebound: spare jumps strike the main target again;
+//   5. one batched bolt set (<= 64 segments).
+// Secondary damage (Leaping Arc sparks from the death queue, Static Charge arcs) uses F_NOHOOK and the module-level
+// `secondary` guard, so it never feeds the kill hook or another arc.
+//
+// The Static Charge arc for OTHER towers' hits needs one call from the core's hurt(): see stormChargeArc() below.
+import { COLS } from '../config';
+import { TM_CHARGING, EF_FAMILY } from '../data/marks';
+import { TIERS, type TierId } from '../data/abilities';
+import {
+  F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET,
+  type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
+} from './api';
+import { defineFamily, num, tier } from './define';
+import { CHARGE_JUMP_CAP, CHARGE_JUMP_MUL, charge, isFrozen, isSlowed, jumpTo } from './statuses';
+
+// ---------------------------------------------------------------------------------------------------- numbers
+const FORK_SPLIT = num('storm.fork.1', 'split');
+const LEAP_JUMP = num('storm.fork.2', 'jump');
+const LEAP_RANGE = num('storm.fork.2', 'range_mul');
+const SPARK_JUMPS = num('storm.fork.2', 'spark_jumps');
+const SPARK_DMG = num('storm.fork.2', 'spark_damage');
+const MAX_SPARKS = num('storm.fork.2', 'max_sparks');
+const TREE_FIRST = num('storm.fork.3', 'first_split');
+const TREE_MAX = num('storm.fork.3', 'max_hits');
+const CLAP_RATE = num('storm.thunder.1', 'rate_mul');
+const CLAP_DMG = num('storm.thunder.1', 'damage_mul');
+const CLAP_CHAIN = num('storm.thunder.1', 'chain_add');
+const REB_DMG = num('storm.thunder.2', 'rebound_damage');
+const REB_PER = num('storm.thunder.2', 'per_shot');
+const REB_MAX = num('storm.thunder.2', 'max');
+const REB_STACKS = Math.round(REB_MAX / REB_PER);
+const HEAD_EVERY = num('storm.thunder.3', 'every');
+const HEAD_DMG = num('storm.thunder.3', 'damage_mul');
+const WELD_RANGE = num('storm.static.1', 'range_mul');
+const WELD_RATE = num('storm.static.1', 'rate_mul');
+const WELD_DMG = num('storm.static.1', 'damage_mul');
+const WELD_CHAIN = num('storm.static.1', 'chain_add');
+const CHARGE_DUR = num('storm.static.2', 'duration');
+const ARC_SHARE = num('storm.static.2', 'arc_share');
+const ARCS_PER_S = num('storm.static.2', 'arcs_per_s');
+const SLOWED_MUL = num('storm.static.2', 'slowed_mul');
+const FROZEN_MUL = num('storm.static.2', 'frozen_mul');
+const OV_TICK = num('storm.static.3', 'tick');
+const OV_MAX = num('storm.static.3', 'max_targets');
+const OV_DMG = num('storm.static.3', 'damage');
+const OV_JUMPS = num('storm.static.3', 'extra_jump');
+
+// ---------------------------------------------------------------------------------------------------- shared rules
+// (not tier numbers: copies of the core's chain rules and FINAL.md section 3 limits)
+const MAX_HITS = 48;            // FINAL.md limits: hits per shot (ctx.canHit() enforces it too)
+const FALLOFF_STEP = 0.85;      // game.ts fireTesla: each generation x0.85 ...
+const FALLOFF_MIN = 0.3;        // ... never below 30%
+const WELD_MIN_CHAIN = 2;       // Arc Welder: "chain -1 (at least 2)"
+const MAX_SEGMENTS = 64;        // FINAL.md limits: one batched bolt set of at most 64 segments per shot
+const BOLT_PTS = 16;            // points per polyline the renderers keep (fx.ts / view/dayfx.ts BOLT_PTS)
+const SKY_WARN = 0.6;           // Skystrike: the target marker shows 0.6 s before the strike lands
+const SKY_TOP = -0.5;           // the sky bolt starts at the top edge of the board (half-tile margin)
+const SKY_FIND = 1.0;           // a sky bolt lands on the enemy nearest its tile centre within this many tiles
+const ARC_BUCKET = 0.2;         // token bucket depth in seconds of arcs (10/s -> 2 stored arcs)
+const SFX_GAP = 0.06;
+const EPS = 1e-9;              // timers summed from 1/60 steps           // at most one sound per tower per 60 ms
+
+// ---------------------------------------------------------------------------------------------------- t.ab slots
+const AB_STACK_ID = 0;   // Rebound: id of the last main target
+const AB_STACK_N = 1;    // Rebound: consecutive shots on it (0..REB_STACKS)
+const AB_SPARK_MARK = 2; // Leaping Arc: shot mark the spark count belongs to
+const AB_SPARK_N = 3;    // Leaping Arc: sparks thrown by that shot
+const AB_HEAD_T = 4;     // Thunderhead: timer (s)
+const AB_HEAD_TURN = 5;  // Thunderhead: 0 = densest tile next, 1 = boss next
+const AB_HEAD_LAND = 6;  // Thunderhead: game time the pending strike lands (0 = none pending)
+const AB_HEAD_X = 7;     // Thunderhead: pending strike point
+const AB_HEAD_Y = 8;
+const AB_HEAD_BOSS = 9;  // Thunderhead: id of the boss the pending strike follows (0 = a tile)
+const AB_TOKENS = 10;    // Static Charge: arc tokens
+const AB_TOKEN_AT = 11;  // Static Charge: time of the last refill
+const AB_OV_T = 12;      // Overload: tick timer
+const AB_SFX_AT = 13;    // last sound time + 1 (0 = never)
+
+// ---------------------------------------------------------------------------------------------------- enemy flags
+const EF_SPARK = EF_FAMILY.storm;  // killed by a Leaping Arc shot that still had a spark left: spark on death
+
+// ---------------------------------------------------------------------------------------------------- scratch
+const BUF = 512;
+const qbuf: SimEnemy[] = new Array<SimEnemy>(BUF);   // query results
+const tgt: SimEnemy[] = new Array<SimEnemy>(OV_MAX + 1); // targets()
+const nodes: SimEnemy[] = new Array<SimEnemy>(MAX_HITS);
+const gen = new Int32Array(MAX_HITS);
+const parent = new Int32Array(MAX_HITS);
+const firstChild = new Int32Array(MAX_HITS);
+const drawn = new Uint8Array(MAX_HITS);
+const chosen = new Int32Array(4);
+const sparkPts: number[] = new Array<number>(BOLT_PTS * 2).fill(0);
+/** Exact-length point arrays, one per polyline length (renderers read points.length): no allocation per shot. */
+const BOLT_BUF: number[][] = [];
+for (let n = 0; n <= BOLT_PTS; n++) BOLT_BUF.push(new Array<number>(n * 2).fill(0));
+/** > 0 while this module deals secondary damage (sparks, arcs): the kill hook and stormChargeArc ignore it. */
+let secondary = 0;
+
+// ---------------------------------------------------------------------------------------------------- helpers
+/** Whether t owns tier id (same as registry.hasTier; registry.ts imports this module, so no import back). */
+function hasTier(t: SimTower, id: TierId): boolean {
+  const d = TIERS[id];
+  return t.paths[d.path] >= d.tier;
+}
+
+function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
+  const at = t.ab[AB_SFX_AT];
+  if (at !== 0 && ctx.time - (at - 1) < SFX_GAP) return;
+  t.ab[AB_SFX_AT] = ctx.time + 1;
+  ctx.sfx(big ? 'ability_big' : 'tesla');
+}
+
+/** Farthest any jump of t can reach (a Charged enemy: x1.5, cap 3.5). */
+function maxReach(jump: number): number { return Math.min(CHARGE_JUMP_CAP, Math.max(jump, jump * CHARGE_JUMP_MUL)); }
+
+/** Hits one shot of t may deal at most (FINAL.md: chain 1 + chain, Fork 1 + 2 x chain, Storm Tree 48; all <= 48). */
+export function shotCap(t: SimTower): number {
+  const c = Math.max(0, t.s.chain);
+  const cap = hasTier(t, 'storm.fork.3') ? TREE_MAX : hasTier(t, 'storm.fork.1') ? 1 + FORK_SPLIT * c : 1 + c;
+  return Math.min(MAX_HITS, cap);
+}
+
+/** "Another lane row": its lane distance from `cur` is far more than the straight distance (across a bend). */
+function otherRow(cur: SimEnemy, o: SimEnemy, dist: number): boolean {
+  const dd = Math.abs(o.d - cur.d);
+  return dd > 1 && dd > 2 * dist;
+}
+
+/** Emits the tree nodes[0..len) as polylines (heavy path: each node's first child continues its parent's line),
+ *  at most MAX_SEGMENTS segments in all. (ox, oy) = where the first strike comes from. */
+function drawTree(t: SimTower, len: number, ox: number, oy: number, ctx: AbilityCtx): void {
+  for (let i = 0; i < len; i++) { firstChild[i] = -1; drawn[i] = 0; }
+  for (let i = 1; i < len; i++) if (firstChild[parent[i]] < 0) firstChild[parent[i]] = i;
+  let segs = 0;
+  const color = t.def.color;
+  for (let s = 0; s < len && segs < MAX_SEGMENTS; s++) {
+    if (drawn[s]) continue; // already part of its parent's line (a line cut at BOLT_PTS restarts below)
+    // count the line: start point + s + first children
+    let n = 2;
+    for (let k = firstChild[s]; k >= 0 && n < BOLT_PTS; k = firstChild[k]) n++;
+    if (segs + n - 1 > MAX_SEGMENTS) n = MAX_SEGMENTS - segs + 1;
+    if (n < 2) break;
+    const pts = BOLT_BUF[n];
+    if (s === 0) { pts[0] = ox; pts[1] = oy; } else { const p = nodes[parent[s]]; pts[0] = p.x; pts[1] = p.y; }
+    let k = s;
+    for (let j = 1; j < n; j++) { pts[j * 2] = nodes[k].x; pts[j * 2 + 1] = nodes[k].y; drawn[k] = 1; k = firstChild[k]; }
+    ctx.fx.bolt(pts, color);
+    segs += n - 1;
+  }
+}
+
+/**
+ * One full strike of t starting on `first`: the tree (or chain), falloff, Rebound, bolts. `dmg` = damage of the
+ * first hit (stack and Thunderhead multipliers included). Starts its own shot (hit cap and marks). Returns hits.
+ */
+function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: number, ctx: AbilityCtx): number {
+  const mark = ctx.beginShot(t);
+  const fork = hasTier(t, 'storm.fork.1');
+  const tree = hasTier(t, 'storm.fork.3');
+  const leap = hasTier(t, 'storm.fork.2');
+  const flat = tree || hasTier(t, 'storm.thunder.1');
+  const cap = shotCap(t);
+  const jump = t.s.jump ?? 1.6;
+  const reach = maxReach(jump);
+  let leapLeft = leap;
+
+  // ---- 1. collect (queries only; damage after, so kills do not disturb the walk)
+  first.mark = mark;
+  nodes[0] = first; gen[0] = 0; parent[0] = -1;
+  let len = 1;
+  for (let head = 0; head < len && len < cap; head++) {
+    const cur = nodes[head];
+    const k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
+    const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
+    let nc = 0;
+    // Leaping Arc: once per shot the first jump of a node prefers an enemy on another lane row
+    if (leapLeft) {
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < m; i++) {
+        const o = qbuf[i];
+        if (o.mark === mark) continue;
+        const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
+        const r = jumpTo(o, jump, ctx.time);
+        if (d2 > r * r || d2 >= bd) continue;
+        if (!otherRow(cur, o, Math.sqrt(d2))) continue;
+        bd = d2; best = i;
+      }
+      if (best >= 0) { chosen[nc++] = best; qbuf[best].mark = mark; leapLeft = false; }
+    }
+    while (nc < k) {
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < m; i++) {
+        const o = qbuf[i];
+        if (o.mark === mark) continue;
+        const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
+        const r = jumpTo(o, jump, ctx.time);
+        if (d2 > r * r || d2 >= bd) continue;
+        bd = d2; best = i;
+      }
+      if (best < 0) break;
+      qbuf[best].mark = mark;
+      chosen[nc++] = best;
+    }
+    for (let j = 0; j < nc && len < cap; j++) {
+      nodes[len] = qbuf[chosen[j]]; gen[len] = gen[head] + 1; parent[len] = head; len++;
+    }
+  }
+
+  // ---- 2. damage, falloff per generation
+  let hits = 0;
+  for (let i = 0; i < len; i++) {
+    if (!ctx.canHit()) break;
+    let f = 1;
+    if (!flat) { f = Math.pow(FALLOFF_STEP, gen[i]); if (f < FALLOFF_MIN) f = FALLOFF_MIN; }
+    ctx.hurt(nodes[i], dmg * f, t, F_CRIT);
+    hits++;
+  }
+
+  // ---- 3. Rebound: jumps that found no unhit enemy strike the first target again
+  if (hasTier(t, 'storm.thunder.2')) {
+    let spare = Math.max(0, t.s.chain) - (len - 1);
+    let n = 0;
+    while (spare-- > 0 && first.alive && ctx.canHit()) { ctx.hurt(first, dmg * REB_DMG, t, F_CRIT); hits++; n++; }
+    if (n > 0) ctx.fx.ability('storm.thunder.2', first.x, first.y, first.x, first.y - 1, n, t);
+  }
+
+  drawTree(t, len, ox, oy, ctx);
+  return hits;
+}
+
+/** Aims t at e (copy of game.ts fired()). */
+function aimAt(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
+  t.aim = e;
+  t.angle = Math.atan2(e.y - t.y, e.x - t.x);
+  t.recoil = 1;
+  ctx.fx.towerEvent(t, 'fire');
+}
+
+// ---------------------------------------------------------------------------------------------------- family fire
+function fire(t: SimTower, ctx: AbilityCtx): boolean {
+  const clap = hasTier(t, 'storm.thunder.1');
+  if (!clap) t.marks &= ~TM_CHARGING;
+  if (!clap && !hasTier(t, 'storm.thunder.3')) t.meter = -1;
+  const n = ctx.targets(t, 1, tgt);
+  if (n === 0) return false;
+  const e = tgt[0];
+  aimAt(t, e, ctx);
+  let mul = 1;
+  if (hasTier(t, 'storm.thunder.2')) {
+    // Arc Focus inside Rebound: consecutive shots on the same main target +10% each, up to +100%
+    if (t.ab[AB_STACK_ID] === e.id) { if (t.ab[AB_STACK_N] < REB_STACKS) t.ab[AB_STACK_N]++; }
+    else { t.ab[AB_STACK_ID] = e.id; t.ab[AB_STACK_N] = 0; }
+    mul = 1 + REB_PER * t.ab[AB_STACK_N];
+    t.pips = t.ab[AB_STACK_N]; t.pipsMax = REB_STACKS;
+  }
+  strike(t, e, t.s.dmg * mul, t.x, t.y, ctx);
+  if (clap) {
+    ctx.fx.shake(0.25);
+    ctx.fx.ability('storm.thunder.1', t.x, t.y, e.x, e.y, 0, t);
+  }
+  sound(t, ctx, clap);
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------- Leaping Arc sparks
+function sparkKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
+  if (secondary > 0) return; // sparks and arcs never throw sparks
+  if (t.ab[AB_SPARK_MARK] !== ctx.shotMark) { t.ab[AB_SPARK_MARK] = ctx.shotMark; t.ab[AB_SPARK_N] = 0; }
+  if (t.ab[AB_SPARK_N] >= MAX_SPARKS) return;
+  t.ab[AB_SPARK_N]++;
+  e.eflags |= EF_SPARK; // the death queue (listensDeaths) runs onDeath for it
+}
+
+/** Death queue: a 2-jump mini chain at 40% from where a spark-flagged enemy died. */
+function onDeath(e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx): void {
+  if (!(e.eflags & EF_SPARK)) return;
+  e.eflags &= ~EF_SPARK;
+  if (!killer || killer.type !== 'storm' || !hasTier(killer, 'storm.fork.2')) return;
+  const mark = ctx.beginShot(killer);
+  const jump = killer.s.jump ?? 1.6;
+  const reach = maxReach(jump);
+  const dmg = killer.s.dmg * SPARK_DMG;
+  const flags = F_NOHOOK | F_QUIET | (hasTier(killer, 'storm.static.1') ? F_HALFARMOR : 0);
+  let cx = e.x, cy = e.y;
+  sparkPts[0] = cx; sparkPts[1] = cy;
+  let n = 0;
+  secondary++;
+  for (let j = 0; j < SPARK_JUMPS && n + 1 < BOLT_PTS && ctx.canHit(); j++) {
+    const m = ctx.query(cx, cy, reach, false, qbuf);
+    let best: SimEnemy | null = null, bd = Infinity;
+    for (let i = 0; i < m; i++) {
+      const o = qbuf[i];
+      if (o.mark === mark) continue;
+      const dx = o.x - cx, dy = o.y - cy, d2 = dx * dx + dy * dy;
+      const r = jumpTo(o, jump, ctx.time);
+      if (d2 > r * r || d2 >= bd) continue;
+      bd = d2; best = o;
+    }
+    if (!best) break;
+    best.mark = mark;
+    cx = best.x; cy = best.y;
+    n++;
+    sparkPts[n * 2] = cx; sparkPts[n * 2 + 1] = cy;
+    ctx.hurt(best, dmg, killer, flags);
+  }
+  secondary--;
+  ctx.fx.ability('storm.fork.2', e.x, e.y, e.x, e.y, 0.5, killer);
+  if (n > 0) {
+    const pts = BOLT_BUF[n + 1];
+    for (let i = 0; i < (n + 1) * 2; i++) pts[i] = sparkPts[i];
+    ctx.fx.bolt(pts, killer.def.color);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------- Static Charge arcs
+/**
+ * CORE CALL SITE NEEDED (storm.static.2). Call from hurt() after the hit hooks, for every hit that landed:
+ *
+ *   if (e.chargeSrc !== 0 && this.time < e.chargedUntil && src && src.id !== e.chargeSrc && !(flags & F_NOHOOK))
+ *     stormChargeArc(e, src, taken, ctx);
+ *
+ * When another tower hits a Charged enemy, an arc jumps to the enemy's nearest neighbour within the charging
+ * Storm's jump range (1.6 tiles; Charged neighbours 1.5x) for 30% of that hit, credited to that Storm, at most
+ * 10 arcs per second per Storm (token bucket). The arc uses F_NOHOOK and the `secondary` guard: it never triggers
+ * another arc, a spark or a hit hook. It counts against the current shot's 48-hit cap and does not begin a shot.
+ */
+export function stormChargeArc(e: SimEnemy, src: SimTower | null, taken: number, ctx: AbilityCtx): void {
+  if (secondary > 0 || !(taken > 0) || e.chargeSrc === 0 || ctx.time >= e.chargedUntil) return;
+  if (src && src.id === e.chargeSrc) return;
+  const s = ctx.towerById(e.chargeSrc);
+  if (!s || s.type !== 'storm' || !hasTier(s, 'storm.static.2')) return;
+  if (!ctx.canHit()) return;
+  // token bucket
+  const cap = ARCS_PER_S * ARC_BUCKET;
+  let tok = s.ab[AB_TOKENS] + (ctx.time - s.ab[AB_TOKEN_AT]) * ARCS_PER_S;
+  if (tok > cap) tok = cap;
+  s.ab[AB_TOKEN_AT] = ctx.time;
+  if (tok < 1) { s.ab[AB_TOKENS] = tok; return; }
+  const jump = s.s.jump ?? 1.6;
+  const m = ctx.query(e.x, e.y, maxReach(jump), false, qbuf);
+  let best: SimEnemy | null = null, bd = Infinity;
+  for (let i = 0; i < m; i++) {
+    const o = qbuf[i];
+    if (o === e) continue;
+    const dx = o.x - e.x, dy = o.y - e.y, d2 = dx * dx + dy * dy;
+    const r = jumpTo(o, jump, ctx.time);
+    if (d2 > r * r || d2 >= bd) continue;
+    bd = d2; best = o;
+  }
+  if (!best) { s.ab[AB_TOKENS] = tok; return; }
+  s.ab[AB_TOKENS] = tok - 1;
+  secondary++;
+  ctx.hurt(best, taken * ARC_SHARE, s, F_NOHOOK | F_QUIET | (hasTier(s, 'storm.static.1') ? F_HALFARMOR : 0));
+  secondary--;
+  const pts = BOLT_BUF[2];
+  pts[0] = e.x; pts[1] = e.y; pts[2] = best.x; pts[3] = best.y;
+  ctx.fx.bolt(pts, s.def.color);
+}
+
+// ---------------------------------------------------------------------------------------------------- Thunderhead
+function findBoss(ctx: AbilityCtx): SimEnemy | null {
+  let best: SimEnemy | null = null;
+  const list = ctx.enemies;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.alive && e.boss && (!best || e.hp + e.shield > best.hp + best.shield)) best = e;
+  }
+  return best;
+}
+
+function headStep(t: SimTower, dt: number, ctx: AbilityCtx): void {
+  // a pending strike lands SKY_WARN after its marker
+  if (t.ab[AB_HEAD_LAND] > 0) {
+    if (ctx.time >= t.ab[AB_HEAD_LAND]) { t.ab[AB_HEAD_LAND] = 0; headLand(t, ctx); }
+    return;
+  }
+  if (!ctx.waveActive) { t.meter = Math.min(1, t.ab[AB_HEAD_T] / HEAD_EVERY); return; }
+  t.ab[AB_HEAD_T] += dt;
+  t.meter = Math.min(1, t.ab[AB_HEAD_T] / HEAD_EVERY);
+  if (t.ab[AB_HEAD_T] < HEAD_EVERY - EPS) return;
+  // due: boss and densest tile alternate; either falls back to the other
+  const boss = findBoss(ctx);
+  let x = 0, y = 0, bossId = 0;
+  if (boss && t.ab[AB_HEAD_TURN] === 1) { x = boss.x; y = boss.y; bossId = boss.id; }
+  else {
+    const ti = ctx.claimStrike();
+    if (ti >= 0) { x = (ti % COLS) + 0.5; y = Math.floor(ti / COLS) + 0.5; }
+    else if (boss) { x = boss.x; y = boss.y; bossId = boss.id; }
+    else return; // strike budget spent or nothing on the lane: try again next step
+  }
+  t.ab[AB_HEAD_T] -= HEAD_EVERY;
+  if (t.ab[AB_HEAD_T] < 0 || t.ab[AB_HEAD_T] > HEAD_EVERY) t.ab[AB_HEAD_T] = 0;
+  t.ab[AB_HEAD_TURN] = bossId ? 0 : 1;
+  t.ab[AB_HEAD_X] = x; t.ab[AB_HEAD_Y] = y; t.ab[AB_HEAD_BOSS] = bossId;
+  t.ab[AB_HEAD_LAND] = ctx.time + SKY_WARN;
+  ctx.fx.ability('storm.thunder.3', x, y, x, y, SKY_FIND, t); // the cloud shadow / target marker
+}
+
+function headLand(t: SimTower, ctx: AbilityCtx): void {
+  let x = t.ab[AB_HEAD_X], y = t.ab[AB_HEAD_Y];
+  let e: SimEnemy | null = null;
+  const bossId = t.ab[AB_HEAD_BOSS];
+  if (bossId) {
+    const list = ctx.enemies;
+    for (let i = 0; i < list.length; i++) if (list[i].id === bossId && list[i].alive) { e = list[i]; break; }
+    if (e) { x = e.x; y = e.y; }
+  }
+  if (!e) {
+    const m = ctx.query(x, y, SKY_FIND, true, qbuf);
+    let bd = Infinity;
+    for (let i = 0; i < m; i++) {
+      const o = qbuf[i], dx = o.x - x, dy = o.y - y, d2 = dx * dx + dy * dy;
+      if (d2 < bd) { bd = d2; e = o; }
+    }
+  }
+  ctx.fx.ability('storm.thunder.3', x, SKY_TOP, x, y, 1.5 * SKY_FIND, t); // the vertical bolt
+  if (!e) return;
+  let mul = HEAD_DMG;
+  if (hasTier(t, 'storm.thunder.2')) mul *= 1 + REB_PER * t.ab[AB_STACK_N];
+  strike(t, e, t.s.dmg * mul, e.x, SKY_TOP, ctx);
+  sound(t, ctx, true);
+}
+
+// ---------------------------------------------------------------------------------------------------- Overload
+function overloadStep(t: SimTower, dt: number, ctx: AbilityCtx): void {
+  t.ab[AB_OV_T] += dt;
+  if (t.ab[AB_OV_T] < OV_TICK - EPS) return;
+  t.ab[AB_OV_T] -= OV_TICK;
+  if (t.ab[AB_OV_T] < 0 || t.ab[AB_OV_T] > OV_TICK) t.ab[AB_OV_T] = 0;
+  overload(t, ctx);
+}
+
+/** Every enemy in range (at most 16) takes an arc for 25%, each arc jumping once more. Returns hits. */
+export function overload(t: SimTower, ctx: AbilityCtx): number {
+  const n = ctx.targets(t, OV_MAX, tgt);
+  if (n === 0) return 0;
+  const mark = ctx.beginShot(t);
+  const dmg = t.s.dmg * OV_DMG;
+  const jump = t.s.jump ?? 1.6;
+  const reach = maxReach(jump);
+  for (let i = 0; i < n; i++) tgt[i].mark = mark;
+  // collect the jumps first (one query per target), then damage
+  let len = 0;
+  for (let i = 0; i < n; i++) {
+    let cur = tgt[i];
+    for (let j = 0; j < OV_JUMPS && len < MAX_HITS - n; j++) {
+      const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
+      let best: SimEnemy | null = null, bd = Infinity;
+      for (let k = 0; k < m; k++) {
+        const o = qbuf[k];
+        if (o.mark === mark) continue;
+        const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
+        const r = jumpTo(o, jump, ctx.time);
+        if (d2 > r * r || d2 >= bd) continue;
+        bd = d2; best = o;
+      }
+      if (!best) break;
+      best.mark = mark;
+      nodes[len++] = best;
+      cur = best;
+    }
+  }
+  let hits = 0;
+  for (let i = 0; i < n && ctx.canHit(); i++) { ctx.hurt(tgt[i], dmg, t, F_CRIT | F_QUIET); hits++; }
+  for (let i = 0; i < len && ctx.canHit(); i++) { ctx.hurt(nodes[i], dmg, t, F_CRIT | F_QUIET); hits++; }
+  ctx.fx.ability('storm.static.3', t.x, t.y, t.x, t.y, t.s.range, t); // the ring of arcs
+  return hits;
+}
+
+// ---------------------------------------------------------------------------------------------------- tiers
+const halfArmour = (_t: SimTower, _e: SimEnemy, h: HitMod): void => { h.flags |= F_HALFARMOR; };
+const coldBonus = (_t: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx): void => {
+  if (isFrozen(e, ctx.time)) h.dmg *= FROZEN_MUL;
+  else if (isSlowed(e, ctx.time)) h.dmg *= SLOWED_MUL;
+};
+const chargeHit = (t: SimTower, e: SimEnemy, _taken: number, _crit: boolean, ctx: AbilityCtx): void => {
+  if (e.alive) charge(e, CHARGE_DUR, t, ctx);
+};
 
 export const storm = defineFamily('storm', {
   // A. Fork: The tree: lightning splits and leaps across the board.
   A: [
-    tier('storm.fork.1', {}), // Fork: Lightning branches: every jump splits in two.
-    tier('storm.fork.2', {}), // Leaping Arc: Jumps reach 3 tiles and cross to other lane rows; kills throw sparks.
-    tier('storm.fork.3', {}), // Storm Tree (showpiece): The first strike splits in three, every jump in two, with no falloff.
+    // Fork: the chain is a tree (strike(): split 2, cap 1 + 2 x chain, falloff per generation)
+    tier('storm.fork.1', {}),
+    // Leaping Arc: jump 3.0, range x1.2, one cross-row jump per shot (strike()), kills throw sparks
+    tier('storm.fork.2', {
+      stats: (_t, s) => { s.jump = LEAP_JUMP; s.range *= LEAP_RANGE; },
+      kill: sparkKill,
+    }, { listensDeaths: true }),
+    // Storm Tree: first generation splits in 3, no falloff, up to 48 hits (strike())
+    tier('storm.fork.3', {}),
   ],
   // B. Thunder: The beat: giant slow strikes, bosses hammered, bolts from the sky.
   B: [
-    tier('storm.thunder.1', {}), // Thunderclap: One giant strike every 2.5 s: 4x damage, +4 jumps, no falloff.
-    tier('storm.thunder.2', {}), // Rebound: Spare jumps strike the main target again; each strike on it adds 10%.
-    tier('storm.thunder.3', {}), // Thunderhead (showpiece): Every 5 s a bolt from the sky strikes the biggest crowd anywhere, 3x.
+    tier('storm.thunder.1', {
+      stats: (_t, s) => { s.rate *= CLAP_RATE; s.dmg *= CLAP_DMG; s.chain += CLAP_CHAIN; },
+      step: (t) => { t.marks |= TM_CHARGING; if (!hasTier(t, 'storm.thunder.3')) t.meter = t.charge; },
+    }),
+    // Rebound: spare jumps strike the main target (strike()); the stack lives in fire()
+    tier('storm.thunder.2', {}),
+    tier('storm.thunder.3', { step: headStep }),
   ],
   // C. Static: The hum: a constant arc that charges enemies for the whole team.
   C: [
-    tier('storm.static.1', {}), // Arc Welder: Range x0.6, fire rate x4, damage x0.3; half of armour ignored.
-    tier('storm.static.2', {}), // Static Charge: Its hits Charge enemies: other towers' hits on them spark arcs.
-    tier('storm.static.3', {}), // Overload (showpiece): Four times a second, arcs strike every enemy in range at once.
+    tier('storm.static.1', {
+      stats: (_t, s) => {
+        s.range *= WELD_RANGE; s.rate *= WELD_RATE; s.dmg *= WELD_DMG;
+        s.chain = Math.max(WELD_MIN_CHAIN, s.chain + WELD_CHAIN);
+      },
+      preHit: halfArmour,
+    }),
+    tier('storm.static.2', { preHit: coldBonus, hit: chargeHit }),
+    tier('storm.static.3', { step: overloadStep }),
   ],
-});
+}, { fire, onDeath });
+

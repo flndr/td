@@ -43,7 +43,7 @@ export function TrayTile(p: TrayTileProps) {
       <span class="ag-tile-ico">{icon}{locked && <span class="ag-tile-lock"><LockI size={14} /></span>}</span>
       <span class="ag-tile-name">{f.name}</span>
       {locked
-        ? <span class="ag-tile-un">{unlockAt} tech</span>
+        ? <span class="ag-tile-un">{unlockAt}<span class="ag-tile-un-t"> tech</span></span>
         : <Price v={p.price} poor={p.state === 'poor'} />}
     </button>
   );

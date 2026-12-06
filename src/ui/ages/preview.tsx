@@ -201,7 +201,7 @@ const SCREENS: { id: string; title: string; render: () => preact.JSX.Element }[]
       <Stage age={2}>
         <div class="pv-top"><ResultCard family={shooter} age={2} portrait={portrait(shooter, 2)} advanced tierId="shooter.volley.2" canChange
           unlock={{ tech: 2, families: [plague], epicPerk: true }} onChange={nop} onOpenPerk={nop} onClose={nop} /></div>
-        <Bottom><ResultToast family={shooter} age={2} tierId="shooter.volley.2" canChange onChange={nop} onDismiss={nop} /></Bottom>
+        <Bottom><div class="pv-toastpad"><ResultToast family={shooter} age={2} tierId="shooter.volley.2" canChange onChange={nop} onDismiss={nop} /></div></Bottom>
       </Stage>
     ),
   },
@@ -211,7 +211,7 @@ const SCREENS: { id: string; title: string; render: () => preact.JSX.Element }[]
         <div class="pv-top"><ResultCard family={storm} age={3} portrait={portrait(storm, 3)} advanced={false} tierId="storm.thunder.1" canChange={false} onChange={nop} onClose={nop} /></div>
         <div class="pv-top2"><ResultCard family={treasury} age={1} portrait={portrait(treasury, 1)} advanced tierId={null} canChange={false}
           unlock={{ tech: 1, families: [marksman, rally], epicPerk: true }} onChange={nop} onChoose={nop} onOpenPerk={nop} onClose={nop} /></div>
-        <Bottom><ResultToast family={plague} age={3} tierId={null} canChange={false} onChange={nop} onChoose={nop} /></Bottom>
+        <Bottom><div class="pv-toastpad"><ResultToast family={plague} age={3} tierId={null} canChange={false} onChange={nop} onChoose={nop} /></div></Bottom>
       </Stage>
     ),
   },
@@ -228,7 +228,8 @@ const SCREENS: { id: string; title: string; render: () => preact.JSX.Element }[]
           <AgesHudRow wave={90} per={30} age={2} bossName="Siege Tower" tech={2} perks={1} picks={0} onPerks={nop} onPicks={nop} />
           <AgesHudRow wave={31} per={30} age={1} tech={1} perks={0} picks={1} onPerks={nop} onPicks={nop} />
           <AgesHudRow wave={163} per={30} age={5} tech={5} perks={0} picks={0} onPerks={nop} onPicks={nop} />
-          <div class="pv-row"><WorldAge wave={12} per={30} age={0} /><TechChip tech={0} /><PerkBadge count={1} onClick={nop} /><PicksBadge count={12} onClick={nop} /></div>
+          <div class="pv-row"><WorldAge wave={12} per={30} age={0} /><TechChip tech={0} /></div>
+          <div class="pv-row"><PerkBadge count={1} onClick={nop} /><PerkBadge count={3} epic onClick={nop} /><PicksBadge count={1} onClick={nop} /><PicksBadge count={12} onClick={nop} /></div>
           <div class="pv-card">
             <span class="ag-lbl">AGE BADGE · XS / SM / MD / LG</span>
             {[0, 1, 2, 3, 4, 5].map((a) => (
@@ -306,6 +307,11 @@ function Flow() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [perkOpen, setPerkOpen] = useState(false);
 
+  useEffect(() => {
+    if (!result || result.unlock) return;
+    const id = setTimeout(() => setResult(null), 4000);
+    return () => clearTimeout(id);
+  }, [result]);
   const view = towerView({ f: t.f, age: t.age, split: t.split, bought: t.bought, gold, pending: t.pending, mul, lv: t.lv, mode: t.mode,
     plan: plans[t.f.id]?.[splitTotal(t.split)] ?? null, canChangeLast: canChange, lastSlot: t.lastSlot });
   const pickIdx = splitTotal(t.split);
@@ -370,17 +376,17 @@ function Flow() {
         </div>
       </div>
       {!panelOpen && <button class="ag-btn pv-reopen" onClick={() => setPanelOpen(true)}>Select the {formName(t.f, t.age)}</button>}
-      {result && (
+      {result && result.unlock && (
         <div class="pv-top pv-flowres">
           <ResultCard family={t.f} age={t.age} portrait={portrait(t.f, t.age)} advanced={sheet === null} tierId={result.tierId} canChange={canChange}
             unlock={result.unlock ? { tech: t.age, families: data.families.filter((x) => firstAge(x) === t.age), epicPerk: true } : null}
             onChange={() => { setResult(null); setSheet({ reason: 'change' }); }} onChoose={() => { setResult(null); setSheet({ reason: 'banked' }); }}
-            onOpenPerk={() => { setResult(null); setPerkOpen(true); }} onClose={() => setResult(null)} />
+            onOpenPerk={() => { setResult(null); setPerkOpen(true); }} onClose={() => setResult({ ...result, unlock: false })} />
         </div>
       )}
       {panelOpen && (
         <Bottom>
-          {result && <div class="pv-toast"><ResultToast family={t.f} age={t.age} tierId={result.tierId} canChange={canChange}
+          {result && !result.unlock && <div class="pv-toast"><ResultToast family={t.f} age={t.age} tierId={result.tierId} canChange={canChange}
             onChange={() => { setResult(null); setSheet({ reason: 'change' }); }} onChoose={() => { setResult(null); setSheet({ reason: 'banked' }); }} /></div>}
           <TowerPanel tower={view} buyMul={mul} onBuyMul={setMul} onUpgrade={upgrade} onAdvance={onAdvance}
             onAdvanceChoose={() => setSheet({ reason: 'advance', pre: planNow })} onOpenPick={() => setSheet({ reason: 'banked' })}
@@ -423,9 +429,9 @@ function App() {
   if (m) {
     const id = m[1];
     document.body.classList.add('pv-single');
-    if (id === 'flow') return <div class="pv-full"><Flow /></div>;
+    if (id === 'flow') return <div class="pv-full" key="flow"><Flow /></div>;
     const s = SCREENS.find((x) => x.id === id);
-    return <div class="pv-full">{s ? s.render() : <p>Unknown screen {id}</p>}</div>;
+    return <div class="pv-full" key={id}>{s ? s.render() : <p>Unknown screen {id}</p>}</div>;
   }
   document.body.classList.remove('pv-single');
   return (

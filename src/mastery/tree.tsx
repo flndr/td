@@ -185,9 +185,9 @@ export interface TreeViewProps {
 export function TreeView({ build: b, statuses: st, layout: L, selected: sel, route, fresh: fr, next, onTap, onBackground }: TreeViewProps): JSX.Element {
   const mode = L.mode;
   const bands = mode === 'bands';
+  const own = (id: string): boolean => st.get(id)?.state === 'owned';
   const F = L.fusion;
   const fusedOn = !!F && own(TREE.lane[F.first].core[0].id) && own(TREE.lane[F.second].core[0].id);
-  const own = (id: string): boolean => st.get(id)?.state === 'owned';
   const spentLanes = pointsSpent(b).lanes;
   const svgRef = useRef<SVGSVGElement>(null);
   const [hovered, setHovered] = useState<NodeId | null>(null);
@@ -213,6 +213,8 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
       dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind}`} d={k.d} />);
     }
   }
+  const ca = F ? TREE.lane[F.first].colour : '', cb = F ? TREE.lane[F.second].colour : '';
+  const pairLines = F?.name ? nameLines(F.pair.name, 11) : [];
 
   return (
     <div class={`mt-tr mt-tr-${mode}`} style={{ '--tr-w': String(L.w), '--tr-h': String(L.h) }}>
@@ -222,6 +224,16 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
             <rect width="7" height="7" fill="rgba(4,7,13,0.42)" />
             <path d="M0 0V7" stroke="rgba(170,185,220,0.09)" stroke-width="1.4" />
           </pattern>
+          {F && (
+            <linearGradient id="mt-fuse" gradientUnits="userSpaceOnUse" x1="0" y1={F.conduit.y1 - 7} x2="0" y2={F.conduit.y1 + 7}>
+              <stop offset="0" stop-color={ca} /><stop offset="0.42" stop-color={ca} /><stop offset="0.58" stop-color={cb} /><stop offset="1" stop-color={cb} />
+            </linearGradient>
+          )}
+          {F && (
+            <linearGradient id="mt-fuse-plate" gradientUnits="userSpaceOnUse" x1="0" y1={F.y} x2="0" y2={F.y + F.h}>
+              <stop offset="0" stop-color={ca} /><stop offset="1" stop-color={cb} />
+            </linearGradient>
+          )}
         </defs>
 
         {L.lanes.map((lg) => {
@@ -231,13 +243,25 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
             <g key={lg.id} data-lane={lg.id} class={'mt-ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
               <rect class="mt-ln-plate" x={lg.x} y={lg.y} width={lg.w} height={lg.h} rx={bands ? 9 : 10} />
               {bands
-                ? <rect class="mt-ln-edge" x={lg.x} y={lg.y + 8} width="3" height={lg.h - 16} rx="1.5" />
+                ? <path class="mt-ln-tab" d={`M${lg.x + TAB} ${lg.y}H${lg.x + 9}A9 9 0 0 0 ${lg.x} ${lg.y + 9}V${lg.y + lg.h - 9}A9 9 0 0 0 ${lg.x + 9} ${lg.y + lg.h}H${lg.x + TAB}Z`} />
                 : <rect class="mt-ln-edge" x={lg.x + 10} y={lg.y} width={lg.w - 20} height="3" rx="1.5" />}
               <path class="mt-sp-case" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
               <path class="mt-sp-bore" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
             </g>
           );
         })}
+
+        {/* the combination lane: the two conduits fused into one, the pair's nodes on it */}
+        {F && (
+          <g data-lane="fusion" class={'mt-fu' + (fusedOn ? ' is-on' : '')} style={{ '--c': ca, '--c2': cb }}>
+            <rect class="mt-fu-plate" x={F.x} y={F.y} width={F.w} height={F.h} rx="9" />
+            <path class="mt-fu-tab-a" d={`M${F.x + TAB} ${F.y}H${F.x + 9}A9 9 0 0 0 ${F.x} ${F.y + 9}V${F.y + F.h / 2}H${F.x + TAB}Z`} />
+            <path class="mt-fu-tab-b" d={`M${F.x + TAB} ${F.y + F.h}H${F.x + 9}A9 9 0 0 1 ${F.x} ${F.y + F.h - 9}V${F.y + F.h / 2}H${F.x + TAB}Z`} />
+            <path class="mt-fu-case" d={`M${F.conduit.x1} ${F.conduit.y1}L${F.conduit.x2} ${F.conduit.y2}`} />
+            <path class="mt-fu-bore" d={`M${F.conduit.x1} ${F.conduit.y1}L${F.conduit.x2} ${F.conduit.y2}`} />
+            {fusedOn && <path class="mt-fu-flow" d={`M${F.conduit.x1} ${F.conduit.y1}L${F.conduit.x2} ${F.conduit.y2}`} />}
+          </g>
+        )}
 
         {dim}
         {lit}
@@ -246,11 +270,11 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
         {/* columns of a world age the world has not reached */}
         {L.grades.filter((g) => AGE_OF_GRADE[g.grade] > b.worldAge).map((g) => (
           bands
-            ? <rect key={g.grade} class="mt-tr-aged" x={g.a} y={0} width={g.b - g.a} height={L.h} />
+            ? <rect key={g.grade} class="mt-tr-aged" x={Math.max(g.a, TAB)} y={0} width={g.b - Math.max(g.a, TAB)} height={L.h} />
             : <rect key={g.grade} class="mt-tr-aged" x={L.across.a} y={g.a} width={L.w - L.across.a} height={g.b - g.a} />
         ))}
 
-        {/* wide screens: the grade numerals and the ages down the left edge */}
+        {/* the wall chart: the grade numerals and the ages down the left edge */}
         {!bands && AGE_GROUPS.map((grp) => {
           const a = L.grades[grp.from].a, z = L.grades[grp.to].b;
           const locked = grp.age > b.worldAge;
@@ -268,16 +292,19 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
         {L.lanes.map((lg) => {
           const lane = TREE.lane[lg.id];
           const grade = coreCount(b, lg.id);
-          const note = grade
-            ? `Core ${numeral(grade - 1)} · ${pts(spentLanes[lg.id])}`
-            : `Install: ${pts(cost(b, lane.core[0].id))}`;
+          const title = lane.title.toUpperCase();
           return (
             <g key={lg.id} class={'mt-lh' + (grade ? ' is-on' : '')} style={{ '--c': lane.colour }}>
-              <g class="mt-lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
-                <LaneGlyph id={lg.id} size={bands ? 17 : 19} />
-              </g>
-              <text class="mt-lh-title" x={lg.title.x} y={lg.title.y}>{lane.title.toUpperCase()}</text>
-              <text class="mt-lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
+              {lg.title.rotate ? (
+                <text class="mt-lh-tabtitle" transform={`translate(${lg.title.x + 3.6} ${lg.title.y}) rotate(-90)`}
+                  textLength={textWidth(title, 10.5) * 1.2 > lg.h - 20 ? lg.h - 20 : undefined} lengthAdjust="spacingAndGlyphs">{title}</text>
+              ) : (
+                <>
+                  <g class="mt-lh-glyph" transform={`translate(${lg.title.x - 24} ${lg.title.y - 15})`}><LaneGlyph id={lg.id} size={19} /></g>
+                  <text class="mt-lh-title" x={lg.title.x} y={lg.title.y}>{title}</text>
+                  {lg.note && <text class="mt-lh-note" x={lg.note.x} y={lg.note.y}>{grade ? `Core ${numeral(grade - 1)} · ${pts(spentLanes[lg.id])}` : `Install: ${pts(cost(b, lane.core[0].id))}`}</text>}
+                </>
+              )}
               {lg.paths.map((pl) => {
                 const p = lane.paths.find((q) => q.id === pl.id)!;
                 const has = p.tiers.some((t) => own(t.id));
@@ -291,12 +318,24 @@ export function TreeView({ build: b, statuses: st, layout: L, selected: sel, rou
           );
         })}
 
+        {F && (
+          <g class={'mt-fu-text' + (fusedOn ? ' is-on' : '')}>
+            <g class="mt-fu-glyph" transform={`translate(${F.x + 2} ${F.y + F.h / 2 - 14})`} style={{ color: ca }}><LaneGlyph id={F.first} size={11} /></g>
+            <g class="mt-fu-glyph" transform={`translate(${F.x + 2} ${F.y + F.h / 2 + 3})`} style={{ color: cb }}><LaneGlyph id={F.second} size={11} /></g>
+            {F.name && pairLines.map((t, i) => (
+              <text key={i} class="mt-fu-name" x={F.name!.x} y={F.name!.y + i * 11}
+                textLength={textWidth(t, 10.5) > F.name!.max ? F.name!.max : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
+            ))}
+          </g>
+        )}
+
         {TREE.list.map((n) => {
           const s = st.get(n.id);
           const g = L.nodes[n.id];
-          if (!s || !g) return null; // a synergy the data puts between lanes that are not neighbours has no place
+          if (!s || !g) return null; // not part of this drawing (another lane, another pair)
           return (
-            <NodeView key={n.id} n={n} g={g} st={s} mode={mode} hit={L.hit} sel={sel === n.id} b={b} onTap={(id) => { setHovered(null); onTap(id); }} onHover={hover}
+            <NodeView key={n.id} n={n} g={g} st={s} mode={mode} hit={L.hit} sel={sel === n.id} b={b} swap={n.kind === 'synergy' && !!F && F.first === n.laneB}
+              onTap={(id) => { setHovered(null); onTap(id); }} onHover={hover}
               onRoute={route.has(n.id) && sel !== n.id} isFresh={fr.has(n.id)} isNext={next === n.id && sel !== n.id} price={s.state === 'buy' ? cost(b, n.id) : 0} />
           );
         })}

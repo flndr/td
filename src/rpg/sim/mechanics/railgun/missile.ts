@@ -61,7 +61,7 @@ export const seek = defineMechanic({
       shot.retargets = Math.max(shot.retargets, count(ctx.stat('missile.redirects')));
       shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
       shot.look = shot.look || 'railgun+missile.seek';
-      bases(ctx.tower).set(shot.index, shot.damage);
+      bases(ctx.tower).set(shot.index, { base: shot.damage, spare: Math.min(LIMITS.retargets, count(ctx.stat('missile.redirects'))) - shot.carry });
     },
     hit(ctx, hit) {
       const s = hit.shot;
@@ -75,8 +75,8 @@ export const seek = defineMechanic({
   },
 });
 
-/** The damage each seeking slug started with, by Shot.index (Kill Chain gives it back). */
-const bases = perTower(() => new Map<number, number>());
+/** Each seeking slug's start damage and the turns it has beyond its pierces, by Shot.index (Kill Chain). */
+const bases = perTower(() => new Map<number, { base: number; spare: number }>());
 
 /** Target Picking: "Turns go to the enemy with the most health in reach, and the slug deals +{missile.redirectBonus}
  *  damage after it has turned." The pick is Seeking Slug's (Shot.pick 'strong'); the bonus is the Missile mastery's
@@ -89,8 +89,9 @@ export const picking = defineMechanic({ id: 'railgun+missile.picking', hooks: {}
 export const hunt = defineMechanic({ id: 'railgun+missile.hunt', hooks: {} });
 
 /** Kill Chain: "When the slug kills, it hits {railgun+missile.killPierce} more enemy and gets back the damage it lost
- *  on the way." On a kill by a seeking slug: pierce + killPierce, and its damage at the next enemy back to what it
- *  started with (the core still applies the loss of the turn or pierce after this hit, so it is divided out). */
+ *  on the way." On a kill by a seeking slug: pierce + killPierce (turns too, while it has turns beyond its pierces:
+ *  it turns after each pierce), and its damage at the next enemy back to what it started with (the core still
+ *  applies the loss of the turn or pierce after this hit, so it is divided out). */
 export const killChain = defineMechanic({
   id: 'railgun+missile.killChain',
   order: 21,
@@ -98,11 +99,15 @@ export const killChain = defineMechanic({
     hit(ctx, hit) {
       const s = hit.shot;
       if (!hit.killed || !s || s.delivery !== 'projectile' || ctx.flagged(s, RETURN)) return;
-      const base = bases(ctx.tower).get(s.index);
-      if (base === undefined) return;
-      s.pierce += count(ctx.stat('railgun+missile.killPierce'));
+      const rec = bases(ctx.tower).get(s.index);
+      if (!rec) return;
+      const more = count(ctx.stat('railgun+missile.killPierce'));
+      s.pierce += more;
+      // the added enemies are reached the seeking way while the slug has turns to spare (it turns after each pierce)
+      const turns = Math.min(more, rec.spare);
+      if (turns > 0) { s.carry += turns; rec.spare -= turns; }
       const next = s.carry > 0 ? s.carryShare : Math.max(0, 1 - s.pierceLoss) * (1 + s.pierceGain);
-      if (next > 0) s.damage = Math.max(s.damage, base / next);
+      if (next > 0) s.damage = Math.max(s.damage, rec.base / next);
     },
   },
 });

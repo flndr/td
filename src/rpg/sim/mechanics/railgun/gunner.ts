@@ -64,6 +64,8 @@ export const burst = defineMechanic({
 });
 
 /** Same Track: per enemy and tower, the burst it was last hit by and how many of its slugs went through it. */
+/** Kept 1 s: a burst's slugs land well within it (implementation, not a design number). The value packs the burst's
+ *  serial and the slugs counted: serial x PER + count (PER: an encoding base, larger than any burst). */
 const TRACK = defineTag({ id: 'railgun+gunner.track', perTower: true, keep: 1 });
 const PER = 64;
 

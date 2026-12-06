@@ -97,7 +97,7 @@ export const PACE = [[1, 1], [8, 10], [25, 20], [45, 30], [70, 40]] as const;
 
 /** Experience one average tower earns in wave w (geometric between knots, then +4% a wave), fitted with
  *  RULES.xpToNext to PACE. A tower placed late earns by the same wave curve, so it catches up quickly. */
-export const TOWER_XP = [[1, 95], [8, 112], [25, 125], [45, 205], [70, 215]] as const;
+export const TOWER_XP = [[1, 125], [8, 130], [25, 105], [45, 290], [70, 380]] as const;
 export function towerXp(w: number): number {
   const last = TOWER_XP[TOWER_XP.length - 1];
   return w > last[0] ? last[1] * Math.pow(1.04, w - last[0]) : knot(TOWER_XP, Math.max(1, w), true);

@@ -288,6 +288,6 @@ export const UNITS = {
   shield: { name: 'Tower Shield', build: towerShield, frames: 4, stride: 0.4, size: 0.3 },
   splitter: { name: 'Ox Cart', build: oxCart, frames: 4, stride: 0.5, size: 0.46 },
   healer: { name: 'Priest', build: priest, frames: 4, stride: 0.4, size: 0.27 },
-  champion: { name: 'War Chariot', build: chariot, frames: 4, stride: 0.8, size: 0.55, quality: 1, ss: 3 },
+  champion: { name: 'War Chariot', build: chariot, frames: 4, stride: 0.8, size: 0.55, quality: 0, ss: 3 },
 };
-export const BOSS = { name: 'War Elephant', build: elephant, frames: 4, stride: 1.0, size: 1.0 };
+export const BOSS = { name: 'War Elephant', build: elephant, frames: 4, stride: 1.0, size: 1.0, quality: 0 };

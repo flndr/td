@@ -22,7 +22,7 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
   const ev = (f, a) => page.evaluate(f, a);
   const tapS = async (sel, w = 350) => { const c = await L.center(page, sel); await L.tap(cdp, c.x, c.y); await page.waitForTimeout(w); };
   const xy = async (c, r) => { const b = await page.locator('#board-canvas').boundingBox(); const top = await ev(() => window.__td.renderer.top || 0); const T = b.width / 10; return { x: b.x + (c + .5) * T, y: b.y + top + (r + .5) * T }; };
-  const rs = () => ev(() => { const R = window.__td.renderer; return { loading: R.loading, standins: R.standins, shown: R.shownAge, note: window.__td.S.artLoading.value }; });
+  const rs = () => ev(() => { const R = window.__td.renderer; return { loading: R.loading, standins: R.standins, shown: R.shownAge, world: window.__td.game.worldAge, note: window.__td.S.artLoading.value }; });
   const sec = () => ((Date.now() - t0) / 1000).toFixed(1) + 's';
 
   await page.goto(URL, { waitUntil: 'commit' });
@@ -43,8 +43,8 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
 
   // a cold advance: five upgrades and Advance in one go (no warm-up), then a warmed one
   await ev(() => { const g = window.__td.game; g.gold = 1e7; g.lives = 1e6; g.maxLives = 1e6; });
-  const build = async (fam, c, r) => { await tapS(`.ag-tile-b[aria-label*="${fam}"]`, 150); const p = await xy(c, r); await L.tap(cdp, p.x, p.y); await page.waitForTimeout(200); if (await page.locator('.ag-tray-cancel').count()) await tapS('.ag-tray-cancel', 150); };
-  await build('Bombard', 2, 3); await build('Snare', 5, 3);
+  await ev(() => { const g = window.__td.game; g.build('bombard', 2, 3); g.build('snare', 5, 3); });
+  await page.waitForTimeout(500);
   const cold = await ev(() => { const g = window.__td.game; const t = g.towerAt(2, 3); g.upgrade(t, 0, 5); return g.advance(t, 0); });
   const coldT = Date.now();
   await page.waitForTimeout(60); await shot('03-advance-cold-0ms');
@@ -65,12 +65,13 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
 
   // world age: the boss wave at speed 3, every enemy at 1 hp
   await ev(() => { const g = window.__td.game; g.wave = 29; window.__td.S.speed.value = 3; });
-  await tapS(await page.locator('.btn.start').count() ? '.btn.start' : '.btn.send', 300);
+  while (await page.locator('.perk-card, .ag-banner, .ag-sheet').count()) { if (await page.locator('.perk-card').count()) await tapS('.perk-card >> nth=0', 300); else if (await page.locator('.ag-later').count()) await tapS('.ag-later', 300); else await tapS('.ag-banner .ag-sq, .ag-banner-go', 300); }
+  await ev(() => { const g = window.__td.game; if (!g.started) g.start(); else g.callWave(); });
   let bannerAt = 0;
   for (let i = 0; i < 600; i++) {
     await ev(() => { for (const e of window.__td.game.enemies) if (e.alive) { e.hp = Math.min(e.hp, 1); e.shield = 0; } });
-    while (await page.locator('.perk-card').count()) await tapS('.perk-card >> nth=0', 300);
     if (await page.locator('.ag-banner.world').count()) { bannerAt = Date.now(); break; }
+    while (await page.locator('.perk-card').count()) await tapS('.perk-card >> nth=0', 300);
     await page.waitForTimeout(150);
   }
   console.log('world banner at', sec(), JSON.stringify(await rs()));

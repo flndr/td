@@ -5,18 +5,20 @@ import { towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, selected, sheet, toast, unlocked, type FamilyDetails,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
 
 function Tray() {
   const a = armed.value;
   const lf = lockedFocus.value;
+  const run = screen.value === 'run';
   const tiles: TrayTileProps[] = towerOrder.map((t: TowerId) => {
     const state: TileState = !unlocked.value[t] ? 'locked' : a === t ? 'armed' : fresh.value[t] ? 'new' : afford.value[t] ? 'available' : 'poor';
     return {
       family: familyOf(t), state, price: costs.value[t],
-      icon: <CanvasIcon kind="tower" type={t} size={26} />,
+      // Not on the title: tray icons would fetch every family's atlas ahead of the first board.
+      icon: run ? <CanvasIcon kind="tower" type={t} size={26} /> : null,
       onPointerDown: (e: PointerEvent) => act().trayDown(t, e),
       onClick: () => { /* keyboard activation only: taps go through pointerdown */ },
     };

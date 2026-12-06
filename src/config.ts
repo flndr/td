@@ -90,7 +90,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 46, rate: 1.2, range: 2.3, chain: 4 },
+    base: { dmg: 70, rate: 1.2, range: 2.3, chain: 4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -100,7 +100,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   marksman: {
     name: 'Marksman', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 30, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 22, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],

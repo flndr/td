@@ -52,7 +52,7 @@ const TOAST_MS = 4000;
 const GAP_MS = 1000; // without GameApi.inGap: the board must be empty this long to count as a gap
 // PLAY tapped while the first board is still on its way: wait at most this long for it, then start with
 // the stand-in board (a connection that slow would otherwise keep the player on the title forever).
-const START_WAIT_MS = 8000;
+const START_WAIT_MS = 12000;
 
 const sum3 = (p: readonly number[]): number => p[0] + p[1] + p[2];
 const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].paths[p].tiers.length;
@@ -1280,8 +1280,8 @@ export function startApp(impl: Impl): void {
     const keys = (): (string | number)[] => [
       S.screen.value, S.selected.value?.id ?? 0, S.sheet.value?.key ?? 0, S.banner.value?.key ?? 0, S.ref.value?.key ?? 0,
       S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value ? `${S.champ.value.rallyId}.${S.champ.value.targetId}` : 0,
-      S.toast.value?.key ?? 0, S.armed.value ?? 0,
-    ];
+      S.toast.value?.key ?? 0,
+    ]; // arming the tray opens nothing under the finger (the cancel button sits in the info line): not guarded
     let last = keys();
     effect(() => {
       const k = keys();

@@ -22,10 +22,12 @@ if (import.meta.main) {
   const i = args.indexOf('--seeds');
   const seeds = i >= 0 ? Number(args[i + 1]) : 8;
   const meta = args.includes('--decent') ? DECENT : {};
+  const keep = BOT_OPTS.rebuild;
   for (const rebuild of [false, true]) {
     BOT_OPTS.rebuild = rebuild;
     const res: RunResult[] = [];
     for (let s = 1; s <= seeds; s++) res.push(runOne(mixedBot(true), s * 1000 + 7, 260, meta));
     console.log(row(`refund ${SELL_REFUND} ${rebuild ? 'sell-and-rebuild' : 'never sells'}`, res));
   }
+  BOT_OPTS.rebuild = keep;
 }

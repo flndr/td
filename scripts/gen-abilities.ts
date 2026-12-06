@@ -74,12 +74,15 @@ export function generate(): string {
     });
   }
   if (tierIds.length !== 111) errors.push(`${tierIds.length} tiers, expected 111`);
-  // {{expr}} in line and rule texts: filled from the tier's numbers (t_key-free: own keys bare, path tiers tN_key)
+  // {{expr}} in line, rule and tradeoff texts: filled from the tier's numbers (t_key-free: own keys bare, path tiers tN_key)
   for (const f of fams) for (const p of f.paths) for (const t of p.tiers) {
     const vars: Record<string, number> = {};
     for (const o of p.tiers) for (const [k, v] of Object.entries(o.numbers)) if (typeof v === 'number') vars[`t${o.tier}_${k}`] = v;
     for (const [k, v] of Object.entries(t.numbers)) if (typeof v === 'number') vars[k] = v;
-    try { t.line = fillText(t.line, vars, t.id + ' line'); t.rule = fillText(t.rule, vars, t.id + ' rule'); } catch (e) { errors.push(String((e as Error).message)); }
+    try {
+      t.line = fillText(t.line, vars, t.id + ' line'); t.rule = fillText(t.rule, vars, t.id + ' rule');
+      if (t.tradeoff) t.tradeoff = fillText(t.tradeoff, vars, t.id + ' tradeoff');
+    } catch (e) { errors.push(String((e as Error).message)); }
     if (t.line.length > 80) errors.push(`${t.id}: card line longer than 80 characters`);
   }
   if (errors.length) throw new Error('abilities.json failed checks:\n' + errors.join('\n'));

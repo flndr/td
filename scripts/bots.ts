@@ -130,8 +130,10 @@ function sellForTile(g: GameApi, type: TowerId, free: { c: number; r: number } |
   return place(g, type, c, r);
 }
 
-/** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. */
-export const BOT_OPTS = { rebuild: true };
+/** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. Off by default: measured
+ *  in the second balance pass, selling a front tower for a new Storm, Plague or Snare costs the mixed bot about 16
+ *  waves (8 seeds, decent meta: mean 117.6 never selling against 101.3), at a 70% or a 90% refund alike. */
+export const BOT_OPTS = { rebuild: false };
 
 function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;

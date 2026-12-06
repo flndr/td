@@ -48,7 +48,7 @@ export function barn() {
   p.add(gableRoof(L, D, H + 0.035, H + 0.2, roofM, 0.05));
   for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { // translucent roof lights on both slopes
     const rl = K.box(0.16, 0.012, 0.16, light, 0.003, -0.5 + i * 0.5, 0, 0);
-    const q = K.group(rl); q.position.set(0, H + 0.035 + 0.09 + 0.017, s * 0.15); q.rotation.x = s * Math.atan2(0.2, D / 2 + 0.05); p.add(q);
+    const q = K.group(rl); q.position.set(0, H + 0.2 - (0.165 / (D / 2)) * 0.15 + 0.004, s * 0.15); q.rotation.x = s * Math.atan2(0.2, D / 2 + 0.05); p.add(q);
   }
   // front: big sliding door and a pedestrian door
   p.add(K.box(0.5, 0.36, 0.014, door, 0.005, -0.25, 0.035, D / 2 + 0.002));
@@ -154,7 +154,7 @@ export function house() {
   p.add(gableRoof(L, D, H + 0.04, H + 0.25, slate, 0.05, 0.03));
   // solar panels on the south slope (a 3 x 2 block)
   const ang = Math.atan2(0.21 * ((D / 2 + 0.05) / (D / 2)), D / 2 + 0.05);
-  const sp = K.group(); sp.position.set(-0.05, H + 0.04 + 0.12 + 0.02, D / 4 + 0.015); sp.rotation.x = ang; p.add(sp);
+  const sp = K.group(); sp.position.set(-0.05, H + 0.25 - (0.21 / (D / 2)) * (D / 4 + 0.015) + 0.006, D / 4 + 0.015); sp.rotation.x = ang; p.add(sp);
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) sp.add(K.box(0.15, 0.012, 0.11, solar, 0.003, -0.16 + i * 0.16, 0, -0.06 + j * 0.12));
   p.add(K.box(0.07, 0.2, 0.07, brickM, 0.008, 0.26, H + 0.14, -0.1)); // chimney
   p.add(K.box(0.085, 0.02, 0.085, base, 0.004, 0.26, H + 0.34, -0.1));

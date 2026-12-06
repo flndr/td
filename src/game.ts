@@ -18,7 +18,7 @@ import type {
 } from './types';
 import type { PlayOptions, SoundName } from './audio';
 import {
-  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
@@ -72,7 +72,6 @@ const POISON_LINGER = 2;
 const QUEUE_CAP = 120;       // death effects (explosions, splits, contagion, family onDeath) processed per step
 const BIG_R = 0.2;           // enemies at least this large count as "large" (gold texts, kill_big)
 const TINY_R = 0.1;          // no damage numbers on enemies smaller than this
-const HIT_CAP = 48;          // enemy hits per shot (FINAL.md limits)
 const MAX_SHELLS = 400;      // live shells (ctx.lob returns null past it)
 const FREE_SHOTS = 20;       // free shots per step over the board (Volley Call, Grand Volley)
 const STRIKES_PER_SEC = 6;   // Skystrike budget over the board

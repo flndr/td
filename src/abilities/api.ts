@@ -72,6 +72,9 @@ export const AB_SLOTS = 24;
  *  this many of the source tower's own hit (ownHit) per hit, bosses included (lead's ruling): a tower's worth
  *  never becomes independent of what was invested in it. Use ctx.pctHurt, which applies it. */
 export const PCT_HIT_MUL = 3;
+/** Enemy hits per shot through ability hooks (ctx.canHit); the core's own blast, pulse, pool tick and beam
+ *  hits (F_AREA) and damage over time (F_DOT) are exempt (lead's ruling). */
+export const HIT_CAP = 48;
 /** Most extra targets per shot (s.multi is clamped to this after the stats hooks). */
 export const MAX_MULTI = 8;
 

@@ -44,6 +44,9 @@ const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to
 const SHEET_GUARD_MS = 350;
 const TOAST_MS = 4000;
 const GAP_MS = 1000; // without GameApi.inGap: the board must be empty this long to count as a gap
+// PLAY tapped while the first board is still on its way: wait at most this long for it, then start with
+// the stand-in board (a connection that slow would otherwise keep the player on the title forever).
+const START_WAIT_MS = 8000;
 
 const sum3 = (p: readonly number[]): number => p[0] + p[1] + p[2];
 const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].paths[p].tiers.length;
@@ -110,6 +113,8 @@ export function startApp(impl: Impl): void {
   let loadingSince = -1;
   let maxWorld: AgeIx = 0;
   let bestAgeAtStart = data.bestAge;
+  let startAskAt = -1;       // PLAY tapped while the first board was loading (ms), -1 = not waiting
+  const warmed = new Set<string>(); // tower forms whose art was requested ahead of an Advance
   game = makeGame();
 
   function persist(): void {
@@ -144,6 +149,7 @@ export function startApp(impl: Impl): void {
     emptySince = -1;
     maxWorld = game.worldAge;
     bestAgeAtStart = data.bestAge;
+    warmed.clear();
     game.takeEvents();
     batch(() => {
       S.armed.value = null;
@@ -453,6 +459,7 @@ export function startApp(impl: Impl): void {
       if (key !== costKey) { costKey = key; S.costs.value = costs; S.afford.value = aff; S.unlocked.value = unl; }
 
       snapSelected();
+      warmForms();
 
       const ts = S.toast.value;
       if (ts) {
@@ -464,6 +471,19 @@ export function startApp(impl: Impl): void {
     });
     pump();
     checkOver();
+  }
+
+  // A tower one upgrade from its age step: fetch its next form's art now, so the Advance morphs into the
+  // real sprite instead of the nearest stand-in. towerIcon() is the only request the renderer offers the
+  // shell; it loads the form's atlas at icon priority (the icon itself is never shown).
+  function warmForms(): void {
+    for (const t of game.towers) {
+      if (t.age >= 5 || t.ageUps < UPGRADES_PER_AGE - 1) continue;
+      const k = t.type + (t.age + 1);
+      if (warmed.has(k)) continue;
+      warmed.add(k);
+      try { renderer.towerIcon(t.type, 16, t.age + 1); } catch { /* icons are optional */ }
+    }
   }
 
   function computeShares(): ShareRow[] {
@@ -854,7 +874,13 @@ export function startApp(impl: Impl): void {
   };
 
   S.setController({
-    play() { uiTap(); newRun(); },
+    play() {
+      uiTap();
+      if (startAskAt >= 0) return;
+      // The first board still on its way: stay on the title (PLAY says LOADING) until it is drawn for real.
+      if ((renderer.loading ?? 0) > 0 && S.screen.value !== 'run') { startAskAt = performance.now(); S.starting.value = true; return; }
+      newRun();
+    },
     openLab(from) { uiTap(); S.labFrom.value = from; S.screen.value = 'lab'; },
     closeLab() {
       uiTap();
@@ -1246,6 +1272,11 @@ export function startApp(impl: Impl): void {
       if (!loading) S.iconEpoch.value++;
     }
     if ((loading || now < iconUntil) && now - lastIconBump > 1500) { lastIconBump = now; S.iconEpoch.value++; }
+    if (S.screen.value !== 'run') {
+      const ta = loading ? 'loading' : 'ready';
+      if (S.titleArt.value !== ta) S.titleArt.value = ta;
+      if (startAskAt >= 0 && (!loading || now - startAskAt > START_WAIT_MS)) { startAskAt = -1; S.starting.value = false; newRun(); }
+    } else if (startAskAt >= 0) { startAskAt = -1; S.starting.value = false; }
     if (now - lastSync >= 100 || (game.over && !S.over.value)) {
       lastSync = now;
       sync();

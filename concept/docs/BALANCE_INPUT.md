@@ -108,3 +108,10 @@ Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are ex
 - Still open in the core according to the family agent: `killGoldMul` in `src/abilities/statuses.ts` caps at x4 without subtracting `e.shakePaid` (the first-pass report says it was done; to be checked).
 - The 48-hit cap is not exported from `api.ts`.
 
+## Snare agent's notes for the balance pass (added after the restart)
+
+- Fixed a real fault in the family module: since the `F_AREA` ruling the core's pulse for a tier-less Snare hits everything in its field, but the family's own `fire` still stopped at 48, so in big crowds taking any tier made the pulse weaker. Its pulse hits now carry `F_AREA`; Shatter bursts and Spreading Chill stay capped at 48.
+- Where a Snare should stand (lane length inside the field per buildable tile): base range 1.8: best (2,7), (2,6), (7,3), (7,4), (2,1), (7,9), inside the U-turns, about 4.8 tiles of lane (median tile 2.8). Wide Field 3.06: best (6,10), (5,3), (5,4), (4,6), (4,7), (6,3), between two parallel runs, about 12 tiles (median 7). Rapid Pulse 1.08: best (2,7), (2,1), (2,6), (7,9), (5,12), (7,3), 1.6 to 1.7 tiles (median 0.8).
+- Rules for the bots: inside a bend, upstream of or among the damage towers; Brittle builds next to damage towers (Cool Heads reaches 1.5 tiles, Shared Chill 2.5); a Long Throw Snare can stand inside the gun cluster and aim at the Thickest point; measure a Snare by the extra time enemies spend in other towers' ranges or the drop in leaks, not by damage share.
+- The core hard-codes Shatter's x2 while the tier has `damage_mul` in the data. Many Snare card templates still have the number typed in.
+

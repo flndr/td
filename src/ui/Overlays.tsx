@@ -198,7 +198,9 @@ export function Lab() {
           );
         })}
       </div>
-      <button class="btn big primary lab-play" onClick={() => act().play()}><PlayIcon size={18} />PLAY</button>
+      <button class={'btn big primary lab-play' + (starting.value ? ' wait' : '')} aria-busy={starting.value} onClick={() => act().play()}>
+        {starting.value ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />PLAY</>}
+      </button>
     </div>
   );
 }

@@ -350,7 +350,7 @@ describe('storm: Static path', () => {
   test('static.2 arcs: other towers\' hits on Charged enemies arc a share to a neighbour, credited to the Storm; own hits and arcs never arc', () => {
     const h = harness();
     const s = h.tower('storm', { at: AT, paths: [0, 0, 2] });
-    const gun = h.tower('shooter', { at: [6, 3] });
+    const gun = h.tower('shooter', { at: GUN_FAR });
     const a = h.enemy('mite', { d: dRow1(4.5), hp: 1e6, armor: 0 });
     const n = h.enemy('mite', { d: dRow1(5.0), hp: 1e6, armor: 0 });
     h.hit(s, a, 1); // charges a
@@ -407,7 +407,7 @@ describe('storm: Static path', () => {
   test('static.2 arcs are rate-limited per second per Storm', () => {
     const h = harness();
     const s = h.tower('storm', { at: AT, paths: [0, 0, 2] });
-    const gun = h.tower('shooter', { at: [6, 3] });
+    const gun = h.tower('shooter', { at: GUN_FAR });
     const es = crowd(h, 10);
     for (const e of es) St.charge(e, 100, s, h.ctx);
     let arcs = 0;
@@ -435,7 +435,7 @@ describe('storm: Static path', () => {
   test('static.3 Overload: each tick every enemy in range (up to the cap) takes a share, each arc jumping on', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [0, 0, 3] });
-    const es = crowd(h, 60);
+    const es = crowd(h, 150);
     const p = probe(h);
     const hits = overload(t, h.ctx);
     const inRange = es.filter((e) => (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= t.s.range ** 2).length;
@@ -454,7 +454,7 @@ describe('storm: Static path', () => {
     expect(ticks).toBeLessThanOrEqual(Math.ceil(1 / N.ovTick + 1e-6));
     // without the tier: no ring
     const h2 = harness();
-    const t2 = h2.tower('storm', { at: AT, paths: [0, 0, 2] });
+    h2.tower('storm', { at: AT, paths: [0, 0, 2] });
     crowd(h2, 60);
     h2.step(1);
     expect(h2.fx.count('ability_storm.static.3')).toBe(0);
@@ -478,30 +478,32 @@ describe('storm: builds and limits', () => {
       for (let i = 0; i < 5; i++) {
         p.reset();
         expect(h.fire(t)).toBe(true);
-        expect(p.hurts).toBeLessThanOrEqual(48);
-        expect(p.queries).toBeLessThanOrEqual(48);
-        expect(p.segs).toBeLessThanOrEqual(64);
+        expect(p.hurts).toBeLessThanOrEqual(HIT_CAP);
+        expect(p.queries).toBeLessThanOrEqual(HIT_CAP);
+        expect(p.segs).toBeLessThanOrEqual(MAX_SEGS);
       }
       p.reset();
-      h.step(6); // timers: Thunderhead, Overload
-      expect(p.hurts).toBeLessThanOrEqual(48 * 30);
+      const T = 6;
+      h.step(T); // timers: Thunderhead, Overload; each strike or tick is one shot of at most HIT_CAP hits
+      const shots = (paths[1] >= 3 ? Math.ceil(T / N.headEvery) + 1 : 0) + (paths[2] >= 3 ? Math.ceil(T / N.ovTick) + 1 : 0);
+      expect(p.hurts).toBeLessThanOrEqual(HIT_CAP * shots);
     }
   });
 
-  test('worst mix 1-1-1 (Fork + Thunderclap + Arc Welder, chain track maxed, all Charged): <= min(48, 1 + 2 x chain)', () => {
+  test('worst mix 1-1-1 (Fork + Thunderclap + Arc Welder, chain track maxed, all Charged): <= min(hit cap, 1 + split x chain)', () => {
     const { h, t, es, p } = worst([1, 1, 1]);
-    expect(t.s.rate).toBeCloseTo(t.def.base.rate * num('storm.thunder.1', 'rate_mul') * num('storm.static.1', 'rate_mul')); // both multiply
-    const cap = Math.min(48, 1 + 2 * t.s.chain);
+    expect(t.s.rate).toBeCloseTo(t.def.base.rate * N.clapRate * N.weldRate); // both multiply
+    const cap = Math.min(HIT_CAP, 1 + N.split * t.s.chain);
     expect(shotCap(t)).toBe(cap);
     for (let i = 0; i < 20; i++) {
       p.reset();
       h.fire(t);
       expect(p.hurts).toBeLessThanOrEqual(cap);
       expect(p.queries).toBeLessThanOrEqual(cap);
-      expect(p.segs).toBeLessThanOrEqual(64);
-      expect(p.maxPts).toBeLessThanOrEqual(16);
+      expect(p.segs).toBeLessThanOrEqual(MAX_SEGS);
+      expect(p.maxPts).toBeLessThanOrEqual(BOLT_PTS);
     }
-    expect(hitCount(es)).toBeGreaterThan(1 + t.s.chain);
+    if (N.split > 1) expect(hitCount(es)).toBeGreaterThan(1 + t.s.chain);
   });
 
   test('mix 2-1-0 (Leaping Arc + Thunderclap: giant trees) and 0-2-1 (Rebound + Arc Welder: a Charged boss)', () => {
@@ -509,7 +511,7 @@ describe('storm: builds and limits', () => {
       const { h, t, p } = worst([2, 1, 0]);
       p.reset();
       h.fire(t);
-      expect(p.hurts).toBe(Math.min(48, 1 + 2 * t.s.chain));
+      expect(p.hurts).toBe(Math.min(HIT_CAP, 1 + N.split * t.s.chain));
       // kills spark through the death queue, still bounded
       const h2 = harness();
       const t2 = h2.tower('storm', { at: AT, paths: [2, 1, 0] });
@@ -518,7 +520,7 @@ describe('storm: builds and limits', () => {
       h2.fire(t2);
       p2.reset();
       h2.flushDeaths();
-      expect(p2.hurts).toBeLessThanOrEqual(num('storm.fork.2', 'max_sparks') * num('storm.fork.2', 'spark_jumps'));
+      expect(p2.hurts).toBeLessThanOrEqual(N.maxSparks * N.sparkJumps);
     }
     {
       const h = harness();
@@ -526,7 +528,7 @@ describe('storm: builds and limits', () => {
       const boss = h.enemy('boss', { d: dRow1(4.5), hp: 1e9, armor: 4 });
       const p = probe(h);
       h.fire(t);
-      expect(p.hurts).toBe(1 + t.s.chain);
+      expect(p.hurts).toBe(Math.min(HIT_CAP, 1 + t.s.chain));
       expect(boss.hp).toBeLessThan(boss.maxHp);
     }
   });
@@ -570,17 +572,18 @@ describe('storm: builds and limits', () => {
 });
 
 describe('storm: bolts', () => {
-  test('a long chain is drawn whole in polylines of <= 16 points; every struck enemy is a bolt point', () => {
+  test('a long chain is drawn whole in short polylines; every struck enemy is a bolt point', () => {
     const h = harness();
-    const t = h.tower('storm', { at: AT, lv: [0, 0, 12], paths: [0, 1, 0], mode: 'last' }); // chain 4 + 12 + 4 = 20
+    const t = h.tower('storm', { at: AT, lv: [0, 0, 12], paths: [0, 1, 0], mode: 'last' }); // chain track + Thunderclap
+    expect(1 + t.s.chain).toBeGreaterThan(BOLT_PTS); // long enough to need more than one polyline
     const es: SimEnemy[] = [];
-    for (let i = 0; i < 30; i++) es.push(h.enemy('mite', { d: 5 + i * 0.25, hp: 1e9, armor: 0 }));
+    for (let i = 0; i < t.s.chain + 11; i++) es.push(h.enemy('mite', { d: 5 + i * 0.25, hp: 1e9, armor: 0 }));
     const p = probe(h);
     h.fire(t);
     const n = hitCount(es);
-    expect(n).toBe(1 + t.s.chain);
-    expect(p.segs).toBe(n); // tower -> first, then one segment per jump
-    expect(p.maxPts).toBeLessThanOrEqual(16);
+    expect(n).toBe(Math.min(HIT_CAP, 1 + t.s.chain));
+    expect(p.segs).toBe(Math.min(MAX_SEGS, n)); // tower -> first, then one segment per jump
+    expect(p.maxPts).toBeLessThanOrEqual(BOLT_PTS);
   });
 });
 

@@ -13,3 +13,7 @@ Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass")
 - ONE FALSE CARD: Firestorm's player line says "At full spin it fires at triple speed"; full spin is now x(1 + `windup_max`) = x2.6. The line must read its speed from the data (for example `{{1+windup_max}}x as fast`). The Shooter test for it is marked `test.failing` so the suite stays green while the line is wrong: once the line is fixed in `abilities.json`, that test turns red and must be changed back to a plain test (tell the Shooter agent or do it as part of the data fix if it is a one-word change in the test).
 - Hailstorm's full path at x9.2 (target 5 to 8): on a single target it multiplies Spray's rate x2, Wind-Up/Firestorm spin x2.6, Focus Fire's damage x2.6, plus Shred and burn. Suggested: Firestorm's `windup_max` 1.6 to 1.2 (full spin x2.2), which should bring the path to about 7.8; if not enough, `burn_share` 0.4 to 0.3.
 
+### Treasury
+- Siege Crew: the target takes the full shot; the other enemies in the blast split `per x blast_share` (0.6, from the data) with no crowd falloff; extra hits stop at the hit cap. The volley target buffer is sized from the data (12 shots fit). Volley tracers cycle through the core's 9 tracer slots.
+- No change was needed for the new peg (the module reads `ctx.hpPerGold` when a volley fires), the panel's payout split, or the cards: all Treasury cards are true.
+

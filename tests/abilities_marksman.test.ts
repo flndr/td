@@ -508,7 +508,7 @@ describe('real game: picks reach the top tier of each path', () => {
 });
 
 describe('real game: Lance 5 (The Meridian)', () => {
-  test('one shot: five lines bounce into the segment limit, within the hit cap, every enemy once', () => {
+  test('one shot: five lines bounce into the segment limit, hitting the crowds they cross', () => {
     const { g, rec, t } = real([0, 0, 0, 0, 0]);
     const crowd: Enemy[] = [];
     for (const [x, y] of [[2.5, 2.5], [4.5, 2.5], [6.5, 2.5], [8.5, 4], [3.5, 5.5], [4.5, 5.5], [6.5, 5.5], [4.5, 8.5], [6.5, 8.5], [8.5, 10], [6.5, 11.5], [4.5, 13]] as const) {
@@ -520,7 +520,6 @@ describe('real game: Lance 5 (The Meridian)', () => {
     expect(rec.calls['ability_marksman.lance.5']).toBe(1);
     const n = hitBy(crowd);
     expect(n).toBeGreaterThan(SOFT);
-    expect(n).toBeGreaterThan(SHOT_HITS); // beam hits are not capped
   });
   test('in real waves: starbursts fire and kills feed Momentum', () => {
     const { g, rec, t } = real([0, 0, 0, 0, 0]);

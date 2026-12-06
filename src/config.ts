@@ -198,7 +198,7 @@ export function hpScale(w: number): number {
  *  strong"): regular health x up to EARLY_HP.mul and bosses x up to EARLY_HP.boss, rising from x1 at wave 1 to the
  *  full factor at wave EARLY_HP.peak and falling back to x1 at wave EARLY_HP.until, so the first waves and the late
  *  game are unchanged. hpScale carries the regular factor; bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { mul: 4, boss: 1.5, peak: 30, until: 90 };
+export const EARLY_HP = { mul: 2.5, boss: 1.6, peak: 30, until: 90 };
 function fade(m: number, w: number): number {
   const { peak, until } = EARLY_HP;
   if (w <= 1 || w >= until) return 1;
@@ -224,6 +224,9 @@ export function mulberry32(a: number): () => number {
 }
 
 export const MAX_PER_WAVE = 650;
+/** Seconds over which a wave's enemies spawn: base + perWave x w, at most max. Shorter = denser crowds that fill
+ *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
+export const WAVE_DUR = { base: 5, perWave: 0.06, max: 9 };
 
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
 export function makeWave(w: number): WaveDef {
@@ -273,7 +276,7 @@ export function makeWave(w: number): WaveDef {
     hpMul = 1 / k;
     groups = groups.map((g) => ({ type: g.type, count: Math.max(1, Math.round(g.count * k)) }));
   }
-  const dur = Math.min(18, 10 + w * 0.12);
+  const dur = Math.min(WAVE_DUR.max, WAVE_DUR.base + w * WAVE_DUR.perWave);
   const spawns: WaveSpawn[] = [];
   for (const g of groups) {
     const burst = g.type === 'swarmling' ? 5 : g.type === 'mite' && g.count > 40 ? 2 : 1;

@@ -236,7 +236,7 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
     let saw = false;
     for (let i = 0; i < 300; i++) {
       await page.waitForTimeout(200);
-      if (!saw && await ev(() => window.__td.game.enemies.some((e) => e.alive && e.ageBoss))) { saw = true; await page.waitForTimeout(1200); await shot('25-boss-wave'); }
+      if (!saw && await ev(() => window.__td.game.enemies.some((e) => e.alive && e.ageBoss))) { saw = true; await page.waitForTimeout(1200); await shot('25-boss-wave'); console.log('   boss bar:', await has('.boss-bar') ? (await page.locator('.boss-bar').innerText()).replace(/\n/g, ' ') : 'MISSING'); if (!(await has('.boss-bar'))) throw new Error('no boss bar'); }
       if (saw) await ev(() => { for (const e of window.__td.game.enemies) if (e.alive) { e.hp = 0.001; e.shield = 0; } });
       if (await has('.ag-banner.world')) break;
       while (await has('.perk-card')) await tapS('.perk-card >> nth=0', 400);
@@ -252,8 +252,15 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
     await ev(() => { const g = window.__td.game; for (const t of [...g.towers]) g.sell(t); g.lives = 1; });
     await ev(() => { window.__td.S.speed.value = 3; });
     if (await has('.btn.send')) await tapS('.btn.send', 300);
-    for (let i = 0; i < 200 && !(await has('.ov-over')); i++) { await page.waitForTimeout(250); await clearModals(); }
+    let sawLoss = '';
+    await ev(() => { window.__td.game.lives = 40; });
+    for (let i = 0; i < 400 && !(await has('.ov-over')); i++) {
+      await page.waitForTimeout(150); await clearModals();
+      if (!sawLoss && await has('.gate-loss')) { sawLoss = (await page.locator('.gate-loss').innerText()) + ' | HUD ' + (await has('.life-loss') ? await page.locator('.life-loss').innerText() : '-'); await shot('27b-leak'); }
+    }
+    if (!sawLoss) throw new Error('lives lost were not shown');
     if (!(await has('.ov-over'))) throw new Error('no game over');
+    console.log('   leak shown:', sawLoss);
     await shot('28-game-over');
   });
   await step('shop: Heirloom and compounding upgrades', async () => {

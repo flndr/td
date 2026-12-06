@@ -135,6 +135,7 @@ export function startApp(impl: Impl): void {
   let startAskAt = -1;       // PLAY tapped while the first board was loading (ms), -1 = not waiting
   const warmed = new Set<string>(); // tower forms whose art was requested ahead of an Advance
   let savedWave = -1;        // wave whose start was last written to the run save
+  let bossId = 0, bossName = '', prevLeaked = 0, lossAt = 0;
   let noticeUntil = 0;
   game = makeGame();
   // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
@@ -191,6 +192,8 @@ export function startApp(impl: Impl): void {
       S.ref.value = null;
       S.spot.value = null;
       S.champ.value = null;
+      S.bossBar.value = null;
+      S.lifeLoss.value = null;
       S.fresh.value = {};
       S.paused.value = false;
       S.menu.value = false;
@@ -491,7 +494,31 @@ export function startApp(impl: Impl): void {
     batch(() => {
       const gd = Math.floor(g.gold);
       if (gd - prevGold >= Math.max(20, prevGold * 0.08) && S.screen.value === 'run') S.goldBump.value++;
-      if (g.lives < prevLives && S.screen.value === 'run') S.lifeHit.value++;
+      if (g.lives < prevLives && S.screen.value === 'run') {
+        S.lifeHit.value++;
+        // What got through: a boss that was on the board last time and is gone now leaked (it was not killed).
+        const lostBoss = bossId && !g.enemies.some((e) => e.id === bossId && e.alive) && g.stats.leaked > prevLeaked ? bossName : null;
+        const prev = S.lifeLoss.value;
+        const recent = prev && performance.now() - lossAt < 1500;
+        S.lifeLoss.value = { n: (recent ? prev!.n : 0) + (prevLives - g.lives), key: recent ? prev!.key : ++seq, who: lostBoss ?? (recent ? prev!.who : null) };
+        lossAt = performance.now();
+      }
+      if (S.lifeLoss.value && performance.now() - lossAt > 2600) S.lifeLoss.value = null;
+      prevLeaked = g.stats.leaked;
+      // Boss bar: the age boss first, else a champion (the boss of every 10th wave).
+      let boss: (typeof g.enemies)[number] | null = null;
+      for (const e of g.enemies) if (e.alive && e.boss && (!boss || (e.ageBoss && !boss.ageBoss) || (e.ageBoss === boss.ageBoss && e.maxHp > boss.maxHp))) boss = e;
+      if (boss) {
+        bossId = boss.id;
+        bossName = boss.ageBoss ? AGES[boss.age].boss : `${ageName(boss.age)} champion`;
+        const max = boss.maxHp + boss.maxShield, left = Math.max(0, boss.hp) + Math.max(0, boss.shield);
+        const bb = S.bossBar.value;
+        const frac = max > 0 ? left / max : 0;
+        if (!bb || bb.name !== bossName || Math.abs(bb.frac - frac) > 0.002) S.bossBar.value = { name: bossName, frac, left, max, age: boss.ageBoss };
+      } else {
+        bossId = 0;
+        if (S.bossBar.value) S.bossBar.value = null;
+      }
       prevGold = gd;
       prevLives = g.lives;
       S.gold.value = gd;

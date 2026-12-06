@@ -5,7 +5,7 @@ import { CanvasIcon } from './CanvasIcon';
 import { enemyName, fmt } from './data';
 import { GoldIcon, HeartIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
 import {
-  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lives, perksWaiting, picksWaiting,
+  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lifeLoss, lives, perksWaiting, picksWaiting,
   preview, speed, started, techLevel, wave, wavesToAdvance, worldAge, xpFrac,
 } from './store';
 import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
@@ -56,6 +56,7 @@ export function Hud() {
       <div class="hud-stat lives">
         <HeartIcon size={14} />
         <span ref={lifeRef} class="num" aria-label="Lives">{livesText}</span>
+        {lifeLoss.value && <span class="life-loss" key={lifeLoss.value.key} aria-hidden="true">-{fmt(lifeLoss.value.n)}</span>}
       </div>
       <div class="hud-stat gold">
         <GoldIcon size={14} />

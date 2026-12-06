@@ -18,7 +18,7 @@ function Tray() {
     return {
       family: familyOf(t), state, price: costs.value[t],
       // Not on the title: tray icons would fetch every family's atlas ahead of the first board.
-      icon: run ? <CanvasIcon kind="tower" type={t} size={26} /> : null,
+      icon: run ? <CanvasIcon kind="tower" type={t} size={22} /> : null,
       onPointerDown: (e: PointerEvent) => act().trayDown(t, e),
       onClick: () => { /* keyboard activation only: taps go through pointerdown */ },
     };

@@ -837,3 +837,20 @@ button:disabled { cursor: default; }
   .hud { gap: 8px; }
   .hud-stat.gold { flex: 1 1 auto; }
 }
+
+/* Boss bar over the board's top edge; lives lost at the gate and by the counter. */
+.boss-bar { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 4; width: min(92%, 360px); display: flex; align-items: center; gap: 8px;
+  padding: 5px 10px; border-radius: 10px; background: rgba(10, 14, 22, 0.86); border: 1px solid rgba(255, 92, 92, 0.55); pointer-events: none; }
+.boss-bar.age { border-color: #ff5c5c; }
+.boss-n { flex: none; max-width: 40%; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #ffd2d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boss-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.boss-fill { display: block; height: 100%; background: #ff5c5c; transform-origin: 0 50%; transition: transform 120ms linear; }
+.boss-v { flex: none; font-size: 12px; font-weight: 700; color: #f4f7ff; font-variant-numeric: tabular-nums; }
+.boss-of { color: var(--muted); font-weight: 600; }
+.gate-loss { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); z-index: 4; padding: 4px 10px; border-radius: 10px; background: rgba(10, 14, 22, 0.86);
+  color: #ffd2d2; font-size: 13px; white-space: nowrap; pointer-events: none; animation: lossIn 2600ms ease-out both; }
+.gate-loss b { color: var(--life); font-size: 18px; }
+@keyframes lossIn { 0% { opacity: 0; transform: translate(-50%, 8px); } 8% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.hud-stat.lives { position: relative; }
+.life-loss { position: absolute; left: 100%; top: -2px; margin-left: 2px; font-size: 13px; font-weight: 700; color: var(--life); pointer-events: none; animation: lossIn2 2600ms ease-out both; }
+@keyframes lossIn2 { 0% { opacity: 0; } 8% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }

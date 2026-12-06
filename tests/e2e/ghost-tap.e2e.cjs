@@ -90,6 +90,8 @@ const P = process.env.PFX || 'r2-';
   const n2 = await ev(() => window.__td.game.towers.length);
   check(n1 === n0 && n2 === n0 - 1, `sell confirm: ${n0} -> ${n1} -> ${n2}`);
   // E: dock bottom inside the viewport
+  const names = await ev(() => [...document.querySelectorAll('.dock .ag-tile-b')].map((b) => { const r = b.getBoundingClientRect(); const bad = [...b.querySelectorAll('.ag-tile-name, .ag-price, .ag-tile-un')].filter((e) => { const q = e.getBoundingClientRect(); return q.bottom > r.bottom - 1 || q.top < r.top + 1 || e.scrollWidth > e.clientWidth + 1; }); return bad.length ? b.textContent : ''; }).filter(Boolean));
+  check(names.length === 0, 'tray tiles show whole name and price: ' + (names.join(', ') || 'all'));
   const dock = await ev(() => { const t = [...document.querySelectorAll('.ag-tile-b')].map((e) => e.getBoundingClientRect().bottom); return [Math.max(...t), innerHeight]; });
   check(dock[0] <= dock[1], 'tray bottom ' + dock.join(' / '));
   console.log(`ghost-tap regression ${JSON.stringify(vp)}: ${checks - fails}/${checks} checks passed, towers on rows ${[...new Set(placed.map((p) => p[1]))].join(',')}`, errs.join(' '));

@@ -867,3 +867,11 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
   .shell .hud-wave { min-width: 44px; }
   .shell .hud-stat.lives { min-width: 0; }
 }
+/* Tray tiles in the dock: icon, whole name and price fit the two rows the dock leaves (about 61 px a tile at
+   390 x 844, 375 x 667 and 320 x 568). */
+.shell .dock .ag-tile-b { padding: 2px 2px; gap: 0; justify-content: center; }
+.shell .dock .ag-tile-ico { width: 22px; height: 22px; flex: none; }
+.shell .dock .ag-tile-ico canvas { width: 22px !important; height: 22px !important; }
+.shell .dock .ag-tile-b .ag-tile-name { line-height: 15px; flex: none; }
+.shell .dock .ag-tile-b .ag-price { line-height: 15px; flex: none; }
+.shell .dock .ag-tile-un { line-height: 13px; }

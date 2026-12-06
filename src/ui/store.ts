@@ -137,6 +137,10 @@ export const iconEpoch = signal(0);
 // Small counters bumped to trigger one-shot animations.
 export const goldBump = signal(0);
 export const lifeHit = signal(0);
+/** Lives just lost (shown as "-16" by the lives counter and at the gate), with a key per loss. */
+export const lifeLoss = signal<{ n: number; key: number; who: string | null } | null>(null);
+/** The boss or champion on the board: health left, for the bar over the board. */
+export const bossBar = signal<{ name: string; frac: number; left: number; max: number; age: boolean } | null>(null);
 
 // ---------- actions (installed by shell.ts) ----------
 export interface Controller {

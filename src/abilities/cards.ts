@@ -44,12 +44,26 @@ export function evalExpr(expr: string, vars: Record<string, number>): number {
   return i === toks.length ? v : NaN;
 }
 
+/** vars plus the tier data: t_<key> for this tier's numbers, t1_<key> .. t5_<key> for tiers 1..5 of its path,
+ *  so card lines read their numbers from the data and never go stale. */
+export function tierVars(id: TierId, vars: Record<string, number>): Record<string, number> {
+  const d = TIERS[id];
+  const out: Record<string, number> = { ...vars };
+  for (const [k, v] of Object.entries(d.numbers)) if (typeof v === 'number') out['t_' + k] = v;
+  for (const other of Object.values(TIERS)) {
+    if (other.pathId !== d.pathId) continue;
+    for (const [k, v] of Object.entries(other.numbers)) if (typeof v === 'number') out['t' + other.tier + '_' + k] = v;
+  }
+  return out;
+}
+
 /** The card number line of a tier with `vars` (stats of the tower the card is for, plus extras). '->' becomes '→'. */
 export function cardLine(id: TierId, vars: Record<string, number>): string {
   const tpl = TIERS[id].cardNumbers;
   if (!tpl) return '';
+  const all = tierVars(id, vars);
   return tpl.replace(/\{([^}]*)\}/g, (_m, e: string) => {
-    const v = evalExpr(e, vars);
+    const v = evalExpr(e, all);
     return v === v ? fmtNum(v) : '?';
   }).replace(/->/g, '→');
 }

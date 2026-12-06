@@ -1,23 +1,19 @@
 // Settings of the Towers page that depend on where it is served.
 
 /**
- * Where the game's art lives, relative to the towers page (one constant, ends in "/"). On the finished site the
- * page is ./towers/ and the game ./play/, so the atlases are at ../play/art/. In development (Vite serves
- * public/ at the root) they are at /art/.
+ * Where the game's art lives, relative to the towers page (one constant, ends in "/"). On the site the page is
+ * ./towers/ and the game ./play/, so the atlases are at ../play/art/ (the site's dev server maps /play/art/ to
+ * public/art/, so the same path works in development).
  */
-export const ART_BASE: string = import.meta.env?.DEV ? '/art/' : '../play/art/';
+export const ART_BASE = '../play/art/';
 
-/** Relative path from the towers page to the site root (for the shared menu). */
+/** Relative path from the towers page to the site root (for the shared menu and links to other pages). */
 export const SITE_ROOT = '../';
 
-export interface BuildInfo { commit: string; time: string; sim?: string }
+export interface BuildInfo { commit: string; date: string }
 
-declare const __SITE_BUILD__: BuildInfo | undefined;
-declare const __LAB_BUILD__: BuildInfo | undefined;
-
-/** The build the page was made from, when the site build injects it (as vite.lab.config.ts does for the lab). */
+/** The build the numbers come from (vite.site.config.ts injects __SITE_BUILD__); null outside the site build. */
 export function buildInfo(): BuildInfo | null {
-  if (typeof __SITE_BUILD__ !== 'undefined' && __SITE_BUILD__) return __SITE_BUILD__;
-  if (typeof __LAB_BUILD__ !== 'undefined' && __LAB_BUILD__) return __LAB_BUILD__;
+  if (typeof __SITE_BUILD__ !== 'undefined' && __SITE_BUILD__) return { commit: __SITE_BUILD__.commit, date: __SITE_BUILD__.date };
   return null;
 }

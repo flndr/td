@@ -338,7 +338,7 @@ const SEC_NODES: NodeDef[] = [
   {
     id: 's:gunner/twin-trigger', kind: 'keystone', name: 'Twin Trigger', glyph: 'reload', path: 'cadence', col: 1, row: 4,
     ranks: [{
-      text: 'Each attack has a 25% chance to repeat at once at full damage. Fire rate -10%',
+      text: 'Each attack has a 25% chance to repeat at once at full damage. Fire rate -10% (on a Beam: fewer ticks, not less damage)',
       mods: [{ stat: 'gunner.repeat', op: 'add', value: 25 }, { stat: 'rate', op: 'mul', value: 0.9 }],
     }],
     cost: [4], requires: [{ tree: 's:gunner', path: 'cadence', points: 3 }, { level: KEYSTONE_LEVEL }],

@@ -139,6 +139,14 @@ export interface TowerView {
   readonly pausedUntil?: number;
 }
 
+/** Where in the tower's build a projectile, line, area or effect comes from, so the renderer never guesses from a
+ *  name (phase 3). Derived once per mechanic when it switches on for a tower, from its id and the data:
+ *  - 'primary':   the weapon's own attack and the mechanics of its primary tree ('cannon.blast' on a Cannon);
+ *  - 'secondary': a mechanic of the lent mastery ('arc.charge' on a Gunner) or of the pairing ('gunner+arc.*');
+ *  - 'keystone':  the effect of a hybrid keystone the tower owns (a pairing mechanic that a node of kind
+ *                 'hybridKeystone' of this tower grants). */
+export type BuildSource = 'primary' | 'secondary' | 'keystone';
+
 /** Things that fly. `look` is a mechanic's name for a special round ('gunner+arc.overload', 'gunner+missile.rocket'),
  *  '' for the weapon's plain shot: the renderer maps known looks and draws the plain kind for others. */
 export type ProjectileKind =
@@ -168,6 +176,8 @@ export interface ProjectileView {
   readonly size: number;
   /** The live damage it carries (what a hit would deal before the pipeline). */
   readonly damage?: number;
+  /** Where in the build it comes from (the plain attack and its repeats by the primary tree: 'primary'). */
+  readonly source?: BuildSource;
 }
 
 /** A standing line: a beam from a tower to its target, a tether or static link between two enemies, a tracer
@@ -191,6 +201,8 @@ export interface LinkView {
   readonly power: number;
   /** Width in tiles. */
   readonly width: number;
+  /** Where in the build it comes from (the Beam's own beam: 'primary'). */
+  readonly source?: BuildSource;
 }
 
 /** A standing area: the field around a Gunner, a beam column from above, an electrified line, a burning patch. */
@@ -212,6 +224,8 @@ export interface FieldView {
   /** Fight time it ends (Infinity while it lasts by a condition). */
   readonly until: number;
   readonly power: number;
+  /** Where in the build it comes from. */
+  readonly source?: BuildSource;
 }
 
 /** The lane, for drawing and for placing (same samples as src/path.ts of the old game). */
@@ -271,7 +285,23 @@ export interface FightView {
   nextWave(): WavePreview;
   readonly stats: FightStats;
   /** Targeting modes offered for a tower ('thickest' only for area weapons). */
-  modes?(tower: number): readonly TargetMode[];
+  modes(tower: number): readonly TargetMode[];
+  /** The bonus for calling the next wave now (phase 3): a live object, refreshed every tick and at every
+   *  command; read it each frame (no allocation). */
+  readonly callBonus: CallBonus;
+}
+
+/** What callWave() would pay now (FightView.callBonus). The bonus is a share of the next wave's gold, by the
+ *  share of the countdown still to run; it falls linearly to 0 as the wave's timer runs out. */
+export interface CallBonus {
+  /** Gold callWave() pays if called now (0 before the first wave or while a call would be refused). */
+  readonly gold: number;
+  /** The most it can be: what calling at the very start of the countdown pays (the next wave's gold x CALL_BONUS). */
+  readonly max: number;
+  /** Gold it loses per second of fight time while the countdown runs (0 when it does not run). */
+  readonly perSecond: number;
+  /** Whether a call would be taken now (FightView.canCall, and the run has started). */
+  readonly ok: boolean;
 }
 
 export interface FightStats {
@@ -295,7 +325,11 @@ export interface FightStats {
 export type FightEventType =
   // ---- attacks ----
   | 'fire'        // a tower attacked. tower, weapon, x,y = muzzle, x1,y1 = aim point; name = look ('' plain);
-                  //   instant weapons (arc bolt, railgun line, beam start) draw their line from this
+                  //   instant weapons (arc bolt, railgun line, beam start) draw their line from this. An instant
+                  //   LINE (delivery 'line': the railgun, a shell turned flat, a side rail) carries the real end
+                  //   of the line in x1,y1 (its full reach), and r = 1. A line launched by a mechanic from a point
+                  //   (ctx.launch with delivery 'line') is a 'fire' too: x,y = its start, cause = its cause
+                  //   ('projectile' ...), so the tower's muzzle is not where it starts
   | 'hit'         // damage landed. enemy, x,y, amount (damage taken), cause, name = mechanic or look
   | 'crit'        // the same, as a critical hit (instead of 'hit')
   | 'kill'        // enemy died. enemy, tower (killer, -1 none), x,y, amount = gold paid, cause
@@ -303,6 +337,8 @@ export type FightEventType =
   | 'chain'       // ONE jump segment x,y -> x1,y1, from enemy to enemy (enemy = the one reached), tower, name
   | 'discharge'   // an enemy released stored charge: enemy, x,y, amount, tower, name ('arc.charge', rupture ...)
   | 'pierce'      // a shot went through an enemy: enemy, x,y, tower (for spark effects; hits come as 'hit')
+  | 'land'        // a shell or missile ended its flight without hitting any enemy itself: x,y, tower, weapon,
+                  //   name = look. What it sets off there (an explosion) comes as its own event.
   | 'effect'      // a mechanic's own visual: name = mechanic id, x,y (and x1,y1 for lines), r, tower, enemy
   // ---- statuses ----
   | 'stun'        // enemy, amount = seconds (after the boss rule)
@@ -337,6 +373,17 @@ export interface FightEvent {
   amount: number;
   cause: Cause | null;
   name: string;
+  /** Where in the build the thing comes from: set on fire, land, effect, explosion, chain and discharge events;
+   *  null (or absent) on others. */
+  source?: BuildSource | null;
+}
+
+/** One reader of the fight's events (FightApi.subscribe). Every reader sees every event once, in order. */
+export interface EventReader {
+  /** Events since this reader's last drain (oldest first); valid until the next step. No allocation per event. */
+  drain(): readonly FightEvent[];
+  /** Stops reading: the fight no longer keeps events for it. */
+  close(): void;
 }
 
 /* ======================================================================================================
@@ -403,8 +450,8 @@ export interface FightCommands {
   callWave(): Result<{ wave: number; bonus: number }>;
   setPaused(paused: boolean): void;
   setSpeed(speed: 1 | 2 | 3): void;
-  /** Moving a tower to a free tile: a fee of MOVE.fee of the gold spent on it; build and experience are kept;
-   *  it does not fire for MOVE.pause seconds. */
+  /** Moving a tower to a free tile: a fee of MOVE.fee of its PURCHASE price (training not counted; phase 3);
+   *  build and experience are kept; it does not fire for MOVE.pause seconds. */
   moveQuote?(tower: number, c: number, r: number): { ok: boolean; cost: number; afford: boolean; reason: string };
   move?(tower: number, c: number, r: number): Result<{ cost: number }>;
 }
@@ -416,8 +463,14 @@ export interface FightApi extends FightView, FightCommands {
   frame(realSeconds: number): number;
   /** Exactly one tick of TICK seconds, paused or not (tests, bots). */
   step(): void;
-  /** Events since the last drain (oldest first); valid until the next step. */
+  /** Events since the last drain (oldest first); valid until the next step. This is the DEFAULT reader: one of
+   *  the readers of subscribe(), always there. */
   drainEvents(): readonly FightEvent[];
+  /** A new reader of the events from now on, with its own drain() (phase 3): the renderer and the interface
+   *  each read every event once, without handing batches to each other. A reader that stops draining holds
+   *  events back until MAX events (8,192) are kept, after which the newest are dropped for everyone: close()
+   *  readers you no longer use. */
+  subscribe(): EventReader;
   /** The run as a plain JSON object (versioned) for Continue; load it with loadFight (./fight.ts). Between waves
    *  it is the board as it stands; while a wave is on the board it is the board as it was when the oldest wave
    *  still on it was sent (that wave comes again, and what came after it is not kept). Mechanic meters start

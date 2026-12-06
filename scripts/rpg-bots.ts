@@ -1,24 +1,32 @@
 // Bots for the tower RPG's fight (src/rpg/sim): policies that place towers, spend points along a wish list,
 // train, and report per run. What balance uses. Owner: the combat architect.
 //
-//   bun scripts/rpg-bots.ts                       every policy, 2 seeds, each weapon in turn
+//   bun scripts/rpg-bots.ts                       every policy, 2 seeds, the six weapons in turn
 //   bun scripts/rpg-bots.ts --policy=specialist --weapon=gunner --seeds=3 --max=200
 //   bun scripts/rpg-bots.ts --pace                the pace (levels 10, 20, 30, 40) on a board at half health
+//   bun scripts/rpg-bots.ts --report              + per run: tower levels by wave, gate by wave, the gold curve
+//   bun scripts/rpg-bots.ts --late=40             + one extra tower placed at wave 40 (catch-up measurement)
 //
 // Policies:
 // - none:        places towers and trains; never spends a point.
+// - casual:      the stand-in for a first-time player: places a tower whenever it can afford one, on the first
+//                free tile along the lane; spends points on the cheapest node it can buy; never trains.
 // - specialist:  primary tree only: its path first (row by row), the path's keystone, then the rest.
 // - hybrid:      the path to 4 points, the secondary at level 8, the secondary tree, the pairing's hybrid nodes,
 //                the primary keystone, the pairing's keystone, then the rest.
 import { PATHS, WEAPON_IDS, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
+import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 
-export type PointsPolicy = 'none' | 'specialist' | 'hybrid';
+export type PointsPolicy = 'none' | 'specialist' | 'hybrid' | 'cheapest';
+export type PlacePolicy = 'best' | 'first';
 
 export interface BotPolicy {
   name: string;
   points: PointsPolicy;
+  /** Where towers go: the tile that covers the most lane ('best', default) or the first free tile along the lane. */
+  place?: PlacePolicy;
   /** Weapons placed in turn. */
   weapons: readonly WeaponId[];
   /** Path index (0..2) of PATHS[weapon] the specialist follows; the hybrid follows it to 4 points. */
@@ -32,6 +40,25 @@ export interface BotPolicy {
   /** Call the next wave as soon as the lane is empty. */
   callEarly: boolean;
 }
+
+/** The board when wave `wave` was sent. */
+export interface WaveSample {
+  wave: number;
+  gate: number;
+  /** Gold in hand, and gold earned since the previous sample (kills and bonuses). */
+  gold: number;
+  income: number;
+  /** Price of the next tower, and of one trained level for a tower at the board's average level. */
+  towerPrice: number;
+  trainLevel: number;
+  towers: number;
+  /** Tower id -> level. */
+  levels: Record<number, number>;
+  /** Tower ids that had an enemy in range during the wave before. */
+  engaged: number[];
+}
+
+export interface TowerLife { id: number; weapon: WeaponId; bornWave: number; extra: boolean }
 
 export interface BotResult {
   policy: string;
@@ -49,6 +76,16 @@ export interface BotResult {
   /** What the loop guards refused, by reason. */
   droppedBy: Record<string, number>;
   msPerTick: number;
+  /** One sample per wave sent. */
+  samples: WaveSample[];
+  lives: TowerLife[];
+  /** Longest run of waves in which a tower that had enemies in range stood more than 8 levels below the board's
+   *  average (the target: at most 10), and that tower. */
+  starve: { waves: number; tower: number; from: number };
+  /** The extra tower (--late): waves from its placing to level 20 (0 = never), its level 10 waves after. */
+  late: { wave: number; to20: number; after10: number } | null;
+  /** First wave the gate lost strength. */
+  firstLeak: number;
 }
 
 /** The registry, loaded defensively: while implementers are mid-change a mechanic file may not load; the bots
@@ -74,6 +111,7 @@ function wishList(weapon: WeaponId, policy: BotPolicy): { list: NodeId[]; second
   const rest = prim.filter((n) => n.path !== path.id && n.kind !== 'keystone').sort(byRow);
   if (policy.points === 'specialist') return { list: [...onPath.map((n) => n.id), keystone, ...rest.map((n) => n.id)], secondary: null };
   if (policy.points === 'none') return { list: [], secondary: null };
+  if (policy.points === 'cheapest') return { list: [...prim].sort(byRow).map((n) => n.id), secondary: null };
   const sec = policy.secondary?.[weapon] ?? WEAPON_IDS.find((o) => o !== weapon && PAIRS[`${weapon}+${o}`])!;
   const pair = PAIRS[`${weapon}+${sec}`]!;
   const secNodes = WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway').sort(byRow);
@@ -89,17 +127,29 @@ function wishList(weapon: WeaponId, policy: BotPolicy): { list: NodeId[]; second
   };
 }
 
+const NODE_BY_ID = new Map<string, NodeDef>();
+for (const w of Object.values(WEAPONS)) for (const n of w.primary) NODE_BY_ID.set(n.id, n);
+
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
   const { list, secondary } = wishList(t.weapon, policy);
   if (secondary && !t.build.secondary && t.level >= 8 && t.pointsFree >= 2) f.pickSecondary(t.id, secondary);
   for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
     let bought = false;
-    for (const id of list) {
+    // the casual player: the cheapest next rank it can buy now (ties in tree order)
+    const order = policy.points === 'cheapest'
+      ? [...list].sort((a, b) => nextCost(t, a) - nextCost(t, b))
+      : list;
+    for (const id of order) {
       if (f.buy(t.id, id).ok) { bought = true; break; }
     }
     if (!bought) break;
   }
+}
+function nextCost(t: TowerView, id: NodeId): number {
+  const n = NODE_BY_ID.get(id);
+  const r = t.build.ranks[id] ?? 0;
+  return n && r < n.cost.length ? n.cost[r] : Infinity;
 }
 
 /* ---------------------------------------------------------------- placement */
@@ -132,29 +182,90 @@ function bestTile(f: FightTest, weapon: WeaponId, cache: Map<WeaponId, Float64Ar
   return best;
 }
 
+/** The first free tile along the lane from its start (what a player who builds without thought does). */
+function firstTile(f: FightTest): [number, number] | null {
+  const n = f.lane.px.length;
+  for (let i = 0; i < n; i += 10) {
+    const x = f.lane.px[i], y = f.lane.py[i];
+    let best: [number, number] | null = null, bd = 1.6;
+    for (let r = Math.max(0, Math.floor(y - 2)); r <= Math.min(f.rows - 1, Math.floor(y + 2)); r++) {
+      for (let c = Math.max(0, Math.floor(x - 2)); c <= Math.min(f.cols - 1, Math.floor(x + 2)); c++) {
+        if (!f.buildable(c, r) || f.towerAt(c, r)) continue;
+        const d = Math.hypot(c + 0.5 - x, r + 0.5 - y);
+        if (d < bd) { bd = d; best = [c, r]; }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 /* ---------------------------------------------------------------- one run */
 
-export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number; mechanics?: readonly MechanicImpl<any>[]; difficulty?: number } = {}): BotResult {
+export interface RunOpts {
+  maxWave?: number;
+  mechanics?: readonly MechanicImpl<any>[];
+  difficulty?: number;
+  /** Place one extra tower (paid by the harness) when this wave is sent. */
+  lateAt?: number;
+}
+
+export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): BotResult {
   const f = createTestFight({ seed, mechanics: opts.mechanics ?? REGISTRY, difficulty: opts.difficulty });
   const maxWave = opts.maxWave ?? 200;
   const cache = new Map<WeaponId, Float64Array>();
   const pace: [number, number, number, number] = [0, 0, 0, 0];
+  const samples: WaveSample[] = [];
+  const lives: TowerLife[] = [];
+  const engaged = new Set<number>();
   let next = 0;
   let spentTowers = 0, spentTrain = 0;
+  let lastWave = 0, lastEarned = 0, firstLeak = 0;
+  let lateId = -1;
+  const place = (w: WeaponId, extra: boolean): boolean => {
+    const tile = (policy.place ?? 'best') === 'first' ? firstTile(f) : bestTile(f, w, cache);
+    if (!tile) return false;
+    const p = f.place(w, tile[0], tile[1]);
+    if (!p.ok) return false;
+    lives.push({ id: p.tower.id, weapon: w, bornWave: f.wave, extra });
+    if (extra) lateId = p.tower.id;
+    return true;
+  };
+  const sample = () => {
+    const levels: Record<number, number> = {};
+    let sum = 0;
+    for (const t of f.towers) { levels[t.id] = t.level; sum += t.level; }
+    const avg = f.towers.length ? Math.round(sum / f.towers.length) : 1;
+    const rate = f.towers.length ? f.trainQuote(f.towers[0].id, 1).rate : 0;
+    samples.push({
+      wave: f.wave, gate: f.gate, gold: Math.floor(f.gold), income: Math.round(f.stats.goldEarned - lastEarned),
+      towerPrice: f.placeQuote().cost, trainLevel: Math.ceil(RULES.xpToNext(Math.min(39, avg)) * rate), towers: f.towers.length,
+      levels, engaged: [...engaged],
+    });
+    lastEarned = f.stats.goldEarned;
+    engaged.clear();
+  };
   f.callWave();
   const t0 = performance.now();
   let ticks = 0;
   while (!f.over && f.wave <= maxWave) {
-    for (let k = 0; k < 30 && !f.over; k++) { f.step(); ticks++; }
+    for (let k = 0; k < 30 && !f.over; k++) {
+      f.step(); ticks++;
+      if (f.wave !== lastWave) { lastWave = f.wave; sample(); }
+    }
     f.drainEvents();
+    for (const t of f.towers) if (t.target >= 0) engaged.add(t.id);
+    if (!firstLeak && f.gate < f.gateMax) firstLeak = f.wave;
+    if (opts.lateAt && lateId < 0 && f.wave >= opts.lateAt) {
+      const q = f.placeQuote();
+      if (q.ok) { f.addGold(q.cost); place(policy.weapons[next % policy.weapons.length], true); next++; }
+    }
     // gold: training takes at most its share of everything spent; the rest saves for the next tower
     const q = f.placeQuote();
     const lowest = f.towers.reduce<TowerView | null>((m, t) => (!m || t.level < m.level ? t : m), null);
-    const trainQ = lowest && lowest.level < 40 ? f.trainQuote(lowest.id, 1) : null;
+    const trainQ = policy.train > 0 && lowest && lowest.level < 40 ? f.trainQuote(lowest.id, 1) : null;
     if (q.afford) {
-      const w = policy.weapons[next % policy.weapons.length];
-      const tile = bestTile(f, w, cache);
-      if (tile && f.place(w, tile[0], tile[1]).ok) { next++; spentTowers += q.cost; }
+      if (place(policy.weapons[next % policy.weapons.length], false)) { next++; spentTowers += q.cost; }
     } else if (lowest && trainQ && trainQ.afford && spentTrain + trainQ.cost <= policy.train * (spentTowers + spentTrain + trainQ.cost)) {
       if (f.train(lowest.id, 1).ok) spentTrain += trainQ.cost;
     }
@@ -165,6 +276,7 @@ export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number
     for (let i = 0; i < 4; i++) if (!pace[i] && top >= (i + 1) * 10) pace[i] = f.wave;
     if (policy.callEarly && f.enemies.length === 0 && f.canCall) f.callWave();
   }
+  sample();
   const bySource: Record<string, number> = {};
   for (const t of f.towers) for (const [k, v] of Object.entries(t.dealtBy ?? {})) bySource[k] = (bySource[k] ?? 0) + v;
   return {
@@ -172,31 +284,114 @@ export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number
     towers: f.towers.length, levels: f.towers.map((t) => t.level), pace, bySource, dropped: f.stats.dropped,
     droppedBy: { ...(f.stats.droppedBy ?? {}) },
     msPerTick: (performance.now() - t0) / Math.max(1, ticks),
+    samples, lives, starve: starvation(samples), late: lateOf(samples, lives), firstLeak,
   };
 }
 
-/* ---------------------------------------------------------------- the table */
+/** The longest stretch in which an engaged tower stood more than 8 levels below the board's average. A wave in
+ *  which the tower had no enemy in range neither counts nor breaks the stretch. */
+export function starvation(samples: readonly WaveSample[], gap = 8): { waves: number; tower: number; from: number } {
+  const run = new Map<number, { n: number; from: number }>();
+  let best = { waves: 0, tower: -1, from: 0 };
+  for (let k = 1; k < samples.length; k++) {
+    const s = samples[k];
+    const ids = Object.keys(s.levels).map(Number);
+    if (ids.length < 2) continue;
+    const avg = ids.reduce((a, id) => a + s.levels[id], 0) / ids.length;
+    const eng = new Set(s.engaged);
+    for (const id of ids) {
+      if (!eng.has(id)) continue;
+      const cur = run.get(id) ?? { n: 0, from: s.wave };
+      if (avg - s.levels[id] > gap) { if (cur.n === 0) cur.from = s.wave; cur.n++; } else cur.n = 0;
+      run.set(id, cur);
+      if (cur.n > best.waves) best = { waves: cur.n, tower: id, from: cur.from };
+    }
+  }
+  return best;
+}
+
+function lateOf(samples: readonly WaveSample[], lives: readonly TowerLife[]): BotResult['late'] {
+  const L = lives.find((l) => l.extra);
+  if (!L) return null;
+  let to20 = 0, after10 = 0;
+  for (const s of samples) {
+    const lv = s.levels[L.id];
+    if (lv === undefined) continue;
+    if (!to20 && lv >= 20) to20 = s.wave - L.bornWave;
+    if (s.wave - L.bornWave <= 10) after10 = lv;
+  }
+  return { wave: L.bornWave, to20, after10 };
+}
+
+/* ---------------------------------------------------------------- the tables */
 
 function dropText(r: BotResult): string {
   const top = Object.entries(r.droppedBy).filter(([k]) => k !== 'events').sort((a, b) => b[1] - a[1]).slice(0, 2);
   return top.length ? `${r.dropped} (${top.map(([k, v]) => `${k} ${v}`).join(', ')})` : String(r.dropped);
 }
 
+function grid(head: string[], lines: string[][]): string {
+  const widths = head.map((h, i) => Math.max(h.length, ...lines.map((l) => (l[i] ?? '').length)));
+  const fmt = (cells: string[]) => '| ' + cells.map((c, i) => (c ?? '').padEnd(widths[i])).join(' | ') + ' |';
+  return [fmt(head), '|' + widths.map((w) => '-'.repeat(w + 2)).join('|') + '|', ...lines.map(fmt)].join('\n');
+}
+
 export function table(rows: BotResult[]): string {
-  const head = ['policy', 'weapons', 'seed', 'wave', 'time', 'towers', 'levels min/avg/max', 'L10/20/30/40 at wave', 'top sources', 'dropped', 'ms/tick'];
+  const head = ['policy', 'weapons', 'seed', 'wave', 'time', 'towers', 'levels min/avg/max', 'L10/20/30/40 at wave', 'first leak', 'starved (waves >8 below avg)', 'late tower', 'top sources', 'dropped', 'ms/tick'];
   const lines = rows.map((r) => {
     const lv = r.levels.length ? `${Math.min(...r.levels)}/${(r.levels.reduce((a, b) => a + b, 0) / r.levels.length).toFixed(1)}/${Math.max(...r.levels)}` : '-';
     const total = Object.values(r.bySource).reduce((a, b) => a + b, 0) || 1;
     const top = Object.entries(r.bySource).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round((100 * v) / total)}%`).join(', ');
-    return [r.policy, r.weapons, String(r.seed), String(r.wave), `${Math.floor(r.seconds / 60)}m`, String(r.towers), lv, r.pace.map((p) => p || '-').join('/'), top, dropText(r), r.msPerTick.toFixed(2)];
+    const st = r.starve.waves ? `${r.starve.waves} (tower ${r.starve.tower} from w${r.starve.from})` : '0';
+    const late = r.late ? `w${r.late.wave}: L20 in ${r.late.to20 || '-'} waves, L${r.late.after10} after 10` : '-';
+    return [r.policy, r.weapons, String(r.seed), String(r.wave), `${Math.floor(r.seconds / 60)}m`, String(r.towers), lv, r.pace.map((p) => p || '-').join('/'),
+      r.firstLeak ? String(r.firstLeak) : '-', st, late, top, dropText(r), r.msPerTick.toFixed(2)];
   });
-  const widths = head.map((h, i) => Math.max(h.length, ...lines.map((l) => l[i].length)));
-  const fmt = (cells: string[]) => '| ' + cells.map((c, i) => c.padEnd(widths[i])).join(' | ') + ' |';
-  return [fmt(head), '|' + widths.map((w) => '-'.repeat(w + 2)).join('|') + '|', ...lines.map(fmt)].join('\n');
+  return grid(head, lines);
+}
+
+const EVERY = (r: BotResult, step: number) => r.samples.filter((s) => s.wave % step === 0 || s === r.samples[r.samples.length - 1]);
+
+/** Tower levels by wave (one row per tower, a column every `step` waves), with the board's average and top. */
+export function levelTable(r: BotResult, step = 5): string {
+  const cols = EVERY(r, step);
+  const head = ['tower', 'weapon', 'placed', ...cols.map((s) => `w${s.wave}`)];
+  const lines = r.lives.map((l) => [String(l.id) + (l.extra ? '*' : ''), l.weapon, `w${l.bornWave}`, ...cols.map((s) => s.levels[l.id] !== undefined ? String(s.levels[l.id]) : '')]);
+  const stat = (fn: (v: number[]) => number) => cols.map((s) => { const v = Object.values(s.levels); return v.length ? String(Math.round(fn(v) * 10) / 10) : ''; });
+  lines.push(['avg', '', '', ...stat((v) => v.reduce((a, b) => a + b, 0) / v.length)]);
+  lines.push(['min', '', '', ...stat((v) => Math.min(...v))]);
+  lines.push(['max', '', '', ...stat((v) => Math.max(...v))]);
+  return grid(head, lines);
+}
+
+/** Gate strength at the start of each wave, one column per run. */
+export function gateTable(rows: BotResult[], waves: readonly number[]): string {
+  const head = ['wave', ...rows.map((r) => `${r.policy} s${r.seed}`)];
+  const lines = waves.map((w) => [String(w), ...rows.map((r) => {
+    const s = r.samples.find((x) => x.wave === w);
+    return s ? (Math.round(s.gate * 10) / 10).toString() : r.wave < w ? '' : '';
+  })]);
+  lines.push(['end', ...rows.map((r) => `w${r.wave}`)]);
+  return grid(head, lines);
+}
+
+/** The gold curve of one run: income per wave, gold in hand, the next tower's price, one trained level. */
+export function goldTable(r: BotResult, step = 10): string {
+  const cols = EVERY(r, step);
+  const head = ['wave', 'income/wave', 'gold in hand', 'towers', 'next tower', 'train 1 level (avg level)'];
+  const lines = cols.map((s) => {
+    // income per wave: averaged over the waves since the previous row
+    const i0 = r.samples.indexOf(s);
+    const span = r.samples.slice(Math.max(1, i0 - step + 1), i0 + 1);
+    const inc = span.length ? Math.round(span.reduce((a, x) => a + x.income, 0) / span.length) : s.income;
+    return [String(s.wave), String(inc), String(s.gold), String(s.towers), String(s.towerPrice), String(s.trainLevel)];
+  });
+  return grid(head, lines);
 }
 
 export const POLICIES: Record<string, Omit<BotPolicy, 'weapons'>> = {
   none: { name: 'none', points: 'none', train: 0.3, callEarly: false },
+  casual: { name: 'casual', points: 'cheapest', place: 'first', train: 0, callEarly: false },
   specialist: { name: 'specialist', points: 'specialist', train: 0.3, callEarly: false },
   hybrid: { name: 'hybrid', points: 'hybrid', train: 0.3, callEarly: false },
 };
@@ -206,19 +401,34 @@ export const POLICIES: Record<string, Omit<BotPolicy, 'weapons'>> = {
 if (import.meta.main) {
   const arg = (k: string, d: string) => process.argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
   const seeds = Number(arg('seeds', '2'));
+  const seed0 = Number(arg('seed', '1'));
   const maxWave = Number(arg('max', '200'));
   const pol = arg('policy', 'all');
   const weapons = arg('weapon', 'mix');
+  const lateAt = Number(arg('late', '0')) || undefined;
+  const report = process.argv.includes('--report');
+  const json = arg('json', '');
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
   const rows: BotResult[] = [];
   if (process.argv.includes('--pace')) {
     // the pace does not depend on enemy health (experience is a share of each wave's): an easier board lets the
     // run last to level 40
-    for (let s = 1; s <= seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5 }));
+    for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5, lateAt }));
   } else {
-    for (const name of pol === 'all' ? Object.keys(POLICIES) : [pol]) {
-      for (let s = 1; s <= seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave }));
+    for (const name of pol === 'all' ? Object.keys(POLICIES) : pol.split(',')) {
+      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave, lateAt }));
     }
   }
   console.log(table(rows));
+  if (report) {
+    for (const r of rows) {
+      console.log(`\n${r.policy} seed ${r.seed}: tower levels by wave (* = the extra late tower)\n${levelTable(r)}`);
+      console.log(`\n${r.policy} seed ${r.seed}: gold\n${goldTable(r)}`);
+    }
+    const last = Math.max(...rows.map((r) => r.wave));
+    const waves: number[] = [];
+    for (let w = 5; w <= last; w += 5) waves.push(w);
+    console.log(`\ngate strength when each wave is sent\n${gateTable(rows, waves)}`);
+  }
+  if (json) await Bun.write(json, JSON.stringify(rows));
 }

@@ -61,7 +61,7 @@ const STATS: StatDef[] = [
   { id: 'cannon.bombletRadius', label: 'Bomblet blast radius', digits: 1, base: 2, conditional: true },
   { id: 'cannon.scatter', label: 'Bomblet scatter', digits: 1, base: 6, conditional: true },
   { id: 'cannon.resplit', label: 'Bomblets that split again', unit: '%', base: 0, min: 0, max: 100, conditional: true },
-  { id: 'cannon.airburstReach', label: 'Airburst shift', digits: 1, base: 4, conditional: true },
+  { id: 'cannon.airburstReach', label: 'Airburst reach', digits: 1, base: 4, conditional: true },
   { id: 'cannon.crack', label: 'Armour crack per stack', unit: '%', base: 0, min: 0, max: 20, conditional: true },
   { id: 'cannon.crackStacks', label: 'Armour crack stacks', base: 5, integer: true, min: 0, conditional: true },
   { id: 'cannon.plunge', label: 'Long-range bonus per range unit', unit: '%', digits: 1, base: 0, conditional: true },

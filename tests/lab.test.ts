@@ -195,3 +195,21 @@ describe('lab setups', () => {
     expect(s.spawns.every((x) => typeof x.elite === 'boolean')).toBe(true);
   });
 });
+
+describe('lab lanes run the game clock', () => {
+  test('a Treasury pays and a Rally with Drums beats during a lab run; the game sends no wave of its own', () => {
+    const sched = makeSchedule({ ...defaultSource(), mode: 'custom', kinds: ['brute'], count: 30, spacing: 1, wave: 30 });
+    const shooter = normalize({ family: 'shooter', c: 4, r: LANE_ROW - 1, age: 2, buy: [6, 2, 2], paths: [0, 0, 0], mode: 'first' });
+    const rally = normalize({ family: 'rally', c: 5, r: LANE_ROW - 1, age: 2, buy: [6, 2, 2], paths: [2, 0, 0], mode: 'first' });
+    const treasury = normalize({ family: 'treasury', c: 4, r: LANE_ROW + 1, age: 1, buy: [5, 0, 0], paths: [0, 0, 0], mode: 'first' });
+    const l = new Lane(0, [shooter, rally, treasury], sched, false);
+    expect(l.towers.every((t) => t.t && !t.err)).toBe(true);
+    laneRun(l);
+    const g = l.game;
+    expect(g.wave).toBe(sched.def.w); // no wave of its own was sent
+    expect(l.stats().spawned).toBe(sched.spawns.length);
+    expect(l.stats().income).toBeGreaterThan(0);
+    const R = l.towers[1].t as unknown as { ab: Float64Array };
+    expect(R.ab[1]).toBeGreaterThan(0); // AB_BEATS in src/abilities/rally.ts: beats so far
+  });
+});

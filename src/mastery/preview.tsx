@@ -19,6 +19,8 @@ import { MiniTree } from './tree';
 import { Hex, fmt } from './windows';
 
 const RULES = MASTERY_RULES;
+/** Built for the website (VITE_SITE=1, at <site>/tree/): links to the site's other pages, relative to this one. */
+const SITE = !!import.meta.env.VITE_SITE;
 const reducedMotion = (): boolean => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 
 // ---------- presets ----------
@@ -148,6 +150,39 @@ function StoryCard(): JSX.Element | null {
         <button class="mt-btn mt-btn-main" onClick={() => { story.value = null; }}>Look around</button>
       </div>
     </div>
+  );
+}
+
+// ---------- the website: a first-draft note and the way to the site's other pages ----------
+/** Under the head of the Combos view: the combinations are a first draft, and (on the site) the full catalogue. */
+function CombosNote(): JSX.Element {
+  return (
+    <div class="mt-draft" role="note">
+      <b>First draft</b>
+      <p>The masteries and their combinations are being reworked right now: names, numbers and whole pairs will still change. Everything here is read from the game's current data.</p>
+      {SITE && <a class="mt-btn mt-draft-link" href="../combinations/">All combinations, one page <NextI size={15} /></a>}
+    </div>
+  );
+}
+
+/** The site's pages about the machine, under the character sheet (site build only). */
+function SiteLinks(): JSX.Element | null {
+  if (!SITE) return null;
+  const links: [string, string, string][] = [
+    ['../machine/', 'The machine', 'The one tower, its frames and how it grows'],
+    ['../masteries/', 'The masteries', 'All eight lanes in depth'],
+    ['../combinations/', 'Combinations', 'Every pair of masteries, first draft'],
+    ['../lab/', 'The lab', 'Send a wave at a build and watch the numbers'],
+  ];
+  return (
+    <nav class="mt-card mt-sitelinks" aria-label="More about the machine">
+      <div class="mt-sh-sechead"><h3>More about the machine</h3></div>
+      <ul>
+        {links.map(([href, title, note]) => (
+          <li key={href}><a href={href}><b>{title}</b><span>{note}</span><NextI size={15} /></a></li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -301,7 +336,8 @@ function PreviewPage(): JSX.Element {
           <button class="mt-act" onClick={() => reset()}><ResetI size={19} /><span>Reset</span></button>
         </>
       }
-      sheetExtra={<PreviewExtra real={numbers.real} />}
+      sheetExtra={<><PreviewExtra real={numbers.real} /><SiteLinks /></>}
+      combosNote={<CombosNote />}
       overlay={<><PlayBar /><StoryCard /><PresetSheet /><ShareSheet /></>}
     />
   );

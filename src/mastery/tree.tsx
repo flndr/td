@@ -7,7 +7,7 @@ import { useRef, useState } from 'preact/hooks';
 import type { NodeId } from './contract';
 import { MASTERY_RULES } from './data/rules';
 import { LaneGlyph, LockI, PathGlyph } from './glyphs';
-import { NAME_LINE, TAB, layoutTree, railPath, type LayoutOptions, type Mode, type NodeGeo, type TreeLayout } from './layout';
+import { NAME_LINE, NAME_SIZE, TAB, layoutTree, railPath, type LayoutOptions, type Mode, type NodeGeo, type TreeLayout } from './layout';
 import { TREE, canBuy, coreCount, cost, nodeLabel, numeral, pointsSpent, reasonText, type BuyCheck, type MachineBuild, type TreeNode } from './model';
 
 export const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
@@ -153,7 +153,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
       {lines && g.name && lines.map((t, i) => (
         <text key={i} class="mt-nm" x={g.name!.dx} text-anchor={g.name!.anchor}
           y={g.name!.dy + (g.name!.up ? -(lines.length - 1 - i) * NAME_LINE : i * NAME_LINE)}
-          textLength={textWidth(t, 9) > g.name!.max ? g.name!.max : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
+          textLength={textWidth(t, n.kind === 'synergy' ? NAME_SIZE + 0.5 : NAME_SIZE) > g.name!.max ? g.name!.max : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
       ))}
       {st.state === 'buy' && (
         <g class="mt-nd-badge" transform={`translate(${bo} ${-bo})`}>

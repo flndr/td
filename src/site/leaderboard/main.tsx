@@ -1,4 +1,5 @@
-// Leaderboard page (./leaderboard/): the player's name, this device's record, the board and finished runs.
+// Leaderboard page (./leaderboard/): the player's name, this device's record, the board and finished runs, for the
+// machine game (classic tower-game runs apart and marked; Board.tsx).
 import { render } from 'preact';
 import '../shared/site.css';
 import { SiteNav } from '../shared/nav';
@@ -15,7 +16,11 @@ function App() {
           <div class="s-wrap">
             <span class="s-kick">Leaderboard</span>
             <h1 class="s-h2">How far did you get?</h1>
-            <p class="s-lead">Add your name and your best wave goes on the board. It keeps itself up to date: each time you open this page, your entry follows your best run.</p>
+            <p class="s-lead">
+              Add your name and your best wave in the machine game goes on the board, with the machines you built, your highest
+              machine level and the lanes you grew. It keeps itself up to date: each time you open this page, your entry follows
+              your best run. Runs of the classic tower game are kept apart and marked.
+            </p>
             <div style={{ marginTop: '22px' }}><LeaderboardPanel root={ROOT} /></div>
           </div>
         </section>

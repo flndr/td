@@ -61,7 +61,7 @@ export function diff(o: SheetOffer): Diff {
     const b = beforeSec.get(s.id);
     const bl = new Map((b?.lines ?? []).map((l) => [l.key, l]));
     for (const l of s.lines) {
-      if (QUIET.has(l.key)) continue;
+      if (s.id === 'machine' && QUIET.has(l.key)) continue;
       const was = bl.get(l.key);
       const id = s.id + '/' + l.key;
       seen.add(id);
@@ -69,7 +69,7 @@ export function diff(o: SheetOffer): Diff {
       changes.push({ section: s.title, key: l.key, label: l.label, before: was?.text ?? null, after: l.text, dir: direction(was, l) });
     }
     for (const l of b?.lines ?? []) {
-      if (QUIET.has(l.key) || seen.has(s.id + '/' + l.key)) continue;
+      if ((s.id === 'machine' && QUIET.has(l.key)) || seen.has(s.id + '/' + l.key)) continue;
       changes.push({ section: s.title, key: l.key, label: l.label, before: l.text, after: null, dir: 'none' });
     }
   }
@@ -86,4 +86,32 @@ function direction(was: StatLine | undefined, now: StatLine): 'up' | 'down' | 'n
 /** The section of a sheet that belongs to a lane (its mastery), if it has one. */
 export function laneSection(s: MachineSheet, lane: MasteryId) {
   return s.sections.find((x) => x.mastery === lane || x.id === lane) ?? null;
+}
+
+/** A figure of the ladder: one sheet line followed through every grade. */
+export interface Figure { key: string; label: string; better: 'higher' | 'lower' | 'none'; texts: (string | null)[]; values: (number | null)[]; note?: string }
+
+/** The lines of a lane's ladder worth showing: the headline figures and the lane's own lines that move from
+ *  one grade to the next (in that order, one per label). The first is the lane's main figure. */
+export function figures(rungs: readonly Rung[], lane: MasteryId): Figure[] {
+  const out: Figure[] = [];
+  const byLabel = new Map<string, Figure>();
+  const take = (pick: (r: Rung) => readonly StatLine[]): void => {
+    rungs.forEach((r, i) => {
+      for (const l of pick(r)) {
+        if (l.key === 'level' || l.key === 'pointsLeft' || l.key === 'overdrive') continue;
+        let f = byLabel.get(l.label);
+        if (!f) {
+          f = { key: l.key, label: l.label, better: l.better, texts: rungs.map(() => null), values: rungs.map(() => null), note: l.note };
+          byLabel.set(l.label, f);
+          out.push(f);
+        }
+        if (f.texts[i] === null) { f.texts[i] = l.text; f.values[i] = l.value; }
+      }
+    });
+  };
+  take((r) => r.sheet.headline);
+  take((r) => laneSection(r.sheet, lane)?.lines ?? []);
+  // only lines with a number that moves, or that every grade shows (the lane's constant traits)
+  return out.filter((f) => new Set(f.texts.filter((t) => t !== null)).size > 1 || f.texts.every((t) => t !== null));
 }

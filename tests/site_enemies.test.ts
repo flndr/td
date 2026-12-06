@@ -1,12 +1,13 @@
-// The Enemies page's data layer (src/site/enemies/data.ts) against the real game: a Game sends real waves and
-// every enemy it spawns must match what the page says. No number of the balance is written here.
+// The Enemies page's data layer (src/site/enemies/data.ts) against the real game: a Game on the machine game's
+// clock (CLOCK_MASTERY) sends real waves and every enemy it spawns must match what the page says. No number of
+// the balance and no age length is written here.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { ENEMIES, UNLOCK_AT } from '../src/config';
-import { AGE_BOSS, FIRST_WORLD_AGE, FUTURE, firstWaveOfAge, lastWaveOfAge, worldAgeOfWave } from '../src/data/ages';
+import { AGE_BOSS, AGE_IDS, CLOCK_MASTERY, FUTURE, clockAgeOfWave, clockFirstWave } from '../src/data/ages';
 import type { Enemy, WaveDef } from '../src/types';
 import {
-  KIND_IDS, MAX_WAVE, ORDINARY, ageBossWaves, ageLength, ageSpans, spanOf, bossSlowShare, championsIn, curve, kindOfSpawn, kindStats,
+  CLOCK, FIRST_AGE, KIND_IDS, MAX_WAVE, ORDINARY, ageOfWave, firstWaveOfAge, lastWaveOfAge, shownAge, ageBossWaves, ageLength, ageSpans, spanOf, bossSlowShare, championsIn, curve, kindOfSpawn, kindStats,
   makeHash, nextAgeBossWave, nextChampionWave, parseHash, waveInAge, waveInfo, type KindId,
 } from '../src/site/enemies/data';
 
@@ -15,7 +16,7 @@ const X = (g: Game) => g as unknown as Internals;
 
 /** Every enemy a real Game spawns when it sends wave w (taken off the board as it appears). */
 function sendWave(w: number, seed = 7): Enemy[] {
-  const g = new Game({ seed });
+  const g = new Game({ seed, clock: CLOCK });
   const x = X(g);
   x.lives = x.maxLives = 1e12;
   x.wave = w - 1;
@@ -98,7 +99,7 @@ describe('enemies page: leak costs', () => {
   const w = nextAgeBossWave(1);
   for (const k of KIND_IDS) {
     test(k, () => {
-      const g = new Game({ seed: 3 });
+      const g = new Game({ seed: 3, clock: CLOCK });
       const x = X(g);
       x.lives = x.maxLives = 1e6;
       const e = g.spawnAt(ENEMIES[k === 'champion' || k === 'ageboss' ? 'boss' : k].id, g.path.len - 0.05, 0, w);
@@ -122,7 +123,7 @@ describe('enemies page: kinds', () => {
       expect(championsIn(c.wave)).toBeGreaterThan(0);
       const b = kindStats('ageboss', w);
       expect(b.wave).toBeGreaterThanOrEqual(w);
-      expect(worldAgeOfWave(b.wave)).toBe(worldAgeOfWave(w));
+      expect(ageOfWave(b.wave)).toBe(ageOfWave(w));
       expect(waveInfo(Math.min(MAX_WAVE, b.wave)).ageBoss || b.wave > MAX_WAVE).toBe(true);
     }
     expect(nextChampionWave(1)).toBe(waveInfo(nextChampionWave(1)).w);
@@ -150,6 +151,32 @@ describe('enemies page: kinds', () => {
   });
 });
 
+describe('enemies page: the machine game\'s clock', () => {
+  test('the page runs on CLOCK_MASTERY: its first age, its age length, three ages, Future last', () => {
+    expect(CLOCK).toBe(CLOCK_MASTERY);
+    const spans = ageSpans();
+    expect(spans.map((s): number => s.ix)).toEqual(Array.from({ length: FUTURE - CLOCK_MASTERY.firstAge + 1 }, (_, i) => CLOCK_MASTERY.firstAge + i));
+    expect(spans[spans.length - 1].final).toBe(true);
+    for (const s of spans) {
+      expect(s.first).toBe(clockFirstWave(CLOCK_MASTERY, s.ix));
+      if (!s.final) expect(s.last - s.first + 1).toBe(CLOCK_MASTERY.ageWaves);
+      for (const w of [s.first, s.last]) expect(clockAgeOfWave(CLOCK_MASTERY, w)).toBe(s.ix);
+    }
+    // the age bosses: the last wave of each age, then every ageWaves in the Future
+    expect(ageBossWaves()[0]).toBe(CLOCK_MASTERY.ageWaves);
+    expect(MAX_WAVE).toBeGreaterThan(firstWaveOfAge(FUTURE));
+  });
+  test('a machine-clock game spawns what the page says on an age-boss wave of the second age', () => {
+    const w = ageBossWaves()[1];
+    const spawned = sendWave(w);
+    expect(spawned.length).toBe(waveInfo(w).count);
+    const boss = spawned.find((e) => e.ageBoss);
+    expect(boss).toBeDefined();
+    expect(close(boss!.maxHp, kindStats('ageboss', w).hp)).toBe(true);
+    expect(boss!.age).toBe(ageOfWave(w));
+  });
+});
+
 describe('enemies page: waves, curve, ages, links', () => {
   test('curve covers every wave with finite positive values', () => {
     const c = curve();
@@ -157,16 +184,16 @@ describe('enemies page: waves, curve, ages, links', () => {
     for (const p of c) {
       expect(Number.isFinite(p.total) && p.total > 0).toBe(true);
       expect(Number.isFinite(p.basic) && p.basic > 0).toBe(true);
-      expect(p.age).toBe(worldAgeOfWave(p.w));
+      expect(p.age).toBe(ageOfWave(p.w));
     }
   });
   test('age spans and boss waves', () => {
     const spans = ageSpans();
     expect(spans[0].first).toBe(1);
     expect(spans[spans.length - 1].last).toBe(MAX_WAVE);
-    for (const s of spans) for (const w of [s.first, s.last]) expect(worldAgeOfWave(w)).toBe(s.ix);
+    for (const s of spans) for (const w of [s.first, s.last]) expect(ageOfWave(w)).toBe(s.ix);
     for (const w of ageBossWaves()) expect(waveInfo(w).ageBoss).toBe(true);
-    expect(spans[0].ix).toBe(FIRST_WORLD_AGE);
+    expect(spans[0].ix).toBe(FIRST_AGE);
     for (let i = 1; i < spans.length; i++) { expect(spans[i].ix - spans[i - 1].ix).toBe(1); expect(spans[i].first).toBe(spans[i - 1].last + 1); }
     for (const s of spans) {
       expect(s.first).toBe(firstWaveOfAge(s.ix));
@@ -179,21 +206,30 @@ describe('enemies page: waves, curve, ages, links', () => {
     expect(waveInAge(b.ix, a.first + 4)).toBe(Math.min(b.last, b.first + 4));
     expect(waveInAge(a.ix, a.first + 4)).toBe(a.first + 4);
     // an age the clock never reaches maps to the nearest one it does
-    if (FIRST_WORLD_AGE > 0) expect(spanOf(0)).toBe(spans[0]);
+    if (FIRST_AGE > 0) expect(spanOf(0)).toBe(spans[0]);
   });
   test('the age boss of a world-advancing wave advances the world', () => {
     const w = nextAgeBossWave(1);
-    expect(waveInfo(w).advancesWorld).toBe(worldAgeOfWave(w + 1) > worldAgeOfWave(w));
+    expect(waveInfo(w).advancesWorld).toBe(ageOfWave(w + 1) > ageOfWave(w));
   });
   test('deep links', () => {
     expect(parseHash('#wave=60')).toEqual({ wave: 60 });
-    expect(parseHash('#medieval/brute')).toEqual({ age: 'medieval', kind: 'brute' });
-    expect(parseHash('#medieval/brute&wave=75')).toEqual({ age: 'medieval', kind: 'brute', wave: 75 });
+    expect(parseHash('#modern/brute')).toEqual({ age: 'modern', kind: 'brute' });
+    expect(parseHash('#modern/brute&wave=45')).toEqual({ age: 'modern', kind: 'brute', wave: 45 });
     expect(parseHash('#future/boss')).toEqual({ age: 'future', kind: 'ageboss' });
     expect(parseHash('#waves&wave=999')).toEqual({ section: 'waves', wave: MAX_WAVE });
     expect(parseHash('#nonsense')).toEqual({});
-    const h = makeHash({ age: 'bronze', kind: 'healer', wave: 44 });
-    expect(parseHash(h)).toEqual({ age: 'bronze', kind: 'healer', wave: 44 });
+    const h = makeHash({ age: 'modern', kind: 'healer', wave: 44 });
+    expect(parseHash(h)).toEqual({ age: 'modern', kind: 'healer', wave: 44 });
     expect(parseHash(makeHash({ wave: 12 }))).toEqual({ wave: 12 });
+  });
+  test('old links to ages the machine game never reaches open the nearest age it shows', () => {
+    const first = AGE_IDS[FIRST_AGE];
+    for (const old of AGE_IDS.slice(0, FIRST_AGE)) {
+      expect(shownAge(old)).toBe(first);
+      expect(parseHash(`#${old}/brute&wave=75`)).toEqual({ age: first, kind: 'brute', wave: 75 });
+      expect(parseHash(`#${old}`)).toEqual({ age: first });
+    }
+    for (const s of ageSpans()) expect(shownAge(s.id)).toBe(s.id);
   });
 });

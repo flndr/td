@@ -1,6 +1,12 @@
-// Masteries: a page of the website. Placeholder until its author fills it in.
+// Entry of the Masteries page (site/masteries/index.html mounts it into <div id="app">). The texts render at once;
+// the simulation that gives the real figures is loaded after the first paint.
 import { render } from 'preact';
 import '../shared/site.css';
-import { SiteNav } from '../shared/nav';
+import './masteries.css';
+import { MasteriesPage, loadNumbers } from './page';
 
-render(<><SiteNav page="masteries" root="../" /><main style={{ padding: '24px 16px', color: '#e8ecf5' }}><h1>Masteries</h1><p>Being written.</p></main></>, document.getElementById('app')!);
+const el = document.getElementById('app');
+if (el) {
+  render(<MasteriesPage />, el);
+  loadNumbers();
+}

@@ -84,7 +84,7 @@ const BANDS: Spec = {
   uc: (g) => 47 + 55 * g, uPitch: 55, uStart: 0, uEnd: 360,
   vStart: 2, gap: 10,
   plain: { spine: 27, branch: [76, 123, 170], size: 196 },
-  named: { spine: 27, branch: [92, 155, 218], size: 262 },
+  named: { spine: 27, branch: [100, 170, 240], size: 286 },
   fuse: 64, fuseOff: 59,
   rCore: 21, rTier: 17, rSyn: 17, hit: 46,
 };
@@ -97,8 +97,10 @@ const COLUMNS: Spec = {
   rCore: 18, rTier: 14, rSyn: 13, hit: 30,
 };
 /** Width a name beside a socket may take, and its line height. */
-export const NAME_WIDTH = 50;
-export const NAME_LINE = 10;
+export const NAME_WIDTH = 52;
+export const NAME_LINE = 12;
+/** Font size of those names (viewBox units, about CSS px at phone width: the tree is drawn 360 wide). */
+export const NAME_SIZE = 11;
 /** Width of the tab along a band's edge that carries the lane's name (phone arrangement). */
 export const TAB = 15;
 

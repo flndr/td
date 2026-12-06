@@ -4,16 +4,31 @@
 //   offset, which is the game's "no spread" path; its health, shield, armour, speed, gold come straight from it;
 // - the spread inside a wave (health range, elites, speed range) is applied with ENEMY_SPREAD, the same
 //   constants spawnEnemy uses; leak cost is the kind's `lives` x AGE_BOSS.lives for the age boss (game.leak);
-// - what a wave contains is makeWave(w), the function the game sends waves with.
-// Pure: no DOM. tests/site_enemies.test.ts checks it against a real Game sending real waves.
+// - what a wave contains is makeWaveFor(w, CLOCK), the function the game sends waves with.
+// The page shows the MACHINE game's world: every age, wave boundary, health and gold figure is on the clock
+// the machine game runs (CLOCK_MASTERY: the world starts in the Industrial Age; the age length is read from it),
+// and the calculator Game is made with that clock, so machine mode's own enemy curves apply.
+// Pure: no DOM. tests/site_enemies.test.ts checks it against a real machine-clock Game sending real waves.
 import { Game } from '../../game';
-import { ENEMIES, ENEMY_SPREAD, PACK, UNLOCK_AT, WAVE_GAP, makeWave } from '../../config';
+import { ENEMIES, ENEMY_SPREAD, PACK, UNLOCK_AT, WAVE_GAP, makeWaveFor } from '../../config';
 import {
-  AGES, AGE_BOSS, AGE_IDS, FIRST_WORLD_AGE, FUTURE, firstWaveOfAge, hasAgeBoss, isAgeBossWave, lastWaveOfAge, worldAgeOfWave,
+  AGES, AGE_BOSS, AGE_IDS, CLOCK_MASTERY, FUTURE, clockAgeOfWave, clockFirstWave, clockHasAgeBoss, clockIsAgeBossWave, clockLastWave,
 } from '../../data/ages';
-import type { AgeId, AgeIx, Enemy, EnemyId, WaveDef } from '../../types';
+import type { AgeId, AgeIx, Enemy, EnemyId, WaveDef, WorldClock } from '../../types';
 
-export const MAX_WAVE = 200;
+/** The world clock the page shows: the machine game's. */
+export const CLOCK: WorldClock = CLOCK_MASTERY;
+/** The world age of wave 1 on the page's clock (the Industrial Age). */
+export const FIRST_AGE: AgeIx = CLOCK.firstAge as AgeIx;
+export const ageOfWave = (w: number): AgeIx => clockAgeOfWave(CLOCK, w);
+export const hasAgeBoss = (w: number): boolean => clockHasAgeBoss(CLOCK, w);
+export const isAgeBossWave = (w: number): boolean => clockIsAgeBossWave(CLOCK, w);
+export const firstWaveOfAge = (ix: number): number => clockFirstWave(CLOCK, ix);
+export const lastWaveOfAge = (ix: number): number => clockLastWave(CLOCK, ix);
+
+/** Waves the page covers: the ages before the Future and as many Future waves again as there were before it
+ *  (two ages of 30 waves: waves 1-150), so the endless last age is shown well past its start. */
+export const MAX_WAVE = CLOCK.ageWaves * (FUTURE - CLOCK.firstAge) * 2 + CLOCK.ageWaves;
 
 /** The nine kinds of every world age: seven ordinary kinds, the 10-wave champion and the age boss. */
 export type KindId = Exclude<EnemyId, 'boss'> | 'champion' | 'ageboss';
@@ -39,7 +54,7 @@ interface Internals {
 }
 
 let game: Game | null = null;
-function G(): Game { return (game ??= new Game({ seed: 1 })); }
+function G(): Game { return (game ??= new Game({ seed: 1, clock: CLOCK })); }
 function X(): Internals {
   const x = G() as unknown as Internals;
   if (typeof x.spawnEnemy !== 'function') throw new Error('Game.spawnEnemy is gone: the Enemies page needs updating');
@@ -49,10 +64,10 @@ function X(): Internals {
 const waveCache = new Map<number, WaveDef>();
 function waveDefAny(w: number): WaveDef {
   let d = waveCache.get(w);
-  if (!d) { d = makeWave(w); waveCache.set(w, d); }
+  if (!d) { d = makeWaveFor(w, CLOCK); waveCache.set(w, d); }
   return d;
 }
-/** The game's own wave recipe (makeWave), cached. */
+/** The game's own wave recipe on the machine clock (makeWaveFor), cached. */
 export function waveDef(w: number): WaveDef {
   return waveDefAny(clampWave(w));
 }
@@ -162,7 +177,7 @@ export function kindStats(kind: KindId, w: number): KindStats {
   const mite = def.split > 0 ? plain('mite', false, at) : null;
   const first = kind === 'champion' ? nextChampionWave(1) : ageBoss ? nextAgeBossWave(1) : UNLOCK_AT[type] ?? 1;
   return {
-    kind, type, wave: at, age: worldAgeOfWave(at),
+    kind, type, wave: at, age: ageOfWave(at),
     hp: p.hp, hpLo: p.hp * lo, hpHi: p.hp * hi,
     eliteChance, eliteLo: spread ? p.hp * lo * sp.eliteHp : 0, eliteHi: spread ? p.hp * hi * sp.eliteHp : 0,
     hpMean,
@@ -268,7 +283,7 @@ export function waveInfo(w: number): WaveInfo {
   }
   const lastSpawn = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
   return {
-    w, age: worldAgeOfWave(w), theme: def.theme, count: def.spawns.length, groups,
+    w, age: ageOfWave(w), theme: def.theme, count: def.spawns.length, groups,
     champions: by.get('champion')?.length ?? 0,
     ageBoss: !!def.ageBoss,
     totalHp: total,
@@ -279,7 +294,7 @@ export function waveInfo(w: number): WaveInfo {
     gold: def.gold,
     hpMul: def.hpMul,
     leakAll,
-    advancesWorld: !!def.ageBoss && isAgeBossWave(w) && worldAgeOfWave(w + 1) > worldAgeOfWave(w),
+    advancesWorld: !!def.ageBoss && isAgeBossWave(w) && ageOfWave(w + 1) > ageOfWave(w),
   };
 }
 
@@ -308,7 +323,7 @@ let spanCache: AgeSpan[] | null = null;
 export function ageSpans(): AgeSpan[] {
   if (spanCache) return spanCache;
   const out: AgeSpan[] = [];
-  for (let ix = FIRST_WORLD_AGE; ix <= FUTURE; ix++) {
+  for (let ix = FIRST_AGE; ix <= FUTURE; ix++) {
     const first = firstWaveOfAge(ix);
     if (!(first >= 1) || first > MAX_WAVE) continue;
     const last = lastWaveOfAge(ix);
@@ -337,14 +352,20 @@ export function waveInAge(ix: AgeIx, w: number): number {
   const span = spanOf(ix);
   w = clampWave(w);
   if (w >= span.first && w <= span.last) return w;
-  const off = w - spanOf(worldAgeOfWave(w)).first;
+  const off = w - spanOf(ageOfWave(w)).first;
   return Math.min(span.last, span.first + off);
 }
 
 // ---------- deep links ----------
 
+/** The age the page shows for an age id: itself when the machine game reaches it, else the nearest one it does
+ *  (an old link to #stone or #medieval opens the Industrial Age). */
+export function shownAge(id: AgeId): AgeId { return AGE_IDS[spanOf(AGE_IDS.indexOf(id)).ix]; }
+
 export interface LinkState { wave?: number; age?: AgeId; kind?: KindId; section?: 'waves' | 'curve' }
-/** Parses "#wave=60", "#medieval", "#medieval/brute", "#medieval/brute&wave=75", "#waves&wave=12". */
+/** Parses "#wave=60", "#modern", "#modern/brute", "#modern/brute&wave=45", "#waves&wave=12". Every age id of the
+ *  game is accepted, so old links to an age the machine game never reaches still parse (the page then opens
+ *  the nearest age it shows: spanOf). */
 export function parseHash(h: string): LinkState {
   const out: LinkState = {};
   for (const raw of h.replace(/^#/, '').split(/[/&,;]/)) {
@@ -352,7 +373,7 @@ export function parseHash(h: string): LinkState {
     if (!t) continue;
     const m = /^w(?:ave)?=?(\d+)$/.exec(t);
     if (m) out.wave = clampWave(Number(m[1]));
-    else if (isAgeId(t)) out.age = t;
+    else if (isAgeId(t)) out.age = shownAge(t);
     else if (t === 'boss') out.kind = 'ageboss';
     else if (isKindId(t)) out.kind = t;
     else if (t === 'waves' || t === 'curve') out.section = t;

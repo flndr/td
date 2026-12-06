@@ -135,6 +135,8 @@ export interface MachineScreenProps {
   dock?: ComponentChildren;
   /** Under the character sheet. */
   sheetExtra?: ComponentChildren;
+  /** Under the head of the Combos view (the preview: a first-draft note, a link to the full catalogue). */
+  combosNote?: ComponentChildren;
   /** Over everything: the host's own sheets and cards. */
   overlay?: ComponentChildren;
 }
@@ -521,7 +523,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
 
   const body = view === 'machine' ? sheetBody
     : view === 'items' ? <ItemsView build={b} catalogue={catalogue} fitted={slots} stash={props.stash ?? null} onItem={(id, slot) => setWin({ kind: 'item', id, slot })} />
-      : view === 'combos' ? <CombosView build={b} wide={wide} onPair={(p) => setWin({ kind: 'pair', key: p.key })} />
+      : view === 'combos' ? <CombosView build={b} wide={wide} note={props.combosNote} onPair={(p) => setWin({ kind: 'pair', key: p.key })} />
         : view === 'lanes' ? (
           <div class="mt-all">
             <p class="mt-all-note">All eight masteries, lane by lane. A machine runs {RULES.maxLanes === 1 ? 'one' : 'two'} of them; tap any node to read it.</p>

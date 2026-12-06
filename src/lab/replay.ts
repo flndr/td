@@ -3,6 +3,7 @@
 import { fmt } from '../config';
 import { TREE, numeral } from '../mastery/model';
 import * as E from './engine';
+import { ITEMS } from '../mastery/data/items';
 import { STREAM_KINDS, streamKindName, type LaneStats } from './sim';
 import { decodeSetup, machineLine, resultLine, resultOf, sourceAge, sourceLine, type BuildId, type LaneResult, type Setup } from './setup';
 import { treeAge } from './sim';
@@ -16,6 +17,8 @@ export interface ReplayLane {
   /** Per machine: what the game built, and per module what it did. */
   machines: {
     level: number; points: number; overdrive: number; gold: number; err: string;
+    /** Item slots as built (names; null = empty). */
+    items: (string | null)[];
     modules: { title: string; grade: number; dealt: number; kills: number; dps: number; hits: number; mode: string; stats: Record<string, number> }[];
   }[];
 }
@@ -40,6 +43,7 @@ export function replaySetup(setup: Setup, notes: string[] = []): Replay {
         const g = l.game, m = x.m;
         return {
           level: m?.level ?? 0, points: m?.points ?? 0, overdrive: m?.overdrive ?? 0, gold: m ? (g.machineGold ? g.machineGold(m) : m.spent) : 0, err: x.err,
+          items: (m?.items ?? []).map((id) => (id ? ITEMS.find((it) => it.id === id)?.name ?? id : null)),
           modules: (m?.modules ?? []).map((t) => ({
             title: TREE.lane[t.type]?.title ?? t.type, grade: t.grade ?? 0, dealt: t.dealt, kills: t.kills, dps: g.dps(t),
             hits: g.hitsPerShot ? g.hitsPerShot(t) : 1, mode: t.mode,
@@ -65,7 +69,7 @@ export function compareResult(seen: LaneResult, got: LaneResult): string[] {
   return diff;
 }
 
-export interface ReportOpts { kinds?: boolean; timeline?: boolean; towers?: boolean }
+export interface ReportOpts { kinds?: boolean; timeline?: boolean; towers?: boolean; worth?: boolean }
 
 /** The replay as text: setup, builds, readouts per lane, comparison, match against the player's results, diagnosis. */
 export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
@@ -84,7 +88,8 @@ export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
     out.push('  ' + resultLine(l.result) + `${l.stats.income > 0 ? ` · salvage income ${fmt(l.stats.income)}` : ''}${l.stats.done ? '' : ' (time limit)'}`);
     l.machines.forEach((m, j) => {
       if (m.err) { out.push(`  machine ${j + 1}: ERROR ${m.err}`); return; }
-      out.push(`  machine ${j + 1}: level ${m.level}, ${m.points} points${m.overdrive ? `, ${m.overdrive} overdrive` : ''}, gold ${fmt(m.gold)}`);
+      const items = m.items.filter((x) => x);
+      out.push(`  machine ${j + 1}: level ${m.level}, ${m.points} points${m.overdrive ? `, ${m.overdrive} overdrive` : ''}, gold ${fmt(m.gold)}${items.length ? `, items: ${items.join(', ')}` : ''}`);
       for (const t of m.modules) {
         out.push(`    ${t.title} ${numeral(t.grade)}: dealt ${fmt(t.dealt)} (${l.stats.dealt > 0 ? Math.round((t.dealt / l.stats.dealt) * 100) : 0}%), kills ${t.kills}${t.dps > 0 ? `, ${fmt(t.dps)}/s ${!isFinite(t.hits) ? 'to everything in its field' : t.hits > 1 ? `up to ${Math.round(t.hits)} targets` : 'one target'}` : ''}`);
       }
@@ -133,6 +138,15 @@ export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
       out.push(`  Lane ${i + 1}: ${parts.join(' · ')}`);
     });
   }
+  if (o.worth) {
+    out.push('');
+    out.push('What each combination node and item adds (the same lane run again without it):');
+    r.lanes.forEach((l, i) => s.lanes[i].forEach((_, j) => {
+      const w = E.worthSync(i, j);
+      if (!w.length) { out.push(`  Lane ${i + 1} machine ${j + 1}: no combination node or item`); return; }
+      for (const x of w) out.push(`  Lane ${i + 1} machine ${j + 1} ${x.kind === 'item' ? 'item' : 'node'} ${x.name}${x.also ? ` (+${x.also} needing it)` : ''}: ${worthText(l.stats, x.without)}`);
+    }));
+  }
   if (o.towers) {
     out.push('');
     out.push('Modules as built (stats):');
@@ -141,4 +155,12 @@ export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
     })));
   }
   return out.join('\n');
+}
+
+/** "damage +12% (1.2M), kills +40, leaked -31": what the lane has with it, compared with the lane without it. */
+export function worthText(withIt: LaneStats, without: LaneStats): string {
+  const d = withIt.dealt - without.dealt;
+  const pctTxt = without.dealt > 0 ? `${d >= 0 ? '+' : ''}${((d / without.dealt) * 100).toFixed(1)}%` : 'new';
+  const sg = (v: number) => (v > 0 ? '+' : '') + v;
+  return `damage ${pctTxt} (${d >= 0 ? '+' : '-'}${fmt(Math.abs(d))}), kills ${sg(withIt.kills - without.kills)}, leaked ${sg(withIt.leaked - without.leaked)}`;
 }

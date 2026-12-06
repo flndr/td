@@ -6,9 +6,31 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { readdirSync, rmSync, existsSync } from 'node:fs';
+import { copyFileSync, readdirSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { MACHINE_ART } from './src/mastery/art';
+import { headTags } from './scripts/site-meta';
+
+/** VITE_SITE=1: built for the website, where this folder is copied as it is to <site>/tree/. The page then shows the
+ *  site's menu (main.tsx), gets the site's title, description and link-preview tags, and an index.html beside
+ *  mastery.html so that <site>/tree/ opens it. It ships its own fonts/, icons/ and art/machine/ as the stand-alone build does:
+ *  it works wherever the folder is put, and loads nothing from the site's other folders. */
+const SITE = !!process.env.VITE_SITE;
+const TITLE = 'Mastery tree · Age of Defense';
+const DESCRIPTION = "Try the machine's mastery tree: install two of eight masteries, spend points node by node and see the machine's numbers change. A first draft.";
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const sitePage = {
+  name: 'tree-site-page',
+  transformIndexHtml(html: string): string {
+    if (!SITE) return html;
+    return html
+      .replace(/<title>[^<]*<\/title>/, `<title>${esc(TITLE)}</title>\n    <meta name="description" content="${esc(DESCRIPTION)}" />`)
+      .replace('</head>', headTags({ root: '../', path: 'tree/', title: TITLE, description: DESCRIPTION, icons: 'icons/', appTags: false }) + '\n  </head>');
+  },
+  closeBundle(): void {
+    if (SITE && existsSync(join(outDir, 'mastery.html'))) copyFileSync(join(outDir, 'mastery.html'), join(outDir, 'index.html'));
+  },
+};
 
 let outDir = 'dist-mastery';
 const onlyMachineArt = {
@@ -39,7 +61,7 @@ const onlyMachineArt = {
 
 export default defineConfig({
   base: './',
-  plugins: [preact(), viteSingleFile(), onlyMachineArt],
+  plugins: [preact(), viteSingleFile(), onlyMachineArt, sitePage],
   build: {
     target: ['es2020', 'safari14'],
     outDir: 'dist-mastery',

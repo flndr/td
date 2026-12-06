@@ -26,6 +26,21 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 initShare();
 
+// the website's menu when the page is built for the site (VITE_SITE=1, copied to <site>/tree/); without the flag
+// this builds to nothing. The bar is the first element of <body>; the screen stands below it (mt-site class,
+// preview.css), its height kept in --site-navh. The bar takes the top safe area, so the screen leaves it out.
+if (import.meta.env.VITE_SITE) {
+  document.documentElement.classList.add('mt-site');
+  void import('../site/shared/nav').then((m) => {
+    m.mountSiteNav('tree', '../');
+    const nav = document.getElementById('site-nav');
+    if (!nav) return;
+    const set = (): void => document.documentElement.style.setProperty('--site-navh', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(nav);
+  });
+}
+
 // read-only hook for automated checks
 (window as unknown as { __mastery: unknown }).__mastery = {
   build: () => build.value,

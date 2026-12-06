@@ -454,6 +454,18 @@ export function routeTo(b: MachineBuild, id: NodeId, tree: Tree = TREE): Route {
   return { nodes: out, cost: total, age };
 }
 
+/** A machine to try a pair on (the preview's "Try it", the catalogue's link into the tree): the cap of the second
+ *  world age (or of the only one), both lanes up to the pair's highest rank that age allows, the rest unspent.
+ *  Pure: a helper over the rules above, it changes none of them. */
+export function pairTrial(p: PairInfo, tree: Tree = TREE): MachineBuild {
+  const worldAge = Math.min(1, tree.rules.worldAges.length - 1);
+  let b: MachineBuild = { level: levelCap(worldAge, tree.rules), worldAge, nodes: [] };
+  const goal = [...p.nodes].reverse().find((n) => n.age <= worldAge);
+  const way = goal ? routeTo(b, goal.id, tree).nodes : [tree.lane[p.a].core[0].id, tree.lane[p.b].core[0].id];
+  for (const id of way) b = buy(b, id, tree) ?? b;
+  return b;
+}
+
 /** Follow a saved build order: the first node of `plan` the machine does not own and can buy now (its required
  *  nodes, the world age and its points all allow it), or null. With `ignorePoints` the points are not checked,
  *  so a panel can show what comes next while the machine still saves up for it. */

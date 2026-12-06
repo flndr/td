@@ -7,7 +7,7 @@ import { ITEMS, ITEM_RULES } from './data/items';
 import { MASTERY_RULES, PRESET_BUILDS } from './data/rules';
 import type { ScreenMessage, ScreenView } from './embed';
 import {
-  TREE, buy, cost, fit, itemSlots, levelCap, levelGold, nodeLabel, pointsLeft, refund, routeTo, spent, type MachineBuild, type PairInfo,
+  TREE, buy, cost, fit, itemSlots, levelCap, levelGold, nodeLabel, pairTrial, pointsLeft, refund, spent, type MachineBuild, type PairInfo,
 } from './model';
 
 /** The stepper's upper end. Not a rule: overdrive levels have no end, three digits are what the display holds. */
@@ -184,11 +184,7 @@ export function takeOff(slot: number): boolean {
 export function tryPair(p: PairInfo): void {
   stopPlay(false);
   push('try');
-  const worldAge = Math.min(1, MASTERY_RULES.worldAges.length - 1);
-  let b: MachineBuild = { level: levelCap(worldAge), worldAge, nodes: [] };
-  const goal = [...p.nodes].reverse().find((n) => n.age <= worldAge);
-  const way = goal ? routeTo(b, goal.id).nodes : [TREE.lane[p.a].core[0].id, TREE.lane[p.b].core[0].id];
-  for (const id of way) b = buy(b, id) ?? b;
+  const b = pairTrial(p);
   build.value = b;
   presetId.value = null;
   plan.value = null;

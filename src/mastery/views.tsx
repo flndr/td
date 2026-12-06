@@ -353,9 +353,11 @@ export interface CombosViewProps {
   wide: boolean;
   /** A pair was tapped. */
   onPair: (pair: PairInfo) => void;
+  /** The host's own words under the head (the preview: a first-draft note and a link to the full catalogue). */
+  note?: ComponentChildren;
 }
 
-export function CombosView({ build: b, wide, onPair }: CombosViewProps): JSX.Element {
+export function CombosView({ build: b, wide, onPair, note }: CombosViewProps): JSX.Element {
   const run = lanesOf(b);
   const mine = machinePair(b);
   const [lane, setLane] = useState<MasteryId>(run[0] ?? TREE.lanes[0].id);
@@ -368,6 +370,7 @@ export function CombosView({ build: b, wide, onPair }: CombosViewProps): JSX.Ele
         <span class="mt-kick">{TREE.pairs.length} combinations</span>
         <h2>Every two masteries fuse</h2>
         <p>A machine runs {maxLanes() === 2 ? 'two' : maxLanes()} masteries. Which two decides its combination lane: three nodes that neither mastery has alone.{withNodes < TREE.pairs.length ? ` ${withNodes} of the ${TREE.pairs.length} pairs are written so far.` : ''}</p>
+        {note}
       </div>
       <div class="mt-cv-grid" role="grid" aria-label="Masteries against masteries" style={{ '--n': String(lanes.length) }}>
         <span class="mt-cv-corner" />

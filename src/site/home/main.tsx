@@ -1,232 +1,422 @@
-// Landing page (./): first screen with PLAY, then the six ages, the eight tower families, how a run works,
-// the enemies, the Tower Lab, the leaderboard and the build it reflects.
+// Landing page (./): the machine game as a showcase. Everything about the machine, its masteries, pairs, tree
+// and items comes from the game's data at build time (virtual:site-machine, vite.site.config.ts); the masteries
+// and combinations are being rethought, so this file holds no names, numbers or lines of its own about them.
+//   hero       the machine itself (layered portrait), changing its frame and two modules, or under the thumb
+//   machine    the three frames side by side
+//   masteries  the eight lanes as cards
+//   pairs      a few named pairs (a first draft)
+//   tree       a live miniature of the tree with the example builds lighting up
+//   items      what the picks of a run became
+//   lab        the Machine Lab with a real screenshot
+//   gallery    gameplay pictures of the machine game, once shots.json has them (files "machines-*")
+//   status     early preview, and the classic game as a footnote
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../shared/site.css';
 import './home.css';
 import { SiteNav } from '../shared/nav';
-import { TowerSprite } from '../shared/sprite';
-import { LeaderboardPanel } from '../shared/Board';
-import { ageName, readProgress, readSavedRun } from '../shared/game-save';
-import { shot, shotsMatching, type Shot } from '../shared/shots';
-import { BOARDS } from 'virtual:site-art';
-import { AGES, ENEMIES, FAMILIES, STEPS } from './content';
+import { MachinePic, laneOf } from '../shared/machine-pic';
+import { shotsMatching, type Shot } from '../shared/shots';
+import { MACHINE, type SitePair } from 'virtual:site-machine';
+import { LaneGlyph } from '../../mastery/glyphs';
+import labPic from './pics/lab.webp?url';
 
 const ROOT = './';
-const PLAY = ROOT + 'play/';
-const boardUrl = (age: string): string => ROOT + 'play/' + (BOARDS[age]?.image ?? `art/${age}/board.webp`);
-const fmtN = (n: number): string => n.toLocaleString('en-US');
-/** 1x1 transparent image: what a <picture> shows on screens where its picture is not wanted. */
-const NONE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const L = MACHINE.lanes;
+const FRAMES = MACHINE.art.frames;
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** "Steam frame" -> "Steam": the short label of a frame for small buttons. */
+const short = (frame: string): string => frame.split(' ')[0];
+const words = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
+const roman = (cols: number[]): string => (cols.length > 1 ? `${ROMAN[cols[0]]} to ${ROMAN[cols[cols.length - 1]]}` : ROMAN[cols[0]] ?? '');
+const pairTitle = (p: { a: string; b: string }): string => `${laneOf(p.a)?.title ?? p.a} + ${laneOf(p.b)?.title ?? p.b}`;
+const findPair = (a: string, b: string): SitePair | undefined => MACHINE.pairs.find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
 
-function PlayIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M6 3.5v13l10.5-6.5z" fill="currentColor" />
-    </svg>
-  );
+/** The pairs the hero walks through: the designers' favourites first, then the other named ones. */
+const SHOWCASE: SitePair[] = (() => {
+  const named = MACHINE.pairs.filter((p) => p.named);
+  const list = [...named.filter((p) => p.favourite), ...named.filter((p) => !p.favourite)];
+  return list.length ? list : MACHINE.pairs.slice(0, 6);
+})();
+
+function Arrow() {
+  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>;
 }
 
-/** An image that gets its source only once it is (nearly) on screen, clipped by scrolling strips too. */
-function LazyImg({ src, alt, w, h, class: cls }: { src: string; alt: string; w: number; h: number; class?: string }) {
-  const ref = useRef<HTMLImageElement>(null);
-  const [on, setOn] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === 'undefined') { setOn(true); return; }
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setOn(true); io.disconnect(); } }, { rootMargin: '300px 120px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  return (
-    <img ref={ref} class={(cls ?? '') + (loaded ? ' in' : '')} src={on ? src : undefined} alt={alt} width={w} height={h} decoding="async"
-      onLoad={() => setLoaded(true)} />
-  );
+function Dot({ id }: { id: string }) {
+  return <i class="dot" style={{ background: laneOf(id)?.colour }} aria-hidden="true" />;
 }
+
+/** Two lane names in their colours. */
+function PairName({ a, b }: { a: string; b: string }) {
+  return <span class="pn"><span style={{ color: laneOf(a)?.colour }}>{laneOf(a)?.title}</span> + <span style={{ color: laneOf(b)?.colour }}>{laneOf(b)?.title}</span></span>;
+}
+
+// ---------------------------------------------------------------- hero
 
 function Hero() {
-  const run = readSavedRun();
-  const prog = readProgress();
-  const tall = shot('hero-tall.webp');
-  const wide = shot('hero-wide.webp');
-  const [inPic, setIn] = useState(false);
+  const [frame, setFrame] = useState(0);
+  const [mods, setMods] = useState<string[]>(() => (SHOWCASE[0] ? [SHOWCASE[0].a, SHOWCASE[0].b] : []));
+  const [auto, setAuto] = useState(!reduced);
+  const step = useRef(0);
+
+  useEffect(() => {
+    if (!auto) return;
+    const t = setInterval(() => {
+      step.current++;
+      const p = SHOWCASE[step.current % SHOWCASE.length];
+      if (p) setMods([p.a, p.b]);
+      if (step.current % 3 === 0) setFrame((f) => (f + 1) % FRAMES.length);
+    }, 2600);
+    return () => clearInterval(t);
+  }, [auto]);
+
+  // warm the next pictures so the cross-fade has them
+  useEffect(() => {
+    if (!auto || typeof Image === 'undefined') return;
+    const n = step.current + 1;
+    const p = SHOWCASE[n % SHOWCASE.length];
+    const f = n % 3 === 0 ? (frame + 1) % FRAMES.length : frame;
+    for (const layer of ['chassis', ...(p ? [p.a, p.b] : [])]) new Image().src = `${ROOT}play/${MACHINE.art.base}/${FRAMES[f]}/${layer}.webp`;
+  }, [mods, frame, auto]);
+
+  const toggle = (id: string): void => {
+    setAuto(false);
+    setMods((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id].slice(-MACHINE.maxLanes)));
+  };
+  const age = MACHINE.ages[frame];
+  const pair = mods.length === 2 ? findPair(mods[0], mods[1]) : undefined;
+  const lane = mods.length === 1 ? laneOf(mods[0]) : undefined;
+  const capName = pair ? (pair.named ? pair.name : pairTitle(pair)) : lane ? lane.title : MACHINE.name;
+  const capLine = pair ? (pair.line || `${laneOf(pair.a)?.installs} ${laneOf(pair.b)?.installs}`) : lane ? lane.installs : 'Tap a mastery below to bolt it on.';
+  const glow = mods.map((m) => laneOf(m)?.colour ?? '#29e0ff');
+
   return (
-    <header class="hero">
-      {/* Phone: one picture behind everything (a gameplay shot when there is one, else the Stone Age board). */}
-      <picture class="hero-bg">
-        {wide && <source media="(min-width: 900px)" srcset={wide.url} />}
-        {!wide && <source media="(min-width: 900px)" srcset={NONE} />}
-        <img class={inPic ? 'in' : ''} src={tall ? tall.url : boardUrl('stone')} alt="" fetchpriority="high" decoding="async" onLoad={() => setIn(true)} />
-      </picture>
+    <header class="hero" style={{ '--g1': glow[0] ?? '#29e0ff', '--g2': glow[1] ?? glow[0] ?? '#d9c38a' }}>
+      <div class="hero-glow g1" aria-hidden="true" /><div class="hero-glow g2" aria-hidden="true" />
       <div class="hero-in s-wrap">
         <div class="hero-copy">
-          <h1 class="hero-plate s-plate brass"><span class="l1">Age of</span><span class="l2">Defense</span></h1>
-          <p class="hero-tag">A tower defense game for your phone. Hold the gate from the Stone Age to the Future, one wave at a time.</p>
+          <p class="hero-kick">Start with steam. End with a monster.</p>
+          <h1 class="hero-h">Age of Defense</h1>
+          <p class="hero-pitch">A tower defense for your phone with one tower: the {MACHINE.name.toLowerCase()}. {MACHINE.line}</p>
+        </div>
+        <div class="hero-cta">
           <div class="hero-act">
-            <a class="s-btn primary big hero-play" href={PLAY}>
-              <PlayIcon />{run && run.wave > 0 ? <>Continue: wave {fmtN(run.wave)}</> : 'Play'}
-            </a>
-            <p class="hero-sub">
-              {prog.best > 0
-                ? <>Your best: wave <b>{fmtN(prog.best)}</b>, {ageName(prog.bestAge)} world.</>
-                : <>Plays in the browser, held upright. Nothing to install.</>}
-            </p>
-            <div class="hero-links">
-              <a href="#towers">Towers</a><a href="#how">How a run works</a><a href={ROOT + 'lab/'}>Tower Lab</a>
+            <a class="s-btn primary" href={ROOT + 'tree/'}>Explore the tree</a>
+            <a class="s-btn lab" href={ROOT + 'lab/'}>Open the lab</a>
+          </div>
+          <a class="hero-prev" href={ROOT + 'play/'}>Play the early preview <Arrow /></a>
+        </div>
+        <div class="hero-stage">
+          <div class="hero-pic">
+            <MachinePic root={ROOT} frame={frame} mods={mods} zoom={1.4} label={`The ${MACHINE.name.toLowerCase()} in its ${age?.frame ?? ''}${mods.length ? ' with ' + mods.map((m) => laneOf(m)?.title).join(' and ') : ''}`} />
+            <div class="hero-frames" role="group" aria-label="Frame">
+              {MACHINE.ages.map((a, i) => (
+                <button key={a.id} type="button" aria-pressed={i === frame} onClick={() => { setAuto(false); setFrame(i); }}>{short(a.frame)}</button>
+              ))}
             </div>
           </div>
-        </div>
-        {/* Wide screens without a wide shot: the same map in two ages, side by side. */}
-        {!wide && (
-          <div class="hero-boards" aria-hidden="true">
-            <picture><source media="(min-width: 900px)" srcset={boardUrl('stone')} /><img class="b1" src={NONE} alt="" width={780} height={1170} /></picture>
-            <picture><source media="(min-width: 900px)" srcset={boardUrl('future')} /><img class="b2" src={NONE} alt="" width={780} height={1170} loading="lazy" /></picture>
+          <p class="hero-cap" aria-live="polite">
+            <b>{capName}</b>
+            {pair && pair.named && <PairName a={pair.a} b={pair.b} />}
+            <span class="hero-cl">{capLine}</span>
+          </p>
+          <div class="hero-lanes" role="group" aria-label={`Masteries: pick up to ${words(MACHINE.maxLanes)}`}>
+            {L.map((l) => (
+              <button key={l.id} type="button" aria-pressed={mods.includes(l.id)} title={l.title} aria-label={l.title}
+                style={{ '--c': l.colour }} onClick={() => toggle(l.id)}>
+                <LaneGlyph id={l.id} size={22} />
+              </button>
+            ))}
           </div>
-        )}
+        </div>
       </div>
     </header>
   );
 }
 
-function Ages() {
+// ---------------------------------------------------------------- the machine: three frames
+
+function Machine() {
   return (
-    <section class="s-sec ages" id="ages" aria-labelledby="ages-h">
+    <section class="s-sec sec-machine" id="machine" aria-labelledby="mach-h">
       <div class="s-wrap">
-        <span class="s-kick">Six worlds</span>
-        <h2 class="s-h2" id="ages-h">One road, six ages</h2>
-        <p class="s-lead">You defend the same map all run long. Every 30 waves it jumps to the next age: new ground, new buildings, new enemies on the same road.</p>
-      </div>
-      <ol class="ages-strip s-wrap" aria-label="The six ages">
-        {AGES.map((a, i) => {
-          const s: Shot | null = shot(`${a.id}-phone.webp`);
-          return (
-            <li class="age-card" key={a.id}>
-              <div class={'age-pic' + (s ? ' shot' : '')}>
-                <LazyImg src={s ? s.url : boardUrl(a.id)} alt={s ? s.alt : `The map in the ${a.name}`} w={s?.w || 780} h={s?.h || 1170} />
-              </div>
-              <div class="age-txt">
-                <h3><span class="age-n" aria-hidden="true">{i + 1}</span>{a.name}</h3>
-                <p class="age-w s-num">{a.waves}</p>
-                <p>{a.line}</p>
-                <p class="age-boss">{a.boss}</p>
-              </div>
+        <span class="s-kick">One tower</span>
+        <h2 class="s-h2" id="mach-h">The {MACHINE.name.toLowerCase()}, in {words(MACHINE.ages.length)} frames</h2>
+        <p class="s-lead">Every {MACHINE.name.toLowerCase()} you place starts the same. Gold buys levels, levels buy points in its own tree, and the age of the world sets its frame.</p>
+        <ol class="frames">
+          {MACHINE.ages.map((a, i) => (
+            <li key={a.id} class="frame">
+              <MachinePic root={ROOT} frame={i} mods={[]} lazy zoom={1.3} label={`${a.frame}, ${a.name}`} />
+              <h3>{a.frame}</h3>
+              <p class="frame-age">{a.name}</p>
+              <p class="frame-n">Up to level <b class="s-num">{a.cap}</b>{a.grades.length ? <>, grades <b>{roman(a.grades)}</b></> : null}</p>
             </li>
-          );
-        })}
-      </ol>
+          ))}
+        </ol>
+        <a class="s-btn sec-btn" href={ROOT + 'machine/'}>The machine: frames, levels, points <Arrow /></a>
+      </div>
     </section>
   );
 }
 
+// ---------------------------------------------------------------- masteries
+
+function Masteries() {
+  return (
+    <section class="s-sec sec-mast" id="masteries" aria-labelledby="mast-h">
+      <div class="s-wrap">
+        <span class="s-kick">{L.length} masteries</span>
+        <h2 class="s-h2" id="mast-h">Bolt on what it becomes</h2>
+        <p class="s-lead">The tree has a lane for every mastery. Its first node bolts that weapon or system onto the {MACHINE.name.toLowerCase()}; a machine runs {words(MACHINE.maxLanes)} at most.</p>
+        <ul class="mast-grid">
+          {L.map((l, i) => (
+            <li key={l.id}>
+              <a class="mast-card" href={`${ROOT}masteries/#${l.id}`} style={{ '--c': l.colour }}>
+                <MachinePic root={ROOT} frame={i % FRAMES.length} mods={[l.id]} lazy zoom={1.3} class="mast-pic" />
+                <span class="mast-h"><LaneGlyph id={l.id} size={20} /><b>{l.title}</b></span>
+                <span class="mast-line">{l.installs}</span>
+                <span class="mast-paths">{l.paths.map((p) => <i key={p.name}>{p.name}</i>)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <a class="s-btn sec-btn" href={ROOT + 'masteries/'}>Every mastery in depth <Arrow /></a>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- pairs
+
+function Pairs() {
+  const shown = SHOWCASE.slice(0, 6);
+  if (!shown.length) return null;
+  return (
+    <section class="s-sec sec-pairs" id="pairs" aria-labelledby="pairs-h">
+      <div class="s-wrap">
+        <span class="s-kick">Combinations</span>
+        <h2 class="s-h2" id="pairs-h">Two masteries make a pair</h2>
+        <p class="s-lead">Every pair of masteries has its own combination nodes, things neither can do alone. <span class="draft">First draft: {MACHINE.pairs.length} combinations, being reworked.</span></p>
+      </div>
+      <ul class="pair-strip s-wrap">
+        {shown.map((p, i) => (
+          <li key={p.a + p.b} class="pair-card">
+            <MachinePic root={ROOT} frame={i % FRAMES.length} mods={[p.a, p.b]} lazy zoom={1.25} />
+            <h3>{p.name}</h3>
+            <PairName a={p.a} b={p.b} />
+            {p.line && <p>{p.line}</p>}
+          </li>
+        ))}
+      </ul>
+      <div class="s-wrap"><a class="s-btn sec-btn" href={ROOT + 'combinations/'}>All combinations (first draft) <Arrow /></a></div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- tree: a live miniature
+
+const U = 10;                // one sub-column
+const LANE_W = 4 * U;        // spine and three paths
+const GAP = 8;
+const ROW = 26;
+const TOP = 30;
+const W = L.length * LANE_W + (L.length - 1) * GAP;
+const H = TOP + 6 * ROW + 6;
+const nx = (lane: number, sub: number): number => lane * (LANE_W + GAP) + sub * U + U / 2;
+const ny = (col: number): number => TOP + col * ROW + ROW / 2;
+
+function TreeMini() {
+  const presets = MACHINE.presets.filter((p) => p.at.length);
+  const [ix, setIx] = useState(0);
+  const [auto, setAuto] = useState(!reduced);
+  const box = useRef<HTMLDivElement>(null);
+  const [vis, setVis] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setVis(true); return; }
+    const io = new IntersectionObserver((es) => setVis(es.some((e) => e.isIntersecting)), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!auto || !vis || presets.length < 2) return;
+    const t = setInterval(() => setIx((i) => (i + 1) % presets.length), 6500);
+    return () => clearInterval(t);
+  }, [auto, vis, presets.length]);
+  const pre = presets[ix];
+  const lit = useMemo(() => {
+    const m = new Map<string, number>();
+    pre?.at.forEach((a, n) => { if (a[3] !== -1) m.set(`${a[0]}:${a[1]}:${a[2]}`, n); });
+    return m;
+  }, [pre]);
+  const combos = pre?.at.map((a, n) => ({ a, n })).filter((x) => x.a[3] === -1) ?? [];
+  const delay = (n: number): string => `${Math.min(n, 60) * 45}ms`;
+  // age bands (grade columns by world age)
+  const bands = MACHINE.ages.map((a) => a.grades).filter((g) => g.length);
+
+  return (
+    <div class="tm" ref={box}>
+      <svg key={pre?.id} class="tm-svg" viewBox={`-4 0 ${W + 8} ${H}`} role="img" aria-label={pre ? `The mastery tree with the example build ${pre.name} lit` : 'The mastery tree'}>
+        {bands.map((g, i) => (
+          <rect key={i} class={'tm-band b' + i} x={-4} y={ny(g[0]) - ROW / 2} width={W + 8} height={g.length * ROW} />
+        ))}
+        {L.map((l, li) => (
+          <g key={l.id} style={{ '--c': l.colour }}>
+            <g transform={`translate(${nx(li, 0) - 9} 4)`} class="tm-glyph"><LaneGlyph id={l.id} size={18} /></g>
+            <line class="tm-spine" x1={nx(li, 0)} x2={nx(li, 0)} y1={ny(0)} y2={ny(5)} />
+            {l.paths.map((p, pi) => p.columns.length > 1 && (
+              <line key={pi} class="tm-path" x1={nx(li, pi + 1)} x2={nx(li, pi + 1)} y1={ny(p.columns[0])} y2={ny(p.columns[p.columns.length - 1])} />
+            ))}
+            {[0, 1, 2, 3, 4, 5].map((c) => {
+              const n = lit.get(`${li}:0:${c}`);
+              return <rect key={'c' + c} class={'tm-core' + (n !== undefined ? ' on' : '')} style={n !== undefined ? { animationDelay: delay(n) } : undefined}
+                x={nx(li, 0) - 4} y={ny(c) - 4} width={8} height={8} rx={2} />;
+            })}
+            {l.paths.map((p, pi) => p.columns.map((c) => {
+              const n = lit.get(`${li}:${pi + 1}:${c}`);
+              return <circle key={`${pi}:${c}`} class={'tm-tier' + (n !== undefined ? ' on' : '')} style={n !== undefined ? { animationDelay: delay(n) } : undefined}
+                cx={nx(li, pi + 1)} cy={ny(c)} r={3} />;
+            }))}
+          </g>
+        ))}
+        {combos.map(({ a, n }) => {
+          const x1 = nx(a[0], 0), x2 = nx(a[1], 0), y = ny(a[2]);
+          const lift = Math.min(ROW * 0.9, 8 + Math.abs(x2 - x1) / 10);
+          return (
+            <g key={a.join(':')} class="tm-combo" style={{ animationDelay: delay(n) }}>
+              <path d={`M${x1} ${y}Q${(x1 + x2) / 2} ${y - lift * 2} ${x2} ${y}`} />
+              <rect x={(x1 + x2) / 2 - 3.5} y={y - lift - 3.5} width={7} height={7} transform={`rotate(45 ${(x1 + x2) / 2} ${y - lift})`} />
+            </g>
+          );
+        })}
+      </svg>
+      <div class="tm-legend" aria-hidden="true">
+        {MACHINE.ages.map((a, i) => a.grades.length ? <span key={a.id} class={'b' + i}>{a.name}: grades {roman(a.grades)}</span> : null)}
+      </div>
+      {pre && (
+        <div class="tm-pre">
+          <div class="tm-chips" role="group" aria-label="Example builds">
+            {presets.map((p, i) => (
+              <button key={p.id} type="button" aria-pressed={i === ix} onClick={() => { setAuto(false); setIx(i); }}>{p.name}</button>
+            ))}
+          </div>
+          <p class="tm-story" key={pre.id}><b>{pre.name}</b>, level {pre.level}: {pre.story}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Tree() {
+  return (
+    <section class="s-sec sec-tree" id="tree" aria-labelledby="tree-h">
+      <div class="s-wrap tree-in">
+        <div class="tree-copy">
+          <span class="s-kick">The mastery tree</span>
+          <h2 class="s-h2" id="tree-h">You can never have it all</h2>
+          <p class="s-lead">{MACHINE.nodeCount} nodes in {words(L.length)} lanes, and a {MACHINE.name.toLowerCase()} never holds more than {MACHINE.pointCap} points. Which lanes you fill is the game's main decision. Here the example builds light up, node by node.</p>
+          <a class="s-btn primary sec-btn" href={ROOT + 'tree/'}>Explore the tree <Arrow /></a>
+        </div>
+        <TreeMini />
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- items
+
+const RARITY_ORDER = ['common', 'rare', 'epic'];
+
+function Items() {
+  const its = MACHINE.items;
+  if (!its.length) return null;
+  const rarities = [...new Set(its.map((i) => i.rarity))].sort((a, b) => RARITY_ORDER.indexOf(a) - RARITY_ORDER.indexOf(b));
+  const pick = rarities.flatMap((r) => its.filter((i) => i.rarity === r && i.kind === 'fit').slice(0, 2));
+  const slots = MACHINE.itemSlots;
+  return (
+    <section class="s-sec sec-items" id="items" aria-labelledby="items-h">
+      <div class="s-wrap">
+        <span class="s-kick">Items</span>
+        <h2 class="s-h2" id="items-h">Picks that fit one machine</h2>
+        <p class="s-lead">During a run you pick items and fit them to a {MACHINE.name.toLowerCase()}: {words(slots.length)} slots at most, opening with its level{slots.length > 1 ? ` (${slots.join(', ')})` : ''}. There are {its.length} so far, in {words(rarities.length)} rarities.</p>
+        <ul class="item-grid">
+          {pick.map((it) => (
+            <li key={it.id} class={'item r-' + it.rarity} style={it.mastery ? { '--c': laneOf(it.mastery)?.colour } : undefined}>
+              <span class="item-r">{it.rarity}{it.mastery ? <> · <Dot id={it.mastery} />{laneOf(it.mastery)?.title}</> : null}</span>
+              <b>{it.name}</b>
+              <span>{it.line}</span>
+            </li>
+          ))}
+        </ul>
+        <a class="s-btn sec-btn" href={ROOT + 'machine/#items'}>Every item <Arrow /></a>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- lab
+
+function Lab() {
+  const s = shotsMatching(/^machines-lab/)[0];
+  return (
+    <section class="s-sec sec-lab" id="lab" aria-labelledby="lab-h">
+      <div class="s-wrap lab-in">
+        <div class="lab-copy">
+          <span class="s-kick">Machine Lab</span>
+          <h2 class="s-h2" id="lab-h">Test a build before you spend</h2>
+          <p class="s-lead">Put machines side by side on test lanes, give each a build, send any wave of the game at them and compare damage, damage per gold and kills. It runs the game's own simulation, and a setup can be copied as a link.</p>
+          <a class="s-btn lab sec-btn" href={ROOT + 'lab/'}>Open the lab <Arrow /></a>
+        </div>
+        <figure class="lab-pic">
+          <img src={s ? s.url : labPic} alt={s ? s.alt : 'The Machine Lab on a phone: two machines with the same build on test lanes, wave 20 coming down both'} width={s?.w || 780} height={s?.h || 1280} loading="lazy" decoding="async" />
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- gameplay pictures (once they exist)
+
 function Gallery() {
-  const shots = shotsMatching(/^detail-/);
+  const shots: Shot[] = shotsMatching(/^machines-/).filter((s) => !/^machines-lab/.test(s.file));
   if (!shots.length) return null;
   return (
     <section class="s-sec gallery" aria-labelledby="gal-h">
       <div class="s-wrap">
         <span class="s-kick">From the game</span>
-        <h2 class="s-h2" id="gal-h">Up close</h2>
+        <h2 class="s-h2" id="gal-h">On the board</h2>
       </div>
       <ul class="gal-strip s-wrap">
         {shots.map((s) => (
-          <li key={s.file}><figure><LazyImg src={s.url} alt={s.alt} w={s.w || 780} h={s.h || 780} /><figcaption>{s.alt}</figcaption></figure></li>
+          <li key={s.file}><figure><img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} loading="lazy" decoding="async" /><figcaption>{s.alt}</figcaption></figure></li>
         ))}
       </ul>
     </section>
   );
 }
 
-function Towers() {
-  return (
-    <section class="s-sec towers" id="towers" aria-labelledby="towers-h">
-      <div class="s-wrap">
-        <span class="s-kick">Eight families</span>
-        <h2 class="s-h2" id="towers-h">Towers that grow up with you</h2>
-        <p class="s-lead">Each family has one form per age, from a sling or a tar pit to lasers and stasis fields. Four are open at the start; the others unlock as your towers advance.</p>
-        <ul class="tw-grid">
-          {FAMILIES.map((f) => (
-            <li key={f.id}>
-              <a class="tw-card s-plate" href={`${ROOT}towers/#${f.id}`}>
-                <span class="tw-pic"><TowerSprite root={ROOT} age={f.age} family={f.id} size={96} /></span>
-                <span class="tw-txt">
-                  <span class="tw-h"><b>{f.name}</b><span class="tw-role">{f.role}</span></span>
-                  <span class="tw-line">{f.line}</span>
-                  <span class="tw-forms">{f.from} <span aria-hidden="true">→</span><span class="s-sr">to</span> {f.to}</span>
-                  <span class="tw-un">{f.unlock}</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        <a class="s-btn sec-btn" href={ROOT + 'towers/'}>All towers and their stats</a>
-      </div>
-    </section>
-  );
-}
+// ---------------------------------------------------------------- status and the classic game
 
-function How() {
+function Status() {
+  const old = shotsMatching(/^(medieval|stone|bronze)-phone/)[0];
   return (
-    <section class="s-sec how" id="how" aria-labelledby="how-h">
+    <section class="s-sec sec-status" id="status" aria-labelledby="st-h">
       <div class="s-wrap">
-        <span class="s-kick">How a run works</span>
-        <h2 class="s-h2" id="how-h">Build, upgrade, advance</h2>
-        <ol class="how-steps">
-          {STEPS.map((s, i) => (
-            <li key={i} class="s-plate"><span class="how-n s-num" aria-hidden="true">{i + 1}</span><div><h3>{s.h}</h3><p>{s.p}</p></div></li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-function Enemies() {
-  return (
-    <section class="s-sec enemies" id="enemies" aria-labelledby="en-h">
-      <div class="s-wrap">
-        <span class="s-kick">The swarm</span>
-        <h2 class="s-h2" id="en-h">Nine kinds of enemy, dressed for each age</h2>
-        <p class="s-lead">The same nine kinds march in every world; only their clothes and machines change with the age, and each age makes them tougher.</p>
-        <ul class="en-grid">
-          {ENEMIES.map((e) => (<li key={e.name}><b>{e.name}</b><span>{e.line}</span></li>))}
-        </ul>
-        <a class="s-btn sec-btn" href={ROOT + 'enemies/'}>Every enemy, age by age</a>
-      </div>
-    </section>
-  );
-}
-
-function Lab() {
-  return (
-    <section class="s-sec lab" id="lab" aria-labelledby="lab-h">
-      <div class="s-wrap lab-in">
-        <div class="lab-copy">
-          <span class="s-kick">Tower Lab</span>
-          <h2 class="s-h2" id="lab-h">Test before you spend</h2>
-          <p class="s-lead">Up to four test lanes side by side. Pick towers, their age, upgrades and abilities, send any wave of the game at them and compare damage, damage per gold, kills and how fast each lane clears. It runs the game's own simulation.</p>
-          <a class="s-btn lab sec-btn" href={ROOT + 'lab/'}>Open the Tower Lab</a>
+        <div class="st-plate s-plate brass">
+          <span class="s-kick">Status</span>
+          <h2 class="st-h" id="st-h">Early preview: the game is playable, its balance is not done.</h2>
+          <p>The masteries and their combinations are being reworked, so names and numbers on these pages change with the game's data. The tree and the lab show the current state.</p>
+          <div class="st-btns">
+            <a class="s-btn primary" href={ROOT + 'play/'}>Play the early preview</a>
+            <a class="s-btn" href={ROOT + 'leaderboard/'}>Leaderboard</a>
+          </div>
         </div>
-        <div class="lab-pic s-plate" aria-hidden="true">
-          {['shooter', 'bombard', 'marksman', 'storm'].map((f) => (
-            <div class="lab-lane" key={f}><TowerSprite root={ROOT} age="modern" family={f} size={72} /></div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Board() {
-  return (
-    <section class="s-sec board" id="leaderboard" aria-labelledby="lb-h">
-      <div class="s-wrap">
-        <span class="s-kick">Leaderboard</span>
-        <h2 class="s-h2" id="lb-h">How far did you get?</h2>
-        <p class="s-lead">Add your name and your best wave goes on the board.</p>
-        <div class="board-panel"><LeaderboardPanel root={ROOT} compact /></div>
-        <a class="s-btn sec-btn" href={ROOT + 'leaderboard/'}>Full leaderboard</a>
+        <aside class="classic" aria-label="The classic game">
+          {old && <img src={old.url} alt="" width={old.w || 780} height={old.h || 1688} loading="lazy" decoding="async" />}
+          <p><b>The classic game.</b> Before the {MACHINE.name.toLowerCase()} there were eight tower types and six ages, from the Stone Age on. That version stays playable. <a href={ROOT + 'classic/'}>Play the classic game</a></p>
+        </aside>
       </div>
     </section>
   );
@@ -238,7 +428,10 @@ function Footer() {
     <footer class="s-foot">
       <div class="s-wrap foot-in">
         <p><b>Age of Defense</b>. A tower defense game for the browser.</p>
-        <p class="foot-links"><a href={PLAY}>Play</a><a href={ROOT + 'towers/'}>Towers</a><a href={ROOT + 'enemies/'}>Enemies</a><a href={ROOT + 'lab/'}>Tower Lab</a><a href={ROOT + 'leaderboard/'}>Leaderboard</a></p>
+        <p class="foot-links">
+          <a href={ROOT + 'machine/'}>Machine</a><a href={ROOT + 'masteries/'}>Masteries</a><a href={ROOT + 'tree/'}>Tree</a><a href={ROOT + 'combinations/'}>Combinations</a>
+          <a href={ROOT + 'lab/'}>Lab</a><a href={ROOT + 'play/'}>Play</a><a href={ROOT + 'enemies/'}>Enemies</a><a href={ROOT + 'leaderboard/'}>Leaderboard</a><a href={ROOT + 'classic/'}>Classic</a>
+        </p>
         <p class="foot-build">This page reflects build <code>{b.commit}</code> of {b.date}.</p>
       </div>
     </footer>
@@ -251,13 +444,14 @@ function App() {
       <SiteNav page="home" root={ROOT} />
       <main class="s-main">
         <Hero />
-        <Ages />
-        <Gallery />
-        <Towers />
-        <How />
-        <Enemies />
+        <Machine />
+        <Masteries />
+        <Pairs />
+        <Tree />
+        <Items />
         <Lab />
-        <Board />
+        <Gallery />
+        <Status />
       </main>
       <Footer />
     </>

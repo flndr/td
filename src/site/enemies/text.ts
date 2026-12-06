@@ -1,7 +1,25 @@
 // The words of the Enemies page: what each kind is and how to deal with it. Every number in them is passed in
 // from the data layer (computed from the game); the words only describe rules the game code applies.
+// Weapons are named by their mastery lane as the mastery data calls them (MASTERY_RULES.lanes), so the words
+// follow when the lanes are renamed.
 import { fmt } from '../../config';
+import { MASTERY_RULES } from '../../mastery/data/rules';
+import type { MasteryId } from '../../mastery/contract';
 import type { KindId, KindStats } from './data';
+
+/** A lane's name from the mastery data ("Mortar" for bombard), or null when the lane is gone. */
+function lane(id: string): string | null {
+  return (MASTERY_RULES.lanes as Partial<Record<MasteryId, { title: string }>>)[id as MasteryId]?.title ?? null;
+}
+/** "Mortar, Arc and Chem" from the lanes that exist. */
+function lanes(...ids: string[]): string {
+  const t = ids.map(lane).filter((x): x is string => !!x);
+  return t.length <= 1 ? t.join('') : t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1];
+}
+const withLanes = (words: string, ...ids: string[]): string => {
+  const l = lanes(...ids);
+  return l ? `${words} (${l})` : words;
+};
 
 /** Numbers as the game shows them (fmt), with one decimal below 10 so small gold and armour values show. */
 export function num(n: number): string {
@@ -46,49 +64,49 @@ export function kindText(kind: KindId, c: KindCtx): KindText {
     case 'mite': return {
       role: 'Basic foot soldier',
       danger: `The bulk of almost every wave, in packs of ${s.pack}. One is nothing; hundreds walking the lane together are the wave.`,
-      answer: 'Anything kills it. Splash towers pay off where the packs bunch up in the bends.',
+      answer: `Anything kills it. ${withLanes('Blast and splash', 'bombard')} pays off where the packs bunch up in the bends.`,
     };
     case 'runner': return {
       role: 'Fast',
-      danger: `Runs ${times(s.speed / basic.speed)} as fast as a basic and crosses the whole lane in ${secs(s.crossSec)}. Slow-firing towers get one shot at it; later some waves are mostly runners.`,
-      answer: `It has ${vsBasic(s.hp)}. Slow it early and put fast single-target fire behind the slow.`,
+      danger: `Runs ${times(s.speed / basic.speed)} as fast as a basic and crosses the whole lane in ${secs(s.crossSec)}. A slow, heavy weapon gets one shot at it; later some waves are mostly runners.`,
+      answer: `It has ${vsBasic(s.hp)}. Slow it early ${lanes('snare') ? `(${lanes('snare')}) ` : ''}and put fast single-target fire ${lanes('shooter') ? `(${lanes('shooter')}) ` : ''}behind the slow.`,
     };
     case 'swarmling': return {
       role: 'Tiny and numerous',
-      danger: `${vsBasic(s.hp)}, but in packs of ${s.pack}, and some waves are a horde of almost nothing else. Far more targets than single-shot towers can handle.`,
-      answer: `Splash, chains and pools: Bombard, Storm, Plague. A leak costs only ${s.lives}.`,
+      danger: `${vsBasic(s.hp)}, but in packs of ${s.pack}, and some waves are a horde of almost nothing else. Far more targets than a weapon that shoots one at a time can handle.`,
+      answer: `${withLanes('Blasts, chains and pools', 'bombard', 'storm', 'plague')}. A leak costs only ${s.lives}.`,
     };
     case 'brute': return {
       role: 'Armoured',
       danger: `${vsBasic(s.hp)}, and armour ${num(s.armor)}: every hit loses that much, though a hit always keeps part of its damage. Small fast hits barely scratch it.`,
-      answer: `Few heavy hits (Marksman, Bombard) or abilities that crack or pierce armour. A leak costs ${s.lives}.`,
+      answer: `${withLanes('Few heavy hits', 'marksman', 'bombard')} or masteries that crack or pierce armour. A leak costs ${s.lives}.`,
     };
     case 'shield': return {
       role: 'Shield bearer',
       danger: `Carries a shield worth ${pct(s.shieldShare)} of its own health on top, which comes back if nothing hits it for a few seconds.`,
-      answer: 'Keep it under steady fire until it drops; damage that is spread over time (poison, burn) keeps the shield from returning.',
+      answer: `Keep it under steady fire until it drops; ${withLanes('damage spread over time', 'plague')} keeps the shield from returning.`,
     };
     case 'splitter': return {
       role: 'Carrier that splits',
       danger: `When it dies, ${s.split} basics jump off where it fell, each with ${num(s.splitHp)} health. Killed near the gate, they are through before anyone shoots.`,
-      answer: 'Kill it early on the lane, so its riders still walk past all your towers; splash cleans them up.',
+      answer: 'Kill it early on the lane, so its riders still walk past all your machines; splash cleans them up.',
     };
     case 'healer': return {
       role: 'Healer',
       danger: `Heals every hurt enemy near it by ${pct(s.heal)} of that enemy's max health per second. Several healers together do not heal more.`,
-      answer: 'Kill it first: long-range single-target fire picks it out of the pack before the pack reaches your splash.',
+      answer: `Kill it first: ${withLanes('long-range single-target fire', 'marksman')} picks it out of the pack before the pack reaches your splash.`,
     };
     case 'champion': return {
       role: `Champion, every ${c.championGap} waves`,
       danger: `One big, armoured unit (armour ${num(s.armor)}); wave ${s.wave} brings ${c.championsThere}. Slows work at ${pct(c.bossSlow)} strength on it and it cannot be frozen. A leak costs ${s.lives}.`,
-      answer: 'Damage that adds up over its long walk: several towers on one stretch of lane, and slows to keep it there.',
+      answer: 'Damage that adds up over its long walk: several machines on one stretch of lane, and slows to keep it there.',
     };
     case 'ageboss': return {
       role: 'Age boss',
       danger: c.nextAgeName
         ? `Ends the ${c.ageName}: walks in on wave ${s.wave} behind the champions with ${times(s.hp / c.champion.hp)} a champion's health and armour ${num(s.armor)}. The world moves to the ${c.nextAgeName} only once it is dead or through; through the gate costs ${s.lives}.`
         : `Comes every ${c.bossGap} waves in the ${c.ageName}, behind the champions, with ${times(s.hp / c.champion.hp)} a champion's health and armour ${num(s.armor)}. Through the gate costs ${s.lives}.`,
-      answer: `Slows work at ${pct(c.bossSlow)} strength and it cannot be frozen. Build your heaviest hitters before wave ${s.wave}.`,
+      answer: `Slows work at ${pct(c.bossSlow)} strength and it cannot be frozen. Have your strongest machines grown before wave ${s.wave}.`,
     };
   }
 }

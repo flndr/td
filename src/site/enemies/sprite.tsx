@@ -7,10 +7,8 @@ import type { AgeId } from '../../types';
 import { ART_BASE } from './config';
 import type { KindId } from './data';
 
-const LOADERS: Record<AgeId, () => Promise<AgeArt | null>> = {
-  stone: () => import('../../art/ages/stone').then((m) => m.stone),
-  bronze: () => import('../../art/ages/bronze').then((m) => m.bronze),
-  medieval: () => import('../../art/ages/medieval').then((m) => m.medieval),
+/** The ages the machine game reaches (the page never asks for the others). */
+const LOADERS: Partial<Record<AgeId, () => Promise<AgeArt | null>>> = {
   industrial: () => import('../../art/ages/industrial').then((m) => m.industrial),
   modern: () => import('../../art/ages/modern').then((m) => m.modern),
   future: () => import('../../art/ages/future').then((m) => m.future),
@@ -22,7 +20,9 @@ const asked = new Set<AgeId>();
 export function loadArt(age: AgeId): void {
   if (asked.has(age)) return;
   asked.add(age);
-  LOADERS[age]().then(
+  const load = LOADERS[age];
+  if (!load) { ART.value = { ...ART.value, [age]: null }; return; }
+  load().then(
     (a) => { ART.value = { ...ART.value, [age]: a }; },
     () => { ART.value = { ...ART.value, [age]: null }; },
   );

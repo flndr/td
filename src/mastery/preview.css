@@ -7,3 +7,19 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 /* mastery.html?as=game: the screen in a 480 px column over a stand-in for the board */
 .mt-gamelike { height: 100%; display: flex; justify-content: center; background: repeating-linear-gradient(45deg, #2f3f1f 0 18px, #33451f 18px 36px); }
 .mt-gamelike-col { position: relative; width: 100%; max-width: 480px; height: 100%; }
+/* the website build (VITE_SITE=1, main.tsx): the site's bar is the first element of <body>, the screen fills what
+   is left under it (--site-navh: the bar's height, measured), and the bar has taken the top safe area */
+html.mt-site #app { top: var(--site-navh, 52px); height: auto; }
+html.mt-site .mt-vars { --sat: 0px; }
+/* a first-draft note and the site's links (preview.tsx) */
+.mt-root .mt-draft { margin-top: 10px; padding: 9px 11px 10px; border-radius: 11px; background: rgba(217, 195, 138, 0.07); border: 1px dashed var(--brass-dim); }
+.mt-root .mt-draft b { display: block; font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--brass); }
+.mt-root .mt-draft p { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.mt-root .mt-draft-link { margin-top: 8px; text-decoration: none; color: var(--text); }
+.mt-root .mt-sitelinks { margin-top: 12px; }
+.mt-root .mt-sitelinks ul { margin-top: 6px; display: grid; gap: 6px; }
+.mt-root .mt-sitelinks a { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px; min-height: 52px; padding: 7px 12px; border-radius: 10px; background: var(--plate); border: 1.5px solid var(--line2); color: var(--text); text-decoration: none; }
+.mt-root .mt-sitelinks a b { font-size: 14.5px; line-height: 18px; color: var(--cream); }
+.mt-root .mt-sitelinks a span { grid-row: 2; font-size: 12px; line-height: 16px; color: var(--muted); }
+.mt-root .mt-sitelinks a svg { grid-row: 1 / span 2; grid-column: 2; color: var(--brass); }
+.mt-root .mt-sitelinks a:active { background: var(--card2); }

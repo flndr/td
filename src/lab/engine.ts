@@ -1,16 +1,20 @@
 // Machine Lab controller: the source, the lanes' machine configs, the run clock (fixed 1/60 steps, capped per
-// frame), "run to the end at once", and copy between lanes. UI state lives in signals (Preact). The lanes run on
-// the mastery clock (Industrial, Modern, Future; 60 waves an age).
+// frame), "run to the end at once", copy and duplicate between lanes, edits of a lane's machine with the game's
+// own calls, and the MEASURED result: after every change the whole run is played to its end off screen (the same
+// Lane code, so the same numbers the animated lanes reach at their end and the replay script prints). UI state
+// lives in signals (Preact). The lanes run on the mastery clock (Industrial, Modern, Future: CLOCK_MASTERY).
 import { signal } from '@preact/signals';
 import {
   DT, LANES, Lane, shapeOf, defaultSource, defaultMachine, emptyMachine, fitMachine, makeSchedule, treeAge,
   type LaneStats, type MachineConfig, type Schedule, type SourceConfig,
 } from './sim';
-import { defaultSetup, resultOf, type BuildId, type Setup } from './setup';
+import { defaultSetup, resultOf, samePreset, type BuildId, type Setup } from './setup';
 import { CLOCK_MASTERY } from '../data/ages';
-import { nodeLabel } from '../mastery/model';
+import { TREE, nodeLabel } from '../mastery/model';
+import { ITEMS } from '../mastery/data/items';
 import type { NodeId } from '../mastery/contract';
-import type { MetaLevels } from '../types';
+import type { Game } from '../game';
+import type { Machine, MetaLevels } from '../types';
 
 export type Speed = 1 | 2 | 4 | 8;
 /** Most simulation steps per lane in one animation frame (8x at 60 fps needs 8). */
@@ -30,6 +34,8 @@ export const schedInfo = signal<{ label: string; count: number; last: number; to
 export const finished = signal(false);
 /** What the last change had to drop to keep every machine legal ('' = nothing). */
 export const dropNote = signal('');
+/** Bumps with every change of a machine config (the machine screen re-reads its machine on it). */
+export const configRev = signal(0);
 
 let sched: Schedule = makeSchedule(source.value, CLOCK_MASTERY);
 export const lanes: Lane[] = [];
@@ -62,6 +68,8 @@ export function resetAll(): void {
   finished.value = false;
   acc = 0;
   tick.value++;
+  configRev.value++;
+  if (autoMeasure) scheduleMeasure();
 }
 
 /** Fits every machine to the run's tree age; returns a sentence about what had to go ('' when nothing). */
@@ -96,6 +104,30 @@ export function setSource(s: SourceConfig): void {
 export function setMeta(m: MetaLevels): void { meta.value = m; resetAll(); }
 
 function setConfigs(next: MachineConfig[][]): void { configs.value = next; resetAll(); }
+
+/** A config read back from a machine the game has just changed (level, nodes, items); targeting and tile kept. */
+function readBack(cfg: MachineConfig, m: Machine): MachineConfig {
+  const out: MachineConfig = { ...cfg, level: m.level, nodes: [...m.nodes], modes: { ...cfg.modes } };
+  if (m.items.some((x) => x)) out.items = [...m.items]; else delete out.items;
+  if (!samePreset(out)) delete out.preset;
+  return out;
+}
+
+/**
+ * Changes a lane's machine with the game's own calls on the machine standing in the lane (`op` does the buying,
+ * refunding, levelling or fitting and says whether the game did it); the result is read back into the config and
+ * every lane starts again from it. False when the game refused (nothing changes).
+ */
+export function editMachine(lane: number, idx: number, op: (g: Game, m: Machine) => unknown): boolean {
+  const L = lanes[lane];
+  const x = L?.machines[idx];
+  if (!x || !x.m) return false;
+  const before = JSON.stringify([x.m.level, x.m.nodes, x.m.items]);
+  op(L.game, x.m);
+  if (JSON.stringify([x.m.level, x.m.nodes, x.m.items]) === before) return false;
+  setMachine(lane, idx, readBack(configs.value[lane][idx], x.m));
+  return true;
+}
 
 /** Replaces a machine's config, made legal for the run's world age; returns what had to be dropped. */
 export function setMachine(lane: number, idx: number, cfg: MachineConfig): NodeId[] {
@@ -147,8 +179,18 @@ export function removeLane(i: number): void {
   setConfigs(c.filter((_, k) => k !== i));
 }
 
-function cloneCfg(c: MachineConfig): MachineConfig {
-  return { ...c, nodes: [...c.nodes], modes: { ...c.modes } };
+export function cloneCfg(c: MachineConfig): MachineConfig {
+  const out: MachineConfig = { ...c, nodes: [...c.nodes], modes: { ...c.modes } };
+  if (c.items) out.items = [...c.items];
+  return out;
+}
+
+/** A copy of lane `i` as a new lane at the end (up to four); returns its index, or -1 when four are there. */
+export function duplicateLane(i: number): number {
+  const c = configs.value;
+  if (c.length >= LANES || !c[i]) return -1;
+  setConfigs([...c, c[i].map(cloneCfg)]);
+  return c.length;
 }
 
 /** Copies a whole lane (every machine) to the other lanes. */
@@ -240,3 +282,104 @@ export function runToEnd(): Promise<void> {
 }
 
 export function laneStats(): LaneStats[] { return lanes.map((l) => l.stats()); }
+
+// ---------- the measured result: the whole run, played off screen ----------
+
+export interface Measured {
+  /** The setup it belongs to (lanes, enemies, modifiers). */
+  key: string;
+  stats: LaneStats[];
+  /** The lanes as they ended (their games: per machine and module what happened). */
+  lanes: Lane[];
+}
+/** The last finished measurement (null before the first); `measuring` is set while one runs. */
+export const measured = signal<Measured | null>(null);
+export const measuring = signal(false);
+let autoMeasure = false;
+let mTimer: ReturnType<typeof setTimeout> | undefined;
+let mJob = 0;
+
+function setupKey(): string { return JSON.stringify([source.value, configs.value, meta.value]); }
+function freshLanes(): Lane[] { return configs.value.map((c, i) => new Lane(i, c, sched, source.value.repeat, meta.value)); }
+
+/** The page measures after every change (tests and the replay measure when they ask). */
+export function setAutoMeasure(on: boolean): void { autoMeasure = on; if (on) scheduleMeasure(); }
+
+/** Measures now, at once (the copied setup's results; tests). */
+export function measureSync(): Measured {
+  const key = setupKey();
+  if (measured.value && measured.value.key === key && !measuring.value) return measured.value;
+  const ls = freshLanes();
+  let any = true;
+  while (any) { any = false; for (const l of ls) if (!l.done) { l.step(); any = true; } }
+  mJob++;
+  measuring.value = false;
+  const m = { key, stats: ls.map((l) => l.stats()), lanes: ls };
+  measured.value = m;
+  return m;
+}
+
+/** Starts a measurement in slices (the page stays responsive); a newer change cancels it. */
+export function scheduleMeasure(): void {
+  clearTimeout(mTimer);
+  const key = setupKey();
+  if (measured.value && measured.value.key === key) { measuring.value = false; return; }
+  const job = ++mJob;
+  measuring.value = true;
+  let ls: Lane[] | null = null;
+  const slice = (): void => {
+    if (job !== mJob) return;
+    if (!ls) ls = freshLanes();
+    const t0 = performance.now();
+    let any = true;
+    while (any && performance.now() - t0 < 24) { any = false; for (const l of ls) if (!l.done) { l.step(); any = true; } }
+    if (any) { mTimer = setTimeout(slice, 0); return; }
+    measuring.value = false;
+    measured.value = { key, stats: ls.map((l) => l.stats()), lanes: ls };
+  };
+  mTimer = setTimeout(slice, 120);
+}
+
+/** The measurement of the current setup, when it is finished (null while measuring or stale). */
+export function currentMeasured(): Measured | null {
+  const m = measured.value;
+  return m && m.key === setupKey() ? m : null;
+}
+
+// ---------- what a combination node or an item adds (the same lane without it, measured) ----------
+
+export interface Worth { kind: 'synergy' | 'item'; id: string; name: string; /** What else had to go with it (nodes that need it). */ also: number; without: LaneStats }
+
+/** The variants of a machine to measure: without each combination node it owns (and what needs it), without each item. */
+export function worthVariants(cfg: MachineConfig): { kind: Worth['kind']; id: string; name: string; also: number; cfg: MachineConfig }[] {
+  const out: { kind: Worth['kind']; id: string; name: string; also: number; cfg: MachineConfig }[] = [];
+  for (const id of cfg.nodes) {
+    const n = TREE.nodes[id];
+    if (!n || n.kind !== 'synergy') continue;
+    const gone = new Set<string>([id]);
+    for (const k of cfg.nodes) if (TREE.nodes[k]?.requires.some((r) => gone.has(r))) gone.add(k);
+    out.push({ kind: 'synergy', id, name: nodeLabel(id), also: gone.size - 1, cfg: { ...cloneCfg(cfg), nodes: cfg.nodes.filter((k) => !gone.has(k)), preset: undefined } });
+  }
+  (cfg.items ?? []).forEach((id, i) => {
+    if (!id) return;
+    const items = [...cfg.items!];
+    items[i] = null;
+    out.push({ kind: 'item', id, name: ITEMS.find((it) => it.id === id)?.name ?? id, also: 0, cfg: { ...cloneCfg(cfg), items } });
+  });
+  return out;
+}
+
+/** Runs one lane of the current setup to its end with machine `idx` replaced by `cfg`. */
+export function runLaneWith(lane: number, idx: number, cfg: MachineConfig): LaneStats {
+  const cfgs = configs.value[lane].map((c, i) => (i === idx ? cfg : c));
+  const l = new Lane(lane, cfgs, sched, source.value.repeat, meta.value);
+  while (!l.done) l.step();
+  return l.stats();
+}
+
+/** Every variant of machine `idx` on `lane`, measured (synchronous: the replay script; the page runs them one by one). */
+export function worthSync(lane: number, idx: number): Worth[] {
+  const cfg = configs.value[lane]?.[idx];
+  if (!cfg) return [];
+  return worthVariants(cfg).map((v) => ({ kind: v.kind, id: v.id, name: v.name, also: v.also, without: runLaneWith(lane, idx, v.cfg) }));
+}

@@ -4,7 +4,7 @@
 // tiers, names and prices all come from the rules object, so a renamed, re-ordered, removed or added lane follows.
 // The real numbers (the sandbox) are in numbers.ts, loaded after the first paint.
 import { TIERS } from '../../data/abilities';
-import { spineId, type MasteryId, type MasteryRules, type NodeId, type PairDef, type SynergyDef } from '../../mastery/contract';
+import { type MasteryId, type MasteryRules, type NodeId, type PairDef, type SynergyDef } from '../../mastery/contract';
 import { MASTERY_RULES } from '../../mastery/data/rules';
 import { PAIRS, SYNERGIES } from '../../mastery/data/synergies';
 import { buildTree, encode, installCost, levelCap, maxLanes, numeral, type MachineBuild, type Tree } from '../../mastery/model';
@@ -185,7 +185,7 @@ export function parseHash(hash: string, d: PageData): Route {
   if (d.lane[h]) return { kind: 'lane', lane: h as MasteryId };
   const m = /^compare=([^&]*)(?:&grade=(\d+))?/.exec(h);
   if (m) {
-    const ids = m[1].split(',').filter((x) => d.lane[x]);
+    const ids = m[1].split(',').filter((x) => d.lane[x]) as MasteryId[];
     const a = ids[0] ?? d.lanes[0]?.id;
     const b = ids[1] ?? d.lanes.find((l) => l.id !== a)?.id ?? a;
     const g = Math.max(1, Math.min(d.gradeCount, Number(m[2]) || 1)) - 1;
@@ -265,6 +265,3 @@ export function search(d: PageData, query: string, max = 24): Hit[] {
   }
   return out;
 }
-
-/** The node id of a lane's first grade (the one that installs it). */
-export const installNode = (m: MasteryId): NodeId => spineId(m, 0);

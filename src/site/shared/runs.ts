@@ -12,6 +12,8 @@
 //   in abandonSaved(): appendRun({ wave: r.wave, world: r.maxWorld, playTime: r.playTime, shards: shardsFor(r.wave),
 //                                  end: 'abandoned' });
 // `endedAt` defaults to Date.now().
+// Both games append here: the machine game (./play/, machine mode) adds `machines`, `topLevel` and `lanes`
+// (src/ui/runRecord.ts); a run without them is a run of the classic tower game (isMachineRun).
 
 export const RUNS_KEY = 'age-of-defense.runs.v1';
 /** Mastery ids a run's `lanes` may name: MasteryId in src/mastery/contract.ts, which are the eight family ids
@@ -28,7 +30,8 @@ export type RunEnd = 'lost' | 'quit' | 'abandoned';
 export interface FinishedRun {
   /** Wave reached (the wave the run ended on). */
   wave: number;
-  /** Furthest world age of the run: 0 Stone, 1 Bronze, 2 Medieval, 3 Industrial, 4 Modern, 5 Future. */
+  /** Furthest world age of the run: 0 Stone, 1 Bronze, 2 Medieval, 3 Industrial, 4 Modern, 5 Future (the machine
+   *  game starts in the Industrial Age, 3). */
   world: number;
   /** Tech level at the end (highest age any tower reached, 0..5), if known. */
   tech?: number;
@@ -78,6 +81,11 @@ function clean(v: unknown): FinishedRun | null {
     r.lanes = lanes;
   }
   return r;
+}
+
+/** True for a run of the machine game: it carries the machine figures. A run without them is a classic run. */
+export function isMachineRun(r: FinishedRun): boolean {
+  return r.machines !== undefined || r.topLevel !== undefined || r.lanes !== undefined;
 }
 
 /** All finished runs on this device, oldest first. Never throws; [] when there are none or storage is unreadable. */

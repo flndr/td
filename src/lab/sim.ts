@@ -11,8 +11,9 @@ import { Game } from '../game';
 import { ENEMIES, TOWERS, WAYPOINTS, goldScale, makeWaveFor } from '../config';
 import { AGE_BOSS, CLOCK_MASTERY, FAMILIES, UPGRADES_PER_AGE, WORLD_CLOCK, clockAgeOfWave } from '../data/ages';
 import { MASTERY_RULES, PRESET_BUILDS } from '../mastery/data/rules';
-import { TREE, coreCount, fit, levelCap, nodeLabel, numeral } from '../mastery/model';
-import type { NodeId } from '../mastery/contract';
+import { TREE, coreCount, fit, itemSlots, levelCap, nodeLabel, numeral } from '../mastery/model';
+import { ITEMS, ITEM_RULES } from '../mastery/data/items';
+import type { ItemId, NodeId } from '../mastery/contract';
 import type { SimEnemy, SimWaveRun } from '../abilities/api';
 import type { AgeIx, Enemy, EnemyId, FxSink, Machine, MetaLevels, PathIx, TargetMode, Tower, TowerId, WaveDef, WaveSpawn, WorldClock } from '../types';
 
@@ -188,10 +189,28 @@ export interface MachineConfig {
   nodes: NodeId[];
   /** Targeting per module (by mastery); absent = the machine's default ('first', or what the game gives). */
   modes: Partial<Record<TowerId, TargetMode>>;
+  /** Item slots in order (null = empty); absent = none fitted. In the lab every item is at hand (no stash). */
+  items?: (ItemId | null)[];
   /** Preset the build came from (shown only; the nodes are what counts). */
   preset?: string;
 }
 
+/** The items a config carries, made legal: only fit items the catalogue knows, no more than the level's slots,
+ *  no item twice when the rules forbid it. Trailing empty slots are dropped; absent when nothing is fitted. */
+export function fitItems(items: readonly (ItemId | null)[] | undefined, level: number): (ItemId | null)[] | undefined {
+  if (!items || !items.length) return undefined;
+  const n = itemSlots(level);
+  const seen = new Set<string>();
+  const out: (ItemId | null)[] = [];
+  for (let i = 0; i < Math.min(n, items.length); i++) {
+    const id = items[i];
+    const ok = !!id && ITEMS.some((it) => it.id === id && it.kind === 'fit') && (ITEM_RULES.stackOnOneMachine || !seen.has(id));
+    if (ok) seen.add(id!);
+    out.push(ok ? id : null);
+  }
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out.length ? out : undefined;
+}
 /** World age the tree sees for a schedule: its world age counted from the Industrial Age (0 Industrial, 1 Modern, 2 Future). */
 export function treeAge(worldAge: number): number { return Math.max(0, Math.min(MASTERY_RULES.worldAges.length - 1, worldAge - CLOCK_MASTERY.firstAge)); }
 
@@ -201,7 +220,10 @@ export function fitMachine(cfg: MachineConfig, tAge: number): { cfg: MachineConf
   const f = fit({ level, worldAge: tAge, nodes: cfg.nodes });
   const modes: Partial<Record<TowerId, TargetMode>> = {};
   for (const [k, v] of Object.entries(cfg.modes)) if (f.build.nodes.some((n) => n === `spine:${k}:0`)) modes[k as TowerId] = v;
-  return { cfg: { ...cfg, level, nodes: [...f.build.nodes], modes }, dropped: [...f.dropped] };
+  const out: MachineConfig = { ...cfg, level, nodes: [...f.build.nodes], modes };
+  const items = fitItems(cfg.items, level);
+  if (items) out.items = items; else delete out.items;
+  return { cfg: out, dropped: [...f.dropped] };
 }
 /** Highest level the lab lets a machine have (past the point cap every level is overdrive). */
 export const MAX_LEVEL = 120;
@@ -243,6 +265,14 @@ export function buildMachine(g: Game, cfg: MachineConfig): Machine | string {
     if (m.level !== want) return `The game sold ${got} of ${want - 1} levels.`;
   }
   for (const id of cfg.nodes) if (!g.buyNode(m, id)) return `The game refused ${nodeLabel(id)}.`;
+  // items: every one is at hand in the lab (put into the stash, then fitted with the game's own fitItem)
+  const items = cfg.items ?? [];
+  for (let i = 0; i < items.length; i++) {
+    const id = items[i];
+    if (!id) continue;
+    if (!g.giveItem(id)) return `The game does not know the item ${id}.`;
+    if (!g.fitItem(m, id, i)) { g.stash.pop(); return `The game refused to fit ${ITEMS.find((it) => it.id === id)?.name ?? id}.`; }
+  }
   for (const t of m.modules) {
     const mode = cfg.modes[t.type];
     if (mode && g.modes(t).includes(mode)) g.setMode(t, mode);

@@ -1,0 +1,9 @@
+/* The layered machine portrait (machine-pic.tsx). Every layer is the same square canvas, stacked. --z zooms
+   in on the machine (it stands right of and below the canvas centre). */
+.mpic { position: relative; aspect-ratio: 1 / 1; flex: none; }
+.mpic img {
+  position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; pointer-events: none; user-select: none; -webkit-user-select: none;
+  transform: scale(calc(var(--z, 1) * 0.985)); transform-origin: 56% 66%; transition: opacity 420ms ease, transform 420ms ease;
+}
+.mpic img.on.ld { opacity: 1; transform: scale(var(--z, 1)); }
+@media (prefers-reduced-motion: reduce) { .mpic img { transition: none; } }

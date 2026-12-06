@@ -17,6 +17,11 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { join, normalize, relative, resolve } from 'node:path';
 import { MANIFEST, AGE_IDS, FAMILIES } from './src/art/manifest';
 import { baseScript, headTags, readTitle } from './scripts/site-meta';
+import { TREE } from './src/mastery/model';
+import { PRESET_BUILDS } from './src/mastery/data/rules';
+import { PAIRS } from './src/mastery/data/synergies';
+import { ITEMS, ITEM_RULES } from './src/mastery/data/items';
+import { MACHINE_ART } from './src/mastery/art';
 
 function commitInfo(): { commit: string; date: string } {
   const env = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
@@ -71,6 +76,55 @@ function siteArt(): Plugin {
         towers[age] = t;
       }
       return `export const TOWER_ART = ${JSON.stringify(towers)};\nexport const BOARDS = ${JSON.stringify(boards)};\n`;
+    },
+  };
+}
+
+/**
+ * The machine game's data as the site shows it, read from src/mastery/ at build time (rules, tree, pairs, items,
+ * example builds, the layered pictures), so the pages follow the data when it changes and the full tree does not
+ * ship to the site. Types: src/site/shared/env.d.ts. Nothing here is written by hand.
+ */
+function siteMachine(): Plugin {
+  const id = 'virtual:site-machine';
+  const rid = '\0' + id;
+  return {
+    name: 'site-machine',
+    resolveId: (s) => (s === id ? rid : null),
+    load(s) {
+      if (s !== rid) return null;
+      const r = TREE.rules;
+      const laneIx = (m: string): number => r.laneOrder.indexOf(m as never);
+      const fav = new Set(PAIRS.filter((p) => p.favourite).map((p) => `${p.a}+${p.b}`));
+      /** Position of a node in the miniature: [lane, sub-column (0 spine, 1 to 3 paths), grade column], or for a
+       *  combination node [laneA, laneB, column, -1]. */
+      const pos = (nid: string): number[] | null => {
+        const n = TREE.nodes[nid];
+        if (!n) return null;
+        if (n.kind === 'core') return [laneIx(n.lane), 0, n.column];
+        if (n.kind === 'tier') return [laneIx(n.lane), n.path + 1, n.column];
+        return [laneIx(n.lane), laneIx(n.laneB), n.column, -1];
+      };
+      const data = {
+        name: r.machine.name, line: r.machine.line,
+        ages: r.worldAges.map((a, i) => ({ id: a.id, name: a.name, frame: a.frame, cap: r.levelCapByWorldAge[i] ?? r.pointCap, grades: r.gradeAge.map((g, k) => (g === i ? k : -1)).filter((k) => k >= 0) })),
+        pointCap: r.pointCap, maxLanes: r.maxLanes ?? 2,
+        lanes: TREE.lanes.map((l) => ({
+          id: l.id, title: l.title, installs: l.installs, colour: l.colour, cost: l.cost,
+          core: l.core.map((c) => ({ name: c.name, line: c.line })),
+          paths: l.paths.map((p) => ({ name: p.name, identity: p.identity, tiers: p.tiers.length, columns: p.tiers.map((t) => t.column) })),
+          nodes: l.core.length + l.paths.reduce((n, p) => n + p.tiers.length, 0),
+        })),
+        pairs: TREE.pairs.map((p) => ({ a: p.a, b: p.b, name: p.name, line: p.line, named: p.named, favourite: fav.has(p.key) || fav.has(`${p.b}+${p.a}`), nodes: p.nodes.map((n) => ({ name: n.name, line: n.line, column: n.column })) })),
+        synergyCount: TREE.synergies.length,
+        nodeCount: TREE.list.length,
+        totalCost: TREE.totalCost,
+        presets: PRESET_BUILDS.map((b) => ({ id: b.id, name: b.name, story: b.story, level: b.level, worldAge: b.worldAge, at: b.nodes.map(pos).filter(Boolean) })),
+        items: ITEMS.map((it) => ({ id: it.id, name: it.name, rarity: it.rarity, line: it.line, kind: it.kind, mastery: it.mastery ?? null })),
+        itemSlots: ITEM_RULES.slotsAtLevel,
+        art: { available: MACHINE_ART.available, frames: MACHINE_ART.frames, order: MACHINE_ART.order, base: MACHINE_ART.base.replace(/^\.\//, '').replace(/\/$/, ''), size: MACHINE_ART.size },
+      };
+      return `export const MACHINE = ${JSON.stringify(data)};\n`;
     },
   };
 }
@@ -131,7 +185,7 @@ export default defineConfig({
   base: './',
   // manifest.webmanifest and og.jpg (made by scripts/site-icons.ts) go to the site root
   publicDir: resolve(__dirname, 'site/public'),
-  plugins: [preact(), siteArt(), siteHead(), devArt()],
+  plugins: [preact(), siteArt(), siteMachine(), siteHead(), devArt()],
   define: { __SITE_BUILD__: JSON.stringify(BUILD) },
   build: {
     target: ['es2020', 'safari14'],

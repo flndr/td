@@ -1,16 +1,17 @@
 // Machine Lab setups: one versioned, compact description of everything that defines a run (lanes and towers, the
 // enemy source, repeat, seed, modifiers, the build it was made on, optionally the results the player saw), its
-// code ("AODLAB1." + URL-safe base64 of a small JSON array), and the readable text "Copy setup" puts on the
+// code ("AODLAB3." + URL-safe base64 of a small JSON array), and the readable text "Copy setup" puts on the
 // clipboard. Shared by the page (src/lab/ui.tsx) and the lead's replay script (scripts/lab-replay.ts). No DOM.
 //
-// Code layout, version 2 (machines; JSON array, then base64url). Version 1 codes (the family towers) are refused.
-//   [2, commit, simHash, source, meta, lanes, results?]
+// Code layout, version 3 (machines with items; JSON array, then base64url). Version 2 codes (machines without
+// items, same layout) still load; version 1 codes (the family towers) are refused.
+//   [3, commit, simHash, source, meta, lanes, results?]
 //   source  = [mode 0 wave | 1 custom, wave, ageOverride (-1 = the wave's own; else 3 Industrial, 4 Modern, 5 Future),
 //              kinds (string of STREAM_KINDS indices), count, spacing in 1/100 s, even 0|1, repeat 0|1, seed, lane shape?]
 //              lane shape (optional): absent or 0 = straight, 1 = U-turn; an unknown shape is refused plainly
 //   meta    = levels in META_ORDER (trailing zeros dropped)
 //   lanes   = [[machine, ...], ...] (1 to 4 lanes); machine = [c, r, level, build code (AOM1, the tree preview's
-//              code: which nodes), buy order (base-36 pairs: positions in the tree's node list; used when they name
+//              code: which nodes, and from version 3 the item slots as "~id" or "~-" for an empty one), buy order (base-36 pairs: positions in the tree's node list; used when they name
 //              exactly the nodes of the build code, else the tree's own order), modes ("<family index><f|s|l|t>",
 //              e.g. "2s4t"), preset id?]
 //   results = per lane [damage, dps, kills, leaked, leaked health, clear time in 1/100 s (-1 = not cleared), gold,
@@ -21,13 +22,16 @@ import type { MetaId, MetaLevels, TargetMode, TowerId } from '../types';
 import type { NodeId } from '../mastery/contract';
 import { TREE, decode as decodeBuild, encode as encodeBuild, canonicalOrder, pointsSpent, pointsAt, overdriveAt, coreCount, numeral } from '../mastery/model';
 import { PRESET_BUILDS } from '../mastery/data/rules';
+import { ITEMS } from '../mastery/data/items';
 import {
-  LANES, SHAPE, SHAPES, STREAM_KINDS, MAX_LEVEL, shapeOf, defaultSource, defaultMachine, configLanes, fitMachine, streamKindName, treeAge,
+  LANES, SHAPE, SHAPES, STREAM_KINDS, MAX_LEVEL, DEFAULT_SLOT, shapeOf, defaultSource, defaultMachine, configLanes, fitMachine, streamKindName, treeAge,
   type LaneStats, type MachineConfig, type SourceConfig,
 } from './sim';
 
 export const CODE_PREFIX = 'AODLAB';
-export const CODE_VERSION = 2;
+export const CODE_VERSION = 3;
+/** Versions this lab reads (2: machines without items). */
+const READS = [2, 3];
 export const MAX_LANES = LANES;
 const META_ORDER: readonly MetaId[] = ['dmg', 'crit', 'heirloom', 'gold', 'start', 'xp', 'lives'];
 
@@ -45,6 +49,21 @@ export interface Setup {
 
 export function defaultSetup(): Setup {
   return { source: defaultSource(), lanes: [[defaultMachine()], [defaultMachine()]], meta: {} };
+}
+
+/** What a first visit opens: two lanes in the last age with a question worth asking (a one-mastery specialist
+ *  against a pair, both presets of the design), a wave two thirds into that age. Data-driven: other presets are
+ *  taken when these two are gone. */
+export function firstVisitSetup(): Setup {
+  const top = Math.max(...PRESET_BUILDS.map((p) => p.worldAge), 0);
+  const inTop = PRESET_BUILDS.filter((p) => p.worldAge === top);
+  const installs = (p: (typeof PRESET_BUILDS)[number]) => p.nodes.filter((n) => /^spine:[a-z]+:0$/.test(n)).length;
+  const a = inTop.find((p) => p.id === 'thousand-rounds') ?? inTop.find((p) => installs(p) === 1) ?? inTop[0];
+  const b = inTop.find((p) => p.id === 'whiteout') ?? inTop.find((p) => installs(p) === 2 && p !== a) ?? inTop.find((p) => p !== a) ?? a;
+  if (!a || !b) return defaultSetup();
+  const wave = top * CLOCK_MASTERY.ageWaves + Math.round(CLOCK_MASTERY.ageWaves * 0.66);
+  const m = (id: string): MachineConfig => ({ c: DEFAULT_SLOT[0], r: DEFAULT_SLOT[1], level: PRESET_BUILDS.find((p) => p.id === id)!.level, nodes: [...PRESET_BUILDS.find((p) => p.id === id)!.nodes], modes: {}, preset: id });
+  return { source: { ...defaultSource(), wave }, lanes: [[m(a.id)], [m(b.id)]], meta: {} };
 }
 
 // ---------- encode ----------
@@ -86,7 +105,7 @@ export function encodeSetup(s: Setup, withResults = false): string {
   const meta = META_ORDER.map((id) => s.meta[id] ?? 0);
   while (meta.length && meta[meta.length - 1] === 0) meta.pop();
   const lanes = s.lanes.map((l) => l.map((m) => {
-    const tup: unknown[] = [m.c, m.r, m.level, encodeBuild({ level: m.level, worldAge: 2, nodes: m.nodes }), orderCode(m.nodes), modesCode(m.modes)];
+    const tup: unknown[] = [m.c, m.r, m.level, encodeBuild({ level: m.level, worldAge: 2, nodes: m.nodes, ...(m.items ? { items: m.items } : {}) }), orderCode(m.nodes), modesCode(m.modes)];
     if (m.preset) tup.push(m.preset);
     return tup;
   }));
@@ -127,14 +146,14 @@ export function decodeSetup(text: string): DecodeResult {
 
 function decodeInner(text: string): DecodeResult {
   const found = findCode(text);
-  if (!found) return { ok: false, error: 'No lab code found. A code starts with AODLAB2. (copy it with "Copy setup" or "Copy link").' };
+  if (!found) return { ok: false, error: `No lab code found. A code starts with ${CODE_PREFIX}${CODE_VERSION}. (copy it with "Copy setup" or "Copy link").` };
   if (found.version === 1) return { ok: false, error: 'This is a code of the old tower lab (from before the machines); the machine lab cannot load it.' };
-  if (found.version !== CODE_VERSION) {
-    return { ok: false, error: `This code is version ${found.version}; this lab reads version ${CODE_VERSION}. ${found.version > CODE_VERSION ? 'It was made by a newer lab: open the newer page.' : 'It is too old to load.'}` };
+  if (!READS.includes(found.version)) {
+    return { ok: false, error: `This code is version ${found.version}; this lab reads versions ${READS.join(' and ')}. ${found.version > CODE_VERSION ? 'It was made by a newer lab: open the newer page.' : 'It is too old to load.'}` };
   }
   let arr: unknown;
   try { arr = JSON.parse(unb64url(found.body)); } catch { return { ok: false, error: 'The code is damaged (cut off or changed while copying?).' }; }
-  if (!Array.isArray(arr) || arr[0] !== CODE_VERSION || arr.length < 6) return { ok: false, error: 'The code is damaged (wrong layout).' };
+  if (!Array.isArray(arr) || arr[0] !== found.version || arr.length < 6) return { ok: false, error: 'The code is damaged (wrong layout).' };
   const notes: string[] = [];
   const [, commit, sim, srcA, metaA, lanesA, resA] = arr as unknown[];
   const build: BuildId | undefined = typeof commit === 'string' && typeof sim === 'string' && (commit || sim) ? { commit, sim } : undefined;
@@ -194,6 +213,7 @@ function decodeInner(text: string): DecodeResult {
       const modes: Partial<Record<TowerId, TargetMode>> = {};
       for (let i = 0; i < mcode.length; i += 2) modes[TOWER_ORDER[Number(mcode[i])]] = MODE_OF[mcode[i + 1]];
       const cfg: MachineConfig = { c, r, level, nodes, modes };
+      if (bd && bd.ok && bd.build.items && bd.build.items.some((x) => x)) cfg.items = [...bd.build.items];
       if (typeof preset === 'string' && PRESET_BUILDS.some((p) => p.id === preset)) cfg.preset = preset;
       const tAge = treeAge(sourceAge(source));
       const f = fitMachine(cfg, tAge);
@@ -238,13 +258,19 @@ export function sourceLine(src: SourceConfig): string {
   return `Enemies: ${src.count} x ${src.kinds.map(streamKindName).join(' + ')}, ${src.spacing} s apart, as tough as wave ${src.wave}${src.even ? ', even health' : ''}${age}${rep}, seed ${src.seed}`;
 }
 
+/** The preset a config still is (same level and nodes in the same order, no items), else undefined. */
+export function samePreset(m: MachineConfig): (typeof PRESET_BUILDS)[number] | undefined {
+  const p = PRESET_BUILDS.find((x) => x.id === m.preset);
+  return p && p.level === m.level && p.nodes.length === m.nodes.length && p.nodes.every((n, i) => n === m.nodes[i]) && !(m.items ?? []).some((x) => x) ? p : undefined;
+}
+
 /** One machine in words: level, points, overdrive, each module with its core grade and tiers, synergies, tile. */
 export function machineLine(m: MachineConfig, tAge: number): string {
   const b = { level: m.level, worldAge: tAge, nodes: m.nodes };
   const own = new Set<string>(m.nodes);
   const sp = pointsSpent(b);
   const od = overdriveAt(m.level, tAge);
-  const preset = PRESET_BUILDS.find((p) => p.id === m.preset);
+  const preset = samePreset(m);
   const mods = configLanes(m).map((id) => {
     const l = TREE.lane[id];
     const tiers = l.paths.map((p) => ({ n: p.name, k: p.tiers.filter((t) => own.has(t.id)).length })).filter((p) => p.k);
@@ -252,7 +278,8 @@ export function machineLine(m: MachineConfig, tAge: number): string {
     return `${l.title} ${numeral(coreCount(b, id) - 1)}${tiers.length ? ` (${tiers.map((p) => `${p.n} ${p.k}`).join(', ')})` : ''}${mode}`;
   });
   const syn = TREE.synergies.filter((s) => own.has(s.id)).length;
-  return `${preset ? `"${preset.name}" ` : ''}level ${m.level}${od ? ` (${od} overdrive)` : ''}, ${sp.total}/${pointsAt(m.level, tAge)} points: ${mods.join(' + ') || 'no module'}${syn ? `, ${syn} synergy node${syn > 1 ? 's' : ''}` : ''}, tile ${m.c + 1} row ${m.r}`;
+  const items = (m.items ?? []).filter((x): x is string => !!x).map((id) => ITEMS.find((it) => it.id === id)?.name ?? id);
+  return `${preset ? `"${preset.name}" ` : ''}level ${m.level}${od ? ` (${od} overdrive)` : ''}, ${sp.total}/${pointsAt(m.level, tAge)} points: ${mods.join(' + ') || 'no module'}${syn ? `, ${syn} combination node${syn > 1 ? 's' : ''}` : ''}${items.length ? `, items ${items.join(', ')}` : ''}, tile ${m.c + 1} row ${m.r}`;
 }
 
 export function resultLine(r: LaneResult): string {

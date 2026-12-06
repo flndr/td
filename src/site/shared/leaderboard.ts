@@ -10,8 +10,15 @@
 // version stored the same fields without `id`, one entry per typed name). Those old entries are migrated once
 // on read: the one whose name is the device's current name becomes the device's entry, the others (which had
 // all taken the device's best) are dropped. The array stays readable by the first version's code.
-import { readRuns, type FinishedRun } from './runs';
+//
+// The board is for the machine game. The player's entry follows the device's best MACHINE run and carries its
+// figures (machines built, highest machine level, main lanes); entries without `game: 'machine'` (stored before,
+// or made on a device that has only classic runs) are classic entries, and the pages mark them so.
+// Storage read here (never written): the game's progress ('age-of-defense.save.v1': best/bestAge for the classic
+// game, bestM/bestAgeM for the machine game, runs) and the finished runs (runs.ts, 'age-of-defense.runs.v1').
+import { MASTERY_IDS, MAX_LANES, isMachineRun, readRuns, type FinishedRun, type RunLane } from './runs';
 import { readProgress } from './game-save';
+import { CLOCK_MASTERY } from '../../data/ages';
 
 export interface LeaderEntry {
   /** The player: locally this device's id. */
@@ -23,7 +30,16 @@ export interface LeaderEntry {
   age: number;
   /** Date.now() when the entry was last updated. */
   date: number;
+  /** Which game the entry's run is from; absent = classic (entries made before the machine game). */
+  game?: 'machine' | 'classic';
+  /** Machine game: machines built in that run, its highest machine level, its main lanes (most used first). */
+  machines?: number;
+  topLevel?: number;
+  lanes?: RunLane[];
 }
+
+/** True for an entry of the machine game. */
+export const isMachineEntry = (e: LeaderEntry): boolean => e.game === 'machine';
 
 export interface LeaderboardStore {
   /** 'local': kept in this browser only. 'online': shared with everyone. */
@@ -96,8 +112,30 @@ export function deviceId(): string {
   }
 }
 
+/** Best first: machine-game entries before classic ones, then highest wave, furthest age, earliest. */
 export function rank(a: LeaderEntry, b: LeaderEntry): number {
-  return b.wave - a.wave || b.age - a.age || a.date - b.date;
+  return Number(isMachineEntry(b)) - Number(isMachineEntry(a)) || b.wave - a.wave || b.age - a.age || a.date - b.date;
+}
+
+function lanesOf(v: unknown): RunLane[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: RunLane[] = [];
+  for (const x of v) {
+    if ((MASTERY_IDS as readonly unknown[]).includes(x) && !out.includes(x as RunLane)) out.push(x as RunLane);
+    if (out.length >= MAX_LANES) break;
+  }
+  return out;
+}
+
+/** The entry's game and machine figures from untrusted input, added to `e`. */
+function withGame(e: LeaderEntry, o: Record<string, unknown>): LeaderEntry {
+  if (o.game !== 'machine') { if (o.game === 'classic') e.game = 'classic'; return e; }
+  e.game = 'machine';
+  if (typeof o.machines === 'number' && o.machines >= 0) e.machines = int(o.machines);
+  if (typeof o.topLevel === 'number' && o.topLevel >= 0) e.topLevel = int(o.topLevel);
+  const l = lanesOf(o.lanes);
+  if (l) e.lanes = l;
+  return e;
 }
 
 const int = (v: unknown): number => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -137,7 +175,7 @@ function readBoard(): LeaderEntry[] {
         if (!id) continue;
       }
       if (out.some((x) => x.id === id)) { migrated = true; continue; }
-      out.push({ id, name, wave, age: Math.min(5, int(o.age)), date: int(o.date) });
+      out.push(withGame({ id, name, wave, age: Math.min(5, int(o.age)), date: int(o.date) }, o));
     }
     if (migrated) { try { write(out); } catch { /* read-only browser: show what we have */ } }
     return out.sort(rank);
@@ -158,7 +196,10 @@ export class LocalLeaderboard implements LeaderboardStore {
     if (!name) throw new Error('A name is needed.');
     if (!entry.id) throw new Error('This browser does not let the page store anything.');
     if (!(entry.wave > 0)) throw new Error('Play a run first.');
-    const e: LeaderEntry = { id: entry.id, name, wave: Math.floor(entry.wave), age: Math.min(5, Math.max(0, Math.floor(entry.age))), date: entry.date || Date.now() };
+    const e: LeaderEntry = withGame(
+      { id: entry.id, name, wave: Math.floor(entry.wave), age: Math.min(5, Math.max(0, Math.floor(entry.age))), date: entry.date || Date.now() },
+      entry as unknown as Record<string, unknown>,
+    );
     const all = readBoard().filter((x) => x.id !== e.id);
     all.push(e);
     write(all);
@@ -179,21 +220,89 @@ export function leaderboardStore(): LeaderboardStore {
   return new LocalLeaderboard();
 }
 
-/** This device's own record, as the game keeps it: best wave and furthest age, plus finished runs if recorded. */
-export interface DeviceRecord {
+const SAVE_KEY = 'age-of-defense.save.v1';
+
+/** The machine game's best wave and furthest age as the game keeps them (save fields bestM, bestAgeM; src/save.ts). */
+export function readMachineProgress(): { best: number; bestAge: number } {
+  try {
+    const raw = storage()?.getItem(SAVE_KEY);
+    const o = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!o || typeof o !== 'object') return { best: 0, bestAge: 0 };
+    const r = o as Record<string, unknown>;
+    return { best: int(r.bestM), bestAge: Math.min(5, int(r.bestAgeM)) };
+  } catch {
+    return { best: 0, bestAge: 0 };
+  }
+}
+
+/** One game's record on this device. */
+export interface GameRecord {
+  /** Best wave (the game's own best and the best listed run, whichever is higher; 0: never played). */
   best: number;
+  /** Furthest world age, 0..5. */
   bestAge: number;
-  runsPlayed: number;
-  /** Finished runs, newest first. */
+  /** Finished runs of this game, newest first. */
   runs: FinishedRun[];
+  /** The listed run that reached the best wave (furthest age, then earliest), or null. */
+  bestRun: FinishedRun | null;
+}
+
+/** This device's own record, as the game keeps it: the machine game and the classic game apart. */
+export interface DeviceRecord {
+  machine: GameRecord;
+  classic: GameRecord;
+  /** Finished runs counted by the game (both games). */
+  runsPlayed: number;
+  /** All finished runs, newest first. */
+  runs: FinishedRun[];
+}
+
+function gameRecord(best: number, bestAge: number, runs: FinishedRun[]): GameRecord {
+  const top = bestRuns(runs)[0] ?? null;
+  return {
+    best: Math.max(best, top?.wave ?? 0),
+    bestAge: Math.max(bestAge, runs.reduce((m, r) => Math.max(m, r.world), 0)),
+    runs,
+    bestRun: top,
+  };
+}
+
+/** The machine game's world starts in its clock's first age: a played record never shows an age before it. */
+function machineFloor(r: GameRecord): GameRecord {
+  if (r.best > 0) r.bestAge = Math.max(r.bestAge, CLOCK_MASTERY.firstAge);
+  return r;
 }
 
 export function deviceRecord(): DeviceRecord {
   const p = readProgress();
+  const m = readMachineProgress();
   const runs = readRuns().slice().reverse();
-  const bestRun = runs.reduce((m, r) => Math.max(m, r.wave), 0);
-  const bestAgeRun = runs.reduce((m, r) => Math.max(m, r.world), 0);
-  return { best: Math.max(p.best, bestRun), bestAge: Math.max(p.bestAge, bestAgeRun), runsPlayed: Math.max(p.runs, runs.length), runs };
+  const mr = runs.filter(isMachineRun), cr = runs.filter((r) => !isMachineRun(r));
+  return {
+    machine: machineFloor(gameRecord(m.best, m.bestAge, mr)),
+    classic: gameRecord(p.best, p.bestAge, cr),
+    runsPlayed: Math.max(p.runs, runs.length),
+    runs,
+  };
+}
+
+/** The entry this device's player has on the board: the best machine run with its figures (figures only when a
+ *  listed run reached that wave), or, on a device that has only played the classic game, the classic best. Null
+ *  before any run. */
+export function entryFor(rec: DeviceRecord, id: string, name: string, date = Date.now()): LeaderEntry | null {
+  const m = rec.machine;
+  if (m.best > 0) {
+    const e: LeaderEntry = { id, name, wave: m.best, age: m.bestAge, date, game: 'machine' };
+    const r = m.bestRun && m.bestRun.wave === m.best ? m.bestRun : null;
+    if (r) {
+      if (r.machines !== undefined) e.machines = r.machines;
+      if (r.topLevel !== undefined) e.topLevel = r.topLevel;
+      if (r.lanes?.length) e.lanes = r.lanes.slice();
+    }
+    return e;
+  }
+  const c = rec.classic;
+  return c.best > 0 ? { id, name, wave: c.best, age: c.bestAge, date, game: 'classic' } : null;
 }
 
 /** Finished runs, best first (wave, then age, then earlier). */

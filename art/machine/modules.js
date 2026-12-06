@@ -1,0 +1,274 @@
+// The eight augment modules of the Machine, one per mastery, for each frame. Each is built in chassis
+// coordinates (origin at the pad centre) at its own hard point, so all eight can be shown together.
+// Role colour (K.ROLE / K.ROLE_PAINT) as paint and light on every module.
+import * as K from '../kit/index.js';
+import { palette, xcyl, zcyl, zring, xring, piston } from './lib.js';
+import { HP } from './chassis.js';
+const { THREE } = K;
+
+export function module(frame, m) {
+  const P = palette(frame);
+  return BUILD[m](P, frame);
+}
+
+const ind = (P) => P.frame === 'industrial', mod = (P) => P.frame === 'modern', fut = (P) => P.frame === 'future';
+
+// ---------------------------------------------------------------- shooter: a fast gun arm (right shoulder)
+function shooter(P) {
+  const R = 'shooter';
+  const g = K.group();
+  const [x, y, z] = HP.shoulderR;
+  // shoulder clamp and upper arm going out and down to an elbow
+  g.add(xcyl(0.06, 0.05, P.role(R), x - 0.02, y, z, 20));
+  g.add(xcyl(0.066, 0.012, P.metal, x - 0.045, y, z, 20));
+  const ex = x - 0.1, ey = y - 0.02, ez = z + 0.03;
+  g.add(K.rod([x - 0.04, y, z], [ex, ey, ez], 0.032, P.dark, 12));
+  g.add(K.sphere(0.04, P.metal, ex, ey, ez, 14));
+  // the gun, along +z
+  const gun = K.group(); gun.position.set(ex, ey - 0.005, ez); g.add(gun);
+  gun.add(K.box(0.1, 0.09, 0.15, P.role(R), 0.016, 0, -0.045, -0.06));          // receiver
+  gun.add(K.box(0.104, 0.018, 0.154, P.metal, 0.005, 0, 0.03, -0.06));
+  if (fut(P)) {
+    // pulse emitter: a flat ceramic barrel shroud with lit rings
+    gun.add(K.barrel(0.04, 0.26, P.bodyP, 24, 0.03));
+    for (const zz of [0.06, 0.13, 0.2]) gun.add(K.at(K.barrel(0.043 - zz * 0.05, 0.012, P.lit(R, 2.2), 24), 0, 0, zz));
+    gun.add(K.at(K.barrel(0.02, 0.02, P.lit(R, 3), 16), 0, 0, 0.26));
+  } else {
+    // rotary barrel cluster
+    const n = 6, rr = 0.03;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      gun.add(K.at(K.barrel(0.011, 0.3, P.dark, 10), Math.cos(a) * rr, Math.sin(a) * rr, 0));
+    }
+    for (const zz of [0.02, 0.17, 0.28]) gun.add(K.at(K.barrel(0.046, 0.022, zz === 0.17 ? P.role(R) : P.metal, 18), 0, 0, zz));
+  }
+  // ammunition: a drum magazine (industrial), a box with a feed belt (modern), a cell (future)
+  if (ind(P)) {
+    gun.add(xcyl(0.06, 0.07, P.role(R), -0.005, 0.1, -0.08, 24));
+    gun.add(xcyl(0.064, 0.01, P.metal, 0.03, 0.1, -0.08, 24));
+    gun.add(xcyl(0.064, 0.01, P.metal, -0.04, 0.1, -0.08, 24));
+    gun.add(xcyl(0.02, 0.08, P.metal, -0.005, 0.1, -0.08, 12));
+  } else if (mod(P)) {
+    gun.add(K.box(0.08, 0.08, 0.11, P.role(R), 0.01, 0.0, 0.035, -0.09));
+    gun.add(K.at(K.box(0.084, 0.016, 0.03, P.metal2, 0.004), 0, 0.09, -0.09));
+  } else {
+    gun.add(K.box(0.07, 0.05, 0.12, P.dark, 0.012, 0, 0.035, -0.08));
+    gun.add(K.at(K.box(0.074, 0.012, 0.09, P.lit(R, 2), 0.004), 0, 0.07, -0.08));
+  }
+  gun.add(K.at(K.sphere(0.013, P.lit(R, 2.4), 0, 0, 0, 10), 0.052, 0.0, 0.0));
+  return g;
+}
+
+// ---------------------------------------------------------------- bombard: a mortar on the back (back right)
+function bombard(P) {
+  const R = 'bombard';
+  const g = K.group();
+  const bx = -0.16, by = 0.6, bz = -0.19;
+  // bracket on the back plate and a trunnion yoke
+  g.add(K.at(K.box(0.12, 0.05, 0.08, P.dark, 0.01), bx, by - 0.04, bz - 0.02));
+  for (const sx of [-1, 1]) g.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), bx + sx * 0.075, by, bz - 0.02));
+  g.add(xcyl(0.02, 0.17, P.metal, bx, by + 0.07, bz - 0.02, 12));
+  // the tube: short and fat, raised forward
+  const tube = K.group(); tube.position.set(bx, by + 0.07, bz - 0.02); tube.rotation.x = -0.95; g.add(tube);
+  tube.add(K.at(K.barrel(0.062, 0.22, P.role(R), 24, 0.056), 0, 0, -0.06));
+  tube.add(K.at(K.barrel(0.07, 0.03, P.metal, 24), 0, 0, 0.14));
+  tube.add(K.at(K.barrel(0.068, 0.025, P.metal, 24), 0, 0, -0.04));
+  tube.add(K.at(K.barrel(0.044, 0.01, P.black, 20), 0, 0, 0.165));
+  tube.add(K.at(K.sphere(0.06, P.dark, 0, 0, -0.06, 16), 0, 0, -0.06));
+  if (fut(P)) tube.add(K.at(K.barrel(0.064, 0.01, P.lit(R, 2.2), 24), 0, 0, 0.06));
+  // ready shells in a rack beside it
+  for (let i = 0; i < 3; i++) {
+    const sx = bx - 0.1, sz = bz + 0.03 - i * 0.045;
+    g.add(K.cyl(0.018, 0.018, 0.07, fut(P) ? P.bodyP : P.metal2, 12, sx, by - 0.08, sz));
+    g.add(K.at(K.sphere(0.018, P.lit(R, fut(P) ? 2 : 0.0001), sx, by - 0.01, sz, 10), sx, by - 0.01, sz));
+  }
+  g.add(K.at(K.box(0.05, 0.03, 0.15, P.dark, 0.006), bx - 0.1, by - 0.1, bz - 0.015));
+  return g;
+}
+
+// ---------------------------------------------------------------- snare: cryo/tar projector with its tank (right rear)
+function snare(P) {
+  const R = 'snare';
+  const g = K.group();
+  // a pressure tank lying on cradles along the right edge of the pad, the projector nozzle on its front end
+  const tx = -0.32, ty = 0.15, z0 = -0.22, len = 0.3, r = 0.07;
+  for (const zz of [z0 + 0.06, z0 + len - 0.06]) g.add(K.at(K.box(0.12, 0.05, 0.035, P.dark, 0.008), tx, 0.055, zz));
+  const tank = K.lathe([[0, 0], [r * 0.6, 0.01], [r, 0.04], [r, len - 0.04], [r * 0.6, len - 0.01], [0, len]], P.role(R), 24);
+  tank.rotation.x = Math.PI / 2; tank.position.set(tx, ty, z0); g.add(tank);
+  for (const zz of [z0 + 0.08, z0 + 0.2]) g.add(zring(r + 0.003, 0.008, P.metal, tx, ty, zz, 24));
+  g.add(K.at(K.box(0.012, 0.04, 0.09, K.glow(0xd8f4ff, 1.6), 0.003), tx - r, ty - 0.02, z0 + 0.14));  // frost gauge strip
+  g.add(K.cyl(0.016, 0.016, 0.04, P.metal, 10, tx, ty + r - 0.01, z0 + 0.14));
+  g.add(K.cyl(0.024, 0.024, 0.012, P.metal, 10, tx, ty + r + 0.03, z0 + 0.14));
+  // projector on the front end
+  const nz = K.group(); nz.position.set(tx, ty + 0.01, z0 + len - 0.01); g.add(nz);
+  nz.add(K.barrel(0.03, 0.06, P.dark, 16));
+  nz.add(K.at(K.barrel(0.03, 0.08, P.role(R), 18, 0.048), 0, 0, 0.05));
+  nz.add(K.at(K.barrel(0.04, 0.008, P.lit(R, 2.4), 18), 0, 0, 0.128));
+  nz.add(K.at(K.barrel(0.052, 0.014, P.metal, 18), 0, 0, 0.122));
+  // feed line up to the hip socket
+  const [hx, hy] = HP.hipR;
+  g.add(K.tube([[tx + 0.04, ty + 0.05, z0 + 0.2], [hx - 0.04, hy - 0.03, 0.02], [hx - 0.03, hy, 0]], 0.012, P.rubber, 12, 8));
+  g.add(xcyl(0.045, 0.03, P.role(R), hx - 0.02, hy, 0, 16));
+  return g;
+}
+
+// ---------------------------------------------------------------- treasury: salvage and fabrication rig (front of the pad)
+function treasury(P) {
+  const R = 'treasury';
+  const g = K.group();
+  const cx = -0.06, cz = 0.3, y0 = 0.055;
+  // base plate and anvil
+  g.add(K.at(K.box(0.24, 0.025, 0.13, P.dark, 0.008), cx, y0, cz));
+  g.add(K.at(K.box(0.07, 0.04, 0.06, P.metal, 0.008), cx, y0 + 0.025, cz));
+  // stamping press: two posts, crosshead, ram
+  for (const sx of [-1, 1]) g.add(K.cyl(0.012, 0.012, 0.17, P.rod, 10, cx + sx * 0.055, y0 + 0.025, cz));
+  g.add(K.at(K.box(0.15, 0.04, 0.05, P.role(R), 0.01), cx, y0 + 0.19, cz));
+  g.add(K.at(K.box(0.04, 0.05, 0.04, P.metal, 0.006), cx, y0 + 0.11, cz));
+  g.add(K.cyl(0.01, 0.01, 0.04, P.rod, 8, cx, y0 + 0.155, cz));
+  // gear wheel turning the press (industrial) / drive housing (later frames)
+  if (ind(P)) {
+    const gw = K.group(); gw.position.set(cx + 0.1, y0 + 0.13, cz); gw.rotation.y = Math.PI / 2; g.add(gw);
+    const R0 = 0.05;
+    gw.add(K.torus(R0 * 0.8, 0.008, P.metal, 24)).children.at(-1).rotation.x = Math.PI / 2;
+    for (let i = 0; i < 10; i++) { const t = K.box(0.012, 0.016, 0.014, P.metal, 0.003, 0, R0 * 0.8, 0); const p = K.group(t); p.rotation.z = i / 10 * Math.PI * 2; gw.add(p); }
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; gw.add(K.rod([0, 0, 0], [Math.cos(a) * R0 * 0.8, Math.sin(a) * R0 * 0.8, 0], 0.005, P.metal)); }
+  } else {
+    g.add(K.at(K.box(0.05, 0.12, 0.08, P.role(R), 0.01), cx + 0.1, y0 + 0.025, cz));
+    g.add(K.at(K.box(0.054, 0.012, 0.084, fut(P) ? P.lit(R, 2) : P.metal2, 0.004), cx + 0.1, y0 + 0.12, cz));
+  }
+  // the gold it makes: a stack of ingots and a fresh coin under the ram
+  const gold = K.gold();
+  const ing = (x, y, z, ry) => { const b = K.profile([[-0.022, 0], [0.022, 0], [0.016, 0.018], [-0.016, 0.018]], 0.05, gold, 0.003); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); };
+  const sx0 = cx - 0.155, sz0 = cz + 0.02;
+  ing(sx0, y0, sz0 - 0.025, 0); ing(sx0, y0, sz0 + 0.025, 0); ing(sx0 + 0.055, y0, sz0, 0);
+  ing(sx0, y0 + 0.018, sz0, Math.PI / 2); ing(sx0 + 0.04, y0 + 0.018, sz0, Math.PI / 2);
+  g.add(K.cyl(0.022, 0.022, 0.008, gold, 16, cx, y0 + 0.065, cz));
+  g.add(K.at(K.sphere(0.012, P.lit(R, 2.2), 0, 0, 0, 10), cx - 0.075, y0 + 0.21, cz + 0.026));
+  // salvage chute from the body down to the press
+  g.add(K.tube([[cx + 0.02, 0.36, 0.17], [cx + 0.03, 0.32, 0.23], [cx + 0.02, 0.27, cz - 0.01]], 0.018, P.dark, 12, 8));
+  return g;
+}
+
+// ---------------------------------------------------------------- marksman: one long barrel with a scope (left shoulder)
+function marksman(P) {
+  const R = 'marksman';
+  const g = K.group();
+  const [x, y, z] = HP.shoulderL;
+  g.add(xcyl(0.06, 0.05, P.role(R), x + 0.02, y, z, 20));
+  g.add(xcyl(0.066, 0.012, P.metal, x + 0.045, y, z, 20));
+  const rf = K.group(); rf.position.set(x + 0.08, y + 0.02, z); rf.rotation.x = -0.14; g.add(rf);
+  rf.add(K.box(0.07, 0.08, 0.2, P.role(R), 0.014, 0, -0.04, -0.03));             // receiver
+  rf.add(K.box(0.074, 0.014, 0.204, P.metal, 0.004, 0, -0.045, -0.03));
+  rf.add(K.at(K.barrel(0.02, 0.5, fut(P) ? P.bodyP : P.dark, 14, 0.016), 0, 0, 0.06));
+  rf.add(K.at(K.barrel(0.028, 0.06, P.metal, 14), 0, 0, 0.53));                    // muzzle brake
+  rf.add(K.at(K.barrel(0.026, 0.02, P.role(R), 14), 0, 0, 0.2));
+  if (fut(P)) for (const zz of [0.3, 0.4]) rf.add(K.at(K.barrel(0.022, 0.01, P.lit(R, 2), 14), 0, 0, zz));
+  // scope on top
+  const sc = K.group(); sc.position.set(0, 0.07, -0.02); rf.add(sc);
+  sc.add(K.barrel(0.022, 0.2, P.dark, 16));
+  sc.add(K.at(K.barrel(0.028, 0.03, P.role(R), 16), 0, 0, 0.17));
+  sc.add(K.at(K.barrel(0.022, 0.006, P.lit(R, 2.6), 16), 0, 0, 0.198));
+  sc.add(K.at(K.barrel(0.026, 0.03, P.metal, 16), 0, 0, -0.01));
+  for (const zz of [0.03, 0.12]) rf.add(K.at(K.box(0.016, 0.04, 0.016, P.metal, 0.003), 0, 0.02, zz - 0.02));
+  // counterweight behind the shoulder
+  rf.add(K.at(K.box(0.06, 0.06, 0.07, P.dark, 0.01), 0, -0.07, -0.16));
+  return g;
+}
+
+// ---------------------------------------------------------------- rally: command uplink mast (back centre)
+function rally(P) {
+  const R = 'rally';
+  const g = K.group();
+  const mx = -0.02, mz = -0.25, y0 = 0.4;
+  g.add(K.at(K.box(0.09, 0.08, 0.05, P.dark, 0.01), mx, y0, mz + 0.02));
+  if (fut(P)) {
+    // a slender spire with floating emitter rings
+    g.add(K.taper([[mx, y0, mz], [mx, 0.9, mz], [mx, 1.32, mz]], 0.03, 0.006, P.bodyP, 12, 10));
+    for (const [yy, rr] of [[0.98, 0.06], [1.1, 0.045], [1.2, 0.032]]) { const t = K.torus(rr, 0.007, P.lit(R, 2.4), 32); t.position.set(mx, yy, mz); t.rotation.x = 0.1; g.add(t); }
+    g.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 12), mx, 1.33, mz));
+    return g;
+  }
+  g.add(K.cyl(0.016, 0.022, 0.78, P.metal, 12, mx, y0, mz));
+  for (const yy of [0.62, 0.86]) g.add(K.cyl(0.026, 0.026, 0.02, P.dark, 12, mx, yy, mz));
+  if (ind(P)) {
+    // signal lantern with three white lamps and a semaphore arm
+    const L = K.group(); L.position.set(mx, 1.12, mz); L.rotation.y = -0.4; g.add(L);
+    L.add(K.box(0.11, 0.13, 0.07, P.role(R), 0.012, 0, 0, 0));
+    L.add(K.at(K.box(0.12, 0.015, 0.08, P.metal, 0.004), 0, 0.13, 0));
+    L.add(K.cyl(0.03, 0.05, 0.03, P.metal, 12, 0, 0.145, 0));
+    for (const yy of [0.03, 0.065, 0.1]) {
+      L.add(zcyl(0.02, 0.012, P.lit(R, 2.6), 0, yy, 0.037, 14));
+      L.add(zring(0.021, 0.004, P.metal, 0, yy, 0.04, 14));
+    }
+    const arm = K.group(); arm.position.set(mx, 1.0, mz + 0.03); arm.rotation.set(0, -0.4, 0.55); g.add(arm);
+    arm.add(K.box(0.2, 0.035, 0.012, P.role(R), 0.004, -0.1, -0.017, 0));
+  } else {
+    // dish and a beacon
+    const D = K.group(); D.position.set(mx, 1.08, mz); D.rotation.set(-0.5, -0.5, 0); g.add(D);
+    const dish = K.lathe([[0, -0.01], [0.04, -0.005], [0.08, 0.015], [0.095, 0.03], [0.09, 0.034], [0.04, 0.012], [0, 0.005]], P.role(R), 28);
+    dish.rotation.x = Math.PI / 2; D.add(dish);
+    D.add(K.rod([0, 0, 0.0], [0, 0, 0.08], 0.006, P.metal));
+    D.add(K.at(K.sphere(0.012, P.dark, 0, 0, 0, 10), 0, 0, 0.08));
+    g.add(K.cyl(0.018, 0.018, 0.03, P.lit(R, 2.6), 12, mx, 1.18, mz));
+    g.add(K.cyl(0.024, 0.024, 0.01, P.dark, 12, mx, 1.21, mz));
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------- plague: chemical sprayer with vats (left front of the pad)
+function plague(P) {
+  const R = 'plague';
+  const g = K.group();
+  const vx = 0.28, vz = 0.14, y0 = 0.055;
+  g.add(K.at(K.box(0.13, 0.025, 0.2, P.dark, 0.008), vx, y0, vz));
+  const liquid = K.glow(0x7fd02a, 1.2);
+  for (const [dz, h] of [[-0.05, 0.2], [0.055, 0.16]]) {
+    const z = vz + dz;
+    g.add(K.cyl(0.042, 0.042, h, fut(P) ? P.glass : K.glass(0x6c8a56), 18, vx, y0 + 0.025, z));
+    g.add(K.cyl(0.036, 0.036, h * 0.72, liquid, 16, vx, y0 + 0.03, z));
+    g.add(K.cyl(0.046, 0.046, 0.022, P.role(R), 18, vx, y0 + 0.02, z));
+    g.add(K.cyl(0.046, 0.04, 0.03, P.role(R), 18, vx, y0 + 0.02 + h, z));
+    if (!fut(P)) for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; g.add(K.rod([vx + Math.cos(a) * 0.044, y0 + 0.03, z + Math.sin(a) * 0.044], [vx + Math.cos(a) * 0.044, y0 + h + 0.03, z + Math.sin(a) * 0.044], 0.005, P.metal, 6)); }
+  }
+  // sprayer: a gooseneck pipe up from the vats and a fan nozzle pointing forward
+  const top = [vx, y0 + 0.25, vz - 0.05];
+  g.add(K.tube([[vx, y0 + 0.23, vz - 0.05], [vx + 0.01, y0 + 0.3, vz - 0.02], [vx + 0.01, y0 + 0.3, vz + 0.06], [vx + 0.01, y0 + 0.26, vz + 0.12]], 0.013, P.metal2, 16, 8));
+  const nz = K.group(); nz.position.set(vx + 0.01, y0 + 0.255, vz + 0.12); nz.rotation.x = 0.35; g.add(nz);
+  const fan = K.profile([[0, -0.015], [0.06, -0.008], [0.06, 0.008], [0, 0.015]], 0.03, P.role(R), 0.004); nz.add(fan); fan.scale.set(2.2, 1, 1);
+  nz.add(K.at(K.box(0.06, 0.008, 0.008, P.lit(R, 2.2), 0.002), 0, -0.004, 0.06));
+  g.add(K.tube([[vx - 0.04, y0 + 0.1, vz + 0.05], [vx - 0.09, y0 + 0.16, vz], [HP.hipL[0] + 0.02, HP.hipL[1], 0.03]], 0.01, P.rubber, 12, 6));
+  return g;
+}
+
+// ---------------------------------------------------------------- storm: caged spark gap on insulators (back left)
+function storm(P) {
+  const R = 'storm';
+  const g = K.group();
+  const sx = 0.19, sy = 0.6, sz = -0.15;
+  g.add(K.at(K.box(0.15, 0.04, 0.1, P.role(R), 0.01), sx, sy - 0.02, sz));
+  const ins = fut(P) ? P.bodyP : K.ceramic(0xcfc6b2);
+  const post = (x, z) => {
+    const p = K.group(); p.position.set(x, sy + 0.02, z);
+    for (let i = 0; i < 4; i++) { p.add(K.cyl(0.024, 0.024, 0.012, ins, 14, 0, i * 0.03, 0)); p.add(K.cyl(0.012, 0.012, 0.03, ins, 10, 0, i * 0.03, 0)); }
+    return p;
+  };
+  // two posts; on each a prong bent outward: the spark jumps across the narrow gap at the bottom of the V
+  const prong = P.frame === 'future' ? P.metal2 : K.copper();
+  for (const d of [-1, 1]) {
+    const px = sx + d * 0.04;
+    g.add(post(px, sz));
+    g.add(K.taper([[px, sy + 0.13, sz], [px - d * 0.025, sy + 0.17, sz], [px + d * 0.01, sy + 0.25, sz], [px + d * 0.06, sy + 0.33, sz]], 0.016, 0.008, prong, 16, 8));
+  }
+  // arcs between the prongs
+  const arc = K.glow(0xc9a8ff, 3.2);
+  g.add(K.tube([[sx - 0.03, sy + 0.16, sz], [sx - 0.008, sy + 0.175, sz + 0.004], [sx + 0.006, sy + 0.165, sz], [sx + 0.03, sy + 0.18, sz]], 0.008, arc, 12, 5));
+  g.add(K.tube([[sx - 0.045, sy + 0.23, sz], [sx - 0.01, sy + 0.245, sz], [sx + 0.015, sy + 0.232, sz], [sx + 0.05, sy + 0.25, sz]], 0.007, arc, 12, 5));
+  // cage: four bars and two rings around the gap
+  const cage = P.role(R);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.3, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
+  for (const yy of [sy + 0.01, sy + 0.3]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }
+  g.add(K.at(K.sphere(0.012, P.lit(R, 2.6), 0, 0, 0, 10), sx + 0.08, sy + 0.01, sz + 0.05));
+  return g;
+}
+
+const BUILD = { shooter, bombard, snare, treasury, marksman, rally, plague, storm };

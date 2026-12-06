@@ -33,6 +33,8 @@ export interface SynergyDef {
   line: string;                 // one sentence for the card (<= 90 characters)
   rule: string;                 // the full rule in plain words, with its numbers written out
   numbers: Readonly<Record<string, number>>;
+  /** For the simulation: which kind of hook it needs (the row of section 4 in concept/docs/MASTERY_BUILD_PLAN.md). */
+  impl?: string;
 }
 
 /** An example build shown in the preview: the nodes in the order they are bought. Must be legal under the rules. */
@@ -88,6 +90,8 @@ export interface CoreText { name: string; line: string }
 //    (column = 6 - tiersInPath + k - 1, so every path ends in the last column).
 // 4. synergy(a+b, rank) needs both core nodes of its column and the rank below it.
 // 5. A node can be refunded when nothing owned depends on it.
+// 6. Gold never dead-ends (vision, pillar 1): when a machine is at the level cap of the world age (or at pointCap),
+//    it can still buy overdrive levels: the same per-level power, no point, at a price that keeps rising.
 
 /** Layered pictures of the machine for the preview's portrait (owner: the machine art). All layers of one
  *  frame share one canvas and camera; draw the chassis first, then the owned masteries' modules in `order`. */

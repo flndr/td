@@ -14,9 +14,9 @@ export function palette(frame) {
   if (frame === 'industrial') return {
     frame,
     pad: K.masonry(0x625e57, { size: 0.09, grime: 0.6 }),
-    body: K.iron(0x3a3734, { c2: 0x6e3a1c }),            // riveted boiler iron
-    bodyP: K.iron(0x3a3734, { c2: 0x6e3a1c }),
-    body2: K.paint(0x4b4a40, { panels: 0.09, rough: 0.6 }), // dull olive-grey enamel plates
+    body: K.iron(0x5c554c, { c2: 0x7a4426 }),            // riveted boiler iron
+    bodyP: K.iron(0x5c554c, { c2: 0x7a4426 }),
+    body2: K.paint(0x5d5a49, { panels: 0.09, rough: 0.6 }), // dull olive-grey enamel plates
     dark: K.iron(0x2a2826, { c2: 0x5a301a }),
     metal: K.brass(),                                     // fittings, bands, sockets
     metal2: K.copper(),

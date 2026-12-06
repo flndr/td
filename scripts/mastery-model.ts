@@ -179,7 +179,9 @@ function cal(w: number, wave: number, shape: Shape, seed: number): { hp: number;
   return c;
 }
 
-export interface Worth { reg: number; boss: number; goldWave: number; machineGold: number; err: string; points: number; left: number }
+export interface Worth { reg: number; boss: number; goldWave: number; machineGold: number; err: string; points: number; left: number;
+  /** Some wave stopped the same share at any enemy health: measured at the calibrated health only. */
+  hpScaled?: boolean }
 const worthCache = new Map<string, Worth>();
 const bkey = (b: Build): string => `${b.level}|${b.world}|${b.nodes.join(',')}|${b.items.join(',')}`;
 
@@ -194,8 +196,18 @@ function worth(b: Build): Worth {
       const wave = 60 * b.world + off;
       const c = cal(b.world, wave, shape, s);
       let hp = c.hp, r = runOnce(b, wave, shape, s, hp);
+      const first = r;
       const trace = [`${(100 * r.stopped / r.total).toFixed(0)}%`];
-      for (let i = 0; i < 5 && r.stopped / r.total > 0.75; i++) { hp *= 4; r = runOnce(b, wave, shape, s, hp); trace.push(`${(100 * r.stopped / r.total).toFixed(0)}%`); }
+      let flat = 0;
+      for (let i = 0; i < 9 && r.stopped / r.total > 0.75; i++) {
+        hp *= 4;
+        const prevF = r.stopped / r.total;
+        r = runOnce(b, wave, shape, s, hp);
+        trace.push(`${(100 * r.stopped / r.total).toFixed(0)}%`);
+        // stopping the same share whatever the health: an effect that scales with enemy health (or kills outright)
+        if (r.stopped / r.total > 0.9 * prevF && prevF < 0.999) flat++; else flat = 0;
+        if (flat >= 2) { out.hpScaled = true; r = first; break; }
+      }
       if (process.env.MM_DEBUG) console.log(`  wave ${wave} ${shape.name}: ${trace.join(' ')} -> ${f2(r.stopped / c.unit)}`);
       sum += r.stopped / c.unit; n++;
       if (kind === 'reg') out.goldWave += r.gold;
@@ -269,9 +281,10 @@ function walkBuild(b: Build & { name: string }, opts: { walk: boolean; extra: nu
     const bought = nodes.filter((n) => !prevNodes.includes(n)).map(nodeName);
     const jump = prev > 0 ? wv / prev : NaN;
     let flag = L > capOf(b.world) ? 'od' : L > b.level ? 'extra' : '';
-    if (prev > 0 && jump > 1.5) { flag = 'JUMP'; res.spikes.push(`${L} ${bought.join('+') || 'level'} x${jump.toFixed(2)}`); }
+    if (prev > 0.01 && jump > 1.5) { flag = 'JUMP'; res.spikes.push(`${L} ${bought.join('+') || 'level'} x${jump.toFixed(2)}`); }
     if (prev > 0 && jump < 0.995) { flag = 'LOSS'; res.losses.push(`${L} ${bought.join('+') || 'level'} x${jump.toFixed(2)}`); }
-    if (prev > 0 && jump > res.largest) res.largest = jump;
+    if (prev > 0.01 && jump > res.largest) res.largest = jump;
+    if (v.hpScaled) flag += ' HP%';
     if (!opts.quiet) console.log(row([L, bought.join(', ').slice(0, 34) || (L > capOf(w) ? '(overdrive)' : '(bank)'), v.left, gfmt(v.machineGold), f2(v.reg), f2(v.boss), f2(1000 * wv / Math.max(1, v.machineGold)), Number.isNaN(jump) ? '-' : 'x' + jump.toFixed(2), flag], W) + (v.err ? '  ! ' + v.err : ''));
     prev = wv; prevNodes = nodes;
   }

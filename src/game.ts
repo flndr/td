@@ -47,7 +47,7 @@ import { FAMILY_MODULES, buildHooks, hasTier, synergyImpls, tierImpl } from './a
 import './abilities/synergies'; // registers the effects of the tree's combination nodes (registerSynergies)
 import { shotCap, stormChargeArc } from './abilities/storm';
 import { sharedChillHit, shatterMul } from './abilities/snare';
-import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
+import { BORROW_FAR, borrowFar, borrowHit, borrowPreHit, makeChampion, rallyLiveMul, rallyPair } from './abilities/rally';
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
@@ -294,6 +294,10 @@ export class Game implements GameApi {
   private anyCharge = false;
   /** Some Rally module owns a `claim` hook (recompute): kill() then asks the killer's Rally before the gold. */
   private anyClaim = false;
+  /** Indirect Fire (fireFar): the weapon whose own shot is being fired and may go to a spotted enemy out of its
+   *  range, and whether this shot did (its damage is then lowered until the shot is over). */
+  private farT: TowerX | null = null;
+  private farOn = false;
   private wHpPerGold = 1;
   private effT = 0;           // board efficiency sampling (ctx.hpPerGold)
   private effLast = 0;
@@ -3304,6 +3308,42 @@ export class Game implements GameApi {
         }
       }
     }
+    // Spotting Net: the enemies its machines spot beyond its own range (a synergy node's aura lists their tiles)
+    if (t.spot) n = this.spotTargets(t, k, out, k1, k2, mode, n);
+    // Indirect Fire: its own shot with nothing in range may go to what its Command's lance has spotted (fireFar)
+    if (n === 0 && this.farT === t) {
+      n = borrowFar(t, k, out, mode, this.ctx);
+      if (n > 0 && !this.farOn) { this.farOn = true; t.dynDmg *= rallyPair.farMul; }
+    }
+    return n;
+  }
+
+  /** Spotting Net: the enemies on t.spot (lane tiles its machines spot) that stand beyond t's own range join the
+   *  n picked so far, sorted in as pickTargets sorts (whoever stands inside its range came from its own tiles). */
+  private spotTargets(t: TowerX, k: number, out: EnemyX[], k1: Float64Array, k2: Float64Array, mode: TargetMode, n: number): number {
+    const tiles = t.spot as Int32Array, start = this.bStart, items = this.bItems;
+    const r2 = t.s.range * t.s.range, mr = t.s.minRange ?? 0, mr2 = mr * mr;
+    const big = (t.s.bigFirst ?? 0) > 0, thick = mode === 'thickest', first = mode === 'first' || thick, last = mode === 'last';
+    for (let ii = 0; ii < tiles.length; ii++) {
+      const ti = tiles[ii];
+      const p0 = start[ti], p1 = start[ti + 1];
+      const cnt = thick ? p1 - p0 : 0;
+      for (let p = p0; p < p1; p++) {
+        const e = items[p];
+        if (!e.alive) continue;
+        const dx = e.x - t.x, dy = e.y - t.y, d2 = dx * dx + dy * dy;
+        if (d2 <= r2 || d2 < mr2) continue;
+        let a = big && e.boss ? 1 : 0;
+        if (thick) a = a * 1e6 + cnt;
+        const b = first ? e.d : last ? -e.d : e.hp + e.shield;
+        let j: number;
+        if (n < k) j = n++;
+        else if (a > k1[n - 1] || (a === k1[n - 1] && b > k2[n - 1])) j = n - 1;
+        else continue;
+        while (j > 0 && (k1[j - 1] < a || (k1[j - 1] === a && k2[j - 1] < b))) { k1[j] = k1[j - 1]; k2[j] = k2[j - 1]; out[j] = out[j - 1]; j--; }
+        k1[j] = a; k2[j] = b; out[j] = e;
+      }
+    }
     return n;
   }
 
@@ -3334,6 +3374,7 @@ export class Game implements GameApi {
 
   /** Fires once if there is a target (family fire for towers that own a tier). False when nothing is in range. */
   private fire(t: TowerX): boolean {
+    if (t.borrow & BORROW_FAR && this.farT !== t) return this.fireFar(t); // Indirect Fire (a synergy node's mark)
     const f = t.hk.fire;
     if (!f) return this.coreFire(t);
     const own = t.host !== undefined ? t.host.mods : null;
@@ -3343,6 +3384,22 @@ export class Game implements GameApi {
     this.fireMods = own;
     const ok = f(t, this.ctx);
     this.fireMods = prev;
+    return ok;
+  }
+
+  /** Indirect Fire: t fires as it always does, but when nothing stands in its range its targeting falls back to
+   *  the enemies its Command's lance has spotted (pickTargets asks rally.ts borrowFar). Such a shot deals
+   *  rallyPair.farMul: its direct hits through dynDmg while it is fired, the shells it launches through their damage. */
+  private fireFar(t: TowerX): boolean {
+    const prevT = this.farT, prevOn = this.farOn;
+    const dyn = t.dynDmg, s0 = this.shells.length;
+    this.farT = t; this.farOn = false;
+    const ok = this.fire(t);
+    if (this.farOn) {
+      t.dynDmg = dyn;
+      for (let i = s0; i < this.shells.length; i++) if (this.shells[i].src === t) this.shells[i].dmg *= rallyPair.farMul;
+    }
+    this.farT = prevT; this.farOn = prevOn;
     return ok;
   }
 
@@ -3649,7 +3706,7 @@ export class Game implements GameApi {
     let dx = e.x - t.x, dy = e.y - t.y;
     const l = Math.hypot(dx, dy) || 1;
     dx /= l; dy /= l;
-    const range = t.s.range;
+    const range = l > t.s.range ? l : t.s.range; // (a target beyond its range: Indirect Fire; the beam reaches it)
     const x1 = t.x + dx * range, y1 = t.y + dy * range;
     const half = t.s.width / 2;
     const qb = this.qb;

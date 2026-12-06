@@ -32,7 +32,7 @@
 import { SPLASH_SOFTCAP } from '../config';
 import type { SoundName } from '../audio';
 import { procSound } from '../audio-map';
-import type { TowerId } from '../types';
+import type { TargetMode, TowerId } from '../types';
 import { FAMILY_IDS } from '../data/ages';
 import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../data/marks';
 import { defineFamily, num, tier } from './define';
@@ -753,8 +753,9 @@ export function rallyLiveMul(R: SimTower): number {
 // same way it calls stormChargeArc / sharedChillHit. Neither does anything for F_NOHOOK or F_DOT hits.
 
 /** Marksman trick: 25% of hits ignore armour. */
-export function borrowPreHit(t: SimTower, _e: SimEnemy, h: HitMod, ctx: AbilityCtx): void {
+export function borrowPreHit(t: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx): void {
   if (!t.borrow || h.flags & (F_NOHOOK | F_DOT)) return;
+  if (t.borrow & BORROW_PAIR && rallyPair.preHit) rallyPair.preHit(t, e, h, ctx);
   if (t.borrow & FAM_BIT.marksman && ctx.rnd() < N.caPierce) h.flags |= F_PIERCE;
 }
 
@@ -763,12 +764,35 @@ export function borrowPreHit(t: SimTower, _e: SimEnemy, h: HitMod, ctx: AbilityC
 export const BORROW_PAIR = 1 << 8;
 /** Set by src/abilities/synergies.ts: what a hit of a weapon that carries BORROW_PAIR does (Accelerant). */
 export const rallySynergy = { hit: null as ((t: SimTower, e: SimEnemy, taken: number, ctx: AbilityCtx) => void) | null };
+/** One more bit of SimTower.borrow (Indirect Fire, a synergy node's aura sets it): with nothing in its own range
+ *  the weapon may fire at what its Command's lance has spotted. The core's fire() asks borrowFar() for such a weapon. */
+export const BORROW_FAR = 1 << 9;
+/** The tricks of Combined Arms: the family bits of SimTower.borrow (the bits above them are the pair marks). */
+const BORROW_FAMS = (1 << FAMILY_IDS.length) - 1;
+/** Set by src/abilities/synergies.support.ts, for the Command nodes that act on the hits and the targeting of
+ *  OTHER machines' weapons (a module's own hooks never see those). preHit and hit run for a weapon that carries
+ *  BORROW_PAIR, next to the preHit and the hit hooks (hit before rallySynergy.hit, so that what it sets on the
+ *  enemy is there for it); far for one that carries BORROW_FAR (see borrowFar), and farMul is what such a shot
+ *  deals. Each is one null check for a weapon that carries the bit while no such node is built. */
+export const rallyPair = {
+  preHit: null as ((t: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx) => void) | null,
+  hit: null as ((t: SimTower, e: SimEnemy, taken: number, ctx: AbilityCtx) => void) | null,
+  far: null as ((t: SimTower, k: number, out: SimEnemy[], mode: TargetMode, ctx: AbilityCtx) => number) | null,
+  farMul: 1,
+};
+/** For the core's targeting (Indirect Fire): t carries BORROW_FAR, its own shot is being fired and nothing stands
+ *  in its range. Fills `out` with up to k enemies it may fire at instead, best first by `mode`, however far away
+ *  they are (never inside its minimum range); returns the count. Such a shot deals rallyPair.farMul. */
+export function borrowFar(t: SimTower, k: number, out: SimEnemy[], mode: TargetMode, ctx: AbilityCtx): number {
+  return rallyPair.far ? rallyPair.far(t, k, out, mode, ctx) : 0;
+}
 
 /** Snare slow, Plague poison, Bombard crack, Storm charge, Treasury gild on the kill, Shooter +1 target. */
 export function borrowHit(t: SimTower, e: SimEnemy, taken: number, flags: number, ctx: AbilityCtx): void {
   const b = t.borrow;
   if (!b || flags & (F_NOHOOK | F_DOT)) return;
-  if (b & BORROW_PAIR) { if (rallySynergy.hit) rallySynergy.hit(t, e, taken, ctx); if (b === BORROW_PAIR) return; }
+  if (b & BORROW_PAIR) { if (rallyPair.hit) rallyPair.hit(t, e, taken, ctx); if (rallySynergy.hit) rallySynergy.hit(t, e, taken, ctx); }
+  if (!(b & BORROW_FAMS)) return;
   if (e.hp <= 0) { // the killing hit
     if (b & FAM_BIT.treasury) gild(e, N.caGild, CA_GILD_TIME, ctx);
   } else if (e.alive) {

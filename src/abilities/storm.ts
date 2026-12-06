@@ -124,6 +124,9 @@ export function stormFiring(t: SimTower): boolean { return firing === t; }
  *  for a module whose hook table carries the flag). freeJumpHits: Superconductor (SYN_ARC_FREE_JUMP), the most
  *  enemies one shot may hit while its jumps onto Slowed or Frozen enemies are free. */
 export const stormSynergy = { freeJumpHits: (): number => 0 };
+/** Ground Fault (src/abilities/synergies.support.ts sets it): called from the family's death listener with every
+ *  queued death, while some Arc listens for deaths (a module that owns the node does: its impl's listensDeaths). */
+export const stormDeaths = { each: null as ((e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx) => void) | null };
 /** Far Strike (src/abilities/synergies.weapons.ts sets it; asked once per shot and only of a module that carries
  *  SYN_ARC_FAR): the enemy the shot starts on, given the pick of t's targeting among the enemies in its range
  *  (null: none in range). It may name an enemy out of range; null = nothing to shoot at. */
@@ -203,8 +206,9 @@ function drawTree(t: SimTower, len: number, ox: number, oy: number, ctx: Ability
  * One full strike of t starting on `first`: the tree (or chain), falloff, Rebound, bolts. `dmg` = damage of the
  * first hit (stack and Thunderhead multipliers included). Starts its own shot (hit cap and marks). Returns hits.
  */
-function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: number, ctx: AbilityCtx, freeChain = false): number {
-  const mark = ctx.beginShot(t);
+function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: number, ctx: AbilityCtx, freeChain = false, sameShot = false): number {
+  // (sameShot: one more chain of the shot in progress, stormChainOn: it keeps that shot's mark and its 48 hits)
+  const mark = sameShot ? ctx.shotMark : ctx.beginShot(t);
   const fork = hasTier(t, 'storm.fork.1');
   const tree = hasTier(t, 'storm.fork.3');
   const leap = hasTier(t, 'storm.fork.2');
@@ -376,6 +380,19 @@ export function stormFreeChain(t: SimTower, first: SimEnemy, ox: number, oy: num
   return hits;
 }
 
+/**
+ * One more chain of the shot t is striking with or has just struck with (synergy nodes: Grid Strike): a chain
+ * with t's jumps and abilities that starts on `first`, drawn from (ox, oy), at `mul` x t's NORMAL damage (as
+ * stormFreeChain: no Thunderclap multiplier, no Rebound stack bonus, no counter, no shot hook). It does not begin
+ * a shot: it keeps the mark of the running one, so no enemy that shot has hit is hit again, and it shares that
+ * shot's 48 hits. Returns the hits it dealt (0 when `first` is dead or was hit by the shot already).
+ */
+export function stormChainOn(t: SimTower, first: SimEnemy, mul: number, ox: number, oy: number, ctx: AbilityCtx): number {
+  if (!first.alive || first.mark === ctx.shotMark || !ctx.canHit()) return 0;
+  const dmg = (hasTier(t, 'storm.thunder.1') && CLAP_DMG > 0 ? t.s.dmg / CLAP_DMG : t.s.dmg) * mul;
+  return strike(t, first, dmg, ox, oy, ctx, true, true);
+}
+
 // ---------------------------------------------------------------------------------------------------- Leaping Arc sparks
 function sparkKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
   if (secondary > 0) return; // sparks and arcs never throw sparks
@@ -387,6 +404,7 @@ function sparkKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
 
 /** Death queue: a spark_jumps mini chain at spark_damage from where a spark-flagged enemy died. */
 function onDeath(e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx): void {
+  if (stormDeaths.each) stormDeaths.each(e, killer, ctx);
   if (!(e.eflags & EF_SPARK)) return;
   e.eflags &= ~EF_SPARK;
   if (!killer || killer.type !== 'storm' || !hasTier(killer, 'storm.fork.2')) return;

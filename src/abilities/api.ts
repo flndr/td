@@ -82,6 +82,7 @@ export const SYN_PAYOUT_WATCH = 16;  // its payout hook only watches (returns th
 // (the bits of src/abilities/synergies.weapons.ts start high, so that two authors appending at once cannot meet)
 export const SYN_ARC_FAR = 1 << 12;    // storm.ts fire(): a strike may start on an enemy its machine's Lance has just hit (Far Strike)
 export const SYN_LANCE_BEND = 1 << 13; // marksman.ts fire: the centre line of a shot hands its last hit on to be bent (Crooked Lance)
+export const SYN_SUPPORT = 0xff << 20; // bits 20..27 belong to src/abilities/synergies.support.ts: which of its nodes a module carries
 
 /** The module of mastery `type` on t's machine (t itself if it is that mastery), or null. No allocation. */
 export function sibling(t: SimTower, type: MasteryId): SimTower | null {
@@ -127,6 +128,9 @@ export interface SimTower extends Tower {
   /** Most the received dynamic multiplier (dynDmgIn) may still multiply this tower's damage by, so that the
    *  received static boost x Ascend x dynDmgIn never passes BOOST_CAP (finishStats sets it; undefined = no limit). */
   inCap?: number;
+  /** Spotting Net (a synergy node's aura writes it, its `sold` clears it): lane tiles outside the tower's own
+   *  range whose enemies its targeting may also pick (the core's pickTargets). Null or missing = none. */
+  spot?: Int32Array | null;
 }
 /** No stack of received boosts (Rally boost incl. Champion and Mentor, Ascend, Crescendo / Hold the Line) may
  *  multiply a tower's damage by more than this (lead's ruling). The core applies it. */

@@ -292,3 +292,42 @@ Core defects reported, with evidence:
 3. Bombard outlier: in the mixed-board benchmark Bombards dealt the large majority of all damage, with single shells around 7e6 damage (see Bombard's own warning about Heavy Payload).
 
 Tier strength as seen in play: the whole family is too weak for the structural reason above; within the family Overload (Static 3) is weakest (about a fifth of the other top builds, because Arc Welder's x0.3 carries into every Overload arc), Thunder 3 and Fork 2 + Thunder 1 are strongest and Thunder 3 is also the cheapest to run; nothing in Storm is too strong at present numbers.
+
+## Bombard (pass 2 done)
+Every tier works in the real game; tests rebuilt on the real `Game` (31 pass, 1 todo). Workarounds removed (`shell.falloff`, `SHELL_FLIGHT`, `ctx.towerSound`). Two card truths fixed in the module: Skyfall's sky shell now leaves the twin pair and does the full 4x; Flare and Skyfall count shells (their lines say "every Nth shell"), Carpet and The Big One still count shots. Cost: no measurable step cost; Orbital (Siege 5) is the most expensive, still well under budget; Chain Cluster peaked at about 26 live shells per four towers.
+
+Core defect, with evidence:
+- `src/game.ts`, `shellStep()`, the Bombard blast loop `for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT)` never checks the 48-hit cap: one landing on 200 packed enemies counts 200 hits. It should stop at `shotHits >= HIT_CAP` (FINAL.md: at most 48 enemy hits from one shot). Side effect: in crowds over 48 the module's capped extras (for example Incendiary's poison burst) never fire, because the core has used up the cap. Evidence: `test.todo('core blast of one landing stays within 48 hits')` in `tests/abilities_bombard.test.ts`; `bun test --todo tests/abilities_bombard.test.ts -t "48 hits"` fails with 200 > 48. Decide deliberately: either the cap applies to the core blast (then crowd falloff already softens it, and the cap changes Bombard's whole feel in dense waves), or the core blast is exempt and only extras are capped, in which case extras need their own budget. Say which in the notes.
+
+Data text that is wrong (generated from `abilities.json`):
+- `bombard.cluster.4` (Chain Cluster) card says "Blasts per shell 4 -> 10"; a tower taking that tier always already has Skip Shot and Aftershock, so it is really 6 -> 12.
+
+Balance, measured (4 Future Bombards on the best spots with 8 Future reference towers, about 400 enemies alive; compare builds with each other, the Bombards had the best tiles):
+| Start wave | Build | Bombard share of damage |
+|---|---|---|
+| 120 | no tiers | 26% |
+| 120 | Cluster 5 | 64% |
+| 120 | Heavy 5 (Earthquake) | 81% |
+| 120 | Siege 5 (Orbital) | 83% |
+| 90 | no tiers | 52% |
+| 90 | builds with tiers | 83 to 91% |
+| 60 | no tiers | 81% |
+| 60 | builds with tiers | 86 to 98% |
+Heavy Payload's x3 is the main driver; mixes with one Heavy pick are very good value; Cluster 5 is the weakest showpiece at high waves. Note that even with no tiers Bombards deal 52 to 81% of the damage at waves 60 to 90, which is a base-tower balance matter, not an ability one.
+
+## Treasury (pass 2 done)
+A real crash found and fixed in the module: a volley kill can finish a wave, the core's `runDone` then runs Harvest's payouts from inside that kill, and those fired a second volley through the same buffer (`TypeError: null is not an object (evaluating 'c.alive')`). A volley can no longer start while another is dealing damage; hired gold waits in the bank. The treasury special case in `scripts/bench.ts` can go. Sounds and tracers now go through `ctx.towerSound` / `ctx.tracer`.
+
+Guarantees shown through the real game (8 builds, two overlapping Treasuries, from wave 120, 240 s of waves called early): payout gold plus hired gold plus Wonder progress stay within 8x income per payout; experience stays within its bound; kill gold stays at or under x4 including Shakedown; income is unchanged after recompute.
+
+**Balance: Mercenaries and Tuition are far too strong late (structural).** A Future Treasury pays about 10,000 gold per payout (base income x 1.2 per Yield level, 25 or more levels by Future, x 1.6 per age step), which is more than a whole wave's gold, and converters turn a payout into damage or experience pegged to the current wave. Measured with 40 mixed Future towers, 5 of them Treasuries, from wave 120:
+| Build | Treasury share of damage | Live enemies |
+|---|---|---|
+| Mercenaries 5 | 97.8% | 199 |
+| Mercenary Company | 95.4% | 168 |
+| Toll 5 / Patron 5 / no Treasuries | 0% | 449 (stuck at the cap) |
+Per tower a Mercenaries Treasury out-damaged the average combat tower about 300 times. Patron 5 next to one Future Shooter gave 34 level-ups and 3 Wonder epics in 300 s from wave 60, against 3 level-ups without it. Everything is bounded per wave and nothing feeds back into the payout, but it is nowhere near balanced. Author's suggested fixes: cap each payout's converted share relative to the wave's gold, lower the conversion ratios, or slow Yield growth. Toll and Patron's gold side look reasonable.
+
+Data text that is wrong: the Mercenaries and Tuition cards say "Payout X -> X/2 gold", but with both converters owned the payout splits in thirds. Change the templates' `{0.5*income}` to `{gold_share*income}` in `abilities.json`; the module's `cardVars` hook already supplies `gold_share`, `hire_share`, `xp_share`.
+
+Still open in the core: `killGoldMul` caps at `GILD_CAP`, not `GILD_CAP - e.shakePaid` (never exceeded x4 in the long runs, but it can).

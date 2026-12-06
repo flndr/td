@@ -762,5 +762,6 @@ button:disabled { cursor: default; }
   .short-world .ag-wa-name { font-size: 11px; letter-spacing: 0.04em; }
   .waverow { gap: 6px; }
   .waverow .btn.send, .waverow .btn.start { width: 80px; }
+  .waverow .btn.start { font-size: 15px; letter-spacing: 0.1em; }
   .pv { padding: 0 5px; gap: 5px; }
 }

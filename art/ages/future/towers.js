@@ -19,7 +19,7 @@ export function pulseLaser() {
   root.add(K.at(K.torus(0.172, 0.01, cyL, 40), 0, 0.135, 0));
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; root.add(K.at(K.box(0.05, 0.035, 0.05, G, 0.008), Math.cos(a) * 0.22, 0.11, Math.sin(a) * 0.22)); }
   // turning part: fork, pod, twin prongs
-  const t = K.group(); t.position.set(0, 0.22, 0); root.add(t);
+  const t = K.group(); t.position.set(0, 0.22, 0); t.scale.setScalar(1.15); root.add(t);
   t.add(K.bcyl(0.13, 0.035, G, 0.01, 24));
   for (const s of [-1, 1]) {
     t.add(K.box(0.05, 0.2, 0.11, W, 0.018, s * 0.175, 0.02, 0));
@@ -64,7 +64,7 @@ export function novaCannon() {
   t.add(K.at(K.box(0.03, 0.006, 0.26, blL, 0.002), 0, 0.388, -0.04));
   // cooling fins down both flanks
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) t.add(K.box(0.075, 0.26, 0.022, Gp, 0.006, s * 0.2, 0.04, -0.21 + i * 0.065));
+    for (let i = 0; i < 6; i++) t.add(K.box(0.07, 0.25, 0.024, i % 2 ? slate() : ivory(), 0.006, s * 0.2, 0.045, -0.21 + i * 0.065));
     t.add(K.box(0.012, 0.28, 0.4, G, 0.004, s * 0.172, 0.03, -0.05));
     t.add(K.box(0.08, 0.03, 0.4, blue, 0.008, s * 0.2, 0.3, -0.05));
   }
@@ -100,7 +100,7 @@ export function stasis({ t = 0 } = {}) {
   }
   const anim = K.group(); root.add(anim);
   const ph = t * Math.PI * 2;
-  const ring = K.group(); ring.position.set(0, 0.5 + Math.sin(ph) * 0.025, 0); ring.rotation.set(Math.sin(ph) * 0.12, 0, Math.cos(ph) * 0.12); anim.add(ring);
+  const ring = K.group(); ring.position.set(0, 0.52 + Math.sin(ph) * 0.03, 0.02); ring.rotation.set(0.55 + Math.sin(ph) * 0.08, 0, Math.cos(ph) * 0.08); anim.add(ring);
   ring.add(K.torus(0.215, 0.034, W, 48));
   ring.add(K.torus(0.18, 0.012, iceL, 48));
   ring.add(K.torus(0.25, 0.01, G, 48));
@@ -108,7 +108,8 @@ export function stasis({ t = 0 } = {}) {
     const a = i / 3 * Math.PI * 2 + Math.PI / 2 + ph / 3;
     ring.add(K.at(K.box(0.06, 0.06, 0.06, G, 0.014), Math.cos(a) * 0.215, -0.03, Math.sin(a) * 0.215));
   }
-  const disc = K.cyl(0.17, 0.17, 0.008, crys(0xbfe6f5, ROLE.snare, 0.35), 40, 0, -0.004, 0); ring.add(disc);
+  const disc = K.cyl(0.17, 0.17, 0.006, K.glass(0x3f6f88, { emissive: 0x2a6a8a, emissiveIntensity: 0.5 }), 40, 0, -0.003, 0); ring.add(disc);
+  ring.add(K.torus(0.1, 0.006, iceL, 32)); ring.add(K.torus(0.045, 0.006, iceL, 24));
   return { root, anim, muzzles: [K.muzzle(root, 0, 0.5, 0)] };
 }
 
@@ -125,8 +126,8 @@ export function matterForge({ t = 0 } = {}) {
   // open frame around the core
   const fx = 0.12, fz = 0.12, fy = 0.17;
   for (const [x, z] of [[-fx, -fz], [fx, -fz], [-fx, fz], [fx, fz]]) root.add(K.box(0.035, 0.28, 0.035, G, 0.008, x, fy, z - 0.04));
-  root.add(K.at(K.box(0.3, 0.04, 0.3, W, 0.012), 0, fy + 0.28, -0.04));
-  root.add(K.at(K.box(0.18, 0.02, 0.18, goldP, 0.004), 0, fy + 0.32, -0.04));
+  for (const [w, d, x, z] of [[0.3, 0.05, 0, -fz], [0.3, 0.05, 0, fz], [0.05, 0.3, -fx, 0], [0.05, 0.3, fx, 0]]) root.add(K.at(K.box(w, 0.04, d, W, 0.012), x, fy + 0.28, z - 0.04));
+  for (const [x, z] of [[-fx, -fz], [fx, -fz], [-fx, fz], [fx, fz]]) root.add(K.at(K.box(0.05, 0.012, 0.05, goldP, 0.003), x, fy + 0.32, z - 0.04));
   root.add(K.at(K.bcyl(0.09, 0.03, G, 0.008, 24), 0, fy, -0.04));
   // printed ingots on the deck (front right)
   const ingot = (x, y, z, r) => { const m = K.profile([[-0.04, 0], [0.04, 0], [0.03, 0.03], [-0.03, 0.03]], 0.07, gold, 0.006); m.position.set(x, y, z); m.rotation.y = r; root.add(m); };
@@ -137,7 +138,7 @@ export function matterForge({ t = 0 } = {}) {
   const ph = t * Math.PI * 2, pulse = 0.5 + 0.5 * Math.cos(ph);
   // the core: a turning gold crystal in a glow
   const core = K.group(); core.position.set(0, fy + 0.13, -0.04); core.rotation.y = t * Math.PI / 2; anim.add(core);
-  const cm = K.box(0.1, 0.1, 0.1, K.glow(0xffc93a, 1.0 + 1.6 * pulse), 0.01); cm.position.y = -0.05; cm.rotation.set(0.6, 0, 0.6); core.add(cm);
+  const cm = K.box(0.12, 0.12, 0.12, K.glow(0xffc93a, 1.0 + 1.6 * pulse), 0.012); cm.position.y = -0.04; cm.rotation.set(0.6, 0, 0.6); core.add(cm);
   // two arms from the rear corners
   for (const s of [-1, 1]) {
     const a = K.group(); a.position.set(s * 0.21, fy, -0.18); anim.add(a);
@@ -226,12 +227,12 @@ export function naniteHive({ t = 0 } = {}) {
   root.add(K.tube([[0.17, 0.25, 0.05], [0.09, 0.33, 0.0], [0.0, 0.42, -0.06]], 0.014, Wp));
   root.add(K.tube([[-0.17, 0.28, 0.06], [-0.1, 0.36, 0.0], [0.0, 0.45, -0.06]], 0.014, Wp));
   const anim = K.group(); root.add(anim);
-  const haze = K.surface('plain', 0x9fc27c, { rough: 1, grime: 0, edge: 0.3, wear: 0, emissive: 0x4f8a1e, emissiveIntensity: 0.35 });
+  const haze = K.surface('plain', 0xb4c8a0, { rough: 1, grime: 0, edge: 0.15, wear: 0, emissive: 0x5a9a24, emissiveIntensity: 0.22 });
   for (const [x, y, z, r, i] of vents) {
     if (i > 3) continue;
     for (let k = 0; k < 2; k++) {
       const u = (t + k * 0.5 + i * 0.27) % 1;
-      const p = puff(r * (0.45 + u * 0.7), haze, i * 3 + k);
+      const p = puff(r * (0.3 + u * 0.55), haze, i * 3 + k); p.scale.y *= 0.7;
       p.position.set(x + u * 0.05, y + 0.02 + u * 0.16, z + u * 0.03);
       p.scale.multiplyScalar(1 - Math.max(0, u - 0.7) * 2);
       anim.add(p);

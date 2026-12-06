@@ -48,18 +48,18 @@ export function archerTower() {
   root.add(K.at(K.rocks(3, 4, 0.12, 0.035), -0.16, 0.05, 0.16));
   // the archer (turns)
   const turn = K.group(); turn.position.set(0, y, 0); root.add(turn);
-  const h = crew('shooter', { pose: 'aim', height: 1.12, headgear: helmetFn({ conical: true }) });
+  const h = crew('shooter', { pose: 'aim', height: 1.3, headgear: helmetFn({ conical: true }) });
   turn.add(h.g);
   h.body.add(K.box(0.04, 0.13, 0.04, K.hide(0x5a3c24, { side: THREE.FrontSide }), 0.008, 0.03, 0.02, -0.06)); // quiver
   h.body.add(K.box(0.044, 0.02, 0.044, cy, 0.004, 0.03, 0.13, -0.06));
   const bow = K.group();
-  bow.add(K.tube([[0, -0.13, -0.01], [0, -0.07, 0.03], [0, 0, 0.045], [0, 0.07, 0.03], [0, 0.13, -0.01]], 0.011, K.wood(0x4a3420), 16, 6));
-  bow.add(K.rod([0, -0.13, -0.01], [0, 0.13, -0.01], 0.003, K.rope(0xd8d0b8), 4));
+  bow.add(K.tube([[0, -0.13, -0.01], [0, -0.07, 0.03], [0, 0, 0.045], [0, 0.07, 0.03], [0, 0.13, -0.01]], 0.015, K.wood(0x4a3420), 16, 6));
+  bow.add(K.rod([0, -0.13, -0.01], [0, 0.13, -0.01], 0.004, K.rope(0xd8d0b8), 4));
   bow.add(K.rod([0, 0, -0.12], [0, 0, 0.09], 0.005, K.wood(0x8a7050), 5)); // nocked arrow
   bow.add(K.at(K.cyl(0.0, 0.01, 0.025, dullBronze(), 6), 0, 0, 0.09));
   bow.children[bow.children.length - 1].rotation.x = Math.PI / 2;
   hold(h.g, h.handL, bow);
-  const mz = K.muzzle(turn, -0.04, 0.33, 0.24);
+  const mz = K.muzzle(bow, 0, 0, 0.11);
   return { root, turn, muzzles: [mz] };
 }
 

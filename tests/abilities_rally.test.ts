@@ -888,6 +888,28 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(fill.every((e, i) => e.pushed === d0[i])).toBe(true);
   });
 
+  test('panel actions through GameApi: Make champion and the live Crescendo multiplier', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const a = realTower(g, 'shooter', 4, 3);
+    const b = realTower(g, 'marksman', 2, 3);
+    a.dealt = 1e6;
+    const R = realRally(g, 3, 4, [1, 0, 0, 0, 0]); // Champion + Drums 4 (Crescendo)
+    expect(R.link).toBe(a.id);
+    expect(g.makeChampion!(R, b.id)).toBe(true);
+    g.step(1 / 60); // the core recomputes at the end of the step
+    expect(R.link).toBe(b.id);
+    expect(b.bd).toBeGreaterThan(0);
+    expect(a.bd).toBe(0);
+    expect(g.makeChampion!(R, R.id)).toBe(false);
+    expect(g.familyView!(R).liveMul).toBe(1);
+    waves(g, 35);
+    const e = dummy(g, 'brute', 2.5, 2.5, 0, 35) as SimEnemy;
+    e.hp = e.maxHp = 1e15;
+    play(g, 6, 0);
+    expect(g.familyView!(R).liveMul).toBeGreaterThan(1.3);
+  });
+
   test('pick sheet: every Rally card line renders with real numbers and says what the tier does', () => {
     const rig = realGame();
     const { g } = rig;

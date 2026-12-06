@@ -9,7 +9,7 @@ export const brightBronze = (o = {}) => K.bronze(0x9a8a68, { rough: 0.45, c2: 0x
 export const timber = (o = {}) => K.wood(0x6a5236, o);
 export const timberDark = (o = {}) => K.wood(0x4e3c28, o);
 export const boards = (o = {}) => K.planks(0x7a6044, o);
-export const fieldstone = (o = {}) => K.masonry(0x81786a, { size: 0.09, c2: 0x5e574c, ...o });
+export const fieldstone = (o = {}) => K.masonry(0x6c6458, { size: 0.09, c2: 0x4e483e, grime: 0.6, ...o });
 export const mud = (o = {}) => K.mudBrick(0x9a8262, o);
 
 /** Round fieldstone pad with the role stripe (no bolts in the Bronze Age). */

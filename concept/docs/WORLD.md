@@ -138,7 +138,7 @@ Readability (the owner's rule) holds in every age:
 
 ### The nine kinds in each age
 
-"Stays" means the existing baked unit is kept as it is. Machines are marked (m).
+"Stays" means the existing baked unit is kept as it is. Machines and vehicles are marked (m).
 
 | Kind (rule) | Industrial | Modern | Future (Garden) | Orbital | Tidal |
 |---|---|---|---|---|---|
@@ -147,13 +147,13 @@ Readability (the owner's rule) holds in every age:
 | swarmling (many, weak) | clockwork crawlers (m), stays | **new:** tracked mine crawlers (m), replaces the attack dogs | nanite crawler drones (m), stays | tick drones (m): palm-sized six-legged | crab drones (m) |
 | brute (tough) | grenadier in a steel breastplate, stays | heavy trooper, stays | heavy exo-suit (m), stays | lifter (m): cargo loader with two big arms | dredger (m): squat walker with a bucket arm |
 | shield / Warden (blocks damage) | sapper with a steel mantlet, stays | shield carrier, stays | bearer with a shield panel, stays | screen drone (m): pushes a curved armour plate | breakwater (m): carries a ship's hull plate |
-| splitter (releases riders) | steam lorry (m), stays | light truck, stays | hover carrier (m), stays | drop pod (m): walks, bursts into four pod walkers | landing barge (m): opens into four waders |
+| splitter (releases riders) | steam lorry (m), stays | light truck (m), stays | hover carrier (m), stays | drop pod (m): walks, bursts into four pod walkers | landing barge (m): opens into four waders |
 | healer / Mender | field nurse (plain bands), stays | medic (plain bands), stays | repair drone (m), stays | tender (m): drone with a welding arm | diver tender (m) |
-| champion (every 10 waves) | Steam Traction Engine (m), stays | Armoured Car, stays | Walker (m), stays | Crane Walker (m): four legs, a gantry crane for a back | Stilt Walker (m): tall, wading on four legs |
-| age boss | **Ironclad Locomotive** (m), stays | **Heavy Tank**, stays (the Tank renamed) | **Walking Foundry** (m): the six-legged boss model stays; renamed from Harvester, no longer "alien": it is the Column's factory on legs | **Tether Climber** (m): a climber machine torn off the elevator cable, walking on six grapples | **Drowned Foundry** (m): the Walking Foundry rebuilt to walk the seabed, kelp hanging from its legs |
+| champion (every 10 waves) | Steam Traction Engine (m), stays | Armoured Car (m), stays | Walker (m), stays | Crane Walker (m): four legs, a gantry crane for a back | Stilt Walker (m): tall, wading on four legs |
+| age boss | **Ironclad Locomotive** (m), stays | **Heavy Tank** (m), stays (the Tank renamed) | **Walking Foundry** (m): the six-legged boss model stays; renamed from Harvester, no longer "alien": it is the Column's factory on legs | **Tether Climber** (m): a climber machine torn off the elevator cable, walking on six grapples | **Drowned Foundry** (m): the Walking Foundry rebuilt to walk the seabed, kelp hanging from its legs |
 
-The shift is visible without a word of story: four of nine kinds are machines in the Industrial Age, five in the
-Modern Age, seven in the Future, all nine after. The attack dogs go for two reasons: a machine killing dogs is the
+The shift is visible without a word of story: in the Industrial and Modern Ages four of nine kinds are machines or vehicles
+(crawlers, the splitter, the champion, the boss) and the rest are men; in the Future seven are machines; after it, all nine. The attack dogs go for two reasons: a machine killing dogs is the
 one image players would dislike, and tracked mine crawlers carry the shift.
 
 Two names change because they echo other games: "Harvester" (also a classic strategy-game resource truck, which

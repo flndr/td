@@ -1,4 +1,4 @@
-// Tower Lab setups: one versioned, compact description of everything that defines a run (lanes and towers, the
+// Machine Lab setups: one versioned, compact description of everything that defines a run (lanes and towers, the
 // enemy source, repeat, seed, modifiers, the build it was made on, optionally the results the player saw), its
 // code ("AODLAB1." + URL-safe base64 of a small JSON array), and the readable text "Copy setup" puts on the
 // clipboard. Shared by the page (src/lab/ui.tsx) and the lead's replay script (scripts/lab-replay.ts). No DOM.

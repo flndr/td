@@ -1,4 +1,4 @@
-// Build identity of the Tower Lab (Node/Bun only: the Vite config and scripts/lab-replay.ts use it; the page gets
+// Build identity of the Machine Lab (Node/Bun only: the Vite config and scripts/lab-replay.ts use it; the page gets
 // the result through the __LAB_BUILD__ define). commit: git, or LAB_COMMIT / GITHUB_SHA. sim: a hash of the
 // simulation sources, so two builds with the same rules and numbers have the same sim hash.
 import { execSync } from 'node:child_process';

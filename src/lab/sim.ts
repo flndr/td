@@ -1,4 +1,4 @@
-// Tower Lab simulation: four independent lanes, each its own real `Game` with a straight lane, fed one spawn
+// Machine Lab simulation: four independent lanes, each its own real `Game` with a straight lane, fed one spawn
 // schedule that is made ONCE by the game's own wave code. No DOM here (tests import it).
 //
 // How the schedule is made: a reference Game (same straight lane, no towers) sends the wave with its own

@@ -1,4 +1,4 @@
-// Tower Lab entry (lab.html): mounts the lab interface. Built by `bun run build:lab` into dist-lab/.
+// Machine Lab entry (lab.html): mounts the lab interface. Built by `bun run build:lab` into dist-lab/.
 import { render } from 'preact';
 import './lab.css';
 import { App } from './ui';

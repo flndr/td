@@ -2,6 +2,8 @@
 // game's art loader, a role-coloured disc until they are decoded), enemies with health bars, shots and a few
 // damage numbers. Pixels are never read back.
 import { MANIFEST, facingIndex, type Frame } from '../art/manifest';
+import { MACHINE_BOARD, type MachineBoardFrame, type MachineFrameId } from '../art/machine';
+import { READY } from '../view/loader';
 import { ArtBank } from '../view/art';
 import type { Img } from '../view/loader';
 import { enemyUnit } from '../view/vtypes';
@@ -114,10 +116,12 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   for (const x of lane.machines) if (x.m) items.push(x.m.main ?? x.m);
   for (const e of g.enemies) if (e.alive && e.x > -0.6 && e.x < COLS + 0.6) items.push(e);
   items.sort((a, b) => a.y - b.y);
+  // ground shadows of the machines that have board art
+  for (const x of lane.machines) if (x.m) machineShadows(ctx, x.m, S, k, Y, nowMs);
   const unitTab = new Map<string, number>();
   for (const it of items) {
-    if ('modules' in it) drawEmptyMachine(ctx, it, S, Y);
-    else if ('lv' in it) drawTower(ctx, it, S, k, Y, nowMs, time);
+    if ('modules' in it) { if (!drawMachine(ctx, it, S, k, Y, nowMs)) drawEmptyMachine(ctx, it, S, Y); }
+    else if ('lv' in it) { if (!(it.host && !it.host.legacy && drawMachine(ctx, it.host, S, k, Y, nowMs))) drawTower(ctx, it, S, k, Y, nowMs, time); }
     else drawEnemy(ctx, it, S, k, Y, nowMs, unitTab, items.length > 120);
   }
 
@@ -153,14 +157,14 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
         if (age > 0.09) continue;
         ctx.globalAlpha = 1 - age / 0.09;
         ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(p[0] * S, Y(p[1])); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke();
+        { const o = muzzle(lane, p[0], p[1], s.color, nowMs); ctx.beginPath(); ctx.moveTo(p[0] * S + o[0] * S, Y(p[1]) + o[1] * S); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke(); }
         break;
       }
       case 'beam': {
         if (age > 0.18) continue;
         ctx.globalAlpha = 0.9 * (1 - age / 0.18);
         ctx.lineWidth = Math.max(2, s.r * S * 0.6);
-        ctx.beginPath(); ctx.moveTo(p[0] * S, Y(p[1])); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke();
+        { const o = muzzle(lane, p[0], p[1], s.color, nowMs); ctx.beginPath(); ctx.moveTo(p[0] * S + o[0] * S, Y(p[1]) + o[1] * S); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke(); }
         break;
       }
       case 'bolt': {
@@ -168,7 +172,8 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
         ctx.globalAlpha = 1 - age / 0.14;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        for (let i = 0; i + 1 < p.length; i += 2) { if (i === 0) ctx.moveTo(p[i] * S, Y(p[i + 1])); else ctx.lineTo(p[i] * S, Y(p[i + 1])); }
+        const o = muzzle(lane, p[0], p[1], s.color, nowMs);
+        for (let i = 0; i + 1 < p.length; i += 2) { if (i === 0) ctx.moveTo(p[i] * S + o[0] * S, Y(p[i + 1]) + o[1] * S); else ctx.lineTo(p[i] * S, Y(p[i + 1])); }
         ctx.stroke();
         break;
       }
@@ -287,3 +292,65 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number
 
 /** Keeps art that is no longer drawn from piling up (call about once a second). */
 export function artTick(nowMs: number): void { art.tick(nowMs); }
+
+// ---------- machine sprites (src/art/machine.ts: the chassis of the world age's frame and a layer per module) ----------
+
+const FRAME_IDS: Record<number, MachineFrameId> = { 3: 'industrial', 4: 'modern', 5: 'future' };
+
+/** The board atlas of a machine's frame, or null (not baked, or not decoded yet: it is requested). */
+function machineArt(m: Machine, nowMs: number): { f: MachineBoardFrame; img: Img } | null {
+  const id = FRAME_IDS[m.frame] ?? 'industrial';
+  const f = MACHINE_BOARD[id];
+  if (!f) return null;
+  const e = art.cache.entry(f.image);
+  art.cache.want(e, 22, nowMs);
+  return e.state === READY && e.img ? { f, img: e.img } : null;
+}
+
+function machineShadows(ctx: CanvasRenderingContext2D, m: Machine, S: number, k: number, Y: (y: number) => number, nowMs: number): void {
+  const a = machineArt(m, nowMs);
+  if (!a) return;
+  const gx = m.x * S, gy = Y(m.y), ks = k * a.f.shadowScale;
+  frame(ctx, a.img, a.f.chassis.shadow, gx, gy, ks);
+  for (const t of m.modules) { const sh = a.f.modules[t.type]?.shadow; if (sh) frame(ctx, a.img, sh, gx, gy, ks); }
+}
+
+/** Draws a machine from its board art: chassis, then each installed module back to front, turrets aimed by
+ *  each module's own angle, then a pip per module. False when its frame has no art (the caller falls back). */
+function drawMachine(ctx: CanvasRenderingContext2D, m: Machine, S: number, k: number, Y: (y: number) => number, nowMs: number): boolean {
+  const a = machineArt(m, nowMs);
+  if (!a) return false;
+  const gx = m.x * S, gy = Y(m.y);
+  frame(ctx, a.img, a.f.chassis.base, gx, gy, k);
+  for (const fam of a.f.order) {
+    const t = m.modules.find((x) => x.type === fam);
+    const mod = t ? a.f.modules[fam] : null;
+    if (!t || !mod) continue;
+    frame(ctx, a.img, mod.base, gx, gy, k);
+    if (mod.turret && mod.turret.frames.length) {
+      const fi = facingIndex(Math.cos(t.angle), Math.sin(t.angle), mod.turret.frames.length);
+      frame(ctx, a.img, mod.turret.frames[fi], gx, gy, k);
+    }
+  }
+  const n = m.modules.length;
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = TOWERS[m.modules[i].type].color;
+    ctx.fillRect(gx - (n * 6) / 2 + i * 6, gy + S * 0.36, 4.5, 4.5);
+  }
+  return true;
+}
+
+const NO_OFF: readonly [number, number] = [0, 0];
+/** Where a shot starting at a machine's tile centre leaves its module: the module's muzzle (turret muzzle for the
+ *  module's facing), in tiles from the centre. The module is found by the shot's colour (its role colour). */
+function muzzle(lane: Lane, x: number, y: number, color: string, nowMs: number): readonly [number, number] {
+  const i = lane.machineAt(Math.floor(x), Math.floor(y));
+  const m = i >= 0 ? lane.machines[i].m : null;
+  if (!m || Math.abs(x - m.x) > 0.01 || Math.abs(y - m.y) > 0.01) return NO_OFF;
+  const t = m.modules.find((q) => TOWERS[q.type].color.toLowerCase() === color.toLowerCase());
+  const a = t ? machineArt(m, nowMs) : null;
+  const mod = t && a ? a.f.modules[t.type] : null;
+  if (!t || !a || !mod) return NO_OFF;
+  const off = mod.turret ? mod.turret.muzzles[facingIndex(Math.cos(t.angle), Math.sin(t.angle), mod.turret.muzzles.length)] : mod.muzzle;
+  return [off[0] / a.f.ppt, off[1] / a.f.ppt];
+}

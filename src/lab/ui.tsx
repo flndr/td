@@ -1,4 +1,4 @@
-// Machine Lab interface (the Tower Lab on machines) (Preact + signals): source bar, four lanes with their readouts, the comparison, the run
+// Machine Lab interface (Preact + signals): source bar, four lanes with their readouts, the comparison, the run
 // controls, and the sheets (enemy source, tower configuration, modifiers).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';

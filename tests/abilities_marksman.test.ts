@@ -527,15 +527,24 @@ function oneShot(g: Game, t: Tower): void {
   g.step(1 / 60);
 }
 /** Runs real waves from `wave` for `seconds`, calling the next wave whenever allowed; calls `each` per step. */
-function waves(g: Game, wave: number, seconds: number, each?: () => void): void {
+/** Runs real waves from `wave` for `seconds`, calling the next wave whenever allowed; calls `each` per step.
+ *  `tune` is applied once to every enemy when it first appears, so a test can set the toughness it needs
+ *  (killable, or too tough to die) instead of depending on how tough that wave happens to be this week. */
+function waves(g: Game, wave: number, seconds: number, each?: () => void, tune?: (e: Enemy) => void): void {
   cast<{ wave: number }>(g).wave = wave;
   g.start();
+  const seen = new WeakSet<Enemy>();
+  const tuneNew = () => { if (tune) for (const e of g.enemies) if (!seen.has(e)) { seen.add(e); tune(e); } };
   for (let i = 0; i < seconds * 60; i++) {
     if (g.canCall && g.enemies.length < 300) g.callWave();
     g.step(1 / 60);
+    tuneNew();
     each?.();
   }
 }
+/** Toughness setters for `waves`: dies to about one beam hit of t / survives everything. */
+const killable = (t: Tower) => (e: Enemy) => { e.hp = e.maxHp = 0.5 * t.s.dmg; e.shield = e.maxShield = 0; e.armor = 0; };
+const unkillable = (e: Enemy) => { e.hp = e.maxHp = 1e15; };
 const hitBy = (list: Enemy[]) => list.filter((e) => !e.alive || e.hp < e.maxHp).length;
 
 describe('real game: picks reach the top tier of each path', () => {
@@ -567,7 +576,7 @@ describe('real game: Lance 5 (The Meridian)', () => {
   });
   test('in real waves: starbursts fire and kills feed Momentum', () => {
     const { g, rec, t } = real([0, 0, 0, 0, 0]);
-    waves(g, 60, 40);
+    waves(g, 60, 40, undefined, killable(t));
     expect(rec.calls['ability_marksman.lance.5'] ?? 0).toBeGreaterThan(3);
     expect(rec.calls['ability_marksman.lance.3'] ?? 0).toBeGreaterThan(0);
     expect(t.kills).toBeGreaterThan(0);
@@ -590,9 +599,11 @@ describe('real game: Executioner 5 (Kill Shot)', () => {
     expect(rec.calls['ability_marksman.executioner.5']).toBeGreaterThanOrEqual(4);
     expect(cast<{ pushed: number }>(boss).pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);
   });
-  test('in real waves: the age boss of wave 30 meets Kill Shots', () => {
+  test('in real waves: a boss walking the lane meets Kill Shots', () => {
     const { g, rec } = real([1, 1, 1, 1, 1]);
-    waves(g, 29, 120);
+    const boss = g.spawnAt('boss', 0);               // a walking boss, whatever the wave schedule holds
+    unkillable(boss);
+    waves(g, 29, 120, undefined, (e) => { if (e.boss) unkillable(e); });
     expect(rec.calls['ability_marksman.executioner.5'] ?? 0).toBeGreaterThan(0);
   });
   test('the Kill Shot card shows the hit it really lands (damage multiple, crit)', () => {
@@ -611,7 +622,7 @@ describe('real game: Painter 5 (Sweep) and The Painter (Painter 3 + Lance 2)', (
   test('Sweep in real waves: fans fire, the stronger Sweep paint lands, from anywhere on the map', () => {
     const { g, rec } = real([2, 2, 2, 2, 2], [0, 0]);
     let painted = 0;
-    waves(g, 60, 30, () => { for (const e of g.enemies) if (e.exposed > Math.min(N.swExp, St.EXPOSED_CAP) - 1e-6 && g.time < e.exposedUntil) painted++; });
+    waves(g, 60, 30, () => { for (const e of g.enemies) if (e.exposed > Math.min(N.swExp, St.EXPOSED_CAP) - 1e-6 && g.time < e.exposedUntil) painted++; }, unkillable);
     expect(rec.calls['ability_marksman.painter.5'] ?? 0).toBeGreaterThan(3);
     expect(painted).toBeGreaterThan(0);
     for (const e of g.enemies) expect(e.exposed).toBeLessThanOrEqual(St.EXPOSED_CAP);
@@ -629,7 +640,7 @@ describe('real game: Painter 5 (Sweep) and The Painter (Painter 3 + Lance 2)', (
       const sc = g.zones.filter((z) => z.kind === 'scar' && g.time < z.until).length;
       if (sc > maxScars) maxScars = sc;
       for (const e of g.enemies) if (e.burn > 0 && g.time < e.burnUntil) burning++;
-    });
+    }, unkillable);
     expect(burning).toBeGreaterThan(0);
     expect(maxScars).toBeGreaterThan(0);
     expect(maxScars).toBeLessThanOrEqual(SCARS_BOARD);
@@ -643,12 +654,13 @@ describe('real game: mixed Executioner 3 + Painter 2, and the limits under real 
     const { g, rec } = real([1, 2, 1, 2, 1], [0, 0]);
     let over = 0;
     const seen = new Set<Enemy>();
+    for (let i = 0; i < 3; i++) unkillable(g.spawnAt(i ? 'brute' : 'boss', i * 2)); // big targets, whatever the waves hold
     waves(g, 60, 40, () => {
       for (const e of g.enemies) {
         if (e.pushed > 0) seen.add(e);
         if (e.pushed > St.pushBudget(cast<SimEnemy>(e)) + 1e-9) over++;
       }
-    });
+    }, unkillable);
     expect(over).toBe(0);
     expect(rec.calls['ability_marksman.executioner.3'] ?? 0).toBeGreaterThan(0);
     expect(seen.size).toBeGreaterThan(0);

@@ -130,6 +130,17 @@ function sellForTile(g: GameApi, type: TowerId, free: { c: number; r: number } |
   return place(g, type, c, r);
 }
 
+/** A second line, like a player (third pass): for a few waves after the gate lost strength, damage towers are
+ *  built where lane near the exit is covered, so the next leaks are caught. Per game. */
+const LEAK = new WeakMap<GameApi, { lives: number; until: number }>();
+function leaking(g: GameApi): boolean {
+  let s = LEAK.get(g);
+  if (!s) { s = { lives: g.lives, until: 0 }; LEAK.set(g, s); }
+  if (g.lives < s.lives) s.until = g.wave + 3;
+  s.lives = g.lives;
+  return g.wave <= s.until;
+}
+
 /** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. Off by default: measured
  *  in the second balance pass, selling a front tower for a new Storm, Plague or Snare costs the mixed bot about 16
  *  waves (8 seeds, decent meta: mean 117.6 never selling against 101.3), at a 70% or a 90% refund alike. */
@@ -156,7 +167,7 @@ function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boole
     const nb = near.length ? near[0].score : 1, fb = far.length ? far[0].score : 1;
     const nearOf = new Map(near.map((n) => [n.r * COLS + n.c, n.score]));
     list = far.map((f) => ({ ...f, score: f.score / fb - 1.0 * (nearOf.get(f.r * COLS + f.c) ?? 0) / nb })).sort((a, b) => b.score - a.score);
-  } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
+  } else list = spots(g, TOWERS[type].base.range, leaking(g) ? -0.8 : EARLY[type]);
   const s = list[0];
   if (rebuild && EARLY[type] > 0 && sellForTile(g, type, s)) return true;
   if (!s) return false;

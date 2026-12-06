@@ -236,6 +236,12 @@ export function mulberry32(a: number): () => number {
 }
 
 export const MAX_PER_WAVE = 650;
+/** Spread inside a wave (third pass, "no cliffs"): each regular enemy's health x (1 - hp/2 .. 1 + hp/2), one in
+ *  1/elite chance of an elite with x eliteHp health, speed x (1 - speed/2 .. 1 + speed/2). A board that falls
+ *  behind first lets the tail of a wave through, not all of it at once. TUNE. */
+export const ENEMY_SPREAD = { hp: 0.6, elite: 0.08, eliteHp: 3, speed: 0.4 };
+/** Regular enemies arrive in packs of this many (by kind), not as an even stream. TUNE. */
+export const PACK: Partial<Record<EnemyId, number>> = { mite: 6, runner: 6, swarmling: 10, brute: 3, shield: 3, splitter: 3, healer: 3 };
 /** Seconds over which a wave's enemies spawn: base + perWave x w, at most max. Shorter = denser crowds that fill
  *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
 export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
@@ -291,7 +297,7 @@ export function makeWave(w: number): WaveDef {
   const dur = Math.min(WAVE_DUR.max, WAVE_DUR.base + w * WAVE_DUR.perWave);
   const spawns: WaveSpawn[] = [];
   for (const g of groups) {
-    const burst = g.type === 'swarmling' ? 5 : g.type === 'mite' && g.count > 40 ? 2 : 1;
+    const burst = Math.min(g.count, PACK[g.type] ?? 1);
     const steps = Math.ceil(g.count / burst);
     const phase = rnd() * (dur / steps);
     let left = g.count;

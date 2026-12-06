@@ -1,21 +1,25 @@
-// Tower Mastery: contract between the tree's data (design) and its model and screens.
-// One tower type; each placed tower has its own mastery tree. Today's eight tower families are the eight
-// masteries (lanes); a lane's spine is the family's forms by age, its three branches are the family's three
-// ability paths, and synergy nodes sit on the seam between two neighbouring lanes.
-// Owner: the lead. Data files (data/rules.ts, data/synergies.ts) belong to the design; everything else in
-// src/mastery/** belongs to the screens. Ask the lead before changing this file.
-import type { AgeIx, TowerId } from '../types';
+// Tower Mastery: contract between the tree's data (design), its art and its model and screens.
+// The rework ordered by the player: ONE tower type, an AI machine that is augmented and upgraded. Each placed
+// machine has its own mastery tree. Today's eight tower families are the eight masteries (lanes). A lane has a
+// spine of six core grades and three branches (the family's three ability paths, one tier per grade column);
+// synergy nodes sit on the seam between two neighbouring lanes. The game starts in the Industrial Age: the
+// Stone, Bronze and Medieval ages are dropped.
+// Owner: the lead. data/rules.ts and data/synergies.ts belong to the design, art.ts to the machine art,
+// everything else in src/mastery/** to the screens. Ask the lead before changing this file.
+import type { TowerId } from '../types';
 import type { TierId } from '../data/abilities';
 
+/** Internal ids stay the family ids, so existing ability data and code can be reused; display names are new. */
 export type MasteryId = TowerId;
+/** A column of the tree: core grade 0..5 (shown as I..VI). */
+export type Grade = 0 | 1 | 2 | 3 | 4 | 5;
 
-/** Node ids. spine: one per form (family and absolute age); tier: one per ability tier; syn: a+b in lane order. */
-export type SpineNodeId = `spine:${MasteryId}:${AgeIx}`;
+export type SpineNodeId = `spine:${MasteryId}:${Grade}`;
 export type TierNodeId = `tier:${TierId}`;
 export type SynergyNodeId = `syn:${MasteryId}+${MasteryId}:${1 | 2 | 3}`;
 export type NodeId = SpineNodeId | TierNodeId | SynergyNodeId;
 
-export const spineId = (m: MasteryId, age: AgeIx): SpineNodeId => `spine:${m}:${age}`;
+export const spineId = (m: MasteryId, g: Grade): SpineNodeId => `spine:${m}:${g}`;
 export const tierNodeId = (t: TierId): TierNodeId => `tier:${t}`;
 export const synergyId = (a: MasteryId, b: MasteryId, rank: 1 | 2 | 3): SynergyNodeId => `syn:${a}+${b}:${rank}`;
 
@@ -23,8 +27,8 @@ export const synergyId = (a: MasteryId, b: MasteryId, rank: 1 | 2 | 3): SynergyN
 export interface SynergyDef {
   id: SynergyNodeId;
   a: MasteryId; b: MasteryId; rank: 1 | 2 | 3;
-  /** Age column it sits in: buying it needs both lanes' spine nodes of this age, and the rank below it. */
-  column: AgeIx;
+  /** Grade column it sits in: buying it needs both lanes' core nodes of this grade, and the rank below it. */
+  column: Grade;
   name: string;
   line: string;                 // one sentence for the card (<= 90 characters)
   rule: string;                 // the full rule in plain words, with its numbers written out
@@ -34,41 +38,64 @@ export interface SynergyDef {
 /** An example build shown in the preview: the nodes in the order they are bought. Must be legal under the rules. */
 export interface PresetBuild {
   id: string; name: string;
-  story: string;                // two sentences: what this tower does on the board and why the lanes fit
-  level: number;                // tower level (= points) the build is shown at
-  worldAge: AgeIx;              // world age it is shown in
+  story: string;                // two sentences: what this machine does on the board and why the lanes fit
+  level: number;                // machine level (= points) the build is shown at
+  worldAge: number;             // index into MasteryRules.worldAges it is shown in
   nodes: readonly NodeId[];
 }
 
 export interface MasteryRules {
-  /** Lane order. Synergies exist only between neighbours in this list. */
+  /** What the one tower is called and one line about it. */
+  machine: { name: string; line: string };
+  /** The ages of the reworked game, first to last (the first is the Industrial Age), and the machine's frame in each. */
+  worldAges: readonly { id: string; name: string; frame: string }[];
+  /** World age (index into worldAges) a grade column belongs to: its nodes can be bought from that age on. */
+  gradeAge: readonly [number, number, number, number, number, number];
+  /** Highest machine level while the world is in age i (same length as worldAges; the last equals pointCap). */
+  levelCapByWorldAge: readonly number[];
+  /** Lane order. Synergies exist only between neighbours in this list (first and last are not neighbours). */
   laneOrder: readonly MasteryId[];
-  /** Most levels (= mastery points) one tower can ever have. Far below the cost of the whole tree. */
+  /** Most levels (= mastery points) one machine can ever have. Far below the cost of the whole tree. */
   pointCap: number;
-  /** Highest tower level while the world is in age i (six entries, the last equals pointCap). */
-  levelCapByWorldAge: readonly [number, number, number, number, number, number];
-  /** A spine node of age a can be bought while the world is in age a - aheadAges or later. */
-  aheadAges: number;
-  /** Points a node costs. spine by absolute age 0..5; tier by tier number 1..5; synergy by rank 1..3. */
+  /** Points a node costs. core by grade 0..5; tier by tier number 1..5; synergy by rank 1..3. */
   cost: {
-    spine: readonly [number, number, number, number, number, number];
+    core: readonly [number, number, number, number, number, number];
     tier: readonly [number, number, number, number, number];
     synergy: readonly [number, number, number];
   };
-  /** Gold for tower level n (1-based): levelGold.base * levelGold.growth^(n-1). Shown, not simulated, in the preview. */
+  /** Gold for machine level n (1-based): base * growth^(n-1). Shown, not simulated, in the preview. */
   levelGold: { base: number; growth: number };
-  /** What every tower level gives besides a point (shown in the preview). */
+  /** What every level gives besides a point (shown in the preview). */
   perLevel: { damagePct: number };
-  /** Short lane descriptions for the tree's headers (what installing this mastery puts on the tower). */
-  lanes: Readonly<Record<MasteryId, { title: string; installs: string }>>;
+  /** Per lane: its new name, what its first core node installs on the machine, and its six core grades. */
+  lanes: Readonly<Record<MasteryId, {
+    title: string;
+    installs: string;
+    core: readonly [CoreText, CoreText, CoreText, CoreText, CoreText, CoreText];
+  }>>;
+  /** New display texts for existing paths and tiers where the old ones do not fit the machine theme.
+   *  Keys are a PathId ('rally.drums') or a TierId ('rally.drums.1'). Missing keys keep the game data's text. */
+  text: Readonly<Record<string, { name?: string; line?: string }>>;
 }
+export interface CoreText { name: string; line: string }
 
 // The rules of the tree, version 0 (lead's ruling; the design may ask to change them):
-// 1. A tower has a level; each level is bought with gold and gives one mastery point. Points never expire.
-// 2. spine(m, a) needs spine(m, a - 1) (unless a is the mastery's first age) and world age >= a - aheadAges.
-//    Owning a mastery's first spine node installs that mastery's weapon or system on the tower; every further
-//    spine node is its next age. A tower can run several masteries at once.
-// 3. tier(path, k) needs tier(path, k - 1) and the spine node of the tier's column
-//    (column = 6 - tiersInPath + k - 1, so every path ends in the Future column).
-// 4. synergy(a+b, rank) needs both spine nodes of its column and the rank below it.
+// 1. A machine has a level; each level is bought with gold and gives one mastery point. Points never expire.
+// 2. core(m, g) needs core(m, g - 1) (unless g is 0) and world age >= gradeAge[g].
+//    Owning a mastery's first core node installs that mastery's weapon or system on the machine; every further
+//    core node is its next grade. A machine can run several masteries at once.
+// 3. tier(path, k) needs tier(path, k - 1) and the core node of the tier's column
+//    (column = 6 - tiersInPath + k - 1, so every path ends in the last column).
+// 4. synergy(a+b, rank) needs both core nodes of its column and the rank below it.
 // 5. A node can be refunded when nothing owned depends on it.
+
+/** Layered pictures of the machine for the preview's portrait (owner: the machine art). All layers of one
+ *  frame share one canvas and camera; draw the chassis first, then the owned masteries' modules in `order`. */
+export interface MachineArt {
+  available: boolean;           // false until the pictures exist: the screens then draw their own schematic
+  size: number;                 // canvas size in pixels (square)
+  frames: readonly string[];    // one per world age, e.g. ['industrial', 'modern', 'future']
+  order: readonly MasteryId[];  // back to front
+  /** Path of a layer relative to the page: `${base}/${frame}/chassis.webp`, `${base}/${frame}/${mastery}.webp`. */
+  base: string;
+}

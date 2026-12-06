@@ -845,7 +845,7 @@
 .mt-root.mt-short .mt-pl-box { height: 47px; }
 .mt-short .mt-pl-box b { font-size: 23px; line-height: 23px; }
 .mt-short .mt-hd-x { height: 47px; }
-.mt-short .mt-tabs { margin-top: 4px; }
+.mt-short .mt-tabs { margin-top: 4px; height: 45px; }
 .mt-inhead { padding: 0 calc(var(--sar) + 8px) 0 calc(var(--sal) + 8px); }
 .mt-inhead .mt-rail { margin-top: 5px; }
 .mt-instrip { position: sticky; top: 0; z-index: 4; padding: 0 calc(var(--sar) + 8px) 3px calc(var(--sal) + 8px); background: var(--bg); border-bottom: 1px solid var(--hair); box-shadow: 0 8px 14px -12px rgba(0, 0, 0, 0.8); }
@@ -885,7 +885,7 @@
 
 /* ---------- a first visit's hint (the preview's `hint`): in the dock's place on the phone, above the tree when wide;
    nothing is under it, a tap closes it ---------- */
-.mt-root .mt-hint { flex: none; z-index: 6; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 53px; padding: 6px calc(var(--sar) + 14px) calc(var(--sab) + 6px) calc(var(--sal) + 14px); background: #1b2333; border-top: 1px solid var(--brass-dim); color: var(--text); font-size: 13px; line-height: 1.35; font-weight: 600; text-align: left; }
+.mt-root .mt-hint { flex: none; z-index: 6; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 53px; padding: 4px calc(var(--sar) + 14px) calc(var(--sab) + 4px) calc(var(--sal) + 14px); background: #1b2333; border-top: 1px solid var(--brass-dim); color: var(--text); font-size: 12.5px; line-height: 1.3; font-weight: 600; text-align: left; }
 .mt-root .mt-hint > span { flex: 1; min-width: 0; }
 .mt-root .mt-hint svg { flex: none; color: var(--muted); }
 .mt-root .mt-hint.is-wide { min-height: 48px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--brass-dim); border-radius: 11px; }

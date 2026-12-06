@@ -271,7 +271,7 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
     await row.scrollIntoViewIfNeeded();
     const b = await row.locator('.btn.buy').boundingBox(); await L.tap(cdp, b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(400);
     const lv = await ev(() => window.__td.data.meta.heirloom); if (lv !== 1) throw new Error('heirloom ' + lv);
-    const saved = await ev(() => JSON.parse(localStorage.getItem('neon-swarm.save.v1')).meta.heirloom); if (saved !== 1) throw new Error('not saved');
+    const saved = await ev(() => JSON.parse(localStorage.getItem('age-of-defense.save.v1')).meta.heirloom); if (saved !== 1) throw new Error('not saved');
     await shot('30-shop-heirloom');
     console.log('   shop rows:', (await page.locator('.lab-row').allInnerTexts()).map((s) => s.replace(/\n/g, ' | ')).join('\n      '));
   });

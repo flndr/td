@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const URL = process.env.URL || 'http://127.0.0.1:4173/';
 const P = process.env.PFX || 'resume-';
 const RUN_KEY = 'age-of-defense.run.v1';
-const META_KEY = 'neon-swarm.save.v1';
+const META_KEY = 'age-of-defense.save.v1';
 const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
 (async () => {
   const vp = process.env.VP ? JSON.parse(process.env.VP) : { width: 390, height: 844 };

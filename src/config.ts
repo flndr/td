@@ -102,7 +102,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 24, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 16, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.22, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],

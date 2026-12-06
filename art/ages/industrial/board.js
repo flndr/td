@@ -7,6 +7,7 @@
 import * as K from '../../kit/index.js';
 import { M, chimney, ironWheel } from './lib.js';
 const { THREE, clamp, mix, smoothstep, fbm2, noise2, hash2 } = K;
+const capStone = () => K.surface('masonry', 0x3c3834, { size: 0.14, rough: 0.92, grime: 0.6, c2: 0x2e2b28, edge: 0.7 });
 
 // sooty grass: the kit's grass darkened and greyed (same darkness band, less green)
 const SOOTY = { c: [[33, 40, 31], [43, 51, 38], [55, 61, 46]], blade: [94, 98, 80], dark: [18, 22, 18], dry: [66, 64, 54] };
@@ -169,7 +170,7 @@ export function tunnel() {
   for (const sx of [-1, 1]) p.add(K.box(0.1, oh, 0.05, stone, 0.008, sx * (ow + 0.04), 0, 0.0));
   p.add(K.box(0.1, 0.12, 0.07, stone, 0.01, 0, oh + ow - 0.02, 0.01));
   // coping and pilasters
-  p.add(K.box(W + 0.06, 0.05, D + 0.04, stone, 0.01, 0, H, -D / 2));
+  p.add(K.box(W + 0.06, 0.05, D + 0.04, capStone(), 0.01, 0, H, -D / 2));
   for (const sx of [-1, 1]) p.add(K.box(0.14, H, 0.08, M.brick(0x6a3c2c), 0.01, sx * (W / 2 - 0.07), 0, 0.02));
   // darkness inside
   const back = K.box(ow * 2, oh + ow, 0.02, dark, 0, 0, 0, -D + 0.05); p.add(back);
@@ -182,7 +183,7 @@ export function tunnel() {
 export function retainingWall(L) {
   const p = K.group();
   p.add(K.box(L, 0.36, 0.14, M.brick(0x6e3e30), 0.01, 0, 0, -0.07));
-  p.add(K.box(L + 0.02, 0.04, 0.18, M.stone(0x4e4a44), 0.008, 0, 0.36, -0.07));
+  p.add(K.box(L + 0.02, 0.04, 0.18, capStone(), 0.008, 0, 0.36, -0.07));
   const n = Math.max(1, Math.round(L / 0.9));
   for (let i = 0; i <= n; i++) p.add(K.box(0.08, 0.36, 0.04, M.brick(0x5e3426), 0.008, -L / 2 + i * L / n, 0, 0.0));
   // iron railings along the top
@@ -281,13 +282,13 @@ export function perimeterWall(L) {
   const p = K.group();
   const brick = M.brick(0x744232), stone = M.stone(0x524d46), ir = K.paint(0x23221f, { panels: 0, rough: 0.6 }), brass = K.brass();
   p.add(K.box(L, 0.14, 0.08, brick, 0.01, 0, 0, 0));
-  p.add(K.box(L + 0.01, 0.025, 0.1, stone, 0.006, 0, 0.14, 0));
+  p.add(K.box(L + 0.01, 0.025, 0.1, capStone(), 0.006, 0, 0.14, 0));
   const n = Math.max(2, Math.round(L / 0.5));
   for (let i = 0; i <= n; i++) {
     const x = -L / 2 + i * L / n;
     p.add(K.box(0.08, 0.26, 0.1, brick, 0.01, x, 0, 0));
-    p.add(K.box(0.1, 0.03, 0.12, stone, 0.006, x, 0.26, 0));
-    p.add(K.at(K.sphere(0.022, stone), x, 0.31, 0));
+    p.add(K.box(0.1, 0.03, 0.12, capStone(), 0.006, x, 0.26, 0));
+    p.add(K.at(K.sphere(0.022, capStone()), x, 0.31, 0));
   }
   p.add(K.box(L, 0.012, 0.012, ir, 0.002, 0, 0.3, 0));
   for (let i = 0; i < L / 0.06; i++) { const x = -L / 2 + 0.03 + i * 0.06; p.add(K.cyl(0.005, 0.005, 0.16, ir, 5, x, 0.165, 0)); p.add(K.cyl(0.0, 0.009, 0.02, ir, 5, x, 0.32, 0)); }
@@ -322,7 +323,7 @@ export function gate() {
   // the furnace light spilling over the street inside the passage
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 - 0.03, D + 0.04), fireD); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0.004, 0.02); fl.userData.noShadow = true; p.add(fl);
   // cornice, gable with an oculus, slate roof behind
-  p.add(K.box(W + 0.04, 0.05, D + 0.04, stone, 0.01, 0, H, 0));
+  p.add(K.box(W + 0.04, 0.05, D + 0.04, capStone(), 0.01, 0, H, 0));
   const gab = K.profile([[-0.32, 0], [0.32, 0], [0, 0.22]], 0.06, brick, 0.008); gab.rotation.y = Math.PI / 2; gab.position.set(0, H + 0.05, D / 2 - 0.03); p.add(gab);
   const ocu = K.barrel(0.065, 0.02, stone, 20); ocu.position.set(0, H + 0.13, D / 2); p.add(ocu);
   const ocg = K.barrel(0.05, 0.022, warm, 20); ocg.position.set(0, H + 0.13, D / 2 + 0.002); p.add(ocg);
@@ -331,7 +332,7 @@ export function gate() {
   for (const sx of [-1, 1]) {
     const x = sx * (W / 2 - 0.12);
     p.add(K.box(0.3, H + 0.16, D + 0.08, brickD, 0.012, x, 0, 0));
-    p.add(K.box(0.34, 0.05, D + 0.12, stone, 0.01, x, H + 0.16, 0));
+    p.add(K.box(0.34, 0.05, D + 0.12, capStone(), 0.01, x, H + 0.16, 0));
     p.add(K.box(0.24, 0.07, D + 0.02, K.paint(0x2c2e32, { panels: 0.05 }), 0.01, x, H + 0.21, 0));
     p.add(K.box(0.32, 0.04, D + 0.1, stone, 0.008, x, 0, 0));
     for (const y of [0.12, 0.5]) {

@@ -92,7 +92,7 @@ export default async function board(B) {
 
   // ---- south edge: the temple pylon gateway and mud-brick walls ----
   B.place(pylon(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });
-  for (const [x0, x1] of [[-0.1, 3.8], [5.2, 10.1]]) B.place(mudWall(x1 - x0), (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
+  for (const [x0, x1] of [[-0.1, 3.42], [5.58, 10.1]]) B.place(mudWall(x1 - x0), (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
   [[0.7, 14.12], [2.4, 14.1], [7.0, 14.1], [8.9, 14.12]].forEach(([x, y], i) => B.place(i % 2 ? potGroup(10 + i) : K.bush(40 + i, 1.2, { leaves: K.LEAVES.dry }), x, y, { name: 'margin', sort: y }));
 
   // flat stones lying in the fields (allowed on tiles)
@@ -204,7 +204,7 @@ export function pylon() {
   }
   // fire bowls on stands in front of each tower
   for (const s of [-1, 1]) {
-    const x = s * 0.5, z = 0.3;
+    const x = s * 0.8, z = 0.02;
     part.add(K.at(K.cyl(0.04, 0.06, 0.2, K.mudBrick(0x7a6650), 10), x, 0, z));
     part.add(K.at(K.lathe([[0, 0], [0.04, 0], [0.085, 0.05], [0.09, 0.065], [0.08, 0.065], [0.06, 0.03], [0, 0.03]], dullBronze(), 18), x, 0.2, z));
     part.add(K.at(K.sphere(0.065, K.glow(0xff8a2a, 2.6)), x, 0.26, z));

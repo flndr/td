@@ -948,10 +948,10 @@
               "id": "bombard.siege.1",
               "tier": 1,
               "name": "Artillery",
-              "line": "Range x2, a slightly bigger blast; cannot hit right next to itself.",
-              "rule": "Range x2, radius x1.15, minimum range 1.2 tiles, flight 0.8 s (same lead prediction).",
+              "line": "Range x1.6, a slightly bigger blast; cannot hit right next to itself.",
+              "rule": "Range x1.6, radius x1.15, minimum range 1.2 tiles, flight 0.8 s (same lead prediction).",
               "numbers": {
-                "range_mul": 2,
+                "range_mul": 1.6,
                 "radius_mul": 1.15,
                 "min_range": 1.2,
                 "flight": 0.8
@@ -961,7 +961,7 @@
               "effort": "small",
               "extends": "computeStats + min-range test in targets()",
               "works_with": null,
-              "card_numbers": "Range {range} -> {2*range}; dead zone 1.2",
+              "card_numbers": "Range {range} -> {1.6*range}; dead zone 1.2",
               "showpiece": false
             },
             {
@@ -1549,11 +1549,11 @@
               "id": "marksman.executioner.1",
               "tier": 1,
               "name": "Heavy Draw",
-              "line": "Half the shots, each 2.6x as strong and 60% wider.",
-              "rule": "Fire rate x0.5, damage x2.6, beam width x1.6; the beam lingers 0.4 s.",
+              "line": "Half the shots, each twice as strong and 60% wider.",
+              "rule": "Fire rate x0.5, damage x2, beam width x1.6; the beam lingers 0.4 s.",
               "numbers": {
                 "rate_mul": 0.5,
-                "damage_mul": 2.6,
+                "damage_mul": 2.0,
                 "width_mul": 1.6
               },
               "tradeoff": "Fire rate x0.5.",
@@ -1561,7 +1561,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {0.5*rate}/s; Dmg {dmg} -> {2.6*dmg}",
+              "card_numbers": "Rate {rate} -> {0.5*rate}/s; Dmg {dmg} -> {2*dmg}",
               "showpiece": false
             },
             {
@@ -1622,11 +1622,11 @@
               "id": "marksman.executioner.5",
               "tier": 5,
               "name": "Kill Shot",
-              "line": "With a boss in range it charges 3 s, then hits it for 10x + 6% health.",
-              "rule": "While a boss is in range its normal shots pause and it charges for 3 s, then fires a Kill Shot at the boss: x10 damage, guaranteed crit, +6% of the boss's max health, Shove 0.4 (budget). Then it repeats. Without a boss it fires normally.",
+              "line": "With a boss in range it charges 3 s, then hits it for 6x + 6% health.",
+              "rule": "While a boss is in range its normal shots pause and it charges for 3 s, then fires a Kill Shot at the boss: x6 damage, guaranteed crit, +6% of the boss's max health, Shove 0.4 (budget). Then it repeats. Without a boss it fires normally.",
               "numbers": {
                 "charge": 3,
-                "damage_mul": 10,
+                "damage_mul": 6,
                 "max_hp_share": 0.06,
                 "push": 0.4
               },
@@ -1635,7 +1635,7 @@
               "effort": "small",
               "extends": "charge timer on the tower",
               "works_with": null,
-              "card_numbers": "Every 3 s on a boss: {10*dmg} + 6%",
+              "card_numbers": "Every 3 s on a boss: {6*dmg} + 6%",
               "showpiece": true
             }
           ]

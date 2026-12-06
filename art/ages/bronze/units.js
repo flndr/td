@@ -7,7 +7,7 @@ const { THREE, TEAM, TEAM_DARK } = K;
 
 const redCloth = () => K.cloth(TEAM, { side: THREE.FrontSide, grime: 0.25 });
 const redDark = () => K.cloth(TEAM_DARK, { side: THREE.FrontSide, grime: 0.3 });
-const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.6 });
+const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.6, spec: 0.3 });
 const plume = () => K.cloth(0xd62a1e, { side: THREE.FrontSide, grime: 0.1 });
 const shaft = () => K.wood(0x7a5c3a, { axis: 'y' });
 const legs = () => K.surface('plain', 0xb08060, { rough: 0.7, grime: 0.2, edge: 0.6, wear: 0 }); // bare legs

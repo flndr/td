@@ -420,6 +420,8 @@ import type { TargetMode, TowerId } from '../src/types';
 type Poke = { gold: number; lives: number; wave: number; worldAge: number; nextId: number; time: number; recompute(): void };
 const poke = (g: Game) => g as unknown as Poke;
 const LVL = () => 1 + MASTERY_RULES.perLevel.damagePct / 100;
+/** A number of a tier's rule (src/data/abilities.ts). */
+const tierNum = (id: keyof typeof TIERS, key: string): number => (TIERS[id].numbers as unknown as Record<string, number>)[key];
 const EXP = () => MASTERY_RULES.gradeStepExp ?? 1;
 
 /** A game on the rework's clock (the world starts Industrial), rich unless told otherwise; `age` = tree age 0..2. */
@@ -554,7 +556,8 @@ describe('machines: nodes', () => {
     expect(g.buyNode(m, S('shooter', 0))).toBe(true);
     const t = mod(g, m, 'shooter');
     expect(t.id).toBe(id0);
-    expect([t.type, t.grade, t.host, t.c, t.r, t.lv, t.paths, t.ageUps, t.pendingPicks]).toEqual(['shooter', 0, m, m.c, m.r, [0, 0, 0], [0, 0, 0], 0, 0]);
+    expect(t.host as Machine).toBe(m);
+    expect([t.type, t.grade, t.c, t.r, t.lv, t.paths, t.ageUps, t.pendingPicks] as unknown[]).toEqual(['shooter', 0, m.c, m.r, [0, 0, 0], [0, 0, 0], 0, 0]);
     expect([t.age, t.form]).toEqual([3, formOf('shooter', 3)]); // it looks like the machine's frame
     expect(same(g.towers, [t])).toBe(true);
     expect(same(m.modules, [t])).toBe(true);
@@ -729,11 +732,14 @@ describe('machines: nodes', () => {
     run(g, 2);
     expect(t.dealt).toBeGreaterThan(d0);
     // several refunds add up, to REFUND_PAUSE_MAX at most
-    for (const id of [S('shooter', 2), S('shooter', 1), S('bombard', 0), S('snare', 0), S('storm', 0), S('plague', 0)]) g.buyNode(m, id);
+    const more = [S('shooter', 2), S('bombard', 0), S('snare', 0)];
+    for (const id of more) expect(g.buyNode(m, id)).toBe(true);
     run(g, UNDO_WINDOW + 0.5);
-    for (const id of [S('plague', 0), S('storm', 0), S('snare', 0), S('bombard', 0), S('shooter', 2), S('shooter', 1), S('rally', 0)]) expect(g.refundNode(m, id)).toBe(true);
-    expect(t.cd).toBeGreaterThan(REFUND_PAUSE_MAX - 1);
-    expect(t.cd).toBeLessThanOrEqual(REFUND_PAUSE_MAX);
+    for (const id of [S('snare', 0), S('bombard', 0), S('shooter', 2)]) expect(g.refundNode(m, id)).toBe(true);
+    expect(t.cd).toBeGreaterThan(3 * REFUND_PAUSE - 0.01);
+    expect(t.cd).toBeLessThanOrEqual(3 * REFUND_PAUSE + 1);
+    for (let k = 0; k < 4; k++) { expect(g.buyNode(m, S('bombard', 0))).toBe(true); poke(g).time += UNDO_WINDOW + 1; expect(g.refundNode(m, S('bombard', 0))).toBe(true); }
+    expect(t.cd).toBe(REFUND_PAUSE_MAX);
   });
 });
 
@@ -769,7 +775,7 @@ describe('machines: several masteries on one tile', () => {
 
   test('targeting: one control for the machine, and each weapon can keep its own mode', () => {
     const g = world();
-    const m = machine(g, 0, 20, [S('shooter', 0), S('bombard', 0), S('snare', 0), S('rally', 0)]);
+    const m = machine(g, 0, 20, [S('shooter', 0), S('bombard', 0), S('snare', 0)]);
     const gun = mod(g, m, 'shooter'), mortar = mod(g, m, 'bombard'), cryo = mod(g, m, 'snare');
     expect(g.machineModes(m)).toEqual(['first', 'strong', 'last', 'thickest']);
     g.setMachineMode(m, 'strong');
@@ -781,10 +787,14 @@ describe('machines: several masteries on one tile', () => {
     g.setMachineMode(m, 'nearest' as TargetMode);
     expect(m.mode).toBe('thickest');
     // a weapon installed later takes the machine's mode when it offers it
-    g.buyNode(m, S('storm', 0));
+    expect(g.buyNode(m, S('storm', 0))).toBe(true);
     expect(mod(g, m, 'storm').mode).toBe('thickest');
-    g.buyNode(m, S('marksman', 0));
-    expect(mod(g, m, 'marksman').mode).toBe('first');
+    const k = machine(g, 2, 4);
+    g.setMachineMode(k, 'thickest');
+    expect(g.buyNode(k, S('marksman', 0))).toBe(true);
+    expect(mod(g, k, 'marksman').mode).toBe('first');
+    expect(g.buyNode(k, S('bombard', 0))).toBe(true);
+    expect(mod(g, k, 'bombard').mode).toBe('thickest');
     const sys = machine(g, 1, 4, [S('treasury', 0), S('rally', 0)]);
     expect(g.machineModes(sys)).toEqual([]);
   });
@@ -938,25 +948,21 @@ describe('machines: where the power comes from', () => {
     // the rig pays on its timer
     const earned = g.stats.goldEarned;
     g.start();
-    run(g, 1 / rig.s.rate + 0.5);
+    run(g, 1 / TOWERS.treasury.base.rate + 0.5); // its first payout comes one full period after it was installed
     expect(g.stats.goldEarned - earned).toBeGreaterThanOrEqual(rig.s.income * 0.99);
   });
 
   test('perks and permanent upgrades reach modules as they reach towers', () => {
-    const g = world();
+    const plain = world();
+    const d = mod(plain, machine(plain, 0, 5, [S('shooter', 0)]), 'shooter').s.dmg;
+    const g = new Game({ seed: 11, clock: CLOCK_MASTERY, meta: { dmg: 5 } });
+    poke(g).gold = 1e9;
     const m = machine(g, 0, 5, [S('shooter', 0)]);
-    const t = mod(g, m, 'shooter');
-    const d = t.s.dmg;
-    const dmgPerk = ['dmg', 'power', 'damage'].find((id) => { try { givePerk(g, id, 0); return true; } catch { return false; } });
-    expect(dmgPerk).toBeDefined();
-    const x = g as unknown as { mods: { dmg: number } };
-    void x;
-    // any perk that raises global damage: find one by its effect
-    const g2 = new Game({ seed: 11, clock: CLOCK_MASTERY, meta: { dmg: 5 } });
-    poke(g2).gold = 1e9;
-    const m2 = machine(g2, 0, 5, [S('shooter', 0)]);
-    expect(mod(g2, m2, 'shooter').s.dmg).toBeCloseTo(d * g2.mods.dmg, 6);
-    expect(g2.mods.dmg).toBeGreaterThan(1);
+    expect(g.mods.dmg).toBeGreaterThan(1);
+    expect(mod(g, m, 'shooter').s.dmg).toBeCloseTo(d * g.mods.dmg, 6);
+    const multi = mod(g, m, 'shooter').s.multi;
+    givePerk(g, 'shooter', 1); // Twin-Link: one more target for every Gun
+    expect(mod(g, m, 'shooter').s.multi).toBe(multi + 1);
   });
 });
 
@@ -980,17 +986,17 @@ describe('machines: the families that name other towers', () => {
     expect(champs().length).toBe(1);
     expect(g.makeChampion(cmd, a.id)).toBe(true);
     run(g, 0.05);
-    expect(champs()).toEqual([a]);
+    expect(same(champs(), [a])).toBe(true);
     const [gun, mortar] = [mod(g, a, 'shooter'), mod(g, a, 'bombard')];
     for (const t of [gun, mortar]) {
       expect(t.marks & TM_CHAMPION).toBe(TM_CHAMPION);
-      expect(t.bd).toBeCloseTo(cmd.s.buffDmg * TIERS['rally.banner.1'].numbers.boost_mul, 9);
+      expect(t.bd).toBeCloseTo(cmd.s.buffDmg * tierNum('rally.banner.1', 'boost_mul'), 9);
     }
     expect(mod(g, b, 'marksman').bd).toBe(0); // the others lose its boost
     expect(a.modules.map((t) => t.id)).toContain(cmd.link);
     expect(g.makeChampion(cmd, mod(g, b, 'marksman').id)).toBe(true);
     run(g, 0.05);
-    expect(champs()).toEqual([b]);
+    expect(same(champs(), [b])).toBe(true);
     expect(gun.bd).toBe(0);
     expect(g.makeChampion(cmd, 987654)).toBe(false);
     // a machine may crown itself: its own weapon is the only one in reach
@@ -1010,7 +1016,7 @@ describe('machines: the families that name other towers', () => {
     const gun = mod(g, cmdM, 'shooter');
     expect(g.makeChampion(cmd, cmdM.id)).toBe(true);
     run(g, 0.05);
-    const per = TIERS['rally.banner.2'].numbers.per_age_gap, champ = TIERS['rally.banner.1'].numbers.boost_mul;
+    const per = tierNum('rally.banner.2', 'per_age_gap'), champ = tierNum('rally.banner.1', 'boost_mul');
     expect(gun.bd).toBeCloseTo(cmd.s.buffDmg * champ * (1 + per * 2), 9);
     g.buyNode(cmdM, S('shooter', 1));
     expect(gun.bd).toBeCloseTo(cmd.s.buffDmg * champ * (1 + per * 1), 9);
@@ -1021,7 +1027,7 @@ describe('machines: the families that name other towers', () => {
   test('Parts Depot (Sponsor): levels cost less for the machines around it, never for its own', () => {
     const g = world();
     const depot = machine(g, 0, 12, [S('treasury', 0), S('treasury', 1), T('treasury.patron.1'), S('shooter', 0)]);
-    const mul = TIERS['treasury.patron.1'].numbers.price_mul, reach = TIERS['treasury.patron.1'].numbers.reach;
+    const mul = tierNum('treasury.patron.1', 'price_mul'), reach = tierNum('treasury.patron.1', 'reach');
     const near = free(g).find(([c, r]) => Math.hypot(c + 0.5 - depot.x, r + 0.5 - depot.y) <= reach)!;
     const far = free(g).find(([c, r]) => Math.hypot(c + 0.5 - depot.x, r + 0.5 - depot.y) > reach + 1)!;
     const n = g.buildMachine(near[0], near[1])!, f = g.buildMachine(far[0], far[1])!;

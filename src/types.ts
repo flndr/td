@@ -441,6 +441,34 @@ export interface GameApi extends RenderState {
   familyView?(t: Tower): FamilyView;
   /** Whether dps(t) is an honest figure for this tower's build (see StatView.dpsKnown). */
   dpsKnown?(t: Tower): boolean;
+  /** The run as it stood at the start of the current wave (taken by the game each time a wave is sent), for
+   *  saving; null before the first wave. Plain JSON: store it with JSON.stringify. Restore: Game.fromSave. */
+  snapshot?(): RunSave | null;
+}
+
+/** One tower in a RunSave. */
+export interface TowerSave {
+  id: number; type: TowerId; c: number; r: number; lv: [number, number, number]; spent: number; mode: TargetMode;
+  age: number; ageUps: number; paths: [number, number, number]; pendingPicks: number; lastPick: number; lastPickWave: number;
+  kills: number; dealt: number; born: number; advancedAt: number; cd: number; charge: number; angle: number;
+  /** Family ability slots (counters, Treasury bank, Wonder progress, Rally champion id, ...). */
+  ab: number[];
+}
+/** A run at the start of a wave (GameApi.snapshot; Game.fromSave). No enemies: a restored run sends that wave
+ *  again on an empty board. Versioned; a save of another version is refused. */
+export interface RunSave {
+  v: number;
+  seed: number; rng: number; meta: MetaLevels;
+  /** The wave that was about to be sent (the restored game starts with wave = this - 1). */
+  wave: number;
+  time: number; worldAge: number; worldAgeAt: number; techLevel: number;
+  gold: number; lives: number; maxLives: number;
+  level: number; xp: number; xpNext: number; pendingPerks: number; perkPicks: number;
+  perks: [string, number][];
+  pendingEpic: number; epicPicks: number;
+  nextId: number; effRate: number;
+  stats: RunStats;
+  towers: TowerSave[];
 }
 
 /** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */

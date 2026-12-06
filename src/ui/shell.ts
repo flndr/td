@@ -14,7 +14,7 @@ import './ages/ages.css';
 import { App } from './App';
 import * as S from './store';
 import type { BuyMul, PerkCard, SelView, ShareRow, SheetView } from './store';
-import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef } from './data';
+import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef, waveTraits } from './data';
 import { ABILITY_DATA, familyOf, SLOT_OF, slotIx } from './abilityData';
 import { fillCardNumbers } from './ages/cardNumbers';
 import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
@@ -541,7 +541,8 @@ export function startApp(impl: Impl): void {
       if (previewWave !== g.wave) {
         previewWave = g.wave;
         const nw = g.nextWave();
-        S.preview.value = { wave: nw.w, boss: nw.boss, groups: nw.groups.map((x) => ({ type: x.type, count: x.count })) };
+        const groups = nw.groups.map((x) => ({ type: x.type, count: x.count }));
+        S.preview.value = { wave: nw.w, boss: nw.boss, groups, ...waveTraits(groups) };
       }
 
       const costs = {} as Record<TowerId, number>;

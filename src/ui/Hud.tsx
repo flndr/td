@@ -119,15 +119,20 @@ export function AgesRow() {
 function Preview() {
   const p = preview.value;
   if (!p) return <div class="pv" />;
-  const groups = p.groups.filter((g) => g.type !== 'boss').slice(0, p.boss ? 2 : 3);
+  // Kinds that explain a hard wave come first, marked: armour (Brutes, Wardens) and Menders.
+  const key = (t: string): number => (p.healers && t === 'healer' ? 0 : p.armoured && (t === 'brute' || t === 'shield') ? 1 : 2);
+  const groups = p.groups.filter((g) => g.type !== 'boss').sort((a, b) => key(a.type) - key(b.type)).slice(0, p.boss ? 2 : 3);
+  const mark = (t: string): string => (t === 'healer' ? ' heal' : (t === 'brute' || t === 'shield') && p.armoured ? ' arm' : '');
+  const traits = [p.armoured ? 'armoured' : '', p.healers ? 'with Menders' : ''].filter(Boolean).join(', ');
   return (
-    <div class="pv" aria-label={`Next wave ${p.wave}: ${p.groups.map((g) => `${g.count} ${enemyName(g.type)}`).join(', ')}`}>
+    <div class={'pv' + (p.armoured ? ' armoured' : '') + (p.healers ? ' healers' : '')}
+      aria-label={`Next wave ${p.wave}${traits ? ` (${traits})` : ''}: ${p.groups.map((g) => `${g.count} ${enemyName(g.type)}`).join(', ')}`}>
       <span class="pv-lbl"><span>NEXT<b>{p.wave}</b></span></span>
       {p.boss && (
         <span class="pv-boss"><SkullIcon size={13} />BOSS</span>
       )}
       {groups.map((g) => (
-        <span class="pv-g" key={g.type}>
+        <span class={'pv-g' + mark(g.type)} key={g.type}>
           <CanvasIcon kind="enemy" type={g.type} size={16} />
           <span>{g.count}</span>
         </span>

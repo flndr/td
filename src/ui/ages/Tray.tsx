@@ -54,9 +54,11 @@ export interface BuildTrayProps {
   /** Armed family (for the info line), or a locked family the player just tapped. */
   focus?: { family: FamilyDef; locked: boolean } | null;
   onCancel?: () => void;
+  /** A warning about the coming wave (armour, Menders), shown instead of the usage line when nothing is armed. */
+  hint?: string | null;
 }
 
-export function BuildTray({ tiles, focus, onCancel }: BuildTrayProps) {
+export function BuildTray({ tiles, focus, onCancel, hint }: BuildTrayProps) {
   const f = focus?.family;
   return (
     <div class="ag-tray">
@@ -68,7 +70,8 @@ export function BuildTray({ tiles, focus, onCancel }: BuildTrayProps) {
             <span class="ag-tray-txt"><b style={{ color: readable(roleColour(f), '#0B0E1C') }}>{f.forms[0].toUpperCase()}</b> <span class="mut">{f.summary.split('.')[0]}.</span></span>
             {onCancel && <button class="ag-btn ag-tray-cancel" onClick={onCancel}><CloseI size={12} />CANCEL</button>}
           </>
-        ) : <span class="ag-tray-txt mut">Tap a tower, then tap the board. Or drag it straight on.</span>}
+        ) : hint ? <span class="ag-tray-txt ag-tray-hint" role="status">{hint}</span>
+          : <span class="ag-tray-txt mut">Tap a tower, then tap the board. Or drag it straight on.</span>}
       </div>
       <div class="ag-tray-grid">
         {tiles.map((t) => <TrayTile key={t.family.id} {...t} />)}

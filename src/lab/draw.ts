@@ -92,21 +92,26 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   const unitTab = new Map<string, number>();
   for (const it of items) {
     if ('lv' in it) drawTower(ctx, it, S, k, Y, nowMs, time);
-    else drawEnemy(ctx, it, S, k, Y, nowMs, unitTab);
+    else drawEnemy(ctx, it, S, k, Y, nowMs, unitTab, items.length > 120);
   }
 
-  // health bars (after everything, so they read clearly)
-  for (const e of g.enemies) {
-    if (!e.alive || (!e.boss && e.hp >= e.maxHp && e.shield >= e.maxShield)) continue; // full health: no bar (crowds stay readable)
-    const big = e.boss;
-    const w = (big ? 0.8 : e.r >= 0.2 ? 0.5 : 0.32) * S;
-    const x = e.x * S - w / 2, y = Y(e.y) - (big ? 0.95 : 0.55) * S;
-    const f = Math.max(0, Math.min(1, e.hp / e.maxHp));
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.fillRect(x - 1, y - 1, w + 2, big ? 5 : 4);
-    ctx.fillStyle = e.ageBoss ? '#ff5c9a' : big ? '#ffb13d' : f > 0.5 ? '#7cf06a' : f > 0.25 ? '#ffd23f' : '#ff6b5c';
-    ctx.fillRect(x, y, w * f, big ? 3 : 2);
-    if (e.maxShield > 0 && e.shield > 0) { ctx.fillStyle = '#9fd8ff'; ctx.fillRect(x, y - 2, w * Math.min(1, e.shield / e.maxShield), 1.5); }
+  // health bars (after everything, so they read clearly), batched by colour: one fill per colour, not per bar
+  const BAR_COL = ['rgba(0,0,0,0.65)', '#7cf06a', '#ffd23f', '#ff6b5c', '#ffb13d', '#ff5c9a', '#9fd8ff'];
+  for (let pass = 0; pass < BAR_COL.length; pass++) {
+    ctx.beginPath();
+    let any = false;
+    for (const e of g.enemies) {
+      if (!e.alive || (!e.boss && e.hp >= e.maxHp && e.shield >= e.maxShield)) continue; // full health: no bar (crowds stay readable)
+      const big = e.boss;
+      const w = (big ? 0.8 : e.r >= 0.2 ? 0.5 : 0.32) * S;
+      const x = e.x * S - w / 2, y = Y(e.y) - (big ? 0.95 : 0.55) * S;
+      const f = Math.max(0, Math.min(1, e.hp / e.maxHp));
+      if (pass === 0) { ctx.rect(x - 1, y - 1, w + 2, big ? 5 : 4); any = true; continue; }
+      if (pass === 6) { if (e.maxShield > 0 && e.shield > 0) { ctx.rect(x, y - 2, w * Math.min(1, e.shield / e.maxShield), 1.5); any = true; } continue; }
+      const c = e.ageBoss ? 5 : big ? 4 : f > 0.5 ? 1 : f > 0.25 ? 2 : 3;
+      if (c === pass) { ctx.rect(x, y, w * f, big ? 3 : 2); any = true; }
+    }
+    if (any) { ctx.fillStyle = BAR_COL[pass]; ctx.fill(); }
   }
 
   // shots
@@ -222,7 +227,7 @@ function drawTower(ctx: CanvasRenderingContext2D, t: Tower, S: number, k: number
   }
 }
 
-function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number, Y: (y: number) => number, nowMs: number, tab: Map<string, number>): void {
+function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number, Y: (y: number) => number, nowMs: number, tab: Map<string, number>, crowd: boolean): void {
   const u = enemyUnit(e);
   const boss = u === 'boss';
   const key = (boss ? 'b' : 'u') + e.age;
@@ -237,7 +242,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number
     if (fr < 0) fr += kd.frames;
     const si = (f * kd.frames + fr) % kd.sprites.length;
     frame(ctx, p.img, kd.sprites[si], gx, gy, k);
-    if (e.flash > 0.1 && p.sil) { ctx.globalAlpha = e.flash * 0.6; frame(ctx, p.sil, kd.sprites[si], gx, gy, k); ctx.globalAlpha = 1; }
+    if (e.flash > 0.1 && p.sil && !crowd) { ctx.globalAlpha = e.flash * 0.6; frame(ctx, p.sil, kd.sprites[si], gx, gy, k); ctx.globalAlpha = 1; }
   } else {
     ctx.fillStyle = e.def.color;
     ctx.beginPath(); ctx.arc(gx, gy, Math.max(2.5, e.r * S), 0, Math.PI * 2); ctx.fill();

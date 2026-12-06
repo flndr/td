@@ -51,6 +51,8 @@ const PAN_RANGE = num(A4, 'jump_range');
 const PAN_EXTRA = num(A4, 'extra_time');
 const PAN_MAX = num(A4, 'max_per_tower');
 const PAN_R = num(A4, 'radius');
+// Patient Zero looks this far down its target list for a non-carrier (one more than its largest carrier cap)
+const PZ_CANDIDATES = Math.max(PZ_MAX, PAN_MAX) + 1;
 const FL_RATE = num(B1, 'rate_mul');
 const FL_RADIUS = num(B1, 'radius_mul');
 const FL_LIFE = num(B1, 'life_mul');
@@ -82,7 +84,7 @@ const MAX_TRACKED_POOLS = 64;      // creeping/blooming pools remembered (MAX_ZO
 const LANE_SNAP = 0.75;            // a pool whose centre is this close to the lane crawls along it
 const BOG_HOLD = 0.5;              // Bog keeps a busy pool alive this far ahead of now
 const STATUS_HOLD = 0.5;           // Cracked from Acid Bath is refreshed for this long at every 4 Hz tick
-const PZ_CANDIDATES = 6;         // Patient Zero looks this far down its target list for a non-carrier
+
 const RETRY = 0.25;                // Patient Zero retries this often when it had no target or the board was full
 // Delirium rolls at 4 Hz with the per-tick chance equivalent to 15% per second.
 const DEL_TICK_CHANCE = 1 - Math.pow(1 - DEL_CHANCE, TICK);

@@ -5,9 +5,19 @@ import { towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, screen, selected, sheet, toast, unlocked, type FamilyDetails,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, preview, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
+
+// Wording from the balance pass (SIM_REPORT, "UI for the wide lesson").
+const ARMOUR_HINT = 'Armoured: Brutes and Wardens shrug off weak hits — upgrade damage or bring Bombards';
+const HEAL_HINT = 'Menders heal the pack — focus them or burst the crowd';
+function waveHint(): string | null {
+  const p = preview.value;
+  if (!p || screen.value !== 'run') return null;
+  if (p.armoured && p.healers) return `${ARMOUR_HINT}. ${HEAL_HINT}.`;
+  return p.armoured ? ARMOUR_HINT : p.healers ? HEAL_HINT : null;
+}
 
 function Tray() {
   const a = armed.value;
@@ -31,7 +41,7 @@ function Tray() {
       const i = [...(e.currentTarget as HTMLElement).querySelectorAll('.ag-tile-b')].indexOf((e.target as Element).closest('.ag-tile-b') as Element);
       if (i >= 0) act().trayKey(towerOrder[i]);
     }}>
-      <BuildTray tiles={tiles} focus={focus} onCancel={() => act().disarm()} />
+      <BuildTray tiles={tiles} focus={focus} onCancel={() => act().disarm()} hint={waveHint()} />
     </div>
   );
 }

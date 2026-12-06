@@ -25,7 +25,13 @@ export interface ChampView { rallyId: number; rallyName: string; targetId: numbe
 
 export interface PerkCard { def: PerkDef; owned: number }
 
-export interface PreviewView { wave: number; boss: boolean; groups: { type: EnemyId; count: number }[] }
+export interface PreviewView {
+  wave: number; boss: boolean; groups: { type: EnemyId; count: number }[];
+  /** Brutes and Wardens carry most of the wave's health (armour, shields). */
+  armoured: boolean;
+  /** The wave brings Menders (healers). */
+  healers: boolean;
+}
 
 export interface ShareRow { type: TowerId; dealt: number; share: number; kills: number; built: number }
 

@@ -12,6 +12,7 @@ const pct = (t: SimTower, share: number, maxHp: number) => Math.min(Math.min(MAX
 import { TM_CHARGING } from '../src/data/marks';
 import type { SimEnemy, SimTower } from '../src/abilities/api';
 import { num } from '../src/abilities/define';
+import { TIERS } from '../src/data/abilities';
 
 const BIG = 1e7;
 const DEG = Math.PI / 180;
@@ -19,6 +20,7 @@ const DEG = Math.PI / 180;
 const N = {
   triAngle: num('marksman.lance.2', 'angle') * DEG, triDmg: num('marksman.lance.2', 'damage'),
   momPer: num('marksman.lance.3', 'per_kill'), momMax: num('marksman.lance.3', 'max'),
+  momHit: typeof TIERS['marksman.lance.3'].numbers.per_hit === 'number' ? TIERS['marksman.lance.3'].numbers.per_hit as number : 0.03,
   luBoss: num('marksman.lance.4', 'boss_weight'),
   sbDmg: num('marksman.lance.5', 'damage'), sbSegs: num('marksman.lance.5', 'max_segments'),
   hdRate: num('marksman.executioner.1', 'rate_mul'), hdDmg: num('marksman.executioner.1', 'damage_mul'),
@@ -131,19 +133,27 @@ describe('A. Lance', () => {
     expect(on.h.fx.count('beam')).toBe(3);
     expect(on.h.fx.count('ability_marksman.lance.2')).toBe(1);
   });
-  test('Momentum: kills along a line make the later hits stronger, up to its cap', () => {
+  test('Momentum: hits, and kills more, along a line make the later hits stronger, up to its cap', () => {
     const { h, t } = setup([3, 0, 0]);
     mites(h, 3, 4.5, 5.5, 1);                   // three kills first
     const tank = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
     h.fire(t);
-    expect(lost(tank)).toBeCloseTo(t.s.dmg * (1 + Math.min(N.momMax, 3 * N.momPer)));
+    expect(lost(tank)).toBeCloseTo(t.s.dmg * (1 + Math.min(N.momMax, 3 * (N.momPer + N.momHit))));
     expect(h.fx.count('ability_marksman.lance.3')).toBe(3);
     const g = setup([3, 0, 0]);
     const kills = Math.min(SHOT_HITS - 1, Math.ceil(N.momMax / N.momPer) + 2); // enough kills to reach the cap
     mites(g.h, kills, 4.5, 5.5, 1e-3);
     const tank2 = g.h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
     g.h.fire(g.t);
-    expect(lost(tank2)).toBeCloseTo(g.t.s.dmg * (1 + Math.min(N.momMax, kills * N.momPer)));
+    expect(lost(tank2)).toBeCloseTo(g.t.s.dmg * (1 + Math.min(N.momMax, kills * (N.momPer + N.momHit))));
+  });
+  test('Momentum: hits that do not kill still build it up', () => {
+    const { h, t } = setup([3, 0, 0]);
+    mites(h, 3, 4.5, 5.5);                      // three hits, no kills
+    const tank = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
+    h.fire(t);
+    expect(lost(tank)).toBeCloseTo(t.s.dmg * (1 + Math.min(N.momMax, 3 * N.momHit)));
+    expect(h.fx.count('ability_marksman.lance.3')).toBe(0);  // the beam thickens at kills only
   });
   test('Line Up: fires along the line through the most enemies; a boss counts extra', () => {
     const run = (paths: P, loneType: 'mite' | 'boss', n: number) => {
@@ -198,7 +208,8 @@ describe('A. Lance', () => {
     const four = probe([4, 0, 0]);
     expect(lost(four.bounce)).toBe(0);
     const five = probe([5, 0, 0]);
-    expect(lost(five.bounce)).toBeCloseTo(five.t.s.dmg * N.sbDmg);
+    // the prong carries the Momentum of the first hit (a hit, not a kill)
+    expect(lost(five.bounce)).toBeCloseTo(five.t.s.dmg * N.sbDmg * (1 + Math.min(N.momMax, N.momHit)));
     expect(five.h.fx.count('beam')).toBe(N.sbSegs);
     expect(five.h.fx.count('ability_marksman.lance.5')).toBe(1);
   });
@@ -216,14 +227,14 @@ describe('B. Executioner', () => {
     expect(h.fx.count('ability_marksman.executioner.1')).toBe(1);
     expect(h.fx.count('shake')).toBe(1);
   });
-  test('Heartseeker: aims at the biggest enemy and adds a share of its max health', () => {
+  test('Heartseeker: aims at a boss first and adds a share of its max health', () => {
     const { h, t } = setup([0, 2, 0]);
     expect(t.s.bigFirst).toBe(1);
     const mite = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });  // higher d: the 'first' favourite
-    const brute = h.enemy('brute', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
+    const boss = h.enemy('boss', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
     h.fire(t);
     expect(lost(mite)).toBe(0);
-    expect(lost(brute)).toBeCloseTo(t.s.dmg + pct(t, N.hsShare, 10000));
+    expect(lost(boss)).toBeCloseTo(t.s.dmg + pct(t, N.hsShare, 10000));
     expect(h.fx.count('ability_marksman.executioner.2')).toBe(1);
   });
   test('Heartseeker: the share lands exactly even on an Exposed boss (boss %-health rule)', () => {
@@ -267,7 +278,7 @@ describe('B. Executioner', () => {
       h.fire(t);
       return { h, t, a, b };
     };
-    // Heartseeker aims at b (both large, b further along); a is the first enemy on the line
+    // the tower aims at b (no boss in range: its mode, First); a is the first enemy on the line
     const off = run([0, 3, 0]);
     expect(lost(off.a)).toBeLessThan(off.t.s.dmg);
     const on = run([0, 4, 0]);
@@ -481,13 +492,13 @@ describe('builds', () => {
     expect(h.fx.count('beam')).toBe(3);
     expect(scarCount(h.ctx, t)).toBeGreaterThanOrEqual(2);
   });
-  test('mixed Executioner 2 + Lance 3: Heartseeker aims the split, heavy prongs follow', () => {
+  test('mixed Executioner 2 + Lance 3: Heartseeker aims at the boss, heavy prongs follow', () => {
     const { h, t } = setup([3, 2, 0]);
     const mite = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-    const brute = h.enemy('brute', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
+    const boss = h.enemy('boss', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
     h.fire(t);
-    expect(t.aim).toBe(brute);
-    expect(lost(brute)).toBeCloseTo(t.s.dmg + pct(t, N.hsShare, 10000));
+    expect(t.aim).toBe(boss);
+    expect(lost(boss)).toBeCloseTo(t.s.dmg + pct(t, N.hsShare, 10000));
     expect(lost(mite)).toBe(0);
   });
 });

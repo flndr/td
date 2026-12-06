@@ -28,6 +28,7 @@ import { fireSound, procSound } from '../audio-map';
 import { AGE_IDS } from '../data/ages';
 import { F_AREA, F_CRIT, F_NOHOOK, PCT_HIT_MUL, ownHit, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
+import { TIERS } from '../data/abilities';
 import {
   BIG_R, PUSH_GAP, expose, freeze, isFrozen, isSlowed, pushLeft, shove, slow, thaw,
 } from './statuses';
@@ -37,7 +38,11 @@ const FF_EVERY = num('snare.frost.1', 'every');
 const RP_RANGE = num('snare.frost.2', 'range_mul');
 const RP_RATE = num('snare.frost.2', 'rate_mul');
 const RP_DMG = num('snare.frost.2', 'damage_mul');
-// snare.frost.3 damage_mul (x2) is applied by the core's hurt() through EF_IN_SHATTER.
+const SH_MUL = num('snare.frost.3', 'damage_mul');
+/** Shatter on enemies slowed by this Snare inside its field (third balance pass). Read from the data when it has
+ *  the key; the default is the value the balance report names. */
+const SH_SLOWED_RAW = TIERS['snare.frost.3'].numbers.slowed_mul;
+const SH_SLOWED = typeof SH_SLOWED_RAW === 'number' ? SH_SLOWED_RAW : 1.25;
 const SH_BURST = num('snare.frost.3', 'burst');
 const SH_R = num('snare.frost.3', 'burst_radius');
 const TS_EVERY = num('snare.frost.4', 'every');
@@ -210,6 +215,7 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
     } else {
       const dur = still && e.boss ? FREEZE_TIME : s.dur;
       slow(e, s.slow, dur, t, ctx, bossF);
+      if (shatter && e.slowSrc === t.id && time < e.slowUntil && !(e.eflags & EF_IN_SHATTER)) markShatter(e, ctx);
       if (brittle) expose(e, BR_EXPOSED, dur, ctx);
       if (freezeAll) { if (freeze(e, ctx) && shatter) markShatter(e, ctx); }
       else if (deep > 0 && !e.boss && ctx.rnd() < deep && freeze(e, ctx) && shatter) markShatter(e, ctx);
@@ -328,7 +334,8 @@ function refreshShatter(st: SnareState, ctx: AbilityCtx): void {
     const n = ctx.query(fieldX(t), fieldY(t), fieldR(t), true, sb);
     for (let k = 0; k < n; k++) {
       const e = sb[k];
-      if (isFrozen(e, time)) { e.eflags |= EF_IN_SHATTER; st.flagged = true; }
+      // frozen by anything, or slowed by this Snare (Shatter's slowed multiplier)
+      if (isFrozen(e, time) || (e.slowSrc === t.id && time < e.slowUntil)) { e.eflags |= EF_IN_SHATTER; st.flagged = true; }
     }
   }
 }
@@ -401,6 +408,18 @@ export function sharedChillHit(carrier: SimTower, e: SimEnemy, ctx: AbilityCtx):
   if (!c || !e.alive || c.paths[1] < 5) return;
   slow(e, c.s.slow, SC_TIME, c, ctx);
   expose(e, BR_EXPOSED, SC_TIME, ctx);
+}
+
+/**
+ * Shatter (snare.frost.3), for the simulation core: the damage multiplier of an enemy in hurt() and dot(),
+ * replacing `if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= SHATTER_MUL`. EF_IN_SHATTER marks an
+ * enemy inside a Shatter field that is Frozen (by anything) or Slowed by that Snare; frozen takes damage_mul,
+ * slowed slowed_mul. O(1).
+ */
+export function shatterMul(e: SimEnemy, time: number): number {
+  if (!(e.eflags & EF_IN_SHATTER)) return 1;
+  if (time < e.frozenUntil) return SH_MUL;
+  return time < e.slowUntil ? SH_SLOWED : 1;
 }
 
 function dist2(a: SimTower, b: SimTower): number { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }

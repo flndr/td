@@ -15,6 +15,10 @@ picks them up.
   over and the shop (Heirloom). Exit code 1 on any failed step.
 - `loading.e2e.cjs`: first load, a tower advancing into an age whose art is not fetched yet, and a world-age
   change, with screenshots; `SLOW=1` throttles the connection (400 ms latency, 60 KB/s).
+- `wave-hints.e2e.cjs`: the next-wave preview marks armoured waves and waves with Menders, and the tray's
+  info line explains them (not cut off). Exit code 1 on failure.
+- `resume.e2e.cjs`: run save and continue (mid-wave reload, pick sheet open, perks waiting, corrupted saves,
+  shards paid once on abandon and game over). Exit code 1 on failure.
 - `lib.cjs`: shared helpers (touch tap and drag, screenshots).
 
 ## Run

@@ -11,6 +11,24 @@ export function tdef(id: TowerId): TowerInfo {
 export function enemyColor(id: EnemyId): string {
   return (ENEMIES as unknown as Record<EnemyId, { color: string }>)[id].color;
 }
+/** What the preview needs of a kind: health, shield fraction, split count, armour, healing. */
+export function enemyStats(id: EnemyId): { hp: number; shield: number; split: number; armor: number; heal: number } {
+  return (ENEMIES as unknown as Record<EnemyId, { hp: number; shield: number; split: number; armor: number; heal: number }>)[id];
+}
+/** The next wave's make-up from its kinds and counts (all kinds of a wave share its health scaling): armoured when
+ *  Brutes and Wardens carry at least half of its health (shields count as health), healers when Menders come. */
+export function waveTraits(groups: readonly { type: EnemyId; count: number }[]): { armoured: boolean; healers: boolean } {
+  let total = 0, armour = 0, healers = false;
+  const mite = enemyStats('mite').hp;
+  for (const g of groups) {
+    const d = enemyStats(g.type);
+    const hp = g.count * (d.hp * (1 + d.shield) + d.split * mite);
+    total += hp;
+    if (g.type === 'brute' || g.type === 'shield') armour += hp;
+    if (g.type === 'healer' && g.count > 0) healers = true;
+  }
+  return { armoured: total > 0 && armour / total >= 0.5, healers };
+}
 export function enemyName(id: EnemyId): string {
   return (ENEMIES as unknown as Record<EnemyId, { name: string }>)[id].name;
 }

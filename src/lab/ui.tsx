@@ -75,7 +75,7 @@ const perf = { step: 0, draw: 0 };
 
 function useLoop(): void {
   useEffect(() => {
-    let raf = 0, last = performance.now(), lastArt = 0, lastDraw = 0, lastSel = '';
+    let raf = 0, last = performance.now(), lastArt = 0, lastDraw = 0, lastSel = '', skip = false;
     const loop = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
@@ -85,7 +85,9 @@ function useLoop(): void {
       const s = sheet.value;
       const sel = s && s.kind === 'tower' ? s.lane + ':' + s.idx : '';
       // redraw when the lanes moved, the selection changed, or now and then (art finishing its load)
-      if (stepped || sel !== lastSel || now - lastDraw > 250) {
+      // when drawing is slow (huge crowds on a slow phone) draw every other frame, so the clock keeps its pace
+      skip = !skip && perf.draw > 9 && stepped && sel === lastSel;
+      if (!skip && (stepped || sel !== lastSel || now - lastDraw > 250)) {
         lastDraw = now; lastSel = sel;
         const vh = window.innerHeight;
         for (let i = 0; i < LANES; i++) {
@@ -98,7 +100,7 @@ function useLoop(): void {
       }
       const t2 = performance.now();
       perf.step += (t1 - t0 - perf.step) * 0.05;
-      perf.draw += (t2 - t1 - perf.draw) * 0.05;
+      if (!skip) perf.draw += (t2 - t1 - perf.draw) * 0.05;
       if (now - lastArt > 1000) { lastArt = now; artTick(now); }
       raf = requestAnimationFrame(loop);
     };

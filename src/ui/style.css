@@ -864,3 +864,13 @@ button:disabled { cursor: default; }
 .hud-stat.gate.ok { color: #9be27a; } .hud-stat.gate.ok .gate-fill { background: #7fd16b; }
 .hud-stat.gate.low { color: var(--gold); } .hud-stat.gate.low .gate-fill { background: var(--gold); }
 .hud-stat.gate.crit { color: var(--life); } .hud-stat.gate.crit .gate-fill { background: var(--life); }
+
+/* Next wave: armour and Menders marked on the preview, explained in the tray's info line. */
+.pv-g { position: relative; }
+.pv-g.arm::after, .pv-g.heal::after { position: absolute; left: 8px; top: auto; bottom: -3px; width: 12px; height: 12px; border-radius: 3px; font-size: 11px; line-height: 12px;
+  font-weight: 800; text-align: center; color: #061018; }
+.pv-g.arm::after { content: ''; background: #b9c3d6; clip-path: polygon(50% 0, 100% 18%, 92% 70%, 50% 100%, 8% 70%, 0 18%); }
+.pv-g.heal::after { content: '+'; background: #7fe08a; border-radius: 50%; }
+.pv.armoured { border-color: rgba(185, 195, 214, 0.7); }
+.pv.healers { border-color: rgba(127, 224, 138, 0.7); }
+.dock .ag-tray-hint { color: #ffe3a3; }

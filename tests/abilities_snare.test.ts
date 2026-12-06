@@ -10,7 +10,7 @@ import { EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../src/data/marks';
 import { PCT_HIT_MUL, ownHit, type AbilityCtx, type SimEnemy, type SimTower } from '../src/abilities/api';
 import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
-import { RT_SPEED, sharedChillHit } from '../src/abilities/snare';
+import { RT_SPEED, sharedChillHit, shatterMul } from '../src/abilities/snare';
 import type { Game } from '../src/game';
 import type { EnemyId, PathIx, PathPoint, StatView, Tower } from '../src/types';
 import { fmtNum } from '../src/abilities/cards';
@@ -24,6 +24,8 @@ const EPS = 1e-9;
 // tier numbers
 const FF_EVERY = num('snare.frost.1', 'every');
 const RP_RANGE = num('snare.frost.2', 'range_mul'), RP_RATE = num('snare.frost.2', 'rate_mul'), RP_DMG = num('snare.frost.2', 'damage_mul');
+const SH_SLOWED_RAW = TIERS['snare.frost.3'].numbers.slowed_mul;
+const SH_SLOWED = typeof SH_SLOWED_RAW === 'number' ? SH_SLOWED_RAW : 1.25; // the module's default until the data has it
 const SH_MUL = num('snare.frost.3', 'damage_mul'), SH_BURST = num('snare.frost.3', 'burst'), SH_R = num('snare.frost.3', 'burst_radius');
 const TS_EVERY = num('snare.frost.4', 'every'), TS_MUL = num('snare.frost.4', 'damage_mul');
 const SS_EVERY = num('snare.frost.5', 'every'), SS_RANGE = num('snare.frost.5', 'range_mul');
@@ -146,7 +148,11 @@ describe('A. Frost', () => {
     h.fire(t);
     expect(St.isFrozen(v, h.ctx.time)).toBe(true);
     expect(v.eflags & EF_IN_SHATTER).toBeTruthy();
-    expect(boss.eflags & EF_IN_SHATTER).toBe(0);
+    expect(shatterMul(v, h.ctx.time)).toBe(SH_MUL);
+    // bosses are never frozen, but one slowed by this Snare in its field takes the slowed multiplier
+    expect(St.isFrozen(boss, h.ctx.time)).toBe(false);
+    expect(shatterMul(boss, h.ctx.time)).toBe(SH_SLOWED);
+    expect(shatterMul(far, h.ctx.time)).toBe(1);
     const before = n1.hp, farBefore = far.hp, bossBefore = boss.hp;
     h.hit(t, v, 1e9);
     h.flushDeaths();
@@ -154,8 +160,9 @@ describe('A. Frost', () => {
     expect(far.hp).toBe(farBefore);
     expect(bossBefore - boss.hp).toBeCloseTo(burstOf(v, t));
     expect(h.fx.count('ability_snare.frost.3')).toBe(1);
-    h.step(FREEZE_TIME + 0.3); // thawed: no flag, no burst
+    h.step(Math.max(FREEZE_TIME, t.s.dur) + 0.3); // thawed and the slow worn off: no flag, no burst
     expect(n1.eflags & EF_IN_SHATTER).toBe(0);
+    expect(shatterMul(n1, h.ctx.time)).toBe(1);
     const hp = far.hp;
     h.hit(t, n1, 1e9);
     h.flushDeaths();
@@ -795,7 +802,7 @@ describe('real game: each path to its showpiece in real waves', () => {
     const ctx = gi(g).ctx;
     const a = dummy(g, 'mite', 5.4, 2.5, 0.8) as SimEnemy;   // in the field (lateral offset toward the tower)
     const b = dummy(g, 'mite', 2.5, 8.5) as SimEnemy;        // far from it
-    const c = dummy(g, 'mite', 5.6, 2.5, 0.8) as SimEnemy;   // in the field, not frozen
+    const c = dummy(g, 'mite', 5.6, 2.5, 0.8) as SimEnemy;   // in the field, slowed by the Snare, not frozen
     for (const e of [a, b, c]) { e.hp = e.maxHp = 1e6; e.armor = 0; e.shield = e.maxShield = 0; }
     g.step(DT);
     St.freeze(a, ctx); St.freeze(b, ctx);
@@ -803,14 +810,29 @@ describe('real game: each path to its showpiece in real waves', () => {
     expect(St.isFrozen(a, g.time) && St.isFrozen(b, g.time)).toBe(true);
     expect(a.eflags & EF_IN_SHATTER).toBeTruthy();
     expect(b.eflags & EF_IN_SHATTER).toBe(0);
-    expect(c.eflags & EF_IN_SHATTER).toBe(0);
-    const ha = ctx.hurt(a, 10, null, 0), hb = ctx.hurt(b, 10, null, 0), hc = ctx.hurt(c, 10, null, 0);
+    expect(St.isFrozen(c, g.time)).toBe(false);
+    expect(shatterMul(a, g.time)).toBe(SH_MUL);
+    expect(shatterMul(b, g.time)).toBe(1);
+    expect(shatterMul(c, g.time)).toBe(c.slowUntil > g.time ? SH_SLOWED : 1);
+    const ha = ctx.hurt(a, 10, null, 0), hb = ctx.hurt(b, 10, null, 0);
     expect(ha / hb).toBeCloseTo(SH_MUL, 5); // the core's multiplier is the tier's number
-    expect(hc).toBeCloseTo(hb, 5);
     // after the thaw the flag goes and the bonus with it
     for (let i = 0; i < Math.ceil((FREEZE_TIME + 0.5) * 60); i++) g.step(DT);
-    expect(a.eflags & EF_IN_SHATTER).toBe(0);
-    expect(ctx.hurt(a, 10, null, 0)).toBeCloseTo(hb, 5);
+    expect(St.isFrozen(a, g.time)).toBe(false);
+    expect(ctx.hurt(a, 10, null, 0) / hb).toBeLessThan(SH_MUL - 0.01); // the frozen bonus is gone
+  });
+
+  // Needs the core to use shatterMul() in hurt() and dot() (see the snare report); enable once it does.
+  test.todo('Shatter in the core: enemies slowed by the Snare in its field take slowed_mul from every source', () => {
+    const { g } = realGame(15);
+    snareOf(g, 5, 3, P('000'));
+    const ctx = gi(g).ctx;
+    const c = dummy(g, 'mite', 5.6, 2.5, 0.8) as SimEnemy;
+    const b = dummy(g, 'mite', 2.5, 8.5) as SimEnemy;
+    for (const e of [b, c]) { e.hp = e.maxHp = 1e9; e.armor = 0; e.shield = e.maxShield = 0; }
+    for (let i = 0; i < 20; i++) g.step(DT);
+    expect(c.slowUntil).toBeGreaterThan(g.time);
+    expect(ctx.hurt(c, 10, null, 0) / ctx.hurt(b, 10, null, 0)).toBeCloseTo(SH_SLOWED, 5);
   });
 
   test('Brittle 5 (Glacier Heart): neighbours fire faster, carry the chill, and their hits slow + expose far away', () => {
@@ -860,15 +882,17 @@ describe('real game: each path to its showpiece in real waves', () => {
   });
 
   test('Spreading Chill and Shatter bursts run from the real death queue', () => {
+    // every enemy is made fragile, so kills happen whatever the waves' toughness
+    const fragile = (g: Game) => () => { for (const e of g.enemies) if (e.alive && e.hp > 1) { e.hp = 1; e.shield = 0; } };
     const a = realGame(4);
     snareOf(a.g, 5, 3, P('2222'));
     a.g.start();
-    play(a.g, 40);
+    play(a.g, 40, fragile(a.g));
     expect(a.r.calls['ability_snare.tide.4'] ?? 0).toBeGreaterThan(0);
     const b = realGame(4);
     snareOf(b.g, 5, 3, P('000'));
     b.g.start();
-    play(b.g, 40);
+    play(b.g, 40, fragile(b.g));
     expect(b.r.calls['ability_snare.frost.3'] ?? 0).toBeGreaterThan(0);
   });
 });

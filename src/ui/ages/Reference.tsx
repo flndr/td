@@ -107,6 +107,16 @@ function TierDetail({ data, tier, family, numbers, fromTower, editing, onAdd, on
   );
 }
 
+/** What makes a wave hard, one line each (the HUD's next-wave preview marks the same kinds). */
+const ENEMY_TRAITS = [
+  { id: 'armour', name: 'Armour (Brutes)', glyph: '⛉', colour: '#B9C3D6',
+    line: 'Every hit loses a fixed amount (part of it always gets through): many weak hits do little; big hits, Bombards and cracking beat it.' },
+  { id: 'shield', name: 'Shields (Wardens)', glyph: '◈', colour: '#8FC7FF',
+    line: 'Extra health on top, which refills when the Warden goes unhit for a moment: keep hitting it.' },
+  { id: 'menders', name: 'Menders', glyph: '+', colour: '#7FE08A',
+    line: 'Heal the enemies around them twice a second: focus them first or burst the whole crowd.' },
+] as const;
+
 function StatusList({ data, focus, onBack }: { data: AbilityData; focus: string | null; onBack: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -120,6 +130,17 @@ function StatusList({ data, focus, onBack }: { data: AbilityData; focus: string 
         <span class="ag-sq" />
       </header>
       <div class="ag-ref-body" ref={list}>
+        <h3 class="ag-ref-sub">Enemy traits</h3>
+        {ENEMY_TRAITS.map((t) => (
+          <div key={t.id} data-st={t.id} class="ag-st-row" style={{ '--sc': t.colour }}>
+            <span class="ag-trait-ico" aria-hidden="true">{t.glyph}</span>
+            <div class="ag-st-txt">
+              <span class="ag-st-name">{t.name}</span>
+              <span class="ag-st-line">{t.line}</span>
+            </div>
+          </div>
+        ))}
+        <h3 class="ag-ref-sub">Statuses</h3>
         <p class="ag-ref-intro">Shared by every family. Each enemy carries at most one value of each.</p>
         {data.statuses.map((s) => (
           <div key={s.id} data-st={s.id} class={'ag-st-row' + (focus === s.id ? ' focus' : '')} style={{ '--sc': STATUS_COLOURS[s.id] }}>

@@ -664,10 +664,12 @@ import type { AbilityCtx } from '../src/abilities/api';
 import { MAX_SLOW } from '../src/config';
 import { MAX_ZONES } from '../src/config';
 
-interface Live { g: Game; r: Rec; ctx: AbilityCtx; ts: SimTower[] }
+interface Live { g: Game; r: Rec; ctx: AbilityCtx; ts: SimTower[]; tough: number; seen: WeakSet<SimEnemy> }
 /** A game with `n` Plague towers on the best lane spots, each advanced to the age its picks need (build pick,
- *  then one pick per age step) with `paths`, started at `wave`. */
-function live(paths: Paths, o: { n?: number; wave?: number; seed?: number; others?: boolean } = {}): Live {
+ *  then one pick per age step) with `paths`, started at `wave`. Enemy health does not depend on the wave's
+ *  toughness (which balance passes keep changing): every new enemy gets `tough` seconds of the first tower's
+ *  base poison as health (bosses 5x), shields scaled with it. */
+function live(paths: Paths, o: { n?: number; wave?: number; seed?: number; tough?: number } = {}): Live {
   const r = recorder();
   const g = new Game({ seed: o.seed ?? 3, fx: r.fx, sfx: r.sfx });
   const w = g as unknown as { gold: number; lives: number; wave: number; techLevel: number; ctx: AbilityCtx };
@@ -686,14 +688,25 @@ function live(paths: Paths, o: { n?: number; wave?: number; seed?: number; other
     expect([...t.paths]).toEqual(paths);
     ts.push(t);
   }
-  w.wave = o.wave ?? 60; // late enough that enemies live through the stronger Plague
+  w.wave = o.wave ?? 30;
   g.start();
-  return { g, r, ctx: w.ctx, ts };
+  return { g, r, ctx: w.ctx, ts, tough: o.tough ?? 20, seen: new WeakSet() };
 }
 /** Runs the game for `seconds`, calling waves while fewer than `crowd` enemies are alive; `each` after every step. */
+function normalize(L: Live): void {
+  const base = L.ts[0].s.dmg * L.tough;
+  for (const e of L.g.enemies as SimEnemy[]) {
+    if (L.seen.has(e)) continue;
+    L.seen.add(e);
+    const hp = base * (e.boss ? 5 : 1), share = e.maxHp > 0 ? e.maxShield / e.maxHp : 0;
+    e.hp = e.maxHp = e.maxHp0 = hp;
+    e.shield = e.maxShield = share * hp;
+  }
+}
 function play(L: Live, seconds: number, each?: () => void, crowd = 250): void {
   for (let s = 0; s < seconds * 60; s++) {
     L.g.step(1 / 60);
+    normalize(L);
     if (L.g.canCall && L.g.enemies.length < crowd) L.g.callWave();
     each?.();
   }
@@ -702,7 +715,7 @@ const alive = (g: Game) => (g.enemies as SimEnemy[]).filter((e) => e.alive);
 
 describe('real game: Carrier path (Black Death, 4-0-0)', () => {
   test('carriers walk with clouds, poison lingers longer, enemies stumble back within their push budget, Pandemic passes it on', () => {
-    const L = live([4, 0, 0]);
+    const L = live([4, 0, 0], { tough: 5 }); // carriers must die in range for Pandemic to show
     const t = L.ts[0];
     let carriersSeen = 0, longPoison = 0, stumbling = 0, maxLeft = 0, maxCarriers = 0, cloudsOk = true;
     play(L, 60, () => {
@@ -771,7 +784,7 @@ describe('real game: Flood path (The Swamp, 0-4-0)', () => {
 
 describe('real game: Corrosion path (0-0-4)', () => {
   test('one permanent cloud, armour gone while poisoned, poison builds up, max health shrinks to the floor; it still throws', () => {
-    const L = live([0, 0, 4]);
+    const L = live([0, 0, 4], { tough: 200 }); // they must live long enough for Build-up and Wither
     const t = L.ts[0];
     let cracked = 0, built = 0, withered = 0, threw = 0, crackedWithout = 0;
     play(L, 60, () => {
@@ -801,7 +814,7 @@ describe('real game: Corrosion path (0-0-4)', () => {
 
 describe('real game: mixed builds', () => {
   test('The Fog (2-0-2): carriers spread poison that strips armour and lingers', () => {
-    const L = live([2, 0, 2]);
+    const L = live([2, 0, 2], { tough: 100 });
     const t = L.ts[0];
     let both = 0;
     play(L, 40, () => {
@@ -823,7 +836,7 @@ describe('real game: mixed builds', () => {
     expect(car).toBeGreaterThan(0);
   });
   test('Corrosion 3 + Flood 1 (0-1-3): wide pools carry Acid Bath, Build-up and Wither', () => {
-    const L = live([0, 1, 3]);
+    const L = live([0, 1, 3], { tough: 200 });
     const t = L.ts[0];
     let w = 0, c = 0;
     play(L, 40, () => { for (const e of alive(L.g)) { if (e.maxHp < e.maxHp0) w++; if (e.poisonSrc === t && St.isCracked(e, L.g.time)) c++; } });
@@ -835,7 +848,7 @@ describe('real game: mixed builds', () => {
 describe('real game: limits under real crowds', () => {
   test('many Plague towers: pools within the cap, carriers and shells within their caps, statuses within caps', () => {
     for (const p of [[4, 0, 0], [0, 4, 0], [1, 1, 2]] as Paths[]) {
-      const L = live(p, { n: 10, wave: 40 });
+      const L = live(p, { n: 10 });
       let maxPools = 0, maxCar = 0, maxShells = 0;
       play(L, 30, () => {
         maxPools = Math.max(maxPools, L.g.zones.filter((z) => z.kind === 'pool').length);
@@ -856,13 +869,14 @@ describe('real game: limits under real crowds', () => {
     }
   });
   test('at the live cap nothing walks back (Delirium) and nothing moves backwards; poison keeps ticking', () => {
-    const L = live([3, 0, 0], { n: 2, wave: 60 });
+    const L = live([3, 0, 0], { n: 2, tough: 2000 }); // they pile up to the live cap
     const prev = new Map<SimEnemy, number>();
     let fullSteps = 0, poisoned = 0;
     for (let s = 0; s < 60 * 40; s++) {
       const full = (L.ctx as { full: boolean }).full;
       if (full) for (const e of alive(L.g)) prev.set(e, e.d);
       L.g.step(1 / 60);
+      normalize(L);
       if (L.g.canCall) L.g.callWave();
       if (full && (L.ctx as { full: boolean }).full) {
         fullSteps++;

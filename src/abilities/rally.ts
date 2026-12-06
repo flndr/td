@@ -100,6 +100,7 @@ const AB_ACTIVE = 7;      // Crescendo: last time its towers dealt damage (0 = n
 const AB_CHAMP = 8;       // Champion: tower id (ids start at 1; 0 = none)
 const AB_CHAMP_LOCK = 9;  // 1 = chosen by the player ("Make champion"): not re-picked between waves
 const AB_CHAMP_REPICK = 10; // 1 = re-pick the default champion at the next recompute (set at wave clear)
+const AB_CHAMP_BOOST = 12; // Champion: the damage boost fraction it gives its champion (Mentor included), for the panel
 
 const A = 0, B = 1, C = 2;
 const has = (t: SimTower, p: number, k: number): boolean => t.paths[p] >= k;
@@ -330,8 +331,10 @@ function onAura(R: SimTower, ctx: AbilityCtx): void {
   R.link = -1;
   if (has(R, B, 1)) { // rally.banner.1 Champion: tether + pennant
     const c = R.ab[AB_CHAMP] > 0 ? ctx.towerById(R.ab[AB_CHAMP]) : null;
+    R.ab[AB_CHAMP_BOOST] = 0;
     if (c && eligible(c)) {
       R.link = c.id;
+      if (give(R, c, 1, gv)) R.ab[AB_CHAMP_BOOST] = gv.d;
       c.marks |= TM_CHAMPION;
       if (has(R, B, 5)) { // rally.banner.5 Ascend: one extra age power step for the champion
         if (c.ascend < N.ascend) c.ascend = N.ascend;
@@ -682,16 +685,17 @@ export function makeChampion(R: SimTower, towerId: number, ctx: AbilityCtx): boo
 /** Crescendo's live multiplier on this Rally's boost (panel badge "x1.6"); 1 without Crescendo. */
 /** The live multiplier on this Rally's boost (Crescendo, Hold the Line) as it is delivered: limited so that
  *  its strongest receiver (the champion with Champion and Ascend, else a plain receiver) stays within the core's
- *  boost cap (BOOST_CAP_CHAMPION for a champion, else BOOST_CAP). Mentor varies per receiver and is not counted
- *  here. 1 = none. */
+ *  boost cap (BOOST_CAP_CHAMPION for a champion, with its Mentor lift, else BOOST_CAP for a plain receiver,
+ *  whose Mentor lift varies and is not counted). 1 = none. */
 export function rallyLiveMul(R: SimTower): number {
   if (R.type !== 'rally') return 1;
   const m = dynMul(R);
   if (m <= 1) return 1;
-  const b = R.s.buffDmg * (has(R, B, 1) ? N.champMul : 1);
+  const champ = has(R, B, 1);
+  const b = champ ? (R.ab[AB_CHAMP_BOOST] > 0 ? R.ab[AB_CHAMP_BOOST] : R.s.buffDmg * N.champMul) : R.s.buffDmg;
   const asc = has(R, B, 5) ? N.ascend : 1;
   if (!(b > 0)) return m;
-  const lim = ((has(R, B, 1) ? BOOST_CAP_CHAMPION : BOOST_CAP) / asc - 1) / b;
+  const lim = ((champ ? BOOST_CAP_CHAMPION : BOOST_CAP) / asc - 1) / b;
   return Math.max(1, Math.min(m, lim));
 }
 

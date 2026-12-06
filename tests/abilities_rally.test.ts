@@ -10,7 +10,7 @@ import { FAMILY_IDS } from '../src/data/ages';
 import { EF_MARKED, SM_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../src/data/marks';
 import { num } from '../src/abilities/define';
 import { fmtNum } from '../src/abilities/cards';
-import { BOOST_CAP } from '../src/abilities/api';
+import { BOOST_CAP, BOOST_CAP_CHAMPION } from '../src/abilities/api';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from '../src/abilities/rally';
 import { FAMILY_MODULES } from '../src/abilities/registry';
 import { EXPOSED_CAP, pushBudget } from '../src/abilities/statuses';
@@ -691,6 +691,10 @@ function realTower(g: G, type: TowerId, c: number, r: number, age = 5, p: 0 | 1 
 function waves(g: G, wave: number): void {
   (g as unknown as { wave: number }).wave = wave - 1;
   g.start();
+  // "every N s" timers run only while a wave is on the board; keep that true whatever the waves' toughness (a
+  // wave that dies at once would otherwise stop the timers), so these tests do not depend on balance.
+  const ctx = (g as unknown as { ctx: AbilityCtx }).ctx;
+  Object.defineProperty(ctx, 'waveActive', { get: () => true, configurable: true });
 }
 function play(g: G, seconds: number, keep = 25, each?: () => void): void {
   for (let i = 0, n = Math.round(seconds * 60); i < n; i++) {
@@ -820,6 +824,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     realRally(g, 1 + link, 4, plan);
     const spy = realSpy(rig);
     waves(g, 35);
+    for (const t of [t1, t2]) { const e = dummy(g, 'brute', t.x + 0.5, 2.5, 0, 35) as SimEnemy; e.hp = e.maxHp = 1e15; }
     play(g, 20);
     const beats = rec.calls['ability_rally.drums.1'] ?? 0;
     const rings = rec.calls['ability_rally.drums.2'] ?? 0;
@@ -869,6 +874,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     realRally(g, 3, 4, [0, 1, 0, 1, 0]);
     const spy = realSpy(rig);
     waves(g, 35);
+    for (const t of [champ, other]) { const e = dummy(g, 'brute', t.x, 2.5, 0, 35) as SimEnemy; e.hp = e.maxHp = 1e15; }
     play(g, 15);
     expect(spy.n(champ)).toBeGreaterThan(2);
     expect(spy.n(other)).toBe(0);
@@ -935,7 +941,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     play(g, 6, 0);
     expect(R.ab[5]).toBeGreaterThan(0.3); // Crescendo ramped
     // shown as delivered: the ramp, limited by the boost cap on its champion
-    const lim = (BOOST_CAP - 1) / (R.s.buffDmg * CHAMP);
+    const lim = (BOOST_CAP_CHAMPION - 1) / (R.s.buffDmg * CHAMP); // its receiver is the champion
     expect(g.familyView!(R).liveMul).toBeCloseTo(Math.max(1, Math.min(1 + R.ab[5], lim)), 9);
   });
 
@@ -945,27 +951,30 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const old = realTower(g, 'shooter', 4, 3, 0);
     const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]); // Champion, Mentor, Spotter, Hold the Line, Ascend
     expect(R.link).toBe(old.id);
-    const recv = Math.min(BOOST_CAP, (1 + old.bd) * old.ascend);
-    expect(recv).toBe(BOOST_CAP); // the uncapped stack is far above it
+    expect(old.marks & TM_CHAMPION).toBeTruthy(); // the champion cap applies to it
     waves(g, 35);
     const boss = dummy(g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy;
     boss.hp = boss.maxHp = 1e15;
     play(g, 2, 0);
     expect(R.ab[4]).toBe(1);
-    expect(rallyLiveMul(R)).toBe(1); // Hold the Line cannot add anything past the cap
-    expect(g.familyView!(R).liveMul).toBe(1);
+    // Hold the Line adds only what the champion cap leaves: none if the static stack already passes it
+    const limK = (BOOST_CAP_CHAMPION / ASCEND - 1) / old.bd; // old.bd: Champion x Mentor, the winning boost
+    expect(rallyLiveMul(R)).toBeCloseTo(Math.max(1, Math.min(HTL, limK)), 9);
+    expect(g.familyView!(R).liveMul).toBeCloseTo(rallyLiveMul(R), 9);
+    if ((1 + old.bd) * old.ascend >= BOOST_CAP_CHAMPION) expect(rallyLiveMul(R)).toBe(1);
     // the champion's hit really is capped: received x dynamic <= cap
     expect((old.dynDmgIn ?? 1) > (old.inCap ?? Infinity) ? old.inCap! : (old.dynDmgIn ?? 1)).toBeLessThanOrEqual(1 + 1e-9);
     // a Rally far from the cap shows its full live multiplier
     const r2 = realGame();
     const s2 = realTower(r2.g, 'shooter', 4, 3, 5);
-    const R2 = realRally(r2.g, 3, 4, [1, 0, 1, 0, 1]); // Champion + Hold the Line, no Mentor gap
+    const R2 = realRally(r2.g, 3, 4, [1, 1, 1, 1, 0]); // Banner 4 (Hold the Line), same-age champion: no Mentor lift
     expect(R2.link).toBe(s2.id);
     waves(r2.g, 35);
     const b2 = dummy(r2.g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy;
     b2.hp = b2.maxHp = 1e15;
     play(r2.g, 2, 0);
-    const lim = (BOOST_CAP - 1) / (R2.s.buffDmg * CHAMP);
+    expect(R2.ab[4]).toBe(1);
+    const lim = (BOOST_CAP_CHAMPION - 1) / s2.bd;
     expect(r2.g.familyView!(R2).liveMul).toBeCloseTo(Math.max(1, Math.min(HTL, lim)), 9);
   });
 
@@ -973,8 +982,13 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const { h, R } = setup([0, 1, 0], { lv: [200, 0, 0] });
     const vars: Record<string, number> = {};
     for (const f of R.hk.cardVars ?? []) f(R, vars, h.ctx);
-    expect(vars.boost_cap).toBe(BOOST_CAP);
-    expect(vars.champ_boost).toBeLessThanOrEqual(BOOST_CAP - 1);
+    expect(vars.boost_cap).toBe(BOOST_CAP_CHAMPION); // a Champion Rally boosts only its champion
+    expect(vars.champ_boost).toBeLessThanOrEqual(BOOST_CAP_CHAMPION - 1);
+    const plain: Record<string, number> = {};
+    const p2 = setup([1, 0, 0], { lv: [200, 0, 0] });
+    for (const f of p2.R.hk.cardVars ?? []) f(p2.R, plain, p2.h.ctx);
+    expect(plain.boost_cap).toBe(BOOST_CAP);
+    expect(plain.crescendo_boost).toBeLessThanOrEqual(BOOST_CAP - 1);
     expect(vars.ascend_mul).toBeGreaterThanOrEqual(1);
   });
 

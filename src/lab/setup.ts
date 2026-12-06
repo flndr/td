@@ -6,7 +6,9 @@
 // Code layout, version 1 (JSON array, then base64url):
 //   [1, commit, simHash, source, meta, lanes, results?]
 //   source  = [mode 0 wave | 1 custom, wave, ageOverride (-1 = the wave's own), kinds (string of STREAM_KINDS
-//              indices, e.g. "38"), count, spacing in 1/100 s, even 0|1, repeat 0|1, seed]
+//              indices, e.g. "38"), count, spacing in 1/100 s, even 0|1, repeat 0|1, seed, lane shape?]
+//              lane shape (reserved, optional): absent or 0 = the straight lane; other shapes come later without
+//              a version bump, and a lab that does not know a shape refuses the code with a plain reason
 //   meta    = levels in META_ORDER (trailing zeros dropped)
 //   lanes   = [[tower, ...], ...] (1 to 4 lanes); tower = [family index (TOWER_ORDER), c, r, age, buy0, buy1, buy2,
 //              picks in the order taken (string of 0/1/2), mode index (MODES), champion c, champion r (-1 = auto)]
@@ -124,7 +126,8 @@ function decodeInner(text: string): DecodeResult {
 
   // source
   if (!Array.isArray(srcA) || srcA.length < 9) return { ok: false, error: 'The enemy settings in the code are damaged.' };
-  const [mode, wave, age, kinds, count, spacing, even, repeat, seed] = srcA as unknown[];
+  const [mode, wave, age, kinds, count, spacing, even, repeat, seed, shape] = srcA as unknown[];
+  if (shape !== undefined && shape !== 0) return { ok: false, error: `This code uses lane shape ${String(shape)}, which this lab does not have yet: open a newer lab page.` };
   if (!isInt(mode, 0, 1)) return { ok: false, error: 'Unknown enemy source in the code.' };
   if (!isInt(wave, 1, 200)) return { ok: false, error: 'The wave number in the code is not 1 to 200.' };
   if (!isInt(age, -1, 5)) return { ok: false, error: 'The world age in the code is not understood.' };

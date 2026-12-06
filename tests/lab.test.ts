@@ -213,3 +213,13 @@ describe('lab lanes run the game clock', () => {
     expect(R.ab[1]).toBeGreaterThan(0); // AB_BEATS in src/abilities/rally.ts: beats so far
   });
 });
+
+test('the reserved lane-shape field: absent or 0 loads, an unknown shape is refused plainly', () => {
+  const code = encodeSetup(richSetup());
+  const arr = JSON.parse(atob(code.slice(8).replace(/-/g, '+').replace(/_/g, '/')));
+  const withShape = (v: number) => 'AODLAB1.' + btoa(JSON.stringify([...arr.slice(0, 3), [...arr[3], v], ...arr.slice(4)])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  expect(decodeSetup(withShape(0)).ok).toBe(true);
+  const d = decodeSetup(withShape(3));
+  expect(d.ok).toBe(false);
+  if (!d.ok) expect(d.error).toContain('lane shape 3');
+});

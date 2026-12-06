@@ -82,13 +82,32 @@ const P = process.env.PFX || 'r2-';
   await closeP();
   const up = placed.find(([c, r]) => r < 8); const pu = await xy(up[0], up[1]); await L.tap(cdp, pu.x, pu.y); await page.waitForTimeout(500);
   await page.locator('.ag-sell').scrollIntoViewIfNeeded();
+  // D0: a quick double tap (100 ms apart) on SELL must not sell: CONFIRM ignores taps while it arms
+  const d0 = await ev(() => window.__td.game.towers.length);
+  let cs = await L.center(page, '.ag-sell');
+  await L.tap(cdp, cs.x, cs.y); await page.waitForTimeout(100); await L.tap(cdp, cs.x, cs.y); await page.waitForTimeout(500);
+  check((await ev(() => window.__td.game.towers.length)) === d0, 'double tap on SELL does not sell');
+  await page.waitForTimeout(3200); // CONFIRM times out back to SELL
   const n0 = await ev(() => window.__td.game.towers.length);
-  let cs = await L.center(page, '.ag-sell'); await L.tap(cdp, cs.x, cs.y); await page.waitForTimeout(400);
+  cs = await L.center(page, '.ag-sell'); await L.tap(cdp, cs.x, cs.y); await page.waitForTimeout(400);
   const n1 = await ev(() => window.__td.game.towers.length);
   await L.shot(page, P + 'g3-sell-confirm');
   cs = await L.center(page, '.ag-sell'); await L.tap(cdp, cs.x, cs.y); await page.waitForTimeout(400);
   const n2 = await ev(() => window.__td.game.towers.length);
   check(n1 === n0 && n2 === n0 - 1, `sell confirm: ${n0} -> ${n1} -> ${n2}`);
+  // E0: a tap on scenery and on the road with a tower armed: the tile flashes red and the tray line says why
+  await closeP();
+  await ev(() => { window.__td.game.gold = 1e5; });
+  const sh = await L.center(page, '.ag-tile-b[aria-label*="Shooter"]'); await L.tap(cdp, sh.x, sh.y); await page.waitForTimeout(300);
+  let ps = await xy(5, 0); await L.tap(cdp, ps.x, ps.y); await page.waitForTimeout(150);
+  const fs = await ev(() => [!!document.querySelector('.refused-tile'), (document.querySelector('.ag-tray-alert') || {}).textContent || '']);
+  await L.shot(page, P + 'g4-scenery-refused');
+  check(fs[0] && /Scenery/.test(fs[1]), 'scenery tap: red tile + "' + fs[1] + '"');
+  const road = await ev(() => { const g = window.__td.game; for (let r = 0; r < 14; r++) for (let c = 0; c < 10; c++) if (!g.canBuild(c, r) && !g.towerAt(c, r) && !(r === 0 && c >= 5) && !(r >= 12 && (c <= 1 || c >= 8))) return [c, r]; return null; });
+  ps = await xy(road[0], road[1]); await L.tap(cdp, ps.x, ps.y); await page.waitForTimeout(150);
+  const fr = await ev(() => (document.querySelector('.ag-tray-alert') || {}).textContent || '');
+  check(/road/.test(fr), 'road tap: "' + fr + '"');
+  if (await page.locator('.ag-tray-cancel').count()) { const c = await L.center(page, '.ag-tray-cancel'); await L.tap(cdp, c.x, c.y); await page.waitForTimeout(300); }
   // E: dock bottom inside the viewport
   const names = await ev(() => [...document.querySelectorAll('.dock .ag-tile-b')].map((b) => { const r = b.getBoundingClientRect(); const bad = [...b.querySelectorAll('.ag-tile-name, .ag-price, .ag-tile-un')].filter((e) => { const q = e.getBoundingClientRect(); return q.bottom > r.bottom - 1 || q.top < r.top + 1 || e.scrollWidth > e.clientWidth + 1; }); return bad.length ? b.textContent : ''; }).filter(Boolean));
   check(names.length === 0, 'tray tiles show whole name and price: ' + (names.join(', ') || 'all'));

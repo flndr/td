@@ -29,6 +29,17 @@ function commitInfo(): { commit: string; date: string } {
   return { commit: commit || 'unknown', date: date || new Date().toISOString().slice(0, 10) };
 }
 
+// Every page of the site. SITE_PAGES=home,leaderboard builds only those (to check a page while another is
+// being written); the deployment always builds all of them.
+const ALL_PAGES: Record<string, string> = {
+  home: resolve(__dirname, 'site/index.html'),
+  towers: resolve(__dirname, 'site/towers/index.html'),
+  enemies: resolve(__dirname, 'site/enemies/index.html'),
+  leaderboard: resolve(__dirname, 'site/leaderboard/index.html'),
+};
+const only = (process.env.SITE_PAGES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const PAGES = only.length ? Object.fromEntries(Object.entries(ALL_PAGES).filter(([k]) => only.includes(k))) : ALL_PAGES;
+
 const BUILD = { ...commitInfo(), built: new Date().toISOString().slice(0, 10) };
 
 /** The art numbers the site uses, as a tiny generated module. */
@@ -90,14 +101,7 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist-site'),
     emptyOutDir: true,
     assetsInlineLimit: 0,
-    rollupOptions: {
-      input: {
-        home: resolve(__dirname, 'site/index.html'),
-        towers: resolve(__dirname, 'site/towers/index.html'),
-        enemies: resolve(__dirname, 'site/enemies/index.html'),
-        leaderboard: resolve(__dirname, 'site/leaderboard/index.html'),
-      },
-    },
+    rollupOptions: { input: PAGES },
   },
   server: { host: true, fs: { allow: [__dirname] } },
 });

@@ -77,6 +77,50 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
   await shot('03-perks-waiting');
   check(p3 === 2 && (await has('.ag-hbadge.perk:visible')), 'perks waiting come back with the badge: ' + p3);
 
+  // 3b. quitting a continued run before START pays like a loss at its wave, once, and clears the save
+  {
+    const wq = await ev(() => window.__td.game.wave + 1);
+    await ev(() => { window.__td.S.speed.value = 1; });
+    await tapS('.btn.start', 400);
+    await reload();
+    const mq0 = await meta();
+    await tapS('.ov-title .btn.primary', 800);  // CONTINUE
+    const wr = await ev(() => window.__td.game.wave + 1);
+    await tapS('.hud-btns .btn >> nth=1', 500);   // pause
+    const q = page.locator('.ov-pause .btn.mid', { hasText: 'QUIT' });
+    let b = await q.boundingBox(); await L.tap(cdp, b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(100);
+    await L.tap(cdp, b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(400);
+    check(await has('.ov-pause'), 'QUIT: a quick double tap does not confirm');
+    b = await page.locator('.ov-pause .btn.mid.warn').boundingBox(); await L.tap(cdp, b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(800);
+    const mq1 = await meta(); const left = await ev((k) => localStorage.getItem(k), RUN_KEY);
+    const label = await page.locator('.ov-title .btn.primary').innerText();
+    check(left === null && !/CONTINUE/.test(label) && mq1.runs === mq0.runs + 1 && mq1.shards - mq0.shards === shardsFor(wr) && mq1.best >= wr,
+      `quit after continue (wave ${wr}): +${mq1.shards - mq0.shards} shards (want ${shardsFor(wr)}), runs ${mq0.runs}->${mq1.runs}, save cleared ${left === null}, title "${label.replace(/\n/g, ' ')}"`);
+    await reload();
+    check(!/CONTINUE/.test(await page.locator('.ov-title .btn.primary').innerText()), 'after reload the title still agrees (no CONTINUE)');
+    // a new run for the rest of the checks
+    await tapS('.ov-title .btn.primary', 800);
+    await ev(() => { window.__td.game.gold = 5000; window.__td.game.pendingPerks = 0; });
+    await tapS('.ag-tile-b[aria-label*="Shooter"]', 200); await tile(2, 3);
+    if (await has('.ag-tray-cancel')) await tapS('.ag-tray-cancel', 200);
+    await tapS('.btn.start', 400);
+    void wq;
+  }
+  // 3c. Perks AUTO: a level-up during play opens the sheet at once (pausing the game), the rest follow in a row
+  {
+    await ev(() => { window.__td.data.autoPerks = true; window.__td.data.perkIntro = true; window.__td.S.speed.value = 1; });
+    await clearModals();
+    await ev(() => { window.__td.game.pendingPerks = 2; });
+    await page.waitForTimeout(400);
+    const open1 = await has('.perk-card');
+    const t0 = await ev(() => window.__td.game.time); await page.waitForTimeout(400); const t1 = await ev(() => window.__td.game.time);
+    await shot('03b-auto-perk');
+    await tapS('.perk-card >> nth=0', 500);
+    const open2 = await has('.perk-card');
+    await tapS('.perk-card >> nth=0', 500);
+    check(open1 && t1 === t0 && open2 && !(await has('.perk-card')), `AUTO perks: opened at once ${open1}, game paused ${t1 === t0}, second followed ${open2}`);
+    await ev(() => { window.__td.data.autoPerks = false; });
+  }
   // 4. abandoning a saved run pays once, like a loss at that wave
   const w4 = await ev(() => window.__td.game.wave + 1);
   const m0 = await meta();

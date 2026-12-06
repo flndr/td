@@ -11,7 +11,11 @@
     "sim": "bun run scripts/sim.ts",
     "test": "bun test",
     "build:lab": "tsc --noEmit && vite build --config vite.lab.config.ts",
-    "dev:lab": "vite --config vite.lab.config.ts --open /lab.html"
+    "dev:lab": "vite --config vite.lab.config.ts --open /lab.html",
+    "build:site": "tsc --noEmit && vite build --config vite.site.config.ts",
+    "dev:site": "vite --config vite.site.config.ts",
+    "assemble:site": "bun scripts/site-assemble.ts",
+    "site": "bun scripts/site-assemble.ts --build"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

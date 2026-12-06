@@ -14,7 +14,7 @@ import {
   FAMILIES, FAMILY_ABILITIES, FAMILY_ORDER, FUTURE, PLANS, TIERS, TOWERS, UPGRADES_PER_AGE,
   familyCards, familyForms, type FamilyForms, type FormRow, type TierCard, type UpgradePlan,
 } from './data';
-import { cardSegs, fieldsFor, fmt, headline, num, type Field } from './fields';
+import { cardSegs, fieldsFor, fmt, headline, type Field } from './fields';
 import { Sprite } from './sprite';
 import { SITE_ROOT, buildInfo } from './config';
 
@@ -36,10 +36,6 @@ const ageName = (a: number): string => AGES[a].name.replace(/ Age$/, '');
 const rc = (f: TowerId): string => TOWERS[f].color;
 const SLOT = ['A', 'B', 'C'] as const;
 const NUMERAL = ['I', 'II', 'III', 'IV', 'V'];
-const PLURAL: Record<TowerId, string> = {
-  shooter: 'Shooters', bombard: 'Bombards', snare: 'Snares', treasury: 'Treasuries',
-  marksman: 'Marksmen', rally: 'Rallies', plague: 'Plagues', storm: 'Storms',
-};
 
 function markReady(f: TowerId): void { if (!ready.value[f]) ready.value = { ...ready.value, [f]: true }; }
 

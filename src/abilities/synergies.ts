@@ -104,7 +104,6 @@ const SYN_KEY = 'synergy' as unknown as TowerId; // one more key beside the eigh
 const st = (ctx: AbilityCtx): SynState => ctx.famState(SYN_KEY, initState);
 
 // ---------------------------------------------------------------------------------------------------- helpers
-type Num = Readonly<Record<string, number>>;
 const dot = (ctx: AbilityCtx): boolean => (ctx.hitFlags & F_DOT) !== 0;
 /** A pool or cloud of a Chem (its pools, carrier clouds and Miasma). */
 const chemZone = (z: SimZone): boolean => z.kind === 'pool' || z.kind === 'cloud' || z.kind === 'miasma';
@@ -669,27 +668,27 @@ interface Spec {
 }
 
 const SPECS: Readonly<Record<string, Spec>> = {
-  'syn:treasury+rally:1': { keys: ['gilded'], rule: '', make: salvageOrders },
-  'syn:treasury+rally:2': { keys: ['every', 'duration', 'exposed', 'gilded', 'extra_reach', 'payout_gap'], rule: '', make: claimTag },
-  'syn:treasury+rally:3': { keys: ['every', 'duration', 'rate_mul', 'gilded'], rule: '', make: windfall },
-  'syn:rally+shooter:1': { keys: ['exposed', 'duration'], rule: '', make: tracerRounds },
-  'syn:rally+shooter:2': { keys: ['reach_from_gun'], rule: '', make: lineOfSight },
-  'syn:rally+shooter:3': { keys: ['every', 'min_gap', 'exposed', 'duration', 'free_shots'], rule: '', make: fireOrder },
-  'syn:shooter+storm:1': { keys: ['charged'], rule: '', make: liveRounds },
-  'syn:shooter+storm:2': { keys: ['per_hit', 'max'], rule: '', make: chargeFeed },
-  'syn:shooter+storm:3': { keys: ['every', 'max_per_s'], rule: '', make: dynamoBarrel },
-  'syn:storm+snare:1': { keys: ['charged'], rule: '', make: rimeCharge },
-  'syn:storm+snare:2': { keys: ['freeze_time'], rule: '', make: coldSnap },
-  'syn:storm+snare:3': { keys: ['max_hits'], rule: '', make: superconductor },
-  'syn:snare+plague:1': { keys: ['slow_share'], rule: '', make: slush },
-  'syn:snare+plague:2': { keys: ['seconds', 'max_per_s'], rule: '', make: shockDose },
-  'syn:snare+plague:3': { keys: ['every', 'freeze_time'], rule: '', make: blackIce },
-  'syn:plague+bombard:1': { keys: ['poison_share', 'duration'], rule: '', make: dirtyShells },
-  'syn:plague+bombard:2': { keys: ['seconds', 'burn_share', 'burn_time', 'pool_gap'], rule: '', make: flashpoint },
-  'syn:plague+bombard:3': { keys: ['radius', 'max_hp_share', 'poison_time', 'max_bursts'], rule: '', make: toxicCascade },
-  'syn:bombard+marksman:1': { keys: ['damage_bonus', 'duration'], rule: '', make: rangingShot },
-  'syn:bombard+marksman:2': { keys: ['range_from_lance'], rule: '', make: fireMission },
-  'syn:bombard+marksman:3': { keys: ['every', 'shells', 'damage', 'delay'], rule: '', make: lineBarrage },
+  'syn:treasury+rally:1': { keys: ['gilded'], rule: '0b955a93', make: salvageOrders },
+  'syn:treasury+rally:2': { keys: ['every', 'duration', 'exposed', 'gilded', 'extra_reach', 'payout_gap'], rule: '78b7e7c7', make: claimTag },
+  'syn:treasury+rally:3': { keys: ['every', 'duration', 'rate_mul', 'gilded'], rule: 'dcdc4fab', make: windfall },
+  'syn:rally+shooter:1': { keys: ['exposed', 'duration'], rule: '8a1c0da0', make: tracerRounds },
+  'syn:rally+shooter:2': { keys: ['reach_from_gun'], rule: '15d50c8b', make: lineOfSight },
+  'syn:rally+shooter:3': { keys: ['every', 'min_gap', 'exposed', 'duration', 'free_shots'], rule: 'da616c75', make: fireOrder },
+  'syn:shooter+storm:1': { keys: ['charged'], rule: '948d8607', make: liveRounds },
+  'syn:shooter+storm:2': { keys: ['per_hit', 'max'], rule: '2c3022ac', make: chargeFeed },
+  'syn:shooter+storm:3': { keys: ['every', 'max_per_s'], rule: 'ac95870d', make: dynamoBarrel },
+  'syn:storm+snare:1': { keys: ['charged'], rule: 'bf33397c', make: rimeCharge },
+  'syn:storm+snare:2': { keys: ['freeze_time'], rule: '63962993', make: coldSnap },
+  'syn:storm+snare:3': { keys: ['max_hits'], rule: 'e271a63e', make: superconductor },
+  'syn:snare+plague:1': { keys: ['slow_share'], rule: '3a91c279', make: slush },
+  'syn:snare+plague:2': { keys: ['seconds', 'max_per_s'], rule: '5a08c13e', make: shockDose },
+  'syn:snare+plague:3': { keys: ['every', 'freeze_time'], rule: 'c13707d5', make: blackIce },
+  'syn:plague+bombard:1': { keys: ['poison_share', 'duration'], rule: '91b41046', make: dirtyShells },
+  'syn:plague+bombard:2': { keys: ['seconds', 'burn_share', 'burn_time', 'pool_gap'], rule: '32b1c9ae', make: flashpoint },
+  'syn:plague+bombard:3': { keys: ['radius', 'max_hp_share', 'poison_time', 'max_bursts'], rule: '79f86df4', make: toxicCascade },
+  'syn:bombard+marksman:1': { keys: ['damage_bonus', 'duration'], rule: '05740823', make: rangingShot },
+  'syn:bombard+marksman:2': { keys: ['range_from_lance'], rule: 'e790d822', make: fireMission },
+  'syn:bombard+marksman:3': { keys: ['every', 'shells', 'damage', 'delay'], rule: '500a6f3b', make: lineBarrage },
 };
 
 /** A short mark of a rule's wording with its digits taken out, so tuning a number does not change it and a

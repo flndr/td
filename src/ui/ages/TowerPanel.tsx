@@ -196,6 +196,11 @@ export function TowerPanel(p: TowerPanelProps) {
           ))}
         </div>
 
+        <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
+      </div>
+      {more && <span class="ag-pn-more" aria-hidden="true">More below ↓</span>}
+      {/* Targeting, buy amount and the three upgrades never scroll away (375 x 667 shows them all). */}
+      <div class="ag-pn-foot">
         {adv.state === 'progress' && (
           <div class="ag-age-row" aria-label={`${ageName(t.age)} upgrades ${adv.bought} of ${adv.per}`}>
             <span class="ag-lbl">{ageName(t.age).toUpperCase()} UPGRADES</span>
@@ -235,11 +240,6 @@ export function TowerPanel(p: TowerPanelProps) {
           </div>
         )}
 
-        <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
-      </div>
-      {more && <span class="ag-pn-more" aria-hidden="true">More below ↓</span>}
-      {/* Targeting, buy amount and the three upgrades never scroll away (375 x 667 shows them all). */}
-      <div class="ag-pn-foot">
           <div class="ag-ctl-row">
             {t.modes.length > 0 || t.modeLocked ? (
               <div class={'ag-seg' + (t.modeLocked ? ' locked' : '') + (t.modes.length > 3 ? ' m4' : '')} role="group" aria-label="Targeting">

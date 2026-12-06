@@ -839,3 +839,12 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .ag-ref-body > *, .ag-detail-body > *, .ag-pn-body > *, .ag-cards > * { flex-shrink: 0; }
 /* Change sheet: what the card numbers are based on (pickOffer cannot undo the last pick yet). */
 .ag-sh-note.ag-sh-basis { color: var(--muted, #9AA6B8); font-style: italic; }
+
+/* Panel: the body scrolls (stats, details, paths, sell); the age row / Advance, controls and upgrades stay. */
+.ag-pn-foot { flex: none; display: flex; flex-direction: column; gap: 6px; padding-top: 6px; }
+.ag-panel { position: relative; }
+.ag-pn-more { position: relative; z-index: 1; align-self: center; margin-top: -22px; height: 20px; padding: 1px 10px; border-radius: 10px;
+  font-size: 11px; line-height: 18px; font-weight: 700; letter-spacing: 0.04em; color: var(--ag-text); background: var(--ag-card, #161e2c);
+  border: 1px solid var(--ag-hair2, rgba(255,255,255,.18)); box-shadow: 0 -10px 14px var(--ag-sheet, #0e1420); pointer-events: none; }
+/* Tap sizes: segmented buttons and the HUD pills at least 44 px tall. */
+.ag-seg { height: 47px; }

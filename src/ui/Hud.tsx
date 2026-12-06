@@ -135,7 +135,7 @@ export function WaveRow() {
       </div>
       <div class="short-only short-world"><World /></div>
       <Preview />
-      <div class="short-only short-badges"><Badges /></div>
+      <div class="short-only short-badges"><TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} /><Badges /></div>
       {go ? (
         <button class={'btn send' + (canCall.value ? '' : ' poor')} aria-label="Send the next wave now for bonus gold" onClick={() => act().sendWave()}>
           <span class="send-top"><SendIcon size={12} />{countText}</span>

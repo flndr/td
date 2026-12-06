@@ -602,7 +602,7 @@ export const marksman = defineFamily('marksman', {
       // Needle Point: every hit ignores armour (the first enemy's forced crit is set by the fire function)
       preHit: (_t, _e, h) => { h.flags |= F_PIERCE; },
     }),
-    tier(KILLSHOT, { step: killShotStep }),
+    tier(KILLSHOT, { step: killShotStep, picked: (t) => { t.ab[AB_KS_T] = 0; t.ab[AB_KS_ON] = 0; } }),
   ],
   // C. Painter: Support sniper: paints enemies for every tower, from anywhere on the map.
   C: [
@@ -624,7 +624,7 @@ export const marksman = defineFamily('marksman', {
       // frozen enemies take x2 from this shot (the poison/burn burst is in hitOne)
       preHit: (_t, e, h, ctx) => { if (isFrozen(e, ctx.time)) h.dmg *= CA_FROZEN; },
     }),
-    tier(SWEEP, { step: sweepStep }),
+    tier(SWEEP, { step: sweepStep, picked: (t) => { t.ab[AB_SW_LEFT] = 0; } }),
   ],
 }, {
   fire: fireMarksman,

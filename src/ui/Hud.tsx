@@ -5,8 +5,11 @@ import { CanvasIcon } from './CanvasIcon';
 import { enemyName, fmt } from './data';
 import { GoldIcon, HeartIcon, PauseIcon, PlayIcon, SendIcon, SkullIcon } from './icons';
 import {
-  act, bonus, canCall, countdown, gold, paused, goldBump, level, lifeHit, lives, preview, speed, started, wave, xpFrac,
+  act, bonus, canCall, countdown, epicWaiting, gold, paused, goldBump, level, lifeHit, lives, perksWaiting, picksWaiting,
+  preview, speed, started, techLevel, wave, wavesToAdvance, worldAge, xpFrac,
 } from './store';
+import { PerkBadge, PicksBadge, TechChip, WorldAge } from './ages';
+import { AGES, WORLD_AGE_WAVES } from '../data/ages';
 
 const goldText = computed(() => fmt(gold.value));
 const livesText = computed(() => fmt(Math.max(0, lives.value)));
@@ -68,6 +71,40 @@ export function Hud() {
   );
 }
 
+// World age with the waves until it advances, tech level, and the badges for waiting picks and perks.
+function World() {
+  const a = worldAge.value;
+  // The component counts from the wave number; the game's wavesToAdvance is the source of truth, so the
+  // wave passed in is the one that makes the component's count agree with it.
+  const left = wavesToAdvance.value;
+  const w = isFinite(left) && a < 5 ? (a + 1) * WORLD_AGE_WAVES + 1 - Math.max(1, left) : Math.max(1, wave.value);
+  const bossNow = isFinite(left) && left === 0;
+  return (
+    <WorldAge wave={bossNow ? (a + 1) * WORLD_AGE_WAVES : w} per={WORLD_AGE_WAVES} age={a}
+      bossName={AGES[a]?.boss} onClick={() => act().openRef({ fromTower: false })} />
+  );
+}
+
+function Badges() {
+  return (
+    <>
+      <PerkBadge count={perksWaiting.value} epic={epicWaiting.value > 0} onClick={() => act().openPerks()} />
+      <PicksBadge count={picksWaiting.value} onClick={() => act().nextPickTower()} />
+    </>
+  );
+}
+
+/** Tall screens: its own row. Short screens hide it and show a compact copy in the wave row. */
+export function AgesRow() {
+  return (
+    <div class="ag-hudrow agesrow">
+      <World />
+      <TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} />
+      <Badges />
+    </div>
+  );
+}
+
 function Preview() {
   const p = preview.value;
   if (!p) return <div class="pv" />;
@@ -96,7 +133,9 @@ export function WaveRow() {
         <span class="lvl-n"><span class="lbl">LV</span>{levelText}</span>
         <span class="xpbar"><span class="xpfill" style={xpStyle} /></span>
       </div>
+      <div class="short-only short-world"><World /></div>
       <Preview />
+      <div class="short-only short-badges"><Badges /></div>
       {go ? (
         <button class={'btn send' + (canCall.value ? '' : ' poor')} aria-label="Send the next wave now for bonus gold" onClick={() => act().sendWave()}>
           <span class="send-top"><SendIcon size={12} />{countText}</span>

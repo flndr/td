@@ -97,6 +97,7 @@ export const AB_PAYOUTS = 18;
 export const AB_SUM_SHAKE = 19;  // gold paid by Shakedown
 export const AB_LAST_KIND = 20;  // PK_* bits: what the last payout became
 export const AB_SUM_WONDER = 21;
+export const AB_LAST_TUITION = 22; // ... of which went to Tuition (gold units; AB_LAST_XP is the XP it became)
 
 export const PK_GOLD = 1, PK_VOLLEY = 2, PK_BANKED = 4, PK_XP = 8, PK_WONDER = 16, PK_JACKPOT = 32, PK_DUST = 64;
 
@@ -126,7 +127,7 @@ export function payoutSplit(t: Tower): PayoutSplit {
 /** Everything the panel needs to say what this Treasury's payouts became (allocates: UI only). */
 export interface TreasuryView {
   split: PayoutSplit;
-  last: { amount: number; gold: number; hired: number; xp: number; wonder: number; jackpot: number; volleyDmg: number; kind: number };
+  last: { amount: number; gold: number; hired: number; tuition: number; xp: number; wonder: number; jackpot: number; volleyDmg: number; kind: number };
   total: { gold: number; hired: number; xp: number; volleyDmg: number; shakedown: number; wonder: number; payouts: number };
   banked: number;                       // hired gold waiting for enemies (fires as one volley when they appear)
   wonder: { progress: number; cost: number; built: number } | null;
@@ -137,7 +138,7 @@ export function treasuryView(t: Tower): TreasuryView {
   return {
     split: payoutSplit(t),
     last: {
-      amount: a[AB_LAST_AMT], gold: a[AB_LAST_GOLD], hired: a[AB_LAST_HIRE], xp: a[AB_LAST_XP], wonder: a[AB_LAST_WONDER],
+      amount: a[AB_LAST_AMT], gold: a[AB_LAST_GOLD], hired: a[AB_LAST_HIRE], tuition: a[AB_LAST_TUITION], xp: a[AB_LAST_XP], wonder: a[AB_LAST_WONDER],
       jackpot: a[AB_LAST_MUL] || 1, volleyDmg: a[AB_LAST_DMG], kind: a[AB_LAST_KIND],
     },
     total: {
@@ -262,7 +263,7 @@ function payout(t: SimTower, amount: number, ctx: AbilityCtx): number {
   if (owns(t, 1, 4)) paymasterCoins(t, ctx);
   if (gold > 0) kind |= PK_GOLD;
 
-  a[AB_LAST_AMT] = amount; a[AB_LAST_GOLD] = gold; a[AB_LAST_HIRE] = hire; a[AB_LAST_XP] = xp;
+  a[AB_LAST_AMT] = amount; a[AB_LAST_GOLD] = gold; a[AB_LAST_TUITION] = tuition ? share : 0; a[AB_LAST_HIRE] = hire; a[AB_LAST_XP] = xp;
   a[AB_LAST_WONDER] = wonder; a[AB_LAST_MUL] = mul; a[AB_LAST_KIND] = kind;
   a[AB_SUM_GOLD] += gold; a[AB_SUM_HIRE] += hire; a[AB_SUM_XP] += xp; a[AB_SUM_WONDER] += wonder; a[AB_PAYOUTS]++;
   return gold;

@@ -1,141 +1,86 @@
-// Bottom dock: the build tray, or the panel of the selected tower.
+// Bottom dock: the build tray (always there, so the board never resizes) with the tower panel sliding
+// up over the board when a tower is selected, and the result toast above them.
 import { CanvasIcon } from './CanvasIcon';
-import { fmt, hasTargeting, tdef, tierName, towerOrder } from './data';
-import { CloseIcon, GoldIcon } from './icons';
-import { act, afford, armed, buyMul, costs, selected, type BuyMul, type SelView } from './store';
-import type { ComponentChild } from 'preact';
-import type { TargetMode, TowerId, Track } from '../types';
-
-function TrayButton({ type }: { type: TowerId }) {
-  const d = tdef(type);
-  const on = armed.value === type;
-  const ok = afford.value[type];
-  const price = costs.value[type];
-  return (
-    <button
-      class={'tray-btn' + (on ? ' armed' : '') + (ok ? '' : ' poor')}
-      style={`--tc:${d.color}`}
-      aria-label={`${d.name}, ${d.role}, costs ${fmt(price)} gold${on ? ', armed' : ''}`}
-      aria-pressed={on}
-      data-tower={type}
-      onPointerDown={(e) => act().trayDown(type, e as unknown as PointerEvent)}
-      onClick={(e) => { if (e.detail === 0) act().trayKey(type); }}
-    >
-      <CanvasIcon kind="tower" type={type} size={30} />
-      <span class="tray-txt">
-        <span class="tray-name">{d.name}</span>
-        <span class="tray-price"><GoldIcon size={9} color="currentColor" />{fmt(price)}</span>
-      </span>
-    </button>
-  );
-}
+import { towerOrder } from './data';
+import { familyOf } from './abilityData';
+import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
+import {
+  act, afford, armed, buyMul, costs, fresh, lockedFocus, selected, sheet, toast, unlocked,
+} from './store';
+import type { TowerId } from '../types';
 
 function Tray() {
   const a = armed.value;
-  const d = a ? tdef(a) : null;
+  const lf = lockedFocus.value;
+  const tiles: TrayTileProps[] = towerOrder.map((t: TowerId) => {
+    const state: TileState = !unlocked.value[t] ? 'locked' : a === t ? 'armed' : fresh.value[t] ? 'new' : afford.value[t] ? 'available' : 'poor';
+    return {
+      family: familyOf(t), state, price: costs.value[t],
+      icon: <CanvasIcon kind="tower" type={t} size={30} />,
+      onPointerDown: (e: PointerEvent) => act().trayDown(t, e),
+      onClick: () => { /* keyboard activation only: taps go through pointerdown */ },
+    };
+  });
+  const focus = a ? { family: familyOf(a), locked: false } : lf ? { family: familyOf(lf), locked: true } : null;
   return (
-    <div class="tray">
-      <div class="tray-info">
-        {d ? (
-          <>
-            <span class="ti-txt" style={{ color: d.color }}>
-              <b>{d.name.toUpperCase()}</b> <span class="ti-role">{d.role}</span> <span class="ti-blurb">{d.blurb}</span>
-            </span>
-            <button class="btn chip cancel" aria-label="Cancel placing" onClick={() => act().disarm()}>
-              <CloseIcon size={10} />CANCEL
-            </button>
-          </>
-        ) : (
-          <span class="ti-hint">Tap a tower, then tap the board. Or drag it straight on.</span>
-        )}
-      </div>
-      <div class="tray-grid">
-        {towerOrder.map((t) => <TrayButton key={t} type={t} />)}
-      </div>
+    <div class="tray2" onClickCapture={(e) => {
+      // Keyboard (Enter / Space) gives a click with detail 0; map it to the tile's family.
+      if ((e as MouseEvent).detail !== 0) return;
+      const i = [...(e.currentTarget as HTMLElement).querySelectorAll('.ag-tile-b')].indexOf((e.target as Element).closest('.ag-tile-b') as Element);
+      if (i >= 0) act().trayKey(towerOrder[i]);
+    }}>
+      <BuildTray tiles={tiles} focus={focus} onCancel={() => act().disarm()} />
     </div>
   );
 }
 
-const MODES: { id: TargetMode; label: string }[] = [
-  { id: 'first', label: 'First' }, { id: 'strong', label: 'Strong' }, { id: 'last', label: 'Last' },
-];
-const MULS: { id: BuyMul; label: string }[] = [{ id: 1, label: 'x1' }, { id: 10, label: 'x10' }, { id: 0, label: 'Max' }];
-
-function Upgrade({ s, track }: { s: SelView; track: Track }) {
-  const d = tdef(s.type);
-  const tr = d.tracks[track];
-  const q = s.quotes[track];
-  const lvl = s.lv[track];
-  const capTxt = tr.max < 999 ? `${lvl}/${tr.max}` : `${lvl}`;
-  const mul = buyMul.value;
-  let price: ComponentChild;
-  if (q.maxed) price = <span class="up-max">MAX</span>;
-  else {
-    price = (
-      <span class="up-price">
-        <span class="up-cost"><GoldIcon size={9} color="currentColor" />{fmt(q.cost)}</span>
-        {mul !== 1 && q.levels > 0 && <span class="up-n">+{q.levels}</span>}
-      </span>
-    );
-  }
+function Panel() {
+  const s = selected.value;
+  if (!s) return null;
+  const v = s.view;
+  const tower = { ...v, portrait: <CanvasIcon kind="tower" type={s.type} size={44} tier={v.age} /> };
   return (
-    <button
-      class={'up' + (q.maxed ? ' maxed' : q.afford ? '' : ' poor')}
-      aria-label={`Upgrade ${tr.name}, level ${lvl}. ${tr.tip}. ${q.maxed ? 'Maxed' : `Costs ${fmt(q.cost)} gold`}`}
-      disabled={q.maxed}
-      onClick={() => act().upgrade(track)}
-    >
-      <span class="up-head"><span class="up-name">{tr.name}</span><span class="up-lv">{capTxt}</span></span>
-      <span class="up-tip">{tr.tip}</span>
-      {price}
-    </button>
+    <div class="panel-wrap" key={s.id}>
+      <TowerPanel
+        tower={tower}
+        buyMul={buyMul.value}
+        onBuyMul={(m) => act().setMul(m)}
+        onUpgrade={(k) => act().upgrade(k)}
+        onAdvance={() => act().advance()}
+        onAdvanceChoose={() => act().advanceChoose()}
+        onOpenPick={() => act().openPick()}
+        onMode={(m) => act().setMode(m)}
+        onSell={() => act().sell()}
+        onClose={() => act().closePanel()}
+        onTierInfo={(id) => act().openRef({ family: s.type, tierId: id })}
+        onChangeLast={() => act().changePick()}
+      />
+    </div>
   );
 }
 
-function Panel({ s }: { s: SelView }) {
-  const d = tdef(s.type);
-  const stat = s.extra || `${fmt(s.dps)} DPS · ${fmt(s.kills)} kills`;
-  const mul = buyMul.value;
+function Toast() {
+  const t = toast.value;
+  if (!t || sheet.value) return null;
   return (
-    <div class="panel" style={`--tc:${d.color}`}>
-      <div class="pn-row1">
-        <span class="pn-ico"><CanvasIcon kind="tower" type={s.type} size={34} tier={s.tier} /></span>
-        <span class="pn-id">
-          <span class="pn-name">{d.name.toUpperCase()} <span class="pn-mk">MK {tierName(s.tier)}</span></span>
-          <span class="pn-stat">{stat}</span>
-        </span>
-        <button class="btn sell" aria-label={`Sell for ${fmt(s.sell)} gold`} onClick={() => act().sell()}>
-          <span class="sell-l">SELL</span>
-          <span class="sell-v"><GoldIcon size={9} color="currentColor" />{fmt(s.sell)}</span>
-        </button>
-        <button class="btn sq close" aria-label="Close tower panel" onClick={() => act().closePanel()}><CloseIcon /></button>
-      </div>
-      <div class="pn-row2">
-        {hasTargeting(s.type) ? (
-          <div class="seg" role="group" aria-label="Targeting">
-            {MODES.map((m) => (
-              <button key={m.id} class={'seg-b' + (s.mode === m.id ? ' on' : '')} aria-pressed={s.mode === m.id}
-                onClick={() => act().setMode(m.id)}>{m.label}</button>
-            ))}
-          </div>
-        ) : <div class="seg-spacer">{s.type === 'snare' ? 'Hits everything in range' : s.type === 'rally' ? 'Boosts towers in range' : 'Pays out on a timer'}</div>}
-        <div class="seg mul" role="group" aria-label="Buy amount">
-          {MULS.map((m) => (
-            <button key={m.id} class={'seg-b' + (mul === m.id ? ' on' : '')} aria-pressed={mul === m.id}
-              onClick={() => act().setMul(m.id)}>{m.label}</button>
-          ))}
-        </div>
-      </div>
-      <div class="pn-ups">
-        <Upgrade s={s} track={0} />
-        <Upgrade s={s} track={1} />
-        <Upgrade s={s} track={2} />
-      </div>
+    <div class="toast-wrap" key={t.key}>
+      <ResultToast family={familyOf(t.type)} age={t.age} tierId={t.tierId} canChange={t.canChange}
+        onChange={() => act().changePick(t.towerId)}
+        onChoose={t.tierId ? undefined : () => act().openPick(t.towerId)}
+        onDismiss={() => act().dismissToast()} />
+      {t.planned && t.tierId && <span class="toast-plan">From your plan</span>}
     </div>
   );
 }
 
 export function Dock() {
-  const s = selected.value;
-  return <footer class="dock">{s ? <Panel s={s} /> : <Tray />}</footer>;
+  return (
+    <footer class="dock">
+      <Tray />
+      <div class="dock-over">
+        <Toast />
+        <Panel />
+      </div>
+    </footer>
+  );
 }

@@ -241,7 +241,7 @@ describe('B. Executioner', () => {
     expect(lost(m)).toBeGreaterThan(0);
   });
   test('Kill Shot still hits at the live cap, but does not shove', () => {
-    const { h, t } = setup([0, 5, 0]);
+    const { h } = setup([0, 5, 0]);
     const boss = h.enemy('boss', { x: 4.5, y: 5.5, hp: 1e6, armor: 0 });
     h.ctx.full = true;
     h.step(3.1);
@@ -391,19 +391,12 @@ describe('builds', () => {
     const dx = 3 * Math.tan((20 * Math.PI) / 180);
     const side = h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
     h.fire(t);
-    // Long Watch shortens the beam to 1.5 tiles past the target, so the prong ends before row 8.5
-    expect(lost(side)).toBe(0);
+    // Long Watch + Horizon: aimed from anywhere, and the beam and its prongs still run to the edge
+    expect(lost(side)).toBeCloseTo(t.s.dmg * 0.6);
+    expect(side.exposed).toBeCloseTo(0.15);
     expect(target.exposed).toBeCloseTo(0.15);
     expect(h.fx.count('beam')).toBe(3);
-    expect(scarCount(h.ctx, t)).toBeGreaterThanOrEqual(1);
-    // with Horizon instead of the third Painter tier the prongs reach row 8.5 again
-    const g = setup([2, 0, 2], { mode: 'last' });
-    g.h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-    g.h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
-    const side2 = g.h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
-    g.h.fire(g.t);
-    expect(lost(side2)).toBeCloseTo(g.t.s.dmg * 0.6);
-    expect(side2.exposed).toBeCloseTo(0.15);
+    expect(scarCount(h.ctx, t)).toBeGreaterThanOrEqual(2);
   });
   test('mixed Executioner 2 + Lance 3: Heartseeker aims the split, heavy prongs follow', () => {
     const { h, t } = setup([3, 2, 0]);

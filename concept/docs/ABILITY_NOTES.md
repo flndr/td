@@ -125,3 +125,42 @@ Shell fields set by the module: `size` (Big One 2, Skyfall 1.4, bomblets 0.5, mi
 - Counters count shots, not shells (matters only with Twin Salvo).
 - Incendiary's poison burst happens only when a fired shell lands, not on bomblets or carpet blasts.
 - Direct Hit: the aimed enemy takes 3x the shell's damage in total, without crowd falloff and through armour, on the first impact only.
+
+---
+
+# Added later: Snare (done, 15 tiers)
+
+## Snare: for the simulation core
+1. Shatter x2: in `hurt()`, multiply by 2 for an enemy that is frozen (`time < e.frozenUntil`) and has `EF_IN_SHATTER` set (plan item 4). The module keeps the flag current at 4 Hz.
+2. Shared Chill: in `hurt()`, after damage lands, call `sharedChillHit(carrier: SimTower, e: SimEnemy, ctx: AbilityCtx): void` (exported from `src/abilities/snare.ts`) when `src.chillSrc` is set; skip poison and burn ticks. Without this call the tier does nothing in play.
+3. Clear `TM_COOLED | TM_CHILLED` on every tower in the received-field reset of `recompute()`; the Snare's aura sets these bits and cannot clear them after the Snare is sold.
+4. Long Throw: `computeTiles` must follow range x2, and `modes(t)` must offer the four targeting modes once Long Throw is owned.
+5. Riptide: zones of kind `wave` are updated (`x, y, d`) every step by the family and removed through `removeZone`; leave them alone otherwise.
+6. `shove()` could take an `offMul` parameter: Gather halves `e.off` directly today (it is not a status field) and restores it when the shove did not move the enemy.
+7. `statuses.ts`: a `thaw()` at exactly game time 0 sets `frozenUntil = 0`, which the gate reads as "never frozen". Only reachable at time 0; fix if cheap.
+8. The Deep Freeze perk now goes through the `freeze()` gate inside the Snare's family `fire` (ruling 8); do not also apply it in the core for towers that own a tier, and keep the core path identical for towers that own none.
+9. `RT_SPEED` (Riptide wave speed, 6 tiles a second) is in the rule text but not in the tier's numbers; add it to `abilities.json` and regenerate when convenient.
+
+## Snare: for the renderer
+| Tier id | Call | What should be seen |
+|---|---|---|
+| `snare.frost.1` | at the field centre, r = field | hard white freeze ring (Flash Freeze) |
+| `snare.frost.3` | at a death spot, r = 0.9 | shard burst (Shatter) |
+| `snare.frost.4` | at the field centre | white-hot heat ring (Thermal Shock) |
+| `snare.frost.5` | at the centre, r = 2.5 x range | huge freeze ring (Standstill) |
+| `snare.brittle.4` | from the tower to each big enemy, up to 3 per pulse | chain (Anchor) |
+| `snare.tide.1` | at the field | ring contracting inward (Undertow) |
+| `snare.tide.2` | from the tower to the thrown field centre, r = field | thrown glob or net (Long Throw) |
+| `snare.tide.3` | at the field, instead of tide.1 when owned | spiral ring (Gather) |
+| `snare.tide.4` | at a death spot, r = 1 | frost burst (Spreading Chill) |
+| `snare.tide.5` | from wave start to wave end, r = length | wave launch (Riptide) |
+Every pulse still calls `fx.ring` at the actual field centre (which is away from the tower with Long Throw). Riptide adds a zone of kind `wave` that follows the wave front. Towers receiving Cool Heads or Shared Chill carry `TM_COOLED` / `TM_CHILLED`. `t.meter` shows the Flash Freeze, Standstill and Riptide timers; `t.pips` shows Thermal Shock's count.
+
+## Snare: balance and design notes
+- Gather with Long Throw on "First" targeting does almost nothing (the field lands on the front enemy). Default a Long Throw Snare to Thickest, or show a hint. (For the UI and the core's `modes(t)`.)
+- Shatter bursts (10% of max health) can cascade through dense frozen packs; bounded by the hit cap and the death-queue cap, possibly strong.
+- Anchor (x3, no crowd falloff on bosses and big enemies) with Brittle's Exposed on everything slowed is strong support for its cost.
+- Riptide costs O(alive enemies) per step while a wave is out (half a second), at most six waves.
+
+## Snare: guarantees shown by its tests
+With the strongest builds stacked on one spot for 90 to 120 simulated seconds: no freeze longer than 1.5 s, at least 1.5 s of immunity after every thaw, no enemy frozen more than half the time (worst seen 40%), bosses never frozen, no slow above 85%, no push towards the exit, no single push over one tile, lifetime push budgets respected (bosses 0.6 tile), and no crowd control at all while the live-enemy cap is reached.

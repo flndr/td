@@ -65,7 +65,7 @@ export class SpriteRenderer implements RendererApi {
   private sweepTo: AgeIx = 0;
   private sweepT0 = -1;      // ms when the sweep line started moving
   private sweepAsk = -1;     // ms when the change was seen (waiting for the new board)
-  private sweepY = -1;       // board y of the line (tiles), -1 = no sweep
+  private sweepY = -1;       // board y of the line (tiles), meaningful while sweepT0 >= 0
   private lastTick = 0;
 
   // per-frame buffers (no allocation in draw)
@@ -206,7 +206,7 @@ export class SpriteRenderer implements RendererApi {
       const keepB = this.art.keepBoard, keepU = this.art.keepUnits;
       keepB.fill(0); keepU.fill(0);
       keepB[this.shownAge] = 1; keepU[this.shownAge] = 1;
-      if (this.sweepY >= 0 || this.sweepAsk >= 0) { keepB[this.sweepFrom] = 1; keepB[this.sweepTo] = 1; keepU[this.sweepTo] = 1; }
+      if (this.sweepT0 >= 0 || this.sweepAsk >= 0) { keepB[this.sweepFrom] = 1; keepB[this.sweepTo] = 1; keepU[this.sweepTo] = 1; }
       // shortly before the world advances (the age-boss wave), fetch the next board and units
       const wa = this.shownAge;
       if (wa < 5 && st.wave % WAVES_PER_AGE >= WAVES_PER_AGE - 2 || (wa < 5 && st.wave % WAVES_PER_AGE === 0 && st.wave > 0)) {
@@ -239,12 +239,12 @@ export class SpriteRenderer implements RendererApi {
     const ens = st.enemies;
     const ne = Math.min(ens.length, MAX_ITEMS - 64);
     this.sheetFor.fill(-2); this.bossFor.fill(-2);
-    const sweepY = this.sweepY;
+    const sweeping = this.sweepT0 >= 0, sweepY = this.sweepY;
     for (let i = 0; i < ne; i++) {
       const e = ens[i];
       if (!e.alive) { this.uSheet[i] = -2; continue; }
       let age = enemyAge(e, this.shownAge);
-      if (sweepY >= 0) { const sa = e.y < sweepY ? this.sweepTo : this.sweepFrom; if (sa > age) age = sa; }
+      if (sweeping) { const sa = e.y < sweepY ? this.sweepTo : this.sweepFrom; if (sa > age) age = sa; }
       else if (this.shownAge > age) age = this.shownAge;
       const u = enemyUnit(e);
       const boss = u === 'boss';
@@ -290,7 +290,7 @@ export class SpriteRenderer implements RendererApi {
     this.drawTexts();
 
     // ---- sweep band, flashes ----
-    if (this.sweepY >= 0) {
+    if (this.sweepT0 >= 0) {
       const y = (this.sweepY + 0.5) * S;
       ctx.drawImage(bk.sweep.c, 0, y - bk.sweep.ay, this.W, bk.sweep.h);
     }
@@ -318,7 +318,7 @@ export class SpriteRenderer implements RendererApi {
     const fx = this.fx;
     let want = worldAgeOf(st);
     if (fx.ageEvent >= 0) { want = Math.max(want, fx.ageEvent) as AgeIx; fx.ageEvent = -1; }
-    if (this.sweepY < 0 && this.sweepAsk < 0) {
+    if (this.sweepT0 < 0 && this.sweepAsk < 0) {
       if (want < this.shownAge) { this.shownAge = want; return; } // a new run
       if (want > this.shownAge) {
         this.sweepFrom = this.shownAge; this.sweepTo = want;
@@ -362,7 +362,7 @@ export class SpriteRenderer implements RendererApi {
 
   private drawBoard(_st: RenderState, nowMs: number): void {
     const ctx = this.ctx;
-    if (this.sweepY < 0) {
+    if (this.sweepT0 < 0) {
       const b = this.boardFor(this.shownAge, nowMs);
       ctx.drawImage(b, 0, 0, b.width, b.height, 0, 0, this.W, this.H);
       return;
@@ -977,33 +977,41 @@ export class SpriteRenderer implements RendererApi {
     }
     ctx.globalAlpha = 1;
 
-    // lightning: dark edge, coloured body, white core; jagged midpoints re-rolled 30 times a second
+    // lightning: dark edge, coloured body, white core; jagged midpoints re-rolled 30 times a second.
+    // Batched: one path per (style, fade step), three strokes each, however many polylines arrive.
     const tick = (fx.time * 30) | 0;
-    for (let i = 0; i < MAX_BOLTS; i++) {
-      if (!fx.lAlive[i]) continue;
-      const n = fx.lN[i];
-      const o = i * BOLT_PTS * 2;
-      const f = fx.lLife[i] / fx.lMax[i];
-      let h = (fx.lSeed[i] * 2654435761 + tick * 40503) >>> 0;
-      ctx.beginPath();
-      let px = fx.lPts[o] * S, py = (fx.lPts[o + 1] + 0.5 - fx.lZ0[i]) * S;
-      ctx.moveTo(px, py);
-      for (let q = 1; q < n; q++) {
-        const x = fx.lPts[o + q * 2] * S, y = (fx.lPts[o + q * 2 + 1] + 0.5 - 0.15) * S;
-        const dx = x - px, dy = y - py;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len, ny = dx / len;
-        for (let s = 1; s <= 3; s++) {
-          h = (h * 1664525 + 1013904223) >>> 0;
-          const j = ((h / 4294967296) - 0.5) * Math.min(len * 0.35, 0.3 * S);
-          ctx.lineTo(px + dx * s / 4 + nx * j, py + dy * s / 4 + ny * j);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (let group = 0; group < 6; group++) {
+      const style = group >> 1, fresh = (group & 1) === 0;
+      let any = false;
+      for (let i = 0; i < MAX_BOLTS; i++) {
+        if (!fx.lAlive[i] || fx.lStyle[i] !== style) continue;
+        const f = fx.lLife[i] / fx.lMax[i];
+        if ((f > 0.5) !== fresh) continue;
+        if (!any) { ctx.beginPath(); any = true; }
+        const n = fx.lN[i];
+        const o = i * BOLT_PTS * 2;
+        let h = (fx.lSeed[i] * 2654435761 + tick * 40503) >>> 0;
+        let px = fx.lPts[o] * S, py = (fx.lPts[o + 1] + 0.5 - fx.lZ0[i]) * S;
+        ctx.moveTo(px, py);
+        for (let q = 1; q < n; q++) {
+          const x = fx.lPts[o + q * 2] * S, y = (fx.lPts[o + q * 2 + 1] + 0.5 - 0.15) * S;
+          const dx = x - px, dy = y - py;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          const segs = len > 2 * S ? 6 : 3;
+          for (let s2 = 1; s2 <= segs; s2++) {
+            h = (h * 1664525 + 1013904223) >>> 0;
+            const j = ((h / 4294967296) - 0.5) * Math.min(len * 0.35, 0.3 * S);
+            ctx.lineTo(px + dx * s2 / (segs + 1) + nx * j, py + dy * s2 / (segs + 1) + ny * j);
+          }
+          ctx.lineTo(x, y);
+          px = x; py = y;
         }
-        ctx.lineTo(x, y);
-        px = x; py = y;
       }
-      const [edge, body] = BOLT_COLS[fx.lStyle[i]];
-      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.globalAlpha = Math.min(1, f * 1.5);
+      if (!any) continue;
+      const [edge, body] = BOLT_COLS[style];
+      ctx.globalAlpha = fresh ? 1 : 0.55;
       ctx.lineWidth = 6 * u1; ctx.strokeStyle = edge; ctx.stroke();
       ctx.lineWidth = 3.4 * u1; ctx.strokeStyle = body; ctx.stroke();
       ctx.lineWidth = 1.4 * u1; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();

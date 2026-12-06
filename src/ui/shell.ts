@@ -941,12 +941,17 @@ export function startApp(impl: Impl): void {
       select(list[(cur + 1) % list.length]);
     },
     dismissToast() { S.toast.value = null; },
-    closeBanner() {
+    closeBanner(next) {
       const b = S.banner.value;
       if (!b || guarded()) return;
       uiTap();
       S.banner.value = null;
-      if (b.kind === 'tech') epicAuto = true; // sheet order (b): the epic perk of the new tech level comes next
+      if (b.kind === 'tech') {
+        epicAuto = true; // sheet order (b): the epic perk of the new tech level comes next
+        const t = towerById(b.towerId);
+        if (t && next === 'change' && game.canChangePick(t) && t.lastPick >= 0) openPickSheet(t, 'change', null);
+        else if (t && next === 'pick' && t.pendingPicks > 0) openPickSheet(t, 'banked', usablePlan(t, sum3(t.paths)));
+      }
       sync();
     },
     openRef(o = {}) {
@@ -988,10 +993,10 @@ export function startApp(impl: Impl): void {
     const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps: game.dps(t), wave: game.wave };
     return fillCardNumbers(cardLine(tierId as TierId, vars).replace(/→/g, '->').replace(/ · /g, ';'), {});
   };
-  S.refNumbers.fn = numbersFor;
-  S.refTower.fn = (id: number) => {
+  S.refHelpers.numbers = numbersFor;
+  S.refHelpers.tower = (id: number) => {
     const t = towerById(id);
-    return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]], age: t.age } : null;
+    return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], age: t.age } : null;
   };
 
   // ---------- global input hygiene ----------
@@ -1037,8 +1042,8 @@ export function startApp(impl: Impl): void {
       if (S.paused.value) resume(); else pause();
     } else if (e.key === 'Escape') {
       if (S.ref.value) { S.ref.value = null; sync(); }
-      else if (S.sheet.value) S.controllerClose();
-      else if (S.banner.value) act().closeBanner();
+      else if (S.sheet.value) S.act().closeSheet();
+      else if (S.banner.value) S.act().closeBanner();
       else if (S.armed.value) arm(null);
       else if (view.selected) select(null);
       else if (S.paused.value) resume();
@@ -1050,8 +1055,6 @@ export function startApp(impl: Impl): void {
       else audio.play('error');
     }
   });
-  const act = S.act;
-  S.setControllerClose(() => act().closeSheet());
 
   // ---------- loop ----------
   let acc = 0;

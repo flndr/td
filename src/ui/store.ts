@@ -162,7 +162,8 @@ export interface Controller {
   /** HUD picks badge: select the next tower with a banked pick. */
   nextPickTower(): void;
   dismissToast(): void;
-  closeBanner(): void;
+  /** Close the banner; `next` opens the change sheet or the banked pick of the banner's tower first. */
+  closeBanner(next?: 'change' | 'pick'): void;
   openRef(o?: { family?: TowerId; tierId?: string | null; statuses?: boolean; fromTower?: boolean }): void;
   closeRef(): void;
   setPlan(family: TowerId, plan: PlanSlot[]): void;
@@ -171,6 +172,12 @@ export interface Controller {
   enemyIcon(type: EnemyId, size: number): HTMLCanvasElement | null;
   ui(): void;
 }
+
+/** Set by the shell: card numbers at a tower's real values and its split, for the reference page. */
+export const refHelpers: {
+  numbers: ((towerId: number, tierId: string) => import('./ages/types').CardNumberSeg[]) | null;
+  tower: ((towerId: number) => { family: TowerId; split: [number, number, number]; age: AgeIx } | null) | null;
+} = { numbers: null, tower: null };
 
 let ctl: Controller | null = null;
 export function setController(c: Controller): void { ctl = c; }

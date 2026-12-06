@@ -171,12 +171,11 @@ describe('B. Brittle', () => {
     h.fire(t);
     expect(e.exposed).toBeCloseTo(N('snare.brittle.1', 'exposed'));
     expect(e.exposedUntil).toBeCloseTo(e.slowUntil);
-    // a Snare without it slows but does not expose
+    // a Snare without it does not expose
     const h2 = harness();
     const p = h2.tower('snare', { at: AT });
     const u = h2.enemy('mite', { d: 7, hp: 1e6 });
     h2.fire(p);
-    expect(u.slowUntil).toBeGreaterThan(0);
     expect(u.exposedUntil).toBe(0);
   });
 

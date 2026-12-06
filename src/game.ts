@@ -1,21 +1,40 @@
 // The simulation. Pure logic: no DOM, no canvas, no timers, no Math.random.
 // Everything visible or audible goes out through opts.fx and opts.sfx.
+//
+// Ages and abilities (concept/docs/BUILD.md, BUILD_PLAN.md): every tower has its own age (five upgrades per
+// age, then an age step that doubles its power and grants an ability pick); the world advances every
+// WORLD_AGE_WAVES waves after its age boss; ability tiers plug in through the hook tables built by
+// src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 import {
-  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, FREEZE_TIME, FREEZE_IMMUNE, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY, SELL_REFUND, START_GOLD, START_LIVES,
-  TIER_AT, TIER_BONUS, TIER_NAMES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
+  COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
+  SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
   AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
-  PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, TargetMode, Tower, TowerId, TowerStats, Track,
-  UpgradeQuote, WaveDef,
+  PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
+  UpgradeQuote, WaveDef, Zone,
 } from './types';
-import { AB_SLOTS, EMPTY_HOOKS, type SimEnemy, type SimShell, type SimTower, type SimWaveRun, type SimZone, type TowerHooks } from './abilities/api';
-import { resetStatuses } from './abilities/statuses';
+import type { SoundName } from './audio';
+import {
+  AB_SLOTS, EMPTY_HOOKS, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
+  type SimWaveRun, type SimZone, type TowerHooks,
+} from './abilities/api';
+import * as St from './abilities/statuses';
 import { cardLine } from './abilities/cards';
-import { formId } from './data/ages';
-import { tierAt } from './data/abilities';
+import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
+import {
+  ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
+  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
+} from './data/ages';
+import { TIERS, tierAt, type TierId } from './data/abilities';
+import { TM_ASCENDED, TM_CHAMPION, TM_CHILLED, TM_COOLED, TM_LOOKOUT, TM_PAID, TM_PATRON, TM_PICK, TM_SHOWPIECE } from './data/marks';
+import {
+  abilitySound, advanceSound, bossSpawnSound, deathSound, fireSound, impactSound, payoutSound, techLevelSound,
+  worldAgeSound,
+} from './audio-map';
 
 // ---------- internal entity shapes: defined in src/abilities/api.ts so ability modules share them ----------
 type TowerX = SimTower;
@@ -39,15 +58,28 @@ const SHIELD_DELAY = 3;
 const SHIELD_REGEN = 0.25;   // fraction of max shield per second once regenerating
 const ARMOR_FLOOR = 0.3;     // a hit always does at least 30% of its damage
 const POISON_LINGER = 2;
-const QUEUE_CAP = 120;       // death effects (explosions, splits, contagion) processed per step
+const QUEUE_CAP = 120;       // death effects (explosions, splits, contagion, family onDeath) processed per step
 const MAX_MULTI = 8;
 const BIG_R = 0.2;           // enemies at least this large count as "large" (gold texts, kill_big)
 const TINY_R = 0.1;          // no damage numbers on enemies smaller than this
+const HIT_CAP = 48;          // enemy hits per shot (FINAL.md limits)
+const MAX_SHELLS = 400;      // live shells (ctx.lob returns null past it)
+const FREE_SHOTS = 20;       // free shots per step over the board (Volley Call, Grand Volley)
+const STRIKES_PER_SEC = 6;   // Skystrike budget over the board
+const STRIKE_LOCK = 0.5;     // a struck tile is locked this long against other strikes
+const TRACER_GAP = 1 / 30;   // tracer coalescing: one tracer per target slot per 1/30 s
+const TRACER_SLOTS = 9;
+const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
+const BEAM_CROSSING = 1.5;   // lane-distance jump that starts a new lane crossing of a beam (falloff per crossing)
+const PICK_EPIC_RARITY = 2;
+// Tower marks written by other towers' aura hooks: cleared at the start of every recompute().
+const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLED | TM_PAID | TM_LOOKOUT;
+const BOG: TierId = 'plague.flood.4';
+const LONG_THROW: TierId = 'snare.tide.2';
+const STATIC_CHARGE: TierId = 'storm.static.2';
 
-// Hurt flags
-const F_CRIT = 1;    // may crit
-const F_PIERCE = 2;  // ignores armour (poison)
-const F_QUIET = 4;   // no damage number / spark
+const FAMILY_LIST: readonly FamilyModule[] = FAMILY_IDS.map((f) => FAMILY_MODULES[f]);
+const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.stepFamily);
 
 export class Game implements GameApi {
   // ---- RenderState ----
@@ -61,7 +93,6 @@ export class Game implements GameApi {
   maxLives: number;
   wave = 0;
   over = false;
-  // STUB(sim-core): world ages are not simulated yet; the world stays in the Stone Age.
   worldAge: AgeIx = 0;
   worldAgeAt = -1;
 
@@ -76,20 +107,14 @@ export class Game implements GameApi {
   mods: Mods;
   perks = new Map<string, number>();
   stats: RunStats;
-  /** Extra: false while too many waves are still spawning or the board is overfull. */
+  /** Extra: false while too many waves are still spawning, the board is overfull, or the world is about to advance. */
   canCall = false;
   /** Extra: total Treasury bounty (fraction of kill gold added). */
   bounty = 0;
-
-  // ---- ages and abilities: STUB(sim-core). Contract in types.ts, semantics in concept/docs/BUILD_PLAN.md.
-  // Until the simulation-core agent implements them, the game plays exactly as before: every family is
-  // unlocked, there is no five-per-age rule, no advancing, no picks.
-  wavesToAdvance = Infinity;
   techLevel: AgeIx = 0;
   pendingEpic = 0;
-  picksWaiting = 0;
-  private events: GameEvent[] = [];
 
+  private events: GameEvent[] = [];
   private fx: FxSink;
   private sfx: SfxSink;
   private meta: MetaLevels;
@@ -102,11 +127,31 @@ export class Game implements GameApi {
   private nextId = 1;
   private choices: PerkDef[] | null = null;
   private picks = 0;
+  private epicChoiceList: PerkDef[] | null = null;
+  private epicPicks = 0;
   private shotMark = 0;
+  private shotHits = 0;
+  private curFlags = 0;
   private full = false;
   private textTokens = 4;
   private hitTokens = 10;
   private owned: Record<TowerId, number>;
+  /** Wave number of an age-boss wave that is out and not yet resolved: the next wave is held (BUILD_PLAN 4.4). */
+  private worldPending = 0;
+  private dirty = false;
+  private freeShots = 0;
+  private strikeTokens = STRIKES_PER_SEC;
+  private strikeLock = new Float64Array(NT);
+  private toll = new Float32Array(NT).fill(1);
+  private famStates = new Map<TowerId, unknown>();
+  private deathFams: FamilyModule[] = [];
+  private anyCharge = false;
+  private wHpPerGold = 1;
+  private wXpPerGold = 1;
+  private wGold = 0;
+  private readonly ctx: AbilityCtx;
+  private readonly hm: HitMod = { dmg: 0, critAdd: 0, flags: 0 };
+  private readonly bo: BoostOut = { dmg: 0, rate: 0, rangeAdd: 0 };
 
   // spatial buckets
   private bStart = new Int32Array(NT + 1);
@@ -114,7 +159,12 @@ export class Game implements GameApi {
   private bItems: EnemyX[] = [];
   private qb: EnemyX[] = [];
   private candE: EnemyX[] = [];
-  private candS = new Float64Array(MAX_MULTI + 1);
+  private candA = new Float64Array(MAX_MULTI + 1);
+  private candB = new Float64Array(MAX_MULTI + 1);
+  private xA = new Float64Array(64);   // ctx.targets scratch (grows)
+  private xB = new Float64Array(64);
+  private lineA = new Float64Array(64); // line() scratch (grows)
+  private laneTiles: Int32Array;
   private dq: EnemyX[] = [];
   private dqHead = 0;
   private shellPool: ShellX[] = [];
@@ -128,6 +178,9 @@ export class Game implements GameApi {
     this.seed = (opts.seed ?? 1337) >>> 0;
     this.rnd = mulberry32(this.seed);
     this.path = buildPath();
+    const lane: number[] = [];
+    for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
+    this.laneTiles = Int32Array.from(lane);
     this.gold = START_GOLD + 60 * (this.meta.start || 0);
     this.lives = this.maxLives = START_LIVES + 2 * (this.meta.lives || 0);
     this.mods = baseMods();
@@ -136,8 +189,30 @@ export class Game implements GameApi {
     for (const id of TOWER_ORDER) { byTower[id] = { dealt: 0, kills: 0, built: 0 }; owned[id] = 0; }
     this.owned = owned;
     this.stats = { kills: 0, leaked: 0, goldEarned: 0, dealt: 0, bestHit: 0, byTower };
+    this.ctx = this.makeCtx();
+    this.measureWave(this.waveDef(1));
     this.recompute();
   }
+
+  // =====================================================================================
+  // Derived readouts
+  // =====================================================================================
+
+  /** Waves still to send before the world advances (BUILD_PLAN 4.4); Infinity in Future. */
+  get wavesToAdvance(): number {
+    if (this.worldAge >= FUTURE) return Infinity;
+    if (this.worldPending) return 0;
+    return Math.max(0, (this.worldAge + 1) * WORLD_WAVES - this.wave);
+  }
+
+  get picksWaiting(): number {
+    let n = 0;
+    for (const t of this.towers) n += t.pendingPicks;
+    return n;
+  }
+
+  /** No wave spawning and no enemy alive (the gap where waiting level-up perks open). */
+  get inGap(): boolean { return this.runs.length === 0 && this.enemies.length === 0; }
 
   // =====================================================================================
   // Economy and building
@@ -158,29 +233,36 @@ export class Game implements GameApi {
     return Math.round(TOWERS[type].cost * Math.pow(COPY_COST_GROWTH, this.owned[type]) * this.mods.cost);
   }
 
+  isUnlocked(type: TowerId): boolean { return this.techLevel >= FAMILIES[type].unlockTech; }
+
   build(type: TowerId, c: number, r: number): Tower | null {
-    if (!this.canBuild(c, r)) return null;
+    if (!this.canBuild(c, r) || !this.isUnlocked(type)) return null;
     const price = this.cost(type);
     if (this.gold < price) return null;
     this.gold -= price;
     const def = TOWERS[type];
+    const fam = FAMILIES[type];
+    const age = fam.firstAge;
     const t: TowerX = {
-      id: this.nextId++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier: 0, spent: price,
+      id: this.nextId++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier: age, spent: price,
       mode: 'first', s: emptyStats(), angle: -Math.PI / 2, cd: 0, charge: 1, recoil: 0, buffed: false,
       kills: 0, dealt: 0, born: this.time, tierAt: -1, tiles: new Int32Array(0), aim: null, bd: 0, br: 0,
-      // ages and abilities (STUB(sim-core): built in the family's first age once ages are simulated)
-      age: 0, form: formId(type, 0), ageUps: 0, paths: [0, 0, 0], pendingPicks: 0, lastPick: -1, lastPickWave: -1,
-      advancedAt: -1, meter: -1, pips: 0, pipsMax: 0, marks: 0, link: -1,
+      age, form: formId(type, age), ageUps: 0, paths: [0, 0, 0], pendingPicks: fam.buildPick ? 1 : 0, lastPick: -1,
+      lastPickWave: -1, advancedAt: -1, meter: -1, pips: 0, pipsMax: 0, marks: 0, link: -1,
       boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1, patron: 1, chillSrc: null, borrow: 0,
       dynDmg: 1, dynRate: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
+      trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1,
     };
     this.towers.push(t);
     this.grid[r * COLS + c] = t;
     this.owned[type]++;
     this.stats.byTower[type].built++;
     this.recompute();
-    if (type === 'treasury') { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
+    if (type === 'treasury' && t.s.rate > 0) { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
+    const bh = t.hk.built;
+    if (bh) for (let k = 0; k < bh.length; k++) bh[k](t, this.ctx);
     this.fx.towerEvent(t, 'place');
+    if (fam.buildPick) this.events.push({ kind: 'pick', towerId: t.id, reason: 'build' });
     return t;
   }
 
@@ -192,9 +274,11 @@ export class Game implements GameApi {
   upgradeQuote(t: Tower, track: Track, count: number): UpgradeQuote {
     const tr = t.def.tracks[track];
     const lv = t.lv[track];
-    // STUB(sim-core): the five-per-age rule (needAdvance, leftInAge, clamping count) is not applied yet.
-    if (lv >= tr.max) return { levels: 0, cost: 0, maxed: true, needAdvance: false, leftInAge: Infinity };
-    const n = Math.min(Math.max(1, count), tr.max - lv);
+    // Five-per-age rule (BUILD_PLAN 4.1, 4.2): before Future, count is clamped to the upgrades left in the age.
+    const left = t.age < FUTURE ? Math.max(0, UPGRADES_PER_AGE - t.ageUps) : Infinity;
+    if (lv >= tr.max) return { levels: 0, cost: 0, maxed: true, needAdvance: left === 0, leftInAge: left };
+    if (left === 0) return { levels: 0, cost: 0, maxed: false, needAdvance: true, leftInAge: 0 };
+    const n = Math.min(Math.max(1, count), tr.max - lv, left);
     let levels = 0;
     let total = 0;
     for (let i = 0; i < n; i++) {
@@ -203,8 +287,8 @@ export class Game implements GameApi {
       total += c;
       levels++;
     }
-    if (levels === 0) return { levels: 0, cost: this.levelCost(t, track, lv), maxed: false, needAdvance: false, leftInAge: Infinity };
-    return { levels, cost: total, maxed: false, needAdvance: false, leftInAge: Infinity };
+    if (levels === 0) return { levels: 0, cost: this.levelCost(t, track, lv), maxed: false, needAdvance: false, leftInAge: left };
+    return { levels, cost: total, maxed: false, needAdvance: false, leftInAge: left };
   }
 
   upgrade(t: Tower, track: Track, count: number): number {
@@ -214,16 +298,9 @@ export class Game implements GameApi {
     this.gold -= q.cost;
     t.spent += q.cost;
     t.lv[track] += q.levels;
-    const before = t.tier;
-    t.tier = tierOf(t.lv[0] + t.lv[1] + t.lv[2]);
+    t.ageUps += q.levels;
     this.recompute();
     this.fx.towerEvent(t, 'upgrade');
-    if (t.tier > before) {
-      t.tierAt = this.time;
-      this.fx.towerEvent(t, 'tier');
-      this.sfx('evolve');
-      this.fx.text(t.x, t.y - 0.5, 'MK ' + TIER_NAMES[Math.min(t.tier, TIER_NAMES.length - 1)], 'info');
-    }
     return q.levels;
   }
 
@@ -232,6 +309,11 @@ export class Game implements GameApi {
   sell(t: Tower): number {
     const i = this.towers.indexOf(t as TowerX);
     if (i < 0 || this.over) return 0;
+    const x = t as TowerX;
+    const sh = x.hk.sold;
+    if (sh) for (let k = 0; k < sh.length; k++) sh[k](x, this.ctx);
+    // ability zones of the tower go with it (pools stay and dry up as before)
+    for (const z of this.zones) if (z.src === x && z.kind !== 'pool') z.until = this.time;
     const v = this.sellValue(t);
     this.gold += v;
     this.towers.splice(i, 1);
@@ -242,6 +324,15 @@ export class Game implements GameApi {
     return v;
   }
 
+  modes(t: Tower): TargetMode[] {
+    switch (t.type) {
+      case 'shooter': case 'marksman': return ['first', 'strong', 'last'];
+      case 'bombard': case 'plague': case 'storm': return ['first', 'strong', 'last', 'thickest'];
+      case 'snare': return hasTier(t, LONG_THROW) ? ['first', 'strong', 'last', 'thickest'] : [];
+      default: return [];
+    }
+  }
+
   setMode(t: Tower, mode: TargetMode): void { t.mode = mode; }
 
   dps(t: Tower): number {
@@ -249,60 +340,192 @@ export class Game implements GameApi {
     const m = this.mods;
     const critF = 1 + Math.min(1, s.crit) * (m.critMul - 1);
     const echo = 1 + m.echo;
+    const x = t as TowerX;
+    const dyn = (x.dynDmg ?? 1) * (x.dynRate ?? 1);
     switch (t.type) {
-      case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo;
-      case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo;
+      case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo * dyn;
+      case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
       case 'storm': {
         let sum = 0; let f = 1;
         for (let i = 0; i <= s.chain; i++) { sum += f; f = Math.max(0.3, f * 0.85); }
-        return s.dmg * s.rate * critF * echo * sum;
+        return s.dmg * s.rate * critF * echo * sum * dyn;
       }
-      case 'plague': return s.dmg * 2;
+      case 'plague': return s.dmg * 2 * dyn;
       default: return 0;
     }
   }
 
   // =====================================================================================
-  // Ages and abilities: STUB(sim-core). Safe defaults so the UI can be built against the contract.
+  // Ages: the age step, picks, tech level, epic perks
   // =====================================================================================
 
-  isUnlocked(_type: TowerId): boolean { return true; }
-
-  modes(t: Tower): TargetMode[] {
-    if (t.type === 'snare' || t.type === 'rally' || t.type === 'treasury') return [];
-    return ['first', 'strong', 'last'];
+  advanceQuote(t: Tower): AdvanceQuote {
+    if (t.age >= FUTURE) return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
+    const toAge = (t.age + 1) as AgeIx;
+    const ready = t.ageUps >= UPGRADES_PER_AGE;
+    const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * this.mods.cost);
+    const cost = Math.round(fullCost * ((t as TowerX).patron ?? 1));
+    return { ready, toAge, toForm: formId(t.type, toAge), cost: ready ? cost : 0, fullCost: ready ? fullCost : 0, afford: ready && this.gold >= cost };
   }
 
-  advanceQuote(_t: Tower): AdvanceQuote {
-    return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
+  advance(t: Tower, path: PathIx | null): boolean {
+    const x = t as TowerX;
+    if (this.over || this.towers.indexOf(x) < 0) return false;
+    const q = this.advanceQuote(t);
+    if (!q.ready || !q.afford) return false;
+    if (path !== null && !(path >= 0 && path <= 2 && t.paths[path] < FAMILIES[t.type].picks)) return false;
+    this.gold -= q.cost;
+    t.spent += q.cost;
+    const from = t.age;
+    t.age = q.toAge as AgeIx;
+    t.form = formId(t.type, t.age);
+    t.ageUps = 0;
+    t.advancedAt = this.time;
+    t.tier = t.age; t.tierAt = this.time; // deprecated mirrors
+    t.lastPick = -1;
+    t.pendingPicks++;
+    this.recompute();
+    const ah = x.hk.advanced;
+    if (ah) for (let k = 0; k < ah.length; k++) ah[k](x, from, this.ctx);
+    this.fx.towerEvent(t, 'advance');
+    this.sfx(advanceSound(AGE_IDS[t.age]));
+    if (path !== null) this.applyPick(x, path);
+    else this.events.push({ kind: 'pick', towerId: t.id, reason: 'advance' });
+    if (t.age > this.techLevel) this.raiseTech(t.age);
+    return true;
   }
 
-  advance(_t: Tower, _path: PathIx | null): boolean { return false; }
-  pick(_t: Tower, _path: PathIx): boolean { return false; }
+  pick(t: Tower, path: PathIx): boolean {
+    const x = t as TowerX;
+    if (this.over || this.towers.indexOf(x) < 0 || t.pendingPicks <= 0) return false;
+    if (!(path >= 0 && path <= 2) || t.paths[path] >= FAMILIES[t.type].picks) return false;
+    this.applyPick(x, path);
+    return true;
+  }
+
   canChangePick(t: Tower): boolean { return t.lastPick >= 0 && this.wave === t.lastPickWave; }
-  changePick(_t: Tower, _path: PathIx): boolean { return false; }
 
-  /** STUB(sim-core): offers the right tiers, but before/after are both the current stats (no hooks applied yet). */
-  pickOffer(t: Tower, _forAdvance: boolean): PickCard[] {
-    const out: PickCard[] = [];
-    const dps = this.dps(t);
-    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
-      const owned = t.paths[p];
-      const id = tierAt(t.type, p, owned + 1);
-      const before = { ...t.s, dps };
-      const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps, wave: this.wave };
-      out.push({ path: p, owned, tierId: id, numbers: id ? cardLine(id, vars) : '', before, after: { ...before } });
+  changePick(t: Tower, path: PathIx): boolean {
+    const x = t as TowerX;
+    if (this.over || this.towers.indexOf(x) < 0 || !this.canChangePick(t)) return false;
+    const from = t.lastPick as PathIx;
+    if (path === from || !(path >= 0 && path <= 2) || t.paths[path] >= FAMILIES[t.type].picks) return false;
+    t.paths[from]--;
+    t.paths[path]++;
+    t.lastPick = path;
+    this.tierGained(x, path);
+    return true;
+  }
+
+  /** Spends one banked pick on `path` (caller checked). */
+  private applyPick(t: TowerX, path: PathIx): void {
+    t.pendingPicks--;
+    t.paths[path]++;
+    t.lastPick = path;
+    t.lastPickWave = this.wave;
+    this.tierGained(t, path);
+  }
+
+  /** t just gained the next tier of `path` (pick or change): rebuild hooks, recompute, that tier's `picked`. */
+  private tierGained(t: TowerX, path: PathIx): void {
+    t.hk = buildHooks(t);
+    this.recompute();
+    const id = tierAt(t.type, path, t.paths[path]);
+    if (id) {
+      const ph = tierImpl(id).hooks.picked;
+      if (ph) ph(t, this.ctx);
     }
+    this.fx.towerEvent(t, 'pick');
+    this.sfx(abilitySound(!!id && TIERS[id].showpiece));
+  }
+
+  private raiseTech(age: AgeIx): void {
+    while (this.techLevel < age) {
+      this.techLevel = (this.techLevel + 1) as AgeIx;
+      const unlocked = FAMILY_IDS.filter((f) => FAMILIES[f].unlockTech === this.techLevel);
+      this.pendingEpic++;
+      this.events.push({ kind: 'tech', age: this.techLevel, unlocked });
+      this.events.push({ kind: 'epic', source: 'tech' });
+      this.sfx(techLevelSound());
+    }
+  }
+
+  /** The cards for t's next pick, with before/after numbers through a temporary change of the tower itself. */
+  pickOffer(t: Tower, forAdvance: boolean): PickCard[] {
+    const x = t as TowerX;
+    const out: PickCard[] = [];
+    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x) };
+    const save = { age: x.age, paths: [x.paths[0], x.paths[1], x.paths[2]] as [number, number, number], hk: x.hk, s: cloneStats(x.s) };
+    const advance = forAdvance && x.age < FUTURE;
+    if (advance) x.age = (x.age + 1) as AgeIx;
+    // the tower after the age step, before the tier: the card templates compute their own "after"
+    this.restat(x);
+    const base: StatView = { ...cloneStats(x.s), dps: this.dps(x) };
+    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+      const owned = save.paths[p];
+      const id = owned < FAMILIES[x.type].picks ? tierAt(x.type, p, owned + 1) : null;
+      let after: StatView = { ...base };
+      let numbers = '';
+      if (id) {
+        x.paths[p] = owned + 1;
+        x.hk = buildHooks(x);
+        this.restat(x);
+        after = { ...cloneStats(x.s), dps: this.dps(x) };
+        const vars: Record<string, number> = {
+          ...(base as unknown as Record<string, number>), critMul: this.mods.critMul, wave: this.wave,
+          wave_gold: this.wGold, n_towers: this.towers.length,
+        };
+        const cv = x.hk.cardVars;
+        if (cv) for (let k = 0; k < cv.length; k++) cv[k](x, vars, this.ctx);
+        numbers = cardLine(id, vars);
+        x.paths[p] = owned;
+      }
+      out.push({ path: p, owned, tierId: id, numbers, before, after });
+    }
+    x.age = save.age;
+    x.paths = save.paths;
+    x.hk = save.hk;
+    Object.assign(x.s, save.s);
     return out;
   }
 
   boostInfo(t: Tower): BoostInfo {
     const x = t as TowerX;
-    return { rallyId: x.boostSrc, dmg: x.bd, rate: x.br, rangeAdd: x.rangeAdd, cool: x.coolRate, pay: x.payRate, notes: [] };
+    const notes: string[] = [];
+    if (x.ascend > 1) notes.push('Ascend x' + (Math.round(x.ascend * 100) / 100));
+    if (x.patron < 1) notes.push('Patron: age step x' + (Math.round(x.patron * 100) / 100));
+    if (x.chillSrc) notes.push('Shared Chill');
+    return { rallyId: x.boostSrc, dmg: x.bd, rate: x.br, rangeAdd: x.rangeAdd, cool: x.coolRate, pay: x.payRate, notes };
   }
 
-  epicChoices(): PerkDef[] { return []; }
-  pickEpic(_id: string): void {}
+  epicChoices(): PerkDef[] {
+    if (this.pendingEpic <= 0) return [];
+    if (this.epicChoiceList) return this.epicChoiceList;
+    const rnd = mulberry32((this.seed ^ 0x2545f491) + 104729 * (this.epicPicks + 1));
+    const avail = (p: PerkDef) => !(p.needs && this.owned[p.needs] <= 0) && !(p.max !== undefined && (this.perks.get(p.id) ?? 0) >= p.max);
+    const pool = PERKS.filter((p) => p.rarity === PICK_EPIC_RARITY && avail(p));
+    const out: PerkDef[] = [];
+    while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+    // every epic at its max: fill with rare perks so the pick is never empty
+    if (out.length < 3) {
+      const rare = PERKS.filter((p) => p.rarity === 1 && avail(p));
+      while (out.length < 3 && rare.length) out.push(rare.splice(Math.floor(rnd() * rare.length), 1)[0]);
+    }
+    this.epicChoiceList = out;
+    return out;
+  }
+
+  pickEpic(id: string): void {
+    if (this.pendingEpic <= 0) return;
+    const p = this.epicChoices().find((c) => c.id === id);
+    if (!p) return;
+    this.perks.set(id, (this.perks.get(id) ?? 0) + 1);
+    if (p.instant === 'lives') { this.lives += 5; this.maxLives += 5; }
+    this.pendingEpic--;
+    this.epicPicks++;
+    this.epicChoiceList = null;
+    this.recompute();
+  }
 
   takeEvents(): GameEvent[] {
     const e = this.events;
@@ -311,49 +534,80 @@ export class Game implements GameApi {
   }
 
   // =====================================================================================
-  // Mods, derived stats, Rally boosts
+  // Mods, derived stats, Rally boosts, auras
   // =====================================================================================
 
   private recompute(): void {
+    this.dirty = false;
     const m = applyMeta(baseMods(), this.meta);
     for (const p of PERKS) {
       const n = this.perks.get(p.id);
       if (n && !p.instant) p.apply(m, n);
     }
     this.mods = m;
+    const ctx = this.ctx;
+    const towers = this.towers;
     let bounty = 0;
-    for (const t of this.towers) {
+    for (const t of towers) {
       this.computeStats(t);
       if (t.type === 'treasury') bounty += t.s.bounty;
     }
     this.bounty = bounty;
-    // Rally boosts: strongest wins, they do not add up.
-    for (const t of this.towers) {
-      t.bd = 0; t.br = 0;
-      if (t.type === 'rally' || t.type === 'treasury') { t.buffed = false; continue; }
-      for (const b of this.towers) {
-        if (b.type !== 'rally') continue;
-        const dx = b.x - t.x, dy = b.y - t.y;
-        if (dx * dx + dy * dy > b.s.range * b.s.range + 1e-6) continue;
-        if (b.s.buffDmg > t.bd) t.bd = b.s.buffDmg;
-        if (b.s.buffRate > t.br) t.br = b.s.buffRate;
-      }
-      t.buffed = t.bd > 0 || t.br > 0;
-      t.s.dmg *= 1 + t.bd;
-      t.s.rate *= 1 + t.br;
+    for (const t of towers) {
+      t.bd = 0; t.br = 0; t.boostSrc = 0; t.coolRate = 1; t.payRate = 1; t.rangeAdd = 0; t.ascend = 1; t.patron = 1;
+      t.chillSrc = null; t.borrow = 0; t.link = -1; t.marks &= ~RECV_MARKS;
     }
-    for (const t of this.towers) this.computeTiles(t);
+    this.toll.fill(1);
+    // Rally boosts: strongest wins, they do not add up. Boost hooks may reshape what a Rally gives.
+    const bo = this.bo;
+    for (const t of towers) {
+      const combat = t.type !== 'rally' && t.type !== 'treasury';
+      for (const b of towers) {
+        if (b.type !== 'rally' || b === t) continue;
+        const dx = b.x - t.x, dy = b.y - t.y;
+        const inRange = dx * dx + dy * dy <= b.s.range * b.s.range + 1e-6;
+        const hooks = b.hk.boost;
+        if (!hooks && !(inRange && combat)) continue;
+        bo.dmg = inRange && combat ? b.s.buffDmg : 0;
+        bo.rate = inRange && combat ? b.s.buffRate : 0;
+        bo.rangeAdd = 0;
+        if (hooks) for (let k = 0; k < hooks.length; k++) hooks[k](b, t, bo, inRange, ctx);
+        if (bo.dmg > t.bd) { t.bd = bo.dmg; t.boostSrc = b.id; }
+        if (bo.rate > t.br) { t.br = bo.rate; if (!t.boostSrc) t.boostSrc = b.id; }
+        if (bo.rangeAdd > t.rangeAdd) t.rangeAdd = bo.rangeAdd;
+      }
+    }
+    for (const t of towers) {
+      const ah = t.hk.aura;
+      if (ah) for (let k = 0; k < ah.length; k++) ah[k](t, ctx);
+    }
+    let anyCharge = false;
+    const deathFams: FamilyModule[] = [];
+    for (const t of towers) {
+      this.finishStats(t);
+      this.computeTiles(t);
+      this.towerMarks(t);
+      if (t.hk.listensDeaths) {
+        const fm = FAMILY_MODULES[t.type];
+        if (fm.onDeath && deathFams.indexOf(fm) < 0) deathFams.push(fm);
+      }
+      if (t.paths[2] >= 2 && hasTier(t, STATIC_CHARGE)) anyCharge = true;
+    }
+    this.deathFams = deathFams;
+    this.anyCharge = anyCharge || towers.some((t) => t.type === 'rally' && t.paths[1] >= 4);
   }
 
+  /** Stats of one tower from scratch: base and levels, age step, perks and meta, then its stats hooks. */
   private computeStats(t: TowerX): void {
     const b = t.def.base;
     const st = TRACK_STEP[t.type];
     const m = this.mods;
     const tm = m.t[t.type];
     const v = (i: 0 | 1 | 2) => (st[i].mode === 'mul' ? Math.pow(1 + st[i].step, t.lv[i]) : st[i].step * t.lv[i]);
-    const tierMul = 1 + TIER_BONUS * t.tier;
+    const steps = t.age - FAMILIES[t.type].firstAge; // age steps taken
+    const ageDmg = steps > 0 ? Math.pow(AGE_STEP.dmg, steps) : 1;
     const s = t.s;
-    s.dmg = b.dmg * tierMul * m.dmg * tm.dmg;
+    s.dmg = b.dmg * ageDmg * m.dmg * tm.dmg;
     s.rate = b.rate * m.rate;
     s.range = b.range * m.range;
     s.crit = m.crit;
@@ -364,48 +618,84 @@ export class Game implements GameApi {
     s.width = b.width * tm.width;
     s.multi = 0;
     s.buffDmg = 0; s.buffRate = 0; s.income = 0; s.bounty = 0;
+    s.minRange = 0; s.bigFirst = 0; s.falloff = SPLASH_SOFTCAP; s.linger = POISON_LINGER; s.jump = TESLA_JUMP;
     switch (t.type) {
-      case 'shooter': s.dmg *= v(0); s.rate *= v(1); s.crit += v(2); s.multi = Math.min(MAX_MULTI, tm.multi); break;
+      case 'shooter': s.dmg *= v(0); s.rate *= v(1); s.crit += v(2); s.multi = tm.multi; break;
       case 'bombard': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
       case 'snare': s.dmg *= v(0); s.rate *= v(1); s.slow += v(2); break;
       case 'storm': s.dmg *= v(0); s.rate *= v(1); s.chain += v(2); break;
       case 'marksman': s.dmg *= v(0); s.rate *= v(1); s.width *= v(2); break;
       case 'plague': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
-      case 'rally':
+      case 'rally': {
+        const p = steps > 0 ? Math.pow(AGE_STEP.rallyBoost, steps) : 1;
         s.dmg = 0; s.rate = 0; s.crit = 0;
-        s.buffDmg = (b.buffDmg + v(0)) * tierMul * tm.power;
-        s.buffRate = (b.buffRate + v(1)) * tierMul * tm.power;
+        s.buffDmg = (b.buffDmg + v(0)) * p * tm.power;
+        s.buffRate = (b.buffRate + v(1)) * p * tm.power;
         s.range *= v(2);
         break;
-      case 'treasury':
+      }
+      case 'treasury': {
+        const p = steps > 0 ? Math.pow(AGE_STEP.treasuryIncome, steps) : 1;
         s.dmg = 0; s.crit = 0; s.range = 0;
-        s.income = b.income * v(0) * tierMul * tm.income;
+        s.income = b.income * v(0) * p * tm.income;
         s.rate = b.rate * v(1);
         s.bounty = v(2);
         break;
+      }
     }
+    const sh = t.hk.stats;
+    if (sh) for (let k = 0; k < sh.length; k++) sh[k](t, s, this.ctx);
     s.crit = Math.min(1, s.crit);
     s.slow = Math.min(MAX_SLOW, s.slow);
     s.chain = Math.round(s.chain);
+    if (s.multi > MAX_MULTI) s.multi = MAX_MULTI;
   }
 
+  /** Received effects multiplied in: Rally boost, Ascend, Cool Heads, Paymaster, Lookout. */
+  private finishStats(t: TowerX): void {
+    const s = t.s;
+    t.buffed = t.bd > 0 || t.br > 0;
+    s.dmg *= (1 + t.bd) * t.ascend;
+    s.rate *= (1 + t.br) * t.coolRate * t.payRate;
+    s.range += t.rangeAdd;
+  }
+
+  /** One tower's stats again with the received effects of the last recompute (pickOffer). */
+  private restat(t: TowerX): void {
+    this.computeStats(t);
+    this.finishStats(t);
+  }
+
+  private towerMarks(t: TowerX): void {
+    let m = t.marks & ~(TM_PICK | TM_SHOWPIECE);
+    if (t.pendingPicks > 0) m |= TM_PICK;
+    const full = FAMILIES[t.type].picks;
+    if (t.paths[0] >= full || t.paths[1] >= full || t.paths[2] >= full) m |= TM_SHOWPIECE;
+    t.marks = m;
+  }
+
+  /** Lane tiles that touch t's range (allocation-free once the tower has its buffer). */
   private computeTiles(t: TowerX): void {
     const r = t.s.range;
-    if (r <= 0) { t.tiles = new Int32Array(0); return; }
-    const out: number[] = [];
-    const blocked = this.path.blocked;
-    for (let i = 0; i < NT; i++) {
-      if (!blocked[i]) continue;
-      const c = i % COLS, rr = (i / COLS) | 0;
-      const nx = Math.max(c, Math.min(t.x, c + 1)) - t.x;
-      const ny = Math.max(rr, Math.min(t.y, rr + 1)) - t.y;
-      if (nx * nx + ny * ny <= r * r) out.push(i);
+    const lane = this.laneTiles;
+    let buf = t.tiles;
+    if (buf.buffer.byteLength < lane.length * 4) buf = new Int32Array(lane.length);
+    const full = new Int32Array(buf.buffer, 0, lane.length);
+    let n = 0;
+    if (r > 0) {
+      for (let k = 0; k < lane.length; k++) {
+        const i = lane[k];
+        const c = i % COLS, rr = (i / COLS) | 0;
+        const nx = Math.max(c, Math.min(t.x, c + 1)) - t.x;
+        const ny = Math.max(rr, Math.min(t.y, rr + 1)) - t.y;
+        if (nx * nx + ny * ny <= r * r) full[n++] = i;
+      }
     }
-    t.tiles = Int32Array.from(out);
+    t.tiles = n === t.tiles.length && t.tiles.buffer === full.buffer ? t.tiles : full.subarray(0, n);
   }
 
   // =====================================================================================
-  // Waves
+  // Waves and the world clock
   // =====================================================================================
 
   private waveDef(w: number): WaveDef {
@@ -443,23 +733,52 @@ export class Game implements GameApi {
       this.fx.text(COLS / 2, 0.8, '+' + fmt(bonus) + ' early', 'gold');
     }
     this.sendWave();
+    for (const t of this.towers) {
+      const wh = t.hk.waveCall;
+      if (wh) for (let k = 0; k < wh.length; k++) wh[k](t, this.wave, this.ctx);
+    }
     return bonus;
   }
 
   private sendWave(): void {
     this.wave++;
     const def = this.waveDef(this.wave);
+    // keeps worldAge in step when a test or tool sets `wave` directly
+    const wa = worldAgeOfWave(this.wave);
+    if (wa > this.worldAge) { this.worldAge = wa; this.worldAgeAt = this.time; }
     this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
     const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
     this.nextWaveIn = this.countdownFull = last + WAVE_GAP;
+    this.measureWave(def);
+    if (def.ageBoss) {
+      this.events.push({ kind: 'ageBoss', age: wa, wave: this.wave });
+      if (isAgeBossWave(this.wave) && wa === this.worldAge && wa < FUTURE) this.worldPending = this.wave;
+    }
     this.sfx('wave');
     this.updateCanCall();
+  }
+
+  /** Health and xp per gold of the wave just sent (Mercenaries, Tuition), and its kill gold (Wonder). */
+  private measureWave(def: WaveDef): void {
+    let hp = 0, xp = 0;
+    const mite = ENEMIES.mite;
+    for (const s of def.spawns) {
+      const d = ENEMIES[s.type];
+      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) + d.split * mite.hp;
+      xp += d.xp + d.split * mite.xp;
+    }
+    hp *= hpScale(def.w) * def.hpMul;
+    xp *= xpScale(def.w);
+    const g = Math.max(1e-9, def.gold);
+    this.wHpPerGold = hp / g;
+    this.wXpPerGold = xp / g;
+    this.wGold = def.gold * this.mods.gold;
   }
 
   private updateCanCall(): void {
     let spawning = 0;
     for (const r of this.runs) if (r.i < r.def.spawns.length) spawning++;
-    this.canCall = this.started && !this.over && spawning < MAX_SPAWNING && this.enemies.length < MAX_LIVE;
+    this.canCall = this.started && !this.over && !this.worldPending && spawning < MAX_SPAWNING && this.enemies.length < MAX_LIVE;
   }
 
   private runDone(run: WaveRun): void {
@@ -473,6 +792,24 @@ export class Game implements GameApi {
       this.addGold(bonus);
       this.fx.text(COLS / 2, 1.4, 'WAVE ' + run.def.w + ' CLEAR +' + fmt(bonus), 'gold');
     }
+    for (const t of this.towers) {
+      const wh = t.hk.waveClear;
+      if (wh) for (let k = 0; k < wh.length; k++) wh[k](t, run.def.w, this.ctx);
+    }
+    if (this.worldPending && run.def.w === this.worldPending) this.advanceWorld();
+  }
+
+  /** The age-boss wave is resolved: the board and the swarm move up one age (BUILD_PLAN 4.4). */
+  private advanceWorld(): void {
+    this.worldPending = 0;
+    if (this.worldAge >= FUTURE) return;
+    this.worldAge = (this.worldAge + 1) as AgeIx;
+    this.worldAgeAt = this.time;
+    this.fx.worldAge(this.worldAge, this.wave);
+    this.events.push({ kind: 'worldAge', age: this.worldAge, wave: this.wave });
+    this.sfx(worldAgeSound());
+    if (this.nextWaveIn < WORLD_ADVANCE_GAP) this.nextWaveIn = this.countdownFull = WORLD_ADVANCE_GAP;
+    this.updateCanCall();
   }
 
   // =====================================================================================
@@ -538,7 +875,7 @@ export class Game implements GameApi {
   spawnAt(type: EnemyId, d: number, off = 0, wave = 1): Enemy {
     const def: WaveDef = { w: wave, theme: 'mixed', boss: false, groups: [], spawns: [], dur: 0, hpMul: 1, gold: 0 };
     const run: WaveRun = { def, i: 0, t: 0, left: 1, cleared: true };
-    return this.spawnEnemy(type, run, d, off);
+    return this.spawnEnemy(type, run, d, off, false);
   }
 
   // =====================================================================================
@@ -550,15 +887,22 @@ export class Game implements GameApi {
     this.time += dt;
     this.textTokens = Math.min(4, this.textTokens + 12 * dt);
     this.hitTokens = Math.min(10, this.hitTokens + 40 * dt);
+    this.strikeTokens = Math.min(STRIKES_PER_SEC, this.strikeTokens + STRIKES_PER_SEC * dt);
+    this.freeShots = 0;
 
     // Performance safety: with HARD_CAP enemies alive, spawning and the wave timer hold until some die.
-    // While it holds, the swarm shrugs off slows and freezes (see speedOf), so the pile either dies or
-    // walks to the exit and costs lives: the run always moves towards an end.
+    // While it holds, the swarm shrugs off slows, freezes and pushes (see speedOf, statuses.ts), so the pile
+    // either dies or walks to the exit and costs lives: the run always moves towards an end.
     const full = this.enemies.length >= HARD_CAP;
     this.full = full;
     if (this.started && !full) {
-      this.nextWaveIn -= dt;
-      if (this.nextWaveIn <= 0) this.sendWave();
+      if (this.worldPending) {
+        // the wave after an age boss waits until the boss wave is resolved
+        this.nextWaveIn = Math.max(0, this.nextWaveIn - dt);
+      } else {
+        this.nextWaveIn -= dt;
+        if (this.nextWaveIn <= 0) this.sendWave();
+      }
     }
     if (!full) this.spawnStep(dt);
     this.moveEnemies(dt);
@@ -566,11 +910,16 @@ export class Game implements GameApi {
     this.bucket();
     this.healers(dt);
     this.towerStep(dt);
+    for (let k = 0; k < STEP_FAMILIES.length; k++) {
+      const m = STEP_FAMILIES[k];
+      if (this.owned[m.family] > 0) m.stepFamily!(dt, this.ctx);
+    }
     this.shellStep();
     this.zoneStep();
     this.processQueue();
     this.sweep();
     this.updateCanCall();
+    if (this.dirty) this.recompute();
   }
 
   private spawnStep(dt: number): void {
@@ -580,40 +929,41 @@ export class Game implements GameApi {
       if (run.i >= sp.length) continue;
       run.t += dt;
       while (run.i < sp.length && sp[run.i].t <= run.t && this.enemies.length < HARD_CAP) {
-        this.spawnEnemy(sp[run.i].type, run, 0, NaN);
+        this.spawnEnemy(sp[run.i].type, run, 0, NaN, !!sp[run.i].ageBoss);
         run.i++;
       }
     }
   }
 
-  private spawnEnemy(type: EnemyId, run: WaveRun, d: number, off: number): EnemyX {
+  private spawnEnemy(type: EnemyId, run: WaveRun, d: number, off: number, ageBoss: boolean): EnemyX {
     const def = ENEMIES[type];
     const w = run.def.w;
-    const hp = def.hp * hpScale(w) * run.def.hpMul;
+    const hp = def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1);
     const lane = Math.max(0, 0.4 - def.r);
     if (off !== off) off = (this.rnd() * 2 - 1) * lane;
     else off = Math.max(-lane, Math.min(lane, off));
+    const age = worldAgeOfWave(w);
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
       armor: def.armor * hpScale(w) * run.def.hpMul,
       speed: def.speed * speedScale(w), slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
-      flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w), xp: def.xp * xpScale(w),
+      flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
-      age: this.worldAge, walk: d,
+      age, walk: d, ageBoss,
       // status and ability fields: set by resetStatuses() below
       slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
       pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,
       shakePaid: 0, pinAt: -99, eflags: 0, marks: 0, burnSrc: null,
     };
-    resetStatuses(e);
+    St.resetStatuses(e);
     const p = this.path.at(d, off, this.pt);
     e.x = p.x; e.y = p.y; e.hx = p.hx; e.hy = p.hy;
     this.enemies.push(e);
     if (e.boss) {
       this.fx.spawn(e);
-      this.sfx('boss_spawn');
-      this.fx.shake(0.4);
+      this.sfx(ageBoss ? bossSpawnSound(AGE_IDS[age]) : 'boss_spawn');
+      this.fx.shake(ageBoss ? 0.6 : 0.4);
     }
     return e;
   }
@@ -629,26 +979,43 @@ export class Game implements GameApi {
     const pt = this.pt;
     const time = this.time;
     const list = this.enemies;
+    const full = this.full;
     const fdec = dt / 0.12;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e.alive) continue;
       if (e.flash > 0) e.flash = Math.max(0, e.flash - fdec);
-      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > SHIELD_DELAY) {
+      // shields recharge 3 s after the last hit, never while Cracked
+      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > SHIELD_DELAY && !(time < e.crackedUntil && e.cracked > 0)) {
         e.shield = Math.min(e.maxShield, e.shield + e.maxShield * SHIELD_REGEN * dt);
       }
       if (e.poison > 0) {
         if (time < e.poisonUntil) {
-          this.hurt(e, e.poison * dt, e.poisonSrc, F_PIERCE | F_QUIET);
+          this.hurt(e, e.poison * dt, e.poisonSrc, F_PIERCE | F_QUIET | F_DOT);
           if (!e.alive) continue;
         } else e.poison = 0;
       }
-      const step = this.speedOf(e) * dt;
+      if (e.burn > 0) {
+        if (time < e.burnUntil) {
+          this.hurt(e, e.burn * dt, e.burnSrc, F_PIERCE | F_QUIET | F_DOT | F_NOHOOK);
+          if (!e.alive) continue;
+        } else e.burn = 0;
+      }
+      let step: number;
+      if (time < e.stumbleUntil && !full && !e.boss) {
+        // Delirium: walks backwards at its own speed, paid from the Shoved budget; stops when it is spent
+        const m = Math.min(e.speed * dt, St.pushLeft(e), e.d);
+        if (m > 0) { e.pushed += m; step = -m; } else { e.stumbleUntil = 0; step = this.speedOf(e) * dt; }
+        e.walk += Math.abs(step);
+      } else {
+        step = this.speedOf(e) * dt;
+        e.walk += step;
+      }
       e.d += step;
-      e.walk += step;
       if (e.d >= path.len) { this.leak(e); if (this.over) return; continue; }
       path.at(e.d, e.off, pt);
       e.x = pt.x; e.y = pt.y; e.hx = pt.hx; e.hy = pt.hy;
+      e.marks = St.statusMarks(e, time);
     }
   }
 
@@ -656,7 +1023,7 @@ export class Game implements GameApi {
     e.alive = false;
     e.run.left--;
     this.stats.leaked++;
-    this.lives = Math.max(0, this.lives - e.def.lives);
+    this.lives = Math.max(0, this.lives - e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1));
     this.fx.leak(e);
     this.sfx('leak');
     this.fx.shake(e.boss ? 0.6 : 0.15);
@@ -691,14 +1058,14 @@ export class Game implements GameApi {
     }
   }
 
-  /** Fills this.qb with alive enemies within r of (x, y) (plus their radius if pad); returns the count. */
-  private query(x: number, y: number, r: number, pad: boolean): number {
+  /** Fills `out` with alive enemies within r of (x, y) (plus their radius if pad); returns the count. */
+  private queryInto(x: number, y: number, r: number, pad: boolean, out: EnemyX[]): number {
     const ext = r + (pad ? 0.45 : 0);
     let c0 = Math.floor(x - ext), c1 = Math.floor(x + ext);
     let r0 = Math.floor(y - ext), r1 = Math.floor(y + ext);
     if (c0 < 0) c0 = 0; if (r0 < 0) r0 = 0;
     if (c1 >= COLS) c1 = COLS - 1; if (r1 >= ROWS) r1 = ROWS - 1;
-    const start = this.bStart, items = this.bItems, qb = this.qb, blocked = this.path.blocked;
+    const start = this.bStart, items = this.bItems, blocked = this.path.blocked;
     let n = 0;
     for (let rr = r0; rr <= r1; rr++) {
       for (let c = c0; c <= c1; c++) {
@@ -709,7 +1076,70 @@ export class Game implements GameApi {
           if (!e.alive) continue;
           const dx = e.x - x, dy = e.y - y;
           const rad = pad ? r + e.r : r;
-          if (dx * dx + dy * dy <= rad * rad) qb[n++] = e;
+          if (dx * dx + dy * dy <= rad * rad) out[n++] = e;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Fills `out` with alive enemies within r (+ their radius) of the segment (x0,y0)-(x1,y1). */
+  private capsuleInto(x0: number, y0: number, x1: number, y1: number, r: number, out: EnemyX[]): number {
+    const ext = r + 0.45;
+    let c0 = Math.floor(Math.min(x0, x1) - ext), c1 = Math.floor(Math.max(x0, x1) + ext);
+    let r0 = Math.floor(Math.min(y0, y1) - ext), r1 = Math.floor(Math.max(y0, y1) + ext);
+    if (c0 < 0) c0 = 0; if (r0 < 0) r0 = 0;
+    if (c1 >= COLS) c1 = COLS - 1; if (r1 >= ROWS) r1 = ROWS - 1;
+    const dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1e-9;
+    const start = this.bStart, items = this.bItems, blocked = this.path.blocked;
+    let n = 0;
+    for (let rr = r0; rr <= r1; rr++) {
+      for (let c = c0; c <= c1; c++) {
+        const ti = rr * COLS + c;
+        if (!blocked[ti]) continue;
+        for (let k = start[ti], end = start[ti + 1]; k < end; k++) {
+          const e = items[k];
+          if (!e.alive) continue;
+          let u = ((e.x - x0) * dx + (e.y - y0) * dy) / L2;
+          u = u < 0 ? 0 : u > 1 ? 1 : u;
+          const ex = e.x - (x0 + u * dx), ey = e.y - (y0 + u * dy);
+          const rad = r + e.r;
+          if (ex * ex + ey * ey <= rad * rad) out[n++] = e;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Enemies on the segment within half-width w (+ radius), sorted by distance along it, into `out`. */
+  private lineInto(x0: number, y0: number, x1: number, y1: number, w: number, out: EnemyX[]): number {
+    const dx = x1 - x0, dy = y1 - y0;
+    const L = Math.sqrt(dx * dx + dy * dy) || 1e-9;
+    const ux = dx / L, uy = dy / L;
+    const ext = w + 0.45;
+    let c0 = Math.floor(Math.min(x0, x1) - ext), c1 = Math.floor(Math.max(x0, x1) + ext);
+    let r0 = Math.floor(Math.min(y0, y1) - ext), r1 = Math.floor(Math.max(y0, y1) + ext);
+    if (c0 < 0) c0 = 0; if (r0 < 0) r0 = 0;
+    if (c1 >= COLS) c1 = COLS - 1; if (r1 >= ROWS) r1 = ROWS - 1;
+    const start = this.bStart, items = this.bItems, blocked = this.path.blocked;
+    let A = this.lineA;
+    let n = 0;
+    for (let rr = r0; rr <= r1; rr++) {
+      for (let c = c0; c <= c1; c++) {
+        const ti = rr * COLS + c;
+        if (!blocked[ti]) continue;
+        for (let k = start[ti], end = start[ti + 1]; k < end; k++) {
+          const e = items[k];
+          if (!e.alive) continue;
+          const ox = e.x - x0, oy = e.y - y0;
+          const a = ox * ux + oy * uy;
+          if (a < 0 || a > L + e.r) continue;
+          const perp = ox * uy - oy * ux;
+          if ((perp < 0 ? -perp : perp) > w + e.r) continue;
+          if (n >= A.length) { const B = new Float64Array(A.length * 2); B.set(A); A = this.lineA = B; }
+          let j = n++;
+          while (j > 0 && A[j - 1] > a) { A[j] = A[j - 1]; out[j] = out[j - 1]; j--; }
+          A[j] = a; out[j] = e;
         }
       }
     }
@@ -724,7 +1154,7 @@ export class Game implements GameApi {
       e.healT -= dt;
       if (e.healT > 0) continue;
       e.healT += 0.5;
-      const n = this.query(e.x, e.y, HEAL_R, false);
+      const n = this.queryInto(e.x, e.y, HEAL_R, false, this.qb);
       let healed = false;
       for (let k = 0; k < n; k++) {
         const o = this.qb[k];
@@ -743,21 +1173,48 @@ export class Game implements GameApi {
   // Damage
   // =====================================================================================
 
-  /** Applies one hit. Returns the damage actually taken (shield + hp). */
+  /**
+   * Applies one hit. Returns the damage actually taken (shield + hp). Order (BUILD_PLAN section 2, item 4):
+   * preHit hooks, x dynDmg, crit, Exposed, Shatter, armour (Cracked, half, pierce), shield, hit hooks,
+   * Static Charge arcs, kill.
+   */
   private hurt(e: EnemyX, dmg: number, src: TowerX | null, flags: number): number {
     if (!e.alive || !(dmg > 0)) return 0;
-    let crit = false;
-    if (flags & F_CRIT && src && src.s.crit > 0 && this.rnd() < src.s.crit) {
-      dmg *= this.mods.critMul;
-      crit = true;
+    if (!(flags & F_DOT)) this.shotHits++;
+    const time = this.time;
+    let critAdd = 0;
+    if (src) {
+      const pre = src.hk.preHit;
+      if (pre && !(flags & F_NOHOOK)) {
+        const h = this.hm;
+        h.dmg = dmg; h.critAdd = 0; h.flags = flags;
+        this.curFlags = flags;
+        for (let k = 0; k < pre.length; k++) pre[k](src, e, h, this.ctx);
+        dmg = h.dmg; flags = h.flags; critAdd = h.critAdd;
+        if (!(dmg > 0) || !e.alive) return 0;
+      }
+      dmg *= src.dynDmg;
     }
-    if (!(flags & F_PIERCE) && e.armor > 0) dmg = Math.max(dmg - e.armor, dmg * ARMOR_FLOOR);
+    let crit = false;
+    if (flags & F_FORCECRIT) crit = true;
+    else if (flags & F_CRIT && src) {
+      const c = src.s.crit + critAdd;
+      if (c > 0 && this.rnd() < c) crit = true;
+    }
+    if (crit) dmg *= this.mods.critMul;
+    if (time < e.exposedUntil) dmg *= 1 + e.exposed;
+    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= 2;
+    if (!(flags & F_PIERCE)) {
+      let a = time < e.crackedUntil ? e.armor * (1 - e.cracked) : e.armor;
+      if (flags & F_HALFARMOR) a *= 0.5;
+      if (a > 0) dmg = Math.max(dmg - a, dmg * ARMOR_FLOOR);
+    }
     let taken = 0;
     if (e.shield > 0) {
       const a = Math.min(e.shield, dmg);
       e.shield -= a; dmg -= a; taken += a;
     }
-    e.shieldAt = this.time;
+    e.shieldAt = time;
     const h = Math.min(e.hp, dmg);
     e.hp -= dmg;
     taken += h;
@@ -781,28 +1238,50 @@ export class Game implements GameApi {
       }
       if (this.hitTokens >= 1) { this.hitTokens--; this.fx.hit(e.x, e.y, src ? src.def.color : '#ffffff'); }
     }
-    if (e.hp <= 0) this.kill(e, src);
+    if (src && !(flags & F_NOHOOK)) {
+      const hh = src.hk.hit;
+      if (hh) {
+        this.curFlags = flags;
+        for (let k = 0; k < hh.length; k++) hh[k](src, e, taken, crit, this.ctx);
+      }
+      if (e.chargeSrc !== 0 && time < e.chargedUntil && e.chargeSrc !== src.id && !(flags & F_DOT)) this.chargedHit(e, src, taken);
+    }
+    if (e.hp <= 0 && e.alive) this.kill(e, src);
     return taken;
+  }
+
+  private chargedHit(e: EnemyX, src: TowerX, taken: number): void {
+    const by = this.towerById(e.chargeSrc);
+    if (!by) return;
+    const fn = FAMILY_MODULES[by.type].chargedHit;
+    if (fn) fn(e, src, taken, this.ctx);
   }
 
   private kill(e: EnemyX, src: TowerX | null): void {
     e.alive = false;
     e.hp = 0;
     e.run.left--;
-    const g = e.gold * this.mods.gold * (1 + this.bounty);
+    let toll = 1;
+    if (e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS) toll = this.toll[(e.y | 0) * COLS + (e.x | 0)];
+    const g = e.gold * this.mods.gold * (1 + this.bounty) * St.killGoldMul(e, toll, this.time);
     this.addGold(g);
     this.addXp(e.xp * this.mods.xp);
     this.stats.kills++;
-    if (src) { src.kills++; this.stats.byTower[src.type].kills++; }
+    if (src) {
+      src.kills++;
+      this.stats.byTower[src.type].kills++;
+      const kh = src.hk.kill;
+      if (kh) for (let k = 0; k < kh.length; k++) kh[k](src, e, this.ctx);
+    }
     this.fx.death(e);
     const big = e.r >= BIG_R;
     if (e.boss) {
       this.fx.blast(e.x, e.y, 2.2, e.def.color);
-      this.fx.shake(0.8);
+      this.fx.shake(e.ageBoss ? 1 : 0.8);
       this.sfx('boss_die');
-    } else this.sfx(big ? 'kill_big' : 'kill');
+    } else this.sfx(deathSound(AGE_IDS[e.age], big));
     if (big) this.fx.text(e.x, e.y - e.r - 0.2, '+' + fmt(g), 'gold');
-    if (e.def.split > 0 || this.mods.boom > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
+    if (e.def.split > 0 || this.mods.boom > 0 || this.deathFams.length > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
       this.dq.push(e);
     }
     this.runDone(e.run);
@@ -814,29 +1293,31 @@ export class Game implements GameApi {
     while (this.dqHead < q.length && n < QUEUE_CAP) {
       const e = q[this.dqHead++];
       n++;
-      if (e.def.split > 0) {
+      if (e.def.split > 0 && e.hp <= 0) {
         // at the hard cap the extra mites are simply not released (performance guard)
         for (let k = 0; k < e.def.split && this.enemies.length < HARD_CAP; k++) {
           e.run.left++;
-          this.spawnEnemy('mite', e.run, Math.max(0, e.d + (this.rnd() - 0.5) * 0.4), NaN);
+          const m = this.spawnEnemy('mite', e.run, Math.max(0, e.d + (this.rnd() - 0.5) * 0.4), NaN, false);
+          m.pushed = e.pushed; // released mites inherit the splitter's spent push budget
         }
       }
       if (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil) {
-        const m = this.query(e.x, e.y, BOOM_R, true);
+        const m = this.queryInto(e.x, e.y, BOOM_R, true, this.qb);
         for (let k = 0; k < m; k++) {
           const o = this.qb[k];
           if (o.poison < e.poison) { o.poison = e.poison; o.poisonSrc = e.poisonSrc; }
           o.poisonUntil = Math.max(o.poisonUntil, this.time + POISON_LINGER);
         }
       }
-      if (this.mods.boom > 0) {
+      if (this.mods.boom > 0 && e.hp <= 0) {
         const dmg = e.maxHp * this.mods.boom;
         if (this.hitTokens >= 2) { this.hitTokens -= 2; this.fx.blast(e.x, e.y, BOOM_R, '#FF7A1A'); }
-        const m = this.query(e.x, e.y, BOOM_R, true);
-        // copy out: hurt() can kill and queue, but never queries, so qb stays valid here
-        const f = splashScale(m);
-        for (let k = 0; k < m; k++) this.hurt(this.qb[k], dmg * f, e.lastSrc, F_QUIET);
+        const m = this.queryInto(e.x, e.y, BOOM_R, true, this.qb);
+        const f = splashScale(m, SPLASH_SOFTCAP);
+        for (let k = 0; k < m; k++) this.hurt(this.qb[k], dmg * f, e.lastSrc, F_QUIET | F_NOHOOK);
       }
+      const fams = this.deathFams;
+      for (let k = 0; k < fams.length; k++) fams[k].onDeath!(e, e.lastSrc, this.ctx);
     }
     if (this.dqHead >= q.length) { q.length = 0; this.dqHead = 0; }
     else if (this.dqHead > 512) { q.splice(0, this.dqHead); this.dqHead = 0; }
@@ -856,12 +1337,8 @@ export class Game implements GameApi {
     }
   }
 
-  private slowE(e: EnemyX, slow: number, dur: number): void {
-    if (e.boss) slow *= 0.5;
-    const t = this.time;
-    if (t >= e.slowUntil || slow > e.slow) { e.slow = slow; e.slowUntil = t + dur; }
-    else if (slow === e.slow) e.slowUntil = Math.max(e.slowUntil, t + dur);
-  }
+  /** Kept for tests: Slowed through the shared status (no source). */
+  private slowE(e: EnemyX, slow: number, dur: number): void { St.slow(e, slow, dur, null, this.ctx); }
 
   // =====================================================================================
   // Towers
@@ -869,9 +1346,13 @@ export class Game implements GameApi {
 
   private towerStep(dt: number): void {
     const rdec = dt / 0.15;
+    const ctx = this.ctx;
+    const echo = this.mods.echo;
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
       if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - rdec);
+      const sh = t.hk.step;
+      if (sh) for (let k = 0; k < sh.length; k++) sh[k](t, dt, ctx);
       if (t.type === 'rally') continue;
       if (t.type === 'treasury') { this.treasuryStep(t, dt); continue; }
       // turn the head toward the current target
@@ -884,41 +1365,107 @@ export class Game implements GameApi {
         const turn = 14 * dt;
         t.angle += d > turn ? turn : d < -turn ? -turn : d;
       }
+      const rate = t.s.rate * t.dynRate;
+      if (!(rate > 0)) { t.charge = 0; continue; }
       t.cd -= dt;
       let shots = 0;
       while (t.cd <= 0 && shots < 4) {
         if (!this.fire(t)) { t.cd = 0; break; }
-        if (this.mods.echo > 0 && this.rnd() < this.mods.echo) this.fire(t);
-        t.cd += 1 / t.s.rate;
+        this.shotHooks(t, false);
+        if (echo > 0 && this.rnd() < echo && this.fire(t)) this.shotHooks(t, false);
+        t.cd += 1 / rate;
         shots++;
       }
       if (t.cd < 0) t.cd = 0;
-      t.charge = Math.max(0, Math.min(1, 1 - t.cd * t.s.rate));
+      t.charge = Math.max(0, Math.min(1, 1 - t.cd * rate));
     }
+  }
+
+  private shotHooks(t: TowerX, free: boolean): void {
+    const h = t.hk.shot;
+    if (h) for (let k = 0; k < h.length; k++) h[k](t, free, this.ctx);
   }
 
   private treasuryStep(t: TowerX, dt: number): void {
     if (!this.started) return;
+    const rate = t.s.rate * t.dynRate;
+    if (!(rate > 0)) { t.charge = 0; return; } // Harvest: no timer
     t.cd -= dt;
     if (t.cd <= 0) {
-      t.cd += 1 / t.s.rate;
-      if (t.cd < 0) t.cd = 1 / t.s.rate;
-      const g = t.s.income;
-      this.addGold(g);
-      this.fx.text(t.x, t.y - 0.4, '+' + fmt(g), 'gold');
-      this.fx.towerEvent(t, 'fire');
-      this.sfx('mint');
-      t.recoil = 1;
+      t.cd += 1 / rate;
+      if (t.cd < 0) t.cd = 1 / rate;
+      this.payout(t, t.s.income);
     }
-    t.charge = Math.max(0, Math.min(1, 1 - t.cd * t.s.rate));
+    t.charge = Math.max(0, Math.min(1, 1 - t.cd * rate));
   }
 
-  /** Picks up to k targets in range by the tower's mode into candE; returns the count. */
+  /** One Treasury payout through its payout hooks (each gets what the previous one returned). */
+  private payout(t: TowerX, amount: number): number {
+    let g = amount;
+    const ph = t.hk.payout;
+    if (ph) for (let k = 0; k < ph.length; k++) g = ph[k](t, g, this.ctx);
+    if (g > 0) {
+      this.addGold(g);
+      this.fx.text(t.x, t.y - 0.4, '+' + fmt(g), 'gold');
+    }
+    this.fx.towerEvent(t, 'fire');
+    this.towerSound(t, payoutSound(AGE_IDS[t.age]));
+    t.recoil = 1;
+    return g > 0 ? g : 0;
+  }
+
+  /** Picks up to k targets in range by `mode` into out (best first); k1/k2 are sort-key scratch of length >= k. */
+  private pickTargets(t: TowerX, k: number, out: EnemyX[], k1: Float64Array, k2: Float64Array, mode: TargetMode): number {
+    const tiles = t.tiles, start = this.bStart, items = this.bItems;
+    const s = t.s;
+    const r2 = s.range * s.range;
+    const mr = s.minRange ?? 0;
+    const mr2 = mr * mr;
+    const big = (s.bigFirst ?? 0) > 0;
+    const thick = mode === 'thickest';
+    const first = mode === 'first' || thick;
+    const last = mode === 'last';
+    const tx = t.x, ty = t.y;
+    let n = 0;
+    for (let ii = 0; ii < tiles.length; ii++) {
+      const ti = tiles[ii];
+      const p0 = start[ti], p1 = start[ti + 1];
+      if (p0 === p1) continue;
+      const cnt = thick ? p1 - p0 : 0;
+      for (let p = p0; p < p1; p++) {
+        const e = items[p];
+        if (!e.alive) continue;
+        const dx = e.x - tx, dy = e.y - ty;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2 || d2 < mr2) continue;
+        let a = big ? (e.boss ? 2 : e.r >= BIG_R ? 1 : 0) : 0;
+        if (thick) a = a * 1e6 + cnt;
+        const b = first ? e.d : last ? -e.d : e.hp + e.shield;
+        if (n < k) {
+          let j = n++;
+          while (j > 0 && (k1[j - 1] < a || (k1[j - 1] === a && k2[j - 1] < b))) { k1[j] = k1[j - 1]; k2[j] = k2[j - 1]; out[j] = out[j - 1]; j--; }
+          k1[j] = a; k2[j] = b; out[j] = e;
+        } else if (a > k1[n - 1] || (a === k1[n - 1] && b > k2[n - 1])) {
+          let j = n - 1;
+          while (j > 0 && (k1[j - 1] < a || (k1[j - 1] === a && k2[j - 1] < b))) { k1[j] = k1[j - 1]; k2[j] = k2[j - 1]; out[j] = out[j - 1]; j--; }
+          k1[j] = a; k2[j] = b; out[j] = e;
+        }
+      }
+    }
+    return n;
+  }
+
+  /** Up to k targets of t (core fire functions) into candE. */
   private targets(t: TowerX, k: number): number {
+    return this.pickTargets(t, k, this.candE, this.candA, this.candB, t.mode);
+  }
+
+  /** All alive enemies in a tower's range (and outside its minRange) into out. */
+  private inRangeInto(t: TowerX, out: EnemyX[]): number {
     const tiles = t.tiles, start = this.bStart, items = this.bItems;
     const r2 = t.s.range * t.s.range;
-    const ce = this.candE, cs = this.candS;
-    const mode = t.mode;
+    const mr = t.s.minRange ?? 0;
+    const mr2 = mr * mr;
     let n = 0;
     for (let ii = 0; ii < tiles.length; ii++) {
       const ti = tiles[ii];
@@ -926,33 +1473,34 @@ export class Game implements GameApi {
         const e = items[p];
         if (!e.alive) continue;
         const dx = e.x - t.x, dy = e.y - t.y;
-        if (dx * dx + dy * dy > r2) continue;
-        const score = mode === 'first' ? e.d : mode === 'last' ? -e.d : e.hp + e.shield;
-        if (n < k) {
-          let j = n++;
-          while (j > 0 && cs[j - 1] < score) { cs[j] = cs[j - 1]; ce[j] = ce[j - 1]; j--; }
-          cs[j] = score; ce[j] = e;
-        } else if (score > cs[n - 1]) {
-          let j = n - 1;
-          while (j > 0 && cs[j - 1] < score) { cs[j] = cs[j - 1]; ce[j] = ce[j - 1]; j--; }
-          cs[j] = score; ce[j] = e;
-        }
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= r2 && d2 >= mr2) out[n++] = e;
       }
     }
     return n;
   }
 
-  /** Fires once if there is a target. Returns false when nothing is in range. */
+  /** Fires once if there is a target (family fire for towers that own a tier). False when nothing is in range. */
   private fire(t: TowerX): boolean {
+    const f = t.hk.fire;
+    return f ? f(t, this.ctx) : this.coreFire(t);
+  }
+
+  private coreFire(t: TowerX): boolean {
     switch (t.type) {
       case 'shooter': return this.firePulse(t);
-      case 'bombard': return this.fireLob(t, 'bombard');
-      case 'plague': return this.fireLob(t, 'plague');
+      case 'bombard': return this.fireLob(t);
+      case 'plague': return this.fireLob(t);
       case 'snare': return this.fireCryo(t);
       case 'storm': return this.fireTesla(t);
       case 'marksman': return this.fireLance(t);
       default: return false;
     }
+  }
+
+  private beginShot(): number {
+    this.shotHits = 0;
+    return ++this.shotMark;
   }
 
   private fired(t: TowerX, e: EnemyX): void {
@@ -962,54 +1510,98 @@ export class Game implements GameApi {
     this.fx.towerEvent(t, 'fire');
   }
 
+  private towerSound(t: TowerX, name: SoundName): void {
+    const at = t.sndAt ?? -1;
+    if (at >= 0 && this.time - at < SOUND_GAP) return;
+    t.sndAt = this.time;
+    this.sfx(name);
+  }
+
+  /** The shot look of t's form toward (x1, y1), coalesced per target slot. */
+  private tracerFx(t: TowerX, slot: number, x1: number, y1: number): void {
+    const tr = t.trAt;
+    const i = slot < 0 ? 0 : slot >= TRACER_SLOTS ? TRACER_SLOTS - 1 : slot;
+    if (tr) {
+      if (tr[i] >= 0 && this.time - tr[i] < TRACER_GAP) return;
+      tr[i] = this.time;
+    }
+    const look = SHOT_LOOK[t.type][t.age];
+    if (t.type === 'marksman' || look === 'beam') this.fx.beam(t.x, t.y, x1, y1, t.s.width || 0.2, t.def.color, look, t.age);
+    else this.fx.tracer(t.x, t.y, x1, y1, t.def.color, look, t.age);
+  }
+
   private firePulse(t: TowerX): boolean {
     const n = this.targets(t, 1 + t.s.multi);
     if (n === 0) return false;
+    this.beginShot();
     this.fired(t, this.candE[0]);
-    const color = t.def.color;
     for (let k = 0; k < n; k++) {
       const e = this.candE[k];
-      this.fx.tracer(t.x, t.y, e.x, e.y, color);
+      this.tracerFx(t, k, e.x, e.y);
       this.hurt(e, t.s.dmg, t, F_CRIT);
     }
-    this.sfx('pulse');
+    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
     return true;
   }
 
-  private fireLob(t: TowerX, kind: 'bombard' | 'plague'): boolean {
+  /** Launches a shell from t (pooled); null at the live-shell cap. */
+  private lob(t: TowerX, x1: number, y1: number, dmg: number, radius: number, flight: number): ShellX | null {
+    if (this.shells.length >= MAX_SHELLS) return null;
+    const s = this.shellPool.pop() ?? ({} as ShellX);
+    s.kind = t.type === 'plague' ? 'plague' : 'bombard';
+    s.x0 = t.x; s.y0 = t.y; s.x1 = x1; s.y1 = y1;
+    s.t0 = this.time; s.dur = flight; s.radius = radius;
+    s.src = t; s.dmg = dmg; s.dur2 = t.s.dur;
+    s.look = SHOT_LOOK[t.type][t.age]; s.age = t.age; s.size = 1; s.high = 1;
+    s.gen = 0; s.aim = null; s.tag = 0; s.sub = 12;
+    this.shells.push(s);
+    return s;
+  }
+
+  private fireLob(t: TowerX): boolean {
     const n = this.targets(t, 1);
     if (n === 0) return false;
     const e = this.candE[0];
+    this.beginShot();
     this.fired(t, e);
     // lead the target so the shell lands where it will be
     const p = this.path.at(Math.min(this.path.len, e.d + this.speedOf(e) * SHELL_FLIGHT), e.off, this.pt);
-    const s = this.shellPool.pop() ?? ({} as ShellX);
-    s.kind = kind; s.x0 = t.x; s.y0 = t.y; s.x1 = p.x; s.y1 = p.y;
-    s.t0 = this.time; s.dur = SHELL_FLIGHT; s.radius = t.s.radius;
-    s.src = t; s.dmg = t.s.dmg; s.dur2 = t.s.dur;
-    s.look = kind === 'plague' ? 'glob' : 'shell'; s.age = t.age; s.size = 1; s.high = 1; // STUB(sim-core): SHOT_LOOK by form
-    s.gen = 0; s.aim = null; s.tag = 0; s.sub = 12;
-    this.shells.push(s);
-    this.sfx(kind === 'bombard' ? 'nova_fire' : 'venom');
+    this.lob(t, p.x, p.y, t.s.dmg, t.s.radius, SHELL_FLIGHT);
+    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
     return true;
   }
 
   private shellStep(): void {
     const list = this.shells;
+    const ctx = this.ctx;
     let i = 0;
     while (i < list.length) {
       const s = list[i];
+      const aim = s.aim;
+      if (aim && aim.alive) { s.x1 = aim.x; s.y1 = aim.y; } // homing (Direct Hit)
       if (this.time < s.t0 + s.dur) { i++; continue; }
-      if (s.kind === 'bombard') {
-        const n = this.query(s.x1, s.y1, s.radius, true);
-        const f = splashScale(n);
-        for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, s.src, F_CRIT);
-        this.fx.blast(s.x1, s.y1, s.radius, s.src.def.color);
-        this.sfx('nova_hit');
-      } else {
+      const src = s.src;
+      this.beginShot();
+      let n = 0;
+      if (s.kind === 'plague') {
         this.landPool(s);
+        if (s.gen === 0) { const snd = impactSound('plague', AGE_IDS[s.age]); if (snd) this.towerSound(src, snd); }
+      } else {
+        n = this.queryInto(s.x1, s.y1, s.radius, true, this.qb);
+        if (src.type === 'bombard') {
+          const f = splashScale(n, src.s.falloff ?? SPLASH_SOFTCAP);
+          for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT);
+          this.fx.blast(s.x1, s.y1, s.radius, src.def.color);
+          if (s.gen === 0) { const snd = impactSound('bombard', AGE_IDS[s.age]); if (snd) this.towerSound(src, snd); }
+        }
       }
-      list[i] = list[list.length - 1];
+      let keep = false;
+      const lh = src.hk.land;
+      if (lh) for (let k = 0; k < lh.length; k++) if (lh[k](src, s, this.qb, n, ctx)) keep = true;
+      if (keep && list[i] === s) { i++; continue; } // re-armed for another flight (Skip Shot)
+      const j = list.indexOf(s, i);
+      if (j < 0) continue;
+      list[j] = list[list.length - 1];
       list.pop();
       this.shellPool.push(s);
     }
@@ -1017,12 +1609,15 @@ export class Game implements GameApi {
 
   /**
    * A Plague glob landing on (most of) an existing pool refreshes and tops up that pool instead of adding
-   * another; past MAX_ZONES the pool closest to drying up is recycled. Same damage on the lane, far fewer zones.
+   * another. Past MAX_ZONES pools: the oldest pool of the same tower is recycled first, Bog pools last.
    */
   private landPool(s: ShellX): void {
     const until = this.time + s.dur2;
-    let soonest: ZoneX | null = null;
+    let pools = 0;
+    let same: ZoneX | null = null, soonest: ZoneX | null = null, any: ZoneX | null = null;
     for (const o of this.zones) {
+      if (o.kind !== 'pool' || this.time >= o.until) continue;
+      pools++;
       const dx = o.x - s.x1, dy = o.y - s.y1;
       const near = Math.min(o.r, s.radius) * 0.6;
       if (dx * dx + dy * dy <= near * near) {
@@ -1034,77 +1629,89 @@ export class Game implements GameApi {
         if (until > o.until) o.until = until;
         return;
       }
-      if (!soonest || o.until < soonest.until) soonest = o;
+      if (o.src === s.src && (!same || o.born < same.born)) same = o;
+      if ((!soonest || o.until < soonest.until) && !hasTier(o.src, BOG)) soonest = o;
+      if (!any || o.until < any.until) any = o;
     }
     let z: ZoneX;
-    if (this.zones.length >= MAX_ZONES && soonest) z = soonest;
+    const recycle = pools >= MAX_ZONES ? same ?? soonest ?? any : null;
+    if (recycle) z = recycle;
     else { z = this.zonePool.pop() ?? ({} as ZoneX); this.zones.push(z); }
     z.x = s.x1; z.y = s.y1; z.r = s.radius; z.born = this.time; z.until = until;
     z.src = s.src; z.dps = s.dmg; z.base = s.dmg; z.tick = 0;
     z.kind = 'pool'; z.x1 = s.x1; z.y1 = s.y1; z.fam = s.src.type; z.d = -1; z.r0 = s.radius; z.follow = null; z.inside = 0;
   }
 
+  /** An ability zone (outside the pool cap). */
+  private newZone(t: TowerX, kind: Exclude<Zone['kind'], 'pool'>): ZoneX {
+    const z: ZoneX = {
+      x: t.x, y: t.y, r: 1, born: this.time, until: Infinity, kind, x1: t.x, y1: t.y, fam: t.type,
+      src: t, dps: 0, base: 0, tick: 0, d: -1, r0: 1, follow: null, inside: 0,
+    };
+    this.zones.push(z);
+    return z;
+  }
+
   private zoneStep(): void {
     const list = this.zones;
+    const ctx = this.ctx;
     let i = 0;
     while (i < list.length) {
       const z = list[i];
       if (this.time >= z.until) {
         list[i] = list[list.length - 1];
         list.pop();
-        this.zonePool.push(z);
+        if (z.kind === 'pool') this.zonePool.push(z);
         continue;
       }
       i++;
+      const fo = z.follow;
+      if (fo && fo.alive) { z.x = z.x1 = fo.x; z.y = z.y1 = fo.y; }
       if (this.time < z.born + z.tick * 0.25) continue;
       z.tick++;
-      const n = this.query(z.x, z.y, z.r, true);
-      const until = this.time + POISON_LINGER;
-      const f = splashScale(n);
-      for (let k = 0; k < n; k++) {
-        const e = this.qb[k];
-        if (e.poison <= z.base) { e.poison = z.base; e.poisonSrc = z.src; }
-        if (e.poisonUntil < until) e.poisonUntil = until;
-        this.hurt(e, z.dps * 0.25 * f, z.src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
+      const src = z.src;
+      const hooks = src.hk.zoneTick;
+      if (!(z.dps > 0) && !hooks) continue;
+      const n = z.x1 !== z.x || z.y1 !== z.y
+        ? this.capsuleInto(z.x, z.y, z.x1, z.y1, z.r, this.qb)
+        : this.queryInto(z.x, z.y, z.r, true, this.qb);
+      z.inside = n;
+      if (z.dps > 0 && n > 0) {
+        this.beginShot();
+        const linger = src.s.linger ?? POISON_LINGER;
+        const f = splashScale(n, src.s.falloff ?? SPLASH_SOFTCAP);
+        for (let k = 0; k < n; k++) {
+          const e = this.qb[k];
+          St.poison(e, z.base, linger, src, ctx);
+          this.hurt(e, z.dps * 0.25 * f, src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
+        }
       }
+      if (hooks) for (let k = 0; k < hooks.length; k++) hooks[k](src, z, this.qb, n, ctx);
     }
   }
 
   private fireCryo(t: TowerX): boolean {
-    const n = this.inRange(t);
+    const n = this.inRangeInto(t, this.qb);
     if (n === 0) return false;
     const s = t.s;
     const freeze = this.mods.t.snare.freeze;
-    const f = splashScale(n);
+    const f = splashScale(n, s.falloff ?? SPLASH_SOFTCAP);
+    const ctx = this.ctx;
+    this.beginShot();
     this.fired(t, this.qb[0]);
-    // copy hits into candE-free iteration: hurt never queries, so qb stays valid
+    // hurt never queries, so qb stays valid while we walk it
     for (let k = 0; k < n; k++) {
       const e = this.qb[k];
-      this.slowE(e, s.slow, s.dur);
-      // a thawed enemy cannot be frozen again for FREEZE_IMMUNE seconds, so it is never held still for good
-      if (freeze > 0 && !e.boss && this.time >= e.frozenUntil + FREEZE_IMMUNE && this.rnd() < freeze) e.frozenUntil = this.time + FREEZE_TIME;
+      St.slow(e, s.slow, s.dur, t, ctx);
+      // the shared freeze gate: no bosses, 1.5 s immunity after a thaw, nothing at the live cap
+      if (freeze > 0 && !e.boss && this.rnd() < freeze) St.freeze(e, ctx);
       this.hurt(e, s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
     }
     this.fx.ring(t.x, t.y, s.range, t.def.color);
-    this.sfx('cryo');
+    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    const ph = t.hk.pulse;
+    if (ph) for (let k = 0; k < ph.length; k++) ph[k](t, t.x, t.y, s.range, this.qb, n, ctx);
     return true;
-  }
-
-  /** All alive enemies in a tower's range into qb. */
-  private inRange(t: TowerX): number {
-    const tiles = t.tiles, start = this.bStart, items = this.bItems, qb = this.qb;
-    const r2 = t.s.range * t.s.range;
-    let n = 0;
-    for (let ii = 0; ii < tiles.length; ii++) {
-      const ti = tiles[ii];
-      for (let p = start[ti], end = start[ti + 1]; p < end; p++) {
-        const e = items[p];
-        if (!e.alive) continue;
-        const dx = e.x - t.x, dy = e.y - t.y;
-        if (dx * dx + dy * dy <= r2) qb[n++] = e;
-      }
-    }
-    return n;
   }
 
   private fireTesla(t: TowerX): boolean {
@@ -1112,17 +1719,21 @@ export class Game implements GameApi {
     if (n === 0) return false;
     let cur = this.candE[0];
     this.fired(t, cur);
-    const mark = ++this.shotMark;
+    const mark = this.beginShot();
     const pts: number[] = [t.x, t.y, cur.x, cur.y];
-    let dmg = t.s.dmg;
+    const dmg = t.s.dmg;
+    const jump = t.s.jump ?? TESLA_JUMP;
+    const reach = this.anyCharge ? Math.min(St.CHARGE_JUMP_CAP, Math.max(jump, jump * St.CHARGE_JUMP_MUL)) : jump;
+    const time = this.time;
     let f = 1;
     cur.mark = mark;
     // collect the chain first (queries), then apply damage
     const chain = this.candE;
     chain[0] = cur;
     let len = 1;
-    for (let j = 0; j < t.s.chain; j++) {
-      const m = this.query(cur.x, cur.y, TESLA_JUMP, false);
+    const maxLen = Math.min(t.s.chain + 1, HIT_CAP);
+    for (let j = 1; j < maxLen; j++) {
+      const m = this.queryInto(cur.x, cur.y, reach, false, this.qb);
       let best: EnemyX | null = null;
       let bd = Infinity;
       for (let k = 0; k < m; k++) {
@@ -1130,6 +1741,7 @@ export class Game implements GameApi {
         if (o.mark === mark) continue;
         const dx = o.x - cur.x, dy = o.y - cur.y;
         const d2 = dx * dx + dy * dy;
+        if (reach > jump) { const rr = St.jumpTo(o, jump, time); if (d2 > rr * rr) continue; }
         if (d2 < bd) { bd = d2; best = o; }
       }
       if (!best) break;
@@ -1143,7 +1755,7 @@ export class Game implements GameApi {
       f = Math.max(0.3, f * 0.85);
     }
     this.fx.bolt(pts, t.def.color);
-    this.sfx('tesla');
+    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
     return true;
   }
 
@@ -1151,6 +1763,7 @@ export class Game implements GameApi {
     const n = this.targets(t, 1);
     if (n === 0) return false;
     const e = this.candE[0];
+    this.beginShot();
     this.fired(t, e);
     let dx = e.x - t.x, dy = e.y - t.y;
     const l = Math.hypot(dx, dy) || 1;
@@ -1158,41 +1771,144 @@ export class Game implements GameApi {
     const range = t.s.range;
     const x1 = t.x + dx * range, y1 = t.y + dy * range;
     const half = t.s.width / 2;
-    const tiles = t.tiles, start = this.bStart, items = this.bItems;
-    let m = 0;
-    for (let ii = 0; ii < tiles.length; ii++) {
-      const ti = tiles[ii];
-      for (let p = start[ti], end = start[ti + 1]; p < end; p++) {
-        const o = items[p];
-        if (!o.alive) continue;
-        const ox = o.x - t.x, oy = o.y - t.y;
-        const along = ox * dx + oy * dy;
-        if (along < 0 || along > range + o.r) continue;
-        const perp = Math.abs(ox * dy - oy * dx);
-        if (perp <= half + o.r) this.qb[m++] = o;
-      }
+    const qb = this.qb;
+    const m = this.lineInto(t.x, t.y, x1, y1, half, qb);
+    // crowd falloff counted per lane crossing of the beam, so a long beam is not weaker per enemy
+    const soft = t.s.falloff ?? SPLASH_SOFTCAP;
+    let i = 0;
+    let quiet = 0;
+    while (i < m) {
+      let j = i + 1;
+      while (j < m && Math.abs(qb[j].d - qb[j - 1].d) <= BEAM_CROSSING) j++;
+      const f = splashScale(j - i, soft);
+      for (let k = i; k < j; k++) this.hurt(qb[k], t.s.dmg * f, t, F_CRIT | (quiet++ < 4 ? 0 : F_QUIET));
+      i = j;
     }
-    const f = splashScale(m);
-    for (let k = 0; k < m; k++) this.hurt(this.qb[k], t.s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
-    this.fx.beam(t.x, t.y, x1, y1, t.s.width, t.def.color);
-    this.sfx('lance');
+    this.fx.beam(t.x, t.y, x1, y1, t.s.width, t.def.color, SHOT_LOOK.marksman[t.age], t.age);
+    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
     return true;
+  }
+
+  // =====================================================================================
+  // Helpers for the ability context
+  // =====================================================================================
+
+  private towerById(id: number): TowerX | null {
+    const list = this.towers;
+    for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  private claimStrike(): number {
+    if (this.strikeTokens < 1) return -1;
+    const lane = this.laneTiles, start = this.bStart, lock = this.strikeLock;
+    let best = -1, bn = 0;
+    for (let k = 0; k < lane.length; k++) {
+      const i = lane[k];
+      if (lock[i] > this.time) continue;
+      const n = start[i + 1] - start[i];
+      if (n > bn) { bn = n; best = i; }
+    }
+    if (best < 0) return -1;
+    lock[best] = this.time + STRIKE_LOCK;
+    this.strikeTokens--;
+    return best;
+  }
+
+  private nearD = { d: 0, dist: 0 };
+  private nearestLane(x: number, y: number): number {
+    const p = this.path;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < p.n; i++) {
+      const dx = p.px[i] - x, dy = p.py[i] - y;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+    }
+    this.nearD.d = best * (p.len / Math.max(1, p.n - 1));
+    this.nearD.dist = Math.sqrt(bd);
+    return this.nearD.d;
+  }
+
+  private makeCtx(): AbilityCtx {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const g = this;
+    const ctx: AbilityCtx = {
+      get time() { return g.time; },
+      get wave() { return g.wave; },
+      get worldAge() { return g.worldAge; },
+      get waveActive() { return g.runs.length > 0; },
+      get full() { return g.full; },
+      get mods() { return g.mods; },
+      path: g.path,
+      get towers() { return g.towers; },
+      get enemies() { return g.enemies; },
+      get fx() { return g.fx; },
+      get sfx() { return g.sfx; },
+      rnd: () => g.rnd(),
+      query: (x, y, r, pad, out) => g.queryInto(x, y, r, pad, out),
+      inRange: (t, out) => g.inRangeInto(t, out),
+      targets: (t, k, out, mode) => {
+        if (k <= 0) return 0;
+        if (g.xA.length < k) { g.xA = new Float64Array(k * 2); g.xB = new Float64Array(k * 2); }
+        return g.pickTargets(t, k, out, g.xA, g.xB, mode ?? t.mode);
+      },
+      line: (x0, y0, x1, y1, w, out) => g.lineInto(x0, y0, x1, y1, w, out),
+      tileCount: (ti) => (ti >= 0 && ti < NT ? g.bStart[ti + 1] - g.bStart[ti] : 0),
+      claimStrike: () => g.claimStrike(),
+      nearestLane: (x, y) => g.nearestLane(x, y),
+      get near() { return g.nearD; },
+      hurt: (e, dmg, src, flags) => g.hurt(e, dmg, src, flags),
+      beginShot: () => g.beginShot(),
+      get shotMark() { return g.shotMark; },
+      canHit: () => g.shotHits < HIT_CAP,
+      get hitFlags() { return g.curFlags; },
+      defer: (e) => { g.dq.push(e); },
+      baseFire: (t) => g.coreFire(t),
+      freeShot: (t) => {
+        if (g.freeShots >= FREE_SHOTS) return false;
+        g.freeShots++;
+        const ok = g.fire(t);
+        if (ok) g.shotHooks(t, true);
+        return ok;
+      },
+      tracer: (t, slot, x1, y1) => g.tracerFx(t, slot, x1, y1),
+      towerSound: (t, name) => g.towerSound(t, name),
+      lob: (t, x1, y1, dmg, radius, flight) => g.lob(t, x1, y1, dmg, radius, flight),
+      zone: (t, kind) => g.newZone(t, kind),
+      removeZone: (z) => { z.until = -1; },
+      addGold: (v, x, y) => {
+        if (!(v > 0)) return;
+        g.addGold(v);
+        if (g.textTokens >= 1) { g.textTokens--; g.fx.text(x, y, '+' + fmt(v), 'gold'); }
+      },
+      addXp: (v) => { if (v > 0) g.addXp(v); },
+      queueEpic: (source) => { g.pendingEpic++; g.events.push({ kind: 'epic', source }); },
+      get hpPerGold() { return g.wHpPerGold; },
+      get xpPerGold() { return g.wXpPerGold; },
+      get waveGold() { return g.wGold; },
+      payout: (t, amount) => g.payout(t, amount),
+      get toll() { return g.toll; },
+      markDirty: () => { g.dirty = true; },
+      famState: <T>(family: TowerId, init: () => T): T => {
+        let s = g.famStates.get(family) as T | undefined;
+        if (s === undefined) { s = init(); g.famStates.set(family, s); }
+        return s;
+      },
+      towerById: (id) => g.towerById(id),
+    };
+    return ctx;
   }
 }
 
-/**
- * Area hits (Bombard, Snare, Marksman, Plague pools, Chain Reaction) do full damage to up to SPLASH_SOFTCAP enemies;
- * past that each target takes sqrt(SPLASH_SOFTCAP / n) of it, so the total keeps growing (with sqrt n)
- * but a dense swarm does not multiply area damage without limit.
- */
-function splashScale(n: number): number { return n <= SPLASH_SOFTCAP ? 1 : Math.sqrt(SPLASH_SOFTCAP / n); }
+const WORLD_WAVES = 30; // mirrors WORLD_AGE_WAVES; kept local so wavesToAdvance reads simply
+const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
 
-/** Mk tier (0 = Mk I) for a tower whose three track levels add up to `levels`. */
-export function tierOf(levels: number): number {
-  let n = 0;
-  for (const a of TIER_AT) if (levels >= a) n++;
-  return n;
-}
+/**
+ * Area hits (Bombard, Snare, Marksman, Plague pools, Chain Reaction) do full damage to up to `soft` enemies
+ * (SPLASH_SOFTCAP 8 unless the tower's falloff stat raises it); past that each target takes sqrt(soft / n) of
+ * it, so the total keeps growing (with sqrt n) but a dense swarm does not multiply area damage without limit.
+ */
+function splashScale(n: number, soft: number): number { return n <= soft ? 1 : Math.sqrt(soft / n); }
 
 function emptyStats(): TowerStats {
   return {
@@ -1202,3 +1918,10 @@ function emptyStats(): TowerStats {
   };
 }
 
+function cloneStats(s: TowerStats): TowerStats {
+  return {
+    dmg: s.dmg, rate: s.rate, range: s.range, crit: s.crit, radius: s.radius, slow: s.slow, dur: s.dur, chain: s.chain,
+    width: s.width, multi: s.multi, buffDmg: s.buffDmg, buffRate: s.buffRate, income: s.income, bounty: s.bounty,
+    minRange: s.minRange, bigFirst: s.bigFirst, falloff: s.falloff, linger: s.linger, jump: s.jump,
+  };
+}

@@ -30,6 +30,10 @@ export const START_LIVES = 100;
 export const LIVES_PER_META = 10;
 export const REINFORCE_LIVES = 25;
 export const SELL_REFUND = 0.7;
+/** Moving a tower costs this share of the gold spent on it (a swap: of the cheaper tower's); fourth pass. TUNE. */
+export const MOVE_PRICE = 0.1;
+/** Seconds a moved tower does not fire. */
+export const MOVE_PAUSE = 2;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
 /** @deprecated Mk tiers are gone (BUILD.md ruling 4: a tower's rank is its age). Kept only until the UI stops importing it. */
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];

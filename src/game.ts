@@ -7,12 +7,12 @@
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
-  SELL_REFUND, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
+  SELL_REFUND, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, earlyHp, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
+  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, MoveQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, Zone,
 } from './types';
@@ -379,6 +379,65 @@ export class Game implements GameApi {
     this.recompute();
     this.fx.towerEvent(t, 'sell');
     return v;
+  }
+
+  moveQuote(t: Tower, c: number, r: number): MoveQuote {
+    const ok = !this.over && this.towers.indexOf(t as TowerX) >= 0 && (c !== t.c || r !== t.r) && this.canBuild(c, r);
+    const cost = Math.ceil(t.spent * MOVE_PRICE);
+    return { ok, cost, afford: this.gold >= cost };
+  }
+
+  moveTower(t: Tower, c: number, r: number): boolean {
+    const q = this.moveQuote(t, c, r);
+    if (!q.ok || !q.afford) return false;
+    this.gold -= q.cost;
+    const x = t as TowerX;
+    this.unplace(x);
+    this.grid[t.r * COLS + t.c] = null;
+    x.c = c; x.r = r; x.x = c + 0.5; x.y = r + 0.5;
+    this.grid[r * COLS + c] = x;
+    this.replace([x]);
+    return true;
+  }
+
+  swapQuote(a: Tower, b: Tower): MoveQuote {
+    const ok = !this.over && a !== b && this.towers.indexOf(a as TowerX) >= 0 && this.towers.indexOf(b as TowerX) >= 0;
+    const cost = Math.ceil(Math.min(a.spent, b.spent) * MOVE_PRICE);
+    return { ok, cost, afford: this.gold >= cost };
+  }
+
+  swapTowers(a: Tower, b: Tower): boolean {
+    const q = this.swapQuote(a, b);
+    if (!q.ok || !q.afford) return false;
+    this.gold -= q.cost;
+    const x = a as TowerX, y = b as TowerX;
+    this.unplace(x); this.unplace(y);
+    const { c, r } = x;
+    x.c = y.c; x.r = y.r; x.x = x.c + 0.5; x.y = x.r + 0.5;
+    y.c = c; y.r = r; y.x = c + 0.5; y.y = r + 0.5;
+    this.grid[x.r * COLS + x.c] = x;
+    this.grid[y.r * COLS + y.c] = y;
+    this.replace([x, y]);
+    return true;
+  }
+
+  /** Before a move: what a tower's tiers keep at its old spot goes (as on a sale; pools stay and dry up). */
+  private unplace(x: TowerX): void {
+    const sh = x.hk.sold;
+    if (sh) for (let k = 0; k < sh.length; k++) sh[k](x, this.ctx);
+    for (const z of this.zones) if (z.src === x && z.kind !== 'pool') z.until = this.time;
+  }
+
+  /** After a move: stats and links again, the tiers' built hooks at the new spot, a short pause in firing. */
+  private replace(list: TowerX[]): void {
+    this.recompute();
+    for (const x of list) {
+      const bh = x.hk.built;
+      if (bh) for (let k = 0; k < bh.length; k++) bh[k](x, this.ctx);
+      if (x.type !== 'treasury' && x.type !== 'rally') x.cd = Math.max(x.cd, MOVE_PAUSE);
+      x.aim = null;
+      this.fx.towerEvent(x, 'place');
+    }
   }
 
   modes(t: Tower): TargetMode[] {

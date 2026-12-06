@@ -368,6 +368,8 @@ export type GameEvent =
   | { kind: 'ageBoss'; age: AgeIx; wave: number }                 // an age-boss wave was sent
   | { kind: 'epic'; source: 'tech' | 'wonder' };                  // an epic perk pick was queued
 
+export interface MoveQuote { ok: boolean; cost: number; afford: boolean }
+
 export interface GameOptions {
   fx?: FxSink; sfx?: SfxSink; meta?: MetaLevels; seed?: number;
   /** Added for the Tower Lab (src/lab): a custom lane as tile-centre waypoints (default WAYPOINTS). With a custom
@@ -400,6 +402,14 @@ export interface GameApi extends RenderState {
   upgrade(t: Tower, track: Track, count: number): number; // returns levels bought
   sellValue(t: Tower): number;
   sell(t: Tower): number;
+  // Move (fourth pass, lead's ruling): a tower moves to any free buildable tile for MOVE_PRICE (10%) of the gold
+  // spent on it; two towers swap places for 10% of the cheaper one's gold spent. A moved tower does not fire for
+  // MOVE_PAUSE (2) seconds (optional members: the dev fake lacks them). ok = false when the move is not allowed (tile not free, same tile, game over);
+  // afford = enough gold. moveTower / swapTowers return true when done.
+  moveQuote?(t: Tower, c: number, r: number): MoveQuote;
+  moveTower?(t: Tower, c: number, r: number): boolean;
+  swapQuote?(a: Tower, b: Tower): MoveQuote;
+  swapTowers?(a: Tower, b: Tower): boolean;
   setMode(t: Tower, mode: TargetMode): void;
   dps(t: Tower): number;               // rough damage per second for display; 0 for Rally and Treasury
 

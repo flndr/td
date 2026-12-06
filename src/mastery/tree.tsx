@@ -18,6 +18,7 @@ export function getLayout(mode: Mode): TreeLayout { return layouts[mode] ?? (lay
 /** A tap on a node: with quick buy on, a node that can be bought is bought at once; otherwise it is selected. */
 export function tapNode(id: NodeId): void {
   if (playing.value) return;
+  hovered.value = null;
   if (quickBuy.value && statuses.value.get(id)?.state === 'buy') { buyNode(id); selected.value = null; return; }
   selected.value = selected.value === id ? null : id;
 }
@@ -93,7 +94,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
       aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, build.value)}`}
       onClick={(e) => { e.stopPropagation(); tapNode(n.id); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapNode(n.id); } }}
-      onMouseEnter={() => { if (wide.value) hovered.value = n.id; }}
+      onMouseEnter={() => { if (wide.value && selected.value !== n.id) hovered.value = n.id; }}
       onMouseLeave={() => { if (hovered.value === n.id) hovered.value = null; }}>
       <rect class="nd-hit" x={-half} y={-half} width={half * 2} height={half * 2} />
       <circle class="nd-halo" r={r + (big ? 5 : 4)} />
@@ -276,18 +277,21 @@ function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: 
 /** The whole tree as a thumbnail: one dot per node, lit where the build owns it. The shape of a build at a glance,
  *  and everything it leaves dark. */
 export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?: string }): JSX.Element {
-  const dx = 4.6, dy = 5.2, laneW = dx * 4 + 5;
-  const w = TREE.lanes.length * laneW - 1, h = dy * 6 + 2;
+  const dx = 5, dy = 5.6, laneW = dx * 4 + 5.5;
+  const w = TREE.lanes.length * laneW - 2.5, h = dy * 6 + 0.4;
   return (
     <svg class="mini" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label ?? 'The shape of this build in the tree'}>
       {TREE.lanes.map((l, i) => {
-        const x0 = i * laneW + 2.2;
+        const x0 = i * laneW;
         return (
           <g key={l.id} style={{ '--c': l.colour }}>
-            {l.core.map((c) => <circle key={c.id} class={nodes.has(c.id) ? 'is-on' : ''} cx={x0} cy={c.column * dy + 3.4} r="1.75" />)}
-            {l.paths.map((p) => p.tiers.map((t) => <circle key={t.id} class={nodes.has(t.id) ? 'is-on' : ''} cx={x0 + (p.ix + 1) * dx} cy={t.column * dy + 3.4} r="1.25" />))}
+            {l.core.map((c) => <rect key={c.id} class={nodes.has(c.id) ? 'is-on' : ''} x={x0} y={c.column * dy} width={dx - 0.6} height={dy - 0.6} rx="1.3" />)}
+            {l.paths.map((p) => p.tiers.map((t) => (
+              <rect key={t.id} class={nodes.has(t.id) ? 'is-on' : ''} x={x0 + (p.ix + 1) * dx + 0.5} y={t.column * dy + 0.6} width={dx - 1.8} height={dy - 1.8} rx="1" />
+            )))}
             {TREE.synergies.filter((s) => s.lane === l.id).map((s) => (
-              <rect key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} x={x0 + 4 * dx - 1.1} y={s.column * dy + 2.3} width="2.2" height="2.2" transform={`rotate(45 ${x0 + 4 * dx} ${s.column * dy + 3.4})`} />
+              <rect key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} x={x0 + 4 * dx + 0.7} y={s.column * dy + 1.5} width="2.6" height="2.6"
+                transform={`rotate(45 ${x0 + 4 * dx + 2} ${s.column * dy + 2.8})`} />
             ))}
           </g>
         );

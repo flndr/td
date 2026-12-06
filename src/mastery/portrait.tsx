@@ -109,10 +109,13 @@ export function Schematic({ build, fresh, detail }: { build: MachineBuild; fresh
   );
 }
 
+/** For checking the schematic while the pictures exist: mastery.html?art=0 */
+const schematicOnly = ((): boolean => { try { return /[?&]art=0\b/.test(location.search); } catch { return false; } })();
+
 /** The portrait: the layered pictures when they exist, else the schematic. */
 export function Portrait({ build, fresh, detail }: { build: MachineBuild; fresh: ReadonlySet<string>; detail?: boolean }): JSX.Element {
   const [broken, setBroken] = useState(false);
-  if (!MACHINE_ART.available || broken) return <Schematic build={build} fresh={fresh} detail={detail} />;
+  if (!MACHINE_ART.available || broken || schematicOnly) return <Schematic build={build} fresh={fresh} detail={detail} />;
   const frame = MACHINE_ART.frames[Math.max(0, Math.min(MACHINE_ART.frames.length - 1, build.worldAge))];
   const dir = `${MACHINE_ART.base}/${frame}`;
   const runs = MACHINE_ART.order.filter((m) => build.nodes.includes(spineId(m, 0)));

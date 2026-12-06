@@ -210,7 +210,11 @@ if (SCENE === 'machines' || SCENE === 'mcrowd') {
 
 const view: ViewState = { selected: SCENE ? null : st.towers[11], ghost: SCENE ? null : { type: 'marksman', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
 if (SCENE === 'machines') {
-  view.selected = machines[3].main;
+  view.selected = null;
+  // the empty machine selected (ViewState.selectedMachine), points to spend on two, a free item slot on one
+  Object.assign(view, { selectedMachine: machines[0], stashHasItem: true });
+  Object.assign(machines[1], { pointsLeft: 2 });
+  Object.assign(machines[2], { pointsLeft: 1, items: [], itemSlots: 1 });
   view.ghost = { type: 'shooter', c: 8, r: 6, ok: true, machine: true } as ViewState['ghost'];
 }
 

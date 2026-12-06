@@ -1,0 +1,128 @@
+[
+  {
+    "file": "stone-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "stone",
+    "alt": "Age of Defense on a phone, Stone Age, wave 22: a column of warriors winds across the meadow past sling throwers, rock throwers and tar pits while the Stone champion pushes through in its red ring."
+  },
+  {
+    "file": "bronze-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "bronze",
+    "alt": "Age of Defense on a phone, Bronze Age, wave 51: the swarm fills the desert road between archer towers, catapults and a war drum, with two Bronze champions in the crowd."
+  },
+  {
+    "file": "medieval-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "medieval",
+    "alt": "Age of Defense on a phone, Medieval Age, wave 70: crossbows, trebuchets and a bell tower cut into the horde on the farmland road as the Medieval champions enter."
+  },
+  {
+    "file": "industrial-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "industrial",
+    "alt": "Age of Defense on a phone, Industrial Age, wave 101: gatling guns, field cannons and lightning cages hold a factory road packed with enemies and three champions."
+  },
+  {
+    "file": "modern-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "Age of Defense on a phone, Modern Age, wave 130: machine-gun nests, howitzers and cryo sprayers fight a column led by armoured Modern champions."
+  },
+  {
+    "file": "future-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "future",
+    "alt": "Age of Defense on a phone, Future Age, wave 182: pulse lasers, nova cannons and storm lattices blaze at the swarm while the Harvester age boss crawls down the lane."
+  },
+  {
+    "file": "stone-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "stone",
+    "alt": "Stone Age board in battle: warriors crowd the dirt lane through the meadow, Stone towers fire and a champion walks in its red ring."
+  },
+  {
+    "file": "bronze-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "bronze",
+    "alt": "Bronze Age board in battle: the swarm floods the desert road from the gate in the north to the fields near the walls, with catapult blasts and plague clouds."
+  },
+  {
+    "file": "medieval-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "medieval",
+    "alt": "Medieval Age board in battle: the horde marches along the cobbled road past fields and a windmill while trebuchet shots burst among them."
+  },
+  {
+    "file": "industrial-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "industrial",
+    "alt": "Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below."
+  },
+  {
+    "file": "modern-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "modern",
+    "alt": "Modern Age board in battle: tanks and soldiers on the asphalt road, frost fields, explosions and poison around the towers."
+  },
+  {
+    "file": "future-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "future",
+    "alt": "Future Age board in battle: the Harvester boss and a crowd of painted enemies under laser beams and a nova blast."
+  },
+  {
+    "file": "hero-wide.webp",
+    "width": 1300,
+    "height": 731,
+    "age": "bronze",
+    "alt": "A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd."
+  },
+  {
+    "file": "hero-tall.webp",
+    "width": 1300,
+    "height": 1733,
+    "age": "bronze",
+    "alt": "A Bronze Age board in full battle: the swarm winds down the whole desert road between the towers toward the walls."
+  },
+  {
+    "file": "detail-boss.webp",
+    "width": 480,
+    "height": 360,
+    "age": "future",
+    "alt": "The Harvester, the Future Age boss, with its name, health bar and red ring, walking through a plague cloud past the towers."
+  },
+  {
+    "file": "detail-crowd.webp",
+    "width": 780,
+    "height": 439,
+    "age": "medieval",
+    "alt": "A Medieval crowd being cut down: trebuchet blasts and poison burst along the road as big damage numbers fly."
+  },
+  {
+    "file": "detail-pick.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "industrial",
+    "alt": "The ability pick sheet after advancing a tower to the Machine-Gun Nest: three paths, Ricochet, Spray and Piercing, with what each does."
+  },
+  {
+    "file": "detail-sweep.webp",
+    "width": 680,
+    "height": 1020,
+    "age": "bronze",
+    "alt": "The world changing age: a bright band sweeps down the board, turning the Stone Age meadow into the Bronze Age desert after the Mammoth falls."
+  }
+]

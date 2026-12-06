@@ -1,0 +1,477 @@
+// Tower Lab interface (Preact + signals): source bar, four lanes with their readouts, the comparison, the run
+// controls, and the sheets (enemy source, tower configuration, modifiers).
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { fmt as gameFmt, TOWERS, TOWER_ORDER, META } from '../config';
+import { AGES, FAMILIES, UPGRADES_PER_AGE, formName, worldAgeOfWave } from '../data/ages';
+import { FAMILY_ABILITIES, TIERS, type TierId } from '../data/abilities';
+import * as E from './engine';
+import { drawLane, artTick } from './draw';
+import {
+  LANES, SLOT_ROWS, STREAM_KINDS, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
+  type LaneStats, type SourceConfig, type StreamKind, type TowerConfig,
+} from './sim';
+import { VIEW_TOP } from './draw';
+import type { AgeIx, MetaId, TargetMode, TowerId } from '../types';
+
+declare const __LAB_BUILD__: { commit: string; sim: string; time: string };
+
+const fmt = (n: number): string => (n !== n ? '0' : gameFmt(n));
+const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' s' : Math.round(s) + ' s');
+const pct = (f: number): string => (f * 100 >= 99.95 ? '100' : (f * 100).toFixed(1)) + '%';
+const AGE_SHORT = ['Stone', 'Bronze', 'Medieval', 'Industrial', 'Modern', 'Future'];
+const MODE_NAME: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
+const LANE_COL = ['#29E0FF', '#FFD23F', '#FF8A3D', '#B38CFF'];
+
+type Sheet = { kind: 'tower'; lane: number; idx: number } | { kind: 'source' } | { kind: 'mods' } | null;
+const sheet = signal<Sheet>(null);
+const metric = signal<'dealt' | 'dps' | 'stopped' | 'perGold' | 'kills' | 'clear'>('dealt');
+
+// ---------- app ----------
+
+export function App() {
+  void E.tick.value;
+  const info = E.schedInfo.value;
+  const src = E.source.value;
+  useLoop();
+  return (
+    <div class="lab">
+      <header class="lab-top">
+        <div class="lab-title">
+          <b>Tower Lab</b>
+          <span class="lab-build">build {__LAB_BUILD__.commit} · sim {__LAB_BUILD__.sim} · {__LAB_BUILD__.time}</span>
+        </div>
+        <button class="lab-btn lab-ghost" onClick={() => (sheet.value = { kind: 'mods' })}>Modifiers{Object.values(E.meta.value).some((v) => v) ? ' •' : ''}</button>
+      </header>
+      <section class="lab-source">
+        <button class="lab-src-main" onClick={() => (sheet.value = { kind: 'source' })}>
+          <span class="lab-lbl">{src.mode === 'wave' ? 'Real wave' : 'Custom stream'}{src.repeat ? ' · repeat' : ''}</span>
+          <b>{info.label}</b>
+          <span class="lab-mut">{AGES[info.worldAge].name} · {info.count} enemies over {info.last.toFixed(1)} s · {fmt(info.totalHp)} health</span>
+        </button>
+        <div class="lab-wavestep">
+          <button class="lab-btn lab-sq" aria-label="previous wave" onClick={() => E.setSource({ ...src, wave: Math.max(1, src.wave - 1) })}>−</button>
+          <button class="lab-btn lab-sq" aria-label="next wave" onClick={() => E.setSource({ ...src, wave: Math.min(200, src.wave + 1) })}>+</button>
+        </div>
+      </section>
+      <main class="lab-lanes">
+        {[0, 1, 2, 3].map((i) => <LaneBox key={i} ix={i} />)}
+        <Compare />
+        <p class="lab-foot">
+          Each lane is its own copy of the game's simulation on a straight lane, fed the same enemies (made once by the
+          game's wave code). Towers are built with the game's own build, upgrade, Advance and pick, with unlimited gold;
+          "gold" is what they cost in this wave's world. Permanent upgrades and level-up perks are off unless set under Modifiers.
+        </p>
+      </main>
+      <Controls />
+      <SheetHost />
+    </div>
+  );
+}
+
+function useLoop(): void {
+  useEffect(() => {
+    let raf = 0, last = performance.now(), lastArt = 0;
+    const loop = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      E.frame(dt, now);
+      for (let i = 0; i < LANES; i++) {
+        const cv = document.getElementById('lane-cv-' + i) as HTMLCanvasElement | null;
+        const s = sheet.value;
+        if (cv) drawLane(cv, E.lanes[i], { selected: s && s.kind === 'tower' && s.lane === i ? s.idx : -1, worldAge: E.schedInfo.value.worldAge }, now);
+      }
+      if (now - lastArt > 1000) { lastArt = now; artTick(now); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+}
+
+// ---------- one lane ----------
+
+function towerShort(c: TowerConfig): string {
+  const p = c.paths;
+  const pk = p[0] + p[1] + p[2] > 0 ? ` · ${['A', 'B', 'C'].map((s, i) => (p[i] ? s + p[i] : '')).filter(Boolean).join(' ')}` : '';
+  return `${formName(c.family, c.age)} ${c.buy.join('/')}${pk}`;
+}
+
+function LaneBox({ ix }: { ix: number }) {
+  void E.tick.value;
+  const lane = E.lanes[ix];
+  const st = lane.stats();
+  const cfgs = E.configs.value[ix];
+  const ref = useRef<HTMLCanvasElement>(null);
+  const onTap = (ev: PointerEvent) => {
+    const cv = ref.current;
+    if (!cv) return;
+    const rect = cv.getBoundingClientRect();
+    const S = rect.width / 10;
+    const c = Math.floor((ev.clientX - rect.left) / S);
+    const r = Math.floor((ev.clientY - rect.top) / S + VIEW_TOP);
+    if (c < 0 || c > 9) return;
+    const at = lane.towerAt(c, r);
+    if (at >= 0) { sheet.value = { kind: 'tower', lane: ix, idx: at }; return; }
+    if (SLOT_ROWS.includes(r)) {
+      const idx = E.addTower(ix, c, r, cfgs.length ? 'rally' : 'shooter');
+      sheet.value = { kind: 'tower', lane: ix, idx };
+    }
+  };
+  const err = lane.towers.find((t) => t.err)?.err;
+  return (
+    <section class="lab-lane" style={{ '--lc': LANE_COL[ix] }}>
+      <div class="lab-lane-h">
+        <span class="lab-lane-n">{ix + 1}</span>
+        <span class="lab-lane-t">{cfgs.length ? cfgs.map(towerShort).join(' + ') : 'No tower: tap a tile beside the lane'}</span>
+        <span class="lab-gold">{fmt(st.spent)} g</span>
+      </div>
+      <canvas id={'lane-cv-' + ix} ref={ref} class="lab-cv" onPointerUp={onTap} />
+      {err ? <div class="lab-err">{err}</div> : null}
+      <div class="lab-lane-s">
+        <span><i>DMG</i> {fmt(st.dealt)}</span>
+        <span><i>DPS</i> {fmt(st.dps)}<em> now {fmt(st.recent)}</em></span>
+        <span><i>Kills</i> {fmt(st.kills)}</span>
+        <span class={st.leaked ? 'bad' : ''}><i>Leaked</i> {fmt(st.leaked)}{st.leaked ? <em> {fmt(st.leakedHp)} hp</em> : null}</span>
+        <span><i>Clear</i> {fmtS(st.clearAt)}</span>
+        <span><i>/gold</i> {st.perGold >= 100 ? fmt(st.perGold) : st.perGold.toFixed(2)}</span>
+      </div>
+    </section>
+  );
+}
+
+// ---------- comparison ----------
+
+const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => number; show: (s: LaneStats) => string; low?: boolean }[] = [
+  { id: 'dealt', name: 'Damage', val: (s) => s.dealt, show: (s) => fmt(s.dealt) },
+  { id: 'dps', name: 'DPS', val: (s) => s.dps, show: (s) => fmt(s.dps) },
+  { id: 'stopped', name: 'Stopped', val: (s) => s.stopped, show: (s) => pct(s.stopped) },
+  { id: 'perGold', name: 'Dmg/gold', val: (s) => s.perGold, show: (s) => (s.perGold >= 100 ? fmt(s.perGold) : s.perGold.toFixed(2)) },
+  { id: 'kills', name: 'Kills', val: (s) => s.kills, show: (s) => fmt(s.kills) },
+  { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 ? Infinity : s.clearAt), show: (s) => fmtS(s.clearAt), low: true },
+];
+
+function Compare() {
+  void E.tick.value;
+  const st = E.laneStats();
+  const m = METRICS.find((x) => x.id === metric.value)!;
+  const vals = st.map(m.val);
+  const finite = vals.filter((v) => isFinite(v));
+  const best = finite.length ? (m.low ? Math.min(...finite) : Math.max(...finite)) : 0;
+  const top = finite.length ? Math.max(...finite) : 0;
+  return (
+    <section class="lab-cmp">
+      <div class="lab-cmp-h">
+        <span class="lab-lbl">Compare{E.finished.value ? ' · finished' : ''}</span>
+        <div class="lab-tabs">
+          {METRICS.map((x) => (
+            <button key={x.id} class={'lab-tab' + (x.id === metric.value ? ' on' : '')} onClick={() => (metric.value = x.id)}>{x.name}</button>
+          ))}
+        </div>
+      </div>
+      {st.map((s, i) => {
+        const v = vals[i];
+        const w = isFinite(v) && top > 0 ? Math.max(1, (v / top) * 100) : 0;
+        const isBest = isFinite(v) && v === best && finite.length > 0;
+        const rel = isFinite(v) && best > 0 && !isBest ? (m.low ? `+${(((v - best) / best) * 100).toFixed(0)}%` : `${(((v - best) / best) * 100).toFixed(0)}%`) : isBest ? 'best' : '';
+        return (
+          <div class="lab-bar-row" key={i} style={{ '--lc': LANE_COL[i] }}>
+            <span class="lab-lane-n">{i + 1}</span>
+            <div class="lab-bar"><div class="lab-bar-f" style={{ width: w + '%' }} /></div>
+            <b class="lab-bar-v">{m.show(s)}</b>
+            <span class={'lab-bar-r' + (isBest ? ' best' : '')}>{rel}</span>
+          </div>
+        );
+      })}
+      <table class="lab-table">
+        <thead><tr><th></th><th>Damage</th><th>DPS</th><th>Leaked hp</th><th>Gold</th><th>/gold</th></tr></thead>
+        <tbody>
+          {st.map((s, i) => (
+            <tr key={i}><td style={{ color: LANE_COL[i] }}>{i + 1}</td><td>{fmt(s.dealt)}</td><td>{fmt(s.dps)}</td><td>{fmt(s.leakedHp)}</td><td>{fmt(s.spent)}</td><td>{s.perGold >= 100 ? fmt(s.perGold) : s.perGold.toFixed(2)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+// ---------- controls ----------
+
+function Controls() {
+  const busy = E.busy.value;
+  const t = Math.max(...E.lanes.map((l) => l.game.time));
+  void E.tick.value;
+  return (
+    <nav class="lab-ctl">
+      <button class="lab-btn lab-sq" aria-label="reset" onClick={() => { E.resetAll(); E.playing.value = true; }} disabled={!!busy}>↺</button>
+      <button class="lab-btn lab-play" onClick={() => {
+        if (E.finished.value) { E.resetAll(); E.playing.value = true; } else E.playing.value = !E.playing.value;
+      }} disabled={!!busy}>{E.finished.value ? 'Again' : E.playing.value ? 'Pause' : 'Play'}</button>
+      <div class="lab-speeds">
+        {([1, 2, 4, 8] as E.Speed[]).map((s) => (
+          <button key={s} class={'lab-btn lab-spd' + (E.speed.value === s ? ' on' : '')} onClick={() => (E.speed.value = s)}>{s}x</button>
+        ))}
+      </div>
+      <button class="lab-btn lab-end" disabled={!!busy} onClick={() => { E.resetAll(); E.runToEnd(); }}>{busy || 'Run to end'}</button>
+      <span class="lab-clock">{t.toFixed(1)} s</span>
+    </nav>
+  );
+}
+
+// ---------- sheets ----------
+
+function SheetHost() {
+  const s = sheet.value;
+  if (!s) return null;
+  return (
+    <div class="lab-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) sheet.value = null; }}>
+      <div class="lab-sheet" role="dialog">
+        {s.kind === 'tower' ? <TowerSheet lane={s.lane} idx={s.idx} /> : s.kind === 'source' ? <SourceSheet /> : <ModsSheet />}
+      </div>
+    </div>
+  );
+}
+
+function SheetHead({ title, sub, color }: { title: string; sub?: string; color?: string }) {
+  return (
+    <div class="lab-sh-h">
+      <div>
+        <b style={color ? { color } : undefined}>{title}</b>
+        {sub ? <span class="lab-mut">{sub}</span> : null}
+      </div>
+      <button class="lab-btn lab-sq" aria-label="close" onClick={() => (sheet.value = null)}>✕</button>
+    </div>
+  );
+}
+
+function Stepper({ value, onChange, min, max, step = 1 }: { value: number; onChange: (v: number) => void; min: number; max: number; step?: number }) {
+  return (
+    <div class="lab-step">
+      <button class="lab-btn lab-sq" disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}>−</button>
+      <b>{value}</b>
+      <button class="lab-btn lab-sq" disabled={value >= max} onClick={() => onChange(Math.min(max, value + step))}>+</button>
+    </div>
+  );
+}
+
+function SourceSheet() {
+  const [s, setS] = useState<SourceConfig>({ ...E.source.value, kinds: [...E.source.value.kinds] });
+  const up = (p: Partial<SourceConfig>) => setS({ ...s, ...p });
+  const waveAge = worldAgeOfWave(s.wave);
+  const toggleKind = (k: StreamKind) => {
+    const has = s.kinds.includes(k);
+    const kinds = has ? s.kinds.filter((x) => x !== k) : [...s.kinds, k];
+    up({ kinds: kinds.length ? kinds : [k] });
+  };
+  return (
+    <>
+      <SheetHead title="Enemies" sub="The same for all four lanes" />
+      <div class="lab-sh-b">
+        <div class="lab-seg">
+          <button class={'lab-btn' + (s.mode === 'wave' ? ' on' : '')} onClick={() => up({ mode: 'wave' })}>Real wave</button>
+          <button class={'lab-btn' + (s.mode === 'custom' ? ' on' : '')} onClick={() => up({ mode: 'custom' })}>Custom stream</button>
+        </div>
+        <div class="lab-row">
+          <span class="lab-lbl">{s.mode === 'wave' ? 'Wave' : 'As tough as wave'}</span>
+          <div class="lab-step">
+            <button class="lab-btn lab-sq" onClick={() => up({ wave: Math.max(1, s.wave - 10) })}>−10</button>
+            <Stepper value={s.wave} min={1} max={200} onChange={(v) => up({ wave: v })} />
+            <button class="lab-btn lab-sq" onClick={() => up({ wave: Math.min(200, s.wave + 10) })}>+10</button>
+          </div>
+        </div>
+        <div class="lab-presets">
+          {[1, 10, 30, 31, 60, 90, 120, 150, 151, 180].map((w) => (
+            <button key={w} class={'lab-chip' + (s.wave === w ? ' on' : '')} onClick={() => up({ wave: w })}>{w}</button>
+          ))}
+        </div>
+        <div class="lab-row col">
+          <span class="lab-lbl">World age (enemy look, Advance prices)</span>
+          <div class="lab-chips">
+            <button class={'lab-chip' + (s.ageOverride < 0 ? ' on' : '')} onClick={() => up({ ageOverride: -1 })}>Wave's own ({AGE_SHORT[waveAge]})</button>
+            {AGE_SHORT.map((n, i) => (
+              <button key={i} class={'lab-chip' + (s.ageOverride === i ? ' on' : '')} onClick={() => up({ ageOverride: i })}>{n}</button>
+            ))}
+          </div>
+          <span class="lab-note">Health always follows the wave number (the game's toughness per wave and world age).</span>
+        </div>
+        {s.mode === 'custom' ? (
+          <>
+            <div class="lab-row col">
+              <span class="lab-lbl">Kinds (they take turns)</span>
+              <div class="lab-chips">
+                {STREAM_KINDS.map((k) => (
+                  <button key={k} class={'lab-chip' + (s.kinds.includes(k) ? ' on' : '')} onClick={() => toggleKind(k)}>{streamKindName(k)}</button>
+                ))}
+              </div>
+            </div>
+            <div class="lab-row"><span class="lab-lbl">How many</span><Stepper value={s.count} min={1} max={2000} step={s.count >= 100 ? 50 : s.count >= 20 ? 10 : 1} onChange={(v) => up({ count: v })} /></div>
+            <div class="lab-row col">
+              <span class="lab-lbl">Spacing: {s.spacing.toFixed(2)} s apart</span>
+              <div class="lab-chips">
+                {[0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 3].map((v) => (
+                  <button key={v} class={'lab-chip' + (Math.abs(s.spacing - v) < 1e-6 ? ' on' : '')} onClick={() => up({ spacing: v })}>{v} s</button>
+                ))}
+              </div>
+            </div>
+            <label class="lab-check"><input type="checkbox" checked={s.even} onChange={(e) => up({ even: (e.target as HTMLInputElement).checked })} /> Even health (no spread, no elites)</label>
+          </>
+        ) : null}
+        <label class="lab-check"><input type="checkbox" checked={s.repeat} onChange={(e) => up({ repeat: (e.target as HTMLInputElement).checked })} /> Repeat the stream (runs 120 s)</label>
+        <div class="lab-row"><span class="lab-lbl">Random seed of the wave</span><Stepper value={s.seed} min={1} max={99} onChange={(v) => up({ seed: v })} /></div>
+      </div>
+      <div class="lab-sh-f">
+        <button class="lab-btn lab-primary" onClick={() => { E.setSource(s); E.playing.value = true; sheet.value = null; }}>Use these enemies</button>
+      </div>
+    </>
+  );
+}
+
+function ModsSheet() {
+  const [m, setM] = useState({ ...E.meta.value });
+  const ids: MetaId[] = ['dmg', 'crit', 'heirloom'];
+  return (
+    <>
+      <SheetHead title="Modifiers" sub="Permanent upgrades, the same on all lanes" />
+      <div class="lab-sh-b">
+        {META.filter((d) => ids.includes(d.id)).map((d) => (
+          <div class="lab-row" key={d.id}>
+            <div class="lab-col"><b>{d.name}</b><span class="lab-note">{d.desc}</span></div>
+            <Stepper value={m[d.id] ?? 0} min={0} max={d.max} onChange={(v) => setM({ ...m, [d.id]: v })} />
+          </div>
+        ))}
+        <span class="lab-note">Level-up perks stay off: the lab tests a plain tower.</span>
+      </div>
+      <div class="lab-sh-f">
+        <button class="lab-btn lab-ghost" onClick={() => setM({})}>All 0</button>
+        <button class="lab-btn lab-primary" onClick={() => { E.setMeta(m); sheet.value = null; }}>Apply</button>
+      </div>
+    </>
+  );
+}
+
+function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
+  void E.tick.value;
+  const cfg = E.configs.value[lane]?.[idx];
+  if (!cfg) return <SheetHead title="Tower removed" />;
+  const built = E.lanes[lane].towers[idx];
+  const t = built?.t ?? null;
+  const g = E.lanes[lane].game;
+  const f = cfg.family;
+  const fam = FAMILIES[f];
+  const set = (p: Partial<TowerConfig>) => E.setTower(lane, idx, normalize({ ...cfg, ...p }));
+  const lo = minBuy(f, cfg.age), hi = maxBuy(f, cfg.age);
+  const sum = cfg.buy[0] + cfg.buy[1] + cfg.buy[2];
+  const fr = free(f);
+  const earned = picksEarned(f, cfg.age);
+  const used = cfg.paths[0] + cfg.paths[1] + cfg.paths[2];
+  const modes = t ? g.modes(t) : [];
+  const ab = FAMILY_ABILITIES[f];
+  const col = TOWERS[f].color;
+  return (
+    <>
+      <SheetHead title={formName(f, cfg.age)} sub={`Lane ${lane + 1} · ${TOWERS[f].name} · ${AGE_SHORT[cfg.age]} · tile ${cfg.c + 1}`} color={col} />
+      <div class="lab-sh-b">
+        <div class="lab-readout">
+          <span><i>Gold spent</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
+          <span><i>Game's DPS estimate</i> <b>{t && g.dps(t) > 0 ? fmt(g.dps(t)) + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
+          <span><i>Range</i> <b>{t ? t.s.range.toFixed(2) : '–'}</b></span>
+          {built?.err ? <span class="bad">{built.err}</span> : null}
+        </div>
+
+        <span class="lab-lbl">Family</span>
+        <div class="lab-fams">
+          {TOWER_ORDER.map((id) => (
+            <button key={id} class={'lab-fam' + (id === f ? ' on' : '')} style={{ '--rc': TOWERS[id].color }}
+              onClick={() => set({ family: id, age: Math.max(cfg.age, firstAgeOf(id)) as AgeIx, paths: [0, 0, 0], buy: [0, 0, 0] })}>
+              <i />{TOWERS[id].name}
+            </button>
+          ))}
+        </div>
+
+        <span class="lab-lbl">Age</span>
+        <div class="lab-chips">
+          {fam.forms.map((fm) => (
+            <button key={fm.age} class={'lab-chip lab-age' + (fm.age === cfg.age ? ' on' : '')} onClick={() => set({ age: fm.age })}>
+              <b>{AGE_SHORT[fm.age]}</b><span>{fm.name}</span>
+            </button>
+          ))}
+        </div>
+
+        <div class="lab-sub">
+          <span class="lab-lbl">Upgrades</span>
+          <span class="lab-note">{cfg.age < 5 ? `${sum - lo} of ${UPGRADES_PER_AGE} in this age (${lo} in earlier ages)` : `${sum} bought (Future: no limit per age)`}</span>
+        </div>
+        {TOWERS[f].tracks.map((tr, i) => {
+          const v = cfg.buy[i];
+          const cap = trackCap(f, i);
+          const canUp = v < cap && sum < hi;
+          const canDown = v > 0 && sum > lo;
+          return (
+            <div class="lab-row" key={i}>
+              <div class="lab-col"><b>{tr.name}</b><span class="lab-note">{tr.tip} · level {v + fr[i]}{fr[i] ? ` (${fr[i]} free)` : ''}{tr.max < 999 ? ` / ${tr.max}` : ''}</span></div>
+              <div class="lab-step">
+                <button class="lab-btn lab-sq" disabled={!canDown} onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[i]--; set({ buy: b }); }}>−</button>
+                <b>{v}</b>
+                <button class="lab-btn lab-sq" disabled={!canUp} onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[i]++; set({ buy: b }); }}>+</button>
+              </div>
+            </div>
+          );
+        })}
+        {cfg.age >= 5 ? (
+          <div class="lab-chips">
+            <button class="lab-chip" onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[0] += 10; set({ buy: b }); }}>+10 {TOWERS[f].tracks[0].name}</button>
+            <button class="lab-chip" onClick={() => set({ buy: [cfg.buy[0], trackCap(f, 1), trackCap(f, 2)] })}>Max {TOWERS[f].tracks[1].name} + {TOWERS[f].tracks[2].name}</button>
+          </div>
+        ) : null}
+
+        <div class="lab-sub">
+          <span class="lab-lbl">Ability picks</span>
+          <span class={'lab-note' + (used < earned ? ' warn' : '')}>{used} of {earned} earned at this age{used < earned ? ` · ${earned - used} unused` : ''}</span>
+        </div>
+        {ab.paths.map((p, pi) => (
+          <div class="lab-path" key={p.id} style={{ '--pt': p.tint }}>
+            <div class="lab-path-h"><b>{p.slot} · {p.name}</b><span class="lab-note">{p.identity}</span></div>
+            {p.tiers.slice(0, fam.picks).map((tid, ti) => {
+              const tier = TIERS[tid as TierId];
+              const owned = cfg.paths[pi] > ti;
+              const want = ti + 1;
+              const next = owned && cfg.paths[pi] === want ? ti : want; // tap the last owned tier to drop it
+              const after = used - cfg.paths[pi] + next;
+              const ok = after <= earned;
+              return (
+                <button key={tid} class={'lab-tier' + (owned ? ' on' : '')} disabled={!ok && !owned}
+                  onClick={() => { const pp = [...cfg.paths] as TowerConfig['paths']; pp[pi] = next; set({ paths: pp }); }}>
+                  <span class="lab-tier-n">{['I', 'II', 'III', 'IV', 'V'][ti]}</span>
+                  <span class="lab-col"><b>{tier.name}</b><span class="lab-note">{tier.line}</span></span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+
+        {modes.length ? (
+          <>
+            <span class="lab-lbl">Targeting</span>
+            <div class="lab-chips">
+              {modes.map((m) => <button key={m} class={'lab-chip' + (t?.mode === m ? ' on' : '')} onClick={() => set({ mode: m })}>{MODE_NAME[m]}</button>)}
+            </div>
+          </>
+        ) : null}
+
+        <span class="lab-lbl">Copy this tower (same tile)</span>
+        <div class="lab-chips">
+          {[0, 1, 2, 3].filter((l) => l !== lane).map((l) => (
+            <button key={l} class="lab-chip" style={{ borderColor: LANE_COL[l] }} onClick={() => E.copyTower(lane, idx, [l])}>To lane {l + 1}</button>
+          ))}
+          <button class="lab-chip" onClick={() => E.copyTower(lane, idx, [0, 1, 2, 3])}>To all lanes</button>
+          <button class="lab-chip" onClick={() => E.copyLane(lane)}>Whole lane to all</button>
+        </div>
+      </div>
+      <div class="lab-sh-f">
+        <button class="lab-btn lab-danger" onClick={() => { E.removeTower(lane, idx); sheet.value = null; }}>Remove</button>
+        <button class="lab-btn lab-primary" onClick={() => (sheet.value = null)}>Done</button>
+      </div>
+    </>
+  );
+}
+

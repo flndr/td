@@ -1,0 +1,248 @@
+// Draws one lab lane on its own canvas: ground strip, the lane, tower slots, towers (baked sprites through the
+// game's art loader, a role-coloured disc until they are decoded), enemies with health bars, shots and a few
+// damage numbers. Pixels are never read back.
+import { MANIFEST, facingIndex, type Frame } from '../art/manifest';
+import { ArtBank } from '../view/art';
+import type { Img } from '../view/loader';
+import { enemyUnit } from '../view/vtypes';
+import { COLS } from '../config';
+import { FAMILIES } from '../data/ages';
+import { TOWERS } from '../config';
+import { LANE_ROW, SLOT_ROWS, type Lane } from './sim';
+import type { Enemy, Tower, TowerId } from '../types';
+
+export const art = new ArtBank(MANIFEST);
+
+/** Top of the strip in tile rows (room above the upper slot row for tall sprites) and its height in tiles. */
+export const VIEW_TOP = LANE_ROW - 1 - 0.55;
+export const VIEW_ROWS = 3 + 0.55 + 0.1;
+
+const GROUND = ['#4d5a2c', '#7a6a3c', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
+const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6c645a', '#7d7a70', '#8a929c'];
+const SHORT: Record<TowerId, string> = { shooter: 'S', bombard: 'B', snare: 'N', storm: 'T', marksman: 'M', plague: 'P', rally: 'R', treasury: '$' };
+
+function frame(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy: number, k: number): void {
+  ctx.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * k, gy - f[5] * k, f[2] * k, f[3] * k);
+}
+
+export interface LaneView { selected: number; worldAge: number }
+
+export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowMs: number): void {
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const cssW = cv.clientWidth;
+  if (!cssW) return;
+  const S = cssW / COLS;
+  const cssH = S * VIEW_ROWS;
+  const W = Math.round(cssW * dpr), H = Math.round(cssH * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; cv.style.height = cssH + 'px'; }
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = lane.game;
+  const time = g.time;
+  const wa = Math.max(0, Math.min(5, view.worldAge));
+  const Y = (y: number) => (y - VIEW_TOP) * S;
+  const k = S / 78;
+
+  // ground, slot rows, lane
+  ctx.fillStyle = GROUND[wa];
+  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
+    if ((c + r) % 2) ctx.fillRect(c * S, Y(r), S, S);
+  }
+  ctx.fillStyle = LANE_COL[wa];
+  ctx.fillRect(0, Y(LANE_ROW) + S * 0.08, cssW, S * 0.84);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(0, Y(LANE_ROW) + S * 0.08, cssW, 2);
+  ctx.fillRect(0, Y(LANE_ROW + 1) - S * 0.08 - 2, cssW, 2);
+  // free slots: a faint plus
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth = 1.5;
+  for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
+    if (lane.towerAt(c, r) >= 0) continue;
+    const cx = (c + 0.5) * S, cy = Y(r + 0.5), q = S * 0.12;
+    ctx.beginPath(); ctx.moveTo(cx - q, cy); ctx.lineTo(cx + q, cy); ctx.moveTo(cx, cy - q); ctx.lineTo(cx, cy + q); ctx.stroke();
+  }
+
+  // range rings and role rings
+  for (let i = 0; i < g.towers.length; i++) {
+    const t = g.towers[i];
+    const col = TOWERS[t.type].color;
+    const sel = lane.towerAt(t.c, t.r) === view.selected;
+    if (t.s.range > 0) {
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = sel ? 0.75 : 0.28;
+      ctx.lineWidth = sel ? 2 : 1;
+      ctx.setLineDash(sel ? [] : [4, 4]);
+      ctx.beginPath(); ctx.arc(t.x * S, Y(t.y), t.s.range * S, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = sel ? 1 : 0.7;
+    ctx.strokeStyle = col; ctx.lineWidth = sel ? 3 : 2;
+    ctx.beginPath(); ctx.ellipse(t.x * S, Y(t.y) + S * 0.18, S * 0.42, S * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // standing things sorted by ground y: towers and enemies
+  const items: (Tower | Enemy)[] = [];
+  for (const t of g.towers) items.push(t);
+  for (const e of g.enemies) if (e.alive && e.x > -0.6 && e.x < COLS + 0.6) items.push(e);
+  items.sort((a, b) => a.y - b.y);
+  const unitTab = new Map<string, number>();
+  for (const it of items) {
+    if ('lv' in it) drawTower(ctx, it, S, k, Y, nowMs, time);
+    else drawEnemy(ctx, it, S, k, Y, nowMs, unitTab);
+  }
+
+  // health bars (after everything, so they read clearly)
+  for (const e of g.enemies) {
+    if (!e.alive) continue;
+    const big = e.boss;
+    const w = (big ? 0.8 : e.r >= 0.2 ? 0.5 : 0.32) * S;
+    const x = e.x * S - w / 2, y = Y(e.y) - (big ? 0.95 : 0.55) * S;
+    const f = Math.max(0, Math.min(1, e.hp / e.maxHp));
+    ctx.fillStyle = 'rgba(0,0,0,0.65)';
+    ctx.fillRect(x - 1, y - 1, w + 2, big ? 5 : 4);
+    ctx.fillStyle = e.ageBoss ? '#ff5c9a' : big ? '#ffb13d' : f > 0.5 ? '#7cf06a' : f > 0.25 ? '#ffd23f' : '#ff6b5c';
+    ctx.fillRect(x, y, w * f, big ? 3 : 2);
+    if (e.maxShield > 0 && e.shield > 0) { ctx.fillStyle = '#9fd8ff'; ctx.fillRect(x, y - 2, w * Math.min(1, e.shield / e.maxShield), 1.5); }
+  }
+
+  // shots
+  ctx.lineCap = 'round';
+  for (const s of lane.shots) {
+    const age = time - s.t;
+    if (age < 0 || age > 0.5) continue;
+    const p = s.pts;
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    switch (s.kind) {
+      case 'line': {
+        if (age > 0.09) continue;
+        ctx.globalAlpha = 1 - age / 0.09;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(p[0] * S, Y(p[1])); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke();
+        break;
+      }
+      case 'beam': {
+        if (age > 0.18) continue;
+        ctx.globalAlpha = 0.9 * (1 - age / 0.18);
+        ctx.lineWidth = Math.max(2, s.r * S * 0.6);
+        ctx.beginPath(); ctx.moveTo(p[0] * S, Y(p[1])); ctx.lineTo(p[2] * S, Y(p[3])); ctx.stroke();
+        break;
+      }
+      case 'bolt': {
+        if (age > 0.14) continue;
+        ctx.globalAlpha = 1 - age / 0.14;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i + 1 < p.length; i += 2) { if (i === 0) ctx.moveTo(p[i] * S, Y(p[i + 1])); else ctx.lineTo(p[i] * S, Y(p[i + 1])); }
+        ctx.stroke();
+        break;
+      }
+      case 'ring': case 'blast': {
+        const d = s.kind === 'blast' ? 0.3 : 0.35;
+        if (age > d) continue;
+        const f = age / d;
+        ctx.globalAlpha = (s.kind === 'blast' ? 0.45 : 0.6) * (1 - f);
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p[0] * S, Y(p[1]), Math.max(2, s.r * S * (0.4 + 0.6 * f)), 0, Math.PI * 2);
+        if (s.kind === 'blast') ctx.fill(); else ctx.stroke();
+        break;
+      }
+      case 'hit': {
+        if (age > 0.12) continue;
+        ctx.globalAlpha = 1 - age / 0.12;
+        ctx.beginPath(); ctx.arc(p[0] * S, Y(p[1]), 2.5, 0, Math.PI * 2); ctx.fill();
+        break;
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // shells in flight (Bombard, Plague)
+  for (const sh of g.shells) {
+    const f = Math.max(0, Math.min(1, (time - sh.t0) / sh.dur));
+    const x = sh.x0 + (sh.x1 - sh.x0) * f, y = sh.y0 + (sh.y1 - sh.y0) * f - Math.sin(f * Math.PI) * 0.8 * sh.high;
+    ctx.fillStyle = sh.kind === 'plague' ? '#9BFF3D' : '#2a2a2a';
+    ctx.beginPath(); ctx.arc(x * S, Y(y), Math.max(2, 3 * sh.size), 0, Math.PI * 2); ctx.fill();
+  }
+  // zones (pools, fields): faint
+  for (const z of g.zones) {
+    if (z.until < time) continue;
+    ctx.globalAlpha = 0.18;
+    ctx.fillStyle = TOWERS[z.fam].color;
+    ctx.beginPath(); ctx.arc(z.x * S, Y(z.y), z.r * S, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // damage numbers: few, short
+  ctx.font = `700 ${Math.round(S * 0.3)}px 'Chakra Petch', system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  for (const t of lane.texts) {
+    const a = time - t.t;
+    if (a < 0 || a > 0.8) continue;
+    ctx.globalAlpha = 1 - a / 0.8;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillStyle = t.crit ? '#ffd23f' : '#ffffff';
+    const y = Y(t.y) - S * 0.6 - a * S * 0.5;
+    ctx.strokeText(t.str, t.x * S, y); ctx.fillText(t.str, t.x * S, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTower(ctx: CanvasRenderingContext2D, t: Tower, S: number, k: number, Y: (y: number) => number, nowMs: number, time: number): void {
+  const gx = t.x * S, gy = Y(t.y);
+  const p = art.tower(t.type, t.age, nowMs);
+  if (p) {
+    frame(ctx, p.img, p.form.base, gx, gy, k);
+    const tu = p.form.turret;
+    if (tu && tu.frames.length) {
+      const f = tu.spin ? Math.floor(time * 6) % tu.frames.length : facingIndex(Math.cos(t.angle), Math.sin(t.angle), tu.frames.length);
+      frame(ctx, p.img, tu.frames[f % tu.frames.length], gx, gy, k);
+    } else if (p.form.idle && p.form.idle.frames.length) {
+      const id = p.form.idle;
+      frame(ctx, p.img, id.frames[Math.floor((nowMs / 1000) * id.fps) % id.frames.length], gx, gy, k);
+    }
+  } else {
+    ctx.fillStyle = TOWERS[t.type].color;
+    ctx.beginPath(); ctx.arc(gx, Y(t.y), S * 0.34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b0e1c';
+    ctx.font = `700 ${Math.round(S * 0.36)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(SHORT[t.type], gx, Y(t.y) + 1);
+    ctx.textBaseline = 'alphabetic';
+  }
+  // age pips
+  const n = t.age - FAMILIES[t.type].firstAge + 1;
+  for (let i = 0; i < n; i++) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillRect(gx - (n * 5) / 2 + i * 5, Y(t.y + 1) - 5, 3.5, 3.5);
+  }
+}
+
+function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number, Y: (y: number) => number, nowMs: number, tab: Map<string, number>): void {
+  const u = enemyUnit(e);
+  const boss = u === 'boss';
+  const key = (boss ? 'b' : 'u') + e.age;
+  let sa = tab.get(key);
+  if (sa === undefined) { sa = boss ? art.bossSheetAge(e.age, nowMs) : art.unitSheetAge(e.age, nowMs); tab.set(key, sa); }
+  const gx = e.x * S, gy = Y(e.y);
+  const p = sa >= 0 ? art.unit(sa, u, e.age) : null;
+  if (p) {
+    const kd = p.kind;
+    const f = facingIndex(e.hx, e.hy, kd.facings);
+    let fr = kd.frames > 1 ? Math.floor((e.walk / kd.stride) * kd.frames) % kd.frames : 0;
+    if (fr < 0) fr += kd.frames;
+    const si = (f * kd.frames + fr) % kd.sprites.length;
+    frame(ctx, p.img, kd.sprites[si], gx, gy, k);
+    if (e.flash > 0.1 && p.sil) { ctx.globalAlpha = e.flash * 0.6; frame(ctx, p.sil, kd.sprites[si], gx, gy, k); ctx.globalAlpha = 1; }
+  } else {
+    ctx.fillStyle = e.def.color;
+    ctx.beginPath(); ctx.arc(gx, gy, Math.max(2.5, e.r * S), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** Keeps art that is no longer drawn from piling up (call about once a second). */
+export function artTick(nowMs: number): void { art.tick(nowMs); }

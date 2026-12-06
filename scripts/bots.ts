@@ -389,17 +389,19 @@ export function tallBot(): Bot {
         for (const t of ts) {
           const r = improve(g, t, true);
           if (r === 'bought') { bought = true; takePicks(g); break; }
-          if (r === 'save') break; // saving for this tower's next step
+          // saving for this tower's next step only while the save is near; otherwise the next tower gets the gold
+          if (r === 'save' && g.gold * 2 >= g.advanceQuote(t).cost) break;
         }
         if (!bought) break;
       }
+      spendDown(g, true);
       if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }
 
 /** Many cheap towers, late age steps (third pass): builds whenever it can, upgrades the cheapest track, and takes
- *  an age step only with three times its price in hand. */
+ *  an age step only with one and a half times its price in hand. */
 export function wideBot(): Bot {
   const order: TowerId[] = ['shooter', 'bombard', 'shooter', 'snare', 'shooter', 'bombard', 'plague', 'rally', 'marksman', 'storm'];
   let built = 0;
@@ -426,7 +428,7 @@ export function wideBot(): Bot {
             if (!best || q.cost < best.c) best = { t, k, c: q.cost };
           }
         }
-        if (adv && g.gold >= 3 * adv.c) { g.advance(adv.t, planPath(adv.t)); takePicks(g); continue; }
+        if (adv && g.gold >= 1.5 * adv.c) { g.advance(adv.t, planPath(adv.t)); takePicks(g); continue; }
         if (best && g.gold >= best.c && g.upgrade(best.t, best.k, 1) > 0) continue;
         break;
       }

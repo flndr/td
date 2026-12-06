@@ -1,0 +1,99 @@
+// Tower Lab (src/lab): the optional custom lane of the game, the shared spawn schedule, identical lanes.
+import { describe, expect, test } from 'bun:test';
+import { Game } from '../src/game';
+import { buildPath } from '../src/path';
+import { WAYPOINTS, COLS, ROWS, SCENERY_TILES } from '../src/config';
+import { LANE_ROW, LANE_WAYPOINTS, Lane, defaultSource, defaultTower, makeSchedule, newTower, normalize, buildTower, picksEarned } from '../src/lab/sim';
+import { rich, run, dummy } from './helpers';
+
+function laneRun(l: Lane): void { let n = 0; while (!l.done && n++ < 60 * 900) l.step(); }
+
+describe('custom lane (GameOptions.waypoints)', () => {
+  test('the default lane is unchanged', () => {
+    const a = buildPath();
+    const b = buildPath(WAYPOINTS);
+    expect(a.len).toBe(b.len);
+    expect(Array.from(a.blocked)).toEqual(Array.from(b.blocked));
+    const g = new Game({ seed: 42 });
+    expect(g.path.len).toBeCloseTo(a.len, 6);
+    expect(Array.from(g.path.blocked)).toEqual(Array.from(a.blocked));
+    // scenery plots stay unbuildable on the default lane
+    for (const [c, r] of SCENERY_TILES) expect(g.canBuild(c, r)).toBe(false);
+  });
+
+  test('a straight lane along one row: blocks that row only, scenery plots free, enemies walk it', () => {
+    const g = rich({ waypoints: LANE_WAYPOINTS });
+    let n = 0;
+    for (let i = 0; i < COLS * ROWS; i++) if (g.path.blocked[i]) { n++; expect(Math.floor(i / COLS)).toBe(LANE_ROW); }
+    expect(n).toBe(COLS);
+    expect(g.path.len).toBeCloseTo(11, 1);
+    expect(g.canBuild(5, 0)).toBe(true); // a Greenwood scenery tile
+    const t = g.build('shooter', 4, LANE_ROW - 1)!;
+    expect(t).not.toBeNull();
+    const e = dummy(g, 'brute', 4.5, LANE_ROW + 0.5, 0, 5);
+    const hp = e.hp;
+    run(g, 2);
+    expect(e.hp).toBeLessThan(hp);
+    const m = g.spawnAt('mite', 0, 0, 1);
+    run(g, 1);
+    expect(m.x).toBeGreaterThan(0);
+    expect(Math.abs(m.y - (LANE_ROW + 0.5))).toBeLessThan(0.5);
+  });
+});
+
+describe('lab lanes', () => {
+  test('four lanes fed the same schedule with identical towers give identical results', () => {
+    const sched = makeSchedule({ ...defaultSource(), wave: 24 });
+    expect(sched.spawns.length).toBeGreaterThan(20);
+    const cfg = [defaultTower(), newTower('bombard', 6, LANE_ROW + 1, 1)];
+    const lanes = [0, 1, 2, 3].map((i) => new Lane(i, cfg, sched, false));
+    for (const l of lanes) { expect(l.towers.every((t) => t.t && !t.err)).toBe(true); laneRun(l); }
+    const s = lanes.map((l) => l.stats());
+    expect(s[0].dealt).toBeGreaterThan(0);
+    for (let i = 1; i < 4; i++) {
+      expect(s[i].dealt).toBe(s[0].dealt);
+      expect(s[i].kills).toBe(s[0].kills);
+      expect(s[i].leaked).toBe(s[0].leaked);
+      expect(s[i].leakedHp).toBe(s[0].leakedHp);
+      expect(s[i].clearAt).toBe(s[0].clearAt);
+      expect(s[i].spent).toBe(s[0].spent);
+    }
+  });
+
+  test('a different tower changes only its own lane; lanes do not interact', () => {
+    const sched = makeSchedule({ ...defaultSource(), wave: 24 });
+    const base = defaultTower();
+    const lanes = [0, 1, 2, 3].map((i) => new Lane(i, [i === 2 ? normalize({ ...base, age: 3 }) : base], sched, false));
+    for (const l of lanes) laneRun(l);
+    const s = lanes.map((l) => l.stats());
+    expect(s[0].dealt).toBe(s[1].dealt);
+    expect(s[0].dealt).toBe(s[3].dealt);
+    expect(s[2].dealt).not.toBe(s[0].dealt);
+    expect(s[2].spent).toBeGreaterThan(s[0].spent);
+  });
+
+  test('a custom stream and a late family at Future with a full path build and run', () => {
+    const sched = makeSchedule({ ...defaultSource(), mode: 'custom', kinds: ['brute', 'champion'], count: 12, spacing: 0.5, wave: 160 });
+    expect(sched.spawns.filter((s) => s.type === 'boss').length).toBe(6);
+    const cfg = normalize({ family: 'storm', c: 4, r: LANE_ROW - 1, age: 5, buy: [20, 5, 5], paths: [3, 0, 0], mode: 'first' });
+    expect(cfg.paths).toEqual([3, 0, 0]);
+    expect(picksEarned('storm', 5)).toBe(3);
+    const l = new Lane(0, [cfg], sched, false);
+    expect(l.towers[0].err).toBe('');
+    const t = l.towers[0].t!;
+    expect(t.age).toBe(5);
+    expect(t.paths).toEqual([3, 0, 0]);
+    laneRun(l);
+    expect(l.stats().dealt).toBeGreaterThan(0);
+  });
+
+  test('buildTower reproduces a tower the game can make (same cost as building it by hand)', () => {
+    const g = rich({ waypoints: LANE_WAYPOINTS });
+    const t = buildTower(g, normalize({ family: 'marksman', c: 3, r: LANE_ROW + 1, age: 4, buy: [12, 2, 1], paths: [1, 2, 1], mode: 'strong' }));
+    if (typeof t === 'string') throw new Error(t);
+    expect(t.age).toBe(4);
+    expect(t.paths[0] + t.paths[1] + t.paths[2]).toBe(4);
+    expect(t.mode).toBe('strong');
+    expect(t.spent).toBeGreaterThan(0);
+  });
+});

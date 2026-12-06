@@ -21,23 +21,23 @@ export function module(frame, m, o = {}) {
 export const TURNING = ['shooter', 'bombard', 'marksman', 'storm'];
 /** Masteries whose module has a short idle loop on the board. */
 export const ANIMATED = ['treasury', 'rally', 'snare', 'plague'];
-/** Board: pivot (hard point) about which a module is enlarged, and the factor for the large and the small size. */
+/** Board: pivot (hard point) about which a module is enlarged, and the factor. A machine carries at most two. */
 const BOARD_GROW = {
-  shooter: [[-0.3, 0.5, 0], 2.05, 1.3], marksman: [[0.3, 0.5, 0], 1.9, 1.3], bombard: [[-0.24, 0.6, 0.02], 2.2, 1.4],
-  storm: [[0.26, 0.6, -0.07], 1.9, 1.3], rally: [[-0.02, 0.4, -0.25], 1.45, 1.15], snare: [[-0.27, 0.055, 0.15], 1.9, 1.3],
-  treasury: [[0.0, 0.055, 0.28], 1.7, 1.2], plague: [[0.29, 0.055, 0.1], 1.9, 1.3],
+  shooter: [[-0.3, 0.5, 0], 2.25], marksman: [[0.3, 0.5, 0], 2.1], bombard: [[-0.24, 0.6, 0.02], 2.4],
+  storm: [[0.26, 0.6, -0.07], 2.1], rally: [[-0.02, 0.4, -0.25], 1.6], snare: [[-0.27, 0.055, 0.15], 2.0],
+  treasury: [[0.04, 0.055, 0.27], 1.65], plague: [[0.29, 0.055, 0.1], 2.0],
 };
 /** Board: where the module sits instead of its portrait place (added before enlarging). */
 const BOARD_MOVE = { treasury: [0.06, 0, -0.02], plague: [0.01, 0, -0.04] };
 /**
  * A module with its parts named: { root, turn (the aiming Group, nose +Z, pivot at its origin; or null), muzzle }.
- * opts: { board: 'large' | 'small' (board layout and size), t (idle time) }.
+ * opts: { board (board layout and size), t (idle time) }.
  */
 export function moduleParts(frame, m, opts = {}) {
   const g = module(frame, m, { board: !!opts.board, t: opts.t });
   const root = K.group();
   if (opts.board) {
-    const [p, kL, kS] = BOARD_GROW[m], k = opts.board === 'small' ? kS : kL, mv = BOARD_MOVE[m] ?? [0, 0, 0];
+    const [p, k] = BOARD_GROW[m], mv = BOARD_MOVE[m] ?? [0, 0, 0];
     g.position.set(...mv);
     const w = K.group(g); w.scale.setScalar(k); w.position.set(p[0] * (1 - k), p[1] * (1 - k), p[2] * (1 - k));
     root.add(w);

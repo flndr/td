@@ -12,7 +12,7 @@ import { trimColor, trimShadow, pack, encode } from '../kit/pack.js';
 import { TOWER_WIN } from '../kit/bake.js';
 
 const PPT = K.PPT;
-const SCALE = 0.66;          // the whole machine on the board (keeps the head under the solid-body limit)
+const SCALE = 0.6;           // the whole machine on the board (keeps the head under the solid-body limit)
 const FACINGS = 16;
 const IDLE_FRAMES = 4;
 const IDLE_FPS = { treasury: 6, rally: 4, snare: 4, plague: 4 };
@@ -56,7 +56,7 @@ function shadowDelta(s0, A) {
   return { ...s0, shadow: sh };
 }
 
-/** Bake one frame: chassis, eight paint bands, and every module at two sizes. turning: false skips the facings. */
+/** Bake one frame: chassis, eight paint bands and the eight modules. turning: false skips the facings. */
 export async function bake({ frame = 'industrial', turning = true, quality = 0.9 } = {}) {
   const { C, M } = await load();
   const t0 = performance.now();
@@ -65,7 +65,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
   const add = (p) => { pieces.push(p); return pieces.length - 1; };
   const s0 = renderSprite(scaled(C.chassis(frame, { board: true })), TOWER_WIN, PPT, opt);
   const ch = trimColor(s0);
-  const entry = { chassis: { base: add(ch), shadow: add(trimShadow(s0, SH)), top: Math.round(ch.ay), bands: {} }, large: {}, small: {} };
+  const entry = { chassis: { base: add(ch), shadow: add(trimShadow(s0, SH)), top: Math.round(ch.ay), bands: {} }, large: {} };
   let top = ch.ay;
   for (const m of ORDER) {
     const s = renderSprite(scaled(K.markOccluders(C.chassis(frame, { board: true })), C.band(frame, m)), TOWER_WIN, PPT, { ...opt, ground: false });
@@ -80,7 +80,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
     const B = renderSprite(scaled(C.chassis(frame, { board: true }), K.markOccluders(b.root)), TOWER_WIN, PPT, opt);
     return trimColor(moduleLayer(s0, A, B));
   };
-  for (const size of ['large', 'small']) for (const m of ORDER) {
+  for (const size of ['large']) for (const m of ORDER) {
     const turns = turning && M.TURNING.includes(m), anim = M.ANIMATED.includes(m);
     const col = layer(m, size, 0, turns);
     let mtop = col.empty ? 0 : col.ay;
@@ -119,7 +119,7 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
   { const g = scaled(C.chassis(frame, { board: true }), ...ORDER.map((m) => M.moduleParts(frame, m, { board: 'large' }).root)); g.updateMatrixWorld(true);
     let x0 = 1e9, x1 = -1e9; const v = new K.THREE.Vector3();
     g.traverse((o) => { if (o.isMesh) { const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); const px = project(v.x, v.y, v.z).x * PPT; x0 = Math.min(x0, px); x1 = Math.max(x1, px); } } });
-    warn.push(`all eight large at rest span ${Math.round(x0)}..${Math.round(x1)} px around the anchor`); }
+    warn.push(`all eight at rest span ${Math.round(x0)}..${Math.round(x1)} px around the anchor`); }
   const pk = pack(pieces, 1024);
   const F = pk.frames.map((f) => f.map((v) => Math.round(v * 100) / 100));
   const enc = encode(pk.canvas, { quality });
@@ -130,7 +130,6 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
     image: `art/machine/board/${frame}.webp`, bytes: enc.bytes, ppt: PPT, shadowScale: 2, order: ORDER,
     chassis: { base: F[entry.chassis.base], shadow: F[entry.chassis.shadow], top: entry.chassis.top, bands: Object.fromEntries(ORDER.map((m) => [m, F[entry.chassis.bands[m]]])) },
     modules: Object.fromEntries(ORDER.map((m) => [m, mapE(entry.large[m])])),
-    small: Object.fromEntries(ORDER.map((m) => [m, mapE(entry.small[m])])),
     top: Math.round(top),
   };
   const all = {};
@@ -160,11 +159,10 @@ function tsFile(all) {
 // s = 1 for colour frames, s = shadowScale (2) for shadow frames (stored at half size).
 // 1. Ground pass: chassis.shadow, then the shadow of every installed module (any order).
 // 2. Standing pass (sorted by ground y with towers and units): chassis.base, then chassis.bands[main mastery]
-//    (the paint band in its role colour), then for each installed mastery in \`order\` (back to front) its
-//    module, taken from \`modules\` (large) for the machine's two strongest masteries and from \`small\` for the
-//    rest: module.base, or idle.frames[floor(time * fps) % frames.length] instead of base when the module has
-//    an idle loop; then, if it has a turret, turret.frames[facing] (16 facings, index 0 = east, clockwise on
-//    screen; facingIndex() of the aim direction).
+//    (the paint band in its role colour), then for each installed mastery (at most two) in \`order\` (back to
+//    front): module.base, or idle.frames[floor(time * fps) % frames.length] instead of base when the module
+//    has an idle loop; then, if it has a turret, turret.frames[facing] (16 facings, index 0 = east, clockwise
+//    on screen; facingIndex() of the aim direction).
 // Layers are cut where the chassis hides them, so plain drawing in this order is correct.
 // Shots start at module.muzzle (or turret.muzzles[facing]), relative to the anchor in px at 78 px/tile and
 // including height; module.ground (turret.grounds[facing]) is the ground point beneath it.
@@ -202,10 +200,8 @@ export interface MachineBoardFrame {
   order: readonly MasteryId[];
   /** bands[m]: the paint band in m's role colour, drawn right after chassis.base (use the main mastery). */
   chassis: { base: Frame; shadow: Frame; top: number; bands: Record<MasteryId, Frame> };
-  /** Large modules: for the machine's two strongest masteries (they set its silhouette). */
+  /** The module of each mastery (a machine carries at most two; any two compose without hiding each other). */
   modules: Record<MasteryId, MachineBoardModule>;
-  /** Small modules (sockets) at the same hard points: for every other installed mastery. */
-  small: Record<MasteryId, MachineBoardModule>;
   /** Highest sprite top over all layers, px above the anchor (for badges and bars). */
   top: number;
 }
@@ -229,39 +225,28 @@ export async function sheet({ frame = 'industrial' } = {}) {
   x.drawImage(board, 0, 200, 780, 390, 0, 0, W, 780);
   x.drawImage(board, 0, 700, 780, 200, 0, 780, W, 400);
   const draw = (f, gx, gy, k, s = 1) => f && f[2] > 1 && x.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * k * s, gy - f[5] * k * s, f[2] * k * s, f[3] * k * s);
-  // a machine: the first two masteries large (the first is the main one: its band), the rest small sockets
+  // a machine with one or two masteries (the first is the main one: its band)
   const machine = (list, gx, gy, k, facing = 4) => {
-    const big = list.slice(0, 2), mod = (m) => (big.includes(m) || !d.small ? d.modules[m] : d.small[m]);
     draw(d.chassis.shadow, gx, gy, k, 2);
-    for (const m of list) draw(mod(m).shadow, gx, gy, k, 2);
+    for (const m of list) draw(d.modules[m].shadow, gx, gy, k, 2);
     draw(d.chassis.base, gx, gy, k);
     if (d.chassis.bands && list.length) draw(d.chassis.bands[list[0]], gx, gy, k);
-    for (const m of d.order) if (list.includes(m)) { const e = mod(m); draw(e.base, gx, gy, k); if (e.turret) draw(e.turret.frames[facing], gx, gy, k); }
+    for (const m of d.order) if (list.includes(m)) { const e = d.modules[m]; draw(e.base, gx, gy, k); if (e.turret) draw(e.turret.frames[facing], gx, gy, k); }
   };
   const lab = (t, X, Y, size = 13) => { x.font = `600 ${size}px sans-serif`; x.fillStyle = '#fff'; x.strokeStyle = 'rgba(0,0,0,.85)'; x.lineWidth = 3; x.strokeText(t, X, Y); x.fillText(t, X, Y); };
-  // rows 1-2 at 2x (156 px per tile): chassis, 1, 2, 3, 4 modules
-  const sets = [[], ['shooter'], ['marksman'], ['treasury'], ['storm'], ['shooter', 'bombard'], ['snare', 'plague'], ['rally', 'marksman'],
-    ['shooter', 'treasury', 'storm'], ['bombard', 'snare', 'rally'], ['marksman', 'plague', 'storm', 'treasury'], ['shooter', 'bombard', 'snare', 'rally'],
-    ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm']];
-  sets.forEach((l, i) => {
-    const col = i % 7, row = Math.floor(i / 7), gx = 110 + col * 220, gy = 260 + row * 360;
-    machine(l, gx, gy, 2); lab(l.length ? l.join(' + ') : 'chassis', gx - 100, gy - 220 + 0, l.length > 3 ? 10 : 13);
-  });
-  // aiming: the gun-armed machine at 8 of the 16 facings, 1x
-  lab('turning: shooter + marksman + bombard + storm, facings 0, 2, ..., 14 (78 px/tile)', 10, 800);
-  for (let i = 0; i < 8; i++) machine(['shooter', 'marksman', 'bombard', 'storm'], 60 + i * 95, 900, 1, i * 2);
-  // crowded phone rows: adjacent tiles at 39 px per tile, 1 to 4 masteries each (first = main)
-  lab('phone size, 39 px per tile, crowded (first two masteries large, the rest small; band = first)', 10, 990);
   const F8 = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
-  const rnd = K.rng(7);
-  for (let row = 0; row < 3; row++) for (let i = 0; i < 16; i++) {
-    const n = 1 + Math.floor(rnd() * 4), l = [];
-    while (l.length < n) { const m = F8[Math.floor(rnd() * 8)]; if (!l.includes(m)) l.push(m); }
-    machine(l, 30 + i * 39, 1050 + row * 39, 0.5, Math.floor(rnd() * 16));
-  }
-  const pairs = [['shooter', 'treasury'], ['bombard', 'rally'], ['snare', 'plague'], ['marksman', 'storm'], ['storm', 'shooter'], ['bombard', 'snare'], ['treasury', 'rally'], ['plague', 'marksman']];
-  lab('two-module machines at 39 px and 78 px per tile', 700, 990);
-  pairs.forEach((l, i) => machine(l, 720 + i * 39, 1080, 0.5));
-  pairs.forEach((l, i) => machine(l, 1060 + i * 60, 1110, 0.75));
+  const pairs = []; for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) pairs.push([F8[i], F8[j]]);
+  // row 1 at 2x: chassis alone and each single module (band = that mastery)
+  [[], ...F8.map((m) => [m])].forEach((l, i) => { const gx = 80 + i * 165, gy = 250; machine(l, gx, gy, 2); lab(l[0] ?? 'chassis', gx - 70, 40); });
+  // the 28 pairs at 1x (78 px per tile), first named = main (band)
+  pairs.forEach((l, i) => { const gx = 50 + (i % 14) * 108, gy = 420 + Math.floor(i / 14) * 150; machine(l, gx, gy, 1); lab(l.join('+'), gx - 48, gy - 95, 9); });
+  // turning: a gun machine at 8 of the 16 facings
+  lab('turning: shooter + marksman and bombard + storm, facings 0, 2, ..., 14 (78 px/tile)', 10, 720);
+  for (let i = 0; i < 8; i++) { machine(['shooter', 'marksman'], 50 + i * 95, 820, 1, i * 2); machine(['bombard', 'storm'], 820 + i * 90, 820, 1, i * 2); }
+  // phone size: the 28 pairs at 39 px per tile on adjacent tiles, twice (rest facing, mixed facings)
+  lab('phone size, 39 px per tile: all 28 pairs, rest facing and mixed facings', 10, 900);
+  pairs.forEach((l, i) => machine(l, 30 + i * 39, 990, 0.5));
+  pairs.forEach((l, i) => machine(l, 30 + i * 39, 1060, 0.5, (i * 5) % 16));
+  pairs.forEach((l, i) => machine(l, 30 + i * 39, 1130, 0.5, (i * 11 + 3) % 16));
   return { [`board-${frame}.png`]: c.toDataURL('image/png') };
 }

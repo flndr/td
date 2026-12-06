@@ -63,8 +63,8 @@ function firstShot(evs: FightEvent[]): FightEvent[] {
   return evs.slice(i, j < 0 ? evs.length : j);
 }
 
-/* builds that reach the hybrid keystones: 10 points in p:railgun (4 in Velocity, 4 in Mass), 6 in the secondary,
- * 4 in the pairing tree (two hybrid nodes, one per path) */
+/* builds that reach the hybrid keystones (at least 8 points in p:railgun, 4 in the secondary, 3 in the pairing tree):
+ * 10 in p:railgun (4 in Velocity, 4 in Mass), 6 in the secondary, 4 in the pairing tree, at level 25 */
 const P10 = [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', ...times(3, 'p:railgun/dense-slugs'), 'p:railgun/tungsten-core', ...times(2, 'p:railgun/split-capacitors')];
 const S6: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
   arc: [...times(3, 's:arc/static-build-up'), 's:arc/heavy-discharge'],
@@ -74,10 +74,10 @@ const S6: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
   beam: [...times(2, 's:beam/quick-lock'), ...times(2, 's:beam/residual-lock')],
 };
 const X4: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
-  arc: ['x:railgun+arc/closed-circuit', 'x:railgun+arc/live-wire'],
+  arc: times(2, 'x:railgun+arc/live-wire'),
   missile: times(2, 'x:railgun+missile/sharp-turns'),
   gunner: ['x:railgun+gunner/quick-coils', 'x:railgun+gunner/same-track'],
-  cannon: ['x:railgun+cannon/sympathetic', 'x:railgun+cannon/heavier-charges'],
+  cannon: times(2, 'x:railgun+cannon/heavier-charges'),
   beam: ['x:railgun+beam/long-exposure', 'x:railgun+beam/focal-depth'],
 };
 /** A Railgun at level 25 with everything a hybrid keystone of railgun+<other> needs, then `key`. */
@@ -404,7 +404,7 @@ describe('railgun+arc: Conductive Spine', () => {
   });
 
   test('Closed Circuit: the spine deals railgun+arc.linkBonus more per enemy in it', () => {
-    const { f, t } = build('railgun', { level: 9, secondary: 'arc', nodes: [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', 's:arc/static-build-up', 'x:railgun+arc/closed-circuit'] });
+    const { f, t } = build('railgun', { level: 10, secondary: 'arc', nodes: [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', 's:arc/static-build-up', 'x:railgun+arc/closed-circuit'] });
     const s = t.sheet.stats;
     const col = column(f, 3);
     const shot = firstShot(collect(f, 60));
@@ -487,11 +487,11 @@ describe('railgun+missile: Seeking Slug', () => {
   });
 
   test('Target Picking: turns go to the enemy with the most health in reach; +missile.redirectBonus after a turn (Second Wind)', () => {
-    const { f, t } = build('railgun', { level: 9, secondary: 'missile', extra: [SECOND_WIND_STANDIN], nodes: [...times(3, 'p:railgun/dense-slugs'), 'p:railgun/tungsten-core', 's:missile/redirect', 'x:railgun+missile/target-picking'] });
+    const { f, t } = build('railgun', { level: 10, secondary: 'missile', extra: [SECOND_WIND_STANDIN], nodes: [...times(3, 'p:railgun/dense-slugs'), 'p:railgun/tungsten-core', 's:missile/redirect', 'x:railgun+missile/target-picking'] });
     const s = t.sheet.stats;
     expect(t.sheet.has['missile.secondWind']).toBe(true);
     const T = foe(f, TX, 11);
-    const weak = foe(f, 2.0, 10.8, { hp: 1e7 });
+    const weak = foe(f, 0.9, 10.7, { hp: 1e7 });         // nearer, off the slug's paths
     const tough = foe(f, 2.9, 10.4, { hp: 1e9 });
     const evs = collect(f, 30);
     const h = plain(evs, tough.id);
@@ -574,7 +574,7 @@ describe('railgun+gunner: Rail Burst', () => {
   });
 
   test('Tracer Slug: every gunner.nth-th slug pierces every enemy on its line with no loss', () => {
-    const { f, t } = build('railgun', { level: 9, secondary: 'gunner', nodes: [...times(3, 'p:railgun/split-capacitors'), 'p:railgun/charged-rails', 's:gunner/quick-cycle', 'x:railgun+gunner/tracer-slug'] });
+    const { f, t } = build('railgun', { level: 10, secondary: 'gunner', nodes: [...times(3, 'p:railgun/split-capacitors'), 'p:railgun/charged-rails', 's:gunner/quick-cycle', 'x:railgun+gunner/tracer-slug'] });
     const s = t.sheet.stats;
     const col = column(f, 6, { y0: 11.4, gap: 0.3 });
     const evs = collect(f, 60 * 3);
@@ -662,7 +662,7 @@ describe('railgun+cannon: Detonator Slug', () => {
   test('Sympathetic Charge: the Cannon mastery\'s Chain Reaction sees the kills of these explosions', () => {
     let kills = 0;
     const CHAIN_STANDIN = defineMechanic({ id: 'cannon.chainReaction', listens: ['explosion'], hooks: { kill(_ctx, hit) { if (hit.name === 'railgun+cannon.detonate') kills++; } } });
-    const { f, t } = build('railgun', { level: 9, secondary: 'cannon', extra: [CHAIN_STANDIN], nodes: [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', 's:cannon/payload', 'x:railgun+cannon/sympathetic'] });
+    const { f, t } = build('railgun', { level: 10, secondary: 'cannon', extra: [CHAIN_STANDIN], nodes: [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', 's:cannon/payload', 'x:railgun+cannon/sympathetic'] });
     expect(t.sheet.has['cannon.chainReaction']).toBe(true);
     column(f, 2, { gap: 0.6 });
     foe(f, TX + 0.35, 10.7, { hp: 1 });
@@ -699,7 +699,9 @@ describe('railgun+cannon: Detonator Slug', () => {
   });
 
   test('Concussion Line (keystone): every explosion stuns for cannon.concussion; explosion damage -40%', () => {
-    const { f, t } = keystone('cannon', 'x:railgun+cannon/concussion-line');
+    // the stun is the Cannon mastery's Concussion (stand-in: it stuns in every explosion of a '<weapon>+cannon.' name)
+    const CONCUSSION_STANDIN = defineMechanic({ id: 'cannon.concussion', listens: ['explosion'], hooks: { hit(ctx, hit) { if (/^[a-z]+\+cannon\./.test(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.concussion')); } } });
+    const { f, t } = keystone('cannon', 'x:railgun+cannon/concussion-line', { extra: [CONCUSSION_STANDIN] });
     const s = t.sheet.stats;
     expect(s['cannon.concussion']).toBe(0.4);
     column(f, 2, { gap: 0.6 });
@@ -741,7 +743,7 @@ describe('railgun+beam: Focal Line', () => {
   });
 
   test('Refraction: a shot that pierces a fully Locked enemy gives 1 s of Lock to every enemy within 2 of the line', () => {
-    const { f } = build('railgun', { level: 9, secondary: 'beam', nodes: [...times(3, 'p:railgun/split-capacitors'), 'p:railgun/charged-rails', 's:beam/quick-lock', 'x:railgun+beam/refraction'] });
+    const { f } = build('railgun', { level: 10, secondary: 'beam', nodes: [...times(3, 'p:railgun/split-capacitors'), 'p:railgun/charged-rails', 's:beam/quick-lock', 'x:railgun+beam/refraction'] });
     column(f, 1);
     const side = foe(f, TX + 0.4, 10.6);
     collect(f, 60);

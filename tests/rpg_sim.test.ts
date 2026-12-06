@@ -1027,10 +1027,12 @@ describe('phase 3: the run\'s rules', () => {
     f.run(5);
     expect(f.gate).toBeCloseTo(97 - Math.round(3 * (0.3 + 0.7 * 0.1) * 10) / 10, 6);
     // a real wave cleared without a leak gives back GATE_REGEN
-    const [c, r] = tileNear(f, 6);
-    f.addGold(1e5);
-    f.place('railgun', c, r);
-    f.train(f.towers[0].id, 'max');
+    f.addGold(1e6);
+    for (const d of [3, 6, 9, 12]) {
+      const [c, r] = tileNear(f, d);
+      const p = f.place('railgun', c, r);
+      if (p.ok) f.train(p.tower.id, 'max');
+    }
     f.callWave();
     let back = -1, gateBefore = 0;
     for (let i = 0; i < 60 * 60 && back < 0; i++) {

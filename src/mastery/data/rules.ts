@@ -6,7 +6,7 @@ import type { MasteryRules, PresetBuild } from '../contract';
 export const MASTERY_RULES: MasteryRules = {
   machine: { name: 'Machine', line: 'One learning machine. Every augment you bolt on decides what it becomes.' },
 
-  // Three ages, as the kept art has them. More ages only change gradeAge and levelCapByWorldAge (MASTERY.md 3.6).
+  // Three ages, as the kept art has them. More ages only change gradeAge and levelCapByWorldAge (MASTERY.md 3.5).
   worldAges: [
     { id: 'industrial', name: 'Industrial Age', frame: 'Steam frame' },
     { id: 'modern', name: 'Modern Age', frame: 'Servo frame' },
@@ -29,8 +29,9 @@ export const MASTERY_RULES: MasteryRules = {
     // Ranks 1 to 3: a pair's three synergies cost 9.
     synergy: [2, 3, 4],
   },
-  // Level 1 (placing the machine) 50 gold, level 20: 216, level 40: 1,006, level 60: 4,689.
-  // Sum to level 20: 2,288; to 40: 12,953; to 60: 62,650. Overdrive levels go on along the same curve.
+  // Level 1 (placing the machine) 50 gold, level 20: 216, level 40: 1,006, level 60: 4,688.
+  // Sum to level 20: about 2,300; to 40: 13,000; to 60: 62,700. Overdrive levels go on along the same curve.
+  // Fitted to three ages of 30 waves and today's gold curve: about ten machines can keep to each age's cap.
   levelGold: { base: 50, growth: 1.08 },
   // Compounding: 20 levels = x2.65, 60 levels = x18.7. Applies to every weapon's damage and to salvage payouts.
   perLevel: { damagePct: 5 },
@@ -135,7 +136,7 @@ export const MASTERY_RULES: MasteryRules = {
   },
 
   // New names and card lines where the old ones belonged to the dropped ages, to people, or said "tower".
-  // 12 paths and 34 tiers are touched; everything else keeps the game data's text (MASTERY.md 4.4 lists both).
+  // 12 paths and 29 tiers are touched; everything else keeps the game data's text (MASTERY.md 4.5 lists them).
   text: {
     // ---- paths (line = the path's one-line identity)
     'bombard.siege': { name: 'Fire Support' },

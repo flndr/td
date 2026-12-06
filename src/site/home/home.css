@@ -94,11 +94,11 @@
 /* ---------- gallery (gameplay shots, when they exist) ---------- */
 .gal-strip { list-style: none; margin: 24px 0 0; display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; max-width: none; scroll-padding-inline: calc(var(--s-sal) + 16px) calc(var(--s-sar) + 16px); }
 .gal-strip li { flex: 0 0 auto; scroll-snap-align: start; }
-.gal-strip figure { width: min-content; }
+.gal-strip figure { width: min-content; min-width: min(280px, 80vw); }
 .gal-strip figure { margin: 0; }
 .gal-strip img { height: min(62vw, 320px); width: auto; max-width: 86vw; object-fit: cover; border-radius: 12px; border: 1px solid var(--s-hair2); background: var(--s-ground2); opacity: 0; transition: opacity 400ms; }
 .gal-strip img.in { opacity: 1; }
-.gal-strip figcaption { margin-top: 8px; font-size: 14px; color: var(--s-muted); }
+.gal-strip figcaption { margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--s-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 
 /* ---------- towers ---------- */
 .tw-grid { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 10px; }

@@ -221,6 +221,18 @@ export function showPreset(p: PresetBuild, undoable = true): void {
   plan.value = p.nodes;
   selected.value = null;
 }
+/** Starts an empty machine at a preset's level and world age that follows the preset: "Next" builds it by hand. */
+export function followPreset(p: PresetBuild): void {
+  stopPlay(false);
+  push('preset');
+  sheet.value = null;
+  selected.value = null;
+  story.value = null;
+  build.value = { level: p.level, worldAge: p.worldAge, nodes: [] };
+  presetId.value = p.id;
+  plan.value = p.nodes;
+  toast.value = null;
+}
 /** Plays a preset: the machine is built node by node in the preset's order, then its story is shown. */
 export function playPreset(p: PresetBuild, reducedMotion: boolean): void {
   stopPlay(false);

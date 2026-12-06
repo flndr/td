@@ -3,9 +3,9 @@
 // store.banner), the reference page on top of them.
 import { CanvasIcon } from './CanvasIcon';
 import { ABILITY_DATA, familyOf } from './abilityData';
-import { rarity } from './data';
+import { fmt, rarity } from './data';
 import { PickSheet, Reference, ResultCard, WorldAgeBanner } from './ages';
-import { act, banner, ref, refHelpers, refusal, saveData, sheet, spot, techLevel, type SheetView } from './store';
+import { act, banner, move, ref, refHelpers, refusal, saveData, sheet, spot, techLevel, type SheetView } from './store';
 import type { FamilyId, PathSlot } from './ages/types';
 
 function PickSheetView({ sh }: { sh: Extract<SheetView, { kind: 'pick' }> }) {
@@ -70,6 +70,29 @@ export function RefusedTile() {
   const r = refusal.value;
   if (!r) return null;
   return <div class="refused-tile" key={r.key} aria-hidden="true" style={{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.s}px`, height: `${r.s}px` }} />;
+}
+
+/** MOVE on the board: a dot on every free tile, and the confirm chip at the chosen spot. */
+export function MoveMarks() {
+  const m = move.value;
+  if (!m) return null;
+  const t = m.target;
+  const d = Math.max(6, m.tile * 0.22);
+  return (
+    <>
+      {m.free.map(([c, r]) => (
+        <i key={c + ',' + r} class="move-dot" aria-hidden="true"
+          style={{ left: `${(c + 0.5) * m.tile - d / 2}px`, top: `${m.top + (r + 0.5) * m.tile - d / 2}px`, width: `${d}px`, height: `${d}px` }} />
+      ))}
+      {t && (
+        <button key={t.c + ',' + t.r} class={'move-chip' + (t.afford ? '' : ' poor') + (t.r < 2 ? ' below' : '')}
+          style={{ left: `${t.x + m.tile / 2}px`, top: `${t.r < 2 ? t.y + m.tile : t.y}px` }}
+          onClick={() => act().moveConfirm()}>
+          {!t.afford ? `Need ${fmt(t.cost)} gold` : t.kind === 'swap' ? `Swap with ${t.other}: ${fmt(t.cost)}` : `Move here: ${fmt(t.cost)}`}
+        </button>
+      )}
+    </>
+  );
 }
 
 export function Spot() {

@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, earlyHp, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -1262,7 +1262,7 @@ export class Game implements GameApi {
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
-      armor: def.armor * (hpScale(w) / earlyHp(w)) * run.def.hpMul, // the early health factor is health only
+      armor: def.armor * armorScale(w), // armour follows tower hits, not enemy health (config armorScale)
       speed: def.speed * speedScale(w) * spd, slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
       flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,

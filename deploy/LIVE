@@ -1,2 +1,3 @@
 b7174ab652389b73066a6333c5d072cba0a1f62d
 # First line: the commit that GitHub Pages publishes. Changing this file starts the deployment (see .github/workflows/pages.yml).
+# Redeployed after the workflow learned to switch Pages on by itself.

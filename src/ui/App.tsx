@@ -2,7 +2,7 @@
 import { Dock } from './Dock';
 import { AgesRow, Hud, WaveRow } from './Hud';
 import { GameOver, Lab, PauseMenu, RotateHint, Title } from './Overlays';
-import { BannerLayer, RefLayer, RefusedTile, SheetLayer, Spot } from './Sheets';
+import { BannerLayer, MoveMarks, RefLayer, RefusedTile, SheetLayer, Spot } from './Sheets';
 import { act, artLoading, banner, lifeLoss, menu, notice, over, paused, ref, rotate, screen, sheet, spot } from './store';
 import { fmt } from './data';
 import { PlayIcon } from './icons';
@@ -39,6 +39,7 @@ export function App() {
             <canvas id="board-canvas" aria-label="Battlefield" />
             <Spot />
             <RefusedTile />
+            <MoveMarks />
           </div>
           {sc === 'run' && artLoading.value && !o && (
             <div class="art-loading" role="status"><i />Loading art…</div>

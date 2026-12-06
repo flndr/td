@@ -19,6 +19,8 @@ picks them up.
   info line explains them (not cut off). Exit code 1 on failure.
 - `resume.e2e.cjs`: run save and continue (mid-wave reload, pick sheet open, perks waiting, corrupted saves,
   shards paid once on abandon and game over). Exit code 1 on failure.
+- `move.e2e.cjs`: MOVE from the tower panel: move to a free tile, swap two towers, a double tap that must not
+  confirm, scenery refused, not enough gold, cancel. Exit code 1 on failure.
 - `lib.cjs`: shared helpers (touch tap and drag, screenshots).
 
 ## Run

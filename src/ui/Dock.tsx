@@ -1,11 +1,11 @@
 // Bottom dock: the build tray (always there, so the board never resizes) with the tower panel sliding
 // up over the board when a tower is selected, and the result toast above them.
 import { CanvasIcon } from './CanvasIcon';
-import { towerOrder } from './data';
+import { fmt, towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, move, preview, refusal, screen, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
 
@@ -84,8 +84,26 @@ function ChampBar() {
   );
 }
 
+// MOVE: the panel steps aside; this bar explains, shows the prices and cancels. The confirm chip sits on the board.
+function MoveBar() {
+  const m = move.value;
+  if (!m) return null;
+  const swap = m.swapMax > 0 ? (m.swapMin === m.swapMax ? fmt(m.swapMin) : `${fmt(m.swapMin)}–${fmt(m.swapMax)}`) : null;
+  return (
+    <div class="champ-bar move-bar" role="status">
+      <span class="champ-txt">
+        Tap a free tile to move <b>{m.name}</b> there (cost {fmt(m.moveCost)}){swap ? <>, or another tower to swap places (cost {swap})</> : null}.
+      </span>
+      <span class="champ-btns">
+        <button class="ag-btn ag-later champ-cancel move-cancel" onClick={() => act().moveCancel()}>Cancel</button>
+      </span>
+    </div>
+  );
+}
+
 function Panel() {
   const s = selected.value;
+  if (move.value) return <MoveBar />;
   if (!s) return null;
   if (champ.value) return <ChampBar />;
   const v = s.view;
@@ -102,6 +120,7 @@ function Panel() {
         onOpenPick={() => act().openPick()}
         onMode={(m) => act().setMode(m)}
         onSell={() => act().sell()}
+        onMove={() => act().moveStart()}
         onClose={() => act().closePanel()}
         onTierInfo={(id) => act().openRef({ family: s.type, tierId: id })}
         onChangeLast={() => act().changePick()}

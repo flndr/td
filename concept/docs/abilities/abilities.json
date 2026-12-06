@@ -847,8 +847,8 @@
               "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, radius x{{radius_mul}}, and this tower's crowd falloff starts at {{falloff_from}} targets instead of 8. Single target x{{rate_mul*damage_mul}}, thick crowd about x{{rate_mul*damage_mul*radius_mul}}.",
               "numbers": {
                 "rate_mul": 0.5,
-                "damage_mul": 2.8,
-                "radius_mul": 1.7,
+                "damage_mul": 1.8,
+                "radius_mul": 1.35,
                 "falloff_from": 16
               },
               "tradeoff": "Fire rate x{{rate_mul}}.",
@@ -954,7 +954,7 @@
                 "range_mul": 1.4,
                 "radius_mul": 1.15,
                 "min_range": 1.2,
-                "flight": 0.8
+                "flight": 0.6
               },
               "tradeoff": "Nothing within 1.2 tiles can be targeted.",
               "visual": "A much higher arc whose ground shadow grows before impact; a falling whistle; raised arm or barrel; the dead ring drawn when selected.",
@@ -2507,8 +2507,8 @@
               "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}; every jump at full damage (no falloff).",
               "numbers": {
                 "rate_mul": 0.33,
-                "damage_mul": 3,
-                "chain_add": 4,
+                "damage_mul": 4,
+                "chain_add": 3,
                 "falloff": 0
               },
               "tradeoff": "Fire rate x{{rate_mul}}.",
@@ -2573,9 +2573,9 @@
               "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}; half of armour ignored.",
               "rule": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain {{chain_add}} (at least 2); its hits ignore half of armour.",
               "numbers": {
-                "range_mul": 0.6,
+                "range_mul": 0.8,
                 "rate_mul": 3,
-                "damage_mul": 0.5,
+                "damage_mul": 0.8,
                 "chain_add": -1,
                 "armour_ignore": 0.5
               },
@@ -2595,7 +2595,7 @@
               "rule": "Enemies it hits are Charged for 3 s (shared). When another tower hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for 30% of that hit (credited to this Storm), at most 10 arcs per second per Storm. Its lightning deals +40% to Slowed and x2 to Frozen enemies.",
               "numbers": {
                 "duration": 3,
-                "arc_share": 0.3,
+                "arc_share": 0.5,
                 "arcs_per_s": 10,
                 "slowed_mul": 1.4,
                 "frozen_mul": 2
@@ -2617,7 +2617,7 @@
               "numbers": {
                 "tick": 0.25,
                 "max_targets": 16,
-                "damage": 0.4,
+                "damage": 0.8,
                 "extra_jump": 1
               },
               "tradeoff": null,

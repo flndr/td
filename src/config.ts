@@ -69,7 +69,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   shooter: {
     name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 10, rate: 4, range: 2.4 },
+    base: { dmg: 33, rate: 4, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -79,7 +79,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   bombard: {
     name: 'Bombard', role: 'Splash', color: '#5B8CFF', cost: 110,
     blurb: 'Lobs shells that blast everything in an area.',
-    base: { dmg: 31, rate: 0.8, range: 3.0, radius: 0.95 },
+    base: { dmg: 20, rate: 0.8, range: 3.0, radius: 0.95 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 60, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 70, 1.36],
@@ -99,7 +99,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 150, rate: 1.2, range: 2.3, chain: 1 },
+    base: { dmg: 120, rate: 1.2, range: 2.3, chain: 1 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -109,19 +109,19 @@ const SPEC: Record<TowerId, TowerSpec> = {
   marksman: {
     name: 'Marksman', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 28, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 70, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
-      ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
-      ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],
-      ['Bore', 'mul', 0.1, '+{}% beam width', 8, 140, 1.42],
+      ['Damage', 'mul', 0.22, '+{}% damage', 999, 40, 1.3],
+      ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 50, 1.36],
+      ['Bore', 'mul', 0.1, '+{}% beam width', 8, 55, 1.42],
     ],
   },
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 100, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 80, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
-      ['Toxin', 'mul', 0.22, '+{}% poison', 999, 70, 1.3],
+      ['Toxin', 'mul', 0.25, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],
       ['Pool', 'mul', 0.08, '+{}% pool size', 10, 90, 1.42],
     ],
@@ -139,7 +139,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   treasury: {
     name: 'Treasury', role: 'Gold', color: '#FFD23F', cost: 180,
     blurb: 'Prints gold on a timer. Pays for everything else.',
-    base: { income: 10, rate: 0.2, range: 0 },
+    base: { income: 12.5, rate: 0.2, range: 0 },
     tracks: [
       ['Yield', 'mul', 0.2, '+{}% gold', 999, 110, 1.34],
       ['Speed', 'mul', 0.08, '+{}% faster', 10, 130, 1.4],
@@ -194,7 +194,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8, lives: 2 }),
   splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4, lives: 2 }),
   healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05, lives: 2 }),
-  boss:      enemy('boss',      { name: 'Titan',     hp: 900, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 15, boss: true }),
+  boss:      enemy('boss',      { name: 'Titan',     hp: 900, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 0.6, lives: 15, boss: true }),
 };
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
@@ -229,6 +229,16 @@ export function earlyHp(w: number): number {
   return HP_BANDS[i] + (HP_BANDS[i + 1] - HP_BANDS[i]) * (x - i);
 }
 export function bossHpMul(w: number): number { return fade(EARLY_HP.boss, w) / earlyHp(w); }
+/** Armour (fourth pass): a flat cut per hit that tells the armoured kinds apart. It used to grow with enemy health
+ *  (about x80 per world age) while tower hits grow about x12 per age, so from the Bronze Age on every hit of every
+ *  family fell to the armour floor against Brutes and bosses. It now follows enemy health up to ARMOR_KNEE and then
+ *  grows ARMOR_GROWTH per world age (30 waves), about as fast as a standard tower's hit of the wave's age. TUNE. */
+export const ARMOR_KNEE = 15;
+export const ARMOR_GROWTH = 12;
+export function armorScale(w: number): number {
+  const k = Math.min(Math.max(1, w), ARMOR_KNEE);
+  return hpScale(k) / earlyHp(k) * Math.pow(ARMOR_GROWTH, Math.max(0, w - ARMOR_KNEE) / 30);
+}
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;
 /** Third pass: part of the old step between world ages moved into the waves of an age, so the world age is felt

@@ -899,3 +899,11 @@ button:disabled { cursor: default; }
 .ov-perk .perk-card { animation-duration: 250ms; }
 .btn.warn { animation: armIn 350ms steps(1, end) both; }
 @keyframes armIn { from { opacity: 0.5; } to { opacity: 1; } }
+
+/* MOVE: free tiles dotted, the confirm chip above the chosen tile (centred on it). */
+.move-dot { position: absolute; z-index: 3; border-radius: 50%; background: rgba(143, 199, 255, 0.75); box-shadow: 0 0 0 2px rgba(10, 14, 22, 0.55); pointer-events: none; }
+.move-chip { position: absolute; z-index: 5; transform: translate(-50%, calc(-100% - 6px)); height: 44px; padding: 0 12px; border-radius: 10px; white-space: nowrap;
+  font-size: 13px; font-weight: 700; color: #061018; background: #8fc7ff; border: 1px solid #d6ebff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  animation: armIn 350ms steps(1, end) both; }
+.move-chip.poor { background: #3a2a2a; color: #ffb3b3; border-color: #ff8a8a; }
+.move-chip.below { transform: translate(-50%, 6px); }

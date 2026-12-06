@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Game } from '../src/game';
-import { PERKS, REINFORCE_LIVES, baseMods, earlyHp, ENEMIES } from '../src/config';
+import { PERKS, REINFORCE_LIVES, baseMods, earlyHp, ENEMIES, ARMOR_KNEE, ARMOR_GROWTH } from '../src/config';
 import type { Enemy, Mods } from '../src/types';
 import { dummy, givePerk, recorder, rich, run } from './helpers';
 
@@ -172,11 +172,16 @@ describe('enemy mechanics', () => {
     expect(hp - e.hp).toBeCloseTo(e.armor * 0.3, 6);
   });
 
-  test('armour scales with the wave like hp, without the early health factor', () => {
+  test('armour follows hp (without the early factor) up to ARMOR_KNEE, then grows ARMOR_GROWTH per world age', () => {
     const g = rich();
     const a = dummy(g, 'brute', 4.5, 2.5, 0, 1);
-    const b = dummy(g, 'brute', 4.5, 2.5, 0, 30);
-    expect(b.armor / a.armor).toBeCloseTo((b.maxHp / earlyHp(30)) / (a.maxHp / earlyHp(1)), 6);
+    const k = dummy(g, 'brute', 4.5, 2.5, 0, ARMOR_KNEE);
+    const b = dummy(g, 'brute', 4.5, 2.5, 0, ARMOR_KNEE + 30);
+    expect(k.armor / a.armor).toBeCloseTo((k.maxHp / earlyHp(ARMOR_KNEE)) / (a.maxHp / earlyHp(1)), 6);
+    expect(b.armor / k.armor).toBeCloseTo(ARMOR_GROWTH, 6);
+    // a boss carries a Brute's armour, not more (bosses are defined by their health)
+    const boss = dummy(g, 'boss', 4.5, 2.5, 0, ARMOR_KNEE + 30);
+    expect(boss.armor).toBeLessThanOrEqual(b.armor * 1.0001);
   });
 
   test('poison ignores armour and never crits', () => {

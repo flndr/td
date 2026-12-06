@@ -1,6 +1,7 @@
 // Reference page "Abilities" (FINAL.md 5.3): family tabs, plan row, three path columns with every
 // tier, tier detail sheet, status list, and a marker for what the tower you came from owns.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MOVE_PAUSE, MOVE_PRICE } from '../../config';
 import { Numeral } from './common';
 import { BackI, CloseI, FamilyGlyph, LockI, PathGlyph, StarI, StatusIcon, STATUS_COLOURS } from './glyphs';
 import { NumbersLine } from './PickSheet';
@@ -140,6 +141,14 @@ function StatusList({ data, focus, onBack }: { data: AbilityData; focus: string 
             </div>
           </div>
         ))}
+        <h3 class="ag-ref-sub">Board</h3>
+        <div class="ag-st-row" data-st="move" style={{ '--sc': '#8FC7FF' }}>
+          <span class="ag-trait-ico" aria-hidden="true">⇄</span>
+          <div class="ag-st-txt">
+            <span class="ag-st-name">Moving towers</span>
+            <span class="ag-st-line">Open a tower and tap Move: tap a free tile to move it, or another tower to swap places. A move costs {Math.round(MOVE_PRICE * 100)}% of the gold spent on the tower (a swap: of the cheaper one), and a moved tower does not fire for {MOVE_PAUSE} s.</span>
+          </div>
+        </div>
         <h3 class="ag-ref-sub">Statuses</h3>
         <p class="ag-ref-intro">Shared by every family. Each enemy carries at most one value of each.</p>
         {data.statuses.map((s) => (

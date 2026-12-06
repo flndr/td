@@ -24,7 +24,7 @@ import { appendRun } from '../site/shared/runs';
 import { abandonedRunEntry, endedRunEntry } from './runRecord';
 // world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
 import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
-import { COLS, ROWS, SCENERY_TILES } from '../config';
+import { COLS, MOVE_PAUSE, ROWS, SCENERY_TILES } from '../config';
 import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
 import { cardLine } from '../abilities/cards';
@@ -123,6 +123,7 @@ export function startApp(impl: Impl): void {
   let restoredWave = 0;      // the wave a continued run starts over (0: not a restored run)
   let ageBossRef: GameApi['enemies'][number] | null = null; // the age boss last seen (did it die or get through?)
   let noticeUntil = 0;
+  let noticeOnStart = false; // the notice goes when the wave starts ("Run restored")
   game = makeGame();
   // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
   let resumeRec: RunRecord | null = loadRun();
@@ -152,6 +153,7 @@ export function startApp(impl: Impl): void {
   function resetRunUi(): void {
     restoredWave = 0;
     ageBossRef = null;
+    movedAt.clear();
     view.selected = null;
     view.ghost = null;
     drag = null;
@@ -179,6 +181,7 @@ export function startApp(impl: Impl): void {
       S.ref.value = null;
       S.spot.value = null;
       S.champ.value = null;
+      S.move.value = null;
       S.bossBar.value = null;
       S.lifeLoss.value = null;
       S.fresh.value = {};
@@ -227,6 +230,7 @@ export function startApp(impl: Impl): void {
     savedWave = game.wave;
     S.screen.value = 'run';
     S.notice.value = `Run restored: wave ${fmt(r.wave)} starts over. Tap START when you are ready.`;
+    noticeOnStart = true;
     noticeUntil = performance.now() + 9000;
   }
 
@@ -392,6 +396,7 @@ export function startApp(impl: Impl): void {
         : t.type === 'snare' ? 'Hits everything in range' : t.type === 'rally' ? 'Boosts towers in range' : t.type === 'treasury' ? 'Pays out on a timer' : undefined,
       sell: Math.floor(game.sellValue(t)),
       sellConfirm: t.lv[0] + t.lv[1] + t.lv[2] > 0 || t.age > FAMILIES[t.type].firstAge,
+      moveCost: game.moveQuote ? game.moveQuote(t, -1, -1).cost : undefined,
       canChangeLast: game.canChangePick(t) && t.lastPick >= 0,
       lastSlot: t.lastPick >= 0 ? SLOT_OF[t.lastPick] : null,
     };
@@ -411,6 +416,11 @@ export function startApp(impl: Impl): void {
     const lines: S.FamilyLine[] = [];
     let champion: S.FamilyDetails['champion'] = null;
     const fv = game.familyView?.(t);
+    const mAt = movedAt.get(t.id);
+    if (mAt !== undefined && t.type !== 'rally' && t.type !== 'treasury') {
+      const left = MOVE_PAUSE - (game.time - mAt);
+      if (left > 0) lines.push({ text: `Settling in at its new spot: fires again in ${Math.ceil(left)} s`, tone: 'muted' });
+    }
     const boss = championOf(t);
     if (boss) lines.push({ text: `★ Champion of ${formName(boss.type, boss.age)}: takes its strongest boost`, tone: 'champ' });
     if (t.type === 'rally') {
@@ -478,7 +488,7 @@ export function startApp(impl: Impl): void {
     const g = game;
     handleEvents();
     if (g.started && g.wave !== savedWave && S.screen.value === 'run') { savedWave = g.wave; persistRun(); }
-    if (S.notice.value && (performance.now() > noticeUntil || g.started)) S.notice.value = null;
+    if (S.notice.value && (performance.now() > noticeUntil || (noticeOnStart && g.started))) S.notice.value = null;
     if (S.refusal.value && performance.now() > refusalUntil) S.refusal.value = null;
     batch(() => {
       const gd = Math.floor(g.gold);
@@ -632,6 +642,14 @@ export function startApp(impl: Impl): void {
           tierId: src.tierId, unlocked: ev.unlocked, epic: true, advanced: src.advanced,
         });
         epicAuto = true;
+        // Once ever: a new family on a crowded board. Say that towers can be moved or swapped.
+        if (ev.unlocked.length && !data.moveHint && game.moveQuote && freeNearLane() < 6) {
+          data.moveHint = true;
+          persist();
+          S.notice.value = 'New tower? You can move or swap towers: open a tower and tap Move.';
+          noticeUntil = performance.now() + 9000;
+          noticeOnStart = false;
+        }
       } else if (ev.kind === 'epic') {
         epicAuto = true;
       } else if (ev.kind === 'pick') {
@@ -873,6 +891,89 @@ export function startApp(impl: Impl): void {
     S.champ.value = { ...cv, targetId: x.id, targetName: formName(x.type, x.age), refused: '' };
   }
 
+  // ---------- MOVE: a tower to a free tile, or two towers swap places ----------
+  const movedAt = new Map<number, number>(); // tower id -> game.time of its last move (the 2 s it does not fire)
+  let moveTargetAt = 0;
+  const MOVE_CONFIRM_MS = 350; // the confirm chip appears under the finger: ignores taps this long
+  function freeTiles(): [number, number][] {
+    const out: [number, number][] = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (game.canBuild(c, r)) out.push([c, r]);
+    return out;
+  }
+  /** Free buildable tiles next to the lane (a crowded board has few). */
+  function freeNearLane(): number {
+    let n = 0;
+    for (const [c, r] of freeTiles()) {
+      let near = false;
+      for (let dr = -1; dr <= 1 && !near; dr++) for (let dc = -1; dc <= 1 && !near; dc++) {
+        const cc = c + dc, rr = r + dr;
+        if ((dc || dr) && cc >= 0 && rr >= 0 && cc < COLS && rr < ROWS && !game.canBuild(cc, rr) && !game.towerAt(cc, rr)
+          && !SCENERY_TILES.some(([sc, sr]) => sc === cc && sr === rr)) near = true;
+      }
+      if (near) n++;
+    }
+    return n;
+  }
+  function moveStart(): void {
+    const t = view.selected;
+    if (!t || !game.moveQuote || modal() || S.screen.value !== 'run' || game.over) return;
+    uiTap();
+    let swapMin = Infinity, swapMax = 0;
+    for (const o of game.towers) if (o !== t && game.swapQuote) { const q = game.swapQuote(t, o); swapMin = Math.min(swapMin, q.cost); swapMax = Math.max(swapMax, q.cost); }
+    const tile = renderer.tile > 0 ? renderer.tile : canvas.getBoundingClientRect().width / COLS;
+    S.toast.value = null;
+    S.spot.value = null;
+    S.armed.value = null;
+    S.move.value = {
+      towerId: t.id, name: formName(t.type, t.age), moveCost: game.moveQuote(t, -1, -1).cost,
+      swapMin: isFinite(swapMin) ? swapMin : 0, swapMax, free: freeTiles(), tile, top: renderer.top ?? 0, target: null,
+    };
+  }
+  function moveEnd(): void {
+    S.move.value = null;
+    view.ghost = null;
+  }
+  function moveTap(at: { c: number; r: number } | null): void {
+    const mv = S.move.value;
+    const t = mv ? towerById(mv.towerId) : null;
+    if (!mv || !t) { moveEnd(); return; }
+    if (!at || (at.c === t.c && at.r === t.r)) return;
+    const tg = mv.target;
+    if (tg && tg.c === at.c && tg.r === at.r) { moveConfirm(); return; } // second tap on the same spot
+    const other = game.towerAt(at.c, at.r);
+    let target: NonNullable<S.MoveView['target']>;
+    if (other && game.swapQuote) {
+      const q = game.swapQuote(t, other);
+      target = { kind: 'swap', c: at.c, r: at.r, cost: q.cost, afford: q.afford, other: formName(other.type, other.age), x: at.c * mv.tile, y: mv.top + at.r * mv.tile };
+    } else if (game.canBuild(at.c, at.r) && game.moveQuote) {
+      const q = game.moveQuote(t, at.c, at.r);
+      target = { kind: 'move', c: at.c, r: at.r, cost: q.cost, afford: q.afford, other: null, x: at.c * mv.tile, y: mv.top + at.r * mv.tile };
+    } else {
+      refuse(at.c, at.r, SCENERY_TILES.some(([sc, sr]) => sc === at.c && sr === at.r) ? 'Scenery: nothing can be built here' : 'That is the road: move it beside it');
+      return;
+    }
+    uiTap();
+    moveTargetAt = performance.now();
+    S.move.value = { ...mv, target };
+    view.ghost = { type: t.type, c: at.c, r: at.r, ok: target.afford };
+  }
+  function moveConfirm(): void {
+    const mv = S.move.value;
+    const t = mv ? towerById(mv.towerId) : null;
+    const tg = mv?.target;
+    if (!mv || !t || !tg || performance.now() - moveTargetAt < MOVE_CONFIRM_MS) return;
+    if (!tg.afford) { refuse(tg.c, tg.r, `Not enough gold: ${fmt(tg.cost)} needed`); return; }
+    const other = tg.kind === 'swap' ? game.towerAt(tg.c, tg.r) : null;
+    const ok = tg.kind === 'swap' ? !!other && !!game.swapTowers?.(t, other) : !!game.moveTower?.(t, tg.c, tg.r);
+    if (!ok) { audio.play('error'); moveEnd(); sync(); return; }
+    audio.play('place');
+    movedAt.set(t.id, game.time);
+    if (other) movedAt.set(other.id, game.time);
+    moveEnd();
+    select(t);
+    sync();
+  }
+
   // ---------- board input ----------
   interface Drag {
     id: number; kind: 'board' | 'tray'; type: TowerId | null; wasArmed: boolean;
@@ -896,6 +997,12 @@ export function startApp(impl: Impl): void {
     const d = drag;
     if (!d || e.pointerId !== d.id) return;
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 10) d.moved = true;
+    const mv = S.move.value;
+    if (mv && d.kind === 'board' && d.moved) {
+      const t = towerById(mv.towerId); const at = tileAt(e.clientX, e.clientY);
+      if (t && at) view.ghost = { type: t.type, c: at.c, r: at.r, ok: game.canBuild(at.c, at.r) || !!game.towerAt(at.c, at.r) };
+      return;
+    }
     const type = S.armed.value;
     if (!type) return;
     const at = tileAt(e.clientX, e.clientY);
@@ -921,6 +1028,7 @@ export function startApp(impl: Impl): void {
     track(e);
     view.ghost = null;
     if (!canPlay()) return;
+    if (S.move.value?.target) { const tg = S.move.value.target; const t = towerById(S.move.value.towerId); if (t) view.ghost = { type: t.type, c: tg.c, r: tg.r, ok: tg.afford }; }
     const at = tileAt(e.clientX, e.clientY);
     const type = S.armed.value;
     if (d.kind === 'tray') {
@@ -928,6 +1036,7 @@ export function startApp(impl: Impl): void {
       else if (!d.moved && d.wasArmed) { arm(null); audio.play('ui'); }
       return;
     }
+    if (S.move.value) { moveTap(at); return; }
     if (S.champ.value) { if (!d.moved) champTap(at); return; }
     if (!at) return;
     if (type) {
@@ -1276,6 +1385,9 @@ export function startApp(impl: Impl): void {
       uiTap();
       S.champ.value = null;
     },
+    moveStart() { moveStart(); },
+    moveConfirm() { moveConfirm(); },
+    moveCancel() { if (S.move.value) { uiTap(); moveEnd(); } },
     setPlan(family, plan) {
       data.plans = { ...data.plans, [family]: plan.slice(0, 5) };
       if (!plan.length) { const p = { ...data.plans }; delete p[family]; data.plans = p; }
@@ -1395,7 +1507,8 @@ export function startApp(impl: Impl): void {
       if (modal()) return;
       if (S.paused.value) resume(); else pause();
     } else if (e.key === 'Escape') {
-      if (S.champ.value) S.champ.value = null;
+      if (S.move.value) moveEnd();
+      else if (S.champ.value) S.champ.value = null;
       else if (S.ref.value) { S.ref.value = null; sync(); }
       else if (S.sheet.value) S.act().closeSheet();
       else if (S.banner.value) S.act().closeBanner();

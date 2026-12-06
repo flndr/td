@@ -266,7 +266,7 @@ function chain() {
   head.add(R.onFace(R.strip(0.16, 0.014, 'orange'), [0, gy + 0.082, mz0 + 0.04], [0, 1, 0]));
   for (const sx of [-1, 1]) head.add(R.onFace(R.vents(0.06, 0.04, 3, { vertical: true, slotLit: 'cyan' }), [sx * 0.2, gy + 0.03, mz1 - 0.035], [sx * 0.6, 0, 0.8]));
   // five tines fanned out, different lengths: a wide claw
-  const fan = [[-0.58, 0.36, 0], [-0.28, 0.47, 0], [0, 0.56, 0], [0.28, 0.47, 0], [0.58, 0.36, 0]];
+  const fan = [[-0.5, 0.36, 0], [-0.25, 0.45, 0], [0, 0.52, 0], [0.25, 0.45, 0], [0.5, 0.36, 0]];
   const tips = [];
   const muzzles = [];
   fan.forEach(([a, len, xo], i) => {
@@ -329,17 +329,20 @@ function voltage() {
   for (const [t, rr] of [[0.0, 0.092], [0.28, 0.074], [0.55, 0.056]]) head.add(zDrum(rr, 0.026, t ? M.steelLight : M.plateDark, zl0 + 0.06 + t * (z1 - zl0 - 0.08), 0, gy, 8, 0.006));
   // four long armour vanes along the lance root (a spearhead's ribs)
   for (let i = 0; i < 4; i++) {
-    const a = i / 4 * Math.PI * 2 + Math.PI / 4;
-    const v = K.group(R.slab([[0, 0], [0.2, 0], [0.2, 0.006], [0.03, 0.04], [0, 0.04]], 0.016, M.plate, 0.004));
+    const a = i / 4 * Math.PI * 2;
+    const v = K.group(R.slab([[0, 0], [0.26, 0], [0.26, 0.005], [0.04, 0.042], [0, 0.042]], 0.018, M.plate, 0.004));
     v.position.set(0, gy, zl0 + 0.06);
     v.rotation.z = a - Math.PI / 2;
-    v.children[0].position.y = 0.07;
+    v.children[0].position.y = 0.066;
     head.add(v);
   }
   // cyan lines along the lance facets
   for (const sx of [-1, 1]) {
-    const l = R.zTube(0.006, zl0 + 0.1, z1 - 0.14, R.lit('cyan', 3.6), sx * 0.05, gy + 0.018, 6);
-    head.add(noSh(l));
+    // along the facet edge at 45 degrees, following the taper (radius 0.085 -> 0.026 over the spike)
+    const za = zl0 + 0.1, zb2 = z1 - 0.14, zs0 = zl0 + 0.06, zs1 = z1 - 0.02;
+    const rad = (z) => (0.085 + (0.026 - 0.085) * (z - zs0) / (zs1 - zs0)) * 0.97;
+    const c = Math.SQRT1_2;
+    head.add(noSh(K.rod([sx * rad(za) * c, gy + rad(za) * c, za], [sx * rad(zb2) * c, gy + rad(zb2) * c, zb2], 0.006, R.lit('cyan', 3.6), 6)));
   }
   const tip = K.taper([[0, gy, z1 - 0.03], [0, gy, z1 + 0.035]], 0.024, 0.002, R.lit(ARC_WHITE, 5.5), 8, 8);
   head.add(noSh(tip));

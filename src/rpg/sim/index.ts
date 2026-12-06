@@ -1,0 +1,8 @@
+// The fight's public entry. The renderer and the interface import from here; implementers import from
+// ./registry (defineMechanic, defineTag, shotFlag, units) and ./contract (types).
+export * from './contract';
+export { createFight, createTestFight } from './fight';
+export { coverage, dataMechanics, dataStats, defineMechanic, defineTag, shotFlag, units } from './registry';
+export { BOARD_COLS, BOARD_ROWS, SCENERY_TILES, WAYPOINTS } from './board';
+export { makeWave } from './waves';
+export * as FIGHT_RULES from './rules';

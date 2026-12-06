@@ -401,6 +401,18 @@ export interface FightApi extends FightView, FightCommands {
   drainEvents(): readonly FightEvent[];
 }
 
+/** For tests and bots only (createTestFight in ./fight.ts): set up a situation without playing to it. */
+export interface FightTest extends FightApi {
+  /** An enemy of `kind` at `d` tiles along the lane (default 10), with this health (default: the kind's at wave
+   *  `wave`, default 1), standing still if speed is 0. */
+  spawn(kind: EnemyKind, opts?: { d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number }): EnemyView;
+  addGold(gold: number): void;
+  /** Raises (never lowers) a tower's level, keeping its ranks. */
+  setLevel(tower: number, level: number): Result<{ tower: TowerView }>;
+  /** Runs n ticks. */
+  run(ticks: number): void;
+}
+
 export interface FightOptions {
   seed?: number;
   /** The mechanics to run (default: the registry of ./mechanics). Tests pass their own. */
@@ -442,9 +454,14 @@ export interface FightOptions {
  *     on all extra damage taken (marks plus exposed), the stun rule on champions and bosses: applied by the
  *     core after every mechanic has spoken. A mechanic never clamps them itself.
  *
- * Shared meters (one implementer writes, others read): the Beam mastery's Lock -> ctx.tower.lock (beam.lock);
- * spin-up and wind-up -> ctx.tower.spin (gunner.spinUp, gunner.windUp); Arc charge -> tag 'arc.charge' (arc.charge);
- * the Beam's focus -> ctx.tower.focus (beam.focus). A pairing that reads one does not write it.
+ * Shared meters live on the tower (or, per enemy, in a tag) so that pairings can read them and push them:
+ * the Beam mastery's Lock -> ctx.tower.lock (owner beam.lock); spin-up and wind-up -> ctx.tower.spin (owners
+ * gunner.spinUp, gunner.windUp); the Beam's focus -> ctx.tower.focus (owner beam.focus); Arc charge -> tag
+ * 'arc.charge' (owner arc.charge, in mechanics/arc/tags.ts). The OWNER keeps the meter on the tower, not in its
+ * private state: each tick it reads ctx.tower.<meter>, grows it, and writes it back with ctx.meter, and it resets
+ * it on a target change. A pairing that needs to push it (Rolling Lock: +20% Lock per kill; Lock Relay) writes
+ * ctx.meter('lock', ctx.tower.lock + 0.2) and the owner carries on from there. What a full meter GIVES on this
+ * primary belongs to the pairing.
  *
  * Rules for hooks: no allocation in hit and fire hooks where avoidable (state objects are made once); never keep
  * ctx, hit, shot or a query's array beyond the call; read stats with ctx.stat(id) or ctx.s[id] (both fine); all
@@ -481,8 +498,10 @@ export interface TagDef {
   id: string;
   /** true: each tower keeps its own value on an enemy (charge, counters); false: one value for all towers. */
   perTower: boolean;
-  /** Threshold: a stat id (read on the tower that adds) or a number. When an add reaches it, the core calls
-   *  the `full` hook of every mechanic of that tower that has one, with this tag. Absent = no threshold. */
+  /** Threshold: a stat id (read on the tower that adds) or a number. Every add that leaves the value at or
+   *  above it makes the core call the `full` hook of every mechanic of that tower that has one, with this tag
+   *  (so a full hook that declines, e.g. on a cooldown, gets its turn at a later add). The full hook resets the
+   *  value itself. Absent = no threshold. */
   max?: StatId | number;
   /** Seconds after the last add or set before the value is forgotten (default 4; Infinity = never). */
   keep?: number;
@@ -515,7 +534,8 @@ export type Delivery =
  *  made by ctx.repeat or ctx.launch is one too. */
 export interface Shot {
   readonly tower: number;
-  readonly delivery: Delivery;
+  /** A fire hook may change it (Penetrator Shells fly flat: 'shell' -> 'line'; Rail Launch; Overshoot). */
+  delivery: Delivery;
   kind: ProjectileKind | 'none';
   look: string;
   cause: Cause;
@@ -543,6 +563,8 @@ export interface Shot {
   retargets: number;
   reach: number;
   retargetBonus: number;
+  /** Pursuit: after EVERY hit (not only kills) it flies on to a new enemy within `reach`, while `carry` lasts. */
+  carryOnHit: boolean;
   /** After it KILLS its target: flies on to the next enemy within `reach`, up to `carry` times, with
    *  carryShare of its damage. */
   carry: number;
@@ -580,6 +602,10 @@ export interface Hit {
   readonly name: string;
   readonly x: number;
   readonly y: number;
+  /** Hits of one explosion, chain or zone tick share a group id (0 for a single hit) and know how many enemies
+   *  the group hits (Fire Discipline: "an explosion that hits 3 or more"). */
+  readonly group: number;
+  readonly groupSize: number;
   // ---- preHit may change ----
   amount: number;
   critChance: number;
@@ -590,6 +616,8 @@ export interface Hit {
   /** Extra damage taken from this hit's tower beyond marks (a fraction, e.g. Kill Order 0.15). Counts under the
    *  one cap on extra damage taken. */
   amp: number;
+  /** A pierced enemy that costs the shot no pierce and no damage loss (Burn-Through at full Lock). */
+  free: boolean;
   // ---- the result (hit, crit, kill hooks) ----
   readonly crit: boolean;
   /** Damage taken by shield and health together (overkill not counted). */
@@ -609,12 +637,18 @@ export interface Landing {
   /** Enemies it went through, killed on the way. */
   readonly pierced: number;
   readonly kills: number;
+  /** Every enemy it hit, in order (valid during the hook). */
+  readonly hits: readonly Foe[];
 }
 
 /** A chain of jumps (ctx.chain). `chain` hooks of the tower's mechanics may change it before it runs. */
 export interface ChainSpec {
   /** The mechanic that started it: hooks filter by it ('arc.chain' the bolt's jumps, 'arc.charge' a discharge). */
   name: string;
+  /** The enemy it starts from (set by the core) and the shot whose hit started it, if the starter passes it
+   *  (Spark Spray forks the chains of counted bolts). */
+  origin: Foe | null;
+  shot: Shot | null;
   /** Damage the shares apply to. */
   amount: number;
   jumps: number;
@@ -683,6 +717,12 @@ export interface ExplodeOpts extends DamageOpts {
 
 export interface LaunchSpec {
   kind: ProjectileKind;
+  /** Default: 'shell' with `flight`, 'homing' with `homing`, else 'projectile'. 'line' is an instant line from
+   *  (x, y) through the target or (tx, ty) to `reach` tiles (default the tower's range), honouring pierce (a
+   *  slug that turns, a side rail); 'bolt' strikes the target at once. */
+  delivery?: Delivery;
+  /** Seconds before it leaves (the shells of a barrage, the slugs of a stitch). */
+  delay?: number;
   look?: string;
   /** Default 'projectile'. */
   cause?: Cause;
@@ -702,6 +742,9 @@ export interface LaunchSpec {
   pierceLoss?: number;
   retargets?: number;
   reach?: number;
+  carry?: number;
+  carryOnHit?: boolean;
+  armorIgnore?: number;
   crit?: 'never' | 'roll';
   size?: number;
   flags?: readonly ShotFlag[];
@@ -738,9 +781,11 @@ export interface ZoneSpec {
 }
 export interface Zone {
   readonly id: number;
-  /** Writable while it lives: move it, grow it, change its damage. */
+  /** Writable while it lives: move it (a line moves both ends), grow it, change its damage. */
   x: number;
   y: number;
+  x1: number;
+  y1: number;
   r: number;
   dps: number;
   power: number;
@@ -828,26 +873,34 @@ export interface Ctx<S> {
   /** Damage over time: `dps` for `seconds` (cause 'dot'); one per mechanic per tower per enemy, renewed by a new
    *  call (the stronger dps and the longer time win). */
   burn(e: Foe, dps: number, seconds: number, name?: string): void;
+  /** One lightning strike from a point to an enemy (a 'chain' event and damage, cause 'chain' by default):
+   *  arcs from a blast, a missile in flight, a beam's target. */
+  zap(x: number, y: number, e: Foe, amount: number, opts?: DamageOpts): void;
   zone(spec: ZoneSpec): Zone;
   link(spec: LinkSpec): Link;
   /** Zones and links this mechanic made on this tower that still live. */
   zones(): readonly Zone[];
   links(): readonly Link[];
+  /** This tower's projectiles in flight (Storm Carrier, Solar Pursuit). */
+  projectiles(): readonly ProjectileView[];
 
   // ---- per-enemy tags ----
   tag(e: Foe, tag: Tag): number;
-  /** Adds and returns the new value; reaching the tag's max calls the `full` hooks (after this hook returns). */
+  /** Adds and returns the new value; at or above the tag's max the `full` hooks run (after this hook returns). */
   addTag(e: Foe, tag: Tag, amount: number, seconds?: number): number;
   setTag(e: Foe, tag: Tag, value: number, seconds?: number): void;
   clearTag(e: Foe, tag: Tag): void;
+  /** Alive enemies that carry `tag` from this tower (from anyone for a shared tag). A few times a second, not
+   *  per hit. */
+  tagged(tag: Tag): readonly Foe[];
 
   // ---- the shot being fired or handled ----
   flag(shot: Shot, f: ShotFlag): void;
   flagged(shot: Shot | null, f: ShotFlag): boolean;
 
   // ---- the tower ----
-  /** Overrides the target for this tick (aim hook alternative), or holds the current one (true) until it dies or
-   *  leaves range: Fixation, Lock On, Focal Point. */
+  /** Holds the current target (true) until it dies or leaves range, whatever the targeting mode says: Fixation,
+   *  Lock On, Focal Point. To choose a target, use the aim hook. */
   hold(on: boolean): void;
   meter(m: Meter, value: number): void;
   pips(filled: number, max: number): void;
@@ -864,6 +917,8 @@ export interface Ctx<S> {
   inRange(): readonly Foe[];
   /** The point within the tower's range with the most enemies within r of it, and how many. */
   densest(r: number): { x: number; y: number; n: number };
+  /** Damage of this tower's shots in flight at e (overkill guards, spreading a stream over a group). */
+  incoming(e: Foe): number;
 }
 
 /** The triggers. Every hook is optional. */
@@ -888,6 +943,8 @@ export interface Hooks<S> {
   crit?(ctx: Ctx<S>, hit: Hit): void;
   /** The hit killed (any eligible cause of this tower). Runs after hit and crit. */
   kill?(ctx: Ctx<S>, hit: Hit): void;
+  /** An enemy that carries a per-tower tag of this tower died, whoever killed it (Limpet Rounds, Meltdown). */
+  death?(ctx: Ctx<S>, e: Foe): void;
   /** A shot of this tower ended its flight. */
   land?(ctx: Ctx<S>, landing: Landing): void;
   chain?(ctx: Ctx<S>, spec: ChainSpec): void;

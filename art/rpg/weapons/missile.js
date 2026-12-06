@@ -40,6 +40,10 @@ function finSet(n, r, span, len, z, x, y, a0, mat, th = 0.008) {
   return g;
 }
 
+let _warhead = null;
+/** Painted orange warhead metal (shaded, worn at the edges): the missile family's colour, not a light. */
+function warheadMat() { return _warhead ??= K.surface('plain', 0xc9621a, { rough: 0.4, metal: 0.55, grime: 0.28, edge: 1.4, wear: 0.35, seed: 11 }); }
+
 /**
  * One missile along +Z centred on (x, y): tail at zt, body to zn, ogive nose to zp.
  * o: { glow (nose intensity), tail (nozzle and fins), fins: [n, span, len], canards: [n, span, len],
@@ -48,14 +52,15 @@ function finSet(n, r, span, len, z, x, y, a0, mat, th = 0.008) {
 export function missile(r, zt, zn, zp, x, y, o = {}) {
   const M = R.mats();
   const g = K.group();
-  g.add(R.zTube(r, zt, zn, o.body ?? M.steel, x, y, 20));
-  // ogive warhead: a dark seeker collar, then the glowing orange nose
-  const l = zp - zn, c = Math.min(0.012, l * 0.12);
+  g.add(R.zTube(r, zt, zn, o.body ?? M.plate2, x, y, 20));
+  // ogive warhead: a steel seeker collar, a painted orange warhead (shaded metal) and a glowing tip
+  const l = zp - zn, c = Math.min(0.012, l * 0.12), z0 = zn + c * 0.5, k = 0.6;
   g.add(zLathe([[r * 0.6, 0], [r * 1.02, 0], [r * 1.02, c], [r * 0.6, c]], M.steelLight, zn - c * 0.5, x, y));
-  const nose = zLathe([[0, 0], [r * 0.99, 0], [r * 0.95, l * 0.22], [r * 0.82, l * 0.45], [r * 0.58, l * 0.68], [r * 0.3, l * 0.87], [r * 0.08, l * 0.98], [0, l]],
-    R.lit(0xff7414, o.glow ?? 0.8), zn + c * 0.5, x, y);
-  nose.userData.noShadow = true;
-  g.add(nose);
+  g.add(zLathe([[0, 0], [r * 0.99, 0], [r * 0.96, l * 0.2], [r * 0.86, l * 0.4], [r * 0.66, l * k], [0, l * k]], warheadMat(), z0, x, y, 24));
+  g.add(zLathe([[r * 0.68, 0], [r * 0.7, 0.004], [r * 0.6, 0.007], [0, 0.007]], M.dark, z0 + l * k - 0.004, x, y));
+  const tip = zLathe([[0, 0], [r * 0.6, 0], [r * 0.5, l * 0.12], [r * 0.3, l * 0.27], [r * 0.08, l * 0.38], [0, l * (1 - k)]], R.lit(0xff7414, o.glow ?? 1.4), z0 + l * k + 0.003, x, y);
+  tip.userData.noShadow = true;
+  g.add(tip);
   for (const t of o.bands ?? [0.35]) g.add(R.zRing(r + 0.004, 0.012, zt + (zn - zt) * t, M.dark, x, y, 20, 0.003));
   if (o.cyan) { const ring = R.zRing(r + 0.003, 0.008, zn - 0.03, R.lit('cyan', 3), x, y, 20, 0.002); ring.userData.noShadow = true; g.add(ring); }
   if (o.tail) g.add(R.zTube(r * 0.62, zt - 0.022, zt, M.dark, x, y, 14, r * 0.78));
@@ -322,7 +327,7 @@ function cruise() {
     head.add(R.cbox(0.06, 0.04, 0.06, M.dark, { c: 0.01 }, sx * 0.115, 0.07, bz));
   }
   // the missile: segmented body, orange band, cyan guidance ring, X fins and canards, huge warhead
-  head.add(missile(r, zt, zn, zp, 0, my, { glow: 0.9, tail: true, bands: [0.2, 0.5, 0.78], fins: [4, 0.1, 0.17], canards: [4, 0.035, 0.06], cyan: true }));
+  head.add(missile(r, zt, zn, zp, 0, my, { tail: true, bands: [0.2, 0.5, 0.78], fins: [4, 0.1, 0.17], canards: [4, 0.035, 0.06], cyan: true }));
   head.add(R.zTube(r * 1.004, zt + 0.12, zt + 0.32, M.plate2, 0, my, 20));            // fuel section armour sleeve
   { const b = R.zRing(r + 0.002, 0.02, zt + 0.42, R.lit('orange', 2.6), 0, my, 24, 0.003); b.userData.noShadow = true; head.add(b); }
   for (const z of [zt + 0.06, 0.08, zn - 0.08]) head.add(clamp(r, z, my, ybt));

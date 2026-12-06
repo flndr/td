@@ -1,0 +1,1830 @@
+// The fight's core: the loop, the deliveries, the damage pipeline, the action queue with its loop guards, the
+// commands. Owner: the combat architect. Implementers never edit this file; they write mechanics against
+// ./contract.ts section 4. No DOM, seeded randomness, fixed time step.
+//
+// PHASE 1 (this file now): a working skeleton. Every command and every ctx method exists and does the plain
+// thing; the deliveries are simple (straight or tracking flight, lobbed shells, instant lines and bolts, beam
+// ticks). PHASE 2 deepens them where marked "phase 2:" (flight physics, splitters and healers, pierce in
+// flight, saves, per-tick budgets per tower, performance passes).
+import { RULES } from '../data/rules';
+import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet } from '../model';
+import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
+import { WEAPON_IDS } from '../contract';
+import { WEAPONS } from '../data';
+import {
+  CAUSES, TICK,
+  ST_CHARGED, ST_EXPOSED, ST_LINKED, ST_LOCKED, ST_MARKED, ST_PUSHED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED, ST_BURNING,
+  type Cause, type ChainEnd, type ChainSpec, type Ctx, type DamageOpts, type Delivery, type EnemyKind, type EnemyRank, type EnemyView,
+  type ExplodeOpts, type FieldKind, type FieldView, type FightApi, type FightEvent, type FightEventType, type FightOptions, type FightStats, type FightTest,
+  type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
+  type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
+  type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
+  type WavePreview, type Zone, type ZoneSpec,
+} from './contract';
+import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from './board';
+import { buildRegistry, tagDefByKey, units } from './registry';
+import { ALL_MECHANICS } from './mechanics';
+import {
+  ARMOR_FLOOR, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, MAX_TOWERS, PRICE,
+  PROC, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate, xpBetween, type KindDef,
+} from './rules';
+import { makeWave, type WaveDef } from './waves';
+
+const NT = BOARD_COLS * BOARD_ROWS;
+const bit = (c: Cause) => 1 << CAUSES.indexOf(c);
+const ATTACK_BIT = bit('attack');
+const DEFAULT_LISTENS = bit('attack') | bit('repeat');
+const DOT_LIKE = bit('dot') | bit('zone') | bit('link');
+const SHELL_FLIGHT = 0.6;
+const BULLET_SPEED = 30;
+const HIT_EVENTS_PER_TICK = 64;
+const MAX_EVENTS = 8192;
+const MAX_TAGS = LIMITS.tagsPerEnemy;
+
+const DELIVERY: Record<WeaponId, Delivery> = {
+  gunner: 'projectile', cannon: 'shell', missile: 'homing', railgun: 'line', arc: 'bolt', beam: 'beam',
+};
+const SHOT_KIND: Record<Delivery, ProjectileKind | 'none'> = {
+  projectile: 'bullet', shell: 'shell', homing: 'missile', line: 'none', bolt: 'none', beam: 'none',
+};
+
+/* ====================================================================================================== */
+/* entities                                                                                                 */
+/* ====================================================================================================== */
+
+interface Burn { tower: number; name: string; dps: number; until: number }
+
+class En implements EnemyView {
+  id = 0; alive = false; kind: EnemyKind = 'mite'; rank: EnemyRank = 'normal'; wave = 0;
+  x = 0; y = 0; hx = 0; hy = 1; r = 0.13; d = 0; walk = 0;
+  hp = 0; maxHp = 0; shield = 0; maxShield = 0; armor = 0;
+  status = 0; charge = 0; lock = 0; flash = 0;
+  // internal
+  def: KindDef = KINDS.mite;
+  off = 0; speed = 0; gold = 0; xpWorth = 0; xpPerHp = 0;
+  stunUntil = 0; immuneUntil = 0; slow = 0; slowUntil = 0; pushed = 0; pushAt = -99;
+  shieldAt = -99; healT = 0; healedAt = -99; ti = -1; lastTower = -1;
+  run: WaveRun | null = null;
+  readonly tKey = new Int16Array(MAX_TAGS).fill(-1);
+  readonly tSrc = new Int32Array(MAX_TAGS);
+  readonly tVal = new Float64Array(MAX_TAGS);
+  readonly tUntil = new Float64Array(MAX_TAGS);
+  readonly burns: Burn[] = [];
+  get big(): boolean { return this.r >= 0.2; }
+  statusClass(): 'normal' | 'large' | 'champion' | 'boss' {
+    return this.rank === 'boss' ? 'boss' : this.rank === 'champion' ? 'champion' : this.big ? 'large' : 'normal';
+  }
+}
+
+class ShotImpl implements Shot {
+  tower = 0; delivery: Delivery = 'projectile'; kind: ProjectileKind | 'none' = 'bullet'; look = ''; cause: Cause = 'attack';
+  target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
+  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false;
+  speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
+  // internal: lineage and depth of the shot
+  lineage = ATTACK_BIT; depth = 0;
+  reset(): this {
+    this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
+    this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
+    this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
+    this.carryShare = 1; this.carryOnHit = false; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
+    this.lineage = ATTACK_BIT; this.depth = 0;
+    return this;
+  }
+  copy(o: ShotImpl): this {
+    Object.assign(this, o);
+    return this;
+  }
+}
+
+class Pj implements ProjectileView {
+  id = 0; kind: ProjectileKind = 'bullet'; look = ''; tower = -1; weapon: WeaponId = 'gunner';
+  x = 0; y = 0; z = 0; angle = 0; x0 = 0; y0 = 0; tx = 0; ty = 0; t = 0; size = 1;
+  alive = false; lob = false; flight = 0; age = 0; targetId = -1; target: En | null = null;
+  pierced = 0; kills = 0; owner: Tw | null = null;
+  readonly shot = new ShotImpl();
+  readonly hits: En[] = [];
+}
+
+interface Inst {
+  impl: MechanicImpl<any>;
+  state: any;
+  order: number;
+  seq: number;
+  listens: number;
+  makes: number;
+  cd: Float64Array;
+}
+
+type HookName = 'tick' | 'modify' | 'aim' | 'retarget' | 'fire' | 'preHit' | 'hit' | 'crit' | 'kill' | 'death' | 'land' | 'chain' | 'jump' | 'chainEnd' | 'full' | 'inZone' | 'linkTick' | 'expire';
+const HOOK_NAMES: readonly HookName[] = ['tick', 'modify', 'aim', 'retarget', 'fire', 'preHit', 'hit', 'crit', 'kill', 'death', 'land', 'chain', 'jump', 'chainEnd', 'full', 'inZone', 'linkTick', 'expire'];
+
+class Tw implements TowerView {
+  id = 0; c = 0; r = 0; x = 0; y = 0; weapon: WeaponId = 'gunner';
+  build: TowerBuild; sheet: Sheet;
+  level = 1; xp = 0; xpNext = 0; pointsFree = 0; targeting: TargetMode = 'first'; angle = -Math.PI / 2;
+  activity: TowerActivity = 'idle'; target = -1; recoil = 0; shots = 0;
+  spin = 0; focus = 0; lock = 0; charge = 0; pips = 0; pipsMax = 0;
+  dealt = 0; kills = 0; spent = 0; born = 0;
+  // internal
+  price = 0; training = 0; cd = 0; tgt: En | null = null; hold = false; xpGain = 0; xpShown = 0; xpEvtAt = 0;
+  live: Live = { damage: 1, rate: 1, range: 1, crit: 0, critMult: 0, armorIgnore: 0 };
+  insts: Inst[] = [];
+  hooks: Record<HookName, Inst[]> = emptyHooks();
+  actionsThisTick = 0; launchesThisTick = 0;
+  beamLink: LinkImpl | null = null;
+  constructor(build: TowerBuild) { this.build = build; this.sheet = modelSheet(build); }
+  get rangeTiles(): number { return units(Math.min(CAPS.range, (this.sheet.stats.range ?? 0) * this.live.range)); }
+}
+function emptyHooks(): Record<HookName, Inst[]> {
+  const h = {} as Record<HookName, Inst[]>;
+  for (const n of HOOK_NAMES) h[n] = [];
+  return h;
+}
+
+class ZoneImpl implements Zone, FieldView {
+  id = 0; kind: FieldKind = 'field'; look = ''; tower = -1; line = false;
+  x = 0; y = 0; x1 = 0; y1 = 0; r = 0; born = 0; until = 0; power = 1; dps = 0; mechanic = '';
+  every = 0.25; next = 0; once = false; hitIds: number[] = []; followTower = false; followId = -1; alive = true;
+  owner: Tw | null = null; inst: Inst | null = null;
+  end(): void { this.until = -1; }
+}
+
+class LinkImpl implements LinkView {
+  id = 0; kind: LinkKind = 'tether'; look = ''; tower = -1; x0 = 0; y0 = 0; x1 = 0; y1 = 0; a = -1; b = -1; power = 0; width = 0.08;
+  aEn: En | null = null; bEn!: En; age = 0; dps = 0; toA = true; until = 0; mechanic = ''; next = 0; alive = true;
+  owner: Tw | null = null; inst: Inst | null = null;
+}
+// LinkView carries the ends as ids (a, b); mechanics get a facade (linkFacade) whose a and b are Foes.
+
+interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
+
+type ActionType = 'damage' | 'explode' | 'chain' | 'launch' | 'repeat' | 'full';
+class Action {
+  type: ActionType = 'damage'; at = 0; tower: Tw | null = null; inst: Inst | null = null;
+  lineage = 0; depth = 0; cause: Cause = 'effect'; name = '';
+  e: En | null = null; eId = -1; x = 0; y = 0; r = 0; amount = 0;
+  crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
+  exclude = -1; stun = 0; push = 0; slow = 0; slowTime = 0;
+  tagKey = -1;
+  readonly chain: ChainSpec = blankChain();
+  readonly launch: LaunchSpec = { kind: 'bullet', damage: 0 };
+  readonly shot = new ShotImpl();
+}
+function blankChain(): ChainSpec {
+  return { name: '', origin: null, shot: null, amount: 0, jumps: 0, range: 0, share: 0, growth: 0, pick: 'near', fork: 0, rebound: 0, cause: 'chain', crit: 'never', pierce: 0, pierceLoss: 0 };
+}
+
+/* ====================================================================================================== */
+/* the fight                                                                                                */
+/* ====================================================================================================== */
+
+export function createFight(opts: FightOptions = {}): FightApi { return new Fight(opts); }
+/** The same fight with the test controls (FightTest). Tests and bots only. */
+export function createTestFight(opts: FightOptions = {}): FightTest { return new Fight(opts); }
+
+class Fight implements FightTest {
+  // ---- read side ----
+  time = 0; tick = 0; readonly cols = BOARD_COLS; readonly rows = BOARD_ROWS; readonly lane: LaneView;
+  wave = 0; started = false; nextWaveIn = Infinity; canCall = true; gold: number; gate = GATE; readonly gateMax = GATE;
+  over = false; paused = false; speed: 1 | 2 | 3 = 1;
+  readonly enemies: En[] = [];
+  readonly towers: Tw[] = [];
+  readonly projectiles: Pj[] = [];
+  readonly links: LinkImpl[] = [];
+  readonly fields: ZoneImpl[] = [];
+  readonly stats: { kills: number; leaked: number; goldEarned: number; dealt: number; dropped: number } & FightStats =
+    { kills: 0, leaked: 0, goldEarned: 0, dealt: 0, dropped: 0 };
+
+  // ---- internal ----
+  private readonly ln: Lane;
+  private readonly noBuild: Uint8Array;
+  private readonly rng: Rng;
+  private readonly reg: ReturnType<typeof buildRegistry>;
+  private nextId = 1;
+  private acc = 0;
+  private runs: WaveRun[] = [];
+  private readonly waveCache = new Map<number, WaveDef>();
+  private readonly enPool: En[] = [];
+  private readonly pjPool: Pj[] = [];
+  private readonly ev: FightEvent[] = [];
+  private evN = 0;
+  private readonly evOut: FightEvent[] = [];
+  private hitEvents = 0;
+  private readonly pt = { x: 0, y: 0, hx: 0, hy: 1 };
+  // spatial buckets (old game's bucket(), copied)
+  private readonly bStart = new Int32Array(NT + 1);
+  private readonly bPos = new Int32Array(NT);
+  private bItems: En[] = [];
+  // queries: a ring of buffers
+  private readonly qRing: En[][] = Array.from({ length: 8 }, () => []);
+  private qi = 0;
+  // actions
+  private readonly queue: Action[] = [];
+  private qHead = 0;
+  private readonly delayed: Action[] = [];
+  private readonly actPool: Action[] = [];
+  private actionsThisTick = 0;
+  // the one hit object (effects are queued, so resolve() is never re-entered from a hook)
+  private readonly hit = new HitImpl();
+  private readonly ctx: CtxImpl;
+  private readonly scratchShot = new ShotImpl();
+  /** The group (explosion, chain, zone tick) resolve() is inside, 0 for single hits. */
+  private group = 0;
+  private groupSize = 1;
+  private groupSeq = 0;
+  private readonly landHits: En[] = [];
+  private beginGroup(n: number): void { this.group = ++this.groupSeq; this.groupSize = n; }
+  private endGroup(): void { this.group = 0; this.groupSize = 1; }
+
+  constructor(opts: FightOptions) {
+    this.rng = new Rng((opts.seed ?? 1) | 0);
+    this.ln = buildLane(opts.waypoints);
+    this.lane = this.ln;
+    this.noBuild = unbuildable(this.ln, !opts.waypoints);
+    this.gold = opts.startGold ?? START_GOLD;
+    this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
+    this.ctx = new CtxImpl(this);
+  }
+
+  /* ---------------------------------------------------------------- read helpers */
+
+  buildable(c: number, r: number): boolean {
+    return c >= 0 && r >= 0 && c < BOARD_COLS && r < BOARD_ROWS && !this.noBuild[r * BOARD_COLS + c];
+  }
+  towerAt(c: number, r: number): TowerView | null { return this.towers.find((t) => t.c === c && t.r === r) ?? null; }
+  tower(id: number): TowerView | null { return this.towers.find((t) => t.id === id) ?? null; }
+  enemy(id: number): EnemyView | null {
+    for (const e of this.enemies) if (e.id === id && e.alive) return e;
+    return null;
+  }
+  private tw(id: number): Tw | null { return this.towers.find((t) => t.id === id) ?? null; }
+  private waveDef(w: number): WaveDef {
+    let d = this.waveCache.get(w);
+    if (!d) {
+      d = makeWave(w);
+      this.waveCache.set(w, d);
+      if (this.waveCache.size > 8) this.waveCache.delete(this.waveCache.keys().next().value as number);
+    }
+    return d;
+  }
+  nextWave(): WavePreview { return this.waveDef(this.wave + 1); }
+
+  /* ---------------------------------------------------------------- events */
+
+  emit(type: FightEventType, x: number, y: number): FightEvent | null {
+    if (this.evN >= MAX_EVENTS) { this.stats.dropped++; return null; }
+    let ev = this.ev[this.evN];
+    if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '' }; this.ev.push(ev); }
+    this.evN++;
+    ev.type = type; ev.time = this.time; ev.tower = -1; ev.enemy = -1; ev.weapon = null; ev.x = x; ev.y = y; ev.x1 = x; ev.y1 = y;
+    ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = '';
+    return ev;
+  }
+  drainEvents(): readonly FightEvent[] {
+    const out = this.evOut;
+    out.length = this.evN;
+    for (let i = 0; i < this.evN; i++) out[i] = this.ev[i];
+    this.evN = 0;
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- commands */
+
+  private refuse(code: Extract<Result, { ok: false }>['code'], reason: string): { ok: false; code: typeof code; reason: string } {
+    return { ok: false, code, reason };
+  }
+
+  placeQuote(): PlaceQuote {
+    const towers = this.towers.length;
+    const cost = Math.round(PRICE.base * Math.pow(PRICE.growth, towers));
+    const ok = !this.over && towers < MAX_TOWERS;
+    const afford = ok && this.gold >= cost;
+    const reason = this.over ? 'The run is over.' : !ok ? `The board holds at most ${MAX_TOWERS} towers.` : !afford ? `Needs ${cost} gold (you have ${Math.floor(this.gold)}).` : '';
+    return { cost, afford, ok, towers, reason };
+  }
+
+  place(weapon: WeaponId, c: number, r: number): Result<{ tower: TowerView; cost: number }> {
+    if (!WEAPON_IDS.includes(weapon)) return this.refuse('build', `There is no weapon '${weapon}'.`);
+    const q = this.placeQuote();
+    if (!q.ok) return this.refuse(this.over ? 'over' : 'limit', q.reason);
+    if (!this.buildable(c, r)) return this.refuse('tile', 'Towers cannot stand on the lane or the scenery.');
+    if (this.towerAt(c, r)) return this.refuse('tile', 'A tower already stands there.');
+    if (!q.afford) return this.refuse('gold', q.reason);
+    this.gold -= q.cost;
+    const t = new Tw(newBuild(weapon, 1));
+    t.id = this.nextId++; t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5; t.weapon = weapon;
+    t.price = q.cost; t.spent = q.cost; t.born = this.time;
+    this.towers.push(t);
+    this.takeSheet(t, t.build);
+    const ev = this.emit('place', t.x, t.y);
+    if (ev) { ev.tower = t.id; ev.weapon = weapon; ev.amount = q.cost; }
+    return { ok: true, tower: t, cost: q.cost };
+  }
+
+  sellValue(id: number): number {
+    const t = this.tw(id);
+    return t ? Math.floor(t.price * SELL.price + t.training * SELL.training) : 0;
+  }
+
+  sell(id: number): Result<{ refund: number }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    if (this.over) return this.refuse('over', 'The run is over.');
+    const refund = this.sellValue(id);
+    this.gold += refund;
+    for (const i of t.insts) this.callOff(t, i);
+    for (const z of this.fields) if (z.owner === t) z.until = -1;
+    for (const l of this.links) if (l.owner === t) l.until = -1;
+    for (const p of this.projectiles) if (p.owner === t) { p.owner = null; p.tower = -1; }
+    this.towers.splice(this.towers.indexOf(t), 1);
+    const ev = this.emit('sell', t.x, t.y);
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = refund; }
+    return { ok: true, refund };
+  }
+
+  setBuild(id: number, build: TowerBuild): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    if (build.weapon !== t.weapon) return this.refuse('build', 'A tower keeps its weapon for life.');
+    const legal = replay(t.weapon, t.level, build);
+    if (!legal.ok) return this.refuse('build', legal.reason);
+    this.takeSheet(t, { ...legal.build, xp: t.xp });
+    const ev = this.emit('build', t.x, t.y);
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; }
+    return { ok: true, tower: t };
+  }
+
+  buy(id: number, node: NodeId): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    const b = { ...t.build, level: t.level, xp: t.xp };
+    const next = modelBuy(b, node);
+    if (!next) {
+      const o = modelOffer(b, node);
+      return this.refuse('build', o.blockers[0] ?? 'This node cannot be bought now.');
+    }
+    return this.setBuild(id, next);
+  }
+
+  pickSecondary(id: number, secondary: WeaponId): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    const b = { ...t.build, level: t.level, xp: t.xp };
+    const next = modelPick(b, secondary);
+    if (!next) {
+      const opt = secondaryOptions(b).find((o) => o.weapon === secondary);
+      return this.refuse('build', opt?.blockers[0] ?? 'This mastery cannot be chosen now.');
+    }
+    return this.setBuild(id, next);
+  }
+
+  respec(id: number): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    return this.setBuild(id, modelReset({ ...t.build, level: t.level, xp: t.xp }));
+  }
+
+  trainQuote(id: number, levels: number | 'max'): TrainQuote {
+    const t = this.tw(id);
+    const rate = trainRate(this.wave);
+    const none = (reason: string): TrainQuote => ({ levels: 0, xp: 0, cost: 0, afford: false, toLevel: t?.level ?? 0, rate, reason });
+    if (!t) return none('There is no such tower.');
+    if (t.level >= RULES.levelCap) return none(`Level ${RULES.levelCap} is the highest.`);
+    const price = (n: number) => { const xp = xpBetween(t.level, t.xp, t.level + n); return { xp, cost: Math.ceil(xp * rate) }; };
+    const maxN = RULES.levelCap - t.level;
+    let n = levels === 'max' ? maxN : Math.max(1, Math.min(maxN, Math.floor(levels)));
+    if (levels === 'max') while (n > 0 && price(n).cost > this.gold) n--;
+    else if (price(n).cost > this.gold) n = 0;
+    if (n === 0) {
+      const one = price(1);
+      return { levels: 0, xp: one.xp, cost: one.cost, afford: false, toLevel: t.level + 1, rate, reason: `Needs ${one.cost} gold for one level (you have ${Math.floor(this.gold)}).` };
+    }
+    const p = price(n);
+    return { levels: n, xp: p.xp, cost: p.cost, afford: true, toLevel: t.level + n, rate, reason: '' };
+  }
+
+  train(id: number, levels: number | 'max'): Result<{ levels: number; cost: number }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    if (this.over) return this.refuse('over', 'The run is over.');
+    const q = this.trainQuote(id, levels);
+    if (t.level >= RULES.levelCap) return this.refuse('level', q.reason);
+    if (!q.afford) return this.refuse('gold', q.reason);
+    this.gold -= q.cost;
+    t.training += q.cost; t.spent += q.cost;
+    t.xpGain += q.xp + 1e-6;
+    const before = t.level;
+    this.settleXp(t);
+    const ev = this.emit('train', t.x, t.y);
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = t.level - before; }
+    return { ok: true, levels: t.level - before, cost: q.cost };
+  }
+
+  setTargeting(id: number, mode: TargetMode): Result {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    t.targeting = mode;
+    return { ok: true };
+  }
+
+  callWave(): Result<{ wave: number; bonus: number }> {
+    if (this.over) return this.refuse('over', 'The run is over.');
+    if (!this.started) { this.started = true; this.sendWave(); return { ok: true, wave: this.wave, bonus: 0 }; }
+    this.updateCanCall();
+    if (!this.canCall) return this.refuse('wave', 'Too many enemies are still on the lane.');
+    const frac = Math.max(0, Math.min(1, this.nextWaveIn / Math.max(1e-9, this.countdownFull)));
+    const bonus = Math.round(this.nextWave().gold * CALL_BONUS * frac);
+    if (bonus > 0) {
+      this.gold += bonus; this.stats.goldEarned += bonus;
+      const ev = this.emit('gold', BOARD_COLS / 2, 0.8);
+      if (ev) ev.amount = bonus;
+    }
+    this.sendWave();
+    return { ok: true, wave: this.wave, bonus };
+  }
+
+  setPaused(p: boolean): void { this.paused = p; }
+  setSpeed(s: 1 | 2 | 3): void { this.speed = s; }
+
+  /* ---------------------------------------------------------------- towers: sheet and mechanics */
+
+  /** Takes a new build: sheet, mechanic instances (state kept for mechanics that stay on), hook lists. */
+  private takeSheet(t: Tw, build: TowerBuild): void {
+    t.build = build;
+    t.level = build.level;
+    t.sheet = modelSheet(build);
+    t.xpNext = t.level >= RULES.levelCap ? 0 : RULES.xpToNext(t.level);
+    t.pointsFree = pointsFree(build);
+    const order: string[] = [];
+    for (const m of t.sheet.mechanics) order.push(m.def.id);
+    for (const id of Object.keys(t.sheet.has)) if (!order.includes(id)) order.push(id);
+    const old = new Map(t.insts.map((i) => [i.impl.id, i]));
+    const next: Inst[] = [];
+    let seq = 0;
+    for (const id of order) {
+      if (!t.sheet.has[id]) continue;
+      const impl = this.reg.byId.get(id);
+      if (!impl) continue;
+      let inst = old.get(id);
+      if (inst) old.delete(id);
+      else {
+        inst = {
+          impl, state: impl.state ? impl.state() : undefined, order: impl.order ?? 0, seq: 0,
+          listens: impl.listens ? impl.listens.reduce((s, c) => s | bit(c), 0) : DEFAULT_LISTENS,
+          makes: impl.makes ? bit(impl.makes) : 0, cd: new Float64Array(4),
+        };
+        next.push(inst);
+        inst.seq = seq++;
+        this.callOn(t, inst);
+        continue;
+      }
+      inst.seq = seq++;
+      next.push(inst);
+    }
+    for (const gone of old.values()) this.callOff(t, gone);
+    next.sort((a, b) => a.order - b.order || a.seq - b.seq);
+    t.insts = next;
+    t.hooks = emptyHooks();
+    for (const i of next) for (const h of HOOK_NAMES) if (i.impl.hooks[h]) t.hooks[h].push(i);
+    // meters of mechanics that went off fall back to 0 (they are re-written each tick by those still on)
+    t.spin = t.focus = t.lock = t.charge = 0; t.pips = t.pipsMax = 0;
+  }
+  private callOn(t: Tw, i: Inst): void { const f = i.impl.hooks.on; if (f) { this.ctx.bind(t, i, 0, 0, 1); f(this.ctx); } }
+  private callOff(t: Tw, i: Inst): void {
+    for (const z of this.fields) if (z.owner === t && z.inst === i) z.until = -1;
+    for (const l of this.links) if (l.owner === t && l.inst === i) l.until = -1;
+    const f = i.impl.hooks.off; if (f) { this.ctx.bind(t, i, 0, 0, 1); f(this.ctx); }
+  }
+
+  /** Experience gained this tick becomes levels (the build is replaced only when the level changes). */
+  private settleXp(t: Tw): void {
+    if (t.xpGain <= 0) return;
+    const gain = t.xpGain;
+    t.xpGain = 0;
+    if (t.level >= RULES.levelCap) return;
+    t.xp += gain;
+    t.xpShown += gain;
+    let lv = t.level;
+    while (lv < RULES.levelCap && t.xp >= RULES.xpToNext(lv)) t.xp -= RULES.xpToNext(lv++);
+    if (lv >= RULES.levelCap) t.xp = 0;
+    if (this.time - t.xpEvtAt >= 0.25 && t.xpShown > 0) {
+      const ev = this.emit('xp', t.x, t.y);
+      if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = t.xpShown; }
+      t.xpShown = 0; t.xpEvtAt = this.time;
+    }
+    if (lv !== t.level) {
+      const from = t.level;
+      this.takeSheet(t, { ...t.build, level: lv, xp: t.xp });
+      for (let l = from + 1; l <= lv; l++) {
+        const ev = this.emit('levelUp', t.x, t.y);
+        if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = l; }
+      }
+    } else t.build = { ...t.build, xp: t.xp }; // phase 2: only at commands and levels (allocation)
+  }
+
+  /* ---------------------------------------------------------------- waves */
+
+  private countdownFull = 1;
+
+  private sendWave(): void {
+    this.wave++;
+    const def = this.waveDef(this.wave);
+    this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
+    const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
+    this.nextWaveIn = this.countdownFull = last + WAVE_GAP;
+    const ev = this.emit('waveStart', BOARD_COLS / 2, 0);
+    if (ev) { ev.amount = this.wave; ev.name = def.kind; }
+    this.updateCanCall();
+  }
+
+  private updateCanCall(): void {
+    let spawning = 0;
+    for (const r of this.runs) if (r.i < r.def.spawns.length) spawning++;
+    this.canCall = !this.over && (!this.started || (spawning < MAX_SPAWNING && this.enemies.length < MAX_LIVE_CALL));
+  }
+
+  private spawnStep(dt: number): void {
+    for (const run of this.runs) {
+      const sp = run.def.spawns;
+      run.t += dt;
+      while (run.i < sp.length && sp[run.i].t <= run.t && this.enemies.length < HARD_CAP) {
+        this.spawnEnemy(run, run.i);
+        run.i++;
+      }
+    }
+  }
+
+  private spawnEnemy(run: WaveRun, i: number): En {
+    const s = run.def.spawns[i];
+    const def = KINDS[s.kind];
+    const e = this.enPool.pop() ?? new En();
+    e.id = this.nextId++; e.alive = true; e.kind = s.kind; e.rank = s.rank; e.wave = run.def.wave; e.def = def; e.run = run;
+    let hp = s.hp, gold = s.gold, xp = s.xp, spd = 1;
+    if (s.rank === 'normal') {
+      hp *= 1 - SPREAD.hp / 2 + SPREAD.hp * this.rng.next();
+      spd = 1 - SPREAD.speed / 2 + SPREAD.speed * this.rng.next();
+      if (this.rng.next() < ELITE.chance) { hp *= ELITE.hp; gold *= ELITE.hp; xp *= ELITE.hp; e.rank = 'elite'; }
+    }
+    e.hp = e.maxHp = hp; e.maxShield = e.shield = def.shield * hp; e.gold = gold; e.xpWorth = xp;
+    e.xpPerHp = (xp * (1 - KILL_XP)) / Math.max(1e-9, hp + e.maxShield);
+    e.armor = def.armor * refHit(run.def.wave);
+    e.r = def.r; e.speed = def.speed * speedScale(run.def.wave) * spd;
+    const laneW = Math.max(0, 0.4 - def.r);
+    e.off = (this.rng.next() * 2 - 1) * laneW;
+    e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0;
+    e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
+    e.healT = this.rng.next() * 0.5; e.healedAt = -99; e.lastTower = -1;
+    e.tKey.fill(-1); e.burns.length = 0;
+    this.ln.at(0, e.off, this.pt);
+    e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
+    this.enemies.push(e);
+    if (e.rank === 'champion' || e.rank === 'boss') {
+      const ev = this.emit('bossSpawn', e.x, e.y);
+      if (ev) { ev.enemy = e.id; ev.amount = run.def.wave; ev.name = e.rank; }
+    }
+    return e;
+  }
+
+  /* ---------------------------------------------------------------- the loop */
+
+  frame(realSeconds: number): number {
+    if (this.paused || this.over || !(realSeconds > 0)) return 0;
+    this.acc += realSeconds * this.speed;
+    let n = Math.floor(this.acc / TICK);
+    if (n > LIMITS.ticksPerFrame) { n = LIMITS.ticksPerFrame; this.acc = 0; } else this.acc -= n * TICK;
+    for (let i = 0; i < n && !this.over; i++) this.step();
+    return n;
+  }
+
+  step(): void {
+    if (this.over) return;
+    const dt = TICK;
+    this.time += dt;
+    this.tick++;
+    this.hitEvents = 0;
+    this.actionsThisTick = 0;
+    if (this.started) {
+      this.nextWaveIn -= dt;
+      if (this.nextWaveIn <= 0) {
+        const nextCount = this.waveDef(this.wave + 1).spawns.length;
+        if (this.enemies.length > Math.max(ROAD.min, ROAD.share * nextCount)) this.nextWaveIn = 0;
+        else this.sendWave();
+      }
+    }
+    this.spawnStep(dt);
+    this.moveEnemies(dt);
+    if (this.over) return;
+    this.bucket();
+    this.healers(dt);
+    this.dotStep();
+    for (const t of this.towers) this.towerStep(t, dt);
+    this.projectileStep(dt);
+    this.zoneStep(dt);
+    this.linkStep(dt);
+    this.runActions();
+    this.sweep();
+    for (const t of this.towers) this.settleXp(t);
+    this.updateCanCall();
+  }
+
+  private moveEnemies(dt: number): void {
+    const time = this.time;
+    const fdec = dt / 0.12;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.flash > 0) e.flash = Math.max(0, e.flash - fdec);
+      if (e.maxShield > 0 && e.shield < e.maxShield && time - e.shieldAt > SHIELD.delay) {
+        e.shield = Math.min(e.maxShield, e.shield + e.maxShield * SHIELD.regen * dt);
+      }
+      let v = 0;
+      if (time >= e.stunUntil) v = e.speed * (time < e.slowUntil ? 1 - e.slow : 1);
+      e.d += v * dt;
+      e.walk += v * dt;
+      if (e.d >= this.ln.len) { this.leak(e); if (this.over) return; continue; }
+      this.ln.at(e.d, e.off, this.pt);
+      e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
+      this.refreshStatus(e);
+    }
+  }
+
+  private refreshStatus(e: En): void {
+    const time = this.time;
+    let s = 0;
+    if (time < e.stunUntil) s |= ST_STUNNED;
+    else if (time < e.immuneUntil) s |= ST_RESISTING;
+    if (time < e.slowUntil) s |= ST_SLOWED;
+    if (e.burns.length > 0) s |= ST_BURNING;
+    if (time - e.pushAt < 0.15) s |= ST_PUSHED;
+    if (e.shield > 0) s |= ST_SHIELDED;
+    let charge = 0, lock = 0;
+    for (let k = 0; k < MAX_TAGS; k++) {
+      const key = e.tKey[k];
+      if (key < 0) continue;
+      if (time >= e.tUntil[k]) { e.tKey[k] = -1; continue; }
+      const d = tagDefByKey(key);
+      const role = d.role ?? 'none';
+      if (role === 'mark') s |= ST_MARKED; else if (role === 'exposed') s |= ST_EXPOSED; else if (role === 'shred') s |= ST_SHREDDED;
+      if (d.view) {
+        const max = typeof d.max === 'number' ? d.max : d.max ? (this.tw(e.tSrc[k])?.sheet.stats[d.max] ?? 0) : 1;
+        const f = max > 0 ? Math.min(1, e.tVal[k] / max) : 0;
+        if (d.view === 'charge') charge = Math.max(charge, f); else lock = Math.max(lock, f);
+      }
+    }
+    if (charge > 0) s |= ST_CHARGED;
+    if (lock > 0) s |= ST_LOCKED;
+    e.charge = charge; e.lock = lock;
+    e.status = s | (e.status & ST_LINKED);
+  }
+
+  private leak(e: En): void {
+    e.alive = false;
+    if (e.run) e.run.left--;
+    this.stats.leaked++;
+    const lost = Math.min(this.gate, e.def.gate);
+    this.gate -= lost;
+    const ev = this.emit('leak', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.amount = lost; }
+    if (this.gate <= 0) {
+      this.over = true; this.canCall = false; this.nextWaveIn = Infinity;
+      const g = this.emit('gameOver', BOARD_COLS / 2, BOARD_ROWS / 2);
+      if (g) g.amount = this.wave;
+    }
+  }
+
+  private healers(dt: number): void {
+    for (const e of this.enemies) {
+      if (!e.alive || e.def.heal <= 0 || this.time < e.stunUntil) continue;
+      e.healT -= dt;
+      if (e.healT > 0) continue;
+      e.healT += 0.5;
+      const near = this.query(e.x, e.y, HEAL.radius, false, null);
+      for (const o of near) {
+        if (o === e || o.hp >= o.maxHp || this.time - o.healedAt < HEAL.gap) continue;
+        o.healedAt = this.time;
+        o.hp = Math.min(o.maxHp, o.hp + o.maxHp * e.def.heal * 0.5);
+      }
+    }
+  }
+
+  private sweep(): void {
+    const list = this.enemies;
+    let i = 0;
+    while (i < list.length) {
+      const e = list[i];
+      if (e.alive) { i++; continue; }
+      list[i] = list[list.length - 1];
+      list.pop();
+      this.enPool.push(e);
+    }
+    for (let k = this.runs.length - 1; k >= 0; k--) {
+      const r = this.runs[k];
+      if (r.i >= r.def.spawns.length && r.left <= 0) {
+        if (!r.cleared) {
+          r.cleared = true;
+          const ev = this.emit('waveClear', BOARD_COLS / 2, 1.4);
+          if (ev) ev.amount = r.def.wave;
+        }
+        this.runs.splice(k, 1);
+      }
+    }
+    for (let k = this.projectiles.length - 1; k >= 0; k--) {
+      const p = this.projectiles[k];
+      if (p.alive) continue;
+      this.projectiles[k] = this.projectiles[this.projectiles.length - 1];
+      this.projectiles.pop();
+      this.pjPool.push(p);
+    }
+    for (let k = this.fields.length - 1; k >= 0; k--) if (!this.fields[k].alive) this.fields.splice(k, 1);
+    for (let k = this.links.length - 1; k >= 0; k--) if (!this.links[k].alive) this.links.splice(k, 1);
+  }
+
+  /* ---------------------------------------------------------------- spatial queries (old game's buckets) */
+
+  private bucket(): void {
+    const start = this.bStart, pos = this.bPos;
+    start.fill(0);
+    const list = this.enemies;
+    for (const e of list) {
+      let ti = -1;
+      if (e.alive && e.x >= 0 && e.y >= 0 && e.x < BOARD_COLS && e.y < BOARD_ROWS) { ti = (e.y | 0) * BOARD_COLS + (e.x | 0); start[ti + 1]++; }
+      e.ti = ti;
+    }
+    for (let i = 0; i < NT; i++) { start[i + 1] += start[i]; pos[i] = start[i]; }
+    if (this.bItems.length < list.length) this.bItems = new Array(list.length * 2);
+    for (const e of list) if (e.ti >= 0) this.bItems[pos[e.ti]++] = e;
+  }
+
+  /** Alive enemies within r of (x, y) (plus their radius if pad), into the next ring buffer. Enemies outside
+   *  the board (the lane's entry above row 0) are tested directly. */
+  query(x: number, y: number, r: number, pad: boolean, exclude: En | null): En[] {
+    const out = this.qRing[this.qi = (this.qi + 1) & 7];
+    out.length = 0;
+    const ext = r + (pad ? 0.45 : 0);
+    const c0 = Math.max(0, Math.floor(x - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(x + ext));
+    const r0 = Math.max(0, Math.floor(y - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(y + ext));
+    const test = (e: En) => {
+      if (!e.alive || e === exclude) return;
+      const dx = e.x - x, dy = e.y - y, rad = pad ? r + e.r : r;
+      if (dx * dx + dy * dy <= rad * rad) out.push(e);
+    };
+    for (let rr = r0; rr <= r1; rr++) for (let c = c0; c <= c1; c++) {
+      const ti = rr * BOARD_COLS + c;
+      for (let k = this.bStart[ti], end = this.bStart[ti + 1]; k < end; k++) test(this.bItems[k]);
+    }
+    if (y - ext < 0) for (const e of this.enemies) if (e.ti < 0) test(e);
+    return out;
+  }
+
+  /** Enemies within w (+ radius) of the segment, sorted along it. */
+  queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] {
+    const out = this.qRing[this.qi = (this.qi + 1) & 7];
+    out.length = 0;
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-9, ux = dx / L, uy = dy / L;
+    // phase 2: walk the buckets along the segment instead of every enemy
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const ox = e.x - x0, oy = e.y - y0, a = ox * ux + oy * uy;
+      if (a < 0 || a > L + e.r) continue;
+      const perp = ox * uy - oy * ux;
+      if (Math.abs(perp) > w + e.r) continue;
+      out.push(e);
+    }
+    out.sort((p, q) => ((p.x - x0) * ux + (p.y - y0) * uy) - ((q.x - x0) * ux + (q.y - y0) * uy));
+    return out;
+  }
+
+  /* ---------------------------------------------------------------- towers */
+
+  private towerStep(t: Tw, dt: number): void {
+    t.actionsThisTick = 0; t.launchesThisTick = 0;
+    if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt / 0.15);
+    // 1. tick hooks, 2. live modifiers
+    for (const i of t.hooks.tick) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.tick!(this.ctx); }
+    const live = t.live;
+    live.damage = 1; live.rate = 1; live.range = 1; live.crit = 0; live.critMult = 0; live.armorIgnore = 0;
+    for (const i of t.hooks.modify) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.modify!(this.ctx, live); }
+    // 3. target
+    const range = t.rangeTiles;
+    const prev = t.tgt;
+    let next: En | null = null;
+    const valid = (e: En | null) => !!e && e.alive && Math.hypot(e.x - t.x, e.y - t.y) <= range + e.r;
+    let opinion = false;
+    for (const i of t.hooks.aim) {
+      this.ctx.bind(t, i, 0, 0, 1);
+      const r = i.impl.hooks.aim!(this.ctx, prev && prev.alive ? prev : null);
+      if (r !== undefined) { next = r as En | null; opinion = true; break; }
+    }
+    if (!opinion) next = t.hold && valid(prev) ? prev : this.pick(t, range);
+    if (next !== prev) {
+      const why: RetargetReason = prev && !prev.alive ? 'died' : prev && !valid(prev) ? 'left' : 'switched';
+      t.tgt = next;
+      t.target = next ? next.id : -1;
+      if (prev || next) for (const i of t.hooks.retarget) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.retarget!(this.ctx, prev, next, why); }
+    }
+    if (!next) {
+      t.activity = 'idle';
+      t.cd = Math.max(0, t.cd - dt);
+      if (t.beamLink) { t.beamLink.until = -1; t.beamLink = null; }
+      return;
+    }
+    t.activity = 'firing';
+    t.angle = Math.atan2(next.y - t.y, next.x - t.x);
+    // 4. fire at the live rate (capped)
+    const s = t.sheet.stats;
+    const rate = Math.min(CAPS.rate, Math.max(0.1, (s.rate ?? 1) * live.rate));
+    t.cd -= dt;
+    let shots = 0;
+    while (t.cd <= 0 && shots < 2) {
+      t.cd += 1 / rate;
+      shots++;
+      this.fire(t, next, 'attack', 1, ATTACK_BIT, 0, null);
+    }
+    if (t.cd < -1) t.cd = 0;
+  }
+
+  /** Default targeting: the tower's mode among enemies in range. */
+  private pick(t: Tw, range: number): En | null {
+    const list = this.query(t.x, t.y, range, true, null);
+    let best: En | null = null, score = -Infinity;
+    for (const e of list) {
+      const v = t.targeting === 'first' ? e.d : t.targeting === 'last' ? -e.d : t.targeting === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - t.x, e.y - t.y);
+      if (v > score) { score = v; best = e; }
+    }
+    return best;
+  }
+
+  /** Builds and launches one attack (the tower's own, or a repeat). */
+  private fire(t: Tw, target: En, cause: Cause, damageMul: number, lineage: number, depth: number, from: Action | null): void {
+    const s = t.sheet.stats, live = t.live;
+    const delivery = DELIVERY[t.weapon];
+    const shot = this.scratchShot.reset();
+    shot.tower = t.id; shot.delivery = delivery; shot.kind = SHOT_KIND[delivery]; shot.cause = cause;
+    shot.target = target; shot.tx = target.x; shot.ty = target.y;
+    const perTick = delivery === 'beam' ? Math.max(1, s.rate ?? 10) : 1;
+    shot.damage = ((s.damage ?? 0) * live.damage * damageMul) / perTick;
+    shot.crit = Math.min(CAPS.crit, (s.crit ?? 0) / 100 + live.crit);
+    shot.critMult = (s.critMult ?? 2) + live.critMult;
+    shot.armorIgnore = live.armorIgnore;
+    shot.speed = delivery === 'projectile' ? BULLET_SPEED : delivery === 'homing' ? units(s['missile.speed'] ?? 16) : delivery === 'shell' ? 0 : 0;
+    shot.homing = delivery === 'homing';
+    shot.lineage = lineage; shot.depth = depth;
+    if (from) {
+      shot.flags0 |= from.shot.flags0; shot.flags1 |= from.shot.flags1;
+      if (from.shot.look) shot.look = from.shot.look;
+    }
+    t.shots++;
+    shot.index = t.shots;
+    for (const i of t.hooks.fire) {
+      if (!this.eligible(i, cause, lineage, depth, t)) continue;
+      this.ctx.bind(t, i, lineage, depth, PROC[cause]);
+      i.impl.hooks.fire!(this.ctx, shot);
+      if (shot.cancel) { t.activity = 'charging'; return; }
+    }
+    t.recoil = 1;
+    const ev = this.emit('fire', t.x, t.y);
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; }
+    this.deliver(t, shot);
+  }
+
+  /** Runs a shot by its delivery. Instant ones resolve now; flying ones become projectiles. (ox, oy): where an
+   *  instant line or bolt starts (default the tower); reach: a line's length (default the tower's range). */
+  private deliver(t: Tw | null, shot: ShotImpl, ox = t ? t.x : shot.tx, oy = t ? t.y : shot.ty, reach = -1): Pj | null {
+    const target = shot.target as En | null;
+    switch (shot.delivery) {
+      case 'bolt': {
+        const hits = this.landHits;
+        hits.length = 0;
+        let kills = 0;
+        if (target && target.alive) {
+          hits.push(target);
+          if (this.hitShot(t, target, shot.damage, shot, 0).killed) kills++;
+        }
+        if (t) this.landing(t, shot, target ? target.x : shot.tx, target ? target.y : shot.ty, target, 0, kills, hits);
+        return null;
+      }
+      case 'beam': {
+        if (t && target) {
+          if (!t.beamLink || !t.beamLink.alive || t.beamLink.until < 0) t.beamLink = this.newLink(t, null, 'beam', '', null, target, Infinity, 0, 0.12);
+          t.beamLink.bEn = target; t.beamLink.b = target.id; t.beamLink.until = this.time + 0.2;
+        }
+        this.lineHits(t, shot, target, true, ox, oy, reach);
+        return null;
+      }
+      case 'line':
+        this.lineHits(t, shot, target, false, ox, oy, reach);
+        return null;
+      default: return this.launchShot(t, shot);
+    }
+  }
+
+  private hitShot(t: Tw | null, e: En, dmg: number, shot: ShotImpl, pierced: number): HitImpl {
+    return this.resolve(t, e, dmg, shot.cause, shot.lineage, shot.depth, shot, pierced, '', shot.crit, shot.critMult, shot.forceCrit, shot.armorIgnore, shot.shieldMult);
+  }
+
+  /** Instant: the target (a beam tick always strikes it first), then the enemies on the line from (ox, oy) through
+   *  the aim point, up to 1 + pierce in all, losing pierceLoss and gaining pierceGain at each. */
+  private lineHits(t: Tw | null, shot: ShotImpl, target: En | null, beam: boolean, ox: number, oy: number, reach: number): void {
+    const hits = this.landHits;
+    hits.length = 0;
+    let dmg = shot.damage;
+    let n = 0, kills = 0;
+    const tx = target ? target.x : shot.tx, ty = target ? target.y : shot.ty;
+    if (beam || shot.pierce <= 0) {
+      if (target && target.alive) {
+        hits.push(target);
+        if (this.hitShot(t, target, dmg, shot, 0).killed) kills++;
+        n = 1;
+      }
+      if (shot.pierce <= 0) { if (t) this.landing(t, shot, tx, ty, target, 0, kills, hits); return; }
+      dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+    }
+    const range = reach > 0 ? reach : t ? t.rangeTiles : 4;
+    const ang = Math.atan2(ty - oy, tx - ox);
+    const ex = ox + Math.cos(ang) * range, ey = oy + Math.sin(ang) * range;
+    const onLine = this.queryLine(ox, oy, ex, ey, 0.15).slice(); // phase 2: no copy
+    const most = 1 + Math.min(LIMITS.pierce, Math.floor(shot.pierce));
+    let last: En | null = n > 0 ? target : null;
+    for (const e of onLine) {
+      if (n >= most) break;
+      if (beam && e === target) continue;
+      const h = this.hitShot(t, e, dmg, shot, n);
+      hits.push(e);
+      if (h.killed) kills++;
+      if (n > 0) { const ev = this.emit('pierce', e.x, e.y); if (ev) { ev.enemy = e.id; ev.tower = shot.tower; } }
+      last = e;
+      if (h.free) continue;
+      n++;
+      dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+    }
+    if (t) this.landing(t, shot, last ? last.x : ex, last ? last.y : ey, last, Math.max(0, hits.length - 1), kills, hits);
+  }
+
+  private launchShot(t: Tw | null, shot: ShotImpl): Pj | null {
+    if (this.projectiles.length >= LIMITS.projectiles) { this.stats.dropped++; return null; }
+    const p = this.pjPool.pop() ?? new Pj();
+    p.id = this.nextId++; p.alive = true; p.owner = t; p.tower = t ? t.id : -1; p.weapon = t ? t.weapon : 'gunner';
+    p.shot.copy(shot);
+    p.kind = shot.kind === 'none' ? 'bullet' : shot.kind; p.look = shot.look; p.size = shot.size;
+    p.x0 = p.x = t ? t.x : shot.tx; p.y0 = p.y = t ? t.y : shot.ty;
+    p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0;
+    const target = shot.target as En | null;
+    p.target = target; p.targetId = target ? target.id : -1;
+    p.lob = shot.delivery === 'shell' || shot.speed <= 0;
+    if (p.lob) {
+      p.flight = SHELL_FLIGHT;
+      // lead the target: where it will be after the flight (phase 2: along the lane, not the heading; homing
+      // shells follow the target)
+      if (target && shot.delivery === 'shell') {
+        const v = this.time < target.stunUntil ? 0 : target.speed * (this.time < target.slowUntil ? 1 - target.slow : 1);
+        p.tx = target.x + target.hx * v * p.flight; p.ty = target.y + target.hy * v * p.flight;
+      } else { p.tx = shot.tx; p.ty = shot.ty; }
+    } else { p.tx = target ? target.x : shot.tx; p.ty = target ? target.y : shot.ty; }
+    p.angle = Math.atan2(p.ty - p.y, p.tx - p.x);
+    this.projectiles.push(p);
+    return p;
+  }
+
+  private projectileStep(dt: number): void {
+    const n = this.projectiles.length;
+    for (let k = 0; k < n; k++) {
+      const p = this.projectiles[k];
+      if (!p.alive) continue;
+      p.age += dt;
+      const shot = p.shot;
+      if (p.lob) {
+        p.t = Math.min(1, p.age / p.flight);
+        if (shot.homing && p.target && p.target.alive && p.target.id === p.targetId) { p.tx = p.target.x; p.ty = p.target.y; }
+        p.x = p.x0 + (p.tx - p.x0) * p.t; p.y = p.y0 + (p.ty - p.y0) * p.t;
+        p.z = 4 * 1.2 * p.t * (1 - p.t);
+        if (p.t < 1) continue;
+        p.alive = false;
+        const tg = p.target && p.target.alive && p.target.id === p.targetId ? p.target : null;
+        let hitE: En | null = null;
+        if (tg && Math.hypot(tg.x - p.tx, tg.y - p.ty) <= tg.r + 0.3) {
+          hitE = tg;
+          p.hits.push(tg);
+          if (this.hitShot(p.owner, tg, shot.damage, shot, 0).killed) p.kills++;
+        }
+        if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits);
+        continue;
+      }
+      // flying straight or tracking: aim at the target's current position (bullets and missiles never miss
+      // a live target; phase 2: real steering for missiles, bullets that can miss without homing)
+      let tg = p.target && p.target.alive && p.target.id === p.targetId ? p.target : null;
+      if (!tg && shot.retargets > 0) {
+        tg = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
+        if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; }
+      }
+      if (tg) { p.tx = tg.x; p.ty = tg.y; }
+      const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy);
+      const stepLen = Math.max(1, shot.speed) * dt;
+      p.angle = Math.atan2(dy, dx);
+      if (dist > stepLen) { p.x += (dx / dist) * stepLen; p.y += (dy / dist) * stepLen; p.t = Math.min(1, p.age / 3); continue; }
+      p.x = p.tx; p.y = p.ty;
+      if (!tg) { p.alive = false; if (p.owner) this.landing(p.owner, shot, p.x, p.y, null, p.pierced, p.kills, p.hits); continue; }
+      const r = this.hitShot(p.owner, tg, shot.damage, shot, p.pierced);
+      p.hits.push(tg);
+      const killed = r.killed;
+      if (killed) p.kills++;
+      if (shot.carry > 0 && (killed || shot.carryOnHit) && p.hits.length < LIMITS.retargets) {
+        const nx = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
+        if (nx) {
+          shot.carry--; shot.damage *= shot.carryShare; p.target = nx; p.targetId = nx.id;
+          if (!killed) p.pierced++;
+          continue;
+        }
+      }
+      if (shot.pierce > 0) {
+        // phase 2: pierce in flight; now the pierces resolve along the heading at once
+        p.alive = false;
+        const ex = p.x + Math.cos(p.angle) * 3, ey = p.y + Math.sin(p.angle) * 3;
+        let dmg = shot.damage * Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+        let n2 = 0;
+        for (const e of this.queryLine(p.x, p.y, ex, ey, 0.15).slice()) {
+          if (e === tg || n2 >= Math.min(LIMITS.pierce, shot.pierce)) continue;
+          const rr = this.hitShot(p.owner, e, dmg, shot, n2 + 1);
+          p.hits.push(e);
+          if (rr.killed) p.kills++;
+          if (rr.free) continue;
+          n2++;
+          dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+        }
+        const last = p.hits[p.hits.length - 1];
+        if (p.owner) this.landing(p.owner, shot, last.x, last.y, last, p.hits.length - 1, p.kills, p.hits);
+        continue;
+      }
+      p.alive = false;
+      if (p.owner) this.landing(p.owner, shot, p.x, p.y, tg, p.pierced, p.kills, p.hits);
+    }
+  }
+
+  /** The nearest alive enemy within r that is not in `skip`. */
+  private nearestFresh(x: number, y: number, r: number, skip: readonly En[]): En | null {
+    let best: En | null = null, bd = Infinity;
+    for (const o of this.query(x, y, r, true, null)) {
+      if (skip.includes(o)) continue;
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+
+  private readonly land = { shot: null as unknown as Shot, x: 0, y: 0, enemy: null as Foe | null, pierced: 0, kills: 0, hits: [] as readonly Foe[] };
+  private landing(t: Tw, shot: ShotImpl, x: number, y: number, e: En | null, pierced: number, kills: number, hits: readonly En[]): void {
+    if (t.hooks.land.length === 0 || !this.towers.includes(t)) return;
+    const L = this.land;
+    L.shot = shot; L.x = x; L.y = y; L.enemy = e; L.pierced = pierced; L.kills = kills; L.hits = hits;
+    for (const i of t.hooks.land) {
+      if (!this.eligible(i, shot.cause, shot.lineage, shot.depth, t)) continue;
+      this.ctx.bind(t, i, shot.lineage, shot.depth, PROC[shot.cause]);
+      i.impl.hooks.land!(this.ctx, L as Landing);
+    }
+  }
+
+  /** Damage of a tower's shots in flight at e. */
+  incomingAt(t: Tw, e: En): number {
+    let sum = 0;
+    for (const p of this.projectiles) if (p.alive && p.owner === t && p.target === e && p.targetId === e.id) sum += p.shot.damage;
+    return sum;
+  }
+
+  /* ---------------------------------------------------------------- the damage pipeline */
+
+  /**
+   * One hit: preHit hooks, crit, extra damage taken (marks + exposed + amp, ONE cap), armour (shred, ignored,
+   * floor; damage over time ignores armour), shield, health, experience credit, events, hit / crit hooks, and
+   * the kill with its hooks, gold and experience.
+   */
+  resolve(t: Tw | null, e: En, amount: number, cause: Cause, lineage: number, depth: number, shot: ShotImpl | null, pierced: number,
+    name: string, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number): HitImpl {
+    const h = this.hit;
+    h.set(t ? t.id : -1, e, cause, lineage | bit(cause), depth, shot, pierced, name, amount, critChance, critMult, forceCrit, armorIgnore, shieldMult);
+    h.group = this.group; h.groupSize = this.groupSize;
+    if (!e.alive || !(amount > 0)) return h;
+    if (t) for (const i of t.hooks.preHit) {
+      if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
+      this.ctx.bind(t, i, h.lineage, depth, h.proc);
+      i.impl.hooks.preHit!(this.ctx, h);
+    }
+    let dmg = h.amount;
+    if (!(dmg > 0)) return h;
+    const crit = h.forceCrit || (h.critChance > 0 && this.rng.next() < Math.min(CAPS.crit, h.critChance));
+    if (crit) dmg *= h.critMult;
+    // extra damage taken: marks of this tower, exposed from all, the hit's own amp; one cap
+    let amp = h.amp, shred = 0;
+    const time = this.time, tid = t ? t.id : -1;
+    for (let k = 0; k < MAX_TAGS; k++) {
+      const key = e.tKey[k];
+      if (key < 0 || time >= e.tUntil[k]) continue;
+      const role = tagDefByKey(key).role;
+      if (role === 'exposed') amp += e.tVal[k];
+      else if (role === 'mark' && e.tSrc[k] === tid) amp += e.tVal[k];
+      else if (role === 'shred') shred += e.tVal[k];
+    }
+    if (amp > 0) dmg *= 1 + Math.min(CAPS.damageTaken, amp);
+    if (!(bit(cause) & DOT_LIKE) && e.armor > 0) {
+      const a = e.armor * (1 - Math.min(CAPS.shred, shred)) * (1 - Math.min(CAPS.armorIgnore, Math.max(0, h.armorIgnore)));
+      if (a > 0) dmg = Math.max(dmg - a, dmg * ARMOR_FLOOR);
+    }
+    let taken = 0;
+    if (e.shield > 0) {
+      const sm = Math.max(0.01, h.shieldMult);
+      const absorbed = Math.min(e.shield, dmg * sm);
+      e.shield -= absorbed; dmg -= absorbed / sm; taken += absorbed;
+    }
+    e.shieldAt = time;
+    const hpTaken = Math.min(e.hp, dmg);
+    e.hp -= dmg;
+    taken += hpTaken;
+    h.crit = crit; h.dealt = taken; h.killed = e.hp <= 0; h.overkill = h.killed ? -e.hp : 0;
+    e.flash = 1;
+    this.stats.dealt += taken;
+    if (t) {
+      t.dealt += taken;
+      t.xpGain += e.xpPerHp * taken;
+      e.lastTower = t.id;
+    }
+    if (this.hitEvents < HIT_EVENTS_PER_TICK) {
+      this.hitEvents++;
+      const ev = this.emit(crit ? 'crit' : 'hit', e.x, e.y);
+      if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; }
+    }
+    if (t) {
+      for (const i of t.hooks.hit) {
+        if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
+        this.ctx.bind(t, i, h.lineage, depth, h.proc);
+        i.impl.hooks.hit!(this.ctx, h);
+      }
+      if (crit) for (const i of t.hooks.crit) {
+        if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
+        this.ctx.bind(t, i, h.lineage, depth, h.proc);
+        i.impl.hooks.crit!(this.ctx, h);
+      }
+    }
+    if (h.killed && e.alive) {
+      this.kill(e, t);
+      if (t) for (const i of t.hooks.kill) {
+        if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
+        this.ctx.bind(t, i, h.lineage, depth, h.proc);
+        i.impl.hooks.kill!(this.ctx, h);
+      }
+    }
+    return h;
+  }
+
+  private kill(e: En, t: Tw | null): void {
+    e.alive = false;
+    e.hp = 0;
+    if (e.run) e.run.left--;
+    this.gold += e.gold;
+    this.stats.goldEarned += e.gold;
+    this.stats.kills++;
+    if (t) { t.kills++; t.xpGain += e.xpWorth * KILL_XP; }
+    for (const l of this.links) if (l.alive && (l.bEn === e || l.aEn === e)) l.until = -2;
+    // death hooks of every tower that has a per-tower tag on it
+    for (let k = 0; k < MAX_TAGS; k++) {
+      const key = e.tKey[k];
+      if (key < 0 || this.time >= e.tUntil[k] || !tagDefByKey(key).perTower) continue;
+      const src = e.tSrc[k];
+      let dup = false;
+      for (let j = 0; j < k; j++) if (e.tKey[j] >= 0 && e.tSrc[j] === src && this.time < e.tUntil[j] && tagDefByKey(e.tKey[j]).perTower) dup = true;
+      if (dup) continue;
+      const o = this.tw(src);
+      if (o) for (const i of o.hooks.death) { this.ctx.bind(o, i, 0, 1, 1); i.impl.hooks.death!(this.ctx, e); }
+    }
+    const ev = this.emit('kill', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.tower = t ? t.id : -1; ev.amount = e.gold; ev.weapon = t ? t.weapon : null; }
+    // phase 2: splitters release their mites here (KINDS.splitter.split, half its health)
+  }
+
+  /** Rules 1 and 2: the hook listens to this cause, and does not make a kind already in the lineage (unless
+   *  `again` allows this depth). */
+  eligible(i: Inst, cause: Cause, lineage: number, depth: number, t: Tw): boolean {
+    if (!(i.listens & bit(cause))) return false;
+    return this.selfOk(i, lineage, depth, t);
+  }
+  selfOk(i: Inst, lineage: number, depth: number, t: Tw): boolean {
+    if (!i.makes || !(lineage & i.makes)) return true;
+    const again = i.impl.again;
+    if (again === undefined) return false;
+    const lim = typeof again === 'number' ? again : (t.sheet.stats[again] ?? 0);
+    return depth <= lim;
+  }
+
+  /* ---------------------------------------------------------------- statuses */
+
+  stunE(e: En, seconds: number, t: Tw | null): void {
+    if (!e.alive || !(seconds > 0) || this.time < e.immuneUntil) return;
+    const rule = STATUS_RULE[e.statusClass()];
+    const s = seconds * rule.stun;
+    if (s <= 0) return;
+    e.stunUntil = Math.max(e.stunUntil, this.time + s);
+    e.immuneUntil = e.stunUntil + rule.immune;
+    const ev = this.emit('stun', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.amount = s; ev.tower = t ? t.id : -1; }
+  }
+  slowE(e: En, share: number, seconds: number, t: Tw | null): void {
+    if (!e.alive || !(share > 0) || !(seconds > 0)) return;
+    const v = Math.min(CAPS.slow, share * STATUS_RULE[e.statusClass()].slow);
+    if (this.time >= e.slowUntil || v > e.slow) { e.slow = v; e.slowUntil = this.time + seconds; }
+    else if (v === e.slow) e.slowUntil = Math.max(e.slowUntil, this.time + seconds);
+    const ev = this.emit('slow', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.amount = v; ev.tower = t ? t.id : -1; }
+  }
+  pushE(e: En, tiles: number, t: Tw | null): void {
+    if (!e.alive || !(tiles > 0)) return;
+    const left = STATUS_RULE[e.statusClass()].push - e.pushed;
+    const m = Math.min(tiles, Math.max(0, left), e.d);
+    if (m <= 0) return;
+    e.pushed += m; e.d -= m; e.pushAt = this.time;
+    this.ln.at(e.d, e.off, this.pt);
+    e.x = this.pt.x; e.y = this.pt.y;
+    const ev = this.emit('push', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.amount = m; ev.tower = t ? t.id : -1; }
+  }
+  burnE(e: En, t: Tw, name: string, dps: number, seconds: number): void {
+    if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
+    for (const b of e.burns) if (b.tower === t.id && b.name === name) {
+      b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
+    }
+    if (e.burns.length >= 8) { this.stats.dropped++; return; }
+    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
+  }
+  private dotT = 0;
+  private dotStep(): void {
+    this.dotT += TICK;
+    if (this.dotT < 0.25) return;
+    const dt = this.dotT;
+    this.dotT = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || e.burns.length === 0) continue;
+      for (let k = e.burns.length - 1; k >= 0; k--) {
+        const b = e.burns[k];
+        const t = this.tw(b.tower);
+        const left = Math.min(dt, b.until - this.time + dt);
+        if (left > 0 && t) this.resolve(t, e, b.dps * left, 'dot', bit('dot'), 1, null, 0, b.name, 0, 1, false, 0, 1);
+        if (this.time >= b.until || !t) e.burns.splice(k, 1);
+        if (!e.alive) break;
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------- tags */
+
+  tagSlot(e: En, key: number, src: number): number {
+    for (let k = 0; k < MAX_TAGS; k++) if (e.tKey[k] === key && e.tSrc[k] === src && this.time < e.tUntil[k]) return k;
+    return -1;
+  }
+  tagSet(e: En, key: number, src: number, value: number, seconds: number | undefined): number {
+    let k = this.tagSlot(e, key, src);
+    if (k < 0) {
+      let best = 0, end = Infinity;
+      for (let j = 0; j < MAX_TAGS; j++) {
+        if (e.tKey[j] < 0 || this.time >= e.tUntil[j]) { best = j; end = -1; break; }
+        if (e.tUntil[j] < end) { end = e.tUntil[j]; best = j; }
+      }
+      if (end !== -1) this.stats.dropped++;
+      k = best;
+      e.tKey[k] = key; e.tSrc[k] = src;
+    }
+    const def = tagDefByKey(key);
+    e.tVal[k] = value;
+    e.tUntil[k] = this.time + (seconds ?? def.keep ?? 4);
+    if ((def.role ?? 'none') !== 'none' && value > 0) {
+      const ev = this.emit('mark', e.x, e.y);
+      if (ev) { ev.enemy = e.id; ev.name = def.id; ev.amount = value; ev.tower = src; }
+    }
+    return k;
+  }
+
+  /* ---------------------------------------------------------------- actions (the queue) */
+
+  newAction(t: Tw, i: Inst | null, type: ActionType, cause: Cause, lineage: number, depth: number, delay: number): Action | null {
+    if (depth > LIMITS.maxDepth || t.actionsThisTick >= LIMITS.actionsPerTower || this.actionsThisTick >= LIMITS.actionsPerTick) {
+      this.stats.dropped++;
+      return null;
+    }
+    t.actionsThisTick++;
+    this.actionsThisTick++;
+    const a = this.actPool.pop() ?? new Action();
+    a.type = type; a.tower = t; a.inst = i; a.cause = cause; a.lineage = lineage | bit(cause) | (i ? i.makes : 0); a.depth = depth;
+    a.at = this.time + Math.max(0, delay); a.name = i ? i.impl.id : ''; a.e = null; a.eId = -1; a.amount = 0;
+    a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.exclude = -1; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
+    if (delay > 0) this.delayed.push(a); else this.queue.push(a);
+    return a;
+  }
+
+  private runActions(): void {
+    if (this.delayed.length) {
+      for (let k = this.delayed.length - 1; k >= 0; k--) {
+        const a = this.delayed[k];
+        if (a.at <= this.time) { this.delayed.splice(k, 1); this.queue.push(a); }
+      }
+    }
+    let budget = LIMITS.actionsPerTick * 2;
+    while (this.qHead < this.queue.length) {
+      const a = this.queue[this.qHead++];
+      if (budget-- <= 0) { this.stats.dropped++; this.actPool.push(a); continue; }
+      const t = a.tower;
+      if (t && this.towers.includes(t)) this.runAction(a, t);
+      this.actPool.push(a);
+    }
+    this.queue.length = 0;
+    this.qHead = 0;
+  }
+
+  private runAction(a: Action, t: Tw): void {
+    const e = a.e && a.e.alive && a.e.id === a.eId ? a.e : null;
+    switch (a.type) {
+      case 'damage':
+        if (e) this.resolve(t, e, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
+        return;
+      case 'explode': {
+        const ev = this.emit('explosion', a.x, a.y);
+        if (ev) { ev.r = a.r; ev.amount = a.amount; ev.tower = t.id; ev.name = a.name; ev.weapon = t.weapon; }
+        const list = this.query(a.x, a.y, a.r, true, null);
+        if (list.length > LIMITS.areaTargets) {
+          list.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
+          this.stats.dropped += list.length - LIMITS.areaTargets;
+          list.length = LIMITS.areaTargets;
+        }
+        const hits = list.slice(); // phase 2: no copy (resolve may run queries through hooks)
+        this.beginGroup(hits.length);
+        for (const o of hits) {
+          if (o.id === a.exclude || !o.alive) continue;
+          this.resolve(t, o, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
+          if (a.stun > 0) this.stunE(o, a.stun, t);
+          if (a.slow > 0) this.slowE(o, a.slow, a.slowTime || 1, t);
+          if (a.push > 0) this.pushE(o, a.push, t);
+        }
+        this.endGroup();
+        return;
+      }
+      case 'chain':
+        if (e) this.runChain(t, a, e);
+        return;
+      case 'launch': {
+        const L = a.launch;
+        const shot = a.shot.reset();
+        shot.tower = t.id;
+        shot.delivery = L.delivery ?? (L.flight ? 'shell' : L.homing ? 'homing' : 'projectile');
+        shot.kind = L.kind; shot.look = L.look ?? ''; shot.cause = a.cause; shot.target = L.target && L.target.alive ? L.target : null;
+        const ox = L.x ?? t.x, oy = L.y ?? t.y;
+        shot.tx = L.tx ?? (shot.target ? shot.target.x : ox); shot.ty = L.ty ?? (shot.target ? shot.target.y : oy);
+        shot.damage = L.damage; shot.speed = L.speed ?? BULLET_SPEED; shot.homing = !!L.homing;
+        shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
+        shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
+        shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
+        shot.lineage = a.lineage; shot.depth = a.depth;
+        for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
+        if (shot.delivery === 'line' || shot.delivery === 'bolt' || shot.delivery === 'beam') {
+          this.deliver(t, shot, ox, oy, L.reach ?? -1);
+          return;
+        }
+        const p = this.deliver(t, shot);
+        if (p) {
+          p.x0 = p.x = ox; p.y0 = p.y = oy;
+          if (L.flight) { p.lob = true; p.flight = L.flight; if (!shot.target) { p.tx = shot.tx; p.ty = shot.ty; } }
+        }
+        return;
+      }
+      case 'repeat': {
+        const target = e ?? (t.tgt && t.tgt.alive ? t.tgt : null);
+        if (target) this.fire(t, target, 'repeat', a.amount || 1, a.lineage, a.depth, a);
+        return;
+      }
+      case 'full': {
+        if (!e) return;
+        const tag = { id: tagDefByKey(a.tagKey).id, key: a.tagKey };
+        for (const i of t.hooks.full) {
+          if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+          this.ctx.bind(t, i, a.lineage, a.depth, 1);
+          i.impl.hooks.full!(this.ctx, e, tag);
+        }
+        return;
+      }
+    }
+  }
+
+  private readonly jumpObj = { name: '', from: null as unknown as Foe, to: null as unknown as Foe, index: 0, amount: 0, fork: false };
+  private readonly endObj = { name: '', first: null as unknown as Foe, last: null as unknown as Foe, jumps: 0, left: 0, amount: 0 };
+
+  private runChain(t: Tw, a: Action, first: En): void {
+    const spec = a.chain;
+    spec.origin = first;
+    for (const i of t.hooks.chain) {
+      if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+      this.ctx.bind(t, i, a.lineage, a.depth, 1);
+      i.impl.hooks.chain!(this.ctx, spec);
+    }
+    const jumps = Math.min(LIMITS.chainJumps, Math.max(0, Math.floor(spec.jumps)));
+    const visited: number[] = [first.id]; // phase 2: a reused buffer
+    let from: En = first, made = 0;
+    const doJump = (src: En, to: En, index: number, fork: boolean): void => {
+      const amount = spec.amount * Math.max(0, spec.share + spec.growth * (index - 1));
+      const ev = this.emit('chain', src.x, src.y);
+      if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; }
+      if (spec.pierce > 0) {
+        let d = amount * (1 - spec.pierceLoss), n = 0;
+        for (const o of this.queryLine(src.x, src.y, to.x, to.y, 0.15)) {
+          if (o === src || o === to || n >= Math.min(LIMITS.pierce, spec.pierce)) continue;
+          n++;
+          this.resolve(t, o, d, spec.cause, a.lineage, a.depth, null, n, spec.name, spec.crit === 'roll' ? critOf(t) : 0, t.sheet.stats.critMult ?? 2, false, 0, 1);
+          d *= 1 - spec.pierceLoss;
+        }
+      }
+      this.resolve(t, to, amount, spec.cause, a.lineage, a.depth, null, 0, spec.name, spec.crit === 'roll' ? critOf(t) : 0, t.sheet.stats.critMult ?? 2, false, 0, 1);
+      const J = this.jumpObj;
+      J.name = spec.name; J.from = src; J.to = to; J.index = index; J.amount = amount; J.fork = fork;
+      for (const i of t.hooks.jump) {
+        if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+        this.ctx.bind(t, i, a.lineage | bit(spec.cause), a.depth, PROC[spec.cause]);
+        i.impl.hooks.jump!(this.ctx, J as Jump);
+      }
+    };
+    const nextOf = (src: En): En | null => {
+      const list = this.query(src.x, src.y, spec.range, true, src);
+      let best: En | null = null, score = -Infinity;
+      for (const o of list) {
+        if (visited.includes(o.id)) continue;
+        const v = spec.pick === 'strong' ? o.hp + o.shield : -Math.hypot(o.x - src.x, o.y - src.y);
+        if (v > score) { score = v; best = o; }
+      }
+      return best;
+    };
+    for (let j = 1; j <= jumps; j++) {
+      let to = nextOf(from);
+      if (!to && spec.rebound > 0) {
+        const back = this.nearestEn(from.x, from.y, spec.range, from);
+        if (back) { to = back; }
+      }
+      if (!to) break;
+      visited.push(to.id);
+      doJump(from, to, j, false);
+      made++;
+      if (spec.fork > 0 && this.rng.next() < spec.fork) {
+        const f = nextOf(from);
+        if (f) { visited.push(f.id); doJump(from, f, j, true); }
+      }
+      from = to;
+    }
+    const E = this.endObj;
+    E.name = spec.name; E.first = first; E.last = from; E.jumps = made; E.left = jumps - made; E.amount = spec.amount;
+    for (const i of t.hooks.chainEnd) {
+      if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+      this.ctx.bind(t, i, a.lineage, a.depth, 1);
+      i.impl.hooks.chainEnd!(this.ctx, E as ChainEnd);
+    }
+  }
+
+  nearestEn(x: number, y: number, r: number, exclude: En | null): En | null {
+    let best: En | null = null, bd = Infinity;
+    for (const o of this.query(x, y, r, true, exclude)) {
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < bd) { bd = d; best = o; }
+    }
+    return best;
+  }
+  strongestEn(x: number, y: number, r: number, exclude: En | null): En | null {
+    let best: En | null = null, bh = -1;
+    for (const o of this.query(x, y, r, true, exclude)) if (o.hp + o.shield > bh) { bh = o.hp + o.shield; best = o; }
+    return best;
+  }
+
+  /* ---------------------------------------------------------------- zones and links */
+
+  newZone(t: Tw, i: Inst, spec: ZoneSpec): ZoneImpl {
+    const z = new ZoneImpl(); // phase 2: pooled
+    z.id = this.nextId++; z.kind = spec.kind; z.look = spec.look ?? ''; z.tower = t.id; z.owner = t; z.inst = i; z.mechanic = i.impl.id;
+    z.line = spec.x1 !== undefined; z.x = spec.x; z.y = spec.y; z.x1 = spec.x1 ?? spec.x; z.y1 = spec.y1 ?? spec.y; z.r = spec.r;
+    z.born = this.time; z.until = this.time + spec.seconds; z.dps = spec.dps ?? 0; z.every = spec.every ?? 0.25; z.next = this.time;
+    z.once = !!spec.once; z.followTower = spec.follow === 'tower'; z.followId = spec.follow && spec.follow !== 'tower' ? spec.follow.id : -1;
+    let mine = 0;
+    for (const o of this.fields) if (o.owner === t && o.alive) mine++;
+    if (mine >= LIMITS.zonesPerTower) { this.stats.dropped++; z.until = -1; z.alive = false; return z; }
+    this.fields.push(z);
+    return z;
+  }
+
+  newLink(t: Tw, i: Inst | null, kind: LinkKind, look: string, a: En | null, b: En, seconds: number, dps: number, width: number): LinkImpl {
+    const l = new LinkImpl();
+    l.id = this.nextId++; l.kind = kind; l.look = look; l.tower = t.id; l.owner = t; l.inst = i; l.mechanic = i ? i.impl.id : '';
+    l.aEn = a; l.bEn = b; l.a = a ? a.id : -1; l.b = b.id; l.until = this.time + seconds; l.dps = dps; l.width = width; l.next = this.time;
+    let mine = 0;
+    for (const o of this.links) if (o.owner === t && o.alive) mine++;
+    if (mine >= LIMITS.linksPerTower) { this.stats.dropped++; l.alive = false; return l; }
+    this.links.push(l);
+    return l;
+  }
+
+  private zoneStep(dt: number): void {
+    for (const z of this.fields) {
+      if (!z.alive) continue;
+      const t = z.owner;
+      const gone = z.followId >= 0 && !this.enemies.some((e) => e.id === z.followId && e.alive);
+      if (!t || !this.towers.includes(t) || this.time >= z.until || gone) { this.endZone(z, gone ? 'died' : z.until < 0 ? 'ended' : 'time'); continue; }
+      if (z.followTower) { z.x = t.x; z.y = t.y; }
+      else if (z.followId >= 0) { const e = this.enemies.find((o) => o.id === z.followId); if (e) { z.x = e.x; z.y = e.y; } }
+      if (this.time < z.next) continue;
+      z.next = this.time + z.every;
+      const inside = z.line ? this.queryLine(z.x, z.y, z.x1, z.y1, z.r) : this.query(z.x, z.y, z.r, true, null);
+      const list = inside.slice(0, LIMITS.areaTargets);
+      for (const e of list) {
+        if (z.once) { if (z.hitIds.includes(e.id)) continue; z.hitIds.push(e.id); }
+        if (z.dps > 0) this.resolve(t, e, z.dps * (z.once ? 1 : z.every), 'zone', bit('zone') | (z.inst ? z.inst.makes : 0), 1, null, 0, z.mechanic, 0, 1, false, 0, 1);
+        const zi = z.inst;
+        if (zi && zi.impl.hooks.inZone && e.alive) { this.ctx.bind(t, zi, bit('zone'), 1, PROC.zone); zi.impl.hooks.inZone(this.ctx, z, e, z.every); }
+      }
+    }
+    void dt;
+  }
+  private endZone(z: ZoneImpl, why: 'time' | 'died' | 'ended'): void {
+    z.alive = false;
+    const t = z.owner, i = z.inst;
+    if (t && i && i.impl.hooks.expire && this.towers.includes(t)) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, z, why); }
+  }
+
+  private linkStep(dt: number): void {
+    for (const l of this.links) {
+      if (!l.alive) continue;
+      const t = l.owner;
+      const aOk = !l.aEn || (l.aEn.alive && l.aEn.id === l.a);
+      const bOk = l.bEn.alive && l.bEn.id === l.b;
+      if (!t || !this.towers.includes(t) || this.time >= l.until || !aOk || !bOk) {
+        l.alive = false;
+        const why = !aOk || !bOk || l.until === -2 ? 'died' : l.until < 0 ? 'ended' : 'time';
+        const i = l.inst;
+        if (t && i && i.impl.hooks.expire && this.towers.includes(t)) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, linkFacade(l), why); }
+        continue;
+      }
+      l.age += dt;
+      if (l.aEn) { l.x0 = l.aEn.x; l.y0 = l.aEn.y; l.aEn.status |= ST_LINKED; } else { l.x0 = t.x; l.y0 = t.y; }
+      l.x1 = l.bEn.x; l.y1 = l.bEn.y; if (l.kind !== 'beam') l.bEn.status |= ST_LINKED;
+      const i = l.inst;
+      if (i && i.impl.hooks.linkTick) { this.ctx.bind(t, i, bit('link'), 1, PROC.link); i.impl.hooks.linkTick(this.ctx, linkFacade(l)); }
+      if (l.dps > 0 && this.time >= l.next) {
+        l.next = this.time + 0.25;
+        const lin = bit('link') | (i ? i.makes : 0);
+        this.resolve(t, l.bEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1);
+        if (l.aEn && l.toA && l.aEn.alive) this.resolve(t, l.aEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1);
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------- test controls (FightTest) */
+
+  spawn(kind: EnemyKind, o: { d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number } = {}): EnemyView {
+    const w = o.wave ?? 1;
+    const def = this.waveDef(w);
+    const hp = o.hp ?? (def.spawns.find((s) => s.kind === kind)?.hp ?? def.hp / Math.max(1, def.spawns.length));
+    const run: WaveRun = { def: { ...def, spawns: [{ t: 0, kind, rank: kind === 'boss' ? 'boss' : kind === 'champion' ? 'champion' : 'normal', hp, gold: 1, xp: 1 }] }, i: 0, t: 0, left: 1, cleared: true };
+    const save = this.rng.state;
+    const e = this.spawnEnemy(run, 0);
+    this.rng.state = save;
+    e.rank = run.def.spawns[0].rank;
+    e.hp = e.maxHp = hp;
+    e.maxShield = e.shield = o.shield ?? KINDS[kind].shield * hp;
+    e.xpPerHp = (e.xpWorth * (1 - KILL_XP)) / Math.max(1e-9, hp + e.maxShield);
+    if (o.armor !== undefined) e.armor = o.armor;
+    if (o.speed !== undefined) e.speed = o.speed;
+    e.off = o.off ?? 0;
+    e.d = o.d ?? 10;
+    this.ln.at(e.d, e.off, this.pt);
+    e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
+    this.bucket();
+    return e;
+  }
+  addGold(gold: number): void { this.gold += gold; }
+  setLevel(id: number, level: number): Result<{ tower: TowerView }> {
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', 'There is no such tower.');
+    const lv = Math.max(t.level, Math.min(RULES.levelCap, Math.floor(level)));
+    if (lv !== t.level) this.takeSheet(t, { ...t.build, level: lv, xp: 0 });
+    t.xp = 0;
+    return { ok: true, tower: t };
+  }
+  run(ticks: number): void { for (let i = 0; i < ticks && !this.over; i++) this.step(); }
+
+  // phase 2: saves (snapshot at wave start), splitters, wave clear bonus if wanted
+  random(): number { return this.rng.next(); }
+}
+
+function critOf(t: Tw): number { return Math.min(CAPS.crit, (t.sheet.stats.crit ?? 0) / 100 + t.live.crit); }
+
+/** A mechanic's view of a link (Foes at the ends). One facade object per link (phase 2: cached on the link). */
+const facades = new WeakMap<LinkImpl, Link>();
+function linkFacade(l: LinkImpl): Link {
+  let f = facades.get(l);
+  if (!f) {
+    f = {
+      get id() { return l.id; }, get a() { return l.aEn; }, get b() { return l.bEn; }, get age() { return l.age; },
+      get dps() { return l.dps; }, set dps(v: number) { l.dps = v; }, get power() { return l.power; }, set power(v: number) { l.power = v; },
+      get until() { return l.until; }, set until(v: number) { l.until = v; }, get mechanic() { return l.mechanic; }, end() { l.until = -1; },
+    };
+    facades.set(l, f);
+  }
+  return f;
+}
+
+/** A build is legal for a tower of `weapon` at `level` if the model can buy it from scratch in some order. */
+function replay(weapon: WeaponId, level: number, want: TowerBuild): { ok: true; build: TowerBuild } | { ok: false; reason: string } {
+  let b = newBuild(weapon, level);
+  if (want.secondary) {
+    const s = modelPick(b, want.secondary);
+    if (!s) return { ok: false, reason: `${WEAPONS[want.secondary].name} mastery cannot be chosen at level ${level}.` };
+    b = s;
+  }
+  const target = want.ranks;
+  for (let pass = 0; pass < 64; pass++) {
+    let progress = false, missing = false;
+    for (const [id, r] of Object.entries(target)) {
+      while ((b.ranks[id] ?? 0) < r) {
+        const n = modelBuy(b, id);
+        if (!n) { missing = true; break; }
+        b = n; progress = true;
+      }
+    }
+    if (!missing) break;
+    if (!progress) {
+      const id = Object.keys(target).find((k) => (b.ranks[k] ?? 0) < (target[k] ?? 0))!;
+      const o = modelOffer(b, id);
+      return { ok: false, reason: o.blockers[0] ?? `'${id}' cannot be owned by this tower now.` };
+    }
+  }
+  for (const id of new Set([...Object.keys(b.ranks), ...Object.keys(target)])) {
+    if (isRoot(id)) continue;
+    if ((b.ranks[id] ?? 0) !== (target[id] ?? 0)) return { ok: false, reason: `The build does not match this tower (${id}).` };
+  }
+  return { ok: true, build: b };
+}
+function isRoot(id: string): boolean { return /^p:[a-z]+\/root$/.test(id); }
+
+/* ====================================================================================================== */
+/* the hit object and the ctx                                                                               */
+/* ====================================================================================================== */
+
+class HitImpl implements Hit {
+  tower = -1; enemy!: Foe; cause: Cause = 'attack'; lineage = 0; depth = 0; proc = 1; shot: Shot | null = null; pierced = 0; name = '';
+  x = 0; y = 0; group = 0; groupSize = 1; amount = 0; critChance = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1; amp = 0; free = false;
+  crit = false; dealt = 0; killed = false; overkill = 0;
+  set(tower: number, e: En, cause: Cause, lineage: number, depth: number, shot: Shot | null, pierced: number, name: string,
+    amount: number, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number): void {
+    this.tower = tower; this.enemy = e; this.cause = cause; this.lineage = lineage; this.depth = depth; this.proc = PROC[cause];
+    this.shot = shot; this.pierced = pierced; this.name = name; this.x = e.x; this.y = e.y;
+    this.amount = amount; this.critChance = critChance; this.critMult = critMult; this.forceCrit = forceCrit;
+    this.armorIgnore = armorIgnore; this.shieldMult = shieldMult; this.amp = 0; this.free = false;
+    this.crit = false; this.dealt = 0; this.killed = false; this.overkill = 0;
+  }
+}
+
+class CtxImpl implements Ctx<any> {
+  private t!: Tw;
+  private i!: Inst;
+  private lin = 0;
+  private dep = 0;
+  private pr = 1;
+  constructor(private readonly f: Fight) {}
+  bind(t: Tw, i: Inst, lineage: number, depth: number, proc: number): void { this.t = t; this.i = i; this.lin = lineage; this.dep = depth; this.pr = proc; }
+
+  get time(): number { return this.f.time; }
+  get dt(): number { return TICK; }
+  get tower(): TowerView { return this.t; }
+  get s() { return this.t.sheet.stats; }
+  stat(id: string): number { return this.t.sheet.stats[id] ?? 0; }
+  has(m: string): boolean { return !!this.t.sheet.has[m]; }
+  get state(): any { return this.i.state; }
+  get target(): Foe | null { const g = this.t.tgt; return g && g.alive ? g : null; }
+
+  random(): number { return this.f.random(); }
+  chance(p: number, exact?: boolean): boolean { return this.f.random() < p * (exact ? 1 : this.pr); }
+
+  ready(seconds: number, slot = 0): boolean {
+    const cd = this.i.cd, k = slot & 3;
+    if (this.f.time < cd[k]) return false;
+    cd[k] = this.f.time + seconds;
+    return true;
+  }
+  readyOn(e: Foe, tag: Tag, seconds: number): boolean {
+    const en = e as En;
+    if (this.f.tagSlot(en, tag.key, this.t.id) >= 0) return false;
+    this.f.tagSet(en, tag.key, this.t.id, 1, seconds);
+    return true;
+  }
+
+  private cause(c: Cause | undefined): Cause { return c ?? (this.i.impl.makes ?? 'effect'); }
+  damage(e: Foe, amount: number, o?: DamageOpts): void {
+    const a = this.f.newAction(this.t, this.i, 'damage', this.cause(o?.cause), this.lin, this.dep + 1, o?.delay ?? 0);
+    if (!a) return;
+    a.e = e as En; a.eId = e.id; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
+    if (o?.name) a.name = o.name;
+  }
+  explode(x: number, y: number, radius: number, amount: number, o?: ExplodeOpts): void {
+    const a = this.f.newAction(this.t, this.i, 'explode', this.cause(o?.cause ?? 'explosion'), this.lin, this.dep + 1, o?.delay ?? 0);
+    if (!a) return;
+    a.x = x; a.y = y; a.r = radius; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
+    a.exclude = o?.exclude ? o.exclude.id : -1; a.stun = o?.stun ?? 0; a.push = o?.push ?? 0; a.slow = o?.slow ?? 0; a.slowTime = o?.slowTime ?? 0;
+    if (o?.name) a.name = o.name;
+  }
+  chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay = 0): void {
+    const a = this.f.newAction(this.t, this.i, 'chain', spec.cause ?? 'chain', this.lin, this.dep + 1, delay);
+    if (!a) return;
+    a.e = from as En; a.eId = from.id;
+    Object.assign(a.chain, blankChain(), { name: this.i.impl.id }, spec);
+  }
+  launch(spec: LaunchSpec): void {
+    if (this.t.launchesThisTick >= LIMITS.launchesPerTower) { this.f.stats.dropped++; return; }
+    const a = this.f.newAction(this.t, this.i, 'launch', spec.cause ?? 'projectile', this.lin, this.dep + 1, spec.delay ?? 0);
+    if (!a) return;
+    this.t.launchesThisTick++;
+    const L = a.launch as LaunchSpec & Record<string, unknown>;
+    for (const k of Object.keys(L)) if (k !== 'kind' && k !== 'damage') L[k] = undefined;
+    Object.assign(L, spec);
+  }
+  repeat(o?: RepeatOpts): void {
+    const a = this.f.newAction(this.t, this.i, 'repeat', 'repeat', this.lin, this.dep + 1, o?.delay ?? 0);
+    if (!a) return;
+    a.amount = o?.damage ?? 1;
+    if (o?.target) { a.e = o.target as En; a.eId = o.target.id; }
+    a.shot.reset();
+    for (const f of o?.flags ?? []) if (f.word === 0) a.shot.flags0 |= f.bit; else a.shot.flags1 |= f.bit;
+    a.shot.look = o?.look ?? '';
+  }
+  zap(x: number, y: number, e: Foe, amount: number, o?: DamageOpts): void {
+    const ev = this.f.emit('chain', x, y);
+    if (ev) { ev.x1 = e.x; ev.y1 = e.y; ev.enemy = e.id; ev.tower = this.t.id; ev.name = o?.name ?? this.i.impl.id; ev.amount = amount; ev.weapon = this.t.weapon; }
+    this.damage(e, amount, { ...o, cause: o?.cause ?? 'chain' });
+  }
+  stun(e: Foe, seconds: number): void { this.f.stunE(e as En, seconds, this.t); }
+  slow(e: Foe, share: number, seconds: number): void { this.f.slowE(e as En, share, seconds, this.t); }
+  push(e: Foe, tiles: number): void { this.f.pushE(e as En, tiles, this.t); }
+  burn(e: Foe, dps: number, seconds: number, name?: string): void { this.f.burnE(e as En, this.t, name ?? this.i.impl.id, dps, seconds); }
+  zone(spec: ZoneSpec): Zone { return this.f.newZone(this.t, this.i, spec); }
+  link(spec: LinkSpec): Link {
+    const l = this.f.newLink(this.t, this.i, spec.kind, spec.look ?? '', spec.a as En | null, spec.b as En, spec.seconds, spec.dps ?? 0, spec.width ?? 0.08);
+    l.toA = spec.toA ?? true;
+    return linkFacade(l);
+  }
+  projectiles(): readonly ProjectileView[] { return this.f.projectiles.filter((p) => p.alive && p.owner === this.t); }
+  tagged(tag: Tag): readonly Foe[] {
+    const src = this.src(tag);
+    return this.f.enemies.filter((e) => e.alive && this.f.tagSlot(e, tag.key, src) >= 0);
+  }
+  incoming(e: Foe): number { return this.f.incomingAt(this.t, e as En); }
+  zones(): readonly Zone[] { return this.f.fields.filter((z) => z.alive && z.owner === this.t && z.inst === this.i); }
+  links(): readonly Link[] { return this.f.links.filter((l) => l.alive && l.owner === this.t && l.inst === this.i).map(linkFacade); }
+
+  tag(e: Foe, tag: Tag): number {
+    const k = this.f.tagSlot(e as En, tag.key, this.src(tag));
+    return k < 0 ? 0 : (e as En).tVal[k];
+  }
+  private src(tag: Tag): number { return tagDefByKey(tag.key).perTower ? this.t.id : 0; }
+  addTag(e: Foe, tag: Tag, amount: number, seconds?: number): number {
+    const en = e as En;
+    if (!en.alive) return 0;
+    const v = this.tag(e, tag) + amount;
+    this.f.tagSet(en, tag.key, this.src(tag), v, seconds);
+    const def = tagDefByKey(tag.key);
+    if (def.max !== undefined) {
+      const max = typeof def.max === 'number' ? def.max : this.stat(def.max);
+      if (max > 0 && v >= max) {   // every add at or above max: a full hook that waits (a cooldown) gets its turn later
+        const a = this.f.newAction(this.t, null, 'full', 'effect', this.lin, this.dep, 0);
+        if (a) { a.lineage = this.lin; a.e = en; a.eId = en.id; a.tagKey = tag.key; }
+      }
+    }
+    return v;
+  }
+  setTag(e: Foe, tag: Tag, value: number, seconds?: number): void { if ((e as En).alive) this.f.tagSet(e as En, tag.key, this.src(tag), value, seconds); }
+  clearTag(e: Foe, tag: Tag): void {
+    const en = e as En;
+    const k = this.f.tagSlot(en, tag.key, this.src(tag));
+    if (k >= 0) en.tKey[k] = -1;
+  }
+
+  flag(shot: Shot, f: ShotFlag): void { if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit; }
+  flagged(shot: Shot | null, f: ShotFlag): boolean { return !!shot && ((f.word === 0 ? shot.flags0 : shot.flags1) & f.bit) !== 0; }
+
+  hold(on: boolean): void { this.t.hold = on; }
+  meter(m: Meter, value: number): void { const v = Math.max(0, Math.min(1, value)); if (m === 'spin') this.t.spin = v; else if (m === 'focus') this.t.focus = v; else if (m === 'lock') this.t.lock = v; else this.t.charge = v; }
+  pips(filled: number, max: number): void { this.t.pips = filled; this.t.pipsMax = max; }
+  show(x: number, y: number, r = 0, x1 = x, y1 = y, e: Foe | null = null): void {
+    const ev = this.f.emit('effect', x, y);
+    if (ev) { ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.tower = this.t.id; ev.enemy = e ? e.id : -1; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; }
+  }
+
+  near(x: number, y: number, r: number, exclude?: Foe | null): readonly Foe[] { return this.f.query(x, y, r, true, (exclude ?? null) as En | null); }
+  line(x0: number, y0: number, x1: number, y1: number, w: number): readonly Foe[] { return this.f.queryLine(x0, y0, x1, y1, w); }
+  nearest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.nearestEn(x, y, r, (exclude ?? null) as En | null); }
+  strongest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.strongestEn(x, y, r, (exclude ?? null) as En | null); }
+  inRange(): readonly Foe[] { return this.f.query(this.t.x, this.t.y, this.t.rangeTiles, true, null); }
+  densest(r: number): { x: number; y: number; n: number } {
+    const list = this.inRange();
+    let bx = this.t.x, by = this.t.y, bn = 0;
+    for (const e of list) {
+      let n = 0;
+      for (const o of list) if (Math.hypot(o.x - e.x, o.y - e.y) <= r) n++;
+      if (n > bn) { bn = n; bx = e.x; by = e.y; }
+    }
+    return { x: bx, y: by, n: bn };
+  }
+}

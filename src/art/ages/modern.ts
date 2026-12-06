@@ -10,7 +10,7 @@ export const modern: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 244028,
+    bytes: 244798,
     front: {
       image: "art/modern/board-front.webp",
       bytes: 26704,
@@ -661,7 +661,7 @@ export const modern: AgeArt | null = {
       muzzles: [[-13, -24.5], [20.8, -39.4]],
       grounds: [[-13, 12.6], [20.8, -2.3]],
       image: "art/modern/tower-storm.webp",
-      bytes: 7540,
+      bytes: 7554,
     },
   },
   units: {

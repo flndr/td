@@ -837,12 +837,3 @@ button:disabled { cursor: default; }
   .hud { gap: 8px; }
   .hud-stat.gold { flex: 1 1 auto; }
 }
-/* Very narrow phones (320 px): one control row, upgrade buttons without their tip line, tech chip as pips only. */
-@media (max-width: 359px) {
-  .ag-ctl-row { flex-wrap: nowrap; }
-  .ag-ctl-row > .ag-seg:not(.ag-seg-mul), .ag-ctl-row > .ag-mode-note { flex: 1 1 auto; }
-  .ag-ctl-row > .ag-seg-mul { flex: 0 0 116px; }
-  .ag-ctl-row .ag-seg-b { font-size: 12px; letter-spacing: 0; }
-  .ag-up-tip { display: none; }
-  .short-tech .ag-tech .ag-lbl { display: none; }
-}

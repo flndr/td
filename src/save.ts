@@ -125,9 +125,10 @@ export function loadRun(): RunRecord | null {
     const raw = storage()?.getItem(RUN_KEY);
     if (!raw) return null;
     const o = JSON.parse(raw) as Partial<RunRecord> | null;
-    if (!o || typeof o !== 'object' || !o.snap || typeof o.snap !== 'object') return null;
+    if (!o || typeof o !== 'object' || !o.snap || typeof o.snap !== 'object') { clearRun(); return null; }
     return { snap: o.snap, wave: num(o.wave, 0), playTime: num(o.playTime, 0), maxWorld: Math.min(5, num(o.maxWorld, 0)), savedAt: num(o.savedAt, 0) };
   } catch {
+    clearRun(); // unreadable: drop it, never trip over it again
     return null;
   }
 }

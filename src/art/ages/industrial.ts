@@ -493,8 +493,8 @@ export const industrial: AgeArt | null = {
       bytes: 21366,
     },
     storm: {
-      id: "tesla-coil",
-      name: "Tesla Coil",
+      id: "lightning-cage",
+      name: "Lightning Cage",
       family: "storm",
       age: "industrial",
       base: [1, 1, 68, 81, 34.2, 55.2],

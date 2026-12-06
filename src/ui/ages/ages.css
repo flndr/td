@@ -852,3 +852,16 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .shell .lbl, .shell .pv-lbl, .shell .sell-l, .shell .pc-rar, .shell .pc-own, .shell .sum-h, .shell .toast-plan, .shell .newbest.sm,
 .shell .ag-sell-l, .shell .ag-sock, .shell .ag-tag, .shell .ag-tab-sub, .shell .ag-tech .ag-lbl, .shell .dock .ag-tile-un,
 .shell .ag-tile-un, .shell .ag-tile-un-t, .shell .ag-tile-new { font-size: 11px; }
+/* Very narrow phones (320 px): one control row, upgrade buttons without their tip line, tech chip as pips only,
+   a narrower wave counter so the gold fits. */
+@media (max-width: 359px) {
+  .shell .ag-ctl-row { flex-wrap: nowrap; }
+  .shell .ag-ctl-row > .ag-seg:not(.ag-seg-mul), .shell .ag-ctl-row > .ag-mode-note { flex: 1 1 auto; }
+  .shell .ag-ctl-row > .ag-seg-mul { flex: 0 0 112px; }
+  .shell .ag-ctl-row .ag-seg-b { font-size: 12px; letter-spacing: 0; }
+  .shell .ag-up-tip { display: none; }
+  .shell .ag-up-name { font-size: 12px; letter-spacing: 0.02em; }
+  .shell .short-tech .ag-tech .ag-lbl { display: none; }
+  .shell .hud-wave { min-width: 44px; }
+  .shell .hud-stat.lives { min-width: 0; }
+}

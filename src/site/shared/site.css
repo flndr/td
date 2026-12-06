@@ -1,0 +1,117 @@
+/* Age of Defense website: variables and base styles shared by every site page (landing, towers,
+   leaderboard). The game's own look: daylight ground, dark slate plates, warm gold hairlines, no glow.
+   No web fonts are fetched: 'Chakra Petch' is used only if the device happens to have it.
+   The menu's own styles live in nav.css (imported by nav.tsx), so a page that only wants the menu
+   (the Tower Lab) does not take these base styles. */
+:root {
+  --s-font: 'Chakra Petch', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --s-ground: #3d5028;      /* the grass under the boards; page background behind art */
+  --s-ground2: #2f3f1f;
+  --s-bg: #0b1018;          /* page background between sections */
+  --s-bg2: #111823;
+  --s-plate: rgba(14, 20, 32, 0.92);  /* the title screen's slate plate */
+  --s-plate-solid: #0e1420;
+  --s-card: #161e2c;
+  --s-card2: #1b2436;
+  --s-hair: rgba(255, 255, 255, 0.1);
+  --s-hair2: rgba(255, 255, 255, 0.18);
+  --s-text: #eef1f6;
+  --s-muted: #a9b2c6;
+  --s-muted2: #8a94a6;
+  --s-brass: #d9c38a;       /* the title plate's border and small caps */
+  --s-cream: #f6f1e4;
+  --s-gold: #ffd23f;
+  --s-cyan: #29e0ff;        /* the game's action colour (PLAY) */
+  --s-cyan-ink: #04121a;
+  --s-shard: #b38cff;
+  --s-life: #ff5c7a;
+  --s-radius: 14px;
+  --s-max: 1120px;          /* content width on wide screens */
+  --s-nav-h: 52px;          /* height of the menu bar, without the top safe area */
+  --s-sat: env(safe-area-inset-top, 0px);
+  --s-sab: env(safe-area-inset-bottom, 0px);
+  --s-sal: env(safe-area-inset-left, 0px);
+  --s-sar: env(safe-area-inset-right, 0px);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--s-bg);
+  color: var(--s-text);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--s-nav-h) + var(--s-sat) + 8px);
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--s-font);
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+
+img { max-width: 100%; display: block; }
+a { color: var(--s-cyan); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--s-cyan); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+h1, h2, h3 { line-height: 1.15; margin: 0; }
+p { margin: 0; }
+
+/* Page body below the menu: centred column with safe-area side padding. */
+.s-main { display: block; }
+.s-wrap {
+  width: 100%;
+  max-width: var(--s-max);
+  margin: 0 auto;
+  padding-left: calc(var(--s-sal) + 16px);
+  padding-right: calc(var(--s-sar) + 16px);
+}
+@media (min-width: 720px) { .s-wrap { padding-left: calc(var(--s-sal) + 32px); padding-right: calc(var(--s-sar) + 32px); } }
+
+/* A section of a page: small brass kicker, big heading, short intro. */
+.s-sec { padding: 56px 0; }
+.s-kick { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--s-brass); margin-bottom: 8px; }
+.s-h2 { font-size: clamp(28px, 7vw, 40px); font-weight: 700; letter-spacing: 0.02em; color: var(--s-cream); }
+.s-lead { margin-top: 12px; max-width: 640px; color: var(--s-muted); font-size: 17px; line-height: 1.55; }
+
+/* The dark slate plate of the title screen. */
+.s-plate { background: var(--s-plate); border: 1px solid var(--s-hair); border-radius: var(--s-radius); }
+.s-plate.brass { border: 1.5px solid var(--s-brass); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+
+/* Buttons and button-like links (44 px or more). */
+.s-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 20px; border-radius: 12px;
+  border: 1.5px solid #2a3157; background: #0d1124; color: var(--s-text);
+  font-weight: 700; font-size: 15px; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none;
+  cursor: pointer; touch-action: manipulation;
+  transition: transform 70ms ease-out, background-color 120ms, border-color 120ms;
+}
+.s-btn:hover { border-color: #3a4373; }
+.s-btn:active { transform: scale(0.96); background-color: #151a30; }
+.s-btn.primary { background: var(--s-cyan); border-color: #9ff2ff; color: var(--s-cyan-ink); }
+.s-btn.primary:hover { background: #5be8ff; }
+.s-btn.primary:active { background: #7eecff; }
+.s-btn.lab { color: var(--s-shard); border-color: var(--s-shard); }
+.s-btn.big { min-height: 58px; font-size: 19px; letter-spacing: 0.16em; padding: 0 28px; }
+
+.s-lbl { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--s-muted2); }
+.s-num { font-variant-numeric: tabular-nums; }
+
+.s-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Footer shared by site pages (the landing page fills it with the build line). */
+.s-foot {
+  border-top: 1px solid var(--s-hair);
+  background: #080c13;
+  color: var(--s-muted2);
+  font-size: 13px;
+  padding: 28px 0 calc(28px + var(--s-sab));
+}
+.s-foot a { color: var(--s-muted); }

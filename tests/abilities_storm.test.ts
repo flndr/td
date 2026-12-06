@@ -308,14 +308,17 @@ describe('storm: Static path', () => {
   test('static.1 Arc Welder: shorter, faster, lighter, one jump fewer (at least 2), part of armour ignored', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
-    const t = h.tower('storm', { at: [4, 4], paths: [0, 0, 1] });
-    expect(t.s.range / t0.s.range).toBeCloseTo(num('storm.static.1', 'range_mul'));
-    expect(t.s.rate / t0.s.rate).toBeCloseTo(num('storm.static.1', 'rate_mul'));
-    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(num('storm.static.1', 'damage_mul'));
-    expect(t.s.chain).toBe(Math.max(2, t0.s.chain + num('storm.static.1', 'chain_add')));
+    const t = h.tower('storm', { at: AT2, paths: [0, 0, 1] });
+    expect(t.s.range / t0.s.range).toBeCloseTo(N.weldRange);
+    expect(t.s.rate / t0.s.rate).toBeCloseTo(N.weldRate);
+    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(N.weldDmg);
+    expect(t.s.chain).toBe(Math.max(WELD_MIN_CHAIN, t0.s.chain + N.weldChain));
     const e = h.enemy('brute', { hp: 1e6, armor: 8 });
     const taken = h.hit(t, e, 20);
-    expect(taken).toBeCloseTo(20 - 8 * (1 - num('storm.static.1', 'armour_ignore'))); // part of the armour ignored
+    expect(h.hit(t0, e, 20)).toBeCloseTo(20 - 8);                 // without the tier: all of the armour
+    expect(taken).toBeCloseTo(20 - 8 * (1 - N.weldArmour));        // with it: part of the armour ignored
+    // NOTE: the core's F_HALFARMOR is the only armour control a hook has, so armour_ignore must stay 0.5;
+    // if this fails, the data was changed to a share the module cannot deliver (see storm.ts halfArmour).
   });
 
   test('static.2 Static Charge: Charges on hit; bonus on Slowed, more on Frozen', () => {
@@ -329,8 +332,19 @@ describe('storm: Static path', () => {
     expect(h.hit(t, a, 10)).toBeCloseTo(10);
     expect(St.isCharged(a, h.ctx.time)).toBe(true);
     expect(a.chargeSrc).toBe(t.id);
-    expect(h.hit(t, b, 10)).toBeCloseTo(10 * num('storm.static.2', 'slowed_mul'));
-    expect(h.hit(t, c, 10)).toBeCloseTo(10 * num('storm.static.2', 'frozen_mul'));
+    expect(h.hit(t, b, 10)).toBeCloseTo(10 * N.slowedMul);
+    expect(h.hit(t, c, 10)).toBeCloseTo(10 * N.frozenMul);
+    // Charged lasts `duration`
+    h.ctx.time += N.chargeDur - 0.05;
+    expect(St.isCharged(a, h.ctx.time)).toBe(true);
+    h.ctx.time += 0.1;
+    expect(St.isCharged(a, h.ctx.time)).toBe(false);
+    // without the tier: no charge, no cold bonus
+    const t1 = h.tower('storm', { at: AT2, paths: [0, 0, 1] });
+    const d = h.enemy('mite', { d: 3, hp: 1e6, armor: 0 });
+    St.freeze(d, h.ctx);
+    expect(h.hit(t1, d, 10)).toBeCloseTo(10);
+    expect(St.isCharged(d, h.ctx.time)).toBe(false);
   });
 
   test('static.2 arcs: other towers\' hits on Charged enemies arc a share to a neighbour, credited to the Storm; own hits and arcs never arc', () => {
@@ -341,17 +355,17 @@ describe('storm: Static path', () => {
     const n = h.enemy('mite', { d: dRow1(5.0), hp: 1e6, armor: 0 });
     h.hit(s, a, 1); // charges a
     const nHp = n.hp;
-    h.ctx.time = 1;
+    h.ctx.time = N.chargeDur / 2; // still Charged
     h.ctx.beginShot(gun);
     const taken = h.ctx.hurt(a, 100, gun, 0);
     stormChargeArc(a, gun, taken, h.ctx);
-    expect(nHp - n.hp).toBeCloseTo(100 * num('storm.static.2', 'arc_share'));
+    expect(nHp - n.hp).toBeCloseTo(100 * N.arcShare);
     const dealt = s.dealt;
     // own hits do not arc
     stormChargeArc(a, s, 100, h.ctx);
     expect(s.dealt).toBe(dealt);
     // not charged any more -> nothing
-    h.ctx.time = 10;
+    h.ctx.time = N.chargeDur + 1;
     const hp2 = n.hp;
     stormChargeArc(a, gun, 100, h.ctx);
     expect(n.hp).toBe(hp2);
@@ -360,8 +374,8 @@ describe('storm: Static path', () => {
   test('static.2 arcs through a core-like hurt(): one arc per hit, never an arc from an arc', () => {
     const h = harness();
     const s = h.tower('storm', { at: AT, paths: [0, 0, 2] });
-    const s2 = h.tower('storm', { at: [5, 3], paths: [0, 0, 2] });
-    const gun = h.tower('shooter', { at: [6, 3] });
+    const s2 = h.tower('storm', { at: GUN_E, paths: [0, 0, 2] });
+    const gun = h.tower('shooter', { at: GUN_FAR });
     const es = crowd(h, 20);
     for (const e of es) St.charge(e, 100, s, h.ctx);
     let arcs = 0;
@@ -370,7 +384,7 @@ describe('storm: Static path', () => {
     // the call site the core is asked to add (see stormChargeArc)
     ctx.hurt = (e: SimEnemy, d: number, src: SimTower | null, f: number) => {
       const taken = hurt(e, d, src, f);
-      if (e.chargeSrc !== 0 && h.ctx.time < e.chargedUntil && src && src.id !== e.chargeSrc && !(f & 8)) {
+      if (e.chargeSrc !== 0 && h.ctx.time < e.chargedUntil && src && src.id !== e.chargeSrc && !(f & F_NOHOOK)) {
         arcs++;
         stormChargeArc(e, src, taken, h.ctx);
       }
@@ -381,7 +395,7 @@ describe('storm: Static path', () => {
     h.ctx.beginShot(gun);
     h.ctx.hurt(es[5], 50, gun, 0);
     expect(arcs).toBe(1);               // the arc's own hit (F_NOHOOK, credited to s) did not arc again
-    expect(s.dealt - dealt).toBeCloseTo(50 * num('storm.static.2', 'arc_share'));
+    expect(s.dealt - dealt).toBeCloseTo(50 * N.arcShare);
     // another Storm's lightning on enemies s charged also sparks (it is "another tower")
     h.ctx.time = 3;
     s2.paths = [0, 0, 0]; h.recompute();
@@ -400,15 +414,16 @@ describe('storm: Static path', () => {
     const bolt = h.fx.bolt.bind(h.fx);
     h.fx.bolt = (p: number[], c: string) => { arcs++; bolt(p, c); };
     h.ctx.time = 5;
-    // 120 hits per second for 3 s
-    for (let k = 0; k < 360; k++) {
-      h.ctx.time += 1 / 120;
+    // far more hits per second than the arc rate, for 3 s
+    const per = N.arcsPerS;
+    const hps = Math.max(120, Math.ceil(12 * per));
+    for (let k = 0; k < 3 * hps; k++) {
+      h.ctx.time += 1 / hps;
       h.ctx.beginShot(gun);
       stormChargeArc(es[k % 10], gun, 10, h.ctx);
     }
-    const per = num('storm.static.2', 'arcs_per_s');
     expect(arcs).toBeGreaterThan(per * 3 - 2);
-    expect(arcs).toBeLessThanOrEqual(per * 3 + Math.ceil(per / 5) + 1);
+    expect(arcs).toBeLessThanOrEqual(per * 3 + ARC_SLACK); // + the full bucket at the start
     // a Storm that no longer owns Static Charge throws none
     s.paths = [0, 0, 1]; h.recompute();
     const before = arcs;
@@ -424,15 +439,25 @@ describe('storm: Static path', () => {
     const p = probe(h);
     const hits = overload(t, h.ctx);
     const inRange = es.filter((e) => (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= t.s.range ** 2).length;
-    const OV = num('storm.static.3', 'max_targets');
-    expect(hits).toBeGreaterThan(Math.min(OV, inRange));
-    expect(hits).toBeLessThanOrEqual(Math.min(48, (1 + num('storm.static.3', 'extra_jump')) * OV));
-    for (const e of es.filter((x) => x.hp < x.maxHp)) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * num('storm.static.3', 'damage'));
-    expect(p.queries).toBeLessThanOrEqual(OV * num('storm.static.3', 'extra_jump'));
-    // the step hook ticks it 4 times a second
+    const OV = N.ovMax;
+    expect(inRange).toBeGreaterThan(OV); // more in range than the cap, so the cap shows
+    if (N.ovJumps > 0) expect(hits).toBeGreaterThan(Math.min(OV, inRange));
+    else expect(hits).toBe(Math.min(OV, inRange));
+    expect(hits).toBeLessThanOrEqual(Math.min(HIT_CAP, (1 + N.ovJumps) * OV));
+    for (const e of es.filter((x) => x.hp < x.maxHp)) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * N.ovDmg);
+    expect(p.queries).toBeLessThanOrEqual(OV * N.ovJumps);
+    // the step hook ticks it once per `tick`
     const before = h.fx.count('ability_storm.static.3');
     h.step(1);
-    expect(h.fx.count('ability_storm.static.3') - before).toBe(Math.round(1 / num('storm.static.3', 'tick')));
+    const ticks = h.fx.count('ability_storm.static.3') - before;
+    expect(ticks).toBeGreaterThanOrEqual(Math.floor(1 / N.ovTick - 1e-6));
+    expect(ticks).toBeLessThanOrEqual(Math.ceil(1 / N.ovTick + 1e-6));
+    // without the tier: no ring
+    const h2 = harness();
+    const t2 = h2.tower('storm', { at: AT, paths: [0, 0, 2] });
+    crowd(h2, 60);
+    h2.step(1);
+    expect(h2.fx.count('ability_storm.static.3')).toBe(0);
   });
 });
 

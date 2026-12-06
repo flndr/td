@@ -70,7 +70,7 @@ export default async function board(B) {
     const top = smoothstep(0.2, -0.15, y + (fbm2(x * 1.5, 3) - 0.5) * 0.3);
     const bot = smoothstep(13.85, 14.15, y - (fbm2(x * 1.5, 9) - 0.5) * 0.3);
     let yard = 0;
-    for (const [cx, cy, rx, ry] of YARDS) yard = Math.max(yard, smoothstep(1.0, 0.55, Math.hypot((x - cx) / rx, (y - cy) / ry) + (fbm2(x * 2.4 + cx, y * 2.4, 3) - 0.5) * 0.7));
+    for (const [cx, cy, rx, ry] of YARDS) { const dx = Math.abs(x - cx) / rx, dy = Math.abs(y - cy) / ry; yard = Math.max(yard, smoothstep(1.0, 0.6, Math.pow(dx ** 4 + dy ** 4, 0.25) + (fbm2(x * 2.4 + cx, y * 2.4, 3) - 0.5) * 0.55)); }
     return Math.max(top, bot, yard);
   });
   // coal dust and ash: dark, soft stains around the yards, the siding and the works (low contrast)
@@ -151,7 +151,7 @@ function brickPaving(T, weight) {
     const present = smoothstep(0.0, 0.25, w - (hash2(col + 31, row * 7) * 0.7 + 0.05));
     if (present <= 0) return;
     const soot = 0.12 + fbm2(x * 1.4 + 9, y * 1.4, 3) * 0.2;
-    let r = 106 + id * 16 + gr * 12, g = 82 + id * 11 + gr * 10, b = 68 + id * 9 + gr * 9;
+    let r = 98 + id * 16 + gr * 12, g = 80 + id * 11 + gr * 10, b = 68 + id * 9 + gr * 9;
     r = mix(r, 70, soot); g = mix(g, 66, soot); b = mix(b, 62, soot);
     const lit = smoothstep(0.35, 0.1, fv) * 6 - smoothstep(0.65, 0.9, fv) * 6; // worn tops catch the sun
     r += lit; g += lit; b += lit;
@@ -382,7 +382,7 @@ export function waterTower() {
   // ladder up the west side, and the water crane arm swung out to the south-west
   g.add(K.ladder([-R - 0.03, 0.06, 0.04], [-TR - 0.02, H + TH + 0.08, 0.04], 0.07, ir));
   const crane = K.group(); crane.position.set(0.1, H + 0.12, TR - 0.02); crane.rotation.y = -0.6; g.add(crane);
-  crane.add(K.rod([0, 0, 0], [0, -0.04, 0.26], 0.02, ir)); crane.add(K.rod([0, -0.04, 0.26], [0, -0.16, 0.3], 0.016, K.rubber ? K.rubber() : ir));
+  crane.add(K.rod([0, 0, 0], [0, -0.04, 0.26], 0.02, ir)); crane.add(K.rod([0, -0.04, 0.26], [0, -0.16, 0.3], 0.016, K.rubber()));
   return g;
 }
 /** A timber goods shed on a brick plinth with a corrugated iron roof and a big sliding door on its west end. */

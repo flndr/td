@@ -162,6 +162,11 @@ export class DayFx implements FxApi {
   sells: SellFx[] = [];
   private sCur = 0;
 
+  /** How busy the effects are, 0..1 (live particles over the pool); the renderer fades smoke and beams with it. */
+  load = 0;
+  /** Particle-count factor for new bursts: 1 when calm, down to 0.35 when the pool is crowded. */
+  thin = 1;
+
   shakeAmt = 0;
   leakFlash = 0;
   bossFlash = 0;
@@ -200,6 +205,7 @@ export class DayFx implements FxApi {
   burst(kind: number, col: number, x: number, y: number, z: number, n: number, speed: number, up: number,
     life: number, size: number, grow = 0, drag = 2): void {
     if (this.low) n = Math.ceil(n / 2);
+    n = Math.ceil(n * this.thin);
     for (let k = 0; k < n; k++) {
       const a = rnd() * 6.2832, s = speed * (0.35 + rnd() * 0.65);
       this.p(kind, col, x, y, z, Math.cos(a) * s, Math.sin(a) * s * 0.8, up * (0.5 + rnd() * 0.7),
@@ -209,6 +215,7 @@ export class DayFx implements FxApi {
 
   puffs(col: number, x: number, y: number, z: number, n: number, spread: number, life: number, size: number, rise = 0.25): void {
     if (this.low) n = Math.ceil(n / 2);
+    n = Math.ceil(n * this.thin);
     for (let k = 0; k < n; k++) {
       const a = rnd() * 6.2832, r = spread * Math.sqrt(rnd());
       this.p(K_PUFF, col, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, z, Math.cos(a) * spread * 0.8, Math.sin(a) * spread * 0.6,
@@ -314,7 +321,7 @@ export class DayFx implements FxApi {
       this.p(K_FLASH, FLASH_FIRE, sx, sy, sz, 0, 0, 0, 0.08, 0.36);
       this.puffs(PUFF_SMOKE, sx, sy, sz, 2, 0.08, 0.6, 0.1, 0.2);
     } else {
-      this.addBeam(BEAM_RAIL, sx, sy, sz, x1, y1, Math.max(0.12, width), 0.3);
+      this.addBeam(BEAM_RAIL, sx, sy, sz, x1, y1, Math.min(0.16, Math.max(0.08, width * 0.4)), 0.18);
       this.p(K_FLASH, FLASH_CYAN, sx, sy, sz, 0, 0, 0, 0.1, 0.4);
     }
     // sparks along the line where it crosses the lane
@@ -355,13 +362,14 @@ export class DayFx implements FxApi {
       // per form: tar ripple, net cast, caltrop scatter, wire whip, nitrogen mist, stasis bubble
       const col = this.ringColor(SNARE_RING[age]);
       this.addRing(RING_PULSE, col, x, y, r, 0.55);
-      const n = this.low ? 3 : 7;
+      // few small bits, scattered inside the field (a wide field must not fill half the board with bubbles)
+      const n = Math.ceil((this.low ? 2 : 4) * this.thin);
       for (let k = 0; k < n; k++) {
-        const a = rnd() * 6.2832, rr = r * (0.3 + rnd() * 0.7);
+        const a = rnd() * 6.2832, rr = Math.min(r, 1.5) * (0.3 + rnd() * 0.7);
         const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
         if (age === 0) this.p(K_PUFF, PUFF_TAR, px, py, 0, 0, 0, 0, 0.6, 0.1, 0.08, 2);
         else if (age <= 3) this.p(K_CHUNK, age === 1 ? CHUNK_WOOD : CHUNK_METAL, x, y, 0.3, Math.cos(a) * rr * 2.2, Math.sin(a) * rr * 2.2, 1.6, 0.5, 0.05, 0, 0.5);
-        else if (age === 4) this.p(K_PUFF, PUFF_FROST, px, py, 0.05, 0, 0, 0.1, 0.8, 0.14, 0.2, 2);
+        else if (age === 4) this.p(K_PUFF, PUFF_FROST, px, py, 0.05, 0, 0, 0.1, 0.5, 0.09, 0.08, 2);
         else this.p(K_GLINT, GLINT_CYAN, px, py, 0.1, 0, 0, 0.2, 0.5, 0.08, 0, 2);
       }
       return;
@@ -378,14 +386,17 @@ export class DayFx implements FxApi {
   }
 
   blast(x: number, y: number, r: number, _color: string): void {
+    // brief and mostly see-through after the first frames: a fireball that is gone in a quarter second, the
+    // flash and the shock ring, and thin smoke that does not grow into a wall over the lane (sizes capped)
     const big = r > 1.2;
-    this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, big ? 0.42 : 0.3, r * 0.55, r * 0.9, 0);
-    if (!this.low) this.p(K_FIRE, 0, x + (rnd() - 0.5) * r * 0.4, y + (rnd() - 0.5) * r * 0.3, 0.15, 0, 0, 0.3, 0.26, r * 0.35, r * 0.6, 0);
-    this.p(K_FLASH, FLASH_FIRE, x, y, 0.15, 0, 0, 0, 0.07, r * 0.9);
-    this.puffs(PUFF_DARK, x, y, 0.15, big ? 7 : 4, r * 0.45, big ? 1.4 : 1.0, r * 0.3, 0.35);
-    this.puffs(PUFF_DUST, x, y, 0, big ? 6 : 3, r * 0.6, 0.8, r * 0.25, 0.1);
-    this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, big ? 12 : 7, 2.2 * Math.max(0.6, r), 3.2, 0.9, 0.05, 0, 0.6);
-    this.burst(K_SPARK, SPARK_HOT, x, y, 0.15, big ? 10 : 5, 3 * Math.max(0.6, r), 1.2, 0.3, 0.07, 0, 3);
+    const v = Math.min(r, 1.3);
+    this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, big ? 0.28 : 0.22, v * 0.5, v * 0.6, 0);
+    if (!this.low && this.thin > 0.6) this.p(K_FIRE, 0, x + (rnd() - 0.5) * v * 0.4, y + (rnd() - 0.5) * v * 0.3, 0.15, 0, 0, 0.3, 0.18, v * 0.3, v * 0.4, 0);
+    this.p(K_FLASH, FLASH_FIRE, x, y, 0.15, 0, 0, 0, 0.07, v * 0.9);
+    this.puffs(PUFF_SMOKE, x, y, 0.15, big ? 3 : 2, v * 0.4, 0.7, v * 0.22, 0.35);
+    this.puffs(PUFF_DUST, x, y, 0, big ? 3 : 2, v * 0.5, 0.6, v * 0.2, 0.1);
+    this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, big ? 8 : 5, 2.2 * Math.max(0.6, v), 3.2, 0.9, 0.05, 0, 0.6);
+    this.burst(K_SPARK, SPARK_HOT, x, y, 0.15, big ? 7 : 4, 3 * Math.max(0.6, v), 1.2, 0.3, 0.07, 0, 3);
     this.addRing(RING_SHOCK, 0, x, y, r * 1.1, 0.35);
     this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, big ? 3 : 1.8, r * 0.55, 0, 0);
     this.shake(big ? 0.5 : 0.08);
@@ -564,13 +575,23 @@ export class DayFx implements FxApi {
       if (!this.xAlive[k] || this.xKind[k] !== 'gold') continue;
       live++;
       const age = this.xMax[k] - this.xLife[k];
-      if (age > 0.45 || Math.abs(this.xAx[k] - x) > 0.7 || Math.abs(this.xAy[k] - y) > 0.45 || this.xVal[k] !== this.xVal[k]) continue;
+      if (age > 0.6 || Math.abs(this.xAx[k] - x) > 1.1 || Math.abs(this.xAy[k] - y) > 0.7 || this.xVal[k] !== this.xVal[k]) continue;
       this.xVal[k] += v; this.xN[k]++;
       this.xStr[k] = '+' + fmt(this.xVal[k]);
       this.xScale[k] = Math.min(1.3, 1 + 0.08 * Math.log2(this.xN[k]));
       return true;
     }
-    if (live >= (this.low ? 5 : 10)) return true;
+    if (live >= (this.low ? 4 : 6)) {
+      // over the cap: add it to the nearest live pop-up instead of dropping the amount
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < MAX_TEXTS; k++) {
+        if (!this.xAlive[k] || this.xKind[k] !== 'gold' || this.xVal[k] !== this.xVal[k]) continue;
+        const d2 = (this.xAx[k] - x) ** 2 + (this.xAy[k] - y) ** 2;
+        if (d2 < bd) { bd = d2; best = k; }
+      }
+      if (best >= 0) { this.xVal[best] += v; this.xN[best]++; this.xStr[best] = '+' + fmt(this.xVal[best]); this.xScale[best] = Math.min(1.3, 1 + 0.08 * Math.log2(this.xN[best])); }
+      return true;
+    }
     // placed by text(); remember where it landed and its value for later merges
     this.goldNext = v; this.goldAx = x; this.goldAy = y;
     return false;
@@ -751,9 +772,9 @@ export class DayFx implements FxApi {
         break;
       case V_THICK:
         if (line) {
-          const w = Math.min(0.35, 0.08 + Math.max(0, r) * 0.08);
-          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w, 0.5, col);
-          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w * 0.35, 0.4, this.ringColor('#FFFFFF'));
+          const w = Math.min(0.14, 0.05 + Math.max(0, r) * 0.03);
+          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w, 0.3, col);
+          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w * 0.35, 0.25, this.ringColor('#FFFFFF'));
         }
         break;
       case V_SWEEP: {
@@ -788,8 +809,8 @@ export class DayFx implements FxApi {
         // from the tower through the target on to the edge of the board
         const dx = x1 - x, dy = y1 - y, l = Math.hypot(dx, dy) || 1;
         const ex = x + (dx / l) * 18, ey = y + (dy / l) * 18;
-        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.3, 0.7, this.ringColor('#3DFFC8'));
-        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.1, 0.55, this.ringColor('#FFFFFF'));
+        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.16, 0.5, this.ringColor('#3DFFC8'));
+        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.05, 0.4, this.ringColor('#FFFFFF'));
         this.p(K_FLASH, FLASH_WHITE, x1, y1, 0.3, 0, 0, 0, 0.18, 1.3);
         this.addRing(RING_SELECT, 0, x1, y1, Math.max(0.8, rr * 2.5), 0.5);
         this.burst(K_SPARK, SPARK_WHITE, x1, y1, 0.3, n * 2, 4, 2, 0.4, 0.08, 0, 2.5);
@@ -957,6 +978,8 @@ export class DayFx implements FxApi {
       n++;
     }
     this.pCount = n;
+    this.load = Math.min(1, n / (MAX_P * 0.6));
+    this.thin = 1 - 0.65 * this.load;
     for (let i = 0; i < MAX_PROJ; i++) {
       if (!this.jAlive[i]) continue;
       const t = (this.jT[i] += dt);
@@ -969,8 +992,8 @@ export class DayFx implements FxApi {
       if (this.dAlive[i] && (this.dT[i] -= dt) <= 0) {
         this.dAlive[i] = 0;
         const x = this.dx[i], y = this.dy[i], r = this.dR[i];
-        this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, 0.25, r * 0.5, r * 0.8, 0);
-        this.puffs(PUFF_DARK, x, y, 0.1, 2, r * 0.4, 0.8, r * 0.3, 0.3);
+        this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, 0.2, r * 0.45, r * 0.5, 0);
+        this.puffs(PUFF_SMOKE, x, y, 0.1, 1, r * 0.4, 0.6, r * 0.25, 0.3);
         this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, 4, 2 * r, 2.5, 0.7, 0.045, 0, 0.6);
         this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, 1.2, r * 0.5, 0, 0);
       }

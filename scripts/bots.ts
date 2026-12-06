@@ -183,6 +183,7 @@ function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boole
   return true;
 }
 
+const LATE: TowerId[] = ['marksman', 'rally', 'plague', 'storm'];
 const DAMAGE: Partial<Record<TowerId, boolean>> = { shooter: true, bombard: true, marksman: true, plague: true, storm: true };
 /** Families a player moves to the entrance with the Move action once built (fourth pass): pools and chains belong
  *  where every enemy is still fresh. */
@@ -340,6 +341,14 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
         let next = order[built % order.length];
         let skip = 0;
         while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
+        // a late family is tried as soon as it unlocks, as a player would (fourth pass: Storms unlocked so late in
+        // the order that the bot never built one before its run ended)
+        const fresh = LATE.find((f) => order.includes(f) && g.isUnlocked(f) && !g.towers.some((t) => t.type === f));
+        if (fresh && g.towers.length >= 4) {
+          if (g.gold < g.cost(fresh)) break;
+          buildBest(g, fresh); takePicks(g);
+          continue;
+        }
         // a Rally that would boost fewer than BOT_OPTS.rallyGain towers nothing else boosts is skipped (fourth pass)
         if (next === 'rally' && g.isUnlocked('rally') && rallyGain(g) < BOT_OPTS.rallyGain) { built++; continue; }
         const want = Math.min(4 + g.wave / 4, 40);

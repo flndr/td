@@ -34,3 +34,14 @@ Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass")
 - Thunder is now a loss against swarms: fire rate x0.33 with damage only x2 kills about half as many as a tier-less Storm at wave 40 and lets 177 leak where the tier-less one lets none. Thunderclap would need about x3 to break even on a single target. Static multiplies hits x6.5 but damage per hit is x0.3, mostly eaten by armour: Arc Welder's x0.3 loses too much on late enemies.
 - The measuring script: /tmp/claude-0/s/158573741181/scratchpad/storm_worth.ts (not in the repository).
 
+### Rally
+- The panel's live multiplier (`familyView(R).liveMul`) now reports what gets through the x10 cap (a Future Kingmaker with a boss near shows x1, not x2). New card variables from the family's card-variables hook: `champ_boost` (Champion boost after the cap, at most +900%), `crescendo_boost`, `ascend_mul` (the part of Ascend's x2 left under the cap), `boost_cap` (10).
+- True cards: Volley Call, Shock Ring, Rout, Grand Volley, Spotter, Broadcast, Lookout, Relay, Combined Arms, Call to Arms. Cards that can promise more than the cap delivers: Champion (with Power upgrades it passes +900%), Crescendo, and Mentor "x3.5", Ascend "x2", Hold the Line "x2" on a champion that is already capped.
+- Wording proposed for `abilities.json` (each fits 80 characters):
+  - `rally.banner.1`: `Champion: +{buffDmg%}% -> +{champ_boost%}%`
+  - `rally.drums.3`: `Boost +{buffDmg%}% -> up to +{crescendo_boost%}%`
+  - `rally.banner.2`: `Stone tower next to Future Rally: x{1+5*t_per_age_gap} (damage at most x{boost_cap})`
+  - `rally.banner.4`: `Boss near: boost x{t_boost_mul} (damage at most x{boost_cap})`
+  - `rally.banner.5`: `Champion damage x{t_power_mul} (all boosts at most x{boost_cap})` (or `Champion damage x{ascend_mul}`)
+- Lead's worry for the pass: with the cap, three Banner tiers (Mentor, Hold the Line, Ascend) can add little or nothing on a capped champion. A pick must never be worth nothing: either raise the cap for the champion only, or change what those tiers give once the cap is reached (for example fire rate, range or a second champion).
+

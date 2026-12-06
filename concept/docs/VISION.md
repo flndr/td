@@ -90,10 +90,20 @@ me. Wait for my go until you implement."
    - The tower look: one pilot tower, the Gunner, in the new art (plain, its three specializations, with Arc
      hardware), next to today's sprite, so the owner can judge quality and size.
    The rules calculator (`src/rpg/model.ts`) and the art kit exist only to produce these artifacts.
-2. **The lead shows the artifacts and waits.** No further work until the owner says go.
-3. After the go, and with the owner's changes: the fight (a combat core built from delivery, trigger, condition,
-   effect and propagation; the six weapons and the synergies on a board; towers earning experience), the art for
-   the whole roster, then the playable game replaces the old one, then the website.
+2. **The lead showed the artifacts and waited.** The owner looked at the redone Gunner art and the design book
+   and said (2026-12-06, late evening): "Gunner and design book looks good, continue". That is the go. The
+   lead's provisional rulings stand until the owner changes one.
+3. **Now: building the game.**
+   - The fight (`src/rpg/sim/`): a combat core built from delivery, trigger, condition, effect and propagation;
+     the six weapons' attacks; every mechanic of the trees and pairings; towers that earn experience by fighting
+     and can be trained with gold; waves, enemies and the gate on one science-fiction board.
+   - The art: heads for Cannon, Missile Launcher, Railgun, Arc and Beam (plain and three specializations each)
+     and the hardware of every secondary mastery, to the Gunner's standard; the board and the enemies remade
+     for device pixel ratio 3 (pillar 9: nothing pixelated).
+   - The game around it (`src/rpg/view/`, `src/rpg/ui/`): drawing at the device's real resolution, placing and
+     growing towers, the tower page and trees of the prototype inside the game.
+4. Then: balance with bots (specialists against hybrids, weapon against weapon), a playtest, the playable game
+   as an artifact for the owner, and only then the website and the removal of the old game.
 
 ## Documents
 

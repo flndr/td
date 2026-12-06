@@ -1,5 +1,7 @@
 # Tower defense game — shared brief for all build agents
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 Read this whole file, then `/home/user/td/src/types.ts` (the contract), before writing code.
 
 ## What the player asked for (their words, paraphrased closely)

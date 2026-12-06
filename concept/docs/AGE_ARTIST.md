@@ -1,5 +1,7 @@
 # Brief for an age artist
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 You produce the complete art of ONE technology age for the tower defense game "Age of Defense" in /home/user/td. Your age and its content are named in your instructions. Four other artists are doing four other ages at the same time, and the art lead is finishing the Modern Age and still improving the shared kit's insides.
 
 The look was chosen by the player from a test: small 3D models, pre-rendered to sprites, daylight, in the spirit of remastered 1990s strategy games, with every design our own. Your sprites are built as three.js models in code, baked to image atlases by the pipeline, and drawn by the game as plain images.

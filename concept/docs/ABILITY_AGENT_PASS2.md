@@ -1,5 +1,7 @@
 # Second pass for ability agents: your family in the real game
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 The simulation core now calls every hook: `src/game.ts` has all the call sites and the real context object, and the whole test suite is green with all eight family modules in place. Until now your family was tested only through the stand-in harness. This pass checks it where it will actually run.
 
 Read `concept/docs/ABILITY_NOTES.md` first: the lead collected every family's notes there, including what the core did about yours and facts about the other families that may touch you (for example how `dynRate` versus `dynRateIn` is split, that kill hooks always run, that non-pool zones are left alone by the core, `F_DOT`, the exported `MAX_MULTI` and `SHELL_FLIGHT`, `ctx.tracer`, `ctx.towerSound`, `ctx.toll`, `ctx.payout`). Then skim what changed in `src/abilities/api.ts` and `tests/harness.ts` since you finished.

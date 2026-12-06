@@ -1,5 +1,7 @@
 # Build plan: ages, per-tower advancement, abilities, new look
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 For every agent building BUILD.md. Read this first, then `src/types.ts` (the contract) and, if you touch
 abilities, `src/abilities/api.ts` (the framework). Where this plan and FINAL.md / BUILD.md disagree, this plan
 records the ruling (section 7).

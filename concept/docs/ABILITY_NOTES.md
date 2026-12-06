@@ -1,5 +1,7 @@
 # Notes from the ability agents
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 Collected by the lead from each family agent's final report. Three audiences: the simulation core (what each family module needs from `game.ts` and the framework), the renderer (which one-shot effects and persistent marks each family emits), and the balance pass (each author's worries). This file grows as families finish; the heading of each section says when it was added.
 
 ## For the simulation core

@@ -1,5 +1,7 @@
 # Build: ages, per-tower advancement, abilities and the new look
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 The player approved the concept and said "build it". This file is the lead's ruling on everything that was still open. Where it is silent, the concept documents decide:
 
 - `concept/docs/AGES.md` — ages, tower families and their forms, how ages advance.

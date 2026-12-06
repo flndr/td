@@ -25,6 +25,15 @@ change with it. The last wave of each age brings that age's boss.
   <img src="src/site/assets/shots/industrial-board.webp" width="260" alt="Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below.">
 </p>
 
+## Where this is going
+
+The live game is the version described on this page. The next version is being designed now and changes the
+towers completely: there will be one tower, an AI machine that you augment through a large mastery tree. Today's
+eight tower families become eight masteries inside that tree, neighbouring masteries unlock synergies, and a
+machine never has enough points for everything, so every machine is a choice. The game will start in the
+Industrial Age; the Stone, Bronze and Medieval ages go. The direction is written down in
+[`concept/docs/VISION.md`](concept/docs/VISION.md).
+
 ## Where to play
 
 The website is live on GitHub Pages:

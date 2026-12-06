@@ -1,5 +1,7 @@
 # Look test, round 2: towards the player's reference
 
+> **Note (2026-12-06).** The look described here stays. The theme changed: towers are AI machines that are augmented, and the game starts in the Industrial Age (Stone, Bronze and Medieval are dropped). See `concept/docs/VISION.md`.
+
 ## Where we are
 
 The game is a portrait-phone tower defense (see /tmp/claude-0/s/158573741181/scratchpad/BRIEF.md) that is getting technology ages (see /tmp/claude-0/s/158573741181/scratchpad/AGES.md). The player asked for the look of classic 1990s strategy games "remastered". A first style test was made for two ages:

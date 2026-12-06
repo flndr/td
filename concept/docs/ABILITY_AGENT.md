@@ -1,5 +1,7 @@
 # Brief for an ability agent (one tower family)
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 You implement the special abilities of ONE tower family for the tower defense game "Age of Defense" in /home/user/td (TypeScript strict, Bun). Your family is named in your instructions. Seven other agents are doing the other seven families at the same time, and a simulation-core agent is rewriting `src/game.ts` underneath all of you. The framework is designed so that none of you collide: you each fill in one family module and its test file, against hook signatures, using a test harness that does not need the finished game.
 
 ## Read first, in this order

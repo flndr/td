@@ -1,5 +1,7 @@
 # "Ages" concept — shared spec for the concept-art and concept-canvas agents
 
+> **Superseded in part (2026-12-06).** The tower system and the ages changed: one AI machine with a mastery tree, starting in the Industrial Age. Read `concept/docs/VISION.md` first; where this file says something else, VISION.md wins. This file is kept as history.
+
 This is a proposal for the player to look at. Nothing here is built into the game yet. The base game (dark neon tower defense, portrait iPhone, 10 x 14 tile board with a fixed snaking lane, eight towers, a glowing swarm of enemies) exists in /home/user/td; see /tmp/claude-0/s/158573741181/scratchpad/BRIEF.md for it.
 
 ## What the player asked for (close paraphrase)

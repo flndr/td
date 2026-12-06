@@ -1,0 +1,106 @@
+# Age of Defense: vision
+
+Written by the lead on 2026-12-06, after the player ordered the rework of the tower system and the new theme.
+This is the current direction. Where an older document in this folder says something else, this one wins
+(see "Which documents are current" at the end). Every agent reads this first.
+
+## The game in one sentence
+
+A tower defense for the phone in which you place AI machines and grow each one, augment by augment, through a
+huge mastery tree into something monstrous, from the Industrial Age into the future: a power fantasy, not a puzzle.
+
+## What the player said
+
+- At the start of the project: "What I don't want is like a puzzle game. I want to become super strong and kill
+  super many waves and yeah, have fun." Runs in the browser, optimized for iOS.
+- The rework: "Instead of having different towers, I want to have one tower which has a massive skill tree. Each
+  tower type we have now is a mastery inside the tree. When upgrading you can advance in the tree and advance
+  masteries." Lanes of masteries; "if you advance inside of these lanes, then you have synergies you can also
+  unlock"; "you can never unlock all ... you have to pick which lanes in the mastery tree you want to fill up with
+  points, and you don't have enough points to do it all, because then the tower would be way too strong." And: "We
+  also need a nice interface where you can see those skills and see this tree-like development of a tower."
+- The theme: "I want towers to be some kind of AI robot machines, which can be augmented and upgraded. We drop
+  all the stone age and medieval stuff. We start right in the industrial age."
+- Their inspiration for the tree was a perk screen with vertical lanes and links between neighbouring lanes. It is
+  an inspiration for the STRUCTURE only. Our look, names, icons and contents are our own.
+
+## Pillars
+
+1. **Power fantasy.** Gold always turns into power, and smoothly: there is never a stretch in which the player
+   has gold and nothing worth buying. (The old game failed here: power froze inside each age, which gave "everything
+   dies at the entrance" followed by a wall. See the fourth-pass handover in `SIM_REPORT.md`.)
+2. **One machine, many builds.** There is one tower: the machine. What a machine becomes is decided in its own
+   mastery tree. Two machines side by side can be completely different things.
+3. **You cannot have it all.** A machine's points are capped far below the cost of the tree. Choosing lanes is the
+   game's main decision, and it must be felt: a specialist, a deep pair and a broad hybrid are all good and all
+   give something up.
+4. **Lanes and couplings.** The eight masteries are the eight tower types of the old game, kept with all their
+   abilities. Neighbouring lanes couple: advancing both unlocks synergies that neither has alone. Lane order matters.
+5. **Watch it grow.** The tree is a screen the player enjoys looking at: lanes as conduits, nodes as sockets that
+   light up, a build with a shape of its own. On the board the machine visibly carries what it has: its frame of
+   the age and a module for each mastery it runs.
+6. **From the Industrial Age onward.** The world starts with steam and iron and moves forward through the ages.
+   The age sets the machine's frame, opens deeper columns of the tree and raises its level cap. Nothing from before
+   the Industrial Age remains.
+7. **Phone first, no chores.** Portrait iPhone, one thumb, 44 px targets. A big tree per machine must not turn into
+   tapping work: a build can be saved and followed, copied from another machine, and the next sensible node is
+   always one tap away.
+8. **Our own.** No design, name, icon or picture taken from an existing game or film. Standing ban from the player:
+   no lightning tower shown or named as a coil with a ball on top.
+
+## The system, version 0
+
+The contract is `src/mastery/contract.ts`; the design with its numbers is `MASTERY.md` (being written) and
+`src/mastery/data/`. In short:
+
+- Every machine has a level. A level is bought with gold, gives one mastery point and makes the machine a little
+  stronger by itself.
+- The tree has eight lanes. A lane has a spine of six core grades and three branches (the old family's three
+  ability paths; all 111 ability tiers are kept as nodes). Buying a lane's first core node installs that mastery's
+  weapon or system on the machine.
+- Between neighbouring lanes sit synergy nodes, three ranks per pair, 21 in all.
+- The world age gates the tree's columns and the level cap. The point cap is far below the tree's total cost.
+- A node can be refunded when nothing the machine owns depends on it.
+
+## Decisions that are the player's (asked on 2026-12-06; until answered, the assumption applies)
+
+| Question | Assumption we build the preview on |
+|---|---|
+| Does each lane a machine takes give it another weapon that fires on its own, or is there one weapon that other lanes modify? | Each installed mastery is its own weapon or system. It reuses every existing ability and is the simpler rule. |
+| Many machines on the board (dozens, as with the old towers) or a few big ones? | Fewer, bigger machines, with saved builds that new machines can follow. The number is open. |
+| Which ages follow the Industrial Age? | Industrial, Modern, Future (their art exists). New ages after the Future are possible. |
+| Do the enemies become machines too? | Open. The existing enemies of the three kept ages stay until decided. |
+
+## What stays from the game so far
+
+The board and its lane, the gate with its strength of 100, waves on a timer, the nine enemy kinds with champions
+and age bosses, the difficulty model (health bands, armour, elites, packs, caps), the nine statuses, all 111
+ability tiers (now tree nodes), the sound, the art pipeline and the look (small 3D models pre-rendered to sprites,
+daylight, in the spirit of remastered 1990s strategy games), the Industrial, Modern and Future boards and units,
+the website, the Tower Lab (it becomes the machine lab), the lane harness and the test suite.
+
+## What goes
+
+The Stone, Bronze and Medieval ages (boards, units, bosses, tower forms). Eight separate tower types in the build
+tray and their unlocking by tech level. Three upgrade tracks, "five upgrades then Advance", overtime upgrades and
+ability picks at age steps: the tree replaces all of them. What happens to perks and to permanent upgrades between
+runs is part of the design (`MASTERY.md`).
+
+## How we get there
+
+1. Now: the interactive preview of the tree with a first look of the machine, published for the player.
+2. The player's answers to the four questions; the design and the build plan are adjusted.
+3. The rebuild in stages that keep the tests green and the game playable (`MASTERY_BUILD_PLAN.md`).
+4. Balance with the lane harness, aimed at pillar 1 first: power per gold grows smoothly at every level.
+5. The website, the lab and the leaderboard follow. Until the new game is playable, the live site keeps the old
+   game (the state of commit 24eb180 is the last of the family-tower game).
+
+## Which documents are current
+
+- Current: this file, `MASTERY.md`, `MASTERY_BUILD_PLAN.md`, `src/mastery/contract.ts`, `LEAD_NOTES.md`,
+  `STYLE_RTS2.md` (the look; its age list is reduced to Industrial, Modern, Future), `abilities/FINAL.md` and
+  `abilities.json` (the tiers' rules; names are being changed to the machine theme through `rules.text`),
+  the handovers in `SIM_REPORT.md`, `art/README.md`.
+- History, kept for reference, no longer the plan: `BRIEF.md` (its hard constraints for iOS, performance and the
+  sandboxed viewer still hold), `AGES.md`, `BUILD.md`, `BUILD_PLAN.md`, `ABILITY_AGENT*.md`, `ABILITY_NOTES.md`,
+  `AGE_ARTIST.md`, `BALANCE_INPUT*.md`, `balance4/`, `PLAYTEST_*.md`.

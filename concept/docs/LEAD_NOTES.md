@@ -1,6 +1,6 @@
 # Lead's notes: state of the project
 
-Written by the lead (main session) on 2026-12-06 so the work can continue after its context is compacted. Read this first, then `BUILD.md`, `BUILD_PLAN.md` and `ABILITY_NOTES.md` in this folder. Internal agent ids are not here; they are in the session scratchpad at `/tmp/claude-0/s/158573741181/scratchpad/LEAD_STATE.md`.
+Written by the lead (main session) on 2026-12-06 so the work can continue after its context is compacted. Read `VISION.md` first (the current direction after the rework of 2026-12-06), then this file; `BUILD.md`, `BUILD_PLAN.md` and `ABILITY_NOTES.md` describe the family-tower game that the rework replaces. Internal agent ids are not here; they are in the session scratchpad at `/tmp/claude-0/s/158573741181/scratchpad/LEAD_STATE.md`.
 
 ## The player and how they want to work
 

@@ -2,6 +2,26 @@
 
 Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass"). First what the family agents report after making the module changes that pass asked for; the brief with targets is added at the top once all have reported.
 
+## The brief (lead's rulings and targets for the third pass)
+
+State: all seven family agents have made the module changes the second pass asked for; the full suite was 496 pass, 0 fail when the last of them finished. So the committed game is now what your second-pass tables assumed, plus what the family agents changed beyond that (read their notes below: several change measurements). This pass works on the committed game, not a scratch copy.
+
+Principles, in order:
+1. The measure that counts is marginal waves (and leaks and kills), not damage share. Damage that lands on enemies that leak anyway is worth nothing.
+2. Every family must be worth building: leaving a family out must cost a run at least about 3 waves, with no permanent upgrades and with all of them (Treasury at least about 2). Today: Marksman -4.7 / -11.6, Storm -0.6 / 0.5, Shooter -1.5 without upgrades, Treasury -3.4 with upgrades. These four are the work.
+3. A tower's hit must matter against enemies of the world age in which the tower is bought: a newly built tower of a late family, with five upgrades, must kill ordinary enemies of its unlock age in a few hits or visibly help others kill them. The Storm agent measured that from about wave 70 a tier-less Storm kills nothing at all. Fix Storm at its base (damage per hit against chain length, or what a chained hit leaves behind), not through permanent upgrades.
+4. A pick must never be worth nothing and must never make the tower worse in the situation its path is made for. Known offenders: Thunderclap (fire rate x0.33 for damage x2 kills half as many as a tier-less Storm at wave 40), Static (hits x6.5 at x0.3 damage, eaten by armour), three Rally Banner tiers on a champion that is already at the x10 cap (Mentor, Hold the Line, Ascend: raise the cap for the champion alone or change what they give at the cap), Acid Bath before its new effect, Shatter and Momentum (you measured "nothing measurable").
+5. A full path is worth about 5 to 8 times a tier-less tower in the situation it is made for and at least about 3 times in general play. Above: Hailstorm x9.2 (Shooter agent: Firestorm `windup_max` 1.6 to 1.2), Painter x8.9 to x11 (Afterglow `burn_share`). Below: Plague Carrier x2, Executioner x1.3 outside boss waves (x91 on bosses), Storm Thunder and Static.
+6. Pacing: each of the first twelve runs gets further than the one before in the median; today runs 4 to 9 sit on a Modern plateau (132, 132, 142, 132, 143, 141). Modern at about run 3 to 4 and Future at about run 8 to 10 stay.
+
+Data and card fixes collected below (all yours, in abilities.json, as template values): Firestorm's line ("triple speed" is now x2.6; when you fix it, change the Shooter test for it from `test.failing` back to a plain test: this one-word edit in tests/abilities_shooter.test.ts is allowed); Shatter's rule text (cap); Acid Bath's new number `plague.corrosion.1.numbers.exposed` = 0.15 with its card line and rule; Heartseeker, Kill Shot and Afterglow card text (caps); the Rally lines as proposed; Storm's typed "no falloff".
+
+The Marksman agent is changing Line Up to prefer lines through the leaders right now; I will tell you when that is in. Start with the other families and the data fixes, and measure the Marksman after that message.
+
+Boundaries as before: your files only (game, config, data, framework files, abilities.json and generator, scripts, non-family tests); behaviour changes inside a family module go into your report as exact requests; the UI agent is finishing a long round in src/ui (run save hookup included). The lead may build and publish a playable version while you work, so keep the tree green: do not leave `bun test`, typecheck or build broken between your steps for longer than a few minutes.
+
+Finish: `bun test` with 0 failures, typecheck, build; append "Third pass" to SIM_REPORT.md with the marginal-waves table before and after, the pacing table, the path table, every data change, and what is measured against what is reasoned; hand the same report back.
+
 ## From the family agents
 
 ### Snare
@@ -44,4 +64,12 @@ Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass")
   - `rally.banner.4`: `Boss near: boost x{t_boost_mul} (damage at most x{boost_cap})`
   - `rally.banner.5`: `Champion damage x{t_power_mul} (all boosts at most x{boost_cap})` (or `Champion damage x{ascend_mul}`)
 - Lead's worry for the pass: with the cap, three Banner tiers (Mentor, Hold the Line, Ascend) can add little or nothing on a capped champion. A pick must never be worth nothing: either raise the cap for the champion only, or change what those tiers give once the cap is reached (for example fire rate, range or a second champion).
+
+### Marksman
+- Both requested changes are in: Heartseeker and Kill Shot take `min(share x maxHp, PCT_HIT_MUL x ownHit(t))` (its own helper also divides out Exposed and received boosts); every beam hit carries `F_AREA` and the hit-cap break in the beam loop is gone (Catalyst bursts, percent hits and the Kill Shot hit still count toward the 48).
+- Three more fixes it found while measuring: Sweep counts crowd falloff over the whole fan (splitting the shot had dodged it); Afterglow scars get crowd falloff past 8 enemies; Sweep plus Afterglow lays one set of scars per shot.
+- Card text that no longer says everything (data): Heartseeker "+2% of target's max health" and Kill Shot "+ 6%" are limited to 3 times the tower's own hit; Afterglow "Scar burns X/s" holds for up to 8 enemies per scar.
+- What a full path is worth (Future Marksman on (4,4), 60 s of real waves, 3 seeds): Lance 5 in a swarm at wave 100: x5.9; Executioner 5 on age-boss waves: x1.3 of all damage but x91 of damage to bosses; in a swarm x1.6; Painter 5: x8.9 alone, x9.1 own damage and x11 board gain with four other towers. Tier by tier: Painter 1.03, 1.58, 3.73, 4.72, 8.86 (Afterglow is the big step); Executioner on bosses 1.16, 18.6, 18.8, 29, 91 (Kill Shot dominates).
+- Its suggestions: Kill Shot `damage_mul` around 2, or let normal shots continue while it charges (the Executioner is too strong on bosses and weak everywhere else); trim Afterglow's `burn_share` (0.3).
+- On the leaks: the core's tier-less beam and Lance builds spend most of their damage on the dense middle of a wave; "First" only picks which line, and the line passes through the pack. The family agent is now changing Line Up so that it weights enemies by how far along the lane they are (and by low health), preferring lines through the leaders (approved by the lead). A tier-less Marksman cannot reach the last third of the lane unless it stands there; Long Watch towers already aim at the furthest-along enemy on the whole map.
 

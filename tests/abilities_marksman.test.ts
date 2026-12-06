@@ -388,12 +388,31 @@ describe('C. Painter', () => {
   });
   test('Sweep: a crowd larger than the hit cap is swept whole, each enemy once', () => {
     const { h, t } = setup([0, 0, 5]);
-    const all = [...mites(h, SHOT_HITS, 4.5, 5.5), ...mites(h, SHOT_HITS, 5.5, 5.5)];
+    const first = mites(h, SHOT_HITS, 4.5, 5.5), later = mites(h, SHOT_HITS, 5.5, 5.5);
     h.fire(t);
     h.step(0.6);
-    expect(all.filter((e) => lost(e) > 0).length).toBe(all.length);
-    const f = Math.sqrt(SOFT / SHOT_HITS); // each group of SHOT_HITS at one point is one crossing
-    for (const e of all) expect(lost(e)).toBeCloseTo(t.s.dmg * f);
+    expect([...first, ...later].every((e) => lost(e) > 0)).toBe(true);
+    // one shot, one fan: the second pack is in the same lane crossing as the first, so its crowd counts both
+    for (const e of first) expect(lost(e)).toBeCloseTo(t.s.dmg * Math.sqrt(SOFT / SHOT_HITS));
+    for (const e of later) expect(lost(e)).toBeCloseTo(t.s.dmg * Math.sqrt(SOFT / (2 * SHOT_HITS)));
+  });
+  test('Sweep with Afterglow: one set of scars per shot, from the aimed sub-beam', () => {
+    const { h, t } = setup([0, 0, 5]);
+    h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
+    h.fire(t);
+    const after1 = scarCount(h.ctx, t);
+    h.step(0.6);
+    expect(after1).toBeGreaterThan(0);
+    expect(scarCount(h.ctx, t)).toBe(after1);
+  });
+  test('Afterglow scars burn with crowd falloff, like any area', () => {
+    const { h, t } = setup([0, 0, 3]);
+    h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
+    h.fire(t);
+    const crowd = mites(h, 4 * SOFT, 4.6, 5.5);
+    h.step(0.3);
+    const full = Math.min(N.agShare, St.BURN_CAP_PER_HIT) * t.s.dmg;
+    for (const e of crowd) expect(e.burn).toBeCloseTo(full * Math.sqrt(SOFT / (4 * SOFT + 1)));
   });
 });
 

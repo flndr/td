@@ -252,6 +252,21 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
     if (k > 0 && Math.abs(HB[k].d - HB[k - 1].d) > BEAM_CROSSING && g + 1 < GN.length) { g++; GN[g] = 0; }
     HG[k] = g; GN[g]++;
   }
+  // Sweep: one shot, one fan. A crossing's crowd counts the enemies earlier sub-beams of this shot already hit
+  // there, so splitting the shot into sub-beams does not dodge the falloff.
+  if (S.sweep && S.sweepN > 0 && m > 0) {
+    let k0 = 0;
+    for (let gi = 0; gi <= g; gi++) {
+      let lo = Infinity, hi = -Infinity, k = k0;
+      for (; k < m && HG[k] === gi; k++) { const d = HB[k].d; if (d < lo) lo = d; if (d > hi) hi = d; }
+      k0 = k;
+      lo -= BEAM_CROSSING; hi += BEAM_CROSSING;
+      const l = S.sweep;
+      let extra = 0;
+      for (let i = 0; i < S.sweepN; i++) { const d = l[i].d; if (d >= lo && d <= hi) extra++; }
+      GN[gi] += extra;
+    }
+  }
   const cap = t.s.falloff ?? SPLASH_SOFTCAP;
   const base = S.dmg * mul;
   for (let k = 0; k < m; k++) {
@@ -370,7 +385,10 @@ function tickScars(ctx: AbilityCtx): void {
     s.next += SCAR_TICK;
     if (s.next < now) s.next = now + SCAR_TICK;
     const n = ctx.line(s.x, s.y, s.x1, s.y1, s.w, LB);
-    for (let k = 0; k < n; k++) burn(LB[k], s.dps, s.perHit, s.src, ctx);
+    // a scar is an area: crowd falloff as for the beam and pools (full burn on up to SPLASH_SOFTCAP enemies)
+    const soft = s.src ? s.src.s.falloff ?? SPLASH_SOFTCAP : SPLASH_SOFTCAP;
+    const f = n <= soft ? 1 : Math.sqrt(soft / n);
+    for (let k = 0; k < n; k++) burn(LB[k], s.dps * f, s.perHit, s.src, ctx);
   }
 }
 
@@ -510,7 +528,7 @@ function sweepStep(t: SimTower, _dt: number, ctx: AbilityCtx): void {
   S.sweep = sweepList(t, ctx); S.sweepN = t.ab[AB_SW_N];
   const ux = Math.cos(a), uy = Math.sin(a);
   S.n = 4; // later sub-beams draw quietly
-  segmentOnly(t, ux, uy, L, hasTier(t, AFTERGLOW), ctx);
+  segmentOnly(t, ux, uy, L, false, ctx); // one scar set per shot: the aimed sub-beam's (Afterglow)
   t.ab[AB_SW_HITS] = S.hits;
   t.ab[AB_SW_N] = S.sweepN;
   t.ab[AB_SW_ANG] = a + t.ab[AB_SW_STEP];

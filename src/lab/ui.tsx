@@ -133,8 +133,8 @@ function LaneBox({ ix }: { ix: number }) {
         <span><i>DMG</i> {fmt(st.dealt)}</span>
         <span><i>DPS</i> {fmt(st.dps)}<em> now {fmt(st.recent)}</em></span>
         <span><i>Kills</i> {fmt(st.kills)}</span>
-        <span class={st.leaked ? 'bad' : ''}><i>Leaked</i> {fmt(st.leaked)}{st.leaked ? <em> {fmt(st.leakedHp)} hp</em> : null}</span>
         <span><i>Clear</i> {fmtS(st.clearAt)}</span>
+        <span class={st.leaked ? 'bad' : ''}><i>Leaked</i> {fmt(st.leaked)}{st.leaked ? <em> {fmt(st.leakedHp)} hp</em> : null}</span>
         <span><i>/gold</i> {st.perGold >= 100 ? fmt(st.perGold) : st.perGold.toFixed(2)}</span>
       </div>
     </section>
@@ -163,6 +163,13 @@ const METRICS: { id: typeof metric.value; name: string; val: (s: LaneStats) => n
   { id: 'clear', name: 'Clear time', val: (s) => (s.clearAt < 0 ? Infinity : s.clearAt), show: (s) => fmtS(s.clearAt), low: true },
 ];
 
+/** How a lane compares with the best one: "-23%" down to a tenth, then "÷38" (best is 38 times as good). */
+function relText(r: number): string {
+  if (!(r > 0)) return '0';
+  if (r >= 0.1) return `${((r - 1) * 100).toFixed(0)}%`;
+  return '÷' + (1 / r >= 1000 ? fmt(1 / r) : (1 / r).toFixed(1 / r >= 100 ? 0 : 1));
+}
+
 function Compare() {
   void E.tick.value;
   const st = E.laneStats();
@@ -185,7 +192,7 @@ function Compare() {
         const v = vals[i];
         const w = isFinite(v) && top > 0 ? Math.max(1, (v / top) * 100) : 0;
         const isBest = isFinite(v) && v === best && finite.length > 0;
-        const rel = isFinite(v) && best > 0 && !isBest ? (m.low ? `+${(((v - best) / best) * 100).toFixed(0)}%` : `${(((v - best) / best) * 100).toFixed(0)}%`) : isBest ? 'best' : '';
+        const rel = isBest ? 'best' : isFinite(v) && best > 0 ? (m.low ? `+${((v / best - 1) * 100).toFixed(0)}%` : relText(v / best)) : '';
         return (
           <div class="lab-bar-row" key={i} style={{ '--lc': LANE_COL[i] }}>
             <span class="lab-lane-n">{i + 1}</span>

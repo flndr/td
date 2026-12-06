@@ -1,0 +1,101 @@
+# Builds the game and the Tower Lab and publishes them to GitHub Pages.
+#   game:      https://<owner>.github.io/<repo>/
+#   tower lab: https://<owner>.github.io/<repo>/lab/
+#
+# It does NOT run on every push (this branch receives many work-in-progress commits).
+# It runs when deploy/LIVE changes, or when started by hand (Actions tab, "Run workflow").
+# deploy/LIVE names the commit to publish on its first line; that exact commit is built,
+# so what goes live is a state that was checked, not whatever the branch head is.
+#
+# One-time setup in the repository: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [claude/tower-defense-game]
+    paths: [deploy/LIVE]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, branch or tag to publish (empty = the commit named in deploy/LIVE)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the workflow's commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Choose the commit to publish
+        id: pick
+        run: |
+          ref="${{ github.event.inputs.ref }}"
+          if [ -z "$ref" ]; then ref="$(head -n 1 deploy/LIVE | tr -d '[:space:]')"; fi
+          sha="$(git rev-parse --verify "${ref}^{commit}")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Publishing $sha"
+          git checkout --detach "$sha"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun test
+
+      - name: Build the game
+        run: bun run build
+
+      - name: Build the Tower Lab (if this commit has it)
+        env:
+          LAB_COMMIT: ${{ steps.pick.outputs.sha }}
+        run: |
+          if grep -q '"build:lab"' package.json; then bun run build:lab; else echo "no Tower Lab in this commit"; fi
+
+      - name: Assemble the site
+        run: |
+          mkdir -p site
+          cp -r dist/. site/
+          if [ -f dist-lab/lab.html ]; then
+            mkdir -p site/lab
+            cp -r dist-lab/. site/lab/
+            cp dist-lab/lab.html site/lab/index.html
+          fi
+          touch site/.nojekyll
+          echo "${{ steps.pick.outputs.sha }}" > site/version.txt
+          du -sh site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

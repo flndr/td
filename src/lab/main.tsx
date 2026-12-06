@@ -12,14 +12,9 @@ try {
   document.head.appendChild(link);
 } catch { /* system font */ }
 
-// no double-tap zoom and no pinch zoom on iOS (the viewport tag alone is ignored by Safari)
+// no pinch zoom on iOS (the viewport tag alone is ignored by Safari); double-tap zoom is off through
+// `touch-action: manipulation` in lab.css, so fast taps still click
 document.addEventListener('gesturestart', (e) => e.preventDefault());
-let lastTouch = 0;
-document.addEventListener('touchend', (e) => {
-  const now = Date.now();
-  if (now - lastTouch < 350) e.preventDefault();
-  lastTouch = now;
-}, { passive: false });
 
 // read-only hook for automated checks (numbers exactly as the readouts get them)
 (window as unknown as { __lab: unknown }).__lab = { stats: laneStats, towers: () => lanes.map((l) => l.towers.map((t) => ({ form: t.t?.form, age: t.t?.age, paths: t.t?.paths, lv: t.t?.lv, spent: t.t?.spent, err: t.err }))) };

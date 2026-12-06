@@ -11,3 +11,6 @@ dist-play/
 dist-rpg/
 dist-rpgbook/
 dist-rpggame/
+
+# temporary files of a running art bake
+*.tmp.png

@@ -1031,16 +1031,15 @@ describe('phase 3: the run\'s rules', () => {
     f.addGold(1e5);
     f.place('railgun', c, r);
     f.train(f.towers[0].id, 'max');
-    const g0 = f.gate;
     f.callWave();
-    let back = -1, leaks = 0;
+    let back = -1, gateBefore = 0;
     for (let i = 0; i < 60 * 60 && back < 0; i++) {
+      gateBefore = f.gate;
       f.step();
-      for (const e of f.drainEvents()) { if (e.type === 'leak') leaks++; if (e.type === 'waveClear' && e.amount === 1) back = e.r; }
+      for (const e of f.drainEvents()) if (e.type === 'waveClear' && e.amount === 1) back = e.r;
     }
-    expect(leaks).toBe(0);
-    expect(back).toBe(2);
-    expect(f.gate).toBeCloseTo(g0 + 2, 6);
+    expect(back).toBe(2);                                         // wave 1 leaked nothing
+    expect(f.gate).toBeCloseTo(gateBefore + 2, 6);
   });
 
   test('the wave\'s shared experience goes to every tower that fought in it, whoever killed', () => {

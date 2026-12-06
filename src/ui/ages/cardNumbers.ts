@@ -8,6 +8,7 @@
 // `{crit%}` reads `crit` (a percentage number, 12 for 12%) and prints a % sign.
 // Pure: no game imports, so the game can call it with its own values.
 import type { CardNumberSeg } from './types';
+import { fmt } from '../num';
 
 export type CardVars = Record<string, number>;
 
@@ -49,6 +50,7 @@ function evalExpr(src: string, vars: CardVars): number | null {
 /** 126 -> "126", 1.44 -> "1.4", 0.25 -> "0.25", 12400 -> "12,400". */
 export function num(v: number): string {
   const a = Math.abs(v);
+  if (a >= 10000) return fmt(v);
   if (a >= 1000) return Math.round(v).toLocaleString('en-US');
   if (a >= 100 || Number.isInteger(v)) return String(Math.round(v));
   if (a >= 1) return String(Math.round(v * 10) / 10);

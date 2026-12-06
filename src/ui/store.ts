@@ -10,8 +10,18 @@ export const GAME_NAME = 'AGE OF DEFENSE';
 export type Screen = 'title' | 'run' | 'lab';
 export type BuyMul = 1 | 10 | 0; // 0 = Max
 
+/** Family-specific panel lines (FamilyView of the simulation, as text). */
+export interface FamilyLine { text: string; tone?: 'gold' | 'champ' | 'muted' | 'warn' }
+export interface FamilyDetails {
+  lines: FamilyLine[];
+  /** Rally with Champion: the current champion's name (null = none) and whether "Make champion" is offered. */
+  champion: { current: string | null } | null;
+}
 /** The selected tower as the panel shows it (TowerView of the ages components plus its id). */
-export interface SelView { id: number; type: TowerId; view: TowerView }
+export interface SelView { id: number; type: TowerId; view: TowerView; family: FamilyDetails | null }
+
+/** "Make champion" in progress: the Rally, the tower tapped (if any), and a hint when a tap was refused. */
+export interface ChampView { rallyId: number; rallyName: string; targetId: number; targetName: string; refused: string }
 
 export interface PerkCard { def: PerkDef; owned: number }
 
@@ -108,6 +118,7 @@ export const toast = signal<ToastView | null>(null);
 export const banner = signal<BannerView | null>(null);
 export const ref = signal<RefView | null>(null);
 /** Board shift (px) and spotlight while a pick sheet is open, so the tower stays visible above it. */
+export const champ = signal<ChampView | null>(null);
 export const spot = signal<{ shift: number; x: number; y: number; r: number; dim: boolean } | null>(null);
 
 export const saveData = signal<SaveData>(defaults());
@@ -167,6 +178,10 @@ export interface Controller {
   openRef(o?: { family?: TowerId; tierId?: string | null; statuses?: boolean; fromTower?: boolean }): void;
   closeRef(): void;
   setPlan(family: TowerId, plan: PlanSlot[]): void;
+  /** Rally panel: start choosing a champion on the board; confirm / cancel the choice. */
+  championStart(): void;
+  championConfirm(): void;
+  championCancel(): void;
   buyMeta(id: MetaId): void;
   towerIcon(type: TowerId, size: number, tier?: number): HTMLCanvasElement | null;
   enemyIcon(type: EnemyId, size: number): HTMLCanvasElement | null;

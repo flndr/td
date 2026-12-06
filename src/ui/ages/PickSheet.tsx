@@ -110,6 +110,7 @@ export function PickSheet(p: PickSheetProps) {
   if (o.reason === 'build' && picksAtBuild(f)) notes.push(`${plural(f)} start in the ${f.starts} Age, so they pick when built.`);
   if (o.reason === 'banked') notes.push('A waiting pick: free, take it now or later.');
   if (o.reason === 'change') notes.push('Change your last pick for free until the next wave starts.');
+  if (o.numbersNote) notes.push(o.numbersNote);
 
   let primary: string;
   let primaryOk = !!sel;

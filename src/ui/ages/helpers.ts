@@ -146,13 +146,5 @@ export const onColour = (hex: string): string => (contrast(hex, '#061018') >= co
 
 /* ---------- numbers ---------- */
 
-/** 1240 -> "1,240"; 1.24e6 -> "1.24M". */
-export function fmt(n: number): string {
-  if (!isFinite(n)) return '∞';
-  const a = Math.abs(n);
-  if (a < 1e6) return Math.round(n).toLocaleString('en-US');
-  const units = ['M', 'B', 'T', 'Qa', 'Qi'];
-  let v = n / 1e6; let i = 0;
-  while (Math.abs(v) >= 1000 && i < units.length - 1) { v /= 1000; i++; }
-  return (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2)) + units[i];
-}
+/** Every number in the interface: the game's formatter ("1,240", "12.4K", "1.24M" ... "999Qi", "5.77e29"). */
+export { fmt } from '../num';

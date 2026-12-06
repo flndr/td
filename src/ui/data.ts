@@ -1,6 +1,6 @@
 // Typed views of the static config for the UI.
-import { ENEMIES, META, RARITY, TIER_NAMES, TOWERS, TOWER_ORDER, fmt as cfgFmt, metaCost as cfgMetaCost, shardsFor as cfgShardsFor } from '../config';
-import type { EnemyId, MetaDef, TowerDef, TowerId } from '../types';
+import { ENEMIES, META, applyMeta, baseMods, heirloomMul, RARITY, TIER_NAMES, TOWERS, TOWER_ORDER, metaCost as cfgMetaCost, shardsFor as cfgShardsFor } from '../config';
+import type { EnemyId, MetaDef, MetaId, MetaLevels, TowerDef, TowerId } from '../types';
 
 type TowerInfo = Pick<TowerDef, 'name' | 'role' | 'color' | 'cost' | 'blurb' | 'tracks'>;
 
@@ -17,22 +17,26 @@ export function enemyName(id: EnemyId): string {
 export const metaDefs = META as readonly MetaDef[];
 export const rarity = RARITY as readonly { name: string; color: string }[];
 export const tierName = (t: number): string => (TIER_NAMES as readonly string[])[t] ?? String(t + 1);
-// config.fmt stops at Qi and then grows without bound ("577057852480Qi"); past that the UI switches
-// to a short exponent form ("5.77e26") so prices and gold still fit their boxes.
-export const fmt = (n: number): string => {
-  if (n !== n) return '0'; // NaN never reaches the screen
-  if (isFinite(n) && Math.abs(n) >= 1e21) return n.toExponential(2).replace('e+', 'e');
-  return (cfgFmt as (n: number) => string)(n);
-};
+export { fmt } from './num';
 export const metaCost = (lv: number): number => (cfgMetaCost as (n: number) => number)(lv);
 export const shardsFor = (w: number): number => (cfgShardsFor as (n: number) => number)(w);
 
-// "+8% tower damage" at level 3 -> "+24% tower damage"
-export function metaEffect(desc: string, lv: number): string {
-  return desc.replace(/([+-]?)(\d+(?:\.\d+)?)/, (_m, s: string, v: string) => {
-    const total = Math.round(parseFloat(v) * lv * 10) / 10;
-    return `${s}${total}`;
-  });
+// What a permanent upgrade does at a level, computed with the game's own functions (levels compound).
+// Head Start and Hull Plating have no exported function in config.ts: they add START_GOLD-side +60 gold and
+// +2 lives per level (game.ts constructor), mirrored here.
+export function metaEffect(id: MetaId, lv: number): string {
+  const base = baseMods();
+  const m = applyMeta(baseMods(), { [id]: lv } as MetaLevels);
+  const x = (v: number) => `x${(Math.round(v * 100) / 100).toFixed(2)}`;
+  switch (id) {
+    case 'dmg': return `${x(m.dmg / base.dmg)} tower damage`;
+    case 'gold': return `${x(m.gold / base.gold)} gold from kills`;
+    case 'xp': return `${x(m.xp / base.xp)} XP`;
+    case 'crit': return `+${Math.round((m.crit - base.crit) * 100)}% crit chance`;
+    case 'heirloom': return `age steps ${Math.round((1 - heirloomMul({ heirloom: lv })) * 100)}% cheaper`;
+    case 'start': return `+${60 * lv} starting gold`;
+    case 'lives': return `+${2 * lv} lives`;
+  }
 }
 
 // Targeting is meaningless for area / support towers.

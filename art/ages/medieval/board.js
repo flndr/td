@@ -187,7 +187,7 @@ export function townGate() {
 export function cottage(s = 1) {
   const r = K.rng(s * 31), p = K.group();
   const W = 0.44 + r() * 0.14, D = 0.26, H = 0.17;
-  const daub = K.plaster([0xc8bca2, 0xbfb196, 0xcfc4ac][s % 3], { c2: 0x8a7458 }), oakD = L.oak(L.OAK_D), th = K.thatch(0x9a8250, { c2: 0x6a5632 });
+  const daub = K.plaster([0xc8bca2, 0xbfb196, 0xcfc4ac][s % 3], { c2: 0x8a7458 }), oakD = L.oak(L.OAK_D), th = K.thatch(0x7a6740, { c2: 0x54462a });
   p.add(K.box(W, H, D, daub, 0.008, 0, 0, 0));
   for (const x of [-W / 2, -W / 6, W / 6, W / 2]) p.add(K.box(0.022, H, D + 0.008, oakD, 0.004, x, 0, 0));
   p.add(K.box(W + 0.01, 0.02, D + 0.01, oakD, 0.004, 0, H - 0.02, 0));
@@ -209,7 +209,7 @@ export function well() {
 }
 /** Two-wheeled hay cart heaped with hay; variant s. */
 export function hayCart(s = 1) {
-  const g = K.group(), bed = L.plank(0x6a4c30, 'z'), hay = K.thatch(0xb29a5a, { c2: 0x7e6a3a }), oakD = L.oak(L.OAK_D, 'z');
+  const g = K.group(), bed = L.plank(0x6a4c30, 'z'), hay = K.thatch(0x8c7748, { c2: 0x5e4e30 }), oakD = L.oak(L.OAK_D, 'z');
   for (const sx of [-1, 1]) { const w = K.spokedWheel(0.075, 0.022, L.oak(0x4a3420), L.oak(0x5a4028), 8); w.position.set(sx * 0.1, 0.075, -0.02); g.add(w); }
   g.add(K.box(0.17, 0.025, 0.26, bed, 0.006, 0, 0.08, -0.02));
   const h = K.lumpy(new THREE.SphereGeometry(1, 14, 10), 0.12, 2.2, s * 3);
@@ -276,7 +276,7 @@ export function castleGate() {
 /** Timber-framed house: daub panels in an oak frame, a thick thatch roof, a chimney. */
 export function house({ W = 0.8, D = 0.36, H = 0.22, roofH = 0.26, seed = 1 } = {}) {
   const r = K.rng(seed * 17), p = K.group();
-  const daub = K.plaster(0xc6b99e, { c2: 0x8a7458 }), oakD = L.oak(0x3e2a1a), th = K.thatch(0x9a8250, { c2: 0x6a5632 });
+  const daub = K.plaster(0xc6b99e, { c2: 0x8a7458 }), oakD = L.oak(0x3e2a1a), th = K.thatch(0x7a6740, { c2: 0x54462a });
   p.add(K.box(W, 0.04, D + 0.02, L.stoneMat(0x6c665b), 0.006, 0, 0, 0));
   p.add(K.box(W, H, D, daub, 0.008, 0, 0.04, 0));
   const n = Math.round(W / 0.14);
@@ -304,7 +304,7 @@ export function barn() {
 }
 /** Haystack: a lumpy dome of hay with a pole. */
 export function haystack(s = 1) {
-  const g = K.group(), hay = K.thatch(0xae9656, { c2: 0x7a663a });
+  const g = K.group(), hay = K.thatch(0x8c7748, { c2: 0x5e4e30 });
   const m = new THREE.Mesh(K.lumpy(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.08, 2.5, s * 5), hay);
   m.scale.set(0.2, 0.3, 0.2); g.add(m);
   g.add(K.cyl(0.008, 0.008, 0.1, L.oak(0x4e3520), 5, 0, 0.27, 0));
@@ -331,7 +331,7 @@ export function windmill() {
   const p = K.group(), wd = L.plank(0x6a4e34, 'y'), oakM = L.oak(), oakD = L.oak(0x3e2a1a), sl = L.slate(0x504a44), sail = K.cloth(0xd6ccb4, { grime: 0.3 });
   // trestle and roundhouse base
   p.add(K.at(K.lathe([[0, 0], [0.3, 0], [0.29, 0.16], [0, 0.16]], L.stoneMat(0x7a7366), 16), 0, 0, 0));
-  p.add(K.at(cone_(0.33, 0.12, K.thatch(0x8a7448, { c2: 0x5e4e30 })), 0, 0.16, 0));
+  p.add(K.at(cone_(0.33, 0.12, K.thatch(0x6e5c3a, { c2: 0x4a3e26 })), 0, 0.16, 0));
   p.add(K.cyl(0.05, 0.06, 0.2, oakD, 8, 0, 0.22, 0));
   // body
   const B0 = 0.4, W = 0.36, D = 0.42, H = 0.4;

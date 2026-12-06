@@ -189,6 +189,8 @@ export interface PickOffer {
   gold: number;
   /** Sheets queued behind this one ("1 more pick after this"). */
   moreAfter?: number;
+  /** What the card numbers are based on, when that is not obvious (shown under the header). */
+  numbersNote?: string;
 }
 
 export interface UnlockInfo {

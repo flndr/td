@@ -5,7 +5,7 @@ import { towerOrder } from './data';
 import { familyOf } from './abilityData';
 import { BuildTray, ResultToast, TowerPanel, type TileState, type TrayTileProps } from './ages';
 import {
-  act, afford, armed, buyMul, costs, fresh, lockedFocus, selected, sheet, toast, unlocked,
+  act, afford, armed, buyMul, champ, costs, fresh, lockedFocus, selected, sheet, toast, unlocked, type FamilyDetails,
 } from './store';
 import type { TowerId } from '../types';
 
@@ -34,9 +34,48 @@ function Tray() {
   );
 }
 
+function Details({ d }: { d: FamilyDetails }) {
+  return (
+    <div class="fam-details">
+      {d.lines.map((l, i) => <span key={i} class={'fam-line' + (l.tone ? ' ' + l.tone : '')}>{l.text}</span>)}
+      {d.champion && (
+        <div class="fam-champ">
+          <span class="fam-champ-t">
+            <span class="ag-lbl">CHAMPION</span>
+            <b>{d.champion.current ?? 'none chosen'}</b>
+          </span>
+          <button class="ag-btn ag-btn-ghost fam-champ-b" onClick={() => act().championStart()}>
+            {d.champion.current ? 'Change champion' : 'Make champion'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// "Make champion": the panel steps aside so the whole board can be tapped; this bar explains and confirms.
+function ChampBar() {
+  const c = champ.value;
+  if (!c) return null;
+  return (
+    <div class="champ-bar" role="status">
+      <span class="champ-txt">
+        {c.targetId
+          ? <>Make <b>{c.targetName}</b> the champion of {c.rallyName}?</>
+          : <>Tap a tower inside the {c.rallyName}'s range to make it its champion.{c.refused && <span class="champ-no"> {c.refused}</span>}</>}
+      </span>
+      <span class="champ-btns">
+        <button class="ag-btn ag-later champ-cancel" onClick={() => act().championCancel()}>Cancel</button>
+        {c.targetId > 0 && <button class="ag-btn ag-primary champ-ok" onClick={() => act().championConfirm()}>Confirm</button>}
+      </span>
+    </div>
+  );
+}
+
 function Panel() {
   const s = selected.value;
   if (!s) return null;
+  if (champ.value) return <ChampBar />;
   const v = s.view;
   const tower = { ...v, portrait: <CanvasIcon kind="tower" type={s.type} size={44} tier={v.age} /> };
   return (
@@ -54,6 +93,7 @@ function Panel() {
         onClose={() => act().closePanel()}
         onTierInfo={(id) => act().openRef({ family: s.type, tierId: id })}
         onChangeLast={() => act().changePick()}
+        details={s.family ? <Details d={s.family} /> : undefined}
       />
     </div>
   );

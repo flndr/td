@@ -31,7 +31,7 @@ Later rulings, made during the build:
 - Secondary hits (bounces, arcs, fragments) do not carry the Snare's Shared Chill.
 - Run length: a first run without permanent upgrades ends in the Medieval or early Industrial world (about waves 70 to 100); after a few runs the Modern world; with most permanent upgrades the Future world (wave 151). Permanent upgrades are made stronger to allow that (damage compounds per level; a new one makes age steps cheaper); pacing target: Modern by about the third or fourth run, Future by about the tenth.
 
-- Scenery plots: the Greenwood map has three fixed plots, the same tiles in every age, that can never be built on, so the board has room for standing scenery (the art lead found the boards looked empty because every non-lane tile was buildable). Tiles (column, row; 0-based): north-east (5,0) (6,0) (7,0) (8,0) (9,0) (9,1); south-west (0,12) (1,12) (0,13) (1,13); south-east (9,12) (8,13) (9,13). 90 buildable tiles remain. The art kit carries the list (`K.SCENERY_PLOTS`, `B.isPlotTile` in `art/kit/core.js`); the game must carry the same list (`SCENERY_TILES` in `src/config.ts`, refused by `canBuild`; in the code since 2026-12-06, the test for it not yet seen).
+- Scenery plots: the Greenwood map has three fixed plots, the same tiles in every age, that can never be built on, so the board has room for standing scenery (the art lead found the boards looked empty because every non-lane tile was buildable). Tiles (column, row; 0-based): north-east (5,0) (6,0) (7,0) (8,0) (9,0) (9,1); south-west (0,12) (1,12) (0,13) (1,13); south-east (9,12) (8,13) (9,13). 88 buildable tiles remain (the simulation counted: 101 tiles off the lane, 13 of them plots). The art kit carries the list (`K.SCENERY_PLOTS`, `B.isPlotTile` in `art/kit/core.js`); the game must carry the same list (`SCENERY_TILES` in `src/config.ts`, refused by `canBuild`; in the code since 2026-12-06, the test for it not yet seen).
 
 ## Where everything is
 
@@ -74,6 +74,18 @@ Seen by the lead on 2026-12-06 (morning):
 - `bun test`: 442 pass, 14 fail, 1 todo while the simulation core is reworking balance (failures in the Bombard, Marksman, Plague, Rally and Storm family tests and the pick-sheet numbers test). Expected mid-rework; if they remain when the core reports, route each to its family agent.
 
 Follow-up rounds started 2026-12-06: the renderer's author and the UI's author were resumed to close their lists under "Follow-ups" below (manifest `tops` and `grounds`, scenery tiles in placement, a check of all six ages with mixed-age towers, the missing ability effects; family-specific panel details, one number formatter, loading states, the touch flows again).
+
+Simulation core, first pass finished 2026-12-06 (full report: `SIM_REPORT.md` in this folder). In short:
+- Everything in the plan is implemented: statuses and limits, tower ages with Advance and picks, world ages with bosses and the wave hold, every hook call site, bots and balance scripts (`scripts/bots.ts`, `sim.ts`, `fair.ts`, `bands.ts`, `meta.ts`, `bench.ts`), `tests/ages.test.ts`.
+- Late families are built with the levels and power of the ages they skipped, at a matching price (Marksman 1,229; Rally 1,356; Plague 3,230; Storm 13,681).
+- Run length (bots, 4 seeds): mixed without permanent upgrades reaches wave 92 in the median (68 to 97); a bot that never advances dies at about 43; one-tower builds 72 to 90. With permanent upgrades the Modern world comes at run 4 and the first Future world at run 8. Runs 5 to 7 stall at wave 122 (the Tank).
+- Permanent upgrades now compound per level (Overdrive x1.08, Salvage x1.06, Fast Learner x1.08); new upgrade Heirloom (age steps 4% cheaper per level, 12 levels).
+- Weak spots it named: Storm earns only 0.2 to 0.4 times par per gold in bot runs; Plague and Snare depend on placement (4 to 5 times par in a fair layout, idle in bot runs); Treasury converters about 2 times par; the Marksman takes 44 to 74% of damage once the player has permanent upgrades; the step costs 1.18 to 1.6 times the old game's (0.14 to 0.19 ms a step here with all abilities).
+- 14 family tests fail because numbers changed (Bombard 3, Marksman 5, Plague 2, Rally 3, Storm 1).
+
+Lead's rulings on that report: the step time is accepted; second balance pass started with these targets: every family worth building (measured by waves lost when it is left out), Storm at least par per gold, Plague and Snare placed properly by the bots and then tuned, damage dealers between about 0.7 and 1.6 times par in bot runs, Treasury converters about 1.3, Marksman's share with upgrades under about 40%, every one of the first twelve runs getting further than the last, a single pick worth about +40 to +80% of a tower and a full path about 5 to 8 times.
+
+Running since then: the simulation core (second balance pass; will append to `SIM_REPORT.md`); the Bombard, Marksman, Plague, Rally and Storm family agents (fixing their failing tests and making all their tests read numbers from the data; Storm's agent also finds out why Storm is weak in real runs and reports that to the lead first, to be forwarded to the simulation core); the UI agent also got: Heirloom in `src/save.ts` and the shop, real current and next values for compounding upgrades, two type errors in `src/ui/shell.ts`, hide the damage figure where `dpsKnown` is false.
 
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).

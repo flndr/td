@@ -67,7 +67,7 @@ export default async function board(B) {
     { x: 9.5, y: 1.2, r: 0.55, ry: 0.75, kind: 'moss', strength: 0.7 },
     { x: 1.0, y: 13.0, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.85 },
     { x: 1.1, y: 13.2, r: 0.3, ry: 0.22, kind: 'scorch', strength: 0.5 },
-    { x: 9.25, y: 13.25, r: 0.85, ry: 0.65, kind: 'rock', strength: 0.6 },
+    { x: 9.25, y: 13.25, r: 0.8, ry: 0.6, kind: 'rock', strength: 0.4 },
     { x: 9.4, y: 12.5, r: 0.45, ry: 0.45, kind: 'earth', strength: 0.5 },
   ]);
   T.patches([{ x: 9.48, y: 1.5, r: 0.5, ry: 0.4, kind: 'mud', strength: 0.55 }]);
@@ -303,8 +303,8 @@ function grove(B) {
 
 /** South-west plot: a hunters' camp of two hide tents, a drying rack and a cooking fire. */
 function huntersCamp(B) {
-  B.place(tent(1, 0.95), 0.55, 12.55, { name: 'tent', sort: 12.55, ss: 2 });
-  B.place(tent(2, 0.8), 1.45, 13.4, { name: 'tent', sort: 13.4, ss: 2 });
+  B.place(tent(1, 1.3), 0.55, 12.55, { name: 'tent', sort: 12.55, ss: 2 });
+  B.place(tent(2, 1.1), 1.45, 13.45, { name: 'tent', sort: 13.4, ss: 2 });
   B.place(rack(), 1.5, 12.45, { name: 'drying rack', sort: 12.45 });
   B.place(campfire(), 0.9, 13.3, { name: 'campfire', sort: 13.3 });
   B.place(K.rocks(261, 3, 0.08, 0.05, { fade: true }), 0.35, 13.7, { name: 'camp stones', sort: 13.7 });
@@ -321,7 +321,7 @@ function standingStones(B) {
     if (x > 9.95 || y > 13.95) continue;
     pts.push([x, y, i]);
   }
-  for (const [x, y, i] of pts) B.place(menhir(280 + i, 0.32 + r() * 0.22), x, y, { name: 'standing stone', sort: y });
+  for (const [x, y, i] of pts) B.place(menhir(280 + i, 0.48 + r() * 0.3), x, y, { name: 'standing stone', sort: y });
   B.place(K.outcrop(290, 0.16), cx, cy, { flat: true, name: 'altar stone', sort: cy - 0.5 });
   [[8.4, 13.55, 0.1], [8.7, 13.85, 0.07], [9.55, 12.2, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(295 + i, s, 0.65, { fade: true }), x, y, { name: 'boulder', sort: y }));
 }
@@ -329,7 +329,7 @@ function standingStones(B) {
 /** A rough standing stone of height h: a tall lumpy slab, lichen near the top. */
 export function menhir(seed, h) {
   const g = K.group();
-  const geo = K.lumpy(new THREE.CylinderGeometry(0.05, 0.075, h, 7, 4), 0.018, 9, seed, 1);
+  const geo = K.lumpy(new THREE.CylinderGeometry(0.07, 0.1, h, 7, 4), 0.022, 8, seed, 1);
   const m = new THREE.Mesh(geo, rockMat([0x6e665a, 0x645c50, 0x77705f][seed % 3], { c2: 0x6a7040, grime: 0.4 }));
   m.position.y = h / 2; m.rotation.set((seed % 5 - 2) * 0.04, seed, (seed % 3 - 1) * 0.06); m.scale.z = 0.7; g.add(m);
   return g;

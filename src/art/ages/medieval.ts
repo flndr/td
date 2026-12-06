@@ -10,7 +10,7 @@ export const medieval: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 257940,
+    bytes: 259750,
   },
   towers: {
     shooter: {

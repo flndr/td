@@ -7,7 +7,8 @@
 import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
 import type { Family } from '../art/manifest';
 import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
-  V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE, V_DART, V_GOLD, V_JOLT, V_THUNDERHEAD } from './abilityfx';
+  V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE, V_DART, V_GOLD, V_JOLT, V_THUNDERHEAD,
+  V_CRACK, V_CARPET, V_CRATER, V_IMPACT, V_BIGRING, V_TOXFLASH, V_GLOW, V_THROW, V_SPLIT, V_THICK, V_SWEEP, V_DUSTRING, V_COINFLY } from './abilityfx';
 import {
   shotProj, towerAge, towerFamily, enemyAge, enemyUnit, clampAge, ROLE, FAMILY_IX, type ProjKind,
 } from './vtypes';
@@ -68,13 +69,20 @@ export const RING_IN = 3;      // ring closing inward, colour index into ringCol
 export interface FxHost {
   /** Tower whose centre is at (x, y) (shots start there), or null. */
   towerAt(x: number, y: number): Tower | null;
-  /** Muzzle of a tower's current facing: out[0] = dx (tiles), out[1] = height (tiles, up positive). */
+  /** Muzzle of a tower's current facing: out[0], out[2] = the ground point under it relative to the tower
+   *  centre (tiles), out[1] = its height above that ground point (tiles, up positive). */
   muzzle(t: Tower, out: Float32Array): void;
   /** The world's age right now. */
   worldAge(): AgeIx;
 }
 
-export interface TowerFxState { fire: number; place: number; upgrade: number; age: number; barrel: number }
+export interface TowerFxState {
+  fire: number; place: number; upgrade: number; age: number; barrel: number;
+  /** Direct shots: time of the last one, smoothed gap between shots (s), and where the last one went. */
+  shot: number; gap: number; ex: number; ey: number; kind: number;
+}
+/** A tower shooting faster than this many shots a second is drawn as a continuous stream. */
+export const STREAM_RATE = 12;
 export interface SellFx { alive: boolean; t: number; x: number; y: number; type: TowerId; age: number; angle: number }
 
 let seed = 987654321;
@@ -150,7 +158,7 @@ export class DayFx implements FxApi {
   /** World-age change announced by the simulation (consumed by the renderer, which starts the sweep). */
   ageEvent = -1;
 
-  private mz = new Float32Array(2);
+  private mz = new Float32Array(3);
 
   constructor() {
     for (let i = 0; i < MAX_SELLS; i++) this.sells.push({ alive: false, t: 0, x: 0, y: 0, type: 'shooter', age: 0, angle: 0 });
@@ -231,7 +239,7 @@ export class DayFx implements FxApi {
     const t = this.host?.towerAt(x, y) ?? null;
     if (t && this.host) {
       this.host.muzzle(t, this.mz);
-    } else { this.mz[0] = 0; this.mz[1] = 0.35; }
+    } else { this.mz[0] = 0; this.mz[1] = 0.35; this.mz[2] = 0; }
     return t;
   }
 
@@ -255,44 +263,52 @@ export class DayFx implements FxApi {
   }
 
   private fire(kind: ProjKind, t: Tower | null, x0: number, y0: number, x1: number, y1: number, age: number): void {
-    const sx = x0 + this.mz[0], sz = this.mz[1];
-    const d = Math.hypot(x1 - sx, y1 - y0);
+    const sx = x0 + this.mz[0], sz = this.mz[1], sy = y0 + this.mz[2];
+    const d = Math.hypot(x1 - sx, y1 - sy);
     const k = PROJ_IX[kind];
-    switch (kind) {
-      case 'pebble': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.08, d / 11), 0.12 + d * 0.08); break;
-      case 'arrow': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.07, d / 15), 0.08 + d * 0.06); break;
-      case 'bolt': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.06, d / 24), 0.04 + d * 0.02); break;
-      case 'laser': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.04, d / 30), 0); break;
-      default: this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.035, d / 45), 0); break;
+    // a fast gun becomes a stream (drawn by the renderer from the tower state); only every third round flies
+    const f = t ? this.towers.get(t.id) : undefined;
+    if (f) {
+      const g = this.time - f.shot;
+      if (g > 0.0005) f.gap = f.gap * 0.7 + Math.min(1, g) * 0.3;
+      f.shot = this.time; f.ex = x1; f.ey = y1; f.kind = k;
+      if (f.gap < 1 / STREAM_RATE && (f.barrel % 3) !== 0) { f.barrel++; return; }
     }
-    this.flash(t, sx, y0, sz, age);
+    switch (kind) {
+      case 'pebble': this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.08, d / 11), 0.12 + d * 0.08); break;
+      case 'arrow': this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.07, d / 15), 0.08 + d * 0.06); break;
+      case 'bolt': this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.06, d / 24), 0.04 + d * 0.02); break;
+      case 'laser': this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.04, d / 30), 0); break;
+      default: this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.035, d / 45), 0); break;
+    }
+    this.flash(t, sx, sy, sz, age);
   }
 
   beam(x0: number, y0: number, x1: number, y1: number, width: number, _color: string, look?: ShotLook, ageIn?: AgeIx): void {
     const t = this.muzzleAt(x0, y0);
     const age = ageIn !== undefined ? clampAge(ageIn) : t ? towerAge(t) : 4;
     const kind = look === 'beam' ? 2 : look === 'tracer' ? 1 : look === 'bolt' || look === 'arrow' ? 0 : age <= 2 ? 0 : age <= 4 ? 1 : 2;
-    const sx = x0 + this.mz[0], sz = this.mz[1];
+    const sx = x0 + this.mz[0], sz = this.mz[1], sy = y0 + this.mz[2];
     if (kind === 0) {
       // ballista / arbalest bolt: a heavy bolt crossing the whole range, dust where it lands
-      const d = Math.hypot(x1 - sx, y1 - y0);
-      this.proj(PROJ_IX.bolt, sx, y0, sz, x1, y1, 0.05, Math.max(0.08, d / 26), 0.06 + d * 0.015);
+      const d = Math.hypot(x1 - sx, y1 - sy);
+      this.proj(PROJ_IX.bolt, sx, sy, sz, x1, y1, 0.05, Math.max(0.08, d / 26), 0.06 + d * 0.015);
       this.puffs(PUFF_DUST, x1, y1, 0, 2, 0.1, 0.5, 0.12, 0.1);
     } else if (kind === 1) {
-      this.addBeam(BEAM_CONTRAIL, sx, y0, sz, x1, y1, Math.max(0.05, width * 0.25), 0.55);
-      this.flash(t, sx, y0, sz, 3);
-      this.p(K_FLASH, FLASH_FIRE, sx, y0, sz, 0, 0, 0, 0.08, 0.36);
-      this.puffs(PUFF_SMOKE, sx, y0, sz, 2, 0.08, 0.6, 0.1, 0.2);
+      this.addBeam(BEAM_CONTRAIL, sx, sy, sz, x1, y1, Math.max(0.05, width * 0.25), 0.55);
+      this.flash(t, sx, sy, sz, 3);
+      this.p(K_FLASH, FLASH_FIRE, sx, sy, sz, 0, 0, 0, 0.08, 0.36);
+      this.puffs(PUFF_SMOKE, sx, sy, sz, 2, 0.08, 0.6, 0.1, 0.2);
     } else {
-      this.addBeam(BEAM_RAIL, sx, y0, sz, x1, y1, Math.max(0.12, width), 0.3);
-      this.p(K_FLASH, FLASH_CYAN, sx, y0, sz, 0, 0, 0, 0.1, 0.4);
+      this.addBeam(BEAM_RAIL, sx, sy, sz, x1, y1, Math.max(0.12, width), 0.3);
+      this.p(K_FLASH, FLASH_CYAN, sx, sy, sz, 0, 0, 0, 0.1, 0.4);
     }
     // sparks along the line where it crosses the lane
     const n = this.low ? 2 : 5;
     for (let k = 0; k < n; k++) {
       const f = 0.25 + rnd() * 0.75;
       const a = rnd() * 6.2832, s = 0.6 + rnd() * 1.4;
-      this.p(K_SPARK, age >= 5 ? SPARK_WHITE : SPARK_HOT, sx + (x1 - sx) * f, y0 + (y1 - y0) * f, 0.1,
+      this.p(K_SPARK, age >= 5 ? SPARK_WHITE : SPARK_HOT, sx + (x1 - sx) * f, sy + (y1 - sy) * f, 0.1,
         Math.cos(a) * s, Math.sin(a) * s, 0.5, 0.22, 0.06, 0, 4);
     }
   }
@@ -308,14 +324,14 @@ export class DayFx implements FxApi {
     this.lSeed[i] = (rnd() * 65535) | 0;
     const o = i * BOLT_PTS * 2;
     for (let k = 0; k < n * 2; k++) this.lPts[o + k] = points[k];
-    if (t) this.lPts[o] += this.mz[0];
+    if (t) { this.lPts[o] += this.mz[0]; this.lPts[o + 1] += this.mz[2]; }
     this.lZ0[i] = t ? this.mz[1] : 0.3;
     const sc = age >= 5 ? SPARK_WHITE : SPARK_VIOLET;
     for (let k = 1; k < n; k++) {
       const x = points[k * 2], y = points[k * 2 + 1];
       if (!this.low || k % 2) this.burst(K_SPARK, sc, x, y, 0.15, 2, 2, 0.8, 0.2, 0.06, 0, 4);
     }
-    this.p(K_FLASH, FLASH_WHITE, this.lPts[o], points[1], this.lZ0[i], 0, 0, 0, 0.1, 0.32);
+    this.p(K_FLASH, FLASH_WHITE, this.lPts[o], this.lPts[o + 1], this.lZ0[i], 0, 0, 0, 0.1, 0.32);
   }
 
   ring(x: number, y: number, r: number, color: string): void {
@@ -495,7 +511,8 @@ export class DayFx implements FxApi {
         if (fam === 'storm') this.addBolt(x, y, 10, x, y, 1);
         else this.addBeam(BEAM_COLOR, x, y, 9, x, y, 0.25, 0.35, this.ringColor('#FFF6D0'));
         this.p(K_FLASH, FLASH_WHITE, x, y, 0.2, 0, 0, 0, 0.15, rr * 0.9);
-        if (fam !== 'storm') this.blast(x, y, rr, ''); else this.addRing(RING_SHOCK, 0, x, y, rr, 0.4);
+        this.addRing(RING_SHOCK, 0, x, y, rr, 0.45);
+        this.puffs(PUFF_DUST, x, y, 0, 5, rr * 0.5, 0.9, 0.22, 0.12);
         this.shake(0.3);
         break;
       }
@@ -574,7 +591,81 @@ export class DayFx implements FxApi {
           this.p(K_RETICLE, 0, x, y, 0, 0, 0, 0, 0.6, 1, 0, 0);
         }
         break;
+      case V_CRACK:
+        this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, 1.4, rr * 0.5, 0, 0);
+        for (let k = 0; k < (this.low ? 3 : 6); k++) { const a = rnd() * 6.2832, d = rr * 0.4 * rnd(); this.p(K_FIRE, 0, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, 0.02, 0, 0, 0.05, 0.5 + rnd() * 0.4, 0.06, 0.02, 0); }
+        break;
+      case V_CARPET: {
+        const ex = line ? x1 : x, ey = line ? y1 : y;
+        for (let k = 0; k <= 5; k++) { const f = k / 5; this.p(K_SCORCH, SCORCH_BURN, x + (ex - x) * f, y + (ey - y) * f, 0, 0, 0, 0, 2, 0.35, 0, 0); }
+        this.shake(0.2);
+        break;
+      }
+      case V_CRATER:
+        this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, 1.2, Math.max(0.4, rr * 0.7), 0, 0);
+        this.addRing(RING_SHOCK, 0, x, y, Math.max(0.8, rr), 0.45);
+        this.puffs(PUFF_DUST, x, y, 0, 6, rr * 0.5, 0.9, 0.25, 0.15);
+        this.shake(0.25);
+        break;
+      case V_IMPACT:
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.2, 0, 0, 0, 0.12, 0.55);
+        this.burst(K_SPARK, SPARK_WHITE, x, y, 0.2, n, 3, 1.5, 0.3, 0.07, 0, 3);
+        break;
+      case V_BIGRING:
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.3, 0, 0, 0, 0.18, 1.2);
+        this.addRing(RING_SELECT, 0, x, y, Math.max(1.5, rr * 1.5), 0.6);
+        this.addRing(RING_SHOCK, 0, x, y, Math.max(2, rr * 2), 0.7);
+        this.shake(0.5);
+        break;
+      case V_TOXFLASH:
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.2, 0, 0, 0, 0.1, 0.4);
+        this.puffs(PUFF_GAS, x, y, 0.1, 3, 0.2, 0.6, 0.15, 0.2);
+        this.burst(K_SPARK, SPARK_GREEN, x, y, 0.2, n, 2, 1.2, 0.3, 0.06, 0, 3);
+        break;
+      case V_GLOW:
+        this.p(K_PUFF, PUFF_WHITE, x, y, 0.05, 0, 0, 0, 1.4, Math.max(0.3, rr * 0.8), 0.1, 0);
+        this.burst(K_GLINT, look && look[1] ? GLINT_WHITE : GLINT_CYAN, x, y, 0.3, this.low ? 2 : 5, rr, 0.6, 0.8, 0.07, 0, 1.5);
+        break;
+      case V_THROW:
+        if (line) this.proj(PROJ_IX.pebble, x, y, 0.4, x1, y1, 0.05, Math.max(0.25, Math.hypot(x1 - x, y1 - y) / 8), 0.6 + Math.hypot(x1 - x, y1 - y) * 0.15);
+        break;
+      case V_SPLIT:
+        this.p(K_FLASH, fam === 'marksman' ? FLASH_CYAN : FLASH_WHITE, x, y, 0.2, 0, 0, 0, 0.12, 0.45);
+        this.burst(K_GLINT, GLINT_CYAN, x, y, 0.2, this.low ? 3 : 6, 1.5, 0.8, 0.4, 0.08, 0, 2);
+        break;
+      case V_THICK:
+        if (line) {
+          const w = Math.min(0.35, 0.08 + Math.max(0, r) * 0.08);
+          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w, 0.5, col);
+          this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, w * 0.35, 0.4, this.ringColor('#FFFFFF'));
+        }
+        break;
+      case V_SWEEP: {
+        const dx = x1 - x, dy = y1 - y;
+        const m = this.low ? 3 : 6;
+        for (let k = 0; k <= m; k++) {
+          const a = (r * k) / m, c = Math.cos(a), sn = Math.sin(a);
+          this.addBeam(BEAM_COLOR, x, y, 0.3, x + dx * c - dy * sn, y + dx * sn + dy * c, 0.05, 0.15 + 0.35 * (k / m), col);
+        }
+        break;
+      }
+      case V_DUSTRING: {
+        const m = this.low ? 6 : 12;
+        for (let k = 0; k < m; k++) { const a = (k / m) * 6.2832; this.p(K_PUFF, PUFF_DUST, x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.8, 0.02, Math.cos(a) * 0.8, Math.sin(a) * 0.6, 0.1, 0.7, 0.16, 0.2, 2); }
+        this.addRing(RING_SHOCK, 0, x, y, rr, 0.45);
+        break;
+      }
+      case V_COINFLY: {
+        const ex = line ? x1 : x, ey = line ? y1 : y - 0.5;
+        const m = this.low ? 2 : 4;
+        for (let k = 0; k < m; k++) {
+          const T = 0.45 + rnd() * 0.25;
+          this.p(K_COIN, 0, x + (rnd() - 0.5) * 0.2, y + (rnd() - 0.5) * 0.2, 0.2, (ex - x) / T, (ey - y) / T, GRAV * T / 2, T, 0.075, 0, 0);
+        }
+        break;
+      }
       case V_FLARE:
+        if (line) this.addBeam(BEAM_COLOR, x, y, 0.4, x1, y1, 0.05, 0.4, col);
         this.p(K_FLASH, FLASH_WHITE, x, y, 0.5, 0, 0, 0, 0.2, 0.8);
         this.addRing(RING_SELECT, 0, x, y, 0.7, 0.4);
         this.burst(K_GLINT, fam === 'treasury' ? GLINT_GOLD : GLINT_WHITE, x, y, 0.5, n, 1, 1.6, 0.7, 0.09, 0, 1.2);
@@ -618,7 +709,7 @@ export class DayFx implements FxApi {
 
   towerEvent(t: Tower, kind: TowerEvent): void {
     let f = this.towers.get(t.id);
-    if (!f) { f = { fire: -9, place: -9, upgrade: -9, age: -9, barrel: 0 }; this.towers.set(t.id, f); }
+    if (!f) { f = { fire: -9, place: -9, upgrade: -9, age: -9, barrel: 0, shot: -9, gap: 1, ex: 0, ey: 0, kind: 0 }; this.towers.set(t.id, f); }
     const fam = towerFamily(t);
     const age = towerAge(t);
     switch (kind) {
@@ -626,14 +717,14 @@ export class DayFx implements FxApi {
         f.fire = this.time;
         if (fam === 'bombard' || fam === 'plague') {
           // launch: cannons flash and smoke, throwing arms kick up dust
-          if (this.host) this.host.muzzle(t, this.mz); else { this.mz[0] = 0; this.mz[1] = 0.4; }
-          const mx = t.x + this.mz[0], mz = this.mz[1];
+          if (this.host) this.host.muzzle(t, this.mz); else { this.mz[0] = 0; this.mz[1] = 0.4; this.mz[2] = 0; }
+          const mx = t.x + this.mz[0], mz = this.mz[1], my = t.y + this.mz[2];
           if (fam === 'bombard' && age >= 3 && age <= 4) {
-            this.p(K_FLASH, FLASH_FIRE, mx, t.y, mz, 0, 0, 0, 0.08, 0.45);
-            this.puffs(PUFF_SMOKE, mx, t.y, mz, 4, 0.15, 0.9, 0.16, 0.3);
+            this.p(K_FLASH, FLASH_FIRE, mx, my, mz, 0, 0, 0, 0.08, 0.45);
+            this.puffs(PUFF_SMOKE, mx, my, mz, 4, 0.15, 0.9, 0.16, 0.3);
             this.shake(0.05);
           } else if (age >= 5) {
-            this.p(K_FLASH, FLASH_CYAN, mx, t.y, mz, 0, 0, 0, 0.1, 0.4);
+            this.p(K_FLASH, FLASH_CYAN, mx, my, mz, 0, 0, 0, 0.1, 0.4);
           } else {
             this.puffs(PUFF_DUST, t.x, t.y + 0.2, 0, 2, 0.2, 0.5, 0.12, 0.08);
           }

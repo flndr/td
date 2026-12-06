@@ -95,6 +95,18 @@ if (STRESS) {
   ];
   for (const [t, c, r] of more) addTower(t, c, r, Math.floor(rnd() * 6));
 }
+if (q.has('worst')) {
+  // worst realistic case: all eight families present in three different ages (24 towers)
+  st.towers.length = 0;
+  const tiles: [number, number][] = [];
+  for (let r = 0; r < 14; r++) for (let c = 0; c < 10; c++) if (!path.blocked[r * 10 + c] && !(r <= 1 && c >= 5) && !(r >= 12 && (c <= 1 || c >= 8))) tiles.push([c, r]);
+  let n = 0;
+  for (const t of ORDER) {
+    const f = FIRST_AGE[t];
+    const ages = f <= 3 ? [f, Math.min(5, f + 2), 5] : [3, 4, 5];
+    for (const a of ages) { const [c, r] = tiles[Math.floor((n++ * tiles.length) / 24)]; addTower(t, c, r, a); }
+  }
+}
 if (q.has('forms')) {
   // memory scenario: exactly N distinct tower forms on the board in one world age
   st.towers.length = 0;
@@ -126,21 +138,27 @@ const view: ViewState = { selected: st.towers[11], ghost: { type: 'marksman', c:
 
 async function manifest(): Promise<{ m: Manifest; note: string }> {
   if (q.get('standin') === '0') return { m: MANIFEST, note: 'manifest as shipped (no stand-ins)' };
-  const m = await makeStandinManifest(path);
-  let note = 'stand-in atlases for all ages';
-  if (q.get('real') !== '0' && MANIFEST.modern) {
-    try {
-      // the real art counts once the baked manifest's board, unit and boss images all exist
-      const md = MANIFEST.modern;
+  // the real art of an age counts once its board, unit, boss and tower images all exist; stand-ins elsewhere
+  const real: number[] = [];
+  if (q.get('real') !== '0') {
+    for (let a = 0; a < 6; a++) {
+      const md = MANIFEST[AGES[a]];
+      if (!md) continue;
       const urls = [md.board.image, md.units.image, md.boss.image, ...Object.values(md.towers).map((t) => t!.image)];
       let ok = true;
       for (const u of urls) {
-        const r = await fetch(u, { method: 'HEAD' });
-        if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image/')) { ok = false; break; }
+        try {
+          const r = await fetch(u, { method: 'HEAD' });
+          if (!r.ok || !(r.headers.get('content-type') ?? '').startsWith('image/')) { ok = false; break; }
+        } catch { ok = false; break; }
       }
-      if (ok) { m.modern = md; note = 'REAL Modern Age art + stand-ins for the other ages'; }
-    } catch { /* stand-ins */ }
+      if (ok) real.push(a);
+    }
   }
+  const missing = [0, 1, 2, 3, 4, 5].filter((a) => real.indexOf(a) < 0);
+  const m = missing.length ? await makeStandinManifest(path, missing) : ({} as Manifest);
+  for (const a of real) m[AGES[a]] = MANIFEST[AGES[a]];
+  const note = real.length === 6 ? 'REAL art for all six ages' : real.length ? `REAL art: ${real.map((a) => AGES[a]).join(', ')}; stand-ins: ${missing.map((a) => AGES[a]).join(', ')}` : 'stand-in atlases for all ages';
   return { m, note };
 }
 
@@ -316,7 +334,7 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 setInterval(() => {
   const mem = renderer.memory();
-  info.textContent = `${note}\nworld ${AGES[st.worldAge]} | ${st.enemies.length} units, ${st.towers.length} towers | particles ${fx.pCount} | waiting for ${renderer.loading} | decoded art ${mem.images} images ${(mem.bytes / 1048576).toFixed(1)} MB\nkeys: A advance world, R reset, B boss, S select, G ghost`;
+  info.textContent = `${note}\nworld ${AGES[st.worldAge]} | ${st.enemies.length} units, ${st.towers.length} towers | particles ${fx.pCount} | waiting for ${renderer.loading} | stand-ins ${renderer.standins} | decoded art ${mem.images} images ${(mem.bytes / 1048576).toFixed(1)} MB\nkeys: A advance world, R reset, B boss, S select, G ghost`;
 }, 500);
 
 /** Draw cost: mean ms per draw() call (JS issuing only) and with rasterisation forced (dev-only readback). */

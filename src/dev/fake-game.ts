@@ -18,7 +18,9 @@ import type {
   PerkDef, PickCard, RunStats, Shell, SfxSink, StatView, TargetMode, Tower, TowerDef, TowerId, TowerStats, Track, UpgradeQuote,
   WaveDef, Zone,
 } from '../types';
-import { COLS, ROWS } from '../config';
+import { COLS, ROWS, SCENERY_TILES } from '../config';
+
+const SCENERY = new Set(SCENERY_TILES.map(([c, r]) => r * COLS + c));
 
 const DEFS = TOWERS as unknown as Record<TowerId, TowerDef>;
 const EDEFS = ENEMIES as unknown as Record<string, EnemyDef>;
@@ -117,7 +119,7 @@ export class FakeGame implements GameApi {
     if (s === 'ages' || s === 'late' || s === 'world') { this.agesScene(s); return; }
     const place: [TowerId, number, number][] = [
       ['shooter', 2, 3], ['bombard', 4, 3], ['snare', 6, 4], ['storm', 2, 6], ['marksman', 5, 6], ['plague', 7, 7],
-      ['rally', 3, 9], ['treasury', 0, 12], ['shooter', 6, 9],
+      ['rally', 3, 9], ['treasury', 2, 12], ['shooter', 6, 9],
     ];
     this.techLevel = 3;
     for (const [t, c, r] of place) this.place(t, c, r);
@@ -141,7 +143,7 @@ export class FakeGame implements GameApi {
       this.place('shooter', 2, 3, { lv: [3, 2, 0], ageUps: 5 });
       this.place('bombard', 4, 3, { lv: [2, 1, 0], ageUps: 3 });
       this.place('snare', 6, 4, { lv: [1, 0, 0], ageUps: 1 });
-      this.place('treasury', 0, 12);
+      this.place('treasury', 2, 12);
       this.wave = 12; this.level = 6; this.xp = 20; this.xpNext = 60;
       this.pendingPerks = 2;
     } else if (s === 'late') {
@@ -153,7 +155,7 @@ export class FakeGame implements GameApi {
       this.place('marksman', 5, 6, { age: 3, lv: [8, 4, 1], ageUps: 5, paths: [0, 3, 0] });
       this.place('plague', 7, 7, { age: 2, lv: [1, 0, 0], ageUps: 1, paths: [1, 0, 0] });
       this.place('rally', 3, 9, { age: 2, lv: [4, 2, 0], ageUps: 3, paths: [1, 1, 0] });
-      this.place('treasury', 0, 12, { age: 3, lv: [10, 5, 3], ageUps: 1, paths: [0, 0, 3] });
+      this.place('treasury', 2, 12, { age: 3, lv: [10, 5, 3], ageUps: 1, paths: [0, 0, 3] });
       this.place('shooter', 6, 9, { age: 5, lv: [40, 12, 15], ageUps: 9, paths: [5, 0, 0] });
       this.wave = 88; this.worldAge = 2; this.level = 31; this.xp = 200; this.xpNext = 900;
       this.pendingPerks = 1;
@@ -289,7 +291,7 @@ export class FakeGame implements GameApi {
 
   canBuild(c: number, r: number): boolean {
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return false;
-    return !this.path.blocked[r * COLS + c] && !this.towerAt(c, r);
+    return !this.path.blocked[r * COLS + c] && !SCENERY.has(r * COLS + c) && !this.towerAt(c, r);
   }
   towerAt(c: number, r: number): Tower | null {
     return this.towers.find((t) => t.c === c && t.r === r) ?? null;

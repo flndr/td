@@ -50,11 +50,18 @@ const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].pat
 const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.replace(/ Age$/, '');
 
 /** "Targets 2 → 3 · DPS 96 → 144" (PickCard.numbers) into the segments the pick card draws. */
+// The simulation's card lines print big numbers in full ("32,300,000"); the interface shows every number
+// with one formatter. Direction (gain / loss) is read before reformatting.
+const refmt = (str: string): string =>
+  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m) => { const v = parseFloat(m.replace(/,/g, '')); return v >= 10000 ? fmt(v) : m; });
+
 function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   if (!card || !card.tierId) return [];
-  const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {});
+  const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {})
+    .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: refmt(sg.after) } : { kind: 'text', text: refmt(sg.text) }));
   const b = card.before.dps; const a = card.after.dps;
-  if (withDps && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
+  const known = card.before.dpsKnown !== false && card.after.dpsKnown !== false;
+  if (withDps && known && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
     segs.push({ kind: 'change', label: 'DPS', before: fmt(b), after: fmt(a), dir: a < b ? 'loss' : 'gain' });
   }
   return segs;
@@ -100,6 +107,7 @@ export function startApp(impl: Impl): void {
   let iconUntil = 0;         // keep redrawing tray icons until then (art arriving)
   let lastIconBump = 0;
   let wasLoading = false;
+  let loadingSince = -1;
   let maxWorld: AgeIx = 0;
   let bestAgeAtStart = data.bestAge;
   game = makeGame();
@@ -147,6 +155,7 @@ export function startApp(impl: Impl): void {
       S.banner.value = null;
       S.ref.value = null;
       S.spot.value = null;
+      S.champ.value = null;
       S.fresh.value = {};
       S.paused.value = false;
       S.menu.value = false;
@@ -242,7 +251,9 @@ export function startApp(impl: Impl): void {
     }
     const dps = game.dps(t);
     const head = t.type === 'snare' ? `Slow ${Math.round(s.slow * 100)}% · Dmg ${fmt(s.dmg)}` : `Dmg ${fmt(s.dmg)}`;
-    return `${head} · ${s.rate.toFixed(1)}/s · ${s.range.toFixed(1)} tiles · DPS ${fmt(dps)}`;
+    // dpsKnown false: the build's damage per second cannot be summed honestly (statuses, bounces): hide it.
+    const known = game.dpsKnown ? game.dpsKnown(t) : true;
+    return `${head} · ${s.rate.toFixed(1)}/s · ${s.range.toFixed(1)} tiles${known ? ` · DPS ${fmt(dps)}` : ''}`;
   }
 
   // "Boosted by Bell Tower +34% (Mentor x2) · Cool Heads x1.2"; on a Rally or Treasury: what it does for its neighbours.
@@ -314,6 +325,68 @@ export function startApp(impl: Impl): void {
     };
   }
 
+  const frac = (x: number): string => {
+    for (const [v, t] of [[1, 'all'], [0.5, '½'], [1 / 3, '⅓'], [2 / 3, '⅔'], [0.25, '¼'], [0.75, '¾']] as const) if (Math.abs(x - v) < 0.01) return t;
+    return `${Math.round(x * 100)}%`;
+  };
+  const championOf = (t: Tower): Tower | null =>
+    game.towers.find((r) => r.type === 'rally' && r !== t && r.link === t.id) ?? null;
+  const champEligible = (r: Tower, x: Tower): boolean =>
+    x !== r && x.type !== 'rally' && x.type !== 'treasury' && (x.x - r.x) ** 2 + (x.y - r.y) ** 2 <= r.s.range * r.s.range + 1e-6;
+
+  // Family-specific panel lines from GameApi.familyView (Rally live boost and champion, Treasury payouts).
+  function familyDetails(t: Tower): S.FamilyDetails | null {
+    const lines: S.FamilyLine[] = [];
+    let champion: S.FamilyDetails['champion'] = null;
+    const fv = game.familyView?.(t);
+    const boss = championOf(t);
+    if (boss) lines.push({ text: `★ Champion of ${formName(boss.type, boss.age)}: takes its strongest boost`, tone: 'champ' });
+    if (t.type === 'rally') {
+      const mul = fv?.liveMul ?? 1;
+      if (mul > 1.001) lines.push({ text: `Live boost x${mul.toFixed(2)} now: +${Math.round(t.s.buffDmg * mul * 100)}% dmg · +${Math.round(t.s.buffRate * mul * 100)}% speed` });
+      if (game.makeChampion && t.paths[1] >= 1) {
+        const c = t.link >= 0 ? towerById(t.link) : null;
+        champion = { current: c ? formName(c.type, c.age) : null };
+      }
+    }
+    const tv = fv?.treasury;
+    if (t.type === 'treasury' && tv) {
+      const sp = tv.split;
+      const parts: string[] = [];
+      if (sp.gold > 0) parts.push(`${frac(sp.gold)} gold`);
+      if (sp.mercenaries > 0) parts.push(`${frac(sp.mercenaries)} Mercenaries`);
+      if (sp.xp > 0) parts.push(`${frac(sp.xp)} XP`);
+      if (sp.wonder > 0) parts.push(`${frac(sp.wonder)} Wonder`);
+      if (sp.gold < 0.999 || sp.harvest || sp.jackpot) {
+        lines.push({ text: `Payout: ${parts.join(' · ')}${sp.harvest ? ' · Harvest' : ''}${sp.jackpot ? ' · Jackpot' : ''}` });
+      }
+      if (fv?.timerStopped) lines.push({ text: 'Payout timer stopped: Harvest pays on kills instead', tone: 'warn' });
+      const L = tv.last;
+      if (L.amount > 0) {
+        const got: string[] = [];
+        if (L.gold > 0) got.push(`${fmt(L.gold)} gold`);
+        if (L.hired > 0) got.push(L.volleyDmg > 0 ? `${fmt(L.hired)} hired → volley ${fmt(L.volleyDmg)} dmg` : `${fmt(L.hired)} hired`);
+        if (L.xp > 0) got.push(`${fmt(L.xp)} XP`);
+        if (L.wonder > 0) got.push(`${fmt(L.wonder)} to the Wonder`);
+        lines.push({ text: `Last payout ${fmt(L.amount)}${L.jackpot > 1.001 ? ` (Jackpot x${Math.round(L.jackpot * 10) / 10})` : ''}: ${got.join(' · ') || 'nothing yet'}`, tone: 'gold' });
+      }
+      if (tv.banked > 0) lines.push({ text: `${fmt(tv.banked)} hired gold waiting for enemies (fires as one volley)` });
+      if (tv.wonder) lines.push({ text: `Wonder ${Math.floor((tv.wonder.progress / Math.max(1, tv.wonder.cost)) * 100)}% of ${fmt(tv.wonder.cost)} · ${tv.wonder.built} built` });
+      const T = tv.total;
+      if (T.payouts > 0) {
+        const tot: string[] = [];
+        if (T.gold > 0) tot.push(`${fmt(T.gold)} gold`);
+        if (T.hired > 0) tot.push(`${fmt(T.hired)} hired`);
+        if (T.volleyDmg > 0) tot.push(`${fmt(T.volleyDmg)} volley dmg`);
+        if (T.xp > 0) tot.push(`${fmt(T.xp)} XP`);
+        if (T.killBonus + T.shakedown > 0) tot.push(`${fmt(T.killBonus + T.shakedown)} from kills`);
+        if (T.wonder > 0) tot.push(`${fmt(T.wonder)} Wonder`);
+        lines.push({ text: `${fmt(T.payouts)} payouts so far: ${tot.join(' · ')}`, tone: 'muted' });
+      }
+    }
+    return lines.length || champion ? { lines, champion } : null;
+  }
+
   function snapSelected(): void {
     const t = view.selected;
     if (t && !game.towers.includes(t)) view.selected = null;
@@ -323,7 +396,7 @@ export function startApp(impl: Impl): void {
       selKey = '';
       return;
     }
-    const v: SelView = { id: s.id, type: s.type, view: towerView(s) };
+    const v: SelView = { id: s.id, type: s.type, view: towerView(s), family: familyDetails(s) };
     const key = JSON.stringify(v);
     if (key !== selKey) { selKey = key; S.selected.value = v; }
   }
@@ -498,6 +571,12 @@ export function startApp(impl: Impl): void {
       plan: planSlot(t.type, pickIndex), last: lastSlot(t.type, pickIndex), current,
       price: aq ? aq.cost : undefined, gold: Math.floor(game.gold), moreAfter,
     };
+    // pickOffer cannot yet show the cards "as if the last pick were undone" (needed call: see the report);
+    // its numbers still count the current pick, so the sheet says so instead of implying an exact swap.
+    if (current) {
+      const cur = tierAt(t.type, slotIx(current), t.paths[slotIx(current)]);
+      offer.numbersNote = `Numbers still count ${cur ? TIERS[cur as TierId].name : 'your last pick'}, which the swap removes: read them as a guide, not the exact result.`;
+    }
     view.ghost = null;
     drag = null;
     S.armed.value = null;
@@ -561,7 +640,7 @@ export function startApp(impl: Impl): void {
       persist();
       sound(abilitySound(!!tierId && TIERS[tierId as TierId]?.showpiece));
     }
-    if (advanced) sound(advanceSound(AGE_IDS[t.age]));
+    if (advanced) { sound(advanceSound(AGE_IDS[t.age])); iconUntil = performance.now() + 12000; }
     // A Snare that just got Long Throw: "Thickest" is the useful default (Gather does little on "First").
     if (tierId === 'snare.tide.2' && t.mode === 'first' && game.modes(t).includes('thickest')) game.setMode(t, 'thickest');
     techFrom = { towerId: t.id, tierId, advanced };
@@ -573,6 +652,7 @@ export function startApp(impl: Impl): void {
 
   // ---------- selection / arming ----------
   function select(t: Tower | null): void {
+    if (S.champ.value && (!t || t.id !== S.champ.value.rallyId)) S.champ.value = null;
     view.selected = t;
     if (t) { S.armed.value = null; S.lockedFocus.value = null; }
     snapSelected();
@@ -621,6 +701,23 @@ export function startApp(impl: Impl): void {
     }
     sync();
     return true;
+  }
+
+  // ---------- "Make champion" (Rally Champion): choose a tower on the board, then confirm ----------
+  function champTap(at: { c: number; r: number } | null): void {
+    const cv = S.champ.value;
+    const r = cv ? towerById(cv.rallyId) : null;
+    if (!cv || !r) { S.champ.value = null; return; }
+    const x = at ? game.towerAt(at.c, at.r) : null;
+    if (!x || x === r) { audio.play('error'); S.champ.value = { ...cv, targetId: 0, targetName: '', refused: 'Tap a tower inside its range.' }; return; }
+    if (!champEligible(r, x)) {
+      audio.play('error');
+      const why = x.type === 'rally' || x.type === 'treasury' ? 'Rallies and Treasuries cannot be champions.' : 'That tower is outside its range.';
+      S.champ.value = { ...cv, targetId: 0, targetName: '', refused: why };
+      return;
+    }
+    uiTap();
+    S.champ.value = { ...cv, targetId: x.id, targetName: formName(x.type, x.age), refused: '' };
   }
 
   // ---------- board input ----------
@@ -678,6 +775,7 @@ export function startApp(impl: Impl): void {
       else if (!d.moved && d.wasArmed) { arm(null); audio.play('ui'); }
       return;
     }
+    if (S.champ.value) { if (!d.moved) champTap(at); return; }
     if (!at) return;
     if (type) {
       const existing = game.towerAt(at.c, at.r);
@@ -980,6 +1078,29 @@ export function startApp(impl: Impl): void {
       S.ref.value = { key: ++seq, family, tierId: o.tierId ?? null, statuses: !!o.statuses, towerId: t && t.type === family ? t.id : 0 };
     },
     closeRef() { uiTap(); S.ref.value = null; sync(); },
+    championStart() {
+      const r = view.selected;
+      if (!r || r.type !== 'rally' || !game.makeChampion || modal()) return;
+      uiTap();
+      S.toast.value = null;
+      S.spot.value = null;
+      S.champ.value = { rallyId: r.id, rallyName: formName(r.type, r.age), targetId: 0, targetName: '', refused: '' };
+    },
+    championConfirm() {
+      const cv = S.champ.value;
+      const r = cv ? towerById(cv.rallyId) : null;
+      if (!cv || !r || !cv.targetId) return;
+      const ok = game.makeChampion?.(r, cv.targetId) ?? false;
+      audio.play(ok ? 'upgrade' : 'error');
+      S.champ.value = null;
+      select(r);
+      sync();
+    },
+    championCancel() {
+      if (!S.champ.value) return;
+      uiTap();
+      S.champ.value = null;
+    },
     setPlan(family, plan) {
       data.plans = { ...data.plans, [family]: plan.slice(0, 5) };
       if (!plan.length) { const p = { ...data.plans }; delete p[family]; data.plans = p; }
@@ -1059,7 +1180,8 @@ export function startApp(impl: Impl): void {
       if (modal()) return;
       if (S.paused.value) resume(); else pause();
     } else if (e.key === 'Escape') {
-      if (S.ref.value) { S.ref.value = null; sync(); }
+      if (S.champ.value) S.champ.value = null;
+      else if (S.ref.value) { S.ref.value = null; sync(); }
       else if (S.sheet.value) S.act().closeSheet();
       else if (S.banner.value) S.act().closeBanner();
       else if (S.armed.value) arm(null);
@@ -1115,7 +1237,9 @@ export function startApp(impl: Impl): void {
     }
     // Art still arriving: say so on the board and keep the tray icons fresh until it has.
     const loading = (renderer.loading ?? 0) > 0;
-    const showLoading = loading && S.screen.value === 'run';
+    // The note only appears for a wait the player would notice (0.7 s), so a quick fetch never flashes it.
+    if (loading) { if (loadingSince < 0) loadingSince = now; } else loadingSince = -1;
+    const showLoading = loading && now - loadingSince > 700 && S.screen.value === 'run';
     if (S.artLoading.value !== showLoading) S.artLoading.value = showLoading;
     if (loading !== wasLoading) {
       wasLoading = loading;

@@ -22,6 +22,19 @@ export const V_FLARE = 15;    // the tower flares white (Hold the Line, Grand Vo
 export const V_DART = 16;     // a dart line (x, y)-(x1, y1) and a cloud bursting at (x1, y1) (Patient Zero, Pandemic leap)
 export const V_GOLD = 17;     // thick white-gold line (x, y)-(x1, y1), width r, with a flash (Golden Shot)
 export const V_JOLT = 18;     // a short white flash and a screen shake 0.25 (Thunderclap shot)
+export const V_CRACK = 20;    // ground cracks and glows (Aftershock scheduled)
+export const V_CARPET = 21;   // a scorched run along (x, y)-(x1, y1) (Carpet)
+export const V_CRATER = 22;   // crater decal, dust ring, shake 0.25 (Heavy Payload)
+export const V_IMPACT = 23;   // a heavier hit: white flash and sparks (Direct Hit)
+export const V_BIGRING = 24;  // flash ring rolling out, shake 0.5 (The Big One)
+export const V_TOXFLASH = 25; // green-white flash (poison set off: Incendiary, Catalyst)
+export const V_GLOW = 26;     // lingering white glow of radius r (Flare, Tuition)
+export const V_THROW = 27;    // something thrown in an arc from (x, y) to (x1, y1) (Long Throw)
+export const V_SPLIT = 28;    // a beam splitting at (x, y) (Trident, Starburst)
+export const V_THICK = 29;    // a thick lingering beam (x, y)-(x1, y1) in the role colour (Momentum, Heavy Draw)
+export const V_SWEEP = 30;    // a fan sweeping from the line (x, y)-(x1, y1) through r radians (Sweep)
+export const V_DUSTRING = 31; // dust kicked out round a ring of radius r (Rout)
+export const V_COINFLY = 32;  // coins flying in an arc from (x, y) to (x1, y1) (Toll, Shakedown, Paymaster)
 export const V_THUNDERHEAD = 19; // point: cloud shadow + reticle (the warning); line (x, y)-(x1, y1): a vertical bolt from the sky onto (x1, y1)
 
 /** [verb, white?] per tier id. white = 1 draws rings and lines white instead of the role colour. */
@@ -32,32 +45,32 @@ export const ABILITY_LOOK: Record<string, readonly [number, number]> = {
   'shooter.hailstorm.4': [V_RETICLE, 1], 'shooter.hailstorm.5': [V_FLARE, 1],
   'shooter.longshot.1': [V_RING, 0], 'shooter.longshot.2': [V_LINE, 1], 'shooter.longshot.3': [V_BURST, 0],
   'shooter.longshot.4': [V_LINE, 1], 'shooter.longshot.5': [V_GOLD, 1],
-  'bombard.cluster.1': [V_RIPPLE, 0], 'bombard.cluster.2': [V_RIPPLE, 0], 'bombard.cluster.3': [V_RIPPLE, 0],
-  'bombard.cluster.4': [V_RIPPLE, 0], 'bombard.cluster.5': [V_RIPPLE, 0],
-  'bombard.heavy.1': [V_BURST, 0], 'bombard.heavy.2': [V_RING, 1], 'bombard.heavy.3': [V_BURST, 1],
-  'bombard.heavy.4': [V_RETICLE, 1], 'bombard.heavy.5': [V_RING, 1],
-  'bombard.siege.1': [V_BURST, 0], 'bombard.siege.2': [V_BURST, 1], 'bombard.siege.3': [V_BURST, 0],
-  'bombard.siege.4': [V_FLARE, 1], 'bombard.siege.5': [V_STRIKE, 0],
-  'snare.frost.1': [V_FREEZE, 1], 'snare.frost.2': [V_RING, 0], 'snare.frost.3': [V_STAR, 1],
+  'bombard.cluster.1': [V_BURST, 0], 'bombard.cluster.2': [V_SHOVE, 0], 'bombard.cluster.3': [V_CRACK, 0],
+  'bombard.cluster.4': [V_BURST, 0], 'bombard.cluster.5': [V_CARPET, 0],
+  'bombard.heavy.1': [V_CRATER, 0], 'bombard.heavy.2': [V_RING, 1], 'bombard.heavy.3': [V_BURST, 1],
+  'bombard.heavy.4': [V_IMPACT, 1], 'bombard.heavy.5': [V_BIGRING, 1],
+  'bombard.siege.1': [V_BURST, 0], 'bombard.siege.2': [V_TOXFLASH, 0], 'bombard.siege.3': [V_BURST, 0],
+  'bombard.siege.4': [V_GLOW, 1], 'bombard.siege.5': [V_STRIKE, 0],
+  'snare.frost.1': [V_FREEZE, 1], 'snare.frost.2': [V_RING, 0], 'snare.frost.3': [V_BURST, 1],
   'snare.frost.4': [V_RING, 1], 'snare.frost.5': [V_FREEZE, 1],
   'snare.brittle.1': [V_BURST, 1], 'snare.brittle.2': [V_RING, 0], 'snare.brittle.3': [V_LINE, 0],
   'snare.brittle.4': [V_LINE, 0], 'snare.brittle.5': [V_LINE, 0],
-  'snare.tide.1': [V_CONTRACT, 0], 'snare.tide.2': [V_RING, 0], 'snare.tide.3': [V_CONTRACT, 1],
+  'snare.tide.1': [V_CONTRACT, 0], 'snare.tide.2': [V_THROW, 0], 'snare.tide.3': [V_CONTRACT, 1],
   'snare.tide.4': [V_CLOUD, 0], 'snare.tide.5': [V_WAVE, 0],
-  'treasury.toll.1': [V_COINS, 0], 'treasury.toll.2': [V_COINS, 0], 'treasury.toll.3': [V_COINS, 0],
-  'treasury.toll.4': [V_COINS, 0], 'treasury.toll.5': [V_COINS, 0],
+  'treasury.toll.1': [V_COINFLY, 0], 'treasury.toll.2': [V_COINS, 0], 'treasury.toll.3': [V_COINFLY, 0],
+  'treasury.toll.4': [V_COINS, 0], 'treasury.toll.5': [V_LINE, 0],
   'treasury.mercenaries.1': [V_BURST, 0], 'treasury.mercenaries.2': [V_RETICLE, 0], 'treasury.mercenaries.3': [V_BURST, 0],
-  'treasury.mercenaries.4': [V_LINE, 0], 'treasury.mercenaries.5': [V_FLARE, 0],
-  'treasury.patron.1': [V_COINS, 0], 'treasury.patron.2': [V_COINS, 0], 'treasury.patron.3': [V_BURST, 0],
+  'treasury.mercenaries.4': [V_COINFLY, 0], 'treasury.mercenaries.5': [V_FLARE, 0],
+  'treasury.patron.1': [V_COINS, 0], 'treasury.patron.2': [V_COINS, 0], 'treasury.patron.3': [V_GLOW, 0],
   'treasury.patron.4': [V_COINS, 0], 'treasury.patron.5': [V_FLARE, 0],
-  'marksman.lance.1': [V_LINE, 0], 'marksman.lance.2': [V_STAR, 0], 'marksman.lance.3': [V_FLARE, 0],
-  'marksman.lance.4': [V_LINE, 0], 'marksman.lance.5': [V_STAR, 0],
-  'marksman.executioner.1': [V_FLARE, 0], 'marksman.executioner.2': [V_RETICLE, 1], 'marksman.executioner.3': [V_SHOVE, 0],
-  'marksman.executioner.4': [V_BURST, 1], 'marksman.executioner.5': [V_RETICLE, 1],
+  'marksman.lance.1': [V_LINE, 0], 'marksman.lance.2': [V_SPLIT, 0], 'marksman.lance.3': [V_THICK, 0],
+  'marksman.lance.4': [V_LINE, 0], 'marksman.lance.5': [V_SPLIT, 0],
+  'marksman.executioner.1': [V_THICK, 1], 'marksman.executioner.2': [V_RETICLE, 1], 'marksman.executioner.3': [V_SHOVE, 0],
+  'marksman.executioner.4': [V_BURST, 1], 'marksman.executioner.5': [V_CHAIN, 1],
   'marksman.painter.1': [V_RETICLE, 0], 'marksman.painter.2': [V_RING, 0], 'marksman.painter.3': [V_LINE, 0],
-  'marksman.painter.4': [V_BURST, 0], 'marksman.painter.5': [V_STAR, 0],
+  'marksman.painter.4': [V_TOXFLASH, 0], 'marksman.painter.5': [V_SWEEP, 0],
   'rally.drums.1': [V_RING, 1], 'rally.drums.2': [V_RING, 1], 'rally.drums.3': [V_RING, 0],
-  'rally.drums.4': [V_SHOVE, 0], 'rally.drums.5': [V_FLARE, 1],
+  'rally.drums.4': [V_DUSTRING, 0], 'rally.drums.5': [V_FLARE, 1],
   'rally.banner.1': [V_LINE, 1], 'rally.banner.2': [V_BURST, 1], 'rally.banner.3': [V_RETICLE, 1],
   'rally.banner.4': [V_FLARE, 1], 'rally.banner.5': [V_FLARE, 1],
   'rally.signal.1': [V_RING, 1], 'rally.signal.2': [V_BURST, 1], 'rally.signal.3': [V_LINE, 1],

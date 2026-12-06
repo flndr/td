@@ -9,9 +9,9 @@
 //
 // Board space: x, y in tiles; device pixel = (x * S, (y + 0.5) * S) with S = device px per tile; the
 // canvas is 10 x 15 tiles (half a tile of margin above and below the 10 x 14 grid).
-import type { EnemyId, FxApi, RenderState, RendererApi, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
+import type { EnemyId, FxApi, RenderState, RendererApi, Shell, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
 import { MANIFEST, facingIndex, type Frame, type Manifest } from '../art/manifest';
-import { TOWERS } from '../config';
+import * as CONFIG from '../config';
 import { SM_CARRIER, SM_MARKED, SM_WITHERED } from '../data/marks';
 import { TM_SHOWPIECE, TM_PICK, TM_ASCENDED, TM_COOLED, TM_PATRON, TM_CHILLED, TM_PAID, TM_LOOKOUT, TM_SPUN } from '../data/marks';
 import { ArtBank, type TowerPick } from './art';
@@ -19,7 +19,7 @@ import type { Img } from './loader';
 import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
 import { buildFallbackBoard } from './fallback';
 import {
-  DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
+  DayFx, STREAM_RATE, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
   K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE,
   BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE,
   type FxHost,
@@ -33,6 +33,7 @@ import {
 } from './vtypes';
 
 const MAX_ITEMS = 2048;
+const MAX_SHELLS = 512; // power of two: start points of lobbed shells, recomputed each frame
 const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
 const SWEEP_MS = 1500;
@@ -51,6 +52,8 @@ export class SpriteRenderer implements RendererApi {
   top = 18;
   /** Images the current view still waits for (board, units, towers on the board; icons not counted). */
   loading = 0;
+  /** Things drawn with substitute art last frame (board, unit sheets by age, tower forms): 0 once all is loaded and baked. */
+  standins = 0;
   private formSeen = new Uint8Array(8 * NAGES);
   private ctx: CanvasRenderingContext2D;
   private dpr = 1;
@@ -88,7 +91,9 @@ export class SpriteRenderer implements RendererApi {
   private bucketA = new Int16Array(MAX_P);
   private bucketN = new Int16Array(8);
   private bucketOff = new Int16Array(8);
-  private mz = new Float32Array(2);
+  private mz = new Float32Array(3);
+  private mz2 = new Float32Array(3);
+  private shStart = new Float32Array(MAX_SHELLS * 3);
 
   private textSlots: TextSlot[] = [];
   private labels = new Map<string, HTMLCanvasElement>();
@@ -166,19 +171,28 @@ export class SpriteRenderer implements RendererApi {
     return ts[i];
   }
 
+  /** Muzzle of the tower's current facing: out[0], out[2] = ground point under it (tiles from the tower centre),
+   *  out[1] = height above that point (tiles). Uses the manifest's `grounds` when present; without them the
+   *  whole vertical offset counts as height (the ground point is the tile centre row). */
   private muzzle(t: Tower, out: Float32Array): void {
     const p = this.art.tower(towerFamily(t), towerAge(t), performance.now());
     const tf = this.fx.towers.get(t.id);
     const barrel = tf ? tf.barrel : 0;
+    out[2] = 0;
     if (p) {
       const tu = p.form.turret;
       if (tu && tu.muzzles.length) {
         const f = tu.spin ? 4 : facing16(t.angle);
         const list = tu.muzzles[f] ?? tu.muzzles[0];
-        if (list && list.length) { const m = list[barrel % list.length]; out[0] = m[0] / PPT; out[1] = -m[1] / PPT; return; }
+        if (list && list.length) {
+          const bi = barrel % list.length;
+          const g = tu.grounds?.[f]?.[bi];
+          setMuzzle(out, list[bi], g);
+          return;
+        }
       }
       const ms = p.form.muzzles;
-      if (ms && ms.length) { const m = ms[barrel % ms.length]; out[0] = m[0] / PPT; out[1] = -m[1] / PPT; return; }
+      if (ms && ms.length) { const bi = barrel % ms.length; setMuzzle(out, ms[bi], p.form.grounds?.[bi]); return; }
       out[0] = Math.cos(t.angle) * 0.2; out[1] = (p.form.top * 0.75) / PPT;
       return;
     }
@@ -273,9 +287,10 @@ export class SpriteRenderer implements RendererApi {
     // ---- what the view still waits for ----
     {
       let w = this.art.boardWaiting(this.shownAge) ? 1 : 0;
+      let sub = this.art.boardAge(this.shownAge, nowMs) === this.shownAge ? 0 : 1;
       for (let a = 0; a < NAGES; a++) {
-        if (this.sheetFor[a] !== -2 && this.sheetFor[a] !== a && this.art.unitWaiting(a)) w++;
-        if (this.bossFor[a] !== -2 && this.bossFor[a] !== a && this.art.bossWaiting(a)) w++;
+        if (this.sheetFor[a] !== -2 && this.sheetFor[a] !== a) { sub++; if (this.art.unitWaiting(a)) w++; }
+        if (this.bossFor[a] !== -2 && this.bossFor[a] !== a) { sub++; if (this.art.bossWaiting(a)) w++; }
       }
       const seen = this.formSeen;
       seen.fill(0);
@@ -286,8 +301,11 @@ export class SpriteRenderer implements RendererApi {
         if (seen[slot]) continue;
         seen[slot] = 1;
         if (this.art.towerWaiting(fam, age)) w++;
+        const p = this.art.tower(fam, age, nowMs);
+        if (!p || !p.exact) sub++;
       }
       this.loading = w;
+      this.standins = sub;
     }
 
     // ---- shadows ----
@@ -548,8 +566,22 @@ export class SpriteRenderer implements RendererApi {
     for (let i = 0; i < shs.length; i++) {
       const s = shs[i];
       const u = clamp01((st.time - s.t0) / s.dur);
-      const gx = (s.x0 + (s.x1 - s.x0) * u) * S, gy = (s.y0 + (s.y1 - s.y0) * u + 0.5) * S;
-      const h = arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1) * 4 * u * (1 - u);
+      // where the shell left: the ground under the launching tower's muzzle (bomblets start on the ground)
+      const o = (i & (MAX_SHELLS - 1)) * 3;
+      const src = this.towerAt(s.x0, s.y0);
+      if (src && Math.abs(src.x - s.x0) < 0.01 && Math.abs(src.y - s.y0) < 0.01) {
+        this.muzzle(src, this.mz2);
+        this.shStart[o] = s.x0 + this.mz2[0]; this.shStart[o + 1] = s.y0 + this.mz2[2]; this.shStart[o + 2] = Math.max(0, this.mz2[1]);
+      } else { this.shStart[o] = s.x0; this.shStart[o + 1] = s.y0; this.shStart[o + 2] = 0; }
+      const sx0 = this.shStart[o], sy0 = this.shStart[o + 1];
+      const gx = (sx0 + (s.x1 - sx0) * u) * S, gy = (sy0 + (s.y1 - sy0) * u + 0.5) * S;
+      const h = this.shStart[o + 2] * (1 - u) + arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1) * 4 * u * (1 - u);
+      // Direct Hit (Heavy path tier 4): a white pin on the target point during the flight
+      if (src && s.kind === 'bombard' && (src.paths?.[1] ?? 0) >= 4) {
+        const pin = bk.mark[MARK_EXPOSED];
+        ctx.globalAlpha = 0.9;
+        ctx.drawImage(pin.c, Math.round(s.x1 * S - pin.ax), Math.round((s.y1 + 0.5) * S - pin.ay - 0.1 * S));
+      }
       const sz = (s.size ?? 1) * (0.3 + 0.15 / (1 + h)) * S;
       ctx.globalAlpha = 0.5 / (1 + h * 1.5);
       ctx.drawImage(bk.blob.c, gx - sz, gy - sz * 0.62, sz * 2, sz * 1.24);
@@ -625,6 +657,29 @@ export class SpriteRenderer implements RendererApi {
       ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
       ctx.setLineDash([6 * this.dpr, 5 * this.dpr]); ctx.lineDashOffset = -nowMs / 40;
       ctx.lineWidth = 1.5 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    }
+    // Relay (Signal path tier 3): thin light lines between Rallies within 3 tiles when either owns it
+    let relay = false;
+    for (let i = 0; i < ts.length; i++) {
+      const a = ts[i];
+      if (a.type !== 'rally') continue;
+      const ra = (a.paths?.[2] ?? 0) >= 3;
+      for (let q = i + 1; q < ts.length; q++) {
+        const o = ts[q];
+        if (o.type !== 'rally' || !(ra || (o.paths?.[2] ?? 0) >= 3)) continue;
+        const dx = o.x - a.x, dy = o.y - a.y;
+        if (dx * dx + dy * dy > 9) continue;
+        if (!relay) { ctx.beginPath(); relay = true; }
+        ctx.moveTo(a.x * S, (a.y + 0.5) * S - 0.5 * S); ctx.lineTo(o.x * S, (o.y + 0.5) * S - 0.5 * S);
+      }
+    }
+    if (relay) {
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = 'rgba(0,30,60,0.25)'; ctx.stroke();
+      ctx.lineWidth = 1.3 * this.dpr; ctx.strokeStyle = 'rgba(235,248,255,0.85)'; ctx.stroke();
+      ctx.setLineDash([2 * this.dpr, 14 * this.dpr]); ctx.lineDashOffset = -nowMs / 25;
+      ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
       ctx.setLineDash([]); ctx.lineDashOffset = 0;
     }
   }
@@ -738,7 +793,7 @@ export class SpriteRenderer implements RendererApi {
     let a = e.flash > 0.05 ? e.flash * 0.75 : 0;
     if (frozen) a = Math.max(a, 0.55);
     if (a > 0.02 && p.sil) { ctx.globalAlpha = a; frame(ctx, p.sil, fr, gx, gy, kk); ctx.globalAlpha = 1; }
-    if (st) this.bodyMarks(st, gx, gy, p.kind.top * k * 0.55, time, i);
+    if (st) { const tp = p.kind.tops; this.bodyMarks(st, gx, gy, (tp && tp.length ? tp[this.uFace[i] % tp.length] : p.kind.top) * k * 0.55, time, i); }
   }
 
   /** Status marks drawn with the unit (in sort order): slowed at the feet, frozen ice, flames, cracks, brackets, sparks. */
@@ -864,7 +919,7 @@ export class SpriteRenderer implements RendererApi {
 
   private unitTop(e: Enemy, i: number): number {
     const sa = this.uSheet[i];
-    if (sa >= 0) { const p = this.art.unit(sa, enemyUnit(e), sa); if (p) return p.kind.top; }
+    if (sa >= 0) { const p = this.art.unit(sa, enemyUnit(e), sa); if (p) { const tp = p.kind.tops; return tp && tp.length ? tp[this.uFace[i] % tp.length] : p.kind.top; } }
     return [16, 20, 26, 46][UNIT_CLASS[enemyUnit(e)]];
   }
 
@@ -908,30 +963,26 @@ export class SpriteRenderer implements RendererApi {
       const kind = shellProj(s);
       const pi = PROJ_IX[kind];
       const sz = s.size ?? 1;
-      const pos = (uu: number, out: Float32Array) => {
-        out[0] = (s.x0 + (s.x1 - s.x0) * uu) * S;
-        out[1] = (s.y0 + (s.y1 - s.y0) * uu + 0.5 - (0.35 * (1 - uu) + H * 4 * uu * (1 - uu))) * S;
-      };
       // smoke trail behind gunpowder shells and the glow trail of plasma
       if (kind === 'cannonball' || kind === 'shell' || kind === 'plasma') {
         const pf = kind === 'plasma' ? bk.glint[2] : bk.puff[0];
         for (let q = 3; q >= 1; q--) {
           const uu = u - q * 0.045;
           if (uu <= 0) continue;
-          pos(uu, this.mz);
+          this.shellPos(s, i, uu, H, this.mz);
           ctx.globalAlpha = 0.45 * (1 - q / 4);
           const r = (kind === 'plasma' ? 0.08 : 0.06 + q * 0.025) * S;
           ctx.drawImage(pf.c, this.mz[0] - r, this.mz[1] - r, r * 2, r * 2);
         }
         ctx.globalAlpha = 1;
       }
-      pos(u, this.mz);
+      this.shellPos(s, i, u, H, this.mz);
       const body = bk.proj[pi];
       if (kind === 'shell') {
         // nose along the flight direction on screen
         const du = 0.01;
         const x0 = this.mz[0], y0 = this.mz[1];
-        pos(Math.min(1, u + du), this.mz);
+        this.shellPos(s, i, Math.min(1, u + du), H, this.mz);
         const a = Math.atan2(this.mz[1] - y0, this.mz[0] - x0);
         const c = Math.cos(a) * sz, sn = Math.sin(a) * sz;
         ctx.setTransform(c, sn, -sn, c, x0 + this.ox, y0 + this.oy);
@@ -944,6 +995,14 @@ export class SpriteRenderer implements RendererApi {
       }
     }
     void k;
+  }
+
+  /** Screen position of lobbed shell i at flight fraction uu (start point from shStart, set in drawShadows). */
+  private shellPos(s: Shell, i: number, uu: number, H: number, out: Float32Array): void {
+    const o = (i & (MAX_SHELLS - 1)) * 3, S = this.S;
+    const sx0 = this.shStart[o], sy0 = this.shStart[o + 1], h0 = this.shStart[o + 2];
+    out[0] = (sx0 + (s.x1 - sx0) * uu) * S;
+    out[1] = (sy0 + (s.y1 - sy0) * uu + 0.5 - (h0 * (1 - uu) + H * 4 * uu * (1 - uu))) * S;
   }
 
   // ---------- effects ----------
@@ -972,8 +1031,9 @@ export class SpriteRenderer implements RendererApi {
     }
     ctx.globalAlpha = 1;
 
-    // projectiles (direct shots)
+    // projectiles (direct shots) and the streams of fast guns
     this.drawProj(u1);
+    this.drawStreams(u1);
 
     // beams
     for (let i = 0; i < MAX_BEAMS; i++) {
@@ -1151,6 +1211,32 @@ export class SpriteRenderer implements RendererApi {
     void k;
   }
 
+  /** Guns firing faster than the eye can count: a dashed stream from the muzzle to the last target,
+   *  white-hot at full Wind-Up (TM_SPUN). Derived from DayFx's per-tower shot cadence. */
+  private drawStreams(u1: number): void {
+    const st = this.st!, fx = this.fx, ctx = this.ctx, S = this.S;
+    const ts = st.towers;
+    for (let i = 0; i < ts.length; i++) {
+      const t = ts[i];
+      const tf = fx.towers.get(t.id);
+      if (!tf || tf.gap >= 1 / STREAM_RATE || fx.time - tf.shot > 0.12) continue;
+      this.muzzle(t, this.mz2);
+      const x0 = (t.x + this.mz2[0]) * S, y0 = (t.y + this.mz2[2] + 0.5 - this.mz2[1]) * S;
+      const x1 = tf.ex * S, y1 = (tf.ey + 0.5 - 0.12) * S;
+      const spun = ((t.marks ?? 0) & TM_SPUN) !== 0;
+      const col = spun ? '#FFFFFF' : tf.kind <= 2 ? '#D8B070' : tf.kind === 4 ? '#8FF6FF' : '#FFE680';
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = (spun ? 5 : 3.6) * u1; ctx.strokeStyle = spun ? 'rgba(40,80,160,0.6)' : 'rgba(60,35,0,0.55)'; ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([7 * u1, 6 * u1]);
+      ctx.lineDashOffset = -fx.time * S * 9;
+      ctx.lineWidth = (spun ? 3 : 2) * u1; ctx.strokeStyle = col; ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    }
+  }
+
   private drawProj(u1: number): void {
     const fx = this.fx, ctx = this.ctx, S = this.S;
     // pass 0: pebbles (dark squares); 1: arrow/bolt shafts; 2: arrow heads/fletching; 3: bullets; 4: lasers
@@ -1239,6 +1325,10 @@ export class SpriteRenderer implements RendererApi {
     const ctx = this.ctx, S = this.S, d = this.dpr;
     const fam = familyOfTowerId(gh.type);
     const gx = (gh.c + 0.5) * S, gy = (gh.r + 1) * S;
+    // scenery plots are never buildable, whatever the shell says
+    const ok = gh.ok && !isScenery(gh.c, gh.r);
+    ctx.fillStyle = 'rgba(150,20,10,0.22)';
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (SCENERY[r * COLS + c]) ctx.fillRect(c * S + 1, (r + 0.5) * S + 1, S - 2, S - 2);
     // guides along the row and the column
     ctx.lineWidth = 1 * d;
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -1249,23 +1339,23 @@ export class SpriteRenderer implements RendererApi {
     ctx.stroke();
     ctx.setLineDash([]);
     // tile
-    ctx.fillStyle = gh.ok ? 'rgba(120,255,140,0.28)' : 'rgba(255,70,50,0.32)';
+    ctx.fillStyle = ok ? 'rgba(120,255,140,0.28)' : 'rgba(255,70,50,0.32)';
     ctx.fillRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
-    ctx.lineWidth = 2 * d; ctx.strokeStyle = gh.ok ? '#B8FFC0' : '#FF6A50';
+    ctx.lineWidth = 2 * d; ctx.strokeStyle = ok ? '#B8FFC0' : '#FF6A50';
     ctx.strokeRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
     // range
     const range = ghostRange(gh.type);
     if (range > 0) {
       ctx.beginPath(); ctx.arc(gx, gy, range * S, 0, TAU);
-      ctx.fillStyle = gh.ok ? 'rgba(255,255,255,0.1)' : 'rgba(255,80,60,0.1)'; ctx.fill();
+      ctx.fillStyle = ok ? 'rgba(255,255,255,0.1)' : 'rgba(255,80,60,0.1)'; ctx.fill();
       ctx.setLineDash([8 * d, 6 * d]);
-      ctx.lineWidth = 1.8 * d; ctx.strokeStyle = gh.ok ? 'rgba(255,255,255,0.85)' : 'rgba(255,110,90,0.85)'; ctx.stroke();
+      ctx.lineWidth = 1.8 * d; ctx.strokeStyle = ok ? 'rgba(255,255,255,0.85)' : 'rgba(255,110,90,0.85)'; ctx.stroke();
       ctx.setLineDash([]);
     }
     // the form (always the family's first form) at half strength
     const age = FIRST_AGE[fam];
     const p = this.art.tower(fam, age, nowMs);
-    ctx.globalAlpha = gh.ok ? 0.7 : 0.4;
+    ctx.globalAlpha = ok ? 0.7 : 0.4;
     const ring = this.bk!.ring[FAMILY_IX[fam]];
     ctx.drawImage(ring.c, gx - ring.ax, gy - ring.ay);
     if (p) {
@@ -1277,7 +1367,7 @@ export class SpriteRenderer implements RendererApi {
       ctx.drawImage(m.c, gx - m.ax, gy - m.ay);
     }
     ctx.globalAlpha = 1;
-    if (!gh.ok) {
+    if (!ok) {
       ctx.lineWidth = 3 * d; ctx.strokeStyle = '#FF3B2A'; ctx.lineCap = 'round';
       const r = S * 0.22;
       ctx.beginPath(); ctx.moveTo(gx - r, gy - r); ctx.lineTo(gx + r, gy + r); ctx.moveTo(gx + r, gy - r); ctx.lineTo(gx - r, gy + r); ctx.stroke();
@@ -1364,10 +1454,23 @@ export class SpriteRenderer implements RendererApi {
 
 const FALLBACK_RANGE: Record<TowerId, number> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
 function ghostRange(type: TowerId): number {
-  const d = (TOWERS as Partial<Record<TowerId, { base?: { range?: number } }>>)[type];
+  const d = (CONFIG.TOWERS as Partial<Record<TowerId, { base?: { range?: number } }>>)[type];
   return d?.base?.range ?? FALLBACK_RANGE[type];
 }
 
+function setMuzzle(out: Float32Array, m: readonly [number, number], g: readonly [number, number] | undefined): void {
+  out[0] = m[0] / PPT;
+  if (g) { out[2] = g[1] / PPT; out[1] = (g[1] - m[1]) / PPT; }
+  else { out[2] = 0; out[1] = -m[1] / PPT; }
+}
+/** Tiles of the fixed scenery plots (never buildable; config.SCENERY_TILES, read defensively). */
+const SCENERY = (() => {
+  const m = new Uint8Array(COLS * ROWS);
+  const list = (CONFIG as { SCENERY_TILES?: readonly (readonly [number, number])[] }).SCENERY_TILES ?? [];
+  for (const [c, r] of list) if (c >= 0 && c < COLS && r >= 0 && r < ROWS) m[r * COLS + c] = 1;
+  return m;
+})();
+function isScenery(c: number, r: number): boolean { return c >= 0 && c < COLS && r >= 0 && r < ROWS && SCENERY[r * COLS + c] === 1; }
 function clamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
 function facing16(angle: number): number {
   let i = Math.round(angle / (TAU / 16)) % 16;

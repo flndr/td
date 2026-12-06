@@ -25,7 +25,7 @@ export interface SaveData {
 }
 
 const KEY = 'neon-swarm.save.v1';
-const META_IDS: MetaId[] = ['dmg', 'gold', 'start', 'xp', 'lives', 'crit'];
+const META_IDS: MetaId[] = ['dmg', 'gold', 'start', 'xp', 'lives', 'crit', 'heirloom'];
 const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
 const MAX_PICKS = 5;
 

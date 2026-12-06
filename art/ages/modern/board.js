@@ -94,7 +94,7 @@ export default async function board(B) {
     B.place(K.rocks(31, 5, 0.18, 0.08), 6.6, 0.85, { name: 'NE rocks', sort: 0.85 });
   }
   // south-west: a small farm depot (shed, silo, bales, fence) on its own yard
-  B.place(farm(), 1.0, 13.25, { name: 'SW farm', ss: 2, sort: 13.25 });
+  B.place(K.scale(farm(), 1.35), 1.02, 13.28, { name: 'SW farm', ss: 2, sort: 13.28 });
   [[0.25, 12.4], [1.8, 12.55]].forEach(([x, y], i) => B.place(K.tree(140 + i * 3, 0.85), x, y, { name: 'SW tree', sort: y }));
   // south-east: a rock field around a pond with reeds and two pines
   B.place(K.rocks(41, 7, 0.26, 0.1), 8.45, 13.6, { name: 'SE rocks', sort: 13.6 });

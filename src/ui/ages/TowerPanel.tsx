@@ -1,5 +1,6 @@
 // Tower panel, ages version (FINAL.md 5.2): header, stats, waiting pick, the three ability paths as
 // tier sockets, the age progress / Advance row, targeting, and the three upgrade tracks.
+import type { ComponentChild } from 'preact';
 import { useState } from 'preact/hooks';
 import { AgeBadge, Portrait, Price, useLongPress } from './common';
 import { ChevronI, CloseI, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
@@ -26,6 +27,8 @@ export interface TowerPanelProps {
   onChangeLast?: () => void;
   /** Path row expanded when the panel opens. */
   initialOpen?: PathSlot | null;
+  /** Family-specific block under the stats (Rally champion, Treasury payout); omitted when empty. */
+  details?: ComponentChild;
 }
 
 const MODE_LABEL: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
@@ -147,6 +150,7 @@ export function TowerPanel(p: TowerPanelProps) {
           <span class="ag-tab">{t.stats}</span>
           {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
         </div>
+        {p.details}
 
         {t.pending > 0 && (
           <button class="ag-pn-wait" onClick={p.onOpenPick}>

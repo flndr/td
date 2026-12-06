@@ -179,7 +179,9 @@ export function Lab() {
             <div class="lab-row" key={m.id}>
               <div class="lab-txt">
                 <span class="lab-name">{m.name} <span class="lab-lv">{lv}/{m.max}</span></span>
-                <span class="lab-eff">{lv > 0 ? <>Now <b>{metaEffect(m.desc, lv)}</b></> : <>Each level: {m.desc}</>}</span>
+                <span class="lab-eff">
+                  {lv > 0 ? <>Now <b>{metaEffect(m.id, lv)}</b>{!maxed && <> · next {metaEffect(m.id, lv + 1)}</>}</> : <>Level 1: {metaEffect(m.id, 1)}</>}
+                </span>
               </div>
               <button class={'btn buy' + (ok ? '' : ' poor')} disabled={maxed}
                 aria-label={maxed ? `${m.name} maxed` : `Buy ${m.name} for ${price} shards`}

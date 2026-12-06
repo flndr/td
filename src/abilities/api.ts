@@ -161,6 +161,7 @@ export interface SimEnemy extends Enemy {
   rangedUntil?: number;        // Ranging Shot: ranged by a Lance until this game time
   doseA?: number; doseB?: number; // Shock Dose: game times of its last two doses (older, newer)
   leached?: number;            // Leaching: share of its kill gold it has dripped so far
+  weighed?: number;            // Weigh Station: 1 once it has paid its toll
 }
 
 export interface SimShell extends Shell {

@@ -75,6 +75,10 @@ const L_CV_AT = 17;      // Converge: game time of the pending beam of a lone la
 const L_CV_X = 18;       // Converge: its target point, x
 const L_CV_Y = 19;       //   y
 const A_CELL_T = 23;     // Storm Cells: timer, s
+const C_LIQ_N = 18;      // Liquidation: payouts counted
+const C_LIQ_KEPT = 19;   // Liquidation: liquidations kept
+const M_HEAP_AT = 3;     // By the Heap: time of the heap's first kill
+const M_HEAP_N = 23;     // By the Heap: kills in the heap
 const G_GB_N = 11;       // Grenade Belt: shots counted
 const G_GB_NEXT = 12;    // Grenade Belt: earliest time of the next grenade
 const G_LR_TOK = 18;     // Live Rounds: arc tokens
@@ -1629,6 +1633,114 @@ function stormCells(d: SynergyDef): SynergyImpl[] {
   }];
 }
 
+/** Weigh Station (Salvage + Cryo): the first cold pulse that touches an enemy takes a toll of its kill gold. */
+function weighStation(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'snare', hooks: {
+      hit: (_t, e, _taken, _crit, ctx) => {
+        if (e.weighed || dot(ctx)) return;
+        e.weighed = 1; // once in its life, whichever machine takes it
+        const share = e.boss ? N.boss_toll : N.toll;
+        e.shakePaid += share; // it counts toward the x4 on its kill gold
+        ctx.addGold(share * e.gold * ctx.mods.gold, e.x, e.y - e.r);
+      },
+    },
+  }];
+}
+
+/** Liquidation (Salvage + Cryo): every Nth payout freezes and gilds everything in the cold field instead. */
+function liquidation(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'treasury', flags: SYN_PAYOUT_WATCH, hooks: {
+      payout: (t, amount) => {
+        const cryo = sibling(t, 'snare');
+        if (!cryo) return amount;
+        const c = cryo.ab[C_LIQ_N] + 1;
+        if (c < N.every_payouts) { cryo.ab[C_LIQ_N] = c; return amount; }
+        cryo.ab[C_LIQ_N] = 0;
+        if (cryo.ab[C_KEPT] > 0) cryo.ab[C_KEPT]--; // this payout's Frozen Asset becomes the Liquidation
+        if (cryo.ab[C_LIQ_KEPT] < N.kept) cryo.ab[C_LIQ_KEPT]++;
+        return amount;
+      },
+    },
+  }, {
+    id: d.id, on: 'snare', hooks: {
+      step: (t, _dt, ctx) => {
+        if (!(t.ab[C_LIQ_KEPT] > 0) || ctx.full) return;
+        const n = ctx.inRange(t, QB);
+        if (n === 0) return;
+        t.ab[C_LIQ_KEPT]--;
+        for (let i = 0; i < n; i++) {
+          const e = QB[i];
+          if (e.boss) slow(e, t.s.slow, N.freeze_time, t, ctx, 1); else freeze(e, ctx);
+          gild(e, e.boss ? N.boss_gilded : N.gilded, N.duration, ctx);
+        }
+        ctx.fx.ability(d.id, t.x, t.y, t.x, t.y, t.s.range, t);
+        ctx.towerSound(t, PROC_BIG);
+      },
+      picked: (t) => { t.ab[C_LIQ_N] = 0; t.ab[C_LIQ_KEPT] = 0; },
+      sold: (t) => { t.ab[C_LIQ_KEPT] = 0; },
+    },
+  }];
+}
+
+/** By the Heap (Salvage + Mortar): kills of the mortar close together are one heap; each further kill of it pays more. */
+function byTheHeap(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      claim: (t, e, killer, ctx) => {
+        if (killer !== t) return;
+        const ab = t.ab;
+        if (ctx.time - ab[M_HEAP_AT] > N.window) { ab[M_HEAP_AT] = ctx.time; ab[M_HEAP_N] = 0; } // the first kill of a new heap
+        let v = ab[M_HEAP_N] * N.per_kill;
+        if (v > N.max) v = N.max;
+        if (e.boss) v *= N.boss_share;
+        if (v > 0) gild(e, v, GILD_HOLD, ctx);
+        ab[M_HEAP_N]++;
+      },
+      picked: (t) => { t.ab[M_HEAP_AT] = -99; t.ab[M_HEAP_N] = 0; },
+    },
+  }];
+}
+
+/** Slag Pour (Salvage + Mortar): a scrap shell leaves a slag pool where it lands: Burning and Gilded while they stand in it. */
+function slagPour(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  const slag = (z: SimZone, t: SimTower): boolean => z.src === t && z.kind === 'scar';
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      land: (t, sh, _hits, _n, ctx) => {
+        if (!(sh.tag & T_SCRAP)) return;
+        sh.tag &= ~T_SCRAP; // one pool per scrap shell, where it lands first
+        const zones = ctx.zones;
+        if (zones) { // at most max_pools of its own: the oldest goes
+          let n = 0, old: SimZone | null = null;
+          for (let i = 0; i < zones.length; i++) { const z = zones[i]; if (slag(z, t) && ctx.time < z.until) { n++; if (!old || z.born < old.born) old = z; } }
+          if (n >= N.max_pools && old) ctx.removeZone(old);
+        }
+        const z = ctx.zone(t, 'scar');
+        z.x = sh.x1; z.y = sh.y1; z.x1 = sh.x1; z.y1 = sh.y1; z.r = sh.radius; z.r0 = sh.radius;
+        z.born = ctx.time; z.until = ctx.time + N.duration; z.dps = 0; z.base = 0; z.tick = 0; z.d = -1; z.follow = null; z.inside = 0; z.fam = 'bombard';
+        ctx.fx.ability(d.id, z.x, z.y, z.x, z.y, z.r, t);
+      },
+      zoneTick: (t, z, hits, n, ctx) => {
+        if (z.kind !== 'scar') return;
+        const v = t.s.dmg * N.burn_share;
+        for (let k = 0; k < n; k++) {
+          const e = hits[k];
+          if (!e.alive) continue;
+          burn(e, v, t.s.dmg, t, ctx);
+          gild(e, e.boss ? N.boss_gilded : N.gilded, TICK + N.linger, ctx);
+        }
+      },
+      sold: (t, ctx) => { const zones = ctx.zones; if (zones) for (let i = 0; i < zones.length; i++) if (slag(zones[i], t)) ctx.removeZone(zones[i]); },
+    },
+  }];
+}
+
 // ====================================================================================================
 // The catalogue of effects, by node id
 // ====================================================================================================
@@ -1668,6 +1780,10 @@ const SPECS: Readonly<Record<string, Spec>> = {
   'syn:shooter+bombard:2': { keys: ['damage', 'max_hits'], rule: '3b353cb5', make: canisterShells },
   'syn:storm+plague:2': { keys: ['radius_mul', 'life', 'max_radius'], rule: 'd39f4068', make: boilOff },
   'syn:storm+plague:3': { keys: ['per_s', 'damage', 'jumps', 'max_per_s'], rule: '07c5fa50', make: stormCells },
+  'syn:treasury+snare:2': { keys: ['toll', 'boss_toll'], rule: 'c067a7f9', make: weighStation },
+  'syn:treasury+snare:3': { keys: ['every_payouts', 'gilded', 'boss_gilded', 'duration', 'freeze_time', 'kept'], rule: 'b2b1b7a8', make: liquidation },
+  'syn:treasury+bombard:2': { keys: ['window', 'per_kill', 'max', 'boss_share'], rule: '1eed16b0', make: byTheHeap },
+  'syn:treasury+bombard:3': { keys: ['duration', 'burn_share', 'gilded', 'boss_gilded', 'linger', 'max_pools'], rule: '7e41eb7d', make: slagPour },
   'syn:snare+bombard:1': { keys: ['slow_share', 'slow_time', 'every', 'freeze_time'], rule: 'cbed7b4b', make: frostShells },
   'syn:shooter+bombard:1': { keys: ['every', 'damage', 'radius', 'max_per_s'], rule: '7b7779f2', make: grenadeBelt },
   'syn:storm+plague:1': { keys: ['pool_share', 'charged'], rule: '4e5a37e1', make: livePools },

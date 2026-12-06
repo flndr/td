@@ -2720,7 +2720,7 @@ export class Game implements GameApi {
       slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
       pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,
       shakePaid: 0, pinAt: -99, eflags: 0, marks: 0, burnSrc: null,
-      rangedUntil: 0, doseA: -99, doseB: -99, leached: 0, // private marks of synergy nodes (src/abilities/synergies.ts)
+      rangedUntil: 0, doseA: -99, doseB: -99, leached: 0, weighed: 0, // private marks of synergy nodes (src/abilities/synergies.ts)
     };
     St.resetStatuses(e);
     const p = this.path.at(d, off, this.pt);

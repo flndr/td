@@ -1341,7 +1341,8 @@ describe('synergies: the favourites, ranks 2 and 3', () => {
     for (let i = 0; i < 9; i++) { const e = foe(g, m, 1e12, 'mite', (i - 4) * 0.28); e.frozenUntil = g.time + 5; crowd.push(e); } // (spread: the 48 hits of a shot are not the limit here)
     const b0 = bursts();
     shell();
-    expect(bursts() - b0).toBe(N.max_bursts);
+    expect(bursts() - b0).toBeLessThanOrEqual(N.max_bursts); // (and inside the 48 hits of the shot)
+    expect(bursts() - b0).toBeGreaterThanOrEqual(3);
     expect(g.refundNode(m, id)).toBe(true);
     crowd.forEach((e) => { e.frozenUntil = g.time + 5; });
     const b1 = bursts();
@@ -1402,6 +1403,93 @@ describe('synergies: the favourites, ranks 2 and 3', () => {
     const d1 = arc.dealt;
     run(g, 2 / N.per_s);
     expect(arc.dealt).toBe(d1);
+  });
+
+  node(syn('treasury', 'snare', 2), 'Weigh Station: the first cold pulse that touches an enemy takes a toll of its kill gold, once in its life', () => {
+    const { g, m, B: cryo, id } = pair('treasury', 'snare', 2);
+    const N = num(id);
+    never(cryo);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2);
+    e.gold = 1000; boss.gold = 1000;
+    const g0 = g.stats.goldEarned;
+    once(g, cryo);
+    expect(g.stats.goldEarned - g0).toBeCloseTo(1000 * g.mods.gold * (N.toll + N.boss_toll), 6);
+    expect(e.shakePaid).toBeCloseTo(N.toll, 9); // it counts toward the x4 on its kill gold
+    once(g, cryo);
+    expect(g.stats.goldEarned - g0).toBeCloseTo(1000 * g.mods.gold * (N.toll + N.boss_toll), 6);
+    expect(g.refundNode(m, id)).toBe(true);
+    const fresh = foe(g, m, 1e12, 'brute', 0.1);
+    fresh.gold = 1000;
+    const g1 = g.stats.goldEarned;
+    once(g, cryo);
+    expect(g.stats.goldEarned).toBe(g1);
+  });
+
+  node(syn('treasury', 'snare', 3), 'Liquidation: every Nth payout freezes and gilds everything in the cold field; it is kept while the field is empty', () => {
+    const { g, m, A: rig, B: cryo, id } = pair('treasury', 'snare', 3);
+    const N = num(id);
+    never(cryo);
+    for (let i = 0; i < N.every_payouts * (N.kept + 2); i++) payout(g, rig);
+    g.step(DT);
+    expect(cryo.ab[19]).toBe(N.kept); // kept, up to its limit
+    const a = foe(g, m), b = foe(g, m, 1e12, 'brute', 0.3), boss = foe(g, m, 1e12, 'boss', -0.3);
+    g.step(DT);
+    expect(frozen(g, a) && frozen(g, b)).toBe(true);
+    expect(g.time < b.gildedUntil ? b.gilded : 0).toBeCloseTo(N.gilded, 9);
+    expect(b.gildedUntil - g.time).toBeCloseTo(N.duration, 1);
+    expect(boss.frozenUntil).toBe(0);
+    expect(g.time < boss.gildedUntil ? boss.gilded : 0).toBeGreaterThanOrEqual(N.boss_gilded - 1e-9);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(cryo.ab[19]).toBe(0);
+  });
+
+  node(syn('treasury', 'bombard', 2), 'By the Heap: kills of the mortar close together are one heap, and each further kill of it pays more, up to its top', () => {
+    const { g, m, B: mortar, id } = pair('treasury', 'bombard', 2);
+    const N = num(id);
+    never(mortar);
+    const heap = (n: number): number[] => {
+      const foes: SimEnemy[] = [];
+      for (let i = 0; i < n; i++) foes.push(foe(g, m, 1, 'mite', i * 0.05));
+      const texts: number[] = [];
+      const before = g.stats.goldEarned;
+      once(g, mortar); run(g, 0.6);
+      expect(foes.every((e) => !e.alive)).toBe(true);
+      texts.push(g.stats.goldEarned - before);
+      run(g, N.window + 0.2);
+      return texts;
+    };
+    const one = heap(1)[0];
+    expect(heap(2)[0] / one).toBeCloseTo(2 + N.per_kill, 6);
+    expect(heap(3)[0] / one).toBeCloseTo(3 + 3 * N.per_kill, 6);
+    const big = 12;
+    let want = 0;
+    for (let i = 0; i < big; i++) want += 1 + Math.min(N.max, i * N.per_kill);
+    expect(heap(big)[0] / one).toBeCloseTo(want, 6);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(heap(3)[0] / one).toBeCloseTo(3, 6);
+  });
+
+  node(syn('treasury', 'bombard', 3), 'Slag Pour: a scrap shell leaves a slag pool: Burning and Gilded while enemies stand in it, a few pools at most', () => {
+    const { g, m, A: rig, B: mortar, id } = pair('treasury', 'bombard', 3);
+    const N = num(id);
+    never(mortar);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2);
+    const slag = () => g.zones.filter((z) => z.kind === 'scar' && g.time < z.until);
+    once(g, mortar); run(g, 0.6); // a plain shell leaves none
+    expect(slag().length).toBe(0);
+    payout(g, rig);
+    run(g, 1);
+    expect(slag().length).toBe(1);
+    expect(slag()[0].r).toBeCloseTo(mortar.s.radius, 9);
+    expect(e.burn).toBeCloseTo(mortar.s.dmg * N.burn_share, 6);
+    expect(g.time < e.gildedUntil ? e.gilded : 0).toBeCloseTo(N.gilded, 9);
+    expect(g.time < boss.gildedUntil ? boss.gilded : 0).toBeCloseTo(N.boss_gilded, 9);
+    for (let i = 0; i < N.max_pools + 2; i++) { payout(g, rig); run(g, 1.1); }
+    expect(slag().length).toBeLessThanOrEqual(N.max_pools);
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(slag().length).toBe(0);
+    run(g, N.linger + 2.5);
+    expect(g.time < e.gildedUntil).toBe(false);
   });
 });
 

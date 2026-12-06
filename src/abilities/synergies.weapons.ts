@@ -76,6 +76,7 @@ const EPS = 1e-9;
 const BUCKET = 0.2;           // a token bucket holds this many seconds of its rate (at least one token)
 const RATE_CAP = 2;           // the usual cap on boosted fire rate: +200% (rally.ts)
 const BURST_SLACK = 0.05;     // Belt-Fed Lance: the last burst shot is due at the end of the burst: it may be this late
+const STEP_SLACK = 1e-6;      // a time limit that whole steps should meet exactly is set this much early
 const GATE = 1;               // a frost line's zone.base: it is a frost gate
 const T_SEED = SHELL.SYN_A;   // shell tag: it plants a storm where it lands (Storm Seed; Frost Shells' bit is another pair's)
 const FAR_MAX = 8;            // Far Strike: most enemies of one lance shot kept
@@ -224,7 +225,7 @@ function creepingFrost(d: SynergyDef): SynergyImpl[] {
       hit: (t, e, _taken, _crit, ctx) => {
         const time = ctx.time;
         // Frozen before this hit: a freeze that began in this step (an ice round's own) is not passed on yet
-        if (!(time < e.frozenUntil) || e.frozenUntil - time > FREEZE_TIME - EPS || ctx.full || dot(ctx)) return;
+        if (!(time < e.frozenUntil) || Math.abs(e.frozenUntil - time - FREEZE_TIME) < EPS || ctx.full || dot(ctx)) return;
         const ab = t.ab;
         if (refill(ab, G_CF_TOK, G_CF_AT, N.max_per_s, time) < 1) return;
         // the nearest enemy that passes the freeze gate (no boss, not Frozen, not immune after a thaw)
@@ -332,8 +333,10 @@ function madMinute(d: SynergyDef): SynergyImpl[] {
   /** While it runs: the belt's next shot is its Nth, and its gap between two grenades is the Mad Minute's. */
   const prime = (ab: Float64Array, time: number): void => {
     if (ab[GB_N] < BELT.every - 1) ab[GB_N] = BELT.every - 1;
+    // (the belt set its next grenade `gap` after the last one; a step's width of slack, so that 1/60 s steps
+    // add up to the faster gap exactly)
     const gap = 1 / BELT.max_per_s, fast = 1 / N.max_per_s;
-    if (fast < gap && ab[GB_NEXT] > time + fast) ab[GB_NEXT] += fast - gap; // (the belt set it `gap` after its grenade)
+    if (fast < gap && ab[GB_NEXT] > time + fast) ab[GB_NEXT] += fast - gap - STEP_SLACK;
   };
   return [{
     id: d.id, on: 'shooter', hooks: {

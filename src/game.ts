@@ -3578,7 +3578,7 @@ export class Game implements GameApi {
       if (this.time >= z.until) {
         list[i] = list[list.length - 1];
         list.pop();
-        if (z.kind === 'pool') this.zonePool.push(z);
+        if (z.kind === 'pool' && !z.extra) this.zonePool.push(z); // (an extra pool was made by ability code, not taken from the pool)
         continue;
       }
       i++;

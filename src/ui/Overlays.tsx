@@ -210,9 +210,11 @@ export function GameOver() {
           )}
         </div>
         <FamilySummary rows={shares.value} max={8} />
-        <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>
-        <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />UPGRADES</button>
-        <button class="btn link" onClick={() => act().toTitle()}>Title screen</button>
+        <div class="over-actions">
+          <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />AGAIN</button>
+          <button class="btn big lab" onClick={() => act().openLab('over')}><ShardIcon size={16} />UPGRADES</button>
+          <button class="btn link" onClick={() => act().toTitle()}>Title screen</button>
+        </div>
         {inSite.value && (
           <div class="site-links"><a class="site-link" href="../leaderboard/">Leaderboard</a><a class="site-link" href="../">Website</a></div>
         )}

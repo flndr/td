@@ -568,7 +568,28 @@ button:disabled { cursor: default; }
 .pc-desc { font-size: 14px; color: #c3c9e6; line-height: 1.3; }
 
 /* menus (pause, game over) */
-.ov-pause, .ov-over { justify-content: center; }
+/* The pause and game-over cards must never be taller than the screen: the page viewer inside a phone browser is
+   only about 590 px tall. The overlay scrolls, the card is centred while it fits (auto margins), and the
+   game-over actions stay in reach at the bottom of the screen. */
+.ov-pause, .ov-over { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.ov-pause .menu, .ov-over .menu { flex: none; margin: auto 0; }
+.over-actions { position: sticky; bottom: 0; z-index: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 6px; background: linear-gradient(180deg, rgba(12, 15, 30, 0), rgba(12, 15, 30, 0.96) 22%); }
+.over-actions .btn.big { width: 100%; }
+@media (max-height: 700px) {
+  .ov-over { padding-top: calc(var(--sat) + 8px); padding-bottom: calc(var(--sab) + 8px); }
+  .ov-over .menu { gap: 6px; padding: 10px 12px 10px; }
+  .ov-over .menu > svg:first-child { display: none; }
+  .ov-over .over-h { font-size: 19px; letter-spacing: 0.1em; }
+  .ov-over .over-wave { flex-direction: row; align-items: baseline; gap: 10px; }
+  .ov-over .ow-n { font-size: 38px; }
+  .ov-over .over-grid { grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 0; }
+  .ov-over .og { padding: 5px 2px; gap: 1px; }
+  .ov-over .og .lbl { font-size: 9px; letter-spacing: 0.08em; }
+  .ov-over .og .v { font-size: 16px; }
+  .ov-over .og.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 10px; }
+  .over-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .over-actions .btn.link { grid-column: 1 / -1; min-height: 36px; }
+}
 .menu {
   width: 100%;
   display: flex;

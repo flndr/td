@@ -19,8 +19,8 @@
 // machine (the mean of Gun, Arc, Mortar and Lance alone: level = the age's cap, spine to the age's top grade, no tiers,
 // so with Focus) would stop half of the wave if nothing died; 1.00 = that reference's health stopped. A build
 // that stops more than 75% is re-run with the health x4 (up to five times) and its absolute health stopped is
-// used, so strong builds are not capped at "everything died". Gold per wave (kill gold and Salvage payouts) is
-// shown beside worth, never added to it.
+// used, so strong builds are not capped at "everything died". Gold per wave (kill gold and Salvage payouts, at the calibrated
+// health) is shown beside worth, never added to it.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Game } from '../src/game';
@@ -210,7 +210,7 @@ function worth(b: Build): Worth {
       }
       if (process.env.MM_DEBUG) console.log(`  wave ${wave} ${shape.name}: ${trace.join(' ')} -> ${f2(r.stopped / c.unit)}`);
       sum += r.stopped / c.unit; n++;
-      if (kind === 'reg') out.goldWave += r.gold;
+      if (kind === 'reg') out.goldWave += first.gold; // at the calibrated health, so builds compare at the same enemies
       out.machineGold = r.machineGold; out.err ||= r.err;
     }
     out[kind] = sum / n;
@@ -225,7 +225,7 @@ const mean = (v: { reg: number; boss: number }): number => (v.reg + v.boss) / 2;
 
 // ------------------------------------------------------------------ output helpers
 
-const f2 = (v: number): string => (v === 0 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 0.01 ? v.toPrecision(3) : v.toExponential(1));
+const f2 = (v: number): string => (Math.abs(v) < 1e-9 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 0.01 ? v.toPrecision(3) : v.toExponential(1));
 const gfmt = (v: number): string => (v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(0));
 const pct = (v: number): string => `${v >= 0 ? '+' : ''}${(100 * v).toFixed(0)}%`;
 const row = (cells: (string | number)[], widths: number[]): string => cells.map((c, i) => (i === 0 ? String(c).padEnd(widths[0]) : String(c).padStart(widths[i] ?? 9))).join(' ');
@@ -347,7 +347,7 @@ function cmdLanes(): void {
       }
       const allNodes = [...fit({ level: L, worldAge: w, nodes: [...spine(m, G), ...tiersOf(m, G)] }).build.nodes];
       const all = worth({ level: L, world: w, nodes: allNodes, items: [] });
-      console.log(row([laneTitle(m), f2(mean(base)), gfmt(base.goldWave), best.name, f2(mean(best.v)), mean(base) > 0 ? 'x' + (mean(best.v) / mean(base)).toFixed(1) : '-', f2(mean(all)), all.left], W));
+      console.log(row([laneTitle(m), f2(mean(base)), gfmt(base.goldWave), best.name, f2(mean(best.v)), mean(base) > 1e-6 ? 'x' + (mean(best.v) / mean(base)).toFixed(1) : '-', f2(mean(all)), all.left], W));
     }
   }
 }
@@ -467,9 +467,11 @@ const SUSPECTS: Suspect[] = [
   { node: 'Dynamo Barrel', a: 'shooter', b: 'storm', age: 2, tiers: ['tier:shooter.hailstorm.1', 'tier:shooter.hailstorm.2', 'tier:shooter.hailstorm.3', 'tier:shooter.hailstorm.4', 'tier:shooter.hailstorm.5'], note: 'on a Hailstorm gun' },
   { node: 'Icebreaker', a: 'snare', b: 'bombard', age: 2, note: 'with Icefall / Frost Shells' },
   { node: 'Icefall', a: 'snare', b: 'bombard', age: 2, note: 'on Frost Shells' },
-  { node: 'Slipstream', a: 'storm', b: 'snare', age: 2, note: '' },
+  { node: 'Slipstream', a: 'shooter', b: 'marksman', age: 0, note: 'Gun+Lance rank 1' },
+  { node: 'Slipstream', a: 'shooter', b: 'marksman', age: 2, note: 'Gun+Lance, late' },
   { node: 'Canister Shells', a: 'shooter', b: 'bombard', age: 2, note: '' },
-  { node: 'Lancet', a: 'plague', b: 'marksman', age: 2, tiers: ['tier:marksman.painter.1', 'tier:marksman.painter.2', 'tier:marksman.painter.3', 'tier:marksman.painter.4', 'tier:plague.corrosion.1', 'tier:plague.corrosion.2'], note: 'with Catalyst and Build-up' },
+  // Lancet is the Chem + Lance pair: its three nodes with Catalyst (Painter 4) and Build-up (Corrosion 2)
+  ...['Venom Slug', 'Vial Round', 'Outbreak Shot'].map((node): Suspect => ({ node, a: 'plague', b: 'marksman', age: 2, tiers: ['tier:marksman.painter.1', 'tier:marksman.painter.2', 'tier:marksman.painter.3', 'tier:marksman.painter.4', 'tier:plague.corrosion.1', 'tier:plague.corrosion.2'], note: 'Lancet, with Catalyst and Build-up' })),
   { node: 'Fire Order', a: 'rally', b: 'shooter', age: 2, tiers: ['tier:rally.drums.1', 'tier:rally.drums.2', 'tier:rally.drums.3'], note: 'with Sync Fire' },
   { node: 'Sync Fire', a: 'rally', b: 'marksman', age: 2, note: 'free shots on a heavy Lance' },
   { node: 'Sprung Trap', a: 'rally', b: 'snare', age: 0, note: '' },
@@ -501,45 +503,50 @@ function cmdSuspects(): void {
 // ------------------------------------------------------------------ items
 
 function cmdItems(): void {
-  const fullLane = (m: MasteryId): Build => {
-    const w = AGES() - 1, G = topGrade(w);
-    return { level: capOf(w), world: w, nodes: [...fit({ level: capOf(w), worldAge: w, nodes: [...spine(m, G), ...tiersOf(m, G)] }).build.nodes], items: [] };
-  };
+  const w = AGES() - 1, G = topGrade(w), L = capOf(w);
+  const fullLane = (m: MasteryId): Build => ({ level: L, world: w, nodes: [...fit({ level: L, worldAge: w, nodes: [...spine(m, G), ...tiersOf(m, G)] }).build.nodes], items: [] });
   const preset = (id: string): Build => { const p = PRESET_BUILDS.find((x) => x.id === id)!; return { level: p.level, world: p.worldAge, nodes: [...p.nodes], items: [] }; };
+  const SUPPORTS = new Set<MasteryId>(['rally', 'treasury']);
+  /** Standard specialist: the lane alone with every tier open (Command and Salvage have no weapon of their own:
+   *  their pair with a whole Mortar lane instead). Standard pair: a Future preset with the mastery, else Quagmire. */
+  const specFor = (m: MasteryId): { name: string; b: Build } => SUPPORTS.has(m)
+    ? { name: `${laneTitle(m)}+Mortar`, b: { level: L, world: w, nodes: [...fit({ level: L, worldAge: w, nodes: [...pairBuild(m, 'bombard', w, false).nodes, ...tiersOf('bombard', G)] }).build.nodes], items: [] } }
+    : { name: laneTitle(m), b: fullLane(m) };
   const pairFor = (m?: MasteryId): { name: string; b: Build } => {
-    const p = PRESET_BUILDS.find((x) => x.worldAge === AGES() - 1 && m && x.nodes.includes(`spine:${m}:0` as NodeId) && x.nodes.filter((n) => /^spine:[a-z]+:0$/.test(n)).length === 2)
-      ?? PRESET_BUILDS.find((x) => x.id === 'quagmire') ?? PRESET_BUILDS[PRESET_BUILDS.length - 1];
+    const p = PRESET_BUILDS.find((x) => x.worldAge === w && m && x.nodes.includes(`spine:${m}:0` as NodeId) && x.nodes.filter((n) => /^spine:[a-z]+:0$/.test(n)).length === 2 && x.id !== 'depot')
+      ?? PRESET_BUILDS.find((x) => x.id === 'quagmire')!;
     return { name: p.id, b: preset(p.id) };
   };
-  /** Worth of the build's last 3 or more points: the build without its last nodes (same level). */
-  const pointValue = new Map<string, number>();
-  const threePts = (b: Build): number => {
+  /** The machine's own price of a tree point: the geometric mean gain per point over everything it bought beyond
+   *  its bare spines (the same level, so the bare machine has those points as Focus if it runs one mastery). */
+  const rateCache = new Map<string, number>();
+  const pointRate = (b: Build): number => {
     const k = bkey(b);
-    if (!pointValue.has(k)) {
-      let pts = 0, cut = b.nodes.length;
-      while (cut > 0 && pts < 3) { cut--; pts += nodeCostOf(b.nodes[cut]); }
-      const less = worth({ ...b, nodes: b.nodes.slice(0, cut) });
-      pointValue.set(k, (mean(worth(b)) / Math.max(1e-12, mean(less)) - 1) * 3 / Math.max(1, pts));
+    if (!rateCache.has(k)) {
+      const bare = b.nodes.filter((n) => n.startsWith('spine:'));
+      const extra = b.nodes.filter((n) => !n.startsWith('spine:')).reduce((a, n) => a + nodeCostOf(n), 0);
+      const ratio = mean(worth(b)) / Math.max(1e-12, mean(worth({ ...b, nodes: bare })));
+      rateCache.set(k, extra > 0 && ratio > 0 ? Math.pow(ratio, 1 / extra) - 1 : 0);
     }
-    return pointValue.get(k)!;
+    return rateCache.get(k)!;
   };
-  console.log('Each item fitted to a standard specialist (the lane\'s one-mastery machine with every tier open, Future, level 60; the Gun for items of no mastery) and to a standard pair (a Future preset with that mastery, else Quagmire).');
-  console.log('gain = worth with / without - 1; "3 pts" = what the build\'s last three tree points are worth on that machine; FLAG BIG > 3 points, NIL < 2% and no gold.');
-  const W = [18, 9, 7, 7, 7, 7, 13, 7, 7, 7, 6];
-  console.log(row(['item', 'spec', 'gain', 'gold', '3 pts', 'flag', 'pair', 'gain', 'gold', '3 pts', 'flag'], W));
+  const focusRate = (MASTERY_RULES.focus?.pctPerPoint ?? 2) / 100;
+  console.log('Each item on a standard specialist (the lane alone, every tier open, Future, level 60; the Gun for items of no mastery; Command and Salvage with a whole Mortar lane) and on a standard pair (a Future preset with that mastery, else Quagmire).');
+  console.log(`gain = worth with / without - 1; pts = the gain in tree points at that machine's own rate (its tiers and combinations, geometric mean per point); at the Focus rate (${(100 * focusRate).toFixed(0)}% a point) the gain is gain/${(100 * focusRate).toFixed(0)}% points. BIG > 3 points, NIL < 2% and no gold.`);
+  const W = [18, 14, 7, 7, 6, 5, 6, 13, 7, 7, 6, 5, 6];
+  console.log(row(['item', 'specialist', 'gain', 'gold', 'rate', 'pts', 'flag', 'pair', 'gain', 'gold', 'rate', 'pts', 'flag'], W));
   for (const it of ITEMS) {
     if (it.kind !== 'fit') { console.log(row([it.id, '(use item: not a machine effect)'], [18, 40])); continue; }
     const m = (it.mastery ?? 'shooter') as MasteryId;
-    const spec = fullLane(m);
-    const pr = pairFor(it.mastery as MasteryId | undefined);
     const cells: (string | number)[] = [it.id];
-    for (const [name, b] of [[laneTitle(m), spec], [pr.name, pr.b]] as [string, Build][]) {
-      const off = worth(b), on = worth({ ...b, items: [it.id as ItemId] });
+    for (const ctx of [specFor(m), pairFor(it.mastery as MasteryId | undefined)]) {
+      const off = worth(ctx.b), on = worth({ ...ctx.b, items: [it.id as ItemId] });
       const gain = mean(on) / Math.max(1e-12, mean(off)) - 1;
       const gold = off.goldWave > 0 ? on.goldWave / off.goldWave - 1 : 0;
-      const tp = threePts(b);
-      const flag = gain > tp && gain > 0.02 ? 'BIG' : gain < 0.02 && Math.abs(gold) < 0.02 ? 'NIL' : '';
-      cells.push(name, pct(gain), pct(gold), pct(tp), flag);
+      const r = pointRate(ctx.b);
+      const pts = r > 0 && gain > -0.99 ? Math.log(1 + gain) / Math.log(1 + r) : 0;
+      const flag = pts > 3 ? 'BIG' : gain < 0.02 && Math.abs(gold) < 0.02 ? 'NIL' : '';
+      cells.push(ctx.name, pct(gain), pct(gold), pct(r), pts.toFixed(1), flag + (on.hpScaled || off.hpScaled ? ' HP%' : ''));
     }
     console.log(row(cells, W));
   }

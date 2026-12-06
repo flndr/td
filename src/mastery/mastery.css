@@ -450,6 +450,7 @@
 .mt-ch { margin-top: 12px; padding: 10px 11px 11px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--hair2); }
 .mt-ch > .mt-lbl { display: block; color: var(--brass); letter-spacing: 0.14em; margin-bottom: 6px; }
 .mt-ch-none { font-size: 13px; color: var(--muted2); }
+.mt-ch-note { margin: -2px 0 6px; font-size: 12px; }
 .mt-ch-head { display: flex; flex-direction: column; gap: 2px; padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px solid var(--hair); }
 .mt-ch-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 13.5px; line-height: 1.3; }
 .mt-ch-label { color: var(--muted); min-width: 0; }

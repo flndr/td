@@ -22,7 +22,7 @@ import { AGE_IDS } from '../data/ages';
 import { TM_CHARGING, EF_FAMILY } from '../data/marks';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET, SYN_ARC_FREE_JUMP,
+  F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET, SYN_ARC_FREE_JUMP, SYN_ARC_GOLD,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
 import { defineFamily, num, tier } from './define';
@@ -144,6 +144,12 @@ function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
   ctx.towerSound(t, big ? PROC_BIG : FIRE_SOUND[t.age]);
 }
 
+/** A strike's jump reach to o: jumpTo(), and for a module with SYN_ARC_GOLD (Electroplate) a Gilded enemy is
+ *  reached as far as a Charged one (the two do not add). */
+function reachTo(o: SimEnemy, jump: number, time: number, gold: boolean): number {
+  return gold && time < o.gildedUntil ? maxReach(jump) : jumpTo(o, jump, time);
+}
+
 /** Farthest any jump of t can reach (a Charged enemy: x1.5, cap 3.5). */
 function maxReach(jump: number): number { return Math.min(CHARGE_JUMP_CAP, Math.max(jump, jump * CHARGE_JUMP_MUL)); }
 
@@ -207,6 +213,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   let cap = paidCap(t);
   // Superconductor (synergy node): a jump onto a Slowed or Frozen enemy uses up none of the shot's jumps and
   // loses no damage (it stays in its parent's generation), until the shot has hit freeMax enemies
+  const gold = (t.hk.flags & SYN_ARC_GOLD) !== 0;
   const freeMax = freeHits(t);
   let freeN = 0; // free nodes so far: len - freeN nodes count against cap
   let limit = freeMax > cap ? freeMax : cap; // with free jumps: the most enemies the shot hits in all
@@ -237,7 +244,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
           const o = qbuf[i];
           if (o.mark === mark) continue;
           const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
-          const r = jumpTo(o, jump, time);
+          const r = reachTo(o, jump, time, gold);
           if (d2 > r * r) continue;
           const fr = canFree && isSlowed(o, time);
           if (!fr && !canPay) continue;
@@ -263,7 +270,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
         const o = qbuf[i];
         if (o.mark === mark) continue;
         const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
-        const r = jumpTo(o, jump, ctx.time);
+        const r = reachTo(o, jump, ctx.time, gold);
         if (d2 > r * r || d2 >= bd) continue;
         if (!otherRow(cur, o, Math.sqrt(d2))) continue;
         bd = d2; best = i;
@@ -276,7 +283,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
         const o = qbuf[i];
         if (o.mark === mark) continue;
         const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
-        const r = jumpTo(o, jump, ctx.time);
+        const r = reachTo(o, jump, ctx.time, gold);
         if (d2 > r * r || d2 >= bd) continue;
         bd = d2; best = i;
       }

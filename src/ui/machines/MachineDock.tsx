@@ -47,7 +47,7 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
           <MachinePortrait frame={frameNow()} lanes={t.defaultLanes} size={40} />
           <span class="mtr-tile-t">
             <span class="mtr-tile-n">MACHINE</span>
-            <span class="mtr-tile-p">{t.full ? <span class="mut">board full</span> : <Gold v={t.cost} poor={!t.afford} />}<span class="mtr-tile-c">{t.machines} built</span></span>
+            <span class="mtr-tile-p">{t.full ? <span class="mut">board full</span> : <Gold v={t.cost} poor={!t.afford} />}<span class="mtr-tile-c">{t.machines} on the board</span></span>
           </span>
         </button>
         <button class="mtr-build" aria-label={t.defaultName ? `New machines follow the build ${t.defaultName}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
@@ -111,11 +111,11 @@ function NextRow({ v }: { v: M.PanelView }): JSX.Element | null {
   const saving = n.state === 'saving';
   return (
     <button class={'mp-next' + (saving ? ' saving' : ' buy')} style={{ '--lc': n.colour }} disabled={saving}
-      aria-label={saving ? `Saving for ${n.name}: ${n.have} of ${n.cost} points` : `${n.kind === 'plan' ? 'Next in its build' : 'Suggested'}: ${n.name}, ${n.cost} points. ${n.line}`}
+      aria-label={saving ? `Saving for ${n.name}: ${n.have} of ${n.cost} points` : `${n.kind === 'plan' ? 'Next in its build' : `Suggested (${n.reason})`}: ${n.name}, ${n.cost} points. ${n.line}`}
       onClick={() => M.act().buyNext()}>
       <span class="mp-next-k">{saving ? 'SAVING FOR' : n.kind === 'plan' ? 'NEXT' : 'SUGGESTED'}<span class="mp-next-pl"> · {n.place}</span></span>
       <span class="mp-next-n">{n.name}</span>
-      <span class="mp-next-l">{n.kind === 'suggest' && n.reason ? `${n.reason}. ` : ''}{n.line}</span>
+      <span class="mp-next-l">{n.line}</span>
       <span class={'mp-next-c' + (saving ? ' wait' : '')}>{saving ? `${n.have} of ${n.cost}` : n.cost}<small>{saving ? 'points' : n.cost === 1 ? 'point' : 'points'}</small></span>
     </button>
   );
@@ -210,11 +210,11 @@ export function MachinePanel(): JSX.Element | null {
         </div>
         <div class="mp-acts">
           <button class={'mp-act tree' + (v.canSpend ? ' has' : '')} onClick={() => M.act().openPage('tree')}>
-            <b>TREE</b><small>{v.pointsLeft > 0 ? `${v.pointsLeft} pt${v.pointsLeft === 1 ? '' : 's'}` : 'masteries'}</small>
+            <b>TREE</b><small>{v.pointsLeft > 0 ? `${v.pointsLeft} pt${v.pointsLeft === 1 ? '' : 's'}` : 'open'}</small>
           </button>
-          <button class="mp-act" onClick={() => M.act().openPage('machine')}><b>SHEET</b><small>all stats</small></button>
-          <button class={'mp-act' + (v.follow ? ' following' : '')} aria-label={v.follow ? `It follows the build ${v.follow}. Open builds` : 'Follow a build'} onClick={() => M.act().openBuilds()}><b>BUILD</b><small>{v.follow ?? 'follow one'}</small></button>
-          <button class="mp-act" onClick={() => M.act().copyBuild()}><b>COPY</b><small>its build</small></button>
+          <button class="mp-act" onClick={() => M.act().openPage('machine')}><b>SHEET</b><small>stats</small></button>
+          <button class={'mp-act' + (v.follow ? ' following' : '')} aria-label={v.follow ? `It follows the build ${v.follow}. Open builds` : 'Follow a build'} onClick={() => M.act().openBuilds()}><b>BUILD</b><small>{v.follow ?? 'follow'}</small></button>
+          <button class="mp-act" onClick={() => M.act().copyBuild()}><b>COPY</b><small>build</small></button>
           <button class="mp-act" aria-label={`Move or swap this machine, from ${fmt(v.moveCost)} gold`} onClick={() => M.act().move()}><b>MOVE</b><Gold v={v.moveCost} /></button>
           <button class={'mp-act sell' + (asking ? ' asking' : '') + (live ? '' : ' arming')}
             aria-label={asking ? `Confirm: sell for ${fmt(v.sell)} gold` : `Sell for ${fmt(v.sell)} gold`}

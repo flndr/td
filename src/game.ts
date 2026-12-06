@@ -1340,6 +1340,9 @@ export class Game implements GameApi {
         const name = node ? node.name : TIERS[tid].name, line = node ? node.line : TIERS[tid].line;
         const nums = this.standingNumbers(t, p, k, tid);
         effects.push({ id: 'tier:' + tid, name, text: nums ? `${line} (${nums})` : line, source: 'tier' });
+        // where the tier has a number (bounces 3, pierces 2, every 8th shot ...), it is a line of the sheet too
+        const first = nums ? /\d[\d,]*(?:\.\d+)?/.exec(nums) : null;
+        if (first) L.push(sl('tier:' + tid, name, parseFloat(first[0].replace(/,/g, '')), nums, 'none'));
       }
     }
     const lane = TREE.lane[t.type];
@@ -2085,8 +2088,9 @@ export class Game implements GameApi {
 
   /** A hidden copy of the whole board as it stands, for offers: the purchase is made on it for real. */
   private scratch(): Game {
-    Game.lent = this.path;
-    const g = Game.restore(this.makeSave(), { clock: this.clock, waypoints: this.waypoints }, true);
+    const sv = this.makeSave();
+    Game.lent = this.path; // taken by the constructor that restore() calls first
+    const g = Game.restore(sv, { clock: this.clock, waypoints: this.waypoints }, true);
     g.wHpPerGold = this.wHpPerGold; g.wXpPerGold = this.wXpPerGold; g.wGold = this.wGold;
     return g;
   }
@@ -2711,7 +2715,7 @@ export class Game implements GameApi {
       slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
       pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,
       shakePaid: 0, pinAt: -99, eflags: 0, marks: 0, burnSrc: null,
-      rangedUntil: 0, doseA: -99, doseB: -99, // private marks of synergy nodes (src/abilities/synergies.ts)
+      rangedUntil: 0, doseA: -99, doseB: -99, leached: 0, // private marks of synergy nodes (src/abilities/synergies.ts)
     };
     St.resetStatuses(e);
     const p = this.path.at(d, off, this.pt);

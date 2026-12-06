@@ -12,11 +12,12 @@
 // No DOM, no timers, no randomness that shows. The hidden game is never stepped: the machine stands alone on
 // an empty board (no neighbour boosts it), in the world age the build names.
 //
-// Cost (desktop, Bun; a phone is 4 to 5 times slower): building a sandbox about 0.5 ms for a full build (once
-// per build: sandboxes are cached, the last 32 builds are kept); a sheet about 0.1 ms the first time; an offer
-// about 0.4 ms the first time (it copies the hidden board and makes the purchase there). Asking again for
-// the same thing costs nothing: the game caches sheets and offers until its board changes, and a sandbox's
-// board never changes. Tapping through every node of the tree once costs about 0.1 s in all.
+// Cost, measured (desktop, Bun; a phone is 4 to 5 times slower): building a sandbox about 0.8 ms for a build
+// of one full path (once per build: sandboxes are cached, the last 32 builds are kept); its sheet 0.2 ms
+// (2 ms the very first time, before the engine has compiled the code); an offer about 0.7 ms the first time
+// (it copies the hidden board and makes the purchase there). Asking again for the same thing costs about
+// 0.004 ms: the game caches sheets and offers until its board changes, and a sandbox's board never changes.
+// Tapping through all 243 nodes of the tree once costs about 0.17 s in all, the second time 1 ms.
 import { Game } from '../game';
 import { CLOCK_MASTERY } from '../data/ages';
 import type { Machine } from '../types';

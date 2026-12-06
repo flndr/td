@@ -54,7 +54,7 @@ const TOP = MASTERY_RULES.worldAges.length - 1;
 describe('acceptance: every node and every item shows what it changes', () => {
   test('every node of the tree, on a machine where it is legal: the offer shows a change, and the purchase does what it showed', () => {
     const silent: string[] = [];
-    let n = 0;
+    let n = 0, numbered = 0;
     for (const node of TREE.list) {
       const g = world(TOP);
       const m = machine(g, 0, levelCap(TOP));
@@ -85,6 +85,10 @@ describe('acceptance: every node and every item shows what it changes', () => {
         expect(e!.effect).toMatchObject({ name: node.name, source: 'tier' });
         expect(e!.effect.text.startsWith(node.line)).toBe(true);
         expect(e!.effect.text).not.toContain('?');
+        // and where its card has a number (bounces 3, pierces 2 ...), that number is a line of the sheet as well
+        const nums = /\((.*\d.*)\)$/.exec(e!.effect.text.slice(node.line.length));
+        const ln = lane!.lines.find((l) => l.key === node.id);
+        if (nums) { expect(ln).toMatchObject({ tone: 'new', label: node.name }); expect(ln!.after!.text).toBe(nums[1]); numbered++; } else expect(ln).toBeUndefined();
       } else {
         const syn = d.sections.find((s) => s.id === 'synergies');
         const e = syn?.effects.find((x) => x.effect.id === node.id);
@@ -102,6 +106,7 @@ describe('acceptance: every node and every item shows what it changes', () => {
     }
     expect(n).toBe(TREE.list.length);
     expect(n).toBeGreaterThan(150);
+    expect(numbered).toBeGreaterThan(80); // most of the 111 tiers carry a number of their own
     expect(silent).toEqual([]);
   });
 
@@ -606,5 +611,54 @@ describe('the sandbox', () => {
     expect([...sb.machine.nodes]).toEqual([...sb.build.nodes]);
     expect(sb.machine.nodes.length).toBeLessThan(4);
     expect(sb.sheet().sections.length).toBeGreaterThan(0);
+  });
+});
+
+// =====================================================================================================
+// In the middle of a fight
+// =====================================================================================================
+describe('offers during a wave', () => {
+  test('with enemies on the board and weapons wound up, an offer still shows exactly what the purchase then does', () => {
+    const g = world(1, 23);
+    poke(g).lives = 1e9;
+    const ms = [
+      machine(g, 0, 30, [T('shooter.hailstorm.2'), S('rally', 1)]),          // Wind-Up beside its own Command
+      machine(g, 1, 30, [T('rally.drums.3'), S('treasury', 2)]),             // Crescendo and a rig
+      machine(g, 2, 30, [T('plague.flood.2'), S('snare', 1)]),               // pools on the lane, a cold field
+      machine(g, 3, 30, [T('storm.static.2'), T('bombard.cluster.1')]),
+    ];
+    g.start();
+    run(g, 8);
+    expect(g.enemies.length).toBeGreaterThan(0);
+    expect(g.towers.some((t) => (t as SimTower).dynRate > 1 || (t as SimTower).dynDmg > 1 || ((t as SimTower).dynDmgIn ?? 1) > 1)).toBe(true);
+    const buys: [number, NodeId][] = [
+      [0, T('shooter.hailstorm.3')], [0, S('rally', 2)], [1, T('rally.drums.4')], [1, T('treasury.mercenaries.1')],
+      [2, T('plague.flood.3')], [2, T('snare.frost.1')], [3, T('bombard.cluster.2')], [3, T('bombard.cluster.3')],
+    ];
+    for (const [k, id] of buys) {
+      const m = ms[k];
+      for (const r of routeTo(m, id).nodes.slice(0, -1)) if (!g.buyNode(m, r)) throw new Error(`${r} refused: ${canBuy(m, r).reasons.map((x) => x.kind).join(', ')}`);
+      run(g, 0.5);
+      const before = state(g);
+      const o = g.nodeSheetOffer(m, id)!;
+      const lv = g.levelSheetOffer(m, 1)!;
+      expect(state(g)).toBe(before);            // nothing moved: not the rng, not a cooldown, not a counter
+      expect(o.before).toBe(g.machineSheet(m));
+      expect(diff(o).changes).toBeGreaterThan(0);
+      expect(g.buyNode(m, id)).toBe(true);
+      expect(g.machineSheet(m)).toEqual(o.after);
+      expect(line(lv.after, 'machine', 'level')!.value).toBe(m.level + 1);
+    }
+    // items and levels too
+    const it = ITEMS.find((x) => x.kind === 'fit' && !x.mastery)!;
+    const io = g.itemSheetOffer(ms[0], it.id)!;
+    g.giveItem(it.id);
+    expect(g.fitItem(ms[0], it.id)).toBe(true);
+    expect(g.machineSheet(ms[0])).toEqual(io.after);
+    const lo = g.levelSheetOffer(ms[2], 5)!;
+    expect(g.buyLevel(ms[2], 5)).toBe(5);
+    expect(g.machineSheet(ms[2])).toEqual(lo.after);
+    run(g, 2);
+    expect(g.over).toBe(false);
   });
 });

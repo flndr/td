@@ -103,6 +103,7 @@ export function createMachineMode(env: ShellEnv) {
   let itemSnooze = -1;          // "Later" on an item pick: not again by itself until a wave after this one
   let epicAuto = false;
   let lastWarm = 0;
+  let lastPageTick = 0;
   let cycleAt = -1;
   let itemSheetAt = 0;
   const spendCache = new Map<number, { key: string; v: boolean }>();
@@ -384,6 +385,8 @@ export function createMachineMode(env: ShellEnv) {
     if (ft && !port.stash().includes(ft.item.id)) M.fit.value = null;
     // keep the selected machine's art wanted (its modules' forms in its frame)
     const now = performance.now();
+    // a page that lets the game run on behind it re-reads prices against the gold about once a second
+    if (pg && !data.treePause && now - lastPageTick > 1000) { lastPageTick = now; M.version.value++; }
     if (selM && now - lastWarm > 1000) { lastWarm = now; prefetch(selM); }
   }
 
@@ -741,6 +744,7 @@ export function createMachineMode(env: ShellEnv) {
     M.fit.value = null;
     M.ageBanner.value = { key: env.nextKey(), age, defeated, broke, lines, spendable };
     env.markSheet();
+    itemSheetAt = performance.now(); // the banner too opens by itself, perhaps under a tapping finger
     M.version.value++;
   }
 
@@ -1110,7 +1114,7 @@ export function createMachineMode(env: ShellEnv) {
     },
     closeAgeBanner(spend) {
       const b = M.ageBanner.value;
-      if (!b || env.sheetGuarded()) return;
+      if (!b || env.sheetGuarded() || itemGuarded()) return;
       ui();
       M.ageBanner.value = null;
       if (spend) {

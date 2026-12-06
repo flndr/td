@@ -408,6 +408,27 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     assert((await st()).ms[1].items === 1, 'not fitted to B');
     await clearModals();
   });
+  await step('the character page fits and takes off too: its Items view, its item window, the pause named', async () => {
+    await clearModals();
+    await tile(B[0], B[1], 600);
+    await tapS('.mp-act >> nth=1', 800);
+    await tapRoot(await tabOf('items'));
+    assert((await st()).page === 'items', 'not on the items view');
+    await shot('28b-page-items');
+    await tapRoot('.mt-slot:not(.is-empty):not(.is-locked)');
+    const txt = await page.locator('.mt-root .mt-sheet.is-win').innerText();
+    assert(/Take off/i.test(txt), 'no take-off in the item window: ' + txt.slice(0, 160));
+    await shot('28c-item-window');
+    await tapRoot('.mt-sheet.is-win .mt-big-refund');
+    let s = await st();
+    assert(s.ms[1].items === 0 && s.stash === 1, 'not taken off on the page: ' + JSON.stringify({ items: s.ms[1].items, stash: s.stash }));
+    await tapRoot('.mt-item');
+    await tapRoot('.mt-sheet.is-win .mt-big-buy');
+    s = await st();
+    assert(s.ms[1].items === 1 && s.stash === 0, 'not fitted on the page: ' + JSON.stringify({ items: s.ms[1].items, stash: s.stash }));
+    await tapRoot('.mt-hd-x');
+    await closePanel();
+  });
   await step('move a machine to a free tile', async () => {
     await tile(D[0], D[1], 600);
     await tapS('.mp-act >> nth=4', 450);

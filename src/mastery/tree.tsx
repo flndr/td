@@ -145,6 +145,11 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
       {onRoute && <circle class="mt-nd-routering" r={r + (big ? 5 : 4.5)} />}
       {isNext && <circle class="mt-nd-nextring" r={r + (big ? 6.5 : 5.5)} />}
       {inner}
+      {/* the frame of the selected node, under the name so the name stays readable */}
+      {sel && (() => {
+        const k = r + (big ? 8 : 7), t = big ? 7 : 6;
+        return <path class="mt-nd-sel" d={`M${-k} ${-k + t}V${-k}H${-k + t}M${k - t} ${-k}H${k}V${-k + t}M${k} ${k - t}V${k}H${k - t}M${-k + t} ${k}H${-k}V${k - t}`} />;
+      })()}
       {lines && g.name && lines.map((t, i) => (
         <text key={i} class="mt-nm" x={g.name!.dx} text-anchor={g.name!.anchor}
           y={g.name!.dy + (g.name!.up ? -(lines.length - 1 - i) * NAME_LINE : i * NAME_LINE)}
@@ -156,10 +161,6 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
           <text y={big ? 3.3 : 2.9} font-size={big ? 9.5 : 8.4}>{price}</text>
         </g>
       )}
-      {sel && (() => {
-        const k = r + (big ? 8 : 7), t = big ? 7 : 6;
-        return <path class="mt-nd-sel" d={`M${-k} ${-k + t}V${-k}H${-k + t}M${k - t} ${-k}H${k}V${-k + t}M${k} ${k - t}V${k}H${k - t}M${-k + t} ${k}H${-k}V${k - t}`} />;
-      })()}
     </g>
   );
 }

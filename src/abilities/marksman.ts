@@ -203,6 +203,11 @@ function beamLen(t: SimTower, ux: number, uy: number, dist: number, horizon: boo
   return L < edge ? L : edge;
 }
 
+/** For synergy nodes (Slipstream): how long t's beam is along (ux, uy) at a target `dist` away, with its tiers. */
+export function lanceBeamLength(t: SimTower, ux: number, uy: number, dist: number): number {
+  return beamLen(t, ux, uy, dist, hasTier(t, HORIZON), hasTier(t, LONGWATCH));
+}
+
 /** A hit of a share of e's max health, through armour, no hooks, never more than MAX_PCT_HIT of max health
  *  in this hit and landed at exactly that share (Exposed and dynamic boosts do not raise it). */
 function pctHit(t: SimTower, e: SimEnemy, share: number, ctx: AbilityCtx): void {

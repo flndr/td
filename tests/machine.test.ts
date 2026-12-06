@@ -920,6 +920,32 @@ describe('machines: where the power comes from', () => {
     expect(gun.s.dmg / FOCUS(ms.shooter)).toBeCloseTo(dmgOf('shooter', 5, 60), 3);
   });
 
+  test('the grade table is the rules\' own wherever they ship one, read when stats are made', () => {
+    type Loose = { grades?: Partial<Record<TowerId, { chain?: number[]; rate?: number[] }>> };
+    const rules = MASTERY_RULES as unknown as Loose;
+    const keep = rules.grades;
+    try {
+      // the design's table for a lane is the table
+      if (keep?.storm) expect(MASTERY_GRADES.storm).toBe(keep.storm as typeof MASTERY_GRADES.storm);
+      const g = world();
+      const m = machine(g, 0, 12, [S('storm', 0), S('storm', 1)]);
+      const arc = mod(g, m, 'storm');
+      rules.grades = { ...(keep ?? {}), storm: { chain: [3, 5, 5, 5, 5, 5] }, shooter: { rate: [2, 2, 2, 2, 2, 2] } };
+      poke(g).recompute();
+      expect(arc.s.chain).toBe(TOWERS.storm.base.chain + 5); // a tool that turns the rules is seen at the next stats
+      const k = machine(g, 1, 3, [S('shooter', 0)]);
+      expect(mod(g, k, 'shooter').s.rate).toBeCloseTo(TOWERS.shooter.base.rate * 2, 9);
+      // a lane the rules do not list falls back to the simulation's own table
+      rules.grades = { storm: { chain: [0, 0, 0, 0, 0, 0] } };
+      expect(MASTERY_GRADES.rally.buffDmg!.length).toBe(6);
+      expect(MASTERY_GRADES.snare.slow!.length).toBe(6);
+      rules.grades = undefined;
+      expect(MASTERY_GRADES.treasury.income).toBeGreaterThan(0);
+    } finally {
+      rules.grades = keep;
+    }
+  });
+
   test('grade 0 of every mastery is the family\'s plain base: no skipped age, no track level', () => {
     const g = world(0, 1e12);
     const fams: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague'];

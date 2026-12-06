@@ -758,10 +758,17 @@ export function borrowPreHit(t: SimTower, _e: SimEnemy, h: HitMod, ctx: AbilityC
   if (t.borrow & FAM_BIT.marksman && ctx.rnd() < N.caPierce) h.flags |= F_PIERCE;
 }
 
+/** A bit of SimTower.borrow beside the families' (FAMILY_IDS has eight): the weapon carries a pair effect of the
+ *  Command that boosts it. A synergy node's aura hook sets it; borrowHit then calls rallySynergy.hit. */
+export const BORROW_PAIR = 1 << 8;
+/** Set by src/abilities/synergies.ts: what a hit of a weapon that carries BORROW_PAIR does (Accelerant). */
+export const rallySynergy = { hit: null as ((t: SimTower, e: SimEnemy, taken: number, ctx: AbilityCtx) => void) | null };
+
 /** Snare slow, Plague poison, Bombard crack, Storm charge, Treasury gild on the kill, Shooter +1 target. */
 export function borrowHit(t: SimTower, e: SimEnemy, taken: number, flags: number, ctx: AbilityCtx): void {
   const b = t.borrow;
   if (!b || flags & (F_NOHOOK | F_DOT)) return;
+  if (b & BORROW_PAIR) { if (rallySynergy.hit) rallySynergy.hit(t, e, taken, ctx); if (b === BORROW_PAIR) return; }
   if (e.hp <= 0) { // the killing hit
     if (b & FAM_BIT.treasury) gild(e, N.caGild, CA_GILD_TIME, ctx);
   } else if (e.alive) {

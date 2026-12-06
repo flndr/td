@@ -50,7 +50,7 @@ const COMBOS: readonly Combo[] = [
     fantasy: 'A stream of bullets with a violet thread running off every impact, so one target is never just one target; every few seconds the stored charge leaves as one thick bolt. It is fun because the fastest weapon and the widest one stop taking turns: the gun aims the lightning.',
     ideas: [
       'Capacitor Belt: after each lightning strike, the next 6 bullets each carry a full lightning jump.',
-      'Ground Fault: a critical hit of the gun makes its target a lightning rod: the next strike starts there and loses no jump.',
+      'Rod Round: a critical hit of the gun makes its target a lightning rod: the next strike starts there and loses no jump.',
       'Tracer Arc: the lightning always starts on the gun\'s main target and hits it 50% harder.',
       'Overcrank: the gun fires 30% faster while the Arc recharges; every strike resets it.',
       'Split Feed: when lightning kills its target, the jumps it had left are fired by the gun as free shots.',
@@ -164,7 +164,7 @@ const COMBOS: readonly Combo[] = [
       line: 'Every 12 s, for 3 s: each shot of its gun is a grenade and its Mortar fires twice as fast.',
       rule: 'A 12 s timer that only runs while enemies are on the board. Then, for 3 s, every shot of its gun lands a grenade (the limit of 4 grenades a second rises to 10) and its Mortar fires x2 as fast (inside the usual cap on boosted fire rate). The Mortar\'s counters run on, so Carpets and Big Ones come sooner, and every blast still throws its canister hits.',
       numbers: { every: 12, duration: 3, rate_mul: 2, max_per_s: 10 },
-      impl: 'counter or timer + stats (free): step timer on the Gun module; dynRate of the sibling Mortar module; switches the Grenade Belt counter to every shot' },
+      impl: 'counter or timer + stats (free): step timer on the Gun module, which also switches its Grenade Belt counter to every shot; a step hook on the Mortar module reads the timer (ctx.sibling) and sets its own dynRate' },
   ]),
 
   // ================================================================ Gun + Lance (shooter + marksman)
@@ -177,7 +177,7 @@ const COMBOS: readonly Combo[] = [
       'Long Sight: the gun shoots as far as the lance can aim.',
       'Pinned Target: the lance aims at the gun\'s main target and hits it 10% harder for every bullet it took since the last lance shot.',
       'Open Lane: every kill inside the slipstream holds it open 0.2 s longer, up to 3 s.',
-      'Mop-Up: enemies the lance leaves under 15% health are finished by the gun at once (never bosses).',
+      'Finishing Burst: enemies the lance leaves under 15% health are finished by the gun at once (never bosses).',
       'Through and Through: slipstream rounds that reach the end of the line fly back along it at half damage.',
     ],
   }, [
@@ -193,7 +193,7 @@ const COMBOS: readonly Combo[] = [
       impl: 'on-hit (free): hit hook on the Gun module (crit) lowers the cooldown of the sibling Lance module; a token bucket of 5 a second' },
     { name: 'Belt-Fed Lance',
       line: 'Every 5th lance shot goes full auto: 1 s of lance shots at the gun\'s fire rate, 40% each.',
-      rule: 'A counter on its Lance. After every 5th shot the Lance fires on for 1 s at the fire rate of its gun (4 shots in that second for a bare gun, at most 12), each of these shots at 40% damage along a freshly aimed line, with every ability of the Lance; Heavy Slug\'s x2.2 does not apply to burst shots. Burst shots do not count toward the next burst. The slipstream stays open on the newest line for the whole burst.',
+      rule: 'A counter on its Lance. After every 5th shot the Lance fires on for 1 s at the fire rate of its gun (6 shots in that second for a gun without tiers, at most 12), each of these shots at 40% damage along a freshly aimed line, with every ability of the Lance; Heavy Slug\'s x2.2 does not apply to burst shots. Burst shots do not count toward the next burst. The slipstream stays open on the newest line for the whole burst.',
       numbers: { every: 5, duration: 1, damage: 0.4, max_shots: 12 },
       impl: 'counter or timer (free): shot counter and step hook on the Lance module: ctx.freeShot at the rate of the sibling Gun module, its own dynDmg at 0.4 for that second' },
   ]),
@@ -269,7 +269,7 @@ const COMBOS: readonly Combo[] = [
     line: 'Thunder shells: blasts throw lightning, lightning calls shells, shells plant storms.',
     fantasy: 'A shell lands and violet arcs leap out of the blast to everything around it; the Arc strikes and a breath later a shell follows the flash; every fourth shell stays where it fell as a small storm. It is fun because of the rhythm: flash, boom, flash, and the swarm is never out of one or the other.',
     ideas: [
-      'Induction: every lightning jump adds 8% to the next shell\'s damage, up to +80%.',
+      'Charged Shell: every lightning jump adds 8% to the next shell\'s damage, up to +80%.',
       'Sky Battery: every 6th shell is thrown into the clouds and comes back as a bolt on the biggest crowd on the board.',
       'Flash Bang: enemies hit by a blast and a bolt within one second are Exposed +20% for 2 s.',
       'Grounding Stake: every shell leaves a stake for 4 s; lightning that strikes near it also strikes everything on the crater.',
@@ -303,7 +303,7 @@ const COMBOS: readonly Combo[] = [
       'Thunder Tip: where the beam ends, a full lightning chain leaps on from the last enemy it hit.',
       'Bolt Lance: every 4th strike of the Arc is fired as a straight bolt through everything, out to the lance\'s range.',
       'Tripwire: the beam stays on the lane as a live wire for 2 s and shocks whatever crosses it.',
-      'Skewer: enemies pierced by one shot are wired together for 2 s: lightning that strikes one strikes them all at 50%.',
+      'Strung Wire: enemies pierced by one shot are wired together for 2 s: lightning that strikes one strikes them all at 50%.',
       'Induction Rail: each lance shot makes the next 2 strikes of the Arc jump twice more, at full damage.',
       'Arc Flash: every enemy the lance kills starts a free lightning chain where it died, up to 4 a shot.',
     ],
@@ -365,11 +365,11 @@ const COMBOS: readonly Combo[] = [
     line: 'Shells that burst cold: blasts slow the swarm, frost shells freeze it, then break it.',
     fantasy: 'White shells arc out, and where each one lands a knot of the swarm is left crawling or frozen solid; the next shell lands on statues and they burst into ice. It is fun because the cold stops being a ring round the machine: you throw it wherever the mortar reaches, and frozen things break.',
     ideas: [
-      'Cold Front: the Cryo pulses once where each shell lands, with every pulse ability it owns.',
+      'Field Shell: the Cryo pulses once where each shell lands, with every pulse ability it owns.',
       'Cold Crater: every frost shell leaves a patch of the cold field where it landed for 4 s.',
       'Glacier Shell: every 6th shell has a double blast, freezes all in it and stays as a cold field for 5 s.',
       'Snowplough: frost shells shove what they freeze back up the lane, so the knot thaws farther from the gate.',
-      'Cold Storage: every enemy its shells freeze adds 5% to the next shell, up to double.',
+      'Snowball: every enemy its shells freeze adds 5% to the next shell, up to double.',
       'Hailstones: bomblets freeze too, but only the first enemy each one touches.',
       'Whiteout Drill: while 5 or more enemies stand in its cold field, the mortar fires 30% faster.',
     ],
@@ -496,7 +496,7 @@ const COMBOS: readonly Combo[] = [
     ideas: [
       'Fire for Effect: when the lance kills its target, the mortar fires 3 shells at that spot within one second.',
       'Flat Shell: every 4th shell is fired flat along the lance\'s last line and blasts at each of the first 3 enemies on it.',
-      'Time on Target: every 10 s both hold fire for 1 s, then land a shot and a shell on the same enemy for triple damage.',
+      'Same Second: every 10 s both hold fire for 1 s, then land a shot and a shell on the same enemy for triple damage.',
       'Walking Line: the mortar\'s shells land one after another along the lance\'s last line, 1 tile apart.',
       'Quick Correction: a shell that kills 3 or more enemies reloads the lance at once.',
       'Bunker Round: shells that land on an enemy the lance has just hit ignore its armour.',

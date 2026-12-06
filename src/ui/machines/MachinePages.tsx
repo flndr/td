@@ -9,7 +9,6 @@
 // takeOffItem); every number comes from the game (machineSheet, the sheet offers, nodeQuote, levelQuote,
 // fitQuote, takeOffQuote). The component keeps no copy of the build.
 import type { JSX } from 'preact';
-import * as S from '../store';
 import * as M from './store';
 import type { LevelQuote, Machine, NodeQuote } from '../../types';
 import type { ItemId, NodeId } from '../../mastery/contract';
@@ -45,7 +44,6 @@ export function MachinePageLayer(): JSX.Element | null {
   const pg = M.page.value;
   const version = M.version.value;
   const flash = M.flash.value;
-  void S.gold.value; // prices are shown against the gold at hand: re-read when it changes
   if (!pg || !host) return null;
   const h = host;
   const m = h.machine();

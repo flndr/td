@@ -270,6 +270,10 @@
   .mp-head { min-height: 46px; }
   .mp-lvb, .mp-mul { min-height: 52px; }
 }
+@media (max-width: 389px) {
+  /* five headline figures do not fit a 375 px phone: the fourth of the sheet's steps aside for the points */
+  .mp-figs .mp-fig:nth-child(4):not(.pts):not(:last-child) { display: none; }
+}
 @media (max-width: 359px) {
   .mp-acts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mtr-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 5px; }

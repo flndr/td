@@ -77,6 +77,7 @@ export const SYN_FIRE = 1;           // the module uses its family's own fire fu
 export const SYN_CHARGES = 2;        // it sets Charged: tier-less Arcs then look for Charged enemies (the core's anyCharge)
 export const SYN_ARC_FREE_JUMP = 4;  // storm.ts strike(): jumps onto Slowed or Frozen enemies are free (Superconductor)
 export const SYN_GUN_FEED = 8;       // shooter.ts: bounces and fragments are told to the gun's synergy (Charge Feed)
+export const SYN_ARC_GOLD = 32;      // storm.ts strike(): its jumps reach a Gilded enemy as far as a Charged one (Electroplate)
 export const SYN_PAYOUT_WATCH = 16;  // its payout hook only watches (returns the amount as it got it): TowerHooks.watchers
 
 /** The module of mastery `type` on t's machine (t itself if it is that mastery), or null. No allocation. */
@@ -159,6 +160,7 @@ export interface SimEnemy extends Enemy {
   // ---- private marks of synergy nodes (src/abilities/synergies.ts writes them; fixtures may leave them out) ----
   rangedUntil?: number;        // Ranging Shot: ranged by a Lance until this game time
   doseA?: number; doseB?: number; // Shock Dose: game times of its last two doses (older, newer)
+  leached?: number;            // Leaching: share of its kill gold it has dripped so far
 }
 
 export interface SimShell extends Shell {

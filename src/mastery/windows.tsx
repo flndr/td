@@ -98,7 +98,7 @@ function SectionBlock({ s }: { s: SectionChange }): JSX.Element {
 }
 
 /** What an offer changes: the headline figures first, then every section with what differs in it. */
-export function Changes({ offer, title, catalogue }: { offer: SheetOffer | null; title: string; catalogue?: readonly ItemDef[] }): JSX.Element | null {
+export function Changes({ offer, title, catalogue, note }: { offer: SheetOffer | null; title: string; catalogue?: readonly ItemDef[]; /** What the two sheets assume, when that is not the machine as it stands. */ note?: string }): JSX.Element | null {
   if (!offer) return null;
   const d: SheetDiff = changedOnly(diffOffer(offer));
   const itemName = (id: string | null): string => (id ? catalogue?.find((it) => it.id === id)?.name ?? id : 'empty');
@@ -107,6 +107,7 @@ export function Changes({ offer, title, catalogue }: { offer: SheetOffer | null;
   return (
     <div class="mt-ch">
       <span class="mt-lbl">{title}</span>
+      {note && <p class="mt-ch-none mt-ch-note">{note}</p>}
       {d.changes === 0 && <p class="mt-ch-none">Nothing on the sheet changes.</p>}
       {head.length > 0 && <div class="mt-ch-head">{head.map((l) => <LineRow key={l.key} l={l} big />)}</div>}
       {d.sections.map((s) => <SectionBlock key={s.id} s={s} />)}
@@ -233,7 +234,8 @@ export function NodeWindow({ id, build: b, status: st, left, route, routeOk, off
       {fuse && <p class="mt-dt-fuse"><Hex a={TREE.lane[fuse.a].colour} b={TREE.lane[fuse.b].colour} state="buy" size={22} /><span>With {TREE.lane[run[0]].title} it makes <b>{fuse.name}</b>{fuse.line ? `: ${fuse.line}` : '.'}</span></p>}
       {focusEnds > 0 && <p class="mt-dt-trade"><b>Focus ends:</b> a one-mastery machine has +{focusEnds}% for its {left} spare {left === 1 ? 'point' : 'points'}. A second mastery takes that away.</p>}
 
-      <Changes offer={offer} title={st.state === 'owned' ? 'What it gives this machine' : 'What it changes on this machine'} />
+      <Changes offer={offer} title={st.state === 'owned' ? 'What it gives this machine' : 'What it changes on this machine'}
+        note={st.state === 'locked' && route && route.nodes.length > 1 ? `Counted with the ${route.nodes.length - 1} ${route.nodes.length === 2 ? 'node' : 'nodes'} before it already bought.` : undefined} />
 
       {st.state === 'locked' && (
         <ul class="mt-dt-why">

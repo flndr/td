@@ -115,3 +115,9 @@ Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are ex
 - Rules for the bots: inside a bend, upstream of or among the damage towers; Brittle builds next to damage towers (Cool Heads reaches 1.5 tiles, Shared Chill 2.5); a Long Throw Snare can stand inside the gun cluster and aim at the Thickest point; measure a Snare by the extra time enemies spend in other towers' ranges or the drop in leaks, not by damage share.
 - The core hard-codes Shatter's x2 while the tier has `damage_mul` in the data. Many Snare card templates still have the number typed in.
 
+## Storm tests agent's notes for the balance pass (added after the restart)
+
+- Three real faults fixed in the Storm module: the per-enemy buffer of picked children was fixed at 4 (now sized from the data); the arc token bucket could never hold a whole arc below 5 arcs per second, so Static Charge would never arc (now holds at least one); Rebound's stack length could overshoot `max` (now clamped).
+- Constraints: Arc Welder `armour_ignore` must stay 0.5 (the core flag halves armour); `storm.thunder.1.falloff` and `storm.fork.3.falloff` are not read; Leaping Arc `jump` cannot go below roughly 2.5 tiles (lane rows are 3 tiles apart); FINAL.md says Overload 25% while data and code say 40%.
+- Storm card lines with typed-in numbers: Fork `{1+2*chain}` (types the split as 2 and ignores the 48 cap), Leaping Arc, Storm Tree, Thunderclap, Thunderhead, Arc Welder, Static Charge, Overload, and the player lines.
+

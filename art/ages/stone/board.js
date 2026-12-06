@@ -39,18 +39,18 @@ function wildGround(T, LD) {
     // domain warp: drifts curl and wander, never align with the grid
     const wx = x + (K.fbm2(x * 0.5 + 3, y * 0.5 + 7, 3) - 0.5) * 1.6, wy = y + (K.fbm2(x * 0.5 - 11, y * 0.5 + 2, 3) - 0.5) * 1.6;
     const nD = K.fbm2(wx * 0.46 + 60, wy * 0.46 + 9, 4), nF = K.fbm2(wx * 0.52 - 20, wy * 0.52 + 33, 4);
-    const dry = K.smoothstep(0.53, 0.66, nD);
-    const fern = K.smoothstep(0.55, 0.68, nF) * (1 - dry);
+    const dry = K.smoothstep(0.51, 0.7, nD);
+    const fern = K.smoothstep(0.54, 0.74, nF) * (1 - dry);
     const h = K.hash2(gx * 3 + 11, (gy >> 1) * 5 + 3), h2 = K.hash2(gx * 7 + 1, gy * 3 + 9);
     if (dry > 0) {
       // pale, sun-dried grass: straw-olive with short upright straw strokes (2 px tall)
       const tone = K.noise2(gx * 0.07, gy * 0.07) * 10;
-      mixc(c, [80 + tone, 78 + tone, 50 + tone * 0.6], dry * 0.62);
-      if (h > 0.86) mixc(c, [128, 120, 80], dry * 0.55 * (h - 0.86) / 0.14 + dry * 0.15);
+      mixc(c, [92 + tone, 82 + tone, 52 + tone * 0.6], dry * 0.5);
+      if (h > 0.86) mixc(c, [132, 118, 78], dry * (0.5 * (h - 0.86) / 0.14 + 0.15));
     }
     if (fern > 0) {
       // fern beds: deep blue-green with feathery lighter fronds (short diagonal strokes)
-      mixc(c, [22, 34, 22], fern * 0.6);
+      mixc(c, [24, 34, 22], fern * 0.5);
       const fr = K.noise2((gx + gy) * 0.45, (gx - gy) * 0.12 + 40);
       if (fr > 0.62) mixc(c, [46, 66, 34], fern * 0.55 * K.smoothstep(0.62, 0.8, fr));
       if (h2 < 0.08) mixc(c, [12, 18, 12], fern * 0.6);
@@ -78,6 +78,12 @@ function wildGround(T, LD) {
 }
 
 export default async function board(B) {
+  paintGround(B);
+  scenery(B);
+}
+
+/** The ground layers only (the lab renders this alone for quick looks). */
+export function paintGround(B) {
   const T = B.ground;
   T.base(WILD, { calm: 0.7, seed: 3 });
   const LD = laneField(B.path);
@@ -91,7 +97,7 @@ export default async function board(B) {
     { x: 6.8, y: 0.2, r: 0.8, ry: 0.3, kind: 'moss', strength: 0.55 },
     { x: 3.8, y: 0.25, r: 0.7, ry: 0.28, kind: 'moss', strength: 0.5 },
     // rock breaking through the thin soil: grey-brown stony ground around the flat outcrops
-    ...ROCKS.map(([x, y, s]) => ({ x, y, r: s * 2.6, ry: s * 2.0, kind: 'rock', strength: 0.42 })),
+    ...ROCKS.map(([x, y, s]) => ({ x, y, r: s * 1.9, ry: s * 1.5, kind: 'rock', strength: 0.3 })),
     { x: 4.2, y: 3.7, r: 0.4, ry: 0.28, kind: 'earth', strength: 0.4 },
     { x: 9.4, y: 3.9, r: 0.38, kind: 'earth', strength: 0.4 },
     { x: 6.9, y: 12.9, r: 0.35, kind: 'earth', strength: 0.35 },
@@ -150,7 +156,9 @@ export default async function board(B) {
   T.road([[4.5, 13.8], [4.5, 15.0]], trail);
   T.darken([[-0.3, -0.12], [0.6, -0.1], [1.4, -0.14], [2.3, -0.1], [3.3, -0.13]], 0.1, 0.2);
   T.darken([[3.3, -0.04], [4.6, 0.0], [5.9, -0.07], [7.3, -0.02], [8.7, -0.08], [10.3, -0.03]], 0.2, 0.35); // the forest's shade on the clearing's edge
+}
 
+function scenery(B) {
   // ---- the entrance: a rock face with a cave mouth over the trail ----
   const faceL = [[-0.6, -0.26], [0.0, -0.22], [0.55, -0.2], [0.98, -0.18]];
   const faceR = [[2.02, -0.18], [2.5, -0.22], [3.0, -0.26], [3.4, -0.34]];

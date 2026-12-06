@@ -10,7 +10,7 @@ export const stone: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 267750,
+    bytes: 257070,
   },
   towers: {
     shooter: {

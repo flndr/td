@@ -44,3 +44,13 @@ export function units({ ppt = 312, kinds = Object.keys(UNITS), facings = [1, 3, 
   }
   return { 'lab-units.png': sheet(cells, 0.6 * ppt, 0.75 * ppt, facings.length * Math.min(3, kinds.length)) };
 }
+
+/** The board's ground alone (no models): fast look at the terrain layers. */
+export async function ground() {
+  const { buildBoard } = await import('../../kit/board.js');
+  const { paintGround } = await import('./board.js');
+  const c = await buildBoard(async (B) => paintGround(B));
+  const s = document.createElement('canvas'); s.width = 390; s.height = 585;
+  s.getContext('2d').drawImage(c, 0, 0, 390, 585);
+  return { 'ground.png': c.toDataURL('image/png'), 'ground-390.png': s.toDataURL('image/png') };
+}

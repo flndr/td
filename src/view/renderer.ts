@@ -14,6 +14,7 @@ import { MANIFEST, facingIndex, type Frame, type Manifest } from '../art/manifes
 import * as CONFIG from '../config';
 import { SM_CARRIER, SM_MARKED, SM_WITHERED } from '../data/marks';
 import { TM_SHOWPIECE, TM_PICK, TM_ASCENDED, TM_COOLED, TM_PATRON, TM_CHILLED, TM_PAID, TM_LOOKOUT, TM_SPUN } from '../data/marks';
+import { TIERS } from '../data/abilities';
 import { ArtBank, type TowerPick } from './art';
 import type { Img } from './loader';
 import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
@@ -33,7 +34,6 @@ import {
 } from './vtypes';
 
 const MAX_ITEMS = 2048;
-const MAX_SHELLS = 512; // power of two: start points of lobbed shells, recomputed each frame
 const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
 const SWEEP_MS = 1500;
@@ -93,7 +93,10 @@ export class SpriteRenderer implements RendererApi {
   private bucketOff = new Int16Array(8);
   private mz = new Float32Array(3);
   private mz2 = new Float32Array(3);
-  private shStart = new Float32Array(MAX_SHELLS * 3);
+  /** Where each lobbed shell left (ground x, ground y, height, launch time t0), fixed at the first frame that
+   *  sees it so a turret turning to its next target does not drag shells already in flight. The simulation
+   *  pools its shell objects, so an entry is valid only while its t0 matches. */
+  private shStart = new WeakMap<Shell, Float64Array>();
 
   private textSlots: TextSlot[] = [];
   private labels = new Map<string, HTMLCanvasElement>();
@@ -328,7 +331,7 @@ export class SpriteRenderer implements RendererApi {
     this.drawOverhead(st, ne, nowMs, time, k);
 
     // ---- lobbed shells, effects, texts ----
-    this.drawShells(st, time, k);
+    this.drawShells(st, time, k, nowMs);
     this.drawFx(k, nowMs);
     this.drawTexts();
 
@@ -566,22 +569,10 @@ export class SpriteRenderer implements RendererApi {
     for (let i = 0; i < shs.length; i++) {
       const s = shs[i];
       const u = clamp01((st.time - s.t0) / s.dur);
-      // where the shell left: the ground under the launching tower's muzzle (bomblets start on the ground)
-      const o = (i & (MAX_SHELLS - 1)) * 3;
-      const src = this.towerAt(s.x0, s.y0);
-      if (src && Math.abs(src.x - s.x0) < 0.01 && Math.abs(src.y - s.y0) < 0.01) {
-        this.muzzle(src, this.mz2);
-        this.shStart[o] = s.x0 + this.mz2[0]; this.shStart[o + 1] = s.y0 + this.mz2[2]; this.shStart[o + 2] = Math.max(0, this.mz2[1]);
-      } else { this.shStart[o] = s.x0; this.shStart[o + 1] = s.y0; this.shStart[o + 2] = 0; }
-      const sx0 = this.shStart[o], sy0 = this.shStart[o + 1];
+      const o = this.shellStart(s);
+      const sx0 = o[0], sy0 = o[1];
       const gx = (sx0 + (s.x1 - sx0) * u) * S, gy = (sy0 + (s.y1 - sy0) * u + 0.5) * S;
-      const h = this.shStart[o + 2] * (1 - u) + arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1) * 4 * u * (1 - u);
-      // Direct Hit (Heavy path tier 4): a white pin on the target point during the flight
-      if (src && s.kind === 'bombard' && (src.paths?.[1] ?? 0) >= 4) {
-        const pin = bk.mark[MARK_EXPOSED];
-        ctx.globalAlpha = 0.9;
-        ctx.drawImage(pin.c, Math.round(s.x1 * S - pin.ax), Math.round((s.y1 + 0.5) * S - pin.ay - 0.1 * S));
-      }
+      const h = o[2] * (1 - u) + arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1) * 4 * u * (1 - u);
       const sz = (s.size ?? 1) * (0.3 + 0.15 / (1 + h)) * S;
       ctx.globalAlpha = 0.5 / (1 + h * 1.5);
       ctx.drawImage(bk.blob.c, gx - sz, gy - sz * 0.62, sz * 2, sz * 1.24);
@@ -659,8 +650,10 @@ export class SpriteRenderer implements RendererApi {
       ctx.lineWidth = 1.5 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
       ctx.setLineDash([]); ctx.lineDashOffset = 0;
     }
-    // Relay (Signal path tier 3): thin light lines between Rallies within 3 tiles when either owns it
+    // Relay (Signal path tier 3): thin white light lines between Rallies within the link distance when either
+    // owns it (the simulation's own rule; it has no field for the network, so it is derived here)
     let relay = false;
+    const L2 = RELAY_LINK * RELAY_LINK + 1e-6;
     for (let i = 0; i < ts.length; i++) {
       const a = ts[i];
       if (a.type !== 'rally') continue;
@@ -669,7 +662,7 @@ export class SpriteRenderer implements RendererApi {
         const o = ts[q];
         if (o.type !== 'rally' || !(ra || (o.paths?.[2] ?? 0) >= 3)) continue;
         const dx = o.x - a.x, dy = o.y - a.y;
-        if (dx * dx + dy * dy > 9) continue;
+        if (dx * dx + dy * dy > L2) continue;
         if (!relay) { ctx.beginPath(); relay = true; }
         ctx.moveTo(a.x * S, (a.y + 0.5) * S - 0.5 * S); ctx.lineTo(o.x * S, (o.y + 0.5) * S - 0.5 * S);
       }
@@ -952,13 +945,14 @@ export class SpriteRenderer implements RendererApi {
 
   // ---------- lobbed shells ----------
 
-  private drawShells(st: RenderState, time: number, k: number): void {
+  private drawShells(st: RenderState, time: number, k: number, nowMs: number): void {
     const shs = st.shells;
     if (!shs.length) return;
     const ctx = this.ctx, S = this.S, bk = this.bk!;
     for (let i = 0; i < shs.length; i++) {
       const s = shs[i];
       const u = clamp01((time - s.t0) / s.dur);
+      if (s.kind === 'bombard' && u < 1) this.directHitPin(st, s, nowMs);
       const H = arcH(s.x0, s.y0, s.x1, s.y1, s.high ?? 1);
       const kind = shellProj(s);
       const pi = PROJ_IX[kind];
@@ -969,20 +963,20 @@ export class SpriteRenderer implements RendererApi {
         for (let q = 3; q >= 1; q--) {
           const uu = u - q * 0.045;
           if (uu <= 0) continue;
-          this.shellPos(s, i, uu, H, this.mz);
+          this.shellPos(s, uu, H, this.mz);
           ctx.globalAlpha = 0.45 * (1 - q / 4);
           const r = (kind === 'plasma' ? 0.08 : 0.06 + q * 0.025) * S;
           ctx.drawImage(pf.c, this.mz[0] - r, this.mz[1] - r, r * 2, r * 2);
         }
         ctx.globalAlpha = 1;
       }
-      this.shellPos(s, i, u, H, this.mz);
+      this.shellPos(s, u, H, this.mz);
       const body = bk.proj[pi];
       if (kind === 'shell') {
         // nose along the flight direction on screen
         const du = 0.01;
         const x0 = this.mz[0], y0 = this.mz[1];
-        this.shellPos(s, i, Math.min(1, u + du), H, this.mz);
+        this.shellPos(s, Math.min(1, u + du), H, this.mz);
         const a = Math.atan2(this.mz[1] - y0, this.mz[0] - x0);
         const c = Math.cos(a) * sz, sn = Math.sin(a) * sz;
         ctx.setTransform(c, sn, -sn, c, x0 + this.ox, y0 + this.oy);
@@ -997,10 +991,57 @@ export class SpriteRenderer implements RendererApi {
     void k;
   }
 
-  /** Screen position of lobbed shell i at flight fraction uu (start point from shStart, set in drawShadows). */
-  private shellPos(s: Shell, i: number, uu: number, H: number, out: Float32Array): void {
-    const o = (i & (MAX_SHELLS - 1)) * 3, S = this.S;
-    const sx0 = this.shStart[o], sy0 = this.shStart[o + 1], h0 = this.shStart[o + 2];
+  /** Direct Hit (Bombard Heavy path tier 4): while the shell flies, a white pin stands on the enemy it homes
+   *  on (the simulation's `aim`, read defensively), or on the landing point when the shell carries no aim. */
+  private directHitPin(st: RenderState, s: Shell, nowMs: number): void {
+    const aim = (s as Shell & { aim?: Enemy | null }).aim;
+    let x = s.x1, y = s.y1, top = 0.12;
+    if (aim !== undefined) {
+      if (!aim || !aim.alive) return;
+      x = aim.x; y = aim.y;
+      const i = st.enemies.indexOf(aim);
+      top = (i >= 0 && i < MAX_ITEMS ? this.unitTop(aim, i) : 20) / PPT;
+    } else {
+      const src = this.towerAt(s.x0, s.y0);
+      if (!src || (src.paths?.[1] ?? 0) < 4 || Math.abs(src.x - s.x0) > 0.01 || Math.abs(src.y - s.y0) > 0.01) return;
+    }
+    const ctx = this.ctx, S = this.S, d = this.dpr;
+    const gx = x * S, gy = (y + 0.5) * S;
+    // a ring on the ground under the target, and a map pin above its head pointing down at it
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 2.6 * d; ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(gx, gy, 0.26 * S, 0.2 * S, 0, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 1.4 * d; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.globalAlpha = 1;
+    const bob = Math.sin(nowMs / 140) * 0.02 * S;
+    const tip = gy - top * S - 0.02 * S + bob, head = tip - 0.2 * S, r = 0.065 * S;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 3 * d; ctx.strokeStyle = 'rgba(20,16,14,0.85)';
+    ctx.beginPath(); ctx.moveTo(gx, tip); ctx.lineTo(gx, head); ctx.stroke();
+    ctx.lineWidth = 1.4 * d; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.fillStyle = 'rgba(20,16,14,0.85)'; dot(ctx, gx, head, r + 1.2 * d);
+    ctx.fillStyle = '#FFFFFF'; dot(ctx, gx, head, r);
+  }
+
+  /** Launch point of a lobbed shell: the ground under the launching tower's muzzle (from the manifest's
+   *  `grounds` when present) and the muzzle's height; bomblets and skips start on the ground where they are. */
+  private shellStart(s: Shell): Float64Array {
+    let o = this.shStart.get(s);
+    if (o && o[3] === s.t0) return o;
+    if (!o) { o = new Float64Array(4); this.shStart.set(s, o); }
+    o[3] = s.t0;
+    const src = this.towerAt(s.x0, s.y0);
+    if (src && Math.abs(src.x - s.x0) < 0.01 && Math.abs(src.y - s.y0) < 0.01) {
+      this.muzzle(src, this.mz2);
+      o[0] = s.x0 + this.mz2[0]; o[1] = s.y0 + this.mz2[2]; o[2] = Math.max(0, this.mz2[1]);
+    } else { o[0] = s.x0; o[1] = s.y0; o[2] = 0; }
+    return o;
+  }
+
+  /** Screen position of lobbed shell s at flight fraction uu. */
+  private shellPos(s: Shell, uu: number, H: number, out: Float32Array): void {
+    const o = this.shellStart(s), S = this.S;
+    const sx0 = o[0], sy0 = o[1], h0 = o[2];
     out[0] = (sx0 + (s.x1 - sx0) * uu) * S;
     out[1] = (sy0 + (s.y1 - sy0) * uu + 0.5 - (h0 * (1 - uu) + H * 4 * uu * (1 - uu))) * S;
   }
@@ -1463,6 +1504,11 @@ function setMuzzle(out: Float32Array, m: readonly [number, number], g: readonly 
   if (g) { out[2] = g[1] / PPT; out[1] = (g[1] - m[1]) / PPT; }
   else { out[2] = 0; out[1] = -m[1] / PPT; }
 }
+/** Rally Relay link distance in tiles (data: rally.signal.3 numbers.link). */
+const RELAY_LINK = (() => {
+  const v = (TIERS as Record<string, { numbers?: Record<string, unknown> } | undefined>)['rally.signal.3']?.numbers?.link;
+  return typeof v === 'number' && v > 0 ? v : 3;
+})();
 /** Tiles of the fixed scenery plots (never buildable; config.SCENERY_TILES, read defensively). */
 const SCENERY = (() => {
   const m = new Uint8Array(COLS * ROWS);

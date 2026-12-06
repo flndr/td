@@ -25,7 +25,7 @@ export function palm(seed = 1, h = 1.0, o = {}) {
   const [tx, ty, tz] = P(1);
   g.add(K.at(K.sphere(0.05, K.bark(0x5e4e3a)), tx, ty, tz));
   // fronds: V-folded ribbons with feathered edges, arching out and drooping
-  const greens = o.leaves ?? [0x52632f, 0x5c6c34, 0x4a5a2a, 0x667236];
+  const greens = o.leaves ?? [0x435426, 0x4c5c2c, 0x3c4c22, 0x56622e];
   const nf = 11, len = 0.42 + r() * 0.06;
   for (let k = 0; k < nf; k++) {
     const a = k / nf * Math.PI * 2 + (r() - 0.5) * 0.4;
@@ -90,7 +90,7 @@ export function palmGrove() {
   ];
   palms.forEach(([bx, by, h], i) => put(plot, palm(300 + i * 11, h), bx, by));
   put(plot, well(), -0.02, 0.22);
-  put(plot, shaduf(), -0.02, 0.0, 0);
+  put(plot, shaduf(), -0.02, 0.0, Math.PI / 2);
   // low mud-brick basin walls (irrigation bunds) and a pot stack
   const bund = K.mudBrick(0x927a5a, { c2: 0x76604a });
   put(plot, K.box(1.0, 0.05, 0.06, bund, 0.015, 0, 0, 0), -0.9, 0.62);

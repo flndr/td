@@ -1313,7 +1313,7 @@ export class Game implements GameApi {
     }
     if (crit) dmg *= this.mods.critMul;
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
-    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= 2;
+    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= SHATTER_MUL;
     if (!(flags & F_PIERCE)) {
       let a = time < e.crackedUntil ? e.armor * (1 - e.cracked) : e.armor;
       if (flags & F_HALFARMOR) a *= 0.5;
@@ -1374,7 +1374,7 @@ export class Game implements GameApi {
     const time = this.time;
     if (src) dmg *= src.dynDmg * dynIn(src);
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
-    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= 2;
+    if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= SHATTER_MUL;
     let taken = 0;
     if (e.shield > 0) {
       const a = e.shield < dmg ? e.shield : dmg;
@@ -2069,6 +2069,8 @@ export class Game implements GameApi {
 
 const WORLD_WAVES = 30; // mirrors WORLD_AGE_WAVES; kept local so wavesToAdvance reads simply
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
+/** Shatter: Frozen enemies inside the field take this much (snare.frost.3 damage_mul, from the data). */
+const SHATTER_MUL = TIERS['snare.frost.3'].numbers.damage_mul as number;
 
 /**
  * Area hits (Bombard, Snare, Marksman, Plague pools, Chain Reaction) do full damage to up to `soft` enemies

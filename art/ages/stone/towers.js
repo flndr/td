@@ -66,7 +66,7 @@ export function rockThrower() {
 
   const wood = woodMat(0x5e4028), rope = ropeMat(), blue = dye('bombard'), blueP = daub('bombard');
   const turn = K.group(); turn.position.set(0, 0.06, 0); root.add(turn);
-  const PY = 0.36; // pivot height
+  const PY = 0.42; // pivot height
   // forked posts either side, standing in the heap, with blue-painted bands
   for (const s of [-1, 1]) {
     turn.add(K.rod([s * 0.17, 0.0, -0.03], [s * 0.13, PY - 0.01, 0.0], 0.036, wood));
@@ -78,7 +78,7 @@ export function rockThrower() {
   const ax = K.barrel(0.026, 0.36, wood, 10); ax.rotation.y = Math.PI / 2; ax.position.set(-0.18, PY, 0); turn.add(ax);
   for (const s of [-1, 1]) turn.add(K.at(K.cyl(0.034, 0.034, 0.04, rope, 10), s * 0.13, PY - 0.02, 0));
   // the lever: long end forward and up (the throwing cup), short end back and down (counterweight)
-  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.88; turn.add(arm);
+  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.42; turn.add(arm);
   const beam = K.barrel(0.046, 0.86, wood, 10, 0.034); beam.position.z = -0.28; arm.add(beam);
   for (const z of [0.1, 0.3]) { const b = K.barrel(0.05, 0.06, blue, 10); b.position.z = z; arm.add(b); }
   // throwing cup of blue hide on the long end, with a boulder in it

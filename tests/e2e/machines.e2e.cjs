@@ -288,7 +288,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await closePanel();
   });
 
-  await step('the setting Panels PAUSE / LIVE (pause menu): with LIVE the game runs on behind the tree', async () => {
+  await step('the setting Panels PAUSE / LIVE (pause menu): with LIVE the game runs on behind the tree, the stash and the builds', async () => {
     await tapS('.hud-btns .btn.sq >> nth=1', 500);
     assert(await has('.ov-pause'), 'no pause menu');
     const tog = '.ov-pause .btn.tog >> nth=3';
@@ -303,12 +303,30 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await wait(700);
     assert((await ev(() => window.__td.game.time)) > t0 + 0.3, 'the game did not run on behind the tree');
     await tapRoot('.mt-hd-x');
+    // one setting for every machine sheet: the stash and the builds run on with LIVE too
+    const runs = async () => { const t = await ev(() => window.__td.game.time); await wait(700); return (await ev(() => window.__td.game.time)) > t + 0.3; };
+    const sheets = ['.mp-slots', '.mp-act >> nth=2'];
+    for (const open of sheets) {
+      if (!(await has('.mp'))) await tile(A[0], A[1], 600);
+      await tapS(open, 600);
+      assert(await has('.ms-ov'), 'no sheet from ' + open);
+      assert(await runs(), 'LIVE: the game stood still behind the sheet from ' + open);
+      await tapS('.ms-head .ag-sq', 400);
+    }
     await closePanel();
     // back to the default
     await tapS('.hud-btns .btn.sq >> nth=1', 500);
     await tapS(tog, 300);
     await tapS('.ov-pause .btn.primary', 400);
     assert(await ev(() => window.__td.data.treePause === true), 'setting not restored');
+    for (const open of sheets) {
+      if (!(await has('.mp'))) await tile(A[0], A[1], 600);
+      await tapS(open, 600);
+      assert(await has('.ms-ov'), 'no sheet from ' + open);
+      assert(!(await runs()), 'PAUSE: the game ran on behind the sheet from ' + open);
+      await tapS('.ms-head .ag-sq', 400);
+    }
+    await closePanel();
   });
 
   // ---------------------------------------------------------------- no chores
@@ -490,6 +508,11 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await ev(() => { window.__td.game.gold += 500; }); await wait(200);
     await tapS('.mp-lvb', 400);
     await closePanel();
+    // the earlier steps may have ended a wave: call the next one, so the reload comes in the middle of a wave
+    for (let i = 0; i < 3 && !(await ev(() => window.__td.game.enemies.length > 0 || !window.__td.game.inGap)); i++) {
+      if (await has('.btn.start >> visible=true')) await tapS('.btn.start', 300);
+      await wait(1200);
+    }
     const before = await sig();
     const s0 = await st();
     assert(await ev(() => window.__td.game.enemies.length > 0 || !window.__td.game.inGap), 'not in the middle of a wave');

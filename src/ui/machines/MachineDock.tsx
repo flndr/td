@@ -68,7 +68,7 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
           </>
         ) : hint ? <span class="mtr-txt hint" role="status">{hint}</span>
           : <span class="mtr-txt mut">{t.machines === 0
-            ? 'Tap Machine, then a tile. Each machine on the board makes the next one dearer.'
+            ? (t.starter ? `Tap Machine, then a tile. New machines follow the starter build, ${t.defaultName}, until you choose another.` : 'Tap Machine, then a tile. Each machine on the board makes the next one dearer.')
             : `${t.machines} of ${MAX_MACHINES} machines on the board. The next costs ${fmt(t.cost)}: ${pct}% more for each one standing.`}</span>}
       </div>
       <div class="mtr-row">

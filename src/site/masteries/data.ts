@@ -157,15 +157,16 @@ export function ladderBuild(d: PageData, lane: MasteryId, grade: number): Machin
   if (!g) return null;
   return { level: Math.max(1, g.total), worldAge: g.age, nodes: l.grades.slice(0, grade + 1).map((r) => r.node) };
 }
-/** The machine a tier's offer is asked for: the ladder machine at the tier's grade, with points for the earlier
- *  tiers of its path and the tier itself (the offer buys the earlier tiers first, as the game's offer does). */
+/** The machine a tier's offer is asked for: the ladder machine at the tier's grade, with the points for the
+ *  earlier tiers of its path (the offer buys those first, as the game's offer does) and none to spare, so the
+ *  specialist's Focus bonus does not move and the offer shows what the tier itself changes. */
 export function tierBuild(d: PageData, lane: MasteryId, path: number, tier: number): MachineBuild | null {
   const p = d.lane[lane]?.paths[path];
   const t = p?.tiers[tier];
   if (!t) return null;
   const base = ladderBuild(d, lane, t.column);
   if (!base) return null;
-  const extra = p.tiers.slice(0, tier + 1).reduce((s, x) => s + x.cost, 0);
+  const extra = p.tiers.slice(0, tier).reduce((s, x) => s + x.cost, 0);
   // the world age must open every grade up to the tier's column
   return { level: base.level + extra, worldAge: Math.max(base.worldAge, t.age), nodes: base.nodes };
 }

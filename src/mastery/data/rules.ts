@@ -18,18 +18,22 @@ export const MASTERY_RULES: MasteryRules = {
   levelCapByWorldAge: [20, 40, 60],
   // Shown as: Salvage, Command, Gun, Arc, Cryo, Chem, Mortar, Lance.
   laneOrder: ['treasury', 'rally', 'shooter', 'storm', 'snare', 'plague', 'bombard', 'marksman'],
+  // The player's ruling: a machine runs at most two masteries, and every pair has its combination nodes.
+  maxLanes: 2,
+  // Two full lanes and their three combination nodes cost 79 to 91; one full lane costs 36 to 42.
   pointCap: 60,
   cost: {
-    // First core node of a lane, by lanes the machine already runs: the n-th mastery costs n points.
-    // (Version 0 had 1, 3, 5, 7: with the smaller grade step a low-grade second lane is worth having, and the
-    // balance model showed the dear installs only added to a penalty that going wide already paid.)
+    // First core node of a lane: 1 point for the first mastery, 2 for the second. With two masteries at most
+    // only these two entries are ever used; the rest keep the list's shape (the n-th mastery costs n points).
     install: [1, 2, 3, 4, 5, 6, 7, 8],
     // Grades I to VI; the first entry is unused (install replaces it). A spine costs 14 plus its install.
     core: [1, 2, 2, 3, 3, 4],
     // By grade column II to VI: a five-tier path costs 9, a showpiece always 3.
     tier: [1, 1, 2, 2, 3],
-    // Ranks 1 to 3: a pair's three synergies cost 9.
-    synergy: [2, 3, 4],
+    // Combination nodes, ranks 1 to 3: what a tier of the same column costs (they sit in columns II, IV, VI).
+    // The real price of a combination is the second spine; the node itself is cheap, so that it is always the
+    // first thing a pair buys in its column. A pair's three nodes cost 6.
+    synergy: [1, 2, 3],
   },
   // Version 1, fitted to ages of 60 waves and today's gold: level 1 (placing the machine) 100 gold, level 20:
   // 1,975, level 40: 45,600, level 60: 1.05 million. Sum to level 20: 13,000; to 40: 313,000; to 60: 7.25 million.
@@ -43,6 +47,22 @@ export const MASTERY_RULES: MasteryRules = {
   // A core grade carries the old age step to the power 0.4: +32% damage (Gun +36%, Lance +40%), where version 0
   // had double damage. With the level bought alongside, a new grade raises a one-weapon machine by x1.45 to x1.53.
   gradeStepExp: 0.4,
+  // Focus: a machine that runs ONE mastery gets +2% damage (and Salvage payout) for every point it has not spent.
+  // A finished lane leaves 18 to 24 points: +36% to +48%. Installing a second mastery ends it.
+  focus: { pctPerPoint: 2 },
+  // What the grades give besides the damage step (section 4.4 of MASTERY.md). The weapon lanes get damage only:
+  // with the level bought alongside, a grade then raises a one-weapon machine by about x1.5 and no more.
+  grades: {
+    shooter: {},
+    bombard: {},
+    marksman: {},
+    plague: {},
+    // two jumps from grade I, one more at V and at VI
+    storm: { chain: [1, 1, 1, 1, 2, 3] },
+    snare: { slow: [0.30, 0.36, 0.42, 0.48, 0.54, 0.60] },
+    rally: { buffDmg: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], buffRate: [0, 0.04, 0.08, 0.12, 0.16, 0.2], range: [1.8, 1.8, 2, 2, 2.2, 2.4] },
+    treasury: { income: 4, period: [1, 1, 1, 0.9, 0.9, 0.8], bounty: [0, 0, 0.05, 0.05, 0.1, 0.1] },
+  },
 
   lanes: {
     treasury: {
@@ -207,68 +227,129 @@ export const MASTERY_RULES: MasteryRules = {
 
 // Example builds: the nodes in buying order. Every order is also a build order a machine can follow while it
 // levels: its first 20 points need only the Industrial columns, its first 40 only the Modern ones.
-// Version 1: rebuilt for the new install prices, and no build buys a tier that the balance model measures as
-// making its weapon worse (Sweep, Creeping Slick, Corpse Bloom, Rapid Pulse); Horizon cannot be avoided on the
-// way to the Sightline tiers (MASTERY.md 3.7 lists them for the balance stage).
+// Version 2 of the list, after the player's ruling (two masteries at most, combinations for every pair): two
+// one-mastery machines, six pairs with their rank-three combination, a support pair, an early build and the
+// near-miss. The combination nodes are the first design's until the catalogue replaces a pair. No build buys a
+// tier that the balance model measures as making its weapon worse (Sweep, Creeping Slick, Corpse Bloom, Rapid
+// Pulse); Horizon cannot be avoided on the way to the other Sightline tiers (MASTERY.md 3.7).
 export const PRESET_BUILDS: readonly PresetBuild[] = [
   {
     id: 'signal-gun', name: 'Signal Gun', level: 12, worldAge: 0,
-    story: 'A first machine for the first bend: a gun with a longer barrel that also boosts the weapons around it, sets a beat for them and lights up whatever it shoots. Gun and Command are neighbours, so twelve points already buy their first synergy.',
+    story: 'A first machine for the first bend: a fast gun with a longer barrel that also boosts the weapons around it, sets a beat for them and lights up whatever it shoots. Twelve points already buy the first combination of Command and Gun.',
     nodes: [
-      S('shooter', 0), S('shooter', 1), T('shooter.volley.1'),
+      S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), T('shooter.hailstorm.1'),
       S('rally', 0), S('rally', 1), Y('rally', 'shooter', 1),
       T('shooter.longshot.1'), T('rally.drums.1'),
     ],
   },
   {
-    id: 'deadline', name: 'Deadline', level: 60, worldAge: 2,
-    story: 'A pure specialist: every Lance node but one, with shots that split in five and bounce off the map edge, a boss killer and a painter. The Mortar beside it has its full spine only to range and to reach; there was no room for one Mortar tier or for the third synergy.',
+    id: 'thousand-rounds', name: 'Thousand Rounds', level: 60, worldAge: 2,
+    story: 'One mastery and all of it: every Gun node, three showpieces on one weapon. It runs nothing else, so its 18 spare points become Focus, and no combination will ever be its own.',
     nodes: [
       // Industrial
-      S('marksman', 0), S('marksman', 1), T('marksman.lance.1'), S('marksman', 2), T('marksman.lance.2'),
-      T('marksman.executioner.1'), T('marksman.executioner.2'), T('marksman.painter.1'), T('marksman.painter.2'),
-      S('bombard', 0), S('bombard', 1), Y('bombard', 'marksman', 1), S('bombard', 2),
+      S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), T('shooter.hailstorm.1'), T('shooter.longshot.1'),
+      S('shooter', 2), T('shooter.volley.2'), T('shooter.hailstorm.2'), T('shooter.longshot.2'),
+      // Modern
+      S('shooter', 3), T('shooter.volley.3'), T('shooter.hailstorm.3'), T('shooter.longshot.3'),
+      S('shooter', 4), T('shooter.volley.4'), T('shooter.hailstorm.4'), T('shooter.longshot.4'),
+      // Future
+      S('shooter', 5), T('shooter.volley.5'), T('shooter.hailstorm.5'), T('shooter.longshot.5'),
+    ],
+  },
+  {
+    id: 'deadline', name: 'Deadline', level: 60, worldAge: 2,
+    story: 'The Lance alone: shots that split in five and bounce off the map edge, a boss killer and a painter. It skips the one Lance node that does not pay, so 21 spare points feed its Focus instead.',
+    nodes: [
+      // Industrial
+      S('marksman', 0), S('marksman', 1), T('marksman.executioner.1'), T('marksman.lance.1'), T('marksman.painter.1'),
+      S('marksman', 2), T('marksman.lance.2'), T('marksman.executioner.2'), T('marksman.painter.2'),
       // Modern
       S('marksman', 3), T('marksman.lance.3'), T('marksman.executioner.3'), T('marksman.painter.3'),
-      S('marksman', 4), T('marksman.lance.4'), S('bombard', 3), Y('bombard', 'marksman', 2),
+      S('marksman', 4), T('marksman.lance.4'), T('marksman.executioner.4'), T('marksman.painter.4'),
       // Future
-      T('marksman.executioner.4'), T('marksman.painter.4'), S('marksman', 5), T('marksman.lance.5'),
-      T('marksman.executioner.5'), S('bombard', 4), S('bombard', 5),
+      S('marksman', 5), T('marksman.lance.5'), T('marksman.executioner.5'),
     ],
   },
   {
     id: 'whiteout', name: 'Whiteout', level: 60, worldAge: 2,
-    story: 'A wide cold field with a live wire through it: every enemy it slows is a free jump, so one bolt runs through the whole crowd and freezes the one it strikes first. Arc and Cryo are neighbours, and Superconductor is what their two full spines buy.',
+    story: 'A wide cold field with a live wire through it: every enemy it slows is a free jump, so one bolt runs through the whole crowd and freezes the one it strikes first. Arc and Cryo together: Superconductor is what their two full spines buy.',
     nodes: [
       // Industrial
-      S('storm', 0), S('snare', 0), S('storm', 1), S('snare', 1), Y('storm', 'snare', 1),
-      T('snare.brittle.1'), T('snare.frost.1'), T('snare.tide.1'), S('storm', 2), S('snare', 2), T('snare.brittle.2'),
+      S('storm', 0), S('storm', 1), S('storm', 2), S('snare', 0), S('snare', 1), Y('storm', 'snare', 1),
+      T('snare.brittle.1'), T('snare.frost.1'), T('snare.tide.1'), S('snare', 2), T('snare.brittle.2'), T('snare.tide.2'),
       // Modern
       S('storm', 3), S('snare', 3), Y('storm', 'snare', 2), T('storm.static.1'), T('storm.fork.1'),
-      S('storm', 4), T('storm.static.2'), T('storm.fork.2'), S('snare', 4),
+      S('storm', 4), T('storm.static.2'), T('storm.fork.2'), S('snare', 4), T('snare.brittle.3'),
       // Future
-      T('snare.brittle.3'), S('storm', 5), S('snare', 5), Y('storm', 'snare', 3), T('storm.static.3'), T('storm.fork.3'),
+      T('snare.brittle.4'), S('storm', 5), S('snare', 5), Y('storm', 'snare', 3), T('storm.static.3'), T('storm.fork.3'),
     ],
   },
   {
     id: 'quagmire', name: 'Quagmire', level: 60, worldAge: 2,
-    story: 'Its poison strips armour, grows by the second and rides into the swarm on sick enemies; then the shells come, each one setting a pool off, and every poisoned enemy a shell kills bursts and poisons its neighbours. Chem and Mortar are neighbours; the cascade is their rank-three synergy.',
+    story: 'Its poison strips armour, grows by the second and rides into the swarm on sick enemies; then the shells come, each one setting a pool off, and every poisoned enemy a shell kills bursts and poisons its neighbours. Chem and Mortar together: the cascade is their rank-three combination.',
     nodes: [
       // Industrial
-      S('plague', 0), S('plague', 1), S('bombard', 0), S('bombard', 1), Y('plague', 'bombard', 1),
-      T('bombard.cluster.1'), T('bombard.siege.1'), S('plague', 2), T('plague.carrier.1'), T('plague.corrosion.1'),
-      T('plague.flood.1'), S('bombard', 2), T('bombard.siege.2'),
+      S('plague', 0), S('plague', 1), S('plague', 2), T('plague.carrier.1'), T('plague.corrosion.1'), T('plague.flood.1'),
+      S('bombard', 0), S('bombard', 1), Y('plague', 'bombard', 1), T('bombard.cluster.1'), T('bombard.siege.1'),
+      S('bombard', 2), T('bombard.cluster.2'), T('bombard.siege.2'),
       // Modern
       S('plague', 3), T('plague.carrier.2'), T('plague.corrosion.2'), S('bombard', 3), Y('plague', 'bombard', 2),
-      S('plague', 4), T('plague.carrier.3'), T('plague.corrosion.3'),
+      T('bombard.cluster.3'), S('plague', 4), T('plague.carrier.3'), T('plague.corrosion.3'),
       // Future
       S('bombard', 4), S('plague', 5), S('bombard', 5), Y('plague', 'bombard', 3),
       T('plague.corrosion.4'), T('plague.carrier.4'),
     ],
   },
   {
+    id: 'dynamo', name: 'Dynamo', level: 60, worldAge: 2,
+    story: 'The gun never stops and the lightning never waits: every hit charges its target and every twelfth shot throws a free chain from wherever it lands. Gun and Arc together: two finished gun paths make the fastest generator an Arc can have.',
+    nodes: [
+      // Industrial
+      S('shooter', 0), S('shooter', 1), T('shooter.hailstorm.1'), T('shooter.volley.1'),
+      S('shooter', 2), T('shooter.hailstorm.2'), T('shooter.volley.2'), T('shooter.longshot.1'),
+      S('storm', 0), S('storm', 1), Y('shooter', 'storm', 1), S('storm', 2),
+      // Modern
+      S('shooter', 3), S('storm', 3), Y('shooter', 'storm', 2), T('shooter.hailstorm.3'), T('shooter.volley.3'),
+      S('shooter', 4), T('shooter.hailstorm.4'), T('shooter.volley.4'), T('storm.static.1'),
+      // Future
+      S('storm', 4), T('storm.static.2'), S('shooter', 5), S('storm', 5), Y('shooter', 'storm', 3),
+      T('shooter.hailstorm.5'), T('shooter.volley.5'),
+    ],
+  },
+  {
+    id: 'permafrost', name: 'Permafrost', level: 60, worldAge: 2,
+    story: 'A wide cold field over acid pools: the pools slow, every cold pulse makes the poison bite at once, and every six seconds the pools freeze whatever stands in them. Cryo and Chem together hold a bend and melt it.',
+    nodes: [
+      // Industrial
+      S('plague', 0), S('plague', 1), S('plague', 2), T('plague.corrosion.1'), T('plague.carrier.1'), T('plague.flood.1'),
+      S('snare', 0), S('snare', 1), Y('snare', 'plague', 1), T('snare.brittle.1'), T('snare.frost.1'),
+      S('snare', 2), T('snare.brittle.2'), T('snare.tide.1'), T('snare.tide.2'),
+      // Modern
+      S('plague', 3), T('plague.corrosion.2'), S('snare', 3), Y('snare', 'plague', 2), T('plague.carrier.2'),
+      S('plague', 4), T('plague.corrosion.3'), T('plague.carrier.3'), S('snare', 4), T('snare.brittle.3'),
+      // Future
+      T('snare.brittle.4'), S('plague', 5), S('snare', 5), Y('snare', 'plague', 3), T('plague.corrosion.4'),
+    ],
+  },
+  {
+    id: 'switchboard', name: 'Switchboard', level: 60, worldAge: 2,
+    story: 'A many-barrelled gun that is also the cluster\'s commander: its boost reaches as far as its long barrel shoots, it lights up its target, and every twentieth shot calls a volley from every weapon it boosts. Command and Gun together, both spines complete.',
+    nodes: [
+      // Industrial
+      S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), T('shooter.hailstorm.1'), S('shooter', 2),
+      T('shooter.volley.2'), T('shooter.hailstorm.2'), T('shooter.longshot.1'),
+      S('rally', 0), S('rally', 1), Y('rally', 'shooter', 1), T('rally.drums.1'), S('rally', 2), T('rally.drums.2'),
+      // Modern
+      S('shooter', 3), S('rally', 3), Y('rally', 'shooter', 2), T('shooter.volley.3'), T('shooter.hailstorm.3'),
+      S('shooter', 4), T('shooter.volley.4'), T('shooter.hailstorm.4'), T('rally.drums.3'),
+      // Future
+      S('rally', 4), S('shooter', 5), S('rally', 5), Y('rally', 'shooter', 3),
+      T('shooter.volley.5'), T('shooter.hailstorm.5'),
+    ],
+  },
+  {
     id: 'depot', name: 'The Depot', level: 40, worldAge: 1,
-    story: 'It carries no gun: it pays gold, boosts every weapon around it and sets the beat they all fire on. Salvage and Command are neighbours, so its cluster\'s kills pay more and the toughest enemy in reach is tagged for an instant payout.',
+    story: 'It carries no gun: it pays gold, boosts every weapon around it and sets the beat they all fire on. Salvage and Command together: its cluster\'s kills pay more and the toughest enemy in reach is tagged for an instant payout.',
     nodes: [
       // Industrial
       S('treasury', 0), S('treasury', 1), T('treasury.toll.1'), S('rally', 0), S('rally', 1), Y('treasury', 'rally', 1),
@@ -276,53 +357,24 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
       T('treasury.patron.1'), T('treasury.mercenaries.1'),
       // Modern
       S('treasury', 3), S('rally', 3), Y('treasury', 'rally', 2), T('rally.drums.3'), T('treasury.toll.3'),
-      S('treasury', 4), S('rally', 4), T('rally.drums.4'),
+      S('treasury', 4), S('rally', 4), T('rally.drums.4'), T('treasury.toll.4'),
     ],
   },
   {
-    id: 'switchboard', name: 'Switchboard', level: 60, worldAge: 2,
-    story: 'A many-barrelled gun in the middle of a cluster: it lights up its target, charges everything it hits and feeds each hit into the next lightning strike, while its Command reaches as far as the gun does. Three neighbouring lanes and two rank-two synergies, but no rank three and no finished side lane: that is the price of breadth.',
+    id: 'four-short', name: 'Four Short', level: 60, worldAge: 2,
+    story: 'What the cap forbids: a complete Mortar that also wanted Line Barrage, the rank-three combination with the Lance. That costs 64 points. At 60 it has every Mortar node and a Lance that ranges and reaches for it, and stops one grade short of the barrage.',
     nodes: [
       // Industrial
-      S('shooter', 0), S('shooter', 1), T('shooter.volley.1'), T('shooter.hailstorm.1'), S('shooter', 2),
-      T('shooter.volley.2'), T('shooter.hailstorm.2'),
-      S('rally', 0), S('rally', 1), Y('rally', 'shooter', 1), T('rally.drums.1'), S('rally', 2),
+      S('bombard', 0), S('bombard', 1), T('bombard.cluster.1'), T('bombard.heavy.1'), T('bombard.siege.1'),
+      S('bombard', 2), T('bombard.cluster.2'), T('bombard.heavy.2'), T('bombard.siege.2'),
+      S('marksman', 0), S('marksman', 1), Y('bombard', 'marksman', 1), T('marksman.executioner.1'), T('marksman.painter.1'),
+      S('marksman', 2), T('marksman.executioner.2'),
       // Modern
-      S('storm', 0), S('storm', 1), Y('shooter', 'storm', 1), S('shooter', 3), T('shooter.volley.3'),
-      T('shooter.hailstorm.3'), S('rally', 3), Y('rally', 'shooter', 2), S('storm', 2),
+      S('bombard', 3), T('bombard.cluster.3'), T('bombard.heavy.3'), T('bombard.siege.3'),
+      S('marksman', 3), Y('bombard', 'marksman', 2), S('bombard', 4), T('bombard.cluster.4'), T('bombard.heavy.4'),
       // Future
-      S('shooter', 4), T('shooter.volley.4'), T('shooter.hailstorm.4'), S('storm', 3), Y('shooter', 'storm', 2),
-      S('shooter', 5), T('shooter.volley.5'),
-    ],
-  },
-  {
-    id: 'dynamo', name: 'Dynamo', level: 60, worldAge: 2,
-    story: 'The gun never stops and the lightning never waits: every hit charges its target and every twelfth shot throws a free chain from wherever it lands. Gun and Arc are neighbours; two finished gun paths make the fastest generator an Arc can have.',
-    nodes: [
-      // Industrial
-      S('shooter', 0), S('shooter', 1), T('shooter.hailstorm.1'), T('shooter.volley.1'),
-      S('shooter', 2), T('shooter.hailstorm.2'), T('shooter.volley.2'), T('shooter.longshot.1'), T('shooter.longshot.2'),
-      S('storm', 0), S('storm', 1), Y('shooter', 'storm', 1), S('storm', 2),
-      // Modern
-      S('shooter', 3), S('storm', 3), Y('shooter', 'storm', 2), T('shooter.hailstorm.3'), T('shooter.volley.3'),
-      S('shooter', 4), T('shooter.hailstorm.4'), T('shooter.volley.4'),
-      // Future
-      S('storm', 4), S('shooter', 5), S('storm', 5), Y('shooter', 'storm', 3),
-      T('shooter.hailstorm.5'), T('shooter.volley.5'),
-    ],
-  },
-  {
-    id: 'six-short', name: 'Six Short', level: 60, worldAge: 2,
-    story: 'What the cap forbids: it wanted both of Cryo\'s great synergies, Superconductor with the Arc and Black Ice with the Chem, and that costs 66 points. At 60 it has the first, stops one grade before the second, and owns just two small tiers besides.',
-    nodes: [
-      // Industrial
-      S('storm', 0), S('storm', 1), S('storm', 2), S('snare', 0), S('snare', 1), Y('storm', 'snare', 1),
-      T('snare.frost.1'), T('snare.brittle.1'), S('snare', 2), S('plague', 0), S('plague', 1),
-      // Modern
-      Y('snare', 'plague', 1), S('plague', 2), S('snare', 3), S('storm', 3), Y('storm', 'snare', 2), S('plague', 3),
-      Y('snare', 'plague', 2),
-      // Future
-      S('snare', 4), S('storm', 4), S('plague', 4), S('snare', 5), S('storm', 5), Y('storm', 'snare', 3),
+      T('bombard.siege.4'), S('marksman', 4), S('bombard', 5), T('bombard.cluster.5'), T('bombard.heavy.5'),
+      T('bombard.siege.5'),
     ],
   },
 ];

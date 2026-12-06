@@ -97,6 +97,10 @@ export interface MasteryRules {
    *  root). The rest of a machine's growth comes from levels, so that power rises smoothly (vision, pillar 1).
    *  Missing means 1. */
   gradeStepExp?: number;
+  /** Focus, the specialist's bonus: a machine that runs ONE mastery gets +pctPerPoint % (additive) for every
+   *  mastery point it has not spent, on what the level bonus applies to (weapon damage, Salvage payouts). It
+   *  is gone the moment a second mastery is installed. Missing means none. */
+  focus?: { pctPerPoint: number };
   /** Per lane, what its core grades give besides the power step. Missing means the simulation's own table
    *  (MASTERY_GRADES in src/config.ts); once the design ships it, that table reads this. */
   grades?: Readonly<Record<MasteryId, MasteryGrades>>;

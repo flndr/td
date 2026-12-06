@@ -2,7 +2,7 @@
 // and the shared statuses as game.ts applies them.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
-import { META_STEP, TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
+import { META_STEP, TOWERS, bossHpMul, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
 import { ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
@@ -322,7 +322,7 @@ describe('the world clock', () => {
     let sawAgeBoss = false;
     for (let i = 0; i < 60 * 400 && g.worldAge === 0; i++) {
       g.step(1 / 60);
-      for (const e of g.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * hpScale(30)); }
+      for (const e of g.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * hpScale(30) * bossHpMul(30)); }
       if (g.worldAge === 0) { expect(g.wave).toBe(30); expect(g.canCall).toBe(false); }
     }
     expect(sawAgeBoss).toBe(true);

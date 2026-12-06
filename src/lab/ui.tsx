@@ -151,7 +151,8 @@ function useLoop(): void {
       // redraw when the lanes moved, the selection changed, or now and then (art finishing its load)
       // when drawing is slow (huge crowds on a slow phone) draw every other frame, so the clock keeps its pace
       skip = !skip && perf.draw > 9 && stepped && sel === lastSel;
-      if (!skip && (stepped || sel !== lastSel || now - lastDraw > 250)) {
+      const hidden = !!s && window.innerWidth < 1100; // the machine screen covers the lanes on a phone
+      if (!skip && !hidden && (stepped || sel !== lastSel || now - lastDraw > 250)) {
         lastDraw = now; lastSel = sel;
         const vh = window.innerHeight;
         for (let i = 0; i < E.lanes.length; i++) {

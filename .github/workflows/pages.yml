@@ -1,13 +1,14 @@
-# Builds the website, the game and the Tower Lab and publishes them to GitHub Pages.
-#   landing page: https://<owner>.github.io/<repo>/
-#   game:         https://<owner>.github.io/<repo>/play/
-#   towers:       https://<owner>.github.io/<repo>/towers/
-#   enemies:      https://<owner>.github.io/<repo>/enemies/
-#   leaderboard:  https://<owner>.github.io/<repo>/leaderboard/
-#   tower lab:    https://<owner>.github.io/<repo>/lab/
-# The site is assembled by scripts/site-assemble.ts (the same script as `bun run site` locally).
-# A commit from before the website existed (no "build:site" script) is published as before: game at the
-# root, lab under lab/.
+# Builds the website, the games, the lab, the tree and the combinations, and publishes them to GitHub Pages.
+#   landing page:  https://<owner>.github.io/<repo>/
+#   machine:       .../machine/        masteries:    .../masteries/
+#   mastery tree:  .../tree/           combinations: .../combinations/   (first draft)
+#   machine lab:   .../lab/            enemies:      .../enemies/        leaderboard: .../leaderboard/
+#   the game:      .../play/  (the machine game, VITE_MACHINES=1)
+#   classic game:  .../classic/  (the tower game, no flag)        old towers/: a pointer to masteries/
+# A commit whose scripts/site-assemble.ts builds the machine game (it mentions dist-play) is built and assembled
+# by that script alone (`bun scripts/site-assemble.ts --build`, as `bun run site` locally). Older commits keep
+# their own steps: the website commits build game, lab and site and assemble them; a commit from before the
+# website (no "build:site" script) is published with the game at the root and the lab under lab/.
 #
 # It does NOT run on every push (this branch receives many work-in-progress commits).
 # It runs when deploy/LIVE changes, or when started by hand (Actions tab, "Run workflow").
@@ -69,24 +70,40 @@ jobs:
       - name: Test
         run: bun test
 
-      - name: Build the game
+      - name: Build and assemble the site (machine-game website)
+        id: site
+        env:
+          SITE_COMMIT: ${{ steps.pick.outputs.sha }}
+        run: |
+          if [ -f scripts/site-assemble.ts ] && grep -q 'dist-play' scripts/site-assemble.ts; then
+            bun scripts/site-assemble.ts --build
+            echo "done=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "older commit: built below"
+          fi
+          du -sh site-out 2>/dev/null || true
+
+      - name: Build the game (older commits)
+        if: steps.site.outputs.done != '1'
         run: bun run build
 
-      - name: Build the Tower Lab (if this commit has it)
+      - name: Build the Tower Lab (older commits, if this commit has it)
+        if: steps.site.outputs.done != '1'
         env:
           LAB_COMMIT: ${{ steps.pick.outputs.sha }}
-          # the lab built for the site shows the site menu (when its page imports it)
           VITE_SITE: '1'
         run: |
           if grep -q '"build:lab"' package.json; then bun run build:lab; else echo "no Tower Lab in this commit"; fi
 
-      - name: Build the website (if this commit has it)
+      - name: Build the website (older commits, if this commit has it)
+        if: steps.site.outputs.done != '1'
         env:
           SITE_COMMIT: ${{ steps.pick.outputs.sha }}
         run: |
           if grep -q '"build:site"' package.json; then bun run build:site; else echo "no website in this commit"; fi
 
-      - name: Assemble the site
+      - name: Assemble the site (older commits)
+        if: steps.site.outputs.done != '1'
         env:
           SITE_COMMIT: ${{ steps.pick.outputs.sha }}
         run: |

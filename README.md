@@ -1,6 +1,7 @@
 # Age of Defense
 
-**Play it: https://flndr.github.io/td/** (the game itself: https://flndr.github.io/td/play/)
+**Website: https://flndr.github.io/td/** (the machine game, an early preview: https://flndr.github.io/td/play/;
+the classic tower game: https://flndr.github.io/td/classic/)
 
 ![A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd.](src/site/assets/shots/hero-wide.webp)
 
@@ -36,18 +37,24 @@ Industrial Age; the Stone, Bronze and Medieval ages go. The direction is written
 
 ## Where to play
 
-The website is live on GitHub Pages:
+The website is live on GitHub Pages. It shows the machine game; the menu has the first five pages in its bar
+and the rest under "More".
 
 | Page | Address |
 |---|---|
 | Landing page | https://flndr.github.io/td/ |
-| The game | https://flndr.github.io/td/play/ |
-| Towers: every family, form and ability path | https://flndr.github.io/td/towers/ |
+| The Machine: the one tower, its frames, levels, points and items | https://flndr.github.io/td/machine/ |
+| Masteries: the eight lanes in depth | https://flndr.github.io/td/masteries/ |
+| The mastery tree, to try | https://flndr.github.io/td/tree/ |
+| Machine Lab: test builds against a wave | https://flndr.github.io/td/lab/ |
+| Play: the machine game, an early preview | https://flndr.github.io/td/play/ |
+| Combinations (a first draft, being reworked) | https://flndr.github.io/td/combinations/ |
 | Enemies | https://flndr.github.io/td/enemies/ |
-| Leaderboard (kept in your browser for now; a shared board comes later) | https://flndr.github.io/td/leaderboard/ |
-| Tower Lab | https://flndr.github.io/td/lab/ |
+| Leaderboard (kept in your browser for now) | https://flndr.github.io/td/leaderboard/ |
+| Classic: the tower game described below | https://flndr.github.io/td/classic/ |
 
-The game is made for a phone held upright. It also runs in a desktop browser.
+The old address `towers/` points on to the masteries. The games are made for a phone held upright; everything
+also runs in a desktop browser.
 
 ## Running it locally
 
@@ -61,12 +68,13 @@ bun run dev:lab      # the same, but opens the Tower Lab (/lab.html)
 bun run typecheck    # tsc --noEmit (TypeScript strict)
 bun test             # unit tests (tests/*.test.ts)
 bun run build        # typecheck, then the game build into dist/
+bun run build:play   # typecheck, then the machine game (VITE_MACHINES=1) into dist-play/
 bun run build:lab    # typecheck, then the Tower Lab build into dist-lab/
 bun run preview      # serves dist/ the way a static host would
 bun run dev:site     # Vite dev server for the website pages
 bun run build:site   # typecheck, then the website build into dist-site/
 bun run site         # builds everything and assembles the whole website into site-out/
-bun run assemble:site  # only the assembly, from existing dist/, dist-lab/ and dist-site/
+bun run assemble:site  # only the assembly, from the existing dist*/ folders
 ```
 
 What the builds produce:
@@ -75,9 +83,8 @@ What the builds produce:
 |---|---|
 | `bun run build` | `dist/index.html`: one self-contained page with script and style inlined. Next to it, `dist/art/<age>/*.webp`: the sprite atlases, copied from `public/art/`. Art loads on demand while you play, so the page has to be served over HTTP together with its `art/` folder. |
 | `bun run build:lab` | `dist-lab/lab.html` plus `dist-lab/art/`. The lab draws its own ground, so the board images are left out. The page shows which commit and which version of the simulation it was built from. |
-
-| `bun run build:site` | `dist-site/`: the landing, towers, enemies and leaderboard pages. They ship no art of their own and load the game's images from `play/art/`. |
-| `bun run site` | `site-out/`: the website at the root, the game under `play/`, the Tower Lab under `lab/`. This is exactly what GitHub Pages serves. Run it with `VITE_SITE=1` so the lab shows the website's menu. |
+| `bun run build:site` | `dist-site/`: landing, machine, masteries, enemies, leaderboard, the `towers/` pointer and the 404 page. They ship no art of their own and load the game's images from `play/art/` (the machine's layered pictures from `play/art/machine/`). The machine data they show is read from `src/mastery/` at build time. |
+| `bun run site` | `site-out/`, exactly what GitHub Pages serves: the website at the root; `play/` the machine game (`VITE_MACHINES=1`, without the Stone, Bronze and Medieval art); `classic/` the tower game; `lab/`, `tree/` and `combinations/` from the lab, mastery and catalogue builds, built with `VITE_SITE=1` so they show the website's menu. About 24 MB. |
 
 ### Tests
 
@@ -226,12 +233,12 @@ push, because the branch gets many work-in-progress commits.
 1. Checks out the commit named on the first line of `deploy/LIVE`, so only a commit someone has checked gets
    published.
 2. Installs with Bun, typechecks and runs the unit tests.
-3. Builds the game, the Tower Lab and the website, and assembles them with `scripts/site-assemble.ts`.
+3. Builds and assembles everything with `bun scripts/site-assemble.ts --build` (the same as `bun run site`).
 4. Deploys the result. The live site's `version.txt` (https://flndr.github.io/td/version.txt) names the
    published commit.
 
 **To publish a commit:**
-1. Check it in a clean clone: `bun install`, `bun run typecheck`, `bun test`, `VITE_SITE=1 bun run site`.
+1. Check it in a clean clone: `bun install`, `bun run typecheck`, `bun test`, `bun run site`.
 2. Write its full hash on the first line of `deploy/LIVE`.
 3. Commit and push to the branch.
 

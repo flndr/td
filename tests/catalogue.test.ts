@@ -269,3 +269,17 @@ describe('the shipped data, whatever state it is in', () => {
     expect(picksOf(live, all).pairs.length).toBe(28);
   });
 });
+
+describe('the site build: a pair opens in the tree', () => {
+  test('every pair of the catalogue has a tree link with a code the tree loads', async () => {
+    const { CAT } = await import('../src/catalogue/store');
+    const { TREE, decode } = await import('../src/mastery/model');
+    for (const p of CAT.pairs) {
+      const info = TREE.pair[p.key];
+      expect(info).toBeDefined();
+      const { pairTrial, encode } = await import('../src/mastery/model');
+      const href = `../tree/#${encode(pairTrial(info!))}`;
+      expect(decode(href.split('#')[1]!).ok).toBe(true);
+    }
+  });
+});

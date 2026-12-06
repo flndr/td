@@ -5,7 +5,7 @@
 //   <SiteNav page="towers" root="../" />         // first element of the page
 //
 // `root` is the RELATIVE path from the current page to the site root, ending in "/": "./" on the landing
-// page, "../" on ./towers/, ./enemies/, ./leaderboard/ and ./lab/. Every link is built from it, so the site works under
+// page, "../" one level down (./machine/, ./tree/, ./lab/ ...). Every link is built from it, so the site works under
 // any sub-path (GitHub project pages).
 //
 // Nine destinations do not fit one row, so the menu has two tiers (siteLinks, `group`):

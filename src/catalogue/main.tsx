@@ -3,7 +3,8 @@
 import { render } from 'preact';
 import './catalogue.css';
 import { CAT, lane, manualCopy, openKey, picks, query, stars, wide } from './store';
-import { picksText } from './model';
+import { pairKey, picksText } from './model';
+import { effect } from '@preact/signals';
 import { App } from './ui';
 
 // Chakra Petch ships with the page (public/fonts/ -> dist-catalogue/fonts/, SIL OFL 1.1), declared with URLs
@@ -37,6 +38,19 @@ if (import.meta.env.VITE_SITE) {
   });
 }
 
+// a pair can be linked: <page>#<a>+<b> with the lanes' ids (either order, e.g. #snare+plague) opens its card on
+// load and when the hash changes; opening a pair writes its key into the hash, closing it clears the hash
+const fromHash = (): string | null => {
+  try {
+    const m = /^#?([\w-]+)\+([\w-]+)$/.exec(decodeURIComponent(location.hash));
+    const key = m ? pairKey(CAT.lanes.map((l) => l.id), m[1], m[2]) : null;
+    return key && CAT.byKey.has(key) ? key : null;
+  } catch { return null; }
+};
+const linked = fromHash();
+if (linked) openKey.value = linked;
+try { window.addEventListener('hashchange', () => { const k = fromHash(); if (k && k !== openKey.value) openKey.value = k; }); } catch { /* no window */ }
+
 // wide screens: the triangle with names and the pair's card beside it, where a pair is always open
 const firstPair = (): string | null =>
   (CAT.favourites[0] ?? CAT.pairs.find((p) => p.status === 'written') ?? CAT.pairs.find((p) => p.status === 'draft') ?? CAT.pairs[0])?.key ?? null;
@@ -52,6 +66,14 @@ document.addEventListener('keydown', (e) => {
   if (manualCopy.value != null) manualCopy.value = null;
   else if (!wide.value && openKey.value) openKey.value = null;
   else if (query.value) query.value = '';
+});
+
+effect(() => {
+  const key = openKey.value;
+  try {
+    const want = key ? '#' + key : '';
+    if (decodeURIComponent(location.hash) !== want) history.replaceState(null, '', location.pathname + location.search + want);
+  } catch { /* a viewer without history */ }
 });
 
 // read-only hook for automated checks

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "sim": "bun run scripts/sim.ts",
     "test": "bun test",
+    "build:play": "tsc --noEmit && VITE_MACHINES=1 vite build --outDir dist-play --emptyOutDir",
     "build:lab": "tsc --noEmit && vite build --config vite.lab.config.ts",
     "dev:lab": "vite --config vite.lab.config.ts --open /lab.html",
     "build:mastery": "tsc --noEmit && vite build --config vite.mastery.config.ts",

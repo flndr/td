@@ -27,7 +27,8 @@ import {
 import { changedOnly, diffOffer } from '../../mastery/sheet';
 import { makePort, type MachinePort } from './port';
 
-/** What a new player's machines follow until they choose: the design's smallest example build ('' = none). */
+/** What a new player's machines follow until they choose another: the design's starter build, a full one
+ *  (logic.ts, starterPreset; 'none' when the design has no preset). */
 export const firstDefault = (): string => { const p = starterPreset(); return p ? presetRef(p.id) : 'none'; };
 const DOUBLE_TAP_MS = 420;
 const DOUBLE_TAP_PX = 30;

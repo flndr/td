@@ -899,3 +899,26 @@ describe('the design data', () => {
     expect(nodeLabel(S('shooter', 2), T)).toBe('Core III of Gunner');
   });
 });
+
+describe('site build helpers', () => {
+  test('pairTrial: every pair gives a legal machine that runs exactly its two masteries, and its code round-trips', async () => {
+    const m = await import('../src/mastery/model');
+    for (const p of m.TREE.pairs) {
+      const b = m.pairTrial(p);
+      expect(m.lanesOf(b).slice().sort()).toEqual([p.a, p.b].sort());
+      expect(m.pointsLeft(b)).toBeGreaterThanOrEqual(0);
+      const d = m.decode(m.encode(b));
+      expect(d.ok).toBe(true);
+      if (d.ok) expect(d.build.nodes).toEqual(b.nodes);
+    }
+  });
+  test('a combination number counted in shots reads "every 20th", one in seconds "20 s"', async () => {
+    const { comboFigure, comboWords } = await import('../src/mastery/windows');
+    expect(comboFigure('every', 20, 'Every 20th shot of its gun calls a volley.')).toBe('every 20th');
+    expect(comboFigure('every_payouts', 4, 'Every 4th payout freezes the field.')).toBe('every 4th');
+    expect(comboFigure('every', 20, 'Every 20 s, a 5 s Windfall.')).toBe('20 s');
+    expect(comboFigure('slow_share', 1, 'Slowed as if')).toBe('100%');
+    expect(comboFigure('enemies', 12, 'on 12 or more; 12 s between')).toBe('12');
+    expect(comboWords('every_payouts')).toBe('Payouts');
+  });
+});

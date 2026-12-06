@@ -1,17 +1,19 @@
 // Machine Lab (src/lab): the game's optional custom lane, the shared spawn schedule, setups on machines
-// (AODLAB2), and the replay. Tests that need working machines run once the simulation's buildMachine lands.
+// (AODLAB3 with items; AODLAB2 still read), editing a lane's machine with the game's own calls, the measured
+// result, and the replay. Tests that need working machines run once the simulation's buildMachine lands.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { buildPath } from '../src/path';
 import { WAYPOINTS, COLS, ROWS, SCENERY_TILES } from '../src/config';
 import { CLOCK_MASTERY } from '../src/data/ages';
 import { PRESET_BUILDS } from '../src/mastery/data/rules';
-import { validate } from '../src/mastery/model';
+import { TREE, validate } from '../src/mastery/model';
 import {
   LANE_ROW, LANE_WAYPOINTS, Lane, NO_MACHINES, defaultMachine, defaultSource, fitMachine, machinesReady, makeSchedule,
   presetMachine, type MachineConfig,
 } from '../src/lab/sim';
-import { decodeSetup, encodeSetup, findCode, setupText, type Setup } from '../src/lab/setup';
+import { decodeSetup, encodeSetup, findCode, firstVisitSetup, resultOf, setupText, type Setup } from '../src/lab/setup';
+import { ITEMS } from '../src/mastery/data/items';
 import { replay, replaySetup } from '../src/lab/replay';
 import * as E from '../src/lab/engine';
 import { rich, run, dummy } from './helpers';
@@ -90,11 +92,11 @@ function richSetup(): Setup {
   };
 }
 
-describe('AODLAB2 setups', () => {
+describe('AODLAB3 setups', () => {
   test('round trip: four lanes, a custom stream, U-turn, preset machines with modes and a support machine, buy order kept', () => {
     const s = richSetup();
     const code = encodeSetup(s);
-    expect(code).toMatch(/^AODLAB2\.[A-Za-z0-9_-]+$/);
+    expect(code).toMatch(/^AODLAB3\.[A-Za-z0-9_-]+$/);
     const d = decodeSetup('pasted: ' + code + ' (end)');
     if (!d.ok) throw new Error(d.error);
     expect(d.notes).toEqual([]);
@@ -110,7 +112,7 @@ describe('AODLAB2 setups', () => {
     expect(v1.ok).toBe(false);
     if (!v1.ok) expect(v1.error).toContain('old tower lab');
     const code = encodeSetup(richSetup());
-    for (const b of ['', 'hello', code.slice(0, 30), code.replace('AODLAB2.', 'AODLAB9.'), 'AODLAB2.!!!!', 'AODLAB2.' + btoa('[2,1]'),
+    for (const b of ['', 'hello', code.slice(0, 30), code.replace('AODLAB3.', 'AODLAB9.'), 'AODLAB2.!!!!', 'AODLAB2.' + btoa('[2,1]'),
       'AODLAB2.' + btoa(JSON.stringify([2, '', '', [0, 20, -1, '0', 1, 1, 0, 0, 1], [], [[[4, 5, 1, 'AOM1.zz', '', '']]]])),
       'AODLAB2.' + btoa(JSON.stringify([2, '', '', [0, 20, 1, '0', 1, 1, 0, 0, 1], [], [[]]]))]) {
       const d = decodeSetup(b);
@@ -194,3 +196,74 @@ describe('at most two masteries per machine', () => {
     expect(d.notes.join(' ')).toMatch(/left out|dropped/);
   });
 });
+
+describe('items, edits and the measured result', () => {
+  const gunItem = ITEMS.find((it) => it.kind === 'fit' && it.mastery === 'shooter')!.id;
+  const anyItem = ITEMS.find((it) => it.kind === 'fit' && !it.mastery)!.id;
+  test('items travel in the code (AODLAB3) and are legal-made: unknown, duplicate and slot-less items go', () => {
+    const p = PRESET_BUILDS.find((x) => x.worldAge === 2)!;
+    const m: MachineConfig = { ...preset(p.id), items: [gunItem, null, anyItem] };
+    const d = decodeSetup(encodeSetup({ source: { ...defaultSource(), wave: 80 }, lanes: [[m]], meta: {} }));
+    if (!d.ok) throw new Error(d.error);
+    expect(d.setup.lanes[0][0].items).toEqual([gunItem, null, anyItem]);
+    expect(setupText(d.setup, 0)).toContain(ITEMS.find((it) => it.id === gunItem)!.name);
+    expect(fitMachine({ ...m, items: [anyItem, anyItem, 'no-such-item'] }, 2).cfg.items).toEqual([anyItem]);
+    expect(fitMachine({ ...m, level: 1, nodes: [], items: [null, anyItem] }, 2).cfg.items).toBeUndefined();
+  });
+  test('the first visit opens two lanes of legal presets in the last age', () => {
+    const s = firstVisitSetup();
+    expect(s.lanes.length).toBe(2);
+    for (const l of s.lanes) for (const m of l) expect(validate({ level: m.level, worldAge: 2, nodes: m.nodes }).ok).toBe(true);
+    expect(sched({ wave: s.source.wave }).worldAge).toBe(5);
+  });
+});
+
+describe.skipIf(!READY)('editing a lane\'s machine and the measured whole run', () => {
+  test('edits go through the game (buy, refund, level, fit, take off) and are read back into the config', () => {
+    E.applySetup(firstVisitSetup());
+    const before = E.configs.value[0][0];
+    const L = E.lanes[0];
+    const m = L.machines[0].m!;
+    const add = TREE_buyable(L.game, m);
+    expect(add).not.toBeNull();
+    expect(E.editMachine(0, 0, (g, mm) => g.buyNode(mm, add!))).toBe(true);
+    expect(E.configs.value[0][0].nodes).toEqual([...before.nodes, add!]);
+    expect(E.lanes[0].machines[0].m!.nodes.includes(add!)).toBe(true);
+    expect(E.editMachine(0, 0, (g, mm) => g.refundNode(mm, add!))).toBe(true);
+    expect(E.configs.value[0][0].nodes).toEqual(before.nodes);
+    const item = ITEMS.find((it) => it.kind === 'fit' && !it.mastery)!.id;
+    expect(E.editMachine(0, 0, (g, mm) => { g.giveItem(item); g.fitItem(mm, item); })).toBe(true);
+    expect(E.configs.value[0][0].items?.[0]).toBe(item);
+    expect(E.lanes[0].machines[0].m!.items[0]).toBe(item);
+    expect(E.editMachine(0, 0, (g, mm) => g.buyNode(mm, 'no-such-node' as never))).toBe(false);
+    const n = E.duplicateLane(0);
+    expect(n).toBe(2);
+    expect(E.configs.value[2][0]).toEqual(E.configs.value[0][0]);
+  });
+  test('the page\'s measured result equals its animated run to the end and the replay of the copied text (items and all)', async () => {
+    E.applySetup(firstVisitSetup());
+    const item = ITEMS.find((it) => it.kind === 'fit' && !it.mastery)!.id;
+    E.editMachine(1, 0, (g, mm) => { g.giveItem(item); g.fitItem(mm, item); });
+    E.duplicateLane(0);
+    E.setMachine(2, 0, { ...E.configs.value[2][0], level: E.configs.value[2][0].level - 3 });
+    const ms = E.measureSync();
+    await E.runToEnd();
+    const page = E.laneStats();
+    expect(ms.stats.map(resultOf)).toEqual(page.map(resultOf));
+    const text = setupText({ ...E.currentSetup({ commit: 't', sim: 's' }), results: ms.stats.map(resultOf) }, 0);
+    expect(text).toContain('AODLAB3.');
+    const r = replay(text);
+    if (typeof r === 'string') throw new Error(r);
+    expect(r.lanes.map((l) => l.result)).toEqual(ms.stats.map(resultOf));
+    expect(r.lanes[1].machines[0].items[0]).toBe(ITEMS.find((it) => it.id === item)!.name);
+    const w = E.worthSync(1, 0);
+    expect(w.some((x) => x.kind === 'item' && x.id === item)).toBe(true);
+    expect(w.some((x) => x.kind === 'synergy')).toBe(true);
+  });
+});
+
+/** A node the machine can buy now (any). */
+function TREE_buyable(g: Game, m: import('../src/types').Machine): import('../src/mastery/contract').NodeId | null {
+  for (const n of TREE.list) if (g.nodeQuote(m, n.id).ok) return n.id;
+  return null;
+}

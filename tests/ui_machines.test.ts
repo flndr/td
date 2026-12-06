@@ -67,12 +67,21 @@ describe('names', () => {
 });
 
 describe('builds to follow', () => {
-  test('the presets are read from the design at run time; the starter is the smallest of them', () => {
+  test('the presets are read from the design at run time; the starter is the one the design marks, a full build', () => {
     const plans = presetPlans();
     expect(plans.length).toBe(PRESET_BUILDS.length);
     const s = starterPreset();
     expect(s).not.toBeNull();
-    for (const p of PRESET_BUILDS) expect(s!.level).toBeLessThanOrEqual(p.level);
+    // new machines follow a build that never runs out: the marked one, at the point cap
+    const marked = PRESET_BUILDS.filter((p) => p.starter);
+    if (marked.length) expect(s).toBe(marked[0]);
+    expect(s!.level).toBe(MASTERY_RULES.pointCap);
+    // by the mark, never by an id or by size; without a mark the first full build, else the fullest there is
+    const mk = (id: string, level: number, starter?: boolean) => ({ id, name: id, story: '', level, worldAge: 0, nodes: ['spine:shooter:0'] as NodeId[], ...(starter ? { starter } : {}) });
+    expect(starterPreset([mk('small', 12), mk('full', 60), mk('pick', 30, true)], 60)!.id).toBe('pick');
+    expect(starterPreset([mk('small', 12), mk('full', 60), mk('full2', 60)], 60)!.id).toBe('full');
+    expect(starterPreset([mk('small', 12), mk('mid', 40)], 60)!.id).toBe('mid');
+    expect(starterPreset([], 60)).toBeNull();
     expect(resolvePlan(presetRef(s!.id), [])!.nodes).toEqual([...s!.nodes]);
     expect(resolvePlan('none', [])).toBeNull();
     expect(resolvePlan('preset:no-such-build', [])).toBeNull();

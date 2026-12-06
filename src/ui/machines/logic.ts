@@ -207,12 +207,16 @@ export function suggestStep(m: BuildLike): NextStep | null {
   return null;
 }
 
-/** The first-run default for new machines: the smallest example build of the design (read at run time: the
- *  presets are the design's and change). Null when the design has none. */
-export function starterPreset(presets: readonly PresetBuild[] = PRESET_BUILDS): PresetBuild | null {
-  let best: PresetBuild | null = null;
-  for (const p of presets) if (p.nodes.length && (!best || p.level < best.level)) best = p;
-  return best;
+/** The first-run default for new machines: the design's STARTER build, the one preset marked `starter`. It is a
+ *  full build (its level is the point cap), so a machine that follows it never runs out of nodes and "Level
+ *  all" never buys bare levels. Read at run time by the mark, never by an id (the presets are the design's and
+ *  change). When no preset carries the mark: the first whose level is the point cap, else the fullest there is.
+ *  Null when the design has none. */
+export function starterPreset(presets: readonly PresetBuild[] = PRESET_BUILDS, pointCap: number = MASTERY_RULES.pointCap): PresetBuild | null {
+  const usable = presets.filter((p) => p.nodes.length > 0);
+  let fullest: PresetBuild | null = null;
+  for (const p of usable) if (!fullest || p.level > fullest.level) fullest = p;
+  return usable.find((p) => p.starter) ?? usable.find((p) => p.level === pointCap) ?? fullest;
 }
 
 /** True when the machine has points AND something of its own to buy with them now: a node of a lane it runs,

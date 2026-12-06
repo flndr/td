@@ -10,7 +10,9 @@
 //   public/icons/icon-192.png           manifest icon
 //   public/icons/icon-512.png           manifest icon
 //   public/icons/icon-maskable-512.png  manifest icon, purpose "maskable" (glyph inside the 80 % safe circle)
-//   site/public/og.jpg                  1200 x 630 link preview: src/site/assets/shots/hero-wide.webp with the title
+//   site/public/og.jpg                  1200 x 630 link preview: the machine in its three frames (the layered
+//                                       pictures of public/art/machine/) with the title
+// `node scripts/site-icons.cjs --og` writes the link preview only.
 // public/ ships with the game (play/icons/) and the lab (lab/icons/); site/public/ with the site root.
 //
 // The icon is our own: the brass gate glyph of the site menu (two pointed towers, a wall and an arched door)
@@ -58,30 +60,44 @@ ${bg}
 
 const font = (w) => 'data:font/woff2;base64,' + readFileSync(resolve(ROOT, `public/fonts/ChakraPetch-${w}-latin.woff2`)).toString('base64');
 
-function ogHtml(heroDataUrl) {
+/** The machine for the preview: frame and the two modules it carries (an art choice, not game data). */
+const OG_MACHINES = [['industrial', ['shooter', 'storm']], ['modern', ['bombard', 'snare']], ['future', ['rally', 'marksman']]];
+// layers drawn back to front in the art's order (src/mastery/art.ts MACHINE_ART.order)
+const ART_ORDER = ['rally', 'bombard', 'storm', 'snare', 'plague', 'marksman', 'treasury', 'shooter'];
+
+function machineLayers(frame, mods) {
+  const layer = (n) => 'data:image/webp;base64,' + readFileSync(resolve(ROOT, `public/art/machine/${frame}/${n}.webp`)).toString('base64');
+  const ordered = ART_ORDER.filter((m) => mods.includes(m));
+  return ['chassis', ...ordered].map((n) => `<img src="${layer(n)}">`).join('');
+}
+
+function ogHtml() {
+  const ms = OG_MACHINES.map(([f, mods], i) => `<div class="m m${i}">${machineLayers(f, mods)}</div>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#3d5028;font-family:'Chakra Petch',system-ui,sans-serif}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;font-family:'Chakra Petch',system-ui,sans-serif;
+  background:linear-gradient(rgba(217,195,138,.06) 1px,transparent 1px) 0 0/36px 36px,linear-gradient(90deg,rgba(217,195,138,.06) 1px,transparent 1px) 0 0/36px 36px,radial-gradient(ellipse at 62% 62%,#1d2a48 0%,#0b1018 70%)}
 @font-face{font-family:'Chakra Petch';font-weight:700;src:url(${font(700)}) format('woff2')}
 @font-face{font-family:'Chakra Petch';font-weight:500;src:url(${font(500)}) format('woff2')}
-.bg{position:absolute;inset:0;background:url(${heroDataUrl}) center/cover no-repeat}
-.shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,8,12,.62) 0%,rgba(5,8,12,.25) 48%,rgba(5,8,12,0) 70%)}
-.plate{position:absolute;left:64px;top:150px;padding:22px 40px 26px;border-radius:20px;background:rgba(14,20,32,.93);border:2.5px solid ${BRASS};box-shadow:0 12px 32px rgba(0,0,0,.45)}
-.l1{display:block;font-size:34px;font-weight:700;letter-spacing:.34em;color:${BRASS}}
-.l2{display:block;font-size:104px;line-height:1;font-weight:700;letter-spacing:.06em;color:${CREAM}}
-.tag{position:absolute;left:64px;top:400px;max-width:560px;padding:12px 18px;border-radius:12px;background:rgba(14,20,32,.86);color:#e6e9ef;font-size:28px;font-weight:500;line-height:1.3}
-</style></head><body><div class="bg"></div><div class="shade"></div>
-<div class="plate"><span class="l1">AGE OF</span><span class="l2">DEFENSE</span></div>
-<div class="tag">Tower defense for your phone, from the Stone Age to the Future.</div>
+.m{position:absolute;width:520px;height:520px}.m img{position:absolute;inset:0;width:100%;height:100%}
+.m0{left:420px;top:150px;width:440px;height:440px}.m1{left:610px;top:40px;width:470px;height:470px}.m2{left:760px;top:150px;width:520px;height:520px}
+.kick{position:absolute;left:64px;top:120px;font-size:24px;font-weight:700;letter-spacing:.22em;color:${BRASS}}
+.h{position:absolute;left:60px;top:160px;font-size:96px;line-height:.98;font-weight:700;letter-spacing:.05em;color:${CREAM}}
+.tag{position:absolute;left:64px;top:390px;max-width:430px;color:#d5dae4;font-size:28px;font-weight:500;line-height:1.3}
+</style></head><body>${ms}
+<div class="kick">START WITH STEAM. END WITH A MONSTER.</div>
+<div class="h">AGE OF<br>DEFENSE</div>
+<div class="tag">One machine, a mastery tree. A tower defense for your phone.</div>
 </body></html>`;
 }
 
 async function main() {
   mkdirSync(ICONS, { recursive: true });
   mkdirSync(SITE_PUBLIC, { recursive: true });
+  const ogOnly = process.argv.includes('--og');
   const round = iconSvg('round', 0.72);
   const square = iconSvg('square', 0.66);   // touch icon: about 17 % margin each side, clear of iOS rounding
   const maskable = iconSvg('square', 0.5);  // glyph well inside the 80 % safe circle
-  writeFileSync(resolve(ICONS, 'favicon.svg'), round);
+  if (!ogOnly) writeFileSync(resolve(ICONS, 'favicon.svg'), round);
 
   const browser = await chromium.launch();
   const page = await browser.newPage();
@@ -91,15 +107,16 @@ async function main() {
     await page.screenshot({ path: file, omitBackground: transparent, clip: { x: 0, y: 0, width: size, height: size } });
     console.log('wrote', file);
   };
+  if (!ogOnly) {
   await shot(round, 32, resolve(ICONS, 'favicon-32.png'), true);
   await shot(square, 180, resolve(ICONS, 'apple-touch-icon.png'), false);
   await shot(square, 192, resolve(ICONS, 'icon-192.png'), false);
   await shot(square, 512, resolve(ICONS, 'icon-512.png'), false);
   await shot(maskable, 512, resolve(ICONS, 'icon-maskable-512.png'), false);
+  }
 
-  const hero = readFileSync(resolve(ROOT, 'src/site/assets/shots/hero-wide.webp')).toString('base64');
   await page.setViewportSize({ width: 1200, height: 630 });
-  await page.setContent(ogHtml('data:image/webp;base64,' + hero), { waitUntil: 'load' });
+  await page.setContent(ogHtml(), { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: resolve(SITE_PUBLIC, 'og.jpg'), type: 'jpeg', quality: 86 });
   console.log('wrote', resolve(SITE_PUBLIC, 'og.jpg'));

@@ -117,7 +117,7 @@
 /* pairs */
 .draft { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 6px; border: 1px dashed var(--s-brass); color: var(--s-brass); font-size: 14px; font-weight: 600; }
 .pair-strip {
-  list-style: none; margin: 22px 0 0; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 10px;
+  list-style: none; margin: 22px auto 0; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 10px;
   overscroll-behavior-x: contain; scrollbar-width: thin; scroll-padding-inline: calc(var(--s-sal) + 16px);
 }
 .pair-card { flex: 0 0 min(250px, 72vw); scroll-snap-align: start; padding: 0 12px 14px; border-radius: 12px; background: var(--s-card); border: 1px solid var(--s-hair); }
@@ -178,7 +178,7 @@
 .lab-pic img { width: 100%; height: auto; border-radius: 16px; border: 1.5px solid var(--s-shard); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); background: #0e1420; }
 
 /* gameplay pictures (machine game, when they exist) */
-.gal-strip { list-style: none; margin: 24px 0 0; display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; scroll-padding-inline: calc(var(--s-sal) + 16px); }
+.gal-strip { list-style: none; margin: 24px auto 0; display: flex; align-items: flex-start; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; scroll-padding-inline: calc(var(--s-sal) + 16px); }
 .gal-strip li { flex: 0 0 auto; scroll-snap-align: start; }
 .gal-strip figure { margin: 0; width: min-content; min-width: min(240px, 70vw); }
 .gal-strip img { height: min(110vw, 460px); width: auto; max-width: 86vw; object-fit: cover; border-radius: 12px; border: 1px solid var(--s-hair2); background: var(--s-ground2); }
@@ -199,3 +199,4 @@
 .foot-links { display: flex; flex-wrap: wrap; gap: 0 4px; margin-left: -10px; }
 .foot-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; }
 .foot-build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--s-muted); }
+@media (max-width: 389.98px) { .hero-act .s-btn { font-size: 13px; letter-spacing: 0.04em; padding: 0 6px; } }

@@ -19,8 +19,69 @@ export function viewOf(sh: ShapeDef): { top: number; rows: number } {
   return { top: sh.rows[0] - 0.4, rows: sh.rows[1] - sh.rows[0] + 1 + 0.4 - 0.15 };
 }
 
-const GROUND = ['#4d5a2c', '#66603a', '#4f6230', '#4b4d3e', '#47603a', '#3e5a4e'];
-const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6c645a', '#7d7a70', '#8a929c'];
+/** Per world age: ground (two tones), lane surface, lane edge (Industrial cinder and brick, Modern grass and
+ *  asphalt, Future slate and light concrete; the three older ages keep earthy tones). */
+const GROUND: readonly [string, string][] = [['#4d5a2c', '#56632f'], ['#66603a', '#6f6940'], ['#4f6230', '#586b36'], ['#4a4a3c', '#545245'], ['#45603a', '#4f6b42'], ['#34484f', '#3c525a']];
+const LANE_COL = ['#8a7448', '#b39a62', '#8c7a52', '#6d655b', '#5d6066', '#8d97a3'];
+const EDGE_COL = ['#5e4f30', '#7c6a42', '#5f5236', '#8a5a3c', '#cfcfc4', '#5fe0ff'];
+
+const BG = new Map<string, HTMLCanvasElement>();
+/** The still part of a lane: ground with a soft grain, tile pads beside the lane, the lane with its edges, a
+ *  dashed middle line and entry and exit marks. Cached per size, age and shape. */
+function background(lane: Lane, sh: ShapeDef, wa: number, cssW: number, cssH: number, S: number, dpr: number, top: number): HTMLCanvasElement {
+  const key = `${Math.round(cssW)}x${Math.round(cssH)}@${dpr}|${wa}|${sh.name}`;
+  const hit = BG.get(key);
+  if (hit) return hit;
+  if (BG.size > 12) BG.clear();
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
+  const ctx = cv.getContext('2d')!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const Y = (y: number) => (y - top) * S;
+  const [g0, g1] = GROUND[wa];
+  const grad = ctx.createLinearGradient(0, 0, 0, cssH);
+  grad.addColorStop(0, g1); grad.addColorStop(1, g0);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, cssW, cssH);
+  // grain: small deterministic specks
+  let seed = 7 + wa * 131;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < (cssW * cssH) / 90; i++) {
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.035)';
+    const r = 0.6 + rnd() * 1.6;
+    ctx.fillRect(rnd() * cssW, rnd() * cssH, r, r);
+  }
+  // tile pads where machines may stand
+  const pad = S * 0.08, rr = S * 0.14;
+  for (const r of sh.slotRows) for (let c = 0; c < COLS; c++) {
+    const x = c * S + pad, y = Y(r) + pad, w = S - 2 * pad;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(x, y, w, w, rr) : ctx.rect(x, y, w, w);
+    ctx.fillStyle = 'rgba(0,0,0,0.13)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // the lane: shadow, edge, surface, a dashed middle line
+  const pts = lane.game.path.pts;
+  const path = () => { ctx.beginPath(); pts.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x * S, Y(y)); else ctx.lineTo(x * S, Y(y)); }); };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+  ctx.save(); ctx.translate(0, S * 0.06); path(); ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = S * 0.92; ctx.stroke(); ctx.restore();
+  path(); ctx.strokeStyle = EDGE_COL[wa]; ctx.lineWidth = S * 0.86; ctx.globalAlpha = 0.85; ctx.stroke(); ctx.globalAlpha = 1;
+  path(); ctx.strokeStyle = LANE_COL[wa]; ctx.lineWidth = S * 0.74; ctx.stroke();
+  path(); ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = Math.max(1, S * 0.035); ctx.setLineDash([S * 0.28, S * 0.22]); ctx.stroke(); ctx.setLineDash([]);
+  // entry and exit chevrons
+  const chev = (x: number, y: number, dir: number, col: string) => {
+    ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, S * 0.06); ctx.lineCap = 'round';
+    for (let k = 0; k < 2; k++) {
+      const cx = x + dir * k * S * 0.18;
+      ctx.beginPath(); ctx.moveTo(cx - dir * S * 0.08, Y(y) - S * 0.14); ctx.lineTo(cx + dir * S * 0.06, Y(y)); ctx.lineTo(cx - dir * S * 0.08, Y(y) + S * 0.14); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  };
+  const a = pts[0], z = pts[pts.length - 1];
+  chev(S * 0.22, a[1], 1, 'rgba(255,120,100,0.75)');
+  chev(z[0] > 5 ? cssW - S * 0.4 : S * 0.42, z[1], z[0] > 5 ? 1 : -1, 'rgba(150,255,170,0.7)');
+  return cv;
+}
 const SHORT: Record<TowerId, string> = { shooter: 'S', bombard: 'B', snare: 'N', storm: 'T', marksman: 'M', plague: 'P', rally: 'R', treasury: '$' };
 
 function frame(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy: number, k: number): void {
@@ -49,37 +110,19 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   const Y = (y: number) => (y - VIEW_TOP) * S;
   const k = S / 78;
 
-  // ground, slot rows, lane
-  ctx.fillStyle = GROUND[wa];
-  ctx.fillRect(0, 0, cssW, cssH);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
-    if ((c + r) % 2) ctx.fillRect(c * S, Y(r), S, S);
-  }
-  // the lane: its corner points as one thick line (a dark edge under the lane colour), entry and exit marked
-  const pts = g.path.pts;
-  ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
-  for (const [w, col] of [[0.9, 'rgba(0,0,0,0.22)'], [0.8, LANE_COL[wa]]] as const) {
-    ctx.strokeStyle = col; ctx.lineWidth = S * w;
-    ctx.beginPath();
-    pts.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x * S, Y(y)); else ctx.lineTo(x * S, Y(y)); });
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.font = `700 ${Math.round(S * 0.24)}px 'Chakra Petch', system-ui, sans-serif`;
-  ctx.textAlign = 'left';
-  if (pts.length > 2) {
-    ctx.fillText('IN →', 2, Y(pts[0][1]) - S * 0.2);
-    ctx.fillText('← OUT', 2, Y(pts[pts.length - 1][1]) + S * 0.3);
-  }
-  // free slots: a faint plus
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-  ctx.lineWidth = 1.5;
+  // ground, tile pads, the lane: drawn once per size, age and shape into a cached layer
+  const bg = background(lane, sh, wa, cssW, cssH, S, dpr, VIEW_TOP);
+  ctx.drawImage(bg, 0, 0, cssW, cssH);
+  // free slots: a faint plus (they change when machines are placed)
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
   for (const r of SLOT_ROWS) for (let c = 0; c < COLS; c++) {
     if (!g.canBuild(c, r)) continue;
-    const cx = (c + 0.5) * S, cy = Y(r + 0.5), q = S * 0.12;
-    ctx.beginPath(); ctx.moveTo(cx - q, cy); ctx.lineTo(cx + q, cy); ctx.moveTo(cx, cy - q); ctx.lineTo(cx, cy + q); ctx.stroke();
+    const cx = (c + 0.5) * S, cy = Y(r + 0.5), q = S * 0.09;
+    ctx.moveTo(cx - q, cy); ctx.lineTo(cx + q, cy); ctx.moveTo(cx, cy - q); ctx.lineTo(cx, cy + q);
   }
+  ctx.stroke();
 
   // range rings and role rings
   for (let i = 0; i < g.towers.length; i++) {

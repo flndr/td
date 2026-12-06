@@ -1,7 +1,7 @@
 {
   "name": "Age of Defense",
   "short_name": "Age of Defense",
-  "description": "A tower defense game for your phone. Hold the gate from the Stone Age to the Future.",
+  "description": "A tower defense for your phone with one tower: a machine you grow through a mastery tree, from the Industrial Age into the future.",
   "id": "play/",
   "start_url": "play/",
   "scope": "./",
@@ -13,5 +13,10 @@
     { "src": "play/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "play/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "play/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Mastery tree", "url": "tree/" },
+    { "name": "Machine Lab", "url": "lab/" },
+    { "name": "Classic game", "url": "classic/" }
   ]
 }

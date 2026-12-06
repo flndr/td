@@ -1,14 +1,16 @@
-// Website build (landing page, towers, enemies, leaderboard): multi-page, HTML entries under site/, output in
-// dist-site/. The game (vite.config.ts) and the Tower Lab (vite.lab.config.ts) build separately and stay as
-// they are; scripts/site-assemble.ts puts the three together into site-out/ (site at the root, game under
-// play/, lab under lab/).
+// Website build: multi-page, HTML entries under site/ (landing, machine, masteries, enemies, leaderboard, the
+// towers pointer, 404), output in dist-site/. The games, the lab, the tree and the catalogue build separately;
+// scripts/site-assemble.ts puts everything together into site-out/ (site at the root, the machine game under
+// play/, the classic game under classic/, lab/, tree/, combinations/).
 //
 // The site ships NO art of its own: pages load the game's images from play/art/ with relative paths
-// ("./play/art/..." on the landing page, "../play/art/..." one level down). In dev (`bun run dev:site`) the
+// ("./play/art/..." on the landing page, "../play/art/..." one level down); the machine's layered pictures are
+// play/art/machine/<frame>/<layer>.webp (src/site/shared/machine-pic.tsx). In dev (`bun run dev:site`) the
 // server maps /play/art/ and /play/fonts/ to public/.
 //
 // virtual:site-art gives the pages the few manifest numbers they need (each tower form's base and one turret
-// frame, the board images), so the 200 KB manifest does not ship to the site.
+// frame, the board images), so the 200 KB manifest does not ship to the site. virtual:site-machine gives them
+// the machine game's data (rules, lanes, pairs, items, example builds) read from src/mastery/ at build time.
 // __SITE_BUILD__ is the build the site reflects: commit (SITE_COMMIT, LAB_COMMIT, GITHUB_SHA or git) and date.
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';

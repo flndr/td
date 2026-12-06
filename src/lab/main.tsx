@@ -2,7 +2,8 @@
 import { render } from 'preact';
 import './lab.css';
 import { App } from './ui';
-import { laneStats, lanes } from './engine';
+import { laneStats, lanes, measureSync } from './engine';
+import { resultOf } from './setup';
 import { initShare } from './share';
 
 // Chakra Petch ships with the lab (public/fonts/ -> dist-lab/fonts/, SIL OFL 1.1). Declared here with URLs
@@ -21,7 +22,12 @@ try {
 // in lab.css, so fast taps still click
 
 // read-only hook for automated checks (numbers exactly as the readouts get them)
-(window as unknown as { __lab: unknown }).__lab = { stats: laneStats, machines: () => lanes.map((l) => l.machines.map((x) => ({ level: x.m?.level, nodes: x.m?.nodes.length, modules: x.m?.modules.map((t) => `${t.type}:${t.grade}`), gold: x.m ? (l.game.machineGold ? l.game.machineGold(x.m) : x.m.spent) : 0, err: x.err }))) };
+(window as unknown as { __lab: unknown }).__lab = {
+  stats: laneStats,
+  /** The whole run's results as "Copy setup" stores them (measured at once). */
+  measured: () => measureSync().stats.map(resultOf),
+  machines: () => lanes.map((l) => l.machines.map((x) => ({ level: x.m?.level, nodes: x.m?.nodes.length, items: x.m?.items, modules: x.m?.modules.map((t) => `${t.type}:${t.grade}`), gold: x.m ? (l.game.machineGold ? l.game.machineGold(x.m) : x.m.spent) : 0, err: x.err }))),
+};
 
 initShare();
 

@@ -1,17 +1,33 @@
 // App shell: game loop, canvas sizing, board input, pause/visibility, saving, and the wiring of
 // Game + Fx + Renderer + audio + the Preact UI. Entry point is src/main.ts.
+//
+// Ages and abilities (BUILD.md, BUILD_PLAN.md sections 3-4, FINAL.md sections 4-5) live here as
+// controller actions: the Advance button (with the remembered plan as a one-tap), the pick sheet
+// (advance, build pick, banked pick, change of the last pick), the order of sheets (ability pick, then
+// the epic perk of a new tech level, then waiting level-up perks in the gap between waves), the world-age
+// and tech-level moments, and the reference page. The game is paused while a sheet, banner or the
+// reference page is open; the simulation never pauses itself.
 import { h, render } from 'preact';
 import { batch } from '@preact/signals';
 import './style.css';
+import './ages/ages.css';
 import { App } from './App';
 import * as S from './store';
-import type { BuyMul, PerkCard, Quote, SelView, ShareRow } from './store';
-import { shardsFor, metaCost, metaDefs, towerOrder, fmt } from './data';
-import { load, save, type Speed } from '../save';
+import type { BuyMul, PerkCard, SelView, ShareRow, SheetView } from './store';
+import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef } from './data';
+import { ABILITY_DATA, familyOf, SLOT_OF, slotIx } from './abilityData';
+import { fillCardNumbers } from './ages/cardNumbers';
+import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
+import { load, save, type PlanSlot, type Speed } from '../save';
 import { audio } from '../audio';
+import { abilitySound, advanceSound, pickReadySound, techLevelSound, worldAgeSound } from '../audio-map';
 import { COLS, ROWS } from '../config';
+import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
+import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
+import { cardLine } from '../abilities/cards';
 import type {
-  FxApi, GameApi, GameOptions, MetaId, RendererApi, TargetMode, Tower, TowerId, Track, ViewState,
+  AgeIx, FxApi, GameApi, GameEvent, GameOptions, MetaId, PathIx, PickCard, RendererApi, TargetMode, Tower, TowerId, Track,
+  ViewState,
 } from '../types';
 
 export interface Impl {
@@ -23,6 +39,26 @@ export interface Impl {
 const STEP = 1 / 60;
 const MAX_DPR = 2;
 const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to rotate
+// When a choice sheet (re)appears, ignore taps on it for a moment: a double tap (or a tap meant for
+// the button underneath) would otherwise take a card nobody has read.
+const SHEET_GUARD_MS = 350;
+const TOAST_MS = 4000;
+const GAP_MS = 1000; // without GameApi.inGap: the board must be empty this long to count as a gap
+
+const sum3 = (p: readonly number[]): number => p[0] + p[1] + p[2];
+const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].paths[p].tiers.length;
+const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.replace(/ Age$/, '');
+
+/** "Targets 2 → 3 · DPS 96 → 144" (PickCard.numbers) into the segments the pick card draws. */
+function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
+  if (!card || !card.tierId) return [];
+  const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {});
+  const b = card.before.dps; const a = card.after.dps;
+  if (withDps && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
+    segs.push({ kind: 'change', label: 'DPS', before: fmt(b), after: fmt(a), dir: a < b ? 'loss' : 'gain' });
+  }
+  return segs;
+}
 
 export function startApp(impl: Impl): void {
   const data = load();
@@ -38,7 +74,11 @@ export function startApp(impl: Impl): void {
   const view: ViewState = { selected: null, ghost: null, quality: data.quality };
   const fx = new impl.Fx();
   const renderer = new impl.Renderer(canvas, fx, view);
+  // The sprite renderer draws half a tile of margin above and below the 10 x 14 grid (BUILD.md 13).
+  const margin = 'top' in renderer;
+  const viewRows = ROWS + (margin ? 1 : 0);
   const sfx = (name: Parameters<typeof audio.play>[0], opts?: Parameters<typeof audio.play>[1]) => audio.play(name, opts);
+  const sound = (name: string) => audio.play(name as Parameters<typeof audio.play>[0]);
 
   let game: GameApi = makeGame();
   let runEnded = false;
@@ -48,13 +88,22 @@ export function startApp(impl: Impl): void {
   let previewWave = -1;
   let selKey = '';
   let costKey = '';
-  // When the perk overlay (re)appears, ignore picks for a moment: with several level-ups queued,
-  // a double tap (or a tap meant for the board) would otherwise pick a card nobody has read.
-  const PERK_GUARD_MS = 350;
-  let perkAt = 0;
+  let seq = 0;
+  let sheetAt = 0;
+  let toastUntil = 0;
+  // Sheet order (BUILD_PLAN.md 4.3): banners and build/banked picks queued by events, then epic, then level-ups.
+  let bannerQ: S.BannerView[] = [];
+  let pickQ: number[] = [];
+  let epicAuto = false;      // an epic perk was queued by a tech level: offer it as the next sheet
+  let perkSnooze = -1;       // "Later" on a level-up sheet: not again until a wave after this one
+  let emptySince = -1;
+  let iconUntil = 0;         // keep redrawing tray icons until then (art arriving)
+  let lastIconBump = 0;
+  let wasLoading = false;
+  let maxWorld: AgeIx = 0;
 
   function persist(): void {
-    S.saveData.value = { ...data, meta: { ...data.meta } };
+    S.saveData.value = { ...data, meta: { ...data.meta }, plans: { ...data.plans }, lastPicks: { ...data.lastPicks } };
     save(data);
   }
 
@@ -62,8 +111,11 @@ export function startApp(impl: Impl): void {
     const g = new impl.Game({ fx, sfx, meta: { ...data.meta } });
     renderer.setState(g);
     fx.clear();
+    iconUntil = performance.now() + 20000;
     return g;
   }
+
+  const towerById = (id: number): Tower | null => game.towers.find((t) => t.id === id) ?? null;
 
   // ---------- run lifecycle ----------
   function resetRunUi(): void {
@@ -75,11 +127,24 @@ export function startApp(impl: Impl): void {
     previewWave = -1;
     selKey = '';
     costKey = '';
+    bannerQ = [];
+    pickQ = [];
+    epicAuto = false;
+    perkSnooze = -1;
+    emptySince = -1;
+    maxWorld = game.worldAge;
+    game.takeEvents();
     batch(() => {
       S.armed.value = null;
+      S.lockedFocus.value = null;
       S.selected.value = null;
       S.over.value = null;
-      S.perk.value = null;
+      S.sheet.value = null;
+      S.toast.value = null;
+      S.banner.value = null;
+      S.ref.value = null;
+      S.spot.value = null;
+      S.fresh.value = {};
       S.paused.value = false;
       S.menu.value = false;
     });
@@ -94,18 +159,25 @@ export function startApp(impl: Impl): void {
     S.screen.value = 'run';
   }
 
+  function noteWorld(): void {
+    if (game.worldAge > maxWorld) maxWorld = game.worldAge;
+    if (maxWorld > data.bestAge) { data.bestAge = maxWorld; persist(); }
+  }
+
   // Awards shards and records the best wave once per run.
-  function endRun(): { shards: number; best: boolean } {
-    if (runEnded || !game.started) return { shards: 0, best: false };
+  function endRun(): { shards: number; best: boolean; bestAge: boolean } {
+    if (runEnded || !game.started) return { shards: 0, best: false, bestAge: false };
     runEnded = true;
     const w = game.wave;
     const shards = shardsFor(w);
     const best = w > data.best;
+    const bestAge = maxWorld > data.bestAge;
     data.best = Math.max(data.best, w);
+    data.bestAge = Math.max(data.bestAge, maxWorld);
     data.shards += shards;
     data.runs += 1;
     persist();
-    return { shards, best };
+    return { shards, best, bestAge };
   }
 
   function toTitle(): void {
@@ -117,34 +189,128 @@ export function startApp(impl: Impl): void {
 
   function checkOver(): void {
     if (!game.over || S.over.value || S.screen.value !== 'run') return;
+    noteWorld();
+    const before = data.bestAge;
     const r = endRun();
     view.ghost = null;
     drag = null;
-    S.over.value = {
-      wave: game.wave, best: r.best, kills: game.stats.kills, time: playTime, shards: r.shards, level: game.level,
-    };
+    batch(() => {
+      S.sheet.value = null;
+      S.banner.value = null;
+      S.ref.value = null;
+      S.toast.value = null;
+      S.spot.value = null;
+      S.shares.value = computeShares();
+      S.over.value = {
+        wave: game.wave, best: r.best, kills: game.stats.kills, time: playTime, shards: r.shards, level: game.level,
+        age: game.worldAge, tech: game.techLevel, bestAge: r.bestAge || (maxWorld > 0 && maxWorld >= before && before === game.worldAge && false),
+      };
+    });
+  }
+
+  // ---------- plans (remembered path per family and pick number) ----------
+  function planSlot(type: TowerId, pick: number): PlanSlot | null { return data.plans[type]?.[pick] ?? null; }
+  function lastSlot(type: TowerId, pick: number): PlanSlot | null { return data.lastPicks[type]?.[pick] ?? null; }
+  function setSlot(which: 'plans' | 'lastPicks', type: TowerId, pick: number, slot: PlanSlot): void {
+    const cur = [...(data[which][type] ?? [])];
+    while (cur.length < pick) cur.push(null);
+    cur[pick] = slot;
+    data[which] = { ...data[which], [type]: cur };
+  }
+  /** Pick number of the pick an advance would grant (0-based): tiers owned + banked picks. */
+  const advancePick = (t: Tower): number => sum3(t.paths) + t.pendingPicks;
+  /** A plan path usable for this tower's pick `n` (never a complete path). */
+  function usablePlan(t: Tower, n: number): PlanSlot | null {
+    const s = planSlot(t.type, n);
+    if (!s) return null;
+    return t.paths[slotIx(s)] < pathLen(t.type, slotIx(s)) ? s : null;
   }
 
   // ---------- UI sync (about 10 Hz, and after every player action) ----------
-  function quote(t: Tower, k: Track, mul: number): Quote {
-    const q = game.upgradeQuote(t, k, mul);
-    return { levels: q.levels, cost: q.cost, maxed: q.maxed, afford: q.levels > 0 };
-  }
-
-  function supportLine(t: Tower): string {
+  function statLine(t: Tower): string {
+    const s = t.s;
+    if (t.type === 'treasury') {
+      const every = s.rate > 0 ? 1 / s.rate : 0;
+      return `Pays ${fmt(s.income)} every ${every.toFixed(1)} s · ${s.range.toFixed(1)} tiles · ${fmt(t.kills)} kills`;
+    }
     if (t.type === 'rally') {
       let n = 0;
+      const r2 = s.range * s.range;
+      for (const o of game.towers) if (o !== t && (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= r2) n++;
+      return `Boost +${Math.round(s.buffDmg * 100)}% dmg · +${Math.round(s.buffRate * 100)}% speed · ${s.range.toFixed(1)} tiles · ${n} tower${n === 1 ? '' : 's'}`;
+    }
+    const dps = game.dps(t);
+    const head = t.type === 'snare' ? `Slow ${Math.round(s.slow * 100)}% · Dmg ${fmt(s.dmg)}` : `Dmg ${fmt(s.dmg)}`;
+    return `${head} · ${s.rate.toFixed(1)}/s · ${s.range.toFixed(1)} tiles · DPS ${fmt(dps)}`;
+  }
+
+  // "Boosted by Bell Tower +34% (Mentor x2) · Cool Heads x1.2"; on a Rally or Treasury: what it does for its neighbours.
+  function boostLine(t: Tower): string | undefined {
+    const parts: string[] = [];
+    if (t.type === 'rally' || t.type === 'treasury') {
       const r2 = t.s.range * t.s.range;
+      let n = 0, other = 0, paid = 0;
       for (const o of game.towers) {
-        if (o !== t && o.type !== 'rally' && (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= r2) n++;
+        if (o === t || (o.x - t.x) ** 2 + (o.y - t.y) ** 2 > r2) continue;
+        n++;
+        const b = game.boostInfo(o);
+        if (t.type === 'rally' && b.rallyId !== 0 && b.rallyId !== t.id) other++;
+        if (t.type === 'treasury' && b.pay > 1.0001) paid++;
       }
-      return `+${Math.round(t.s.buffDmg * 100)}% dmg · +${Math.round(t.s.buffRate * 100)}% speed · ${n} tower${n === 1 ? '' : 's'}`;
+      if (t.type === 'rally' && other > 0) parts.push(`${other} of ${n} towers take a stronger boost from another Rally`);
+      if (t.type === 'treasury' && paid > 0) parts.push(`Paymaster speeds ${paid} of ${n} towers nearby`);
     }
-    if (t.type === 'treasury') {
-      const every = t.s.rate > 0 ? 1 / t.s.rate : 0;
-      return `+${fmt(t.s.income)} gold every ${every.toFixed(1)}s`;
-    }
-    return '';
+    const b = game.boostInfo(t);
+    if (b.rallyId) {
+      const r = towerById(b.rallyId);
+      const name = r ? formName(r.type, r.age) : 'a Rally';
+      let s = `Boosted by ${name} +${Math.round(b.dmg * 100)}%`;
+      if (b.rate > 0.0001) s += ` dmg, +${Math.round(b.rate * 100)}% speed`;
+      if (b.notes.length) s += ` (${b.notes.join(', ')})`;
+      parts.push(s);
+    } else if (b.notes.length) parts.push(b.notes.join(', '));
+    if (b.rangeAdd > 0.001) parts.push(`Lookout +${b.rangeAdd.toFixed(1)} tiles`);
+    if (Math.abs(b.cool - 1) > 0.001) parts.push(`Cool Heads x${b.cool.toFixed(2).replace(/0$/, '')}`);
+    if (Math.abs(b.pay - 1) > 0.001) parts.push(`Paymaster x${b.pay.toFixed(2).replace(/0$/, '')}`);
+    return parts.length ? parts.join(' · ') : undefined;
+  }
+
+  function towerView(t: Tower): TowerView {
+    const fam = familyOf(t.type);
+    const mul = S.buyMul.value === 0 ? Infinity : S.buyMul.value;
+    const d = tdef(t.type);
+    const gold = Math.floor(game.gold);
+    const tracks = [0, 1, 2].map((k): TrackView => {
+      const q = game.upgradeQuote(t, k as Track, mul);
+      const tr = d.tracks[k];
+      return {
+        name: tr.name, tip: tr.tip, level: t.lv[k], cap: tr.max < 999 ? tr.max : undefined,
+        cost: q.cost, levels: q.levels, afford: q.levels > 0, maxed: q.maxed,
+      };
+    }) as [TrackView, TrackView, TrackView];
+    const aq = game.advanceQuote(t);
+    const n = advancePick(t);
+    const plan = usablePlan(t, n);
+    const pIx = plan ? slotIx(plan) : 0;
+    const planTier = plan ? tierAt(t.type, pIx, t.paths[pIx] + 1) : null;
+    const advance: AdvanceView = {
+      state: t.age >= 5 ? 'future' : aq.ready ? (aq.afford ? 'ready' : 'poor') : 'progress',
+      bought: Math.max(0, Math.min(UPGRADES_PER_AGE, t.ageUps)), per: UPGRADES_PER_AGE,
+      cost: aq.cost, shortBy: Math.max(0, Math.ceil(aq.cost - gold)),
+      plan: plan && planTier ? { slot: plan, tierId: planTier } : null,
+    };
+    const modes = game.modes(t);
+    return {
+      family: fam, age: t.age, stats: statLine(t), boost: boostLine(t),
+      split: [t.paths[0], t.paths[1], t.paths[2]], pending: t.pendingPicks, advance, tracks,
+      modes, mode: t.mode,
+      modeLocked: t.s.bigFirst ? 'Big first' : undefined,
+      modeNote: modes.length ? undefined
+        : t.type === 'snare' ? 'Hits everything in range' : t.type === 'rally' ? 'Boosts towers in range' : t.type === 'treasury' ? 'Pays out on a timer' : undefined,
+      sell: Math.floor(game.sellValue(t)),
+      canChangeLast: game.canChangePick(t) && t.lastPick >= 0,
+      lastSlot: t.lastPick >= 0 ? SLOT_OF[t.lastPick] : null,
+    };
   }
 
   function snapSelected(): void {
@@ -156,19 +322,20 @@ export function startApp(impl: Impl): void {
       selKey = '';
       return;
     }
-    const mul = S.buyMul.value === 0 ? Infinity : S.buyMul.value;
-    const v: SelView = {
-      id: s.id, type: s.type, tier: s.tier, lv: [s.lv[0], s.lv[1], s.lv[2]],
-      kills: s.kills, dps: Math.round(game.dps(s)), mode: s.mode, sell: Math.floor(game.sellValue(s)),
-      quotes: [quote(s, 0, mul), quote(s, 1, mul), quote(s, 2, mul)],
-      extra: supportLine(s),
-    };
+    const v: SelView = { id: s.id, type: s.type, view: towerView(s) };
     const key = JSON.stringify(v);
     if (key !== selKey) { selKey = key; S.selected.value = v; }
   }
 
+  function inGap(): boolean {
+    if (!game.started) return true;
+    if (typeof game.inGap === 'boolean') return game.inGap;
+    return emptySince >= 0 && performance.now() - emptySince >= GAP_MS;
+  }
+
   function sync(): void {
     const g = game;
+    handleEvents();
     batch(() => {
       const gd = Math.floor(g.gold);
       if (gd - prevGold >= Math.max(20, prevGold * 0.08) && S.screen.value === 'run') S.goldBump.value++;
@@ -185,6 +352,12 @@ export function startApp(impl: Impl): void {
       S.countdown.value = g.nextWaveIn;
       S.bonus.value = g.started ? Math.floor(g.callBonus()) : 0;
       S.canCall.value = g.canCall !== false;
+      S.worldAge.value = g.worldAge;
+      S.wavesToAdvance.value = g.wavesToAdvance;
+      S.techLevel.value = g.techLevel;
+      S.picksWaiting.value = g.picksWaiting;
+      S.perksWaiting.value = g.pendingPerks + g.pendingEpic;
+      S.epicWaiting.value = g.pendingEpic;
 
       if (previewWave !== g.wave) {
         previewWave = g.wave;
@@ -194,29 +367,28 @@ export function startApp(impl: Impl): void {
 
       const costs = {} as Record<TowerId, number>;
       const aff = {} as Record<TowerId, boolean>;
+      const unl = {} as Record<TowerId, boolean>;
       let key = '';
       for (const t of towerOrder) {
         const c = Math.ceil(g.cost(t));
         costs[t] = c;
         aff[t] = gd >= c;
-        key += c + (aff[t] ? '+' : '-');
+        unl[t] = g.isUnlocked(t);
+        key += c + (aff[t] ? '+' : '-') + (unl[t] ? 'u' : 'l');
       }
-      if (key !== costKey) { costKey = key; S.costs.value = costs; S.afford.value = aff; }
+      if (key !== costKey) { costKey = key; S.costs.value = costs; S.afford.value = aff; S.unlocked.value = unl; }
 
       snapSelected();
 
-      if (g.pendingPerks > 0 && !S.perk.value && !g.over && S.screen.value === 'run') {
-        const cards: PerkCard[] = g.perkChoices().map((def) => ({ def, owned: g.perks.get(def.id) ?? 0 }));
-        if (cards.length) {
-          view.ghost = null;
-          drag = null;
-          S.perk.value = { level: g.level - g.pendingPerks + 1, cards };
-          perkAt = performance.now();
-        }
-      } else if (g.pendingPerks === 0 && S.perk.value) {
-        S.perk.value = null;
+      const ts = S.toast.value;
+      if (ts) {
+        const t = towerById(ts.towerId);
+        const can = !!t && !!ts.tierId && game.canChangePick(t) && t.lastPick >= 0 && TIERS[ts.tierId as TierId]?.path === t.lastPick;
+        if (!t || performance.now() > toastUntil) S.toast.value = null;
+        else if (can !== ts.canChange) S.toast.value = { ...ts, canChange: can };
       }
     });
+    pump();
     checkOver();
   }
 
@@ -224,28 +396,188 @@ export function startApp(impl: Impl): void {
     const by = game.stats.byTower;
     let total = 0;
     for (const t of towerOrder) total += by[t]?.dealt ?? 0;
-    if (total <= 0) return [];
     return towerOrder
-      .filter((t) => (by[t]?.dealt ?? 0) > 0)
-      .map((t) => ({ type: t, dealt: by[t].dealt, kills: by[t].kills, share: by[t].dealt / total }))
+      .filter((t) => (by[t]?.dealt ?? 0) > 0 || (by[t]?.built ?? 0) > 0)
+      .map((t) => ({ type: t, dealt: by[t].dealt, kills: by[t].kills, built: by[t].built, share: total > 0 ? by[t].dealt / total : 0 }))
       .sort((a, b) => b.dealt - a.dealt);
+  }
+
+  // ---------- game events ----------
+  const handledBuild = new Set<number>();
+  let techFrom: { towerId: number; tierId: string | null; advanced: boolean } | null = null;
+
+  function worldChanges(age: AgeIx): string[] {
+    const a = AGES[age];
+    const out = [`Greenwood is now drawn in the ${a.name}.`, `The swarm marches as ${ageName(age)} units, and it is tougher.`];
+    if (age < 5) out.push(`Next age boss: the ${a.boss} on wave ${(age + 1) * WORLD_AGE_WAVES}.`);
+    else out.push('From here it is endless: a Harvester every 30 waves.');
+    out.push('Your towers keep their forms. Advance them to reach new ones.');
+    return out;
+  }
+
+  function handleEvents(): void {
+    const evs: GameEvent[] = game.takeEvents();
+    for (const ev of evs) {
+      if (ev.kind === 'worldAge') {
+        noteWorld();
+        bannerQ.push({ kind: 'world', key: ++seq, age: ev.age, defeated: ev.age > 0 ? AGES[ev.age - 1].boss : null, changes: worldChanges(ev.age) });
+        sound(worldAgeSound());
+        iconUntil = performance.now() + 15000;
+      } else if (ev.kind === 'tech') {
+        const fresh = { ...S.fresh.value };
+        for (const f of ev.unlocked) fresh[f] = true;
+        S.fresh.value = fresh;
+        const src = techFrom ?? { towerId: view.selected?.id ?? 0, tierId: null, advanced: true };
+        const t = towerById(src.towerId);
+        bannerQ.push({
+          kind: 'tech', key: ++seq, tech: ev.age, towerId: src.towerId, type: t?.type ?? 'shooter', age: t?.age ?? ev.age,
+          tierId: src.tierId, unlocked: ev.unlocked, epic: true, advanced: src.advanced,
+        });
+        epicAuto = true;
+        sound(techLevelSound());
+      } else if (ev.kind === 'epic') {
+        epicAuto = true;
+      } else if (ev.kind === 'pick') {
+        if (ev.reason === 'build' && !handledBuild.has(ev.towerId)) pickQ.push(ev.towerId);
+        handledBuild.delete(ev.towerId);
+      }
+    }
+  }
+
+  // Opens the next sheet or banner when nothing is open (one at a time, in the order of BUILD_PLAN.md 4.3).
+  function pump(): void {
+    if (S.screen.value !== 'run' || game.over || S.rotate.value) return;
+    if (S.sheet.value || S.banner.value || S.ref.value || (S.paused.value && S.menu.value)) return;
+    if (bannerQ.length) {
+      const b = bannerQ.shift()!;
+      if (b.kind === 'tech') S.toast.value = null;
+      S.banner.value = b;
+      sheetAt = performance.now();
+      return;
+    }
+    while (pickQ.length) {
+      const t = towerById(pickQ.shift()!);
+      if (t && t.pendingPicks > 0) { openPickSheet(t, 'build', null); return; }
+    }
+    if (game.pendingEpic > 0 && epicAuto) { openPerkSheet(true); return; }
+    if (game.pendingEpic === 0) epicAuto = false;
+    if (game.pendingPerks > 0 && game.wave !== perkSnooze && inGap() && !drag && !S.armed.value) openPerkSheet(false);
+  }
+
+  function openPerkSheet(epic: boolean): boolean {
+    const defs = epic ? game.epicChoices() : game.perkChoices();
+    if (!defs.length) return false;
+    const cards: PerkCard[] = defs.map((def) => ({ def, owned: game.perks.get(def.id) ?? 0 }));
+    view.ghost = null;
+    drag = null;
+    const more = (epic ? game.pendingEpic - 1 + game.pendingPerks : game.pendingPerks - 1);
+    S.sheet.value = { kind: 'perk', key: ++seq, epic, level: game.level - game.pendingPerks + 1, cards, more: Math.max(0, more) };
+    sheetAt = performance.now();
+    return true;
+  }
+
+  function openPickSheet(t: Tower, reason: PickOffer['reason'], preselect: PlanSlot | null): void {
+    const forAdvance = reason === 'advance';
+    const cards = game.pickOffer(t, forAdvance);
+    const split: [number, number, number] = [t.paths[0], t.paths[1], t.paths[2]];
+    let pickIndex = sum3(t.paths);
+    let current: PathSlot | null = null;
+    if (reason === 'advance') pickIndex = advancePick(t);
+    if (reason === 'change' && t.lastPick >= 0) {
+      split[t.lastPick]--;
+      pickIndex = sum3(split);
+      current = SLOT_OF[t.lastPick];
+    }
+    const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, true))) as PickOffer['numbers'];
+    const aq = forAdvance ? game.advanceQuote(t) : null;
+    const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
+    const moreAfter = (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;
+    const offer: PickOffer = {
+      family: familyOf(t.type), age, pickIndex, reason, split, numbers,
+      plan: planSlot(t.type, pickIndex), last: lastSlot(t.type, pickIndex), current,
+      price: aq ? aq.cost : undefined, gold: Math.floor(game.gold), moreAfter,
+    };
+    view.ghost = null;
+    drag = null;
+    S.armed.value = null;
+    S.toast.value = null;
+    S.sheet.value = { kind: 'pick', key: ++seq, towerId: t.id, offer, preselect };
+    sheetAt = performance.now();
+    if (reason === 'build' || reason === 'banked') sound(pickReadySound());
+    requestAnimationFrame(() => requestAnimationFrame(() => placeSpot(t)));
+  }
+
+  // Keeps the picking tower visible above the sheet: shift the board up by whole rows and spotlight it.
+  function placeSpot(t: Tower): void {
+    const sh = S.sheet.value;
+    if (!sh || sh.kind !== 'pick' || sh.towerId !== t.id) return;
+    const el = document.querySelector('.ag-sheet');
+    const rect = canvas.getBoundingClientRect();
+    const tile = renderer.tile > 0 ? renderer.tile : rect.width / COLS;
+    const top = renderer.top ?? 0;
+    const x = t.x * tile;
+    const y = top + t.y * tile;
+    let shift = 0;
+    if (el) {
+      const sheetTop = el.getBoundingClientRect().top;
+      const screenY = rect.top + y;
+      if (screenY + tile * 0.8 > sheetTop - 8) {
+        const want = Math.max(rect.top - rect.top, (sheetTop + Math.max(0, rect.top)) / 2) ;
+        shift = -Math.ceil((screenY - want) / tile) * tile;
+      }
+    }
+    S.spot.value = { shift, x, y, r: tile * 0.95 };
+  }
+
+  function closeSheet(): void {
+    batch(() => { S.sheet.value = null; S.spot.value = null; });
+  }
+
+  function showToast(t: Tower, tierId: string | null, planned: boolean): void {
+    toastUntil = performance.now() + TOAST_MS;
+    S.toast.value = {
+      key: ++seq, towerId: t.id, type: t.type, age: t.age, tierId, planned,
+      canChange: !!tierId && game.canChangePick(t),
+    };
+  }
+
+  /** After a pick was taken: plan and "last" bookkeeping, sounds, result. */
+  function afterPick(t: Tower, slot: PlanSlot | null, pick: number, remember: boolean, advanced: boolean, planned: boolean): void {
+    const tierId = slot ? tierAt(t.type, slotIx(slot), t.paths[slotIx(slot)]) : null;
+    if (slot) {
+      setSlot('lastPicks', t.type, pick, slot);
+      if (remember) setSlot('plans', t.type, pick, slot);
+      persist();
+      sound(abilitySound(!!tierId && TIERS[tierId as TierId]?.showpiece));
+    }
+    if (advanced) sound(advanceSound(AGE_IDS[t.age]));
+    techFrom = { towerId: t.id, tierId, advanced };
+    handleEvents();
+    techFrom = null;
+    if (!bannerQ.some((b) => b.kind === 'tech')) showToast(t, tierId, planned);
+    sync();
   }
 
   // ---------- selection / arming ----------
   function select(t: Tower | null): void {
     view.selected = t;
-    if (t) S.armed.value = null;
+    if (t) { S.armed.value = null; S.lockedFocus.value = null; }
     snapSelected();
   }
 
   function arm(type: TowerId | null): void {
     S.armed.value = type;
-    if (type) select(null);
+    S.lockedFocus.value = null;
+    if (type) {
+      select(null);
+      if (S.fresh.value[type]) { const f = { ...S.fresh.value }; delete f[type]; S.fresh.value = f; }
+    }
     if (!type) view.ghost = null;
   }
 
+  const modal = (): boolean => !!(S.sheet.value || S.banner.value || S.ref.value);
   function canPlay(): boolean {
-    return S.screen.value === 'run' && !game.over && !S.perk.value && !S.rotate.value && !(S.paused.value && S.menu.value);
+    return S.screen.value === 'run' && !game.over && !modal() && !S.rotate.value && !(S.paused.value && S.menu.value);
   }
 
   function ghostAt(type: TowerId, c: number, r: number): void {
@@ -256,12 +588,20 @@ export function startApp(impl: Impl): void {
   }
 
   function tryBuild(type: TowerId, c: number, r: number): boolean {
-    if (!game.canBuild(c, r) || game.gold < game.cost(type)) { audio.play('error'); return false; }
+    if (!game.isUnlocked(type) || !game.canBuild(c, r) || game.gold < game.cost(type)) { audio.play('error'); return false; }
     const t = game.build(type, c, r);
     if (!t) { audio.play('error'); return false; }
     audio.play('place');
-    sync();
+    if (S.fresh.value[type]) { const f = { ...S.fresh.value }; delete f[type]; S.fresh.value = f; }
     if (game.gold < game.cost(type)) arm(null);
+    // Build pick of a late family (FINAL.md 4.1.4): the plan's slot 1 at once, else the sheet.
+    if (FAMILIES[type].buildPick && t.pendingPicks > 0) {
+      handledBuild.add(t.id);
+      const plan = usablePlan(t, 0);
+      if (plan && game.pick(t, slotIx(plan))) afterPick(t, plan, 0, false, false, true);
+      else { arm(null); sync(); openPickSheet(t, 'build', null); return true; }
+    }
+    sync();
     return true;
   }
 
@@ -272,12 +612,14 @@ export function startApp(impl: Impl): void {
   }
   let drag: Drag | null = null;
 
+  // Taps always map to ground tiles (BUILD.md 14), below the scenery margin (renderer.top).
   function tileAt(x: number, y: number): { c: number; r: number } | null {
     const rect = canvas.getBoundingClientRect();
     const tile = renderer.tile > 0 ? renderer.tile : rect.width / COLS;
     if (tile <= 0) return null;
+    const top = renderer.top ?? 0;
     const c = Math.floor((x - rect.left) / tile);
-    const r = Math.floor((y - rect.top) / tile);
+    const r = Math.floor((y - rect.top - top) / tile);
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return null;
     return { c, r };
   }
@@ -345,7 +687,7 @@ export function startApp(impl: Impl): void {
     const w = boardEl.clientWidth;
     const hh = boardEl.clientHeight;
     if (w <= 0 || hh <= 0) return;
-    const tile = Math.max(4, Math.floor(Math.min(w / COLS, hh / ROWS)));
+    const tile = Math.max(4, Math.floor(Math.min(w / COLS, hh / viewRows)));
     // Keyed on the resulting tile size, not orientation alone: a wide desktop window still gets a
     // playable board and never sees the hint.
     // Touch devices only: a small desktop window cannot be "rotated" and keeps its (small) board.
@@ -355,7 +697,7 @@ export function startApp(impl: Impl): void {
       if (sideways) { drag = null; view.ghost = null; }
     }
     const cw = tile * COLS;
-    const ch = tile * ROWS;
+    const ch = tile * viewRows;
     const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1, view.quality === 'low' ? 1.5 : MAX_DPR);
     if (cw === fitW && ch === fitH && dpr === fitDpr) return;
     fitW = cw; fitH = ch; fitDpr = dpr;
@@ -383,7 +725,17 @@ export function startApp(impl: Impl): void {
   }
   function resume(): void {
     batch(() => { S.paused.value = false; S.menu.value = false; });
+    pump();
   }
+  const guarded = (): boolean => performance.now() - sheetAt < SHEET_GUARD_MS;
+  const sheetTower = (): Tower | null => {
+    const sh = S.sheet.value;
+    return sh && sh.kind === 'pick' ? towerById(sh.towerId) : null;
+  };
+  const pickSheet = (): Extract<SheetView, { kind: 'pick' }> | null => {
+    const sh = S.sheet.value;
+    return sh && sh.kind === 'pick' ? sh : null;
+  };
 
   S.setController({
     play() { uiTap(); newRun(); },
@@ -423,7 +775,7 @@ export function startApp(impl: Impl): void {
       S.iconEpoch.value++;
     },
     sendWave() {
-      if (S.screen.value !== 'run' || game.over) return;
+      if (S.screen.value !== 'run' || game.over || modal()) return;
       if (!game.started) { game.start(); uiTap(); }
       else if (!S.canCall.value) { audio.play('error'); return; }
       else game.callWave();
@@ -433,6 +785,7 @@ export function startApp(impl: Impl): void {
     trayDown(type, e) {
       if (!e.isPrimary || !canPlay()) return; // a new primary pointer replaces a drag whose pointerup was lost
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!game.isUnlocked(type)) { S.armed.value = null; S.lockedFocus.value = type; audio.play('error'); return; }
       const wasArmed = S.armed.value === type;
       if (!wasArmed) {
         if (game.gold < game.cost(type)) { audio.play('error'); return; }
@@ -446,6 +799,7 @@ export function startApp(impl: Impl): void {
     },
     trayKey(type) {
       if (!canPlay()) return;
+      if (!game.isUnlocked(type)) { S.armed.value = null; S.lockedFocus.value = type; audio.play('error'); return; }
       if (S.armed.value === type) { arm(null); uiTap(); return; }
       if (game.gold < game.cost(type)) { audio.play('error'); return; }
       arm(type);
@@ -455,9 +809,10 @@ export function startApp(impl: Impl): void {
     closePanel() { uiTap(); select(null); },
     sell() {
       const t = view.selected;
-      if (!t) return;
+      if (!t || modal()) return;
       game.sell(t);
       audio.play('sell');
+      if (S.toast.value?.towerId === t.id) S.toast.value = null;
       select(null);
       sync();
     },
@@ -471,18 +826,143 @@ export function startApp(impl: Impl): void {
     setMul(m: BuyMul) { uiTap(); S.buyMul.value = m; snapSelected(); },
     upgrade(track: Track) {
       const t = view.selected;
-      if (!t) return;
+      if (!t || modal()) return;
       const mul = S.buyMul.value === 0 ? Infinity : S.buyMul.value;
       const n = game.upgrade(t, track, mul);
       audio.play(n > 0 ? 'upgrade' : 'error');
       sync();
     },
-    pickPerk(id) {
-      if (!S.perk.value || performance.now() - perkAt < PERK_GUARD_MS) return;
-      game.pickPerk(id);
-      audio.play('perk');
-      S.perk.value = null;
+
+    // ---- ages and abilities ----
+    advance() {
+      const t = view.selected;
+      if (!t || modal() || S.screen.value !== 'run' || game.over) return;
+      const aq = game.advanceQuote(t);
+      if (!aq.ready || !aq.afford) { audio.play('error'); return; }
+      const n = advancePick(t);
+      const plan = usablePlan(t, n);
+      if (plan) {
+        if (game.advance(t, slotIx(plan))) afterPick(t, plan, n, false, true, true);
+        else { audio.play('error'); sync(); }
+        return;
+      }
+      uiTap();
+      openPickSheet(t, 'advance', null);
+    },
+    advanceChoose() {
+      const t = view.selected;
+      if (!t || modal()) return;
+      const aq = game.advanceQuote(t);
+      if (!aq.ready || !aq.afford) { audio.play('error'); return; }
+      uiTap();
+      openPickSheet(t, 'advance', usablePlan(t, advancePick(t)));
+    },
+    openPick(towerId) {
+      const t = towerId != null ? towerById(towerId) : view.selected;
+      if (!t || t.pendingPicks <= 0 || S.sheet.value || S.banner.value) return;
+      uiTap();
+      S.ref.value = null;
+      openPickSheet(t, 'banked', usablePlan(t, sum3(t.paths)));
+    },
+    changePick(towerId) {
+      const t = towerId != null ? towerById(towerId) : view.selected;
+      if (!t || S.sheet.value || S.banner.value || !game.canChangePick(t) || t.lastPick < 0) return;
+      uiTap();
+      openPickSheet(t, 'change', null);
+    },
+    takePick(slot, remember) {
+      const sh = pickSheet();
+      const t = sheetTower();
+      if (!sh || !t || guarded()) return;
+      const p = slotIx(slot) as PathIx;
+      const reason = sh.offer.reason;
+      const n = sh.offer.pickIndex;
+      let ok = false;
+      if (reason === 'advance') ok = game.advance(t, p);
+      else if (reason === 'change') ok = game.changePick(t, p);
+      else ok = game.pick(t, p);
+      if (!ok) { audio.play('error'); closeSheet(); sync(); return; }
+      closeSheet();
+      if (S.selected.value || reason === 'advance') select(t);
+      afterPick(t, slot, n, remember, reason === 'advance', false);
+    },
+    laterPick() {
+      const sh = pickSheet();
+      const t = sheetTower();
+      if (!sh || !t || guarded()) return;
+      if (sh.offer.reason === 'advance') {
+        if (!game.advance(t, null)) { audio.play('error'); closeSheet(); sync(); return; }
+        closeSheet();
+        select(t);
+        afterPick(t, null, sh.offer.pickIndex, false, true, false);
+        return;
+      }
+      uiTap();
+      closeSheet();
       sync();
+    },
+    closeSheet() {
+      if (!S.sheet.value) return;
+      const sh = S.sheet.value;
+      if (sh.kind === 'perk') { if (sh.epic) epicAuto = false; else perkSnooze = game.wave; }
+      uiTap();
+      closeSheet();
+      sync();
+    },
+    pickPerk(id) {
+      const sh = S.sheet.value;
+      if (!sh || sh.kind !== 'perk' || guarded()) return;
+      if (sh.epic) game.pickEpic(id); else game.pickPerk(id);
+      audio.play('perk');
+      closeSheet();
+      sync();
+    },
+    laterPerk() {
+      const sh = S.sheet.value;
+      if (!sh || sh.kind !== 'perk' || guarded()) return;
+      if (sh.epic) epicAuto = false; else perkSnooze = game.wave;
+      uiTap();
+      closeSheet();
+      sync();
+    },
+    openPerks() {
+      if (S.screen.value !== 'run' || game.over || S.sheet.value || S.banner.value) return;
+      uiTap();
+      S.ref.value = null;
+      if (game.pendingEpic > 0) openPerkSheet(true);
+      else if (game.pendingPerks > 0) openPerkSheet(false);
+    },
+    nextPickTower() {
+      if (!canPlay()) return;
+      const list = game.towers.filter((t) => t.pendingPicks > 0);
+      if (!list.length) return;
+      const cur = view.selected ? list.indexOf(view.selected) : -1;
+      uiTap();
+      select(list[(cur + 1) % list.length]);
+    },
+    dismissToast() { S.toast.value = null; },
+    closeBanner() {
+      const b = S.banner.value;
+      if (!b || guarded()) return;
+      uiTap();
+      S.banner.value = null;
+      if (b.kind === 'tech') epicAuto = true; // sheet order (b): the epic perk of the new tech level comes next
+      sync();
+    },
+    openRef(o = {}) {
+      if (S.screen.value === 'title') return;
+      const t = (o.fromTower !== false ? sheetTower() ?? view.selected : null);
+      const family = o.family ?? t?.type ?? 'shooter';
+      uiTap();
+      S.ref.value = { key: ++seq, family, tierId: o.tierId ?? null, statuses: !!o.statuses, towerId: t && t.type === family ? t.id : 0 };
+    },
+    closeRef() { uiTap(); S.ref.value = null; sync(); },
+    setPlan(family, plan) {
+      data.plans = { ...data.plans, [family]: plan.slice(0, 5) };
+      if (!plan.length) { const p = { ...data.plans }; delete p[family]; data.plans = p; }
+      persist();
+      uiTap();
+      snapSelected();
     },
     buyMeta(id: MetaId) {
       const def = metaDefs.find((m) => m.id === id);
@@ -500,6 +980,19 @@ export function startApp(impl: Impl): void {
     ui: uiTap,
   });
   S.iconEpoch.value++;
+
+  // Dev / QA helpers on the handle: the tower view and card numbers for the reference page.
+  const numbersFor = (towerId: number, tierId: string): CardNumberSeg[] => {
+    const t = towerById(towerId);
+    if (!t || !TIERS[tierId as TierId]) return [];
+    const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps: game.dps(t), wave: game.wave };
+    return fillCardNumbers(cardLine(tierId as TierId, vars).replace(/→/g, '->').replace(/ · /g, ';'), {});
+  };
+  S.refNumbers.fn = numbersFor;
+  S.refTower.fn = (id: number) => {
+    const t = towerById(id);
+    return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]], age: t.age } : null;
+  };
 
   // ---------- global input hygiene ----------
   // Unlock/resume audio on every gesture (iOS: 'interrupted' after calls/Siri/backgrounding needs a tap).
@@ -519,14 +1012,15 @@ export function startApp(impl: Impl): void {
   }, { passive: false });
   document.addEventListener('touchmove', (e) => {
     if (e.touches.length > 1) { e.preventDefault(); return; }
-    const scroller = (e.target as Element | null)?.closest?.('.scroll');
-    if (!scroller || scroller.scrollHeight <= scroller.clientHeight) e.preventDefault();
+    const el = e.target as Element | null;
+    const scroller = el?.closest?.('.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll');
+    if (!scroller || (scroller.scrollHeight <= scroller.clientHeight && scroller.scrollWidth <= scroller.clientWidth)) e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       audio.suspend();
-      if (S.screen.value === 'run' && !game.over && !S.paused.value && !S.perk.value) pause();
+      if (S.screen.value === 'run' && !game.over && !S.paused.value && !modal()) pause();
       save(data);
     } else if (data.sound) {
       audio.resume();
@@ -539,18 +1033,25 @@ export function startApp(impl: Impl): void {
     if (S.screen.value !== 'run' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
+      if (modal()) return;
       if (S.paused.value) resume(); else pause();
     } else if (e.key === 'Escape') {
-      if (S.armed.value) arm(null);
+      if (S.ref.value) { S.ref.value = null; sync(); }
+      else if (S.sheet.value) S.controllerClose();
+      else if (S.banner.value) act().closeBanner();
+      else if (S.armed.value) arm(null);
       else if (view.selected) select(null);
       else if (S.paused.value) resume();
     } else if (/^[1-8]$/.test(e.key) && canPlay()) {
       const t = towerOrder[Number(e.key) - 1];
-      if (S.armed.value === t) arm(null);
+      if (!game.isUnlocked(t)) { S.lockedFocus.value = t; audio.play('error'); }
+      else if (S.armed.value === t) arm(null);
       else if (game.gold >= game.cost(t)) arm(t);
       else audio.play('error');
     }
   });
+  const act = S.act;
+  S.setControllerClose(() => act().closeSheet());
 
   // ---------- loop ----------
   let acc = 0;
@@ -562,8 +1063,8 @@ export function startApp(impl: Impl): void {
     last = now;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.25) dt = 0.25;
-    const running = S.screen.value === 'run' && !S.paused.value && !S.perk.value && !S.rotate.value && !game.over && game.pendingPerks === 0;
-    // Only time actually played counts: not paused, in menus, picking perks, sideways or hidden
+    const running = S.screen.value === 'run' && !S.paused.value && !modal() && !S.rotate.value && !game.over;
+    // Only time actually played counts: not paused, in menus or sheets, sideways or hidden
     // (rAF stops while hidden and dt is clamped on return).
     if (running && !document.hidden) playTime += dt;
     let gdt = 0;
@@ -572,24 +1073,34 @@ export function startApp(impl: Impl): void {
       acc += dt * sp;
       const maxSteps = 6 * sp;
       let n = 0;
+      const age0 = game.worldAge;
       while (acc >= STEP && n < maxSteps) {
         game.step(STEP);
         acc -= STEP;
         n++;
-        if (game.pendingPerks > 0 || game.over) { acc = 0; break; }
+        if (game.over || game.worldAge !== age0) { acc = 0; break; }
       }
       if (acc >= STEP) acc = 0; // stalled: drop the backlog instead of spiralling
       gdt = n * STEP;
     } else {
       acc = 0;
     }
+    if (game.started && !game.enemies.some((e) => e.alive)) { if (emptySince < 0) emptySince = now; } else emptySince = -1;
     try {
       fx.update(gdt);
       renderer.draw(now);
     } catch (err) {
       console.error(err);
     }
-    if (now - lastSync >= 100 || (game.pendingPerks > 0 && !S.perk.value) || (game.over && !S.over.value)) {
+    // Art still arriving: say so on the board and keep the tray icons fresh until it has.
+    const loading = (renderer.loading ?? 0) > 0;
+    if (loading !== wasLoading) {
+      wasLoading = loading;
+      S.artLoading.value = loading && S.screen.value === 'run';
+      if (!loading) S.iconEpoch.value++;
+    }
+    if ((loading || now < iconUntil) && now - lastIconBump > 1500) { lastIconBump = now; S.iconEpoch.value++; }
+    if (now - lastSync >= 100 || (game.over && !S.over.value)) {
       lastSync = now;
       sync();
     }
@@ -599,6 +1110,6 @@ export function startApp(impl: Impl): void {
 
   // Handle for automated playtests: only in dev or in builds made with VITE_QA=1 (absent from normal builds).
   if (import.meta.env.DEV || import.meta.env.VITE_QA) {
-    (window as unknown as Record<string, unknown>).__td = { get game() { return game; }, view, fx, renderer, S };
+    (window as unknown as Record<string, unknown>).__td = { get game() { return game; }, view, fx, renderer, S, data, ABILITY_DATA };
   }
 }

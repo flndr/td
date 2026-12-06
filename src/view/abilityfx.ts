@@ -19,6 +19,10 @@ export const V_FREEZE = 12;   // hard white ring + ice shards
 export const V_WAVE = 13;     // a wave front rolling along (x, y)-(x1, y1) (Riptide)
 export const V_STAR = 14;     // starburst of lines from (x, y) (Starburst, Shrapnel)
 export const V_FLARE = 15;    // the tower flares white (Hold the Line, Grand Volley, Call to Arms)
+export const V_DART = 16;     // a dart line (x, y)-(x1, y1) and a cloud bursting at (x1, y1) (Patient Zero, Pandemic leap)
+export const V_GOLD = 17;     // thick white-gold line (x, y)-(x1, y1), width r, with a flash (Golden Shot)
+export const V_JOLT = 18;     // a short white flash and a screen shake 0.25 (Thunderclap shot)
+export const V_THUNDERHEAD = 19; // point: cloud shadow + reticle (the warning); line (x, y)-(x1, y1): a vertical bolt from the sky onto (x1, y1)
 
 /** [verb, white?] per tier id. white = 1 draws rings and lines white instead of the role colour. */
 export const ABILITY_LOOK: Record<string, readonly [number, number]> = {
@@ -27,7 +31,7 @@ export const ABILITY_LOOK: Record<string, readonly [number, number]> = {
   'shooter.hailstorm.1': [V_BURST, 0], 'shooter.hailstorm.2': [V_FLARE, 0], 'shooter.hailstorm.3': [V_BURST, 0],
   'shooter.hailstorm.4': [V_RETICLE, 1], 'shooter.hailstorm.5': [V_FLARE, 1],
   'shooter.longshot.1': [V_RING, 0], 'shooter.longshot.2': [V_LINE, 1], 'shooter.longshot.3': [V_BURST, 0],
-  'shooter.longshot.4': [V_LINE, 1], 'shooter.longshot.5': [V_LINE, 1],
+  'shooter.longshot.4': [V_LINE, 1], 'shooter.longshot.5': [V_GOLD, 1],
   'bombard.cluster.1': [V_RIPPLE, 0], 'bombard.cluster.2': [V_RIPPLE, 0], 'bombard.cluster.3': [V_RIPPLE, 0],
   'bombard.cluster.4': [V_RIPPLE, 0], 'bombard.cluster.5': [V_RIPPLE, 0],
   'bombard.heavy.1': [V_BURST, 0], 'bombard.heavy.2': [V_RING, 1], 'bombard.heavy.3': [V_BURST, 1],
@@ -58,11 +62,11 @@ export const ABILITY_LOOK: Record<string, readonly [number, number]> = {
   'rally.banner.4': [V_FLARE, 1], 'rally.banner.5': [V_FLARE, 1],
   'rally.signal.1': [V_RING, 1], 'rally.signal.2': [V_BURST, 1], 'rally.signal.3': [V_LINE, 1],
   'rally.signal.4': [V_BURST, 0], 'rally.signal.5': [V_LINE, 1],
-  'plague.carrier.1': [V_CLOUD, 0], 'plague.carrier.2': [V_BURST, 0], 'plague.carrier.3': [V_BURST, 0], 'plague.carrier.4': [V_CLOUD, 0],
+  'plague.carrier.1': [V_DART, 0], 'plague.carrier.2': [V_BURST, 0], 'plague.carrier.3': [V_BURST, 0], 'plague.carrier.4': [V_DART, 0],
   'plague.flood.1': [V_CLOUD, 0], 'plague.flood.2': [V_CLOUD, 0], 'plague.flood.3': [V_CLOUD, 0], 'plague.flood.4': [V_CLOUD, 0],
   'plague.corrosion.1': [V_BURST, 0], 'plague.corrosion.2': [V_BURST, 0], 'plague.corrosion.3': [V_BURST, 0], 'plague.corrosion.4': [V_CLOUD, 0],
-  'storm.fork.1': [V_CHAIN, 0], 'storm.fork.2': [V_CHAIN, 0], 'storm.fork.3': [V_STAR, 0],
-  'storm.thunder.1': [V_STRIKE, 0], 'storm.thunder.2': [V_CHAIN, 1], 'storm.thunder.3': [V_STRIKE, 0],
+  'storm.fork.1': [V_CHAIN, 0], 'storm.fork.2': [V_STAR, 0], 'storm.fork.3': [V_STAR, 0],
+  'storm.thunder.1': [V_JOLT, 0], 'storm.thunder.2': [V_CHAIN, 1], 'storm.thunder.3': [V_THUNDERHEAD, 0],
   'storm.static.1': [V_CHAIN, 0], 'storm.static.2': [V_BURST, 0], 'storm.static.3': [V_RING, 0],
 };
 

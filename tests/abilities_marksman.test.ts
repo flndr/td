@@ -75,7 +75,7 @@ describe('A. Lance', () => {
   });
   test('Trident: splits at the first hit into prongs at +-20 degrees doing 60%; every enemy hit once', () => {
     const run = (paths: P) => {
-      const { h, t } = setup(paths);
+      const { h, t } = setup(paths, { mode: 'last' }); // aim at the nearest-lane-start enemy, straight down
       const first = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
       const centre = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
       const dx = 3 * Math.tan((20 * Math.PI) / 180);
@@ -206,12 +206,12 @@ describe('B. Executioner', () => {
       h.fire(t);
       return { h, t, a, b };
     };
+    // Heartseeker aims at b (both large, b further along); a is the first enemy on the line
     const off = run([0, 3, 0]);
-    expect(lost(off.b)).toBeLessThan(off.t.s.dmg);
+    expect(lost(off.a)).toBeLessThan(off.t.s.dmg);
     const on = run([0, 4, 0]);
-    // the first enemy on the line (nearer the tower) is a, the main target by distance along the beam
-    expect(lost(on.a)).toBeCloseTo(on.t.s.dmg * on.h.ctx.mods.critMul + 0.02 * BIG);
-    expect(lost(on.b)).toBeCloseTo(on.t.s.dmg);
+    expect(lost(on.a)).toBeCloseTo(on.t.s.dmg * on.h.ctx.mods.critMul);
+    expect(lost(on.b)).toBeCloseTo(on.t.s.dmg + 0.02 * BIG);
   });
   test('Kill Shot: with a boss in range normal shots pause; every 3 s a x10 crit + 6% + shove 0.4', () => {
     const { h, t } = setup([0, 5, 0]);
@@ -385,20 +385,25 @@ describe('builds', () => {
       expect(t.dealt).toBeGreaterThan(0);
     });
   }
-  test('mixed Painter 3 + Lance 2: prongs paint and leave scars', () => {
-    const { h, t } = setup([2, 0, 3]);
-    h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
+  test('mixed Painter 3 + Lance 2: split beams from anywhere, painted, leaving scars', () => {
+    const { h, t } = setup([2, 0, 3], { mode: 'last' });
+    const target = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     const dx = 3 * Math.tan((20 * Math.PI) / 180);
     const side = h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
     h.fire(t);
     // Long Watch shortens the beam to 1.5 tiles past the target, so the prong ends before row 8.5
     expect(lost(side)).toBe(0);
+    expect(target.exposed).toBeCloseTo(0.15);
+    expect(h.fx.count('beam')).toBe(3);
     expect(scarCount(h.ctx, t)).toBeGreaterThanOrEqual(1);
-    const g = setup([2, 0, 2]);
+    // with Horizon instead of the third Painter tier the prongs reach row 8.5 again
+    const g = setup([2, 0, 2], { mode: 'last' });
     g.h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-    const near = g.h.enemy('mite', { x: 4.5 + Math.tan((20 * Math.PI) / 180) * 0.9, y: 6.4, hp: BIG });
+    g.h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
+    const side2 = g.h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
     g.h.fire(g.t);
-    expect(near.exposed).toBeCloseTo(0.15);
+    expect(lost(side2)).toBeCloseTo(g.t.s.dmg * 0.6);
+    expect(side2.exposed).toBeCloseTo(0.15);
   });
   test('mixed Executioner 2 + Lance 3: Heartseeker aims the split, heavy prongs follow', () => {
     const { h, t } = setup([3, 2, 0]);

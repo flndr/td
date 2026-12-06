@@ -7,7 +7,7 @@
 import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
 import type { Family } from '../art/manifest';
 import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
-  V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE } from './abilityfx';
+  V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE, V_DART, V_GOLD, V_JOLT, V_THUNDERHEAD } from './abilityfx';
 import {
   shotProj, towerAge, towerFamily, enemyAge, enemyUnit, clampAge, ROLE, FAMILY_IX, type ProjKind,
 } from './vtypes';
@@ -15,7 +15,7 @@ import {
 export const MAX_P = 900;
 export const MAX_PROJ = 200;
 export const MAX_BEAMS = 40;
-export const MAX_BOLTS = 24;
+export const MAX_BOLTS = 128; // a Storm Tree shot sends ~25 polylines; the renderer batches them by style
 export const BOLT_PTS = 16;
 export const MAX_RINGS = 64;
 export const MAX_TEXTS = 60;
@@ -542,10 +542,38 @@ export class DayFx implements FxApi {
         break;
       }
       case V_STAR: {
-        const m = this.low ? 4 : 8, L = Math.max(0.5, rr);
+        const m = this.low ? 4 : 8, L = Math.max(0.35, rr * 0.6);
         for (let k = 0; k < m; k++) { const a = (k / m) * 6.2832 + 0.2; this.addBeam(BEAM_COLOR, x, y, 0.15, x + Math.cos(a) * L, y + Math.sin(a) * L, 0.05, 0.3, col); }
         break;
       }
+      case V_DART:
+        if (line) this.addBeam(BEAM_COLOR, x, y, 0.3, x1, y1, 0.05, 0.35, this.ringColor('#9BD62A'));
+        this.puffs(fam === 'plague' ? PUFF_GAS : PUFF_DUST, line ? x1 : x, line ? y1 : y, 0.1, this.low ? 3 : 6, Math.max(0.2, rr * 0.5), 1.0, 0.2, 0.15);
+        break;
+      case V_GOLD:
+        if (line) {
+          this.addBeam(BEAM_COLOR, x, y, 0.35, x1, y1, Math.max(0.12, Math.min(0.4, r)), 0.4, this.ringColor('#FFE680'));
+          this.addBeam(BEAM_COLOR, x, y, 0.35, x1, y1, Math.max(0.04, Math.min(0.15, r * 0.35)), 0.3, this.ringColor('#FFFFFF'));
+        }
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.4, 0, 0, 0, 0.12, 0.6);
+        this.shake(0.12);
+        break;
+      case V_JOLT:
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.5, 0, 0, 0, 0.12, 0.5);
+        this.shake(0.25);
+        break;
+      case V_THUNDERHEAD:
+        if (line) {
+          this.addBolt(x1, y1, y1 + 1, x1, y1, 0);
+          this.addBolt(x1, y1, y1 + 1, x1, y1, 2);
+          this.addRing(RING_SHOCK, 0, x1, y1, 1, 0.4);
+          this.burst(K_SPARK, SPARK_VIOLET, x1, y1, 0.2, n * 2, 3, 1.5, 0.35, 0.07, 0, 3);
+          this.shake(0.3);
+        } else {
+          this.p(K_PUFF, PUFF_DARK, x, y, 0, 0, 0, 0, 0.9, 0.5, 0.2, 0);
+          this.p(K_RETICLE, 0, x, y, 0, 0, 0, 0, 0.6, 1, 0, 0);
+        }
+        break;
       case V_FLARE:
         this.p(K_FLASH, FLASH_WHITE, x, y, 0.5, 0, 0, 0, 0.2, 0.8);
         this.addRing(RING_SELECT, 0, x, y, 0.7, 0.4);

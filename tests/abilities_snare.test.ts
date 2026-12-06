@@ -171,10 +171,13 @@ describe('B. Brittle', () => {
     h.fire(t);
     expect(e.exposed).toBeCloseTo(N('snare.brittle.1', 'exposed'));
     expect(e.exposedUntil).toBeCloseTo(e.slowUntil);
-    const u = h.enemy('mite', { d: 7.1, hp: 1e6 });
-    const p = plain(h);
-    expect(lost(u)).toBe(0);
-    void p;
+    // a Snare without it slows but does not expose
+    const h2 = harness();
+    const p = h2.tower('snare', { at: AT });
+    const u = h2.enemy('mite', { d: 7, hp: 1e6 });
+    h2.fire(p);
+    expect(u.slowUntil).toBeGreaterThan(0);
+    expect(u.exposedUntil).toBe(0);
   });
 
   test('brittle.2 Wide Field: range x1.7, damage x0.5; with Rapid Pulse they multiply', () => {

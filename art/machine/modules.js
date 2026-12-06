@@ -68,6 +68,17 @@ function bombard(P) {
   g.add(K.at(K.box(0.12, 0.05, 0.08, P.dark, 0.01), bx, by - 0.04, bz - 0.02));
   for (const sx of [-1, 1]) g.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), bx + sx * 0.075, by, bz - 0.02));
   g.add(xcyl(0.02, 0.17, P.metal, bx, by + 0.07, bz - 0.02, 12));
+  if (mod(P)) {
+    // a four-tube launcher box, raised forward
+    const L = K.group(); L.position.set(bx, by + 0.07, bz - 0.02); L.rotation.x = -0.7; g.add(L);
+    L.add(K.box(0.15, 0.14, 0.22, P.role(R), 0.014, 0, -0.07, -0.06));
+    L.add(K.at(K.box(0.154, 0.02, 0.05, P.metal2, 0.005), 0, -0.01, -0.12));
+    for (const [dx, dy] of [[-0.036, -0.035], [0.036, -0.035], [-0.036, 0.035], [0.036, 0.035]]) {
+      L.add(K.at(K.barrel(0.028, 0.012, P.black, 16), dx, dy, 0.045));
+      L.add(K.at(K.sphere(0.02, P.metal, 0, 0, 0, 10), dx, dy, 0.04));
+    }
+    return g;
+  }
   // the tube: short and fat, raised forward
   const tube = K.group(); tube.position.set(bx, by + 0.07, bz - 0.02); tube.rotation.x = -0.95; g.add(tube);
   tube.add(K.at(K.barrel(0.062, 0.22, P.role(R), 24, 0.056), 0, 0, -0.06));
@@ -114,11 +125,17 @@ function snare(P) {
 
 // ---------------------------------------------------------------- treasury: salvage and fabrication rig (front of the pad)
 function treasury(P) {
+  const g0 = K.group(), g = K.group(); g0.add(g);
+  g.scale.setScalar(1.35); g.position.set(0.02, -0.055 * 0.35, -0.1);
+  treasuryParts(P, g);
+  return g0;
+}
+function treasuryParts(P, g) {
   const R = 'treasury';
-  const g = K.group();
   const cx = -0.06, cz = 0.3, y0 = 0.055;
   // base plate and anvil
   g.add(K.at(K.box(0.24, 0.025, 0.13, P.dark, 0.008), cx, y0, cz));
+  g.add(K.at(K.box(0.244, 0.01, 0.134, P.roleP(R), 0.003), cx, y0 + 0.016, cz));
   g.add(K.at(K.box(0.07, 0.04, 0.06, P.metal, 0.008), cx, y0 + 0.025, cz));
   // stamping press: two posts, crosshead, ram
   for (const sx of [-1, 1]) g.add(K.cyl(0.012, 0.012, 0.17, P.rod, 10, cx + sx * 0.055, y0 + 0.025, cz));
@@ -139,13 +156,12 @@ function treasury(P) {
   // the gold it makes: a stack of ingots and a fresh coin under the ram
   const gold = K.gold();
   const ing = (x, y, z, ry) => { const b = K.profile([[-0.022, 0], [0.022, 0], [0.016, 0.018], [-0.016, 0.018]], 0.05, gold, 0.003); b.position.set(x, y, z); b.rotation.y = ry; g.add(b); };
-  const sx0 = cx - 0.155, sz0 = cz + 0.02;
+  const sx0 = cx - 0.13, sz0 = cz - 0.015;
   ing(sx0, y0, sz0 - 0.025, 0); ing(sx0, y0, sz0 + 0.025, 0); ing(sx0 + 0.055, y0, sz0, 0);
   ing(sx0, y0 + 0.018, sz0, Math.PI / 2); ing(sx0 + 0.04, y0 + 0.018, sz0, Math.PI / 2);
   g.add(K.cyl(0.022, 0.022, 0.008, gold, 16, cx, y0 + 0.065, cz));
   g.add(K.at(K.sphere(0.012, P.lit(R, 2.2), 0, 0, 0, 10), cx - 0.075, y0 + 0.21, cz + 0.026));
   // salvage chute from the body down to the press
-  g.add(K.tube([[cx + 0.02, 0.36, 0.17], [cx + 0.03, 0.32, 0.23], [cx + 0.02, 0.27, cz - 0.01]], 0.018, P.dark, 12, 8));
   return g;
 }
 
@@ -244,7 +260,7 @@ function plague(P) {
 function storm(P) {
   const R = 'storm';
   const g = K.group();
-  const sx = 0.19, sy = 0.6, sz = -0.15;
+  const sx = 0.26, sy = 0.6, sz = -0.07;
   g.add(K.at(K.box(0.15, 0.04, 0.1, P.role(R), 0.01), sx, sy - 0.02, sz));
   const ins = fut(P) ? P.bodyP : K.ceramic(0xcfc6b2);
   const post = (x, z) => {
@@ -263,10 +279,17 @@ function storm(P) {
   const arc = K.glow(0xc9a8ff, 3.2);
   g.add(K.tube([[sx - 0.03, sy + 0.16, sz], [sx - 0.008, sy + 0.175, sz + 0.004], [sx + 0.006, sy + 0.165, sz], [sx + 0.03, sy + 0.18, sz]], 0.008, arc, 12, 5));
   g.add(K.tube([[sx - 0.045, sy + 0.23, sz], [sx - 0.01, sy + 0.245, sz], [sx + 0.015, sy + 0.232, sz], [sx + 0.05, sy + 0.25, sz]], 0.007, arc, 12, 5));
+  g.add(K.at(K.sphere(0.022, K.glow(0xe6d8ff, 3.2), 0, 0, 0, 12), sx, sy + 0.165, sz));
+  g.add(K.at(K.sphere(0.034, K.surface('plain', 0xb38cff, { emissive: 0xb38cff, emissiveIntensity: 1.2, grime: 0, edge: 0 }), 0, 0, 0, 12), sx, sy + 0.165, sz));
+  if (fut(P)) {
+    // no cage: two lit rings float around the gap
+    for (const [yy, rr] of [[sy + 0.12, 0.1], [sy + 0.26, 0.12]]) { const t = K.torus(rr, 0.01, P.lit(R, 2.4), 32); t.scale.set(1, 1, 0.8); t.position.set(sx, yy, sz); g.add(t); }
+    return g;
+  }
   // cage: four bars and two rings around the gap
   const cage = P.role(R);
-  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.3, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
-  for (const yy of [sy + 0.01, sy + 0.3]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.27, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
+  for (const yy of [sy + 0.01, sy + 0.27]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }
   g.add(K.at(K.sphere(0.012, P.lit(R, 2.6), 0, 0, 0, 10), sx + 0.08, sy + 0.01, sz + 0.05));
   return g;
 }

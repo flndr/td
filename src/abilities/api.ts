@@ -14,9 +14,10 @@
 //  - Damage and enemy movement from hooks always go through ctx.hurt() and the status functions in statuses.ts.
 //  - Use ctx.rnd() (seeded), never Math.random(). No DOM, no timers.
 import type {
-  AgeIx, Enemy, FxSink, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
+  AgeIx, Enemy, FxSink, Machine, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
 } from '../types';
 import type { TierId } from '../data/abilities';
+import type { NodeId } from '../mastery/contract';
 
 // ---------------------------------------------------------------------------------------------------------
 // Simulation-internal entities (game.ts uses these as its TowerX / EnemyX / ShellX / ZoneX).
@@ -26,7 +27,22 @@ import type { TierId } from '../data/abilities';
 
 export interface SimWaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
 
+/**
+ * The machine as the simulation holds it (mastery rework; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): the
+ * container on one tile. Game.grid holds machines and Game.machines lists them; its modules are SimTowers, so
+ * Game.towers stays the flat list of modules and every family's code runs unchanged per module.
+ * Stage 0b: every tower of the old API is a legacy machine with one module; level 0, no nodes, spent 0.
+ * Core-owned: ability code may read it (t.host) and must not write it.
+ */
+export interface SimMachine extends Machine {
+  nodes: NodeId[];             // owned mastery nodes in buy order
+  modules: SimTower[];         // install order; modules[i].host === this
+  main: SimTower | null;
+}
+
 export interface SimTower extends Tower {
+  /** The machine this tower is a module of (set by the core on build and restore; fixtures may leave it out). */
+  host?: SimMachine;
   tiles: Int32Array;           // lane tiles within range (computeTiles)
   aim: SimEnemy | null;        // last main target, for turning the head
   bd: number; br: number;      // Rally boost received (damage / rate fractions), strongest wins

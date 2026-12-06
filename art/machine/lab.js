@@ -11,16 +11,16 @@ export const WIN = { x0: -0.9, z0: -1.3, w: 1.8, h: 1.8 };
 
 async function modules() { return (await import('./modules.js?' + Date.now())); }
 
-export async function quick({ frame = 'industrial', size = 320, with: mods = [] } = {}) {
+export async function quick({ frame = 'industrial', size = 320, with: mods = [], win = WIN, name = 'quick' } = {}) {
   const M = mods.length ? await modules() : null;
   const g = K.group(chassis(frame));
   for (const m of mods) g.add(M.module(frame, m));
   const t0 = performance.now();
-  const s = renderSprite(g, WIN, size / WIN.w, { quality: 1, ss: 2 });
+  const s = renderSprite(g, win, size / win.w, { quality: 1, ss: 2 });
   const c = document.createElement('canvas'); c.width = s.W; c.height = s.H;
   const x = c.getContext('2d'); x.fillStyle = '#4a5a44'; x.fillRect(0, 0, s.W, s.H);
   x.drawImage(K.shadowCanvas(s, [12, 16, 22], 0.6), 0, 0); x.drawImage(K.spriteCanvas(s), 0, 0);
-  return { [`quick-${frame}.png`]: c.toDataURL('image/png'), ms: String(Math.round(performance.now() - t0)) };
+  return { [`${name}-${frame}.png`]: c.toDataURL('image/png'), ms: String(Math.round(performance.now() - t0)) };
 }
 
 const SHADOW_K = 0.55, SH_RGB = [14, 18, 24];

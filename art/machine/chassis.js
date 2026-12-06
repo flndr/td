@@ -58,14 +58,14 @@ export function chassis(frame) {
     g.add(K.lathe([[0.15, 0.29], [0.19, 0.31], [0.212, 0.36], [0.218, 0.45], [0.208, 0.55], [0.185, 0.6], [0.13, 0.64], [0.06, 0.655], [0, 0.66]], P.body, 32));
     for (const [y, R] of [[0.335, 0.208], [0.455, 0.22], [0.575, 0.198]]) {
       const b = K.torus(R, 0.011, P.metal, 40); b.position.y = y; g.add(b);
-      g.add(rivetBand(R + 0.004, y + 0.022, 22, P.rivet, 0.006));
+      if (y < 0.5) g.add(rivetBand(R - 0.002, y + 0.022, 22, P.rivet, 0.006));
     }
     // firebox door with a glowing grate: the machine's heart
     g.add(zcyl(0.08, 0.04, P.dark, 0, 0.4, 0.212, 24));
     g.add(zring(0.08, 0.011, P.metal, 0, 0.4, 0.234));
-    g.add(K.at(K.box(0.11, 0.06, 0.012, K.glow(0xff8a2a, 2.8), 0.003), 0, 0.37, 0.232));
-    for (let i = 0; i < 4; i++) g.add(K.at(K.box(0.12, 0.009, 0.014, P.dark, 0.002), 0, 0.372 + i * 0.016, 0.242));
-    g.add(K.at(K.box(0.014, 0.034, 0.018, P.metal, 0.003), 0.066, 0.395, 0.238));
+    g.add(zcyl(0.062, 0.012, K.glow(0xff8a2a, 2.6), 0, 0.4, 0.236, 24));
+    for (let i = -1; i <= 1; i++) g.add(K.at(K.box(0.012, 0.11, 0.012, P.dark, 0.003), i * 0.03, 0.345, 0.246));
+    g.add(K.at(K.box(0.02, 0.02, 0.02, P.metal, 0.004), 0.07, 0.39, 0.236));
     // two gauges on the chest
     for (const sx of [-1, 1]) { const ga = gauge(0.03, P, sx * 0.085, 0.515, 0.19); ga.rotation.y = sx * 0.42; g.add(ga); }
     // safety valve and whistle on the dome, back
@@ -132,9 +132,9 @@ export function chassis(frame) {
   head.add(zcyl(0.05, 0.012, P.eye, 0, -0.005, hr + 0.02, 24));
   head.add(zcyl(0.02, 0.016, K.glow(0xfff0d0, 3), 0, -0.005, hr + 0.022, 12));
   head.add(zring(0.062, 0.01, fut ? P.dark : P.metal, 0, -0.005, hr + 0.02));
-  // hood (brow) over the eye
-  const hood = K.profile([[hr - 0.02, 0.058], [hr + 0.04, 0.062], [hr + 0.042, 0.074], [hr - 0.02, 0.082]], 0.13, P.body2, 0.006);
-  head.add(hood);
+  // brow: a short riveted band over the eye
+  const brow = K.torus(hr + 0.004, 0.012, P.metal, 24, Math.PI * 0.5); brow.rotation.set(0, Math.PI / 2, -Math.PI * 0.25); brow.rotation.order = 'YZX';
+  head.add(K.at(K.box(0.15, 0.022, 0.03, P.metal, 0.008), 0, hr * 0.62, hr * 0.62));
   // a second, small lens beside the eye (a rangefinder): gives the face its asymmetry
   head.add(zcyl(0.024, 0.04, P.dark, -0.07, 0.025, hr - 0.02, 16));
   head.add(zcyl(0.017, 0.01, P.eye, -0.07, 0.025, hr + 0.0, 14));

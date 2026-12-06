@@ -34,9 +34,9 @@ export function palette(frame) {
   if (frame === 'modern') return {
     frame,
     pad: K.concrete(0x6f6c66),
-    body: K.paint(0x6b7076, { panels: 0.1, rough: 0.6 }),  // painted steel, mid grey
-    bodyP: K.paint(0x6b7076, { panels: 0, rough: 0.6 }),
-    body2: K.paint(0x8a8c86, { panels: 0.09, rough: 0.62 }),
+    body: K.paint(0x8a8370, { panels: 0.1, rough: 0.6 }),  // painted steel, warm service grey
+    bodyP: K.paint(0x8a8370, { panels: 0, rough: 0.6 }),
+    body2: K.paint(0x5f5c52, { panels: 0.09, rough: 0.62 }),
     dark: K.gunmetal(),
     metal: K.steel(0x8d949b),
     metal2: K.paint(0xc9a227, { panels: 0, rough: 0.55 }), // safety yellow accents

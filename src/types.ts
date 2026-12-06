@@ -178,6 +178,33 @@ export interface Tower {
   pips: number; pipsMax: number; // counter ring: pips filled of pipsMax (Barrage 8, Golden Shot 12, ...); pipsMax 0 = none
   marks: number;                 // TowerMark bits (TM_* in src/data/marks.ts): showpiece ring, pick waiting, champion, ...
   link: number;                  // id of a tower this one draws a tether to (Rally Champion), -1 = none
+  // ---- the machine container (mastery rework, stage 0b; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1) ----
+  /** The machine this tower is a module of. The simulation sets it on every tower it builds or restores;
+   *  optional so fixtures and fakes need not. Today every machine has exactly one module (its `main`). */
+  host?: Machine;
+}
+
+/** Mastery node id (`spine:...`, `tier:...`, `syn:...`): the typed NodeId lives in src/mastery/contract.ts. */
+export type NodeIdString = string;
+
+/**
+ * A machine: the one thing that stands on a tile (mastery rework; MASTERY_BUILD_PLAN.md 2.0). Its modules are
+ * Towers (one per installed mastery), all on the machine's tile. Stage 0b: every tower the old API builds is a
+ * "legacy" machine with exactly one module, and the fields that belong to the tree are neutral (level 0, no
+ * nodes, spent 0). Owned and mutated by the simulation; read-only for everyone else.
+ */
+export interface Machine {
+  id: number;                    // a legacy machine has its module's id (ids stay what they were before machines)
+  c: number; r: number;          // tile column / row
+  x: number; y: number;          // centre in tiles (c + 0.5, r + 0.5)
+  level: number;                 // machine level = mastery points earned (0 for a legacy machine)
+  /** Gold put into the machine itself (its levels). A module's own gold is in Tower.spent, which is where the
+   *  old API books everything: for sale and move prices use the machine's whole gold (Game.machineGold). */
+  spent: number;
+  nodes: readonly NodeIdString[]; // mastery nodes owned, in buy order (empty for a legacy machine)
+  modules: readonly Tower[];     // installed modules in install order; every one has host === this machine
+  main: Tower | null;            // the main module (the first installed); null for a machine without modules
+  frame: AgeIx;                  // the machine's frame (looks): the world age, kept in step by the simulation
 }
 
 export interface Enemy {
@@ -311,6 +338,9 @@ export interface RenderState {
   readonly over: boolean;
   readonly worldAge: AgeIx;      // board and swarm age (BUILD.md ruling 8)
   readonly worldAgeAt: number;   // game.time of the last world advance (-1 before the first): board sweep animation
+  /** Added for the mastery rework (stage 0b): the machines on the board, one per occupied tile, in build order.
+   *  `towers` stays the flat list of their modules. Optional: fakes and old states need not have it. */
+  readonly machines?: readonly Machine[];
 }
 
 /** Result of upgradeQuote (fields beyond the first three added for ages). */
@@ -480,6 +510,22 @@ export interface GameApi extends RenderState {
    *  for path p, `after` is the tower with its last pick removed and p's next tier taken instead; the card of the
    *  current path offers the tier it already has (`kept` true, after = before). */
   changeOffer?(t: Tower): (PickCard & { kept: boolean })[];
+
+  // ---------- the machine container (mastery rework, stage 0b; optional so fakes need not have them) ----------
+  // towerAt() keeps returning the tower (the machine's main module); sell / moveTower / swapTowers of a tower act
+  // on its whole machine through the members below, with the same prices and results as before for a machine
+  // with one module.
+  /** The machine on a tile, or null. */
+  machineAt?(c: number, r: number): Machine | null;
+  /** Gold in a machine: its own `spent` plus every module's `spent` (what sale and move prices are taken from). */
+  machineGold?(m: Machine): number;
+  machineSellValue?(m: Machine): number;
+  /** Sells the machine with all its modules; returns the gold refunded (0 if it is not on the board). */
+  sellMachine?(m: Machine): number;
+  machineMoveQuote?(m: Machine, c: number, r: number): MoveQuote;
+  moveMachine?(m: Machine, c: number, r: number): boolean;
+  machineSwapQuote?(a: Machine, b: Machine): MoveQuote;
+  swapMachines?(a: Machine, b: Machine): boolean;
 }
 
 /** One tower in a RunSave. */
@@ -490,8 +536,18 @@ export interface TowerSave {
   /** Family ability slots (counters, Treasury bank, Wonder progress, Rally champion id, ...). */
   ab: number[];
 }
+/** One machine in a RunSave (version 2 on). Its modules are entries of RunSave.towers, named by id. */
+export interface MachineSave {
+  id: number; c: number; r: number; level: number; spent: number; frame: number;
+  nodes: NodeIdString[];
+  /** Ids of its modules in RunSave.towers, in install order. */
+  modules: number[];
+  /** Id of the main module, 0 = none. */
+  main: number;
+}
 /** A run at the start of a wave (GameApi.snapshot; Game.fromSave). No enemies: a restored run sends that wave
- *  again on an empty board. Versioned; a save of another version is refused. */
+ *  again on an empty board. Versioned; a save of another version is refused. Version 2 (stage 0b) adds
+ *  `machines`; a version 1 save (no machines) still loads: every tower becomes a legacy machine of its own. */
 export interface RunSave {
   v: number;
   seed: number; rng: number; meta: MetaLevels;
@@ -505,6 +561,8 @@ export interface RunSave {
   nextId: number; effRate: number;
   stats: RunStats;
   towers: TowerSave[];
+  /** Version 2 on: the machine layer over `towers` (every tower is a module of exactly one machine). */
+  machines?: MachineSave[];
 }
 
 /** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */

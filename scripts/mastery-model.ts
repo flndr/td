@@ -25,15 +25,23 @@
 //   - the level bonus (perLevel.damagePct per level, additive) multiplies the worth of every mastery but Treasury;
 //   - synergy nodes cost points but are not simulated (worth 0, listed as unmeasured).
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { Game } from '../src/game';
-import { FAMILIES, FAMILY_IDS } from '../src/data/ages';
-import { FAMILY_ABILITIES } from '../src/data/abilities';
-import { buildTower, normalize } from '../src/lab/sim';
-import type { SimEnemy, SimWaveRun } from '../src/abilities/api';
+import { join, resolve } from 'node:path';
+import type { SimEnemy, SimTower, SimWaveRun } from '../src/abilities/api';
 import type { AgeIx, PathIx, Tower, TowerId, WaveDef } from '../src/types';
 import type { Grade, MasteryId, MasteryRules, NodeId, PresetBuild, SynergyDef } from '../src/mastery/contract';
-import { DAMAGE_FAMILIES, SHAPES, makeStream, pathsFor, stdBuy, typicalPerks, type Shape, type Stream } from './lane';
+import type { Shape, Stream } from './lane';
+
+// The simulation (game, data, lab builder, lane harness and its calibration) is loaded from SIM_ROOT: the live
+// tree by default, or a frozen copy (--sim-root DIR or MM_SIM_ROOT=DIR) while someone refactors src/game.ts.
+// The mastery design data is always read from the live tree.
+const argRoot = process.argv.indexOf('--sim-root');
+const SIM_ROOT = resolve(argRoot >= 0 ? process.argv[argRoot + 1] : process.env.MM_SIM_ROOT ?? join(import.meta.dir, '..'));
+const { Game } = (await import(join(SIM_ROOT, 'src/game.ts'))) as typeof import('../src/game');
+const { FAMILIES, FAMILY_IDS } = (await import(join(SIM_ROOT, 'src/data/ages.ts'))) as typeof import('../src/data/ages');
+const { FAMILY_ABILITIES } = (await import(join(SIM_ROOT, 'src/data/abilities.ts'))) as typeof import('../src/data/abilities');
+const { buildTower, normalize } = (await import(join(SIM_ROOT, 'src/lab/sim.ts'))) as typeof import('../src/lab/sim');
+const { DAMAGE_FAMILIES, SHAPES, makeStream, pathsFor, spendOf, stdBuy, typicalPerks } = (await import(join(SIM_ROOT, 'scripts/lane.ts'))) as typeof import('./lane');
+type Game = InstanceType<typeof Game>;
 
 // ------------------------------------------------------------------ the design's data (read at run time)
 
@@ -44,6 +52,21 @@ async function loadDesign(): Promise<void> {
   const r = await import('../src/mastery/data/rules');
   RULES = r.MASTERY_RULES; PRESETS = r.PRESET_BUILDS ?? [];
   SYNS = (await import('../src/mastery/data/synergies')).SYNERGIES ?? [];
+}
+/** --set key.path=value (repeatable): try a change to the design's numbers without editing them, e.g.
+ *  --set levelGold.growth=1.15 --set cost.core=[1,3,3,4,4,5] --set perLevel.compound=true --set overdrive.growth=1.1 */
+function applySets(sets: string[]): void {
+  RULES = JSON.parse(JSON.stringify(RULES)) as MasteryRules;
+  for (const kv of sets) {
+    const i = kv.indexOf('=');
+    if (i < 0) throw new Error(`--set needs key=value: "${kv}"`);
+    const path = kv.slice(0, i).split('.'), raw = kv.slice(i + 1);
+    let v: unknown;
+    try { v = JSON.parse(raw); } catch { v = raw; }
+    let o = RULES as unknown as Record<string, unknown>;
+    for (const k of path.slice(0, -1)) o = (o[k] ??= {}) as Record<string, unknown>;
+    o[path[path.length - 1]] = v;
+  }
 }
 
 // ------------------------------------------------------------------ nodes
@@ -109,7 +132,11 @@ function illegal(n: Node, owned: Set<string>, world: number): string {
 
 /** What one installed mastery is, for the measurement: its core grade and its tiers in the order bought. */
 interface Module { m: MasteryId; g: number; picks: PathIx[] }
-const modKey = (x: Module): string => `${x.m}/${x.g}/${x.picks.join('')}`;
+/** The final state does not depend on the order the tiers were bought in (the tower keeps counts per path). */
+const pathCounts = (picks: readonly PathIx[]): number[] => [0, 1, 2].map((p) => picks.filter((q) => q === p).length);
+const modKey = (x: Module): string => `${x.m}/${x.g}/${pathCounts(x.picks).join('')}`;
+/** Picks in a canonical order (path by path), so equal states share one measurement. */
+const canon = (picks: readonly PathIx[]): PathIx[] => [...picks].sort((a, b) => a - b);
 
 function modulesOf(nodes: Node[]): Module[] {
   const by = new Map<MasteryId, Module>();
@@ -123,7 +150,7 @@ function modulesOf(nodes: Node[]): Module[] {
 // ------------------------------------------------------------------ the lane (a copy of lane.ts runLane whose
 // tower builder can grant more ability picks than the old game's ages earned: a mastery can own two full paths)
 
-interface TowerReq { m: TowerId; age: number; picks: PathIx[]; at: [number, number] }
+interface TowerReq { m: TowerId; age: number; picks: PathIx[]; at: [number, number]; stackOn?: [number, number] }
 interface Run { stopped: number; spawnedHp: number; gold: number }
 const DT = 1 / 60, MAX_TIME = 900;
 type GameX = {
@@ -141,6 +168,16 @@ function placeTower(g: Game, r: TowerReq): Tower | string {
   if (typeof t === 'string') return t;
   (t as { pendingPicks: number }).pendingPicks = r.picks.length;
   for (const p of r.picks) if (!g.pick(t, p)) return `pick on path ${p} refused`;
+  if (r.stackOn) {
+    // a second module on an occupied tile (the trick of mastery-arch/modbench.ts): built beside, then moved
+    // onto the tile without the game's move action (which refuses occupied tiles)
+    const st = t as unknown as SimTower & { c: number; r: number; x: number; y: number };
+    const gx = g as unknown as { grid: (Tower | null)[]; recompute(): void };
+    const cols = gx.grid.length / 14 | 0;
+    if (gx.grid[st.r * cols + st.c] === t) gx.grid[st.r * cols + st.c] = null;
+    st.c = r.stackOn[0]; st.r = r.stackOn[1]; st.x = st.c + 0.5; st.y = st.r + 0.5;
+    gx.recompute();
+  }
   return t;
 }
 
@@ -191,6 +228,8 @@ type Kind = 'reg' | 'boss';
 const KINDS: Kind[] = ['reg', 'boss'];
 const SHAPE_NAMES = ['straight', 'u'] as const;
 let SEEDS = 1;
+/** Rows after the build's last level in the build table (spare levels, then overdrive). */
+let EXTRA = 10;
 let RUNS = 0;
 /** Above this share of the wave stopped the result saturates: the load is raised x4 (up to 4 times) and the
  *  absolute health stopped at the higher load is used, so a strong module is not capped at "everything died". */
@@ -222,12 +261,16 @@ function measure(towers: TowerReq[], oldWorld: number, kind: Kind, shape: Shape)
 
 /** The old world age that stands for new world age w: the highest grade column open in w (override --old-world). */
 let OLD_WORLD: number[] | null = null;
+/** Which half of a new world age the waves come from: a world age holds two grades and two 30-wave toughness eras
+ *  (build plan 3.1). late = the era of its highest grade (default), early = the era of its lowest new grade. */
+let HALF: 'late' | 'early' = 'late';
 function oldWorldOf(w: number): number {
   if (OLD_WORLD) return OLD_WORLD[Math.min(w, OLD_WORLD.length - 1)];
-  let best = 0;
-  RULES.gradeAge.forEach((a, g) => { if (a <= w) best = Math.max(best, g); });
-  return best;
+  let best = 0, low = 99;
+  RULES.gradeAge.forEach((a, g) => { if (a <= w) best = Math.max(best, g); if (a === w) low = Math.min(low, g); });
+  return HALF === 'early' && low < 99 ? low : best;
 }
+function inHalf<T>(h: 'late' | 'early', f: () => T): T { const o = HALF; HALF = h; try { return f(); } finally { HALF = o; } }
 
 const at = (shape: Shape, role: 'main' | 'support' | 'rally'): [number, number] =>
   role === 'main' ? shape.main : role === 'rally' ? shape.rally[0] : shape.support[0];
@@ -263,10 +306,19 @@ function stoneNone(a: number, ow: number, kind: Kind, shape: Shape): number {
 interface Worth { reg: number; boss: number; income: number; guess: boolean }
 const SUPPORT = new Set<TowerId>(['snare', 'rally', 'treasury']);
 const modCache = new Map<string, Worth>();
+/** Health stopped (damage masteries alone; supports: added next to a standard Shooter) and gold added per wave. */
+function rawWorth(m: TowerId, age: number, picks: PathIx[], ow: number, kind: Kind, shape: Shape): { stopped: number; gold: number } {
+  if (!SUPPORT.has(m)) return { stopped: measure([{ m, age, picks, at: shape.main }], ow, kind, shape).stopped, gold: 0 };
+  const p = partner(ow, shape);
+  const me: TowerReq = { m, age, picks, at: at(shape, m === 'rally' ? 'rally' : 'support') };
+  const alone = measure([p], ow, kind, shape), pair = measure([p, me], ow, kind, shape);
+  return { stopped: pair.stopped - alone.stopped, gold: pair.gold - alone.gold };
+}
 /** Worth of one installed mastery in units of the standard old tower, shown in new world age w. */
 function moduleWorth(x: Module, w: number): Worth {
   const ow = oldWorldOf(w);
   const key = `${modKey(x)}|${ow}`;
+  x = { ...x, picks: canon(x.picks) };
   const hit = modCache.get(key);
   if (hit) return hit;
   const first = FAMILIES[x.m].firstAge;
@@ -277,16 +329,16 @@ function moduleWorth(x: Module, w: number): Worth {
     for (const sn of SHAPE_NAMES) {
       const shape = SHAPES[sn];
       let v: number;
-      if (SUPPORT.has(x.m)) {
-        const p = partner(ow, shape);
-        const me: TowerReq = { m: x.m, age, picks: x.picks, at: at(shape, x.m === 'rally' ? 'rally' : 'support') };
-        const alone = measure([p], ow, kind, shape), pair = measure([p, me], ow, kind, shape);
-        v = pair.stopped - alone.stopped;
-        if (kind === 'reg') out.income += (pair.gold - alone.gold) / SHAPE_NAMES.length;
+      if (x.g >= first) {
+        const r = rawWorth(x.m, age, x.picks, ow, kind, shape);
+        v = r.stopped;
+        if (kind === 'reg') out.income += r.gold / SHAPE_NAMES.length;
       } else {
-        v = measure([{ m: x.m, age, picks: x.picks, at: shape.main }], ow, kind, shape).stopped;
+        // guess: as strong against the waves of its first age, relative to the Stone families' tier-less towers of
+        // that age, as it will be at grade g relative to their age-g towers against the shown world's waves
+        const own = rawWorth(x.m, first, x.picks, first, kind, shape).stopped;
+        v = own / Math.max(1e-9, stoneNone(first, first, kind, shape)) * stoneNone(x.g, ow, kind, shape);
       }
-      if (x.g < first) v *= stoneNone(x.g, ow, kind, shape) / Math.max(1e-9, stoneNone(first, ow, kind, shape));
       sum += v / unit(ow, kind, shape);
     }
     out[kind] = sum / SHAPE_NAMES.length;
@@ -300,12 +352,28 @@ function moduleWorth(x: Module, w: number): Worth {
 
 const levelGold = (n: number): number => RULES.levelGold.base * Math.pow(RULES.levelGold.growth, n - 1);
 const goldFor = (levels: number): number => { let s = 0; for (let n = 1; n <= levels; n++) s += levelGold(n); return s; };
-const levelMul = (level: number): number => 1 + (RULES.perLevel.damagePct / 100) * level;
+/** Rule 6: past the level cap of the world age a machine buys overdrive levels (per-level power, no point, a rising
+ *  price). If the design adds \`overdrive: { base?, growth?, damagePct? }\` to the rules it is used; otherwise an
+ *  overdrive level is priced and powered like the next normal level would be. */
+interface Overdrive { base?: number; growth?: number; damagePct?: number }
+const odRules = (): Overdrive => (RULES as unknown as { overdrive?: Overdrive }).overdrive ?? {};
+const levelCapOf = (w: number): number => RULES.levelCapByWorldAge[Math.min(w, RULES.levelCapByWorldAge.length - 1)] ?? RULES.pointCap;
+function odGold(cap: number, j: number): number {
+  const o = odRules();
+  return (o.base ?? levelGold(cap + 1)) * Math.pow(o.growth ?? RULES.levelGold.growth, j - 1);
+}
+/** Damage multiplier of the levels: additive (1 + pct x level) as the contract reads, or compounding
+ *  ((1 + pct)^level) when the rules (or --set perLevel.compound=true) say so. Worth is taken as proportional. */
+function levelMul(level: number, od = 0): number {
+  const p = RULES.perLevel.damagePct / 100, q = (odRules().damagePct ?? RULES.perLevel.damagePct) / 100;
+  if ((RULES.perLevel as { compound?: boolean }).compound) return Math.pow(1 + p, level) * Math.pow(1 + q, od);
+  return 1 + p * level + q * od;
+}
 
 interface MachineWorth { reg: number; boss: number; income: number; guesses: string[]; unmeasured: string[] }
-function machineWorth(nodes: Node[], level: number, w: number): MachineWorth {
+function machineWorth(nodes: Node[], level: number, w: number, od = 0): MachineWorth {
   const o: MachineWorth = { reg: 0, boss: 0, income: 0, guesses: [], unmeasured: [] };
-  const mul = levelMul(level);
+  const mul = levelMul(level, od);
   for (const x of modulesOf(nodes)) {
     const v = moduleWorth(x, w);
     const k = x.m === 'treasury' ? 1 : mul;
@@ -390,22 +458,35 @@ function cmdBuild(b: { name: string; nodes: Node[]; level: number; world: number
   if (pts > b.level) console.log(`  needs ${pts} points but is shown at level ${b.level}: the table runs to level ${pts}`);
   if (pts > RULES.pointCap) console.log(`  over the point cap (${RULES.pointCap})`);
   const levels = Math.max(b.level, pts);
-  const W = [4, 26, 4, 9, 8, 8, 8, 7, 7];
+  const cap = levelCapOf(b.world);
+  const W = [5, 26, 4, 9, 8, 8, 8, 7, 7];
   console.log(row(['lvl', 'bought', 'bank', 'gold', 'w reg', 'w boss', 'w/kg', 'jump', 'flag'], W));
-  let prev = 0, prevStep: Step | null = null;
-  const dead: number[] = [], spikes: number[] = [];
-  for (const s of stepsOf(b.nodes, levels)) {
-    const mw = machineWorth(s.owned, s.level, b.world);
-    const wv = both(mw), gold = goldFor(s.level);
+  let prev = 0, gold = 0;
+  const dead: string[] = [], spikes: string[] = [];
+  const steps = stepsOf(b.nodes, Math.min(levels, Math.max(cap, levels)));
+  const show = (label: string, bought: string, bank: number | string, mw: MachineWorth, gold: number, extra: string): void => {
+    const wv = both(mw);
     const jump = prev > 0 ? wv / prev : NaN;
-    let flag = '';
-    if (prev > 0 && jump < 1.03) { flag = 'DEAD'; dead.push(s.level); }
-    if (prev > 0 && jump > 1.5) { flag = 'SPIKE'; spikes.push(s.level); }
-    if (prev === 0 && wv === 0 && prevStep) { flag = 'DEAD'; dead.push(s.level); }
-    console.log(row([s.level, s.bought.map(short).join(', ') || '(bank)', s.banked, gfmt(gold), f2(mw.reg), f2(mw.boss), f2(1000 * wv / gold), Number.isNaN(jump) ? '-' : 'x' + jump.toFixed(2), flag], W));
-    prev = wv; prevStep = s;
+    let flag = extra;
+    if (prev > 0 && jump < 1.03) { flag ||= 'DEAD'; if (!extra) dead.push(label); }
+    if (prev > 0 && jump > 1.5) { flag = 'SPIKE'; spikes.push(label); }
+    console.log(row([label, bought, bank, gfmt(gold), f2(mw.reg), f2(mw.boss), f2(1000 * wv / gold), Number.isNaN(jump) ? '-' : 'x' + jump.toFixed(2), flag], W));
+    prev = wv;
+  };
+  for (const st of steps) {
+    gold += levelGold(st.level);
+    show(String(st.level), st.bought.map(short).join(', ') || '(bank)', st.banked, machineWorth(st.owned, st.level, b.world), gold, '');
   }
+  // after the build: spare levels up to the world's level cap, then overdrive levels (rule 6)
+  const deadBefore = dead.length;
+  let L = levels, od = 0;
+  for (let i = 0; i < EXTRA; i++) {
+    if (L < cap && L < RULES.pointCap) { L++; gold += levelGold(L); show(String(L), '(spare point)', '', machineWorth(b.nodes, L, b.world), gold, 'spare'); }
+    else { od++; gold += odGold(cap, od); show(`OD${od}`, `overdrive (${gfmt(odGold(cap, od))})`, '', machineWorth(b.nodes, L, b.world, od), gold, 'od'); }
+  }
+  dead.splice(deadBefore);
   const last = machineWorth(b.nodes, levels, b.world);
+  console.log(`level cap of this world: ${cap}; spare = a level whose point the build does not spend; OD = overdrive level`);
   console.log(`worth = health stopped per wave, 1.00 = one standard old tower of age ${ow}; w/kg = mean of reg and boss worth per 1000 gold; jump = worth / previous level's; DEAD = jump < x1.03; SPIKE = jump > x1.5`);
   console.log(`dead levels: ${dead.join(' ') || 'none'}; spikes: ${spikes.join(' ') || 'none'}`);
   if (last.income > 0) console.log(`Treasury: +${gfmt(last.income)} gold per wave (old-game gold; not in worth)`);
@@ -415,8 +496,8 @@ function cmdBuild(b: { name: string; nodes: Node[]; level: number; world: number
 
 function cmdPresets(): void {
   if (!PRESETS.length) { console.log('PRESET_BUILDS is empty (the design has not landed yet).'); return; }
-  const W = [22, 6, 6, 7, 9, 8, 8, 8, 8, 6];
-  console.log(row(['preset', 'world', 'level', 'points', 'gold', 'w reg', 'w boss', 'w/kg', 'income', 'synU'], W));
+  const W = [22, 6, 6, 7, 9, 8, 8, 8, 8, 8, 6];
+  console.log(row(['preset', 'world', 'level', 'points', 'gold', 'w reg', 'w boss', 'w/kg', 'early', 'income', 'synU'], W));
   for (const p of PRESETS) {
     const nodes = p.nodes.map(parseNode);
     const pts = nodes.reduce((a, n) => a + nodeCost(n), 0);
@@ -424,11 +505,12 @@ function cmdPresets(): void {
     const mw = machineWorth(nodes, lv, p.worldAge);
     const gold = goldFor(lv);
     const errs = checkLegal(nodes, p.worldAge);
-    console.log(row([p.id + (errs.length ? ' !' : ''), p.worldAge, p.level, pts, gfmt(gold), f2(mw.reg), f2(mw.boss), f2(1000 * both(mw) / gold), mw.income ? gfmt(mw.income) : '-', mw.unmeasured.length], W));
+    const early = inHalf('early', () => both(machineWorth(nodes, lv, p.worldAge)));
+    console.log(row([p.id + (errs.length ? ' !' : ''), p.worldAge, p.level, pts, gfmt(gold), f2(mw.reg), f2(mw.boss), f2(1000 * both(mw) / gold), f2(early), mw.income ? gfmt(mw.income) : '-', mw.unmeasured.length], W));
     if (errs.length) console.log('   not legal: ' + errs.join('; '));
   }
-  console.log('worth in units of one standard old tower of the old world age standing for the preset\'s world (so compare worth only within one world); synU = synergy nodes owned (not simulated)');
-  for (let w = 0; w < RULES.worldAges.length; w++) console.log(`  world ${w} ${RULES.worldAges[w].name} -> old world age ${oldWorldOf(w)}`);
+  console.log('worth in units of one standard old tower of the old world age standing for the preset\'s world (so compare worth only within one world); early = mean worth against the first half of that world (its lower toughness era, same unit as that era\'s standard tower); synU = synergy nodes owned (not simulated)');
+  for (let w = 0; w < RULES.worldAges.length; w++) console.log(`  world ${w} ${RULES.worldAges[w].name} -> old world age ${oldWorldOf(w)} (early half ${inHalf('early', () => oldWorldOf(w))})`);
 }
 
 /** Cheapest points to own core 0..g of m. */
@@ -449,8 +531,10 @@ function cmdLanes(): void {
   for (let g = 0; g < 6; g++) {
     const w = RULES.gradeAge[g], ow = oldWorldOf(w);
     console.log(`\ngrade ${roman(g)} (world ${w} ${RULES.worldAges[w]?.name}, old world ${ow}): core ${corePts(g)} pts / ${gfmt(goldFor(corePts(g)))} gold`);
-    const W = [10, 8, 8, 8, 11, 6, 9, 8, 8, 8];
-    console.log(row(['lane', 'core w', 'reg', 'boss', 'best path', 'pts', 'gold', 'path w', 'w/pt', 'x core'], W));
+    const W = [10, 8, 8, 8, 14, 5, 8, 8, 8, 7, 7];
+    console.log(row(['lane', 'core w', 'reg', 'boss', 'best path', 'pts', 'gold', 'path w', 'w/pt', 'x core', 'old$'], W));
+    // what the old game charged for the tier-less tower of that age, as a multiple of the Stone families' mean
+    const stoneGold = (spendOf({ family: 'shooter', age: g, build: 'none' }) + spendOf({ family: 'bombard', age: g, build: 'none' })) / 2;
     for (const m of lanes) {
       const c = moduleWorth({ m, g, picks: [] }, w);
       let best = { p: -1, k: 0, v: c };
@@ -462,21 +546,18 @@ function cmdLanes(): void {
       }
       const pts = corePts(g) + tierPts(best.k);
       const pname = best.p >= 0 ? `${FAMILY_ABILITIES[m].paths[best.p].name} ${best.k}` : '-';
-      console.log(row([m + (c.guess ? '*' : ''), f2(both(c)), f2(c.reg), f2(c.boss), pname, pts, gfmt(goldFor(pts)), f2(both(best.v)), f2(both(best.v) / pts), both(c) > 0 ? 'x' + (both(best.v) / both(c)).toFixed(1) : '-'], W));
+      console.log(row([m + (c.guess ? '*' : ''), f2(both(c)), f2(c.reg), f2(c.boss), pname, pts, gfmt(goldFor(pts)), f2(both(best.v)), f2(both(best.v) / pts), both(c) > 0 ? 'x' + (both(best.v) / both(c)).toFixed(1) : '-',
+        FAMILIES[m].firstAge <= g ? 'x' + (spendOf({ family: m, age: g, build: 'none' }) / stoneGold).toFixed(2) : '-'], W));
     }
   }
-  console.log('\n* scaled down from the family\'s later first age (guess). Snare, Rally and Treasury: what they add next to a standard Shooter; Treasury\'s gold not counted.');
+  console.log('\n* scaled down from the family\'s later first age (guess). Snare, Rally and Treasury: what they add next to a standard Shooter; Treasury\'s gold not counted.\nold$ = the old game\'s gold for that tier-less tower at that age (standard upgrades), x the Shooter/Bombard mean: in the tree every lane costs the same points.');
 }
 
 /** The best machine within the point cap by a greedy search (single nodes or a node plus one follow-up in the same
  *  lane, best worth gained per point), against one full lane and all eight full lanes. */
-function cmdCap(w: number): void {
+function greedy(w: number, lanes: readonly MasteryId[], all: Node[]): { owned: Node[]; pts: number; log: string[] } {
   const cap = RULES.pointCap;
-  const all: Node[] = [];
-  for (const m of FAMILY_IDS) {
-    for (let g = 0; g < 6; g++) all.push(parseNode(`spine:${m}:${g}`));
-    FAMILY_ABILITIES[m].paths.forEach((p) => p.tiers.forEach((t) => all.push(parseNode(`tier:${t}`))));
-  }
+  const pool = all.filter((n) => n.kind !== 'syn' && lanes.includes(n.m));
   const value = (ns: Node[]): number => both(machineWorth(ns, 0, w));
   const owned: Node[] = [];
   let pts = 0, cur = 0;
@@ -484,11 +565,11 @@ function cmdCap(w: number): void {
   for (;;) {
     const set = new Set(owned.map((n) => n.id));
     let best: { add: Node[]; score: number; v: number } | null = null;
-    const singles = all.filter((n) => !illegal(n, set, w));
+    const singles = pool.filter((n) => !illegal(n, set, w));
     for (const a of singles) {
       const cands: Node[][] = [[a]];
       const s2 = new Set(set); s2.add(a.id);
-      for (const b of all) if ((b.kind === 'core' || b.kind === 'tier') && b.m === (a as { m: MasteryId }).m && !illegal(b, s2, w)) cands.push([a, b]);
+      for (const b of pool) if ((b as { m: MasteryId }).m === (a as { m: MasteryId }).m && !illegal(b, s2, w)) cands.push([a, b]);
       for (const add of cands) {
         const c = add.reduce((s, n) => s + nodeCost(n), 0);
         if (pts + c > cap) continue;
@@ -502,11 +583,29 @@ function cmdCap(w: number): void {
     owned.push(take); pts += nodeCost(take); cur = value(owned);
     log.push(short(take));
   }
+  return { owned, pts, log };
+}
+
+function cmdCap(w: number): void {
+  const cap = RULES.pointCap;
+  const all: Node[] = [];
+  for (const m of FAMILY_IDS) {
+    for (let g = 0; g < 6; g++) all.push(parseNode(`spine:${m}:${g}`));
+    FAMILY_ABILITIES[m].paths.forEach((p) => p.tiers.forEach((t) => all.push(parseNode(`tier:${t}`))));
+  }
+  const dmgLanes = RULES.laneOrder.filter((m) => !SUPPORT.has(m));
+  const runs = [
+    { name: 'damage lanes only', ...greedy(w, dmgLanes, all) },
+    { name: 'all lanes (Snare/Rally counted as boosting a standard Shooter, i.e. a partner the machine may not have)', ...greedy(w, RULES.laneOrder, all) },
+  ];
+  for (const r of runs) {
+    console.log(`greedy best machine, ${r.name}, within the cap of ${cap} points in ${RULES.worldAges[w].name} (old world ${oldWorldOf(w)}): ${r.pts} points, worth ${f2(both(machineWorth(r.owned, 0, w)))} (no level bonus)`);
+    console.log('  order: ' + r.log.join(', '));
+    console.log('  machine: ' + modulesOf(r.owned).map((x) => `${x.m} ${roman(x.g)} [${pathCounts(x.picks).join('/')}]`).join('; '));
+  }
+  const owned = runs[0].owned, pts = runs[0].pts;
+  void pts;
   const bestLegal = machineWorth(owned, cap, w);
-  console.log(`greedy best machine within the cap of ${cap} points in ${RULES.worldAges[w].name} (old world ${oldWorldOf(w)}): ${pts} points`);
-  console.log('  order: ' + log.join(', '));
-  const mods = modulesOf(owned).map((x) => `${x.m} ${roman(x.g)} [${[0, 1, 2].map((p) => x.picks.filter((q) => q === p).length).join('/')}]`);
-  console.log('  machine: ' + mods.join('; '));
   // full lanes
   const full = (m: MasteryId): Node[] => all.filter((n) => (n.kind === 'core' || n.kind === 'tier') && n.m === m);
   const W = [10, 6, 8, 8, 8];
@@ -524,8 +623,73 @@ function cmdCap(w: number): void {
   const synPts = SYNS.reduce((a, s) => a + RULES.cost.synergy[s.rank - 1], 0);
   const raw = machineWorth(owned, 0, w);
   console.log(row(['all eight', everyPts, f2(everything.reg), f2(everything.boss), f2(both(everything))], W) + `   (+${synPts} points of synergies, unmeasured)`);
-  console.log(`\nbest legal machine (no level bonus): ${f2(both(raw))} = x${(both(raw) / bestLane.v).toFixed(2)} one full ${bestLane.m} lane (${bestLane.pts} pts), ${(100 * both(raw) / both(everything)).toFixed(0)}% of all eight lanes (${everyPts} pts)`);
-  console.log(`with the level bonus at level ${cap} (x${levelMul(cap).toFixed(2)}): ${f2(both(bestLegal))}; the cap is ${(100 * cap / (everyPts + synPts)).toFixed(0)}% of the tree's ${everyPts + synPts} points`);
+  let dmgAll = 0, bestDmg = { m: '', v: 0, pts: 0 };
+  for (const m of dmgLanes) {
+    const ns = full(m), v = both(machineWorth(ns, 0, w));
+    dmgAll += v;
+    if (v > bestDmg.v) bestDmg = { m, v, pts: ns.reduce((a, n) => a + nodeCost(n), 0) };
+  }
+  const anyW = both(machineWorth(runs[1].owned, 0, w));
+  console.log(`\nno level bonus:`);
+  console.log(`  best legal damage machine ${f2(both(raw))} = x${(both(raw) / bestDmg.v).toFixed(2)} one full ${bestDmg.m} lane (${bestDmg.pts} pts), ${(100 * both(raw) / dmgAll).toFixed(0)}% of all five damage lanes at once (${f2(dmgAll)})`);
+  console.log(`  best legal machine, any lanes ${f2(anyW)} = x${(anyW / bestLane.v).toFixed(2)} one full ${bestLane.m} lane, ${(100 * anyW / both(everything)).toFixed(0)}% of all eight lanes (${everyPts} pts; Snare and Rally as boosting a standard Shooter)`);
+  console.log(`with the level bonus at level ${cap} (x${levelMul(cap).toFixed(2)}) the damage machine is ${f2(both(bestLegal))}; the cap is ${(100 * cap / (everyPts + synPts)).toFixed(0)}% of the tree's ${everyPts + synPts} points`);
+}
+
+/** Worth (both lanes, mean of regular and boss) of towers laid out by `place` for each lane shape. */
+function layoutWorth(mods: { m: TowerId; age: number; picks: PathIx[] }[], ow: number, place: 'stack' | 'apart'): number {
+  let sum = 0;
+  for (const kind of KINDS) for (const sn of SHAPE_NAMES) {
+    const shape = SHAPES[sn];
+    let si = 0;
+    const reqs: TowerReq[] = mods.map((x, i) => {
+      if (i === 0) return { ...x, at: shape.main };
+      const beside = x.m === 'rally' ? shape.rally[0] : shape.support[si++];
+      return place === 'stack' ? { ...x, at: beside, stackOn: shape.main } : { ...x, at: beside };
+    });
+    sum += measure(reqs, ow, kind, shape).stopped / unit(ow, kind, shape);
+  }
+  return sum / (KINDS.length * SHAPE_NAMES.length);
+}
+
+/** Risk R1/R5 of the build plan: several modules on one tile against the same towers on separate tiles, against the
+ *  model's sum of solo measurements, and against spending the install points on the first lane's tiers instead. */
+function cmdStack(): void {
+  const combos: TowerId[][] = [['shooter', 'bombard'], ['bombard', 'plague'], ['shooter', 'bombard', 'plague'], ['marksman', 'storm'], ['shooter', 'rally'], ['bombard', 'snare']];
+  console.log('Modules at core grade = the reference old age, no tiers. worth = mean of regular and boss waves on both lanes (1.00 = a standard old tower).');
+  console.log('sum = the model\'s assumption (each measured alone; supports next to a standard Shooter); apart = separate tiles; stack = all on the main tile;');
+  console.log('deepen = the first module alone with the install points (core I..g of the others) spent on its own best tiers instead.');
+  const W = [26, 6, 4, 8, 8, 8, 8, 8, 8];
+  for (let w = 0; w < RULES.worldAges.length; w++) {
+    const ow = oldWorldOf(w);
+    console.log(`\n${RULES.worldAges[w].name} (old world ${ow}, grade ${roman(ow)})`);
+    console.log(row(['machine', 'pts', '', 'sum', 'apart', 'stack', 'st/sum', 'deepen', 'st/dp'], W));
+    for (const combo of combos) {
+      if (combo.some((m) => FAMILIES[m].firstAge > ow)) continue;
+      const mods = combo.map((m) => ({ m, age: ow, picks: [] as PathIx[] }));
+      const sum = combo.reduce((a, m) => a + both(moduleWorth({ m, g: ow, picks: [] }, w)), 0);
+      const apart = layoutWorth(mods, ow, 'apart'), stack = layoutWorth(mods, ow, 'stack');
+      const installPts = corePts(ow) * (combo.length - 1);
+      // deepen: greedy tiers on the first module with the same points
+      const first = combo[0];
+      let picks: PathIx[] = [], left = installPts, cur = both(moduleWorth({ m: first, g: ow, picks }, w));
+      for (;;) {
+        let best: { p: PathIx; v: number; c: number } | null = null;
+        for (let p = 0; p < 3; p++) {
+          const k = picks.filter((q) => q === p).length + 1;
+          if (k > pathTiersAt(first, p, ow)) continue;
+          const c = RULES.cost.tier[k - 1];
+          if (c > left) continue;
+          const v = both(moduleWorth({ m: first, g: ow, picks: [...picks, p as PathIx] }, w));
+          if (!best || (v - cur) / c > (best.v - cur) / best.c) best = { p: p as PathIx, v, c };
+        }
+        if (!best) break;
+        picks = [...picks, best.p]; left -= best.c; cur = best.v;
+      }
+      const tiers = [0, 1, 2].map((p) => picks.filter((q) => q === p).length).join('/');
+      console.log(row([combo.join('+'), corePts(ow) * combo.length, '', f2(sum), f2(apart), f2(stack), (stack / sum).toFixed(2), `${f2(cur)} [${tiers}]`, (stack / cur).toFixed(2)], W));
+    }
+  }
 }
 
 // ------------------------------------------------------------------ CLI
@@ -540,8 +704,11 @@ function usage(): void {
   bun scripts/mastery-model.ts presets      every PRESET_BUILDS entry side by side
   bun scripts/mastery-model.ts lanes        each mastery alone at grades I-VI: core only and with one full path
   bun scripts/mastery-model.ts cap [--world W]   greedy best machine within the point cap vs one full lane and all eight
+  bun scripts/mastery-model.ts stack        several modules on one tile vs separate tiles vs the model's sum vs deepening one lane
 
-Options: --seeds N (default 1), --old-world a,b,c (old world age standing for each new world age; default: the
+Options: --seeds N (default 1), --half late|early (which 30-wave era of a world age the waves come from; default late), --extra N (build: rows after the build: spare levels then overdrive; default 10),
+--set key.path=value (repeatable; try other design numbers, e.g. --set levelGold.growth=1.15 --set perLevel.compound=true),
+--sim-root DIR or MM_SIM_ROOT=DIR (load the simulation from a frozen copy; the mastery data stays the live tree's), --old-world a,b,c (old world age standing for each new world age; default: the
 highest grade open in that world by gradeAge), --world W (build: show in world W instead of the preset's).
 See the header of this file for what is measured and what is a guess.`);
 }
@@ -550,8 +717,12 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   if (!args.length || args.includes('--help') || args.includes('-h')) { usage(); return; }
   await loadDesign();
+  const sets = args.flatMap((a, i) => (a === '--set' ? [args[i + 1]] : []));
+  if (sets.length) { applySets(sets); console.log(`design numbers changed for this run: ${sets.join(' ')}`); }
   const opt = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   SEEDS = Number(opt('--seeds') ?? 1);
+  EXTRA = Number(opt('--extra') ?? 10);
+  if (opt('--half') === 'early') HALF = 'early';
   const ow = opt('--old-world');
   if (ow) OLD_WORLD = ow.split(',').map(Number);
   const worldOpt = opt('--world');
@@ -564,6 +735,7 @@ async function main(): Promise<void> {
     cmdBuild(b);
   } else if (cmd === 'presets') cmdPresets();
   else if (cmd === 'lanes') cmdLanes();
+  else if (cmd === 'stack') cmdStack();
   else if (cmd === 'cap') cmdCap(worldOpt !== undefined ? Number(worldOpt) : RULES.worldAges.length - 1);
   else { usage(); return; }
   console.log(`(${((performance.now() - t0) / 1000).toFixed(1)} s, ${RUNS} lane runs, ${SEEDS} seed(s); design data: ${PRESETS.length} presets, ${SYNS.length} synergies, cap ${RULES.pointCap})`);

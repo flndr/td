@@ -5,6 +5,11 @@
 // age, then an age step that doubles its power and grants an ability pick); the world advances every
 // WORLD_AGE_WAVES waves after its age boss; ability tiers plug in through the hook tables built by
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
+//
+// Machines (mastery rework, stage 0b; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): what stands on a tile is a
+// machine (SimMachine) and its modules are the SimTowers. `grid` holds machines, `machines` lists them, `towers`
+// stays the flat list of modules, so everything that works per tower is unchanged. Every tower the old API
+// builds is a legacy machine with exactly one module; sell, move and swap act on the machine.
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
@@ -12,14 +17,15 @@ import {
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, MoveQuote, Path,
+  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, Machine, MachineSave, MetaLevels, Mods, MoveQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, Zone,
 } from './types';
+import type { NodeId } from './mastery/contract';
 import type { PlayOptions, SoundName } from './audio';
 import {
   AB_SLOTS, BEAM_CROSSING, BOOST_CAP, BOOST_CAP_CHAMPION, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
-  type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
+  type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimMachine, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
 import * as St from './abilities/statuses';
@@ -48,6 +54,7 @@ import {
 
 // ---------- internal entity shapes: defined in src/abilities/api.ts so ability modules share them ----------
 type TowerX = SimTower;
+type MachineX = SimMachine;
 type EnemyX = SimEnemy;
 type ShellX = SimShell;
 type ZoneX = SimZone;
@@ -121,7 +128,10 @@ const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.ste
 export class Game implements GameApi {
   // ---- RenderState ----
   time = 0;
+  /** The modules of all machines, flat (a machine's modules are towers). */
   towers: TowerX[] = [];
+  /** The machines on the board in build order: one per occupied tile. */
+  machines: MachineX[] = [];
   enemies: EnemyX[] = [];
   shells: ShellX[] = [];
   zones: ZoneX[] = [];
@@ -166,7 +176,7 @@ export class Game implements GameApi {
   };
   /** The run at the start of the current wave (snapshot()). */
   private save: RunSave | null = null;
-  private grid: (TowerX | null)[] = new Array(NT).fill(null);
+  private grid: (MachineX | null)[] = new Array(NT).fill(null);
   private runs: WaveRun[] = [];
   private waveCache = new Map<number, WaveDef>();
   private countdownFull = 1;
@@ -279,9 +289,46 @@ export class Game implements GameApi {
     return !this.path.blocked[i] && !this.grid[i] && !this.scenery[i];
   }
 
+  /** The tower on a tile: the main module of the machine there. */
   towerAt(c: number, r: number): Tower | null {
     if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return null;
+    return this.grid[(r | 0) * COLS + (c | 0)]?.main ?? null;
+  }
+
+  machineAt(c: number, r: number): Machine | null {
+    if (c < 0 || r < 0 || c >= COLS || r >= ROWS) return null;
     return this.grid[(r | 0) * COLS + (c | 0)] ?? null;
+  }
+
+  /** Whether m is a machine of this board (its tile holds it). */
+  private onBoard(m: Machine): boolean {
+    return m.c >= 0 && m.r >= 0 && m.c < COLS && m.r < ROWS && this.grid[m.r * COLS + m.c] === m;
+  }
+
+  /** The machine a tower of this board is a module of; null for any other tower. */
+  private hostOf(t: Tower): MachineX | null {
+    const m = (t as TowerX).host;
+    return m && this.onBoard(m) && m.modules.indexOf(t as TowerX) >= 0 ? m : null;
+  }
+
+  /** A new machine without modules on a free tile (caller checked). A legacy machine takes its module's id. */
+  private placeMachine(id: number, c: number, r: number): MachineX {
+    const m: MachineX = {
+      id, c, r, x: c + 0.5, y: r + 0.5, level: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge,
+    };
+    this.machines.push(m);
+    this.grid[r * COLS + c] = m;
+    return m;
+  }
+
+  /** Installs module t on machine m and enters it in the flat tower list, the id map and the family count. */
+  private attach(m: MachineX, t: TowerX): void {
+    t.host = m;
+    m.modules.push(t);
+    if (!m.main) m.main = t;
+    this.towers.push(t);
+    this.byId.set(t.id, t);
+    this.owned[t.type]++;
   }
 
   cost(type: TowerId): number {
@@ -308,10 +355,7 @@ export class Game implements GameApi {
       dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
       trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1,
     };
-    this.towers.push(t);
-    this.byId.set(t.id, t);
-    this.grid[r * COLS + c] = t;
-    this.owned[type]++;
+    this.attach(this.placeMachine(t.id, c, r), t); // a legacy machine: this one module, bought with tracks
     this.stats.byTower[type].built++;
     this.recompute();
     if (type === 'treasury' && t.s.rate > 0) { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
@@ -367,68 +411,122 @@ export class Game implements GameApi {
     return q.levels;
   }
 
-  sellValue(t: Tower): number { return Math.floor(t.spent * SELL_REFUND); }
+  /** Gold in a machine: its own plus its modules' (sale and move prices are taken from it). */
+  machineGold(m: Machine): number {
+    let v = m.spent;
+    for (let i = 0; i < m.modules.length; i++) v += m.modules[i].spent;
+    return v;
+  }
+
+  machineSellValue(m: Machine): number { return Math.floor(this.machineGold(m) * SELL_REFUND); }
+
+  /** What selling t pays: the sale is its whole machine's (one module today, so the tower's own gold). */
+  sellValue(t: Tower): number {
+    const m = this.hostOf(t);
+    return m ? this.machineSellValue(m) : Math.floor(t.spent * SELL_REFUND);
+  }
 
   sell(t: Tower): number {
-    const i = this.towers.indexOf(t as TowerX);
-    if (i < 0 || this.over) return 0;
-    const x = t as TowerX;
-    const sh = x.hk.sold;
-    if (sh) for (let k = 0; k < sh.length; k++) sh[k](x, this.ctx);
-    // ability zones of the tower go with it (pools stay and dry up as before)
-    for (const z of this.zones) if (z.src === x && z.kind !== 'pool') z.until = this.time;
-    const v = this.sellValue(t);
+    const m = this.hostOf(t);
+    return m ? this.sellMachine(m) : 0;
+  }
+
+  sellMachine(m: Machine): number {
+    const x = m as MachineX;
+    if (this.over || !this.onBoard(x)) return 0;
+    const mods = x.modules;
+    // every module's sold hooks; its ability zones go with it (pools stay and dry up as before)
+    for (let i = 0; i < mods.length; i++) this.unplace(mods[i]);
+    const v = this.machineSellValue(x);
     this.gold += v;
-    this.towers.splice(i, 1);
-    this.byId.delete(t.id);
-    this.grid[t.r * COLS + t.c] = null;
-    this.owned[t.type]--;
+    for (let i = 0; i < mods.length; i++) {
+      const t = mods[i];
+      const k = this.towers.indexOf(t);
+      if (k >= 0) this.towers.splice(k, 1);
+      this.byId.delete(t.id);
+      this.owned[t.type]--;
+    }
+    const k = this.machines.indexOf(x);
+    if (k >= 0) this.machines.splice(k, 1);
+    this.grid[x.r * COLS + x.c] = null;
     this.recompute();
-    this.fx.towerEvent(t, 'sell');
+    for (let i = 0; i < mods.length; i++) this.fx.towerEvent(mods[i], 'sell');
     return v;
   }
 
   moveQuote(t: Tower, c: number, r: number): MoveQuote {
-    const ok = !this.over && this.towers.indexOf(t as TowerX) >= 0 && (c !== t.c || r !== t.r) && this.canBuild(c, r);
+    const m = this.hostOf(t);
+    if (m) return this.machineMoveQuote(m, c, r);
     const cost = Math.ceil(t.spent * MOVE_PRICE);
+    return { ok: false, cost, afford: this.gold >= cost };
+  }
+
+  machineMoveQuote(m: Machine, c: number, r: number): MoveQuote {
+    const ok = !this.over && this.onBoard(m) && (c !== m.c || r !== m.r) && this.canBuild(c, r);
+    const cost = Math.ceil(this.machineGold(m) * MOVE_PRICE);
     return { ok, cost, afford: this.gold >= cost };
   }
 
   moveTower(t: Tower, c: number, r: number): boolean {
-    const q = this.moveQuote(t, c, r);
+    const m = this.hostOf(t);
+    return m ? this.moveMachine(m, c, r) : false;
+  }
+
+  moveMachine(m: Machine, c: number, r: number): boolean {
+    const q = this.machineMoveQuote(m, c, r);
     if (!q.ok || !q.afford) return false;
     this.gold -= q.cost;
-    const x = t as TowerX;
-    this.unplace(x);
-    this.grid[t.r * COLS + t.c] = null;
-    x.c = c; x.r = r; x.x = c + 0.5; x.y = r + 0.5;
-    this.grid[r * COLS + c] = x;
+    const x = m as MachineX;
+    for (let i = 0; i < x.modules.length; i++) this.unplace(x.modules[i]);
+    this.grid[x.r * COLS + x.c] = null;
+    this.setTile(x, c, r);
     this.replace([x]);
     return true;
   }
 
   swapQuote(a: Tower, b: Tower): MoveQuote {
-    const ok = !this.over && a !== b && this.towers.indexOf(a as TowerX) >= 0 && this.towers.indexOf(b as TowerX) >= 0;
+    const ma = this.hostOf(a), mb = this.hostOf(b);
+    if (ma && mb) return this.machineSwapQuote(ma, mb);
     const cost = Math.ceil(Math.min(a.spent, b.spent) * MOVE_PRICE);
+    return { ok: false, cost, afford: this.gold >= cost };
+  }
+
+  machineSwapQuote(a: Machine, b: Machine): MoveQuote {
+    const ok = !this.over && a !== b && this.onBoard(a) && this.onBoard(b);
+    const cost = Math.ceil(Math.min(this.machineGold(a), this.machineGold(b)) * MOVE_PRICE);
     return { ok, cost, afford: this.gold >= cost };
   }
 
   swapTowers(a: Tower, b: Tower): boolean {
-    const q = this.swapQuote(a, b);
+    const ma = this.hostOf(a), mb = this.hostOf(b);
+    return ma && mb ? this.swapMachines(ma, mb) : false;
+  }
+
+  swapMachines(a: Machine, b: Machine): boolean {
+    const q = this.machineSwapQuote(a, b);
     if (!q.ok || !q.afford) return false;
     this.gold -= q.cost;
-    const x = a as TowerX, y = b as TowerX;
-    this.unplace(x); this.unplace(y);
+    const x = a as MachineX, y = b as MachineX;
+    for (let i = 0; i < x.modules.length; i++) this.unplace(x.modules[i]);
+    for (let i = 0; i < y.modules.length; i++) this.unplace(y.modules[i]);
     const { c, r } = x;
-    x.c = y.c; x.r = y.r; x.x = x.c + 0.5; x.y = x.r + 0.5;
-    y.c = c; y.r = r; y.x = c + 0.5; y.y = r + 0.5;
-    this.grid[x.r * COLS + x.c] = x;
-    this.grid[y.r * COLS + y.c] = y;
+    this.setTile(x, y.c, y.r);
+    this.setTile(y, c, r);
     this.replace([x, y]);
     return true;
   }
 
-  /** Before a move: what a tower's tiers keep at its old spot goes (as on a sale; pools stay and dry up). */
+  /** Puts machine m and all its modules on tile (c, r) and enters it in the grid (the old tile is the caller's). */
+  private setTile(m: MachineX, c: number, r: number): void {
+    m.c = c; m.r = r; m.x = c + 0.5; m.y = r + 0.5;
+    for (let i = 0; i < m.modules.length; i++) {
+      const t = m.modules[i];
+      t.c = c; t.r = r; t.x = m.x; t.y = m.y;
+    }
+    this.grid[r * COLS + c] = m;
+  }
+
+  /** Before a move or a sale: what a module's tiers keep at its spot goes (pools stay and dry up). */
   private unplace(x: TowerX): void {
     const sh = x.hk.sold;
     if (sh) for (let k = 0; k < sh.length; k++) sh[k](x, this.ctx);
@@ -436,14 +534,17 @@ export class Game implements GameApi {
   }
 
   /** After a move: stats and links again, the tiers' built hooks at the new spot, a short pause in firing. */
-  private replace(list: TowerX[]): void {
+  private replace(list: MachineX[]): void {
     this.recompute();
-    for (const x of list) {
-      const bh = x.hk.built;
-      if (bh) for (let k = 0; k < bh.length; k++) bh[k](x, this.ctx);
-      if (x.type !== 'treasury' && x.type !== 'rally') x.cd = Math.max(x.cd, MOVE_PAUSE);
-      x.aim = null;
-      this.fx.towerEvent(x, 'place');
+    for (const m of list) {
+      for (let i = 0; i < m.modules.length; i++) {
+        const x = m.modules[i];
+        const bh = x.hk.built;
+        if (bh) for (let k = 0; k < bh.length; k++) bh[k](x, this.ctx);
+        if (x.type !== 'treasury' && x.type !== 'rally') x.cd = Math.max(x.cd, MOVE_PAUSE);
+        x.aim = null;
+        this.fx.towerEvent(x, 'place');
+      }
     }
   }
 
@@ -760,6 +861,10 @@ export class Game implements GameApi {
       lastPick: t.lastPick, lastPickWave: t.lastPickWave, kills: t.kills, dealt: t.dealt, born: t.born,
       advancedAt: t.advancedAt, cd: t.cd, charge: t.charge, angle: t.angle, ab: Array.from(t.ab),
     }));
+    const machines: MachineSave[] = this.machines.map((m) => ({
+      id: m.id, c: m.c, r: m.r, level: m.level, spent: m.spent, frame: m.frame, nodes: [...m.nodes],
+      modules: m.modules.map((t) => t.id), main: m.main ? m.main.id : 0,
+    }));
     return {
       v: RUN_SAVE_VERSION, seed: this.seed, rng: this.rs, meta: { ...this.meta }, wave: this.wave + 1,
       time: this.time, worldAge: this.worldAge, worldAgeAt: this.worldAgeAt, techLevel: this.techLevel,
@@ -767,13 +872,15 @@ export class Game implements GameApi {
       level: this.level, xp: this.xp, xpNext: this.xpNext, pendingPerks: this.pendingPerks, perkPicks: this.picks,
       perks: [...this.perks.entries()], pendingEpic: this.pendingEpic, epicPicks: this.epicPicks,
       nextId: this.nextId, effRate: this.effRate, stats: JSON.parse(JSON.stringify(this.stats)) as RunStats, towers,
+      machines,
     };
   }
 
   /**
    * A game from a RunSave: every tower back on its tile as it was, no enemies, not started, `wave` one below the
-   * saved wave (start() sends it again). Null for anything that is not a valid save of this version: the caller
-   * then starts a new run. The save's own permanent-upgrade levels are used (opts.meta is ignored).
+   * saved wave (start() sends it again). Null for anything that is not a valid save of this version (or of
+   * version 1, the saves from before machines): the caller then starts a new run. The save's own
+   * permanent-upgrade levels are used (opts.meta is ignored).
    */
   static fromSave(save: unknown, opts: GameOptions = {}): Game | null {
     try {
@@ -802,28 +909,68 @@ export class Game implements GameApi {
         t.hk = buildHooks(t);
         g.towers.push(t);
         g.byId.set(t.id, t);
-        g.grid[t.r * COLS + t.c] = t;
         g.owned[t.type]++;
       }
-      g.recompute();
-      // what the tiers set up when they were gained (zones, meters) is set up again, in path order
-      for (const t of g.towers) {
-        const bh = t.hk.built;
-        if (bh) for (let k = 0; k < bh.length; k++) bh[k](t, g.ctx);
-        for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
-          for (let k = 1; k <= t.paths[p]; k++) {
-            const id = tierAt(t.type, p, k);
-            const ph = id ? tierImpl(id).hooks.picked : undefined;
-            if (ph) ph(t, g.ctx);
+      // the machine layer: a version 2 save names it; in a version 1 save every tower is a legacy machine
+      if (sv.v >= 2 && sv.machines) {
+        for (const ms of sv.machines) {
+          const m = g.placeMachine(ms.id, ms.c, ms.r);
+          m.level = ms.level; m.spent = ms.spent; m.frame = ms.frame as AgeIx; m.nodes = ms.nodes.slice() as NodeId[];
+          for (const id of ms.modules) {
+            const t = g.byId.get(id) as TowerX;
+            t.host = m;
+            m.modules.push(t);
           }
+          m.main = ms.main ? g.byId.get(ms.main) ?? null : null;
+        }
+      } else {
+        for (const t of g.towers) {
+          const m = g.placeMachine(t.id, t.c, t.r);
+          t.host = m;
+          m.modules.push(t);
+          m.main = t;
         }
       }
+      g.recompute();
+      for (const t of g.towers) g.rearm(t);
       g.recompute();
       g.measureWave(g.waveDef(sv.wave));
       return g;
     } catch {
       return null;
     }
+  }
+
+  /** What a tower's tiers set up when they were gained (zones, meters) is set up again, in path order. */
+  private rearm(t: TowerX): void {
+    const bh = t.hk.built;
+    if (bh) for (let k = 0; k < bh.length; k++) bh[k](t, this.ctx);
+    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+      for (let k = 1; k <= t.paths[p]; k++) {
+        const id = tierAt(t.type, p, k);
+        const ph = id ? tierImpl(id).hooks.picked : undefined;
+        if (ph) ph(t, this.ctx);
+      }
+    }
+  }
+
+  /**
+   * Test / bench helper (not part of GameApi; stage 1 installs modules through the tree): makes `t`, a tower
+   * built by ANOTHER game, one more module of machine m, the way a second mastery will sit on a machine. It gets
+   * a new id and the machine's tile, its tiers set up their state on this board as after a restore, and its
+   * gold counts for the machine (machineGold). False if m is not on this board or t already is.
+   */
+  stackModule(m: Machine, t: Tower): boolean {
+    const x = m as MachineX, y = t as TowerX;
+    if (this.over || !this.onBoard(x) || this.towers.indexOf(y) >= 0) return false;
+    y.id = this.nextId++;
+    y.c = x.c; y.r = x.r; y.x = x.x; y.y = x.y;
+    y.aim = null;
+    this.attach(x, y);
+    this.recompute();
+    this.rearm(y);
+    this.recompute();
+    return true;
   }
 
   // =====================================================================================
@@ -1046,7 +1193,7 @@ export class Game implements GameApi {
     const def = this.waveDef(this.wave);
     // keeps worldAge in step when a test or tool sets `wave` directly
     const wa = worldAgeOfWave(this.wave);
-    if (wa > this.worldAge) { this.worldAge = wa; this.worldAgeAt = this.time; }
+    if (wa > this.worldAge) { this.worldAge = wa; this.worldAgeAt = this.time; this.reframe(); }
     this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
     const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
     this.nextWaveIn = this.countdownFull = last + WAVE_GAP;
@@ -1102,12 +1249,18 @@ export class Game implements GameApi {
     if (this.worldPending && run.def.w === this.worldPending) this.advanceWorld();
   }
 
+  /** Every machine's frame follows the world age. */
+  private reframe(): void {
+    for (let i = 0; i < this.machines.length; i++) this.machines[i].frame = this.worldAge;
+  }
+
   /** The age-boss wave is resolved: the board and the swarm move up one age (BUILD_PLAN 4.4). */
   private advanceWorld(): void {
     this.worldPending = 0;
     if (this.worldAge >= FUTURE) return;
     this.worldAge = (this.worldAge + 1) as AgeIx;
     this.worldAgeAt = this.time;
+    this.reframe();
     this.fx.worldAge(this.worldAge, this.wave);
     this.events.push({ kind: 'worldAge', age: this.worldAge, wave: this.wave });
     this.sfx(worldAgeSound());
@@ -2343,8 +2496,11 @@ export class Game implements GameApi {
 
 const WORLD_WAVES = 30; // mirrors WORLD_AGE_WAVES; kept local so wavesToAdvance reads simply
 
-/** Version of RunSave this game writes and accepts (a save of another version starts a new run). */
-export const RUN_SAVE_VERSION = 1;
+/** Version of RunSave this game writes: 2 = towers plus the machine layer over them (stage 0b). */
+export const RUN_SAVE_VERSION = 2;
+/** The version before machines, still accepted: each of its towers is restored as a legacy machine. A save of
+ *  any other version starts a new run. */
+export const RUN_SAVE_V1 = 1;
 
 /** Shape and range checks of a RunSave (anything else is refused, never half-loaded). */
 function validSave(x: unknown): x is RunSave {
@@ -2352,7 +2508,7 @@ function validSave(x: unknown): x is RunSave {
   const s = x as RunSave;
   const num = (v: unknown, lo = -Infinity): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo;
   const int = (v: unknown, lo = 0, hi = Infinity): boolean => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
-  if (s.v !== RUN_SAVE_VERSION) return false;
+  if (s.v !== RUN_SAVE_VERSION && s.v !== RUN_SAVE_V1) return false;
   if (!int(s.seed, 0, 0xffffffff) || !num(s.rng) || !int(s.wave, 1) || !num(s.time, 0) || !int(s.worldAge, 0, FUTURE)
     || !num(s.worldAgeAt) || !int(s.techLevel, 0, FUTURE) || !num(s.gold, 0) || !num(s.lives, 0) || !num(s.maxLives, 1)
     || !int(s.level, 1) || !num(s.xp, 0) || !num(s.xpNext, 1) || !int(s.pendingPerks) || !int(s.perkPicks)
@@ -2372,7 +2528,8 @@ function validSave(x: unknown): x is RunSave {
     if (!int(t.id, 1, s.nextId - 1) || ids.has(t.id)) return false;
     if (!int(t.c, 0, COLS - 1) || !int(t.r, 0, ROWS - 1)) return false;
     const ti = t.r * COLS + t.c;
-    if (tiles.has(ti) || blocked[ti] || SCENERY[ti]) return false;
+    if (blocked[ti] || SCENERY[ti]) return false;
+    if (s.v === RUN_SAVE_V1 && tiles.has(ti)) return false; // one tower per tile; from version 2 on, one machine per tile (below)
     if (!int(t.age, fam.firstAge, FUTURE) || !int(t.ageUps, 0) || !int(t.pendingPicks, 0, 10) || !num(t.spent, 0)) return false;
     if (!Array.isArray(t.lv) || t.lv.length !== 3 || !t.lv.every((v, k) => int(v, 0, TOWERS[t.type].tracks[k].max))) return false;
     if (!Array.isArray(t.paths) || t.paths.length !== 3 || !t.paths.every((v) => int(v, 0, fam.picks))) return false;
@@ -2382,7 +2539,31 @@ function validSave(x: unknown): x is RunSave {
     if (!Array.isArray(t.ab) || t.ab.length !== AB_SLOTS || !t.ab.every((v) => num(v))) return false;
     tiles.add(ti); ids.add(t.id);
   }
-  return true;
+  if (s.v === RUN_SAVE_V1) return true; // no machine layer: fromSave makes one legacy machine per tower
+  // the machine layer: every tower is a module of exactly one machine and stands on its machine's tile
+  if (!Array.isArray(s.machines)) return false;
+  const byId = new Map<number, TowerSave>();
+  for (const t of s.towers) byId.set(t.id, t);
+  const mIds = new Set<number>(), mTiles = new Set<number>(), used = new Set<number>();
+  for (const m of s.machines) {
+    if (!m || typeof m !== 'object') return false;
+    if (!int(m.id, 1, s.nextId - 1) || mIds.has(m.id)) return false;
+    if (!int(m.c, 0, COLS - 1) || !int(m.r, 0, ROWS - 1)) return false;
+    const ti = m.r * COLS + m.c;
+    if (mTiles.has(ti) || blocked[ti] || SCENERY[ti]) return false;
+    if (!int(m.level, 0, 100000) || !num(m.spent, 0) || !int(m.frame, 0, FUTURE)) return false;
+    if (!Array.isArray(m.nodes) || m.nodes.length > 1024 || !m.nodes.every((n) => typeof n === 'string' && n.length <= 64)) return false;
+    if (!Array.isArray(m.modules)) return false;
+    for (const id of m.modules) {
+      const t = byId.get(id);
+      if (!t || used.has(id) || t.c !== m.c || t.r !== m.r) return false;
+      used.add(id);
+    }
+    // the main module is one of its modules; only a machine without modules has none
+    if (m.modules.length === 0 ? m.main !== 0 : !m.modules.includes(m.main)) return false;
+    mIds.add(m.id); mTiles.add(ti);
+  }
+  return used.size === s.towers.length;
 }
 const META_IDS = new Set<string>(['dmg', 'heirloom', 'gold', 'start', 'xp', 'lives', 'crit']);
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)

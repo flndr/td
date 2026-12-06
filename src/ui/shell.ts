@@ -1200,15 +1200,17 @@ export function startApp(impl: Impl): void {
     }, true);
     // Arm on every appearance, wherever it came from (board tap, button, event, timer). Values that merely
     // refresh (the selected tower's view ten times a second) do not count: only a new id or key.
-    const keyOf = (): string => [
+    // Something closing (a field going back to 0) does not arm: the next tap after closing a panel is free.
+    const keys = (): (string | number)[] => [
       S.screen.value, S.selected.value?.id ?? 0, S.sheet.value?.key ?? 0, S.banner.value?.key ?? 0, S.ref.value?.key ?? 0,
       S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value ? `${S.champ.value.rallyId}.${S.champ.value.targetId}` : 0,
-      S.toast.value?.key ?? 0, S.armed.value ?? '',
-    ].join('|');
-    let lastKey = keyOf();
+      S.toast.value?.key ?? 0, S.armed.value ?? 0,
+    ];
+    let last = keys();
     effect(() => {
-      const k = keyOf();
-      if (k !== lastKey) { lastKey = k; arm(); }
+      const k = keys();
+      if (k.some((v, i) => v !== last[i] && v !== 0)) arm();
+      last = k;
     });
   }
 

@@ -32,6 +32,8 @@ export const REINFORCE_LIVES = 25;
 export const SELL_REFUND = 0.7;
 /** Moving a tower costs this share of the gold spent on it (a swap: of the cheaper tower's); fourth pass. TUNE. */
 export const MOVE_PRICE = 0.1;
+/** A Splitter's riders share this much of its own health (fourth pass; each used to have a full mite's). TUNE. */
+export const SPLIT_SHARE = 0.5;
 /** Seconds a moved tower does not fire. */
 export const MOVE_PAUSE = 2;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more

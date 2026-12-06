@@ -47,7 +47,7 @@ export const AGE_BOSS = { hp: 1.5, gold: 3, lives: 2 };
 export const WORLD_ADVANCE_GAP = 6;
 
 export const AGES: readonly AgeDef[] = [
-  { id: 'stone', ix: 0, name: 'Stone Age', firstWave: 1, boss: 'Mammoth' },
+  { id: 'stone', ix: 0, name: 'Stone Age', firstWave: 1, boss: 'War Mammoth' },
   { id: 'bronze', ix: 1, name: 'Bronze Age', firstWave: 31, boss: 'War Elephant' },
   { id: 'medieval', ix: 2, name: 'Medieval Age', firstWave: 61, boss: 'Siege Tower' },
   { id: 'industrial', ix: 3, name: 'Industrial Age', firstWave: 91, boss: 'Ironclad Locomotive' },

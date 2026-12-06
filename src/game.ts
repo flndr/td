@@ -7,7 +7,7 @@
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
-  SELL_REFUND, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
+  SELL_REFUND, SPLIT_SHARE, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
@@ -1055,10 +1055,9 @@ export class Game implements GameApi {
   /** Health and xp per gold of the wave just sent (Mercenaries, Tuition), and its kill gold (Wonder). */
   private measureWave(def: WaveDef): void {
     let hp = 0, xp = 0;
-    const mite = ENEMIES.mite;
     for (const s of def.spawns) {
       const d = ENEMIES[s.type];
-      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? bossHpMul(def.w) : 1) + d.split * mite.hp;
+      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? bossHpMul(def.w) : 1) + (d.split > 0 ? d.hp * SPLIT_SHARE : 0);
       xp += d.xp + d.split * mite.xp;
     }
     hp *= hpScale(def.w) * def.hpMul;
@@ -1671,8 +1670,10 @@ export class Game implements GameApi {
         // at the hard cap the extra mites are simply not released (performance guard)
         for (let k = 0; k < e.def.split && this.enemies.length < HARD_CAP; k++) {
           e.run.left++;
-          const m = this.spawnEnemy('mite', e.run, Math.max(0, e.d + (this.rnd() - 0.5) * 0.4), NaN, false);
+          const m = this.spawnEnemy('mite', e.run, Math.max(0.01, e.d + (this.rnd() - 0.5) * 0.4), NaN, false);
           m.pushed = e.pushed; // released mites inherit the splitter's spent push budget
+          // the riders share SPLIT_SHARE of the splitter's own health (fourth pass: they had a full mite's each)
+          m.hp = m.maxHp = m.maxHp0 = e.maxHp0 * SPLIT_SHARE / e.def.split;
         }
       }
       if (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil) {

@@ -61,6 +61,8 @@ export function Hud() {
         <GoldIcon size={14} />
         <span ref={goldRef} class="num" aria-label="Gold">{goldText}</span>
       </div>
+      {/* Short screens: no ages row, so the tech level sits here (pips and age; pips only on very narrow ones). */}
+      <div class="short-only short-tech"><TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} /></div>
       <div class="hud-btns">
         <button class="btn sq speed" aria-label={speedLabel} onClick={() => act().cycleSpeed()}>{speedText}</button>
         <button class={'btn sq' + (paused.value ? ' on' : '')} aria-label={paused.value ? 'Resume' : 'Pause'} onClick={() => act().togglePause()}>
@@ -135,7 +137,7 @@ export function WaveRow() {
       </div>
       <div class="short-only short-world"><World /></div>
       <Preview />
-      <div class="short-only short-badges"><TechChip tech={techLevel.value} onClick={() => act().openRef({ fromTower: false })} /><Badges /></div>
+      <div class="short-only short-badges"><Badges /></div>
       {go ? (
         <button class={'btn send' + (canCall.value ? '' : ' poor')} aria-label="Send the next wave now for bonus gold" onClick={() => act().sendWave()}>
           <span class="send-top"><SendIcon size={12} />{countText}</span>

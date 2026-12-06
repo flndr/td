@@ -2824,16 +2824,17 @@
               "tier": 3,
               "name": "Siege Crew",
               "line": "Volley shots explode, hitting everything within half a tile.",
-              "rule": "Each volley shot blasts radius {{radius}} at full shot damage, with crowd falloff.",
+              "rule": "Each volley shot blasts radius {{radius}}: its target takes the full shot, and everything else in the blast shares {{blast_share%}}% of the shot between them.",
               "numbers": {
-                "radius": 0.1
+                "radius": 0.5,
+                "blast_share": 0.6
               },
               "tradeoff": null,
               "visual": "Small gold bursts where the shots land.",
               "effort": "small",
               "extends": "query() per volley shot",
               "works_with": null,
-              "card_numbers": "Volley shots blast {t_radius}",
+              "card_numbers": "Volley shots blast {t_radius}: others share {t_blast_share%}%",
               "showpiece": false
             },
             {

@@ -830,9 +830,19 @@ button:disabled { cursor: default; }
 @media (max-height: 700px) {
   .short-world .ag-wa, .short-badges .ag-hbadge, .short-badges .ag-tech { height: 44px; }
 }
-/* No text under 11 px (375 x 667 and up). */
-.lbl, .pv-lbl, .sell-l, .pc-rar, .pc-own, .sum-h, .toast-plan, .newbest.sm, .ag-sell-l, .ag-sock, .ag-tag, .ag-tab-sub,
-.ag-tech .ag-lbl, .ag-tile-un, .ag-tile-un-t, .ag-tile-new { font-size: 11px; }
 @media (max-height: 700px) {
-  .short-badges .ag-tech { padding: 0 6px; min-width: 0; }
+  .short-tech .ag-tech { height: 44px; padding: 0 6px; min-width: 0; }
+  .short-tech .ag-tech-n { display: none; }
+  .short-tech .ag-tech .ag-badge-pips i { width: 4px; height: 4px; }
+  .hud { gap: 8px; }
+  .hud-stat.gold { flex: 1 1 auto; }
+}
+/* Very narrow phones (320 px): one control row, upgrade buttons without their tip line, tech chip as pips only. */
+@media (max-width: 359px) {
+  .ag-ctl-row { flex-wrap: nowrap; }
+  .ag-ctl-row > .ag-seg:not(.ag-seg-mul), .ag-ctl-row > .ag-mode-note { flex: 1 1 auto; }
+  .ag-ctl-row > .ag-seg-mul { flex: 0 0 116px; }
+  .ag-ctl-row .ag-seg-b { font-size: 12px; letter-spacing: 0; }
+  .ag-up-tip { display: none; }
+  .short-tech .ag-tech .ag-lbl { display: none; }
 }

@@ -90,16 +90,16 @@ export function catapult() {
   for (const s of [-1, 1]) { const c = K.barrel(0.055, 0.03, dullBronze(), 12); c.rotation.y = Math.PI / 2; c.position.set(s * 0.165 - 0.015, 0.1, -0.04); t.add(c); }
   // throwing arm (cocked back and up) with the bucket and a stone
   const A = [0, 0.1, -0.04], Bk = [0, 0.38, -0.3];
-  t.add(K.rod(A, Bk, 0.032, wd));
+  t.add(K.rod(A, Bk, 0.04, wd));
   t.add(K.rod([0, 0.18, -0.12], [0, 0.22, -0.16], 0.03, K.rope(0x6e5c40))); // lashing
   const bucket = K.lathe([[0, 0], [0.04, 0], [0.065, 0.035], [0.07, 0.05], [0.06, 0.05], [0.055, 0.035], [0, 0.02]], K.wood(0x5a4630), 14);
-  bucket.position.set(0, 0.36, -0.32); bucket.rotation.x = -0.5; t.add(bucket);
-  t.add(K.at(K.torus(0.066, 0.008, dullBronze(), 16), 0, 0.395, -0.325));
-  t.add(K.at(K.sphere(0.042, K.stone(0x8a8274, { c2: 0x6a6458 })), 0, 0.42, -0.33));
+  bucket.scale.setScalar(1.4); bucket.position.set(0, 0.35, -0.32); bucket.rotation.x = -0.5; t.add(bucket);
+  t.add(K.at(K.torus(0.092, 0.011, dullBronze(), 16), 0, 0.395, -0.33));
+  t.add(K.at(K.sphere(0.06, K.stone(0x8a8274, { c2: 0x6a6458 })), 0, 0.43, -0.33));
   // winch at the back
   const w = K.barrel(0.03, 0.3, wdD, 10); w.rotation.y = Math.PI / 2; w.position.set(-0.15, 0.08, -0.25); t.add(w);
   t.add(K.rod([0, 0.09, -0.25], [0, 0.36, -0.3], 0.006, rope()));
-  const mz = K.muzzle(t, 0, 0.44, -0.33);
+  const mz = K.muzzle(t, 0, 0.48, -0.33);
   return { root, turn: t, muzzles: [mz] };
 }
 
@@ -199,8 +199,9 @@ export function ballista() {
   const root = K.group(pad('marksman'));
   const wd = timber(), wdD = timberDark(), mint = K.planks(ROLE_PAINT.marksman, { axis: 'z', size: 0.05, c2: 0x1e6a54, grime: 0.55 });
   root.add(K.at(K.bcyl(0.22, 0.04, K.planks(0x5e4a34, { axis: 'x' }), 0.01, 16), 0, 0.055, 0));
-  root.add(K.cyl(0.05, 0.07, 0.15, wd, 10, 0, 0.09, 0));
-  const t = K.group(); t.position.set(0, 0.24, 0); root.add(t);
+  root.add(K.cyl(0.05, 0.08, 0.25, wd, 10, 0, 0.09, 0));
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 0.5; root.add(K.rod([Math.cos(a) * 0.17, 0.09, Math.sin(a) * 0.17], [Math.cos(a) * 0.04, 0.28, Math.sin(a) * 0.04], 0.018, wdD)); }
+  const t = K.group(); t.position.set(0, 0.34, 0); root.add(t);
   t.add(K.at(K.bcyl(0.075, 0.03, dullBronze(), 0.006, 12), 0, -0.01, 0));
   // stock (mint painted sides) and slide
   t.add(K.box(0.09, 0.06, 0.66, wd, 0.01, 0, 0.02, -0.02));
@@ -219,7 +220,7 @@ export function ballista() {
   const tips = [];
   for (const s of [-1, 1]) {
     const tip = [s * 0.36, 0.09, 0.08];
-    t.add(K.taper([[s * 0.09, 0.09, 0.22], [s * 0.22, 0.09, 0.19], tip], 0.032, 0.02, K.wood(0x5a4026), 8, 8));
+    t.add(K.taper([[s * 0.09, 0.09, 0.22], [s * 0.22, 0.09, 0.19], tip], 0.042, 0.024, K.wood(0x5a4026), 8, 8));
     t.add(K.at(K.sphere(0.018, dullBronze()), ...tip));
     tips.push(tip);
   }

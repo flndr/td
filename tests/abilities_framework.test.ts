@@ -30,7 +30,7 @@ describe('generated data and registry', () => {
   });
   test('ages data: forms, first ages, picks', () => {
     expect(FAMILIES.storm.firstAge).toBe(3);
-    expect(FAMILIES.storm.forms.map((x) => x.name)).toEqual(['Tesla Coil', 'Arc Projector', 'Storm Lattice']);
+    expect(FAMILIES.storm.forms.map((x) => x.name)).toEqual(['Lightning Cage', 'Arc Projector', 'Storm Lattice']);
     expect(formName('shooter', 1)).toBe('Archer Tower');
     expect(FAMILIES.plague.picks).toBe(4);
     expect(FAMILIES.marksman.buildPick).toBe(true);

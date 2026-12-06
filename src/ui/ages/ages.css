@@ -848,3 +848,7 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
   border: 1px solid var(--ag-hair2, rgba(255,255,255,.18)); box-shadow: 0 -10px 14px var(--ag-sheet, #0e1420); pointer-events: none; }
 /* Tap sizes: segmented buttons and the HUD pills at least 44 px tall. */
 .ag-seg { height: 47px; }
+/* No text under 11 px (375 x 667 and up). After every other rule, and prefixed, so it wins. */
+.shell .lbl, .shell .pv-lbl, .shell .sell-l, .shell .pc-rar, .shell .pc-own, .shell .sum-h, .shell .toast-plan, .shell .newbest.sm,
+.shell .ag-sell-l, .shell .ag-sock, .shell .ag-tag, .shell .ag-tab-sub, .shell .ag-tech .ag-lbl, .shell .dock .ag-tile-un,
+.shell .ag-tile-un, .shell .ag-tile-un-t, .shell .ag-tile-new { font-size: 11px; }

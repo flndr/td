@@ -12,12 +12,12 @@ export function towerAgeFields(type: TowerId, age: AgeIx = 0): TowerAgeFields {
   };
 }
 
-type EnemyAgeFields = Pick<Enemy, 'age' | 'walk' | 'ageBoss' | 'slowSrc' | 'poisonSince' | 'burn' | 'burnUntil' | 'exposed' |
+type EnemyAgeFields = Pick<Enemy, 'age' | 'walk' | 'ageBoss' | 'elite' | 'slowSrc' | 'poisonSince' | 'burn' | 'burnUntil' | 'exposed' |
   'exposedUntil' | 'cracked' | 'crackedUntil' | 'pushed' | 'pushAt' | 'gilded' | 'gildedUntil' | 'chargedUntil' |
   'chargeSrc' | 'maxHp0' | 'stumbleUntil' | 'shakePaid' | 'pinAt' | 'eflags' | 'marks'>;
 export function enemyAgeFields(age: AgeIx, d: number, maxHp: number): EnemyAgeFields {
   return {
-    age, walk: d, ageBoss: false, slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0,
+    age, walk: d, ageBoss: false, elite: false, slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0,
     crackedUntil: 0, pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: maxHp,
     stumbleUntil: 0, shakePaid: 0, pinAt: -99, eflags: 0, marks: 0,
   };

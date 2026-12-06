@@ -227,7 +227,7 @@ function Board() {
         <h2 class="s-h2" id="lb-h">How far did you get?</h2>
         <p class="s-lead">Add your name and your best wave goes on the board.</p>
         <div class="board-panel"><LeaderboardPanel root={ROOT} compact /></div>
-        <a class="s-btn sec-btn" href={ROOT + 'leaderboard/'}>Full leaderboard and your runs</a>
+        <a class="s-btn sec-btn" href={ROOT + 'leaderboard/'}>Full leaderboard</a>
       </div>
     </section>
   );

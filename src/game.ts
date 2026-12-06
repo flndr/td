@@ -1186,11 +1186,11 @@ export class Game implements GameApi {
     const def = ENEMIES[type];
     const w = run.def.w;
     let hp = def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
-    let spd = 1;
+    let spd = 1, elite = false;
     if (!def.boss && off !== off && d === 0) { // spread inside a wave (wave spawns only: random offset, at the entrance)
       const sp = ENEMY_SPREAD;
       hp *= 1 - sp.hp / 2 + sp.hp * this.rnd();
-      if (this.rnd() < sp.elite) hp *= sp.eliteHp;
+      if (this.rnd() < sp.elite) { hp *= sp.eliteHp; elite = true; }
       spd = 1 - sp.speed / 2 + sp.speed * this.rnd();
     }
     const lane = Math.max(0, 0.4 - def.r);
@@ -1204,7 +1204,7 @@ export class Game implements GameApi {
       speed: def.speed * speedScale(w) * spd, slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
       flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
-      age, walk: d, ageBoss,
+      age, walk: d, ageBoss, elite,
       // status and ability fields: set by resetStatuses() below
       slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
       pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,

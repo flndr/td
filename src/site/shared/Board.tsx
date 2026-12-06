@@ -97,11 +97,7 @@ export function LeaderboardPanel({ root, compact = false }: Props) {
           <caption class="s-sr">Leaderboard on this device</caption>
           <thead><tr><th scope="col" class="r">#</th><th scope="col">Name</th><th scope="col" class="r">Wave</th><th scope="col">Age</th><th scope="col" class="d">Date</th></tr></thead>
           <tbody>
-            {shown === null ? (
-              <tr><td colSpan={5} class="lb-empty">&nbsp;</td></tr>
-            ) : shown.length === 0 ? (
-              <tr><td colSpan={5} class="lb-empty">Nobody on the board yet. Add your name, then play.</td></tr>
-            ) : shown.map((r, i) => (
+            {(shown ?? []).map((r, i) => (
               <tr key={r.name} class={r.name.toLocaleLowerCase() === me ? 'me' : ''}>
                 <td class="r s-num">{i + 1}</td>
                 <td class="n">{r.name}</td>
@@ -112,6 +108,7 @@ export function LeaderboardPanel({ root, compact = false }: Props) {
             ))}
           </tbody>
         </table>
+        {shown !== null && shown.length === 0 && <p class="lb-empty">Nobody on the board yet. Add your name, then play.</p>}
         <p class="lb-note">Kept on this device for now: only people who play in this browser show up here. A shared board for everyone comes later.</p>
       </div>
 

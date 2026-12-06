@@ -88,10 +88,13 @@ function applyHash(scroll: boolean): void {
 
 function scrollToId(id: string): void {
   // two frames: the sections render their numbers first
-  requestAnimationFrame(() => requestAnimationFrame(() => {
+  // instant (the site's smooth scrolling would still be travelling when sections below fill in), then once
+  // more after layout has settled
+  const go = () => {
     const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ block: 'start' });
-  }));
+    if (el) el.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(() => { go(); setTimeout(go, 250); }));
 }
 
 function setHash(h: string): void {

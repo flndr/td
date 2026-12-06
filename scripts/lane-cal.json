@@ -1,0 +1,11 @@
+{
+ "note": "lane.ts calibrate: per world age, health factor relative to stdGold/boardGold at which damage families (plan, own age) stop half a regular wave",
+ "share": [
+  1.17,
+  0.02148,
+  0.01168,
+  0.0002731,
+  0.0001,
+  0.0001
+ ]
+}

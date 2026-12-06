@@ -198,6 +198,7 @@ export interface Enemy {
   walk: number;                  // distance walked in tiles, for the walk cycle (frame = floor(walk * k) % frames); == d unless shoved
   ageBoss: boolean;              // the age boss of its world age (Mammoth, War Elephant, Siege Tower, Ironclad Locomotive, Tank,
                                  // Harvester): type 'boss' with boss = true, drawn as AGES[age].boss, tougher (AGE_BOSS in data/ages.ts)
+  elite: boolean;                // an elite of its wave (ENEMY_SPREAD.elite chance, x eliteHp health), set at spawn
 
   // ---- the nine shared statuses (FINAL.md section 3; rules and the only write path: src/abilities/statuses.ts) ----
   // Every status is a plain value plus an "until" game time; a status is active while game.time < until.

@@ -1,6 +1,13 @@
-# Builds the game and the Tower Lab and publishes them to GitHub Pages.
-#   game:      https://<owner>.github.io/<repo>/
-#   tower lab: https://<owner>.github.io/<repo>/lab/
+# Builds the website, the game and the Tower Lab and publishes them to GitHub Pages.
+#   landing page: https://<owner>.github.io/<repo>/
+#   game:         https://<owner>.github.io/<repo>/play/
+#   towers:       https://<owner>.github.io/<repo>/towers/
+#   enemies:      https://<owner>.github.io/<repo>/enemies/
+#   leaderboard:  https://<owner>.github.io/<repo>/leaderboard/
+#   tower lab:    https://<owner>.github.io/<repo>/lab/
+# The site is assembled by scripts/site-assemble.ts (the same script as `bun run site` locally).
+# A commit from before the website existed (no "build:site" script) is published as before: game at the
+# root, lab under lab/.
 #
 # It does NOT run on every push (this branch receives many work-in-progress commits).
 # It runs when deploy/LIVE changes, or when started by hand (Actions tab, "Run workflow").
@@ -68,27 +75,42 @@ jobs:
       - name: Build the Tower Lab (if this commit has it)
         env:
           LAB_COMMIT: ${{ steps.pick.outputs.sha }}
+          # the lab built for the site shows the site menu (when its page imports it)
+          VITE_SITE: '1'
         run: |
           if grep -q '"build:lab"' package.json; then bun run build:lab; else echo "no Tower Lab in this commit"; fi
 
-      - name: Assemble the site
+      - name: Build the website (if this commit has it)
+        env:
+          SITE_COMMIT: ${{ steps.pick.outputs.sha }}
         run: |
-          mkdir -p site
-          cp -r dist/. site/
-          if [ -f dist-lab/lab.html ]; then
-            mkdir -p site/lab
-            cp -r dist-lab/. site/lab/
-            cp dist-lab/lab.html site/lab/index.html
+          if grep -q '"build:site"' package.json; then bun run build:site; else echo "no website in this commit"; fi
+
+      - name: Assemble the site
+        env:
+          SITE_COMMIT: ${{ steps.pick.outputs.sha }}
+        run: |
+          if [ -f scripts/site-assemble.ts ] && [ -f dist-site/index.html ]; then
+            bun scripts/site-assemble.ts
+          else
+            # older commits: game at the root, lab under lab/
+            rm -rf site-out && mkdir -p site-out
+            cp -r dist/. site-out/
+            if [ -f dist-lab/lab.html ]; then
+              mkdir -p site-out/lab
+              cp -r dist-lab/. site-out/lab/
+              cp dist-lab/lab.html site-out/lab/index.html
+            fi
+            touch site-out/.nojekyll
+            echo "${{ steps.pick.outputs.sha }}" > site-out/version.txt
           fi
-          touch site/.nojekyll
-          echo "${{ steps.pick.outputs.sha }}" > site/version.txt
-          du -sh site
+          du -sh site-out
 
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: site-out
 
   deploy:
     needs: build

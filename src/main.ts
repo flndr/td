@@ -32,21 +32,10 @@ async function pair(mods: Record<string, Loader>, r: string, rName: string, f: s
   }
 }
 
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap';
-
-// The web font is optional (system-ui fallback). A render-blocking <link rel=stylesheet> in the HTML
-// kept the page blank for as long as the font host hung, so the stylesheet is attached here instead.
-function loadFont(): void {
-  try {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = FONT_CSS;
-    document.head.appendChild(link);
-  } catch { /* fallback font */ }
-}
+// The web font (Chakra Petch) ships with the game under fonts/ and is declared with @font-face in
+// src/ui/style.css (font-display: swap): no request to any other host, no wait for it on first paint.
 
 async function boot(): Promise<void> {
-  loadFont();
   const q = new URLSearchParams(location.search);
   // Dev-only fakes (stripped from production builds): run the UI without the real modules.
   if (import.meta.env.DEV && q.has('fake')) {

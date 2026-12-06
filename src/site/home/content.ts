@@ -32,7 +32,7 @@ export const STEPS: Step[] = [
   { h: 'Build beside the road', p: 'Enemies walk one winding road to your gate. Put towers on the grass next to it. Shooter, Bombard, Snare and Treasury are open from the first wave.' },
   { h: 'Upgrade five times', p: 'Each tower has three upgrade tracks. In every age it takes five upgrades, in any mix; then its next purchase is Advance.' },
   { h: 'Advance and pick an ability', p: 'Advancing turns the tower into its next age\'s form with a big jump in power, and you pick one ability from three paths. Every tower climbs the ages on its own.' },
-  { h: 'The world moves on every 30 waves', p: 'Wave 30, 60, 90, 120 and 150 bring the age\'s boss. Beat it and the board, the road and the enemies jump to the next age. A champion comes every 10 waves.' },
+  { h: 'The world moves on every 30 waves', p: 'Wave 30, 60, 90, 120 and 150 bring the age\'s boss. When that wave is over, the board and the enemies jump to the next age; your towers stay as they are. A champion comes every 10 waves.' },
   { h: 'Hold the gate', p: 'The gate starts with 100 strength. Every enemy that gets through takes some of it. At zero the run ends and pays shards for permanent upgrades, so the next run goes further.' },
 ];
 

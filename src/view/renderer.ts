@@ -22,7 +22,7 @@ import { buildFallbackBoard } from './fallback';
 import {
   DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
   K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE, K_CROSS,
-  BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE,
+  BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE, PUFF_DARK, PUFF_SMOKE,
   type FxHost,
 } from './dayfx';
 import {
@@ -1380,13 +1380,13 @@ export class SpriteRenderer implements RendererApi {
           break;
         }
         case BEAM_LASER: case BEAM_RAIL: {
-          ctx.globalAlpha = f; ctx.lineWidth = w + 4 * u1; ctx.strokeStyle = 'rgba(0,70,60,0.45)'; ctx.stroke();
+          ctx.globalAlpha = f * f; ctx.lineWidth = w + 2 * u1; ctx.strokeStyle = 'rgba(0,70,60,0.4)'; ctx.stroke();
           ctx.lineWidth = w * (0.5 + f * 0.5); ctx.strokeStyle = '#3DFFC8'; ctx.stroke();
           ctx.lineWidth = Math.max(1.5 * u1, w * 0.3 * f); ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
           break;
         }
         case BEAM_COLOR: {
-          ctx.globalAlpha = f; ctx.lineWidth = w + 3 * u1; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+          ctx.globalAlpha = f * f * (1 - 0.3 * fx.load); ctx.lineWidth = w + 2 * u1; ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke();
           ctx.lineWidth = w; ctx.strokeStyle = fx.ringCols[fx.bCol[i]] ?? '#FFFFFF'; ctx.stroke();
           break;
         }
@@ -1435,6 +1435,7 @@ export class SpriteRenderer implements RendererApi {
     }
     ctx.globalAlpha = 1;
 
+    const puffK = 1 - 0.45 * fx.load;
     // particles: sprites first, then batched sparks and chunks
     const bucketA = this.bucketA, bucketN = this.bucketN, bucketOff = this.bucketOff;
     bucketN.fill(0);
@@ -1451,7 +1452,9 @@ export class SpriteRenderer implements RendererApi {
         case K_PUFF: {
           const s = bk.puff[fx.pCol[i]];
           const r = fx.pSize[i] * S;
-          ctx.globalAlpha = Math.min(1, f * 1.8) * 0.85;
+          // smoke stays see-through so units and bars read through it; thinner still when effects pile up
+          const pc = fx.pCol[i];
+          ctx.globalAlpha = Math.min(1, f * 1.8) * (pc === PUFF_DARK || pc === PUFF_SMOKE ? 0.5 : 0.75) * puffK;
           ctx.drawImage(s.c, gx - r, gy - r, r * 2, r * 2);
           break;
         }

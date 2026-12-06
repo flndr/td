@@ -1137,10 +1137,11 @@
               "id": "snare.frost.3",
               "tier": 3,
               "name": "Shatter",
-              "line": "Frozen enemies in its field take double damage and burst on death.",
-              "rule": "Enemies Frozen inside its field (by anything) take x{{damage_mul}} from every source while frozen; one that dies frozen bursts for {{burst%}}% of its max health, at most {{pct_cap}}x this Snare's own hit, to enemies within {{burst_radius}} tiles (death queue). Bosses are never frozen, so never shattered.",
+              "line": "Enemies it slows take more damage, frozen ones x{{damage_mul}}, and burst on death.",
+              "rule": "Enemies Frozen inside its field (by anything) take x{{damage_mul}} from every source while frozen; enemies slowed by this Snare inside its field take x{{slowed_mul}} from every source while slowed (bosses included); one that dies frozen bursts for {{burst%}}% of its max health, at most {{pct_cap}}x this Snare's own hit, to enemies within {{burst_radius}} tiles (death queue). Bosses are never frozen.",
               "numbers": {
                 "damage_mul": 2,
+                "slowed_mul": 1.25,
                 "burst": 0.1,
                 "burst_radius": 0.9
               },
@@ -1483,9 +1484,10 @@
               "id": "marksman.lance.3",
               "tier": 3,
               "name": "Momentum",
-              "line": "Each enemy the shot kills makes it {{per_kill%}}% stronger for the rest of the way.",
-              "rule": "Hits are applied in order along each line; every kill adds +{{per_kill%}}% damage to the hits after it on that line, up to +{{max%}}%, applied after falloff.",
+              "line": "Each hit makes the shot {{per_hit%}}% stronger and each kill {{per_kill%}}%, for the rest of the way.",
+              "rule": "Hits are applied in order along each line; every hit adds +{{per_hit%}}% and every kill +{{per_kill%}}% more damage to the hits after it on that line, up to +{{max%}}%, applied after falloff.",
               "numbers": {
+                "per_hit": 0.03,
                 "per_kill": 0.3,
                 "max": 3.0
               },
@@ -2140,19 +2142,20 @@
               "tier": 1,
               "name": "Patient Zero",
               "line": "The enemy it aims at becomes a carrier, poisoning everyone near it.",
-              "rule": "Every {{every}} s its current target is infected for {{duration}} s: a cloud of radius {{radius}} follows it and gives this tower's poison (full strength) to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per tower, 24 on the board. Strong targeting makes the biggest enemy the carrier.",
+              "rule": "Every {{every}} s its current target is infected for {{duration}} s: a cloud of radius {{radius}} follows it and gives {{poison_mul}}x this tower's poison to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per tower, 24 on the board. Strong targeting makes the biggest enemy the carrier.",
               "numbers": {
                 "every": 2.5,
                 "duration": 6,
                 "radius": 1.2,
-                "max_per_tower": 5
+                "max_per_tower": 5,
+                "poison_mul": 2
               },
               "tradeoff": null,
               "visual": "The carrier glows sick green with a haze drifting behind it; a wet cough. Per form: brew splash, chemical dart, tagged spray, nanites riding it.",
               "effort": "medium",
               "extends": "carrier list, query() per carrier per 0.25 s, status only",
               "works_with": null,
-              "card_numbers": "Up to {t_max_per_tower} walking clouds",
+              "card_numbers": "Up to {t_max_per_tower} walking clouds at {t_poison_mul}x poison",
               "showpiece": false
             },
             {

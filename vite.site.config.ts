@@ -1,0 +1,103 @@
+// Website build (landing page, towers, enemies, leaderboard): multi-page, HTML entries under site/, output in
+// dist-site/. The game (vite.config.ts) and the Tower Lab (vite.lab.config.ts) build separately and stay as
+// they are; scripts/site-assemble.ts puts the three together into site-out/ (site at the root, game under
+// play/, lab under lab/).
+//
+// The site ships NO art of its own: pages load the game's images from play/art/ with relative paths
+// ("./play/art/..." on the landing page, "../play/art/..." one level down). In dev (`bun run dev:site`) the
+// server maps /play/art/ to public/art/.
+//
+// virtual:site-art gives the pages the few manifest numbers they need (each tower form's base and one turret
+// frame, the board images), so the 200 KB manifest does not ship to the site.
+// __SITE_BUILD__ is the build the site reflects: commit (SITE_COMMIT, LAB_COMMIT, GITHUB_SHA or git) and date.
+import { defineConfig, type Plugin } from 'vite';
+import preact from '@preact/preset-vite';
+import { execSync } from 'node:child_process';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { join, normalize, resolve } from 'node:path';
+import { MANIFEST, AGE_IDS, FAMILIES } from './src/art/manifest';
+
+function commitInfo(): { commit: string; date: string } {
+  const env = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
+  let commit = env ? env.slice(0, 9) : '';
+  let date = '';
+  try {
+    const out = execSync(`git log -1 --format=%h%n%cI ${env ?? 'HEAD'}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split('\n');
+    if (!commit) commit = out[0] ?? '';
+    date = (out[1] ?? '').slice(0, 10);
+  } catch { /* no git */ }
+  return { commit: commit || 'unknown', date: date || new Date().toISOString().slice(0, 10) };
+}
+
+const BUILD = { ...commitInfo(), built: new Date().toISOString().slice(0, 10) };
+
+/** The art numbers the site uses, as a tiny generated module. */
+function siteArt(): Plugin {
+  const id = 'virtual:site-art';
+  const rid = '\0' + id;
+  return {
+    name: 'site-art',
+    resolveId: (s) => (s === id ? rid : null),
+    load(s) {
+      if (s !== rid) return null;
+      const towers: Record<string, Record<string, unknown>> = {};
+      const boards: Record<string, { image: string; bytes: number }> = {};
+      for (const age of AGE_IDS) {
+        const a = MANIFEST[age];
+        if (!a) continue;
+        boards[age] = { image: a.board.image, bytes: a.board.bytes };
+        const t: Record<string, unknown> = {};
+        for (const f of FAMILIES) {
+          const form = a.towers[f];
+          if (!form) continue;
+          // facing 3: a little east of south, the turret turned towards the viewer
+          t[f] = { name: form.name, image: form.image, base: form.base, turret: form.turret?.frames[3] ?? form.idle?.frames[0] ?? null, top: form.top };
+        }
+        towers[age] = t;
+      }
+      return `export const TOWER_ART = ${JSON.stringify(towers)};\nexport const BOARDS = ${JSON.stringify(boards)};\n`;
+    },
+  };
+}
+
+/** Dev only: serve the game's art under /play/art/ as the assembled site does. */
+function devArt(): Plugin {
+  const root = resolve(__dirname, 'public/art');
+  return {
+    name: 'site-dev-art',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /\/play\/art\/([^?#]+)/.exec(req.url ?? '');
+        if (!m) return next();
+        const p = normalize(join(root, decodeURIComponent(m[1])));
+        if (!p.startsWith(root) || !existsSync(p) || !statSync(p).isFile()) return next();
+        res.setHeader('Content-Type', p.endsWith('.webp') ? 'image/webp' : 'application/octet-stream');
+        createReadStream(p).pipe(res);
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  root: 'site',
+  base: './',
+  publicDir: false,
+  plugins: [preact(), siteArt(), devArt()],
+  define: { __SITE_BUILD__: JSON.stringify(BUILD) },
+  build: {
+    target: ['es2020', 'safari14'],
+    outDir: resolve(__dirname, 'dist-site'),
+    emptyOutDir: true,
+    assetsInlineLimit: 0,
+    rollupOptions: {
+      input: {
+        home: resolve(__dirname, 'site/index.html'),
+        towers: resolve(__dirname, 'site/towers/index.html'),
+        enemies: resolve(__dirname, 'site/enemies/index.html'),
+        leaderboard: resolve(__dirname, 'site/leaderboard/index.html'),
+      },
+    },
+  },
+  server: { host: true, fs: { allow: [__dirname] } },
+});

@@ -412,7 +412,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
       <SheetHead title={formName(f, cfg.age)} sub={`Lane ${lane + 1} · ${TOWERS[f].name} · ${AGE_SHORT[cfg.age]} · tile ${cfg.c + 1}`} color={col} />
       <div class="lab-sh-b">
         <div class="lab-readout">
-          <span><i>Gold spent</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
+          <span><i>Gold spent (prices of wave {E.source.value.wave}'s world)</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
           <span><i>Game's DPS estimate</i> <b>{t && g.dps(t) > 0 ? fmt(g.dps(t)) + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
           <span><i>Range</i> <b>{t ? t.s.range.toFixed(2) : '–'}</b></span>
           {built?.err ? <span class="bad">{built.err}</span> : null}

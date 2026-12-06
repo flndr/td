@@ -33,7 +33,7 @@ import {
   ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, ageDmgStep, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
-import { TIERS, tierAt, type TierId } from './data/abilities';
+import { tierAt, type TierId } from './data/abilities';
 import {
   EF_CARRIER as EF_CARRIER_, EF_MARKED as EF_MARKED_, SM_BURNING as SM_BURNING_, SM_CARRIER as SM_CARRIER_,
   SM_CHARGED as SM_CHARGED_, SM_CRACKED as SM_CRACKED_, SM_EXPOSED as SM_EXPOSED_, SM_FROZEN as SM_FROZEN_,

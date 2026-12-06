@@ -1,5 +1,7 @@
 // Makes the site's icons and link-preview image with headless Chromium (Playwright, already installed).
-// Run: bun scripts/site-icons.ts   (outputs are committed; run again only when the icon or the hero shot changes)
+// Run by hand: node scripts/site-icons.cjs   (needs Playwright, which is NOT a project dependency: it is a
+// maintenance tool, never run by the build or the workflow; its outputs are committed. Plain JS so typecheck
+// does not need Playwright.)
 //
 // Writes:
 //   public/icons/favicon.svg            vector favicon (rounded tile)
@@ -13,11 +15,12 @@
 //
 // The icon is our own: the brass gate glyph of the site menu (two pointed towers, a wall and an arched door)
 // on the site's dark slate blue.
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+'use strict';
+const { mkdirSync, writeFileSync, readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
+const { chromium } = require('playwright');
 
-const ROOT = resolve(import.meta.dir, '..');
+const ROOT = resolve(__dirname, '..');
 const ICONS = resolve(ROOT, 'public/icons');
 const SITE_PUBLIC = resolve(ROOT, 'site/public');
 
@@ -31,7 +34,7 @@ const CREAM = '#f6f1e4';
  * The icon as SVG. `shape`: 'round' a rounded tile with transparent corners (favicon), 'square' an opaque full
  * square (touch and manifest icons). `scale`: size of the glyph relative to the tile (smaller for maskable).
  */
-export function iconSvg(shape: 'round' | 'square', scale: number): string {
+function iconSvg(shape, scale) {
   const s = 512;
   const bg = shape === 'round'
     ? `<rect x="0" y="0" width="${s}" height="${s}" rx="112" fill="url(#bg)"/><rect x="14" y="14" width="${s - 28}" height="${s - 28}" rx="100" fill="none" stroke="${BRASS}" stroke-opacity="0.55" stroke-width="10"/>`
@@ -53,9 +56,9 @@ ${bg}
 </svg>`;
 }
 
-const font = (w: number): string => 'data:font/woff2;base64,' + readFileSync(resolve(ROOT, `public/fonts/ChakraPetch-${w}-latin.woff2`)).toString('base64');
+const font = (w) => 'data:font/woff2;base64,' + readFileSync(resolve(ROOT, `public/fonts/ChakraPetch-${w}-latin.woff2`)).toString('base64');
 
-function ogHtml(heroDataUrl: string): string {
+function ogHtml(heroDataUrl) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#3d5028;font-family:'Chakra Petch',system-ui,sans-serif}
 @font-face{font-family:'Chakra Petch';font-weight:700;src:url(${font(700)}) format('woff2')}
@@ -72,7 +75,7 @@ html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#3d5028;
 </body></html>`;
 }
 
-async function main(): Promise<void> {
+async function main() {
   mkdirSync(ICONS, { recursive: true });
   mkdirSync(SITE_PUBLIC, { recursive: true });
   const round = iconSvg('round', 0.72);
@@ -82,7 +85,7 @@ async function main(): Promise<void> {
 
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  const shot = async (svg: string, size: number, file: string, transparent: boolean): Promise<void> => {
+  const shot = async (svg, size, file, transparent) => {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(`<!doctype html><html><body style="margin:0;background:${transparent ? 'transparent' : SLATE}">${svg.replace('width="512" height="512"', `width="${size}" height="${size}"`)}</body></html>`);
     await page.screenshot({ path: file, omitBackground: transparent, clip: { x: 0, y: 0, width: size, height: size } });
@@ -103,4 +106,4 @@ async function main(): Promise<void> {
   await browser.close();
 }
 
-if (import.meta.main) await main();
+main().catch((e) => { console.error(e); process.exit(1); });

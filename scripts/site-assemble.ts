@@ -9,8 +9,11 @@
 //
 // Used locally (`bun run site`) and by .github/workflows/pages.yml. SITE_COMMIT (or LAB_COMMIT / GITHUB_SHA)
 // names the commit the builds reflect; it is also written to site-out/version.txt.
-import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+// The game's and lab's pages get their canonical address and link-preview tags here (absolute addresses from
+// SITE_URL, default https://flndr.github.io/td/), so their own builds stay as they are.
+import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SITE_URL, headTags } from './site-meta';
 
 const OUT = 'site-out';
 const build = process.argv.includes('--build');
@@ -43,6 +46,20 @@ if (existsSync('dist-lab/lab.html')) {
 } else {
   console.warn('no dist-lab/lab.html: the site goes out without the Tower Lab');
 }
+/** Adds canonical and preview tags to a page of the game or lab (once; skipped if it already has them). */
+function addPreview(file: string, path: string, title: string, description: string): void {
+  if (!existsSync(file)) return;
+  const html = readFileSync(file, 'utf8');
+  if (html.includes('property="og:title"')) return;
+  const tags = headTags({ root: '../', path, title, description, icons: 'icons/', appTags: false });
+  writeFileSync(file, html.replace('</head>', tags + '\n  </head>'));
+}
+addPreview(join(OUT, 'play', 'index.html'), 'play/', 'Play Age of Defense', 'A tower defense game for your phone. Hold the gate from the Stone Age to the Future. Plays in the browser.');
+for (const f of ['index.html', 'lab.html']) {
+  addPreview(join(OUT, 'lab', f), 'lab/', 'Tower Lab · Age of Defense', 'Put towers side by side on test lanes, send any wave of the game at them and compare their numbers.');
+}
+console.log(`preview and canonical addresses under ${SITE_URL}`);
+
 writeFileSync(join(OUT, '.nojekyll'), '');
 const sha = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA || '';
 if (sha) writeFileSync(join(OUT, 'version.txt'), sha + '\n');

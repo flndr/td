@@ -4,125 +4,311 @@
     "width": 780,
     "height": 1688,
     "age": "stone",
-    "alt": "Age of Defense on a phone, Stone Age, wave 22: a column of warriors winds across the meadow past sling throwers, rock throwers and tar pits while the Stone champion pushes through in its red ring."
+    "alt": "Age of Defense on a phone, Stone Age, wave 22: a column of warriors winds across the meadow past sling throwers, rock throwers and tar pits while the Stone champion pushes through in its red ring.",
+    "set": "classic"
   },
   {
     "file": "bronze-phone.webp",
     "width": 780,
     "height": 1688,
     "age": "bronze",
-    "alt": "Age of Defense on a phone, Bronze Age, wave 51: the swarm fills the desert road between archer towers, catapults and a war drum, with two Bronze champions in the crowd."
+    "alt": "Age of Defense on a phone, Bronze Age, wave 51: the swarm fills the desert road between archer towers, catapults and a war drum, with two Bronze champions in the crowd.",
+    "set": "classic"
   },
   {
     "file": "medieval-phone.webp",
     "width": 780,
     "height": 1688,
     "age": "medieval",
-    "alt": "Age of Defense on a phone, Medieval Age, wave 70: crossbows, trebuchets and a bell tower cut into the horde on the farmland road as the Medieval champions enter."
+    "alt": "Age of Defense on a phone, Medieval Age, wave 70: crossbows, trebuchets and a bell tower cut into the horde on the farmland road as the Medieval champions enter.",
+    "set": "classic"
   },
   {
     "file": "industrial-phone.webp",
     "width": 780,
     "height": 1688,
     "age": "industrial",
-    "alt": "Age of Defense on a phone, Industrial Age, wave 101: gatling guns, field cannons and lightning cages hold a factory road packed with enemies and three champions."
+    "alt": "Age of Defense on a phone, Industrial Age, wave 101: gatling guns, field cannons and lightning cages hold a factory road packed with enemies and three champions.",
+    "set": "classic"
   },
   {
     "file": "modern-phone.webp",
     "width": 780,
     "height": 1688,
     "age": "modern",
-    "alt": "Age of Defense on a phone, Modern Age, wave 130: machine-gun nests, howitzers and cryo sprayers fight a column led by armoured Modern champions."
+    "alt": "Age of Defense on a phone, Modern Age, wave 130: machine-gun nests, howitzers and cryo sprayers fight a column led by armoured Modern champions.",
+    "set": "classic"
   },
   {
     "file": "future-phone.webp",
     "width": 780,
     "height": 1688,
     "age": "future",
-    "alt": "Age of Defense on a phone, Future Age, wave 182: pulse lasers, nova cannons and storm lattices blaze at the swarm while the Harvester age boss crawls down the lane."
+    "alt": "Age of Defense on a phone, Future Age, wave 182: pulse lasers, nova cannons and storm lattices blaze at the swarm while the Harvester age boss crawls down the lane.",
+    "set": "classic"
   },
   {
     "file": "stone-board.webp",
     "width": 780,
     "height": 1170,
     "age": "stone",
-    "alt": "Stone Age board in battle: warriors crowd the dirt lane through the meadow, Stone towers fire and a champion walks in its red ring."
+    "alt": "Stone Age board in battle: warriors crowd the dirt lane through the meadow, Stone towers fire and a champion walks in its red ring.",
+    "set": "classic"
   },
   {
     "file": "bronze-board.webp",
     "width": 780,
     "height": 1170,
     "age": "bronze",
-    "alt": "Bronze Age board in battle: the swarm floods the desert road from the gate in the north to the fields near the walls, with catapult blasts and plague clouds."
+    "alt": "Bronze Age board in battle: the swarm floods the desert road from the gate in the north to the fields near the walls, with catapult blasts and plague clouds.",
+    "set": "classic"
   },
   {
     "file": "medieval-board.webp",
     "width": 780,
     "height": 1170,
     "age": "medieval",
-    "alt": "Medieval Age board in battle: the horde marches along the cobbled road past fields and a windmill while trebuchet shots burst among them."
+    "alt": "Medieval Age board in battle: the horde marches along the cobbled road past fields and a windmill while trebuchet shots burst among them.",
+    "set": "classic"
   },
   {
     "file": "industrial-board.webp",
     "width": 780,
     "height": 1170,
     "age": "industrial",
-    "alt": "Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below."
+    "alt": "Industrial Age board in battle: a factory road packed with enemies, three champions in red rings, poison and cannon fire below.",
+    "set": "classic"
   },
   {
     "file": "modern-board.webp",
     "width": 780,
     "height": 1170,
     "age": "modern",
-    "alt": "Modern Age board in battle: tanks and soldiers on the asphalt road, frost fields, explosions and poison around the towers."
+    "alt": "Modern Age board in battle: tanks and soldiers on the asphalt road, frost fields, explosions and poison around the towers.",
+    "set": "classic"
   },
   {
     "file": "future-board.webp",
     "width": 780,
     "height": 1170,
     "age": "future",
-    "alt": "Future Age board in battle: the Harvester boss and a crowd of painted enemies under laser beams and a nova blast."
+    "alt": "Future Age board in battle: the Harvester boss and a crowd of painted enemies under laser beams and a nova blast.",
+    "set": "classic"
   },
   {
     "file": "hero-wide.webp",
     "width": 1300,
     "height": 731,
     "age": "bronze",
-    "alt": "A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd."
+    "alt": "A packed Bronze Age road under fire from archer towers, catapults and a war drum, with a catapult blast tearing into the crowd.",
+    "set": "classic"
   },
   {
     "file": "hero-tall.webp",
     "width": 1300,
     "height": 1733,
     "age": "bronze",
-    "alt": "A Bronze Age board in full battle: the swarm winds down the whole desert road between the towers toward the walls."
+    "alt": "A Bronze Age board in full battle: the swarm winds down the whole desert road between the towers toward the walls.",
+    "set": "classic"
   },
   {
     "file": "detail-boss.webp",
     "width": 480,
     "height": 360,
     "age": "future",
-    "alt": "The Harvester, the Future Age boss, with its name, health bar and red ring, walking through a plague cloud past the towers."
+    "alt": "The Harvester, the Future Age boss, with its name, health bar and red ring, walking through a plague cloud past the towers.",
+    "set": "classic"
   },
   {
     "file": "detail-crowd.webp",
     "width": 780,
     "height": 439,
     "age": "medieval",
-    "alt": "A Medieval crowd being cut down: trebuchet blasts and poison burst along the road as big damage numbers fly."
+    "alt": "A Medieval crowd being cut down: trebuchet blasts and poison burst along the road as big damage numbers fly.",
+    "set": "classic"
   },
   {
     "file": "detail-pick.webp",
     "width": 780,
     "height": 1688,
     "age": "industrial",
-    "alt": "The ability pick sheet after advancing a tower to the Machine-Gun Nest: three paths, Ricochet, Spray and Piercing, with what each does."
+    "alt": "The ability pick sheet after advancing a tower to the Machine-Gun Nest: three paths, Ricochet, Spray and Piercing, with what each does.",
+    "set": "classic"
   },
   {
     "file": "detail-sweep.webp",
     "width": 680,
     "height": 1020,
     "age": "bronze",
-    "alt": "The world changing age: a bright band sweeps down the board, turning the Stone Age meadow into the Bronze Age desert after the Mammoth falls."
+    "alt": "The world changing age: a bright band sweeps down the board, turning the Stone Age meadow into the Bronze Age desert after the Mammoth falls.",
+    "set": "classic"
+  },
+  {
+    "file": "machines-industrial-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "industrial",
+    "alt": "Age of Defense on a phone, Industrial Age, wave 30: eleven steam-frame machines, most carrying two masteries, hold the factory road while the Ironclad Locomotive, the age boss, leads the swarm in; a mortar's frost shells have frozen part of the column in ice and lance shots streak across the board. The gate is at 100.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-industrial-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "industrial",
+    "alt": "The Industrial board at wave 30: the Ironclad Locomotive and its swarm wind along the top of the factory road past steam machines with mortars, guns, lances, cryo tanks and chem vats; frozen enemies and a chem pool mark the second bend.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-modern-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "Age of Defense on a phone, Modern Age, wave 50: two Modern champions in red rings lead a long column round the farm road while servo-frame machines fire on it; a mortar blast bursts on the left bend and the gate is untouched.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-modern-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "modern",
+    "alt": "The Modern board at wave 50: eleven servo-frame machines, from a lone Arc to Gun + Mortar and Cryo + Chem pairs, spread over the farmland; the swarm and two champions fill the top bends while a mortar blast lands on the left.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-future-phone.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "future",
+    "alt": "Age of Defense on a phone, Future Age, wave 91: the Harvester, the Future age boss, walks the second lane with champions while twelve future-frame machines answer with blasts, lightning and lance shots; the swarm fills the top of the road and the gate is at 100.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-future-board.webp",
+    "width": 780,
+    "height": 1170,
+    "age": "future",
+    "alt": "The Future board at wave 91: the Harvester and a crowd of enemies on the upper lanes, twelve machines (Arc + Cryo, Chem + Mortar, Command + Gun, a lone Lance and more) firing from the park between the bends.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-hero-wide.webp",
+    "width": 1300,
+    "height": 730,
+    "age": "future",
+    "alt": "A Future Age fight up close: lightning from the machines runs into the swarm on the upper lane while the Harvester, the age boss, and a champion take blasts and arcs on the lane below.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-hero-tall.webp",
+    "width": 900,
+    "height": 1300,
+    "age": "future",
+    "alt": "The same Future Age fight, tall: the swarm on the top lane, forked lightning from two machines, the Harvester in its red ring on the second lane and more machines waiting down the board.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-combo-avalanche.webp",
+    "width": 780,
+    "height": 440,
+    "age": "industrial",
+    "alt": "Cryo + Mortar (Avalanche), Industrial Age: one machine's frost shells have frozen a whole blast's worth of the swarm in blocks of ice on the road in front of it.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-combo-acid-storm.webp",
+    "width": 780,
+    "height": 440,
+    "age": "industrial",
+    "alt": "Arc + Chem (Acid Storm), Industrial Age: a bolt leaves the machine's arc prongs and strikes into its green chem pool, and the enemies standing in the pool burst together.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-combo-aurora.webp",
+    "width": 780,
+    "height": 440,
+    "age": "industrial",
+    "alt": "Arc + Cryo (Aurora), Industrial Age: the front of the swarm stands frozen at the bend while the enemies behind carry the violet marks of charged, slowed targets.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-combo-spark-repeater.webp",
+    "width": 780,
+    "height": 440,
+    "age": "future",
+    "alt": "Gun + Arc (Spark Repeater), Future Age: the machine's gun stream and a lightning chain from its prongs hit the same group, which carries violet charge marks.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-panel.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "The machine panel over the board, paused: Drumfire, a Gun + Mortar machine at level 40, with its damage per second, targets, reach and free points, the level-up button, a suggested next node, its two modules with their aim, and Tree, Sheet, Build, Copy, Move and Sell.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-tree.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "The machine's tree in the game: the Gun lane above, the Mortar lane below and the Drumfire combination lane between them, with the grades of the Industrial and Modern ages bought and the Future column still locked.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-node.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "A node window from the tree: Smart Sight, Gun core V, can be bought now for 3 points; it shows what it changes on this machine in green, damage per second from 52,178 to 69,759.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-sheet.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "The machine's character sheet: Drumfire, Gun + Mortar, servo frame, level 40 of the Modern cap, its damage per second, targets and reach, and its item slots with a Power Amplifier and a Rapid Cycler fitted.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-item-pick.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "A level-up during a fight: choose one of three items for the stash, a rare Blast Powder for a machine that runs Mortar and two common items that fit any machine.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-fit-now.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "The item just taken, Long Lens, waits in the stash with a large Fit to a machine now button, and a second one to keep it.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-screen-fit-target.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "modern",
+    "alt": "Fitting the Long Lens: machines with a free slot are marked on the board, and the card for Drumfire shows its ranges before and after in green, with Keep in stash and Fit to Drumfire.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-lab-lanes.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "future",
+    "alt": "The Machine Lab mid-run: two lanes fed the same Future wave 80, Thousand Rounds (one Gun) against Whiteout (Arc + Cryo), each with its damage, damage per second, kills and leaks so far.",
+    "set": "machines"
+  },
+  {
+    "file": "machines-lab-results.webp",
+    "width": 780,
+    "height": 1688,
+    "age": "future",
+    "alt": "The Machine Lab's results after the whole run: Whiteout ranks first on damage, 652M against 394M for Thousand Rounds, with kills, leaks, gold and each machine's damage split by mastery.",
+    "set": "machines"
   }
 ]

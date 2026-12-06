@@ -242,7 +242,7 @@ export function againstWorld(towers: TowerSpec[], world: number, opt: { seeds?: 
   const rs: LaneResult[] = [];
   const offs = opt.boss ? [10, 20, 30] : [5, 15, 25];
   for (let s = 1; s <= (opt.seeds ?? 1); s++) for (const o of offs) {
-    rs.push(runLane(towers, makeStream(30 * world + o, 1, { seed: s, dense: opt.dense, hp: opt.hp, load: opt.load }), { seed: s, meta: opt.meta, perks: opt.perks }));
+    rs.push(runLane(towers, makeStream(30 * world + o, 1, { seed: s, dense: opt.dense, hp: opt.hp, load: opt.load ?? 1 }), { seed: s, meta: opt.meta, perks: opt.perks }));
   }
   return sumResults(rs);
 }

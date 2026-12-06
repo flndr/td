@@ -27,6 +27,8 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
   let fails = 0;
   const check = (ok, msg) => { console.log(ok ? 'OK  ' : 'FAIL', msg); if (!ok) fails++; };
   const meta = () => ev((k) => JSON.parse(localStorage.getItem(k) || '{}'), META_KEY);
+  // the leaderboard's local run list (src/site/shared/runs.ts): one entry per finished run, never two
+  const runs = () => ev(() => JSON.parse(localStorage.getItem('age-of-defense.runs.v1') || '[]'));
 
   await page.goto(URL, { waitUntil: 'load' });
   await ev(() => localStorage.clear()); await reload();
@@ -83,7 +85,7 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
     await ev(() => { window.__td.S.speed.value = 1; });
     await tapS('.btn.start', 400);
     await reload();
-    const mq0 = await meta();
+    const mq0 = await meta(); const rq0 = (await runs()).length;
     await tapS('.ov-title .btn.primary', 800);  // CONTINUE
     const wr = await ev(() => window.__td.game.wave + 1);
     await tapS('.hud-btns .btn >> nth=1', 500);   // pause
@@ -96,8 +98,11 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
     const label = await page.locator('.ov-title .btn.primary').innerText();
     check(left === null && !/CONTINUE/.test(label) && mq1.runs === mq0.runs + 1 && mq1.shards - mq0.shards === shardsFor(wr) && mq1.best >= wr,
       `quit after continue (wave ${wr}): +${mq1.shards - mq0.shards} shards (want ${shardsFor(wr)}), runs ${mq0.runs}->${mq1.runs}, save cleared ${left === null}, title "${label.replace(/\n/g, ' ')}"`);
+    const rq1 = await runs();
+    check(rq1.length === rq0 + 1 && rq1[rq1.length - 1].end === 'quit' && rq1[rq1.length - 1].wave === wr, `run list: +${rq1.length - rq0} entry after quit (${JSON.stringify(rq1[rq1.length - 1])})`);
     await reload();
     check(!/CONTINUE/.test(await page.locator('.ov-title .btn.primary').innerText()), 'after reload the title still agrees (no CONTINUE)');
+    check((await runs()).length === rq0 + 1, 'run list unchanged by the reload');
     // a new run for the rest of the checks
     await tapS('.ov-title .btn.primary', 800);
     await ev(() => { window.__td.game.gold = 5000; window.__td.game.pendingPerks = 0; });
@@ -123,7 +128,7 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
   }
   // 4. abandoning a saved run pays once, like a loss at that wave
   const w4 = await ev(() => window.__td.game.wave + 1);
-  const m0 = await meta();
+  const m0 = await meta(); const ra0 = (await runs()).length;
   await reload();
   await tapS('.ov-title .btn.big:not(.primary):not(.lab)', 300);
   await shot('04-new-run-confirm');
@@ -131,6 +136,7 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
   await tapS('.ov-title .btn.big:not(.primary):not(.lab)', 800);
   const m1 = await meta();
   check(m1.shards - m0.shards === shardsFor(w4) && m1.runs === m0.runs + 1 && m1.best >= w4, `abandon: +${m1.shards - m0.shards} shards (want ${shardsFor(w4)}), runs ${m0.runs}->${m1.runs}, best ${m1.best}`);
+  { const ra1 = await runs(); check(ra1.length === ra0 + 1 && ra1[ra1.length - 1].end === 'abandoned', `run list: +${ra1.length - ra0} entry after abandon`); }
   await reload();
   check(!/CONTINUE/.test(await page.locator('.ov-title .btn.primary').innerText()), 'abandoned run is gone');
 
@@ -145,15 +151,18 @@ const shardsFor = (w) => Math.floor(Math.pow(Math.max(0, w - 1), 1.6) / 5);
   await shot('05-after-bad-save');
 
   // 6. game over clears the save and pays once
+  const rg0 = (await runs()).length;
   await tapS('.ov-title .btn.primary', 800);
   await ev(() => { window.__td.game.gold = 0; });
   await tapS('.btn.start', 300);
   await ev(() => { window.__td.game.lives = 1; window.__td.S.speed.value = 3; });
   for (let i = 0; i < 200 && !(await has('.ov-over')); i++) { await page.waitForTimeout(250); await clearModals(); }
-  const m5 = await meta(); const left = await ev((k) => localStorage.getItem(k), RUN_KEY);
+  const m5 = await meta(); const left = await ev((k) => localStorage.getItem(k), RUN_KEY); const r5 = (await runs()).length;
   check((await has('.ov-over')) && left === null, 'game over: save cleared');
+  check(r5 === rg0 + 1, `run list: +${r5 - rg0} entry at game over`);
   await reload();
   const m6 = await meta();
+  { const r6 = await runs(); check(r6.length === r5 && r6[r6.length - 1].end === 'lost', `run list after game over and reload: ${r6.length} entries (last ${r6[r6.length - 1].end}), no second entry`); }
   check(m6.shards === m5.shards && !/CONTINUE/.test(await page.locator('.ov-title .btn.primary').innerText()), 'no second payout after game over and reload');
   console.log(`resume checks ${JSON.stringify(vp)}: ${fails ? fails + ' failed' : 'all passed'}`, errs.join(' '));
   await browser.close();

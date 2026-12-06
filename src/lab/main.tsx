@@ -3,6 +3,7 @@ import { render } from 'preact';
 import './lab.css';
 import { App } from './ui';
 import { laneStats, lanes } from './engine';
+import { initShare } from './share';
 
 // Chakra Petch ships with the lab (public/fonts/ -> dist-lab/fonts/, SIL OFL 1.1). Declared here with URLs
 // relative to the page, so it loads from the page's own origin (also under sub-paths and offline);
@@ -22,6 +23,8 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 // read-only hook for automated checks (numbers exactly as the readouts get them)
 (window as unknown as { __lab: unknown }).__lab = { stats: laneStats, towers: () => lanes.map((l) => l.towers.map((t) => ({ form: t.t?.form, age: t.t?.age, paths: t.t?.paths, lv: t.t?.lv, spent: t.t?.spent, err: t.err }))) };
+
+initShare();
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

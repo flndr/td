@@ -5,6 +5,7 @@ import {
   DT, LANES, Lane, defaultSource, defaultTower, makeSchedule, normalize, newTower,
   type LaneStats, type Schedule, type SourceConfig, type TowerConfig,
 } from './sim';
+import { defaultSetup, resultOf, type BuildId, type Setup } from './setup';
 import type { MetaLevels, TowerId } from '../types';
 
 export type Speed = 1 | 2 | 4 | 8;
@@ -14,7 +15,7 @@ const MAX_STEPS_PER_FRAME = 10;
 const FRAME_BUDGET_MS = 11;
 
 export const source = signal<SourceConfig>(defaultSource());
-export const configs = signal<TowerConfig[][]>([0, 1, 2, 3].map(() => [defaultTower()]));
+export const configs = signal<TowerConfig[][]>(defaultSetup().lanes);
 export const meta = signal<MetaLevels>({});
 export const playing = signal(true);
 export const speed = signal<Speed>(1);
@@ -26,7 +27,7 @@ export const finished = signal(false);
 
 let sched: Schedule = makeSchedule(source.value);
 export const lanes: Lane[] = [];
-for (let i = 0; i < LANES; i++) lanes.push(new Lane(i, configs.value[i], sched, source.value.repeat, meta.value));
+for (let i = 0; i < configs.value.length; i++) lanes.push(new Lane(i, configs.value[i], sched, source.value.repeat, meta.value));
 updateInfo();
 
 function updateInfo(): void {
@@ -43,7 +44,12 @@ function updateInfo(): void {
 
 /** Everything back to the start (towers rebuilt, stream at t = 0). */
 export function resetAll(): void {
-  for (let i = 0; i < LANES; i++) lanes[i].reset(configs.value[i], sched, source.value.repeat, meta.value);
+  const n = configs.value.length;
+  while (lanes.length > n) lanes.pop();
+  for (let i = 0; i < n; i++) {
+    if (i < lanes.length) lanes[i].reset(configs.value[i], sched, source.value.repeat, meta.value);
+    else lanes.push(new Lane(i, configs.value[i], sched, source.value.repeat, meta.value));
+  }
   finished.value = false;
   acc = 0;
   tick.value++;
@@ -84,18 +90,63 @@ export function copyTower(lane: number, idx: number, to: number[]): void {
   const cfg = configs.value[lane][idx];
   const next = configs.value.map((l) => l.slice());
   for (const t of to) {
-    if (t === lane) continue;
+    if (t === lane || !next[t]) continue;
     const j = next[t].findIndex((x) => x.c === cfg.c && x.r === cfg.r);
-    const copy = { ...cfg, buy: [...cfg.buy] as TowerConfig['buy'], paths: [...cfg.paths] as TowerConfig['paths'] };
+    const copy = cloneCfg(cfg);
     if (j >= 0) next[t][j] = copy; else next[t].push(copy);
   }
   setConfigs(next);
 }
 
+/** A new lane at the end (up to four): a copy of the last lane, so one thing can be changed on it. */
+export function addLane(): void {
+  const c = configs.value;
+  if (c.length >= LANES) return;
+  const last = c[c.length - 1] ?? [defaultTower()];
+  setConfigs([...c, last.map(cloneCfg)]);
+}
+
+export function removeLane(i: number): void {
+  const c = configs.value;
+  if (c.length <= 1) return;
+  setConfigs(c.filter((_, k) => k !== i));
+}
+
+function cloneCfg(c: TowerConfig): TowerConfig {
+  return { ...c, buy: [...c.buy] as TowerConfig['buy'], paths: [...c.paths] as TowerConfig['paths'], order: c.order ? [...c.order] : undefined, champion: c.champion ? [...c.champion] as [number, number] : c.champion };
+}
+
+/** The current setup (lanes, enemies, modifiers, build; the results so far when asked). */
+export function currentSetup(build: BuildId, withResults = false): Setup {
+  return {
+    source: { ...source.value, kinds: [...source.value.kinds] }, lanes: configs.value.map((l) => l.map(cloneCfg)), meta: { ...meta.value }, build,
+    results: withResults ? lanes.map((l) => resultOf(l.stats())) : undefined,
+  };
+}
+
+/** Loads a setup: everything back to the start with its lanes, enemies and modifiers. */
+export function applySetup(s: Setup): void {
+  source.value = { ...s.source, kinds: [...s.source.kinds] };
+  sched = makeSchedule(source.value);
+  updateInfo();
+  meta.value = { ...s.meta };
+  configs.value = s.lanes.slice(0, LANES).map((l) => l.map((c) => normalize(cloneCfg(c))));
+  resetAll();
+}
+
+/** Steps every lane to its end at once (no drawing); the page's async runToEnd runs the same steps in slices. */
+export function runToEndSync(): void {
+  for (const l of lanes) { l.drawFx = false; l.shots.length = 0; l.texts.length = 0; }
+  let any = true;
+  while (any) { any = false; for (const l of lanes) if (!l.done) { l.step(); any = true; } }
+  finished.value = true;
+  tick.value++;
+}
+
 /** Copies a whole lane (every tower) to the other lanes. */
 export function copyLane(lane: number): void {
   const src = configs.value[lane];
-  setConfigs(configs.value.map((l, i) => (i === lane ? l : src.map((c) => ({ ...c, buy: [...c.buy] as TowerConfig['buy'], paths: [...c.paths] as TowerConfig['paths'] })))));
+  setConfigs(configs.value.map((l, i) => (i === lane ? l : src.map(cloneCfg))));
 }
 
 export function allDone(): boolean { return lanes.every((l) => l.done); }

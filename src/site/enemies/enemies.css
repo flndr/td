@@ -2,7 +2,7 @@
 .en {
   --en-c1: #d28e05;   /* total wave health (validated dark-surface yellow) */
   --en-c2: #338ced;   /* one basic enemy (validated dark-surface blue) */
-  --en-bar-h: 64px;
+  --en-bar-h: 68px;
   overflow-x: clip;
 }
 .en a { color: var(--s-cyan); }
@@ -33,7 +33,7 @@
 .en-wv { display: flex; flex-direction: column; align-items: center; gap: 0; }
 .en-wv .s-lbl { font-size: 10px; line-height: 1; }
 .en-wv-in {
-  width: 74px; height: 38px; border-radius: 10px; border: 1.5px solid var(--s-brass);
+  width: 74px; height: 44px; border-radius: 10px; border: 1.5px solid var(--s-brass);
   background: var(--s-plate-solid); color: var(--s-cream); text-align: center;
   font: inherit; font-size: 22px; font-weight: 700; padding: 0 4px; -moz-appearance: textfield; appearance: textfield;
 }

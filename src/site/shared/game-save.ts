@@ -1,7 +1,9 @@
 // Read-only view of what the game keeps in localStorage on this device (keys and shapes from src/save.ts).
 // The site never writes these keys. Same origin as the game (./play/), so the same storage.
 
-const SAVE_KEY = 'neon-swarm.save.v1';
+const SAVE_KEY = 'age-of-defense.save.v1';
+/** Where the game kept its progress before; it migrates it on its first load. Read only as a fallback. */
+const OLD_SAVE_KEY = 'neon-swarm.save.v1';
 const RUN_KEY = 'age-of-defense.run.v1';
 
 export const AGE_NAMES = ['Stone', 'Bronze', 'Medieval', 'Industrial', 'Modern', 'Future'] as const;
@@ -36,7 +38,7 @@ function get(key: string): unknown {
 const n = (v: unknown): number => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
 
 export function readProgress(): GameProgress {
-  const o = get(SAVE_KEY);
+  const o = get(SAVE_KEY) ?? get(OLD_SAVE_KEY);
   if (!o || typeof o !== 'object') return { best: 0, bestAge: 0, runs: 0, shards: 0 };
   const r = o as Record<string, unknown>;
   return { best: n(r.best), bestAge: Math.min(5, n(r.bestAge)), runs: n(r.runs), shards: n(r.shards) };

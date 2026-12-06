@@ -5,41 +5,19 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { execSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, rmSync, existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { labCommit, labSimHash } from './src/lab/buildinfo';
 
-function commit(): string {
-  const env = process.env.LAB_COMMIT || process.env.GITHUB_SHA;
-  if (env) return env.slice(0, 9);
-  try { return execSync('git rev-parse --short=9 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown'; } catch { return 'no-git'; }
-}
-
-function files(dir: string): string[] {
-  const out: string[] = [];
-  for (const n of readdirSync(dir).sort()) {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) out.push(...files(p)); else if (/\.(ts|json)$/.test(n)) out.push(p);
-  }
-  return out;
-}
-
-function simHash(): string {
-  const h = createHash('sha1');
-  for (const p of ['src/game.ts', 'src/config.ts', 'src/path.ts', 'src/types.ts', ...files('src/data'), ...files('src/abilities')]) {
-    try { h.update(p); h.update(readFileSync(p)); } catch { /* missing file */ }
-  }
-  return h.digest('hex').slice(0, 8);
-}
-
-const BUILD = { commit: commit(), sim: simHash(), time: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' };
+const BUILD = { commit: labCommit(), sim: labSimHash(), time: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC' };
 
 /** The lab draws its own ground: the board images (the largest files) are not shipped with it. */
+let outDir = 'dist-lab';
 const dropBoards = {
   name: 'lab-drop-boards',
+  configResolved(c: { root: string; build: { outDir: string } }): void { outDir = resolve(c.root, c.build.outDir); },
   closeBundle(): void {
-    const art = 'dist-lab/art';
+    const art = join(outDir, 'art');
     if (!existsSync(art)) return;
     for (const age of readdirSync(art)) for (const f of readdirSync(join(art, age))) if (f.startsWith('board')) rmSync(join(art, age, f));
   },

@@ -74,7 +74,7 @@ function Stepper() {
           <b>{span.name}</b>
           <span>wave {w - span.first + 1} of {span.last === MAX_WAVE && age.value === 5 ? 'the last age' : span.last - span.first + 1}</span>
           <span class="en-bar-next">
-            {champ === w ? 'Champion wave' : `Champion in ${champ - w}`}{' · '}{boss === w ? 'Age boss now' : `boss in ${boss - w}`}
+            {boss === w ? 'Champions + age boss' : champ === w ? `Champion wave · boss in ${boss - w}` : `Champion in ${champ - w} · boss in ${boss - w}`}
           </span>
         </div>
       </div>

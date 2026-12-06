@@ -20,6 +20,8 @@ import { cardSegments, fillCardNumbers } from './ages/cardNumbers';
 import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
 import { clearRun, load, loadRun, save, saveRun, type PlanSlot, type RunRecord, type Speed } from '../save';
 import { audio } from '../audio';
+import { appendRun } from '../site/shared/runs';
+import { abandonedRunEntry, endedRunEntry } from './runRecord';
 // world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
 import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
 import { COLS, ROWS, SCENERY_TILES } from '../config';
@@ -200,6 +202,7 @@ export function startApp(impl: Impl): void {
     data.shards += shardsFor(r.wave);
     data.runs += 1;
     persist();
+    appendRun(abandonedRunEntry(r, shardsFor(r.wave)));
   }
 
   /** Writes the run as it stood at the start of the current wave (never throws; storage may refuse). */
@@ -253,6 +256,9 @@ export function startApp(impl: Impl): void {
     data.shards += shards;
     data.runs += 1;
     persist();
+    // The leaderboard's local run list: once per run, on the same path that pays the shards once. `w` is the
+    // wave paid for (a continued run quit before START counts its saved wave, like the shards).
+    appendRun(endedRunEntry({ wave: w, world: maxWorld, tech: game.techLevel, kills: game.stats.kills, playTime, shards, lost: game.over }));
     return { shards, best };
   }
 

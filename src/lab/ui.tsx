@@ -6,6 +6,8 @@ import { fmt as gameFmt, TOWERS, TOWER_ORDER, META } from '../config';
 import { AGES, FAMILIES, UPGRADES_PER_AGE, formName, worldAgeOfWave } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, type TierId } from '../data/abilities';
 import * as E from './engine';
+import { BUILD, copyText, linkFor, loadText, loadNote, resetToDefault } from './share';
+import { setupText } from './setup';
 import { drawLane, artTick } from './draw';
 import {
   LANES, SLOT_ROWS, STREAM_KINDS, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
@@ -14,7 +16,6 @@ import {
 import { VIEW_TOP } from './draw';
 import type { AgeIx, MetaId, TargetMode } from '../types';
 
-declare const __LAB_BUILD__: { commit: string; sim: string; time: string };
 
 const fmt = (n: number): string => (n !== n ? '0' : gameFmt(n));
 const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' s' : Math.round(s) + ' s');
@@ -23,7 +24,7 @@ const AGE_SHORT = ['Stone', 'Bronze', 'Medieval', 'Industrial', 'Modern', 'Futur
 const MODE_NAME: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
 const LANE_COL = ['#29E0FF', '#FFD23F', '#FF8A3D', '#B38CFF'];
 
-type Sheet = { kind: 'tower'; lane: number; idx: number } | { kind: 'source' } | { kind: 'mods' } | null;
+type Sheet = { kind: 'tower'; lane: number; idx: number } | { kind: 'source' } | { kind: 'mods' } | { kind: 'share' } | null;
 const sheet = signal<Sheet>(null);
 const metric = signal<'dealt' | 'dps' | 'stopped' | 'perGold' | 'kills' | 'clear'>('dealt');
 
@@ -39,10 +40,19 @@ export function App() {
       <header class="lab-top">
         <div class="lab-title">
           <b>Tower Lab</b>
-          <span class="lab-build">build {__LAB_BUILD__.commit} · sim {__LAB_BUILD__.sim} · {__LAB_BUILD__.time}</span>
+          <span class="lab-build">build {BUILD.commit} · sim {BUILD.sim} · {BUILD.time}</span>
         </div>
-        <button class="lab-btn lab-ghost" onClick={() => (sheet.value = { kind: 'mods' })}>Modifiers{Object.values(E.meta.value).some((v) => v) ? ' •' : ''}</button>
+        <div class="lab-top-b">
+          <button class="lab-btn lab-ghost" onClick={() => (sheet.value = { kind: 'share' })}>Share</button>
+          <button class="lab-btn lab-ghost" onClick={() => (sheet.value = { kind: 'mods' })}>Mods{Object.values(E.meta.value).some((v) => v) ? ' •' : ''}</button>
+        </div>
       </header>
+      {loadNote.value ? (
+        <div class="lab-banner">
+          <span>{loadNote.value}</span>
+          <button class="lab-btn lab-sq" aria-label="dismiss" onClick={() => (loadNote.value = '')}>✕</button>
+        </div>
+      ) : null}
       <section class="lab-source">
         <button class="lab-src-main" onClick={() => (sheet.value = { kind: 'source' })}>
           <span class="lab-lbl">{src.mode === 'wave' ? 'Real wave' : 'Custom stream'}{src.repeat ? ' · repeat' : ''}</span>
@@ -55,7 +65,10 @@ export function App() {
         </div>
       </section>
       <main class="lab-lanes">
-        {[0, 1, 2, 3].map((i) => <LaneBox key={i} ix={i} />)}
+        {E.configs.value.map((_, i) => <LaneBox key={i} ix={i} />)}
+        {E.configs.value.length < LANES ? (
+          <button class="lab-btn lab-addlane" onClick={() => E.addLane()}>+ Add lane {E.configs.value.length + 1} (a copy of lane {E.configs.value.length})</button>
+        ) : null}
         <Compare />
         <p class="lab-foot">
           Each lane is its own copy of the game's simulation on a straight lane, fed the same enemies (made once by the
@@ -90,7 +103,7 @@ function useLoop(): void {
       if (!skip && (stepped || sel !== lastSel || now - lastDraw > 250)) {
         lastDraw = now; lastSel = sel;
         const vh = window.innerHeight;
-        for (let i = 0; i < LANES; i++) {
+        for (let i = 0; i < E.lanes.length; i++) {
           const cv = document.getElementById('lane-cv-' + i) as HTMLCanvasElement | null;
           if (!cv) continue;
           const r = cv.getBoundingClientRect();
@@ -144,7 +157,8 @@ function LaneBox({ ix }: { ix: number }) {
       <div class="lab-lane-h">
         <span class="lab-lane-n">{ix + 1}</span>
         <span class="lab-lane-t">{cfgs.length ? cfgs.map(towerShort).join(' + ') : 'No tower: tap a tile beside the lane'}</span>
-        <span class="lab-gold">{fmt(st.spent)} g</span>
+        <span class="lab-gold">{fmt(st.spent)} g{st.income > 0 ? <em class="lab-inc"> +{fmt(st.income)}</em> : null}</span>
+        {E.configs.value.length > 1 ? <button class="lab-x" aria-label={'remove lane ' + (ix + 1)} onClick={() => E.removeLane(ix)}>✕</button> : null}
       </div>
       <canvas id={'lane-cv-' + ix} ref={ref} class="lab-cv" onClick={onTap} />
       <LaneMeter ix={ix} />
@@ -266,7 +280,7 @@ function SheetHost() {
   return (
     <div class="lab-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) sheet.value = null; }}>
       <div class="lab-sheet" role="dialog">
-        {s.kind === 'tower' ? <TowerSheet lane={s.lane} idx={s.idx} /> : s.kind === 'source' ? <SourceSheet /> : <ModsSheet />}
+        {s.kind === 'tower' ? <TowerSheet lane={s.lane} idx={s.idx} /> : s.kind === 'source' ? <SourceSheet /> : s.kind === 'share' ? <ShareSheet /> : <ModsSheet />}
       </div>
     </div>
   );
@@ -366,6 +380,54 @@ function SourceSheet() {
   );
 }
 
+function ShareSheet() {
+  const [msg, setMsg] = useState('');
+  const [field, setField] = useState('');
+  const [manual, setManual] = useState(false);
+  const [paste, setPaste] = useState('');
+  const area = useRef<HTMLTextAreaElement>(null);
+  const copy = async (text: string, what: string) => {
+    const r = await copyText(text, area.current);
+    setField(text);
+    setManual(!r);
+    setMsg(r ? `${what} copied. Paste it into the chat.` : `Copying was blocked here. The ${what.toLowerCase()} is selected below: copy it by hand (long-press, Copy).`);
+    if (!r) setTimeout(() => { area.current?.focus(); area.current?.select(); }, 30);
+  };
+  const doCopySetup = () => copy(setupText(E.currentSetup(BUILD, true), Math.max(...E.lanes.map((l) => l.game.time))), 'Setup');
+  const doCopyLink = () => {
+    const l = linkFor(E.currentSetup(BUILD));
+    if (!l.ok) { setMsg(l.error); return; }
+    copy(l.link, 'Link');
+  };
+  const doLoad = () => {
+    const r = loadText(paste);
+    setMsg(r);
+    if (r.startsWith('Loaded')) { setPaste(''); sheet.value = null; }
+  };
+  return (
+    <>
+      <SheetHead title="Share" sub="Copy this setup, or load one" />
+      <div class="lab-sh-b">
+        <div class="lab-share-b">
+          <button class="lab-btn lab-primary" onClick={doCopySetup}>Copy setup</button>
+          <button class="lab-btn" onClick={doCopyLink}>Copy link</button>
+        </div>
+        <span class="lab-note">"Copy setup" copies a short text: the build, the enemies, each lane's towers, the results you see now, and a code that rebuilds exactly this.</span>
+        {msg ? <p class={'lab-msg' + (manual || /not|No |damaged|version/.test(msg) ? ' warn' : '')}>{msg}</p> : null}
+        <textarea ref={area} class={'lab-area' + (field ? '' : ' hidden')} readOnly value={field} rows={6} onFocus={(e) => (e.target as HTMLTextAreaElement).select()} />
+        <span class="lab-lbl">Load setup</span>
+        <textarea class="lab-area lab-paste" rows={4} placeholder="Paste the copied text, the code (AODLAB1...) or a link" value={paste}
+          onInput={(e) => setPaste((e.target as HTMLTextAreaElement).value)} />
+        <div class="lab-share-b">
+          <button class="lab-btn lab-primary" disabled={!paste.trim()} onClick={doLoad}>Load</button>
+          <button class="lab-btn lab-danger" onClick={() => { resetToDefault(); setMsg('Back to the default setup.'); }}>Reset to default</button>
+        </div>
+        <span class="lab-note">This device remembers the last setup and opens it next time.</span>
+      </div>
+    </>
+  );
+}
+
 function ModsSheet() {
   const [m, setM] = useState({ ...E.meta.value });
   const ids: MetaId[] = ['dmg', 'crit', 'heirloom'];
@@ -384,6 +446,29 @@ function ModsSheet() {
       <div class="lab-sh-f">
         <button class="lab-btn lab-ghost" onClick={() => setM({})}>All 0</button>
         <button class="lab-btn lab-primary" onClick={() => { E.setMeta(m); sheet.value = null; }}>Apply</button>
+      </div>
+    </>
+  );
+}
+
+/** Rally: choose its champion by hand (Make champion, needs the Banner path) or leave it to the game. */
+function ChampionPick({ lane, idx, cfg, set }: { lane: number; idx: number; cfg: TowerConfig; set: (p: Partial<TowerConfig>) => void }) {
+  const L = E.lanes[lane];
+  const me = L.towers[idx]?.t;
+  const others = L.towers.filter((o, j) => j !== idx && o.t && o.cfg.family !== 'rally' && o.cfg.family !== 'treasury');
+  const cur = me && me.link >= 0 ? L.towers.find((o) => o.t?.id === me.link) : undefined;
+  const ch = cfg.champion;
+  return (
+    <>
+      <span class="lab-lbl">Champion</span>
+      <span class="lab-note">Needs the Banner path. Now: {cur ? `${formName(cur.cfg.family, cur.cfg.age)} on tile ${cur.cfg.c + 1}` : 'none'}{ch ? ' (chosen by hand)' : ' (the game\'s choice)'}</span>
+      <div class="lab-chips">
+        <button class={'lab-chip' + (!ch ? ' on' : '')} onClick={() => set({ champion: null })}>Game's choice</button>
+        {others.map((o) => (
+          <button key={o.cfg.c + ':' + o.cfg.r} class={'lab-chip' + (ch && ch[0] === o.cfg.c && ch[1] === o.cfg.r ? ' on' : '')} onClick={() => set({ champion: [o.cfg.c, o.cfg.r] })}>
+            {formName(o.cfg.family, o.cfg.age)} · tile {o.cfg.c + 1}
+          </button>
+        ))}
       </div>
     </>
   );
@@ -415,6 +500,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
           <span><i>Gold spent (prices of wave {E.source.value.wave}'s world)</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
           <span><i>Game's DPS estimate</i> <b>{t && g.dps(t) > 0 ? fmt(g.dps(t)) + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
           <span><i>Range</i> <b>{t ? t.s.range.toFixed(2) : '–'}</b></span>
+          {t && f === 'treasury' ? <span><i>Paid out this run</i> <b class="lab-goldc">{fmt(g.familyView(t).treasury?.total.gold ?? 0)} gold</b> <i>in {g.familyView(t).treasury?.total.payouts ?? 0} payouts</i></span> : null}
           {built?.err ? <span class="bad">{built.err}</span> : null}
         </div>
 
@@ -489,6 +575,10 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
           </div>
         ))}
 
+        {(cfg.order ?? []).length > 1 ? <span class="lab-note">Taken in this order: {(cfg.order ?? []).map((p) => 'ABC'[p]).join(' → ')} (the order you tapped them)</span> : null}
+
+        {f === 'rally' ? <ChampionPick lane={lane} idx={idx} cfg={cfg} set={set} /> : null}
+
         {modes.length ? (
           <>
             <span class="lab-lbl">Targeting</span>
@@ -500,10 +590,10 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
 
         <span class="lab-lbl">Copy this tower (same tile)</span>
         <div class="lab-chips">
-          {[0, 1, 2, 3].filter((l) => l !== lane).map((l) => (
+          {E.configs.value.map((_, l) => l).filter((l) => l !== lane).map((l) => (
             <button key={l} class="lab-chip" style={{ borderColor: LANE_COL[l] }} onClick={() => E.copyTower(lane, idx, [l])}>To lane {l + 1}</button>
           ))}
-          <button class="lab-chip" onClick={() => E.copyTower(lane, idx, [0, 1, 2, 3])}>To all lanes</button>
+          <button class="lab-chip" onClick={() => E.copyTower(lane, idx, E.configs.value.map((_, l) => l))}>To all lanes</button>
           <button class="lab-chip" onClick={() => E.copyLane(lane)}>Whole lane to all</button>
         </div>
       </div>

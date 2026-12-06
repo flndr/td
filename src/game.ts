@@ -6,10 +6,13 @@
 // WORLD_AGE_WAVES waves after its age boss (the game's world clock: `clock`); ability tiers plug in through the hook tables built by
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 //
-// Machines (mastery rework, stage 0b; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): what stands on a tile is a
+// Machines (mastery rework; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1, MASTERY.md): what stands on a tile is a
 // machine (SimMachine) and its modules are the SimTowers. `grid` holds machines, `machines` lists them, `towers`
 // stays the flat list of modules, so everything that works per tower is unchanged. Every tower the old API
 // builds is a legacy machine with exactly one module; sell, move and swap act on the machine.
+// Stage 1: buildMachine() places a machine with a mastery tree: levels bought with gold, points spent on nodes
+// (legality and prices from src/mastery/model.ts), one module per installed mastery, each with a core grade
+// and its tier nodes as `paths`. Module stats: moduleStats(); the old game runs beside it untouched.
 import {
   MACHINE_PRICE_GROWTH, MASTERY_GRADES, MAX_MACHINES, REFUND_PAUSE, REFUND_PAUSE_MAX, UNDO_WINDOW,
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
@@ -1179,7 +1182,7 @@ export class Game implements GameApi {
     const x = t as TowerX;
     const notes: string[] = [];
     if (x.ascend > 1) notes.push('Ascend x' + (Math.round(x.ascend * 100) / 100));
-    if (x.patron < 1) notes.push('Patron: age step x' + (Math.round(x.patron * 100) / 100));
+    if (x.patron < 1) notes.push((this.isModule(t) ? 'Parts Depot: levels x' : 'Patron: age step x') + (Math.round(x.patron * 100) / 100));
     if (x.chillSrc) notes.push('Shared Chill');
     return { rallyId: x.boostSrc, dmg: x.bd, rate: x.br, rangeAdd: x.rangeAdd, cool: x.coolRate, pay: x.payRate, notes };
   }

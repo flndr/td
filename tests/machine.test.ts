@@ -1049,6 +1049,33 @@ describe('machines: the families that name other towers', () => {
   });
 });
 
+describe('machines: events for visuals and sound', () => {
+  test('machineEvent tells what a machine did; modules still speak through towerEvent', () => {
+    const rec = recorder();
+    const seen: string[] = [];
+    const fx = { ...rec.fx, machineEvent: (m: Machine, kind: string, node?: NodeId) => { seen.push(`${kind}${node ? ' ' + node : ''} @${m.c},${m.r}`); } };
+    const g = new Game({ seed: 2, clock: CLOCK_MASTERY, fx, sfx: rec.sfx });
+    poke(g).gold = 1e9;
+    const [a, b] = free(g);
+    const m = g.buildMachine(a[0], a[1])!;
+    const at = `@${a[0]},${a[1]}`;
+    g.buyLevel(m, 5);
+    g.buyNode(m, S('shooter', 0)); g.buyNode(m, S('shooter', 1)); g.buyNode(m, T('shooter.volley.1'));
+    g.refundNode(m, T('shooter.volley.1'));
+    expect(seen).toEqual([`place ${at}`, `level ${at}`, `node spine:shooter:0 ${at}`, `node spine:shooter:1 ${at}`, `node tier:shooter.volley.1 ${at}`, `refund tier:shooter.volley.1 ${at}`]);
+    expect([rec.calls.ev_place, rec.calls.ev_upgrade, rec.calls.ev_pick]).toEqual([1, 1, 1]);
+    g.moveMachine(m, b[0], b[1]);
+    g.sellMachine(m);
+    expect(seen.slice(-2)).toEqual([`move @${b[0]},${b[1]}`, `sell @${b[0]},${b[1]}`]);
+    expect(rec.calls.ev_sell).toBe(1);
+    // the old game sends none
+    const n = seen.length;
+    const t = g.build('shooter', a[0], a[1])!;
+    g.upgrade(t, 0, 1); g.moveTower(t, b[0], b[1]); g.sell(t);
+    expect(seen.length).toBe(n);
+  });
+});
+
 describe('machines: design decisions about siblings', () => {
   test('Static Charge counts the machine\'s other weapons: a Gun and Arc machine sparks by itself', () => {
     const arcs = (withGun: boolean): number => {

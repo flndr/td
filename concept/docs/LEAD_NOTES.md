@@ -55,6 +55,8 @@ Later rulings, made during the build:
 | The new game, in progress (multi-file: page plus art) | https://claude.ai/artifact/Cb47kzLfcsojR1T63TRoG1 |
 | Tower Lab (lanes for testing towers; setups can be copied as a code or link) | https://claude.ai/artifact/65X9yumXhJosqApfakUJoh |
 | Website on GitHub Pages (public: landing page, game under `play/`, `towers/`, `enemies/`, `leaderboard/`, `lab/`) | https://flndr.github.io/td/ |
+| Machine Mastery preview (the new tower system: the interactive mastery tree with example builds and the layered machine) | https://claude.ai/artifact/6ZKpJzk67RqYKbQybExqbb |
+| Machine Lab preview (lanes defended by machines; builds from presets or pasted codes of the mastery preview) | https://claude.ai/artifact/UfC5HEcy2wbysWdTiaXHCT |
 
 ## State of the build
 
@@ -222,6 +224,8 @@ Reports since (2026-12-06):
   - WORLD CONCEPT DONE (`WORLD.md`, proposals only): three ages now, two more after the Future later; the setting (a works in a coal valley builds a machine that learns; a red army comes for it); enemies as one red army that becomes machines; words Scrap, Insight, "Mk 12".
   - BUILD PLAN DONE (`MASTERY_BUILD_PLAN.md`): variant (A), a module is a simulation tower on the machine's tile. STAGE 0 DONE (commit 44b0ed8, verified in a clean clone: 615 tests; fixed-seed runs identical): `Machine` / `SimMachine`, `Game.machines`, `machineAt`, `sellMachine`, `moveMachine`, `swapMachines`, `Game.stackModule`, saves version 2 (version 1 still loads), Rally pass over Rallies only, `toughEra`, `WorldClock` with `CLOCK_CLASSIC` and `CLOCK_MASTERY` and the switch `WORLD_CLOCK`, `GameOptions.clock`. STAGE 1 RUNNING: the machine API (`buildMachine`, `buyLevel`, `buyNode`, `refundNode` ...), on the working assumption (A) that the player has not yet confirmed.
   - SITE REDEPLOYED from 44b0ed8 (old game with upgrades past the fifth level, clearer effects, icons, home-screen manifest, link previews, 404 page, leaderboard with one entry per browser, Tower Lab fixes, links from the game back to the site).
+  - PREVIEWS PUBLISHED (2026-12-06): Machine Mastery (commit 52f3a10, `bun run build:mastery`, checked by touch from a clean clone) and Machine Lab (commit 5a55980, 645 tests pass, replay matches). The machine exists as portrait layers (three frames, eight modules) and as board sprites with aiming weapons (`src/art/machine.ts`); the renderer draws machines from `RenderState.machines`; the lab runs on machines (`AODLAB2.` codes). Balance model: `scripts/mastery-model.ts`, findings in `MASTERY_NUMBERS.md` (core grades are x3 to x5 jumps; hybrids far behind specialists; a numbers pass is running).
+  - STAGE 2 STARTED: the tree as an embeddable component (`src/mastery/embed.tsx`), the game UI in machine mode (tray with one machine, machine panel, tree in the game, following a build, saving on every purchase), readability of board sprites at phone size.
   - Open questions put to the player: one weapon or several per machine; how many machines on a board; which ages follow the Industrial Age; whether enemies become machines too.
 
 Not started:

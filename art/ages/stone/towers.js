@@ -65,6 +65,13 @@ export function rockThrower() {
   heap.position.y = 0.04; root.add(heap);
 
   const wood = woodMat(0x5e4028), rope = ropeMat(), blue = dye('bombard'), blueP = daub('bombard');
+  // a cairn of balanced flat stones at the back, every other one daubed blue (vertical silhouette)
+  const cairn = K.group(); cairn.position.set(-0.27, 0.05, -0.2); root.add(cairn);
+  let cy = 0;
+  [[0.075, 0.06], [0.066, 0.055], [0.058, 0.05], [0.05, 0.05], [0.04, 0.045], [0.03, 0.04]].forEach(([r, h], i) => {
+    const m = stoneLump(41 + i, r, h / r, i % 2 ? blueP : rockMat([0x6e665a, 0x7a7062][i % 2 ? 1 : 0]));
+    m.position.y = cy + h * 0.85; m.position.x = (i % 3 - 1) * 0.008; cy += h * 1.62; cairn.add(m);
+  });
   const turn = K.group(); turn.position.set(0, 0.06, 0); root.add(turn);
   const PY = 0.42; // pivot height
   // forked posts either side, standing in the heap, with blue-painted bands

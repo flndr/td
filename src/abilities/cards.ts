@@ -4,6 +4,7 @@
 // cardVars hook (n_in_range, avg_hit, ...). Unknown placeholders render as "?" (the UI agent may extend this).
 // Owner: UI (pick sheet) with the simulation core (GameApi.pickOffer uses it).
 import { TIERS, type TierId } from '../data/abilities';
+import { HIT_CAP } from './api';
 
 export function fmtNum(v: number): string {
   if (!isFinite(v)) return '∞';
@@ -17,8 +18,8 @@ export function fmtNum(v: number): string {
 /** Evaluates one placeholder expression against vars; NaN if it cannot. */
 export function evalExpr(expr: string, vars: Record<string, number>): number {
   const src = expr.replace(/\s+/g, '').replace(/([A-Za-z_][A-Za-z_0-9]*)%/g, '($1*100)');
-  // tokens: numbers, identifiers, + - * / ( )
-  const toks = src.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9]*|[-+*/()]/g);
+  // tokens: numbers, identifiers, + - * / ( ) , and the functions min(a, b) / max(a, b)
+  const toks = src.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9]*|[-+*/(),]/g);
   if (!toks || toks.join('') !== src) return NaN;
   let i = 0;
   const peek = () => toks[i];
@@ -28,6 +29,14 @@ export function evalExpr(expr: string, vars: Record<string, number>): number {
     if (t === '(') { const v = sum(); i++; return v; }
     if (t === '-') return -atom();
     if (/^\d/.test(t)) return parseFloat(t);
+    if ((t === 'min' || t === 'max') && peek() === '(') {
+      i++;
+      const a = sum();
+      if (toks[i++] !== ',') return NaN;
+      const b = sum();
+      if (toks[i++] !== ')') return NaN;
+      return t === 'min' ? Math.min(a, b) : Math.max(a, b);
+    }
     return t in vars ? vars[t] : NaN;
   };
   const prod = (): number => {
@@ -45,10 +54,10 @@ export function evalExpr(expr: string, vars: Record<string, number>): number {
 }
 
 /** vars plus the tier data: t_<key> for this tier's numbers, t1_<key> .. t5_<key> for tiers 1..5 of its path,
- *  so card lines read their numbers from the data and never go stale. */
+ *  and hit_cap (hits per shot), so card lines read their numbers from the data and never go stale. */
 export function tierVars(id: TierId, vars: Record<string, number>): Record<string, number> {
   const d = TIERS[id];
-  const out: Record<string, number> = { ...vars };
+  const out: Record<string, number> = { hit_cap: HIT_CAP, ...vars };
   for (const [k, v] of Object.entries(d.numbers)) if (typeof v === 'number') out['t_' + k] = v;
   for (const other of Object.values(TIERS)) {
     if (other.pathId !== d.pathId) continue;

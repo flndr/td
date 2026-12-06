@@ -36,6 +36,8 @@ import {
 const MAX_ITEMS = 2048;
 const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
+const BAR_COLS = 20, BAR_ROWS = 64; // health-bar thinning grid: 0.5 x 0.28 tiles over y -1.5 .. 16.4
+const MAX_BARS = 512;
 const SWEEP_MS = 1500;
 const SWEEP_WAIT_MS = 2500; // longest wait for the new board before sweeping to a stand-in
 const FONT = "'Chakra Petch', system-ui, -apple-system, sans-serif";
@@ -729,6 +731,8 @@ export class SpriteRenderer implements RendererApi {
     return n;
   }
   private uKeyTmp = new Float32Array(MAX_ITEMS);
+  private barOcc = new Uint8Array(BAR_COLS * BAR_ROWS);
+  private barIx = new Int32Array(MAX_BARS);
 
   // ---------- standing things ----------
 
@@ -850,28 +854,41 @@ export class SpriteRenderer implements RendererApi {
       if (s & SM_POISONED) spr(ctx, m[MARK_POISON0 + ((blink + i) & 1)], gx - 4 * u1, gy);
       if (s & SM_GILDED) spr(ctx, m[MARK_GILD0 + ((blink + i + 1) & 1)], gx + 5 * u1, gy);
     }
-    // health bars: large units only; bosses get a wide labelled bar
-    ctx.fillStyle = 'rgba(20,16,14,0.8)';
-    ctx.beginPath();
+    // health bars: large units only; bosses get a wide labelled bar. In a crowd the bars of ordinary units are
+    // thinned to one per small patch of board (0.5 x 0.28 tiles), so a packed column of brutes shows a readable
+    // scatter of bars instead of a solid green slab. Bosses and champions always get theirs.
+    const occ = this.barOcc;
+    occ.fill(0);
     let bars = 0;
-    for (let i = 0; i < ne; i++) {
-      if (this.uSheet[i] === -2) continue;
-      const e = ens[i];
-      const u = enemyUnit(e);
-      if (!BIG_UNIT[u] || (e.hp >= e.maxHp && e.shield >= e.maxShield && u !== 'boss')) continue;
-      const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
-      const h = (u === 'boss' ? 5 : 3.2) * d;
-      const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
-      ctx.rect(x - d, y - d, w + 2 * d, h + 2 * d);
-      bars++;
-    }
-    if (bars) {
-      ctx.fill();
+    for (let pass = 0; pass < 2; pass++) {
       for (let i = 0; i < ne; i++) {
         if (this.uSheet[i] === -2) continue;
         const e = ens[i];
         const u = enemyUnit(e);
+        const head = u === 'boss' || u === 'champion';
+        if (head !== (pass === 0)) continue;
         if (!BIG_UNIT[u] || (e.hp >= e.maxHp && e.shield >= e.maxShield && u !== 'boss')) continue;
+        const top = this.unitTop(e, i) / PPT;
+        const cx = (e.x / 0.5) | 0, cy = ((e.y - top + 1.5) / 0.28) | 0;
+        const ci = (cy < 0 ? 0 : cy >= BAR_ROWS ? BAR_ROWS - 1 : cy) * BAR_COLS + (cx < 0 ? 0 : cx >= BAR_COLS ? BAR_COLS - 1 : cx);
+        if (!head && occ[ci]) continue;
+        occ[ci] = 1;
+        if (bars < MAX_BARS) this.barIx[bars++] = i;
+      }
+    }
+    if (bars) {
+      ctx.fillStyle = 'rgba(20,16,14,0.8)';
+      ctx.beginPath();
+      for (let b = 0; b < bars; b++) {
+        const i = this.barIx[b], e = ens[i], u = enemyUnit(e);
+        const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
+        const h = (u === 'boss' ? 5 : 3.2) * d;
+        const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
+        ctx.rect(x - d, y - d, w + 2 * d, h + 2 * d);
+      }
+      ctx.fill();
+      for (let b = 0; b < bars; b++) {
+        const i = this.barIx[b], e = ens[i], u = enemyUnit(e);
         const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
         const h = (u === 'boss' ? 5 : 3.2) * d;
         const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;

@@ -1,8 +1,11 @@
-// Greenwood in the Modern Age: open country, a two-lane asphalt road along the lane, a stream with a
-// road bridge, a rocky ridge along the north edge cut by the road (the entrance), and the headquarters
-// compound wall with its gate facing the camera along the south edge.
+// Greenwood in the Modern Age: mown lawn with a wheat field, a ploughed field, hedges, an asphalt yard and
+// concrete aprons beside a two-lane asphalt road (ground.js); a stream with a road bridge, a rocky ridge
+// along the north edge cut by the road (the entrance), the headquarters compound wall with its gate
+// facing the camera along the south edge, and the three scenery plots (plots.js): farmstead (north-east),
+// house (south-west), water tower (south-east).
 import * as K from '../../kit/index.js';
-const { THREE } = K;
+import { mowStripes, wheatField, ploughedField, hedge, concreteApron, asphaltYard, farmTrack } from './ground.js';
+import { barn, grainBins, bales, tractor, house, waterTower, pumpHouse } from './plots.js';
 
 // stream: enters from the west edge, passes under the road at tile (4, 12), leaves under the south wall
 export const STREAM = [[-0.4, 11.55], [0.8, 11.75], [2.2, 12.05], [3.5, 12.3], [4.5, 12.42], [5.5, 12.6], [6.4, 13.1], [7.0, 13.8], [7.3, 14.7]];
@@ -10,21 +13,17 @@ export const STREAM = [[-0.4, 11.55], [0.8, 11.75], [2.2, 12.05], [3.5, 12.3], [
 export default async function board(B) {
   const T = B.ground;
   T.base('grass', { calm: 0.75 });
-  // quiet variety: a few worn earth patches, gravel and flat rock on open ground
+  mowStripes(T, 1); // mown lawn: the calm base
+  // quiet variety on the lawn: a few worn earth and moss patches
   T.patches([
-    { x: 8.4, y: 0.6, r: 0.5, ry: 0.32, kind: 'earth', strength: 0.7 },
-    { x: 0.45, y: 9.7, r: 0.35, kind: 'earth', strength: 0.6 },
+    { x: 0.45, y: 9.7 - 2.2, r: 0.35, kind: 'earth', strength: 0.5 },
     { x: 7.2, y: 6.7, r: 0.3, kind: 'moss', strength: 0.6 },
-    { x: 9.2, y: 12.4, r: 0.45, kind: 'earth', strength: 0.6 },
-    { x: 3.3, y: 4.3, r: 0.22, kind: 'gravel', strength: 0.5 },
-    { x: 1.6, y: 13.3, r: 0.5, ry: 0.3, kind: 'earth', strength: 0.6 },
-    { x: 5.6, y: 3.6, r: 0.4, ry: 0.25, kind: 'moss', strength: 0.5 },
     { x: 2.4, y: 7.0, r: 0.3, kind: 'moss', strength: 0.5 },
     { x: 9.4, y: 4.3, r: 0.35, kind: 'earth', strength: 0.45 },
+    { x: 3.6, y: 1.2, r: 0.3, kind: 'moss', strength: 0.5 },
     // under the ridge and the cutting: rocky, trodden ground
     { x: 0.2, y: -0.3, r: 1.2, ry: 0.4, kind: 'rock', strength: 0.75 },
-    { x: 3.8, y: -0.3, r: 2.2, ry: 0.35, kind: 'rock', strength: 0.7 },
-    { x: 8.0, y: -0.35, r: 2.2, ry: 0.3, kind: 'rock', strength: 0.6 },
+    { x: 3.2, y: -0.3, r: 1.8, ry: 0.35, kind: 'rock', strength: 0.7 },
     // the compound's gravel strip along the south edge
     { x: 2.0, y: 14.4, r: 2.4, ry: 0.28, kind: 'gravel', strength: 0.75 },
     { x: 7.8, y: 14.4, r: 2.4, ry: 0.28, kind: 'gravel', strength: 0.75 },
@@ -37,17 +36,25 @@ export default async function board(B) {
     if (h > 1 - 0.035 * drift) { const w = K.hash2(gx, gy * 3) > 0.5; c[0] = w ? 196 : 200; c[1] = w ? 196 : 180; c[2] = w ? 180 : 92; }
     else { const k = 0.12 * drift; c[0] *= 1 - k; c[1] *= 1 - k * 0.4; c[2] *= 1 - k; }
   });
+  // ---- the modern roadside: fields, hedges, hardstanding (low contrast, about half the lawn stays calm) ----
+  wheatField(T, [2.6, 3.14, 7.8, 4.86], { tram: 0.86 });
+  hedge(T, [[2.46, 3.1], [2.46, 4.9]]);
+  hedge(T, [[2.46, 3.06], [7.7, 3.06]], 0.07);
+  ploughedField(T, [5.3, 9.14, 7.8, 10.86]);
+  hedge(T, [[5.16, 9.12], [5.16, 10.88]]);
+  asphaltYard(T, [0.06, 9.16, 3.0, 10.84], { hatch: [2.18, 10.2, 2.86, 10.72] });
+  concreteApron(T, [8.92, 9.25, 9.9, 10.75], { tone: 94 }); // lay-by pad beside the road
+  concreteApron(T, [8.95, 2.95, 9.9, 3.9], { tone: 92, joint: 0.45 });
   // ---- ground of the three scenery plots ----
+  concreteApron(T, [5.06, 0.04, 9.96, 0.98], { tone: 100 }); // farmyard (north-east)
+  concreteApron(T, [9.04, 0.6, 9.96, 1.96], { tone: 100 });
+  farmTrack(T, [[5.3, 0.9], [5.3, 2.25]]); // track from the farmyard down to the road
   T.patches([
-    { x: 7.5, y: 0.45, r: 2.7, ry: 0.65, kind: 'leaves', strength: 0.55 },
-    { x: 7.6, y: 0.3, r: 2.4, ry: 0.4, kind: 'rock', strength: 0.5 },
-    { x: 9.5, y: 1.45, r: 0.55, ry: 0.5, kind: 'leaves', strength: 0.5 },
-    { x: 1.0, y: 13.35, r: 1.05, ry: 0.85, kind: 'earth', strength: 0.85 },
-    { x: 1.05, y: 13.5, r: 0.8, ry: 0.55, kind: 'gravel', strength: 0.6 },
-    { x: 9.1, y: 13.3, r: 1.0, ry: 0.85, kind: 'moss', strength: 0.6 },
-    { x: 8.5, y: 13.7, r: 0.55, ry: 0.4, kind: 'rock', strength: 0.6 },
+    { x: 1.62, y: 13.75, r: 0.3, ry: 0.42, kind: 'gravel', strength: 0.85 }, // house drive
+    { x: 9.2, y: 13.3, r: 0.75, ry: 0.6, kind: 'gravel', strength: 0.7 }, // water-tower yard
+    { x: 8.55, y: 13.6, r: 0.4, ry: 0.3, kind: 'concrete', strength: 0.7 },
   ]);
-  pond(T, 9.05, 13.25, 0.42, 0.28);
+  concreteApron(T, [3.3, 13.62, 5.7, 14.5], { tone: 92, joint: 0.4 }); // apron before the gate
   T.stream(STREAM, { width: 0.2, bank: 0.11 });
   T.road(B.path, { kind: 'asphalt', width: 0.66 });
   // the road continues off the board at both ends
@@ -74,35 +81,28 @@ export default async function board(B) {
 
   // ---- bridge where the road crosses the stream (lane tile 4,12) ----
   B.place(bridge(), 4.5, 12.42, { name: 'bridge', ss: 3, sort: 12.1 });
-  // culvert where the stream leaves under the south wall
   // ---- headquarters compound along the south edge ----
   B.place(gate(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });
   for (const [x0, x1] of [[-0.1, 3.55], [5.45, 10.1]]) {
     const w = wall(x1 - x0);
     B.place(w, (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
   }
-  // ---- scenery plots (never buildable, filled in every age) ----
-  // north-east: a wooded crag; the ridge rises into a rock knoll with a stand of trees
-  {
-    const crest = [[5.5, 0.2], [6.3, 0.12], [7.2, 0.22], [8.1, 0.1], [9.0, 0.22], [9.6, 0.45], [9.62, 1.15]];
-    const local = crest.map(([x, y]) => [x - 7.5, y - 0.5]);
-    B.place(K.ridge(local, K.boardToWorld, { width: 0.24, height: 0.55, seed: 21, boulders: 0, shrubs: 3 }), 7.5, 0.5, { name: 'NE crag', ss: 2, sort: 0.2 });
-    const trees = [[5.45, 0.55, 'c', 1.05], [6.25, 0.8, 'd', 1.0], [6.9, 0.42, 'c', 1.15], [7.6, 0.75, 'd', 1.05], [8.35, 0.5, 'c', 1.2],
-      [9.05, 0.8, 'd', 1.0], [9.55, 0.35, 'c', 1.1], [9.45, 1.62, 'c', 1.0], [5.9, 0.35, 'd', 0.9], [8.75, 0.25, 'd', 1.0]];
-    trees.forEach(([x, y, k, sz], i) => B.place(k === 'c' ? K.conifer(60 + i, sz) : K.tree(80 + i * 5, sz), x, y, { name: 'NE tree', sort: y }));
-    [[5.2, 0.85], [7.15, 0.88], [8.1, 0.92], [9.8, 1.85]].forEach(([x, y], i) => B.place(K.bush(120 + i, 1.3), x, y, { name: 'NE bush', sort: y }));
-    B.place(K.rocks(31, 5, 0.18, 0.08), 6.6, 0.85, { name: 'NE rocks', sort: 0.85 });
-  }
-  // south-west: a small farm depot (shed, silo, bales, fence) on its own yard
-  B.place(K.scale(farm(), 1.35), 1.02, 13.28, { name: 'SW farm', ss: 2, sort: 13.28 });
-  [[0.25, 12.4], [1.8, 12.55]].forEach(([x, y], i) => B.place(K.tree(140 + i * 3, 0.85), x, y, { name: 'SW tree', sort: y }));
-  // south-east: a rock field around a pond with reeds and two pines
-  B.place(K.rocks(41, 7, 0.26, 0.1), 8.45, 13.6, { name: 'SE rocks', sort: 13.6 });
-  B.place(K.rocks(42, 4, 0.16, 0.08), 9.6, 13.75, { name: 'SE rocks', sort: 13.75 });
-  B.place(K.rock(43, 0.16, 0.75), 8.4, 13.25, { name: 'SE boulder', sort: 13.25 });
-  [[9.5, 12.45, 1.05], [9.78, 13.05, 0.9]].forEach(([x, y, sz], i) => B.place(K.conifer(150 + i, sz), x, y, { name: 'SE pine', sort: y }));
-  B.place(reeds(7), 8.75, 13.45, { name: 'SE reeds', sort: 13.45 });
-  B.place(reeds(8), 9.35, 13.1, { name: 'SE reeds', sort: 13.1 });
+  // ---- scenery plots (never buildable, filled in every age), each a different kind of place ----
+  // north-east: a farmstead on its concrete yard: machine shed, grain bins, bales, tractor
+  B.place(barn(), 6.15, 0.5, { name: 'NE shed', ss: 2, sort: 0.5 });
+  B.place(grainBins(), 7.88, 0.5, { name: 'NE grain bins', ss: 2, sort: 0.55 });
+  B.place(tractor(), 9.4, 0.62, { name: 'NE tractor', sort: 0.62 });
+  B.place(bales(), 9.42, 1.45, { name: 'NE bales', sort: 1.45 });
+  B.place(K.conifer(61, 1.05), 9.78, 0.28, { name: 'NE tree', sort: 0.28 });
+  B.place(K.tree(83, 0.95), 9.8, 1.8, { name: 'NE tree', sort: 1.8 });
+  B.place(K.bush(121, 1.2), 5.15, 0.15, { name: 'NE bush', sort: 0.15 });
+  // south-west: a family house with garage, car and garden hedge, beside the stream
+  B.place(house(), 0.95, 13.05, { name: 'SW house', ss: 2, sort: 13.05 });
+  B.place(K.tree(140, 0.85), 0.22, 12.32, { name: 'SW tree', sort: 12.32 });
+  // south-east: the water tower and its pump house, two pines
+  B.place(waterTower(), 9.5, 12.95, { name: 'SE water tower', ss: 2, quality: 1, sort: 12.95 });
+  B.place(pumpHouse(), 8.55, 13.55, { name: 'SE pump house', sort: 13.55 });
+  [[9.85, 13.72, 0.85], [9.12, 13.85, 0.7]].forEach(([x, y, sz], i) => B.place(K.conifer(150 + i, sz), x, y, { name: 'SE pine', sort: y }));
 
   // low shrubs along the wall
   [[0.6, 14.12], [1.9, 14.1], [8.2, 14.1], [9.4, 14.12], [6.3, 14.1]].forEach(([x, y], i) => B.place(K.bush(40 + i, 1.4), x, y + 0.02, { name: 'shrub', sort: y }));
@@ -116,12 +116,10 @@ export default async function board(B) {
     const x = c + 0.5 + ox * 0.37, y = r + 0.5 + oy * 0.37;
     B.place(cornerDressing(i), x, y, { name: 'corner shrub', sort: y });
   }
-  // flat rock outcrops on open ground (allowed on tiles: they do not stand)
-  [[7.3, 3.6, 0.16], [0.4, 6.6, 0.13], [9.4, 9.6, 0.15], [2.6, 12.9, 0.12], [3.7, 1.2, 0.18], [0.35, 4.4, 0.16],
-   [6.6, 6.35, 0.12], [9.5, 6.0, 0.14], [2.3, 9.6, 0.13], [7.6, 9.7, 0.17], [5.8, 13.6, 0.14], [4.3, 7.3, 0.1]]
+  // flat rock outcrops on the open lawn (allowed on tiles: they do not stand)
+  [[0.4, 6.6, 0.13], [9.5, 6.0, 0.14], [3.7, 1.2, 0.16], [0.35, 4.4, 0.14], [6.6, 6.35, 0.12], [4.3, 7.3, 0.1], [3.9, 10.2, 0.12]]
     .forEach(([x, y, s], i) => B.place(K.outcrop(70 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
-  // a few small stones by each outcrop
-  [[3.95, 1.35], [7.45, 9.9]].forEach(([x, y], i) => B.place(K.rocks(200 + i, 4, 0.12, 0.035, { fade: true }), x, y, { flat: true, name: 'pebbles', sort: y - 1 }));
+  B.place(K.rocks(200, 4, 0.12, 0.035, { fade: true }), 3.95, 1.35, { flat: true, name: 'pebbles', sort: 0.35 });
 }
 
 /** A shrub clump with two white-and-red marker posts (fits the free corner of a lane tile). */
@@ -132,56 +130,6 @@ function cornerDressing(seed) {
     g.add(K.box(0.022, 0.12, 0.022, post, 0.004, x, 0, z));
     g.add(K.box(0.024, 0.025, 0.024, band, 0.003, x, 0.085, z));
   }
-  return g;
-}
-
-/** A small pond painted into the ground: muddy bank, dark water, a few highlights. */
-function pond(T, cx, cy, rx, ry) {
-  T.fn((x, y, c, gx, gy) => {
-    const n = (K.fbm2(x * 3 + 7, y * 3, 3) - 0.5) * 0.35;
-    const d = Math.hypot((x - cx) / rx, (y - cy) / ry) + n;
-    if (d > 1.35) return;
-    const bank = K.smoothstep(1.35, 1.0, d), water = K.smoothstep(1.02, 0.94, d), deep = K.smoothstep(0.9, 0.3, d);
-    const sp = K.hash2(gx, gy);
-    for (let i = 0; i < 3; i++) c[i] = c[i] + ([78, 70, 54][i] + (sp - 0.5) * 20 - c[i]) * bank * 0.75;
-    const w = [K.mix(70, 34, deep), K.mix(92, 58, deep), K.mix(88, 66, deep)];
-    const hl = (sp > 0.985 ? 40 : 0) + K.smoothstep(0.6, 0.8, K.noise2(x * 9 - y * 4, y * 20)) * 18;
-    for (let i = 0; i < 3; i++) c[i] = c[i] + (w[i] + hl - c[i]) * water;
-  }, cx - rx * 1.6, cy - ry * 1.6, cx + rx * 1.6, cy + ry * 1.6);
-}
-/** A clump of reeds and rushes. */
-function reeds(seed) {
-  const g = K.group(), r = K.rng(seed), m = K.thatch(0x6f7a3e, { c2: 0x4a5428, grime: 0.2 }), head = K.hide(0x5a3e26);
-  for (let i = 0; i < 16; i++) {
-    const a = r() * 6.28, d = Math.sqrt(r()) * 0.09, h = 0.12 + r() * 0.12;
-    const x = Math.cos(a) * d, z = Math.sin(a) * d, lean = (r() - 0.5) * 0.05;
-    g.add(K.rod([x, 0, z], [x + lean, h, z + lean], 0.005, m, 4));
-    if (r() < 0.35) g.add(K.at(K.cyl(0.011, 0.011, 0.04, head, 6), x + lean, h - 0.02, z + lean));
-  }
-  return g;
-}
-/** Small farm depot: a shed with a corrugated gable roof, a grain silo, hay bales and a fence. Front faces the camera. */
-function farm() {
-  const g = K.group();
-  const wallM = K.paint(0x8c8a78, { panels: 0.16, rough: 0.75 }), roof = K.surface('planks', 0x52575c, { axis: 'z', size: 0.022, metal: 0.35, rough: 0.55, grime: 0.55, c2: 0x3a3e42 });
-  const trimM = K.paint(0x5c4632, { panels: 0 }), conc = K.concrete(0x6f6b63), silo = K.steel(0x9aa1a6, { rough: 0.45 }), hay = K.thatch(0xa48a52, { axis: 'x' });
-  const part = K.group();
-  part.add(K.box(0.9, 0.04, 0.6, conc, 0.01, -0.12, 0, 0));
-  part.add(K.box(0.78, 0.34, 0.5, wallM, 0.012, -0.15, 0.04, 0));
-  part.add(K.profile([[-0.3, 0.38], [0.3, 0.38], [0.0, 0.58]], 0.86, roof, 0.008).translateX(-0.15));
-  part.add(K.box(0.24, 0.26, 0.012, K.paint(0x4a3c2e, { panels: 0.08 }), 0.004, -0.2, 0.04, 0.256)); // big door
-  part.add(K.box(0.26, 0.02, 0.02, trimM, 0.004, -0.2, 0.3, 0.258));
-  for (const x of [-0.45, 0.08]) part.add(K.box(0.09, 0.07, 0.012, K.glass(0x2e3e48), 0.003, x, 0.2, 0.256));
-  // silo with a conical cap, bands and a ladder
-  part.add(K.at(K.lathe([[0, 0], [0.13, 0], [0.13, 0.7], [0.1, 0.78], [0.02, 0.82], [0, 0.82]], silo, 24), 0.4, 0, -0.06));
-  for (const y of [0.18, 0.38, 0.58]) part.add(K.at(K.torus(0.133, 0.006, K.steel(0x6e757a), 24), 0.4, y, -0.06));
-  part.add(K.ladder([0.4, 0.02, 0.075], [0.4, 0.72, 0.075], 0.04, K.steel(0x5a6066)));
-  // hay bales and a fence along the yard
-  for (const [x, z] of [[0.18, 0.34], [0.3, 0.3], [0.24, 0.42]]) { const b = K.barrel(0.06, 0.1, hay, 14); b.rotation.y = Math.PI / 2; b.position.set(x - 0.05, 0.06, z); part.add(b); }
-  for (let i = 0; i < 6; i++) part.add(K.box(0.02, 0.1, 0.02, K.wood(0x6b5034), 0.004, -0.62 + i * 0.14, 0, 0.42));
-  part.add(K.box(0.72, 0.016, 0.012, K.wood(0x6b5034, { axis: 'x' }), 0.003, -0.27, 0.075, 0.42));
-  part.rotation.y = K.yawFor(0, 1);
-  g.add(part);
   return g;
 }
 

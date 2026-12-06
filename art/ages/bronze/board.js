@@ -1,133 +1,297 @@
-// Greenwood in the Bronze Age, daylight: the forest has been cleared into fields (dry earth, stubble,
-// a few green plots), the lane is a packed-earth road with stone kerbs and cart ruts. A palisade and a
-// few surviving trees along the north edge, a rough stone gateway where the road enters (top-left), low
-// mud-brick walls along the south edge and a temple pylon gateway with fire bowls where it leaves.
+// Greenwood in the Bronze Age, daylight: a dry, sunlit river-valley land. Ochre and sandy earth with
+// sparse dry grass as the base; greener irrigated plots (basins with low bunds) fed by small ditches; a
+// couple of harvested stubble fields; scrub; sun-baked cracked clay. About half the ground stays calm.
+// The lane is a packed-earth road with pale limestone kerbs. A palisade and palms along the north edge,
+// a rough stone gateway where the road enters (top-left), low mud-brick walls along the south edge and
+// a temple pylon gateway with fire bowls where it leaves. Scenery plots: palm grove with a well and a
+// water lift (NE), mud-brick farmstead with granaries (SW), sandstone quarry yard (SE).
 import * as K from '../../kit/index.js';
-import { dullBronze, timber, timberDark, mud, pot, amphora } from './lib.js';
+import { dullBronze, timberDark, pot, amphora } from './lib.js';
+import { palm, palmGrove, farmstead, quarryYard, scrub } from './scenery.js';
 const { THREE } = K;
 const { fbm2, noise2, hash2, smoothstep, mix, clamp } = K;
-const OLIVE = [0x4a5236, 0x535b3c, 0x434a30, 0x5a6242];
 
-// dry cleared ground: close natural earth tones, a touch darker than the kit's 'field'
-const FIELDS = { c: [[66, 58, 42], [80, 70, 50], [94, 84, 60]], blade: [124, 112, 80], dark: [44, 38, 28], dry: [100, 88, 62] };
+// sandy ochre earth: clearly warmer and lighter than every other age, low contrast
+const SAND = { c: [[136, 110, 74], [149, 123, 84], [160, 135, 93]], blade: [178, 156, 110], dark: [112, 90, 62], dry: [164, 140, 98] };
 
-// field plots: a patchwork of large, slightly rotated strips, independent of the tile grid
-const KINDS = ['stubble', 'fallow', 'green', 'ploughed', 'stubble', 'green', 'fallow', 'stubble', 'fallow'];
-function plotAt(x, y) {
-  const a = 0.07, u = x * Math.cos(a) + y * Math.sin(a), v = -x * Math.sin(a) + y * Math.cos(a);
-  const RH = 2.3, row = Math.floor(v / RH + 0.35);
-  const off = hash2(row, 11) * 4;
-  const w = 2.6 + hash2(row, 7) * 2.2;
-  const col = Math.floor((u + off) / w);
-  const fu = ((u + off) / w) - col, fv = (v / RH + 0.35) - row;
-  const id = hash2(col * 3 + 1, row * 5 + 2);
-  const kind = KINDS[Math.floor(id * KINDS.length)];
-  const edge = Math.min(fu * w, (1 - fu) * w, fv * RH, (1 - fv) * RH);
-  const dir = hash2(col, row + 40) > 0.5;
-  return { kind, edge, along: dir ? u : v, id };
+const SANDROCK = { colors: [0x9a8668, 0x8e7a5e, 0xa48e6e, 0x86745a], moss: 0 };
+
+// irrigated plots (green crops in basins) and harvested stubble fields, in board tiles
+const FIELDS = [
+  { x0: 2.12, y0: 3.14, x1: 4.96, y1: 4.86, kind: 'green', rows: 'x', seed: 1 },
+  { x0: 6.12, y0: 6.12, x1: 9.92, y1: 7.88, kind: 'green', rows: 'y', seed: 2 },
+  { x0: 0.08, y0: 9.12, x1: 2.92, y1: 10.88, kind: 'green', rows: 'y', seed: 3 },
+  { x0: 5.12, y0: 12.12, x1: 7.9, y1: 13.92, kind: 'green', rows: 'x', seed: 4 },
+  { x0: 2.12, y0: 0.1, x1: 4.92, y1: 1.88, kind: 'stubble', rows: 'y', seed: 5 },
+  { x0: 5.1, y0: 9.12, x1: 7.9, y1: 9.95, kind: 'stubble', rows: 'x', seed: 6 },
+];
+// small ditches along the plots (polylines, tiles)
+const DITCHES = [
+  [[1.98, 3.05], [5.04, 3.05], [5.04, 4.96]],
+  [[9.98, 6.04], [6.04, 6.04], [6.04, 7.96]],
+  [[0.0, 9.04], [3.02, 9.04], [3.02, 10.96]],
+  [[4.94, 12.04], [8.04, 12.04], [8.04, 13.98]],
+  [[5.0, 0.96], [9.0, 0.96], [9.0, 1.98]],
+];
+// sun-baked cracked clay
+const CRACKED = [
+  { x: 6.5, y: 3.8, r: 0.55, ry: 0.4 }, { x: 0.45, y: 7.0, r: 0.35, ry: 0.55 }, { x: 4.6, y: 10.3, r: 0.55, ry: 0.42 },
+  { x: 9.45, y: 10.2, r: 0.35, ry: 0.5 }, { x: 2.7, y: 12.7, r: 0.5, ry: 0.55 }, { x: 6.8, y: 1.45, r: 0.5, ry: 0.3 },
+  { x: 3.4, y: 6.75, r: 0.45, ry: 0.35 }, { x: 0.5, y: 0.7, r: 0.3, ry: 0.5 },
+];
+
+function inField(x, y) {
+  for (const f of FIELDS) {
+    const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, a = (hash2(f.seed, 9) - 0.5) * 0.06;
+    const u = cx + (x - cx) * Math.cos(a) + (y - cy) * Math.sin(a), v = cy - (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a);
+    const wob = (fbm2(x * 1.1 + f.seed * 7, y * 1.1, 3) - 0.5) * 0.24;
+    const e = Math.min(u - f.x0, f.x1 - u, v - f.y0, f.y1 - v) + wob;
+    if (e > -0.08) return { f, e, u, v };
+  }
+  return null;
+}
+function segDist(px, py, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  const t = clamp(((px - a[0]) * dx + (py - a[1]) * dy) / L2);
+  return Math.hypot(px - a[0] - dx * t, py - a[1] - dy * t);
+}
+function ditchDist(x, y) {
+  let d = 9;
+  for (const L of DITCHES) for (let i = 1; i < L.length; i++) {
+    const a = L[i - 1], b = L[i];
+    if (x < Math.min(a[0], b[0]) - 0.3 || x > Math.max(a[0], b[0]) + 0.3 || y < Math.min(a[1], b[1]) - 0.3 || y > Math.max(a[1], b[1]) + 0.3) continue;
+    d = Math.min(d, segDist(x, y, a, b));
+  }
+  return d;
+}
+// Voronoi cells for the crack network: distance to the nearest border
+function cellEdge(u, v) {
+  const iu = Math.floor(u), iv = Math.floor(v);
+  let d1 = 9, d2 = 9;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const px = iu + a + 0.5 + (hash2(iu + a, iv + b) - 0.5) * 0.8, py = iv + b + 0.5 + (hash2(iv + b + 31, iu + a) - 0.5) * 0.8;
+    const d = Math.hypot(u - px, v - py);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+  }
+  return d2 - d1;
+}
+/** Distance field to the road line for the whole board: d (tiles), lateral sign, arc index. */
+function roadField(line, W, H, ppt, reach) {
+  const D = new Float32Array(W * H).fill(9), LAT = new Float32Array(W * H), I = new Int32Array(W * H);
+  const { xs, ys } = line, n = xs.length, R = Math.ceil(reach * ppt);
+  for (let i = 0; i < n; i++) {
+    const cx = xs[i] * ppt, cy = (ys[i] + 0.5) * ppt;
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    let hx = xs[b] - xs[a], hy = ys[b] - ys[a]; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
+    for (let py = Math.max(0, Math.floor(cy - R)); py <= Math.min(H - 1, Math.ceil(cy + R)); py++) {
+      for (let px = Math.max(0, Math.floor(cx - R)); px <= Math.min(W - 1, Math.ceil(cx + R)); px++) {
+        const tx = (px + 0.5) / ppt, ty = (py + 0.5) / ppt - 0.5;
+        const d = Math.hypot(tx - xs[i], ty - ys[i]), k = py * W + px;
+        if (d < D[k]) { D[k] = d; I[k] = i; LAT[k] = hx * (ty - ys[i]) - hy * (tx - xs[i]); }
+      }
+    }
+  }
+  return { D, LAT, I, step: line.step };
 }
 
 export default async function board(B) {
-  const T = B.ground;
-  T.base(FIELDS, { calm: 0.8, seed: 3 });
-  // the fields: each plot tints the ground; soft baulks (grassy strips) between plots
-  T.fn((x, y, c, gx, gy) => {
-    const wob = 0.5;
-    const p = plotAt(x + (fbm2(x * 0.9, y * 0.9, 3) - 0.5) * wob, y + (fbm2(x * 0.9 + 9, y * 0.9, 3) - 0.5) * wob);
-    const fine = hash2(gx, gy) - 0.5, n = fbm2(x * 1.5 + 30, y * 1.5, 3);
-    const inside = smoothstep(0.02, 0.22, p.edge);
-    let tgt, k;
-    if (p.kind === 'green') { // young crop or pasture in faint rows
-      const rows = 0.5 + 0.5 * Math.sin(p.along * 52);
-      tgt = [60 + rows * 5 + fine * 12 + n * 8, 66 + rows * 6 + fine * 12 + n * 8, 44 + rows * 3 + fine * 9]; k = 0.6;
-    } else if (p.kind === 'stubble') { // cut straw: pale, fine rows
-      const rows = 0.5 + 0.5 * Math.sin(p.along * 64);
-      tgt = [96 + rows * 6 + fine * 20, 86 + rows * 5 + fine * 18, 60 + rows * 4 + fine * 12]; k = 0.5;
-    } else if (p.kind === 'ploughed') { // darker furrows
-      const rows = 0.5 + 0.5 * Math.sin(p.along * 40);
-      tgt = [66 + rows * 9 + fine * 12, 56 + rows * 8 + fine * 10, 40 + rows * 6 + fine * 8]; k = 0.55;
-    } else { // fallow: dry earth with weeds
-      const weed = smoothstep(0.5, 0.75, noise2(gx * 0.1, gy * 0.1));
-      tgt = [mix(82, 62, weed) + fine * 16, mix(72, 64, weed) + fine * 14, mix(52, 42, weed) + fine * 10]; k = 0.35;
-    }
-    const w = inside * k * (0.8 + 0.2 * n);
-    for (let i = 0; i < 3; i++) c[i] = mix(c[i], tgt[i], w);
-    // baulk: a soft strip of rough grass between plots
-    const baulk = smoothstep(0.14, 0.03, p.edge) * 0.35 * (0.6 + 0.4 * noise2(gx * 0.08, gy * 0.08));
-    if (baulk > 0) { const gr = [50 + fine * 14, 56 + fine * 14, 38 + fine * 10]; for (let i = 0; i < 3; i++) c[i] = mix(c[i], gr[i], baulk); }
-  });
-  T.patches([
-    { x: 0.4, y: 9.6, r: 0.4, kind: 'earth', strength: 0.5 },
-    { x: 9.3, y: 6.6, r: 0.35, kind: 'moss', strength: 0.4 },
-    { x: 6.2, y: 12.8, r: 0.4, kind: 'earth', strength: 0.4 },
-    // trodden ground at both ends of the road
-    { x: 1.5, y: -0.25, r: 1.0, ry: 0.35, kind: 'earth', strength: 0.7 },
-    { x: 4.5, y: 14.35, r: 1.4, ry: 0.3, kind: 'earth', strength: 0.7 },
-    // under the palisade and the walls
-    { x: 5.5, y: -0.4, r: 5.5, ry: 0.22, kind: 'earth', strength: 0.5 },
-    { x: 1.8, y: 14.45, r: 2.2, ry: 0.18, kind: 'earth', strength: 0.5 },
-    { x: 7.8, y: 14.45, r: 2.4, ry: 0.18, kind: 'earth', strength: 0.5 },
-  ]);
-  // the road runs on off the board at both ends: one continuous line, so no kerb caps show
-  const P = B.path, xs = [1.5, ...Array.from(P.px), 4.5], ys = [-1.8, ...Array.from(P.py), 15.2];
-  // ground of the three scenery plots
-  T.patches([
-    { x: 7.5, y: 0.5, r: 2.6, ry: 0.6, kind: 'earth', strength: 0.55 },
-    { x: 9.5, y: 1.5, r: 0.55, ry: 0.55, kind: 'earth', strength: 0.5 },
-    { x: 1.0, y: 13.0, r: 1.05, ry: 1.0, kind: 'earth', strength: 0.85 },
-    { x: 1.0, y: 13.1, r: 0.7, ry: 0.6, kind: 'gravel', strength: 0.4 },
-    { x: 9.1, y: 13.2, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.8 },
-    { x: 8.6, y: 13.55, r: 0.5, ry: 0.4, kind: 'rock', strength: 0.6 },
-    { x: 9.5, y: 12.6, r: 0.35, kind: 'scorch', strength: 0.35 },
-  ]);
-  T.road({ xs, ys }, { kind: 'earth', width: 0.62, kerb: true });
-  T.darken([[-0.3, -0.12], [10.3, -0.12]], 0.1, 0.25);
+  const T = B.ground, W = B.W, H = B.H, PPT = B.PPT;
+  T.base(SAND, { calm: 0.85, seed: 7, grain: 0.75 });
 
-  // ---- north edge: palisade with a rough stone gateway where the road comes in; trees behind ----
-  const trees = [[0.3, -0.28, 0], [3.4, -0.25, 1], [6.1, -0.28, 0], [8.9, -0.25, 1]];
-  trees.forEach(([x, y, k], i) => B.place(k ? K.tree(31 + i * 5, 1.05) : K.tree(53 + i * 3, 1.15, { leaves: K.LEAVES.dark }), x, y, { name: 'tree', sort: y, shadow: 0.45 }));
+  // broad variation: reddish ochre and pale sandy zones; sparse dry grass in drifts
+  T.fn((x, y, c, gx, gy) => {
+    const red = smoothstep(0.5, 0.78, fbm2(x * 0.2 + 3, y * 0.2 + 7, 3)) * 0.4;
+    const pale = smoothstep(0.55, 0.8, fbm2(x * 0.32 + 50, y * 0.32 - 9, 3)) * 0.35;
+    const tR = [152, 112, 74], tP = [168, 146, 106];
+    for (let i = 0; i < 3; i++) { c[i] = mix(c[i], tR[i] + (c[i] - 140) * 0.6, red); c[i] = mix(c[i], tP[i] + (c[i] - 140) * 0.6, pale); }
+    const gz = smoothstep(0.48, 0.72, fbm2(x * 0.8 + 20, y * 0.8 - 3, 3));
+    if (gz > 0) {
+      const h = hash2(gx * 5 + 3, gy * 3 + 1), h2 = hash2(gx + 11, (gy >> 1) * 7);
+      if (h > 0.84) { const t = gz * 0.65 * (h - 0.84) / 0.16 + gz * 0.2; c[0] = mix(c[0], 186, t); c[1] = mix(c[1], 168, t); c[2] = mix(c[2], 118, t); } // straw blades
+      else if (h < 0.1 && h2 > 0.4) { const t = gz * 0.5; c[0] = mix(c[0], 112, t); c[1] = mix(c[1], 110, t); c[2] = mix(c[2], 70, t); } // grey-green tufts
+    }
+  });
+
+  // irrigated basins and stubble fields (gently warped edges, irregular basins, low contrast)
+  T.fn((x, y, c, gx, gy) => {
+    const hit = inField(x, y);
+    if (!hit) return;
+    const { f, e, u, v } = hit;
+    const w = smoothstep(-0.08, 0.1, e);
+    const fine = hash2(gx, gy) - 0.5, n = fbm2(x * 1.3 + f.seed * 9, y * 1.3, 3);
+    const along = f.rows === 'x' ? v : u;
+    const rows = 0.5 + 0.5 * Math.sin(along * Math.PI * 2 / 0.12 + (fbm2(x * 2, y * 2, 2) - 0.5) * 2);
+    let tgt;
+    if (f.kind === 'green') {
+      const wu = (u - f.x0) / 0.66 + (fbm2(x * 1.7 + 3, y * 1.7, 2) - 0.5) * 0.5, wv = (v - f.y0) / 0.56 + (fbm2(x * 1.7, y * 1.7 + 8, 2) - 0.5) * 0.5;
+      const bid = hash2(Math.floor(wu) + f.seed * 13, Math.floor(wv) + 3);
+      const soil = bid < 0.18 ? [108, 92, 64] : [126, 106, 74]; // a few freshly flooded basins
+      const lush = clamp((bid < 0.18 ? 0.15 : 0.5 + bid * 0.4) + (n - 0.5) * 0.5);
+      const crop = [94, 104, 60];
+      const k = clamp(lush * (0.7 + rows * 0.3));
+      tgt = [mix(soil[0], crop[0], k) + fine * 14, mix(soil[1], crop[1], k) + fine * 14, mix(soil[2], crop[2], k) + fine * 10];
+      const fu = wu - Math.floor(wu), fv = wv - Math.floor(wv);
+      const bund = Math.max(smoothstep(0.06, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.07, 0.0, Math.min(fv, 1 - fv))) * 0.45;
+      tgt = [mix(tgt[0], 146 + fine * 12, bund), mix(tgt[1], 126 + fine * 12, bund), mix(tgt[2], 88 + fine * 10, bund)];
+    } else {
+      tgt = [158 + rows * 8 + fine * 18 + (n - 0.5) * 14, 138 + rows * 7 + fine * 16 + (n - 0.5) * 12, 94 + rows * 5 + fine * 12];
+    }
+    const rim = smoothstep(0.06, 0.0, Math.abs(e - 0.03)) * 0.4;
+    tgt = [mix(tgt[0], 150, rim), mix(tgt[1], 128, rim), mix(tgt[2], 90, rim)];
+    for (let i = 0; i < 3; i++) c[i] = mix(c[i], tgt[i], w * 0.88);
+  });
+
+  // ditches: a thread of water, damp dark banks, a green fringe with reeds
+  T.fn((x, y, c, gx, gy) => {
+    const d = ditchDist(x + (fbm2(x * 2.2, y * 2.2 + 3, 3) - 0.5) * 0.1, y + (fbm2(x * 2.2 + 6, y * 2.2, 3) - 0.5) * 0.1) + (noise2(gx * 0.12, gy * 0.12) - 0.5) * 0.012;
+    if (d > 0.2) return;
+    const sp = hash2(gx * 3, gy + 17);
+    const fringe = smoothstep(0.2, 0.05, d) * (0.35 + 0.45 * noise2(gx * 0.15 + 4, gy * 0.15));
+    c[0] = mix(c[0], 104, fringe); c[1] = mix(c[1], 112, fringe); c[2] = mix(c[2], 64, fringe);
+    if (sp > 0.82 && d < 0.13) { const t = 0.6 * smoothstep(0.13, 0.05, d); c[0] = mix(c[0], 74, t); c[1] = mix(c[1], 90, t); c[2] = mix(c[2], 46, t); }
+    const damp = smoothstep(0.065, 0.03, d);
+    c[0] = mix(c[0], 92, damp); c[1] = mix(c[1], 80, damp); c[2] = mix(c[2], 58, damp);
+    const water = smoothstep(0.03, 0.018, d);
+    const hl = sp > 0.93 ? 30 : 0;
+    c[0] = mix(c[0], 84 + hl, water); c[1] = mix(c[1], 98 + hl, water); c[2] = mix(c[2], 90 + hl, water);
+  });
+
+  // sun-baked cracked clay: pale plates with a dark crack network, frayed edges
+  T.fn((x, y, c, gx, gy) => {
+    let w = 0;
+    for (const p of CRACKED) {
+      const dd = Math.hypot((x - p.x) / p.r, (y - p.y) / p.ry) + (fbm2(x * 2.4 + 70, y * 2.4 + 5, 3) - 0.5) * 0.7;
+      w = Math.max(w, smoothstep(1.0, 0.55, dd));
+    }
+    if (w <= 0) return;
+    const fine = hash2(gx, gy) - 0.5;
+    const plate = [170 + fine * 12, 150 + fine * 11, 110 + fine * 9];
+    for (let i = 0; i < 3; i++) c[i] = mix(c[i], plate[i], w * 0.75);
+    const ce = cellEdge(x * 9 + 0.3, y * 9 + 0.7);
+    const crack = smoothstep(0.07, 0.025, ce) * w;
+    c[0] = mix(c[0], 104, crack * 0.75); c[1] = mix(c[1], 86, crack * 0.75); c[2] = mix(c[2], 62, crack * 0.75);
+  });
+
+  // the road: packed earth, two cart ruts, pale limestone kerbs that cast a short shadow; dusty verges
+  const P = B.path, xs = [1.5, ...Array.from(P.px), 4.5], ys = [-1.8, ...Array.from(P.py), 15.2];
+  const line = K.toLine({ xs, ys });
+  const RF = roadField(line, W, H, PPT, 0.62);
+  const hw0 = 0.31;
+  T.fn((x, y, c, gx, gy) => {
+    const k = (gy + Math.round(0.5 * PPT)) * W + gx; if (k < 0 || k >= W * H) return;
+    const d0 = RF.D[k]; if (d0 > 0.62) return;
+    const lat = RF.LAT[k], s = RF.I[k] * RF.step, al = Math.abs(lat);
+    const en = fbm2(x * 1.6 + 70, y * 1.6 + 5, 4), sp = hash2(gx, gy), fine = sp - 0.5;
+    const hw = hw0 + (noise2(RF.I[k] * 0.11, lat > 0 ? 3 : 9) - 0.5) * 0.02;
+    // dusty verge: lighter trodden earth fraying into the ground
+    const verge = smoothstep(hw + 0.3, hw + 0.04, d0 + (en - 0.5) * 0.22);
+    if (verge > 0) { const keep = hash2(gx >> 1, (gy >> 1) + 5) > 0.55 ? 0.4 * (1 - verge) : 0; const t = verge * 0.7 * (1 - keep); c[0] = mix(c[0], 164 + fine * 16, t); c[1] = mix(c[1], 142 + fine * 14, t); c[2] = mix(c[2], 102 + fine * 12, t); }
+    // kerb shadow outside the kerb on the side away from the sun (south-east)
+    const nx = (x - line.xs[RF.I[k]]) / (d0 || 1), ny = (y - line.ys[RF.I[k]]) / (d0 || 1);
+    const toSE = (nx + ny) * 0.7071;
+    if (d0 > hw && d0 < hw + 0.05 && toSE > 0) { const t = smoothstep(hw + 0.05, hw + 0.01, d0) * toSE * 0.35; for (let i = 0; i < 3; i++) c[i] *= 1 - t; }
+    if (d0 < hw + 0.01) {
+      const ruts = Math.exp(-Math.pow((al - hw * 0.45) / 0.05, 2));
+      const st = fbm2(x * 4 + 300, y * 4, 3);
+      let r = 136 + (st - 0.5) * 14 + fine * 16 - ruts * 16, g = 111 + (st - 0.5) * 12 + fine * 14 - ruts * 14, b = 78 + (st - 0.5) * 9 + fine * 11 - ruts * 10;
+      if (sp > 0.96) { r += 20; g += 18; b += 14; } // grit
+      // kerb shadow inside the road where the kerb is on the sun side (north-west)
+      if (toSE < 0 && d0 > hw - 0.08) { const t = smoothstep(hw - 0.08, hw - 0.04, d0) * -toSE * 0.3; r *= 1 - t; g *= 1 - t; b *= 1 - t; }
+      // kerb stones: pale limestone blocks with dark joints, lit on the top
+      const kb = smoothstep(0.03, 0.016, Math.abs(d0 - hw + 0.018));
+      if (kb > 0) {
+        const bi = Math.floor(s * 7.5), joint = (s * 7.5) % 1 < 0.1 ? 1 : 0;
+        const kc = 166 + (hash2(bi, lat > 0 ? 1 : 2) - 0.5) * 26 + fine * 12;
+        let kr = kc, kg = kc * 0.95, kbb = kc * 0.84;
+        if (joint) { kr *= 0.62; kg *= 0.62; kbb *= 0.62; }
+        r = mix(r, kr, kb); g = mix(g, kg, kb); b = mix(b, kbb, kb);
+      }
+      const t = smoothstep(hw + 0.012, hw - 0.004, d0);
+      c[0] = mix(c[0], r, t); c[1] = mix(c[1], g, t); c[2] = mix(c[2], b, t);
+    }
+  });
+  // trodden ground at both ends of the road and under the walls
+  T.patches([
+    { x: 1.5, y: -0.25, r: 1.0, ry: 0.35, kind: 'own', colors: [[150, 128, 92], [166, 144, 104]], strength: 0.6 },
+    { x: 4.5, y: 14.35, r: 1.4, ry: 0.3, kind: 'own', colors: [[150, 128, 92], [166, 144, 104]], strength: 0.6 },
+  ]);
+
+  // ground of the three scenery plots
+  // NE: dark irrigated earth under the palms with green underplanting
+  T.fn((x, y, c, gx, gy) => {
+    const inNE = (x > 5 && y < 1) || (x > 9 && y < 2);
+    const soft = smoothstep(-0.15, 0.12, Math.min(x - 5.0, 1.0 - y + (x > 9 ? 1 : 0)) + (fbm2(x * 2.5, y * 2.5 + 1, 3) - 0.5) * 0.25);
+    if (!inNE && soft <= 0) return;
+    const fine = hash2(gx, gy) - 0.5, n = fbm2(x * 2 + 4, y * 2, 3);
+    const green = smoothstep(0.42, 0.62, n);
+    const tgt = [mix(112, 90, green) + fine * 16, mix(96, 102, green) + fine * 16, mix(66, 56, green) + fine * 12];
+    const w = soft * 0.8;
+    for (let i = 0; i < 3; i++) c[i] = mix(c[i], tgt[i], w);
+  }, 4.8, -0.5, 10, 2.2);
+  T.patches([
+    { x: 1.0, y: 13.0, r: 1.05, ry: 1.0, kind: 'own', colors: [[156, 134, 98], [172, 150, 110]], strength: 0.85 }, // SW: swept yard
+    { x: 9.15, y: 13.15, r: 0.95, ry: 0.9, kind: 'own', colors: [[150, 134, 106], [174, 156, 124]], strength: 0.85 }, // SE: stone chippings
+    { x: 9.4, y: 12.5, r: 0.5, ry: 0.45, kind: 'gravel', strength: 0.4 },
+  ]);
+
+  // scrub: small dark bushes painted flat with a soft shadow to the south-east
+  {
+    const r = K.rng(77), spots = [];
+    let tries = 0;
+    while (spots.length < 70 && tries++ < 2000) {
+      const x = 0.05 + r() * 9.9, y = -0.3 + r() * 14.6;
+      const k = Math.floor((y + 0.5) * PPT) * W + Math.floor(x * PPT);
+      if (RF.D[k] < 0.5) continue;
+      if (inField(x, y)) continue;
+      if ((x > 5 && y < 1) || (x > 9 && y < 2) || (x < 2 && y > 12) || (x > 8 && y > 12)) continue;
+      const n = 1 + Math.floor(r() * 3);
+      for (let j = 0; j < n; j++) spots.push([x + (r() - 0.5) * 0.18, y + (r() - 0.5) * 0.14, 0.035 + r() * 0.035]);
+    }
+    for (const [sx, sy, sr] of spots) {
+      T.fn((x, y, c, gx, gy) => {
+        const lump = (noise2(gx * 0.5 + sx * 9, gy * 0.5 + sy * 9) - 0.5) * 0.4;
+        const dsh = Math.hypot(x - sx - sr * 0.55, y - sy - sr * 0.5) / sr + lump;
+        const sh = smoothstep(1.15, 0.6, dsh) * 0.3;
+        for (let i = 0; i < 3; i++) c[i] *= 1 - sh;
+        const db = Math.hypot(x - sx, y - sy) / sr + lump;
+        const t = smoothstep(1.0, 0.75, db);
+        if (t <= 0) return;
+        const lit = clamp(0.5 - ((x - sx) + (y - sy)) / sr * 0.6), fine = hash2(gx, gy) - 0.5;
+        c[0] = mix(c[0], 76 + lit * 34 + fine * 14, t); c[1] = mix(c[1], 80 + lit * 30 + fine * 14, t); c[2] = mix(c[2], 46 + lit * 18 + fine * 10, t);
+      }, sx - sr * 2, sy - sr * 2, sx + sr * 2.5, sy + sr * 2.5);
+    }
+  }
+  T.darken([[-0.3, -0.12], [10.3, -0.12]], 0.1, 0.2);
+
+  // ---- north edge: palisade with a rough stone gateway where the road comes in; palms behind ----
+  [[0.35, -0.3, 0.95], [3.3, -0.32, 1.0], [4.4, -0.26, 0.85]].forEach(([x, y, h], i) => B.place(palm(400 + i * 7, h), x, y, { name: 'palm', sort: y - 0.05, shadow: 0.5 }));
   for (const [x0, x1] of [[-0.2, 0.92], [2.08, 10.2]]) B.place(palisade(x1 - x0, Math.round(x0 * 10) + 5), (x0 + x1) / 2, -0.3, { name: 'palisade', sort: -0.3 });
   B.place(stoneGate(), 1.5, 0.12, { name: 'stone gateway', ss: 2, quality: 1, sort: 0.12 });
 
-  // ---- corner dressing: pots, stones and a dry shrub on the free outer corner of each turn (lane tiles) ----
-  const W = [[1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3]];
-  for (let i = 1; i < W.length - 1; i++) {
-    const [c, r] = W[i];
-    const d1 = [Math.sign(W[i][0] - W[i - 1][0]), Math.sign(W[i][1] - W[i - 1][1])], d2 = [Math.sign(W[i + 1][0] - c), Math.sign(W[i + 1][1] - r)];
+  // ---- corner dressing: pots, stones and scrub on the free outer corner of each turn (lane tiles) ----
+  const WP = [[1, -1.3], [1, 2], [8, 2], [8, 5], [1, 5], [1, 8], [8, 8], [8, 11], [4, 11], [4, 14.3]];
+  for (let i = 1; i < WP.length - 1; i++) {
+    const [c, r] = WP[i];
+    const d1 = [Math.sign(WP[i][0] - WP[i - 1][0]), Math.sign(WP[i][1] - WP[i - 1][1])], d2 = [Math.sign(WP[i + 1][0] - c), Math.sign(WP[i + 1][1] - r)];
     const ox = d1[0] - d2[0], oy = d1[1] - d2[1];
     const x = c + 0.5 + ox * 0.36, y = r + 0.5 + oy * 0.36;
-    const m = i % 3 === 0 ? K.bush(60 + i, 0.8, { leaves: K.LEAVES.dry }) : i % 3 === 1 ? potGroup(i) : K.rocks(30 + i, 3, 0.04, 0.035);
+    const m = i % 3 === 0 ? scrub(60 + i, 0.8) : i % 3 === 1 ? potGroup(i) : K.rocks(30 + i, 3, 0.04, 0.035, SANDROCK);
     B.place(m, x, y, { name: 'corner dressing', sort: y });
   }
   B.place(potGroup(21), 1.86, 0.8, { name: 'pots', sort: 0.8 });
 
   // ---- scenery plots (never buildable, filled in every age) ----
-  // north-east: an olive grove with a stone well
-  {
-    const rows = [[5.35, 0.3], [6.15, 0.3], [6.95, 0.3], [7.75, 0.3], [8.55, 0.3], [9.4, 0.3], [5.75, 0.8], [6.55, 0.8], [7.35, 0.8], [8.95, 0.8], [9.55, 1.3], [9.45, 1.82]];
-    rows.forEach(([x, y], i) => B.place(K.tree(200 + i * 7, 0.72, { leaves: OLIVE, trunk: 0x5e564a }), x + ((i * 37) % 7 - 3) * 0.02, y, { name: 'NE olive', sort: y }));
-    B.place(well(), 8.2, 0.85, { name: 'NE well', sort: 0.85 });
-    B.place(potGroup(31), 7.9, 0.95, { name: 'NE pots', sort: 0.95 });
-  }
-  // south-west: two flat-roofed mud-brick houses and a domed granary
-  B.place(K.scale(house(0.5, 0.34, 0.4, 1), 1.35), 0.6, 12.4, { name: 'SW house', ss: 2, sort: 12.45 });
-  B.place(K.scale(granary(), 1.3), 1.5, 12.6, { name: 'SW granary', ss: 2, sort: 12.55 });
-  B.place(K.scale(house(0.62, 0.28, 0.42, 2), 1.3), 0.8, 13.5, { name: 'SW house', ss: 2, sort: 13.45 });
-  B.place(K.tree(260, 0.75, { leaves: OLIVE, trunk: 0x5e564a }), 1.75, 13.2, { name: 'SW olive', sort: 13.2 });
-  B.place(potGroup(33), 1.65, 13.75, { name: 'SW pots', sort: 13.55 });
-  // south-east: a potter's kiln yard with stacked stone blocks
-  B.place(K.scale(kiln(), 1.4), 9.5, 12.55, { name: 'SE kiln', ss: 2, sort: 12.5 });
-  B.place(K.scale(blocks(5), 1.4), 8.45, 13.45, { name: 'SE blocks', sort: 13.5 });
-  B.place(K.tree(270, 0.8, { leaves: OLIVE, trunk: 0x5e564a }), 9.7, 13.2, { name: 'SE olive', sort: 13.2 });
-  B.place(potRows(), 9.25, 13.6, { name: 'SE pots', sort: 13.45 });
+  B.place(palmGrove(), 7.5, 0.5, { name: 'NE palm grove', ss: 2, sort: 0.5, shadow: 0.7 });
+  B.place(farmstead(), 1.0, 13.0, { name: 'SW farmstead', ss: 2, quality: 1, sort: 13.0 });
+  B.place(quarryYard(), 9.0, 13.0, { name: 'SE quarry yard', ss: 2, quality: 1, sort: 13.0 });
 
   // ---- south edge: the temple pylon gateway and mud-brick walls ----
   B.place(pylon(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });
   for (const [x0, x1] of [[-0.1, 3.42], [5.58, 10.1]]) B.place(mudWall(x1 - x0), (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
-  [[0.7, 14.12], [2.4, 14.1], [7.0, 14.1], [8.9, 14.12]].forEach(([x, y], i) => B.place(i % 2 ? potGroup(10 + i) : K.bush(40 + i, 1.2, { leaves: K.LEAVES.dry }), x, y, { name: 'margin', sort: y }));
+  [[2.4, 14.1], [7.0, 14.1]].forEach(([x, y], i) => B.place(i % 2 ? potGroup(10 + i) : scrub(40 + i, 1.1), x, y, { name: 'margin', sort: y }));
 
   // flat stones lying in the fields (allowed on tiles)
-  [[7.3, 3.6, 0.12], [0.5, 6.5, 0.1], [9.4, 9.6, 0.12], [2.6, 12.9, 0.1]].forEach(([x, y, s], i) => B.place(K.outcrop(80 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+  [[7.3, 3.6, 0.12], [0.5, 6.5, 0.1], [9.4, 9.6, 0.12], [3.6, 12.4, 0.1]].forEach(([x, y, s], i) => B.place(K.outcrop(80 + i, s, SANDROCK), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
 }
 
 /** Clay pots and an amphora in a small group. */
@@ -249,69 +413,3 @@ export function pylon() {
   return g;
 }
 
-/** Stone well: a round curb, two posts and a beam with a rope and bucket. */
-function well() {
-  const g = K.group(), st = K.masonry(0x7a7264, { size: 0.06, c2: 0x5a544a });
-  g.add(K.lathe([[0.1, 0], [0.13, 0], [0.13, 0.12], [0.1, 0.12]], st, 20));
-  g.add(K.at(K.cyl(0.1, 0.1, 0.005, K.surface('plain', 0x1e2426, { rough: 0.3 }), 20), 0, 0.09, 0));
-  for (const s of [-1, 1]) g.add(K.box(0.03, 0.26, 0.03, timber(), 0.006, s * 0.12, 0.0, 0));
-  g.add(K.rod([-0.14, 0.25, 0], [0.14, 0.25, 0], 0.014, timberDark()));
-  g.add(K.rod([0, 0.25, 0], [0, 0.15, 0], 0.004, K.rope(0x8a7a5a), 4));
-  g.add(K.at(K.cyl(0.025, 0.02, 0.04, K.wood(0x5a4630), 10), 0, 0.12, 0));
-  return g;
-}
-/** Flat-roofed mud-brick house: plastered walls, roof beams sticking out, a dark doorway and a parapet. */
-function house(w, h, d, seed) {
-  const g = K.group(), part = K.group();
-  const wall = K.plaster(seed % 2 ? 0x958064 : 0x8a7860, { c2: 0x76644c }), roof = K.plaster(0x7a6a52, { c2: 0x5e503c });
-  part.add(K.box(w, h, d, wall, 0.02, 0, 0, 0));
-  part.add(K.box(w + 0.02, 0.03, d + 0.02, roof, 0.01, 0, h, 0));
-  for (const [ww, dd, x, z] of [[w + 0.02, 0.03, 0, d / 2], [w + 0.02, 0.03, 0, -d / 2], [0.03, d + 0.02, w / 2, 0], [0.03, d + 0.02, -w / 2, 0]]) part.add(K.box(ww, 0.04, dd, wall, 0.008, x, h + 0.03, z));
-  for (let i = 0; i < 4; i++) part.add(K.rod([-w / 2 + 0.07 + i * (w - 0.14) / 3, h - 0.04, d / 2 - 0.04], [-w / 2 + 0.07 + i * (w - 0.14) / 3, h - 0.04, d / 2 + 0.05], 0.012, timberDark(), 6));
-  part.add(K.box(0.1, 0.17, 0.01, K.surface('plain', 0x2a2018, { rough: 0.9 }), 0.003, -w * 0.2, 0, d / 2 + 0.002));
-  part.add(K.box(0.06, 0.05, 0.01, K.surface('plain', 0x2a2018, { rough: 0.9 }), 0.003, w * 0.25, h * 0.55, d / 2 + 0.002));
-  // an awning of cloth on poles by the door and a few sacks on the roof
-  part.add(K.box(0.16, 0.012, 0.1, K.cloth(0x8a7a5a), 0.004, -w * 0.2, 0.2, d / 2 + 0.05));
-  for (const s of [-1, 1]) part.add(K.cyl(0.007, 0.007, 0.2, timberDark(), 5, -w * 0.2 + s * 0.07, 0, d / 2 + 0.095));
-  const sk = K.sack(K.sandbagCloth(0x9a8a66), 0.09, 0.05, 0.06); sk.position.set(w * 0.2, h + 0.055, -0.05); part.add(sk);
-  part.rotation.y = K.yawFor(0, 1);
-  g.add(part);
-  return g;
-}
-/** Beehive granary: a domed mud store on a low plinth with a hatch near the top and a ladder. */
-function granary() {
-  const g = K.group(), m = K.plaster(0x9a8668, { c2: 0x7a684e });
-  g.add(K.bcyl(0.24, 0.06, K.mudBrick(0x7e6a52), 0.01, 20));
-  g.add(K.at(K.lathe([[0.2, 0], [0.22, 0.12], [0.2, 0.3], [0.14, 0.44], [0.06, 0.52], [0, 0.54]], m, 24), 0, 0.06, 0));
-  g.add(K.at(K.box(0.07, 0.06, 0.03, K.wood(0x4e3c28), 0.006, 0, 0.0, 0), 0.0, 0.45, 0.13));
-  g.children[g.children.length - 1].rotation.x = -0.6;
-  g.add(K.ladder([0.12, 0.06, 0.24], [0.08, 0.5, 0.12], 0.06, timberDark()));
-  return g;
-}
-/** Potter's kiln: a squat round mud-brick kiln with a glowing fire mouth and a smoke hole, firewood stacked by it. */
-function kiln() {
-  const g = K.group(), m = K.mudBrick(0x8a6a50, { c2: 0x6a5038 });
-  g.add(K.lathe([[0.24, 0], [0.25, 0.1], [0.22, 0.24], [0.14, 0.34], [0.08, 0.37], [0.08, 0.4], [0.05, 0.4], [0.05, 0.34]], m, 24));
-  g.add(K.at(K.cyl(0.05, 0.05, 0.01, K.surface('plain', 0x1a1410), 12), 0, 0.37, 0));
-  const mouth = K.box(0.1, 0.08, 0.02, K.glow(0xff8a2a, 2.2), 0.01, 0, 0.0, 0.235); g.add(mouth);
-  g.add(K.box(0.14, 0.03, 0.06, m, 0.008, 0, 0.08, 0.235));
-  for (let i = 0; i < 5; i++) { const l = K.log(0.022, 0.2, K.bark(0x5a4836), K.wood(0x9a7a56)); l.rotation.y = Math.PI / 2; l.position.set(-0.32, 0.022 + (i > 2 ? 0.04 : 0), 0.05 + (i % 3) * 0.045 + (i > 2 ? 0.02 : 0)); g.add(l); }
-  return g;
-}
-/** Stacked squared stone blocks from the quarry. */
-function blocks(seed) {
-  const r = K.rng(seed), g = K.group(), cols = [0x7a7264, 0x847a6a, 0x6e665a];
-  const put = (x, y, z, w, h, d) => { const b = K.box(w, h, d, K.masonry(cols[Math.floor(r() * 3)], { size: 0.2, c2: 0x5a544a }), 0.015, x, y, z); b.rotation.y = (r() - 0.5) * 0.2; g.add(b); };
-  put(-0.1, 0, 0, 0.18, 0.1, 0.14); put(0.1, 0, 0.02, 0.18, 0.1, 0.14); put(0.0, 0.1, 0.01, 0.18, 0.09, 0.13);
-  put(-0.05, 0, -0.17, 0.16, 0.1, 0.12); put(0.16, 0, -0.16, 0.12, 0.08, 0.12);
-  return g;
-}
-/** Rows of fresh pots drying on planks. */
-function potRows() {
-  const g = K.group(), pl = K.planks(0x6a5236, { axis: 'x' });
-  for (const z of [-0.08, 0.1]) {
-    g.add(K.box(0.36, 0.03, 0.09, pl, 0.006, 0, 0, z));
-    for (let i = 0; i < 4; i++) { const p = pot(K.terracotta(i % 2 ? 0x9a6a48 : 0xa8764e), 0.75); p.position.set(-0.13 + i * 0.087, 0.03, z); g.add(p); }
-  }
-  return g;
-}

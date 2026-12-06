@@ -91,11 +91,7 @@ export function palmGrove() {
   palms.forEach(([bx, by, h], i) => put(plot, palm(300 + i * 11, h), bx, by));
   put(plot, well(), -0.02, 0.22);
   put(plot, shaduf(), -0.02, 0.0, Math.PI / 2);
-  // low mud-brick basin walls (irrigation bunds) and a pot stack
-  const bund = K.mudBrick(0x927a5a, { c2: 0x76604a });
-  put(plot, K.box(1.0, 0.05, 0.06, bund, 0.015, 0, 0, 0), -0.9, 0.62);
-  put(plot, K.box(0.9, 0.05, 0.06, bund, 0.015, 0, 0, 0), 1.0, 0.62);
-  put(plot, K.box(0.06, 0.05, 0.62, bund, 0.015, 0, 0, 0), 1.48, 1.12);
+  // a pot stack by the well
   put(plot, pots(41), 0.35, 0.4);
   return plot;
 }
@@ -136,35 +132,31 @@ function granary(s = 1) {
   g.add(K.box(0.05, 0.07, 0.012, dark(), 0.003, 0, 0.07, 0.185 * s)); // low door
   return g;
 }
-/** The south-west plot (anchor 1.0, 13.0): a two-storey mud-brick house, a low house, a courtyard wall and two granaries. */
+/** The south-west plot (anchor 1.0, 13.0): a two-storey mud-brick house with a front stair, a low house, two big granaries. */
 export function farmstead() {
   const plot = K.group();
-  // main house, two storeys: lower block with an upper room at the back-west, stair along the front
   const main = K.group();
-  main.add(block(0.78, 0.4, 0.56, plasterLight(), { doorX: 0.15, windows: [-0.2] }));
-  const up = block(0.4, 0.28, 0.34, plasterLight(), { door: true, doorX: 0.06, windows: [] }); up.position.set(-0.17, 0.44, -0.08); main.add(up);
-  // parasol of reeds on poles on the roof terrace
-  main.add(K.box(0.22, 0.02, 0.16, K.thatch(0x9a8452, { axis: 'x' }), 0.006, 0.2, 0.66, 0.05));
-  for (const [x, z] of [[0.11, -0.02], [0.29, -0.02], [0.11, 0.12], [0.29, 0.12]]) main.add(K.cyl(0.008, 0.008, 0.22, timberDark(), 5, x, 0.44, z));
-  // outside stair up the west wall
-  for (let i = 0; i < 5; i++) main.add(K.box(0.1, 0.08 * (i + 1), 0.07, plasterWarm(), 0.01, -0.44, 0, 0.21 - i * 0.075));
-  put(plot, main, -0.42, -0.42);
-  // low house to the south-east with an awning
+  const W = 1.0, Hh = 0.5, D = 0.72;
+  main.add(block(W, Hh, D, plasterLight(), { doorX: -0.25, windows: [0.05, 0.3] }));
+  const up = block(0.5, 0.32, 0.42, plasterLight(), { doorX: 0.1, windows: [] }); up.position.set(-0.2, Hh + 0.04, -0.1); main.add(up);
+  // a reed shade on poles over the roof terrace
+  main.add(K.box(0.28, 0.022, 0.2, K.thatch(0x9a8452, { axis: 'x' }), 0.006, 0.26, Hh + 0.3, 0.12));
+  for (const [x, z] of [[0.14, 0.04], [0.38, 0.04], [0.14, 0.2], [0.38, 0.2]]) main.add(K.cyl(0.009, 0.009, 0.3, timberDark(), 5, x, Hh + 0.02, z));
+  // outside stair along the front wall, rising to the east
+  for (let i = 0; i < 6; i++) main.add(K.box(0.075, 0.08 * (i + 1), 0.09, plasterWarm(), 0.01, -0.02 + i * 0.075, 0, D / 2 + 0.045));
+  put(plot, main, -0.42, -0.36);
   const low = K.group();
-  low.add(block(0.52, 0.3, 0.42, plasterWarm(), { doorX: -0.1, windows: [0.14] }));
-  low.add(K.box(0.24, 0.014, 0.12, K.cloth(0x8e7c58), 0.004, -0.1, 0.22, 0.27));
-  for (const s of [-1, 1]) low.add(K.cyl(0.008, 0.008, 0.22, timberDark(), 5, -0.1 + s * 0.1, 0, 0.32));
-  const sk = K.sack(K.sandbagCloth(0x9a8a66), 0.1, 0.05, 0.07); sk.position.set(0.12, 0.33, -0.05); low.add(sk);
-  put(plot, low, 0.42, 0.5);
-  // two granaries in the north-east corner of the yard
-  put(plot, granary(1.15), 0.5, -0.55);
-  put(plot, granary(0.9), 0.78, -0.18);
-  // courtyard wall along the south-west, a gap at the yard entrance
+  low.add(block(0.62, 0.34, 0.5, plasterWarm(), { doorX: 0.12, windows: [-0.14] }));
+  low.add(K.box(0.26, 0.014, 0.13, K.cloth(0x8e7c58), 0.004, 0.12, 0.25, 0.32));
+  for (const s of [-1, 1]) low.add(K.cyl(0.009, 0.009, 0.25, timberDark(), 5, 0.12 + s * 0.11, 0, 0.37));
+  const sk = K.sack(K.sandbagCloth(0x9a8a66), 0.12, 0.06, 0.08); sk.position.set(-0.12, 0.39, -0.06); low.add(sk);
+  put(plot, low, -0.36, 0.5);
+  put(plot, granary(1.5), 0.56, -0.5);
+  put(plot, granary(1.2), 0.66, 0.12);
   const cw = K.mudBrick(0x9a8262, { c2: 0x7a664c });
-  put(plot, K.box(0.08, 0.16, 0.5, cw, 0.012, 0, 0, 0), -0.88, 0.5);
-  put(plot, K.box(0.5, 0.16, 0.08, cw, 0.012, 0, 0, 0), -0.6, 0.86);
-  put(plot, pots(52), -0.25, 0.45);
-  put(plot, K.bush(70, 0.9, { leaves: K.LEAVES.dry }), 0.85, 0.12);
+  put(plot, K.box(0.5, 0.15, 0.08, cw, 0.012, 0, 0, 0), 0.42, 0.88);
+  put(plot, pots(52), 0.18, 0.5);
+  put(plot, K.bush(70, 0.9, { leaves: K.LEAVES.dry }), 0.86, 0.6);
   return plot;
 }
 
@@ -176,41 +168,43 @@ function stoneBlock(w, h, d, m, x, y, z, ry = 0) { const b = K.box(w, h, d, m, 0
 /** The south-east plot (anchor 9.0, 13.0): a stepped quarry face in the corner, stacked blocks, shear legs with a hanging block, a sledge. */
 export function quarryYard() {
   const plot = K.group();
-  // the quarry face: stepped benches of sandstone, highest in the north-east corner (9,12)
+  // the quarry face: three stepped benches of sandstone with a rough, boulder-strewn top
   const face = K.group();
-  const benches = [[0.62, 0.58, 0.52, 0.0, -0.05], [0.7, 0.38, 0.72, 0.0, 0.05], [0.78, 0.18, 0.86, 0.02, 0.12]];
+  const benches = [[0.7, 0.8, 0.56, 0.0, -0.16], [0.82, 0.52, 0.78, 0.0, -0.05], [0.92, 0.26, 0.96, 0.03, 0.03]];
   benches.forEach(([w, h, d, x, z], i) => {
-    const b = K.box(w, h, d, sandstone([0x8a7254, 0x957c5c, 0x9c8462][i]), 0.03, x, 0, z);
-    b.geometry = K.lumpy(b.geometry, 0.012, 9, 11 + i); face.add(b);
+    const b = K.box(w, h, d, sandstone([0x8a7254, 0x957c5c, 0x9c8462][i]), 0.035, x, 0, z);
+    b.geometry = K.lumpy(b.geometry, 0.014, 8, 11 + i); face.add(b);
   });
-  // half-cut blocks still in the bench (channels between them)
-  for (const [x, z] of [[-0.22, 0.52], [0.02, 0.52], [0.26, 0.52]]) face.add(stoneBlock(0.2, 0.1, 0.16, dressed(), x, 0.18, z));
-  put(plot, face, 0.55, -0.62);
-  // stacked dressed blocks by the road side of the yard
+  for (const [x, z, sz, sd] of [[-0.18, -0.3, 0.13, 3], [0.12, -0.22, 0.1, 5], [0.24, -0.36, 0.12, 8]]) {
+    const rk = K.rock(sd, sz, 0.6, { colors: [0x8e7656, 0x9a8260], moss: 0 }); rk.position.set(x, 0.8, z); face.add(rk);
+  }
+  // half-cut blocks on the lowest bench
+  for (const [x, z] of [[-0.26, 0.42], [0.0, 0.42], [0.26, 0.42]]) face.add(stoneBlock(0.22, 0.12, 0.18, dressed(), x, 0.26, z));
+  put(plot, face, 0.52, -0.52);
+  // stacked dressed blocks
   const st = K.group(), r = K.rng(9);
-  for (const [x, y, z] of [[-0.12, 0, 0], [0.12, 0, 0], [0.0, 0.12, 0.0], [-0.12, 0, -0.2], [0.12, 0, -0.2], [0.0, 0.12, -0.2], [0, 0.24, -0.1]]) st.add(stoneBlock(0.22, 0.12, 0.18, dressed([0xa8916c, 0xb09a74, 0x9e8866][Math.floor(r() * 3)]), x, y, z, (r() - 0.5) * 0.12));
-  put(plot, st, -0.6, 0.45);
+  for (const [x, y, z] of [[-0.14, 0, 0.1], [0.14, 0, 0.1], [-0.14, 0, -0.14], [0.14, 0, -0.14], [0.0, 0.15, 0.1], [0, 0.15, -0.14], [0, 0.3, -0.02]]) st.add(stoneBlock(0.26, 0.15, 0.22, dressed([0xa8916c, 0xb09a74, 0x9e8866][Math.floor(r() * 3)]), x, y, z, (r() - 0.5) * 0.12));
+  put(plot, st, -0.52, 0.48);
   // shear legs (timber A-frame lashed at the top) with a rope and a hanging block
   const sh = K.group();
-  const top = [0, 0.92, 0.04];
-  sh.add(K.rod([-0.22, 0, 0.1], top, 0.02, timber()));
-  sh.add(K.rod([0.22, 0, 0.1], top, 0.02, timber()));
-  sh.add(K.rod([0, 0, -0.36], top, 0.018, timberDark()));
-  sh.add(K.at(K.cyl(0.028, 0.028, 0.05, K.rope(0x8e7a55), 8), 0, 0.88, 0.04));
-  sh.add(K.rod(top, [0, 0.42, 0.05], 0.006, K.rope(0x8e7a55), 4));
-  sh.add(stoneBlock(0.2, 0.13, 0.15, dressed(0xb09a74), 0, 0.29, 0.05, 0.3));
-  sh.add(K.rod([-0.08, 0.42, 0.05], [0.08, 0.42, 0.05], 0.006, K.rope(0x8e7a55), 4));
-  // windlass at the foot of the back leg
-  const wl = K.barrel(0.03, 0.2, timberDark(), 10); wl.rotation.y = Math.PI / 2; wl.position.set(-0.1, 0.12, -0.28); sh.add(wl);
-  for (const s of [-1, 1]) sh.add(K.box(0.03, 0.14, 0.03, timber(), 0.006, s * 0.1, 0, -0.28));
-  put(plot, sh, 0.25, 0.42);
-  // a timber sledge with a block, and chips of stone
+  const top = [0, 1.12, 0.04];
+  sh.add(K.rod([-0.26, 0, 0.12], top, 0.024, timber()));
+  sh.add(K.rod([0.26, 0, 0.12], top, 0.024, timber()));
+  sh.add(K.rod([0, 0, -0.4], top, 0.02, timberDark()));
+  sh.add(K.at(K.cyl(0.032, 0.032, 0.06, K.rope(0x8e7a55), 8), 0, 1.07, 0.04));
+  sh.add(K.rod(top, [0, 0.5, 0.06], 0.007, K.rope(0x8e7a55), 4));
+  sh.add(stoneBlock(0.24, 0.15, 0.18, dressed(0xb09a74), 0, 0.34, 0.06, 0.3));
+  sh.add(K.rod([-0.1, 0.5, 0.06], [0.1, 0.5, 0.06], 0.007, K.rope(0x8e7a55), 4));
+  const wl = K.barrel(0.035, 0.22, timberDark(), 10); wl.rotation.y = Math.PI / 2; wl.position.set(-0.11, 0.14, -0.32); sh.add(wl);
+  for (const s of [-1, 1]) sh.add(K.box(0.035, 0.16, 0.035, timber(), 0.006, s * 0.11, 0, -0.32));
+  put(plot, sh, 0.42, 0.42);
+  // a timber sledge with a block
   const sl = K.group();
-  for (const s of [-1, 1]) sl.add(K.box(0.04, 0.04, 0.4, timberDark(), 0.008, s * 0.1, 0, 0));
-  sl.add(K.box(0.26, 0.02, 0.3, K.planks(0x6e5638, { axis: 'x' }), 0.006, 0, 0.04, 0));
-  sl.add(stoneBlock(0.22, 0.14, 0.24, dressed(0xa48c68), 0, 0.06, 0));
-  put(plot, sl, 0.75, 0.62, 0.15);
-  put(plot, K.rocks(17, 4, 0.08, 0.04), -0.15, 0.8);
+  for (const s of [-1, 1]) sl.add(K.box(0.045, 0.045, 0.44, timberDark(), 0.008, s * 0.11, 0, 0));
+  sl.add(K.box(0.28, 0.022, 0.34, K.planks(0x6e5638, { axis: 'x' }), 0.006, 0, 0.045, 0));
+  sl.add(stoneBlock(0.24, 0.16, 0.26, dressed(0xa48c68), 0, 0.067, 0));
+  put(plot, sl, -0.12, 0.72, 0.25);
+  put(plot, K.rocks(17, 4, 0.08, 0.045, { colors: [0x9a8668, 0x8e7a5e, 0xa48e6e], moss: 0 }), 0.82, 0.8);
   return plot;
 }
 

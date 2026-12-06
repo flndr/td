@@ -81,7 +81,7 @@ const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
 const PICK_EPIC_RARITY = 2;
 /** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
-const HIRE_VALUE = 0.3;
+const HIRE_VALUE = 0.5;
 /** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
 const TUITION_VALUE = 0.5;
 /** Treasury converters (Mercenaries) earn this many times par damage per gold: hired damage per gold is at most
@@ -856,8 +856,9 @@ export class Game implements GameApi {
     hp *= hpScale(def.w) * def.hpMul;
     xp *= xpScale(def.w);
     const g = Math.max(1e-9, def.gold);
-    // Scaled so that gold turned into damage (Mercenaries: 2-3 x G x hpPerGold) can never pay itself back
-    // through kill gold: the hired hp is worth at most HIRE_VALUE x 3 (0.9) of the gold that hired it.
+    // Hired hp is worth at most HIRE_VALUE x ratio of the gold that hired it in kill gold (Mercenaries 1.0, Private
+    // Army 1.5, and only for kills the other towers would not have made: a wave never pays more than its gold).
+    // The binding limit is normally the board peg in hpPerGold() (CONVERT_PAR), which follows what towers deal.
     this.wHpPerGold = (hp / g) * HIRE_VALUE;
     this.wXpPerGold = (xp / g) * TUITION_VALUE;
     this.wGold = def.gold * this.mods.gold;

@@ -24,7 +24,7 @@ import { FREEZE_TIME, SPLASH_SOFTCAP } from '../config';
 import { EF_FAMILY, EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../data/marks';
 import type { PathPoint } from '../types';
 import type { SoundName } from '../audio';
-import { fireSound } from '../audio-map';
+import { fireSound, procSound } from '../audio-map';
 import { AGE_IDS } from '../data/ages';
 import { F_AREA, F_CRIT, F_NOHOOK, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
@@ -82,6 +82,8 @@ const GEN_MASK = 7 << GEN_SHIFT;
 
 /** Pulse sound per form age, built once (fireSound builds a string per call). */
 const PULSE_SND: SoundName[] = AGE_IDS.map((a) => fireSound('snare', a));
+/** In-combat ability sounds (ability / ability_big are for taking a pick, never for combat). */
+const PROC: SoundName = procSound(false), PROC_BIG: SoundName = procSound(true);
 
 // ---------------------------------------------------------------- t.ab slots
 const S_FF = 0;      // Flash Freeze timer (s, while a wave is on the board)
@@ -243,7 +245,7 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   else if (push > 0) ctx.fx.ability('snare.tide.1', cx, cy, cx, cy, r, t);
   if (still || flash) showMeter(t);
   if (p[0] >= 4) { t.pipsMax = TS_EVERY; t.pips = pulses % TS_EVERY; }
-  sound(t, ctx, still ? 'ability_big' : flash || heat ? 'ability' : null);
+  sound(t, ctx, still ? PROC_BIG : flash || heat ? PROC : null);
 
   // Riptide: launched by the first pulse after its timer is ready, from the downstream edge of the field
   if (p[2] >= 5 && ab[S_RIP] >= RT_EVERY) {
@@ -276,7 +278,7 @@ function launchWave(t: SimTower, start: number, ctx: AbilityCtx): boolean {
   w.z = z;
   st.active++;
   ctx.fx.ability('snare.tide.5', pt.x, pt.y, pt2.x, pt2.y, start - w.end, t);
-  sound(t, ctx, 'ability_big');
+  sound(t, ctx, PROC_BIG);
   return true;
 }
 

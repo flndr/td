@@ -15,7 +15,7 @@
 //
 // The Static Charge arc for OTHER towers' hits needs one call from the core's hurt(): see stormChargeArc() below.
 import { COLS } from '../config';
-import { fireSound } from '../audio-map';
+import { fireSound, procSound } from '../audio-map';
 import { AGE_IDS } from '../data/ages';
 import { TM_CHARGING, EF_FAMILY } from '../data/marks';
 import { TIERS, type TierId } from '../data/abilities';
@@ -73,6 +73,7 @@ const ARC_BUCKET = 0.2;         // token bucket depth in seconds of arcs (10/s -
 const EPS = 1e-9;               // timers summed from 1/60 steps
 
 const FIRE_SOUND = AGE_IDS.map((a) => fireSound('storm', a)); // by age index
+const PROC_BIG = procSound(true); // Thunderclap strike, Thunderhead landing
 
 // ---------------------------------------------------------------------------------------------------- t.ab slots
 const AB_STACK_ID = 0;   // Rebound: id of the last main target
@@ -116,10 +117,11 @@ function hasTier(t: SimTower, id: TierId): boolean {
   return t.paths[d.path] >= d.tier;
 }
 
-/** The form's fire sound for a normal shot, 'ability_big' for Thunderclap and Thunderhead; ctx.towerSound keeps
+/** The form's fire sound for a normal shot, the big combat proc (procSound(true)) for Thunderclap and Thunderhead
+ *  ('ability' / 'ability_big' are for taking a pick, never combat); ctx.towerSound keeps
  *  it to one per tower per 60 ms. */
 function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
-  ctx.towerSound(t, big ? 'ability_big' : FIRE_SOUND[t.age]);
+  ctx.towerSound(t, big ? PROC_BIG : FIRE_SOUND[t.age]);
 }
 
 /** Farthest any jump of t can reach (a Charged enemy: x1.5, cap 3.5). */

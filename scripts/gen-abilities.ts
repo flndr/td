@@ -22,6 +22,35 @@ interface JFamily {
 interface JStatus { id: string; name: string; icon: string; line: string; rule: string; stacking: string; cap: string; bosses: string; live_cap: string; sources: string[] }
 interface JRoot { families: JFamily[]; statuses: JStatus[]; structure: { pick_counts: Record<string, number> } }
 
+/** Evaluates a {{expr}} placeholder of a line or rule text: numbers, the tier's own numbers by key, the numbers
+ *  of tiers 1..5 of its path as t1_key .. t5_key, + - * / ( ), and key% (= key x 100). NaN if it cannot. */
+export function textExpr(expr: string, vars: Record<string, number>): number {
+  const src = expr.replace(/\s+/g, '').replace(/([A-Za-z_][A-Za-z_0-9]*)%/g, '($1*100)');
+  const toks = src.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9]*|[-+*/()]/g);
+  if (!toks || toks.join('') !== src) return NaN;
+  let i = 0;
+  const atom = (): number => {
+    const t = toks[i++];
+    if (t === undefined) return NaN;
+    if (t === '(') { const v = sum(); i++; return v; }
+    if (t === '-') return -atom();
+    if (/^\d/.test(t)) return parseFloat(t);
+    return t in vars ? vars[t] : NaN;
+  };
+  const prod = (): number => { let v = atom(); while (toks[i] === '*' || toks[i] === '/') { const op = toks[i++]; const w = atom(); v = op === '*' ? v * w : v / w; } return v; };
+  const sum = (): number => { let v = prod(); while (toks[i] === '+' || toks[i] === '-') { const op = toks[i++]; const w = prod(); v = op === '+' ? v + w : v - w; } return v; };
+  const v = sum();
+  return i === toks.length ? v : NaN;
+}
+/** Fills {{expr}} placeholders of a text with the tier's numbers (so texts never go stale); throws on a bad one. */
+export function fillText(text: string, vars: Record<string, number>, where: string): string {
+  return text.replace(/\{\{([^}]*)\}\}/g, (_m, e: string) => {
+    const v = textExpr(e, vars);
+    if (v !== v) throw new Error(`${where}: cannot evaluate {{${e}}}`);
+    return String(Math.round(v * 100) / 100);
+  });
+}
+
 const FAMILY_ORDER = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
 
 export function generate(): string {
@@ -39,13 +68,20 @@ export function generate(): string {
       pathIds.push(p.id);
       p.tiers.forEach((t, ti) => {
         if (t.id !== `${p.id}.${ti + 1}` || t.tier !== ti + 1) errors.push(`tier id ${t.id} at ${p.id}[${ti}]`);
-        if (t.line.length > 80) errors.push(`${t.id}: card line longer than 80 characters`);
         if (t.showpiece !== (ti === p.tiers.length - 1)) errors.push(`${t.id}: showpiece flag`);
         tierIds.push(t.id);
       });
     });
   }
   if (tierIds.length !== 111) errors.push(`${tierIds.length} tiers, expected 111`);
+  // {{expr}} in line and rule texts: filled from the tier's numbers (t_key-free: own keys bare, path tiers tN_key)
+  for (const f of fams) for (const p of f.paths) for (const t of p.tiers) {
+    const vars: Record<string, number> = {};
+    for (const o of p.tiers) for (const [k, v] of Object.entries(o.numbers)) if (typeof v === 'number') vars[`t${o.tier}_${k}`] = v;
+    for (const [k, v] of Object.entries(t.numbers)) if (typeof v === 'number') vars[k] = v;
+    try { t.line = fillText(t.line, vars, t.id + ' line'); t.rule = fillText(t.rule, vars, t.id + ' rule'); } catch (e) { errors.push(String((e as Error).message)); }
+    if (t.line.length > 80) errors.push(`${t.id}: card line longer than 80 characters`);
+  }
   if (errors.length) throw new Error('abilities.json failed checks:\n' + errors.join('\n'));
 
   const q = (v: unknown) => JSON.stringify(v);

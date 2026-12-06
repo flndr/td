@@ -388,7 +388,7 @@
               "effort": "small",
               "extends": "s.multi in computeStats / firePulse",
               "works_with": null,
-              "card_numbers": "Targets {1+multi} -> {2+multi}",
+              "card_numbers": "Targets {1+multi} -> {1+t_extra_targets+multi}",
               "showpiece": false
             },
             {
@@ -406,7 +406,7 @@
               "effort": "small",
               "extends": "firePulse target loop",
               "works_with": null,
-              "card_numbers": "Targets {2+multi} -> {3+multi}; lone target hit x3",
+              "card_numbers": "Targets {1+t1_extra_targets+multi} -> {1+t_extra_targets+multi}; lone target hit x{1+t_extra_targets}",
               "showpiece": false
             },
             {
@@ -424,14 +424,14 @@
               "effort": "medium",
               "extends": "hurt() returns crit; nearest-unmarked loop from fireTesla",
               "works_with": "Crit perks (Sharp Eyes, Lethality); Pinning Fire on the Longshot path",
-              "card_numbers": "Crit {crit%}: up to 3 bounces",
+              "card_numbers": "Crit {crit%}: up to {t_max_bounces} bounces",
               "showpiece": false
             },
             {
               "id": "shooter.volley.4",
               "tier": 4,
               "name": "Shrapnel",
-              "line": "Enemies it kills burst into 3 fragments that hit enemies nearby.",
+              "line": "Enemies it kills burst into {{fragments}} fragments that hit enemies nearby.",
               "rule": "On a kill by this tower (bounces included) 3 fragments hit the 3 nearest enemies within 1.0 tile for 50% of the killing hit, no crit; fragment kills make no more fragments. Goes through the death queue.",
               "numbers": {
                 "fragments": 3,
@@ -443,14 +443,14 @@
               "effort": "medium",
               "extends": "death queue (dq, QUEUE_CAP)",
               "works_with": null,
-              "card_numbers": "Kill -> 3 x {0.5*dmg}",
+              "card_numbers": "Kill -> {t_fragments} x {t_damage_share*dmg}",
               "showpiece": false
             },
             {
               "id": "shooter.volley.5",
               "tier": 5,
               "name": "Barrage",
-              "line": "Every 8th shot fires at every enemy in range at once.",
+              "line": "Every {{every}}th shot fires at every enemy in range at once.",
               "rule": "A counter (Echo and free Rally shots count). The 8th shot fires one shot at every enemy in range, up to 24, each with the tower's other abilities (bounces, fragments).",
               "numbers": {
                 "every": 8,
@@ -461,7 +461,7 @@
               "effort": "small",
               "extends": "counter on tower + inRange()",
               "works_with": null,
-              "card_numbers": "Every 8th shot: all {n_in_range} enemies in range",
+              "card_numbers": "Every {t_every}th shot: up to {t_max_targets} enemies in range",
               "showpiece": true
             }
           ]
@@ -478,7 +478,7 @@
               "id": "shooter.hailstorm.1",
               "tier": 1,
               "name": "Hailstorm",
-              "line": "Range x0.6, fire rate x2.5. Put it right at a bend.",
+              "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}. Put it right at a bend.",
               "rule": "Range x0.6, fire rate x2.5, damage per shot unchanged.",
               "numbers": {
                 "range_mul": 0.6,
@@ -489,7 +489,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {0.6*range}; Rate {rate} -> {2.5*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate} -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
@@ -508,7 +508,7 @@
               "effort": "small",
               "extends": "one float per tower in towerStep",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> up to {2*rate}/s",
+              "card_numbers": "Rate {rate} -> up to {(1+t_max)*rate}/s",
               "showpiece": false
             },
             {
@@ -528,14 +528,14 @@
               "effort": "small",
               "extends": "Cracked status in hurt()",
               "works_with": "Every tower that hits armour after it, especially Marksman and Bombard",
-              "card_numbers": "Armour on target: -5% per hit, to -50%",
+              "card_numbers": "Armour on target: -{t_cracked_per_hit%}% per hit, to -{t_cracked_cap%}%",
               "showpiece": false
             },
             {
               "id": "shooter.hailstorm.4",
               "tier": 4,
               "name": "Focus Fire",
-              "line": "Each hit in a row on the same enemy deals 4% more, up to triple.",
+              "line": "Each hit in a row on the same enemy deals {{per_hit%}}% more, up to x{{1+max}}.",
               "rule": "Consecutive shots with the same main target: +4% damage per hit, up to +200% (50 hits). A new main target resets it. Extra targets get half the bonus. Best on Strong targeting.",
               "numbers": {
                 "per_hit": 0.04,
@@ -546,7 +546,7 @@
               "effort": "small",
               "extends": "two fields per tower (lockId, lockN)",
               "works_with": null,
-              "card_numbers": "Damage {dmg} -> up to {3*dmg} on one target",
+              "card_numbers": "Damage {dmg} -> up to {(1+t_max)*dmg} on one target",
               "showpiece": false
             },
             {
@@ -565,7 +565,7 @@
               "effort": "medium",
               "extends": "Burning status, Wind-Up cap",
               "works_with": null,
-              "card_numbers": "Rate up to {3*rate}/s; burn {0.4*dmg}/s",
+              "card_numbers": "Rate up to {(1+t_windup_max)*rate}/s; burn {t_burn_share*dmg}/s",
               "showpiece": true
             }
           ]
@@ -582,7 +582,7 @@
               "id": "shooter.longshot.1",
               "tier": 1,
               "name": "Eagle Eye",
-              "line": "Range x1.8, fire rate x0.8. Covers a long stretch of lane.",
+              "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}. Covers a long stretch of lane.",
               "rule": "Range x1.8, fire rate x0.8.",
               "numbers": {
                 "range_mul": 1.8,
@@ -593,14 +593,14 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {1.8*range}; Rate {rate} -> {0.8*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Rate {rate} -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
               "id": "shooter.longshot.2",
               "tier": 2,
               "name": "Piercing",
-              "line": "Shots go through their target and hit the 2 enemies behind it.",
+              "line": "Shots go through their target and hit the {{pierce}} enemies behind it.",
               "rule": "After the main hit the shot carries on 1.5 tiles along its line and hits the next 2 enemies within 0.2 tiles of it at 75%, own crit roll each.",
               "numbers": {
                 "pierce": 2,
@@ -612,14 +612,14 @@
               "effort": "medium",
               "extends": "slim-rectangle scan of 3x3 buckets, shotMark",
               "works_with": null,
-              "card_numbers": "Hits per target 1 -> 3",
+              "card_numbers": "Hits per target 1 -> {1+t_pierce}",
               "showpiece": false
             },
             {
               "id": "shooter.longshot.3",
               "tier": 3,
               "name": "Pinning Fire",
-              "line": "Hits slow enemies 20%; slowed enemies are crit 40% more often.",
+              "line": "Hits slow enemies {{slow%}}%; slowed enemies are crit {{crit_bonus%}}% more often.",
               "rule": "Each hit Slows 20% for 0.6 s (shared Slowed). Hits on Slowed or Frozen enemies get +40% crit chance (crit still caps at 100%).",
               "numbers": {
                 "slow": 0.2,
@@ -631,14 +631,14 @@
               "effort": "small",
               "extends": "slowE per hit, crit roll in hurt()",
               "works_with": "Snare slows count; Ricochet on the Volley path",
-              "card_numbers": "Crit vs slowed {crit%} -> {crit%+40}",
+              "card_numbers": "Crit vs slowed {crit%} -> {crit%+t_crit_bonus%}",
               "showpiece": false
             },
             {
               "id": "shooter.longshot.4",
               "tier": 4,
               "name": "Deep Pierce",
-              "line": "Shots ignore armour and go through 4 enemies, 2.5 tiles deep.",
+              "line": "Shots ignore armour and go through {{pierce}} enemies, {{length}} tiles deep.",
               "rule": "Piercing becomes 4 enemies over 2.5 tiles at 90%. Every hit of this tower ignores armour.",
               "numbers": {
                 "pierce": 4,
@@ -651,14 +651,14 @@
               "effort": "small",
               "extends": "F_PIERCE flag, Piercing numbers",
               "works_with": null,
-              "card_numbers": "Hits per target 3 -> 5; armour ignored",
+              "card_numbers": "Hits per target {1+t2_pierce} -> {1+t_pierce}; armour ignored",
               "showpiece": false
             },
             {
               "id": "shooter.longshot.5",
               "tier": 5,
               "name": "Golden Shot",
-              "line": "Every 12th shot is golden: 15x damage, always crits, hits all in line.",
+              "line": "Every {{every}}th shot is golden: {{damage_mul}}x damage, always crits, hits all in line.",
               "rule": "A counter (Echo and free shots count). The 12th shot deals x15 damage, always crits, and hits every enemy on the line from the tower to the end of its range (width 0.3, crowd falloff from 16).",
               "numbers": {
                 "every": 12,
@@ -671,7 +671,7 @@
               "effort": "medium",
               "extends": "counter + the Marksman line test",
               "works_with": null,
-              "card_numbers": "Every 12th: {15*dmg} x crit, whole line",
+              "card_numbers": "Every {t_every}th: {t_damage_mul*dmg} x crit, whole line",
               "showpiece": true
             }
           ]
@@ -732,7 +732,7 @@
               "id": "bombard.cluster.1",
               "tier": 1,
               "name": "Cluster Bomb",
-              "line": "Each shell bursts into 3 bomblets that land along the lane.",
+              "line": "Each shell bursts into {{bomblets}} bomblets that land along the lane.",
               "rule": "On impact 3 bomblets land 0.18 s later on the lane at +0.55, +1.1 and -0.55 tiles of lane distance from the impact (lane offset alternating +-0.15): 40% damage, 55% radius, may crit, each with its own crowd falloff. Bomblets never trigger Echo or more bomblets (except Chain Cluster).",
               "numbers": {
                 "bomblets": 3,
@@ -749,7 +749,7 @@
               "effort": "small",
               "extends": "shells pool (bomblet flag), path.at",
               "works_with": null,
-              "card_numbers": "Blasts per shell 1 -> 4",
+              "card_numbers": "Blasts per shell 1 -> {1+t_bomblets}",
               "showpiece": false
             },
             {
@@ -768,14 +768,14 @@
               "effort": "small",
               "extends": "shell re-arms itself in shellStep",
               "works_with": null,
-              "card_numbers": "Second blast {0.7*dmg}",
+              "card_numbers": "Second blast {t_damage*dmg}",
               "showpiece": false
             },
             {
               "id": "bombard.cluster.3",
               "tier": 3,
               "name": "Aftershock",
-              "line": "The ground erupts again where the shell hit, 0.6 s later.",
+              "line": "The ground erupts again where the shell hit, {{delay}} s later.",
               "rule": "0.6 s after the first impact a second blast at the same point: 60% damage, full radius. The stream has moved on, so it hits mostly new enemies. Not on bomblets.",
               "numbers": {
                 "delay": 0.6,
@@ -786,14 +786,14 @@
               "effort": "small",
               "extends": "delayed shell entry (x0 = x1)",
               "works_with": null,
-              "card_numbers": "Delayed blast {0.6*dmg}",
+              "card_numbers": "Delayed blast {t_damage*dmg}",
               "showpiece": false
             },
             {
               "id": "bombard.cluster.4",
               "tier": 4,
               "name": "Chain Cluster",
-              "line": "Bomblets burst again: each throws 2 small ones further on.",
+              "line": "Bomblets burst again: each throws {{minis_per_bomblet}} small ones further on.",
               "rule": "Every Cluster bomblet splits once more into 2 mini-bomblets (+-0.55 tiles along the lane): 25% damage, 40% radius, one level only. Sub-blasts per shell capped at 12.",
               "numbers": {
                 "minis_per_bomblet": 2,
@@ -806,14 +806,14 @@
               "effort": "small",
               "extends": "bomblet flag depth 2",
               "works_with": null,
-              "card_numbers": "Blasts per shell 6 -> 12",
+              "card_numbers": "Blasts per shell {1+t1_bomblets+t2_hops+1} -> {1+t1_bomblets*(1+t_minis_per_bomblet)+t2_hops+1}",
               "showpiece": false
             },
             {
               "id": "bombard.cluster.5",
               "tier": 5,
               "name": "Carpet",
-              "line": "Every 4th shot is a carpet: 6 full blasts walking down the lane.",
+              "line": "Every {{every}}th shot is a carpet: {{blasts}} full blasts walking down the lane.",
               "rule": "A counter (Echo counts). The 4th shell lands as 6 full-damage blasts 0.5 tiles apart from the impact toward the exit, 0.08 s apart. Each carpet blast clusters (3 bomblets, no second split).",
               "numbers": {
                 "every": 4,
@@ -826,7 +826,7 @@
               "effort": "medium",
               "extends": "shell sequence in shellStep",
               "works_with": null,
-              "card_numbers": "Every 4th: 6 x {dmg} along 3 tiles",
+              "card_numbers": "Every {t_every}th: {t_blasts} x {dmg} along {t_blasts*t_step} tiles",
               "showpiece": true
             }
           ]
@@ -843,7 +843,7 @@
               "id": "bombard.heavy.1",
               "tier": 1,
               "name": "Heavy Payload",
-              "line": "Fires 60% slower; each shot hits 2.2x harder in a 50% bigger blast.",
+              "line": "Fires {{100-rate_mul%}}% slower, hits {{damage_mul}}x harder in a {{radius_mul%-100}}% bigger blast.",
               "rule": "Fire rate x0.4, damage x2.2, radius x1.5, and this tower's crowd falloff starts at 16 targets instead of 8. Single target x0.9, thick crowd about x1.4.",
               "numbers": {
                 "rate_mul": 0.4,
@@ -856,7 +856,7 @@
               "effort": "small",
               "extends": "computeStats + per-tower softcap in splashScale",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {0.4*rate}/s; Dmg {dmg} -> {2.2*dmg}; Blast {radius} -> {1.5*radius}",
+              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}; Blast {radius} -> {t_radius_mul*radius}; one target x{t_rate_mul*t_damage_mul}/s",
               "showpiece": false
             },
             {
@@ -875,14 +875,14 @@
               "effort": "small",
               "extends": "e.d -= push, Shoved budget",
               "works_with": "Plague pools and Snare fields: enemies walk through them again",
-              "card_numbers": "Shove 0.35 tiles",
+              "card_numbers": "Shove {t_push} tiles",
               "showpiece": false
             },
             {
               "id": "bombard.heavy.3",
               "tier": 3,
               "name": "Sunder",
-              "line": "Blasts crack armour: everything hit loses 60% armour for 4 s.",
+              "line": "Blasts crack armour: everything hit loses {{cracked%}}% armour for {{duration}} s.",
               "rule": "Enemies hit are Cracked 60% for 4 s (armour x0.4, shields stop recharging). Shared Cracked: strongest wins.",
               "numbers": {
                 "cracked": 0.6,
@@ -893,14 +893,14 @@
               "effort": "small",
               "extends": "Cracked status",
               "works_with": "Shooter and Marksman hits after it",
-              "card_numbers": "Armour of hit enemies -60%",
+              "card_numbers": "Armour of hit enemies -{t_cracked%}%",
               "showpiece": false
             },
             {
               "id": "bombard.heavy.4",
               "tier": 4,
               "name": "Direct Hit",
-              "line": "The enemy it aims at takes 3x damage, ignoring armour; shells home in.",
+              "line": "The enemy it aims at takes {{damage_mul}}x damage, ignoring armour; shells home in.",
               "rule": "The shell homes on its aimed enemy and lands on it even if it moved; that enemy takes x3 damage ignoring armour; the rest of the blast is normal. Best on Strong targeting.",
               "numbers": {
                 "damage_mul": 3,
@@ -911,14 +911,14 @@
               "effort": "small",
               "extends": "aim kept on the shell, one extra hurt()",
               "works_with": null,
-              "card_numbers": "Aimed enemy {dmg} -> {3*dmg}",
+              "card_numbers": "Aimed enemy {dmg} -> {t_damage_mul*dmg}",
               "showpiece": false
             },
             {
               "id": "bombard.heavy.5",
               "tier": 5,
               "name": "The Big One",
-              "line": "Every 5th shell is the Big One: 6x damage, double blast, huge shove.",
+              "line": "Every {{every}}th shell is the Big One: {{damage_mul}}x damage, double blast, huge shove.",
               "rule": "A counter (Echo counts). The 5th shell deals x6 damage, radius x2, crowd falloff from 32, Shockwave push x2 (budget still applies), shake 0.5.",
               "numbers": {
                 "every": 5,
@@ -931,7 +931,7 @@
               "effort": "small",
               "extends": "counter + multipliers",
               "works_with": null,
-              "card_numbers": "Every 5th: {6*dmg} in {2*radius} tiles",
+              "card_numbers": "Every {t_every}th: {t_damage_mul*dmg} in {t_radius_mul*radius} tiles",
               "showpiece": true
             }
           ]
@@ -948,7 +948,7 @@
               "id": "bombard.siege.1",
               "tier": 1,
               "name": "Artillery",
-              "line": "Range x1.6, a slightly bigger blast; cannot hit right next to itself.",
+              "line": "Range x{{range_mul}}, a slightly bigger blast; cannot hit right next to itself.",
               "rule": "Range x1.6, radius x1.15, minimum range 1.2 tiles, flight 0.8 s (same lead prediction).",
               "numbers": {
                 "range_mul": 1.6,
@@ -961,7 +961,7 @@
               "effort": "small",
               "extends": "computeStats + min-range test in targets()",
               "works_with": null,
-              "card_numbers": "Range {range} -> {1.6*range}; dead zone 1.2",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; dead zone {t_min_range}",
               "showpiece": false
             },
             {
@@ -980,14 +980,14 @@
               "effort": "small",
               "extends": "Burning status; reads e.poison in the blast loop",
               "works_with": "Plague (poison it detonates)",
-              "card_numbers": "Burn {0.3*dmg}/s",
+              "card_numbers": "Burn {t_burn_share*dmg}/s",
               "showpiece": false
             },
             {
               "id": "bombard.siege.3",
               "tier": 3,
               "name": "Twin Salvo",
-              "line": "Fires two shells at two different enemies, each at 75%.",
+              "line": "Fires two shells at two different enemies, each at {{damage%}}%.",
               "rule": "Each shot fires 2 shells at the 2 best targets at least 1.2 tiles apart (one target: both land on it), 75% damage each, every on-hit ability on both.",
               "numbers": {
                 "shells": 2,
@@ -999,14 +999,14 @@
               "effort": "small",
               "extends": "targets(t, 2) with distance filter",
               "works_with": null,
-              "card_numbers": "Shells per shot 1 -> 2 at {0.75*dmg}",
+              "card_numbers": "Shells per shot 1 -> {t_shells} at {t_damage*dmg}",
               "showpiece": false
             },
             {
               "id": "bombard.siege.4",
               "tier": 4,
               "name": "Flare",
-              "line": "Every 3rd shell is a flare: enemies it lights are Exposed +25% for 4 s.",
+              "line": "Every {{every}}rd shell is a flare: enemies it lights are Exposed +{{exposed%}}% for {{duration}} s.",
               "rule": "Every 3rd shell also lights everything within 1.5x its radius: Exposed +25% for 4 s (shared Exposed: strongest wins).",
               "numbers": {
                 "every": 3,
@@ -1019,14 +1019,14 @@
               "effort": "small",
               "extends": "Exposed status",
               "works_with": "Every other tower hitting the lit enemies",
-              "card_numbers": "Lit enemies take +25%",
+              "card_numbers": "Lit enemies take +{t_exposed%}%",
               "showpiece": false
             },
             {
               "id": "bombard.siege.5",
               "tier": 5,
               "name": "Skyfall",
-              "line": "Every 4th shell falls on the biggest crowd anywhere on the map: 4x.",
+              "line": "Every {{every}}th shell falls on the biggest crowd anywhere on the map: {{damage_mul}}x.",
               "rule": "A counter (Echo counts). The 4th shell goes straight up and lands 1.5 s later on the densest lane tile of the whole board (shared Skystrike rule), x4 damage, radius x2, falloff from 16. Range does not matter for it.",
               "numbers": {
                 "every": 4,
@@ -1040,7 +1040,7 @@
               "effort": "medium",
               "extends": "density map from bucket counts, shell re-target",
               "works_with": null,
-              "card_numbers": "Every 4th: {4*dmg} anywhere",
+              "card_numbers": "Every {t_every}th: {t_damage_mul*dmg} anywhere",
               "showpiece": true
             }
           ]
@@ -1101,7 +1101,7 @@
               "id": "snare.frost.1",
               "tier": 1,
               "name": "Flash Freeze",
-              "line": "Every 6 s its pulse freezes everything it touches.",
+              "line": "Every {{every}} s its pulse freezes everything it touches.",
               "rule": "A 6 s timer; the next pulse after it is ready Freezes every enemy in range (shared Frozen: 1.5 s, then 1.5 s immunity, never bosses, off at the live cap). Bosses in that pulse take its full slow instead of half.",
               "numbers": {
                 "every": 6
@@ -1111,14 +1111,14 @@
               "effort": "small",
               "extends": "freeze() gate (Deep Freeze path)",
               "works_with": null,
-              "card_numbers": "Freeze all in {field} tiles every 6 s",
+              "card_numbers": "Freeze all in {field} tiles every {t_every} s",
               "showpiece": false
             },
             {
               "id": "snare.frost.2",
               "tier": 2,
               "name": "Rapid Pulse",
-              "line": "Range x0.6, pulse rate x3: a small, frantic field.",
+              "line": "Range x{{range_mul}}, pulse rate x{{rate_mul}}: a small, frantic field.",
               "rule": "Range x0.6, pulse rate x3, pulse damage x0.8 (about 2.4x the damage on a shorter stretch).",
               "numbers": {
                 "range_mul": 0.6,
@@ -1130,7 +1130,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {0.6*range}; Pulses {rate} -> {3*rate}/s",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Pulses {rate} -> {t_rate_mul*rate}/s",
               "showpiece": false
             },
             {
@@ -1149,14 +1149,14 @@
               "effort": "small",
               "extends": "per-enemy shatter flag, death queue",
               "works_with": "Deep Freeze perk; Marksman Catalyst",
-              "card_numbers": "Frozen enemies take x2",
+              "card_numbers": "Frozen enemies take x{t_damage_mul}",
               "showpiece": false
             },
             {
               "id": "snare.frost.4",
               "tier": 4,
               "name": "Thermal Shock",
-              "line": "Every 4th pulse is a heat flash: 3x damage to slowed and frozen foes.",
+              "line": "Every {{every}}th pulse is a heat flash: {{damage_mul}}x damage to slowed and frozen foes.",
               "rule": "Every 4th pulse does not slow or freeze; it deals x3 pulse damage to every Slowed or Frozen enemy in range and ends their freeze (their immunity starts).",
               "numbers": {
                 "every": 4,
@@ -1167,14 +1167,14 @@
               "effort": "small",
               "extends": "pulse counter in fireCryo",
               "works_with": null,
-              "card_numbers": "Every 4th pulse: {3*dmg} to slowed",
+              "card_numbers": "Every {t_every}th pulse: {t_damage_mul*dmg} to slowed",
               "showpiece": false
             },
             {
               "id": "snare.frost.5",
               "tier": 5,
               "name": "Standstill",
-              "line": "Every 12 s a huge pulse freezes everything within 2.5x its range.",
+              "line": "Every {{every}} s a huge pulse freezes everything within {{range_mul}}x its range.",
               "rule": "A 12 s timer: one pulse with 2.5x range Freezes every non-boss enemy in it (shared Frozen rules, Shatter applies), and bosses in it take its full slow for 1.5 s (85% cap).",
               "numbers": {
                 "every": 12,
@@ -1185,7 +1185,7 @@
               "effort": "small",
               "extends": "timer + freeze() gate",
               "works_with": null,
-              "card_numbers": "Every 12 s: freeze all in {2.5*range} tiles",
+              "card_numbers": "Every {t_every} s: freeze all in {t_range_mul*range} tiles",
               "showpiece": true
             }
           ]
@@ -1202,7 +1202,7 @@
               "id": "snare.brittle.1",
               "tier": 1,
               "name": "Brittle",
-              "line": "Enemies it slows are Exposed: +20% damage from everything.",
+              "line": "Enemies it slows are Exposed: +{{exposed%}}% damage from everything.",
               "rule": "Its pulses set Exposed +20% for as long as its slow lasts (shared Exposed: strongest wins, cap 50%).",
               "numbers": {
                 "exposed": 0.2
@@ -1212,14 +1212,14 @@
               "effort": "small",
               "extends": "Exposed status in hurt()",
               "works_with": "Every damage tower",
-              "card_numbers": "Enemies in field take +20%",
+              "card_numbers": "Enemies in field take +{t_exposed%}%",
               "showpiece": false
             },
             {
               "id": "snare.brittle.2",
               "tier": 2,
               "name": "Wide Field",
-              "line": "Range x1.7, pulse damage x0.5. Slows and marks a whole bend.",
+              "line": "Range x{{range_mul}}, pulse damage x{{damage_mul}}. Slows and marks a whole bend.",
               "rule": "Range x1.7, pulse damage x0.5.",
               "numbers": {
                 "range_mul": 1.7,
@@ -1230,14 +1230,14 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {1.7*range}; Dmg {dmg} -> {0.5*dmg}",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; Dmg {dmg} -> {t_damage_mul*dmg}",
               "showpiece": false
             },
             {
               "id": "snare.brittle.3",
               "tier": 3,
               "name": "Cool Heads",
-              "line": "Towers next to it fire 20% faster. Adds on top of Rally boosts.",
+              "line": "Towers next to it fire {{rate_mul%-100}}% faster. Adds on top of Rally boosts.",
               "rule": "Every non-Snare tower whose centre is within 1.5 tiles gets fire rate x1.2. Several Cool Heads: strongest wins; it multiplies with Rally boosts.",
               "numbers": {
                 "reach": 1.5,
@@ -1248,14 +1248,14 @@
               "effort": "small",
               "extends": "recompute() pass beside the Rally loop",
               "works_with": "Every neighbouring tower",
-              "card_numbers": "Neighbours: rate x1.2",
+              "card_numbers": "Neighbours: rate x{t_rate_mul}",
               "showpiece": false
             },
             {
               "id": "snare.brittle.4",
               "tier": 4,
               "name": "Anchor",
-              "line": "Big enemies and bosses feel its slow and take 3x pulse damage.",
+              "line": "Big enemies and bosses feel its slow and take {{damage_mul_large}}x pulse damage.",
               "rule": "Against large enemies (r >= 0.2) and bosses: bosses take 75% of its slow instead of 50% (85% cap holds, never frozen); its pulse damage on them x3 and not reduced by crowd falloff.",
               "numbers": {
                 "boss_slow_share": 0.75,
@@ -1266,14 +1266,14 @@
               "effort": "small",
               "extends": "slowE parameter, branch in fireCryo",
               "works_with": null,
-              "card_numbers": "Boss slow {0.5*slow} -> {0.75*slow}; big x3",
+              "card_numbers": "Boss slow {0.5*slow} -> {t_boss_slow_share*slow}; big x{t_damage_mul_large}",
               "showpiece": false
             },
             {
               "id": "snare.brittle.5",
               "tier": 5,
               "name": "Shared Chill",
-              "line": "Towers within 2.5 tiles carry its cold: their hits slow and expose.",
+              "line": "Towers within {{reach}} tiles carry its cold: their hits slow and expose.",
               "rule": "Every tower within 2.5 tiles applies this Snare's slow (its current value, 1.0 s) and its Brittle Exposed on every direct hit, wherever that hit lands (secondary hits such as bounces, arcs and fragments do not carry it).",
               "numbers": {
                 "reach": 2.5,
@@ -1311,7 +1311,7 @@
               "effort": "small",
               "extends": "e.d -= push, Shoved budget",
               "works_with": "Plague pools, Bombard blasts",
-              "card_numbers": "Shove 0.12 per pulse",
+              "card_numbers": "Shove {t_push} per pulse",
               "showpiece": false
             },
             {
@@ -1329,7 +1329,7 @@
               "effort": "medium",
               "extends": "targets() on a longer tile list + query() at the target",
               "works_with": null,
-              "card_numbers": "Reach {range} -> {2*range}; field {0.65*range}",
+              "card_numbers": "Reach {range} -> {t_reach_mul*range}; field {t_field_mul*range}",
               "showpiece": false
             },
             {
@@ -1347,7 +1347,7 @@
               "effort": "small",
               "extends": "lane distance of the field centre, Shoved budget",
               "works_with": "Bombard and Plague (one blast, one pool on the knot)",
-              "card_numbers": "Pull 0.2 per pulse",
+              "card_numbers": "Pull {t_pull} per pulse",
               "showpiece": false
             },
             {
@@ -1365,14 +1365,14 @@
               "effort": "small",
               "extends": "death queue",
               "works_with": null,
-              "card_numbers": "Kill in field -> slow spreads 1 tile",
+              "card_numbers": "Kill in field -> slow spreads {t_radius} tile",
               "showpiece": false
             },
             {
               "id": "snare.tide.5",
               "tier": 5,
               "name": "Riptide",
-              "line": "Every 10 s a wave rolls up the lane, dragging everyone back 1 tile.",
+              "line": "Every {{every}} s a wave rolls up the lane, dragging everyone back {{push}} tile.",
               "rule": "Every 10 s a wave starts at the field and travels 3 tiles toward the entrance at 6 tiles/s. Every enemy it passes is Shoved back 1.0 tile (bosses 0.3; shared budget) and Slowed 50% for 2 s.",
               "numbers": {
                 "every": 10,
@@ -1387,7 +1387,7 @@
               "effort": "medium",
               "extends": "moving segment along path, Shoved budget",
               "works_with": null,
-              "card_numbers": "Every 10 s: 3 tiles of lane pushed back 1",
+              "card_numbers": "Every {t_every} s: {t_length} tiles of lane pushed back {t_push}",
               "showpiece": true
             }
           ]
@@ -1476,14 +1476,14 @@
               "effort": "medium",
               "extends": "three line tests from the split point",
               "works_with": null,
-              "card_numbers": "Lines per shot 1 -> 3",
+              "card_numbers": "Lines per shot 1 -> {1+t_prongs}",
               "showpiece": false
             },
             {
               "id": "marksman.lance.3",
               "tier": 3,
               "name": "Momentum",
-              "line": "Each enemy the shot kills makes it 15% stronger for the rest of the way.",
+              "line": "Each enemy the shot kills makes it {{per_kill%}}% stronger for the rest of the way.",
               "rule": "Hits are applied in order along each line; every kill adds +15% damage to the hits after it on that line, up to +300%, applied after falloff.",
               "numbers": {
                 "per_kill": 0.15,
@@ -1494,7 +1494,7 @@
               "effort": "small",
               "extends": "sort hits by 'along', apply in order",
               "works_with": null,
-              "card_numbers": "Up to {4*dmg} at the end of a line",
+              "card_numbers": "Up to {(1+t_max)*dmg} at the end of a line",
               "showpiece": false
             },
             {
@@ -1512,7 +1512,7 @@
               "effort": "medium",
               "extends": "8 line counts per shot (candE)",
               "works_with": null,
-              "card_numbers": "Aims through the densest of 8 lines",
+              "card_numbers": "Aims through the densest of {t_candidates} lines",
               "showpiece": false
             },
             {
@@ -1532,7 +1532,7 @@
               "effort": "medium",
               "extends": "line tests + reflection at the board edge",
               "works_with": null,
-              "card_numbers": "Lines per shot 3 -> 10",
+              "card_numbers": "Lines per shot {1+t2_prongs} -> {t_max_segments}",
               "showpiece": true
             }
           ]
@@ -1561,14 +1561,14 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {0.5*rate}/s; Dmg {dmg} -> {2*dmg}",
+              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}/s; Dmg {dmg} -> {t_damage_mul*dmg}",
               "showpiece": false
             },
             {
               "id": "marksman.executioner.2",
               "tier": 2,
               "name": "Heartseeker",
-              "line": "Always aims at the biggest enemy in range and tears off 2% of its health.",
+              "line": "Always aims at the biggest enemy in range and tears off {{max_hp_share%}}% of its health.",
               "rule": "Target priority: boss, then large enemy (r >= 0.2), then its targeting mode. The main target takes +2% of its max health (shield first) on top. The targeting control shows 'Big first' while it applies.",
               "numbers": {
                 "max_hp_share": 0.02
@@ -1578,7 +1578,7 @@
               "effort": "small",
               "extends": "custom score in targets(), extra term in fireLance",
               "works_with": null,
-              "card_numbers": "+2% of target's max health",
+              "card_numbers": "+{t_max_hp_share%}% of target's max health",
               "showpiece": false
             },
             {
@@ -1597,7 +1597,7 @@
               "effort": "small",
               "extends": "Shoved budget",
               "works_with": null,
-              "card_numbers": "Bosses pushed 0.2 per hit",
+              "card_numbers": "Bosses pushed {t_push_boss} per hit",
               "showpiece": false
             },
             {
@@ -1622,7 +1622,7 @@
               "id": "marksman.executioner.5",
               "tier": 5,
               "name": "Kill Shot",
-              "line": "With a boss in range it charges 3 s, then hits it for 6x + 6% health.",
+              "line": "With a boss in range it charges {{charge}} s, then hits it for {{damage_mul}}x + {{max_hp_share%}}% health.",
               "rule": "While a boss is in range its normal shots pause and it charges for 3 s, then fires a Kill Shot at the boss: x6 damage, guaranteed crit, +6% of the boss's max health, Shove 0.4 (budget). Then it repeats. Without a boss it fires normally.",
               "numbers": {
                 "charge": 3,
@@ -1635,7 +1635,7 @@
               "effort": "small",
               "extends": "charge timer on the tower",
               "works_with": null,
-              "card_numbers": "Every 3 s on a boss: {6*dmg} + 6%",
+              "card_numbers": "Every {t_charge} s on a boss: {t_damage_mul*dmg} + {t_max_hp_share%}%",
               "showpiece": true
             }
           ]
@@ -1652,7 +1652,7 @@
               "id": "marksman.painter.1",
               "tier": 1,
               "name": "Paint",
-              "line": "Everything the shot hits is Exposed: +15% damage from all for 4 s.",
+              "line": "Everything the shot hits is Exposed: +{{exposed%}}% damage from all for {{duration}} s.",
               "rule": "Enemies hit are Exposed +15% for 4 s (shared Exposed: strongest wins, cap 50%).",
               "numbers": {
                 "exposed": 0.15,
@@ -1663,14 +1663,14 @@
               "effort": "small",
               "extends": "Exposed status",
               "works_with": "Every other tower",
-              "card_numbers": "Painted enemies take +15%",
+              "card_numbers": "Painted enemies take +{t_exposed%}%",
               "showpiece": false
             },
             {
               "id": "marksman.painter.2",
               "tier": 2,
               "name": "Long Watch",
-              "line": "Can shoot anywhere on the map; the shot ends 1.5 tiles past its target.",
+              "line": "Can shoot anywhere on the map; the shot ends {{beam_past_target}} tiles past its target.",
               "rule": "Its targeting range is the whole board. The beam ends 1.5 tiles past the target (with Horizon it goes on to the edge).",
               "numbers": {
                 "beam_past_target": 1.5
@@ -1687,7 +1687,7 @@
               "id": "marksman.painter.3",
               "tier": 3,
               "name": "Afterglow",
-              "line": "Shots leave a glowing line on the lane for 2 s that sets foes Burning.",
+              "line": "Shots leave a glowing line on the lane for {{duration}} s that sets foes Burning.",
               "rule": "The lane part of each beam stays as a scar for 2 s; enemies on it are Burning at 30% of the shot's damage per second (shared Burning). At most 4 scars per tower, 24 on the board; ticks 4 times a second.",
               "numbers": {
                 "duration": 2,
@@ -1699,14 +1699,14 @@
               "effort": "medium",
               "extends": "line-zone list modelled on zones",
               "works_with": null,
-              "card_numbers": "Scar burns {0.3*dmg}/s",
+              "card_numbers": "Scar burns {t_burn_share*dmg}/s",
               "showpiece": false
             },
             {
               "id": "marksman.painter.4",
               "tier": 4,
               "name": "Catalyst",
-              "line": "Hits set off poison and burning at once; frozen enemies take 2x.",
+              "line": "Hits set off poison and burning at once; frozen enemies take {{frozen_mul}}x.",
               "rule": "Enemies hit that are Poisoned or Burning take their remaining poison and burn at once x1.5 (the statuses stay on); Frozen enemies hit take x2 from this shot.",
               "numbers": {
                 "dot_burst_mul": 1.5,
@@ -1717,14 +1717,14 @@
               "effort": "small",
               "extends": "reads poison / burn / frozenUntil in fireLance",
               "works_with": "Plague, Snare, Bombard Incendiary, Shooter Firestorm, its own Afterglow",
-              "card_numbers": "Burst = remaining poison+burn x1.5",
+              "card_numbers": "Burst = remaining poison+burn x{t_dot_burst_mul}",
               "showpiece": false
             },
             {
               "id": "marksman.painter.5",
               "tier": 5,
               "name": "Sweep",
-              "line": "Each shot is swept 60 degrees across the lane; paint rises to +30%.",
+              "line": "Each shot is swept {{sweep_deg}} degrees across the lane; paint rises to +{{exposed%}}%.",
               "rule": "Each shot is held 0.5 s and swept 60 degrees from the target toward the enemies behind it (5 sub-beams, one fan on screen); each enemy is hit once. Paint becomes +30% for 6 s.",
               "numbers": {
                 "sweep_deg": 60,
@@ -1737,7 +1737,7 @@
               "effort": "medium",
               "extends": "5 sub-beams over 0.5 s sharing one shot mark",
               "works_with": null,
-              "card_numbers": "Painted +15% -> +30%",
+              "card_numbers": "Painted +{t1_exposed%}% -> +{t_exposed%}%",
               "showpiece": true
             }
           ]
@@ -1797,7 +1797,7 @@
               "id": "rally.drums.1",
               "tier": 1,
               "name": "Volley Call",
-              "line": "Every 4 s, every tower it boosts fires one free extra shot at once.",
+              "line": "Every {{beat}} s, every tower it boosts fires one free extra shot at once.",
               "rule": "A beat timer of 4 s divided by (1 + this Rally's rate boost). On the beat every boosted tower with a target fires once without touching its cooldown (no Echo roll).",
               "numbers": {
                 "beat": 4.0
@@ -1807,7 +1807,7 @@
               "effort": "small",
               "extends": "timer + list of boosted towers from recompute()",
               "works_with": null,
-              "card_numbers": "+1 free shot per {4/(1+buffRate)} s",
+              "card_numbers": "+1 free shot per {t_beat/(1+buffRate)} s",
               "showpiece": false
             },
             {
@@ -1825,14 +1825,14 @@
               "effort": "small",
               "extends": "the Snare pulse code with another damage source",
               "works_with": null,
-              "card_numbers": "Ring hits {0.5*avg_hit}",
+              "card_numbers": "Ring hits {t_share_of_avg_hit*avg_hit}",
               "showpiece": false
             },
             {
               "id": "rally.drums.3",
               "tier": 3,
               "name": "Crescendo",
-              "line": "While its towers keep firing, boost and beat climb to double over 8 s.",
+              "line": "While its towers keep firing, boost and beat climb to double over {{ramp_time}} s.",
               "rule": "A ramp from 0 to 1 rising 1/8 per second while any boosted tower fired in the last second, falling 1/3 per second otherwise. Boost x(1 + ramp), rate part capped at +200% per tower; beat interval divided by (1 + ramp).",
               "numbers": {
                 "ramp_time": 8,
@@ -1850,7 +1850,7 @@
               "id": "rally.drums.4",
               "tier": 4,
               "name": "Rout",
-              "line": "The shock ring shoves enemies back and slows them 30% for 1 s.",
+              "line": "The shock ring shoves enemies back and slows them {{slow%}}% for {{slow_time}} s.",
               "rule": "Shock Ring also Shoves non-boss enemies 0.15 tiles (shared budget) and Slows them 30% for 1 s.",
               "numbers": {
                 "push": 0.15,
@@ -1862,14 +1862,14 @@
               "effort": "small",
               "extends": "Shoved budget, slowE",
               "works_with": null,
-              "card_numbers": "Ring: shove 0.15, slow 30%",
+              "card_numbers": "Ring: shove {t_push}, slow {t_slow%}%",
               "showpiece": false
             },
             {
               "id": "rally.drums.5",
               "tier": 5,
               "name": "Grand Volley",
-              "line": "Every 4th beat, every tower it boosts fires 3 free shots in 1 s.",
+              "line": "Every {{every_beats}}th beat, every tower it boosts fires {{shots}} free shots in {{spread}} s.",
               "rule": "Every 4th beat each boosted tower (the whole network with Relay) fires 3 free shots spread over 1 s, staggered per tower (at most 20 free shots per frame).",
               "numbers": {
                 "every_beats": 4,
@@ -1881,7 +1881,7 @@
               "effort": "small",
               "extends": "beat counter",
               "works_with": null,
-              "card_numbers": "Every 4th beat: 3 free shots each",
+              "card_numbers": "Every {t_every_beats}th beat: {t_shots} free shots each",
               "showpiece": true
             }
           ]
@@ -1908,14 +1908,14 @@
               "effort": "small",
               "extends": "champion id saved on the Rally",
               "works_with": null,
-              "card_numbers": "Champion: +{buffDmg%}% -> +{3*buffDmg%}%",
+              "card_numbers": "Champion: +{buffDmg%}% -> +{t_boost_mul*buffDmg%}%",
               "showpiece": false
             },
             {
               "id": "rally.banner.2",
               "tier": 2,
               "name": "Mentor",
-              "line": "Older towers it boosts get +50% more boost for each age they lag.",
+              "line": "Older towers it boosts get +{{per_age_gap%}}% more boost for each age they lag.",
               "rule": "For a boosted tower older than this Rally: boost x(1 + 0.5 x age gap). Applies to the champion too. Rate part capped at +200%.",
               "numbers": {
                 "per_age_gap": 0.5
@@ -1925,14 +1925,14 @@
               "effort": "small",
               "extends": "tower age in recompute()",
               "works_with": null,
-              "card_numbers": "Stone tower next to Future Rally: x3.5",
+              "card_numbers": "Stone tower next to Future Rally: x{1+5*t_per_age_gap}",
               "showpiece": false
             },
             {
               "id": "rally.banner.3",
               "tier": 3,
               "name": "Spotter",
-              "line": "Every 2 s marks the toughest enemy within 3 tiles: Exposed +30%.",
+              "line": "Every {{every}} s marks the toughest enemy within {{reach}} tiles: Exposed +{{exposed%}}%.",
               "rule": "Every 2 s it marks the enemy with the most health + shield within 3.0 tiles (bosses included) for 4 s: Exposed +30% (shared, strongest wins).",
               "numbers": {
                 "every": 2,
@@ -1945,7 +1945,7 @@
               "effort": "small",
               "extends": "targets() in Strong mode every 2 s, Exposed",
               "works_with": "Marksman and Bombard",
-              "card_numbers": "Toughest enemy takes +30%",
+              "card_numbers": "Toughest enemy takes +{t_exposed%}%",
               "showpiece": false
             },
             {
@@ -1963,7 +1963,7 @@
               "effort": "medium",
               "extends": "dynamic boost at 4 Hz",
               "works_with": null,
-              "card_numbers": "Boss near: boost x2",
+              "card_numbers": "Boss near: boost x{t_boost_mul}",
               "showpiece": false
             },
             {
@@ -1980,7 +1980,7 @@
               "effort": "medium",
               "extends": "multiplier in computeStats; ghost overlay in the renderer",
               "works_with": null,
-              "card_numbers": "Champion damage x2",
+              "card_numbers": "Champion damage x{t_power_mul}",
               "showpiece": true
             }
           ]
@@ -1997,7 +1997,7 @@
               "id": "rally.signal.1",
               "tier": 1,
               "name": "Broadcast",
-              "line": "Range x2, boost x0.6. Reaches a whole cluster from the back.",
+              "line": "Range x{{range_mul}}, boost x{{boost_mul}}. Reaches a whole cluster from the back.",
               "rule": "Range x2 (1.8 -> 3.6 tiles), boost x0.6.",
               "numbers": {
                 "range_mul": 2,
@@ -2008,14 +2008,14 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Range {range} -> {2*range}; boost x0.6",
+              "card_numbers": "Range {range} -> {t_range_mul*range}; boost x{t_boost_mul}",
               "showpiece": false
             },
             {
               "id": "rally.signal.2",
               "tier": 2,
               "name": "Lookout",
-              "line": "Towers it boosts see 0.8 tiles farther.",
+              "line": "Towers it boosts see {{range_add}} tiles farther.",
               "rule": "Boosted towers get +0.8 tiles of range, flat (strongest wins): a Snare goes 1.8 -> 2.6, a Marksman 5.0 -> 5.8.",
               "numbers": {
                 "range_add": 0.8
@@ -2025,14 +2025,14 @@
               "effort": "small",
               "extends": "recompute() before computeTiles()",
               "works_with": null,
-              "card_numbers": "Neighbours' range +0.8",
+              "card_numbers": "Neighbours' range +{t_range_add}",
               "showpiece": false
             },
             {
               "id": "rally.signal.3",
               "tier": 3,
               "name": "Relay",
-              "line": "Links to Rallies within 3 tiles; their towers get the best boost.",
+              "line": "Links to Rallies within {{link}} tiles; their towers get the best boost.",
               "rule": "Rallies within 3.0 tiles of a Relay Rally join its network (chaining through other Relays). Every tower boosted by any member gets the strongest boost in the network; the network shares one beat if any member has Volley Call.",
               "numbers": {
                 "link": 3.0
@@ -2081,7 +2081,7 @@
               "effort": "small",
               "extends": "recompute() pass",
               "works_with": null,
-              "card_numbers": "All {n_towers} towers: +{0.5*buffDmg%}%",
+              "card_numbers": "All {n_towers} towers: +{t_board_share*buffDmg%}%",
               "showpiece": true
             }
           ]
@@ -2152,14 +2152,14 @@
               "effort": "medium",
               "extends": "carrier list, query() per carrier per 0.25 s, status only",
               "works_with": null,
-              "card_numbers": "Up to 4 walking clouds",
+              "card_numbers": "Up to {t_max_per_tower} walking clouds",
               "showpiece": false
             },
             {
               "id": "plague.carrier.2",
               "tier": 2,
               "name": "Long Rot",
-              "line": "Poison clings: enemies stay poisoned 8 s after leaving, not 2.",
+              "line": "Poison clings: enemies stay poisoned {{linger}} s after leaving, not 2.",
               "rule": "This tower's poison lingers 8 s after the enemy leaves a pool or cloud (base 2 s).",
               "numbers": {
                 "linger": 8
@@ -2169,7 +2169,7 @@
               "effort": "small",
               "extends": "per-enemy linger from the source",
               "works_with": "Bombard Incendiary and Marksman Catalyst (more poison to set off)",
-              "card_numbers": "Linger 2 s -> 8 s",
+              "card_numbers": "Linger {linger} s -> {t_linger} s",
               "showpiece": false
             },
             {
@@ -2188,14 +2188,14 @@
               "effort": "small",
               "extends": "per-enemy timer in moveEnemies, Shoved budget",
               "works_with": null,
-              "card_numbers": "15%/s: walk back 0.6 s",
+              "card_numbers": "{t_chance_per_s%}%/s: walk back {t_duration} s",
               "showpiece": false
             },
             {
               "id": "plague.carrier.4",
               "tier": 4,
               "name": "Pandemic",
-              "line": "Carriers that die pass the disease on; 5 carriers with bigger clouds.",
+              "line": "Carriers that die pass the disease on; {{max_per_tower}} carriers with bigger clouds.",
               "rule": "When a carrier dies, the nearest enemy within 2 tiles becomes a carrier for the time left + 3 s. Up to 5 carriers per tower; cloud radius 1.1.",
               "numbers": {
                 "jump_range": 2,
@@ -2208,7 +2208,7 @@
               "effort": "small",
               "extends": "carrier list, death hook",
               "works_with": null,
-              "card_numbers": "Carriers 3 -> 5; cloud 0.8 -> 1.1",
+              "card_numbers": "Carriers {t1_max_per_tower} -> {t_max_per_tower}; cloud {t1_radius} -> {t_radius}",
               "showpiece": true
             }
           ]
@@ -2225,7 +2225,7 @@
               "id": "plague.flood.1",
               "tier": 1,
               "name": "Flood",
-              "line": "Throws 65% slower, but pools are twice as wide and last 3x longer.",
+              "line": "Throws {{100-rate_mul%}}% slower, but pools are {{radius_mul}}x as wide and last {{life_mul}}x longer.",
               "rule": "Fire rate x0.35, pool radius x2, pool life x3, poison x1.25.",
               "numbers": {
                 "rate_mul": 0.35,
@@ -2238,7 +2238,7 @@
               "effort": "small",
               "extends": "computeStats multipliers (fewer zones: a performance win)",
               "works_with": null,
-              "card_numbers": "Pool {radius} -> {2*radius}; life {dur} -> {3*dur} s",
+              "card_numbers": "Pool {radius} -> {t_radius_mul*radius}; life {dur} -> {t_life_mul*dur} s",
               "showpiece": false
             },
             {
@@ -2255,7 +2255,7 @@
               "effort": "small",
               "extends": "zone keeps lane distance, path.at each step",
               "works_with": null,
-              "card_numbers": "Pools crawl 0.35 tiles/s",
+              "card_numbers": "Pools crawl {t_speed} tiles/s",
               "showpiece": false
             },
             {
@@ -2282,7 +2282,7 @@
               "id": "plague.flood.4",
               "tier": 4,
               "name": "Bog",
-              "line": "Pools slow 35% and never dry up while an enemy stands in them.",
+              "line": "Pools slow {{slow%}}% and never dry up while an enemy stands in them.",
               "rule": "Enemies in its pools are Slowed 35% (shared Slowed, bosses half). A pool with an enemy inside does not expire (life capped at 20 s). At the pool cap its pools are recycled last.",
               "numbers": {
                 "slow": 0.35,
@@ -2293,7 +2293,7 @@
               "effort": "small",
               "extends": "slowE in zoneStep, expiry check",
               "works_with": null,
-              "card_numbers": "Pools: slow 35%, last while busy",
+              "card_numbers": "Pools: slow {t_slow%}%, last while busy",
               "showpiece": true
             }
           ]
@@ -2328,7 +2328,7 @@
               "id": "plague.corrosion.2",
               "tier": 2,
               "name": "Build-up",
-              "line": "Poison grows the longer an enemy stays poisoned: up to 4x after 6 s.",
+              "line": "Poison grows the longer an enemy stays poisoned: up to {{max_mul}}x after {{(max_mul-1)/per_second}} s.",
               "rule": "Each second an enemy stays poisoned by this tower its poison rises by +50% of the base, to x4 after 6 s; it resets when the poison ends.",
               "numbers": {
                 "per_second": 0.5,
@@ -2339,14 +2339,14 @@
               "effort": "small",
               "extends": "one field (poisonAge) on the enemy",
               "works_with": null,
-              "card_numbers": "Poison {dmg}/s -> up to {4*dmg}/s",
+              "card_numbers": "Poison {dmg}/s -> up to {t_max_mul*dmg}/s",
               "showpiece": false
             },
             {
               "id": "plague.corrosion.3",
               "tier": 3,
               "name": "Wither",
-              "line": "Poisoned enemies shrivel: max health drops to 60% (bosses 80%).",
+              "line": "Poisoned enemies shrivel: max health drops to {{floor%}}% (bosses {{floor_boss%}}%).",
               "rule": "While poisoned by this tower max health shrinks 5% per second, down to 60% (bosses 80%); current health is clamped; Menders heal only to the shrunken maximum.",
               "numbers": {
                 "per_second": 0.05,
@@ -2358,7 +2358,7 @@
               "effort": "small",
               "extends": "maxHp change on the poison tick",
               "works_with": null,
-              "card_numbers": "Max health down to 60%",
+              "card_numbers": "Max health down to {t_floor%}%",
               "showpiece": false
             },
             {
@@ -2376,7 +2376,7 @@
               "effort": "small",
               "extends": "one never-expiring zone per tower",
               "works_with": null,
-              "card_numbers": "Permanent cloud {2.125*radius} tiles",
+              "card_numbers": "Permanent cloud {t_radius/0.8*radius} tiles",
               "showpiece": true
             }
           ]
@@ -2442,14 +2442,14 @@
               "effort": "medium",
               "extends": "breadth-first queue in fireTesla, one query per struck enemy",
               "works_with": null,
-              "card_numbers": "Hits per shot {1+chain} -> {1+2*chain}",
+              "card_numbers": "Hits per shot {1+chain} -> {min(hit_cap, 1+t_split*chain)}",
               "showpiece": false
             },
             {
               "id": "storm.fork.2",
               "tier": 2,
               "name": "Leaping Arc",
-              "line": "Jumps reach 3 tiles and cross to other lane rows; kills throw sparks.",
+              "line": "Jumps reach {{jump}} tiles and cross to other lane rows; kills throw sparks.",
               "rule": "Jump range 3.0 tiles (from 1.6); once per shot a jump prefers an enemy on another lane row; range +20%. Enemies killed by its lightning spark a 2-jump mini chain at 40% (at most 3 per shot, death queue).",
               "numbers": {
                 "jump": 3.0,
@@ -2463,7 +2463,7 @@
               "effort": "medium",
               "extends": "per-tower jump distance, death queue",
               "works_with": null,
-              "card_numbers": "Jump 1.6 -> 3.0 tiles",
+              "card_numbers": "Jump {jump} -> {t_jump} tiles",
               "showpiece": false
             },
             {
@@ -2482,7 +2482,7 @@
               "effort": "medium",
               "extends": "Fork queue settings",
               "works_with": null,
-              "card_numbers": "No falloff; up to 48 hits",
+              "card_numbers": "No falloff; up to {min(hit_cap, t_max_hits)} hits",
               "showpiece": true
             }
           ]
@@ -2499,7 +2499,7 @@
               "id": "storm.thunder.1",
               "tier": 1,
               "name": "Thunderclap",
-              "line": "One giant strike every 2.5 s: 4x damage, +4 jumps, no falloff.",
+              "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps, no falloff.",
               "rule": "Fire rate x0.33, damage x4, chain +4, no falloff.",
               "numbers": {
                 "rate_mul": 0.33,
@@ -2512,14 +2512,14 @@
               "effort": "small",
               "extends": "computeStats + flag in fireTesla",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {0.33*rate}; Dmg {dmg} -> {4*dmg}; jumps +4",
+              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}; Dmg {dmg} -> {t_damage_mul*dmg}; jumps +{t_chain_add}",
               "showpiece": false
             },
             {
               "id": "storm.thunder.2",
               "tier": 2,
               "name": "Rebound",
-              "line": "Spare jumps strike the main target again; each strike on it adds 10%.",
+              "line": "Spare jumps strike the main target again; each strike on it adds {{per_shot%}}%.",
               "rule": "Jumps that find no unhit enemy strike the first target again at 80%. Consecutive shots on the same main target: +10% per shot, up to +100%; resets on a new target.",
               "numbers": {
                 "rebound_damage": 0.8,
@@ -2538,7 +2538,7 @@
               "id": "storm.thunder.3",
               "tier": 3,
               "name": "Thunderhead",
-              "line": "Every 5 s a bolt from the sky strikes the biggest crowd anywhere, 3x.",
+              "line": "Every {{every}} s a bolt from the sky strikes the biggest crowd anywhere, {{damage_mul}}x.",
               "rule": "Every 5 s a full chain with all its abilities starts on the densest lane tile of the board, or on a boss when one is alive (alternating), at x3 damage, ignoring range (shared Skystrike rule).",
               "numbers": {
                 "every": 5,
@@ -2549,7 +2549,7 @@
               "effort": "medium",
               "extends": "density map from bucket counts",
               "works_with": null,
-              "card_numbers": "Every 5 s: {3*dmg} chain anywhere",
+              "card_numbers": "Every {t_every} s: {t_damage_mul*dmg} chain anywhere",
               "showpiece": true
             }
           ]
@@ -2566,7 +2566,7 @@
               "id": "storm.static.1",
               "tier": 1,
               "name": "Arc Welder",
-              "line": "Range x0.6, fire rate x4, damage x0.3; half of armour ignored.",
+              "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}; half of armour ignored.",
               "rule": "Range x0.6, fire rate x4, damage x0.3, chain -1 (at least 2); its hits ignore half of armour.",
               "numbers": {
                 "range_mul": 0.6,
@@ -2580,7 +2580,7 @@
               "effort": "small",
               "extends": "computeStats multipliers",
               "works_with": null,
-              "card_numbers": "Rate {rate} -> {4*rate}; Range {range} -> {0.6*range}",
+              "card_numbers": "Rate {rate} -> {t_rate_mul*rate}; Range {range} -> {t_range_mul*range}",
               "showpiece": false
             },
             {
@@ -2601,7 +2601,7 @@
               "effort": "medium",
               "extends": "Charged status, token bucket per Storm",
               "works_with": "Shooter (many hits), Marksman; Snare (slowed and frozen)",
-              "card_numbers": "Others' hits spark 30%",
+              "card_numbers": "Others' hits spark {t_arc_share%}%",
               "showpiece": false
             },
             {
@@ -2621,7 +2621,7 @@
               "effort": "medium",
               "extends": "inRange() + one query per target per tick",
               "works_with": null,
-              "card_numbers": "Every 0.25 s: all in range for {0.4*dmg}",
+              "card_numbers": "Every {t_tick} s: all in range for {t_damage*dmg}",
               "showpiece": true
             }
           ]
@@ -2682,7 +2682,7 @@
               "id": "treasury.toll.1",
               "tier": 1,
               "name": "Toll Booth",
-              "line": "Enemies killed within 2 tiles of it pay double gold.",
+              "line": "Enemies killed within {{radius}} tiles of it pay {{gold_mul}}x gold.",
               "rule": "Kills within 2.0 tiles pay x2 kill gold (strongest Toll Booth wins; Treasury kill-gold bonuses on one enemy cap at x4).",
               "numbers": {
                 "radius": 2.0,
@@ -2693,14 +2693,14 @@
               "effort": "small",
               "extends": "per-tile multiplier array read in kill()",
               "works_with": null,
-              "card_numbers": "Kill gold in 2 tiles x2",
+              "card_numbers": "Kill gold in {t_radius} tiles x{t_gold_mul}",
               "showpiece": false
             },
             {
               "id": "treasury.toll.2",
               "tier": 2,
               "name": "Gold Dust",
-              "line": "Each payout dusts the nearest lane: enemies there slow 25%, pay +50%.",
+              "line": "Each payout dusts the nearest lane: enemies there slow {{slow%}}%, pay +{{gilded%}}%.",
               "rule": "On every payout (the gold is still paid) a dust zone of radius 0.9 lies on the lane point nearest to it (within 3 tiles) for 4 s. Enemies in it are Slowed 25% and Gilded +50% for 3 s.",
               "numbers": {
                 "radius": 0.9,
@@ -2713,7 +2713,7 @@
               "effort": "medium",
               "extends": "one zone per Treasury on the pool code",
               "works_with": null,
-              "card_numbers": "Dust: slow 25%, +50% gold",
+              "card_numbers": "Dust: slow {t_slow%}%, +{t_gilded%}% gold",
               "showpiece": false
             },
             {
@@ -2731,14 +2731,14 @@
               "effort": "small",
               "extends": "paid-fraction field, per-tile mask",
               "works_with": null,
-              "card_numbers": "Boss pays up to x2",
+              "card_numbers": "Boss pays up to x{1+t_max_extra}",
               "showpiece": false
             },
             {
               "id": "treasury.toll.4",
               "tier": 4,
               "name": "Lucky Strike",
-              "line": "One kill in 8 in its zone pays 4x and gilds the enemies around it.",
+              "line": "One kill in {{1/chance}} in its zone pays {{gold_mul}}x and gilds the enemies around it.",
               "rule": "1 in 8 kills inside its Toll zone pays the x4 cap, and sprays coins that Gild every enemy within 1 tile (+50%).",
               "numbers": {
                 "chance": 0.125,
@@ -2750,14 +2750,14 @@
               "effort": "small",
               "extends": "kill() hook",
               "works_with": null,
-              "card_numbers": "1 in 8 kills: x4",
+              "card_numbers": "1 in {1/t_chance} kills: x{t_gold_mul}",
               "showpiece": false
             },
             {
               "id": "treasury.toll.5",
               "tier": 5,
               "name": "Golden Road",
-              "line": "Its dust becomes a permanent gold road 3 tiles long.",
+              "line": "Its dust becomes a permanent gold road {{length}} tiles long.",
               "rule": "The Gold Dust zone becomes a permanent strip along the 3 tiles of lane nearest to it: Slowed 35%, Gilded +75%. Payouts no longer move it.",
               "numbers": {
                 "length": 3,
@@ -2769,7 +2769,7 @@
               "effort": "medium",
               "extends": "capsule zone along path",
               "works_with": null,
-              "card_numbers": "Permanent: slow 35%, +75% gold",
+              "card_numbers": "Permanent: slow {t_slow%}%, +{t_gilded%}% gold",
               "showpiece": true
             }
           ]
@@ -2787,11 +2787,11 @@
               "tier": 1,
               "name": "Mercenaries",
               "line": "Half of each payout hires a volley that strikes the front of the swarm.",
-              "rule": "The converted share G becomes damage 2 x G x (health per gold this wave), split over 6 shots at the 6 enemies furthest along the lane anywhere. Armour applies; no crits. Pegged to the wave, so it never falls off or runs away.",
+              "rule": "The converted share G becomes damage {{ratio}} x G x (health per gold this wave), split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. Pegged to the wave, so it never falls off or runs away.",
               "numbers": {
                 "share": 0.5,
                 "ratio": 2,
-                "shots": 6
+                "shots": 12
               },
               "tradeoff": "Half the payout gold.",
               "visual": "Gold tracers from the Treasury: sling stones, arrows, bolts, musket smoke, rifle tracers, a swarm of small gold drones.",
@@ -2816,7 +2816,7 @@
               "effort": "small",
               "extends": "targets() in Strong mode",
               "works_with": null,
-              "card_numbers": "3 shots on the toughest",
+              "card_numbers": "{t_hunted} shots on the toughest",
               "showpiece": false
             },
             {
@@ -2824,7 +2824,7 @@
               "tier": 3,
               "name": "Siege Crew",
               "line": "Volley shots explode, hitting everything within half a tile.",
-              "rule": "Each volley shot blasts radius 0.5 at full shot damage, with crowd falloff.",
+              "rule": "Each volley shot blasts radius {{radius}} at full shot damage, with crowd falloff.",
               "numbers": {
                 "radius": 0.1
               },
@@ -2833,14 +2833,14 @@
               "effort": "small",
               "extends": "query() per volley shot",
               "works_with": null,
-              "card_numbers": "Volley shots blast 0.5",
+              "card_numbers": "Volley shots blast {t_radius}",
               "showpiece": false
             },
             {
               "id": "treasury.mercenaries.4",
               "tier": 4,
               "name": "Paymaster",
-              "line": "Each payout pays the troops: towers around it fire 20% faster.",
+              "line": "Each payout pays the troops: towers around it fire {{rate_mul%-100}}% faster.",
               "rule": "Towers within 1.8 tiles get fire rate x1.2. Not a Rally boost: it multiplies with one; strongest Paymaster wins.",
               "numbers": {
                 "reach": 1.8,
@@ -2851,7 +2851,7 @@
               "effort": "small",
               "extends": "recompute() pass",
               "works_with": null,
-              "card_numbers": "Neighbours: rate x1.2",
+              "card_numbers": "Neighbours: rate x{t_rate_mul}",
               "showpiece": false
             },
             {
@@ -2869,7 +2869,7 @@
               "effort": "small",
               "extends": "converter share",
               "works_with": null,
-              "card_numbers": "Volley x3; payout gold -> 0",
+              "card_numbers": "Volley x{t_ratio*t_share/(t1_ratio*t1_share)}; payout gold -> 0",
               "showpiece": true
             }
           ]
@@ -2886,7 +2886,7 @@
               "id": "treasury.patron.1",
               "tier": 1,
               "name": "Patron",
-              "line": "Age steps for the towers around it cost 25% less.",
+              "line": "Age steps for the towers around it cost {{100-price_mul%}}% less.",
               "rule": "Towers within 1.8 tiles pay x0.75 for their age steps (not the Treasury itself). Strongest Patron wins; multiplies with Fire Sale.",
               "numbers": {
                 "reach": 1.8,
@@ -2897,14 +2897,14 @@
               "effort": "small",
               "extends": "age-step price function",
               "works_with": null,
-              "card_numbers": "Neighbours' age steps -25%",
+              "card_numbers": "Neighbours' age steps -{100-t_price_mul%}%",
               "showpiece": false
             },
             {
               "id": "treasury.patron.2",
               "tier": 2,
               "name": "Harvest",
-              "line": "No timer: each cleared wave pays 6 payouts; an early call pays 1 more.",
+              "line": "No timer: each cleared wave pays {{per_clear}} payouts; an early call pays {{per_early_call}} more.",
               "rule": "The timer stops. When a wave is cleared it pays 6 payouts; each early call of the next wave pays 1 payout at once.",
               "numbers": {
                 "per_clear": 6,
@@ -2915,7 +2915,7 @@
               "effort": "small",
               "extends": "runDone() and callWave() hooks",
               "works_with": null,
-              "card_numbers": "Per wave: about 4-5 -> 6 payouts (+1 per early call)",
+              "card_numbers": "Per wave: about 4-5 -> {t_per_clear} payouts (+{t_per_early_call} per early call)",
               "showpiece": false
             },
             {
@@ -2952,7 +2952,7 @@
               "effort": "small",
               "extends": "payout roll",
               "works_with": null,
-              "card_numbers": "Average payout x1.2",
+              "card_numbers": "Average payout x{t_chance*t_high+(1-t_chance)*t_low}",
               "showpiece": false
             },
             {
@@ -2970,7 +2970,7 @@
               "effort": "medium",
               "extends": "progress state + perk screen call",
               "works_with": null,
-              "card_numbers": "Next Wonder: {8*wave_gold} gold of payouts",
+              "card_numbers": "Next Wonder: {t_cost_wave_gold*wave_gold} gold of payouts",
               "showpiece": true
             }
           ]

@@ -92,6 +92,8 @@ export function shieldRaider(phase = 0) {
   const frame = woodMat(0x6a4a2c);
   const hideS = K.hide(TEAM, { c2: 0x7a160f, spec: 0.3, side: THREE.DoubleSide });
   const shp = K.lathe([[0, 0], [0.11, 0.004], [0.12, 0.014], [0, 0.018]], hideS, 18); shp.scale.set(1, 1, 1.7); shp.rotation.x = -Math.PI / 2; shp.position.set(0, -0.12, -0.008); s.add(shp);
+  // a pale wicker rim round the red hide: separates the shield from the red body at phone size
+  const rim = K.torus(0.118, 0.013, K.thatch(0xa88c5a, { axis: 'y', scale: 0.5 }), 22); rim.scale.set(1, 1, 1.7); rim.rotation.x = -Math.PI / 2; rim.position.set(0, -0.12, 0.002); s.add(rim);
   s.add(K.tube([[-0.1, -0.12, 0.014], [0, -0.13, 0.018], [0.1, -0.12, 0.014]], 0.007, frame, 8, 5));
   s.add(K.rod([0, 0.07, 0.014], [0, -0.32, 0.014], 0.008, frame));
   s.add(K.box(0.2, 0.024, 0.006, K.hide(0x5a120c), 0.003, 0, -0.04, 0.016));
@@ -145,7 +147,9 @@ export function shaman(phase = 0) {
   st.add(K.cyl(0.009, 0.01, 0.34, woodMat(0x5a4028), 6, 0, -0.24, 0));
   st.add(K.at(K.sphere(0.024, K.thatch(0x6e5a32), 0, 0.11, 0, 10), 0, 0.11, 0));
   st.add(K.sphere(0.014, K.glow(0xff8a3a, 2.2), 0, 0.125, 0.01, 8));
-  for (let i = 0; i < 2; i++) { const sm = K.sphere(0.014 + i * 0.006, K.surface('plain', 0x77736c, { rough: 1, grime: 0, edge: 0 }), 0.008 * i, 0.145 + i * 0.03, -0.01 * i, 8); st.add(sm); }
+  // a pale plume of smoke rising from the bundle (the shaman's mark at phone size)
+  const smoke = K.surface('plain', 0xb4b0a6, { rough: 1, grime: 0, edge: 0 });
+  for (let i = 0; i < 3; i++) { const sm = K.sphere(0.018 + i * 0.008, smoke, 0.01 * i, 0.15 + i * 0.04, -0.012 * i, 10); st.add(sm); }
   return h.g;
 }
 

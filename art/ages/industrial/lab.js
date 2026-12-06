@@ -1,5 +1,5 @@
 // Lab: render single Industrial models large for inspection.
-//   bun art/bake.ts run /art/ages/industrial/lab.js show '{"mod":"units","fn":"standardBearer","arg":0,"yaw":0.6}' --out <dir>
+//   bun art/bake.ts run /art/ages/industrial/lab.js show '{"mod":"units","fn":"fieldNurse","arg":0,"yaw":0.6}' --out <dir>
 import * as K from '../../kit/index.js';
 import { renderSprite, spriteCanvas, yawForFacing } from '../../kit/engine.js';
 

@@ -21,7 +21,7 @@ function gableRoof(L, D, y0, y1, mat, over = 0.05, th = 0.026) {
     const p = K.group(slab);
     p.position.set(0, y0 - (rise - (y1 - y0)) + rise / 2, s * half / 2);
     p.rotation.x = s * a;
-    slab.position.y = -th / 2 + 0.002;
+    slab.position.y = th / 2 - 0.004; // slab sits on the roof line, covering the gable prism
     g.add(p);
   }
   return g;
@@ -48,7 +48,7 @@ export function barn() {
   p.add(gableRoof(L, D, H + 0.035, H + 0.2, roofM, 0.05));
   for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { // translucent roof lights on both slopes
     const rl = K.box(0.16, 0.012, 0.16, light, 0.003, -0.5 + i * 0.5, 0, 0);
-    const q = K.group(rl); q.position.set(0, H + 0.2 - (0.165 / (D / 2)) * 0.15 + 0.004, s * 0.15); q.rotation.x = s * Math.atan2(0.2, D / 2 + 0.05); p.add(q);
+    const q = K.group(rl); q.position.set(0, H + 0.2 - (0.165 / (D / 2)) * 0.15 + 0.03, s * 0.15); q.rotation.x = s * Math.atan2(0.2, D / 2 + 0.05); p.add(q);
   }
   // front: big sliding door and a pedestrian door
   p.add(K.box(0.5, 0.36, 0.014, door, 0.005, -0.25, 0.035, D / 2 + 0.002));
@@ -154,7 +154,7 @@ export function house() {
   p.add(gableRoof(L, D, H + 0.04, H + 0.25, slate, 0.05, 0.03));
   // solar panels on the south slope (a 3 x 2 block)
   const ang = Math.atan2(0.21 * ((D / 2 + 0.05) / (D / 2)), D / 2 + 0.05);
-  const sp = K.group(); sp.position.set(-0.05, H + 0.25 - (0.21 / (D / 2)) * (D / 4 + 0.015) + 0.006, D / 4 + 0.015); sp.rotation.x = ang; p.add(sp);
+  const sp = K.group(); sp.position.set(-0.05, H + 0.25 - (0.21 / (D / 2)) * (D / 4 + 0.015) + 0.032, D / 4 + 0.015); sp.rotation.x = ang; p.add(sp);
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) sp.add(K.box(0.15, 0.012, 0.11, solar, 0.003, -0.16 + i * 0.16, 0, -0.06 + j * 0.12));
   p.add(K.box(0.07, 0.2, 0.07, brickM, 0.008, 0.26, H + 0.14, -0.1)); // chimney
   p.add(K.box(0.085, 0.02, 0.085, base, 0.004, 0.26, H + 0.34, -0.1));
@@ -207,7 +207,7 @@ export function waterTower() {
   g.add(K.at(K.box(0.12, 0.012, 0.06, concD, 0.003), 0.0, 0.22, 0.16));
   // tank: a flared bowl, a drum and a shallow domed roof
   g.add(K.at(K.lathe([[0.12, 0], [0.2, 0.05], [0.34, 0.15], [0.37, 0.18], [0.37, 0.2], [0, 0.2]], concL, 32), 0, T0, 0));
-  g.add(K.at(K.lathe([[0, 0], [0.365, 0], [0.365, 0.3], [0.372, 0.31], [0.372, 0.33], [0.3, 0.37], [0.12, 0.4], [0, 0.405]], concL, 32), 0, T0 + 0.2, 0));
+  g.add(K.at(K.lathe([[0, 0], [0.365, 0], [0.365, 0.3], [0.372, 0.31], [0.372, 0.33], [0.3, 0.37], [0.12, 0.4], [0, 0.405]], conc, 32), 0, T0 + 0.2, 0));
   g.add(K.at(K.bcyl(0.369, 0.06, band, 0.004, 32), 0, T0 + 0.34, 0).translateY(-0.13)); // painted band
   const n = 22;
   for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; g.add(K.box(0.012, 0.07, 0.012, rail, 0.002, Math.cos(a) * 0.385, T0 + 0.53, Math.sin(a) * 0.385)); }

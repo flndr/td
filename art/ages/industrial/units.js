@@ -168,18 +168,39 @@ export function steamCart() {
   return g;
 }
 
-// healer: standard bearer — a tall pole with a red flag, a white sash (no emblem)
-export function standardBearer(phase = 0) {
-  const h = K.humanoid({ phase, pose: 'raise', pack: false, headgear: shako, mats: { bottom: trousers() } });
-  const sash = K.box(0.02, 0.16, 0.086, white(), 0.003, 0, -0.075, 0); sash.rotation.z = 0.6; h.body.add(sash);
-  // the pole is held in the raised right hand and stands upright in world space
-  const p = K.group(); p.position.set(0, 0, 0); h.handR.add(p);
-  p.rotation.x = 2.6; // undo the arm's raise so the pole is near vertical
-  p.add(K.cyl(0.007, 0.007, 0.42, K.wood(0x4a3422), 6, 0, -0.1, 0));
-  p.add(K.at(K.sphere(0.014, K.brass()), 0, 0.325, 0));
-  const fl = K.flag(0.17, 0.11, K.cloth(TEAM, { c2: TEAM_DARK }), phase, 0.016);
-  fl.position.set(0.005, 0.255, 0); fl.rotation.y = Math.PI / 2; p.add(fl);
-  const st = K.box(0.17, 0.016, 0.004, white(), 0.002, 0, 0, 0); st.position.set(0.007, 0.28, -0.085); st.rotation.y = Math.PI / 2; p.add(st);
+// healer: field nurse — a long red skirt (a cone, unlike every trousered kind), a white apron and a white
+// veil cap, a big leather medical bag with a plain white band (no emblem) in the left hand, and a small
+// lit lantern held up in the right
+function nurseCap(head) {
+  const w = white();
+  const cp = K.dome(0.042, w, 14, 0.55); cp.position.set(0, 0.004, -0.004); head.add(cp);
+  head.add(K.cyl(0.043, 0.043, 0.01, w, 14, 0, 0.006, 0));
+  const veil = K.box(0.07, 0.07, 0.012, w, 0.004, 0, -0.05, -0.038); veil.rotation.x = 0.25; head.add(veil);
+}
+export function fieldNurse(phase = 0) {
+  const h = K.humanoid({ phase, pose: 'swing', pack: false, headgear: nurseCap, mats: { bottom: K.paint(TEAM_DARK, { panels: 0, rough: 0.8, spec: 0.3 }) } });
+  const s = Math.sin(phase * Math.PI * 2);
+  // long skirt: a flared cone from the waist to the ankles, swaying with the stride
+  const sk = K.group(); sk.position.set(0, 0.16, 0); sk.rotation.x = s * 0.06; h.g.add(sk);
+  sk.add(K.at(K.lathe([[0.0, 0], [0.066, 0], [0.078, -0.05], [0.094, -0.12], [0.1, -0.135], [0.0, -0.135]], red({ rough: 0.75 }), 18), 0, 0, 0));
+  // white apron: bib on the chest and a panel down the front of the skirt
+  h.body.add(K.box(0.08, 0.1, 0.008, white(), 0.003, 0, -0.04, 0.04));
+  const ap = K.box(0.1, 0.12, 0.008, white(), 0.003, 0, -0.125, 0.082); ap.rotation.x = -0.15; sk.add(ap);
+  // white sleeve bands on the upper arms (plain bands)
+  for (const arm of [h.armL, h.armR]) arm.add(K.box(0.04, 0.02, 0.044, white(), 0.003, 0, -0.04, 0));
+  // medical bag in the left hand: brown leather, brass clasp, a plain white band
+  h.armL.rotation.set(-0.15 + s * 0.2, 0, 0.18);
+  const bag = K.group(); bag.position.set(0, -0.045, 0.0); h.handL.add(bag);
+  bag.add(K.box(0.05, 0.06, 0.085, K.hide(0x5a3a22), 0.012, 0, -0.06, 0));
+  bag.add(K.box(0.052, 0.018, 0.087, white(), 0.003, 0, -0.035, 0));
+  bag.add(K.at(K.sphere(0.009, K.brass()), 0, 0.0, 0));
+  // lantern held up in the right hand, glowing warm
+  h.armR.rotation.set(-2.0 - s * 0.1, 0, -0.2);
+  const ln = K.group(); ln.position.set(0, -0.02, 0.0); h.handR.add(ln);
+  ln.rotation.x = 2.0;
+  ln.add(K.at(K.cyl(0.0, 0.026, 0.02, K.paint(0x2a2826, { panels: 0 }), 8), 0, -0.035, 0));
+  ln.add(K.at(K.cyl(0.02, 0.022, 0.045, K.glow(0xffd890, 1.8), 8), 0, -0.08, 0));
+  ln.add(K.at(K.cyl(0.026, 0.026, 0.01, K.brass(), 8), 0, -0.09, 0));
   return h.g;
 }
 
@@ -246,7 +267,7 @@ export function ironclad() {
   g.add(K.box(W + 0.04, 0.03, 1.22, iron, 0.008, 0, 0.26, -0.04));
   // the boiler: a long armoured cylinder at the front with red plate bands
   const boiler = K.barrel(0.17, 0.62, r, 28); boiler.position.set(0, 0.42, -0.08); g.add(boiler);
-  for (const z of [-0.02, 0.16, 0.34, 0.5]) { const band = K.barrel(0.176, 0.03, ironL, 28); band.position.set(0, 0.42, z); g.add(band); }
+  for (const z of [-0.02, 0.16, 0.34, 0.5]) { const band = K.barrel(0.178, 0.045, iron, 28); band.position.set(0, 0.42, z); g.add(band); }
   const face = K.barrel(0.18, 0.05, iron, 28); face.position.set(0, 0.42, 0.54); g.add(face);
   g.add(K.at(K.hatch(0.08, ironL, iron), 0, 0.42, 0.6)); g.children[g.children.length - 1].rotation.x = Math.PI / 2;
   // squat armoured chimney and brass steam dome on the boiler
@@ -262,6 +283,18 @@ export function ironclad() {
   t.add(K.lathe([[0, 0], [0.16, 0], [0.16, 0.08], [0.13, 0.12], [0, 0.12]], rd, 20));
   for (const sx of [-1, 1]) { const b = K.barrel(0.022, 0.26, dk); b.position.set(sx * 0.055, 0.06, 0.1); t.add(b); }
   t.add(K.at(K.hatch(0.045, r, iron), 0.0, 0.12, -0.05));
+  // ironclad armour: sloped dark-red plates along the boiler flanks, iron roof plates on the casemate,
+  // a grey iron saddle along the boiler top (breaks the red mass into armour)
+  for (const sx of [-1, 1]) {
+    const pl = K.box(0.03, 0.2, 0.6, rd, 0.008, 0, 0, 0); pl.position.set(sx * 0.2, 0.27, 0.18); pl.rotation.z = sx * 0.42; g.add(pl);
+    g.add(K.rivets([sx * 0.245, 0.4, -0.08], [sx * 0.245, 0.4, 0.44], 7, iron, 0.008, sx > 0 ? '+x' : '-x'));
+  }
+  g.add(K.box(0.12, 0.03, 0.5, ironL, 0.008, 0, 0.585, 0.12));
+  g.add(K.box(W - 0.08, 0.025, 0.46, iron, 0.008, 0, 0.585, -0.34));
+  g.add(K.box(W + 0.02, 0.03, 0.06, iron, 0.008, 0, 0.27, -0.06));
+  // coal bunker on the back of the casemate: dark iron with a black coal top
+  g.add(K.box(W - 0.12, 0.06, 0.1, iron, 0.01, 0, 0.59, -0.59));
+  { const coal = K.lumpy(new THREE.SphereGeometry(0.12, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0.015, 20, 3, 1); coal.scale(1.6, 0.3, 0.45); const cm = new THREE.Mesh(coal, K.surface('stone', 0x141312, { rough: 0.5, grime: 0 })); cm.position.set(0, 0.645, -0.59); g.add(cm); }
   // the ram: an iron wedge at the front, low over the rails
   const ram = K.profile([[0.52, 0.0], [0.78, 0.02], [0.56, 0.3], [0.52, 0.3]], W - 0.04, ironL, 0.014); g.add(ram);
   for (const sx of [-1, 1]) g.add(K.at(K.lamp(0.028, brass, 0xfff0c0, 1.6), sx * 0.17, 0.32, 0.58));
@@ -282,7 +315,7 @@ export const UNITS = {
   brute: { name: 'Hammer Trooper', build: hammerTrooper, frames: 4, stride: 0.42, size: 0.32 },
   shield: { name: 'Mantlet Sapper', build: sapper, frames: 4, stride: 0.4, size: 0.3 },
   splitter: { name: 'Steam Cart', build: steamCart, frames: 1, stride: 1, size: 0.46 },
-  healer: { name: 'Standard Bearer', build: standardBearer, frames: 4, stride: 0.42, size: 0.3 },
+  healer: { name: 'Field Nurse', build: fieldNurse, frames: 4, stride: 0.42, size: 0.3 },
   champion: { name: 'Armoured Steam Tractor', build: steamTractor, frames: 1, stride: 1, size: 0.55, quality: 1, ss: 3 },
 };
 export const BOSS = { name: 'Ironclad Locomotive', build: ironclad, frames: 1, stride: 1, size: 1.0 };

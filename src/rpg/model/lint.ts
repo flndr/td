@@ -269,7 +269,7 @@ export const RETIRED_WORDS: [RegExp, string][] = [
   [/\barmor\b/i, 'armour (British spelling)'],
   [/\btag(s|ged|ging)?\b/i, 'mark'],
   [/\btiles?\b/i, 'range units (4 to a tile), written as a plain number'],
-  [/\bbursts?\b/i, 'explodes / explosion'],
+  [/\bburst(s|ing)? (for|in|on|above|into|where)\b|\b(ground|relay) burst\b/i, 'explodes / explosion (a burst is a burst of fire)'],
   [/−/, "'-' (ASCII minus)"],
   [/\bfocus marks?\b/i, 'Lock'],
 ];
@@ -379,7 +379,7 @@ function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, stri
   /* texts: a rank text (and a pairing's gateway text) states every number its mods carry */
   const numbersIn = (t: string) => [...t.replace(/−/g, '-').matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => round(Number(m[1])));
   const WORD_NUMBERS: [RegExp, number][] = [[/\b(once|one)\b/i, 1], [/\b(twice|double[sd]?|two)\b/i, 2], [/\b(three|triple[sd]?)\b/i, 3],
-    [/\bhal(f|ves|ved)\b/i, 0.5], [/\b(a quarter|quartered)\b/i, 0.25], [/\b(a third)\b/i, 1 / 3]];
+    [/\bhal(f|ves|ved)\b/i, 0.5], [/\ball\b/i, 100], [/\b(a quarter|quartered)\b/i, 0.25], [/\b(a third)\b/i, 1 / 3]];
   const NONE = /\b(no|not|never|none|nothing|empty|lose|loses|zero|all|every)\b/i;
   const stated = (text: string, m: Mod, sc: Scope): boolean => {
     const nums = numbersIn(text);
@@ -415,7 +415,7 @@ function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, stri
   }
   texts.push([`${w} line`, W.line], [`${w} signature`, W.secondary.signature]);
   for (const [where, t] of texts) for (const [re, use] of RETIRED_WORDS) {
-    const m = re.exec(t);
+    const m = re.exec(t.replace(/\{[^{}]+\}/g, '{}'));
     if (m) errors.vocabulary.push(`${where}: '${m[0]}' (use ${use}): "${t}"`);
   }
   // Rank texts and gateway texts read like a stat line ("Fire rate +15%"): no closing full stop.

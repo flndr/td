@@ -138,7 +138,7 @@ const primary: NodeDef[] = [
     requires: [{ tree: 'p:beam', path: 'focus', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.focusedLaser'],
     ranks: [{
-      text: 'Focus builds 50% faster and its cap rises by +150%. Damage x0.8; a new target always starts with no focus.',
+      text: 'Focus builds 50% faster and its cap rises by +150%. Damage x0.8; a new target always starts with no focus',
       mods: [
         { stat: 'beam.focusRate', op: 'pct', value: 50 },
         { stat: 'beam.focusMax', op: 'add', value: 150 },
@@ -189,7 +189,7 @@ const primary: NodeDef[] = [
     requires: [{ tree: 'p:beam', path: 'sweep', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.sweepingLaser'],
     ranks: [{
-      text: 'The beam fans out: 3 more enemies within 8 range of the target take its full damage. Damage x0.75, focus cap halved.',
+      text: 'The beam fans out: 3 more enemies within 8 range of the target take its full damage. Damage x0.75, focus cap halved',
       mods: [
         { stat: 'beam.sweepTargets', op: 'add', value: 3 },
         { stat: 'beam.sweepRadius', op: 'add', value: 8 },
@@ -239,7 +239,7 @@ const primary: NodeDef[] = [
     requires: [{ tree: 'p:beam', path: 'pulse', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.pulsedLaser'],
     ranks: [{
-      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x1.2, crit damage +0.5x; 1 hit a second instead of 10.',
+      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x1.2, crit damage +0.5x; 1 hit a second instead of 10',
       mods: [
         { stat: 'rate', op: 'mul', value: 0.1 },
         { stat: 'damage', op: 'mul', value: 1.2 },

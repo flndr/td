@@ -21,8 +21,8 @@
 //   tree can push it past. Cap fire rate at 40/s.
 // - missile.splash (blast damage to others) could reach 110% with Blast Charge and Superheated Warheads: capped at
 //   100% in its StatDef (Airburst sets it to the target's damage anyway).
-// - Stops (cannon.concussion via Double Detonation) on a fast Swarm with Bursting Pods could hold a crowd forever:
-//   the fight should not stop the same enemy again within 1 s of a stop ending.
+// - Stuns (cannon.concussion via Double Detonation) on a fast Swarm with Bursting Pods could hold a crowd forever:
+//   the fight should not stun the same enemy again within 1 s of a stun ending.
 // - Re-targets, hunts, pierces, jumps and chain reactions are counts with small bases; the fight should still keep a
 //   hard limit of 10 targets per missile.
 import type { NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
@@ -44,7 +44,7 @@ const STATS: StatDef[] = [
   { id: 'missile.speed', label: 'Missile speed' },
   // Blast radius is in range units, like range (4 per tile).
   { id: 'missile.blast', label: 'Blast radius', digits: 1, conditional: true },
-  { id: 'missile.splash', label: 'Blast damage to others', unit: '%', max: 100, conditional: true },
+  { id: 'missile.splash', label: 'Blast damage to others', unit: '%', min: 0, max: 100, conditional: true },
   // Swarm
   { id: 'missile.pods', label: 'Pod missiles per launch', base: 0, integer: true, min: 0, conditional: true },
   { id: 'missile.podDamage', label: 'Pod missile damage', unit: '%', base: 30, conditional: true },
@@ -54,8 +54,8 @@ const STATS: StatDef[] = [
   { id: 'missile.rippleDamage', label: 'Ripple missile damage', unit: '%', base: 50, conditional: true },
   // Warhead
   { id: 'missile.flightBonus', label: 'Damage at full range', unit: '%', base: 0, conditional: true },
-  { id: 'missile.armorPierce', label: 'Armour ignored', unit: '%', base: 0, max: 100 },
-  { id: 'missile.slow', label: 'Blast slow', unit: '%', base: 0, max: 60, conditional: true },
+  { id: 'missile.armorPierce', label: 'Armour ignored', unit: '%', base: 0, min: 0, max: 100 },
+  { id: 'missile.slow', label: 'Blast slow', unit: '%', base: 0, min: 0, max: 60, conditional: true },
   { id: 'missile.slowTime', label: 'Blast slow duration', unit: 's', digits: 1, base: 1, conditional: true },
   // Guidance
   { id: 'missile.retargets', label: 'Re-targets', base: 0, integer: true, min: 0, conditional: true },
@@ -67,12 +67,18 @@ const STATS: StatDef[] = [
 
 const MECHANICS = [
   {
-    id: 'missile.homing', name: 'Homing missiles',
-    text: 'Missiles steer toward their target and cannot miss. Blast radius {missile.blast}; blast damage to other enemies {missile.splash} of the hit.',
-    stats: ['missile.speed', 'missile.blast', 'missile.splash'],
+    id: 'missile.homing', name: 'Homing Missiles',
+    text: 'Missiles steer toward their target and cannot miss.',
+    stats: ['missile.speed'],
   },
   {
-    id: 'missile.pods', name: 'Pod missiles',
+    // Keystones that remove the blast revoke this mechanic (Seeker Battery, Thermal Execution, Relay Warhead).
+    id: 'missile.warhead', name: 'Warhead',
+    text: 'Missiles explode on impact: every other enemy within {missile.blast} takes {missile.splash} of the hit.',
+    stats: ['missile.blast', 'missile.splash'],
+  },
+  {
+    id: 'missile.pods', name: 'Pod Missiles',
     text: 'Each launch also fires {missile.pods} pod missiles at other enemies in range, each dealing {missile.podDamage} of the missile damage.',
     stats: ['missile.pods', 'missile.podDamage'],
   },
@@ -146,12 +152,12 @@ const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'attribute', name: 'Missile Launcher', glyph: 'missile', col: 2.5, row: 0,
     ranks: [{ text: 'Guided missiles: they follow their target, cannot miss and explode on impact' }],
-    cost: [1], grants: ['missile.homing'],
+    cost: [1], grants: ['missile.homing', 'missile.warhead'],
   },
 
   // ---- Swarm: many small missiles over many targets (15 points) ----
   {
-    id: `${P}/quick-loader`, kind: 'attribute', name: 'Quick Loader', glyph: 'reload', path: 'swarm', col: 0, row: 1,
+    id: `${P}/rapid-racks`, kind: 'attribute', name: 'Rapid Racks', glyph: 'reload', path: 'swarm', col: 0, row: 1,
     ranks: ranks(3, (r) => ({ text: `Fire rate +${12 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 12 * r }] })),
     cost: [1, 1, 1], requires: [{ node: ROOT }],
   },
@@ -166,7 +172,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/spread-fire`, kind: 'mechanic', name: 'Spread Fire', glyph: 'split', path: 'swarm', col: 0, row: 2,
     ranks: [{ text: 'Missiles in a row go to different enemies, up to 3, instead of piling onto one. With one enemy in range, all go to it' }],
-    cost: [1], requires: [{ node: `${P}/quick-loader` }], grants: ['missile.spread'],
+    cost: [1], requires: [{ node: `${P}/rapid-racks` }], grants: ['missile.spread'],
   },
   {
     id: `${P}/pod-racks`, kind: 'attribute', name: 'Pod Racks', glyph: 'ammo', path: 'swarm', col: 1, row: 3,
@@ -267,7 +273,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/swarm-launcher`, kind: 'keystone', name: 'Swarm Launcher', glyph: 'multi', path: 'swarm', col: 0.5, row: 6,
     ranks: [{
-      text: 'Fires swarms of small missiles: fire rate x3.5, damage per missile x0.4 (direct DPS x1.4). Missiles spread over up to 6 enemies. Blast radius -50%.',
+      text: 'Fires swarms of small missiles: fire rate x3.5, damage per missile x0.4 (direct DPS x1.4). Missiles spread over up to 6 enemies. Blast radius -50%',
       mods: [
         { stat: 'rate', op: 'mul', value: 3.5 }, { stat: 'damage', op: 'mul', value: 0.4 },
         { stat: 'missile.blast', op: 'mul', value: 0.5 }, { stat: 'missile.spreadTargets', op: 'add', value: 3 },
@@ -280,7 +286,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/cruise-missile`, kind: 'keystone', name: 'Cruise Missile', glyph: 'missile', path: 'cruise', col: 2.5, row: 6,
     ranks: [{
-      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x3.5, fire rate x0.3 (direct DPS x1.05), range +40%, blast radius +50%, missile speed -40%.',
+      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x3.5, fire rate x0.3 (direct DPS x1.05), range +40%, blast radius +50%, missile speed -40%',
       mods: [
         { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'range', op: 'pct', value: 40 }, { stat: 'missile.blast', op: 'pct', value: 50 },
@@ -294,16 +300,15 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x1.25, crit chance +15%, crit damage +0.5x. Every hit marks (+10% damage taken). A missile that kills flies on to the next enemy with full damage, up to 2 times. No blast.',
+      text: 'Seeker missiles: damage x1.25, crit chance +15%, crit damage +0.5x. Every hit marks (+10% damage taken). A missile that kills flies on to the next enemy with full damage, up to 2 times. No blast',
       mods: [
         { stat: 'damage', op: 'mul', value: 1.25 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 10 },
         { stat: 'missile.hunts', op: 'add', value: 2 },
-        { stat: 'missile.splash', op: 'mul', value: 0 }, { stat: 'missile.blast', op: 'mul', value: 0 },
       ],
     }],
     cost: [5], requires: [{ tree: P, path: 'seeker', points: 8 }, KEY_LEVEL],
-    exclusive: `${P}/spec`, grants: ['missile.hunt', 'missile.mark'],
+    exclusive: `${P}/spec`, grants: ['missile.hunt', 'missile.mark'], revokes: ['missile.warhead'],
     tradeoff: 'No blast at all: seekers hit one enemy at a time and do nothing to the crowd around it.',
   },
 ];
@@ -314,14 +319,14 @@ const GATEWAY = `${S}/gateway`;
 
 const SECONDARY_STATS: StatDef[] = [
   { id: 'missile.redirects', label: 'Re-targets', base: 1, integer: true, min: 0, conditional: true },
-  { id: 'missile.seekReach', label: 'Re-target reach', unit: 'tiles', digits: 1, base: 2, conditional: true },
+  { id: 'missile.seekReach', label: 'Re-target reach', digits: 1, base: 8, max: 24, conditional: true },
   { id: 'missile.redirectBonus', label: 'Re-targeted damage', unit: '%', base: 0, conditional: true },
-  { id: 'missile.tagDamage', label: 'Tag: damage taken', unit: '%', base: 0, conditional: true },
-  { id: 'missile.tagTime', label: 'Tag duration', unit: 's', digits: 1, base: 4, conditional: true },
+  { id: 'missile.tagDamage', label: 'Mark: damage taken', unit: '%', base: 0, conditional: true },
+  { id: 'missile.tagTime', label: 'Mark duration', unit: 's', digits: 1, base: 4, conditional: true },
   { id: 'missile.carryOn', label: 'Fly-ons after a kill', base: 0, integer: true, min: 0, conditional: true },
   { id: 'missile.carryDamage', label: 'Fly-on damage', unit: '%', base: 60, conditional: true },
-  { id: 'missile.tagCrit', label: 'Crit chance on tagged', unit: '%', base: 0, max: 100, conditional: true },
-  { id: 'missile.tagCritMult', label: 'Crit damage on tagged', unit: 'x', digits: 1, base: 0, conditional: true },
+  { id: 'missile.tagCrit', label: 'Crit chance on marked', unit: '%', base: 0, min: 0, max: 100, conditional: true },
+  { id: 'missile.tagCritMult', label: 'Crit damage on marked', unit: 'x', digits: 1, base: 0, conditional: true },
 ];
 
 const SECONDARY_MECHANICS = [
@@ -341,8 +346,8 @@ const SECONDARY_MECHANICS = [
     stats: [],
   },
   {
-    id: 'missile.tag', name: 'Tagging',
-    text: 'Hits tag the enemy for {missile.tagTime}. Tagged enemies take +{missile.tagDamage} damage from this tower.',
+    id: 'missile.tag', name: 'Tracking Mark',
+    text: 'Hits mark the enemy for {missile.tagTime}. Marked enemies take +{missile.tagDamage} damage from this tower.',
     stats: ['missile.tagDamage', 'missile.tagTime'],
   },
   {
@@ -352,7 +357,7 @@ const SECONDARY_MECHANICS = [
   },
   {
     id: 'missile.lethalTracking', name: 'Lethal Tracking',
-    text: 'Attacks on a tagged enemy find its weak spots: +{missile.tagCrit} crit chance and +{missile.tagCritMult} crit damage.',
+    text: 'Attacks on a marked enemy find its weak spots: +{missile.tagCrit} crit chance and +{missile.tagCritMult} crit damage.',
     stats: ['missile.tagCrit', 'missile.tagCritMult'],
   },
 ];
@@ -360,7 +365,7 @@ const SECONDARY_MECHANICS = [
 const SECONDARY: NodeDef[] = [
   {
     id: GATEWAY, kind: 'gateway', name: 'Missile Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 2 tiles, once. What else homing does depends on the primary weapon' }],
+    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 8, once. What else homing does depends on the primary weapon' }],
     cost: [2], requires: [{ level: RULES.gateway.level }], grants: ['missile.redirect'],
   },
   // ---- Pursuit: attacks follow and re-target (6 points) ----
@@ -379,7 +384,7 @@ const SECONDARY: NodeDef[] = [
   },
   {
     id: `${S}/long-pursuit`, kind: 'attribute', name: 'Long Pursuit', glyph: 'range', path: 'pursuit', col: 1, row: 3,
-    ranks: ranks(3, (r) => ({ text: `Range +${8 * r}%, re-target reach +${(0.5 * r).toFixed(1)} tiles`, mods: [{ stat: 'range', op: 'pct', value: 8 * r }, { stat: 'missile.seekReach', op: 'add', value: 0.5 * r }] })),
+    ranks: ranks(3, (r) => ({ text: `Range +${8 * r}%, re-target reach +${2 * r}`, mods: [{ stat: 'range', op: 'pct', value: 8 * r }, { stat: 'missile.seekReach', op: 'add', value: 2 * r }] })),
     cost: [1, 1, 1], requires: [{ node: `${S}/redirect` }],
   },
   // ---- Tracking: attacks pick, tag and never waste (6 points) ----
@@ -394,10 +399,10 @@ const SECONDARY: NodeDef[] = [
     cost: [1], requires: [{ node: `${S}/guided-impact` }], grants: ['missile.overkillGuard'],
   },
   {
-    id: `${S}/tagging`, kind: 'mechanic', name: 'Tagging', glyph: 'mark', path: 'tracking', col: 4, row: 3,
+    id: `${S}/tracking-mark`, kind: 'mechanic', name: 'Tracking Mark', glyph: 'mark', path: 'tracking', col: 4, row: 3,
     ranks: [
-      { text: 'Hits tag the enemy for 4 s; tagged enemies take +8% damage from this tower', mods: [{ stat: 'missile.tagDamage', op: 'add', value: 8 }] },
-      { text: 'Hits tag the enemy for 4 s; tagged enemies take +16% damage from this tower', mods: [{ stat: 'missile.tagDamage', op: 'add', value: 16 }] },
+      { text: 'Hits mark the enemy for 4 s; marked enemies take +8% damage from this tower', mods: [{ stat: 'missile.tagDamage', op: 'add', value: 8 }] },
+      { text: 'Hits mark the enemy for 4 s; marked enemies take +16% damage from this tower', mods: [{ stat: 'missile.tagDamage', op: 'add', value: 16 }] },
     ],
     cost: [1, 1], requires: [{ node: `${S}/guided-impact` }], grants: ['missile.tag'],
   },
@@ -405,7 +410,7 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/relentless`, kind: 'keystone', name: 'Relentless Pursuit', glyph: 'homing', path: 'pursuit', col: 1, row: 4,
     ranks: [{
-      text: 'An attack that kills its target flies on to the next enemy within 2 tiles with 60% of its damage, up to 2 times. Fire rate -10%.',
+      text: 'An attack that kills its target flies on to the next enemy within 8 with 60% of its damage, up to 2 times. Fire rate -10%',
       mods: [{ stat: 'missile.carryOn', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 0.9 }],
     }],
     cost: [4], requires: [{ tree: S, path: 'pursuit', points: 3 }, KEY_LEVEL],
@@ -415,7 +420,7 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/lethal-tracking`, kind: 'keystone', name: 'Lethal Tracking', glyph: 'lock', path: 'tracking', col: 4, row: 4,
     ranks: [{
-      text: 'Attacks on a tagged enemy find its weak spots: +15% crit chance and +0.5x crit damage against it. Every hit tags. Range -10%.',
+      text: 'Attacks on a marked enemy find its weak spots: +15% crit chance and +0.5x crit damage against it. Every hit marks. Range -10%',
       mods: [
         { stat: 'missile.tagCrit', op: 'add', value: 15 }, { stat: 'missile.tagCritMult', op: 'add', value: 0.5 },
         { stat: 'range', op: 'mul', value: 0.9 },
@@ -449,12 +454,12 @@ export const WEAPON: WeaponDef = {
 /* ======================================================================================================== */
 /* The five pairings with the Missile Launcher as primary                                                    */
 /* ======================================================================================================== */
-// Every pairing tree: three hybrid nodes in rows 0 and 1 (11 points), two or three hybrid keystones in row 2.
+// Every pairing tree: three hybrid nodes in row 0 (11 points), two or three hybrid keystones side by side in row 2.
 // Hybrid nodes need 4 points in the Missile tree (or one of its paths) and 3 in the secondary tree (gateway + 1).
-// Hybrid keystones need level 20, 10 points in the Missile tree, 6 in the secondary and 2 in the pairing tree.
+// Hybrid keystones need level 20, 10 points in the Missile tree, 6 in the secondary and 4 in the pairing tree.
 
 const hybridKeyReqs = (s: string, x: string) => [
-  HYBRID_KEY_LEVEL, { tree: P, points: 10 } as const, { tree: s, points: 6 } as const, { tree: x, points: 2 } as const,
+  HYBRID_KEY_LEVEL, { tree: P, points: 10 } as const, { tree: s, points: 6 } as const, { tree: x, points: 4 } as const,
 ] as NodeDef['requires'];
 
 /* ---------- missile+beam: Focused Warheads (owner's three alternatives) ----------
@@ -482,10 +487,10 @@ const MISSILE_BEAM: PairDef = {
     grants: ['missile+beam.lens'],
   },
   stats: [
-    { id: 'missile+beam.lockDamage', label: 'Damage at full Lock', unit: '%', base: 35, conditional: true },
+    { id: 'missile+beam.lockDamage', label: 'Missile damage at full Lock', unit: '%', base: 35, conditional: true },
     { id: 'missile+beam.lockBlast', label: 'Blast damage at full Lock', unit: '%', base: 0, conditional: true },
     { id: 'missile+beam.flightBeam', label: 'Flight beam damage per second', unit: '%', base: 40, conditional: true },
-    { id: 'missile+beam.flightReach', label: 'Flight beam reach', unit: 'tiles', digits: 1, base: 2, conditional: true },
+    { id: 'missile+beam.flightReach', label: 'Flight beam reach', digits: 1, base: 8, conditional: true },
     { id: 'missile+beam.burn', label: 'Burn per second', unit: '%', base: 50, conditional: true },
     { id: 'missile+beam.burnTime', label: 'Burn duration', unit: 's', digits: 1, base: 3, conditional: true },
     { id: 'missile+beam.armorBurn', label: 'Armour burnt per missile', unit: '%', base: 10, conditional: true },
@@ -493,7 +498,7 @@ const MISSILE_BEAM: PairDef = {
     { id: 'missile+beam.strikeEvery', label: 'Strike every Nth impact', base: 4, lowerIsBetter: true, integer: true, min: 2, conditional: true },
     { id: 'missile+beam.strikeDamage', label: 'Strike damage per second', unit: '%', base: 150, conditional: true },
     { id: 'missile+beam.strikeTime', label: 'Strike duration', unit: 's', digits: 1, base: 2, conditional: true },
-    { id: 'missile+beam.strikeRadius', label: 'Strike radius', unit: 'tiles', digits: 1, base: 1, conditional: true },
+    { id: 'missile+beam.strikeRadius', label: 'Strike radius', digits: 1, base: 4, conditional: true },
   ],
   mechanics: [
     {
@@ -503,13 +508,13 @@ const MISSILE_BEAM: PairDef = {
     },
     {
       id: 'missile+beam.lockRelay', name: 'Lock Relay',
-      text: 'When the locked target dies, the Lock passes in full to the next target. Only a switch to a living enemy empties it.',
-      stats: [],
+      text: 'When the locked target dies, the Lock passes in full to the next target; on a switch away from a living enemy it keeps {beam.lockKeep}.',
+      stats: ['beam.lockKeep'],
     },
     {
       id: 'missile+beam.superheated', name: 'Superheated Warheads',
-      text: 'At full Lock, the blast deals +{missile+beam.lockBlast} damage to others.',
-      stats: ['missile+beam.lockBlast'],
+      text: 'At full Lock, the blast deals +{missile+beam.lockBlast} damage to others, scaled by Lock strength ({beam.lockPower}).',
+      stats: ['missile+beam.lockBlast', 'beam.lockPower'],
     },
     {
       id: 'missile+beam.solarPursuit', name: 'Solar Pursuit',
@@ -529,20 +534,20 @@ const MISSILE_BEAM: PairDef = {
   ],
   nodes: [
     {
-      id: `${MB}/deep-focus`, kind: 'hybrid', name: 'Deep Focus', glyph: 'focus', col: 1, row: 0,
+      id: `${MB}/lens-charge`, kind: 'hybrid', name: 'Lens Charge', glyph: 'focus', col: 0.5, row: 0,
       ranks: [
-        { text: 'Damage at full Lock +10 points (+45%)', mods: [{ stat: 'missile+beam.lockDamage', op: 'add', value: 10 }] },
-        { text: 'Damage at full Lock +20 points (+55%)', mods: [{ stat: 'missile+beam.lockDamage', op: 'add', value: 20 }] },
+        { text: 'Lock fills 0.5 s sooner; missile damage at full Lock +10 points (+45%)', mods: [{ stat: 'missile+beam.lockDamage', op: 'add', value: 10 }, { stat: 'beam.lockTime', op: 'add', value: -0.5 }] },
+        { text: 'Lock fills 1 s sooner; missile damage at full Lock +20 points (+55%)', mods: [{ stat: 'missile+beam.lockDamage', op: 'add', value: 20 }, { stat: 'beam.lockTime', op: 'add', value: -1 }] },
       ],
       cost: [2, 2], requires: [{ tree: P, points: 4 }, { tree: 's:beam', points: 3 }],
     },
     {
-      id: `${MB}/lock-relay`, kind: 'hybrid', name: 'Lock Relay', glyph: 'lock', col: 4, row: 0,
+      id: `${MB}/lock-relay`, kind: 'hybrid', name: 'Lock Relay', glyph: 'lock', col: 4.5, row: 0,
       ranks: [{ text: 'When the locked target dies, the Lock passes in full to the next target' }],
       cost: [3], requires: [{ tree: P, path: 'seeker', points: 4 }, { tree: 's:beam', points: 3 }], grants: ['missile+beam.lockRelay'],
     },
     {
-      id: `${MB}/superheated`, kind: 'hybrid', name: 'Superheated Warheads', glyph: 'blast', col: 2.5, row: 1,
+      id: `${MB}/superheated`, kind: 'hybrid', name: 'Superheated Warheads', glyph: 'blast', col: 2.5, row: 0,
       ranks: [
         { text: 'At full Lock, blast damage to others +15 points', mods: [{ stat: 'missile+beam.lockBlast', op: 'add', value: 15 }] },
         { text: 'At full Lock, blast damage to others +30 points', mods: [{ stat: 'missile+beam.lockBlast', op: 'add', value: 30 }] },
@@ -550,9 +555,9 @@ const MISSILE_BEAM: PairDef = {
       cost: [2, 2], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:beam', points: 3 }], grants: ['missile+beam.superheated'],
     },
     {
-      id: `${MB}/solar-pursuit`, kind: 'hybridKeystone', name: 'Solar Pursuit', glyph: 'beam', col: 1, row: 2,
+      id: `${MB}/solar-pursuit`, kind: 'hybridKeystone', name: 'Solar Pursuit', glyph: 'beam', col: 0.5, row: 2,
       ranks: [{
-        text: 'Missiles emit a beam while they fly: each burns the nearest enemy within 2 tiles for 40% of its damage per second until impact. Missile speed -30%.',
+        text: 'Missiles emit a beam while they fly: each burns the nearest enemy within 8 for 40% of its damage per second until impact. Missile speed -30%',
         mods: [{ stat: 'missile.speed', op: 'mul', value: 0.7 }],
       }],
       cost: [5], requires: hybridKeyReqs('s:beam', MB), exclusive: `${MB}/keystone`,
@@ -562,20 +567,19 @@ const MISSILE_BEAM: PairDef = {
     {
       id: `${MB}/thermal-execution`, kind: 'hybridKeystone', name: 'Thermal Execution', glyph: 'burn', col: 2.5, row: 2,
       ranks: [{
-        text: 'Missiles attach to the enemy instead of exploding: impact damage x0.6, then a burn of 50% damage per second for 3 s. Each attached missile burns away 10% of its armour, up to 50%. No blast.',
+        text: 'Missiles attach to the enemy instead of exploding: impact damage x0.6, then a burn of 50% damage per second for 3 s. Each attached missile burns away 10% of its armour, up to 50%. No blast',
         mods: [
           { stat: 'damage', op: 'mul', value: 0.6 },
-          { stat: 'missile.splash', op: 'mul', value: 0 }, { stat: 'missile.blast', op: 'mul', value: 0 },
         ],
       }],
       cost: [5], requires: hybridKeyReqs('s:beam', MB), exclusive: `${MB}/keystone`,
-      grants: ['missile+beam.thermalExecution'],
+      grants: ['missile+beam.thermalExecution'], revokes: ['missile.warhead'],
       tradeoff: 'No blast, and 40% less damage on impact: the rest burns in over 3 s, wasted on enemies that die first.',
     },
     {
-      id: `${MB}/orbital-strike`, kind: 'hybridKeystone', name: 'Orbital Strike', glyph: 'star', col: 4, row: 2,
+      id: `${MB}/orbital-strike`, kind: 'hybridKeystone', name: 'Orbital Strike', glyph: 'star', col: 4.5, row: 2,
       ranks: [{
-        text: 'Every 4th impact calls a beam down on the impact point: it stands 2 s and deals 150% of the missile damage per second to every enemy within 1 tile. Fire rate -20%.',
+        text: 'Every 4th impact calls a beam down on the impact point: it stands 2 s and deals 150% of the missile damage per second to every enemy within 4. Fire rate -20%',
         mods: [{ stat: 'rate', op: 'mul', value: 0.8 }],
       }],
       cost: [5], requires: hybridKeyReqs('s:beam', MB), exclusive: `${MB}/keystone`,
@@ -604,7 +608,7 @@ const MISSILE_ARC: PairDef = {
     'Two exclusive forms: Thunderhead (more sparks) or Relay Warhead (a chain on impact)',
   ],
   gateway: {
-    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 2 tiles for 20% of its damage; the spark then jumps 2 times, 50% of its damage each',
+    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 8 for 20% of its damage; the spark then jumps 2 times, 50% of its damage each',
     grants: ['missile+arc.storm'],
   },
   stats: [
@@ -627,7 +631,7 @@ const MISSILE_ARC: PairDef = {
   ],
   nodes: [
     {
-      id: `${MA}/charged-fuel`, kind: 'hybrid', name: 'Charged Fuel', glyph: 'charge', col: 1, row: 0,
+      id: `${MA}/charged-fuel`, kind: 'hybrid', name: 'Charged Fuel', glyph: 'charge', col: 0.5, row: 0,
       ranks: [
         { text: 'Spark damage +10 points (30% of the damage)', mods: [{ stat: 'missile+arc.sparkDamage', op: 'add', value: 10 }] },
         { text: 'Spark damage +20 points (40% of the damage)', mods: [{ stat: 'missile+arc.sparkDamage', op: 'add', value: 20 }] },
@@ -635,7 +639,7 @@ const MISSILE_ARC: PairDef = {
       cost: [2, 2], requires: [{ tree: P, points: 4 }, { tree: 's:arc', points: 3 }],
     },
     {
-      id: `${MA}/forked-sparks`, kind: 'hybrid', name: 'Forked Sparks', glyph: 'chain', col: 4, row: 0,
+      id: `${MA}/forked-sparks`, kind: 'hybrid', name: 'Forked Sparks', glyph: 'chain', col: 4.5, row: 0,
       ranks: [
         { text: 'Each launch\'s sparks jump 1 more time', mods: [{ stat: 'arc.jumps', op: 'add', value: 1 }] },
         { text: 'Each launch\'s sparks jump 2 more times', mods: [{ stat: 'arc.jumps', op: 'add', value: 2 }] },
@@ -643,14 +647,14 @@ const MISSILE_ARC: PairDef = {
       cost: [2, 2], requires: [{ tree: P, path: 'swarm', points: 4 }, { tree: 's:arc', points: 3 }],
     },
     {
-      id: `${MA}/static-charge`, kind: 'hybrid', name: 'Static Charge', glyph: 'shock', col: 2.5, row: 1,
+      id: `${MA}/static-charge`, kind: 'hybrid', name: 'Static Charge', glyph: 'shock', col: 2.5, row: 0,
       ranks: [{ text: 'Sparks come 30% more often (every 0.35 s)', mods: [{ stat: 'missile+arc.sparkEvery', op: 'mul', value: 0.7 }] }],
       cost: [3], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:arc', points: 3 }],
     },
     {
       id: `${MA}/thunderhead`, kind: 'hybridKeystone', name: 'Thunderhead', glyph: 'shock', col: 1.5, row: 2,
       ranks: [{
-        text: 'Missiles become flying storms: a spark every 0.2 s, and sparks jump 2 more times. Missile speed -40%, damage -30%.',
+        text: 'Missiles become flying storms: a spark every 0.2 s, and sparks jump 2 more times. Missile speed -40%, damage -30%',
         mods: [
           { stat: 'missile+arc.sparkEvery', op: 'mul', value: 0.4 }, { stat: 'arc.jumps', op: 'add', value: 2 },
           { stat: 'missile.speed', op: 'mul', value: 0.6 }, { stat: 'damage', op: 'mul', value: 0.7 },
@@ -662,13 +666,10 @@ const MISSILE_ARC: PairDef = {
     {
       id: `${MA}/relay-warhead`, kind: 'hybridKeystone', name: 'Relay Warhead', glyph: 'chain', col: 3.5, row: 2,
       ranks: [{
-        text: 'The blast no longer spreads in a circle: it jumps as lightning from the target to up to 5 enemies within 2 tiles, 70% damage each. No sparks in flight.',
-        mods: [
-          { stat: 'missile.splash', op: 'mul', value: 0 }, { stat: 'missile.blast', op: 'mul', value: 0 },
-          { stat: 'missile+arc.sparkDamage', op: 'mul', value: 0 },
-        ],
+        text: 'The blast no longer spreads in a circle: it jumps as lightning from the target to up to 5 enemies within 8, 70% damage each. No sparks in flight',
       }],
       cost: [5], requires: hybridKeyReqs('s:arc', MA), exclusive: `${MA}/keystone`, grants: ['missile+arc.relay'],
+      revokes: ['missile.warhead', 'missile+arc.storm'],
       tradeoff: 'No area blast and no sparks in flight: enemies next to the target are hit only if the lightning picks them.',
     },
   ],
@@ -685,24 +686,24 @@ const MR = 'x:missile+railgun';
 const MISSILE_RAILGUN: PairDef = {
   id: 'missile+railgun', primary: 'missile', secondary: 'railgun',
   name: 'Piercing Pursuit',
-  text: 'Railgun mastery hardens the missile nose: a missile punches through its target and pursues the next one before it explodes.',
+  text: 'Railgun mastery hardens the missile nose: a missile pierces its target and pursues the next one before it explodes.',
   role: 'Hits two or more enemies per missile; strong against queues of tough enemies.',
   bullets: [
-    'Missiles pass through their first target for full damage',
+    'Missiles pierce their first target for full damage',
     'They pursue a new enemy and explode there',
     'Two exclusive forms: Endless Pursuit or Rail Launch',
   ],
   gateway: {
-    text: 'A missile passes through its first target for full damage without exploding, then pursues a new enemy within 3 tiles and explodes there, losing 30% damage per enemy passed',
+    text: 'A missile pierces its first target for full damage without exploding, then pursues a new enemy within 12 and explodes there, losing 30% damage per enemy pierced',
     grants: ['missile+railgun.pursuit'],
   },
   stats: [
-    { id: 'missile+railgun.reach', label: 'Pursuit reach', unit: 'tiles', digits: 1, base: 3, conditional: true },
+    { id: 'missile+railgun.reach', label: 'Pursuit reach', digits: 1, base: 12, conditional: true },
   ],
   mechanics: [
     {
       id: 'missile+railgun.pursuit', name: 'Piercing Pursuit',
-      text: 'A missile passes through up to {railgun.passes} enemies without exploding, each time pursuing a new enemy within {missile+railgun.reach}, and loses {railgun.passLoss} damage per enemy passed. The last one gets the blast.',
+      text: 'A missile pierces up to {railgun.passes} enemies without exploding, each time pursuing a new enemy within {missile+railgun.reach}, and loses {railgun.passLoss} damage per enemy pierced. The last one gets the blast.',
       stats: ['railgun.passes', 'railgun.passLoss', 'missile+railgun.reach'],
     },
     {
@@ -718,23 +719,23 @@ const MISSILE_RAILGUN: PairDef = {
   ],
   nodes: [
     {
-      id: `${MR}/tungsten-core`, kind: 'hybrid', name: 'Tungsten Core', glyph: 'pierce', col: 1, row: 0,
+      id: `${MR}/sabot-casing`, kind: 'hybrid', name: 'Sabot Casing', glyph: 'pierce', col: 0.5, row: 0,
       ranks: [
-        { text: 'Missiles lose 10 points less damage per enemy passed', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -10 }] },
-        { text: 'Missiles lose 20 points less damage per enemy passed', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -20 }] },
+        { text: 'Missiles lose 10 points less damage per enemy pierced', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -10 }] },
+        { text: 'Missiles lose 20 points less damage per enemy pierced', mods: [{ stat: 'railgun.passLoss', op: 'add', value: -20 }] },
       ],
       cost: [2, 2], requires: [{ tree: P, points: 4 }, { tree: 's:railgun', points: 3 }],
     },
     {
-      id: `${MR}/hardened-nose`, kind: 'hybrid', name: 'Hardened Nose', glyph: 'armor', col: 4, row: 0,
+      id: `${MR}/hardened-nose`, kind: 'hybrid', name: 'Hardened Nose', glyph: 'armor', col: 4.5, row: 0,
       ranks: [
-        { text: 'Missiles pass through 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] },
-        { text: 'Missiles pass through 2 more enemies', mods: [{ stat: 'railgun.passes', op: 'add', value: 2 }] },
+        { text: 'Missiles pierce 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] },
+        { text: 'Missiles pierce 2 more enemies', mods: [{ stat: 'railgun.passes', op: 'add', value: 2 }] },
       ],
       cost: [2, 2], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:railgun', points: 3 }],
     },
     {
-      id: `${MR}/needle-pods`, kind: 'hybrid', name: 'Needle Pods', glyph: 'split', col: 2.5, row: 1,
+      id: `${MR}/needle-pods`, kind: 'hybrid', name: 'Needle Pods', glyph: 'split', col: 2.5, row: 0,
       ranks: [{ text: 'Pod missiles and ripple missiles pierce and pursue like the main missile' }],
       cost: [3], requires: [{ tree: P, path: 'swarm', points: 4 }, { tree: 's:railgun', points: 3 }],
       grants: ['missile+railgun.needlePods'],
@@ -742,7 +743,7 @@ const MISSILE_RAILGUN: PairDef = {
     {
       id: `${MR}/endless-pursuit`, kind: 'hybridKeystone', name: 'Endless Pursuit', glyph: 'homing', col: 1.5, row: 2,
       ranks: [{
-        text: 'Missiles pass through 5 more enemies, pursuing each in turn, and lose 10 points less damage per enemy; the blast comes at the end. Fire rate -35%.',
+        text: 'Missiles pierce 5 more enemies, pursuing each in turn, and lose 10 points less damage per enemy; the blast comes at the end. Fire rate -35%',
         mods: [
           { stat: 'railgun.passes', op: 'add', value: 5 }, { stat: 'railgun.passLoss', op: 'add', value: -10 },
           { stat: 'rate', op: 'mul', value: 0.65 },
@@ -754,7 +755,7 @@ const MISSILE_RAILGUN: PairDef = {
     {
       id: `${MR}/rail-launch`, kind: 'hybridKeystone', name: 'Rail Launch', glyph: 'railgun', col: 3.5, row: 2,
       ranks: [{
-        text: 'Missiles leave on rails at 3x speed and pierce every enemy on the straight line to their target with no damage lost, then explode on it. No pursuit past the target. Range -15%.',
+        text: 'Missiles leave on rails at x3 speed and pierce every enemy on the straight line to their target with no damage lost, then explode on it. No pursuit past the target. Range -15%',
         mods: [
           { stat: 'missile.speed', op: 'mul', value: 3 }, { stat: 'range', op: 'mul', value: 0.85 },
           { stat: 'railgun.passLoss', op: 'mul', value: 0 },
@@ -767,81 +768,77 @@ const MISSILE_RAILGUN: PairDef = {
 };
 
 /* ---------- missile+gunner: Belt-Fed Launcher (designed here; the catalogue has none) ----------
- * Gunner lends repetition and attack frequency: the launcher reloads faster the longer it keeps firing.
+ * Gunner lends repetition and attack frequency: the launcher winds up like a gun. The wind-up is the s:gunner
+ * tree's (gunner.windUp, gunner.windTime, gunner.windHold), so Wind-Up, Momentum and Quick Cycle all feed it; the
+ * gateway grants it at once and raises it to +40% (a launcher has few launches a second to wind on).
  * Swarm + Gunner: the fastest launcher in the game; Missile Hail on a Swarm Launcher meets the fire rate cap.
- * Cruise + Gunner: Heavy Feed makes each slow launch count twice, so a Cruise Missile ramps up too.
- * Seeker + Gunner: Steady Feed keeps the bonus through fly-ons; Reload Surge answers each kill with a volley. */
+ * Cruise + Gunner: Heavy Feed halves the wind-up time, so a slow Cruise Missile still reaches full speed.
+ * Seeker + Gunner: Steady Feed keeps the wind-up through fly-ons and gaps; Reload Surge answers each kill with a
+ *   volley. */
 const MG = 'x:missile+gunner';
 const MISSILE_GUNNER: PairDef = {
   id: 'missile+gunner', primary: 'missile', secondary: 'gunner',
   name: 'Belt-Fed Launcher',
-  text: 'Gunner mastery feeds the launcher like a gun: every launch speeds up the next, so the longer it fires, the faster it reloads.',
+  text: 'Gunner mastery feeds the launcher like a gun: it winds up while it keeps firing, so the longer it fires, the faster it reloads.',
   role: 'Sustained fire against long waves; slow to get going at the start of each wave.',
   bullets: [
-    'Each launch: fire rate +4%, up to +40%',
-    'The bonus fades after 1.5 s without a target',
+    'Fire rate winds up to +40% while it keeps firing',
+    'The wind-up is lost after 1.5 s without a target',
     'Two exclusive forms: Missile Hail or Reload Surge',
   ],
   gateway: {
-    text: 'Every launch speeds up the next: fire rate +4% per launch, up to +40%. The bonus fades after 1.5 s without a target',
-    grants: ['missile+gunner.feed'],
+    text: 'Wind-up: while the launcher keeps firing, fire rate climbs over 4 s to +40%; it is lost after 1.5 s without a target',
+    mods: [{ stat: 'gunner.windUp', op: 'add', value: 15 }, { stat: 'gunner.windHold', op: 'add', value: 0.5 }],
+    grants: ['gunner.windUp'],
   },
   stats: [
-    { id: 'missile+gunner.feedPer', label: 'Fire rate per launch', unit: '%', digits: 1, base: 4, conditional: true },
-    { id: 'missile+gunner.feedMax', label: 'Belt feed at most', unit: '%', base: 40, conditional: true },
-    { id: 'missile+gunner.feedFade', label: 'Feed fades after', unit: 's', digits: 1, base: 1.5, conditional: true },
     { id: 'missile+gunner.surge', label: 'Missiles in a surge', base: 3, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     {
-      id: 'missile+gunner.feed', name: 'Belt Feed',
-      text: 'Every launch gives fire rate +{missile+gunner.feedPer}, up to +{missile+gunner.feedMax}. The bonus fades after {missile+gunner.feedFade} without a target.',
-      stats: ['missile+gunner.feedPer', 'missile+gunner.feedMax', 'missile+gunner.feedFade'],
-    },
-    {
       id: 'missile+gunner.surge', name: 'Reload Surge',
-      text: 'When a target dies, the next {missile+gunner.surge} missiles launch at once, with no reload.',
-      stats: ['missile+gunner.surge'],
+      text: 'When a target dies, the next {missile+gunner.surge} missiles launch at once, with no reload, and the wind-up ({gunner.windUp}) is kept.',
+      stats: ['missile+gunner.surge', 'gunner.windUp'],
     },
   ],
   nodes: [
     {
-      id: `${MG}/long-belt`, kind: 'hybrid', name: 'Long Belt', glyph: 'ammo', col: 1, row: 0,
+      id: `${MG}/long-belt`, kind: 'hybrid', name: 'Long Belt', glyph: 'ammo', col: 0.5, row: 0,
       ranks: [
-        { text: 'Belt feed at most +10 points (+50%)', mods: [{ stat: 'missile+gunner.feedMax', op: 'add', value: 10 }] },
-        { text: 'Belt feed at most +20 points (+60%)', mods: [{ stat: 'missile+gunner.feedMax', op: 'add', value: 20 }] },
+        { text: 'Wind-up +10 points (+50% at full)', mods: [{ stat: 'gunner.windUp', op: 'add', value: 10 }] },
+        { text: 'Wind-up +20 points (+60% at full)', mods: [{ stat: 'gunner.windUp', op: 'add', value: 20 }] },
       ],
-      cost: [2, 2], requires: [{ tree: P, points: 4 }, { tree: 's:gunner', points: 3 }],
+      cost: [2, 2], requires: [{ tree: P, path: 'swarm', points: 4 }, { tree: 's:gunner', points: 3 }],
     },
     {
-      id: `${MG}/steady-feed`, kind: 'hybrid', name: 'Steady Feed', glyph: 'duration', col: 4, row: 0,
+      id: `${MG}/heavy-feed`, kind: 'hybrid', name: 'Heavy Feed', glyph: 'reload', col: 2.5, row: 0,
+      ranks: [{ text: 'Time to full wind-up -50%', mods: [{ stat: 'gunner.windTime', op: 'pct', value: -50 }] }],
+      cost: [3], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:gunner', points: 3 }],
+    },
+    {
+      id: `${MG}/steady-feed`, kind: 'hybrid', name: 'Steady Feed', glyph: 'duration', col: 4.5, row: 0,
       ranks: [
-        { text: 'The feed bonus fades after 3 s without a target, not 1.5 s', mods: [{ stat: 'missile+gunner.feedFade', op: 'add', value: 1.5 }] },
-        { text: 'The feed bonus fades after 4.5 s without a target, not 1.5 s', mods: [{ stat: 'missile+gunner.feedFade', op: 'add', value: 3 }] },
+        { text: 'The wind-up survives pauses 1.5 s longer (3 s)', mods: [{ stat: 'gunner.windHold', op: 'add', value: 1.5 }] },
+        { text: 'The wind-up survives pauses 3 s longer (4.5 s)', mods: [{ stat: 'gunner.windHold', op: 'add', value: 3 }] },
       ],
       cost: [2, 2], requires: [{ tree: P, path: 'seeker', points: 4 }, { tree: 's:gunner', points: 3 }],
     },
     {
-      id: `${MG}/heavy-feed`, kind: 'hybrid', name: 'Heavy Feed', glyph: 'reload', col: 2.5, row: 1,
-      ranks: [{ text: 'Each launch feeds twice as much: fire rate +8% per launch', mods: [{ stat: 'missile+gunner.feedPer', op: 'pct', value: 100 }] }],
-      cost: [3], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:gunner', points: 3 }],
-    },
-    {
       id: `${MG}/missile-hail`, kind: 'hybridKeystone', name: 'Missile Hail', glyph: 'rate', col: 1.5, row: 2,
       ranks: [{
-        text: 'Fire rate x1.8, damage per missile x0.55, belt feed at most +20 points. Blast radius -30%.',
+        text: 'Fire rate x1.8, damage per missile x0.55, wind-up +20 points. Blast radius -30%',
         mods: [
           { stat: 'rate', op: 'mul', value: 1.8 }, { stat: 'damage', op: 'mul', value: 0.55 },
-          { stat: 'missile+gunner.feedMax', op: 'add', value: 20 }, { stat: 'missile.blast', op: 'mul', value: 0.7 },
+          { stat: 'gunner.windUp', op: 'add', value: 20 }, { stat: 'missile.blast', op: 'mul', value: 0.7 },
         ],
       }],
       cost: [5], requires: hybridKeyReqs('s:gunner', MG), exclusive: `${MG}/keystone`,
-      tradeoff: 'Each missile deals 45% less damage and its blast is 30% smaller; the power is only there once the belt is running.',
+      tradeoff: 'Each missile deals 45% less damage and its blast is 30% smaller; the power is only there once the launcher has wound up.',
     },
     {
       id: `${MG}/reload-surge`, kind: 'hybridKeystone', name: 'Reload Surge', glyph: 'overload', col: 3.5, row: 2,
       ranks: [{
-        text: 'When a target dies, the next 3 missiles launch at once with no reload, and the feed bonus is kept. Fire rate -10%.',
+        text: 'When a target dies, the next 3 missiles launch at once with no reload, and the wind-up is kept. Fire rate -10%',
         mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],
       }],
       cost: [5], requires: hybridKeyReqs('s:gunner', MG), exclusive: `${MG}/keystone`, grants: ['missile+gunner.surge'],
@@ -852,31 +849,31 @@ const MISSILE_GUNNER: PairDef = {
 
 /* ---------- missile+cannon: Double Detonation (designed here; the catalogue has none) ----------
  * Cannon lends impact and detonation. The missile already explodes, so the Cannon gives it a SECOND detonation: a
- * Cannon explosion (s:cannon's cannon.payload within cannon.radius, its stagger cannon.concussion) right after the
+ * Cannon explosion (s:cannon's cannon.payload within cannon.radius, its stun cannon.concussion) right after the
  * missile's own blast. Every s:cannon node (payload, radius, concussion, volatile, chain reaction) works on it.
  * Swarm + Cannon: Bursting Pods give pods and ripples their own second detonation: a carpet of small explosions.
- * Cruise + Cannon: Packed Charge and Airburst make the cruise missile the widest blast in the game.
+ * Cruise + Cannon: Packed Charge and Overhead Detonation make the cruise missile the widest blast in the game.
  * Seeker + Cannon: the Seeker Battery has no blast of its own, but the second detonation still comes: the Cannon
  *   gives a Seeker back some area. */
 const MC = 'x:missile+cannon';
 const MISSILE_CANNON: PairDef = {
   id: 'missile+cannon', primary: 'missile', secondary: 'cannon',
   name: 'Double Detonation',
-  text: 'Cannon mastery packs a second charge behind the warhead: every impact explodes twice, and the second blast stops enemies for a moment.',
+  text: 'Cannon mastery packs a second charge behind the warhead: every impact explodes twice, and the second explosion stuns enemies for a moment.',
   role: 'Crowd damage and control: two blasts per missile that hold groups in place.',
   bullets: [
     'Every impact sets off a second explosion',
-    'The second blast stops enemies for 0.2 s',
-    'Two exclusive forms: Airburst or Shockwave Warhead',
+    'The second explosion stuns enemies for 0.2 s',
+    'Two exclusive forms: Overhead Detonation or Shockwave Warhead',
   ],
   gateway: {
-    text: 'Every impact sets off a second explosion 0.3 s later: 30% of the hit to every enemy within 1 tile, and it stops them for 0.2 s',
+    text: 'Every impact sets off a second explosion 0.3 s later: 30% of the hit to every enemy within 4, and it stuns them for 0.2 s',
     mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.2 }],
     grants: ['missile+cannon.double', 'cannon.concussion'],
   },
   stats: [
     { id: 'missile+cannon.delay', label: 'Second explosion after', unit: 's', digits: 1, base: 0.3, lowerIsBetter: true, conditional: true },
-    { id: 'missile+cannon.push', label: 'Pushback', unit: 'tiles', digits: 1, base: 0, conditional: true },
+    { id: 'missile+cannon.push', label: 'Push-back', digits: 1, base: 0, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -890,8 +887,8 @@ const MISSILE_CANNON: PairDef = {
       stats: [],
     },
     {
-      id: 'missile+cannon.airburst', name: 'Airburst',
-      text: 'Missiles burst above the target: everyone in the missile\'s blast takes the same damage as the target.',
+      id: 'missile+cannon.airburst', name: 'Overhead Detonation',
+      text: 'Missiles explode above the target: everyone in the missile\'s blast takes the same damage as the target.',
       stats: [],
     },
     {
@@ -902,15 +899,15 @@ const MISSILE_CANNON: PairDef = {
   ],
   nodes: [
     {
-      id: `${MC}/shock-front`, kind: 'hybrid', name: 'Shock Front', glyph: 'stagger', col: 1, row: 0,
+      id: `${MC}/shock-front`, kind: 'hybrid', name: 'Shock Front', glyph: 'stagger', col: 0.5, row: 0,
       ranks: [
-        { text: 'The second explosion stops enemies 0.1 s longer', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.1 }] },
-        { text: 'The second explosion stops enemies 0.2 s longer', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.2 }] },
+        { text: 'The second explosion stuns enemies 0.1 s longer', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.1 }] },
+        { text: 'The second explosion stuns enemies 0.2 s longer', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.2 }] },
       ],
       cost: [2, 2], requires: [{ tree: P, points: 4 }, { tree: 's:cannon', points: 3 }],
     },
     {
-      id: `${MC}/packed-charge`, kind: 'hybrid', name: 'Packed Charge', glyph: 'blast', col: 4, row: 0,
+      id: `${MC}/packed-charge`, kind: 'hybrid', name: 'Packed Charge', glyph: 'blast', col: 4.5, row: 0,
       ranks: [
         { text: 'Second explosion damage +10 points of the hit', mods: [{ stat: 'cannon.payload', op: 'add', value: 10 }] },
         { text: 'Second explosion damage +20 points of the hit', mods: [{ stat: 'cannon.payload', op: 'add', value: 20 }] },
@@ -918,26 +915,26 @@ const MISSILE_CANNON: PairDef = {
       cost: [2, 2], requires: [{ tree: P, path: 'cruise', points: 4 }, { tree: 's:cannon', points: 3 }],
     },
     {
-      id: `${MC}/bursting-pods`, kind: 'hybrid', name: 'Bursting Pods', glyph: 'cannon', col: 2.5, row: 1,
+      id: `${MC}/bursting-pods`, kind: 'hybrid', name: 'Bursting Pods', glyph: 'cannon', col: 2.5, row: 0,
       ranks: [{ text: 'Pod missiles and ripple missiles also set off the second explosion' }],
       cost: [3], requires: [{ tree: P, path: 'swarm', points: 4 }, { tree: 's:cannon', points: 3 }],
       grants: ['missile+cannon.burstingPods'],
     },
     {
-      id: `${MC}/airburst`, kind: 'hybridKeystone', name: 'Airburst', glyph: 'radius', col: 1.5, row: 2,
+      id: `${MC}/overhead-detonation`, kind: 'hybridKeystone', name: 'Overhead Detonation', glyph: 'radius', col: 1.5, row: 2,
       ranks: [{
-        text: 'Missiles burst above the target: blast radius +80%, and everyone in the blast takes the same damage as the target. Damage -25%.',
+        text: 'Missiles explode above the target: blast radius +80%, and everyone in the blast takes the same damage as the target. Damage -25%',
         mods: [{ stat: 'missile.blast', op: 'pct', value: 80 }, { stat: 'damage', op: 'mul', value: 0.75 }],
       }],
       cost: [5], requires: hybridKeyReqs('s:cannon', MC), exclusive: `${MC}/keystone`, grants: ['missile+cannon.airburst'],
-      tradeoff: 'Damage -25%: the burst spreads the warhead out, so a lone tough enemy takes less.',
+      tradeoff: 'Damage -25%: the explosion spreads the warhead out, so a lone tough enemy takes less.',
     },
     {
       id: `${MC}/shockwave-warhead`, kind: 'hybridKeystone', name: 'Shockwave Warhead', glyph: 'stagger', col: 3.5, row: 2,
       ranks: [{
-        text: 'The second explosion pushes enemies back half a tile, away from the exit, and stops them 0.4 s longer. Fire rate -15%.',
+        text: 'The second explosion pushes enemies back 2, away from the exit, and stuns them 0.4 s longer. Fire rate -15%',
         mods: [
-          { stat: 'missile+cannon.push', op: 'add', value: 0.5 }, { stat: 'cannon.concussion', op: 'add', value: 0.4 },
+          { stat: 'missile+cannon.push', op: 'add', value: 2 }, { stat: 'cannon.concussion', op: 'add', value: 0.4 },
           { stat: 'rate', op: 'mul', value: 0.85 },
         ],
       }],

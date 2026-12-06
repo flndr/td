@@ -42,7 +42,14 @@ experience, levels up, and you build it through skill trees, optionally fused wi
    machines with bevelled armour panels and orange and cyan lights, each weapon recognisable by its silhouette;
    a specialization changes the silhouette, a secondary mastery adds hardware with purple light. The owner's
    concept pictures set this look (they are in the lead's scratchpad, not in the repository).
-9. **Our own.** Nothing taken from an existing game or film. A lightning weapon may have coils; it is never a
+9. **Nothing pixelated.** The owner on the first Gunner pictures: "Overall is nice, weaponry could look more
+   brutal, quality of the sprites looks bad though. Game quality must be better. Make high quality sprites. No
+   pixelated content in the game." So: every picture in the game is made for an iPhone with device pixel ratio 3
+   and is only ever drawn smaller than its source, never larger: tower sprites at 312 px per tile, boards,
+   enemies and effects to the same standard, the canvas at the device's real resolution, icons as vectors.
+   Review pictures for the owner are shown at device resolution. Weapons are the dominant mass of a tower:
+   oversized, heavy, brutal.
+10. **Our own.** Nothing taken from an existing game or film. A lightning weapon may have coils; it is never a
    coil with a ball on top.
 
 ## What is gone

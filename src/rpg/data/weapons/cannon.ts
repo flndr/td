@@ -122,7 +122,7 @@ const PRIMARY: NodeDef[] = [
     { text: 'The blast throws enemies 3 units back along their path', mods: [{ stat: 'cannon.knock', op: 'add', value: 3 }] },
   ], [1, 1], [{ node: 'p:cannon/dense-filling' }], { grants: ['cannon.knockback'] }),
   node('p:cannon/heavy-artillery', 'keystone', 'Heavy Artillery', 'blast', { col: 0.5, row: 6, path: 'heavy' }, [{
-    text: 'One huge shell: damage x2.6, blast radius x1.5, blast damage +15 points, every blast stops enemies 0.4 s longer. Fire rate x0.5; cannot fire at enemies closer than 1.5 tiles.',
+    text: 'One huge shell: damage x2.6, blast radius x1.5, blast damage +15 points, every blast stops enemies 0.4 s longer. Fire rate x0.5; cannot fire at enemies closer than 1.5 tiles',
     mods: [
       { stat: 'damage', op: 'mul', value: 2.6 }, { stat: 'rate', op: 'mul', value: 0.5 },
       { stat: 'cannon.blastRadius', op: 'mul', value: 1.5 }, { stat: 'cannon.blast', op: 'add', value: 15 },
@@ -151,7 +151,7 @@ const PRIMARY: NodeDef[] = [
     { text: '50% of bomblets split again into two bomblets of half damage', mods: [{ stat: 'cannon.resplit', op: 'add', value: 50 }] },
   ], [1, 1], [{ node: 'p:cannon/extra-bomblets' }], { grants: ['cannon.resplit'] }),
   node('p:cannon/cluster-cannon', 'keystone', 'Cluster Cannon', 'split', { col: 2.5, row: 6, path: 'cluster' }, [{
-    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points, they scatter 50% wider, fire rate +25%. The shell itself deals x0.65 damage.',
+    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points, they scatter 50% wider, fire rate +25%. The shell itself deals x0.65 damage',
     mods: [
       { stat: 'cannon.bomblets', op: 'add', value: 4 }, { stat: 'cannon.bombletDamage', op: 'add', value: 10 },
       { stat: 'cannon.scatter', op: 'mul', value: 1.5 }, { stat: 'rate', op: 'pct', value: 25 },
@@ -182,7 +182,7 @@ const PRIMARY: NodeDef[] = [
     { text: 'Every 4th shell at the same target deals 3x damage' },
   ], [3], [{ node: 'p:cannon/giant-killer' }], { grants: ['cannon.breach'] }),
   node('p:cannon/siege-cannon', 'keystone', 'Siege Cannon', 'armor', { col: 4.5, row: 6, path: 'siege' }, [{
-    text: 'A long siege barrel: damage x1.8, range x1.4, each shell cracks armour +4% per stack and up to 3 more stacks. Fire rate x0.7; blast radius x0.5.',
+    text: 'A long siege barrel: damage x1.8, range x1.4, each shell cracks armour +4% per stack and up to 3 more stacks. Fire rate x0.7; blast radius x0.5',
     mods: [
       { stat: 'damage', op: 'mul', value: 1.8 }, { stat: 'range', op: 'mul', value: 1.4 },
       { stat: 'cannon.crack', op: 'add', value: 4 }, { stat: 'cannon.crackStacks', op: 'add', value: 3 },
@@ -241,14 +241,14 @@ const SECONDARY: NodeDef[] = [
   ], [1, 1], [{ node: 's:cannon/gateway' }], { grants: ['cannon.shortFuse'] }),
   // Keystones: 4 points each, one of the two.
   node('s:cannon/shaped-charge', 'keystone', 'Shaped Charge', 'focus', { col: 1, row: 4 }, [{
-    text: 'Explosions deal x2 damage and also hit the enemy that set them off. Explosion radius x0.5.',
+    text: 'Explosions deal x2 damage and also hit the enemy that set them off. Explosion radius x0.5',
     mods: [{ stat: 'cannon.payload', op: 'mul', value: 2 }, { stat: 'cannon.radius', op: 'mul', value: 0.5 }],
   }], [4], [{ tree: S, points: 6 }, { level: RULES.keystoneLevel }], {
     exclusive: SEC_SPEC, grants: ['cannon.shapedCharge'],
     tradeoff: 'Explosions cover half the radius: fewer enemies around the target are caught.',
   }),
   node('s:cannon/chain-reaction', 'keystone', 'Chain Reaction', 'chain', { col: 4, row: 4 }, [{
-    text: 'An enemy killed by an explosion explodes too, up to 3 links in a row. Explosion damage x0.75.',
+    text: 'An enemy killed by an explosion explodes too, up to 3 links in a row. Explosion damage x0.75',
     mods: [{ stat: 'cannon.chainLinks', op: 'add', value: 3 }, { stat: 'cannon.payload', op: 'mul', value: 0.75 }],
   }], [4], [{ tree: S, points: 6 }, { level: RULES.keystoneLevel }], {
     exclusive: SEC_SPEC, grants: ['cannon.chainReaction'],
@@ -327,14 +327,14 @@ const THERMAL_LANCE: PairDef = {
       { text: 'Enemies caught in the blast get an emitter at 60% strength', mods: [{ stat: 'cannon+beam.seed', op: 'add', value: 60 }] },
     ], [2, 2], [{ tree: P, points: 8 }, { tree: 's:beam', points: 5 }], { grants: ['cannon+beam.seeding'] }),
     node('x:cannon+beam/thermal-lance', 'hybridKeystone', 'Thermal Lance', 'focus', { col: 1.5, row: 2 }, [{
-      text: 'Emitters become lances: burn x1.6, and each also burns the nearest other enemy within 1 tile. Blast damage x0.5.',
+      text: 'Emitters become lances: burn x1.6, and each also burns the nearest other enemy within 1 tile. Blast damage x0.5',
       mods: [{ stat: 'cannon+beam.emitter', op: 'mul', value: 1.6 }, { stat: 'cannon+beam.lanceReach', op: 'add', value: 4 }, { stat: 'cannon.blast', op: 'mul', value: 0.5 }],
     }], [5], hkReqs(TL), {
       exclusive: 'x:cannon+beam/keystone', grants: ['cannon+beam.lance'],
       tradeoff: 'The energy goes into the lances: the shell\'s blast deals half damage.',
     }),
     node('x:cannon+beam/meltdown', 'hybridKeystone', 'Meltdown', 'burn', { col: 3.5, row: 2 }, [{
-      text: 'When an enemy with emitters dies, they burst for 150% of the burn they had left in the blast radius. Emitters last 2 s instead of 3.',
+      text: 'When an enemy with emitters dies, they burst for 150% of the burn they had left in the blast radius. Emitters last 2 s instead of 3',
       mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 150 }, { stat: 'cannon+beam.emitterTime', op: 'add', value: -1 }],
     }], [5], hkReqs(TL), {
       exclusive: 'x:cannon+beam/keystone', grants: ['cannon+beam.meltdown'],
@@ -390,14 +390,14 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
       { text: 'Arcs stop the enemies they strike for 0.6 s', mods: [{ stat: 'cannon+arc.shock', op: 'add', value: 0.6 }] },
     ], [2, 2], [inPath('heavy', 4), { tree: 's:arc', points: 4 }], { grants: ['cannon+arc.grounding'] }),
     node('x:cannon+arc/storm-front', 'hybridKeystone', 'Storm Front', 'chain', { col: 1.5, row: 2 }, [{
-      text: 'Each arc jumps on 3 more times to new enemies, losing 20% per jump. Blast radius x0.6.',
+      text: 'Each arc jumps on 3 more times to new enemies, losing 20% per jump. Blast radius x0.6',
       mods: [{ stat: 'cannon+arc.jumps', op: 'add', value: 3 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
     }], [5], hkReqs(CS), {
       exclusive: 'x:cannon+arc/keystone', grants: ['cannon+arc.stormFront'],
       tradeoff: 'The charge leaves the shell as lightning: its blast shrinks to 60% of its radius.',
     }),
     node('x:cannon+arc/capacitor-shell', 'hybridKeystone', 'Capacitor Shell', 'charge', { col: 3.5, row: 2 }, [{
-      text: 'Every 4th shell releases 8 arcs at full shell damage; the other shells throw no arcs.',
+      text: 'Every 4th shell releases 8 arcs at full shell damage; the other shells throw no arcs',
       mods: [{ stat: 'cannon+arc.capArcs', op: 'add', value: 8 }],
     }], [5], hkReqs(CS), {
       exclusive: 'x:cannon+arc/keystone', grants: ['cannon+arc.capacitor'],
@@ -451,7 +451,7 @@ const AUTOLOADER: PairDef = {
       { text: 'Every 6th shell is fired twice', mods: [{ stat: 'cannon+gunner.doubleEvery', op: 'add', value: 6 }] },
     ], [3], [{ tree: P, points: 8 }, { tree: 's:gunner', points: 5 }], { grants: ['cannon+gunner.doubleShot'] }),
     node('x:cannon+gunner/rolling-barrage', 'hybridKeystone', 'Rolling Barrage', 'rate', { col: 1.5, row: 2 }, [{
-      text: 'Fires salvos of 3 lighter shells: fire rate x2.2, damage x0.5, blast radius x0.8.',
+      text: 'Fires salvos of 3 lighter shells: fire rate x2.2, damage x0.5, blast radius x0.8',
       mods: [
         { stat: 'cannon+gunner.salvo', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 2.2 },
         { stat: 'damage', op: 'mul', value: 0.5 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.8 },
@@ -461,7 +461,7 @@ const AUTOLOADER: PairDef = {
       tradeoff: 'Each shell carries half the charge and a smaller blast: weaker against armour, every shell counts less.',
     }),
     node('x:cannon+gunner/hammer-cycle', 'hybridKeystone', 'Hammer Cycle', 'damage', { col: 3.5, row: 2 }, [{
-      text: 'Every 5th shell in a row is a hammer shell: 3x damage and twice the blast radius. The loader reaches only half its fire rate.',
+      text: 'Every 5th shell in a row is a hammer shell: 3x damage and twice the blast radius. The loader reaches only half its fire rate',
       mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: 3 }, { stat: 'cannon+gunner.rampMax', op: 'mul', value: 0.5 }],
     }], [5], hkReqs(AL), {
       exclusive: 'x:cannon+gunner/keystone', grants: ['cannon+gunner.hammer'],
@@ -515,14 +515,14 @@ const GUIDED_SHELLS: PairDef = {
       { text: 'Bomblets home on separate enemies, bomblet damage +20 points', mods: [{ stat: 'cannon+missile.hunterBomblets', op: 'add', value: 20 }] },
     ], [3, 3], [inPath('cluster', 4), { tree: 's:missile', points: 4 }], { grants: ['cannon+missile.hunterBomblets'] }),
     node('x:cannon+missile/stalker-shell', 'hybridKeystone', 'Stalker Shell', 'homing', { col: 1.5, row: 2 }, [{
-      text: 'A shell that kills its target leaps to the nearest enemy and explodes again for 60% damage, up to 2 times. Fire rate x0.8.',
+      text: 'A shell that kills its target leaps to the nearest enemy and explodes again for 60% damage, up to 2 times. Fire rate x0.8',
       mods: [{ stat: 'cannon+missile.bounces', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 0.8 }],
     }], [5], hkReqs(GS), {
       exclusive: 'x:cannon+missile/keystone', grants: ['cannon+missile.stalker'],
       tradeoff: 'The heavier guided shell takes longer to load: fire rate -20%. Against one tough enemy nothing leaps.',
     }),
     node('x:cannon+missile/shell-swarm', 'hybridKeystone', 'Shell Swarm', 'multi', { col: 3.5, row: 2 }, [{
-      text: 'Each shell splits in flight into 3 guided shells that seek different enemies, each with 45% damage. Blast radius x0.6.',
+      text: 'Each shell splits in flight into 3 guided shells that seek different enemies, each with 45% damage. Blast radius x0.6',
       mods: [{ stat: 'cannon+missile.split', op: 'add', value: 2 }, { stat: 'damage', op: 'mul', value: 0.45 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
     }], [5], hkReqs(GS), {
       exclusive: 'x:cannon+missile/keystone', grants: ['cannon+missile.swarm'],
@@ -574,14 +574,14 @@ const PENETRATOR_SHELLS: PairDef = {
       { text: 'The final blast gains 15% damage for every enemy the shell pierced', mods: [{ stat: 'cannon+railgun.kinetic', op: 'add', value: 15 }] },
     ], [2], [inPath('siege', 4), { tree: 's:railgun', points: 4 }], { grants: ['cannon+railgun.kinetic'] }),
     node('x:cannon+railgun/tunnel-shell', 'hybridKeystone', 'Tunnel Shell', 'trail', { col: 1.5, row: 2 }, [{
-      text: 'Shells fly the whole range and pierce everything; each enemy they pass through explodes 0.4 s later with the full blast. Fire rate x0.6.',
+      text: 'Shells fly the whole range and pierce everything; each enemy they pass through explodes 0.4 s later with the full blast. Fire rate x0.6',
       mods: [{ stat: 'rate', op: 'mul', value: 0.6 }],
     }], [5], hkReqs(PS), {
       exclusive: 'x:cannon+railgun/keystone', grants: ['cannon+railgun.tunnel'],
       tradeoff: 'A shell that crosses the whole range is slow to load: fire rate -40%. Poor where enemies do not line up.',
     }),
     node('x:cannon+railgun/breaching-charge', 'hybridKeystone', 'Breaching Charge', 'armor', { col: 3.5, row: 2 }, [{
-      text: 'Shells bury into the target and explode inside it: the target also takes 100% of the blast. Blast radius x0.5; shells no longer pierce.',
+      text: 'Shells bury into the target and explode inside it: the target also takes 100% of the blast. Blast radius x0.5; shells no longer pierce',
       mods: [
         { stat: 'cannon+railgun.innerBlast', op: 'add', value: 100 },
         { stat: 'cannon.blastRadius', op: 'mul', value: 0.5 }, { stat: 'cannon+railgun.pierce', op: 'mul', value: 0 },

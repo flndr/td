@@ -462,7 +462,8 @@ export function reasonText(r: Reason, tree: Tree = TREE): string {
 }
 
 // ---------- share code ----------
-// AOM1.<level>.<age>.<lane>...   e.g. AOM1.24.m.sh4v3l2.ma3e2.ma_sh2
+// AOM1.<level>.<age>.<lane>...   e.g. AOM1.24.m.m3e2.sh4l2v3.m_sh2  (level 24, Modern Age; marksman core III and two
+// tiers of its e-path; shooter core IV with two l-tiers and three v-tiers; marksman+shooter synergies to rank 2)
 // A legal build is closed downwards (cores chain, tiers chain, ranks chain), so it is fully described by how far
 // each lane, each path and each lane pair goes. Lanes, paths and the world age are written as the shortest
 // prefix of their id that no other id shares, never as positions: reordering the data does not change a code.

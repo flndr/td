@@ -6,9 +6,34 @@ import { palette, xcyl, zcyl, zring, xring, piston } from './lib.js';
 import { HP } from './chassis.js';
 const { THREE } = K;
 
-export function module(frame, m) {
-  const P = palette(frame);
+export function module(frame, m, bold = false) {
+  let P = palette(frame);
+  // board version: the module's dark parts take a deep shade of its role colour, so it reads as a colour block
+  if (bold) { const c = new THREE.Color(K.ROLE_PAINT[m]).multiplyScalar(0.55).getHex(); P = { ...P, dark: K.paint(c, { panels: 0, rough: 0.55 }) }; }
   return BUILD[m](P, frame);
+}
+
+/** Masteries whose module aims at its target (16 facings on the board). */
+export const TURNING = ['shooter', 'bombard', 'marksman', 'storm'];
+/** Pivot about which the board version of a module is enlarged, and by how much. */
+const BOARD_GROW = {
+  shooter: [[-0.3, 0.5, 0], 1.6], marksman: [[0.3, 0.5, 0], 1.5], bombard: [[-0.16, 0.6, -0.21], 1.65],
+  storm: [[0.26, 0.6, -0.07], 1.5], rally: [[-0.02, 0.4, -0.25], 1.25], snare: [[-0.3, 0.055, -0.07], 1.45],
+  treasury: [[-0.06, 0.055, 0.27], 1.3], plague: [[0.26, 0.055, 0.12], 1.5],
+};
+/**
+ * A module with its parts named: { root, turn (the aiming Group, nose +Z, pivot at its origin; or null), muzzle }.
+ * opts.board: enlarge the module about its hard point for the board (BOARD_GROW).
+ */
+export function moduleParts(frame, m, opts = {}) {
+  const g = module(frame, m, !!opts.board);
+  const root = K.group();
+  if (opts.board) {
+    const [p, k] = BOARD_GROW[m];
+    const w = K.group(g); w.scale.setScalar(k); w.position.set(p[0] * (1 - k), p[1] * (1 - k), p[2] * (1 - k));
+    root.add(w);
+  } else root.add(g);
+  return { root, turn: g.userData.turn ?? null, muzzle: g.userData.muzzle };
 }
 
 const ind = (P) => P.frame === 'industrial', mod = (P) => P.frame === 'modern', fut = (P) => P.frame === 'future';
@@ -24,8 +49,9 @@ function shooter(P) {
   const ex = x - 0.1, ey = y - 0.02, ez = z + 0.03;
   g.add(K.rod([x - 0.04, y, z], [ex, ey, ez], 0.032, P.dark, 12));
   g.add(K.sphere(0.04, P.metal, ex, ey, ez, 14));
-  // the gun, along +z
+  // the gun, along +z; it turns about the elbow
   const gun = K.group(); gun.position.set(ex, ey - 0.005, ez); g.add(gun);
+  g.userData.turn = gun; g.userData.muzzle = K.muzzle(gun, 0, 0, 0.31);
   gun.add(K.box(0.1, 0.09, 0.15, P.role(R), 0.016, 0, -0.045, -0.06));          // receiver
   gun.add(K.box(0.104, 0.018, 0.154, P.metal, 0.005, 0, 0.03, -0.06));
   if (fut(P)) {
@@ -66,10 +92,14 @@ function bombard(P) {
   const bx = -0.16, by = 0.6, bz = -0.19;
   // bracket on the back plate and a trunnion yoke
   g.add(K.at(K.box(0.12, 0.05, 0.08, P.dark, 0.01), bx, by - 0.04, bz - 0.02));
-  for (const sx of [-1, 1]) g.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), bx + sx * 0.075, by, bz - 0.02));
-  g.add(xcyl(0.02, 0.17, P.metal, bx, by + 0.07, bz - 0.02, 12));
+  // yoke and tube turn together about a vertical axis through the bracket
+  const T = K.group(); T.position.set(bx, by, bz - 0.02); g.add(T);
+  g.userData.turn = T;
+  for (const sx of [-1, 1]) T.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), sx * 0.075, 0, 0));
+  T.add(xcyl(0.02, 0.17, P.metal, 0, 0.07, 0, 12));
   // the tube: short and fat, raised forward
-  const tube = K.group(); tube.position.set(bx, by + 0.07, bz - 0.02); tube.rotation.x = -0.95; g.add(tube);
+  const tube = K.group(); tube.position.set(0, 0.07, 0); tube.rotation.x = -0.95; T.add(tube);
+  g.userData.muzzle = K.muzzle(tube, 0, 0, 0.17);
   tube.add(K.at(K.barrel(0.062, 0.22, P.role(R), 24, 0.056), 0, 0, -0.06));
   tube.add(K.at(K.barrel(0.07, 0.03, P.metal, 24), 0, 0, 0.14));
   tube.add(K.at(K.barrel(0.068, 0.025, P.metal, 24), 0, 0, -0.04));
@@ -109,6 +139,7 @@ function snare(P) {
   nz.add(K.at(K.barrel(0.03, 0.08, P.role(R), 18, 0.048), 0, 0, 0.05));
   nz.add(K.at(K.barrel(0.04, 0.008, P.lit(R, 2.4), 18), 0, 0, 0.128));
   nz.add(K.at(K.barrel(0.052, 0.014, P.metal, 18), 0, 0, 0.122));
+  g.userData.muzzle = K.muzzle(nz, 0, 0, 0.135);
   // feed line up to the hip socket
   const [hx, hy] = HP.hipR;
   g.add(K.tube([[tx + 0.04, ty + 0.05, z0 + 0.2], [hx - 0.04, hy - 0.03, 0.02], [hx - 0.03, hy, 0]], 0.012, P.rubber, 12, 8));
@@ -121,6 +152,7 @@ function treasury(P) {
   const g0 = K.group(), g = K.group(); g0.add(g);
   g.scale.setScalar(1.35); g.position.set(0.02, -0.055 * 0.35, -0.1);
   treasuryParts(P, g);
+  g0.userData.muzzle = g.userData.muzzle;
   return g0;
 }
 function treasuryParts(P, g) {
@@ -163,6 +195,7 @@ function treasuryParts(P, g) {
   ing(sx0, y0, sz0 - 0.025, 0); ing(sx0, y0, sz0 + 0.025, 0); ing(sx0 + 0.055, y0, sz0, 0);
   ing(sx0, y0 + 0.018, sz0, Math.PI / 2); ing(sx0 + 0.04, y0 + 0.018, sz0, Math.PI / 2);
   g.add(K.cyl(0.022, 0.022, 0.008, gold, 16, cx, y0 + 0.065, cz));
+  g.userData.muzzle = K.muzzle(g, cx, y0 + 0.08, cz);
   g.add(K.at(K.sphere(0.012, P.lit(R, 2.2), 0, 0, 0, 10), cx - 0.075, y0 + 0.21, cz + 0.026));
   // salvage chute from the body down to the press
   return g;
@@ -175,7 +208,9 @@ function marksman(P) {
   const [x, y, z] = HP.shoulderL;
   g.add(xcyl(0.06, 0.05, P.role(R), x + 0.02, y, z, 20));
   g.add(xcyl(0.066, 0.012, P.metal, x + 0.045, y, z, 20));
-  const rf = K.group(); rf.position.set(x + 0.08, y + 0.02, z); rf.rotation.x = -0.14; g.add(rf);
+  const T = K.group(); T.position.set(x + 0.08, y + 0.02, z); g.add(T);
+  const rf = K.group(); rf.rotation.x = -0.14; T.add(rf);
+  g.userData.turn = T; g.userData.muzzle = K.muzzle(rf, 0, 0, 0.6);
   rf.add(K.box(0.07, 0.08, 0.2, P.role(R), 0.014, 0, -0.04, -0.03));             // receiver
   rf.add(K.box(0.074, 0.014, 0.204, P.metal, 0.004, 0, -0.045, -0.03));
   rf.add(K.at(K.barrel(0.02, 0.5, fut(P) ? P.bodyP : P.dark, 14, 0.016), 0, 0, 0.06));
@@ -205,10 +240,12 @@ function rally(P) {
     g.add(K.taper([[mx, y0, mz], [mx, 0.9, mz], [mx, 1.32, mz]], 0.03, 0.006, P.bodyP, 12, 10));
     for (const [yy, rr] of [[0.98, 0.06], [1.1, 0.045], [1.2, 0.032]]) { const t = K.torus(rr, 0.007, P.lit(R, 2.4), 32); t.position.set(mx, yy, mz); t.rotation.x = 0.1; g.add(t); }
     g.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 12), mx, 1.33, mz));
+    g.userData.muzzle = K.muzzle(g, mx, 1.1, mz);
     return g;
   }
   g.add(K.cyl(0.016, 0.022, 0.78, P.metal, 12, mx, y0, mz));
   for (const yy of [0.62, 0.86]) g.add(K.cyl(0.026, 0.026, 0.02, P.dark, 12, mx, yy, mz));
+  g.userData.muzzle = K.muzzle(g, mx, ind(P) ? 1.18 : 1.18, mz);
   if (ind(P)) {
     // signal lantern with three white lamps and a semaphore arm
     const L = K.group(); L.position.set(mx, 1.12, mz); L.rotation.y = -0.4; g.add(L);
@@ -255,6 +292,7 @@ function plague(P) {
   const nz = K.group(); nz.position.set(vx + 0.01, y0 + 0.255, vz + 0.12); nz.rotation.x = 0.35; g.add(nz);
   const fan = K.profile([[0, -0.015], [0.06, -0.008], [0.06, 0.008], [0, 0.015]], 0.03, P.role(R), 0.004); nz.add(fan); fan.scale.set(2.2, 1, 1);
   nz.add(K.at(K.box(0.06, 0.008, 0.008, P.lit(R, 2.2), 0.002), 0, -0.004, 0.06));
+  g.userData.muzzle = K.muzzle(nz, 0, 0, 0.065);
   g.add(K.tube([[vx - 0.04, y0 + 0.1, vz + 0.05], [vx - 0.09, y0 + 0.16, vz], [HP.hipL[0] + 0.02, HP.hipL[1], 0.03]], 0.01, P.rubber, 12, 6));
   return g;
 }
@@ -265,36 +303,40 @@ function storm(P) {
   const g = K.group();
   const sx = 0.26, sy = 0.6, sz = -0.07;
   g.add(K.at(K.box(0.15, 0.04, 0.1, P.role(R), 0.01), sx, sy - 0.02, sz));
+  // the insulators, prongs and arcs turn together (about the vertical axis through the gap)
+  const T = K.group(); T.position.set(sx, 0, sz); g.add(T);
+  g.userData.turn = T; g.userData.muzzle = K.muzzle(T, 0, sy + (fut(P) ? 0.3 : 0.24), 0);
   const ins = fut(P) ? P.bodyP : K.ceramic(0xcfc6b2);
-  const post = (x, z) => {
-    const p = K.group(); p.position.set(x, sy + 0.02, z);
+  const post = (x) => {
+    const p = K.group(); p.position.set(x, sy + 0.02, 0);
     for (let i = 0; i < 4; i++) { p.add(K.cyl(0.024, 0.024, 0.012, ins, 14, 0, i * 0.03, 0)); p.add(K.cyl(0.012, 0.012, 0.03, ins, 10, 0, i * 0.03, 0)); }
     return p;
   };
   // two posts; on each a prong bent outward: the spark jumps across the narrow gap at the bottom of the V
-  const prong = P.frame === 'future' ? P.metal2 : K.copper();
+  const prong = fut(P) ? P.metal2 : K.copper();
   for (const d of [-1, 1]) {
-    const px = sx + d * 0.04;
-    g.add(post(px, sz));
-    g.add(K.taper([[px, sy + 0.13, sz], [px - d * 0.025, sy + 0.17, sz], [px + d * 0.01, sy + 0.27, sz], [px + d * 0.08, sy + 0.39, sz]], 0.018, 0.009, prong, 16, 8));
-    g.add(K.at(K.sphere(0.012, prong, 0, 0, 0, 8), px + d * 0.08, sy + 0.39, sz));
+    const px = d * 0.04;
+    T.add(post(px));
+    if (!fut(P)) {
+      T.add(K.taper([[px, sy + 0.13, 0], [px - d * 0.025, sy + 0.17, 0], [px + d * 0.01, sy + 0.27, 0], [px + d * 0.08, sy + 0.39, 0]], 0.018, 0.009, prong, 16, 8));
+      T.add(K.at(K.sphere(0.012, prong, 0, 0, 0, 8), px + d * 0.08, sy + 0.39, 0));
+    }
   }
-  // arcs between the prongs
   const arc = K.glow(0xc9a8ff, 3.2);
-  g.add(K.tube([[sx - 0.03, sy + 0.16, sz], [sx - 0.008, sy + 0.175, sz + 0.004], [sx + 0.006, sy + 0.165, sz], [sx + 0.03, sy + 0.18, sz]], 0.008, arc, 12, 5));
-  g.add(K.tube([[sx - 0.045, sy + 0.23, sz], [sx - 0.01, sy + 0.245, sz], [sx + 0.015, sy + 0.232, sz], [sx + 0.05, sy + 0.25, sz]], 0.007, arc, 12, 5));
-  g.add(K.at(K.sphere(0.022, K.glow(0xe6d8ff, 3.2), 0, 0, 0, 12), sx, sy + 0.165, sz));
-  g.add(K.at(K.sphere(0.034, K.surface('plain', 0xb38cff, { emissive: 0xb38cff, emissiveIntensity: 1.2, grime: 0, edge: 0 }), 0, 0, 0, 12), sx, sy + 0.165, sz));
+  T.add(K.tube([[-0.03, sy + 0.16, 0], [-0.008, sy + 0.175, 0.004], [0.006, sy + 0.165, 0], [0.03, sy + 0.18, 0]], 0.008, arc, 12, 5));
+  T.add(K.tube([[-0.045, sy + 0.23, 0], [-0.01, sy + 0.245, 0], [0.015, sy + 0.232, 0], [0.05, sy + 0.25, 0]], 0.007, arc, 12, 5));
+  T.add(K.at(K.sphere(0.022, K.glow(0xe6d8ff, 3.2), 0, 0, 0, 12), 0, sy + 0.165, 0));
+  T.add(K.at(K.sphere(0.034, K.surface('plain', 0xb38cff, { emissive: 0xb38cff, emissiveIntensity: 1.2, grime: 0, edge: 0 }), 0, 0, 0, 12), 0, sy + 0.165, 0));
   if (fut(P)) {
     // no cage: two tall forked blades in violet composite with lit tips, the arc between them
     for (const d of [-1, 1]) {
-      g.add(K.taper([[sx + d * 0.03, sy + 0.12, sz], [sx + d * 0.07, sy + 0.25, sz], [sx + d * 0.13, sy + 0.38, sz]], 0.022, 0.01, P.roleP(R), 16, 8));
-      g.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 10), sx + d * 0.13, sy + 0.385, sz));
+      T.add(K.taper([[d * 0.03, sy + 0.12, 0], [d * 0.07, sy + 0.25, 0], [d * 0.13, sy + 0.38, 0]], 0.022, 0.01, P.roleP(R), 16, 8));
+      T.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 10), d * 0.13, sy + 0.385, 0));
     }
-    g.add(K.tube([[sx - 0.06, sy + 0.28, sz], [sx - 0.02, sy + 0.3, sz + 0.005], [sx + 0.02, sy + 0.285, sz], [sx + 0.07, sy + 0.31, sz]], 0.007, K.glow(0xc9a8ff, 3.2), 12, 5));
+    T.add(K.tube([[-0.06, sy + 0.28, 0], [-0.02, sy + 0.3, 0.005], [0.02, sy + 0.285, 0], [0.07, sy + 0.31, 0]], 0.007, arc, 12, 5));
     return g;
   }
-  // cage: four bars and two rings around the gap
+  // cage (static): four bars and two rings around the gap
   const cage = P.role(R);
   for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.2, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
   for (const yy of [sy + 0.01, sy + 0.19]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }

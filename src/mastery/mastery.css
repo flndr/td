@@ -91,14 +91,15 @@ ul, ol { list-style: none; }
   .mt-phone.has-sel .rail, .mt-phone.has-sel .gs { display: none; }
   .mt-phone.has-sel .top { padding-bottom: 6px; }
 }
-.intro { padding: calc(var(--sat) + 14px) calc(var(--sar) + 14px) 10px calc(var(--sal) + 14px); }
+/* the sticky head keeps the top safe area for itself; while it is not stuck that room lies over the intro's own padding */
+.intro { padding: calc(var(--sat) + 14px) calc(var(--sar) + 14px) calc(var(--sat) + 10px) calc(var(--sal) + 14px); }
 .intro h1 { font-size: 30px; line-height: 1.05; font-weight: 700; letter-spacing: 0.03em; color: var(--cream); margin-top: 3px; }
 .intro p { color: var(--muted); font-size: 14px; margin-top: 5px; max-width: 34em; }
 .top {
   position: sticky; top: 0; z-index: 30;
-  padding: calc(var(--sat) * 0.5 + 6px) calc(var(--sar) + 8px) 3px calc(var(--sal) + 8px);
-  background: rgba(10, 15, 24, 0.95);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  margin-top: calc(var(--sat) * -1);
+  padding: calc(var(--sat) + 6px) calc(var(--sar) + 8px) 3px calc(var(--sal) + 8px);
+  background: rgba(10, 15, 24, 0.97); /* no backdrop blur: it would re-blur the whole drawing on every scrolled frame */
   border-bottom: 1px solid var(--hair);
   box-shadow: 0 10px 18px -12px rgba(0, 0, 0, 0.8);
 }
@@ -176,7 +177,7 @@ ul, ol { list-style: none; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; max-width: 600px; margin: 0 auto;
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
   padding: 3px calc(var(--sar) + 6px) calc(var(--sab) + 3px) calc(var(--sal) + 6px);
-  background: rgba(11, 16, 26, 0.96); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  background: rgba(11, 16, 26, 0.98);
   border-top: 1px solid var(--hair2);
 }
 .act { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 10px; color: var(--muted); font-size: 10.5px; line-height: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; transition: transform 70ms ease-out, background-color 120ms, color 120ms; }
@@ -188,6 +189,23 @@ ul, ol { list-style: none; }
 .sw::after { content: ''; position: absolute; top: 1.5px; left: 1.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: transform 140ms, background-color 140ms; }
 .act-quick.is-on .sw { background: rgba(41, 224, 255, 0.35); }
 .act-quick.is-on .sw::after { transform: translateX(8px); background: var(--cyan); }
+
+/* ---------- legend ---------- */
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 9px calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px); font-size: 11.5px; line-height: 22px; font-weight: 600; color: var(--muted); }
+.legend li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.legend svg { flex: none; }
+.lg-own { fill: var(--c); }
+.lg-buy { fill: #101a2c; stroke: var(--c); stroke-width: 2; }
+.lg-halo { fill: none; stroke: var(--c); stroke-width: 1; stroke-dasharray: 2 2.6; stroke-opacity: 0.7; }
+.lg-tag { fill: var(--cream); stroke: var(--bg); stroke-width: 1; }
+.lg-tagt { font-size: 7px; font-weight: 700; text-anchor: middle; fill: #1a1405; }
+.lg-lock { fill: #0c121d; stroke: var(--steel2); stroke-width: 1.6; }
+.lg-ring { fill: none; stroke: var(--steel2); stroke-width: 1.1; }
+.mt-wide .legend { padding: 10px 16px 0; justify-content: center; gap: 4px 26px; font-size: 12.5px; }
+
+/* while a preset builds itself the controls rest */
+.is-playing .top, .is-playing .dock, .is-playing .tr { pointer-events: none; }
+.is-playing .dock, .is-playing .hd .lv, .is-playing .hd .ages, .is-playing .hd-acts { opacity: 0.5; }
 
 /* ---------- the tree ---------- */
 .tr { position: relative; padding: 6px calc(var(--sar) + 8px) 4px calc(var(--sal) + 8px); }
@@ -226,7 +244,7 @@ ul, ol { list-style: none; }
 .lk-glow.lk-rank { stroke: var(--cream); opacity: 0.1; }
 .lk.is-next { stroke: var(--c); stroke-opacity: 0.62; stroke-dasharray: 2.5 3.6; }
 .lk-spine.is-next { stroke-width: 2.6; }
-.lk.is-route { stroke: var(--cream); stroke-width: 2.1; stroke-dasharray: 4 4; animation: march 700ms linear infinite; }
+.lk.is-route { stroke: var(--cream); stroke-width: 2.1; stroke-dasharray: 4 4; animation: march 700ms linear 6; }
 .lk.is-fresh { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 480ms ease-out forwards; }
 
 .tr-aged { fill: url(#tr-hatch); pointer-events: none; }
@@ -360,8 +378,8 @@ ul, ol { list-style: none; }
 .dt-route ol { display: flex; flex-wrap: wrap; gap: 5px 4px; margin-top: 7px; align-items: center; }
 .dt-route li { display: inline-flex; align-items: center; }
 .dt-route li:not(:last-child)::after { content: ''; width: 9px; height: 2px; margin-left: 4px; background: var(--muted2); border-radius: 1px; }
-.dt-route li button { min-height: 30px; padding: 0 9px; border-radius: 15px; border: 1.5px solid var(--c); font-size: 12px; font-weight: 700; color: var(--text); background: var(--plate); }
-.dt-route li.is-goal button { border-style: dashed; color: var(--cream); opacity: 1; }
+.dt-route li span { display: inline-flex; align-items: center; min-height: 28px; padding: 0 9px; border-radius: 14px; border: 1.5px solid var(--c); font-size: 12px; font-weight: 700; color: var(--text); background: var(--plate); }
+.dt-route li.is-goal span { border-style: dashed; color: var(--cream); }
 .dt-rule { margin-top: 10px; }
 .dt-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass); }
 .dt-ruletext { padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--muted); }
@@ -429,7 +447,7 @@ ul, ol { list-style: none; }
 }
 .toast { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; font-size: 13.5px; line-height: 1.35; font-weight: 600; min-height: 52px; }
 .toast > span { flex: 1; }
-.toast .btn { min-height: 40px; }
+.toast .btn { min-height: 44px; }
 .has-sel.mt-phone .toast { bottom: auto; top: calc(var(--sat) + 8px); z-index: 70; }
 .play { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-color: var(--brass-dim); }
 .play-txt { flex: 1; min-width: 0; }
@@ -560,11 +578,11 @@ ul, ol { list-style: none; }
 
 /* ---------- wide screens: the tree as a wall chart ---------- */
 .mt-wide { padding-bottom: 40px; }
-.mt-wide .top { padding: 8px 16px; }
+.mt-wide .top { margin-top: 0; padding: calc(var(--sat) + 8px) 16px 8px; }
 .hd-wide { display: flex; align-items: center; gap: 14px; min-height: 76px; }
 .hd-wide .pc-sm { width: 76px; height: 76px; flex: none; }
 .hd-name { flex: 1; min-width: 0; }
-.hd-name .kick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-name .kick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.13em; }
 .hd-name b { display: block; font-size: 24px; line-height: 1.1; font-weight: 700; letter-spacing: 0.03em; color: var(--cream); }
 .hd-line { display: block; font-size: 12.5px; color: var(--muted2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hd-wide .lv { height: 56px; }
@@ -606,6 +624,10 @@ ul, ol { list-style: none; }
 .mt-wide .how { max-width: 1436px; margin: 12px auto 0; }
 .mt-wide .how ol { max-width: 60em; }
 
+/* a phone on its side: the head scrolls away instead of covering half the screen */
+@media (max-height: 520px) {
+  .mt-phone .top { position: static; }
+}
 /* tablets and small laptops keep the phone arrangement, a little roomier */
 @media (min-width: 620px) and (max-width: 1279px) {
   .mt-phone { border-left: 1px solid var(--hair); border-right: 1px solid var(--hair); }

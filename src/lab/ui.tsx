@@ -2,20 +2,19 @@
 // controls, and the sheets (enemy source, tower configuration, modifiers).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { fmt as gameFmt, TOWERS, TOWER_ORDER, META } from '../config';
-import { AGES, FAMILIES, UPGRADES_PER_AGE, formName, worldAgeOfWave } from '../data/ages';
-import { FAMILY_ABILITIES, TIERS, type TierId } from '../data/abilities';
+import { fmt as gameFmt, TOWERS, META } from '../config';
+import { AGES, CLOCK_MASTERY, clockAgeOfWave } from '../data/ages';
+import { PRESET_BUILDS } from '../mastery/data/rules';
+import { TREE, decode as decodeBuild, levelCap, numeral, overdriveAt, pointsAt, pointsSpent } from '../mastery/model';
 import * as E from './engine';
 import { BUILD, copyText, linkFor, loadText, loadNote, resetToDefault } from './share';
 import { setupText } from './setup';
-import { drawLane, artTick } from './draw';
+import { drawLane, artTick, viewOf } from './draw';
 import {
-  LANES, SHAPE, SHAPES, STREAM_KINDS, otCount, hasOvertime, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
-  type LaneStats, type SourceConfig, type StreamKind, type TowerConfig,
+  LANES, SHAPE, SHAPES, STREAM_KINDS, MAX_LEVEL, streamKindName, machineTitle, presetMachine,
+  type LaneStats, type MachineConfig, type SourceConfig, type StreamKind,
 } from './sim';
-import { viewOf } from './draw';
-import type { AgeIx, MetaId, TargetMode } from '../types';
-
+import type { MetaId, TargetMode } from '../types';
 
 const fmt = (n: number): string => (n !== n ? '0' : gameFmt(n));
 const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' s' : Math.round(s) + ' s');
@@ -23,10 +22,12 @@ const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' 
 const clearText = (s: LaneStats): string => (s.leaked > 0 || s.clearAt < 0 ? '–' : fmtS(s.clearAt));
 const pct = (f: number): string => (f * 100 >= 99.95 ? '100' : (f * 100).toFixed(1)) + '%';
 const AGE_SHORT = ['Stone', 'Bronze', 'Medieval', 'Industrial', 'Modern', 'Future'];
+/** The machine game's ages: absolute world ages 3, 4, 5 (Industrial, Modern, Future). */
+const RUN_AGES = [3, 4, 5];
 const MODE_NAME: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
 const LANE_COL = ['#29E0FF', '#FFD23F', '#FF8A3D', '#B38CFF'];
 
-type Sheet = { kind: 'tower'; lane: number; idx: number } | { kind: 'source' } | { kind: 'mods' } | { kind: 'share' } | null;
+type Sheet = { kind: 'machine'; lane: number; idx: number } | { kind: 'source' } | { kind: 'mods' } | { kind: 'share' } | null;
 const sheet = signal<Sheet>(null);
 const metric = signal<'dealt' | 'dps' | 'stopped' | 'perGold' | 'kills' | 'clear'>('dealt');
 
@@ -98,7 +99,7 @@ function useLoop(): void {
       const stepped = E.frame(dt, now);
       const t1 = performance.now();
       const s = sheet.value;
-      const sel = s && s.kind === 'tower' ? s.lane + ':' + s.idx : '';
+      const sel = s && s.kind === 'machine' ? s.lane + ':' + s.idx : '';
       // redraw when the lanes moved, the selection changed, or now and then (art finishing its load)
       // when drawing is slow (huge crowds on a slow phone) draw every other frame, so the clock keeps its pace
       skip = !skip && perf.draw > 9 && stepped && sel === lastSel;
@@ -110,7 +111,7 @@ function useLoop(): void {
           if (!cv) continue;
           const r = cv.getBoundingClientRect();
           if (r.bottom < 0 || r.top > vh) continue; // off screen: not drawn
-          drawLane(cv, E.lanes[i], { selected: s && s.kind === 'tower' && s.lane === i ? s.idx : -1, worldAge: E.schedInfo.value.worldAge }, now);
+          drawLane(cv, E.lanes[i], { selected: s && s.kind === 'machine' && s.lane === i ? s.idx : -1, worldAge: E.schedInfo.value.worldAge }, now);
         }
       }
       const t2 = performance.now();
@@ -126,14 +127,6 @@ function useLoop(): void {
 
 // ---------- one lane ----------
 
-function towerShort(c: TowerConfig): string {
-  const p = c.paths;
-  const pk = p[0] + p[1] + p[2] > 0 ? ` · ${['A', 'B', 'C'].map((s, i) => (p[i] ? s + p[i] : '')).filter(Boolean).join(' ')}` : '';
-  const ot = otCount(c);
-  const otS = ot[0] + ot[1] + ot[2] > 0 ? ` +${ot[0] + ot[1] + ot[2]} OT` : '';
-  return `${formName(c.family, c.age)} ${c.buy.join('/')}${otS}${pk}`;
-}
-
 function LaneBox({ ix }: { ix: number }) {
   void E.tick.value;
   const lane = E.lanes[ix];
@@ -148,19 +141,19 @@ function LaneBox({ ix }: { ix: number }) {
     const c = Math.floor((ev.clientX - rect.left) / S);
     const r = Math.floor((ev.clientY - rect.top) / S + viewOf(lane.shapeDef).top);
     if (c < 0 || c > 9) return;
-    const at = lane.towerAt(c, r);
-    if (at >= 0) { sheet.value = { kind: 'tower', lane: ix, idx: at }; return; }
+    const at = lane.machineAt(c, r);
+    if (at >= 0) { sheet.value = { kind: 'machine', lane: ix, idx: at }; return; }
     if (lane.shapeDef.slotRows.includes(r) && lane.game.canBuild(c, r)) {
-      const idx = E.addTower(ix, c, r, cfgs.length ? 'rally' : 'shooter');
-      sheet.value = { kind: 'tower', lane: ix, idx };
+      const idx = E.addMachine(ix, c, r);
+      sheet.value = { kind: 'machine', lane: ix, idx };
     }
   };
-  const err = lane.towers.find((t) => t.err)?.err;
+  const err = lane.machines.find((t) => t.err)?.err;
   return (
     <section class="lab-lane" style={{ '--lc': LANE_COL[ix] }}>
       <div class="lab-lane-h">
         <span class="lab-lane-n">{ix + 1}</span>
-        <span class="lab-lane-t">{cfgs.length ? cfgs.map(towerShort).join(' + ') : 'No tower: tap a tile beside the lane'}</span>
+        <span class="lab-lane-t">{cfgs.length ? cfgs.map(machineTitle).join(' + ') : 'No machine: tap a tile beside the lane'}</span>
         <span class="lab-gold">{fmt(st.spent)} g{st.income > 0 ? <em class="lab-inc"> +{fmt(st.income)}</em> : null}</span>
         {E.configs.value.length > 1 ? <button class="lab-x" aria-label={'remove lane ' + (ix + 1)} onClick={() => E.removeLane(ix)}>✕</button> : null}
       </div>
@@ -283,7 +276,7 @@ function SheetHost() {
   return (
     <div class="lab-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) sheet.value = null; }}>
       <div class="lab-sheet" role="dialog">
-        {s.kind === 'tower' ? <TowerSheet lane={s.lane} idx={s.idx} /> : s.kind === 'source' ? <SourceSheet /> : s.kind === 'share' ? <ShareSheet /> : <ModsSheet />}
+        {s.kind === 'machine' ? <MachineSheet lane={s.lane} idx={s.idx} /> : s.kind === 'source' ? <SourceSheet /> : s.kind === 'share' ? <ShareSheet /> : <ModsSheet />}
       </div>
     </div>
   );
@@ -314,7 +307,7 @@ function Stepper({ value, onChange, min, max, step = 1 }: { value: number; onCha
 function SourceSheet() {
   const [s, setS] = useState<SourceConfig>({ ...E.source.value, kinds: [...E.source.value.kinds] });
   const up = (p: Partial<SourceConfig>) => setS({ ...s, ...p });
-  const waveAge = worldAgeOfWave(s.wave);
+  const waveAge = clockAgeOfWave(CLOCK_MASTERY, s.wave);
   const toggleKind = (k: StreamKind) => {
     const has = s.kinds.includes(k);
     const kinds = has ? s.kinds.filter((x) => x !== k) : [...s.kinds, k];
@@ -346,19 +339,19 @@ function SourceSheet() {
           </div>
         </div>
         <div class="lab-presets">
-          {[1, 10, 30, 31, 60, 90, 120, 150, 151, 180].map((w) => (
+          {[1, 20, 40, 60, 61, 90, 120, 121, 150, 180].map((w) => (
             <button key={w} class={'lab-chip' + (s.wave === w ? ' on' : '')} onClick={() => up({ wave: w })}>{w}</button>
           ))}
         </div>
         <div class="lab-row col">
-          <span class="lab-lbl">World age (enemy look, Advance prices)</span>
+          <span class="lab-lbl">World age (machines' tree and level cap, enemy look)</span>
           <div class="lab-chips">
             <button class={'lab-chip' + (s.ageOverride < 0 ? ' on' : '')} onClick={() => up({ ageOverride: -1 })}>Wave's own ({AGE_SHORT[waveAge]})</button>
-            {AGE_SHORT.map((n, i) => (
-              <button key={i} class={'lab-chip' + (s.ageOverride === i ? ' on' : '')} onClick={() => up({ ageOverride: i })}>{n}</button>
+            {RUN_AGES.map((i) => (
+              <button key={i} class={'lab-chip' + (s.ageOverride === i ? ' on' : '')} onClick={() => up({ ageOverride: i })}>{AGE_SHORT[i]}</button>
             ))}
           </div>
-          <span class="lab-note">Health always follows the wave number (the game's toughness per wave and world age).</span>
+          <span class="lab-note">Waves 1-60 are Industrial, 61-120 Modern, 121 on Future. Health always follows the wave number.</span>
         </div>
         {s.mode === 'custom' ? (
           <>
@@ -469,203 +462,113 @@ function hitsText(n: number): string {
   return n <= 1 ? 'one target' : `up to ${Math.round(n)} targets`;
 }
 
-/** Overtime: single levels past the fifth upgrade of an age, at the game's surcharge (x2 per extra level). */
-function Overtime({ cfg, full, otPaid, set }: { cfg: TowerConfig; full: boolean; otPaid: number; set: (p: Partial<TowerConfig>) => void }) {
-  const f = cfg.family;
-  const first = firstAgeOf(f);
-  const last = Math.min(cfg.age, 4);
-  if (last < first) return null;
-  const tracks = TOWERS[f].tracks;
-  const n = otCount(cfg);
-  const room = [0, 1, 2].map((i) => trackCap(f, i) - cfg.buy[i] - n[i]);
-  const edit = (a: number, fn: (l: (0 | 1 | 2)[]) => (0 | 1 | 2)[]) => {
-    const ot = Array.from({ length: 5 }, (_, i) => [...(cfg.ot?.[i] ?? [])]);
-    ot[a] = fn(ot[a]);
-    set({ ot });
-  };
-  const ages: number[] = [];
-  for (let a = first; a <= last; a++) ages.push(a);
-  return (
-    <div class="lab-ot">
-      <div class="lab-sub">
-        <span class="lab-lbl">Overtime</span>
-        <span class="lab-note">{hasOvertime(cfg) ? `surcharge paid ${fmt(otPaid)} gold (in the gold spent)` : 'extra single levels after an age\'s five, x2 price each'}</span>
-      </div>
-      {ages.map((a) => {
-        const list = cfg.ot?.[a] ?? [];
-        const open = a < cfg.age || full;
-        return (
-          <div class="lab-ot-row" key={a}>
-            <div class="lab-col">
-              <b>{AGE_SHORT[a]}{a === cfg.age ? ' (this age)' : ''}</b>
-              <span class="lab-note">{open ? (list.length ? list.map((k) => tracks[k].name).join(', ') + ` · next x${2 ** (list.length + 1)}` : 'none') : 'after the five upgrades of this age'}</span>
-            </div>
-            <div class="lab-ot-b">
-              {tracks.map((tr, k) => (
-                <button key={k} class="lab-btn lab-ot-add" disabled={!open || room[k] <= 0} onClick={() => edit(a, (l) => [...l, k as 0 | 1 | 2])}>+{tr.name.slice(0, 3)}</button>
-              ))}
-              <button class="lab-btn lab-sq" aria-label="remove the last overtime level" disabled={!list.length} onClick={() => edit(a, (l) => l.slice(0, -1))}>−</button>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Rally: choose its champion by hand (Make champion, needs the Banner path) or leave it to the game. */
-function ChampionPick({ lane, idx, cfg, set }: { lane: number; idx: number; cfg: TowerConfig; set: (p: Partial<TowerConfig>) => void }) {
-  const L = E.lanes[lane];
-  const me = L.towers[idx]?.t;
-  const others = L.towers.filter((o, j) => j !== idx && o.t && o.cfg.family !== 'rally' && o.cfg.family !== 'treasury');
-  const cur = me && me.link >= 0 ? L.towers.find((o) => o.t?.id === me.link) : undefined;
-  const ch = cfg.champion;
-  return (
-    <>
-      <span class="lab-lbl">Champion</span>
-      <span class="lab-note">Needs the Banner path. Now: {cur ? `${formName(cur.cfg.family, cur.cfg.age)} on tile ${cur.cfg.c + 1}` : 'none'}{ch ? ' (chosen by hand)' : ' (the game\'s choice)'}</span>
-      <div class="lab-chips">
-        <button class={'lab-chip' + (!ch ? ' on' : '')} onClick={() => set({ champion: null })}>Game's choice</button>
-        {others.map((o) => (
-          <button key={o.cfg.c + ':' + o.cfg.r} class={'lab-chip' + (ch && ch[0] === o.cfg.c && ch[1] === o.cfg.r ? ' on' : '')} onClick={() => set({ champion: [o.cfg.c, o.cfg.r] })}>
-            {formName(o.cfg.family, o.cfg.age)} · tile {o.cfg.c + 1}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
+/** The machine editor: presets, a pasted build, level and world age, modules with targeting, copy and remove. */
+function MachineSheet({ lane, idx }: { lane: number; idx: number }) {
   void E.tick.value;
+  const [paste, setPaste] = useState('');
+  const [msg, setMsg] = useState('');
   const cfg = E.configs.value[lane]?.[idx];
-  if (!cfg) return <SheetHead title="Tower removed" />;
-  const built = E.lanes[lane].towers[idx];
-  const t = built?.t ?? null;
+  if (!cfg) return <SheetHead title="Machine removed" />;
+  const built = E.lanes[lane].machines[idx];
+  const m = built?.m ?? null;
   const g = E.lanes[lane].game;
-  const f = cfg.family;
-  const fam = FAMILIES[f];
-  const set = (p: Partial<TowerConfig>) => E.setTower(lane, idx, normalize({ ...cfg, ...p }));
-  const lo = minBuy(f, cfg.age), hi = maxBuy(f, cfg.age);
-  const sum = cfg.buy[0] + cfg.buy[1] + cfg.buy[2];
-  const fr = free(f);
-  const otN = otCount(cfg);
-  const earned = picksEarned(f, cfg.age);
-  const used = cfg.paths[0] + cfg.paths[1] + cfg.paths[2];
-  const modes = t ? g.modes(t) : [];
-  const ab = FAMILY_ABILITIES[f];
-  const col = TOWERS[f].color;
+  const tAge = E.runTreeAge();
+  const b = { level: cfg.level, worldAge: tAge, nodes: cfg.nodes };
+  const have = pointsAt(cfg.level, tAge), sp = pointsSpent(b).total, od = overdriveAt(cfg.level, tAge);
+  const set = (p: Partial<MachineConfig>, say?: string) => {
+    const dropped = E.setMachine(lane, idx, { ...cfg, ...p });
+    setMsg((say ?? '') + (dropped.length ? `${say ? ' ' : ''}${dropped.length} node${dropped.length > 1 ? 's' : ''} no longer fit and ${dropped.length > 1 ? 'were' : 'was'} dropped from the end.` : ''));
+  };
+  const usePreset = (id: string) => {
+    const p = PRESET_BUILDS.find((x) => x.id === id);
+    const mc = presetMachine(id, cfg.c, cfg.r);
+    if (!p || !mc) return;
+    // a build made for a later age: the run's world moves up to it (all lanes; health still follows the wave)
+    if (p.worldAge > tAge) E.setSource({ ...E.source.value, ageOverride: CLOCK_MASTERY.firstAge + p.worldAge });
+    set(mc, `"${p.name}" installed${p.worldAge > tAge ? `; the world is now the ${AGES[CLOCK_MASTERY.firstAge + p.worldAge].name} for every lane` : ''}.`);
+  };
+  const doPaste = () => {
+    const d = decodeBuild(paste);
+    if (!d.ok) { setMsg(d.error + ' Copy the build from the tree preview (its Share button) and paste it here.'); return; }
+    const ageUp = d.build.worldAge > tAge;
+    if (ageUp) E.setSource({ ...E.source.value, ageOverride: CLOCK_MASTERY.firstAge + d.build.worldAge });
+    set({ level: d.build.level, nodes: [...d.build.nodes], preset: undefined }, `Loaded a level ${d.build.level} build with ${d.build.nodes.length} nodes${ageUp ? `; the world is now the ${AGES[CLOCK_MASTERY.firstAge + d.build.worldAge].name} for every lane` : ''}.${d.dropped.length ? ` ${d.dropped.length} node(s) of the code do not fit this version of the tree and were left out.` : ''}`);
+    setPaste('');
+  };
+  const cap = levelCap(tAge);
   return (
     <>
-      <SheetHead title={formName(f, cfg.age)} sub={`Lane ${lane + 1} · ${TOWERS[f].name} · ${AGE_SHORT[cfg.age]} · tile ${cfg.c + 1}`} color={col} />
+      <SheetHead title={m ? machineTitle(cfg) : 'Machine'} sub={`Lane ${lane + 1} · tile ${cfg.c + 1} row ${cfg.r} · ${AGES[CLOCK_MASTERY.firstAge + tAge].name}`} />
       <div class="lab-sh-b">
         <div class="lab-readout">
-          <span><i>Gold spent (prices of wave {E.source.value.wave}'s world)</i> <b class="lab-goldc">{t ? fmt(t.spent) : '–'}</b></span>
-          <span><i>Damage</i> <b>{t && g.dps(t) > 0 ? `${fmt(g.dps(t))}/s, ${hitsText(g.hitsPerShot ? g.hitsPerShot(t) : 1)}` + (g.dpsKnown(t) ? '' : ' (rough)') : '–'}</b></span>
-          <span><i>Range</i> <b>{t ? t.s.range.toFixed(2) : '–'}</b></span>
-          {t && f === 'treasury' ? <span><i>Paid out this run</i> <b class="lab-goldc">{fmt(g.familyView(t).treasury?.total.gold ?? 0)} gold</b> <i>in {g.familyView(t).treasury?.total.payouts ?? 0} payouts</i></span> : null}
+          <span><i>Gold spent</i> <b class="lab-goldc">{m ? fmt(g.machineGold ? g.machineGold(m) : m.spent) : '–'}</b></span>
+          <span><i>Points</i> <b>{sp} of {have}</b></span>
+          <span><i>Level</i> <b>{cfg.level}</b>{od ? <i> ({od} overdrive)</i> : null}</span>
           {built?.err ? <span class="bad">{built.err}</span> : null}
         </div>
+        {msg ? <p class="lab-msg warn">{msg}</p> : null}
 
-        <span class="lab-lbl">Family</span>
-        <div class="lab-fams">
-          {TOWER_ORDER.map((id) => (
-            <button key={id} class={'lab-fam' + (id === f ? ' on' : '')} style={{ '--rc': TOWERS[id].color }}
-              onClick={() => set({ family: id, age: Math.max(cfg.age, firstAgeOf(id)) as AgeIx, paths: [0, 0, 0], buy: [0, 0, 0] })}>
-              <i />{TOWERS[id].name}
+        <span class="lab-lbl">Paste a build</span>
+        <textarea class="lab-area lab-paste" rows={2} placeholder="A build code (AOM1...), a link, or the whole text from the tree preview" value={paste}
+          onInput={(e) => setPaste((e.target as HTMLTextAreaElement).value)} />
+        <div class="lab-share-b"><button class="lab-btn lab-primary" disabled={!paste.trim()} onClick={doPaste}>Use this build</button></div>
+
+        <span class="lab-lbl">Preset builds</span>
+        <div class="lab-presetlist">
+          {PRESET_BUILDS.map((p) => (
+            <button key={p.id} class={'lab-preset' + (cfg.preset === p.id ? ' on' : '')} onClick={() => usePreset(p.id)}>
+              <b>{p.name}</b><span class="lab-note">level {p.level} · {AGES[CLOCK_MASTERY.firstAge + p.worldAge].name.split(' ')[0]} · {p.story.split('. ')[0]}.</span>
             </button>
           ))}
         </div>
 
-        <span class="lab-lbl">Age</span>
-        <div class="lab-chips">
-          {fam.forms.map((fm) => (
-            <button key={fm.age} class={'lab-chip lab-age' + (fm.age === cfg.age ? ' on' : '')} onClick={() => set({ age: fm.age })}>
-              <b>{AGE_SHORT[fm.age]}</b><span>{fm.name}</span>
-            </button>
-          ))}
+        <div class="lab-row">
+          <div class="lab-col"><b>Level</b><span class="lab-note">level cap {cap} in this age; levels above it are overdrive (power, no point)</span></div>
+          <div class="lab-step">
+            <button class="lab-btn lab-sq" disabled={cfg.level <= 1} onClick={() => set({ level: Math.max(1, cfg.level - 5) })}>−5</button>
+            <Stepper value={cfg.level} min={1} max={MAX_LEVEL} onChange={(v) => set({ level: v })} />
+          </div>
+        </div>
+        <div class="lab-row col">
+          <span class="lab-lbl">World age (all lanes)</span>
+          <div class="lab-seg lab-seg-tight">
+            {RUN_AGES.map((a) => (
+              <button key={a} class={'lab-btn' + (CLOCK_MASTERY.firstAge + tAge === a ? ' on' : '')} onClick={() => { E.setSource({ ...E.source.value, ageOverride: a }); setMsg(E.dropNote.value); }}>{AGE_SHORT[a]}</button>
+            ))}
+          </div>
+          <span class="lab-note">Opens deeper columns of the tree and raises the level cap. Going back drops nodes that no longer fit.</span>
         </div>
 
-        <div class="lab-sub">
-          <span class="lab-lbl">Upgrades</span>
-          <span class="lab-note">{cfg.age < 5 ? `${sum - lo} of ${UPGRADES_PER_AGE} in this age (${lo} in earlier ages)` : `${sum} bought (Future: no limit per age)`}</span>
-        </div>
-        {TOWERS[f].tracks.map((tr, i) => {
-          const v = cfg.buy[i];
-          const cap = trackCap(f, i);
-          const canUp = v < cap && sum < hi;
-          const canDown = v > 0 && sum > lo;
+        <span class="lab-lbl">Modules</span>
+        {m && m.modules.length ? m.modules.map((t) => {
+          const modes = g.modes(t);
+          const dps = g.dps(t);
           return (
-            <div class="lab-row" key={i}>
-              <div class="lab-col"><b>{tr.name}</b><span class="lab-note">{tr.tip} · level {v + fr[i] + otN[i]}{fr[i] ? ` (${fr[i]} free)` : ''}{otN[i] ? ` (+${otN[i]} overtime)` : ''}{tr.max < 999 ? ` / ${tr.max}` : ''}</span></div>
-              <div class="lab-step">
-                <button class="lab-btn lab-sq" disabled={!canDown} onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[i]--; set({ buy: b }); }}>−</button>
-                <b>{v}</b>
-                <button class="lab-btn lab-sq" disabled={!canUp} onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[i]++; set({ buy: b }); }}>+</button>
-              </div>
+            <div class="lab-module" key={t.type} style={{ '--rc': TOWERS[t.type].color }}>
+              <div class="lab-module-h"><i /> <b>{TREE.lane[t.type]?.title ?? t.type} {numeral(t.grade ?? 0)}</b>
+                <span class="lab-note">{dps > 0 ? `${fmt(dps)}/s, ${hitsText(g.hitsPerShot ? g.hitsPerShot(t) : 1)}` : t.type === 'rally' ? 'boosts the machines around it' : t.type === 'treasury' ? 'pays gold' : ''}</span></div>
+              {modes.length ? (
+                <div class="lab-chips">
+                  {modes.map((md) => <button key={md} class={'lab-chip' + (t.mode === md ? ' on' : '')} onClick={() => set({ modes: { ...cfg.modes, [t.type]: md } })}>{MODE_NAME[md]}</button>)}
+                </div>
+              ) : null}
             </div>
           );
-        })}
-        {cfg.age >= 5 ? (
-          <div class="lab-chips">
-            <button class="lab-chip" onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[0] += 10; set({ buy: b }); }}>+10 {TOWERS[f].tracks[0].name}</button>
-            <button class="lab-chip" onClick={() => set({ buy: [cfg.buy[0], trackCap(f, 1), trackCap(f, 2)] })}>Max {TOWERS[f].tracks[1].name} + {TOWERS[f].tracks[2].name}</button>
-          </div>
-        ) : null}
-        <Overtime cfg={cfg} full={sum >= hi} otPaid={built?.otPaid ?? 0} set={set} />
+        }) : <p class="lab-note">{m ? 'No module yet: pick a preset or paste a build.' : built?.err || 'Not built.'}</p>}
 
-        <div class="lab-sub">
-          <span class="lab-lbl">Ability picks</span>
-          <span class={'lab-note' + (used < earned ? ' warn' : '')}>{used} of {earned} earned at this age{used < earned ? ` · ${earned - used} unused` : ''}</span>
-        </div>
-        {ab.paths.map((p, pi) => (
-          <div class="lab-path" key={p.id} style={{ '--pt': p.tint }}>
-            <div class="lab-path-h"><b>{p.slot} · {p.name}</b><span class="lab-note">{p.identity}</span></div>
-            {p.tiers.slice(0, fam.picks).map((tid, ti) => {
-              const tier = TIERS[tid as TierId];
-              const owned = cfg.paths[pi] > ti;
-              const want = ti + 1;
-              const next = owned && cfg.paths[pi] === want ? ti : want; // tap the last owned tier to drop it
-              const after = used - cfg.paths[pi] + next;
-              const ok = after <= earned;
-              return (
-                <button key={tid} class={'lab-tier' + (owned ? ' on' : '')} disabled={!ok && !owned}
-                  onClick={() => { const pp = [...cfg.paths] as TowerConfig['paths']; pp[pi] = next; set({ paths: pp }); }}>
-                  <span class="lab-tier-n">{['I', 'II', 'III', 'IV', 'V'][ti]}</span>
-                  <span class="lab-col"><b>{tier.name}</b><span class="lab-note">{tier.line}</span></span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-
-        {(cfg.order ?? []).length > 1 ? <span class="lab-note">Taken in this order: {(cfg.order ?? []).map((p) => 'ABC'[p]).join(' → ')} (the order you tapped them)</span> : null}
-
-        {f === 'rally' ? <ChampionPick lane={lane} idx={idx} cfg={cfg} set={set} /> : null}
-
-        {modes.length ? (
-          <>
-            <span class="lab-lbl">Targeting</span>
-            <div class="lab-chips">
-              {modes.map((m) => <button key={m} class={'lab-chip' + (t?.mode === m ? ' on' : '')} onClick={() => set({ mode: m })}>{MODE_NAME[m]}</button>)}
-            </div>
-          </>
-        ) : null}
-
-        <span class="lab-lbl">Copy this tower (same tile)</span>
+        <span class="lab-lbl">Copy this machine (same tile)</span>
         <div class="lab-chips">
           {E.configs.value.map((_, l) => l).filter((l) => l !== lane).map((l) => (
-            <button key={l} class="lab-chip" style={{ borderColor: LANE_COL[l] }} onClick={() => E.copyTower(lane, idx, [l])}>To lane {l + 1}</button>
+            <button key={l} class="lab-chip" style={{ borderColor: LANE_COL[l] }} onClick={() => E.copyMachine(lane, idx, [l])}>To lane {l + 1}</button>
           ))}
-          <button class="lab-chip" onClick={() => E.copyTower(lane, idx, E.configs.value.map((_, l) => l))}>To all lanes</button>
+          <button class="lab-chip" onClick={() => E.copyMachine(lane, idx, E.configs.value.map((_, l) => l))}>To all lanes</button>
           <button class="lab-chip" onClick={() => E.copyLane(lane)}>Whole lane to all</button>
         </div>
       </div>
       <div class="lab-sh-f">
-        <button class="lab-btn lab-danger" onClick={() => { E.removeTower(lane, idx); sheet.value = null; }}>Remove</button>
+        <button class="lab-btn lab-danger" onClick={() => { E.removeMachine(lane, idx); sheet.value = null; }}>Remove</button>
         <button class="lab-btn lab-primary" onClick={() => (sheet.value = null)}>Done</button>
       </div>
     </>
   );
 }
-

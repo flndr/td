@@ -8,10 +8,13 @@
 // onto them (the same casts tests/helpers.ts uses). Differences between lanes come only from the towers.
 // What is still per lane: the mites a Splitter releases (their spot on the lane is rolled by that lane's game).
 import { Game } from '../game';
-import { ENEMIES, TOWERS, WAYPOINTS, goldScale, makeWave } from '../config';
-import { AGE_BOSS, FAMILIES, UPGRADES_PER_AGE, worldAgeOfWave, formName } from '../data/ages';
-import type { SimEnemy, SimTower, SimWaveRun } from '../abilities/api';
-import type { AgeIx, Enemy, EnemyId, FxSink, MetaLevels, PathIx, TargetMode, Tower, TowerId, WaveDef, WaveSpawn } from '../types';
+import { ENEMIES, TOWERS, WAYPOINTS, goldScale, makeWaveFor } from '../config';
+import { AGE_BOSS, CLOCK_MASTERY, FAMILIES, UPGRADES_PER_AGE, WORLD_CLOCK, clockAgeOfWave } from '../data/ages';
+import { MASTERY_RULES, PRESET_BUILDS } from '../mastery/data/rules';
+import { TREE, coreCount, fit, levelCap, nodeLabel, numeral } from '../mastery/model';
+import type { NodeId } from '../mastery/contract';
+import type { SimEnemy, SimWaveRun } from '../abilities/api';
+import type { AgeIx, Enemy, EnemyId, FxSink, Machine, MetaLevels, PathIx, TargetMode, Tower, TowerId, WaveDef, WaveSpawn, WorldClock } from '../types';
 
 // ---------- lane geometry ----------
 
@@ -131,11 +134,11 @@ function customDef(src: SourceConfig): WaveDef {
 }
 
 /** Makes the schedule with the game's own wave code (see the file header). */
-export function makeSchedule(src: SourceConfig): Schedule {
+export function makeSchedule(src: SourceConfig, clock: WorldClock = WORLD_CLOCK): Schedule {
   const w = Math.max(1, Math.min(200, Math.round(src.wave)));
   const s = { ...src, wave: w };
-  const def = s.mode === 'wave' ? makeWave(w) : customDef(s);
-  const ref = new Game({ seed: s.seed, waypoints: shapeOf(s).waypoints });
+  const def = s.mode === 'wave' ? makeWaveFor(w, clock) : customDef(s);
+  const ref = new Game({ seed: s.seed, waypoints: shapeOf(s).waypoints, clock });
   const r = X(ref);
   r.lives = r.maxLives = 1e12;
   r.wave = w - 1;
@@ -158,7 +161,7 @@ export function makeSchedule(src: SourceConfig): Schedule {
       }
       out.push({
         t: ref.time, type: e.type, ageBoss: e.ageBoss, hp, shield, armor: e.armor, speed, off: e.off,
-        gold: e.gold, xp: e.xp, healT: e.healT, elite: e.elite, age: s.ageOverride >= 0 ? (s.ageOverride as AgeIx) : e.age,
+        gold: e.gold, xp: e.xp, healT: e.healT, elite: e.elite, age: s.ageOverride >= clock.firstAge ? (s.ageOverride as AgeIx) : e.age,
       });
     }
     list.length = 0;
@@ -166,12 +169,112 @@ export function makeSchedule(src: SourceConfig): Schedule {
   out.sort((a, b) => a.t - b.t);
   let totalHp = 0;
   for (const e of out) totalHp += e.hp + e.shield;
-  const worldAge = (s.ageOverride >= 0 ? s.ageOverride : worldAgeOfWave(w)) as AgeIx;
+  const worldAge = (s.ageOverride >= clock.firstAge ? s.ageOverride : clockAgeOfWave(clock, w)) as AgeIx;
   const label = s.mode === 'wave' ? `Wave ${w}` : `${out.length} x ${s.kinds.map(streamKindName).join(' + ')} (wave ${w})`;
   return { def, worldAge, spawns: out, last: out.length ? out[out.length - 1].t : 0, totalHp, label, shape: s.shape ?? 'straight' };
 }
 
-// ---------- towers ----------
+// ---------- machines ----------
+// A lane's defenders are machines (the mastery rework: one tower, an AI machine with a mastery tree; the eight
+// families are its modules). A machine is built by replaying its config through the game's own buildMachine,
+// buyLevel and buyNode, so prices, caps and legality are the game's; the tree model (src/mastery/model.ts) is
+// only used to keep a config legal before it is built (fit) and to describe it.
+
+export interface MachineConfig {
+  c: number; r: number;
+  /** Levels bought, overdrive levels included (a new machine has 1). */
+  level: number;
+  /** Mastery nodes in the order they are bought. */
+  nodes: NodeId[];
+  /** Targeting per module (by mastery); absent = the machine's default ('first', or what the game gives). */
+  modes: Partial<Record<TowerId, TargetMode>>;
+  /** Preset the build came from (shown only; the nodes are what counts). */
+  preset?: string;
+}
+
+/** World age the tree sees for a schedule: its world age counted from the Industrial Age (0 Industrial, 1 Modern, 2 Future). */
+export function treeAge(worldAge: number): number { return Math.max(0, Math.min(MASTERY_RULES.worldAges.length - 1, worldAge - CLOCK_MASTERY.firstAge)); }
+
+/** The config made legal for a tree world age: nodes that no longer fit (level or age went down) are dropped, in order. */
+export function fitMachine(cfg: MachineConfig, tAge: number): { cfg: MachineConfig; dropped: NodeId[] } {
+  const level = Math.max(1, Math.min(MAX_LEVEL, Math.round(cfg.level) || 1));
+  const f = fit({ level, worldAge: tAge, nodes: cfg.nodes });
+  const modes: Partial<Record<TowerId, TargetMode>> = {};
+  for (const [k, v] of Object.entries(cfg.modes)) if (f.build.nodes.some((n) => n === `spine:${k}:0`)) modes[k as TowerId] = v;
+  return { cfg: { ...cfg, level, nodes: [...f.build.nodes], modes }, dropped: [...f.dropped] };
+}
+/** Highest level the lab lets a machine have (past the point cap every level is overdrive). */
+export const MAX_LEVEL = 120;
+
+export function presetMachine(id: string, c: number, r: number): MachineConfig | null {
+  const p = PRESET_BUILDS.find((x) => x.id === id);
+  return p ? { c, r, level: p.level, nodes: [...p.nodes], modes: {}, preset: p.id } : null;
+}
+/** The default lab machine: the first preset that fits the Industrial Age, on the default slot. */
+export function defaultMachine(c = DEFAULT_SLOT[0], r = DEFAULT_SLOT[1]): MachineConfig {
+  const p = PRESET_BUILDS.find((x) => x.worldAge === 0) ?? PRESET_BUILDS[0];
+  return p ? { c, r, level: p.level, nodes: [...p.nodes], modes: {}, preset: p.id } : { c, r, level: 1, nodes: [], modes: {} };
+}
+export function emptyMachine(c: number, r: number, tAge: number): MachineConfig {
+  return { c, r, level: levelCap(tAge), nodes: [], modes: {} };
+}
+
+/** Text shown when the game has no working machines yet (the simulation's stubs refuse everything). */
+export const NO_MACHINES = 'Machines are not in this build of the game yet.';
+
+/** True when this build's Game can place machines (the simulation's implementation has landed). */
+export function machinesReady(): boolean {
+  const g = new Game({ seed: 1, clock: CLOCK_MASTERY, waypoints: LANE_WAYPOINTS });
+  X(g).gold = 1e15;
+  return !!(g.buildMachine && g.buildMachine(DEFAULT_SLOT[0], DEFAULT_SLOT[1]));
+}
+
+/**
+ * Builds a configured machine in `g` with the game's own calls: buildMachine, buyLevel, buyNode, setMode. Returns
+ * the machine, or a sentence saying what the game refused.
+ */
+export function buildMachine(g: Game, cfg: MachineConfig): Machine | string {
+  if (!g.buildMachine || !g.buyNode || !g.buyLevel) return NO_MACHINES;
+  const m = g.buildMachine(cfg.c, cfg.r);
+  if (!m) return g.canBuild(cfg.c, cfg.r) ? NO_MACHINES : 'The game refused to place a machine on this tile.';
+  const want = Math.max(1, Math.round(cfg.level));
+  if (want > m.level) {
+    const got = g.buyLevel(m, want - m.level);
+    if (m.level !== want) return `The game sold ${got} of ${want - 1} levels.`;
+  }
+  for (const id of cfg.nodes) if (!g.buyNode(m, id)) return `The game refused ${nodeLabel(id)}.`;
+  for (const t of m.modules) {
+    const mode = cfg.modes[t.type];
+    if (mode && g.modes(t).includes(mode)) g.setMode(t, mode);
+  }
+  return m;
+}
+
+/** Gold put into a machine (the game's machineGold, else its own spent plus its modules'). */
+export function machineGold(g: Game, m: Machine): number {
+  if (g.machineGold) return g.machineGold(m);
+  let s = m.spent;
+  for (const t of m.modules) s += t.spent;
+  return s;
+}
+
+/** The modules a config installs, in install order (from its nodes). */
+export function configLanes(cfg: MachineConfig): TowerId[] {
+  const out: TowerId[] = [];
+  for (const id of cfg.nodes) { const m = /^spine:([a-z]+):0$/.exec(id); if (m) out.push(m[1] as TowerId); }
+  return out;
+}
+
+/** Short words for a machine: "Signal Gun L12: Gun II, Command I" (lane titles and core grades). */
+export function machineTitle(cfg: MachineConfig): string {
+  const b = { level: cfg.level, worldAge: 2, nodes: cfg.nodes };
+  const lanes = configLanes(cfg).map((m) => `${TREE.lane[m].title} ${numeral(coreCount(b, m) - 1)}`);
+  const preset = PRESET_BUILDS.find((p) => p.id === cfg.preset);
+  const same = preset && preset.nodes.length === cfg.nodes.length && preset.nodes.every((n, i) => n === cfg.nodes[i]) && preset.level === cfg.level;
+  return `${same ? preset!.name + ' ' : ''}L${cfg.level}${lanes.length ? ': ' + lanes.join(', ') : ': empty'}`;
+}
+
+// ---------- towers (the old family towers; kept for the balance harness, scripts/lane.ts) ----------
 
 export interface TowerConfig {
   family: TowerId;
@@ -186,18 +289,9 @@ export interface TowerConfig {
   order?: PathIx[];
   /** Rally only: tile of the tower this Rally makes its champion by hand (Make champion); absent = the game's own choice. */
   champion?: [number, number] | null;
-  /** Overtime levels (bought one at a time past the fifth upgrade of an age, at the game's surcharge): per
-   *  absolute age (index 0..4, before Future), the tracks bought in that age's overtime, in order. Absent = none. */
+  /** Overtime levels per absolute age (0..4): the tracks bought past that age's five, in order. Absent = none. */
   ot?: (0 | 1 | 2)[][];
 }
-
-/** Overtime levels per track over all ages. */
-export function otCount(c: TowerConfig): [number, number, number] {
-  const n: [number, number, number] = [0, 0, 0];
-  for (const a of c.ot ?? []) for (const k of a ?? []) n[k]++;
-  return n;
-}
-export function hasOvertime(c: TowerConfig): boolean { return (c.ot ?? []).some((a) => a && a.length > 0); }
 
 /** `order` brought in line with `paths`: picks kept in their order while counts allow, missing ones added round robin. */
 export function fixOrder(paths: readonly number[], order: readonly number[] | undefined): PathIx[] {
@@ -206,7 +300,12 @@ export function fixOrder(paths: readonly number[], order: readonly number[] | un
   for (const p of order ?? []) if (p >= 0 && p <= 2 && left[p] > 0) { left[p]--; out.push(p as PathIx); }
   return out.concat(pickOrder(left));
 }
-
+export function otCount(c: TowerConfig): [number, number, number] {
+  const n: [number, number, number] = [0, 0, 0];
+  for (const a of c.ot ?? []) for (const k of a ?? []) n[k]++;
+  return n;
+}
+export function hasOvertime(c: TowerConfig): boolean { return (c.ot ?? []).some((a) => a && a.length > 0); }
 export function firstAgeOf(f: TowerId): AgeIx { return FAMILIES[f].firstAge; }
 /** Picks a tower has earned at `age`: one per Advance, plus one at build for late families. */
 export function picksEarned(f: TowerId, age: number): number {
@@ -222,10 +321,7 @@ export function freeLevels(f: TowerId): [number, number, number] {
 }
 const FREE = {} as Record<TowerId, [number, number, number]>;
 export function free(f: TowerId): [number, number, number] { return (FREE[f] ??= freeLevels(f)); }
-
-/** Upgrades bought before the tower's current age: five per age passed. */
 export function minBuy(f: TowerId, age: number): number { return UPGRADES_PER_AGE * Math.max(0, age - firstAgeOf(f)); }
-/** Most upgrades a tower can hold at `age` (Future: up to the track caps). */
 export function maxBuy(f: TowerId, age: number): number {
   const fr = free(f);
   const caps = TOWERS[f].tracks.map((t, i) => t.max - fr[i]);
@@ -241,7 +337,6 @@ export function normalize(c: TowerConfig): TowerConfig {
   const buy = c.buy.map((v, i) => Math.max(0, Math.min(trackCap(f, i), Math.round(v)))) as [number, number, number];
   const lo = minBuy(f, age), hi = maxBuy(f, age);
   let sum = buy[0] + buy[1] + buy[2];
-  // too few: fill the unlimited track first, then the others; too many: take from the others first
   for (let i = 0; i < 3 && sum < lo; i++) { const add = Math.min(lo - sum, trackCap(f, i) - buy[i]); buy[i] += add; sum += add; }
   for (const i of [2, 1, 0]) { if (sum <= hi) break; const cut = Math.min(sum - hi, buy[i]); buy[i] -= cut; sum -= cut; }
   const picks = FAMILIES[f].picks;
@@ -250,16 +345,13 @@ export function normalize(c: TowerConfig): TowerConfig {
   for (const i of [2, 1, 0]) { const over = paths[0] + paths[1] + paths[2] - earned; if (over <= 0) break; paths[i] -= Math.min(over, paths[i]); }
   const out: TowerConfig = { ...c, age, buy, paths, order: fixOrder(paths, c.order) };
   if (f !== 'rally') delete out.champion;
-  // overtime: only in ages the tower has completed or in its current age once its five are bought (never in
-  // Future, which has no five-per-age limit), and never past a track's cap
   const first = firstAgeOf(f);
   const fullNow = age < 5 && sum >= hi;
   const ot: (0 | 1 | 2)[][] = [];
   const room = [0, 1, 2].map((i) => trackCap(f, i) - buy[i]);
   for (let a = 0; a < 5; a++) {
     const ok = a >= first && (a < age || (a === age && fullNow));
-    const list = ok ? (c.ot?.[a] ?? []).filter((k) => k >= 0 && k <= 2 && room[k]-- > 0) : [];
-    ot.push(list);
+    ot.push(ok ? (c.ot?.[a] ?? []).filter((k) => k >= 0 && k <= 2 && room[k]-- > 0) : []);
   }
   while (ot.length && !ot[ot.length - 1].length) ot.pop();
   if (ot.length) out.ot = ot; else delete out.ot;
@@ -270,12 +362,9 @@ export function newTower(family: TowerId, c: number, r: number, age?: number): T
   const a = age ?? firstAgeOf(family);
   return normalize({ family, c, r, age: a as AgeIx, buy: [0, 0, 0], paths: [0, 0, 0], mode: 'first' });
 }
-
-/** The default lab tower: a Shooter in the Medieval Age with its picks on path A. */
 export function defaultTower(): TowerConfig {
   return normalize({ family: 'shooter', c: DEFAULT_SLOT[0], r: DEFAULT_SLOT[1], age: 2, buy: [6, 2, 2], paths: [2, 0, 0], mode: 'first' });
 }
-
 /** Order the picks are taken in: round robin over the paths (as tests/helpers.ts advanceTo does). */
 export function pickOrder(paths: readonly number[]): PathIx[] {
   const left = [...paths];
@@ -284,10 +373,7 @@ export function pickOrder(paths: readonly number[]): PathIx[] {
   return out;
 }
 
-/**
- * Builds a configured tower in `g` with the game's own calls (build, upgrade, advance, pick, setMode), the way a
- * player with unlimited gold would. Returns the tower, or an error text when the game refused a step.
- */
+/** Builds a configured old family tower with the game's own build, upgrade, advance, pick and setMode. */
 export function buildTower(g: Game, cfg: TowerConfig, info?: { otPaid: number }): Tower | string {
   const c = normalize(cfg);
   const t = g.build(c.family, c.c, c.r);
@@ -305,8 +391,6 @@ export function buildTower(g: Game, cfg: TowerConfig, info?: { otPaid: number })
     }
     return true;
   };
-  if (FAMILIES[c.family].buildPick && pi < seq.length && t.pendingPicks > 0) g.pick(t, seq[pi++]);
-  // overtime levels of the tower's current age: single levels through the game's own upgrade(t, k, 1) (its price and surcharge)
   const overtime = (): string => {
     for (const k of c.ot?.[t.age] ?? []) {
       const q = g.upgradeQuote(t, k, 1);
@@ -315,6 +399,7 @@ export function buildTower(g: Game, cfg: TowerConfig, info?: { otPaid: number })
     }
     return '';
   };
+  if (FAMILIES[c.family].buildPick && pi < seq.length && t.pendingPicks > 0) g.pick(t, seq[pi++]);
   while (t.age < c.age) {
     if (!buy(UPGRADES_PER_AGE - t.ageUps)) return 'Not enough upgrades for this age';
     const e = overtime();
@@ -328,8 +413,6 @@ export function buildTower(g: Game, cfg: TowerConfig, info?: { otPaid: number })
   if (modes.includes(c.mode)) g.setMode(t, c.mode);
   return t;
 }
-
-export function towerTitle(c: TowerConfig): string { return formName(c.family, c.age); }
 
 // ---------- one lane ----------
 
@@ -354,7 +437,7 @@ export function kindOf(e: Enemy): StreamKind { return e.type === 'boss' ? (e.age
 
 export class Lane {
   game!: Game;
-  towers: { cfg: TowerConfig; t: Tower | null; err: string; otPaid: number }[] = [];
+  machines: { cfg: MachineConfig; m: Machine | null; err: string }[] = [];
   shots: Shot[] = [];
   texts: FloatText[] = [];
   drawFx = false;
@@ -378,7 +461,7 @@ export class Lane {
   /** Damage dealt at the end of every game second (diagnosis: damage over time). */
   timeline: number[] = [];
 
-  constructor(public ix: number, cfgs: TowerConfig[], sched: Schedule, repeat: boolean, meta: MetaLevels = {}) {
+  constructor(public ix: number, cfgs: MachineConfig[], sched: Schedule, repeat: boolean, meta: MetaLevels = {}) {
     this.sched = sched;
     this.repeat = repeat;
     this.meta = meta;
@@ -411,31 +494,23 @@ export class Lane {
     };
   }
 
-  /** New game, towers rebuilt from their configs, stream back at its start. */
-  reset(cfgs: TowerConfig[], sched = this.sched, repeat = this.repeat, meta = this.meta): void {
+  /** New game, machines rebuilt from their configs, stream back at its start. */
+  reset(cfgs: MachineConfig[], sched = this.sched, repeat = this.repeat, meta = this.meta): void {
     this.sched = sched; this.repeat = repeat; this.meta = meta;
-    const g = new Game({ seed: 4242, waypoints: SHAPE[sched.shape].waypoints, fx: this.fx(), meta });
+    const g = new Game({ seed: 4242, waypoints: SHAPE[sched.shape].waypoints, fx: this.fx(), meta, clock: CLOCK_MASTERY });
     this.game = g;
     const x = X(g);
     x.techLevel = 5;
     x.gold = 1e15;
     x.lives = x.maxLives = 1e12;
-    // the lanes live in the schedule's wave and world (ability numbers per wave, Advance prices "ahead of the world")
+    // the lanes live in the schedule's wave and world (ability numbers per wave, the tree's world age)
     x.wave = sched.def.w;
     x.worldAge = sched.worldAge;
     x.measureWave(sched.def);
-    this.towers = cfgs.map((cfg) => {
-      const info = { otPaid: 0 };
-      const r = buildTower(g, cfg, info);
-      return typeof r === 'string' ? { cfg, t: null, err: r, otPaid: 0 } : { cfg, t: r, err: '', otPaid: info.otPaid };
+    this.machines = cfgs.map((cfg) => {
+      const r = buildMachine(g, cfg);
+      return typeof r === 'string' ? { cfg, m: null, err: r } : { cfg, m: r, err: '' };
     });
-    // champions chosen by hand (after every tower stands, so the chosen one exists)
-    for (const tw of this.towers) {
-      const ch = tw.cfg.champion;
-      if (!tw.t || tw.cfg.family !== 'rally' || !ch) continue;
-      const target = this.towers.find((o) => o.t && o.cfg.c === ch[0] && o.cfg.r === ch[1]);
-      if (!target?.t || !g.makeChampion(tw.t, target.t.id)) tw.err = 'Champion refused (needs the Banner path and a tower in range)';
-    }
     // the wave clock runs (Treasury payouts, Mercenaries, Rally beats and other timers need a started game), but
     // the game never sends a wave of its own: the lab places the schedule itself
     (g as unknown as { started: boolean; nextWaveIn: number }).started = true;
@@ -509,9 +584,9 @@ export class Lane {
     const g = this.game;
     const dealt = g.stats.dealt;
     let spent = 0, income = 0;
-    for (const t of this.towers) if (t.t) {
-      spent += t.t.spent;
-      if (t.t.type === 'treasury') income += g.familyView(t.t).treasury?.total.gold ?? 0;
+    for (const x of this.machines) if (x.m) {
+      spent += machineGold(g, x.m);
+      for (const t of x.m.modules) if (t.type === 'treasury') income += g.familyView(t).treasury?.total.gold ?? 0;
     }
     const active = Math.max(DT, this.clearAt >= 0 && !this.repeat ? this.clearAt : this.lastActive);
     const s = this.samples;
@@ -528,7 +603,6 @@ export class Lane {
 
   get shapeDef(): ShapeDef { return SHAPE[this.sched.shape]; }
 
-  towerAt(c: number, r: number): number { return this.towers.findIndex((t) => t.cfg.c === c && t.cfg.r === r); }
+  machineAt(c: number, r: number): number { return this.machines.findIndex((t) => t.cfg.c === c && t.cfg.r === r); }
 }
 
-export type { SimTower };

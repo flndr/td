@@ -66,7 +66,9 @@ function legacy(g: Game): void {
     expect(same(m.modules, [t])).toBe(true);
     expect(m.main).toBe(t);
     expect(m.id).toBe(t.id);
-    expect([m.level, m.spent, m.nodes.length]).toEqual([0, 0, 0]);
+    expect([m.legacy, m.level, m.spent, m.nodes.length]).toEqual([true, 0, 0, 0]);
+    expect([m.points, m.pointsLeft, m.overdrive]).toEqual([0, 0, 0]);
+    expect(t.grade).toBe(undefined);
     expect(m.frame).toBe(g.worldAge);
     expect(g.machineGold(m)).toBe(t.spent);
   }
@@ -283,11 +285,15 @@ describe('the machine container', () => {
       { ...ok, v: 3 }, { ...ok, v: 0 },
     ];
     for (const b of bad) expect(Game.fromSave(b)).toBe(null);
-    // the tree's fields survive a round trip untouched (nothing reads them yet)
-    const odd = { ...ok, machines: [m0, { ...m1, level: 7, spent: 120, nodes: ['spine:bombard:0'], frame: 3 }] };
-    const h = Game.fromSave(odd)!;
+    // a legacy machine has none of the tree (stage 1): a level or nodes on one are refused
+    expect(Game.fromSave({ ...ok, machines: [m0, { ...m1, level: 7 }] })).toBe(null);
+    expect(Game.fromSave({ ...ok, machines: [m0, { ...m1, nodes: ['spine:bombard:0'] }] })).toBe(null);
+    expect(Game.fromSave({ ...ok, machines: [m0, { ...m1, legacy: 'no' }] })).toBe(null);
+    expect(Game.fromSave({ ...ok, machines: [m0, { ...m1, mode: 'nearest' }] })).toBe(null);
+    // its gold and its frame are the save's
+    const h = Game.fromSave({ ...ok, machines: [m0, { ...m1, spent: 120, frame: 3, legacy: true }] })!;
     const hm = h.machines[1];
-    expect([hm.level, hm.spent, hm.frame, hm.nodes]).toEqual([7, 120, 3, ['spine:bombard:0']]);
+    expect([hm.legacy, hm.level, hm.spent, hm.frame, hm.nodes.length]).toEqual([true, 0, 120, 3, 0]);
     expect(h.machineGold(hm)).toBe(120 + hm.main!.spent);
     consistent(h);
   });

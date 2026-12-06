@@ -43,7 +43,7 @@ export function buildText(b: MachineBuild): string {
   const sp = pointsSpent(b);
   const have = pointsAt(b.level, b.worldAge);
   const od = overdriveAt(b.level, b.worldAge);
-  const preset = PRESET_BUILDS.find((p) => p.id === presetId.value);
+  const preset = PRESET_BUILDS.find((p) => p.id === presetId.value && p.nodes.length === b.nodes.length);
   const lines: string[] = [];
   lines.push(`Age of Defense, ${MASTERY_RULES.machine.name}${preset ? ` "${preset.name}"` : ''}`);
   lines.push(`Level ${b.level} in the ${ageName(b.worldAge)}${od ? ` (${od} overdrive)` : ''}: ${sp.total} of ${have} points spent`);
@@ -102,8 +102,10 @@ export function initShare(): void {
   }
   if (!loaded) {
     const p = firstPreset();
-    if (p) showPreset(p, false);
-    else replaceBuild({ level: levelCap(0), worldAge: 0, nodes: [] }, false);
+    if (p) {
+      showPreset(p, false);
+      say(`This is the preset "${p.name}". Tap any socket to look at it; Presets has ${PRESET_BUILDS.length} machines to watch being built.`, false, 8000);
+    } else replaceBuild({ level: levelCap(0), worldAge: 0, nodes: [] }, false);
   }
   try { window.addEventListener('hashchange', () => { if (/AOM1\./i.test(location.hash) && location.hash.slice(1) !== encode(build.value)) { const r = loadText(location.hash); say(r.text); } }); } catch { /* viewer */ }
   effect(() => {

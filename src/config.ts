@@ -163,6 +163,56 @@ const SPEC: Record<TowerId, TowerSpec> = {
   },
 };
 
+// ---- Mastery modules: what a core grade is (stage 1 of the mastery rework) ----
+// A module (a mastery installed on a machine) is the family's tower without tracks. Its power comes from
+//  - its core grade g (0..5): the family's base stats x the old age step ^ (g x MASTERY_RULES.gradeStepExp)
+//    (damage: ageDmgStep(family); Salvage income: AGE_STEP.treasuryIncome; Command boost: AGE_STEP.rallyBoost),
+//    read from the rules at stats time (game.ts computeStats), and
+//  - its machine's level: x (1 + MASTERY_RULES.perLevel.damagePct / 100) ^ level on weapon damage and Salvage
+//    payouts (never on a Command's boost or a Cryo's slow).
+// Grade 0 of EVERY family is the family's base stats with no age step and no track level: the power band of
+// the old absolute age 0. For the old late families (Lance, Command, Chem, Arc) that is a tower the old game
+// never had: there they were built with the steps and SKIPPED_LEVELS of the ages they skipped; a module gets
+// neither, because in the new game every lane starts at grade 0 in the first age.
+// What the three tracks used to give besides damage is folded into the grades as the table below, and the two
+// systems and the Cryo have their own grade-I numbers. Source: concept/docs/MASTERY.md 4.4 and 3.6 (the design
+// owns these numbers; they are here only because MASTERY_RULES has them as card text, not as numbers). TUNE.
+// Every list is indexed by grade 0..5 and holds the value AT that grade (multipliers and additions cumulative).
+export interface MasteryGrades {
+  rate?: readonly number[];      // fire-rate multiplier ("fires 15% faster", compounding)
+  crit?: readonly number[];      // crit chance added
+  radius?: readonly number[];    // blast / pool radius multiplier
+  chain?: readonly number[];     // lightning jumps added
+  width?: readonly number[];     // beam width multiplier
+  slow?: readonly number[];      // Cryo: the slow itself (replaces the tower's base slow)
+  buffDmg?: readonly number[];   // Command: damage boost fraction
+  buffRate?: readonly number[];  // Command: fire-rate boost fraction
+  range?: readonly number[];     // Command: reach in tiles (replaces the tower's base range)
+  income?: number;               // Salvage: gold per payout at grade 0, before the income step and the level bonus
+  period?: readonly number[];    // Salvage: payout period multiplier ("payouts come 10% sooner" = 0.9)
+  bounty?: readonly number[];    // Salvage: kill-gold fraction added board-wide (the strongest rig counts)
+}
+const cumMul = (steps: readonly number[]): number[] => { let v = 1; return steps.map((x) => (v *= x)); };
+const cumAdd = (steps: readonly number[]): number[] => { let v = 0; return steps.map((x) => (v += x)); };
+export const MASTERY_GRADES: Record<TowerId, MasteryGrades> = {
+  // Gun: II, IV, VI fire 15% faster; III, V, VI crit 10% more often
+  shooter: { rate: cumMul([1, 1.15, 1, 1.15, 1, 1.15]), crit: cumAdd([0, 0, 0.1, 0, 0.1, 0.1]) },
+  // Mortar: II, V blast 10% wider, VI 15%; III, IV fire 15% faster
+  bombard: { radius: cumMul([1, 1.1, 1, 1, 1.1, 1.15]), rate: cumMul([1, 1, 1.15, 1.15, 1, 1]) },
+  // Cryo: slows by 30%, +6 points a grade (60% at VI)
+  snare: { slow: [0.30, 0.36, 0.42, 0.48, 0.54, 0.60] },
+  // Arc: one more jump a grade, two at VI (7 in all)
+  storm: { chain: cumAdd([0, 1, 1, 1, 1, 2]) },
+  // Lance: II, V shot 10% wider; III, IV, VI fire 15% faster
+  marksman: { width: cumMul([1, 1.1, 1, 1, 1.1, 1]), rate: cumMul([1, 1, 1.15, 1.15, 1, 1.15]) },
+  // Chem: II, IV pools 10% wider, VI 15%; III, V throw 15% faster
+  plague: { radius: cumMul([1, 1.1, 1, 1.1, 1, 1.15]), rate: cumMul([1, 1, 1.15, 1, 1.15, 1]) },
+  // Command: 10% damage a grade, 4% fire rate a grade from II; reach 1.8, then 2 / 2.2 / 2.4 at III / V / VI
+  rally: { buffDmg: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], buffRate: [0, 0.04, 0.08, 0.12, 0.16, 0.2], range: [1.8, 1.8, 2, 2, 2.2, 2.4] },
+  // Salvage: 4 gold every 5 s; kills pay 5% more at III and 10% at V; payouts 10% sooner at IV and 20% at VI
+  treasury: { income: 4, period: [1, 1, 1, 0.9, 0.9, 0.8], bounty: [0, 0, 0.05, 0.05, 0.1, 0.1] },
+};
+
 function fullBase(b: Partial<TowerBase>): TowerBase {
   return {
     dmg: 0, rate: 0, range: 0, radius: 0, slow: 0, dur: 0, chain: 0, width: 0,

@@ -4,7 +4,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { fmt } from '../ui/num';
 import type { MasteryId, NodeId, PresetBuild } from './contract';
 import { MASTERY_RULES, PRESET_BUILDS } from './data/rules';
 import {
@@ -23,6 +22,19 @@ import {
 import { AGE_GROUPS, MiniTree, TreeView, getLayout } from './tree';
 
 const RULES = MASTERY_RULES;
+/** Gold as the game writes it ("9,999", "12.4K", "1.24M" ... then "5.77e29"); kept here so the page does not pull in
+ *  the game's whole configuration for one formatter. */
+function fmt(value: number): string {
+  const n = Math.floor(value);
+  if (n !== n || !isFinite(n)) return n > 0 ? '∞' : '0';
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${Math.floor(n / 1000)},${String(n % 1000).padStart(3, '0')}`;
+  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
+  let u = -1, v = n;
+  while (v >= 1000 && u < units.length - 1) { v /= 1000; u++; }
+  if (v >= 1000) return n.toExponential(2).replace('+', '');
+  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + units[u];
+}
 const reducedMotion = (): boolean => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th');
 
@@ -30,7 +42,7 @@ const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th
 const spy = signal<MasteryId | null>(null);
 
 // ---------- scrolling helpers (phone) ----------
-function stickyBottom(): number { return document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0; }
+function stickyBottom(): number { return Math.max(0, document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0); }
 function bottomEdge(): number {
   const s = document.querySelector('.sheet.is-node');
   if (s) return s.getBoundingClientRect().top;
@@ -326,7 +338,7 @@ function Detail({ id }: { id: NodeId }): JSX.Element {
               const rn = TREE.nodes[rid];
               return (
                 <li key={rid} class={rid === id ? 'is-goal' : ''} style={{ '--c': TREE.lane[rn.lane].colour }}>
-                  <button onClick={() => { selected.value = rid; }} disabled={rid === id}>{nodeLabel(rid)}</button>
+                  <span>{nodeLabel(rid)}</span>
                 </li>
               );
             })}
@@ -755,6 +767,25 @@ function HowItWorks(): JSX.Element {
   );
 }
 
+/** How to read the sockets, in the tree's own drawing. */
+function Legend(): JSX.Element {
+  const c = TREE.lanes[2]?.colour ?? '#29e0ff';
+  const c2 = TREE.lanes[3]?.colour ?? '#b38cff';
+  return (
+    <ul class="legend" aria-label="How to read the tree" style={{ '--c': c, '--c2': c2 }}>
+      <li><svg viewBox="-12 -12 24 24" width="22" height="22" aria-hidden="true"><circle class="lg-own" r="8.5" /></svg>Installed</li>
+      <li>
+        <svg viewBox="-12 -12 24 24" width="22" height="22" aria-hidden="true">
+          <circle class="lg-halo" r="10.6" /><circle class="lg-buy" r="7.6" /><circle class="lg-tag" cx="7" cy="-7" r="4.6" /><text class="lg-tagt" x="7" y="-4.6">2</text>
+        </svg>Can buy, with its price
+      </li>
+      <li><svg viewBox="-12 -12 24 24" width="22" height="22" aria-hidden="true"><circle class="lg-lock" r="8.5" /></svg>Locked</li>
+      <li><svg viewBox="-12 -12 24 24" width="22" height="22" aria-hidden="true"><circle class="lg-lock" r="6.6" /><circle class="lg-ring" r="10" /></svg>End of a branch</li>
+      <li><Hex a={c} b={c2} state="buy" size={22} />Synergy of two lanes</li>
+    </ul>
+  );
+}
+
 // ---------- the page ----------
 export function App(): JSX.Element {
   const isWide = wide.value;
@@ -796,6 +827,7 @@ export function App(): JSX.Element {
         {!isWide && <GradeStrip />}
       </div>
       <main class="main">
+        <Legend />
         <TreeView />
         <Summary />
         <HowItWorks />

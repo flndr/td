@@ -6,10 +6,9 @@ import { ArtBank } from '../view/art';
 import type { Img } from '../view/loader';
 import { enemyUnit } from '../view/vtypes';
 import { COLS } from '../config';
-import { FAMILIES } from '../data/ages';
 import { TOWERS } from '../config';
 import { type Lane, type ShapeDef } from './sim';
-import type { Enemy, Tower, TowerId } from '../types';
+import type { Enemy, Machine, Tower, TowerId } from '../types';
 
 export const art = new ArtBank(MANIFEST);
 
@@ -84,7 +83,7 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
   for (let i = 0; i < g.towers.length; i++) {
     const t = g.towers[i];
     const col = TOWERS[t.type].color;
-    const sel = lane.towerAt(t.c, t.r) === view.selected;
+    const sel = lane.machineAt(t.c, t.r) === view.selected;
     if (t.s.range > 0) {
       ctx.strokeStyle = col;
       ctx.globalAlpha = sel ? 0.75 : 0.28;
@@ -99,14 +98,26 @@ export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowM
     ctx.globalAlpha = 1;
   }
 
-  // standing things sorted by ground y: towers and enemies
-  const items: (Tower | Enemy)[] = [];
-  for (const t of g.towers) items.push(t);
+  // machines that do not stand (the game refused them, or has no machines yet): a dashed outline where they belong
+  for (let i = 0; i < lane.machines.length; i++) {
+    const x = lane.machines[i];
+    if (x.m) continue;
+    const cx = (x.cfg.c + 0.5) * S, cy = Y(x.cfg.r + 0.5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.arc(cx, cy, S * 0.36, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = `700 ${Math.round(S * 0.36)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', cx, cy + 1); ctx.textBaseline = 'alphabetic';
+  }
+
+  // standing things sorted by ground y: each machine (drawn as its main module) and the enemies
+  const items: (Tower | Enemy | Machine)[] = [];
+  for (const x of lane.machines) if (x.m) items.push(x.m.main ?? x.m);
   for (const e of g.enemies) if (e.alive && e.x > -0.6 && e.x < COLS + 0.6) items.push(e);
   items.sort((a, b) => a.y - b.y);
   const unitTab = new Map<string, number>();
   for (const it of items) {
-    if ('lv' in it) drawTower(ctx, it, S, k, Y, nowMs, time);
+    if ('modules' in it) drawEmptyMachine(ctx, it, S, Y);
+    else if ('lv' in it) drawTower(ctx, it, S, k, Y, nowMs, time);
     else drawEnemy(ctx, it, S, k, Y, nowMs, unitTab, items.length > 120);
   }
 
@@ -234,12 +245,21 @@ function drawTower(ctx: CanvasRenderingContext2D, t: Tower, S: number, k: number
     ctx.fillText(SHORT[t.type], gx, Y(t.y) + 1);
     ctx.textBaseline = 'alphabetic';
   }
-  // age pips
-  const n = t.age - FAMILIES[t.type].firstAge + 1;
+  // module pips: one per module of its machine, in the module's role colour
+  const mods = t.host && !t.host.legacy ? t.host.modules : [t];
+  const n = mods.length;
   for (let i = 0; i < n; i++) {
-    ctx.fillStyle = '#ffd23f';
-    ctx.fillRect(gx - (n * 5) / 2 + i * 5, Y(t.y) + S * 0.36, 3.5, 3.5);
+    ctx.fillStyle = TOWERS[mods[i].type].color;
+    ctx.fillRect(gx - (n * 6) / 2 + i * 6, Y(t.y) + S * 0.36, 4.5, 4.5);
   }
+}
+
+/** A machine without any module yet: a grey plate with an "M". */
+function drawEmptyMachine(ctx: CanvasRenderingContext2D, m: Machine, S: number, Y: (y: number) => number): void {
+  ctx.fillStyle = '#6b7385';
+  ctx.beginPath(); ctx.arc(m.x * S, Y(m.y), S * 0.34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#0b0e1c'; ctx.font = `700 ${Math.round(S * 0.32)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('M', m.x * S, Y(m.y) + 1); ctx.textBaseline = 'alphabetic';
 }
 
 function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, S: number, k: number, Y: (y: number) => number, nowMs: number, tab: Map<string, number>, crowd: boolean): void {

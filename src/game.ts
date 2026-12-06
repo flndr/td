@@ -11,18 +11,23 @@
 // stays the flat list of modules, so everything that works per tower is unchanged. Every tower the old API
 // builds is a legacy machine with exactly one module; sell, move and swap act on the machine.
 import {
+  MACHINE_PRICE_GROWTH, MASTERY_GRADES, MAX_MACHINES, REFUND_PAUSE, REFUND_PAUSE_MAX, UNDO_WINDOW,
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWaveFor, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
+  AdvanceQuote, AgeId, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
   MachineView, MetaLevels, Mods, MoveQuote, NodeOffer, NodeQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, WorldClock, Zone,
 } from './types';
 import type { NodeId } from './mastery/contract';
+import { MASTERY_RULES } from './mastery/data/rules';
+import {
+  TREE, buyable, canRefund, cost as nodeCost, levelCap, levelGold, overdriveAt, pointsAt, pointsSpent, validate,
+} from './mastery/model';
 import type { PlayOptions, SoundName } from './audio';
 import {
   AB_SLOTS, BEAM_CROSSING, BOOST_CAP, BOOST_CAP_CHAMPION, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
@@ -122,6 +127,19 @@ for (const f of FAMILY_IDS) {
 
 /** Hooks that cannot change damage beyond the tower's stats (dpsKnown). */
 const DPS_SAFE = new Set(['stats', 'cardVars', 'picked', 'built', 'advanced', 'sold', 'aura', 'boost']);
+
+/** The first world age of the mastery tree (Industrial) as an AgeIx: the tree's world age is counted from it. */
+const MASTERY_FIRST_AGE = Math.max(0, AGE_IDS.indexOf(MASTERY_RULES.worldAges[0].id as AgeId));
+/** The tree's world age (index into MASTERY_RULES.worldAges) for a game world age. */
+function masteryAgeOf(worldAge: number): number {
+  return Math.max(0, Math.min(MASTERY_RULES.worldAges.length - 1, worldAge - MASTERY_FIRST_AGE));
+}
+/** How a module of `type` looks on a machine in frame `frame`: the family's form of that age (its first form
+ *  while the frame is older than the family: only on the classic clock). */
+function lookAge(type: TowerId, frame: AgeIx): AgeIx { return Math.max(frame, FAMILIES[type].firstAge) as AgeIx; }
+/** Most levels one buyLevel call buys ("max" with a great deal of gold). */
+const LEVELS_PER_CALL = 1000;
+const ALL_MODES: readonly TargetMode[] = ['first', 'strong', 'last', 'thickest'];
 
 const FAMILY_LIST: readonly FamilyModule[] = FAMILY_IDS.map((f) => FAMILY_MODULES[f]);
 const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.stepFamily);
@@ -323,31 +341,375 @@ export class Game implements GameApi {
   private placeMachine(id: number, c: number, r: number): MachineX {
     const m: MachineX = {
       id, c, r, x: c + 0.5, y: r + 0.5, legacy: true, level: 0, worldAge: this.masteryAge, points: 0, pointsLeft: 0,
-      overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge, mode: 'first',
+      overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge, mode: 'first', nodeAt: [],
     };
     this.machines.push(m);
     this.grid[r * COLS + c] = m;
     return m;
   }
 
-  // ---- machines with a mastery tree (stage 1): STUBS, the contract is in src/types.ts (GameApi) ----
-  get masteryAge(): number { return 0; }
-  machineQuote(): MachineQuote { return { ok: false, cost: 0, afford: false, machines: 0 }; }
-  buildMachine(_c: number, _r: number): Machine | null { return null; }
-  levelQuote(m: Machine, _count: number): LevelQuote { return { levels: 0, cost: 0, fullCost: 0, toLevel: m.level, points: 0, overdrive: 0 }; }
-  buyLevel(_m: Machine, _count: number): number { return 0; }
-  nodeQuote(m: Machine, _node: NodeId): NodeQuote { return { known: false, owned: false, ok: false, cost: 0, pointsLeft: m.pointsLeft, refundable: false, refundPause: 0 }; }
-  buyNode(_m: Machine, _node: NodeId): boolean { return false; }
-  refundNode(_m: Machine, _node: NodeId): boolean { return false; }
-  nodeOffer(_m: Machine, _node: NodeId): NodeOffer | null { return null; }
-  moduleOf(m: Machine, mastery: TowerId): Tower | null { for (const t of m.modules) if (t.type === mastery) return t; return null; }
-  setMachineMode(_m: Machine, _mode: TargetMode): void {}
-  machineModes(_m: Machine): TargetMode[] { return []; }
-  machineView(m: Machine): MachineView {
+  // =====================================================================================
+  // Machines with a mastery tree (stage 1; MASTERY.md, src/mastery/contract.ts rules 1-6).
+  // Every question of legality and of prices in points goes to the one tree model (src/mastery/model.ts):
+  // a machine is passed to it as a MachineBuild ({ level, worldAge, nodes }).
+  // =====================================================================================
+
+  /** World age the tree sees: the game's world age counted from the Industrial Age (earlier ages count as 0). */
+  get masteryAge(): number { return masteryAgeOf(this.worldAge); }
+
+  /** True for a module of a buildMachine machine (false for a legacy tower and a tower on no machine). */
+  private isModule(t: Tower): boolean {
+    const h = (t as TowerX).host;
+    return !!h && !h.legacy;
+  }
+
+  /** m as a machine of this board that has a tree, in step with the world age; null for a legacy or foreign one. */
+  private treeMachine(m: Machine): MachineX | null {
+    const x = m as MachineX;
+    if (x.legacy || !this.onBoard(x)) return null;
+    if (x.worldAge !== this.masteryAge) this.sync(x);
+    return x;
+  }
+
+  /** Brings up to date what follows from a machine's level, its nodes and the world age: its points, its main
+   *  module (the lane with the most points; the first installed when equal) and each module's share of the
+   *  machine's gold (by the points in its lane: what the Treasury and Mercenaries pegs and the tools read). */
+  private sync(m: MachineX): void {
+    m.worldAge = this.masteryAge;
+    if (m.legacy) return;
+    m.points = pointsAt(m.level, m.worldAge);
+    m.overdrive = overdriveAt(m.level, m.worldAge);
+    const ps = pointsSpent(m);
+    m.pointsLeft = m.points - ps.total;
+    let main: TowerX | null = null, best = -1, sum = 0;
+    for (let i = 0; i < m.modules.length; i++) {
+      const t = m.modules[i];
+      const p = ps.lanes[t.type];
+      sum += p;
+      if (p > best) { best = p; main = t; }
+    }
+    m.main = main;
+    for (let i = 0; i < m.modules.length; i++) {
+      const t = m.modules[i];
+      t.spent = sum > 0 ? m.spent * ps.lanes[t.type] / sum : 0;
+    }
+  }
+
+  machineQuote(): MachineQuote {
+    let n = 0;
+    for (let i = 0; i < this.machines.length; i++) if (!this.machines[i].legacy) n++;
+    const ok = !this.over && n < MAX_MACHINES;
+    const cost = Math.round(levelGold(1) * Math.pow(MACHINE_PRICE_GROWTH, n) * this.mods.cost);
+    return { ok, cost, afford: ok && this.gold >= cost, machines: n };
+  }
+
+  buildMachine(c: number, r: number): Machine | null {
+    if (!this.canBuild(c, r)) return null;
+    const q = this.machineQuote();
+    if (!q.afford) return null;
+    this.gold -= q.cost;
+    const m = this.placeMachine(this.nextId++, c, r);
+    m.legacy = false;
+    m.level = 1;
+    m.spent = q.cost;
+    this.sync(m);
+    this.fx.machineEvent?.(m, 'place');
+    return m;
+  }
+
+  /** Level-price multiplier of a Parts Depot near the machine (the best any of its modules carries; 1 = none). */
+  private patronOf(m: MachineX): number {
+    let p = 1;
+    for (let i = 0; i < m.modules.length; i++) if (m.modules[i].patron < p) p = m.modules[i].patron;
+    return p;
+  }
+
+  /** Gold for machine level n before a Parts Depot: the rules' price x Fire Sale x Heirloom. */
+  private levelPrice(n: number): number {
+    return Math.round(levelGold(n) * this.mods.cost * heirloomMul(this.meta));
+  }
+
+  /** Damage and payout multiplier of a machine's levels, overdrive levels included (rules.perLevel, compounding). */
+  private levelMul(m: Machine): number {
+    return Math.pow(1 + MASTERY_RULES.perLevel.damagePct / 100, m.level);
+  }
+
+  levelQuote(m: Machine, count: number): LevelQuote {
+    const x = this.treeMachine(m);
+    if (!x || this.over) return { levels: 0, cost: 0, fullCost: 0, toLevel: m.level, points: 0, overdrive: 0 };
+    const patron = this.patronOf(x);
+    const want = count >= 1 ? Math.min(Math.floor(count), LEVELS_PER_CALL) : 0; // 0 levels asked: only the price of the next
+    let levels = 0, cost = 0, full = 0;
+    for (; levels < want; levels++) {
+      const f = this.levelPrice(x.level + levels + 1);
+      const c = Math.round(f * patron);
+      if (cost + c > this.gold) break;
+      cost += c;
+      full += f;
+    }
+    if (levels === 0) {
+      full = this.levelPrice(x.level + 1);
+      cost = Math.round(full * patron);
+    }
+    const to = x.level + levels;
     return {
-      level: m.level, levelCap: 0, pointCap: 0, points: m.points, pointsSpent: 0, pointsLeft: m.pointsLeft, overdrive: m.overdrive,
-      levelMul: 1, gold: this.machineGold(m), sellValue: this.machineSellValue(m), patron: 1, nextLevel: 0, lanes: [], synergies: [],
+      levels, cost, fullCost: full, toLevel: to,
+      points: pointsAt(to, x.worldAge) - x.points, overdrive: overdriveAt(to, x.worldAge) - x.overdrive,
     };
+  }
+
+  buyLevel(m: Machine, count: number): number {
+    const x = this.treeMachine(m);
+    if (!x || this.over) return 0;
+    const q = this.levelQuote(x, count);
+    if (q.levels === 0) return 0;
+    this.gold -= q.cost;
+    x.spent += q.cost;
+    x.level = q.toLevel;
+    this.sync(x);
+    this.recompute(); // the level bonus is in every module's stats
+    this.fx.machineEvent?.(x, 'level');
+    return q.levels;
+  }
+
+  nodeQuote(m: Machine, node: NodeId): NodeQuote {
+    const n = TREE.nodes[node];
+    const x = this.treeMachine(m);
+    if (!n || !x) return { known: !!n, owned: false, ok: false, cost: n ? n.baseCost : 0, pointsLeft: m.pointsLeft, refundable: false, refundPause: 0 };
+    const i = x.nodes.indexOf(node);
+    const owned = i >= 0;
+    const refundable = owned && !this.over && canRefund(x, node).ok;
+    return {
+      known: true, owned, ok: !owned && !this.over && buyable(x, node), cost: nodeCost(x, node), pointsLeft: x.pointsLeft,
+      refundable, refundPause: refundable && this.time - x.nodeAt[i] > UNDO_WINDOW ? REFUND_PAUSE : 0,
+    };
+  }
+
+  buyNode(m: Machine, node: NodeId): boolean {
+    const x = this.treeMachine(m);
+    if (!x || this.over || !buyable(x, node)) return false;
+    const n = TREE.nodes[node];
+    x.nodes.push(node);
+    x.nodeAt.push(this.time);
+    if (n.kind === 'core') {
+      if (n.install) this.install(x, n.lane);
+      else {
+        const t = this.moduleOf(x, n.lane) as TowerX;
+        t.grade = n.grade;
+        t.tier = n.grade;
+        this.sync(x);
+        this.recompute();
+        this.gradeChanged(t);
+        this.fx.towerEvent(t, 'upgrade');
+      }
+    } else if (n.kind === 'tier') {
+      const t = this.moduleOf(x, n.lane) as TowerX;
+      t.paths[n.path]++; // now n.tier: the model made sure the tier before it is owned
+      this.sync(x);
+      this.tierGained(t, n.path); // hooks, recompute, the tier's `picked`, the pick event
+    } else {
+      this.sync(x);
+      this.rehook(x, n.lane, n.laneB);
+      this.recompute();
+    }
+    this.fx.machineEvent?.(x, 'node', node);
+    return true;
+  }
+
+  refundNode(m: Machine, node: NodeId): boolean {
+    const x = this.treeMachine(m);
+    if (!x || this.over) return false;
+    const i = x.nodes.indexOf(node);
+    if (i < 0 || !canRefund(x, node).ok) return false;
+    const n = TREE.nodes[node];
+    const undo = this.time - x.nodeAt[i] <= UNDO_WINDOW;
+    x.nodes.splice(i, 1);
+    x.nodeAt.splice(i, 1);
+    const t = this.moduleOf(x, n.lane) as TowerX;
+    if (n.kind === 'tier') {
+      // as on a move: every tier's `sold` hook and the module's ability zones go (the refunded tier's among
+      // them), then the tiers it keeps set themselves up again as after a restore
+      this.unplace(t);
+      t.paths[n.path]--;
+      t.hk = buildHooks(t);
+      if (this.modes(t).indexOf(t.mode) < 0) t.mode = 'first';
+      this.sync(x);
+      this.recompute();
+      this.rearm(t);
+      this.recompute();
+    } else if (n.kind === 'core' && n.install) {
+      // the mastery comes off the machine: its module goes like a sold tower, for no gold
+      this.unplace(t);
+      this.detach(x, t);
+      this.sync(x);
+      this.recompute();
+      this.fx.towerEvent(t, 'sell');
+    } else if (n.kind === 'core') {
+      t.grade = n.grade - 1;
+      t.tier = t.grade;
+      this.sync(x);
+      this.recompute();
+      this.gradeChanged(t);
+    } else {
+      this.sync(x);
+      this.rehook(x, n.lane, n.laneB);
+      this.recompute();
+    }
+    if (!undo) {
+      // the machine's weapons stand still: REFUND_PAUSE per refunded node, REFUND_PAUSE_MAX at most
+      for (let k = 0; k < x.modules.length; k++) {
+        const w = x.modules[k];
+        if (w.type === 'treasury' || w.type === 'rally') continue;
+        w.cd = Math.max(w.cd, Math.min(REFUND_PAUSE_MAX, Math.max(0, w.cd) + REFUND_PAUSE));
+        w.aim = null;
+      }
+    }
+    this.fx.machineEvent?.(x, 'refund', node);
+    return true;
+  }
+
+  moduleOf(m: Machine, mastery: TowerId): Tower | null {
+    for (let i = 0; i < m.modules.length; i++) if (m.modules[i].type === mastery) return m.modules[i];
+    return null;
+  }
+
+  setMachineMode(m: Machine, mode: TargetMode): void {
+    const x = this.treeMachine(m);
+    if (!x || ALL_MODES.indexOf(mode) < 0) return;
+    x.mode = mode;
+    for (let i = 0; i < x.modules.length; i++) if (this.modes(x.modules[i]).indexOf(mode) >= 0) x.modules[i].mode = mode;
+  }
+
+  machineModes(m: Machine): TargetMode[] {
+    const have = new Set<TargetMode>();
+    for (let i = 0; i < m.modules.length; i++) for (const k of this.modes(m.modules[i])) have.add(k);
+    return ALL_MODES.filter((k) => have.has(k));
+  }
+
+  machineView(m: Machine): MachineView {
+    const gold = this.machineGold(m), sellValue = this.machineSellValue(m);
+    const x = this.treeMachine(m);
+    if (!x) {
+      return {
+        level: m.level, levelCap: 0, pointCap: MASTERY_RULES.pointCap, points: 0, pointsSpent: 0, pointsLeft: 0, overdrive: 0,
+        levelMul: 1, gold, sellValue, patron: 1, nextLevel: 0, lanes: [], synergies: [],
+      };
+    }
+    const ps = pointsSpent(x);
+    const patron = this.patronOf(x);
+    return {
+      level: x.level, levelCap: levelCap(x.worldAge), pointCap: MASTERY_RULES.pointCap, points: x.points, pointsSpent: ps.total,
+      pointsLeft: x.pointsLeft, overdrive: x.overdrive, levelMul: this.levelMul(x), gold, sellValue, patron,
+      nextLevel: Math.round(this.levelPrice(x.level + 1) * patron),
+      lanes: x.modules.map((t) => ({ mastery: t.type, module: t, grade: t.grade ?? 0, points: ps.lanes[t.type], main: t === x.main })),
+      synergies: x.nodes.filter((id) => TREE.nodes[id].kind === 'synergy'),
+    };
+  }
+
+  nodeOffer(m: Machine, node: NodeId): NodeOffer | null {
+    const n = TREE.nodes[node];
+    if (!n) return null;
+    const x = this.treeMachine(m);
+    const t = x ? (this.moduleOf(x, n.lane) as TowerX | null) : null;
+    const out: NodeOffer = {
+      node, kind: n.kind, mastery: n.lane, module: t, tierId: n.kind === 'tier' ? n.tierId : null, numbers: '', before: null, after: null,
+    };
+    if (!x || n.kind === 'synergy') return out;
+    const view = (y: TowerX): StatView => ({ ...cloneStats(y.s), dps: this.dps(y), dpsKnown: this.dpsKnown(y), hits: this.hitsPerShot(y) });
+    if (!t) {
+      // not installed: a core node shows the module the lane would be at that grade (nothing boosts it yet)
+      if (n.kind === 'core') {
+        const y = this.blankModule(0, x, n.lane);
+        y.grade = n.grade;
+        this.restat(y);
+        out.after = view(y);
+      }
+      return out;
+    }
+    // before and after through a temporary change of the module itself, as pickOffer does
+    out.before = view(t);
+    const save = { grade: t.grade, paths: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], hk: t.hk, s: cloneStats(t.s) };
+    if (n.kind === 'core') {
+      t.grade = Math.max(t.grade ?? 0, n.grade);
+      this.restat(t);
+      out.after = view(t);
+    } else {
+      const p = n.path;
+      // the module with the tiers before this one: the card templates compute their own "after"
+      t.paths[p] = Math.max(0, n.tier - 1);
+      t.hk = buildHooks(t);
+      this.restat(t);
+      const vars: Record<string, number> = {
+        ...(cloneStats(t.s) as unknown as Record<string, number>), dps: this.dps(t), critMul: this.mods.critMul, wave: this.wave,
+        wave_gold: this.wGold, n_towers: this.towers.length,
+      };
+      t.paths[p] = Math.max(save.paths[p], n.tier);
+      t.hk = buildHooks(t);
+      this.restat(t);
+      out.after = view(t);
+      const cv = t.hk.cardVars;
+      if (cv) for (let k = 0; k < cv.length; k++) cv[k](t, vars, this.ctx);
+      out.numbers = cardLine(n.tierId, vars);
+    }
+    t.grade = save.grade;
+    t.paths = save.paths;
+    t.hk = save.hk;
+    Object.assign(t.s, save.s);
+    return out;
+  }
+
+  /** A new module of `type` for machine m, not yet on the board: grade 0, no tiers, the machine's tile and frame. */
+  private blankModule(id: number, m: MachineX, type: TowerId): TowerX {
+    const age = lookAge(type, m.frame);
+    const t: TowerX = {
+      id, type, def: TOWERS[type], c: m.c, r: m.r, x: m.x, y: m.y, lv: [0, 0, 0], tier: 0, spent: 0,
+      mode: 'first', s: emptyStats(), angle: -Math.PI / 2, cd: 0, charge: 1, recoil: 0, buffed: false,
+      kills: 0, dealt: 0, born: this.time, tierAt: -1, tiles: new Int32Array(0), aim: null, bd: 0, br: 0,
+      age, form: formId(type, age), ageUps: 0, paths: [0, 0, 0], pendingPicks: 0, lastPick: -1,
+      lastPickWave: -1, advancedAt: -1, meter: -1, pips: 0, pipsMax: 0, marks: 0, link: -1,
+      boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1, patron: 1, chillSrc: null, borrow: 0,
+      dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
+      trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1, host: m, grade: 0,
+    };
+    if (this.modes(t).indexOf(m.mode) >= 0) t.mode = m.mode;
+    return t;
+  }
+
+  /** A lane's first core node was bought: its mastery goes on the machine as a new module. */
+  private install(m: MachineX, type: TowerId): TowerX {
+    const t = this.blankModule(this.nextId++, m, type);
+    this.attach(m, t);
+    this.stats.byTower[type].built++;
+    this.sync(m);
+    this.recompute();
+    if (type === 'treasury' && t.s.rate > 0) { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
+    this.fx.towerEvent(t, 'place');
+    return t;
+  }
+
+  /** Takes module t off machine m and off the board lists (its hooks and zones are the caller's: unplace). */
+  private detach(m: MachineX, t: TowerX): void {
+    let k = m.modules.indexOf(t);
+    if (k >= 0) m.modules.splice(k, 1);
+    if (m.main === t) m.main = m.modules.length ? m.modules[0] : null;
+    k = this.towers.indexOf(t);
+    if (k >= 0) this.towers.splice(k, 1);
+    this.byId.delete(t.id);
+    this.owned[t.type]--;
+  }
+
+  /** A module's core grade changed: tiers that size things by the tower's power set them again (`advanced`). */
+  private gradeChanged(t: TowerX): void {
+    const ah = t.hk.advanced;
+    if (ah) for (let k = 0; k < ah.length; k++) ah[k](t, t.age, this.ctx);
+  }
+
+  /** The machine's synergy nodes changed: the hook tables of the two modules they name are built again. */
+  private rehook(m: MachineX, a: TowerId, b: TowerId): void {
+    for (let i = 0; i < m.modules.length; i++) {
+      const t = m.modules[i];
+      if (t.type === a || t.type === b) t.hk = buildHooks(t);
+    }
   }
 
   /** Installs module t on machine m and enters it in the flat tower list, the id map and the family count. */
@@ -401,6 +763,8 @@ export class Game implements GameApi {
   }
 
   upgradeQuote(t: Tower, track: Track, count: number): UpgradeQuote {
+    // a machine's module has no tracks: its power is its grade and the machine's level
+    if (this.isModule(t)) return { levels: 0, cost: 0, maxed: true, needAdvance: false, leftInAge: 0 };
     const tr = t.def.tracks[track];
     const lv = t.lv[track];
     // Five-per-age rule (BUILD_PLAN 4.1, 4.2): before Future, count is clamped to the upgrades left in the age.
@@ -442,6 +806,7 @@ export class Game implements GameApi {
 
   /** Gold in a machine: its own plus its modules' (sale and move prices are taken from it). */
   machineGold(m: Machine): number {
+    if (!m.legacy) return m.spent; // its modules' `spent` are shares of it (sync)
     let v = m.spent;
     for (let i = 0; i < m.modules.length; i++) v += m.modules[i].spent;
     return v;
@@ -480,6 +845,7 @@ export class Game implements GameApi {
     this.grid[x.r * COLS + x.c] = null;
     this.recompute();
     for (let i = 0; i < mods.length; i++) this.fx.towerEvent(mods[i], 'sell');
+    if (!x.legacy) this.fx.machineEvent?.(x, 'sell');
     return v;
   }
 
@@ -510,6 +876,7 @@ export class Game implements GameApi {
     this.grid[x.r * COLS + x.c] = null;
     this.setTile(x, c, r);
     this.replace([x]);
+    if (!x.legacy) this.fx.machineEvent?.(x, 'move');
     return true;
   }
 
@@ -542,6 +909,8 @@ export class Game implements GameApi {
     this.setTile(x, y.c, y.r);
     this.setTile(y, c, r);
     this.replace([x, y]);
+    if (!x.legacy) this.fx.machineEvent?.(x, 'move');
+    if (!y.legacy) this.fx.machineEvent?.(y, 'move');
     return true;
   }
 
@@ -636,7 +1005,7 @@ export class Game implements GameApi {
   // =====================================================================================
 
   advanceQuote(t: Tower): AdvanceQuote {
-    if (t.age >= FUTURE) return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
+    if (t.age >= FUTURE || this.isModule(t)) return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
     const toAge = (t.age + 1) as AgeIx;
     const ready = t.ageUps >= UPGRADES_PER_AGE;
     // one age ahead of the world is the normal strong state; each age beyond that costs AHEAD_PRICE times more
@@ -884,16 +1253,24 @@ export class Game implements GameApi {
   snapshot(): RunSave | null { return this.save; }
 
   private makeSave(): RunSave {
-    const towers: TowerSave[] = this.towers.map((t) => ({
-      id: t.id, type: t.type, c: t.c, r: t.r, lv: [t.lv[0], t.lv[1], t.lv[2]], spent: t.spent, mode: t.mode,
-      age: t.age, ageUps: t.ageUps, paths: [t.paths[0], t.paths[1], t.paths[2]], pendingPicks: t.pendingPicks,
-      lastPick: t.lastPick, lastPickWave: t.lastPickWave, kills: t.kills, dealt: t.dealt, born: t.born,
-      advancedAt: t.advancedAt, cd: t.cd, charge: t.charge, angle: t.angle, ab: Array.from(t.ab),
-    }));
-    const machines: MachineSave[] = this.machines.map((m) => ({
-      id: m.id, c: m.c, r: m.r, level: m.level, spent: m.spent, frame: m.frame, nodes: [...m.nodes],
-      modules: m.modules.map((t) => t.id), main: m.main ? m.main.id : 0,
-    }));
+    const towers: TowerSave[] = this.towers.map((t) => {
+      const ts: TowerSave = {
+        id: t.id, type: t.type, c: t.c, r: t.r, lv: [t.lv[0], t.lv[1], t.lv[2]], spent: t.spent, mode: t.mode,
+        age: t.age, ageUps: t.ageUps, paths: [t.paths[0], t.paths[1], t.paths[2]], pendingPicks: t.pendingPicks,
+        lastPick: t.lastPick, lastPickWave: t.lastPickWave, kills: t.kills, dealt: t.dealt, born: t.born,
+        advancedAt: t.advancedAt, cd: t.cd, charge: t.charge, angle: t.angle, ab: Array.from(t.ab),
+      };
+      if (t.grade !== undefined) ts.grade = t.grade; // a machine's module
+      return ts;
+    });
+    const machines: MachineSave[] = this.machines.map((m) => {
+      const ms: MachineSave = {
+        id: m.id, c: m.c, r: m.r, level: m.level, spent: m.spent, frame: m.frame, nodes: [...m.nodes],
+        modules: m.modules.map((t) => t.id), main: m.main ? m.main.id : 0,
+      };
+      if (!m.legacy) { ms.legacy = false; ms.mode = m.mode; } // a legacy machine is saved as it was in stage 0
+      return ms;
+    });
     return {
       v: RUN_SAVE_VERSION, seed: this.seed, rng: this.rs, meta: { ...this.meta }, wave: this.wave + 1,
       time: this.time, worldAge: this.worldAge, worldAgeAt: this.worldAgeAt, techLevel: this.techLevel,
@@ -935,6 +1312,7 @@ export class Game implements GameApi {
           borrow: 0, dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: Float64Array.from(ts.ab),
           hk: EMPTY_HOOKS as TowerHooks, trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1,
         };
+        if (ts.grade !== undefined) t.grade = ts.grade;
         t.hk = buildHooks(t);
         g.towers.push(t);
         g.byId.set(t.id, t);
@@ -945,12 +1323,18 @@ export class Game implements GameApi {
         for (const ms of sv.machines) {
           const m = g.placeMachine(ms.id, ms.c, ms.r);
           m.level = ms.level; m.spent = ms.spent; m.frame = ms.frame as AgeIx; m.nodes = ms.nodes.slice() as NodeId[];
+          m.nodeAt = m.nodes.map(() => -Infinity); // bought before the save: outside the undo window
+          if (ms.legacy === false) { m.legacy = false; m.mode = ms.mode ?? 'first'; }
           for (const id of ms.modules) {
             const t = g.byId.get(id) as TowerX;
             t.host = m;
             m.modules.push(t);
           }
           m.main = ms.main ? g.byId.get(ms.main) ?? null : null;
+          // a tree machine: validSave replayed its nodes through the model and checked every module against
+          // them; points, the main module and the gold shares follow from level, nodes and the world age
+          g.sync(m);
+          if (!m.legacy) for (const t of m.modules) t.hk = buildHooks(t); // with the machine's synergy nodes
         }
       } else {
         for (const t of g.towers) {
@@ -1078,6 +1462,7 @@ export class Game implements GameApi {
 
   /** Stats of one tower from scratch: base and levels, age step, perks and meta, then its stats hooks. */
   private computeStats(t: TowerX): void {
+    if (t.grade !== undefined && t.host && !t.host.legacy) { this.moduleStats(t); this.statsHooks(t); return; }
     const b = t.def.base;
     const st = TRACK_STEP[t.type];
     const m = this.mods;
@@ -1122,12 +1507,65 @@ export class Game implements GameApi {
         break;
       }
     }
+    this.statsHooks(t);
+  }
+
+  /** The tower's own stats hooks, then the clamps (the end of computeStats for towers and modules alike). */
+  private statsHooks(t: TowerX): void {
+    const s = t.s;
     const sh = t.hk.stats;
     if (sh) for (let k = 0; k < sh.length; k++) sh[k](t, s, this.ctx);
     s.crit = Math.min(1, s.crit);
     s.slow = Math.min(MAX_SLOW, s.slow);
     s.chain = Math.round(s.chain);
     if (s.multi > MAX_MULTI) s.multi = MAX_MULTI;
+  }
+
+  /**
+   * Base stats of a machine's module (stage 1): the family's tower without tracks. Every power knob is read
+   * from the rules here, at stats time (the balance tools change them between runs):
+   *  - core grade g: the old age step of the family ^ (g x rules.gradeStepExp; missing = 1) on what age steps
+   *    multiply (weapon damage; Salvage income; Command boost), so grade g is the power band of the old age g;
+   *    grade 0 is the family's plain base for every family (see MASTERY_GRADES in config.ts for the late ones);
+   *  - the machine's level: x (1 + rules.perLevel.damagePct / 100) ^ level, overdrive levels included, on weapon
+   *    damage and Salvage payouts; never on a Command's boost or a Cryo's slow;
+   *  - what the tracks used to give besides damage: the per-grade table MASTERY_GRADES (MASTERY.md 4.4).
+   * Perks and permanent upgrades apply as to a tower.
+   */
+  private moduleStats(t: TowerX): void {
+    const b = t.def.base;
+    const m = this.mods;
+    const tm = m.t[t.type];
+    const G = MASTERY_GRADES[t.type];
+    const g = t.grade as number;
+    const e = g * (MASTERY_RULES.gradeStepExp ?? 1);
+    const lvl = this.levelMul(t.host as MachineX);
+    const s = t.s;
+    s.dmg = b.dmg * (e > 0 ? Math.pow(ageDmgStep(t.type), e) : 1) * lvl * m.dmg * tm.dmg;
+    s.rate = b.rate * m.rate * (G.rate ? G.rate[g] : 1);
+    s.range = b.range * m.range;
+    s.crit = m.crit + (G.crit ? G.crit[g] : 0);
+    s.radius = b.radius * tm.radius * (G.radius ? G.radius[g] : 1);
+    s.slow = (G.slow ? G.slow[g] : b.slow) + tm.slow;
+    s.dur = b.dur;
+    s.chain = b.chain + tm.chain + (G.chain ? G.chain[g] : 0);
+    s.width = b.width * tm.width * (G.width ? G.width[g] : 1);
+    s.multi = t.type === 'shooter' ? tm.multi : 0;
+    s.buffDmg = 0; s.buffRate = 0; s.income = 0; s.bounty = 0;
+    s.minRange = 0; s.bigFirst = 0; s.falloff = SPLASH_SOFTCAP; s.linger = POISON_LINGER; s.jump = TESLA_JUMP;
+    if (t.type === 'rally') {
+      const p = e > 0 ? Math.pow(AGE_STEP.rallyBoost, e) : 1;
+      s.dmg = 0; s.rate = 0; s.crit = 0;
+      s.buffDmg = (G.buffDmg ? G.buffDmg[g] : b.buffDmg) * p * tm.power;
+      s.buffRate = (G.buffRate ? G.buffRate[g] : b.buffRate) * p * tm.power;
+      s.range = (G.range ? G.range[g] : b.range) * m.range;
+    } else if (t.type === 'treasury') {
+      const p = e > 0 ? Math.pow(AGE_STEP.treasuryIncome, e) : 1;
+      s.dmg = 0; s.crit = 0; s.range = 0;
+      s.income = (G.income ?? b.income) * p * lvl * tm.income;
+      s.rate = b.rate / (G.period ? G.period[g] : 1);
+      s.bounty = G.bounty ? G.bounty[g] : 0;
+    }
   }
 
   /** Received effects multiplied in: Rally boost, Ascend, Cool Heads, Paymaster, Lookout. */
@@ -1288,7 +1726,19 @@ export class Game implements GameApi {
 
   /** Every machine's frame follows the world age. */
   private reframe(): void {
-    for (let i = 0; i < this.machines.length; i++) this.machines[i].frame = this.worldAge;
+    for (let i = 0; i < this.machines.length; i++) {
+      const m = this.machines[i];
+      m.frame = this.worldAge;
+      if (!m.legacy) {
+        // a machine's modules look like the frame; a higher level cap turns overdrive levels into points
+        for (let k = 0; k < m.modules.length; k++) {
+          const t = m.modules[k];
+          t.age = lookAge(t.type, m.frame);
+          t.form = formId(t.type, t.age);
+        }
+      }
+      this.sync(m);
+    }
   }
 
   /** The age-boss wave is resolved: the board and the swarm move up one age (BUILD_PLAN 4.4). */
@@ -2572,6 +3022,7 @@ function validSave(x: unknown): x is RunSave {
     if (!int(t.lastPick, -1, 2) || !num(t.lastPickWave, -1) || !num(t.kills, 0) || !num(t.dealt, 0) || !num(t.born)
       || !num(t.advancedAt, -1) || !num(t.cd) || !num(t.charge) || !num(t.angle)) return false;
     if (!Array.isArray(t.ab) || t.ab.length !== AB_SLOTS || !t.ab.every((v) => num(v))) return false;
+    if (t.grade !== undefined && (s.v === RUN_SAVE_V1 || !int(t.grade, 0, 5))) return false;
     tiles.add(ti); ids.add(t.id);
   }
   if (s.v === RUN_SAVE_V1) return true; // no machine layer: fromSave makes one legacy machine per tower
@@ -2596,9 +3047,50 @@ function validSave(x: unknown): x is RunSave {
     }
     // the main module is one of its modules; only a machine without modules has none
     if (m.modules.length === 0 ? m.main !== 0 : !m.modules.includes(m.main)) return false;
+    if (m.legacy !== undefined && typeof m.legacy !== 'boolean') return false;
+    if (m.mode !== undefined && !ALL_MODES.includes(m.mode)) return false;
+    if (m.legacy === false) {
+      if (!validTreeMachine(m, byId, masteryAgeOf(s.worldAge))) return false;
+    } else {
+      // a legacy machine has none of the tree: no level, no nodes, towers with tracks
+      if (m.level !== 0 || m.nodes.length !== 0) return false;
+      for (const id of m.modules) if ((byId.get(id) as TowerSave).grade !== undefined) return false;
+    }
     mIds.add(m.id); mTiles.add(ti);
   }
   return used.size === s.towers.length;
+}
+
+/**
+ * A saved buildMachine machine: its node list must be a legal build at its level in the save's world age (the
+ * tree model replays it: order, requirements, columns open, points), and its modules must be exactly what
+ * those nodes make: one per installed lane in install order, each at the grade of its core nodes, with the
+ * tiers of its tier nodes and nothing of the old ladder (no track level, no banked pick).
+ */
+function validTreeMachine(m: MachineSave, towers: Map<number, TowerSave>, worldAge: number): boolean {
+  if (!Number.isInteger(m.level) || m.level < 1) return false;
+  const nodes = m.nodes as NodeId[];
+  for (const id of nodes) if (!TREE.nodes[id]) return false;
+  if (!validate({ level: m.level, worldAge, nodes }).ok) return false;
+  const lanes: TowerId[] = [];
+  const grade = {} as Record<TowerId, number>;
+  const paths = {} as Record<TowerId, [number, number, number]>;
+  for (const id of nodes) {
+    const n = TREE.nodes[id];
+    if (n.kind === 'core') {
+      if (n.install) { lanes.push(n.lane); paths[n.lane] = [0, 0, 0]; }
+      grade[n.lane] = n.grade;
+    } else if (n.kind === 'tier') paths[n.lane][n.path]++;
+  }
+  if (m.modules.length !== lanes.length) return false;
+  for (let i = 0; i < lanes.length; i++) {
+    const t = towers.get(m.modules[i]) as TowerSave;
+    const f = lanes[i];
+    if (t.type !== f || t.grade !== grade[f]) return false;
+    if (t.paths[0] !== paths[f][0] || t.paths[1] !== paths[f][1] || t.paths[2] !== paths[f][2]) return false;
+    if (t.lv[0] !== 0 || t.lv[1] !== 0 || t.lv[2] !== 0 || t.ageUps !== 0 || t.pendingPicks !== 0) return false;
+  }
+  return true;
 }
 const META_IDS = new Set<string>(['dmg', 'heirloom', 'gold', 'start', 'xp', 'lives', 'crit']);
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)

@@ -1,10 +1,11 @@
 // Replays a lab setup headless with the lab's own controller (engine.ts) and simulation (sim.ts): the same calls
 // the page's "Run to end" makes. Used by scripts/lab-replay.ts and tests/lab.test.ts. No DOM.
-import { fmt, TOWERS } from '../config';
-import { formName } from '../data/ages';
+import { fmt } from '../config';
+import { TREE, numeral } from '../mastery/model';
 import * as E from './engine';
 import { STREAM_KINDS, streamKindName, type LaneStats } from './sim';
-import { decodeSetup, resultLine, resultOf, sourceLine, towerLine, type BuildId, type LaneResult, type Setup } from './setup';
+import { decodeSetup, machineLine, resultLine, resultOf, sourceAge, sourceLine, type BuildId, type LaneResult, type Setup } from './setup';
+import { treeAge } from './sim';
 
 export interface ReplayLane {
   stats: LaneStats;
@@ -12,7 +13,11 @@ export interface ReplayLane {
   kindKills: Record<string, number>;
   kindLeaks: Record<string, number>;
   timeline: number[];
-  towers: { title: string; dealt: number; kills: number; spent: number; stats: Record<string, number>; err: string }[];
+  /** Per machine: what the game built, and per module what it did. */
+  machines: {
+    level: number; points: number; overdrive: number; gold: number; err: string;
+    modules: { title: string; grade: number; dealt: number; kills: number; dps: number; hits: number; mode: string; stats: Record<string, number> }[];
+  }[];
 }
 
 export interface Replay { setup: Setup; notes: string[]; lanes: ReplayLane[] }
@@ -31,10 +36,17 @@ export function replaySetup(setup: Setup, notes: string[] = []): Replay {
     const stats = l.stats();
     return {
       stats, result: resultOf(stats), kindKills: { ...l.kindKills }, kindLeaks: { ...l.kindLeaks }, timeline: [...l.timeline],
-      towers: l.towers.map((t) => ({
-        title: formName(t.cfg.family, t.cfg.age), dealt: t.t?.dealt ?? 0, kills: t.t?.kills ?? 0, spent: t.t?.spent ?? 0, err: t.err,
-        stats: t.t ? Object.fromEntries(Object.entries(t.t.s).filter(([, v]) => typeof v === 'number' && v !== 0)) as Record<string, number> : {},
-      })),
+      machines: l.machines.map((x) => {
+        const g = l.game, m = x.m;
+        return {
+          level: m?.level ?? 0, points: m?.points ?? 0, overdrive: m?.overdrive ?? 0, gold: m ? (g.machineGold ? g.machineGold(m) : m.spent) : 0, err: x.err,
+          modules: (m?.modules ?? []).map((t) => ({
+            title: TREE.lane[t.type]?.title ?? t.type, grade: t.grade ?? 0, dealt: t.dealt, kills: t.kills, dps: g.dps(t),
+            hits: g.hitsPerShot ? g.hitsPerShot(t) : 1, mode: t.mode,
+            stats: Object.fromEntries(Object.entries(t.s).filter(([, v]) => typeof v === 'number' && v !== 0)) as Record<string, number>,
+          })),
+        };
+      }),
     };
   });
   return { setup, notes, lanes };
@@ -67,9 +79,16 @@ export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
   for (const n of r.notes) out.push('Note: ' + n);
   out.push('');
   r.lanes.forEach((l, i) => {
-    out.push(`Lane ${i + 1}: ${s.lanes[i].length ? s.lanes[i].map(towerLine).join(' + ') : 'no tower'}`);
-    out.push('  ' + resultLine(l.result) + `${l.stats.income > 0 ? ` · treasury income ${fmt(l.stats.income)}` : ''}${l.stats.done ? '' : ' (time limit)'}`);
-    for (const t of l.towers) if (t.err) out.push('  ERROR ' + t.title + ': ' + t.err);
+    const tAge = treeAge(sourceAge(s.source));
+    out.push(`Lane ${i + 1}: ${s.lanes[i].length ? s.lanes[i].map((m) => machineLine(m, tAge)).join(' + ') : 'no machine'}`);
+    out.push('  ' + resultLine(l.result) + `${l.stats.income > 0 ? ` · salvage income ${fmt(l.stats.income)}` : ''}${l.stats.done ? '' : ' (time limit)'}`);
+    l.machines.forEach((m, j) => {
+      if (m.err) { out.push(`  machine ${j + 1}: ERROR ${m.err}`); return; }
+      out.push(`  machine ${j + 1}: level ${m.level}, ${m.points} points${m.overdrive ? `, ${m.overdrive} overdrive` : ''}, gold ${fmt(m.gold)}`);
+      for (const t of m.modules) {
+        out.push(`    ${t.title} ${numeral(t.grade)}: dealt ${fmt(t.dealt)} (${l.stats.dealt > 0 ? Math.round((t.dealt / l.stats.dealt) * 100) : 0}%), kills ${t.kills}${t.dps > 0 ? `, ${fmt(t.dps)}/s ${!isFinite(t.hits) ? 'to everything in its field' : t.hits > 1 ? `up to ${Math.round(t.hits)} targets` : 'one target'}` : ''}`);
+      }
+    });
   });
   // comparison
   const best = Math.max(...r.lanes.map((l) => l.stats.dealt));
@@ -116,12 +135,10 @@ export function report(r: Replay, now: BuildId, o: ReportOpts = {}): string {
   }
   if (o.towers) {
     out.push('');
-    out.push('Towers as built:');
-    r.lanes.forEach((l, i) => l.towers.forEach((t, j) => {
-      const cfg = s.lanes[i][j];
-      out.push(`  Lane ${i + 1} ${t.title} (${TOWERS[cfg.family].name}): dealt ${fmt(t.dealt)}, kills ${t.kills}, gold ${fmt(t.spent)}`);
-      out.push('    ' + Object.entries(t.stats).map(([k, v]) => `${k} ${Math.abs(v) >= 1000 ? fmt(v) : +v.toFixed(3)}`).join(', '));
-    }));
+    out.push('Modules as built (stats):');
+    r.lanes.forEach((l, i) => l.machines.forEach((m, j) => m.modules.forEach((t) => {
+      out.push(`  Lane ${i + 1} machine ${j + 1} ${t.title} ${numeral(t.grade)} (${t.mode}): ` + Object.entries(t.stats).map(([k, v]) => `${k} ${Math.abs(v) >= 1000 ? fmt(v) : +v.toFixed(3)}`).join(', '));
+    })));
   }
   return out.join('\n');
 }

@@ -4,7 +4,7 @@
 // The old additive neon glows are gone.
 //
 // Ground positions are in tiles; z is height above the ground in tiles (screen y = y - z).
-import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
+import type { AgeIx, Enemy, FxApi, Machine, MachineEvent, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
 import type { Family } from '../art/manifest';
 import { fmt } from '../config';
 import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
@@ -70,8 +70,9 @@ export const RING_IN = 3;      // ring closing inward, colour index into ringCol
 
 /** Lookups the renderer provides (bound in its constructor). */
 export interface FxHost {
-  /** Tower whose centre is at (x, y) (shots start there), or null. */
-  towerAt(x: number, y: number): Tower | null;
+  /** Tower whose centre is at (x, y) (shots start there), or null. On a machine's tile with several modules:
+   *  the module of family `fam` (else `fam2`) when it has one, else its main module. */
+  towerAt(x: number, y: number, fam?: string, fam2?: string): Tower | null;
   /** Muzzle of a tower's current facing: out[0], out[2] = the ground point under it relative to the tower
    *  centre (tiles), out[1] = its height above that ground point (tiles, up positive). */
   muzzle(t: Tower, out: Float32Array): void;
@@ -253,8 +254,8 @@ export class DayFx implements FxApi {
   }
 
   /** Muzzle of the tower at (x, y) into mz (ground x, ground y, height), or the tile centre. */
-  private muzzleAt(x: number, y: number): Tower | null {
-    const t = this.host?.towerAt(x, y) ?? null;
+  private muzzleAt(x: number, y: number, fam?: string, fam2?: string): Tower | null {
+    const t = this.host?.towerAt(x, y, fam, fam2) ?? null;
     if (t && this.host) {
       this.host.muzzle(t, this.mz);
     } else { this.mz[0] = 0; this.mz[1] = 0.35; this.mz[2] = 0; }
@@ -274,7 +275,7 @@ export class DayFx implements FxApi {
   // ---------- FxSink ----------
 
   tracer(x0: number, y0: number, x1: number, y1: number, _color: string, look?: ShotLook, age?: AgeIx): void {
-    const t = this.muzzleAt(x0, y0);
+    const t = this.muzzleAt(x0, y0, 'shooter', 'treasury');
     const a = age !== undefined ? clampAge(age) : t ? towerAge(t) : 3;
     const fam: Family = t ? towerFamily(t) : 'shooter';
     this.fire(shotProj(look, a, fam), t, x0, y0, x1, y1, a);
@@ -306,7 +307,7 @@ export class DayFx implements FxApi {
   }
 
   beam(x0: number, y0: number, x1: number, y1: number, width: number, _color: string, look?: ShotLook, ageIn?: AgeIx): void {
-    const t = this.muzzleAt(x0, y0);
+    const t = this.muzzleAt(x0, y0, 'marksman');
     const age = ageIn !== undefined ? clampAge(ageIn) : t ? towerAge(t) : 4;
     const kind = look === 'beam' ? 2 : look === 'tracer' ? 1 : look === 'bolt' || look === 'arrow' ? 0 : age <= 2 ? 0 : age <= 4 ? 1 : 2;
     const sx = x0 + this.mz[0], sz = this.mz[1], sy = y0 + this.mz[2];
@@ -335,7 +336,7 @@ export class DayFx implements FxApi {
   }
 
   bolt(points: number[], _color: string): void {
-    const t = this.muzzleAt(points[0], points[1]);
+    const t = this.muzzleAt(points[0], points[1], 'storm');
     const age = t ? towerAge(t) : 3;
     const i = this.lCur;
     this.lCur = i + 1 === MAX_BOLTS ? 0 : i + 1;
@@ -356,7 +357,7 @@ export class DayFx implements FxApi {
   }
 
   ring(x: number, y: number, r: number, color: string): void {
-    const t = this.host?.towerAt(x, y) ?? null;
+    const t = this.host?.towerAt(x, y, 'snare') ?? null;
     if (t && towerFamily(t) === 'snare') {
       const age = towerAge(t);
       // per form: tar ripple, net cast, caltrop scatter, wire whip, nitrogen mist, stasis bubble
@@ -906,6 +907,7 @@ export class DayFx implements FxApi {
       }
       case 'place':
         f.place = this.time;
+        if (t.host && !t.host.legacy) break; // a module installed: the machine's node pop shows it
         this.puffs(PUFF_DUST, t.x, t.y + 0.1, 0, 8, 0.45, 0.7, 0.18, 0.1);
         this.burst(K_CHUNK, CHUNK_DIRT, t.x, t.y, 0.05, 5, 1.4, 1.8, 0.5, 0.04, 0, 0.8);
         this.addRing(RING_SHOCK, 0, t.x, t.y, 0.7, 0.35);
@@ -935,6 +937,8 @@ export class DayFx implements FxApi {
         this.shake(0.2);
         break;
       case 'sell': {
+        const host = t.host;
+        if (host && !host.legacy && (host.main ?? host.modules[0]) !== t) { this.towers.delete(t.id); break; } // not drawn: nothing sinks
         const s = this.sells[this.sCur];
         this.sCur = (this.sCur + 1) % MAX_SELLS;
         s.alive = true; s.t = 0; s.x = t.x; s.y = t.y; s.type = t.type; s.age = age; s.angle = t.angle;
@@ -943,6 +947,58 @@ export class DayFx implements FxApi {
         this.towers.delete(t.id);
         break;
       }
+    }
+  }
+
+  // ---------- machines ----------
+
+  /** Per machine: when it last levelled and when a node arrived (renderer clock, ms) and that node's family. */
+  private mfx = new Map<number, MachineFxState>();
+  machineFx(id: number): MachineFxState | undefined { return this.mfx.get(id); }
+
+  /** A machine was placed, levelled, bought or refunded a node, sold or moved (FxSink.machineEvent). */
+  machineEvent(m: Machine, kind: MachineEvent, node?: string): void {
+    let f = this.mfx.get(m.id);
+    if (!f) { f = { level: -1e9, node: -1e9, nodeFam: '' }; this.mfx.set(m.id, f); }
+    const now = typeof performance !== 'undefined' ? performance.now() : this.time * 1000;
+    const x = m.x, y = m.y;
+    switch (kind) {
+      case 'place':
+        this.puffs(PUFF_DUST, x, y + 0.1, 0, 8, 0.45, 0.7, 0.18, 0.1);
+        this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.05, 5, 1.4, 1.8, 0.5, 0.04, 0, 0.8);
+        this.addRing(RING_SHOCK, 0, x, y, 0.7, 0.35);
+        this.addRing(RING_SELECT, 0, x, y, 0.5, 0.3);
+        break;
+      case 'level':
+        // a small pulse: a white ring and a few gold glints rising
+        f.level = now;
+        this.addRing(RING_SELECT, 0, x, y, 0.5, 0.3);
+        for (let k = 0; k < (this.low ? 2 : 4); k++) { const a = rnd() * 6.2832; this.p(K_GLINT, GLINT_GOLD, x + Math.cos(a) * 0.25, y + Math.sin(a) * 0.18, 0.2, 0, 0, 0.8, 0.45, 0.07, 0, 1); }
+        break;
+      case 'node': {
+        // the tree purchase arriving on the board: the module's mark pops (renderer) inside a burst of its colour
+        const fam = nodeFamily(node);
+        f.node = now; f.nodeFam = fam;
+        const col = this.ringColor(fam && ROLE[fam as Family] ? ROLE[fam as Family] : '#FFFFFF');
+        this.addRing(RING_PULSE, col, x, y, 0.75, 0.5);
+        this.burst(K_GLINT, fam === 'treasury' ? GLINT_GOLD : GLINT_WHITE, x, y, 0.4, this.low ? 4 : 8, 1.1, 1.8, 0.7, 0.08, 0, 1.2);
+        break;
+      }
+      case 'refund': {
+        const fam = nodeFamily(node);
+        this.addRing(RING_IN, this.ringColor(fam && ROLE[fam as Family] ? ROLE[fam as Family] : '#FFFFFF'), x, y, 0.8, 0.45);
+        this.puffs(PUFF_WHITE, x, y, 0.1, 4, 0.3, 0.6, 0.12, 0.3);
+        break;
+      }
+      case 'sell':
+        this.puffs(PUFF_DUST, x, y, 0, 9, 0.45, 0.9, 0.2, 0.15);
+        this.burst(K_CHUNK, CHUNK_STONE, x, y, 0.2, 6, 1.6, 2.4, 0.6, 0.05, 0, 0.6);
+        this.mfx.delete(m.id);
+        break;
+      case 'move':
+        this.puffs(PUFF_DUST, x, y + 0.1, 0, 6, 0.4, 0.6, 0.16, 0.1);
+        this.addRing(RING_SELECT, 0, x, y, 0.55, 0.3);
+        break;
     }
   }
 
@@ -1032,6 +1088,21 @@ function parseAmount(str: string): number {
   if (!m) return NaN;
   const mul = m[2] ? SUFFIX[m[2]] : 1;
   return mul === undefined ? NaN : parseFloat(m[1]) * mul;
+}
+
+/** Per-machine effect clock (see DayFx.machineFx). */
+export interface MachineFxState { level: number; node: number; nodeFam: string }
+
+/** The mastery a node belongs to: 'spine:storm:2' -> storm, 'tier:bombard.heavy.4' -> bombard, 'syn:a+b:1' -> a. */
+function nodeFamily(node: string | undefined): string {
+  if (!node) return '';
+  const c = node.indexOf(':');
+  if (c < 0) return '';
+  const rest = node.slice(c + 1);
+  const kind = node.slice(0, c);
+  if (kind === 'tier') { const d = rest.indexOf('.'); return d < 0 ? rest : rest.slice(0, d); }
+  const e = rest.search(/[:+]/);
+  return e < 0 ? rest : rest.slice(0, e);
 }
 
 /** Shots a second of a tower, boosts included (dynamic multipliers read defensively). */

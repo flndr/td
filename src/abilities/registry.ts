@@ -4,7 +4,7 @@
 import type { TowerId } from '../types';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  EMPTY_HOOKS, HOOK_NAMES, type FamilyModule, type SimTower, type TierImpl, type TowerHooks,
+  EMPTY_HOOKS, HOOK_NAMES, type FamilyModule, type SimTower, type SynergyImpl, type TierImpl, type TowerHooks,
 } from './api';
 import { shooter } from './shooter';
 import { bombard } from './bombard';
@@ -43,28 +43,66 @@ export function hasTier(t: { type: TowerId; paths: readonly [number, number, num
   return d.family === t.type && t.paths[d.path] >= d.tier;
 }
 
+// ---- synergies (mastery rework): the merge point ----
+// Stage 3 fills src/abilities/synergies.ts and registers its list here; until then no synergy has an effect and
+// an owned synergy node costs nothing at any call site.
+const SYNERGY = new Map<string, SynergyImpl[]>();
+/** Registers synergy effects (several impls may share a node id, one per module they change). Returns a
+ *  function that takes exactly these registrations out again (tests). Hook tables already built are not
+ *  rebuilt: register before machines buy the nodes, or rebuild (the game does on buy and refund). */
+export function registerSynergies(list: readonly SynergyImpl[]): () => void {
+  for (const s of list) {
+    const cur = SYNERGY.get(s.id);
+    if (cur) cur.push(s); else SYNERGY.set(s.id, [s]);
+  }
+  return () => {
+    for (const s of list) {
+      const cur = SYNERGY.get(s.id);
+      if (!cur) continue;
+      const i = cur.indexOf(s);
+      if (i >= 0) cur.splice(i, 1);
+      if (!cur.length) SYNERGY.delete(s.id);
+    }
+  };
+}
+
 /**
- * Builds the hook table for a tower from its family and paths. Call whenever t.paths changes (pick, change,
- * sell) and at build. Allocates the arrays (not hot); returns EMPTY_HOOKS for a tower with no tiers, so a
+ * Builds the hook table for a tower from its family and paths, then, for a machine's module, the hooks of the
+ * machine's synergy nodes that name this module's mastery (SynergyImpl.on), in the order the nodes were bought.
+ * Call whenever t.paths or the machine's synergy nodes change (pick, change, buy, refund) and at build.
+ * Allocates the arrays (not hot); returns EMPTY_HOOKS for a tower with no tiers and no synergy effect, so a
  * tower without abilities costs nothing at any call site.
  */
-export function buildHooks(t: Pick<SimTower, 'type' | 'paths'>): TowerHooks {
+export function buildHooks(t: Pick<SimTower, 'type' | 'paths' | 'host'>): TowerHooks {
   const m = FAMILY_MODULES[t.type];
-  if (t.paths[0] + t.paths[1] + t.paths[2] === 0) return EMPTY_HOOKS as TowerHooks;
-  const h: TowerHooks = { ...(EMPTY_HOOKS as TowerHooks) };
-  const rec = h as unknown as Record<string, unknown[] | null>;
+  const nodes = SYNERGY.size > 0 && t.host ? t.host.nodes : null;
+  let h: TowerHooks | null = null;
+  const merge = (hooks: Record<string, unknown>, listens: boolean | undefined): void => {
+    if (!h) h = { ...(EMPTY_HOOKS as TowerHooks) };
+    if (listens) h.listensDeaths = true;
+    const rec = h as unknown as Record<string, unknown[] | null>;
+    for (const name of HOOK_NAMES) {
+      const fn = hooks[name];
+      if (!fn) continue;
+      (rec[name] ??= []).push(fn);
+    }
+  };
   for (let p = 0; p < 3; p++) {
     for (let k = 0; k < t.paths[p] && k < m.paths[p].length; k++) {
       const impl = m.paths[p][k];
-      if (impl.listensDeaths) h.listensDeaths = true;
-      const hooks = impl.hooks as Record<string, unknown>;
-      for (const name of HOOK_NAMES) {
-        const fn = hooks[name];
-        if (!fn) continue;
-        (rec[name] ??= []).push(fn);
-      }
+      merge(impl.hooks as Record<string, unknown>, impl.listensDeaths);
     }
   }
-  h.fire = m.fire ?? null;
+  const tiers = h !== null;
+  if (nodes) {
+    for (let i = 0; i < nodes.length; i++) {
+      const list = SYNERGY.get(nodes[i]);
+      if (!list) continue;
+      for (const s of list) if (s.on === t.type) merge(s.hooks as Record<string, unknown>, s.listensDeaths);
+    }
+  }
+  if (!h) return EMPTY_HOOKS as TowerHooks;
+  // the family's own fire function replaces the core's only for a tower that owns a tier (as before)
+  (h as TowerHooks).fire = tiers ? m.fire ?? null : null;
   return h;
 }

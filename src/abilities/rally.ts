@@ -104,7 +104,7 @@ const AB_HTL = 4;         // Hold the Line active (1) or not (0)
 const AB_RAMP = 5;        // Crescendo ramp 0..1 (the panel's live "x(1 + max x ramp)" badge)
 const AB_DEALT = 6;       // Crescendo: damage dealt by its towers at the last check
 const AB_ACTIVE = 7;      // Crescendo: last time its towers dealt damage (0 = never)
-const AB_CHAMP = 8;       // Champion: tower id (ids start at 1; 0 = none)
+const AB_CHAMP = 8;       // Champion: id of the champion MACHINE (a lone tower's machine has the tower's id; 0 = none)
 const AB_CHAMP_LOCK = 9;  // 1 = chosen by the player ("Make champion"): not re-picked between waves
 const AB_CHAMP_REPICK = 10; // 1 = re-pick the default champion at the next recompute (set at wave clear)
 const AB_CHAMP_BOOST = 12; // Champion: the damage boost fraction it gives its champion (Mentor included), for the panel
@@ -165,6 +165,11 @@ const cbuf: SimEnemy[] = [];
 const visit = new Set<SimTower>();
 
 const eligible = (X: SimTower): boolean => X.type !== 'rally' && X.type !== 'treasury';
+/** What a Champion names: the machine a tower is a module of, so every weapon on it is the champion (a lone
+ *  tower, and a fixture without a machine, is its own). */
+const champId = (X: SimTower): number => (X.host ? X.host.id : X.id);
+/** Power rank for Mentor: a machine module's core grade, a tower's age. */
+const rank = (X: SimTower): number => X.grade ?? X.age;
 function inRangeOf(R: SimTower, X: SimTower): boolean {
   const dx = R.x - X.x, dy = R.y - X.y;
   return dx * dx + dy * dy <= R.s.range * R.s.range + 1e-6;
@@ -184,11 +189,11 @@ function give(M: SimTower, X: SimTower, extra: number, o: { d: number; r: number
   o.d = 0; o.r = 0; o.a = 0;
   if (X === M || !eligible(X)) return false;
   let mul = extra;
-  if (has(M, B, 1)) { // rally.banner.1 Champion: everything to one tower, x3
-    if (X.id !== M.ab[AB_CHAMP]) return false;
+  if (has(M, B, 1)) { // rally.banner.1 Champion: everything to one machine (all its weapons), x3
+    if (champId(X) !== M.ab[AB_CHAMP]) return false;
     mul *= N.champMul;
   }
-  if (has(M, B, 2) && X.age < M.age) mul *= 1 + N.mentor * (M.age - X.age); // rally.banner.2 Mentor
+  if (has(M, B, 2) && rank(X) < rank(M)) mul *= 1 + N.mentor * (rank(M) - rank(X)); // rally.banner.2 Mentor
   const d = M.s.buffDmg, r = M.s.buffRate;
   o.d = d * mul;
   o.r = mul > 1 ? Math.min(r * mul, Math.max(r, RATE_CAP)) : r * mul;
@@ -224,10 +229,19 @@ function ensure(ctx: AbilityCtx): FS {
   return fs;
 }
 
+/** The first weapon in R's range of the machine `id` names (the champion as one tower: tether, panel), or null. */
+function champTower(R: SimTower, id: number, ctx: AbilityCtx): SimTower | null {
+  if (!(id > 0)) return null;
+  const X = ctx.towerById(id); // a lone tower is its own machine
+  if (X && champId(X) === id) return eligible(X) && inRangeOf(R, X) ? X : null;
+  for (const Y of ctx.towers) if (champId(Y) === id && eligible(Y) && inRangeOf(R, Y)) return Y;
+  return null;
+}
+
 function pickChampion(R: SimTower, ctx: AbilityCtx): void {
   const curId = R.ab[AB_CHAMP];
-  const cur = curId > 0 ? ctx.towerById(curId) : null;
-  const valid = !!cur && eligible(cur) && inRangeOf(R, cur);
+  const cur = champTower(R, curId, ctx);
+  const valid = !!cur;
   if (valid && !R.ab[AB_CHAMP_REPICK]) return;
   if (!valid) R.ab[AB_CHAMP_LOCK] = 0;
   if (valid && R.ab[AB_CHAMP_LOCK]) { R.ab[AB_CHAMP_REPICK] = 0; return; }
@@ -237,7 +251,7 @@ function pickChampion(R: SimTower, ctx: AbilityCtx): void {
     if (!eligible(X) || !inRangeOf(R, X)) continue;
     if (!best || X.dealt > best.dealt || (X.dealt === best.dealt && X.id < best.id)) best = X;
   }
-  const id = best ? best.id : 0;
+  const id = best ? champId(best) : 0;
   if (id === curId) return;
   R.ab[AB_CHAMP] = id;
   if (best) { // crowned: tether + fanfare
@@ -328,6 +342,19 @@ function onBoost(R: SimTower, X: SimTower, out: BoostOut, inR: boolean, ctx: Abi
   out.dmg = sv.d; out.rate = sv.r; out.rangeAdd = sv.a;
 }
 
+/** c is (a weapon of) R's champion: tether to the first one, pennant, the boost for the panel, Ascend. */
+function crown(R: SimTower, c: SimTower): void {
+  if (R.link < 0) {
+    R.link = c.id;
+    if (give(R, c, 1, gv)) R.ab[AB_CHAMP_BOOST] = gv.d;
+  }
+  c.marks |= TM_CHAMPION;
+  if (has(R, B, 5)) { // rally.banner.5 Ascend: one extra power step for the champion
+    if (c.ascend < N.ascend) c.ascend = N.ascend;
+    c.marks |= TM_ASCENDED;
+  }
+}
+
 function onAura(R: SimTower, ctx: AbilityCtx): void {
   const fs = ensure(ctx);
   if (fs.auraEpoch !== fs.epoch) { // first Rally aura of this recompute: clear the marks Rallies own
@@ -337,16 +364,13 @@ function onAura(R: SimTower, ctx: AbilityCtx): void {
   const rs = rsOf(fs, R);
   R.link = -1;
   if (has(R, B, 1)) { // rally.banner.1 Champion: tether + pennant
-    const c = R.ab[AB_CHAMP] > 0 ? ctx.towerById(R.ab[AB_CHAMP]) : null;
+    const id = R.ab[AB_CHAMP];
+    const lone = id > 0 ? ctx.towerById(id) : null;
     R.ab[AB_CHAMP_BOOST] = 0;
-    if (c && eligible(c)) {
-      R.link = c.id;
-      if (give(R, c, 1, gv)) R.ab[AB_CHAMP_BOOST] = gv.d;
-      c.marks |= TM_CHAMPION;
-      if (has(R, B, 5)) { // rally.banner.5 Ascend: one extra age power step for the champion
-        if (c.ascend < N.ascend) c.ascend = N.ascend;
-        c.marks |= TM_ASCENDED;
-      }
+    if (lone && champId(lone) === id) { // a lone tower (its own machine): as before machines
+      if (eligible(lone)) crown(R, lone);
+    } else if (id > 0) { // a machine: every weapon on it is the champion; the tether goes to the first
+      for (const c of ctx.towers) if (champId(c) === id && eligible(c)) crown(R, c);
     }
   }
   if (has(R, C, 2)) { // rally.signal.2 Lookout: white outer band on the towers it extends
@@ -672,14 +696,17 @@ export const rally = defineFamily('rally', {
 }, { stepFamily });
 
 // ------------------------------------------------------------------------------------------------ for the core / UI
-/** "Make champion" (tower panel): rally R's champion becomes tower `towerId` if it is in R's range and can be
- *  boosted. Kept until it is sold or leaves the range. Returns false if not possible. */
+/** "Make champion" (tower panel): rally R's champion becomes the machine of tower `towerId` (or the machine with
+ *  that id) if a weapon of it is in R's range and can be boosted. Kept until it is sold or leaves the range.
+ *  Returns false if not possible. */
 export function makeChampion(R: SimTower, towerId: number, ctx: AbilityCtx): boolean {
   if (R.type !== 'rally' || !has(R, B, 1)) return false;
-  const X = ctx.towerById(towerId);
-  if (!X || !eligible(X) || !inRangeOf(R, X)) return false;
-  if (R.ab[AB_CHAMP] !== X.id) {
-    R.ab[AB_CHAMP] = X.id;
+  const named = ctx.towerById(towerId);
+  // a tower's id names its machine; any other id is a machine's own
+  const X = champTower(R, named ? champId(named) : towerId, ctx);
+  if (!X) return false;
+  if (R.ab[AB_CHAMP] !== champId(X)) {
+    R.ab[AB_CHAMP] = champId(X);
     ctx.fx.ability('rally.banner.1', R.x, R.y, X.x, X.y, 0, R);
     sfx(R, procSound(false), ctx);
   }

@@ -152,8 +152,8 @@ export function buyNext(): void {
   const n = planNext.value?.now;
   if (n) { buyNode(n, true); selected.value = null; }
 }
-/** Lowest level the machine can go down to: its spent points must still be covered. */
-export function minLevel(): number { return spent(build.value); }
+/** Lowest level the stepper goes down to: a placed machine has level 1, and its spent points must stay covered. */
+export function minLevel(): number { return Math.max(1, spent(build.value)); }
 export function setLevel(level: number): void {
   const b = build.value;
   const next = Math.max(minLevel(), Math.min(MAX_LEVEL, Math.round(level)));

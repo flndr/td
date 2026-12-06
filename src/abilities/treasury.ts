@@ -653,6 +653,7 @@ function patronAura(t: SimTower, ctx: AbilityCtx): void {
   for (let i = 0; i < tw.length; i++) {
     const o = tw[i];
     if (o === t) continue; // not the Treasury itself (its own age step stays the reduced x1.6 one, at full price)
+    if (t.host && o.host === t.host) continue; // nor its own machine: a Parts Depot never makes its own levels cheaper
     const dx = o.x - t.x, dy = o.y - t.y;
     if (dx * dx + dy * dy > PATRON_REACH * PATRON_REACH + 1e-6) continue;
     if (PATRON_MUL < o.patron) o.patron = PATRON_MUL;

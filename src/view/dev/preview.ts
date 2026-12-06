@@ -369,11 +369,13 @@ window.addEventListener('keydown', (ev) => {
 // ---------- loop and measurement ----------
 let last = performance.now();
 let paused = q.has('paused');
+/** ?freeze=1 (with ?paused=1): every frame drawn at the same clock, for pixel comparisons. */
+const FREEZE = q.has('freeze');
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!paused) step(dt);
-  renderer.draw(now);
+  renderer.draw(FREEZE ? 10000 : now);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

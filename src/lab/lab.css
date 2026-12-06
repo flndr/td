@@ -210,3 +210,13 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-spd1 { min-width: 60px; padding: 0 8px; flex-direction: column; gap: 0; line-height: 1; }
 .lab-spd1 b { font-size: 16px; color: var(--cyan); }
 .lab-spd-l { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+/* machine editor */
+.lab-presetlist { display: flex; flex-direction: column; gap: 6px; }
+.lab-preset { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1.5px solid var(--line2); background: var(--btn); cursor: pointer; }
+.lab-preset b { font-size: 14px; }
+.lab-preset.on { border-color: var(--cyan); }
+.lab-preset.on b { color: var(--cyan); }
+.lab-module { border: 1px solid var(--line); border-left: 3px solid var(--rc); border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
+.lab-module-h { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.lab-module-h i { width: 9px; height: 9px; border-radius: 50%; background: var(--rc); display: inline-block; }
+.lab-module-h b { font-size: 14px; }

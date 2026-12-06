@@ -5,7 +5,7 @@
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
-import { readdirSync, rmSync, existsSync } from 'node:fs';
+import { readdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { labCommit, labSimHash } from './src/lab/buildinfo';
 
@@ -19,7 +19,10 @@ const dropBoards = {
   closeBundle(): void {
     const art = join(outDir, 'art');
     if (!existsSync(art)) return;
-    for (const age of readdirSync(art)) for (const f of readdirSync(join(art, age))) if (f.startsWith('board')) rmSync(join(art, age, f));
+    for (const age of readdirSync(art)) {
+      if (!statSync(join(art, age)).isDirectory()) continue;
+      for (const f of readdirSync(join(art, age))) if (/^board.*\.webp$/.test(f) && statSync(join(art, age, f)).isFile()) rmSync(join(art, age, f));
+    }
   },
 };
 

@@ -232,6 +232,7 @@ export function TreeView(): JSX.Element {
 
         {TREE.list.map((n) => {
           const s = st.get(n.id)!;
+          if (!L.nodes[n.id]) return null; // a synergy the data puts between lanes that are not neighbours has no place
           return (
             <NodeView key={n.id} n={n} g={L.nodes[n.id]} st={s} mode={mode} hit={L.hit} sel={sel === n.id}
               onRoute={route.has(n.id) && sel !== n.id} isFresh={fr.has(n.id)} price={s.state === 'buy' ? cost(b, n.id) : 0} />
@@ -254,8 +255,9 @@ function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: 
   const st = statuses.value.get(id);
   if (!n || !g || !st) return null;
   const box = svg.current.getBoundingClientRect();
+  const host = svg.current.parentElement?.getBoundingClientRect() ?? box;
   const k = box.width / layout.w;
-  const x = g.x * k, y = g.y * k;
+  const x = box.left - host.left + g.x * k, y = box.top - host.top + g.y * k;
   const flip = x > box.width - 250;
   const below = y < 120;
   const lane = TREE.lane[n.lane];

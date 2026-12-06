@@ -21,7 +21,7 @@ try {
 // in lab.css, so fast taps still click
 
 // read-only hook for automated checks (numbers exactly as the readouts get them)
-(window as unknown as { __lab: unknown }).__lab = { stats: laneStats, towers: () => lanes.map((l) => l.towers.map((t) => ({ form: t.t?.form, age: t.t?.age, paths: t.t?.paths, lv: t.t?.lv, spent: t.t?.spent, err: t.err }))) };
+(window as unknown as { __lab: unknown }).__lab = { stats: laneStats, machines: () => lanes.map((l) => l.machines.map((x) => ({ level: x.m?.level, nodes: x.m?.nodes.length, modules: x.m?.modules.map((t) => `${t.type}:${t.grade}`), gold: x.m ? (l.game.machineGold ? l.game.machineGold(x.m) : x.m.spent) : 0, err: x.err }))) };
 
 initShare();
 

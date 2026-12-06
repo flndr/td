@@ -8,6 +8,7 @@ import { FAMILY_ABILITIES, TIERS, type TierId } from '../src/data/abilities';
 import { spineId, synergyId, tierNodeId, type CoreText, type Grade, type MasteryId, type MasteryRules, type NodeId, type SynergyDef } from '../src/mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
 import { SYNERGIES } from '../src/mastery/data/synergies';
+import { layoutTree } from '../src/mastery/layout';
 import {
   TREE, buildTree, buy, buyable, canBuy, canRefund, canonicalOrder, coreCount, cost, dataProblems, decode, encode, fit,
   installCost, lanesRun, levelCap, levelGold, levelGoldSum, nextNode, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
@@ -543,6 +544,43 @@ describe('share code', () => {
     if (!d.ok) throw new Error(d.error);
     expect(d.build.nodes).toEqual([S('shooter', 0), S('shooter', 1), tn('shooter.volley.1')]);
     expect([...d.dropped].sort()).toEqual([S('shooter', 2), S('shooter', 3), tn('shooter.volley.2')].sort());
+  });
+});
+
+describe('the tree drawing (layout.ts)', () => {
+  test('both arrangements place every node, none on top of another, and a phone can tap each one', () => {
+    for (const tree of [T, TREE]) {
+      for (const mode of ['bands', 'columns'] as const) {
+        const L = layoutTree(tree, mode);
+        const placed = tree.list.map((n) => L.nodes[n.id]);
+        expect(placed.every(Boolean)).toBe(true);
+        for (let i = 0; i < placed.length; i++) {
+          for (let j = i + 1; j < placed.length; j++) {
+            const a = placed[i], b = placed[j];
+            const d = Math.hypot(a.x - b.x, a.y - b.y);
+            if (d < a.r + b.r) throw new Error(`${mode}: ${a.id} and ${b.id} overlap (${d.toFixed(1)} apart)`);
+            if (mode === 'bands' && (Math.abs(a.x - b.x) < L.hit - 0.01 && Math.abs(a.y - b.y) < L.hit - 0.01)) throw new Error(`${mode}: the tap squares of ${a.id} and ${b.id} overlap`);
+          }
+          expect(placed[i].x - placed[i].r).toBeGreaterThanOrEqual(0);
+          expect(placed[i].x + placed[i].r).toBeLessThanOrEqual(L.w);
+          expect(placed[i].y + placed[i].r).toBeLessThanOrEqual(L.h);
+        }
+        // every dependency is a drawn link
+        const drawn = new Set(L.links.map((k) => `${k.from}>${k.to}`));
+        for (const n of tree.list) for (const r of n.requires) expect(drawn.has(`${r}>${n.id}`)).toBe(true);
+        expect(L.links.length).toBe(tree.list.reduce((sum, n) => sum + n.requires.length, 0));
+      }
+      // phone: the tree is drawn across a 375 px screen less 8 px on each side; a tap square is at least 44 px there
+      const B = layoutTree(tree, 'bands');
+      expect((B.hit * (375 - 16)) / B.w).toBeGreaterThanOrEqual(44);
+      // grades run along x on the phone and along y on wide screens: the transpose
+      const C = layoutTree(tree, 'columns');
+      const core = (g: number) => S(tree.rules.laneOrder[0], g);
+      expect(B.nodes[core(1)].x).toBeGreaterThan(B.nodes[core(0)].x);
+      expect(B.nodes[core(1)].y).toBe(B.nodes[core(0)].y);
+      expect(C.nodes[core(1)].y).toBeGreaterThan(C.nodes[core(0)].y);
+      expect(C.nodes[core(1)].x).toBe(C.nodes[core(0)].x);
+    }
   });
 });
 

@@ -10,7 +10,7 @@ export const BUILD: BuildId & { time: string } = typeof __LAB_BUILD__ !== 'undef
 /** A note shown under the header after loading (another build, adjusted towers). Empty = none. */
 export const loadNote = signal('');
 
-const STORE = 'aod-lab-setup-v1';
+const STORE = 'aod-lab-setup-v2'; // v2: machines (a v1 entry, family towers, is not read)
 
 /** Copies text: the clipboard API, else a selected text field and execCommand. False when both are refused. */
 export async function copyText(text: string, area: HTMLTextAreaElement | null): Promise<boolean> {

@@ -9,7 +9,7 @@
 //
 // Board space: x, y in tiles; device pixel = (x * S, (y + 0.5) * S) with S = device px per tile; the
 // canvas is 10 x 15 tiles (half a tile of margin above and below the 10 x 14 grid).
-import type { EnemyId, FxApi, RenderState, RendererApi, Shell, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
+import type { EnemyId, FxApi, Machine, RenderState, RendererApi, Shell, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
 import { MANIFEST, facingIndex, type BoardFrontSprite, type Frame, type Manifest } from '../art/manifest';
 import * as CONFIG from '../config';
 import { SM_CARRIER, SM_MARKED, SM_WITHERED } from '../data/marks';
@@ -19,6 +19,7 @@ import { ArtBank, type TowerPick } from './art';
 import type { Img } from './loader';
 import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
 import { buildFallbackBoard } from './fallback';
+import { FallbackMachineLook, machineOf, machineRep, rankModules, type MachineCtx, type MachineLook } from './machine';
 import {
   DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
   K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE, K_CROSS,
@@ -41,6 +42,8 @@ const MAX_BARS = 512;
 const PIP_COLS = 20, PIP_ROWS = 50; // kind-pip thinning grid: 0.5 x 0.36 tiles over y -1.5 .. 16.5
 const FLASH_SLOTS = 4096; // per-enemy hit-flash state, by id (collisions only shorten a flash)
 const FLASH_GAP = 0.3;    // s between two flash pulses of one enemy
+const MAX_MACH = 160;      // machines per frame (one per tile at most)
+const MACH_ITEM = 1 << 21; // sort items at or above this (and below FRONT_ITEM + ...) are empty machines
 const FRONT_ITEM = 1 << 20; // sort items at or above this are front-scenery sprites: FRONT_ITEM + slot * 4096 + index
 const FRONT_ALL = 1, FRONT_ABOVE = 2, FRONT_BELOW = 3;
 const SWEEP_MS = 1500;
@@ -124,7 +127,7 @@ export class SpriteRenderer implements RendererApi {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.art = new ArtBank(manifest);
     const host: FxHost = {
-      towerAt: (x, y) => this.towerAt(x, y),
+      towerAt: (x, y, fam, fam2) => this.towerAt(x, y, fam, fam2),
       muzzle: (t, out) => this.muzzle(t, out),
       worldAge: () => this.shownAge,
       towers: () => this.st?.towers ?? [],
@@ -165,6 +168,54 @@ export class SpriteRenderer implements RendererApi {
 
   // ---------- FxHost ----------
 
+  // ---------- machines (mastery rework) ----------
+
+  /** Machines drawn by the machine look this frame (not legacy), their modules ranked (main first), the union
+   *  of their modules' marks and whether any module is boosted. */
+  private collectMachines(st: RenderState): void {
+    let n = 0;
+    const add = (m: Machine): void => {
+      if (m.legacy || n >= MAX_MACH || this.machIx(m) >= 0) return;
+      this.machList[n] = m;
+      this.machIndex.set(m, n);
+      if (!this.machRanked[n]) this.machRanked[n] = [];
+      const rn = rankModules(m, this.machRanked[n]);
+      this.machRankN[n] = rn;
+      let mk = 0, bf = 0;
+      for (let q = 0; q < m.modules.length; q++) { const t = m.modules[q]; mk |= t.marks ?? 0; if (t.buffed) bf = 1; }
+      this.machMarks[n] = mk; this.machBuffed[n] = bf;
+      n++;
+      this.machN = n;
+    };
+    this.machN = 0;
+    const ms = st.machines;
+    if (ms) for (let i = 0; i < ms.length; i++) add(ms[i]);
+    const ts = st.towers;
+    for (let i = 0; i < ts.length; i++) { const m = machineOf(ts[i]); if (m) add(m); }
+    this.machN = n;
+  }
+  /** Index of a machine in this frame's list, or -1. */
+  private machIx(m: Machine): number {
+    const i = this.machIndex.get(m);
+    return i !== undefined && i < this.machN && this.machList[i] === m ? i : -1;
+  }
+  /** False for the modules of a machine other than the one that stands for it (they are drawn by the machine). */
+  private standsAlone(t: Tower): boolean {
+    const m = machineOf(t);
+    return !m || machineRep(m) === t;
+  }
+  private machN = 0;
+  private machList: Machine[] = [];
+  private machRanked: Tower[][] = [];
+  private machRankN = new Int32Array(MAX_MACH);
+  private machMarks = new Int32Array(MAX_MACH);
+  private machBuffed = new Uint8Array(MAX_MACH);
+  private machIndex = new WeakMap<Machine, number>();
+  private mlook: MachineLook = new FallbackMachineLook((fam) => this.bk!.ring[FAMILY_IX[fam]], FONT);
+  /** A stand-in machine for the placement preview of a new machine (level 1, no modules). */
+  private ghostM = { id: -1, c: 0, r: 0, x: 0.5, y: 0.5, legacy: false, level: 1, worldAge: 0, points: 1, pointsLeft: 1, overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: 3, mode: 'first' } as unknown as Machine;
+  private mc: MachineCtx = { ctx: null as unknown as CanvasRenderingContext2D, S: 1, k: 1, dpr: 1, nowMs: 0, time: 0 };
+
   private rebuildGrid(st: RenderState): void {
     this.grid.fill(-1);
     const ts = st.towers;
@@ -174,7 +225,21 @@ export class SpriteRenderer implements RendererApi {
     }
   }
 
-  private towerAt(x: number, y: number): Tower | null {
+  /** Tower whose centre is at (x, y). On a machine's tile: its module of family `fam` (else `fam2`), else the
+   *  main module; the effects layer passes the family a shot belongs to, since shots carry only coordinates. */
+  private towerAt(x: number, y: number, fam?: string, fam2?: string): Tower | null {
+    const t = this.towerAtTile(x, y);
+    const m = t ? machineOf(t) : null;
+    if (!m) return t;
+    if (fam) {
+      const mods = m.modules;
+      for (let q = 0; q < mods.length; q++) if (mods[q].type === fam) return mods[q];
+      if (fam2) for (let q = 0; q < mods.length; q++) if (mods[q].type === fam2) return mods[q];
+    }
+    return machineRep(m) ?? t;
+  }
+
+  private towerAtTile(x: number, y: number): Tower | null {
     const st = this.st;
     if (!st) return null;
     const c = Math.floor(x), r = Math.floor(y);
@@ -194,6 +259,14 @@ export class SpriteRenderer implements RendererApi {
    *  out[1] = height above that point (tiles). Uses the manifest's `grounds` when present; without them the
    *  whole vertical offset counts as height (the ground point is the tile centre row). */
   private muzzle(t: Tower, out: Float32Array): void {
+    const mach = machineOf(t);
+    if (mach) {
+      // a module that is not the drawn main form: its shots leave from its mark on the pad
+      const mi = this.machIx(mach);
+      if (mi >= 0 && this.mlook.muzzle(mach, t, this.machRanked[mi], this.machRankN[mi], out)) return;
+      const rep = machineRep(mach);
+      if (rep && rep !== t) { this.muzzle(rep, out); return; }
+    }
     const p = this.art.tower(towerFamily(t), towerAge(t), performance.now());
     const tf = this.fx.towers.get(t.id);
     const barrel = tf ? tf.barrel : 0;
@@ -238,6 +311,7 @@ export class SpriteRenderer implements RendererApi {
     if (this.art.version !== this.iconVersion) this.refreshIcons(nowMs);
     else if (this.icons.length && nowMs - this.lastTick > 500) this.keepIcons(nowMs);
     this.rebuildGrid(st);
+    this.collectMachines(st);
     this.ageStep(st, nowMs);
     if (nowMs - this.lastTick > 1000) {
       this.lastTick = nowMs;
@@ -330,6 +404,7 @@ export class SpriteRenderer implements RendererApi {
       seen.fill(0);
       const ts = st.towers;
       for (let i = 0; i < ts.length; i++) {
+        if (!this.standsAlone(ts[i])) continue;
         const fam = towerFamily(ts[i]), age = towerAge(ts[i]);
         const slot = FAMILY_IX[fam] * NAGES + age;
         if (seen[slot]) continue;
@@ -357,6 +432,7 @@ export class SpriteRenderer implements RendererApi {
     for (let q = 0; q < n; q++) {
       const it = sorted[q];
       if (it < 0) this.drawTower(st.towers[-it - 1], nowMs, time, k);
+      else if (it >= MACH_ITEM) this.drawMachineMarks(this.machList[it - MACH_ITEM], nowMs);
       else if (it >= FRONT_ITEM) this.drawFront((it - FRONT_ITEM) >> 12, (it - FRONT_ITEM) & 4095, k);
       else this.drawUnit(ens[it], it, time, k);
     }
@@ -698,6 +774,7 @@ export class SpriteRenderer implements RendererApi {
     const ts = st.towers;
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i];
+      if (!this.standsAlone(t)) continue;
       const p = this.art.tower(towerFamily(t), towerAge(t), nowMs);
       if (!p) continue;
       const sh = p.form.shadow;
@@ -749,7 +826,18 @@ export class SpriteRenderer implements RendererApi {
     const ctx = this.ctx, S = this.S, bk = this.bk!;
     const ts = st.towers;
     const sel = this.view.selected;
-    // range of the selected tower, on the ground
+    // range of the selected tower, on the ground; a machine's other weapon modules get thin rings in their colours
+    const selM = sel ? machineOf(sel) : null;
+    if (sel && selM) {
+      const mods = selM.modules;
+      for (let q = 0; q < mods.length; q++) {
+        const o = mods[q];
+        if (o === sel || !(o.s.range > 0)) continue;
+        ctx.beginPath(); ctx.arc(o.x * S, (o.y + 0.5) * S, o.s.range * S, 0, TAU);
+        ctx.lineWidth = 2.4 * this.dpr; ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.stroke();
+        ctx.lineWidth = 1.1 * this.dpr; ctx.strokeStyle = rgba(ROLE[towerFamily(o)], 0.85); ctx.stroke();
+      }
+    }
     if (sel && ts.indexOf(sel) >= 0 && sel.s.range > 0) {
       const gx = sel.x * S, gy = (sel.y + 0.5) * S, r = sel.s.range * S;
       ctx.fillStyle = 'rgba(255,255,255,0.13)';
@@ -761,12 +849,17 @@ export class SpriteRenderer implements RendererApi {
         ctx.beginPath(); ctx.arc(gx, gy, r + 0.08 * S, 0, TAU); ctx.stroke();
       }
     }
+    const mc = this.machCtx(nowMs);
+    for (let q = 0; q < this.machN; q++) if (this.machRankN[q] === 0) this.mlook.ground(mc, this.machList[q], this.machRanked[q], 0, 0);
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i];
+      if (!this.standsAlone(t)) continue;
       const gx = t.x * S, gy = (t.y + 0.5) * S;
       const ring = bk.ring[FAMILY_IX[towerFamily(t)]];
-      ctx.drawImage(ring.c, Math.round(gx - ring.ax), Math.round(gy - ring.ay));
-      const m = t.marks ?? 0;
+      const mach = machineOf(t), mi = mach ? this.machIx(mach) : -1;
+      if (mi >= 0) this.mlook.ground(mc, mach!, this.machRanked[mi], this.machRankN[mi], this.machMarks[mi]);
+      else ctx.drawImage(ring.c, Math.round(gx - ring.ax), Math.round(gy - ring.ay));
+      const m = mi >= 0 ? this.machMarks[mi] : t.marks ?? 0;
       if (m & TM_SHOWPIECE) {
         ctx.globalAlpha = 0.7;
         ctx.drawImage(ring.c, gx - ring.ax * 1.18, gy - ring.ay * 1.18, ring.w * 1.18, ring.h * 1.18);
@@ -847,7 +940,9 @@ export class SpriteRenderer implements RendererApi {
     const keys = this.keys, items = this.items, counts = this.counts, sorted = this.sorted;
     let n = 0;
     const ts = st.towers;
-    for (let i = 0; i < ts.length && n < MAX_ITEMS; i++) { keys[n] = ts[i].y; items[n++] = -i - 1; }
+    for (let i = 0; i < ts.length && n < MAX_ITEMS; i++) { if (!this.standsAlone(ts[i])) continue; keys[n] = ts[i].y; items[n++] = -i - 1; }
+    // machines without modules (bare pads) stand in the sort too
+    for (let q = 0; q < this.machN && n < MAX_ITEMS; q++) if (this.machRankN[q] === 0) { keys[n] = this.machList[q].y; items[n++] = MACH_ITEM + q; }
     const ens = st.enemies;
     for (let i = 0; i < ne && n < MAX_ITEMS; i++) { if (this.uSheet[i] === -2) continue; keys[n] = ens[i].y; items[n++] = i; }
     // front scenery sprites (static per age, ~13): merged into the same sort by their ground y
@@ -892,7 +987,28 @@ export class SpriteRenderer implements RendererApi {
 
   // ---------- standing things ----------
 
+  /** Marks of a machine (pips, level) drawn right after its body, in the sort order. */
+  private drawMachineMarks(m: Machine, nowMs: number): void {
+    const mi = this.machIx(m);
+    if (mi < 0) return;
+    const f = this.fx.machineFx(m.id);
+    const sel = this.view.selected;
+    const selected = !!sel && sel.host === m;
+    this.mlook.marks(this.machCtx(nowMs), m, this.machRanked[mi], this.machRankN[mi], f ? f.node : -1e9, f ? f.nodeFam : '', f ? f.level : -1e9, selected);
+  }
+  private machCtx(nowMs: number): MachineCtx {
+    const c = this.mc;
+    c.ctx = this.ctx; c.S = this.S; c.k = this.S / PPT; c.dpr = this.dpr; c.nowMs = nowMs; c.time = this.st?.time ?? 0;
+    return c;
+  }
+
   private drawTower(t: Tower, nowMs: number, time: number, k: number): void {
+    this.drawTowerBody(t, nowMs, time, k);
+    const m = machineOf(t);
+    if (m) this.drawMachineMarks(m, nowMs);
+  }
+
+  private drawTowerBody(t: Tower, nowMs: number, time: number, k: number): void {
     const ctx = this.ctx, S = this.S, bk = this.bk!;
     const fam = towerFamily(t);
     const gx = t.x * S;
@@ -1151,12 +1267,19 @@ export class SpriteRenderer implements RendererApi {
     // towers: age pips, pending pick, ability meter and pips, received boosts
     const ts = st.towers;
     for (let i = 0; i < ts.length; i++) {
-      const t = ts[i];
+      let t = ts[i];
+      if (!this.standsAlone(t)) continue;
+      const mach = machineOf(t), mi = mach ? this.machIx(mach) : -1;
       const gx = t.x * S, gy = (t.y + 0.5) * S;
       const b = bk.badge[towerAge(t)];
-      spr(ctx, b, gx, gy + 0.36 * S);
-      const marks = t.marks ?? 0;
-      if (t.buffed) spr(ctx, bk.boost, gx + b.w / 2 + 6 * u1, gy + 0.36 * S);
+      if (mi < 0) spr(ctx, b, gx, gy + 0.36 * S); // a machine shows level chevrons instead (drawn with its body)
+      const marks = mi >= 0 ? this.machMarks[mi] : t.marks ?? 0;
+      if (mi >= 0 ? this.machBuffed[mi] : t.buffed) spr(ctx, bk.boost, gx + b.w / 2 + 6 * u1, gy + 0.36 * S);
+      if (mach) {
+        // meter and pips: the main module's, else the first module that has them
+        const mods = mach.modules;
+        if ((t.meter ?? -1) < 0 && (t.pipsMax ?? 0) <= 0) for (let q = 0; q < mods.length; q++) if ((mods[q].meter ?? -1) >= 0 || (mods[q].pipsMax ?? 0) > 0) { t = mods[q]; break; }
+      }
       // received boosts: tiny dots left of the badge
       let dx = gx - b.w / 2 - 5 * u1;
       if (marks & (TM_COOLED | TM_CHILLED)) { ctx.fillStyle = '#9FE4FF'; dot(ctx, dx, gy + 0.36 * S, 2.6 * u1); dx -= 6 * u1; }
@@ -1330,7 +1453,7 @@ export class SpriteRenderer implements RendererApi {
       const i = st.enemies.indexOf(aim);
       top = (i >= 0 && i < MAX_ITEMS ? this.unitTop(aim, i) : 20) / PPT;
     } else {
-      const src = this.towerAt(s.x0, s.y0);
+      const src = this.towerAt(s.x0, s.y0, 'bombard');
       if (!src || (src.paths?.[1] ?? 0) < 4 || Math.abs(src.x - s.x0) > 0.01 || Math.abs(src.y - s.y0) > 0.01) return;
     }
     const ctx = this.ctx, S = this.S, d = this.dpr;
@@ -1375,7 +1498,7 @@ export class SpriteRenderer implements RendererApi {
     if (o && o[3] === s.t0) return o;
     if (!o) { o = new Float64Array(4); this.shStart.set(s, o); }
     o[3] = s.t0;
-    const src = this.towerAt(s.x0, s.y0);
+    const src = this.towerAt(s.x0, s.y0, s.kind);
     if (src && Math.abs(src.x - s.x0) < 0.01 && Math.abs(src.y - s.y0) < 0.01) {
       this.muzzle(src, this.mz2);
       o[0] = s.x0 + this.mz2[0]; o[1] = s.y0 + this.mz2[2]; o[2] = Math.max(0, this.mz2[1]);
@@ -1768,6 +1891,23 @@ export class SpriteRenderer implements RendererApi {
     ctx.fillRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
     ctx.lineWidth = 2 * d; ctx.strokeStyle = ok ? '#B8FFC0' : '#FF6A50';
     ctx.strokeRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
+    // a new machine being placed (the shell sets ghost.machine): a bare pad, no range yet
+    if ((gh as { machine?: boolean }).machine) {
+      const g = this.ghostM;
+      g.c = gh.c; g.r = gh.r; g.x = gh.c + 0.5; g.y = gh.r + 0.5;
+      const mc = this.machCtx(nowMs);
+      ctx.globalAlpha = ok ? 0.85 : 0.45;
+      this.mlook.ground(mc, g, this.machRanked[0] ?? [], 0, 0);
+      ctx.globalAlpha = ok ? 0.85 : 0.45;
+      this.mlook.marks(mc, g, [], 0, -1e9, '', -1e9, true);
+      ctx.globalAlpha = 1;
+      if (!ok) {
+        ctx.lineWidth = 3 * d; ctx.strokeStyle = '#FF3B2A'; ctx.lineCap = 'round';
+        const r = S * 0.22;
+        ctx.beginPath(); ctx.moveTo(gx - r, gy - r); ctx.lineTo(gx + r, gy + r); ctx.moveTo(gx + r, gy - r); ctx.lineTo(gx - r, gy + r); ctx.stroke();
+      }
+      return;
+    }
     // range
     const range = ghostRange(gh.type);
     if (range > 0) {
@@ -1880,6 +2020,20 @@ export class SpriteRenderer implements RendererApi {
     const a = clampAge(age);
     if (a < FIRST_AGE[fam]) return;
     this.art.prefetchForm(fam, a, typeof performance !== 'undefined' ? performance.now() : 0);
+  }
+
+  /**
+   * Keep a machine's art wanted while this is called (about once a second, like prefetchTower): today the family
+   * forms of its modules in its frame (the main one is drawn; the others become main when the tree shifts).
+   * Real machine sprites will be requested here too, so callers need not change.
+   */
+  prefetchMachine(m: Machine): void {
+    const t = typeof performance !== 'undefined' ? performance.now() : 0;
+    const a = clampAge(m.frame);
+    for (let q = 0; q < m.modules.length; q++) {
+      const fam = familyOfTowerId(m.modules[q].type);
+      this.art.prefetchForm(fam, Math.max(FIRST_AGE[fam], a), t);
+    }
   }
 
   /** Decoded art in memory (for the dev page and reports). */

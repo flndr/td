@@ -39,7 +39,232 @@ export function trooper(phase = 0) {
   return h.g;
 }
 
+/** Hover pad: a graphite disc with a red glowing emitter underneath (vehicles float above the ground). */
+function hoverPad(r, y) {
+  const g = K.group();
+  g.add(K.at(K.cyl(r, r * 0.85, 0.025, gph(), 16), 0, y, 0));
+  g.add(K.at(K.cyl(r * 0.7, r * 0.7, 0.004, redL(1.8), 16), 0, y - 0.004, 0));
+  return g;
+}
+
+// runner: hover bike, the rider crouched over a sleek red hull
+export function hoverBike() {
+  const g = K.group();
+  const r = redA(), rd = redD(), dk = gph();
+  const hull = K.profile([[-0.2, 0.07], [0.12, 0.06], [0.22, 0.09], [0.2, 0.12], [0.06, 0.15], [-0.12, 0.15], [-0.22, 0.12]], 0.09, r, 0.02);
+  g.add(hull);
+  g.add(K.box(0.13, 0.03, 0.12, dk, 0.01, 0, 0.055, 0.1));
+  g.add(K.box(0.13, 0.03, 0.12, dk, 0.01, 0, 0.055, -0.12));
+  g.add(hoverPad(0.05, 0.055).translateZ(0.12));
+  g.add(hoverPad(0.05, 0.055).translateZ(-0.12));
+  for (const s of [-1, 1]) g.add(K.box(0.03, 0.02, 0.14, rd, 0.006, s * 0.065, 0.085, 0.1)); // fins
+  g.add(K.box(0.07, 0.02, 0.1, dk, 0.008, 0, 0.15, -0.05)); // seat
+  g.add(K.box(0.08, 0.035, 0.03, visor(), 0.008, 0, 0.13, 0.15)); // screen
+  g.add(K.at(K.sphere(0.015, K.glow(0xfff2d8, 1.6)), 0, 0.1, 0.225));
+  g.add(K.box(0.06, 0.012, 0.01, redL(2.6), 0.003, 0, 0.12, -0.222));
+  const h = K.humanoid({ phase: 0.25, pose: 'swing', pack: false, stride: 0, headgear: suitHelmet(redA()), mats: { boots: gph(), gear: gph() } });
+  h.g.position.set(0, 0.0, -0.05);
+  h.legs.forEach((leg) => { leg.rotation.x = -1.3; });
+  h.body.rotation.x = 0.6;
+  h.armL.rotation.set(-1.15, 0, 0.12); h.armR.rotation.set(-1.15, 0, -0.12);
+  g.add(h.g);
+  return g;
+}
+
+// swarmling: a small hovering drone, red dome, three rotor rings and a red eye
+export function drone(phase = 0) {
+  const g = K.group();
+  const y = 0.1 + Math.sin(phase * Math.PI * 2) * 0.012;
+  const b = K.group(); b.position.y = y; b.rotation.x = 0.15; g.add(b);
+  const body = K.sphere(1, redA(), 0, 0, 0, 16); body.scale.set(0.045, 0.032, 0.05); b.add(body);
+  b.add(K.at(K.cyl(0.04, 0.03, 0.02, gph(), 14), 0, -0.035, 0));
+  b.add(K.at(K.sphere(0.014, redL(2.8)), 0, 0.0, 0.046));
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * Math.PI * 2 + Math.PI / 2 + Math.PI / 3;
+    const x = Math.cos(a) * 0.075, z = Math.sin(a) * 0.075;
+    b.add(K.rod([0, 0, 0], [x, 0.005, z], 0.008, gph()));
+    b.add(K.at(K.torus(0.03, 0.007, redD(), 16), x, 0.006, z));
+    b.add(K.at(K.cyl(0.026, 0.026, 0.003, K.surface('plain', 0x3a3e44, { rough: 0.6 }), 12), x, 0.004, z));
+  }
+  return g;
+}
+
+// brute: heavy powered suit, head sunk between big shoulder plates, an arm cannon
+export function exoSuit(phase = 0) {
+  const pl = redP(), dk = gph();
+  const h = K.humanoid({ phase, bulk: 1.5, pose: 'carry', pack: false, stride: 0.4, headgear: suitHelmet(redD()), mats: { top: pl, arms: redA(), bottom: K.paint(0x3a3c40, { panels: 0 }), boots: dk, gear: dk } });
+  h.g.scale.setScalar(1.22);
+  h.body.add(K.box(0.19, 0.1, 0.12, pl, 0.024, 0, 0.03, 0.01));
+  h.body.add(K.box(0.12, 0.11, 0.06, dk, 0.016, 0, 0.02, -0.08)); // power pack
+  for (const s of [-1, 1]) {
+    h.body.add(K.box(0.075, 0.055, 0.1, redA(), 0.02, s * 0.1, 0.11, 0));
+    h.body.add(K.at(K.sphere(0.011, redL(2.4)), s * 0.03, 0.1, -0.115));
+  }
+  h.head.position.y -= 0.02;
+  const gn = K.group(); gn.position.set(0, -0.02, 0.0); gn.rotation.x = 1.0; h.handR.add(gn);
+  gn.add(K.box(0.05, 0.05, 0.2, dk, 0.012, 0, -0.01, 0.04));
+  gn.add(K.at(K.bcyl(0.03, 0.03, redA(), 0.006), 0, -0.03, 0.04));
+  const muz = K.barrel(0.018, 0.03, redL(2.2), 12); muz.position.set(0, 0.015, 0.14); gn.add(muz);
+  h.handL.add(K.box(0.04, 0.04, 0.04, dk, 0.01, 0, -0.02, 0));
+  return h.g;
+}
+
+// shield: trooper behind a projected red energy panel from a forearm emitter
+export function shieldTrooper(phase = 0) {
+  const h = K.humanoid({ phase, pose: 'shield', pack: false, headgear: suitHelmet(redA()), mats: { boots: gph(), gear: gph() } });
+  h.body.add(K.box(0.11, 0.07, 0.03, redP(), 0.012, 0, 0.03, 0.03));
+  const s = K.group(); s.position.set(0.04, -0.02, 0.06); s.rotation.x = 1.25; h.handL.add(s);
+  s.add(K.box(0.05, 0.03, 0.04, gph(), 0.008, 0, -0.03, -0.01)); // emitter
+  const geo = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 20, 1, true, -0.55, 1.1);
+  const pane = new THREE.Mesh(geo, K.glass(0x9a2a22, { emissive: 0xb02418, emissiveIntensity: 0.55, side: THREE.DoubleSide }));
+  pane.position.set(0, -0.15, -0.19); s.add(pane);
+  for (const y of [-0.13, 0.13]) { const e = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.006, 6, 20, 1.1), redL(2.6)); e.rotation.set(Math.PI / 2, 0, Math.PI / 2 - 0.55); e.position.set(0, -0.15 + y, -0.19); s.add(e); }
+  const p = K.box(0.024, 0.03, 0.09, gph(), 0.005, 0, -0.01, 0.04); p.rotation.x = 1.0; h.handR.add(p);
+  return h.g;
+}
+
+// splitter: an open hover carrier pod with four troopers visible inside
+export function carrier() {
+  const g = K.group();
+  const r = redP(), rd = redD(), dk = gph();
+  const y0 = 0.07;
+  // tub: an oval wall around an open bay
+  const outer = [], inner = [];
+  for (let i = 0; i <= 28; i++) { const a = i / 28 * Math.PI * 2; outer.push([Math.cos(a) * 0.16, Math.sin(a) * 0.29]); inner.push([Math.cos(a) * 0.12, Math.sin(a) * 0.24]); }
+  const shape = new THREE.Shape(outer.map(([x, z]) => new THREE.Vector2(x, -z)));
+  shape.holes.push(new THREE.Path(inner.slice().reverse().map(([x, z]) => new THREE.Vector2(x, -z))));
+  const tg = new THREE.ExtrudeGeometry(shape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 12 });
+  tg.rotateX(-Math.PI / 2); tg.computeVertexNormals();
+  const tub = new THREE.Mesh(tg, r); tub.position.y = y0 + 0.012; g.add(tub);
+  const floor = K.extrude(outer.map(([x, z]) => [x * 0.95, z * 0.95]), 0.04, dk, 0.01); floor.position.y = y0 - 0.02; g.add(floor);
+  // nose and stern
+  g.add(K.box(0.2, 0.04, 0.05, rd, 0.012, 0, y0 + 0.07, 0.27));
+  g.add(K.box(0.18, 0.012, 0.012, K.glow(0xfff2d8, 1.4), 0.003, 0, y0 + 0.09, 0.298));
+  g.add(K.box(0.14, 0.012, 0.01, redL(2.6), 0.003, 0, y0 + 0.08, -0.295));
+  for (const z of [0.17, -0.17]) for (const sx of [-1, 1]) g.add(hoverPad(0.045, y0 - 0.04).translateX(sx * 0.09).translateZ(z));
+  // passengers: helmeted troopers, chest up
+  for (const [x, z] of [[-0.055, 0.12], [0.055, 0.12], [-0.055, -0.02], [0.055, -0.02], [0, -0.15]]) {
+    const p = K.group(); p.position.set(x, y0 + 0.02, z); g.add(p);
+    p.add(K.box(0.075, 0.09, 0.055, redA(), 0.016, 0, 0, 0));
+    const hd = K.group(); hd.position.set(0, 0.12, 0); p.add(hd); suitHelmet(redA())(hd);
+  }
+  return g;
+}
+
+// healer: field technician with a beacon mast on the back pack and a repair wand
+export function technician(phase = 0) {
+  const white = K.paint(0xd6d6d0, { panels: 0, rough: 0.5 });
+  const h = K.humanoid({ phase, pose: 'swing', pack: false, headgear: suitHelmet(white), mats: { boots: gph(), gear: gph() } });
+  h.body.add(K.box(0.1, 0.11, 0.06, gph(), 0.014, 0, 0.0, -0.068));
+  h.body.add(K.box(0.104, 0.022, 0.064, white, 0.004, 0, 0.07, -0.068));
+  h.body.add(K.rod([0.03, 0.1, -0.08], [0.03, 0.26, -0.09], 0.007, gph()));
+  h.body.add(K.at(K.sphere(0.02, redL(3.2)), 0.03, 0.27, -0.09));
+  h.body.add(K.at(K.cyl(0.024, 0.02, 0.008, gph(), 10), 0.03, 0.245, -0.09));
+  for (const a of [h.armL, h.armR]) a.add(K.box(0.04, 0.02, 0.044, white, 0.004, 0, -0.05, 0));
+  const w = K.group(); w.rotation.x = 1.1; h.handR.add(w);
+  w.add(K.box(0.018, 0.018, 0.1, gph(), 0.004, 0, 0, 0.03));
+  w.add(K.at(K.sphere(0.012, redL(2.4)), 0, 0.009, 0.085));
+  return h.g;
+}
+
+// champion: a two-legged walker, a broad wedge hull on forward-kneed legs, twin side cannons
+export function walker(phase = 0) {
+  const g = K.group();
+  const r = redP(), ra = redA(), rd = redD(), dk = gph(), jt = K.steel(0x55595e);
+  const s0 = Math.sin(phase * Math.PI * 2), c0 = Math.cos(phase * Math.PI * 2);
+  const hipY = 0.34, bob = Math.abs(c0) * 0.012;
+  for (const side of [-1, 1]) {
+    const leg = K.group(); leg.position.set(side * 0.15, hipY, 0); g.add(leg);
+    const sw = side * s0 * 0.4, lift = Math.max(0, side * c0) * 0.45;
+    leg.rotation.x = sw - lift * 0.4;
+    leg.add(K.at(K.sphere(0.05, jt), 0, 0, 0));
+    leg.add(K.box(0.08, 0.17, 0.09, ra, 0.02, 0, -0.17, 0.0));
+    const knee = K.group(); knee.position.set(0, -0.16, 0.0); knee.rotation.x = lift * 1.0 + 0.0; leg.add(knee);
+    knee.add(K.at(K.sphere(0.04, jt), 0, 0, 0));
+    knee.add(K.box(0.06, 0.16, 0.07, dk, 0.014, 0, -0.16, 0));
+    knee.add(K.box(0.07, 0.07, 0.05, rd, 0.014, 0, -0.06, 0.035)); // knee guard
+    const ft = K.group(); ft.position.set(0, -0.16, 0); ft.rotation.x = -(sw - lift * 0.4) - lift; knee.add(ft);
+    ft.add(K.box(0.11, 0.035, 0.18, dk, 0.012, 0, -0.02, 0.03));
+    ft.add(K.box(0.11, 0.012, 0.05, ra, 0.004, 0, 0.012, 0.09));
+  }
+  const hull = K.group(); hull.position.y = hipY + bob; g.add(hull);
+  hull.add(K.box(0.24, 0.07, 0.16, dk, 0.02, 0, -0.02, 0));
+  hull.add(K.profile([[-0.24, 0.0], [0.2, 0.0], [0.32, 0.07], [0.2, 0.17], [-0.18, 0.19], [-0.26, 0.11]], 0.4, r, 0.02).translateY(0.04));
+  hull.add(K.box(0.18, 0.04, 0.3, ra, 0.014, 0, 0.22, -0.05)); // spine
+  hull.add(K.box(0.26, 0.03, 0.02, visor(), 0.006, 0, 0.13, 0.26).rotateX(-0.6)); // sensor slit
+  hull.add(K.box(0.14, 0.012, 0.012, redL(2.6), 0.003, 0, 0.16, 0.255));
+  for (const side of [-1, 1]) {
+    const pod = K.group(); pod.position.set(side * 0.25, 0.1, 0.02); hull.add(pod);
+    pod.add(K.box(0.08, 0.08, 0.2, rd, 0.016, 0, -0.04, 0));
+    const b = K.barrel(0.02, 0.16, dk, 12); b.position.set(0, 0.0, 0.08); pod.add(b);
+    pod.add(K.at(K.sphere(0.012, redL(2.4)), 0, 0.0, 0.245));
+  }
+  hull.add(K.at(K.vent(0.14, 0.04, 0.08, dk, jt), 0, 0.2, -0.17));
+  return g;
+}
+
+// boss: the Harvester, a six-legged alien bio-mechanical walker: mandibled head, segmented carapace
+export function harvester(phase = 0) {
+  const g = K.group();
+  const shellR = K.paint(0xb3211a, { panels: 0, rough: 0.4, wear: 0.2, edge: 1.3 }), shellD = K.paint(0x7e1812, { panels: 0, rough: 0.45, wear: 0.2 });
+  const flesh = K.surface('hide', 0x3a2228, { rough: 0.6, grime: 0.2, c2: 0x23161b, edge: 0.6, wear: 0 });
+  const al = K.surface('bronze', 0x4f4a6e, { rough: 0.3, metal: 1, grime: 0.1, c2: 0x3c7c7a, edge: 1.4, wear: 0 });
+  const bone = K.bone(0xcabfa4);
+  const ph = phase * Math.PI * 2;
+  const bodyY = 0.42 + Math.abs(Math.cos(ph)) * 0.015;
+  const body = K.group(); body.position.y = bodyY; g.add(body);
+  // underside: dark flesh core along the length
+  const core = K.sphere(1, flesh, 0, -0.02, -0.05, 22); core.scale.set(0.24, 0.14, 0.62); body.add(core);
+  // abdomen: segmented carapace bands, tapering to the rear
+  for (let i = 0; i < 6; i++) {
+    const z = -0.12 - i * 0.1, rr = 0.33 - i * 0.035;
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), i % 2 ? shellD : shellR);
+    seg.scale.set(rr, rr * 0.75, 0.085); seg.position.set(0, 0.0 - i * 0.006, z); seg.rotation.x = -0.25; body.add(seg);
+  }
+  // red bio-lights in a row along the spine
+  for (let i = 0; i < 4; i++) body.add(K.at(K.sphere(0.022 - i * 0.002, K.glow(0xff3a24, 2.2)), 0, 0.23 - i * 0.025, -0.16 - i * 0.12));
+  // thorax plate
+  const th = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), shellR);
+  th.scale.set(0.3, 0.2, 0.2); th.position.set(0, 0.0, 0.12); body.add(th);
+  body.add(K.at(K.torus(0.2, 0.02, al, 24), 0, 0.03, 0.12).rotateX(0));
+  // head with mandibles and eyes
+  const head = K.group(); head.position.set(0, -0.02, 0.36); head.rotation.x = 0.15; body.add(head);
+  const hs = K.sphere(1, shellD, 0, 0, 0, 20); hs.scale.set(0.15, 0.1, 0.13); head.add(hs);
+  const crest = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), shellR); crest.scale.set(0.16, 0.09, 0.12); crest.position.set(0, 0.02, -0.01); head.add(crest);
+  for (const s of [-1, 1]) {
+    head.add(K.at(K.sphere(0.022, K.glow(0xff4a2a, 2.6)), s * 0.06, 0.05, 0.08));
+    head.add(K.at(K.sphere(0.015, K.glow(0xff4a2a, 2.2)), s * 0.1, 0.03, 0.05));
+    const open = 0.12 + 0.08 * Math.sin(ph * 2);
+    head.add(K.taper([[s * 0.08, -0.03, 0.08], [s * (0.16 + open * 0.3), -0.04, 0.2], [s * (0.08 + open * 0.2), -0.05, 0.32]], 0.03, 0.006, bone, 14, 8));
+    head.add(K.taper([[s * 0.05, -0.06, 0.1], [s * 0.08, -0.08, 0.18], [s * 0.04, -0.09, 0.22]], 0.016, 0.004, bone, 10, 6));
+  }
+  // six legs, tripod gait: (front-left, mid-right, rear-left) against the others
+  const legZ = [0.2, 0.0, -0.22];
+  legZ.forEach((z, k) => {
+    for (const s of [-1, 1]) {
+      const grp = ((k % 2 === 0) === (s < 0)) ? 0 : 1;
+      const sw = Math.sin(ph + grp * Math.PI), lift = Math.max(0, Math.cos(ph + grp * Math.PI));
+      const hip = K.group(); hip.position.set(s * 0.2, bodyY - 0.03, z); g.add(hip);
+      hip.rotation.y = s * (k - 1) * -0.45 + sw * 0.28 * s * -1;
+      hip.add(K.at(K.sphere(0.045, al), 0, 0, 0));
+      const up = [s * 0.32, 0.2 + lift * 0.08, 0], kn = [s * 0.56, -bodyY + 0.03 + lift * 0.06, 0];
+      hip.add(K.taper([[0, 0, 0], [s * 0.16, 0.14 + lift * 0.04, 0], up], 0.042, 0.03, shellR, 10, 8));
+      hip.add(K.at(K.sphere(0.034, al), ...up));
+      hip.add(K.taper([up, [s * 0.47, 0.0 + lift * 0.05, 0], kn], 0.026, 0.008, shellD, 12, 8));
+      hip.add(K.taper([[s * 0.2, 0.12 + lift * 0.04, 0], [s * 0.3, 0.2 + lift * 0.07, 0]], 0.05, 0.035, shellR, 6, 8));
+    }
+  });
+  return g;
+}
+
 export const UNITS = {
   mite: { name: 'Trooper', build: trooper, frames: 4, stride: 0.42, size: 0.27 },
+  runner: { name: 'Hover Bike', build: hoverBike, frames: 1, stride: 1, size: 0.3 },
+  swarmling: { name: 'Swarm Drone', build: drone, frames: 4, stride: 0.36, size: 0.2 },
+  brute: { name: 'Exo-Suit', build: exoSuit, frames: 4, stride: 0.44, size: 0.34 },
+  shield: { name: 'Shield Trooper', build: shieldTrooper, frames: 4, stride: 0.4, size: 0.3 },
+  splitter: { name: 'Hover Carrier', build: carrier, frames: 1, stride: 1, size: 0.46 },
+  healer: { name: 'Field Technician', build: technician, frames: 4, stride: 0.42, size: 0.27 },
+  champion: { name: 'Walker', build: walker, frames: 4, stride: 0.7, size: 0.55, quality: 1, ss: 3 },
 };
-export const BOSS = null;
+export const BOSS = { name: 'Harvester', build: harvester, frames: 4, stride: 1.1, size: 1.0 };

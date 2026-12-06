@@ -45,7 +45,6 @@ export function archerTower() {
   root.add(K.at(K.bcyl(0.035, 0.09, K.hide(0x6a4c30, { side: THREE.FrontSide }), 0.006), 0.15, y, -0.15));
   for (let i = 0; i < 5; i++) root.add(K.rod([0.15 + (i - 2) * 0.01, y + 0.08, -0.15], [0.15 + (i - 2) * 0.015, y + 0.15, -0.16], 0.004, wdD, 4));
   // stones round the foot of the posts
-  root.add(K.at(K.rocks(3, 4, 0.12, 0.035), -0.16, 0.05, 0.16));
   // the archer (turns)
   const turn = K.group(); turn.position.set(0, y, 0); root.add(turn);
   const h = crew('shooter', { pose: 'aim', height: 1.3, headgear: helmetFn({ conical: true }) });
@@ -53,8 +52,8 @@ export function archerTower() {
   h.body.add(K.box(0.04, 0.13, 0.04, K.hide(0x5a3c24, { side: THREE.FrontSide }), 0.008, 0.03, 0.02, -0.06)); // quiver
   h.body.add(K.box(0.044, 0.02, 0.044, cy, 0.004, 0.03, 0.13, -0.06));
   const bow = K.group();
-  bow.add(K.tube([[0, -0.13, -0.01], [0, -0.07, 0.03], [0, 0, 0.045], [0, 0.07, 0.03], [0, 0.13, -0.01]], 0.015, K.wood(0x4a3420), 16, 6));
-  bow.add(K.rod([0, -0.13, -0.01], [0, 0.13, -0.01], 0.004, K.rope(0xd8d0b8), 4));
+  bow.add(K.tube([[0, -0.16, -0.02], [0, -0.08, 0.035], [0, 0, 0.05], [0, 0.08, 0.035], [0, 0.16, -0.02]], 0.015, K.wood(0x4a3420), 16, 6));
+  bow.add(K.rod([0, -0.16, -0.02], [0, 0.16, -0.02], 0.004, K.rope(0xd8d0b8), 4));
   bow.add(K.rod([0, 0, -0.12], [0, 0, 0.09], 0.005, K.wood(0x8a7050), 5)); // nocked arrow
   bow.add(K.at(K.cyl(0.0, 0.01, 0.025, dullBronze(), 6), 0, 0, 0.09));
   bow.children[bow.children.length - 1].rotation.x = Math.PI / 2;
@@ -75,23 +74,23 @@ export function catapult() {
   // base frame: two long rails and cross beams
   for (const s of [-1, 1]) {
     t.add(K.box(0.06, 0.07, 0.64, wd, 0.01, s * 0.16, 0, 0));
-    t.add(K.box(0.012, 0.06, 0.5, blue, 0.004, s * 0.196, 0.005, 0)); // blue side board
+    t.add(K.box(0.016, 0.075, 0.56, blue, 0.004, s * 0.198, -0.002, 0)); // blue side board
   }
-  for (const z of [-0.27, 0.27]) t.add(K.box(0.38, 0.05, 0.06, wd, 0.01, 0, 0.01, z));
+  for (const z of [-0.27, 0.27]) t.add(K.box(0.38, 0.05, 0.06, blue, 0.01, 0, 0.01, z));
   // A-frame uprights and the padded stop bar
   for (const s of [-1, 1]) {
     t.add(K.rod([s * 0.16, 0.06, 0.24], [s * 0.15, 0.4, 0.1], 0.025, wd));
     t.add(K.rod([s * 0.16, 0.06, -0.06], [s * 0.15, 0.4, 0.1], 0.022, wdD));
   }
   t.add(K.rod([-0.19, 0.4, 0.1], [0.19, 0.4, 0.1], 0.03, wd));
-  t.add(K.at(K.barrel(0.04, 0.16, K.cloth(ROLE_PAINT.bombard, { side: THREE.FrontSide })), -0.08, 0.4, 0.1));
+  t.add(K.at(K.barrel(0.045, 0.2, K.cloth(ROLE_PAINT.bombard, { side: THREE.FrontSide })), -0.1, 0.4, 0.1));
   t.children[t.children.length - 1].rotation.y = Math.PI / 2;
   // torsion bundle across the frame, bronze caps
   const tb = K.barrel(0.045, 0.3, rope(), 12); tb.rotation.y = Math.PI / 2; tb.position.set(-0.15, 0.1, -0.04); t.add(tb);
   for (const s of [-1, 1]) { const c = K.barrel(0.055, 0.03, dullBronze(), 12); c.rotation.y = Math.PI / 2; c.position.set(s * 0.165 - 0.015, 0.1, -0.04); t.add(c); }
   // throwing arm (cocked back and up) with the bucket and a stone
   const A = [0, 0.1, -0.04], Bk = [0, 0.38, -0.3];
-  t.add(K.rod(A, Bk, 0.026, wd));
+  t.add(K.rod(A, Bk, 0.032, wd));
   t.add(K.rod([0, 0.18, -0.12], [0, 0.22, -0.16], 0.03, K.rope(0x6e5c40))); // lashing
   const bucket = K.lathe([[0, 0], [0.04, 0], [0.065, 0.035], [0.07, 0.05], [0.06, 0.05], [0.055, 0.035], [0, 0.02]], K.wood(0x5a4630), 14);
   bucket.position.set(0, 0.36, -0.32); bucket.rotation.x = -0.5; t.add(bucket);
@@ -132,11 +131,12 @@ export function netThrower({ t = 0 } = {}) {
     arm.add(K.rod([0, 0, 0], [0.25, -0.03, 0], 0.016, wd));
     const hang = K.group(); hang.position.set(0.25, -0.03, 0); hang.rotation.z = fling * 0.9; arm.add(hang);
     // the net: an open bag of mesh hanging from the arm tip, stone weights round its mouth
-    const L = 0.22;
-    const bag = K.lathe([[0.008, 0], [0.03, -0.04], [0.055, -0.11], [0.068, -L + 0.02], [0.07, -L]], ice, 14);
-    hang.add(bag);
-    for (let k = 0; k < 3; k++) hang.add(K.at(K.torus(0.032 + k * 0.016, 0.004, K.rope(0x5e7e8e), 14), 0, -0.05 - k * 0.055, 0));
-    for (let k = 0; k < 5; k++) { const b = k / 5 * Math.PI * 2; hang.add(K.at(K.sphere(0.017, K.stone(0x7a7266)), Math.cos(b) * 0.07, -L, Math.sin(b) * 0.07)); }
+    const L = 0.2, R = 0.09;
+    const prof = (r) => [[0.006 * r, 0], [0.03 * r, -0.03], [0.06 * r, -0.08], [R * 0.95 * r, -0.15], [R * r, -L]];
+    hang.add(K.lathe(prof(1), ice, 16));
+    for (let k = 0; k < 4; k++) { const y = -0.04 - k * 0.045, rr = 0.035 + k * 0.018; hang.add(K.at(K.torus(rr, 0.005, K.rope(0x4e6e7e), 16), 0, y, 0)); }
+    for (let k = 0; k < 8; k++) { const b = k / 8 * Math.PI * 2; hang.add(K.tube(prof(1.03).map(([r, y]) => [Math.cos(b) * r, y, Math.sin(b) * r]), 0.004, K.rope(0x4e6e7e), 8, 4)); }
+    for (let k = 0; k < 6; k++) { const b = k / 6 * Math.PI * 2; hang.add(K.at(K.sphere(0.02, K.stone(0x5e5850)), Math.cos(b) * R, -L, Math.sin(b) * R)); }
   }
   return { root, anim, muzzles: [K.muzzle(root, 0, 0.6, 0)] };
 }
@@ -146,7 +146,7 @@ export function netThrower({ t = 0 } = {}) {
 // Idle: the scale beam tips and settles, a coin glints.
 export function tradingPost({ t = 0 } = {}) {
   const root = K.group(pad('treasury', { r: 0.43 }));
-  const wd = timber(), pl = boards(), gold = K.cloth(ROLE_PAINT.treasury, { side: THREE.DoubleSide, c2: 0x8a6a20 }), lin = K.cloth(0xcfc4a6, { side: THREE.DoubleSide });
+  const wd = timber(), pl = boards(), gold = K.cloth(ROLE_PAINT.treasury, { side: THREE.DoubleSide, c2: 0x8a6a20 }), lin = K.cloth(0xb3a888, { side: THREE.DoubleSide });
   const tc = K.terracotta(0xa0603c), tc2 = K.terracotta(0x8e6a48, { c2: 0x6a4a30 });
   root.add(K.box(0.56, 0.03, 0.44, pl, 0.006, 0, 0.055, -0.03));
   // posts: back ones taller, so the awning slopes down to the front
@@ -207,8 +207,8 @@ export function ballista() {
   for (const s of [-1, 1]) t.add(K.box(0.008, 0.045, 0.5, mint, 0.003, s * 0.048, 0.027, 0.0));
   t.add(K.box(0.06, 0.012, 0.6, wdD, 0.004, 0, 0.08, 0.0));
   // torsion head: a frame with two rope springs and bronze caps
-  t.add(K.box(0.32, 0.03, 0.08, wd, 0.008, 0, 0.0, 0.2));
-  t.add(K.box(0.32, 0.03, 0.08, wd, 0.008, 0, 0.15, 0.2));
+  t.add(K.box(0.32, 0.03, 0.08, mint, 0.008, 0, 0.0, 0.2));
+  t.add(K.box(0.32, 0.03, 0.08, mint, 0.008, 0, 0.15, 0.2));
   for (const s of [-1, 1]) {
     t.add(K.box(0.03, 0.13, 0.08, wd, 0.006, s * 0.15, 0.02, 0.2));
     t.add(K.cyl(0.03, 0.03, 0.13, rope(), 10, s * 0.09, 0.02, 0.2));
@@ -219,13 +219,13 @@ export function ballista() {
   const tips = [];
   for (const s of [-1, 1]) {
     const tip = [s * 0.36, 0.09, 0.08];
-    t.add(K.taper([[s * 0.09, 0.09, 0.22], [s * 0.22, 0.09, 0.19], tip], 0.024, 0.014, K.wood(0x5a4026), 8, 8));
+    t.add(K.taper([[s * 0.09, 0.09, 0.22], [s * 0.22, 0.09, 0.19], tip], 0.032, 0.02, K.wood(0x5a4026), 8, 8));
     t.add(K.at(K.sphere(0.018, dullBronze()), ...tip));
     tips.push(tip);
   }
   for (const tip of tips) t.add(K.rod(tip, [0, 0.09, -0.08], 0.005, K.rope(0xcfc2a0), 4));
   // the bolt
-  t.add(K.rod([0, 0.1, -0.1], [0, 0.1, 0.46], 0.014, K.wood(0x8a6e4c), 6));
+  t.add(K.rod([0, 0.1, -0.1], [0, 0.1, 0.46], 0.018, K.wood(0x8a6e4c), 6));
   const head = K.cyl(0.0, 0.026, 0.08, brightBronze(), 8); head.rotation.x = Math.PI / 2; head.position.set(0, 0.1, 0.5); t.add(head);
   for (const r of [0, Math.PI / 2]) { const f = K.box(0.05, 0.004, 0.06, K.cloth(ROLE.marksman), 0.001, 0, 0.1, -0.07); f.rotation.z = r; f.position.y = 0.1 - (r ? 0.025 : 0); t.add(f); }
   // winch at the back
@@ -253,7 +253,7 @@ function drum(r, h, shell, headM, band) {
 }
 export function warDrums({ t = 0 } = {}) {
   const root = K.group(pad('rally'));
-  const shell = K.wood(0x5e4630, { axis: 'y' }), headM = K.hide(0xd8d0bc, { c2: 0xb0a690, side: THREE.FrontSide }), band = K.cloth(ROLE_PAINT.rally, { side: THREE.FrontSide });
+  const shell = K.wood(0x5e4630, { axis: 'y' }), headM = K.hide(0xbdb4a0, { c2: 0x9a9080, side: THREE.FrontSide }), band = K.cloth(ROLE_PAINT.rally, { side: THREE.FrontSide });
   for (const [x, z, r, h] of [[-0.2, 0.09, 0.13, 0.22], [0.2, 0.09, 0.13, 0.22], [0.2, -0.2, 0.085, 0.16]]) {
     const d = drum(r, h, shell, headM, band); d.position.set(x, 0.05, z); root.add(d);
   }

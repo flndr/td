@@ -509,11 +509,19 @@ export function startApp(impl: Impl): void {
   }
 
   // Keeps the picking tower visible above the sheet: shift the board up by whole rows and spotlight it.
-  function placeSpot(t: Tower): void {
+  function placeSpot(t: Tower, panel = false): void {
     const sh = S.sheet.value;
-    if (!sh || sh.kind !== 'pick' || sh.towerId !== t.id) return;
-    const el = document.querySelector('.ag-sheet');
-    const rect = canvas.getBoundingClientRect();
+    if (panel ? (sh || view.selected !== t) : (!sh || sh.kind !== 'pick' || sh.towerId !== t.id)) return;
+    const el = document.querySelector(panel ? '.panel-wrap' : '.ag-sheet');
+    const r0 = canvas.getBoundingClientRect();
+    // Measure without the shift currently applied (it may still be animating).
+    let cur = 0;
+    try {
+      const inner = canvas.parentElement;
+      const tf = inner ? getComputedStyle(inner).transform : 'none';
+      if (tf && tf !== 'none' && typeof DOMMatrix !== 'undefined') cur = new DOMMatrix(tf).m42;
+    } catch { cur = 0; }
+    const rect = { top: r0.top - cur, width: r0.width };
     const tile = renderer.tile > 0 ? renderer.tile : rect.width / COLS;
     const top = renderer.top ?? 0;
     const x = t.x * tile;
@@ -523,15 +531,17 @@ export function startApp(impl: Impl): void {
       const sheetTop = el.getBoundingClientRect().top;
       const screenY = rect.top + y;
       if (screenY + tile * 0.8 > sheetTop - 8) {
-        const want = Math.max(rect.top - rect.top, (sheetTop + Math.max(0, rect.top)) / 2) ;
+        const want = (sheetTop + Math.max(0, rect.top)) / 2;
         shift = -Math.ceil((screenY - want) / tile) * tile;
       }
     }
-    S.spot.value = { shift, x, y, r: tile * 0.95 };
+    S.spot.value = panel && !shift ? null : { shift, x, y, r: tile * 0.95, dim: !panel };
   }
 
   function closeSheet(): void {
     batch(() => { S.sheet.value = null; S.spot.value = null; });
+    const t = view.selected;
+    if (t) requestAnimationFrame(() => requestAnimationFrame(() => placeSpot(t, true)));
   }
 
   function showToast(t: Tower, tierId: string | null, planned: boolean): void {
@@ -566,6 +576,11 @@ export function startApp(impl: Impl): void {
     view.selected = t;
     if (t) { S.armed.value = null; S.lockedFocus.value = null; }
     snapSelected();
+    // Keep the selected tower visible above the panel (it slides up over the board).
+    if (!S.sheet.value) {
+      S.spot.value = null;
+      if (t) requestAnimationFrame(() => requestAnimationFrame(() => placeSpot(t, true)));
+    }
   }
 
   function arm(type: TowerId | null): void {

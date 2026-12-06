@@ -22,8 +22,8 @@ export function humanoid(o = {}) {
   const ph = o.phase ?? 0, bulk = o.bulk ?? 1, st = o.stride ?? 0.5;
   const M = {
     skin: surface('plain', SKIN, { rough: 0.7, grime: 0.15, edge: 0.6, wear: 0 }),
-    top: paint(TEAM, { panels: 0, rough: 0.65, wear: 0.15 }),
-    bottom: paint(TEAM_DARK, { panels: 0, rough: 0.7, wear: 0.1 }),
+    top: paint(TEAM, { panels: 0, rough: 0.8, wear: 0.05, metal: 0 }),
+    bottom: paint(TEAM_DARK, { panels: 0, rough: 0.85, wear: 0.05, metal: 0 }),
     boots: surface('plain', 0x1f1d1b, { rough: 0.7, grime: 0.3 }),
     gear: cloth(0x3d3a30, { side: THREE.FrontSide }),
     ...(o.mats || {}),
@@ -56,8 +56,9 @@ export function humanoid(o = {}) {
   const hg = o.headgear ?? 'helmet';
   if (typeof hg === 'function') hg(head, M);
   else if (hg === 'helmet') {
-    const hm = dome(0.045, M.helmet ?? paint(TEAM, { panels: 0, rough: 0.5 }), 16, 0.55); hm.position.y = 0.002; head.add(hm);
-    head.add(cyl(0.048, 0.048, 0.008, M.helmet ?? paint(TEAM, { panels: 0, rough: 0.5 }), 16, 0, 0.0, 0));
+    const hmat = M.helmet ?? paint(TEAM, { panels: 0, rough: 0.6, metal: 0 });
+    const hm = dome(0.045, hmat, 16, 0.55); hm.position.y = 0.002; head.add(hm);
+    head.add(cyl(0.048, 0.048, 0.008, hmat, 16, 0, 0.0, 0));
   } else if (hg === 'cap') {
     head.add(cyl(0.037, 0.039, 0.03, M.cap ?? M.top, 14, 0, 0.012, 0));
     head.add(box(0.05, 0.008, 0.04, M.cap ?? M.top, 0.003, 0, 0.014, 0.03));

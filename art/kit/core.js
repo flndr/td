@@ -27,7 +27,7 @@ export const ROLE_PAINT = {
   marksman: 0x2cc49a, plague: 0x78c42c, rally: 0xd5dde6, treasury: 0xe0b232,
 };
 /** Swarm (red team). TEAM for the main colour, TEAM_DARK for shading parts, TEAM_LIGHT for highlights. */
-export const TEAM = 0xc8241b, TEAM_DARK = 0x86170f, TEAM_LIGHT = 0xe2402f;
+export const TEAM = 0xb81d15, TEAM_DARK = 0x7a140d, TEAM_LIGHT = 0xd8362a;
 
 export const FAMILIES = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
 export const UNIT_KINDS = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer'];

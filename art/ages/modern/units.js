@@ -3,9 +3,9 @@
 import * as K from '../../kit/index.js';
 const { THREE, TEAM, TEAM_DARK } = K;
 
-const red = () => K.paint(TEAM, { panels: 0, rough: 0.6 });
-const redPanels = () => K.paint(TEAM, { panels: 0.12, rough: 0.5 });
-const redD = () => K.paint(TEAM_DARK, { panels: 0.12, rough: 0.55 });
+const red = () => K.paint(TEAM, { panels: 0, rough: 0.7, metal: 0 });
+const redPanels = () => K.paint(TEAM, { panels: 0.12, rough: 0.68, metal: 0, wear: 0.4 });
+const redD = () => K.paint(TEAM_DARK, { panels: 0.12, rough: 0.7, metal: 0, wear: 0.4 });
 const dark = () => K.paint(0x2c2e30, { panels: 0, rough: 0.6 });
 const gun = () => K.gunmetal();
 
@@ -98,7 +98,7 @@ export function truck() {
   for (const s of [-1, 1]) g.add(K.at(K.sphere(0.016, K.glow(0xfff2c0, 1.6)), s * 0.09, 0.14, 0.258));
   g.add(K.box(0.28, 0.06, 0.36, rd, 0.01, 0, 0.11, -0.11));
   const cv = new THREE.CylinderGeometry(0.14, 0.14, 0.36, 20, 1, false, Math.PI / 2, Math.PI); cv.rotateX(Math.PI / 2);
-  const cm = new THREE.Mesh(cv, K.cloth(0x7e2a1e, { c2: 0x5a1c14 })); cm.position.set(0, 0.17, -0.11); cm.scale.set(1, 0.9, 1); g.add(cm);
+  const cm = new THREE.Mesh(cv, K.cloth(0x6a2018, { c2: 0x4a140e })); cm.position.set(0, 0.17, -0.11); cm.scale.set(1, 0.9, 1); g.add(cm);
   const endc = new THREE.Mesh(new THREE.CircleGeometry(0.14, 20, 0, Math.PI), K.cloth(0x5e1e15)); endc.position.set(0, 0.17, -0.29); endc.rotation.y = Math.PI; endc.scale.set(1, 0.9, 1); g.add(endc);
   for (const z of [-0.05, -0.17]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.141, 0.005, 6, 20, Math.PI), K.cloth(0x5e1e15)); t.position.set(0, 0.17, z); t.scale.set(1, 0.9, 1); g.add(t); }
   return g;
@@ -135,7 +135,7 @@ export function armouredCar() {
 // boss: the Tank
 export function tank() {
   const g = K.group();
-  const r = K.paint(0xb3211a, { panels: 0.14 }), rd = K.paint(0x7e1812, { panels: 0.14 }), dk = dark(), stl = K.steel(0x55585c);
+  const r = K.paint(0x9e1a12, { panels: 0.14, rough: 0.7, metal: 0, wear: 0.5 }), rd = K.paint(0x64110b, { panels: 0.14, rough: 0.7, metal: 0 }), dk = dark(), stl = K.steel(0x55585c);
   const belt = K.surface('panels', 0x262626, { rough: 0.85, size: 0.05, metal: 0.4 }), wm = K.steel(0x3a3c3e);
   for (const s of [-1, 1]) { const tr = K.track(1.22, 0.2, 0.2, belt, wm, 6); tr.position.x = s * 0.36; if (s < 0) tr.rotation.y = Math.PI; g.add(tr); }
   for (const s of [-1, 1]) {

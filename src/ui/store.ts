@@ -108,7 +108,7 @@ export const toast = signal<ToastView | null>(null);
 export const banner = signal<BannerView | null>(null);
 export const ref = signal<RefView | null>(null);
 /** Board shift (px) and spotlight while a pick sheet is open, so the tower stays visible above it. */
-export const spot = signal<{ shift: number; x: number; y: number; r: number } | null>(null);
+export const spot = signal<{ shift: number; x: number; y: number; r: number; dim: boolean } | null>(null);
 
 export const saveData = signal<SaveData>(defaults());
 

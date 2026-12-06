@@ -66,7 +66,7 @@ export function SheetLayer() {
 /** Dims the board and spotlights the picking tower; shifts the board up when it would sit under the sheet. */
 export function Spot() {
   const s = spot.value;
-  if (!s) return null;
+  if (!s || !s.dim) return null;
   return (
     <div class="spot" aria-hidden="true"
       style={{ background: `radial-gradient(circle at ${s.x}px ${s.y}px, rgba(3,5,10,0) ${s.r}px, rgba(3,5,10,0.6) ${s.r + 3}px)` }} />

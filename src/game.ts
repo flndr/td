@@ -2007,9 +2007,32 @@ export class Game implements GameApi {
   }
 
   private fireLance(t: TowerX): boolean {
-    const n = this.targets(t, 1);
+    const n = this.targets(t, LANCE_CANDIDATES);
     if (n === 0) return false;
-    const e = this.candE[0];
+    // the line through the mode's favourite or one of the next candidates, whichever the beam would deal the
+    // most along (hits per lane crossing scaled by crowd falloff), like Line Up does for a tiered Marksman
+    let e = this.candE[0];
+    if (n > 1) {
+      let best = -1;
+      const soft = t.s.falloff ?? SPLASH_SOFTCAP, half = t.s.width / 2, qb = this.qb;
+      for (let c = 0; c < n; c++) {
+        const o = this.candE[c];
+        let ux = o.x - t.x, uy = o.y - t.y;
+        const ol = Math.hypot(ux, uy) || 1;
+        ux /= ol; uy /= ol;
+        const m = this.lineInto(t.x, t.y, t.x + ux * t.s.range, t.y + uy * t.s.range, half, qb);
+        let score = 0, i = 0;
+        while (i < m) {
+          let j = i + 1;
+          while (j < m && Math.abs(qb[j].d - qb[j - 1].d) <= BEAM_CROSSING) j++;
+          const k = j - i;
+          score += k <= soft ? k : Math.sqrt(soft * k);
+          i = j;
+        }
+        if (c === 0) score *= 1.0001; // ties keep the favourite
+        if (score > best) { best = score; e = o; }
+      }
+    }
     this.beginShot();
     this.fired(t, e);
     let dx = e.x - t.x, dy = e.y - t.y;
@@ -2219,6 +2242,8 @@ function validSave(x: unknown): x is RunSave {
 const META_IDS = new Set<string>(['dmg', 'heirloom', 'gold', 'start', 'xp', 'lives', 'crit']);
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
 /** Shatter: Frozen enemies inside the field take this much (snare.frost.3 damage_mul, from the data). */
+/** Candidate lines a tier-less Marksman compares per shot (fireLance). */
+const LANCE_CANDIDATES = 3;
 const SHATTER_MUL = TIERS['snare.frost.3'].numbers.damage_mul as number;
 
 /**

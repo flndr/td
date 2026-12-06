@@ -1501,7 +1501,7 @@
               "id": "marksman.lance.4",
               "tier": 4,
               "name": "Line Up",
-              "line": "Aims along whichever line will hit the most enemies.",
+              "line": "Aims along the line where it deals the most (leaders first).",
               "rule": "Before firing it tests the line through each of up to 8 candidates from its targeting mode and fires along the one crossing the most enemies (a boss counts as 5); ties go to the mode's favourite.",
               "numbers": {
                 "candidates": 8,
@@ -1512,7 +1512,7 @@
               "effort": "medium",
               "extends": "8 line counts per shot (candE)",
               "works_with": null,
-              "card_numbers": "Aims through the densest of {t_candidates} lines",
+              "card_numbers": "Picks the best of {t_candidates} lines",
               "showpiece": false
             },
             {
@@ -1623,14 +1623,14 @@
               "tier": 5,
               "name": "Kill Shot",
               "line": "With a boss in range it charges {{charge}} s, then hits it for {{damage_mul}}x + {{max_hp_share%}}% health.",
-              "rule": "While a boss is in range its normal shots pause and it charges for {{charge}} s, then fires a Kill Shot at the boss: x{{damage_mul}} damage, guaranteed crit, +{{max_hp_share%}}% of the boss's max health (at most {{pct_cap}}x this tower's own hit), Shove {{push}} (budget). Then it repeats. Without a boss it fires normally.",
+              "rule": "With a boss in range it charges for {{charge}} s while its normal shots continue, then fires a Kill Shot at the boss: x{{damage_mul}} damage, guaranteed crit, +{{max_hp_share%}}% of the boss's max health (at most {{pct_cap}}x this tower's own hit), Shove {{push}} (budget). Then it repeats.",
               "numbers": {
                 "charge": 3,
-                "damage_mul": 3,
+                "damage_mul": 2,
                 "max_hp_share": 0.06,
                 "push": 0.4
               },
-              "tradeoff": "Normal shots pause while it charges.",
+              "tradeoff": null,
               "visual": "A mint-white reticle closes on the boss over 3 s; a screen-wide crack; shake 0.4.",
               "effort": "small",
               "extends": "charge timer on the tower",

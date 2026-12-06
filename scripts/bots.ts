@@ -36,7 +36,7 @@ export const PLANS: Record<TowerId, PathIx[]> = {
   bombard: [1, 0, 0, 1, 0],   // Heavy Payload, Cluster Bomb, Skip Shot, Shockwave, Aftershock
   snare: [0, 1, 0, 1, 0],     // Flash Freeze, Brittle, ...
   treasury: [1, 1, 1, 0, 1],  // Mercenaries, Bounty Hunters, Siege Crew, Toll Booth, Paymaster
-  marksman: [1, 1, 0, 1, 0],
+  marksman: [0, 0, 0, 0, 0],  // Lance: Horizon, Trident, Momentum, Line Up (leaders first), Starburst
   rally: [0, 1, 0, 1, 0],
   plague: [0, 2, 0, 2],
   storm: [0, 1, 0],
@@ -155,7 +155,7 @@ function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boole
     const far = spots(g, TOWERS.marksman.base.range), near = spots(g, 2.5);
     const nb = near.length ? near[0].score : 1, fb = far.length ? far[0].score : 1;
     const nearOf = new Map(near.map((n) => [n.r * COLS + n.c, n.score]));
-    list = far.map((f) => ({ ...f, score: f.score / fb - 0.2 * (nearOf.get(f.r * COLS + f.c) ?? 0) / nb })).sort((a, b) => b.score - a.score);
+    list = far.map((f) => ({ ...f, score: f.score / fb - 1.0 * (nearOf.get(f.r * COLS + f.c) ?? 0) / nb })).sort((a, b) => b.score - a.score);
   } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
   const s = list[0];
   if (rebuild && EARLY[type] > 0 && sellForTile(g, type, s)) return true;

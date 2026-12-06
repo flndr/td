@@ -274,26 +274,28 @@ describe('B. Executioner', () => {
     expect(lost(on.a)).toBeCloseTo(on.t.s.dmg * on.h.ctx.mods.critMul);
     expect(lost(on.b)).toBeCloseTo(on.t.s.dmg + pct(on.t, N.hsShare, BIG));
   });
-  test('Kill Shot: with a boss in range normal shots pause; each charge ends in a crit, a health share and a shove', () => {
+  test('Kill Shot: with a boss in range it charges while normal shots go on; each charge ends in a crit, a health share and a shove', () => {
     const { h, t } = setup([0, 5, 0]);
     const boss = h.enemy('boss', { x: 4.5, y: 5.5, hp: 1e6, armor: 0 });
-    const d0 = boss.d;
     h.step(0.1);
     expect(t.marks & TM_CHARGING).toBeTruthy();
-    expect(h.fire(t)).toBe(false);          // charging: no normal shot
-    expect(lost(boss)).toBe(0);
     expect(t.meter).toBeGreaterThan(0);
+    expect(h.fire(t)).toBe(true);           // charging does not pause the normal shot
+    const normal = lost(boss);
+    expect(normal).toBeGreaterThan(0);
+    expect(h.fx.count('ability_marksman.executioner.5')).toBe(0);
     h.step(N.ksCharge - 0.2);
-    expect(lost(boss)).toBe(0);
+    expect(lost(boss)).toBe(normal);
+    const dBefore = boss.d, left = St.pushLeft(boss);
     h.step(0.15);
     const one = t.s.dmg * N.ksDmg * h.ctx.mods.critMul + pct(t, N.ksShare, 1e6);
-    expect(lost(boss)).toBeCloseTo(one);
-    expect(boss.d).toBeCloseTo(d0 - Math.min(N.ksPush, St.PUSH_MAX, St.PUSH_BUDGET_BOSS));
+    expect(lost(boss) - normal).toBeCloseTo(one);
+    expect(dBefore - boss.d).toBeCloseTo(Math.min(N.ksPush, St.PUSH_MAX, left));
     expect(h.fx.count('ability_marksman.executioner.5')).toBe(1);
     h.step(N.ksCharge);
     expect(h.fx.count('ability_marksman.executioner.5')).toBe(2);
-    expect(boss.pushed).toBeCloseTo(Math.min(St.PUSH_BUDGET_BOSS, 2 * N.ksPush));
-    // the boss leaves: it fires normally again
+    expect(boss.pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);
+    // the boss leaves: the charge stops
     boss.alive = false;
     const m = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     h.step(0.05);
@@ -573,18 +575,17 @@ describe('real game: Lance 5 (The Meridian)', () => {
 });
 
 describe('real game: Executioner 5 (Kill Shot)', () => {
-  test('a boss in range: normal shots pause, then a crit, a health share and a shove inside the boss budget', () => {
+  test('a boss in range: normal shots go on while it charges, then a crit, a health share and a shove inside the boss budget', () => {
     const { g, rec, t } = real([1, 1, 1, 1, 1]);
     const boss = tough(g, 'boss', 4.5, 5.5, 1e15);
     tough(g, 'mite', 4.5, 2.5, 1e15);
-    const d0 = boss.d;
     run(g, 0.5);
     expect(t.marks & TM_CHARGING).toBeTruthy();
-    expect(rec.calls.beam ?? 0).toBe(0);              // no normal shots while charging
+    expect(rec.calls.beam ?? 0).toBeGreaterThan(0);   // normal shots go on while charging
     run(g, N.ksCharge - 0.3);
     expect(rec.calls['ability_marksman.executioner.5']).toBe(1);
     expect(boss.maxHp - boss.hp).toBeGreaterThanOrEqual(pct(cast<SimTower>(t), N.ksShare, boss.maxHp) * 0.999);
-    expect(d0 - boss.d).toBeCloseTo(Math.min(N.ksPush, St.PUSH_MAX, St.PUSH_BUDGET_BOSS));
+    expect(cast<{ pushed: number }>(boss).pushed).toBeGreaterThan(0);
     run(g, 4 * N.ksCharge);
     expect(rec.calls['ability_marksman.executioner.5']).toBeGreaterThanOrEqual(4);
     expect(cast<{ pushed: number }>(boss).pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);

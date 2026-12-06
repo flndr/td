@@ -92,7 +92,7 @@ const FIRE_SND: readonly SoundName[] = AGES.map((a) => fireSound('marksman', a))
 // slot 0: unused (was the sound gate; the core's ctx.towerSound does that now)
 const AB_KS_T = 1;       // Kill Shot charge, seconds
 const AB_KS_BOSS = 2;    // id of the boss being charged at
-const AB_KS_ON = 3;      // 1 while a boss is in range (normal shots pause)
+const AB_KS_ON = 3;      // 1 while a boss is in range (charging; normal shots go on)
 const AB_SW_LEFT = 4;    // Sweep sub-beams still to fire
 const AB_SW_NEXT = 5;    // time of the next sub-beam
 const AB_SW_ANG = 6;     // angle of the next sub-beam
@@ -402,8 +402,9 @@ export function scarCount(ctx: AbilityCtx, t?: SimTower): number {
 // ---------------------------------------------------------------- the family fire
 function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   const killShot = hasTier(t, KILLSHOT);
-  if (killShot) { if (t.ab[AB_KS_ON] > 0) return false; }
-  else if (t.marks & TM_CHARGING) { t.marks &= ~TM_CHARGING; t.meter = -1; t.ab[AB_KS_ON] = 0; }
+  // Kill Shot charges in its step hook and fires on top: normal shots never pause (lead's ruling: a pick must
+  // never make the tower worse in its own situation)
+  if (!killShot && t.marks & TM_CHARGING) { t.marks &= ~TM_CHARGING; t.meter = -1; t.ab[AB_KS_ON] = 0; }
   const sweep = hasTier(t, SWEEP);
   if (sweep && t.ab[AB_SW_LEFT] > 0) return false; // the shot is still being held and swept
 

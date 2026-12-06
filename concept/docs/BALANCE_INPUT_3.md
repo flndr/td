@@ -79,3 +79,7 @@ Finish: `bun test` with 0 failures, typecheck, build; append "Third pass" to SIM
 - Rulings: Kill Shot no longer pauses normal shots (the Marksman agent is changing it; lower `damage_mul` to fit); Painter 5 is far above target and needs trimming; the bots' Marksman plan must change; the core's tier-less beam should pick the best of 2 or 3 candidate lines by falloff-scaled hits.
 - Card: Line Up line "Aims along the line where it deals the most (leaders first)"; number "Picks the best of 8 lines".
 
+### Marksman, final (sent to the balance agent)
+- Kill Shot no longer pauses normal shots. Wording now true: line "With a boss in range, every 3 s it also hits it for 6x + 6% health."; no trade-off; rule "While a boss is in range it charges for 3 s on top of its normal shots, then fires a Kill Shot at the boss: x6 damage, guaranteed crit, +6% of the boss's max health (at most 3x its own hit), Shove 0.4 (budget). Then it repeats." Heartseeker's rule adds "(at most 3x its own hit)".
+- Executioner 5 against no Marksmen (leaks): from wave 100 without bosses 109.3 against 84.5; from wave 108 with the wave-110 bosses 314.8 against 338.5 (the old pause measured the same, 314.3). Without bosses the cause is the earlier tiers: Heavy Draw halves the fire rate and Heartseeker turns the beam toward big enemies instead of the leaders. Suggested: Heavy Draw's `rate_mul`, or limit Heartseeker's override to bosses.
+

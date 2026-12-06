@@ -889,6 +889,13 @@ export class SpriteRenderer implements RendererApi {
         ctx.globalAlpha = 1;
       }
     }
+    const sm = this.selMachine();
+    if (sm && !(sel && sel.host === sm)) {
+      const gx = sm.x * S, gy = (sm.y + 0.5) * S;
+      const p = 1 + 0.06 * Math.sin(nowMs / 160);
+      const r = bk.ringSel;
+      ctx.drawImage(r.c, gx - r.ax * p, gy - r.ay * p, r.w * p, r.h * p);
+    }
     if (sel && ts.indexOf(sel) >= 0) {
       const gx = sel.x * S, gy = (sel.y + 0.5) * S;
       const p = 1 + 0.06 * Math.sin(nowMs / 160);
@@ -1011,8 +1018,32 @@ export class SpriteRenderer implements RendererApi {
     if (mi < 0) return;
     const f = this.fx.machineFx(m.id);
     const sel = this.view.selected;
-    const selected = !!sel && sel.host === m;
+    const selected = (!!sel && sel.host === m) || this.selMachine() === m;
     this.mlook.marks(this.machCtx(nowMs), m, this.machRanked[mi], this.machRankN[mi], f ? f.node : -1e9, f ? f.nodeFam : '', f ? f.level : -1e9, selected);
+    // things to do on this machine: points to spend (a bobbing gold plus), a free item slot while the stash holds
+    // an item (a violet socket); on the right of the pad's front edge
+    const ctx = this.ctx, S = this.S, d = this.dpr;
+    let x = m.x * S + 0.36 * S;
+    const y = (m.y + 0.5) * S + 0.22 * S + Math.sin(nowMs / 220 + m.id) * 0.02 * S;
+    const r = Math.max(3.5 * d, 0.075 * S);
+    if ((m.pointsLeft ?? 0) > 0) {
+      ctx.fillStyle = 'rgba(14,10,8,0.85)'; dot(ctx, x, y, r + 1.4 * d);
+      ctx.fillStyle = '#FFD23F'; dot(ctx, x, y, r);
+      const a = r * 0.6, t = Math.max(1, r * 0.2);
+      ctx.fillStyle = '#3A2600';
+      ctx.fillRect(x - a, y - t, a * 2, t * 2); ctx.fillRect(x - t, y - a, t * 2, a * 2);
+      x -= r * 2.4;
+    }
+    const mm = m as Machine & { items?: readonly unknown[]; itemSlots?: number };
+    if ((this.view as ViewState & { stashHasItem?: boolean }).stashHasItem && mm.items && (mm.itemSlots ?? 0) > mm.items.length) {
+      ctx.fillStyle = 'rgba(14,10,8,0.85)'; ctx.fillRect(x - r - 1.4 * d, y - r - 1.4 * d, (r + 1.4 * d) * 2, (r + 1.4 * d) * 2);
+      ctx.fillStyle = '#B98BFF'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = '#2A1650'; ctx.fillRect(x - r * 0.45, y - r * 0.45, r * 0.9, r * 0.9);
+    }
+  }
+  /** The machine the shell selected (ViewState.selectedMachine, read defensively: may be a machine without modules). */
+  private selMachine(): Machine | null {
+    return (this.view as ViewState & { selectedMachine?: Machine | null }).selectedMachine ?? null;
   }
   private machCtx(nowMs: number): MachineCtx {
     const c = this.mc;

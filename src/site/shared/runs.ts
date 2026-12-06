@@ -14,6 +14,12 @@
 // `endedAt` defaults to Date.now().
 
 export const RUNS_KEY = 'age-of-defense.runs.v1';
+/** Mastery ids a run's `lanes` may name: MasteryId in src/mastery/contract.ts, which are the eight family ids
+ *  (kept here as a copy so this file stays free of imports). */
+export const MASTERY_IDS = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'] as const;
+export type RunLane = (typeof MASTERY_IDS)[number];
+/** At most this many lanes per run. */
+export const MAX_LANES = 8;
 export const MAX_RUNS = 100;
 
 /** How a run ended: the gate fell; the player quit to the title; a saved run was given up with "New run". */
@@ -35,6 +41,12 @@ export interface FinishedRun {
   /** Date.now() when the run ended. */
   endedAt: number;
   end: RunEnd;
+  /** Machines built in the run (machines rework; absent in older runs). */
+  machines?: number;
+  /** Highest machine level reached in the run. */
+  topLevel?: number;
+  /** Main lanes used, as mastery ids, most used first (at most MAX_LANES, no repeats). */
+  lanes?: RunLane[];
 }
 
 function storage(): Storage | null {
@@ -55,6 +67,16 @@ function clean(v: unknown): FinishedRun | null {
   const tech = int(o.tech, 5); if (tech !== undefined) r.tech = tech;
   const kills = int(o.kills); if (kills !== undefined) r.kills = kills;
   const shards = int(o.shards); if (shards !== undefined) r.shards = shards;
+  const machines = int(o.machines); if (machines !== undefined) r.machines = machines;
+  const topLevel = int(o.topLevel); if (topLevel !== undefined) r.topLevel = topLevel;
+  if (Array.isArray(o.lanes)) {
+    const lanes: RunLane[] = [];
+    for (const v of o.lanes) {
+      if ((MASTERY_IDS as readonly unknown[]).includes(v) && !lanes.includes(v as RunLane)) lanes.push(v as RunLane);
+      if (lanes.length >= MAX_LANES) break;
+    }
+    r.lanes = lanes;
+  }
   return r;
 }
 

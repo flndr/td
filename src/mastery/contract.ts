@@ -59,8 +59,16 @@ export interface MasteryRules {
   laneOrder: readonly MasteryId[];
   /** Most levels (= mastery points) one machine can ever have. Far below the cost of the whole tree. */
   pointCap: number;
-  /** Points a node costs. core by grade 0..5; tier by tier number 1..5; synergy by rank 1..3. */
+  /** Points a node costs.
+   *  install: the FIRST core node (grade 0) of a lane, indexed by how many lanes the machine already runs
+   *           (eight entries; going wide gets dearer). Counted by number, not by history: a machine running n
+   *           lanes has paid install[0] + ... + install[n - 1], whatever the order, so refunds are order-free.
+   *  core:    core nodes by grade 0..5; core[0] is unused (install replaces it).
+   *  tier:    tier nodes by the tier's grade COLUMN 1..5 (tier[column - 1]), not by tier number, so short
+   *           paths with bigger tiers cost the same per column as long ones.
+   *  synergy: by rank 1..3. */
   cost: {
+    install: readonly [number, number, number, number, number, number, number, number];
     core: readonly [number, number, number, number, number, number];
     tier: readonly [number, number, number, number, number];
     synergy: readonly [number, number, number];
@@ -82,16 +90,20 @@ export interface MasteryRules {
 export interface CoreText { name: string; line: string }
 
 // The rules of the tree, version 0 (lead's ruling; the design may ask to change them):
-// 1. A machine has a level; each level is bought with gold and gives one mastery point. Points never expire.
-// 2. core(m, g) needs core(m, g - 1) (unless g is 0) and world age >= gradeAge[g].
+// 1. A machine has a level; each level is bought with gold. Its mastery points are min(level, the level cap of
+//    the world age, pointCap). Points never expire.
+// 2. core(m, g) needs core(m, g - 1) (unless g is 0) and world age >= gradeAge[g]. The grade-0 core node of a
+//    lane costs cost.install[n], n = lanes the machine already runs (see MasteryRules.cost).
 //    Owning a mastery's first core node installs that mastery's weapon or system on the machine; every further
 //    core node is its next grade. A machine can run several masteries at once.
 // 3. tier(path, k) needs tier(path, k - 1) and the core node of the tier's column
 //    (column = 6 - tiersInPath + k - 1, so every path ends in the last column).
 // 4. synergy(a+b, rank) needs both core nodes of its column and the rank below it.
 // 5. A node can be refunded when nothing owned depends on it.
-// 6. Gold never dead-ends (vision, pillar 1): when a machine is at the level cap of the world age (or at pointCap),
-//    it can still buy overdrive levels: the same per-level power, no point, at a price that keeps rising.
+// 6. Gold never dead-ends (vision, pillar 1): a machine can buy levels past the level cap of the world age and
+//    past pointCap. Such overdrive levels give the same per-level power and no point, at a price that keeps
+//    rising. When the next age raises the cap, overdrive levels bought earlier hand over their points (rule 1),
+//    so nothing is wasted and there is no reason to hoard gold before an age change.
 
 /** Layered pictures of the machine for the preview's portrait (owner: the machine art). All layers of one
  *  frame share one canvas and camera; draw the chassis first, then the owned masteries' modules in `order`. */

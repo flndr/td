@@ -555,13 +555,13 @@ function cmdLanes(): void {
 
 /** The best machine within the point cap by a greedy search (single nodes or a node plus one follow-up in the same
  *  lane, best worth gained per point), against one full lane and all eight full lanes. */
-function greedy(w: number, lanes: readonly MasteryId[], all: Node[]): { owned: Node[]; pts: number; log: string[] } {
+function greedy(w: number, lanes: readonly MasteryId[], all: Node[], start: Node[] = []): { owned: Node[]; pts: number; log: string[] } {
   const cap = RULES.pointCap;
   const pool = all.filter((n) => n.kind !== 'syn' && lanes.includes(n.m));
   const value = (ns: Node[]): number => both(machineWorth(ns, 0, w));
-  const owned: Node[] = [];
-  let pts = 0, cur = 0;
-  const log: string[] = [];
+  const owned: Node[] = [...start];
+  let pts = start.reduce((a, n) => a + nodeCost(n), 0), cur = value(owned);
+  const log: string[] = start.length ? [`[start: ${[...new Set(start.map((n) => (n as { m: MasteryId }).m))].join(' + ')} full]`] : [];
   for (;;) {
     const set = new Set(owned.map((n) => n.id));
     let best: { add: Node[]; score: number; v: number } | null = null;
@@ -594,14 +594,23 @@ function cmdCap(w: number): void {
     FAMILY_ABILITIES[m].paths.forEach((p) => p.tiers.forEach((t) => all.push(parseNode(`tier:${t}`))));
   }
   const dmgLanes = RULES.laneOrder.filter((m) => !SUPPORT.has(m));
-  const runs = [
-    { name: 'damage lanes only', ...greedy(w, dmgLanes, all) },
-    { name: 'all lanes (Snare/Rally counted as boosting a standard Shooter, i.e. a partner the machine may not have)', ...greedy(w, RULES.laneOrder, all) },
-  ];
+  const fullOf = (m: MasteryId): Node[] => all.filter((n) => (n.kind === 'core' || n.kind === 'tier') && n.m === m && !illegal(n, new Set(), w).startsWith('grade column'));
+  const costOf = (ns: Node[]): number => ns.reduce((a, n) => a + nodeCost(n), 0);
+  // greedy from several starts (it is myopic: a lane's worth can come late, from two full paths together):
+  // empty, every damage lane full, every pair of damage lanes full, whenever they fit in the cap
+  const starts: Node[][] = [[]];
+  for (const a of dmgLanes) {
+    if (costOf(fullOf(a)) <= cap) starts.push(fullOf(a));
+    for (const b of dmgLanes) if (a < b && costOf(fullOf(a)) + costOf(fullOf(b)) <= cap) starts.push([...fullOf(a), ...fullOf(b)]);
+  }
+  const tries = starts.map((st) => greedy(w, dmgLanes, all, st));
+  const value = (ns: Node[]): number => both(machineWorth(ns, 0, w));
+  tries.sort((x, y) => value(y.owned) - value(x.owned));
+  console.log(`greedy over ${tries.length} starts, damage lanes only (Snare, Rally and Treasury only make sense next to damage they boost), cap ${cap} points, ${RULES.worldAges[w].name} (old world ${oldWorldOf(w)}); best three:`);
+  const runs = tries.slice(0, 3).map((r) => ({ name: '', ...r }));
   for (const r of runs) {
-    console.log(`greedy best machine, ${r.name}, within the cap of ${cap} points in ${RULES.worldAges[w].name} (old world ${oldWorldOf(w)}): ${r.pts} points, worth ${f2(both(machineWorth(r.owned, 0, w)))} (no level bonus)`);
-    console.log('  order: ' + r.log.join(', '));
-    console.log('  machine: ' + modulesOf(r.owned).map((x) => `${x.m} ${roman(x.g)} [${pathCounts(x.picks).join('/')}]`).join('; '));
+    console.log(`  ${f2(value(r.owned))} (${r.pts} pts): ${modulesOf(r.owned).map((x) => `${x.m} ${roman(x.g)} [${pathCounts(x.picks).join('/')}]`).join('; ')}`);
+    console.log('     order: ' + r.log.join(', '));
   }
   const owned = runs[0].owned, pts = runs[0].pts;
   void pts;
@@ -629,10 +638,9 @@ function cmdCap(w: number): void {
     dmgAll += v;
     if (v > bestDmg.v) bestDmg = { m, v, pts: ns.reduce((a, n) => a + nodeCost(n), 0) };
   }
-  const anyW = both(machineWorth(runs[1].owned, 0, w));
   console.log(`\nno level bonus:`);
   console.log(`  best legal damage machine ${f2(both(raw))} = x${(both(raw) / bestDmg.v).toFixed(2)} one full ${bestDmg.m} lane (${bestDmg.pts} pts), ${(100 * both(raw) / dmgAll).toFixed(0)}% of all five damage lanes at once (${f2(dmgAll)})`);
-  console.log(`  best legal machine, any lanes ${f2(anyW)} = x${(anyW / bestLane.v).toFixed(2)} one full ${bestLane.m} lane, ${(100 * anyW / both(everything)).toFixed(0)}% of all eight lanes (${everyPts} pts; Snare and Rally as boosting a standard Shooter)`);
+  console.log(`  = ${(100 * both(raw) / both(everything)).toFixed(0)}% of all eight lanes (${f2(both(everything))}, ${everyPts} pts; Snare and Rally there as boosting a standard Shooter)`);
   console.log(`with the level bonus at level ${cap} (x${levelMul(cap).toFixed(2)}) the damage machine is ${f2(both(bestLegal))}; the cap is ${(100 * cap / (everyPts + synPts)).toFixed(0)}% of the tree's ${everyPts + synPts} points`);
 }
 

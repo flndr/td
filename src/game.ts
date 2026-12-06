@@ -208,6 +208,8 @@ export class Game implements GameApi {
   private effT = 0;           // board efficiency sampling (ctx.hpPerGold)
   private effLast = 0;
   private effRate = 0;        // moving average of combat damage dealt per second while waves are out
+  /** The Rally modules of the board in tower order (rebuilt by every recompute for its Rally pass). */
+  private rallies: TowerX[] = [];
   private combatSpent = 0;    // gold in non-Treasury towers (recompute)
   private treSecs = 0;        // gold in Treasuries per gold of their income a second (recompute; 0 = none)
   private wXpPerGold = 1;
@@ -1001,11 +1003,19 @@ export class Game implements GameApi {
     }
     this.toll.fill(1);
     // Rally boosts: strongest wins, they do not add up. Boost hooks may reshape what a Rally gives.
+    // Only the Rally modules give: the pass walks receivers x Rallies (in board order, so ties fall as they
+    // always did), not towers x towers (stage 0d; MASTERY_BUILD_PLAN 2.3).
     const bo = this.bo;
-    for (const t of towers) {
+    const rallies = this.rallies;
+    rallies.length = 0;
+    for (let i = 0; i < towers.length; i++) if (towers[i].type === 'rally') rallies.push(towers[i]);
+    const nr = rallies.length;
+    for (let i = 0; nr > 0 && i < towers.length; i++) {
+      const t = towers[i];
       const combat = t.type !== 'rally' && t.type !== 'treasury';
-      for (const b of towers) {
-        if (b.type !== 'rally' || b === t) continue;
+      for (let j = 0; j < nr; j++) {
+        const b = rallies[j];
+        if (b === t) continue;
         const dx = b.x - t.x, dy = b.y - t.y;
         const inRange = dx * dx + dy * dy <= b.s.range * b.s.range + 1e-6;
         const hooks = b.hk.boost;

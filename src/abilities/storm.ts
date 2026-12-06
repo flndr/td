@@ -22,7 +22,7 @@ import { AGE_IDS } from '../data/ages';
 import { TM_CHARGING, EF_FAMILY } from '../data/marks';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET,
+  F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET, SYN_ARC_FREE_JUMP,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
 import { defineFamily, num, tier } from './define';
@@ -114,6 +114,21 @@ const BOLT_BUF: number[][] = [];
 for (let n = 0; n <= BOLT_PTS; n++) BOLT_BUF.push(new Array<number>(n * 2).fill(0));
 /** > 0 while this module deals secondary damage (sparks, arcs): the kill hook and stormChargeArc ignore it. */
 let secondary = 0;
+/** The tower whose own shot (fire) is striking right now, else null (sky strikes, Overload, free chains). */
+let firing: SimTower | null = null;
+/** True while t deals the hits of its own shot (fire, free shots and Echo included): a synergy node that
+ *  changes "the next shot" tells it from Thunderhead, Overload and free chains with this. */
+export function stormFiring(t: SimTower): boolean { return firing === t; }
+/** What synergy nodes hand to the chain loop (src/abilities/synergies.ts sets it; read once per strike and only
+ *  for a module whose hook table carries the flag). freeJumpHits: Superconductor (SYN_ARC_FREE_JUMP), the most
+ *  enemies one shot may hit while its jumps onto Slowed or Frozen enemies are free. */
+export const stormSynergy = { freeJumpHits: (): number => 0 };
+/** Hits a shot of t may reach through free jumps (Superconductor), 0 = t does not own it. */
+function freeHits(t: SimTower): number {
+  if (!(t.hk.flags & SYN_ARC_FREE_JUMP)) return 0;
+  const v = stormSynergy.freeJumpHits();
+  return v > MAX_HITS ? MAX_HITS : v > 0 ? Math.floor(v) : 0;
+}
 
 // ---------------------------------------------------------------------------------------------------- helpers
 /** Whether t owns tier id (same as registry.hasTier; registry.ts imports this module, so no import back). */
@@ -133,10 +148,15 @@ function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
 function maxReach(jump: number): number { return Math.min(CHARGE_JUMP_CAP, Math.max(jump, jump * CHARGE_JUMP_MUL)); }
 
 /** Hits one shot of t may deal at most (FINAL.md: chain 1 + chain, Fork 1 + split x chain, Storm Tree max_hits; all <= 48). */
-export function shotCap(t: SimTower): number {
+function paidCap(t: SimTower): number {
   const c = Math.max(0, t.s.chain);
   const cap = hasTier(t, 'storm.fork.3') ? TREE_MAX : hasTier(t, 'storm.fork.1') ? 1 + FORK_SPLIT * c : 1 + c;
   return Math.min(MAX_HITS, cap);
+}
+/** The same for the panel: with Superconductor a shot through a cold field reaches its free-jump limit. */
+export function shotCap(t: SimTower): number {
+  const cap = paidCap(t);
+  return t.hk.flags & SYN_ARC_FREE_JUMP ? Math.max(cap, freeHits(t)) : cap;
 }
 
 /** "Another lane row": its lane distance from `cur` is far more than the straight distance (across a bend). */
@@ -172,7 +192,7 @@ function drawTree(t: SimTower, len: number, ox: number, oy: number, ctx: Ability
  * One full strike of t starting on `first`: the tree (or chain), falloff, Rebound, bolts. `dmg` = damage of the
  * first hit (stack and Thunderhead multipliers included). Starts its own shot (hit cap and marks). Returns hits.
  */
-function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: number, ctx: AbilityCtx): number {
+function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: number, ctx: AbilityCtx, freeChain = false): number {
   const mark = ctx.beginShot(t);
   const fork = hasTier(t, 'storm.fork.1');
   const tree = hasTier(t, 'storm.fork.3');
@@ -182,8 +202,13 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   if (tree && TREE_FALLOFF < loss) loss = TREE_FALLOFF;
   if (CLAP_FALLOFF < loss && hasTier(t, 'storm.thunder.1')) loss = CLAP_FALLOFF;
   const step = 1 - loss;
-  const forkClap = fork && hasTier(t, 'storm.thunder.1') && CLAP_TREE_DIV > 0;
-  let cap = shotCap(t);
+  // a free chain (stormFreeChain) is at normal damage from its first strike on: nothing left to divide
+  const forkClap = !freeChain && fork && hasTier(t, 'storm.thunder.1') && CLAP_TREE_DIV > 0;
+  let cap = paidCap(t);
+  // Superconductor (synergy node): a jump onto a Slowed or Frozen enemy uses up none of the shot's jumps and
+  // loses no damage (it stays in its parent's generation), until the shot has hit freeMax enemies
+  const freeMax = freeHits(t);
+  let freeN = 0; // free nodes so far: len - freeN nodes count against cap
   const statik = hasTier(t, 'storm.static.2'); // Static Charge: a node this Storm Charged jumps once more
   const jump = t.s.jump ?? 1.6;
   const reach = maxReach(jump);
@@ -193,12 +218,43 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   first.mark = mark;
   nodes[0] = first; gen[0] = 0; parent[0] = -1;
   let len = 1;
-  for (let head = 0; head < len && len < cap; head++) {
+  for (let head = 0; head < len && (len - freeN < cap || len < freeMax); head++) {
     const cur = nodes[head];
     let k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
     if (statik && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { k++; if (cap < MAX_HITS) cap++; }
     const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
     let nc = 0;
+    if (freeMax > 0) {
+      // children one at a time, counted as they are chosen: nearest first; one that would use up a jump only
+      // while the shot has jumps left, a Slowed or Frozen one for free while it is under freeMax hits
+      const time = ctx.time;
+      while (nc < k && len < MAX_HITS) {
+        const canPay = len - freeN < cap, canFree = len < freeMax;
+        if (!canPay && !canFree) break;
+        let best = -1, bd = Infinity, bestFree = false, row = false;
+        for (let i = 0; i < m; i++) {
+          const o = qbuf[i];
+          if (o.mark === mark) continue;
+          const dx = o.x - cur.x, dy = o.y - cur.y, d2 = dx * dx + dy * dy;
+          const r = jumpTo(o, jump, time);
+          if (d2 > r * r) continue;
+          const fr = canFree && isSlowed(o, time);
+          if (!fr && !canPay) continue;
+          // Leaping Arc: once per shot the first jump of a node prefers an enemy on another lane row
+          const orow = leapLeft && nc === 0 && otherRow(cur, o, Math.sqrt(d2));
+          if (orow !== row ? !orow : d2 >= bd) continue;
+          bd = d2; best = i; bestFree = fr; row = orow;
+        }
+        if (best < 0) break;
+        if (row) leapLeft = false;
+        const o = qbuf[best];
+        o.mark = mark;
+        nodes[len] = o; gen[len] = gen[head] + (bestFree ? 0 : 1); parent[len] = head; len++;
+        if (bestFree) freeN++;
+        nc++;
+      }
+      continue;
+    }
     // Leaping Arc: once per shot the first jump of a node prefers an enemy on another lane row
     if (leapLeft) {
       let best = -1, bd = Infinity;
@@ -247,7 +303,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
 
   // ---- 3. Rebound: jumps that found no unhit enemy strike the first target again
   if (hasTier(t, 'storm.thunder.2')) {
-    let spare = Math.max(0, t.s.chain) - (len - 1);
+    let spare = Math.max(0, t.s.chain) - (len - 1 - freeN);
     let n = 0;
     while (spare-- > 0 && first.alive && ctx.canHit()) { ctx.hurt(first, dmg * REB_DMG, t, F_CRIT); hits++; n++; }
     if (n > 0) ctx.fx.ability('storm.thunder.2', first.x, first.y, first.x, first.y - 1, n, t);
@@ -282,13 +338,29 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
     mul = 1 + Math.min(REB_MAX, REB_PER * t.ab[AB_STACK_N]);
     t.pips = t.ab[AB_STACK_N]; t.pipsMax = REB_STACKS;
   }
+  firing = t;
   strike(t, e, t.s.dmg * mul, t.x, t.y, ctx);
+  firing = null;
   if (clap) {
     ctx.fx.shake(0.25);
     ctx.fx.ability('storm.thunder.1', t.x, t.y, e.x, e.y, 0, t);
   }
   sound(t, ctx, clap);
   return true;
+}
+
+/**
+ * A free chain of t that starts on `first` (synergy nodes: Dynamo Barrel): one strike with t's jumps and
+ * abilities, drawn from (ox, oy), at t's NORMAL damage: Thunderclap's damage_mul is taken out of every strike of
+ * it (as for the later strikes of a Fork tree), there is no Rebound stack bonus, t's cooldown and counters are
+ * not touched and no shot hook runs. Returns the hits it dealt.
+ */
+export function stormFreeChain(t: SimTower, first: SimEnemy, ox: number, oy: number, ctx: AbilityCtx): number {
+  if (!first.alive) return 0;
+  const dmg = hasTier(t, 'storm.thunder.1') && CLAP_DMG > 0 ? t.s.dmg / CLAP_DMG : t.s.dmg;
+  const hits = strike(t, first, dmg, ox, oy, ctx, true);
+  sound(t, ctx, false);
+  return hits;
 }
 
 // ---------------------------------------------------------------------------------------------------- Leaping Arc sparks

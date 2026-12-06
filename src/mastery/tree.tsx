@@ -7,7 +7,7 @@ import { useRef, useState } from 'preact/hooks';
 import type { NodeId } from './contract';
 import { MASTERY_RULES } from './data/rules';
 import { LaneGlyph, LockI, PathGlyph } from './glyphs';
-import { NAME_LINE, NAME_WIDTH, layoutTree, railPath, type Mode, type NodeGeo, type TreeLayout } from './layout';
+import { NAME_LINE, TAB, layoutTree, railPath, type LayoutOptions, type Mode, type NodeGeo, type TreeLayout } from './layout';
 import { TREE, canBuy, coreCount, cost, nodeLabel, numeral, pointsSpent, reasonText, type BuyCheck, type MachineBuild, type TreeNode } from './model';
 
 export const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
@@ -37,11 +37,11 @@ export function nodeStatuses(b: MachineBuild): Map<string, NodeStatus> {
 
 // ---------- layouts ----------
 const layouts = new Map<string, TreeLayout>();
-/** The tree's geometry: 'bands' for the phone, 'columns' for wide screens; `names` = lanes drawn tall with names. */
-export function getLayout(mode: Mode, names?: ReadonlySet<string>): TreeLayout {
-  const key = mode + ':' + (mode === 'bands' && names ? TREE.lanes.filter((l) => names.has(l.id)).map((l) => l.id).join(',') : '');
+/** The tree's geometry, cached: 'bands' for a machine's own tree and the phone, 'columns' for the wall chart. */
+export function getLayout(mode: Mode, opts: LayoutOptions = {}): TreeLayout {
+  const key = `${mode}:${opts.machine ? 'm' : ''}${opts.names ? 'n' : ''}:${(opts.lanes ?? []).join(',')}`;
   let L = layouts.get(key);
-  if (!L) { L = layoutTree(TREE, mode, mode === 'bands' ? names : undefined); layouts.set(key, L); }
+  if (!L) { L = layoutTree(TREE, mode, opts); layouts.set(key, L); }
   return L;
 }
 
@@ -74,9 +74,9 @@ function stateWords(n: TreeNode, st: NodeStatus, b: MachineBuild): string {
 const textWidth = (s: string, size: number): number => s.length * size * 0.56;
 
 /** A name on at most two lines, broken at the space that keeps the longer line shortest. */
-export function nameLines(name: string): string[] {
+export function nameLines(name: string, oneLine = 10): string[] {
   const words = name.trim().split(/\s+/);
-  if (words.length < 2 || name.length <= 10) return [name];
+  if (words.length < 2 || name.length <= oneLine) return [name];
   let best = [name], bestLen = name.length;
   for (let i = 1; i < words.length; i++) {
     const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
@@ -86,9 +86,10 @@ export function nameLines(name: string): string[] {
   return best;
 }
 
-function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b, onTap, onHover }: {
+function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b, swap, onTap, onHover }: {
   n: TreeNode; g: NodeGeo; st: NodeStatus; mode: Mode; hit: number; sel: boolean; onRoute: boolean; isFresh: boolean; isNext: boolean; price: number;
-  b: MachineBuild; onTap: (id: NodeId) => void; onHover: ((id: NodeId | null) => void) | null;
+  b: MachineBuild; /** A combination node whose second lane is drawn above it. */ swap: boolean;
+  onTap: (id: NodeId) => void; onHover: ((id: NodeId | null) => void) | null;
 }): JSX.Element {
   const lane = TREE.lane[n.lane];
   const r = g.r;
@@ -96,7 +97,10 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
   const cls = `mt-nd mt-nd-${n.kind} is-${st.state}` + (st.near ? ' is-near' : '') + (sel ? ' is-sel' : '') + (onRoute ? ' is-route' : '') + (isFresh ? ' is-fresh' : '')
     + (isNext ? ' is-next' : '') + (n.kind === 'tier' && n.last ? ' is-cap' : '');
   const style: Record<string, string> = { '--c': lane.colour };
-  if (n.kind === 'synergy') style['--c2'] = TREE.lane[n.laneB].colour;
+  if (n.kind === 'synergy') {
+    style['--c'] = swap ? TREE.lane[n.laneB].colour : lane.colour;
+    style['--c2'] = swap ? lane.colour : TREE.lane[n.laneB].colour;
+  }
   const half = Math.max(hit, r * 2 + 6) / 2;
   let inner: JSX.Element;
   if (n.kind === 'core') {
@@ -128,7 +132,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
   }
   const br = big ? 7.5 : 6.4;
   const bo = r * 0.74 + (n.kind === 'core' ? 1 : 0);
-  const lines = g.named ? nameLines(n.name) : null;
+  const lines = g.name ? nameLines(n.name, g.name.max > 60 ? 13 : 10) : null;
   return (
     <g class={cls} style={style} transform={`translate(${g.x} ${g.y})`} role="button" tabIndex={0} data-id={n.id}
       aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, b)}`}
@@ -141,9 +145,10 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
       {onRoute && <circle class="mt-nd-routering" r={r + (big ? 5 : 4.5)} />}
       {isNext && <circle class="mt-nd-nextring" r={r + (big ? 6.5 : 5.5)} />}
       {inner}
-      {lines && lines.map((t, i) => (
-        <text key={i} class="mt-nm" y={r + NAME_LINE + i * NAME_LINE}
-          textLength={textWidth(t, 9) > NAME_WIDTH ? NAME_WIDTH : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
+      {lines && g.name && lines.map((t, i) => (
+        <text key={i} class="mt-nm" x={g.name!.dx} text-anchor={g.name!.anchor}
+          y={g.name!.dy + (g.name!.up ? -(lines.length - 1 - i) * NAME_LINE : i * NAME_LINE)}
+          textLength={textWidth(t, 9) > g.name!.max ? g.name!.max : undefined} lengthAdjust="spacingAndGlyphs">{t}</text>
       ))}
       {st.state === 'buy' && (
         <g class="mt-nd-badge" transform={`translate(${bo} ${-bo})`}>
@@ -162,10 +167,9 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
 export interface TreeViewProps {
   build: MachineBuild;
   statuses: ReadonlyMap<string, NodeStatus>;
-  /** 'bands': lanes stacked down the page (phone). 'columns': lanes side by side (wide screens). */
-  mode: Mode;
-  /** Lanes drawn tall with every node's name under its socket (phone arrangement). */
-  names?: ReadonlySet<string>;
+  /** What to draw and where: getLayout('bands', { lanes, machine: true, names: true }) for a machine's own tree,
+   *  getLayout('bands') or getLayout('columns') for all eight lanes. */
+  layout: TreeLayout;
   selected: NodeId | null;
   /** Nodes on the way to the selected locked node. */
   route: ReadonlySet<string>;
@@ -178,9 +182,11 @@ export interface TreeViewProps {
   onBackground?: () => void;
 }
 
-export function TreeView({ build: b, statuses: st, mode, names, selected: sel, route, fresh: fr, next, onTap, onBackground }: TreeViewProps): JSX.Element {
-  const L = getLayout(mode, names);
+export function TreeView({ build: b, statuses: st, layout: L, selected: sel, route, fresh: fr, next, onTap, onBackground }: TreeViewProps): JSX.Element {
+  const mode = L.mode;
   const bands = mode === 'bands';
+  const F = L.fusion;
+  const fusedOn = !!F && own(TREE.lane[F.first].core[0].id) && own(TREE.lane[F.second].core[0].id);
   const own = (id: string): boolean => st.get(id)?.state === 'owned';
   const spentLanes = pointsSpent(b).lanes;
   const svgRef = useRef<SVGSVGElement>(null);

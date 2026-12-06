@@ -173,3 +173,22 @@ describe.skipIf(!READY)('machines in the game (needs the simulation\'s buildMach
     expect(replaySetup(d.setup).lanes[0].machines[0].modules.length).toBeGreaterThan(0);
   });
 });
+
+describe('at most two masteries per machine', () => {
+  const OLD_V2 = 'AODLAB2.WzIsImUzZmE0NDAyNSIsIjA3MzliMWU4IixbMCwyMCw0LCIwIiw0MCw0MCwwLDAsMV0sW10sW1tbNCw1LDQwLCJBT00xLjQwLmYucjVkNC50NXAxdDMucl90MiIsIjAwMDEwMjAzMDQwNjA3MDgwZzBsMG0wbjBvMHAwcjBzMHQwdTRmNGciLCIiXV0sW1s0LDUsNDEsIkFPTTEuNDEuZi5yNWQ0LnQ1cDF0My5yX3QyIiwiMDAwMTA2MGwwbTRmMHIwMjA3MG4wczBnMDMwbzRnMHQwODA0MHAwdSIsIiIsImRlcG90Il0sWzUsNSwxMiwiQU9NMS4xMi5mLnIyLnNoMmwxdjEucl9zaDEiLCIxNjE3MWMwbDBtNGkxbSIsIiIsInNpZ25hbC1ndW4iXV1dLFtbMCwwLDAsMTIwLDE0NzY1MCwyOTcyLDEyOTUzLDFdLFs1NzQ3NywxOTA3LDE1OCwxOCw5ODIxOSwzMDEzLDE1MDEzLDFdXV0'; // an AODLAB2 setup copied from the page before the two-mastery ruling
+  test('an AODLAB2 setup made before still loads', () => {
+    const d = decodeSetup(OLD_V2);
+    if (!d.ok) throw new Error(d.error);
+    expect(d.setup.lanes.length).toBe(2);
+    for (const l of d.setup.lanes) for (const m of l) expect(validate({ level: m.level, worldAge: 1, nodes: m.nodes }).ok).toBe(true);
+  });
+  test('a three-mastery build is trimmed with a note, not refused', () => {
+    const three = ['spine:shooter:0', 'spine:rally:0', 'spine:storm:0'] as const;
+    const code = encodeSetup({ source: { ...defaultSource(), wave: 130 }, lanes: [[{ c: 4, r: LANE_ROW - 1, level: 60, nodes: [...three], modes: {} }]], meta: {} });
+    const d = decodeSetup(code);
+    if (!d.ok) throw new Error(d.error);
+    const m = d.setup.lanes[0][0];
+    expect(m.nodes.filter((n) => n.endsWith(':0')).length).toBe(2);
+    expect(d.notes.join(' ')).toMatch(/left out|dropped/);
+  });
+});

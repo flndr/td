@@ -184,7 +184,7 @@ function decodeInner(text: string): DecodeResult {
       // the nodes of the build code at the top world age (the run's world age trims them below)
       const set = bd && bd.ok ? decodeBuild(bcode.replace(/^(AOM1\.\d+\.)[a-z]+/i, '$1f')) : null;
       const ids: NodeId[] = set && set.ok ? [...set.build.nodes] : [];
-      if (bd && bd.ok && bd.dropped.length) notes.push(`Lane ${li + 1}: ${bd.dropped.length} node(s) of a machine are not in this version of the tree and were left out.`);
+      if (bd && bd.ok && bd.dropped.length) notes.push(`Lane ${li + 1}: ${bd.dropped.length} node(s) of a machine do not fit the current tree rules (for example a third mastery: a machine runs at most two) and were left out.`);
       // buy order: positions in the tree's list, used when they name exactly the build's nodes
       const byOrder: NodeId[] = [];
       for (let i = 0; i < ord.length; i += 2) { const n = TREE.list[parseInt(ord.slice(i, i + 2), 36)]; if (n) byOrder.push(n.id); }

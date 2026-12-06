@@ -1021,11 +1021,14 @@ export class SpriteRenderer implements RendererApi {
     const selected = (!!sel && sel.host === m) || this.selMachine() === m;
     this.mlook.marks(this.machCtx(nowMs), m, this.machRanked[mi], this.machRankN[mi], f ? f.node : -1e9, f ? f.nodeFam : '', f ? f.level : -1e9, selected);
     // things to do on this machine: points to spend (a bobbing gold plus), a free item slot while the stash holds
-    // an item (a violet socket); on the right of the pad's front edge
+    // an item (a violet socket)
     const ctx = this.ctx, S = this.S, d = this.dpr;
-    let x = m.x * S + 0.36 * S;
-    const y = (m.y + 0.5) * S + 0.22 * S + Math.sin(nowMs / 220 + m.id) * 0.02 * S;
+    // above the machine, clear of its modules (the look's top; the main form's top for the fallback)
     const r = Math.max(3.5 * d, 0.075 * S);
+    let top = this.mlook.top(m, this.machRanked[mi], this.machRankN[mi], nowMs);
+    if (top <= 0) { const rep = machineRep(m); const p = rep ? this.art.tower(towerFamily(rep), towerAge(rep), nowMs) : null; top = p ? p.form.top : 30; }
+    let x = m.x * S + 0.22 * S;
+    const y = (m.y + 0.5) * S - top * (S / PPT) - r - 2 * d + Math.sin(nowMs / 220 + m.id) * 0.02 * S;
     if ((m.pointsLeft ?? 0) > 0) {
       ctx.fillStyle = 'rgba(14,10,8,0.85)'; dot(ctx, x, y, r + 1.4 * d);
       ctx.fillStyle = '#FFD23F'; dot(ctx, x, y, r);

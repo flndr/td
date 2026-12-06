@@ -696,6 +696,16 @@ export const rally = defineFamily('rally', {
 }, { stepFamily });
 
 // ------------------------------------------------------------------------------------------------ for the core / UI
+/** For synergy nodes (Fire Order): one free shot of X through the family's free-shot queue, as on a Sync Fire
+ *  beat (fired in stepFamily, at most 20 a step over the board, the rest wait for the next step). */
+export function queueFreeShot(X: SimTower, ctx: AbilityCtx): void { enqueue(state(ctx), X, ctx.time); }
+
+/** For synergy nodes (Claim Tag): the enemy R's Spotter marks right now, or null. */
+export function spotterMark(R: SimTower, ctx: AbilityCtx): SimEnemy | null {
+  const rs = state(ctx).per.get(R);
+  return rs && rs.mark && rs.mark.alive && ctx.time < rs.markUntil ? rs.mark : null;
+}
+
 /** "Make champion" (tower panel): rally R's champion becomes the machine of tower `towerId` (or the machine with
  *  that id) if a weapon of it is in R's range and can be boosted. Kept until it is sold or leaves the range.
  *  Returns false if not possible. */

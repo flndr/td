@@ -493,7 +493,7 @@ function MachineSheet({ lane, idx }: { lane: number; idx: number }) {
     if (!d.ok) { setMsg(d.error + ' Copy the build from the tree preview (its Share button) and paste it here.'); return; }
     const ageUp = d.build.worldAge > tAge;
     if (ageUp) E.setSource({ ...E.source.value, ageOverride: CLOCK_MASTERY.firstAge + d.build.worldAge });
-    set({ level: d.build.level, nodes: [...d.build.nodes], preset: undefined }, `Loaded a level ${d.build.level} build with ${d.build.nodes.length} nodes${ageUp ? `; the world is now the ${AGES[CLOCK_MASTERY.firstAge + d.build.worldAge].name} for every lane` : ''}.${d.dropped.length ? ` ${d.dropped.length} node(s) of the code do not fit this version of the tree and were left out.` : ''}`);
+    set({ level: d.build.level, nodes: [...d.build.nodes], preset: undefined }, `Loaded a level ${d.build.level} build with ${d.build.nodes.length} nodes${ageUp ? `; the world is now the ${AGES[CLOCK_MASTERY.firstAge + d.build.worldAge].name} for every lane` : ''}.${d.dropped.length ? ` ${d.dropped.length} node(s) of the code do not fit the current tree rules (a machine runs at most two masteries) and were left out.` : ''}`);
     setPaste('');
   };
   const cap = levelCap(tAge);

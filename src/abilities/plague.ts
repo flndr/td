@@ -16,7 +16,7 @@
 //    by this tower" = this tower holds the enemy's (strongest) poison. One pass for the whole family.
 //  - Spreading is bounded: carrier clouds poison at most 24 x 4 times a second board-wide, and Pandemic jumps
 //    at most PANDEMIC_JUMPS_PER_STEP times per step (a jump needs a carrier death anyway).
-import { TRACK_STEP } from '../config';
+import { MASTERY_GRADES, TRACK_STEP } from '../config';
 import { EF_CARRIER } from '../data/marks';
 import type { PathPoint, TowerId } from '../types';
 import { F_DOT, PCT_HIT_MUL, ownHit, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
@@ -231,6 +231,8 @@ function dropCarriersOf(S: PlagueState, t: SimTower, ctx: AbilityCtx): void {
 
 // ---------------------------------------------------------------- Miasma
 function trackRadiusMul(t: SimTower): number {
+  // a machine's module has no Pool track: its core grades widen its pools (MASTERY_GRADES), and the cloud with them
+  if (t.grade !== undefined && t.host && !t.host.legacy) { const g = MASTERY_GRADES.plague.radius; return g ? g[t.grade] ?? 1 : 1; }
   const s = TRACK_STEP.plague[2];
   return s.mode === 'mul' ? Math.pow(1 + s.step, t.lv[2]) : 1 + s.step * t.lv[2];
 }

@@ -187,6 +187,17 @@ function addMachine(c: number, r: number, mods: TowerId[], level: number, overdr
   machines.push(m);
   return m;
 }
+if (SCENE === 'pairs') {
+  // every mastery alone (row 3) and all 28 pairs (rows 4, 6, 7, 9, 10), no enemies: can machines be told apart?
+  st.towers.length = 0; st.zones.length = 0; st.enemies.length = 0;
+  (st as unknown as { machines: Machine[] }).machines = machines;
+  ORDER.forEach((f, i) => addMachine(i, 3, [f], 12, 0));
+  const slots: [number, number][] = [];
+  for (const r of [4, 9, 10]) for (let c = 0; c < 8; c++) slots.push([c, r]);
+  for (const r of [6, 7]) for (let c = 2; c < 10; c++) slots.push([c, r]);
+  let k = 0;
+  for (let i = 0; i < ORDER.length; i++) for (let j = i + 1; j < ORDER.length; j++) { const [c, r] = slots[k++]; addMachine(c, r, [ORDER[i], ORDER[j]], 20, 0); }
+}
 if (SCENE === 'machines' || SCENE === 'mcrowd') {
   st.towers.length = 0; st.zones.length = 0;
   (st as unknown as { machines: Machine[] }).machines = machines;
@@ -194,12 +205,12 @@ if (SCENE === 'machines' || SCENE === 'mcrowd') {
     addMachine(2, 3, [], 1, 0);
     addMachine(4, 3, ['bombard'], 6, 0);
     addMachine(6, 3, ['marksman', 'storm'], 24, 0);
-    addMachine(4, 6, ['shooter', 'snare', 'plague', 'rally'], 47, 3);
+    addMachine(4, 6, ['shooter', 'snare'], 47, 3);
     addTower('shooter', 6, 6, st.worldAge); // a legacy tower for comparison
   } else {
     const tiles: [number, number][] = [[0, 3], [2, 3], [4, 3], [6, 3], [9, 3], [0, 6], [3, 6], [5, 6], [7, 6], [9, 6], [1, 9], [3, 9], [5, 9], [7, 9], [2, 12], [6, 12]];
     for (const [c, r] of tiles) {
-      const n = 2 + Math.floor(rnd() * 3);
+      const n = 1 + Math.floor(rnd() * 2); // at most two masteries per machine (owner's ruling)
       const pool = [...ORDER];
       const mods: TowerId[] = [];
       for (let k = 0; k < n; k++) mods.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);

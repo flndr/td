@@ -48,6 +48,10 @@ export interface PairDef {
   name: string;                 // the hybrid's name, e.g. for Cryo + Mortar; our own, in the machine theme
   line: string;                 // one sentence: what the two do together (<= 90 characters)
   fantasy: string;              // two sentences for the catalogue: what it looks like on the board, why it is fun
+  /** Further combination ideas for this pair that are not built: one line each, for the owner to pick from. */
+  ideas?: readonly string[];
+  /** True for the designer's favourite pairs (shown first in the catalogue). */
+  favourite?: boolean;
 }
 
 /** An example build shown in the preview: the nodes in the order they are bought. Must be legal under the rules. */

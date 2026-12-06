@@ -80,6 +80,8 @@ export interface MachineLook {
   shadow(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean;
   /** The standing body (y-sorted pass); false = the renderer draws the main module's family form instead. */
   body(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean;
+  /** Height of the machine's top above its anchor in px at 78 px/tile (for marks above it), or 0 = unknown. */
+  top(m: Machine, ranked: Tower[], n: number, nowMs: number): number;
   /** Ground mark (ring) under the machine, drawn with the rings, before anything stands. */
   ground(c: MachineCtx, m: Machine, ranked: Tower[], n: number, marks: number): void;
   /** The marks drawn on the machine after its body (pips, level chevrons), in the y-sorted pass. */
@@ -182,6 +184,7 @@ export class FallbackMachineLook implements MachineLook {
   constructor(private ring: (fam: Family) => { c: CanvasImageSource; ax: number; ay: number; w: number; h: number }, private font: string) {}
 
   shadow(): boolean { return false; }
+  top(): number { return 0; }
   body(_c: MachineCtx, _m: Machine, _r: Tower[], n: number): boolean { return n === 0; } // bare pad: drawn by ground + marks
 
   ground(c: MachineCtx, m: Machine, ranked: Tower[], n: number, _marks: number): void {
@@ -315,11 +318,18 @@ export class SpriteMachineLook implements MachineLook {
     const { ctx, S, k } = c, d = a.data;
     const gx = m.x * S, gy = (m.y + 0.5) * S;
     draw(ctx, a.img, d.chassis.base, gx, gy, k);
+    // the paint band in the main mastery's colour (pre-painted frames)
+    const band = n > 0 && d.chassis.bands ? d.chassis.bands[ranked[0].type as Family] : undefined;
+    if (band) draw(ctx, a.img, band, gx, gy, k);
     for (const fam of d.order) {
       const t = this.has(ranked, n, fam);
       const mod = d.modules[fam];
       if (!t || !mod) continue;
-      draw(ctx, a.img, mod.base, gx, gy, k);
+      const idle = mod.idle;
+      if (idle && idle.frames.length) {
+        const spun = ((t.marks ?? 0) & (1 << 10)) !== 0; // TM_SPUN doubles the loop speed, as on towers
+        draw(ctx, a.img, idle.frames[Math.floor((c.nowMs / 1000) * idle.fps * (spun ? 2 : 1)) % idle.frames.length], gx, gy, k);
+      } else draw(ctx, a.img, mod.base, gx, gy, k);
       if (mod.turret && mod.turret.frames.length) {
         const f = mod.turret.frames[facing16(t.angle) % mod.turret.frames.length];
         let rx = 0, ry = 0;
@@ -328,6 +338,14 @@ export class SpriteMachineLook implements MachineLook {
       }
     }
     return true;
+  }
+
+  top(m: Machine, ranked: Tower[], n: number, nowMs: number): number {
+    const a = this.get(m, nowMs);
+    if (!a) return 0;
+    let t = a.data.chassis.top;
+    for (let q = 0; q < n; q++) { const mod = a.data.modules[ranked[q].type as Family]; if (mod && mod.top > t) t = mod.top; }
+    return t;
   }
 
   marks(c: MachineCtx, m: Machine, ranked: Tower[], n: number, fxNode: number, fxNodeFam: string, fxLevel: number, selected: boolean): void {

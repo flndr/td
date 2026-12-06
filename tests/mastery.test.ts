@@ -8,7 +8,7 @@ import { FAMILY_ABILITIES, TIERS, type TierId } from '../src/data/abilities';
 import { DEFAULT_MAX_LANES, spineId, synergyId, tierNodeId, type CoreText, type Grade, type MasteryId, type MasteryRules, type NodeId, type PairDef, type SynergyDef } from '../src/mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
 import { PAIRS, SYNERGIES } from '../src/mastery/data/synergies';
-import { layoutTree } from '../src/mastery/layout';
+import { layoutTree, railPath } from '../src/mastery/layout';
 import {
   TREE, buildTree, buy, buyable, canBuy, canRefund, canonicalOrder, coreCount, cost, dataProblems, decode, encode, fit,
   installCost, itemSlots, lanesOf, lanesRun, levelCap, levelGold, levelGoldSum, machineName, machinePair, maxLanes, nextNode, pairOf, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
@@ -432,7 +432,7 @@ describe('rule 4a: a machine runs two masteries at most', () => {
         expect(pairOf(p.b, p.a, tree)).toBe(p);
         expect(p.name.length).toBeGreaterThan(0);
         for (const s of p.nodes) expect([s.lane, s.laneB].sort()).toEqual([p.a, p.b].sort());
-        expect(p.nodes.map((s) => s.rank)).toEqual(p.nodes.map((_, i) => i + 1));
+        expect(p.nodes.map((s) => s.rank as number)).toEqual(p.nodes.map((_, i) => i + 1));
       }
       expect(tree.pairs.reduce((sum, p) => sum + p.nodes.length, 0)).toBe(tree.synergies.length);
     }
@@ -473,7 +473,7 @@ describe('rule 4a: a machine runs two masteries at most', () => {
     expect(encode(d.build, T)).toBe(code);
     // an older code has no items; an unknown item, a 'use' item and a slot the level does not have are left out
     const plain = decode('AOM1.24.m.sh2', T, cat, rules);
-    expect(plain.ok && plain.build.items).toBe(undefined);
+    expect(plain.ok ? plain.build.items : 'not ok').toBeUndefined();
     const odd = decode('AOM1.12.m.sh2~nope~quick~amp', T, cat, rules);
     expect(odd.ok && odd.build.items).toEqual([null, null]);
     expect(encode({ level: 3, worldAge: 0, nodes: [], items: [null, null] }, T)).toBe('AOM1.3.i');
@@ -659,39 +659,102 @@ describe('share code', () => {
 });
 
 describe('the tree drawing (layout.ts)', () => {
-  test('both arrangements place every node, none on top of another, and a phone can tap each one', () => {
-    for (const tree of [T, TREE]) {
-      for (const mode of ['bands', 'columns'] as const) {
-        const L = layoutTree(tree, mode);
-        const placed = tree.list.map((n) => L.nodes[n.id]);
-        expect(placed.every(Boolean)).toBe(true);
-        for (let i = 0; i < placed.length; i++) {
-          for (let j = i + 1; j < placed.length; j++) {
-            const a = placed[i], b = placed[j];
-            const d = Math.hypot(a.x - b.x, a.y - b.y);
-            if (d < a.r + b.r) throw new Error(`${mode}: ${a.id} and ${b.id} overlap (${d.toFixed(1)} apart)`);
-            if (mode === 'bands' && (Math.abs(a.x - b.x) < L.hit - 0.01 && Math.abs(a.y - b.y) < L.hit - 0.01)) throw new Error(`${mode}: the tap squares of ${a.id} and ${b.id} overlap`);
-          }
-          expect(placed[i].x - placed[i].r).toBeGreaterThanOrEqual(0);
-          expect(placed[i].x + placed[i].r).toBeLessThanOrEqual(L.w);
-          expect(placed[i].y + placed[i].r).toBeLessThanOrEqual(L.h);
-        }
-        // every dependency is a drawn link
-        const drawn = new Set(L.links.map((k) => `${k.from}>${k.to}`));
-        for (const n of tree.list) for (const r of n.requires) expect(drawn.has(`${r}>${n.id}`)).toBe(true);
-        expect(L.links.length).toBe(tree.list.reduce((sum, n) => sum + n.requires.length, 0));
+  /** No two sockets on top of each other, none outside the drawing; on the phone no two tap squares overlap. */
+  function sound(L: ReturnType<typeof layoutTree>, what: string): void {
+    const placed = Object.values(L.nodes);
+    for (let i = 0; i < placed.length; i++) {
+      for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i], b = placed[j];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < a.r + b.r) throw new Error(`${what}: ${a.id} and ${b.id} overlap (${d.toFixed(1)} apart)`);
+        if (L.mode === 'bands' && Math.abs(a.x - b.x) < L.hit - 0.01 && Math.abs(a.y - b.y) < L.hit - 0.01) throw new Error(`${what}: the tap squares of ${a.id} and ${b.id} overlap`);
       }
+      expect(placed[i].x - placed[i].r).toBeGreaterThanOrEqual(0);
+      expect(placed[i].x + placed[i].r).toBeLessThanOrEqual(L.w);
+      expect(placed[i].y - placed[i].r).toBeGreaterThanOrEqual(0);
+      expect(placed[i].y + placed[i].r).toBeLessThanOrEqual(L.h);
+    }
+  }
+  /** Every dependency between two placed nodes is a drawn link, and nothing else is. */
+  function linked(L: ReturnType<typeof layoutTree>, tree: Tree): void {
+    const drawn = new Set(L.links.map((k) => `${k.from}>${k.to}`));
+    let want = 0;
+    for (const n of tree.list) {
+      if (!L.nodes[n.id]) continue;
+      for (const r of n.requires) { if (L.nodes[r]) { want++; expect(drawn.has(`${r}>${n.id}`)).toBe(true); } }
+    }
+    expect(L.links.length).toBe(want);
+  }
+
+  test("a machine's tree: its two lanes with the pair's combination lane between their spines", () => {
+    for (const tree of [T, TREE]) {
+      for (const p of tree.pairs) {
+        for (const [a, b] of [[p.a, p.b], [p.b, p.a]] as const) {
+          const L = layoutTree(tree, 'bands', { lanes: [a, b], machine: true, names: true });
+          const what = `${a}+${b}`;
+          sound(L, what);
+          linked(L, tree);
+          // everything of the two lanes and of their pair is there, and nothing of any other lane
+          const want = tree.list.filter((n) => (n.kind === 'synergy' ? p.nodes.some((s) => s.id === n.id) : n.lane === a || n.lane === b)).map((n) => n.id).sort();
+          expect(Object.keys(L.nodes).sort()).toEqual(want);
+          // the first lane is mirrored: branches above its spine; the second has them below; the pair sits between
+          const sa = L.nodes[S(a, 0)].y, sb = L.nodes[S(b, 0)].y;
+          expect(L.lanes.map((l) => [l.id, l.flipped])).toEqual([[a, true], [b, false]]);
+          for (const path of tree.lane[a].paths) for (const t of path.tiers) expect(L.nodes[t.id].y).toBeLessThan(sa);
+          for (const path of tree.lane[b].paths) for (const t of path.tiers) expect(L.nodes[t.id].y).toBeGreaterThan(sb);
+          for (const s of p.nodes) {
+            expect(L.nodes[s.id].y).toBeGreaterThan(sa);
+            expect(L.nodes[s.id].y).toBeLessThan(sb);
+            expect(L.nodes[s.id].x).toBe(L.nodes[S(a, s.column)].x);    // in its grade column, between the two sockets it needs
+          }
+          expect(L.fusion?.pair).toBe(p);
+          expect([L.fusion?.first, L.fusion?.second]).toEqual([a, b]);
+        }
+      }
+      // one mastery: its lane alone, drawn the same way, so nothing moves when the second comes
+      const one = layoutTree(tree, 'bands', { lanes: [tree.lanes[0].id], machine: true, names: true });
+      const two = layoutTree(tree, 'bands', { lanes: [tree.lanes[0].id, tree.lanes[1].id], machine: true, names: true });
+      sound(one, 'one lane');
+      expect(one.fusion).toBeNull();
+      expect(one.lanes[0].flipped).toBe(true);
+      for (const c of tree.lanes[0].core) expect(one.nodes[c.id]).toEqual(two.nodes[c.id]);
       // phone: the tree is drawn across a 375 px screen less 8 px on each side; a tap square is at least 44 px there
+      expect((two.hit * (375 - 16)) / two.w).toBeGreaterThanOrEqual(44);
+      // names: beside every socket of a lane (above in the mirrored lane, below in the other)
+      expect(two.nodes[S(tree.lanes[0].id, 0)].name?.up).toBe(true);
+      expect(two.nodes[S(tree.lanes[1].id, 0)].name?.up).toBe(false);
+    }
+  });
+
+  test('all eight lanes: stacked on the phone, side by side on the wall chart, without combination nodes', () => {
+    for (const tree of [T, TREE]) {
       const B = layoutTree(tree, 'bands');
-      expect((B.hit * (375 - 16)) / B.w).toBeGreaterThanOrEqual(44);
-      // grades run along x on the phone and along y on wide screens: the transpose
       const C = layoutTree(tree, 'columns');
+      for (const L of [B, C]) {
+        sound(L, L.mode);
+        linked(L, tree);
+        expect(Object.keys(L.nodes).length).toBe(159);
+        expect(L.fusion).toBeNull();
+        expect(L.lanes.map((l) => l.id)).toEqual([...tree.rules.laneOrder]);
+      }
+      // grades run along x on the phone and along y on the wall chart: the transpose
       const core = (g: number) => S(tree.rules.laneOrder[0], g);
       expect(B.nodes[core(1)].x).toBeGreaterThan(B.nodes[core(0)].x);
       expect(B.nodes[core(1)].y).toBe(B.nodes[core(0)].y);
       expect(C.nodes[core(1)].y).toBeGreaterThan(C.nodes[core(0)].y);
       expect(C.nodes[core(1)].x).toBe(C.nodes[core(0)].x);
     }
+  });
+
+  test('a lit rail goes round the sockets the machine does not own', () => {
+    const L = layoutTree(T, 'bands', { lanes: ['shooter'], machine: true, names: true });
+    const rail = L.links.find((k) => k.kind === 'rail' && k.to === tn('shooter.longshot.1'))!;
+    expect(rail.via).toEqual([tn('shooter.volley.1'), tn('shooter.hailstorm.1')]);
+    expect(railPath(L, rail, () => true)).toBe(rail.d);
+    const round = railPath(L, rail, (id) => id !== tn('shooter.hailstorm.1'));
+    expect(round).not.toBe(rail.d);
+    expect((round.match(/C/g) ?? []).length).toBe(1);
+    expect((railPath(L, rail, () => false).match(/C/g) ?? []).length).toBe(2);
   });
 });
 

@@ -322,11 +322,16 @@ function drawMachine(ctx: CanvasRenderingContext2D, m: Machine, S: number, k: nu
   if (!a) return false;
   const gx = m.x * S, gy = Y(m.y);
   frame(ctx, a.img, a.f.chassis.base, gx, gy, k);
+  // the paint band in the main mastery's colour, right after the chassis (frames from before the bands have none)
+  const band = m.main && a.f.chassis.bands ? a.f.chassis.bands[m.main.type] : undefined;
+  if (band) frame(ctx, a.img, band, gx, gy, k);
   for (const fam of a.f.order) {
     const t = m.modules.find((x) => x.type === fam);
     const mod = t ? a.f.modules[fam] : null;
     if (!t || !mod) continue;
-    frame(ctx, a.img, mod.base, gx, gy, k);
+    // an idle loop is drawn instead of the base (its first frame is the base)
+    const idle = mod.idle && mod.idle.frames.length ? mod.idle.frames[Math.floor((nowMs / 1000) * mod.idle.fps) % mod.idle.frames.length] : null;
+    frame(ctx, a.img, idle ?? mod.base, gx, gy, k);
     if (mod.turret && mod.turret.frames.length) {
       const fi = facingIndex(Math.cos(t.angle), Math.sin(t.angle), mod.turret.frames.length);
       frame(ctx, a.img, mod.turret.frames[fi], gx, gy, k);

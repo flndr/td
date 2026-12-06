@@ -1,11 +1,11 @@
 // The Railgun's primary tree p:railgun: the piercing slug and its three paths (Velocity -> Hypervelocity, Mass ->
 // Mass Driver, Rails -> Multi-Rail). 12 mechanics. Read ./shared.ts first: the readings of "pierce" and "pierced"
 // every mechanic here shares are written there once.
-import type { Ctx, Foe, Shot } from '../../contract';
+import type { Ctx, Foe, LaunchSpec, Shot } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { seekOn, startJourney } from './missile';
+import { seekFields, seekOn } from './missile';
 import {
-  LINE_W, RAIL_GAP, SHATTER, SHATTER_STACKS, SHATTER_TIME, SIDE, copyInto, count, mainSeg, mainSlug, onRail, pct,
+  LINE_W, SHATTER, SIDE, copyInto, count, mainSeg, mainSlug, onRail, pct,
   rangeTiles, sideFlags, slugHit, volley, type Seg,
 } from './shared';
 
@@ -49,8 +49,7 @@ export const hypervelocity = defineMechanic({
 
 /** Mass Driver: "One enormous slug that ignores all armour and gains {railgun.momentum}% damage for each enemy it
  *  passes." The sheet holds damage x2.6, armour ignored +100 (capped at 100) and no loss; the gain per enemy is the
- *  core's Shot.pierceGain on the main rail. Side lines (Twin Rail) are launched lines and LaunchSpec has no
- *  pierceGain (API gap): their gain is applied here in preHit from Hit.pierced, the same compounding. */
+ *  core's Shot.pierceGain (side lines get it from the shot: rails() passes pierceGain on). */
 export const massDriver = defineMechanic({
   id: 'railgun.massDriver',
   order: -5,
@@ -60,10 +59,6 @@ export const massDriver = defineMechanic({
       shot.size = Math.max(shot.size, 1.8);
       shot.look = shot.look || 'railgun.massDriver';
       // its pierce is the slug's: 'railgun.pierce', applied by Piercing Slug
-    },
-    preHit(ctx, hit) {
-      if (!ctx.flagged(hit.shot, SIDE) || hit.pierced <= 0) return;
-      hit.amount *= Math.pow(1 + pct(ctx.stat('railgun.momentum')), hit.pierced);
     },
   },
 });
@@ -135,17 +130,17 @@ export const knockback = defineMechanic({
   },
 });
 
-/** Shatter: "Each hit strips {railgun.shred}% of the enemy's armour for 4 s, up to 3 times." A stack per hit (each
- *  enemy a slug hits), refreshed to 4 s by every hit, at most 3 stacks from this tower (the core caps all shred
- *  together at 75%). */
+/** Shatter: "Each hit strips {railgun.shred}% of the enemy's armour for {railgun.shredTime}, up to {railgun.shredStacks}
+ *  stacks." A stack per hit (each enemy a slug hits), refreshed to shredTime by every hit, at most shredStacks stacks
+ *  from this tower (the core caps all shred together at 75%). */
 export const shred = defineMechanic({
   id: 'railgun.shred',
   hooks: {
     hit(ctx, hit) {
       if (!slugHit(hit) || !hit.enemy.alive) return;
       const step = pct(ctx.stat('railgun.shred'));
-      const v = Math.min(SHATTER_STACKS * step, ctx.tag(hit.enemy, SHATTER) + step);
-      ctx.setTag(hit.enemy, SHATTER, v, SHATTER_TIME);
+      const v = Math.min(count(ctx.stat('railgun.shredStacks')) * step, ctx.tag(hit.enemy, SHATTER) + step);
+      ctx.setTag(hit.enemy, SHATTER, v, ctx.stat('railgun.shredTime'));
     },
   },
 });
@@ -172,14 +167,13 @@ export const stagger = defineMechanic<{ time: number; index: number }>({
 
 /**
  * The side lines of a shot (Twin Rail and Multi-Rail both call it; it runs once per shot). Multi-Rail fires
- * railgun.lines rails, Twin Rail adds one on every railgun.twinEvery-th shot. Rails lie RAIL_GAP apart, alternating
+ * railgun.lines rails, Twin Rail adds one on every railgun.twinEvery-th shot. Rails lie railgun.railGap apart, alternating
  * right and left of the main one (rings 1, 1, 2 ...), each turned outward by railgun.splay degrees per ring (Wide
  * Gauge). A side line is a launched instant line from its own start beside the tower, as the same cause as the shot
  * (it is the attack: on-hit mechanics see it), with railgun.sideDamage % of the shot's damage, the shot's pierce,
- * loss and armour ignored, flagged SIDE + its rail number. With Seeking Slug every line seeks on its own (the data:
- * "Multi-Rail: every line seeks on its own"): the side line flies at the first enemy on its rail and turns from
- * there. Shot flags of the main shot are not carried over (LaunchSpec takes flag handles, a mechanic cannot list a
- * shot's flags).
+ * loss, gain, armour ignored and flags (flagsFrom), flagged SIDE + its rail number. With Seeking Slug every line
+ * seeks on its own (the data: "Multi-Rail: every line seeks on its own"): the side line is a seeking slug flying
+ * along its rail (seekFields in ./missile.ts).
  */
 export function rails(ctx: Ctx<any>, shot: Shot): void {
   const v = volley(ctx.tower);
@@ -202,31 +196,37 @@ export function rails(ctx: Ctx<any>, shot: Shot): void {
   const splay = ctx.stat('railgun.splay') * Math.PI / 180;
   const damage = shot.damage * pct(ctx.stat('railgun.sideDamage'));
   const seeking = seekOn(ctx, shot);
+  const gap = units(ctx.stat('railgun.railGap'));
   for (let k = 1; k <= sides; k++) {
     const ring = Math.ceil(k / 2), sign = (k % 2 === 1 ? 1 : -1) * flip;
-    const ox = t.x + nx * sign * ring * RAIL_GAP, oy = t.y + ny * sign * ring * RAIL_GAP;
+    const ox = t.x + nx * sign * ring * gap, oy = t.y + ny * sign * ring * gap;
     const a = ang + sign * ring * splay;
     const s = seg();
     s.x0 = ox; s.y0 = oy; s.x1 = ox + Math.cos(a) * R; s.y1 = oy + Math.sin(a) * R;
     v.lines[k] = s;
-    // A seeking side line hits the first enemy on its rail alone and turns from there.
-    const first = seeking ? onRail(ctx, s, 1)[0] ?? null : null;
-    if (seeking && !first) { ctx.show(ox, oy, 0, s.x1, s.y1); continue; }
-    ctx.launch({
+    const spec: LaunchSpec = {
       kind: 'slug', delivery: 'line', cause: shot.cause, look: 'railgun.side', x: ox, y: oy,
       tx: ox + Math.cos(a), ty: oy + Math.sin(a), reach: R,
-      damage, pierce: seeking ? 0 : shot.pierce, pierceLoss: shot.pierceLoss, armorIgnore: shot.armorIgnore,
-      crit: shot.crit > 0 ? 'roll' : 'never', size: shot.size, flags: sideFlags(k),
-    });
-    if (seeking && first) startJourney(ctx, first, shot, damage, ox, oy);
+      damage, pierce: shot.pierce, pierceLoss: shot.pierceLoss, pierceGain: shot.pierceGain, armorIgnore: shot.armorIgnore,
+      crit: shot.crit > 0 ? 'roll' : 'never', size: shot.size, flags: sideFlags(k), flagsFrom: flagsOf(shot),
+    };
+    if (seeking) {
+      // a seeking side line flies along its rail to its end, hitting what it crosses and turning after each enemy
+      Object.assign(spec, seekFields(ctx, shot.pierce, shot.pierceLoss, shot.pierceGain), { delivery: 'projectile', tx: s.x1, ty: s.y1 });
+    }
+    ctx.launch(spec);
     // a launched line has no 'fire' event of its own: the renderer draws the rail from this
     ctx.show(ox, oy, 0, s.x1, s.y1);
   }
 }
+/** A copy of a shot's flags for LaunchSpec.flagsFrom. The core keeps the flagsFrom reference until the launch runs
+ *  (later in the tick), and the shot a fire hook sees is the core's one scratch shot, which the next attack of any
+ *  tower overwrites first: so the flags are copied now (reported to the core's owner). */
+function flagsOf(shot: Shot): Shot { return { flags0: shot.flags0, flags1: shot.flags1 } as unknown as Shot; }
 const seg = (): Seg => ({ x0: 0, y0: 0, x1: 0, y1: 0 });
 
-/** Twin Rail: "Every {railgun.twinEvery}th shot, one more line fires beside the first, dealing {railgun.sideDamage}%
- *  damage." Counts every shot of the tower (its own and repeats); the twin line alternates sides. Runs after every
+/** Twin Rail: "Every {railgun.twinEvery}th shot, one more line fires beside the first, {railgun.railGap} from it,
+ *  dealing {railgun.sideDamage}% damage." Counts every shot of the tower (its own and repeats); the twin line alternates sides. Runs after every
  *  other fire hook that shapes the shot (order 10) so the side lines copy the final shot. */
 export const twin = defineMechanic({
   id: 'railgun.twin',

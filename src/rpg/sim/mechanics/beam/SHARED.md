@@ -15,8 +15,8 @@ function names below are stable.
   the Lock on up to `beam.lockTargets` - 1 other enemies: coming back to one resumes its Lock (the larger of that
   and what the switch kept). The remembered Lock does not grow.
 - The fill lives on the tower: `ctx.tower.lock` (TowerView.lock, 0..1) for the CURRENT target, brought up to date
-  in beam.lock's tick, which runs before every pairing's hooks (order -20). It survives level-ups and node
-  purchases (the core zeroes meters on a new sheet; the owner restores them).
+  in beam.lock's tick, which runs before every pairing's hooks (order -20). Each tick the owner reads the meter back,
+  so a push is carried on. It survives level-ups and node purchases (the core keeps meters on a new sheet).
 - It is also on the enemy: the per-tower tag `beam.lock` (`LOCK`, max 1, view 'lock') holds this tower's fill on
   its target (and on the enemies Split Focus remembers), so EnemyView.lock and ST_LOCKED show it. Read it with
   `lockOn(ctx, e)`; do not write it.
@@ -43,8 +43,12 @@ function names below are stable.
 Pushing: the owner reads the tower's value back at its next tick and carries on from there. To give the NEXT target
 Lock after a kill or a death, push in your `retarget` hook (pairings run after beam.lock's own switch rule); a push
 in a kill hook happens before the switch and is cut by lockKeep. A push may make the Lock full: the `full` signal
-then comes at beam.lock's next tick. Singularity Lens empties the Lock on a switch before your retarget hook runs;
-whether your pass-on beats it is your pairing's call (the Beam implementer would let Singularity win).
+then comes at beam.lock's next tick.
+
+RULED (data fix): with Singularity Lens a switch keeps NOTHING and nothing gives the Lock back. Its retarget hook
+runs after every other (`orders.retarget` 1000) and empties the Lock again, so a Lock Relay, Rolling Lock or any
+push in a retarget hook has no effect on that switch (pushes at other moments, e.g. a kill while staying on the
+target, still count).
 
 ## The mastery's own nodes (they work on every primary; not scaled by lockPower)
 
@@ -53,15 +57,21 @@ whether your pass-on beats it is your pairing's call (the Beam implementer would
 - `beam.lockMark`: at full Lock, the target carries the shared exposed tag `beam.lockMark` (+beam.markAmp from
   every tower, under the one cap), refreshed each tick, gone 0.25 s after the Lock stops being full.
 - `beam.lockHeat`: at full Lock, each hit of the attack on the target adds a burn of beam.lockBurn % of the damage
-  it dealt, over 2 s; the burns stack (dealt as cause 'dot', name 'beam.lockHeat', every 0.25 s).
+  it dealt, over `beam.lockBurnTime`; the burns stack (`ctx.dot`, name 'beam.lockHeat', sets the burning status;
+  hits are pooled per enemy into one stack every 0.5 s).
 
 ## Other things the Beam's folder offers (same file / index.ts)
 
 - `import { ... } from '../beam/lock'` (or `'../beam'`): everything in the table above.
 - Pulses, focus and beam contact are the Beam's own (primary.ts): a Capacitor pulse is cause `'discharge'`, name
   `'beam.capacitor'`; a Pulsed Laser tick is cause `'attack'` with the shot flag `'beam.pulse'`; Spill and Sweeping
-  Laser hits are cause `'effect'`, names `'beam.spill'` / `'beam.sweepingLaser'`. A mechanic of yours that listens to
-  `'discharge'` (arc.shock does) will see Capacitor pulses on a Beam with your mastery.
+  Laser hits are cause `'effect'`, names `'beam.spill'` / `'beam.sweepingLaser'`.
+- A Capacitor pulse is NOT an Arc discharge: a mechanic that listens to `'discharge'` and means the Arc's should
+  filter `hit.name === 'arc.charge'` (the data fix asks arc.shock to; Overload Discharge's arcs are cause 'chain',
+  name 'beam+arc.discharge', and emit the 'discharge' event only for drawing).
+- beam+arc grants `arc.charge` (charge per hit x0.1): every beam tick charges its target through the Arc owner's
+  mechanic; the Beam's arcs are `ctx.chain`s (names 'beam+arc.ion', 'beam+arc.web', 'beam+arc.pulseArcs',
+  'beam+arc.discharge'), so Conduction and Runaway Current see their jumps.
 
 ## Not provided
 

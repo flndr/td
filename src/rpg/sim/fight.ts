@@ -25,7 +25,7 @@ import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from '
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
   MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween, type KindDef,
 } from './rules';
@@ -172,7 +172,7 @@ class Tw implements TowerView {
   pausedUntil = 0;
   // internal
   readonly meterBy: Record<Meter | 'pips', string> = { spin: '', focus: '', lock: '', charge: '', pips: '' };
-  alive = true; dmgXpWave = 0; assistWave = 0; pickAt = 0;
+  alive = true; dmgXpWave = 0; assistWave = 0; pickAt = 0; foughtRun: WaveRun | null = null;
   price = 0; training = 0; cd = 0; tgt: En | null = null; hold = false; xpGain = 0; xpShown = 0; xpEvtAt = 0;
   live: Live = { damage: 1, rate: 1, range: 1, crit: 0, critMult: 0, armorIgnore: 0 };
   insts: Inst[] = [];
@@ -204,7 +204,11 @@ class LinkImpl implements LinkView {
 }
 // LinkView carries the ends as ids (a, b); mechanics get a facade (linkFacade) whose a and b are Foes.
 
-interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean; save?: FightSave }
+interface WaveRun {
+  def: WaveDef; i: number; t: number; left: number; cleared: boolean; save?: FightSave;
+  /** The wave's shared experience (SHARED of each killed enemy's worth) and the towers that fought in it. */
+  pool?: number; fought?: number[];
+}
 
 type ActionType = 'damage' | 'explode' | 'chain' | 'launch' | 'repeat' | 'full';
 class Action {
@@ -535,9 +539,11 @@ class Fight implements FightTest {
     if (!q.afford) return this.refuse('gold', q.reason);
     this.gold -= q.cost;
     t.training += q.cost; t.spent += q.cost;
-    t.xpGain += q.xp + 1e-6;
+    const pending = t.xpGain;   // training is never multiplied by the catch-up
+    t.xpGain = q.xp + 1e-6;
     const before = t.level;
-    this.settleXp(t);
+    this.settleXp(t, 1);
+    t.xpGain = pending;
     const ev = this.emit('train', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = t.level - before; }
     return { ok: true, levels: t.level - before, cost: q.cost };
@@ -655,9 +661,9 @@ class Fight implements FightTest {
   }
 
   /** Experience gained this tick becomes levels (the build is replaced only when the level changes). */
-  private settleXp(t: Tw): void {
+  private settleXp(t: Tw, mult: number): void {
     if (t.xpGain <= 0) return;
-    const gain = t.xpGain;
+    const gain = t.xpGain * mult;
     t.xpGain = 0;
     if (t.level >= RULES.levelCap) return;
     t.xp += gain;
@@ -678,6 +684,32 @@ class Fight implements FightTest {
         if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = l; }
       }
     } else t.build = { ...t.build, xp: t.xp }; // phase 2: only at commands and levels (allocation)
+  }
+
+  /** Every tower's experience of this tick, with the catch-up for towers far below the highest other tower. */
+  private settleAll(): void {
+    let top = 0, second = 0, nTop = 0;
+    for (const t of this.towers) {
+      if (t.level > top) { second = top; top = t.level; nTop = 1; }
+      else if (t.level === top) nTop++;
+      else if (t.level > second) second = t.level;
+    }
+    for (const t of this.towers) {
+      if (t.xpGain <= 0) continue;
+      const ref = t.level === top && nTop === 1 ? second : top;
+      this.settleXp(t, catchUp(ref - t.level));
+    }
+  }
+
+  /** A wave was cleared: its shared experience goes in equal parts to the towers that fought in it. */
+  private payPool(r: WaveRun): void {
+    const pool = r.pool ?? 0, ids = r.fought;
+    if (!(pool > 0) || !ids || ids.length === 0) return;
+    let n = 0;
+    for (const id of ids) if (this.byId.has(id)) n++;
+    if (n === 0) return;
+    for (const id of ids) { const t = this.byId.get(id); if (t) t.xpGain += pool / n; }
+    r.pool = 0;
   }
 
   /* ---------------------------------------------------------------- waves */
@@ -739,7 +771,7 @@ class Fight implements FightTest {
     e.riderXp = def.split > 0 ? (xp * (0.5 / 1.5)) / def.split : 0;
     if (def.split > 0) xp *= 1 / 1.5;
     e.hp = e.maxHp = hp; e.maxShield = e.shield = def.shield * hp; e.gold = gold; e.xpWorth = xp;
-    e.xpPerHp = (xp * (1 - KILL_XP)) / Math.max(1e-9, hp + e.maxShield);
+    e.xpPerHp = (xp * (1 - KILL_XP) * (1 - SHARED)) / Math.max(1e-9, hp + e.maxShield);
     e.armor = def.armor * refHit(wave);
     e.r = def.r; e.speed = def.speed * speedScale(wave) * spd;
     const laneW = Math.max(0, 0.4 - def.r);
@@ -798,7 +830,7 @@ class Fight implements FightTest {
     this.runActions();
     if (this.splits.length) this.releaseSplits();
     this.sweep();
-    for (const t of this.towers) this.settleXp(t);
+    this.settleAll();
     this.updateCanCall();
   }
 
@@ -896,6 +928,7 @@ class Fight implements FightTest {
       if (r.i >= r.def.spawns.length && r.left <= 0) {
         if (!r.cleared) {
           r.cleared = true;
+          this.payPool(r);
           const ev = this.emit('waveClear', BOARD_COLS / 2, 1.4);
           if (ev) ev.amount = r.def.wave;
         }
@@ -1030,6 +1063,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     live.damage = 1; live.rate = 1; live.range = 1; live.crit = 0; live.critMult = 0; live.armorIgnore = 0;
     for (const i of t.hooks.modify) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.modify!(this.ctx, live); }
     if (!next) { this.idle(t, dt); return; }
+    const run = next.run;
+    if (run && t.foughtRun !== run) {
+      t.foughtRun = run;
+      const ids = run.fought ?? (run.fought = []);
+      if (!ids.includes(t.id)) ids.push(t.id);
+    }
     t.activity = 'firing';
     t.angle = Math.atan2(next.y - t.y, next.x - t.x);
     // 4. fire at the live rate (capped)
@@ -1521,7 +1560,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.gold += e.gold;
     this.stats.goldEarned += e.gold;
     this.stats.kills++;
-    if (t) { t.kills++; t.xpGain += e.xpWorth * KILL_XP; }
+    if (t) { t.kills++; t.xpGain += e.xpWorth * KILL_XP * (1 - SHARED); }
+    if (e.run) e.run.pool = (e.run.pool ?? 0) + e.xpWorth * SHARED;
     // assists: towers that touched it in the last ASSIST.window seconds count as if they had dealt ASSIST.share
     for (let k = 0; k < ASSIST_SLOTS; k++) {
       const id = e.aTw[k];
@@ -2045,7 +2085,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     e.rank = run.def.spawns[0].rank;
     e.hp = e.maxHp = hp;
     e.maxShield = e.shield = o.shield ?? KINDS[kind].shield * hp;
-    e.xpPerHp = (e.xpWorth * (1 - KILL_XP)) / Math.max(1e-9, hp + e.maxShield);
+    e.xpPerHp = (e.xpWorth * (1 - KILL_XP) * (1 - SHARED)) / Math.max(1e-9, hp + e.maxShield);
     if (o.armor !== undefined) e.armor = o.armor;
     if (o.speed !== undefined) e.speed = o.speed;
     e.off = o.off ?? 0;

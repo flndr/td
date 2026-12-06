@@ -76,7 +76,8 @@ export const MAX_TOWERS = 30;
 export const PRICE = { base: 100, growth: 1.25 };
 /** Selling refunds this share of the placing price and of the training gold. Experience is lost. */
 export const SELL = { price: 0.7, training: 0.5 };
-/** Moving a tower: a fee of this share of the gold spent on it; it stands still for `pause` seconds. */
+/** Moving a tower: a fee of this share of its PURCHASE price (phase 3: training is not counted, so a trained tower
+ *  is not dear to move); it stands still for `pause` seconds. */
 export const MOVE = { fee: 0.1, pause: 1 };
 /** Gold to reset a tower's points (the lead: free for now). */
 export const RESPEC_COST = 0;
@@ -108,6 +109,19 @@ export const KILL_XP = 0.2;
  *  for towers that dealt less). A tower's assist experience in a wave is at most `cap` x its own damage
  *  experience in that wave, so one cheap slow cannot farm. */
 export const ASSIST = { window: 3, share: 0.15, cap: 1 };
+/** Phase 3, so that every tower grows (the owner's power fantasy):
+ *  - SHARED: this share of every killed enemy's worth is not paid by damage and kill but goes into its wave's
+ *    pool, split evenly, when the wave is cleared, among the towers that fought in it (had one of its enemies as
+ *    a target). A tower that stands where the enemies come earns, whoever kills them.
+ *  - CATCH_UP: a tower more than `free` levels below the highest other tower on the board earns its fight
+ *    experience x base^(gap - free), at most x max (training is never multiplied). As experience per level grows
+ *    12% a level, a tower far behind climbs fast and slows as it nears the top; the top tower is never helped,
+ *    so the pace (PACE) holds. */
+export const SHARED = 0.3;
+export const CATCH_UP = { base: 1.2, free: 2, max: 20 };
+export function catchUp(gap: number): number {
+  return gap > CATCH_UP.free ? Math.min(CATCH_UP.max, Math.pow(CATCH_UP.base, gap - CATCH_UP.free)) : 1;
+}
 
 /** Kill gold of a whole wave: 60 x 1.04^(w-1). Spread over its enemies by their kind's gold weight. */
 export function waveGold(w: number): number { return 60 * Math.pow(1.04, Math.max(0, w - 1)); }

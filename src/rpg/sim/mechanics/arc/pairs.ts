@@ -9,42 +9,36 @@ import type { Ctx, Foe, Link } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
 import { arcLinks, lastBolt } from './links';
 import { boltSpec, HAMMER, SPRAY } from './primary';
-import { hitDamage, live, perTower, ref, shiftedJumps, startChain, startChainAt, type Ref } from './shared';
+import { hitDamage, live, perTower, ref, type Ref } from './shared';
 import { CHAIN_BOLT } from './tags';
 
-/** Above any depth the core allows (rules.ts MAX_DEPTH 6): for mechanics whose real bound is their own counter
- *  (Detonation Loop's restarts per bolt), so that rule 2 does not stop the loop the data asks for. */
-const ANY_DEPTH = 6;
+/** Detonation Loop's ceiling for rule 2: each restart costs two depths (the explosion, then the new chain), and the
+ *  core cuts everything at depth 6 (rules.ts MAX_DEPTH), so this only says "as deep as the core allows". Not a design
+ *  number: the data's limit is arc+cannon.loops per bolt, counted with ctx.perRoot. */
+const LOOP_DEPTH = 6;
 
 /* ================================ arc+cannon: Cascade Detonation ================================ */
 
 /** The Cannon mastery explosion at the end of a chain: {cannon.payload}% of the hit plus {arc+cannon.perJump}% per
  *  jump made, within {cannon.radius}. Its stun is the Cannon mastery's (cannon.concussion, from Stunning
- *  Cascade), which sees this tower's explosions by itself. */
-function cascadeBlast(ctx: Ctx<any>, at: Foe, amount: number, jumps: number): void {
+ *  Cascade), which sees this tower's explosions by itself. Named 'arc+cannon.cascade' whoever makes it. */
+function cascadeBlast(ctx: Ctx<any>, x: number, y: number, amount: number, jumps: number): void {
   const share = (ctx.stat('cannon.payload') + ctx.stat('arc+cannon.perJump') * jumps) / 100;
   if (!(share > 0) || !(amount > 0)) return;
-  ctx.explode(at.x, at.y, units(ctx.stat('cannon.radius')), amount * share, { cause: 'explosion' });
+  ctx.explode(x, y, units(ctx.stat('cannon.radius')), amount * share, { cause: 'explosion', name: 'arc+cannon.cascade' });
 }
 
 /** arc+cannon.cascade: "The last enemy of a chain explodes for {cannon.payload} of the hit's damage plus
- *  {arc+cannon.perJump} per jump made, to every enemy within {cannon.radius}." The bolt's chains (and the
- *  chains Detonation Loop restarts). A bolt that kills its target with no enemy in jump range: the target is the
- *  last enemy, 0 jumps. `again`: only Detonation Loop's restarted chains carry 'explosion' in their lineage; their
- *  number is bounded by arc+cannon.loops. */
+ *  {arc+cannon.perJump} per jump made, to every enemy within {cannon.radius}." The bolt's chains (a bolt that
+ *  killed its target and found nobody to jump to: the target is the last enemy, 0 jumps). The chains Detonation
+ *  Loop restarts carry 'explosion' in their lineage, so rule 2 keeps this one away from them: the loop explodes
+ *  its own chains. */
 export const cascade = defineMechanic({
   id: 'arc+cannon.cascade',
   makes: 'explosion',
-  again: ANY_DEPTH,
   hooks: {
     chainEnd(ctx, end) {
-      if (end.name !== CHAIN_BOLT) return;
-      cascadeBlast(ctx, end.last, end.amount, end.jumps + shiftedJumps(ctx.tower, end.first.id));
-    },
-    hit(ctx, hit) {
-      if (hit.pierced !== 0 || !hit.killed) return;
-      if (ctx.nearest(hit.enemy.x, hit.enemy.y, units(ctx.stat('arc.chainRange')), hit.enemy)) return;
-      cascadeBlast(ctx, hit.enemy, hitDamage(hit), 0);
+      if (end.name === CHAIN_BOLT) cascadeBlast(ctx, end.x ?? end.last.x, end.y ?? end.last.y, end.amount, end.jumps);
     },
   },
 });
@@ -55,68 +49,56 @@ export const cascade = defineMechanic({
 export const demolition = defineMechanic<{ amount: number }>({
   id: 'arc+cannon.demolition',
   makes: 'explosion',
-  again: ANY_DEPTH,
   state: () => ({ amount: 0 }),
   hooks: {
     chain(ctx, spec) { if (spec.name === CHAIN_BOLT) ctx.state.amount = spec.amount; },
     jump(ctx, j) {
       if (j.name !== CHAIN_BOLT || j.fork) return;
-      cascadeBlast(ctx, j.from, ctx.state.amount, j.index - 1);
+      cascadeBlast(ctx, j.x0 ?? j.from.x, j.y0 ?? j.from.y, ctx.state.amount, j.index - 1);
     },
   },
 });
 
-/** arc+cannon.finalCharge: "Jumps deal little damage and store it all: the final explosion carries
- *  {arc+cannon.perJump} per jump." The numbers are the keystone's mods (perJump x3, radius +50%, jump damage x0.3),
- *  read by the Cascade; this mechanic shows the stored charge gathering at the chain's end (an 'effect' at the
+/** arc+cannon.finalCharge: "Jumps deal {arc.chainShare} of the hit; the final explosion carries {arc+cannon.perJump}
+ *  per jump." The numbers are the keystone's mods (perJump x3, radius +50%, jump damage x0.3), read by the bolt's
+ *  chain and the Cascade; this mechanic shows the stored charge gathering at the chain's end (an 'effect' at the
  *  last enemy, r = {cannon.radius}). */
 export const finalCharge = defineMechanic({
   id: 'arc+cannon.finalCharge',
   hooks: {
     chainEnd(ctx, end) {
-      if (end.name === CHAIN_BOLT) ctx.show(end.last.x, end.last.y, units(ctx.stat('cannon.radius')), end.first.x, end.first.y, end.last);
+      if (end.name === CHAIN_BOLT) ctx.show(end.x ?? end.last.x, end.y ?? end.last.y, units(ctx.stat('cannon.radius')), end.first.x, end.first.y, end.last);
     },
   },
 });
 
 /** arc+cannon.loop: "When the final explosion kills an enemy, a new chain starts from it, up to {arc+cannon.loops}
- *  times per bolt." The new chain is a bolt chain (the bolt's damage, its jumps), from the dead enemy's place, so
- *  it explodes at its end too; the count is per bolt (reset when the tower fires). */
-export const loop = defineMechanic<{ group: number; pending: { x: number; y: number }[] }>({
+ *  times per bolt." The new chain is a bolt chain (the bolt's damage, its jumps) from where the enemy died; its end
+ *  explodes like the Cascade's (made here: the starter of a chain always sees its end). Reading: one restart per
+ *  explosion that kills (the first enemy it kills), so it loops explosion -> chain -> explosion; the count per bolt is
+ *  ctx.perRoot (one bolt and everything it set off). */
+export const loop = defineMechanic<{ group: number }>({
   id: 'arc+cannon.loop',
   makes: 'chain',
-  again: ANY_DEPTH,
-  listens: ['attack', 'repeat', 'explosion'],
-  state: () => ({ group: -1, pending: [] }),
+  again: LOOP_DEPTH,
+  listens: ['explosion'],
+  state: () => ({ group: -1 }),
   hooks: {
-    fire(ctx) { lastBolt(ctx.tower).loopsLeft = ctx.stat('arc+cannon.loops'); },
     kill(ctx, hit) {
-      if (hit.cause !== 'explosion' || hit.name !== 'arc+cannon.cascade') return;
-      // reading: one restart per explosion that kills (from the first enemy it kills), so the chain loops
-      // explosion -> chain -> explosion; several kills of one explosion do not spend several restarts at once
+      if (hit.name !== 'arc+cannon.cascade') return;
       if (hit.group !== 0 && hit.group === ctx.state.group) return;
-      const rec = lastBolt(ctx.tower);
-      if (!(rec.loopsLeft >= 1)) return;
+      if (!ctx.perRoot!('loop', ctx.stat('arc+cannon.loops'))) return;
       ctx.state.group = hit.group;
-      rec.loopsLeft--;
-      // the restart leaves at the start of the next tick, once the explosion has done its work: started now, its
-      // first enemy could die in the same explosion and the core would drop the chain
-      ctx.state.pending.push({ x: hit.enemy.x, y: hit.enemy.y });
+      ctx.chain(hit.enemy, boltSpec(ctx, lastBolt(ctx.tower).amount));
     },
-    tick(ctx) {
-      const p = ctx.state.pending;
-      if (p.length === 0) return;
-      const amount = lastBolt(ctx.tower).amount;
-      for (const at of p) startChainAt(ctx, at.x, at.y, boltSpec(ctx, amount));
-      p.length = 0;
+    chainEnd(ctx, end) {
+      if (end.name === CHAIN_BOLT) cascadeBlast(ctx, end.x ?? end.last.x, end.y ?? end.last.y, end.amount, end.jumps);
     },
   },
 });
 
 /* ================================ arc+beam: Lightning Tether ================================ */
 
-/** Snap Line's stun of 0.5 s: in the node and mechanic texts only (no stat). */
-const SNAP_STUN = 0.5;
 
 interface Tether { link: Link; a: Ref; b: Ref; base: number; now: number; focal: Ref | null }
 const tetherBook = perTower(() => [] as Tether[]);
@@ -229,7 +211,7 @@ export const focal = defineMechanic<{ t: number }>({
 });
 
 /** arc+beam.snapLine: "A tether at full Lock (after {beam.lockTime}) snaps: {arc+beam.snap} of the tower's damage to
- *  both ends at once, and both are stunned for 0.5 s." The snap is stored energy released (cause 'discharge'); the
+ *  both ends at once, and both are stunned for {arc+beam.snapStun}." The snap is stored energy released (cause 'discharge'); the
  *  tether ends with it. */
 export const snapLine = defineMechanic({
   id: 'arc+beam.snapLine',
@@ -239,7 +221,7 @@ export const snapLine = defineMechanic({
       for (const r of tethers(ctx)) {
         if (lockOf(ctx, r.link) < 1) continue;
         const amount = ctx.s.damage * ctx.stat('arc+beam.snap') / 100;
-        for (const end of [r.a.e, r.b.e]) { ctx.damage(end, amount, { cause: 'discharge' }); ctx.stun(end, SNAP_STUN); }
+        for (const end of [r.a.e, r.b.e]) { ctx.damage(end, amount, { cause: 'discharge' }); ctx.stun(end, ctx.stat('arc+beam.snapStun')); }
         ctx.show(r.a.e.x, r.a.e.y, 0, r.b.e.x, r.b.e.y, r.b.e);
         r.link.end();
       }
@@ -249,8 +231,6 @@ export const snapLine = defineMechanic({
 
 /* ================================ arc+gunner: Storm Volley ================================ */
 
-/** Hammer Bolt's "x4 damage": in the node and mechanic texts only (no stat). */
-const HAMMER_MULT = 4;
 
 interface Volley { last: number; stacks: number; held: number; heldUntil: number }
 const volleys = perTower<Volley>(() => ({ last: -1, stacks: 0, held: 0, heldUntil: 0 }));
@@ -293,11 +273,12 @@ export const spray = defineMechanic<{ n: number }>({
       const nth = ctx.stat('gunner.nth');
       if (nth >= 1 && ++ctx.state.n >= nth) { ctx.state.n = 0; ctx.flag(shot, SPRAY); }
     },
+    chain(ctx, spec) { if (spec.name === CHAIN_BOLT && ctx.flagged(spec.shot, SPRAY)) spec.fork = 1; },
   },
 });
 
-/** arc+gunner.hammer (Hammer Bolt): "Every {gunner.nth}th bolt is a hammer: x4 damage, scaled by the repeat damage
- *  ({gunner.countPower}), and 2 more jumps." */
+/** arc+gunner.hammer (Hammer Bolt): "Every {gunner.nth}th bolt is a hammer: {arc+gunner.hammerMult} damage, scaled
+ *  by the repeat damage ({gunner.countPower}), and {arc+gunner.hammerJumps} more jumps." */
 export const hammer = defineMechanic<{ n: number }>({
   id: 'arc+gunner.hammer',
   state: () => ({ n: 0 }),
@@ -306,10 +287,11 @@ export const hammer = defineMechanic<{ n: number }>({
       const nth = ctx.stat('gunner.nth');
       if (!(nth >= 1) || ++ctx.state.n < nth) return;
       ctx.state.n = 0;
-      shot.damage *= HAMMER_MULT * ctx.stat('gunner.countPower') / 100;
+      shot.damage *= ctx.stat('arc+gunner.hammerMult') * ctx.stat('gunner.countPower') / 100;
       shot.look = 'arc+gunner.hammer';
       ctx.flag(shot, HAMMER);
     },
+    chain(ctx, spec) { if (spec.name === CHAIN_BOLT && ctx.flagged(spec.shot, HAMMER)) spec.jumps += ctx.stat('arc+gunner.hammerJumps'); },
   },
 });
 
@@ -346,8 +328,6 @@ export const scatter = defineMechanic<{ recent: number[] }>({
 
 /* ================================ arc+missile: Seeker Sparks ================================ */
 
-/** Warhead Sparks' "within 2" (range units): in the node and mechanic texts only (no stat). */
-const WARHEAD_RADIUS = 2;
 const SEEKER = shotFlag('arc+missile.seek');
 const HUNTER = shotFlag('arc+missile.hunterSwarm');
 
@@ -402,7 +382,7 @@ export const priority = defineMechanic({
 });
 
 /** arc+missile.warhead (Warhead Sparks): "A spark explodes where it lands: {arc+missile.sparkBlast} of its damage to
- *  enemies within 2." Seeker and Hunter sparks. */
+ *  enemies within {arc+missile.sparkRadius}." Seeker and Hunter sparks. */
 export const warhead = defineMechanic({
   id: 'arc+missile.warhead',
   makes: 'explosion',
@@ -410,22 +390,22 @@ export const warhead = defineMechanic({
   hooks: {
     land(ctx, l) {
       if (!ctx.flagged(l.shot, SEEKER) && !ctx.flagged(l.shot, HUNTER)) return;
-      ctx.explode(l.x, l.y, units(WARHEAD_RADIUS), l.shot.damage * ctx.stat('arc+missile.sparkBlast') / 100);
+      ctx.explode(l.x, l.y, units(ctx.stat('arc+missile.sparkRadius')), l.shot.damage * ctx.stat('arc+missile.sparkBlast') / 100);
     },
   },
 });
 
 /** arc+missile.hunterSwarm: "Every bolt also launches {arc+missile.swarm} homing sparks at other enemies within
- *  {missile.seekReach}, each with {missile.carryDamage} of the hit; each starts its own chain of 1 jump." Sparks
- *  fly from the tower at other enemies within reach of the bolt's target; where one lands, a 1-jump chain (the
- *  bolt's jump range and share) leaves its enemy. No `makes`: it acts only on the bolt's own hit and on the landing
- *  of its own flagged sparks (a spark's lineage then holds 'projectile', and declaring it would hide the landing). */
+ *  {missile.seekReach}, each with {missile.carryDamage} of the hit; each starts its own chain of
+ *  {arc+missile.swarmJumps} jump(s)." Sparks fly from the tower at other enemies within reach of the bolt's target;
+ *  where one lands, a chain (the bolt's jump range and share) leaves its enemy. It sees its own sparks land whatever
+ *  it makes (the launcher always does); rule 2 keeps spark hits from launching more sparks. */
 export const hunterSwarm = defineMechanic({
   id: 'arc+missile.hunterSwarm',
-  listens: ['attack', 'repeat', 'projectile'],
+  makes: 'projectile',
   hooks: {
     hit(ctx, hit) {
-      if ((hit.cause !== 'attack' && hit.cause !== 'repeat') || hit.pierced !== 0) return;
+      if (hit.pierced !== 0) return;
       const dmg = hitDamage(hit) * ctx.stat('missile.carryDamage') / 100;
       const e = hit.enemy;
       for (const o of pickTargets(ctx, e.x, e.y, units(ctx.stat('missile.seekReach')), ctx.stat('arc+missile.swarm'), [e.id])) {
@@ -434,8 +414,8 @@ export const hunterSwarm = defineMechanic({
     },
     land(ctx, l) {
       if (!ctx.flagged(l.shot, HUNTER) || !l.enemy) return;
-      startChain(ctx, l.enemy, {
-        name: 'arc+missile.hunterSwarm', cause: 'chain', amount: l.shot.damage, jumps: 1,
+      ctx.chain(l.enemy, {
+        name: 'arc+missile.hunterSwarm', cause: 'chain', amount: l.shot.damage, jumps: ctx.stat('arc+missile.swarmJumps'),
         range: units(ctx.stat('arc.chainRange')), share: ctx.stat('arc.chainShare') / 100,
         pick: ctx.has('arc+missile.priority') ? 'strong' : 'near',
       });
@@ -444,8 +424,8 @@ export const hunterSwarm = defineMechanic({
 });
 
 /** arc+missile.relentless (Relentless Bolt): "The chain ignores jump range: every jump hunts the nearest enemy not
- *  yet hit, anywhere within {missile.seekReach}." The bolt's chains reach {missile.seekReach} (jumps are instant in
- *  the core: the "slowly" of the trade-off is not shown). */
+ *  yet hit, anywhere within {missile.seekReach}." The bolt's chains reach {missile.seekReach}. The trade-off's
+ *  "slowly" is not shown: ChainSpec.delay could pace the jumps, but the data has no stat for how slow (open). */
 export const relentless = defineMechanic({
   id: 'arc+missile.relentless',
   hooks: {
@@ -464,7 +444,7 @@ export const pursuitLock = defineMechanic({
     chainEnd(ctx, end) {
       if (end.name !== CHAIN_BOLT || end.left < 1 || !end.first.alive) return;
       const dmg = end.amount * ctx.stat('arc.chainShare') / 100;
-      for (let k = 0; k < end.left; k++) ctx.zap(end.last.x, end.last.y, end.first, dmg);
+      for (let k = 0; k < end.left; k++) ctx.zap(end.x ?? end.last.x, end.y ?? end.last.y, end.first, dmg);
     },
   },
 });

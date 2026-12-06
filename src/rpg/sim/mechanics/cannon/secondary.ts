@@ -4,6 +4,7 @@
 // explosions and kills, is here, and works on every primary by itself.
 import { CAUSES } from '../../contract';
 import { defineMechanic, units } from '../../registry';
+import { LIMITS } from '../../rules';
 import { EXPLOSIVE, cannonExplosion, hitDamage, isMasteryExplosion, pct } from './shared';
 
 /** cannon.explosion (the gateway): "Explosions set off by this tower deal {cannon.payload} of the hit that set them
@@ -61,28 +62,32 @@ export const volatile = defineMechanic({
  *  no hook: it is the switch that the node turns on. */
 export const shortFuse = defineMechanic({ id: 'cannon.shortFuse', hooks: {} });
 
-/** cannon.shapedCharge: "Explosions are smaller and harder, and also hit the enemy that set them off." Smaller and
- *  harder are the keystone's mods (payload x2, radius x0.5); hitting the setter is done by cannonExplosion() in
- *  ./shared.ts, which every Cannon mastery explosion goes through. No hook of its own. */
-export const shapedCharge = defineMechanic({ id: 'cannon.shapedCharge', hooks: {} });
+/** cannon.shapedCharge: "Explosions this mastery adds are smaller and harder, and also hit the enemy that set them
+ *  off." Smaller and harder are the keystone's mods (payload x2, radius x0.5); its explode hook stops sparing the
+ *  setter in every explosion the mastery adds (isMasteryExplosion), whoever made it. */
+export const shapedCharge = defineMechanic({
+  id: 'cannon.shapedCharge',
+  hooks: { explode(_ctx, x) { if (isMasteryExplosion(x.name)) x.exclude = null; } },
+});
 
-/** cannon.chainReaction: "An enemy killed by an explosion explodes too, up to {cannon.chainLinks} links in a row."
- *  Explosions added by the Cannon mastery (isMasteryExplosion), not the primary's own blast. It explodes like the explosion that killed it (the same damage per enemy) within {cannon.radius}. The links are
- *  counted by depth: this mechanic makes explosions and listens to explosion kills, so rule 2 would stop it at once;
- *  `again: 'cannon.chainLinks'` lets it through while the killing hit's depth is at most chainLinks. An explosion
- *  set off by a hit of the attack has depth 1, so its kills give exactly chainLinks links (an explosion that starts
- *  deeper, e.g. from a repeat, gets one link less per extra level: see the report). */
+/** cannon.chainReaction: "An enemy killed by one of this mastery's explosions (an added explosion, a death explosion
+ *  or a link) explodes too, up to {cannon.chainLinks} links." Explosions added by the Cannon mastery
+ *  (isMasteryExplosion), never the primary's own blast. It explodes like the explosion that killed it (the same
+ *  damage per enemy) within {cannon.radius}. The links are a budget per attack (ctx.perRoot: one attack and
+ *  everything it set off makes at most chainLinks links, however deep it started). It makes explosions and listens
+ *  to explosion kills, so `again` lets rule 2 through at every depth; the budget ends it (and MAX_DEPTH behind it). */
 export const chainReaction = defineMechanic({
   id: 'cannon.chainReaction',
   makes: 'explosion',
-  again: 'cannon.chainLinks',
+  again: LIMITS.maxDepth,
   listens: ['explosion'],
   hooks: {
     kill(ctx, hit) {
       if (!isMasteryExplosion(hit.name)) return;   // a kill by the primary's own blast is not "killed by an explosion"
       const e = hit.enemy;
       const r = units(ctx.stat('cannon.radius'));
-      if (hit.amount > 0 && r > 0) ctx.explode(e.x, e.y, r, hit.amount, { name: 'cannon.chainReaction' });
+      if (!(hit.amount > 0) || !(r > 0) || !ctx.perRoot!('link', Math.floor(ctx.stat('cannon.chainLinks')))) return;
+      ctx.explode(e.x, e.y, r, hit.amount, { name: 'cannon.chainReaction' });
     },
   },
 });

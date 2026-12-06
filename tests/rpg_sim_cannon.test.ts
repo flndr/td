@@ -46,9 +46,8 @@ function collect(f: FightTest, seconds: number): FightEvent[] {
   for (let i = 0, n = Math.round(seconds * 60); i < n; i++) { f.step(); for (const e of f.drainEvents()) out.push({ ...e }); }
   return out;
 }
-/** The core's damage-over-time tick: it waits until 0.25 s have gathered, which with 1/60 s ticks summed in floating
- *  point is 16 ticks (see the report). */
-const DOT_TICK = (() => { let a = 0, n = 0; while (a < 0.25) { a += 1 / 60; n++; } return n / 60; })();
+/** The core's damage-over-time tick: every 15 ticks (0.25 s). */
+const DOT_TICK = 15 / 60;
 /** Stats the core applies by itself (plain modifiers no mechanic reads). */
 const CORE_APPLIED: string[] = [];
 const S = (t: TowerView, id: string): number => t.sheet.stats[id] ?? 0;

@@ -539,7 +539,7 @@ describe('missile+railgun: Piercing Pursuit', () => {
     const target = foe(f, 4.6), mid = foe(f, 4.5, { off: -1 }), side = foe(f, 3.0);
     const evs = collect(f, 60 * 2);
     const ratio = (h: FightEvent) => h.amount / dmg(t) / (h.type === 'crit' ? stat(t, 'critMult') : 1);
-    const hm = hitsOf(evs, { enemy: mid.id, cause: 'attack', name: 'missile+railgun.railLaunch' });
+    const hm = hitsOf(evs, { enemy: mid.id, cause: 'attack' });
     const ht = hitsOf(evs, { enemy: target.id, cause: 'attack' });
     expect(hm.length).toBeGreaterThan(0);
     expect(ht.length).toBeGreaterThan(0);

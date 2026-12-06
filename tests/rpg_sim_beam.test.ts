@@ -13,6 +13,8 @@ import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { MECHANICS as BEAM } from '../src/rpg/sim/mechanics/beam';
 import { LOCK, isLock, lockBefore, pushLock, setLock } from '../src/rpg/sim/mechanics/beam/lock';
 import { concussion as cannonConcussion } from '../src/rpg/sim/mechanics/cannon/secondary';
+import { windUp as gunnerWindUp } from '../src/rpg/sim/mechanics/gunner/secondary';
+import { SECONDARY as ARC_SECONDARY } from '../src/rpg/sim/mechanics/arc/secondary';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -196,7 +198,7 @@ describe('Beam mastery: the shared Lock', () => {
     expect(e.status & 16).toBe(16);          // ST_EXPOSED
   });
 
-  test('Lock Heat: at full Lock each hit adds a burn of beam.lockBurn of its damage over 2 s', () => {
+  test('Lock Heat: at full Lock each hit adds a stacking burn of beam.lockBurn of its damage over beam.lockBurnTime', () => {
     const { f, t } = build('railgun', { level: 12, secondary: 'beam', nodes: ['s:beam/residual-lock', 's:beam/lock-mark', 's:beam/lock-heat'] });
     const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
     collect(f, Math.round(60 * S(t, 'beam.lockTime')) + 2);
@@ -208,6 +210,7 @@ describe('Beam mastery: the shared Lock', () => {
     const want = sum(shots) * S(t, 'beam.lockBurn') / 100;
     expect(sum(heat)).toBeGreaterThan(want * 0.55);
     expect(sum(heat)).toBeLessThan(want * 1.05);
+    expect(e.status & 4).toBe(4);            // ST_BURNING (ctx.dot)
   });
 
   test('the Lock tag is per tower and shown on the enemy', () => {
@@ -822,7 +825,7 @@ describe('beam+arc: Ion Channel', () => {
     }
   });
 
-  test('Overload Discharge (keystone): when focus fills the target discharges arc.jumps jumps of arc.discharge each; focus falls to half; no steady arcs', () => {
+  test('Overload Discharge (keystone): when focus fills the target discharges arc.jumps jumps of arc.discharge each (focus included); focus falls to beam+arc.dischargeFocus; no steady arcs', () => {
     const { f, t } = tower('beam', 30, 'arc', key('arc', 'x:beam+arc/overload-discharge', AVOID_P));
     expect(t.sheet.has['beam+arc.ion']).toBeFalsy();
     still(f, 13.4);
@@ -832,10 +835,11 @@ describe('beam+arc: Ion Channel', () => {
     const dis = arcHits(evs, 'beam+arc.discharge');
     expect(arcHits(evs, 'beam+arc.ion').length).toBe(0);
     expect(dis.length).toBe(Math.min(pack.length, S(t, 'arc.jumps')));
-    close(dis[0].amount, tick(t) * S(t, 'rate') * S(t, 'arc.discharge') / 100);
-    expect(t.focus).toBeGreaterThan(0.49);
-    expect(t.focus).toBeLessThan(0.5 + 0.6 * S(t, 'beam.focusRate') / S(t, 'beam.focusMax'));
-    const again = arcHits(collect(f, Math.round(60 * (toFull / 2 + 0.5))), 'beam+arc.discharge');
+    close(dis[0].amount, tick(t) * S(t, 'rate') * (1 + S(t, 'beam.focusMax') / 100) * S(t, 'arc.discharge') / 100);
+    const left = S(t, 'beam+arc.dischargeFocus') / 100;
+    expect(t.focus).toBeGreaterThan(left - 0.01);
+    expect(t.focus).toBeLessThan(left + 0.6 * S(t, 'beam.focusRate') / S(t, 'beam.focusMax'));
+    const again = arcHits(collect(f, Math.round(60 * (toFull * (1 - left) + 0.5))), 'beam+arc.discharge');
     expect(again.length).toBeGreaterThan(0);  // fills again from half
   });
 
@@ -856,6 +860,52 @@ describe('beam+arc: Ion Channel', () => {
     expect(S(t, 'arc.jumpShare')).toBeLessThan(50);    // x0.6 of the gateway's 30 (+ Hot Current)
   });
 });
+
+describe('cleanup round: rulings and the core\'s phase 2', () => {
+  test('Singularity Lens beats a pass-on: a switch keeps nothing even when a pairing gives the Lock back', () => {
+    const giver = defineMechanic({
+      id: 'gunner+beam.rolling',   // stand-in with Rolling Lock's id (the Gunner's): pushes on every retarget
+      hooks: { retarget(ctx, _f, to) { if (to) { setLock(ctx, lockBefore(ctx)); pushLock(ctx, 0.5); } } },
+    });
+    const { f, t } = tower('gunner', 30, 'beam', ['s:beam/quick-lock', 's:beam/quick-lock', 's:beam/concentrate', 's:beam/concentrate', 's:beam/singularity-lens',
+      { tree: 'x:gunner+beam' as TreeId, points: 0 }], { extra: [giver] });
+    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+    f.run(60 * 2);
+    expect(t.lock).toBeGreaterThan(0.3);
+    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
+    f.run(1);
+    expect(t.lock).toBeLessThan(0.02);
+  });
+
+  test('Rotary Lens with the Gunner mastery\'s Wind-Up: damage rises once (wind-up ticks add no damage)', () => {
+    const { f, t } = tower('beam', 30, 'gunner', ['s:gunner/quick-cycle', 's:gunner/wind-up'], { extra: [gunnerWindUp] });
+    expect(t.sheet.has['gunner.windUp'] && t.sheet.has['beam+gunner.spin']).toBe(true);
+    still(f, 12);
+    f.run(60 * (S(t, 'gunner.windTime') + 0.5));
+    const b = still(f, 12.6);
+    f.run(2);
+    const evs = collect(f, 60);
+    const dealt = sum(hitsOn(evs, b.id, (x) => x.cause === 'attack' && x.type === 'hit'));
+    const crits = hitsOn(evs, b.id, (x) => x.cause === 'attack' && x.type === 'crit');
+    const n = plain(evs, b.id).length;
+    // damage per second without crits: the beam's damage x (1 + windUp) x focus (about 1 s of it)
+    const perTick = dealt / n;
+    const focusAvg = 1 + 0.5 * S(t, 'beam.focusRate') / 100;
+    close(perTick * (n + crits.length), S(t, 'damage') * (1 + S(t, 'gunner.windUp') / 100) * focusAvg, 0.05);
+  });
+
+  test('Ion Channel with the Arc mastery\'s charge: beam ticks charge the target and it discharges', () => {
+    const { f, t } = tower('beam', 8, 'arc', [], { extra: ARC_SECONDARY });
+    expect(t.sheet.has['arc.charge']).toBe(true);
+    const a = still(f, 12.6);
+    still(f, 12.3);
+    const secs = S(t, 'arc.chargeMax') / (S(t, 'arc.chargePerHit') * S(t, 'rate'));
+    const evs = collect(f, Math.round(60 * (secs + 1)));
+    expect(hitsOn(evs, a.id, (x) => x.cause === 'discharge' && x.name === 'arc.charge').length).toBe(1);
+    expect(arcHits0(evs, 'beam+arc.ion').length).toBeGreaterThan(10);
+  });
+});
+const arcHits0 = (evs: FightEvent[], name: string) => evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'chain' && x.name === name);
 
 describe('coverage', () => {
   test('every beam.* and beam+* mechanic of the data is implemented; every Beam stat is read', () => {

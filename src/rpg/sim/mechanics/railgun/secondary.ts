@@ -14,7 +14,7 @@
 //   implementer's) makes its shell pierce (the contract's example: it flies flat, 'shell' -> 'line').
 import { defineMechanic, units } from '../../registry';
 import { aimState, bestLine, type AimSt } from './primary';
-import { EXIT, EXIT_TIME, SPALL_REACH, SUNDER, SUNDER_TIME, count, pct, wentThrough } from './shared';
+import { EXIT, SUNDER, count, pct, wentThrough } from './shared';
 
 /** Piercing (the gateway): "Attacks pierce up to {railgun.passes} more enemies, losing {railgun.passLoss}% damage per
  *  enemy pierced." */
@@ -57,14 +57,14 @@ export const exitWound = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (!wentThrough(hit) || !hit.enemy.alive) return;
-      ctx.setTag(hit.enemy, EXIT, pct(ctx.stat('railgun.exposed')), EXIT_TIME);
+      ctx.setTag(hit.enemy, EXIT, pct(ctx.stat('railgun.exposed')), ctx.stat('railgun.exposedTime'));
     },
   },
 });
 
 /** Spall: "An attack that pierces an enemy throws fragments at 1 enemy beside it for {railgun.spall}% damage." For
  *  every enemy an attack went through: one fragment (cause 'projectile', so it never spalls again and on-hit
- *  mechanics of the attack do not see it) from that enemy at the nearest other enemy within SPALL_REACH, with
+ *  mechanics of the attack do not see it) from that enemy at the nearest other enemy within railgun.spallReach, with
  *  railgun.spall % of the damage the attack carried into the pierced enemy (before its armour). */
 export const spall = defineMechanic({
   id: 'railgun.spall',
@@ -73,7 +73,7 @@ export const spall = defineMechanic({
     hit(ctx, hit) {
       if (!wentThrough(hit)) return;
       const e = hit.enemy;
-      const to = ctx.nearest(e.x, e.y, units(SPALL_REACH), e);
+      const to = ctx.nearest(e.x, e.y, units(ctx.stat('railgun.spallReach')), e);
       if (!to) return;
       ctx.launch({
         kind: 'fragment', look: 'railgun.spall', x: e.x, y: e.y, target: to, damage: hit.amount * pct(ctx.stat('railgun.spall')),
@@ -103,7 +103,7 @@ export const sunder = defineMechanic({
     hit(ctx, hit) {
       if (!wentThrough(hit) || !hit.enemy.alive) return;
       const v = Math.max(pct(ctx.stat('railgun.sunder')), ctx.tag(hit.enemy, SUNDER));
-      ctx.setTag(hit.enemy, SUNDER, v, SUNDER_TIME);
+      ctx.setTag(hit.enemy, SUNDER, v, ctx.stat('railgun.sunderTime'));
     },
   },
 });

@@ -11,7 +11,7 @@
 import type { Ctx, LaunchSpec, Shot } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
-import { RETURN, count, perTower, rangeTiles } from './shared';
+import { RETURN, count, perTower } from './shared';
 
 /** The Missile mastery's flag for an attack that has turned (owner: the Missile implementer, mechanics/missile/
  *  shared.ts TURNED; the same name gives the same handle). Its Second Wind adds missile.redirectBonus to such hits. */
@@ -71,6 +71,7 @@ export const seek = defineMechanic({
       if (hit.killed && ctx.nearest(hit.x, hit.y, s.carryReach || s.reach, hit.enemy)) s.pierce = Math.max(0, s.pierce - 1);
       ctx.flag(s, TURNED);
     },
+    land(ctx, L) { bases(ctx.tower).delete(L.shot.index); },
   },
 });
 
@@ -119,7 +120,6 @@ export const returnRun = defineMechanic({
   hooks: {
     land(ctx, L) {
       const s = L.shot;
-      bases(ctx.tower).delete(s.index);
       if (ctx.flagged(s, RETURN) || L.hits.length === 0) return;
       const t = ctx.tower;
       let leg = 0;
@@ -134,7 +134,6 @@ export const returnRun = defineMechanic({
           flags: [RETURN], delay: leg * LEG_DELAY,
         });
       }
-      void rangeTiles;
     },
   },
 });

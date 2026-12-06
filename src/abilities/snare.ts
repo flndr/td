@@ -26,7 +26,7 @@ import type { PathPoint } from '../types';
 import type { SoundName } from '../audio';
 import { fireSound, procSound } from '../audio-map';
 import { AGE_IDS } from '../data/ages';
-import { F_AREA, F_CRIT, F_NOHOOK, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
+import { F_AREA, F_CRIT, F_NOHOOK, PCT_HIT_MUL, ownHit, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
 import {
   BIG_R, PUSH_GAP, expose, freeze, isFrozen, isSlowed, pushLeft, shove, slow, thaw,
@@ -361,7 +361,8 @@ function onDeath(e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx): void {
     const src = shatterOf(e, killer, ctx);
     if (src) {
       ctx.beginShot(src);
-      const dmg = e.maxHp * SH_BURST;
+      // percent-of-health ruling: never more than PCT_HIT_MUL x the Snare's own hit
+      const dmg = Math.min(e.maxHp * SH_BURST, PCT_HIT_MUL * ownHit(src));
       const n = ctx.query(e.x, e.y, SH_R, true, db);
       for (let k = 0; k < n && ctx.canHit(); k++) {
         const o = db[k];

@@ -7,7 +7,7 @@ import { harness, type Harness } from './harness';
 import { FREEZE_IMMUNE, FREEZE_TIME, MAX_SLOW, SPLASH_SOFTCAP } from '../src/config';
 import { TIERS, type TierId } from '../src/data/abilities';
 import { EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../src/data/marks';
-import type { AbilityCtx, SimEnemy, SimTower } from '../src/abilities/api';
+import { PCT_HIT_MUL, ownHit, type AbilityCtx, type SimEnemy, type SimTower } from '../src/abilities/api';
 import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
 import { RT_SPEED, sharedChillHit } from '../src/abilities/snare';
@@ -39,6 +39,8 @@ const SP_R = num('snare.tide.4', 'radius'), SP_DMG = num('snare.tide.4', 'damage
 const RT_EVERY = num('snare.tide.5', 'every'), RT_LEN = num('snare.tide.5', 'length');
 const RT_PUSH = num('snare.tide.5', 'push'), RT_PUSH_BOSS = num('snare.tide.5', 'push_boss');
 const RT_SLOW = num('snare.tide.5', 'slow'), RT_SLOW_TIME = num('snare.tide.5', 'slow_time');
+/** A Shatter burst from victim v credited to t: its share of v's max health, capped by t's own hit. */
+const burstOf = (v: SimEnemy, t: SimTower) => Math.min(v.maxHp * SH_BURST, PCT_HIT_MUL * ownHit(t));
 const BOSS_SHARE = 0.5; // the shared default boss share of a slow (statuses.slow)
 /** Thrown field radius of a Long Throw Snare with stats range (reach) r. */
 const fieldOf = (t: SimTower) => t.s.range * LT_FIELD / LT_REACH;
@@ -148,9 +150,9 @@ describe('A. Frost', () => {
     const before = n1.hp, farBefore = far.hp, bossBefore = boss.hp;
     h.hit(t, v, 1e9);
     h.flushDeaths();
-    expect(before - n1.hp).toBeCloseTo(v.maxHp * SH_BURST);
+    expect(before - n1.hp).toBeCloseTo(burstOf(v, t));
     expect(far.hp).toBe(farBefore);
-    expect(bossBefore - boss.hp).toBeCloseTo(v.maxHp * SH_BURST);
+    expect(bossBefore - boss.hp).toBeCloseTo(burstOf(v, t));
     expect(h.fx.count('ability_snare.frost.3')).toBe(1);
     h.step(FREEZE_TIME + 0.3); // thawed: no flag, no burst
     expect(n1.eflags & EF_IN_SHATTER).toBe(0);
@@ -159,6 +161,22 @@ describe('A. Frost', () => {
     h.flushDeaths();
     expect(far.hp).toBe(hp);
     expect(h.fx.count('ability_snare.frost.3')).toBe(1);
+  });
+
+  test('frost.3 Shatter burst: a share of max health, never more than PCT_HIT_MUL x the Snare\'s own hit', () => {
+    const h = harness();
+    const t = h.tower('snare', { paths: [3, 0, 0], at: AT });
+    const cap = PCT_HIT_MUL * ownHit(t);
+    const big = near(h, t, 'mite', 0.1, { hp: (cap / SH_BURST) * 50 });   // its share is far past the cap
+    const nb = h.enemy('mite', { d: big.d + SH_R * 0.5, off: big.off, hp: 1e9 });
+    h.step(FF_EVERY);
+    h.fire(t);
+    expect(St.isFrozen(big, h.ctx.time)).toBe(true);
+    const before = nb.hp;
+    h.hit(t, big, 1e15);
+    h.flushDeaths();
+    expect(before - nb.hp).toBeCloseTo(cap, 6);
+    expect(before - nb.hp).toBeLessThan(big.maxHp * SH_BURST);
   });
 
   test('frost.3 Shatter flags enemies frozen by anything inside the field (4 Hz refresh)', () => {
@@ -523,7 +541,7 @@ describe('builds', () => {
     const hp = n1.hp;
     h.hit(t, far, 1e9);
     h.flushDeaths();
-    expect(hp - n1.hp).toBeCloseTo(far.maxHp * SH_BURST);
+    expect(hp - n1.hp).toBeCloseTo(burstOf(far, t));
   });
 
   test('Brittle 3 + Tide 2: exposes a far field and cools neighbours', () => {

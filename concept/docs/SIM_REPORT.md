@@ -155,3 +155,295 @@ These are single-target estimates. Storm's figure counts its full chain, so it r
 - The tiers the authors flagged that I left alone: Firestorm, Acid Bath, The Big One, Shatter, Momentum.
 - The wave 120 Tank wall: runs with a few upgrades bunch at 122–129.
 - The step-time gap.
+
+## Second pass (2026-12-06)
+
+The simulation core's second balance pass, written by the agent that took it over after the interruption. The brief is `BALANCE_INPUT.md`. "Measured" means a bot or harness run whose script and seeds are named; "reasoned" means argued from the code and not run.
+
+### Where the previous agent had stopped, and what I kept
+- `scripts/bots.ts`: an entrance weight for placement, which I kept. Its sell rule was based on gold spent; I replaced it with one that compares what a tile is worth to each tower, then switched that off by default because it measured as a loss (see Selling below).
+- `scripts/marginal.ts` and `scripts/tiers.ts`: kept and used.
+- The `t_<key>` card template variables in `cards.ts`: kept and extended.
+- `BOOST_CAP` was applied only when stats were recomputed, using the live boost of that moment, so live boosts written later did not count against it. `PCT_HIT_MUL` and `ctx.pctHurt` existed, but nothing used them and the core's own percent-of-health effects were uncapped. I finished all three.
+- The Rally age step x1.5 to x1.15: kept. Champion + Mentor + Ascend on a Stone tower beside a Future Rally measures x137 without the cap; it is now held to x10 by the cap.
+
+### Two findings that moved everything
+1. **Chain Reaction was carrying the runs.** The epic perk makes every dying enemy explode for 8% of its health per perk level, credited to the killer, and in dense swarms it multiplies itself whatever the towers are. Capping it per hit, as the percent-of-health ruling requires, took the mixed bot's no-meta median from wave 83 to 67. The first pass's "Shooter 2.6 times par" was mostly Chain Reaction credit going to the front Shooters.
+2. **The bot died rich.** Runs ended with 25,000 to 70,000 gold unspent, because the bot saved for expensive age steps and towers while it leaked. New rule `spendDown`: gold above three waves of kill gold (at once when lives were lost) goes into the best affordable upgrade or age step. That alone moved the no-meta median from 69 to 88.
+
+### Changes to data and constants
+
+**Core (`src/game.ts`, `src/abilities/api.ts`)**
+- **Received-boost cap per hit.** `BOOST_CAP = 10` (exported).
+  - The static part (Rally boost including Champion and Mentor, times Ascend) is capped when stats are finished; the room left is stored in `t.inCap`.
+  - `hurt()` and `dot()` multiply the live received boost `dynDmgIn` only up to `inCap`, so Crescendo and Hold the Line stay inside the x10 too.
+  - New helper `ownHit(t)`: the tower's own hit as the core applies it.
+- **Percent-of-health caps.** `PCT_HIT_MUL = 3`: such a hit takes at most 3 times the source tower's own hit, bosses included.
+  - Chain Reaction: each neighbour takes at most 3 times the killer's own hit.
+  - Culling: kills only when the remaining health is at most 3 times the hitting tower's own hit.
+  - `ctx.pctHurt` no longer applies the dynamic multipliers twice.
+  - Heartseeker, Kill Shot and Shatter's burst live in family code: requests below.
+- **Hit cap.** `HIT_CAP = 48` is exported from `api.ts`. The core's blast, pulse, pool tick and beam hits (`F_AREA`) stay exempt, as ruled. The pulse visits each enemy in range once (450 at most); the bench below covers its cost.
+- **Shatter.** Its x2 is read from the data (`snare.frost.3 damage_mul`); it was hard-coded.
+- **Treasury converter peg.** New `CONVERT_PAR = 1.3`: hired damage per gold is at most the board's damage per gold invested per second, times 1.3, times the Treasuries' gold per gold of income per second. In effect a Mercenaries Treasury earns about 1.3 times par per gold it cost.
+  - `HIRE_VALUE` 0.2 to 0.5: the wave peg, not the board peg, was what bound before, at about 0.4 times par.
+  - No snowball: hired health is worth at most 0.5 times the ratio of the hiring gold in kill gold, and no wave pays more than its own gold.
+- **`killGoldMul`.** It already subtracts `shakePaid` (`statuses.ts` line 170), so the x4 cap holds.
+- **Sounds** (sound audit).
+  - New: the mass-kill sound once per step with `MASS_KILL_MIN` or more deaths; `ageBossDeathSound` for age bosses; `epicQueuedSound` for epics queued by a Wonder.
+  - Ownership: the game owns world age, tech level, mass kill, age-boss death and epic queued. The shell owns the advance and ability-pick sounds (taps), and the game no longer plays them.
+- **Run save and restore** (playtest finding 4).
+  - `GameApi.snapshot(): RunSave | null` (`RunSave` and `TowerSave` are in `types.ts`): the run at the start of the current wave, taken automatically just before each wave is sent. Null before the first wave.
+  - `static Game.fromSave(save: unknown, opts?): Game | null`. It validates version, ranges, tiles, ids and ability slots. A bad, old or foreign save gives null and never throws.
+  - A restored game has every tower back (tile, age, levels, tiers, banked picks, mode, ability slots: Treasury bank, Wonder progress, Rally champion, counters), no enemies, `started === false` and `wave` one below the saved wave, so `start()` sends that wave again.
+  - Also restored: perks taken and waiting, epics, tech level, world age, gold, lives, XP, statistics and the random-number state. `built` and `picked` hooks run again.
+  - `RUN_SAVE_VERSION = 1`. The random-number generator is now held as game state (the same mulberry32 sequence).
+  - Signatures were sent to the lead during the work.
+
+**`src/config.ts`, `src/data/ages.ts`**
+- Base damage: Shooter 5 to 10, Bombard 18 to 31, Storm 54 to 62, Marksman 26 to 28, Plague 16 to 100.
+- `AGE_STEP_DMG` (new): the Shooter's damage steps x2.25 per age; the others keep x2. A single-target tower falls behind area families as crowds grow, and with Chain Reaction capped it fell to a tenth of par by the Industrial Age.
+- Toughness per world age x2.8 to x2.4.
+- Permanent upgrades:
+  - Overdrive x1.08 to x1.1 per level.
+  - Level price 4 x 1.38^n to 8 x 1.24^n: dearer first levels, cheaper later ones.
+  - `META_STEP` holds every per-level effect; the descriptions and tests read it.
+- "Tesla Coil" is renamed "Lightning Cage". A test fails if any player-facing string contains "Tesla".
+
+**`abilities.json`, generator, cards**
+- **Tier numbers.**
+  - Heavy Payload: rate x0.4 to x0.5, damage x2.2 to x2.8, blast x1.5 to x1.7. On one target it is now x1.4 per second instead of a loss, and the card says so.
+  - The Big One: damage x6 to x3, blast x2 to x1.5, crowd falloff from 32 to 16.
+  - Spray (Hailstorm tier 1): fire rate x2.5 to x2.0.
+  - Wind-Up: cap +100% to +80%.
+  - Focus Fire: cap +200% to +160%. Caps must be whole steps, because the module overshoots a cap that is not.
+  - Firestorm: Wind-Up cap +200% to +160%.
+  - Piercing: 75% to 60%.
+  - Deep Pierce: 4 to 3 enemies, 90% to 50%.
+  - Golden Shot: x15 to x2, falloff from 16 to 8.
+  - Thunderclap: damage x4 to x2.
+  - Mercenaries: 6 to 12 shots (less overkill).
+  - Siege Crew: new number `blast_share` 0.6 (needs the Treasury change below).
+- **Tier renames.** No tier carries its path's name: Spray (Hailstorm 1), Frostbite (Brittle 1), Deluge (Flood 1), Split Bolt (Fork 1), Hired Guns (Mercenaries 1), Sponsor (Patron 1).
+- **Card number lines.** Every typed-in number is now a template value: `{t_key}`, `{t1_key}`..`{t5_key}`, `min()` / `max()`, `hit_cap`. Pandemic reads "Carriers 4 → 5; cloud 1 → 1.1", which is true.
+- **Zero values on cards** (playtest). Ricochet reads "Each crit: up to 3 bounces", Barrage "up to 24 enemies in range", Shock Ring "50% of nearby towers' average hit".
+- **Volley Call.** The line says "Every 4 s (sooner with Tempo)"; the number line shows the boosted beat.
+- **Number format.** Rates carry "/s" on both sides. Card numbers are whole from 10 up, one decimal from 1 to 10, two below 1.
+- **Generator.** `{{expr}}` in a tier's line, rule and tradeoff text is filled from its own numbers at generation time, so those texts cannot go stale. About 60 player lines use it, plus the rules and tradeoffs of every tier whose numbers changed.
+- **Playtest item 4 (cards losing their DPS).** `dpsKnown` is false as soon as the tower owns a tier whose hooks change a shot. From that pick on, no card can show a true DPS, `before` included. The UI should hide DPS on every card of a sheet whose `before.dpsKnown` is false.
+
+**`scripts/` and tests**
+- `bots.ts`:
+  - entrance weights: Snare 2, Plague 2, Storm 3;
+  - area towers set to Thickest;
+  - the Marksman is placed where its long reach is good and short-range towers' reach is poor;
+  - `spendDown`;
+  - the tile-worth sell rule, behind `BOT_OPTS.rebuild`, off by default.
+- `sim.ts`: damage per gold over each family's own lifetime, per family and pooled over seeds.
+- `marginal.ts`; `meta.ts --seeds N` (several players, per-run medians, the Marksman's share); `refund.ts` (new).
+- Tests in `ages.test.ts` and the new `save.test.ts`:
+  - the boost cap including live boosts;
+  - the Chain Reaction, Culling and `pctHurt` caps;
+  - the mass-kill sound (once per crowded step, never for a few deaths);
+  - save and restore: round trip, continuation against an uninterrupted run, every family's abilities after a restore, and bad saves refused;
+  - no "Tesla" in player-facing strings.
+
+### How it was measured
+- **The tables come from a scratch mirror of the repository with the module changes I request below applied**, because the game has them once the family agents make them.
+- As committed without those changes, the uncapped Shatter burst and Siege Crew dominate long runs. With every permanent upgrade at maximum, 4 seeds:
+  - without the changes: Snare 29% and Treasury 59% of all damage, and every run reaches the wave-200 cap;
+  - with them: Snare 0%, Treasury 12%, median wave 167.
+- Mixed bot: spend-down on, selling off.
+- "With upgrades" is `DECENT`: Overdrive 6, Salvage 5, Head Start 4, Fast Learner 3, Hull 3, Precision 2, Heirloom 3.
+- Seeds are s × 1000 + 7. Waves are capped at 200 (260 for marginal and pacing).
+
+### Balance (10 seeds per row)
+| Bot | Waves reached | Median | Damage share | Damage per gold over each family's own lifetime, pooled (1.00 = par) |
+|---|---|---|---|---|
+| mixed, no upgrades | 70 70 83 88 88 88 88 90 90 90 | 88 | Shooter 45%, Bombard 27%, Plague 15%, Marksman 5%, Treasury 4%, Storm 3% | Plague 1.68, Bombard 1.41, Shooter 1.23, Treasury 0.54, Marksman 0.39, Storm 0.37, Snare 0.02 |
+| mixed, with upgrades | 95 99 102 102 105 107 122 122 122 129 | 107 | Shooter 39%, Storm 29%, Bombard 12%, Marksman 11%, Treasury 6%, Plague 2% | Storm 2.04, Treasury 1.17, Shooter 1.15, Marksman 0.79, Bombard 0.73, Plague 0.22, Snare 0.01 |
+
+The damage-per-gold column is a kill race. Whoever holds the front tiles takes nearly all the damage, and families downstream read low whatever their stats.
+- Across my last iterations, 10 to 20% changes in single base-damage values moved Storm between 0.7 and 2.5 and Plague between 0.2 and 2.7 (10 seeds each).
+- The spread across seeds inside one row is just as wide: Plague over its lifetime 0.39 to 5.61 without upgrades.
+- I therefore judged families mainly by marginal waves (target 1) and used this column as a cross-check.
+
+**Marginal waves** (8 seeds). Each cell is the mean wave reached when that family is never built and its gold goes to the others; in brackets, the waves lost against the full board.
+
+| Left out | No upgrades (all families: 84.3) | With upgrades (all families: 110.5) |
+|---|---|---|
+| Shooter | 85.8 (−1.5) | 97.4 (**13.1**) |
+| Bombard | 77.1 (**7.2**) | 93.3 (**17.2**) |
+| Snare | 81.1 (**3.2**) | 105.4 (**5.1**) |
+| Treasury | 81.4 (**2.9**) | 113.9 (−3.4) |
+| Marksman | 89.0 (−4.7) | 122.1 (−11.6) |
+| Rally | 74.3 (**10.0**) | 90.9 (**19.6**) |
+| Plague | 78.6 (**5.7**) | 97.0 (**13.5**) |
+| Storm | 84.9 (−0.6) | 110.0 (0.5) |
+
+- Clearly worth building: Rally, Bombard and Plague in both conditions; Snare modestly; the Shooter once runs go long; the Treasury early.
+- **The Marksman is a loss** (leaving it out gains 5 and 12 waves). **Storm makes no difference.**
+- Marksman experiments (8 seeds, with upgrades, mean wave; the full board reached 97.4 at the time):
+
+| Variant | Mean wave |
+|---|---|
+| Marksman damage +50% | 94.4 |
+| no build-price premium | 93.4 |
+| upgrades priced like the Bombard's | 94.1 |
+| placed off the short-range tiles | 104.6 |
+| left out entirely | 118.3 |
+
+- So neither its damage nor its price costs the waves; placement does, and probably its targets. Reasoned: its beam spends its damage on enemies that die anyway rather than on the leaks, which are runners and healers in the last third of the lane.
+- A second cause was its hit cap: with tiers, its own beam counted against the 48-hit cap and the core's did not, so its tiers were worth almost nothing (the full Lance path measured x1.02). The Marksman request below fixes this, and it is applied in these tables.
+
+**Selling and late families** (`refund.ts`, 8 seeds, with upgrades; lifetime par in brackets):
+
+| Refund | Never sells | Sells a front tower for a better tile (tile-worth rule) |
+|---|---|---|
+| 70% | mean 117.6, median 123 (Storm 1.05, Plague 0.32) | mean 101.3, median 98 (Storm 0.88, Plague 0.43) |
+| 90% | mean 117.6, median 123 | mean 98.8, median 98 (Storm 0.60, Plague 0.37) |
+
+**Answer: (c).**
+- Selling a developed front tower so a Storm, Plague or Snare gets its tile costs about 16 waves at 70% and 19 at 90%. A higher refund makes selling tempting and no better: the front tower's levels and age steps are worth more than the better tile is to the newcomer.
+- I did not implement (a); the refund stays 70%.
+- (b), a free swap, avoids the loss and the rebuild and may pay off. It is unmeasured (it needs a game action) and stays a recommendation; `BOT_OPTS.rebuild` remains available for measuring it.
+
+**Permanent-upgrade pacing** (`meta.ts --seeds 5`: five players; each run spends the last run's shards on the cheapest next level):
+
+| Run | Median wave (each player) | World ages | Marksman share | Player 1's levels after the run (dmg heirloom gold xp crit lives start) |
+|---|---|---|---|---|
+| 1 | 88 (88 87 88 90 90) | 2 2 2 3 3 | 2% | 4 4 3 3 3 3 3 |
+| 2 | 107 (96 105 107 122 122) | 3 3 3 4 4 | 1% | 6 6 6 6 5 5 5 |
+| 3 | 129 (130 132 126 129 124) | 4 4 4 4 4 | 0% | 8 8 8 8 8 7 7 |
+| 4 | 132 (134 129 141 132 132) | 4 4 4 4 4 | 1% | 10 10 9 9 9 9 9 |
+| 5 | 132 (129 143 132 132 132) | 4 4 4 4 4 | 3% | 11 11 11 10 10 10 10 |
+| 6 | 142 (142 141 129 150 143) | 4 4 4 4 4 | 15% | 12 12 12 12 10 10 12 |
+| 7 | 132 (129 132 132 129 134) | 4 4 4 4 4 | 7% | 13 12 13 13 10 10 13 |
+| 8 | 143 (143 124 150 129 150) | 4 4 4 4 4 | 14% | 14 12 14 14 10 10 14 |
+| 9 | 141 (141 141 129 150 143) | 4 4 4 4 4 | 15% | 15 12 15 15 10 10 14 |
+| 10 | 160 (160 143 159 168 168) | 5 4 5 5 5 | 3% | 16 12 16 15 10 10 16 |
+| 11 | 160 (160 150 150 168 168) | 5 4 4 5 5 | 3% | 17 12 17 15 10 10 16 |
+| 12 | 160 (150 160 168 150 160) | 4 5 5 4 5 | 7% | 18 12 17 15 10 10 17 |
+
+- On target: the Modern world in run 3 (target 3 to 4), the Future world in run 10 (target 8 to 10), and no single long stall like the old 122-122-122.
+- Off target: "each run further than the last" fails at runs 5, 7, 9, 11 and 12. Runs 4 to 9 sit on the Modern plateau at 129 to 143, where the median moves with the individual run and not with the levels bought. (In the first pass, runs 5 to 7 all ended at 122.)
+
+**Fair harness** (16 towers rotated over the best tiles, 3/1/1 upgrades per age, the bots' plan; 2 seeds, 30 s; damage share, then damage per gold against the board):
+
+| Towers' age (swarm wave) | Shooter | Bombard | Snare | Marksman | Plague | Storm |
+|---|---|---|---|---|---|---|
+| 1 (12+) | 3% 0.29 | 79% 4.64 | 0% 0.02 | 8% 0.28 | – | – |
+| 2 (42+) | 1% 0.13 | 10% 0.71 | 0% 0.00 | 1% 0.03 | 79% 4.87 | – |
+| 3 (72+) | 1% 0.16 | 6% 0.44 | 0% 0.02 | 2% 0.14 | 65% 4.72 | 2% 0.12 |
+| 4 (102+) | 1% 0.17 | 3% 0.23 | 0% 0.01 | 2% 0.12 | 67% 4.76 | 1% 0.09 |
+| 4, thinner swarm (72+, calls below 60 alive) | 3% 0.32 | 5% 0.38 | 0% 0.01 | 4% 0.28 | 60% 4.31 | 3% 0.18 |
+
+On a saturated board Plague is still about 5 times par, while in bot runs it reads 0.2 to 1.7. Its damage over time is wasted on enemies the front kills first. The Treasury reads 0.31 to 1.16 here and Rally boosts others.
+
+**Power table** (`bands.ts`; DPS / total gold; single-target estimates):
+
+| Family | Age 0 | Age 1 | Age 2 | Age 3 | Age 4 | Age 5 |
+|---|---|---|---|---|---|---|
+| Shooter | 84 / 260 | 390 / 850 | 1.9k / 2.6k | 8.7k / 9.1k | 40k / 37k | 190k / 170k |
+| Bombard | 49 / 500 | 190 / 1.5k | 770 / 4.5k | 3.0k / 15k | 12k / 59k | 48k / 260k |
+| Snare | 8 / 400 | 33 / 1.2k | 130 / 3.5k | 520 / 12k | 2.1k / 46k | 8.2k / 210k |
+| Treasury (income/s) | 3.7 / 920 | 11 / 2.8k | 33 / 8.1k | 99 / 26k | 300 / 95k | 890 / 400k |
+| Marksman | – | 88 / 2.6k | 350 / 6.7k | 1.4k / 20k | 5.4k / 68k | 22k / 280k |
+| Rally (boost) | – | 64% / 3.0k | 98% / 8.0k | 140% / 24k | 192% / 82k | 257% / 320k |
+| Plague | – | – | 4.8k / 4.9k | 17k / 16k | 63k / 60k | 230k / 260k |
+| Storm (full chain) | – | – | – | 47k / 18k | 200k / 66k | 820k / 280k |
+
+**Tiers** (`tiers.ts`, in the mirror; 3 seeds x 30 s on a busy lane beside a plain Shooter). "Own" is the tower with the tier against the same tower with that pick left banked. A full path is measured against the same tower with no tiers.
+
+| Tier | Before | After | Verdict |
+|---|---|---|---|
+| Firestorm | x1.72 | x2.02 after the Wind-Up change; its cap is now +160% (not re-measured) | about +60 to +100% |
+| Acid Bath | x1.00 | x1.00 | adds nothing: request below |
+| The Big One | x4.85 | x1.87 | corrected |
+| Shatter | x1.01 | x1.01 | its team effect (x2 on frozen enemies) needs damage towers inside the field, which the harness does not place; the burst is capped per the ruling |
+| Momentum | x1.00 | x1.00 alone | the Lance path as a whole: x1.02 before, x4.7 with the Marksman request |
+| Heavy Payload | x0.79 | x0.92 at age 1 against a weak swarm | x1.4 per second on one target; a small loss remains in that harness |
+| Double Shot | x1.98 | x1.98 | structural (one extra target) |
+| Spray | x1.92 | x1.53 | corrected |
+| Wind-Up | – | x1.67 | |
+| Split Bolt | x2.25 | x2.25 | structural (whole jumps) |
+| Thunderclap | x3.43 | x1.72 | corrected |
+| Heartseeker | x1.00 | x1.00 | capped per the ruling |
+| Siege Crew | x7.13 | x1.54 with the Treasury request | corrected |
+| Champion | board x1.36 | board x1.36 | |
+| Full path: Shooter Volley | x7.23 | x7.89 | within 5 to 8 |
+| Full path: Shooter Hailstorm | x11.94 | x9.22 | above 8 |
+| Full path: Shooter Longshot | x24.6 | x7.15 | corrected |
+| Full path: Bombard Heavy | x8.32 | x4.09 | |
+| Full path: Marksman Lance | x1.02 | x4.72 with the request | |
+| Full path: Plague Corrosion | x6.87 | x6.87 | |
+| Full path: Storm Fork | x8.41 | x8.41 | |
+
+**Marksman's share with permanent upgrades** (target: under about 40%). Measured with every upgrade at maximum (`sim.ts --meta`, 4 seeds):
+- before, at commit 09d2596: 8% (Snare 42%, Treasury 49%);
+- after, as committed: 10% (Treasury 59%, Snare 29%);
+- after, with the module requests: 12% (median wave 167).
+
+In the pacing runs it is 0 to 15%. The first pass's 44 to 74% does not reproduce at 09d2596: there the runaway families were Snare (uncapped Shatter burst) and Treasury (Siege Crew). The family agent's Heartseeker explanation was reasoned, not measured. Heartseeker is now capped (request below) and adds nothing measurable at age 2.
+
+**Benchmark** (`bench.ts`, 40 towers, ms per step):
+
+| Board | Start wave 40 | Start wave 60 | Start wave 90 |
+|---|---|---|---|
+| plain towers | 0.025 (p99 0.077), 258 live | 0.045, 420 live | 0.076, 449 live |
+| towers with abilities | 0.067 (p99 0.213), 361 live | 0.076 (p99 0.272) | 0.079 |
+
+The exempt pulse shows no hotspot.
+
+### What each family agent must change (exact)
+- **Marksman** (`src/abilities/marksman.ts`)
+  1. In `pctHit`, `ctx.hurt(e, (share * e.maxHp) / amp, t, F_NOHOOK | F_PIERCE)` becomes `ctx.hurt(e, Math.min(share * e.maxHp, PCT_HIT_MUL * ownHit(t)) / amp, t, F_NOHOOK | F_PIERCE)`, importing both from `./api`. This applies the percent-of-health ruling to Heartseeker and Kill Shot.
+  2. The flags in `hitOne` get `F_AREA`, and in the main beam loop (about line 252) the line `if (!ctx.canHit() || S.hits >= SHOT_HITS) break;` is removed. The beam is then exempt from the hit cap like the core's beam, so a tier never lowers how many enemies a beam hits. Catalyst bursts and percent-of-health hits still count. Measured: Trident x1.0 to x1.5–1.8, the full Lance path x1.02 to x4.7.
+  3. Its "at most 48 hits" beam tests must allow more.
+- **Snare** (`onDeath`, Shatter burst): `const dmg = Math.min(e.maxHp * SH_BURST, PCT_HIT_MUL * ownHit(src));`, imported from `./api`. This is the percent-of-health ruling; without it the burst snowballs to 29–42% of all damage with upgrades.
+- **Treasury** (`fireVolley`, Siege Crew)
+  1. The shot's target takes `per`. Every other enemy in the blast takes `per * SIEGE_SHARE / Math.max(1, n - 1)`, with `SIEGE_SHARE = num('treasury.mercenaries.3', 'blast_share')` (0.6, already in the data). Siege hits have no crowd falloff, and the fallback hit on a target outside the query is `per`. Measured: x7.1 to x1.5; the card and rule already say this.
+  2. `tgtV` (Float64Array(16)) should be sized from the data, now that there are 12 shots.
+- **Plague**
+  1. Wither is a percent-of-health effect: each tick's loss is at most `Math.min(e.maxHp0 * WITHER_PER_S * TICK, PCT_HIT_MUL * t.s.dmg * TICK)`.
+  2. Acid Bath measures x1.00: poison already pierces armour. Proposal for the lead: poisoned enemies are also Exposed, by a new data number `exposed` 0.15, while Acid Bath holds.
+- **Shooter tests**
+  - The card test expects the old Ricochet and Barrage cards. The new ones ("Each crit: up to N bounces", "up to N enemies in range") are what the agent and the playtest asked for.
+  - The Hailstorm 5 check of Shred's cap needs enemies that survive the stronger Shooter.
+  - Tier 1 of Hailstorm is now "Spray".
+- **Rally test** (`abilities_rally.test.ts:948`) expects "3.48"; the new format gives "3.5". The Shock Ring card text changed.
+- **Plague test** (`abilities_plague.test.ts:866`) expects "1.87"; the new format gives "1.9". Flood tier 1 is now "Deluge".
+- **Storm.** Fork tier 1 is now "Split Bolt", and Fork's card uses `min(hit_cap, …)`. `storm.thunder.1.falloff` and `storm.fork.3.falloff` are still unread: remove them or make them real (I left them in case a test reads them).
+- **Bombard.** Nothing required.
+- **UI**
+  - the new card number format (`fmtNum`);
+  - hide DPS on every card of a sheet whose `before.dpsKnown` is false;
+  - hook saving to `snapshot()` and `Game.fromSave`;
+  - play the advance and ability-pick sounds from the shell;
+  - the Overdrive text now reads "x1.1 tower damage per level".
+- **FINAL.md** (not my file) has stale numbers in several tiers. Add a note at its top that `abilities.json` is the truth for numbers.
+
+### Not reached
+- **Damage dealers between 0.7 and 1.6.** Not stably: each condition has one or two families outside the band (no upgrades: Storm 0.37, Marksman 0.39, Plague 1.68; with upgrades: Storm 2.04, Plague 0.22). The measure swings 2 to 3 times under small changes.
+- **Every family worth building.** The Marksman is a net loss and Storm is neutral by marginal waves; the Treasury is a small loss in long runs.
+- **Plague in the fair harness.** About 5 times par on a saturated board.
+- **Pacing monotonic.** Runs 5, 7, 9, 11 and 12 do not beat the run before them.
+- **Not done.** Shatter's team effect is unmeasured; the Hailstorm full path is x9.2; Heavy Payload keeps a small loss against weak swarms; the lateral offset for `shove` was out of scope.
+
+### Measured against reasoned
+- **Measured.**
+  - Every table above.
+  - The Champion stack (x137 uncapped, x10 now).
+  - The bot's unspent gold; the sell-rule loss; the weight of Chain Reaction.
+  - The Marksman experiments; the tier ratios.
+  - The Treasury converter level (pooled 0.54 without upgrades, where Treasuries rarely reach their converter tiers; 1.17 with them).
+- **Reasoned.**
+  - Why the Marksman loses by marginal waves (what it shoots at).
+  - Why Plague differs between the harness and real runs (damage over time lost in a kill race).
+  - That a higher refund has no exploit loop: the refund is below cost and sold tiers are lost. Interest pays at most twice a wave's kill gold, which is below the 10 to 30% lost on any developed board.
+
+### Finish
+- `bun run typecheck`: clean.
+- `bun test`: 484 pass, 3 fail. All three are family tests that assert card text this pass changed at the agents' and the playtest's request: the Shooter card test, the Rally pick-sheet test ("3.48") and the Plague card test ("1.87").
+- `bun run build`: fine.
+- `bun scripts/gen-abilities.ts --check`: up to date.

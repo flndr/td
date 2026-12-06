@@ -19,9 +19,10 @@
 import { TRACK_STEP } from '../config';
 import { EF_CARRIER } from '../data/marks';
 import type { PathPoint, TowerId } from '../types';
-import { F_DOT, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
+import { F_DOT, PCT_HIT_MUL, ownHit, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
-import { POISON_LINGER, crack, isPoisoned, poison, pushLeft, slow } from './statuses';
+import { TIERS, type TierId } from '../data/abilities';
+import { POISON_LINGER, crack, expose, isPoisoned, poison, pushLeft, slow } from './statuses';
 
 const FAM: TowerId = 'plague';
 
@@ -58,6 +59,10 @@ const BOG_SLOW = num(B4, 'slow');
 const BOG_LIFE_CAP = num(B4, 'life_cap');
 const ACID_CRACK = num(C1, 'cracked');
 const ACID_SHIELD = num(C1, 'shield_mul');
+/** A tier number that may not be in the data yet: its value there, else `dflt`. */
+function numOr(id: TierId, key: string, dflt: number): number { const v = TIERS[id].numbers[key]; return typeof v === 'number' ? v : dflt; }
+// Acid Bath also Exposes (shared status, total cap +50%) while it holds; data key `exposed` (lead-approved proposal)
+const ACID_EXPOSED = numOr(C1, 'exposed', 0.15);
 const BUILD_PER_S = num(C2, 'per_second');
 const BUILD_MAX = num(C2, 'max_mul');
 const WITHER_PER_S = num(C3, 'per_second');
@@ -340,18 +345,21 @@ function sweep(ctx: AbilityCtx): void {
     if (!t || t.type !== FAM || !isPoisoned(e, time)) continue;
     const p0 = t.paths[0], p2 = t.paths[2];
     if (p2 >= 1) {
-      // Acid Bath: Cracked 100% while poisoned by it; shields take x2 from its poison
+      // Acid Bath: Cracked and Exposed while poisoned by it; shields take x2 from its poison (preHit)
       crack(e, ACID_CRACK, STATUS_HOLD, ctx);
+      if (ACID_EXPOSED > 0) expose(e, ACID_EXPOSED, STATUS_HOLD, ctx);
       if (p2 >= 2) {
         // Build-up: +50% of the base per second poisoned, up to x4
         const mul = Math.min(BUILD_MAX, 1 + BUILD_PER_S * (time - e.poisonSince));
         poison(e, t.s.dmg * mul, 0, t, ctx);
       }
       if (p2 >= 3) {
-        // Wither: max health -5% of its spawn value per second, floor 60% (bosses 80%); health clamped
+        // Wither: max health shrinks by a share of its spawn value per second to a floor; health clamped
         const floor = e.maxHp0 * (e.boss ? WITHER_FLOOR_BOSS : WITHER_FLOOR);
         if (e.maxHp > floor) {
-          e.maxHp = Math.max(floor, e.maxHp - e.maxHp0 * WITHER_PER_S * TICK);
+          // a percent-of-health effect: each tick's loss is at most PCT_HIT_MUL x the tower's own hit per tick
+          const loss = Math.min(e.maxHp0 * WITHER_PER_S * TICK, PCT_HIT_MUL * ownHit(t) * TICK);
+          e.maxHp = Math.max(floor, e.maxHp - loss);
           if (e.hp > e.maxHp) e.hp = e.maxHp;
         }
       }

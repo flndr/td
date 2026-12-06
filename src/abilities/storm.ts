@@ -7,7 +7,7 @@
 //   2. strike(): ONE breadth-first pass collects the whole tree (linear chain = split 1): one ctx.query per struck
 //      enemy, at most `cap` nodes (1 + chain; Fork 1 + split x chain; Storm Tree max_hits; never more than 48), jumps reach
 //      jumpTo() (Charged x1.5, cap 3.5);
-//   3. damage per node with falloff per generation (off with Thunderclap / Storm Tree), each hit behind ctx.canHit();
+//   3. damage per node with falloff per generation (Thunderclap / Storm Tree: their data `falloff`, 0 = none), each hit behind ctx.canHit();
 //   4. Rebound: spare jumps strike the main target again;
 //   5. one batched bolt set (<= 64 segments).
 // Secondary damage (Leaping Arc sparks from the death queue, Static Charge arcs) uses F_NOHOOK and the module-level
@@ -35,9 +35,11 @@ const SPARK_DMG = num('storm.fork.2', 'spark_damage');
 const MAX_SPARKS = num('storm.fork.2', 'max_sparks');
 const TREE_FIRST = num('storm.fork.3', 'first_split');
 const TREE_MAX = num('storm.fork.3', 'max_hits');
+const TREE_FALLOFF = num('storm.fork.3', 'falloff');     // damage lost per generation (0 = none)
 const CLAP_RATE = num('storm.thunder.1', 'rate_mul');
 const CLAP_DMG = num('storm.thunder.1', 'damage_mul');
 const CLAP_CHAIN = num('storm.thunder.1', 'chain_add');
+const CLAP_FALLOFF = num('storm.thunder.1', 'falloff'); // damage lost per generation (0 = none)
 const REB_DMG = num('storm.thunder.2', 'rebound_damage');
 const REB_PER = num('storm.thunder.2', 'per_shot');
 const REB_MAX = num('storm.thunder.2', 'max');
@@ -172,7 +174,11 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   const fork = hasTier(t, 'storm.fork.1');
   const tree = hasTier(t, 'storm.fork.3');
   const leap = hasTier(t, 'storm.fork.2');
-  const flat = tree || hasTier(t, 'storm.thunder.1');
+  // falloff per generation: the core's x0.85 (a 0.15 loss), or a tier's own loss; the smallest owned loss wins
+  let loss = 1 - FALLOFF_STEP;
+  if (tree && TREE_FALLOFF < loss) loss = TREE_FALLOFF;
+  if (CLAP_FALLOFF < loss && hasTier(t, 'storm.thunder.1')) loss = CLAP_FALLOFF;
+  const step = 1 - loss;
   const cap = shotCap(t);
   const jump = t.s.jump ?? 1.6;
   const reach = maxReach(jump);
@@ -225,7 +231,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   for (let i = 0; i < len; i++) {
     if (!ctx.canHit()) break;
     let f = 1;
-    if (!flat) { f = Math.pow(FALLOFF_STEP, gen[i]); if (f < FALLOFF_MIN) f = FALLOFF_MIN; }
+    if (step < 1) { f = Math.pow(step, gen[i]); if (f < FALLOFF_MIN) f = FALLOFF_MIN; }
     ctx.hurt(nodes[i], dmg * f, t, F_CRIT);
     hits++;
   }

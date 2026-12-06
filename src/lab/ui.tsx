@@ -12,7 +12,7 @@ import {
   type LaneStats, type SourceConfig, type StreamKind, type TowerConfig,
 } from './sim';
 import { VIEW_TOP } from './draw';
-import type { AgeIx, MetaId, TargetMode, TowerId } from '../types';
+import type { AgeIx, MetaId, TargetMode } from '../types';
 
 declare const __LAB_BUILD__: { commit: string; sim: string; time: string };
 

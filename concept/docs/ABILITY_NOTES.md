@@ -85,3 +85,43 @@ Persistent: `t.pips` / `t.pipsMax` (8 for Barrage, 12 for Golden Shot counters),
 - Plague: Wither's shrink is permanent; Build-up grows from the tower's base poison; Bog never takes a pool past 20 s of life.
 - Shooter: in a Barrage every projectile gets its own three Ricochet bounces; only the first projectile of a Golden Shot becomes the golden line.
 - Storm: Static Charge arcs reach the charging Storm's own jump range (3.0 with Leaping Arc, not a fixed 1.6) and deal 30% of the damage actually taken; a Thunderhead strike on a boss does not use up one of the board's strikes per second.
+
+---
+
+# Added later: Bombard (done, 15 tiers)
+
+## Bombard: for the simulation core
+1. `SimShell.falloff: number`, writable by abilities. `lob` sets it to `src.s.falloff`; the core blast uses `splashScale(n, shell.falloff)`. The module already writes it through a cast; until the core reads it, The Big One (32) and Skyfall (16) fall back to the tower's falloff.
+2. `shellStep` order: while a shell flies, if `aim` is set and alive keep `x1, y1` on the aim (Direct Hit homing); `ctx.beginShot(src)` before each landing blast (48-hit cap per landing); the blast; then the `land` hooks with the hit list; if any hook returns true keep the shell (it has been re-armed with new `t0/dur/x0/y0/x1/y1/dmg`); the loop must cope with `lob()` adding shells during `land` hooks.
+3. `lob()` sets defaults: look, age, `size`, `high`, `gen` 0, `aim` null, `tag` 0, `sub` 12, and plays no sound. For "one sound per cluster" skip the core's `nova_hit` for shells with `gen > 0` (or leave it to the 60 ms limiter).
+4. Export `SHELL_FLIGHT` from `config.ts` (the module mirrors it as 0.45).
+5. `ctx.nearestLane` must be cheap: called about 1 to 5 times per shell landing.
+6. The module's own test file contains a copy of the landing step, because the harness has no `shellStep`; once the real one exists, a test through the real game is worth adding.
+
+## Bombard: for the renderer
+| Tier id | Call | What should be seen |
+|---|---|---|
+| `bombard.cluster.1` | at the burst point, r = bomblet radius | pellets crack out (one effect per cluster) |
+| `bombard.cluster.2` | from (x, y) to (x1, y1) | the shell skipping up the lane |
+| `bombard.cluster.3` | at the impact when the aftershock is scheduled | crack and glow |
+| `bombard.cluster.4` | at each splitting bomblet | second ripple |
+| `bombard.cluster.5` | line from the impact to the last carpet blast, with a 0.2 shake | carpet run |
+| `bombard.heavy.1` | each impact, with a 0.25 shake | crater |
+| `bombard.heavy.2` | each impact | shock ring |
+| `bombard.heavy.4` | on the aimed enemy at impact | heavier hit |
+| `bombard.heavy.5` | at impact, with a 0.5 shake | flash ring (The Big One) |
+| `bombard.siege.2` | once per landing that set off poison | green-white flash |
+| `bombard.siege.4` | at impact, r = 1.5 x radius | flare glow |
+| `bombard.siege.5` | at impact | pillar flash (Skyfall) |
+Shell fields set by the module: `size` (Big One 2, Skyfall 1.4, bomblets 0.5, minis 0.35) and `high` (Artillery 2, Skyfall 4, skip 0.4, bomblets 0.5, aftershock and carpet 0: they sit where they land). Skyfall adds a zone of kind `strike` as its landing marker 0.6 s before impact. Missing: the "pin" on a Direct Hit's target during flight cannot be drawn because the renderer's `Shell` has no aim; draw the pin at `x1, y1` of homing shells if the simulation core adds a flag, otherwise skip it.
+
+## Bombard: balance worries
+- Heavy Payload is too strong: its x3 multiplies into everything; at Heavy 5 The Big One is 18x the base shell with falloff 32. Heavy 1 to 2 in any mix is the best value.
+- Incendiary adds about +60% (burn for 2 s) to every blast including bomblets; strong in Cluster + Siege mixes.
+- Cluster 4 is the most expensive tier to run: up to 13 queries and 12 shells per fired shell, twice that with Twin Salvo; bounded by the 12 sub-blast cap, the 400-shell cap and the 48-hit cap. Benchmark it.
+
+## Bombard: deviations worth knowing
+- Carpet: the 12 sub-blast cap cannot hold six blasts with three bomblets each; it does five extra carpet blasts plus seven bomblets.
+- Counters count shots, not shells (matters only with Twin Salvo).
+- Incendiary's poison burst happens only when a fired shell lands, not on bomblets or carpet blasts.
+- Direct Hit: the aimed enemy takes 3x the shell's damage in total, without crowd falloff and through armour, on the first impact only.

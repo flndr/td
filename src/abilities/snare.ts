@@ -140,6 +140,13 @@ function timer(t: SimTower, slot: number, every: number, dt: number, ctx: Abilit
   t.meter = ab[slot] / every;
 }
 
+/** Base arc after a timer was spent in a pulse (the step hooks keep it up to date otherwise). */
+function showMeter(t: SimTower): void {
+  const p = t.paths, ab = t.ab;
+  if (p[0] >= 5) t.meter = ab[S_SS] / SS_EVERY;
+  else if (p[0] >= 1) t.meter = ab[S_FF] / FF_EVERY;
+}
+
 function markShatter(e: SimEnemy, ctx: AbilityCtx): void {
   e.eflags |= EF_IN_SHATTER;
   state(ctx).flagged = true;
@@ -228,13 +235,14 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   else if (heat) ctx.fx.ability('snare.frost.4', cx, cy, cx, cy, r, t);
   if (gather) ctx.fx.ability('snare.tide.3', cx, cy, cx, cy, r, t);
   else if (push > 0) ctx.fx.ability('snare.tide.1', cx, cy, cx, cy, r, t);
+  if (still || flash) showMeter(t);
   if (p[0] >= 4) { t.pipsMax = TS_EVERY; t.pips = pulses % TS_EVERY; }
   sound(t, ctx, still ? 'ability_big' : flash || heat ? 'ability' : 'cryo');
 
   // Riptide: launched by the first pulse after its timer is ready, from the downstream edge of the field
   if (p[2] >= 5 && ab[S_RIP] >= RT_EVERY) {
     const d0 = dc >= 0 ? dc : laneD(t, ctx);
-    if (launchWave(t, Math.min(ctx.path.len, d0 + fieldR(t)), ctx)) ab[S_RIP] = 0;
+    if (launchWave(t, Math.min(ctx.path.len, d0 + fieldR(t)), ctx)) { ab[S_RIP] = 0; t.meter = 0; }
   }
   return true;
 }

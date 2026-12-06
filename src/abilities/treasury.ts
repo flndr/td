@@ -49,6 +49,7 @@ const MERC_SHOTS = num('treasury.mercenaries.1', 'shots');
 const HUNTED = num('treasury.mercenaries.2', 'hunted');
 const HUNT_MUL = num('treasury.mercenaries.2', 'gold_mul');
 const SIEGE_R = num('treasury.mercenaries.3', 'radius');
+const SIEGE_SHARE = num('treasury.mercenaries.3', 'blast_share');
 const PAY_REACH = num('treasury.mercenaries.4', 'reach');
 const PAY_MUL = num('treasury.mercenaries.4', 'rate_mul');
 const ARMY_RATIO = num('treasury.mercenaries.5', 'ratio');
@@ -75,6 +76,7 @@ const TICK = 0.25;          // 4 Hz work (BUILD_PLAN: "the 4 Hz work hooks do th
 const BANK_PAYOUTS = HARVEST_N + HARVEST_CALL;
 const SHAKE_CAP = 64;       // big enemies tracked by Shakedown at once (board-wide)
 const TEAL = '#3FD8C8';
+const TRACER_SLOTS = 9;      // ctx.tracer coalesces per target slot 0..8; volley shots cycle through them
 /** eflags bit: this enemy was killed by a Bounty Hunters volley and its x2 was paid (Lucky Strike tops up the rest). */
 const EF_HUNTED = EF_FAMILY.treasury;
 
@@ -194,7 +196,7 @@ const st = (ctx: AbilityCtx): TState => ctx.famState('treasury', initState);
 const qbuf: SimEnemy[] = [];             // own query buffer
 const blastBuf: SimEnemy[] = [];         // Siege Crew blasts
 const tgt: SimEnemy[] = [];              // volley targets, in shot order
-const tgtV = new Float64Array(16);       // their sort keys
+const tgtV = new Float64Array(Math.max(MERC_SHOTS, HUNTED) + 1); // their sort keys (sized from the data)
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
 
 /** One sound per tower per 60 ms: ctx.towerSound does the gating. */
@@ -368,7 +370,7 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   const es = ctx.enemies;
   // Bounty Hunters: the toughest (health + shield) first, then the front of the swarm (furthest along the lane).
   let nh = 0;
-  if (hunters) for (let i = 0; i < es.length; i++) { const e = es[i]; if (e.alive) nh = topK(e, e.hp + e.shield, 0, nh, HUNTED); }
+  if (hunters) for (let i = 0; i < es.length; i++) { const e = es[i]; if (e.alive) nh = topK(e, e.hp + e.shield, 0, nh, Math.min(HUNTED, shots)); }
   let nf = 0;
   const kf = shots - nh;
   for (let i = 0; i < es.length; i++) {
@@ -383,7 +385,6 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   const total = (owns(t, 1, 5) ? ARMY_RATIO : MERC_RATIO) * hire * ctx.hpPerGold;
   const per = total / shots;
   const siege = owns(t, 1, 3);
-  const falloff = t.s.falloff ?? SPLASH_SOFTCAP;
   inVolley = true;
   try {
     for (let s = 0; s < shots; s++) {
@@ -392,21 +393,23 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
       for (let j = 0; j < k; j++) { const c = tgt[(s + j) % k]; if (c.alive) { e = c; break; } }
       if (!e) break;
       ctx.beginShot(t);
-      ctx.tracer(t, s, e.x, e.y);
+      ctx.tracer(t, s % TRACER_SLOTS, e.x, e.y);
       if (hunters && s < nh) ctx.fx.ability('treasury.mercenaries.2', e.x, e.y, e.x, e.y, e.r, t);
       if (siege) {
         const ex = e.x, ey = e.y;
+        // the target takes the full shot; the others in the blast share blast_share of it (no crowd falloff)
         const n = ctx.query(ex, ey, SIEGE_R, true, blastBuf);
-        const f = n <= falloff ? 1 : Math.sqrt(falloff / n);
         ctx.fx.ability('treasury.mercenaries.3', ex, ey, ex, ey, SIEGE_R, t);
-        let hitMain = false;
+        let others = 0;
+        for (let b = 0; b < n; b++) if (blastBuf[b] !== e) others++;
+        ctx.hurt(e, per, t, 0);
+        const each = per * SIEGE_SHARE / Math.max(1, others);
         for (let b = 0; b < n; b++) {
-          if (!ctx.canHit()) break;
           const o = blastBuf[b];
-          if (o === e) hitMain = true;
-          ctx.hurt(o, per * f, t, o === e ? 0 : F_NOHOOK);
+          if (o === e) continue;
+          if (!ctx.canHit()) break;
+          ctx.hurt(o, each, t, F_NOHOOK);
         }
-        if (!hitMain && ctx.canHit()) ctx.hurt(e, per * f, t, 0);
       } else ctx.hurt(e, per, t, 0);
     }
   } finally { inVolley = false; }

@@ -40,7 +40,7 @@ const SHRED_TIME = num('shooter.hailstorm.3', 'duration');
 const SHRED_SHIELD = num('shooter.hailstorm.3', 'shield_mul');
 const FOCUS_STEP = num('shooter.hailstorm.4', 'per_hit');
 const FOCUS_MAX = num('shooter.hailstorm.4', 'max');
-const FOCUS_N = Math.round(FOCUS_MAX / FOCUS_STEP);                    // 50 hits in a row
+const FOCUS_N = Math.ceil(FOCUS_MAX / FOCUS_STEP - 1e-9);               // hits in a row to reach the cap
 const FS_MAX = num('shooter.hailstorm.5', 'windup_max');
 const FS_BURN = num('shooter.hailstorm.5', 'burn_share');
 // burn_time (2 s) equals the shared Burning duration (statuses.BURN_TIME); burn() always uses that.
@@ -192,7 +192,7 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   if (pb >= 4) {
     if (ab[S_LOCK_ID] === main.id) { if (ab[S_LOCK_N] < FOCUS_N) ab[S_LOCK_N]++; }
     else { ab[S_LOCK_ID] = main.id; ab[S_LOCK_N] = 0; }
-    const bonus = FOCUS_STEP * ab[S_LOCK_N];
+    const bonus = Math.min(FOCUS_MAX, FOCUS_STEP * ab[S_LOCK_N]); // exact cap even if max is not a whole step
     mul = 1 + bonus; extraMul = 1 + bonus * 0.5;
     if (bonus > 0 && time >= ab[S_FOCUS_FX_AT]) {
       ab[S_FOCUS_FX_AT] = time + FOCUS_FX_GAP;

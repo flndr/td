@@ -9,14 +9,17 @@
 // later sub-beams are step hooks; Afterglow scars tick in stepFamily.
 //
 // Shared limits kept here:
-//  - at most 48 hits per shot (ctx.canHit(), plus our own count across Sweep's sub-beams), every enemy once;
+//  - beam hits carry F_AREA and, like the core's beam, are exempt from the 48-hit cap (crowd falloff bounds
+//    them); the hits added on top (Catalyst bursts, %-of-health hits) stay capped at HIT_CAP per shot, counted
+//    across Sweep's sub-beams; every enemy is hit once per shot;
 //  - at most 10 beam segments per shot (Starburst's max_segments, applied to every shot);
 //  - crowd falloff counted per lane crossing of each segment (FINAL 3 "Beam falloff per lane crossing"; Horizon
 //    "8 per crossing"), grouped as the core's fireLance does (a lane-distance jump > 1.5 between neighbours along
 //    the segment starts a new crossing); each group gets sqrt falloff past s.falloff (SPLASH_SOFTCAP 8);
 //    prongs and reflections are separate segments with their own crossings;
 //  - pushes only through statuses.shove (Shoved budget, PUSH_GAP, nothing at the live cap);
-//  - %-of-max-health hits: never more than 6% of max health in one hit, landed exactly (not raised by Exposed);
+//  - %-of-max-health hits: never more than 6% of max health and never more than PCT_HIT_MUL x the tower's own
+//    hit (ownHit) in one hit, landed exactly (not raised by Exposed);
 //  - Exposed only through statuses.expose (strongest wins, cap 50%).
 import { COLS, ROWS, SPLASH_SOFTCAP } from '../config';
 import type { PathPoint } from '../types';
@@ -27,7 +30,7 @@ import { AGES, fireSound } from '../audio-map';
 import type { SoundName } from '../audio';
 import { defineFamily, num, tier } from './define';
 import {
-  BEAM_CROSSING, F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET,
+  BEAM_CROSSING, F_AREA, F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET, HIT_CAP, PCT_HIT_MUL, ownHit,
   type AbilityCtx, type SimEnemy, type SimTower, type SimZone,
 } from './api';
 import {
@@ -77,7 +80,7 @@ const SW_EXPOSED = num('marksman.painter.5', 'exposed');
 const SW_DUR = num('marksman.painter.5', 'duration');
 
 // ---------------------------------------------------------------- shared limits (FINAL.md section 3)
-export const SHOT_HITS = 48;          // hits per shot
+export const SHOT_HITS = HIT_CAP;     // capped hits per shot (Catalyst bursts, %-health hits); beam hits are F_AREA, exempt
 export const MAX_PCT_HIT = 0.06;      // a %-of-max-health hit never takes more than 6% of max health
 export const SCARS_BOARD = 24;        // Afterglow scars on the board
 const SWEEP_HOLD = 0.5;               // Sweep: "each shot is held 0.5 s" (rule text; not a data number)
@@ -130,7 +133,7 @@ const KS_TEXT = Math.round(KS_SHARE * 100) + '%';
 /** State of the shot being fired (one at a time: fire and step hooks never nest). */
 const S = {
   t: null as SimTower | null,
-  mark: 0, hits: 0, first: false, dmg: 0,
+  mark: 0, hits: 0, n: 0, first: false, dmg: 0,   // hits: capped (non-beam) hits of the shot; n: beam hits
   momentum: false, catalyst: false, sweep: null as SimEnemy[] | null, sweepN: 0,
   split: false, splitX: 0, splitY: 0, splitAlong: 0, splitMom: 0,
   edgeWall: 0,                             // wall the last edgeDist() ran into: 1 = left/right, 2 = top/bottom, 3 = corner
@@ -196,10 +199,13 @@ function beamLen(t: SimTower, ux: number, uy: number, dist: number, horizon: boo
 /** A hit of a share of e's max health, through armour, no hooks, never more than MAX_PCT_HIT of max health
  *  in this hit and landed at exactly that share (Exposed and dynamic boosts do not raise it). */
 function pctHit(t: SimTower, e: SimEnemy, share: number, ctx: AbilityCtx): void {
-  if (!e.alive || !ctx.canHit() || S.hits >= SHOT_HITS) return;
+  if (!e.alive || S.hits >= SHOT_HITS) return;
   if (share > MAX_PCT_HIT) share = MAX_PCT_HIT;
-  const amp = exposedMul(e, ctx.time) * (t.dynDmg > 0 ? t.dynDmg : 1);
-  ctx.hurt(e, (share * e.maxHp) / amp, t, F_NOHOOK | F_PIERCE);
+  // percent-of-health ruling: never more than PCT_HIT_MUL x the tower's own hit (bosses included)
+  const own = ownHit(t);
+  const dyn = t.s.dmg > 0 ? own / t.s.dmg : 1;   // the dynamic multipliers hurt() applies again
+  const amp = exposedMul(e, ctx.time) * (dyn > 0 ? dyn : 1);
+  ctx.hurt(e, Math.min(share * e.maxHp, PCT_HIT_MUL * own) / amp, t, F_NOHOOK | F_PIERCE);
   S.hits++;
 }
 
@@ -249,8 +255,7 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
   const cap = t.s.falloff ?? SPLASH_SOFTCAP;
   const base = S.dmg * mul;
   for (let k = 0; k < m; k++) {
-    if (!ctx.canHit() || S.hits >= SHOT_HITS) break;
-    const e = HB[k];
+    const e = HB[k];   // beam hits are F_AREA: exempt from the hit cap, like the core's beam
     if (!e.alive || e.mark === S.mark) continue;
     const cn = GN[HG[k]];
     const f = cn <= cap ? 1 : Math.sqrt(cap / cn);
@@ -267,14 +272,14 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
 
 /** One hit of the shot on e (marks it, Needle's first crit, Catalyst's burst). Returns true if it killed e. */
 function hitOne(t: SimTower, e: SimEnemy, dmg: number, ctx: AbilityCtx): boolean {
-  let flags = F_CRIT | (S.hits < 4 ? 0 : F_QUIET);
+  let flags = F_AREA | F_CRIT | (S.n < 4 ? 0 : F_QUIET);
   if (S.first) { flags |= F_FORCECRIT; S.first = false; }
   e.mark = S.mark;
   if (S.sweep) addSweep(e);
   ctx.hurt(e, dmg, t, flags);
-  S.hits++;
+  S.n++;
   if (!e.alive) return true;
-  if (S.catalyst && ctx.canHit() && S.hits < SHOT_HITS) {
+  if (S.catalyst && S.hits < SHOT_HITS) {
     const left = poisonLeft(e, ctx.time) + burnLeft(e, ctx.time);
     if (left > 0) {
       ctx.hurt(e, left * CA_DOT, t, F_NOHOOK | F_PIERCE);
@@ -292,7 +297,7 @@ function inSweep(e: SimEnemy): boolean {
   return false;
 }
 function addSweep(e: SimEnemy): void {
-  if (S.sweepN < SHOT_HITS) S.sweep![S.sweepN++] = e;
+  S.sweep![S.sweepN++] = e;   // grows to the most enemies one sweep has hit, then stays (no per-shot allocation)
 }
 
 /**
@@ -398,7 +403,7 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
 
   // ---- the shot
   aimAt(t, e, ctx);
-  S.t = t; S.mark = ctx.beginShot(t); S.hits = 0; S.dmg = t.s.dmg; S.segs = 0;
+  S.t = t; S.mark = ctx.beginShot(t); S.hits = 0; S.n = 0; S.dmg = t.s.dmg; S.segs = 0;
   S.first = hasTier(t, NEEDLE);
   S.momentum = hasTier(t, MOMENTUM);
   S.catalyst = hasTier(t, CATALYST);
@@ -472,7 +477,7 @@ function lineUpPick(t: SimTower, n: number, horizon: boolean, longWatch: boolean
 function sweepList(t: SimTower, ctx: AbilityCtx): SimEnemy[] {
   const m = fam(ctx).sweepLists;
   let l = m.get(t.id);
-  if (!l) { l = new Array<SimEnemy>(SHOT_HITS); m.set(t.id, l); } // once per tower
+  if (!l) { l = []; m.set(t.id, l); } // once per tower
   return l;
 }
 
@@ -504,7 +509,8 @@ function sweepStep(t: SimTower, _dt: number, ctx: AbilityCtx): void {
   S.first = false; S.momentum = false; S.catalyst = hasTier(t, CATALYST); S.split = true;
   S.sweep = sweepList(t, ctx); S.sweepN = t.ab[AB_SW_N];
   const ux = Math.cos(a), uy = Math.sin(a);
-  if (S.hits < SHOT_HITS) segmentOnly(t, ux, uy, L, hasTier(t, AFTERGLOW), ctx);
+  S.n = 4; // later sub-beams draw quietly
+  segmentOnly(t, ux, uy, L, hasTier(t, AFTERGLOW), ctx);
   t.ab[AB_SW_HITS] = S.hits;
   t.ab[AB_SW_N] = S.sweepN;
   t.ab[AB_SW_ANG] = a + t.ab[AB_SW_STEP];

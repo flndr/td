@@ -37,7 +37,7 @@ import { FAMILY_IDS } from '../data/ages';
 import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../data/marks';
 import { defineFamily, num, tier } from './define';
 import {
-  F_CRIT, F_DOT, F_NOHOOK, F_PIERCE, F_QUIET,
+  BOOST_CAP, F_CRIT, F_DOT, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type HitMod, type SimEnemy, type SimTower, type TierHooks,
 } from './api';
 import { charge, crack, expose, gild, poison, POISON_LINGER, shove, slow } from './statuses';
@@ -569,6 +569,13 @@ function onCardVars(t: SimTower, vars: Record<string, number>, ctx: AbilityCtx |
   vars.families_in_range = nf;
   vars.n_towers = nT;
   vars.n_linked = rs && rs.net.length > 1 ? rs.net.length : linked;
+  // what the core's BOOST_CAP (all received boosts together at most xBOOST_CAP damage) lets through, for cards
+  // that would otherwise promise more: boost fractions after the cap, and the cap itself
+  const capFrac = BOOST_CAP - 1;
+  vars.boost_cap = BOOST_CAP;
+  vars.champ_boost = Math.min(N.champMul * t.s.buffDmg, capFrac);
+  vars.crescendo_boost = Math.min(2 * t.s.buffDmg, capFrac);
+  vars.ascend_mul = Math.max(1, Math.min(N.ascend, BOOST_CAP / (1 + Math.min(N.champMul * t.s.buffDmg, capFrac))));
 }
 
 // The family step: the 4 Hz dynamic boosts and the free-shot queue.
@@ -670,7 +677,19 @@ export function makeChampion(R: SimTower, towerId: number, ctx: AbilityCtx): boo
 }
 
 /** Crescendo's live multiplier on this Rally's boost (panel badge "x1.6"); 1 without Crescendo. */
-export function rallyLiveMul(R: SimTower): number { return R.type === 'rally' ? dynMul(R) : 1; }
+/** The live multiplier on this Rally's boost (Crescendo, Hold the Line) as it is delivered: limited so that
+ *  its strongest receiver (the champion with Champion and Ascend, else a plain receiver) stays within the core's
+ *  BOOST_CAP. Mentor varies per receiver and is not counted here. 1 = none. */
+export function rallyLiveMul(R: SimTower): number {
+  if (R.type !== 'rally') return 1;
+  const m = dynMul(R);
+  if (m <= 1) return 1;
+  const b = R.s.buffDmg * (has(R, B, 1) ? N.champMul : 1);
+  const asc = has(R, B, 5) ? N.ascend : 1;
+  if (!(b > 0)) return m;
+  const lim = (BOOST_CAP / asc - 1) / b;
+  return Math.max(1, Math.min(m, lim));
+}
 
 // rally.signal.4 Combined Arms: the effects on hits. The aura sets receiver.borrow (bit 1 << FAMILY_IDS index
 // per borrowed family; a tower never borrows its own family). Hits of OTHER towers cannot be reached from a

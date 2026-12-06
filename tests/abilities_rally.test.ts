@@ -9,6 +9,8 @@ import { advanceTo, dummy, recorder, rich } from './helpers';
 import { FAMILY_IDS } from '../src/data/ages';
 import { EF_MARKED, SM_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../src/data/marks';
 import { num } from '../src/abilities/define';
+import { fmtNum } from '../src/abilities/cards';
+import { BOOST_CAP } from '../src/abilities/api';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from '../src/abilities/rally';
 import { FAMILY_MODULES } from '../src/abilities/registry';
 import { EXPOSED_CAP, pushBudget } from '../src/abilities/statuses';
@@ -934,6 +936,45 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(g.familyView!(R).liveMul).toBeGreaterThan(1.3);
   });
 
+  test('the boost cap: a Future Kingmaker delivers at most the cap, and the panel\'s live multiplier says so', () => {
+    const rig = realGame();
+    const { g } = rig;
+    const old = realTower(g, 'shooter', 4, 3, 0);
+    const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]); // Champion, Mentor, Spotter, Hold the Line, Ascend
+    expect(R.link).toBe(old.id);
+    const recv = Math.min(BOOST_CAP, (1 + old.bd) * old.ascend);
+    expect(recv).toBe(BOOST_CAP); // the uncapped stack is far above it
+    waves(g, 35);
+    const boss = dummy(g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy;
+    boss.hp = boss.maxHp = 1e15;
+    play(g, 2, 0);
+    expect(R.ab[4]).toBe(1);
+    expect(rallyLiveMul(R)).toBe(1); // Hold the Line cannot add anything past the cap
+    expect(g.familyView!(R).liveMul).toBe(1);
+    // the champion's hit really is capped: received x dynamic <= cap
+    expect((old.dynDmgIn ?? 1) > (old.inCap ?? Infinity) ? old.inCap! : (old.dynDmgIn ?? 1)).toBeLessThanOrEqual(1 + 1e-9);
+    // a Rally far from the cap shows its full live multiplier
+    const r2 = realGame();
+    const s2 = realTower(r2.g, 'shooter', 4, 3, 5);
+    const R2 = realRally(r2.g, 3, 4, [1, 0, 1, 0, 1]); // Champion + Hold the Line, no Mentor gap
+    expect(R2.link).toBe(s2.id);
+    waves(r2.g, 35);
+    const b2 = dummy(r2.g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy;
+    b2.hp = b2.maxHp = 1e15;
+    play(r2.g, 2, 0);
+    const lim = (BOOST_CAP - 1) / (R2.s.buffDmg * CHAMP);
+    expect(r2.g.familyView!(R2).liveMul).toBeCloseTo(Math.max(1, Math.min(HTL, lim)), 9);
+  });
+
+  test('card variables after the cap', () => {
+    const { h, R } = setup([0, 1, 0], { lv: [200, 0, 0] });
+    const vars: Record<string, number> = {};
+    for (const f of R.hk.cardVars ?? []) f(R, vars, h.ctx);
+    expect(vars.boost_cap).toBe(BOOST_CAP);
+    expect(vars.champ_boost).toBeLessThanOrEqual(BOOST_CAP - 1);
+    expect(vars.ascend_mul).toBeGreaterThanOrEqual(1);
+  });
+
   test('pick sheet: every Rally card line renders with real numbers and says what the tier does', () => {
     const rig = realGame();
     const { g } = rig;
@@ -945,9 +986,9 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     for (const c of cards) expect(c.numbers).not.toContain('?');
     // Volley Call: "+1 free shot per X s" with X = the real beat
     const beat = BEAT / (1 + R.s.buffRate);
-    expect(cards[0].numbers).toContain(String(Math.round(beat * 100) / 100));
+    expect(cards[0].numbers).toContain(fmtNum(beat));
     // Broadcast: "Range r -> 2r"
-    expect(cards[2].numbers).toContain(String(Math.round(R.s.range * 100) / 100));
+    expect(cards[2].numbers).toContain(fmtNum(R.s.range));
     expect(cards[2].after.range).toBeCloseTo(R.s.range * 2, 6);
     g.pick(R, 2);
     // the next sheet (on the advance): Lookout, Relay need no extra variables; Relay counts the network

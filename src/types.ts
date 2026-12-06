@@ -23,9 +23,17 @@ export type FormId = `${TowerId}.${AgeId}`;
 /** Ability tier id, `family.path.tier` as in abilities.json, e.g. 'shooter.volley.2'. Typed list: src/data/abilities.ts. */
 export type TierIdString = string;
 
+/** The world clock (stage 0c; constants and helpers in src/data/ages.ts): the age a run starts in and how many
+ *  waves a world age lasts. Enemy toughness does not read it (it follows its own 30-wave era, toughEra). */
+export interface WorldClock {
+  readonly firstAge: AgeIx;                  // world age of wave 1 (today 0 = Stone; the rework: 3 = Industrial)
+  readonly ageWaves: number;                 // waves per world age (today 30; the rework: 60)
+}
+
 export interface AgeDef {
   id: AgeId; ix: AgeIx; name: string;        // name: 'Stone Age'
-  firstWave: number;                         // first wave whose swarm/board is in this age (1, 31, 61, ...)
+  firstWave: number;                         // first wave whose swarm/board is in this age (1, 31, 61, ...); from the
+                                             // world clock: 0 for an age before the clock's first age (never reached)
   boss: string;                              // age boss name (Mammoth ... Tank; Harvester for future, endless)
 }
 
@@ -413,6 +421,9 @@ export interface GameOptions {
   /** Added for the Tower Lab (src/lab): a custom lane as tile-centre waypoints (default WAYPOINTS). With a custom
    *  lane the Greenwood scenery plots are not blocked. Not saved in a RunSave. */
   waypoints?: readonly (readonly [number, number])[];
+  /** Added in stage 0c: the world clock of this game (default WORLD_CLOCK of src/data/ages.ts, today's game).
+   *  For tests and tools that run the rework's clock before the game is switched. Not saved in a RunSave. */
+  clock?: WorldClock;
 }
 
 // Implemented by `class Game` in game.ts: `new Game(opts: GameOptions)`.

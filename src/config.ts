@@ -1,9 +1,9 @@
 // All tunable game data lives here: map, towers, enemies, perks, waves, meta upgrades.
 // Distances are in tiles, times in seconds.
-import { AGE_BOSS, TOUGH_STEP, hasAgeBoss, worldAgeOfWave } from './data/ages';
+import { AGE_BOSS, TOUGH_ERA_WAVES, TOUGH_STEP, WORLD_CLOCK, clockHasAgeBoss, toughEra } from './data/ages';
 import type {
   EnemyDef, EnemyId, MetaDef, MetaLevels, Mods, PerkDef, TowerBase, TowerDef, TowerId, TowerMods,
-  TrackDef, WaveDef, WaveSpawn,
+  TrackDef, WaveDef, WaveSpawn, WorldClock,
 } from './types';
 
 export const COLS = 10;
@@ -204,9 +204,10 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
 // Gentle for the first waves, then steeper: the late game is where runs end.
-// Toughness step: x TOUGH_STEP per world age of the wave (BUILD.md ruling 8), so it is exact in the preview.
+// Toughness step: x TOUGH_STEP per toughness era of the wave (every 30 waves: toughEra in data/ages.ts; it was
+// the world age of the wave until the world clock became data, stage 0c), so it is exact in the preview.
 export function hpScale(w: number): number {
-  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w))
+  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, toughEra(w))
     * Math.pow(AGE_GROWTH, w - 1) * earlyHp(w);
 }
 /** Early waves are a fight (third pass, the first real player: "regular enemies way too weak, bosses too
@@ -237,18 +238,18 @@ export function bossHpMul(w: number): number { return fade(EARLY_HP.boss, w) / e
 /** Armour (fourth pass): a flat cut per hit that tells the armoured kinds apart. It used to grow with enemy health
  *  (about x80 per world age) while tower hits grow about x12 per age, so from the Bronze Age on every hit of every
  *  family fell to the armour floor against Brutes and bosses. It now follows enemy health up to ARMOR_KNEE and then
- *  grows ARMOR_GROWTH per world age (30 waves), about as fast as a standard tower's hit of the wave's age. TUNE. */
+ *  grows ARMOR_GROWTH per toughness era (30 waves), about as fast as a standard tower's hit of the wave's age. TUNE. */
 export const ARMOR_KNEE = 15;
 export const ARMOR_GROWTH = 12;
 export function armorScale(w: number): number {
   const k = Math.min(Math.max(1, w), ARMOR_KNEE);
-  return hpScale(k) / earlyHp(k) * Math.pow(ARMOR_GROWTH, Math.max(0, w - ARMOR_KNEE) / 30);
+  return hpScale(k) / earlyHp(k) * Math.pow(ARMOR_GROWTH, Math.max(0, w - ARMOR_KNEE) / TOUGH_ERA_WAVES);
 }
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;
 /** Third pass: part of the old step between world ages moved into the waves of an age, so the world age is felt
  *  as a step but not as a cliff: AGE_GROWTH^30 x TOUGH_STEP equals the old step of 2.4 per age. */
-export const AGE_GROWTH = Math.pow(2.4 / TOUGH_STEP, 1 / 30);
+export const AGE_GROWTH = Math.pow(2.4 / TOUGH_STEP, 1 / TOUGH_ERA_WAVES);
 export function goldScale(w: number): number { return 1.55 * Math.pow(1.045, w - 1) * fade(EARLY_HP.gold, w); }
 export function xpScale(w: number): number { return 1 + 0.01 * (w - 1); }
 export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
@@ -275,7 +276,11 @@ export const PACK: Partial<Record<EnemyId, number>> = { mite: 6, runner: 6, swar
 export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
 
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
-export function makeWave(w: number): WaveDef {
+export function makeWave(w: number): WaveDef { return makeWaveFor(w, WORLD_CLOCK); }
+
+/** The wave recipe on a given world clock: the clock only decides which waves carry an age boss (the last wave
+ *  of each of its ages, then every ageWaves); everything else of a wave is the same on every clock. */
+export function makeWaveFor(w: number, clock: WorldClock): WaveDef {
   const rnd = mulberry32(w * 7919 + 13);
   const open = (Object.keys(UNLOCK_AT) as EnemyId[]).filter((k) => (UNLOCK_AT[k] ?? Infinity) <= w);
   const boss = w % 10 === 0;
@@ -334,7 +339,7 @@ export function makeWave(w: number): WaveDef {
       for (let j = 0; j < burst && left > 0; j++, left--) spawns.push({ t: t + j * 0.04, type: g.type });
     }
   }
-  const ageBoss = hasAgeBoss(w);
+  const ageBoss = clockHasAgeBoss(clock, w);
   if (boss) {
     // champions every 10 waves; on the last wave of an age the age boss walks in behind them
     const n = 1 + Math.floor(w / 40);

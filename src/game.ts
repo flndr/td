@@ -3,7 +3,7 @@
 //
 // Ages and abilities (concept/docs/BUILD.md, BUILD_PLAN.md): every tower has its own age (five upgrades per
 // age, then an age step that doubles its power and grants an ability pick); the world advances every
-// WORLD_AGE_WAVES waves after its age boss; ability tiers plug in through the hook tables built by
+// WORLD_AGE_WAVES waves after its age boss (the game's world clock: `clock`); ability tiers plug in through the hook tables built by
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 //
 // Machines (mastery rework, stage 0b; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): what stands on a tile is a
@@ -13,13 +13,13 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWaveFor, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
   AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, Machine, MachineSave, MetaLevels, Mods, MoveQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
-  TowerSave, UpgradeQuote, WaveDef, Zone,
+  TowerSave, UpgradeQuote, WaveDef, WorldClock, Zone,
 } from './types';
 import type { NodeId } from './mastery/contract';
 import type { PlayOptions, SoundName } from './audio';
@@ -37,7 +37,7 @@ import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
-  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, ageDmgStep, formId, isAgeBossWave, worldAgeOfWave,
+  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, WORLD_CLOCK, ageDmgStep, clockAgeOfWave, clockIsAgeBossWave, clockLastWave, formId,
 } from './data/ages';
 import { tierAt, type TierId } from './data/abilities';
 import {
@@ -140,7 +140,7 @@ export class Game implements GameApi {
   maxLives: number;
   wave = 0;
   over = false;
-  worldAge: AgeIx = 0;
+  worldAge: AgeIx;
   worldAgeAt = -1;
 
   // ---- GameApi ----
@@ -236,8 +236,13 @@ export class Game implements GameApi {
   private zonePool: ZoneX[] = [];
   private pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
   private readonly scenery: Uint8Array;
+  /** The world clock of this game: the first world age and the waves per age (stage 0c). Enemy toughness does
+   *  not read it (hpScale and armorScale follow the 30-wave toughness era). */
+  private readonly clock: WorldClock;
 
   constructor(opts: GameOptions = {}) {
+    this.clock = opts.clock ?? WORLD_CLOCK;
+    this.worldAge = this.clock.firstAge;
     this.fx = opts.fx ?? NOOP_FX;
     this.sfx = opts.sfx ?? NOOP_SFX;
     this.meta = opts.meta ?? {};
@@ -269,7 +274,7 @@ export class Game implements GameApi {
   get wavesToAdvance(): number {
     if (this.worldAge >= FUTURE) return Infinity;
     if (this.worldPending) return 0;
-    return Math.max(0, (this.worldAge + 1) * WORLD_WAVES - this.wave);
+    return Math.max(0, clockLastWave(this.clock, this.worldAge) - this.wave);
   }
 
   get picksWaiting(): number {
@@ -614,7 +619,7 @@ export class Game implements GameApi {
     const ready = t.ageUps >= UPGRADES_PER_AGE;
     // one age ahead of the world is the normal strong state; each age beyond that costs AHEAD_PRICE times more
     // (counted against the world of AHEAD_LEAD waves from now, so towers can step up before the world does)
-    const ahead = Math.max(0, toAge - Math.max(this.worldAge, worldAgeOfWave(this.wave + AHEAD_LEAD)) - 1);
+    const ahead = Math.max(0, toAge - Math.max(this.worldAge, clockAgeOfWave(this.clock, this.wave + AHEAD_LEAD)) - 1);
     const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * Math.pow(AHEAD_PRICE, ahead) * this.mods.cost * heirloomMul(this.meta));
     const cost = Math.round(fullCost * ((t as TowerX).patron ?? 1));
     return { ready, toAge, toForm: formId(t.type, toAge), cost: ready ? cost : 0, fullCost: ready ? fullCost : 0, afford: ready && this.gold >= cost };
@@ -1158,7 +1163,7 @@ export class Game implements GameApi {
   private waveDef(w: number): WaveDef {
     let d = this.waveCache.get(w);
     if (!d) {
-      d = makeWave(w);
+      d = makeWaveFor(w, this.clock);
       this.waveCache.set(w, d);
       if (this.waveCache.size > 8) this.waveCache.delete(this.waveCache.keys().next().value as number);
     }
@@ -1202,7 +1207,7 @@ export class Game implements GameApi {
     this.wave++;
     const def = this.waveDef(this.wave);
     // keeps worldAge in step when a test or tool sets `wave` directly
-    const wa = worldAgeOfWave(this.wave);
+    const wa = clockAgeOfWave(this.clock, this.wave);
     if (wa > this.worldAge) { this.worldAge = wa; this.worldAgeAt = this.time; this.reframe(); }
     this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
     const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
@@ -1210,7 +1215,7 @@ export class Game implements GameApi {
     this.measureWave(def);
     if (def.ageBoss) {
       this.events.push({ kind: 'ageBoss', age: wa, wave: this.wave });
-      if (isAgeBossWave(this.wave) && wa === this.worldAge && wa < FUTURE) this.worldPending = this.wave;
+      if (clockIsAgeBossWave(this.clock, this.wave) && wa === this.worldAge && wa < FUTURE) this.worldPending = this.wave;
     }
     this.sfx('wave');
     this.updateCanCall();
@@ -1428,7 +1433,7 @@ export class Game implements GameApi {
     const lane = Math.max(0, 0.4 - def.r);
     if (off !== off) off = (this.rnd() * 2 - 1) * lane;
     else off = Math.max(-lane, Math.min(lane, off));
-    const age = worldAgeOfWave(w);
+    const age = clockAgeOfWave(this.clock, w);
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
@@ -2503,8 +2508,6 @@ export class Game implements GameApi {
     return ctx;
   }
 }
-
-const WORLD_WAVES = 30; // mirrors WORLD_AGE_WAVES; kept local so wavesToAdvance reads simply
 
 /** Version of RunSave this game writes: 2 = towers plus the machine layer over them (stage 0b). */
 export const RUN_SAVE_VERSION = 2;

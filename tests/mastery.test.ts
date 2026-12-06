@@ -1,4 +1,5 @@
-// Tower Mastery tree model (src/mastery/model.ts): the node graph, the six rules of contract.ts, refunds, routes,
+// Tower Mastery tree model (src/mastery/model.ts): the node graph, the six rules of contract.ts (install prices
+// by the number of lanes, tier prices by column, overdrive levels that become points), refunds, routes,
 // following a plan, the share code, and the design data itself (rules, synergies, preset builds).
 // The rule tests run on a fixed tree built here, so they hold whatever the design data says; the data tests run
 // on the shipped data and name the preset and the node when something is wrong.
@@ -9,7 +10,7 @@ import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
 import { SYNERGIES } from '../src/mastery/data/synergies';
 import {
   TREE, buildTree, buy, buyable, canBuy, canRefund, canonicalOrder, coreCount, cost, dataProblems, decode, encode, fit,
-  levelCap, levelGold, levelGoldSum, nextNode, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
+  installCost, lanesRun, levelCap, levelGold, levelGoldSum, nextNode, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
   reasonText, refund, routeTo, spent, unlocked, validate, type MachineBuild, type Tree,
 } from '../src/mastery/model';
 
@@ -28,7 +29,8 @@ const RULES: MasteryRules = {
   levelCapByWorldAge: [20, 40, 60],
   laneOrder: ['treasury', 'rally', 'shooter', 'marksman', 'bombard', 'plague', 'snare', 'storm'],
   pointCap: 60,
-  cost: { core: [1, 2, 2, 2, 3, 3], tier: [1, 1, 2, 2, 3], synergy: [2, 3, 4] },
+  // install: the n-th lane costs n points; core[0] is unused; tiers by column II..VI
+  cost: { install: [1, 2, 3, 4, 5, 6, 7, 8], core: [9, 2, 2, 2, 3, 3], tier: [1, 1, 2, 2, 3], synergy: [2, 3, 4] },
   levelGold: { base: 40, growth: 1.22 },
   perLevel: { damagePct: 4 },
   lanes: {
@@ -93,20 +95,34 @@ describe('the node graph', () => {
     }
   });
 
-  test('costs come from the rules: core by grade, tier by tier number, synergy by rank', () => {
-    expect(cost(S('shooter', 0), T)).toBe(1);
-    expect(cost(S('shooter', 4), T)).toBe(3);
-    expect(cost(tn('shooter.volley.3'), T)).toBe(2);
-    expect(cost(tn('storm.fork.3'), T)).toBe(2);      // third tier of a three-tier path: tier cost 3, not "last"
-    expect(cost(synergyId('shooter', 'marksman', 3), T)).toBe(4);
+  test('costs come from the rules: core by grade, tier by its column, synergy by rank', () => {
+    const b = mk(60, 2);
+    expect(cost(b, S('shooter', 4), T)).toBe(3);
+    expect(cost(b, S('shooter', 1), T)).toBe(2);
+    expect(cost(b, tn('shooter.volley.1'), T)).toBe(1);   // column II
+    expect(cost(b, tn('shooter.volley.3'), T)).toBe(2);   // column IV
+    expect(cost(b, tn('shooter.volley.5'), T)).toBe(3);   // column VI
+    // short paths pay by column too: the first Storm tier sits in column IV, the first Plague tier in column III
+    expect(cost(b, tn('storm.fork.1'), T)).toBe(2);
+    expect(cost(b, tn('storm.fork.3'), T)).toBe(3);
+    expect(cost(b, tn('plague.carrier.1'), T)).toBe(1);
+    expect(cost(b, synergyId('shooter', 'marksman', 3), T)).toBe(4);
+    expect(cost(b, 'spine:nobody:0' as NodeId, T)).toBe(0);
     for (const tree of [T, TREE]) {
       const r = tree.rules;
       for (const n of tree.list) {
-        const want = n.kind === 'core' ? r.cost.core[n.grade] : n.kind === 'tier' ? r.cost.tier[n.tier - 1] : r.cost.synergy[n.rank - 1];
-        expect(n.cost).toBe(want);
+        const want = n.kind === 'core' ? (n.install ? installCost(0, r) : r.cost.core[n.grade]) : n.kind === 'tier' ? r.cost.tier[n.column - 1] : r.cost.synergy[n.rank - 1];
+        expect(n.baseCost).toBe(want);
+        if (n.kind === 'core') expect(n.install).toBe(n.grade === 0);
+        if (n.kind === 'tier') expect(n.column).toBeGreaterThanOrEqual(1);
       }
-      expect(tree.totalCost).toBe(tree.list.reduce((s, n) => s + n.cost, 0));
-      expect(tree.lanes.reduce((s, l) => s + l.cost, 0) + tree.synergies.reduce((s, n) => s + n.cost, 0)).toBe(tree.totalCost);
+      // the whole tree: every fixed price, and all eight lanes installed
+      const fixed = tree.list.reduce((sum, n) => sum + (n.kind === 'core' && n.install ? 0 : n.baseCost), 0);
+      const allInstalls = tree.lanes.reduce((sum, _l, i) => sum + installCost(i, r), 0);
+      expect(tree.totalCost).toBe(fixed + allInstalls);
+      expect(tree.lanes.reduce((sum, l) => sum + l.cost, 0) + tree.synergies.reduce((sum, n) => sum + n.baseCost, 0) + allInstalls).toBe(tree.totalCost);
+      // buying every node of the tree's fixed order spends exactly the tree's total
+      expect(spent({ level: 0, worldAge: 0, nodes: tree.list.map((n) => n.id) }, tree)).toBe(tree.totalCost);
     }
   });
 
@@ -160,18 +176,32 @@ describe('rule 1 and rule 6: levels, points, overdrive', () => {
     expect(levelGoldSum(20, 22, RULES)).toBe(levelGold(21, RULES) + levelGold(22, RULES));
     // an overdrive level buys nothing in the tree
     const full = buyAll(mk(20, 0), [S('shooter', 0), S('shooter', 1), S('marksman', 0), S('marksman', 1), S('bombard', 0), S('bombard', 1), S('snare', 0), S('snare', 1),
-      S('rally', 0), S('rally', 1), S('plague', 0), S('plague', 1), S('storm', 0), tn('shooter.volley.1')]);
+      tn('shooter.volley.1'), tn('shooter.hailstorm.1')]);
     expect(pointsLeft(full, T)).toBe(0);
     expect(buyable({ ...full, level: 30 }, S('treasury', 0), T)).toBe(false);
+    // the next age raises the cap: the ten levels bought as overdrive hand over their points
+    expect(pointsLeft({ ...full, level: 30 }, T)).toBe(0);
+    expect(pointsLeft({ ...full, level: 30, worldAge: 1 }, T)).toBe(10);
     expect(buyable({ ...full, level: 30, worldAge: 1 }, S('treasury', 0), T)).toBe(true);
+  });
+
+  test('points are min(level, the level cap of the world age, pointCap)', () => {
+    const high: MasteryRules = { ...RULES, levelCapByWorldAge: [20, 40, 80] };
+    expect(levelCap(2, high)).toBe(60);
+    expect(pointsAt(70, 2, high)).toBe(60);
+    expect(overdriveAt(70, 2, high)).toBe(10);
+    expect(pointsAt(70, 1, high)).toBe(40);
+    expect(pointsAt(3.9, 0, RULES)).toBe(3);
+    expect(pointsAt(-2, 0, RULES)).toBe(0);
   });
 
   test('points spent: in total, per lane, and on synergies', () => {
     const b = buyAll(mk(20, 0), [S('shooter', 0), S('shooter', 1), S('marksman', 0), S('marksman', 1), tn('shooter.volley.1'), synergyId('shooter', 'marksman', 1)]);
     const p = pointsSpent(b, T);
-    expect(p.total).toBe(1 + 2 + 1 + 2 + 1 + 2);
+    expect(p.total).toBe(1 + 2 + 2 + 2 + 1 + 2);
     expect(p.lanes.shooter).toBe(4);
-    expect(p.lanes.marksman).toBe(3);
+    expect(p.lanes.marksman).toBe(4);   // its install was the machine's second: 2 points
+    expect(p.installed).toBe(2);
     expect(p.lanes.storm).toBe(0);
     expect(p.synergies).toBe(2);
     expect(spent(b, T)).toBe(p.total);
@@ -213,9 +243,65 @@ describe('rule 2: core nodes chain and are gated by the world age', () => {
   });
 
   test('a machine can run several masteries at once', () => {
-    const b = buyAll(mk(8, 0), T.lanes.map((l) => l.core[0].id));
+    const b = buyAll(mk(36, 1), T.lanes.map((l) => l.core[0].id));
     expect(b.nodes.length).toBe(8);
-    expect(pointsLeft(b, T)).toBe(0);
+    expect(lanesRun(b, T)).toBe(8);
+    expect(pointsLeft(b, T)).toBe(0);   // 1 + 2 + ... + 8
+  });
+});
+
+describe('rule 2: install prices', () => {
+  test("a lane's first core node costs install[lanes the machine already runs]", () => {
+    let b = mk(40, 1);
+    expect(cost(b, S('shooter', 0), T)).toBe(1);
+    expect(cost(b, S('storm', 0), T)).toBe(1);
+    b = buyAll(b, [S('storm', 0)]);
+    expect(spent(b, T)).toBe(1);
+    expect(cost(b, S('shooter', 0), T)).toBe(2);   // the 2nd lane
+    expect(cost(b, S('rally', 0), T)).toBe(2);
+    b = buyAll(b, [S('shooter', 0)]);
+    expect(spent(b, T)).toBe(3);
+    expect(cost(b, S('rally', 0), T)).toBe(3);     // the 3rd lane
+    // the price is part of the reason when points are short
+    const tight = { ...b, level: 5 };
+    expect(texts(tight, S('rally', 0))).toEqual(['Needs 3 points, you have 2']);
+    expect(buyable(tight, S('rally', 0), T)).toBe(false);
+    expect(buyable({ ...tight, level: 6 }, S('rally', 0), T)).toBe(true);
+    // other nodes keep their price whatever the machine runs
+    expect(cost(b, S('rally', 1), T)).toBe(2);
+    expect(cost(b, tn('shooter.volley.1'), T)).toBe(1);
+  });
+
+  test('installs are counted, not remembered: any order costs the same, and a refund gives back the last price', () => {
+    const one = buyAll(mk(40, 1), [S('shooter', 0), S('marksman', 0), S('bombard', 0)]);
+    const two = buyAll(mk(40, 1), [S('bombard', 0), S('shooter', 0), S('marksman', 0)]);
+    expect(spent(one, T)).toBe(1 + 2 + 3);
+    expect(spent(two, T)).toBe(spent(one, T));
+    // owned: the price shown is what a refund gives back, install[lanes - 1], whichever lane it is
+    for (const m of ['shooter', 'marksman', 'bombard'] as const) {
+      expect(cost(one, S(m, 0), T)).toBe(3);
+      const r = refund(one, S(m, 0), T)!;
+      expect(spent(r, T)).toBe(1 + 2);
+      expect(pointsLeft(r, T)).toBe(pointsLeft(one, T) + 3);
+    }
+    // per lane, the install prices follow the order the machine took its lanes in
+    expect(pointsSpent(one, T).lanes).toMatchObject({ shooter: 1, marksman: 2, bombard: 3 });
+    expect(pointsSpent(two, T).lanes).toMatchObject({ bombard: 1, shooter: 2, marksman: 3 });
+    expect(pointsSpent(refund(one, S('shooter', 0), T)!, T).lanes).toMatchObject({ shooter: 0, marksman: 1, bombard: 2 });
+  });
+
+  test('a route that installs two lanes pays both prices in turn', () => {
+    const s1 = synergyId('shooter', 'marksman', 1);
+    const fresh = routeTo(mk(40, 1), s1, T);
+    expect(fresh.nodes).toEqual([S('shooter', 0), S('shooter', 1), S('marksman', 0), S('marksman', 1), s1]);
+    expect(fresh.cost).toBe(1 + 2 + 2 + 2 + 2);
+    const busy = buyAll(mk(40, 1), [S('storm', 0), S('snare', 0)]);
+    const r = routeTo(busy, s1, T);
+    expect(r.cost).toBe(3 + 2 + 4 + 2 + 2);
+    expect(spent(buyAll(busy, [...r.nodes]), T)).toBe(spent(busy, T) + r.cost);
+    // validate counts the same way
+    expect(validate(mk(9, 0, [...fresh.nodes]), T).ok).toBe(true);
+    expect(validate(mk(8, 0, [...fresh.nodes]), T).errors[0].text).toContain('spent 9 points, but level 8');
   });
 });
 
@@ -473,6 +559,8 @@ describe('the design data', () => {
     expect(p).toContain('synergy syn:shooter+bombard:1: shooter and bombard must be neighbours');
     expect(p).toContain('synergy syn:marksman+shooter:1: marksman and shooter must be neighbours');
     expect(p).toContain('synergy syn:snare+storm:2: rank 1 of the same pair is missing');
+    const short = buildTree({ ...RULES, cost: { ...RULES.cost, install: [1, 2, 3] as unknown as MasteryRules['cost']['install'] } }, SYN);
+    expect(dataProblems(short, SYN).join('\n')).toContain('rules.cost.install: needs one price per lane a machine can run (8), has 3');
   });
 
   test('rules.ts and synergies.ts are sound', () => {

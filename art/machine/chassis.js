@@ -82,7 +82,7 @@ export function chassis(frame) {
     g.add(K.at(K.box(0.2, 0.025, 0.04, P.metal2, 0.006), 0, 0.345, 0.195));
     // cable runs down the sides
     for (const sx of [-1, 1]) g.add(K.tube([[sx * 0.12, 0.62, -0.12], [sx * 0.2, 0.5, -0.12], [sx * 0.205, 0.36, -0.1], [sx * 0.16, 0.27, -0.12]], 0.012, P.black, 16, 6));
-    g.add(K.at(K.vent(0.12, 0.08, 0.02, P.dark, P.black), 0, 0.4, -0.215)).rotation.y = Math.PI;
+    g.add(K.rotY(K.at(K.vent(0.12, 0.08, 0.02, P.dark, P.black), 0, 0.4, -0.215), Math.PI));
   } else {
     // ceramic shell in two halves with a lit seam, and a window onto the thinking core
     g.add(K.lathe([[0.15, 0.29], [0.2, 0.31], [0.22, 0.38], [0.215, 0.5], [0.19, 0.59], [0.12, 0.64], [0, 0.655]], P.body, 40));

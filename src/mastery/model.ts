@@ -4,11 +4,15 @@
 // ability data. Everything takes the tree as its last argument and uses the tree of the shipped data by default.
 //
 // The rules it implements are the six in contract.ts:
-// 1. level = points (up to the cap).  2. core nodes chain and are gated by the world age.
+// 1. points = min(level, the level cap of the world age, pointCap).
+// 2. core nodes chain and are gated by the world age; a lane's first core node costs install[lanes already run].
 // 3. a tier needs the tier before it and the core node of its column.
 // 4. a synergy needs both lanes' core nodes of its column and the rank below it.
 // 5. a node can be refunded when nothing owned depends on it.
-// 6. levels above the cap are overdrive: power, no point, the price keeps rising.
+// 6. levels above the cap are overdrive: power, no point, the price keeps rising; a higher cap turns them into points.
+//
+// Prices: every node has a fixed price except a lane's first core node, whose price depends on how many lanes
+// the machine runs. So a price is always asked for a machine: cost(build, id).
 import { FAMILY_ABILITIES, TIERS, type PathId, type TierId } from '../data/abilities';
 import {
   spineId, synergyId, tierNodeId,
@@ -30,8 +34,9 @@ interface NodeBase {
   lane: MasteryId;
   /** Grade column 0..5 it sits in. */
   column: Grade;
-  /** Points it costs. */
-  cost: number;
+  /** Points it costs. For a lane's first core node (`install`) this is only the price of a machine's FIRST lane:
+   *  what a given machine pays is cost(build, id). */
+  baseCost: number;
   /** World age (index into rules.worldAges) from which it can be bought: gradeAge of its column. */
   age: number;
   /** Nodes that must be owned first (rules 2 to 4). */
@@ -42,7 +47,11 @@ interface NodeBase {
   /** The full rule in plain words; '' for core nodes. */
   rule: string;
 }
-export interface CoreNode extends NodeBase { kind: 'core'; grade: Grade }
+export interface CoreNode extends NodeBase {
+  kind: 'core'; grade: Grade;
+  /** Grade 0: it installs the mastery, and its price is rules.cost.install[lanes the machine already runs]. */
+  install: boolean;
+}
 export interface TierNode extends NodeBase {
   kind: 'tier'; tierId: TierId; pathId: PathId; path: 0 | 1 | 2;
   /** 1-based tier number in its path. */
@@ -72,7 +81,8 @@ export interface LaneDef {
   colour: string;
   core: readonly CoreNode[];
   paths: readonly PathLane[];
-  /** Points of all its core and tier nodes. */
+  /** Points of its core nodes above the first and of all its tier nodes (the install price is not a lane's own:
+   *  it depends on how many lanes a machine runs). */
   cost: number;
 }
 export interface Tree {
@@ -87,8 +97,15 @@ export interface Tree {
   synergies: readonly SynergyNode[];
   /** For every node id: the nodes that require it. */
   dependents: Readonly<Record<string, readonly NodeId[]>>;
-  /** Points of the whole tree. */
+  /** Points of the whole tree: every node, all eight lanes installed. */
   totalCost: number;
+}
+
+/** Price of installing a lane on a machine that already runs `lanes` lanes. */
+export function installCost(lanes: number, rules: MasteryRules = MASTERY_RULES): number {
+  const list: readonly number[] | undefined = rules.cost.install;
+  if (!list || !list.length) return rules.cost.core[0]; // data from before the install prices
+  return list[Math.max(0, Math.min(list.length - 1, lanes))];
 }
 
 /** Builds the node graph from the game's ability data, the rules and the synergies. */
@@ -103,8 +120,8 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
     const fam = FAMILY_ABILITIES[m];
     const text = rules.lanes[m];
     const core = GRADES.map((g) => add<CoreNode>({
-      kind: 'core', id: spineId(m, g), lane: m, column: g, grade: g,
-      cost: rules.cost.core[g], age: rules.gradeAge[g],
+      kind: 'core', id: spineId(m, g), lane: m, column: g, grade: g, install: g === 0,
+      baseCost: g === 0 ? installCost(0, rules) : rules.cost.core[g], age: rules.gradeAge[g],
       requires: g > 0 ? [spineId(m, (g - 1) as Grade)] : [],
       name: text.core[g].name, line: text.core[g].line, rule: '',
     }));
@@ -116,7 +133,7 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
         const over = rules.text[tid];
         return add<TierNode>({
           kind: 'tier', id: tierNodeId(tid), lane: m, column, tierId: tid, pathId: p.id, path: p.ix, tier: i + 1, last: i === n - 1,
-          cost: rules.cost.tier[Math.min(i, rules.cost.tier.length - 1)], age: rules.gradeAge[column],
+          baseCost: rules.cost.tier[Math.max(0, Math.min(rules.cost.tier.length - 1, column - 1))], age: rules.gradeAge[column],
           requires: i > 0 ? [tierNodeId(p.tiers[i - 1]), spineId(m, column)] : [spineId(m, column)],
           name: over?.name ?? t.name, line: over?.line ?? t.line, rule: t.rule, tradeoff: t.tradeoff,
         });
@@ -125,8 +142,8 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
       return { id: p.id, ix: p.ix, name: over?.name ?? p.name, identity: over?.line ?? p.identity, tint: p.tint, tiers };
     });
     let cost = 0;
-    for (const c of core) cost += c.cost;
-    for (const p of paths) for (const t of p.tiers) cost += t.cost;
+    for (const c of core) if (!c.install) cost += c.baseCost;
+    for (const p of paths) for (const t of p.tiers) cost += t.baseCost;
     const def: LaneDef = { id: m, index, title: text.title, installs: text.installs, colour: fam.roleColour, core, paths, cost };
     lanes.push(def);
     lane[m] = def;
@@ -143,14 +160,18 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
     if (below) requires.push(below.id);
     syn.push(add<SynergyNode>({
       kind: 'synergy', id: s.id, lane: s.a, laneB: s.b, column, rank: s.rank, def: s,
-      cost: rules.cost.synergy[s.rank - 1], age: rules.gradeAge[column], requires,
+      baseCost: rules.cost.synergy[s.rank - 1], age: rules.gradeAge[column], requires,
       name: s.name, line: s.line, rule: s.rule,
     }));
   }
 
   const dependents: Record<string, NodeId[]> = {};
   let totalCost = 0;
-  for (const n of list) { dependents[n.id] = []; totalCost += n.cost; }
+  let installs = 0;
+  for (const n of list) {
+    dependents[n.id] = [];
+    totalCost += n.kind === 'core' && n.install ? installCost(installs++, rules) : n.baseCost;
+  }
   for (const n of list) for (const r of n.requires) dependents[r]?.push(n.id);
   return { rules, nodes, list, lanes, lane, synergies: syn, dependents, totalCost };
 }
@@ -167,11 +188,12 @@ export interface MachineBuild { level: number; worldAge: number; nodes: readonly
 const clampAge = (worldAge: number, rules: MasteryRules): number =>
   Math.max(0, Math.min(rules.worldAges.length - 1, Math.floor(worldAge) || 0));
 
-/** Highest level that still gives a point while the world is in `worldAge` (rule 1; the last age's is pointCap). */
+/** Highest level that still gives a point while the world is in `worldAge` (rule 1): the age's level cap, never above pointCap. */
 export function levelCap(worldAge: number, rules: MasteryRules = MASTERY_RULES): number {
   return Math.min(rules.pointCap, rules.levelCapByWorldAge[clampAge(worldAge, rules)] ?? rules.pointCap);
 }
-/** Mastery points a machine of this level has in this world age: one per level up to the cap. */
+/** Mastery points a machine of this level has in this world age: min(level, the age's level cap, pointCap).
+ *  `level` counts every level bought, so levels bought as overdrive become points when a later age raises the cap. */
 export function pointsAt(level: number, worldAge: number, rules: MasteryRules = MASTERY_RULES): number {
   return Math.max(0, Math.min(Math.floor(level) || 0, levelCap(worldAge, rules)));
 }
@@ -190,14 +212,35 @@ export function levelGoldSum(from: number, to: number, rules: MasteryRules = MAS
   return sum;
 }
 
-/** Points a node costs (0 for an unknown id). */
-export function cost(id: NodeId, tree: Tree = TREE): number { return tree.nodes[id]?.cost ?? 0; }
+/** Lanes the machine runs: lanes whose first core node it owns. Allocates nothing. */
+export function lanesRun(b: MachineBuild, tree: Tree = TREE): number {
+  let n = 0;
+  for (let i = 0; i < b.nodes.length; i++) {
+    const node = tree.nodes[b.nodes[i]];
+    if (node && node.kind === 'core' && node.install) n++;
+  }
+  return n;
+}
+/** Points a node costs this machine: what buying it takes now, or, once owned, what refunding it gives back.
+ *  Fixed for every node but a lane's first core node: that one costs install[lanes the machine already runs],
+ *  and gives back install[lanes - 1], whichever lane it is (installs are counted, not remembered). 0 for an unknown id. */
+export function cost(b: MachineBuild, id: NodeId, tree: Tree = TREE): number {
+  const n = tree.nodes[id];
+  if (!n) return 0;
+  if (n.kind !== 'core' || !n.install) return n.baseCost;
+  const lanes = lanesRun(b, tree);
+  return installCost(b.nodes.includes(id) ? lanes - 1 : lanes, tree.rules);
+}
 export function owns(b: MachineBuild, id: NodeId): boolean { return b.nodes.includes(id); }
 
-/** Points spent on all owned nodes. Allocates nothing. */
+/** Points spent on all owned nodes: every fixed price, plus install[0] + ... + install[lanes - 1]. Allocates nothing. */
 export function spent(b: MachineBuild, tree: Tree = TREE): number {
-  let sum = 0;
-  for (let i = 0; i < b.nodes.length; i++) sum += tree.nodes[b.nodes[i]]?.cost ?? 0;
+  let sum = 0, lanes = 0;
+  for (let i = 0; i < b.nodes.length; i++) {
+    const n = tree.nodes[b.nodes[i]];
+    if (!n) continue;
+    sum += n.kind === 'core' && n.install ? installCost(lanes++, tree.rules) : n.baseCost;
+  }
   return sum;
 }
 export function pointsLeft(b: MachineBuild, tree: Tree = TREE): number {
@@ -205,23 +248,27 @@ export function pointsLeft(b: MachineBuild, tree: Tree = TREE): number {
 }
 export interface PointsSpent {
   total: number;
-  /** Points in each lane's own core and tier nodes. */
+  /** Points in each lane's own core and tier nodes. The install prices go to the lanes in the order the machine
+   *  took them (its first lane carries install[0], its second install[1], ...). */
   lanes: Record<MasteryId, number>;
   /** Points in synergy nodes (they belong to two lanes, so they are counted on their own). */
   synergies: number;
+  /** Lanes the machine runs. */
+  installed: number;
 }
 /** Points spent: in total, per lane, and on synergies. */
 export function pointsSpent(b: MachineBuild, tree: Tree = TREE): PointsSpent {
   const lanes = {} as Record<MasteryId, number>;
   for (const l of tree.lanes) lanes[l.id] = 0;
-  let total = 0, synergies = 0;
+  let total = 0, synergies = 0, installed = 0;
   for (const id of b.nodes) {
     const n = tree.nodes[id];
     if (!n) continue;
-    total += n.cost;
-    if (n.kind === 'synergy') synergies += n.cost; else lanes[n.lane] += n.cost;
+    const c = n.kind === 'core' && n.install ? installCost(installed++, tree.rules) : n.baseCost;
+    total += c;
+    if (n.kind === 'synergy') synergies += c; else lanes[n.lane] += c;
   }
-  return { total, lanes, synergies };
+  return { total, lanes, synergies, installed };
 }
 /** Core nodes owned in a lane: 0 = not installed, 6 = grade VI. */
 export function coreCount(b: MachineBuild, m: MasteryId): number {
@@ -254,7 +301,7 @@ export function unlocked(b: MachineBuild, id: NodeId, tree: Tree = TREE): boolea
 /** True when the node can be bought right now. Allocates nothing. */
 export function buyable(b: MachineBuild, id: NodeId, tree: Tree = TREE): boolean {
   const n = tree.nodes[id];
-  return !!n && !b.nodes.includes(id) && unlocked(b, id, tree) && n.cost <= pointsLeft(b, tree);
+  return !!n && !b.nodes.includes(id) && unlocked(b, id, tree) && cost(b, id, tree) <= pointsLeft(b, tree);
 }
 /** Can this machine buy the node now, and if not, every reason why (world age first, then missing nodes, then
  *  points). Allocates only when the answer is no. */
@@ -268,7 +315,8 @@ export function canBuy(b: MachineBuild, id: NodeId, tree: Tree = TREE): BuyCheck
     if (!b.nodes.includes(n.requires[i])) (reasons || (reasons = [])).push({ kind: 'needs', node: n.requires[i] });
   }
   const have = pointsLeft(b, tree);
-  if (n.cost > have) (reasons || (reasons = [])).push({ kind: 'points', need: n.cost, have: Math.max(0, have) });
+  const need = cost(b, id, tree);
+  if (need > have) (reasons || (reasons = [])).push({ kind: 'points', need, have: Math.max(0, have) });
   return reasons ? { ok: false, reasons } : OK;
 }
 /** The build after buying the node, or null when it cannot be bought. */
@@ -306,13 +354,16 @@ export interface Route {
 /** What must be bought to own a node, and what that costs in all. */
 export function routeTo(b: MachineBuild, id: NodeId, tree: Tree = TREE): Route {
   const out: NodeId[] = [];
-  let total = 0, age = 0;
+  let total = 0, age = 0, lanes = -1;
   const visit = (nid: NodeId): void => {
     const n = tree.nodes[nid];
     if (!n || b.nodes.includes(nid) || out.includes(nid)) return;
     for (const r of n.requires) visit(r);
     out.push(nid);
-    total += n.cost;
+    if (n.kind === 'core' && n.install) {
+      if (lanes < 0) lanes = lanesRun(b, tree);
+      total += installCost(lanes++, tree.rules); // a route can install two lanes (a synergy): each at its own price
+    } else total += n.baseCost;
     if (n.age > age) age = n.age;
   };
   visit(id);
@@ -328,7 +379,7 @@ export function nextNode(plan: readonly NodeId[], b: MachineBuild, ignorePoints 
     const id = plan[i];
     const n = tree.nodes[id];
     if (!n || b.nodes.includes(id)) continue;
-    if (n.cost <= left && unlocked(b, id, tree)) return id;
+    if (unlocked(b, id, tree) && (ignorePoints || cost(b, id, tree) <= left)) return id;
   }
   return null;
 }
@@ -348,7 +399,7 @@ export function validate(b: MachineBuild, tree: Tree = TREE): Validation {
   }
   const have = pointsAt(b.level, b.worldAge, rules);
   const done: NodeId[] = [];
-  let sum = 0, over = false;
+  let sum = 0, over = false, lanes = 0;
   b.nodes.forEach((id, index) => {
     const n = tree.nodes[id];
     if (!n) { errors.push({ index, node: id, text: 'There is no such node.' }); return; }
@@ -356,7 +407,7 @@ export function validate(b: MachineBuild, tree: Tree = TREE): Validation {
     const why: string[] = [];
     if (n.age > b.worldAge) why.push(reasonText({ kind: 'age', age: n.age }, tree));
     for (const r of n.requires) if (!done.includes(r)) why.push(reasonText({ kind: 'needs', node: r }, tree) + ' first');
-    sum += n.cost;
+    sum += n.kind === 'core' && n.install ? installCost(lanes++, rules) : n.baseCost;
     if (sum > have && !over) {
       over = true;
       why.push(`With it the build has spent ${sum} points, but level ${b.level} in the ${ageName(b.worldAge, rules)} gives ${have}`);
@@ -538,7 +589,7 @@ export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[]
     if (!l.title) out.push(`rules.lanes.${m}: the title is empty.`);
     if (l.core.length !== 6) out.push(`rules.lanes.${m}.core: needs 6 grades, has ${l.core.length}.`);
     for (const p of FAMILY_ABILITIES[m].paths) {
-      if (p.tiers.length < 1 || p.tiers.length > 6) out.push(`${p.id}: a path needs 1 to 6 tiers to fit the six columns, it has ${p.tiers.length}.`);
+      if (p.tiers.length < 1 || p.tiers.length > 5) out.push(`${p.id}: a path needs 1 to 5 tiers (tier nodes sit in columns II to VI and are priced by column), it has ${p.tiers.length}.`);
       if (!/^[a-z]+\.[a-z]+$/.test(p.id)) out.push(`${p.id}: path ids must be lower-case letters (the share code is built from them).`);
     }
   }
@@ -559,7 +610,16 @@ export function dataProblems(tree: Tree = TREE, synergies: readonly SynergyDef[]
   });
   if (caps.length && caps[caps.length - 1] !== rules.pointCap) out.push(`rules.levelCapByWorldAge: the last entry (${caps[caps.length - 1]}) must equal pointCap (${rules.pointCap}).`);
   const costs: [string, readonly number[]][] = [['core', rules.cost.core], ['tier', rules.cost.tier], ['synergy', rules.cost.synergy]];
-  for (const [k, list] of costs) list.forEach((c, i) => { if (!Number.isInteger(c) || c < 1) out.push(`rules.cost.${k}[${i}]: ${c} is not a whole number of points (1 or more).`); });
+  for (const [k, list] of costs) {
+    list.forEach((c, i) => {
+      if (k === 'core' && i === 0) return; // unused: cost.install prices a lane's first core node
+      if (!Number.isInteger(c) || c < 1) out.push(`rules.cost.${k}[${i}]: ${c} is not a whole number of points (1 or more).`);
+    });
+  }
+  const install: readonly number[] | undefined = rules.cost.install;
+  if (!install || install.length !== order.length) out.push(`rules.cost.install: needs one price per lane a machine can run (${order.length}), has ${install ? install.length : 'none'}.`);
+  else install.forEach((c, i) => { if (!Number.isInteger(c) || c < 0) out.push(`rules.cost.install[${i}]: ${c} is not a whole number of points.`); });
+  if (rules.cost.tier.length !== 5) out.push(`rules.cost.tier: needs five prices, for the columns II to VI, has ${rules.cost.tier.length}.`);
   if (!(rules.levelGold.base > 0) || !(rules.levelGold.growth >= 1)) out.push('rules.levelGold: base must be above 0 and growth at least 1.');
   for (const key of Object.keys(rules.text)) {
     const isPath = families.some((f) => FAMILY_ABILITIES[f].paths.some((p) => p.id === key));

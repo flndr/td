@@ -1,13 +1,38 @@
 // Static age data: ages, each family's forms and unlocks, how shots look per form, and small pure helpers a
 // sprite renderer can use without knowing the rules. Source: concept/docs/AGES.md and BUILD.md rulings 2-8.
 // Owner after the architect: simulation core (numbers marked TUNE may be balanced; ids and names are contract).
-import type { AgeDef, AgeId, AgeIx, FamilyAgeDef, FormDef, FormId, ShotLook, TowerId } from '../types';
+import type { AgeDef, AgeId, AgeIx, FamilyAgeDef, FormDef, FormId, ShotLook, TowerId, WorldClock } from '../types';
 
 export const AGE_IDS: readonly AgeId[] = ['stone', 'bronze', 'medieval', 'industrial', 'modern', 'future'];
 export const FUTURE: AgeIx = 5;
 
+// ---------- the world clock (stage 0c of the mastery rework; concept/docs/MASTERY_BUILD_PLAN.md 3.1) ----------
+// Which age a run starts in and how long a world age lasts is data. Enemy toughness is NOT on this clock: it
+// follows its own 30-wave era (toughEra below), so the difficulty curve stays what it is whatever the world shows.
+/** Today's game: the world starts in the Stone Age and advances every 30 waves. */
+export const CLOCK_CLASSIC: WorldClock = { firstAge: 0, ageWaves: 30 };
+/** The reworked game: the world starts in the Industrial Age (AgeIx 3) and an age lasts 60 waves (Industrial
+ *  1-60, Modern 61-120, Future from 121); the ages before Industrial are never reached. Not switched on yet. */
+export const CLOCK_MASTERY: WorldClock = { firstAge: 3, ageWaves: 60 };
+/** THE SWITCH: the clock the game runs on. Changing this one line to CLOCK_MASTERY starts the world in the
+ *  Industrial Age with 60-wave ages (every constant and helper below follows it; so does a Game without its
+ *  own `clock` option). */
+export const WORLD_CLOCK: WorldClock = CLOCK_CLASSIC;
+/** The world age of wave 1. */
+export const FIRST_WORLD_AGE: AgeIx = WORLD_CLOCK.firstAge;
 /** Waves per world age: the world advances after wave 30, 60, ... (bronze from 31). TUNE. */
-export const WORLD_AGE_WAVES = 30;
+export const WORLD_AGE_WAVES: number = WORLD_CLOCK.ageWaves;
+
+/** Waves per toughness era: enemy health steps x TOUGH_STEP and armour grows x ARMOR_GROWTH per era. This is the
+ *  30 waves the difficulty model was tuned on (HP_BANDS, AGE_GROWTH, armorScale); it does not follow the world clock. */
+export const TOUGH_ERA_WAVES = 30;
+/** The last toughness era: from wave TOUGH_ERA_WAVES x TOUGH_ERA_MAX + 1 (151) on the step no longer rises. */
+export const TOUGH_ERA_MAX = 5;
+/** Toughness era of wave w (1-based): 0 for waves 1-30, 1 for 31-60, ..., 5 from 151. What worldAgeOfWave was
+ *  to hpScale before the world clock became data. */
+export function toughEra(w: number): number {
+  return Math.max(0, Math.min(TOUGH_ERA_MAX, Math.floor((Math.max(1, w) - 1) / TOUGH_ERA_WAVES)));
+}
 /** Upgrades a tower takes in every age before Future before its only purchase is the age step. */
 export const UPGRADES_PER_AGE = 5;
 /** Power step per advance (BUILD.md ruling 4). TUNE. Applied once per age above the family's first age. */
@@ -39,20 +64,21 @@ export const AHEAD_LEAD = 10;
  * age steps would have cost an early family (game.ts cost()).
  */
 export const SKIPPED_LEVELS: readonly [number, number, number] = [3, 1, 1];
-/** Toughness step: enemy health and armour x TOUGH_STEP per world age of their wave, on top of hpScale. TUNE. */
+/** Toughness step: enemy health x TOUGH_STEP per toughness era of their wave (toughEra), inside hpScale. TUNE. */
 export const TOUGH_STEP = 1.5;
 /** Age boss (BUILD.md ruling 8): a 'boss' with x hp, x gold and x lives of a champion. TUNE. */
 export const AGE_BOSS = { hp: 2, gold: 3, lives: 2 };
 /** Seconds between the end of an age-boss wave and the first wave of the new world age (board sweep). */
 export const WORLD_ADVANCE_GAP = 6;
 
+/** The ages; firstWave comes from the world clock (today 1, 31, 61, 91, 121, 151; 0 = never reached). */
 export const AGES: readonly AgeDef[] = [
-  { id: 'stone', ix: 0, name: 'Stone Age', firstWave: 1, boss: 'War Mammoth' },
-  { id: 'bronze', ix: 1, name: 'Bronze Age', firstWave: 31, boss: 'War Elephant' },
-  { id: 'medieval', ix: 2, name: 'Medieval Age', firstWave: 61, boss: 'Siege Tower' },
-  { id: 'industrial', ix: 3, name: 'Industrial Age', firstWave: 91, boss: 'Ironclad Locomotive' },
-  { id: 'modern', ix: 4, name: 'Modern Age', firstWave: 121, boss: 'Tank' },
-  { id: 'future', ix: 5, name: 'Future Age', firstWave: 151, boss: 'Harvester' },
+  { id: 'stone', ix: 0, name: 'Stone Age', firstWave: clockFirstWave(WORLD_CLOCK, 0), boss: 'War Mammoth' },
+  { id: 'bronze', ix: 1, name: 'Bronze Age', firstWave: clockFirstWave(WORLD_CLOCK, 1), boss: 'War Elephant' },
+  { id: 'medieval', ix: 2, name: 'Medieval Age', firstWave: clockFirstWave(WORLD_CLOCK, 2), boss: 'Siege Tower' },
+  { id: 'industrial', ix: 3, name: 'Industrial Age', firstWave: clockFirstWave(WORLD_CLOCK, 3), boss: 'Ironclad Locomotive' },
+  { id: 'modern', ix: 4, name: 'Modern Age', firstWave: clockFirstWave(WORLD_CLOCK, 4), boss: 'Tank' },
+  { id: 'future', ix: 5, name: 'Future Age', firstWave: clockFirstWave(WORLD_CLOCK, 5), boss: 'Harvester' },
 ];
 
 const FORM_NAMES: Record<TowerId, readonly string[]> = {
@@ -105,14 +131,37 @@ export function formId(family: TowerId, age: AgeIx): FormId { return `${family}.
 export function formName(family: TowerId, age: AgeIx): string {
   return FAMILIES[family].forms[age - FAMILIES[family].firstAge]?.name ?? FAMILIES[family].forms[0].name;
 }
-/** World age during wave w (1-based): 0 for waves 1-30, 1 for 31-60, ..., 5 from 151. */
-export function worldAgeOfWave(w: number): AgeIx {
-  return Math.max(0, Math.min(FUTURE, Math.floor((Math.max(1, w) - 1) / WORLD_AGE_WAVES))) as AgeIx;
+// The world clock, for any clock (tests, tools, a Game with its own `clock` option) ...
+/** World age during wave w (1-based) on `clock`: its first age for the first ageWaves waves, +1 per ageWaves, Future at most. */
+export function clockAgeOfWave(clock: WorldClock, w: number): AgeIx {
+  return Math.max(0, Math.min(FUTURE, clock.firstAge + Math.floor((Math.max(1, w) - 1) / clock.ageWaves))) as AgeIx;
 }
+/** True for the last wave of an age before Future on `clock`: it carries the age boss and the world advances after it. */
+export function clockIsAgeBossWave(clock: WorldClock, w: number): boolean {
+  return w > 0 && w % clock.ageWaves === 0 && w <= clock.ageWaves * (FUTURE - clock.firstAge);
+}
+/** True for every wave that carries an age boss on `clock`: the world-advancing ones and the Harvester every ageWaves after them. */
+export function clockHasAgeBoss(clock: WorldClock, w: number): boolean { return w > 0 && w % clock.ageWaves === 0; }
+/** First wave of world age `age` on `clock` (1 for its first age); 0 for an age before the first: never reached. */
+export function clockFirstWave(clock: WorldClock, age: number): number {
+  return age < clock.firstAge ? 0 : (age - clock.firstAge) * clock.ageWaves + 1;
+}
+/** Last wave of world age `age` on `clock`, the age-boss wave the world advances after; Infinity for Future
+ *  (it never ends), 0 for an age before the first. */
+export function clockLastWave(clock: WorldClock, age: number): number {
+  return age < clock.firstAge ? 0 : age >= FUTURE ? Infinity : (age - clock.firstAge + 1) * clock.ageWaves;
+}
+// ... and on the game's clock (WORLD_CLOCK). One argument each: they are also used as map() callbacks.
+/** World age during wave w (1-based): 0 for waves 1-30, 1 for 31-60, ..., 5 from 151. */
+export function worldAgeOfWave(w: number): AgeIx { return clockAgeOfWave(WORLD_CLOCK, w); }
 /** True for the last wave of an age before Future (30, 60, 90, 120, 150): it carries the age boss. */
-export function isAgeBossWave(w: number): boolean { return w > 0 && w % WORLD_AGE_WAVES === 0 && w <= WORLD_AGE_WAVES * FUTURE; }
+export function isAgeBossWave(w: number): boolean { return clockIsAgeBossWave(WORLD_CLOCK, w); }
 /** True for every wave that carries an age boss: the five world-advancing ones and the Harvester every 30 waves after 150. */
-export function hasAgeBoss(w: number): boolean { return w > 0 && w % WORLD_AGE_WAVES === 0; }
+export function hasAgeBoss(w: number): boolean { return clockHasAgeBoss(WORLD_CLOCK, w); }
+/** First wave of a world age (1, 31, 61, ...); 0 for an age the world never reaches. */
+export function firstWaveOfAge(age: number): number { return clockFirstWave(WORLD_CLOCK, age); }
+/** Last wave of a world age, its age-boss wave (30, 60, ...); Infinity for Future. */
+export function lastWaveOfAge(age: number): number { return clockLastWave(WORLD_CLOCK, age); }
 /** Sprite facing 0..7 for an angle in radians (0 = east, 2 = south, 4 = west, 6 = north; screen y down). */
 export function facing8(angle: number): number { return (((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8); }
 /** Walk-cycle frame for an enemy: frames per tile of walking `perTile`, `frames` frames in the cycle. */

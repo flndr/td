@@ -840,8 +840,9 @@ button:disabled { cursor: default; }
 .ttl-plate .l2 { font-size: clamp(40px, calc(var(--app-w, 100vw) * 0.14), 60px); line-height: 1; font-weight: 700; letter-spacing: 0.08em; color: #f6f1e4; text-shadow: none; }
 .ov-title .tag { margin: 0; padding: 5px 10px; border-radius: 8px; background: rgba(14, 20, 32, 0.78); color: #e6e9ef; font-size: 12px; letter-spacing: 0.14em; }
 /* classic/ on the website: what this game is, and the way to the new one (the link has a 44 px hit area) */
-.ttl-classic { margin: 0; padding: 0 10px; border-radius: 8px; background: rgba(14, 20, 32, 0.78); color: #e6e9ef; font-size: 12.5px; line-height: 16px; text-align: center; }
-.ttl-classic a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; color: var(--cyan, #29e0ff); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.ttl-classic { margin: 0; padding: 6px 10px; border-radius: 8px; background: rgba(14, 20, 32, 0.78); color: #e6e9ef; font-size: 12.5px; line-height: 16px; text-align: center; }
+/* the hit area grows past the line (padding cancelled by margin): 44 px high without making the line taller */
+.ttl-classic a { position: relative; display: inline-block; padding: 14px 6px; margin: -14px -2px; color: var(--cyan, #29e0ff); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .ttl-foot { position: relative; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px;
   background: rgba(14, 20, 32, 0.9); border: 1px solid var(--line); }
 .ov-title .tstat { background: rgba(255, 255, 255, 0.04); }

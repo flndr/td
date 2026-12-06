@@ -107,3 +107,12 @@ export function worldAgeSound(): SoundName {
 export function pickReadySound(): SoundName {
   return 'pick_ready';
 }
+
+/**
+ * A tower's ability going off in combat (a proc), as opposed to taking a pick.
+ * `big` for showpiece effects (Thunderclap, a Wonder, a Carpet). Short and mid-level,
+ * because procs repeat during waves; 'ability'/'ability_big' are fanfares for picks.
+ */
+export function procSound(big = false): SoundName {
+  return big ? 'proc_big' : 'proc';
+}

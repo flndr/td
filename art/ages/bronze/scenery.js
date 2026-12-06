@@ -110,8 +110,8 @@ function pots(seed) {
 }
 
 // ---------------------------------------------------------------- south-west: mud-brick farmstead
-const plasterLight = () => K.plaster(0xbaa684, { c2: 0x927e5e, size: 0.12 });
-const plasterWarm = () => K.plaster(0xb09a76, { c2: 0x8a7656, size: 0.12 });
+const plasterLight = () => K.plaster(0xb09c7a, { c2: 0x927e5e, size: 0.12 });
+const plasterWarm = () => K.plaster(0xa48e6c, { c2: 0x8a7656, size: 0.12 });
 const dark = () => K.surface('plain', 0x2a2018, { rough: 0.95 });
 /** Flat-roofed mud-brick block: plastered walls, parapet, protruding roof beams, door or window. */
 function block(w, h, d, wallM, o = {}) {
@@ -169,8 +169,8 @@ export function farmstead() {
 }
 
 // ---------------------------------------------------------------- south-east: sandstone quarry yard
-const sandstone = (c = 0xa48c66) => K.stone(c, { c2: 0x7e6a4c, grime: 0.3 });
-const dressed = (c = 0xa8916c) => K.masonry(c, { size: 0.3, c2: 0x80705a, grime: 0.35 });
+const sandstone = (c = 0x927a58) => K.stone(c, { c2: 0x6e5a40, grime: 0.45 });
+const dressed = (c = 0x9c8662) => K.masonry(c, { size: 0.3, c2: 0x76664e, grime: 0.4 });
 /** A cut block with bevelled edges. */
 function stoneBlock(w, h, d, m, x, y, z, ry = 0) { const b = K.box(w, h, d, m, 0.018, x, y, z); b.rotation.y = ry; return b; }
 /** The south-east plot (anchor 9.0, 13.0): a stepped quarry face in the corner, stacked blocks, shear legs with a hanging block, a sledge. */
@@ -180,7 +180,7 @@ export function quarryYard() {
   const face = K.group();
   const benches = [[0.62, 0.58, 0.52, 0.0, -0.05], [0.7, 0.38, 0.72, 0.0, 0.05], [0.78, 0.18, 0.86, 0.02, 0.12]];
   benches.forEach(([w, h, d, x, z], i) => {
-    const b = K.box(w, h, d, sandstone([0xa08866, 0xa89070, 0x9a8462][i]), 0.03, x, 0, z);
+    const b = K.box(w, h, d, sandstone([0x8a7254, 0x957c5c, 0x9c8462][i]), 0.03, x, 0, z);
     b.geometry = K.lumpy(b.geometry, 0.012, 9, 11 + i); face.add(b);
   });
   // half-cut blocks still in the bench (channels between them)

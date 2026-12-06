@@ -306,60 +306,70 @@ export function chemWorks() {
 }
 
 // ---------------------------------------------------------------- Tesla Coil (Storm, violet)
-// Our laboratory apparatus: a squat brick drum with an iron band, a flat copper spiral laid on its top,
-// a slim upright secondary coil, and a wide flat ring (a flattened toroid, never a ball) on top; four
-// glass jars with copper sleeves around the drum. Violet enamel on the band and jar caps. Sparks
-// crackle between the ring and the jar terminals (idle loop).
+// Not a coil column with a ball or ring on top: a laboratory transformer. A fat copper winding sits
+// inside an open riveted iron cage on an octagonal plinth with a violet enamel band; on the cage's
+// violet roof plate stand two tall ribbed porcelain insulator stacks, and from their tops two copper
+// horns spread apart in a V (a horn gap) with an arc that climbs between them (idle loop). Cables run
+// from the winding to the stacks.
+function insulator(h, mat, capMat) {
+  // ribbed porcelain stack: a core with sheds (discs) along it, a metal cap on top
+  const g = K.group(K.cyl(0.022, 0.026, h, mat, 12));
+  const n = Math.max(3, Math.round(h / 0.045));
+  for (let i = 0; i < n; i++) g.add(K.at(K.lathe([[0.022, 0], [0.05, 0.008], [0.046, 0.018], [0.022, 0.024]], mat, 18), 0, 0.012 + i * (h - 0.03) / n, 0));
+  g.add(K.at(K.cyl(0.03, 0.03, 0.03, capMat, 12), 0, h, 0));
+  return g;
+}
 export function teslaCoil({ t = 0 } = {}) {
   const root = K.group(pad('storm'));
-  const brick = M.brick(0x744434), vio = M.enamel('storm'), vioB = M.trim('storm'), cu = M.copper(), iron = M.ironD();
-  const R = 0.25, Hd = 0.16, y0 = 0.055;
-  root.add(K.at(K.bcyl(R, Hd, brick, 0.012, 32), 0, y0, 0));
-  root.add(K.at(K.bcyl(R + 0.008, 0.035, vio, 0.006, 32), 0, y0 + 0.03, 0));
-  root.add(K.at(K.bcyl(R + 0.012, 0.025, iron, 0.006, 32), 0, y0 + Hd - 0.01, 0));
-  const top = y0 + Hd + 0.015;
-  // flat copper spiral (primary)
-  const sp = [];
-  for (let i = 0; i <= 140; i++) { const u = i / 140, a = u * Math.PI * 2 * 3.5, r = 0.07 + u * 0.15; sp.push([Math.cos(a) * r, top + 0.012, Math.sin(a) * r]); }
-  root.add(K.tube(sp, 0.011, cu, 220, 6));
-  // slim secondary coil: dark core wound with copper bands
-  const Hc = 0.3;
-  root.add(K.cyl(0.045, 0.05, Hc, K.paint(0x2e2a26, { panels: 0 }), 18, 0, top, 0));
-  for (let i = 0; i < 12; i++) root.add(K.at(K.cyl(0.05, 0.05, 0.016, cu, 18), 0, top + 0.02 + i * 0.023, 0));
-  root.add(K.at(K.bcyl(0.06, 0.02, vio, 0.005, 18), 0, top + Hc, 0));
-  // wide flat ring on top: a flattened toroid with an open centre
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.034, 12, 40), K.steel(0xaab0b6, { rough: 0.3 }));
-  ring.rotation.x = Math.PI / 2; ring.scale.set(1, 1, 0.55); ring.position.y = top + Hc + 0.06; root.add(ring);
-  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; root.add(K.rod([0, top + Hc + 0.02, 0], [Math.cos(a) * 0.13, top + Hc + 0.06, Math.sin(a) * 0.13], 0.008, cu)); }
-  // glass jars (capacitors) around the drum on little iron brackets
-  const jars = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i / 4 * Math.PI * 2 + Math.PI / 4, x = Math.cos(a) * (R + 0.08), z = Math.sin(a) * (R + 0.08);
-    root.add(K.at(K.bcyl(0.05, 0.02, iron, 0.004, 16), x, y0, z));
-    root.add(K.at(K.lathe([[0, 0], [0.04, 0], [0.042, 0.02], [0.042, 0.15], [0.03, 0.17], [0, 0.17]], K.glass(0x7a8a8a), 18), x, y0 + 0.02, z));
-    root.add(K.at(K.cyl(0.044, 0.044, 0.08, cu, 18), x, y0 + 0.025, z));
-    root.add(K.at(K.cyl(0.03, 0.032, 0.02, vioB, 14), x, y0 + 0.19, z));
-    root.add(K.rod([x, y0 + 0.21, z], [x, y0 + 0.26, z], 0.006, cu));
-    root.add(K.at(K.sphere(0.012, cu), x, y0 + 0.265, z));
-    jars.push([x, y0 + 0.265, z]);
+  const vio = M.enamel('storm'), vioB = M.trim('storm'), cu = M.copper(), iron = M.ironD(), ir2 = M.iron();
+  const por = K.ceramic(0xe4dfd2), brass = M.brass();
+  const y0 = 0.055;
+  // octagonal iron plinth with a violet band
+  root.add(K.at(K.bcyl(0.29, 0.1, ir2, 0.012, 8), 0, y0, 0));
+  root.add(K.at(K.bcyl(0.295, 0.032, vio, 0.006, 8), 0, y0 + 0.035, 0));
+  const yb = y0 + 0.1;
+  // copper winding: a fat drum of copper turns on a dark core, with end cheeks
+  const Hw = 0.27, Rw = 0.12;
+  root.add(K.at(K.cyl(Rw - 0.02, Rw - 0.02, Hw, K.paint(0x2a2622, { panels: 0 }), 18), 0, yb, 0));
+  for (let i = 0; i < 10; i++) root.add(K.at(K.bcyl(Rw, 0.022, cu, 0.006, 24), 0, yb + 0.02 + i * 0.024, 0));
+  for (const y of [yb, yb + Hw - 0.02]) root.add(K.at(K.bcyl(Rw + 0.02, 0.022, iron, 0.005, 24), 0, y, 0));
+  // open iron cage: four corner angle posts, rails at three heights, riveted
+  const C = 0.17, Hc = 0.34;
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) root.add(K.box(0.032, Hc, 0.032, iron, 0.006, sx * C, yb, sz * C));
+  for (const y of [yb + 0.1, yb + 0.22]) for (const [w, d, x, z] of [[2 * C, 0.018, 0, C], [2 * C, 0.018, 0, -C], [0.018, 2 * C, C, 0], [0.018, 2 * C, -C, 0]]) root.add(K.box(w + 0.02, 0.018, d + 0.002, iron, 0.004, x, y, z));
+  // vertical bars on the front and west faces (the faces the camera sees)
+  for (let i = 1; i < 4; i++) { const u = -C + i * C / 2; root.add(K.box(0.012, Hc, 0.012, iron, 0.003, u, yb, C)); root.add(K.box(0.012, Hc, 0.012, iron, 0.003, -C, yb, u)); }
+  // roof plate: violet enamel with an iron rim
+  const yr = yb + Hc;
+  root.add(K.box(2 * C + 0.06, 0.03, 2 * C + 0.06, iron, 0.008, 0, yr, 0));
+  root.add(K.box(2 * C + 0.03, 0.022, 2 * C + 0.03, vio, 0.006, 0, yr + 0.03, 0));
+  // two porcelain insulator stacks on the roof, violet caps
+  const Hi = 0.17, xs = 0.085, top = yr + 0.052 + Hi + 0.03;
+  for (const sx of [-1, 1]) {
+    root.add(K.at(K.bcyl(0.045, 0.02, brass, 0.004, 12), sx * xs, yr + 0.052, 0));
+    const st = insulator(Hi, por, vioB); st.position.set(sx * xs, yr + 0.052, 0); root.add(st);
   }
-  // anim: sparks from the ring to two of the jars (alternating), and a glow on the ring
+  // copper horns: from each cap, up and outwards in a V
+  const horn = (sx) => [[sx * xs, top - 0.01, 0], [sx * (xs - 0.01), top + 0.06, 0], [sx * (xs + 0.03), top + 0.13, 0], [sx * (xs + 0.1), top + 0.2, 0]];
+  for (const sx of [-1, 1]) root.add(K.taper(horn(sx), 0.014, 0.009, cu, 16, 8));
+  // cables from the winding's top cheek to the stack bases, and small insulators on the plinth front
+  for (const sx of [-1, 1]) root.add(K.tube([[sx * 0.06, yb + Hw, 0.08], [sx * 0.1, yr - 0.02, 0.13], [sx * xs, yr + 0.06, 0.04]], 0.008, K.rubber(), 12, 6));
+  for (const sx of [-1, 1]) { const st = insulator(0.08, por, vioB); st.position.set(sx * 0.2, yb, 0.2); root.add(st); }
+  // anim: the arc climbs the horn gap (4 frames), bright violet-white, with a glow on the horn tips
   const anim = K.group(); root.add(anim);
-  const k = Math.floor(t * 4) % 4, rng = K.rng(31 + k);
-  for (const j of [k, (k + 2) % 4]) {
-    const [jx, jy, jz] = jars[j], a = Math.atan2(jz, jx);
-    const s = [Math.cos(a) * 0.15, top + Hc + 0.06, Math.sin(a) * 0.15];
-    const pts = [];
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6;
-      const jit = i === 0 || i === 6 ? 0 : 0.03;
-      pts.push([s[0] + (jx - s[0]) * u + (rng() - 0.5) * jit, s[1] + (jy - s[1]) * u + (rng() - 0.5) * jit + Math.sin(u * Math.PI) * 0.04, s[2] + (jz - s[2]) * u + (rng() - 0.5) * jit]);
-    }
-    for (let i = 0; i < 6; i++) anim.add(K.rod(pts[i], pts[i + 1], 0.007, K.glow(0xe6d8ff, 3)));
+  const k = Math.floor(t * 4) % 4, u = 0.15 + k * 0.27, rng = K.rng(71 + k);
+  const ha = horn(-1), hb = horn(1);
+  const lerp3 = (P, v) => { const f = v * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)), r = f - i; return [0, 1, 2].map((c) => P[i][c] + (P[i + 1][c] - P[i][c]) * r); };
+  const A = lerp3(ha, u), Bp = lerp3(hb, u), pts = [];
+  for (let i = 0; i <= 6; i++) {
+    const v = i / 6, jit = i === 0 || i === 6 ? 0 : 0.03;
+    pts.push([A[0] + (Bp[0] - A[0]) * v + (rng() - 0.5) * jit * 0.5, A[1] + (Bp[1] - A[1]) * v + Math.sin(v * Math.PI) * (0.03 + k * 0.012) + (rng() - 0.5) * jit, A[2] + (rng() - 0.5) * jit]);
   }
-  const glowR = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.012, 6, 40), K.glow(ROLE.storm, 1.2 + (k % 2) * 1.2));
-  glowR.rotation.x = Math.PI / 2; glowR.position.y = top + Hc + 0.06 + 0.017; anim.add(glowR);
-  return { root, anim, muzzles: [K.muzzle(root, 0, top + Hc + 0.08, 0)] };
+  for (let i = 0; i < 6; i++) anim.add(K.rod(pts[i], pts[i + 1], 0.009, K.glow(0xeadcff, 3)));
+  for (let i = 0; i < 6; i++) anim.add(K.rod(pts[i], pts[i + 1], 0.02, K.glow(ROLE.storm, 0.9)));
+  // the winding glows faintly through the cage
+  anim.add(K.at(K.cyl(Rw + 0.003, Rw + 0.003, 0.02, K.glow(ROLE.storm, 0.8 + (k % 2) * 0.8), 24), 0, yb + 0.12 + (k % 2) * 0.05, 0));
+  return { root, anim, muzzles: [K.muzzle(root, 0, top + 0.12, 0)] };
 }
 
 export const TOWERS = {

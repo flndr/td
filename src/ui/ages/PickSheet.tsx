@@ -106,11 +106,10 @@ export function PickSheet(p: PickSheetProps) {
   let sub = `${f.name} · ${ageName(o.age)} Age · pick ${pickNo} of ${f.picks}`;
   if (o.reason === 'build') sub += ' · chosen when built';
   const notes: string[] = [];
-  if (o.moreAfter) notes.push(`${o.moreAfter} more ${o.moreAfter === 1 ? 'pick' : 'picks'} after this`);
+  if (o.moreAfter) notes.push(`${o.moreAfter} more ${o.moreAfter === 1 ? 'pick' : 'picks'} after this.`);
   if (o.reason === 'build' && picksAtBuild(f)) notes.push(`${plural(f)} start in the ${f.starts} Age, so they pick when built.`);
   if (o.reason === 'banked') notes.push('A waiting pick: free, take it now or later.');
   if (o.reason === 'change') notes.push('Change your last pick for free until the next wave starts.');
-  if (o.numbersNote) notes.push(o.numbersNote);
 
   let primary: string;
   let primaryOk = !!sel;
@@ -146,6 +145,7 @@ export function PickSheet(p: PickSheetProps) {
         <button class="ag-btn ag-sq ag-plain" aria-label="Close" onClick={p.onClose}><CloseI size={20} /></button>
       </header>
       {notes.length > 0 && <p class="ag-sh-note">{notes.join(' ')}</p>}
+      {o.numbersNote && <p class="ag-sh-note ag-sh-basis">{o.numbersNote}</p>}
 
       <div class="ag-strip" aria-label={`Build so far: ${f.paths.map((x, i) => `${x.name} ${o.split[i]}`).join(', ')}`}>
         <span class="ag-lbl">BUILD</span>

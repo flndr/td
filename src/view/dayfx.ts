@@ -8,14 +8,15 @@ import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerI
 import type { Family } from '../art/manifest';
 import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
   V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE, V_DART, V_GOLD, V_JOLT, V_THUNDERHEAD,
-  V_CRACK, V_CARPET, V_CRATER, V_IMPACT, V_BIGRING, V_TOXFLASH, V_GLOW, V_THROW, V_SPLIT, V_THICK, V_SWEEP, V_DUSTRING, V_COINFLY } from './abilityfx';
+  V_CRACK, V_CARPET, V_CRATER, V_IMPACT, V_BIGRING, V_TOXFLASH, V_GLOW, V_THROW, V_SPLIT, V_THICK, V_SWEEP, V_DUSTRING, V_COINFLY,
+  V_SIGHT, V_KILLSHOT, V_POP, V_THREADS } from './abilityfx';
 import {
   shotProj, towerAge, towerFamily, enemyAge, enemyUnit, clampAge, ROLE, FAMILY_IX, type ProjKind,
 } from './vtypes';
 
 export const MAX_P = 900;
 export const MAX_PROJ = 200;
-export const MAX_BEAMS = 40;
+export const MAX_BEAMS = 96; // Call to Arms threads one line per tower
 export const MAX_BOLTS = 128; // a Storm Tree shot sends ~25 polylines; the renderer batches them by style
 export const BOLT_PTS = 16;
 export const MAX_RINGS = 64;
@@ -74,6 +75,8 @@ export interface FxHost {
   muzzle(t: Tower, out: Float32Array): void;
   /** The world's age right now. */
   worldAge(): AgeIx;
+  /** Towers on the board (for effects that reach every tower). */
+  towers(): readonly Tower[];
 }
 
 export interface TowerFxState {
@@ -667,6 +670,37 @@ export class DayFx implements FxApi {
           const T = 0.45 + rnd() * 0.25;
           this.p(K_COIN, 0, x + (rnd() - 0.5) * 0.2, y + (rnd() - 0.5) * 0.2, 0.2, (ex - x) / T, (ey - y) / T, GRAV * T / 2, T, 0.075, 0, 0);
         }
+        break;
+      }
+      case V_SIGHT:
+        if (line) this.addBeam(BEAM_COLOR, x, y, 0.45, x1, y1, 0.035, 0.6, col);
+        this.p(K_RETICLE, 0, line ? x1 : x, line ? y1 : y, 0, 0, 0, 0, 0.7, 1, 0, 0);
+        break;
+      case V_KILLSHOT: {
+        // from the tower through the target on to the edge of the board
+        const dx = x1 - x, dy = y1 - y, l = Math.hypot(dx, dy) || 1;
+        const ex = x + (dx / l) * 18, ey = y + (dy / l) * 18;
+        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.3, 0.7, this.ringColor('#3DFFC8'));
+        this.addBeam(BEAM_COLOR, x, y, 0.35, ex, ey, 0.1, 0.55, this.ringColor('#FFFFFF'));
+        this.p(K_FLASH, FLASH_WHITE, x1, y1, 0.3, 0, 0, 0, 0.18, 1.3);
+        this.addRing(RING_SELECT, 0, x1, y1, Math.max(0.8, rr * 2.5), 0.5);
+        this.burst(K_SPARK, SPARK_WHITE, x1, y1, 0.3, n * 2, 4, 2, 0.4, 0.08, 0, 2.5);
+        break;
+      }
+      case V_POP:
+        this.p(K_FLASH, FLASH_FIRE, x, y, 0.15, 0, 0, 0, 0.07, Math.max(0.2, rr * 0.5));
+        this.burst(K_SPARK, SPARK_GOLD, x, y, 0.15, this.low ? 3 : 6, 2 * Math.max(0.5, rr), 1, 0.25, 0.06, 0, 3);
+        this.p(K_GLINT, GLINT_GOLD, x, y, 0.25, 0, 0, 0.3, 0.35, 0.12, 0, 1);
+        break;
+      case V_THREADS: {
+        const ts = this.host?.towers() ?? [];
+        const m = Math.min(ts.length, 40);
+        for (let k = 0; k < m; k++) {
+          const o = ts[k];
+          if (Math.abs(o.x - x) < 0.01 && Math.abs(o.y - y) < 0.01) continue;
+          this.addBeam(BEAM_COLOR, o.x, o.y, 0.35, x, y, 0.025, 0.25 + rnd() * 0.2, col);
+        }
+        this.p(K_FLASH, FLASH_WHITE, x, y, 0.5, 0, 0, 0, 0.15, 0.5);
         break;
       }
       case V_FLARE:

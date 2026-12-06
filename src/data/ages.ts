@@ -12,6 +12,12 @@ export const WORLD_AGE_WAVES = 30;
 export const UPGRADES_PER_AGE = 5;
 /** Power step per advance (BUILD.md ruling 4). TUNE. Applied once per age above the family's first age. */
 export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.15 };
+/** Families whose damage steps by more than AGE_STEP.dmg per age (second balance pass): the Shooter hits one enemy
+ *  per target while area families gain with crowd size, which grows with the ages; without this it falls to a
+ *  tenth of par by the Industrial Age. TUNE. */
+export const AGE_STEP_DMG: Partial<Record<TowerId, number>> = { shooter: 2.75 };
+/** Damage multiplier per age step of a family. */
+export function ageDmgStep(family: TowerId): number { return AGE_STEP_DMG[family] ?? AGE_STEP.dmg; }
 /**
  * Price of the age step (advance) of a tower now in absolute age `age`: ADVANCE_BASE[family] x ADVANCE_GROWTH^age,
  * then x Fire Sale (mods.cost) x Patron. TUNE (balance pass in scripts/sim.ts).

@@ -833,3 +833,5 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 
 /* Scrolling columns: children keep their height and the column scrolls. */
 .ag-ref-body > *, .ag-detail-body > *, .ag-pn-body > *, .ag-cards > * { flex-shrink: 0; }
+/* Change sheet: what the card numbers are based on (pickOffer cannot undo the last pick yet). */
+.ag-sh-note.ag-sh-basis { color: var(--muted, #9AA6B8); font-style: italic; }

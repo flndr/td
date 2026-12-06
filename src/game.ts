@@ -31,7 +31,7 @@ import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
-  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
+  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, ageDmgStep, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
 import {
@@ -81,10 +81,15 @@ const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
 const PICK_EPIC_RARITY = 2;
 /** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
-const HIRE_VALUE = 0.2;
+const HIRE_VALUE = 0.3;
 /** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
 const TUITION_VALUE = 0.5;
-/** Hired damage per gold at most what the board's combat towers deal per gold invested in this many seconds. TUNE. */
+/** Treasury converters (Mercenaries) earn this many times par damage per gold: hired damage per gold is at most
+ *  what the board's combat towers deal per gold invested per second x CONVERT_PAR x the Treasuries' gold per
+ *  gold of income a second (so a Mercenaries Treasury's damage per gold it cost is CONVERT_PAR x the board's).
+ *  TUNE (lead's target: about 1.3). */
+const CONVERT_PAR = 1.3;
+/** Fallback before any Treasury income exists: hired damage per gold = board damage per gold in this many s. */
 const HIRE_SECONDS = 15;
 // Tower marks written by other towers' aura hooks: cleared at the start of every recompute().
 const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLED | TM_PAID | TM_LOOKOUT;
@@ -180,6 +185,7 @@ export class Game implements GameApi {
   private effLast = 0;
   private effRate = 0;        // moving average of combat damage dealt per second while waves are out
   private combatSpent = 0;    // gold in non-Treasury towers (recompute)
+  private treSecs = 0;        // gold in Treasuries per gold of their income a second (recompute; 0 = none)
   private wXpPerGold = 1;
   private wGold = 0;
   private readonly ctx: AbilityCtx;
@@ -621,12 +627,13 @@ export class Game implements GameApi {
     this.mods = m;
     const ctx = this.ctx;
     const towers = this.towers;
-    let bounty = 0, combat = 0;
+    let bounty = 0, combat = 0, treSpent = 0, treInc = 0;
     for (const t of towers) {
       this.computeStats(t);
-      if (t.type === 'treasury') bounty += t.s.bounty; else combat += t.spent;
+      if (t.type === 'treasury') { bounty += t.s.bounty; treSpent += t.spent; treInc += t.s.income * t.s.rate; } else combat += t.spent;
     }
     this.combatSpent = combat;
+    this.treSecs = treInc > 0 ? treSpent / treInc : 0;
     this.bounty = bounty;
     for (const t of towers) {
       t.bd = 0; t.br = 0; t.boostSrc = 0; t.coolRate = 1; t.payRate = 1; t.rangeAdd = 0; t.ascend = 1; t.patron = 1;
@@ -680,7 +687,7 @@ export class Game implements GameApi {
     const tm = m.t[t.type];
     const v = (i: 0 | 1 | 2) => (st[i].mode === 'mul' ? Math.pow(1 + st[i].step, t.lv[i]) : st[i].step * t.lv[i]);
     const steps = t.age; // power step per age from Stone, whatever the family's first age (power bands)
-    const ageDmg = steps > 0 ? Math.pow(AGE_STEP.dmg, steps) : 1;
+    const ageDmg = steps > 0 ? Math.pow(ageDmgStep(t.type), steps) : 1;
     const s = t.s;
     s.dmg = b.dmg * ageDmg * m.dmg * tm.dmg;
     s.rate = b.rate * m.rate;
@@ -850,7 +857,7 @@ export class Game implements GameApi {
     xp *= xpScale(def.w);
     const g = Math.max(1e-9, def.gold);
     // Scaled so that gold turned into damage (Mercenaries: 2-3 x G x hpPerGold) can never pay itself back
-    // through kill gold: the hired hp is worth at most HIRE_VALUE x 3 of the gold that hired it.
+    // through kill gold: the hired hp is worth at most HIRE_VALUE x 3 (0.9) of the gold that hired it.
     this.wHpPerGold = (hp / g) * HIRE_VALUE;
     this.wXpPerGold = (xp / g) * TUITION_VALUE;
     this.wGold = def.gold * this.mods.gold;
@@ -1938,7 +1945,8 @@ export class Game implements GameApi {
 
   /** See AbilityCtx.hpPerGold. */
   private hpPerGold(): number {
-    const board = this.effRate > 0 && this.combatSpent > 0 ? (this.effRate / this.combatSpent) * HIRE_SECONDS : Infinity;
+    const secs = this.treSecs > 0 ? CONVERT_PAR * this.treSecs : HIRE_SECONDS;
+    const board = this.effRate > 0 && this.combatSpent > 0 ? (this.effRate / this.combatSpent) * secs : Infinity;
     return Math.min(this.wHpPerGold, board);
   }
 

@@ -112,6 +112,7 @@ export class SpriteRenderer implements RendererApi {
       towerAt: (x, y) => this.towerAt(x, y),
       muzzle: (t, out) => this.muzzle(t, out),
       worldAge: () => this.shownAge,
+      towers: () => this.st?.towers ?? [],
     };
     this.fx.host = host;
     try {
@@ -225,14 +226,17 @@ export class SpriteRenderer implements RendererApi {
     this.ageStep(st, nowMs);
     if (nowMs - this.lastTick > 1000) {
       this.lastTick = nowMs;
-      const keepB = this.art.keepBoard, keepU = this.art.keepUnits;
-      keepB.fill(0); keepU.fill(0);
+      const keepB = this.art.keepBoard, keepU = this.art.keepUnits, keepS = this.art.keepBoss;
+      keepB.fill(0); keepU.fill(0); keepS.fill(0);
       keepB[this.shownAge] = 1; keepU[this.shownAge] = 1;
-      if (this.sweepT0 >= 0 || this.sweepAsk >= 0) { keepB[this.sweepFrom] = 1; keepB[this.sweepTo] = 1; keepU[this.sweepTo] = 1; }
+      if (this.sweepT0 >= 0 || this.sweepAsk >= 0) { keepB[this.sweepFrom] = 1; keepB[this.sweepTo] = 1; keepU[this.sweepTo] = 1; keepS[this.sweepTo] = 1; }
+      // the boss atlas only around the age-boss wave (it is drawn, and so kept, while a boss is on the board)
+      const wa = this.shownAge, wm = st.wave % WAVES_PER_AGE;
+      const nearBoss = wm >= WAVES_PER_AGE - 3 || (wm === 0 && st.wave > 0);
+      if (nearBoss) keepS[wa] = 1;
       // shortly before the world advances (the age-boss wave), fetch the next board and units
-      const wa = this.shownAge;
-      if (wa < 5 && st.wave % WAVES_PER_AGE >= WAVES_PER_AGE - 2 || (wa < 5 && st.wave % WAVES_PER_AGE === 0 && st.wave > 0)) {
-        keepB[wa + 1] = 1; keepU[wa + 1] = 1;
+      if (wa < 5 && (wm >= WAVES_PER_AGE - 2 || (wm === 0 && st.wave > 0))) {
+        keepB[wa + 1] = 1; keepU[wa + 1] = 1; keepS[wa + 1] = 1;
         this.art.prefetch(wa + 1, nowMs);
       }
       this.art.tick(nowMs);
@@ -306,6 +310,8 @@ export class SpriteRenderer implements RendererApi {
         if (this.art.towerWaiting(fam, age)) w++;
         const p = this.art.tower(fam, age, nowMs);
         if (!p || !p.exact) sub++;
+        // a tower that can take its age step: have its next form ready so the Advance never shows a stand-in
+        if (age < 5 && (ts[i].ageUps ?? 0) >= 5) this.art.prefetchForm(fam, age + 1, nowMs);
       }
       this.loading = w;
       this.standins = sub;
@@ -326,6 +332,7 @@ export class SpriteRenderer implements RendererApi {
       else this.drawUnit(ens[it], it, time, k);
     }
     this.drawSells(k);
+    this.drawRelay(st, nowMs);
 
     // ---- overhead marks ----
     this.drawOverhead(st, ne, nowMs, time, k);
@@ -371,7 +378,6 @@ export class SpriteRenderer implements RendererApi {
         this.sweepAsk = nowMs;
         this.art.boardAge(want, nowMs);
         this.art.unitSheetAge(want, nowMs);
-        this.art.bossSheetAge(want, nowMs);
       }
     }
     if (this.sweepAsk >= 0) {
@@ -650,8 +656,13 @@ export class SpriteRenderer implements RendererApi {
       ctx.lineWidth = 1.5 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
       ctx.setLineDash([]); ctx.lineDashOffset = 0;
     }
-    // Relay (Signal path tier 3): thin white light lines between Rallies within the link distance when either
-    // owns it (the simulation's own rule; it has no field for the network, so it is derived here)
+  }
+
+  /** Relay (Rally Signal path tier 3): thin white light lines between Rallies within the link distance when
+   *  either owns it (the simulation's own rule; it has no field for the network, so it is derived here).
+   *  Drawn after the standing sprites, between the emitters (the forms' muzzles), so neighbours do not hide them. */
+  private drawRelay(st: RenderState, nowMs: number): void {
+    const ctx = this.ctx, S = this.S, ts = st.towers;
     let relay = false;
     const L2 = RELAY_LINK * RELAY_LINK + 1e-6;
     for (let i = 0; i < ts.length; i++) {
@@ -664,17 +675,22 @@ export class SpriteRenderer implements RendererApi {
         const dx = o.x - a.x, dy = o.y - a.y;
         if (dx * dx + dy * dy > L2) continue;
         if (!relay) { ctx.beginPath(); relay = true; }
-        ctx.moveTo(a.x * S, (a.y + 0.5) * S - 0.5 * S); ctx.lineTo(o.x * S, (o.y + 0.5) * S - 0.5 * S);
+        this.muzzle(a, this.mz2);
+        ctx.moveTo((a.x + this.mz2[0]) * S, (a.y + this.mz2[2] + 0.5 - this.mz2[1]) * S);
+        this.muzzle(o, this.mz2);
+        ctx.lineTo((o.x + this.mz2[0]) * S, (o.y + this.mz2[2] + 0.5 - this.mz2[1]) * S);
       }
     }
-    if (relay) {
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = 'rgba(0,30,60,0.25)'; ctx.stroke();
-      ctx.lineWidth = 1.3 * this.dpr; ctx.strokeStyle = 'rgba(235,248,255,0.85)'; ctx.stroke();
-      ctx.setLineDash([2 * this.dpr, 14 * this.dpr]); ctx.lineDashOffset = -nowMs / 25;
-      ctx.lineWidth = 3 * this.dpr; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
-      ctx.setLineDash([]); ctx.lineDashOffset = 0;
-    }
+    if (!relay) return;
+    const d = this.dpr;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 3 * d; ctx.strokeStyle = 'rgba(0,30,60,0.3)'; ctx.stroke();
+    ctx.lineWidth = 1.3 * d; ctx.strokeStyle = 'rgba(235,248,255,0.9)'; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([2 * d, 14 * d]); ctx.lineDashOffset = -nowMs / 25;
+    ctx.lineWidth = 3 * d; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+    ctx.setLineDash([]); ctx.lineDashOffset = 0;
   }
 
   // ---------- sorting ----------
@@ -1368,6 +1384,15 @@ export class SpriteRenderer implements RendererApi {
     const gx = (gh.c + 0.5) * S, gy = (gh.r + 1) * S;
     // scenery plots are never buildable, whatever the shell says
     const ok = gh.ok && !isScenery(gh.c, gh.r);
+    // tile hints: a faint outline on every free buildable tile; scenery plots get a red wash instead
+    const blocked = st.path?.blocked;
+    ctx.beginPath();
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const i = r * COLS + c;
+      if (SCENERY[i] || (blocked && blocked[i]) || this.grid[i] >= 0) continue;
+      ctx.rect(c * S + 2 * d, (r + 0.5) * S + 2 * d, S - 4 * d, S - 4 * d);
+    }
+    ctx.lineWidth = 1 * d; ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.stroke();
     ctx.fillStyle = 'rgba(150,20,10,0.22)';
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (SCENERY[r * COLS + c]) ctx.fillRect(c * S + 1, (r + 0.5) * S + 1, S - 2, S - 2);
     // guides along the row and the column
@@ -1413,7 +1438,6 @@ export class SpriteRenderer implements RendererApi {
       const r = S * 0.22;
       ctx.beginPath(); ctx.moveTo(gx - r, gy - r); ctx.lineTo(gx + r, gy + r); ctx.moveTo(gx + r, gy - r); ctx.lineTo(gx - r, gy + r); ctx.stroke();
     }
-    void st;
   }
 
   // ---------- icons ----------

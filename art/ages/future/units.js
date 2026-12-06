@@ -212,13 +212,13 @@ export function walker(phase = 0) {
 export function harvester(phase = 0) {
   const g = K.group();
   const shellR = K.paint(0xb3211a, { panels: 0, rough: 0.45, wear: 0.2, edge: 1.3, spec: 0.3 }), shellD = K.paint(0x7e1812, { panels: 0, rough: 0.45, wear: 0.2, spec: 0.3 });
-  const flesh = K.surface('hide', 0x3a2228, { rough: 0.6, grime: 0.2, c2: 0x23161b, edge: 0.6, wear: 0 });
+  const flesh = K.surface('plain', 0x3a2228, { rough: 0.6, grime: 0.1, edge: 0.6, wear: 0 });
   const al = K.surface('bronze', 0x4f4a6e, { rough: 0.3, metal: 1, grime: 0.1, c2: 0x3c7c7a, edge: 1.4, wear: 0 });
   const bone = K.bone(0xcabfa4);
   const ph = phase * Math.PI * 2;
   const bodyY = 0.42 + Math.abs(Math.cos(ph)) * 0.015;
   const body = K.group(); body.position.y = bodyY; g.add(body);
-  const dark = K.surface('panels', 0x2c2a30, { rough: 0.45, metal: 0.5, grime: 0.2, size: 0.07, edge: 1.2, wear: 0 });
+  const dark = K.surface('plain', 0x2c2a30, { rough: 0.45, metal: 0.5, grime: 0.1, edge: 1.2, wear: 0 });
   const half = (seg) => new THREE.SphereGeometry(1, seg, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
   // underside: dark flesh core along the length
   const core = K.sphere(1, flesh, 0, -0.02, -0.08, 22); core.scale.set(0.24, 0.15, 0.6); body.add(core);
@@ -293,4 +293,4 @@ export const UNITS = {
   healer: { name: 'Field Technician', build: technician, frames: 4, stride: 0.42, size: 0.27 },
   champion: { name: 'Walker', build: walker, frames: 4, stride: 0.7, size: 0.55, quality: 1, ss: 3 },
 };
-export const BOSS = { name: 'Harvester', build: harvester, frames: 4, stride: 1.1, size: 1.0 };
+export const BOSS = { name: 'Harvester', build: harvester, frames: 4, stride: 1.1, size: 0.95 };

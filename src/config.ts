@@ -60,7 +60,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   shooter: {
     name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 5, rate: 4, range: 2.4 },
+    base: { dmg: 10, rate: 4, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -70,7 +70,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   bombard: {
     name: 'Bombard', role: 'Splash', color: '#5B8CFF', cost: 110,
     blurb: 'Lobs shells that blast everything in an area.',
-    base: { dmg: 18, rate: 0.8, range: 3.0, radius: 0.95 },
+    base: { dmg: 20, rate: 0.8, range: 3.0, radius: 0.95 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 60, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 70, 1.36],
@@ -90,7 +90,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 54, rate: 1.2, range: 2.3, chain: 4 },
+    base: { dmg: 32, rate: 1.2, range: 2.3, chain: 4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -100,7 +100,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   marksman: {
     name: 'Marksman', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 26, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 23, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],
@@ -110,7 +110,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 26, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 44, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.22, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],

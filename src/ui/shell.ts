@@ -64,6 +64,9 @@ function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
     .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: refmt(sg.after) } : { kind: 'text', text: refmt(sg.text) }));
   const b = card.before.dps; const a = card.after.dps;
   const known = card.before.dpsKnown !== false && card.after.dpsKnown !== false;
+  // dpsKnown false: the build's damage per second is not an honest sum (bounces, volleys...): no DPS figure,
+  // not even the one a card template prints.
+  if (!known) return segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim())));
   if (withDps && known && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
     segs.push({ kind: 'change', label: 'DPS', before: fmt(b), after: fmt(a), dir: a < b ? 'loss' : 'gain' });
   }
@@ -585,7 +588,7 @@ export function startApp(impl: Impl): void {
     const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, true))) as PickOffer['numbers'];
     const aq = forAdvance ? game.advanceQuote(t) : null;
     const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
-    const moreAfter = (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;
+    const moreAfter = reason === 'change' ? 0 : (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;
     const offer: PickOffer = {
       family: familyOf(t.type), age, pickIndex, reason, split, numbers,
       plan: planSlot(t.type, pickIndex), last: lastSlot(t.type, pickIndex), current,
@@ -595,7 +598,7 @@ export function startApp(impl: Impl): void {
     // its numbers still count the current pick, so the sheet says so instead of implying an exact swap.
     if (current) {
       const cur = tierAt(t.type, slotIx(current), t.paths[slotIx(current)]);
-      offer.numbersNote = `Numbers still count ${cur ? TIERS[cur as TierId].name : 'your last pick'}, which the swap removes: read them as a guide, not the exact result.`;
+      offer.numbersNote = `The numbers below still include ${cur ? TIERS[cur as TierId].name : 'your last pick'}, which this change removes: a guide, not the exact result.`;
     }
     view.ghost = null;
     drag = null;
@@ -1156,7 +1159,8 @@ export function startApp(impl: Impl): void {
     const t = towerById(towerId);
     if (!t || !TIERS[tierId as TierId]) return [];
     const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps: game.dps(t), wave: game.wave };
-    return fillCardNumbers(cardLine(tierId as TierId, vars).replace(/→/g, '->').replace(/ · /g, ';'), {});
+    const segs = fillCardNumbers(cardLine(tierId as TierId, vars).replace(/→/g, '->').replace(/ · /g, ';'), {});
+    return game.dpsKnown?.(t) === false ? segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))) : segs;
   };
   S.refHelpers.numbers = numbersFor;
   S.refHelpers.tower = (id: number) => {

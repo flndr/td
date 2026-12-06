@@ -59,6 +59,7 @@ export class ArtBank {
   /** Ages whose board must stay (world, previous during the sweep, prefetch). */
   keepBoard = new Uint8Array(NAGES);
   keepUnits = new Uint8Array(NAGES);
+  keepBoss = new Uint8Array(NAGES);
 
   constructor(public manifest: Manifest) {
     this.cache.onChange((e) => {
@@ -204,20 +205,26 @@ export class ArtBank {
     if (bo) this.cache.want(bo, PRI_PREFETCH - 1, t);
   }
 
+  /** Load a form's own atlas ahead of time (low priority) and keep it while asked for; no stand-in search. */
+  prefetchForm(fam: Family, age: number, t: number): void {
+    const e = this.formEntry[FAMILY_IX[fam] * NAGES + age];
+    if (e) this.cache.want(e, PRI_PREFETCH, t);
+  }
+
   /** Icon request: loads the form's atlas (low priority). */
   towerForIcon(fam: Family, age: number, t: number): TowerPick | null { return this.tower(fam, age, t, PRI_ICON); }
 
   /**
-   * Release what is no longer needed. Boards: only the ages flagged in keepBoard. Units: ages flagged
-   * in keepUnits or drawn in the last KEEP_MS. Towers: forms drawn (board or icon) in the last KEEP_MS.
+   * Release what is no longer needed. Boards: only the ages flagged in keepBoard. Units and bosses: ages
+   * flagged in keepUnits / keepBoss or drawn in the last KEEP_MS. Towers: forms drawn (board or icon) in the last KEEP_MS.
    */
   tick(t: number): void {
     for (let a = 0; a < NAGES; a++) {
       const b = this.boardEntry[a];
       if (b && b.state === READY && !this.keepBoard[a] && t - b.lastUse > 1000) this.cache.release(b);
-      for (const e of [this.unitEntry[a], this.bossEntry[a]]) {
-        if (e && e.state === READY && !this.keepUnits[a] && t - e.lastUse > KEEP_MS) this.cache.release(e);
-      }
+      const u = this.unitEntry[a], bo = this.bossEntry[a];
+      if (u && u.state === READY && !this.keepUnits[a] && t - u.lastUse > KEEP_MS) this.cache.release(u);
+      if (bo && bo.state === READY && !this.keepBoss[a] && t - bo.lastUse > KEEP_MS) this.cache.release(bo);
     }
     for (let i = 0; i < this.formEntry.length; i++) {
       const e = this.formEntry[i];

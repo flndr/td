@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
-import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
+import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
 import { F_DOT, F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
@@ -82,7 +82,7 @@ describe('the age step', () => {
     expect(t.mode).toBe('strong');
     expect(t.spent).toBe(spent + q.cost);
     expect(g.gold).toBe(gold - q.cost);
-    expect(t.s.dmg / dmg).toBeCloseTo(AGE_STEP.dmg, 6);
+    expect(t.s.dmg / dmg).toBeCloseTo(ageDmgStep('shooter'), 6);
     expect(r.calls.ev_advance).toBe(1);
     expect(r.calls.ev_pick).toBe(1);
     expect(r.sounds).toContain('advance_bronze');
@@ -210,7 +210,7 @@ describe('picks', () => {
     expect(cards.map((c) => c.tierId)).toEqual(['shooter.volley.1', 'shooter.hailstorm.1', 'shooter.longshot.1']);
     expect(cards[0].before.dmg).toBeCloseTo(t.s.dmg, 9);
     // the advance sheet includes the age step in "after"
-    expect(cards[2].after.dmg / cards[2].before.dmg).toBeCloseTo(AGE_STEP.dmg, 6);
+    expect(cards[2].after.dmg / cards[2].before.dmg).toBeCloseTo(ageDmgStep('shooter'), 6);
     // Eagle Eye: range up, rate down
     expect(cards[2].after.range).toBeGreaterThan(cards[2].before.range);
     expect(cards[1].after.rate).toBeGreaterThan(cards[1].before.rate);

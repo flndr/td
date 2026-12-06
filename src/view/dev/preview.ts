@@ -195,6 +195,9 @@ const renderer = new SpriteRenderer(canvas, fx, view, m);
 renderer.setState(st as unknown as RenderState);
 (window as unknown as Record<string, unknown>).__renderer = renderer;
 (window as unknown as Record<string, unknown>).__st = st;
+(window as unknown as Record<string, unknown>).__fx = fx;
+(window as unknown as Record<string, unknown>).__view = view;
+(window as unknown as Record<string, unknown>).__pause = (p: boolean) => { paused = p; };
 
 function fit() {
   const w = q.has('w') ? Number(q.get('w')) : Math.min(window.innerWidth, 520);
@@ -249,7 +252,11 @@ function fire(t: Tower, e: Enemy) {
     }
     case 'bombard': case 'plague':
       path.at(Math.min(path.len, e.d + e.speed * 0.8), e.off, pt);
-      st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: pt.x, y1: pt.y, t0: st.time, dur: 0.8, radius: 0.9, look, age: t.age, size: 1, high: 1 });
+      {
+        // Direct Hit (heavy path tier 4) homes on its enemy: the simulation's shells carry it as `aim`
+        const aim = t.type === 'bombard' && (t.paths?.[1] ?? 0) >= 4 ? e : null;
+        st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: aim ? e.x : pt.x, y1: aim ? e.y : pt.y, t0: st.time, dur: 0.8, radius: 0.9, look, age: t.age, size: 1, high: 1, aim } as Shell);
+      }
       break;
     case 'snare': fx.ring(t.x, t.y, t.s.range, t.def.color); break;
     case 'storm': {
@@ -298,6 +305,8 @@ function step(dt: number) {
   }
   for (let i = st.shells.length - 1; i >= 0; i--) {
     const s = st.shells[i];
+    const aim = (s as Shell & { aim?: Enemy | null }).aim;
+    if (aim) { s.x1 = aim.x; s.y1 = aim.y; }
     if (st.time < s.t0 + s.dur) continue;
     st.shells.splice(i, 1);
     if (s.kind === 'bombard') fx.blast(s.x1, s.y1, 0.9, '');

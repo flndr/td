@@ -118,13 +118,12 @@ export default async function board(B) {
   B.place(retortHouse(), 8.05, 0.5, { name: 'retort house', ss: 2, quality: 1, sort: 0.5 });
   B.place(coalHeap(7, 0.34), 9.5, 1.45, { name: 'coal heap', sort: 1.45 });
   B.place(coalWagon(), 9.35, 0.95, { name: 'coal wagon', sort: 1.0 });
-  // south-west: a row of workers' terraced houses running north-south, their sunlit fronts to the west,
-  // back yards with two trees to the east
-  B.place(K.tree(23, 0.95, { leaves: K.LEAVES.dark }), 1.62, 12.25, { name: 'tree', sort: 12.2 });
-  B.place(K.tree(31, 0.85, { leaves: K.LEAVES.dark }), 1.7, 13.35, { name: 'tree', sort: 13.3 });
-  B.place(terrace(1.86, 3, K.yawFor(-1, 0)), 0.72, 13.0, { name: 'terrace', ss: 2, quality: 1, sort: 13.0 });
+  // south-west: a row of two-storey workers' terraced houses facing the camera, two trees behind their yards
+  B.place(K.tree(23, 1.0, { leaves: K.LEAVES.dark }), 0.4, 12.2, { name: 'tree', sort: 12.15 });
+  B.place(K.tree(31, 0.9, { leaves: K.LEAVES.dark }), 1.6, 12.15, { name: 'tree', sort: 12.1 });
+  B.place(terrace(1.9, 3), 1.0, 13.35, { name: 'terrace', ss: 2, quality: 1, sort: 13.35 });
   // south-east: the railway yard — a tall brick water tower with an iron tank, a timber goods shed and sleepers
-  B.place(waterTower(), 9.5, 12.55, { name: 'water tower', ss: 2, quality: 1, sort: 12.55 });
+  B.place(K.scale(waterTower(), 1.15), 9.5, 12.55, { name: 'water tower', ss: 2, quality: 1, sort: 12.55 });
   B.place(goodsShed(), 8.5, 13.5, { name: 'goods shed', ss: 2, quality: 1, sort: 13.5 });
   B.place(sleeperStack(), 9.55, 13.6, { name: 'sleepers', sort: 13.6 });
   B.place(coalHeap(19, 0.16), 9.1, 13.2, { name: 'coal heap', sort: 13.2 });
@@ -388,7 +387,7 @@ export function waterTower() {
 /** A timber goods shed on a brick plinth with a corrugated iron roof and a big sliding door on its west end. */
 export function goodsShed() {
   const p = K.group();
-  const brick = M.brick(0x744232), wall = K.planks(0x6e5a40, { axis: 'y', size: 0.035 }), roof = K.paint(0x5a5e60, { panels: 0.04, rough: 0.6 }), door = K.planks(0x4a3a2a, { axis: 'y', size: 0.04 }), ir = K.paint(0x2c2e2b, { panels: 0 });
+  const brick = M.brick(0x744232), wall = K.planks(0x6e5a40, { axis: 'y', size: 0.035 }), roof = K.paint(0x474b4d, { panels: 0.04, rough: 0.7 }), door = K.planks(0x4a3a2a, { axis: 'y', size: 0.04 }), ir = K.paint(0x2c2e2b, { panels: 0 });
   const L = 0.78, D = 0.52, H = 0.34;
   p.add(K.box(L, 0.07, D, brick, 0.01, 0, 0, 0));
   p.add(K.box(L - 0.02, H, D - 0.02, wall, 0.01, 0, 0.07, 0));
@@ -552,12 +551,12 @@ export function coalWagon() {
 export function terrace(L, n, yaw = null) {
   const p = K.group();
   const slate = K.paint(0x2a2c31, { panels: 0.05, rough: 0.8 }), gl = K.glass(0x33454f), cap = capStone(), door = K.planks(0x2e3a30, { axis: 'y', size: 0.03 });
-  const D = 0.66, H = 0.46, w = L / n;
+  const D = 0.6, H = 0.6, w = L / n;
   for (let i = 0; i < n; i++) {
     const x = -L / 2 + (i + 0.5) * w;
     p.add(K.box(w - 0.004, H, D, M.brick([0x7a4634, 0x6e4232, 0x845040][i % 3]), 0.01, x, 0, 0));
     p.add(K.box(0.09, 0.17, 0.01, door, 0.003, x - w * 0.22, 0, D / 2 + 0.002));
-    for (const [dx, y] of [[w * 0.15, 0.07], [w * 0.15, 0.22], [-w * 0.22, 0.22]]) {
+    for (const [dx, y] of [[w * 0.15, 0.08], [w * 0.15, 0.36], [-w * 0.22, 0.36]]) {
       p.add(K.box(0.1, 0.1, 0.01, gl, 0.003, x + dx, y, D / 2 + 0.002));
       p.add(K.box(0.12, 0.018, 0.025, cap, 0.003, x + dx, y - 0.015, D / 2 + 0.006));
     }

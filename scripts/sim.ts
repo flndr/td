@@ -17,6 +17,8 @@ export interface RunResult {
   /** Damage per gold over each family's own lifetime (1.00 = par): its share of the damage dealt while it was on
    *  the board, over its time-averaged share of the gold in towers then. NaN when never built. Rally excluded. */
   life: Record<TowerId, number>;
+  /** Lifetime sums per family [damage, board damage, gold x s, board gold x s] for pooling over seeds. */
+  lifeRaw: Record<TowerId, [number, number, number, number]>;
   /** Wave at which each family was first built (0 = never). */
   firstAt: Record<TowerId, number>;
 }
@@ -49,6 +51,11 @@ class Lifetime {
       this.dmg[k] += dk; this.tot[k] += dTot;
       this.gs[k] += spent[k] * dt; this.gsTot[k] += all * dt;
     }
+  }
+  raw(): Record<TowerId, [number, number, number, number]> {
+    const out = {} as Record<TowerId, [number, number, number, number]>;
+    for (const k of TOWER_ORDER) out[k] = [this.dmg[k], this.tot[k], this.gs[k], this.gsTot[k]];
+    return out;
   }
   result(): Record<TowerId, number> {
     const out = {} as Record<TowerId, number>;
@@ -118,7 +125,7 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
     share, spentShare, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
     waveSecs: g.time / Math.max(1, g.wave), worldAge: g.worldAge, techLevel: g.techLevel, advances,
     tiers: g.towers.reduce((a, t) => a + t.paths[0] + t.paths[1] + t.paths[2], 0),
-    life: (life.sample(g, g.time - lastAct), life.result()), firstAt: life.firstAt,
+    life: (life.sample(g, g.time - lastAct), life.result()), lifeRaw: life.raw(), firstAt: life.firstAt,
   };
 }
 
@@ -170,6 +177,12 @@ if (import.meta.main) {
         const v = res.map((r) => r.life[t]).filter((x) => x === x).sort((a, b) => a - b);
         const w = res.map((r) => r.firstAt[t]).filter((x) => x > 0).sort((a, b) => a - b);
         return v.length ? `${t} ${v[v.length >> 1].toFixed(2)} [${v[0].toFixed(2)}-${v[v.length - 1].toFixed(2)}] @${w[w.length >> 1]}` : '';
+      }).filter(Boolean).join(', '));
+    console.log(`  -> ${name}: lifetime damage per gold pooled over seeds (each seed's shares weighted equally): ` +
+      TOWER_ORDER.filter((t) => t !== 'rally').map((t) => {
+        let a = 0, b = 0, n = 0;
+        for (const r of res) { const [d, D, gs, G] = r.lifeRaw[t]; if (D > 0 && G > 0) { a += d / D; b += gs / G; n++; } }
+        return n ? `${t} ${(a / b).toFixed(2)}` : '';
       }).filter(Boolean).join(', '));
   }
 }

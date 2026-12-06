@@ -2826,7 +2826,7 @@
               "line": "Volley shots explode, hitting everything within half a tile.",
               "rule": "Each volley shot blasts radius 0.5 at full shot damage, with crowd falloff.",
               "numbers": {
-                "radius": 0.5
+                "radius": 0.1
               },
               "tradeoff": null,
               "visual": "Small gold bursts where the shots land.",

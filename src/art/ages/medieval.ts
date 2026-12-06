@@ -212,7 +212,7 @@ export const medieval: AgeArt | null = {
       muzzles: [[0, -22.6]],
       grounds: [[0, 0]],
       image: "art/medieval/tower-snare.webp",
-      bytes: 8336,
+      bytes: 8286,
     },
     treasury: {
       id: "mint",
@@ -241,7 +241,7 @@ export const medieval: AgeArt | null = {
       muzzles: [[20.1, -7.2]],
       grounds: [[20.1, 2.8]],
       image: "art/medieval/tower-treasury.webp",
-      bytes: 7392,
+      bytes: 7376,
     },
     marksman: {
       id: "arbalest-tower",
@@ -328,7 +328,7 @@ export const medieval: AgeArt | null = {
         ],
       },
       image: "art/medieval/tower-marksman.webp",
-      bytes: 49066,
+      bytes: 49044,
     },
     rally: {
       id: "bell-tower",
@@ -357,7 +357,7 @@ export const medieval: AgeArt | null = {
       muzzles: [[0, -25.1]],
       grounds: [[0, 0]],
       image: "art/medieval/tower-rally.webp",
-      bytes: 5786,
+      bytes: 5800,
     },
     plague: {
       id: "alchemists-cauldron",
@@ -384,7 +384,7 @@ export const medieval: AgeArt | null = {
       muzzles: [[0, -20.1]],
       grounds: [[0, 0]],
       image: "art/medieval/tower-plague.webp",
-      bytes: 7464,
+      bytes: 7446,
     },
   },
   units: {

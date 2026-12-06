@@ -487,7 +487,7 @@ export const TIERS: Readonly<Record<TierId, TierDef>> = {
   "treasury.mercenaries.3": { id: "treasury.mercenaries.3", family: "treasury", path: 1, pathId: "treasury.mercenaries", tier: 3, name: "Siege Crew",
     line: "Volley shots explode, hitting everything within half a tile.",
     rule: "Each volley shot blasts radius 0.5 at full shot damage, with crowd falloff.",
-    numbers: {"radius":0.5}, tradeoff: null,
+    numbers: {"radius":0.1}, tradeoff: null,
     visual: "Small gold bursts where the shots land.",
     effort: "small", worksWith: null, cardNumbers: "Volley shots blast 0.5", showpiece: false },
   "treasury.mercenaries.4": { id: "treasury.mercenaries.4", family: "treasury", path: 1, pathId: "treasury.mercenaries", tier: 4, name: "Paymaster",

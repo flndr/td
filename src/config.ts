@@ -198,7 +198,7 @@ export function hpScale(w: number): number {
  *  strong"): regular health x up to EARLY_HP.mul and bosses x up to EARLY_HP.boss, rising from x1 at wave 1 to the
  *  full factor at wave EARLY_HP.peak and falling back to x1 at wave EARLY_HP.until, so the first waves and the late
  *  game are unchanged. hpScale carries the regular factor; bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { mul: 8, boss: 2, peak: 30, until: 90 };
+export const EARLY_HP = { mul: 4, boss: 1.5, peak: 30, until: 90 };
 function fade(m: number, w: number): number {
   const { peak, until } = EARLY_HP;
   if (w <= 1 || w >= until) return 1;

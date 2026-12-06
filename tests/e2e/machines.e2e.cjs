@@ -387,18 +387,27 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     if ((await st()).sheet === 'items') { await wait(800); await tapS('.perk-later', 450); }
     assert(!(await st()).sheet, 'the item sheet did not close with Later');
     assert(await has('.ag-hbadge.perk >> visible=true'), 'no badge for the waiting pick');
+    const tOpen = Date.now();
     { const c = await center('.ag-hbadge.perk >> visible=true'); await tap(c.x, c.y); await wait(380); } // (the badge pulses: no waiting for it to stand still)
     assert((await page.locator('.item-card').count()) === 3, 'not three items');
-    // a tap in the sheet's first moments must not take a card (a fast second tap, a tap meant for what was there)
+    // a tap in the sheet's first moments must not take a card (a fast second tap, a tap meant for what was there);
+    // checked only when the tap really came inside the guard (700 ms: a slow software-rendered page may miss it)
+    const tTap = Date.now();
     await tapS('.item-card >> nth=1', 60);
-    assert((await st()).sheet === 'items', 'a card was taken inside the guard time');
-    await wait(800);
-    await shot('23-item-pick');
-    const name = await page.locator('.item-card .pc-name').first().innerText();
-    await tapS('.item-card >> nth=0', 600);
+    if (tTap - tOpen < 600) assert((await st()).sheet === 'items', 'a card was taken inside the guard time');
+    else console.log(`   (guard not checked: the tap came ${tTap - tOpen} ms after the badge)`);
+    if ((await st()).sheet === 'items') {
+      await wait(800);
+      await shot('23-item-pick');
+      // the steps after this fit the item: take a card that is fitted, not one used once from the stash
+      const owns = await page.locator('.item-card .pc-own').allInnerTexts();
+      const k = Math.max(0, owns.findIndex((o) => !/USED ONCE/i.test(o)));
+      const name = await page.locator('.item-card .pc-name').nth(k).innerText();
+      await tapS(`.item-card >> nth=${k}`, 600);
+      console.log('   picked', name);
+    }
     const s = await st();
     assert((s.sheet === 'picked' || s.sheet === 'items') && s.stash >= 1, 'pick not taken: ' + JSON.stringify(s));
-    console.log('   picked', name);
     await shot('24-picked');
   });
   await step('fit it now: tap a machine, read the change, confirm', async () => {

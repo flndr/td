@@ -345,6 +345,7 @@ export class Game implements GameApi {
     const m: MachineX = {
       id, c, r, x: c + 0.5, y: r + 0.5, legacy: true, level: 0, worldAge: this.masteryAge, points: 0, pointsLeft: 0,
       overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge, mode: 'first', nodeAt: [],
+      items: [], itemSlots: 0, itemAt: [], mods: null, dividend: 0,
     };
     this.machines.push(m);
     this.grid[r * COLS + c] = m;

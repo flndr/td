@@ -17,7 +17,7 @@ import type {
   AgeIx, Enemy, FxSink, Machine, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
 } from '../types';
 import type { TierId } from '../data/abilities';
-import type { MasteryId, NodeId, SynergyNodeId } from '../mastery/contract';
+import type { ItemId, MasteryId, NodeId, SynergyNodeId } from '../mastery/contract';
 
 // ---------------------------------------------------------------------------------------------------------
 // Simulation-internal entities (game.ts uses these as its TowerX / EnemyX / ShellX / ZoneX).
@@ -41,6 +41,16 @@ export interface SimMachine extends Machine {
   main: SimTower | null;
   /** Game time each node of `nodes` was bought (same index): the undo window of refundNode. Not saved. */
   nodeAt: number[];
+  // ---- items (vision pillar 9): fitted items work for this machine only ----
+  items: (ItemId | null)[];    // its slots in order (length itemSlots), null = free
+  /** Game time the item in each slot was fitted (same index): the undo window of takeOffItem. Not saved. */
+  itemAt: number[];
+  /** The machine's own modifier set: the board's (permanent upgrades, the old game's perks) with its fitted
+   *  items applied on top (config.ts ITEM_EFFECTS). Null while it carries no item and for a legacy machine:
+   *  the board's set then applies (ctx.mods). Rebuilt by every recompute. */
+  mods: Mods | null;
+  /** Dividend Unit: share of the gold spent on the machine it pays after each cleared wave (0 = none). */
+  dividend: number;
 }
 
 /**

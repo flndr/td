@@ -5,6 +5,7 @@
 import type { GameApi, Machine, TowerId } from '../../types';
 import type { NodeId, PresetBuild } from '../../mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../../mastery/data/rules';
+import { PAIRS } from '../../mastery/data/synergies';
 import {
   TREE, buyable, canonicalOrder, cost, decode, encode, nextNode, numeral, pointsSpent, unlocked,
   type TreeNode,
@@ -29,13 +30,40 @@ export function lanesByPoints(m: Pick<Machine, 'level' | 'worldAge' | 'nodes' | 
     .map(({ mastery, points, grade }) => ({ mastery, points, grade }));
 }
 
-/** The machine's name by its build (MASTERY.md 4.1): the build it follows, else its two strongest lanes
- *  ("Arc-Cryo"), else its one lane ("Gun"), else "Machine". */
-export function machineName(m: Pick<Machine, 'level' | 'worldAge' | 'nodes' | 'modules'>, followName?: string | null): string {
-  if (followName) return followName;
-  const l = lanesByPoints(m);
-  if (!l.length) return MASTERY_RULES.machine.name;
-  return l.slice(0, 2).map((x) => laneTitle(x.mastery)).join('-');
+/** The two lanes of a pair in lane order. */
+function inLaneOrder(a: TowerId, b: TowerId): [TowerId, TowerId] {
+  const o = MASTERY_RULES.laneOrder;
+  return o.indexOf(a) <= o.indexOf(b) ? [a, b] : [b, a];
+}
+/** What a machine running both masteries is called: the pair's name from the design's catalogue (it fills up),
+ *  else the two lane names in lane order ("Gun-Arc"). */
+export function pairName(x: TowerId, y: TowerId): string {
+  const [a, b] = inLaneOrder(x, y);
+  const p = PAIRS.find((d) => d.a === a && d.b === b);
+  return p?.name || `${laneTitle(a)}-${laneTitle(b)}`;
+}
+/** One sentence about the pair, '' while the catalogue has none. */
+export function pairLine(x: TowerId, y: TowerId): string {
+  const [a, b] = inLaneOrder(x, y);
+  return PAIRS.find((d) => d.a === a && d.b === b)?.line ?? '';
+}
+
+/** The machine's name (owner's ruling): its pair's name once it runs two masteries, its lane's name with one,
+ *  "Machine" when it runs none. */
+export function machineName(m: Pick<Machine, 'modules'>): string {
+  const mods = m.modules;
+  if (!mods.length) return MASTERY_RULES.machine.name;
+  if (mods.length === 1) return laneTitle(mods[0].type);
+  return pairName(mods[0].type, mods[1].type);
+}
+/** The combination nodes a machine owns, in buying order. */
+export function ownedCombos(m: Pick<Machine, 'nodes'>): { id: NodeId; name: string; line: string }[] {
+  const out: { id: NodeId; name: string; line: string }[] = [];
+  for (const id of m.nodes) {
+    const n = TREE.nodes[id];
+    if (n && n.kind === 'synergy') out.push({ id, name: n.name, line: n.line });
+  }
+  return out;
 }
 
 /** What it runs, in one line: "Gun III · Command II" (strongest first); "Nothing installed yet" when bare. */
@@ -187,16 +215,16 @@ export function suggestStep(m: BuildLike): NextStep | null {
     for (const n of [...l.core, ...l.paths.flatMap((p) => p.tiers)]) if (open(n) && (!best || cost(m, n.id) < cost(m, best.id))) best = n;
   }
   if (best) return step(best, `Cheapest open node in ${laneTitle(best.lane)}`);
-  // (5) everything open in its lanes is bought: a neighbouring lane couples with the main one
-  const order = MASTERY_RULES.laneOrder;
-  const i = order.indexOf(main);
-  for (const j of [i + 1, i - 1]) {
-    const nb = order[j];
-    if (!nb) continue;
-    const inst = TREE.lane[nb].core[0];
-    if (open(inst)) return step(inst, `${laneTitle(nb)} couples with ${lane.title}`);
-  }
+  // nothing open in the lanes it runs: a second mastery is the player's decision (the tree), never a suggestion
   return null;
+}
+
+/** The first-run default for new machines: the smallest example build of the design (read at run time: the
+ *  presets are the design's and change). Null when the design has none. */
+export function starterPreset(presets: readonly PresetBuild[] = PRESET_BUILDS): PresetBuild | null {
+  let best: PresetBuild | null = null;
+  for (const p of presets) if (p.nodes.length && (!best || p.level < best.level)) best = p;
+  return best;
 }
 
 // ---------- buying along a build ----------

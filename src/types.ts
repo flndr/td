@@ -2,7 +2,7 @@
 // and the app shell + UI (main.ts, ui/). Units: distances in tiles, time in seconds, angles in radians.
 // Add fields if you need them; do not rename or remove existing ones without telling the lead.
 import type { SoundName, PlayOptions } from './audio';
-import type { NodeId } from './mastery/contract';
+import type { ItemDef, ItemId, MachineSheet, NodeId, SheetOffer } from './mastery/contract';
 
 export type TowerId = 'shooter' | 'bombard' | 'snare' | 'storm' | 'marksman' | 'plague' | 'rally' | 'treasury';
 export type EnemyId = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'boss';
@@ -237,10 +237,37 @@ export interface Machine {
   main: Tower | null;
   frame: AgeIx;                  // the machine's frame (looks): the world age, kept in step by the simulation
   mode: TargetMode;              // the machine's targeting control (setMachineMode); a new weapon takes it
+  /** Its item slots in order: the id of the item fitted in each (src/mastery/data/items.ts ITEMS), null for a
+   *  free slot; the same list as MachineSheet.items and MachineBuild.items. items.length === itemSlots, so a
+   *  free slot is a null entry. A legacy machine has none ([]). */
+  items: readonly (ItemId | null)[];
+  /** Item slots the machine has now: the model's itemSlots(level) (ITEM_RULES.slotsAtLevel). Legacy: 0. */
+  itemSlots: number;
 }
 
 /** What a machine did, for visuals and sound (FxSink.machineEvent). */
-export type MachineEvent = 'place' | 'level' | 'node' | 'refund' | 'sell' | 'move';
+export type MachineEvent = 'place' | 'level' | 'node' | 'refund' | 'sell' | 'move' | 'item'; // 'item': one was fitted or taken off
+
+/** Whether an item can be fitted to a machine now, and why not (GameApi.fitQuote). */
+export interface FitQuote {
+  ok: boolean;                   // fitItem(m, item, slot) would do it now
+  /** Why not; null when ok. 'unknown': no such item. 'use': the item is used from the stash, not fitted.
+   *  'stash': the stash holds no such item. 'machine': a legacy machine, or one not on the board.
+   *  'slot': the slot asked for does not exist or is taken. 'full': no slot is free.
+   *  'duplicate': the machine already carries this item (ITEM_RULES.stackOnOneMachine is false). */
+  reason: null | 'unknown' | 'use' | 'stash' | 'machine' | 'slot' | 'full' | 'duplicate';
+  slot: number;                  // the slot it would go into: the one asked for, else the first free one; -1 = none
+  /** True when the item only works on a mastery (ItemDef.mastery) this machine does not run: it can be fitted
+   *  and does nothing until that lane is installed. Say so on the card. */
+  idle: boolean;
+}
+
+/** What taking an item off a machine would do (GameApi.takeOffQuote). */
+export interface TakeOffQuote {
+  ok: boolean;                   // the slot holds an item and the machine is on the board
+  item: ItemId | null;           // the item in the slot
+  pause: number;                 // seconds the machine's weapons would stand still (0 inside the undo window)
+}
 
 /** Price of placing one more machine (GameApi.machineQuote). */
 export interface MachineQuote {
@@ -502,7 +529,8 @@ export type GameEvent =
   | { kind: 'tech'; age: AgeIx; unlocked: TowerId[] }             // tech level raised; one epic perk pick queued
   | { kind: 'pick'; towerId: number; reason: 'build' | 'advance' } // a tower gained a banked pick (UI may open the sheet)
   | { kind: 'ageBoss'; age: AgeIx; wave: number }                 // an age-boss wave was sent
-  | { kind: 'epic'; source: 'tech' | 'wonder' };                  // an epic perk pick was queued
+  // an epic pick was queued. 'level' (machines): the first machine of the run reached level 10, 20 ... 60
+  | { kind: 'epic'; source: 'tech' | 'wonder' | 'level' };
 
 export interface MoveQuote { ok: boolean; cost: number; afford: boolean }
 
@@ -605,8 +633,15 @@ export interface GameApi extends RenderState {
   /** Whether dps(t) is an honest figure for this tower's build (see StatView.dpsKnown). */
   dpsKnown?(t: Tower): boolean;
   /** The run as it stood at the start of the current wave (taken by the game each time a wave is sent), for
-   *  saving; null before the first wave. Plain JSON: store it with JSON.stringify. Restore: Game.fromSave. */
-  snapshot?(): RunSave | null;
+   *  saving; null before the first wave. Plain JSON: store it with JSON.stringify. Restore: Game.fromSave.
+   *  snapshot(true): a RunSave of THIS moment instead, never null (valid before the first wave too): the board
+   *  as it stands now (machines, levels, nodes, items, stash, gate, picks waiting, rng). A wave in progress is
+   *  not saved: Continue sends that wave again from its start on an empty board, and what the run earned since
+   *  that wave was sent is taken back so that reloading cannot farm it: gold, xp and levels of the player and
+   *  the run's statistics fall back by what they gained since then (gold never below zero, never above what
+   *  the player holds now; spending stays spent, purchases stay bought). With no wave in progress nothing is
+   *  taken back. See Game.snapshot in game.ts for the exact rule. */
+  snapshot?(now?: boolean): RunSave | null;
   /** Exact cards for changing the last pick (canChangePick true; [] otherwise). `before` is the tower as it is;
    *  for path p, `after` is the tower with its last pick removed and p's next tier taken instead; the card of the
    *  current path offers the tier it already has (`kept` true, after = before). */
@@ -663,6 +698,65 @@ export interface GameApi extends RenderState {
   /** Modes the machine's control offers: every mode any of its weapons offers ([] = no weapon to aim). */
   machineModes?(m: Machine): TargetMode[];
   machineView?(m: Machine): MachineView;
+
+  // ---------- the machine as a character (vision pillar 8; types in src/mastery/contract.ts) ----------
+  // Sheets and offers are for screens: they allocate and are cached until the board changes (asking again for
+  // the same thing returns the same object). All numbers are read from the machine's real modules. They are
+  // its STANDING numbers: what builds up while it fights (Wind-Up, Crescendo, Hold the Line) is not counted,
+  // so a sheet does not flicker during a wave; dps(module) keeps giving the live figure.
+  // Every offer makes the purchase for real on a hidden copy of the whole board and reads both sheets there,
+  // so an offer cannot disagree with what the purchase then does. Compare with src/mastery/sheet.ts diffSheets.
+  /** The machine's character sheet: headline figures, then the sections 'machine', one per installed mastery
+   *  (id = the mastery id, title = lane name and grade: 'Gun III'), 'items', 'synergies' (titled by the pair's
+   *  name when the machine runs a pair). A legacy machine gets a sheet of its one tower. */
+  machineSheet?(m: Machine): MachineSheet;
+  /** What a node does to this machine. Never null for a node of the tree on a buildMachine machine:
+   *  - a node it can buy now, or lacks only points or the world age for: `before` is the machine as it is
+   *    (equal to machineSheet(m)), `after` the machine with the node;
+   *  - a node that still needs other nodes: both sheets are of the machine once those are bought (the model's
+   *    routeTo; points and world age not checked), so the change shown is this node's own;
+   *  - a node it owns: `before` is the machine without the node and without the owned nodes that depend on
+   *    it, `after` with the node: what the node gave.
+   *  Whether it can be bought is nodeQuote's and the model's canBuy's answer, not this one's. */
+  nodeSheetOffer?(m: Machine, node: NodeId): SheetOffer | null;
+  /** What refunding an owned node would take away: before = as it is, after = without it. Null when the node
+   *  is not owned or something owned depends on it. */
+  refundSheetOffer?(m: Machine, node: NodeId): SheetOffer | null;
+  /** What levels would change: after = the machine with the levels buyLevel(m, count) would buy now; when
+   *  the gold buys none, with ONE more level (what the next level gives). count as for levelQuote. */
+  levelSheetOffer?(m: Machine, count: number): SheetOffer | null;
+  /** What fitting an item to this machine would change: after = the machine with the item in `slot` (default:
+   *  its first free slot; naming a taken slot shows the swap). The stash is not checked, so the three items of
+   *  a pick can be previewed on any machine. For a 'use' item: after = this machine once the item is used.
+   *  Null: unknown item, legacy machine, no free slot and none named, or a duplicate the rules forbid. */
+  itemSheetOffer?(m: Machine, item: ItemId, slot?: number): SheetOffer | null;
+  /** What taking the item in `slot` off would change. Null for an empty slot. */
+  takeOffSheetOffer?(m: Machine, slot: number): SheetOffer | null;
+
+  // ---------- items (vision pillar 9; rules and data: src/mastery/contract.ts, src/mastery/data/items.ts) ----------
+  // The new game spends its picks on items: itemChoices / takeItem instead of perkChoices / pickPerk and
+  // epicChoices / pickEpic (the old tower game keeps those; both spend the same pendingEpic and pendingPerks).
+  /** The run's inventory: items picked and not fitted or used, oldest first (the same id can be in it twice). */
+  readonly stash?: readonly ItemId[];
+  /** Picks waiting: pendingEpic + pendingPerks. */
+  readonly itemPicks?: number;
+  /** The three items of the pick that is waiting (stable until one is taken); [] when none waits. Epic picks
+   *  come first and offer epic items (pendingEpic > 0), then level-up picks (pendingPerks > 0) by rarity. A
+   *  lane's item is only offered while some machine runs that lane. */
+  itemChoices?(): ItemDef[];
+  /** Takes one of the current choices into the stash and uses up the pick. False if it is not among them. */
+  takeItem?(id: ItemId): boolean;
+  fitQuote?(m: Machine, item: ItemId, slot?: number): FitQuote;
+  /** Fits an item from the stash into a free slot of the machine (`slot`, default the first free one). It then
+   *  works for that machine only. Free and at once. False (nothing changes) when fitQuote says no. */
+  fitItem?(m: Machine, item: ItemId, slot?: number): boolean;
+  takeOffQuote?(m: Machine, slot: number): TakeOffQuote;
+  /** Takes the item in `slot` off the machine and back into the stash. The machine's weapons then stand still
+   *  for ITEM_RULES.unfitPause seconds, unless the item was fitted within the last UNDO_WINDOW seconds. */
+  takeOffItem?(m: Machine, slot: number): boolean;
+  /** Uses a 'use' item from the stash: its effect happens at once and the item is gone. False for an item
+   *  that is not in the stash or is not of kind 'use'. */
+  useItem?(item: ItemId): boolean;
 }
 
 /** One tower in a RunSave. */
@@ -687,6 +781,8 @@ export interface MachineSave {
   modules: number[];
   /** Id of the main module, 0 = none. */
   main: number;
+  /** Its item slots in order (Machine.items); absent = none fitted. */
+  items?: (string | null)[];
 }
 /** A run at the start of a wave (GameApi.snapshot; Game.fromSave). No enemies: a restored run sends that wave
  *  again on an empty board. Versioned; a save of another version is refused. Version 2 (stage 0b) adds
@@ -706,6 +802,10 @@ export interface RunSave {
   towers: TowerSave[];
   /** Version 2 on: the machine layer over `towers` (every tower is a module of exactly one machine). */
   machines?: MachineSave[];
+  /** Items picked and not fitted or used (GameApi.stash); absent = none. */
+  stash?: string[];
+  /** Epic picks already given for machine levels (the first machine to reach level 10, 20 ... 60); absent = 0. */
+  epicLevels?: number;
 }
 
 /** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */
@@ -731,8 +831,15 @@ export interface FamilyView {
 // Owned by the app shell, read by the renderer each frame.
 export interface ViewState {
   selected: Tower | null;
-  ghost: { type: TowerId; c: number; r: number; ok: boolean } | null; // tower being placed
+  /** The tower being placed or moved. `machine` true: a new, empty machine is being placed (a bare pad, no
+   *  range ring yet; `type` is then only a filler). */
+  ghost: { type: TowerId; c: number; r: number; ok: boolean; machine?: boolean } | null;
   quality: Quality;
+  /** The machine the shell selected: set for every selected machine, also one without modules (then
+   *  `selected` is null: there is no tower to name). Absent or null = none. */
+  selectedMachine?: Machine | null;
+  /** Set by the shell: the stash holds at least one item that can be fitted (the renderer then marks free slots). */
+  stashHasItem?: boolean;
 }
 
 // Implemented by `class Fx` in fx.ts: `new Fx()`.

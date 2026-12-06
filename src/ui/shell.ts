@@ -18,7 +18,12 @@ import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef, waveTraits } from
 import { ABILITY_DATA, familyOf, SLOT_OF, slotIx } from './abilityData';
 import { cardSegments, fillCardNumbers } from './ages/cardNumbers';
 import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
-import { clearRun, load, loadRun, save, saveRun, type PlanSlot, type RunRecord, type Speed } from '../save';
+import { clearRun, load, loadRun, save, saveRun, type PlanSlot, type RunRecord, type RunSlot, type Speed } from '../save';
+import './machines/machines.css';
+import * as M from './machines/store';
+import { machineModeWanted } from './machines/mode';
+import { createMachineMode, type MachineMode } from './machines/controller';
+import { mainLanes, readRunMachines } from './machines/logic';
 import { audio } from '../audio';
 import { appendRun } from '../site/shared/runs';
 import { abandonedRunEntry, endedRunEntry } from './runRecord';
@@ -121,6 +126,13 @@ export function startApp(impl: Impl): void {
   try {
     if ((import.meta.env.DEV || import.meta.env.VITE_QA) && new URLSearchParams(location.search).get('clock') === 'mastery') runClock = CLOCK_MASTERY;
   } catch { /* no location */ }
+  // THE SWITCH (src/ui/machines/mode.ts): the machine game, on the mastery clock. It needs a simulation with the
+  // machine calls (the dev fake has none: the tower game then).
+  const MM = machineModeWanted() && typeof (impl.Game as unknown as { prototype?: Partial<GameApi> }).prototype?.buildMachine === 'function';
+  if (MM) runClock = CLOCK_MASTERY;
+  M.on.value = MM;
+  /** The two games keep their run in progress apart. */
+  const slot: RunSlot | undefined = MM ? 'machines' : undefined;
   S.clock.value = runClock;
   let game: GameApi;
   let runEnded = false;
@@ -154,13 +166,30 @@ export function startApp(impl: Impl): void {
   let noticeUntil = 0;
   let noticeOnStart = false; // the notice goes when the wave starts ("Run restored")
   game = makeGame();
+  // The machine game's controller (null in the tower game): selection, builds, items, pages, its board input.
+  const mm: MachineMode | null = MM ? createMachineMode({
+    game: () => game, view, renderer, canvas, data,
+    clock: () => runClock,
+    persist: () => persist(), persistRun: () => persistRun(), sync: () => sync(),
+    refuse: (c, r, text) => refuse(c, r, text),
+    canPlay: () => canPlay(),
+    shellModal: () => !!(S.sheet.value || S.banner.value || S.ref.value),
+    nextKey: () => ++seq,
+    notice: (text, ms = 6000) => { S.notice.value = text; noticeUntil = performance.now() + ms; noticeOnStart = false; },
+    spot: (x, y, alive) => placeSpotAt(x, y, alive),
+    clearSpot: () => { if (!S.sheet.value) S.spot.value = null; },
+    dropDrag: () => { drag = null; view.ghost = null; },
+    markSheet: () => { sheetAt = performance.now(); },
+    sheetGuarded: () => guarded(),
+    tileAt: (x, y) => tileAt(x, y),
+  }) : null;
   // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
-  let resumeRec: RunRecord | null = loadRun();
+  let resumeRec: RunRecord | null = loadRun(slot);
   if (resumeRec && impl.Game.fromSave) {
     let g: GameApi | null = null;
-    try { g = impl.Game.fromSave(resumeRec.snap, { fx, sfx }); } catch { g = null; }
-    if (g) { game = g; renderer.setState(g); fx.clear(); S.resume.value = { wave: resumeRec.wave }; }
-    else { clearRun(); resumeRec = null; } // bad, old or foreign: a clean new run
+    try { g = impl.Game.fromSave(resumeRec.snap, { fx, sfx, clock: runClock }); } catch { g = null; }
+    if (g) { game = g; renderer.setState(g); fx.clear(); S.resume.value = { wave: resumeRec.wave }; mm?.attach(resumeRec.m); }
+    else { clearRun(slot); resumeRec = null; } // bad, old or foreign: a clean new run
   } else resumeRec = null; // a build that cannot restore yet keeps the record for one that can
 
   function persist(): void {
@@ -196,7 +225,7 @@ export function startApp(impl: Impl): void {
     epicAuto = false;
     perkSnooze = -1;
     maxWorld = game.worldAge;
-    bestAgeAtStart = data.bestAge;
+    bestAgeAtStart = MM ? data.bestAgeM : data.bestAge;
     warmed.clear();
     game.takeEvents();
     batch(() => {
@@ -227,24 +256,34 @@ export function startApp(impl: Impl): void {
     const r = resumeRec;
     resumeRec = null;
     S.resume.value = null;
-    clearRun();
+    clearRun(slot);
     if (!r || r.wave <= 0) return;
-    data.best = Math.max(data.best, r.wave);
-    data.bestAge = Math.max(data.bestAge, r.maxWorld);
+    if (MM) { data.bestM = Math.max(data.bestM, r.wave); data.bestAgeM = Math.max(data.bestAgeM, r.maxWorld); }
+    else { data.best = Math.max(data.best, r.wave); data.bestAge = Math.max(data.bestAge, r.maxWorld); }
     data.shards += shardsFor(r.wave);
     data.runs += 1;
     persist();
-    appendRun(abandonedRunEntry(r, shardsFor(r.wave)));
+    // the machine figures of a run given up from the title come from its record (the board is not loaded)
+    const rf = MM ? readRunMachines((r.m as { run?: unknown } | undefined)?.run) : null;
+    appendRun(abandonedRunEntry(rf ? { ...r, machines: rf.built, topLevel: rf.topLevel, lanes: mainLanes(rf) } : r, shardsFor(r.wave)));
   }
 
-  /** Writes the run as it stood at the start of the current wave (never throws; storage may refuse). */
+  /** Writes the run (never throws; storage may refuse). The tower game: as it stood at the start of the current
+   *  wave. The machine game: as it is NOW, on every purchase (the tester's finding M2): it asks the simulation
+   *  for a snapshot of this moment with `snapshot(true)`; a simulation that does not know the argument returns
+   *  its wave-start save, and the record is then marked stale when the board has moved on since. */
   function persistRun(): void {
-    if (runEnded || !game.started || game.over || resumeRec || S.screen.value !== 'run') return;
+    if (runEnded || game.over || resumeRec || S.screen.value !== 'run') return;
+    if (!game.started && !(mm && (game.machines?.length ?? 0) > 0)) return;
     let snap: unknown = null;
-    try { snap = game.snapshot?.() ?? null; } catch { snap = null; }
+    try {
+      snap = mm ? (game.snapshot as unknown as ((now?: boolean) => unknown) | undefined)?.call(game, true) ?? null : game.snapshot?.() ?? null;
+    } catch { snap = null; }
     if (!snap) return;
     const wave = (snap as { wave?: number }).wave ?? game.wave;
-    saveRun({ snap, wave, playTime, maxWorld, savedAt: Date.now() });
+    const rec: RunRecord = { snap, wave, playTime, maxWorld, savedAt: Date.now() };
+    if (mm) { rec.m = mm.exportRun(); if (mm.stale(snap)) rec.stale = true; }
+    saveRun(rec, slot);
   }
 
   function continueRun(): void {
@@ -258,7 +297,7 @@ export function startApp(impl: Impl): void {
     maxWorld = Math.max(maxWorld, r.maxWorld) as AgeIx;
     savedWave = game.wave;
     S.screen.value = 'run';
-    S.notice.value = `Run restored: wave ${fmt(r.wave)} starts over. Tap START when you are ready.`;
+    S.notice.value = `Run restored: wave ${fmt(r.wave)} starts over.${r.stale ? ' What was bought after that wave began could not be saved.' : ''} Tap START when you are ready.`;
     noticeOnStart = true;
     noticeUntil = performance.now() + 9000;
   }
@@ -272,26 +311,31 @@ export function startApp(impl: Impl): void {
 
   function noteWorld(): void {
     if (game.worldAge > maxWorld) maxWorld = game.worldAge;
-    if (maxWorld > data.bestAge) { data.bestAge = maxWorld; persist(); }
+    if (MM) { if (maxWorld > data.bestAgeM) { data.bestAgeM = maxWorld; persist(); } }
+    else if (maxWorld > data.bestAge) { data.bestAge = maxWorld; persist(); }
   }
 
   // Awards shards and records the best wave once per run.
   function endRun(): { shards: number; best: boolean } {
     // A restored run counts as started even before START: quitting it pays like losing at its wave.
-    if (runEnded || (!game.started && restoredWave <= 0)) { if (!runEnded) clearRun(); return { shards: 0, best: false }; }
+    if (runEnded || (!game.started && restoredWave <= 0)) { if (!runEnded) clearRun(slot); return { shards: 0, best: false }; }
     runEnded = true;
-    clearRun();
+    clearRun(slot);
     const w = Math.max(game.wave, restoredWave);
     const shards = shardsFor(w);
-    const best = w > data.best;
-    data.best = Math.max(data.best, w);
-    data.bestAge = Math.max(data.bestAge, maxWorld);
+    const best = w > (MM ? data.bestM : data.best);
+    if (MM) { data.bestM = Math.max(data.bestM, w); data.bestAgeM = Math.max(data.bestAgeM, maxWorld); }
+    else { data.best = Math.max(data.best, w); data.bestAge = Math.max(data.bestAge, maxWorld); }
     data.shards += shards;
     data.runs += 1;
     persist();
     // The leaderboard's local run list: once per run, on the same path that pays the shards once. `w` is the
     // wave paid for (a continued run quit before START counts its saved wave, like the shards).
-    appendRun(endedRunEntry({ wave: w, world: maxWorld, tech: game.techLevel, kills: game.stats.kills, playTime, shards, lost: game.over }));
+    const mf = mm ? mm.figures() : null;
+    appendRun(endedRunEntry({
+      wave: w, world: maxWorld, tech: game.techLevel, kills: game.stats.kills, playTime, shards, lost: game.over,
+      ...(mf ? { machines: mf.built, topLevel: mf.topLevel, lanes: mf.lanes } : {}),
+    }));
     return { shards, best };
   }
 
@@ -314,10 +358,16 @@ export function startApp(impl: Impl): void {
       S.ref.value = null;
       S.toast.value = null;
       S.spot.value = null;
+      S.move.value = null;
+      if (mm) {
+        M.sheet.value = null; M.page.value = null; M.fit.value = null; M.ageBanner.value = null; M.armed.value = false;
+        M.over.value = mm.figures();
+        mm.select(null);
+      }
       S.shares.value = computeShares();
       S.over.value = {
         wave: game.wave, best: r.best, kills: game.stats.kills, time: playTime, shards: r.shards, level: game.level,
-        age: game.worldAge, tech: game.techLevel, bestAge: r.shards >= 0 && maxWorld > bestAgeAtStart,
+        age: game.worldAge, tech: game.techLevel, bestAge: r.shards >= 0 && maxWorld > bestAgeAtStart && (!MM || game.wave > 1),
       };
     });
   }
@@ -515,6 +565,7 @@ export function startApp(impl: Impl): void {
   }
 
   function snapSelected(): void {
+    if (mm) { if (S.selected.value) S.selected.value = null; return; } // the machine controller owns the selection
     const t = view.selected;
     if (t && !game.towers.includes(t)) view.selected = null;
     const s = view.selected;
@@ -604,7 +655,7 @@ export function startApp(impl: Impl): void {
       if (key !== costKey) { costKey = key; S.costs.value = costs; S.afford.value = aff; S.unlocked.value = unl; }
 
       snapSelected();
-      warmForms();
+      if (mm) mm.sync(); else warmForms();
 
       const ts = S.toast.value;
       if (ts) {
@@ -673,6 +724,14 @@ export function startApp(impl: Impl): void {
         noteWorld();
         // What the age boss did: a leaked enemy is removed alive with health left; a killed one has none.
         const broke = !!ageBossRef && !ageBossRef.alive && ageBossRef.hp > 0;
+        if (mm) {
+          // the machine game's own banner: what opened in the tree, what the machines got
+          const first = runClock.firstAge;
+          mm.onWorldAge(ev.age > first ? AGES[ev.age - 1].boss : null, broke);
+          ageBossRef = null;
+          iconUntil = performance.now() + 15000;
+          continue;
+        }
         bannerQ.push({ kind: 'world', key: ++seq, age: ev.age, defeated: ev.age > 0 ? AGES[ev.age - 1].boss : null, broke, changes: worldChanges(ev.age) });
         ageBossRef = null;
         iconUntil = performance.now() + 15000;
@@ -697,6 +756,7 @@ export function startApp(impl: Impl): void {
         }
       } else if (ev.kind === 'epic') {
         epicAuto = true;
+        mm?.setEpicAuto(true);
       } else if (ev.kind === 'pick') {
         if (ev.reason === 'build' && !handledBuild.has(ev.towerId)) pickQ.push(ev.towerId);
         handledBuild.delete(ev.towerId);
@@ -708,6 +768,11 @@ export function startApp(impl: Impl): void {
   function pump(): void {
     if (S.screen.value !== 'run' || game.over || S.rotate.value) return;
     if (S.sheet.value || S.banner.value || S.ref.value || (S.paused.value && S.menu.value)) return;
+    if (mm) {
+      // items take the perks' place: the pick of one out of three, by the same badge and settings
+      if (!mm.blocking() && !drag && !S.move.value) mm.pumpItems();
+      return;
+    }
     if (bannerQ.length) {
       const b = bannerQ.shift()!;
       if (b.kind === 'tech') S.toast.value = null;
@@ -831,6 +896,32 @@ export function startApp(impl: Impl): void {
     S.spot.value = panel && !shift ? null : { shift, x, y, r: tile * 0.95, dim: !panel };
   }
 
+  /** Machine game: keeps the tile at (x, y) (tile units, a machine's centre) visible above the dock panel. */
+  function placeSpotAt(x: number, y: number, alive: () => boolean): void {
+    if (S.sheet.value || !alive()) return;
+    const el = document.querySelector('.panel-wrap');
+    const r0 = canvas.getBoundingClientRect();
+    let cur = 0;
+    try {
+      const inner = canvas.parentElement;
+      const tf = inner ? getComputedStyle(inner).transform : 'none';
+      if (tf && tf !== 'none' && typeof DOMMatrix !== 'undefined') cur = new DOMMatrix(tf).m42;
+    } catch { cur = 0; }
+    const top0 = r0.top - cur;
+    const tile = renderer.tile > 0 ? renderer.tile : r0.width / COLS;
+    const py = (renderer.top ?? 0) + y * tile;
+    let shift = 0;
+    if (el) {
+      const sheetTop = el.getBoundingClientRect().top;
+      const screenY = top0 + py;
+      if (screenY + tile * 0.8 > sheetTop - 8) {
+        const want = (sheetTop + Math.max(0, top0)) / 2;
+        shift = -Math.ceil((screenY - want) / tile) * tile;
+      }
+    }
+    S.spot.value = shift ? { shift, x: x * tile, y: py, r: tile * 0.95, dim: false } : null;
+  }
+
   function closeSheet(): void {
     batch(() => { S.sheet.value = null; S.spot.value = null; });
     const t = view.selected;
@@ -892,7 +983,10 @@ export function startApp(impl: Impl): void {
     if (!type) view.ghost = null;
   }
 
-  const modal = (): boolean => !!(S.sheet.value || S.banner.value || S.ref.value);
+  /** Something modal is open: board input is blocked and nothing else may open. */
+  const modal = (): boolean => !!(S.sheet.value || S.banner.value || S.ref.value) || (!!mm && mm.blocking());
+  /** The simulation stands still for what is open (the machine game may run on behind its tree: a setting). */
+  const frozen = (): boolean => !!(S.sheet.value || S.banner.value || S.ref.value) || (!!mm && mm.pausing());
   function canPlay(): boolean {
     return S.screen.value === 'run' && !game.over && !modal() && !S.rotate.value && !(S.paused.value && S.menu.value);
   }
@@ -1063,6 +1157,7 @@ export function startApp(impl: Impl): void {
     const d = drag;
     if (!d || e.pointerId !== d.id) return;
     if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > 10) d.moved = true;
+    if (mm) { mm.track(d, e); return; }
     const mv = S.move.value;
     if (mv && d.kind === 'board' && d.moved) {
       const t = towerById(mv.towerId); const at = tileAt(e.clientX, e.clientY);
@@ -1081,7 +1176,7 @@ export function startApp(impl: Impl): void {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    drag = { id: e.pointerId, kind: 'board', type: S.armed.value, wasArmed: !!S.armed.value, x0: e.clientX, y0: e.clientY, moved: false, reached: false };
+    drag = { id: e.pointerId, kind: 'board', type: S.armed.value, wasArmed: mm ? mm.armed() : !!S.armed.value, x0: e.clientX, y0: e.clientY, moved: false, reached: false };
     track(e);
   });
 
@@ -1094,6 +1189,7 @@ export function startApp(impl: Impl): void {
     track(e);
     view.ghost = null;
     if (!canPlay()) return;
+    if (mm) { mm.pointerUp(d, tileAt(e.clientX, e.clientY), e); return; }
     if (S.move.value?.target) { const tg = S.move.value.target; const t = towerById(S.move.value.towerId); if (t) view.ghost = { type: t.type, c: tg.c, r: tg.r, ok: tg.afford }; }
     const at = tileAt(e.clientX, e.clientY);
     const type = S.armed.value;
@@ -1455,8 +1551,8 @@ export function startApp(impl: Impl): void {
       S.champ.value = null;
     },
     moveStart() { moveStart(); },
-    moveConfirm() { moveConfirm(); },
-    moveCancel() { if (S.move.value) { uiTap(); moveEnd(); } },
+    moveConfirm() { if (mm) mm.moveConfirm(); else moveConfirm(); },
+    moveCancel() { if (S.move.value) { uiTap(); if (mm) mm.moveEnd(); else moveEnd(); } },
     setPlan(family, plan) {
       data.plans = { ...data.plans, [family]: plan.slice(0, 5) };
       if (!plan.length) { const p = { ...data.plans }; delete p[family]; data.plans = p; }
@@ -1480,6 +1576,19 @@ export function startApp(impl: Impl): void {
     ui: uiTap,
   });
   S.iconEpoch.value++;
+  if (mm) {
+    // the machine tray's pointerdown starts a drag the shell owns (tap to arm, or drag straight onto the board)
+    M.act().trayDown = (e: PointerEvent) => {
+      const d = mm.trayDown(e);
+      if (d) drag = { id: e.pointerId, kind: 'tray', type: null, wasArmed: d.wasArmed, x0: e.clientX, y0: e.clientY, moved: false, reached: false };
+    };
+    // A second tap where a machine was just tapped opens its tree. Registered before the input guard below, so
+    // it sees the tap whatever slid under the finger (the panel, the shifted board).
+    window.addEventListener('pointerdown', (e) => {
+      if (S.screen.value !== 'run' || game.over || S.rotate.value || (S.paused.value && S.menu.value)) return;
+      if (mm.doubleTap(e)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
+    }, true);
+  }
 
   // Dev / QA helpers on the handle: the tower view and card numbers for the reference page.
   const numbersFor = (towerId: number, tierId: string): CardNumberSeg[] => {
@@ -1525,6 +1634,8 @@ export function startApp(impl: Impl): void {
       S.screen.value, S.selected.value?.id ?? 0, S.sheet.value?.key ?? 0, S.banner.value?.key ?? 0, S.ref.value?.key ?? 0,
       S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value?.rallyId ?? 0, // the bar appearing; its Confirm (after a board tap) sits away from the finger
       S.toast.value?.key ?? 0,
+      // the machine game: its panel, its sheets, its full pages, the age banner, the fit bar
+      M.sel.value?.id ?? 0, M.sheet.value?.key ?? 0, M.page.value?.key ?? 0, M.ageBanner.value?.key ?? 0, M.fit.value?.key ?? 0,
     ]; // arming the tray opens nothing under the finger (the cancel button sits in the info line): not guarded
     let last = keys();
     effect(() => {
@@ -1576,6 +1687,11 @@ export function startApp(impl: Impl): void {
       e.preventDefault();
       if (modal()) return;
       if (S.paused.value) resume(); else pause();
+    } else if (e.key === 'Escape' && mm) {
+      if (S.ref.value) { S.ref.value = null; sync(); }
+      else if (!mm.escape() && S.paused.value) resume();
+    } else if ((e.key === '1' || e.key === 'm') && mm) {
+      if (canPlay()) M.act().trayKey();
     } else if (e.key === 'Escape') {
       if (S.move.value) moveEnd();
       else if (S.champ.value) S.champ.value = null;
@@ -1585,7 +1701,7 @@ export function startApp(impl: Impl): void {
       else if (S.armed.value) arm(null);
       else if (view.selected) select(null);
       else if (S.paused.value) resume();
-    } else if (/^[1-8]$/.test(e.key) && canPlay()) {
+    } else if (/^[1-8]$/.test(e.key) && canPlay() && !mm) {
       const t = towerOrder[Number(e.key) - 1];
       if (!game.isUnlocked(t)) { S.lockedFocus.value = t; audio.play('error'); }
       else if (S.armed.value === t) arm(null);
@@ -1604,7 +1720,7 @@ export function startApp(impl: Impl): void {
     last = now;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.25) dt = 0.25;
-    const running = S.screen.value === 'run' && !S.paused.value && !modal() && !S.rotate.value && !game.over;
+    const running = S.screen.value === 'run' && !S.paused.value && !frozen() && !S.rotate.value && !game.over;
     // Only time actually played counts: not paused, in menus or sheets, sideways or hidden
     // (rAF stops while hidden and dt is clamped on return).
     if (running && !document.hidden) playTime += dt;
@@ -1658,6 +1774,6 @@ export function startApp(impl: Impl): void {
 
   // Handle for automated playtests: only in dev or in builds made with VITE_QA=1 (absent from normal builds).
   if (import.meta.env.DEV || import.meta.env.VITE_QA) {
-    (window as unknown as Record<string, unknown>).__td = { get game() { return game; }, view, fx, renderer, S, data, ABILITY_DATA };
+    (window as unknown as Record<string, unknown>).__td = { get game() { return game; }, view, fx, renderer, S, M, mm, data, ABILITY_DATA };
   }
 }

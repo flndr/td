@@ -78,7 +78,10 @@ export interface PanelView {
   planDone: boolean;
   /** A bare machine: the lanes it can install for its first point. */
   installs: { mastery: TowerId; title: string; colour: string; line: string; node: NodeId; cost: number; ok: boolean }[];
+  /** At most two (a machine runs two masteries). */
   modules: ModuleView[];
+  /** With two masteries: the pair's name, what the two do together, and the combination nodes it owns. */
+  pair: { name: string; line: string; combos: { name: string; line: string }[] } | null;
   modes: TargetMode[]; mode: TargetMode;
   slots: SlotView[];
   /** Items in the stash that fit this machine now. */

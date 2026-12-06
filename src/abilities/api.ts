@@ -1,0 +1,285 @@
+// The ability framework: simulation-internal entity shapes, the context the simulation hands to ability code,
+// and the hook signatures. Every family module (src/abilities/<family>.ts) is written against this file only;
+// it never imports game.ts. The simulation core (game.ts) implements AbilityCtx and calls the hooks at the call
+// sites listed in concept/docs/BUILD_PLAN.md ("Hook call sites").
+//
+// COST RULES (all hooks):
+//  - Hooks run only for towers that own a tier using them: the simulation keeps, per tower, a TowerHooks table of
+//    plain arrays built by buildHooks() (registry.ts) when the tower's tiers change. An empty hook list is null and
+//    costs one null check at the call site.
+//  - No allocation per call: no closures, arrays, objects or strings inside hooks that run per step, shot or hit.
+//    Keep scratch buffers at module level (allocated once) and per-game state in ctx.famState() (allocated once).
+//  - Never use ctx.query()/inRange()/targets() with the core's buffers: always pass your own module-level `out`
+//    array. Hooks can run while the core is iterating its own buffer.
+//  - Damage and enemy movement from hooks always go through ctx.hurt() and the status functions in statuses.ts.
+//  - Use ctx.rnd() (seeded), never Math.random(). No DOM, no timers.
+import type {
+  AgeIx, Enemy, FxSink, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
+} from '../types';
+import type { TierId } from '../data/abilities';
+
+// ---------------------------------------------------------------------------------------------------------
+// Simulation-internal entities (game.ts uses these as its TowerX / EnemyX / ShellX / ZoneX).
+// Fields here are owned by the simulation core; ability modules may read all of them and write only the
+// fields marked "ability-writable".
+// ---------------------------------------------------------------------------------------------------------
+
+export interface SimWaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
+
+export interface SimTower extends Tower {
+  tiles: Int32Array;           // lane tiles within range (computeTiles)
+  aim: SimEnemy | null;        // last main target, for turning the head
+  bd: number; br: number;      // Rally boost received (damage / rate fractions), strongest wins
+  // ---- received effects, reset to neutral at the start of every recompute() and written by `aura` and
+  //      `boost` hooks (strongest of each kind wins; the core multiplies them in when it finishes stats) ----
+  boostSrc: number;            // id of the Rally whose boost won (BoostInfo), 0 = none
+  coolRate: number;            // Cool Heads fire-rate multiplier, 1 = none (snare.brittle.3)
+  payRate: number;             // Paymaster fire-rate multiplier, 1 = none (treasury.mercenaries.4)
+  rangeAdd: number;            // Lookout flat range, tiles, 0 = none (rally.signal.2)
+  ascend: number;              // extra damage multiplier from Ascend, 1 = none (rally.banner.5)
+  patron: number;              // age-step price multiplier from Patron, 1 = none (treasury.patron.1)
+  chillSrc: SimTower | null;   // Snare whose Shared Chill this tower carries, null = none (snare.brittle.5)
+  borrow: number;              // Combined Arms: bit (1 << family index in FAMILY_IDS) per borrowed trick (rally.signal.4)
+  // ---- dynamic multipliers (ability-writable by `step` hooks, at most 4 Hz; 1 = none). The core multiplies
+  //      dynRate into the cooldown and dynDmg into every hit this tower deals (Crescendo, Hold the Line). ----
+  dynDmg: number; dynRate: number;
+  // ---- per-tower ability scratch (ability-writable). Each family module names its own slot indices
+  //      (constants at the top of its file); slots are 0 at build and survive advances (counters do). ----
+  ab: Float64Array;            // AB_SLOTS numbers
+  hk: TowerHooks;              // hook table for this tower (buildHooks); EMPTY_HOOKS when it owns no tiers
+}
+export const AB_SLOTS = 24;
+
+export interface SimEnemy extends Enemy {
+  run: SimWaveRun;
+  shieldAt: number;            // game time of the last hit (shield regen starts 3 s later)
+  healT: number; healN: number; // Mender heal timer / counter
+  poisonSrc: SimTower | null;  // tower credited with poison damage
+  burnSrc: SimTower | null;    // tower credited with burn damage
+  lastSrc: SimTower | null;    // last tower that hit it
+  mark: number;                // per-shot "already hit" marker (compare with ctx.shotMark)
+  ti: number;                  // bucket tile index or -1
+}
+
+export interface SimShell extends Shell {
+  src: SimTower; dmg: number; dur2: number;
+  // ---- ability-writable ----
+  gen: number;                 // 0 = shell, 1 = bomblet, 2 = mini-bomblet; bomblets never spawn Echo
+  aim: SimEnemy | null;        // homing target (Direct Hit), null = lands at x1, y1
+  tag: number;                 // free for the owning family (e.g. which counter shot this is)
+  sub: number;                 // sub-blasts left for the root shell family (cap 12 per shell)
+}
+
+export interface SimZone extends Zone {
+  src: SimTower; dps: number; base: number; tick: number;
+  // ---- ability-writable ----
+  d: number;                   // lane distance of the centre (creeping pools, roads), -1 if not on the lane
+  r0: number;                  // starting radius (Corpse Bloom cap 2.5x)
+  follow: SimEnemy | null;     // carrier the cloud follows (kind 'cloud')
+  inside: number;              // enemies inside at the last tick (Bog never dries while > 0)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Hurt flags for ctx.hurt()
+// ---------------------------------------------------------------------------------------------------------
+export const F_CRIT = 1;       // may crit
+export const F_PIERCE = 2;     // ignores armour (poison, burn, Deep Pierce, Needle Point)
+export const F_QUIET = 4;      // no damage number / spark
+export const F_NOHOOK = 8;     // do not run the source's preHit/hit hooks (secondary damage: arcs, fragments, bursts)
+export const F_FORCECRIT = 16; // always crits (Golden Shot, Needle Point first enemy, Kill Shot)
+export const F_HALFARMOR = 32; // armour counts half (Arc Welder)
+export const F_FREE = 64;      // a free shot (Volley Call, Grand Volley): counts for counters, no Echo roll
+
+/** Scratch passed to preHit hooks; one shared instance, valid only during the call. */
+export interface HitMod {
+  dmg: number;                 // damage before crit, exposed and armour; hooks multiply it
+  critAdd: number;             // added crit chance for this hit (Pinning Fire +0.4)
+  flags: number;               // F_* flags; hooks may add F_PIERCE, F_FORCECRIT, F_HALFARMOR
+}
+
+/** Scratch passed to Rally `boost` hooks: what `rally` gives `recv`. One shared instance per call. */
+export interface BoostOut {
+  dmg: number; rate: number;   // boost fractions; start at the rally's buffDmg/buffRate if in range, else 0
+  rangeAdd: number;            // Lookout, tiles
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The context: everything ability code may use. One instance per Game, created once.
+// ---------------------------------------------------------------------------------------------------------
+export interface AbilityCtx {
+  readonly time: number;
+  readonly wave: number;
+  readonly worldAge: AgeIx;
+  readonly waveActive: boolean;  // enemies of a sent wave are on the board or still spawning ("every N s" timers run only then)
+  readonly full: boolean;        // live cap (HARD_CAP 450) reached: Slowed, Frozen, Shoved, Delirium do nothing (statuses.ts checks it)
+  readonly mods: Mods;
+  readonly path: Path;
+  readonly towers: readonly SimTower[];
+  readonly enemies: readonly SimEnemy[]; // may contain dead entries until the end of the step: check e.alive
+  readonly fx: FxSink;
+  readonly sfx: SfxSink;
+  rnd(): number;
+
+  // ---- spatial queries (fill the caller's `out`, return the count; only alive enemies) ----
+  query(x: number, y: number, r: number, pad: boolean, out: SimEnemy[]): number; // pad: count enemy radius
+  inRange(t: SimTower, out: SimEnemy[]): number;                                 // within t.s.range (and minRange)
+  /** Up to k targets by `mode` (default t.mode), best first; honours s.minRange and s.bigFirst. */
+  targets(t: SimTower, k: number, out: SimEnemy[], mode?: TargetMode): number;
+  /** Enemies on the segment (x0,y0)-(x1,y1) within half-width w (+ enemy radius), sorted by distance along it. */
+  line(x0: number, y0: number, x1: number, y1: number, w: number, out: SimEnemy[]): number;
+  tileCount(ti: number): number;   // enemies in bucket tile ti this step
+  /** Skystrike (FINAL.md shared rules): densest lane tile not locked by another strike, or -1. Locks it 0.5 s
+   *  and consumes one of 6 strikes per second; returns -1 when the budget is spent (try again next step). */
+  claimStrike(): number;
+  /** Lane distance of the lane point nearest (x, y) and its distance from (x, y) into ctx.near. */
+  nearestLane(x: number, y: number): number;
+  readonly near: { d: number; dist: number };
+
+  // ---- damage ----
+  /** Applies one hit (see hurt() in game.ts): crit, Exposed, Shatter, Cracked armour, shield, kill. Runs the
+   *  source's preHit/hit hooks unless F_NOHOOK. Returns damage taken. Counts against the per-shot hit cap. */
+  hurt(e: SimEnemy, dmg: number, src: SimTower | null, flags: number): number;
+  /** Starts a new shot of t: new shot mark (e.mark === mark means already hit) and resets the 48-hit cap. */
+  beginShot(t: SimTower): number;
+  readonly shotMark: number;
+  canHit(): boolean;               // false once 48 hits were dealt by the current shot
+  /** Queues e for deferred death processing (family onDeath listeners run from the death queue). */
+  defer(e: SimEnemy): void;
+  /** Runs the core fire function of the tower's family (what the tower did before abilities). */
+  baseFire(t: SimTower): boolean;
+  /** Fire t once more right now as a free shot (Volley Call, Grand Volley); false if no target. Max 20 per step board-wide. */
+  freeShot(t: SimTower): boolean;
+
+  // ---- things on the board ----
+  /** Launches a shell from t (pooled). Returns null at the live-shell cap (400). Caller sets gen/aim/tag. */
+  lob(t: SimTower, x1: number, y1: number, dmg: number, radius: number, flight: number): SimShell | null;
+  /** Adds a zone outside the pool cap (miasma, cloud, scar, dust, road, field, wave, strike); pooled. */
+  zone(t: SimTower, kind: Exclude<Zone['kind'], 'pool'>): SimZone;
+  removeZone(z: SimZone): void;
+
+  // ---- economy ----
+  addGold(v: number, x: number, y: number): void; // pays and shows "+v" at (x, y)
+  addXp(v: number): void;
+  queueEpic(source: 'wonder'): void;              // Wonder
+  /** Current wave's health per gold and xp per gold (Mercenaries, Tuition pegging). */
+  readonly hpPerGold: number;
+  readonly xpPerGold: number;
+  readonly waveGold: number;                      // kill gold of the current wave (Wonder price)
+
+  // ---- bookkeeping ----
+  markDirty(): void;               // recompute stats at the end of this step (rare: champion changed, ...)
+  /** Per-game state of a family module, created on first use by init() and dropped with the Game. */
+  famState<T>(family: TowerId, init: () => T): T;
+  towerById(id: number): SimTower | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Hooks. A tier implements any subset (TierHooks). A family module may also implement FamilyHooks once.
+// "When" = the call site in game.ts; "may" = what the hook may read/mutate.
+// ---------------------------------------------------------------------------------------------------------
+
+/** recompute(): after base stats (levels, age step, perks, meta), before boosts and computeTiles.
+ *  May: multiply/set fields of `s` (and the optional ability fields). Must not read other towers' stats. */
+export type StatsHook = (t: SimTower, s: TowerStats, ctx: AbilityCtx) => void;
+/** recompute(): once per tower that has it, after every tower's stats hooks and the core Rally pass.
+ *  May: write the received-effect fields (coolRate, payRate, patron, chillSrc, borrow, ascend, link, marks) of
+ *  OTHER towers with strongest-wins (only raise toward stronger). Not hot (runs on build/upgrade/pick/sell). */
+export type AuraHook = (t: SimTower, ctx: AbilityCtx) => void;
+/** recompute(), Rally family only: for every (rally, receiver) pair, receiver !== rally, rally owns the tier.
+ *  `out` starts at the rally's buffDmg/buffRate when recv is within range, else 0. May scale `out` (Champion,
+ *  Mentor, Call to Arms, Lookout). The core then applies strongest-wins over all rallies. */
+export type BoostHook = (rally: SimTower, recv: SimTower, out: BoostOut, inRange: boolean, ctx: AbilityCtx) => void;
+/** step(): every simulation step, for every tower with the hook, before towers fire. dt = 1/60.
+ *  May: update t.ab slots, t.meter/pips/marks, dynDmg/dynRate (<= 4 Hz), fire extra effects via ctx. */
+export type StepHook = (t: SimTower, dt: number, ctx: AbilityCtx) => void;
+/** hurt(), before crit/exposed/armour, when src owns the hook and flags lack F_NOHOOK. May: change `h`. */
+export type PreHitHook = (t: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx) => void;
+/** hurt(), after the damage landed (also when it killed: check e.alive). taken = shield + hp removed.
+ *  May: apply statuses to e, call ctx.hurt on OTHER enemies with F_NOHOOK (bounces respect ctx.canHit()). */
+export type HitHook = (t: SimTower, e: SimEnemy, taken: number, crit: boolean, ctx: AbilityCtx) => void;
+/** kill(): immediately when an enemy dies from t's damage (after gold). May: counters, ctx.defer(e) for
+ *  effects that hurt or query (Shrapnel), statuses on nothing. Must not call hurt/query here. */
+export type KillHook = (t: SimTower, e: SimEnemy, ctx: AbilityCtx) => void;
+/** After each shot t fires (core or family fire; Echo repeats and free shots included). Counters, Wind-Up. */
+export type ShotHook = (t: SimTower, free: boolean, ctx: AbilityCtx) => void;
+/** Snare pulse, after the core applied slow + damage to hits[0..n). centre (x, y) may differ (Long Throw). */
+export type PulseHook = (t: SimTower, x: number, y: number, r: number, hits: readonly SimEnemy[], n: number, ctx: AbilityCtx) => void;
+/** shellStep(), when a shell of t lands, after the core blast (bombard) or pool landing (plague).
+ *  hits[0..n) = enemies in the blast (empty for plague). May: lob bomblets, re-arm the shell (return true to
+ *  keep it alive for another flight: Skip Shot), statuses on hits. */
+export type LandHook = (t: SimTower, sh: SimShell, hits: readonly SimEnemy[], n: number, ctx: AbilityCtx) => boolean | void;
+/** zoneStep(), every tick (0.25 s) of a pool or ability zone owned by t, after the core's poison/damage.
+ *  May: statuses on hits, change z (r, until, d). */
+export type ZoneTickHook = (t: SimTower, z: SimZone, hits: readonly SimEnemy[], n: number, ctx: AbilityCtx) => void;
+/** Treasury payout (timer, Harvest, ...). `amount` = the payout before conversion. Returns the gold the core
+ *  pays out (converters keep part of it: Mercenaries, Tuition, Private Army, Wonder, Jackpot). */
+export type PayoutHook = (t: SimTower, amount: number, ctx: AbilityCtx) => number;
+/** runDone(): a wave was cleared. / callWave(): the next wave was called early. */
+export type WaveHook = (t: SimTower, wave: number, ctx: AbilityCtx) => void;
+/** Lifecycle: built (after placing), advanced (after the age step, fromAge = previous age), picked (the tier
+ *  was just gained: init its state), sold (before removal). */
+export type LifeHook = (t: SimTower, ctx: AbilityCtx) => void;
+export type AdvanceHook = (t: SimTower, fromAge: AgeIx, ctx: AbilityCtx) => void;
+/** Card number variables (UI, not hot): add tier-specific values to `vars` for the card_numbers template
+ *  (n_in_range, n_linked, avg_hit, ...). Stats fields are already in vars. */
+export type CardVarsHook = (t: SimTower, vars: Record<string, number>, ctx: AbilityCtx | null) => void;
+
+export interface TierHooks {
+  stats?: StatsHook; aura?: AuraHook; boost?: BoostHook; step?: StepHook;
+  preHit?: PreHitHook; hit?: HitHook; kill?: KillHook; shot?: ShotHook;
+  pulse?: PulseHook; land?: LandHook; zoneTick?: ZoneTickHook; payout?: PayoutHook;
+  waveClear?: WaveHook; waveCall?: WaveHook;
+  built?: LifeHook; advanced?: AdvanceHook; picked?: LifeHook; sold?: LifeHook;
+  cardVars?: CardVarsHook;
+}
+
+/** Family-level hooks (one per family module). */
+export interface FamilyHooks {
+  /** Replaces the core fire function for towers of this family that own at least one tier (towers with no
+   *  tiers always use the core). Must fire at most once; return false when nothing was in range. Call
+   *  ctx.baseFire(t) to fall back to the core behaviour. Call ctx.beginShot(t) at the start of every shot. */
+  fire?: (t: SimTower, ctx: AbilityCtx) => boolean;
+  /** Deferred death listener, run from the death queue for every queued death while any tower of this family
+   *  owns a tier with `listensDeaths`. killer = tower credited (may be null). May hurt/query (own buffers). */
+  onDeath?: (e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx) => void;
+  /** Once per step while any tower of this family is on the board (carrier lists, scars, Riptide waves). */
+  stepFamily?: (dt: number, ctx: AbilityCtx) => void;
+}
+
+export interface TierImpl {
+  id: TierId;
+  hooks: TierHooks;
+  /** true if this tier needs FamilyHooks.onDeath to run (the core then queues every death). */
+  listensDeaths?: boolean;
+}
+
+export interface FamilyModule extends FamilyHooks {
+  family: TowerId;
+  /** paths[p][k] = tier k + 1 of path p; lengths = family picks (5, plague 4, storm 3). */
+  paths: readonly [readonly TierImpl[], readonly TierImpl[], readonly TierImpl[]];
+}
+
+/** Per-tower hook table: for each hook, the owned tiers' functions in path order (A1..An, B1.., C1..), or null. */
+export interface TowerHooks {
+  stats: StatsHook[] | null; aura: AuraHook[] | null; boost: BoostHook[] | null; step: StepHook[] | null;
+  preHit: PreHitHook[] | null; hit: HitHook[] | null; kill: KillHook[] | null; shot: ShotHook[] | null;
+  pulse: PulseHook[] | null; land: LandHook[] | null; zoneTick: ZoneTickHook[] | null; payout: PayoutHook[] | null;
+  waveClear: WaveHook[] | null; waveCall: WaveHook[] | null;
+  built: LifeHook[] | null; advanced: AdvanceHook[] | null; picked: LifeHook[] | null; sold: LifeHook[] | null;
+  cardVars: CardVarsHook[] | null;
+  fire: ((t: SimTower, ctx: AbilityCtx) => boolean) | null;
+  listensDeaths: boolean;
+}
+
+export const HOOK_NAMES = [
+  'stats', 'aura', 'boost', 'step', 'preHit', 'hit', 'kill', 'shot', 'pulse', 'land', 'zoneTick', 'payout',
+  'waveClear', 'waveCall', 'built', 'advanced', 'picked', 'sold', 'cardVars',
+] as const satisfies readonly (keyof TierHooks)[];
+
+export const EMPTY_HOOKS: Readonly<TowerHooks> = Object.freeze({
+  stats: null, aura: null, boost: null, step: null, preHit: null, hit: null, kill: null, shot: null,
+  pulse: null, land: null, zoneTick: null, payout: null, waveClear: null, waveCall: null,
+  built: null, advanced: null, picked: null, sold: null, cardVars: null, fire: null, listensDeaths: false,
+});
+
+export type { PathIx };

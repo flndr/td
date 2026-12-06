@@ -5,9 +5,47 @@ import type { SoundName, PlayOptions } from './audio';
 
 export type TowerId = 'shooter' | 'bombard' | 'snare' | 'storm' | 'marksman' | 'plague' | 'rally' | 'treasury';
 export type EnemyId = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'boss';
-export type TargetMode = 'first' | 'strong' | 'last';
+// 'thickest' (FINAL.md section 3, free improvements): aim at the lane tile in range with the most enemies
+// (bucket counts). Offered for bombard, plague, storm, and a snare with Long Throw (see GameApi.modes).
+export type TargetMode = 'first' | 'strong' | 'last' | 'thickest';
 export type Quality = 'high' | 'low';
 export type Track = 0 | 1 | 2;
+
+// ---------- ages (BUILD.md rulings 2-8; static data in src/data/ages.ts) ----------
+
+export type AgeId = 'stone' | 'bronze' | 'medieval' | 'industrial' | 'modern' | 'future';
+/** Index of an age: stone 0, bronze 1, medieval 2, industrial 3, modern 4, future 5. Always use AGE_IDS[i] to name it. */
+export type AgeIx = 0 | 1 | 2 | 3 | 4 | 5;
+/** Ability path of a family: 0 = A (top card), 1 = B (middle), 2 = C (bottom). */
+export type PathIx = 0 | 1 | 2;
+/** `${TowerId}.${AgeId}`, e.g. 'shooter.bronze' (Archer Tower). The key a sprite renderer uses for a tower form. */
+export type FormId = `${TowerId}.${AgeId}`;
+/** Ability tier id, `family.path.tier` as in abilities.json, e.g. 'shooter.volley.2'. Typed list: src/data/abilities.ts. */
+export type TierIdString = string;
+
+export interface AgeDef {
+  id: AgeId; ix: AgeIx; name: string;        // name: 'Stone Age'
+  firstWave: number;                         // first wave whose swarm/board is in this age (1, 31, 61, ...)
+  boss: string;                              // age boss name (Mammoth ... Tank; Harvester for future, endless)
+}
+
+export interface FormDef { id: FormId; family: TowerId; age: AgeIx; name: string } // name: 'Archer Tower'
+
+/** Per-family age data (src/data/ages.ts FAMILIES). */
+export interface FamilyAgeDef {
+  id: TowerId;
+  firstAge: AgeIx;                           // shooter, bombard, snare, treasury 0; marksman, rally 1; plague 2; storm 3
+  unlockTech: AgeIx;                         // tech level that unlocks it in the build tray (== firstAge)
+  forms: FormDef[];                          // forms[i] is the form of age firstAge + i; forms.length = 6 - firstAge
+  picks: number;                             // ability picks a tower collects from first form to Future (5, 5, ..., plague 4, storm 3)
+  buildPick: boolean;                        // true when firstAge > 0: one pick when built (ruling 5)
+}
+
+/**
+ * How a projectile or shot is drawn, chosen by the simulation from the source form (src/data/ages.ts SHOT_LOOK).
+ * 'bolt' is a crossbow/ballista bolt; lightning is 'arc' (FxSink.bolt draws lightning). 'beam' is a laser/energy line.
+ */
+export type ShotLook = 'arrow' | 'stone' | 'shell' | 'bolt' | 'tracer' | 'beam' | 'glob' | 'arc';
 
 // ---------- static data (config.ts) ----------
 
@@ -91,6 +129,14 @@ export interface TowerStats {
   dmg: number; rate: number; range: number; crit: number;
   radius: number; slow: number; dur: number; chain: number; width: number; multi: number;
   buffDmg: number; buffRate: number; income: number; bounty: number;
+  // ---- added for abilities (set by ability `stats` hooks; read by the core's targeting and fire code) ----
+  // These are optional so that old object literals still compile; the simulation always fills them
+  // (emptyStats() in game.ts). Treat undefined as the default given.
+  minRange?: number;   // tiles; enemies closer than this cannot be targeted (Artillery). default 0
+  bigFirst?: number;   // 1 = target bosses, then large (r >= 0.2), then by mode (Heartseeker). default 0
+  falloff?: number;    // crowd-falloff start for this tower's area hits (SPLASH_SOFTCAP 8 by default; Heavy Payload 16)
+  linger?: number;     // poison linger after leaving a pool/cloud, seconds (default 2; Long Rot 8)
+  jump?: number;       // storm jump range in tiles (default 1.6; Leaping Arc 3.0)
 }
 
 export interface Tower {
@@ -98,6 +144,9 @@ export interface Tower {
   c: number; r: number;          // tile column / row
   x: number; y: number;          // centre in tiles (c + 0.5, r + 0.5)
   lv: [number, number, number];  // levels of the three tracks
+  /** @deprecated Mk tier. Still computed by game.ts so the current renderer and UI keep working; the
+   * simulation-core agent removes Mk tiers (BUILD.md ruling 4: a tower's rank is its age) and the renderer/UI
+   * agents switch to `age`. Do not write new code against it. */
   tier: number;                  // 0 = Mk I, 1 = Mk II, ...
   spent: number;                 // total gold put in (purchase + upgrades)
   mode: TargetMode;
@@ -109,7 +158,24 @@ export interface Tower {
   buffed: boolean;               // currently boosted by a Rally
   kills: number; dealt: number;
   born: number;                  // game.time when built
+  /** @deprecated see `tier`; use `advancedAt`. */
   tierAt: number;                // game.time of the last tier-up (-1 if never)
+
+  // ---- ages and abilities (BUILD.md rulings 3-6, FINAL.md section 4) ----
+  age: AgeIx;                    // the tower's own age; built in its family's first age, +1 per advance. Rank = age.
+  form: FormId;                  // `${type}.${AGE_IDS[age]}`; kept in step with age by the simulation (for the renderer)
+  ageUps: number;                // track levels bought in the current age. Before Future: 0..UPGRADES_PER_AGE (5);
+                                 // at 5 the only purchase is advance(). Reset to 0 by advance(). In Future: counts, no limit.
+  paths: [number, number, number]; // ability tiers owned on paths A, B, C (0..family picks). Sum <= picks taken.
+  pendingPicks: number;          // banked picks ("Later", or a build pick not yet taken); never expire; lost on sell
+  lastPick: -1 | PathIx;         // path of the most recent pick taken on this tower (-1: none or no longer changeable)
+  lastPickWave: number;          // game.wave when lastPick was taken; changePick() is allowed while game.wave === lastPickWave
+  advancedAt: number;            // game.time of the last advance (-1 if never): morph animation
+  // ---- ability marks for drawing (written by ability code / the simulation, read-only for the renderer) ----
+  meter: number;                 // 0..1 arc on the base (Wind-Up, timers like Flash Freeze, Kill Shot charge); -1 = none
+  pips: number; pipsMax: number; // counter ring: pips filled of pipsMax (Barrage 8, Golden Shot 12, ...); pipsMax 0 = none
+  marks: number;                 // TowerMark bits (TM_* in src/data/marks.ts): showpiece ring, pick waiting, champion, ...
+  link: number;                  // id of a tower this one draws a tether to (Rally Champion), -1 = none
 }
 
 export interface Enemy {
@@ -124,6 +190,40 @@ export interface Enemy {
   flash: number;                                  // set to 1 when hit, decays to 0
   alive: boolean; boss: boolean;
   gold: number; xp: number;
+
+  // ---- ages: drawing only (BUILD.md ruling 9) ----
+  age: AgeIx;                    // world age when it spawned; picks the unit sprite (`${AGE_IDS[age]}.${type}`)
+  walk: number;                  // distance walked in tiles, for the walk cycle (frame = floor(walk * k) % frames); == d unless shoved
+
+  // ---- the nine shared statuses (FINAL.md section 3; rules and the only write path: src/abilities/statuses.ts) ----
+  // Every status is a plain value plus an "until" game time; a status is active while game.time < until.
+  // Never write these directly from ability code: call the functions in statuses.ts (they enforce stacking,
+  // caps, boss rules and the live-cap rule). Reading is fine anywhere.
+  // Slowed: slow, slowUntil (above). slowSrc = id of the tower whose slow is current (Spreading Chill), 0 = none.
+  slowSrc: number;
+  // Frozen: frozenUntil (above). Immune until frozenUntil + FREEZE_IMMUNE.
+  // Poisoned: poison, poisonUntil (above). poisonSince = game.time the current poisoning began (Build-up), -1 = none.
+  poisonSince: number;
+  // Burning: burn per second, through armour.
+  burn: number; burnUntil: number;
+  // Exposed: takes x(1 + exposed) damage from everything; cap 0.5.
+  exposed: number; exposedUntil: number;
+  // Cracked: armour counts x(1 - cracked); shields do not regenerate while cracked; cap 1.
+  cracked: number; crackedUntil: number;
+  // Shoved: lifetime push budget spent (tiles) and the time of the last accepted push (one per 0.25 s).
+  pushed: number; pushAt: number;
+  // Gilded: kill gold x(1 + gilded) (Treasury kill-gold bonuses together capped at x4).
+  gilded: number; gildedUntil: number;
+  // Charged: storms jump to it from 1.5x their jump range (cap 3.5 tiles). chargeSrc = id of the Static Charge storm, 0 = none.
+  chargedUntil: number; chargeSrc: number;
+  // ---- per-enemy ability fields (owned by the ability modules named) ----
+  maxHp0: number;                // max health at spawn; Wither shrinks maxHp down from this (plague.corrosion.3)
+  stumbleUntil: number;          // Delirium: walks backwards while time < stumbleUntil (plague.carrier.3); next stumble >= stumbleUntil + 2
+  shakePaid: number;             // Shakedown: share of kill gold already paid out (treasury.toll.3), 0..1
+  pinAt: number;                 // Pin Down: time of the last Pin Down shove (marksman.executioner.3)
+  eflags: number;                // EF_* bits in src/data/marks.ts (carrier, shatter field, ...)
+  // ---- for drawing ----
+  marks: number;                 // SM_* status bits (src/data/marks.ts), refreshed by the simulation once per step; renderer reads only
 }
 
 // Lobbed projectile in flight: a Bombard shell or a Plague glob.
@@ -132,10 +232,25 @@ export interface Shell {
   x0: number; y0: number; x1: number; y1: number;
   t0: number; dur: number; // launched at game.time t0, lands at t0 + dur
   radius: number;
+  look: ShotLook;          // 'stone' | 'shell' | 'glob' | 'beam' (Nova Cannon) ... from the source form
+  age: AgeIx;              // source tower's age (sprite variant)
+  size: number;            // draw scale, 1 = normal (The Big One 2, bomblets 0.5)
+  high: number;            // arc height factor, 1 = normal (Artillery / Skyfall higher)
 }
 
-// Plague pool lying on the lane.
-export interface Zone { x: number; y: number; r: number; born: number; until: number }
+/** What a zone is, for drawing and for the pool cap (only 'pool' counts against MAX_ZONES). */
+export type ZoneKind = 'pool' | 'miasma' | 'cloud' | 'scar' | 'dust' | 'road' | 'field' | 'wave' | 'strike';
+// pool: Plague pool. miasma: permanent cloud round a Plague (corrosion.4). cloud: carrier cloud (follows an enemy).
+// scar: Afterglow line (x,y)-(x1,y1). dust: Gold Dust patch. road: Golden Road strip (x,y)-(x1,y1), radius r.
+// field: Long Throw field marker. wave: Riptide wave front. strike: Skystrike target marker (lands at `until`).
+
+// Something lying on the board.
+export interface Zone {
+  x: number; y: number; r: number; born: number; until: number; // until = Infinity for permanent zones
+  kind: ZoneKind;
+  x1: number; y1: number;  // second end point for line kinds (scar, road); equal to x, y otherwise
+  fam: TowerId;            // family that made it (colour)
+}
 
 export interface RunStats {
   kills: number; leaked: number; goldEarned: number; dealt: number; bestHit: number;
@@ -145,14 +260,17 @@ export interface RunStats {
 // ---------- simulation -> visuals / sound ----------
 
 export type TextKind = 'dmg' | 'crit' | 'gold' | 'info';
-export type TowerEvent = 'fire' | 'place' | 'upgrade' | 'tier' | 'sell';
+// 'tier' is the deprecated Mk tier-up. 'advance' = age step (morph), 'pick' = an ability tier was taken.
+export type TowerEvent = 'fire' | 'place' | 'upgrade' | 'tier' | 'sell' | 'advance' | 'pick';
 
 // The simulation only calls these; it never touches the canvas. All coordinates in tiles.
 export interface FxSink {
-  tracer(x0: number, y0: number, x1: number, y1: number, color: string): void; // Shooter shot
-  beam(x0: number, y0: number, x1: number, y1: number, width: number, color: string): void; // Marksman
-  bolt(points: number[], color: string): void; // Storm chain, flat [x0, y0, x1, y1, ...]
-  ring(x: number, y: number, r: number, color: string): void;  // Snare shooter, shock rings
+  // `look` (optional, added for ages): how to draw the shot; absent = the old neon look. The simulation passes
+  // SHOT_LOOK[family][age]. `age` is the source tower's age.
+  tracer(x0: number, y0: number, x1: number, y1: number, color: string, look?: ShotLook, age?: AgeIx): void; // Shooter shot
+  beam(x0: number, y0: number, x1: number, y1: number, width: number, color: string, look?: ShotLook, age?: AgeIx): void; // Marksman
+  bolt(points: number[], color: string): void; // Storm lightning, flat [x0, y0, x1, y1, ...] (always look 'arc')
+  ring(x: number, y: number, r: number, color: string): void;  // Snare pulse, shock rings
   blast(x: number, y: number, r: number, color: string): void; // Bombard impact, chain-reaction pops
   hit(x: number, y: number, color: string): void;              // small impact spark
   death(e: Enemy): void;
@@ -161,6 +279,15 @@ export interface FxSink {
   text(x: number, y: number, str: string, kind: TextKind, color?: string): void; // color: optional tint for info texts (e.g. the tower colour)
   shake(amount: number): void; // 0..1
   towerEvent(t: Tower, kind: TowerEvent): void;
+  // ---- added for ages and abilities ----
+  /** The world advanced to `age` after wave `wave` (the board sweep from top to bottom starts now). */
+  worldAge(age: AgeIx, wave: number): void;
+  /**
+   * One-shot visual of an ability: `tier` is the tier id ('shooter.volley.5' = Barrage burst), drawn at (x, y),
+   * or along (x, y)-(x1, y1) for line effects (pass x1 = x, y1 = y otherwise), with radius r. src may be null.
+   * The renderer maps tier ids to visuals and draws a generic ring in the family colour for ids it does not know.
+   */
+  ability(tier: TierIdString, x: number, y: number, x1: number, y1: number, r: number, src: Tower | null): void;
 }
 
 export type SfxSink = (name: SoundName, opts?: PlayOptions) => void;
@@ -177,7 +304,59 @@ export interface RenderState {
   readonly maxLives: number;
   readonly wave: number;
   readonly over: boolean;
+  readonly worldAge: AgeIx;      // board and swarm age (BUILD.md ruling 8)
+  readonly worldAgeAt: number;   // game.time of the last world advance (-1 before the first): board sweep animation
 }
+
+/** Result of upgradeQuote (fields beyond the first three added for ages). */
+export interface UpgradeQuote {
+  levels: number; cost: number; maxed: boolean;
+  /** true when this tower has taken its 5 upgrades in an age before Future: no track can be bought, the
+   * buttons show "Advance first" (levels 0, cost 0). */
+  needAdvance: boolean;
+  /** upgrades left in this age before the age step (5 - ageUps), Infinity in Future. */
+  leftInAge: number;
+}
+
+/** Quote for the age step of one tower. */
+export interface AdvanceQuote {
+  ready: boolean;          // ageUps === 5 and age < future
+  toAge: AgeIx | -1;       // -1 in Future
+  toForm: FormId | null;   // form after the step
+  cost: number;            // price after discounts (Patron, Fire Sale); 0 when not ready
+  fullCost: number;        // price before Patron (UI strikes it through when different)
+  afford: boolean;         // ready && gold >= cost
+}
+
+/** Numbers shown on a pick card: a tower's stats plus its dps, as they would be. */
+export interface StatView extends TowerStats { dps: number }
+
+/** One card of the pick sheet (FINAL.md 5.1). */
+export interface PickCard {
+  path: PathIx;
+  owned: number;           // tiers owned on this path before the pick
+  tierId: TierIdString | null; // the offered tier (`family.path.${owned + 1}`); null if the path is complete
+  numbers: string;         // the card's number line in this tower's real values, e.g. "Targets 2 → 3 · DPS 96 → 144"
+  before: StatView;        // the tower as it is (for an advance sheet: as it is now, before the age step)
+  after: StatView;         // with this tier (for an advance sheet: after the age step AND this tier)
+}
+
+/** "Boosted by" readout for the tower panel (FINAL.md section 3, free improvements). */
+export interface BoostInfo {
+  rallyId: number;         // id of the Rally whose boost won, 0 = none
+  dmg: number; rate: number; // boost fractions applied (0.34 = +34%)
+  rangeAdd: number;        // Lookout, tiles
+  cool: number; pay: number; // Cool Heads / Paymaster rate multipliers (1 = none)
+  notes: string[];         // short extra lines ('Mentor x2', 'Champion'); may be empty
+}
+
+/** Events for the shell; collected by the simulation and handed out by takeEvents(). */
+export type GameEvent =
+  | { kind: 'worldAge'; age: AgeIx; wave: number }                // the world advanced (after the age-boss wave)
+  | { kind: 'tech'; age: AgeIx; unlocked: TowerId[] }             // tech level raised; one epic perk pick queued
+  | { kind: 'pick'; towerId: number; reason: 'build' | 'advance' } // a tower gained a banked pick (UI may open the sheet)
+  | { kind: 'ageBoss'; age: AgeIx; wave: number }                 // an age-boss wave was sent
+  | { kind: 'epic'; source: 'tech' | 'wonder' };                  // an epic perk pick was queued
 
 export interface GameOptions { fx?: FxSink; sfx?: SfxSink; meta?: MetaLevels; seed?: number }
 
@@ -200,7 +379,9 @@ export interface GameApi extends RenderState {
   build(type: TowerId, c: number, r: number): Tower | null; // null if blocked or too expensive
   // count is 1, 10 or Infinity ("max"). levels = how many levels current gold buys (0 if none);
   // cost = total price of those levels, or the price of ONE level when levels is 0.
-  upgradeQuote(t: Tower, track: Track, count: number): { levels: number; cost: number; maxed: boolean };
+  // Five-per-age rule (BUILD_PLAN.md "Semantics"): before Future, count is clamped to 5 - ageUps, so x10/Max
+  // stop at the age step; at 5/5 needAdvance is true and nothing can be bought.
+  upgradeQuote(t: Tower, track: Track, count: number): UpgradeQuote;
   upgrade(t: Tower, track: Track, count: number): number; // returns levels bought
   sellValue(t: Tower): number;
   sell(t: Tower): number;
@@ -216,6 +397,31 @@ export interface GameApi extends RenderState {
   readonly canCall?: boolean;
   perkChoices(): PerkDef[];            // three options while pendingPerks > 0 (stable until picked)
   pickPerk(id: string): void;
+
+  // ---------- ages and abilities (added by the architect; semantics in concept/docs/BUILD_PLAN.md) ----------
+  readonly wavesToAdvance: number;     // waves still to be SENT before the world advances: 30 - (wave % 30) style count;
+                                       // 0 while the age-boss wave is out and the world has not advanced yet; Infinity in Future
+  readonly techLevel: AgeIx;           // highest age any tower reached this run; never goes down (selling does not lower it)
+  readonly pendingEpic: number;        // epic perk picks queued (tech level, Wonder); offered before level-up perks
+  readonly picksWaiting: number;       // sum of pendingPicks over all towers (HUD "2 picks waiting")
+  isUnlocked(type: TowerId): boolean;  // techLevel >= FAMILIES[type].unlockTech
+  modes(t: Tower): TargetMode[];       // targeting modes offered for this tower now ([] = no targeting control)
+  advanceQuote(t: Tower): AdvanceQuote;
+  /** Pays the age step, morphs the tower, then takes the pick on `path`, or banks it when path is null ("Later").
+   * Returns false (and changes nothing) when not ready, not affordable, or the path is complete. */
+  advance(t: Tower, path: PathIx | null): boolean;
+  /** Spends one banked pick on `path`. False if none banked or the path is complete. */
+  pick(t: Tower, path: PathIx): boolean;
+  canChangePick(t: Tower): boolean;    // lastPick >= 0 && wave === lastPickWave
+  /** Moves the most recent pick to another path for free (removes that tier, adds the other path's next tier). */
+  changePick(t: Tower, path: PathIx): boolean;
+  /** The three cards for this tower's next pick. forAdvance: numbers include the age step (Advance sheet). */
+  pickOffer(t: Tower, forAdvance: boolean): PickCard[];
+  boostInfo(t: Tower): BoostInfo;
+  epicChoices(): PerkDef[];            // three epic perks while pendingEpic > 0 (stable until picked)
+  pickEpic(id: string): void;
+  /** Events since the last call, oldest first; the list is handed over (the simulation starts a new one). */
+  takeEvents(): GameEvent[];
 }
 
 // ---------- visuals ----------

@@ -228,7 +228,7 @@ export function renderSprite(model, win, ppt, opts = {}) {
   scene.remove(dl);
   for (const [m, v] of emis) m.emissiveIntensity = v;
   scene.environment = envTex;
-  scene.environmentIntensity = opts.env ?? 0.3;
+  scene.environmentIntensity = opts.env ?? 0.24;
   cam.layers.set(0);
   renderer.setRenderTarget(tmp); renderer.clear();
   renderer.render(scene, cam);

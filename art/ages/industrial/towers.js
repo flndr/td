@@ -252,11 +252,11 @@ export function signalTower({ t = 0 } = {}) {
   // anim: semaphore arms and whistle steam
   const anim = K.group(); root.add(anim);
   const ph = t * Math.PI * 2;
-  const arms = [[0.6 + 0.5 * Math.sin(ph), H - 0.18, 1], [-0.9 + 0.6 * Math.sin(ph + 2.1), H - 0.36, -1]];
+  const arms = [[0.7 + 0.6 * Math.sin(ph), H - 0.14, 1], [-0.5 + 0.6 * Math.sin(ph + 2.1), H - 0.36, 1]];
   for (const [ang, y, side] of arms) {
     const a = K.group(); a.position.set(mx + side * 0.03, y, mz + 0.07); a.rotation.z = side * ang; anim.add(a);
-    a.add(K.box(0.3, 0.06, 0.022, wh, 0.006, side * 0.16, -0.03, 0));
-    a.add(K.box(0.08, 0.062, 0.024, K.paint(0x2a2c30, { panels: 0 }), 0.004, side * 0.27, -0.031, 0));
+    a.add(K.box(0.34, 0.065, 0.024, wh, 0.006, side * 0.18, -0.032, 0));
+    for (const u of [0.12, 0.3]) a.add(K.box(0.06, 0.067, 0.026, K.paint(0x2a2c30, { panels: 0 }), 0.004, side * u, -0.033, 0));
     a.add(K.at(K.sphere(0.012, K.glow(ROLE.rally, 2)), side * 0.02, 0, 0.012));
   }
   const u = t;

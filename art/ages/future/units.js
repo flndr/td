@@ -167,39 +167,44 @@ export function technician(phase = 0) {
   return h.g;
 }
 
-// champion: a two-legged walker, a broad wedge hull on forward-kneed legs, twin side cannons
+// champion: a two-legged walker. A compact armoured cab with a dark canopy rides between two big hip
+// actuators; forward-kneed legs stand clear of the hull on both sides; cannons under the cab.
 export function walker(phase = 0) {
   const g = K.group();
   const r = redP(), ra = redA(), rd = redD(), dk = gph(), jt = K.steel(0x55595e);
   const s0 = Math.sin(phase * Math.PI * 2), c0 = Math.cos(phase * Math.PI * 2);
-  const hipY = 0.34, bob = Math.abs(c0) * 0.012;
+  const hipY = 0.36, bob = Math.abs(c0) * 0.012, HX = 0.22;
   for (const side of [-1, 1]) {
-    const leg = K.group(); leg.position.set(side * 0.15, hipY, 0); g.add(leg);
-    const sw = side * s0 * 0.4, lift = Math.max(0, side * c0) * 0.45;
-    leg.rotation.x = sw - lift * 0.4;
-    leg.add(K.at(K.sphere(0.05, jt), 0, 0, 0));
-    leg.add(K.box(0.08, 0.17, 0.09, ra, 0.02, 0, -0.17, 0.0));
-    const knee = K.group(); knee.position.set(0, -0.16, 0.0); knee.rotation.x = lift * 1.0 + 0.0; leg.add(knee);
-    knee.add(K.at(K.sphere(0.04, jt), 0, 0, 0));
-    knee.add(K.box(0.06, 0.16, 0.07, dk, 0.014, 0, -0.16, 0));
-    knee.add(K.box(0.07, 0.07, 0.05, rd, 0.014, 0, -0.06, 0.035)); // knee guard
-    const ft = K.group(); ft.position.set(0, -0.16, 0); ft.rotation.x = -(sw - lift * 0.4) - lift; knee.add(ft);
-    ft.add(K.box(0.11, 0.035, 0.18, dk, 0.012, 0, -0.02, 0.03));
-    ft.add(K.box(0.11, 0.012, 0.05, ra, 0.004, 0, 0.012, 0.09));
+    const leg = K.group(); leg.position.set(side * HX, hipY, 0); g.add(leg);
+    const sw = side * s0 * 0.42, lift = Math.max(0, side * c0) * 0.45;
+    leg.rotation.x = sw - lift * 0.4 - 0.25;
+    leg.add(K.box(0.075, 0.18, 0.085, ra, 0.02, 0, -0.18, 0.0));
+    leg.add(K.box(0.08, 0.05, 0.07, rd, 0.012, 0, -0.1, 0.035));
+    const knee = K.group(); knee.position.set(0, -0.17, 0.0); knee.rotation.x = lift * 1.0 + 0.5; leg.add(knee);
+    knee.add(K.at(K.sphere(0.042, jt), 0, 0, 0));
+    knee.add(K.box(0.06, 0.18, 0.065, dk, 0.014, 0, -0.18, 0));
+    knee.add(K.box(0.074, 0.08, 0.04, ra, 0.014, 0, -0.08, 0.035)); // shin guard
+    const ft = K.group(); ft.position.set(0, -0.18, 0); ft.rotation.x = -(sw - lift * 0.4 - 0.25) - (lift + 0.5); knee.add(ft);
+    ft.add(K.box(0.1, 0.03, 0.17, dk, 0.012, 0, -0.012, 0.035));
+    ft.add(K.box(0.1, 0.014, 0.05, ra, 0.004, 0, 0.016, 0.09));
   }
   const hull = K.group(); hull.position.y = hipY + bob; g.add(hull);
-  hull.add(K.box(0.24, 0.07, 0.16, dk, 0.02, 0, -0.02, 0));
-  hull.add(K.profile([[-0.24, 0.0], [0.2, 0.0], [0.32, 0.07], [0.2, 0.17], [-0.18, 0.19], [-0.26, 0.11]], 0.4, r, 0.02).translateY(0.04));
-  hull.add(K.box(0.18, 0.04, 0.3, ra, 0.014, 0, 0.22, -0.05)); // spine
-  hull.add(K.box(0.26, 0.03, 0.02, visor(), 0.006, 0, 0.13, 0.26).rotateX(-0.6)); // sensor slit
-  hull.add(K.box(0.14, 0.012, 0.012, redL(2.6), 0.003, 0, 0.16, 0.255));
+  // hip actuators outside the cab
   for (const side of [-1, 1]) {
-    const pod = K.group(); pod.position.set(side * 0.25, 0.1, 0.02); hull.add(pod);
-    pod.add(K.box(0.08, 0.08, 0.2, rd, 0.016, 0, -0.04, 0));
-    const b = K.barrel(0.02, 0.16, dk, 12); b.position.set(0, 0.0, 0.08); pod.add(b);
-    pod.add(K.at(K.sphere(0.012, redL(2.4)), 0, 0.0, 0.245));
+    const act = K.barrel(0.075, 0.1, jt, 18); act.rotation.y = Math.PI / 2 * side; act.position.set(side * 0.13, 0.02, 0); hull.add(act);
+    const cap = K.barrel(0.06, 0.02, ra, 18); cap.rotation.y = Math.PI / 2 * side; cap.position.set(side * 0.23, 0.02, 0); hull.add(cap);
   }
-  hull.add(K.at(K.vent(0.14, 0.04, 0.08, dk, jt), 0, 0.2, -0.17));
+  hull.add(K.box(0.24, 0.08, 0.2, dk, 0.02, 0, -0.04, 0));
+  hull.add(K.profile([[-0.2, 0.0], [0.16, 0.0], [0.26, 0.06], [0.2, 0.15], [-0.14, 0.17], [-0.21, 0.1]], 0.24, r, 0.02).translateY(0.03));
+  hull.add(K.box(0.14, 0.05, 0.16, visor(), 0.02, 0, 0.17, 0.02)); // canopy
+  hull.add(K.box(0.2, 0.03, 0.1, ra, 0.012, 0, 0.19, -0.13));
+  hull.add(K.box(0.12, 0.012, 0.012, redL(2.6), 0.003, 0, 0.11, 0.235));
+  // twin cannons slung under the cab
+  for (const side of [-1, 1]) {
+    const b = K.barrel(0.024, 0.24, dk, 12); b.position.set(side * 0.06, -0.03, 0.05); hull.add(b);
+    hull.add(K.at(K.sphere(0.013, redL(2.4)), side * 0.06, -0.03, 0.3));
+  }
+  hull.add(K.at(K.vent(0.12, 0.04, 0.06, dk, jt), 0, 0.21, -0.18));
   return g;
 }
 
@@ -247,11 +252,12 @@ export function harvester(phase = 0) {
       const hip = K.group(); hip.position.set(s * 0.2, bodyY - 0.03, z); g.add(hip);
       hip.rotation.y = s * (k - 1) * -0.45 + sw * 0.28 * s * -1;
       hip.add(K.at(K.sphere(0.045, al), 0, 0, 0));
-      const up = [s * 0.32, 0.2 + lift * 0.08, 0], kn = [s * 0.56, -bodyY + 0.03 + lift * 0.06, 0];
-      hip.add(K.taper([[0, 0, 0], [s * 0.16, 0.14 + lift * 0.04, 0], up], 0.042, 0.03, shellR, 10, 8));
-      hip.add(K.at(K.sphere(0.034, al), ...up));
-      hip.add(K.taper([up, [s * 0.47, 0.0 + lift * 0.05, 0], kn], 0.026, 0.008, shellD, 12, 8));
-      hip.add(K.taper([[s * 0.2, 0.12 + lift * 0.04, 0], [s * 0.3, 0.2 + lift * 0.07, 0]], 0.05, 0.035, shellR, 6, 8));
+      const up = [s * 0.4, 0.24 + lift * 0.08, 0], kn = [s * 0.7, -bodyY + 0.03 + lift * 0.07, 0];
+      hip.add(K.taper([[0, 0, 0], [s * 0.2, 0.18 + lift * 0.04, 0], up], 0.055, 0.038, shellR, 10, 8));
+      hip.add(K.at(K.sphere(0.042, al), ...up));
+      hip.add(K.taper([up, [s * 0.6, 0.06 + lift * 0.06, 0], kn], 0.036, 0.012, flesh, 12, 8));
+      hip.add(K.taper([up, [s * 0.52, 0.18 + lift * 0.06, 0], [s * 0.6, 0.06 + lift * 0.06, 0]], 0.042, 0.02, shellD, 8, 8));
+      hip.add(K.taper([[s * 0.66, -bodyY + 0.12 + lift * 0.07, 0], kn], 0.016, 0.004, bone, 4, 6));
     }
   });
   return g;

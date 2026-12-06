@@ -146,7 +146,7 @@ export function netThrower({ t = 0 } = {}) {
 // Idle: the scale beam tips and settles, a coin glints.
 export function tradingPost({ t = 0 } = {}) {
   const root = K.group(pad('treasury', { r: 0.43 }));
-  const wd = timber(), pl = boards(), gold = K.cloth(ROLE_PAINT.treasury, { side: THREE.DoubleSide, c2: 0x8a6a20 }), lin = K.cloth(0xb3a888, { side: THREE.DoubleSide });
+  const wd = timber(), pl = boards(), gold = K.cloth(0xc89e2c, { side: THREE.DoubleSide, c2: 0x8a6a20 }), lin = K.cloth(0xb3a888, { side: THREE.DoubleSide });
   const tc = K.terracotta(0xa0603c), tc2 = K.terracotta(0x8e6a48, { c2: 0x6a4a30 });
   root.add(K.box(0.56, 0.03, 0.44, pl, 0.006, 0, 0.055, -0.03));
   // posts: back ones taller, so the awning slopes down to the front

@@ -806,7 +806,7 @@
               "effort": "small",
               "extends": "bomblet flag depth 2",
               "works_with": null,
-              "card_numbers": "Blasts per shell 4 -> 10",
+              "card_numbers": "Blasts per shell 6 -> 12",
               "showpiece": false
             },
             {
@@ -1111,7 +1111,7 @@
               "effort": "small",
               "extends": "freeze() gate (Deep Freeze path)",
               "works_with": null,
-              "card_numbers": "Freeze all in {range} tiles every 6 s",
+              "card_numbers": "Freeze all in {field} tiles every 6 s",
               "showpiece": false
             },
             {
@@ -1274,7 +1274,7 @@
               "tier": 5,
               "name": "Shared Chill",
               "line": "Towers within 2.5 tiles carry its cold: their hits slow and expose.",
-              "rule": "Every tower within 2.5 tiles applies this Snare's slow (its current value, 1.0 s) and its Brittle Exposed on every hit, wherever that hit lands.",
+              "rule": "Every tower within 2.5 tiles applies this Snare's slow (its current value, 1.0 s) and its Brittle Exposed on every direct hit, wherever that hit lands (secondary hits such as bounces, arcs and fragments do not carry it).",
               "numbers": {
                 "reach": 2.5,
                 "slow_time": 1.0
@@ -1843,7 +1843,7 @@
               "effort": "medium",
               "extends": "dynamic boost fields (dynD, dynR) at 4 Hz",
               "works_with": null,
-              "card_numbers": "Boost {buffDmg} -> up to {2*buffDmg}",
+              "card_numbers": "Boost +{buffDmg%}% -> up to +{2*buffDmg%}%",
               "showpiece": false
             },
             {
@@ -1908,7 +1908,7 @@
               "effort": "small",
               "extends": "champion id saved on the Rally",
               "works_with": null,
-              "card_numbers": "Champion: +{buffDmg} -> +{3*buffDmg}",
+              "card_numbers": "Champion: +{buffDmg%}% -> +{3*buffDmg%}%",
               "showpiece": false
             },
             {
@@ -2081,7 +2081,7 @@
               "effort": "small",
               "extends": "recompute() pass",
               "works_with": null,
-              "card_numbers": "All {n_towers} towers: +{0.5*buffDmg}",
+              "card_numbers": "All {n_towers} towers: +{0.5*buffDmg%}%",
               "showpiece": true
             }
           ]
@@ -2376,7 +2376,7 @@
               "effort": "small",
               "extends": "one never-expiring zone per tower",
               "works_with": null,
-              "card_numbers": "Permanent cloud {1.7} tiles",
+              "card_numbers": "Permanent cloud {2.125*radius} tiles",
               "showpiece": true
             }
           ]
@@ -2798,7 +2798,7 @@
               "effort": "small",
               "extends": "tracer + hurt() on payout",
               "works_with": null,
-              "card_numbers": "Payout {income} -> {0.5*income} gold + volley",
+              "card_numbers": "Payout {income} -> {gold_share*income} gold + volley",
               "showpiece": false
             },
             {
@@ -2933,7 +2933,7 @@
               "effort": "small",
               "extends": "addXp()",
               "works_with": null,
-              "card_numbers": "Payout {income} -> {0.5*income} gold + XP",
+              "card_numbers": "Payout {income} -> {gold_share*income} gold + XP",
               "showpiece": false
             },
             {

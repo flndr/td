@@ -132,7 +132,7 @@ export function palisade(L, seed = 1) {
 export function stoneGate() {
   const g = K.group(), part = K.group();
   const st = (c) => K.stone(c, { c2: 0x5a6038 });
-  const cols = [0x857c6c, 0x77705f, 0x8c8272];
+  const cols = [0x746c5e, 0x686254, 0x7a7264];
   for (const s of [-1, 1]) {
     let y = 0;
     for (let k = 0; k < 4; k++) {
@@ -143,7 +143,7 @@ export function stoneGate() {
       part.add(b); y += h;
     }
   }
-  const lin = K.box(1.26, 0.13, 0.26, st(0x80786a), 0.035, 0, 0.6, 0);
+  const lin = K.box(1.26, 0.13, 0.26, st(0x70695c), 0.035, 0, 0.6, 0);
   lin.geometry = K.lumpy(lin.geometry, 0.014, 10, 3);
   part.add(lin);
   // a capstone and two torches in brackets
@@ -173,7 +173,7 @@ export function mudWall(L) {
 /** The defended gate: a temple pylon gateway facing the camera, two battered towers with a lintel and fire bowls. */
 export function pylon() {
   const g = K.group(), part = K.group();
-  const plas = K.plaster(0xb2a184, { c2: 0x8e7a5c, size: 0.12 }), mb = K.mudBrick(0xa08a68), dk = K.plaster(0x8a7658, { c2: 0x6a5840 });
+  const plas = K.plaster(0x9a8a6c, { c2: 0x7a684c, size: 0.12 }), mb = K.mudBrick(0xa08a68), dk = K.plaster(0x6e5e46, { c2: 0x54462f });
   const band = K.cloth(0x2f5f8a, { side: THREE.FrontSide }), white = K.cloth(0xd8d4c8, { side: THREE.FrontSide });
   for (const s of [-1, 1]) {
     // a battered (tapering) tower: wide at the foot, narrower at the top
@@ -203,11 +203,12 @@ export function pylon() {
   // fire bowls on stands in front of each tower
   for (const s of [-1, 1]) {
     const x = s * 0.5, z = 0.3;
-    part.add(K.at(K.cyl(0.03, 0.045, 0.2, mb, 10), x, 0, z));
+    part.add(K.at(K.cyl(0.04, 0.06, 0.2, K.mudBrick(0x7a6650), 10), x, 0, z));
     part.add(K.at(K.lathe([[0, 0], [0.04, 0], [0.085, 0.05], [0.09, 0.065], [0.08, 0.065], [0.06, 0.03], [0, 0.03]], dullBronze(), 18), x, 0.2, z));
     part.add(K.at(K.sphere(0.065, K.glow(0xff8a2a, 2.6)), x, 0.26, z));
     part.children[part.children.length - 1].scale.set(1, 0.5, 1);
-    part.add(K.at(K.cyl(0.0, 0.05, 0.1, K.glow(0xffc060, 2.2), 10), x, 0.26, z));
+    part.add(K.at(K.cyl(0.0, 0.06, 0.17, K.glow(0xffc060, 2.4), 10), x, 0.25, z));
+    part.add(K.at(K.cyl(0.0, 0.03, 0.1, K.glow(0xfff0b0, 2.6), 8), x + 0.02, 0.33, z));
   }
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);

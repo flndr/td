@@ -9,7 +9,8 @@
 //   - a bump (relief) from the pattern, so seams, mortar joints and plank gaps catch the light
 //   - userData.edge (0..2) and userData.wear (0..1) read by the renderer's detail pass: how much convex
 //     edges brighten and how far worn edges lose their paint colour.
-// All sizes are in tiles. Options common to all: { rough, metal, grime, scale, bump, edge, wear, c2 }.
+// All sizes are in tiles. Options common to all: { rough, metal, grime, scale, bump, edge, wear, c2, spec }.
+// spec (0..1): strength of the dielectric highlight; lower it for deep saturated paint (team red: 0.3).
 import { THREE } from './core.js';
 
 const cache = new Map();
@@ -270,9 +271,10 @@ export function surface(kind, color, o = {}) {
   if (cache.has(key)) return cache.get(key);
   const K = KINDS[kind];
   if (K === undefined) throw new Error('unknown material kind ' + kind);
-  const P = o.physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const phys = o.physical || o.spec !== undefined;
+  const P = phys ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const m = new P({ color, roughness: o.rough ?? 0.7, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors, flatShading: !!o.flat });
-  if (o.physical) { m.clearcoat = o.clearcoat ?? 0; m.clearcoatRoughness = 0.3; }
+  if (phys) { m.clearcoat = o.clearcoat ?? 0; m.clearcoatRoughness = 0.3; if (o.spec !== undefined) m.specularIntensity = o.spec; }
   if (o.emissive !== undefined) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; }
   const c2 = o.c2 ?? darker(color, 0.6);
   const uni = {

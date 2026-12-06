@@ -333,7 +333,12 @@ export interface AdvanceQuote {
 }
 
 /** Numbers shown on a pick card: a tower's stats plus its dps, as they would be. */
-export interface StatView extends TowerStats { dps: number }
+export interface StatView extends TowerStats {
+  dps: number;
+  /** Added by the simulation core: false when the tower's tiers change what a shot does in ways dps cannot
+   *  count (bomblets, pierces, bounces, volleys ...): show the stat lines without a DPS figure. Absent = true. */
+  dpsKnown?: boolean;
+}
 
 /** One card of the pick sheet (FINAL.md 5.1). */
 export interface PickCard {
@@ -434,6 +439,8 @@ export interface GameApi extends RenderState {
   makeChampion?(rally: Tower, towerId: number): boolean;
   /** Family-specific panel numbers for a tower (allocates: UI only). */
   familyView?(t: Tower): FamilyView;
+  /** Whether dps(t) is an honest figure for this tower's build (see StatView.dpsKnown). */
+  dpsKnown?(t: Tower): boolean;
 }
 
 /** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */

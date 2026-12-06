@@ -18,19 +18,19 @@ import type {
 } from './types';
 import type { SoundName } from './audio';
 import {
-  AB_SLOTS, EMPTY_HOOKS, MAX_MULTI, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, EMPTY_HOOKS, MAX_MULTI, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
 import * as St from './abilities/statuses';
 import { cardLine } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
-import { stormChargeArc } from './abilities/storm';
+import { shotCap, stormChargeArc } from './abilities/storm';
 import { sharedChillHit } from './abilities/snare';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
-  ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
+  ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
@@ -78,10 +78,13 @@ const STRIKE_LOCK = 0.5;     // a struck tile is locked this long against other 
 const TRACER_GAP = 1 / 30;   // tracer coalescing: one tracer per target slot per 1/30 s
 const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
-const BEAM_CROSSING = 1.5;   // lane-distance jump that starts a new lane crossing of a beam (falloff per crossing)
 const PICK_EPIC_RARITY = 2;
 /** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
 const HIRE_VALUE = 0.2;
+/** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
+const TUITION_VALUE = 0.5;
+/** Hired damage per gold at most what the board's combat towers deal per gold invested in this many seconds. TUNE. */
+const HIRE_SECONDS = 60;
 // Tower marks written by other towers' aura hooks: cleared at the start of every recompute().
 const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLED | TM_PAID | TM_LOOKOUT;
 const BOG: TierId = 'plague.flood.4';
@@ -98,6 +101,9 @@ for (const f of FAMILY_IDS) {
   FIRE_SND[f] = AGE_IDS.map((a) => fireSound(f, a));
   IMPACT_SND[f] = AGE_IDS.map((a) => impactSound(f, a));
 }
+
+/** Hooks that cannot change damage beyond the tower's stats (dpsKnown). */
+const DPS_SAFE = new Set(['stats', 'cardVars', 'picked', 'built', 'advanced', 'sold', 'aura', 'boost']);
 
 const FAMILY_LIST: readonly FamilyModule[] = FAMILY_IDS.map((f) => FAMILY_MODULES[f]);
 const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.stepFamily);
@@ -169,6 +175,10 @@ export class Game implements GameApi {
   private deathFams: FamilyModule[] = [];
   private anyCharge = false;
   private wHpPerGold = 1;
+  private effT = 0;           // board efficiency sampling (ctx.hpPerGold)
+  private effLast = 0;
+  private effRate = 0;        // moving average of combat damage dealt per second while waves are out
+  private combatSpent = 0;    // gold in non-Treasury towers (recompute)
   private wXpPerGold = 1;
   private wGold = 0;
   private readonly ctx: AbilityCtx;
@@ -252,7 +262,7 @@ export class Game implements GameApi {
   }
 
   cost(type: TowerId): number {
-    return Math.round(TOWERS[type].cost * Math.pow(COPY_COST_GROWTH, this.owned[type]) * this.mods.cost);
+    return Math.round((TOWERS[type].cost * Math.pow(COPY_COST_GROWTH, this.owned[type]) + SKIP_PRICE[type]) * this.mods.cost);
   }
 
   isUnlocked(type: TowerId): boolean { return this.techLevel >= FAMILIES[type].unlockTech; }
@@ -266,7 +276,7 @@ export class Game implements GameApi {
     const fam = FAMILIES[type];
     const age = fam.firstAge;
     const t: TowerX = {
-      id: this.nextId++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier: age, spent: price,
+      id: this.nextId++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: skippedLevels(type), tier: age, spent: price,
       mode: 'first', s: emptyStats(), angle: -Math.PI / 2, cd: 0, charge: 1, recoil: 0, buffed: false,
       kills: 0, dealt: 0, born: this.time, tierAt: -1, tiles: new Int32Array(0), aim: null, bd: 0, br: 0,
       age, form: formId(type, age), ageUps: 0, paths: [0, 0, 0], pendingPicks: fam.buildPick ? 1 : 0, lastPick: -1,
@@ -370,13 +380,35 @@ export class Game implements GameApi {
       case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo * dyn;
       case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
       case 'storm': {
-        let sum = 0; let f = 1;
-        for (let i = 0; i <= s.chain; i++) { sum += f; f = Math.max(0.3, f * 0.85); }
+        // hits per shot from the tiers (Fork: a tree, falloff per generation; Storm Tree / Thunderclap: none)
+        const cap = shotCap(x);
+        const fork = hasTier(t, 'storm.fork.1'), tree = hasTier(t, 'storm.fork.3');
+        const flat = tree || hasTier(t, 'storm.thunder.1');
+        let sum = 0, f = 1, n = 0, gen = 1;
+        while (n < cap) {
+          const k = Math.min(cap - n, gen);
+          sum += k * f; n += k;
+          if (!flat) f = Math.max(0.3, f * 0.85);
+          gen = fork ? gen * (tree && n === 1 ? 3 : 2) : 1;
+        }
         return s.dmg * s.rate * critF * echo * sum * dyn;
       }
       case 'plague': return s.dmg * 2 * dyn;
       default: return 0;
     }
+  }
+
+  /** dps(t) counts what the stats say; tiers whose hooks change a shot beyond them make it a guess. */
+  dpsKnown(t: Tower): boolean {
+    const m = FAMILY_MODULES[t.type];
+    for (let p = 0; p < 3; p++) {
+      for (let k = 0; k < t.paths[p] && k < m.paths[p].length; k++) {
+        const impl = m.paths[p][k];
+        if (t.type === 'storm' && (impl.id === 'storm.fork.1' || impl.id === 'storm.fork.3' || impl.id === 'storm.thunder.1')) continue;
+        for (const key in impl.hooks) if (!DPS_SAFE.has(key)) return false;
+      }
+    }
+    return true;
   }
 
   // =====================================================================================
@@ -479,7 +511,7 @@ export class Game implements GameApi {
   pickOffer(t: Tower, forAdvance: boolean): PickCard[] {
     const x = t as TowerX;
     const out: PickCard[] = [];
-    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x) };
+    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
     const save = { age: x.age, paths: [x.paths[0], x.paths[1], x.paths[2]] as [number, number, number], hk: x.hk, s: cloneStats(x.s) };
     const advance = forAdvance && x.age < FUTURE;
     if (advance) x.age = (x.age + 1) as AgeIx;
@@ -495,7 +527,7 @@ export class Game implements GameApi {
         x.paths[p] = owned + 1;
         x.hk = buildHooks(x);
         this.restat(x);
-        after = { ...cloneStats(x.s), dps: this.dps(x) };
+        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
         const vars: Record<string, number> = {
           ...(base as unknown as Record<string, number>), critMul: this.mods.critMul, wave: this.wave,
           wave_gold: this.wGold, n_towers: this.towers.length,
@@ -588,11 +620,12 @@ export class Game implements GameApi {
     this.mods = m;
     const ctx = this.ctx;
     const towers = this.towers;
-    let bounty = 0;
+    let bounty = 0, combat = 0;
     for (const t of towers) {
       this.computeStats(t);
-      if (t.type === 'treasury') bounty += t.s.bounty;
+      if (t.type === 'treasury') bounty += t.s.bounty; else combat += t.spent;
     }
+    this.combatSpent = combat;
     this.bounty = bounty;
     for (const t of towers) {
       t.bd = 0; t.br = 0; t.boostSrc = 0; t.coolRate = 1; t.payRate = 1; t.rangeAdd = 0; t.ascend = 1; t.patron = 1;
@@ -645,7 +678,7 @@ export class Game implements GameApi {
     const m = this.mods;
     const tm = m.t[t.type];
     const v = (i: 0 | 1 | 2) => (st[i].mode === 'mul' ? Math.pow(1 + st[i].step, t.lv[i]) : st[i].step * t.lv[i]);
-    const steps = t.age - FAMILIES[t.type].firstAge; // age steps taken
+    const steps = t.age; // power step per age from Stone, whatever the family's first age (power bands)
     const ageDmg = steps > 0 ? Math.pow(AGE_STEP.dmg, steps) : 1;
     const s = t.s;
     s.dmg = b.dmg * ageDmg * m.dmg * tm.dmg;
@@ -814,7 +847,7 @@ export class Game implements GameApi {
     // Scaled so that gold turned into damage (Mercenaries: 2-3 x G x hpPerGold) can never pay itself back
     // through kill gold: the hired hp is worth at most HIRE_VALUE x 3 of the gold that hired it.
     this.wHpPerGold = (hp / g) * HIRE_VALUE;
-    this.wXpPerGold = xp / g;
+    this.wXpPerGold = (xp / g) * TUITION_VALUE;
     this.wGold = def.gold * this.mods.gold;
   }
 
@@ -932,6 +965,13 @@ export class Game implements GameApi {
     this.textTokens = Math.min(4, this.textTokens + 12 * dt);
     this.hitTokens = Math.min(10, this.hitTokens + 40 * dt);
     this.strikeTokens = Math.min(STRIKES_PER_SEC, this.strikeTokens + STRIKES_PER_SEC * dt);
+    this.effT += dt;
+    if (this.effT >= 1) {
+      const d = this.stats.dealt - this.stats.byTower.treasury.dealt;
+      if (this.runs.length > 0) this.effRate += ((d - this.effLast) / this.effT - this.effRate) * 0.1;
+      this.effLast = d;
+      this.effT = 0;
+    }
     this.freeShots = 0;
 
     // Performance safety: with HARD_CAP enemies alive, spawning and the wave timer hold until some die.
@@ -1243,7 +1283,7 @@ export class Game implements GameApi {
    */
   private hurt(e: EnemyX, dmg: number, src: TowerX | null, flags: number): number {
     if (!e.alive || !(dmg > 0)) return 0;
-    if (!(flags & F_DOT)) this.shotHits++;
+    if (!(flags & (F_DOT | F_AREA))) this.shotHits++;
     const time = this.time;
     let critAdd = 0;
     if (src) {
@@ -1682,7 +1722,7 @@ export class Game implements GameApi {
         n = this.queryInto(s.x1, s.y1, s.radius, true, this.qb);
         if (src.type === 'bombard') {
           const f = splashScale(n, s.falloff);
-          for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT);
+          for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT | F_AREA);
           this.fx.blast(s.x1, s.y1, s.radius, src.def.color);
           if (s.gen === 0) { const snd = IMPACT_SND.bombard[s.age]; if (snd) this.towerSound(src, snd); }
         }
@@ -1773,7 +1813,7 @@ export class Game implements GameApi {
         for (let k = 0; k < n; k++) {
           const e = this.qb[k];
           St.poison(e, z.base, linger, src, ctx);
-          this.hurt(e, z.dps * 0.25 * f, src, F_PIERCE | (k < 3 ? 0 : F_QUIET));
+          this.hurt(e, z.dps * 0.25 * f, src, F_PIERCE | F_AREA | (k < 3 ? 0 : F_QUIET));
         }
       }
       if (hooks) for (let k = 0; k < hooks.length; k++) hooks[k](src, z, this.qb, n, ctx);
@@ -1795,7 +1835,7 @@ export class Game implements GameApi {
       St.slow(e, s.slow, s.dur, t, ctx);
       // the shared freeze gate: no bosses, 1.5 s immunity after a thaw, nothing at the live cap
       if (freeze > 0 && !e.boss && this.rnd() < freeze) St.freeze(e, ctx);
-      this.hurt(e, s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
+      this.hurt(e, s.dmg * f, t, F_CRIT | F_AREA | (k < 4 ? 0 : F_QUIET));
     }
     this.fx.ring(t.x, t.y, s.range, t.def.color);
     this.towerSound(t, FIRE_SND[t.type][t.age]);
@@ -1871,7 +1911,7 @@ export class Game implements GameApi {
       let j = i + 1;
       while (j < m && Math.abs(qb[j].d - qb[j - 1].d) <= BEAM_CROSSING) j++;
       const f = splashScale(j - i, soft);
-      for (let k = i; k < j; k++) this.hurt(qb[k], t.s.dmg * f, t, F_CRIT | (quiet++ < 4 ? 0 : F_QUIET));
+      for (let k = i; k < j; k++) this.hurt(qb[k], t.s.dmg * f, t, F_CRIT | F_AREA | (quiet++ < 4 ? 0 : F_QUIET));
       i = j;
     }
     this.fx.beam(t.x, t.y, x1, y1, t.s.width, t.def.color, SHOT_LOOK.marksman[t.age], t.age);
@@ -1882,6 +1922,12 @@ export class Game implements GameApi {
   // =====================================================================================
   // Helpers for the ability context
   // =====================================================================================
+
+  /** See AbilityCtx.hpPerGold. */
+  private hpPerGold(): number {
+    const board = this.effRate > 0 && this.combatSpent > 0 ? (this.effRate / this.combatSpent) * HIRE_SECONDS : Infinity;
+    return Math.min(this.wHpPerGold, board);
+  }
 
   private byId = new Map<number, TowerX>();
   private towerById(id: number): TowerX | null { return this.byId.get(id) ?? null; }
@@ -1981,7 +2027,7 @@ export class Game implements GameApi {
       },
       addXp: (v) => { if (v > 0) g.addXp(v); },
       queueEpic: (source) => { g.pendingEpic++; g.events.push({ kind: 'epic', source }); },
-      get hpPerGold() { return g.wHpPerGold; },
+      get hpPerGold() { return g.hpPerGold(); },
       get xpPerGold() { return g.wXpPerGold; },
       get waveGold() { return g.wGold; },
       get waveProgress() {
@@ -2013,6 +2059,23 @@ const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
  * it, so the total keeps growing (with sqrt n) but a dense swarm does not multiply area damage without limit.
  */
 function splashScale(n: number, soft: number): number { return n <= soft ? 1 : Math.sqrt(soft / n); }
+
+/** Track levels a newly built tower of `type` already has: those of the ages its family skipped. */
+function skippedLevels(type: TowerId): [number, number, number] {
+  const n = FAMILIES[type].firstAge;
+  const tr = TOWERS[type].tracks;
+  return [0, 1, 2].map((k) => Math.min(tr[k].max, SKIPPED_LEVELS[k] * n)) as [number, number, number];
+}
+
+/** Gold an early family would have spent on the skipped levels and age steps (part of the build price). */
+const SKIP_PRICE = {} as Record<TowerId, number>;
+for (const f of FAMILY_IDS) {
+  const lv = skippedLevels(f);
+  let p = 0;
+  for (let k = 0; k < 3; k++) { const tr = TOWERS[f].tracks[k]; for (let L = 0; L < lv[k]; L++) p += tr.cost * Math.pow(tr.growth, L); }
+  for (let a = 0; a < FAMILIES[f].firstAge; a++) p += ADVANCE_BASE[f] * Math.pow(ADVANCE_GROWTH, a);
+  SKIP_PRICE[f] = p;
+}
 
 function emptyStats(): TowerStats {
   return {

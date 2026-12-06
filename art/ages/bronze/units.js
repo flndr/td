@@ -103,7 +103,7 @@ export function axeman(phase = 0) {
   for (let i = 0; i < 5; i++) h.body.add(K.box(0.03, 0.05, 0.012, redCloth(), 0.003, -0.06 + i * 0.03, -0.075, 0.056)); // pteruges
   const ax = K.group();
   ax.add(K.rod([0, -0.12, 0.02], [0, 0.2, -0.03], 0.011, shaft(), 6));
-  const blade = K.extrude([[0, 0], [0.07, -0.04], [0.08, 0.0], [0.07, 0.04]], 0.012, brightBronze(), 0.003);
+  const blade = K.extrude([[0, 0], [0.085, -0.055], [0.1, 0.0], [0.085, 0.055]], 0.014, brightBronze(), 0.003);
   blade.rotation.z = Math.PI / 2; blade.position.set(0.006, 0.17, -0.02); ax.add(blade);
   hold(h.g, h.handR, ax);
   return h.g;
@@ -171,7 +171,7 @@ export function oxCart(phase = 0) {
 export function priest(phase = 0) {
   const robe = redCloth();
   const h = K.humanoid({ phase, pose: 'raise', pack: false, stride: 0.3, headgear: (head) => {
-    head.add(K.cyl(0.03, 0.04, 0.06, K.cloth(0xd8d0b8, { side: THREE.FrontSide }), 14, 0, 0.01, 0));
+    head.add(K.cyl(0.03, 0.04, 0.06, K.cloth(0xa89c80, { side: THREE.FrontSide }), 14, 0, 0.01, 0));
   }, mats: { ...MATS(), bottom: robe } });
   // robe: a cone skirt from the waist
   h.body.add(K.cyl(0.07, 0.1, 0.12, robe, 14, 0, -0.14, 0));
@@ -247,10 +247,10 @@ export function elephant(phase = 0) {
   q.legs.forEach((leg) => leg.scale.set(1.15, 1, 1.15));
   q.body.add(K.rod([0, 0.05, -L / 2], [0, -0.14, -L / 2 - 0.05], 0.014, skinM));
   // caparison: a big red blanket over the back with dark red border
-  const cap = K.lathe([[0.0, 0.23], [0.16, 0.22], [0.25, 0.14], [0.27, 0.02], [0.27, -0.1]], redCloth(), 24);
+  const cap = K.lathe([[0.27, -0.12], [0.27, 0.02], [0.25, 0.14], [0.16, 0.22], [0.0, 0.235]], redCloth(), 24);
   cap.scale.set(1, 1, 1.5); cap.position.set(0, 0.0, -0.02); q.body.add(cap);
   const bd = K.cyl(0.272 * 1.0, 0.272, 0.035, redDark(), 24, 0, -0.13, -0.02); bd.scale.set(1, 1, 1.5); q.body.add(bd);
-  for (let i = 0; i < 9; i++) { const a = -0.4 + i * 0.1; for (const s of [-1, 1]) q.body.add(K.at(K.sphere(0.012, dullBronze()), s * 0.272, -0.14, -0.02 + Math.sin(a * 4) * 0.3)); }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; q.body.add(K.at(K.sphere(0.014, dullBronze()), Math.cos(a) * 0.278, -0.12, -0.02 + Math.sin(a) * 0.278 * 1.5)); }
   // the howdah: a square timber box with red panels and a flat canopy on four posts
   const hw = K.group(); hw.position.set(0, R * 0.95 + 0.0, -0.08); q.body.add(hw);
   const wd = K.wood(0x5a4630), pl = K.planks(0x6e5638, { axis: 'x', size: 0.05 });

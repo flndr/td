@@ -3,9 +3,9 @@
 import * as K from '../../kit/index.js';
 const { THREE, TEAM, TEAM_DARK } = K;
 
-const red = () => K.paint(TEAM, { panels: 0, rough: 0.7, metal: 0 });
-const redPanels = () => K.paint(TEAM, { panels: 0.12, rough: 0.68, metal: 0, wear: 0.4 });
-const redD = () => K.paint(TEAM_DARK, { panels: 0.12, rough: 0.7, metal: 0, wear: 0.4 });
+const red = () => K.paint(TEAM, { panels: 0, rough: 0.7, metal: 0, spec: 0.3 });
+const redPanels = () => K.paint(TEAM, { panels: 0.12, rough: 0.68, metal: 0, wear: 0.4, spec: 0.3 });
+const redD = () => K.paint(TEAM_DARK, { panels: 0.12, rough: 0.7, metal: 0, wear: 0.4, spec: 0.3 });
 const dark = () => K.paint(0x2c2e30, { panels: 0, rough: 0.6 });
 const gun = () => K.gunmetal();
 
@@ -135,23 +135,27 @@ export function armouredCar() {
 // boss: the Tank
 export function tank() {
   const g = K.group();
-  const r = K.paint(0x9e1a12, { panels: 0.14, rough: 0.7, metal: 0, wear: 0.5 }), rd = K.paint(0x64110b, { panels: 0.14, rough: 0.7, metal: 0 }), dk = dark(), stl = K.steel(0x55585c);
+  const r = K.paint(0xa81b13, { panels: 0.14, rough: 0.7, metal: 0, wear: 0.5, spec: 0.3 }), rd = K.paint(0x6a120c, { panels: 0.14, rough: 0.7, metal: 0, spec: 0.3 }), dk = dark(), stl = K.steel(0x55585c);
   const belt = K.surface('panels', 0x262626, { rough: 0.85, size: 0.05, metal: 0.4 }), wm = K.steel(0x3a3c3e);
   for (const s of [-1, 1]) { const tr = K.track(1.22, 0.2, 0.2, belt, wm, 6); tr.position.x = s * 0.36; if (s < 0) tr.rotation.y = Math.PI; g.add(tr); }
+  const gr = K.paint(0x3a3d40, { panels: 0.1, rough: 0.7 });
   for (const s of [-1, 1]) {
-    g.add(K.box(0.24, 0.025, 1.24, rd, 0.008, s * 0.37, 0.205, 0));
-    for (let i = 0; i < 5; i++) g.add(K.box(0.025, 0.11, 0.23, i % 2 ? r : rd, 0.006, s * 0.49, 0.1, -0.48 + i * 0.24));
+    g.add(K.box(0.1, 0.025, 1.18, gr, 0.008, s * 0.3, 0.205, 0)); // narrow fender: track tops stay visible
+    for (let i = 0; i < 4; i++) g.add(K.box(0.025, 0.1, 0.27, i % 2 ? r : rd, 0.006, s * 0.49, 0.06, -0.42 + i * 0.28)); // side skirts
+    for (let i = 0; i < 3; i++) g.add(K.box(0.08, 0.05, 0.12, gr, 0.008, s * 0.33, 0.23, -0.3 + i * 0.3)); // stowage bins
   }
   const hull = K.profile([[-0.6, 0.0], [0.42, 0.0], [0.64, 0.14], [0.6, 0.2], [0.28, 0.27], [-0.62, 0.27], [-0.66, 0.1]], 0.54, r, 0.02);
   hull.position.y = 0.08; g.add(hull);
-  g.add(K.box(0.5, 0.012, 0.6, dk, 0.004, 0, 0.35, -0.2));
-  for (let i = 0; i < 5; i++) g.add(K.box(0.42, 0.012, 0.03, K.steel(0x222222), 0.003, 0, 0.36, -0.4 + i * 0.07));
+  g.add(K.box(0.46, 0.02, 0.42, gr, 0.004, 0, 0.35, -0.34)); // engine deck
+  for (const x of [-0.12, 0.12]) g.add(K.at(K.vent(0.18, 0.03, 0.3, K.paint(0x2a2c2e, { panels: 0 }), K.gunmetal()), x, 0.36, -0.36));
+  g.add(K.at(K.stencil('stripes', 0.3, 0.04, 0xd9aa1c), 0, 0.282, 0.555)); // glacis marking
+  g.children[g.children.length - 1].rotation.x = -0.6;
   for (const s of [-1, 1]) g.add(K.at(K.sphere(0.03, K.glow(0xfff0c0, 1.2)), s * 0.2, 0.28, 0.66));
   for (const s of [-1, 1]) { g.add(K.box(0.12, 0.05, 0.04, K.iron(0x2a2724), 0.008, s * 0.15, 0.27, -0.66)); g.add(K.box(0.05, 0.04, 0.05, K.steel(0x333333), 0.008, s * 0.2, 0.12, 0.66)); }
   const t = K.group(); t.position.set(0, 0.36, -0.05); g.add(t);
   const ts = [[-0.24, -0.32], [0.24, -0.32], [0.3, 0.0], [0.2, 0.3], [-0.2, 0.3], [-0.3, 0.0]];
   const tm = K.extrude(ts, 0.17, r, 0.03); t.add(tm);
-  t.add(K.box(0.2, 0.05, 0.12, dk, 0.01, 0.0, 0.17, -0.18));
+  t.add(K.box(0.24, 0.06, 0.14, gr, 0.01, 0.0, 0.17, -0.18)); // turret bustle rack
   t.add(K.at(K.hatch(0.06, rd, dk), 0.1, 0.17, -0.08));
   t.add(K.box(0.15, 0.11, 0.08, dk, 0.015, 0, 0.03, 0.3));
   const gn = K.barrel(0.036, 0.85, stl, 18); gn.position.set(0, 0.085, 0.32); t.add(gn);
@@ -160,7 +164,7 @@ export function tank() {
   t.add(K.cyl(0.005, 0.005, 0.3, K.steel(0x999999), 6, -0.18, 0.18, -0.22));
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const sd = K.barrel(0.015, 0.06, K.steel(0x2b2b2b)); sd.position.set(s * (0.22 + k * 0.02), 0.13, 0.12 + k * 0.03); sd.rotation.y = s * 0.6; t.add(sd); }
   for (const x of [-0.05, 0.05]) t.add(K.box(0.03, 0.025, 0.02, K.glass(0x6a8aa0), 0.004, x, 0.17, 0.14));
-  for (const s of [-1, 1]) t.add(K.box(0.06, 0.08, 0.2, K.paint(0x5a2a1f, { panels: 0 }), 0.01, s * 0.27, 0.04, -0.1));
+  for (const s of [-1, 1]) t.add(K.box(0.06, 0.08, 0.22, gr, 0.01, s * 0.27, 0.04, -0.1));
   t.add(K.at(K.stencil('number', 0.12, 0.07, 0xe8e2cc, { text: '01' }), 0.0, 0.1, -0.322));
   t.children[t.children.length - 1].rotation.y = Math.PI;
   return g;

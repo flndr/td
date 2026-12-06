@@ -204,9 +204,9 @@ export function mammoth(phase = 0) {
   // hump over the shoulders
   const hump = K.sphere(1, coat, 0, 0.18, 0.2, 18); hump.scale.set(0.22, 0.16, 0.26); q.body.add(hump);
   // red blanket with bone fringe, red stripes of war paint on the flanks
-  const bl = K.lathe([[0.3, -0.06], [0.29, 0.06], [0.24, 0.16], [0.14, 0.24], [0, 0.27]], redHide(), 20); bl.scale.set(1, 1, 1.25); bl.position.set(0, 0.04, -0.05); q.body.add(bl);
-  for (let i = 0; i < 12; i++) for (const s of [-1, 1]) q.body.add(K.box(0.01, 0.06, 0.02, boneMat(), 0.004, s * 0.3, -0.07, -0.38 + i * 0.062));
-  for (const z of [-0.36, 0.36]) for (const s of [-1, 1]) { const st = K.box(0.012, 0.18, 0.05, redPaint(), 0.005, s * 0.265, -0.22, z); st.rotation.z = s * 0.25; q.body.add(st); }
+  const bl = K.lathe([[0.3, -0.08], [0.295, 0.04], [0.26, 0.12], [0.18, 0.19], [0, 0.22]], redHide(), 20); bl.scale.set(1, 1, 1.05); bl.position.set(0, 0.03, -0.14); q.body.add(bl);
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) q.body.add(K.box(0.01, 0.06, 0.02, boneMat(), 0.004, s * 0.3, -0.08, -0.42 + i * 0.07));
+  for (const z of [0.3, 0.4]) for (const s of [-1, 1]) { const st = K.box(0.012, 0.2, 0.045, redPaint(), 0.005, s * 0.262, -0.2, z); st.rotation.z = s * 0.3; q.body.add(st); }
   g.add(q.g);
   // the rider on the neck, with a long spear and a red feather crest
   const h = K.humanoid({ phase: 0.25, stride: 0, pose: 'raise', bulk: 1.1, mats: raiderMats(), headgear: (hd) => {

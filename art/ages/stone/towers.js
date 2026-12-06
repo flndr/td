@@ -28,7 +28,7 @@ export function slingThrower() {
   const turn = K.group(); turn.position.set(0, top, 0); root.add(turn);
   const skin = K.surface('plain', 0xa8785a, { rough: 0.7, grime: 0.15, edge: 0.6, wear: 0 });
   const h = K.humanoid({
-    phase: 0.25, stride: 0.35, pose: 'raise', height: 1.85,
+    phase: 0.25, stride: 0.35, pose: 'raise', height: 1.75,
     mats: { skin, arms: skin, top: hideMat(0x6a4c32), bottom: hideMat(0x54402c), boots: hideMat(0x4a3a2a), gear: dye('shooter') },
     headgear: (hd) => {
       const hair = K.dome(0.04, K.fur(0x2a2018), 14, 0.6); hair.position.set(0, 0.0, -0.006); hd.add(hair);
@@ -37,7 +37,8 @@ export function slingThrower() {
   });
   turn.add(h.g);
   // cyan cape over the shoulders and a cyan sash: the role colour at phone size
-  const cape = K.lathe([[0.082, -0.1], [0.078, 0.0], [0.07, 0.08], [0.05, 0.13], [0.03, 0.14]], dye('shooter', { side: THREE.DoubleSide }), 14, ); cape.scale.set(1, 1, 0.75); cape.position.z = -0.012; h.body.add(cape);
+  const capeG = new THREE.LatheGeometry([[0.07, -0.07], [0.074, 0.0], [0.07, 0.08], [0.055, 0.13], [0.035, 0.145]].map(([r, y]) => new THREE.Vector2(r, y)), 12, Math.PI * 0.55, Math.PI * 0.9);
+  const cape = new THREE.Mesh(capeG, dye('shooter', { side: THREE.DoubleSide })); cape.scale.set(1.05, 1, 0.75); cape.position.z = -0.008; h.body.add(cape);
   h.body.add(K.at(K.torus(0.05, 0.016, K.fur(0x5a4632), 14), 0, 0.125, 0));
   const sash = K.box(0.03, 0.15, 0.086, dye('shooter'), 0.006, 0.0, -0.06, 0); sash.rotation.z = 0.7; h.body.add(sash);
   // left arm points at the target
@@ -49,7 +50,7 @@ export function slingThrower() {
   sl.add(K.tube([[0, 0, 0], [0.012, -0.06, -0.03], [0.01, -0.1, -0.09]], 0.004, rope, 10, 5));
   const pouch = K.sphere(0.034, dye('shooter'), 0.004, -0.1, -0.11, 12); pouch.scale.set(1, 0.7, 1.2); sl.add(pouch);
   sl.add(K.sphere(0.02, rockMat(0x9a8e7a), 0.004, -0.09, -0.115, 10));
-  const mz = K.muzzle(turn, 0.1, 0.74, 0.1);
+  const mz = K.muzzle(turn, 0.1, 0.7, 0.1);
   return { root, turn, muzzles: [mz] };
 }
 
@@ -68,7 +69,7 @@ export function rockThrower() {
   const PY = 0.36; // pivot height
   // forked posts either side, standing in the heap, with blue-painted bands
   for (const s of [-1, 1]) {
-    turn.add(K.rod([s * 0.16, 0.0, -0.03], [s * 0.13, PY - 0.01, 0.0], 0.03, wood));
+    turn.add(K.rod([s * 0.17, 0.0, -0.03], [s * 0.13, PY - 0.01, 0.0], 0.036, wood));
     turn.add(K.rod([s * 0.13, PY - 0.03, 0.0], [s * 0.13, PY + 0.07, 0.045], 0.017, wood));
     turn.add(K.rod([s * 0.13, PY - 0.03, 0.0], [s * 0.13, PY + 0.07, -0.045], 0.017, wood));
     turn.add(K.at(K.cyl(0.036, 0.036, 0.05, blueP, 10), s * 0.145, 0.13, -0.015));
@@ -78,17 +79,17 @@ export function rockThrower() {
   for (const s of [-1, 1]) turn.add(K.at(K.cyl(0.034, 0.034, 0.04, rope, 10), s * 0.13, PY - 0.02, 0));
   // the lever: long end forward and up (the throwing cup), short end back and down (counterweight)
   const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.68; turn.add(arm);
-  const beam = K.barrel(0.036, 0.84, wood, 10, 0.028); beam.position.z = -0.28; arm.add(beam);
-  for (const z of [0.1, 0.3]) { const b = K.barrel(0.04, 0.045, blue, 10); b.position.z = z; arm.add(b); }
+  const beam = K.barrel(0.046, 0.86, wood, 10, 0.034); beam.position.z = -0.28; arm.add(beam);
+  for (const z of [0.08, 0.2, 0.32]) { const b = K.barrel(0.05, 0.05, blue, 10); b.position.z = z; arm.add(b); }
   // throwing cup of blue hide on the long end, with a boulder in it
-  const cup = K.lathe([[0.0, 0.0], [0.06, 0.004], [0.095, 0.035], [0.1, 0.065], [0.094, 0.07]], K.hide(ROLE_PAINT.bombard, { c2: 0x23365e }), 16);
-  cup.position.set(0, 0.016, 0.5); arm.add(cup);
-  arm.add(K.at(stoneLump(31, 0.07, 0.85, rockMat(0x8a7f6c)), 0, 0.03, 0.5));
+  const cup = K.lathe([[0.0, 0.0], [0.07, 0.004], [0.11, 0.04], [0.118, 0.075], [0.11, 0.08]], K.hide(ROLE_PAINT.bombard, { c2: 0x23365e }), 16);
+  cup.position.set(0, 0.02, 0.52); arm.add(cup);
+  arm.add(K.at(stoneLump(31, 0.08, 0.85, rockMat(0x8a7f6c)), 0, 0.04, 0.52));
   // counterweight: stones in a rope net at the short end
   const cw = K.group(); cw.position.set(0, -0.03, -0.26); arm.add(cw);
   cw.add(K.at(stonePile(17, 0.07, 6, 0.05), 0, -0.08, 0));
   for (const a of [0, 1, 2, 3]) { const an = a / 4 * Math.PI * 2 + 0.4; cw.add(K.tube([[0, 0.02, 0], [Math.cos(an) * 0.08, -0.04, Math.sin(an) * 0.08], [Math.cos(an) * 0.06, -0.1, Math.sin(an) * 0.06]], 0.006, rope, 8, 5)); }
-  const mz = K.muzzle(arm, 0, 0.1, 0.5);
+  const mz = K.muzzle(arm, 0, 0.12, 0.52);
   return { root, turn, muzzles: [mz] };
 }
 
@@ -108,8 +109,9 @@ export function tarPit({ t = 0 } = {}) {
   for (const a of [0.6, 2.4, 4.2]) root.add(K.at(K.box(0.05, 0.03, 0.05, daub('snare'), 0.012), Math.cos(a) * 0.335, 0.115, Math.sin(a) * 0.335));
   // bones: ribs rising out of the tar, a long bone and a tusk on the rim
   const bm = boneMat();
-  for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) { const x = -0.13 + i * 0.06, hh = 1 - Math.abs(i - 2) * 0.15; root.add(K.taper([[x, 0.06, -0.06 + sd * 0.1], [x, 0.06 + 0.12 * hh, -0.06 + sd * 0.115], [x, 0.06 + 0.2 * hh, -0.06 + sd * 0.05]], 0.016, 0.007, bm, 12, 6)); }
-  root.add(boneRod([-0.17, 0.085, -0.06], [0.12, 0.085, -0.06], 0.014, bm));
+  const cage = K.group(); cage.position.set(-0.02, 0, 0.0); cage.rotation.set(0, 0.6, 0.22); root.add(cage);
+  for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) { const x = -0.1 + i * 0.065, hh = 1 - Math.abs(i - 1.5) * 0.15; cage.add(K.taper([[x, 0.06, -0.06 + sd * 0.1], [x, 0.06 + 0.12 * hh, -0.06 + sd * 0.115], [x, 0.06 + 0.2 * hh, -0.06 + sd * 0.05]], 0.016, 0.007, bm, 12, 6)); }
+  cage.add(boneRod([-0.15, 0.075, -0.06], [0.14, 0.075, -0.06], 0.016, bm));
   root.add(boneRod([0.1, 0.12, 0.22], [0.3, 0.12, 0.04], 0.02, bm));
   root.add(K.taper([[-0.28, 0.11, 0.14], [-0.17, 0.2, 0.24], [-0.04, 0.19, 0.28]], 0.03, 0.008, bm, 14, 8));
   // two stakes with ice-blue strips (the role colour, and a silhouette above the low ring)

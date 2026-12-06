@@ -9,6 +9,7 @@ export interface RunResult {
   bot: string; seed: number; wave: number; kills: number; perks: number; peak: number; level: number;
   firstLevelWave: number; perksBy30: number; minutes: number; msPerStep: number;
   incomeBands: number[]; share: Record<TowerId, number>; avgLive12: number; over200From12: number; over150From20: number;
+  spentShare: Record<TowerId, number>;
   waveSecs: number; worldAge: number; techLevel: number; advances: number; tiers: number;
 }
 
@@ -54,6 +55,11 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   const total = TOWER_ORDER.reduce((a, k) => a + g.stats.byTower[k].dealt, 0) || 1;
   const share = {} as Record<TowerId, number>;
   for (const k of TOWER_ORDER) share[k] = g.stats.byTower[k].dealt / total;
+  const spentShare = {} as Record<TowerId, number>;
+  for (const k of TOWER_ORDER) spentShare[k] = 0;
+  let spentTot = 0;
+  for (const t of g.towers) if (t.type !== 'rally') { spentShare[t.type] += t.spent; spentTot += t.spent; }
+  for (const k of TOWER_ORDER) spentShare[k] /= spentTot || 1;
   const bandsPerWave = income.map((v, i) => {
     const lo = i === 0 ? 1 : BANDS[i - 1] + 1;
     const hi = Math.min(BANDS[i], g.wave);
@@ -63,7 +69,7 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   return {
     bot: bot.name, seed, wave: g.wave, kills: g.stats.kills, perks: g.level - 1, peak, level: g.level,
     firstLevelWave, perksBy30, minutes: g.time / 60, msPerStep: stepMs / steps, incomeBands: bandsPerWave,
-    share, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
+    share, spentShare, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
     waveSecs: g.time / Math.max(1, g.wave), worldAge: g.worldAge, techLevel: g.techLevel, advances,
     tiers: g.towers.reduce((a, t) => a + t.paths[0] + t.paths[1] + t.paths[2], 0),
   };
@@ -102,13 +108,15 @@ if (import.meta.main) {
         r.incomeBands.map(k).join(' '),
       );
     }
-    const share = {} as Record<string, number>;
-    for (const r of res) for (const t of TOWER_ORDER) share[t] = (share[t] ?? 0) + r.share[t] / res.length;
+    const share = {} as Record<string, number>, sp = {} as Record<string, number>;
+    for (const r of res) for (const t of TOWER_ORDER) { share[t] = (share[t] ?? 0) + r.share[t] / res.length; sp[t] = (sp[t] ?? 0) + r.spentShare[t] / res.length; }
     const waves = res.map((r) => r.wave).sort((a, b) => a - b);
     const avg = (f: (r: RunResult) => number) => res.reduce((a, r) => a + f(r), 0) / res.length;
     console.log(`  -> ${name}: mean kills ${avg((r) => r.kills).toFixed(0)}, mean live@12+ ${avg((r) => r.avgLive12).toFixed(0)}, >=200@12+ ${(avg((r) => r.over200From12) * 100).toFixed(0)}%, >=150@20+ ${(avg((r) => r.over150From20) * 100).toFixed(0)}%`);
     console.log(`  -> ${name}: world age ${res.map((r) => r.worldAge).join(' ')}, tech ${res.map((r) => r.techLevel).join(' ')}, tiers ${res.map((r) => r.tiers).join(' ')}, ms/step ${avg((r) => r.msPerStep).toFixed(3)}`);
     console.log(`  -> ${name}: waves ${waves.join(' ')} (median ${waves[waves.length >> 1]}); damage share ` +
       TOWER_ORDER.filter((t) => share[t] > 0.001).map((t) => `${t} ${(share[t] * 100).toFixed(0)}%`).join(', '));
+    console.log(`  -> ${name}: damage per gold vs par (share of damage / share of gold in towers at the end): ` +
+      TOWER_ORDER.filter((t) => sp[t] > 0.001 && t !== 'rally').map((t) => `${t} ${(share[t] / sp[t]).toFixed(2)}`).join(', '));
   }
 }

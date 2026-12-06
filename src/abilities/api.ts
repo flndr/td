@@ -104,6 +104,12 @@ export const F_FREE = 64;      // a free shot (Volley Call, Grand Volley): count
  *  ticks run the poison source's preHit/hit hooks (check ctx.hitFlags & F_DOT in a hit hook to skip them);
  *  burn ticks never run hooks. */
 export const F_DOT = 128;
+/** The core's own area hits: a bombard blast, a snare pulse, a pool tick, a marksman beam. They do NOT count
+ *  against the 48-hit cap (crowd falloff limits them); a landing / pulse / tick begins a new shot, so the hits
+ *  that ability hooks add on top (bomblets, bursts, arcs, ...) have the full 48 to themselves. Set by the core. */
+export const F_AREA = 256;
+/** Lane-distance jump between two hits of a beam that starts a new lane crossing (crowd falloff per crossing). */
+export const BEAM_CROSSING = 1.5;
 
 /** Scratch passed to preHit hooks; one shared instance, valid only during the call. */
 export interface HitMod {
@@ -183,9 +189,11 @@ export interface AbilityCtx {
   addGold(v: number, x: number, y: number): void; // pays and shows "+v" at (x, y)
   addXp(v: number): void;
   queueEpic(source: 'wonder'): void;              // Wonder
-  /** Current wave's health per gold and xp per gold (Mercenaries, Tuition pegging). hpPerGold is the wave's
-   *  health per kill gold x 0.2 (game.ts HIRE_VALUE), so damage bought with gold can never pay itself back
-   *  through kill gold (no Treasury snowball). */
+  /** Health per gold and xp per gold for converting gold (Mercenaries, Tuition pegging). hpPerGold is the lower
+   *  of (a) the current wave's health per kill gold x 0.2, so hired damage never pays itself back through kill
+   *  gold, and (b) what the board's combat towers deal per gold invested over HIRE_SECONDS (measured, a moving
+   *  average while waves are out), so a converter Treasury does damage like a good combat tower of the board,
+   *  never more. xpPerGold is the wave's xp per kill gold x 0.5. */
   readonly hpPerGold: number;
   readonly xpPerGold: number;
   readonly waveGold: number;                      // kill gold of the current wave (Wonder price)

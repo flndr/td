@@ -20,6 +20,14 @@ export const ADVANCE_BASE: Record<TowerId, number> = {
   shooter: 200, bombard: 300, snare: 240, treasury: 420, marksman: 300, rally: 320, plague: 300, storm: 320,
 };
 export const ADVANCE_GROWTH = 5;
+/**
+ * Power bands by age (lead's ruling after the second pass): a form's strength depends on its age, not on how many
+ * steps its family has had. A family that starts in a later age is built with the track levels of the ages it
+ * skipped (SKIPPED_LEVELS per skipped age, shown as levels it already has) and the power step of every age
+ * below its first (game.ts computeStats uses the absolute age); its build price includes what those levels and
+ * age steps would have cost an early family (game.ts cost()).
+ */
+export const SKIPPED_LEVELS: readonly [number, number, number] = [3, 1, 1];
 /** Toughness step: enemy health and armour x TOUGH_STEP per world age of their wave, on top of hpScale. TUNE. */
 export const TOUGH_STEP = 1.5;
 /** Age boss (BUILD.md ruling 8): a 'boss' with x hp, x gold and x lives of a champion. TUNE. */

@@ -54,7 +54,7 @@ export function wolf(phase = 0) {
 export function rat(phase = 0) {
   const coat = K.fur(0x4e4238, { c2: 0x2e2620 });
   const q = K.quadruped({
-    phase, length: 0.13, height: 0.045, girth: 0.036, legR: 0.008, bodyMat: coat,
+    phase, length: 0.15, height: 0.05, girth: 0.042, legR: 0.009, bodyMat: coat,
     neck: [0.0, 0.0],
     head: (hd) => {
       const sk = K.cyl(0.004, 0.026, 0.06, coat, 10); sk.rotation.x = Math.PI / 2; sk.position.set(0, 0, 0.02); hd.add(sk);
@@ -91,10 +91,11 @@ export function shieldRaider(phase = 0) {
   const s = K.group(); s.position.set(0.04, -0.02, 0.07); s.rotation.x = 1.25; h.handL.add(s);
   const frame = woodMat(0x6a4a2c);
   const hideS = K.hide(TEAM, { c2: 0x7a160f, side: THREE.DoubleSide });
-  const shp = K.lathe([[0, 0], [0.1, 0.004], [0.11, 0.012], [0, 0.016]], hideS, 18); shp.scale.set(1, 1, 1.45); shp.rotation.x = -Math.PI / 2; shp.position.set(0, -0.12, -0.008); s.add(shp);
-  s.add(K.tube([[-0.09, -0.12, 0.012], [0, -0.13, 0.016], [0.09, -0.12, 0.012]], 0.007, frame, 8, 5));
-  s.add(K.rod([0, 0.03, 0.012], [0, -0.27, 0.012], 0.008, frame));
-  s.add(K.box(0.2, 0.02, 0.006, K.hide(0xd8cdb0), 0.003, 0, -0.06, 0.012));
+  const shp = K.lathe([[0, 0], [0.11, 0.004], [0.12, 0.014], [0, 0.018]], hideS, 18); shp.scale.set(1, 1, 1.7); shp.rotation.x = -Math.PI / 2; shp.position.set(0, -0.12, -0.008); s.add(shp);
+  s.add(K.tube([[-0.1, -0.12, 0.014], [0, -0.13, 0.018], [0.1, -0.12, 0.014]], 0.007, frame, 8, 5));
+  s.add(K.rod([0, 0.07, 0.014], [0, -0.32, 0.014], 0.008, frame));
+  s.add(K.box(0.2, 0.024, 0.006, K.hide(0x5a120c), 0.003, 0, -0.04, 0.016));
+  s.add(K.box(0.2, 0.024, 0.006, K.hide(0x5a120c), 0.003, 0, -0.2, 0.016));
   const sp = spear(0.32, woodMat(0x7a5a3a), flint()); sp.rotation.x = 1.1; h.handR.add(sp);
   return h.g;
 }
@@ -143,7 +144,7 @@ export function shaman(phase = 0) {
   st.add(K.cyl(0.009, 0.01, 0.34, woodMat(0x5a4028), 6, 0, -0.24, 0));
   st.add(K.at(K.sphere(0.024, K.thatch(0x6e5a32), 0, 0.11, 0, 10), 0, 0.11, 0));
   st.add(K.sphere(0.014, K.glow(0xff8a3a, 2.2), 0, 0.125, 0.01, 8));
-  for (let i = 0; i < 3; i++) { const sm = K.sphere(0.022 + i * 0.008, K.surface('plain', 0xb8b4ae, { rough: 1, grime: 0, edge: 0 }), 0.01 * i, 0.15 + i * 0.035, -0.012 * i, 8); st.add(sm); }
+  for (let i = 0; i < 2; i++) { const sm = K.sphere(0.014 + i * 0.006, K.surface('plain', 0x77736c, { rough: 1, grime: 0, edge: 0 }), 0.008 * i, 0.145 + i * 0.03, -0.01 * i, 8); st.add(sm); }
   return h.g;
 }
 
@@ -155,8 +156,8 @@ export function rhinoRider(phase = 0) {
     phase, length: 0.52, height: 0.2, girth: 0.12, legR: 0.034, bodyMat: coat,
     neck: [0.01, 0.0],
     head: (hd) => {
-      const sk = K.sphere(1, coat, 0, -0.01, 0.06, 14); sk.scale.set(0.07, 0.07, 0.1); hd.add(sk);
-      hd.add(K.taper([[0, 0.02, 0.13], [0, 0.09, 0.17], [0, 0.16, 0.15]], 0.032, 0.004, horn, 12, 8));
+      const sk = K.sphere(1, coat, 0, -0.02, 0.07, 14); sk.scale.set(0.08, 0.08, 0.13); hd.add(sk);
+      hd.add(K.taper([[0, 0.01, 0.17], [0, 0.1, 0.22], [0, 0.2, 0.19]], 0.04, 0.005, horn, 12, 8));
       hd.add(K.taper([[0, 0.04, 0.07], [0, 0.08, 0.08]], 0.02, 0.003, horn, 8, 6));
       hd.add(K.box(0.07, 0.012, 0.05, redPaint(), 0.004, 0, 0.045, 0.04));
       for (const s of [-1, 1]) hd.add(K.cyl(0.0, 0.016, 0.03, coat, 6, s * 0.04, 0.05, -0.0));

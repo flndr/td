@@ -10,7 +10,7 @@ export const modern: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 262494,
+    bytes: 250400,
   },
   towers: {
     shooter: {
@@ -80,7 +80,7 @@ export const modern: AgeArt | null = {
         ],
       },
       image: "art/modern/tower-shooter.webp",
-      bytes: 36884,
+      bytes: 36574,
     },
     bombard: {
       id: "howitzer",
@@ -149,7 +149,7 @@ export const modern: AgeArt | null = {
         ],
       },
       image: "art/modern/tower-bombard.webp",
-      bytes: 50998,
+      bytes: 50020,
     },
     snare: {
       id: "cryo-sprayer",
@@ -218,7 +218,7 @@ export const modern: AgeArt | null = {
         ],
       },
       image: "art/modern/tower-snare.webp",
-      bytes: 22408,
+      bytes: 22554,
     },
     treasury: {
       id: "bank-tower",
@@ -246,7 +246,7 @@ export const modern: AgeArt | null = {
       },
       muzzles: [[0, -46.9]],
       image: "art/modern/tower-treasury.webp",
-      bytes: 10318,
+      bytes: 10296,
     },
     marksman: {
       id: "sniper-nest",
@@ -315,7 +315,7 @@ export const modern: AgeArt | null = {
         ],
       },
       image: "art/modern/tower-marksman.webp",
-      bytes: 35344,
+      bytes: 35058,
     },
     rally: {
       id: "radar-tower",
@@ -385,7 +385,7 @@ export const modern: AgeArt | null = {
         spin: true,
       },
       image: "art/modern/tower-rally.webp",
-      bytes: 39066,
+      bytes: 39062,
     },
     plague: {
       id: "toxin-sprayer",
@@ -454,7 +454,7 @@ export const modern: AgeArt | null = {
         ],
       },
       image: "art/modern/tower-plague.webp",
-      bytes: 20120,
+      bytes: 20126,
     },
     storm: {
       id: "arc-projector",
@@ -480,12 +480,12 @@ export const modern: AgeArt | null = {
       },
       muzzles: [[-13, -24.5], [20.8, -39.4]],
       image: "art/modern/tower-storm.webp",
-      bytes: 7596,
+      bytes: 7514,
     },
   },
   units: {
     image: "art/modern/units.webp",
-    bytes: 145000,
+    bytes: 142048,
     kinds: {
       mite: {
         kind: "mite",
@@ -929,6 +929,6 @@ export const modern: AgeArt | null = {
     top: 93,
     radius: 62,
     image: "art/modern/boss.webp",
-    bytes: 104372,
+    bytes: 100944,
   },
 };

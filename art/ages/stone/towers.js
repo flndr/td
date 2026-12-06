@@ -37,8 +37,8 @@ export function slingThrower() {
   });
   turn.add(h.g);
   // cyan cape over the shoulders and a cyan sash: the role colour at phone size
-  const cape = K.box(0.15, 0.17, 0.024, dye('shooter'), 0.01, 0, -0.1, -0.05); cape.rotation.x = 0.18; h.body.add(cape);
-  h.body.add(K.box(0.16, 0.03, 0.1, dye('shooter'), 0.01, 0, 0.1, -0.005));
+  const cape = K.lathe([[0.082, -0.1], [0.078, 0.0], [0.07, 0.08], [0.05, 0.13], [0.03, 0.14]], dye('shooter', { side: THREE.DoubleSide }), 14, ); cape.scale.set(1, 1, 0.75); cape.position.z = -0.012; h.body.add(cape);
+  h.body.add(K.at(K.torus(0.05, 0.016, K.fur(0x5a4632), 14), 0, 0.125, 0));
   const sash = K.box(0.03, 0.15, 0.086, dye('shooter'), 0.006, 0.0, -0.06, 0); sash.rotation.z = 0.7; h.body.add(sash);
   // left arm points at the target
   h.armL.rotation.set(-1.45, 0, 0.12);
@@ -60,10 +60,10 @@ export function rockThrower() {
   const root = K.group(pad('bombard'));
   root.add(K.at(stoneRing(0.35, 10, 0.055, 4, 0, rockMat(0x6e665a)), 0, 0.05, 0));
   // the boulder heap (fulcrum), static and round
-  const heap = stonePile(11, 0.2, 11, 0.085, rockMat(0x7a7062));
+  const heap = stonePile(11, 0.17, 9, 0.075, rockMat(0x665e52));
   heap.position.y = 0.04; root.add(heap);
 
-  const wood = woodMat(0x6e4e30), rope = ropeMat(), blue = dye('bombard'), blueP = daub('bombard');
+  const wood = woodMat(0x5e4028), rope = ropeMat(), blue = dye('bombard'), blueP = daub('bombard');
   const turn = K.group(); turn.position.set(0, 0.06, 0); root.add(turn);
   const PY = 0.36; // pivot height
   // forked posts either side, standing in the heap, with blue-painted bands
@@ -77,7 +77,7 @@ export function rockThrower() {
   const ax = K.barrel(0.026, 0.36, wood, 10); ax.rotation.y = Math.PI / 2; ax.position.set(-0.18, PY, 0); turn.add(ax);
   for (const s of [-1, 1]) turn.add(K.at(K.cyl(0.034, 0.034, 0.04, rope, 10), s * 0.13, PY - 0.02, 0));
   // the lever: long end forward and up (the throwing cup), short end back and down (counterweight)
-  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.5; turn.add(arm);
+  const arm = K.group(); arm.position.set(0, PY + 0.02, 0); arm.rotation.x = -0.68; turn.add(arm);
   const beam = K.barrel(0.036, 0.84, wood, 10, 0.028); beam.position.z = -0.28; arm.add(beam);
   for (const z of [0.1, 0.3]) { const b = K.barrel(0.04, 0.045, blue, 10); b.position.z = z; arm.add(b); }
   // throwing cup of blue hide on the long end, with a boulder in it
@@ -108,7 +108,7 @@ export function tarPit({ t = 0 } = {}) {
   for (const a of [0.6, 2.4, 4.2]) root.add(K.at(K.box(0.05, 0.03, 0.05, daub('snare'), 0.012), Math.cos(a) * 0.335, 0.115, Math.sin(a) * 0.335));
   // bones: ribs rising out of the tar, a long bone and a tusk on the rim
   const bm = boneMat();
-  for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) root.add(rib(-0.13 + i * 0.055 + sd * 0.0, -0.06 + sd * 0.05, sd > 0 ? 1.35 : -1.35, 0.22 - Math.abs(i - 2) * 0.03, bm, 0.016));
+  for (let i = 0; i < 5; i++) for (const sd of [-1, 1]) { const x = -0.13 + i * 0.06, hh = 1 - Math.abs(i - 2) * 0.15; root.add(K.taper([[x, 0.06, -0.06 + sd * 0.1], [x, 0.06 + 0.12 * hh, -0.06 + sd * 0.115], [x, 0.06 + 0.2 * hh, -0.06 + sd * 0.05]], 0.016, 0.007, bm, 12, 6)); }
   root.add(boneRod([-0.17, 0.085, -0.06], [0.12, 0.085, -0.06], 0.014, bm));
   root.add(boneRod([0.1, 0.12, 0.22], [0.3, 0.12, 0.04], 0.02, bm));
   root.add(K.taper([[-0.28, 0.11, 0.14], [-0.17, 0.2, 0.24], [-0.04, 0.19, 0.28]], 0.03, 0.008, bm, 14, 8));

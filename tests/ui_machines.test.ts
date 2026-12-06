@@ -14,7 +14,7 @@ import {
   planRound, planStep, presetPlans, presetRef, readRunMachines, resolvePlan, runsLine, savedPlans, savedRef, spendAlong, starterPreset, suggestStep,
   type MachineGame,
 } from '../src/ui/machines/logic';
-import { makePort } from '../src/ui/machines/port';
+import { hasMachineApi, makePort } from '../src/ui/machines/port';
 import { load, loadRun, saveRun, clearRun, MAX_SAVED_BUILDS } from '../src/save';
 import { endedRunEntry, abandonedRunEntry } from '../src/ui/runRecord';
 import { appendRun, readRuns } from '../src/site/shared/runs';
@@ -221,8 +221,8 @@ describe('the port to the simulation\'s sheets and items', () => {
     g.buyLevel(m, 9);
     buy(g, m, spineId('shooter', 0));
     const port = makePort(g);
-    expect(port.realSheets).toBe(typeof g.machineSheet === 'function');
     const sheet = port.sheet(m);
+    expect(sheet).toBe(g.machineSheet(m));
     expect(sheet.headline.length).toBeGreaterThan(0);
     expect(sheet.sections.some((s) => s.mastery === 'shooter')).toBe(true);
     expect(port.slots(m).length).toBe(sheet.items.length);
@@ -248,26 +248,12 @@ describe('the port to the simulation\'s sheets and items', () => {
       }
     }
   });
-  test('without the simulation\'s calls the stand-in keeps the flows going: perks as items, a stash, slots', () => {
-    const g = game();
-    const m = place(g);
-    g.buyLevel(m, 3);
-    buy(g, m, spineId('shooter', 0));
-    // a game without the sheet and item members (an older simulation)
-    const old = new Proxy(g, { get: (t, k) => (['machineSheet', 'nodeSheetOffer', 'refundSheetOffer', 'levelSheetOffer', 'itemSheetOffer', 'takeOffSheetOffer', 'itemChoices', 'takeItem', 'fitItem', 'fitQuote', 'takeOffItem', 'takeOffQuote', 'useItem', 'stash', 'itemPicks'].includes(String(k)) ? undefined : Reflect.get(t, k, t)), has: (t, k) => Reflect.has(t, k) }) as unknown as Game;
-    const port = makePort(old);
-    expect(port.realSheets).toBe(false);
-    expect(port.realItems).toBe(false);
-    const sheet = port.sheet(m);
-    expect(sheet.sections.some((s) => s.mastery === 'shooter' && s.lines.some((l) => l.key === 'damage'))).toBe(true);
-    const o = port.nodeOffer(m, spineId('shooter', 1))!;
-    const dmg = (sh: typeof sheet): number => sh.sections.find((s) => s.mastery === 'shooter')!.lines.find((l) => l.key === 'damage')!.value;
-    expect(dmg(o.after)).toBeGreaterThan(dmg(o.before));
-    expect(port.slots(m).length).toBeGreaterThanOrEqual(1);
-    expect(port.stash().length).toBe(0);
-    const state = port.exportState();
-    port.importState(JSON.parse(JSON.stringify(state)), g.machines);
-    expect(port.stash().length).toBe(0);
+  test('a simulation without the machine, sheet or item calls cannot run the machine game (the shell then runs the tower game)', () => {
+    expect(hasMachineApi(Game.prototype)).toBe(true);
+    expect(hasMachineApi({})).toBe(false);
+    expect(hasMachineApi(null)).toBe(false);
+    const noItems = new Proxy(Game.prototype, { get: (t, k) => (k === 'itemChoices' ? undefined : Reflect.get(t, k)) });
+    expect(hasMachineApi(noItems)).toBe(false);
   });
 });
 

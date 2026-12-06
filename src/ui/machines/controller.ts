@@ -69,7 +69,7 @@ export interface ShellEnv {
 }
 
 interface FollowSave { name: string; ref: string; nodes: string[] }
-interface RunExtra { follow?: [number, FollowSave][]; run?: unknown; port?: unknown; copied?: FollowSave | null }
+interface RunExtra { follow?: [number, FollowSave][]; run?: unknown; copied?: FollowSave | null }
 
 const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
 /** Headline figures of the sheet as the compact panel labels them (unknown keys keep the sheet's own label). */
@@ -173,7 +173,6 @@ export function createMachineMode(env: ShellEnv) {
         }
       }
       run = readRunMachines(x.run);
-      port.importState(x.port, machines());
       if (x.copied && Array.isArray(x.copied.nodes)) {
         const nodes = cleanNodes(x.copied.nodes);
         if (nodes.length) copied = { ref: '', name: String(x.copied.name ?? 'Copied build').slice(0, 30), nodes };
@@ -191,7 +190,7 @@ export function createMachineMode(env: ShellEnv) {
   function exportRun(): unknown {
     const f: [number, FollowSave][] = [];
     for (const [id, p] of follow) if (byId(id)) f.push([id, { name: p.name, ref: p.ref, nodes: [...p.nodes] }]);
-    const x: RunExtra = { follow: f, run, port: port.exportState(), copied: copied ? { name: copied.name, ref: '', nodes: [...copied.nodes] } : null };
+    const x: RunExtra = { follow: f, run, copied: copied ? { name: copied.name, ref: '', nodes: [...copied.nodes] } : null };
     return x;
   }
   /** True when a snapshot does not hold the board as it is now (purchases made after it was taken). */
@@ -1019,7 +1018,6 @@ export function createMachineMode(env: ShellEnv) {
       if (!m || env.shellModal() || M.sheet.value) return;
       const v = g().sellMachine!(m);
       audio.play('sell');
-      port.machineGone(m.id);
       follow.delete(m.id);
       M.page.value = null;
       select(null);

@@ -25,6 +25,7 @@ import { machineModeWanted } from './machines/mode';
 import { createMachineMode, type MachineMode } from './machines/controller';
 import { mainLanes, readRunMachines } from './machines/logic';
 import { setPageHost } from './machines/MachinePages';
+import { hasMachineApi } from './machines/port';
 import { audio } from '../audio';
 import { appendRun } from '../site/shared/runs';
 import { abandonedRunEntry, endedRunEntry } from './runRecord';
@@ -128,8 +129,8 @@ export function startApp(impl: Impl): void {
     if ((import.meta.env.DEV || import.meta.env.VITE_QA) && new URLSearchParams(location.search).get('clock') === 'mastery') runClock = CLOCK_MASTERY;
   } catch { /* no location */ }
   // THE SWITCH (src/ui/machines/mode.ts): the machine game, on the mastery clock. It needs a simulation with the
-  // machine calls (the dev fake has none: the tower game then).
-  const MM = machineModeWanted() && typeof (impl.Game as unknown as { prototype?: Partial<GameApi> }).prototype?.buildMachine === 'function';
+  // machine, sheet and item calls (the dev fake has none: the tower game then).
+  const MM = machineModeWanted() && hasMachineApi((impl.Game as unknown as { prototype?: Partial<GameApi> }).prototype);
   if (MM) runClock = CLOCK_MASTERY;
   M.on.value = MM;
   /** The two games keep their run in progress apart. */

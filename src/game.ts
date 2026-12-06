@@ -1077,12 +1077,17 @@ export class Game implements GameApi {
     const k = x.id + '|' + key;
     const hit = this.offerCache.get(k);
     if (hit !== undefined) return hit;
-    const g = this.scratch();
-    const y = g.machines[this.machines.indexOf(x)];
-    const change = prepare(g, y);
-    const before = asIs ? this.machineSheet(x) : g.machineSheet(y);
-    change();
-    const out: SheetOffer = { before, after: g.machineSheet(y) };
+    let out: SheetOffer | null = null;
+    try {
+      const g = this.scratch();
+      const y = g.machines[this.machines.indexOf(x)];
+      const change = prepare(g, y);
+      const before = asIs ? this.machineSheet(x) : g.machineSheet(y);
+      change();
+      out = { before, after: g.machineSheet(y) };
+    } catch {
+      out = null; // a screen asks: it gets no offer rather than an exception (the copy is thrown away either way)
+    }
     this.offerCache.set(k, out);
     return out;
   }

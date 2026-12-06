@@ -13,6 +13,8 @@
 // - pointsIn counts every point spent in the tree (gateway included, free root 0); with a path, only that path.
 // - Requirements are checked for a node's first rank; later ranks need only points.
 // - setLevel refuses (same build back) when spent points exceed the new total or an owned node needs a higher level.
+// - NodeDef.revokes wins over grants in any order: a revoked mechanic leaves has, mechanics, and its own stats
+//   leave the lines and the offers; Offer.loses lists what a purchase switches off.
 // - Direct DPS: see directDps in engine.ts ('continuous': damage is per second, rate does not change DPS).
 import { PAIRS, RULES, WEAPONS } from './data';
 import { createModel } from './model/engine';

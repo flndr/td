@@ -187,6 +187,8 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
   for (const n of all) {
     n.ranks.forEach((r, i) => modsOk(`${n.id} rank ${i + 1}`, r.mods));
     for (const gm of n.grants ?? []) mechOk(n.id, gm);
+    for (const gm of n.revokes ?? []) mechOk(`${n.id} revokes`, gm);
+    for (const gm of n.revokes ?? []) if (n.grants?.includes(gm)) errors.stats.push(`${n.id}: grants and revokes '${gm}'`);
   }
   for (const p of pairs) { modsOk(`${p.id} gateway`, p.gateway.mods); for (const gm of p.gateway.grants ?? []) mechOk(`${p.id} gateway`, gm); }
   for (const c of CORE_IDS) if (!(c in W.base)) errors.stats.push(`${w}: base has no '${c}'`);

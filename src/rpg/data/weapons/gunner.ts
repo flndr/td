@@ -188,14 +188,14 @@ const PRIMARY: NodeDef[] = [
 
   /* ---------- Precision: range, crits, weak points ---------- */
   {
-    id: 'p:gunner/long-barrel', kind: 'attribute', name: 'Long Barrel', glyph: 'range', path: 'precision', col: 5, row: 1,
+    id: 'p:gunner/extended-barrel', kind: 'attribute', name: 'Extended Barrel', glyph: 'range', path: 'precision', col: 5, row: 1,
     ranks: ranks(3, (r) => ({ text: `Range +${8 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 8 * r }] })),
     cost: [1, 1, 1], requires: [{ node: ROOT }],
   },
   {
     id: 'p:gunner/optics', kind: 'attribute', name: 'Targeting Optics', glyph: 'crit', path: 'precision', col: 4, row: 2,
     ranks: ranks(3, (r) => ({ text: `Crit chance +${4 * r}%`, mods: [{ stat: 'crit', op: 'add', value: 4 * r }] })),
-    cost: [1, 1, 1], requires: [{ node: 'p:gunner/long-barrel' }],
+    cost: [1, 1, 1], requires: [{ node: 'p:gunner/extended-barrel' }],
   },
   {
     id: 'p:gunner/weak-point', kind: 'mechanic', name: 'Weak Point', glyph: 'target', path: 'precision', col: 5, row: 3,
@@ -203,7 +203,7 @@ const PRIMARY: NodeDef[] = [
       { text: 'Every 6th hit on the same enemy is a critical hit' },
       { text: 'Every 4th hit on the same enemy is a critical hit', mods: [{ stat: 'gunner.weakEvery', op: 'add', value: -2 }] },
     ],
-    cost: [2, 2], requires: [{ node: 'p:gunner/long-barrel' }], grants: ['gunner.weakPoint'],
+    cost: [2, 2], requires: [{ node: 'p:gunner/extended-barrel' }], grants: ['gunner.weakPoint'],
   },
   {
     id: 'p:gunner/expanding-rounds', kind: 'attribute', name: 'Expanding Rounds', glyph: 'critDamage', path: 'precision', col: 4, row: 4,
@@ -513,7 +513,7 @@ const GUNNER_ARC: PairDef = {
  * beam.lockPower, beam.lockKeep). On a gun, a full Lock means more shots per second.
  * Gatling: Lock and spin-up multiply, so a locked Gatling reaches the 40/s cap; Rolling Lock keeps it through a
  *   crowd.
- * Autocannon: slow fire gains the most from more shots; Burn-Through makes a locked Autocannon ignore armour.
+ * Autocannon: slow fire gains the most from more shots; Searing Lock makes a locked Autocannon ignore armour.
  * Sniper: Tracking Optics and Fixation turn it into a boss killer; each Lock fill also fires a Lock Volley. */
 const GUNNER_BEAM: PairDef = {
   id: 'gunner+beam', primary: 'gunner', secondary: 'beam',
@@ -546,7 +546,7 @@ const GUNNER_BEAM: PairDef = {
       stats: ['gunner+beam.volley'],
     },
     {
-      id: 'gunner+beam.burnThrough', name: 'Burn-Through',
+      id: 'gunner+beam.burnThrough', name: 'Searing Lock',
       text: 'At full Lock, shots ignore {gunner+beam.lockPen} of the target\'s armour.',
       stats: ['gunner+beam.lockPen'],
     },
@@ -578,7 +578,7 @@ const GUNNER_BEAM: PairDef = {
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'rapid', points: 4 }, { tree: 's:beam', points: 3 }],
     },
     {
-      id: 'x:gunner+beam/burn-through', kind: 'hybrid', name: 'Burn-Through', glyph: 'armor', col: 2, row: 0,
+      id: 'x:gunner+beam/searing-lock', kind: 'hybrid', name: 'Searing Lock', glyph: 'armor', col: 2, row: 0,
       ranks: ranks(2, (r) => ({ text: `At full Lock, shots ignore ${25 * r}% of armour`, mods: [{ stat: 'gunner+beam.lockPen', op: 'add', value: 25 * r }] })),
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:beam', points: 3 }],
       grants: ['gunner+beam.burnThrough'],
@@ -729,12 +729,12 @@ const GUNNER_CANNON: PairDef = {
     {
       id: 'x:gunner+cannon/shell-rounds', kind: 'hybridKeystone', name: 'Shell Rounds', glyph: 'blast', col: 2.5, row: 2,
       ranks: [{
-        text: 'Every hit sets off an explosion, not only explosive rounds. Fire rate −20%',
-        mods: [{ stat: 'rate', op: 'mul', value: 0.8 }],
+        text: 'Every hit sets off an explosion, not only explosive rounds. Fire rate −15%',
+        mods: [{ stat: 'rate', op: 'mul', value: 0.85 }],
       }],
       cost: [5], requires: keystoneReqs('cannon', 'gunner+cannon'), exclusive: 'x:gunner+cannon/keystone',
       grants: ['gunner+cannon.shellRounds'],
-      tradeoff: 'Fire rate −20%: shell rounds are heavier to feed.',
+      tradeoff: 'Fire rate −15%: shell rounds are heavier to feed.',
     },
     {
       id: 'x:gunner+cannon/limpet-rounds', kind: 'hybridKeystone', name: 'Limpet Rounds', glyph: 'mark', col: 4.5, row: 2,
@@ -858,7 +858,7 @@ const GUNNER_MISSILE: PairDef = {
  * with one slug.
  * Gatling: a stream down a lane; every 5th bullet with Riddle goes through the whole line, and Stagger and
  *   Shredder land on everyone the stream passes.
- * Autocannon: Tungsten Core adds armour ignore on top of its own penetration; Kinetic Spike suits heavy bullets.
+ * Autocannon: Hardened Jackets add armour ignore on top of its own penetration; Kinetic Spike suits heavy bullets.
  * Sniper: Over-Penetration: a crit goes through every enemy in line at full damage; Rail Round adds more. */
 const GUNNER_RAILGUN: PairDef = {
   id: 'gunner+railgun', primary: 'gunner', secondary: 'railgun',
@@ -911,7 +911,7 @@ const GUNNER_RAILGUN: PairDef = {
       grants: ['gunner+railgun.riddle'],
     },
     {
-      id: 'x:gunner+railgun/tungsten-core', kind: 'hybrid', name: 'Tungsten Core', glyph: 'armor', col: 2, row: 0,
+      id: 'x:gunner+railgun/hardened-jackets', kind: 'hybrid', name: 'Hardened Jackets', glyph: 'armor', col: 2, row: 0,
       ranks: ranks(2, (r) => ({ text: `Armour ignored +${15 * r} points`, mods: [{ stat: 'railgun.armorIgnore', op: 'add', value: 15 * r }] })),
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:railgun', points: 3 }],
     },

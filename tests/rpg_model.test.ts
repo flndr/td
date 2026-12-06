@@ -491,3 +491,54 @@ describe('stat limits', () => {
     expect(m.sheet(m.pickSecondary(m.newBuild('gunner', 10), 'arc')!).mechanics[0].text).toBe('Jumps 2 times for 30% damage.');
   });
 });
+
+describe('revoked mechanics', () => {
+  // Variant: Heavy Rounds switches on 'gunner.heavy' (parameter: pierce); Sniper switches it off.
+  const gunner: WeaponDef = {
+    ...GUNNER,
+    mechanics: [...GUNNER.mechanics, { id: 'gunner.heavy', name: 'Heavy Rounds', text: 'Shots pierce {gunner.pierce} enemies.', stats: ['gunner.pierce'] }],
+    primary: GUNNER.primary.map((p) =>
+      p.id === 'p:gunner/heavy-rounds' ? { ...p, grants: ['gunner.heavy'] }
+      : p.id === 'p:gunner/sniper' ? { ...p, revokes: ['gunner.heavy'] } : p),
+  };
+  const m = createModel({ weapons: { gunner, arc: ARC, beam: BEAM }, pairs: { 'gunner+arc': GUNNER_ARC }, rules: RULES });
+  const buyIn = (b: TowerBuild, ...ids: string[]) => ids.reduce((x, id) => m.buy(x, id) ?? (() => { throw new Error(id); })(), b);
+
+  test('a revoking node bought after the grant switches the mechanic off and shows it as lost', () => {
+    const b = buyIn(m.newBuild('gunner', 20), 'p:gunner/heavy-rounds', 'p:gunner/range', 'p:gunner/crit');
+    expect(m.sheet(b).has['gunner.heavy']).toBe(true);
+    expect(m.sheet(b).lines.some((l) => l.id === 'gunner.pierce')).toBe(true);
+    const o = m.offer(b, 'p:gunner/sniper');
+    expect(o.loses?.map((x) => x.id)).toEqual(['gunner.heavy']);
+    expect(o.gains).toEqual([]);
+    expect(o.lines.some((l) => l.id === 'gunner.pierce')).toBe(false);
+    const s = m.sheet(buyIn(b, 'p:gunner/sniper'));
+    expect(s.has['gunner.heavy']).toBeUndefined();
+    expect(s.mechanics.map((x) => x.def.id)).toEqual([]);
+    expect(s.lines.some((l) => l.id === 'gunner.pierce')).toBe(false);
+  });
+
+  test('revokes win when the grant is bought afterwards', () => {
+    const b = buyIn(m.newBuild('gunner', 20), 'p:gunner/range', 'p:gunner/crit', 'p:gunner/sniper');
+    const o = m.offer(b, 'p:gunner/heavy-rounds');
+    expect(o.gains).toEqual([]);
+    expect(o.loses).toEqual([]);
+    expect(o.lines.some((l) => l.id === 'gunner.pierce')).toBe(false);
+    const s = m.sheet(buyIn(b, 'p:gunner/heavy-rounds'));
+    expect(s.has['gunner.heavy']).toBeUndefined();
+    expect(s.lines.some((l) => l.id === 'gunner.pierce')).toBe(false);
+  });
+
+  test('an ordinary purchase loses nothing', () => {
+    expect(m.offer(m.newBuild('gunner', 5), 'p:gunner/heavy-rounds')).toMatchObject({ loses: [], gains: [{ id: 'gunner.heavy' }] });
+  });
+});
+
+describe('core stat limits from the contract', () => {
+  test('crit is capped at 100 and fire rate at 40', () => {
+    const big: WeaponDef = { ...GUNNER, id: 'cannon', base: { ...GUNNER.base, crit: 150, rate: 90 }, primary: [], secondary: { ...GUNNER.secondary, nodes: [] } };
+    const s = createModel({ weapons: { cannon: big }, pairs: {}, rules: RULES }).sheet(createModel({ weapons: { cannon: big }, pairs: {}, rules: RULES }).newBuild('cannon'));
+    expect(s.stats.crit).toBe(100);
+    expect(s.stats.rate).toBe(40);
+  });
+});

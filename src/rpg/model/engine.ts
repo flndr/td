@@ -324,11 +324,30 @@ export function createModel(catalog: Catalog) {
     return mods;
   };
 
+  /** Mechanics an owned node revokes (NodeDef.revokes). They win over grants, whatever the order of purchase. */
+  const revokedMechanics = (b: TowerBuild): Set<string> => {
+    const off = new Set<string>();
+    for (const [id, r] of Object.entries(b.ranks)) if (r > 0) for (const g of node(id)?.revokes ?? []) off.add(g);
+    return off;
+  };
+
+  /** Mechanics switched on: granted by owned nodes or the pairing's gateway, and not revoked. */
   const ownedMechanics = (b: TowerBuild): Set<string> => {
     const on = new Set<string>();
     for (const [id, r] of Object.entries(b.ranks)) if (r > 0) for (const g of node(id)?.grants ?? []) on.add(g);
     for (const g of pairOf(b)?.gateway.grants ?? []) on.add(g);
+    for (const g of revokedMechanics(b)) on.delete(g);
     return on;
+  };
+
+  /** Non-core stats that belong only to revoked mechanics: they leave the sheet's lines and the offers. */
+  const revokedStats = (b: TowerBuild): Set<StatId> => {
+    const on = ownedMechanics(b);
+    const keep = new Set<StatId>();
+    for (const id of on) for (const s of mechIndex.get(id)?.stats ?? []) keep.add(s);
+    const out = new Set<StatId>();
+    for (const id of revokedMechanics(b)) for (const s of mechIndex.get(id)?.stats ?? []) if (!keep.has(s) && !isCore(s)) out.add(s);
+    return out;
   };
 
   /** StatDef.integer rounds down (a hair of float error forgiven), then StatDef.min / max clamp. */
@@ -406,8 +425,9 @@ export function createModel(catalog: Catalog) {
     // A non-core stat that is a parameter of a mechanic that is off means nothing yet: leave it out.
     const params = new Set(mechDefs.flatMap((m) => m.stats));
     const activeParams = new Set(active.flatMap((m) => m.stats));
+    const gone = revokedStats(b);
     const lines = statOrder(b)
-      .filter((s) => isCore(s.id) || (!s.conditional && (!params.has(s.id) || activeParams.has(s.id))))
+      .filter((s) => isCore(s.id) || (!s.conditional && !gone.has(s.id) && (!params.has(s.id) || activeParams.has(s.id))))
       .map((s) => line(s, stats[s.id] ?? 0));
     const specPath = PATHS[b.weapon].find((p) => (b.ranks[`p:${b.weapon}/${p.keystone}`] ?? 0) > 0);
     const synergyId = Object.keys(b.ranks).find((id) => (b.ranks[id] ?? 0) > 0 && node(id)?.kind === 'hybridKeystone');
@@ -461,8 +481,10 @@ export function createModel(catalog: Catalog) {
     const order: StatDef[] = [...statOrder(after)];
     for (const sid of Object.keys(post.stats)) if (!order.some((s) => s.id === sid)) order.push(statDef(sid, after) ?? { id: sid, label: sid });
     const lines: OfferLine[] = [];
+    const gone = revokedStats(after);
     for (const def of order) {
       const core = isCore(def.id);
+      if (!core && gone.has(def.id)) continue;
       const v0 = before.stats[def.id] ?? limit(def, def.base ?? 0);
       const v1 = post.stats[def.id] ?? limit(def, def.base ?? 0);
       const delta = deltaText(def, v0, v1, core);
@@ -492,7 +514,8 @@ export function createModel(catalog: Catalog) {
       text: gateway && pair ? pair.gateway.text : rankText,
       ranks: n.ranks.map((r, i) => ({ rank: i + 1, text: r.text, cost: rankCost(n, i + 1), owned: i < c.rank })),
       lines,
-      gains: [...new Set(gainIds)].flatMap((g) => (mechIndex.has(g) ? [mechIndex.get(g)!] : [])),
+      gains: [...new Set(gainIds)].filter((g) => post.has[g]).flatMap((g) => (mechIndex.has(g) ? [mechIndex.get(g)!] : [])),
+      loses: before.mechanics.filter((m) => !post.has[m.def.id]).map((m) => m.def),
       tradeoff: n.tradeoff ?? '',
       pointsFree: free,
       pointsAfter: free - cost,

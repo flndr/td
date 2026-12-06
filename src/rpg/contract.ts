@@ -320,6 +320,8 @@ export interface Offer {
   lines: OfferLine[];
   /** Mechanics this rank switches on. */
   gains: MechanicDef[];
+  /** Mechanics this rank switches off (NodeDef.revokes, or anything else the purchase turns off). */
+  loses?: MechanicDef[];
   tradeoff: string;
   pointsFree: number;
   pointsAfter: number;

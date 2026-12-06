@@ -29,6 +29,11 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
   const sheetRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const downOnBackdrop = useRef(false);
+  const backdrop = {
+    onPointerDown: (e: PointerEvent) => { downOnBackdrop.current = e.target === e.currentTarget; },
+    onClick: (e: MouseEvent) => { if (e.target === e.currentTarget && downOnBackdrop.current) closeRef.current(); },
+  };
   const prevRank = useRef<{ id: NodeId; rank: number } | null>(null);
   const bumped = !!o && prevRank.current?.id === nodeId && o.rankNow > prevRank.current.rank;
   prevRank.current = o ? { id: nodeId, rank: o.rankNow } : null;
@@ -62,8 +67,8 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
 
   if (!o) {
     return (
-      <div class="rt-sheet-wrap" onClick={onClose}>
-        <section class="rt-sheet" role="dialog" aria-modal="true" aria-label="Node details" tabIndex={-1} ref={sheetRef} onClick={(e) => e.stopPropagation()}>
+      <div class="rt-sheet-wrap" {...backdrop}>
+        <section class="rt-sheet" role="dialog" aria-modal="true" aria-label="Node details" tabIndex={-1} ref={sheetRef}>
           <Head title="Node details" onClose={onClose} onHandle={handleDown} />
           <div class="rt-sh-body"><p class="rt-muted">This node cannot be shown yet ({nodeId}).</p></div>
         </section>
@@ -101,9 +106,9 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
   }
 
   return (
-    <div class="rt-sheet-wrap" onClick={onClose}>
+    <div class="rt-sheet-wrap" {...backdrop}>
       <section class={`rt-sheet rt-t-${kind}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
-        ref={sheetRef} onClick={(e) => e.stopPropagation()} data-node={def.id} data-state={o.state}>
+        ref={sheetRef} data-node={def.id} data-state={o.state}>
         <Head title={maxed ? 'Node details' : 'Upgrade node'} onClose={onClose} onHandle={handleDown} />
         <div class="rt-sh-body">
           <div class="rt-hero">

@@ -79,6 +79,11 @@ export interface StatDef {
   /** Value before any modifier, for stats that are not in WeaponDef.base (mechanic parameters). */
   base?: number;
   lowerIsBetter?: boolean;
+  /** Limits applied after all modifiers (crit and stun chances at 100, counts at 0 or more ...). */
+  min?: number;
+  max?: number;
+  /** A count: rounded down after all modifiers. */
+  integer?: boolean;
   /** True for anything that is not guaranteed on every attack (chains, areas, stacks, procs). Such stats are
    *  shown apart from the direct numbers and never enter direct DPS. */
   conditional?: boolean;

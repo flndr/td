@@ -95,3 +95,11 @@ group, five pairings, budgets in range). Remove `stub: true`.
 - Stats that need a cap in the fight (armour ignore at 100%, fire rate at 40/s): say so in a comment; the fight
   will clamp them.
 - Glyph `knockback` exists now.
+- The root of a primary tree is free: a new tower owns it, it takes none of the tower's points and it does not
+  count as a point spent in the tree or in a path. A level 40 tower has 40 points to spend besides the root.
+- `StatDef` has optional `min`, `max` and `integer` now. Use them for caps and counts (a chance capped at 100,
+  jumps as a whole number that never goes below 0) instead of leaving it to a comment.
+- Stats and mechanics a pairing declares exist only on a tower with that pairing. A pairing may modify its own
+  primary's stats and the secondary tree's stats.
+- Stuns, slows and push-back on champions and bosses will be weakened by the fight (a share of the duration and
+  a pause before the next one). Design for ordinary enemies and say where a boss rule matters.

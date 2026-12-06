@@ -447,3 +447,25 @@ describe('offers', () => {
     expect(o.pointsAfter).toBe(8);
   });
 });
+
+describe('rulings of 2026-12-06', () => {
+  test("the gateway node's own grants and mods apply with the pairing's, and only the secondary's own stats show", () => {
+    const arc: WeaponDef = {
+      ...ARC,
+      stats: [{ id: 'arc.primaryOnly', label: 'Arc primary stat', base: 7 }],
+      secondary: { ...ARC.secondary, nodes: [
+        { ...ARC.secondary.nodes[0], grants: ['arc.chain'], ranks: [{ text: 'Chaining', mods: [{ stat: 'arc.jumps', op: 'add', value: 1 }] }] },
+        ...ARC.secondary.nodes.slice(1),
+      ] },
+    };
+    const m = createModel({ weapons: { gunner: GUNNER, arc, beam: BEAM }, pairs: {}, rules: RULES });
+    const o = m.offer(m.newBuild('gunner', 10), 's:arc/gateway');
+    expect(o.gains.map((g) => g.id)).toEqual(['arc.chain']);
+    const s = m.sheet(m.pickSecondary(m.newBuild('gunner', 10), 'arc')!);
+    expect(s.pair).toBeNull();
+    expect(s.has['arc.chain']).toBe(true);
+    expect(s.stats['arc.jumps']).toBe(3);
+    expect(s.mechanics[0].text).toBe('Hits jump to 3 more enemies for 30% of the damage.');
+    expect('arc.primaryOnly' in s.stats).toBe(false);
+  });
+});

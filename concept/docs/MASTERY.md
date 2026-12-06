@@ -366,16 +366,17 @@ What the grades add (`gradeStepExp` 0.4 and `rules.grades`; the simulation reads
 |---|---|---|---|
 | Salvage | Pays 4 gold every 5 s | Payouts 20% bigger | III and V: every kill on the board pays 5%, then 10% more (the strongest rig counts). IV and VI: payouts come 10%, then 20% sooner |
 | Command | Weapons within 1.8 tiles deal 10% more | Boost +10% damage and +4% fire rate (60% and 20% at VI) | III, V, VI: reach 2, 2.2, 2.4 tiles |
-| Gun | 28 damage, 4 shots a second, range 2.4 | 36% more damage | - |
-| Arc | 120 damage, 1.2 strikes a second, range 2.3, jumps to two more enemies | 32% more damage | V and VI: one more jump each (4 in all) |
-| Cryo | Pulses slow by 30% within 1.8 tiles | 32% more pulse damage, slow +6 points (60% at VI) | - |
-| Chem | Pools of 80 poison a second, range 2.6 | 32% more poison | - |
-| Mortar | 24 damage, blast 0.95 tiles, range 3 | 32% more damage | - |
+| Gun | 32 damage, 8 shots a second, 15% of them critical, range 2.4 | 36% more damage | - |
+| Arc | 120 damage, 1.7 strikes a second, range 2.3, jumps to two more enemies | 32% more damage | V: one more jump (3 in all) |
+| Cryo | Pulses of 9 damage slow by 30% within 1.8 tiles | 32% more pulse damage, slow +6 points (60% at VI) | - |
+| Chem | Pools of 4 poison a second, range 2.6 | 32% more poison | - |
+| Mortar | 27 damage, blast 0.95 tiles, range 3 | 32% more damage | - |
 | Lance | 70 damage, one shot every 2.5 s, range 5 | 40% more damage | - |
 
 Version 0 gave the weapon lanes fire rate, crit, blast and width with their grades. They are gone on purpose:
 with them a grade was a jump of x1.7 and more. Six grades are now x4 damage (Gun x4.6, Lance x5.3); the levels
-carry the rest. The base numbers are today's tower values.
+carry the rest. The base numbers are those of balance round 3 (`MASTERY_NUMBERS.md`, "Round 3"): the old towers' values
+for the Lance, and new ones for the Gun, the Arc, the Cryo, the Chem and the Mortar.
 
 ### 4.5 Naming principles and the renames
 

@@ -872,7 +872,7 @@ describe('storm pick cards in the real game', () => {
       case 'storm.thunder.3': return [N.headEvery, N.headDmg * a.dmg];      // Every <every> s: <x dmg> chain
       case 'storm.static.1': return [b.rate, a.rate, b.range, a.range];
       case 'storm.static.2': return [N.arcShare * 100];                     // Others' hits spark <share>%
-      case 'storm.static.3': return [N.ovTick, N.ovDmg * a.dmg];            // Every <tick> s: all in range for
+      case 'storm.static.3': return [N.ovTick, N.ovMax, N.ovDmg * a.dmg];   // Every <tick> s: up to <max> in range for
     }
     throw new Error(id);
   };

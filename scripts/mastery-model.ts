@@ -12,15 +12,27 @@
 //   bun scripts/mastery-model.ts combos                every built combination node: worth with and without it
 //   bun scripts/mastery-model.ts items                 every item on a standard specialist and a standard pair
 //   bun scripts/mastery-model.ts suspects              the combinations the catalogue named, in their contexts
+//   bun scripts/mastery-model.ts spines                each mastery's bare spine per age, regular and boss worth (round 3)
+//   bun scripts/mastery-model.ts tiers [--world W]     tier ladders: every tier's step on the bare spine and in the whole lane (round 3)
+//   bun scripts/mastery-model.ts partner               what each second mastery adds to a bare weapon (how Cryo is valued; round 3)
 //   bun scripts/mastery-model.ts --help
+// Options of round 3: --only gun,arc (lanes of spines/lanes/tiers; in combos: the pairs with that lane), --pair a,b
+// (combos: one pair), --base family.stat=value (a family base stat for one run), --cluster N (N plain weapon
+// machines beside the measured one: for Command and the nodes that work through neighbours), --reg 15,35,55 and
+// --cal stopped (the regular waves and the unit of round 2, see REG and CAL below).
 //
-// Worth: health stopped per wave (mean of three regular waves 15/35/55 and three boss waves 20/40/60 of the age,
-// each on the straight and the U lane). Enemy health is scaled per (age, wave, lane) so that the age's REFERENCE
+// Worth: health stopped per wave (mean of three regular waves and three boss waves of the age: with 30-wave ages
+// waves 13/15/22 and 10/20/30 of the age, with 60-wave ages 15/33/52 and 20/40/60; round 2 used 15/35/55, three
+// hordes), each on the straight and the U lane. Enemy health is scaled per (age, wave, lane) so that the age's REFERENCE
 // machine (the mean of Gun, Arc, Mortar and Lance alone: level = the age's cap, spine to the age's top grade, no tiers,
 // so with Focus) would stop half of the wave if nothing died; 1.00 = that reference's health stopped. A build
-// that stops more than 75% is re-run with the health x4 (up to five times) and its absolute health stopped is
+// that stops more than 75% is re-run with the health x4 (up to nine times) and its absolute health stopped is
 // used, so strong builds are not capped at "everything died". Gold per wave (kill gold and Salvage payouts, at the calibrated
 // health) is shown beside worth, never added to it.
+// Two things to know when reading a table (MASTERY_NUMBERS.md, round 3): (1) at the calibrated health most enemies
+// die to one hit of a bare weapon, so for weak builds worth counts enemies touched more than damage; (2) worth is
+// not continuous at the 75% line: a purchase that carries a build across it on some waves shows as a larger step
+// than it is.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Game } from '../src/game';
@@ -140,6 +152,16 @@ function place(b: Build, shape: Shape, seed: number, onLeak: (hp: number) => voi
   if (b.level > m.level) { while (m.level < b.level && g.buyLevel(m, b.level - m.level) > 0) { /* at most 1000 a call */ } }
   for (const id of b.nodes) if (!g.buyNode(m, id)) { err ||= `refused ${id}`; }
   for (const it of b.items) { if (!(g.giveItem(it) && g.fitItem(m, it))) err ||= `item ${it} not fitted`; }
+  // --cluster N: N plain weapon machines beside it (Gun, Mortar, Lance, Arc in turn: level and spine as the
+  // age's reference machine), so that a Command's boost and the nodes that work through neighbours have something
+  // to work on. Their gold is not counted; the worth is the whole cluster's.
+  for (let k = 0; k < CLUSTER && k < shape.support.length; k++) {
+    (g as unknown as { gold: number }).gold = 1e15;
+    const n = g.buildMachine(shape.support[k][0], shape.support[k][1]);
+    if (!n) { err ||= 'no room for a neighbour'; continue; }
+    while (n.level < capOf(b.world) && g.buyLevel(n, capOf(b.world) - n.level) > 0) { /* at most 1000 a call */ }
+    for (const id of spine(CLUSTER_LANES[k % CLUSTER_LANES.length], topGrade(b.world))) g.buyNode(n, id);
+  }
   return { g, m, gold: g.machineGold(m), err };
 }
 
@@ -206,6 +228,9 @@ export interface Worth { reg: number; boss: number; goldWave: number; machineGol
   /** Some wave stopped the same share at any enemy health: measured at the calibrated health only. */
   hpScaled?: boolean }
 const worthCache = new Map<string, Worth>();
+/** --cluster N: neighbours beside the measured machine (see place()). */
+let CLUSTER = 0;
+const CLUSTER_LANES: MasteryId[] = ['shooter', 'bombard', 'marksman', 'storm'];
 let KEY_TAG = ''; // set while a design number is changed inside one command (partner: Focus off), so the cache keeps both
 const bkey = (b: Build): string => `${KEY_TAG}${b.level}|${b.world}|${b.nodes.join(',')}|${b.items.join(',')}`;
 
@@ -354,6 +379,7 @@ function cmdWalk(ids: string[]): void {
 // ------------------------------------------------------------------ lanes
 
 let ONLY: Set<string> | null = null;
+let PAIR: Set<string> | null = null;
 const onlyLane = (m: MasteryId): boolean => !ONLY || ONLY.has(m) || ONLY.has(laneTitle(m).toLowerCase());
 
 /** Bare spines only, per age: regular and boss worth, their mean, and each lane against the Mortar's. */
@@ -555,6 +581,8 @@ function cmdCombos(): void {
   for (const s of ids) {
     const n = TREE.nodes[s.id];
     if (!n) continue;
+    if (!onlyLane(s.a) && !onlyLane(s.b)) continue; // --only <lane>: the pairs with that lane
+    if (PAIR && !(PAIR.has(s.a) && PAIR.has(s.b))) continue; // --pair a,b: one pair
     const w = MASTERY_RULES.gradeAge[n.column];
     const b = pairBuild(s.a, s.b, w, false); // every rank of the pair up to this column (built or not), so the chain is legal
     const upTo: Build = { ...b, nodes: b.nodes.filter((x) => !x.startsWith('syn:') || (TREE.nodes[x]?.column ?? 9) <= n.column) };
@@ -564,7 +592,7 @@ function cmdCombos(): void {
   console.log('\nIn the presets that own them (the preset at its level; the node and what needs it left out):');
   console.log(row(['node in preset', 'pts', 'without', 'with', 'gain', '/pt', 'reg', 'boss', 'gold', 'flag'], W));
   for (const p of PRESET_BUILDS) for (const id of p.nodes) {
-    if (!id.startsWith('syn:') || !BUILT.has(id)) continue;
+    if (!id.startsWith('syn:') || !BUILT.has(id) || ONLY || PAIR) continue;
     console.log(comboLine(`${nodeName(id)} in ${p.id}`, { level: p.level, world: p.worldAge, nodes: [...p.nodes], items: [] }, id, W));
   }
   const miss = synergyCoverage().missing;
@@ -681,8 +709,9 @@ function usage(): void {
 
   bun scripts/mastery-model.ts build <preset id | node ids | AOM1 code> [--level L] [--world W] [--items a,b] [--walk] [--extra N]
   bun scripts/mastery-model.ts walk [preset ...]    presets level by level, each level in the age it is reached in
-  bun scripts/mastery-model.ts presets | lanes | pairs | combos | suspects | items
-Options: --seeds N (default 1); --set key.path=value (repeatable; any MASTERY_RULES number, e.g. --set gradeStepExp=0.5
+  bun scripts/mastery-model.ts presets | lanes | pairs | combos | suspects | items | spines | tiers | partner
+Options: --only lanes, --pair a,b, --base family.stat=value, --cluster N, --reg 15,35,55, --cal stopped (see the header);
+--seeds N (default 1); --set key.path=value (repeatable; any MASTERY_RULES number, e.g. --set gradeStepExp=0.5
 --set focus.pctPerPoint=3 --set grades.snare.slow=[0.3,0.35,0.4,0.45,0.5,0.55] --set cost.synergy=[1,1,2]).`);
 }
 
@@ -695,10 +724,12 @@ async function main(): Promise<void> {
   if (sets.length) { applySets(sets); console.log(`design numbers changed for this run: ${sets.join(' ')}`); }
   const bases = args.flatMap((a, i) => (a === '--base' ? [args[i + 1]] : []));
   if (bases.length) { applyBases(bases); console.log(`base stats changed for this run: ${bases.join(' ')}`); }
-  const VALUED = new Set(['--seeds', '--extra', '--set', '--base', '--level', '--world', '--items', '--only', '--reg', '--cal']);
+  const VALUED = new Set(['--seeds', '--extra', '--set', '--base', '--level', '--world', '--items', '--only', '--reg', '--cal', '--cluster', '--pair']);
   const rest = args.slice(1).filter((a, i, l) => !a.startsWith('--') && !(i > 0 && VALUED.has(l[i - 1])));
   if (opt('--only')) ONLY = new Set(opt('--only')!.toLowerCase().split(','));
+  if (opt('--pair')) PAIR = new Set(opt('--pair')!.toLowerCase().split(',').map((x) => MASTERY_RULES.laneOrder.find((m) => m === x || laneTitle(m).toLowerCase() === x) ?? x));
   if (opt('--reg')) REG = opt('--reg')!.split(',').map(Number);
+  if (opt('--cluster')) { CLUSTER = Number(opt('--cluster')); KEY_TAG = `cluster${CLUSTER}|`; console.log(`cluster: ${CLUSTER} plain weapon machines beside the measured one (Gun, Mortar, Lance, Arc in turn); worth is the whole cluster's`); }
   if (opt('--cal')) CAL = opt('--cal') === 'stopped' ? 'stopped' : 'dealt';
   const t0 = performance.now();
   const cmd = args[0];

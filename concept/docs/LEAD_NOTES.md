@@ -30,6 +30,8 @@ Written by the lead (main session) on 2026-12-06 so the work can continue after 
 
 - FIRST REAL PLAY OF THE MACHINE GAME (2026-12-06, on an iPhone in the Brave browser, inside the claude.ai page viewer): the run ended at wave 10 after 1:19 with two machines (highest level 4), and the game-over card had no visible button: "How to continue after a game is lost. Didn't see any button, clicked around, nothing worked." The viewer gives the page only about 390 x 590 CSS pixels; everything had been tested at 390 x 844 and 375 x 667.
 
+- CHANGE OF FOCUS (2026-12-06, afternoon): "I want to rethink the combinations and mastery types so you can stop work and balance on that for now. What I need to continue is we have this GitHub landing page with also the lab, and instead of doing balancing now, update the landing page to showcase the new towers and their masteries and also the lab. Use Opus 5.5 sub-agents, as many as you can." Balance agents stopped. New agents run on the model "opus".
+
 ## Rulings the lead made on the player's behalf (they can overrule any)
 
 All in `BUILD.md`. In short: five upgrades per age then Advance; a new tower starts in its family's first form; four families from the start, the rest unlock by tech level (the highest age any tower reached); one map (Greenwood) drawn once per age; board has half a tile of margin above and below; picks can be deferred and the last one changed until the next wave; level-up perks wait as a badge; Treasury's age step x1.6; art ships as separate image files next to a single HTML page.

@@ -35,6 +35,8 @@ function commitInfo(): { commit: string; date: string } {
 const ALL_PAGES: Record<string, string> = {
   home: resolve(__dirname, 'site/index.html'),
   towers: resolve(__dirname, 'site/towers/index.html'),
+  machine: resolve(__dirname, 'site/machine/index.html'),
+  masteries: resolve(__dirname, 'site/masteries/index.html'),
   enemies: resolve(__dirname, 'site/enemies/index.html'),
   leaderboard: resolve(__dirname, 'site/leaderboard/index.html'),
   notfound: resolve(__dirname, 'site/404.html'),

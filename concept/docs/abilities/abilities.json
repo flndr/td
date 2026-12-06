@@ -828,7 +828,7 @@
               "effort": "medium",
               "extends": "shell sequence in shellStep",
               "works_with": null,
-              "card_numbers": "Every {t_every}th: {t_blasts} x {dmg} along {t_blasts*t_step} tiles",
+              "card_numbers": "Every {t_every}th: {t_blasts} x {dmg} along {0-t_blasts*t_step} tiles",
               "showpiece": true
             }
           ]
@@ -2631,7 +2631,7 @@
               "effort": "medium",
               "extends": "inRange() + one query per target per tick",
               "works_with": null,
-              "card_numbers": "Every {t_tick} s: all in range for {t_damage*dmg}",
+              "card_numbers": "Every {t_tick} s: up to {t_max_targets} in range for {t_damage*dmg}",
               "showpiece": true
             }
           ]
@@ -2797,7 +2797,7 @@
               "tier": 1,
               "name": "Hired Guns",
               "line": "Half of each payout hires a volley that strikes the front of the swarm.",
-              "rule": "The fired share G becomes damage, split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. The volley deals {{ratio}} x G x {{damage_per_gold}} damage: the payout already carries the machine's level, core grade and Focus, so the volley grows like every other weapon and never with the enemies' health. (An old Treasury tower: {{ratio}} x G x the wave's health per gold, at most what the board's weapons deal per gold.)",
+              "rule": "The fired share G becomes damage, split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. The volley deals {{ratio}} x G x {{damage_per_gold}} damage: the payout already carries the machine's level, core grade and Focus, so the volley grows like every other weapon and never with the enemies' health.",
               "numbers": {
                 "share": 0.5,
                 "ratio": 2,

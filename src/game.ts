@@ -2712,7 +2712,7 @@ export class Game implements GameApi {
       : def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
     let spd = 1, elite = false;
     if (!def.boss && off !== off && d === 0) { // spread inside a wave (wave spawns only: random offset, at the entrance)
-      const sp = this.mm ? MACHINE.spread : ENEMY_SPREAD; // MACHINE MODE: its own spread (fewer, tougher elites)
+      const sp = ENEMY_SPREAD;
       hp *= 1 - sp.hp / 2 + sp.hp * this.rnd();
       if (this.rnd() < sp.elite) { hp *= sp.eliteHp; elite = true; }
       spd = 1 - sp.speed / 2 + sp.speed * this.rnd();

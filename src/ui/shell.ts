@@ -52,7 +52,7 @@ const STEP = 1 / 60;
 const MAX_DPR = 2;
 const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to rotate
 // What may scroll under a finger (everything else is pinned: no rubber band, no page drag).
-const SCROLLERS = '.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll, .ov-scroll, .ov-over, .ov-pause, .ov-perk, .ov-title, .ov-banner > *, .menu';
+const SCROLLERS = '.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll, .ov-scroll, .ov-over, .ov-pause, .ov-perk, .ov-title, .ov-banner > *, .menu, .mp';
 const SPOT_FLASH_ROOM = 40; // CSS px above an open machine panel where its result line appears: the selected machine stays clear of it
 const SIDE_BAND = 48; // CSS px kept free on each side of the board for the badges of a very short screen (machine game)
 // When a choice sheet (re)appears, ignore taps on it for a moment: a double tap (or a tap meant for

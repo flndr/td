@@ -4,6 +4,16 @@ Written by the lead on 2026-12-06, after the player ordered the rework of the to
 This is the current direction. Where an older document in this folder says something else, this one wins
 (see "Which documents are current" at the end). Every agent reads this first.
 
+## Current focus (2026-12-06, the owner's order)
+
+"I want to rethink the combinations and mastery types so you can stop work and balance on that for now. What I
+need to continue is we have this GitHub landing page with also the lab, and instead of doing balancing now, update
+the landing page to showcase the new towers and their masteries and also the lab."
+
+So: the masteries, their types and the combinations are NOT final; the owner is rethinking them. Balance work and
+work on combination content are paused. Everything shown about them must come from the data files, so that it
+follows when they change. The work now is the public website: it showcases the machine, its masteries and the lab.
+
 ## The game in one sentence
 
 A tower defense for the phone in which you place AI machines and grow each one, augment by augment, through a

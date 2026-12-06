@@ -370,9 +370,11 @@ export const MACHINE = {
    *  tougher instead of more, as in the tower game: the first hordes are packs, not floods. */
   maxCount: [[1, 40], [10, 110], [15, 180], [20, 260], [30, 400], [45, 550], [60, 650]] as Knots,
   /** Regular health: x a kind's base health (geometric between knots; the tower game: hpScale). */
-  hp: [[1, 14], [5, 20], [10, 32], [15, 45], [20, 120], [25, 300], [30, 900], [35, 1800], [40, 3500], [45, 6000], [50, 10000], [55, 16000], [60, 26000], [150, 5000000]] as Knots,
-  /** Champion and age-boss health: x the Titan's base health (the tower game: hpScale x bossHpMul). */
-  boss: [[10, 1.2], [20, 10], [30, 150], [40, 300], [50, 1500], [60, 6000], [70, 15000], [80, 10000], [90, 15000], [100, 30000], [110, 60000], [120, 60000], [150, 200000]] as Knots,
+  hp: [[1, 14], [5, 20], [10, 32], [15, 45], [20, 168], [25, 385], [29, 1280], [32, 1640], [35, 2410], [40, 6000], [45, 13600], [50, 20300], [55, 39500], [59, 71900], [150, 50000000]] as Knots,
+  /** Champion and age-boss health: the Titan's base health x the regular health factor of the wave x this share
+   *  (linear between knots; the tower game: hpScale x bossHpMul). One champion is then worth about a tenth of
+   *  the wave it walks in, whatever the health curve is fitted to. */
+  bossShare: [[10, 0.04], [30, 0.035], [150, 0.035]] as Knots,
   /** Kill gold of the regular kinds: x a kind's base gold (geometric; the tower game: goldScale). */
   gold: [[1, 70], [4, 50], [8, 20], [12, 9.5], [20, 13.4], [30, 37], [45, 104], [60, 328], [75, 710], [95, 2113], [120, 6574], [150, 27200]] as Knots,
   /** Kill gold of champions and age bosses: x the Titan's base gold. */
@@ -381,8 +383,6 @@ export const MACHINE = {
    *  picks: the first comes in wave 3, then one about every three waves, so that a pick is an event and the
    *  stash does not outgrow the slots (the tower game's pace gave two picks in three waves). */
   xp: [[1, 1], [3, 1], [6, 0.5], [10, 0.25], [15, 0.17]] as Knots,
-  /** Spread inside a wave (the tower game: ENEMY_SPREAD). */
-  spread: { hp: 0.6, elite: 0.08, eliteHp: 3, speed: 0.4 },
   /** The road: the next wave is not sent by the timer while more enemies are alive than `share` of that wave
    *  (at least `min`). A board that clears the road gets its waves on the timer as before, a board that falls
    *  behind is not buried under two or three waves at once; "send now" still sends at once. */
@@ -394,7 +394,7 @@ export function machineClock(clock: WorldClock): boolean {
 }
 export function machineSize(w: number): number { return knotAt(MACHINE.size, w, false); }
 /** Health factor of wave w in machine mode: regular kinds, or (boss) champions and age bosses. */
-export function machineHp(w: number, boss = false): number { return knotAt(boss ? MACHINE.boss : MACHINE.hp, w, true); }
+export function machineHp(w: number, boss = false): number { return knotAt(MACHINE.hp, w, true) * (boss ? knotAt(MACHINE.bossShare, w, false) : 1); }
 /** Kill-gold factor of wave w in machine mode. */
 export function machineGold(w: number, boss = false): number { return knotAt(boss ? MACHINE.bossGold : MACHINE.gold, w, true); }
 /** Experience factor of wave w in machine mode (on top of xpScale). */

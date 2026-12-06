@@ -263,10 +263,11 @@ export function MachinePanel(): JSX.Element | null {
         </div>
         {/* Level up and the next node never scroll away; the weapons, their targeting and the notes scroll
             between them and the actions when the panel has reached its height (short screens). */}
-        {v.warn && <p class="mp-warn" role="note">{v.warn}</p>}
         {v.modules.length > 0 && <LevelButton v={v} />}
         <NextRow v={v} />
         <div ref={body} class={'mp-body sheet-scroll' + (more ? ' more' : '')} onScroll={check}>
+          {/* first in the scrolling part, so it is read first and never pushes the actions out of the panel */}
+          {v.warn && <p class="mp-warn" role="note">{v.warn}</p>}
           <Modules v={v} />
           {v.notes.map((n, i) => <span class="mp-note" key={i}>{n}</span>)}
         </div>

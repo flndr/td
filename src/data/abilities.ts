@@ -291,7 +291,7 @@ export const TIERS: Readonly<Record<TierId, TierDef>> = {
     rule: "A counter (echoed shots count). Every 4th shell lands as 6 full-damage blasts 0.5 tiles apart, from the impact back toward the entrance (into the enemies that follow the one it aimed at), 0.08 s apart. Each carpet blast clusters (3 bomblets, no second split).",
     numbers: {"every":4,"blasts":6,"step":-0.5,"interval":0.08}, tradeoff: null,
     visual: "A line of explosions running down the road; shake 0.2.",
-    effort: "medium", worksWith: null, cardNumbers: "Every {t_every}th: {t_blasts} x {dmg} along {t_blasts*t_step} tiles", showpiece: true },
+    effort: "medium", worksWith: null, cardNumbers: "Every {t_every}th: {t_blasts} x {dmg} along {0-t_blasts*t_step} tiles", showpiece: true },
   "bombard.heavy.1": { id: "bombard.heavy.1", family: "bombard", path: 1, pathId: "bombard.heavy", tier: 1, name: "Heavy Payload",
     line: "Fires 50% slower, hits 1.8x harder in a 35% bigger blast.",
     rule: "Fire rate x0.5, damage x1.8, radius x1.35, and this tower's crowd falloff starts at 16 targets instead of 8. Single target x0.9, thick crowd about x1.22.",
@@ -474,7 +474,7 @@ export const TIERS: Readonly<Record<TierId, TierDef>> = {
     effort: "medium", worksWith: null, cardNumbers: "Permanent: slow {t_slow%}%, +{t_gilded%}% gold", showpiece: true },
   "treasury.mercenaries.1": { id: "treasury.mercenaries.1", family: "treasury", path: 1, pathId: "treasury.mercenaries", tier: 1, name: "Hired Guns",
     line: "Half of each payout hires a volley that strikes the front of the swarm.",
-    rule: "The fired share G becomes damage, split over 12 shots at the 12 enemies furthest along the lane anywhere. Armour applies; no crits. The volley deals 2 x G x 90 damage: the payout already carries the machine's level, core grade and Focus, so the volley grows like every other weapon and never with the enemies' health. (An old Treasury tower: 2 x G x the wave's health per gold, at most what the board's weapons deal per gold.)",
+    rule: "The fired share G becomes damage, split over 12 shots at the 12 enemies furthest along the lane anywhere. Armour applies; no crits. The volley deals 2 x G x 90 damage: the payout already carries the machine's level, core grade and Focus, so the volley grows like every other weapon and never with the enemies' health.",
     numbers: {"share":0.5,"ratio":2,"shots":12,"damage_per_gold":90}, tradeoff: "Half the payout gold.",
     visual: "Gold tracers from the Treasury: sling stones, arrows, bolts, musket smoke, rifle tracers, a swarm of small gold drones.",
     effort: "small", worksWith: null, cardNumbers: "Payout {income} -> {gold_share*income} gold + volley", showpiece: false },
@@ -837,7 +837,7 @@ export const TIERS: Readonly<Record<TierId, TierDef>> = {
     rule: "On top of its normal shots, every 1 s an arc hits up to 4 enemies in range (in its targeting order) for 40% damage, each arc jumping once more.",
     numbers: {"tick":1,"max_targets":4,"damage":0.4,"extra_jump":1}, tradeoff: null,
     visual: "A permanent ring of arcs round the tower; the coil, electrodes or crystals blaze.",
-    effort: "medium", worksWith: null, cardNumbers: "Every {t_tick} s: all in range for {t_damage*dmg}", showpiece: true },
+    effort: "medium", worksWith: null, cardNumbers: "Every {t_tick} s: up to {t_max_targets} in range for {t_damage*dmg}", showpiece: true },
 };
 
 export const FAMILY_ABILITIES: Readonly<Record<TowerId, FamilyAbilityDef>> = {

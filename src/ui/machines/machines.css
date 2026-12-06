@@ -414,3 +414,10 @@
 /* a button that cannot be used does not look like one that can */
 .btn.big.primary:disabled { opacity: 1; color: var(--muted); background: var(--btn2); border-color: var(--line2); box-shadow: none; }
 .mp-figs[hidden] { display: none; }
+
+/* The panel can never push its actions out of the root: if its fixed parts ever need more than its height allows
+   (a very short root, a long note), the panel itself scrolls and the actions stay stuck to its bottom edge. */
+.mp { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
+.mp > * { flex-shrink: 0; }
+.mp > .mp-body { flex-shrink: 1; }
+.mp-acts { position: sticky; bottom: 0; z-index: 1; padding-bottom: calc(8px + var(--ag-sab)); background: var(--ag-sheet-solid); }

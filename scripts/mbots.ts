@@ -28,8 +28,9 @@ import { EARLY, spots } from './bots';
 // What the bots know
 // =====================================================================================
 
-/** Builds a bot may follow. Chem (Quagmire, Permafrost) and Salvage's Ordnance path (The Depot) are left out
- *  while the masteries pass rebalances them: Chem is far too strong and one Ordnance tier kills what it hits. */
+/** The builds the tables of MACHINE_BALANCE.md were made with. Chem (Quagmire, Permafrost) and Salvage's
+ *  Ordnance path (The Depot) were left out while the masteries pass rebalanced them; since it landed they can be
+ *  used again (careful:quagmire,permafrost, casual:quagmire, greedy:quagmire). */
 export const SAFE_BUILDS: readonly string[] = ['switchboard', 'dynamo', 'whiteout', 'four-short', 'thousand-rounds', 'deadline', 'signal-gun'];
 const PRESET = new Map(PRESET_BUILDS.map((p) => [p.id, p]));
 export function planOf(id: string): readonly NodeId[] {

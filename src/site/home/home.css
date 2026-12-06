@@ -192,9 +192,8 @@
 .gal-strip { list-style: none; margin: 22px auto 0; display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 12px; scroll-padding-inline: calc(var(--s-sal) + 16px); overscroll-behavior-x: contain; scrollbar-width: thin; }
 .gal-strip li { flex: none; scroll-snap-align: start; }
 .gal-strip figure { margin: 0; }
-.gal-strip li.tall { width: min(46vw, 210px); }
-.gal-strip li.wide { width: min(84vw, 520px); }
-@media (min-width: 900px) { .gal-strip { --gh: 420px; } .gal-strip li.tall { width: calc(var(--gh) * 780 / 1688); } .gal-strip li.wide { width: min(560px, calc(var(--gh) * 780 / 440)); } }
+.gal-strip li { --gh: min(360px, 96vw); width: min(84vw, calc(var(--gh) * var(--ar, 0.46))); }
+@media (min-width: 900px) { .gal-strip li { --gh: 400px; width: min(640px, calc(var(--gh) * var(--ar, 0.46))); } }
 
 /* the picture viewer */
 .viewer {

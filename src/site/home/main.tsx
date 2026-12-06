@@ -451,7 +451,7 @@ function Gallery() {
       </div>
       <ul class="gal-strip s-wrap">
         {shots.map((x) => (
-          <li key={x.file} class={(x.w || 780) > (x.h || 1688) ? 'wide' : 'tall'}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>
+          <li key={x.file} style={{ '--ar': String((x.w || 780) / (x.h || 1688)) }}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>
         ))}
       </ul>
     </section>

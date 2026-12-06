@@ -58,7 +58,7 @@ const FORM_NAMES: Record<TowerId, readonly string[]> = {
   marksman: ['Ballista', 'Arbalest Tower', 'Sharpshooter', 'Sniper Nest', 'Rail Lance'],
   rally: ['War Drums', 'Bell Tower', 'Signal Tower', 'Radar Tower', 'Uplink Spire'],
   plague: ["Alchemist's Cauldron", 'Chem Works', 'Toxin Sprayer', 'Nanite Hive'],
-  storm: ['Tesla Coil', 'Arc Projector', 'Storm Lattice'],
+  storm: ['Lightning Cage', 'Arc Projector', 'Storm Lattice'],
 };
 
 const FIRST_AGE: Record<TowerId, AgeIx> = {

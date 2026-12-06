@@ -2408,13 +2408,13 @@
       "role_colour": "#B38CFF",
       "starts": "Industrial",
       "forms": [
-        "Tesla Coil",
+        "Lightning Cage",
         "Arc Projector",
         "Storm Lattice"
       ],
       "picks": 3,
       "pick_points": [
-        "Build (Tesla Coil)",
+        "Build (Lightning Cage)",
         "Modern",
         "Future"
       ],

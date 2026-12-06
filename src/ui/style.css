@@ -802,3 +802,19 @@ button:disabled { cursor: default; }
 /* Short line on the board (run restored). */
 .board-notice { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 4; max-width: 86%; padding: 8px 12px; border-radius: 10px;
   background: rgba(10, 14, 22, 0.88); border: 1px solid var(--line); color: var(--text); font-size: 13px; line-height: 17px; text-align: center; pointer-events: none; }
+
+/* ---------- title, daylight (replaces the neon title) ---------- */
+.ov-title { justify-content: space-between; background: #3d5028; padding-top: calc(var(--sat) + 12px); }
+.ttl-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: 0; transition: opacity 600ms ease; pointer-events: none; }
+.ttl-pic.on { opacity: 1; }
+.ov-title .ttl { position: relative; margin-top: 6vh; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ttl-plate { margin: 0; display: flex; flex-direction: column; align-items: center; padding: 12px 22px 14px; border-radius: 14px;
+  background: rgba(14, 20, 32, 0.92); border: 1.5px solid #d9c38a; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); text-shadow: none; }
+.ttl-plate .l1 { font-size: clamp(16px, 5vw, 22px); font-weight: 700; letter-spacing: 0.34em; color: #d9c38a; text-shadow: none; }
+.ttl-plate .l2 { font-size: clamp(40px, 14vw, 60px); line-height: 1; font-weight: 700; letter-spacing: 0.08em; color: #f6f1e4; text-shadow: none; }
+.ov-title .tag { margin: 0; padding: 5px 10px; border-radius: 8px; background: rgba(14, 20, 32, 0.78); color: #e6e9ef; font-size: 12px; letter-spacing: 0.14em; }
+.ttl-foot { position: relative; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px;
+  background: rgba(14, 20, 32, 0.9); border: 1px solid var(--line); }
+.ov-title .tstat { background: rgba(255, 255, 255, 0.04); }
+.ov-title .btn.primary, .ov-lab .btn.primary { box-shadow: none; }
+.ttl-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); text-align: center; }

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
-import { GAME_NAME, act, level, over, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
+import { GAME_NAME, act, level, over, resume, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
 import { AGES } from '../data/ages';
 import type { ShareRow } from './store';
 
@@ -49,31 +49,50 @@ function Toggles() {
 
 export function Title() {
   const s = saveData.value;
-  // Last word on the second line ("AGE OF" / "DEFENSE"); a plain split dropped every word after the second.
+  const r = resume.value;
+  const [armedId, confirm] = useConfirm();
+  const busy = starting.value;
+  // Last word on its own line ("AGE OF" / "DEFENSE").
   const words = GAME_NAME.split(' ');
   const b = words.length > 1 ? words.pop() : '';
   const a = words.join(' ');
   return (
     <div class="ov ov-title" role="dialog" aria-label={GAME_NAME}>
+      {/* The picture: the Stone Age board in daylight, shown once the renderer has fetched it (same file). */}
+      <img class={'ttl-pic' + (titleArt.value === 'ready' ? ' on' : '')} src={titleArt.value === 'ready' ? 'art/stone/board.webp' : undefined} alt="" aria-hidden="true" />
       <div class="ttl">
-        <h1 class="logo"><span class="l1">{a}</span><span class="l2">{b ?? ''}</span></h1>
+        <h1 class="ttl-plate"><span class="l1">{a}</span><span class="l2">{b ?? ''}</span></h1>
         <p class="tag">Hold the gate from the Stone Age to the Future</p>
       </div>
-      <div class="ttl-stats">
-        <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? fmt(s.best) : '-'}</span></div>
-        <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{s.best > 0 ? ageName(s.bestAge).replace(/ Age$/, '') : '-'}</span></div>
-        <div class="tstat"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={14} />{fmt(s.shards)}</span></div>
-      </div>
-      <div class="ttl-btns">
-        <button class={'btn big primary' + (starting.value ? ' wait' : '')} aria-busy={starting.value} onClick={() => act().play()}>
-          {starting.value ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />PLAY</>}
-        </button>
-        <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />LAB</button>
-        <Toggles />
-        {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
-        <p class={'ttl-load' + (titleArt.value === 'loading' ? ' on' : '')} role="status" aria-hidden={titleArt.value !== 'loading'}>
-          <i class="ttl-spin" />Loading the Stone Age…
-        </p>
+      <div class="ttl-foot">
+        <div class="ttl-stats">
+          <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? fmt(s.best) : '-'}</span></div>
+          <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{s.best > 0 ? ageName(s.bestAge).replace(/ Age$/, '') : '-'}</span></div>
+          <div class="tstat"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={14} />{fmt(s.shards)}</span></div>
+        </div>
+        <div class="ttl-btns">
+          {r ? (
+            <>
+              <button class={'btn big primary' + (busy ? ' wait' : '')} aria-busy={busy} onClick={() => act().continueRun()}>
+                {busy ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />CONTINUE · WAVE {fmt(r.wave)}</>}
+              </button>
+              <button class={'btn big' + (armedId === 'new' ? ' warn' : '')} onClick={() => confirm('new', () => act().play())}>
+                {armedId === 'new' ? `END WAVE ${fmt(r.wave)} RUN? TAP AGAIN` : 'NEW RUN'}
+              </button>
+            </>
+          ) : (
+            <button class={'btn big primary' + (busy ? ' wait' : '')} aria-busy={busy} onClick={() => act().play()}>
+              {busy ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />PLAY</>}
+            </button>
+          )}
+          <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />LAB</button>
+          <Toggles />
+          {r && armedId === 'new' && <p class="ttl-note">The run in progress ends and pays its shards, as if lost at wave {fmt(r.wave)}.</p>}
+          {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
+          <p class={'ttl-load' + (titleArt.value === 'loading' ? ' on' : '')} role="status" aria-hidden={titleArt.value !== 'loading'}>
+            <i class="ttl-spin" />Loading the Stone Age…
+          </p>
+        </div>
       </div>
     </div>
   );

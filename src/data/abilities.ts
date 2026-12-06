@@ -940,7 +940,7 @@ export const FAMILY_ABILITIES: Readonly<Record<TowerId, FamilyAbilityDef>> = {
     balanceNotes: "Carrier spreads poison through the stream, Flood holds ground, Corrosion turns the Plague into a team and boss tool. Carrier and Corrosion multiply each other (carriers spread the status that Acid Bath and Build-up ride on), so Corrosion is the strong second path for either. Good mixes: Carrier 2 + Corrosion 2, Flood 2 + Carrier 2 (long-lived lakes plus carriers that keep the poison going), Corrosion 3 + Flood 1.",
   },
   storm: {
-    id: "storm", name: "Storm", roleColour: "#B38CFF", picks: 3, pickPoints: ["Build (Tesla Coil)","Modern","Future"],
+    id: "storm", name: "Storm", roleColour: "#B38CFF", picks: 3, pickPoints: ["Build (Lightning Cage)","Modern","Future"],
     summary: "Chain lightning. Three picks, so each tier is about two-thirds bigger than a five-pick tier. 'Jump' is the one word for a hop in every text.",
     paths: [
       { id: "storm.fork", family: "storm", ix: 0, slot: "A", name: "Fork", identity: "The tree: lightning splits and leaps across the board.", glyph: "branching bolt", tint: "#B38CFF",

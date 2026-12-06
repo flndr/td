@@ -314,7 +314,7 @@ mark { background: rgba(255, 210, 63, 0.26); color: var(--cream); border-radius:
 .cb-node.is-missing .cb-node-line { color: var(--muted2); }
 
 .cb-ideas { display: flex; flex-direction: column; gap: 5px; }
-.cb-idea { width: 100%; display: flex; align-items: flex-start; gap: 4px; min-height: 44px; padding: 5px 12px 7px 2px; border-radius: 11px; background: var(--plate); border: 1px dashed var(--line2); font-size: 13.5px; line-height: 19px; color: var(--text); -webkit-user-select: text; user-select: text; transition: border-color 140ms, background-color 140ms; }
+.cb-idea { width: 100%; display: flex; align-items: flex-start; gap: 4px; min-height: 44px; padding: 5px 12px 7px 2px; border-radius: 11px; background: var(--plate); border: 1px dashed var(--line2); font-size: 13.5px; line-height: 19px; color: var(--text); transition: border-color 140ms, background-color 140ms; }
 .cb-idea > span:last-child { padding-top: 6px; min-width: 0; }
 .cb-idea-star { width: 38px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center; color: #5f6b88; }
 .cb-idea.is-on { border: 1px solid var(--gold); background: linear-gradient(180deg, rgba(255, 210, 63, 0.1), rgba(255, 210, 63, 0.03)); }
@@ -333,7 +333,11 @@ mark { background: rgba(255, 210, 63, 0.26); color: var(--cream); border-radius:
 .cb-nb.is-draft .cb-nb-txt b, .cb-nb.is-empty .cb-nb-txt b { color: var(--muted2); font-weight: 600; }
 
 /* ---------- sheet (phone), side panel (wide), dialog, toast ---------- */
-.cb-scrim { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(4, 7, 12, 0.64); animation: cb-fade 160ms ease-out; }
+/* the dark layer is a sibling of the sheet, not its parent: it takes the taps beside the sheet and lets no touch
+   through to the page, while the sheet's own body scrolls */
+.cb-scrim { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.cb-scrim-bg { position: absolute; inset: 0; background: rgba(4, 7, 12, 0.64); touch-action: none; animation: cb-fade 160ms ease-out; }
+.cb-sheet, .cb-modal { position: relative; }
 .cb-scrim.is-center { align-items: center; padding: 16px; z-index: 70; }
 .cb-sheet {
   width: 100%; max-width: 620px; max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column;

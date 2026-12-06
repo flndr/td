@@ -541,8 +541,9 @@ function Sheet({ pair }: { pair: PairView }): JSX.Element {
   }, []);
   const move = (dy: number): void => { if (sheet.current) sheet.current.style.transform = dy > 0 ? `translateY(${dy}px)` : ''; };
   return (
-    <div class="cb-scrim" onClick={close}>
-      <div class="cb-sheet" ref={sheet} role="dialog" aria-modal="true" aria-label={`${pair.lanes}: ${nameOf(pair)}`} onClick={(e) => e.stopPropagation()}>
+    <div class="cb-scrim">
+      <div class="cb-scrim-bg" onClick={close} />
+      <div class="cb-sheet" ref={sheet} role="dialog" aria-modal="true" aria-label={`${pair.lanes}: ${nameOf(pair)}`}>
         <div class="cb-sheet-head"
           onPointerDown={(e) => {
             if ((e.target as HTMLElement).closest('button')) return;
@@ -582,8 +583,9 @@ function ManualCopy({ text }: { text: string }): JSX.Element {
   const pickAll = (): void => { const el = ta.current; if (!el) return; el.focus(); el.select(); try { el.setSelectionRange(0, el.value.length); } catch { /* not a text field here */ } };
   useEffect(pickAll, []);
   return (
-    <div class="cb-scrim is-center" onClick={() => { manualCopy.value = null; }}>
-      <div class="cb-modal" role="dialog" aria-modal="true" aria-label="Your picks" onClick={(e) => e.stopPropagation()}>
+    <div class="cb-scrim is-center">
+      <div class="cb-scrim-bg" onClick={() => { manualCopy.value = null; }} />
+      <div class="cb-modal" role="dialog" aria-modal="true" aria-label="Your picks">
         <h2>Your picks</h2>
         <p>This viewer does not let the page use the clipboard. Hold the text, choose Select All, then Copy.</p>
         <textarea ref={ta} readOnly value={text} rows={Math.min(12, text.split('\n').length + 1)} onFocus={pickAll} />

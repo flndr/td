@@ -1,109 +1,48 @@
-// State of the mastery preview: one machine's build, what is selected, undo, preset playback, messages.
+// State of the mastery PREVIEW page: one machine's build (with its items), undo, preset playback, messages.
+// The machine screen itself (embed.tsx) has no store; this is the preview's own, as the game has its own.
 // Signals only; every rule question goes to model.ts.
 import { computed, signal } from '@preact/signals';
-import type { NodeId, PresetBuild } from './contract';
+import type { ItemId, NodeId, PresetBuild } from './contract';
+import { ITEMS, ITEM_RULES } from './data/items';
 import { MASTERY_RULES, PRESET_BUILDS } from './data/rules';
+import type { ScreenMessage, ScreenView } from './embed';
 import {
-  TREE, buy, canBuy, canRefund, cost, fit, levelCap, nextNode, nodeLabel, pointsAt, pointsLeft, pointsSpent, refund, routeTo, spent,
-  type BuyCheck, type MachineBuild, type Route,
+  TREE, buy, cost, fit, itemSlots, levelCap, levelGold, nodeLabel, pointsLeft, refund, routeTo, spent, type MachineBuild, type PairInfo,
 } from './model';
 
 /** The stepper's upper end. Not a rule: overdrive levels have no end, three digits are what the display holds. */
 export const MAX_LEVEL = 999;
 
 export const build = signal<MachineBuild>({ level: levelCap(0), worldAge: 0, nodes: [] });
-export const selected = signal<NodeId | null>(null);
+export const view = signal<ScreenView>('tree');
 export const quickBuy = signal(false);
 /** The preset this build came from, until the build is changed by hand. */
 export const presetId = signal<string | null>(null);
 /** A saved order the machine follows: "Next" buys its next node (model.nextNode). */
 export const plan = signal<readonly NodeId[] | null>(null);
+export const planName = signal<string>('');
 export const playing = signal<{ preset: PresetBuild; done: number } | null>(null);
 /** The preset whose story card is open. */
 export const story = signal<PresetBuild | null>(null);
 export const sheet = signal<'presets' | 'share' | null>(null);
-export interface Toast { text: string; undo: boolean; key: number }
-export const toast = signal<Toast | null>(null);
-/** Nodes bought a moment ago (their socket, links and module play their short motion). */
-export const fresh = signal<ReadonlySet<NodeId>>(new Set());
-/** True on wide screens: the tree is drawn as columns side by side. */
-export const wide = signal(false);
-/** The node under the mouse (wide screens). */
-export const hovered = signal<NodeId | null>(null);
+/** What the page tells the player, shown by the machine screen. */
+export const message = signal<ScreenMessage | null>(null);
 
-interface Snapshot { build: MachineBuild; presetId: string | null; plan: readonly NodeId[] | null; kind: string }
+interface Snapshot { build: MachineBuild; presetId: string | null; plan: readonly NodeId[] | null; planName: string; kind: string }
 const undoStack = signal<readonly Snapshot[]>([]);
 export const canUndo = computed(() => undoStack.value.length > 0);
-
-// ---------- derived ----------
-export const owned = computed(() => new Set<string>(build.value.nodes));
-export const left = computed(() => pointsLeft(build.value));
-export const spentBy = computed(() => pointsSpent(build.value));
-export const cap = computed(() => levelCap(build.value.worldAge));
-export const points = computed(() => pointsAt(build.value.level, build.value.worldAge));
-export const overdrive = computed(() => Math.max(0, build.value.level - cap.value));
-
-export type NodeState = 'owned' | 'buy' | 'locked';
-export interface NodeStatus {
-  state: NodeState;
-  /** Locked only for lack of points: everything it needs is there. */
-  near: boolean;
-  /** Its column belongs to a world age that is not reached. */
-  aged: boolean;
-  check: BuyCheck;
-}
-export const statuses = computed(() => {
-  const b = build.value;
-  const out = new Map<string, NodeStatus>();
-  for (const n of TREE.list) {
-    const check = canBuy(b, n.id);
-    const isOwned = owned.value.has(n.id);
-    const state: NodeState = isOwned ? 'owned' : check.ok ? 'buy' : 'locked';
-    const near = state === 'locked' && check.reasons.every((r) => r.kind === 'points');
-    out.set(n.id, { state, near, aged: n.age > b.worldAge, check });
-  }
-  return out;
-});
-/** What still has to be bought for the selected node (empty when it is owned). */
-export const selRoute = computed<Route | null>(() => {
-  const id = selected.value;
-  return id && !owned.value.has(id) ? routeTo(build.value, id) : null;
-});
-export const routeSet = computed(() => new Set<string>(selRoute.value && selRoute.value.nodes.length > 1 ? selRoute.value.nodes : []));
-/** The next node of the followed plan this machine can buy now, and the next one it is saving up for. */
-export const planNext = computed(() => {
-  const p = plan.value;
-  if (!p || playing.value) return null;
-  const now = nextNode(p, build.value);
-  const later = now ?? nextNode(p, build.value, true);
-  const leftCount = p.filter((id) => !owned.value.has(id)).length;
-  return leftCount ? { now, later, left: leftCount } : null;
-});
-
-// ---------- actions ----------
 export const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
-let toastKey = 0;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function say(text: string, undo = false, ms = 4200): void {
-  toast.value = { text, undo, key: ++toastKey };
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.value = null; }, ms);
+
+// ---------- messages ----------
+let msgKey = 0;
+export function say(text: string, undoable = false): void {
+  message.value = { key: ++msgKey, text, action: undoable ? { label: 'Undo', run: undo } : undefined };
 }
 
 function push(kind: string): void {
   const top = undoStack.value[undoStack.value.length - 1];
   if (kind === 'level' && top?.kind === 'level') return; // a run of level steps is one undo
-  undoStack.value = [...undoStack.value.slice(-59), { build: build.value, presetId: presetId.value, plan: plan.value, kind }];
-}
-function markFresh(ids: readonly NodeId[]): void {
-  const next = new Set(fresh.value);
-  for (const id of ids) next.add(id);
-  fresh.value = next;
-  setTimeout(() => {
-    const rest = new Set(fresh.value);
-    for (const id of ids) rest.delete(id);
-    fresh.value = rest;
-  }, 900);
+  undoStack.value = [...undoStack.value.slice(-59), { build: build.value, presetId: presetId.value, plan: plan.value, planName: planName.value, kind }];
 }
 /** A change made by hand ends "this is the preset X" unless the build still follows that preset's plan. */
 function touched(): void {
@@ -111,30 +50,26 @@ function touched(): void {
   if (p && build.value.nodes.every((id) => p.includes(id))) return;
   presetId.value = null;
   plan.value = null;
+  planName.value = '';
+}
+/** The item slots a build shows: what it has, in as many slots as its level gives. */
+export function slotsOf(b: MachineBuild): (ItemId | null)[] {
+  return Array.from({ length: itemSlots(b.level) }, (_, i) => b.items?.[i] ?? null);
+}
+/** Keeps a build's items inside the slots its level has. */
+function withSlots(b: MachineBuild): MachineBuild {
+  if (!b.items) return b;
+  const items = slotsOf(b);
+  return items.some(Boolean) ? { ...b, items } : { level: b.level, worldAge: b.worldAge, nodes: b.nodes };
 }
 
-export function buyNode(id: NodeId, quiet = false): boolean {
-  const price = cost(build.value, id);
+// ---------- the tree ----------
+export function buyNode(id: NodeId): boolean {
   const next = buy(build.value, id);
   if (!next) return false;
   push('buy');
   build.value = next;
-  markFresh([id]);
   touched();
-  if (!quiet) say(`Installed ${nodeLabel(id)}: ${pts(price)}`, true, 3200);
-  return true;
-}
-/** Buys everything the node still needs, then the node. */
-export function buyRoute(id: NodeId): boolean {
-  const r = routeTo(build.value, id);
-  if (!r.nodes.length || r.cost > left.value || r.age > build.value.worldAge) return false;
-  let cur = build.value;
-  for (const n of r.nodes) { const next = buy(cur, n); if (!next) return false; cur = next; }
-  push('buy');
-  build.value = cur;
-  markFresh(r.nodes);
-  touched();
-  say(`Installed ${r.nodes.length} nodes: ${r.cost} points`, true, 3200);
   return true;
 }
 export function refundNode(id: NodeId): boolean {
@@ -144,13 +79,8 @@ export function refundNode(id: NodeId): boolean {
   push('refund');
   build.value = next;
   touched();
-  say(`Refunded ${nodeLabel(id)}: ${pts(price)} back`, true, 3200);
+  say(`Refunded ${nodeLabel(id)}: ${pts(price)} back`, true);
   return true;
-}
-/** Buys the next node of the followed plan. */
-export function buyNext(): void {
-  const n = planNext.value?.now;
-  if (n) { buyNode(n, true); selected.value = null; }
 }
 /** Lowest level the stepper goes down to: a placed machine has level 1, and its spent points must stay covered. */
 export function minLevel(): number { return Math.max(1, spent(build.value)); }
@@ -159,31 +89,45 @@ export function setLevel(level: number): void {
   const next = Math.max(minLevel(), Math.min(MAX_LEVEL, Math.round(level)));
   if (next === b.level) return;
   push('level');
-  build.value = { ...b, level: next };
+  build.value = withSlots({ ...b, level: next });
+}
+/** The level steps of the screen's level window: 1, 5, or Infinity = up to the cap of the age (then ten more). */
+export function levelStep(count: number): number {
+  const b = build.value, capNow = levelCap(b.worldAge);
+  return isFinite(count) ? count : b.level < capNow ? capNow - b.level : 10;
+}
+/** Gold those levels cost (shown, not charged: the preview has no purse). */
+export function levelStepGold(count: number): number {
+  const b = build.value;
+  let sum = 0;
+  for (let n = b.level + 1; n <= b.level + levelStep(count); n++) sum += levelGold(n);
+  return sum;
 }
 export function setAge(worldAge: number): void {
   const b = build.value;
   const age = Math.max(0, Math.min(MASTERY_RULES.worldAges.length - 1, worldAge));
   if (age === b.worldAge) return;
+  const gained = Math.min(b.level, levelCap(age)) - Math.min(b.level, levelCap(b.worldAge));
   push('age');
   const { build: fitted, dropped } = fit({ ...b, worldAge: age });
   build.value = fitted;
   const name = MASTERY_RULES.worldAges[age].name;
   if (dropped.length) {
     touched();
-    say(`Back in the ${name}: ${dropped.length} ${dropped.length === 1 ? 'node does' : 'nodes do'} not fit there and ${dropped.length === 1 ? 'was' : 'were'} removed`, true, 6000);
-    if (selected.value && dropped.includes(selected.value)) selected.value = null;
+    say(`Back in the ${name}: ${dropped.length} ${dropped.length === 1 ? 'node does' : 'nodes do'} not fit there and ${dropped.length === 1 ? 'was' : 'were'} removed`, true);
+  } else if (gained > 0 && age > b.worldAge) {
+    say(`The ${name} raises the cap to ${levelCap(age)}: ${gained} overdrive ${gained === 1 ? 'level becomes a point' : 'levels become points'}`, true);
   }
 }
 export function reset(): void {
-  if (!build.value.nodes.length) { say('The machine is already empty'); return; }
+  if (!build.value.nodes.length && !build.value.items?.some(Boolean)) { say('The machine is already empty'); return; }
   push('reset');
   const n = build.value.nodes.length;
-  build.value = { ...build.value, nodes: [] };
+  build.value = { level: build.value.level, worldAge: build.value.worldAge, nodes: [] };
   presetId.value = null;
   plan.value = null;
-  selected.value = null;
-  say(`Removed all ${n} nodes: every point is back`, true, 6000);
+  planName.value = '';
+  say(`Removed all ${n} nodes and every item: the points are back`, true);
 }
 export function undo(): void {
   stopPlay(false);
@@ -193,17 +137,63 @@ export function undo(): void {
   build.value = top.build;
   presetId.value = top.presetId;
   plan.value = top.plan;
-  toast.value = null;
-  if (selected.value && !TREE.nodes[selected.value]) selected.value = null;
+  planName.value = top.planName;
+  message.value = null;
 }
 /** Replaces the machine (a loaded code, a restored session). */
 export function replaceBuild(b: MachineBuild, undoable = true): void {
   stopPlay(false);
   if (undoable) push('load');
+  build.value = withSlots(b);
+  presetId.value = null;
+  plan.value = null;
+  planName.value = '';
+}
+export function follow(p: readonly NodeId[] | null, name = ''): void {
+  plan.value = p;
+  planName.value = p ? name : '';
+  if (!p) presetId.value = null;
+}
+
+// ---------- items ----------
+export function fitItem(item: ItemId, slot?: number): boolean {
+  const b = build.value;
+  const def = ITEMS.find((it) => it.id === item);
+  const items = slotsOf(b);
+  const at = slot ?? items.indexOf(null);
+  if (!def || def.kind !== 'fit' || at < 0 || at >= items.length) return false;
+  if (!ITEM_RULES.stackOnOneMachine && items.some((id, i) => id === item && i !== at)) return false;
+  push('item');
+  items[at] = item;
+  build.value = { ...b, items };
+  return true;
+}
+export function takeOff(slot: number): boolean {
+  const b = build.value;
+  const items = slotsOf(b);
+  if (!items[slot]) return false;
+  push('item');
+  items[slot] = null;
+  build.value = withSlots({ ...b, items });
+  return true;
+}
+
+// ---------- the catalogue's "Try it" ----------
+/** A machine with the two masteries of a pair, at a level that shows what they do together: the cap of the
+ *  second age (or of the only one), both lanes up to the pair's highest rank that age allows, the rest unspent. */
+export function tryPair(p: PairInfo): void {
+  stopPlay(false);
+  push('try');
+  const worldAge = Math.min(1, MASTERY_RULES.worldAges.length - 1);
+  let b: MachineBuild = { level: levelCap(worldAge), worldAge, nodes: [] };
+  const goal = [...p.nodes].reverse().find((n) => n.age <= worldAge);
+  const way = goal ? routeTo(b, goal.id).nodes : [TREE.lane[p.a].core[0].id, TREE.lane[p.b].core[0].id];
+  for (const id of way) b = buy(b, id) ?? b;
   build.value = b;
   presetId.value = null;
   plan.value = null;
-  selected.value = null;
+  planName.value = '';
+  say(`${p.name}: ${TREE.lane[p.a].title} and ${TREE.lane[p.b].title} at level ${b.level}, ${pointsLeft(b)} points left to spend`, true);
 }
 
 // ---------- presets ----------
@@ -220,30 +210,32 @@ export function showPreset(p: PresetBuild, undoable = true): void {
   build.value = fit(presetBuild(p)).build;
   presetId.value = p.id;
   plan.value = p.nodes;
-  selected.value = null;
+  planName.value = p.name;
 }
 /** Starts an empty machine at a preset's level and world age that follows the preset: "Next" builds it by hand. */
 export function followPreset(p: PresetBuild): void {
   stopPlay(false);
   push('preset');
   sheet.value = null;
-  selected.value = null;
   story.value = null;
   build.value = { level: p.level, worldAge: p.worldAge, nodes: [] };
   presetId.value = p.id;
   plan.value = p.nodes;
-  toast.value = null;
+  planName.value = p.name;
+  view.value = 'tree';
+  message.value = null;
 }
 /** Plays a preset: the machine is built node by node in the preset's order, then its story is shown. */
 export function playPreset(p: PresetBuild, reducedMotion: boolean): void {
   stopPlay(false);
   push('preset');
   sheet.value = null;
-  selected.value = null;
   story.value = null;
-  toast.value = null;
+  message.value = null;
   presetId.value = p.id;
   plan.value = p.nodes;
+  planName.value = p.name;
+  view.value = 'tree';
   if (reducedMotion || !p.nodes.length) {
     build.value = fit(presetBuild(p)).build;
     story.value = p;
@@ -257,7 +249,7 @@ export function playPreset(p: PresetBuild, reducedMotion: boolean): void {
     const id = st.preset.nodes[st.done];
     if (id === undefined) { stopPlay(true); return; }
     const next = buy(build.value, id);
-    if (next) { build.value = next; markFresh([id]); }
+    if (next) build.value = next;
     playing.value = { preset: st.preset, done: st.done + 1 };
     playTimer = setTimeout(step, stepMs(st.preset.nodes.length));
   };
@@ -276,12 +268,3 @@ export function stopPlay(finish: boolean): void {
 }
 /** The preset the page opens with on a first visit (none while the design has delivered no presets). */
 export const firstPreset = (): PresetBuild | null => PRESET_BUILDS[0] ?? null;
-
-/** Why a refund is not possible, in words; '' when it is. */
-export function refundBlock(id: NodeId): string {
-  const r = canRefund(build.value, id);
-  if (r.ok || !r.owned) return '';
-  const names = r.blockedBy.map((d) => nodeLabel(d));
-  const shown = names.slice(0, 3).join(', ');
-  return `${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ''} ${names.length === 1 ? 'depends' : 'depend'} on it. Refund ${names.length === 1 ? 'that' : 'those'} first.`;
-}

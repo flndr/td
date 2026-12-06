@@ -14,7 +14,7 @@ async function modules() { return (await import('./modules.js?' + Date.now())); 
 export async function quick({ frame = 'industrial', size = 320, with: mods = [], win = WIN, name = 'quick' } = {}) {
   const M = mods.length ? await modules() : null;
   const g = K.group(chassis(frame));
-  for (const m of mods) g.add(M.module(frame, m));
+  for (const m of mods) g.add(M.moduleParts(frame, m, { portrait: true }).root);
   const t0 = performance.now();
   const s = renderSprite(g, win, size / win.w, { quality: 1, ss: 2 });
   const c = document.createElement('canvas'); c.width = s.W; c.height = s.H;
@@ -42,9 +42,9 @@ export async function layers({ frame = 'industrial', only, size = SIZE, ss = 2, 
   const a0 = s0.rgba;
   for (const m of (only ? only.filter((x) => x !== 'chassis') : (await import('./lib.js')).MASTERIES)) {
     // A: the module with the chassis as an invisible holdout (hides what it should, casts its shadows)
-    const A = renderSprite(K.group(K.markOccluders(chassis(frame)), M.module(frame, m)), WIN, ppt, opt);
+    const A = renderSprite(K.group(K.markOccluders(chassis(frame)), M.moduleParts(frame, m, { portrait: true }).root), WIN, ppt, opt);
     // B: the chassis with the module as an invisible caster: how much the module darkens the chassis
-    const B = renderSprite(K.group(chassis(frame), K.markOccluders(M.module(frame, m))), WIN, ppt, opt);
+    const B = renderSprite(K.group(chassis(frame), K.markOccluders(M.moduleParts(frame, m, { portrait: true }).root)), WIN, ppt, opt);
     const im = new ImageData(W, H), d = im.data;
     for (let k = 0; k < N; k++) {
       const i = k * 4, ca = a0[i + 3] / 255;
@@ -96,4 +96,23 @@ export async function sheet({ frame = 'industrial', base = '/public/art/machine'
   sets.forEach((l, i) => compose(30 + i * 200, yb + 40, S * k, l));
   lab('board size (pad about 60 px)', 10, yb + 20);
   return { [`sheet-${frame}.png`]: c.toDataURL('image/png') };
+}
+
+/** Contact sheet of all 28 pairs from the shipped portrait layers (no lock needed). */
+export async function pairs({ frame = 'industrial', base = '/public/art/machine', cell = 200 } = {}) {
+  const { MASTERIES } = await import('./lib.js');
+  const order = (await import('/src/mastery/art.ts')).MACHINE_ART.order;
+  const load = async (n) => { const im = new Image(); im.src = `${base}/${frame}/${n}.webp?${Date.now()}`; await im.decode(); return im; };
+  const ch = await load('chassis'), L = {};
+  for (const m of MASTERIES) L[m] = await load(m);
+  const P = []; for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) P.push([MASTERIES[i], MASTERIES[j]]);
+  const cols = 7, c = canvasOf(cols * cell, Math.ceil(P.length / cols) * (cell + 18)), x = c.getContext('2d');
+  x.fillStyle = '#4b5646'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high';
+  P.forEach((p, i) => {
+    const X = (i % cols) * cell, Y = Math.floor(i / cols) * (cell + 18);
+    x.drawImage(ch, X, Y + 18, cell, cell);
+    for (const m of order) if (p.includes(m)) x.drawImage(L[m], X, Y + 18, cell, cell);
+    x.font = '600 13px sans-serif'; x.fillStyle = '#fff'; x.fillText(p.join(' + '), X + 6, Y + 14);
+  });
+  return { [`pairs-${frame}.png`]: c.toDataURL('image/png') };
 }

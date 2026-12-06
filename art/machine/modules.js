@@ -12,8 +12,8 @@ const { THREE } = K;
 export function module(frame, m, o = {}) {
   let P = palette(frame);
   // board version: the module's dark parts take a deep shade of its role colour, so it reads as a colour block
-  if (o.board) { const c = new THREE.Color(K.ROLE_PAINT[m]).multiplyScalar(0.55).getHex(); P = { ...P, dark: K.paint(c, { panels: 0, rough: 0.55 }) }; }
-  P = { ...P, board: !!o.board, t: o.t ?? 0 };
+  if (o.board && o.bold !== false) { const c = new THREE.Color(K.ROLE_PAINT[m]).multiplyScalar(0.55).getHex(); P = { ...P, dark: K.paint(c, { panels: 0, rough: 0.55 }) }; }
+  P = { ...P, board: !!o.board, portrait: !!o.portrait, t: o.t ?? 0 };   // board: the two-module layout (used by board and portrait)
   return BUILD[m](P, frame);
 }
 
@@ -27,6 +27,8 @@ const BOARD_GROW = {
   storm: [[0.26, 0.6, -0.07], 2.1], rally: [[-0.02, 0.4, -0.25], 1.6], snare: [[-0.27, 0.055, 0.15], 2.0],
   treasury: [[0.04, 0.055, 0.27], 1.65], plague: [[0.29, 0.055, 0.1], 2.0],
 };
+/** Portrait: share of the board enlargement used on the full-size chassis of the portrait. */
+const PORTRAIT_GROW = 0.42;
 /** Board: where the module sits instead of its portrait place (added before enlarging). */
 const BOARD_MOVE = { treasury: [0.06, 0, -0.02], plague: [0.01, 0, -0.04] };
 /**
@@ -34,10 +36,11 @@ const BOARD_MOVE = { treasury: [0.06, 0, -0.02], plague: [0.01, 0, -0.04] };
  * opts: { board (board layout and size), t (idle time) }.
  */
 export function moduleParts(frame, m, opts = {}) {
-  const g = module(frame, m, { board: !!opts.board, t: opts.t });
+  const g = module(frame, m, { board: !!(opts.board || opts.portrait), bold: !!opts.board, portrait: !!opts.portrait, t: opts.t });
   const root = K.group();
-  if (opts.board) {
-    const [p, k] = BOARD_GROW[m], mv = BOARD_MOVE[m] ?? [0, 0, 0];
+  if (opts.board || opts.portrait) {
+    // portrait: the same layout, enlarged less (the chassis stays full size there)
+    const [p, kb] = BOARD_GROW[m], k = opts.portrait ? 1 + (kb - 1) * PORTRAIT_GROW : kb, mv = BOARD_MOVE[m] ?? [0, 0, 0];
     g.position.set(...mv);
     const w = K.group(g); w.scale.setScalar(k); w.position.set(p[0] * (1 - k), p[1] * (1 - k), p[2] * (1 - k));
     root.add(w);
@@ -104,6 +107,7 @@ function bombard(P) {
   // yoke and tube turn together about a vertical axis through the bracket
   const T = K.group(); T.position.set(bx, by, bz - 0.02); g.add(T);
   g.userData.turn = T;
+  if (P.portrait) T.rotation.y = -1.1;   // portrait: lean the tube outward so its side shows, not its mouth
   for (const sx of [-1, 1]) T.add(K.at(K.box(0.018, 0.09, 0.06, P.role(R), 0.006), sx * 0.075, 0, 0));
   T.add(xcyl(0.02, 0.17, P.metal, 0, 0.07, 0, 12));
   // the tube: short and fat, raised forward

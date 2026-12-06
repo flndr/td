@@ -159,6 +159,8 @@ export interface NodeWindowProps {
   left: number;
   /** What still has to be bought for it (null when it is owned). */
   route: Route | null;
+  /** Every step of that way can be bought now, one after the other. */
+  routeOk: boolean;
   /** The sheet before and after buying it, from the host. */
   offer: SheetOffer | null;
   /** Seconds the machine's weapons would stand still after refunding it. */
@@ -171,7 +173,7 @@ export interface NodeWindowProps {
   onFollowRoute?: () => void;
 }
 
-export function NodeWindow({ id, build: b, status: st, left, route, offer, refundPause, onClose, onBuy, onRefund, onBuyRoute, onFollowRoute }: NodeWindowProps): JSX.Element {
+export function NodeWindow({ id, build: b, status: st, left, route, routeOk, offer, refundPause, onClose, onBuy, onRefund, onBuyRoute, onFollowRoute }: NodeWindowProps): JSX.Element {
   const n = TREE.nodes[id];
   const lane = TREE.lane[n.lane];
   const price = cost(b, id);
@@ -183,7 +185,6 @@ export function NodeWindow({ id, build: b, status: st, left, route, offer, refun
   const block = blockers.length
     ? `${blockers.slice(0, 3).join(', ')}${blockers.length > 3 ? ` and ${blockers.length - 3} more` : ''} ${blockers.length === 1 ? 'depends' : 'depend'} on it. Refund ${blockers.length === 1 ? 'that' : 'those'} first.`
     : '';
-  const routeOk = !!route && route.nodes.length > 1 && route.age <= b.worldAge && route.cost <= left && !route.nodes.some((r) => st.check.reasons.some((x) => x.kind === 'lanes') && r === id);
   // a second mastery: the combination it makes with the first, and the Focus it ends
   const run = lanesOf(b);
   const second = install && st.state !== 'owned' && run.length === 1 && maxLanes() >= 2;
@@ -203,7 +204,7 @@ export function NodeWindow({ id, build: b, status: st, left, route, offer, refun
             <button class="mt-big mt-big-buy" onClick={onBuyRoute}>Buy the way there<small>{route!.nodes.length} nodes · {pts(route!.cost)}</small></button>
           )}
           {st.state === 'locked' && !routeOk && <button class="mt-big" disabled>Locked<small>{reasonText(st.check.reasons[0])}</small></button>}
-          {st.state === 'locked' && !routeOk && onFollowRoute && route && route.nodes.length > 0 && (
+          {st.state === 'locked' && !routeOk && onFollowRoute && route && route.nodes.length > 0 && !st.check.reasons.some((x) => x.kind === 'lanes') && (
             <button class="mt-big mt-big-alt" onClick={onFollowRoute}><span><NextI size={15} /> Follow</span><small>buy it step by step</small></button>
           )}
         </>
@@ -321,17 +322,26 @@ export function ItemIcon({ item, size = 46 }: { item: ItemDef; size?: number }):
   );
 }
 
+/** May an item be fitted, as the host or the screen worked it out (the game's fitQuote). */
+export interface FitCheck { ok: boolean; reason?: string | null; slot?: number; idle?: boolean }
+const FIT_WHY: Record<string, string> = {
+  unknown: 'This item is not known here.',
+  use: 'It is used from the stash at once: it is not fitted to a machine.',
+  stash: 'You do not hold this item.',
+  machine: 'This machine cannot take items.',
+  slot: 'That slot does not exist on this machine.',
+  full: 'Every slot is taken: take an item off first.',
+  duplicate: 'This machine already carries one: a machine fits one of each.',
+};
+
 export interface ItemWindowProps {
   item: ItemDef;
   build: MachineBuild;
   /** The slot it sits in, or null when it is not fitted. */
   slot: number | null;
-  /** The slot a fit would use (the first free one), or null when every slot is taken. */
-  freeSlot: number | null;
-  /** Fitted somewhere on this machine already. */
-  fittedElsewhere: boolean;
-  /** The player holds it (the game's stash); always true in the preview. */
-  held: boolean;
+  /** Whether it can be fitted, into which slot, and whether it would do nothing here. */
+  check: FitCheck;
+  /** Fitting it (not fitted) or taking it off (fitted): the sheet before and after. */
   offer: SheetOffer | null;
   catalogue: readonly ItemDef[];
   onClose: () => void;
@@ -339,24 +349,23 @@ export interface ItemWindowProps {
   onTakeOff?: () => void;
 }
 
-export function ItemWindow({ item, build: b, slot, freeSlot, fittedElsewhere, held, offer, catalogue, onClose, onFit, onTakeOff }: ItemWindowProps): JSX.Element {
+export function ItemWindow({ item, build: b, slot, check, offer, catalogue, onClose, onFit, onTakeOff }: ItemWindowProps): JSX.Element {
   const lane = item.mastery ? TREE.lane[item.mastery] : null;
   const runsLane = !lane || b.nodes.includes(lane.core[0].id);
-  const why = item.kind !== 'fit' ? 'It is used from the stash at once: it is not fitted to a machine.'
-    : !held ? 'You do not hold this item.'
-      : !runsLane ? `This machine does not run ${lane!.title}.`
-        : fittedElsewhere && !ITEM_RULES.stackOnOneMachine ? 'This machine already carries one: the same item cannot be fitted twice.'
-          : freeSlot === null ? 'Every slot is taken: take an item off first.' : '';
   const fitted = slot !== null;
+  const why = fitted || check.ok ? '' : FIT_WHY[check.reason ?? ''] ?? 'It cannot be fitted to this machine now.';
+  const idle = !fitted && check.ok && (check.idle ?? !runsLane);
   return (
     <Win cls={`mt-win-item is-${item.rarity}`} colour={lane?.colour} icon={<ItemIcon item={item} />} title={item.name}
       where={<>{RARITY_WORD[item.rarity] ?? item.rarity} item{lane ? ` · ${lane.title}` : ''}</>} onClose={onClose}
       actions={
         fitted
-          ? (onTakeOff && <button class="mt-big mt-big-refund" onClick={onTakeOff}>Take off<small>slot {slot + 1} is free again{ITEM_RULES.unfitPause > 0 ? ` · weapons pause ${ITEM_RULES.unfitPause} s` : ''}</small></button>)
+          ? (onTakeOff
+            ? <button class="mt-big mt-big-refund" onClick={onTakeOff}>Take off<small>slot {slot + 1} is free again{ITEM_RULES.unfitPause > 0 ? ` · weapons pause ${ITEM_RULES.unfitPause} s` : ''}</small></button>
+            : <button class="mt-big" disabled>Fitted<small>in slot {slot + 1}</small></button>)
           : why || !onFit
             ? <button class="mt-big" disabled>Cannot be fitted<small>{why || 'Fitting is not offered here.'}</small></button>
-            : <button class="mt-big mt-big-buy" onClick={onFit}>Fit<small>into slot {freeSlot! + 1} · free</small></button>
+            : <button class="mt-big mt-big-buy" onClick={onFit}>Fit<small>into slot {(check.slot ?? 0) + 1} · free</small></button>
       }>
       <div class="mt-dt-chips">
         <span class={`mt-chip mt-chip-rarity is-${item.rarity}`}>{RARITY_WORD[item.rarity] ?? item.rarity}</span>
@@ -364,8 +373,9 @@ export function ItemWindow({ item, build: b, slot, freeSlot, fittedElsewhere, he
         {lane && <span class="mt-chip mt-chip-note">{lane.title} only</span>}
       </div>
       <p class="mt-dt-line">{item.line}</p>
-      <Changes offer={offer} title={fitted ? 'Without it, this machine would change' : 'What it changes on this machine'} catalogue={catalogue} />
-      {!fitted && why && item.kind === 'fit' && <ul class="mt-dt-why"><li><LockI size={14} /> <span>{why}</span></li></ul>}
+      {idle && <p class="mt-dt-trade"><b>Does nothing here:</b> this machine does not run {lane?.title ?? 'that mastery'}. It can still be fitted, and starts to work once it does.</p>}
+      <Changes offer={offer} title={fitted ? 'Taking it off changes' : 'What it changes on this machine'} catalogue={catalogue} />
+      {!fitted && why && <ul class="mt-dt-why"><li><LockI size={14} /> <span>{why}</span></li></ul>}
       <Rule text={item.rule} resetOn={item.id} />
     </Win>
   );

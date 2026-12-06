@@ -232,6 +232,7 @@ function ensure(ctx: AbilityCtx): FS {
 /** The first weapon in R's range of the machine `id` names (the champion as one tower: tether, panel), or null. */
 function champTower(R: SimTower, id: number, ctx: AbilityCtx): SimTower | null {
   if (!(id > 0)) return null;
+  if (R.host && id === R.host.id) return null; // never its own machine (the design's ruling on Prime Unit)
   const X = ctx.towerById(id); // a lone tower is its own machine
   if (X && champId(X) === id) return eligible(X) && inRangeOf(R, X) ? X : null;
   for (const Y of ctx.towers) if (champId(Y) === id && eligible(Y) && inRangeOf(R, Y)) return Y;
@@ -249,6 +250,7 @@ function pickChampion(R: SimTower, ctx: AbilityCtx): void {
   let best: SimTower | null = null;
   for (const X of ctx.towers) {
     if (!eligible(X) || !inRangeOf(R, X)) continue;
+    if (X.host && X.host === R.host) continue; // the weapons of its own machine keep the plain boost, never the crown
     if (!best || X.dealt > best.dealt || (X.dealt === best.dealt && X.id < best.id)) best = X;
   }
   const id = best ? champId(best) : 0;

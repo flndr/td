@@ -53,7 +53,7 @@ import {
   ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, WORLD_CLOCK, ageDmgStep, clockAgeOfWave, clockIsAgeBossWave, clockLastWave, formId,
 } from './data/ages';
-import { tierAt, type TierId } from './data/abilities';
+import { TIERS, tierAt, type TierId } from './data/abilities';
 import {
   EF_CARRIER as EF_CARRIER_, EF_MARKED as EF_MARKED_, SM_BURNING as SM_BURNING_, SM_CARRIER as SM_CARRIER_,
   SM_CHARGED as SM_CHARGED_, SM_CRACKED as SM_CRACKED_, SM_EXPOSED as SM_EXPOSED_, SM_FROZEN as SM_FROZEN_,
@@ -150,6 +150,42 @@ const LEVELS_PER_CALL = 1000;
 const ALL_MODES: readonly TargetMode[] = ['first', 'strong', 'last', 'thickest'];
 
 const FAMILY_LIST: readonly FamilyModule[] = FAMILY_IDS.map((f) => FAMILY_MODULES[f]);
+/** The item catalogue by id (src/mastery/data/items.ts). */
+const ITEM_BY_ID: ReadonlyMap<string, ItemDef> = new Map(ITEMS.map((it): [string, ItemDef] => [it.id, it]));
+/** RARITY index of an item's rarity (the pick weights are the old perks'). */
+const RARITY_IX = { common: 0, rare: 1, epic: 2 } as const;
+
+// ---- character sheet helpers (screens only) ----
+const sl = (key: string, label: string, value: number, text: string, better: StatLine['better'], note?: string): StatLine =>
+  (note ? { key, label, value, text, better, note } : { key, label, value, text, better });
+/** A sheet number: as on the cards (fmtNum), compact from a million up (fmt). */
+const big = (v: number): string => (Math.abs(v) >= 1e6 ? fmt(v) : fmtNum(v));
+const pc = (v: number): string => fmtNum(v * 100) + '%';
+const tiles = (v: number): string => fmtNum(v) + (fmtNum(v) === '1' ? ' tile' : ' tiles');
+const secs = (v: number): string => fmtNum(v) + ' s';
+/** A value as a card line shows it ("4/s", "+15%", "x3", "4-5"), or a bare unit after one ("2 s"). */
+const VALUE_RE = /^[+\-x]?\d/;
+const UNIT_RE = /^(s|tiles?|%)$/;
+/**
+ * A tier's card number line as a standing statement. The lines are written for the moment of buying
+ * ("Range 2.4 → 4.3; Rate 4/s → 4/s"); on a sheet the tier is owned, so every "label old → new" part keeps
+ * only the new value ("Range 4.3; Rate 4/s"). Parts whose arrow means "leads to" ("Kill → 3 fragments") stay.
+ */
+function standing(line: string): string {
+  return line.split(';').map((part) => {
+    const i = part.indexOf(' → ');
+    if (i < 0) return part;
+    const left = part.slice(0, i).split(' ');
+    let cut = left.length, value = false;
+    while (cut > 0) {
+      const w = left[cut - 1];
+      if (VALUE_RE.test(w)) { value = true; cut--; } else if (!value && UNIT_RE.test(w)) cut--; else break;
+    }
+    if (!value) return part;
+    const label = left.slice(0, cut).join(' ');
+    return (label ? label + ' ' : '') + part.slice(i + 3);
+  }).join(';');
+}
 const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.stepFamily);
 
 export class Game implements GameApi {
@@ -799,6 +835,515 @@ export class Game implements GameApi {
     this.owned[t.type]++;
   }
 
+  // =====================================================================================
+  // Items (vision pillar 9; rules: src/mastery/contract.ts, catalogue: src/mastery/data/items.ts).
+  // A picked item goes into the stash. Fitted to a machine it works for that machine only: recompute() builds
+  // the machine's own modifier set from the board's set and its items (machineMods), module stats read that
+  // set, and what happens at hit or kill time (crit damage, culling, the explosion on death, kill gold and xp,
+  // the double shot, poison that spreads, the level price) reads the set of the machine whose module did it
+  // (modsOf). The board's own set keeps what is truly global: permanent upgrades and the old tower game's perks.
+  // =====================================================================================
+
+  /** Picks waiting: epic picks and level-up picks together. */
+  get itemPicks(): number { return this.pendingEpic + this.pendingPerks; }
+
+  itemChoices(): ItemDef[] {
+    const epic = this.pendingEpic > 0;
+    if (!epic && this.pendingPerks <= 0) return [];
+    if (this.itemChoiceList && this.itemChoiceEpic === epic) return this.itemChoiceList;
+    const rnd = mulberry32((this.seed ^ (epic ? 0x1f83d9ab : 0x3c6ef372)) + 7919 * ((epic ? this.epicPicks : this.picks) + 1));
+    // a lane's item is offered only while some machine runs that lane
+    const avail = ITEMS.filter((it) => !it.mastery || this.owned[it.mastery] > 0);
+    const out: ItemDef[] = [];
+    if (epic) {
+      const pool = avail.filter((it) => it.rarity === 'epic');
+      while (out.length < 3 && pool.length) out.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+      // fewer than three epic items: rare ones fill the pick, so it is never short
+      const rare = avail.filter((it) => it.rarity === 'rare');
+      while (out.length < 3 && rare.length) out.push(rare.splice(Math.floor(rnd() * rare.length), 1)[0]);
+    } else {
+      const pool = avail.slice();
+      while (out.length < 3 && pool.length) {
+        let sum = 0;
+        for (const it of pool) sum += RARITY[RARITY_IX[it.rarity]].weight;
+        let x = rnd() * sum;
+        let k = 0;
+        for (; k < pool.length - 1; k++) { x -= RARITY[RARITY_IX[pool[k].rarity]].weight; if (x < 0) break; }
+        out.push(pool[k]);
+        pool.splice(k, 1);
+      }
+    }
+    this.itemChoiceList = out;
+    this.itemChoiceEpic = epic;
+    return out;
+  }
+
+  takeItem(id: ItemId): boolean {
+    const it = this.itemChoices().find((c) => c.id === id);
+    if (!it) return false;
+    this.stash.push(it.id);
+    if (this.pendingEpic > 0) { this.pendingEpic--; this.epicPicks++; } else { this.pendingPerks--; this.picks++; }
+    // the pick is used up for the old perk lists too (both flows count the same picks)
+    this.itemChoiceList = null; this.choices = null; this.epicChoiceList = null;
+    return true;
+  }
+
+  /** Tool helper (not part of GameApi; the sandbox, the lab, tests): puts an item into the stash without a pick. */
+  giveItem(id: ItemId): boolean {
+    if (!ITEM_BY_ID.has(id)) return false;
+    this.stash.push(id);
+    return true;
+  }
+
+  fitQuote(m: Machine, item: ItemId, slot?: number): FitQuote {
+    const out: FitQuote = { ok: false, reason: null, slot: -1, idle: false };
+    const def = ITEM_BY_ID.get(item);
+    if (!def) { out.reason = 'unknown'; return out; }
+    if (def.kind !== 'fit') { out.reason = 'use'; return out; }
+    const x = this.treeMachine(m);
+    if (!x || this.over) { out.reason = 'machine'; return out; }
+    out.idle = def.mastery !== undefined && !this.moduleOf(x, def.mastery);
+    if (slot === undefined) out.slot = x.items.indexOf(null);
+    else if (Number.isInteger(slot) && slot >= 0 && slot < x.itemSlots && x.items[slot] === null) out.slot = slot;
+    if (this.stash.indexOf(item) < 0) out.reason = 'stash';
+    else if (!ITEM_RULES.stackOnOneMachine && x.items.indexOf(item) >= 0) out.reason = 'duplicate';
+    else if (out.slot < 0) out.reason = slot === undefined ? 'full' : 'slot';
+    out.ok = out.reason === null;
+    return out;
+  }
+
+  fitItem(m: Machine, item: ItemId, slot?: number): boolean {
+    const q = this.fitQuote(m, item, slot);
+    if (!q.ok) return false;
+    const x = m as MachineX;
+    this.stash.splice(this.stash.indexOf(item), 1);
+    x.items[q.slot] = item;
+    x.itemAt[q.slot] = this.time;
+    this.recompute(); // its own modifier set, and every stat that reads it
+    this.fx.machineEvent?.(x, 'item');
+    return true;
+  }
+
+  takeOffQuote(m: Machine, slot: number): TakeOffQuote {
+    const x = this.treeMachine(m);
+    const item = x && Number.isInteger(slot) && slot >= 0 && slot < x.items.length ? x.items[slot] : null;
+    const ok = !!x && !this.over && item !== null;
+    return { ok, item, pause: ok && this.time - (x as MachineX).itemAt[slot] > UNDO_WINDOW ? ITEM_RULES.unfitPause : 0 };
+  }
+
+  takeOffItem(m: Machine, slot: number): boolean {
+    const q = this.takeOffQuote(m, slot);
+    if (!q.ok || q.item === null) return false;
+    const x = m as MachineX;
+    x.items[slot] = null;
+    x.itemAt[slot] = -Infinity;
+    this.stash.push(q.item);
+    if (q.pause > 0) {
+      // the machine's weapons stand still (ITEM_RULES.unfitPause), as after a refund
+      for (let k = 0; k < x.modules.length; k++) {
+        const w = x.modules[k];
+        if (w.type === 'treasury' || w.type === 'rally') continue;
+        w.cd = Math.max(w.cd, q.pause);
+        w.aim = null;
+      }
+    }
+    this.recompute();
+    this.fx.machineEvent?.(x, 'item');
+    return true;
+  }
+
+  useItem(item: ItemId): boolean {
+    const def = ITEM_BY_ID.get(item);
+    const i = this.stash.indexOf(item);
+    if (!def || def.kind !== 'use' || i < 0 || this.over) return false;
+    const gate = itemGate(def);
+    if (!(gate > 0)) return false; // an effect this version does not know: the item stays in the stash
+    this.lives += gate;
+    this.maxLives += gate;
+    this.stash.splice(i, 1);
+    return true;
+  }
+
+  // =====================================================================================
+  // The machine as a character: the sheet and the offers (vision pillar 8; src/mastery/contract.ts).
+  // For screens: they allocate, and they are cached until the board changes (`rev`). A sheet holds the machine's
+  // STANDING numbers, read from its modules' real stats and the family views; what builds up while it fights
+  // (dynDmg, dynRate: Wind-Up, Crescendo, Hold the Line) is left out, so a sheet does not flicker during a wave
+  // and the sheet of the live machine and of its hidden copy agree.
+  // An offer makes the purchase for real on a hidden copy of the whole board (scratch) and reads the sheets
+  // there: nothing is worked out by formula, so an offer cannot say something the purchase then does not do.
+  // =====================================================================================
+
+  machineSheet(m: Machine): MachineSheet {
+    this.treeMachine(m); // in step with the world age
+    const hit = this.sheetCache.get(m);
+    if (hit && hit.rev === this.rev) return hit.sheet;
+    const sheet = this.buildSheet(m as MachineX);
+    this.sheetCache.set(m, { rev: this.rev, sheet });
+    return sheet;
+  }
+
+  nodeSheetOffer(m: Machine, node: NodeId): SheetOffer | null {
+    const x = this.treeMachine(m);
+    if (!x || !TREE.nodes[node]) return null;
+    return this.offer(x, 'n:' + node, (g, y) => {
+      const at = y.nodes.indexOf(node);
+      if (at >= 0) {
+        // owned: first without it and without what depends on it (later purchases first), then with it again
+        const gone = new Set<NodeId>([node]);
+        for (let i = at + 1; i < y.nodes.length; i++) if (TREE.nodes[y.nodes[i]].requires.some((r) => gone.has(r))) gone.add(y.nodes[i]);
+        for (let i = y.nodes.length - 1; i >= at; i--) if (gone.has(y.nodes[i])) g.revoke(y, i);
+        return () => g.grant(y, node);
+      }
+      // not owned: the nodes it still needs first (points and world age are the quote's business, not the offer's)
+      const route = routeTo(y, node).nodes;
+      for (let i = 0; i < route.length - 1; i++) g.grant(y, route[i]);
+      return () => g.grant(y, node);
+    }, x.nodes.indexOf(node) < 0 && routeTo(x, node).nodes.length === 1);
+  }
+
+  refundSheetOffer(m: Machine, node: NodeId): SheetOffer | null {
+    const x = this.treeMachine(m);
+    if (!x || !canRefund(x, node).ok) return null;
+    return this.offer(x, 'r:' + node, (g, y) => () => g.revoke(y, y.nodes.indexOf(node)), true);
+  }
+
+  levelSheetOffer(m: Machine, count: number): SheetOffer | null {
+    const x = this.treeMachine(m);
+    if (!x) return null;
+    const n = Math.max(1, this.levelQuote(x, count).levels); // gold buys none: what the next level gives
+    return this.offer(x, 'l:' + n, (g, y) => () => { g.gold = 1e300; g.buyLevel(y, n); }, true);
+  }
+
+  itemSheetOffer(m: Machine, item: ItemId, slot?: number): SheetOffer | null {
+    const x = this.treeMachine(m);
+    const def = ITEM_BY_ID.get(item);
+    if (!x || !def) return null;
+    if (def.kind === 'use') return this.offer(x, 'u:' + item, (g) => () => { g.stash.push(item); g.useItem(item); }, true);
+    const at = slot === undefined ? x.items.indexOf(null) : slot;
+    if (!Number.isInteger(at) || at < 0 || at >= x.itemSlots) return null;
+    // a duplicate the rules forbid (naming the slot that holds the same item is no swap either)
+    if (!ITEM_RULES.stackOnOneMachine && x.items.indexOf(item) >= 0) return null;
+    return this.offer(x, 'i:' + item + ':' + at, (g, y) => () => {
+      if (y.items[at] !== null) g.takeOffItem(y, at); // a taken slot was named: the swap
+      g.stash.push(item);
+      g.fitItem(y, item, at);
+    }, true);
+  }
+
+  takeOffSheetOffer(m: Machine, slot: number): SheetOffer | null {
+    const x = this.treeMachine(m);
+    if (!x || !this.takeOffQuote(x, slot).ok) return null;
+    return this.offer(x, 't:' + slot, (g, y) => () => { g.takeOffItem(y, slot); }, true);
+  }
+
+  /**
+   * One offer for machine x: `prepare` runs on a hidden copy of the board (g, with y = the copy of x), may set
+   * the copy up, and returns the change itself. With `asIs` the sheet before is the live machine's own
+   * (machineSheet(x)); otherwise it is read from the copy after the set-up. Cached per board state.
+   */
+  private offer(x: MachineX, key: string, prepare: (g: Game, y: MachineX) => () => void, asIs: boolean): SheetOffer | null {
+    if (this.offerRev !== this.rev) { this.offerCache.clear(); this.offerRev = this.rev; }
+    const k = x.id + '|' + key;
+    const hit = this.offerCache.get(k);
+    if (hit !== undefined) return hit;
+    const g = this.scratch();
+    const y = g.machines[this.machines.indexOf(x)];
+    const change = prepare(g, y);
+    const before = asIs ? this.machineSheet(x) : g.machineSheet(y);
+    change();
+    const out: SheetOffer = { before, after: g.machineSheet(y) };
+    this.offerCache.set(k, out);
+    return out;
+  }
+
+  private buildSheet(x: MachineX): MachineSheet {
+    const tree = !x.legacy;
+    const mods = x.mods ?? this.mods;
+    const gold = this.machineGold(x);
+    const sections: SheetSection[] = [];
+
+    // ---- the machine itself
+    const ml: StatLine[] = [];
+    let used = 0;
+    for (let i = 0; i < x.items.length; i++) if (x.items[i] !== null) used++;
+    if (tree) {
+      const lm = this.levelMul(x);
+      ml.push(
+        sl('level', 'Level', x.level, String(x.level), 'higher'),
+        sl('points', 'Mastery points', x.points, String(x.points), 'higher', `One for every level up to level ${levelCap(x.worldAge)} in this age.`),
+        sl('pointsLeft', 'Points free', x.pointsLeft, String(x.pointsLeft), 'none'),
+        sl('overdrive', 'Overdrive levels', x.overdrive, String(x.overdrive), 'higher', 'Levels past the cap of the age: power now, their points when the next age begins.'),
+        sl('levelMul', 'Level bonus', lm, 'x' + big(lm), 'higher', 'On the damage of every weapon and on salvage payouts.'),
+      );
+      const fr = MASTERY_RULES.focus;
+      if (fr && x.modules.length === 1) {
+        const spare = Math.max(0, x.pointsLeft);
+        const v = fr.pctPerPoint / 100 * spare;
+        ml.push(sl('focus', 'Focus', v, `+${fmtNum(v * 100)}% (${spare} spare point${spare === 1 ? '' : 's'})`, 'higher',
+          `One mastery only: +${fmtNum(fr.pctPerPoint)}% for every point not spent, where the level bonus counts. A second mastery ends it.`));
+      }
+    }
+    ml.push(sl('gold', 'Gold invested', gold, big(gold), 'none'));
+    if (tree) {
+      ml.push(
+        sl('slots', 'Item slots', x.itemSlots, String(x.itemSlots), 'higher'),
+        sl('slotsFree', 'Free item slots', x.itemSlots - used, String(x.itemSlots - used), 'none'),
+      );
+    }
+    // what its items (and the board's modifiers) do for the whole machine: shown when there is something to show
+    if (mods.gold !== 1) ml.push(sl('killGold', 'Gold from its kills', mods.gold, 'x' + fmtNum(mods.gold), 'higher'));
+    if (mods.xp !== 1) ml.push(sl('killXp', 'Experience from its kills', mods.xp, 'x' + fmtNum(mods.xp), 'higher'));
+    if (tree) {
+      const price = mods.cost * heirloomMul(this.meta);
+      if (price !== 1) ml.push(sl('levelCost', 'Level price', price, 'x' + fmtNum(price), 'lower'));
+    }
+    if (mods.execute > 0) ml.push(sl('execute', 'Finishes enemies below', mods.execute, pc(mods.execute) + ' health', 'higher', 'Never bosses.'));
+    if (mods.boom > 0) ml.push(sl('boom', 'Its kills explode for', mods.boom, pc(mods.boom) + ' of their health', 'higher'));
+    if (mods.echo > 0) ml.push(sl('echo', 'Chance to fire twice', mods.echo, pc(mods.echo), 'higher'));
+    const div = mods.dividend ?? 0;
+    if (div > 0) {
+      const pay = Math.round(x.spent * div);
+      ml.push(sl('dividend', 'Pays after each wave', pay, big(pay) + ' gold', 'higher', `${pc(div)} of the gold spent on it.`));
+    }
+    sections.push({ id: 'machine', title: MASTERY_RULES.machine.name, lines: ml, effects: [] });
+
+    // ---- one section per installed mastery, in install order
+    for (let i = 0; i < x.modules.length; i++) sections.push(this.laneSection(x, x.modules[i], mods));
+
+    if (tree) {
+      // ---- items, slot by slot
+      const ie: SheetEffect[] = [];
+      for (let i = 0; i < x.items.length; i++) {
+        const id = x.items[i];
+        const def = id !== null ? ITEM_BY_ID.get(id) : undefined;
+        if (!def) continue;
+        let copy = 1;
+        for (let k = 0; k < i; k++) if (x.items[k] === id) copy++;
+        const idle = def.mastery !== undefined && !this.moduleOf(x, def.mastery);
+        ie.push({
+          id: 'item:' + def.id + (copy > 1 ? '#' + copy : ''), name: def.name, source: 'item',
+          text: idle ? `${def.line} Does nothing yet: this machine has no ${TREE.lane[def.mastery as TowerId].title}.` : def.line,
+        });
+      }
+      sections.push({ id: 'items', title: 'Items', lines: [], effects: ie });
+
+      // ---- the combination nodes it owns; the section carries the pair's name when the machine runs a pair
+      const se: SheetEffect[] = [];
+      for (const id of x.nodes) {
+        const n = TREE.nodes[id];
+        if (n.kind === 'synergy') se.push({ id, name: n.name, text: n.line, source: 'synergy' });
+      }
+      let title = 'Couplings';
+      if (x.modules.length === 2) {
+        const a = x.modules[0].type, b = x.modules[1].type;
+        const pair = PAIRS.find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
+        if (pair) title = pair.name;
+      }
+      sections.push({ id: 'synergies', title, lines: [], effects: se });
+    }
+
+    // ---- the headline: three to five figures
+    const head: StatLine[] = [];
+    let sum = 0, weapons = 0, reach = 0, hits = 0, field = false;
+    let rig: TowerX | null = null, cmd: TowerX | null = null;
+    for (let i = 0; i < x.modules.length; i++) {
+      const t = x.modules[i];
+      if (t.type === 'treasury') { rig = rig ?? t; continue; }
+      if (t.type === 'rally') { cmd = cmd ?? t; continue; }
+      weapons++;
+      sum += this.standingDps(t);
+      if (t.s.range > reach) reach = t.s.range;
+      const h = this.hitsPerShot(t);
+      if (h === Infinity) field = true; else if (h > hits) hits = h;
+    }
+    if (weapons > 0) {
+      head.push(
+        sl('dps', 'Damage per second', sum, big(sum), 'higher', weapons > 1 ? 'All its weapons on one enemy.' : 'On one enemy.'),
+        sl('targets', 'Enemies at once', field ? 1e9 : hits, field ? 'a whole field' : 'up to ' + hits, 'higher', 'The most one shot, blast or pulse of it can hurt at full strength.'),
+        sl('range', 'Reach', reach, tiles(reach), 'higher'),
+      );
+    }
+    if (rig) {
+      const gpm = this.goldPerMinute(rig);
+      if (gpm > 0) head.push(sl('gold', 'Gold per minute', gpm, big(gpm), 'higher'));
+    }
+    if (cmd) head.push(sl('boost', 'Boost given', cmd.s.buffDmg, '+' + pc(cmd.s.buffDmg) + ' damage', 'higher'));
+    if (tree) {
+      head.unshift(sl('level', 'Level', x.level, String(x.level), 'higher'));
+      if (head.length < 3) head.push(sl('pointsLeft', 'Points free', x.pointsLeft, String(x.pointsLeft), 'none'));
+      if (head.length < 3) head.push(sl('slots', 'Item slots', x.itemSlots, String(x.itemSlots), 'higher'));
+    } else if (head.length < 3) head.push(sl('gold', 'Gold invested', gold, big(gold), 'none'));
+    return { headline: head, sections, items: x.items.slice() };
+  }
+
+  /** Gold a salvage rig pays per minute by its timer: payouts x the share paid as gold. 0 without a timer (Harvest). */
+  private goldPerMinute(t: TowerX): number {
+    return t.s.rate > 0 ? t.s.income * t.s.rate * 60 * payoutSplit(t).gold : 0;
+  }
+
+  /** The sheet section of one module: its real numbers, then what it does (core grades, tiers). */
+  private laneSection(x: MachineX, t: TowerX, mods: Mods): SheetSection {
+    const s = t.s;
+    const L: StatLine[] = [];
+    const dps = this.standingDps(t);
+    const add = this.dpsKnown(t) ? '' : ' Its abilities add to this.';
+    const crit = (): void => {
+      L.push(sl('crit', 'Crit chance', s.crit, pc(s.crit), 'higher'), sl('critMul', 'Crit damage', mods.critMul, 'x' + fmtNum(mods.critMul), 'higher'));
+    };
+    const soft = s.falloff ?? SPLASH_SOFTCAP;
+    switch (t.type) {
+      case 'shooter':
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'On one enemy.' + add),
+          sl('damage', 'Damage per shot', s.dmg, big(s.dmg), 'higher'),
+          sl('rate', 'Shots per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('range', 'Range', s.range, tiles(s.range), 'higher'),
+          sl('targets', 'Enemies per shot', 1 + s.multi, String(1 + s.multi), 'higher'),
+        );
+        crit();
+        break;
+      case 'bombard':
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'On one enemy in the blast.' + add),
+          sl('damage', 'Damage per blast', s.dmg, big(s.dmg), 'higher'),
+          sl('rate', 'Shells per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('range', 'Range', s.range, tiles(s.range), 'higher'),
+          sl('radius', 'Blast radius', s.radius, tiles(s.radius), 'higher'),
+          sl('targets', 'Full damage to', soft, `up to ${soft} per blast`, 'higher', 'A bigger crowd shares the blast out.'),
+        );
+        if ((s.minRange ?? 0) > 0) L.push(sl('minRange', 'Dead zone', s.minRange as number, tiles(s.minRange as number), 'lower', 'It cannot hit closer than this.'));
+        crit();
+        break;
+      case 'marksman':
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'On one enemy in the line.' + add),
+          sl('damage', 'Damage per shot', s.dmg, big(s.dmg), 'higher'),
+          sl('rate', 'Shots per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('range', 'Range', s.range, tiles(s.range), 'higher'),
+          sl('width', 'Shot width', s.width, tiles(s.width), 'higher'),
+          sl('targets', 'Full damage to', soft, `up to ${soft} per lane crossing`, 'higher', 'The shot goes through everything in its line; a bigger crowd shares it out.'),
+        );
+        crit();
+        break;
+      case 'storm': {
+        const cap = shotCap(t);
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'On one enemy: the first strike.' + add),
+          sl('damage', 'Damage per strike', s.dmg, big(s.dmg), 'higher'),
+          sl('rate', 'Strikes per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('range', 'Range', s.range, tiles(s.range), 'higher'),
+          sl('jumps', 'Jumps', s.chain, String(s.chain), 'higher'),
+          sl('jump', 'Jump reach', s.jump ?? TESLA_JUMP, tiles(s.jump ?? TESLA_JUMP), 'higher'),
+          sl('targets', 'Enemies per strike', cap, 'up to ' + cap, 'higher'),
+        );
+        crit();
+        break;
+      }
+      case 'snare':
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'On one enemy in the field.' + add),
+          sl('damage', 'Damage per pulse', s.dmg, big(s.dmg), 'higher'),
+          sl('rate', 'Pulses per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('slow', 'Slow', s.slow, pc(s.slow), 'higher', 'Every enemy a pulse touches. Bosses feel half of it.'),
+          sl('slowTime', 'Slow lasts', s.dur, secs(s.dur), 'higher'),
+          sl('range', 'Field radius', s.range, tiles(s.range), 'higher'),
+        );
+        if (mods.t.snare.freeze > 0) L.push(sl('freeze', 'Freeze chance per enemy hit', mods.t.snare.freeze, pc(mods.t.snare.freeze), 'higher', 'Never bosses.'));
+        crit();
+        break;
+      case 'plague':
+        L.push(
+          sl('dps', 'Damage per second', dps, big(dps), 'higher', 'What one enemy standing in its pools takes: the pool and the poison that clings.' + add),
+          sl('damage', 'Poison per second', s.dmg, big(s.dmg), 'higher', 'Through armour.'),
+          sl('rate', 'Pools per second', s.rate, fmtNum(s.rate) + '/s', 'higher'),
+          sl('range', 'Range', s.range, tiles(s.range), 'higher'),
+          sl('radius', 'Pool radius', s.radius, tiles(s.radius), 'higher'),
+          sl('poolTime', 'Pool lasts', s.dur, secs(s.dur), 'higher'),
+          sl('linger', 'Poison clings for', s.linger ?? POISON_LINGER, secs(s.linger ?? POISON_LINGER), 'higher'),
+        );
+        if (mods.t.plague.spread > 0) L.push(sl('spread', 'Poison spreads on death', mods.t.plague.spread, 'yes', 'higher'));
+        break;
+      case 'rally': {
+        let boosted = 0;
+        for (let i = 0; i < this.towers.length; i++) if (this.towers[i].boostSrc === t.id) boosted++;
+        L.push(
+          sl('boostDmg', 'Damage boost given', s.buffDmg, '+' + pc(s.buffDmg), 'higher'),
+          sl('boostRate', 'Fire-rate boost given', s.buffRate, '+' + pc(s.buffRate), 'higher'),
+          sl('range', 'Reach', s.range, tiles(s.range), 'higher'),
+          sl('boosted', 'Weapons it boosts now', boosted, String(boosted), 'higher', 'Only the strongest boost counts on a weapon.'),
+        );
+        break;
+      }
+      case 'treasury': {
+        const split = payoutSplit(t);
+        L.push(sl('income', 'Payout', s.income, big(s.income) + ' gold', 'higher'));
+        if (s.rate > 0) {
+          const gpm = this.goldPerMinute(t);
+          L.push(
+            sl('period', 'Pays every', 1 / s.rate, secs(1 / s.rate), 'lower'),
+            sl('gpm', 'Gold per minute', gpm, big(gpm), 'higher'),
+          );
+        }
+        if (split.gold < 1) L.push(sl('toGold', 'Of a payout: paid as gold', split.gold, pc(split.gold), 'none'));
+        if (split.mercenaries > 0) L.push(sl('toVolley', 'Of a payout: fired as a volley', split.mercenaries, pc(split.mercenaries), 'none'));
+        if (split.xp > 0) L.push(sl('toXp', 'Of a payout: turned into experience', split.xp, pc(split.xp), 'none'));
+        if (split.wonder > 0) L.push(sl('toPrototype', 'Of a payout: into the Prototype', split.wonder, pc(split.wonder), 'none'));
+        L.push(sl('bounty', 'Kill gold on the whole board', s.bounty, '+' + pc(s.bounty), 'higher', 'The strongest rig on the board counts.'));
+        break;
+      }
+    }
+
+    // what it does that is not a number: its core grades, then its tiers path by path
+    const effects: SheetEffect[] = [];
+    if (!x.legacy) {
+      for (const id of x.nodes) {
+        const n = TREE.nodes[id];
+        if (n.kind === 'core' && n.lane === t.type) effects.push({ id, name: n.name, text: n.line, source: 'core' });
+      }
+    }
+    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+      for (let k = 1; k <= t.paths[p]; k++) {
+        const tid = tierAt(t.type, p, k);
+        if (!tid) continue;
+        const node = x.legacy ? undefined : TREE.nodes['tier:' + tid];
+        const name = node ? node.name : TIERS[tid].name, line = node ? node.line : TIERS[tid].line;
+        const nums = this.standingNumbers(t, p, k, tid);
+        effects.push({ id: 'tier:' + tid, name, text: nums ? `${line} (${nums})` : line, source: 'tier' });
+      }
+    }
+    const lane = TREE.lane[t.type];
+    return {
+      id: t.type, mastery: t.type, lines: L, effects,
+      title: x.legacy || !lane ? t.def.name : `${lane.title} ${numeral(t.grade ?? 0)}`,
+    };
+  }
+
+  /**
+   * The card numbers of tier k of path p as they stand on module t, in its real values: the template is filled
+   * the way a card fills it (the module without the tier and the later tiers of its path, then the module's
+   * cardVars), and every "old → new" part keeps only the new value. '' when the tier has no number line or a
+   * placeholder cannot be filled. Changes the module for a moment and puts it back (as pickOffer does).
+   */
+  private standingNumbers(t: TowerX, p: PathIx, k: number, tid: TierId): string {
+    if (!TIERS[tid].cardNumbers) return '';
+    const own = t.paths[p], hk = t.hk, st = cloneStats(t.s);
+    t.paths[p] = k - 1;
+    t.hk = buildHooks(t);
+    this.restat(t);
+    const vars: Record<string, number> = {
+      ...(cloneStats(t.s) as unknown as Record<string, number>), dps: this.standingDps(t), critMul: this.modsOf(t).critMul, wave: this.wave,
+      wave_gold: this.wGold, n_towers: this.towers.length,
+    };
+    t.paths[p] = own;
+    t.hk = hk;
+    Object.assign(t.s, st);
+    const cv = t.hk.cardVars;
+    if (cv) for (let i = 0; i < cv.length; i++) cv[i](t, vars, this.ctx);
+    const line = cardLine(tid, vars);
+    return line.indexOf('?') >= 0 ? '' : standing(line);
+  }
+
   cost(type: TowerId): number {
     return Math.round((TOWERS[type].cost * Math.pow(COPY_COST_GROWTH, this.owned[type]) + SKIP_PRICE[type]) * this.mods.cost);
   }
@@ -1276,6 +1821,9 @@ export class Game implements GameApi {
   makeChampion(rally: Tower, towerId: number): boolean {
     const x = rally as TowerX;
     if (this.over || this.towers.indexOf(x) < 0 || x.type !== 'rally') return false;
+    // a Command's Prime Unit is never its own machine (the design's ruling; rally.ts refuses it too)
+    const named = this.byId.get(towerId);
+    if (x.host && !x.host.legacy && (towerId === x.host.id || (named !== undefined && named.host === x.host))) return false;
     return makeChampion(x, towerId, this.ctx);
   }
 
@@ -1325,6 +1873,7 @@ export class Game implements GameApi {
     this.pendingEpic--;
     this.epicPicks++;
     this.epicChoiceList = null;
+    this.itemChoiceList = null;
     this.recompute();
   }
 
@@ -1338,8 +1887,43 @@ export class Game implements GameApi {
   // Run save and restore (a snapshot at the start of a wave; no enemies)
   // =====================================================================================
 
-  /** The run as it stood at the start of the current wave; null before the first wave. Plain JSON. */
-  snapshot(): RunSave | null { return this.save; }
+  /**
+   * snapshot(): the run as it stood at the start of the current wave; null before the first wave. Plain JSON.
+   * snapshot(true): the run as it stands NOW; null only when the run is over. The exact rule:
+   *  - No wave on the board (before the first wave, or between waves): the save is this moment, nothing else.
+   *  - A wave on the board: the save starts again with the OLDEST wave that is not resolved yet (Continue sends
+   *    it again from its start, the later ones follow by the timer). Everything the run received since that wave
+   *    was sent is taken back: gold (kill gold, bonuses, payouts, early-call bonuses) and the xp bar fall back by
+   *    what they gained, never below zero; the run's statistics go back to that moment (builds counted stay);
+   *    the gate gets back what it lost to leaks since then (strength added by an item stays).
+   *    What cannot be taken back because it is no longer held (gold spent on machines, xp that became a level of
+   *    the player and its pick) is saved as `owed`: after Continue, earnings pay it off before the run sees any
+   *    of them. So a reload never pays a wave twice, however often it is repeated, and never costs a purchase,
+   *    a level, an item or a pick.
+   *  - Everything else is this moment: machines, levels, nodes, items, the stash, picks waiting, time, rng.
+   */
+  snapshot(now?: boolean): RunSave | null {
+    if (!now) return this.save;
+    if (this.over) return null;
+    const sv = this.makeSave();
+    const run = this.runs.length ? this.runs[0] : null;
+    const led = run ? run.led : undefined;
+    if (!run || !led) return sv;
+    sv.wave = run.def.w;
+    // of what was earned since, part went into an older debt: that debt stands again; the rest was credited
+    const gCred = (this.stats.goldEarned - led.stats.goldEarned) - (led.goldDebt - this.goldDebt);
+    const xCred = (this.xpTotal - led.xpTotal) - (led.xpDebt - this.xpDebt);
+    sv.gold = Math.max(0, this.gold - gCred);
+    sv.xp = Math.max(0, this.xp - xCred);
+    const gOwed = led.goldDebt + Math.max(0, gCred - this.gold);
+    const xOwed = led.xpDebt + Math.max(0, xCred - this.xp);
+    if (gOwed > 0 || xOwed > 0) sv.owed = { gold: gOwed, xp: xOwed };
+    sv.lives = this.lives + (this.livesLost - led.livesLost);
+    const st = JSON.parse(JSON.stringify(led.stats)) as RunStats;
+    for (const id of TOWER_ORDER) st.byTower[id].built = this.stats.byTower[id].built;
+    sv.stats = st;
+    return sv;
+  }
 
   private makeSave(): RunSave {
     const towers: TowerSave[] = this.towers.map((t) => {
@@ -1358,9 +1942,10 @@ export class Game implements GameApi {
         modules: m.modules.map((t) => t.id), main: m.main ? m.main.id : 0,
       };
       if (!m.legacy) { ms.legacy = false; ms.mode = m.mode; } // a legacy machine is saved as it was in stage 0
+      if (m.items.some((it) => it !== null)) ms.items = m.items.slice();
       return ms;
     });
-    return {
+    const sv: RunSave = {
       v: RUN_SAVE_VERSION, seed: this.seed, rng: this.rs, meta: { ...this.meta }, wave: this.wave + 1,
       time: this.time, worldAge: this.worldAge, worldAgeAt: this.worldAgeAt, techLevel: this.techLevel,
       gold: this.gold, lives: this.lives, maxLives: this.maxLives,
@@ -1369,6 +1954,10 @@ export class Game implements GameApi {
       nextId: this.nextId, effRate: this.effRate, stats: JSON.parse(JSON.stringify(this.stats)) as RunStats, towers,
       machines,
     };
+    if (this.stash.length) sv.stash = this.stash.slice();
+    if (this.epicLevels > 0) sv.epicLevels = this.epicLevels;
+    if (this.goldDebt > 0 || this.xpDebt > 0) sv.owed = { gold: this.goldDebt, xp: this.xpDebt };
+    return sv;
   }
 
   /**
@@ -1380,15 +1969,28 @@ export class Game implements GameApi {
   static fromSave(save: unknown, opts: GameOptions = {}): Game | null {
     try {
       if (!validSave(save)) return null;
-      const sv = save;
+      return Game.restore(save, opts, false);
+    } catch {
+      return null;
+    }
+  }
+
+  /** fromSave without the checks: the caller vouches for the save (a checked one, or this game's own makeSave).
+   *  `copy`: a hidden copy for offers; it takes over the wave figures from its original instead of measuring. */
+  private static restore(sv: RunSave, opts: GameOptions, copy: boolean): Game {
+    {
       const g = new Game({ ...opts, seed: sv.seed, meta: sv.meta });
       g.rs = sv.rng | 0;
       g.time = sv.time; g.wave = sv.wave - 1; g.worldAge = sv.worldAge as AgeIx; g.worldAgeAt = sv.worldAgeAt;
       g.techLevel = sv.techLevel as AgeIx; g.gold = sv.gold; g.lives = sv.lives; g.maxLives = sv.maxLives;
       g.level = sv.level; g.xp = sv.xp; g.xpNext = sv.xpNext; g.pendingPerks = sv.pendingPerks; g.picks = sv.perkPicks;
       g.perks = new Map(sv.perks); g.pendingEpic = sv.pendingEpic; g.epicPicks = sv.epicPicks;
-      g.effRate = sv.effRate; g.stats = sv.stats;
+      g.effRate = sv.effRate; g.stats = JSON.parse(JSON.stringify(sv.stats)) as RunStats; // its own: the save stays as it was
       g.nextId = sv.nextId;
+      g.stash = (sv.stash ?? []).filter((id) => ITEM_BY_ID.has(id)); // an item this version does not know is dropped
+      g.epicLevels = Math.min(EPIC_ITEM_LEVELS.length, sv.epicLevels ?? 0);
+      g.goldDebt = sv.owed ? sv.owed.gold : 0;
+      g.xpDebt = sv.owed ? sv.owed.xp : 0;
       for (const ts of sv.towers) {
         const t: TowerX = {
           id: ts.id, type: ts.type, def: TOWERS[ts.type], c: ts.c, r: ts.r, x: ts.c + 0.5, y: ts.r + 0.5,
@@ -1423,6 +2025,15 @@ export class Game implements GameApi {
           // a tree machine: validSave replayed its nodes through the model and checked every module against
           // them; points, the main module and the gold shares follow from level, nodes and the world age
           g.sync(m);
+          if (!m.legacy && ms.items) {
+            // its items: unknown ones are dropped, and what no longer has a slot goes back into the stash
+            for (let k = 0; k < ms.items.length; k++) {
+              const id = ms.items[k];
+              const def = id !== null ? ITEM_BY_ID.get(id) : undefined;
+              if (!def || def.kind !== 'fit') continue;
+              if (k < m.itemSlots) m.items[k] = def.id; else g.stash.push(def.id);
+            }
+          }
           if (!m.legacy) for (const t of m.modules) t.hk = buildHooks(t); // with the machine's synergy nodes
         }
       } else {
@@ -1436,11 +2047,16 @@ export class Game implements GameApi {
       g.recompute();
       for (const t of g.towers) g.rearm(t);
       g.recompute();
-      g.measureWave(g.waveDef(sv.wave));
+      if (!copy) g.measureWave(g.waveDef(sv.wave));
       return g;
-    } catch {
-      return null;
     }
+  }
+
+  /** A hidden copy of the whole board as it stands, for offers: the purchase is made on it for real. */
+  private scratch(): Game {
+    const g = Game.restore(this.makeSave(), { clock: this.clock, waypoints: this.waypoints }, true);
+    g.wHpPerGold = this.wHpPerGold; g.wXpPerGold = this.wXpPerGold; g.wGold = this.wGold;
+    return g;
   }
 
   /** What a tower's tiers set up when they were gained (zones, meters) is set up again, in path order. */
@@ -1933,6 +2549,7 @@ export class Game implements GameApi {
     this.pendingPerks--;
     this.picks++;
     this.choices = null;
+    this.itemChoiceList = null;
     this.recompute();
   }
 
@@ -3217,15 +3834,19 @@ function validSave(x: unknown): x is RunSave {
     if (m.modules.length === 0 ? m.main !== 0 : !m.modules.includes(m.main)) return false;
     if (m.legacy !== undefined && typeof m.legacy !== 'boolean') return false;
     if (m.mode !== undefined && !ALL_MODES.includes(m.mode)) return false;
+    if (m.items !== undefined && (!Array.isArray(m.items) || m.items.length > 64 || !m.items.every((it) => it === null || (typeof it === 'string' && it.length <= 64)))) return false;
     if (m.legacy === false) {
       if (!validTreeMachine(m, byId, masteryAgeOf(s.worldAge))) return false;
     } else {
-      // a legacy machine has none of the tree: no level, no nodes, towers with tracks
-      if (m.level !== 0 || m.nodes.length !== 0) return false;
+      // a legacy machine has none of the tree: no level, no nodes, no items, towers with tracks
+      if (m.level !== 0 || m.nodes.length !== 0 || (m.items !== undefined && m.items.some((it) => it !== null))) return false;
       for (const id of m.modules) if ((byId.get(id) as TowerSave).grade !== undefined) return false;
     }
     mIds.add(m.id); mTiles.add(ti);
   }
+  if (s.stash !== undefined && (!Array.isArray(s.stash) || s.stash.length > 4096 || !s.stash.every((it) => typeof it === 'string' && it.length <= 64))) return false;
+  if (s.epicLevels !== undefined && !int(s.epicLevels, 0, 1000)) return false;
+  if (s.owed !== undefined && (!s.owed || typeof s.owed !== 'object' || !num(s.owed.gold, 0) || !num(s.owed.xp, 0))) return false;
   return used.size === s.towers.length;
 }
 

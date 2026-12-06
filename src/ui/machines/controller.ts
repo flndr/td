@@ -229,7 +229,7 @@ export function createMachineMode(env: ShellEnv) {
     if (p) {
       // the build as it would stand with the new points
       const st = planStep(p.nodes, { ...m, level: toLevel, pointsLeft: m.pointsLeft + points } as Machine);
-      if (st) then = st.state === 'buy' ? `then ${nodeName(st.node)}` : `saving for ${nodeName(st.node)}, ${Math.min(st.cost, m.pointsLeft + points)} of ${st.cost}`;
+      if (st) then = st.state === 'buy' ? `buys ${nodeName(st.node)}` : `${nodeName(st.node)} ${Math.min(st.cost, m.pointsLeft + points)}/${st.cost}`;
     }
     return {
       levels, cost: one.cost, fullCost: one.fullCost, toLevel, points, overdrive: od,
@@ -281,7 +281,7 @@ export function createMachineMode(env: ShellEnv) {
     });
     return {
       id: m.id, name: nameOf(m),
-      sub: `Level ${m.level}${m.overdrive > 0 ? ` (+${m.overdrive} overdrive)` : ''} · ${frameName(m.worldAge)}`,
+      sub: `Level ${m.level}${m.overdrive > 0 ? ` (${m.overdrive} overdrive)` : ''} · ${frameName(m.worldAge)}`,
       follow: p ? p.name : null,
       lanes: lanes.map((l) => l.mastery), frame: m.worldAge,
       level: m.level, levelCap: mv.levelCap, overdrive: m.overdrive, points: m.points, pointsLeft: m.pointsLeft,

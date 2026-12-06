@@ -2,8 +2,9 @@
 // their counts, copying with fallbacks for viewers that block the clipboard, loading a pasted code or link, and
 // remembering the last machine on this device. Browser only.
 import { effect } from '@preact/signals';
-import { MASTERY_RULES, PRESET_BUILDS } from './data/rules';
-import { TREE, ageName, coreCount, decode, encode, levelCap, numeral, overdriveAt, pointsAt, pointsSpent, type MachineBuild } from './model';
+import { ITEMS } from './data/items';
+import { PRESET_BUILDS } from './data/rules';
+import { TREE, ageName, coreCount, decode, encode, lanesOf, levelCap, machineName, numeral, overdriveAt, pointsAt, pointsSpent, type MachineBuild } from './model';
 import { build, firstPreset, playing, presetId, quickBuy, replaceBuild, say, showPreset } from './store';
 
 const STORE = 'aod-mastery-v1';
@@ -45,18 +46,20 @@ export function buildText(b: MachineBuild): string {
   const od = overdriveAt(b.level, b.worldAge);
   const preset = PRESET_BUILDS.find((p) => p.id === presetId.value && p.nodes.length === b.nodes.length);
   const lines: string[] = [];
-  lines.push(`Age of Defense, ${MASTERY_RULES.machine.name}${preset ? ` "${preset.name}"` : ''}`);
+  lines.push(`Age of Defense, machine: ${machineName(b)}${preset ? ` (preset "${preset.name}")` : ''}`);
   lines.push(`Level ${b.level} in the ${ageName(b.worldAge)}${od ? ` (${od} overdrive)` : ''}: ${sp.total} of ${have} points spent`);
-  for (const l of TREE.lanes) {
+  for (const m of lanesOf(b)) {
+    const l = TREE.lane[m];
     const grade = coreCount(b, l.id);
-    if (!grade) continue;
     const paths = l.paths.map((p) => ({ name: p.name, n: p.tiers.filter((t) => own.has(t.id)).length })).filter((p) => p.n);
     const tiers = paths.reduce((s, p) => s + p.n, 0);
     lines.push(`${l.title}: Core ${numeral(grade - 1)}${tiers ? `, ${tiers} tier ${tiers === 1 ? 'node' : 'nodes'} (${paths.map((p) => `${p.name} ${p.n}`).join(', ')})` : ''}, ${sp.lanes[l.id]} points`);
   }
   const syn = TREE.synergies.filter((s) => own.has(s.id));
-  if (syn.length) lines.push(`Synergies (${sp.synergies} points): ${syn.map((s) => s.name).join(', ')}`);
+  if (syn.length) lines.push(`Combination (${sp.synergies} points): ${syn.map((s) => s.name).join(', ')}`);
   if (!b.nodes.length) lines.push('Nothing installed yet.');
+  const items = (b.items ?? []).map((id) => ITEMS.find((it) => it.id === id)?.name).filter(Boolean);
+  if (items.length) lines.push(`Items: ${items.join(', ')}`);
   const code = encode(b);
   lines.push(`Code: ${code}`);
   const link = linkFor(code);
@@ -69,8 +72,9 @@ export function loadText(text: string, undoable = true): { ok: boolean; text: st
   const d = decode(text);
   if (!d.ok) return { ok: false, text: d.error };
   replaceBuild(d.build, undoable);
-  const note = d.dropped.length ? ` ${d.dropped.length} ${d.dropped.length === 1 ? 'node of the code does' : 'nodes of the code do'} not fit the current rules and ${d.dropped.length === 1 ? 'was' : 'were'} left out.` : '';
-  return { ok: true, text: `Loaded a level ${d.build.level} machine with ${d.build.nodes.length} nodes.${note}` };
+  const note = d.notes.length ? ' ' + d.notes.join(' ')
+    : d.dropped.length ? ` ${d.dropped.length} ${d.dropped.length === 1 ? 'node of the code does' : 'nodes of the code do'} not fit the current rules and ${d.dropped.length === 1 ? 'was' : 'were'} left out.` : '';
+  return { ok: true, text: `Loaded ${machineName(d.build)}: level ${d.build.level}, ${d.build.nodes.length} nodes.${note}` };
 }
 
 /** On start: a code in the address wins, else the last machine of this device, else the first preset. Then keep
@@ -81,8 +85,8 @@ export function initShare(): void {
     if (/AOM1\./i.test(location.hash)) {
       const r = loadText(location.hash, false);
       loaded = r.ok;
-      if (!r.ok) say('The link could not be loaded. ' + r.text, false, 7000);
-      else if (/left out/.test(r.text)) say(r.text, false, 7000);
+      if (!r.ok) say('The link could not be loaded. ' + r.text);
+      else if (/left out/.test(r.text)) say(r.text);
     }
   } catch { /* no location */ }
   if (!loaded) {
@@ -104,7 +108,7 @@ export function initShare(): void {
     const p = firstPreset();
     if (p) {
       showPreset(p, false);
-      say(`This is the preset "${p.name}". Tap any socket to look at it; Presets has ${PRESET_BUILDS.length} machines to watch being built.`, false, 8000);
+      say(`This is the preset "${p.name}". Tap any socket to see what it changes; Presets has ${PRESET_BUILDS.length} machines to watch being built.`);
     } else replaceBuild({ level: levelCap(0), worldAge: 0, nodes: [] }, false);
   }
   try { window.addEventListener('hashchange', () => { if (/AOM1\./i.test(location.hash) && location.hash.slice(1) !== encode(build.value)) { const r = loadText(location.hash); say(r.text); } }); } catch { /* viewer */ }

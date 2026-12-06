@@ -206,10 +206,10 @@ function standInSheets(game: GameApi, slotsOf: (m: Machine) => readonly (ItemId 
     }
     const headline: StatLine[] = [line('level', 'Level', level, String(level))];
     if (weapons) {
-      headline.push(line('dps', 'Damage / s', dps, fmt(dps), 'higher', 'all weapons, against one enemy'));
+      headline.push(line('dps', 'Damage/s', dps, fmt(dps), 'higher', 'all weapons, against one enemy'));
       headline.push(line('range', 'Range', reach, `${num1(reach)}`, 'higher', 'tiles, its farthest weapon'));
     }
-    if (gold > 0) headline.push(line('gold', 'Gold / s', gold, gold >= 10 ? fmt(gold) : num1(gold)));
+    if (gold > 0) headline.push(line('gold', 'Gold/s', gold, gold >= 10 ? fmt(gold) : num1(gold)));
     headline.push(line('items', 'Items', fitted.length, `${fitted.length}/${have.length}`, 'none'));
     return { headline, sections, items: have };
   }

@@ -11,11 +11,13 @@ import { MAX_MACHINES, MACHINE_PRICE_GROWTH } from '../../config';
 import type { TargetMode } from '../../types';
 import { Gold, ItemMark, Lane, MachinePortrait, useConfirm } from './parts';
 import { laneTitle } from './logic';
+import { MASTERY_RULES } from '../../mastery/data/rules';
 
 const MODE: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
 const MULS: { id: M.LevelMul; label: string }[] = [{ id: 1, label: 'x1' }, { id: 5, label: 'x5' }, { id: 10, label: 'x10' }, { id: 0, label: 'Max' }];
 const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th');
 const pct = Math.round((MACHINE_PRICE_GROWTH - 1) * 100);
+const PER_LEVEL = MASTERY_RULES.perLevel.damagePct;
 
 // ---------- tray ----------
 export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
@@ -81,7 +83,7 @@ function LevelButton({ v }: { v: M.PanelView }): JSX.Element {
           <span class="mp-lvb-t">LEVEL UP{n > 1 ? ` ×${n}` : ''}<span class="mp-lvb-to"> → {lv.toLevel}</span></span>
           <span class="mp-lvb-p">{poor ? <>Need <Gold v={lv.shortBy} poor /> more</> : <>{lv.fullCost > lv.cost && <s class="mp-was">{fmt(lv.fullCost)}</s>}<Gold v={lv.cost} /></>}</span>
         </span>
-        <span class="mp-lvb-sub"><b class={lv.points > 0 ? 'pt' : 'od'}>{lv.gives}</b> · +5% damage a level{lv.then ? <> · {lv.then}</> : null}</span>
+        <span class="mp-lvb-sub"><b class={lv.points > 0 ? 'pt' : 'od'}>{lv.gives}</b> · +{Math.round((Math.pow(1 + PER_LEVEL / 100, n) - 1) * 100)}% damage{lv.then ? <> · {lv.then}</> : null}</span>
       </button>
       <button class="mp-mul" aria-label={`Levels per tap: ${MULS.find((m) => m.id === M.mul.value)?.label}. Tap to change (x1, x5, x10, Max)`}
         onClick={() => M.act().setMul(MULS[(MULS.findIndex((m) => m.id === M.mul.value) + 1) % MULS.length].id)}>
@@ -180,7 +182,7 @@ export function MachinePanel(): JSX.Element | null {
           <MachinePortrait frame={v.frame} lanes={v.lanes} size={48} />
           <span class="mp-id">
             <span class="mp-name">{v.name}</span>
-            <span class="mp-sub">{v.sub}{v.follow && <span class="mp-follow"> · follows {v.follow}</span>}</span>
+            <span class="mp-sub">{v.sub}</span>
           </span>
           <button class="mp-slots" aria-label={`Items: ${v.slots.length - freeSlots} of ${v.slots.length} slots used${v.fits ? `, ${v.fits} in the stash fit` : ''}. Open the stash`}
             onClick={() => M.act().openStash(v.id)}>
@@ -208,7 +210,7 @@ export function MachinePanel(): JSX.Element | null {
             <b>TREE</b><small>{v.pointsLeft > 0 ? `${v.pointsLeft} pt${v.pointsLeft === 1 ? '' : 's'}` : 'masteries'}</small>
           </button>
           <button class="mp-act" onClick={() => M.act().openPage('sheet')}><b>SHEET</b><small>all stats</small></button>
-          <button class="mp-act" onClick={() => M.act().openBuilds()}><b>BUILD</b><small>{v.follow ? 'following' : 'follow one'}</small></button>
+          <button class={'mp-act' + (v.follow ? ' following' : '')} aria-label={v.follow ? `It follows the build ${v.follow}. Open builds` : 'Follow a build'} onClick={() => M.act().openBuilds()}><b>BUILD</b><small>{v.follow ?? 'follow one'}</small></button>
           <button class="mp-act" onClick={() => M.act().copyBuild()}><b>COPY</b><small>its build</small></button>
           <button class="mp-act" aria-label={`Move or swap this machine, from ${fmt(v.moveCost)} gold`} onClick={() => M.act().move()}><b>MOVE</b><Gold v={v.moveCost} /></button>
           <button class={'mp-act sell' + (asking ? ' asking' : '') + (live ? '' : ' arming')}

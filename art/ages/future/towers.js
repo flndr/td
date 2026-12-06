@@ -139,16 +139,18 @@ export function matterForge({ t = 0 } = {}) {
   // the core: a turning gold crystal in a glow
   const core = K.group(); core.position.set(0, fy + 0.13, -0.04); core.rotation.y = t * Math.PI / 2; anim.add(core);
   const cm = K.box(0.12, 0.12, 0.12, K.glow(0xffc93a, 1.0 + 1.6 * pulse), 0.012); cm.position.y = -0.04; cm.rotation.set(0.6, 0, 0.6); core.add(cm);
-  // two arms from the rear corners
+  // two robot arms from the rear corners: they rise above the frame and reach down into the core
   for (const s of [-1, 1]) {
-    const a = K.group(); a.position.set(s * 0.21, fy, -0.18); anim.add(a);
-    a.rotation.y = s * (0.55 + 0.25 * Math.sin(ph + (s > 0 ? 0 : 2)));
-    a.add(K.bcyl(0.035, 0.05, G, 0.008, 16));
-    a.add(K.rod([0, 0.04, 0], [0, 0.2, 0.06], 0.018, Wp));
-    const reach = 0.13 + 0.03 * Math.sin(ph * 2 + s);
-    a.add(K.rod([0, 0.2, 0.06], [-s * 0.02, 0.16, 0.06 + reach], 0.015, Wp));
-    a.add(K.at(K.sphere(0.022, G), 0, 0.2, 0.06));
-    a.add(K.at(K.sphere(0.014, lit('treasury', 2.5)), -s * 0.02, 0.16, 0.06 + reach));
+    const a = K.group(); a.position.set(s * 0.22, fy, -0.2); anim.add(a);
+    const sw = Math.sin(ph + (s > 0 ? 0 : Math.PI));
+    a.add(K.bcyl(0.05, 0.05, G, 0.01, 16));
+    const sh = [0, 0.06, 0], el = [-s * 0.04, 0.44 + 0.04 * sw, 0.02], tip = [-s * (0.16 + 0.03 * sw), 0.3 - 0.06 * sw, 0.14];
+    a.add(K.rod(sh, el, 0.03, Wp, 10));
+    a.add(K.rod(el, tip, 0.024, Wp, 10));
+    a.add(K.at(K.sphere(0.04, G), ...el));
+    a.add(K.at(K.sphere(0.03, G), ...sh));
+    a.add(K.at(K.sphere(0.026, lit('treasury', 2.6)), ...tip));
+    a.add(K.rod([el[0], el[1] - 0.04, el[2]], [el[0] * 0.5, 0.12, 0.0], 0.012, rolePaint('treasury')));
   }
   return { root, anim, muzzles: [K.muzzle(root, 0, fy + 0.13, -0.04)] };
 }

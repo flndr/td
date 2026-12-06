@@ -9,8 +9,9 @@
 //    construction: Frozen 1.5 s then 1.5 s immune and never bosses (freeze()), slows capped at MAX_SLOW and
 //    halved on bosses unless a tier names another factor (slow()), lifetime push budget, one push per 0.25 s,
 //    never toward the exit (shove()), and nothing of the three while ctx.full (the live cap).
-//  - Damage: only ctx.hurt; a pulse deals at most 48 damage hits (ctx.canHit()); statuses are applied to every
-//    enemy in the field (O(1) each). Death-queue effects (Shatter burst, Spreading Chill) use F_NOHOOK.
+//  - Damage: only ctx.hurt. Pulse hits are area hits (F_AREA, as the core pulse): every enemy in the field,
+//    limited by crowd falloff, not by the 48-hit cap. Death-queue effects (Shatter burst, Spreading Chill)
+//    begin a shot of their own, use F_NOHOOK and stop at 48 hits (ctx.canHit()).
 //  - No allocation per call: module-level buffers; per-game state (Riptide waves, Shatter refresh) in
 //    ctx.famState('snare').
 //
@@ -25,7 +26,7 @@ import type { PathPoint } from '../types';
 import type { SoundName } from '../audio';
 import { fireSound } from '../audio-map';
 import { AGE_IDS } from '../data/ages';
-import { F_CRIT, F_NOHOOK, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
+import { F_AREA, F_CRIT, F_NOHOOK, F_QUIET, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { defineFamily, num, tier } from './define';
 import {
   BIG_R, PUSH_GAP, expose, freeze, isFrozen, isSlowed, pushLeft, shove, slow, thaw,
@@ -223,7 +224,8 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
       } else shove(e, dist, ctx);
     }
     if (anchor && big && chains < ANCHOR_FX) { chains++; ctx.fx.ability('snare.brittle.4', t.x, t.y, e.x, e.y, 0, t); }
-    if (ctx.canHit()) ctx.hurt(e, dmg, t, F_CRIT | (k < LOUD_HITS ? 0 : F_QUIET));
+    // a pulse is an area hit like the core's (F_AREA): crowd falloff limits it, not the 48-hit cap
+    ctx.hurt(e, dmg, t, F_CRIT | F_AREA | (k < LOUD_HITS ? 0 : F_QUIET));
   }
 
   // tower visuals

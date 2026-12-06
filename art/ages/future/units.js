@@ -218,37 +218,51 @@ export function harvester(phase = 0) {
   const ph = phase * Math.PI * 2;
   const bodyY = 0.42 + Math.abs(Math.cos(ph)) * 0.015;
   const body = K.group(); body.position.y = bodyY; g.add(body);
+  const dark = K.surface('panels', 0x2c2a30, { rough: 0.45, metal: 0.5, grime: 0.2, size: 0.07, edge: 1.2, wear: 0 });
+  const half = (seg) => new THREE.SphereGeometry(1, seg, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
   // underside: dark flesh core along the length
-  const core = K.sphere(1, flesh, 0, -0.02, -0.05, 22); core.scale.set(0.24, 0.14, 0.62); body.add(core);
-  // abdomen: segmented carapace bands, tapering to the rear
-  for (let i = 0; i < 6; i++) {
-    const z = -0.12 - i * 0.1, rr = 0.33 - i * 0.035;
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), i % 2 ? shellD : shellR);
-    seg.scale.set(rr, rr * 0.75, 0.085); seg.position.set(0, 0.0 - i * 0.006, z); seg.rotation.x = -0.25; body.add(seg);
-  }
-  // alloy spine ridge with short spikes over the carapace
-  for (let i = 0; i < 6; i++) {
-    const z = -0.1 - i * 0.1, top = (0.33 - i * 0.035) * 0.75 * Math.cos(0.25) - i * 0.006 + 0.005;
-    body.add(K.box(0.05, 0.03, 0.06, al, 0.01, 0.0, top - 0.02, z + 0.02));
-    body.add(K.taper([[0, top, z + 0.01], [0, top + 0.05, z - 0.03]], 0.018, 0.003, bone, 4, 6));
-  }
-  // red bio-lights in a row along the spine
-  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) body.add(K.at(K.sphere(0.02 - i * 0.002, K.glow(0xff3a24, 2.2)), sx * (0.12 - i * 0.012), 0.2 - i * 0.025, -0.16 - i * 0.12));
-  // thorax plate
-  const th = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), shellR);
-  th.scale.set(0.3, 0.2, 0.2); th.position.set(0, 0.0, 0.12); body.add(th);
-  body.add(K.at(K.torus(0.2, 0.02, al, 24), 0, 0.03, 0.12).rotateX(0));
-  // head with mandibles and eyes
-  const head = K.group(); head.position.set(0, -0.02, 0.36); head.rotation.x = 0.15; body.add(head);
-  const hs = K.sphere(1, shellD, 0, 0, 0, 20); hs.scale.set(0.15, 0.1, 0.13); head.add(hs);
-  const crest = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), shellR); crest.scale.set(0.16, 0.09, 0.12); crest.position.set(0, 0.02, -0.01); head.add(crest);
+  const core = K.sphere(1, flesh, 0, -0.02, -0.08, 22); core.scale.set(0.24, 0.15, 0.6); body.add(core);
+  // abdomen: uneven faceted carapace plates with flesh showing in the gaps; one plate is a machine plate
+  const plates = [[-0.12, 0.32, 0.0, 0.05, shellR], [-0.23, 0.3, 0.015, -0.06, shellD], [-0.33, 0.28, -0.01, 0.08, shellR], [-0.45, 0.25, 0.02, -0.04, dark], [-0.55, 0.2, 0.0, 0.1, shellR], [-0.64, 0.15, -0.015, 0.0, shellD]];
+  plates.forEach(([z, rr, x, rz, m], i) => {
+    const seg = new THREE.Mesh(half(i % 2 ? 9 : 11), m);
+    seg.scale.set(rr, rr * 0.72, 0.07 + (i % 3) * 0.012); seg.position.set(x, 0.0 - i * 0.008, z); seg.rotation.set(-0.28, 0, rz); body.add(seg);
+  });
+  // a torn plate on the right flank: raw flesh with a bone spur
+  body.add(K.at(K.sphere(0.06, flesh, 0, 0, 0, 10), 0.21, 0.05, -0.33));
+  body.add(K.taper([[0.2, 0.08, -0.33], [0.27, 0.16, -0.36]], 0.02, 0.003, bone, 4, 6));
+  // a machine pod clamped to the left flank, tubes running into the body
+  const pod = K.barrel(0.06, 0.24, dark, 12); pod.position.set(-0.25, 0.07, -0.45); body.add(pod);
+  for (const z of [-0.4, -0.3]) body.add(K.at(K.torus(0.064, 0.01, al, 12), -0.25, 0.07, z).rotateX(Math.PI / 2));
+  body.add(K.tube([[-0.25, 0.12, -0.26], [-0.18, 0.18, -0.2], [-0.08, 0.17, -0.12]], 0.015, al));
+  body.add(K.at(K.sphere(0.022, K.glow(0xff3a24, 2.4)), -0.25, 0.07, -0.205));
+  // spine: alloy plates and uneven spikes
+  [[-0.12, 0.045], [-0.23, 0.03], [-0.34, 0.06], [-0.55, 0.035]].forEach(([z, h], i) => {
+    const top = 0.22 - i * 0.025;
+    body.add(K.box(0.06, 0.03, 0.07, al, 0.01, 0.01 * (i % 2), top - 0.02, z));
+    body.add(K.taper([[0, top, z], [0.01 * (i - 1), top + h, z - 0.04]], 0.02, 0.003, bone, 4, 6));
+  });
+  for (let i = 0; i < 3; i++) body.add(K.at(K.sphere(0.018, K.glow(0xff3a24, 2.2)), 0.1 - i * 0.012, 0.18 - i * 0.03, -0.2 - i * 0.16));
+  // thorax: a heavier faceted plate with an alloy collar in front
+  const th = new THREE.Mesh(half(10), shellR);
+  th.scale.set(0.3, 0.21, 0.2); th.position.set(0, 0.0, 0.1); body.add(th);
+  body.add(K.box(0.2, 0.04, 0.12, dark, 0.012, -0.03, 0.17, 0.08));
+  const collar = K.torus(0.13, 0.03, al, 16); collar.rotation.x = Math.PI / 2; collar.position.set(0, 0.0, 0.3); body.add(collar);
+  // head: a dark armoured skull clearly set off from the red body, red cheek plates, bone mandibles
+  const head = K.group(); head.position.set(0, -0.01, 0.42); head.rotation.x = 0.12; body.add(head);
+  const hs = K.sphere(1, dark, 0, 0, 0, 12); hs.scale.set(0.15, 0.11, 0.15); head.add(hs);
+  const crest = new THREE.Mesh(half(8), shellD); crest.scale.set(0.1, 0.08, 0.13); crest.position.set(0, 0.04, -0.02); head.add(crest);
   for (const s of [-1, 1]) {
-    head.add(K.at(K.sphere(0.022, K.glow(0xff4a2a, 2.6)), s * 0.06, 0.05, 0.08));
-    head.add(K.at(K.sphere(0.015, K.glow(0xff4a2a, 2.2)), s * 0.1, 0.03, 0.05));
+    const ch = K.box(0.05, 0.07, 0.12, shellR, 0.02, s * 0.13, -0.04, 0.02); ch.rotation.z = s * 0.3; head.add(ch);
+    head.add(K.at(K.sphere(0.026, K.glow(0xff4a2a, 2.8)), s * 0.065, 0.06, 0.1));
+    head.add(K.at(K.sphere(0.016, K.glow(0xff4a2a, 2.2)), s * 0.11, 0.035, 0.08));
     const open = 0.12 + 0.08 * Math.sin(ph * 2);
-    head.add(K.taper([[s * 0.08, -0.03, 0.08], [s * (0.16 + open * 0.3), -0.04, 0.2], [s * (0.08 + open * 0.2), -0.05, 0.32]], 0.03, 0.006, bone, 14, 8));
-    head.add(K.taper([[s * 0.05, -0.06, 0.1], [s * 0.08, -0.08, 0.18], [s * 0.04, -0.09, 0.22]], 0.016, 0.004, bone, 10, 6));
+    head.add(K.taper([[s * 0.09, -0.03, 0.09], [s * (0.18 + open * 0.3), -0.04, 0.22], [s * (0.08 + open * 0.2), -0.05, 0.36]], 0.035, 0.006, bone, 14, 8));
+    head.add(K.taper([[s * 0.05, -0.06, 0.11], [s * 0.08, -0.08, 0.19], [s * 0.04, -0.09, 0.24]], 0.016, 0.004, bone, 10, 6));
   }
+  // a sensor stalk on the right side of the head only
+  head.add(K.taper([[0.08, 0.07, -0.02], [0.14, 0.18, -0.06], [0.2, 0.22, -0.02]], 0.014, 0.006, al, 8, 6));
+  head.add(K.at(K.sphere(0.02, K.glow(0xff4a2a, 2.4)), 0.2, 0.22, -0.02));
   // six legs, tripod gait: (front-left, mid-right, rear-left) against the others
   const legZ = [0.2, 0.0, -0.22];
   legZ.forEach((z, k) => {

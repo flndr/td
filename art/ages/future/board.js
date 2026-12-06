@@ -9,21 +9,24 @@ import { white, whiteP, ivory, graph, graphP, slate, alloy, dglass, crys, hexPri
 const { THREE, clamp, smoothstep, mix, hash2, noise2, fbm2 } = K;
 
 // turf: the grass palette a touch cooler and more even (mown)
-const TURF = { c: [[32, 46, 33], [41, 56, 39], [52, 66, 46]], blade: [96, 104, 82], dark: [18, 27, 20], dry: [70, 76, 54] };
+// turf: lighter and cooler than the other ages' grass, even (mown), still natural
+const TURF = { c: [[40, 56, 47], [50, 67, 56], [61, 77, 64]], blade: [110, 122, 102], dark: [24, 36, 29], dry: [80, 90, 70] };
 
-// landscaped areas (tiles): irregular plazas of hexagonal ceramic pavers whose edges fray into the
-// turf, and a few translucent floor panels (rounded rectangles) with conduits beneath
-const PLAZAS = [[3.9, 0.8, 0.55, 0.32], [6.9, 13.1, 0.55, 0.32], [1.4, 10.0, 0.45, 0.3]];
-// footpaths of small ceramic pavers winding through the turf
+// the garden city's ground plan (tiles): ceramic footpaths, round plazas with a basin at their centre,
+// planted beds and one water channel. About half of the ground stays plain turf.
 const PATHS = [
-  [[2.6, -0.6], [3.2, 0.3], [3.9, 0.8], [5.4, 1.4], [7.2, 1.45], [8.7, 1.5], [8.8, 2.2]],
-  [[9.5, 2.0], [9.45, 3.2], [9.6, 6.9], [9.45, 10.5], [9.5, 11.9]],
-  [[-0.4, 3.9], [1.6, 3.7], [3.5, 4.1], [5.6, 3.6], [7.6, 3.85]],
-  [[9.5, 6.9], [7.0, 7.1], [4.5, 6.6], [2.4, 6.95]],
-  [[-0.4, 10.0], [1.4, 10.0], [3.6, 9.6], [6.0, 10.1], [7.8, 9.8]],
-  [[4.95, 12.6], [6.0, 13.2], [7.3, 13.0], [8.0, 12.5], [9.5, 11.9]],
+  [[2.6, -0.6], [3.0, 0.3], [3.6, 0.85], [4.6, 1.35], [6.4, 1.5], [8.7, 1.45], [9.5, 2.0]],
+  [[9.5, 2.0], [9.5, 6.9], [9.5, 11.9]],
+  [[-0.4, 3.55], [1.8, 3.6], [3.2, 3.95]],
+  [[9.5, 6.95], [8.0, 7.15], [6.6, 7.6]],
+  [[-0.4, 10.0], [2.0, 10.0], [4.0, 9.55], [5.9, 9.55], [7.9, 9.7]],
+  [[4.95, 12.6], [5.9, 13.05], [6.9, 13.05], [8.0, 12.6], [9.5, 11.9]],
 ];
-const PANELS = [[3.05, 3.42, 4.55, 4.48, 0.1], [4.9, 6.45, 6.3, 7.5, 0.1], [2.45, 12.3, 3.55, 13.3, 0.1], [6.55, 9.5, 7.45, 10.45, 0.1]];
+const PLAZAS = [[3.6, 0.85, 0.5], [2.0, 10.0, 0.55], [6.9, 13.05, 0.42], [9.5, 6.95, 0.4]];
+// planted beds: rounded rectangles [x0, y0, x1, y1, corner]
+const BEDS = [[4.0, 3.62, 6.9, 4.28, 0.3], [5.2, 10.05, 7.6, 10.5, 0.22], [2.4, 12.55, 3.6, 13.35, 0.3], [0.25, 6.3, 0.75, 7.6, 0.24], [6.3, 0.15, 7.1, 0.45, 0.14]];
+// the water channel
+const CANAL = [[2.15, 6.45], [3.6, 6.5], [4.8, 6.75], [5.6, 7.2], [6.6, 7.6]];
 
 function rrDist(x, y, [x0, y0, x1, y1, r]) {
   // signed distance to a rounded rectangle (negative inside)
@@ -77,71 +80,91 @@ export default async function board(B) {
   });
   T.patches([
     { x: 8.3, y: 0.7, r: 0.45, ry: 0.3, kind: 'moss', strength: 0.55 },
-    { x: 0.5, y: 6.8, r: 0.3, ry: 0.5, kind: 'moss', strength: 0.5 },
-    { x: 3.2, y: 6.9, r: 0.5, ry: 0.3, kind: 'moss', strength: 0.45 },
     { x: 8.4, y: 9.9, r: 0.35, kind: 'moss', strength: 0.5 },
     { x: 4.6, y: 13.2, r: 0.4, ry: 0.28, kind: 'moss', strength: 0.45 },
     { x: 6.9, y: 3.9, r: 0.35, kind: 'moss', strength: 0.45 },
   ]);
 
-  // ceramic paving: small hexagonal pavers in close cool greys, laid as footpaths and small plazas;
-  // at the edges pavers drop out into the turf
-  const HS = 0.05; // paver circumradius
-  const hexCell = (x, y) => {
-    const q = (x * Math.sqrt(3) / 3 - y / 3) / HS, r = (y * 2 / 3) / HS;
-    let rx = Math.round(q), ry = Math.round(r), rz = Math.round(-q - r);
-    const dx = Math.abs(rx - q), dy = Math.abs(ry - r), dz = Math.abs(rz + q + r);
-    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz;
-    const cx = HS * Math.sqrt(3) * (rx + ry / 2), cy = HS * 1.5 * ry;
-    const px = Math.abs(x - cx), py = Math.abs(y - cy);
-    const edge = HS * Math.sqrt(3) / 2 - Math.max(px, px * 0.5 + py * Math.sqrt(3) / 2);
-    return { id: hash2(rx + 500, ry + 91), cx, cy, edge };
-  };
-  const pathD = PATHS.map((pts) => lineDistance(K.catmull(pts, 16)));
-  const PW = 0.1; // half width of a footpath
-  T.fn((x, y, c, gx, gy) => {
-    const h = hexCell(x, y);
-    let dn = 9; // normalised distance of the paver centre to the paved area (<1 inside)
-    for (const f of pathD) dn = Math.min(dn, f(h.cx, h.cy) / PW);
-    for (const [px0, py0, rx, ry] of PLAZAS) dn = Math.min(dn, Math.hypot((h.cx - px0) / rx, (h.cy - py0) / ry));
-    dn += (noise2(h.cx * 5 + 30, h.cy * 5) - 0.5) * 0.35;
-    if (dn > 1.15) return;
-    if (dn > 0.75 && h.id < (dn - 0.75) / 0.4) return;
-    const gr = (hash2(gx, gy) - 0.5) * 7;
-    const dirt = smoothstep(0.55, 0.85, fbm2(x * 1.6 + 5, y * 1.6, 3)) * 10;
-    const v0 = 86 + (h.id - 0.5) * 10 + gr - dirt;
-    const seam = smoothstep(0.012, 0.003, h.edge);
-    let r = mix(v0, 46, seam * 0.7), g = mix(v0 + 2, 54, seam * 0.7), b = mix(v0 + 2, 46, seam * 0.7);
-    const lit = smoothstep(0.0, 0.015, h.edge) * ((h.cy - y) * 0.5 + (h.cx - x) * 0.3) * 80;
-    const w = dn > 0.9 ? 0.85 : 1;
-    c[0] = mix(c[0], r + lit, w); c[1] = mix(c[1], g + lit, w); c[2] = mix(c[2], b + lit, w);
-  }, -0.5, -0.6, 10.5, 14.6);
-  // translucent panels: dark glass in ceramic frames, conduits glowing faintly beneath
-  for (const [i, R] of PANELS.entries()) {
-    const vertical = (R[3] - R[1]) > (R[2] - R[0]);
+  // planted beds: dark soil edged in ceramic, low shrubs and muted flowers
+  const FLOWERS = [[150, 138, 168], [186, 178, 146], [168, 118, 116], [120, 140, 170]];
+  for (const [i, R] of BEDS.entries()) {
     T.fn((x, y, c, gx, gy) => {
       const sd = rrDist(x, y, R);
-      const w = smoothstep(0.01, -0.01, sd);
+      const w = smoothstep(0.02, -0.01, sd);
       if (w <= 0) return;
-      const S = 0.52, u = (x - R[0]) / S, v = (y - R[1]) / S;
-      const fu = u - Math.floor(u), fv = v - Math.floor(v);
-      const frame = Math.max(smoothstep(0.03, 0.012, Math.min(fu, 1 - fu)), smoothstep(0.03, 0.012, Math.min(fv, 1 - fv)), smoothstep(-0.045, -0.03, sd));
-      const gr = (hash2(gx, gy) - 0.5) * 5;
-      const refl = smoothstep(0.35, 0.9, noise2((x - y) * 0.9 + i, (x + y) * 0.2)) * 10;
-      let r = 38 + gr + refl, g = 48 + gr + refl * 1.05, b = 54 + gr + refl * 1.1;
-      // conduits: parallel lines with a node now and then
-      const a = vertical ? x : y, along = vertical ? y : x;
-      const ca = (a - (vertical ? R[0] : R[1])) / 0.16;
-      const lane = Math.abs(ca - Math.round(ca));
-      const cond = smoothstep(0.16, 0.05, lane) * (Math.round(ca) % 3 === 1 ? 1 : 0.55);
-      const pulse = 0.75 + 0.25 * noise2(along * 2 + Math.round(ca) * 7, 3);
-      r = mix(r, 62, cond * pulse * 0.8); g = mix(g, 108, cond * pulse * 0.8); b = mix(b, 106, cond * pulse * 0.8);
-      const node = smoothstep(0.06, 0.03, Math.hypot(fu - 0.5, fv - 0.5)) * (hash2(Math.floor(u) + i * 13, Math.floor(v)) > 0.6 ? 1 : 0);
-      r = mix(r, 120, node * 0.6); g = mix(g, 176, node * 0.6); b = mix(b, 170, node * 0.6);
-      r = mix(r, 92, frame); g = mix(g, 96, frame); b = mix(b, 98, frame);
+      const gr = (hash2(gx, gy) - 0.5) * 10;
+      let r = 54 + gr, g = 44 + gr, b = 36 + gr;
+      // shrub clumps
+      const sh = smoothstep(0.45, 0.62, noise2(x * 9 + i * 7, y * 9));
+      const sl = noise2(gx * 0.4, gy * 0.4);
+      r = mix(r, 38 + sl * 16, sh); g = mix(g, 60 + sl * 22, sh); b = mix(b, 36 + sl * 12, sh);
+      // flowers: small specks in drifts
+      const drift = noise2(x * 3 + i, y * 3);
+      if (sh < 0.5 && hash2(gx * 3 + 1, gy * 5) > 0.82 - drift * 0.15) { const f = FLOWERS[(i + Math.floor(drift * 3.9)) % 4]; r = f[0]; g = f[1]; b = f[2]; }
+      // ceramic edging
+      const kb = smoothstep(0.03, 0.012, Math.abs(sd + 0.02));
+      r = mix(r, 122, kb); g = mix(g, 126, kb); b = mix(b, 126, kb);
       c[0] = mix(c[0], r, w); c[1] = mix(c[1], g, w); c[2] = mix(c[2], b, w);
     }, R[0] - 0.05, R[1] - 0.05, R[2] + 0.05, R[3] + 0.05);
   }
+  // the water channel: still water between ceramic kerbs
+  const canalD = lineDistance(K.catmull(CANAL, 16));
+  T.fn((x, y, c, gx, gy) => {
+    const d = canalD(x, y), WH = 0.075, KB = 0.04;
+    if (d > WH + KB + 0.03) return;
+    const sp = hash2(gx, gy);
+    const kerb = smoothstep(WH + KB + 0.012, WH + KB - 0.005, d);
+    let r = 120 + (sp - 0.5) * 8, g = 124 + (sp - 0.5) * 8, b = 124 + (sp - 0.5) * 8;
+    if (d < WH) {
+      const rip = smoothstep(0.55, 0.75, noise2(x * 14, y * 3)) * 18;
+      r = 52 + rip; g = 78 + rip; b = 84 + rip;
+      const shade = smoothstep(WH - 0.025, WH, d); r *= 1 - shade * 0.35; g *= 1 - shade * 0.35; b *= 1 - shade * 0.35;
+    }
+    c[0] = mix(c[0], r, kerb); c[1] = mix(c[1], g, kerb); c[2] = mix(c[2], b, kerb);
+    // soft shade on the turf beside the kerb
+    const s2 = smoothstep(WH + KB + 0.03, WH + KB + 0.005, d) * (1 - kerb) * 0.25; c[0] *= 1 - s2; c[1] *= 1 - s2; c[2] *= 1 - s2;
+  }, 1.9, 6.1, 6.9, 7.9);
+  // ceramic footpaths and round plazas: clean pale slabs with soft edges and a fine kerb line
+  const pathD = PATHS.map((pts) => lineDistance(K.catmull(pts, 16)));
+  const PW = 0.1;
+  T.fn((x, y, c, gx, gy) => {
+    let sd = 9, onPath = 9, plaza = null;
+    for (const f of pathD) onPath = Math.min(onPath, f(x, y) - PW);
+    sd = onPath;
+    for (const P of PLAZAS) { const dd = Math.hypot(x - P[0], y - P[1]) - P[2]; if (dd < sd) { sd = dd; plaza = P; } }
+    if (sd > 0.03) return;
+    const w = smoothstep(0.022, -0.008, sd);
+    const gr = (hash2(gx, gy) - 0.5) * 7 + (noise2(gx * 0.5, gy * 0.5) - 0.5) * 4;
+    const dirt = smoothstep(0.6, 0.9, fbm2(x * 1.4 + 5, y * 1.4, 3)) * 9;
+    let v0 = 114 + gr - dirt, seam = 0;
+    if (plaza && sd < onPath - 0.01) {
+      // radial slabs in rings
+      const dx = x - plaza[0], dy = y - plaza[1], rr = Math.hypot(dx, dy), an = Math.atan2(dy, dx);
+      const ring = rr / 0.12, fr = ring - Math.floor(ring), ns = 8 + Math.floor(ring) * 6;
+      const fa = (an / (Math.PI * 2) + 0.5) * ns + Math.floor(ring) * 0.37, fA = fa - Math.floor(fa);
+      seam = Math.max(smoothstep(0.08, 0.0, Math.min(fr, 1 - fr)), smoothstep(0.06, 0.0, Math.min(fA, 1 - fA)) * (rr > 0.2 ? 1 : 0));
+      v0 += (hash2(Math.floor(ring), Math.floor(fa)) - 0.5) * 6;
+      // a round basin at the centre
+      if (rr < 0.16) {
+        const rim = smoothstep(0.16, 0.15, rr) * smoothstep(0.1, 0.115, rr);
+        const wat = smoothstep(0.105, 0.095, rr);
+        const rip = smoothstep(0.6, 0.8, noise2(x * 20, y * 20)) * 14;
+        let r = mix(v0 + 8, 52 + rip, wat), g = mix(v0 + 10, 80 + rip, wat), b = mix(v0 + 10, 86 + rip, wat);
+        if (rim > 0) { r = mix(r, 132, rim); g = mix(g, 136, rim); b = mix(b, 136, rim); }
+        c[0] = r; c[1] = g; c[2] = b; return;
+      }
+    } else {
+      const u = x / 0.13, v = y / 0.13, fu = u - Math.floor(u), fv = v - Math.floor(v);
+      seam = Math.max(smoothstep(0.06, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.06, 0.0, Math.min(fv, 1 - fv))) * 0.7;
+      v0 += (hash2(Math.floor(u), Math.floor(v) + 3) - 0.5) * 6;
+    }
+    let r = mix(v0, 84, seam * 0.5), g = mix(v0 + 3, 88, seam * 0.5), b = mix(v0 + 4, 88, seam * 0.5);
+    const kerb = smoothstep(0.022, 0.008, Math.abs(sd + 0.018));
+    r = mix(r, 134, kerb * 0.6); g = mix(g, 138, kerb * 0.6); b = mix(b, 138, kerb * 0.6);
+    c[0] = mix(c[0], r, w); c[1] = mix(c[1], g, w); c[2] = mix(c[2], b, w);
+    // a faint shadow line on the turf just outside the kerb
+    const s2 = smoothstep(0.035, 0.01, sd) * (1 - w) * 0.2; c[0] *= 1 - s2; c[1] *= 1 - s2; c[2] *= 1 - s2;
+  }, -0.5, -0.6, 10.5, 14.6);
   // ground under the three scenery plots: ceramic paving (north-east), the landing apron (south-west),
   // rock and gravel round the crystal grove (south-east)
   T.fn((x, y, c, gx, gy) => {
@@ -152,9 +175,9 @@ export default async function board(B) {
     if (w <= 0 || y > 2) return;
     const u = x / 0.25, v = y / 0.25, fu = u - Math.floor(u), fv = v - Math.floor(v);
     const seam = Math.max(smoothstep(0.05, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.05, 0.0, Math.min(fv, 1 - fv)));
-    const v0 = 92 + (hash2(Math.floor(u), Math.floor(v) + 40) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.55, 0.85, fbm2(x * 1.5, y * 1.5, 3)) * 12;
-    const r = mix(v0, 56, seam * 0.6);
-    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 2, w); c[2] = mix(c[2], r + 3, w); void sd;
+    const v0 = 108 + (hash2(Math.floor(u), Math.floor(v) + 40) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.55, 0.85, fbm2(x * 1.5, y * 1.5, 3)) * 12;
+    const r = mix(v0, 80, seam * 0.5);
+    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 3, w); c[2] = mix(c[2], r + 4, w); void sd;
   }, 4.8, -0.6, 10.2, 2.1);
   T.fn((x, y, c, gx, gy) => {
     const e = Math.min(2 - x, y - 12);
@@ -162,9 +185,9 @@ export default async function board(B) {
     if (w <= 0) return;
     const u = x / 0.25, v = y / 0.25, fu = u - Math.floor(u), fv = v - Math.floor(v);
     const seam = Math.max(smoothstep(0.05, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.05, 0.0, Math.min(fv, 1 - fv)));
-    const v0 = 84 + (hash2(Math.floor(u), Math.floor(v) + 90) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.5, 0.85, fbm2(x * 1.5 + 3, y * 1.5, 3)) * 14;
-    const r = mix(v0, 54, seam * 0.6);
-    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 2, w); c[2] = mix(c[2], r + 3, w);
+    const v0 = 102 + (hash2(Math.floor(u), Math.floor(v) + 90) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.5, 0.85, fbm2(x * 1.5 + 3, y * 1.5, 3)) * 14;
+    const r = mix(v0, 78, seam * 0.5);
+    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 3, w); c[2] = mix(c[2], r + 4, w);
   }, -0.2, 11.8, 2.2, 14.6);
   T.patches([
     { x: 9.35, y: 13.4, r: 0.75, ry: 0.65, kind: 'rock', strength: 0.85 },
@@ -527,7 +550,8 @@ export function gate() {
   part.add(K.box(0.86, 0.025, 0.28, G, 0.008, 0, 0.43, -0.02));
   part.add(K.box(0.6, 0.016, 0.012, teal, 0.003, 0, 0.49, 0.112));
   // the generator ring on edge, its crystal core inside
-  const ring = K.group(); ring.position.set(0, 0.76, -0.02); part.add(ring);
+  const top = K.group(); top.rotation.y = K.yawFor(0, 1); g.add(top);
+  const ring = K.group(); ring.position.set(0, 1.1, -0.02); ring.scale.setScalar(1.3); top.add(ring);
   const rg = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.055, 12, 40), W); ring.add(rg);
   const rg2 = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 8, 40), Gp); rg2.scale.z = 2.4; ring.add(rg2);
   const rg3 = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.008, 6, 40), teal); rg3.position.z = 0.03; ring.add(rg3);
@@ -535,7 +559,8 @@ export function gate() {
   const core = shard(0.2, 0.06, C, 0, 0, 3); core.position.set(0, -0.1, 0); ring.add(core);
   ring.add(K.at(K.sphere(0.04, K.glow(0xbff4ee, 1.4)), 0, 0.0, 0.0));
   // ring stand on the lintel
-  part.add(K.box(0.22, 0.06, 0.18, Gp, 0.012, 0, 0.56, -0.02));
+  part.add(K.box(0.26, 0.08, 0.2, Gp, 0.012, 0, 0.56, -0.02));
+  part.scale.set(1.15, 1.4, 1.15);
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);
   return g;

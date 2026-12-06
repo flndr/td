@@ -226,7 +226,7 @@ export function siegeTower() {
     const hub = K.cyl(0.04, 0.04, 0.08, iron, 10); hub.rotation.z = Math.PI / 2; hub.geometry.translate(0, -0.04, 0); w.add(hub);
   }
   // the tower: three storeys tapering, hides between timber posts
-  const levels = [[0.68, 0.8, 0.18, 0.36], [0.6, 0.72, 0.54, 0.34], [0.52, 0.64, 0.88, 0.3]];
+  const levels = [[0.76, 0.86, 0.18, 0.36], [0.6, 0.7, 0.54, 0.34], [0.44, 0.54, 0.88, 0.3]];
   for (const [w, d, y, h] of levels) {
     g.add(K.box(w, h, d, hideR, 0.02, 0, y, 0));
     // hide seams: darker vertical strips
@@ -237,13 +237,14 @@ export function siegeTower() {
     g.add(K.box(w + 0.05, 0.04, d + 0.05, oakD, 0.01, 0, y + h - 0.02, 0));
   }
   // top fighting platform with a wicker/plank parapet
-  const yT = 1.18, wT = 0.56, dT = 0.68;
+  const yT = 1.18, wT = 0.48, dT = 0.58;
   for (const s of [-1, 1]) { g.add(K.box(wT, 0.1, 0.03, plankM, 0.006, 0, yT, s * dT / 2)); g.add(K.box(0.03, 0.1, dT, plankM, 0.006, s * wT / 2, yT, 0)); }
-  // drawbridge on the upper front, raised, iron bound
-  const db = K.group(); db.position.set(0, 0.88, 0.33); db.rotation.x = -0.25; g.add(db);
-  db.add(K.box(0.36, 0.34, 0.03, L.plank(0x5e4632, 'x'), 0.008, 0, 0, 0.0));
-  for (const y of [0.06, 0.26]) db.add(K.box(0.37, 0.02, 0.036, iron, 0.003, 0, y, 0));
-  g.add(K.rod([-0.16, 1.22, 0.3], [-0.16, 1.21, 0.36], 0.006, K.rope()));
+  // drawbridge: a big pale plank ramp hinged at the top storey, half lowered toward the front, on chains
+  const db = K.group(); db.position.set(0, 0.9, 0.27); db.rotation.x = 0.55; g.add(db);
+  db.add(K.box(0.4, 0.03, 0.42, L.plank(0x9a7a4e, 'z', { grime: 0.3 }), 0.008, 0, 0, 0.21));
+  for (const z of [0.1, 0.32]) db.add(K.box(0.41, 0.036, 0.024, iron, 0.003, 0, 0, z));
+  for (const sx of [-1, 1]) g.add(K.rod([sx * 0.18, 1.2, 0.25], [sx * 0.18, 0.9 - Math.sin(0.55) * 0.4 + 0.03, 0.27 + Math.cos(0.55) * 0.4], 0.008, iron, 4));
+  g.add(K.box(0.42, 0.3, 0.02, K.surface('plain', 0x1a1410, { grime: 0 }), 0.004, 0, 0.9, 0.272)); // dark doorway behind
   // crew on top: helmets and red tunics behind the parapet
   const hat = ironHat(), skin = K.surface('plain', K.SKIN, { rough: 0.7 });
   [[-0.14, 0.12], [0.13, 0.15], [0.0, -0.15]].forEach(([x, z]) => {
@@ -253,9 +254,11 @@ export function siegeTower() {
     g.add(K.cyl(0.06, 0.06, 0.007, hat, 14, x, yT + 0.16, z));
   });
   // red banners on poles at the back corners
-  for (const s of [-1, 1]) {
-    g.add(K.cyl(0.01, 0.012, 0.42, oakD, 6, s * 0.25, yT, -0.3));
-    const fl = K.flag(0.2, 0.12, K.cloth(TEAM, { grime: 0.15 }), s * 0.3, 0.02); fl.position.set(s * 0.25, yT + 0.35, -0.3); fl.rotation.y = Math.PI / 2 + 0.3; g.add(fl);
+  for (const [x, z, ph] of [[-0.22, -0.26, 0.1], [0.22, -0.26, 0.5], [0, 0.0, 0.8]]) {
+    const H = z === 0 ? 0.62 : 0.46;
+    g.add(K.cyl(0.012, 0.014, H, oakD, 6, x, yT, z));
+    g.add(K.at(K.sphere(0.018, K.gold()), x, yT + H + 0.01, z));
+    const fl = K.flag(0.3, 0.17, K.cloth(TEAM, { grime: 0.12, spec: 0.3 }), ph, 0.03); fl.position.set(x, yT + H - 0.1, z); fl.rotation.y = Math.PI / 2 + 0.3; g.add(fl);
   }
   // X braces on the flanks of the lower storeys
   for (const s of [-1, 1]) for (const [w, d, y, h] of levels.slice(0, 2)) {
@@ -271,7 +274,7 @@ export function siegeTower() {
     h.body.rotation.x = 0.55; h.g.scale.setScalar(1.15); h.g.position.set(x, 0, -0.86); g.add(h.g);
   });
   // arrow slits on the flanks
-  for (const s of [-1, 1]) for (const y of [0.3, 0.66]) g.add(K.box(0.02, 0.08, 0.02, K.surface('plain', 0x141210, { grime: 0 }), 0.003, s * (0.35 - (y > 0.5 ? 0.04 : 0)), y, 0.05));
+  for (const s of [-1, 1]) for (const y of [0.3, 0.66]) g.add(K.box(0.02, 0.08, 0.02, K.surface('plain', 0x141210, { grime: 0 }), 0.003, s * (y > 0.5 ? 0.305 : 0.385), y, 0.05));
   return g;
 }
 

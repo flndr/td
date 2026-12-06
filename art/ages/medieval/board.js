@@ -10,33 +10,62 @@ const { THREE, clamp, smoothstep, fbm2, hash2, mix } = K;
 const ROAD_W = 0.66;
 
 // ---- ground helpers ----
-/** Strip fields in a soft-edged rectangle; strips run along x (dir 'x') or y. */
-function stripFields(T, x0, y0, x1, y1, dir, seed, w = 0.3) {
-  const PAL = [[46, 62, 34], [80, 78, 48], [72, 60, 44], [56, 66, 38], [66, 70, 40], [50, 58, 34]];
+/** Strip fields in a soft-edged rectangle bordered by a painted hedgerow; strips run along x (dir 'x') or y.
+ *  Crops: ripe wheat, barley, green pasture, young green crop, brown fallow, ploughed earth. */
+const CROPS = [
+  { c: [122, 102, 54], rows: 0.1, speck: 0.18 },  // ripe wheat
+  { c: [62, 80, 42], rows: 0.0, speck: 0.08 },    // pasture
+  { c: [80, 63, 45], rows: 0.24, speck: 0.06 },   // ploughed
+  { c: [106, 98, 60], rows: 0.1, speck: 0.16 },   // barley
+  { c: [90, 76, 54], rows: 0.06, speck: 0.12 },   // fallow
+  { c: [72, 88, 46], rows: 0.16, speck: 0.08 },   // young crop
+];
+function stripFields(T, x0, y0, x1, y1, dir, seed, w = 0.34, order = null) {
   T.fn((x, y, c, gx, gy) => {
-    const en = (fbm2(x * 1.3 + seed, y * 1.3, 3) - 0.5) * 0.25;
-    const m = smoothstep(0, 0.25, Math.min(x - x0, x1 - x, y - y0, y1 - y) + en);
-    if (m <= 0) return;
+    const en = (fbm2(x * 1.6 + seed, y * 1.6, 3) - 0.5) * 0.08;
+    const inset = Math.min(x - x0, x1 - x, y - y0, y1 - y) + en;
+    if (inset < -0.06) return;
+    const gr = (hash2(gx, gy) - 0.5);
+    // hedgerow: a dark, knobbly band along the field's border
+    const hb = smoothstep(-0.06, -0.02, inset) * smoothstep(0.07, 0.03, inset);
     const u = dir === 'x' ? y - y0 : x - x0, v = dir === 'x' ? x : y;
-    const k = Math.floor(u / w), f = u / w - k;
-    const P = PAL[Math.floor(hash2(k + seed * 7, 3) * PAL.length)];
-    const rows = 0.88 + 0.12 * Math.sin((u * 2 * Math.PI) / 0.055 + hash2(k, 9) * 6); // furrows / crop rows
-    const tone = 0.94 + 0.12 * fbm2(v * 0.8 + k * 3.1, k * 1.7, 3);
-    const edge = smoothstep(0.0, 0.06, Math.min(f, 1 - f)); // dark baulk between strips
-    const sh = (0.72 + 0.28 * edge) * rows * tone;
-    const gr = (hash2(gx, gy) - 0.5) * 16;
-    const t = 0.62 * m;
-    c[0] = mix(c[0], P[0] * sh + gr, t); c[1] = mix(c[1], P[1] * sh + gr, t); c[2] = mix(c[2], P[2] * sh + gr * 0.8, t);
-  }, x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.3);
+    const ww = w * (0.85 + 0.3 * hash2(seed, 5));
+    const k = Math.floor(u / ww), f = u / ww - k;
+    const C = CROPS[order ? order[((k % order.length) + order.length) % order.length] : Math.floor(hash2(k + seed * 7, 3) * CROPS.length)];
+    const rows = 1 - C.rows * (0.5 + 0.5 * Math.sin((u * 2 * Math.PI) / 0.05 + hash2(k, 9) * 6));
+    const tone = 0.93 + 0.12 * fbm2(v * 0.9 + k * 3.1, k * 1.7, 3);
+    const balk = smoothstep(0.035, 0.0, Math.min(f, 1 - f) * ww); // grassy balk between strips
+    let r = C.c[0] * rows * tone + gr * 40 * C.speck * 3, g = C.c[1] * rows * tone + gr * 38 * C.speck * 3, b = C.c[2] * rows * tone + gr * 26 * C.speck * 3;
+    r = mix(r, 66, balk * 0.8); g = mix(g, 78, balk * 0.8); b = mix(b, 44, balk * 0.8);
+    const inside = smoothstep(0.03, 0.08, inset) * 0.9;
+    c[0] = mix(c[0], r, inside); c[1] = mix(c[1], g, inside); c[2] = mix(c[2], b, inside);
+    if (hb > 0) {
+      const knob = K.noise2(gx * 0.35, gy * 0.35);
+      const lit = (hash2(gx >> 1, gy >> 1) - 0.5) * 14 + (knob - 0.5) * 26;
+      c[0] = mix(c[0], 30 + lit, hb * 0.9); c[1] = mix(c[1], 42 + lit, hb * 0.9); c[2] = mix(c[2], 24 + lit * 0.6, hb * 0.9);
+    }
+  }, x0 - 0.2, y0 - 0.2, x1 + 0.2, y1 + 0.2);
 }
 
 export default async function board(B) {
   const T = B.ground;
   T.base('grass', { calm: 0.75 });
+  T.fn((x, y, c) => { const t = 0.2 * fbm2(x * 0.5 + 9, y * 0.5, 3); c[0] = mix(c[0], 74, t); c[1] = mix(c[1], 78, t); c[2] = mix(c[2], 46, t); });
   // strip fields between the lane's runs
-  stripFields(T, 2.15, 3.08, 7.85, 4.92, 'x', 3);
-  stripFields(T, 2.1, 12.08, 3.9, 13.92, 'y', 11, 0.34);
-  stripFields(T, 2.15, 9.1, 7.85, 10.9, 'x', 17, 0.36);
+  // farmland: strip fields between the lane's runs, hedgerows round each block; the rest stays meadow
+  stripFields(T, 2.12, 3.08, 7.88, 4.92, 'x', 3, 0.36, [0, 2, 1, 3, 4]);
+  stripFields(T, 2.12, 9.08, 7.88, 10.92, 'x', 17, 0.4, [3, 5, 0, 2, 1]);
+  stripFields(T, 2.08, 12.08, 3.92, 13.92, 'y', 11, 0.36, [0, 4, 5, 2, 3]);
+  stripFields(T, 2.08, 0.06, 4.92, 1.94, 'y', 23, 0.4, [5, 0, 2, 3, 0, 4, 1]);
+  stripFields(T, 5.06, 1.08, 8.92, 1.94, 'x', 29, 0.42, [2, 5]);
+  // the common by the castle: grazed, trodden, worn paths to the gate
+  T.patches([
+    { x: 6.4, y: 13.1, r: 1.3, ry: 0.75, kind: 'earth', strength: 0.4 },
+    { x: 5.6, y: 13.6, r: 0.5, ry: 0.35, kind: 'mud', strength: 0.5 },
+    { x: 7.2, y: 12.6, r: 0.45, ry: 0.3, kind: 'earth', strength: 0.55 },
+  ]);
+  T.road([[8.0, 12.4], [6.8, 12.9], [5.6, 13.5], [5.0, 13.8]], { kind: 'trail', width: 0.1 });
+
   T.patches([
     { x: 9.4, y: 4.0, r: 0.4, ry: 0.3, kind: 'earth', strength: 0.5 },
     { x: 0.5, y: 10.4, r: 0.35, kind: 'moss', strength: 0.6 },
@@ -91,33 +120,29 @@ export default async function board(B) {
 
   // ---- scenery plots (never buildable) ----
   // north-east: a timber-framed farmstead (hall, barn, haystacks, fence, fruit trees) on a trodden yard
-  B.place(house({ W: 1.3, D: 0.44, H: 0.26, roofH: 0.32, seed: 2 }), 6.35, 0.5, { name: 'farm hall', ss: 2, quality: 1 });
-  B.place(K.scale(barn(), 1.2), 7.85, 0.5, { name: 'barn', ss: 2, quality: 1 });
-  B.place(K.scale(cottage(3), 1.15), 8.95, 0.42, { name: 'cottage', ss: 2 });
+  B.place(K.scale(house({ W: 1.25, D: 0.5, H: 0.36, roofH: 0.36, seed: 2 }), 1.25), 6.55, 0.55, { name: 'farm hall', ss: 2, quality: 1 });
+  B.place(K.scale(barn(), 1.25), 8.35, 0.5, { name: 'barn', ss: 2, quality: 1 });
   B.place(haystack(1), 9.55, 1.12, { name: 'haystack', ss: 3 });
   B.place(haystack(2), 9.4, 1.62, { name: 'haystack', ss: 3 });
-  B.place(fence(2.3), 7.05, 0.92, { name: 'fence', ss: 3 });
+  B.place(fence(1.6), 8.2, 0.94, { name: 'fence', ss: 3 });
   B.place(K.tree(41, 0.75, { leaves: K.LEAVES.summer }), 5.3, 0.35, { name: 'fruit tree' });
   B.place(K.tree(43, 0.65, { leaves: K.LEAVES.summer }), 5.38, 0.82, { name: 'fruit tree' });
   // south-west: a post windmill with millstones and sacks
-  B.place(K.scale(windmill(), 1.35), 0.95, 12.9, { name: 'windmill', ss: 2, quality: 1 });
-  B.place(K.tree(47, 0.75, { leaves: K.LEAVES.summer }), 0.3, 12.25, { name: 'fruit tree', sort: 12.2 });
-  B.place(haystack(3), 1.7, 12.35, { name: 'haystack', ss: 3 });
+  B.place(K.scale(windmill(), 1.8), 1.0, 12.95, { name: 'windmill', ss: 2, quality: 1 });
+    B.place(haystack(3), 1.75, 12.3, { name: 'haystack', ss: 3 });
   B.place(sacks(), 1.6, 13.55, { name: 'sacks', ss: 3 });
   B.place(K.bush(91, 1.0), 0.3, 13.7, { name: 'shrub' });
   // south-east: a woodcutter's clearing by a pond: oaks, a fir, stacked logs, a chopping block
-  B.place(K.tree(57, 1.2, { leaves: K.LEAVES.dark }), 9.5, 12.45, { name: 'oak', sort: 12.45 });
+  B.place(K.tree(57, 1.7, { leaves: K.LEAVES.dark }), 9.5, 12.6, { name: 'great oak', sort: 12.6, ss: 2, quality: 1 });
   B.place(K.conifer(12, 0.95), 9.55, 13.55, { name: 'fir' });
   B.place(K.bush(77, 1.3), 8.25, 13.2, { name: 'shrub' });
   B.place(logPile(), 8.55, 13.75, { name: 'log pile', ss: 3, sort: 13.75 });
   B.place(K.rocks(31, 3, 0.1, 0.06), 9.05, 13.25, { name: 'pond stones', sort: 13.2 });
 
   // ---- props in the outer corners of the road's bends (lane tiles, clear of the road) ----
-  B.place(well(), 1.2, 8.8, { name: 'well', ss: 3 });
-  B.place(hayCart(1), 8.78, 2.22, { name: 'hay cart', ss: 3, facing: [-1, 1] });
-  B.place(hayCart(2), 8.78, 11.78, { name: 'hay cart', ss: 3, facing: [1, 1] });
-  B.place(stall(), 8.8, 8.2, { name: 'market stall', ss: 3 });
-  B.place(barrels(), 4.2, 11.2, { name: 'barrels', ss: 3 });
+  B.place(K.scale(well(), 1.6), 1.2, 8.8, { name: 'well', ss: 3 });
+  B.place(K.scale(hayCart(1), 1.6), 8.78, 2.22, { name: 'hay cart', ss: 3, facing: [-1, 1] });
+  B.place(K.scale(hayCart(2), 1.6), 8.78, 11.78, { name: 'hay cart', ss: 3, facing: [1, 1] });
 
   // ---- bottom edge: the castle gatehouse and the curtain wall ----
   B.place(castleGate(), 4.5, 14.28, { name: 'castle gatehouse', ss: 2, quality: 1, sort: 14.28 });
@@ -276,7 +301,7 @@ export function castleGate() {
 /** Timber-framed house: daub panels in an oak frame, a thick thatch roof, a chimney. */
 export function house({ W = 0.8, D = 0.36, H = 0.22, roofH = 0.26, seed = 1 } = {}) {
   const r = K.rng(seed * 17), p = K.group();
-  const daub = K.plaster(0xc6b99e, { c2: 0x8a7458 }), oakD = L.oak(0x3e2a1a), th = K.thatch(0x7a6740, { c2: 0x54462a });
+  const daub = K.plaster(0xd4c8ac, { c2: 0x9a8466, grime: 0.3 }), oakD = L.oak(0x3e2a1a), th = K.thatch(0x7a6740, { c2: 0x54462a });
   p.add(K.box(W, 0.04, D + 0.02, L.stoneMat(0x6c665b), 0.006, 0, 0, 0));
   p.add(K.box(W, H, D, daub, 0.008, 0, 0.04, 0));
   const n = Math.round(W / 0.14);
@@ -286,7 +311,7 @@ export function house({ W = 0.8, D = 0.36, H = 0.22, roofH = 0.26, seed = 1 } = 
   for (let i = 0; i < n; i += 2) { const x = -W / 2 + (i + 0.5) * W / n; const b = K.rod([x - W / n / 2 + 0.01, 0.05, D / 2 + 0.004], [x + W / n / 2 - 0.01, 0.04 + H * 0.5, D / 2 + 0.004], 0.009, oakD, 4); p.add(b); }
   p.add(K.box(0.09, 0.15, 0.012, L.plank(0x4e3520, 'y'), 0.004, -W * 0.2 + r() * 0.05, 0.04, D / 2 + 0.004));
   for (const x of [W * 0.12, W * 0.33]) p.add(K.box(0.06, 0.05, 0.012, K.surface('plain', 0x1c1814, { grime: 0 }), 0.003, x, 0.04 + H * 0.6, D / 2 + 0.004));
-  const roof = L.gable(W + 0.1, D + 0.16, roofH, th, 0.025); roof.position.y = 0.04 + H; p.add(roof);
+  const roof = L.gable(W + 0.08, D + 0.07, roofH, th, 0.02); roof.position.y = 0.04 + H; p.add(roof);
   p.add(K.box(W + 0.11, 0.03, 0.05, K.thatch(0x7e6a3e, { c2: 0x5a4a2a }), 0.012, 0, 0.04 + H + roofH - 0.02, 0)); // ridge
   p.add(K.box(0.08, roofH + 0.1, 0.08, L.stoneMat(0x6c665b), 0.008, W * 0.3, 0.04 + H, -0.04));
   return faceCam(p);
@@ -340,7 +365,7 @@ export function windmill() {
   p.add(K.box(0.08, 0.1, 0.012, K.surface('plain', 0x1c1814, { grime: 0 }), 0.003, 0.08, B0 + 0.2, D / 2 + 0.004));
   const roof = L.gable(W + 0.06, D + 0.08, 0.16, sl, 0.01); roof.rotation.y = Math.PI / 2; roof.position.y = B0 + H; p.add(roof);
   // ladder down the back and tail pole
-  p.add(K.rod([0, B0 + 0.02, -D / 2], [0, 0.02, -D / 2 - 0.34], 0.014, oakM));
+  p.add(K.rod([0, B0 + 0.02, -D / 2], [0, 0.02, -D / 2 - 0.16], 0.014, oakM));
   // sails on the front
   const hub = K.group(); hub.position.set(0, B0 + 0.28, D / 2 + 0.05); hub.rotation.z = 0.35; p.add(hub);
   hub.add(K.at(K.sphere(0.035, L.ironM()), 0, 0, 0));

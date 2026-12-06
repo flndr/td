@@ -4,7 +4,6 @@
 import { signal } from '@preact/signals';
 import type { TargetMode, TowerId } from '../../types';
 import type { ItemDef, ItemId, NodeId, StatLine } from '../../mastery/contract';
-import type { SheetChange } from './port';
 import type { Plan } from './logic';
 
 /** True when the shell runs the machine game (set once at start; components branch on it). */
@@ -120,6 +119,9 @@ export type MSheet =
   | { kind: 'stash'; key: number; rows: { item: ItemDef; count: number; fits: number }[]; forMachine: number; forName: string };
 export const sheet = signal<MSheet | null>(null);
 
+/** One changed line of a machine's sheet, compact (the fit confirmation in the fight). */
+export interface SheetChange { label: string; before: string; after: string; tone: 'better' | 'worse' | 'changed' | 'new' | 'gone' }
+
 /** Fitting an item in the fight: the board is tapped for a machine, then the change is confirmed. */
 export interface FitView {
   key: number;
@@ -127,7 +129,7 @@ export interface FitView {
   /** Machines that can take it: id, tile (board px) for the marks. */
   marks: { id: number; x: number; y: number }[];
   tile: number;
-  target: { id: number; name: string; ok: boolean; why: string; changes: SheetChange[]; added: string[] } | null;
+  target: { id: number; name: string; ok: boolean; why: string; idle: boolean; changes: SheetChange[]; added: string[] } | null;
 }
 export const fit = signal<FitView | null>(null);
 

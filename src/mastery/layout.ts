@@ -1,15 +1,21 @@
-// Geometry of the mastery tree. Pure: positions and link paths in the tree's own units, for two arrangements of the
-// same graph. 'bands' (phone): lanes are horizontal bands stacked down the page, grades run left to right.
-// 'columns' (wide screens): the transpose, lanes side by side, grades top to bottom.
+// Geometry of the mastery tree. Pure: positions and link paths in the tree's own units.
+// Two arrangements of the same graph:
+//  'bands'   lanes are horizontal bands stacked down the page, grades run left to right (phone, and a machine's
+//            own tree everywhere). A machine's tree is its two lanes with the pair's combination lane between
+//            their spines: the first lane is drawn mirrored (branches above its spine), so both spines face the
+//            combination lane and every combination node is coupled straight to the two sockets of its column.
+//  'columns' the transpose, lanes side by side, grades top to bottom: the wall chart of all eight lanes.
 // Everything is laid out on two axes, u (the grade axis) and v (the lane axis), and mapped to x and y at the end.
 import type { PathId } from '../data/abilities';
 import type { Grade, MasteryId, NodeId } from './contract';
-import { GRADES, type Tree, type TreeNode } from './model';
+import { GRADES, pairOf, type PairInfo, type Tree, type TreeNode } from './model';
 
 export type Mode = 'bands' | 'columns';
 export type LinkKind = 'spine' | 'branch' | 'rail' | 'coupling' | 'rank';
 
-export interface NodeGeo { id: NodeId; x: number; y: number; r: number; /** Its name is written under it. */ named: boolean }
+/** Where a node's name is written, relative to its centre. */
+export interface NameGeo { dx: number; dy: number; anchor: 'start' | 'middle' | 'end'; /** Lines stack upwards (the last line is nearest the node). */ up: boolean; max: number }
+export interface NodeGeo { id: NodeId; x: number; y: number; r: number; name: NameGeo | null }
 export interface LinkGeo {
   key: string; from: NodeId; to: NodeId; kind: LinkKind; lane: MasteryId; d: string;
   /** Rails only: the other tier nodes of the column the straight line passes behind, nearest the core first. */
@@ -18,16 +24,28 @@ export interface LinkGeo {
 export interface PathLabelGeo { id: PathId; x: number; y: number; max: number; rotate: boolean }
 export interface LaneGeo {
   id: MasteryId;
-  /** The band is drawn tall, with every node's name under its socket (phone arrangement only). */
-  names: boolean;
+  /** Drawn mirrored: its spine on the far side, its branches before it (the first lane of a machine's tree). */
+  flipped: boolean;
   /** The lane's plate. */
   x: number; y: number; w: number; h: number;
-  /** Where its name starts, and where its right-aligned (bands) or second-line (columns) note goes. */
-  title: { x: number; y: number };
-  note: { x: number; y: number; end: boolean };
+  /** Its name: along the band's edge on the phone (rotated), above the column on the wall chart. */
+  title: { x: number; y: number; rotate: boolean };
+  /** Wall chart only: where the line under its name goes. */
+  note: { x: number; y: number } | null;
   /** Start and end of its spine conduit. */
   spine: { x1: number; y1: number; x2: number; y2: number };
   paths: PathLabelGeo[];
+}
+/** The combination lane of a machine's two masteries. */
+export interface FusionGeo {
+  pair: PairInfo;
+  /** The lane above it and the lane below it. */
+  first: MasteryId; second: MasteryId;
+  x: number; y: number; w: number; h: number;
+  /** Its conduit, from the band's edge to its last node. */
+  conduit: { x1: number; y1: number; x2: number; y2: number };
+  /** Where the pair's name is written (null when a node sits where it would go). */
+  name: { x: number; y: number; max: number } | null;
 }
 export interface GradeGeo { grade: Grade; /** Extent along the grade axis. */ a: number; b: number; /** Centre. */ c: number }
 export interface TreeLayout {
@@ -38,60 +56,52 @@ export interface TreeLayout {
   nodes: Record<string, NodeGeo>;
   links: LinkGeo[];
   lanes: LaneGeo[];
+  fusion: FusionGeo | null;
   grades: GradeGeo[];
   /** Where the grade area starts and ends across the lanes (for shading locked columns). */
   across: { a: number; b: number };
 }
+export interface LayoutOptions {
+  /** The lanes to draw, in order. Default: every lane of the tree. */
+  lanes?: readonly MasteryId[];
+  /** A machine's own tree ('bands' only): the first lane mirrored and, with two lanes, the pair's combination
+   *  lane between the two spines. Without it lanes are simply stacked and no combination node is placed. */
+  machine?: boolean;
+  /** Write every node's name beside its socket ('bands' only). */
+  names?: boolean;
+}
 
-interface Rows { spine: number; branch: readonly [number, number, number]; laneSize: number }
-interface Spec extends Rows {
+interface Rows { spine: number; branch: readonly [number, number, number]; size: number }
+interface Spec {
   uc: (g: number) => number; uPitch: number; uEnd: number; uStart: number;
-  vStart: number;
-  /** The same rows with room for a two-line name under every socket (null: this arrangement has no names). */
-  named: Rows | null;
-  seam: number; seamNamed: number; seamEmpty: number;
+  vStart: number; gap: number;
+  plain: Rows; named: Rows;
+  /** The combination lane: its size along v, and how far its nodes sit from a spine's centre line. */
+  fuse: number; fuseOff: number;
   rCore: number; rTier: number; rSyn: number; hit: number;
-  /** How far before its column a coupling rod runs: the middle of the gutter between two columns. */
-  rod: number;
 }
 const BANDS: Spec = {
-  uc: (g) => 41 + 57 * g, uPitch: 57, uStart: 0, uEnd: 360,
-  vStart: 2,
-  spine: 52, branch: [101, 148, 195], laneSize: 221,
-  named: { spine: 52, branch: [119, 182, 245], laneSize: 290 },
-  seam: 48, seamNamed: 70, seamEmpty: 10,
-  rCore: 21, rTier: 17, rSyn: 15, hit: 46,
-  rod: 28.5,
+  uc: (g) => 47 + 55 * g, uPitch: 55, uStart: 0, uEnd: 360,
+  vStart: 2, gap: 10,
+  plain: { spine: 27, branch: [76, 123, 170], size: 196 },
+  named: { spine: 27, branch: [92, 155, 218], size: 262 },
+  fuse: 64, fuseOff: 59,
+  rCore: 21, rTier: 17, rSyn: 17, hit: 46,
 };
-/** Width a name under a socket may take in the phone arrangement, and its line height. */
-export const NAME_WIDTH = 50;
-export const NAME_LINE = 10;
 const COLUMNS: Spec = {
   uc: (g) => 112 + 86 * g, uPitch: 86, uStart: 66, uEnd: 590,
-  vStart: 44,
-  spine: 26, branch: [66, 102, 138], laneSize: 156,
-  named: null,
-  seam: 20, seamNamed: 20, seamEmpty: 20,
+  vStart: 44, gap: 20,
+  plain: { spine: 26, branch: [66, 102, 138], size: 156 },
+  named: { spine: 26, branch: [66, 102, 138], size: 156 },
+  fuse: 0, fuseOff: 0,
   rCore: 18, rTier: 14, rSyn: 13, hit: 30,
-  rod: 27,
 };
+/** Width a name beside a socket may take, and its line height. */
+export const NAME_WIDTH = 50;
+export const NAME_LINE = 10;
+/** Width of the tab along a band's edge that carries the lane's name (phone arrangement). */
+export const TAB = 15;
 
-/** A polyline with rounded corners as an SVG path. */
-function route(pts: readonly (readonly [number, number])[]): string {
-  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
-  for (let i = 1; i < pts.length; i++) {
-    const [x, y] = pts[i];
-    const next = pts[i + 1];
-    if (!next) { d += `L${f(x)} ${f(y)}`; break; }
-    const [px, py] = pts[i - 1];
-    const l1 = Math.hypot(x - px, y - py), l2 = Math.hypot(next[0] - x, next[1] - y);
-    const r = Math.min(6, l1 / 2, l2 / 2);
-    const ax = x - ((x - px) / l1) * r, ay = y - ((y - py) / l1) * r;
-    const bx = x + ((next[0] - x) / l2) * r, by = y + ((next[1] - y) / l2) * r;
-    d += `L${f(ax)} ${f(ay)}Q${f(x)} ${f(y)} ${f(bx)} ${f(by)}`;
-  }
-  return d;
-}
 const f = (n: number): string => String(Math.round(n * 10) / 10);
 
 /** A rail's path when the straight line would pass behind sockets the machine does not own: it swings round each
@@ -102,7 +112,7 @@ export function railPath(L: TreeLayout, k: LinkGeo, owned: (id: string) => boole
   const A = L.nodes[k.from], B = L.nodes[k.to];
   const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
   const dx = (B.x - A.x) / len, dy = (B.y - A.y) / len;
-  // bulge along the grade axis: x on the phone, y on wide screens
+  // bulge along the grade axis: x on the phone, y on the wall chart
   const bx = L.mode === 'bands' ? 1 : 0, by = L.mode === 'bands' ? 0 : 1;
   let d = `M${f(A.x + dx * A.r)} ${f(A.y + dy * A.r)}`;
   for (const id of skip) {
@@ -114,130 +124,128 @@ export function railPath(L: TreeLayout, k: LinkGeo, owned: (id: string) => boole
   return d + `L${f(B.x - dx * B.r)} ${f(B.y - dy * B.r)}`;
 }
 
-/** Lays the tree out. `names`: lanes whose band is drawn tall with every node's name under its socket (the phone
- *  arrangement only; the wide one has tooltips instead). */
-export function layoutTree(tree: Tree, mode: Mode, names: ReadonlySet<string> = new Set()): TreeLayout {
+export function layoutTree(tree: Tree, mode: Mode, opts: LayoutOptions = {}): TreeLayout {
   const S = mode === 'bands' ? BANDS : COLUMNS;
   const bands = mode === 'bands';
-  const tall = (m: string): boolean => !!S.named && names.has(m);
-  const rows = (m: string): Rows => (tall(m) ? S.named! : S);
+  const machine = bands && !!opts.machine;
+  const named = bands && !!opts.names;
+  const R = named ? S.named : S.plain;
+  const ids = (opts.lanes ?? tree.lanes.map((l) => l.id)).filter((m) => tree.lane[m]);
+  const drawn = machine ? ids.slice(0, 2) : ids;
   /** (u, v) -> [x, y] */
   const P = (u: number, v: number): [number, number] => (bands ? [u, v] : [v, u]);
   const nodes: Record<string, NodeGeo> = {};
   const links: LinkGeo[] = [];
   const lanes: LaneGeo[] = [];
   const radius = (n: TreeNode): number => (n.kind === 'core' ? S.rCore : n.kind === 'tier' ? S.rTier : S.rSyn);
-  const put = (n: TreeNode, u: number, v: number, named: boolean): void => { const [x, y] = P(u, v); nodes[n.id] = { id: n.id, x, y, r: radius(n), named }; };
+  const put = (n: TreeNode, u: number, v: number, name: NameGeo | null): void => { const [x, y] = P(u, v); nodes[n.id] = { id: n.id, x, y, r: radius(n), name }; };
+  const seg = (a: TreeNode, b: TreeNode, kind: LinkKind, lane: MasteryId, via?: readonly NodeId[]): void => {
+    const A = nodes[a.id], B = nodes[b.id];
+    if (!A || !B) return;
+    const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+    const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
+    links.push({
+      key: `${a.id}>${b.id}`, from: a.id, to: b.id, kind, lane, via,
+      d: `M${f(A.x + ux * A.r)} ${f(A.y + uy * A.r)}L${f(B.x - ux * B.r)} ${f(B.y - uy * B.r)}`,
+    });
+  };
 
-  // lanes along v, with a seam after each (taller where synergies sit)
+  // where each lane starts along v; a machine's two lanes leave room for the combination lane between them
+  const pair = machine && drawn.length === 2 ? pairOf(drawn[0], drawn[1], tree) : null;
   const laneV: number[] = [];
-  const seamV: number[] = [];
   let v = S.vStart;
-  tree.lanes.forEach((l, i) => {
+  drawn.forEach((_, i) => {
     laneV.push(v);
-    v += rows(l.id).laneSize;
-    const next = tree.lanes[i + 1];
-    if (!next) return;
-    const has = tree.synergies.some((s) => s.lane === l.id && s.laneB === next.id);
-    const size = !has ? S.seamEmpty : tall(l.id) && tall(next.id) ? S.seamNamed : S.seam;
-    seamV.push(v + size / 2);
-    v += size;
+    v += R.size + (i < drawn.length - 1 ? (pair ? S.fuse : S.gap) : 0);
   });
   const vEnd = v + (bands ? 2 : 4);
 
-  /** Columns in which a coupling rod runs through a lane's branch rows (the lane is the upper one of the pair). */
-  const rodsIn = (m: MasteryId): number[] => tree.synergies.filter((s) => s.lane === m).map((s) => s.column);
-
-  tree.lanes.forEach((l, i) => {
+  drawn.forEach((m, i) => {
+    const l = tree.lane[m];
     const v0 = laneV[i];
-    const R = rows(l.id);
-    const named = tall(l.id);
-    for (const c of l.core) put(c, S.uc(c.column), v0 + R.spine, named);
-    for (const p of l.paths) for (const t of p.tiers) put(t, S.uc(t.column), v0 + R.branch[p.ix], named);
+    const flipped = machine && i === 0;
+    /** Offset of a row inside the lane, mirrored for the first lane of a machine. */
+    const at = (off: number): number => v0 + (flipped ? R.size - off : off);
+    const nameOf = (r: number): NameGeo | null => (named ? { dx: 0, dy: flipped ? -(r + 4) : r + NAME_LINE, anchor: 'middle', up: flipped, max: NAME_WIDTH } : null);
+    for (const c of l.core) put(c, S.uc(c.column), at(R.spine), nameOf(S.rCore));
+    for (const p of l.paths) for (const t of p.tiers) put(t, S.uc(t.column), at(R.branch[p.ix]), nameOf(S.rTier));
 
     // links: the spine conduit, each branch, and the rail from a core node to the tiers of its column
-    const seg = (a: TreeNode, b: TreeNode, kind: LinkKind, via?: readonly NodeId[]): void => {
-      const A = nodes[a.id], B = nodes[b.id];
-      const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
-      const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
-      links.push({
-        key: `${a.id}>${b.id}`, from: a.id, to: b.id, kind, lane: l.id, via,
-        d: `M${f(A.x + ux * A.r)} ${f(A.y + uy * A.r)}L${f(B.x - ux * B.r)} ${f(B.y - uy * B.r)}`,
-      });
-    };
-    for (let g = 1; g < l.core.length; g++) seg(l.core[g - 1], l.core[g], 'spine');
+    for (let g = 1; g < l.core.length; g++) seg(l.core[g - 1], l.core[g], 'spine', m);
     for (const p of l.paths) {
       p.tiers.forEach((t, k) => {
         // the tiers of the same column on the branches nearer the spine: the rail's straight line passes behind them
         const via = l.paths.filter((q) => q.ix < p.ix).map((q) => q.tiers.find((o) => o.column === t.column)?.id).filter((id): id is NodeId => !!id);
-        seg(l.core[t.column], t, 'rail', via);
-        if (k > 0) seg(p.tiers[k - 1], t, 'branch');
+        seg(l.core[t.column], t, 'rail', m, via);
+        if (k > 0) seg(p.tiers[k - 1], t, 'branch', m);
       });
     }
 
-    // the lane's plate, its name and its path labels
-    const rods = rodsIn(l.id);
     const [x, y] = P(S.uStart, v0);
-    const [w, h] = bands ? [S.uEnd - S.uStart, R.laneSize] : [R.laneSize, S.uEnd - S.uStart];
-    const first = S.uc(0), last = S.uc(5);
-    const [sx1, sy1] = P(first, v0 + R.spine), [sx2, sy2] = P(last, v0 + R.spine);
+    const [w, h] = bands ? [S.uEnd - S.uStart, R.size] : [R.size, S.uEnd - S.uStart];
+    const [sx1, sy1] = P(S.uc(0), at(R.spine)), [sx2, sy2] = P(S.uc(5), at(R.spine));
     const paths: PathLabelGeo[] = l.paths.map((p) => {
       const firstU = S.uc(p.tiers[0]?.column ?? 5);
-      if (bands) {
-        const start = rods.includes(0) ? 22 : 8;
-        return { id: p.id, x: start, y: v0 + R.branch[p.ix], max: Math.max(24, firstU - 34 - start), rotate: false };
-      }
+      if (bands) return { id: p.id, x: TAB + 6, y: at(R.branch[p.ix]), max: Math.max(24, firstU - S.rTier - (named ? 12 : 6) - (TAB + 6)), rotate: false };
       const bottom = firstU - S.rTier - 20;
       return { id: p.id, x: v0 + R.branch[p.ix], y: bottom, max: Math.max(24, bottom - (S.uStart + 6)), rotate: true };
     });
     lanes.push({
-      id: l.id, names: named, x, y, w, h,
-      title: bands ? { x: 30, y: v0 + 18 } : { x: v0 + 30, y: 27 },
-      note: bands ? { x: S.uEnd - 8, y: v0 + 18, end: true } : { x: v0 + 8, y: 48, end: false },
+      id: m, flipped, x, y, w, h,
+      title: bands ? { x: TAB / 2 + 0.5, y: v0 + R.size / 2, rotate: true } : { x: v0 + 30, y: 27, rotate: false },
+      note: bands ? null : { x: v0 + 8, y: 48 },
       spine: { x1: sx1, y1: sy1, x2: sx2, y2: sy2 },
       paths,
     });
   });
 
-  // synergies on the seams, coupled to both spines
-  tree.lanes.forEach((l, i) => {
-    const next = tree.lanes[i + 1];
-    if (!next) return;
-    const here = tree.synergies.filter((s) => s.lane === l.id && s.laneB === next.id);
-    const sv = seamV[i];
-    const perColumn = new Map<number, number>();
-    for (const s of here) {
-      const k = perColumn.get(s.column) ?? 0;
-      perColumn.set(s.column, k + 1);
-      const u = S.uc(s.column) + k * (S.rSyn * 2 + 4); // several ranks in one column sit side by side
-      const named = tall(l.id) && tall(next.id);
-      // a named coupling sits high in its taller seam, its name between it and the lane below
-      const hv = named ? sv - (S.seamNamed - S.seam) / 2 : sv;
-      put(s, u, hv, named);
-      const coreA = l.core[s.column], coreB = next.core[s.column];
-      const av = laneV[i] + rows(l.id).spine, bv = laneV[i + 1] + rows(next.id).spine;
+  // the combination lane: its nodes between the two spines, each coupled straight to both sockets of its column
+  let fusion: FusionGeo | null = null;
+  if (pair && drawn.length === 2) {
+    const [first, second] = [tree.lane[drawn[0]], tree.lane[drawn[1]]];
+    const av = laneV[0] + R.size - R.spine;        // the first lane is mirrored: its spine is at its far side
+    const bv = laneV[1] + R.spine;
+    const hv = av + S.fuseOff;
+    const taken = new Set<number>();
+    let lastU = S.uc(0);
+    pair.nodes.forEach((s) => {
+      let u = S.uc(s.column);
+      while (taken.has(u)) u += S.rSyn * 2 + 4;      // two ranks in one column sit side by side
+      taken.add(u);
+      lastU = Math.max(lastU, u);
+    });
+    const us = [...taken].sort((p, q) => p - q);
+    pair.nodes.forEach((s, i) => {
+      const u = us[i];
+      // its name stands on the conduit before it when the column before is free, after it when that one is, else nowhere
+      const before = us.filter((o) => o < u).pop();
+      const after = us.find((o) => o > u);
+      const roomLeft = u - S.rSyn - 6 - Math.max(TAB + 4, before === undefined ? 0 : before + S.rSyn + 6);
+      const roomRight = Math.min(S.uEnd - 4, after === undefined ? Infinity : after - S.rSyn - 6) - (u + S.rSyn + 6);
+      const name: NameGeo | null = !named ? null
+        : roomLeft >= 34 ? { dx: -(S.rSyn + 6), dy: -5, anchor: 'end', up: true, max: Math.min(72, roomLeft) }
+          : roomRight >= 34 ? { dx: S.rSyn + 6, dy: -5, anchor: 'start', up: true, max: Math.min(72, roomRight) }
+            : null;
+      put(s, u, hv, name);
       const cu = S.uc(s.column);
-      // to the lane before: out of the node against the grade axis, along the gutter beside the column, into the socket
-      links.push({
-        key: `${coreA.id}>${s.id}`, from: coreA.id, to: s.id, kind: 'coupling', lane: l.id,
-        d: route([P(u - S.rSyn, hv), P(cu - S.rod, hv), P(cu - S.rod, av), P(cu - S.rCore, av)]),
-      });
-      // to the lane after: straight across the seam into the socket
-      links.push({
-        key: `${coreB.id}>${s.id}`, from: coreB.id, to: s.id, kind: 'coupling', lane: next.id,
-        d: route([P(u, hv + S.rSyn), P(cu, bv - S.rCore)]),
-      });
+      links.push({ key: `${first.core[s.column].id}>${s.id}`, from: first.core[s.column].id, to: s.id, kind: 'coupling', lane: first.id,
+        d: `M${f(cu)} ${f(av + S.rCore)}L${f(u)} ${f(hv - S.rSyn * 0.866)}` });
+      links.push({ key: `${second.core[s.column].id}>${s.id}`, from: second.core[s.column].id, to: s.id, kind: 'coupling', lane: second.id,
+        d: `M${f(cu)} ${f(bv - S.rCore)}L${f(u)} ${f(hv + S.rSyn * 0.866)}` });
       if (s.rank > 1) {
-        const below = here.find((o) => o.rank === s.rank - 1);
+        const below = pair.nodes.find((o) => o.rank === s.rank - 1);
         const B = below && nodes[below.id];
-        if (below && B) {
-          const [bu] = bands ? [B.x] : [B.y];
-          const off = hv + (bands ? 7 : 6);
-          links.push({ key: `${below.id}>${s.id}`, from: below.id, to: s.id, kind: 'rank', lane: l.id, d: route([P(bu + S.rSyn - 3, off), P(u - S.rSyn + 3, off)]) });
-        }
+        if (below && B) links.push({ key: `${below.id}>${s.id}`, from: below.id, to: s.id, kind: 'rank', lane: first.id, d: `M${f(B.x + S.rSyn)} ${f(hv)}L${f(u - S.rSyn)} ${f(hv)}` });
       }
-    }
-  });
+    });
+    const firstU = us[0] ?? S.uc(0);
+    fusion = {
+      pair, first: first.id, second: second.id,
+      x: S.uStart, y: av + S.rCore + 6, w: S.uEnd - S.uStart, h: bv - av - 2 * (S.rCore + 6),
+      conduit: { x1: TAB, y1: hv, x2: lastU, y2: hv },
+      name: firstU - S.rSyn - 6 - (TAB + 5) >= 40 ? { x: TAB + 5, y: hv + 14, max: firstU - S.rSyn - 6 - (TAB + 5) } : null,
+    };
+  }
 
   const grades: GradeGeo[] = GRADES.map((g) => ({
     grade: g,
@@ -246,5 +254,5 @@ export function layoutTree(tree: Tree, mode: Mode, names: ReadonlySet<string> = 
     c: S.uc(g),
   }));
   const [w, h] = bands ? [S.uEnd, vEnd] : [vEnd, S.uEnd + 4];
-  return { mode, w, h, hit: S.hit, nodes, links, lanes, grades, across: { a: S.vStart - 2, b: vEnd } };
+  return { mode, w, h, hit: S.hit, nodes, links, lanes, fusion, grades, across: { a: S.vStart - 2, b: vEnd } };
 }

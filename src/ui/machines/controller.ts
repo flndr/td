@@ -24,7 +24,8 @@ import {
   ownedCombos, pairLine, presetPlans, presetRef, readRunMachines, resolvePlan, savedPlans, savedRef, spendAlong, starterPreset, suggestStep,
   type MachineGame, type NextStep, type Plan, type RunMachines,
 } from './logic';
-import { makePort, sheetChanges, type MachinePort } from './port';
+import { changedOnly, diffOffer } from '../../mastery/sheet';
+import { makePort, type MachinePort } from './port';
 
 /** What a new player's machines follow until they choose: the design's smallest example build ('' = none). */
 export const firstDefault = (): string => { const p = starterPreset(); return p ? presetRef(p.id) : 'none'; };
@@ -487,8 +488,26 @@ export function createMachineMode(env: ShellEnv) {
   function fitTarget(item: ItemDef, m: Machine): NonNullable<M.FitView['target']> {
     const chk = port.canFit(m, item.id);
     const offer = chk.ok ? port.itemOffer(m, item.id) : null;
-    const ch = offer ? sheetChanges(offer, 4) : { lines: [], added: [] };
-    return { id: m.id, name: nameOf(m), ok: chk.ok, why: chk.why, changes: ch.lines, added: ch.added.map((e) => e.text || e.name) };
+    const changes: M.SheetChange[] = [];
+    const added: string[] = [];
+    if (offer) {
+      // what the item changes on this machine's sheet: its numbers first, then what it newly does
+      const d = changedOnly(diffOffer(offer));
+      const seen = new Set<string>();
+      for (const sec of d.sections) {
+        for (const l of sec.lines) {
+          if (l.tone === 'same' || seen.has(l.label)) continue;
+          seen.add(l.label);
+          changes.push({ label: sec.mastery && d.sections.filter((x) => x.mastery).length > 1 ? `${laneTitle(sec.mastery)}: ${l.label}` : l.label, before: l.before?.text ?? '–', after: l.after?.text ?? '–', tone: l.tone });
+        }
+        for (const e of sec.effects) if (e.tone === 'new' && e.effect.source !== 'item') added.push(e.effect.text || e.effect.name);
+      }
+      for (const l of d.headline) {
+        if (l.tone === 'same' || l.key === 'items' || seen.has(l.label) || changes.length >= 4) continue;
+        changes.push({ label: l.label, before: l.before?.text ?? '–', after: l.after?.text ?? '–', tone: l.tone });
+      }
+    }
+    return { id: m.id, name: nameOf(m), ok: chk.ok, why: chk.why, idle: chk.idle, changes: changes.slice(0, 4), added: added.slice(0, 2) };
   }
   function fitStart(id: ItemId, machineId?: number): void {
     const item = port.item(id);
@@ -525,7 +544,7 @@ export function createMachineMode(env: ShellEnv) {
 
   // ---------- items: the pick and the stash ----------
   function openItemSheet(epic: boolean, intro = false): boolean {
-    const cards = port.choices(epic);
+    const cards = port.choices();
     if (!cards.length) return false;
     const game = g();
     view.ghost = null;
@@ -977,7 +996,7 @@ export function createMachineMode(env: ShellEnv) {
       const sh = M.sheet.value;
       if (!sh || sh.kind !== 'items' || env.sheetGuarded()) return;
       const item = sh.cards.find((c) => c.id === id);
-      if (!item || !port.pick(id, sh.epic)) { audio.play('error'); return; }
+      if (!item || !port.pick(id)) { audio.play('error'); return; }
       audio.play('perk');
       const more = port.picksWaiting();
       if (item.kind === 'fit' && port.stash().includes(item.id)) {
@@ -1030,9 +1049,9 @@ export function createMachineMode(env: ShellEnv) {
       if (!m) return;
       const id = port.slots(m)[slot];
       const item = id ? port.item(id) : null;
+      const pause = id ? port.takeOffPause(m, slot) : 0;
       if (!id || !port.takeOff(m, slot)) { audio.play('error'); return; }
       audio.play('sell');
-      const pause = port.unfitPause();
       if (pause > 0) pausedTo.set(m.id, Math.max(g().time, pausedTo.get(m.id) ?? 0) + pause);
       flash(`${item?.name ?? 'Item'} is back in the stash${pause > 0 ? ` · its weapons pause ${pause} s` : ''}`, pause > 0 ? 'warn' : undefined);
       touched(m);

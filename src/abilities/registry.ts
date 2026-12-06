@@ -4,7 +4,7 @@
 import type { TowerId } from '../types';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  EMPTY_HOOKS, HOOK_NAMES, type FamilyModule, type SimTower, type SynergyImpl, type TierImpl, type TowerHooks,
+  EMPTY_HOOKS, HOOK_NAMES, SYN_FIRE, type FamilyModule, type SimTower, type SynergyImpl, type TierImpl, type TowerHooks,
 } from './api';
 import { shooter } from './shooter';
 import { bombard } from './bombard';
@@ -66,6 +66,9 @@ export function registerSynergies(list: readonly SynergyImpl[]): () => void {
   };
 }
 
+/** The node ids that have at least one registered effect (the tree lists the others as "no effect yet"). */
+export function synergyIds(): string[] { return [...SYNERGY.keys()]; }
+
 /**
  * Builds the hook table for a tower from its family and paths, then, for a machine's module, the hooks of the
  * machine's synergy nodes that name this module's mastery (SynergyImpl.on), in the order the nodes were bought.
@@ -98,11 +101,16 @@ export function buildHooks(t: Pick<SimTower, 'type' | 'paths' | 'host'>): TowerH
     for (let i = 0; i < nodes.length; i++) {
       const list = SYNERGY.get(nodes[i]);
       if (!list) continue;
-      for (const s of list) if (s.on === t.type) merge(s.hooks as Record<string, unknown>, s.listensDeaths);
+      for (const s of list) {
+        if (s.on !== t.type) continue;
+        merge(s.hooks as Record<string, unknown>, s.listensDeaths);
+        if (s.flags) (h as unknown as TowerHooks).flags |= s.flags;
+      }
     }
   }
   if (!h) return EMPTY_HOOKS as TowerHooks;
-  // the family's own fire function replaces the core's only for a tower that owns a tier (as before)
-  (h as TowerHooks).fire = tiers ? m.fire ?? null : null;
+  // the family's own fire function replaces the core's only for a tower that owns a tier (as before), or
+  // for a module whose synergy node reaches into the family's fire code (SYN_FIRE)
+  (h as TowerHooks).fire = tiers || ((h as TowerHooks).flags & SYN_FIRE) !== 0 ? m.fire ?? null : null;
   return h;
 }

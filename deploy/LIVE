@@ -1,3 +1,3 @@
-6ef098a4906959254923aa2479d951fdefea5b4c
+0cf2e9af907761f7596af9148ca4f016143cbcaa
 # First line: the commit that GitHub Pages publishes. Changing this file starts the deployment (see .github/workflows/pages.yml).
 # Verified from a clean clone on 2026-12-06: typecheck, 920 tests, site assembled, all twelve pages loaded at 390x590 and 1280 wide with no errors and no outside hosts.

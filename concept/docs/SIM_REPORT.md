@@ -447,3 +447,48 @@ The exempt pulse shows no hotspot.
 - `bun test`: 484 pass, 3 fail. All three are family tests that assert card text this pass changed at the agents' and the playtest's request: the Shooter card test, the Rally pick-sheet test ("3.48") and the Plague card test ("1.87").
 - `bun run build`: fine.
 - `bun scripts/gen-abilities.ts --check`: up to date.
+
+## Third pass (in progress): state and next steps (2026-12-06)
+
+Written at a milestone so that someone else can pick the work up if this agent is interrupted. The full third-pass report follows below when it is finished.
+
+**Done (in the code, tests green except two family tests):**
+- **Data and card fixes from `BALANCE_INPUT_3.md`:** Firestorm line and Wind-Up cap 1.2; Shatter, Heartseeker, Kill Shot, Afterglow and Line Up texts with the caps; Acid Bath `exposed` 0.15; the Rally card variables; Storm's typed "no falloff".
+  - The generator knows `pct_cap`, `hit_cap` and `boost_cap`.
+  - Kill Shot x2 and no pause. Heavy Draw x0.7 rate, x2.2 damage. Heartseeker prefers bosses only (core `bigFirst`).
+  - Thunderclap x3, Arc Welder x0.5 at rate x3, Momentum 0.3 per kill, Flash Freeze every 4 s, Skyfall x2 every 6th, Artillery x1.4, Twin Salvo 60%, Storm Tree 30 hits, Pandemic jump 3, carriers 5/6.
+- **Core:**
+  - champion boost cap 25 (`BOOST_CAP_CHAMPION`);
+  - the tier-less Marksman compares 3 candidate lines;
+  - Storm base chain 1 at damage 150 (fewer, harder hits);
+  - `changeOffer`; plain Treasury payouts recorded for the panel.
+- **Bots:**
+  - build order with fewer late-family copies and more Rallies;
+  - Marksman on the Painter plan, placed off the short-range tiles;
+  - tall, wide and idle bots.
+- **Difficulty (the player's feedback, top priority):**
+  - gate strength 100 with leak costs by kind;
+  - age step x4 per age beyond one ahead of the world (`AHEAD_PRICE`, counted 10 waves ahead);
+  - age-step base prices doubled;
+  - regular health x4 to x6 and kill gold x1.8 over waves 1 to 60, fading to x1 by wave 100 (`EARLY_HP`);
+  - world-age step x1.5 with the rest spread over the age (`AGE_GROWTH`);
+  - armour without the early factor; Mender heals do not stack;
+  - champion health 900, age boss x1.5 of a champion.
+
+**Measured last** (`scripts/fight.ts --waves 200`, 6 seeds, no permanent upgrades):
+
+| Bot | Falls at waves | Notes |
+|---|---|---|
+| idle4 | 12–13 | first leak at wave 6 |
+| no advance | 24–34 | |
+| mixed | 67–87 | wall at waves 61–70 |
+| tall | 43–65 | |
+| wide | 50–68 | |
+
+- Mixed: champions 95% killed, age bosses 92%, at 42% of the lane; kill front 10% of the lane.
+
+**Next steps, in order:**
+1. The mixed bot's wall at waves 61–70 and the missing gate drip in waves 31–60. The waves reach the 650-enemy cap around wave 50. A cap growing with the world age smoothed it, but it holds the board at the 450 live cap, where crowd control stops and 8 Treasury family tests fail.
+2. The boss kill point (target: the second half of the lane).
+3. Re-measure family worth (`scripts/marginal.ts`), the paths (`scripts/tiers.ts full:...`) and pacing (`scripts/meta.ts --seeds 5`) on the new curve. Retune Modern at run 3–4 and Future at run 8–10. The gate-100 state before the curve work had Future at run 10 but a plateau.
+4. Hand the two family tests on (Marksman "Lance 5 … Momentum", Shooter "Hailstorm 5 … spins up"): both expect kills or spin-up inside windows that the tougher waves no longer give.

@@ -205,7 +205,7 @@ export function hpScale(w: number): number {
  *  falling linearly to x1 at wave EARLY_HP.until, so the late game is unchanged. Kill gold x EARLY_HP.gold on the
  *  same curve, so a player who spends everything keeps up while one who stands still falls behind. hpScale carries the regular factor;
  *  bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { start: 4, mul: 6, boss: 1.6, gold: 1.8, peak: 60, until: 100 };
+export const EARLY_HP = { start: 4, mul: 6, boss: 1.6, gold: 1.8, peak: 45, until: 90 };
 /** The factor m at wave w: from `start` (regular health) or m (boss, gold) at wave 1 up to m at the peak, then
  *  falling linearly to x1 at `until`. */
 function fade(m: number, w: number, start = m): number {

@@ -2200,7 +2200,7 @@
               "tier": 4,
               "name": "Pandemic",
               "line": "Carriers that die pass the disease on; {{max_per_tower}} carriers with bigger clouds.",
-              "rule": "When a carrier dies, the nearest enemy within {{jump_range}} tiles becomes a carrier for the time left + {{extra_time}} s. Up to {{max_per_tower}} carriers per tower; cloud radius {{radius}}.",
+              "rule": "When a carrier dies, the enemy furthest down the lane within {{jump_range}} tiles becomes a carrier for the time left + {{extra_time}} s. Up to {{max_per_tower}} carriers per tower; cloud radius {{radius}}.",
               "numbers": {
                 "jump_range": 3,
                 "extra_time": 3,

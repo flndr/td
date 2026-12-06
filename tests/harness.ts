@@ -16,7 +16,7 @@ import { buildPath } from '../src/path';
 import { baseMods, COLS, ROWS, MAX_SLOW, SPLASH_SOFTCAP, TOWERS, TRACK_STEP, ENEMIES, mulberry32 } from '../src/config';
 import type { EnemyId, FxSink, Mods, PathIx, TargetMode, Tower, TowerId, TowerStats, Zone } from '../src/types';
 import {
-  AB_SLOTS, EMPTY_HOOKS, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE,
+  AB_SLOTS, EMPTY_HOOKS, PCT_HIT_MUL, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE,
   type AbilityCtx, type HitMod, type SimEnemy, type SimShell, type SimTower, type SimZone, type TowerHooks,
 } from '../src/abilities/api';
 import { buildHooks, FAMILY_MODULES } from '../src/abilities/registry';
@@ -189,6 +189,9 @@ export function harness(seed = 7): Harness {
         H.deferred.push(e);
       }
       return taken;
+    },
+    pctHurt(e: SimEnemy, share: number, src: SimTower, flags: number): number {
+      return ctx.hurt(e, Math.min(share * e.maxHp, PCT_HIT_MUL * src.s.dmg * src.dynDmg * (src.dynDmgIn ?? 1)), src, flags);
     },
     beginShot(_t: SimTower): number { shotHits = 0; return ++shotMark; },
     canHit(): boolean { return shotHits < 48; },

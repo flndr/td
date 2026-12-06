@@ -18,7 +18,7 @@ import type {
 } from './types';
 import type { PlayOptions, SoundName } from './audio';
 import {
-  AB_SLOTS, BEAM_CROSSING, EMPTY_HOOKS, MAX_MULTI, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
@@ -2004,6 +2004,10 @@ export class Game implements GameApi {
       nearestLane: (x, y) => g.nearestLane(x, y),
       get near() { return g.nearD; },
       hurt: (e, dmg, src, flags) => g.hurt(e, dmg, src, flags),
+      pctHurt: (e, share, src, flags) => {
+        const cap = PCT_HIT_MUL * src.s.dmg * src.dynDmg * (src.dynDmgIn ?? 1);
+        return g.hurt(e, Math.min(share * e.maxHp, cap), src, flags);
+      },
       beginShot: () => g.beginShot(),
       get shotMark() { return g.shotMark; },
       canHit: () => g.shotHits < HIT_CAP,

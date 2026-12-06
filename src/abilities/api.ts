@@ -57,6 +57,10 @@ export interface SimTower extends Tower {
   sndAt?: number;              // game time of the last sound of this tower (one per 60 ms, ctx.towerSound)
 }
 export const AB_SLOTS = 24;
+/** Percent-of-max-health hits (Heartseeker, Kill Shot, Shatter bursts, ...) never exceed this many of the
+ *  source tower's own hit (s.dmg x dynamic multipliers) per hit, bosses included (lead's ruling): a tower's worth
+ *  never becomes independent of what was invested in it. Use ctx.pctHurt, which applies it. */
+export const PCT_HIT_MUL = 3;
 /** Most extra targets per shot (s.multi is clamped to this after the stats hooks). */
 export const MAX_MULTI = 8;
 
@@ -160,6 +164,9 @@ export interface AbilityCtx {
   /** Applies one hit (see hurt() in game.ts): crit, Exposed, Shatter, Cracked armour, shield, kill. Runs the
    *  source's preHit/hit hooks unless F_NOHOOK. Returns damage taken. Counts against the per-shot hit cap. */
   hurt(e: SimEnemy, dmg: number, src: SimTower | null, flags: number): number;
+  /** A hit of `share` of e's max health, capped at PCT_HIT_MUL x src's own hit (and at 6% of max health for
+   *  bosses' sake if the caller passes a smaller share); then like hurt(e, dmg, src, flags). */
+  pctHurt(e: SimEnemy, share: number, src: SimTower, flags: number): number;
   /** Starts a new shot of t: new shot mark (e.mark === mark means already hit) and resets the 48-hit cap. */
   beginShot(t: SimTower): number;
   readonly shotMark: number;

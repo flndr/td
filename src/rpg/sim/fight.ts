@@ -1654,7 +1654,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       a.visited.push(a.eId);
       a.made = 0; a.index = 0; a.first = o0; a.firstId = a.eId;
       for (const i of t.hooks.chain) {
-        if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+        if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
         this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
         i.impl.hooks.chain!(this.ctx, spec);
       }
@@ -1684,7 +1684,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       J.name = spec.name; J.from = src ?? (a.first as Foe); J.to = to; J.index = index; J.amount = amount; J.fork = fork; J.rebound = rebound;
       J.x0 = sx; J.y0 = sy;
       for (const i of t.hooks.jump) {
-        if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+        if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
         this.ctx.bind(t, i, a.lineage | bit(spec.cause), a.depth, PROC[spec.cause], a.root);
         i.impl.hooks.jump!(this.ctx, J as Jump);
       }
@@ -1735,7 +1735,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     E.x = fx; E.y = fy;
     if (!E.first) return;
     for (const i of t.hooks.chainEnd) {
-      if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+      if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
       this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
       i.impl.hooks.chainEnd!(this.ctx, E as ChainEnd);
     }

@@ -1021,6 +1021,8 @@ export interface Hooks<S> {
   /** A shot of this tower ended its flight. The mechanic that launched a projectile (ctx.launch) always sees its
    *  landing, whatever it makes: what it does there is one deeper, so MAX_DEPTH still ends a loop. */
   land?(ctx: Ctx<S>, landing: Landing): void;
+  /** chain, jump, chainEnd: the tower's chains. The mechanic that started a chain always sees its own chain's
+   *  hooks, whatever it makes (as with the landing of its own projectiles). */
   chain?(ctx: Ctx<S>, spec: ChainSpec): void;
   jump?(ctx: Ctx<S>, jump: Jump): void;
   chainEnd?(ctx: Ctx<S>, end: ChainEnd): void;

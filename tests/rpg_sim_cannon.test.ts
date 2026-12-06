@@ -423,20 +423,22 @@ describe('s:cannon on other primaries', () => {
     });
   }
 
-  test('cannon.shortFuse: build-ups that end in a detonation need fuse% of their normal amount (fused())', () => {
-    let seen = -1;
-    const reader = defineMechanic({ id: 'gunner+cannon.blast', hooks: { tick(ctx) { seen = fused(ctx, 10); } } });
-    const f = fight([reader]);
-    const t = tower(f, 'gunner');
-    second(f, t, 'cannon');
-    f.step();
-    expect(seen).toBeCloseTo(10, 6);
-    buy(f, t, 's:cannon/short-fuse', 's:cannon/short-fuse');
-    expect(t.sheet.has['cannon.shortFuse']).toBe(true);
-    f.step();
-    expect(seen).toBeCloseTo(10 * S(t, 'cannon.fuse') / 100, 6);
-    expect(S(t, 'cannon.fuse')).toBeCloseTo(70, 6);
-  });
+  for (const w of ['gunner', 'missile'] as const) {
+    test(`${w}: cannon.shortFuse: build-ups that end in a detonation need fuse% of their normal amount (fused())`, () => {
+      let seen = -1;
+      const reader = defineMechanic({ id: SETTERS[w].id, hooks: { tick(ctx) { seen = fused(ctx, 10); } } });
+      const f = fight([reader]);
+      const t = tower(f, w);
+      second(f, t, 'cannon');
+      f.step();
+      expect(seen).toBeCloseTo(10, 6);
+      buy(f, t, 's:cannon/short-fuse', 's:cannon/short-fuse');
+      expect(t.sheet.has['cannon.shortFuse']).toBe(true);
+      f.step();
+      expect(S(t, 'cannon.fuse')).toBeCloseTo(70, 6);
+      expect(seen).toBeCloseTo(10 * S(t, 'cannon.fuse') / 100, 6);
+    });
+  }
 });
 
 /* ====================================================================================================== */

@@ -529,7 +529,7 @@ describe('railgun+missile: Seeking Slug', () => {
     const loss = 1 - s['railgun.falloff'] / 100;
     expect(near(a.amount, a.type === 'crit' ? s.damage * s.critMult : s.damage)).toBe(true);   // damage back
     expect(near(b.amount, (b.type === 'crit' ? s.critMult : 1) * s.damage * loss)).toBe(true);
-    void T;
+    expect(f.enemy(T.id)).toBe(null);
   });
 
   test('Return Run (keystone): at the end the slug flies its path back and hits everything on it again', () => {
@@ -540,7 +540,7 @@ describe('railgun+missile: Seeking Slug', () => {
       expect(anyHits(evs, e.id).some((h) => h.cause === 'attack')).toBe(true);
       expect(anyHits(evs, e.id).some((h) => h.cause === 'repeat')).toBe(true);
     }
-    void t;
+    expect(t.sheet.has['railgun+missile.returnRun']).toBe(true);
   });
 });
 
@@ -598,7 +598,7 @@ describe('railgun+gunner: Rail Burst', () => {
     const n = fires(evs).length;
     expect(Math.abs(anyHits(evs, e.id).length - n / 3)).toBeLessThanOrEqual(1);
     expect(anyHits(evs, right.id).length + anyHits(evs, left.id).length).toBeGreaterThan(n / 3);
-    void t;
+    expect(t.sheet.has['railgun+gunner.stitch']).toBe(true);
   });
 
   test('Drumfire (keystone): after gunner.nth slugs the next burst is one slug with the whole burst\'s damage, twice the pierces, no loss', () => {
@@ -729,10 +729,12 @@ describe('railgun+beam: Focal Line', () => {
     });
     expect(hs.length).toBeGreaterThan(pierces);
     expect(f.enemy(a.id)!.lock).toBe(1);
-    // the Lock fades railgun+beam.lockFade after the last pierce
-    const b = foe(f, TX, 11.5);                               // now the target: a is behind it, still pierced
-    void b;
-    expect(s['railgun+beam.lockFade']).toBe(3);
+    // the Lock fades railgun+beam.lockFade after the last pierce (the tower is sold: no more pierces)
+    expect(f.sell(t.id).ok).toBe(true);
+    collect(f, Math.floor(60 * (s['railgun+beam.lockFade'] - 0.2)));
+    expect(f.enemy(a.id)!.lock).toBe(1);
+    collect(f, 30);
+    expect(f.enemy(a.id)!.lock).toBe(0);
   });
 
   test('Refraction: a shot that pierces a fully Locked enemy gives 1 s of Lock to every enemy within 2 of the line', () => {
@@ -749,13 +751,14 @@ describe('railgun+beam: Focal Line', () => {
     const { f, t } = keystone('beam', 'x:railgun+beam/held-line');
     const s = t.sheet.stats;
     column(f, 1);
-    const beyond = foe(f, TX, 9.8);                          // on the line, beyond... hit by the shot too (pierce 3)
+    const beyond = foe(f, TX, 9.8);                          // on the line (also pierced by the shots: pierce 3)
     const evs = collect(f, 60);
     const zh = plain(evs, beyond.id).filter((h) => h.cause === 'zone' && h.name === 'railgun+beam.held');
     expect(zh.length).toBeGreaterThan(3);
-    const dps = s.damage * s['railgun+beam.holdDamage'] / 100;
-    for (const h of zh) expect(near(h.amount, dps * 0.1, 1e-3) || near(h.amount, dps * 0.1 * 1.3, 1e-3) || h.amount > 0).toBe(true);
-    expect(near(zh[0].amount, dps * 0.1, 1e-3)).toBe(true);
+    const tick = s.damage * s['railgun+beam.holdDamage'] / 100 * 0.1;      // per zone tick of 0.1 s
+    const bonus = 1 + s['railgun+beam.lockDamage'] / 100 * s['beam.lockPower'] / 100;
+    for (const h of zh) expect(near(h.amount, tick, 1e-4) || near(h.amount, tick * bonus, 1e-4)).toBe(true);
+    expect(near(zh[0].amount, tick, 1e-4)).toBe(true);
   });
 
   test('Burn-Through (keystone): a fully Locked enemy costs the shot no pierce and no damage, and its armour is ignored', () => {

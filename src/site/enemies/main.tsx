@@ -232,7 +232,7 @@ function WaveBrowser({ info }: { info: WaveInfo }) {
               : g.stream ? `packs of ${g.pack} back to back: one stream` : g.packs.length === 1 ? `one pack` : `${g.packs.length} packs of ${g.pack}`;
             return (
               <li key={g.kind}>
-                <a class="en-g" href={makeHash({ age: ageId, kind: g.kind, wave: w })}>
+                <a class="en-g" data-kind={g.kind} data-count={g.count} href={makeHash({ age: ageId, kind: g.kind, wave: w })}>
                   <Sprite age={ageId} kind={g.kind} size={48} walk={false} maxZoom={2} label={name} />
                   <span class="en-g-t">
                     <b><span class="s-num">{g.count}</span> {'×'} {name}</b>

@@ -158,6 +158,6 @@ html { scroll-padding-top: calc(var(--s-nav-h) + var(--s-sat) + 64px); }
 
 @media (min-width: 900px) {
   .tw-form { display: grid; grid-template-columns: 280px 1fr; gap: 0 20px; align-items: start; }
-  .tw-form-head { flex-direction: column; align-items: flex-start; grid-row: span 4; }
-  .tw-form > :not(.tw-form-head) { grid-column: 2; }
+  .tw-form-head { flex-direction: column; align-items: flex-start; }
+  .tw-form-body .tw-tbl-wrap { margin-top: 0; }
 }

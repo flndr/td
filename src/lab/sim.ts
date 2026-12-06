@@ -161,6 +161,18 @@ export interface TowerConfig {
   /** Ability tiers owned on paths A, B, C. */
   paths: [number, number, number];
   mode: TargetMode;
+  /** Order the picks are taken in (path per pick, oldest first); its counts always equal `paths` (normalize). */
+  order?: PathIx[];
+  /** Rally only: tile of the tower this Rally makes its champion by hand (Make champion); absent = the game's own choice. */
+  champion?: [number, number] | null;
+}
+
+/** `order` brought in line with `paths`: picks kept in their order while counts allow, missing ones added round robin. */
+export function fixOrder(paths: readonly number[], order: readonly number[] | undefined): PathIx[] {
+  const left = [...paths];
+  const out: PathIx[] = [];
+  for (const p of order ?? []) if (p >= 0 && p <= 2 && left[p] > 0) { left[p]--; out.push(p as PathIx); }
+  return out.concat(pickOrder(left));
 }
 
 export function firstAgeOf(f: TowerId): AgeIx { return FAMILIES[f].firstAge; }
@@ -204,7 +216,9 @@ export function normalize(c: TowerConfig): TowerConfig {
   const paths = c.paths.map((v) => Math.max(0, Math.min(picks, Math.round(v)))) as [number, number, number];
   const earned = picksEarned(f, age);
   for (const i of [2, 1, 0]) { const over = paths[0] + paths[1] + paths[2] - earned; if (over <= 0) break; paths[i] -= Math.min(over, paths[i]); }
-  return { ...c, age, buy, paths };
+  const out: TowerConfig = { ...c, age, buy, paths, order: fixOrder(paths, c.order) };
+  if (f !== 'rally') delete out.champion;
+  return out;
 }
 
 export function newTower(family: TowerId, c: number, r: number, age?: number): TowerConfig {
@@ -233,7 +247,7 @@ export function buildTower(g: Game, cfg: TowerConfig): Tower | string {
   const c = normalize(cfg);
   const t = g.build(c.family, c.c, c.r);
   if (!t) return 'The game refused to build here';
-  const seq = pickOrder(c.paths);
+  const seq = c.order ?? pickOrder(c.paths);
   let pi = 0;
   const left = [...c.buy];
   const buy = (n: number): boolean => {
@@ -273,8 +287,13 @@ export interface LaneStats {
   clearAt: number;      // seconds from the stream start until the first pass was cleared; -1 while not
   passes: number;       // passes fully cleared (repeat)
   dps: number; recent: number; perGold: number; stopped: number;
+  /** Gold paid out by the lane's Treasuries (their own payouts, not kill gold). */
+  income: number;
   done: boolean;
 }
+
+/** Enemy kind for per-kind counts: the seven kinds, 'champion' and 'ageboss'. */
+export function kindOf(e: Enemy): StreamKind { return e.type === 'boss' ? (e.ageBoss ? 'ageboss' : 'champion') : e.type; }
 
 export class Lane {
   game!: Game;
@@ -296,6 +315,11 @@ export class Lane {
   private sampleT = 0;
   private lastActive = 0;
   private meta: MetaLevels;
+  /** Kills and leaks per enemy kind (diagnosis). */
+  kindKills: Partial<Record<StreamKind, number>> = {};
+  kindLeaks: Partial<Record<StreamKind, number>> = {};
+  /** Damage dealt at the end of every game second (diagnosis: damage over time). */
+  timeline: number[] = [];
 
   constructor(public ix: number, cfgs: TowerConfig[], sched: Schedule, repeat: boolean, meta: MetaLevels = {}) {
     this.sched = sched;
@@ -318,8 +342,9 @@ export class Lane {
       ring(x, y, r, color) { push('ring', [x, y], r, color); },
       blast(x, y, r, color) { push('blast', [x, y], r, color); },
       hit(x, y, color) { push('hit', [x, y], 0.12, color); },
-      death() {}, spawn() {},
-      leak(e) { L.leakedHp += Math.max(0, e.hp) + Math.max(0, e.shield); },
+      death(e) { const k = kindOf(e); L.kindKills[k] = (L.kindKills[k] ?? 0) + 1; },
+      spawn() {},
+      leak(e) { L.leakedHp += Math.max(0, e.hp) + Math.max(0, e.shield); const k = kindOf(e); L.kindLeaks[k] = (L.kindLeaks[k] ?? 0) + 1; },
       text(x, y, str, kind) {
         if (!L.drawFx || (kind !== 'dmg' && kind !== 'crit')) return;
         if (L.texts.length >= 10) L.texts.shift();
@@ -346,9 +371,17 @@ export class Lane {
       const r = buildTower(g, cfg);
       return typeof r === 'string' ? { cfg, t: null, err: r } : { cfg, t: r, err: '' };
     });
+    // champions chosen by hand (after every tower stands, so the chosen one exists)
+    for (const tw of this.towers) {
+      const ch = tw.cfg.champion;
+      if (!tw.t || tw.cfg.family !== 'rally' || !ch) continue;
+      const target = this.towers.find((o) => o.t && o.cfg.c === ch[0] && o.cfg.r === ch[1]);
+      if (!target?.t || !g.makeChampion(tw.t, target.t.id)) tw.err = 'Champion refused (needs the Banner path and a tower in range)';
+    }
     g.takeEvents();
     this.shots.length = 0; this.texts.length = 0;
     this.k = 0; this.passStart = 0; this.passRuns = []; this.leakedHp = 0; this.spawned = 0; this.spawnedHp = 0;
+    this.kindKills = {}; this.kindLeaks = {}; this.timeline = [];
     this.clearAt = -1; this.passes = 0; this.samples = [0]; this.sampleT = 0; this.lastActive = 0;
     this.startPass();
   }
@@ -397,6 +430,7 @@ export class Lane {
     }
     if (g.enemies.length > 0 || this.k < sp.length) this.lastActive = g.time;
     this.sampleT += DT;
+    if (Math.floor(g.time + 1e-9) > this.timeline.length) this.timeline.push(g.stats.dealt);
     if (this.sampleT >= 0.25 - 1e-9) {
       this.sampleT = 0;
       this.samples.push(g.stats.dealt);
@@ -412,8 +446,11 @@ export class Lane {
   stats(): LaneStats {
     const g = this.game;
     const dealt = g.stats.dealt;
-    let spent = 0;
-    for (const t of this.towers) if (t.t) spent += t.t.spent;
+    let spent = 0, income = 0;
+    for (const t of this.towers) if (t.t) {
+      spent += t.t.spent;
+      if (t.t.type === 'treasury') income += g.familyView(t.t).treasury?.total.gold ?? 0;
+    }
     const active = Math.max(DT, this.clearAt >= 0 && !this.repeat ? this.clearAt : this.lastActive);
     const s = this.samples;
     const recent = s.length > 1 ? (s[s.length - 1] - s[0]) / ((s.length - 1) * 0.25) : 0;
@@ -423,7 +460,7 @@ export class Lane {
       clearAt: this.clearAt, passes: this.passes,
       dps: dealt / active, recent, perGold: spent > 0 ? dealt / spent : 0,
       stopped: this.spawnedHp > 0 ? Math.max(0, 1 - this.leakedHp / this.spawnedHp) : 1,
-      done: this.done,
+      income, done: this.done,
     };
   }
 

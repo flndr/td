@@ -32,7 +32,17 @@ export const MAIN_AT: [number, number] = [4, 5];
 export const SUPPORT_AT: [number, number][] = [[4, 7], [5, 5], [3, 5], [5, 7], [3, 7], [6, 5], [2, 5]];
 const ALL_META: MetaLevels = { dmg: 30, heirloom: 12, gold: 20, start: 20, xp: 15, lives: 10, crit: 10 };
 
+/** Generic level-up perks a run typically holds at wave w (fitted to the mixed bot at waves 45 and 75: Hollow
+ *  Points, Overclock, Sharp Eyes, Lethality, Echo, Long Sight; no family perks, no Chain Reaction or Culling). */
+export function typicalPerks(w: number): Record<string, number> {
+  return {
+    dmg: Math.round(w * 0.135), rate: Math.round(2 + w * 0.06), crit: Math.min(12, Math.round(w / 12)),
+    critmul: Math.floor(w / 40), echo: Math.min(8, Math.round(w / 9)), range: Math.min(8, Math.floor(w / 45)),
+  };
+}
+
 type GameX = {
+  perks: Map<string, number>; recompute(): void;
   wave: number; worldAge: AgeIx; lives: number; maxLives: number; gold: number; techLevel: number;
   enemies: SimEnemy[]; runs: SimWaveRun[]; measureWave(def: WaveDef): void;
 };
@@ -148,7 +158,7 @@ export interface LaneResult {
   worth: number; err: string;
 }
 
-export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: number; meta?: MetaLevels } = {}): LaneResult {
+export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: number; meta?: MetaLevels; perks?: boolean } = {}): LaneResult {
   let leakedHp = 0;
   const g = new Game({
     seed: 4242 + (opt.seed ?? 1), waypoints: LANE_WAYPOINTS, meta: opt.meta ?? {},
@@ -157,6 +167,7 @@ export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: numbe
   });
   const x = X(g);
   x.techLevel = 5; x.gold = 1e15; x.lives = x.maxLives = 1e12;
+  if (opt.perks !== false) { for (const [k, v] of Object.entries(typicalPerks(stream.defs[0].w))) if (v > 0) x.perks.set(k, v); x.recompute(); }
   // build each tower priced in its own world age (no "ahead" premium); then move to the stream's wave and world
   const built: Tower[] = [];
   let err = '';
@@ -227,11 +238,11 @@ export function sumResults(rs: LaneResult[]): LaneResult {
 }
 
 /** The standard measurement of a configuration against a world age: three regular waves of it (5th, 15th, 25th). */
-export function againstWorld(towers: TowerSpec[], world: number, opt: { seeds?: number; meta?: MetaLevels; dense?: number; hp?: number; load?: number; boss?: boolean } = {}): LaneResult {
+export function againstWorld(towers: TowerSpec[], world: number, opt: { seeds?: number; meta?: MetaLevels; perks?: boolean; dense?: number; hp?: number; load?: number; boss?: boolean } = {}): LaneResult {
   const rs: LaneResult[] = [];
   const offs = opt.boss ? [10, 20, 30] : [5, 15, 25];
   for (let s = 1; s <= (opt.seeds ?? 1); s++) for (const o of offs) {
-    rs.push(runLane(towers, makeStream(30 * world + o, 1, { seed: s, dense: opt.dense, hp: opt.hp, load: opt.load }), { seed: s, meta: opt.meta }));
+    rs.push(runLane(towers, makeStream(30 * world + o, 1, { seed: s, dense: opt.dense, hp: opt.hp, load: opt.load }), { seed: s, meta: opt.meta, perks: opt.perks }));
   }
   return sumResults(rs);
 }
@@ -294,6 +305,7 @@ Options:
                 the damage families' standard plan towers of that age stop half of a regular wave on average, as a
                 multiple of a standard tower's gold share of the board). Default 1; 0 = the full wave.
   bun run scripts/lane.ts calibrate   rewrites lane-cal.json (only when the lead asks: it moves every baseline).
+  --perks typical|none   generic level-up perks a run holds at that wave (default typical; see typicalPerks)
   --boss        sweep/worth use the boss waves (10th, 20th, 30th of the age) instead of 5th/15th/25th
 
 Columns: dealt = damage dealt; kills; leak = enemies leaked; kept = health + shields they still had at the gate;
@@ -314,6 +326,7 @@ function main(): void {
   const meta: MetaLevels = metaName === 'decent' ? DECENT : metaName === 'all' ? ALL_META : {};
   const dense = Number(opt('--dense', '1')), hp = Number(opt('--hp', '1')), load = Number(opt('--load', '1'));
   const boss = args.includes('--boss');
+  const perks = opt('--perks', 'typical') !== 'none';
   const t0 = performance.now();
 
   if (cmd === 'run') {
@@ -326,7 +339,7 @@ function main(): void {
     console.log(['lane'.padEnd(44), 'dealt', 'kills', 'leak', 'kept', 'stop%', 'gate', 'time', 'gold', 'worth', 'earned'].map((h, i) => (i ? pad(h, 10) : h)).join(''));
     for (const lane of lanes) {
       const rs: LaneResult[] = [];
-      for (let s = 1; s <= seeds; s++) rs.push(runLane(lane, makeStream(w, n, { world, seed: s, dense, hp, load }), { seed: s, meta }));
+      for (let s = 1; s <= seeds; s++) rs.push(runLane(lane, makeStream(w, n, { world, seed: s, dense, hp, load }), { seed: s, meta, perks }));
       const r = sumResults(rs);
       const name = lane.map(specName).join(' + ');
       console.log(name.padEnd(44) + [r.dealt / seeds, r.kills / seeds, r.leaked / seeds, r.leakedHp / seeds, 100 * r.stoppedHp / Math.max(1, r.spawnedHp), r.gate / seeds, r.time / seeds, r.spent, r.worth, r.gold / seeds].map((v) => pad(fmt(v), 10)).join('') + (r.err ? '  ! ' + r.err : ''));
@@ -348,7 +361,7 @@ function main(): void {
     const par = (age: number, world: number): number => {
       const key = `${age}/${world}`;
       if (!parCache.has(key)) {
-        const ws = DAMAGE_FAMILIES.filter((d) => FAMILIES[d].firstAge <= age).map((d) => againstWorld([{ family: d, age, build: 'plan' }], world, { seeds, meta, dense, hp, load, boss }).worth);
+        const ws = DAMAGE_FAMILIES.filter((d) => FAMILIES[d].firstAge <= age).map((d) => againstWorld([{ family: d, age, build: 'plan' }], world, { seeds, meta, dense, hp, load, boss, perks }).worth);
         parCache.set(key, ws.reduce((a, b) => a + b, 0) / ws.length);
       }
       return parCache.get(key)!;
@@ -362,15 +375,15 @@ function main(): void {
           if (world < 0 || world > 5) { cells.push(pad('-', 28)); continue; }
           if (support) {
             const p: TowerSpec = { family: partner, age: Math.max(age, FAMILIES[partner].firstAge), build: 'plan' };
-            const alone = againstWorld([p], world, { seeds, meta, dense, hp, load, boss });
-            const pair = againstWorld([p, { family: f, age, build: b }], world, { seeds, meta, dense, hp, load, boss });
+            const alone = againstWorld([p], world, { seeds, meta, dense, hp, load, boss, perks });
+            const pair = againstWorld([p, { family: f, age, build: b }], world, { seeds, meta, dense, hp, load, boss, perks });
             const sg = pair.spent - alone.spent;
             gold = sg;
             const add = (pair.stoppedHp - alone.stoppedHp) / Math.max(1, sg) / (alone.stoppedHp / Math.max(1, alone.spent));
             const goldBack = f === 'treasury' ? ` g${fmt((pair.gold - alone.gold) / Math.max(1, sg))}` : '';
             cells.push(pad(`${(100 * pair.stoppedHp / Math.max(1, pair.spawnedHp)).toFixed(0)}% / x${add.toFixed(2)}${goldBack}`, 28));
           } else {
-            const r = againstWorld([{ family: f, age, build: b }], world, { seeds, meta, dense, hp, load, boss });
+            const r = againstWorld([{ family: f, age, build: b }], world, { seeds, meta, dense, hp, load, boss, perks });
             gold = r.spent;
             cells.push(pad(`${(100 * r.stoppedHp / Math.max(1, r.spawnedHp)).toFixed(0)}% / ${fmt(r.worth)} / x${(r.worth / par(age, world)).toFixed(2)}`, 28));
           }
@@ -389,15 +402,15 @@ function main(): void {
     const rows = new Map<TowerId, string[]>();
     for (const age of ages) {
       const dmg = new Map<TowerId, LaneResult>();
-      for (const d of DAMAGE_FAMILIES) if (FAMILIES[d].firstAge <= age) dmg.set(d, againstWorld([{ family: d, age, build: b }], age, { seeds, meta, dense, hp, load, boss }));
+      for (const d of DAMAGE_FAMILIES) if (FAMILIES[d].firstAge <= age) dmg.set(d, againstWorld([{ family: d, age, build: b }], age, { seeds, meta, dense, hp, load, boss, perks }));
       const mean = [...dmg.values()].reduce((a, r) => a + r.worth, 0) / dmg.size;
       for (const f of FAMILY_IDS) {
         const row = rows.get(f) ?? []; rows.set(f, row);
         if (FAMILIES[f].firstAge > age) { row.push(pad('-', 26)); continue; }
         if (dmg.has(f)) { const r = dmg.get(f)!; row.push(pad(`${(100 * r.stoppedHp / Math.max(1, r.spawnedHp)).toFixed(0)}% / ${fmt(r.worth)} / x${(r.worth / mean).toFixed(2)}`, 26)); continue; }
         const p: TowerSpec = { family: partner, age: Math.max(age, FAMILIES[partner].firstAge), build: b };
-        const alone = dmg.get(partner) ?? againstWorld([p], age, { seeds, meta, dense, hp, load, boss });
-        const pair = againstWorld([p, { family: f, age, build: b }], age, { seeds, meta, dense, hp, load, boss });
+        const alone = dmg.get(partner) ?? againstWorld([p], age, { seeds, meta, dense, hp, load, boss, perks });
+        const pair = againstWorld([p, { family: f, age, build: b }], age, { seeds, meta, dense, hp, load, boss, perks });
         const sg = pair.spent - alone.spent;
         const add = (pair.stoppedHp - alone.stoppedHp) / Math.max(1, sg) / (alone.stoppedHp / Math.max(1, alone.spent));
         const goldBack = f === 'treasury' ? ` g${fmt((pair.gold - alone.gold) / Math.max(1, sg))}` : '';
@@ -416,8 +429,8 @@ function main(): void {
         for (const d of fams) { const r = againstWorld([{ family: d, age: a, build: 'plan' }], a, { seeds: 2, load: 1 }); m += r.stoppedHp / r.spawnedHp; }
         return m / fams.length;
       };
-      let lo = Math.log(1e-4), hi = Math.log(10);
-      for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (stop(Math.exp(mid)) > 0.5) lo = mid; else hi = mid; }
+      let lo = Math.log(1e-9), hi = Math.log(100);
+      for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (stop(Math.exp(mid)) > 0.5) lo = mid; else hi = mid; }
       share.push(Number(Math.exp((lo + hi) / 2).toPrecision(4)));
       console.log(`world ${a}: x${share[a]} of a standard tower's share (mean stop ${(100 * stop(share[a])).toFixed(0)}%)`);
     }

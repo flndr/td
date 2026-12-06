@@ -284,6 +284,7 @@ function FormCard({ f, row, data, plan }: { f: TowerId; row: FormRow; data: Fami
           </button>
         </div>
       </div>
+      <div class="tw-form-body">
       <div class="tw-tbl-wrap">
         <table class="tw-tbl">
           <thead>
@@ -304,6 +305,7 @@ function FormCard({ f, row, data, plan }: { f: TowerId; row: FormRow; data: Fami
       {row.spill > 0 && <p class="tw-note">{row.spill} of these upgrades went to {tracks[0].name}: the planned track has reached its cap.</p>}
       {unknown && <p class="tw-note">No damage per second here: these picks change shots in ways the game does not add up into one figure.</p>}
       {row.age === FUTURE && <p class="tw-note">In the Future Age there is no limit of five; the figures show the first five.</p>}
+      </div>
     </article>
   );
 }

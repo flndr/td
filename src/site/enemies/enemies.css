@@ -97,7 +97,7 @@
 .en-card-t { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .en-role { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--s-brass); }
 .en-card h3 { font-size: 20px; color: var(--s-cream); }
-.en-name { color: inherit !important; text-decoration: none; display: inline-block; min-height: 28px; }
+.en-name { color: inherit !important; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; margin: -8px 0; }
 .en-name:hover { text-decoration: underline; }
 .en-pill { align-self: flex-start; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.06); color: var(--s-muted); }
 .en-pill.in { background: rgba(255, 210, 63, 0.14); color: var(--s-gold); }

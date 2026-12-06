@@ -69,18 +69,36 @@ export function App() {
   );
 }
 
+/** Average milliseconds per frame spent stepping and drawing (read by automated checks: window.__labPerf). */
+const perf = { step: 0, draw: 0 };
+(globalThis as unknown as { __labPerf: typeof perf }).__labPerf = perf;
+
 function useLoop(): void {
   useEffect(() => {
-    let raf = 0, last = performance.now(), lastArt = 0;
+    let raf = 0, last = performance.now(), lastArt = 0, lastDraw = 0, lastSel = '';
     const loop = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      E.frame(dt, now);
-      for (let i = 0; i < LANES; i++) {
-        const cv = document.getElementById('lane-cv-' + i) as HTMLCanvasElement | null;
-        const s = sheet.value;
-        if (cv) drawLane(cv, E.lanes[i], { selected: s && s.kind === 'tower' && s.lane === i ? s.idx : -1, worldAge: E.schedInfo.value.worldAge }, now);
+      const t0 = performance.now();
+      const stepped = E.frame(dt, now);
+      const t1 = performance.now();
+      const s = sheet.value;
+      const sel = s && s.kind === 'tower' ? s.lane + ':' + s.idx : '';
+      // redraw when the lanes moved, the selection changed, or now and then (art finishing its load)
+      if (stepped || sel !== lastSel || now - lastDraw > 250) {
+        lastDraw = now; lastSel = sel;
+        const vh = window.innerHeight;
+        for (let i = 0; i < LANES; i++) {
+          const cv = document.getElementById('lane-cv-' + i) as HTMLCanvasElement | null;
+          if (!cv) continue;
+          const r = cv.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > vh) continue; // off screen: not drawn
+          drawLane(cv, E.lanes[i], { selected: s && s.kind === 'tower' && s.lane === i ? s.idx : -1, worldAge: E.schedInfo.value.worldAge }, now);
+        }
       }
+      const t2 = performance.now();
+      perf.step += (t1 - t0 - perf.step) * 0.05;
+      perf.draw += (t2 - t1 - perf.draw) * 0.05;
       if (now - lastArt > 1000) { lastArt = now; artTick(now); }
       raf = requestAnimationFrame(loop);
     };

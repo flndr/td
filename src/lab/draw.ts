@@ -28,7 +28,7 @@ function frame(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy
 export interface LaneView { selected: number; worldAge: number }
 
 export function drawLane(cv: HTMLCanvasElement, lane: Lane, view: LaneView, nowMs: number): void {
-  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const dpr = Math.min(2, window.devicePixelRatio || 1); // 2x is sharp enough for the sprites (baked for 2x) and halves the fill work on 3x phones
   const cssW = cv.clientWidth;
   if (!cssW) return;
   const S = cssW / COLS;

@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -30,7 +30,7 @@ import { sharedChillHit } from './abilities/snare';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
-  ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
+  ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, ageDmgStep, formId, isAgeBossWave, worldAgeOfWave,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
@@ -436,7 +436,9 @@ export class Game implements GameApi {
     if (t.age >= FUTURE) return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
     const toAge = (t.age + 1) as AgeIx;
     const ready = t.ageUps >= UPGRADES_PER_AGE;
-    const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * this.mods.cost * heirloomMul(this.meta));
+    // one age ahead of the world is the normal strong state; each age beyond that costs AHEAD_PRICE times more
+    const ahead = Math.max(0, toAge - this.worldAge - 1);
+    const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * Math.pow(AHEAD_PRICE, ahead) * this.mods.cost * heirloomMul(this.meta));
     const cost = Math.round(fullCost * ((t as TowerX).patron ?? 1));
     return { ready, toAge, toForm: formId(t.type, toAge), cost: ready ? cost : 0, fullCost: ready ? fullCost : 0, afford: ready && this.gold >= cost };
   }
@@ -940,7 +942,7 @@ export class Game implements GameApi {
     const mite = ENEMIES.mite;
     for (const s of def.spawns) {
       const d = ENEMIES[s.type];
-      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) + d.split * mite.hp;
+      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? bossHpMul(def.w) : 1) + d.split * mite.hp;
       xp += d.xp + d.split * mite.xp;
     }
     hp *= hpScale(def.w) * def.hpMul;
@@ -1130,7 +1132,7 @@ export class Game implements GameApi {
   private spawnEnemy(type: EnemyId, run: WaveRun, d: number, off: number, ageBoss: boolean): EnemyX {
     const def = ENEMIES[type];
     const w = run.def.w;
-    const hp = def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1);
+    const hp = def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
     const lane = Math.max(0, 0.4 - def.r);
     if (off !== off) off = (this.rnd() * 2 - 1) * lane;
     else off = Math.max(-lane, Math.min(lane, off));
@@ -1138,7 +1140,7 @@ export class Game implements GameApi {
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
-      armor: def.armor * hpScale(w) * run.def.hpMul,
+      armor: def.armor * hpScale(w) * run.def.hpMul * (def.boss ? bossHpMul(w) : 1),
       speed: def.speed * speedScale(w), slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
       flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,

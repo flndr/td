@@ -26,6 +26,9 @@ export const ADVANCE_BASE: Record<TowerId, number> = {
   shooter: 200, bombard: 300, snare: 240, treasury: 420, marksman: 300, rally: 320, plague: 300, storm: 320,
 };
 export const ADVANCE_GROWTH = 5;
+/** An age step that would put a tower more than one age ahead of the world costs this much more per age beyond
+ *  one (third pass, the first real player advanced so fast that regular waves were no fight). TUNE. */
+export const AHEAD_PRICE = 4;
 /**
  * Power bands by age (lead's ruling after the second pass): a form's strength depends on its age, not on how many
  * steps its family has had. A family that starts in a later age is built with the track levels of the ages it

@@ -192,8 +192,21 @@ export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3,
 // Gentle for the first waves, then steeper: the late game is where runs end.
 // Toughness step: x TOUGH_STEP per world age of the wave (BUILD.md ruling 8), so it is exact in the preview.
 export function hpScale(w: number): number {
-  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w));
+  return Math.pow(1.095, w - 1) * (1 + 0.04 * (w - 1)) * Math.pow(HP_LATE, Math.max(0, w - HP_KNEE)) * Math.pow(TOUGH_STEP, worldAgeOfWave(w)) * earlyHp(w);
 }
+/** Early waves are a fight (third pass, the first real player: "regular enemies way too weak, bosses too
+ *  strong"): regular health x up to EARLY_HP.mul and bosses x up to EARLY_HP.boss, rising from x1 at wave 1 to the
+ *  full factor at wave EARLY_HP.peak and falling back to x1 at wave EARLY_HP.until, so the first waves and the late
+ *  game are unchanged. hpScale carries the regular factor; bossHpMul() turns it into the boss factor. TUNE. */
+export const EARLY_HP = { mul: 8, boss: 2, peak: 30, until: 90 };
+function fade(m: number, w: number): number {
+  const { peak, until } = EARLY_HP;
+  if (w <= 1 || w >= until) return 1;
+  const k = w < peak ? (w - 1) / (peak - 1) : (until - w) / (until - peak);
+  return 1 + (m - 1) * k;
+}
+export function earlyHp(w: number): number { return fade(EARLY_HP.mul, w); }
+export function bossHpMul(w: number): number { return fade(EARLY_HP.boss, w) / earlyHp(w); }
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;
 export function goldScale(w: number): number { return 1.55 * Math.pow(1.045, w - 1); }

@@ -13,8 +13,8 @@ import {
 import { buildPath } from './path';
 import type {
   AdvanceQuote, AgeIx, BoostInfo, FamilyView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
-  PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
-  UpgradeQuote, WaveDef, Zone,
+  PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
+  TowerSave, UpgradeQuote, WaveDef, Zone,
 } from './types';
 import type { PlayOptions, SoundName } from './audio';
 import {
@@ -152,7 +152,16 @@ export class Game implements GameApi {
   private sfx: SfxSink;
   private meta: MetaLevels;
   private seed: number;
-  private rnd: () => number;
+  /** mulberry32 state (kept in the game so a RunSave can carry it). */
+  private rs = 0;
+  private readonly rnd = (): number => {
+    let a = (this.rs = (this.rs + 0x6D2B79F5) | 0);
+    a = Math.imul(a ^ (a >>> 15), 1 | a);
+    a = (a + Math.imul(a ^ (a >>> 7), 61 | a)) ^ a;
+    return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+  };
+  /** The run at the start of the current wave (snapshot()). */
+  private save: RunSave | null = null;
   private grid: (TowerX | null)[] = new Array(NT).fill(null);
   private runs: WaveRun[] = [];
   private waveCache = new Map<number, WaveDef>();
@@ -216,7 +225,7 @@ export class Game implements GameApi {
     this.sfx = opts.sfx ?? NOOP_SFX;
     this.meta = opts.meta ?? {};
     this.seed = (opts.seed ?? 1337) >>> 0;
-    this.rnd = mulberry32(this.seed);
+    this.rs = this.seed | 0;
     this.path = buildPath();
     const lane: number[] = [];
     for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
@@ -613,6 +622,86 @@ export class Game implements GameApi {
   }
 
   // =====================================================================================
+  // Run save and restore (a snapshot at the start of a wave; no enemies)
+  // =====================================================================================
+
+  /** The run as it stood at the start of the current wave; null before the first wave. Plain JSON. */
+  snapshot(): RunSave | null { return this.save; }
+
+  private makeSave(): RunSave {
+    const towers: TowerSave[] = this.towers.map((t) => ({
+      id: t.id, type: t.type, c: t.c, r: t.r, lv: [t.lv[0], t.lv[1], t.lv[2]], spent: t.spent, mode: t.mode,
+      age: t.age, ageUps: t.ageUps, paths: [t.paths[0], t.paths[1], t.paths[2]], pendingPicks: t.pendingPicks,
+      lastPick: t.lastPick, lastPickWave: t.lastPickWave, kills: t.kills, dealt: t.dealt, born: t.born,
+      advancedAt: t.advancedAt, cd: t.cd, charge: t.charge, angle: t.angle, ab: Array.from(t.ab),
+    }));
+    return {
+      v: RUN_SAVE_VERSION, seed: this.seed, rng: this.rs, meta: { ...this.meta }, wave: this.wave + 1,
+      time: this.time, worldAge: this.worldAge, worldAgeAt: this.worldAgeAt, techLevel: this.techLevel,
+      gold: this.gold, lives: this.lives, maxLives: this.maxLives,
+      level: this.level, xp: this.xp, xpNext: this.xpNext, pendingPerks: this.pendingPerks, perkPicks: this.picks,
+      perks: [...this.perks.entries()], pendingEpic: this.pendingEpic, epicPicks: this.epicPicks,
+      nextId: this.nextId, effRate: this.effRate, stats: JSON.parse(JSON.stringify(this.stats)) as RunStats, towers,
+    };
+  }
+
+  /**
+   * A game from a RunSave: every tower back on its tile as it was, no enemies, not started, `wave` one below the
+   * saved wave (start() sends it again). Null for anything that is not a valid save of this version: the caller
+   * then starts a new run. The save's own permanent-upgrade levels are used (opts.meta is ignored).
+   */
+  static fromSave(save: unknown, opts: GameOptions = {}): Game | null {
+    try {
+      if (!validSave(save)) return null;
+      const sv = save;
+      const g = new Game({ ...opts, seed: sv.seed, meta: sv.meta });
+      g.rs = sv.rng | 0;
+      g.time = sv.time; g.wave = sv.wave - 1; g.worldAge = sv.worldAge as AgeIx; g.worldAgeAt = sv.worldAgeAt;
+      g.techLevel = sv.techLevel as AgeIx; g.gold = sv.gold; g.lives = sv.lives; g.maxLives = sv.maxLives;
+      g.level = sv.level; g.xp = sv.xp; g.xpNext = sv.xpNext; g.pendingPerks = sv.pendingPerks; g.picks = sv.perkPicks;
+      g.perks = new Map(sv.perks); g.pendingEpic = sv.pendingEpic; g.epicPicks = sv.epicPicks;
+      g.effRate = sv.effRate; g.stats = sv.stats;
+      g.nextId = sv.nextId;
+      for (const ts of sv.towers) {
+        const t: TowerX = {
+          id: ts.id, type: ts.type, def: TOWERS[ts.type], c: ts.c, r: ts.r, x: ts.c + 0.5, y: ts.r + 0.5,
+          lv: [ts.lv[0], ts.lv[1], ts.lv[2]], tier: ts.age, spent: ts.spent, mode: ts.mode, s: emptyStats(), angle: ts.angle,
+          cd: ts.cd, charge: ts.charge, recoil: 0, buffed: false, kills: ts.kills, dealt: ts.dealt, born: ts.born, tierAt: -1,
+          tiles: new Int32Array(0), aim: null, bd: 0, br: 0, age: ts.age as AgeIx, form: formId(ts.type, ts.age as AgeIx),
+          ageUps: ts.ageUps, paths: [ts.paths[0], ts.paths[1], ts.paths[2]], pendingPicks: ts.pendingPicks,
+          lastPick: ts.lastPick as PathIx | -1, lastPickWave: ts.lastPickWave, advancedAt: ts.advancedAt, meter: -1, pips: 0, pipsMax: 0,
+          marks: 0, link: -1, boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1, patron: 1, chillSrc: null,
+          borrow: 0, dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: Float64Array.from(ts.ab),
+          hk: EMPTY_HOOKS as TowerHooks, trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1,
+        };
+        t.hk = buildHooks(t);
+        g.towers.push(t);
+        g.byId.set(t.id, t);
+        g.grid[t.r * COLS + t.c] = t;
+        g.owned[t.type]++;
+      }
+      g.recompute();
+      // what the tiers set up when they were gained (zones, meters) is set up again, in path order
+      for (const t of g.towers) {
+        const bh = t.hk.built;
+        if (bh) for (let k = 0; k < bh.length; k++) bh[k](t, g.ctx);
+        for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+          for (let k = 1; k <= t.paths[p]; k++) {
+            const id = tierAt(t.type, p, k);
+            const ph = id ? tierImpl(id).hooks.picked : undefined;
+            if (ph) ph(t, g.ctx);
+          }
+        }
+      }
+      g.recompute();
+      g.measureWave(g.waveDef(sv.wave));
+      return g;
+    } catch {
+      return null;
+    }
+  }
+
+  // =====================================================================================
   // Mods, derived stats, Rally boosts, auras
   // =====================================================================================
 
@@ -826,6 +915,7 @@ export class Game implements GameApi {
   }
 
   private sendWave(): void {
+    this.save = this.makeSave();
     this.wave++;
     const def = this.waveDef(this.wave);
     // keeps worldAge in step when a test or tool sets `wave` directly
@@ -2083,6 +2173,49 @@ export class Game implements GameApi {
 }
 
 const WORLD_WAVES = 30; // mirrors WORLD_AGE_WAVES; kept local so wavesToAdvance reads simply
+
+/** Version of RunSave this game writes and accepts (a save of another version starts a new run). */
+export const RUN_SAVE_VERSION = 1;
+
+/** Shape and range checks of a RunSave (anything else is refused, never half-loaded). */
+function validSave(x: unknown): x is RunSave {
+  if (!x || typeof x !== 'object') return false;
+  const s = x as RunSave;
+  const num = (v: unknown, lo = -Infinity): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo;
+  const int = (v: unknown, lo = 0, hi = Infinity): boolean => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+  if (s.v !== RUN_SAVE_VERSION) return false;
+  if (!int(s.seed, 0, 0xffffffff) || !num(s.rng) || !int(s.wave, 1) || !num(s.time, 0) || !int(s.worldAge, 0, FUTURE)
+    || !num(s.worldAgeAt) || !int(s.techLevel, 0, FUTURE) || !num(s.gold, 0) || !num(s.lives, 0) || !num(s.maxLives, 1)
+    || !int(s.level, 1) || !num(s.xp, 0) || !num(s.xpNext, 1) || !int(s.pendingPerks) || !int(s.perkPicks)
+    || !int(s.pendingEpic) || !int(s.epicPicks) || !int(s.nextId, 1) || !num(s.effRate, 0)) return false;
+  if (!s.meta || typeof s.meta !== 'object') return false;
+  for (const [k, v] of Object.entries(s.meta)) if (!META_IDS.has(k) || !int(v, 0, 1000)) return false;
+  if (!Array.isArray(s.perks) || !s.perks.every((p) => Array.isArray(p) && PERKS.some((d) => d.id === p[0]) && int(p[1], 1))) return false;
+  const st = s.stats;
+  if (!st || typeof st !== 'object' || !num(st.kills, 0) || !num(st.dealt, 0) || !num(st.goldEarned, 0) || !st.byTower) return false;
+  for (const id of TOWER_ORDER) { const b = st.byTower[id]; if (!b || !num(b.dealt, 0) || !num(b.kills, 0) || !num(b.built, 0)) return false; }
+  if (!Array.isArray(s.towers)) return false;
+  const tiles = new Set<number>(), ids = new Set<number>();
+  const blocked = buildPath().blocked;
+  for (const t of s.towers) {
+    if (!t || typeof t !== 'object' || !FAMILIES[t.type]) return false;
+    const fam = FAMILIES[t.type];
+    if (!int(t.id, 1, s.nextId - 1) || ids.has(t.id)) return false;
+    if (!int(t.c, 0, COLS - 1) || !int(t.r, 0, ROWS - 1)) return false;
+    const ti = t.r * COLS + t.c;
+    if (tiles.has(ti) || blocked[ti] || SCENERY[ti]) return false;
+    if (!int(t.age, fam.firstAge, FUTURE) || !int(t.ageUps, 0) || !int(t.pendingPicks, 0, 10) || !num(t.spent, 0)) return false;
+    if (!Array.isArray(t.lv) || t.lv.length !== 3 || !t.lv.every((v, k) => int(v, 0, TOWERS[t.type].tracks[k].max))) return false;
+    if (!Array.isArray(t.paths) || t.paths.length !== 3 || !t.paths.every((v) => int(v, 0, fam.picks))) return false;
+    if (!['first', 'strong', 'last', 'thickest'].includes(t.mode)) return false;
+    if (!int(t.lastPick, -1, 2) || !num(t.lastPickWave, -1) || !num(t.kills, 0) || !num(t.dealt, 0) || !num(t.born)
+      || !num(t.advancedAt, -1) || !num(t.cd) || !num(t.charge) || !num(t.angle)) return false;
+    if (!Array.isArray(t.ab) || t.ab.length !== AB_SLOTS || !t.ab.every((v) => num(v))) return false;
+    tiles.add(ti); ids.add(t.id);
+  }
+  return true;
+}
+const META_IDS = new Set<string>(['dmg', 'heirloom', 'gold', 'start', 'xp', 'lives', 'crit']);
 const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
 /** Shatter: Frozen enemies inside the field take this much (snare.frost.3 damage_mul, from the data). */
 const SHATTER_MUL = TIERS['snare.frost.3'].numbers.damage_mul as number;

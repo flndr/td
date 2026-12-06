@@ -6,6 +6,7 @@
 // Ground positions are in tiles; z is height above the ground in tiles (screen y = y - z).
 import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
 import type { Family } from '../art/manifest';
+import { fmt } from '../config';
 import { ABILITY_LOOK, FAMILY_DEFAULT, V_RING, V_CONTRACT, V_BURST, V_FAN, V_STRIKE, V_CLOUD, V_SHOVE, V_LINE, V_CHAIN, V_RIPPLE,
   V_COINS, V_RETICLE, V_FREEZE, V_WAVE, V_STAR, V_FLARE, V_DART, V_GOLD, V_JOLT, V_THUNDERHEAD,
   V_CRACK, V_CARPET, V_CRATER, V_IMPACT, V_BIGRING, V_TOXFLASH, V_GLOW, V_THROW, V_SPLIT, V_THICK, V_SWEEP, V_DUSTRING, V_COINFLY,
@@ -149,6 +150,10 @@ export class DayFx implements FxApi {
   xStr: string[] = new Array(MAX_TEXTS).fill('');
   xKind: TextKind[] = new Array(MAX_TEXTS).fill('dmg');
   xColor: string[] = new Array(MAX_TEXTS).fill('');
+  /** Damage numbers: where the first hit landed, the summed value (NaN if the text was not a number), how many
+   *  hits were merged into it, and its drawing scale. */
+  xAx = new Float32Array(MAX_TEXTS); xAy = new Float32Array(MAX_TEXTS);
+  xVal = new Float64Array(MAX_TEXTS); xN = new Uint16Array(MAX_TEXTS); xScale = new Float32Array(MAX_TEXTS).fill(1);
   private xCur = 0;
 
   // ---- towers ----
@@ -447,7 +452,7 @@ export class DayFx implements FxApi {
     const c0 = str.charCodeAt(0);
     const bare = (c0 >= 48 && c0 <= 57) || (c0 === 43 && str.indexOf(' ') < 0);
     if (kind === 'gold' && bare) this.coins(x, y, str);
-    if (this.low && kind === 'dmg' && rnd() < 0.5) return;
+    if (kind === 'dmg' || kind === 'crit') { this.damage(x, y, str, kind); return; }
     let ty = y - 0.2;
     let near = 0;
     for (let pass = 0; pass < 4; pass++) {
@@ -460,17 +465,79 @@ export class DayFx implements FxApi {
       near++;
       ty -= 0.26;
     }
-    if (near >= 3 && kind === 'dmg') return;
     const i = this.xCur;
     this.xCur = (i + 1) % MAX_TEXTS;
     this.xAlive[i] = 1;
     this.xx[i] = x + (rnd() - 0.5) * 0.2; this.xy[i] = ty;
-    const life = kind === 'crit' ? 0.9 : kind === 'info' ? 1.3 : kind === 'gold' ? 1.0 : 0.6;
+    const life = kind === 'info' ? 1.3 : 1.0;
     this.xLife[i] = life; this.xMax[i] = life;
     this.xStr[i] = kind === 'gold' && c0 >= 48 && c0 <= 57 ? '+' + str : str;
     this.xKind[i] = kind;
     this.xColor[i] = color ?? '';
+    this.xScale[i] = 1;
   }
+
+  /**
+   * Damage numbers, merged so a crowd stays readable: a hit landing on a patch of board that already shows a
+   * young number adds to it (one number per patch per moment; a crit makes the sum a crit); at most a few
+   * numbers live at once, crits push out plain ones, and no two overlap. The faster numbers arrive, the
+   * bigger the patches and the longer the merge window, so heavy fire shows fewer, bigger, rounded sums.
+   */
+  private damage(x: number, y: number, str: string, kind: TextKind): void {
+    const crit = kind === 'crit';
+    // arrival rate (numbers a second, smoothed) decides how coarse the merging is
+    const dt = this.time - this.dmgLast;
+    this.dmgLast = this.time;
+    this.dmgRate = this.dmgRate * Math.exp(-Math.max(0, dt) * 2) + 1; // decays at 2/s: numbers a second = 2 x this
+    const busy = Math.min(1, Math.max(0, (this.dmgRate * 2 - 8) / 40)); // 0 calm .. 1 very heavy fire
+    const px = 0.5 + busy * 0.6, py = 0.32 + busy * 0.35, win = 0.3 + busy * 0.4;
+    const v = parseAmount(str);
+    let live = 0, oldest = -1, oldestAge = -1;
+    for (let k = 0; k < MAX_TEXTS; k++) {
+      if (!this.xAlive[k]) continue;
+      const kk = this.xKind[k];
+      if (kk !== 'dmg' && kk !== 'crit') continue;
+      live++;
+      const age = this.xMax[k] - this.xLife[k];
+      if (kk === 'dmg' && age > oldestAge) { oldestAge = age; oldest = k; }
+      if (age > win || Math.abs(this.xAx[k] - x) > px || Math.abs(this.xAy[k] - y) > py) continue;
+      // merge into this one
+      if (v === v && this.xVal[k] === this.xVal[k]) {
+        this.xVal[k] += v; this.xN[k]++;
+        if (crit && kk !== 'crit') { this.xKind[k] = 'crit'; this.xLife[k] = this.xMax[k] = 0.9; }
+        this.xStr[k] = fmt(this.xVal[k]) + (this.xKind[k] === 'crit' ? '!' : '');
+        this.xScale[k] = Math.min(1.6, 1 + 0.14 * Math.log2(this.xN[k]));
+      } else if (crit && kk !== 'crit') { this.xStr[k] = str; this.xKind[k] = 'crit'; this.xLife[k] = this.xMax[k] = 0.9; }
+      return;
+    }
+    const cap = this.low ? 8 : 16;
+    let slot = -1;
+    if (live >= cap) {
+      if (!crit || oldest < 0) return;
+      slot = oldest; // a crit pushes out the oldest plain number
+    }
+    // never two overlapping: an older number in the way is dropped if plain and this is a crit, else this one is
+    const ty = y - 0.2;
+    const w = 0.07 * str.length + 0.12;
+    for (let k = 0; k < MAX_TEXTS; k++) {
+      if (!this.xAlive[k] || k === slot || this.xKind[k] === 'gold' || this.xKind[k] === 'info') continue;
+      const ow = 0.07 * this.xStr[k].length + 0.12;
+      if (Math.abs(this.xx[k] - x) * 2 > w + ow || Math.abs(this.xy[k] - ty) > 0.24) continue;
+      if (crit && this.xKind[k] === 'dmg') { this.xAlive[k] = 0; continue; }
+      return;
+    }
+    let i = slot;
+    if (i < 0) { i = this.xCur; this.xCur = (i + 1) % MAX_TEXTS; }
+    this.xAlive[i] = 1;
+    this.xx[i] = x; this.xy[i] = ty; this.xAx[i] = x; this.xAy[i] = y;
+    const life = crit ? 0.9 : 0.6;
+    this.xLife[i] = life; this.xMax[i] = life;
+    this.xStr[i] = v === v ? fmt(v) + (crit ? '!' : '') : str;
+    this.xKind[i] = kind; this.xColor[i] = '';
+    this.xVal[i] = v; this.xN[i] = 1; this.xScale[i] = 1;
+  }
+  private dmgLast = 0;
+  private dmgRate = 0;
 
   private coins(x: number, y: number, str: string): void {
     let v = 0;
@@ -889,6 +956,18 @@ export class DayFx implements FxApi {
     if (k === 'pebble' || k === 'arrow' || k === 'bolt') { if (rnd() < 0.35) this.p(K_PUFF, PUFF_DUST, x, y, 0.03, 0, 0, 0.1, 0.35, 0.05, 0.1, 2); }
     else if (k === 'laser') { if (rnd() < 0.5) this.p(K_GLINT, GLINT_CYAN, x, y, 0.12, 0, 0, 0, 0.15, 0.08, 0, 0); }
   }
+}
+
+const SUFFIX: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12, Qa: 1e15, Qi: 1e18 };
+/** The simulation's damage text ("8,808", "19.8K!", "5.77e29") back to a number; NaN if it is not one. */
+function parseAmount(str: string): number {
+  let s = str;
+  if (s.endsWith('!')) s = s.slice(0, -1);
+  s = s.replace(/,/g, '');
+  const m = /^(-?[0-9.]+(?:e[+-]?[0-9]+)?)([A-Za-z]*)$/.exec(s);
+  if (!m) return NaN;
+  const mul = m[2] ? SUFFIX[m[2]] : 1;
+  return mul === undefined ? NaN : parseFloat(m[1]) * mul;
 }
 
 /** Shots a second of a tower, boosts included (dynamic multipliers read defensively). */

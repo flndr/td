@@ -11,6 +11,67 @@ export const industrial: AgeArt | null = {
     ppt: 78,
     origin: [0, 39],
     bytes: 257536,
+    front: {
+      image: "art/industrial/board-front.webp",
+      bytes: 22426,
+      sprites: [
+        {
+          frame: [1, 1, 112, 144, 56, 102],
+          at: [468, 76],
+          y: 0.48,
+        },
+        {
+          frame: [114, 1, 121, 120, 60, 101],
+          at: [628, 78],
+          y: 0.5,
+        },
+        {
+          frame: [239, 254, 40, 42, 20, 24],
+          at: [729, 113],
+          y: 0.95,
+        },
+        {
+          frame: [1, 333, 57, 41, 27, 21],
+          at: [741, 152],
+          y: 1.45,
+        },
+        {
+          frame: [145, 254, 47, 52, 27, 50],
+          at: [125, 987],
+          y: 12.15,
+        },
+        {
+          frame: [86, 254, 58, 63, 36, 60],
+          at: [31, 991],
+          y: 12.2,
+        },
+        {
+          frame: [1, 146, 63, 107, 32, 87],
+          at: [741, 1018],
+          y: 12.55,
+        },
+        {
+          frame: [59, 333, 30, 19, 16, 10],
+          at: [710, 1069],
+          y: 13.2,
+        },
+        {
+          frame: [65, 146, 151, 84, 76, 51],
+          at: [78, 1080],
+          y: 13.35,
+        },
+        {
+          frame: [1, 254, 84, 78, 42, 51],
+          at: [663, 1092],
+          y: 13.5,
+        },
+        {
+          frame: [193, 254, 45, 43, 22, 26],
+          at: [745, 1100],
+          y: 13.6,
+        },
+      ],
+    },
   },
   towers: {
     shooter: {
@@ -454,7 +515,7 @@ export const industrial: AgeArt | null = {
   },
   units: {
     image: "art/industrial/units.webp",
-    bytes: 161060,
+    bytes: 161062,
     kinds: {
       mite: {
         kind: "mite",

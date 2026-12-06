@@ -99,6 +99,10 @@ export const artLoading = signal(false); // the renderer still waits for images 
 export const titleArt = signal<'loading' | 'ready'>('loading');
 /** PLAY was tapped while the first board was still loading: the run starts as soon as it has arrived. */
 export const starting = signal(false);
+/** A saved run that can be continued (title: "Continue run: wave N"). */
+export const resume = signal<{ wave: number } | null>(null);
+/** A short line on the board (e.g. "Run restored: wave 12 starts over"); null = none. */
+export const notice = signal<string | null>(null);
 
 export const armed = signal<TowerId | null>(null);
 /** A locked family tapped in the tray: the info line says what unlocks it. */
@@ -136,7 +140,10 @@ export const lifeHit = signal(0);
 
 // ---------- actions (installed by shell.ts) ----------
 export interface Controller {
+  /** New run (abandons a saved run in progress, which pays like a lost run at its wave). */
   play(): void;
+  /** Continue the saved run at the start of its wave. */
+  continueRun(): void;
   openLab(from: 'title' | 'over'): void;
   closeLab(): void;
   toTitle(): void;

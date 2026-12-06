@@ -381,5 +381,5 @@ export const TOWERS = {
   marksman: { id: 'sharpshooter', name: 'Sharpshooter', build: sharpshooter },
   rally: { id: 'signal-tower', name: 'Signal Tower', build: signalTower, idle: { frames: 6, fps: 4 }, tallOk: true },
   plague: { id: 'chem-works', name: 'Chem Works', build: chemWorks },
-  storm: { id: 'tesla-coil', name: 'Tesla Coil', build: teslaCoil, idle: { frames: 4, fps: 10 } },
+  storm: { id: 'lightning-cage', name: 'Lightning Cage', build: teslaCoil, idle: { frames: 4, fps: 10 } },
 };

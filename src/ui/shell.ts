@@ -18,9 +18,10 @@ import { shardsFor, metaCost, metaDefs, towerOrder, fmt, tdef } from './data';
 import { ABILITY_DATA, familyOf, SLOT_OF, slotIx } from './abilityData';
 import { fillCardNumbers } from './ages/cardNumbers';
 import type { CardNumberSeg, PathSlot, PickOffer, TowerView, TrackView, AdvanceView } from './ages/types';
-import { load, save, type PlanSlot, type Speed } from '../save';
+import { clearRun, load, loadRun, save, saveRun, type PlanSlot, type RunRecord, type Speed } from '../save';
 import { audio } from '../audio';
-import { abilitySound, advanceSound, pickReadySound, techLevelSound, worldAgeSound } from '../audio-map';
+// world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
+import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
 import { COLS, ROWS } from '../config';
 import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
@@ -31,7 +32,8 @@ import type {
 } from '../types';
 
 export interface Impl {
-  Game: new (opts: GameOptions) => GameApi;
+  /** `fromSave` (static, added with run saves): a validated restore, null for a bad, old or foreign save. */
+  Game: (new (opts: GameOptions) => GameApi) & { fromSave?(save: unknown, opts?: GameOptions): GameApi | null };
   Fx: new () => FxApi;
   Renderer: new (canvas: HTMLCanvasElement, fx: FxApi, view: ViewState) => RendererApi;
 }
@@ -122,7 +124,17 @@ export function startApp(impl: Impl): void {
   let bestAgeAtStart = data.bestAge;
   let startAskAt = -1;       // PLAY tapped while the first board was loading (ms), -1 = not waiting
   const warmed = new Set<string>(); // tower forms whose art was requested ahead of an Advance
+  let savedWave = -1;        // wave whose start was last written to the run save
+  let noticeUntil = 0;
   game = makeGame();
+  // A run in progress from an earlier visit (reload, discarded tab): restored now, offered on the title.
+  let resumeRec: RunRecord | null = loadRun();
+  if (resumeRec && impl.Game.fromSave) {
+    let g: GameApi | null = null;
+    try { g = impl.Game.fromSave(resumeRec.snap, { fx, sfx }); } catch { g = null; }
+    if (g) { game = g; renderer.setState(g); fx.clear(); S.resume.value = { wave: resumeRec.wave }; }
+    else { clearRun(); resumeRec = null; } // bad, old or foreign: a clean new run
+  } else resumeRec = null; // a build that cannot restore yet keeps the record for one that can
 
   function persist(): void {
     S.saveData.value = { ...data, meta: { ...data.meta }, plans: { ...data.plans }, lastPicks: { ...data.lastPicks } };
@@ -178,7 +190,46 @@ export function startApp(impl: Impl): void {
     sync();
   }
 
+  /** The saved run is given up (New run on the title): it pays exactly what losing at its wave pays. */
+  function abandonSaved(): void {
+    const r = resumeRec;
+    resumeRec = null;
+    S.resume.value = null;
+    clearRun();
+    if (!r || r.wave <= 0) return;
+    data.best = Math.max(data.best, r.wave);
+    data.bestAge = Math.max(data.bestAge, r.maxWorld);
+    data.shards += shardsFor(r.wave);
+    data.runs += 1;
+    persist();
+  }
+
+  /** Writes the run as it stood at the start of the current wave (never throws; storage may refuse). */
+  function persistRun(): void {
+    if (runEnded || !game.started || game.over || resumeRec || S.screen.value !== 'run') return;
+    let snap: unknown = null;
+    try { snap = game.snapshot?.() ?? null; } catch { snap = null; }
+    if (!snap) return;
+    const wave = (snap as { wave?: number }).wave ?? game.wave;
+    saveRun({ snap, wave, playTime, maxWorld, savedAt: Date.now() });
+  }
+
+  function continueRun(): void {
+    const r = resumeRec;
+    if (!r) { newRun(); return; }
+    resumeRec = null;
+    S.resume.value = null;
+    resetRunUi();
+    playTime = r.playTime;
+    maxWorld = Math.max(maxWorld, r.maxWorld) as AgeIx;
+    savedWave = game.wave;
+    S.screen.value = 'run';
+    S.notice.value = `Run restored: wave ${fmt(r.wave)} starts over. Tap START when you are ready.`;
+    noticeUntil = performance.now() + 9000;
+  }
+
   function newRun(): void {
+    if (resumeRec) abandonSaved();
     game = makeGame();
     resetRunUi();
     S.screen.value = 'run';
@@ -193,6 +244,7 @@ export function startApp(impl: Impl): void {
   function endRun(): { shards: number; best: boolean } {
     if (runEnded || !game.started) return { shards: 0, best: false };
     runEnded = true;
+    clearRun();
     const w = game.wave;
     const shards = shardsFor(w);
     const best = w > data.best;
@@ -424,6 +476,8 @@ export function startApp(impl: Impl): void {
   function sync(): void {
     const g = game;
     handleEvents();
+    if (g.started && g.wave !== savedWave && S.screen.value === 'run') { savedWave = g.wave; persistRun(); }
+    if (S.notice.value && (performance.now() > noticeUntil || g.started)) S.notice.value = null;
     batch(() => {
       const gd = Math.floor(g.gold);
       if (gd - prevGold >= Math.max(20, prevGold * 0.08) && S.screen.value === 'run') S.goldBump.value++;
@@ -523,7 +577,6 @@ export function startApp(impl: Impl): void {
       if (ev.kind === 'worldAge') {
         noteWorld();
         bannerQ.push({ kind: 'world', key: ++seq, age: ev.age, defeated: ev.age > 0 ? AGES[ev.age - 1].boss : null, changes: worldChanges(ev.age) });
-        sound(worldAgeSound());
         iconUntil = performance.now() + 15000;
       } else if (ev.kind === 'tech') {
         const fresh = { ...S.fresh.value };
@@ -536,7 +589,6 @@ export function startApp(impl: Impl): void {
           tierId: src.tierId, unlocked: ev.unlocked, epic: true, advanced: src.advanced,
         });
         epicAuto = true;
-        sound(techLevelSound());
       } else if (ev.kind === 'epic') {
         epicAuto = true;
       } else if (ev.kind === 'pick') {
@@ -886,6 +938,11 @@ export function startApp(impl: Impl): void {
   };
 
   S.setController({
+    continueRun() {
+      uiTap();
+      if (startAskAt >= 0 || !resumeRec) return;
+      continueRun();
+    },
     play() {
       uiTap();
       if (startAskAt >= 0) return;
@@ -1243,11 +1300,12 @@ export function startApp(impl: Impl): void {
       audio.suspend();
       if (S.screen.value === 'run' && !game.over && !S.paused.value && !modal()) pause();
       save(data);
+      persistRun();
     } else if (data.sound) {
       audio.resume();
     }
   });
-  window.addEventListener('pagehide', () => save(data));
+  window.addEventListener('pagehide', () => { save(data); persistRun(); });
 
   // Desktop keyboard shortcuts.
   window.addEventListener('keydown', (e) => {

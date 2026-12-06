@@ -332,7 +332,7 @@ export const RARITY = [
 // ---- Permanent upgrades bought with shards between runs. ----
 // Each level multiplies (compounds), so permanent upgrades are worth ages, not a few waves (lead's ruling).
 export const META: MetaDef[] = [
-  { id: 'dmg', name: 'Overdrive', desc: 'x1.08 tower damage per level', max: 30 },
+  { id: 'dmg', name: 'Overdrive', desc: 'x1.1 tower damage per level', max: 30 },
   { id: 'heirloom', name: 'Heirloom', desc: 'Every age step costs 4% less per level', max: 12 },
   { id: 'gold', name: 'Salvage', desc: 'x1.06 gold from kills per level', max: 20 },
   { id: 'start', name: 'Head Start', desc: '+60 starting gold', max: 20 },
@@ -342,10 +342,10 @@ export const META: MetaDef[] = [
 ];
 /** Age-step price multiplier from Heirloom levels. */
 export function heirloomMul(meta: MetaLevels): number { return Math.pow(0.96, meta.heirloom || 0); }
-export function metaCost(n: number): number { return Math.round(4 * Math.pow(1.38, n)); }
+export function metaCost(n: number): number { return Math.round(8 * Math.pow(1.24, n)); }
 export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 5); }
 export function applyMeta(m: Mods, meta: MetaLevels): Mods {
-  m.dmg *= Math.pow(1.08, meta.dmg || 0);
+  m.dmg *= Math.pow(1.1, meta.dmg || 0);
   m.gold *= Math.pow(1.06, meta.gold || 0);
   m.xp *= Math.pow(1.08, meta.xp || 0);
   m.crit += 0.02 * (meta.crit || 0);

@@ -36,7 +36,7 @@ import {
 const MAX_ITEMS = 2048;
 const NBUCKET = 512;      // sort buckets: 1/24 tile each over y -2 .. 19
 const BUCKET_PER_TILE = 24;
-const BAR_COLS = 20, BAR_ROWS = 64; // health-bar thinning grid: 0.5 x 0.28 tiles over y -1.5 .. 16.4
+const BAR_COLS = 14, BAR_ROWS = 45; // health-bar thinning grid: 0.75 x 0.4 tiles over y -1.5 .. 16.5
 const MAX_BARS = 512;
 const FRONT_ITEM = 1 << 20; // sort items at or above this are front-scenery sprites: FRONT_ITEM + slot * 4096 + index
 const FRONT_ALL = 1, FRONT_ABOVE = 2, FRONT_BELOW = 3;
@@ -484,7 +484,8 @@ export class SpriteRenderer implements RendererApi {
       const gx = z.x * S, gy = (z.y + 0.5) * S, r = z.r * S;
       switch (kind) {
         case 'pool': {
-          // glossy poison pool: dark rim, green body, a highlight, bubbles
+          // glossy poison pool: dark rim, green body, a highlight, bubbles; translucent, so the lane stays readable
+          a *= 0.6;
           ctx.globalAlpha = a * 0.9;
           const s = bk.scorch[2];
           ctx.drawImage(s.c, gx - r * 1.15, gy - r * 0.95, r * 2.3, r * 1.9);
@@ -512,16 +513,41 @@ export class SpriteRenderer implements RendererApi {
           }
           break;
         }
-        case 'scar': case 'road': {
+        case 'scar': {
           const x1 = z.x1 * S, y1 = (z.y1 + 0.5) * S;
           ctx.globalAlpha = a;
           ctx.lineCap = 'round';
-          ctx.lineWidth = Math.max(3, (kind === 'road' ? z.r * 2 : 0.16) * S);
-          ctx.strokeStyle = kind === 'road' ? 'rgba(120,80,0,0.45)' : 'rgba(10,60,50,0.5)';
+          ctx.lineWidth = Math.max(3, 0.16 * S);
+          ctx.strokeStyle = 'rgba(10,60,50,0.5)';
           ctx.beginPath(); ctx.moveTo(gx, gy + 1); ctx.lineTo(x1, y1 + 1); ctx.stroke();
           ctx.lineWidth *= 0.7;
-          ctx.strokeStyle = kind === 'road' ? '#F2C431' : ROLE.marksman;
+          ctx.strokeStyle = ROLE.marksman;
           ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
+          break;
+        }
+        case 'road': {
+          // Golden Road: a thin gilded sheen on the road, never hiding it: a translucent gold wash, two fine
+          // gold edges and a slow glint travelling along it (the road, units and gate stay readable)
+          const x1 = z.x1 * S, y1 = (z.y1 + 0.5) * S;
+          const len = Math.hypot(x1 - gx, y1 - gy) || 1;
+          const w = Math.max(4, Math.min(z.r * 2, 0.7) * S);
+          const nx = (-(y1 - gy) / len) * w * 0.5, ny = ((x1 - gx) / len) * w * 0.5;
+          ctx.lineCap = 'butt';
+          ctx.globalAlpha = a * 0.2;
+          ctx.lineWidth = w; ctx.strokeStyle = '#F6CF4A';
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.globalAlpha = a * 0.5;
+          ctx.lineWidth = Math.max(1, 1.2 * this.dpr); ctx.strokeStyle = '#FFE08A';
+          ctx.beginPath();
+          ctx.moveTo(gx + nx, gy + ny); ctx.lineTo(x1 + nx, y1 + ny);
+          ctx.moveTo(gx - nx, gy - ny); ctx.lineTo(x1 - nx, y1 - ny);
+          ctx.stroke();
+          ctx.globalAlpha = a * 0.55;
+          ctx.lineCap = 'round';
+          ctx.setLineDash([0.35 * S, 3 * S]); ctx.lineDashOffset = -(nowMs / 1000) * S * 0.9 - i * S;
+          ctx.lineWidth = w * 0.35; ctx.strokeStyle = '#FFF6D8';
+          ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(x1, y1); ctx.stroke();
+          ctx.setLineDash([]); ctx.lineDashOffset = 0;
           break;
         }
         case 'dust': {
@@ -901,7 +927,7 @@ export class SpriteRenderer implements RendererApi {
       if (s & SM_GILDED) spr(ctx, m[MARK_GILD0 + ((blink + i + 1) & 1)], gx + 5 * u1, gy);
     }
     // health bars: large units only; bosses get a wide labelled bar. In a crowd the bars of ordinary units are
-    // thinned to one per small patch of board (0.5 x 0.28 tiles), so a packed column of brutes shows a readable
+    // thinned to one per patch of board (0.75 x 0.4 tiles), so a packed column of brutes shows a readable
     // scatter of bars instead of a solid green slab. Bosses and champions always get theirs.
     const occ = this.barOcc;
     occ.fill(0);
@@ -915,7 +941,7 @@ export class SpriteRenderer implements RendererApi {
         if (head !== (pass === 0)) continue;
         if (!BIG_UNIT[u] || (e.hp >= e.maxHp && e.shield >= e.maxShield && u !== 'boss')) continue;
         const top = this.unitTop(e, i) / PPT;
-        const cx = (e.x / 0.5) | 0, cy = ((e.y - top + 1.5) / 0.28) | 0;
+        const cx = (e.x / 0.75) | 0, cy = ((e.y - top + 1.5) / 0.4) | 0;
         const ci = (cy < 0 ? 0 : cy >= BAR_ROWS ? BAR_ROWS - 1 : cy) * BAR_COLS + (cx < 0 ? 0 : cx >= BAR_COLS ? BAR_COLS - 1 : cx);
         if (!head && occ[ci]) continue;
         occ[ci] = 1;
@@ -1430,7 +1456,7 @@ export class SpriteRenderer implements RendererApi {
       const s = this.textSlot(i, fx.xStr[i], fx.xKind[i], fx.xColor[i]);
       const f = fx.xLife[i] / fx.xMax[i];
       const age = fx.xMax[i] - fx.xLife[i];
-      const pop = fx.xKind[i] === 'crit' && age < 0.12 ? 1 + (0.12 - age) * 4 : 1;
+      const pop = (fx.xKind[i] === 'crit' && age < 0.12 ? 1 + (0.12 - age) * 4 : 1) * (fx.xScale[i] || 1);
       ctx.globalAlpha = Math.min(1, f * 3);
       const x = Math.max(s.w / 2, Math.min(this.W - s.w / 2, fx.xx[i] * S)), y = (fx.xy[i] + 0.5) * S;
       if (pop !== 1) ctx.drawImage(s.c, 0, 0, s.w, s.h, x - (s.w * pop) / 2, y - (s.h * pop) / 2, s.w * pop, s.h * pop);

@@ -98,3 +98,45 @@ export function save(data: SaveData): void {
     /* storage full, blocked or missing: keep going in memory */
   }
 }
+
+// ---------- run in progress (resume after a reload or a discarded tab) ----------
+// Its own key, so a broken or foreign run save can never cost the permanent progress above.
+const RUN_KEY = 'age-of-defense.run.v1';
+
+/** What the shell stores per run: the game's snapshot (GameApi.snapshot, opaque here) plus shell-side figures. */
+export interface RunRecord {
+  snap: unknown;        // RunSave of the game; validated only by Game.fromSave
+  wave: number;         // the wave the snapshot starts (for the title's "Continue run: wave N")
+  playTime: number;     // seconds played before that wave
+  maxWorld: number;     // furthest world age of the run
+  savedAt: number;      // Date.now()
+}
+
+/** The stored run, or null (none, unreadable or not the expected shape). Never throws. */
+export function loadRun(): RunRecord | null {
+  try {
+    const raw = storage()?.getItem(RUN_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw) as Partial<RunRecord> | null;
+    if (!o || typeof o !== 'object' || !o.snap || typeof o.snap !== 'object') return null;
+    return { snap: o.snap, wave: num(o.wave, 0), playTime: num(o.playTime, 0), maxWorld: Math.min(5, num(o.maxWorld, 0)), savedAt: num(o.savedAt, 0) };
+  } catch {
+    return null;
+  }
+}
+
+/** Stores the run; false when storage is full, blocked or missing (the game carries on without). */
+export function saveRun(r: RunRecord): boolean {
+  try {
+    const s = storage();
+    if (!s) return false;
+    s.setItem(RUN_KEY, JSON.stringify(r));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearRun(): void {
+  try { storage()?.removeItem(RUN_KEY); } catch { /* nothing to clear */ }
+}

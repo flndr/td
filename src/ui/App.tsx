@@ -3,7 +3,7 @@ import { Dock } from './Dock';
 import { AgesRow, Hud, WaveRow } from './Hud';
 import { GameOver, Lab, PauseMenu, RotateHint, Title } from './Overlays';
 import { BannerLayer, RefLayer, SheetLayer, Spot } from './Sheets';
-import { act, artLoading, banner, menu, over, paused, ref, rotate, screen, sheet, spot } from './store';
+import { act, artLoading, banner, menu, notice, over, paused, ref, rotate, screen, sheet, spot } from './store';
 import { PlayIcon } from './icons';
 
 export function App() {
@@ -29,6 +29,9 @@ export function App() {
           </div>
           {sc === 'run' && artLoading.value && !o && (
             <div class="art-loading" role="status"><i />Loading art…</div>
+          )}
+          {sc === 'run' && notice.value && !o && !modal && (
+            <div class="board-notice" role="status">{notice.value}</div>
           )}
           {sc === 'run' && p && !m && !o && !modal && (
             <button class="paused-banner" onClick={() => act().resume()} aria-label="Paused. Tap to resume">

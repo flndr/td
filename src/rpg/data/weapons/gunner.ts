@@ -7,7 +7,7 @@
 // Cap needed in the fight: fire rate at most 40/s. A full Rapid Fire Gatling at full spin reaches about 43/s
 // (10 x 1.45 x 1.5 x 2.0), and Target Lock (gunner+beam) multiplies on top of that. The sheet may show more; the
 // fight fires at most 40 shots per second. Chances and armour shares carry max 100; counts are integers.
-// Stagger: the fight weakens it on champions and bosses (README ruling); designed for ordinary enemies.
+// Stuns: the fight weakens them on champions and bosses (README ruling); designed for ordinary enemies.
 import type { MechanicDef, NodeDef, PairDef, PairId, RankDef, Req, StatDef, WeaponDef, WeaponId } from '../../contract';
 
 const KEYSTONE_LEVEL = 12;      // RULES.keystoneLevel
@@ -26,10 +26,10 @@ const STATS: StatDef[] = [
   { id: 'gunner.twinEvery', label: 'Shots per extra bullet', base: 4, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.ricochets', label: 'Ricochets', base: 0, conditional: true, min: 0, integer: true },
   { id: 'gunner.ricochetReach', label: 'Ricochet reach', digits: 1, base: 8, conditional: true },
-  { id: 'gunner.armorPen', label: 'Armour penetration', unit: '%', base: 0, max: 100 },
-  { id: 'gunner.staggerEvery', label: 'Hits per stagger', base: 8, lowerIsBetter: true, conditional: true, min: 2, integer: true },
-  { id: 'gunner.staggerTime', label: 'Stagger', unit: 's', digits: 1, base: 0.3, conditional: true },
-  { id: 'gunner.shred', label: 'Armour shred per hit', unit: '%', base: 2, conditional: true, max: 100 },
+  { id: 'gunner.armorPen', label: 'Armour ignored', unit: '%', base: 0, min: 0, max: 100 },
+  { id: 'gunner.staggerEvery', label: 'Hits per stun', base: 8, lowerIsBetter: true, conditional: true, min: 2, integer: true },
+  { id: 'gunner.staggerTime', label: 'Stun', unit: 's', digits: 1, base: 0.3, conditional: true },
+  { id: 'gunner.shred', label: 'Armour shred per hit', unit: '%', base: 2, conditional: true, min: 0, max: 100 },
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
   { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 15, conditional: true },
@@ -57,8 +57,8 @@ const MECHANICS: MechanicDef[] = [
     stats: ['gunner.armorPen'],
   },
   {
-    id: 'gunner.stagger', name: 'Stagger',
-    text: 'Every {gunner.staggerEvery}th hit on the same enemy staggers it: it stops for {gunner.staggerTime}.',
+    id: 'gunner.stagger', name: 'Stun Rounds',
+    text: 'Every {gunner.staggerEvery}th hit on the same enemy stuns it for {gunner.staggerTime}.',
     stats: ['gunner.staggerEvery', 'gunner.staggerTime'],
   },
   {
@@ -124,7 +124,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/ricochet', kind: 'mechanic', name: 'Ricochet', glyph: 'split', path: 'rapid', col: 0, row: 5,
     ranks: [
-      { text: 'A bullet that kills its target flies on to the nearest enemy within 8', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 1 }] },
+      { text: 'A bullet that kills its target flies on to the nearest enemy within 8, once', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 1 }] },
       { text: 'A bullet that kills its target flies on to the nearest enemy within 8, up to 2 times', mods: [{ stat: 'gunner.ricochets', op: 'add', value: 2 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:gunner/twin-feed' }], grants: ['gunner.ricochet'],
@@ -156,8 +156,8 @@ const PRIMARY: NodeDef[] = [
     cost: [2, 2], requires: [{ node: 'p:gunner/heavy-calibre' }], grants: ['gunner.armorPen'],
   },
   {
-    id: 'p:gunner/stagger', kind: 'mechanic', name: 'Stagger Rounds', glyph: 'stagger', path: 'heavy', col: 2, row: 3,
-    ranks: [{ text: 'Every 8th hit on the same enemy stops it for 0.3 s' }],
+    id: 'p:gunner/stagger', kind: 'mechanic', name: 'Stun Rounds', glyph: 'stagger', path: 'heavy', col: 2, row: 3,
+    ranks: [{ text: 'Every 8th hit on the same enemy stuns it for 0.3 s' }],
     cost: [2], requires: [{ node: 'p:gunner/heavy-calibre' }], grants: ['gunner.stagger'],
   },
   {
@@ -173,7 +173,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/autocannon', kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 2.5, row: 6,
     ranks: [{
-      text: 'Heavy-calibre barrel. Damage +90%, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy staggers it',
+      text: 'Heavy-calibre barrel. Damage +90%, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
       mods: [
         { stat: 'damage', op: 'mul', value: 1.9 },
         { stat: 'rate', op: 'mul', value: 0.55 },
@@ -386,6 +386,7 @@ export const WEAPON: WeaponDef = {
 
 const keystoneReqs = (secondary: WeaponId, pair: PairId): Req[] => [
   { level: HYBRID_LEVEL },
+  { tree: 'p:gunner', points: 10 },
   { tree: `s:${secondary}`, points: 6 },
   { tree: `x:${pair}`, points: 4 },
 ];
@@ -542,18 +543,18 @@ const GUNNER_BEAM: PairDef = {
     },
     {
       id: 'gunner+beam.volley', name: 'Lock Volley',
-      text: 'Each time Lock fills, the tower fires an instant volley of {gunner+beam.volley} bullets at the target.',
-      stats: ['gunner+beam.volley'],
+      text: 'Each time Lock fills ({beam.lockTime} on one target), the tower fires an instant volley of {gunner+beam.volley} bullets at the target.',
+      stats: ['gunner+beam.volley', 'beam.lockTime'],
     },
     {
       id: 'gunner+beam.burnThrough', name: 'Searing Lock',
-      text: 'At full Lock, shots ignore {gunner+beam.lockPen} of the target\'s armour.',
-      stats: ['gunner+beam.lockPen'],
+      text: 'At full Lock, shots ignore {gunner+beam.lockPen} of the target\'s armour, scaled by Lock strength ({beam.lockPower}).',
+      stats: ['gunner+beam.lockPen', 'beam.lockPower'],
     },
     {
       id: 'gunner+beam.tracking', name: 'Tracking Optics',
-      text: 'At full Lock, crit chance +{gunner+beam.lockCrit}.',
-      stats: ['gunner+beam.lockCrit'],
+      text: 'At full Lock, crit chance +{gunner+beam.lockCrit}, scaled by Lock strength ({beam.lockPower}).',
+      stats: ['gunner+beam.lockCrit', 'beam.lockPower'],
     },
     {
       id: 'gunner+beam.fixation', name: 'Fixation',
@@ -574,7 +575,10 @@ const GUNNER_BEAM: PairDef = {
   nodes: [
     {
       id: 'x:gunner+beam/deep-lock', kind: 'hybrid', name: 'Deep Lock', glyph: 'lock', col: 0.5, row: 0,
-      ranks: ranks(2, (r) => ({ text: `Full Lock: fire rate +${40 + 15 * r}%`, mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 15 * r }] })),
+      ranks: ranks(2, (r) => ({
+        text: `Lock fills ${0.5 * r} s sooner; full Lock: fire rate +${40 + 15 * r}%`,
+        mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 15 * r }, { stat: 'beam.lockTime', op: 'add', value: -0.5 * r }],
+      })),
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'rapid', points: 4 }, { tree: 's:beam', points: 3 }],
     },
     {
@@ -664,8 +668,8 @@ const GUNNER_CANNON: PairDef = {
     {
       // Fight: the count is blastEvery x cannon.fuse / 100, rounded, at least 3.
       id: 'gunner+cannon.blast', name: 'Detonator Rounds',
-      text: 'Every {gunner+cannon.blastEvery}th hit is an explosive round: it deals {gunner+cannon.blastMult} damage and explodes. The Cannon mastery\'s fuse ({cannon.fuse}) shortens the count.',
-      stats: ['gunner+cannon.blastEvery', 'gunner+cannon.blastMult'],
+      text: 'Every {gunner+cannon.blastEvery}th hit is an explosive round: it deals {gunner+cannon.blastMult} damage and explodes for {cannon.payload} of that hit on every enemy within {cannon.radius}. The Cannon mastery\'s fuse ({cannon.fuse}) shortens the count.',
+      stats: ['gunner+cannon.blastEvery', 'gunner+cannon.blastMult', 'cannon.payload', 'cannon.radius', 'cannon.fuse'],
     },
     {
       id: 'gunner+cannon.primedCrits', name: 'Primed Crits',
@@ -679,8 +683,8 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.barrage', name: 'Saturation Barrage',
-      text: 'Every {gunner+cannon.barrageEvery} hits call a barrage: {gunner+cannon.barrageShells} shells land over 1.5 s on the most crowded spot in range, each {gunner+cannon.barrageDamage} of the tower\'s damage within 6. At most one barrage every 2 s.',
-      stats: ['gunner+cannon.barrageEvery', 'gunner+cannon.barrageShells', 'gunner+cannon.barrageDamage'],
+      text: 'Every {gunner+cannon.barrageEvery} hits call a barrage: {gunner+cannon.barrageShells} shells land over 1.5 s on the most crowded spot in range, each an explosion of {gunner+cannon.barrageDamage} of the tower\'s damage within {cannon.radius}. At most one barrage every 2 s.',
+      stats: ['gunner+cannon.barrageEvery', 'gunner+cannon.barrageShells', 'gunner+cannon.barrageDamage', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.shellRounds', name: 'Shell Rounds',
@@ -689,8 +693,8 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.limpet', name: 'Limpet Rounds',
-      text: 'Hits stick charges on the target. At {gunner+cannon.limpetMax} charges, or when it dies, they all go off as one explosion: {gunner+cannon.limpetDamage} of the tower\'s damage per charge.',
-      stats: ['gunner+cannon.limpetMax', 'gunner+cannon.limpetDamage'],
+      text: 'Hits stick charges on the target. At {gunner+cannon.limpetMax} charges, or when it dies, they all go off as one explosion within {cannon.radius}: {gunner+cannon.limpetDamage} of the tower\'s damage per charge.',
+      stats: ['gunner+cannon.limpetMax', 'gunner+cannon.limpetDamage', 'cannon.radius'],
     },
   ],
   nodes: [
@@ -701,7 +705,10 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'x:gunner+cannon/packed-charges', kind: 'hybrid', name: 'Packed Charges', glyph: 'blast', col: 2, row: 0,
-      ranks: ranks(2, (r) => ({ text: `Explosive rounds deal ${3 + r}x damage`, mods: [{ stat: 'gunner+cannon.blastMult', op: 'add', value: r }] })),
+      ranks: ranks(2, (r) => ({
+        text: `Explosive rounds deal ${3 + r}x damage; explosion damage +${5 * r} points`,
+        mods: [{ stat: 'gunner+cannon.blastMult', op: 'add', value: r }, { stat: 'cannon.payload', op: 'add', value: 5 * r }],
+      })),
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:cannon', points: 3 }],
     },
     {
@@ -777,8 +784,8 @@ const GUNNER_MISSILE: PairDef = {
   mechanics: [
     {
       id: 'gunner+missile.guided', name: 'Seeker Rounds',
-      text: 'Bullets curve onto their target and never miss a moving enemy.',
-      stats: [],
+      text: 'Bullets curve onto their target and never miss a moving enemy. A bullet whose target dies first turns to another enemy within {missile.seekReach}, up to {missile.redirects} times.',
+      stats: ['missile.redirects', 'missile.seekReach'],
     },
     {
       id: 'gunner+missile.fan', name: 'Fan Tracking',
@@ -787,14 +794,14 @@ const GUNNER_MISSILE: PairDef = {
     },
     {
       id: 'gunner+missile.rocket', name: 'Micro-Rockets',
-      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in and bursts for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within 4.',
+      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in and explodes for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within 4.',
       stats: ['gunner+missile.rocketEvery', 'gunner+missile.rocketDamage'],
     },
     {
       // Fragments do not split again and do not count as hits for counters.
       id: 'gunner+missile.swarm', name: 'Swarm Fire',
-      text: 'Each bullet that hits splits into {gunner+missile.fragments} homing fragments that seek other enemies, each with {gunner+missile.fragmentDamage} of its damage.',
-      stats: ['gunner+missile.fragments', 'gunner+missile.fragmentDamage'],
+      text: 'Each bullet that hits splits into {gunner+missile.fragments} homing fragments that seek other enemies within {missile.seekReach}, each with {gunner+missile.fragmentDamage} of its damage.',
+      stats: ['gunner+missile.fragments', 'gunner+missile.fragmentDamage', 'missile.seekReach'],
     },
   ],
   nodes: [
@@ -802,7 +809,7 @@ const GUNNER_MISSILE: PairDef = {
       id: 'x:gunner+missile/fan-tracking', kind: 'hybrid', name: 'Fan Tracking', glyph: 'homing', col: 0.5, row: 0,
       ranks: [{ text: 'Bullets in a row steer to different enemies near the target, up to 3, never to one already as good as dead' }],
       cost: [2], requires: [{ tree: 'p:gunner', path: 'rapid', points: 4 }, { tree: 's:missile', points: 3 }],
-      grants: ['gunner+missile.fan'],
+      grants: ['gunner+missile.fan', 'missile.overkillGuard'],
     },
     {
       id: 'x:gunner+missile/gap-finder', kind: 'hybrid', name: 'Gap Finder', glyph: 'armor', col: 2, row: 0,
@@ -818,8 +825,8 @@ const GUNNER_MISSILE: PairDef = {
     {
       id: 'x:gunner+missile/micro-rockets', kind: 'hybrid', name: 'Micro-Rockets', glyph: 'missile', col: 5, row: 0,
       ranks: [
-        { text: 'Every 6th shot is a micro-rocket: it homes in and bursts for 150% of the tower\'s damage within 4' },
-        { text: 'Every 4th shot is a micro-rocket: it homes in and bursts for 150% of the tower\'s damage within 4', mods: [{ stat: 'gunner+missile.rocketEvery', op: 'add', value: -2 }] },
+        { text: 'Every 6th shot is a micro-rocket: it homes in and explodes for 150% of the tower\'s damage within 4' },
+        { text: 'Every 4th shot is a micro-rocket: it homes in and explodes for 150% of the tower\'s damage within 4', mods: [{ stat: 'gunner+missile.rocketEvery', op: 'add', value: -2 }] },
       ],
       cost: [2, 2], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:missile', points: 3 }],
       grants: ['gunner+missile.rocket'],
@@ -837,7 +844,7 @@ const GUNNER_MISSILE: PairDef = {
     {
       id: 'x:gunner+missile/rocket-battery', kind: 'hybridKeystone', name: 'Rocket Battery', glyph: 'missile', col: 3.5, row: 2,
       ranks: [{
-        text: 'Micro-rockets come twice as often and burst for 250% of the tower\'s damage. Damage -25%',
+        text: 'Micro-rockets come twice as often and explode for 250% of the tower\'s damage. Damage -25%',
         mods: [
           { stat: 'gunner+missile.rocketEvery', op: 'mul', value: 0.5 },
           { stat: 'gunner+missile.rocketDamage', op: 'add', value: 100 },
@@ -853,21 +860,21 @@ const GUNNER_MISSILE: PairDef = {
 
 /* ---------- gunner+railgun: Penetrator Rounds ----------
  * Uses the Railgun mastery's piercing (railgun.passThrough: railgun.passes, railgun.passLoss; railgun.breach:
- * railgun.armorIgnore). On a gun, every enemy a bullet passes through counts as a hit for the Gunner's counters.
+ * railgun.armorIgnore). On a gun, every enemy a bullet pierces counts as a hit for the Gunner's counters.
  * Kept apart from the Railgun's own identity: the Gunner pierces a few enemies with many bullets, not a line
  * with one slug.
  * Gatling: a stream down a lane; every 5th bullet with Riddle goes through the whole line, and Stagger and
  *   Shredder land on everyone the stream passes.
  * Autocannon: Hardened Jackets add armour ignore on top of its own penetration; Kinetic Spike suits heavy bullets.
- * Sniper: Over-Penetration: a crit goes through every enemy in line at full damage; Rail Round adds more. */
+ * Sniper: Piercing Crits: a crit pierces every enemy in line at full damage; Rail Round adds more. */
 const GUNNER_RAILGUN: PairDef = {
   id: 'gunner+railgun', primary: 'gunner', secondary: 'railgun',
   name: 'Penetrator Rounds',
-  text: 'Bullets are hardened and accelerated: they go through their target into the enemies behind it, and every enemy they pass through counts as hit.',
+  text: 'Bullets are hardened and accelerated: they pierce their target into the enemies behind it, and every enemy they pierce counts as hit.',
   role: 'Hits lines of enemies in a lane; strong where enemies queue up.',
-  bullets: ['Bullets pass through their target', 'Every enemy passed counts as a hit', 'Ignores part of the armour'],
+  bullets: ['Bullets pierce their target', 'Every enemy passed counts as a hit', 'Ignores part of the armour'],
   gateway: {
-    text: 'Every enemy a bullet passes through counts as hit: Stagger, Weak Point, Shredder and Ricochet work on each of them',
+    text: 'Bullets pierce 1 enemy, losing 30% damage, and every enemy a bullet pierces counts as hit: Stun Rounds, Weak Point, Shredder and Ricochet work on each of them',
     grants: ['gunner+railgun.throughCount'],
   },
   stats: [
@@ -879,34 +886,34 @@ const GUNNER_RAILGUN: PairDef = {
   mechanics: [
     {
       id: 'gunner+railgun.throughCount', name: 'Penetrator Rounds',
-      text: 'Every enemy a bullet passes through counts as hit for Stagger, Weak Point, Shredder and Ricochet.',
-      stats: [],
+      text: 'Bullets pierce up to {railgun.passes} enemies, losing {railgun.passLoss} damage per enemy pierced, and every enemy pierced counts as hit for Stun Rounds, Weak Point, Shredder and Ricochet.',
+      stats: ['railgun.passes', 'railgun.passLoss'],
     },
     {
       id: 'gunner+railgun.riddle', name: 'Riddle',
-      text: 'Every {gunner+railgun.riddleEvery}th bullet passes through every enemy in its line with no loss of damage.',
+      text: 'Every {gunner+railgun.riddleEvery}th bullet pierces every enemy in its line with no loss of damage.',
       stats: ['gunner+railgun.riddleEvery'],
     },
     {
-      id: 'gunner+railgun.overPen', name: 'Over-Penetration',
-      text: 'A critical hit passes through every enemy in its line, up to its range, at full damage.',
+      id: 'gunner+railgun.overPen', name: 'Piercing Crits',
+      text: 'A critical hit pierces every enemy in its line, up to its range, at full damage.',
       stats: [],
     },
     {
       id: 'gunner+railgun.spike', name: 'Kinetic Spike',
-      text: 'Bullets lose no damage as they pass through enemies and gain {gunner+railgun.spike} for each enemy passed.',
+      text: 'Bullets lose no damage as they pierce enemies and gain {gunner+railgun.spike} for each enemy pierced.',
       stats: ['gunner+railgun.spike'],
     },
     {
       id: 'gunner+railgun.railRound', name: 'Rail Round',
-      text: 'Every {gunner+railgun.railEvery}th shot is a rail round: {gunner+railgun.railDamage} damage, through every enemy in its line with no loss.',
+      text: 'Every {gunner+railgun.railEvery}th shot is a rail round: {gunner+railgun.railDamage} damage, piercing every enemy in its line with no loss.',
       stats: ['gunner+railgun.railEvery', 'gunner+railgun.railDamage'],
     },
   ],
   nodes: [
     {
       id: 'x:gunner+railgun/riddle', kind: 'hybrid', name: 'Riddle', glyph: 'pierce', col: 0.5, row: 0,
-      ranks: [{ text: 'Every 5th bullet passes through every enemy in its line with no loss of damage' }],
+      ranks: [{ text: 'Every 5th bullet pierces every enemy in its line with no loss of damage' }],
       cost: [2], requires: [{ tree: 'p:gunner', path: 'rapid', points: 4 }, { tree: 's:railgun', points: 3 }],
       grants: ['gunner+railgun.riddle'],
     },
@@ -916,20 +923,20 @@ const GUNNER_RAILGUN: PairDef = {
       cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:railgun', points: 3 }],
     },
     {
-      id: 'x:gunner+railgun/over-penetration', kind: 'hybrid', name: 'Over-Penetration', glyph: 'crit', col: 3.5, row: 0,
-      ranks: [{ text: 'A critical hit passes through every enemy in its line at full damage' }],
+      id: 'x:gunner+railgun/piercing-crits', kind: 'hybrid', name: 'Piercing Crits', glyph: 'crit', col: 3.5, row: 0,
+      ranks: [{ text: 'A critical hit pierces every enemy in its line at full damage' }],
       cost: [3], requires: [{ tree: 'p:gunner', path: 'precision', points: 4 }, { tree: 's:railgun', points: 3 }],
       grants: ['gunner+railgun.overPen'],
     },
     {
       id: 'x:gunner+railgun/long-bore', kind: 'hybrid', name: 'Long Bore', glyph: 'speed', col: 5, row: 0,
-      ranks: [{ text: 'Bullets pass through 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] }],
+      ranks: [{ text: 'Bullets pierce 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] }],
       cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:railgun', points: 5 }],
     },
     {
       id: 'x:gunner+railgun/kinetic-spike', kind: 'hybridKeystone', name: 'Kinetic Spike', glyph: 'speed', col: 1.5, row: 2,
       ranks: [{
-        text: 'Bullets lose no damage as they pass through enemies and gain 25% for each enemy passed. Fire rate -20%',
+        text: 'Bullets lose no damage as they pierce enemies and gain 25% for each enemy pierced. Fire rate -20%',
         mods: [{ stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.8 }],
       }],
       cost: [5], requires: keystoneReqs('railgun', 'gunner+railgun'), exclusive: 'x:gunner+railgun/keystone',
@@ -939,7 +946,7 @@ const GUNNER_RAILGUN: PairDef = {
     {
       id: 'x:gunner+railgun/rail-round', kind: 'hybridKeystone', name: 'Rail Round', glyph: 'railgun', col: 3.5, row: 2,
       ranks: [{
-        text: 'Every 6th shot is a rail round: 200% damage, through every enemy in its line with no loss. Fire rate -10%',
+        text: 'Every 6th shot is a rail round: 200% damage, piercing every enemy in its line with no loss. Fire rate -10%',
         mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],
       }],
       cost: [5], requires: keystoneReqs('railgun', 'gunner+railgun'), exclusive: 'x:gunner+railgun/keystone',

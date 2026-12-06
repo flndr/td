@@ -7,8 +7,8 @@
 //   [1, commit, simHash, source, meta, lanes, results?]
 //   source  = [mode 0 wave | 1 custom, wave, ageOverride (-1 = the wave's own), kinds (string of STREAM_KINDS
 //              indices, e.g. "38"), count, spacing in 1/100 s, even 0|1, repeat 0|1, seed, lane shape?]
-//              lane shape (reserved, optional): absent or 0 = the straight lane; other shapes come later without
-//              a version bump, and a lab that does not know a shape refuses the code with a plain reason
+//              lane shape (optional): absent or 0 = straight, 1 = U-turn; a shape this lab does not know is refused
+//              with a plain reason (new shapes need no version bump)
 //   meta    = levels in META_ORDER (trailing zeros dropped)
 //   lanes   = [[tower, ...], ...] (1 to 4 lanes); tower = [family index (TOWER_ORDER), c, r, age, buy0, buy1, buy2,
 //              picks in the order taken (string of 0/1/2), mode index (MODES), champion c, champion r (-1 = auto)]
@@ -18,7 +18,7 @@ import { fmt, TOWERS, TOWER_ORDER } from '../config';
 import { AGES, FAMILIES, formName } from '../data/ages';
 import type { MetaId, MetaLevels, PathIx, TargetMode } from '../types';
 import {
-  LANES, SLOT_ROWS, STREAM_KINDS, defaultSource, defaultTower, normalize, streamKindName,
+  LANES, SHAPE, SHAPES, STREAM_KINDS, shapeOf, defaultSource, defaultTower, normalize, streamKindName,
   type LaneStats, type SourceConfig, type TowerConfig,
 } from './sim';
 
@@ -80,7 +80,8 @@ export function encodeSetup(s: Setup, withResults = false): string {
   const arr: unknown[] = [
     CODE_VERSION, s.build?.commit ?? '', s.build?.sim ?? '',
     [src.mode === 'custom' ? 1 : 0, src.wave, src.ageOverride, src.kinds.map((k) => STREAM_KINDS.indexOf(k)).join(''),
-      src.count, Math.round(src.spacing * 100), src.even ? 1 : 0, src.repeat ? 1 : 0, src.seed],
+      src.count, Math.round(src.spacing * 100), src.even ? 1 : 0, src.repeat ? 1 : 0, src.seed,
+      ...(src.shape && src.shape !== 'straight' ? [SHAPES.indexOf(src.shape)] : [])],
     meta, lanes,
   ];
   if (withResults && s.results) {
@@ -127,7 +128,7 @@ function decodeInner(text: string): DecodeResult {
   // source
   if (!Array.isArray(srcA) || srcA.length < 9) return { ok: false, error: 'The enemy settings in the code are damaged.' };
   const [mode, wave, age, kinds, count, spacing, even, repeat, seed, shape] = srcA as unknown[];
-  if (shape !== undefined && shape !== 0) return { ok: false, error: `This code uses lane shape ${String(shape)}, which this lab does not have yet: open a newer lab page.` };
+  if (shape !== undefined && !isInt(shape, 0, SHAPES.length - 1)) return { ok: false, error: `This code uses lane shape ${String(shape)}, which this lab does not have yet: open a newer lab page.` };
   if (!isInt(mode, 0, 1)) return { ok: false, error: 'Unknown enemy source in the code.' };
   if (!isInt(wave, 1, 200)) return { ok: false, error: 'The wave number in the code is not 1 to 200.' };
   if (!isInt(age, -1, 5)) return { ok: false, error: 'The world age in the code is not understood.' };
@@ -140,6 +141,8 @@ function decodeInner(text: string): DecodeResult {
     kinds: kinds.length ? [...kinds].map((c) => STREAM_KINDS[Number(c)]) : ['mite'],
     count, spacing: spacing / 100, even: even === 1, repeat: repeat === 1, seed,
   };
+  if (shape) source.shape = SHAPES[shape as number];
+  const rows = shapeOf(source).slotRows;
 
   // modifiers
   const meta: MetaLevels = {};
@@ -157,7 +160,7 @@ function decodeInner(text: string): DecodeResult {
       if (!Array.isArray(ta) || ta.length < 9) return { ok: false, error: `A tower on lane ${li + 1} is damaged.` };
       const [fi, c, r, ag, b0, b1, b2, ord, mi, chc, chr] = ta as unknown[];
       if (!isInt(fi, 0, TOWER_ORDER.length - 1)) return { ok: false, error: `Unknown tower family on lane ${li + 1}.` };
-      if (!isInt(c, 0, 9) || !isInt(r, 0, 13) || !SLOT_ROWS.includes(r)) return { ok: false, error: `A tower on lane ${li + 1} stands on a tile the lab does not have.` };
+      if (!isInt(c, 0, 9) || !isInt(r, 0, 13) || !rows.includes(r)) return { ok: false, error: `A tower on lane ${li + 1} stands on a tile the lab does not have.` };
       if (lane.some((o) => o.c === c && o.r === r)) return { ok: false, error: `Two towers on the same tile on lane ${li + 1}.` };
       if (!isInt(ag, 0, 5) || ![b0, b1, b2].every((v) => isInt(v, 0, 999)) || typeof ord !== 'string' || !/^[012]*$/.test(ord) || !isInt(mi, 0, MODES.length - 1)) {
         return { ok: false, error: `A tower on lane ${li + 1} has settings the lab does not understand.` };
@@ -204,7 +207,7 @@ const pg = (v: number): string => (v >= 100 ? fmt(v) : v.toFixed(2));
 
 export function sourceLine(src: SourceConfig): string {
   const age = src.ageOverride >= 0 ? `, world ${AGES[src.ageOverride].name}` : '';
-  const rep = src.repeat ? ', repeating' : '';
+  const rep = (src.repeat ? ', repeating' : '') + (src.shape && src.shape !== 'straight' ? `, ${SHAPE[src.shape].name} lane` : '');
   if (src.mode === 'wave') return `Enemies: wave ${src.wave}${age}${rep}, seed ${src.seed}`;
   return `Enemies: ${src.count} x ${src.kinds.map(streamKindName).join(' + ')}, ${src.spacing} s apart, as tough as wave ${src.wave}${src.even ? ', even health' : ''}${age}${rep}, seed ${src.seed}`;
 }
@@ -212,7 +215,7 @@ export function sourceLine(src: SourceConfig): string {
 export function towerLine(t: TowerConfig): string {
   const order = (t.order ?? []).map((p) => 'ABC'[p]).join('');
   const champ = t.champion ? ` champion@${t.champion[0] + 1}` : '';
-  const row = t.r < SLOT_ROWS[1] ? 'above' : 'below';
+  const row = `row ${t.r}`;
   return `${formName(t.family, t.age)} (${TOWERS[t.family].name} ${AGES[t.age].name.split(' ')[0]}) ${t.buy.join('/')}${order ? ' picks ' + order : ''}` +
     `${FAMILIES[t.family].id === 'rally' || FAMILIES[t.family].id === 'treasury' ? '' : ' ' + t.mode} tile ${t.c + 1} ${row}${champ}`;
 }

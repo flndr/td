@@ -8,6 +8,8 @@
 //      enemy, at most `cap` nodes (1 + chain; Fork 1 + split x chain; Storm Tree max_hits; never more than 48), jumps reach
 //      jumpTo() (Charged x1.5, cap 3.5);
 //   3. damage per node with falloff per generation (Thunderclap / Storm Tree: their data `falloff`, 0 = none), each hit behind ctx.canHit();
+//      Fork + Thunderclap: Thunderclap's damage_mul only on the first strike, the tree's later generations without it;
+//      Static Charge: a node this Storm has Charged jumps once more (one extra child, the cap grows by one, <= 48);
 //   4. Rebound: spare jumps strike the main target again;
 //   5. one batched bolt set (<= 64 segments).
 // Secondary damage (Leaping Arc sparks from the death queue, Static Charge arcs) uses F_NOHOOK and the module-level

@@ -9,6 +9,7 @@ import { FamilyGlyph, PathGlyph, StarI, TriDown } from '../../ui/ages/glyphs';
 import { readable } from '../../ui/ages/helpers';
 import type { CardNumberSeg } from '../../ui/ages/types';
 import { AGES, AGE_IDS } from '../../data/ages';
+import { MOVE_PAUSE, MOVE_PRICE } from '../../config';
 import type { AgeIx, PathIx, StatView, TowerId } from '../../types';
 import {
   FAMILIES, FAMILY_ABILITIES, FAMILY_ORDER, FUTURE, PLANS, TIERS, TOWERS, UPGRADES_PER_AGE,
@@ -315,10 +316,16 @@ function StatTr({ x, a, b }: { x: Field; a: StatView; b: StatView }) {
   return (
     <tr>
       <th scope="row">{x.label}</th>
-      <td>{va === null ? '–' : x.show(va)}</td>
-      <td class={va !== null && vb !== null && Math.abs(vb - va) > 1e-9 ? ((vb > va) === x.up ? 'up' : 'down') : ''}>{vb === null ? '–' : x.show(vb)}</td>
+      <td>{va === null ? '–' : x.show(va)}<Extra x={x} s={a} on={va !== null} /></td>
+      <td class={va !== null && vb !== null && Math.abs(vb - va) > 1e-9 ? ((vb > va) === x.up ? 'up' : 'down') : ''}>{vb === null ? '–' : x.show(vb)}<Extra x={x} s={b} on={vb !== null} /></td>
     </tr>
   );
+}
+
+/** The note beside a value ("up to 8 targets"), shown under it. */
+function Extra({ x, s, on }: { x: Field; s: StatView; on: boolean }) {
+  const t = on && x.extra ? x.extra(s) : null;
+  return t ? <small class="tw-extra">{t}</small> : null;
 }
 
 /** Pick slots: one per pick the family gets; each takes path A, B, C or nothing. */
@@ -386,7 +393,7 @@ function Glance({ f, data, plain }: { f: TowerId; data: FamilyForms; plain: Fami
               return (
                 <tr key={r.age}>
                   <th scope="row"><a href={`#${f}/${AGE_IDS[r.age]}`} onClick={(e) => { e.preventDefault(); location.hash = `${f}/${AGE_IDS[r.age]}`; }}>{r.name}</a><small>{ageName(r.age)}</small></th>
-                  <td>{v === null ? 'not counted' : h.show(v)}{pv !== null && <small class="tw-was">{h.show(pv)}</small>}</td>
+                  <td>{v === null ? 'not counted' : h.show(v)}<Extra x={h} s={r.full.stats} on={v !== null} />{pv !== null && <small class="tw-was">{h.show(pv)}</small>}</td>
                   <td class="g">{fmt(r.full.spent)}</td>
                   <td class="g">{r.advance !== null ? fmt(r.advance) : '–'}</td>
                 </tr>
@@ -520,7 +527,7 @@ function Compare() {
                       {items.map((it, i) => {
                         const x = per[i].find((y) => y.key === k.key);
                         const v = x ? x.value(it.r.full.stats) : null;
-                        return <td key={it.id}>{v === null || !x ? '–' : x.show(v)}</td>;
+                        return <td key={it.id}>{v === null || !x ? '–' : x.show(v)}{x && <Extra x={x} s={it.r.full.stats} on={v !== null} />}</td>;
                       })}
                     </tr>
                   ))}
@@ -650,7 +657,8 @@ export function TowersPage() {
             <li>Each tower stands alone, with no perks, no permanent upgrades and no Rally nearby. In a run those multiply the numbers further.</li>
             <li>Advance prices are the normal ones. A tower more than one age ahead of the world pays more for its Advance; the game shows that price on the button.</li>
             <li>Families that start after the Stone Age are built with the levels of the ages they skipped, and their build price includes those levels.</li>
-            <li>Damage per second is the game's own estimate. Where an ability changes shots in ways it cannot add up, the page leaves it out, as the game does.</li>
+            <li>Damage per second is the game's figure against one target. Beside it, “up to N targets” says how many enemies one shot can hurt; the two are never multiplied together, since a crowd is not always there. A Snare's pulse and a Plague's pools hurt everything in their field. Where an ability changes shots in ways the game does not count, the figure is left out, as in the game.</li>
+            <li>Moving a tower, or swapping two, costs {Math.round(MOVE_PRICE * 100)}% of the gold spent on it (for a swap, on the cheaper of the two); a moved tower holds fire for {MOVE_PAUSE} s.</li>
             <li>What each kind of enemy can take is on the <a href={SITE_ROOT + 'enemies/'}>Enemies</a> page.</li>
           </ul>
         </Section>

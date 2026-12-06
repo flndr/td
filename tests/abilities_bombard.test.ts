@@ -329,6 +329,36 @@ describe('Siege path (real game)', () => {
     expect(s.dur).toBeCloseTo(num('bombard.siege.1', 'flight'));
   });
 
+  test('Artillery spreads its aim: no second shell at an enemy one is already flying to; else 0.5 x radius behind', () => {
+    const w = world();
+    const front = foe(w, 7.5);
+    const second = foe(w, 6.5);
+    const t = bombard(w, [2]);
+    expect(fireNow(w, t)).toBe(true);
+    expect(fireNow(w, t)).toBe(true);
+    const [s1, s2] = w.g.shells as SimShell[];
+    expect(lane(w, s1.x1, s1.y1)).toBeCloseTo(front.d, 1);
+    expect(lane(w, s2.x1, s2.y1)).toBeCloseTo(second.d, 1);
+    // a third shot while both are covered: the front enemy, half a blast radius further back
+    expect(fireNow(w, t)).toBe(true);
+    const s3 = w.g.shells[2] as SimShell;
+    expect(front.d - lane(w, s3.x1, s3.y1)).toBeCloseTo(0.5 * t.s.radius, 1);
+    // once the shells have landed the front enemy is a normal target again
+    run(w, num('bombard.siege.1', 'flight') + 0.1);
+    expect(fireNow(w, t)).toBe(true);
+    const s4 = w.g.shells[w.g.shells.length - 1] as SimShell;
+    expect(lane(w, s4.x1, s4.y1)).toBeCloseTo(front.d, 1);
+  });
+
+  test('without Artillery the aim does not spread: two quick shells land on the front enemy', () => {
+    const w = world();
+    const front = foe(w, 7.5);
+    foe(w, 6.5);
+    const t = bombard(w, [1]);
+    fireNow(w, t); fireNow(w, t);
+    for (const s of w.g.shells as SimShell[]) expect(lane(w, s.x1, s.y1)).toBeCloseTo(front.d, 1);
+  });
+
   test('Incendiary: Burning at 30% of the blast; poisoned enemies take their poison x1.5 at once, poison stays', () => {
     const w = world();
     const e = foe(w, 6);

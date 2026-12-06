@@ -10,23 +10,29 @@
 //  - sounds go through ctx.towerSound (at most one per tower per 60 ms), with pitch/volume from one shared object.
 // Numbers come from src/data/abilities.ts through num().
 import { defineFamily, num, tier } from './define';
+import { TIERS, type TierId } from '../data/abilities';
 import {
   F_CRIT, F_DOT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET, MAX_MULTI,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
-import { burn, isSlowed, shred, slow } from './statuses';
+import { burn, expose, isSlowed, shred, slow } from './statuses';
 import { EF_FAMILY, TM_SPUN } from '../data/marks';
 import { AGES, fireSound } from '../audio-map';
 import type { PlayOptions, SoundName } from '../audio';
 
 // ---------------------------------------------------------------- numbers (generated data)
+/** A tier number that may not be in the data yet (new keys proposed to the balance agent): `def` until it is. */
+function numOr(id: TierId, key: string, def: number): number {
+  const v = TIERS[id].numbers[key];
+  return typeof v === 'number' ? v : def;
+}
 const V1_EXTRA = num('shooter.volley.1', 'extra_targets');
 const V2_EXTRA = num('shooter.volley.2', 'extra_targets');           // total (+2), so this tier adds V2 - V1
 const RICO_R = num('shooter.volley.3', 'bounce_range');
 const RICO_MAX = num('shooter.volley.3', 'max_bounces');
 const FRAG_N = num('shooter.volley.4', 'fragments');
 const FRAG_R = num('shooter.volley.4', 'radius');
-const FRAG_SHARE = num('shooter.volley.4', 'damage_share');
+const FRAG_SHARE = num('shooter.volley.4', 'damage_share');           // share of the VICTIM's max health
 const BAR_EVERY = num('shooter.volley.5', 'every');
 const BAR_MAX = num('shooter.volley.5', 'max_targets');
 const HAIL_RANGE = num('shooter.hailstorm.1', 'range_mul');
@@ -38,6 +44,7 @@ const SHRED_STEP = num('shooter.hailstorm.3', 'cracked_per_hit');
 const SHRED_CAP = num('shooter.hailstorm.3', 'cracked_cap');
 const SHRED_TIME = num('shooter.hailstorm.3', 'duration');
 const SHRED_SHIELD = num('shooter.hailstorm.3', 'shield_mul');
+const SHRED_EXPOSED = numOr('shooter.hailstorm.3', 'exposed', 0.1);  // Exposed while Cracked is at the cap
 const FOCUS_STEP = num('shooter.hailstorm.4', 'per_hit');
 const FOCUS_MAX = num('shooter.hailstorm.4', 'max');
 const FOCUS_N = Math.ceil(FOCUS_MAX / FOCUS_STEP - 1e-9);               // hits in a row to reach the cap
@@ -275,7 +282,7 @@ function shrapnelKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
   if (inFrag) return; // fragment kills make no more fragments
   const st = ctx.famState('shooter', initState);
   const i = st.head;
-  st.ringE[i] = e; st.ringT[i] = t; st.ringD[i] = hitDmg(t) * FRAG_SHARE;
+  st.ringE[i] = e; st.ringT[i] = t; st.ringD[i] = e.maxHp * FRAG_SHARE; // what each fragment carries (pre-cap)
   st.head = (i + 1) % RING;
   e.eflags |= EF_SHRAP; // the core queues the death (listensDeaths); onDeath pays the fragments
 }
@@ -307,9 +314,10 @@ function onDeath(e: SimEnemy, _killer: SimTower | null, ctx: AbilityCtx): void {
   if (!(dmg > 0)) return;
   const flags = F_NOHOOK | F_QUIET | (t.paths[2] >= 4 ? F_PIERCE : 0);
   inFrag = true;
-  if (a && FRAG_N >= 1) ctx.hurt(a, dmg, t, flags);
-  if (b && FRAG_N >= 2) ctx.hurt(b, dmg, t, flags);
-  if (c && FRAG_N >= 3) ctx.hurt(c, dmg, t, flags);
+  // a share of the victim's max health, through pctHurt: capped at PCT_HIT_MUL x the tower's own hit
+  if (a && FRAG_N >= 1) ctx.pctHurt(a, dmg / a.maxHp, t, flags);
+  if (b && FRAG_N >= 2) ctx.pctHurt(b, dmg / b.maxHp, t, flags);
+  if (c && FRAG_N >= 3) ctx.pctHurt(c, dmg / c.maxHp, t, flags);
   inFrag = false;
 }
 
@@ -398,7 +406,12 @@ export const shooter = defineFamily('shooter', {
         // x2 against the shield only: the part of the hit the shield absorbs counts double
         if (e.shield > 0 && !(h.flags & F_DOT)) { const extra = e.shield / SHRED_SHIELD; h.dmg += h.dmg < extra ? h.dmg * (SHRED_SHIELD - 1) : extra * (SHRED_SHIELD - 1); }
       },
-      hit: (_t, e, _taken, _crit, ctx) => { if (e.alive && !(ctx.hitFlags & F_DOT)) shred(e, SHRED_STEP, SHRED_CAP, SHRED_TIME, ctx); },
+      hit: (_t, e, _taken, _crit, ctx) => {
+        if (!e.alive || ctx.hitFlags & F_DOT) return;
+        shred(e, SHRED_STEP, SHRED_CAP, SHRED_TIME, ctx);
+        // at the cap the armour is as open as Shred gets it: the enemy is also Exposed for as long as the crack lasts
+        if (e.cracked >= SHRED_CAP - 1e-9 && SHRED_EXPOSED > 0) expose(e, SHRED_EXPOSED, SHRED_TIME, ctx);
+      },
     }),
     // Focus Fire: Each hit in a row on the same enemy deals 4% more, up to triple. (lock: fire())
     tier('shooter.hailstorm.4', {}),

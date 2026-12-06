@@ -96,3 +96,23 @@ describe('move and swap', () => {
     expect(h.towerAt(a[0], a[1])).toBe(null);
   });
 });
+
+describe('overtime in saved runs', () => {
+  test('a tower in overtime (ageUps past 5) is saved and restored with its levels', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    g.upgrade(t, 0, 5);
+    expect(g.upgrade(t, 0, 1)).toBe(1);
+    expect(g.upgrade(t, 1, 1)).toBe(1);
+    expect(t.ageUps).toBe(7);
+    g.start();
+    run(g, 1);
+    const sv = g.snapshot();
+    expect(sv).not.toBe(null);
+    const h = Game.fromSave(JSON.parse(JSON.stringify(sv)))!;
+    const u = h.towerAt(4, 3)!;
+    expect(u.ageUps).toBe(7);
+    expect(u.lv).toEqual(t.lv);
+    expect(h.upgradeQuote(u, 0, 1).surcharge).toBe(8);
+  });
+});

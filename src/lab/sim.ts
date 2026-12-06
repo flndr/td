@@ -186,7 +186,18 @@ export interface TowerConfig {
   order?: PathIx[];
   /** Rally only: tile of the tower this Rally makes its champion by hand (Make champion); absent = the game's own choice. */
   champion?: [number, number] | null;
+  /** Overtime levels (bought one at a time past the fifth upgrade of an age, at the game's surcharge): per
+   *  absolute age (index 0..4, before Future), the tracks bought in that age's overtime, in order. Absent = none. */
+  ot?: (0 | 1 | 2)[][];
 }
+
+/** Overtime levels per track over all ages. */
+export function otCount(c: TowerConfig): [number, number, number] {
+  const n: [number, number, number] = [0, 0, 0];
+  for (const a of c.ot ?? []) for (const k of a ?? []) n[k]++;
+  return n;
+}
+export function hasOvertime(c: TowerConfig): boolean { return (c.ot ?? []).some((a) => a && a.length > 0); }
 
 /** `order` brought in line with `paths`: picks kept in their order while counts allow, missing ones added round robin. */
 export function fixOrder(paths: readonly number[], order: readonly number[] | undefined): PathIx[] {
@@ -239,6 +250,19 @@ export function normalize(c: TowerConfig): TowerConfig {
   for (const i of [2, 1, 0]) { const over = paths[0] + paths[1] + paths[2] - earned; if (over <= 0) break; paths[i] -= Math.min(over, paths[i]); }
   const out: TowerConfig = { ...c, age, buy, paths, order: fixOrder(paths, c.order) };
   if (f !== 'rally') delete out.champion;
+  // overtime: only in ages the tower has completed or in its current age once its five are bought (never in
+  // Future, which has no five-per-age limit), and never past a track's cap
+  const first = firstAgeOf(f);
+  const fullNow = age < 5 && sum >= hi;
+  const ot: (0 | 1 | 2)[][] = [];
+  const room = [0, 1, 2].map((i) => trackCap(f, i) - buy[i]);
+  for (let a = 0; a < 5; a++) {
+    const ok = a >= first && (a < age || (a === age && fullNow));
+    const list = ok ? (c.ot?.[a] ?? []).filter((k) => k >= 0 && k <= 2 && room[k]-- > 0) : [];
+    ot.push(list);
+  }
+  while (ot.length && !ot[ot.length - 1].length) ot.pop();
+  if (ot.length) out.ot = ot; else delete out.ot;
   return out;
 }
 
@@ -264,7 +288,7 @@ export function pickOrder(paths: readonly number[]): PathIx[] {
  * Builds a configured tower in `g` with the game's own calls (build, upgrade, advance, pick, setMode), the way a
  * player with unlimited gold would. Returns the tower, or an error text when the game refused a step.
  */
-export function buildTower(g: Game, cfg: TowerConfig): Tower | string {
+export function buildTower(g: Game, cfg: TowerConfig, info?: { otPaid: number }): Tower | string {
   const c = normalize(cfg);
   const t = g.build(c.family, c.c, c.r);
   if (!t) return 'The game refused to build here';
@@ -282,11 +306,23 @@ export function buildTower(g: Game, cfg: TowerConfig): Tower | string {
     return true;
   };
   if (FAMILIES[c.family].buildPick && pi < seq.length && t.pendingPicks > 0) g.pick(t, seq[pi++]);
+  // overtime levels of the tower's current age: single levels through the game's own upgrade(t, k, 1) (its price and surcharge)
+  const overtime = (): string => {
+    for (const k of c.ot?.[t.age] ?? []) {
+      const q = g.upgradeQuote(t, k, 1);
+      if (g.upgrade(t, k, 1) !== 1) return 'An overtime level was refused';
+      if (info && q.overtime && q.surcharge) info.otPaid += q.cost - q.cost / q.surcharge;
+    }
+    return '';
+  };
   while (t.age < c.age) {
     if (!buy(UPGRADES_PER_AGE - t.ageUps)) return 'Not enough upgrades for this age';
+    const e = overtime();
+    if (e) return e;
     if (!g.advance(t, pi < seq.length ? seq[pi++] : null)) return 'The game refused the Advance';
   }
   for (let tr = 0; tr < 3; tr++) if (left[tr] > 0 && g.upgrade(t, tr as 0 | 1 | 2, left[tr]) !== left[tr]) return 'An upgrade was refused';
+  if (c.age < 5) { const e = overtime(); if (e) return e; }
   while (pi < seq.length && t.pendingPicks > 0) g.pick(t, seq[pi++]);
   const modes = g.modes(t);
   if (modes.includes(c.mode)) g.setMode(t, c.mode);
@@ -318,7 +354,7 @@ export function kindOf(e: Enemy): StreamKind { return e.type === 'boss' ? (e.age
 
 export class Lane {
   game!: Game;
-  towers: { cfg: TowerConfig; t: Tower | null; err: string }[] = [];
+  towers: { cfg: TowerConfig; t: Tower | null; err: string; otPaid: number }[] = [];
   shots: Shot[] = [];
   texts: FloatText[] = [];
   drawFx = false;
@@ -389,8 +425,9 @@ export class Lane {
     x.worldAge = sched.worldAge;
     x.measureWave(sched.def);
     this.towers = cfgs.map((cfg) => {
-      const r = buildTower(g, cfg);
-      return typeof r === 'string' ? { cfg, t: null, err: r } : { cfg, t: r, err: '' };
+      const info = { otPaid: 0 };
+      const r = buildTower(g, cfg, info);
+      return typeof r === 'string' ? { cfg, t: null, err: r, otPaid: 0 } : { cfg, t: r, err: '', otPaid: info.otPaid };
     });
     // champions chosen by hand (after every tower stands, so the chosen one exists)
     for (const tw of this.towers) {

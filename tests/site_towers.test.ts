@@ -31,6 +31,8 @@ describe('towers page data', () => {
           expect(Number.isFinite(r.full.spent)).toBe(true);
           if (r.age < FUTURE) expect(r.advance).toBeGreaterThan(0); else expect(r.advance).toBeNull();
           for (const n of r.start.next) expect(Number.isNaN(n) || n > 0).toBe(true);
+          // overtime: after the five upgrades of an age before Future, a level still has a (surcharged) price
+          if (r.age < FUTURE) { expect(r.full.surcharge).toBeGreaterThanOrEqual(1); for (const n of r.full.next) expect(Number.isNaN(n) || n > 0).toBe(true); }
           // combat families deal damage, Rally boosts, Treasury pays
           if (f === 'rally') expect(r.full.stats.buffDmg).toBeGreaterThan(0);
           else if (f === 'treasury') expect(r.full.stats.income).toBeGreaterThan(0);

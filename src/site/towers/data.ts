@@ -42,8 +42,11 @@ export interface FormState {
   stats: Stats;
   spent: number;             // gold put into the tower so far (build, upgrades, Advances)
   lv: [number, number, number];
-  /** Price of the next level of each track (NaN when the track is at its cap). */
+  /** Price of the next level of each track (NaN when the track is at its cap). After an age's five upgrades
+   *  this is the first overtime level, surcharge included. */
   next: [number, number, number];
+  /** Surcharge factor in `next` (1 for a normal level; the game's UpgradeQuote.surcharge for overtime). */
+  surcharge: number;
 }
 
 export interface FormRow {
@@ -76,11 +79,13 @@ function view(g: Game, t: Tower): Stats {
 }
 
 function state(g: Game, t: Tower): FormState {
+  let surcharge = 1;
   const next = [0, 1, 2].map((k) => {
     const q = g.upgradeQuote(t, k as Track, 1);
+    if (q.overtime && q.surcharge) surcharge = q.surcharge;
     return q.maxed ? NaN : q.cost;
   }) as [number, number, number];
-  return { stats: view(g, t), spent: t.spent, lv: [t.lv[0], t.lv[1], t.lv[2]], next };
+  return { stats: view(g, t), spent: t.spent, lv: [t.lv[0], t.lv[1], t.lv[2]], next, surcharge };
 }
 
 /** Next-level prices read at the start of an age with the five-per-age rule still open (a full tower quotes 0). */

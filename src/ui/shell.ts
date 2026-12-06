@@ -24,7 +24,7 @@ import { appendRun } from '../site/shared/runs';
 import { abandonedRunEntry, endedRunEntry } from './runRecord';
 // world_age and tech_level are played by the game itself; the shell plays Advance and the ability pick.
 import { abilitySound, advanceSound, pickReadySound } from '../audio-map';
-import { COLS, MOVE_PAUSE, ROWS, SCENERY_TILES } from '../config';
+import { COLS, MOVE_PAUSE, OVERTIME_MUL, ROWS, SCENERY_TILES } from '../config';
 import { AGES, AGE_IDS, FAMILIES, UPGRADES_PER_AGE, WORLD_AGE_WAVES, formName } from '../data/ages';
 import { FAMILY_ABILITIES, TIERS, tierAt, type TierId } from '../data/abilities';
 import { cardLine } from '../abilities/cards';
@@ -73,11 +73,18 @@ function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   const known = withDps && card.before.dpsKnown !== false && card.after.dpsKnown !== false;
   // dpsKnown false: the build's damage per second is not an honest sum (bounces, volleys...): no DPS figure,
   // not even the one a card template prints.
-  if (!known) return segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim())));
+  // Targets per shot (StatView.hits) beside the DPS, never multiplied into it: only where the tier changes it.
+  const tail: CardNumberSeg[] = [];
+  const hb = card.before.hits, ha = card.after.hits;
+  if (hb !== undefined && ha !== undefined && hb !== ha && (hb > 1 || ha > 1) && !/target/i.test(card.numbers)) {
+    const n = (v: number) => (isFinite(v) ? fmt(Math.floor(v)) : 'all');
+    tail.push({ kind: 'change', label: 'Up to', before: n(hb), after: `${n(ha)} targets`, dir: ha < hb ? 'loss' : 'gain' });
+  }
+  if (!known) return [...segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))), ...tail];
   if (known && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
     segs.push({ kind: 'change', label: 'DPS', before: fmt(b), after: fmt(a), dir: a < b ? 'loss' : 'gain' });
   }
-  return segs;
+  return [...segs, ...tail];
 }
 
 export function startApp(impl: Impl): void {
@@ -126,7 +133,8 @@ export function startApp(impl: Impl): void {
   const warmed = new Set<string>(); // tower forms whose art was requested ahead of an Advance
   let savedWave = -1;        // wave whose start was last written to the run save
   let bossId = 0, bossName = '', prevLeaked = 0, lossAt = 0;
-  let restoredWave = 0;      // the wave a continued run starts over (0: not a restored run)
+  let restoredWave = 0;
+  let overtimeShownFor = 0; // a tower whose panel showed the age-limit line (it is shown until the player acts)      // the wave a continued run starts over (0: not a restored run)
   let ageBossRef: GameApi['enemies'][number] | null = null; // the age boss last seen (did it die or get through?)
   let noticeUntil = 0;
   let noticeOnStart = false; // the notice goes when the wave starts ("Run restored")
@@ -382,12 +390,16 @@ export function startApp(impl: Impl): void {
     const mul = S.buyMul.value === 0 ? Infinity : S.buyMul.value;
     const d = tdef(t.type);
     const gold = Math.floor(game.gold);
+    // At 5 of 5 (before Future) the tracks quote one overtime level whatever x1/x10/Max says: x10 and Max stop at
+    // the fifth, so the buttons switch themselves to single overtime levels, marked with their surcharge.
+    const atLimit = t.age < 5 && t.ageUps >= UPGRADES_PER_AGE;
     const tracks = [0, 1, 2].map((k): TrackView => {
-      const q = game.upgradeQuote(t, k as Track, mul);
+      const q = game.upgradeQuote(t, k as Track, atLimit ? 1 : mul);
       const tr = d.tracks[k];
       return {
         name: tr.name, tip: tr.tip, level: t.lv[k], cap: tr.max < 999 ? tr.max : undefined,
         cost: q.cost, levels: q.levels, afford: q.levels > 0, maxed: q.maxed,
+        overtime: q.overtime ? q.surcharge ?? OVERTIME_MUL : undefined,
       };
     }) as [TrackView, TrackView, TrackView];
     const aq = game.advanceQuote(t);
@@ -400,7 +412,10 @@ export function startApp(impl: Impl): void {
       bought: Math.max(0, Math.min(UPGRADES_PER_AGE, t.ageUps)), per: UPGRADES_PER_AGE,
       cost: aq.cost, shortBy: Math.max(0, Math.ceil(aq.cost - gold)),
       plan: plan && planTier ? { slot: plan, tierId: planTier } : null,
+      overtime: atLimit ? Math.max(0, t.ageUps - UPGRADES_PER_AGE) : 0,
+      hint: atLimit && !data.overtimeHint && tracks.some((x) => x.overtime) ? 'Age limit reached: Advance, or keep upgrading at a surcharge.' : undefined,
     };
+    if (atLimit && tracks.some((x) => x.overtime)) overtimeShownFor = t.id;
     const modes = game.modes(t);
     return {
       family: fam, age: t.age, stats: statLine(t), boost: boostLine(t),
@@ -730,7 +745,7 @@ export function startApp(impl: Impl): void {
     }
     // One rule for the whole sheet: if any card's DPS is unknown (before or after), no card shows a DPS figure.
     const sheetDps = cards.every((c) => !c.tierId || (c.before.dpsKnown !== false && c.after.dpsKnown !== false));
-    const reach = reachNote(t, '');
+    const reach = cards.some((c) => c.before.hits !== undefined) ? '' : reachNote(t, ''); // cards with hits say it themselves
     const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : withReach(segsOf(cards[p] ?? null, sheetDps), reach))) as PickOffer['numbers'];
     const aq = forAdvance ? game.advanceQuote(t) : null;
     const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
@@ -820,7 +835,12 @@ export function startApp(impl: Impl): void {
   }
 
   // ---------- selection / arming ----------
+  function overtimeSeen(): void {
+    if (overtimeShownFor && !data.overtimeHint) { data.overtimeHint = true; persist(); }
+    overtimeShownFor = 0;
+  }
   function select(t: Tower | null): void {
+    if (overtimeShownFor && (!t || t.id !== overtimeShownFor)) overtimeSeen();
     if (S.champ.value && (!t || t.id !== S.champ.value.rallyId)) S.champ.value = null;
     view.selected = t;
     if (t) { S.armed.value = null; S.lockedFocus.value = null; }
@@ -1242,7 +1262,9 @@ export function startApp(impl: Impl): void {
       const t = view.selected;
       if (!t || modal()) return;
       const mul = S.buyMul.value === 0 ? Infinity : S.buyMul.value;
-      const n = game.upgrade(t, track, mul);
+      const atLimit = t.age < 5 && t.ageUps >= UPGRADES_PER_AGE;
+      const n = game.upgrade(t, track, atLimit ? 1 : mul);
+      if (atLimit && n > 0) overtimeSeen();
       audio.play(n > 0 ? 'upgrade' : 'error');
       sync();
     },
@@ -1253,6 +1275,7 @@ export function startApp(impl: Impl): void {
       if (!t || modal() || S.screen.value !== 'run' || game.over) return;
       const aq = game.advanceQuote(t);
       if (!aq.ready || !aq.afford) { audio.play('error'); return; }
+      overtimeSeen();
       const n = advancePick(t);
       const plan = usablePlan(t, n);
       if (plan) {

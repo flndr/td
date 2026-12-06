@@ -316,11 +316,17 @@ export interface RenderState {
 /** Result of upgradeQuote (fields beyond the first three added for ages). */
 export interface UpgradeQuote {
   levels: number; cost: number; maxed: boolean;
-  /** true when this tower has taken its 5 upgrades in an age before Future: no track can be bought, the
-   * buttons show "Advance first" (levels 0, cost 0). */
+  /** true when this tower has taken its 5 upgrades in an age before Future: the Advance is the efficient buy;
+   * with count 1 an overtime level at a surcharge can still be bought (see overtime below). */
   needAdvance: boolean;
   /** upgrades left in this age before the age step (5 - ageUps), Infinity in Future. */
   leftInAge: number;
+  /** Overtime (fourth pass): at 5/5 before Future, a single level (count 1) can still be bought: overtime = true,
+   *  cost = its price including the surcharge, levels = 1 when affordable (else 0), surcharge = the factor over
+   *  the normal price (OVERTIME_MUL ^ overtime levels taken this age + 1). needAdvance stays true (Advance is
+   *  offered as before). Absent / false otherwise; with count > 1 at 5/5 nothing is bought. */
+  overtime?: boolean;
+  surcharge?: number;
 }
 
 /** Quote for the age step of one tower. */
@@ -399,7 +405,7 @@ export interface GameApi extends RenderState {
   // count is 1, 10 or Infinity ("max"). levels = how many levels current gold buys (0 if none);
   // cost = total price of those levels, or the price of ONE level when levels is 0.
   // Five-per-age rule (BUILD_PLAN.md "Semantics"): before Future, count is clamped to 5 - ageUps, so x10/Max
-  // stop at the age step; at 5/5 needAdvance is true and nothing can be bought.
+  // stop at the age step; at 5/5 needAdvance is true and only single overtime levels can be bought (see UpgradeQuote).
   upgradeQuote(t: Tower, track: Track, count: number): UpgradeQuote;
   upgrade(t: Tower, track: Track, count: number): number; // returns levels bought
   sellValue(t: Tower): number;

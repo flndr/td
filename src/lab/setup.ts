@@ -11,7 +11,9 @@
 //              with a plain reason (new shapes need no version bump)
 //   meta    = levels in META_ORDER (trailing zeros dropped)
 //   lanes   = [[tower, ...], ...] (1 to 4 lanes); tower = [family index (TOWER_ORDER), c, r, age, buy0, buy1, buy2,
-//              picks in the order taken (string of 0/1/2), mode index (MODES), champion c, champion r (-1 = auto)]
+//              picks in the order taken (string of 0/1/2), mode index (MODES), champion c, champion r (-1 = auto),
+//              overtime? (optional, added without a version bump: "age:tracks,...", e.g. "1:00,2:1" = two Damage
+//              levels in the Bronze overtime and one Speed level in the Medieval one; absent = none)]
 //   results = per lane [damage, dps, kills, leaked, leaked health, clear time in 1/100 s (-1 = not cleared), gold,
 //              finished 0|1] (only in "Copy setup", not in links)
 import { fmt, TOWERS, TOWER_ORDER } from '../config';
@@ -76,6 +78,7 @@ export function encodeSetup(s: Setup, withResults = false): string {
   const lanes = s.lanes.map((l) => l.map((t) => [
     TOWER_ORDER.indexOf(t.family), t.c, t.r, t.age, t.buy[0], t.buy[1], t.buy[2],
     (t.order ?? []).join(''), Math.max(0, MODES.indexOf(t.mode)), t.champion ? t.champion[0] : -1, t.champion ? t.champion[1] : -1,
+    ...(t.ot && t.ot.some((a) => a.length) ? [t.ot.map((a, i) => (a.length ? `${i}:${a.join('')}` : '')).filter(Boolean).join(',')] : []),
   ]));
   const arr: unknown[] = [
     CODE_VERSION, s.build?.commit ?? '', s.build?.sim ?? '',
@@ -158,12 +161,19 @@ function decodeInner(text: string): DecodeResult {
     const lane: TowerConfig[] = [];
     for (const ta of la) {
       if (!Array.isArray(ta) || ta.length < 9) return { ok: false, error: `A tower on lane ${li + 1} is damaged.` };
-      const [fi, c, r, ag, b0, b1, b2, ord, mi, chc, chr] = ta as unknown[];
+      const [fi, c, r, ag, b0, b1, b2, ord, mi, chc, chr, otS] = ta as unknown[];
       if (!isInt(fi, 0, TOWER_ORDER.length - 1)) return { ok: false, error: `Unknown tower family on lane ${li + 1}.` };
       if (!isInt(c, 0, 9) || !isInt(r, 0, 13) || !rows.includes(r)) return { ok: false, error: `A tower on lane ${li + 1} stands on a tile the lab does not have.` };
       if (lane.some((o) => o.c === c && o.r === r)) return { ok: false, error: `Two towers on the same tile on lane ${li + 1}.` };
       if (!isInt(ag, 0, 5) || ![b0, b1, b2].every((v) => isInt(v, 0, 999)) || typeof ord !== 'string' || !/^[012]*$/.test(ord) || !isInt(mi, 0, MODES.length - 1)) {
         return { ok: false, error: `A tower on lane ${li + 1} has settings the lab does not understand.` };
+      }
+      if (otS !== undefined && (typeof otS !== 'string' || !/^([0-4]:[012]+)?(,[0-4]:[012]+)*$/.test(otS))) return { ok: false, error: `The overtime levels of a tower on lane ${li + 1} are not understood.` };
+      const ot: (0 | 1 | 2)[][] = [];
+      if (typeof otS === 'string' && otS) for (const part of otS.split(',')) {
+        const [a, ks] = part.split(':');
+        while (ot.length <= Number(a)) ot.push([]);
+        ot[Number(a)].push(...([...ks].map(Number) as (0 | 1 | 2)[]));
       }
       const family = TOWER_ORDER[fi];
       const order = [...ord].map(Number) as PathIx[];
@@ -173,8 +183,9 @@ function decodeInner(text: string): DecodeResult {
         family, c, r, age: ag as TowerConfig['age'], buy: [b0 as number, b1 as number, b2 as number], paths, order,
         mode: MODES[mi], champion: isInt(chc, 0, 9) && isInt(chr, 0, 13) ? [chc, chr] : null,
       };
+      if (ot.length) cfg.ot = ot;
       const n = normalize(cfg);
-      if (n.age !== cfg.age || n.buy.join() !== cfg.buy.join() || n.paths.join() !== paths.join()) {
+      if (n.age !== cfg.age || n.buy.join() !== cfg.buy.join() || n.paths.join() !== paths.join() || JSON.stringify(n.ot ?? []) !== JSON.stringify(cfg.ot ?? [])) {
         notes.push(`Lane ${li + 1}: ${formName(family, n.age)} was adjusted to the game's rules (upgrades or picks out of range).`);
       }
       lane.push(n);
@@ -214,10 +225,17 @@ export function sourceLine(src: SourceConfig): string {
 
 export function towerLine(t: TowerConfig): string {
   const order = (t.order ?? []).map((p) => 'ABC'[p]).join('');
-  const champ = t.champion ? ` champion@${t.champion[0] + 1}` : '';
+  const champ = (t.champion ? ` champion@${t.champion[0] + 1}` : '') + otText(t);
   const row = `row ${t.r}`;
   return `${formName(t.family, t.age)} (${TOWERS[t.family].name} ${AGES[t.age].name.split(' ')[0]}) ${t.buy.join('/')}${order ? ' picks ' + order : ''}` +
     `${FAMILIES[t.family].id === 'rally' || FAMILIES[t.family].id === 'treasury' ? '' : ' ' + t.mode} tile ${t.c + 1} ${row}${champ}`;
+}
+
+/** " overtime Bronze DD, Medieval S" (track initials) or ''. */
+export function otText(t: TowerConfig): string {
+  if (!t.ot || !t.ot.some((a) => a.length)) return '';
+  const ini = TOWERS[t.family].tracks.map((x) => x.name[0]);
+  return ' overtime ' + t.ot.map((a, i) => (a.length ? `${AGES[i].name.split(' ')[0]} ${a.map((k) => ini[k]).join('')}` : '')).filter(Boolean).join(', ');
 }
 
 export function resultLine(r: LaneResult): string {

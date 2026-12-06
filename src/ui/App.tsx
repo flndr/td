@@ -29,7 +29,7 @@ export function App() {
   const dim = sc !== 'run' || !!o || (sh?.kind === 'perk') || !!bn || (p && m);
   const sp = spot.value;
   return (
-    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}` + (modal ? ' modal' : '')}>
+    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}` + (modal ? ' modal' : '') + (sp && sp.shift < 0 ? ' shifted' : '')}>
       <div class="play" aria-hidden={sc !== 'run'}>
         <Hud />
         <AgesRow />

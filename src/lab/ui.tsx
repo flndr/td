@@ -10,7 +10,7 @@ import { BUILD, copyText, linkFor, loadText, loadNote, resetToDefault } from './
 import { setupText } from './setup';
 import { drawLane, artTick } from './draw';
 import {
-  LANES, SHAPE, SHAPES, STREAM_KINDS, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
+  LANES, SHAPE, SHAPES, STREAM_KINDS, otCount, hasOvertime, streamKindName, firstAgeOf, free, maxBuy, minBuy, normalize, picksEarned, trackCap,
   type LaneStats, type SourceConfig, type StreamKind, type TowerConfig,
 } from './sim';
 import { viewOf } from './draw';
@@ -127,7 +127,9 @@ function useLoop(): void {
 function towerShort(c: TowerConfig): string {
   const p = c.paths;
   const pk = p[0] + p[1] + p[2] > 0 ? ` · ${['A', 'B', 'C'].map((s, i) => (p[i] ? s + p[i] : '')).filter(Boolean).join(' ')}` : '';
-  return `${formName(c.family, c.age)} ${c.buy.join('/')}${pk}`;
+  const ot = otCount(c);
+  const otS = ot[0] + ot[1] + ot[2] > 0 ? ` +${ot[0] + ot[1] + ot[2]} OT` : '';
+  return `${formName(c.family, c.age)} ${c.buy.join('/')}${otS}${pk}`;
 }
 
 function LaneBox({ ix }: { ix: number }) {
@@ -466,6 +468,50 @@ function hitsText(n: number): string {
   return n <= 1 ? 'one target' : `up to ${Math.round(n)} targets`;
 }
 
+/** Overtime: single levels past the fifth upgrade of an age, at the game's surcharge (x2 per extra level). */
+function Overtime({ cfg, full, otPaid, set }: { cfg: TowerConfig; full: boolean; otPaid: number; set: (p: Partial<TowerConfig>) => void }) {
+  const f = cfg.family;
+  const first = firstAgeOf(f);
+  const last = Math.min(cfg.age, 4);
+  if (last < first) return null;
+  const tracks = TOWERS[f].tracks;
+  const n = otCount(cfg);
+  const room = [0, 1, 2].map((i) => trackCap(f, i) - cfg.buy[i] - n[i]);
+  const edit = (a: number, fn: (l: (0 | 1 | 2)[]) => (0 | 1 | 2)[]) => {
+    const ot = Array.from({ length: 5 }, (_, i) => [...(cfg.ot?.[i] ?? [])]);
+    ot[a] = fn(ot[a]);
+    set({ ot });
+  };
+  const ages: number[] = [];
+  for (let a = first; a <= last; a++) ages.push(a);
+  return (
+    <div class="lab-ot">
+      <div class="lab-sub">
+        <span class="lab-lbl">Overtime</span>
+        <span class="lab-note">{hasOvertime(cfg) ? `surcharge paid ${fmt(otPaid)} gold (in the gold spent)` : 'extra single levels after an age\'s five, x2 price each'}</span>
+      </div>
+      {ages.map((a) => {
+        const list = cfg.ot?.[a] ?? [];
+        const open = a < cfg.age || full;
+        return (
+          <div class="lab-ot-row" key={a}>
+            <div class="lab-col">
+              <b>{AGE_SHORT[a]}{a === cfg.age ? ' (this age)' : ''}</b>
+              <span class="lab-note">{open ? (list.length ? list.map((k) => tracks[k].name).join(', ') + ` · next x${2 ** (list.length + 1)}` : 'none') : 'after the five upgrades of this age'}</span>
+            </div>
+            <div class="lab-ot-b">
+              {tracks.map((tr, k) => (
+                <button key={k} class="lab-btn lab-ot-add" disabled={!open || room[k] <= 0} onClick={() => edit(a, (l) => [...l, k as 0 | 1 | 2])}>+{tr.name.slice(0, 3)}</button>
+              ))}
+              <button class="lab-btn lab-sq" aria-label="remove the last overtime level" disabled={!list.length} onClick={() => edit(a, (l) => l.slice(0, -1))}>−</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Rally: choose its champion by hand (Make champion, needs the Banner path) or leave it to the game. */
 function ChampionPick({ lane, idx, cfg, set }: { lane: number; idx: number; cfg: TowerConfig; set: (p: Partial<TowerConfig>) => void }) {
   const L = E.lanes[lane];
@@ -502,6 +548,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
   const lo = minBuy(f, cfg.age), hi = maxBuy(f, cfg.age);
   const sum = cfg.buy[0] + cfg.buy[1] + cfg.buy[2];
   const fr = free(f);
+  const otN = otCount(cfg);
   const earned = picksEarned(f, cfg.age);
   const used = cfg.paths[0] + cfg.paths[1] + cfg.paths[2];
   const modes = t ? g.modes(t) : [];
@@ -549,7 +596,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
           const canDown = v > 0 && sum > lo;
           return (
             <div class="lab-row" key={i}>
-              <div class="lab-col"><b>{tr.name}</b><span class="lab-note">{tr.tip} · level {v + fr[i]}{fr[i] ? ` (${fr[i]} free)` : ''}{tr.max < 999 ? ` / ${tr.max}` : ''}</span></div>
+              <div class="lab-col"><b>{tr.name}</b><span class="lab-note">{tr.tip} · level {v + fr[i] + otN[i]}{fr[i] ? ` (${fr[i]} free)` : ''}{otN[i] ? ` (+${otN[i]} overtime)` : ''}{tr.max < 999 ? ` / ${tr.max}` : ''}</span></div>
               <div class="lab-step">
                 <button class="lab-btn lab-sq" disabled={!canDown} onClick={() => { const b = [...cfg.buy] as TowerConfig['buy']; b[i]--; set({ buy: b }); }}>−</button>
                 <b>{v}</b>
@@ -564,6 +611,7 @@ function TowerSheet({ lane, idx }: { lane: number; idx: number }) {
             <button class="lab-chip" onClick={() => set({ buy: [cfg.buy[0], trackCap(f, 1), trackCap(f, 2)] })}>Max {TOWERS[f].tracks[1].name} + {TOWERS[f].tracks[2].name}</button>
           </div>
         ) : null}
+        <Overtime cfg={cfg} full={sum >= hi} otPaid={built?.otPaid ?? 0} set={set} />
 
         <div class="lab-sub">
           <span class="lab-lbl">Ability picks</span>

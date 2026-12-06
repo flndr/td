@@ -7,7 +7,7 @@
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
-  SELL_REFUND, SPLIT_SHARE, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
+  SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
@@ -333,7 +333,14 @@ export class Game implements GameApi {
     // Five-per-age rule (BUILD_PLAN 4.1, 4.2): before Future, count is clamped to the upgrades left in the age.
     const left = t.age < FUTURE ? Math.max(0, UPGRADES_PER_AGE - t.ageUps) : Infinity;
     if (lv >= tr.max) return { levels: 0, cost: 0, maxed: true, needAdvance: left === 0, leftInAge: left };
-    if (left === 0) return { levels: 0, cost: 0, maxed: false, needAdvance: true, leftInAge: 0 };
+    if (left === 0) {
+      // Overtime (fourth pass, lead's ruling): past the fifth upgrade of an age a tower may still buy single
+      // levels, each at OVERTIME_MUL times the one before it relative to the normal price; x10 and Max stop here.
+      if (count !== 1) return { levels: 0, cost: 0, maxed: false, needAdvance: true, leftInAge: 0 };
+      const surcharge = Math.pow(OVERTIME_MUL, t.ageUps - UPGRADES_PER_AGE + 1);
+      const c = Math.round(this.levelCost(t, track, lv) * surcharge);
+      return { levels: c <= this.gold ? 1 : 0, cost: c, maxed: false, needAdvance: true, leftInAge: 0, overtime: true, surcharge };
+    }
     const n = Math.min(Math.max(1, count), tr.max - lv, left);
     let levels = 0;
     let total = 0;

@@ -261,3 +261,52 @@ describe('lane shapes', () => {
     expect(r.lanes.map((l) => [l.stats.dealt, l.stats.kills, l.stats.leaked, l.stats.clearAt])).toEqual(page);
   });
 });
+
+describe('overtime levels', () => {
+  const OLD_CODE = 'AODLAB1.WzEsIjkxMGI2Njg1NiIsIjUwY2NkOTc4IixbMCwyMCwtMSwiMCIsNDAsNDAsMCwwLDFdLFtdLFtbWzAsNCw1LDIsNiwyLDIsIjAwIiwwLC0xLC0xXSxbNyw2LDcsMSw1LDAsMCwiIiwwLC0xLC0xXV0sW1sxLDQsNSwzLDE1LDAsMCwiMTAwIiwwLC0xLC0xXV0sW1swLDQsNSwyLDYsMiwyLCIwMCIsMCwtMSwtMV0sWzYsNSw1LDIsNSwwLDAsIjEiLDAsNCw1XV1dLFtbMzc2NDUsMTMxOCw5MCw1OCw1MTA0OSwyODU3LDExMTQyLDFdLFs5OTk0OSw2OTA5LDE5MiwwLDAsMTQ0NywyNjI3NDUsMV0sWzk5OTQ5LDU3MDYsMTkyLDAsMCwxNzUyLDI2MzQzLDFdXV0'; // copied from the page before overtime existed (round 2)
+
+  test('a code from before overtime loads unchanged and re-encodes to the same setup part', () => {
+    const d = decodeSetup(OLD_CODE);
+    if (!d.ok) throw new Error(d.error);
+    expect(d.setup.lanes.length).toBe(3);
+    expect(d.setup.lanes.every((l) => l.every((t) => !t.ot))).toBe(true);
+    // without results the old and the new encoder agree byte for byte
+    const again = encodeSetup({ ...d.setup, results: undefined });
+    expect(OLD_CODE.startsWith(again.slice(0, 40))).toBe(true);
+    const back = decodeSetup(again);
+    expect(back.ok && JSON.stringify(back.setup.lanes)).toBe(JSON.stringify(d.setup.lanes));
+  });
+
+  test('overtime is built with the game\'s upgrade(t, k, 1), costs the surcharge, round-trips and replays like the page', async () => {
+    const base = normalize({ family: 'shooter', c: 4, r: LANE_ROW - 1, age: 2, buy: [9, 3, 3], paths: [1, 0, 0], mode: 'first' }); // all five of this age bought
+    const ot = normalize({ ...base, ot: [[0, 0], [], [1]] }); // two Damage in the Stone overtime, one Speed in this (Medieval) age
+    expect(ot.ot).toEqual([[0, 0], [], [1]]);
+    const sched = makeSchedule({ ...defaultSource(), wave: 18 });
+    const a = new Lane(0, [base], sched, false), b = new Lane(1, [ot], sched, false);
+    expect(b.towers[0].err).toBe('');
+    const ta = a.towers[0].t!, tb = b.towers[0].t!;
+    expect(tb.lv[0]).toBe(ta.lv[0] + 2);
+    expect(tb.lv[1]).toBe(ta.lv[1] + 1);
+    expect(tb.ageUps).toBe(6); // the game counts past five
+    expect(b.towers[0].otPaid).toBeGreaterThan(0);
+    expect(tb.spent).toBeGreaterThan(ta.spent + b.towers[0].otPaid);
+    // overtime only in completed ages, never past the cap, never in Future
+    expect(normalize({ ...base, buy: [6, 2, 2], ot: [[], [], [0]] }).ot).toBeUndefined(); // this age's five not yet bought
+    expect(normalize({ ...base, age: 5, ot: [[], [], [], [], [], [0]] as never }).ot).toBeUndefined();
+    // round trip and replay
+    const setup = { ...richSetup(), lanes: [[base], [ot]], source: { ...defaultSource(), wave: 18 } };
+    const code = encodeSetup(setup);
+    const d = decodeSetup(code);
+    if (!d.ok) throw new Error(d.error);
+    expect(d.notes).toEqual([]);
+    expect(d.setup.lanes[1][0].ot).toEqual([[0, 0], [], [1]]);
+    expect(setupText({ ...setup, results: [] }, 0)).toContain('overtime Stone DD, Medieval S');
+    E.applySetup(d.setup);
+    await E.runToEnd();
+    const page = E.laneStats().map((s) => [s.dealt, s.kills, s.spent]);
+    const r = replay(code);
+    if (typeof r === 'string') throw new Error(r);
+    expect(r.lanes.map((l) => [l.stats.dealt, l.stats.kills, l.stats.spent])).toEqual(page);
+    expect(decodeSetup(code.slice(0, 8) + btoa('[1]')).ok).toBe(false);
+  });
+});

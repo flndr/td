@@ -101,21 +101,26 @@ function PathRow({ path, owned, open, last, canChange, onToggle, onInfo, onChang
   );
 }
 
-function TrackBtn({ tr, i, locked, mul, onUp }: { tr: TrackView; i: 0 | 1 | 2; locked: boolean; mul: BuyMul; onUp: (t: 0 | 1 | 2) => void }) {
+function TrackBtn({ tr, i, locked: atStep, mul, onUp }: { tr: TrackView; i: 0 | 1 | 2; locked: boolean; mul: BuyMul; onUp: (t: 0 | 1 | 2) => void }) {
+  // At the age limit a track stays buyable one overtime level at a time (tinted, with its surcharge); without an
+  // overtime quote (older game, dev fake) it stays locked as before.
+  const ot = atStep && tr.overtime !== undefined && !tr.maxed;
+  const locked = atStep && !ot;
   // The five-per-age rule is the main limit (the age row says it); a track's lifetime cap shows only when
   // it is close (two levels or fewer left), so nobody plans twelve SPEED upgrades in one age.
   const near = tr.cap !== undefined && tr.cap - tr.level <= 2;
   const lvl = near ? `${tr.level}/${tr.cap}` : `Lv ${tr.level}`;
-  const cls = 'ag-up' + (locked ? ' locked' : tr.maxed ? ' maxed' : tr.afford ? '' : ' poor');
+  const cls = 'ag-up' + (locked ? ' locked' : tr.maxed ? ' maxed' : tr.afford ? '' : ' poor') + (ot ? ' overtime' : '');
   return (
     <button class={cls} disabled={locked || tr.maxed}
-      aria-label={`Upgrade ${tr.name}, level ${tr.level}${tr.cap !== undefined ? ` of at most ${tr.cap}` : ''}. ${tr.tip}. ${locked ? 'Advance first' : tr.maxed ? 'Maxed' : `Costs ${fmt(tr.cost)} gold`}`}
+      aria-label={`Upgrade ${tr.name}, level ${tr.level}${tr.cap !== undefined ? ` of at most ${tr.cap}` : ''}. ${tr.tip}. ${locked ? 'Advance first' : tr.maxed ? 'Maxed' : ot ? `Overtime level at ${tr.overtime} times the price: ${fmt(tr.cost)} gold` : `Costs ${fmt(tr.cost)} gold`}`}
       onClick={() => onUp(i)}>
       <span class="ag-up-head"><span class="ag-up-name">{tr.name}</span><span class="ag-up-lv">{lvl}</span></span>
       <span class="ag-up-tip">{tr.tip}</span>
       {locked ? <span class="ag-up-lock">Advance first</span>
         : tr.maxed ? <span class="ag-up-max">MAX</span>
-          : <span class="ag-up-price"><Price v={tr.cost} poor={!tr.afford} />{mul !== 1 && (tr.levels ?? 0) > 0 && <span class="ag-up-n">+{tr.levels}</span>}</span>}
+          : <span class="ag-up-price"><Price v={tr.cost} poor={!tr.afford} />
+            {ot ? <span class="ag-up-ot">x{tr.overtime}</span> : mul !== 1 && (tr.levels ?? 0) > 0 && <span class="ag-up-n">+{tr.levels}</span>}</span>}
     </button>
   );
 }
@@ -245,6 +250,12 @@ export function TowerPanel(p: TowerPanelProps) {
           <div class="ag-age-row future">
             <AgeBadge age={5} size="sm" colour={rc} />
             <span class="ag-age-txt"><b>Future form</b> · upgrades unlimited</span>
+          </div>
+        )}
+        {atStep && (adv.overtime !== undefined) && (
+          <div class="ag-age-limit">
+            <span><b class="ag-tab">{adv.bought} of {adv.per}</b> this age{(adv.overtime ?? 0) > 0 && <span class="ag-ot-n"> · +{adv.overtime} overtime</span>}</span>
+            {adv.hint && <span class="ag-ot-hint">{adv.hint}</span>}
           </div>
         )}
         {atStep && (

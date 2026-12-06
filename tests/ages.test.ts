@@ -2,7 +2,7 @@
 // and the shared statuses as game.ts applies them.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
-import { META_STEP, TOWERS, bossHpMul, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
+import { META_STEP, OVERTIME_MUL, TOWERS, bossHpMul, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
 import { ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
@@ -26,9 +26,45 @@ describe('the five-upgrade ladder', () => {
     expect(t.ageUps).toBe(4);
     expect(g.upgradeQuote(t, 2, 1)).toMatchObject({ levels: 1, leftInAge: 1, needAdvance: false });
     g.upgrade(t, 2, 1);
-    for (const k of [0, 1, 2] as const) expect(g.upgradeQuote(t, k, 1)).toMatchObject({ levels: 0, cost: 0, needAdvance: true, leftInAge: 0 });
-    expect(g.upgrade(t, 0, 1)).toBe(0);
+    // at 5/5: x10 / Max buy nothing; a single level is overtime at OVERTIME_MUL x the normal price (fourth pass)
+    for (const k of [0, 1, 2] as const) expect(g.upgradeQuote(t, k, 10)).toMatchObject({ levels: 0, cost: 0, needAdvance: true, leftInAge: 0 });
+    for (const k of [0, 1, 2] as const) expect(g.upgradeQuote(t, k, 1)).toMatchObject({ needAdvance: true, leftInAge: 0, overtime: true, surcharge: OVERTIME_MUL });
+    expect(g.upgrade(t, 0, 10)).toBe(0);
     expect(g.advanceQuote(t).ready).toBe(true);
+  });
+
+  test('overtime: single levels past the fifth at a compounding surcharge; ordinary levels; reset by the age step', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    const tr = TOWERS.shooter.tracks[0];
+    const normal = (lv: number) => Math.round(tr.cost * Math.pow(tr.growth, lv));
+    for (let k = 1; k <= 3; k++) {
+      const lv = t.lv[0];
+      const q = g.upgradeQuote(t, 0, 1);
+      expect(q.overtime).toBe(true);
+      expect(q.surcharge).toBe(Math.pow(OVERTIME_MUL, k));
+      expect(q.cost).toBe(Math.round(normal(lv) * Math.pow(OVERTIME_MUL, k)));
+      const gold = g.gold, spent = t.spent;
+      expect(g.upgrade(t, 0, 1)).toBe(1);
+      expect(t.lv[0]).toBe(lv + 1);
+      expect(g.gold).toBe(gold - q.cost);
+      expect(t.spent).toBe(spent + q.cost);
+    }
+    expect(t.ageUps).toBe(8);
+    expect(g.advanceQuote(t).ready).toBe(true);
+    const lv = t.lv[0];
+    expect(g.advance(t, null)).toBe(true);
+    expect(t.lv[0]).toBe(lv);            // overtime levels carry over
+    expect(t.ageUps).toBe(0);
+    const q = g.upgradeQuote(t, 0, 1);   // the next age's five are at normal price again
+    expect(q.overtime).toBeFalsy();
+    expect(q.cost).toBe(normal(lv));
+    // not affordable: quoted, not bought
+    fill5(g, t);
+    setGold(g, 0);
+    expect(g.upgradeQuote(t, 0, 1)).toMatchObject({ levels: 0, overtime: true });
+    expect(g.upgrade(t, 0, 1)).toBe(0);
   });
 
   test('x10 and Max stop at the age step; bulk buying never advances', () => {

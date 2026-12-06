@@ -113,6 +113,20 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
     panelLog.push(['step', await panelH()]);
     await shot('07-panel-step');
   });
+  await step('overtime at 5 of 5: tinted tracks with a surcharge, Advance stays', async () => {
+    const ot = await page.locator('.ag-up.overtime').count();
+    if (!ot) { console.log('   (no overtime quote in this build)'); return; }
+    const tag = await page.locator('.ag-up.overtime .ag-up-ot').first().innerText();
+    const hint = await page.locator('.ag-ot-hint').count() ? await page.locator('.ag-ot-hint').innerText() : '';
+    const g0 = await ev(() => Math.floor(window.__td.game.gold));
+    await tapS('.ag-up.overtime >> nth=0', 400);
+    const s1 = await ev(() => ({ ups: window.__td.view.selected.ageUps, gold: Math.floor(window.__td.game.gold) }));
+    const tag2 = await page.locator('.ag-up.overtime .ag-up-ot').first().innerText();
+    const counter = await page.locator('.ag-age-limit').innerText();
+    await shot('07b-overtime');
+    console.log(`   overtime: ${ot} tracks, tag ${tag} -> ${tag2}, paid ${g0 - s1.gold}, "${counter.replace(/\n/g, ' | ')}", first-time line "${hint}"`);
+    if (ot !== 3 || tag !== 'x2' || s1.ups !== 6 || tag2 !== 'x4' || !/\+1 overtime/.test(counter) || !(await page.locator('.ag-adv').count())) throw new Error('overtime state wrong');
+  });
   await step('advance + pick', async () => {
     await tapS('.ag-adv', 600); await shot('08-advance-sheet');
     await tapS('.ag-card:nth-child(1) .ag-card-hit', 300); await tapS('.ag-primary', 700); await shot('09-result');

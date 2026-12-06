@@ -432,7 +432,7 @@
               "tier": 4,
               "name": "Shrapnel",
               "line": "Enemies it kills burst into {{fragments}} fragments that hit enemies nearby.",
-              "rule": "On a kill by this tower (bounces included) 3 fragments hit the 3 nearest enemies within 1.0 tile for 50% of the killing hit, no crit; fragment kills make no more fragments. Goes through the death queue.",
+              "rule": "On a kill by this tower (bounces included) {{fragments}} fragments hit the nearest enemies within {{radius}} tile for {{damage_share}} of the victim's max health each (at most {{pct_cap}}x this tower's hit), no crit; fragment kills make no more fragments.",
               "numbers": {
                 "fragments": 3,
                 "radius": 1.0,
@@ -443,7 +443,7 @@
               "effort": "medium",
               "extends": "death queue (dq, QUEUE_CAP)",
               "works_with": null,
-              "card_numbers": "Kill -> {t_fragments} x {t_damage_share*dmg}",
+              "card_numbers": "Kill -> {t_fragments} x {t_damage_share%}% of its max health (max {pct_cap}x hit)",
               "showpiece": false
             },
             {
@@ -515,20 +515,21 @@
               "id": "shooter.hailstorm.3",
               "tier": 3,
               "name": "Shred",
-              "line": "Each hit cracks armour a little more: up to half of it gone.",
-              "rule": "Each hit raises the target's Cracked by 5 points, up to 50%, lasting 3 s after its last hit (shared status: armour counts at x(1-cracked), shields stop recharging). Its own shield damage x2.",
+              "line": "Each hit cracks armour more: at half gone, the enemy is also Exposed.",
+              "rule": "Each hit raises Cracked by {{cracked_per_hit}}, up to {{cracked_cap}}, lasting {{duration}} s after its last hit; while Cracked is at the cap the enemy is also Exposed +{{exposed}} for {{duration}} s. Its own shield damage x{{shield_mul}}.",
               "numbers": {
-                "cracked_per_hit": 0.05,
+                "cracked_per_hit": 0.1,
                 "cracked_cap": 0.5,
                 "duration": 3,
-                "shield_mul": 2
+                "shield_mul": 2,
+                "exposed": 0.2
               },
               "tradeoff": null,
               "visual": "Grey flakes fly off hit enemies; big ones get a cracked outline.",
               "effort": "small",
               "extends": "Cracked status in hurt()",
               "works_with": "Every tower that hits armour after it, especially Marksman and Bombard",
-              "card_numbers": "Armour on target: -{t_cracked_per_hit%}% per hit, to -{t_cracked_cap%}%",
+              "card_numbers": "Armour -{t_cracked_per_hit%}% per hit to -{t_cracked_cap%}%, then Exposed +{t_exposed%}%",
               "showpiece": false
             },
             {
@@ -2505,7 +2506,7 @@
               "tier": 1,
               "name": "Thunderclap",
               "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps at full damage.",
-              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}; every jump at full damage (no falloff).",
+              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}; every jump at full damage (no falloff). With Fork, only the first strike of the tree is multiplied; its other strikes deal the tower's normal damage per second.",
               "numbers": {
                 "rate_mul": 0.33,
                 "damage_mul": 4,

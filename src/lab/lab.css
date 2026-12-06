@@ -190,3 +190,8 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-paste { font-size: 16px; line-height: 20px; } /* 16 px: iOS does not zoom into the field */
 .lab-site .lab { padding-top: 6px; } /* site build: the site's menu bar above already pads the top safe area */
 .lab-seg-tight { margin-top: 0; }
+/* overtime levels */
+.lab-ot-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.lab-ot-row b { font-size: 13px; }
+.lab-ot-b { display: flex; gap: 4px; flex: none; }
+.lab-ot-add { min-width: 50px; padding: 0 6px; font-size: 12px; border-color: rgba(255, 210, 63, 0.45); color: var(--gold); }

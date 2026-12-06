@@ -9,7 +9,7 @@ import { FamilyGlyph, PathGlyph, StarI, TriDown } from '../../ui/ages/glyphs';
 import { readable } from '../../ui/ages/helpers';
 import type { CardNumberSeg } from '../../ui/ages/types';
 import { AGES, AGE_IDS } from '../../data/ages';
-import { MOVE_PAUSE, MOVE_PRICE } from '../../config';
+import { MOVE_PAUSE, MOVE_PRICE, OVERTIME_MUL } from '../../config';
 import type { AgeIx, PathIx, StatView, TowerId } from '../../types';
 import {
   FAMILIES, FAMILY_ABILITIES, FAMILY_ORDER, FUTURE, PLANS, TIERS, TOWERS, UPGRADES_PER_AGE,
@@ -301,6 +301,7 @@ function FormCard({ f, row, data, plan }: { f: TowerId; row: FormRow; data: Fami
       <dl class="tw-prices">
         <div><dt>{pn.label}</dt><dd class="g">{fmt(pn.v)}</dd></div>
         <div><dt>{UPGRADES_PER_AGE} upgrades ({planText})</dt><dd class="g">{fmt(row.upgrades)}</dd></div>
+        {row.age < FUTURE && !Number.isNaN(row.full.next[0]) && <div><dt>Or 1 overtime level of {tracks[0].name} (x{row.full.surcharge})</dt><dd class="g">{fmt(row.full.next[0])}</dd></div>}
         <div><dt>{row.advance !== null ? `Advance to ${ageName(row.age + 1)}` : 'Advance'}</dt><dd class={row.advance !== null ? 'g' : ''}>{row.advance !== null ? fmt(row.advance) : 'last age'}</dd></div>
       </dl>
       {row.spill > 0 && <p class="tw-note">{row.spill} of these upgrades went to {tracks[0].name}: the planned track has reached its cap.</p>}
@@ -411,7 +412,7 @@ function Tracks({ f, row }: { f: TowerId; row: FormRow }) {
   return (
     <div class="tw-tracks" id={'tr-' + f}>
       <h3 class="tw-h3">Upgrade tracks</h3>
-      <p class="tw-note">A tower takes {UPGRADES_PER_AGE} upgrades in each age, on any of its three tracks. Then its only purchase is the Advance to the next age: a power step, a new form and one ability pick. In the Future Age the upgrades have no limit. Prices below are the next level at the start of the {AGES[row.age].name}.</p>
+      <p class="tw-note">A tower takes {UPGRADES_PER_AGE} upgrades in each age at the normal price, on any of its three tracks. Then the Advance to the next age is offered: a power step, a new form and one ability pick. Before advancing it may also buy overtime levels, one at a time, each costing x{OVERTIME_MUL} more than the one before relative to the normal price (x{OVERTIME_MUL}, x{OVERTIME_MUL ** 2}, x{OVERTIME_MUL ** 3} …); they are ordinary levels and stay, and the surcharge starts again after the Advance. In the Future Age the upgrades have no limit. Prices below are at the {AGES[row.age].name}.</p>
       <ul class="tw-tr">
         {tracks.map((t, k) => (
           <li key={t.name} class="tw-tr-c">
@@ -419,6 +420,7 @@ function Tracks({ f, row }: { f: TowerId; row: FormRow }) {
             <span class="tw-tr-tip">{t.tip} per level</span>
             <span class="tw-tr-row"><span>Level now</span><b>{row.start.lv[k]}</b></span>
             <span class="tw-tr-row"><span>Next level</span><b class="g">{Number.isNaN(row.start.next[k]) ? 'at cap' : fmt(row.start.next[k])}</b></span>
+            {row.age < FUTURE && <span class="tw-tr-row"><span>First overtime level{row.full.surcharge > 1 ? ` (x${row.full.surcharge})` : ''}</span><b class="g">{Number.isNaN(row.full.next[k]) ? 'at cap' : fmt(row.full.next[k])}</b></span>}
             <span class="tw-tr-row"><span>Each level after</span><b>x{t.growth} price</b></span>
             <span class="tw-tr-row"><span>Cap</span><b>{t.max >= 999 ? 'none' : `${t.max} levels`}</b></span>
           </li>

@@ -32,6 +32,9 @@ export const REINFORCE_LIVES = 25;
 export const SELL_REFUND = 0.7;
 /** Moving a tower costs this share of the gold spent on it (a swap: of the cheaper tower's); fourth pass. TUNE. */
 export const MOVE_PRICE = 0.1;
+/** Overtime (fourth pass): past the fifth upgrade of an age, each further level costs this many times the one
+ *  before it relative to the normal price curve (x2, x4, x8 ...); resets with each age step. TUNE. */
+export const OVERTIME_MUL = 2;
 /** A Splitter's riders share this much of its own health (fourth pass; each used to have a full mite's). TUNE. */
 export const SPLIT_SHARE = 0.5;
 /** Seconds a moved tower does not fire. */
@@ -71,7 +74,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   shooter: {
     name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 33, rate: 4, range: 2.4 },
+    base: { dmg: 28, rate: 4, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -81,7 +84,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   bombard: {
     name: 'Bombard', role: 'Splash', color: '#5B8CFF', cost: 110,
     blurb: 'Lobs shells that blast everything in an area.',
-    base: { dmg: 20, rate: 0.8, range: 3.0, radius: 0.95 },
+    base: { dmg: 24, rate: 0.8, range: 3.0, radius: 0.95 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 60, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 70, 1.36],
@@ -193,10 +196,10 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 3.0,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.4 }),
   swarmling: enemy('swarmling', { name: 'Swarmling', hp: 3.2, speed: 1.25, r: 0.085, gold: 0.4, xp: 0.4, color: '#FF9A5C', w: 0.36 }),
   brute:     enemy('brute',     { name: 'Brute',     hp: 60,  speed: 0.6,  r: 0.24,  gold: 6,   xp: 5,   color: '#FF4D4D', w: 4.5, armor: 3, lives: 3 }),
-  shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8, lives: 2 }),
+  shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.5, lives: 2 }),
   splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4, lives: 2 }),
-  healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05, lives: 2 }),
-  boss:      enemy('boss',      { name: 'Titan',     hp: 900, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 0.6, lives: 15, boss: true }),
+  healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.015, lives: 2 }),
+  boss:      enemy('boss',      { name: 'Titan',     hp: 3000, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 0.6, lives: 15, boss: true }),
 };
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 

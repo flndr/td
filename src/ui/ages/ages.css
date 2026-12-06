@@ -894,3 +894,11 @@ button.ag-chip::after { content: ''; position: absolute; inset: -4px 0; }
 .ag-move { height: 44px; padding: 0 10px; flex-direction: column; gap: 0; line-height: 1.15; flex: none; border-color: rgba(143, 199, 255, 0.6); }
 .ag-move .ag-sell-l { color: #8fc7ff; }
 .ag-move .ag-price { font-size: 13px; }
+/* Overtime at the age limit: the tracks stay buyable one level at a time, tinted and tagged with the surcharge,
+   so nobody mistakes one for a normal level; the Advance stays the prominent action. */
+.shell .ag-up.overtime { border-style: dashed; border-color: rgba(255, 170, 90, 0.75); background: rgba(60, 34, 16, 0.55); }
+.shell .ag-up.overtime .ag-up-name { color: #ffc58a; }
+.ag-up-ot { margin-left: 4px; padding: 0 4px; border-radius: 4px; font-size: 11px; font-weight: 800; color: #1a0d04; background: #ffb066; }
+.ag-age-limit { flex: none; display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 15px; color: var(--ag-muted2); }
+.ag-ot-n { color: #ffc58a; }
+.ag-ot-hint { color: #ffe3c2; }

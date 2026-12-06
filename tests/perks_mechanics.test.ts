@@ -270,7 +270,7 @@ describe('enemy mechanics', () => {
     hurt(g, m, m.maxHp / 2);
     hurt(g, far, far.maxHp / 2);
     run(g, 2);
-    expect(m.hp).toBeGreaterThan(m.maxHp / 2 + m.maxHp * 0.05);
+    expect(m.hp).toBeGreaterThan(m.maxHp / 2 + m.maxHp * ENEMIES.healer.heal);   // about four heals in 2 s
     expect(far.hp).toBeCloseTo(far.maxHp / 2, 6);
   });
 

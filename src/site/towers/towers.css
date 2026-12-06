@@ -92,7 +92,7 @@ html { scroll-padding-top: calc(var(--s-nav-h) + var(--s-sat) + 64px); }
 .tw-was { color: var(--s-muted2) !important; text-decoration: line-through; font-weight: 500; }
 .tw-tr-gold th { color: var(--s-muted2) !important; }
 .tw-prices { margin: 12px 0 0; display: grid; grid-template-columns: 1fr; gap: 6px; }
-@media (min-width: 600px) { .tw-prices { grid-template-columns: 1fr 1fr 1fr; } }
+@media (min-width: 600px) { .tw-prices { grid-template-columns: 1fr 1fr; } }
 .tw-prices div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--s-card); }
 .tw-prices dt { color: var(--s-muted); font-size: 14px; }
 .tw-prices dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }

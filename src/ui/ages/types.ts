@@ -110,6 +110,8 @@ export interface TrackView {
   levels?: number;
   afford: boolean;
   maxed: boolean;
+  /** Overtime at 5 of 5: the surcharge factor over the normal price (2, 4, 8 ...); absent = a normal level. */
+  overtime?: number;
 }
 
 /**
@@ -131,6 +133,10 @@ export interface AdvanceView {
   shortBy?: number;
   /** Planned tier for the pick this advance grants, if the family plan has one. */
   plan?: { slot: PathSlot; tierId: string } | null;
+  /** Overtime levels bought past the fifth in this age (shown as "+N overtime"). */
+  overtime?: number;
+  /** One short line the first time a tower stands at the age limit. */
+  hint?: string;
 }
 
 export interface TowerView {

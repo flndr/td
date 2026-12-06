@@ -144,7 +144,7 @@ function leaking(g: GameApi): boolean {
 /** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. Off by default: measured
  *  in the second balance pass, selling a front tower for a new Storm, Plague or Snare costs the mixed bot about 16
  *  waves (8 seeds, decent meta: mean 117.6 never selling against 101.3), at a 70% or a 90% refund alike. */
-export const BOT_OPTS = { rebuild: false, move: true, rallyGain: 2 };
+export const BOT_OPTS = { rebuild: false, move: true, rallyGain: 2, overtime: true };
 
 function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
@@ -386,7 +386,12 @@ function spendDown(g: GameApi, advance: boolean): void {
       for (const k of [0, 1, 2] as Track[]) {
         const q = g.upgradeQuote(t, k, 1);
         if (q.needAdvance) {
-          if (!advance) continue;
+          // overtime (fourth pass): a single level at a surcharge, when the gold is piling up anyway
+          if (BOT_OPTS.overtime && q.overtime && q.levels > 0 && !q.maxed) {
+            const v = upgradeValue(g, t, k) / q.cost;
+            if (!best || v > best.v) best = { t, k, v };
+          }
+          if (!advance || k !== 0) continue;
           const a = g.advanceQuote(t);
           if (!a.ready || !a.afford) continue;
           const v = (crowdDps(g, t) + 1) / a.cost; // an age step doubles the tower

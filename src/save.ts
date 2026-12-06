@@ -29,6 +29,8 @@ export interface SaveData {
   perkIntro: boolean;
   /** The hint "you can move or swap towers" was shown once (a new family unlocked on a crowded board). */
   moveHint: boolean;
+  /** The age-limit line ("Advance, or keep upgrading at a surcharge") was seen and acted on. */
+  overtimeHint: boolean;
 }
 
 const KEY = 'age-of-defense.save.v1';
@@ -51,7 +53,7 @@ const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marks
 const MAX_PICKS = 5;
 
 export function defaults(): SaveData {
-  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0, autoPerks: false, perkIntro: false, moveHint: false };
+  return { best: 0, shards: 0, meta: {}, sound: true, quality: 'high', speed: 1, runs: 0, plans: {}, lastPicks: {}, bestAge: 0, autoPerks: false, perkIntro: false, moveHint: false, overtimeHint: false };
 }
 
 // Plans from untrusted storage: only known families, at most five picks, only A/B/C or null.
@@ -114,6 +116,7 @@ export function load(): SaveData {
       // players from before the badge existed have seen perks: no intro for them
       perkIntro: o.perkIntro === true || num(o.runs, 0) > 0,
       moveHint: o.moveHint === true,
+      overtimeHint: o.overtimeHint === true,
     };
   } catch {
     return d;

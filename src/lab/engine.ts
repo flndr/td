@@ -116,7 +116,7 @@ export function removeLane(i: number): void {
 }
 
 function cloneCfg(c: TowerConfig): TowerConfig {
-  return { ...c, buy: [...c.buy] as TowerConfig['buy'], paths: [...c.paths] as TowerConfig['paths'], order: c.order ? [...c.order] : undefined, champion: c.champion ? [...c.champion] as [number, number] : c.champion };
+  return { ...c, buy: [...c.buy] as TowerConfig['buy'], paths: [...c.paths] as TowerConfig['paths'], order: c.order ? [...c.order] : undefined, champion: c.champion ? [...c.champion] as [number, number] : c.champion, ot: c.ot ? c.ot.map((x) => [...x]) : undefined };
 }
 
 /** The current setup (lanes, enemies, modifiers, build; the results so far when asked). */

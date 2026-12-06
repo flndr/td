@@ -806,11 +806,16 @@ describe('real game: pick cards tell the truth', () => {
         case 'shooter.volley.1': return `Targets 1 → ${T1}`;
         case 'shooter.volley.2': return `Targets ${T1} → ${T2}; lone target hit x${T2}`;
         case 'shooter.volley.3': return `Each crit: up to ${N.ricoMax} bounces`;
-        case 'shooter.volley.4': return `Kill → ${N.fragN} x ${f(N.fragShare * a.dmg)}`;
+        // the share is of the victim's max health (capped by pct_cap); the old template quoted share x dmg
+        case 'shooter.volley.4': return (TIERS[id].cardNumbers ?? '').includes('max health')
+          ? `Kill → ${N.fragN} x ${pct(N.fragShare)}% of its max health (max ${f(PCT_HIT_MUL)}x hit)`
+          : `Kill → ${N.fragN} x ${f(N.fragShare * a.dmg)}`;
         case 'shooter.volley.5': return `Every ${N.barEvery}th shot: up to ${N.barMax} enemies in range`;
         case 'shooter.hailstorm.1': return `Range ${f(base.range)} → ${f(base.range * N.hailRange)}; Rate ${f(base.rate)}/s → ${f(base.rate * N.hailRate)}/s`;
         case 'shooter.hailstorm.2': return `Rate ${f(a.rate)}/s → up to ${f(a.rate * (1 + N.wuMax))}/s`;
-        case 'shooter.hailstorm.3': return `Armour on target: -${pct(N.shStep)}% per hit, to -${pct(N.shCap)}%`;
+        case 'shooter.hailstorm.3': return (TIERS[id].cardNumbers ?? '').includes('Exposed')
+          ? `Armour -${pct(N.shStep)}% per hit to -${pct(N.shCap)}%, then Exposed +${pct(N.shExp)}%`
+          : `Armour on target: -${pct(N.shStep)}% per hit, to -${pct(N.shCap)}%`;
         case 'shooter.hailstorm.4': return `Damage ${f(a.dmg)} → up to ${f(a.dmg * (1 + N.ffMax))} on one target`;
         case 'shooter.hailstorm.5': return `Rate up to ${f(a.rate * (1 + N.fsMax))}/s; burn ${f(N.fsBurn * a.dmg)}/s`;
         case 'shooter.longshot.1': return `Range ${f(base.range)} → ${f(base.range * N.eagleRange)}; Rate ${f(base.rate)}/s → ${f(base.rate * N.eagleRate)}/s`;

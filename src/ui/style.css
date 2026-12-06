@@ -907,3 +907,8 @@ button:disabled { cursor: default; }
   animation: armIn 350ms steps(1, end) both; }
 .move-chip.poor { background: #3a2a2a; color: #ffb3b3; border-color: #ff8a8a; }
 .move-chip.below { transform: translate(-50%, 6px); }
+
+/* The board slides up (spot.shift) to keep a tower above a panel or sheet: the rows it passes over (ages row,
+   wave row with the boss bar) fade out cleanly instead of sticking out at its sides; the top HUD stays above it. */
+.agesrow, .waverow { transition: opacity 150ms ease; }
+.shell.shifted .agesrow, .shell.shifted .waverow { opacity: 0; visibility: hidden; pointer-events: none; }

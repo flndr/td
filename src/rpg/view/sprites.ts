@@ -4,17 +4,18 @@
 import { makeCanvas } from './atlas';
 import { TINT_LIST, type Tint } from './palette';
 
-export interface Spr { c: HTMLCanvasElement; r: number }
+/** A baked sprite: the square (0, 0, d, d) of canvas c, radius r (= d / 2). */
+export interface Spr { c: HTMLCanvasElement; r: number; d: number }
 
 const TAU = Math.PI * 2;
 
 function bake(r: number, draw: (g: CanvasRenderingContext2D, r: number) => void): Spr {
   const R = Math.ceil(r);
-  const c = makeCanvas(R * 2 + 2, R * 2 + 2);
+  const c = makeCanvas(R * 2 + 2, R * 2 + 2, true);
   const g = c.getContext('2d')!;
   g.translate(R + 1, R + 1);
   draw(g, R);
-  return { c, r: R + 1 };
+  return { c, r: R + 1, d: R * 2 + 2 };
 }
 
 function star(g: CanvasRenderingContext2D, r0: number, r1: number, n: number, rot = 0): void {
@@ -68,7 +69,7 @@ export class Sprites {
       }));
       this.fire.push(bake(R, (g, r) => fireball(g, r, t)));
       {
-        const c = makeCanvas(128, 96), g = c.getContext('2d')!;
+        const c = makeCanvas(128, 96, true), g = c.getContext('2d')!;
         const gx = g.createLinearGradient(0, 0, 128, 0);
         gx.addColorStop(0, hex(t.deep, 0)); gx.addColorStop(0.22, hex(t.deep, 0.35)); gx.addColorStop(0.38, hex(t.main, 0.8));
         gx.addColorStop(0.47, hex(t.core, 1)); gx.addColorStop(0.53, hex(t.core, 1)); gx.addColorStop(0.62, hex(t.main, 0.8));
@@ -165,6 +166,6 @@ function fireball(g: CanvasRenderingContext2D, r: number, t: Tint): void {
 
 /** Draw a baked sprite centred at (x, y) with radius `rad` (device px). */
 export function put(g: CanvasRenderingContext2D, s: Spr, x: number, y: number, rad: number): void {
-  const d = (rad / s.r) * s.c.width;
-  g.drawImage(s.c, x - d / 2, y - d / 2, d, d);
+  const d = (rad / s.r) * s.d;
+  g.drawImage(s.c, 0, 0, s.d, s.d, x - d / 2, y - d / 2, d, d);
 }

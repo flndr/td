@@ -38,9 +38,12 @@ export class Images {
 /** One reduced frame: canvas, rectangle, and the anchor inside it (whole pixels). */
 export interface PF { c: HTMLCanvasElement | ImageBitmap; x: number; y: number; w: number; h: number; ax: number; ay: number }
 
-export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+/** A canvas of at least w x h. `gpu`: at least 256 x 256, so the browser keeps it as a GPU texture (Chrome keeps
+ *  small canvases in memory and uploads them again on every draw, which is slow for sprite sources). */
+export function makeCanvas(w: number, h: number, gpu = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
+  const m = gpu ? 256 : 1;
+  c.width = Math.max(m, Math.ceil(w)); c.height = Math.max(m, Math.ceil(h));
   return c;
 }
 
@@ -89,7 +92,7 @@ export class Sheet {
       pages[page].w = Math.max(pages[page].w, px + cw); pages[page].h = Math.max(pages[page].h, py + ch);
       px += cw + 1; rowH = Math.max(rowH, ch);
     }
-    const canv = pages.map((p) => makeCanvas(p.w, p.h));
+    const canv = pages.map((p) => makeCanvas(p.w, p.h, true));
     const gs = canv.map(ctx2d);
     list.forEach((fr, i) => {
       const c = cells[i];
@@ -98,7 +101,7 @@ export class Sheet {
       this.frames.push({ c: canv[c.page], x: c.x, y: c.y, w: c.cw, h: c.ch, ax: c.A, ay: c.B });
     });
     if (white) {
-      const wc = canv.map((c) => { const n = makeCanvas(c.width, c.height); const g = n.getContext('2d')!; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, n.width, n.height); return n; });
+      const wc = canv.map((c) => { const n = makeCanvas(c.width, c.height, true); const g = n.getContext('2d')!; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, n.width, n.height); return n; });
       this.white = this.frames.map((p) => ({ ...p, c: wc[canv.indexOf(p.c as HTMLCanvasElement)] }));
     }
     // ImageBitmaps are the fastest draw sources: swap them in when ready (the canvases serve until then)

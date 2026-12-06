@@ -91,15 +91,15 @@ function bakeStandIn(weapon: WeaponId, secondary: WeaponId | null, S: number): T
   const cell = Math.ceil(S * 2.2);
   const A = Math.round(cell / 2), B = Math.round(cell * 0.62);
   // base
-  const bc = makeCanvas(cell, cell);
+  const bc = makeCanvas(cell, cell, true);
   {
     const g = bc.getContext('2d')!;
     g.translate(A, B);
     drawBase(g, S);
   }
   const base: PF = { c: bc, x: 0, y: 0, w: cell, h: cell, ax: A, ay: B };
-  const hc = makeCanvas(cell * 4, cell * 4);
-  const sc = makeCanvas(cell * 4, cell * 4);
+  const hc = makeCanvas(cell * 4, cell * 4, true);
+  const sc = makeCanvas(cell * 4, cell * 4, true);
   const heads: PF[] = [], shadows: PF[] = [];
   const muzzles: (readonly [number, number])[][] = [], grounds: (readonly [number, number])[][] = [];
   const geo = GEOM[weapon];

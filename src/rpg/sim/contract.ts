@@ -576,7 +576,10 @@ export type Delivery =
   | 'beam';       // continuous: a tick of damage / rate on the target `rate` times a second (Beam)
 
 /** The attack being made. `fire` hooks may change every writable field before the core launches it; a shot
- *  made by ctx.repeat or ctx.launch is one too. */
+ *  made by ctx.repeat or ctx.launch is one too. While it flies (and along an instant line), hit and crit hooks may
+ *  change what is read at its NEXT enemy: damage, pierce, pierceLoss, pierceGain, carry, carryShare, carryReach,
+ *  carryOnHit, retargets, reach, retargetBonus, the flags. Changing delivery, target or aim point after launch
+ *  does nothing. */
 export interface Shot {
   readonly tower: number;
   /** A fire hook may change it (Penetrator Shells fly flat: 'shell' -> 'line'; Rail Launch; Overshoot). */
@@ -610,6 +613,8 @@ export interface Shot {
   retargetBonus: number;
   /** Pursuit: after EVERY hit (not only kills) it flies on to a new enemy within `reach`, while `carry` lasts. */
   carryOnHit: boolean;
+  /** Reach for carrying on (after a kill or a hit), when it differs from the re-target reach; 0 = `reach`. */
+  carryReach: number;
   /** After it KILLS its target: flies on to the next enemy within `reach`, up to `carry` times, with
    *  carryShare of its damage. */
   carry: number;
@@ -909,6 +914,8 @@ export interface Ctx<S> {
   readonly state: S;
   /** The tower's current target, or null. */
   readonly target: Foe | null;
+  /** The tower's live range in tiles (the sheet's range with this tick's live modifiers, capped). */
+  readonly range?: number;
   /** Lineage (Cause bits), depth and root of what this hook is handling: the triggering hit, or for `full` what
    *  added the tag. Effects made now get this lineage plus their own kind, depth + 1 and the same root. */
   readonly lineage?: number;
@@ -946,6 +953,9 @@ export interface Ctx<S> {
   /** Damage over time: `dps` for `seconds` (cause 'dot'); one per mechanic per tower per enemy, renewed by a new
    *  call (the stronger dps and the longer time win). */
   burn(e: Foe, dps: number, seconds: number, name?: string): void;
+  /** Stacking damage over time (cause 'dot', sets the burning status): every call adds a stack with its own dps
+   *  and timer, at most `stacks` (default 1) per name per tower; at the cap the stack ending soonest is renewed. */
+  dot?(e: Foe, dps: number, seconds: number, opts?: { name?: string; stacks?: number }): void;
   /** One lightning strike from a point to an enemy (a 'chain' event and damage, cause 'chain' by default):
    *  arcs from a blast, a missile in flight, a beam's target. */
   zap(x: number, y: number, e: Foe, amount: number, opts?: DamageOpts): void;
@@ -1002,7 +1012,8 @@ export interface Hooks<S> {
   off?(ctx: Ctx<S>): void;
   /** Every tick, first. Meters, ramps, fields. */
   tick?(ctx: Ctx<S>): void;
-  /** Every tick, after tick: add to the live modifiers. */
+  /** Every tick, after the target is chosen (so a new target's bonuses count from its first shot): add to the
+   *  live modifiers. */
   modify?(ctx: Ctx<S>, live: Live): void;
   /** Choose the target: return an enemy to attack it, undefined for no opinion (the tower's targeting decides).
    *  The first mechanic (in sheet order) with an opinion wins. */
@@ -1050,6 +1061,8 @@ export interface MechanicImpl<S = undefined> {
   again?: StatId | number;
   /** Hooks of mechanics run in sheet order (primary, secondary, pairing); a lower `order` runs first. Default 0. */
   order?: number;
+  /** Order for single hooks where it must differ from `order` (win the aim early, act late in fire). */
+  orders?: Partial<Record<keyof Hooks<S>, number>>;
   hooks: Hooks<S>;
 }
 

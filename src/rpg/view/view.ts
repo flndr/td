@@ -452,7 +452,7 @@ export class View implements Cam {
         const w = f.r * S * (0.85 + 0.15 * Math.sin(now * 30 + f.id));
         const top = Math.max(0, Y - S * 7);
         g.globalAlpha = 0.9 * fade;
-        g.drawImage(sp.column[tint.g], X - w * 1.6, top, w * 3.2, Y - top);
+        g.drawImage(sp.column[tint.g], 0, 0, 128, 96, X - w * 1.6, top, w * 3.2, Y - top);
         g.globalAlpha = fade; put(g, sp.glow[tint.g], X, Y, f.r * S * 1.3);
       } else if (f.kind === 'field' && st.w === 'arc' && !this.low) {
         // a conductive field: small arcs inside
@@ -685,7 +685,7 @@ export class View implements Cam {
           const fl = 0.75 + 0.25 * Math.sin(now * 17 + e.id * 3 + k * 2.1);
           g.globalAlpha = 0.9 * fl;
           const ox = (k ? 0.35 : -0.3) * R, oy = -h * (0.35 + 0.2 * k);
-          g.drawImage(sp.flame.c, X + ox - sp.flame.r * fl * 0.8, Y + oy - sp.flame.r * fl, sp.flame.r * 1.6 * fl, sp.flame.r * 2 * fl);
+          g.drawImage(sp.flame.c, 0, 0, sp.flame.d, sp.flame.d, X + ox - sp.flame.r * fl * 0.8, Y + oy - sp.flame.r * fl, sp.flame.r * 1.6 * fl, sp.flame.r * 2 * fl);
         }
         g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
         if (!this.low && this.rnd() < 0.15) this.parts.emit(P_EMBER, TINTS.shell.g, e.x + (this.rnd() - 0.5) * e.r, e.y, u.h * 1.4, 0, 0, 0.7, 0.6, 0.7);
@@ -695,7 +695,7 @@ export class View implements Cam {
         for (let k = 0; k < 3; k++) {
           const a = now * 5 + (k * TAU) / 3;
           const x = X + Math.cos(a) * S * 0.16, y = cy + Math.sin(a) * S * 0.06;
-          g.drawImage(sp.stunStar.c, Math.round(x - sp.stunStar.r), Math.round(y - sp.stunStar.r));
+          g.drawImage(sp.stunStar.c, 0, 0, sp.stunStar.d, sp.stunStar.d, Math.round(x - sp.stunStar.r), Math.round(y - sp.stunStar.r), sp.stunStar.d, sp.stunStar.d);
         }
       }
       if (st & ST_MARKED) {

@@ -6,7 +6,9 @@
 // - 'shell' (Cannon): the core lands a lobbed shell where its target was going and cannot turn or carry it in the
 //   air. When the target died first, or a shell kills it, the same attack is launched again from the landing point
 //   as a short lob at the new enemy (cause and damage of the original; its landing gets the Cannon's own blast as
-//   any shell does). PHASE2: the core's "shells along the lane" may let a shell steer; then use Shot.retargets.
+//   any shell does). In the game every Cannon with this mastery also has cannon+missile's Guided Shells (its
+//   gateway), which turns the shell into a homing flight that the core turns and carries itself; the lob path
+//   here is the fallback for a lobbed shell. PHASE2: drop it if the core lets lobbed shells re-target.
 // - 'line' (Railgun), 'bolt' (Arc), 'beam' (Beam): instant, so a target can never die "before the attack lands":
 //   Pursuit and Second Wind do nothing there (the X+missile pairings say what homing does on those weapons).
 //   Relentless Pursuit's fly-on after a kill is launched from the kill point as the same kind of attack (a line, a

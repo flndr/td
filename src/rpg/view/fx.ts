@@ -241,7 +241,7 @@ export class Fx {
           const w = it.r * S * (1 - a * 0.5);
           const top = Math.max(0, Y - S * 7);
           g.globalAlpha = f;
-          g.drawImage(sp.column[it.tint.g], X - w * 1.8, top, w * 3.6, Y - top);
+          g.drawImage(sp.column[it.tint.g], 0, 0, 128, 96, X - w * 1.8, top, w * 3.6, Y - top);
           put(g, sp.glow[it.tint.g], X, Y, it.r * S * 1.6);
           break;
         }
@@ -251,7 +251,7 @@ export class Fx {
           const h = S * 2.2, w = S * 0.3 * (1 - a * 0.4);
           const yb = c.oy + it.y * S;
           g.globalAlpha = f;
-          g.drawImage(sp.column[TINTS.gold.g], X - w, yb - h, w * 2, h);
+          g.drawImage(sp.column[TINTS.gold.g], 0, 0, 128, 96, X - w, yb - h, w * 2, h);
           put(g, sp.glow[TINTS.gold.g], X, yb - S * 0.35, S * 0.9 * f);
           break;
         }

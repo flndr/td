@@ -48,6 +48,7 @@ const HIT_EVENTS_PER_TICK = 64;
 const MAX_EVENTS = 8192;
 const MAX_TAGS = LIMITS.tagsPerEnemy;
 const ASSIST_SLOTS = 6;
+const MAX_BURNS = 16;
 const ALL_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near', 'thickest'];
 const PLAIN_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near'];
 
@@ -94,7 +95,7 @@ class En implements EnemyView {
 class ShotImpl implements Shot {
   tower = 0; delivery: Delivery = 'projectile'; kind: ProjectileKind | 'none' = 'bullet'; look = ''; cause: Cause = 'attack';
   target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
-  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false;
+  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0;
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
   // internal: lineage and depth of the shot
   lineage = ATTACK_BIT; depth = 0; root = 0;
@@ -102,7 +103,7 @@ class ShotImpl implements Shot {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
-    this.carryShare = 1; this.carryOnHit = false; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
+    this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
     this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0;
     return this;
   }
@@ -144,6 +145,7 @@ class Tw implements TowerView {
   readonly dealtBy: Record<string, number> = {};
   pausedUntil = 0;
   // internal
+  readonly meterBy: Record<Meter | 'pips', string> = { spin: '', focus: '', lock: '', charge: '', pips: '' };
   alive = true; dmgXpWave = 0; assistWave = 0; pickAt = 0;
   price = 0; training = 0; cd = 0; tgt: En | null = null; hold = false; xpGain = 0; xpShown = 0; xpEvtAt = 0;
   live: Live = { damage: 1, rate: 1, range: 1, crit: 0, critMult: 0, armorIgnore: 0 };
@@ -566,8 +568,17 @@ class Fight implements FightTest {
     t.insts = next;
     t.hooks = emptyHooks();
     for (const i of next) for (const h of HOOK_NAMES) if (i.impl.hooks[h]) t.hooks[h].push(i);
-    // meters of mechanics that went off fall back to 0 (they are re-written each tick by those still on)
-    t.spin = t.focus = t.lock = t.charge = 0; t.pips = t.pipsMax = 0;
+    for (const h of HOOK_NAMES) {
+      const by = (i: Inst) => i.impl.orders?.[h] ?? i.order;
+      if (t.hooks[h].length > 1) t.hooks[h].sort((a, b) => by(a) - by(b) || a.seq - b.seq);
+    }
+    // a meter keeps its value across a new sheet unless the mechanic that last wrote it went off
+    const on = new Set(next.map((i) => i.impl.id));
+    if (!on.has(t.meterBy.spin)) t.spin = 0;
+    if (!on.has(t.meterBy.focus)) t.focus = 0;
+    if (!on.has(t.meterBy.lock)) t.lock = 0;
+    if (!on.has(t.meterBy.charge)) t.charge = 0;
+    if (!on.has(t.meterBy.pips)) { t.pips = 0; t.pipsMax = 0; }
   }
   private callOn(t: Tw, i: Inst): void { const f = i.impl.hooks.on; if (f) { this.ctx.bind(t, i, 0, 0, 1); f(this.ctx); } }
   private callOff(t: Tw, i: Inst): void {
@@ -913,11 +924,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     t.actionsThisTick = 0; t.launchesThisTick = 0;
     this.newRoot();
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt / 0.15);
-    // 1. tick hooks, 2. live modifiers
+    // 1. tick hooks; 2. target (its range is last tick's live range); 3. live modifiers, gathered AFTER the
+    // target is known so the first shot at a new target carries that target's bonuses; 4. fire
     for (const i of t.hooks.tick) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.tick!(this.ctx); }
     const live = t.live;
-    live.damage = 1; live.rate = 1; live.range = 1; live.crit = 0; live.critMult = 0; live.armorIgnore = 0;
-    for (const i of t.hooks.modify) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.modify!(this.ctx, live); }
     const prev = this.cur(t);
     if (this.time < t.pausedUntil) { this.setTarget(t, prev, null, 'switched'); this.idle(t, dt); return; }
     // 3. target: aim hooks, else hold, else the targeting mode (thickest is re-judged 4 times a second)
@@ -938,6 +948,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const why: RetargetReason = t.tgt && !prev ? 'died' : prev && !this.inReach(t, prev, range) ? 'left' : 'switched';
       this.setTarget(t, prev, next, why);
     }
+    live.damage = 1; live.rate = 1; live.range = 1; live.crit = 0; live.critMult = 0; live.armorIgnore = 0;
+    for (const i of t.hooks.modify) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.modify!(this.ctx, live); }
     if (!next) { this.idle(t, dt); return; }
     t.activity = 'firing';
     t.angle = Math.atan2(next.y - t.y, next.x - t.x);
@@ -995,7 +1007,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const shot = this.scratchShot.reset();
     shot.tower = t.id; shot.delivery = delivery; shot.kind = SHOT_KIND[delivery]; shot.cause = cause;
     shot.target = target; shot.tx = target.x; shot.ty = target.y;
-    const perTick = delivery === 'beam' ? Math.max(1, s.rate ?? 10) : 1;
+    // a continuous weapon: damage is per second, the (live, capped) fire rate is only the tick rate
+    const perTick = delivery === 'beam' ? Math.min(CAPS.rate, Math.max(0.1, (s.rate ?? 10) * live.rate)) : 1;
     shot.damage = ((s.damage ?? 0) * live.damage * damageMul) / perTick;
     shot.crit = Math.min(CAPS.crit, (s.crit ?? 0) / 100 + live.crit);
     shot.critMult = (s.critMult ?? 2) + live.critMult;
@@ -1074,10 +1087,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const ang = Math.atan2(ty - oy, tx - ox);
     const ex = ox + Math.cos(ang) * len, ey = oy + Math.sin(ang) * len;
     const onLine = this.queryLine(ox, oy, ex, ey, 0.15);
-    const most = 1 + Math.min(LIMITS.pierce, Math.floor(shot.pierce));
     const ux = Math.cos(ang), uy = Math.sin(ang);
     let last: En | null = n > 0 ? target : null;
-    for (let k = 0; k < onLine.length && n < most; k++) {
+    // the shot's pierce, loss and gain are read at every enemy: a hit or crit hook may change them
+    for (let k = 0; k < onLine.length && n < 1 + Math.min(LIMITS.pierce, Math.floor(shot.pierce)); k++) {
       const e = onLine[k];
       if (e === target && targetFirst) continue;
       if (targetFirst && (e.x - ox) * ux + (e.y - oy) * uy <= behind) continue;
@@ -1204,7 +1217,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (h.killed) p.kills++;
       p.x = e.x; p.y = e.y;
       if (shot.carry > 0 && (h.killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
-        const nt = this.nearestFresh(e.x, e.y, shot.reach || 2, p.hits);
+        const nt = this.nearestFresh(e.x, e.y, shot.carryReach || shot.reach || 2, p.hits);
         if (nt) {
           shot.carry--; shot.damage *= shot.carryShare; p.target = nt; p.targetId = nt.id; p.chase = true; p.dist = 0;
           if (!h.killed) p.pierced++;
@@ -1479,7 +1492,18 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const b of e.burns) if (b.tower === t.id && b.name === name) {
       b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
     }
-    if (e.burns.length >= 8) { this.drop('burns'); return; }
+    if (e.burns.length >= MAX_BURNS) { this.drop('burns'); return; }
+    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
+  }
+  /** Stacking damage over time: each call is a stack (its own dps and timer), at most `stacks` per name per
+   *  tower; at the cap the stack ending soonest is replaced. Sets the burning status like burn. */
+  dotE(e: En, t: Tw, name: string, dps: number, seconds: number, stacks: number): void {
+    if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
+    this.assistNote(e, t, 0, true);
+    let n = 0, soon: Burn | null = null;
+    for (const b of e.burns) if (b.tower === t.id && b.name === name) { n++; if (!soon || b.until < soon.until) soon = b; }
+    if (n >= stacks && soon) { soon.dps = dps; soon.until = this.time + seconds; return; }
+    if (e.burns.length >= MAX_BURNS) { this.drop('burns'); return; }
     e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
   }
   private dotT = 0;
@@ -1583,7 +1607,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
           list.length = LIMITS.areaTargets;
         }
         const hits = list.slice(); // phase 2: no copy (resolve may run queries through hooks)
-        this.beginGroup(hits.length);
+        let hitN = 0;
+        for (const o of hits) if (o.id !== a.exclude && o.alive) hitN++;
+        this.beginGroup(hitN);
         for (const o of hits) {
           if (o.id === a.exclude || !o.alive) continue;
           this.resolve(t, o, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
@@ -2137,8 +2163,16 @@ class CtxImpl implements Ctx<any> {
   flagged(shot: Shot | null, f: ShotFlag): boolean { return !!shot && ((f.word === 0 ? shot.flags0 : shot.flags1) & f.bit) !== 0; }
 
   hold(on: boolean): void { this.t.hold = on; }
-  meter(m: Meter, value: number): void { const v = Math.max(0, Math.min(1, value)); if (m === 'spin') this.t.spin = v; else if (m === 'focus') this.t.focus = v; else if (m === 'lock') this.t.lock = v; else this.t.charge = v; }
-  pips(filled: number, max: number): void { this.t.pips = filled; this.t.pipsMax = max; }
+  meter(m: Meter, value: number): void {
+    const v = Math.max(0, Math.min(1, value));
+    if (m === 'spin') this.t.spin = v; else if (m === 'focus') this.t.focus = v; else if (m === 'lock') this.t.lock = v; else this.t.charge = v;
+    this.t.meterBy[m] = this.i.impl.id;
+  }
+  pips(filled: number, max: number): void { this.t.pips = filled; this.t.pipsMax = max; this.t.meterBy.pips = this.i.impl.id; }
+  get range(): number { return this.t.rangeTiles; }
+  dot(e: Foe, dps: number, seconds: number, o?: { name?: string; stacks?: number }): void {
+    this.f.dotE(e as En, this.t, o?.name ?? this.i.impl.id, dps, seconds, Math.max(1, Math.floor(o?.stacks ?? 1)));
+  }
   show(x: number, y: number, r = 0, x1 = x, y1 = y, e: Foe | null = null): void {
     const ev = this.f.emit('effect', x, y);
     if (ev) { ev.x1 = x1; ev.y1 = y1; ev.r = r; ev.tower = this.t.id; ev.enemy = e ? e.id : -1; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; }

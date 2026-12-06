@@ -729,11 +729,14 @@ describe('railgun+beam: Focal Line', () => {
     });
     expect(hs.length).toBeGreaterThan(pierces);
     expect(f.enemy(a.id)!.lock).toBe(1);
-    // the Lock fades railgun+beam.lockFade after the last pierce (the tower is sold: no more pierces)
-    expect(f.sell(t.id).ok).toBe(true);
-    collect(f, Math.floor(60 * (s['railgun+beam.lockFade'] - 0.2)));
+    // the Lock fades railgun+beam.lockFade after the last pierce: an enemy further along the lane, off a's line,
+    // becomes the target
+    const b = f.spawn('mite', { d: 15.5, hp: 1e9, speed: 0, armor: 0 });
+    collect(f, 2);
+    expect(t.target).toBe(b.id);
+    collect(f, Math.floor(60 * (s['railgun+beam.lockFade'] - 0.6)));      // the last pierce was at most 0.4 s before the switch
     expect(f.enemy(a.id)!.lock).toBe(1);
-    collect(f, 30);
+    collect(f, 60);
     expect(f.enemy(a.id)!.lock).toBe(0);
   });
 

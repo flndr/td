@@ -29,6 +29,12 @@ picks them up.
   fight, the stash, move, a reload in the middle of a wave and Continue, the first age change (a long march:
   `QUICK=1` skips it), sell with confirm, the result card and the run record. Sizes of tap targets are
   measured on the way. Exit code 1 on failure.
+- `short.e2e.cjs`: the MACHINE game on a SHORT screen (the page viewer inside a phone browser gives the game
+  about 390 x 590 CSS px, not a phone screen): one short run by touch, and on every screen an audit that
+  nothing pressable is cut off, covered or under 44 px, that overlays fit or scroll inside themselves by touch
+  with their primary action in sight, and that the open panel leaves its machine in view. Run it at 390 x 590,
+  375 x 550 and 360 x 520, and once with `BOXED=1` (the window stays tall, only the app's root is boxed: what a
+  `vh` or a height media query would get wrong). Exit code 1 on failure.
 - `lib.cjs`: shared helpers (touch tap and drag, screenshots).
 
 ## Two games in one build
@@ -50,8 +56,19 @@ NODE_PATH=/opt/node-tools/node_modules node tests/e2e/flows.e2e.cjs
 SLOW=1 NODE_PATH=/opt/node-tools/node_modules node tests/e2e/loading.e2e.cjs
 URL=http://127.0.0.1:4173/ NODE_PATH=/opt/node-tools/node_modules node tests/e2e/machines.e2e.cjs   # the machine game
 URL=http://127.0.0.1:4173/ VP='{"width":375,"height":667}' NODE_PATH=/opt/node-tools/node_modules node tests/e2e/machines.e2e.cjs
+URL=http://127.0.0.1:4173/ VP='{"width":390,"height":590}' NODE_PATH=/opt/node-tools/node_modules node tests/e2e/short.e2e.cjs      # the page viewer's size
+URL=http://127.0.0.1:4173/ VP='{"width":360,"height":520}' BOXED=1 NODE_PATH=/opt/node-tools/node_modules node tests/e2e/short.e2e.cjs
 ```
 
 Environment: `URL` (default `http://127.0.0.1:4173/`), `VP` (viewport JSON, default 390 x 844), `SHOTS`
 (screenshot folder, default `<tmp>/td-e2e-shots`), `PFX` (screenshot name prefix). Playwright is the
 preinstalled one in `/opt/node-tools/node_modules` (no dependency of this project).
+
+## Short screens: how the layout is sized
+
+The app never reads the phone screen. Its root (`#app`) fills its containing block and `src/ui/measure.ts`
+measures it with a ResizeObserver: `--app-w` / `--app-h` in px, the class `hs` at 700 px or less and `hv` at
+620 px or less. Style sheets write `:where(.hs) ...` / `:where(.hv) ...` where they used height media queries,
+and `var(--app-h)` where they used `vh`. The machine screen (`src/mastery/embed.tsx`) measures its own height
+the same way (`mt-short` at 640 px or less, `--mt-h`). A wrapper page with a 390 x 590 iframe, or `BOXED=1`
+above, shows the result.

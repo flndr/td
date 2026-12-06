@@ -367,10 +367,11 @@ export const MACHINE = {
    *  tougher instead of more, as in the tower game: the first hordes are packs, not floods. */
   maxCount: [[1, 40], [10, 110], [15, 180], [20, 260], [30, 400], [45, 550], [60, 650]] as Knots,
   /** Regular health: x a kind's base health (geometric between knots; the tower game: hpScale). */
-  hp: [[1, 45], [12, 45], [20, 100], [30, 400], [35, 600], [40, 1000], [45, 1700], [50, 2700], [55, 3500], [60, 4200], [65, 6500],
-    [70, 9000], [80, 14000], [90, 25000], [100, 55000], [110, 130000], [120, 280000], [130, 600000]] as Knots,
+  hp: [[1, 30], [10, 40], [15, 45], [22, 165], [27, 330], [32, 470], [37, 850], [42, 1650], [47, 2600], [52, 4000], [57, 4300],
+    [62, 7000], [67, 10000], [72, 15000], [77, 19000], [82, 22000], [87, 30000], [92, 45000], [97, 60000], [102, 85000],
+    [107, 110000], [112, 140000], [117, 250000], [122, 330000], [127, 450000]] as Knots,
   /** Champion and age-boss health: x the Titan's base health (the tower game: hpScale x bossHpMul). */
-  boss: [[10, 1], [20, 6], [30, 25], [40, 60], [50, 150], [60, 250], [70, 600], [80, 900], [90, 1500], [100, 2500], [110, 4000], [120, 8000]] as Knots,
+  boss: [[10, 1.2], [20, 12], [30, 35], [40, 70], [50, 170], [60, 230], [70, 600], [80, 900], [90, 1500], [100, 3500], [110, 6000], [120, 12000], [130, 20000]] as Knots,
   /** Kill gold of the regular kinds: x a kind's base gold (geometric; the tower game: goldScale). */
   gold: [[1, 70], [4, 50], [8, 20], [12, 9.5], [20, 6.44], [45, 19.4], [90, 77.9], [150, 1094]] as Knots,
   /** Kill gold of champions and age bosses: x the Titan's base gold. */

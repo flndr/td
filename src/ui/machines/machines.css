@@ -381,3 +381,8 @@
 :where(.hv) .fit-on, :where(.hv) .fit-ch { font-size: 12.5px; line-height: 16px; }
 :where(.hv) .move-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
 :where(.hv) .move-bar .champ-txt { font-size: 12px; line-height: 15px; }
+/* beside the board's top right corner stand the badges: the "Loading art" note takes the left corner, and the
+   result line rises above the floating info line when both are up */
+:where(.hv) .shell.mm .art-loading { right: auto; left: 10px; }
+:where(.hv) .shell.mm .mtr-tray:is(.says-hint, .says-start, .says-alert) ~ .dock-over:not(.with-panel) { bottom: calc(100% + 46px); }
+:where(.hv) .move-bar .champ-cancel { padding: 0 16px; }

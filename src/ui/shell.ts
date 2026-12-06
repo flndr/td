@@ -1275,6 +1275,9 @@ export function startApp(impl: Impl): void {
     canvas.style.width = `${cw}px`;
     canvas.style.height = `${ch}px`;
     renderer.resize(cw, ch, dpr);
+    // the board changed its size under an open panel (the browser's bars moved, the viewer's area changed): the
+    // machine game places the board again for the new tiles
+    if (MM) requestAnimationFrame(() => { try { M.act().respot(); } catch { /* actions not installed yet */ } });
   }
   fit();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => fit()).observe(boardEl);

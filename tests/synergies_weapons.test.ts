@@ -980,7 +980,17 @@ describe('weapon synergies: whole machines', () => {
   test('the eight pairs of this file are whole', () => { expect(PAIRS.length).toBe(8); });
 
   test('a fixed-seed run with these nodes is the same run every time, also beside another game and through a save', () => {
-    const play = (g: Game, s: number): void => { g.start(); run(g, s); };
+    // The enemies' health is this test's own, not the wave's (the wave numbers are balance and move): every
+    // enemy takes HITS hits of the board's heaviest weapon and has no armour or shield, so the first machines
+    // cannot clear the lane before the last ones fire, whatever the waves and the weapons are tuned to.
+    const HITS = 12;
+    const toughOf = (g: Game): number => HITS * Math.max(...g.towers.map((t) => t.s.dmg));
+    /** One step, then every enemy that came with it (its spawn health is not the test's yet) gets the test's health. */
+    const step = (g: Game, hp: number): void => {
+      g.step(DT);
+      for (const e of g.enemies as SimEnemy[]) if (e.maxHp0 !== hp) { e.hp = e.maxHp = e.maxHp0 = hp; e.shield = e.maxShield = 0; e.armor = 0; }
+    };
+    const play = (g: Game, s: number): void => { const hp = toughOf(g); g.start(); for (let i = 0; i < s * 60; i++) step(g, hp); };
     const a = board(5); play(a, 45);
     const b = board(5); play(b, 45);
     expect(print(b)).toBe(print(a));
@@ -988,8 +998,9 @@ describe('weapon synergies: whole machines', () => {
     for (const t of a.towers) { expect(t.dealt).toBeGreaterThan(0); for (const v of (t as SimTower).ab) expect(Number.isFinite(v)).toBe(true); }
     // two games stepped in turn: nothing of one leaks into the other
     const c = board(5), d = board(9);
+    const hc = toughOf(c), hd = toughOf(d);
     c.start(); d.start();
-    for (let i = 0; i < 45 * 60; i++) { c.step(DT); d.step(DT); }
+    for (let i = 0; i < 45 * 60; i++) { step(c, hc); step(d, hd); }
     expect(print(c)).toBe(print(a));
     expect(print(d)).not.toBe(print(a));
     // the nodes change the fight

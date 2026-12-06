@@ -76,17 +76,23 @@ describe('Scrap Volley on a machine', () => {
     same(c.dealt, a.dealt);
   });
 
-  test('it does not kill an age boss by itself: a real boss of the age keeps nearly all its health', () => {
-    for (const wave of [60, 120]) {
-      const g = world(wave === 60 ? 0 : 1, wave);
-      const cap = wave === 60 ? 20 : 40;
-      const m = machine(g, cap, [S('treasury', 0), S('treasury', 1), T('treasury.mercenaries.1')]);
-      const sp = dummy(g, 'boss', m.x, m.y, 0, wave); // a champion with the wave's real health and armour
-      const hp0 = sp.hp + sp.shield;
-      run(g, 3 * PERIOD + 0.25); // three payouts, three volleys
-      expect(sp.alive).toBe(true);
-      // (pegged to the wave, three volleys took 8% of it through its armour, 28% without: hundreds of times a gun's fire)
-      expect((sp.hp + sp.shield) / hp0).toBeGreaterThan(0.99);
+  test('it is a weapon of its machine, not a share of the wave: less than a bare Gun of the same level and grade deals', () => {
+    // (pegged to the wave, a level-20 rig's volleys dealt hundreds of times what a level-20 gun does at wave 60,
+    // and thousands of times at wave 120: 5% to 50% of the whole wave's health each)
+    for (const [age, wave, level] of [[0, 60, 20], [1, 120, 40]] as const) {
+      const dealt = (lane: 'treasury' | 'shooter'): number => {
+        const g = world(age, wave);
+        const nodes: NodeId[] = [S(lane, 0), S(lane, 1)];
+        if (lane === 'treasury') nodes.push(T('treasury.mercenaries.1'));
+        const m = machine(g, level, nodes);
+        const e = target(g, m, 1e12);
+        run(g, 3 * PERIOD + 0.25); // three payouts, three volleys; the gun fires all the while
+        return 1e12 - e.hp;
+      };
+      const volleys = dealt('treasury'), gun = dealt('shooter');
+      expect(gun).toBeGreaterThan(0);
+      expect(volleys).toBeGreaterThan(0.05 * gun);
+      expect(volleys).toBeLessThan(gun);
     }
   });
 

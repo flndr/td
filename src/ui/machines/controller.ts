@@ -865,6 +865,12 @@ export function createMachineMode(env: ShellEnv) {
     },
     closePanel() { ui(); select(null); },
     respot() {
+      // marks drawn in px over the board (fit, move) follow a board that changed its size
+      const size = tileSize();
+      const f0 = M.fit.value;
+      if (f0 && f0.tile !== size) M.fit.value = { ...f0, marks: fitMarks(f0.item), tile: size };
+      const mv = S.move.value;
+      if (mv && mv.tile !== size) S.move.value = { ...mv, tile: size, top: topPx(), target: null }; // the chosen tile is tapped again
       const fv = M.fit.value;
       const t = fv?.target ? byId(fv.target.id) : null;
       if (t) { env.spot(t.x, t.y, () => M.fit.value?.target?.id === t.id); return; }

@@ -35,7 +35,7 @@ export default async function board(B) {
   T.base('grass', { calm: 0.75 });
   // strip fields between the lane's runs
   stripFields(T, 2.15, 3.08, 7.85, 4.92, 'x', 3);
-  stripFields(T, 0.08, 12.08, 3.9, 13.92, 'y', 11, 0.34);
+  stripFields(T, 2.1, 12.08, 3.9, 13.92, 'y', 11, 0.34);
   stripFields(T, 2.15, 9.1, 7.85, 10.9, 'x', 17, 0.36);
   T.patches([
     { x: 9.4, y: 4.0, r: 0.4, ry: 0.3, kind: 'earth', strength: 0.5 },
@@ -56,6 +56,15 @@ export default async function board(B) {
     { x: 8.78, y: 11.78, r: 0.24, kind: 'earth', strength: 0.6 },
     { x: 8.8, y: 8.2, r: 0.22, kind: 'earth', strength: 0.55 },
   ]);
+  // plot grounds: farmyard, mill yard, clearing with a pond
+  T.patches([
+    { x: 7.5, y: 0.5, r: 2.6, ry: 0.55, kind: 'earth', strength: 0.75 },
+    { x: 9.5, y: 1.45, r: 0.5, ry: 0.55, kind: 'earth', strength: 0.6 },
+    { x: 1.0, y: 13.0, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.55 },
+    { x: 9.2, y: 13.1, r: 0.9, ry: 0.85, kind: 'leaves', strength: 0.5 },
+    { x: 9.1, y: 12.9, r: 0.6, kind: 'moss', strength: 0.5 },
+  ]);
+  pond(T, 8.95, 13.45, 0.36, 0.26);
   const line = T.road(B.path, { kind: 'cobbles', width: ROAD_W });
   T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'cobbles', width: ROAD_W });
   T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'cobbles', width: ROAD_W });
@@ -78,8 +87,27 @@ export default async function board(B) {
   B.place(townWall(0.62), 0.32, -0.1, { name: 'town wall', sort: -0.3 });
   B.place(townWall(2.6), 3.3, -0.1, { name: 'town wall', sort: -0.3 });
   B.place(wallTower(), 4.65, -0.13, { name: 'wall tower', sort: -0.24 });
-  [[5.6, -0.14, 1], [6.75, -0.13, 2], [8.15, -0.15, 3], [9.4, -0.13, 4]].forEach(([x, y, s]) => B.place(cottage(s), x, y, { name: 'cottage', sort: y }));
-  [[6.2, -0.36, 5], [7.45, -0.38, 6], [8.8, -0.36, 7], [9.95, -0.4, 8]].forEach(([x, y, s]) => B.place(K.tree(s * 13 + 3, 0.75, { leaves: K.LEAVES.summer }), x, y, { name: 'fruit tree', sort: y - 0.3 }));
+  [[5.5, -0.38, 5], [6.6, -0.4, 6], [7.7, -0.38, 7], [8.8, -0.4, 8], [9.8, -0.38, 9]].forEach(([x, y, s]) => B.place(K.tree(s * 13 + 3, 0.8, { leaves: K.LEAVES.summer }), x, y, { name: 'tree', sort: y - 0.3 }));
+
+  // ---- scenery plots (never buildable) ----
+  // north-east: a timber-framed farmstead (hall, barn, haystacks, fence, fruit trees) on a trodden yard
+  B.place(house({ W: 1.1, D: 0.4, H: 0.24, roofH: 0.28, seed: 2 }), 6.55, 0.55, { name: 'farm hall', ss: 2, quality: 1 });
+  B.place(barn(), 8.45, 0.55, { name: 'barn', ss: 2, quality: 1 });
+  B.place(haystack(1), 9.45, 1.35, { name: 'haystack', ss: 3 });
+  B.place(haystack(2), 9.65, 0.75, { name: 'haystack', ss: 3, sort: 0.7 });
+  B.place(fence(1.0), 6.6, 0.9, { name: 'fence', ss: 3 });
+  B.place(K.tree(41, 0.7, { leaves: K.LEAVES.summer }), 5.35, 0.45, { name: 'fruit tree' });
+  B.place(K.tree(43, 0.62, { leaves: K.LEAVES.summer }), 5.45, 0.88, { name: 'fruit tree' });
+  B.place(cart(), 9.4, 1.7, { name: 'farm cart', ss: 3, facing: [-1, 0.4] });
+  // south-west: a post windmill with millstones and sacks
+  B.place(windmill(), 0.95, 12.95, { name: 'windmill', ss: 2, quality: 1 });
+  B.place(sacks(), 1.6, 13.55, { name: 'sacks', ss: 3 });
+  B.place(K.bush(91, 1.0), 0.3, 13.7, { name: 'shrub' });
+  // south-east: a woodcutter's clearing by a pond: oaks, a fir, stacked logs, a chopping block
+  B.place(K.tree(57, 1.0, { leaves: K.LEAVES.dark }), 9.5, 12.45, { name: 'oak', sort: 12.45 });
+  B.place(K.conifer(12, 0.95), 9.55, 13.55, { name: 'fir' });
+  B.place(logPile(), 8.55, 13.75, { name: 'log pile', ss: 3, sort: 13.75 });
+  B.place(K.rocks(31, 3, 0.1, 0.06), 9.05, 13.25, { name: 'pond stones', sort: 13.2 });
 
   // ---- props in the outer corners of the road's bends (lane tiles, clear of the road) ----
   B.place(well(), 1.2, 8.8, { name: 'well', ss: 3 });
@@ -96,6 +124,20 @@ export default async function board(B) {
 
   // flat stones in the meadow (allowed on tiles)
   [[7.2, 6.4, 0.12], [0.5, 3.6, 0.1], [9.5, 10.2, 0.12], [5.5, 12.9, 0.1]].forEach(([x, y, s], i) => B.place(K.outcrop(80 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+}
+
+function pond(T, cx, cy, rx, ry) {
+  T.fn((x, y, c, gx, gy) => {
+    const n = (fbm2(x * 3 + 40, y * 3, 3) - 0.5) * 0.35;
+    const d = Math.hypot((x - cx) / rx, (y - cy) / ry) + n;
+    if (d > 1.35) return;
+    const sp = hash2(gx, gy);
+    const bank = smoothstep(1.35, 1.0, d);
+    c[0] = mix(c[0], 74 + (sp - 0.5) * 20, bank * 0.8); c[1] = mix(c[1], 70 + (sp - 0.5) * 18, bank * 0.8); c[2] = mix(c[2], 52 + (sp - 0.5) * 14, bank * 0.8);
+    const w = smoothstep(1.0, 0.9, d), deep = smoothstep(0.9, 0.2, d);
+    const hl = smoothstep(0.6, 0.75, K.noise2(gx * 0.08, gy * 0.3)) * 18 + (sp > 0.99 ? 30 : 0);
+    c[0] = mix(c[0], mix(78, 40, deep) + hl, w); c[1] = mix(c[1], mix(100, 66, deep) + hl, w); c[2] = mix(c[2], mix(96, 76, deep) + hl, w);
+  }, cx - rx * 1.6, cy - ry * 1.6, cx + rx * 1.6, cy + ry * 1.6);
 }
 
 // ---------------------------------------------------------------- scenery models
@@ -226,4 +268,104 @@ export function castleGate() {
   for (let i = 0; i < 6; i++) p.add(K.box(0.016, 0.07, 0.016, L.ironM(), 0.002, -0.17 + i * 0.068, 0.36, 0.08));
   p.add(K.box(0.4, 0.018, 0.018, L.ironM(), 0.002, 0, 0.41, 0.08));
   return faceCam(p);
+}
+
+/** Timber-framed house: daub panels in an oak frame, a thick thatch roof, a chimney. */
+export function house({ W = 0.8, D = 0.36, H = 0.22, roofH = 0.26, seed = 1 } = {}) {
+  const r = K.rng(seed * 17), p = K.group();
+  const daub = K.plaster(0xc6b99e, { c2: 0x8a7458 }), oakD = L.oak(0x3e2a1a), th = K.thatch(0x9a8250, { c2: 0x6a5632 });
+  p.add(K.box(W, 0.04, D + 0.02, L.stoneMat(0x6c665b), 0.006, 0, 0, 0));
+  p.add(K.box(W, H, D, daub, 0.008, 0, 0.04, 0));
+  const n = Math.round(W / 0.14);
+  for (let i = 0; i <= n; i++) { const x = -W / 2 + i * W / n; p.add(K.box(0.022, H, D + 0.008, oakD, 0.004, x, 0.04, 0)); }
+  p.add(K.box(W + 0.01, 0.022, D + 0.01, oakD, 0.004, 0, 0.04 + H * 0.5, 0));
+  p.add(K.box(W + 0.01, 0.022, D + 0.01, oakD, 0.004, 0, 0.04 + H - 0.022, 0));
+  for (let i = 0; i < n; i += 2) { const x = -W / 2 + (i + 0.5) * W / n; const b = K.rod([x - W / n / 2 + 0.01, 0.05, D / 2 + 0.004], [x + W / n / 2 - 0.01, 0.04 + H * 0.5, D / 2 + 0.004], 0.009, oakD, 4); p.add(b); }
+  p.add(K.box(0.09, 0.15, 0.012, L.plank(0x4e3520, 'y'), 0.004, -W * 0.2 + r() * 0.05, 0.04, D / 2 + 0.004));
+  for (const x of [W * 0.12, W * 0.33]) p.add(K.box(0.06, 0.05, 0.012, K.surface('plain', 0x1c1814, { grime: 0 }), 0.003, x, 0.04 + H * 0.6, D / 2 + 0.004));
+  const roof = L.gable(W + 0.1, D + 0.16, roofH, th, 0.025); roof.position.y = 0.04 + H; p.add(roof);
+  p.add(K.box(W + 0.11, 0.03, 0.05, K.thatch(0x7e6a3e, { c2: 0x5a4a2a }), 0.012, 0, 0.04 + H + roofH - 0.02, 0)); // ridge
+  p.add(K.box(0.08, roofH + 0.1, 0.08, L.stoneMat(0x6c665b), 0.008, W * 0.3, 0.04 + H, -0.04));
+  return faceCam(p);
+}
+/** Barn: plank walls, a big door, a steep slate-shingled roof. */
+export function barn() {
+  const p = K.group(), wd = L.plank(0x5e4430, 'y'), oakD = L.oak(0x3e2a1a), sh = L.slate(0x55504a);
+  const W = 0.62, D = 0.5, H = 0.3;
+  p.add(K.box(W, H, D, wd, 0.008, 0, 0, 0));
+  for (const x of [-W / 2, W / 2]) p.add(K.box(0.03, H, D + 0.01, oakD, 0.004, x, 0, 0));
+  p.add(K.box(0.24, 0.24, 0.014, L.plank(0x4a3424, 'y'), 0.004, 0, 0, D / 2 + 0.004));
+  p.add(K.rod([-0.11, 0.02, D / 2 + 0.012], [0.11, 0.22, D / 2 + 0.012], 0.01, oakD, 4));
+  const roof = L.gable(W + 0.08, D + 0.14, 0.32, sh, 0.012); roof.position.y = H; p.add(roof);
+  return faceCam(p);
+}
+/** Haystack: a lumpy dome of hay with a pole. */
+export function haystack(s = 1) {
+  const g = K.group(), hay = K.thatch(0xae9656, { c2: 0x7a663a });
+  const m = new THREE.Mesh(K.lumpy(new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), 0.08, 2.5, s * 5), hay);
+  m.scale.set(0.2, 0.3, 0.2); g.add(m);
+  g.add(K.cyl(0.008, 0.008, 0.1, L.oak(0x4e3520), 5, 0, 0.27, 0));
+  return g;
+}
+/** Wattle fence along board x, length Lf. */
+export function fence(Lf) {
+  const p = K.group(), oakM = L.oak(0x5a4028);
+  const n = Math.round(Lf / 0.16);
+  for (let i = 0; i <= n; i++) p.add(K.cyl(0.012, 0.014, 0.14, oakM, 6, -Lf / 2 + i * Lf / n, 0, 0));
+  for (const y of [0.05, 0.11]) p.add(K.box(Lf, 0.018, 0.016, oakM, 0.004, 0, y, 0));
+  return faceCam(p);
+}
+/** Small two-wheeled farm cart, empty. */
+export function cart() {
+  const g = K.group(), bed = L.plank(0x6a4c30, 'z');
+  for (const sx of [-1, 1]) { const w = K.spokedWheel(0.075, 0.022, L.oak(0x4a3420), L.oak(0x5a4028), 8); w.position.set(sx * 0.1, 0.075, 0); g.add(w); }
+  g.add(K.box(0.17, 0.06, 0.24, bed, 0.006, 0, 0.08, 0));
+  for (const sx of [-1, 1]) g.add(K.rod([sx * 0.05, 0.1, 0.12], [sx * 0.05, 0.02, 0.3], 0.008, L.oak(0x4e3520)));
+  return g;
+}
+/** Post windmill: a plank body on a trestle, a gable roof, four lattice sails facing the camera. */
+export function windmill() {
+  const p = K.group(), wd = L.plank(0x6a4e34, 'y'), oakM = L.oak(), oakD = L.oak(0x3e2a1a), sl = L.slate(0x504a44), sail = K.cloth(0xd6ccb4, { grime: 0.3 });
+  // trestle and roundhouse base
+  p.add(K.at(K.lathe([[0, 0], [0.3, 0], [0.29, 0.16], [0, 0.16]], L.stoneMat(0x7a7366), 16), 0, 0, 0));
+  p.add(K.at(cone_(0.33, 0.12, K.thatch(0x8a7448, { c2: 0x5e4e30 })), 0, 0.16, 0));
+  p.add(K.cyl(0.05, 0.06, 0.2, oakD, 8, 0, 0.22, 0));
+  // body
+  const B0 = 0.4, W = 0.36, D = 0.42, H = 0.4;
+  p.add(K.box(W, H, D, wd, 0.01, 0, B0, 0));
+  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) p.add(K.box(0.03, H, 0.03, oakD, 0.004, x * W / 2, B0, z * D / 2));
+  p.add(K.box(0.08, 0.1, 0.012, K.surface('plain', 0x1c1814, { grime: 0 }), 0.003, 0.08, B0 + 0.2, D / 2 + 0.004));
+  const roof = L.gable(W + 0.06, D + 0.08, 0.16, sl, 0.01); roof.rotation.y = Math.PI / 2; roof.position.y = B0 + H; p.add(roof);
+  // ladder down the back and tail pole
+  p.add(K.rod([0, B0 + 0.02, -D / 2], [0, 0.02, -D / 2 - 0.34], 0.014, oakM));
+  // sails on the front
+  const hub = K.group(); hub.position.set(0, B0 + 0.28, D / 2 + 0.05); hub.rotation.z = 0.35; p.add(hub);
+  hub.add(K.at(K.sphere(0.035, L.ironM()), 0, 0, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = K.group(); a.rotation.z = i * Math.PI / 2; hub.add(a);
+    a.add(K.box(0.026, 0.6, 0.026, oakM, 0.004, 0, 0, 0));
+    a.add(K.box(0.12, 0.44, 0.008, sail, 0.002, 0.07, 0.15, 0.012));
+    for (let k = 0; k < 4; k++) a.add(K.box(0.14, 0.012, 0.014, oakD, 0.002, 0.065, 0.16 + k * 0.13, 0.02));
+  }
+  return faceCam(p);
+}
+const cone_ = (r, h, mat) => L.cone(r, h, mat, 16, 0.02);
+/** Flour sacks and a spare millstone. */
+export function sacks() {
+  const g = K.group();
+  for (const [x, z, y] of [[0, 0, 0], [0.09, -0.03, 0], [0.04, -0.01, 0.06]]) g.add(K.at(K.sack(K.sandbagCloth(0xc8bca0), 0.1, 0.06, 0.07), x, y + 0.03, z));
+  const ms = K.bcyl(0.08, 0.035, L.stoneMat(0x8e887c), 0.008, 18); ms.rotation.z = 1.2; ms.position.set(-0.12, 0.08, 0.02); g.add(ms);
+  return g;
+}
+/** Woodcutter's log pile with a chopping block and an axe. */
+export function logPile() {
+  const g = K.group(), bk = K.bark(0x4a3a2a), end = L.oak(0x9a7a52);
+  const rows = [[0.04, 5], [0.11, 4], [0.18, 3]];
+  for (const [y, n] of rows) for (let i = 0; i < n; i++) {
+    const lg = K.log(0.036, 0.34, bk, end); lg.position.set(-((n - 1) * 0.074) / 2 + i * 0.074, y, -0.17); g.add(lg);
+  }
+  g.add(K.cyl(0.06, 0.065, 0.08, bk, 12, 0.3, 0, 0.0));
+  g.add(K.rod([0.3, 0.08, 0.0], [0.33, 0.2, 0.05], 0.008, L.oak(0x7a5a38)));
+  g.add(K.at(K.box(0.012, 0.05, 0.06, K.steel(0x6a6e72), 0.003, 0, 0, 0), 0.3, 0.07, 0.0));
+  return g;
 }

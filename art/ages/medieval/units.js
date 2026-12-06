@@ -7,8 +7,8 @@ const { THREE, TEAM, TEAM_DARK, TEAM_LIGHT } = K;
 
 const tunic = () => K.cloth(TEAM, { grime: 0.2, side: THREE.FrontSide, edge: 0.5 });
 const hose = () => K.cloth(TEAM_DARK, { grime: 0.25, side: THREE.FrontSide });
-const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.6 });
-const redDark = () => K.paint(TEAM_DARK, { panels: 0, rough: 0.65 });
+const redPaint = () => K.paint(TEAM, { panels: 0, rough: 0.6, spec: 0.3 });
+const redDark = () => K.paint(TEAM_DARK, { panels: 0, rough: 0.65, spec: 0.3 });
 const steelM = () => K.steel(0x7d8288, { rough: 0.35 });
 const ironHat = () => K.steel(0x5a5e63, { rough: 0.45 });
 const boots = () => K.surface('plain', 0x3a2a1c, { rough: 0.8, grime: 0.3 });
@@ -128,7 +128,7 @@ export function manAtArms(phase = 0) {
 export function paviseBearer(phase = 0) {
   const h = K.humanoid({ phase, pose: 'shield', headgear: kettle(ironHat()), mats: { top: tunic(), bottom: hose(), boots: boots(), gear: K.hide(0x5a4028) } });
   const pv = K.group(); pv.position.set(0, 0.02, 0.085); h.g.add(pv);
-  const face = K.box(0.2, 0.3, 0.022, K.paint(TEAM, { panels: 0, rough: 0.65 }), 0.008, 0, 0, 0); pv.add(face);
+  const face = K.box(0.2, 0.3, 0.022, K.paint(TEAM, { panels: 0, rough: 0.65, spec: 0.3 }), 0.008, 0, 0, 0); pv.add(face);
   pv.add(K.box(0.05, 0.302, 0.03, K.paint(0xd8d0bc, { panels: 0, rough: 0.6 }), 0.006, 0, 0, 0.002)); // pale stripe / ridge
   pv.add(K.box(0.206, 0.02, 0.028, L.oak(L.OAK_D, 'x'), 0.004, 0, 0.29, 0));
   pv.add(K.box(0.206, 0.02, 0.028, L.oak(L.OAK_D, 'x'), 0.004, 0, 0.0, 0));
@@ -203,7 +203,7 @@ export function mountedKnight(phase = 0) {
   for (const s of [-1, 1]) h.body.add(K.at(K.sphere(0.04, pl), s * 0.085, 0.115, 0));
   h.head.add(K.taper([[0, 0.05, 0], [0, 0.1, -0.03], [0, 0.11, -0.08]], 0.012, 0.004, red, 6, 5)); // crest plume
   // shield on the left arm, lance couched under the right
-  const sh = L.heater(0.12, 0.15, K.paint(TEAM, { panels: 0, rough: 0.6 }), K.paint(0xd8d0bc, { panels: 0 }), 0.014);
+  const sh = L.heater(0.12, 0.15, K.paint(TEAM, { panels: 0, rough: 0.6, spec: 0.3 }), K.paint(0xd8d0bc, { panels: 0 }), 0.014);
   h.armL.rotation.set(-0.7, 0, 0.35); sh.position.set(-0.03, -0.05, 0.03); sh.rotation.set(0.7, -0.5, 0); h.armL.add(sh);
   const ln = K.group(); ln.position.set(0.06, 0.16 * 1.25 + h.g.position.y, 0.0); g.add(ln);
   ln.add(K.taper([[0, 0, -0.12], [0, 0.02, 0.2], [0, 0.07, 0.6]], 0.016, 0.006, K.wood(0x8a6a44, { axis: 'z' }), 8, 8));

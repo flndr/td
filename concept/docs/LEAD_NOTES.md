@@ -31,7 +31,7 @@ Later rulings, made during the build:
 - Secondary hits (bounces, arcs, fragments) do not carry the Snare's Shared Chill.
 - Run length: a first run without permanent upgrades ends in the Medieval or early Industrial world (about waves 70 to 100); after a few runs the Modern world; with most permanent upgrades the Future world (wave 151). Permanent upgrades are made stronger to allow that (damage compounds per level; a new one makes age steps cheaper); pacing target: Modern by about the third or fourth run, Future by about the tenth.
 
-- Scenery plots: the Greenwood map has three fixed plots, the same tiles in every age, that can never be built on, so the board has room for standing scenery (the art lead found the boards looked empty because every non-lane tile was buildable). Tiles (column, row; 0-based): north-east (5,0) (6,0) (7,0) (8,0) (9,0) (9,1); south-west (0,12) (1,12) (0,13) (1,13); south-east (9,12) (8,13) (9,13). 90 buildable tiles remain. The art kit carries the list (`K.SCENERY_PLOTS`, `B.isPlotTile` in `art/kit/core.js`); the game must carry the same list (`SCENERY_TILES` in `src/config.ts`, refused by `canBuild`; asked of the simulation core, not yet confirmed).
+- Scenery plots: the Greenwood map has three fixed plots, the same tiles in every age, that can never be built on, so the board has room for standing scenery (the art lead found the boards looked empty because every non-lane tile was buildable). Tiles (column, row; 0-based): north-east (5,0) (6,0) (7,0) (8,0) (9,0) (9,1); south-west (0,12) (1,12) (0,13) (1,13); south-east (9,12) (8,13) (9,13). 90 buildable tiles remain. The art kit carries the list (`K.SCENERY_PLOTS`, `B.isPlotTile` in `art/kit/core.js`); the game must carry the same list (`SCENERY_TILES` in `src/config.ts`, refused by `canBuild`; in the code since 2026-12-06, the test for it not yet seen).
 
 ## Where everything is
 
@@ -67,6 +67,11 @@ Still running when this was last updated:
 - Five age artists (Stone, Bronze, Medieval, Industrial, Future), each producing tower forms, nine unit kinds, a boss and the Greenwood board for its age. All five have been told about the scenery plots and the final re-bake against the frozen kit.
 - Simulation core: fair cross-family balance harness, outlier tiers, permanent-upgrade rework and pacing, more tests, benchmark, final report; plus the scenery tiles in `src/config.ts` and `canBuild`.
 - Art lead: filling the three plots on the Modern board, re-baking Modern, fixing the Modern boss's top.
+
+Seen by the lead on 2026-12-06 (morning):
+- All six ages have a first full bake in `public/art/` (towers, units, boss, board), 720 to 960 KB each, about 5 MB together. Stone, Medieval, Modern and Future tower sheets were looked at and sent to the player: readable at phone size, one material world, the Future age is white ceramic in daylight and not neon. The boards were still bare (before the scenery plots) and all are dark green grass that differs mainly by the road; check after the plots are filled whether the ages are told apart at a glance.
+- The lead can make review sheets of any age itself in a few seconds: `bun art/bake.ts run /art/kit/review.js sheets '{"age":"<age>","x":0}' --out <folder>`. The old files in the scratchpad's `future-art/` folder (`sheet.png` and others) are from the rejected neon concept, not from the Future artist.
+- `bun test`: 442 pass, 14 fail, 1 todo while the simulation core is reworking balance (failures in the Bombard, Marksman, Plague, Rally and Storm family tests and the pick-sheet numbers test). Expected mid-rework; if they remain when the core reports, route each to its family agent.
 
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).

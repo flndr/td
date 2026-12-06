@@ -6,8 +6,8 @@ import { rockMat, woodMat, boneMat, ropeMat, stoneLump, stoneRing } from './lib.
 const { THREE } = K;
 
 // a calmer, slightly mossier grass than the kit's default, same darkness
-export const BROOK = [[9.15, -0.7], [9.0, -0.1], [8.6, 0.45], [7.9, 0.82], [7.25, 1.02], [6.85, 1.1]];
-const POND = [6.3, 1.12, 0.55, 0.34];
+export const BROOK = [[8.75, -0.7], [8.8, -0.1], [9.05, 0.45], [9.3, 0.95], [9.45, 1.25]];
+const POND = [9.48, 1.5, 0.4, 0.3];
 const WILD = { c: [[33, 45, 29], [43, 56, 35], [55, 66, 41]], blade: [100, 104, 74], dark: [18, 25, 16], dry: [78, 74, 50] };
 
 export default async function board(B) {
@@ -59,7 +59,18 @@ export default async function board(B) {
     else if (h > 0.992) { c[0] = c[0] * 0.5 + 110; c[1] = c[1] * 0.5 + 100; c[2] = c[2] * 0.5 + 60; }
   });
   // a brook from the forest into a small pond in the clearing (painted: flat water)
-  T.patches([{ x: 6.35, y: 1.15, r: 0.62, ry: 0.36, kind: 'mud', strength: 0.55 }]);
+  // ground of the three scenery plots: forest floor in the north-east grove, trampled camp earth in the
+  // south-west, bare rock and earth around the standing stones in the south-east
+  T.patches([
+    { x: 7.4, y: 0.45, r: 2.7, ry: 0.6, kind: 'leaves', strength: 0.75 },
+    { x: 6.4, y: 0.5, r: 1.2, ry: 0.45, kind: 'moss', strength: 0.5 },
+    { x: 9.5, y: 1.2, r: 0.55, ry: 0.75, kind: 'moss', strength: 0.7 },
+    { x: 1.0, y: 13.0, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.85 },
+    { x: 1.1, y: 13.2, r: 0.3, ry: 0.22, kind: 'scorch', strength: 0.5 },
+    { x: 9.25, y: 13.25, r: 0.85, ry: 0.65, kind: 'rock', strength: 0.6 },
+    { x: 9.4, y: 12.5, r: 0.45, ry: 0.45, kind: 'earth', strength: 0.5 },
+  ]);
+  T.patches([{ x: 9.48, y: 1.5, r: 0.5, ry: 0.4, kind: 'mud', strength: 0.55 }]);
   T.stream(BROOK, { width: 0.13, bank: 0.08 });
   T.fn((x, y, c, gx, gy) => {
     const n = K.fbm2(x * 2.4 + 40, y * 2.4, 3);
@@ -119,7 +130,10 @@ export default async function board(B) {
   // fallen branches lying in the grass (flat)
   [[2.6, 4.3, 0.3], [7.7, 7.3, 1.9], [0.6, 10.6, 0.9], [6.2, 12.6, 2.4], [3.6, 1.3, 1.2]].forEach(([x, y, a], i) => B.place(branch(140 + i, a), x, y, { flat: true, name: 'branch', sort: y - 1, shadow: 0.5 }));
   // reeds and stones on the pond's rim
-  [[5.75, 1.0], [6.85, 1.32], [6.0, 1.42]].forEach(([x, y], i) => B.place(fern(150 + i, 0.7), x, y, { flat: true, name: 'pond fern', sort: y - 1, shadow: 0.4 }));
+  // ---- the three scenery plots ----
+  grove(B);
+  huntersCamp(B);
+  standingStones(B);
 
   // ---- the camp along the south edge: palisade, gateway, bonfire ----
   B.place(gate(), 4.5, 14.24, { name: 'gate', ss: 2, quality: 1, sort: 14.24 });
@@ -267,5 +281,114 @@ export function bonfire() {
     g.add(K.taper([[x, 0.04, z], [x * 0.8 + bx * 0.4, 0.04 + h * 0.5, z * 0.8 + bz * 0.4], [x * 0.5 + bx, 0.04 + h, z * 0.5 + bz]], i === 0 ? 0.05 : 0.032, 0.002, K.glow(c, i === 0 ? 3.2 : 2.6), 10, 8));
   }
   for (let i = 0; i < 3; i++) g.add(K.sphere(0.008, K.glow(0xffd080, 3), (r() - 0.5) * 0.12, 0.32 + i * 0.07, (r() - 0.5) * 0.08, 6));
+  return g;
+}
+
+// ---------------------------------------------------------------- scenery plots
+/** North-east plot: an old grove at the forest edge, mossy boulders, the brook ending in a spring pool. */
+function grove(B) {
+  const big = [[5.45, 0.55, 'tree', 1.25, 3], [6.35, 0.75, 'conifer', 1.3, 4], [7.2, 0.45, 'tree', 1.35, 5], [8.15, 0.7, 'conifer', 1.25, 6], [9.55, 0.5, 'tree', 1.2, 7], [8.75, 0.3, 'dead', 0.9, 8]];
+  for (const [x, y, k, s, sd] of big) {
+    const m = k === 'tree' ? K.tree(200 + sd * 11, s, { leaves: sd % 2 ? K.LEAVES.dark : K.LEAVES.summer }) : k === 'conifer' ? K.conifer(210 + sd, s) : K.deadTree(220 + sd, s);
+    B.place(m, x, y, { name: 'grove tree', sort: y });
+  }
+  [[5.9, 0.8, 0.13], [6.85, 0.3, 0.1], [7.75, 0.82, 0.15], [9.15, 0.82, 0.09], [5.2, 0.2, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(230 + i, s, 0.6, { fade: true }), x, y, { name: 'grove boulder', sort: y }));
+  [[6.0, 0.35], [7.6, 0.2], [8.5, 0.85], [9.7, 1.0]].forEach(([x, y], i) => B.place(K.bush(240 + i, 1.4, { leaves: K.LEAVES.dark }), x, y, { name: 'grove bush', sort: y }));
+  B.place(fallenLog(0.7, 3), 6.75, 0.75, { name: 'grove log', sort: 0.75 });
+  // reeds round the spring pool
+  B.place(reeds(250), 9.2, 1.62, { name: 'reeds', sort: 1.62 });
+  B.place(reeds(251), 9.78, 1.32, { name: 'reeds', sort: 1.32 });
+  B.place(K.rocks(252, 3, 0.06, 0.05, { fade: true }), 9.6, 1.8, { name: 'pool stones', sort: 1.8 });
+}
+
+/** South-west plot: a hunters' camp of two hide tents, a drying rack and a cooking fire. */
+function huntersCamp(B) {
+  B.place(tent(1, 0.95), 0.55, 12.55, { name: 'tent', sort: 12.55, ss: 2 });
+  B.place(tent(2, 0.8), 1.45, 13.4, { name: 'tent', sort: 13.4, ss: 2 });
+  B.place(rack(), 1.5, 12.45, { name: 'drying rack', sort: 12.45 });
+  B.place(campfire(), 0.9, 13.3, { name: 'campfire', sort: 13.3 });
+  B.place(K.rocks(261, 3, 0.08, 0.05, { fade: true }), 0.35, 13.7, { name: 'camp stones', sort: 13.7 });
+  B.place(woodpile(), 0.4, 13.25, { name: 'woodpile', sort: 13.25 });
+}
+
+/** South-east plot: a ring of rough standing stones on bare rock, boulders tumbled round it. */
+function standingStones(B) {
+  const cx = 9.3, cy = 13.15, r = K.rng(270);
+  const pts = [];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2 + 0.2, x = cx + Math.cos(a) * 0.48, y = cy + Math.sin(a) * 0.5;
+    if (x < 9.08 && y < 13.08) continue; // keep off the buildable tile (8, 12)
+    if (x > 9.95 || y > 13.95) continue;
+    pts.push([x, y, i]);
+  }
+  for (const [x, y, i] of pts) B.place(menhir(280 + i, 0.32 + r() * 0.22), x, y, { name: 'standing stone', sort: y });
+  B.place(K.outcrop(290, 0.16), cx, cy, { flat: true, name: 'altar stone', sort: cy - 0.5 });
+  [[8.4, 13.55, 0.1], [8.7, 13.85, 0.07], [9.55, 12.2, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(295 + i, s, 0.65, { fade: true }), x, y, { name: 'boulder', sort: y }));
+}
+
+/** A rough standing stone of height h: a tall lumpy slab, lichen near the top. */
+export function menhir(seed, h) {
+  const g = K.group();
+  const geo = K.lumpy(new THREE.CylinderGeometry(0.05, 0.075, h, 7, 4), 0.018, 9, seed, 1);
+  const m = new THREE.Mesh(geo, rockMat([0x6e665a, 0x645c50, 0x77705f][seed % 3], { c2: 0x6a7040, grime: 0.4 }));
+  m.position.y = h / 2; m.rotation.set((seed % 5 - 2) * 0.04, seed, (seed % 3 - 1) * 0.06); m.scale.z = 0.7; g.add(m);
+  return g;
+}
+
+/** Reeds: a tuft of thin blades and a few seed heads. */
+export function reeds(seed) {
+  const r = K.rng(seed), g = K.group(), m = K.foliage(0x5a6a30), hd = K.hide(0x5a4030);
+  for (let i = 0; i < 14; i++) {
+    const a = r() * 6.28, d = r() * 0.1, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.14 + r() * 0.14;
+    g.add(K.taper([[x, 0, z], [x + (r() - 0.5) * 0.04, h * 0.6, z + (r() - 0.5) * 0.04], [x + (r() - 0.5) * 0.08, h, z + (r() - 0.5) * 0.08]], 0.007, 0.002, m, 6, 4));
+    if (i % 4 === 0) g.add(K.at(K.cyl(0.009, 0.009, 0.04, hd, 6), x, h * 0.75, z));
+  }
+  return g;
+}
+
+/** A hide tent on poles, door facing the camera. */
+export function tent(seed, s = 1) {
+  const g = K.group(), part = K.group();
+  const hd = K.hide(seed % 2 ? 0x8a6a48 : 0x7a5c3e, { c2: 0x5e4630 }), wood = woodMat(0x5e4630);
+  part.add(K.lathe([[0.3, 0], [0.28, 0.09], [0.2, 0.28], [0.11, 0.45], [0.04, 0.58], [0.02, 0.6]], hd, 9));
+  for (let i = 0; i < 9; i++) { const a = (i + 0.5) / 9 * Math.PI * 2; part.add(K.rod([Math.cos(a) * 0.298, 0.01, Math.sin(a) * 0.298], [Math.cos(a) * 0.03, 0.62, Math.sin(a) * 0.03], 0.008, wood, 5)); }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3; part.add(K.rod([Math.cos(a) * 0.02, 0.6, Math.sin(a) * 0.02], [-Math.cos(a) * 0.07, 0.76, -Math.sin(a) * 0.07], 0.011, wood, 6)); }
+  part.add(K.at(K.lathe([[0.26, 0.1], [0.232, 0.17], [0.235, 0.175], [0.263, 0.105]], K.hide(0x4a3a2a), 9), 0, 0.002, 0));
+  const door = K.lathe([[0.0, 0], [0.1, 0], [0.045, 0.22], [0.0, 0.24]], K.surface('plain', 0x1c1612, { rough: 1, grime: 0 }), 12);
+  door.scale.set(1.2, 1.1, 0.25); door.position.set(0, 0, 0.255); part.add(door);
+  part.rotation.y = K.yawFor(0, 1) + (seed % 2 ? 0.3 : -0.3);
+  part.scale.setScalar(s);
+  g.add(part);
+  return g;
+}
+
+/** A drying rack: two forked posts, a crossbar, hides and strips of meat hanging. */
+export function rack() {
+  const g = K.group(), part = K.group(), wood = woodMat(0x6e5236);
+  for (const x of [-0.18, 0.18]) { part.add(K.rod([x, 0, 0], [x, 0.42, 0], 0.014, wood, 6)); part.add(K.rod([x, 0.4, 0], [x + 0.03, 0.46, 0], 0.008, wood, 5)); }
+  part.add(K.rod([-0.22, 0.41, 0], [0.22, 0.41, 0], 0.011, wood, 6));
+  part.add(K.box(0.16, 0.24, 0.012, K.hide(0x9a7a56), 0.004, -0.08, 0.16, 0.0));
+  for (let i = 0; i < 4; i++) part.add(K.box(0.028, 0.12 + (i % 2) * 0.04, 0.012, K.hide(0x6e2e22, { c2: 0x4a1e16 }), 0.004, 0.04 + i * 0.04, 0.4 - 0.12 - (i % 2) * 0.04, 0));
+  part.rotation.y = K.yawFor(0, 1) + 0.2;
+  g.add(part);
+  return g;
+}
+
+/** A small cooking fire in a stone ring with a spit. */
+export function campfire() {
+  const g = K.group();
+  g.add(stoneRing(0.09, 7, 0.025, 12, 0, rockMat(0x5e564a)));
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; g.add(K.rod([Math.cos(a) * 0.07, 0.01, Math.sin(a) * 0.07], [0, 0.07, 0], 0.012, K.wood(0x3a2c20), 6)); }
+  const r = K.rng(9);
+  for (let i = 0; i < 4; i++) { const a = i / 4 * 6.28, d = i ? 0.025 : 0, h = i ? 0.08 + r() * 0.05 : 0.15; g.add(K.taper([[Math.cos(a) * d, 0.03, Math.sin(a) * d], [Math.cos(a) * d * 0.6, 0.03 + h * 0.5, Math.sin(a) * d * 0.6], [(r() - 0.5) * 0.03, 0.03 + h, (r() - 0.5) * 0.03]], i ? 0.022 : 0.03, 0.002, K.glow(i ? 0xff8a2a : 0xffc060, 2.6), 8, 6)); }
+  for (const s of [-1, 1]) g.add(K.rod([s * 0.12, 0, 0], [s * 0.12, 0.2, 0], 0.008, K.wood(0x5e4630), 5));
+  g.add(K.rod([-0.14, 0.19, 0], [0.14, 0.19, 0], 0.007, K.wood(0x5e4630), 5));
+  return g;
+}
+
+/** A pile of split firewood. */
+export function woodpile() {
+  const g = K.group(), w = K.wood(0x6a5034, { axis: 'z' });
+  for (let k = 0; k < 3; k++) for (let i = 0; i < 4 - k; i++) { const l = K.barrel(0.025, 0.22, w, 8); l.position.set(-0.075 + i * 0.05 + k * 0.025, 0.025 + k * 0.042, -0.11); g.add(l); }
   return g;
 }

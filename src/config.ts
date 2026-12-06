@@ -342,7 +342,7 @@ export const META: MetaDef[] = [
 ];
 /** Age-step price multiplier from Heirloom levels. */
 export function heirloomMul(meta: MetaLevels): number { return Math.pow(0.96, meta.heirloom || 0); }
-export function metaCost(n: number): number { return Math.round(4 * Math.pow(1.32, n)); }
+export function metaCost(n: number): number { return Math.round(4 * Math.pow(1.38, n)); }
 export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 5); }
 export function applyMeta(m: Mods, meta: MetaLevels): Mods {
   m.dmg *= Math.pow(1.08, meta.dmg || 0);

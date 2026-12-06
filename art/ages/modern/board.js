@@ -84,9 +84,9 @@ export default async function board(B) {
   // ---- scenery plots (never buildable, filled in every age) ----
   // north-east: a wooded crag; the ridge rises into a rock knoll with a stand of trees
   {
-    const crest = [[5.15, 0.32], [6.0, 0.18], [7.0, 0.28], [8.0, 0.15], [9.0, 0.3], [9.75, 0.55], [9.6, 1.2]];
+    const crest = [[5.5, 0.2], [6.3, 0.12], [7.2, 0.22], [8.1, 0.1], [9.0, 0.22], [9.6, 0.45], [9.62, 1.15]];
     const local = crest.map(([x, y]) => [x - 7.5, y - 0.5]);
-    B.place(K.ridge(local, K.boardToWorld, { width: 0.32, height: 0.55, seed: 21, boulders: 4, shrubs: 3 }), 7.5, 0.5, { name: 'NE crag', ss: 2, sort: 0.2 });
+    B.place(K.ridge(local, K.boardToWorld, { width: 0.24, height: 0.55, seed: 21, boulders: 0, shrubs: 3 }), 7.5, 0.5, { name: 'NE crag', ss: 2, sort: 0.2 });
     const trees = [[5.45, 0.55, 'c', 1.05], [6.25, 0.8, 'd', 1.0], [6.9, 0.42, 'c', 1.15], [7.6, 0.75, 'd', 1.05], [8.35, 0.5, 'c', 1.2],
       [9.05, 0.8, 'd', 1.0], [9.55, 0.35, 'c', 1.1], [9.45, 1.62, 'c', 1.0], [5.9, 0.35, 'd', 0.9], [8.75, 0.25, 'd', 1.0]];
     trees.forEach(([x, y, k, sz], i) => B.place(k === 'c' ? K.conifer(60 + i, sz) : K.tree(80 + i * 5, sz), x, y, { name: 'NE tree', sort: y }));

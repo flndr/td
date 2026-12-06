@@ -4,9 +4,9 @@
 import * as K from '../../kit/index.js';
 const { THREE, TEAM, TEAM_DARK, TEAM_LIGHT } = K;
 
-const redA = () => K.paint(TEAM, { panels: 0, rough: 0.45, wear: 0.3 });
-const redP = () => K.paint(TEAM, { panels: 0.1, rough: 0.45, wear: 0.3 });
-const redD = () => K.paint(TEAM_DARK, { panels: 0, rough: 0.5, wear: 0.2 });
+const redA = () => K.paint(TEAM, { panels: 0, rough: 0.45, wear: 0.3, spec: 0.3 });
+const redP = () => K.paint(TEAM, { panels: 0.1, rough: 0.45, wear: 0.3, spec: 0.3 });
+const redD = () => K.paint(TEAM_DARK, { panels: 0, rough: 0.5, wear: 0.2, spec: 0.3 });
 const gph = () => K.surface('plain', 0x2a2d31, { rough: 0.5, metal: 0.3, grime: 0.2, edge: 1.1, wear: 0 });
 const visor = () => K.glass(0x1a2128);
 const redL = (i = 2.2) => K.glow(0xff3a24, i);
@@ -211,7 +211,7 @@ export function walker(phase = 0) {
 // boss: the Harvester, a six-legged alien bio-mechanical walker: mandibled head, segmented carapace
 export function harvester(phase = 0) {
   const g = K.group();
-  const shellR = K.paint(0xb3211a, { panels: 0, rough: 0.4, wear: 0.2, edge: 1.3 }), shellD = K.paint(0x7e1812, { panels: 0, rough: 0.45, wear: 0.2 });
+  const shellR = K.paint(0xb3211a, { panels: 0, rough: 0.45, wear: 0.2, edge: 1.3, spec: 0.3 }), shellD = K.paint(0x7e1812, { panels: 0, rough: 0.45, wear: 0.2, spec: 0.3 });
   const flesh = K.surface('hide', 0x3a2228, { rough: 0.6, grime: 0.2, c2: 0x23161b, edge: 0.6, wear: 0 });
   const al = K.surface('bronze', 0x4f4a6e, { rough: 0.3, metal: 1, grime: 0.1, c2: 0x3c7c7a, edge: 1.4, wear: 0 });
   const bone = K.bone(0xcabfa4);

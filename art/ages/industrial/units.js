@@ -5,9 +5,9 @@ import * as K from '../../kit/index.js';
 import { M, ironWheel, chimney, smokePuff } from './lib.js';
 const { THREE, TEAM, TEAM_DARK } = K;
 
-const red = (o = {}) => K.paint(TEAM, { panels: 0, rough: 0.6, ...o });
-const redP = () => K.paint(TEAM, { panels: 0.12, rough: 0.5 });
-const redD = () => K.paint(TEAM_DARK, { panels: 0.1, rough: 0.55 });
+const red = (o = {}) => K.paint(TEAM, { panels: 0, rough: 0.6, spec: 0.3, ...o });
+const redP = () => K.paint(TEAM, { panels: 0.12, rough: 0.5, spec: 0.3 });
+const redD = () => K.paint(TEAM_DARK, { panels: 0.1, rough: 0.55, spec: 0.3 });
 const trousers = () => K.paint(0x2c2a30, { panels: 0, rough: 0.75, wear: 0.1 });
 const white = () => K.paint(0xd8d2c2, { panels: 0, rough: 0.7 });
 const blackM = () => K.paint(0x1e1c1b, { panels: 0, rough: 0.55 });
@@ -77,7 +77,7 @@ export function cyclist(phase = 0) {
 // swarmling: clockwork crawler — a small wind-up beetle with a red enamel shell, brass belly and a key
 export function crawler(phase = 0) {
   const g = K.group();
-  const shell = K.paint(TEAM, { panels: 0, rough: 0.35 }), brass = K.brass(), dk = K.gunmetal();
+  const shell = K.paint(TEAM, { panels: 0, rough: 0.4, spec: 0.3 }), brass = K.brass(), dk = K.gunmetal();
   const s = Math.sin(phase * Math.PI * 2);
   const body = K.group(); body.position.y = 0.045 + Math.abs(Math.cos(phase * Math.PI * 2)) * 0.004; g.add(body);
   const sh = K.dome(0.06, shell, 18, 0.5); sh.scale.set(0.85, 0.75, 1.05); body.add(sh);
@@ -130,7 +130,7 @@ export function sapper(phase = 0) {
   h.body.rotation.x = 0.22;
   g.add(h.g);
   const m = K.group(); m.position.set(0, 0, 0.13); g.add(m);
-  const plateM = K.paint(TEAM_DARK, { panels: 0.1, rough: 0.5 }), rim = K.iron(0x3a3735);
+  const plateM = K.paint(TEAM_DARK, { panels: 0.1, rough: 0.5, spec: 0.3 }), rim = K.iron(0x3a3735);
   const plate = K.box(0.2, 0.25, 0.02, plateM, 0.006, 0, 0.04, 0); plate.rotation.x = -0.12; m.add(plate);
   const top = K.box(0.2, 0.05, 0.022, red(), 0.005, 0, 0.23, -0.025); top.rotation.x = -0.12; m.add(top);
   m.add(K.box(0.08, 0.012, 0.024, K.surface('plain', 0x0e0e0e), 0.002, 0, 0.21, -0.01));
@@ -229,7 +229,7 @@ export function steamTractor() {
 // wheels behind armour skirts
 export function ironclad() {
   const g = K.group();
-  const r = K.paint(0xb3211a, { panels: 0.14 }), rd = K.paint(0x7e1812, { panels: 0.14 }), iron = K.iron(0x2c2a28), ironL = K.iron(0x4a4744), brass = K.brass(), dk = K.gunmetal();
+  const r = K.paint(TEAM, { panels: 0.14, spec: 0.3 }), rd = K.paint(TEAM_DARK, { panels: 0.14, spec: 0.3 }), iron = K.iron(0x2c2a28), ironL = K.iron(0x4a4744), brass = K.brass(), dk = K.gunmetal();
   const W = 0.54;
   // running gear: frame, six big driving wheels with red centres and coupling rods
   g.add(K.box(W - 0.1, 0.08, 1.2, iron, 0.01, 0, 0.07, -0.02));

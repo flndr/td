@@ -6,6 +6,7 @@ import * as K from '../../kit/index.js';
 import { dullBronze, timber, timberDark, mud, pot, amphora } from './lib.js';
 const { THREE } = K;
 const { fbm2, noise2, hash2, smoothstep, mix, clamp } = K;
+const OLIVE = [0x4a5236, 0x535b3c, 0x434a30, 0x5a6242];
 
 // dry cleared ground: close natural earth tones, a touch darker than the kit's 'field'
 const FIELDS = { c: [[66, 58, 42], [80, 70, 50], [94, 84, 60]], blade: [124, 112, 80], dark: [44, 38, 28], dry: [100, 88, 62] };
@@ -69,6 +70,16 @@ export default async function board(B) {
   ]);
   // the road runs on off the board at both ends: one continuous line, so no kerb caps show
   const P = B.path, xs = [1.5, ...Array.from(P.px), 4.5], ys = [-1.8, ...Array.from(P.py), 15.2];
+  // ground of the three scenery plots
+  T.patches([
+    { x: 7.5, y: 0.5, r: 2.6, ry: 0.6, kind: 'earth', strength: 0.55 },
+    { x: 9.5, y: 1.5, r: 0.55, ry: 0.55, kind: 'earth', strength: 0.5 },
+    { x: 1.0, y: 13.0, r: 1.05, ry: 1.0, kind: 'earth', strength: 0.85 },
+    { x: 1.0, y: 13.1, r: 0.7, ry: 0.6, kind: 'gravel', strength: 0.4 },
+    { x: 9.1, y: 13.2, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.8 },
+    { x: 8.6, y: 13.55, r: 0.5, ry: 0.4, kind: 'rock', strength: 0.6 },
+    { x: 9.5, y: 12.6, r: 0.35, kind: 'scorch', strength: 0.35 },
+  ]);
   T.road({ xs, ys }, { kind: 'earth', width: 0.62, kerb: true });
   T.darken([[-0.3, -0.12], [10.3, -0.12]], 0.1, 0.25);
 
@@ -89,6 +100,26 @@ export default async function board(B) {
     B.place(m, x, y, { name: 'corner dressing', sort: y });
   }
   B.place(potGroup(21), 1.86, 0.8, { name: 'pots', sort: 0.8 });
+
+  // ---- scenery plots (never buildable, filled in every age) ----
+  // north-east: an olive grove with a stone well
+  {
+    const rows = [[5.35, 0.3], [6.15, 0.3], [6.95, 0.3], [7.75, 0.3], [8.55, 0.3], [9.4, 0.3], [5.75, 0.8], [6.55, 0.8], [7.35, 0.8], [8.95, 0.8], [9.55, 1.3], [9.45, 1.82]];
+    rows.forEach(([x, y], i) => B.place(K.tree(200 + i * 7, 0.72, { leaves: OLIVE, trunk: 0x5e564a }), x + ((i * 37) % 7 - 3) * 0.02, y, { name: 'NE olive', sort: y }));
+    B.place(well(), 8.2, 0.85, { name: 'NE well', sort: 0.85 });
+    B.place(potGroup(31), 7.9, 0.95, { name: 'NE pots', sort: 0.95 });
+  }
+  // south-west: two flat-roofed mud-brick houses and a domed granary
+  B.place(K.scale(house(0.5, 0.34, 0.4, 1), 1.35), 0.6, 12.4, { name: 'SW house', ss: 2, sort: 12.45 });
+  B.place(K.scale(granary(), 1.3), 1.5, 12.6, { name: 'SW granary', ss: 2, sort: 12.55 });
+  B.place(K.scale(house(0.62, 0.28, 0.42, 2), 1.3), 0.8, 13.5, { name: 'SW house', ss: 2, sort: 13.45 });
+  B.place(K.tree(260, 0.75, { leaves: OLIVE, trunk: 0x5e564a }), 1.75, 13.2, { name: 'SW olive', sort: 13.2 });
+  B.place(potGroup(33), 1.65, 13.75, { name: 'SW pots', sort: 13.55 });
+  // south-east: a potter's kiln yard with stacked stone blocks
+  B.place(K.scale(kiln(), 1.4), 9.5, 12.55, { name: 'SE kiln', ss: 2, sort: 12.5 });
+  B.place(K.scale(blocks(5), 1.4), 8.45, 13.45, { name: 'SE blocks', sort: 13.5 });
+  B.place(K.tree(270, 0.8, { leaves: OLIVE, trunk: 0x5e564a }), 9.7, 13.2, { name: 'SE olive', sort: 13.2 });
+  B.place(potRows(), 9.25, 13.6, { name: 'SE pots', sort: 13.45 });
 
   // ---- south edge: the temple pylon gateway and mud-brick walls ----
   B.place(pylon(), 4.5, 14.28, { name: 'gate', ss: 2, quality: 1, sort: 14.28 });
@@ -215,5 +246,72 @@ export function pylon() {
   part.scale.setScalar(1.15);
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);
+  return g;
+}
+
+/** Stone well: a round curb, two posts and a beam with a rope and bucket. */
+function well() {
+  const g = K.group(), st = K.masonry(0x7a7264, { size: 0.06, c2: 0x5a544a });
+  g.add(K.lathe([[0.1, 0], [0.13, 0], [0.13, 0.12], [0.1, 0.12]], st, 20));
+  g.add(K.at(K.cyl(0.1, 0.1, 0.005, K.surface('plain', 0x1e2426, { rough: 0.3 }), 20), 0, 0.09, 0));
+  for (const s of [-1, 1]) g.add(K.box(0.03, 0.26, 0.03, timber(), 0.006, s * 0.12, 0.0, 0));
+  g.add(K.rod([-0.14, 0.25, 0], [0.14, 0.25, 0], 0.014, timberDark()));
+  g.add(K.rod([0, 0.25, 0], [0, 0.15, 0], 0.004, K.rope(0x8a7a5a), 4));
+  g.add(K.at(K.cyl(0.025, 0.02, 0.04, K.wood(0x5a4630), 10), 0, 0.12, 0));
+  return g;
+}
+/** Flat-roofed mud-brick house: plastered walls, roof beams sticking out, a dark doorway and a parapet. */
+function house(w, h, d, seed) {
+  const g = K.group(), part = K.group();
+  const wall = K.plaster(seed % 2 ? 0x958064 : 0x8a7860, { c2: 0x76644c }), roof = K.plaster(0x7a6a52, { c2: 0x5e503c });
+  part.add(K.box(w, h, d, wall, 0.02, 0, 0, 0));
+  part.add(K.box(w + 0.02, 0.03, d + 0.02, roof, 0.01, 0, h, 0));
+  for (const [ww, dd, x, z] of [[w + 0.02, 0.03, 0, d / 2], [w + 0.02, 0.03, 0, -d / 2], [0.03, d + 0.02, w / 2, 0], [0.03, d + 0.02, -w / 2, 0]]) part.add(K.box(ww, 0.04, dd, wall, 0.008, x, h + 0.03, z));
+  for (let i = 0; i < 4; i++) part.add(K.rod([-w / 2 + 0.07 + i * (w - 0.14) / 3, h - 0.04, d / 2 - 0.04], [-w / 2 + 0.07 + i * (w - 0.14) / 3, h - 0.04, d / 2 + 0.05], 0.012, timberDark(), 6));
+  part.add(K.box(0.1, 0.17, 0.01, K.surface('plain', 0x2a2018, { rough: 0.9 }), 0.003, -w * 0.2, 0, d / 2 + 0.002));
+  part.add(K.box(0.06, 0.05, 0.01, K.surface('plain', 0x2a2018, { rough: 0.9 }), 0.003, w * 0.25, h * 0.55, d / 2 + 0.002));
+  // an awning of cloth on poles by the door and a few sacks on the roof
+  part.add(K.box(0.16, 0.012, 0.1, K.cloth(0x8a7a5a), 0.004, -w * 0.2, 0.2, d / 2 + 0.05));
+  for (const s of [-1, 1]) part.add(K.cyl(0.007, 0.007, 0.2, timberDark(), 5, -w * 0.2 + s * 0.07, 0, d / 2 + 0.095));
+  const sk = K.sack(K.sandbagCloth(0x9a8a66), 0.09, 0.05, 0.06); sk.position.set(w * 0.2, h + 0.055, -0.05); part.add(sk);
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+/** Beehive granary: a domed mud store on a low plinth with a hatch near the top and a ladder. */
+function granary() {
+  const g = K.group(), m = K.plaster(0x9a8668, { c2: 0x7a684e });
+  g.add(K.bcyl(0.24, 0.06, K.mudBrick(0x7e6a52), 0.01, 20));
+  g.add(K.at(K.lathe([[0.2, 0], [0.22, 0.12], [0.2, 0.3], [0.14, 0.44], [0.06, 0.52], [0, 0.54]], m, 24), 0, 0.06, 0));
+  g.add(K.at(K.box(0.07, 0.06, 0.03, K.wood(0x4e3c28), 0.006, 0, 0.0, 0), 0.0, 0.45, 0.13));
+  g.children[g.children.length - 1].rotation.x = -0.6;
+  g.add(K.ladder([0.12, 0.06, 0.24], [0.08, 0.5, 0.12], 0.06, timberDark()));
+  return g;
+}
+/** Potter's kiln: a squat round mud-brick kiln with a glowing fire mouth and a smoke hole, firewood stacked by it. */
+function kiln() {
+  const g = K.group(), m = K.mudBrick(0x8a6a50, { c2: 0x6a5038 });
+  g.add(K.lathe([[0.24, 0], [0.25, 0.1], [0.22, 0.24], [0.14, 0.34], [0.08, 0.37], [0.08, 0.4], [0.05, 0.4], [0.05, 0.34]], m, 24));
+  g.add(K.at(K.cyl(0.05, 0.05, 0.01, K.surface('plain', 0x1a1410), 12), 0, 0.37, 0));
+  const mouth = K.box(0.1, 0.08, 0.02, K.glow(0xff8a2a, 2.2), 0.01, 0, 0.0, 0.235); g.add(mouth);
+  g.add(K.box(0.14, 0.03, 0.06, m, 0.008, 0, 0.08, 0.235));
+  for (let i = 0; i < 5; i++) { const l = K.log(0.022, 0.2, K.bark(0x5a4836), K.wood(0x9a7a56)); l.rotation.y = Math.PI / 2; l.position.set(-0.32, 0.022 + (i > 2 ? 0.04 : 0), 0.05 + (i % 3) * 0.045 + (i > 2 ? 0.02 : 0)); g.add(l); }
+  return g;
+}
+/** Stacked squared stone blocks from the quarry. */
+function blocks(seed) {
+  const r = K.rng(seed), g = K.group(), cols = [0x7a7264, 0x847a6a, 0x6e665a];
+  const put = (x, y, z, w, h, d) => { const b = K.box(w, h, d, K.masonry(cols[Math.floor(r() * 3)], { size: 0.2, c2: 0x5a544a }), 0.015, x, y, z); b.rotation.y = (r() - 0.5) * 0.2; g.add(b); };
+  put(-0.1, 0, 0, 0.18, 0.1, 0.14); put(0.1, 0, 0.02, 0.18, 0.1, 0.14); put(0.0, 0.1, 0.01, 0.18, 0.09, 0.13);
+  put(-0.05, 0, -0.17, 0.16, 0.1, 0.12); put(0.16, 0, -0.16, 0.12, 0.08, 0.12);
+  return g;
+}
+/** Rows of fresh pots drying on planks. */
+function potRows() {
+  const g = K.group(), pl = K.planks(0x6a5236, { axis: 'x' });
+  for (const z of [-0.08, 0.1]) {
+    g.add(K.box(0.36, 0.03, 0.09, pl, 0.006, 0, 0, z));
+    for (let i = 0; i < 4; i++) { const p = pot(K.terracotta(i % 2 ? 0x9a6a48 : 0xa8764e), 0.75); p.position.set(-0.13 + i * 0.087, 0.03, z); g.add(p); }
+  }
   return g;
 }

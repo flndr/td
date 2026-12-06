@@ -10,7 +10,7 @@ export const modern: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 261990,
+    bytes: 266980,
   },
   towers: {
     shooter: {

@@ -13,17 +13,17 @@ const TURF = { c: [[32, 46, 33], [41, 56, 39], [52, 66, 46]], blade: [96, 104, 8
 
 // landscaped areas (tiles): irregular plazas of hexagonal ceramic pavers whose edges fray into the
 // turf, and a few translucent floor panels (rounded rectangles) with conduits beneath
-const PLAZAS = [[3.9, 0.8, 0.55, 0.32], [7.3, 13.0, 0.6, 0.34], [1.4, 10.0, 0.45, 0.3]];
+const PLAZAS = [[3.9, 0.8, 0.55, 0.32], [6.9, 13.1, 0.55, 0.32], [1.4, 10.0, 0.45, 0.3]];
 // footpaths of small ceramic pavers winding through the turf
 const PATHS = [
-  [[2.6, -0.6], [3.2, 0.3], [3.9, 0.8], [5.4, 1.1], [7.2, 0.9], [9.55, 0.6], [10.4, 0.6]],
-  [[9.55, 0.6], [9.45, 3.2], [9.6, 6.9], [9.45, 10.5], [9.55, 13.0], [9.5, 14.6]],
+  [[2.6, -0.6], [3.2, 0.3], [3.9, 0.8], [5.4, 1.4], [7.2, 1.45], [8.7, 1.5], [8.8, 2.2]],
+  [[9.5, 2.0], [9.45, 3.2], [9.6, 6.9], [9.45, 10.5], [9.5, 11.9]],
   [[-0.4, 3.9], [1.6, 3.7], [3.5, 4.1], [5.6, 3.6], [7.6, 3.85]],
   [[9.5, 6.9], [7.0, 7.1], [4.5, 6.6], [2.4, 6.95]],
   [[-0.4, 10.0], [1.4, 10.0], [3.6, 9.6], [6.0, 10.1], [7.8, 9.8]],
-  [[4.95, 12.6], [6.0, 13.2], [7.3, 13.0], [9.5, 13.0]],
+  [[4.95, 12.6], [6.0, 13.2], [7.3, 13.0], [8.0, 12.5], [9.5, 11.9]],
 ];
-const PANELS = [[3.05, 3.42, 4.55, 4.48, 0.1], [4.9, 6.45, 6.3, 7.5, 0.1], [0.75, 12.45, 2.35, 13.45, 0.1], [6.55, 9.5, 7.45, 10.45, 0.1]];
+const PANELS = [[3.05, 3.42, 4.55, 4.48, 0.1], [4.9, 6.45, 6.3, 7.5, 0.1], [2.45, 12.3, 3.55, 13.3, 0.1], [6.55, 9.5, 7.45, 10.45, 0.1]];
 
 function rrDist(x, y, [x0, y0, x1, y1, r]) {
   // signed distance to a rounded rectangle (negative inside)
@@ -142,6 +142,31 @@ export default async function board(B) {
       c[0] = mix(c[0], r, w); c[1] = mix(c[1], g, w); c[2] = mix(c[2], b, w);
     }, R[0] - 0.05, R[1] - 0.05, R[2] + 0.05, R[3] + 0.05);
   }
+  // ground under the three scenery plots: ceramic paving (north-east), the landing apron (south-west),
+  // rock and gravel round the crystal grove (south-east)
+  T.fn((x, y, c, gx, gy) => {
+    const inNE = (y < 1 && x > 5) || (x > 9 && y < 2);
+    const sd = inNE ? Math.min(y - 1 + 0.0, 0) : 0;
+    const e = Math.min(x - 5, (x > 9 ? 2 : 1) - y);
+    const w = smoothstep(-0.02, 0.06, e + (noise2(x * 6, y * 6) - 0.5) * 0.04);
+    if (w <= 0 || y > 2) return;
+    const u = x / 0.25, v = y / 0.25, fu = u - Math.floor(u), fv = v - Math.floor(v);
+    const seam = Math.max(smoothstep(0.05, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.05, 0.0, Math.min(fv, 1 - fv)));
+    const v0 = 92 + (hash2(Math.floor(u), Math.floor(v) + 40) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.55, 0.85, fbm2(x * 1.5, y * 1.5, 3)) * 12;
+    const r = mix(v0, 56, seam * 0.6);
+    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 2, w); c[2] = mix(c[2], r + 3, w); void sd;
+  }, 4.8, -0.6, 10.2, 2.1);
+  T.fn((x, y, c, gx, gy) => {
+    const e = Math.min(2 - x, y - 12);
+    const w = smoothstep(-0.02, 0.06, e + (noise2(x * 6, y * 6) - 0.5) * 0.04);
+    if (w <= 0) return;
+    const v0 = 58 + (hash2(gx, gy) - 0.5) * 8 + (noise2(x * 3, y * 3) - 0.5) * 8;
+    c[0] = mix(c[0], v0, w); c[1] = mix(c[1], v0 + 3, w); c[2] = mix(c[2], v0 + 6, w);
+  }, -0.2, 11.8, 2.2, 14.6);
+  T.patches([
+    { x: 9.35, y: 13.4, r: 0.75, ry: 0.65, kind: 'rock', strength: 0.85 },
+    { x: 9.5, y: 12.45, r: 0.45, ry: 0.4, kind: 'gravel', strength: 0.75 },
+  ]);
   // scorched ground at the rift
   T.patches([{ x: 1.5, y: 0.1, r: 0.6, ry: 0.35, kind: 'scorch', strength: 0.5 }]);
 
@@ -200,11 +225,19 @@ export default async function board(B) {
   const corners = [[1.19, 2.81], [8.81, 2.19], [8.81, 5.81], [1.19, 5.19], [1.19, 8.81], [8.81, 8.19], [8.81, 11.81], [4.19, 11.19]];
   corners.forEach(([x, y], i) => B.place(cluster(50 + i * 7, i % 3 === 0 ? 1.15 : 0.85), x, y, { name: 'crystal cluster', sort: y }));
 
+  // ---- the three scenery plots ----
+  // north-east: a habitat block of the arcology with hanging-garden terraces, and a greenhouse dome
+  B.place(habitat(), 6.95, 0.55, { name: 'habitat', ss: 2, quality: 1, sort: 0.55 });
+  B.place(greenhouse(), 9.5, 1.15, { name: 'greenhouse', ss: 2, quality: 1, sort: 1.15 });
+  // south-west: a landing pad with a parked craft and cargo pods
+  B.place(landingPad(), 1.0, 13.0, { name: 'landing pad', ss: 2, quality: 1, sort: 13.0 });
+  // south-east: a grove of big crystal spires among rocks, with a relay mast
+  B.place(crystalGrove(), 9.25, 13.2, { name: 'crystal grove', ss: 2, quality: 1, sort: 13.2 });
+
   // ---- bottom margin: the shield generator gate, perimeter wall, terraces, landing pad ----
   B.place(gate(), 4.5, 14.27, { name: 'gate', ss: 2, quality: 1, sort: 14.27 });
   B.place(terrace(2.3), 1.55, 14.2, { name: 'terrace', sort: 14.15 });
-  B.place(landingPad(), 7.7, 14.22, { name: 'landing pad', sort: 14.14 });
-  B.place(spire(41, 0.55), 9.55, 14.24, { name: 'spire', sort: 14.2 });
+  B.place(terrace(1.8), 7.4, 14.2, { name: 'terrace', sort: 14.15 });
   for (const [x0, x1] of [[-0.1, 3.62], [5.38, 10.1]]) B.place(perimeterWall(x1 - x0), (x0 + x1) / 2, 14.4, { name: 'wall', sort: 14.4 });
 }
 
@@ -329,28 +362,117 @@ export function terrace(L) {
   return g;
 }
 
-/** Landing pad with a small parked hover craft, laid along board x. */
+/** Landing pad for the south-west plot: an octagonal graphite pad with lit edge, a parked craft and
+ *  a stack of cargo pods beside it. Fits the 2 x 2 tile plot. */
 export function landingPad() {
-  const g = K.group(), part = K.group();
-  const W = white(), Wp = whiteP(), G = graph(), Gp = graphP();
-  part.add(K.box(1.1, 0.025, 0.27, G, 0.008, 0, 0, 0));
-  part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, 0.11));
-  part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, -0.11));
-  for (const x of [-0.4, 0.4]) part.add(K.at(K.sphere(0.014, K.glow(0xffe0a0, 1.8)), x, 0.03, 0.11));
-  // the craft: sleek ceramic hull, dark canopy, two engine pods; nose to board east
-  const c = K.group(); c.position.set(0.02, 0.04, 0); c.scale.setScalar(1.45); part.add(c);
-  c.add(K.box(0.36, 0.02, 0.06, Gp, 0.006, 0, 0, 0));
+  const g = K.group();
+  const W = white(), Wp = whiteP(), G = graph(), Gp = graphP(), iv = ivory();
+  const part = K.group(); part.rotation.y = K.yawFor(0, 1); g.add(part);
+  part.add(K.bcyl(0.62, 0.04, G, 0.012, 8));
+  part.add(K.at(K.torus(0.56, 0.012, K.paint(0xc9cdcf, { panels: 0 }), 8), 0, 0.042, 0).rotateY(Math.PI / 8));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; part.add(K.at(K.sphere(0.016, K.glow(0xffe0a0, 1.6)), Math.cos(a) * 0.6, 0.045, Math.sin(a) * 0.6)); }
+  // the craft, nose to the board north-east
+  const c = K.group(); c.position.set(0.05, 0.05, 0.05); c.rotation.y = 0.5; c.scale.setScalar(1.9); part.add(c);
+  for (const s of [-1, 1]) c.add(K.box(0.03, 0.03, 0.2, Gp, 0.006, s * 0.06, -0.01, 0)); // skids
   const hull = K.profile([[-0.24, 0.02], [0.18, 0.02], [0.27, 0.06], [0.16, 0.11], [-0.1, 0.12], [-0.25, 0.08]], 0.15, W, 0.02);
   hull.rotation.y = Math.PI / 2; c.add(hull);
   const can = K.sphere(1, dglass(), 0.05, 0.11, 0, 16); can.scale.set(0.09, 0.035, 0.05); c.add(can);
   for (const s of [-1, 1]) {
     const e = K.barrel(0.035, 0.16, Wp, 14); e.rotation.y = -Math.PI / 2; e.position.set(-0.04, 0.06, s * 0.11); c.add(e);
     const n = K.barrel(0.028, 0.02, Gp, 14); n.rotation.y = -Math.PI / 2; n.position.set(-0.2, 0.06, s * 0.11); c.add(n);
-    c.add(K.box(0.08, 0.012, 0.06, W, 0.004, -0.06, 0.07, s * 0.07));
+    c.add(K.box(0.08, 0.012, 0.06, iv, 0.004, -0.06, 0.07, s * 0.07));
   }
-  c.add(K.box(0.05, 0.03, 0.06, Gp, 0.006, 0.0, 0.0, 0));
+  // cargo pods: rounded ceramic capsules with coloured bands, stacked at the pad's back corner
+  const band = [K.paint(0x5f7f86, { panels: 0 }), K.paint(0x8a7a5a, { panels: 0 }), K.paint(0x5a6a50, { panels: 0 })];
+  const pods = [[-0.38, 0, -0.25, 0.3], [-0.38, 0, -0.05, 0.2], [-0.22, 0, -0.42, 1.2], [-0.38, 0.11, -0.15, 0.25], [0.3, 0, -0.42, 0.0]];
+  pods.forEach(([x, y, z, r], i) => {
+    const p = K.group(); p.position.set(x, 0.04 + y, z); p.rotation.y = r; part.add(p);
+    p.add(K.box(0.2, 0.11, 0.12, i % 2 ? iv : Wp, 0.04));
+    p.add(K.box(0.04, 0.114, 0.124, band[i % 3], 0.01, 0.05, -0.002, 0));
+  });
+  return g;
+}
+
+/** North-east plot: a habitat block of the arcology, stepped terraces of white ceramic with gardens
+ *  spilling over their edges, dark glass bands and a roof garden. Spans board x 5..9, y 0..1. */
+export function habitat() {
+  const g = K.group(), part = K.group();
+  const W = white(), Wp = whiteP(), G = graph(), iv = ivory(), gl = dglass(0x24343c);
+  const soil = K.surface('plain', 0x3a2e24, { rough: 1, grime: 0.2 });
+  const leaf = K.foliage(0x3e5a2c, { c2: 0x6a8a3e }), leaf2 = K.foliage(0x4d6a30, { c2: 0x7f9a48 });
+  const R = K.rng(23);
+  const L = 3.7;
+  // tiers: [width, depth, height, z offset]; the back tiers rise higher
+  const tiers = [[L, 0.7, 0.2, 0.05], [L - 0.5, 0.5, 0.45, -0.05], [L - 1.4, 0.34, 0.75, -0.12]];
+  tiers.forEach(([w, d, h, z], k) => {
+    part.add(K.box(w, h, d, k === 1 ? iv : W, 0.025, 0, 0, z));
+    part.add(K.box(w + 0.01, 0.06, d * 0.4, gl, 0.01, 0, h - 0.12, z + d / 2 - d * 0.2 + 0.006));
+    part.add(K.box(w - 0.06, 0.012, 0.012, G, 0.003, 0, h - 0.04, z + d / 2 + 0.002));
+    // planters along the front edge of each tier's roof, with foliage and trailing vines
+    part.add(K.box(w - 0.05, 0.015, 0.1, soil, 0.004, 0, h, z + d / 2 - 0.07));
+    const n = Math.round(w / 0.18);
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + 0.1 + i * (w - 0.2) / (n - 1);
+      const b = new THREE.Mesh(K.lumpy(new THREE.SphereGeometry(1, 10, 8), 0.25, 2.5, i + k * 30), (i + k) % 2 ? leaf : leaf2);
+      b.scale.set(0.08 + R() * 0.03, 0.05 + R() * 0.03, 0.06); b.position.set(x, h + 0.02, z + d / 2 - 0.06); part.add(b);
+      if ((i + k) % 3 === 0) part.add(K.taper([[x, h, z + d / 2 - 0.01], [x + 0.01, h - 0.08, z + d / 2 + 0.01], [x, h - 0.16, z + d / 2 + 0.012]], 0.018, 0.007, leaf, 6, 6));
+    }
+  });
+  // roof garden trees on the top tier
+  for (const x of [-0.6, 0.0, 0.6]) { const t = K.tree(60 + Math.round(x * 10), 0.5); t.position.set(x, 0.75, -0.14); part.add(t); }
+  // a slim mast with a light
+  part.add(K.cyl(0.012, 0.016, 0.4, K.steel(0xbfc4c8), 8, 1.0, 0.75, -0.15));
+  part.add(K.at(K.sphere(0.018, K.glow(0xffe0a0, 2)), 1.0, 1.16, -0.15));
   part.rotation.y = K.yawFor(0, 1);
   g.add(part);
+  return g;
+}
+
+/** North-east plot, column 9: a greenhouse dome of glass in a ceramic frame with trees inside. */
+export function greenhouse() {
+  const g = K.group();
+  const W = white(), Wp = whiteP(), G = graph();
+  g.add(K.bcyl(0.46, 0.06, W, 0.014, 12));
+  // trees inside (glass is partly see-through only by its dark tint: keep them low inside the ribs)
+  const glassM = K.glass(0x6f8f88, { rough: 0.1 });
+  const dome = K.dome(0.42, glassM, 24, 0.5); dome.position.y = 0.06; dome.scale.y = 1.05; g.add(dome);
+  for (let i = 0; i < 6; i++) {
+    const rib = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.012, 6, 24, Math.PI), Wp);
+    rib.rotation.y = i / 6 * Math.PI; rib.position.y = 0.06; rib.scale.y = 1.05; g.add(rib);
+  }
+  for (const y of [0.22, 0.37]) { const r = Math.sqrt(0.42 * 0.42 - (y / 1.05) * (y / 1.05)); g.add(K.at(K.torus(r, 0.01, Wp, 32), 0, 0.06 + y, 0)); }
+  g.add(K.at(K.bcyl(0.06, 0.05, G, 0.01, 12), 0, 0.5, 0));
+  g.add(K.at(K.sphere(0.016, K.glow(0xd8f0f0, 1.4)), 0, 0.56, 0));
+  // a tree crown pressing against the glass on the sunny side, and a doorway
+  const t = K.tree(77, 0.6); t.position.set(0.0, 0.06, 0.0); t.scale.setScalar(0.55); g.add(t);
+  const door = K.box(0.14, 0.16, 0.08, Wp, 0.012); door.position.set(0.0, 0.06, 0.4); door.rotation.y = 0; g.add(door);
+  g.add(K.box(0.09, 0.12, 0.012, dglass(), 0.003, 0, 0.07, 0.44));
+  g.rotation.y = K.yawFor(0, 1);
+  return g;
+}
+
+/** South-east plot: big faceted crystal spires grown up among rocks, and a slim relay mast. */
+export function crystalGrove() {
+  const g = K.group();
+  const C = crys(0x86bfc0, 0x5fd6cf, 0.2), C2 = crys(0xa8cfd4, 0x7fd8d0, 0.16);
+  // positions in board offsets from (9.25, 13.2); plot: (9,12) (8,13) (9,13)
+  const add = (o, bx, by) => { K.atBoard(o, bx, by); g.add(o); };
+  const rocks = K.rocks(19, 9, 0.45, 0.13); add(rocks, 0.05, 0.25);
+  const big = [[0.25, -0.75, 1.15, 0.13, 3], [0.0, 0.1, 0.95, 0.12, 5], [-0.75, 0.35, 0.6, 0.09, 7], [0.45, 0.4, 0.55, 0.08, 9], [-0.4, 0.15, 0.4, 0.07, 11]];
+  for (const [bx, by, h, r, sd] of big) {
+    const sp = K.group();
+    sp.add(shard(h, r, sd % 2 ? C : C2, 0.06 * (sd % 3 - 1), -0.08, sd));
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + sd; const s2 = shard(h * 0.35, r * 0.5, C, Math.sin(a) * 0.5, -Math.cos(a) * 0.5, sd + i); s2.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); sp.add(s2); }
+    add(sp, bx, by);
+  }
+  // relay mast: a slender graphite pylon with a ceramic head
+  const m = K.group();
+  m.add(K.bcyl(0.06, 0.05, graph(), 0.01, 6));
+  m.add(K.cyl(0.018, 0.028, 0.9, graphP(), 8, 0, 0.05, 0));
+  m.add(K.at(K.box(0.1, 0.06, 0.06, whiteP(), 0.012), 0, 0.9, 0));
+  m.add(K.at(K.sphere(0.016, K.glow(0xffe0a0, 2)), 0, 0.98, 0));
+  for (const s of [-1, 1]) m.add(K.at(K.box(0.012, 0.16, 0.05, whiteP(), 0.003), s * 0.06, 0.75, 0));
+  add(m, -0.55, -0.0);
   return g;
 }
 

@@ -469,3 +469,25 @@ describe('rulings of 2026-12-06', () => {
     expect('arc.primaryOnly' in s.stats).toBe(false);
   });
 });
+
+describe('stat limits', () => {
+  test('integer rounds down, then min and max clamp', () => {
+    const arc: WeaponDef = { ...ARC, secondary: { ...ARC.secondary, stats: [
+      { id: 'arc.jumps', label: 'Jumps', base: 2.9, integer: true, conditional: true },
+      { id: 'arc.share', label: 'Chain damage', unit: '%', base: 30, max: 40, conditional: true },
+    ] } };
+    const m = createModel({ weapons: { gunner: GUNNER, arc, beam: BEAM }, pairs: {}, rules: RULES });
+    let b = m.pickSecondary(m.newBuild('gunner', 20), 'arc')!;
+    expect(m.sheet(b).stats['arc.jumps']).toBe(2);
+    b = m.buy(m.buy(b, 's:arc/voltage')!, 's:arc/jumps')!;
+    const s = m.sheet(b);
+    expect(s.stats['arc.share']).toBe(40);
+    expect(s.stats['arc.jumps']).toBe(3);
+  });
+
+  test("mechanic text does not double a unit the text already writes", () => {
+    const arc: WeaponDef = { ...ARC, secondary: { ...ARC.secondary, mechanics: [{ ...ARC.secondary.mechanics[0], text: 'Jumps {arc.jumps} times for {arc.share}% damage.' }] } };
+    const m = createModel({ weapons: { gunner: GUNNER, arc, beam: BEAM }, pairs: { 'gunner+arc': GUNNER_ARC }, rules: RULES });
+    expect(m.sheet(m.pickSecondary(m.newBuild('gunner', 10), 'arc')!).mechanics[0].text).toBe('Jumps 2 times for 30% damage.');
+  });
+});

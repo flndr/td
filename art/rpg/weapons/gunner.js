@@ -26,9 +26,11 @@ export function yoke(r = (COLLAR_R - 0.018) / SCALE) {
 }
 
 /**
- * The armoured housing shared by the Gunner heads: a dark core, two stepped side cheeks, a roof plate with an
- * orange strip, rear vents and lights. o: { w (core width), h, d, z (core centre), y0 (core bottom),
- * cheek (cheek thickness), roofLight, long (stretch the cheeks back) }.
+ * The armoured housing shared by the Gunner heads: a dark core; a stepped roof (deck, a light spine with an
+ * orange strip, side plates with cyan bars, a rear hatch); on each side a cheek of three stepped plates (inner,
+ * dark seam plate, light outer plate with lit vents, an orange L strip and bolts) over a lower skirt plate; a
+ * sloped brow above the mantlet; rear vents. o: { w (core width), h, d, z (core centre), y0 (core bottom),
+ * cheek (cheek thickness), long (stretch the cheeks back) }.
  */
 export function housing(o = {}) {
   const M = R.mats();
@@ -37,57 +39,65 @@ export function housing(o = {}) {
   const zf = z + d / 2, zb = z - d / 2, yt = y0 + h;
   // core block
   g.add(R.cbox(w, h, d, M.plateDark, { c: 0.05, b: 0.02 }, 0, y0, z));
-  // roof: stepped plates, the upper one lighter, sloped toward the front
-  g.add(R.cbox(w * 0.92, 0.04, d * 0.86, M.plate2, { c: 0.03, b: 0.014, taper: 0.08 }, 0, yt - 0.012, z - d * 0.02));
-  g.add(R.cbox(w * 0.62, 0.035, d * 0.55, M.plate, { c: 0.025, b: 0.012, taper: 0.12 }, 0, yt + 0.024, z - d * 0.08));
-  // roof lights: an orange strip across the front of the upper plate, cyan bars on the rear edge
-  {
-    const s = R.strip(w * 0.34, 0.016, 'orange');
-    R.onFace(s, [0, yt + 0.06, z + d * 0.19 + 0.002], [0, 0.85, 0.53]); g.add(s);
-    for (const sx of [-1, 1]) { const c = R.strip(0.045, 0.01, 'cyan', { depth: 0.008 }); R.onFace(c, [sx * w * 0.2, yt + 0.03, zb + d * 0.1], [0, 0.6, -0.8]); g.add(c); }
+  // roof deck, spine, side plates, hatch
+  g.add(R.cbox(w * 0.96, 0.035, d * 0.9, M.plate2, { c: 0.035, b: 0.014, taper: 0.1 }, 0, yt - 0.014, z - d * 0.02));
+  const spZ = z - d * 0.06, spD = d * 0.64, spW = w * 0.5;
+  g.add(R.cbox(spW, 0.052, spD, M.plate, { c: 0.02, b: 0.014, taper: 0.22, taperX: false }, 0, yt + 0.018, spZ));
+  g.add(R.cbox(spW * 0.6, 0.012, spD * 0.4, M.plate2, { c: 0.008, b: 0.004 }, 0, yt + 0.068, spZ - spD * 0.12));
+  for (const sx of [-1, 1]) {
+    g.add(R.cbox(w * 0.2, 0.03, d * 0.5, M.plate2, { c: 0.012, b: 0.008, taper: 0.15 }, sx * (spW / 2 + w * 0.11), yt + 0.016, z - d * 0.12));
+    const c = R.strip(0.05, 0.011, 'cyan', { depth: 0.008 });
+    R.onFace(c, [sx * (spW / 2 + w * 0.11), yt + 0.034, z - d * 0.37], [0, 0.55, -0.83]); g.add(c);
   }
-  // side cheeks: big hexagonal side plates with a lighter outer plate stepped on top of them
+  {
+    const s = R.strip(spW * 0.62, 0.02, 'orange');
+    R.onFace(s, [0, yt + 0.045, spZ + spD * 0.5 - 0.012], [0, 0.6, 0.8]); g.add(s);
+  }
+  g.add(R.bolts([-spW * 0.3, yt + 0.071, spZ - spD * 0.3], [spW * 0.3, yt + 0.071, spZ - spD * 0.3], 3, [0, 1, 0], 0.006));
+  // brow: a sloped plate from the roof's front edge down toward the mantlet
+  g.add(K.at(R.slab([[zf - 0.08, yt - 0.06], [zf + 0.015, yt - 0.075], [zf + 0.01, yt - 0.04], [zf - 0.05, yt + 0.012], [zf - 0.08, yt + 0.012]], w * 0.84, M.plate2, 0.01), 0, 0, 0));
+  // side cheeks
   const ch = o.cheek ?? 0.055, back = o.long ?? 0;
-  const zc0 = zb - 0.02 - back, zc1 = zf - 0.03;
+  const zc0 = zb - 0.025 - back, zc1 = zf - 0.02;
   for (const sx of [-1, 1]) {
     const xo = sx * (w / 2 + ch / 2 - 0.01);
-    const prof = [[zc0, y0 + 0.03], [zc1 - 0.06, y0 + 0.01], [zc1, y0 + 0.07], [zc1, yt - 0.05], [zc1 - 0.07, yt + 0.01], [zc0 + 0.05, yt + 0.01], [zc0, yt - 0.04]];
-    g.add(K.at(R.slab(prof, ch, M.plate2, 0.014), xo, 0, 0));
-    // outer plate: smaller, lighter, offset forward
-    const yo0 = y0 + 0.05, yo1 = yt - 0.035, zo0 = zc0 + 0.05, zo1 = zc1 - 0.035;
-    const prof2 = [[zo0, yo0 + 0.02], [zo1 - 0.05, yo0], [zo1, yo0 + 0.05], [zo1, yo1 - 0.03], [zo1 - 0.04, yo1], [zo0 + 0.03, yo1], [zo0, yo1 - 0.03]];
-    const xo2 = sx * (w / 2 + ch - 0.01 + 0.012);
-    g.add(K.at(R.slab(prof2, 0.026, M.plate, 0.01), xo2, 0, 0));
-    const xs = sx * (w / 2 + ch - 0.01 + 0.026);
-    // details on the outer plate (facing ±x): inset panel, an orange L strip, a cyan bar, vents, bolts
+    const hex = (z0, z1, ya, yb, k) => [[z0, ya + k * 0.6], [z1 - k, ya], [z1, ya + k], [z1, yb - k], [z1 - k, yb], [z0 + k * 0.8, yb], [z0, yb - k * 0.8]];
+    g.add(K.at(R.slab(hex(zc0, zc1, y0 + 0.0, yt + 0.012, 0.06), ch, M.plate2, 0.014), xo, 0, 0));
+    // dark seam plate and light outer plate (stepped)
+    const xd = sx * (w / 2 + ch - 0.01 + 0.008), xo2 = sx * (w / 2 + ch - 0.01 + 0.022);
+    g.add(K.at(R.slab(hex(zc0 + 0.025, zc1 - 0.02, y0 + 0.035, yt - 0.01, 0.05), 0.016, M.plateDark, 0.005), xd, 0, 0));
+    const yo0 = y0 + 0.07, yo1 = yt - 0.02, zo0 = zc0 + 0.045, zo1 = zc1 - 0.04;
+    g.add(K.at(R.slab(hex(zo0, zo1, yo0, yo1, 0.04), 0.024, M.plate, 0.009), xo2, 0, 0));
+    // lower skirt plate along the bottom of the cheek
+    g.add(K.at(R.slab([[zc0 + 0.04, y0 - 0.01], [zc1 - 0.03, y0 - 0.01], [zc1 - 0.06, y0 + 0.05], [zc0 + 0.06, y0 + 0.05]], 0.02, M.plate2, 0.006), sx * (w / 2 + ch - 0.01 + 0.006), 0, 0));
+    const xs = sx * (w / 2 + ch - 0.01 + 0.034), xk = sx * (w / 2 + ch - 0.01 + 0.017);
     const n = [sx, 0, 0];
     const zm = (zo0 + zo1) / 2, ym = (yo0 + yo1) / 2;
-    g.add(R.onFace(R.inset(0.07, 0.05, M.plate2, { c: 0.01 }), [xs, ym + 0.055, zm - 0.04], n));
-    g.add(R.onFace(R.vents(0.06, 0.04, 3, { vertical: true }), [xs, ym + 0.05, zm - 0.04 + sx * 0], n));
-    const L = R.bentStrip(0.07, 0.07, 0.011, 'orange');
-    g.add(R.onFace(L, [xs, ym + 0.015, zm + sx * 0.0 + (sx > 0 ? 0.03 : -0.03) * -1], n, 0));
-    const c = R.strip(0.06, 0.013, 'cyan');
-    g.add(R.onFace(c, [xs, yo0 + 0.03, zm - 0.03], n));
-    g.add(R.bolts([xs, yo1 - 0.015, zo0 + 0.03], [xs, yo1 - 0.015, zo1 - 0.06], 3, n, 0.0055));
+    // lit vents (cyan slots) in an inset at the rear-upper part, an orange L strip at the front-lower corner
+    g.add(R.onFace(R.vents(0.07, 0.045, 3, { vertical: true, slotLit: 'cyan' }), [xs, ym + 0.04, zm - 0.04], n));
+    g.add(R.onFace(R.bentStrip(0.075, 0.06, 0.012, 'orange', { dx: sx < 0 ? -1 : 1, dy: 1 }), [xs, yo0 + 0.025, sx < 0 ? zo1 - 0.03 : zo1 - 0.03], n));
+    g.add(R.onFace(R.strip(0.07, 0.012, 'cyan'), [xk, y0 + 0.022, (zc0 + zc1) / 2], n));
+    g.add(R.bolts([xs, yo1 - 0.014, zo0 + 0.03], [xs, yo1 - 0.014, zo1 - 0.05], 3, n, 0.0055));
+    g.add(R.bolts([xs, yo0 + 0.012, zo0 + 0.02], [xs, yo0 + 0.012, zo0 + 0.06], 2, n, 0.005));
   }
-  // rear: vent block with a cyan strip
-  {
-    const v = R.vents(w * 0.6, 0.07, 4, { lit: 'orange' });
-    g.add(R.onFace(v, [0, y0 + h * 0.75, zb + 0.004], [0, 0, -1]));
-    g.add(R.onFace(R.strip(w * 0.35, 0.012, 'cyan'), [0, y0 + 0.05, zb + 0.004], [0, 0, -1]));
-  }
-  return { g, top: yt + 0.06, zf, zb, y0, yt, w: w + 2 * ch };
+  // rear: armour box with vents and a cyan strip
+  g.add(R.cbox(w * 0.7, h * 0.6, 0.04, M.plate2, { c: 0.02, b: 0.01 }, 0, y0 + h * 0.2, zb - 0.012));
+  g.add(R.onFace(R.vents(w * 0.5, 0.06, 4, { lit: 'orange' }), [0, y0 + h * 0.72, zb - 0.032], [0, 0, -1]));
+  g.add(R.onFace(R.strip(w * 0.32, 0.012, 'cyan'), [0, y0 + h * 0.32, zb - 0.032], [0, 0, -1]));
+  return { g, top: yt + 0.08, zf, zb, y0, yt, w: w + 2 * ch + 0.05 };
 }
 
 /** The front mantlet: a chamfered armoured frame with a round socket for the gun, facing +Z at z. */
 export function mantlet(z, y, w, h, r) {
   const M = R.mats();
   const g = K.group();
-  g.add(R.cbox(w, h, 0.05, M.plate2, { c: 0.04, b: 0.012 }, 0, y - h / 2, z + 0.01));
-  g.add(R.zRing(r + 0.02, 0.05, z + 0.015, M.dark, 0, y, 24, 0.008));
-  g.add(R.zRing(r + 0.004, 0.02, z + 0.06, M.steel, 0, y, 24, 0.005));
+  g.add(R.cbox(w, h, 0.05, M.plate2, { c: 0.045, b: 0.012 }, 0, y - h / 2, z + 0.01));
+  g.add(R.cbox(w * 0.8, h * 0.8, 0.02, M.plateDark, { c: 0.035, b: 0.006 }, 0, y - h * 0.4, z + 0.04));
+  g.add(R.zRing(r + 0.032, 0.035, z + 0.04, M.plate, 0, y, 8, 0.008));
+  g.add(R.zRing(r + 0.018, 0.04, z + 0.06, M.dark, 0, y, 24, 0.008));
+  g.add(R.zRing(r + 0.006, 0.02, z + 0.095, M.steel, 0, y, 24, 0.005));
   // small orange marker lights on the mantlet corners
-  for (const sx of [-1, 1]) g.add(R.onFace(R.strip(0.028, 0.01, 'orange', { depth: 0.008 }), [sx * (w / 2 - 0.035), y + h / 2 - 0.03, z + 0.036], [0, 0, 1]));
+  for (const sx of [-1, 1]) g.add(R.onFace(R.strip(0.028, 0.01, 'orange', { depth: 0.008 }), [sx * (w / 2 - 0.03), y - h / 2 + 0.035, z + 0.036], [0, 0, 1]));
   return g;
 }
 
@@ -150,8 +160,10 @@ function rapid() {
   const dcyl = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.1, 0.1, 0.1, 16), M.plate2);
   dcyl.rotation.z = Math.PI / 2; drum.add(dcyl);
   for (const s of [-1, 1]) { const rim = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.104, 0.104, 0.018, 16), M.dark); rim.rotation.z = Math.PI / 2; rim.position.x = s * 0.045; drum.add(rim); }
-  const cap = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.06, 0.06, 0.01, 6), M.steel); cap.rotation.z = Math.PI / 2; cap.position.x = -0.057; drum.add(cap);
-  drum.add(R.onFace(R.strip(0.09, 0.012, 'orange'), [-0.056, 0.0, 0.0], [-1, 0, 0], Math.PI / 2));
+  for (const s of [-1, 1]) { const cap = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.085, 0.09, 0.012, 8), M.plate); cap.rotation.z = Math.PI / 2; cap.position.x = s * 0.058; drum.add(cap);
+    const hub = new R.THREE.Mesh(new R.THREE.CylinderGeometry(0.035, 0.035, 0.012, 6), M.steel); hub.rotation.z = Math.PI / 2; hub.position.x = s * 0.066; drum.add(hub); }
+  drum.add(R.onFace(R.strip(0.1, 0.014, 'orange'), [-0.0, 0.104, 0.0], [0, 1, 0]));
+  for (const a of [0.9, 2.2, 3.5]) drum.add(R.onFace(R.strip(0.06, 0.012, 'cyan'), [-0.064, Math.sin(a) * 0.05, Math.cos(a) * 0.05], [-1, 0, 0], a));
   drum.position.set(dx, 0.17, -0.07);
   head.add(drum);
   head.add(R.cbox(0.06, 0.05, 0.08, M.dark, { c: 0.01 }, dx + 0.04, 0.24, 0.0));

@@ -331,7 +331,16 @@ export function createModel(catalog: Catalog) {
     return on;
   };
 
-  /** Raw values: (base + sum add) x (1 + sum pct / 100) x product mul. */
+  /** StatDef.integer rounds down (a hair of float error forgiven), then StatDef.min / max clamp. */
+  const limit = (def: StatDef | undefined, v: number): number => {
+    if (!def) return v;
+    if (def.integer) v = Math.floor(v + 1e-9);
+    if (def.min !== undefined) v = Math.max(def.min, v);
+    if (def.max !== undefined) v = Math.min(def.max, v);
+    return v;
+  };
+
+  /** Raw values: (base + sum add) x (1 + sum pct / 100) x product mul, then limit(). */
   const computeStats = (b: TowerBuild): Record<StatId, number> => {
     const w = weaponDef(b.weapon);
     const acc = new Map<StatId, { add: number; pct: number; mul: number }>();
@@ -350,8 +359,9 @@ export function createModel(catalog: Catalog) {
     }
     const out: Record<StatId, number> = {};
     for (const [id, s] of acc) {
-      const base = w.base[id] ?? statDef(id, b)?.base ?? 0;
-      out[id] = (base + s.add) * (1 + s.pct / 100) * s.mul;
+      const def = statDef(id, b);
+      const base = w.base[id] ?? def?.base ?? 0;
+      out[id] = limit(def, (base + s.add) * (1 + s.pct / 100) * s.mul);
     }
     out.dps = directDps(w, out);
     return out;
@@ -376,7 +386,7 @@ export function createModel(catalog: Catalog) {
     def.text.replace(/\{([^{}]+)\}/g, (all, id: string, at: number, text: string) => {
       const sd = statDef(id, b);
       if (!sd) return all;
-      const value = stats[id] ?? sd.base ?? 0;
+      const value = stats[id] ?? limit(sd, sd.base ?? 0);
       // "{arc.share}%" with a stat whose unit is '%': the text already writes the unit, so print the number only.
       const rest = text.slice(at + all.length).trimStart();
       const unit = (sd.unit ?? '').trim();
@@ -418,7 +428,10 @@ export function createModel(catalog: Catalog) {
       mechanics: active.map((def) => ({
         def,
         text: mechanicText(def, b, stats),
-        lines: def.stats.map((id) => line(statDef(id, b) ?? { id, label: id }, stats[id] ?? 0)),
+        lines: def.stats.map((id) => {
+          const sd = statDef(id, b) ?? { id, label: id };
+          return line(sd, stats[id] ?? limit(sd, sd.base ?? 0));
+        }),
       })),
       stats,
       has,
@@ -450,8 +463,8 @@ export function createModel(catalog: Catalog) {
     const lines: OfferLine[] = [];
     for (const def of order) {
       const core = isCore(def.id);
-      const v0 = before.stats[def.id] ?? def.base ?? 0;
-      const v1 = post.stats[def.id] ?? def.base ?? 0;
+      const v0 = before.stats[def.id] ?? limit(def, def.base ?? 0);
+      const v1 = post.stats[def.id] ?? limit(def, def.base ?? 0);
       const delta = deltaText(def, v0, v1, core);
       if (!core && delta === '') continue;
       const better = def.lowerIsBetter ? v1 < v0 : v1 > v0;

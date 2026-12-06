@@ -100,7 +100,7 @@ const MECHANICS = [
     stats: ['missile.armorPierce'],
   },
   {
-    id: 'missile.concussion', name: 'Concussion',
+    id: 'missile.shockBlast', name: 'Shock Blast',
     text: 'Enemies caught in the blast are slowed by {missile.slow} for {missile.slowTime}.',
     stats: ['missile.slow', 'missile.slowTime'],
   },
@@ -218,9 +218,9 @@ const PRIMARY: NodeDef[] = [
     cost: [2, 2], requires: [{ node: `${P}/long-flight` }], grants: ['missile.penetrator'],
   },
   {
-    id: `${P}/concussion`, kind: 'mechanic', name: 'Concussion', glyph: 'stagger', path: 'cruise', col: 3, row: 5,
+    id: `${P}/shock-blast`, kind: 'mechanic', name: 'Shock Blast', glyph: 'stagger', path: 'cruise', col: 3, row: 5,
     ranks: [{ text: 'Enemies caught in the blast are slowed by 25% for 1 s', mods: [{ stat: 'missile.slow', op: 'add', value: 25 }] }],
-    cost: [2], requires: [{ node: `${P}/extended-fuel` }], grants: ['missile.concussion'],
+    cost: [2], requires: [{ node: `${P}/extended-fuel` }], grants: ['missile.shockBlast'],
   },
 
   // ---- Guidance: smart missiles that pick, mark and never lose targets (16 points) ----
@@ -311,7 +311,7 @@ const PRIMARY: NodeDef[] = [
 const GATEWAY = `${S}/gateway`;
 
 const SECONDARY_STATS: StatDef[] = [
-  { id: 'missile.redirects', label: 'Re-targets', base: 0, conditional: true },
+  { id: 'missile.redirects', label: 'Re-targets', base: 1, conditional: true },
   { id: 'missile.seekReach', label: 'Re-target reach', unit: 'tiles', digits: 1, base: 2, conditional: true },
   { id: 'missile.redirectBonus', label: 'Re-targeted damage', unit: '%', base: 0, conditional: true },
   { id: 'missile.tagDamage', label: 'Tag: damage taken', unit: '%', base: 0, conditional: true },
@@ -358,17 +358,17 @@ const SECONDARY_MECHANICS = [
 const SECONDARY: NodeDef[] = [
   {
     id: GATEWAY, kind: 'gateway', name: 'Missile Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'This tower\'s attacks learn homing and pursuit. What that does to this weapon is the pairing\'s first effect.' }],
-    cost: [2], requires: [{ level: RULES.gateway.level }],
+    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 2 tiles, once. What else homing does depends on the primary weapon.' }],
+    cost: [2], requires: [{ level: RULES.gateway.level }], grants: ['missile.redirect'],
   },
   // ---- Pursuit: attacks follow and re-target (6 points) ----
   {
     id: `${S}/redirect`, kind: 'mechanic', name: 'Redirect', glyph: 'homing', path: 'pursuit', col: 1, row: 1,
     ranks: [
-      { text: 'When its target dies first, an attack turns to a new enemy within 2 tiles: 1 more re-target', mods: [{ stat: 'missile.redirects', op: 'add', value: 1 }] },
-      { text: 'When its target dies first, an attack turns to a new enemy within 2 tiles: 2 more re-targets', mods: [{ stat: 'missile.redirects', op: 'add', value: 2 }] },
+      { text: 'Attacks re-target 1 more time (2 in all)', mods: [{ stat: 'missile.redirects', op: 'add', value: 1 }] },
+      { text: 'Attacks re-target 2 more times (3 in all)', mods: [{ stat: 'missile.redirects', op: 'add', value: 2 }] },
     ],
-    cost: [1, 1], requires: [{ node: GATEWAY }], grants: ['missile.redirect'],
+    cost: [1, 1], requires: [{ node: GATEWAY }],
   },
   {
     id: `${S}/second-wind`, kind: 'mechanic', name: 'Second Wind', glyph: 'damage', path: 'pursuit', col: 0, row: 2,

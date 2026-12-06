@@ -156,9 +156,9 @@ export function strip(len, th, color = 'orange', o = {}) {
 }
 /** An L-shaped (bent) strip: two legs a (along x) and b (along -y from the corner at the left end). */
 export function bentStrip(a, b, th, color = 'orange', o = {}) {
-  const g = K.group();
-  g.add(K.at(strip(a, th, color, o), a / 2, 0, 0));
-  g.add(K.at(strip(b, th, color, { ...o, vertical: true }), 0, -b / 2 + th / 2, 0));
+  const g = K.group(), dx = o.dx ?? 1, dy = o.dy ?? -1;
+  g.add(K.at(strip(a, th, color, o), dx * a / 2, 0, 0));
+  g.add(K.at(strip(b, th, color, { ...o, vertical: true }), 0, dy * (b / 2 - th / 2), 0));
   return g;
 }
 /** Row of dark vent slots in a recessed frame, facing +Z: w x h with n slots (vertical slots when o.vertical). */
@@ -167,9 +167,10 @@ export function vents(w, h, n = 4, o = {}) {
   const g = K.group(cbox(w, h, 0.01, o.frameMat ?? M.dark, { c: 0.006, b: 0.003 }, 0, -h / 2, 0));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n - 0.5;
+    const sm = o.slotLit ? lit(o.slotLit) : M.black;
     const slot = o.vertical
-      ? cbox(w / n * 0.55, h * 0.72, 0.006, M.black, { c: 0.002, b: 0.001 }, t * w * 0.9, -h * 0.36, 0.004)
-      : cbox(w * 0.82, h / n * 0.5, 0.006, M.black, { c: 0.002, b: 0.001 }, 0, t * h * 0.9 - h / n * 0.25, 0.004);
+      ? cbox(w / n * 0.4, h * 0.72, 0.006, sm, { c: 0.002, b: 0.001 }, t * w * 0.9, -h * 0.36, 0.004)
+      : cbox(w * 0.82, h / n * 0.5, 0.006, sm, { c: 0.002, b: 0.001 }, 0, t * h * 0.9 - h / n * 0.25, 0.004);
     g.add(slot);
   }
   if (o.lit) { const l = strip(o.vertical ? w * 0.8 : w * 0.7, 0.007, o.lit, { bar: false }); l.position.set(0, o.vertical ? -h * 0.5 - 0.012 : 0, 0.006); if (!o.vertical) l.position.y = -h * 0.5 - 0.012; g.add(l); }

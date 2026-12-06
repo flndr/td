@@ -57,7 +57,7 @@ export function build(hp) {
   // coils on the roof
   const tops = [];
   hp.top.slice(0, 2).forEach((p, i) => {
-    const c = coilStack({ n: 4 });
+    const c = coilStack({ n: 5, r: 0.042, step: 0.026 });
     c.position.set(...p);
     g.add(c);
     tops.push([p[0], p[1] + c.userData.top, p[2]]);
@@ -66,13 +66,18 @@ export function build(hp) {
   // energy bands on the barrels: a dark clamp with a glowing purple ring, two per barrel, and a muzzle ring
   for (const b of hp.barrels) {
     const L = b.z1 - b.z0;
-    for (const t of b.cluster ? [0.15, 0.55] : [0.1, 0.6]) {
-      const z = b.z0 + L * t;
-      g.add(R.zRing(b.r + 0.014, 0.034, z, M.dark, b.x, b.y, 24, 0.006));
-      const ring = K.torus(b.r + 0.016, 0.0055, R.lit('purple', 4), 28); ring.rotation.x = Math.PI / 2; ring.position.set(b.x, b.y, z + 0.017); ring.userData.noShadow = true;
-      g.add(ring);
+    // one clamp collar with two glowing purple bands, and glowing purple lines along the barrel
+    const z = b.z0 + L * (b.cluster ? 0.3 : 0.25);
+    g.add(R.zRing(b.r + 0.01, 0.05, z, M.dark, b.x, b.y, 24, 0.006));
+    for (const dz of [0.008, 0.034]) { const ring = R.zRing(b.r + 0.013, 0.008, z + dz, R.lit('purple', 3.8), b.x, b.y, 24, 0.002); ring.userData.noShadow = true; g.add(ring); }
+    const nL = b.cluster ? 4 : 2;
+    for (let i = 0; i < nL; i++) {
+      const a = i / nL * Math.PI * 2 + Math.PI / 4;
+      const rr = b.r + 0.003;
+      const line = R.zTube(0.0045, z + 0.06, b.z1 - 0.02, R.lit('purple', 3.6), b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr, 6);
+      line.userData.noShadow = true; g.add(line);
     }
-    const mz = K.torus(b.r + 0.004, 0.006, R.lit('purple', 4.5), 28); mz.rotation.x = Math.PI / 2; mz.position.set(b.x, b.y, b.z1 + 0.004); mz.userData.noShadow = true;
+    const mz = R.zRing(b.r + 0.006, 0.01, b.z1 - 0.012, R.lit('purple', 4.2), b.x, b.y, 24, 0.002); mz.userData.noShadow = true;
     g.add(mz);
   }
   // capacitor pod on the left side

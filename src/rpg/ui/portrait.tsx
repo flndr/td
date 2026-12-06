@@ -22,12 +22,14 @@ export function Portrait({ weapon, spec, secondary, class: cls = '', label }: Pr
   const v = Math.max(0, PATHS[weapon].findIndex((p) => p.id === spec)); // 0 also when not specialized
   return (
     <div class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon}>
-      <svg viewBox="0 0 200 160" aria-hidden="true">
+      <svg viewBox="-4 6 214 154" aria-hidden="true">
         <Defs />
         <ellipse cx="100" cy="152" rx="78" ry="6" fill="#000" opacity="0.45" />
         <Base />
-        <g>{HEADS[weapon](spec ? v : -1)}</g>
-        {secondary && <Secondary w={secondary} />}
+        <g transform="translate(96 104) scale(1.15) translate(-96 -104)">
+          {HEADS[weapon](spec ? v : -1)}
+          {secondary && <Secondary w={secondary} />}
+        </g>
       </svg>
     </div>
   );

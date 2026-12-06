@@ -23,26 +23,24 @@ const LV_HYBRID = { level: 20 } as const;   // RULES.hybridKeystoneLevel
 /* ====================================================================================================== */
 
 const stats: StatDef[] = [
-  // Focus. CAP: focusMax should never exceed +300% (x4); the specialist reaches +270%.
+  // Focus. Caps are the stats' min and max; the Focused Laser specialist reaches +270% of the +300% cap.
   { id: 'beam.focusRate', label: 'Focus build', unit: '%/s', conditional: true },
-  { id: 'beam.focusMax', label: 'Focus cap', unit: '%', conditional: true },
-  { id: 'beam.focusKeep', label: 'Focus kept on switch', unit: '%', base: 0, conditional: true },
-  { id: 'beam.exposeAmp', label: 'Exposed', unit: '%', base: 0, conditional: true },
-  { id: 'beam.focusCrit', label: 'Crit at full focus', unit: '%', base: 0, conditional: true },
+  { id: 'beam.focusMax', label: 'Focus cap', unit: '%', max: 300, conditional: true },
+  { id: 'beam.focusKeep', label: 'Focus kept on switch', unit: '%', base: 0, max: 100, conditional: true },
+  { id: 'beam.exposeAmp', label: 'Exposed', unit: '%', base: 0, max: 50, conditional: true },
+  { id: 'beam.focusCrit', label: 'Crit at full focus', unit: '%', base: 0, max: 100, conditional: true },
   // Sweep.
-  { id: 'beam.spillShare', label: 'Spill damage', unit: '%', base: 0, conditional: true },
-  { id: 'beam.spillRadius', label: 'Spill radius', digits: 1, base: 3, conditional: true },
-  { id: 'beam.burnShare', label: 'Scorch damage', unit: '%', base: 0, conditional: true },
+  { id: 'beam.spillShare', label: 'Spill damage', unit: '%', base: 0, max: 100, conditional: true },
+  { id: 'beam.spillRadius', label: 'Spill radius', digits: 1, base: 3, max: 12, conditional: true },
+  { id: 'beam.burnShare', label: 'Scorch damage', unit: '%', base: 0, max: 100, conditional: true },
   { id: 'beam.burnTime', label: 'Scorch time', unit: 's', digits: 1, base: 2, conditional: true },
-  // CAP: sweepTargets at most 6.
-  { id: 'beam.sweepTargets', label: 'Extra targets', base: 0, conditional: true },
-  { id: 'beam.sweepRadius', label: 'Sweep radius', digits: 1, base: 0, conditional: true },
+  { id: 'beam.sweepTargets', label: 'Extra targets', base: 0, min: 0, max: 6, integer: true, conditional: true },
+  { id: 'beam.sweepRadius', label: 'Sweep radius', digits: 1, base: 0, max: 16, conditional: true },
   // Pulse.
-  { id: 'beam.pulseShare', label: 'Pulse damage', unit: '%', base: 0, conditional: true },
-  // CAP: pulseInterval no lower than 0.5 s.
-  { id: 'beam.pulseInterval', label: 'Pulse every', unit: 's', digits: 1, base: 2, lowerIsBetter: true, conditional: true },
+  { id: 'beam.pulseShare', label: 'Pulse damage', unit: '%', base: 0, max: 300, conditional: true },
+  { id: 'beam.pulseInterval', label: 'Pulse every', unit: 's', digits: 1, base: 2, lowerIsBetter: true, min: 0.5, conditional: true },
   { id: 'beam.staggerTime', label: 'Stagger', unit: 's', digits: 1, base: 0, conditional: true },
-  { id: 'beam.overchargeShare', label: 'Overkill passed on', unit: '%', base: 0, conditional: true },
+  { id: 'beam.overchargeShare', label: 'Overkill passed on', unit: '%', base: 0, max: 100, conditional: true },
 ];
 
 const mechanics: MechanicDef[] = [
@@ -229,6 +227,7 @@ const primary: NodeDef[] = [
       { text: 'Crit damage +0.6x', mods: [{ stat: 'critMult', op: 'add', value: 0.6 }] },
       { text: 'Crit damage +0.9x', mods: [{ stat: 'critMult', op: 'add', value: 0.9 }] },
     ] },
+  // Boss rule matters here: the fight shortens stagger on champions and bosses.
   { id: 'p:beam/shock-pulse', kind: 'mechanic', name: 'Shock Pulse', glyph: 'stagger', path: 'pulse', col: 4, row: 4,
     requires: [{ node: 'p:beam/charge-coils' }], cost: [2], grants: ['beam.shockPulse'],
     ranks: [{ text: 'Pulses stagger their target for 0.3 s', mods: [{ stat: 'beam.staggerTime', op: 'add', value: 0.3 }] }] },
@@ -251,21 +250,21 @@ const primary: NodeDef[] = [
 ];
 
 /* ====================================================================================================== */
-/* Secondary: Focus Lock (tree s:beam, 16 points + gateway + one keystone of 4)                            */
+/* Secondary: Focus Lock (tree s:beam: gateway, 12 points of nodes, two exclusive keystones of 4)                            */
 /* ====================================================================================================== */
 
 const S = 's:beam';
 const GATEWAY = 's:beam/gateway';
 
 const secStats: StatDef[] = [
-  { id: 'beam.lockTime', label: 'Time to full Lock', unit: 's', digits: 1, base: 4, lowerIsBetter: true, conditional: true },
+  { id: 'beam.lockTime', label: 'Time to full Lock', unit: 's', digits: 1, base: 4, lowerIsBetter: true, min: 1, conditional: true },
   // Scales whatever a full Lock gives on the primary (the pairing reads it as a factor: 100% = as written).
-  { id: 'beam.lockPower', label: 'Lock strength', unit: '%', base: 100, conditional: true },
-  { id: 'beam.lockKeep', label: 'Lock kept on switch', unit: '%', base: 0, conditional: true },
-  { id: 'beam.lockTargets', label: 'Locks held', base: 1, conditional: true },
-  { id: 'beam.overfocus', label: 'Damage at full Lock', unit: '%', base: 0, conditional: true },
-  { id: 'beam.markAmp', label: 'Lock mark', unit: '%', base: 0, conditional: true },
-  { id: 'beam.lockBurn', label: 'Lock burn', unit: '%', base: 0, conditional: true },
+  { id: 'beam.lockPower', label: 'Lock strength', unit: '%', base: 100, max: 250, conditional: true },
+  { id: 'beam.lockKeep', label: 'Lock kept on switch', unit: '%', base: 0, max: 100, conditional: true },
+  { id: 'beam.lockTargets', label: 'Locks held', base: 1, min: 1, max: 5, integer: true, conditional: true },
+  { id: 'beam.overfocus', label: 'Damage at full Lock', unit: '%', base: 0, max: 100, conditional: true },
+  { id: 'beam.markAmp', label: 'Lock mark', unit: '%', base: 0, max: 50, conditional: true },
+  { id: 'beam.lockBurn', label: 'Lock burn', unit: '%', base: 0, max: 100, conditional: true },
 ];
 
 const secMechanics: MechanicDef[] = [
@@ -291,18 +290,16 @@ const secNodes: NodeDef[] = [
 
   /* ---------- Intensity: a stronger, faster Lock ---------- */
   { id: 's:beam/quick-lock', kind: 'attribute', name: 'Quick Lock', glyph: 'speed', path: 'intensity', col: 1, row: 1,
-    requires: [{ node: GATEWAY }], cost: [1, 1, 1],
+    requires: [{ node: GATEWAY }], cost: [1, 1],
     ranks: [
-      { text: 'Lock fills 0.4 s sooner', mods: [{ stat: 'beam.lockTime', op: 'add', value: -0.4 }] },
-      { text: 'Lock fills 0.8 s sooner', mods: [{ stat: 'beam.lockTime', op: 'add', value: -0.8 }] },
+      { text: 'Lock fills 0.6 s sooner', mods: [{ stat: 'beam.lockTime', op: 'add', value: -0.6 }] },
       { text: 'Lock fills 1.2 s sooner', mods: [{ stat: 'beam.lockTime', op: 'add', value: -1.2 }] },
     ] },
   { id: 's:beam/concentrate', kind: 'attribute', name: 'Concentrate', glyph: 'focus', path: 'intensity', col: 1, row: 2,
-    requires: [{ node: 's:beam/quick-lock' }], cost: [1, 1, 1],
+    requires: [{ node: 's:beam/quick-lock' }], cost: [1, 1],
     ranks: [
-      { text: 'Lock strength +15%', mods: [{ stat: 'beam.lockPower', op: 'add', value: 15 }] },
-      { text: 'Lock strength +30%', mods: [{ stat: 'beam.lockPower', op: 'add', value: 30 }] },
-      { text: 'Lock strength +45%', mods: [{ stat: 'beam.lockPower', op: 'add', value: 45 }] },
+      { text: 'Lock strength +20%', mods: [{ stat: 'beam.lockPower', op: 'add', value: 20 }] },
+      { text: 'Lock strength +40%', mods: [{ stat: 'beam.lockPower', op: 'add', value: 40 }] },
     ] },
   { id: 's:beam/overfocus', kind: 'mechanic', name: 'Overfocus', glyph: 'damage', path: 'intensity', col: 1, row: 3,
     requires: [{ node: 's:beam/concentrate' }], cost: [2], grants: ['beam.overfocus'],
@@ -316,10 +313,9 @@ const secNodes: NodeDef[] = [
       { text: 'Switching target keeps 60% of the Lock', mods: [{ stat: 'beam.lockKeep', op: 'add', value: 60 }] },
     ] },
   { id: 's:beam/lock-mark', kind: 'mechanic', name: 'Lock Mark', glyph: 'mark', path: 'persistence', col: 4, row: 2,
-    requires: [{ node: 's:beam/residual-lock' }], cost: [2, 2], grants: ['beam.lockMark'],
+    requires: [{ node: 's:beam/residual-lock' }], cost: [2], grants: ['beam.lockMark'],
     ranks: [
-      { text: 'At full Lock the target takes +6% damage from every tower', mods: [{ stat: 'beam.markAmp', op: 'add', value: 6 }] },
-      { text: 'At full Lock the target takes +12% damage from every tower', mods: [{ stat: 'beam.markAmp', op: 'add', value: 12 }] },
+      { text: 'At full Lock the target takes +10% damage from every tower', mods: [{ stat: 'beam.markAmp', op: 'add', value: 10 }] },
     ] },
   { id: 's:beam/lock-heat', kind: 'mechanic', name: 'Lock Heat', glyph: 'burn', path: 'persistence', col: 4, row: 3,
     requires: [{ node: 's:beam/lock-mark' }], cost: [2], grants: ['beam.lockHeat'],
@@ -328,7 +324,7 @@ const secNodes: NodeDef[] = [
 
   /* ---------- Keystones: specialise the Lock ---------- */
   { id: 's:beam/singularity-lens', kind: 'keystone', name: 'Singularity Lens', glyph: 'target', col: 1.5, row: 4,
-    requires: [{ tree: S, points: 6 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.singularity'],
+    requires: [{ tree: S, path: 'intensity', points: 4 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.singularity'],
     ranks: [{ text: 'Lock strength +60%, but Lock takes 1 s longer to fill and switching target always empties it.',
       mods: [
         { stat: 'beam.lockPower', op: 'add', value: 60 },
@@ -337,7 +333,7 @@ const secNodes: NodeDef[] = [
       ] }],
     tradeoff: 'Slower to fill (+1 s) and nothing is kept on a switch: only for towers that stay on one enemy.' },
   { id: 's:beam/split-focus', kind: 'keystone', name: 'Split Focus', glyph: 'split', col: 3.5, row: 4,
-    requires: [{ tree: S, points: 6 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.splitFocus'],
+    requires: [{ tree: S, path: 'persistence', points: 4 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.splitFocus'],
     ranks: [{ text: 'Lock is held on up to 3 enemies at once; coming back to one resumes its Lock. Lock strength x0.75.',
       mods: [
         { stat: 'beam.lockTargets', op: 'add', value: 2 },
@@ -396,14 +392,14 @@ const cannon: PairDef = {
     grants: ['beam+cannon.rupture'],
   },
   stats: [
-    { id: 'beam+cannon.ruptureTime', label: 'Time to rupture', unit: 's', digits: 1, base: 4, lowerIsBetter: true, conditional: true },
-    { id: 'beam+cannon.ruptureShare', label: 'Rupture damage', unit: '%', base: 150, conditional: true },
+    { id: 'beam+cannon.ruptureTime', label: 'Time to rupture', unit: 's', digits: 1, base: 4, lowerIsBetter: true, min: 1, conditional: true },
+    { id: 'beam+cannon.ruptureShare', label: 'Rupture damage', unit: '%', base: 150, max: 500, conditional: true },
     { id: 'beam+cannon.ruptureRadius', label: 'Rupture radius', digits: 1, base: 6, conditional: true },
-    { id: 'beam+cannon.spreadPressure', label: 'Pressure passed on', unit: '%', base: 0, conditional: true },
-    { id: 'beam+cannon.pulsePressure', label: 'Pressure per pulse', unit: '%', base: 0, conditional: true },
-    { id: 'beam+cannon.residualPressure', label: 'Pressure kept', unit: '%', base: 0, conditional: true },
+    { id: 'beam+cannon.spreadPressure', label: 'Pressure passed on', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+cannon.pulsePressure', label: 'Pressure per pulse', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+cannon.residualPressure', label: 'Pressure kept', unit: '%', base: 0, max: 90, conditional: true },
     // CAP: a sixth rupture on the same enemy is the strongest (+150% at 25 per step).
-    { id: 'beam+cannon.ruptureGrowth', label: 'Growth per rupture', unit: '%', base: 0, conditional: true },
+    { id: 'beam+cannon.ruptureGrowth', label: 'Growth per rupture', unit: '%', base: 0, max: 50, conditional: true },
   ],
   mechanics: [
     { id: 'beam+cannon.rupture', name: 'Thermal Rupture',
@@ -477,13 +473,11 @@ const gunner: PairDef = {
     grants: ['beam+gunner.spin'],
   },
   stats: [
-    { id: 'beam+gunner.spinTime', label: 'Time to full spin', unit: 's', digits: 1, base: 5, lowerIsBetter: true, conditional: true },
-    // CAP: spinMax at most +150%.
-    { id: 'beam+gunner.spinMax', label: 'Spin damage', unit: '%', base: 30, conditional: true },
-    { id: 'beam+gunner.spinCrit', label: 'Crit at full spin', unit: '%', base: 0, conditional: true },
-    { id: 'beam+gunner.boltShare', label: 'Bolt damage', unit: '%', base: 0, conditional: true },
-    // CAP: no faster than one bolt every 0.25 s.
-    { id: 'beam+gunner.boltInterval', label: 'Bolt every', unit: 's', digits: 1, base: 1, lowerIsBetter: true, conditional: true },
+    { id: 'beam+gunner.spinTime', label: 'Time to full spin', unit: 's', digits: 1, base: 5, lowerIsBetter: true, min: 1, conditional: true },
+    { id: 'beam+gunner.spinMax', label: 'Spin damage', unit: '%', base: 30, max: 150, conditional: true },
+    { id: 'beam+gunner.spinCrit', label: 'Crit at full spin', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+gunner.boltShare', label: 'Bolt damage', unit: '%', base: 0, max: 200, conditional: true },
+    { id: 'beam+gunner.boltInterval', label: 'Bolt every', unit: 's', digits: 1, base: 1, lowerIsBetter: true, min: 0.25, conditional: true },
   ],
   mechanics: [
     { id: 'beam+gunner.spin', name: 'Rotary Lens',
@@ -553,12 +547,12 @@ const missile: PairDef = {
   },
   stats: [
     // CAP: range plus leash at most 30.
-    { id: 'beam+missile.leash', label: 'Pursuit range', digits: 1, base: 4, conditional: true },
-    { id: 'beam+missile.sparkShare', label: 'Spark damage', unit: '%', base: 0, conditional: true },
-    { id: 'beam+missile.sparkCount', label: 'Sparks per kill', base: 1, conditional: true },
-    { id: 'beam+missile.relayFocus', label: 'Focus passed by spark', unit: '%', base: 0, conditional: true },
-    { id: 'beam+missile.shedRate', label: 'Seekers', unit: '/s', digits: 1, base: 0, conditional: true },
-    { id: 'beam+missile.shedShare', label: 'Seeker damage', unit: '%', base: 0, conditional: true },
+    { id: 'beam+missile.leash', label: 'Pursuit range', digits: 1, base: 4, max: 16, conditional: true },
+    { id: 'beam+missile.sparkShare', label: 'Spark damage', unit: '%', base: 0, max: 300, conditional: true },
+    { id: 'beam+missile.sparkCount', label: 'Sparks per kill', base: 1, min: 1, max: 4, integer: true, conditional: true },
+    { id: 'beam+missile.relayFocus', label: 'Focus passed by spark', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+missile.shedRate', label: 'Seekers', unit: '/s', digits: 1, base: 0, max: 4, conditional: true },
+    { id: 'beam+missile.shedShare', label: 'Seeker damage', unit: '%', base: 0, max: 100, conditional: true },
   ],
   mechanics: [
     { id: 'beam+missile.pursuit', name: 'Pursuit',
@@ -632,13 +626,12 @@ const railgun: PairDef = {
     grants: ['beam+railgun.pierce'],
   },
   stats: [
-    // CAP: at most 12 enemies pierced.
-    { id: 'beam+railgun.pierceCount', label: 'Enemies pierced', base: 2, conditional: true },
-    { id: 'beam+railgun.pierceShare', label: 'Pierce damage', unit: '%', base: 40, conditional: true },
-    { id: 'beam+railgun.carryFocus', label: 'Focus carried', unit: '%', base: 0, conditional: true },
-    { id: 'beam+railgun.pulsePierce', label: 'Pulse pierce damage', unit: '%', base: 0, conditional: true },
-    { id: 'beam+railgun.breachPerSec', label: 'Breach build', unit: '%/s', base: 0, conditional: true },
-    { id: 'beam+railgun.breachMax', label: 'Breach cap', unit: '%', base: 0, conditional: true },
+    { id: 'beam+railgun.pierceCount', label: 'Enemies pierced', base: 2, min: 0, max: 12, integer: true, conditional: true },
+    { id: 'beam+railgun.pierceShare', label: 'Pierce damage', unit: '%', base: 40, max: 100, conditional: true },
+    { id: 'beam+railgun.carryFocus', label: 'Focus carried', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+railgun.pulsePierce', label: 'Pulse pierce damage', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+railgun.breachPerSec', label: 'Breach build', unit: '%/s', base: 0, max: 20, conditional: true },
+    { id: 'beam+railgun.breachMax', label: 'Breach cap', unit: '%', base: 0, max: 60, conditional: true },
   ],
   mechanics: [
     { id: 'beam+railgun.pierce', name: 'Through-Beam',
@@ -713,14 +706,13 @@ const arc: PairDef = {
     grants: ['beam+arc.ion'],
   },
   stats: [
-    // CAP: at most 8 jumps.
-    { id: 'beam+arc.jumps', label: 'Arc jumps', base: 2, conditional: true },
-    { id: 'beam+arc.jumpShare', label: 'Arc damage', unit: '%', base: 30, conditional: true },
-    { id: 'beam+arc.jumpRange', label: 'Arc range', digits: 1, base: 6, conditional: true },
-    { id: 'beam+arc.carryFocus', label: 'Focus in arcs', unit: '%', base: 0, conditional: true },
-    { id: 'beam+arc.pulseArc', label: 'Pulse arc damage', unit: '%', base: 0, conditional: true },
-    { id: 'beam+arc.dischargeJumps', label: 'Discharge jumps', base: 0, conditional: true },
-    { id: 'beam+arc.dischargeShare', label: 'Discharge damage', unit: '%', base: 0, conditional: true },
+    { id: 'beam+arc.jumps', label: 'Arc jumps', base: 2, min: 0, max: 8, integer: true, conditional: true },
+    { id: 'beam+arc.jumpShare', label: 'Arc damage', unit: '%', base: 30, max: 100, conditional: true },
+    { id: 'beam+arc.jumpRange', label: 'Arc range', digits: 1, base: 6, max: 14, conditional: true },
+    { id: 'beam+arc.carryFocus', label: 'Focus in arcs', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+arc.pulseArc', label: 'Pulse arc damage', unit: '%', base: 0, max: 100, conditional: true },
+    { id: 'beam+arc.dischargeJumps', label: 'Discharge jumps', base: 0, min: 0, max: 10, integer: true, conditional: true },
+    { id: 'beam+arc.dischargeShare', label: 'Discharge damage', unit: '%', base: 0, max: 400, conditional: true },
   ],
   mechanics: [
     { id: 'beam+arc.ion', name: 'Ion Channel',

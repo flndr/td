@@ -204,6 +204,12 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
     for (const s of m.stats) statOk(`mechanic ${m.id}`, s);
     for (const [, s] of m.text.matchAll(/\{([^{}]+)\}/g)) statOk(`mechanic ${m.id} text`, s);
   }
+  const ownDefs = [...W.stats, ...S.stats, ...pairs.flatMap((p) => p.stats)];
+  for (const d of ownDefs) {
+    // Damage shares in '%' may pass 100; chances, armour ignored and slows may not.
+    if (d.unit === '%' && d.max === undefined && /chance|ignore|armou?r ?pen|armou?rpen|slow/i.test(`${d.id} ${d.label}`)) warnings.push(`${d.id} (${d.label}): looks like a chance or a share that cannot pass 100%, but has no max`);
+    if (d.min !== undefined && d.max !== undefined && d.min > d.max) errors.stats.push(`${d.id}: min above max`);
+  }
   if (W.directDps && !['shots', 'continuous'].includes(W.directDps.formula)) errors.stats.push(`${w}: unknown directDps formula '${W.directDps.formula}'`);
   const range = W.base.range;
   if (range !== undefined && (range < 8 || range > 24)) warnings.push(`${w}: base range ${range} (README: 8 to 24)`);

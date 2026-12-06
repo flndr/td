@@ -159,7 +159,7 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 
 /* ---------- tower page ---------- */
 .rp-hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 6px; min-height: 140px; }
-.rp-hero-pic { width: 100%; aspect-ratio: 200 / 160; max-height: 190px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
+.rp-hero-pic { width: 100%; aspect-ratio: 214 / 154; max-height: 190px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
 .rp-hero-pic.rp-art { aspect-ratio: auto; }
 .rp-hero-r { display: grid; gap: 8px; justify-items: end; text-align: right; min-width: 0; }
 .rp-lv { display: flex; align-items: baseline; gap: 4px; }

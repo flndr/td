@@ -95,7 +95,7 @@ export const CORE_STATS: readonly StatDef[] = [
   { id: 'damage', label: 'Damage' },
   { id: 'rate', label: 'Fire rate', unit: '/s', digits: 1 },
   { id: 'range', label: 'Range', digits: 1 },
-  { id: 'crit', label: 'Crit chance', unit: '%' },
+  { id: 'crit', label: 'Crit chance', unit: '%', min: 0, max: 100 },
   { id: 'critMult', label: 'Crit damage', unit: 'x', digits: 1 },
 ];
 export const RANGE_UNITS_PER_TILE = 4;

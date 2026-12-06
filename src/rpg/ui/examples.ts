@@ -2,8 +2,8 @@
 // follow the data as it changes and tolerate anything missing. No ranks, names or numbers are written here: a
 // wish names a weapon, one of its PATHS (the contract's fixed ids), optionally a secondary weapon and which of
 // the pairing's keystones to aim for (by position). Everything else is chosen by the planner below.
-import { PATHS, type NodeDef, type NodeId, type Req, type TowerBuild, type TreeId, type WeaponId } from '../contract';
-import { RULES } from '../data';
+import { PATHS, type NodeDef, type NodeState, type NodeId, type Req, type TowerBuild, type TreeId, type WeaponId } from '../contract';
+import { RULES, WEAPONS } from '../data';
 import { buy, newBuild, node, nodeState, pickSecondary, pointsIn, sheet, treeNodes } from '../model';
 
 interface Wish { weapon: WeaponId; path: number; secondary?: WeaponId; keystone?: number }
@@ -21,12 +21,14 @@ const WISHES: Wish[] = [
 export interface Example { id: string; title: string; sub: string; build: TowerBuild; dps: string }
 
 const free = (b: TowerBuild): number => sheet(b).pointsFree;
+/** 'owned' means owned with more ranks to buy. */
+const open = (st: NodeState): boolean => st === 'available' || st === 'owned';
 const big = (n: NodeDef): boolean => n.kind === 'keystone' || n.kind === 'hybridKeystone' || n.kind === 'gateway';
 
 /** Buys the cheapest available ordinary node of a tree (or one path of it), nearest the root first. */
 function buyOne(b: TowerBuild, tree: TreeId, path?: string): TowerBuild | null {
   const cands = treeNodes(tree)
-    .filter((n) => !big(n) && (!path || n.path === path) && nodeState(b, n.id) === 'available')
+    .filter((n) => !big(n) && (!path || n.path === path) && open(nodeState(b, n.id)))
     .sort((x, y) => x.row - y.row || x.cost[(b.ranks[x.id] ?? 0)]! - y.cost[(b.ranks[y.id] ?? 0)]!);
   for (const n of cands) {
     const next = buy(b, n.id);
@@ -46,7 +48,14 @@ function meet(b: TowerBuild, req: Req, depth: number): TowerBuild {
   } else if ('tree' in req) {
     let guard = 40;
     while (pointsIn(b, req.tree, req.path) < req.points && guard-- > 0) {
-      const next = buyOne(b, req.tree, req.path);
+      let next = buyOne(b, req.tree, req.path);
+      if (!next) {
+        // nothing open there yet: work towards the nearest locked node of that tree, meeting its requirements
+        for (const n of treeNodes(req.tree).filter((n) => !big(n) && (!req.path || n.path === req.path) && nodeState(b, n.id) === 'locked').sort((x, y) => x.row - y.row)) {
+          const t = aim(b, n.id, depth + 1);
+          if (t !== b) { next = t; break; }
+        }
+      }
       if (!next) break;
       b = next;
     }
@@ -58,8 +67,13 @@ function meet(b: TowerBuild, req: Req, depth: number): TowerBuild {
 function aim(b: TowerBuild, id: NodeId, depth = 0): TowerBuild {
   const n = node(id);
   if (!n || depth > 8) return b;
-  for (const r of n.requires ?? []) b = meet(b, r, depth);
-  return buy(b, id) ?? b;
+  for (let pass = 0; pass < 3; pass++) {
+    // requirements can depend on each other (hybrid points need secondary points first): a few passes
+    for (const r of n.requires ?? []) b = meet(b, r, depth);
+    const done = buy(b, id);
+    if (done) return done;
+  }
+  return b;
 }
 
 /** Spends what is left: the chosen path first, then the rest of the primary, then the secondary and hybrid trees. */
@@ -79,7 +93,7 @@ function fill(b: TowerBuild, path: string): TowerBuild {
 
 function make(w: Wish): Example | null {
   const path = PATHS[w.weapon][w.path];
-  if (!path) return null;
+  if (!path || WEAPONS[w.weapon].stub) return null; // a placeholder weapon has nothing to show yet
   let b = newBuild(w.weapon, RULES.levelCap);
   b = aim(b, `p:${w.weapon}/${path.keystone}`);
   if (w.secondary) {

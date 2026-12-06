@@ -118,14 +118,16 @@ export default async function board(B) {
   B.place(retortHouse(), 8.05, 0.5, { name: 'retort house', ss: 2, quality: 1, sort: 0.5 });
   B.place(coalHeap(7, 0.34), 9.5, 1.45, { name: 'coal heap', sort: 1.45 });
   B.place(coalWagon(), 9.35, 0.95, { name: 'coal wagon', sort: 1.0 });
-  // south-west: a row of workers' terraced houses with two trees behind their yards
-  B.place(K.tree(23, 1.0, { leaves: K.LEAVES.dark }), 0.4, 12.3, { name: 'tree', sort: 12.25 });
-  B.place(K.tree(31, 0.95, { leaves: K.LEAVES.dark }), 1.55, 12.25, { name: 'tree', sort: 12.2 });
-  B.place(terrace(1.9, 3), 1.0, 13.4, { name: 'terrace', ss: 2, quality: 1, sort: 13.35 });
-  // south-east: the railway corner — a water tower, a timber signal box and a stack of sleepers
-  B.place(waterTower(), 9.5, 12.5, { name: 'water tower', ss: 2, sort: 12.55 });
-  B.place(signalBox(), 8.5, 13.5, { name: 'signal box', ss: 2, quality: 1, sort: 13.5 });
-  B.place(sleeperStack(), 9.5, 13.55, { name: 'sleepers', sort: 13.55 });
+  // south-west: a row of workers' terraced houses running north-south, their sunlit fronts to the west,
+  // back yards with two trees to the east
+  B.place(K.tree(23, 0.95, { leaves: K.LEAVES.dark }), 1.62, 12.25, { name: 'tree', sort: 12.2 });
+  B.place(K.tree(31, 0.85, { leaves: K.LEAVES.dark }), 1.7, 13.35, { name: 'tree', sort: 13.3 });
+  B.place(terrace(1.86, 3, K.yawFor(-1, 0)), 0.72, 13.0, { name: 'terrace', ss: 2, quality: 1, sort: 13.0 });
+  // south-east: the railway yard — a tall brick water tower with an iron tank, a timber goods shed and sleepers
+  B.place(waterTower(), 9.5, 12.55, { name: 'water tower', ss: 2, quality: 1, sort: 12.55 });
+  B.place(goodsShed(), 8.5, 13.5, { name: 'goods shed', ss: 2, quality: 1, sort: 13.5 });
+  B.place(sleeperStack(), 9.55, 13.6, { name: 'sleepers', sort: 13.6 });
+  B.place(coalHeap(19, 0.16), 9.1, 13.2, { name: 'coal heap', sort: 13.2 });
 
   // ---- gas lamps on the lane tiles at the outer corners of the bends ----
   LAMPS.forEach(([x, y]) => B.place(gasLamp(), x, y, { name: 'gas lamp', sort: y }));
@@ -349,20 +351,57 @@ export function gasometer(scale = 1) {
   for (const y of [0.5 * scale, 1.05 * scale]) { const t = new THREE.Mesh(new THREE.TorusGeometry(Rc, 0.012, 6, 48), frame); t.rotation.x = Math.PI / 2; t.position.y = y; g.add(t); }
   return g;
 }
-/** A riveted iron water tank on four braced iron legs, with a conical cap. */
+/** A railway water tower: a tall octagonal brick shaft with lit arched windows and a stone string course,
+ *  a riveted iron tank on a corbelled ring, a low conical cap, a ladder and a swinging water crane arm. */
 export function waterTower() {
   const g = K.group();
-  const iron = K.paint(0x3f4440, { panels: 0.08, rough: 0.6 }), leg = K.paint(0x2c2d2a, { panels: 0 });
-  const h = 0.75, s = 0.2;
-  for (const [x, z] of [[-s, -s], [s, -s], [s, s], [-s, s]]) g.add(K.rod([x, 0, z], [x * 0.8, h, z * 0.8], 0.02, leg));
-  for (const y of [0.2, 0.4]) for (const [a, b] of [[[-s, -s], [s, -s]], [[s, -s], [s, s]], [[s, s], [-s, s]], [[-s, s], [-s, -s]]]) {
-    const f = 1 - 0.2 * y / h; g.add(K.rod([a[0] * f, y, a[1] * f], [b[0] * f, y, b[1] * f], 0.008, leg));
+  const brick = M.brick(0x7e4634), brickD = M.brick(0x5e3426), cap = capStone(), ir = K.paint(0x2c2e2b, { panels: 0, rough: 0.6 });
+  const tank = K.paint(0x4d524c, { panels: 0.07, rough: 0.6 }), gl = K.glass(0x33454f);
+  const R = 0.26, H = 0.74;
+  g.add(K.at(K.bcyl(R + 0.03, 0.06, cap, 0.01, 8), 0, 0, 0));
+  const shaft = K.bcyl(R, H, brick, 0.012, 8); shaft.rotation.y = Math.PI / 8; g.add(shaft);
+  const sc = K.at(K.bcyl(R + 0.018, 0.035, cap, 0.006, 8), 0, H * 0.5, 0); sc.rotation.y = Math.PI / 8; g.add(sc);
+  // arched windows on the faces the camera sees (west, south-west, south), and a door
+  for (const [a, y, hh] of [[Math.PI, 0.1, 0.2], [Math.PI * 0.75, 0.45, 0.17], [Math.PI * 0.5, 0.45, 0.17], [Math.PI, 0.45, 0.17]]) {
+    const w = K.group(); w.rotation.y = a - Math.PI / 2; g.add(w);
+    const z = R * Math.cos(Math.PI / 8) + 0.004;
+    w.add(K.box(0.09, hh, 0.012, gl, 0.003, 0, y, z));
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.014, 12, 1, false, -Math.PI / 2, Math.PI), brickD);
+    arch.rotation.x = Math.PI / 2; arch.position.set(0, y + hh, z + 0.002); w.add(arch);
+    w.add(K.box(0.11, 0.02, 0.025, cap, 0.004, 0, y - 0.02, z + 0.004));
   }
-  g.add(K.at(K.cyl(0.24, 0.24, 0.3, iron, 24), 0, h, 0));
-  g.add(K.rivets([-0.17, h + 0.15, 0.17], [0.17, h + 0.15, 0.17], 6, leg, 0.007));
-  g.add(K.at(K.cyl(0.0, 0.27, 0.12, K.paint(0x262824, { panels: 0, rough: 0.85 }), 24), 0, h + 0.3, 0));
-  g.add(K.rod([0.24, 0.05, 0.0], [0.24, h, 0.0], 0.015, leg));
+  { const w = K.group(); w.rotation.y = Math.PI * 0.5 - Math.PI / 2; g.add(w); w.add(K.box(0.1, 0.2, 0.014, K.planks(0x3a4a3c, { axis: 'y', size: 0.03 }), 0.003, 0, 0.06, R * Math.cos(Math.PI / 8) + 0.004)); }
+  // corbelled ring and the tank
+  const cb = K.at(K.bcyl(R + 0.05, 0.05, brickD, 0.008, 8), 0, H, 0); cb.rotation.y = Math.PI / 8; g.add(cb);
+  g.add(K.at(K.bcyl(R + 0.08, 0.035, cap, 0.008, 24), 0, H + 0.05, 0));
+  const TH = 0.3, TR = R + 0.07;
+  g.add(K.at(K.cyl(TR, TR, TH, tank, 32), 0, H + 0.085, 0));
+  for (const y of [0.02, TH / 2, TH - 0.03]) g.add(K.at(K.cyl(TR + 0.006, TR + 0.006, 0.016, ir, 32), 0, H + 0.085 + y, 0));
+  g.add(K.at(K.cyl(0.05, TR + 0.02, 0.12, K.paint(0x30332f, { panels: 0, rough: 0.8 }), 32), 0, H + 0.085 + TH, 0));
+  g.add(K.at(K.cyl(0.02, 0.03, 0.04, ir, 8), 0, H + 0.085 + TH + 0.12, 0));
+  // ladder up the west side, and the water crane arm swung out to the south-west
+  g.add(K.ladder([-R - 0.03, 0.06, 0.04], [-TR - 0.02, H + TH + 0.08, 0.04], 0.07, ir));
+  const crane = K.group(); crane.position.set(0.1, H + 0.12, TR - 0.02); crane.rotation.y = -0.6; g.add(crane);
+  crane.add(K.rod([0, 0, 0], [0, -0.04, 0.26], 0.02, ir)); crane.add(K.rod([0, -0.04, 0.26], [0, -0.16, 0.3], 0.016, K.rubber ? K.rubber() : ir));
   return g;
+}
+/** A timber goods shed on a brick plinth with a corrugated iron roof and a big sliding door on its west end. */
+export function goodsShed() {
+  const p = K.group();
+  const brick = M.brick(0x744232), wall = K.planks(0x6e5a40, { axis: 'y', size: 0.035 }), roof = K.paint(0x5a5e60, { panels: 0.04, rough: 0.6 }), door = K.planks(0x4a3a2a, { axis: 'y', size: 0.04 }), ir = K.paint(0x2c2e2b, { panels: 0 });
+  const L = 0.78, D = 0.52, H = 0.34;
+  p.add(K.box(L, 0.07, D, brick, 0.01, 0, 0, 0));
+  p.add(K.box(L - 0.02, H, D - 0.02, wall, 0.01, 0, 0.07, 0));
+  const r = K.profile([[-D / 2 - 0.05, 0], [D / 2 + 0.05, 0], [0, 0.2]], L + 0.08, roof, 0.008); r.position.y = 0.07 + H; p.add(r);
+  for (let i = 0; i < 9; i++) p.add(K.box(0.008, 0.006, D + 0.1, ir, 0.002, -L / 2 + 0.04 + i * (L - 0.08) / 8, 0.07 + H + 0.004, 0));
+  // west end (towards -x): gable, big door, a lamp
+  const gab = K.profile([[-D / 2 + 0.01, 0], [D / 2 - 0.01, 0], [0, 0.18]], 0.02, wall, 0.004); gab.position.set(-L / 2 + 0.01, 0.07 + H, 0); p.add(gab);
+  p.add(K.box(0.012, 0.26, 0.26, door, 0.003, -L / 2 + 0.002, 0.07, 0));
+  p.add(K.box(0.014, 0.014, 0.4, ir, 0.002, -L / 2, 0.36, 0));
+  // windows along the south side
+  for (const x of [-0.18, 0.06, 0.28]) p.add(K.box(0.08, 0.08, 0.01, K.glass(0x33454f), 0.002, x, 0.24, D / 2 - 0.005));
+  p.rotation.y = 0.12;
+  return K.group(p);
 }
 /** A tall round brick chimney (cut by the top edge on the board). */
 export function tallChimney(seed = 1) {
@@ -510,7 +549,7 @@ export function coalWagon() {
   return p;
 }
 /** A row of brick workers' houses with slate roofs, chimney stacks and doors, n houses over L tiles. */
-export function terrace(L, n) {
+export function terrace(L, n, yaw = null) {
   const p = K.group();
   const slate = K.paint(0x2a2c31, { panels: 0.05, rough: 0.8 }), gl = K.glass(0x33454f), cap = capStone(), door = K.planks(0x2e3a30, { axis: 'y', size: 0.03 });
   const D = 0.66, H = 0.46, w = L / n;
@@ -529,6 +568,7 @@ export function terrace(L, n) {
   const roof = K.profile([[-D / 2 - 0.04, 0], [D / 2 + 0.04, 0], [0, 0.22]], L + 0.03, slate, 0.008); roof.position.y = H; p.add(roof);
   // low back-yard wall in front
   p.add(K.box(L, 0.08, 0.04, M.brick(0x6a3c2c), 0.006, 0, 0, D / 2 + 0.22));
+  if (yaw !== null) { p.rotation.y = yaw; return K.group(p); }
   return facing(p);
 }
 /** A timber signal box on a brick base, glazed all round, with a lever-frame bay and a hip roof. */

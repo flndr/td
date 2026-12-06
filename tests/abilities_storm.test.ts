@@ -223,16 +223,16 @@ describe('storm: Thunder path', () => {
   test('thunder.1 Thunderclap: slower, harder, more jumps, no falloff, charging mark, shake', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
-    const t = h.tower('storm', { at: [4, 4], paths: [0, 1, 0] });
-    expect(t.s.rate / t0.s.rate).toBeCloseTo(num('storm.thunder.1', 'rate_mul'));
-    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(num('storm.thunder.1', 'damage_mul'));
-    expect(t.s.chain - t0.s.chain).toBe(num('storm.thunder.1', 'chain_add'));
+    const t = h.tower('storm', { at: AT2, paths: [0, 1, 0] });
+    expect(t.s.rate / t0.s.rate).toBeCloseTo(N.clapRate);
+    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(N.clapDmg);
+    expect(t.s.chain - t0.s.chain).toBe(N.clapChain);
     h.step(1 / 60);
     expect(t.marks & TM_CHARGING).toBeTruthy();
-    const es = crowd(h, 40);
+    const es = crowd(h, 1 + t.s.chain + 20);
     h.fire(t);
     const hit = es.filter((e) => e.hp < e.maxHp);
-    expect(hit.length).toBe(1 + t.s.chain);
+    expect(hit.length).toBe(Math.min(HIT_CAP, 1 + t.s.chain));
     for (const e of hit) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg);
     expect(h.fx.count('shake')).toBe(1);
     expect(h.fx.count('ability_storm.thunder.1')).toBe(1);
@@ -246,14 +246,17 @@ describe('storm: Thunder path', () => {
     h.fire(t);
     expect(p.hurts).toBe(1 + t.s.chain);
     const first = boss.maxHp - boss.hp;
-    expect(first).toBeCloseTo(t.s.dmg * (1 + t.s.chain * num('storm.thunder.2', 'rebound_damage')));
+    expect(first).toBeCloseTo(t.s.dmg * (1 + t.s.chain * N.rebDmg));
+    // the stack: +per_shot per consecutive shot on the same target, then it stays at its cap
     let last = first;
-    for (let i = 1; i <= 14; i++) {
+    for (let i = 1; i <= REB_STACKS + 3; i++) {
       const hp0 = boss.hp;
       h.fire(t);
       last = hp0 - boss.hp;
+      if (i === 1) expect(last / first).toBeCloseTo(1 + Math.min(N.rebMax, N.rebPer));
     }
-    expect(last / first).toBeCloseTo(1 + num('storm.thunder.2', 'max')); // capped at +100%
+    expect(last / first).toBeCloseTo(1 + REB_FULL); // capped at +max
+    expect(REB_FULL).toBeCloseTo(N.rebMax);
     // new main target resets the stack
     const lead = h.enemy('mite', { d: dRow1(4.6), hp: 1e9, armor: 0 });
     h.fire(t);
@@ -262,7 +265,7 @@ describe('storm: Thunder path', () => {
     // in a crowd, no spare jumps: no rebound
     const h2 = harness();
     const t2 = h2.tower('storm', { at: AT, paths: [0, 2, 0] });
-    const es = crowd(h2, 40);
+    const es = crowd(h2, 1 + t2.s.chain + 20);
     h2.fire(t2);
     expect(hitCount(es)).toBe(1 + t2.s.chain);
     expect(h2.fx.count('ability_storm.thunder.2')).toBe(0);
@@ -276,22 +279,26 @@ describe('storm: Thunder path', () => {
     for (let i = 0; i < 6; i++) knot.push(h.enemy('mite', { d: 26 + i * 0.05, hp: 1e9, armor: 0 }));
     const boss = h.enemy('boss', { d: 35, hp: 1e9, armor: 0 });
     h.ctx.waveActive = false;
-    const EVERY = num('storm.thunder.3', 'every');
+    const EVERY = N.headEvery;
     h.step(EVERY + 1);
     expect(h.fx.count('ability_storm.thunder.3')).toBe(0);
     h.ctx.waveActive = true;
-    h.step(EVERY);
+    h.step(EVERY - 2 / 60);
+    expect(h.fx.count('ability_storm.thunder.3')).toBe(0); // not yet: the timer runs only while a wave is on
+    h.step(2 / 60);
     expect(h.fx.count('ability_storm.thunder.3')).toBe(1); // marker
     expect(knot.every((e) => e.hp === e.maxHp)).toBe(true);
-    h.step(0.7);
+    h.step(SKY_WARN - 2 / 60);
+    expect(h.fx.count('ability_storm.thunder.3')).toBe(1); // the strike waits for its warning
+    h.step(4 / 60);
     expect(h.fx.count('ability_storm.thunder.3')).toBe(2); // strike
     const struck = knot.filter((e) => e.hp < e.maxHp);
     expect(struck.length).toBeGreaterThan(1);
     // no falloff (Thunderclap): every struck enemy takes x3; the main one also takes Rebound's spare jumps
     const low = Math.min(...struck.map((e) => e.maxHp - e.hp));
-    expect(low).toBeCloseTo(t.s.dmg * num('storm.thunder.3', 'damage_mul'));
+    expect(low).toBeCloseTo(t.s.dmg * N.headDmg);
     expect(boss.hp).toBe(boss.maxHp);
-    h.step(EVERY + 0.6); // next marker one period later, strike 0.6 s after it
+    h.step(EVERY + SKY_WARN); // next marker one period after the strike, its strike SKY_WARN later
     expect(boss.hp).toBeLessThan(boss.maxHp); // alternates to the boss
     expect(t.meter).toBeGreaterThanOrEqual(0);
   });

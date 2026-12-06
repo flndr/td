@@ -47,11 +47,10 @@ function evalExpr(src: string, vars: CardVars): number | null {
   return i === s.length ? v : null;
 }
 
-/** 126 -> "126", 1.44 -> "1.4", 0.25 -> "0.25", 12400 -> "12,400". */
+/** 126 -> "126", 1.44 -> "1.4", 0.25 -> "0.25", 1240 -> "1,240", 12400 -> "12.4K". */
 export function num(v: number): string {
   const a = Math.abs(v);
-  if (a >= 10000) return fmt(v);
-  if (a >= 1000) return Math.round(v).toLocaleString('en-US');
+  if (a >= 1000) return fmt(Math.round(v)); // the one formatter: "1,240", "12.4K" ... "999Qi", "5.77e29"
   if (a >= 100 || Number.isInteger(v)) return String(Math.round(v));
   if (a >= 1) return String(Math.round(v * 10) / 10);
   return String(Math.round(v * 100) / 100);

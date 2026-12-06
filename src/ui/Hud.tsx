@@ -13,11 +13,11 @@ import { AGES, WORLD_AGE_WAVES } from '../data/ages';
 
 const goldText = computed(() => fmt(gold.value));
 const livesText = computed(() => fmt(Math.max(0, lives.value)));
-const waveText = computed(() => String(Math.max(1, wave.value)));
+const waveText = computed(() => fmt(Math.max(1, wave.value)));
 const speedText = computed(() => `${speed.value}x`);
 const speedLabel = computed(() => `Game speed ${speed.value} times. Tap to change.`);
 const xpStyle = computed(() => `transform: scaleX(${Math.max(0, Math.min(1, xpFrac.value))})`);
-const levelText = computed(() => String(level.value));
+const levelText = computed(() => fmt(level.value));
 const countText = computed(() => (isFinite(countdown.value) ? `${Math.max(0, Math.ceil(countdown.value))}s` : ''));
 const bonusText = computed(() => `+${fmt(bonus.value)}`);
 

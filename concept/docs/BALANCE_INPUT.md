@@ -100,3 +100,11 @@ Card notes: Shooter card templates write their numbers in as text ("up to 3 boun
 
 Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are exempt from the 48-hit cap (`F_AREA`); a Snare pulse may therefore hit more than 48. Check the cost side stays bounded by the live-enemy cap.
 
+## Treasury agent's notes for the balance pass (added after the restart)
+
+- Fixed a real fault in the family module: payouts ignored the data's `share` numbers (the split was hard-coded as equal shares). Now `share` on `mercenaries.1`, `mercenaries.5` and `patron.3` takes effect: a converter's weight is share / (1 - share), so alone it takes exactly its share; at 0.5 the result is unchanged. `payoutSplit` and `familyView` go through the same function as the payout.
+- Converter strength: each converter turns its share into ratio x gold x the core's per-gold peg; bringing a converter from about 2 times par to 1.3 is a matter of `ratio` or the peg. Private Army's card says "Volley x3", which is true only while the card text moves with those numbers.
+- The Mercenaries path at 0.65 or below: hires wait in a bank whenever the board is empty; the bank holds at most 7 payouts' worth (Harvest's 6 plus 1) and anything beyond is lost, so between waves and with Harvest the excess is wasted. A larger bank would help the path without changing the conversion rate (the bank size is inside the family module).
+- Still open in the core according to the family agent: `killGoldMul` in `src/abilities/statuses.ts` caps at x4 without subtracting `e.shakePaid` (the first-pass report says it was done; to be checked).
+- The 48-hit cap is not exported from `api.ts`.
+

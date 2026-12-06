@@ -36,7 +36,8 @@ type AgeSoundName =
   | `death_${AllAges}` | `death_big_${AllAges}` | `boss_${AllAges}`
   | `advance_${FromBronze}`
   | 'hit_dry' | 'hit_energy'
-  | 'ability' | 'ability_big' | 'tech_level' | 'world_age' | 'pick_ready';
+  | 'ability' | 'ability_big' | 'tech_level' | 'world_age' | 'pick_ready'
+  | 'proc' | 'proc_big';
 
 export type SoundName = ClassicSoundName | AgeSoundName;
 
@@ -152,62 +153,62 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   pulse: snd(LOW, 50, 0.13, true, [
     tone('triangle', 1900, 750, 0.04, 1, { a: 0.002 }),
   ], 'shot'),
-  kill: snd(LOW, 55, 0.16, true, [
+  kill: snd(LOW, 55, 0.144, true, [
     tone('sine', 950, 280, 0.05, 1, { a: 0.002 }),
     noise('highpass', 2500, 2500, 0.03, 0.35),
   ], 'death'),
-  crit: snd(LOW, 90, 0.12, true, [
+  crit: snd(LOW, 90, 0.096, true, [
     tone('sine', 2400, 2250, 0.08, 1, { a: 0.002 }),
     tone('triangle', 3600, 3500, 0.05, 0.3, { a: 0.002 }),
   ]),
-  hit: snd(LOW, 80, 0.08, true, [
+  hit: snd(LOW, 80, 0.191, true, [
     noise('bandpass', 3200, 2600, 0.025, 1, { q: 1.2 }),
   ], 'hit'),
 
   // --- towers ---
-  nova_fire: snd(MID, 80, 0.35, true, [
+  nova_fire: snd(MID, 80, 0.801, true, [
     ...thump(170, 55, 0.18, 1, { a: 0.004 }),
     noise('lowpass', 900, 500, 0.12, 0.4),
   ]),
-  nova_hit: snd(MID, 150, 0.4, true, [
+  nova_hit: snd(MID, 150, 0.48, true, [
     ...thump(130, 40, 0.3, 1, { a: 0.003 }),
     noise('lowpass', 2600, 500, 0.3, 0.8),
   ], 'boom'),
-  cryo: snd(MID, 120, 0.22, true, [
+  cryo: snd(MID, 120, 0.145, true, [
     noise('bandpass', 5500, 9000, 0.25, 0.9, { q: 4, a: 0.03 }),
     tone('sine', 1800, 2200, 0.2, 0.3, { a: 0.02 }),
     tone('sine', 2700, 3300, 0.2, 0.1, { a: 0.02, at: 0.03 }),
   ]),
-  tesla: snd(MID, 70, 0.22, true, [
+  tesla: snd(MID, 70, 0.418, true, [
     noise('bandpass', 3500, 5000, 0.12, 1, { q: 2.5 }),
     tone('sawtooth', 90, 150, 0.1, 0.45, { lp: 2500, lin: true }),
     tone('square', 1300, 600, 0.05, 0.12, { lp: 3000, at: 0.03 }),
   ]),
-  lance: snd(MID, 90, 0.26, true, [
+  lance: snd(MID, 90, 0.116, true, [
     noise('highpass', 3000, 3000, 0.04, 0.6),
     tone('sawtooth', 2400, 120, 0.25, 0.7, { lp: 3500, a: 0.003 }),
     tone('sine', 1200, 180, 0.2, 0.6, { a: 0.003 }),
   ]),
-  venom: snd(MID, 70, 0.25, true, [
+  venom: snd(MID, 70, 0.197, true, [
     tone('sine', 520, 170, 0.09, 1, { a: 0.004 }),
     noise('bandpass', 1300, 600, 0.07, 0.6, { q: 3 }),
   ]),
-  mint: snd(MID, 100, 0.22, false, [
+  mint: snd(MID, 100, 0.102, false, [
     ...arp('sine', [1568, 2093], 0.07, 0.15, 1),
     ...arp('triangle', [3136, 4186], 0.07, 0.08, 0.15),
   ]),
 
   // --- enemy / game events ---
-  kill_big: snd(MID, 120, 0.32, true, [
+  kill_big: snd(MID, 120, 0.403, true, [
     noise('lowpass', 3200, 500, 0.18, 1),
     tone('square', 190, 55, 0.14, 0.5, { lp: 1200 }),
   ], 'big'),
-  boss_spawn: snd(HIGH, 400, 0.55, false, [
+  boss_spawn: snd(HIGH, 400, 0.928, false, [
     tone('sawtooth', 55, 49, 0.9, 1, { lp: 1000, a: 0.15 }),
     tone('sawtooth', 82.8, 73.5, 0.9, 0.7, { lp: 1000, a: 0.2 }),
     noise('lowpass', 220, 120, 0.9, 0.45, { a: 0.3 }),
   ]),
-  boss_die: snd(HIGH, 300, 0.6, false, [
+  boss_die: snd(HIGH, 300, 1.181, false, [
     noise('lowpass', 4000, 500, 0.9, 1),
     ...thump(150, 30, 0.6, 1, { a: 0.003 }),
     tone('sawtooth', 900, 60, 0.9, 0.3, { lp: 2000 }),
@@ -216,11 +217,11 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('square', 880, 880, 0.08, 0.6, { lp: 2500 }),
     tone('square', 660, 660, 0.1, 0.6, { lp: 2500, at: 0.1 }),
   ]),
-  wave: snd(HIGH, 300, 0.38, false, [
+  wave: snd(HIGH, 300, 0.611, false, [
     noise('bandpass', 400, 2400, 0.4, 0.8, { q: 1.5, a: 0.25 }),
     tone('sawtooth', 220, 330, 0.35, 0.35, { lp: 1500, a: 0.05 }),
   ]),
-  bonus: snd(HIGH, 150, 0.3, false, [
+  bonus: snd(HIGH, 150, 0.268, false, [
     ...arp('triangle', [1046, 1318, 1568, 2093], 0.045, 0.12, 1),
   ]),
   gameover: snd(HIGH, 1000, 0.5, false, [
@@ -229,11 +230,11 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- player actions ---
-  place: snd(HIGH, 60, 0.4, false, [
+  place: snd(HIGH, 60, 1.248, false, [
     ...thump(230, 85, 0.12, 1, { a: 0.003 }),
     noise('lowpass', 1200, 500, 0.06, 0.45),
   ]),
-  upgrade: snd(HIGH, 60, 0.3, false, [
+  upgrade: snd(HIGH, 60, 0.427, false, [
     tone('triangle', 600, 1200, 0.12, 1, { a: 0.005 }),
   ]),
   evolve: snd(HIGH, 150, 0.32, false, [
@@ -241,15 +242,15 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('triangle', 2093, 2093, 0.17, 0.8, { at: 0.28 }),
     tone('triangle', 1046, 1046, 0.17, 0.6, { at: 0.28 }),
   ]),
-  sell: snd(HIGH, 80, 0.28, false, [
+  sell: snd(HIGH, 80, 0.199, false, [
     ...arp('sine', [1318, 988], 0.06, 0.14, 1),
     tone('triangle', 2637, 2637, 0.05, 0.3),
   ]),
-  error: snd(HIGH, 120, 0.28, false, [
+  error: snd(HIGH, 120, 0.697, false, [
     tone('square', 140, 140, 0.16, 0.6, { lp: 1400 }),
     tone('square', 147, 147, 0.16, 0.6, { lp: 1400 }),
   ]),
-  ui: snd(HIGH, 40, 0.18, false, [
+  ui: snd(HIGH, 40, 0.262, false, [
     tone('sine', 1200, 900, 0.03, 1, { a: 0.002 }),
   ]),
   levelup: snd(HIGH, 300, 0.38, false, [
@@ -266,25 +267,25 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   // =====================================================================
 
   // --- shooter: fast single target (frequent: tiny, quiet, droppable) ---
-  shooter_stone: snd(LOW, 60, 0.12, true, [          // sling: whirl + release
+  shooter_stone: snd(LOW, 60, 0.147, true, [          // sling: whirl + release
     noise('bandpass', 600, 1400, 0.06, 1, { q: 2, a: 0.03 }),
     tone('sine', 300, 180, 0.03, 0.4, { at: 0.05 }),
   ], 'shot'),
-  shooter_bronze: snd(LOW, 55, 0.12, true, [         // bow: string twang
+  shooter_bronze: snd(LOW, 55, 0.326, true, [         // bow: string twang
     tone('triangle', 220, 180, 0.07, 1, { a: 0.002, lp: 1800 }),
     noise('highpass', 4000, 4000, 0.02, 0.3),
   ], 'shot'),
-  shooter_medieval: snd(LOW, 55, 0.12, true, [       // repeating crossbow: click + thwack
+  shooter_medieval: snd(LOW, 55, 0.299, true, [       // repeating crossbow: click + thwack
     noise('bandpass', 2500, 2500, 0.015, 0.8, { q: 3 }),
     tone('square', 160, 110, 0.05, 0.6, { a: 0.001, lp: 1200 }),
   ], 'shot'),
-  shooter_industrial: snd(LOW, 60, 0.11, true, [     // gatling: three quick cranked shots
+  shooter_industrial: snd(LOW, 60, 0.181, true, [     // gatling: three quick cranked shots
     ...rep(3, 0.025, () => [
       noise('bandpass', 1800, 1800, 0.02, 1, { q: 1.5, a: 0.001 }),
       tone('square', 120, 70, 0.02, 0.3, { a: 0.001, lp: 1800 }),
     ]),
   ], 'shot'),
-  shooter_modern: snd(LOW, 60, 0.11, true, [         // machine gun: two-round burst
+  shooter_modern: snd(LOW, 60, 0.126, true, [         // machine gun: two-round burst
     ...rep(2, 0.035, () => [
       noise('lowpass', 3500, 1200, 0.03, 1, { a: 0.001 }),
       ...thump(140, 60, 0.03, 0.6, { a: 0.001 }),
@@ -296,11 +297,11 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ], 'shot'),
 
   // --- bombard: area damage, launch ---
-  bombard_stone: snd(MID, 90, 0.3, true, [           // thrown rock: lever whoosh + knock
+  bombard_stone: snd(MID, 90, 0.662, true, [           // thrown rock: lever whoosh + knock
     noise('bandpass', 500, 900, 0.15, 0.7, { q: 1.5, a: 0.05 }),
     ...thump(120, 90, 0.06, 0.5, { a: 0.003 }),
   ]),
-  bombard_bronze: snd(MID, 90, 0.35, true, [         // catapult: arm thunk
+  bombard_bronze: snd(MID, 90, 1, true, [         // catapult: arm thunk
     ...thump(110, 60, 0.12, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.08, 0.5),
     tone('triangle', 300, 260, 0.05, 0.3, { lp: 1800 }),
@@ -310,45 +311,45 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...thump(90, 50, 0.12, 0.7, { at: 0.05 }),
     noise('bandpass', 300, 1200, 0.25, 0.6, { q: 1.2, a: 0.12, at: 0.08 }),
   ]),
-  bombard_industrial: snd(MID, 90, 0.4, true, [      // field cannon: boom
+  bombard_industrial: snd(MID, 90, 0.292, true, [      // field cannon: boom
     ...thump(140, 45, 0.25, 1, { a: 0.002 }),
     noise('lowpass', 3000, 500, 0.25, 0.9),
   ]),
-  bombard_modern: snd(MID, 100, 0.42, true, [        // howitzer: crack + deep boom
+  bombard_modern: snd(MID, 100, 0.308, true, [        // howitzer: crack + deep boom
     noise('highpass', 2500, 2500, 0.03, 0.6),
     ...thump(110, 35, 0.35, 1, { a: 0.002 }),
     noise('lowpass', 2000, 500, 0.35, 0.9),
   ]),
-  bombard_future: snd(MID, 180, 0.35, true, [        // heavy beam cannon: charge, then beam
+  bombard_future: snd(MID, 180, 0.236, true, [        // heavy beam cannon: charge, then beam
     tone('sawtooth', 200, 900, 0.1, 0.4, { lp: 2500, a: 0.08 }),
     ...thump(120, 70, 0.2, 0.8, { at: 0.08 }),
     noise('bandpass', 1500, 1500, 0.14, 0.4, { q: 1, at: 0.08 }),
   ]),
 
   // --- bombard impacts: stone thud -> explosions ---
-  bombard_hit_stone: snd(MID, 150, 0.35, true, [
+  bombard_hit_stone: snd(MID, 150, 1.393, true, [
     ...thump(100, 50, 0.14, 1, { a: 0.003 }),
     noise('lowpass', 600, 500, 0.1, 0.6),
   ], 'boom'),
-  bombard_hit_bronze: snd(MID, 150, 0.38, true, [
+  bombard_hit_bronze: snd(MID, 150, 1.006, true, [
     ...thump(90, 45, 0.16, 1, { a: 0.003 }),
     noise('lowpass', 1200, 500, 0.2, 0.7),
     noise('bandpass', 2000, 1500, 0.05, 0.3, { q: 2, at: 0.06 }),
   ], 'boom'),
-  bombard_hit_medieval: snd(MID, 150, 0.4, true, [
+  bombard_hit_medieval: snd(MID, 150, 0.534, true, [
     ...thump(80, 40, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 1800, 500, 0.3, 0.8),
   ], 'boom'),
-  bombard_hit_industrial: snd(MID, 150, 0.42, true, [
+  bombard_hit_industrial: snd(MID, 150, 0.34, true, [
     ...thump(120, 38, 0.3, 1, { a: 0.003 }),
     noise('lowpass', 3000, 500, 0.35, 0.9),
   ], 'boom'),
-  bombard_hit_modern: snd(MID, 150, 0.45, true, [
+  bombard_hit_modern: snd(MID, 150, 0.255, true, [
     noise('highpass', 3000, 3000, 0.03, 0.5),
     ...thump(100, 32, 0.4, 1, { a: 0.003 }),
     noise('lowpass', 3500, 500, 0.45, 1),
   ], 'boom'),
-  bombard_hit_future: snd(MID, 150, 0.42, true, [
+  bombard_hit_future: snd(MID, 150, 0.257, true, [
     tone('sine', 300, 40, 0.35, 1, { a: 0.003 }),
     noise('bandpass', 3000, 300, 0.4, 0.8, { q: 0.8 }),
     tone('triangle', 1800, 600, 0.15, 0.2),
@@ -360,17 +361,17 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('sine', 260, 140, 0.08, 0.6, { at: 0.1 }),
     noise('lowpass', 500, 500, 0.15, 0.3),
   ]),
-  snare_bronze: snd(MID, 120, 0.22, true, [          // thrown net: whoosh + weights
+  snare_bronze: snd(MID, 120, 0.246, true, [          // thrown net: whoosh + weights
     noise('bandpass', 800, 1600, 0.18, 0.9, { q: 1.5, a: 0.06 }),
     ...rep(3, 0.04, () => [tone('triangle', 400, 350, 0.02, 0.2, { lp: 1200 })], 0.12),
   ]),
-  snare_medieval: snd(MID, 120, 0.16, true, [        // caltrops: metal scatter
+  snare_medieval: snd(MID, 120, 0.204, true, [        // caltrops: metal scatter
     ...rep(4, 0.03, (i) => [
       tone('triangle', 1500 + i * 230, 1400 + i * 200, 0.035, 0.35, { a: 0.001 }),
       noise('bandpass', 2200 + i * 300, 2200 + i * 300, 0.03, 0.5, { q: 3 }),
     ]),
   ]),
-  snare_industrial: snd(MID, 120, 0.2, true, [       // barbed wire: winch ratchet + wire hum
+  snare_industrial: snd(MID, 120, 0.179, true, [       // barbed wire: winch ratchet + wire hum
     ...rep(3, 0.03, () => [noise('bandpass', 2500, 2500, 0.015, 0.8, { q: 4, a: 0.001 })]),
     tone('triangle', 900, 850, 0.12, 0.3, { at: 0.1, vib: [30, 8] }),
   ]),
@@ -378,14 +379,14 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     noise('bandpass', 3000, 4000, 0.16, 1, { q: 0.7, a: 0.02 }),
     noise('bandpass', 1200, 1200, 0.14, 0.4, { q: 1 }),
   ]),
-  snare_future: snd(MID, 120, 0.2, true, [           // stasis field: warbling hum
+  snare_future: snd(MID, 120, 0.087, true, [           // stasis field: warbling hum
     tone('sine', 600, 420, 0.16, 0.6, { a: 0.03, vib: [9, 20] }),
     tone('sine', 900, 630, 0.16, 0.3, { a: 0.03, vib: [7, 25] }),
     noise('bandpass', 2400, 2400, 0.14, 0.3, { q: 4, a: 0.05 }),
   ]),
 
   // --- treasury payouts ---
-  treasury_stone: snd(MID, 100, 0.22, false, [       // forage basket: rustle + wood tocks
+  treasury_stone: snd(MID, 100, 0.264, false, [       // forage basket: rustle + wood tocks
     noise('bandpass', 1800, 1200, 0.1, 0.6, { q: 1, a: 0.02 }),
     tone('triangle', 660, 660, 0.08, 0.6, { at: 0.05 }),
     tone('triangle', 880, 880, 0.1, 0.5, { at: 0.11 }),
@@ -395,59 +396,59 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...bell(1660, 0.1, 0.6, { at: 0.06 }, [1, 2.76]),
     noise('bandpass', 4000, 4000, 0.03, 0.3, { q: 1 }),
   ]),
-  treasury_medieval: snd(MID, 100, 0.22, false, [    // coin press: thunk, then coins
+  treasury_medieval: snd(MID, 100, 0.139, false, [    // coin press: thunk, then coins
     ...thump(160, 80, 0.08, 0.7, { a: 0.002 }),
     ...arp('sine', [1760, 2349], 0.07, 0.12, 0.7, { at: 0.08 }),
   ]),
-  treasury_industrial: snd(MID, 150, 0.2, false, [   // factory whistle and coins
+  treasury_industrial: snd(MID, 150, 0.254, false, [   // factory whistle and coins
     noise('bandpass', 1100, 1100, 0.3, 0.8, { q: 18, a: 0.03 }),
     tone('sine', 1100, 1100, 0.3, 0.25, { a: 0.03 }),
     ...arp('triangle', [1397, 1760], 0.06, 0.1, 0.5, { at: 0.28 }),
   ]),
-  treasury_modern: snd(MID, 100, 0.22, false, [      // cash register: keys, ding, drawer
+  treasury_modern: snd(MID, 100, 0.109, false, [      // cash register: keys, ding, drawer
     ...rep(2, 0.03, () => [tone('square', 900, 900, 0.015, 0.2, { lp: 2000, a: 0.001 })]),
     ...bell(1760, 0.25, 0.7, { at: 0.06 }, [1, 2.76, 5.4]),
     noise('lowpass', 1500, 1500, 0.08, 0.5, { at: 0.12 }),
   ]),
-  treasury_future: snd(MID, 100, 0.2, false, [       // synthetic chime
+  treasury_future: snd(MID, 100, 0.124, false, [       // synthetic chime
     ...arp('sine', [1175, 1568, 2349], 0.05, 0.2, 0.6, { a: 0.004 }),
     ...arp('triangle', [587, 784, 1175], 0.05, 0.15, 0.3, { a: 0.004 }),
   ]),
 
   // --- marksman: long-range pierce ---
-  marksman_bronze: snd(MID, 90, 0.26, true, [        // ballista: heavy twang + bolt
+  marksman_bronze: snd(MID, 90, 0.824, true, [        // ballista: heavy twang + bolt
     tone('triangle', 110, 90, 0.15, 1, { a: 0.002, lp: 1200 }),
     noise('bandpass', 1200, 600, 0.15, 0.4, { q: 1.2, at: 0.03 }),
   ]),
-  marksman_medieval: snd(MID, 90, 0.26, true, [      // arbalest: latch click + snap
+  marksman_medieval: snd(MID, 90, 0.31, true, [      // arbalest: latch click + snap
     noise('bandpass', 3000, 3000, 0.01, 0.8, { q: 4, a: 0.001 }),
     tone('square', 200, 120, 0.1, 0.7, { lp: 1500, at: 0.01, a: 0.001 }),
     noise('highpass', 3000, 3000, 0.05, 0.3, { at: 0.01 }),
   ]),
-  marksman_industrial: snd(MID, 90, 0.26, true, [    // rifle shot: crack + short echo
+  marksman_industrial: snd(MID, 90, 0.318, true, [    // rifle shot: crack + short echo
     noise('highpass', 2000, 1500, 0.04, 1, { a: 0.001 }),
     ...thump(200, 90, 0.08, 0.5, { a: 0.001 }),
     noise('lowpass', 2500, 500, 0.25, 0.4, { at: 0.02 }),
   ]),
-  marksman_modern: snd(MID, 100, 0.3, true, [        // heavy sniper: boom + long tail
+  marksman_modern: snd(MID, 100, 0.275, true, [        // heavy sniper: boom + long tail
     noise('highpass', 1500, 1500, 0.05, 1, { a: 0.001 }),
     ...thump(120, 40, 0.25, 1, { a: 0.001 }),
     noise('lowpass', 1500, 500, 0.5, 0.5, { at: 0.03 }),
   ]),
-  marksman_future: snd(MID, 150, 0.26, true, [       // rail shot: charge whine, snap, sweep
+  marksman_future: snd(MID, 150, 0.111, true, [       // rail shot: charge whine, snap, sweep
     tone('sine', 500, 1800, 0.06, 0.4, { a: 0.05 }),
     noise('bandpass', 3000, 3000, 0.04, 0.7, { q: 0.8, at: 0.06 }),
     tone('sawtooth', 2000, 160, 0.14, 0.6, { lp: 3000, at: 0.06, a: 0.002 }),
   ]),
 
   // --- rally: boosts nearby towers ---
-  rally_bronze: snd(MID, 200, 0.28, false, [         // war drums: two beats
+  rally_bronze: snd(MID, 200, 0.476, false, [         // war drums: two beats
     ...rep(2, 0.14, () => [
       ...thump(110, 60, 0.18, 1, { a: 0.003 }),
       noise('lowpass', 400, 400, 0.06, 0.4),
     ]),
   ]),
-  rally_medieval: snd(MID, 300, 0.24, false, [       // bell
+  rally_medieval: snd(MID, 300, 0.068, false, [       // bell
     ...bell(660, 0.7, 1),
   ]),
   rally_industrial: snd(MID, 300, 0.22, false, [     // steam whistle, then telegraph clicks
@@ -455,63 +456,63 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('sine', 900, 900, 0.25, 0.3, { a: 0.03 }),
     ...rep(3, 0.06, () => [tone('square', 1000, 1000, 0.04, 0.3, { lp: 2500, a: 0.002 })], 0.28),
   ]),
-  rally_modern: snd(MID, 300, 0.22, false, [         // radar ping
+  rally_modern: snd(MID, 300, 0.089, false, [         // radar ping
     tone('sine', 1400, 1380, 0.5, 1, { a: 0.002 }),
     tone('sine', 2800, 2800, 0.15, 0.2, { a: 0.002 }),
   ]),
-  rally_future: snd(MID, 200, 0.2, false, [          // uplink chirp
+  rally_future: snd(MID, 200, 0.145, false, [          // uplink chirp
     tone('sine', 900, 1900, 0.08, 0.8, { a: 0.004 }),
     tone('sine', 1300, 2400, 0.08, 0.6, { a: 0.004, at: 0.09 }),
     tone('triangle', 1900, 1900, 0.1, 0.3, { at: 0.18 }),
   ]),
 
   // --- plague: poison pools (launch, then hit/splash) ---
-  plague_medieval: snd(MID, 120, 0.22, true, [       // bubbling cauldron
+  plague_medieval: snd(MID, 120, 0.107, true, [       // bubbling cauldron
     ...rep(4, 0.05, (i) => [tone('sine', 300 + i * 60, 600 + i * 80, 0.04, 0.7, { a: 0.004 })]),
     noise('lowpass', 800, 800, 0.2, 0.25),
   ]),
-  plague_industrial: snd(MID, 100, 0.22, true, [     // chemical launcher: tube pop
+  plague_industrial: snd(MID, 100, 0.503, true, [     // chemical launcher: tube pop
     tone('sine', 300, 120, 0.07, 1, { a: 0.002 }),
     noise('bandpass', 1500, 700, 0.08, 0.4, { q: 2 }),
   ]),
-  plague_modern: snd(MID, 120, 0.2, true, [          // sprayer: pump + hiss
+  plague_modern: snd(MID, 120, 0.18, true, [          // sprayer: pump + hiss
     noise('bandpass', 3000, 2000, 0.22, 1, { q: 0.8, a: 0.02 }),
     tone('sawtooth', 120, 120, 0.2, 0.2, { lp: 1000 }),
   ]),
-  plague_future: snd(MID, 180, 0.18, true, [         // nanite buzz
+  plague_future: snd(MID, 180, 0.237, true, [         // nanite buzz
     tone('sawtooth', 180, 220, 0.16, 0.5, { lp: 1800, a: 0.03, vib: [40, 15] }),
     tone('square', 361, 361, 0.16, 0.2, { lp: 1200, vib: [33, 20] }),
     noise('bandpass', 4000, 4000, 0.12, 0.15, { q: 1 }),
   ]),
-  plague_hit_medieval: snd(MID, 120, 0.22, true, [   // splash
+  plague_hit_medieval: snd(MID, 120, 0.305, true, [   // splash
     noise('bandpass', 1200, 400, 0.15, 1, { q: 1, a: 0.003 }),
     tone('sine', 400, 150, 0.08, 0.5),
   ]),
-  plague_hit_industrial: snd(MID, 120, 0.2, true, [  // vial shatters + splash
+  plague_hit_industrial: snd(MID, 120, 0.429, true, [  // vial shatters + splash
     ...rep(3, 0.02, (i) => [noise('bandpass', 2800 - i * 300, 2600 - i * 300, 0.03, 0.6, { q: 4 })]),
     noise('bandpass', 1500, 500, 0.15, 0.7, { q: 1 }),
   ]),
-  plague_hit_modern: snd(MID, 180, 0.2, true, [      // hissing pool
+  plague_hit_modern: snd(MID, 180, 0.28, true, [      // hissing pool
     noise('bandpass', 2500, 1800, 0.16, 0.6, { q: 0.8, a: 0.02 }),
     noise('bandpass', 900, 900, 0.1, 0.5, { q: 1 }),
   ]),
-  plague_hit_future: snd(MID, 180, 0.18, true, [     // nanite cloud settles
+  plague_hit_future: snd(MID, 180, 0.227, true, [     // nanite cloud settles
     tone('sawtooth', 240, 240, 0.2, 0.4, { lp: 1500, a: 0.03, vib: [45, 20] }),
     noise('bandpass', 4000, 4000, 0.2, 0.3, { q: 2 }),
   ]),
 
   // --- storm: chain lightning ---
-  storm_industrial: snd(MID, 70, 0.22, true, [       // tesla zap with mains hum
+  storm_industrial: snd(MID, 70, 0.503, true, [       // tesla zap with mains hum
     noise('bandpass', 3500, 5000, 0.12, 1, { q: 2.5 }),
     tone('sawtooth', 90, 150, 0.1, 0.45, { lp: 2500, lin: true }),
     tone('sawtooth', 100, 100, 0.12, 0.3, { lp: 1200 }),
   ]),
-  storm_modern: snd(MID, 70, 0.22, true, [           // arc discharge: capacitor thump + arc
+  storm_modern: snd(MID, 70, 0.35, true, [           // arc discharge: capacitor thump + arc
     ...thump(80, 50, 0.08, 0.7, { a: 0.002 }),
     noise('bandpass', 2500, 2500, 0.15, 0.9, { q: 1.5, at: 0.01 }),
     tone('sawtooth', 120, 120, 0.14, 0.3, { lp: 3000, at: 0.01, vib: [60, 30] }),
   ]),
-  storm_future: snd(MID, 70, 0.22, true, [           // crystal lightning: glassy zap
+  storm_future: snd(MID, 70, 0.314, true, [           // crystal lightning: glassy zap
     noise('bandpass', 3500, 3500, 0.1, 0.7, { q: 1 }),
     tone('sine', 2200, 1100, 0.12, 0.35, { a: 0.002 }),
     tone('triangle', 3000, 1600, 0.1, 0.12, { a: 0.002 }),
@@ -519,21 +520,21 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- impacts for single-target shots (frequent) ---
-  hit_dry: snd(LOW, 80, 0.08, true, [                // stone/arrow/bolt: soft thock
+  hit_dry: snd(LOW, 80, 0.208, true, [                // stone/arrow/bolt: soft thock
     noise('bandpass', 1500, 1000, 0.03, 1, { q: 1.5 }),
     tone('sine', 300, 200, 0.02, 0.4, { a: 0.001 }),
   ], 'hit'),
-  hit_energy: snd(LOW, 80, 0.07, true, [             // laser: tiny sizzle
+  hit_energy: snd(LOW, 80, 0.108, true, [             // laser: tiny sizzle
     tone('sine', 2000, 1200, 0.03, 0.6, { a: 0.001 }),
     noise('highpass', 5000, 5000, 0.02, 0.4),
   ], 'hit'),
 
   // --- enemy deaths: foot soldiers (frequent) ---
-  death_stone: snd(LOW, 55, 0.15, true, [
+  death_stone: snd(LOW, 55, 0.209, true, [
     tone('sine', 400, 150, 0.05, 1, { a: 0.002 }),
     noise('lowpass', 1500, 1500, 0.03, 0.3),
   ], 'death'),
-  death_bronze: snd(LOW, 55, 0.15, true, [
+  death_bronze: snd(LOW, 55, 0.172, true, [
     tone('sine', 500, 180, 0.05, 1, { a: 0.002 }),
     noise('bandpass', 2000, 2000, 0.03, 0.3, { q: 1 }),
   ], 'death'),
@@ -541,7 +542,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('triangle', 1400, 900, 0.03, 0.4, { a: 0.001 }),
     tone('sine', 600, 200, 0.05, 1, { a: 0.002 }),
   ], 'death'),
-  death_industrial: snd(LOW, 55, 0.14, true, [
+  death_industrial: snd(LOW, 55, 0.171, true, [
     tone('square', 700, 250, 0.05, 0.7, { lp: 1500, a: 0.002 }),
     noise('highpass', 3000, 3000, 0.03, 0.3),
   ], 'death'),
@@ -549,22 +550,22 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('sine', 800, 250, 0.05, 1, { a: 0.002 }),
     noise('highpass', 4000, 4000, 0.03, 0.35),
   ], 'death'),
-  death_future: snd(LOW, 55, 0.13, true, [
+  death_future: snd(LOW, 55, 0.171, true, [
     tone('sine', 1600, 400, 0.05, 0.8, { a: 0.002 }),
     tone('triangle', 2400, 800, 0.04, 0.3, { a: 0.002 }),
   ], 'death'),
 
   // --- enemy deaths: large units and vehicles ---
-  death_big_stone: snd(MID, 120, 0.3, true, [
+  death_big_stone: snd(MID, 120, 0.799, true, [
     ...thump(160, 50, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.2, 0.7),
   ], 'big'),
-  death_big_bronze: snd(MID, 120, 0.3, true, [
+  death_big_bronze: snd(MID, 120, 0.606, true, [
     ...thump(140, 45, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 1400, 500, 0.2, 0.8),
     tone('triangle', 300, 200, 0.06, 0.3, { lp: 1800 }),
   ], 'big'),
-  death_big_medieval: snd(MID, 120, 0.3, true, [      // crash + armour clatter
+  death_big_medieval: snd(MID, 120, 0.428, true, [      // crash + armour clatter
     ...thump(130, 45, 0.2, 0.8, { a: 0.003 }),
     noise('lowpass', 2500, 500, 0.22, 0.9),
     ...rep(3, 0.03, (i) => [tone('triangle', 2000 + i * 350, 1900 + i * 350, 0.05, 0.25, { a: 0.001 })]),
@@ -574,30 +575,30 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     tone('square', 190, 55, 0.18, 0.5, { lp: 1200 }),
     tone('triangle', 1800, 1700, 0.15, 0.15),
   ], 'big'),
-  death_big_modern: snd(MID, 120, 0.34, true, [       // vehicle explosion
+  death_big_modern: snd(MID, 120, 0.284, true, [       // vehicle explosion
     noise('highpass', 2500, 2500, 0.03, 0.5),
     ...thump(120, 35, 0.28, 1, { a: 0.003 }),
     noise('lowpass', 3500, 500, 0.3, 1),
   ], 'big'),
-  death_big_future: snd(MID, 120, 0.3, true, [        // energy burst
+  death_big_future: snd(MID, 120, 0.21, true, [        // energy burst
     tone('sine', 400, 60, 0.25, 0.8, { a: 0.003 }),
     noise('bandpass', 2500, 400, 0.3, 0.8, { q: 0.8 }),
     tone('triangle', 2000, 500, 0.2, 0.2),
   ], 'big'),
 
   // --- age boss spawns ---
-  boss_stone: snd(HIGH, 400, 0.55, false, [          // mammoth: rising-falling bellow, heavy steps
+  boss_stone: snd(HIGH, 400, 1.211, false, [          // mammoth: rising-falling bellow, heavy steps
     tone('sawtooth', 70, 110, 0.5, 0.8, { lp: 1400, a: 0.1 }),
     tone('sawtooth', 110, 60, 0.5, 0.8, { lp: 1200, at: 0.45 }),
     noise('lowpass', 150, 150, 1.0, 0.5, { a: 0.3 }),
     ...rep(3, 0.3, () => [...thump(60, 35, 0.2, 0.7, { a: 0.003 })]),
   ]),
-  boss_bronze: snd(HIGH, 400, 0.55, false, [         // war elephant: war horn fifth + drums
+  boss_bronze: snd(HIGH, 400, 0.936, false, [         // war elephant: war horn fifth + drums
     tone('sawtooth', 98, 98, 0.8, 0.7, { lp: 1800, a: 0.15 }),
     tone('sawtooth', 147, 147, 0.8, 0.45, { lp: 1800, a: 0.2 }),
     ...rep(4, 0.2, () => [...thump(100, 50, 0.15, 0.7, { a: 0.003 })]),
   ]),
-  boss_medieval: snd(HIGH, 400, 0.55, false, [       // siege tower: timber groan, wheel clanks
+  boss_medieval: snd(HIGH, 400, 1.396, false, [       // siege tower: timber groan, wheel clanks
     tone('sawtooth', 60, 75, 0.9, 0.6, { lp: 1000, a: 0.2, lin: true }),
     ...rep(4, 0.22, () => [
       tone('triangle', 400, 350, 0.08, 0.3, { lp: 1200 }),
@@ -605,18 +606,18 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ]),
     noise('lowpass', 200, 200, 1.0, 0.4, { a: 0.3 }),
   ]),
-  boss_industrial: snd(HIGH, 400, 0.55, false, [     // ironclad locomotive: chuffs + chord whistle
+  boss_industrial: snd(HIGH, 400, 0.644, false, [     // ironclad locomotive: chuffs + chord whistle
     ...rep(4, 0.18, () => [noise('bandpass', 600, 300, 0.14, 0.8, { q: 1, a: 0.01 })]),
     noise('bandpass', 520, 520, 0.7, 0.6, { q: 15, a: 0.05, at: 0.3 }),
     tone('sine', 520, 520, 0.7, 0.3, { a: 0.05, at: 0.3 }),
     tone('sine', 620, 620, 0.7, 0.25, { a: 0.05, at: 0.3 }),
   ]),
-  boss_modern: snd(HIGH, 400, 0.55, false, [         // tank: engine growl + tread clank
+  boss_modern: snd(HIGH, 400, 1.157, false, [         // tank: engine growl + tread clank
     tone('sawtooth', 45, 55, 1.0, 0.9, { lp: 1000, a: 0.2, vib: [8, 4] }),
     ...rep(6, 0.15, () => [noise('bandpass', 2500, 2500, 0.04, 0.4, { q: 4 })]),
     noise('lowpass', 180, 180, 1.0, 0.4, { a: 0.3 }),
   ]),
-  boss_future: snd(HIGH, 400, 0.55, false, [         // alien walker: throbbing drone + steps
+  boss_future: snd(HIGH, 400, 1.5, false, [         // alien walker: throbbing drone + steps
     ...thump(55, 45, 1.1, 0.9, { a: 0.2, vib: [3, 3] }),
     tone('sawtooth', 220, 110, 0.9, 0.3, { lp: 1800, a: 0.2, vib: [5, 8] }),
     tone('sine', 1760, 880, 0.6, 0.12, { at: 0.3, a: 0.05 }),
@@ -625,10 +626,10 @@ const SOUNDS: Record<SoundName, SoundDef> = {
 
   // --- tower advances to its next age (named by the age reached) ---
   advance_bronze: snd(HIGH, 150, 0.34, false, advance('triangle', [392, 494, 587, 784], { lp: 2000 })),
-  advance_medieval: snd(HIGH, 150, 0.34, false, advance('triangle', [440, 554, 659, 880])),
-  advance_industrial: snd(HIGH, 150, 0.32, false, advance('square', [494, 622, 740, 988], { lp: 2200 })),
-  advance_modern: snd(HIGH, 150, 0.32, false, advance('sawtooth', [523, 659, 784, 1046], { lp: 3000 })),
-  advance_future: snd(HIGH, 150, 0.34, false, [
+  advance_medieval: snd(HIGH, 150, 0.398, false, advance('triangle', [440, 554, 659, 880])),
+  advance_industrial: snd(HIGH, 150, 0.271, false, advance('square', [494, 622, 740, 988], { lp: 2200 })),
+  advance_modern: snd(HIGH, 150, 0.552, false, advance('sawtooth', [523, 659, 784, 1046], { lp: 3000 })),
+  advance_future: snd(HIGH, 150, 0.38, false, [
     ...advance('sine', [587, 740, 880, 1175, 1760]),
     tone('triangle', 2349, 2349, 0.2, 0.12, { at: 0.3, a: 0.02 }),
   ]),
@@ -638,7 +639,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...arp('triangle', [784, 1175], 0.06, 0.2, 0.8),
     tone('sine', 1568, 1568, 0.25, 0.5, { at: 0.12, a: 0.005 }),
   ]),
-  ability_big: snd(MID, 1500, 0.38, false, [         // showpiece ability
+  ability_big: snd(MID, 1500, 0.248, false, [         // showpiece ability
     ...thump(130, 65, 0.25, 0.8, { a: 0.003 }),
     ...arp('triangle', [523, 784, 1046, 1568], 0.06, 0.3, 0.7),
     ...chord('sine', [1046, 1318, 1568], 0.5, 0.5, { at: 0.24, a: 0.02 }),
@@ -648,14 +649,25 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...arp('sawtooth', [392, 523, 659, 784], 0.08, 0.25, 0.5, { lp: 2500 }),
     ...chord('triangle', [784, 988, 1175], 0.5, 0.5, { at: 0.32, a: 0.02 }),
   ]),
-  world_age: snd(HIGH, 1500, 0.55, false, [          // the world enters a new age
+  world_age: snd(HIGH, 1500, 0.858, false, [          // the world enters a new age
     ...thump(60, 40, 0.5, 1, { a: 0.005 }),
     tone('sawtooth', 65, 65, 1.6, 0.8, { lp: 1000, a: 0.4 }),
     ...chord('sawtooth', [131, 196, 262], 1.4, 0.4, { lp: 1500, a: 0.25, at: 0.2 }),
     noise('bandpass', 2000, 6000, 1.4, 0.35, { q: 0.7, a: 0.5 }),
     ...arp('triangle', [523, 659, 784, 1046], 0.1, 0.5, 0.5, { at: 0.3, a: 0.01 }),
   ]),
-  pick_ready: snd(MID, 1000, 0.16, false, [          // soft reminder
+  // In-combat ability triggers (a tower's ability going off). Short and mid-level,
+  // because they repeat during waves; 'ability'/'ability_big' are for taking a pick.
+  proc: snd(MID, 150, 0.155, true, [
+    ...arp('triangle', [880, 1320], 0.04, 0.07, 0.8, { a: 0.003 }),
+    noise('bandpass', 2500, 2500, 0.04, 0.3, { q: 1.5 }),
+  ]),
+  proc_big: snd(MID, 400, 0.165, false, [
+    ...thump(150, 80, 0.12, 0.7, { a: 0.003 }),
+    noise('bandpass', 800, 2400, 0.18, 0.5, { q: 1, a: 0.06 }),
+    ...arp('triangle', [659, 880, 1175], 0.04, 0.12, 0.6, { a: 0.003, at: 0.04 }),
+  ]),
+  pick_ready: snd(MID, 1000, 0.129, false, [          // soft reminder
     ...arp('sine', [988, 1318], 0.09, 0.18, 0.7, { a: 0.01 }),
   ]),
 };

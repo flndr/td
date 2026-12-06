@@ -95,6 +95,10 @@ export const picksWaiting = signal(0);   // banked ability picks over all towers
 export const perksWaiting = signal(0);   // level-up perks + epic perks waiting
 export const epicWaiting = signal(0);    // of which epic
 export const artLoading = signal(false); // the renderer still waits for images of the current view
+/** Title screen: the first age's board is still on its way ('loading'), or drawn with its real art. */
+export const titleArt = signal<'loading' | 'ready'>('loading');
+/** PLAY was tapped while the first board was still loading: the run starts as soon as it has arrived. */
+export const starting = signal(false);
 
 export const armed = signal<TowerId | null>(null);
 /** A locked family tapped in the tray: the info line says what unlocks it. */

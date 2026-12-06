@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { clock, fmt, metaCost, metaDefs, metaEffect, tdef } from './data';
 import { BackIcon, GfxIcon, PlayIcon, ShardIcon, SkullIcon, SoundIcon } from './icons';
-import { GAME_NAME, act, level, over, saveData, shares, techLevel, wave, worldAge } from './store';
+import { GAME_NAME, act, level, over, saveData, shares, starting, techLevel, titleArt, wave, worldAge } from './store';
 import { AGES } from '../data/ages';
 import type { ShareRow } from './store';
 
@@ -60,14 +60,20 @@ export function Title() {
         <p class="tag">Hold the gate from the Stone Age to the Future</p>
       </div>
       <div class="ttl-stats">
-        <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? s.best : '-'}</span></div>
+        <div class="tstat"><span class="lbl">BEST WAVE</span><span class="v">{s.best > 0 ? fmt(s.best) : '-'}</span></div>
         <div class="tstat"><span class="lbl">FURTHEST AGE</span><span class="v age">{s.best > 0 ? ageName(s.bestAge).replace(/ Age$/, '') : '-'}</span></div>
         <div class="tstat"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={14} />{fmt(s.shards)}</span></div>
       </div>
       <div class="ttl-btns">
-        <button class="btn big primary" onClick={() => act().play()}><PlayIcon size={18} />PLAY</button>
+        <button class={'btn big primary' + (starting.value ? ' wait' : '')} aria-busy={starting.value} onClick={() => act().play()}>
+          {starting.value ? <><i class="ttl-spin" />LOADING</> : <><PlayIcon size={18} />PLAY</>}
+        </button>
         <button class="btn big lab" onClick={() => act().openLab('title')}><ShardIcon size={16} />LAB</button>
         <Toggles />
+        {/* Always laid out (visibility only), so the title never jumps when the art arrives. */}
+        <p class={'ttl-load' + (titleArt.value === 'loading' ? ' on' : '')} role="status" aria-hidden={titleArt.value !== 'loading'}>
+          <i class="ttl-spin" />Loading the Stone Age…
+        </p>
       </div>
     </div>
   );
@@ -108,7 +114,7 @@ export function PauseMenu() {
     <div class="ov ov-pause" role="dialog" aria-label="Paused">
       <div class="menu">
         <h2 class="menu-h">PAUSED</h2>
-        <p class="menu-sub">Wave {Math.max(1, wave.value)} · {ageName(worldAge.value)} · Tech {ageName(techLevel.value).replace(/ Age$/, '')} · Level {level.value}<br />PLAN keeps the game paused so you can build and upgrade</p>
+        <p class="menu-sub">Wave {fmt(Math.max(1, wave.value))} · {ageName(worldAge.value)} · Tech {ageName(techLevel.value).replace(/ Age$/, '')} · Level {fmt(level.value)}<br />PLAN keeps the game paused so you can build and upgrade</p>
         <div class="menu-row">
           <button class="btn big primary" onClick={() => act().resume()}><PlayIcon size={18} />RESUME</button>
           <button class="btn big plan" onClick={() => act().plan()}>PLAN</button>
@@ -139,7 +145,7 @@ export function GameOver() {
         <h2 class="menu-h over-h">GATE BREACHED</h2>
         <div class="over-wave">
           <span class="lbl">WAVE REACHED</span>
-          <span class="ow-n">{o.wave}</span>
+          <span class="ow-n">{fmt(o.wave)}</span>
           {o.best && <span class="newbest">NEW BEST</span>}
         </div>
         <div class="over-grid">
@@ -147,7 +153,7 @@ export function GameOver() {
           <div class="og"><span class="lbl">TIME</span><span class="v">{clock(o.time)}</span></div>
           <div class="og"><span class="lbl">WORLD AGE</span><span class="v">{ageName(o.age).replace(/ Age$/, '')}{o.bestAge && <span class="newbest sm">BEST</span>}</span></div>
           <div class="og"><span class="lbl">TECH</span><span class="v">{ageName(o.tech).replace(/ Age$/, '')}</span></div>
-          <div class="og"><span class="lbl">LEVEL</span><span class="v">{o.level}</span></div>
+          <div class="og"><span class="lbl">LEVEL</span><span class="v">{fmt(o.level)}</span></div>
           <div class="og"><span class="lbl">SHARDS</span><span class="v shard"><ShardIcon size={13} />+{fmt(o.shards)}</span></div>
         </div>
         <FamilySummary rows={shares.value} max={8} />

@@ -137,6 +137,16 @@ st.zones.push({ x: 2.5, y: 8.5, r: 0.1, born: -5, until: Infinity, kind: 'scar',
 // along the lane at 60% health, standing still, no towers (health bars and marks against the sprite tops).
 const SCENE = q.get('scene') ?? '';
 if (SCENE === 'plain' || SCENE === 'units') { st.towers.length = 0; st.enemies.length = 0; st.zones.length = 0; }
+if (SCENE === 'plots') {
+  // towers on every buildable tile touching a scenery plot (tall forms), to judge the board's scenery against them
+  st.towers.length = 0; st.zones.length = 0;
+  const around: [TowerId, number, number][] = [
+    ['marksman', 4, 0], ['storm', 4, 1], ['rally', 5, 1], ['marksman', 6, 1], ['storm', 7, 1], ['bombard', 8, 1], ['marksman', 9, 2],
+    ['storm', 0, 11], ['marksman', 1, 11], ['rally', 2, 11], ['storm', 2, 12], ['marksman', 2, 13],
+    ['storm', 9, 11], ['marksman', 8, 11], ['rally', 8, 12], ['storm', 7, 12], ['marksman', 7, 13],
+  ];
+  for (const [t, c, r] of around) addTower(t, c, r, Math.max(FIRST_AGE[t], st.worldAge));
+}
 if (SCENE === 'units') {
   const kinds: EnemyId[] = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'boss', 'boss'];
   const n = kinds.length * 4;

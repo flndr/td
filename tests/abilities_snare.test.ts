@@ -1007,6 +1007,32 @@ describe('real game: limits under real crowds', () => {
   });
 });
 
+describe('real game: the 48-hit cap on hits made through hooks', () => {
+  test('a Shatter burst into a frozen pack of 80 stops at 48 hits (pulse area hits are exempt, bursts are not)', () => {
+    const { g } = realGame(14);
+    const t = snareOf(g, 5, 3, P('000'));
+    const ctx = gi(g).ctx;
+    const es: SimEnemy[] = [];
+    for (let i = 0; i < 81; i++) {
+      const e = dummy(g, 'mite', t.x, 2.5, 0.8) as SimEnemy; // one spot inside the field
+      e.hp = e.maxHp = 1e9; e.armor = 0; e.shield = e.maxShield = 0;
+      es.push(e);
+    }
+    t.cd = 1e9; // the tower itself stays quiet: only the burst hits
+    g.step(DT);
+    for (const e of es) St.freeze(e, ctx);
+    for (let i = 0; i < 20; i++) g.step(DT); // Shatter flags refresh
+    const v = es[0];
+    v.hp = 1;
+    const hp0 = es.map((e) => e.hp);
+    ctx.hurt(v, 10, t, 0);   // v dies frozen in the field; its burst runs from the death queue
+    g.step(DT);
+    const burst = es.filter((e, i) => e !== v && e.hp < hp0[i]).length;
+    expect(burst).toBeGreaterThan(0);
+    expect(burst).toBeLessThanOrEqual(48);
+  });
+});
+
 describe('real game: pick cards tell the truth', () => {
   const numsOf = (line: string) => (line.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, '')));
   const shown = (v: number) => Number(fmtNum(v).replace(/,/g, ''));

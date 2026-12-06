@@ -55,10 +55,21 @@ export interface SimTower extends Tower {
   // ---- core-owned bookkeeping (read-only for ability code; optional so test fixtures need not set them) ----
   trAt?: Float64Array;         // last tracer time per target slot (tracer coalescing, ctx.tracer)
   sndAt?: number;              // game time of the last sound of this tower (one per 60 ms, ctx.towerSound)
+  /** Most the received dynamic multiplier (dynDmgIn) may still multiply this tower's damage by, so that the
+   *  received static boost x Ascend x dynDmgIn never passes BOOST_CAP (finishStats sets it; undefined = no limit). */
+  inCap?: number;
+}
+/** No stack of received boosts (Rally boost incl. Champion and Mentor, Ascend, Crescendo / Hold the Line) may
+ *  multiply a tower's damage by more than this (lead's ruling). The core applies it. */
+export const BOOST_CAP = 10;
+/** A tower's own hit as the core sees it: s.dmg x its own and received dynamic multipliers (received capped). */
+export function ownHit(t: SimTower): number {
+  const din = t.dynDmgIn ?? 1;
+  return t.s.dmg * t.dynDmg * (t.inCap !== undefined && din > t.inCap ? t.inCap : din);
 }
 export const AB_SLOTS = 24;
-/** Percent-of-max-health hits (Heartseeker, Kill Shot, Shatter bursts, ...) never exceed this many of the
- *  source tower's own hit (s.dmg x dynamic multipliers) per hit, bosses included (lead's ruling): a tower's worth
+/** Percent-of-max-health hits (Heartseeker, Kill Shot, Shatter bursts, Chain Reaction, Culling, ...) never exceed
+ *  this many of the source tower's own hit (ownHit) per hit, bosses included (lead's ruling): a tower's worth
  *  never becomes independent of what was invested in it. Use ctx.pctHurt, which applies it. */
 export const PCT_HIT_MUL = 3;
 /** Most extra targets per shot (s.multi is clamped to this after the stats hooks). */
@@ -164,8 +175,9 @@ export interface AbilityCtx {
   /** Applies one hit (see hurt() in game.ts): crit, Exposed, Shatter, Cracked armour, shield, kill. Runs the
    *  source's preHit/hit hooks unless F_NOHOOK. Returns damage taken. Counts against the per-shot hit cap. */
   hurt(e: SimEnemy, dmg: number, src: SimTower | null, flags: number): number;
-  /** A hit of `share` of e's max health, capped at PCT_HIT_MUL x src's own hit (and at 6% of max health for
-   *  bosses' sake if the caller passes a smaller share); then like hurt(e, dmg, src, flags). */
+  /** A hit of `share` of e's max health, capped at PCT_HIT_MUL x src's own hit (ownHit), then like
+   *  hurt(e, dmg, src, flags). The amount passed to hurt is divided by src's dynamic multipliers first, since
+   *  hurt multiplies them in again, so the hit lands at min(share x maxHp, cap) before crit, Exposed and armour. */
   pctHurt(e: SimEnemy, share: number, src: SimTower, flags: number): number;
   /** Starts a new shot of t: new shot mark (e.mark === mark means already hit) and resets the 48-hit cap. */
   beginShot(t: SimTower): number;

@@ -18,7 +18,7 @@ import type {
 } from './types';
 import type { PlayOptions, SoundName } from './audio';
 import {
-  AB_SLOTS, BEAM_CROSSING, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
@@ -81,8 +81,6 @@ const TRACER_GAP = 1 / 30;   // tracer coalescing: one tracer per target slot pe
 const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
 const PICK_EPIC_RARITY = 2;
-/** Most a tower's damage can be multiplied by everything it receives (Rally boost x Ascend x live boosts). */
-const BOOST_CAP = 10;
 /** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
 const HIRE_VALUE = 0.2;
 /** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
@@ -733,8 +731,11 @@ export class Game implements GameApi {
   private finishStats(t: TowerX): void {
     const s = t.s;
     t.buffed = t.bd > 0 || t.br > 0;
-    // no stack of received boosts multiplies a tower's damage by more than BOOST_CAP (lead's ruling)
-    s.dmg *= Math.min(BOOST_CAP, (1 + t.bd) * t.ascend * (t.dynDmgIn ?? 1)) / (t.dynDmgIn ?? 1);
+    // no stack of received boosts multiplies a tower's damage by more than BOOST_CAP (lead's ruling): the
+    // static part here, the received dynamic part (dynDmgIn, written at 4 Hz) limited per hit through inCap
+    const recv = Math.min(BOOST_CAP, (1 + t.bd) * t.ascend);
+    s.dmg *= recv;
+    t.inCap = BOOST_CAP / recv;
     s.rate *= (1 + t.br) * t.coolRate * t.payRate;
     s.range += t.rangeAdd;
   }
@@ -1303,7 +1304,7 @@ export class Game implements GameApi {
         dmg = h.dmg; flags = h.flags; critAdd = h.critAdd;
         if (!(dmg > 0) || !e.alive) return 0;
       }
-      dmg *= src.dynDmg * (src.dynDmgIn ?? 1);
+      dmg *= src.dynDmg * dynIn(src);
     }
     let crit = false;
     if (flags & F_FORCECRIT) crit = true;
@@ -1336,7 +1337,7 @@ export class Game implements GameApi {
     }
     this.stats.dealt += taken;
     if (taken > this.stats.bestHit) this.stats.bestHit = taken;
-    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute) e.hp = 0;
+    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute && this.cullOk(e, src)) e.hp = 0;
     if (!(flags & F_QUIET)) {
       if (crit && this.textTokens >= 1) {
         this.textTokens--;
@@ -1372,7 +1373,7 @@ export class Game implements GameApi {
   private dot(e: EnemyX, dmg: number, src: TowerX | null): void {
     if (!(dmg > 0)) return;
     const time = this.time;
-    if (src) dmg *= src.dynDmg * (src.dynDmgIn ?? 1);
+    if (src) dmg *= src.dynDmg * dynIn(src);
     if (time < e.exposedUntil) dmg *= 1 + e.exposed;
     if (e.eflags & EF_SHATTER && time < e.frozenUntil) dmg *= 2;
     let taken = 0;
@@ -1389,8 +1390,13 @@ export class Game implements GameApi {
       e.lastSrc = src;
     }
     this.stats.dealt += taken;
-    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute) e.hp = 0;
+    if (e.hp > 0 && !e.boss && this.mods.execute > 0 && e.hp < e.maxHp * this.mods.execute && this.cullOk(e, src)) e.hp = 0;
     if (e.hp <= 0 && e.alive) this.kill(e, src);
+  }
+
+  /** Culling (a percent-of-health effect) takes at most PCT_HIT_MUL x the hitting tower's own hit. */
+  private cullOk(e: EnemyX, src: TowerX | null): boolean {
+    return !src || e.hp <= PCT_HIT_MUL * ownHit(src);
   }
 
   private kill(e: EnemyX, src: TowerX | null): void {
@@ -1446,7 +1452,10 @@ export class Game implements GameApi {
         }
       }
       if (this.mods.boom > 0 && e.hp <= 0) {
-        const dmg = e.maxHp * this.mods.boom;
+        // Chain Reaction (a percent-of-health effect): at most PCT_HIT_MUL x the killer's own hit per enemy hit
+        const ks = e.lastSrc;
+        let dmg = e.maxHp * this.mods.boom;
+        if (ks) dmg = Math.min(dmg, PCT_HIT_MUL * ownHit(ks)) / (ks.dynDmg * dynIn(ks));
         if (this.hitTokens >= 2) { this.hitTokens -= 2; this.fx.blast(e.x, e.y, BOOM_R, '#FF7A1A'); }
         const m = this.queryInto(e.x, e.y, BOOM_R, true, this.qb);
         const f = splashScale(m, SPLASH_SOFTCAP);
@@ -2008,8 +2017,8 @@ export class Game implements GameApi {
       get near() { return g.nearD; },
       hurt: (e, dmg, src, flags) => g.hurt(e, dmg, src, flags),
       pctHurt: (e, share, src, flags) => {
-        const cap = PCT_HIT_MUL * src.s.dmg * src.dynDmg * (src.dynDmgIn ?? 1);
-        return g.hurt(e, Math.min(share * e.maxHp, cap), src, flags);
+        const dmg = Math.min(share * e.maxHp, PCT_HIT_MUL * ownHit(src));
+        return g.hurt(e, dmg / (src.dynDmg * dynIn(src)), src, flags);
       },
       beginShot: () => g.beginShot(),
       get shotMark() { return g.shotMark; },
@@ -2068,6 +2077,13 @@ const EF_SHATTER = 1 << 1; // EF_IN_SHATTER (src/data/marks.ts)
  * it, so the total keeps growing (with sqrt n) but a dense swarm does not multiply area damage without limit.
  */
 function splashScale(n: number, soft: number): number { return n <= soft ? 1 : Math.sqrt(soft / n); }
+
+/** The received dynamic multiplier of a tower, limited so that everything it receives stays within BOOST_CAP. */
+function dynIn(t: TowerX): number {
+  const d = t.dynDmgIn ?? 1;
+  const c = t.inCap;
+  return c !== undefined && d > c ? c : d;
+}
 
 /** Track levels a newly built tower of `type` already has: those of the ages its family skipped. */
 function skippedLevels(type: TowerId): [number, number, number] {

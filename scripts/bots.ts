@@ -1,5 +1,6 @@
 // Bots that play only through GameApi. Used by scripts/sim.ts (balance) and tests (long-run sanity).
 import { COLS, ROWS, PERKS, TOWERS, TRACK_STEP, mulberry32 } from '../src/config';
+import { FAMILIES } from '../src/data/ages';
 import type { GameApi, PathIx, PerkDef, Tower, TowerId, Track } from '../src/types';
 
 export interface Bot {
@@ -9,16 +10,18 @@ export interface Bot {
 }
 
 /** Free tiles sorted by how much lane a tower of this range would cover there. */
-export function spots(g: GameApi, range: number): { c: number; r: number; score: number }[] {
+/** Free tiles (or, with `occupied`, every tile off the lane and scenery) by lane coverage within `range`;
+ *  `early` > 0 weights lane near the entrance more (x(1 + early) at the entrance, x1 at the exit). */
+export function spots(g: GameApi, range: number, early = 0, occupied = false): { c: number; r: number; score: number }[] {
   const out: { c: number; r: number; score: number }[] = [];
   const p = g.path;
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      if (!g.canBuild(c, r)) continue;
+      if (!g.canBuild(c, r) && !(occupied && g.towerAt(c, r))) continue;
       let score = 0;
       for (let i = 0; i < p.n; i += 4) {
         const dx = p.px[i] - (c + 0.5), dy = p.py[i] - (r + 0.5);
-        if (dx * dx + dy * dy <= range * range) score++;
+        if (dx * dx + dy * dy <= range * range) score += 1 + early * (1 - i / p.n);
       }
       out.push({ c, r, score });
     }
@@ -96,11 +99,25 @@ function buildBest(g: GameApi, type: TowerId): boolean {
       }
       return { ...s, score: n };
     }).sort((a, b) => b.score - a.score);
-  } else list = spots(g, TOWERS[type].base.range);
+  } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
   const s = list[0];
   if (!s) return false;
+  // A late family is worth a good tile: like a player, sell a cheap early tower that holds a much better one.
+  if (FAMILIES[type].firstAge > 0 && type !== 'rally') {
+    const all = spots(g, TOWERS[type].base.range, EARLY[type], true);
+    for (const o of all.slice(0, 6)) {
+      const occ = g.towerAt(o.c, o.r);
+      if (!occ || o.score < s.score * 1.3) continue;
+      if (FAMILIES[occ.type].firstAge > 0 || occ.type === 'treasury' || occ.spent > g.cost(type) * 0.5) continue;
+      g.sell(occ);
+      if (g.gold >= g.cost(type) && g.build(type, o.c, o.r)) return true;
+    }
+  }
   return g.build(type, s.c, s.r) !== null;
 }
+
+/** Placement weight of lane near the entrance: slows and pools belong ahead of the damage dealers. */
+const EARLY: Record<TowerId, number> = { shooter: 0, bombard: 0, snare: 2, storm: 0, marksman: 0, plague: 1.5, rally: 0, treasury: 0 };
 
 /** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */
 const SPLASH: Record<TowerId, number> = { shooter: 1, bombard: 3, snare: 4, storm: 1, marksman: 4, plague: 3, rally: 0, treasury: 0 };
@@ -186,8 +203,9 @@ const SPEND_WEIGHT: Record<TowerId, number> = { shooter: 1, bombard: 1, storm: 1
 /** A sensible player: a varied build in a fixed order (locked families skipped), gold spread over the tower
  *  types, best track per gold, the age step when a tower has its five upgrades, picks by a fixed plan.
  *  advance = false: never takes an age step (the "never advances" reference bot). */
-export function mixedBot(callEarly = true, advance = true, name?: string): Bot {
+export function mixedBot(callEarly = true, advance = true, name?: string, exclude: TowerId[] = []): Bot {
   let built = 0;
+  const order = MIXED_ORDER.filter((t) => !exclude.includes(t));
   return {
     name: name ?? (!advance ? 'noAdvance' : callEarly ? 'mixed' : 'mixedSafe'),
     act(g) {
@@ -199,9 +217,9 @@ export function mixedBot(callEarly = true, advance = true, name?: string): Bot {
         g.start();
       }
       for (let guard = 0; guard < 80; guard++) {
-        let next = MIXED_ORDER[built % MIXED_ORDER.length];
+        let next = order[built % order.length];
         let skip = 0;
-        while (!g.isUnlocked(next) && skip++ < MIXED_ORDER.length) next = MIXED_ORDER[++built % MIXED_ORDER.length];
+        while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
         const want = Math.min(4 + g.wave / 4, 40);
         if (g.towers.length < want && g.isUnlocked(next)) {
           if (g.gold < g.cost(next)) break; // save for the next tower

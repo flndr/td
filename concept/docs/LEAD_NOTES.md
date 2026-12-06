@@ -121,6 +121,7 @@ Reports since (2026-12-06):
   9. Perks pile up unseen (nine waiting at wave 13): ruling: first perk ever opens by itself with an explanation; after that a pulsing badge with a count; opening pauses and takes all in a row; a setting to open automatically. UI agent.
   10. Title screen still neon; some buttons under 44 px; bosses do not stand out at phone size (renderer: ground mark and crest): UI and renderer agents.
   Not testable there: a real iPhone, sound, waves past 90 in a normal run, art loading inside the Claude page viewer.
+- Run save, signatures fixed by the simulation agent and passed to the UI agent: `GameApi.snapshot(): RunSave | null` (state at the start of the current wave, taken automatically when a wave is sent; null before the first wave) and `static Game.fromSave(save: unknown, opts?): Game | null` (validates, never throws; after it the board has every tower, no enemies, `started === false`, `wave` one below the saved wave; waiting perks come back as `pendingPerks` / `pendingEpic`; the save carries the run's own permanent-upgrade levels). UI: save after each wave start and on `visibilitychange` / `pagehide`, "Continue run: wave N" on the title, tests for reloads. Sound ownership: the game plays `world_age`, `tech_level`, mass-kill, age-boss deaths and `epic_queued`; the shell plays the Advance and ability-pick sounds.
 
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).

@@ -15,9 +15,12 @@ interface Props {
   onPick: (w: number) => void;
 }
 
-const H = 190;
+const H = 230;
 const PAD = { l: 46, r: 12, t: 22, b: 24 };
 const SHORT = ['St', 'Br', 'Me', 'In', 'Mo', 'Fu'];
+/** Axis label for 10^p (p a multiple of 3), with the game's suffixes. */
+const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+function tickLabel(p: number): string { const i = p / 3; return i >= 0 && i < SUFFIX.length ? '1' + SUFFIX[i] : '1e' + p; }
 
 export function Curve({ title, color, points, wave, spans, onPick }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function Curve({ title, color, points, wave, spans, onPick }: Props) {
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} class="en-grid" />
-              <text x={PAD.l - 6} y={y(t) + 4} class="en-ax" text-anchor="end">{num(Math.pow(10, t))}</text>
+              <text x={PAD.l - 6} y={y(t) + 4} class="en-ax" text-anchor="end">{tickLabel(t)}</text>
             </g>
           ))}
           {[1, 50, 100, 150, n].map((w) => (

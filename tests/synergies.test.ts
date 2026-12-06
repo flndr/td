@@ -1557,7 +1557,11 @@ describe('synergies: whole machines', () => {
       const g = board(21, withNodes, 120);
       // more machines of the same builds, so that most of the board owns nodes
       let k = PAIRS.length;
-      for (let rep = 0; rep < 2; rep++) for (const [a, b] of PAIRS) { const nodes = pairNodes(a, b, 3); build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k++); }
+      for (let rep = 0; rep < 2; rep++) for (const [a, b] of PAIRS) {
+        if (k >= 30) break; // (the board holds 32 machines)
+        const nodes = pairNodes(a, b, 3);
+        build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k++);
+      }
       g.start();
       run(g, 20);
       for (let i = 0; i < 6 && g.enemies.length < 300; i++) { g.callWave(); run(g, 2); }

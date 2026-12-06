@@ -542,7 +542,10 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     }
     const s = await st();
     assert(s.banner, 'no banner; wave ' + s.wave + ' of ' + target);
-    await wait(500);
+    // the banner opened by itself: a tap in its first moments is ignored (the player may have been tapping)
+    await tapS('.ag-banner-go >> nth=-1', 150);
+    assert((await st()).banner, 'the banner closed inside its guard time');
+    await wait(800);
     await shot('32-age-banner');
     const txt = await page.locator('.ag-banner').innerText();
     assert(/Modern Age/.test(txt) && /40 points/.test(txt) && /Grades? IV/.test(txt), 'banner: ' + txt.slice(0, 260));

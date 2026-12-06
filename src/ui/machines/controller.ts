@@ -591,7 +591,9 @@ export function createMachineMode(env: ShellEnv) {
     const epic = port.epicWaiting() > 0; // epic picks come first
     if (force) return openItemSheet(epic);
     if (epic && epicAuto) return openItemSheet(true);
-    if (M.armed.value) return false;
+    // Nothing opens by itself while the player is busy with the tray or a machine's panel (a level-up tap may
+    // be what earned the pick): the badge counts it and it opens when the panel is closed.
+    if (M.armed.value || selM || S.move.value) return false;
     // The very first pick opens by itself (with a line about the badge); after that picks wait under the badge,
     // or open by themselves with the setting "Open perks automatically".
     if (!data.perkIntro) return openItemSheet(epic, true);

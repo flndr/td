@@ -18,10 +18,17 @@
 //    module's `ab` slots 16..23 (free in every family but the Treasury, which holds none of ours).
 //  - What the framework gained for them (all additive, free for a tower without such a node):
 //      api.ts      TierHooks.lateStats (a second stats pass that may read sibling modules), TierHooks.claim (the
-//                  killer's Rally is asked before the kill gold is counted), SynergyImpl.flags / TowerHooks.flags
-//                  (SYN_*), sibling(), AbilityCtx.zones, SimEnemy.rangedUntil / doseA / doseB.
-//      storm.ts    the chain loop's free jumps (SYN_ARC_FREE_JUMP), stormFreeChain(), stormFiring().
-//      rally.ts    queueFreeShot(), spotterMark().
+//                  killer, and the Rally whose boost it carries, are asked before the kill gold is counted),
+//                  SynergyImpl.flags / TowerHooks.flags (SYN_*), TowerHooks.watchers, sibling(), the optional
+//                  AbilityCtx.zones / shells, SimEnemy.rangedUntil / doseA / doseB / leached / weighed.
+//      registry.ts synergyIds(), synergyImpls(); the game calls a node's `picked` on its purchase and `sold` on
+//                  its refund (`built` / `sold` also run on a restore, a move and a tier refund, as for tiers).
+//      storm.ts    strike(): free jumps (SYN_ARC_FREE_JUMP) and the gold reach (SYN_ARC_GOLD); stormFreeChain(),
+//                  stormFiring(), stormSynergy.         bombard.ts  SHELL (roles, two free tag bits).
+//      shooter.ts  gunSynergy (bounces and fragments).  marksman.ts lanceBeamLength().
+//      rally.ts    queueFreeShot(), spotterMark(), BORROW_PAIR + rallySynergy (the hits of boosted weapons).
+//  - To add a node: write its `make` function, enter it in SPECS with the numbers it reads, run the fingerprint
+//    (ruleMark of its rule text) into `rule`, and give it a behaviour test in tests/synergies.test.ts.
 import { FREEZE_TIME, SHELL_FLIGHT } from '../config';
 import type { PathPoint, TowerId } from '../types';
 import type { SoundName } from '../audio';

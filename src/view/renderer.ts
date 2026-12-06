@@ -20,7 +20,7 @@ import type { Img } from './loader';
 import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
 import { buildFallbackBoard } from './fallback';
 import {
-  DayFx, STREAM_RATE, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
+  DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
   K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE,
   BEAM_CONTRAIL, BEAM_LASER, BEAM_RAIL, BEAM_COLOR, RING_SHOCK, RING_SELECT, RING_IN, PUFF_DUST, PUFF_WHITE,
   type FxHost,
@@ -1260,7 +1260,7 @@ export class SpriteRenderer implements RendererApi {
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i];
       const tf = fx.towers.get(t.id);
-      if (!tf || tf.gap >= 1 / STREAM_RATE || fx.time - tf.shot > 0.12) continue;
+      if (!tf || !tf.stream || fx.time - tf.shot > 0.15) continue;
       this.muzzle(t, this.mz2);
       const x0 = (t.x + this.mz2[0]) * S, y0 = (t.y + this.mz2[2] + 0.5 - this.mz2[1]) * S;
       const x1 = tf.ex * S, y1 = (tf.ey + 0.5 - 0.12) * S;

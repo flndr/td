@@ -80,6 +80,8 @@ export interface TowerFxState {
   fire: number; place: number; upgrade: number; age: number; barrel: number;
   /** Direct shots: time of the last one, smoothed gap between shots (s), and where the last one went. */
   shot: number; gap: number; ex: number; ey: number; kind: number;
+  /** 1 while the tower fires faster than STREAM_RATE: the renderer draws a continuous stream. */
+  stream: number;
 }
 /** A tower shooting faster than this many shots a second is drawn as a continuous stream. */
 export const STREAM_RATE = 12;
@@ -266,13 +268,16 @@ export class DayFx implements FxApi {
     const sx = x0 + this.mz[0], sz = this.mz[1], sy = y0 + this.mz[2];
     const d = Math.hypot(x1 - sx, y1 - sy);
     const k = PROJ_IX[kind];
-    // a fast gun becomes a stream (drawn by the renderer from the tower state); only every third round flies
-    const f = t ? this.towers.get(t.id) : undefined;
-    if (f) {
+    // a fast gun becomes a stream (drawn by the renderer from the tower state); only every third round flies.
+    // Fast: the tower's own fire rate says so (the simulation thins the tracers of fast guns to about 12 a second,
+    // so the observed gap alone sits right on the line), or the tracers really arrive that often.
+    const f = t ? this.towerState(t) : undefined;
+    if (f && t) {
       const g = this.time - f.shot;
       if (g > 0.0005) f.gap = f.gap * 0.7 + Math.min(1, g) * 0.3;
       f.shot = this.time; f.ex = x1; f.ey = y1; f.kind = k;
-      if (f.gap < 1 / STREAM_RATE && (f.barrel % 3) !== 0) { f.barrel++; return; }
+      f.stream = fireRate(t) > STREAM_RATE || f.gap < 0.9 / STREAM_RATE ? 1 : 0;
+      if (f.stream && (f.barrel % 3) !== 0) { f.barrel++; return; }
     }
     switch (kind) {
       case 'pebble': this.proj(k, sx, sy, sz, x1, y1, 0.12, Math.max(0.08, d / 11), 0.12 + d * 0.08); break;
@@ -707,9 +712,14 @@ export class DayFx implements FxApi {
   }
   private abilityFam = new Map<string, Family>();
 
-  towerEvent(t: Tower, kind: TowerEvent): void {
+  private towerState(t: Tower): TowerFxState {
     let f = this.towers.get(t.id);
-    if (!f) { f = { fire: -9, place: -9, upgrade: -9, age: -9, barrel: 0, shot: -9, gap: 1, ex: 0, ey: 0, kind: 0 }; this.towers.set(t.id, f); }
+    if (!f) { f = { fire: -9, place: -9, upgrade: -9, age: -9, barrel: 0, shot: -9, gap: 1, ex: 0, ey: 0, kind: 0, stream: 0 }; this.towers.set(t.id, f); }
+    return f;
+  }
+
+  towerEvent(t: Tower, kind: TowerEvent): void {
+    const f = this.towerState(t);
     const fam = towerFamily(t);
     const age = towerAge(t);
     switch (kind) {
@@ -845,6 +855,12 @@ export class DayFx implements FxApi {
     if (k === 'pebble' || k === 'arrow' || k === 'bolt') { if (rnd() < 0.35) this.p(K_PUFF, PUFF_DUST, x, y, 0.03, 0, 0, 0.1, 0.35, 0.05, 0.1, 2); }
     else if (k === 'laser') { if (rnd() < 0.5) this.p(K_GLINT, GLINT_CYAN, x, y, 0.12, 0, 0, 0, 0.15, 0.08, 0, 0); }
   }
+}
+
+/** Shots a second of a tower, boosts included (dynamic multipliers read defensively). */
+function fireRate(t: Tower): number {
+  const x = t as Tower & { dynRate?: number; dynRateIn?: number };
+  return (t.s?.rate ?? 0) * (x.dynRate ?? 1) * (x.dynRateIn ?? 1);
 }
 
 /** Snare pulse colours per age: tar, net hemp, caltrop iron, barbed wire, nitrogen frost, stasis cyan. */

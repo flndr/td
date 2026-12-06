@@ -7,7 +7,7 @@
 //  - secondary damage (Ricochet bounces, Shrapnel fragments) uses F_NOHOOK and never recurses;
 //  - tracers go through ctx.tracer (the core keeps one per target slot per 1/30 s); above 15 shots/s the module
 //    also thins them to one batch per STREAM_GAP (tracers live ~0.09 s, so the batches join into a stream line);
-//  - sounds go through ctx.towerSound (at most one per tower per 60 ms).
+//  - sounds go through ctx.towerSound (at most one per tower per 60 ms), with pitch/volume from one shared object.
 // Numbers come from src/data/abilities.ts through num().
 import { defineFamily, num, tier } from './define';
 import {
@@ -17,7 +17,7 @@ import {
 import { burn, isSlowed, shred, slow } from './statuses';
 import { EF_FAMILY, TM_SPUN } from '../data/marks';
 import { AGES, fireSound } from '../audio-map';
-import type { SoundName } from '../audio';
+import type { PlayOptions, SoundName } from '../audio';
 
 // ---------------------------------------------------------------- numbers (generated data)
 const V1_EXTRA = num('shooter.volley.1', 'extra_targets');
@@ -88,6 +88,7 @@ const TGT: SimEnemy[] = [];   // main targets / barrage targets
 const LINE: SimEnemy[] = [];  // pierce and golden line
 const BOUNCE: SimEnemy[] = []; // Ricochet search
 const FRAG: SimEnemy[] = [];  // Shrapnel search
+const SND: PlayOptions = { vol: 1, pitch: 1 };  // reused for every sound (no allocation)
 const FIRE_SND: readonly SoundName[] = AGES.map((a) => fireSound('shooter', a));
 
 // State of the shot being fired by fire() (hit hooks run synchronously inside ctx.hurt and read it).
@@ -223,7 +224,11 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   }
   curT = null;
 
-  ctx.towerSound(t, FIRE_SND[t.age]);
+  // Hailstorm: higher and quieter so the stream is not louder than the board; Wind-Up: pitch rises with spin;
+  // Golden Shot: louder and lower.
+  if (gold) { SND.vol = 1; SND.pitch = 0.75; }
+  else { SND.vol = pb >= 1 ? 0.7 : 1; SND.pitch = (pb >= 1 ? 1.1 : 1) + 0.15 * ab[S_SPIN]; }
+  ctx.towerSound(t, FIRE_SND[t.age], SND);
   return true;
 }
 
@@ -259,7 +264,7 @@ function ricochet(t: SimTower, e: SimEnemy, _taken: number, crit: boolean, ctx: 
       ctx.fx.ability('shooter.volley.3', cur.x, cur.y, best.x, best.y, b, t);
       if (b >= RICO_MAX || !c) t.ab[S_FX_AT] = ctx.time + FX_GAP;
     }
-    if (c) ctx.towerSound(t, 'crit');
+    if (c) { SND.vol = 0.8; SND.pitch = 1 + 0.15 * b; ctx.towerSound(t, 'crit', SND); } // rises per bounce
     if (!c) break;
     cur = best;
   }

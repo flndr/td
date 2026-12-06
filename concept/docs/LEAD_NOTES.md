@@ -116,7 +116,7 @@ Not started:
 - Nobody has heard any sound.
 - Whether the new build's art files load inside the Claude app's page viewer (first multi-file build).
 - Balance is in flux; individual family measurements contradict each other (see the cross-family summary in `ABILITY_NOTES.md`).
-- The lead's own quick test of the new build could not place towers (its script's taps did not arm the tray); the UI agent's touch tests through the real game did pass.
+- Placement by tapping IS verified now (independent playtester, built page, real touch at 390 x 844): tap a tower in the tray (it arms, with a hint and Cancel), tap a tile, tower built; it stays armed for more; dragging from the tray also builds. The lead's earlier failure was its own script (the tray listens on pointerdown and ignores click). Minor: the tray's bottom row runs about 2 px past an 844 px viewport with no bottom safe-area room.
 
 ## Facts about this environment worth remembering
 

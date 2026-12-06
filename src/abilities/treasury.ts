@@ -2,8 +2,9 @@
 //
 // How a payout flows (FINAL.md Treasury "Checks" and treasury.md "Converters"):
 //   amount (s.income) -> Jackpot roll (x0.45 or x8, applied to the whole payout, converted shares included)
-//   -> split into EQUAL shares: one for gold, one per converter owned (Mercenaries, Tuition)
-//   -> Private Army takes the gold share into Mercenaries too (ratio 3); Wonder takes the gold share into Wonder
+//   -> split into shares: one for gold, one per converter owned (Mercenaries, Tuition), weighted by the data's
+//      `share` so that each converter alone takes exactly its share and at 0.5 all shares are equal (FINAL.md)
+//   -> Private Army uses its own share (1 = the whole payout) and ratio; Wonder takes the gold share into Wonder
 //      progress 1:1
 //   -> the gold share is returned to the core, which pays it (timer, or ctx.payout for Harvest's payouts); hired
 //      gold becomes a volley pegged to ctx.hpPerGold, Tuition becomes XP pegged to ctx.xpPerGold.
@@ -49,11 +50,14 @@ const SIEGE_R = num('treasury.mercenaries.3', 'radius');
 const PAY_REACH = num('treasury.mercenaries.4', 'reach');
 const PAY_MUL = num('treasury.mercenaries.4', 'rate_mul');
 const ARMY_RATIO = num('treasury.mercenaries.5', 'ratio');
+const MERC_SHARE = num('treasury.mercenaries.1', 'share');
+const ARMY_SHARE = num('treasury.mercenaries.5', 'share');
 const PATRON_REACH = num('treasury.patron.1', 'reach');
 const PATRON_MUL = num('treasury.patron.1', 'price_mul');
 const HARVEST_N = num('treasury.patron.2', 'per_clear');
 const HARVEST_CALL = num('treasury.patron.2', 'per_early_call');
 const TUITION_RATIO = num('treasury.patron.3', 'ratio');
+const TUITION_SHARE = num('treasury.patron.3', 'share');
 const JP_LOW = num('treasury.patron.4', 'low');
 const JP_HIGH = num('treasury.patron.4', 'high');
 const JP_CHANCE = num('treasury.patron.4', 'chance');
@@ -115,14 +119,30 @@ export function payoutTimerStopped(t: Tower): boolean { return t.type === 'treas
 export interface PayoutSplit { gold: number; mercenaries: number; xp: number; wonder: number; harvest: boolean; jackpot: boolean }
 export function payoutSplit(t: Tower): PayoutSplit {
   const tt = t as SimTower;
-  const merc = owns(tt, 1, 1), tuition = owns(tt, 2, 3);
-  const share = 1 / (1 + (merc ? 1 : 0) + (tuition ? 1 : 0));
-  let gold = share;
-  let hire = merc ? share : 0;
-  let wonder = 0;
-  if (owns(tt, 1, 5)) { hire += gold; gold = 0; }
-  if (owns(tt, 2, 5)) { wonder = gold; gold = 0; }
-  return { gold, mercenaries: hire, xp: tuition ? share : 0, wonder, harvest: owns(tt, 2, 2), jackpot: owns(tt, 2, 4) };
+  splitOf(tt);
+  return { gold: SPLIT.gold, mercenaries: SPLIT.hire, xp: SPLIT.xp, wonder: SPLIT.wonder, harvest: owns(tt, 2, 2), jackpot: owns(tt, 2, 4) };
+}
+
+/** Fractions of one payout (after the Jackpot roll) in SPLIT. Each converter has a weight from its data `share`
+ *  (w = share / (1 - share): alone it takes exactly `share`; the gold share has weight 1), so at share 0.5 the
+ *  shares are equal ("one for gold and one per converter", FINAL.md); a share of 1 takes the whole payout.
+ *  Private Army uses its own share; Wonder takes what would have been gold. Allocation-free. */
+const SPLIT = { gold: 0, hire: 0, xp: 0, wonder: 0 };
+const weight = (sh: number): number => (sh >= 1 ? Infinity : sh > 0 ? sh / (1 - sh) : 0);
+function splitOf(t: SimTower): void {
+  const wm = owns(t, 1, 5) ? weight(ARMY_SHARE) : owns(t, 1, 1) ? weight(MERC_SHARE) : 0;
+  const wt = owns(t, 2, 3) ? weight(TUITION_SHARE) : 0;
+  let g: number, m: number, x: number;
+  if (wm === Infinity || wt === Infinity) {
+    const n = (wm === Infinity ? 1 : 0) + (wt === Infinity ? 1 : 0);
+    g = 0; m = wm === Infinity ? 1 / n : 0; x = wt === Infinity ? 1 / n : 0;
+  } else {
+    const sum = 1 + wm + wt;
+    g = 1 / sum; m = wm / sum; x = wt / sum;
+  }
+  SPLIT.wonder = 0;
+  if (owns(t, 2, 5)) { SPLIT.wonder = g; g = 0; }
+  SPLIT.gold = g; SPLIT.hire = m; SPLIT.xp = x;
 }
 
 /** Everything the panel needs to say what this Treasury's payouts became (allocates: UI only). */
@@ -272,15 +292,11 @@ function payout(t: SimTower, amount: number, ctx: AbilityCtx): number {
     if (mul > 1) { kind |= PK_JACKPOT; ctx.fx.shake(0.15); sfx(t, 'bonus', ctx); }
   }
   amount *= mul;
-  // Equal shares: gold + one per converter.
-  const merc = owns(t, 1, 1), tuition = owns(t, 2, 3);
-  const share = amount / (1 + (merc ? 1 : 0) + (tuition ? 1 : 0));
-  let gold = share;
-  let hire = merc ? share : 0;
-  let wonder = 0;
-  if (owns(t, 1, 5)) { hire += gold; gold = 0; }
-  if (owns(t, 2, 5)) { wonder = gold; gold = 0; }
-  const xp = tuition ? TUITION_RATIO * share * ctx.xpPerGold : 0;
+  // Shares: gold + one per converter (splitOf).
+  splitOf(t);
+  const gold = SPLIT.gold * amount, hire = SPLIT.hire * amount, wonder = SPLIT.wonder * amount;
+  const tuition = SPLIT.xp * amount;
+  const xp = tuition > 0 ? TUITION_RATIO * tuition * ctx.xpPerGold : 0;
 
   if (xp > 0) {
     ctx.addXp(xp);
@@ -302,7 +318,7 @@ function payout(t: SimTower, amount: number, ctx: AbilityCtx): number {
   if (owns(t, 1, 4)) paymasterCoins(t, ctx);
   if (gold > 0) kind |= PK_GOLD;
 
-  a[AB_LAST_AMT] = amount; a[AB_LAST_GOLD] = gold; a[AB_LAST_TUITION] = tuition ? share : 0; a[AB_LAST_HIRE] = hire; a[AB_LAST_XP] = xp;
+  a[AB_LAST_AMT] = amount; a[AB_LAST_GOLD] = gold; a[AB_LAST_TUITION] = tuition; a[AB_LAST_HIRE] = hire; a[AB_LAST_XP] = xp;
   a[AB_LAST_WONDER] = wonder; a[AB_LAST_MUL] = mul; a[AB_LAST_KIND] = kind;
   a[AB_SUM_GOLD] += gold; a[AB_SUM_HIRE] += hire; a[AB_SUM_XP] += xp; a[AB_SUM_WONDER] += wonder; a[AB_PAYOUTS]++;
   return gold;

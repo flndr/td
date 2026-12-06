@@ -8,7 +8,7 @@ import { Frame } from './common';
 import { examples } from './examples';
 import { IcNext, IcStar } from './icons';
 import { Portrait } from './portrait';
-import { build, go, newTower, openTower } from './store';
+import { build, newTower, openTower, reopen } from './store';
 
 export function Roster(): JSX.Element {
   const ex = useMemo(() => examples(), []);
@@ -18,7 +18,7 @@ export function Roster(): JSX.Element {
   return (
     <Frame title="Towers" sub="Every tower is a build"
       foot={cont
-        ? <button type="button" class="rp-btn rp-btn-cyan rp-wide" onClick={() => go('tower')}>Continue: {cont}<IcNext /></button>
+        ? <button type="button" class="rp-btn rp-btn-cyan rp-wide" onClick={reopen}>Continue: {cont}<IcNext /></button>
         : <p class="rp-foot-note">Pick a weapon to start a tower at level 1, or open a ready example.</p>}>
       {ex.length > 0 && (
         <section class="rp-sec">
@@ -27,7 +27,7 @@ export function Roster(): JSX.Element {
             {ex.map((e) => {
               const s = sheet(e.build);
               return (
-                <button key={e.id} type="button" class="rp-ex" onClick={() => openTower(e.build, e.sub)}>
+                <button key={e.id} type="button" class="rp-ex" onClick={() => openTower(e.build)}>
                   <Portrait weapon={e.build.weapon} spec={s.spec?.id ?? null} secondary={e.build.secondary} class="rp-ex-pic" label={e.title} />
                   <span class="rp-ex-t"><b>{e.title}</b><span>{e.sub}</span></span>
                   <span class="rp-ex-n"><span class="rp-lbl">DPS</span><b class="rp-num">{e.dps}</b><span class="rp-lbl">Lv {e.build.level}</span></span>

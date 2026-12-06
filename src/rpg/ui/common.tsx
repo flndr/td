@@ -5,13 +5,13 @@ import type { NodeState, PairId, TreeId, WeaponId } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
 import { IcBack, IcCheck, IcCross, IcDot, IcLock, IcStar } from './icons';
 
-export function Frame({ title, sub, onBack, right, children, foot, bodyClass = '' }: {
-  title: string; sub?: string; onBack?: () => void; right?: ComponentChildren; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
+export function Frame({ title, sub, onBack, backLabel = 'Back', right, children, foot, bodyClass = '' }: {
+  title: string; sub?: string; onBack?: () => void; backLabel?: string; right?: ComponentChildren; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
 }): JSX.Element {
   return (
     <div class="rp-frame">
       <header class="rp-head">
-        {onBack ? <button type="button" class="rp-icon" aria-label="Back" onClick={onBack}><IcBack /></button> : <span class="rp-head-gap" />}
+        {onBack ? <button type="button" class="rp-icon" aria-label={backLabel} onClick={onBack}><IcBack /></button> : <span class="rp-head-gap" />}
         <div class="rp-head-t"><h1>{title}</h1>{sub && <span>{sub}</span>}</div>
         <div class="rp-head-r">{right}</div>
       </header>

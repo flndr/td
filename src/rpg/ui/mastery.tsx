@@ -9,12 +9,13 @@ import { Glyph } from './bridge';
 import { Frame, Points, wname } from './common';
 import { IcCheck, IcLock, IcStar } from './icons';
 import { Portrait } from './portrait';
-import { build, candidate, confirmSecondary, go, say, theSheet } from './store';
+import { useUi } from './ctx';
 
-export function Mastery(): JSX.Element | null {
-  const s = theSheet.value;
-  const b = build.value;
-  if (!s || !b) return null;
+export function Mastery(): JSX.Element {
+  const ui = useUi();
+  const { candidate } = ui;
+  const s = ui.sheet.value;
+  const b = ui.build.value;
   const opts = secondaryOptions(b);
   const pickId: WeaponId | null = candidate.value && opts.some((o) => o.weapon === candidate.value) ? candidate.value : opts[0]?.weapon ?? null;
   const pick = opts.find((o) => o.weapon === pickId) ?? null;
@@ -22,19 +23,22 @@ export function Mastery(): JSX.Element | null {
   const cost = gw?.cost[0] ?? RULES.gateway.cost;
   const already = b.secondary;
   const confirm = (): void => {
-    if (pick && confirmSecondary(pick.weapon)) { say(`${wname(pick.weapon)} mastery unlocked.`); go('trees', 'secondary'); }
+    if (pick && ui.pick(pick.weapon)) { ui.say(`${wname(pick.weapon)} mastery unlocked.`); ui.go('trees', 'secondary'); }
   };
   return (
-    <Frame title="Secondary mastery" sub={`for the ${s.weapon.name}${s.spec ? ' · ' + s.spec.keystoneName : ''}`} onBack={() => go('tower')}
+    <Frame title="Secondary mastery" sub={`for the ${s.weapon.name}${s.spec ? ' · ' + s.spec.keystoneName : ''}`} onBack={() => ui.back()}
       right={<Points free={s.pointsFree} />}
       foot={pick && (
+        <>
+        {!already && !pick.can && pick.blockers[0] && <p class="rp-foot-why"><IcLock size={13} /> {pick.blockers[0]}</p>}
         <button type="button" class="rp-btn rp-btn-purple rp-wide" disabled={!pick.can || !!already} onClick={confirm}>
           {already ? `${wname(already)} is fitted` : `Unlock ${wname(pick.weapon)} mastery`}
           {!already && <span class="rp-cost"><IcStar size={14} /> {cost}</span>}
         </button>
+        </>
       )}>
       {already && (
-        <p class="rp-warn">This tower already has the {wname(already)} mastery. Reset its points on the tower page to choose another.</p>
+        <p class="rp-warn">This tower already has the {wname(already)} mastery. {ui.host.reset ? 'Reset its points on the tower page to choose another.' : 'It stays for this tower.'}</p>
       )}
       <div class="rp-sgrid" role="radiogroup" aria-label="Secondary weapon">
         {opts.map((o) => {

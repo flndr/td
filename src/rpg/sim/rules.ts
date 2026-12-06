@@ -76,13 +76,24 @@ export const MAX_TOWERS = 30;
 export const PRICE = { base: 100, growth: 1.25 };
 /** Selling refunds this share of the placing price and of the training gold. Experience is lost. */
 export const SELL = { price: 0.7, training: 0.5 };
+/** Moving a tower: a fee of this share of the gold spent on it; it stands still for `pause` seconds. */
+export const MOVE = { fee: 0.1, pause: 1 };
+/** Gold to reset a tower's points (the lead: free for now). */
+export const RESPEC_COST = 0;
+/** Weapons whose attack hits an area or a crowd: they are offered the 'thickest' targeting. */
+export const AREA_WEAPONS: readonly string[] = ['cannon', 'missile', 'arc'];
 
-/** The pace we aim at for a tower that fights all the time and gets an average share of the board's work:
- *  level 10 at wave 10, level 20 at wave 30, level 30 at wave 60, level 40 at about wave 100. */
-export const PACE = [[1, 1], [10, 10], [30, 20], [60, 30], [100, 40]] as const;
+/** The pace (the lead's ruling, phase 2) for a tower that fights all the time with an average share of the
+ *  board's work: level 10 by wave 8, 20 by wave 25, 30 by wave 45, 40 by wave 70. */
+export const PACE = [[1, 1], [8, 10], [25, 20], [45, 30], [70, 40]] as const;
 
-/** Experience one average tower earns in wave w: 125 x 1.03^(w-1) (with RULES.xpToNext, the pace above). */
-export function towerXp(w: number): number { return 125 * Math.pow(1.03, Math.max(0, w - 1)); }
+/** Experience one average tower earns in wave w (geometric between knots, then +4% a wave), fitted with
+ *  RULES.xpToNext to PACE. A tower placed late earns by the same wave curve, so it catches up quickly. */
+export const TOWER_XP = [[1, 150], [8, 230], [25, 520], [45, 1250], [70, 2900]] as const;
+export function towerXp(w: number): number {
+  const last = TOWER_XP[TOWER_XP.length - 1];
+  return w > last[0] ? last[1] * Math.pow(1.04, w - last[0]) : knot(TOWER_XP, Math.max(1, w), true);
+}
 
 /** Towers we expect on the board at wave w (the economy below affords about this many). */
 export function expectedTowers(w: number): number { return Math.min(24, 2 + w / 6); }
@@ -92,6 +103,11 @@ export function expectedTowers(w: number): number { return Math.min(24, 2 + w / 
  *  the enemy's worth: experience = (1 - KILL_XP) x worth x damage / health, + KILL_XP x worth on the kill. */
 export function waveXp(w: number): number { return towerXp(w) * expectedTowers(w); }
 export const KILL_XP = 0.2;
+/** Assists (the lead's ruling): a tower that put a status, mark, pull or tag on an enemy in its last
+ *  `window` seconds counts, when it dies, as if it had dealt `share` of its health (a top-up of the damage part
+ *  for towers that dealt less). A tower's assist experience in a wave is at most `cap` x its own damage
+ *  experience in that wave, so one cheap slow cannot farm. */
+export const ASSIST = { window: 3, share: 0.15, cap: 1 };
 
 /** Kill gold of a whole wave: 60 x 1.04^(w-1). Spread over its enemies by their kind's gold weight. */
 export function waveGold(w: number): number { return 60 * Math.pow(1.04, Math.max(0, w - 1)); }

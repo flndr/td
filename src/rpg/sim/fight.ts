@@ -19,16 +19,17 @@ import {
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
   type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
   type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
-  type WavePreview, type Zone, type ZoneSpec,
+  type WavePreview, type Zone, type ZoneSpec, type FightSave,
 } from './contract';
 import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from './board';
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  ARMOR_FLOOR, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, MAX_TOWERS, PRICE,
-  PROC, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate, xpBetween, type KindDef,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING,
+  MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
+  xpBetween, type KindDef,
 } from './rules';
-import { makeWave, type WaveDef } from './waves';
+import { makeWave, type Spawn, type WaveDef } from './waves';
 
 const NT = BOARD_COLS * BOARD_ROWS;
 const bit = (c: Cause) => 1 << CAUSES.indexOf(c);
@@ -36,10 +37,19 @@ const ATTACK_BIT = bit('attack');
 const DEFAULT_LISTENS = bit('attack') | bit('repeat');
 const DOT_LIKE = bit('dot') | bit('zone') | bit('link');
 const SHELL_FLIGHT = 0.6;
+const SHELL_BASE = 0.35;    // a shell's flight: 0.35 s + distance / SHELL_SPEED
+const SHELL_SPEED = 9;
+const SHELL_HEIGHT = 1.2;
+const MISSILE_TURN = 5;     // rad/s, growing with age so a missile never circles its target for ever
+const MISSILE_TURN_GROWTH = 12;
+const PJ_RADIUS = 0.06;
 const BULLET_SPEED = 30;
 const HIT_EVENTS_PER_TICK = 64;
 const MAX_EVENTS = 8192;
 const MAX_TAGS = LIMITS.tagsPerEnemy;
+const ASSIST_SLOTS = 6;
+const ALL_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near', 'thickest'];
+const PLAIN_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near'];
 
 const DELIVERY: Record<WeaponId, Delivery> = {
   gunner: 'projectile', cannon: 'shell', missile: 'homing', railgun: 'line', arc: 'bolt', beam: 'beam',
@@ -70,6 +80,11 @@ class En implements EnemyView {
   readonly tVal = new Float64Array(MAX_TAGS);
   readonly tUntil = new Float64Array(MAX_TAGS);
   readonly burns: Burn[] = [];
+  // assists: towers that touched it (status, mark, tag) or hurt it, when, and how much they dealt
+  readonly aTw = new Int32Array(ASSIST_SLOTS).fill(-1);
+  readonly aAt = new Float64Array(ASSIST_SLOTS);
+  readonly aDealt = new Float64Array(ASSIST_SLOTS);
+  riderXp = 0;
   get big(): boolean { return this.r >= 0.2; }
   statusClass(): 'normal' | 'large' | 'champion' | 'boss' {
     return this.rank === 'boss' ? 'boss' : this.rank === 'champion' ? 'champion' : this.big ? 'large' : 'normal';
@@ -101,7 +116,7 @@ class Pj implements ProjectileView {
   id = 0; kind: ProjectileKind = 'bullet'; look = ''; tower = -1; weapon: WeaponId = 'gunner';
   x = 0; y = 0; z = 0; angle = 0; x0 = 0; y0 = 0; tx = 0; ty = 0; t = 0; size = 1;
   alive = false; lob = false; flight = 0; age = 0; targetId = -1; target: En | null = null;
-  pierced = 0; kills = 0; owner: Tw | null = null;
+  pierced = 0; kills = 0; owner: Tw | null = null; dist = 0; maxDist = 8; toPoint = false; chase = false;
   readonly shot = new ShotImpl();
   readonly hits: En[] = [];
 }
@@ -126,7 +141,10 @@ class Tw implements TowerView {
   activity: TowerActivity = 'idle'; target = -1; recoil = 0; shots = 0;
   spin = 0; focus = 0; lock = 0; charge = 0; pips = 0; pipsMax = 0;
   dealt = 0; kills = 0; spent = 0; born = 0;
+  readonly dealtBy: Record<string, number> = {};
+  pausedUntil = 0;
   // internal
+  alive = true; dmgXpWave = 0; assistWave = 0; pickAt = 0;
   price = 0; training = 0; cd = 0; tgt: En | null = null; hold = false; xpGain = 0; xpShown = 0; xpEvtAt = 0;
   live: Live = { damage: 1, rate: 1, range: 1, crit: 0, critMult: 0, armorIgnore: 0 };
   insts: Inst[] = [];
@@ -146,18 +164,19 @@ class ZoneImpl implements Zone, FieldView {
   id = 0; kind: FieldKind = 'field'; look = ''; tower = -1; line = false;
   x = 0; y = 0; x1 = 0; y1 = 0; r = 0; born = 0; until = 0; power = 1; dps = 0; mechanic = '';
   every = 0.25; next = 0; once = false; hitIds: number[] = []; followTower = false; followId = -1; alive = true;
+  followEn: En | null = null; followPj: Pj | null = null;
   owner: Tw | null = null; inst: Inst | null = null;
   end(): void { this.until = -1; }
 }
 
 class LinkImpl implements LinkView {
   id = 0; kind: LinkKind = 'tether'; look = ''; tower = -1; x0 = 0; y0 = 0; x1 = 0; y1 = 0; a = -1; b = -1; power = 0; width = 0.08;
-  aEn: En | null = null; bEn!: En; age = 0; dps = 0; toA = true; until = 0; mechanic = ''; next = 0; alive = true;
+  aEn: En | null = null; pj: Pj | null = null; pjId = -1; bEn!: En; age = 0; dps = 0; toA = true; until = 0; mechanic = ''; next = 0; alive = true;
   owner: Tw | null = null; inst: Inst | null = null;
 }
 // LinkView carries the ends as ids (a, b); mechanics get a facade (linkFacade) whose a and b are Foes.
 
-interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
+interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean; save?: FightSave }
 
 type ActionType = 'damage' | 'explode' | 'chain' | 'launch' | 'repeat' | 'full';
 class Action {
@@ -182,6 +201,12 @@ function blankChain(): ChainSpec {
 export function createFight(opts: FightOptions = {}): FightApi { return new Fight(opts); }
 /** The same fight with the test controls (FightTest). Tests and bots only. */
 export function createTestFight(opts: FightOptions = {}): FightTest { return new Fight(opts); }
+/** A fight from a save (FightApi.save): the same seed and state; mechanics and options as given. */
+export function loadFight(save: FightSave, opts: FightOptions = {}): FightApi {
+  const f = new Fight({ ...opts, seed: save.seed });
+  f.restore(save);
+  return f;
+}
 
 class Fight implements FightTest {
   // ---- read side ----
@@ -202,6 +227,9 @@ class Fight implements FightTest {
   private readonly rng: Rng;
   private readonly reg: ReturnType<typeof buildRegistry>;
   private nextId = 1;
+  private readonly byId = new Map<number, Tw>();
+  private seed = 1;
+  private readonly splits: { d: number; off: number; hp: number; run: WaveRun | null; wave: number; pushed: number; xp: number }[] = [];
   private acc = 0;
   private runs: WaveRun[] = [];
   private readonly waveCache = new Map<number, WaveDef>();
@@ -238,7 +266,8 @@ class Fight implements FightTest {
   private endGroup(): void { this.group = 0; this.groupSize = 1; }
 
   constructor(opts: FightOptions) {
-    this.rng = new Rng((opts.seed ?? 1) | 0);
+    this.seed = (opts.seed ?? 1) | 0;
+    this.rng = new Rng(this.seed);
     this.ln = buildLane(opts.waypoints);
     this.lane = this.ln;
     this.noBuild = unbuildable(this.ln, !opts.waypoints);
@@ -253,12 +282,16 @@ class Fight implements FightTest {
     return c >= 0 && r >= 0 && c < BOARD_COLS && r < BOARD_ROWS && !this.noBuild[r * BOARD_COLS + c];
   }
   towerAt(c: number, r: number): TowerView | null { return this.towers.find((t) => t.c === c && t.r === r) ?? null; }
-  tower(id: number): TowerView | null { return this.towers.find((t) => t.id === id) ?? null; }
+  tower(id: number): TowerView | null { return this.byId.get(id) ?? null; }
+  modes(id: number): readonly TargetMode[] {
+    const t = this.byId.get(id);
+    return t && AREA_WEAPONS.includes(t.weapon) ? ALL_MODES : PLAIN_MODES;
+  }
   enemy(id: number): EnemyView | null {
     for (const e of this.enemies) if (e.id === id && e.alive) return e;
     return null;
   }
-  private tw(id: number): Tw | null { return this.towers.find((t) => t.id === id) ?? null; }
+  private tw(id: number): Tw | null { return this.byId.get(id) ?? null; }
   private waveDef(w: number): WaveDef {
     let d = this.waveCache.get(w);
     if (!d) {
@@ -316,6 +349,7 @@ class Fight implements FightTest {
     t.id = this.nextId++; t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5; t.weapon = weapon;
     t.price = q.cost; t.spent = q.cost; t.born = this.time;
     this.towers.push(t);
+    this.byId.set(t.id, t);
     this.takeSheet(t, t.build);
     const ev = this.emit('place', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = weapon; ev.amount = q.cost; }
@@ -338,6 +372,8 @@ class Fight implements FightTest {
     for (const l of this.links) if (l.owner === t) l.until = -1;
     for (const p of this.projectiles) if (p.owner === t) { p.owner = null; p.tower = -1; }
     this.towers.splice(this.towers.indexOf(t), 1);
+    this.byId.delete(t.id);
+    t.alive = false;
     const ev = this.emit('sell', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.amount = refund; }
     return { ok: true, refund };
@@ -382,7 +418,10 @@ class Fight implements FightTest {
   respec(id: number): Result<{ tower: TowerView }> {
     const t = this.tw(id);
     if (!t) return this.refuse('tower', 'There is no such tower.');
-    return this.setBuild(id, modelReset({ ...t.build, level: t.level, xp: t.xp }));
+    if (this.gold < RESPEC_COST) return this.refuse('gold', `Resetting the points costs ${RESPEC_COST} gold.`);
+    const r = this.setBuild(id, modelReset({ ...t.build, level: t.level, xp: t.xp }));
+    if (r.ok) this.gold -= RESPEC_COST;
+    return r;
   }
 
   trainQuote(id: number, levels: number | 'max'): TrainQuote {
@@ -424,8 +463,34 @@ class Fight implements FightTest {
   setTargeting(id: number, mode: TargetMode): Result {
     const t = this.tw(id);
     if (!t) return this.refuse('tower', 'There is no such tower.');
+    if (!this.modes(id).includes(mode)) return this.refuse('build', `${WEAPONS[t.weapon].name} towers cannot aim at the thickest crowd.`);
     t.targeting = mode;
     return { ok: true };
+  }
+
+  moveQuote(id: number, c: number, r: number): { ok: boolean; cost: number; afford: boolean; reason: string } {
+    const t = this.tw(id);
+    if (!t) return { ok: false, cost: 0, afford: false, reason: 'There is no such tower.' };
+    const cost = Math.ceil(t.spent * MOVE.fee);
+    const reason = this.over ? 'The run is over.' : !this.buildable(c, r) ? 'Towers cannot stand on the lane or the scenery.'
+      : this.towerAt(c, r) ? 'A tower already stands there.' : '';
+    const ok = reason === '';
+    const afford = ok && this.gold >= cost;
+    return { ok, cost, afford, reason: ok && !afford ? `Moving costs ${cost} gold (you have ${Math.floor(this.gold)}).` : reason };
+  }
+
+  move(id: number, c: number, r: number): Result<{ cost: number }> {
+    const q = this.moveQuote(id, c, r);
+    const t = this.tw(id);
+    if (!t) return this.refuse('tower', q.reason);
+    if (!q.ok) return this.refuse(this.over ? 'over' : 'tile', q.reason);
+    if (!q.afford) return this.refuse('gold', q.reason);
+    this.gold -= q.cost;
+    const ev = this.emit('move', t.x, t.y);
+    t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5;
+    t.pausedUntil = this.time + MOVE.pause;
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = t.x; ev.y1 = t.y; ev.amount = q.cost; }
+    return { ok: true, cost: q.cost };
   }
 
   callWave(): Result<{ wave: number; bonus: number }> {
@@ -528,9 +593,11 @@ class Fight implements FightTest {
   private countdownFull = 1;
 
   private sendWave(): void {
+    const save = this.snapshot();
     this.wave++;
     const def = this.waveDef(this.wave);
-    this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false });
+    this.runs.push({ def, i: 0, t: 0, left: def.spawns.length, cleared: false, save });
+    for (const t of this.towers) { t.dmgXpWave = 0; t.assistWave = 0; }
     const last = def.spawns.length ? def.spawns[def.spawns.length - 1].t : 0;
     this.nextWaveIn = this.countdownFull = last + WAVE_GAP;
     const ev = this.emit('waveStart', BOARD_COLS / 2, 0);
@@ -549,39 +616,41 @@ class Fight implements FightTest {
       const sp = run.def.spawns;
       run.t += dt;
       while (run.i < sp.length && sp[run.i].t <= run.t && this.enemies.length < HARD_CAP) {
-        this.spawnEnemy(run, run.i);
+        this.spawnEnemy(run, run.def.spawns[run.i], false, run.def.wave);
         run.i++;
       }
     }
   }
 
-  private spawnEnemy(run: WaveRun, i: number): En {
-    const s = run.def.spawns[i];
+  private spawnEnemy(run: WaveRun | null, s: Spawn, plain: boolean, wave: number): En {
     const def = KINDS[s.kind];
     const e = this.enPool.pop() ?? new En();
-    e.id = this.nextId++; e.alive = true; e.kind = s.kind; e.rank = s.rank; e.wave = run.def.wave; e.def = def; e.run = run;
+    e.id = this.nextId++; e.alive = true; e.kind = s.kind; e.rank = s.rank; e.wave = wave; e.def = def; e.run = run;
     let hp = s.hp, gold = s.gold, xp = s.xp, spd = 1;
-    if (s.rank === 'normal') {
+    if (s.rank === 'normal' && !plain) {
       hp *= 1 - SPREAD.hp / 2 + SPREAD.hp * this.rng.next();
       spd = 1 - SPREAD.speed / 2 + SPREAD.speed * this.rng.next();
       if (this.rng.next() < ELITE.chance) { hp *= ELITE.hp; gold *= ELITE.hp; xp *= ELITE.hp; e.rank = 'elite'; }
     }
+    // a splitter's worth includes its riders' (half its health): they take their part when released
+    e.riderXp = def.split > 0 ? (xp * (0.5 / 1.5)) / def.split : 0;
+    if (def.split > 0) xp *= 1 / 1.5;
     e.hp = e.maxHp = hp; e.maxShield = e.shield = def.shield * hp; e.gold = gold; e.xpWorth = xp;
     e.xpPerHp = (xp * (1 - KILL_XP)) / Math.max(1e-9, hp + e.maxShield);
-    e.armor = def.armor * refHit(run.def.wave);
-    e.r = def.r; e.speed = def.speed * speedScale(run.def.wave) * spd;
+    e.armor = def.armor * refHit(wave);
+    e.r = def.r; e.speed = def.speed * speedScale(wave) * spd;
     const laneW = Math.max(0, 0.4 - def.r);
     e.off = (this.rng.next() * 2 - 1) * laneW;
     e.d = 0; e.walk = 0; e.status = 0; e.charge = 0; e.lock = 0; e.flash = 0;
     e.stunUntil = 0; e.immuneUntil = 0; e.slow = 0; e.slowUntil = 0; e.pushed = 0; e.pushAt = -99; e.shieldAt = -99;
     e.healT = this.rng.next() * 0.5; e.healedAt = -99; e.lastTower = -1;
-    e.tKey.fill(-1); e.burns.length = 0;
+    e.tKey.fill(-1); e.burns.length = 0; e.aTw.fill(-1);
     this.ln.at(0, e.off, this.pt);
     e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
     this.enemies.push(e);
     if (e.rank === 'champion' || e.rank === 'boss') {
       const ev = this.emit('bossSpawn', e.x, e.y);
-      if (ev) { ev.enemy = e.id; ev.amount = run.def.wave; ev.name = e.rank; }
+      if (ev) { ev.enemy = e.id; ev.amount = wave; ev.name = e.rank; }
     }
     return e;
   }
@@ -623,6 +692,7 @@ class Fight implements FightTest {
     this.zoneStep(dt);
     this.linkStep(dt);
     this.runActions();
+    if (this.splits.length) this.releaseSplits();
     this.sweep();
     for (const t of this.towers) this.settleXp(t);
     this.updateCanCall();
@@ -750,6 +820,8 @@ class Fight implements FightTest {
       if (e.alive && e.x >= 0 && e.y >= 0 && e.x < BOARD_COLS && e.y < BOARD_ROWS) { ti = (e.y | 0) * BOARD_COLS + (e.x | 0); start[ti + 1]++; }
       e.ti = ti;
     }
+    this.offBoard.length = 0;
+    for (const e of list) if (e.ti < 0 && e.alive) this.offBoard.push(e);
     for (let i = 0; i < NT; i++) { start[i + 1] += start[i]; pos[i] = start[i]; }
     if (this.bItems.length < list.length) this.bItems = new Array(list.length * 2);
     for (const e of list) if (e.ti >= 0) this.bItems[pos[e.ti]++] = e;
@@ -772,29 +844,56 @@ class Fight implements FightTest {
       const ti = rr * BOARD_COLS + c;
       for (let k = this.bStart[ti], end = this.bStart[ti + 1]; k < end; k++) test(this.bItems[k]);
     }
-    if (y - ext < 0) for (const e of this.enemies) if (e.ti < 0) test(e);
+    if (y - ext < 0 || y + ext > BOARD_ROWS) for (const e of this.offBoard) test(e);
     return out;
   }
 
   /** Enemies within w (+ radius) of the segment, sorted along it. */
-  queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] {
+queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { return this.segment(x0, y0, x1, y1, w, false); }
+  /** Enemies whose body the segment of a flying shot crosses (radius r), in order along it. */
+  capsule(x0: number, y0: number, x1: number, y1: number, r: number): En[] { return this.segment(x0, y0, x1, y1, r, true); }
+
+  /** Alive enemies within w (+ their radius) of the segment, sorted along it, from the buckets of its box.
+   *  cap: the ends are round (a shot's path); otherwise the segment is cut square at both ends (a line). */
+  private segment(x0: number, y0: number, x1: number, y1: number, w: number, cap: boolean): En[] {
     const out = this.qRing[this.qi = (this.qi + 1) & 7];
     out.length = 0;
     const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-9, ux = dx / L, uy = dy / L;
-    // phase 2: walk the buckets along the segment instead of every enemy
-    for (const e of this.enemies) {
-      if (!e.alive) continue;
-      const ox = e.x - x0, oy = e.y - y0, a = ox * ux + oy * uy;
-      if (a < 0 || a > L + e.r) continue;
+    const ext = w + 0.45;
+    const A = this.segA;
+    const test = (e: En) => {
+      if (!e.alive) return;
+      const ox = e.x - x0, oy = e.y - y0, a = ox * ux + oy * uy, rr = w + e.r;
+      if (cap ? a < -rr || a > L + rr : a < 0 || a > L + e.r) return;
       const perp = ox * uy - oy * ux;
-      if (Math.abs(perp) > w + e.r) continue;
+      if (Math.abs(perp) > rr) return;
+      if (cap && (a < 0 || a > L)) { const ex = a < 0 ? ox : e.x - x1, ey = a < 0 ? oy : e.y - y1; if (ex * ex + ey * ey > rr * rr) return; }
+      let j = out.length;
       out.push(e);
+      while (j > 0 && A[j - 1] > a) { A[j] = A[j - 1]; out[j] = out[j - 1]; j--; }
+      A[j] = a; out[j] = e;
+    };
+    const c0 = Math.max(0, Math.floor(Math.min(x0, x1) - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(Math.max(x0, x1) + ext));
+    const r0 = Math.max(0, Math.floor(Math.min(y0, y1) - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(Math.max(y0, y1) + ext));
+    for (let rr = r0; rr <= r1; rr++) for (let c = c0; c <= c1; c++) {
+      const ti = rr * BOARD_COLS + c;
+      for (let k = this.bStart[ti], end = this.bStart[ti + 1]; k < end; k++) test(this.bItems[k]);
     }
-    out.sort((p, q) => ((p.x - x0) * ux + (p.y - y0) * uy) - ((q.x - x0) * ux + (q.y - y0) * uy));
+    if (Math.min(y0, y1) - ext < 0 || Math.max(y0, y1) + ext > BOARD_ROWS) for (const e of this.offBoard) test(e);
     return out;
   }
+  private readonly segA = new Float64Array(2048);
+  private readonly offBoard: En[] = [];
 
   /* ---------------------------------------------------------------- towers */
+
+  /** The tower's current target if it still exists (enemy objects are reused: the id must match). */
+  private cur(t: Tw): En | null { const g = t.tgt; return g && g.alive && g.id === t.target ? g : null; }
+  private inReach(t: Tw, e: En | null, range: number): boolean {
+    if (!e) return false;
+    const dx = e.x - t.x, dy = e.y - t.y, r = range + e.r;
+    return dx * dx + dy * dy <= r * r;
+  }
 
   private towerStep(t: Tw, dt: number): void {
     t.actionsThisTick = 0; t.launchesThisTick = 0;
@@ -804,30 +903,27 @@ class Fight implements FightTest {
     const live = t.live;
     live.damage = 1; live.rate = 1; live.range = 1; live.crit = 0; live.critMult = 0; live.armorIgnore = 0;
     for (const i of t.hooks.modify) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.modify!(this.ctx, live); }
-    // 3. target
+    const prev = this.cur(t);
+    if (this.time < t.pausedUntil) { this.setTarget(t, prev, null, 'switched'); this.idle(t, dt); return; }
+    // 3. target: aim hooks, else hold, else the targeting mode (thickest is re-judged 4 times a second)
     const range = t.rangeTiles;
-    const prev = t.tgt;
     let next: En | null = null;
-    const valid = (e: En | null) => !!e && e.alive && Math.hypot(e.x - t.x, e.y - t.y) <= range + e.r;
     let opinion = false;
     for (const i of t.hooks.aim) {
       this.ctx.bind(t, i, 0, 0, 1);
-      const r = i.impl.hooks.aim!(this.ctx, prev && prev.alive ? prev : null);
-      if (r !== undefined) { next = r as En | null; opinion = true; break; }
+      const r = i.impl.hooks.aim!(this.ctx, prev);
+      if (r !== undefined) { next = r && r.alive ? r as En : null; opinion = true; break; }
     }
-    if (!opinion) next = t.hold && valid(prev) ? prev : this.pick(t, range);
-    if (next !== prev) {
-      const why: RetargetReason = prev && !prev.alive ? 'died' : prev && !valid(prev) ? 'left' : 'switched';
-      t.tgt = next;
-      t.target = next ? next.id : -1;
-      if (prev || next) for (const i of t.hooks.retarget) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.retarget!(this.ctx, prev, next, why); }
+    if (!opinion) {
+      const keep = this.inReach(t, prev, range) && (t.hold || (t.targeting === 'thickest' && this.time < t.pickAt));
+      next = keep ? prev : this.pick(t, range);
+      if (t.targeting === 'thickest' && !keep) t.pickAt = this.time + 0.25;
     }
-    if (!next) {
-      t.activity = 'idle';
-      t.cd = Math.max(0, t.cd - dt);
-      if (t.beamLink) { t.beamLink.until = -1; t.beamLink = null; }
-      return;
+    if (next !== prev || (t.tgt !== null && !prev)) {
+      const why: RetargetReason = t.tgt && !prev ? 'died' : prev && !this.inReach(t, prev, range) ? 'left' : 'switched';
+      this.setTarget(t, prev, next, why);
     }
+    if (!next) { this.idle(t, dt); return; }
     t.activity = 'firing';
     t.angle = Math.atan2(next.y - t.y, next.x - t.x);
     // 4. fire at the live rate (capped)
@@ -843,12 +939,35 @@ class Fight implements FightTest {
     if (t.cd < -1) t.cd = 0;
   }
 
+  private setTarget(t: Tw, prev: En | null, next: En | null, why: RetargetReason): void {
+    const had = t.tgt !== null;
+    t.tgt = next;
+    t.target = next ? next.id : -1;
+    if ((had || next) && prev !== next) for (const i of t.hooks.retarget) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.retarget!(this.ctx, prev, next, why); }
+  }
+  private idle(t: Tw, dt: number): void {
+    t.activity = 'idle';
+    t.cd = Math.max(0, t.cd - dt);
+    if (t.beamLink) { t.beamLink.until = -1; t.beamLink = null; }
+  }
+
   /** Default targeting: the tower's mode among enemies in range. */
   private pick(t: Tw, range: number): En | null {
     const list = this.query(t.x, t.y, range, true, null);
     let best: En | null = null, score = -Infinity;
+    const mode = t.targeting;
+    if (mode === 'thickest') {
+      const cand = list.slice(0, 48);
+      for (const e of cand) {
+        let n = 0;
+        for (const o of cand) { const dx = o.x - e.x, dy = o.y - e.y; if (dx * dx + dy * dy <= 1) n++; }
+        const v = n + e.d * 1e-3;
+        if (v > score) { score = v; best = e; }
+      }
+      return best;
+    }
     for (const e of list) {
-      const v = t.targeting === 'first' ? e.d : t.targeting === 'last' ? -e.d : t.targeting === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - t.x, e.y - t.y);
+      const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - t.x, e.y - t.y);
       if (v > score) { score = v; best = e; }
     }
     return best;
@@ -866,7 +985,7 @@ class Fight implements FightTest {
     shot.crit = Math.min(CAPS.crit, (s.crit ?? 0) / 100 + live.crit);
     shot.critMult = (s.critMult ?? 2) + live.critMult;
     shot.armorIgnore = live.armorIgnore;
-    shot.speed = delivery === 'projectile' ? BULLET_SPEED : delivery === 'homing' ? units(s['missile.speed'] ?? 16) : delivery === 'shell' ? 0 : 0;
+    shot.speed = delivery === 'projectile' ? BULLET_SPEED : delivery === 'homing' ? units(s['missile.speed'] ?? 16) : 0;
     shot.homing = delivery === 'homing';
     shot.lineage = lineage; shot.depth = depth;
     if (from) {
@@ -884,37 +1003,28 @@ class Fight implements FightTest {
     t.recoil = 1;
     const ev = this.emit('fire', t.x, t.y);
     if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; }
-    this.deliver(t, shot);
+    this.deliver(t, shot, t.x, t.y, -1);
   }
 
-  /** Runs a shot by its delivery. Instant ones resolve now; flying ones become projectiles. (ox, oy): where an
-   *  instant line or bolt starts (default the tower); reach: a line's length (default the tower's range). */
-  private deliver(t: Tw | null, shot: ShotImpl, ox = t ? t.x : shot.tx, oy = t ? t.y : shot.ty, reach = -1): Pj | null {
+  /** Runs a shot by its delivery from (ox, oy). Instant ones resolve now; flying ones become projectiles.
+   *  reach: a line's length or a flight's (default from the tower's range). */
+  private deliver(t: Tw | null, shot: ShotImpl, ox: number, oy: number, reach: number): Pj | null {
     const target = shot.target as En | null;
     switch (shot.delivery) {
-      case 'bolt': {
-        const hits = this.landHits;
-        hits.length = 0;
-        let kills = 0;
-        if (target && target.alive) {
-          hits.push(target);
-          if (this.hitShot(t, target, shot.damage, shot, 0).killed) kills++;
-        }
-        if (t) this.landing(t, shot, target ? target.x : shot.tx, target ? target.y : shot.ty, target, 0, kills, hits);
+      case 'bolt':
+        this.lineHits(t, shot, target, true, ox, oy, reach);
         return null;
-      }
-      case 'beam': {
-        if (t && target) {
-          if (!t.beamLink || !t.beamLink.alive || t.beamLink.until < 0) t.beamLink = this.newLink(t, null, 'beam', '', null, target, Infinity, 0, 0.12);
+      case 'beam':
+        if (t && target && shot.cause !== 'projectile') {
+          if (!t.beamLink || !t.beamLink.alive || t.beamLink.until < 0) t.beamLink = this.newLink(t, null, 'beam', '', null, target, Infinity, 0, 0.12, null);
           t.beamLink.bEn = target; t.beamLink.b = target.id; t.beamLink.until = this.time + 0.2;
         }
         this.lineHits(t, shot, target, true, ox, oy, reach);
         return null;
-      }
       case 'line':
         this.lineHits(t, shot, target, false, ox, oy, reach);
         return null;
-      default: return this.launchShot(t, shot);
+      default: return this.launchShot(t, shot, ox, oy, reach);
     }
   }
 
@@ -922,64 +1032,93 @@ class Fight implements FightTest {
     return this.resolve(t, e, dmg, shot.cause, shot.lineage, shot.depth, shot, pierced, '', shot.crit, shot.critMult, shot.forceCrit, shot.armorIgnore, shot.shieldMult);
   }
 
-  /** Instant: the target (a beam tick always strikes it first), then the enemies on the line from (ox, oy) through
-   *  the aim point, up to 1 + pierce in all, losing pierceLoss and gaining pierceGain at each. */
-  private lineHits(t: Tw | null, shot: ShotImpl, target: En | null, beam: boolean, ox: number, oy: number, reach: number): void {
+  /** Instant. targetFirst (bolt, beam tick): the target, then up to `pierce` enemies BEHIND it on the line from
+   *  (ox, oy) through it. Otherwise (line): every enemy on the line in order, up to 1 + pierce. Loses pierceLoss
+   *  and gains pierceGain at each enemy pierced; a free hit costs nothing. */
+  private lineHits(t: Tw | null, shot: ShotImpl, target: En | null, targetFirst: boolean, ox: number, oy: number, reach: number): void {
     const hits = this.landHits;
     hits.length = 0;
     let dmg = shot.damage;
     let n = 0, kills = 0;
     const tx = target ? target.x : shot.tx, ty = target ? target.y : shot.ty;
-    if (beam || shot.pierce <= 0) {
+    let behind = 0;
+    if (targetFirst) {
       if (target && target.alive) {
         hits.push(target);
-        if (this.hitShot(t, target, dmg, shot, 0).killed) kills++;
+        const h = this.hitShot(t, target, dmg, shot, 0);
+        if (h.killed) kills++;
         n = 1;
+        behind = Math.hypot(tx - ox, ty - oy);
       }
-      if (shot.pierce <= 0) { if (t) this.landing(t, shot, tx, ty, target, 0, kills, hits); return; }
+      if (shot.pierce <= 0 || n === 0) { if (t) this.landing(t, shot, tx, ty, target, 0, kills, hits); return; }
       dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
     }
     const range = reach > 0 ? reach : t ? t.rangeTiles : 4;
+    const len = Math.max(range, behind + 0.5);
     const ang = Math.atan2(ty - oy, tx - ox);
-    const ex = ox + Math.cos(ang) * range, ey = oy + Math.sin(ang) * range;
-    const onLine = this.queryLine(ox, oy, ex, ey, 0.15).slice(); // phase 2: no copy
+    const ex = ox + Math.cos(ang) * len, ey = oy + Math.sin(ang) * len;
+    const onLine = this.queryLine(ox, oy, ex, ey, 0.15);
     const most = 1 + Math.min(LIMITS.pierce, Math.floor(shot.pierce));
+    const ux = Math.cos(ang), uy = Math.sin(ang);
     let last: En | null = n > 0 ? target : null;
-    for (const e of onLine) {
-      if (n >= most) break;
-      if (beam && e === target) continue;
+    for (let k = 0; k < onLine.length && n < most; k++) {
+      const e = onLine[k];
+      if (e === target && targetFirst) continue;
+      if (targetFirst && (e.x - ox) * ux + (e.y - oy) * uy <= behind) continue;
+      if (!e.alive) continue;
       const h = this.hitShot(t, e, dmg, shot, n);
       hits.push(e);
       if (h.killed) kills++;
       if (n > 0) { const ev = this.emit('pierce', e.x, e.y); if (ev) { ev.enemy = e.id; ev.tower = shot.tower; } }
       last = e;
-      if (h.free) continue;
+      if (h.free && n > 0) continue;
       n++;
       dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
     }
     if (t) this.landing(t, shot, last ? last.x : ex, last ? last.y : ey, last, Math.max(0, hits.length - 1), kills, hits);
   }
 
-  private launchShot(t: Tw | null, shot: ShotImpl): Pj | null {
+  /** Where e will be after `s` seconds, along the lane (stuns and slows as they stand now). */
+  private lead(e: En, s: number, out: { x: number; y: number }): void {
+    const v = this.time < e.stunUntil ? 0 : e.speed * (this.time < e.slowUntil ? 1 - e.slow : 1);
+    const stun = Math.max(0, e.stunUntil - this.time);
+    this.ln.at(Math.min(this.ln.len, e.d + v * Math.max(0, s - stun)), e.off, this.pt);
+    out.x = this.pt.x; out.y = this.pt.y;
+  }
+  private readonly aimPt = { x: 0, y: 0 };
+
+  private launchShot(t: Tw | null, shot: ShotImpl, ox: number, oy: number, reach: number): Pj | null {
     if (this.projectiles.length >= LIMITS.projectiles) { this.stats.dropped++; return null; }
     const p = this.pjPool.pop() ?? new Pj();
     p.id = this.nextId++; p.alive = true; p.owner = t; p.tower = t ? t.id : -1; p.weapon = t ? t.weapon : 'gunner';
     p.shot.copy(shot);
     p.kind = shot.kind === 'none' ? 'bullet' : shot.kind; p.look = shot.look; p.size = shot.size;
-    p.x0 = p.x = t ? t.x : shot.tx; p.y0 = p.y = t ? t.y : shot.ty;
-    p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0;
-    const target = shot.target as En | null;
+    p.x0 = p.x = ox; p.y0 = p.y = oy;
+    p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0; p.dist = 0; p.chase = false; p.toPoint = false;
+    const target = shot.target && shot.target.alive ? shot.target as En : null;
     p.target = target; p.targetId = target ? target.id : -1;
-    p.lob = shot.delivery === 'shell' || shot.speed <= 0;
+    p.lob = shot.delivery === 'shell';
+    const A = this.aimPt;
     if (p.lob) {
-      p.flight = SHELL_FLIGHT;
-      // lead the target: where it will be after the flight (phase 2: along the lane, not the heading; homing
-      // shells follow the target)
-      if (target && shot.delivery === 'shell') {
-        const v = this.time < target.stunUntil ? 0 : target.speed * (this.time < target.slowUntil ? 1 - target.slow : 1);
-        p.tx = target.x + target.hx * v * p.flight; p.ty = target.y + target.hy * v * p.flight;
-      } else { p.tx = shot.tx; p.ty = shot.ty; }
-    } else { p.tx = target ? target.x : shot.tx; p.ty = target ? target.y : shot.ty; }
+      // lobbed: lead the target along the lane by the flight time (which depends on the distance)
+      A.x = target ? target.x : shot.tx; A.y = target ? target.y : shot.ty;
+      let flight = SHELL_FLIGHT;
+      for (let k = 0; k < 2; k++) {
+        flight = SHELL_BASE + Math.hypot(A.x - ox, A.y - oy) / SHELL_SPEED;
+        if (target && !shot.homing) this.lead(target, flight, A);
+      }
+      p.flight = flight;
+      p.tx = A.x; p.ty = A.y;
+    } else {
+      if (target && !shot.homing) {
+        // straight: aim where the target will be when the shot arrives (it can still miss if the target turns)
+        A.x = target.x; A.y = target.y;
+        for (let k = 0; k < 2; k++) this.lead(target, Math.hypot(A.x - ox, A.y - oy) / Math.max(1, shot.speed), A);
+        p.tx = A.x; p.ty = A.y;
+      } else { p.tx = target ? target.x : shot.tx; p.ty = target ? target.y : shot.ty; }
+      p.toPoint = !target;
+      p.maxDist = shot.homing ? 40 : reach > 0 ? reach : t ? t.rangeTiles * 1.25 + 1 : 8;
+    }
     p.angle = Math.atan2(p.ty - p.y, p.tx - p.x);
     this.projectiles.push(p);
     return p;
@@ -991,71 +1130,86 @@ class Fight implements FightTest {
       const p = this.projectiles[k];
       if (!p.alive) continue;
       p.age += dt;
-      const shot = p.shot;
-      if (p.lob) {
-        p.t = Math.min(1, p.age / p.flight);
-        if (shot.homing && p.target && p.target.alive && p.target.id === p.targetId) { p.tx = p.target.x; p.ty = p.target.y; }
-        p.x = p.x0 + (p.tx - p.x0) * p.t; p.y = p.y0 + (p.ty - p.y0) * p.t;
-        p.z = 4 * 1.2 * p.t * (1 - p.t);
-        if (p.t < 1) continue;
-        p.alive = false;
-        const tg = p.target && p.target.alive && p.target.id === p.targetId ? p.target : null;
-        let hitE: En | null = null;
-        if (tg && Math.hypot(tg.x - p.tx, tg.y - p.ty) <= tg.r + 0.3) {
-          hitE = tg;
-          p.hits.push(tg);
-          if (this.hitShot(p.owner, tg, shot.damage, shot, 0).killed) p.kills++;
-        }
-        if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits);
-        continue;
-      }
-      // flying straight or tracking: aim at the target's current position (bullets and missiles never miss
-      // a live target; phase 2: real steering for missiles, bullets that can miss without homing)
-      let tg = p.target && p.target.alive && p.target.id === p.targetId ? p.target : null;
-      if (!tg && shot.retargets > 0) {
-        tg = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
-        if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; }
-      }
-      if (tg) { p.tx = tg.x; p.ty = tg.y; }
-      const dx = p.tx - p.x, dy = p.ty - p.y, dist = Math.hypot(dx, dy);
-      const stepLen = Math.max(1, shot.speed) * dt;
-      p.angle = Math.atan2(dy, dx);
-      if (dist > stepLen) { p.x += (dx / dist) * stepLen; p.y += (dy / dist) * stepLen; p.t = Math.min(1, p.age / 3); continue; }
-      p.x = p.tx; p.y = p.ty;
-      if (!tg) { p.alive = false; if (p.owner) this.landing(p.owner, shot, p.x, p.y, null, p.pierced, p.kills, p.hits); continue; }
-      const r = this.hitShot(p.owner, tg, shot.damage, shot, p.pierced);
+      if (p.lob) this.lobStep(p); else this.flyStep(p, dt);
+    }
+  }
+
+  private liveTarget(p: Pj): En | null { const g = p.target; return g && g.alive && g.id === p.targetId ? g : null; }
+
+  private lobStep(p: Pj): void {
+    const shot = p.shot;
+    const tg0 = this.liveTarget(p);
+    if (shot.homing && tg0) { p.tx = tg0.x; p.ty = tg0.y; }    // a guided shell follows its target in flight
+    p.t = Math.min(1, p.age / p.flight);
+    p.x = p.x0 + (p.tx - p.x0) * p.t; p.y = p.y0 + (p.ty - p.y0) * p.t;
+    p.z = SHELL_HEIGHT * 4 * p.t * (1 - p.t) * Math.min(1.5, 0.5 + p.flight);
+    if (p.t < 1) return;
+    p.alive = false;
+    const tg = this.liveTarget(p);
+    let hitE: En | null = null;
+    if (tg && Math.hypot(tg.x - p.tx, tg.y - p.ty) <= tg.r + 0.3) {
+      hitE = tg;
       p.hits.push(tg);
-      const killed = r.killed;
-      if (killed) p.kills++;
-      if (shot.carry > 0 && (killed || shot.carryOnHit) && p.hits.length < LIMITS.retargets) {
-        const nx = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
-        if (nx) {
-          shot.carry--; shot.damage *= shot.carryShare; p.target = nx; p.targetId = nx.id;
-          if (!killed) p.pierced++;
-          continue;
+      if (this.hitShot(p.owner, tg, shot.damage, shot, 0).killed) p.kills++;
+    }
+    if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits);
+  }
+
+  /** Flat flight: steer (homing), move, and hit whatever the path crosses, piercing, pursuing or stopping. */
+  private flyStep(p: Pj, dt: number): void {
+    const shot = p.shot;
+    let tg = this.liveTarget(p);
+    if (!tg && p.targetId >= 0 && shot.retargets > 0) {
+      tg = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
+      if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; p.chase = true; }
+    }
+    if (tg && (shot.homing || p.chase)) {
+      p.tx = tg.x; p.ty = tg.y;
+      let diff = Math.atan2(tg.y - p.y, tg.x - p.x) - p.angle;
+      while (diff > Math.PI) diff -= 2 * Math.PI;
+      while (diff < -Math.PI) diff += 2 * Math.PI;
+      const turn = (MISSILE_TURN + p.age * MISSILE_TURN_GROWTH) * dt * (p.chase && !shot.homing ? 4 : 1);
+      p.angle += Math.max(-turn, Math.min(turn, diff));
+    }
+    const step = Math.max(1, shot.speed) * dt;
+    const nx = p.x + Math.cos(p.angle) * step, ny = p.y + Math.sin(p.angle) * step;
+    const crossed = this.capsule(p.x, p.y, nx, ny, PJ_RADIUS);
+    for (let c = 0; c < crossed.length && p.alive; c++) {
+      const e = crossed[c];
+      if (!e.alive || p.hits.includes(e)) continue;
+      const h = this.hitShot(p.owner, e, shot.damage, shot, p.pierced);
+      p.hits.push(e);
+      if (h.killed) p.kills++;
+      p.x = e.x; p.y = e.y;
+      if (shot.carry > 0 && (h.killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
+        const nt = this.nearestFresh(e.x, e.y, shot.reach || 2, p.hits);
+        if (nt) {
+          shot.carry--; shot.damage *= shot.carryShare; p.target = nt; p.targetId = nt.id; p.chase = true; p.dist = 0;
+          if (!h.killed) p.pierced++;
+          return;
         }
       }
-      if (shot.pierce > 0) {
-        // phase 2: pierce in flight; now the pierces resolve along the heading at once
-        p.alive = false;
-        const ex = p.x + Math.cos(p.angle) * 3, ey = p.y + Math.sin(p.angle) * 3;
-        let dmg = shot.damage * Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
-        let n2 = 0;
-        for (const e of this.queryLine(p.x, p.y, ex, ey, 0.15).slice()) {
-          if (e === tg || n2 >= Math.min(LIMITS.pierce, shot.pierce)) continue;
-          const rr = this.hitShot(p.owner, e, dmg, shot, n2 + 1);
-          p.hits.push(e);
-          if (rr.killed) p.kills++;
-          if (rr.free) continue;
-          n2++;
-          dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
-        }
-        const last = p.hits[p.hits.length - 1];
-        if (p.owner) this.landing(p.owner, shot, last.x, last.y, last, p.hits.length - 1, p.kills, p.hits);
+      if (h.free) continue;
+      if (p.pierced < Math.min(LIMITS.pierce, Math.floor(shot.pierce))) {
+        p.pierced++;
+        shot.damage *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+        const ev = this.emit('pierce', e.x, e.y);
+        if (ev) { ev.enemy = e.id; ev.tower = p.tower; }
         continue;
       }
       p.alive = false;
-      if (p.owner) this.landing(p.owner, shot, p.x, p.y, tg, p.pierced, p.kills, p.hits);
+      if (p.owner) this.landing(p.owner, shot, e.x, e.y, e, p.pierced, p.kills, p.hits);
+      return;
+    }
+    if (!p.alive) return;
+    p.x = nx; p.y = ny;
+    p.dist += step;
+    p.t = Math.min(1, p.dist / Math.max(1e-6, p.maxDist));
+    const atPoint = (p.toPoint || (!tg && p.targetId >= 0 && shot.homing)) && Math.hypot(p.tx - p.x, p.ty - p.y) <= step;
+    if (atPoint || p.dist >= p.maxDist || p.x < -2 || p.y < -3 || p.x > BOARD_COLS + 2 || p.y > BOARD_ROWS + 2) {
+      p.alive = false;
+      const last = p.hits.length ? p.hits[p.hits.length - 1] : null;
+      if (p.owner) this.landing(p.owner, shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits);
     }
   }
 
@@ -1072,7 +1226,7 @@ class Fight implements FightTest {
 
   private readonly land = { shot: null as unknown as Shot, x: 0, y: 0, enemy: null as Foe | null, pierced: 0, kills: 0, hits: [] as readonly Foe[] };
   private landing(t: Tw, shot: ShotImpl, x: number, y: number, e: En | null, pierced: number, kills: number, hits: readonly En[]): void {
-    if (t.hooks.land.length === 0 || !this.towers.includes(t)) return;
+    if (t.hooks.land.length === 0 || !t.alive) return;
     const L = this.land;
     L.shot = shot; L.x = x; L.y = y; L.enemy = e; L.pierced = pierced; L.kills = kills; L.hits = hits;
     for (const i of t.hooks.land) {
@@ -1142,8 +1296,13 @@ class Fight implements FightTest {
     this.stats.dealt += taken;
     if (t) {
       t.dealt += taken;
-      t.xpGain += e.xpPerHp * taken;
+      const k = name || 'direct';
+      t.dealtBy[k] = (t.dealtBy[k] ?? 0) + taken;
+      const xp = e.xpPerHp * taken;
+      t.xpGain += xp;
+      t.dmgXpWave += xp;
       e.lastTower = t.id;
+      this.assistNote(e, t, taken, false);
     }
     if (this.hitEvents < HIT_EVENTS_PER_TICK) {
       this.hitEvents++;
@@ -1181,6 +1340,20 @@ class Fight implements FightTest {
     this.stats.goldEarned += e.gold;
     this.stats.kills++;
     if (t) { t.kills++; t.xpGain += e.xpWorth * KILL_XP; }
+    // assists: towers that touched it in the last ASSIST.window seconds count as if they had dealt ASSIST.share
+    for (let k = 0; k < ASSIST_SLOTS; k++) {
+      const id = e.aTw[k];
+      if (id < 0 || !(e.aAt[k] > 0) || this.time - e.aAt[k] > ASSIST.window) continue;
+      const o = this.byId.get(id);
+      if (!o) continue;
+      let credit = Math.max(0, ASSIST.share * (e.maxHp + e.maxShield) - e.aDealt[k]) * e.xpPerHp;
+      credit = Math.min(credit, Math.max(0, ASSIST.cap * o.dmgXpWave - o.assistWave));
+      if (credit > 0) { o.xpGain += credit; o.assistWave += credit; }
+    }
+    if (e.def.split > 0) {
+      const share = (e.maxHp * 0.5) / e.def.split;
+      for (let k = 0; k < e.def.split; k++) this.splits.push({ d: Math.max(0.01, e.d + (k - (e.def.split - 1) / 2) * 0.12), off: e.off, hp: share, run: e.run, wave: e.wave, pushed: e.pushed, xp: e.riderXp });
+    }
     for (const l of this.links) if (l.alive && (l.bEn === e || l.aEn === e)) l.until = -2;
     // death hooks of every tower that has a per-tower tag on it
     for (let k = 0; k < MAX_TAGS; k++) {
@@ -1195,7 +1368,32 @@ class Fight implements FightTest {
     }
     const ev = this.emit('kill', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.tower = t ? t.id : -1; ev.amount = e.gold; ev.weapon = t ? t.weapon : null; }
-    // phase 2: splitters release their mites here (KINDS.splitter.split, half its health)
+  }
+
+  /** A tower touched (status, mark, tag: mark = true) or hurt an enemy: the assist slots. */
+  assistNote(e: En, t: Tw, dealt: number, mark: boolean): void {
+    let k = -1, old = 0, oldAt = Infinity;
+    for (let j = 0; j < ASSIST_SLOTS; j++) {
+      if (e.aTw[j] === t.id) { k = j; break; }
+      const at = e.aTw[j] < 0 ? -Infinity : e.aAt[j];
+      if (at < oldAt) { oldAt = at; old = j; }
+    }
+    if (k < 0) { k = old; e.aTw[k] = t.id; e.aAt[k] = 0; e.aDealt[k] = 0; }
+    e.aDealt[k] += dealt;
+    if (mark) e.aAt[k] = this.time;
+  }
+
+  /** Splitters' riders, released after the tick's actions (never inside a hit). */
+  private releaseSplits(): void {
+    for (const sp of this.splits) {
+      if (this.enemies.length >= HARD_CAP) break;
+      const e = this.spawnEnemy(sp.run, { t: 0, kind: 'mite', rank: 'normal', hp: sp.hp, gold: 0, xp: sp.xp }, true, sp.wave);
+      e.d = sp.d; e.off = sp.off; e.pushed = sp.pushed;
+      this.ln.at(e.d, e.off, this.pt);
+      e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
+      if (sp.run) sp.run.left++;
+    }
+    this.splits.length = 0;
   }
 
   /** Rules 1 and 2: the hook listens to this cause, and does not make a kind already in the lineage (unless
@@ -1221,6 +1419,7 @@ class Fight implements FightTest {
     if (s <= 0) return;
     e.stunUntil = Math.max(e.stunUntil, this.time + s);
     e.immuneUntil = e.stunUntil + rule.immune;
+    if (t) this.assistNote(e, t, 0, true);
     const ev = this.emit('stun', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = s; ev.tower = t ? t.id : -1; }
   }
@@ -1229,6 +1428,7 @@ class Fight implements FightTest {
     const v = Math.min(CAPS.slow, share * STATUS_RULE[e.statusClass()].slow);
     if (this.time >= e.slowUntil || v > e.slow) { e.slow = v; e.slowUntil = this.time + seconds; }
     else if (v === e.slow) e.slowUntil = Math.max(e.slowUntil, this.time + seconds);
+    if (t) this.assistNote(e, t, 0, true);
     const ev = this.emit('slow', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = v; ev.tower = t ? t.id : -1; }
   }
@@ -1238,6 +1438,7 @@ class Fight implements FightTest {
     const m = Math.min(tiles, Math.max(0, left), e.d);
     if (m <= 0) return;
     e.pushed += m; e.d -= m; e.pushAt = this.time;
+    if (t) this.assistNote(e, t, 0, true);
     this.ln.at(e.d, e.off, this.pt);
     e.x = this.pt.x; e.y = this.pt.y;
     const ev = this.emit('push', e.x, e.y);
@@ -1245,6 +1446,7 @@ class Fight implements FightTest {
   }
   burnE(e: En, t: Tw, name: string, dps: number, seconds: number): void {
     if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
+    this.assistNote(e, t, 0, true);
     for (const b of e.burns) if (b.tower === t.id && b.name === name) {
       b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
     }
@@ -1327,7 +1529,7 @@ class Fight implements FightTest {
       const a = this.queue[this.qHead++];
       if (budget-- <= 0) { this.stats.dropped++; this.actPool.push(a); continue; }
       const t = a.tower;
-      if (t && this.towers.includes(t)) this.runAction(a, t);
+      if (t && t.alive) this.runAction(a, t);
       this.actPool.push(a);
     }
     this.queue.length = 0;
@@ -1382,11 +1584,8 @@ class Fight implements FightTest {
           this.deliver(t, shot, ox, oy, L.reach ?? -1);
           return;
         }
-        const p = this.deliver(t, shot);
-        if (p) {
-          p.x0 = p.x = ox; p.y0 = p.y = oy;
-          if (L.flight) { p.lob = true; p.flight = L.flight; if (!shot.target) { p.tx = shot.tx; p.ty = shot.ty; } }
-        }
+        const p = this.deliver(t, shot, ox, oy, -1);
+        if (p && L.flight) p.flight = L.flight;
         return;
       }
       case 'repeat': {
@@ -1499,7 +1698,10 @@ class Fight implements FightTest {
     z.id = this.nextId++; z.kind = spec.kind; z.look = spec.look ?? ''; z.tower = t.id; z.owner = t; z.inst = i; z.mechanic = i.impl.id;
     z.line = spec.x1 !== undefined; z.x = spec.x; z.y = spec.y; z.x1 = spec.x1 ?? spec.x; z.y1 = spec.y1 ?? spec.y; z.r = spec.r;
     z.born = this.time; z.until = this.time + spec.seconds; z.dps = spec.dps ?? 0; z.every = spec.every ?? 0.25; z.next = this.time;
-    z.once = !!spec.once; z.followTower = spec.follow === 'tower'; z.followId = spec.follow && spec.follow !== 'tower' ? spec.follow.id : -1;
+    z.once = !!spec.once; z.followTower = spec.follow === 'tower';
+    const fo = spec.follow;
+    if (fo instanceof Pj) { z.followPj = fo; z.followId = fo.id; }
+    else if (fo && fo !== 'tower') { z.followEn = fo as En; z.followId = fo.id; }
     let mine = 0;
     for (const o of this.fields) if (o.owner === t && o.alive) mine++;
     if (mine >= LIMITS.zonesPerTower) { this.stats.dropped++; z.until = -1; z.alive = false; return z; }
@@ -1507,10 +1709,10 @@ class Fight implements FightTest {
     return z;
   }
 
-  newLink(t: Tw, i: Inst | null, kind: LinkKind, look: string, a: En | null, b: En, seconds: number, dps: number, width: number): LinkImpl {
+  newLink(t: Tw, i: Inst | null, kind: LinkKind, look: string, a: En | null, b: En, seconds: number, dps: number, width: number, pj: Pj | null): LinkImpl {
     const l = new LinkImpl();
     l.id = this.nextId++; l.kind = kind; l.look = look; l.tower = t.id; l.owner = t; l.inst = i; l.mechanic = i ? i.impl.id : '';
-    l.aEn = a; l.bEn = b; l.a = a ? a.id : -1; l.b = b.id; l.until = this.time + seconds; l.dps = dps; l.width = width; l.next = this.time;
+    l.aEn = pj ? null : a; l.pj = pj; l.pjId = pj ? pj.id : -1; l.bEn = b; l.a = l.aEn ? l.aEn.id : -1; l.b = b.id; l.until = this.time + seconds; l.dps = dps; l.width = width; l.next = this.time;
     let mine = 0;
     for (const o of this.links) if (o.owner === t && o.alive) mine++;
     if (mine >= LIMITS.linksPerTower) { this.stats.dropped++; l.alive = false; return l; }
@@ -1522,10 +1724,13 @@ class Fight implements FightTest {
     for (const z of this.fields) {
       if (!z.alive) continue;
       const t = z.owner;
-      const gone = z.followId >= 0 && !this.enemies.some((e) => e.id === z.followId && e.alive);
-      if (!t || !this.towers.includes(t) || this.time >= z.until || gone) { this.endZone(z, gone ? 'died' : z.until < 0 ? 'ended' : 'time'); continue; }
+      const fe = z.followEn, fp = z.followPj;
+      const died = !!fe && !(fe.alive && fe.id === z.followId);
+      const landed = !!fp && !(fp.alive && fp.id === z.followId);
+      if (!t || !t.alive || this.time >= z.until || died || landed) { this.endZone(z, died ? 'died' : z.until < 0 || landed ? 'ended' : 'time'); continue; }
       if (z.followTower) { z.x = t.x; z.y = t.y; }
-      else if (z.followId >= 0) { const e = this.enemies.find((o) => o.id === z.followId); if (e) { z.x = e.x; z.y = e.y; } }
+      else if (fe) { z.x = fe.x; z.y = fe.y; }
+      else if (fp) { z.x = fp.x; z.y = fp.y; }
       if (this.time < z.next) continue;
       z.next = this.time + z.every;
       const inside = z.line ? this.queryLine(z.x, z.y, z.x1, z.y1, z.r) : this.query(z.x, z.y, z.r, true, null);
@@ -1542,24 +1747,24 @@ class Fight implements FightTest {
   private endZone(z: ZoneImpl, why: 'time' | 'died' | 'ended'): void {
     z.alive = false;
     const t = z.owner, i = z.inst;
-    if (t && i && i.impl.hooks.expire && this.towers.includes(t)) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, z, why); }
+    if (t && i && i.impl.hooks.expire && t.alive) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, z, why); }
   }
 
   private linkStep(dt: number): void {
     for (const l of this.links) {
       if (!l.alive) continue;
       const t = l.owner;
-      const aOk = !l.aEn || (l.aEn.alive && l.aEn.id === l.a);
+      const aOk = (!l.aEn || (l.aEn.alive && l.aEn.id === l.a)) && (!l.pj || (l.pj.alive && l.pj.id === l.pjId));
       const bOk = l.bEn.alive && l.bEn.id === l.b;
-      if (!t || !this.towers.includes(t) || this.time >= l.until || !aOk || !bOk) {
+      if (!t || !t.alive || this.time >= l.until || !aOk || !bOk) {
         l.alive = false;
-        const why = !aOk || !bOk || l.until === -2 ? 'died' : l.until < 0 ? 'ended' : 'time';
+        const why = l.pj && !(l.pj.alive && l.pj.id === l.pjId) ? 'ended' : !aOk || !bOk || l.until === -2 ? 'died' : l.until < 0 ? 'ended' : 'time';
         const i = l.inst;
-        if (t && i && i.impl.hooks.expire && this.towers.includes(t)) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, linkFacade(l), why); }
+        if (t && i && i.impl.hooks.expire && t.alive) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.expire(this.ctx, linkFacade(l), why); }
         continue;
       }
       l.age += dt;
-      if (l.aEn) { l.x0 = l.aEn.x; l.y0 = l.aEn.y; l.aEn.status |= ST_LINKED; } else { l.x0 = t.x; l.y0 = t.y; }
+      if (l.aEn) { l.x0 = l.aEn.x; l.y0 = l.aEn.y; l.aEn.status |= ST_LINKED; } else if (l.pj) { l.x0 = l.pj.x; l.y0 = l.pj.y; } else { l.x0 = t.x; l.y0 = t.y; }
       l.x1 = l.bEn.x; l.y1 = l.bEn.y; if (l.kind !== 'beam') l.bEn.status |= ST_LINKED;
       const i = l.inst;
       if (i && i.impl.hooks.linkTick) { this.ctx.bind(t, i, bit('link'), 1, PROC.link); i.impl.hooks.linkTick(this.ctx, linkFacade(l)); }
@@ -1580,7 +1785,7 @@ class Fight implements FightTest {
     const hp = o.hp ?? (def.spawns.find((s) => s.kind === kind)?.hp ?? def.hp / Math.max(1, def.spawns.length));
     const run: WaveRun = { def: { ...def, spawns: [{ t: 0, kind, rank: kind === 'boss' ? 'boss' : kind === 'champion' ? 'champion' : 'normal', hp, gold: 1, xp: 1 }] }, i: 0, t: 0, left: 1, cleared: true };
     const save = this.rng.state;
-    const e = this.spawnEnemy(run, 0);
+    const e = this.spawnEnemy(run, run.def.spawns[0], true, w);
     this.rng.state = save;
     e.rank = run.def.spawns[0].rank;
     e.hp = e.maxHp = hp;
@@ -1606,7 +1811,48 @@ class Fight implements FightTest {
   }
   run(ticks: number): void { for (let i = 0; i < ticks && !this.over; i++) this.step(); }
 
-  // phase 2: saves (snapshot at wave start), splitters, wave clear bonus if wanted
+  /* ---------------------------------------------------------------- saves */
+
+  /** The board as it stands now, without enemies, projectiles, zones, links or mechanic meters. */
+  private snapshot(): FightSave {
+    return {
+      v: 1, seed: this.seed, rng: this.rng.state, time: this.time, tick: this.tick, wave: this.wave, started: this.started,
+      gold: this.gold, gate: this.gate, nextId: this.nextId, stats: { ...this.stats },
+      towers: this.towers.map((t) => ({
+        id: t.id, c: t.c, r: t.r, weapon: t.weapon, level: t.level, xp: t.xp, ranks: { ...t.build.ranks }, secondary: t.build.secondary,
+        targeting: t.targeting, price: t.price, training: t.training, dealt: t.dealt, kills: t.kills, born: t.born,
+      })),
+    };
+  }
+
+  save(): FightSave {
+    const oldest = this.runs.find((r) => r.save);
+    const busy = this.runs.length > 0 || this.enemies.some((e) => e.alive);
+    return JSON.parse(JSON.stringify(busy && oldest ? oldest.save! : this.snapshot())) as FightSave;
+  }
+
+  /** Sets this (new) fight to a save. */
+  restore(sv: FightSave): void {
+    if (sv.v !== 1) throw new Error(`rpg fight: save version ${String(sv.v)} is not known`);
+    this.seed = sv.seed; this.rng.state = sv.rng; this.time = sv.time; this.tick = sv.tick; this.wave = sv.wave;
+    this.started = sv.started; this.gold = sv.gold; this.gate = sv.gate; this.nextId = sv.nextId;
+    Object.assign(this.stats, sv.stats);
+    this.nextWaveIn = this.started ? WAVE_GAP : Infinity;
+    this.countdownFull = WAVE_GAP;
+    for (const ts of sv.towers) {
+      const legal = replay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary });
+      const build = legal.ok ? { ...legal.build, xp: ts.xp } : { ...newBuild(ts.weapon, ts.level), xp: ts.xp };
+      const t = new Tw(build);
+      t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = ts.targeting;
+      t.price = ts.price; t.training = ts.training; t.spent = ts.price + ts.training; t.dealt = ts.dealt; t.kills = ts.kills; t.born = ts.born;
+      t.xp = ts.xp;
+      this.towers.push(t);
+      this.byId.set(t.id, t);
+      this.takeSheet(t, build);
+    }
+    this.updateCanCall();
+  }
+
   random(): number { return this.rng.next(); }
 }
 
@@ -1761,7 +2007,8 @@ class CtxImpl implements Ctx<any> {
   burn(e: Foe, dps: number, seconds: number, name?: string): void { this.f.burnE(e as En, this.t, name ?? this.i.impl.id, dps, seconds); }
   zone(spec: ZoneSpec): Zone { return this.f.newZone(this.t, this.i, spec); }
   link(spec: LinkSpec): Link {
-    const l = this.f.newLink(this.t, this.i, spec.kind, spec.look ?? '', spec.a as En | null, spec.b as En, spec.seconds, spec.dps ?? 0, spec.width ?? 0.08);
+    const pj = spec.from instanceof Pj ? spec.from : null;
+    const l = this.f.newLink(this.t, this.i, spec.kind, spec.look ?? '', spec.a as En | null, spec.b as En, spec.seconds, spec.dps ?? 0, spec.width ?? 0.08, pj);
     l.toA = spec.toA ?? true;
     return linkFacade(l);
   }

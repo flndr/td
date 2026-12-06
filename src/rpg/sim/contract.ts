@@ -76,7 +76,8 @@ export interface EnemyView {
   readonly flash: number;
 }
 
-export type TargetMode = 'first' | 'last' | 'strong' | 'near';
+/** 'thickest': the enemy with the most others close around it (offered to area weapons only: FightView.modes). */
+export type TargetMode = 'first' | 'last' | 'strong' | 'near' | 'thickest';
 
 /** What a tower is doing, for drawing (muzzle, spin, glow). */
 export type TowerActivity = 'idle' | 'firing' | 'charging';
@@ -129,6 +130,11 @@ export interface TowerView {
   readonly spent: number;
   /** Fight time when placed. */
   readonly born: number;
+  /** Damage dealt by source: 'direct' for the plain attack, else the mechanic (or burn) name. Live object; for
+   *  the tower page and the bots. */
+  readonly dealtBy?: Readonly<Record<string, number>>;
+  /** Fight time until which it stands still after a move (0 = not moving). */
+  readonly pausedUntil?: number;
 }
 
 /** Things that fly. `look` is a mechanic's name for a special round ('gunner+arc.overload', 'gunner+missile.rocket'),
@@ -260,6 +266,8 @@ export interface FightView {
   enemy(id: number): EnemyView | null;
   nextWave(): WavePreview;
   readonly stats: FightStats;
+  /** Targeting modes offered for a tower ('thickest' only for area weapons). */
+  modes?(tower: number): readonly TargetMode[];
 }
 
 export interface FightStats {
@@ -297,6 +305,7 @@ export type FightEventType =
   | 'mark'        // a mark, exposed or shred was put on: enemy, name = the tag id, amount = its value
   // ---- towers ----
   | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset)
+  | 'move'        // tower moved: x,y = from, x1,y1 = to, amount = fee
   | 'levelUp'     // tower, amount = new level
   | 'xp'          // tower, amount = experience gained since the last 'xp' of that tower (at most 4 a second)
   | 'train'       // tower, amount = levels gained by training (0 if only experience)
@@ -388,6 +397,10 @@ export interface FightCommands {
   callWave(): Result<{ wave: number; bonus: number }>;
   setPaused(paused: boolean): void;
   setSpeed(speed: 1 | 2 | 3): void;
+  /** Moving a tower to a free tile: a fee of MOVE.fee of the gold spent on it; build and experience are kept;
+   *  it does not fire for MOVE.pause seconds. */
+  moveQuote?(tower: number, c: number, r: number): { ok: boolean; cost: number; afford: boolean; reason: string };
+  move?(tower: number, c: number, r: number): Result<{ cost: number }>;
 }
 
 /** The whole fight: read side, commands, and the loop. */
@@ -399,6 +412,11 @@ export interface FightApi extends FightView, FightCommands {
   step(): void;
   /** Events since the last drain (oldest first); valid until the next step. */
   drainEvents(): readonly FightEvent[];
+  /** The run as a plain JSON object (versioned) for Continue; load it with loadFight (./fight.ts). Between waves
+   *  it is the board as it stands; while a wave is on the board it is the board as it was when the oldest wave
+   *  still on it was sent (that wave comes again, and what came after it is not kept). Mechanic meters start
+   *  fresh. A loaded fight is deterministic from the save and the commands after it. */
+  save?(): FightSave;
 }
 
 /** For tests and bots only (createTestFight in ./fight.ts): set up a situation without playing to it. */
@@ -411,6 +429,26 @@ export interface FightTest extends FightApi {
   setLevel(tower: number, level: number): Result<{ tower: TowerView }>;
   /** Runs n ticks. */
   run(ticks: number): void;
+}
+
+export interface FightSave {
+  v: 1;
+  seed: number;
+  rng: number;
+  time: number;
+  tick: number;
+  /** The last wave sent before this state; the next wave is wave + 1. */
+  wave: number;
+  started: boolean;
+  gold: number;
+  gate: number;
+  nextId: number;
+  stats: { kills: number; leaked: number; goldEarned: number; dealt: number; dropped: number };
+  towers: {
+    id: number; c: number; r: number; weapon: WeaponId; level: number; xp: number;
+    ranks: Record<NodeId, number>; secondary: WeaponId | null; targeting: TargetMode;
+    price: number; training: number; dealt: number; kills: number; born: number;
+  }[];
 }
 
 export interface FightOptions {
@@ -771,8 +809,8 @@ export interface ZoneSpec {
   y1?: number;
   r: number;
   seconds: number;
-  /** Follows the tower or an enemy (the zone ends when it dies). */
-  follow?: 'tower' | Foe;
+  /** Follows the tower, an enemy (the zone ends when it dies) or one of this tower's projectiles (ends when it lands). */
+  follow?: 'tower' | Foe | ProjectileView;
   /** Damage per second to every enemy inside (cause 'zone'), applied every `every` seconds (default 0.25). */
   dps?: number;
   every?: number;
@@ -799,6 +837,9 @@ export interface LinkSpec {
   look?: string;
   /** Ends: an enemy, or the tower (null). */
   a: Foe | null;
+  /** Instead of a: the end rides on one of this tower's projectiles in flight (a missile's beam) and the link
+   *  ends when it lands. */
+  from?: ProjectileView;
   b: Foe;
   seconds: number;
   /** Damage per second to each end (cause 'link'); `toA` false spares end a. */

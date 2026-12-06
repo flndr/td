@@ -8,12 +8,13 @@ import { offer, pointsIn, treeNodes, treesOf } from '../model';
 import { Glyph, TreeView } from './bridge';
 import { Frame, Points, StateBadge, treeRole, treeTitle, wname } from './common';
 import { IcLock, IcNext, IcPlus, IcReset, IcStar } from './icons';
-import { build, go, inspect, resetBuild, tab, theSheet, type Tab } from './store';
+import { useUi, type Tab } from './ctx';
 
-export function Trees(): JSX.Element | null {
-  const s = theSheet.value;
-  const b = build.value;
-  if (!s || !b) return null;
+export function Trees(): JSX.Element {
+  const ui = useUi();
+  const { tab, inspect } = ui;
+  const s = ui.sheet.value;
+  const b = ui.build.value;
   const t = tab.value;
   const sec = b.secondary;
   const tabs: { id: Tab; top: string; sub: string; cls: string }[] = [
@@ -24,17 +25,17 @@ export function Trees(): JSX.Element | null {
   ];
   const needSecondary = !sec && (t === 'secondary' || t === 'synergy');
   return (
-    <Frame title={`${s.weapon.name} mastery`} sub={`Level ${b.level} · ${s.pointsSpent} of ${s.pointsTotal} spent`} onBack={() => go('tower')}
+    <Frame title={`${s.weapon.name} mastery`} sub={`Level ${b.level} · ${s.pointsSpent} of ${s.pointsTotal} spent`} onBack={() => ui.back()} backLabel={ui.stack.value.length > 1 ? 'Back' : 'Close'}
       right={<Points free={s.pointsFree} />} bodyClass="rp-body-trees"
       foot={
         <div class="rp-foot-row">
           <Points free={s.pointsFree} big />
-          <button type="button" class="rp-btn" onClick={resetBuild} disabled={s.pointsSpent === 0 && !sec}><IcReset /> Reset</button>
+          {ui.host.reset && <button type="button" class="rp-btn" onClick={() => ui.reset()} disabled={s.pointsSpent === 0 && !sec}><IcReset /> Reset</button>}
           {(needSecondary || (!sec && t === 'primary')) && (
-            <button type="button" class="rp-btn rp-btn-purple rp-grow" onClick={() => go('mastery')}><IcPlus size={18} /> Secondary</button>
+            <button type="button" class="rp-btn rp-btn-purple rp-grow" onClick={() => ui.go('mastery')}><IcPlus size={18} /> Secondary</button>
           )}
           {sec && t !== 'overview' && (
-            <button type="button" class="rp-btn rp-grow" onClick={() => go('tower')}>Tower<IcNext /></button>
+            <button type="button" class="rp-btn rp-grow" onClick={() => ui.go('tower')}>Tower<IcNext /></button>
           )}
         </div>
       }>
@@ -55,6 +56,7 @@ export function Trees(): JSX.Element | null {
 }
 
 function TreeBox({ build: b, tree }: { build: TowerBuild; tree: TreeId }): JSX.Element {
+  const { inspect } = useUi();
   return (
     <div class={`rp-treebox is-${treeRole(tree)}`}>
       <TreeView build={b} tree={tree} selected={inspect.value} onInspect={(id) => { inspect.value = id; }} />
@@ -63,6 +65,7 @@ function TreeBox({ build: b, tree }: { build: TowerBuild; tree: TreeId }): JSX.E
 }
 
 function NoSecondary({ b }: { b: TowerBuild }): JSX.Element {
+  const ui = useUi();
   const lv = RULES.gateway.level;
   return (
     <div class="rp-empty rp-scroll">
@@ -70,14 +73,14 @@ function NoSecondary({ b }: { b: TowerBuild }): JSX.Element {
       <h2>No secondary mastery yet</h2>
       <p>A secondary mastery lends another weapon's mechanic to the {wname(b.weapon)}'s own attack, opens its tree and the pairing's synergies.</p>
       <p class="rp-fine">Costs <IcStar size={12} /> {RULES.gateway.cost} points, from level {lv}. {b.level < lv ? `This tower is level ${b.level}.` : ''}</p>
-      <button type="button" class="rp-btn rp-btn-purple rp-wide" onClick={() => go('mastery')}>Preview the five pairings<IcNext /></button>
+      <button type="button" class="rp-btn rp-btn-purple rp-wide" onClick={() => ui.go('mastery')}>Preview the five pairings<IcNext /></button>
     </div>
   );
 }
 
 /** The pairing's hybrid nodes and its alternative keystones as cards to compare; a tap opens NodeSheet. */
 export function SynergyPanel({ b }: { b: TowerBuild }): JSX.Element {
-  const s = theSheet.value!;
+  const s = useUi().sheet.value;
   const sec = b.secondary!;
   const tree: TreeId = `x:${b.weapon}+${sec}`;
   const [mode, setMode] = useState<'cards' | 'tree'>('cards');
@@ -118,6 +121,7 @@ export function SynergyPanel({ b }: { b: TowerBuild }): JSX.Element {
 }
 
 function NodeCard({ b, n }: { b: TowerBuild; n: NodeDef }): JSX.Element {
+  const { inspect } = useUi();
   let o: Offer | null = null;
   try { o = offer(b, n.id); } catch { o = null; }
   const rank = b.ranks[n.id] ?? 0;
@@ -140,6 +144,7 @@ function NodeCard({ b, n }: { b: TowerBuild; n: NodeDef }): JSX.Element {
 }
 
 function Overview({ b }: { b: TowerBuild }): JSX.Element {
+  const { tab, inspect } = useUi();
   const trees = treesOf(b);
   return (
     <div class="rp-scroll rp-over">

@@ -1,0 +1,3 @@
+/* The prototype page itself (rpg.html): the screens (screens.css) fill the whole window. */
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #070c17; }
+#app { position: fixed; inset: 0; }

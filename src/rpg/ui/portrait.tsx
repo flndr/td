@@ -14,8 +14,9 @@ export function Portrait({ weapon, spec, secondary, class: cls = '', label }: Pr
   try { art = towerPortrait(weapon, spec, secondary); } catch { art = null; }
   if (art && art.layers.length && !broken) {
     return (
-      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `${art.w} / ${art.h}` }}>
-        {art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} onError={() => setBroken(true)} />)}
+      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `${art.w} / ${art.h}`, maxWidth: `${art.w / 2}px` }}>
+        {/* sized by CSS; capped at half its pixels in CSS px, so even on a 2x screen it is never enlarged */}
+        {art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />)}
       </div>
     );
   }

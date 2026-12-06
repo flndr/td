@@ -1,0 +1,82 @@
+// The board and enemy art the renderer draws from, behind one adapter. The tower RPG's own world art
+// (src/rpg/art/world.ts, every atlas with its own pixels per tile) is used as soon as its bake is complete;
+// until then the old Future board and units (src/art/ages/future.ts, 78 px per tile) stand in.
+// THE SWITCH: `WORLD_ART ?? null` below; when the new art lands nothing else changes.
+import { WORLD_ART } from '../art/world';
+import { future } from '../../art/ages/future';
+import type { Frame, Offset } from '../../art/manifest';
+import type { EnemyKind } from '../sim';
+
+export interface WBoard {
+  image: string;
+  ppt: number;
+  /** Board pixel of board point (0, 0). */
+  origin: Offset;
+  w: number;
+  h: number;
+  front: { image: string; sprites: { frame: Frame; at: Offset; y: number }[] } | null;
+}
+
+export interface WUnit {
+  image: string;
+  shadowImage: string;
+  ppt: number;
+  facings: number;
+  frames: number;
+  stride: number;
+  sprites: Frame[];
+  shadowScale: number;
+  shadows: Frame[];
+  /** Top of the sprite above the anchor, px at ppt, per facing. */
+  tops: number[];
+  radius: number;
+}
+
+export interface WorldSource {
+  /** 'rpg' (the new art) or 'future' (the stand-in). */
+  id: string;
+  board: WBoard;
+  units: Record<EnemyKind, WUnit>;
+}
+
+function fromNew(): WorldSource | null {
+  const W = WORLD_ART;
+  if (!W) return null;
+  const unit = (u: typeof W.boss): WUnit => ({
+    image: u.image, shadowImage: u.shadowImage, ppt: u.ppt, facings: u.facings, frames: u.frames, stride: u.stride,
+    sprites: u.sprites, shadowScale: u.shadow.scale, shadows: u.shadow.frames,
+    tops: u.tops ?? new Array(u.facings).fill(u.top), radius: u.radius,
+  });
+  const k = W.units;
+  return {
+    id: 'rpg',
+    board: { image: W.board.image, ppt: W.board.ppt, origin: W.board.origin, w: W.board.w, h: W.board.h,
+      front: W.board.front ? { image: W.board.front.image, sprites: W.board.front.sprites } : null },
+    units: {
+      mite: unit(k.mite), runner: unit(k.runner), swarmling: unit(k.swarmling), brute: unit(k.brute), shield: unit(k.shield),
+      splitter: unit(k.splitter), healer: unit(k.healer), champion: unit(k.champion), boss: unit(W.boss),
+    },
+  };
+}
+
+function fromFuture(): WorldSource {
+  const A = future!;
+  const unit = (u: typeof A.boss, image: string): WUnit => ({
+    image, shadowImage: image, ppt: 78, facings: u.facings, frames: u.frames, stride: u.stride,
+    sprites: u.sprites, shadowScale: u.shadow.scale, shadows: u.shadow.frames,
+    tops: u.tops ?? new Array(u.facings).fill(u.top), radius: u.radius,
+  });
+  const k = A.units.kinds, im = A.units.image;
+  return {
+    id: 'future',
+    board: { image: A.board.image, ppt: A.board.ppt, origin: A.board.origin, w: A.board.w, h: A.board.h,
+      front: A.board.front ? { image: A.board.front.image, sprites: A.board.front.sprites } : null },
+    units: {
+      mite: unit(k.mite, im), runner: unit(k.runner, im), swarmling: unit(k.swarmling, im), brute: unit(k.brute, im),
+      shield: unit(k.shield, im), splitter: unit(k.splitter, im), healer: unit(k.healer, im), champion: unit(k.champion, im),
+      boss: unit(A.boss, A.boss.image),
+    },
+  };
+}
+
+export const WORLD: WorldSource = fromNew() ?? fromFuture();

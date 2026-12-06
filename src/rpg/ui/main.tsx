@@ -1,9 +1,9 @@
 // The tower RPG prototype (rpg.html): roster, tower page, trees, secondary mastery and synergies.
 // Built by `bun run build:rpg` into dist-rpg/ (one self-contained index.html, fonts beside it).
 import { render } from 'preact';
-import './rpg.css';
+import './page.css';
 import { App } from './app';
-import { build, load, screen, tab } from './store';
+import { build, load, open } from './store';
 
 // Chakra Petch ships with the page (public/fonts/ -> dist-rpg/fonts/, SIL OFL 1.1), loaded from the page's own
 // folder; font-display: swap, so the first paint does not wait for it.
@@ -22,7 +22,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 load();
 
 // read-only hook for automated checks
-(window as unknown as { __rpg: unknown }).__rpg = { build: () => build.value, screen: () => screen.value, tab: () => tab.value };
+(window as unknown as { __rpg: unknown }).__rpg = { build: () => build.value, open: () => open.value };
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

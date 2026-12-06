@@ -2,7 +2,7 @@
 import { Game } from '../src/game';
 import { META, TOWER_ORDER } from '../src/config';
 import type { MetaLevels, TowerId } from '../src/types';
-import { idleBot, mixedBot, pulseOnlyBot, rusherBot, type Bot } from './bots';
+import { idleBot, mixedBot, shooterOnlyBot, rusherBot, type Bot } from './bots';
 
 export interface RunResult {
   bot: string; seed: number; wave: number; kills: number; perks: number; peak: number; level: number;
@@ -78,7 +78,7 @@ if (import.meta.main) {
   const meta: MetaLevels = {};
   if (metaMax) for (const m of META) meta[m.id] = m.max;
   const makers: Record<string, (s: number) => Bot> = {
-    mixed: () => mixedBot(true), pulseOnly: (s) => pulseOnlyBot(s), rusher: () => rusherBot(), idle: (s) => idleBot(s),
+    mixed: () => mixedBot(true), shooterOnly: (s) => shooterOnlyBot(s), rusher: () => rusherBot(), idle: (s) => idleBot(s),
   };
   const which = names.length ? names : Object.keys(makers);
   console.log(`seeds=${seeds} maxWave=${maxWave} meta=${metaMax ? 'all max' : 'none'}`);

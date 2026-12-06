@@ -36,7 +36,7 @@ export function metaEffect(desc: string, lv: number): string {
 }
 
 // Targeting is meaningless for area / support towers.
-export const hasTargeting = (t: TowerId): boolean => t !== 'cryo' && t !== 'beacon' && t !== 'mint';
+export const hasTargeting = (t: TowerId): boolean => t !== 'snare' && t !== 'rally' && t !== 'treasury';
 
 export function clock(sec: number): string {
   const s = Math.floor(sec);

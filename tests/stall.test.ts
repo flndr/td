@@ -4,12 +4,12 @@ import { FREEZE_IMMUNE, FREEZE_TIME, HARD_CAP, MAX_SLOW, MAX_ZONES, fmt } from '
 import type { Enemy, TowerId } from '../src/types';
 import { dummy, givePerk, rich, run } from './helpers';
 
-/** The playtest's degenerate late game: 40 upgraded towers incl. Cryo, Deep Freeze stacked, wave 125+. */
+/** The playtest's degenerate late game: 40 upgraded towers incl. Snare, Deep Freeze stacked, wave 125+. */
 function degenerate(startWave: number, lives: number): Game {
   const g = new Game({ seed: 7 });
   const w = g as unknown as { gold: number; lives: number; wave: number };
   w.gold = 1e7;
-  const types: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'pulse', 'nova', 'tesla', 'lance', 'venom', 'mint'];
+  const types: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'shooter', 'bombard', 'storm', 'marksman', 'plague', 'treasury'];
   let k = 0;
   for (let r = 0; r < 14; r++) for (let c = 0; c < 10; c++) {
     if (!g.canBuild(c, r) || g.towers.length >= 40) continue;
@@ -22,7 +22,7 @@ function degenerate(startWave: number, lives: number): Game {
   }
   w.gold = 1e9;
   for (const t of g.towers) for (const tr of [1, 2, 0] as const) g.upgrade(t, tr, tr === 0 ? 60 : Infinity);
-  givePerk(g, 'cryo', 8); // freeze chance 48%
+  givePerk(g, 'snare', 8); // freeze chance 48%
   givePerk(g, 'rate', 10);
   w.wave = startWave;
   w.lives = lives;
@@ -51,8 +51,8 @@ describe('the run always moves towards an end', () => {
 
   test('a capped pile of Menders and Wardens that nothing can kill still walks out', () => {
     const g = rich();
-    for (const [c, r] of [[2, 3], [5, 3], [2, 6], [5, 6]]) g.build('cryo', c, r);
-    givePerk(g, 'cryo', 8);
+    for (const [c, r] of [[2, 3], [5, 3], [2, 6], [5, 6]]) g.build('snare', c, r);
+    givePerk(g, 'snare', 8);
     for (let i = 0; i < HARD_CAP; i++) {
       const e = g.spawnAt(i % 2 ? 'healer' : 'shield', 2 + (i % 40) * 0.2, 0, 200);
       e.hp = e.maxHp = 1e30; // immortal
@@ -68,8 +68,8 @@ describe('the run always moves towards an end', () => {
 describe('crowd control limits', () => {
   test('a thawed enemy cannot be refrozen at once, so it is never held still for good', () => {
     const g = rich();
-    givePerk(g, 'cryo', 8);
-    const t = g.build('cryo', 4, 3)!;
+    givePerk(g, 'snare', 8);
+    const t = g.build('snare', 4, 3)!;
     g.upgrade(t, 1, Infinity);
     givePerk(g, 'rate', 20);
     const e: Enemy = dummy(g, 'mite', 4.5, 2.5, 0, 200);
@@ -87,14 +87,14 @@ describe('crowd control limits', () => {
 
   test('every slow source combined still leaves 15% speed', () => {
     const g = rich();
-    givePerk(g, 'cryo', 8);
+    givePerk(g, 'snare', 8);
     for (const [c, r] of [[4, 3], [3, 3], [5, 3]]) {
-      const t = g.build('cryo', c, r)!;
+      const t = g.build('snare', c, r)!;
       g.upgrade(t, 2, Infinity);
     }
-    const b = g.build('beacon', 4, 4)!;
+    const b = g.build('rally', 4, 4)!;
     g.upgrade(b, 0, 30);
-    for (const t of g.towers) if (t.type === 'cryo') expect(t.s.slow).toBeLessThanOrEqual(MAX_SLOW);
+    for (const t of g.towers) if (t.type === 'snare') expect(t.s.slow).toBeLessThanOrEqual(MAX_SLOW);
     const e = dummy(g, 'mite', 4.5, 2.5, 0, 200);
     e.speed = 1;
     const x = g as unknown as { speedOf(e: Enemy): number };
@@ -103,10 +103,10 @@ describe('crowd control limits', () => {
     expect(min).toBeGreaterThanOrEqual(1 - MAX_SLOW - 1e-9);
   });
 
-  test('Venom globs landing on a pool refresh it instead of stacking pools', () => {
+  test('Plague globs landing on a pool refresh it instead of stacking pools', () => {
     const g = rich();
     for (const [c, r] of [[3, 3], [4, 3], [5, 3], [3, 1], [4, 1], [5, 1]]) {
-      const t = g.build('venom', c, r)!;
+      const t = g.build('plague', c, r)!;
       g.upgrade(t, 1, Infinity);
     }
     givePerk(g, 'rate', 20);

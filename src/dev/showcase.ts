@@ -15,8 +15,8 @@ const rnd = mulberry32(Number(q.get('seed') ?? 7));
 
 const path = buildPath() as unknown as Path;
 
-const RANGE: Record<TowerId, number> = { pulse: 2.4, nova: 3, cryo: 1.8, tesla: 2.3, lance: 5, venom: 2.6, beacon: 1.8, mint: 0 };
-const RATE: Record<TowerId, number> = { pulse: 5, nova: 0.8, cryo: 0.85, tesla: 1.2, lance: 0.45, venom: 0.7, beacon: 0, mint: 0.3 };
+const RANGE: Record<TowerId, number> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
+const RATE: Record<TowerId, number> = { shooter: 5, bombard: 0.8, snare: 0.85, storm: 1.2, marksman: 0.45, plague: 0.7, rally: 0, treasury: 0.3 };
 const SPEED: Record<EnemyId, number> = { mite: 1, runner: 1.9, swarmling: 1.25, brute: 0.6, shield: 0.9, splitter: 0.8, healer: 0.85, boss: 0.42 };
 const HP: Record<EnemyId, number> = { mite: 60, runner: 40, swarmling: 20, brute: 300, shield: 120, splitter: 160, healer: 140, boss: 4000 };
 
@@ -80,19 +80,19 @@ function place(e: Enemy) {
 }
 
 // ---------- fixture layout ----------
-const ORDER: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'mint'];
+const ORDER: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'treasury'];
 // row 3: every tower at Mk I; row 4: every tower at higher tiers
 ORDER.forEach((t, i) => addTower(t, i, 3, 0));
 ORDER.forEach((t, i) => addTower(t, i, 4, [1, 2, 3, 4, 5, 6, 6, 4][i]));
 const extra: [TowerId, number, number, number][] = [
-  ['tesla', 3, 6, 2], ['pulse', 4, 6, 1], ['beacon', 5, 6, 3], ['lance', 6, 7, 4], ['cryo', 3, 7, 1], ['venom', 0, 9, 2],
-  ['nova', 2, 9, 3], ['pulse', 5, 9, 5], ['mint', 9, 1, 2], ['pulse', 9, 6, 0], ['cryo', 5, 12, 2], ['tesla', 6, 12, 5],
-  ['nova', 3, 12, 0], ['lance', 9, 12, 1],
+  ['storm', 3, 6, 2], ['shooter', 4, 6, 1], ['rally', 5, 6, 3], ['marksman', 6, 7, 4], ['snare', 3, 7, 1], ['plague', 0, 9, 2],
+  ['bombard', 2, 9, 3], ['shooter', 5, 9, 5], ['treasury', 9, 1, 2], ['shooter', 9, 6, 0], ['snare', 5, 12, 2], ['storm', 6, 12, 5],
+  ['bombard', 3, 12, 0], ['marksman', 9, 12, 1],
 ];
 const stressExtra: [TowerId, number, number, number][] = [
-  ['pulse', 2, 7, 3], ['nova', 4, 7, 2], ['venom', 7, 6, 3], ['tesla', 2, 6, 4], ['pulse', 1, 9, 2], ['cryo', 3, 9, 3],
-  ['lance', 4, 9, 2], ['tesla', 6, 9, 4], ['nova', 7, 10, 5], ['pulse', 2, 10, 4], ['venom', 3, 10, 1], ['beacon', 1, 10, 2],
-  ['pulse', 0, 12, 3], ['tesla', 1, 12, 2], ['nova', 2, 13, 1], ['pulse', 7, 12, 6], ['cryo', 8, 13, 5], ['lance', 9, 9, 3],
+  ['shooter', 2, 7, 3], ['bombard', 4, 7, 2], ['plague', 7, 6, 3], ['storm', 2, 6, 4], ['shooter', 1, 9, 2], ['snare', 3, 9, 3],
+  ['marksman', 4, 9, 2], ['storm', 6, 9, 4], ['bombard', 7, 10, 5], ['shooter', 2, 10, 4], ['plague', 3, 10, 1], ['rally', 1, 10, 2],
+  ['shooter', 0, 12, 3], ['storm', 1, 12, 2], ['bombard', 2, 13, 1], ['shooter', 7, 12, 6], ['snare', 8, 13, 5], ['marksman', 9, 9, 3],
 ];
 for (const [t, c, r, tier] of extra) addTower(t, c, r, tier);
 if (STRESS) for (const [t, c, r, tier] of stressExtra) addTower(t, c, r, tier);
@@ -107,7 +107,7 @@ let boss = addEnemy('boss', path.len * 0.42);
 
 const fx = new Fx();
 const canvas = document.getElementById('field') as HTMLCanvasElement;
-const view: ViewState = { selected: st.towers.find((t) => t.type === 'tesla' && t.r === 4) ?? null, ghost: { type: 'lance', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
+const view: ViewState = { selected: st.towers.find((t) => t.type === 'storm' && t.r === 4) ?? null, ghost: { type: 'marksman', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
 // ?off=drawEnemies,drawTowers,... disables renderer passes for profiling
 for (const m of (q.get('off') ?? '').split(',').filter(Boolean)) (Renderer.prototype as unknown as Record<string, () => void>)[m] = () => {};
 const renderer = new Renderer(canvas, fx, view);
@@ -179,20 +179,20 @@ function fire(t: Tower, e: Enemy) {
   fx.towerEvent(t, 'fire');
   const col = t.def.color;
   switch (t.type) {
-    case 'pulse': {
+    case 'shooter': {
       const L = 0.45;
       fx.tracer(t.x + Math.cos(t.angle) * L * 0.5, t.y + Math.sin(t.angle) * L * 0.5, e.x, e.y, col);
       fx.hit(e.x, e.y, col);
       damage(e, 6, t);
       break;
     }
-    case 'nova':
-    case 'venom': {
+    case 'bombard':
+    case 'plague': {
       path.at(Math.min(path.len, e.d + e.speed * 0.8), e.off, pt);
-      st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: pt.x, y1: pt.y, t0: st.time, dur: 0.8, radius: t.type === 'nova' ? 0.95 : 0.8 });
+      st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: pt.x, y1: pt.y, t0: st.time, dur: 0.8, radius: t.type === 'bombard' ? 0.95 : 0.8 });
       break;
     }
-    case 'cryo': {
+    case 'snare': {
       fx.ring(t.x, t.y, t.s.range, col);
       for (const o of st.enemies) {
         const dx = o.x - t.x, dy = o.y - t.y;
@@ -204,7 +204,7 @@ function fire(t: Tower, e: Enemy) {
       }
       break;
     }
-    case 'tesla': {
+    case 'storm': {
       const pts = [t.x, t.y, e.x, e.y];
       let cur = e;
       damage(e, 10, t);
@@ -225,7 +225,7 @@ function fire(t: Tower, e: Enemy) {
       fx.bolt(pts, col);
       break;
     }
-    case 'lance': {
+    case 'marksman': {
       const dx = e.x - t.x, dy = e.y - t.y, l = Math.hypot(dx, dy) || 1;
       const x1 = t.x + (dx / l) * t.s.range, y1 = t.y + (dy / l) * t.s.range;
       fx.beam(t.x + (dx / l) * 0.75, t.y + (dy / l) * 0.75, x1, y1, t.s.width, col);
@@ -290,32 +290,32 @@ function step(dt: number) {
     const s = st.shells[i];
     if (time < s.t0 + s.dur) continue;
     st.shells.splice(i, 1);
-    if (s.kind === 'nova') {
-      fx.blast(s.x1, s.y1, s.radius, TOWER_COLOR.nova);
+    if (s.kind === 'bombard') {
+      fx.blast(s.x1, s.y1, s.radius, TOWER_COLOR.bombard);
       fx.shake(0.12);
       for (const e of st.enemies) {
         const dx = e.x - s.x1, dy = e.y - s.y1;
         if (dx * dx + dy * dy < s.radius * s.radius) damage(e, 14, null, rnd() < 0.4);
       }
     } else {
-      fx.hit(s.x1, s.y1, TOWER_COLOR.venom);
+      fx.hit(s.x1, s.y1, TOWER_COLOR.plague);
       st.zones.push({ x: s.x1, y: s.y1, r: s.radius, born: time, until: time + 3 });
     }
   }
-  // beacons
+  // rallies
   for (const t of st.towers) t.buffed = false;
   for (const b of st.towers) {
-    if (b.type !== 'beacon') continue;
+    if (b.type !== 'rally') continue;
     for (const t of st.towers) {
-      if (t === b || t.type === 'beacon') continue;
+      if (t === b || t.type === 'rally') continue;
       if (Math.hypot(t.x - b.x, t.y - b.y) <= b.s.range) t.buffed = true;
     }
   }
   // towers
   for (const t of st.towers) {
     t.recoil = Math.max(0, t.recoil - dt * 5);
-    if (t.type === 'beacon') continue;
-    if (t.type === 'mint') {
+    if (t.type === 'rally') continue;
+    if (t.type === 'treasury') {
       t.cd -= dt;
       t.charge = Math.max(0, 1 - t.cd * t.s.rate);
       if (t.cd <= 0) {

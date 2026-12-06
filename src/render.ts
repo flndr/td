@@ -10,9 +10,9 @@ import {
 } from './sprites';
 import { Fx, P_SPARK, P_EMBER, P_HOT, P_SCORCH, MAX_PARTICLES, MAX_LINES, MAX_RINGS, MAX_LIGHTS, MAX_TEXTS, BOLT_PTS } from './fx';
 
-const TOWER_IDS: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'mint'];
+const TOWER_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'treasury'];
 const ENEMY_IDS: EnemyId[] = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'boss'];
-const TIX: Record<TowerId, number> = { pulse: 0, nova: 1, cryo: 2, tesla: 3, lance: 4, venom: 5, beacon: 6, mint: 7 };
+const TIX: Record<TowerId, number> = { shooter: 0, bombard: 1, snare: 2, storm: 3, marksman: 4, plague: 5, rally: 6, treasury: 7 };
 const MAXT = 7; // tiers with distinct art (Mk I..VII)
 const GATE = '#FF9F43';
 const CORE_STEPS = 8;
@@ -21,7 +21,7 @@ const MAX_BARS = 10;
 const DASH_SEL = [0.22, 0.14], DASH_GUIDE = [0.12, 0.1], DASH_GHOST = [0.18, 0.12], NO_DASH: number[] = [];
 const FONT = "'Chakra Petch', system-ui, sans-serif";
 
-const FALLBACK_RANGE: Record<TowerId, number> = { pulse: 2.4, nova: 3, cryo: 1.8, tesla: 2.3, lance: 5, venom: 2.6, beacon: 1.8, mint: 0 };
+const FALLBACK_RANGE: Record<TowerId, number> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
 function baseRange(type: TowerId): number {
   const d = (TOWERS as unknown as Record<string, { base?: { range?: number } } | undefined>)[type];
   return d?.base?.range ?? FALLBACK_RANGE[type];
@@ -75,7 +75,7 @@ class Bank {
       g.fillStyle = gr; g.fillRect(-0.5, -0.5, 1, 1);
     });
   }
-  // Venom puddle body, unit radius 1.
+  // Plague puddle body, unit radius 1.
   get puddle() {
     return this._puddle ??= bake(2.4, this.S * 0.6, (g, px) => {
       const rnd = mulberry32(99);
@@ -121,7 +121,7 @@ export class Renderer implements RendererApi {
   private vignette: HTMLCanvasElement;
   private flash: HTMLCanvasElement;
   private coreCols: string[] = [];
-  private ghostT = { type: 'pulse' as TowerId, tier: 0, angle: -Math.PI / 2, recoil: 0, id: 0 };
+  private ghostT = { type: 'shooter' as TowerId, tier: 0, angle: -Math.PI / 2, recoil: 0, id: 0 };
 
   private fx: Fx;
 
@@ -249,7 +249,7 @@ export class Renderer implements RendererApi {
     const now = nowMs / 1000;
     const time = st.time;
 
-    // ---- floor light: lane chevrons, gate, reactor, tower pools, fx lights, venom pools ----
+    // ---- floor light: lane chevrons, gate, reactor, tower pools, fx lights, plague pools ----
     ctx.globalCompositeOperation = 'lighter';
     ctx.setTransform(S, 0, 0, S, ox, oy);
     this.drawChevrons(st.path, time, ox, oy);
@@ -273,7 +273,7 @@ export class Renderer implements RendererApi {
           const tt = 1 - (fx.time - tf.tier) / 0.8;
           if (tt > 0) k += tt * 0.9;
         }
-        if (t.type === 'lance') k += t.charge * 0.2;
+        if (t.type === 'marksman') k += t.charge * 0.2;
         this.spr(this.tpool(fx.color(t.def.color)), t.x, t.y, TOWER_POOL, Math.min(1, k));
       }
     }
@@ -282,13 +282,13 @@ export class Renderer implements RendererApi {
       const f = fx.gLife[i] / fx.gMax[i];
       this.spr(this.pool(fx.gCol[i]), fx.gx[i], fx.gy[i], fx.gR[i], Math.min(1, f * fx.gI[i] * (low ? 0.7 : 1)));
     }
-    // venom pools
-    const venomCi = fx.color(TOWER_COLOR.venom);
+    // plague pools
+    const plagueCi = fx.color(TOWER_COLOR.plague);
     for (let i = 0; i < st.zones.length; i++) {
       const z = st.zones[i];
       const a = zoneAlpha(z.born, z.until, time);
       if (a <= 0) continue;
-      this.spr(this.pool(venomCi), z.x, z.y, z.r * 1.5, a * 0.55);
+      this.spr(this.pool(plagueCi), z.x, z.y, z.r * 1.5, a * 0.55);
     }
     ctx.globalCompositeOperation = 'source-over';
     for (let i = 0; i < st.zones.length; i++) {
@@ -300,7 +300,7 @@ export class Renderer implements RendererApi {
     }
     if (st.zones.length) {
       ctx.globalCompositeOperation = 'lighter';
-      const hs = this.hot(venomCi);
+      const hs = this.hot(plagueCi);
       for (let i = 0; i < st.zones.length; i++) {
         const z = st.zones[i];
         const a = zoneAlpha(z.born, z.until, time);
@@ -619,7 +619,7 @@ export class Renderer implements RendererApi {
     // pass 2: additive light on the towers
     ctx.globalCompositeOperation = 'lighter';
     ctx.setTransform(S, 0, 0, S, ox, oy);
-    const tesla = fx.color(TOWER_COLOR.tesla);
+    const storm = fx.color(TOWER_COLOR.storm);
     let anyTesla = false;
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i];
@@ -629,19 +629,19 @@ export class Renderer implements RendererApi {
       const hs = this.hot(ci);
       const tierX = t.tier;
       switch (t.type) {
-        case 'pulse': {
+        case 'shooter': {
           if (t.recoil > 0.05) {
             const L = 0.47 + tierX * 0.012;
             this.spr(hs, t.x + Math.cos(t.angle) * L, t.y + Math.sin(t.angle) * L, 0.2 * t.recoil, t.recoil);
           }
           break;
         }
-        case 'nova': {
+        case 'bombard': {
           const p = 0.6 + 0.4 * Math.sin(now * 3 + t.id);
           this.spr(hs, t.x, t.y, 0.14 + tierX * 0.012 + t.recoil * 0.12, 0.5 + 0.3 * p + t.recoil * 0.5);
           break;
         }
-        case 'cryo': {
+        case 'snare': {
           const p = 0.5 + 0.5 * Math.sin(now * 2.3 + t.id);
           this.spr(this.soft(ci), t.x, t.y, 0.42 + tierX * 0.02, 0.18 + 0.18 * p);
           // glints running along the arms
@@ -653,13 +653,13 @@ export class Renderer implements RendererApi {
           }
           break;
         }
-        case 'tesla': {
+        case 'storm': {
           anyTesla = true;
           const p = 0.6 + 0.4 * Math.sin(now * 9 + t.id);
           this.spr(hs, t.x, t.y, (0.22 + tierX * 0.015) * p + t.recoil * 0.12, 0.85);
           break;
         }
-        case 'lance': {
+        case 'marksman': {
           const c = t.charge;
           const ca = Math.cos(t.angle), sa = Math.sin(t.angle);
           const L = 0.78 + tierX * 0.012;
@@ -673,7 +673,7 @@ export class Renderer implements RendererApi {
           if (t.recoil > 0.05) this.spr(hs, t.x + ca * L, t.y + sa * L, 0.3 * t.recoil, t.recoil);
           break;
         }
-        case 'venom': {
+        case 'plague': {
           const R = 0.19 + Math.min(tierX, 6) * 0.012;
           for (let b = 0; b < 3; b++) {
             const ph = (time * 0.8 + b * 0.33 + t.id * 0.1) % 1;
@@ -684,7 +684,7 @@ export class Renderer implements RendererApi {
           if (t.recoil > 0.05) this.spr(this.soft(ci), t.x, t.y, 0.35, t.recoil * 0.6);
           break;
         }
-        case 'beacon': {
+        case 'rally': {
           const n = 2 + Math.floor(Math.min(tierX, 6) / 2);
           const R = 0.285 + Math.min(tierX, 6) * 0.006;
           for (let s = 0; s < n; s++) {
@@ -695,7 +695,7 @@ export class Renderer implements RendererApi {
           this.spr(this.soft(ci), t.x, t.y, 0.3, 0.25 + 0.2 * p);
           break;
         }
-        case 'mint': {
+        case 'treasury': {
           if (tf) {
             const f = 1 - (fx.time - tf.fire) / 0.5;
             if (f > 0) this.spr(hs, t.x, t.y - 0.1, 0.35 * f + 0.1, f);
@@ -720,13 +720,13 @@ export class Renderer implements RendererApi {
         if (pl > 0) this.spr(hs, t.x, t.y, 0.45, pl * 0.8);
       }
     }
-    // tesla arcs between orb and pylons: one path for all teslas
+    // storm arcs between orb and pylons: one path for all storms
     if (anyTesla) {
       const tick = Math.floor(now * 14);
       ctx.beginPath();
       for (let i = 0; i < ts.length; i++) {
         const t = ts[i];
-        if (t.type !== 'tesla') continue;
+        if (t.type !== 'storm') continue;
         const h = (tick * 31 + t.id * 17) >>> 0;
         const cnt = 1 + (h % 3 === 0 ? 1 : 0) + (t.recoil > 0.3 ? 2 : 0);
         for (let q = 0; q < cnt; q++) {
@@ -742,7 +742,7 @@ export class Renderer implements RendererApi {
         }
       }
       ctx.globalAlpha = 0.55;
-      ctx.strokeStyle = this.fx.colors[tesla];
+      ctx.strokeStyle = this.fx.colors[storm];
       ctx.lineWidth = 0.045;
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -752,14 +752,14 @@ export class Renderer implements RendererApi {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    // beacon links to the towers they boost
+    // rally links to the towers they boost
     let anyBeacon = false;
-    for (let i = 0; i < ts.length; i++) if (ts[i].type === 'beacon') { anyBeacon = true; break; }
+    for (let i = 0; i < ts.length; i++) if (ts[i].type === 'rally') { anyBeacon = true; break; }
     if (anyBeacon && !low) {
       ctx.beginPath();
       for (let i = 0; i < ts.length; i++) {
         const b = ts[i];
-        if (b.type !== 'beacon') continue;
+        if (b.type !== 'rally') continue;
         const r2 = b.s.range * b.s.range;
         for (let j = 0; j < ts.length; j++) {
           const t = ts[j];
@@ -771,14 +771,14 @@ export class Renderer implements RendererApi {
         }
       }
       ctx.globalAlpha = 0.3;
-      ctx.strokeStyle = TOWER_COLOR.beacon;
+      ctx.strokeStyle = TOWER_COLOR.rally;
       ctx.lineWidth = 0.025;
       ctx.stroke();
       ctx.globalAlpha = 1;
-      const hs = this.hot(fx.color(TOWER_COLOR.beacon));
+      const hs = this.hot(fx.color(TOWER_COLOR.rally));
       for (let i = 0; i < ts.length; i++) {
         const b = ts[i];
-        if (b.type !== 'beacon') continue;
+        if (b.type !== 'rally') continue;
         const r2 = b.s.range * b.s.range;
         for (let j = 0; j < ts.length; j++) {
           const t = ts[j];
@@ -816,22 +816,22 @@ export class Renderer implements RendererApi {
     const bank = this.bank;
     const head = bank.towerHead(t.type, t.tier);
     switch (t.type) {
-      case 'pulse': {
+      case 'shooter': {
         const kick = t.recoil * 0.07;
         this.rot(head, x - Math.cos(t.angle) * kick, y - Math.sin(t.angle) * kick, t.angle, k, ox, oy);
         break;
       }
-      case 'nova': this.rot(head, x, y, t.angle, k * (1 + t.recoil * 0.12), ox, oy); break;
-      case 'cryo': this.rot(head, x, y, time * 0.6 + t.id, k, ox, oy); break;
-      case 'tesla': this.rot(head, x, y, 0, k, ox, oy); break;
-      case 'lance': {
+      case 'bombard': this.rot(head, x, y, t.angle, k * (1 + t.recoil * 0.12), ox, oy); break;
+      case 'snare': this.rot(head, x, y, time * 0.6 + t.id, k, ox, oy); break;
+      case 'storm': this.rot(head, x, y, 0, k, ox, oy); break;
+      case 'marksman': {
         const kick = t.recoil * 0.05;
         this.rot(head, x - Math.cos(t.angle) * kick, y - Math.sin(t.angle) * kick, t.angle, k, ox, oy);
         break;
       }
-      case 'venom': this.rot(head, x, y, t.angle, k * (1 + 0.035 * Math.sin(time * 3.2 + t.id) + t.recoil * 0.08), ox, oy); break;
-      case 'beacon': this.rot(head, x, y, 0, k, ox, oy); break;
-      case 'mint': {
+      case 'plague': this.rot(head, x, y, t.angle, k * (1 + 0.035 * Math.sin(time * 3.2 + t.id) + t.recoil * 0.08), ox, oy); break;
+      case 'rally': this.rot(head, x, y, 0, k, ox, oy); break;
+      case 'treasury': {
         this.rot(head, x, y, 0, k, ox, oy);
         const cs = bank.coin(t.tier);
         const flip = Math.cos(time * 2.4 + t.id);
@@ -863,10 +863,10 @@ export class Renderer implements RendererApi {
       this.spr(shadow, x + h * 0.15, y + h * 0.1, 0.16 - h * 0.05, 0.7 - h * 0.3);
     }
     ctx.globalCompositeOperation = 'lighter';
-    const nova = this.fx.color(TOWER_COLOR.nova), venom = this.fx.color(TOWER_COLOR.venom);
+    const bombard = this.fx.color(TOWER_COLOR.bombard), plague = this.fx.color(TOWER_COLOR.plague);
     for (let i = 0; i < sh.length; i++) {
       const s = sh[i];
-      const ci = s.kind === 'nova' ? nova : venom;
+      const ci = s.kind === 'bombard' ? bombard : plague;
       const dist = Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
       const H = 0.5 + dist * 0.18;
       for (let q = 2; q >= 0; q--) {
@@ -874,7 +874,7 @@ export class Renderer implements RendererApi {
         const x = s.x0 + (s.x1 - s.x0) * f, y = s.y0 + (s.y1 - s.y0) * f - 4 * f * (1 - f) * H;
         if (q === 0) {
           this.spr(this.soft(ci), x, y, 0.32, 0.8);
-          this.spr(this.hot(ci), x, y, s.kind === 'nova' ? 0.15 : 0.13, 1);
+          this.spr(this.hot(ci), x, y, s.kind === 'bombard' ? 0.15 : 0.13, 1);
         } else {
           this.spr(this.hot(ci), x, y, 0.09 - q * 0.02, 0.5 - q * 0.15);
         }
@@ -1208,11 +1208,11 @@ export class Renderer implements RendererApi {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     draw(base, 0);
-    const ang = type === 'lance' ? -Math.PI / 4 : -Math.PI / 2;
-    if (type === 'cryo') draw(head, 0.3);
-    else if (type === 'tesla' || type === 'beacon') draw(head, 0);
-    else if (type === 'mint') { draw(head, 0); draw(b.coin(tier), 0, 0, 0, 0.75); }
-    else if (type === 'lance') draw(head, ang, -0.12, 0.12);
+    const ang = type === 'marksman' ? -Math.PI / 4 : -Math.PI / 2;
+    if (type === 'snare') draw(head, 0.3);
+    else if (type === 'storm' || type === 'rally') draw(head, 0);
+    else if (type === 'treasury') { draw(head, 0); draw(b.coin(tier), 0, 0, 0, 0.75); }
+    else if (type === 'marksman') draw(head, ang, -0.12, 0.12);
     else draw(head, ang);
     // static versions of the animated light
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1222,9 +1222,9 @@ export class Renderer implements RendererApi {
       g.globalAlpha = a;
       g.drawImage(hot.c, px / 2 + (x - r) * S, px / 2 + (y - r) * S, r * 2 * S, r * 2 * S);
     };
-    if (type === 'tesla') dot(0, 0, 0.2, 0.8);
-    if (type === 'beacon') { dot(0.28, 0, 0.07, 1); dot(-0.28, 0, 0.07, 1); dot(0, 0, 0.28, 0.4); }
-    if (type === 'nova') dot(0, 0, 0.14, 0.6);
+    if (type === 'storm') dot(0, 0, 0.2, 0.8);
+    if (type === 'rally') { dot(0.28, 0, 0.07, 1); dot(-0.28, 0, 0.07, 1); dot(0, 0, 0.28, 0.4); }
+    if (type === 'bombard') dot(0, 0, 0.14, 0.6);
     g.globalAlpha = 1;
     return c;
   }

@@ -21,36 +21,36 @@ describe('start values', () => {
 describe('building', () => {
   test('cost grows per copy of the same type only', () => {
     const g = rich();
-    expect(g.cost('pulse')).toBe(TOWERS.pulse.cost);
-    g.build('pulse', 4, 3);
-    expect(g.cost('pulse')).toBe(Math.round(TOWERS.pulse.cost * COPY_COST_GROWTH));
-    g.build('pulse', 5, 3);
-    expect(g.cost('pulse')).toBe(Math.round(TOWERS.pulse.cost * COPY_COST_GROWTH ** 2));
-    expect(g.cost('nova')).toBe(TOWERS.nova.cost);
+    expect(g.cost('shooter')).toBe(TOWERS.shooter.cost);
+    g.build('shooter', 4, 3);
+    expect(g.cost('shooter')).toBe(Math.round(TOWERS.shooter.cost * COPY_COST_GROWTH));
+    g.build('shooter', 5, 3);
+    expect(g.cost('shooter')).toBe(Math.round(TOWERS.shooter.cost * COPY_COST_GROWTH ** 2));
+    expect(g.cost('bombard')).toBe(TOWERS.bombard.cost);
   });
 
   test('build deducts gold; refuses lane, occupied, off-board and unaffordable tiles', () => {
     const g = new Game({ seed: 1 });
     const before = g.gold;
-    const t = g.build('pulse', 4, 3);
+    const t = g.build('shooter', 4, 3);
     expect(t).not.toBeNull();
-    expect(g.gold).toBe(before - TOWERS.pulse.cost);
-    expect(t!.spent).toBe(TOWERS.pulse.cost);
+    expect(g.gold).toBe(before - TOWERS.shooter.cost);
+    expect(t!.spent).toBe(TOWERS.shooter.cost);
     expect(g.towerAt(4, 3)).toBe(t);
-    expect(g.build('pulse', 4, 3)).toBeNull(); // occupied
+    expect(g.build('shooter', 4, 3)).toBeNull(); // occupied
     expect(g.canBuild(4, 2)).toBe(false); // lane
-    expect(g.build('pulse', 4, 2)).toBeNull();
-    expect(g.build('pulse', -1, 0)).toBeNull();
-    expect(g.build('pulse', 10, 0)).toBeNull();
+    expect(g.build('shooter', 4, 2)).toBeNull();
+    expect(g.build('shooter', -1, 0)).toBeNull();
+    expect(g.build('shooter', 10, 0)).toBeNull();
     setGold(g, 10);
-    expect(g.build('nova', 5, 3)).toBeNull();
+    expect(g.build('bombard', 5, 3)).toBeNull();
     expect(g.gold).toBe(10);
   });
 
   test('place event goes to fx', () => {
     const r = recorder();
     const g = rich({ fx: r.fx });
-    g.build('cryo', 4, 3);
+    g.build('snare', 4, 3);
     expect(r.calls.ev_place).toBe(1);
   });
 });
@@ -60,22 +60,22 @@ describe('upgrades', () => {
 
   test('x1 price and arithmetic', () => {
     const g = rich();
-    const t = g.build('pulse', 4, 3)!;
-    const tr = TOWERS.pulse.tracks[0];
+    const t = g.build('shooter', 4, 3)!;
+    const tr = TOWERS.shooter.tracks[0];
     const q = g.upgradeQuote(t, 0, 1);
     expect(q).toEqual({ levels: 1, cost: lvCost(tr.cost, tr.growth, 0), maxed: false });
     const gold = g.gold;
     expect(g.upgrade(t, 0, 1)).toBe(1);
     expect(t.lv).toEqual([1, 0, 0]);
     expect(g.gold).toBe(gold - q.cost);
-    expect(t.spent).toBe(TOWERS.pulse.cost + q.cost);
+    expect(t.spent).toBe(TOWERS.shooter.cost + q.cost);
     expect(g.upgradeQuote(t, 0, 1).cost).toBe(lvCost(tr.cost, tr.growth, 1));
   });
 
   test('x10 sums ten levels; Max buys as many as gold allows', () => {
     const g = rich();
-    const t = g.build('nova', 4, 3)!;
-    const tr = TOWERS.nova.tracks[0];
+    const t = g.build('bombard', 4, 3)!;
+    const tr = TOWERS.bombard.tracks[0];
     let sum = 0;
     for (let L = 0; L < 10; L++) sum += lvCost(tr.cost, tr.growth, L);
     expect(g.upgradeQuote(t, 0, 10)).toEqual({ levels: 10, cost: sum, maxed: false });
@@ -94,16 +94,16 @@ describe('upgrades', () => {
 
   test('x10 partially affordable buys what it can', () => {
     const g = rich();
-    const t = g.build('pulse', 4, 3)!;
-    const tr = TOWERS.pulse.tracks[1];
+    const t = g.build('shooter', 4, 3)!;
+    const tr = TOWERS.shooter.tracks[1];
     setGold(g, lvCost(tr.cost, tr.growth, 0) + lvCost(tr.cost, tr.growth, 1) + lvCost(tr.cost, tr.growth, 2));
     expect(g.upgrade(t, 1, 10)).toBe(3);
   });
 
   test('track.max bounds Max and reports maxed', () => {
     const g = rich();
-    const t = g.build('pulse', 4, 3)!;
-    const max = TOWERS.pulse.tracks[1].max;
+    const t = g.build('shooter', 4, 3)!;
+    const max = TOWERS.shooter.tracks[1].max;
     expect(g.upgrade(t, 1, Infinity)).toBe(max);
     expect(t.lv[1]).toBe(max);
     expect(g.upgradeQuote(t, 1, 1)).toEqual({ levels: 0, cost: 0, maxed: true });
@@ -113,7 +113,7 @@ describe('upgrades', () => {
   test('sell refunds a share of everything spent and frees the tile', () => {
     const r = recorder();
     const g = rich({ fx: r.fx });
-    const t = g.build('tesla', 4, 3)!;
+    const t = g.build('storm', 4, 3)!;
     g.upgrade(t, 0, 3);
     const spent = t.spent;
     const gold = g.gold;
@@ -122,7 +122,7 @@ describe('upgrades', () => {
     expect(g.gold).toBe(gold + Math.floor(spent * SELL_REFUND));
     expect(g.towerAt(4, 3)).toBeNull();
     expect(g.towers.length).toBe(0);
-    expect(g.cost('tesla')).toBe(TOWERS.tesla.cost);
+    expect(g.cost('storm')).toBe(TOWERS.storm.cost);
     expect(r.calls.ev_sell).toBe(1);
     expect(g.sell(t)).toBe(0);
   });
@@ -141,7 +141,7 @@ describe('tiers', () => {
   test('tier-up fires events, sound, text and adds damage', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('lance', 4, 3)!;
+    const t = g.build('marksman', 4, 3)!;
     g.upgrade(t, 1, TIER_AT[0] - 1);
     expect(t.tier).toBe(0);
     const dmg0 = t.s.dmg;
@@ -155,10 +155,10 @@ describe('tiers', () => {
     expect(t.s.dmg / dmg0).toBeCloseTo(1 + TIER_BONUS, 5);
   });
 
-  test('Beacon tiers raise boost strength, Mint tiers raise income', () => {
+  test('Rally tiers raise boost strength, Treasury tiers raise income', () => {
     const g = rich();
-    const b = g.build('beacon', 4, 3)!;
-    const m = g.build('mint', 0, 13)!;
+    const b = g.build('rally', 4, 3)!;
+    const m = g.build('treasury', 0, 13)!;
     const bd = b.s.buffDmg, inc = m.s.income;
     g.upgrade(b, 2, 6); g.upgrade(m, 2, 6);
     expect(b.tier).toBe(1); expect(m.tier).toBe(1);

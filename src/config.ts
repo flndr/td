@@ -19,7 +19,7 @@ export const SELL_REFUND = 0.7;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
 export const TIER_AT = [6, 15, 28, 45, 70, 100]; // total upgrade levels needed for Mk II, III, ...
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
-export const TIER_BONUS = 0.25; // +25% damage per Mk tier (Beacon: boost strength, Mint: income)
+export const TIER_BONUS = 0.25; // +25% damage per Mk tier (Rally: boost strength, Treasury: income)
 export const WAVE_GAP = 4; // seconds between the last spawn of a wave and the next wave
 export const CALL_BONUS = 0.35;  // early call pays this share of the next wave's kill gold (full countdown skipped)
 export const CLEAR_BONUS = 0.12; // share of a wave's kill gold paid when all of it is dead or leaked
@@ -30,9 +30,9 @@ export const HARD_CAP = 450;      // spawning and the wave timer hold while this
 export const MAX_SLOW = 0.85;     // no stack of slows takes more than 85% of an enemy's speed
 export const FREEZE_TIME = 1.5;     // Deep Freeze holds an enemy still this long...
 export const FREEZE_IMMUNE = 1.5;   // ...then it cannot be frozen again for this long after thawing
-export const MAX_ZONES = 24;      // live Venom pools; a glob landing on an existing pool refreshes it instead
+export const MAX_ZONES = 24;      // live Plague pools; a glob landing on an existing pool refreshes it instead
 
-export const TOWER_ORDER: TowerId[] = ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom', 'beacon', 'mint'];
+export const TOWER_ORDER: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'treasury'];
 
 // ---- Towers ----
 // A track either multiplies its stat by (1 + step) per level ('mul', compounding) or adds `step`
@@ -47,8 +47,8 @@ interface TowerSpec {
 }
 
 const SPEC: Record<TowerId, TowerSpec> = {
-  pulse: {
-    name: 'Pulse', role: 'Rapid fire', color: '#29E0FF', cost: 50,
+  shooter: {
+    name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
     base: { dmg: 3, rate: 4, range: 2.4 },
     tracks: [
@@ -57,8 +57,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Crit', 'add', 0.04, '+{}% crit chance', 15, 50, 1.4],
     ],
   },
-  nova: {
-    name: 'Nova', role: 'Splash', color: '#5B8CFF', cost: 110,
+  bombard: {
+    name: 'Bombard', role: 'Splash', color: '#5B8CFF', cost: 110,
     blurb: 'Lobs shells that blast everything in an area.',
     base: { dmg: 18, rate: 0.8, range: 3.0, radius: 0.95 },
     tracks: [
@@ -67,8 +67,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Blast', 'mul', 0.07, '+{}% blast radius', 10, 80, 1.42],
     ],
   },
-  cryo: {
-    name: 'Cryo', role: 'Slow', color: '#A8E6FF', cost: 90,
+  snare: {
+    name: 'Snare', role: 'Slow', color: '#A8E6FF', cost: 90,
     blurb: 'Pulses frost that slows and chips every enemy nearby.',
     base: { dmg: 5, rate: 0.85, range: 1.8, slow: 0.35, dur: 1.6 },
     tracks: [
@@ -77,8 +77,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Chill', 'add', 0.04, '+{}% slow', 10, 70, 1.42],
     ],
   },
-  tesla: {
-    name: 'Tesla', role: 'Chain', color: '#B38CFF', cost: 160,
+  storm: {
+    name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
     base: { dmg: 36, rate: 1.2, range: 2.3, chain: 4 },
     tracks: [
@@ -87,8 +87,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Chain', 'add', 1, '+{} jump', 12, 110, 1.4],
     ],
   },
-  lance: {
-    name: 'Lance', role: 'Pierce', color: '#3DFFC8', cost: 220,
+  marksman: {
+    name: 'Marksman', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
     base: { dmg: 50, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
@@ -97,8 +97,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Bore', 'mul', 0.1, '+{}% beam width', 8, 140, 1.42],
     ],
   },
-  venom: {
-    name: 'Venom', role: 'Poison', color: '#9BFF3D', cost: 130,
+  plague: {
+    name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
     base: { dmg: 14, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
@@ -107,8 +107,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Pool', 'mul', 0.08, '+{}% pool size', 10, 90, 1.42],
     ],
   },
-  beacon: {
-    name: 'Beacon', role: 'Boost', color: '#E8F0FF', cost: 250,
+  rally: {
+    name: 'Rally', role: 'Boost', color: '#E8F0FF', cost: 250,
     blurb: 'Makes every tower in range hit harder and faster.',
     base: { range: 1.8, buffDmg: 0.2, buffRate: 0.1 },
     tracks: [
@@ -117,8 +117,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
       ['Reach', 'mul', 0.08, '+{}% range', 8, 150, 1.42],
     ],
   },
-  mint: {
-    name: 'Mint', role: 'Gold', color: '#FFD23F', cost: 180,
+  treasury: {
+    name: 'Treasury', role: 'Gold', color: '#FFD23F', cost: 180,
     blurb: 'Prints gold on a timer. Pays for everything else.',
     base: { income: 10, rate: 0.2, range: 0 },
     tracks: [
@@ -294,14 +294,14 @@ export const PERKS: PerkDef[] = [
   { id: 'xp', name: 'Scholar', desc: '+15% XP', rarity: 0, max: 10, apply: (m, n) => { m.xp *= Math.pow(1.15, n); } },
   { id: 'crit', name: 'Sharp Eyes', desc: 'All towers +5% crit chance', rarity: 0, max: 12, apply: (m, n) => { m.crit += 0.05 * n; } },
   { id: 'critmul', name: 'Lethality', desc: 'Crits deal +50% more', rarity: 0, apply: (m, n) => { m.critMul += 0.5 * n; } },
-  { id: 'pulse', name: 'Twin-Link', desc: 'Pulse hits +1 extra target, +15% damage', rarity: 1, needs: 'pulse', max: 2, apply: (m, n) => { m.t.pulse.multi += n; m.t.pulse.dmg *= Math.pow(1.15, n); } },
-  { id: 'nova', name: 'Cluster Shells', desc: 'Nova +25% damage, +10% blast radius', rarity: 1, needs: 'nova', apply: (m, n) => { m.t.nova.dmg *= Math.pow(1.25, n); m.t.nova.radius *= Math.pow(1.1, Math.min(n, 6)); } },
-  { id: 'cryo', name: 'Deep Freeze', desc: 'Cryo +40% damage, 6% chance to freeze solid', rarity: 1, needs: 'cryo', apply: (m, n) => { m.t.cryo.dmg *= Math.pow(1.4, n); m.t.cryo.freeze = Math.min(0.5, 0.06 * n); } },
-  { id: 'tesla', name: 'Arc Storm', desc: 'Tesla +2 jumps, +15% damage', rarity: 1, needs: 'tesla', apply: (m, n) => { m.t.tesla.chain += 2 * n; m.t.tesla.dmg *= Math.pow(1.15, n); } },
-  { id: 'lance', name: 'Railgun', desc: 'Lance +35% damage, wider beam', rarity: 1, needs: 'lance', apply: (m, n) => { m.t.lance.dmg *= Math.pow(1.35, n); m.t.lance.width *= Math.pow(1.12, Math.min(n, 6)); } },
-  { id: 'venom', name: 'Contagion', desc: 'Venom +30% poison; poisoned kills spread it', rarity: 1, needs: 'venom', apply: (m, n) => { m.t.venom.dmg *= Math.pow(1.3, n); m.t.venom.spread = n; } },
-  { id: 'beacon', name: 'Resonance', desc: 'Beacon boosts are 25% stronger', rarity: 1, needs: 'beacon', apply: (m, n) => { m.t.beacon.power *= Math.pow(1.25, n); } },
-  { id: 'mint', name: 'Compound', desc: 'Mints print +35% gold', rarity: 1, needs: 'mint', apply: (m, n) => { m.t.mint.income *= Math.pow(1.35, n); } },
+  { id: 'shooter', name: 'Twin-Link', desc: 'Shooters hit +1 extra target, +15% damage', rarity: 1, needs: 'shooter', max: 2, apply: (m, n) => { m.t.shooter.multi += n; m.t.shooter.dmg *= Math.pow(1.15, n); } },
+  { id: 'bombard', name: 'Blast Powder', desc: 'Bombards +25% damage, +10% blast radius', rarity: 1, needs: 'bombard', apply: (m, n) => { m.t.bombard.dmg *= Math.pow(1.25, n); m.t.bombard.radius *= Math.pow(1.1, Math.min(n, 6)); } },
+  { id: 'snare', name: 'Deep Freeze', desc: 'Snares +40% damage, 6% chance to freeze (Frozen)', rarity: 1, needs: 'snare', apply: (m, n) => { m.t.snare.dmg *= Math.pow(1.4, n); m.t.snare.freeze = Math.min(0.5, 0.06 * n); } },
+  { id: 'storm', name: 'Arc Storm', desc: 'Storms +2 jumps, +15% damage', rarity: 1, needs: 'storm', apply: (m, n) => { m.t.storm.chain += 2 * n; m.t.storm.dmg *= Math.pow(1.15, n); } },
+  { id: 'marksman', name: 'Deadeye', desc: 'Marksmen +35% damage, wider shots', rarity: 1, needs: 'marksman', apply: (m, n) => { m.t.marksman.dmg *= Math.pow(1.35, n); m.t.marksman.width *= Math.pow(1.12, Math.min(n, 6)); } },
+  { id: 'plague', name: 'Contagion', desc: 'Plagues +30% poison; poisoned kills spread it', rarity: 1, needs: 'plague', apply: (m, n) => { m.t.plague.dmg *= Math.pow(1.3, n); m.t.plague.spread = n; } },
+  { id: 'rally', name: 'Resonance', desc: 'Rally boosts are 25% stronger', rarity: 1, needs: 'rally', apply: (m, n) => { m.t.rally.power *= Math.pow(1.25, n); } },
+  { id: 'treasury', name: 'Compound', desc: 'Treasuries print +35% gold', rarity: 1, needs: 'treasury', apply: (m, n) => { m.t.treasury.income *= Math.pow(1.35, n); } },
   { id: 'boom', name: 'Chain Reaction', desc: 'Dying enemies explode for 8% of their health', rarity: 2, max: 3, apply: (m, n) => { m.boom = 0.08 * n; } },
   { id: 'execute', name: 'Culling', desc: 'Enemies below 6% health die instantly', rarity: 2, max: 5, apply: (m, n) => { m.execute = 0.06 * n; } },
   { id: 'echo', name: 'Echo', desc: '12% chance every shot fires twice', rarity: 2, max: 8, apply: (m, n) => { m.echo = 0.12 * n; } },

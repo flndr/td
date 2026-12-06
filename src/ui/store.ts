@@ -21,7 +21,7 @@ export interface SelView {
   mode: TargetMode;
   sell: number;
   quotes: [Quote, Quote, Quote];
-  extra: string; // stat line for Beacon / Mint
+  extra: string; // stat line for Rally / Treasury
 }
 
 export interface PerkCard { def: PerkDef; owned: number }
@@ -64,10 +64,10 @@ export const armed = signal<TowerId | null>(null);
 export const buyMul = signal<BuyMul>(1);
 export const selected = signal<SelView | null>(null);
 export const costs = signal<Record<TowerId, number>>({
-  pulse: 0, nova: 0, cryo: 0, tesla: 0, lance: 0, venom: 0, beacon: 0, mint: 0,
+  shooter: 0, bombard: 0, snare: 0, storm: 0, marksman: 0, plague: 0, rally: 0, treasury: 0,
 });
 export const afford = signal<Record<TowerId, boolean>>({
-  pulse: false, nova: false, cryo: false, tesla: false, lance: false, venom: false, beacon: false, mint: false,
+  shooter: false, bombard: false, snare: false, storm: false, marksman: false, plague: false, rally: false, treasury: false,
 });
 
 export const saveData = signal<SaveData>(defaults());

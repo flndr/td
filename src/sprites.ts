@@ -7,8 +7,8 @@ export const TAU = Math.PI * 2;
 
 // Kept in sync with config.ts; sprites are keyed by type so they do not depend on runtime defs.
 export const TOWER_COLOR: Record<TowerId, string> = {
-  pulse: '#29E0FF', nova: '#5B8CFF', cryo: '#A8E6FF', tesla: '#B38CFF',
-  lance: '#3DFFC8', venom: '#9BFF3D', beacon: '#E8F0FF', mint: '#FFD23F',
+  shooter: '#29E0FF', bombard: '#5B8CFF', snare: '#A8E6FF', storm: '#B38CFF',
+  marksman: '#3DFFC8', plague: '#9BFF3D', rally: '#E8F0FF', treasury: '#FFD23F',
 };
 export const ENEMY_COLOR: Record<EnemyId, string> = {
   mite: '#FF7A1A', runner: '#FFC233', swarmling: '#FF9A5C', brute: '#FF4D4D',
@@ -362,16 +362,16 @@ export const PYLONS: [number, number][] = [[0.29, 0.29], [-0.29, 0.29], [-0.29, 
 
 function baseShape(type: TowerId): (g: G) => void {
   switch (type) {
-    case 'pulse': return (g) => circle(g, 0, 0, 0.37);
-    case 'nova': return (g) => poly(g, 8, 0.43, Math.PI / 8);
-    case 'cryo': return (g) => poly(g, 6, 0.42, 0);
-    case 'tesla': return (g) => circle(g, 0, 0, 0.33);
-    case 'lance': return (g) => {
+    case 'shooter': return (g) => circle(g, 0, 0, 0.37);
+    case 'bombard': return (g) => poly(g, 8, 0.43, Math.PI / 8);
+    case 'snare': return (g) => poly(g, 6, 0.42, 0);
+    case 'storm': return (g) => circle(g, 0, 0, 0.33);
+    case 'marksman': return (g) => {
       g.beginPath();
       g.moveTo(0, -0.46); g.lineTo(0.33, -0.08); g.lineTo(0, 0.4); g.lineTo(-0.33, -0.08); g.closePath();
     };
-    case 'venom': return (g) => polar(g, (a) => 0.33 + 0.085 * Math.cos(3 * a), 90, -Math.PI / 2);
-    case 'beacon': return (g) => {
+    case 'plague': return (g) => polar(g, (a) => 0.33 + 0.085 * Math.cos(3 * a), 90, -Math.PI / 2);
+    case 'rally': return (g) => {
       g.beginPath();
       for (let i = 0; i < 4; i++) {
         const a = (i * TAU) / 4 - Math.PI / 2;
@@ -382,7 +382,7 @@ function baseShape(type: TowerId): (g: G) => void {
       }
       g.closePath();
     };
-    case 'mint': return (g) => {
+    case 'treasury': return (g) => {
       const s = 0.39, k = 0.1;
       g.beginPath();
       g.moveTo(-s + k, -s); g.lineTo(s - k, -s); g.lineTo(s, -s + k); g.lineTo(s, s - k);
@@ -402,7 +402,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
     g.fillStyle = fl;
     g.fillRect(-0.56, -0.56, 1.12, 1.12);
 
-    if (type === 'tesla') {
+    if (type === 'storm') {
       // pylons sit under the ring
       for (const [x, y] of PYLONS) {
         g.save();
@@ -413,13 +413,13 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
       }
     }
     const ecol = mix(col, '#ffffff', Math.min(0.45, tier * 0.07));
-    armour(g, px, shape, ecol, { edge: (type === 'nova' ? 0.04 : 0.032) + tier * 0.004, glow: 0.1 + tier * 0.025, tint: 0.1 + tier * 0.025 });
+    armour(g, px, shape, ecol, { edge: (type === 'bombard' ? 0.04 : 0.032) + tier * 0.004, glow: 0.1 + tier * 0.025, tint: 0.1 + tier * 0.025 });
 
     g.save();
     shape(g);
     g.clip();
     switch (type) {
-      case 'pulse': {
+      case 'shooter': {
         circle(g, 0, 0, 0.27);
         g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 0.03; g.stroke();
         circle(g, 0, 0, 0.29);
@@ -435,7 +435,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         }
         break;
       }
-      case 'nova': {
+      case 'bombard': {
         poly(g, 8, 0.33, Math.PI / 8);
         g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.025; g.stroke();
         for (let i = 0; i < 8; i++) {
@@ -454,7 +454,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         g.restore();
         break;
       }
-      case 'cryo': {
+      case 'snare': {
         poly(g, 6, 0.32, 0);
         g.strokeStyle = rgba(col, 0.25); g.lineWidth = 0.012; g.stroke();
         for (let i = 0; i < 6; i++) {
@@ -474,7 +474,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         }
         break;
       }
-      case 'tesla': {
+      case 'storm': {
         circle(g, 0, 0, 0.26);
         g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.02; g.stroke();
         for (let i = 0; i < 16; i++) {
@@ -486,7 +486,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         }
         break;
       }
-      case 'lance': {
+      case 'marksman': {
         g.beginPath();
         g.moveTo(0, -0.4); g.lineTo(0, 0.34);
         g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.02; g.stroke();
@@ -496,7 +496,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         rivet(g, 0, -0.33); rivet(g, 0, 0.27); rivet(g, -0.2, -0.08); rivet(g, 0.2, -0.08);
         break;
       }
-      case 'venom': {
+      case 'plague': {
         for (let i = 0; i < 3; i++) {
           const a = (i * TAU) / 3 - Math.PI / 2;
           const x = Math.cos(a) * 0.27, y = Math.sin(a) * 0.27;
@@ -506,7 +506,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         }
         break;
       }
-      case 'beacon': {
+      case 'rally': {
         for (let i = 0; i < 4; i++) {
           const a = (i * TAU) / 4 - Math.PI / 2;
           g.beginPath();
@@ -518,7 +518,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
         g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.03; g.stroke();
         break;
       }
-      case 'mint': {
+      case 'treasury': {
         rrect(g, -0.28, -0.28, 0.56, 0.56, 0.05);
         g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 0.02; g.stroke();
         for (const [x, y] of [[-0.31, -0.31], [0.31, -0.31], [0.31, 0.31], [-0.31, 0.31]] as const) rivet(g, x * 0.9, y * 0.9);
@@ -530,7 +530,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
     }
     g.restore();
 
-    if (type === 'mint') {
+    if (type === 'treasury') {
       // gold brackets on the corners
       g.save();
       g.strokeStyle = col;
@@ -544,7 +544,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
       }
       g.restore();
     }
-    if (type === 'tesla') {
+    if (type === 'storm') {
       for (const [x, y] of PYLONS) {
         const ex = x * 1.12, ey = y * 1.12;
         core(g, ex, ey, 0.06, col);
@@ -557,7 +557,7 @@ export function towerBase(type: TowerId, tier: number, S: number): Sprite {
 // Heads point along +x. Animated parts (crystal spin, coin flip, satellites, arcs) are applied
 // by the renderer on top of these.
 export function headSize(type: TowerId): number {
-  return type === 'lance' ? 1.8 : 1.15;
+  return type === 'marksman' ? 1.8 : 1.15;
 }
 
 export function towerHead(type: TowerId, tier: number, S: number): Sprite {
@@ -565,7 +565,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
   const t = Math.min(tier, 6);
   return bake(headSize(type), S, (g, px) => {
     switch (type) {
-      case 'pulse': {
+      case 'shooter': {
         // twin (later triple/quad) gatling barrels on a round turret
         const n = t < 2 ? 2 : t < 4 ? 3 : 4;
         const len = 0.5 + t * 0.01;
@@ -592,7 +592,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, 0, 0, 0.085 + t * 0.012, col);
         break;
       }
-      case 'nova': {
+      case 'bombard': {
         // side braces
         for (const s of [-1, 1]) {
           armour(g, px, (h) => rrect(h, -0.14, s * 0.25 - 0.08, 0.2, 0.16, 0.03), col, { edge: 0.018, ext: 0.2 });
@@ -625,7 +625,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, 0, 0, 0.07 + t * 0.01, col);
         break;
       }
-      case 'cryo': {
+      case 'snare': {
         const arms = t >= 4 ? 12 : 6;
         for (let i = 0; i < arms; i++) {
           const a = (i * TAU) / arms;
@@ -663,7 +663,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, 0, 0, 0.08 + t * 0.01, col);
         break;
       }
-      case 'tesla': {
+      case 'storm': {
         const rings = [0.24, 0.17, 0.3, 0.36].slice(0, 2 + (t >= 2 ? 1 : 0) + (t >= 4 ? 1 : 0));
         for (const R of rings) {
           g.save();
@@ -680,7 +680,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, 0, 0, 0.13 + t * 0.012, col);
         break;
       }
-      case 'lance': {
+      case 'marksman': {
         const L = 0.78 + t * 0.012;
         // needle
         g.save();
@@ -723,7 +723,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, -0.02, 0, 0.06 + t * 0.01, col);
         break;
       }
-      case 'venom': {
+      case 'plague': {
         const noz = t >= 4 ? 6 : 3;
         const R = 0.19 + t * 0.012;
         for (let i = 0; i < noz; i++) {
@@ -767,7 +767,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         g.beginPath(); g.ellipse(-R * 0.4, -R * 0.45, R * 0.22, R * 0.12, -0.6, 0, TAU); g.fill();
         break;
       }
-      case 'beacon': {
+      case 'rally': {
         const R = 0.2 + t * 0.006;
         circle(g, 0, 0, R);
         g.strokeStyle = '#05060c'; g.lineWidth = 0.06; g.stroke();
@@ -788,7 +788,7 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
         core(g, 0, 0, 0.12 + t * 0.012, '#CFE0FF');
         break;
       }
-      case 'mint': {
+      case 'treasury': {
         // drawn by coin(); head is the coin cradle
         for (const s of [-1, 1]) {
           armour(g, px, (h) => rrect(h, s * 0.24 - 0.035, -0.08, 0.07, 0.16, 0.02), col, { edge: 0.016, ext: 0.1 });
@@ -799,9 +799,9 @@ export function towerHead(type: TowerId, tier: number, S: number): Sprite {
   });
 }
 
-// The Mint's coin, face-on. The renderer squashes it horizontally to flip it.
+// The Treasury's coin, face-on. The renderer squashes it horizontally to flip it.
 export function coin(tier: number, S: number): Sprite {
-  const col = TOWER_COLOR.mint;
+  const col = TOWER_COLOR.treasury;
   const t = Math.min(tier, 6);
   return bake(0.62, S, (g, px) => {
     const R = 0.19 + t * 0.01;

@@ -40,14 +40,14 @@ function glyph(g: CanvasRenderingContext2D, type: TowerId, s: number, color: str
   g.beginPath();
   const k = s * 0.28;
   switch (type) {
-    case 'pulse': g.moveTo(0, -k); g.lineTo(k, k); g.lineTo(-k, k); g.closePath(); g.fill(); break;
-    case 'nova': g.arc(0, 0, k, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, k * 0.35, 0, Math.PI * 2); g.fill(); break;
-    case 'cryo': for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; g.moveTo(Math.cos(a) * k, Math.sin(a) * k); g.lineTo(-Math.cos(a) * k, -Math.sin(a) * k); } g.stroke(); break;
-    case 'tesla': g.moveTo(k * 0.2, -k); g.lineTo(-k * 0.5, k * 0.1); g.lineTo(0, k * 0.1); g.lineTo(-k * 0.2, k); g.lineTo(k * 0.5, -k * 0.1); g.lineTo(0, -k * 0.1); g.closePath(); g.fill(); break;
-    case 'lance': g.moveTo(0, -k * 1.1); g.lineTo(k * 0.4, 0); g.lineTo(0, k * 1.1); g.lineTo(-k * 0.4, 0); g.closePath(); g.fill(); break;
-    case 'venom': g.moveTo(0, -k); g.quadraticCurveTo(k, k * 0.2, 0, k); g.quadraticCurveTo(-k, k * 0.2, 0, -k); g.fill(); break;
-    case 'beacon': g.arc(0, 0, k * 0.4, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(0, 0, k, 0, Math.PI * 2); g.stroke(); break;
-    case 'mint': g.rect(-k * 0.7, -k * 0.7, k * 1.4, k * 1.4); g.stroke(); g.beginPath(); g.moveTo(0, -k * 0.4); g.lineTo(k * 0.4, 0); g.lineTo(0, k * 0.4); g.lineTo(-k * 0.4, 0); g.fill(); break;
+    case 'shooter': g.moveTo(0, -k); g.lineTo(k, k); g.lineTo(-k, k); g.closePath(); g.fill(); break;
+    case 'bombard': g.arc(0, 0, k, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, k * 0.35, 0, Math.PI * 2); g.fill(); break;
+    case 'snare': for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; g.moveTo(Math.cos(a) * k, Math.sin(a) * k); g.lineTo(-Math.cos(a) * k, -Math.sin(a) * k); } g.stroke(); break;
+    case 'storm': g.moveTo(k * 0.2, -k); g.lineTo(-k * 0.5, k * 0.1); g.lineTo(0, k * 0.1); g.lineTo(-k * 0.2, k); g.lineTo(k * 0.5, -k * 0.1); g.lineTo(0, -k * 0.1); g.closePath(); g.fill(); break;
+    case 'marksman': g.moveTo(0, -k * 1.1); g.lineTo(k * 0.4, 0); g.lineTo(0, k * 1.1); g.lineTo(-k * 0.4, 0); g.closePath(); g.fill(); break;
+    case 'plague': g.moveTo(0, -k); g.quadraticCurveTo(k, k * 0.2, 0, k); g.quadraticCurveTo(-k, k * 0.2, 0, -k); g.fill(); break;
+    case 'rally': g.arc(0, 0, k * 0.4, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(0, 0, k, 0, Math.PI * 2); g.stroke(); break;
+    case 'treasury': g.rect(-k * 0.7, -k * 0.7, k * 1.4, k * 1.4); g.stroke(); g.beginPath(); g.moveTo(0, -k * 0.4); g.lineTo(k * 0.4, 0); g.lineTo(0, k * 0.4); g.lineTo(-k * 0.4, 0); g.fill(); break;
   }
 }
 

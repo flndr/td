@@ -118,7 +118,7 @@ function Panel({ s }: { s: SelView }) {
                 onClick={() => act().setMode(m.id)}>{m.label}</button>
             ))}
           </div>
-        ) : <div class="seg-spacer">{s.type === 'cryo' ? 'Hits everything in range' : s.type === 'beacon' ? 'Boosts towers in range' : 'Pays out on a timer'}</div>}
+        ) : <div class="seg-spacer">{s.type === 'snare' ? 'Hits everything in range' : s.type === 'rally' ? 'Boosts towers in range' : 'Pays out on a timer'}</div>}
         <div class="seg mul" role="group" aria-label="Buy amount">
           {MULS.map((m) => (
             <button key={m.id} class={'seg-b' + (mul === m.id ? ' on' : '')} aria-pressed={mul === m.id}

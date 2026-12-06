@@ -132,15 +132,15 @@ export function startApp(impl: Impl): void {
   }
 
   function supportLine(t: Tower): string {
-    if (t.type === 'beacon') {
+    if (t.type === 'rally') {
       let n = 0;
       const r2 = t.s.range * t.s.range;
       for (const o of game.towers) {
-        if (o !== t && o.type !== 'beacon' && (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= r2) n++;
+        if (o !== t && o.type !== 'rally' && (o.x - t.x) ** 2 + (o.y - t.y) ** 2 <= r2) n++;
       }
       return `+${Math.round(t.s.buffDmg * 100)}% dmg · +${Math.round(t.s.buffRate * 100)}% speed · ${n} tower${n === 1 ? '' : 's'}`;
     }
-    if (t.type === 'mint') {
+    if (t.type === 'treasury') {
       const every = t.s.rate > 0 ? 1 / t.s.rate : 0;
       return `+${fmt(t.s.income)} gold every ${every.toFixed(1)}s`;
     }

@@ -107,7 +107,7 @@ export class Fx implements FxApi {
   bossFlash = 0;
 
   constructor() {
-    for (let i = 0; i < MAX_SELLS; i++) this.sells.push({ alive: false, t: 0, x: 0, y: 0, type: 'pulse', tier: 0, angle: 0 });
+    for (let i = 0; i < MAX_SELLS; i++) this.sells.push({ alive: false, t: 0, x: 0, y: 0, type: 'shooter', tier: 0, angle: 0 });
   }
 
   clear(): void {

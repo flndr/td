@@ -16,7 +16,7 @@ import type {
 interface TowerX extends Tower {
   tiles: Int32Array;  // lane tiles within range
   aim: EnemyX | null; // last target, for turning the head
-  bd: number; br: number; // Beacon boost received
+  bd: number; br: number; // Rally boost received
 }
 
 interface EnemyX extends Enemy {
@@ -86,7 +86,7 @@ export class Game implements GameApi {
   stats: RunStats;
   /** Extra: false while too many waves are still spawning or the board is overfull. */
   canCall = false;
-  /** Extra: total Mint bounty (fraction of kill gold added). */
+  /** Extra: total Treasury bounty (fraction of kill gold added). */
   bounty = 0;
 
   private fx: FxSink;
@@ -173,7 +173,7 @@ export class Game implements GameApi {
     this.owned[type]++;
     this.stats.byTower[type].built++;
     this.recompute();
-    if (type === 'mint') { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
+    if (type === 'treasury') { t.cd = 1 / t.s.rate; t.charge = 0; } // first payout after one full period
     this.fx.towerEvent(t, 'place');
     return t;
   }
@@ -243,20 +243,20 @@ export class Game implements GameApi {
     const critF = 1 + Math.min(1, s.crit) * (m.critMul - 1);
     const echo = 1 + m.echo;
     switch (t.type) {
-      case 'pulse': return s.dmg * s.rate * (1 + s.multi) * critF * echo;
-      case 'nova': case 'cryo': case 'lance': return s.dmg * s.rate * critF * echo;
-      case 'tesla': {
+      case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo;
+      case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo;
+      case 'storm': {
         let sum = 0; let f = 1;
         for (let i = 0; i <= s.chain; i++) { sum += f; f = Math.max(0.3, f * 0.85); }
         return s.dmg * s.rate * critF * echo * sum;
       }
-      case 'venom': return s.dmg * 2;
+      case 'plague': return s.dmg * 2;
       default: return 0;
     }
   }
 
   // =====================================================================================
-  // Mods, derived stats, Beacon boosts
+  // Mods, derived stats, Rally boosts
   // =====================================================================================
 
   private recompute(): void {
@@ -269,15 +269,15 @@ export class Game implements GameApi {
     let bounty = 0;
     for (const t of this.towers) {
       this.computeStats(t);
-      if (t.type === 'mint') bounty += t.s.bounty;
+      if (t.type === 'treasury') bounty += t.s.bounty;
     }
     this.bounty = bounty;
-    // Beacon boosts: strongest wins, they do not add up.
+    // Rally boosts: strongest wins, they do not add up.
     for (const t of this.towers) {
       t.bd = 0; t.br = 0;
-      if (t.type === 'beacon' || t.type === 'mint') { t.buffed = false; continue; }
+      if (t.type === 'rally' || t.type === 'treasury') { t.buffed = false; continue; }
       for (const b of this.towers) {
-        if (b.type !== 'beacon') continue;
+        if (b.type !== 'rally') continue;
         const dx = b.x - t.x, dy = b.y - t.y;
         if (dx * dx + dy * dy > b.s.range * b.s.range + 1e-6) continue;
         if (b.s.buffDmg > t.bd) t.bd = b.s.buffDmg;
@@ -310,19 +310,19 @@ export class Game implements GameApi {
     s.multi = 0;
     s.buffDmg = 0; s.buffRate = 0; s.income = 0; s.bounty = 0;
     switch (t.type) {
-      case 'pulse': s.dmg *= v(0); s.rate *= v(1); s.crit += v(2); s.multi = Math.min(MAX_MULTI, tm.multi); break;
-      case 'nova': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
-      case 'cryo': s.dmg *= v(0); s.rate *= v(1); s.slow += v(2); break;
-      case 'tesla': s.dmg *= v(0); s.rate *= v(1); s.chain += v(2); break;
-      case 'lance': s.dmg *= v(0); s.rate *= v(1); s.width *= v(2); break;
-      case 'venom': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
-      case 'beacon':
+      case 'shooter': s.dmg *= v(0); s.rate *= v(1); s.crit += v(2); s.multi = Math.min(MAX_MULTI, tm.multi); break;
+      case 'bombard': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
+      case 'snare': s.dmg *= v(0); s.rate *= v(1); s.slow += v(2); break;
+      case 'storm': s.dmg *= v(0); s.rate *= v(1); s.chain += v(2); break;
+      case 'marksman': s.dmg *= v(0); s.rate *= v(1); s.width *= v(2); break;
+      case 'plague': s.dmg *= v(0); s.rate *= v(1); s.radius *= v(2); break;
+      case 'rally':
         s.dmg = 0; s.rate = 0; s.crit = 0;
         s.buffDmg = (b.buffDmg + v(0)) * tierMul * tm.power;
         s.buffRate = (b.buffRate + v(1)) * tierMul * tm.power;
         s.range *= v(2);
         break;
-      case 'mint':
+      case 'treasury':
         s.dmg = 0; s.crit = 0; s.range = 0;
         s.income = b.income * v(0) * tierMul * tm.income;
         s.rate = b.rate * v(1);
@@ -739,7 +739,7 @@ export class Game implements GameApi {
       this.sfx('boss_die');
     } else this.sfx(big ? 'kill_big' : 'kill');
     if (big) this.fx.text(e.x, e.y - e.r - 0.2, '+' + fmt(g), 'gold');
-    if (e.def.split > 0 || this.mods.boom > 0 || (this.mods.t.venom.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
+    if (e.def.split > 0 || this.mods.boom > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
       this.dq.push(e);
     }
     this.runDone(e.run);
@@ -758,7 +758,7 @@ export class Game implements GameApi {
           this.spawnEnemy('mite', e.run, Math.max(0, e.d + (this.rnd() - 0.5) * 0.4), NaN);
         }
       }
-      if (this.mods.t.venom.spread > 0 && e.poison > 0 && this.time < e.poisonUntil) {
+      if (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil) {
         const m = this.query(e.x, e.y, BOOM_R, true);
         for (let k = 0; k < m; k++) {
           const o = this.qb[k];
@@ -809,8 +809,8 @@ export class Game implements GameApi {
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
       if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - rdec);
-      if (t.type === 'beacon') continue;
-      if (t.type === 'mint') { this.mintStep(t, dt); continue; }
+      if (t.type === 'rally') continue;
+      if (t.type === 'treasury') { this.treasuryStep(t, dt); continue; }
       // turn the head toward the current target
       const a = t.aim;
       if (a && a.alive) {
@@ -834,7 +834,7 @@ export class Game implements GameApi {
     }
   }
 
-  private mintStep(t: TowerX, dt: number): void {
+  private treasuryStep(t: TowerX, dt: number): void {
     if (!this.started) return;
     t.cd -= dt;
     if (t.cd <= 0) {
@@ -882,12 +882,12 @@ export class Game implements GameApi {
   /** Fires once if there is a target. Returns false when nothing is in range. */
   private fire(t: TowerX): boolean {
     switch (t.type) {
-      case 'pulse': return this.firePulse(t);
-      case 'nova': return this.fireLob(t, 'nova');
-      case 'venom': return this.fireLob(t, 'venom');
-      case 'cryo': return this.fireCryo(t);
-      case 'tesla': return this.fireTesla(t);
-      case 'lance': return this.fireLance(t);
+      case 'shooter': return this.firePulse(t);
+      case 'bombard': return this.fireLob(t, 'bombard');
+      case 'plague': return this.fireLob(t, 'plague');
+      case 'snare': return this.fireCryo(t);
+      case 'storm': return this.fireTesla(t);
+      case 'marksman': return this.fireLance(t);
       default: return false;
     }
   }
@@ -913,7 +913,7 @@ export class Game implements GameApi {
     return true;
   }
 
-  private fireLob(t: TowerX, kind: 'nova' | 'venom'): boolean {
+  private fireLob(t: TowerX, kind: 'bombard' | 'plague'): boolean {
     const n = this.targets(t, 1);
     if (n === 0) return false;
     const e = this.candE[0];
@@ -925,7 +925,7 @@ export class Game implements GameApi {
     s.t0 = this.time; s.dur = SHELL_FLIGHT; s.radius = t.s.radius;
     s.src = t; s.dmg = t.s.dmg; s.dur2 = t.s.dur;
     this.shells.push(s);
-    this.sfx(kind === 'nova' ? 'nova_fire' : 'venom');
+    this.sfx(kind === 'bombard' ? 'nova_fire' : 'venom');
     return true;
   }
 
@@ -935,7 +935,7 @@ export class Game implements GameApi {
     while (i < list.length) {
       const s = list[i];
       if (this.time < s.t0 + s.dur) { i++; continue; }
-      if (s.kind === 'nova') {
+      if (s.kind === 'bombard') {
         const n = this.query(s.x1, s.y1, s.radius, true);
         const f = splashScale(n);
         for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, s.src, F_CRIT);
@@ -951,7 +951,7 @@ export class Game implements GameApi {
   }
 
   /**
-   * A Venom glob landing on (most of) an existing pool refreshes and tops up that pool instead of adding
+   * A Plague glob landing on (most of) an existing pool refreshes and tops up that pool instead of adding
    * another; past MAX_ZONES the pool closest to drying up is recycled. Same damage on the lane, far fewer zones.
    */
   private landPool(s: ShellX): void {
@@ -1008,7 +1008,7 @@ export class Game implements GameApi {
     const n = this.inRange(t);
     if (n === 0) return false;
     const s = t.s;
-    const freeze = this.mods.t.cryo.freeze;
+    const freeze = this.mods.t.snare.freeze;
     const f = splashScale(n);
     this.fired(t, this.qb[0]);
     // copy hits into candE-free iteration: hurt never queries, so qb stays valid
@@ -1115,7 +1115,7 @@ export class Game implements GameApi {
 }
 
 /**
- * Area hits (Nova, Cryo, Lance, Venom pools, Chain Reaction) do full damage to up to SPLASH_SOFTCAP enemies;
+ * Area hits (Bombard, Snare, Marksman, Plague pools, Chain Reaction) do full damage to up to SPLASH_SOFTCAP enemies;
  * past that each target takes sqrt(SPLASH_SOFTCAP / n) of it, so the total keeps growing (with sqrt n)
  * but a dense swarm does not multiply area damage without limit.
  */

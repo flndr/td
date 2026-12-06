@@ -70,8 +70,8 @@ export class FakeGame implements GameApi {
   private scene(s: string): void {
     this.gold = 5400;
     const place: [TowerId, number, number][] = [
-      ['pulse', 2, 3], ['nova', 4, 3], ['cryo', 6, 4], ['tesla', 2, 6], ['lance', 5, 6], ['venom', 7, 7],
-      ['beacon', 3, 9], ['mint', 0, 12], ['pulse', 6, 9],
+      ['shooter', 2, 3], ['bombard', 4, 3], ['snare', 6, 4], ['storm', 2, 6], ['marksman', 5, 6], ['plague', 7, 7],
+      ['rally', 3, 9], ['treasury', 0, 12], ['shooter', 6, 9],
     ];
     for (const [t, c, r] of place) { this.gold += this.cost(t); this.build(t, c, r); }
     this.towers[0].lv = [7, 4, 2]; this.towers[0].tier = 1; this.towers[0].kills = 412;
@@ -117,11 +117,11 @@ export class FakeGame implements GameApi {
     for (const t of this.towers) {
       t.recoil = Math.max(0, t.recoil - dt * 5);
       t.cd -= dt;
-      if (t.type === 'mint') {
+      if (t.type === 'treasury') {
         if (t.cd <= 0) { t.cd = 1 / t.s.rate; this.gold += t.s.income; this.fx?.text(t.x, t.y - 0.4, `+${Math.round(t.s.income)}`, 'gold'); }
         continue;
       }
-      if (t.type === 'beacon' || t.cd > 0) continue;
+      if (t.type === 'rally' || t.cd > 0) continue;
       let best: Enemy | null = null;
       for (const e of this.enemies) {
         if (!e.alive) continue;
@@ -133,7 +133,7 @@ export class FakeGame implements GameApi {
       t.recoil = 1;
       t.angle = Math.atan2(best.y - t.y, best.x - t.x);
       this.fx?.tracer(t.x, t.y, best.x, best.y, t.def.color);
-      if (t.type === 'cryo') { best.slow = 0.4; best.slowUntil = this.time + 1.5; }
+      if (t.type === 'snare') { best.slow = 0.4; best.slowUntil = this.time + 1.5; }
       this.hurt(best, t.s.dmg, t);
     }
     if (this.enemies.length > 64) this.enemies = this.enemies.filter((e) => e.alive);
@@ -244,7 +244,7 @@ export class FakeGame implements GameApi {
     return v;
   }
   setMode(t: Tower, mode: TargetMode): void { t.mode = mode; }
-  dps(t: Tower): number { return t.type === 'beacon' || t.type === 'mint' ? 0 : t.s.dmg * t.s.rate; }
+  dps(t: Tower): number { return t.type === 'rally' || t.type === 'treasury' ? 0 : t.s.dmg * t.s.rate; }
   start(): void { if (!this.started) { this.started = true; this.sendWave(); } }
   nextWave(): WaveDef { return makeWaveT(this.wave + 1); }
   callBonus(): number { return this.started ? Math.round(Math.max(0, this.nextWaveIn) * (2 + this.wave)) : 0; }

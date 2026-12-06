@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { CALL_BONUS, CLEAR_BONUS, PERKS, RARITY, WAVE_GAP, makeWave, xpNeed } from '../src/config';
 import type { GameApi } from '../src/types';
-import { mixedBot, pulseOnlyBot, rusherBot, type Bot } from '../scripts/bots';
+import { mixedBot, shooterOnlyBot, rusherBot, type Bot } from '../scripts/bots';
 import { givePerk, recorder, rich, run, setGold } from './helpers';
 
 function play(g: GameApi, bot: Bot, maxWave: number, check?: () => void): void {
@@ -78,10 +78,10 @@ describe('wave timer', () => {
     for (const interest of [0, 2]) {
       const g = rich({}, 0);
       if (interest) givePerk(g, 'interest', interest);
-      // a wall of Lances so wave 1 dies quickly
+      // a wall of Marksmen so wave 1 dies quickly
       for (const [c, r] of [[0, 3], [3, 3], [6, 3], [0, 6], [3, 6], [6, 6]]) {
         setGold(g, 1e6);
-        g.build('lance', c, r);
+        g.build('marksman', c, r);
       }
       setGold(g, 1000);
       g.start();
@@ -137,7 +137,7 @@ describe('levels and perks', () => {
   test('perks at max are no longer offered; tower perks appear once the tower is owned', () => {
     const g = rich();
     for (const p of PERKS) if (p.max) givePerk(g, p.id, p.max);
-    g.build('pulse', 4, 3);
+    g.build('shooter', 4, 3);
     const seen = new Set<string>();
     const x = g as unknown as { addXp(v: number): void };
     for (let i = 0; i < 40; i++) {
@@ -145,8 +145,8 @@ describe('levels and perks', () => {
       for (const p of g.perkChoices()) seen.add(p.id);
       g.pickPerk(g.perkChoices()[0].id);
     }
-    for (const p of PERKS) if (p.max && p.id !== 'pulse') expect(seen.has(p.id)).toBe(false);
-    expect([...seen].some((id) => PERKS.find((p) => p.id === id)!.needs === 'nova')).toBe(false);
+    for (const p of PERKS) if (p.max && p.id !== 'shooter') expect(seen.has(p.id)).toBe(false);
+    expect([...seen].some((id) => PERKS.find((p) => p.id === id)!.needs === 'bombard')).toBe(false);
     expect(RARITY.length).toBe(3);
   });
 
@@ -200,7 +200,7 @@ describe('determinism and long runs', () => {
   });
 
   test('long bot runs never produce NaN or negative gold', () => {
-    for (const [bot, seed] of [[mixedBot(), 1], [pulseOnlyBot(2), 2], [rusherBot(), 3]] as const) {
+    for (const [bot, seed] of [[mixedBot(), 1], [shooterOnlyBot(2), 2], [rusherBot(), 3]] as const) {
       const g = new Game({ seed, meta: seed === 1 ? { dmg: 30, gold: 20, start: 20, xp: 15, lives: 10, crit: 10 } : {} });
       let bad = '';
       play(g, bot, 90, () => {

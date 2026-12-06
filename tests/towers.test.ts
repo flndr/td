@@ -3,10 +3,10 @@ import { ENEMIES, SPLASH_SOFTCAP, TOWERS, goldScale } from '../src/config';
 import { dummy, givePerk, recorder, rich, run } from './helpers';
 
 describe('towers', () => {
-  test('Pulse: instant hits on one target, tracer, sound, recoil, head turns', () => {
+  test('Shooter: instant hits on one target, tracer, sound, recoil, head turns', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('pulse', 4, 3)!;
+    const t = g.build('shooter', 4, 3)!;
     const e = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const hp = e.hp;
     g.step(1 / 60);
@@ -24,11 +24,11 @@ describe('towers', () => {
     expect(shots).toBeLessThanOrEqual(Math.ceil(t.s.rate) + 2);
   });
 
-  test('Pulse: Twin-Link hits extra distinct targets', () => {
+  test('Shooter: Twin-Link hits extra distinct targets', () => {
     const r = recorder();
     const g = rich({ fx: r.fx });
-    givePerk(g, 'pulse', 1);
-    g.build('pulse', 4, 3);
+    givePerk(g, 'shooter', 1);
+    g.build('shooter', 4, 3);
     const a = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const b = dummy(g, 'mite', 3.5, 2.5, 0, 30);
     const c = dummy(g, 'mite', 5.5, 2.5, 0, 30);
@@ -41,7 +41,7 @@ describe('towers', () => {
 
   test('targeting modes pick first / last / strong', () => {
     const g = rich();
-    const t = g.build('pulse', 4, 3)!;
+    const t = g.build('shooter', 4, 3)!;
     const back = dummy(g, 'mite', 3.5, 2.5, 0, 30);
     const front = dummy(g, 'mite', 5.5, 2.5, 0, 30);
     const tough = dummy(g, 'brute', 4.5, 2.5, 0, 30);
@@ -55,16 +55,16 @@ describe('towers', () => {
     expect(tough.hp).toBeLessThan(tough.maxHp);
   });
 
-  test('Nova: shell flies, then blasts everything in its radius', () => {
+  test('Bombard: shell flies, then blasts everything in its radius', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('nova', 4, 3)!;
+    const t = g.build('bombard', 4, 3)!;
     const a = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const b = dummy(g, 'mite', 4.0, 2.5, 0, 30);
     const far = dummy(g, 'mite', 1.5, 3.5, 0, 30); // other lane piece, out of blast
     g.step(1 / 60);
     expect(g.shells.length).toBe(1);
-    expect(g.shells[0].kind).toBe('nova');
+    expect(g.shells[0].kind).toBe('bombard');
     expect(a.hp).toBe(a.maxHp);
     run(g, 0.5);
     expect(a.hp).toBeCloseTo(a.maxHp - t.s.dmg, 4);
@@ -77,7 +77,7 @@ describe('towers', () => {
 
   test('area damage softens past SPLASH_SOFTCAP targets (sqrt falloff)', () => {
     const g = rich();
-    const t = g.build('cryo', 4, 3)!;
+    const t = g.build('snare', 4, 3)!;
     const es = Array.from({ length: 20 }, (_, i) => dummy(g, 'mite', 3.0 + i * 0.15, 2.5, 0, 30));
     g.step(1 / 60);
     const n = es.filter((e) => e.hp < e.maxHp).length;
@@ -85,10 +85,10 @@ describe('towers', () => {
     for (const e of es) if (e.hp < e.maxHp) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * Math.sqrt(SPLASH_SOFTCAP / n), 4);
   });
 
-  test('Cryo: pulses damage and slow on everything in range', () => {
+  test('Snare: pulses damage and slow on everything in range', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('cryo', 4, 3)!;
+    const t = g.build('snare', 4, 3)!;
     const a = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const b = dummy(g, 'mite', 3.5, 2.5, 0, 30);
     const boss = dummy(g, 'boss', 5.2, 2.5, 0, 30);
@@ -103,15 +103,15 @@ describe('towers', () => {
     expect(r.sounds).toContain('cryo');
     // no enemies in range: no pulse
     const g2 = rich({ fx: recorder().fx });
-    const t2 = g2.build('cryo', 4, 3)!;
+    const t2 = g2.build('snare', 4, 3)!;
     g2.step(1 / 60);
     expect(t2.cd).toBe(0);
   });
 
-  test('Tesla: chains to nearby enemies with falloff, one bolt with all points', () => {
+  test('Storm: chains to nearby enemies with falloff, one bolt with all points', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('tesla', 4, 3)!;
+    const t = g.build('storm', 4, 3)!;
     const e1 = dummy(g, 'mite', 5.5, 2.5, 0, 30);
     const e2 = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const e3 = dummy(g, 'mite', 3.5, 2.5, 0, 30);
@@ -127,10 +127,10 @@ describe('towers', () => {
     expect(r.sounds).toContain('tesla');
   });
 
-  test('Lance: beam pierces everything on the line out to full range, nothing beside it', () => {
+  test('Marksman: beam pierces everything on the line out to full range, nothing beside it', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('lance', 4, 4)!;
+    const t = g.build('marksman', 4, 4)!;
     const near = dummy(g, 'mite', 4.5, 5.5, 0, 30);
     const far = dummy(g, 'mite', 4.5, 8.5, 0, 30);
     const off = dummy(g, 'mite', 2.5, 8.5, 0, 30);
@@ -145,13 +145,13 @@ describe('towers', () => {
     expect(t.charge).toBeGreaterThan(0.2);
   });
 
-  test('Venom: glob leaves a pool that poisons; poison lingers after leaving', () => {
+  test('Plague: glob leaves a pool that poisons; poison lingers after leaving', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
-    const t = g.build('venom', 4, 3)!;
+    const t = g.build('plague', 4, 3)!;
     const e = dummy(g, 'brute', 4.5, 2.5, 0, 30);
     g.step(1 / 60);
-    expect(g.shells[0].kind).toBe('venom');
+    expect(g.shells[0].kind).toBe('plague');
     run(g, 0.5);
     expect(g.zones.length).toBe(1);
     expect(e.poison).toBeCloseTo(t.s.dmg, 6);
@@ -163,15 +163,15 @@ describe('towers', () => {
     expect(g.zones.length).toBe(0); // pools expire
   });
 
-  test('Beacon: boosts towers in range; overlapping Beacons do not stack, strongest wins', () => {
+  test('Rally: boosts towers in range; overlapping Rallies do not stack, strongest wins', () => {
     const g = rich();
-    const p = g.build('pulse', 4, 3)!;
+    const p = g.build('shooter', 4, 3)!;
     const base = { dmg: p.s.dmg, rate: p.s.rate };
-    const b1 = g.build('beacon', 5, 3)!;
+    const b1 = g.build('rally', 5, 3)!;
     expect(p.buffed).toBe(true);
     expect(p.s.dmg).toBeCloseTo(base.dmg * (1 + b1.s.buffDmg), 6);
     expect(p.s.rate).toBeCloseTo(base.rate * (1 + b1.s.buffRate), 6);
-    const b2 = g.build('beacon', 3, 3)!;
+    const b2 = g.build('rally', 3, 3)!;
     g.upgrade(b2, 0, 3);
     expect(b2.s.buffDmg).toBeGreaterThan(b1.s.buffDmg);
     expect(p.s.dmg).toBeCloseTo(base.dmg * (1 + b2.s.buffDmg), 6);
@@ -183,10 +183,10 @@ describe('towers', () => {
     expect(p.s.dmg).toBeCloseTo(base.dmg, 6);
   });
 
-  test('Mint: pays income on a timer only after start; Bounty adds kill gold', () => {
+  test('Treasury: pays income on a timer only after start; Bounty adds kill gold', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx }, 10000);
-    const m = g.build('mint', 0, 13)!;
+    const m = g.build('treasury', 0, 13)!;
     const gold0 = g.gold;
     run(g, 6);
     expect(g.gold).toBe(gold0);
@@ -199,7 +199,7 @@ describe('towers', () => {
     expect(g.dps(m)).toBe(0);
     // bounty
     const h = rich({}, 1e6);
-    const mm = h.build('mint', 0, 13)!;
+    const mm = h.build('treasury', 0, 13)!;
     h.upgrade(mm, 2, 5);
     expect(mm.s.bounty).toBeCloseTo(0.1, 9);
     const e = dummy(h, 'mite', 4.5, 2.5, 0, 1);
@@ -211,7 +211,7 @@ describe('towers', () => {
   test('dps is positive for firing towers', () => {
     const g = rich();
     let c = 3;
-    for (const id of ['pulse', 'nova', 'cryo', 'tesla', 'lance', 'venom'] as const) {
+    for (const id of ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague'] as const) {
       const t = g.build(id, c++, 0)!;
       expect(t).not.toBeNull();
       expect(g.dps(t)).toBeGreaterThan(0);

@@ -30,13 +30,13 @@ export function spots(g: GameApi, range: number): { c: number; r: number; score:
 function buildBest(g: GameApi, type: TowerId): boolean {
   if (g.gold < g.cost(type)) return false;
   let list;
-  if (type === 'mint') list = spots(g, 2.5).reverse();
-  else if (type === 'beacon') {
+  if (type === 'treasury') list = spots(g, 2.5).reverse();
+  else if (type === 'rally') {
     // where it touches the most firing towers
     list = spots(g, 0).map((s) => {
       let n = 0;
       for (const t of g.towers) {
-        if (t.type === 'beacon' || t.type === 'mint') continue;
+        if (t.type === 'rally' || t.type === 'treasury') continue;
         if (Math.hypot(t.x - s.c - 0.5, t.y - s.r - 0.5) <= 1.8) n++;
       }
       return { ...s, score: n };
@@ -48,32 +48,32 @@ function buildBest(g: GameApi, type: TowerId): boolean {
 }
 
 /** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */
-const SPLASH: Record<TowerId, number> = { pulse: 1, nova: 3, cryo: 4, tesla: 1, lance: 4, venom: 3, beacon: 0, mint: 0 };
+const SPLASH: Record<TowerId, number> = { shooter: 1, bombard: 3, snare: 4, storm: 1, marksman: 4, plague: 3, rally: 0, treasury: 0 };
 
 /** Estimated value per gold of one level of a track (dps-like units). */
 function upgradeValue(g: GameApi, t: GameApi['towers'][number], k: Track): number {
   const step = TRACK_STEP[t.type][k].step;
   const dps = g.dps(t) * SPLASH[t.type];
-  if (t.type === 'mint') {
+  if (t.type === 'treasury') {
     if (k === 0) return t.s.income * t.s.rate * step * 25;
     if (k === 1) return t.s.income * t.s.rate * step * 25;
     return 0;
   }
-  if (t.type === 'beacon') {
+  if (t.type === 'rally') {
     let sum = 0;
     for (const o of g.towers) {
-      if (o.type === 'beacon' || o.type === 'mint') continue;
+      if (o.type === 'rally' || o.type === 'treasury') continue;
       if (Math.hypot(o.x - t.x, o.y - t.y) <= t.s.range) sum += g.dps(o) * SPLASH[o.type];
     }
     return k === 0 ? sum * step * 0.5 : k === 1 ? sum * step * 0.5 : 0;
   }
   if (k === 0 || k === 1) return dps * step;
   switch (t.type) {
-    case 'pulse': return dps * step * (g.mods.critMul - 1);
-    case 'nova': case 'venom': return dps * step * 1.5;
-    case 'cryo': return dps * 0.8 + 1;
-    case 'tesla': return (dps / (t.s.chain + 1)) * 0.6;
-    case 'lance': return dps * step;
+    case 'shooter': return dps * step * (g.mods.critMul - 1);
+    case 'bombard': case 'plague': return dps * step * 1.5;
+    case 'snare': return dps * 0.8 + 1;
+    case 'storm': return (dps / (t.s.chain + 1)) * 0.6;
+    case 'marksman': return dps * step;
   }
   return 0;
 }
@@ -92,7 +92,7 @@ function upgradeCheapest(g: GameApi, tracks: (t: TowerId) => Track[]): boolean {
   return g.upgrade(best.t, best.k, 1) > 0;
 }
 
-const PERK_PREF = ['echo', 'boom', 'dmg', 'rate', 'pulse', 'tesla', 'nova', 'execute', 'critmul', 'crit', 'lance', 'venom', 'beacon', 'xp', 'range', 'gold', 'cryo', 'interest', 'cost', 'mint', 'lives'];
+const PERK_PREF = ['echo', 'boom', 'dmg', 'rate', 'shooter', 'storm', 'bombard', 'execute', 'critmul', 'crit', 'marksman', 'plague', 'rally', 'xp', 'range', 'gold', 'snare', 'interest', 'cost', 'treasury', 'lives'];
 
 function pickSensible(g: GameApi): void {
   while (g.pendingPerks > 0) {
@@ -114,13 +114,13 @@ function pickRandom(g: GameApi, rnd: () => number): void {
 }
 
 const MIXED_ORDER: TowerId[] = [
-  'pulse', 'pulse', 'nova', 'cryo', 'tesla', 'pulse', 'venom', 'mint', 'lance', 'nova', 'beacon',
-  'tesla', 'pulse', 'lance', 'venom', 'nova', 'beacon', 'tesla', 'mint', 'lance', 'cryo', 'pulse', 'nova',
-  'tesla', 'lance', 'beacon', 'venom', 'nova', 'tesla', 'lance', 'pulse', 'beacon', 'nova', 'tesla', 'lance',
+  'shooter', 'shooter', 'bombard', 'snare', 'storm', 'shooter', 'plague', 'treasury', 'marksman', 'bombard', 'rally',
+  'storm', 'shooter', 'marksman', 'plague', 'bombard', 'rally', 'storm', 'treasury', 'marksman', 'snare', 'shooter', 'bombard',
+  'storm', 'marksman', 'rally', 'plague', 'bombard', 'storm', 'marksman', 'shooter', 'rally', 'bombard', 'storm', 'marksman',
 ];
 
 // How a sensible player splits gold between tower types (relative weights).
-const SPEND_WEIGHT: Record<TowerId, number> = { pulse: 1, nova: 1, tesla: 1, lance: 1, venom: 0.8, cryo: 0.6, beacon: 0.8, mint: 0.5 };
+const SPEND_WEIGHT: Record<TowerId, number> = { shooter: 1, bombard: 1, storm: 1, marksman: 1, plague: 0.8, snare: 0.6, rally: 0.8, treasury: 0.5 };
 
 /** A sensible player: a varied build in a fixed order, gold spread over the tower types, best track per gold. */
 export function mixedBot(callEarly = true): Bot {
@@ -130,7 +130,7 @@ export function mixedBot(callEarly = true): Bot {
     act(g) {
       pickSensible(g);
       if (!g.started) {
-        buildBest(g, 'pulse'); buildBest(g, 'pulse'); buildBest(g, 'pulse');
+        buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter');
         built = 2;
         g.start();
       }
@@ -175,9 +175,9 @@ export function monoBot(type: TowerId, seed = 1, sensible = false): Bot {
     act(g) {
       if (sensible) pickSensible(g); else pickRandom(g, rnd);
       if (!g.started) {
-        // the opening is always Pulse (the cheapest tower), then only `type`
-        buildBest(g, 'pulse'); buildBest(g, 'pulse');
-        if (type === 'pulse') buildBest(g, 'pulse');
+        // the opening is always Shooter (the cheapest tower), then only `type`
+        buildBest(g, 'shooter'); buildBest(g, 'shooter');
+        if (type === 'shooter') buildBest(g, 'shooter');
         g.start();
       }
       for (let guard = 0; guard < 50; guard++) {
@@ -194,7 +194,7 @@ export function monoBot(type: TowerId, seed = 1, sensible = false): Bot {
   };
 }
 
-export function pulseOnlyBot(seed = 1): Bot { return monoBot('pulse', seed); }
+export function shooterOnlyBot(seed = 1): Bot { return monoBot('shooter', seed); }
 
 export function rusherBot(): Bot {
   const inner = mixedBot(false);

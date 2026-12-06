@@ -22,14 +22,14 @@ describe('perks change what they claim', () => {
     xp: (m) => expect(m.xp).toBeCloseTo(1.15),
     crit: (m) => expect(m.crit).toBeCloseTo(0.05),
     critmul: (m) => expect(m.critMul).toBeCloseTo(b.critMul + 0.5),
-    pulse: (m) => { expect(m.t.pulse.multi).toBe(1); expect(m.t.pulse.dmg).toBeCloseTo(1.15); },
-    nova: (m) => { expect(m.t.nova.dmg).toBeCloseTo(1.25); expect(m.t.nova.radius).toBeCloseTo(1.1); },
-    cryo: (m) => { expect(m.t.cryo.dmg).toBeCloseTo(1.4); expect(m.t.cryo.freeze).toBeCloseTo(0.06); },
-    tesla: (m) => { expect(m.t.tesla.chain).toBe(2); expect(m.t.tesla.dmg).toBeCloseTo(1.15); },
-    lance: (m) => { expect(m.t.lance.dmg).toBeCloseTo(1.35); expect(m.t.lance.width).toBeGreaterThan(1); },
-    venom: (m) => { expect(m.t.venom.dmg).toBeCloseTo(1.3); expect(m.t.venom.spread).toBe(1); },
-    beacon: (m) => expect(m.t.beacon.power).toBeCloseTo(1.25),
-    mint: (m) => expect(m.t.mint.income).toBeCloseTo(1.35),
+    shooter: (m) => { expect(m.t.shooter.multi).toBe(1); expect(m.t.shooter.dmg).toBeCloseTo(1.15); },
+    bombard: (m) => { expect(m.t.bombard.dmg).toBeCloseTo(1.25); expect(m.t.bombard.radius).toBeCloseTo(1.1); },
+    snare: (m) => { expect(m.t.snare.dmg).toBeCloseTo(1.4); expect(m.t.snare.freeze).toBeCloseTo(0.06); },
+    storm: (m) => { expect(m.t.storm.chain).toBe(2); expect(m.t.storm.dmg).toBeCloseTo(1.15); },
+    marksman: (m) => { expect(m.t.marksman.dmg).toBeCloseTo(1.35); expect(m.t.marksman.width).toBeGreaterThan(1); },
+    plague: (m) => { expect(m.t.plague.dmg).toBeCloseTo(1.3); expect(m.t.plague.spread).toBe(1); },
+    rally: (m) => expect(m.t.rally.power).toBeCloseTo(1.25),
+    treasury: (m) => expect(m.t.treasury.income).toBeCloseTo(1.35),
     boom: (m) => expect(m.boom).toBeCloseTo(0.08),
     execute: (m) => expect(m.execute).toBeCloseTo(0.06),
     echo: (m) => expect(m.echo).toBeCloseTo(0.12),
@@ -61,9 +61,9 @@ describe('perks change what they claim', () => {
 describe('perks in play', () => {
   test('Fire Sale makes towers and upgrades cheaper', () => {
     const g = rich();
-    const c0 = g.cost('nova');
+    const c0 = g.cost('bombard');
     givePerk(g, 'cost', 2);
-    expect(g.cost('nova')).toBe(Math.round(c0 * 0.93 ** 2));
+    expect(g.cost('bombard')).toBe(Math.round(c0 * 0.93 ** 2));
   });
 
   test('Culling kills non-bosses below the threshold, never bosses', () => {
@@ -95,7 +95,7 @@ describe('perks in play', () => {
     for (const [r, echo] of [[r1, 0], [r2, 8]] as const) {
       const g = rich({ fx: r.fx });
       if (echo) givePerk(g, 'echo', echo);
-      g.build('pulse', 4, 3);
+      g.build('shooter', 4, 3);
       dummy(g, 'mite', 4.5, 2.5, 0, 60);
       run(g, 3);
     }
@@ -106,7 +106,7 @@ describe('perks in play', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
     givePerk(g, 'crit', 12);
-    const t = g.build('lance', 4, 4)!;
+    const t = g.build('marksman', 4, 4)!;
     expect(t.s.crit).toBeCloseTo(0.6);
     const e = dummy(g, 'mite', 4.5, 5.5, 0, 80);
     run(g, 20);
@@ -118,7 +118,7 @@ describe('perks in play', () => {
 
   test('Contagion: a poisoned enemy that dies passes its poison on', () => {
     const g = rich();
-    givePerk(g, 'venom', 1);
+    givePerk(g, 'plague', 1);
     const a = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const nb = dummy(g, 'mite', 4.9, 2.5, 0, 30);
     a.poison = 50; a.poisonUntil = 10;
@@ -129,10 +129,10 @@ describe('perks in play', () => {
     expect(nb.poisonUntil).toBeGreaterThan(g.time + 1.5);
   });
 
-  test('Deep Freeze: Cryo pulses sometimes freeze enemies solid', () => {
+  test('Deep Freeze: Snare pulses sometimes freeze enemies solid', () => {
     const g = rich();
-    givePerk(g, 'cryo', 8);
-    g.build('cryo', 4, 3);
+    givePerk(g, 'snare', 8);
+    g.build('snare', 4, 3);
     const es = [3.5, 3.8, 4.1, 4.4, 4.7, 5.0, 5.3].map((x) => dummy(g, 'mite', x, 2.5, 0, 60));
     run(g, 3);
     expect(es.some((e) => e.frozenUntil > 0)).toBe(true);

@@ -3,7 +3,7 @@
 // Add fields if you need them; do not rename or remove existing ones without telling the lead.
 import type { SoundName, PlayOptions } from './audio';
 
-export type TowerId = 'pulse' | 'nova' | 'cryo' | 'tesla' | 'lance' | 'venom' | 'beacon' | 'mint';
+export type TowerId = 'shooter' | 'bombard' | 'snare' | 'storm' | 'marksman' | 'plague' | 'rally' | 'treasury';
 export type EnemyId = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'boss';
 export type TargetMode = 'first' | 'strong' | 'last';
 export type Quality = 'high' | 'low';
@@ -86,7 +86,7 @@ export interface Path {
 
 // ---------- live entities (owned and mutated by the simulation, read by the renderer) ----------
 
-// Derived stats after levels, tier, perks, meta and Beacon boosts.
+// Derived stats after levels, tier, perks, meta and Rally boosts.
 export interface TowerStats {
   dmg: number; rate: number; range: number; crit: number;
   radius: number; slow: number; dur: number; chain: number; width: number; multi: number;
@@ -106,7 +106,7 @@ export interface Tower {
   cd: number;                    // seconds until it can fire again
   charge: number;                // 0..1 progress towards the next shot (for charge-up visuals)
   recoil: number;                // set to 1 on firing, decays to 0 (the simulation decays it)
-  buffed: boolean;               // currently boosted by a Beacon
+  buffed: boolean;               // currently boosted by a Rally
   kills: number; dealt: number;
   born: number;                  // game.time when built
   tierAt: number;                // game.time of the last tier-up (-1 if never)
@@ -126,15 +126,15 @@ export interface Enemy {
   gold: number; xp: number;
 }
 
-// Lobbed projectile in flight: a Nova shell or a Venom glob.
+// Lobbed projectile in flight: a Bombard shell or a Plague glob.
 export interface Shell {
-  kind: 'nova' | 'venom';
+  kind: 'bombard' | 'plague';
   x0: number; y0: number; x1: number; y1: number;
   t0: number; dur: number; // launched at game.time t0, lands at t0 + dur
   radius: number;
 }
 
-// Venom pool lying on the lane.
+// Plague pool lying on the lane.
 export interface Zone { x: number; y: number; r: number; born: number; until: number }
 
 export interface RunStats {
@@ -149,11 +149,11 @@ export type TowerEvent = 'fire' | 'place' | 'upgrade' | 'tier' | 'sell';
 
 // The simulation only calls these; it never touches the canvas. All coordinates in tiles.
 export interface FxSink {
-  tracer(x0: number, y0: number, x1: number, y1: number, color: string): void; // Pulse shot
-  beam(x0: number, y0: number, x1: number, y1: number, width: number, color: string): void; // Lance
-  bolt(points: number[], color: string): void; // Tesla chain, flat [x0, y0, x1, y1, ...]
-  ring(x: number, y: number, r: number, color: string): void;  // Cryo pulse, shock rings
-  blast(x: number, y: number, r: number, color: string): void; // Nova impact, chain-reaction pops
+  tracer(x0: number, y0: number, x1: number, y1: number, color: string): void; // Shooter shot
+  beam(x0: number, y0: number, x1: number, y1: number, width: number, color: string): void; // Marksman
+  bolt(points: number[], color: string): void; // Storm chain, flat [x0, y0, x1, y1, ...]
+  ring(x: number, y: number, r: number, color: string): void;  // Snare shooter, shock rings
+  blast(x: number, y: number, r: number, color: string): void; // Bombard impact, chain-reaction pops
   hit(x: number, y: number, color: string): void;              // small impact spark
   death(e: Enemy): void;
   spawn(e: Enemy): void;   // called for bosses only
@@ -205,7 +205,7 @@ export interface GameApi extends RenderState {
   sellValue(t: Tower): number;
   sell(t: Tower): number;
   setMode(t: Tower, mode: TargetMode): void;
-  dps(t: Tower): number;               // rough damage per second for display; 0 for Beacon and Mint
+  dps(t: Tower): number;               // rough damage per second for display; 0 for Rally and Treasury
 
   start(): void;                       // sends wave 1
   nextWave(): WaveDef;                 // recipe of the wave that goes out next

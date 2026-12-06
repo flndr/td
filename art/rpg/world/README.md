@@ -1,0 +1,96 @@
+# Tower RPG world art: the board, the enemies, the champion and the boss at phone resolution
+
+The towers of the tower RPG are baked at 312 px per tile (`art/rpg/README.md`). This folder bakes everything
+else the board shows, for the NEW game only, to the same standard (VISION pillar 9: every picture is drawn only
+smaller than its source on an iPhone at device pixel ratio 3, where a 39 CSS px tile is 117 px):
+
+| Image | Pixels per tile | Drawn on a DPR-3 phone at | Supersampling |
+|---|---|---|---|
+| Board (`board.webp`, 1560 x 2340) and its front-scenery overlay | 156 | k = 0.75 | scenery 2 x 2 (312 px/tile rendered), ground painted per pixel |
+| Seven ordinary kinds (`unit-<kind>.webp`) | 234 | k = 0.5 | 3 x 3 (702 px/tile rendered) |
+| Champion (`unit-champion.webp`) | 234 | k = 0.5 | 3 x 3 |
+| Boss (`boss.webp`) | 234 | k = 0.5 | 2 x 2 (468 px/tile rendered) |
+| Shadows (`*.shadow.webp`) | half of their kind's ppt (frames stored at half size, `shadow.scale` 2) | | |
+
+All WebP as the tower pipeline: colour quality 95, lossless alpha (alpha quality 60 for the soft shadow masks
+only), encoded by ImageMagick/libwebp from the PNG the page returns. The old game (`art/ages`, `art/kit`,
+`public/art/future`, `src/art`) is only read: nothing there changes and its output stays byte for byte the same.
+
+## Commands
+
+Run from `/home/user/td`, every bake behind the shared lock and one part per call (a part is one Chromium with a
+fresh WebGL context, so a lost context cannot spoil the next part):
+
+```
+L=/tmp/claude-0/s/158573741181/scratchpad/bake.lock
+flock $L bun art/rpg/world/bake.ts board                 # about 2.5 min
+flock $L bun art/rpg/world/bake.ts unit mite             # mite runner swarmling brute shield splitter healer champion
+flock $L bun art/rpg/world/bake.ts boss
+bun art/rpg/world/bake.ts data                           # rewrite src/rpg/art/world.ts from .cache (each bake does it too)
+bun art/rpg/world/bake.ts review                         # owner pictures (2D canvas only, no lock needed)
+flock $L bun art/rpg/world/bake.ts run /art/rpg/world/bakeunits.js lab '{"kind":"brute","facings":[1,3,6]}'
+```
+
+Options: `--ppt <n>` (board default 156, units 234), `--ss <n>` for a unit bake. Every bake checks that each
+kind has facings x frames sprites and one shadow per facing, none empty (a lost WebGL context leaves 1 x 1
+frames with exit code 0), and exits 1 with `FRAME ERROR` lines otherwise. `src/rpg/art/world.ts` exports
+`WORLD_ART = null` until the board, all eight unit kinds and the boss have been baked.
+
+## How the old models are rendered at another scale (without touching the kit)
+
+The kit's pixels per tile is a constant (`PPT = 78` in `art/kit/core.js`), but its renderer is not bound to it:
+`renderSprite(model, win, ppt, opts)` takes the scale as an argument. So:
+
+- `board.js` is a copy of the kit's board composition (`makeBoard`, `compose`, `frontPieces`, `check`) with ppt
+  as a parameter; shadow maps grow with the scale. It runs the Future board function and its scenery models.
+- `greenwood.js` is a copy of the Future board FUNCTION only (the scenery models are imported from
+  `art/ages/future/board.js` unchanged). Changed: one snapshot index that hard-coded 78, and the planted beds'
+  masks (value noise showed square cells at twice the resolution; now fractal noise).
+- `ground.js` is a copy of `art/kit/terrain.js` whose per-pixel coordinates are measured in pixels of the old
+  78 px board, so clumps, tufts and slab grain keep their size in tiles while the speckle becomes one pixel fine.
+- `bakeunits.js` is the kit's `renderUnit` with ppt as a parameter, the towers' soft light set (quality 1), a
+  scaled shadow map and the tower pipeline's glow pass (`art/rpg/render.js`) on the red lights.
+- `units.js` holds the rebuilt enemy army (below); `bake.ts` drives it all; `review.js` draws the proof.
+
+## The enemy army (units.js)
+
+The old units were designed to be read at about 25 px tall: soldiers in flat red suits with bare hands, flat
+blocks for vehicles, a bio-mechanical boss with flesh and bone. At 234 px per tile they showed it, so all nine
+kinds are rebuilt as machines of one hostile army, in the look of the towers' world (built with `art/rpg/kit.js`:
+chamfered plates, light strips, vents, bolts): lacquered red armour with worn bright edges and panel seams on dark
+steel frames, exposed hinges and pistons, red light strips and lenses with glow (a hotter red than the towers'
+orange, so friend and foe never mix).
+
+| Kind | Name | What it is now |
+|---|---|---|
+| mite | Trooper | combat android: faceted helm with a glowing visor slit, cuirass with a light strip, ribbed abdomen, power pack with lit vents, pulse carbine |
+| runner | Hover Bike | raked red hull on a dark keel, side skirts with light strips, intakes, two hover ducts, a glowing thruster, android rider |
+| swarmling | Swarm Drone | hexagonal red shell on a dark core, red eye lens, three rotor ducts with tip lights, a small gun |
+| brute | Exo-Suit | heavy android (1.5 bulk, 1.22 scale): armoured shoulders with lenses, sunk heavy helm, back reactor with lit vents and exhaust stacks, rotary cannon, forearm shield |
+| shield | Shield Trooper | android behind a curved red energy screen in a dark frame with lit rails, posts and ribs; sidearm |
+| splitter | Hover Carrier | armoured open hover pod with a lit rim band, flank ribs, prow lenses, glowing engine grille, five androids aboard |
+| healer | Field Technician | repair android in pale ceramic with red trim (the one kind that is not red, found at a glance), beacon mast with a lit ring, red cross light, repair wand |
+| champion | Walker | two-legged assault walker: armoured cab, canopy, hip actuators, pistons, toed feet, twin cannons, back missile pod with red tips |
+| boss | Harvester | six-legged siege machine: segmented red carapace, dark chassis, eye cluster, cutter jaws that open and close, armoured legs with rams and spike feet, stern reactor |
+
+Kept exactly, because the fight reuses the old game's enemy logic: the nine kinds and names, the render windows
+(`size`), the strides, 4 walk frames (1 for the two hover vehicles), 8 facings (16 for champion and boss), and
+the proportions (the android rig has the humanoid's hip height, height and walk cycle; the walker and the
+Harvester keep their legs, gait and size). Every walk cycle loops (phase 0 and 1 give the same pose).
+
+## Data: src/rpg/art/world.ts
+
+Generated; never edit by hand. Same frame format and rules as `src/art/manifest.ts` (Frame `[x, y, w, h, ax, ay]`,
+anchors at the ground point, facings from east clockwise, shadow frames at half size drawn with `shadow.scale`),
+except the scale: each atlas states its `ppt`; draw at `k = tilePx / ppt` with `imageSmoothingQuality = 'high'`.
+
+- `WORLD_ART.board`: image, w, h, ppt (156), origin, bytes, `front` (overlay sprites sorted with towers and units
+  by `y`; `at` in board pixels at 156 px/tile), and the map as the old data has it: `waypoints` (src/config.ts),
+  `lane` (tiles of `buildPath().blocked`), `scenery` (SCENERY_TILES) and `buildable` (all other tiles).
+- `WORLD_ART.units[kind]` and `WORLD_ART.boss`: the old `UnitKind` fields (facings, frames, stride, sprites,
+  shadow, top, tops, radius; px at 234 px/tile) plus `image`, `shadowImage`, their bytes and `ppt`.
+- `WORLD_ART.bytes`: total bytes of all world images.
+
+## Numbers of the current bake
+
+See the report table at the end of this file (filled in by the artist after each full bake).

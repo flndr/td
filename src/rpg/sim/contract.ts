@@ -1,0 +1,999 @@
+// The fight's public contract: what the renderer and the interface READ, the EVENTS of a tick, the COMMANDS of
+// the interface, and THE MECHANIC API the six mechanic implementers write against. Owner: the combat architect.
+// Types only (plus the bit constants and name lists that are part of the interface). Read
+// concept/docs/TOWER_RPG_FIGHT.md first; the numbers live in ./rules.ts, the core in ./fight.ts.
+//
+// Units, everywhere in the fight:
+// - Board space in TILES: x to the right, y down; tile (c, r) has its centre at (c + 0.5, r + 0.5). The board is
+//   BOARD_COLS x BOARD_ROWS (./board.ts), the same space as the art (src/art/manifest.ts).
+// - The sheet's distances (range, jump range, reach, radius ...) are RANGE UNITS, 4 to a tile
+//   (RANGE_UNITS_PER_TILE). Mechanics convert with `units()` from ./registry.ts; everything a mechanic passes to
+//   ctx is in tiles.
+// - Time in seconds of fight time. One tick is TICK (1/60 s), always. Angles in radians, 0 = east, clockwise on
+//   screen (y down), the same as the art's facings.
+// - Shares: the sheet writes percentages (arc.jumpShare 50 = 50%). Everything a mechanic passes to ctx is a
+//   FRACTION (0.5) or an absolute amount. Convert once, at the call.
+import type { NodeId, Sheet, StatId, TowerBuild, WeaponId } from '../contract';
+
+export const TICK = 1 / 60;
+
+/* ======================================================================================================
+ * 1. THE WORLD, READ EACH FRAME (renderer, interface)
+ *    Live objects owned by the fight. Read them, never write them, never keep them across a wave (an enemy
+ *    object is reused once it is gone: check `alive` and `id`). No allocation per frame on the read side.
+ * ====================================================================================================== */
+
+/** The seven ordinary kinds of the old game, the 10-wave champion and the 30-wave boss (art: src/art/ages/future.ts). */
+export type EnemyKind = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'champion' | 'boss';
+/** How the status rules treat it (stuns, slows and push-back are weakened on champions and bosses). */
+export type EnemyRank = 'normal' | 'elite' | 'champion' | 'boss';
+
+/** EnemyView.status bits. Several at once. */
+export const ST_STUNNED = 1;
+export const ST_SLOWED = 2;
+export const ST_BURNING = 4;       // any damage over time from a tower (burn, emitters, scorch, Lock heat)
+export const ST_MARKED = 8;        // takes more damage from one tower (mark)
+export const ST_EXPOSED = 16;      // takes more damage from every tower (exposed)
+export const ST_SHREDDED = 32;     // armour reduced (shred, crack, sunder, armour burn)
+export const ST_CHARGED = 64;      // carries a per-enemy meter shown as charge (EnemyView.charge > 0)
+export const ST_LOCKED = 128;      // carries Lock from some tower (EnemyView.lock > 0)
+export const ST_PUSHED = 256;      // pushed back in the last 0.15 s
+export const ST_SHIELDED = 512;    // shield up (EnemyView.shield > 0)
+export const ST_LINKED = 1024;     // an end of a standing link (tether, static link)
+export const ST_RESISTING = 2048;  // inside its stun immunity after a stun (draw a faint ring: "can't be stunned")
+
+export interface EnemyView {
+  /** Unique for the whole fight (never reused, even when the object is). */
+  readonly id: number;
+  readonly alive: boolean;
+  readonly kind: EnemyKind;
+  readonly rank: EnemyRank;
+  /** The wave it walks in. */
+  readonly wave: number;
+  /** Position and unit heading (along the lane, or backwards while pushed). */
+  readonly x: number;
+  readonly y: number;
+  readonly hx: number;
+  readonly hy: number;
+  /** Body radius in tiles (hit tests and drawing size). */
+  readonly r: number;
+  /** Distance walked along the lane (tiles) and distance for the walk cycle (grows also while pushed). */
+  readonly d: number;
+  readonly walk: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly shield: number;
+  readonly maxShield: number;
+  /** Flat armour per hit, before any shred. */
+  readonly armor: number;
+  /** ST_* bits, refreshed every tick. */
+  readonly status: number;
+  /** 0..1: the fullest per-enemy meter shown as charge (Arc charge, pressure, limpet charges ...). */
+  readonly charge: number;
+  /** 0..1: the highest Lock any tower holds on it. */
+  readonly lock: number;
+  /** 1 when hit, decays to 0 over 0.12 s. */
+  readonly flash: number;
+}
+
+export type TargetMode = 'first' | 'last' | 'strong' | 'near';
+
+/** What a tower is doing, for drawing (muzzle, spin, glow). */
+export type TowerActivity = 'idle' | 'firing' | 'charging';
+
+export interface TowerView {
+  /** Unique for the whole fight. */
+  readonly id: number;
+  readonly c: number;
+  readonly r: number;
+  /** Centre in tiles (c + 0.5, r + 0.5). */
+  readonly x: number;
+  readonly y: number;
+  readonly weapon: WeaponId;
+  /** The tower's build as the model sees it. Its `level` is live; its `xp` is brought up to date at every level
+   *  and every command, so read TowerView.xp for the bar. Pass it to model.buy / pickSecondary, then setBuild. */
+  readonly build: TowerBuild;
+  /** model.sheet(build): every number the fight uses and the screens show. Replaced (new object) when the build
+   *  or the level changes; compare by identity to know when to redraw a panel. */
+  readonly sheet: Sheet;
+  readonly level: number;
+  /** Experience into the current level, and what the next level needs (0 at the level cap). */
+  readonly xp: number;
+  readonly xpNext: number;
+  readonly pointsFree: number;
+  readonly targeting: TargetMode;
+  /** Where the weapon head points (radians). The renderer may smooth it. */
+  readonly angle: number;
+  readonly activity: TowerActivity;
+  /** Id of the enemy it is attacking, -1 = none. */
+  readonly target: number;
+  /** 1 on each shot, decays to 0 over 0.15 s. Shots fired since placed (alternate barrels with it). */
+  readonly recoil: number;
+  readonly shots: number;
+  // ---- meters for drawing, 0..1 (0 when the mechanic is off). Written by mechanics through ctx.meter. ----
+  /** Spin-up (Gunner) or wind-up (Gunner mastery): share of the full fire-rate climb. */
+  readonly spin: number;
+  /** The Beam's own focus ramp. */
+  readonly focus: number;
+  /** The Beam mastery's Lock on the current target (also read by pairings: see the mechanic API, "shared meters"). */
+  readonly lock: number;
+  /** Progress to a stored shot: a pulse, an overload, a capacitor, a charging slug. */
+  readonly charge: number;
+  /** Hit counter ring: pips filled of pipsMax (pipsMax 0 = none). */
+  readonly pips: number;
+  readonly pipsMax: number;
+  // ---- totals ----
+  readonly dealt: number;
+  readonly kills: number;
+  /** Gold put into it: placing price plus training. Sale refunds part of it. */
+  readonly spent: number;
+  /** Fight time when placed. */
+  readonly born: number;
+}
+
+/** Things that fly. `look` is a mechanic's name for a special round ('gunner+arc.overload', 'gunner+missile.rocket'),
+ *  '' for the weapon's plain shot: the renderer maps known looks and draws the plain kind for others. */
+export type ProjectileKind =
+  | 'bullet' | 'shell' | 'missile' | 'slug' | 'rocket' | 'fragment' | 'bomblet' | 'spark';
+
+export interface ProjectileView {
+  readonly id: number;
+  readonly kind: ProjectileKind;
+  readonly look: string;
+  /** Tower that fired it (-1 if the tower is gone) and its weapon. */
+  readonly tower: number;
+  readonly weapon: WeaponId;
+  readonly x: number;
+  readonly y: number;
+  /** Height above the ground in tiles (lobbed shells and bomblets), 0 for flat flight. */
+  readonly z: number;
+  /** Heading of flight (radians). */
+  readonly angle: number;
+  /** Where it was launched and where it is going (shells: the landing point), for trails and landing markers. */
+  readonly x0: number;
+  readonly y0: number;
+  readonly tx: number;
+  readonly ty: number;
+  /** 0..1 of its flight (shells), or of its lifetime. */
+  readonly t: number;
+  /** Draw scale, 1 = normal. */
+  readonly size: number;
+}
+
+/** A standing line: a beam from a tower to its target, a tether or static link between two enemies, a tracer
+ *  beam, a held rail beam, a missile's flight beam. Lives over several ticks; for one-tick lines see events. */
+export type LinkKind = 'beam' | 'tether' | 'link' | 'tracer' | 'held';
+
+export interface LinkView {
+  readonly id: number;
+  readonly kind: LinkKind;
+  readonly look: string;
+  readonly tower: number;
+  /** End points in tiles (kept on the ends while they move). */
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  /** Enemy ids at the ends, -1 for a tower or a point. */
+  readonly a: number;
+  readonly b: number;
+  /** 0..1 intensity: Lock or focus on it, charge ... */
+  readonly power: number;
+  /** Width in tiles. */
+  readonly width: number;
+}
+
+/** A standing area: the field around a Gunner, a beam column from above, an electrified line, a burning patch. */
+export type FieldKind = 'field' | 'strike' | 'live' | 'scorch';
+
+export interface FieldView {
+  readonly id: number;
+  readonly kind: FieldKind;
+  readonly look: string;
+  readonly tower: number;
+  /** A circle at (x, y) with radius r, or a line (x, y)-(x1, y1) with half-width r. */
+  readonly line: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly r: number;
+  readonly born: number;
+  /** Fight time it ends (Infinity while it lasts by a condition). */
+  readonly until: number;
+  readonly power: number;
+}
+
+/** The lane, for drawing and for placing (same samples as src/path.ts of the old game). */
+export interface LaneView {
+  readonly len: number;
+  /** Samples every 0.05 tiles: position and unit tangent. */
+  readonly px: Float32Array;
+  readonly py: Float32Array;
+  readonly tx: Float32Array;
+  readonly ty: Float32Array;
+  /** Corner points (tile centres) of the lane. */
+  readonly pts: readonly (readonly [number, number])[];
+}
+
+export interface WavePreview {
+  readonly wave: number;
+  /** 'champion' every 10th wave, 'boss' every 30th (the boss wave also has champions). */
+  readonly kind: 'normal' | 'champion' | 'boss';
+  readonly theme: 'mixed' | 'rush' | 'horde' | 'heavy' | 'boss';
+  readonly groups: readonly { kind: EnemyKind; count: number }[];
+  /** Kill gold of the whole wave. */
+  readonly gold: number;
+}
+
+/** Everything the renderer and the interface read. Implemented by the Fight (./fight.ts). */
+export interface FightView {
+  readonly time: number;
+  /** Ticks since the start. */
+  readonly tick: number;
+  readonly cols: number;
+  readonly rows: number;
+  readonly lane: LaneView;
+  /** True for a tile a tower may stand on (not lane, not scenery); see also towerAt. */
+  buildable(c: number, r: number): boolean;
+  /** The last wave sent (0 before the first). */
+  readonly wave: number;
+  readonly started: boolean;
+  /** Seconds until the next wave goes out by itself (Infinity before start). */
+  readonly nextWaveIn: number;
+  /** Whether callWave() would send a wave now (refused while two waves still spawn or too many enemies live). */
+  readonly canCall: boolean;
+  readonly gold: number;
+  /** The gate: 100 at the start; the run ends at 0. */
+  readonly gate: number;
+  readonly gateMax: number;
+  readonly over: boolean;
+  readonly paused: boolean;
+  readonly speed: 1 | 2 | 3;
+  readonly enemies: readonly EnemyView[];
+  readonly towers: readonly TowerView[];
+  readonly projectiles: readonly ProjectileView[];
+  readonly links: readonly LinkView[];
+  readonly fields: readonly FieldView[];
+  towerAt(c: number, r: number): TowerView | null;
+  tower(id: number): TowerView | null;
+  enemy(id: number): EnemyView | null;
+  nextWave(): WavePreview;
+  readonly stats: FightStats;
+}
+
+export interface FightStats {
+  readonly kills: number;
+  readonly leaked: number;
+  readonly goldEarned: number;
+  readonly dealt: number;
+  /** Effects the loop guards dropped (budgets, depth). For balancing tools; should stay small. */
+  readonly dropped: number;
+}
+
+/* ======================================================================================================
+ * 2. EVENTS OF A TICK (drawing and sound)
+ *    One flat shape for every type, so the fight reuses the objects (no allocation per event). drainEvents()
+ *    hands over the list of everything since the last drain; it is valid until the next step(). Fields that a
+ *    type does not use are 0, -1, '' or null. Cosmetic types (hit, crit, xp) are thinned out under load.
+ * ====================================================================================================== */
+
+export type FightEventType =
+  // ---- attacks ----
+  | 'fire'        // a tower attacked. tower, weapon, x,y = muzzle, x1,y1 = aim point; name = look ('' plain);
+                  //   instant weapons (arc bolt, railgun line, beam start) draw their line from this
+  | 'hit'         // damage landed. enemy, x,y, amount (damage taken), cause, name = mechanic or look
+  | 'crit'        // the same, as a critical hit (instead of 'hit')
+  | 'kill'        // enemy died. enemy, tower (killer, -1 none), x,y, amount = gold paid, cause
+  | 'explosion'   // x,y, r = radius (tiles), amount = damage per enemy, tower, name = mechanic ('cannon.blast' ...)
+  | 'chain'       // ONE jump segment x,y -> x1,y1, from enemy to enemy (enemy = the one reached), tower, name
+  | 'discharge'   // an enemy released stored charge: enemy, x,y, amount, tower, name ('arc.charge', rupture ...)
+  | 'pierce'      // a shot went through an enemy: enemy, x,y, tower (for spark effects; hits come as 'hit')
+  | 'effect'      // a mechanic's own visual: name = mechanic id, x,y (and x1,y1 for lines), r, tower, enemy
+  // ---- statuses ----
+  | 'stun'        // enemy, amount = seconds (after the boss rule)
+  | 'slow'        // enemy, amount = share 0..1
+  | 'push'        // enemy, amount = tiles pushed
+  | 'mark'        // a mark, exposed or shred was put on: enemy, name = the tag id, amount = its value
+  // ---- towers ----
+  | 'place' | 'sell' | 'build'   // tower; 'build': its build changed (node, secondary, reset)
+  | 'levelUp'     // tower, amount = new level
+  | 'xp'          // tower, amount = experience gained since the last 'xp' of that tower (at most 4 a second)
+  | 'train'       // tower, amount = levels gained by training (0 if only experience)
+  // ---- the run ----
+  | 'gold'        // amount = gold gained (kill gold comes with 'kill'; this is for wave bonus and call bonus), x,y
+  | 'waveStart'   // amount = wave number; name = 'normal' | 'champion' | 'boss'
+  | 'waveClear'   // amount = wave number
+  | 'bossSpawn'   // enemy (champion or boss), amount = wave
+  | 'leak'        // enemy reached the gate: enemy, amount = gate strength lost
+  | 'gameOver';   // amount = last wave reached
+
+export interface FightEvent {
+  type: FightEventType;
+  time: number;
+  tower: number;
+  enemy: number;
+  weapon: WeaponId | null;
+  x: number;
+  y: number;
+  x1: number;
+  y1: number;
+  r: number;
+  amount: number;
+  cause: Cause | null;
+  name: string;
+}
+
+/* ======================================================================================================
+ * 3. COMMANDS (the interface). Each returns what happened, or why not in plain words. Commands are taken
+ *    between ticks; a refused command changes nothing.
+ * ====================================================================================================== */
+
+export type RefuseCode =
+  | 'over'      // the run is over
+  | 'tile'      // not a free buildable tile
+  | 'gold'      // not enough gold
+  | 'tower'     // no such tower
+  | 'build'     // the build is not legal for this tower (wrong weapon, too many points, requirement missing ...)
+  | 'level'     // level cap reached
+  | 'wave'      // a wave cannot be called now
+  | 'limit';    // a board limit (most towers on the board)
+
+export type Result<T extends object = object> =
+  | ({ ok: true } & T)
+  | { ok: false; code: RefuseCode; reason: string };
+
+/** Price of placing one more tower (the price rises with every tower on the board; the weapon does not matter). */
+export interface PlaceQuote {
+  cost: number;
+  afford: boolean;
+  /** false when the board is full or the run is over. */
+  ok: boolean;
+  /** Towers on the board that count for the price. */
+  towers: number;
+  reason: string;
+}
+
+/** Buying experience for gold. `levels` 1 = to the next level, 'max' = as many levels as the gold buys. */
+export interface TrainQuote {
+  /** Whole levels the gold buys now (0 if not even one); with 0, `cost` is the price of ONE level. */
+  levels: number;
+  xp: number;
+  cost: number;
+  afford: boolean;
+  toLevel: number;
+  /** Gold per point of experience at this wave. */
+  rate: number;
+  reason: string;
+}
+
+export interface FightCommands {
+  placeQuote(): PlaceQuote;
+  place(weapon: WeaponId, c: number, r: number): Result<{ tower: TowerView; cost: number }>;
+  /** Gold a sale returns now. */
+  sellValue(tower: number): number;
+  sell(tower: number): Result<{ refund: number }>;
+  /** Give the fight the build the player made with the model (model.buy, pickSecondary, reset on
+   *  TowerView.build). The fight keeps its own level and experience, checks the ranks against them, and takes
+   *  the new sheet at once (mechanics switch on and off; their meters keep what still applies). */
+  setBuild(tower: number, build: TowerBuild): Result<{ tower: TowerView }>;
+  /** The same through the model inside the fight: buy the next rank of a node, pick the secondary, reset. */
+  buy(tower: number, node: NodeId): Result<{ tower: TowerView }>;
+  pickSecondary(tower: number, secondary: WeaponId): Result<{ tower: TowerView }>;
+  respec(tower: number): Result<{ tower: TowerView }>;
+  trainQuote(tower: number, levels: number | 'max'): TrainQuote;
+  train(tower: number, levels: number | 'max'): Result<{ levels: number; cost: number }>;
+  setTargeting(tower: number, mode: TargetMode): Result;
+  /** Sends wave 1 (first call) or the next wave early; pays the early-call bonus. */
+  callWave(): Result<{ wave: number; bonus: number }>;
+  setPaused(paused: boolean): void;
+  setSpeed(speed: 1 | 2 | 3): void;
+}
+
+/** The whole fight: read side, commands, and the loop. */
+export interface FightApi extends FightView, FightCommands {
+  /** Advances real time: runs as many fixed ticks as the time and the speed ask for (at most 8 a call; the rest
+   *  is dropped, so a slow phone runs slower instead of spiralling). Nothing while paused or over. */
+  frame(realSeconds: number): number;
+  /** Exactly one tick of TICK seconds, paused or not (tests, bots). */
+  step(): void;
+  /** Events since the last drain (oldest first); valid until the next step. */
+  drainEvents(): readonly FightEvent[];
+}
+
+export interface FightOptions {
+  seed?: number;
+  /** The mechanics to run (default: the registry of ./mechanics). Tests pass their own. */
+  mechanics?: readonly MechanicImpl<any>[];
+  startGold?: number;
+  /** Custom lane as tile-centre waypoints (tests). */
+  waypoints?: readonly (readonly [number, number])[];
+}
+
+/* ======================================================================================================
+ * 4. THE MECHANIC API
+ *
+ * A mechanic is one MechanicDef.id of the data (Sheet.has[id] says whether a tower has it; its numbers are in
+ * Sheet.stats). An implementer writes ONE object per id with defineMechanic() (./registry.ts), puts it in the
+ * `MECHANICS` list of src/rpg/sim/mechanics/<weapon>/index.ts (the weapon whose data file declares the id:
+ * 'gunner.*' and 'gunner+*' in gunner/, 'arc.*' and 'arc+*' in arc/ ...), and never touches the core.
+ *
+ * DELIVERY is the core's: each weapon's plain attack (WeaponDef.delivery) is fired by the core with damage,
+ * rate, range, crit and critMult from the sheet. A mechanic changes what an attack does through TRIGGERS (the
+ * hooks below), CONDITIONS (plain code over ctx, the hit, its tags and meters) and EFFECTS (the ctx methods),
+ * and every effect it makes gets the PROPAGATION rules for free:
+ *
+ *  1. Eligibility. hit, crit and kill hooks only see hits whose cause is in `listens` (default: the tower's own
+ *     attacks, ['attack', 'repeat']). An explosion's hits never reach an on-hit mechanic that did not ask.
+ *  2. No self-trigger. A mechanic that `makes` effects of kind X never fires on a hit whose lineage (the kinds
+ *     of every effect that led to it) already holds X: an explosion never sets off an explosion, a repeat never
+ *     repeats, a discharge never discharges. `again` lets it through up to a depth (Runaway Current, Chain
+ *     Reaction, Detonation Loop take theirs from a stat).
+ *  3. Depth. Every effect is one deeper than what caused it; nothing runs deeper than MAX_DEPTH (rules.ts).
+ *  4. Effects are queued, never recursive: ctx.damage / explode / chain / launch / repeat take effect after the
+ *     current hook returns, in order, within the same tick (or after `delay`). Hooks never see a half-done hit.
+ *  5. Proc coefficient. ctx.chance(p) is scaled by the proc coefficient of the triggering hit's cause (attack
+ *     1, explosion 0.25 ...: rules.ts PROC); `exact: true` for chances that are not procs.
+ *  6. Internal cooldowns. ctx.ready(seconds) per tower, ctx.readyOn(enemy, tag, seconds) per enemy.
+ *  7. Budgets. Targets per area, jumps per chain, pierces and turns per shot, secondary projectiles and effect
+ *     hits per tower per tick, and in all are capped (rules.ts LIMITS). Over a budget an effect is dropped and
+ *     counted in FightStats.dropped; nothing throws.
+ *  8. Caps of the data. Fire rate at most 40/s, crit chance at most 100%, armour ignored at most 100%, ONE cap
+ *     on all extra damage taken (marks plus exposed), the stun rule on champions and bosses: applied by the
+ *     core after every mechanic has spoken. A mechanic never clamps them itself.
+ *
+ * Shared meters (one implementer writes, others read): the Beam mastery's Lock -> ctx.tower.lock (beam.lock);
+ * spin-up and wind-up -> ctx.tower.spin (gunner.spinUp, gunner.windUp); Arc charge -> tag 'arc.charge' (arc.charge);
+ * the Beam's focus -> ctx.tower.focus (beam.focus). A pairing that reads one does not write it.
+ *
+ * Rules for hooks: no allocation in hit and fire hooks where avoidable (state objects are made once); never keep
+ * ctx, hit, shot or a query's array beyond the call; read stats with ctx.stat(id) or ctx.s[id] (both fine); all
+ * randomness through ctx.random / ctx.chance (seeded); time only from ctx.time.
+ * ====================================================================================================== */
+
+/** The kind of an effect, and the cause of every hit. */
+export type Cause =
+  | 'attack'      // the tower's own primary attack: a bullet, shell, missile, slug (every enemy it pierces), the
+                  //   bolt's first target, a beam tick
+  | 'repeat'      // an extra copy of the attack made by a mechanic (hit counter, twin feed, volley, burst)
+  | 'projectile'  // a secondary projectile: fragment, spark, pod, micro-rocket, bomblet, ricochet
+  | 'chain'       // a jump of lightning (the Arc's jumps, discharge jumps, arcs, lances)
+  | 'discharge'   // stored energy released on one enemy (Arc charge, rupture, limpets, snap)
+  | 'explosion'   // area damage around a point (blasts, Cannon mastery explosions, death explosions)
+  | 'dot'         // damage over time on one enemy (burn, emitters, scorch)
+  | 'zone'        // damage from standing in a field or line (Conductive Field, orbital strike, live line)
+  | 'link'        // damage along a standing link (tether, static link, tracer beam, held beam)
+  | 'effect';     // anything else a mechanic deals
+
+export const CAUSES: readonly Cause[] = ['attack', 'repeat', 'projectile', 'chain', 'discharge', 'explosion', 'dot', 'zone', 'link', 'effect'];
+
+/** A read-only enemy as mechanics see it. */
+export type Foe = EnemyView;
+
+/** Stat values: (base + adds) x (1 + pcts) x muls, with the StatDef limits (the model's evaluation). */
+export type Stats = Readonly<Record<StatId, number>>;
+
+/** A per-enemy value a mechanic keeps: charge, pressure, hits on the same enemy, limpets, marks, cooldowns.
+ *  Made with defineTag() at module level; stored on the enemy by the core (a few slots per enemy, oldest-ending
+ *  evicted first). */
+export interface TagDef {
+  /** A unique name; use the mechanic's id or '<mechanic>.<what>' ('arc.charge', 'gunner.stagger.hits'). */
+  id: string;
+  /** true: each tower keeps its own value on an enemy (charge, counters); false: one value for all towers. */
+  perTower: boolean;
+  /** Threshold: a stat id (read on the tower that adds) or a number. When an add reaches it, the core calls
+   *  the `full` hook of every mechanic of that tower that has one, with this tag. Absent = no threshold. */
+  max?: StatId | number;
+  /** Seconds after the last add or set before the value is forgotten (default 4; Infinity = never). */
+  keep?: number;
+  /** What the core does with the value by itself:
+   *  'mark'    : +value (a fraction) damage taken from THIS tower    } summed with every other mark and exposed
+   *  'exposed' : +value (a fraction) damage taken from EVERY tower   } on the enemy, then ONE cap (rules.ts)
+   *  'shred'   : armour x (1 - value), summed over shreds, capped (rules.ts)
+   *  'none'    : nothing (default): a counter for the mechanic's own use. */
+  role?: 'mark' | 'exposed' | 'shred' | 'none';
+  /** Shown on the enemy: 'charge' feeds EnemyView.charge (value / max), 'lock' feeds EnemyView.lock. */
+  view?: 'charge' | 'lock';
+}
+/** Opaque handle of a TagDef. */
+export interface Tag { readonly id: string; readonly key: number }
+
+/** Opaque handle of a shot flag (shotFlag()): marks a shot as a special round so that later hooks know it. */
+export interface ShotFlag { readonly id: string; readonly bit: number; readonly word: 0 | 1 }
+
+/** How an attack reaches its target. The core runs each; mechanics change the Shot. */
+export type Delivery =
+  | 'projectile'  // a bullet flying straight and fast at the target; hits it on arrival (Gunner)
+  | 'shell'       // lobbed to where the target will be; lands at a point; the target may have slipped out (Cannon)
+  | 'homing'      // a missile that steers after its target and cannot miss (Missile)
+  | 'line'        // instant: a straight line through the target to the end of range, hitting up to 1 + pierce
+                  //   enemies in order (Railgun)
+  | 'bolt'        // instant: strikes the target at once (Arc; jumps are a mechanic's ctx.chain)
+  | 'beam';       // continuous: a tick of damage / rate on the target `rate` times a second (Beam)
+
+/** The attack being made. `fire` hooks may change every writable field before the core launches it; a shot
+ *  made by ctx.repeat or ctx.launch is one too. */
+export interface Shot {
+  readonly tower: number;
+  readonly delivery: Delivery;
+  kind: ProjectileKind | 'none';
+  look: string;
+  cause: Cause;
+  target: Foe | null;
+  /** Aim point in tiles (the target's position, or a point for shells and lines). */
+  tx: number;
+  ty: number;
+  /** Damage of one hit (for a beam: of one tick). */
+  damage: number;
+  /** Crit chance 0..1 and crit multiplier (x2 = 2); forceCrit makes it a crit whatever the roll. */
+  crit: number;
+  critMult: number;
+  forceCrit: boolean;
+  /** Share of armour not counted, 0..1 (summed with the hit's own, capped at 1 by the core). */
+  armorIgnore: number;
+  /** Damage x this against shields. */
+  shieldMult: number;
+  /** Further enemies it goes through after the first, the share of damage it loses at each, and the share it
+   *  GAINS at each (momentum). Lines, bullets, slugs, missiles with pursuit, beam ticks honour pierce. */
+  pierce: number;
+  pierceLoss: number;
+  pierceGain: number;
+  /** When its target dies first: turns to another enemy within `reach` tiles, up to `retargets` times, with
+   *  damage x (1 + retargetBonus) after a turn. */
+  retargets: number;
+  reach: number;
+  retargetBonus: number;
+  /** After it KILLS its target: flies on to the next enemy within `reach`, up to `carry` times, with
+   *  carryShare of its damage. */
+  carry: number;
+  carryShare: number;
+  /** Flight speed in tiles/s (0 = instant); homing steers. */
+  speed: number;
+  homing: boolean;
+  /** Draw scale. */
+  size: number;
+  /** Shot number of the tower (1, 2, 3 ...): "every Nth shot" reads it. */
+  readonly index: number;
+  /** Special-round flags (shotFlag); use ctx.flag / ctx.flagged. */
+  flags0: number;
+  flags1: number;
+  /** A fire hook may cancel the attack (a capacitor storing its energy, a salvo waiting for its next shell). */
+  cancel: boolean;
+}
+
+/** One hit on one enemy. preHit hooks may change the writable part before the damage; hit, crit and kill
+ *  hooks read the result. Never keep it. */
+export interface Hit {
+  readonly tower: number;
+  readonly enemy: Foe;
+  readonly cause: Cause;
+  /** Bits of every Cause on the way to this hit (1 << CAUSES.indexOf(c)), its own included. */
+  readonly lineage: number;
+  readonly depth: number;
+  /** Proc coefficient of this hit's cause (rules.ts PROC). */
+  readonly proc: number;
+  /** The shot, for attacks, repeats and projectiles; null for explosions, chains, dots, zones, links. */
+  readonly shot: Shot | null;
+  /** 0 for the first enemy a shot hits, 1 for the first it pierces, 2 ... */
+  readonly pierced: number;
+  /** The mechanic that made it ('' for the plain attack). */
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  // ---- preHit may change ----
+  amount: number;
+  critChance: number;
+  critMult: number;
+  forceCrit: boolean;
+  armorIgnore: number;
+  shieldMult: number;
+  /** Extra damage taken from this hit's tower beyond marks (a fraction, e.g. Kill Order 0.15). Counts under the
+   *  one cap on extra damage taken. */
+  amp: number;
+  // ---- the result (hit, crit, kill hooks) ----
+  readonly crit: boolean;
+  /** Damage taken by shield and health together (overkill not counted). */
+  readonly dealt: number;
+  readonly killed: boolean;
+  /** Damage beyond what killed it. */
+  readonly overkill: number;
+}
+
+/** The end of a shot's flight: a shell landed, a missile reached its target or ground, a line or bullet ran out. */
+export interface Landing {
+  readonly shot: Shot;
+  readonly x: number;
+  readonly y: number;
+  /** The enemy it ended in (shell: the target if still within its hit radius), or null on empty ground. */
+  readonly enemy: Foe | null;
+  /** Enemies it went through, killed on the way. */
+  readonly pierced: number;
+  readonly kills: number;
+}
+
+/** A chain of jumps (ctx.chain). `chain` hooks of the tower's mechanics may change it before it runs. */
+export interface ChainSpec {
+  /** The mechanic that started it: hooks filter by it ('arc.chain' the bolt's jumps, 'arc.charge' a discharge). */
+  name: string;
+  /** Damage the shares apply to. */
+  amount: number;
+  jumps: number;
+  /** Tiles one jump reaches. */
+  range: number;
+  /** Share of `amount` each jump deals, and the share added at every further jump (Chain Lightning). */
+  share: number;
+  growth: number;
+  /** Next enemy: the nearest not yet hit, or the strongest in reach. */
+  pick: 'near' | 'strong';
+  /** Chance at each jump to fork into a second jump (forks do not fork again). */
+  fork: number;
+  /** With no new enemy in reach: jump back to one already hit with this share of the jump (0 = stop). */
+  rebound: number;
+  cause: Cause;
+  crit: 'never' | 'roll';
+  /** Pierce along each jump's line: further enemies on the segment, each taking the jump less pierceLoss. */
+  pierce: number;
+  pierceLoss: number;
+}
+/** One jump, for `jump` hooks. */
+export interface Jump {
+  readonly name: string;
+  readonly from: Foe;
+  readonly to: Foe;
+  /** 1 for the first jump. */
+  readonly index: number;
+  readonly amount: number;
+  readonly fork: boolean;
+}
+/** A finished chain, for `chainEnd` hooks. */
+export interface ChainEnd {
+  readonly name: string;
+  readonly first: Foe;
+  /** The last enemy reached (first if no jump was made). */
+  readonly last: Foe;
+  readonly jumps: number;
+  /** Jumps that found no enemy (Seeker Sparks, Pursuit Lock spend them). */
+  readonly left: number;
+  readonly amount: number;
+}
+
+export interface DamageOpts {
+  /** Default: the mechanic's `makes`, else 'effect'. */
+  cause?: Cause;
+  /** Crit roll with the tower's crit chance and multiplier (default 'never' for effects). */
+  crit?: 'never' | 'roll' | 'always';
+  /** Share of armour not counted, 0..1. Damage over time ('dot', 'zone', 'link') ignores armour anyway. */
+  armorIgnore?: number;
+  shieldMult?: number;
+  /** For events and for hooks that filter by name; default the mechanic's id. */
+  name?: string;
+  /** Seconds to wait first (fuses, aftershocks). */
+  delay?: number;
+}
+
+export interface ExplodeOpts extends DamageOpts {
+  /** Not hit by it (the target of a shot whose own hit already counted). */
+  exclude?: Foe | null;
+  /** Statuses on every enemy hit (after the boss rule). */
+  stun?: number;
+  push?: number;
+  slow?: number;
+  slowTime?: number;
+}
+
+export interface LaunchSpec {
+  kind: ProjectileKind;
+  look?: string;
+  /** Default 'projectile'. */
+  cause?: Cause;
+  /** Start point (default the tower). */
+  x?: number;
+  y?: number;
+  /** At an enemy (homing or straight), or at a point (shells, bomblets). */
+  target?: Foe | null;
+  tx?: number;
+  ty?: number;
+  damage: number;
+  speed?: number;
+  homing?: boolean;
+  /** Lobbed: lands at (tx, ty) after `flight` seconds. */
+  flight?: number;
+  pierce?: number;
+  pierceLoss?: number;
+  retargets?: number;
+  reach?: number;
+  crit?: 'never' | 'roll';
+  size?: number;
+  flags?: readonly ShotFlag[];
+}
+
+export interface RepeatOpts {
+  /** Damage x this (Heavy Repeats 1.15, a hammer 4). Default 1. */
+  damage?: number;
+  /** At this enemy instead of the tower's target. */
+  target?: Foe | null;
+  flags?: readonly ShotFlag[];
+  look?: string;
+  /** Seconds to wait (the shells of a salvo, the slugs of a burst). */
+  delay?: number;
+}
+
+export interface ZoneSpec {
+  kind: FieldKind;
+  look?: string;
+  /** Circle at (x, y) radius r, or line (x, y)-(x1, y1) half-width r; tiles. */
+  x: number;
+  y: number;
+  x1?: number;
+  y1?: number;
+  r: number;
+  seconds: number;
+  /** Follows the tower or an enemy (the zone ends when it dies). */
+  follow?: 'tower' | Foe;
+  /** Damage per second to every enemy inside (cause 'zone'), applied every `every` seconds (default 0.25). */
+  dps?: number;
+  every?: number;
+  /** Each enemy takes the zone's damage only once (an electrified line crossed). */
+  once?: boolean;
+}
+export interface Zone {
+  readonly id: number;
+  /** Writable while it lives: move it, grow it, change its damage. */
+  x: number;
+  y: number;
+  r: number;
+  dps: number;
+  power: number;
+  until: number;
+  readonly mechanic: string;
+  end(): void;
+}
+
+export interface LinkSpec {
+  kind: LinkKind;
+  look?: string;
+  /** Ends: an enemy, or the tower (null). */
+  a: Foe | null;
+  b: Foe;
+  seconds: number;
+  /** Damage per second to each end (cause 'link'); `toA` false spares end a. */
+  dps?: number;
+  toA?: boolean;
+  width?: number;
+}
+export interface Link {
+  readonly id: number;
+  readonly a: Foe | null;
+  readonly b: Foe;
+  /** Seconds it has held. */
+  readonly age: number;
+  dps: number;
+  power: number;
+  until: number;
+  readonly mechanic: string;
+  end(): void;
+}
+
+/** Live modifiers for this tick, gathered from every mechanic's `modify` hook (spin-up, Lock, focus, wind-up).
+ *  Start at 1 (multipliers) and 0 (adds) every tick; the core applies them to the sheet's numbers, then the caps. */
+export interface Live {
+  damage: number;      // x
+  rate: number;        // x
+  range: number;       // x
+  crit: number;        // + chance, fraction (0.10 = +10 points)
+  critMult: number;    // + multiplier (0.5 = +0.5x)
+  armorIgnore: number; // + fraction
+}
+
+export type Meter = 'spin' | 'focus' | 'lock' | 'charge';
+export type RetargetReason = 'died' | 'left' | 'switched';
+
+/** What a hook gets. One object reused for every call: never keep it. */
+export interface Ctx<S> {
+  readonly time: number;
+  readonly dt: number;
+  /** The tower whose mechanic runs (its live view: target, meters, level ...). */
+  readonly tower: TowerView;
+  /** The tower's sheet stats; ctx.stat(id) is the same with 0 for an unknown id. */
+  readonly s: Stats;
+  stat(id: StatId): number;
+  /** Whether the tower has a mechanic switched on (Sheet.has). */
+  has(mechanic: string): boolean;
+  /** This mechanic's state on this tower (from `state()`), kept while the mechanic stays on. */
+  readonly state: S;
+  /** The tower's current target, or null. */
+  readonly target: Foe | null;
+
+  // ---- randomness (seeded) ----
+  random(): number;
+  /** True with probability p (0..1) x the proc coefficient of the hit being handled; exact: no proc scaling. */
+  chance(p: number, exact?: boolean): boolean;
+
+  // ---- cooldowns ----
+  /** Per tower: true if `slot` (0..3) is ready, and starts it for `seconds`. */
+  ready(seconds: number, slot?: number): boolean;
+  /** Per enemy: true if `tag` is not running on `e`, and starts it for `seconds` (a perTower 'none' tag). */
+  readyOn(e: Foe, tag: Tag, seconds: number): boolean;
+
+  // ---- effects (queued; see the propagation rules) ----
+  damage(e: Foe, amount: number, opts?: DamageOpts): void;
+  explode(x: number, y: number, radius: number, amount: number, opts?: ExplodeOpts): void;
+  chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay?: number): void;
+  launch(spec: LaunchSpec): void;
+  /** Fires the tower's attack again at once (cause 'repeat'), outside its fire rate. */
+  repeat(opts?: RepeatOpts): void;
+  stun(e: Foe, seconds: number): void;
+  slow(e: Foe, share: number, seconds: number): void;
+  push(e: Foe, tiles: number): void;
+  /** Damage over time: `dps` for `seconds` (cause 'dot'); one per mechanic per tower per enemy, renewed by a new
+   *  call (the stronger dps and the longer time win). */
+  burn(e: Foe, dps: number, seconds: number, name?: string): void;
+  zone(spec: ZoneSpec): Zone;
+  link(spec: LinkSpec): Link;
+  /** Zones and links this mechanic made on this tower that still live. */
+  zones(): readonly Zone[];
+  links(): readonly Link[];
+
+  // ---- per-enemy tags ----
+  tag(e: Foe, tag: Tag): number;
+  /** Adds and returns the new value; reaching the tag's max calls the `full` hooks (after this hook returns). */
+  addTag(e: Foe, tag: Tag, amount: number, seconds?: number): number;
+  setTag(e: Foe, tag: Tag, value: number, seconds?: number): void;
+  clearTag(e: Foe, tag: Tag): void;
+
+  // ---- the shot being fired or handled ----
+  flag(shot: Shot, f: ShotFlag): void;
+  flagged(shot: Shot | null, f: ShotFlag): boolean;
+
+  // ---- the tower ----
+  /** Overrides the target for this tick (aim hook alternative), or holds the current one (true) until it dies or
+   *  leaves range: Fixation, Lock On, Focal Point. */
+  hold(on: boolean): void;
+  meter(m: Meter, value: number): void;
+  pips(filled: number, max: number): void;
+  /** A visual of this mechanic (event 'effect' with its name). */
+  show(x: number, y: number, r?: number, x1?: number, y1?: number, e?: Foe | null): void;
+
+  // ---- queries (alive enemies; each returns a buffer valid until 8 more queries) ----
+  near(x: number, y: number, r: number, exclude?: Foe | null): readonly Foe[];
+  /** Enemies on the segment within half-width w, in order along it. */
+  line(x0: number, y0: number, x1: number, y1: number, w: number): readonly Foe[];
+  nearest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null;
+  strongest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null;
+  /** In the tower's (live) range. */
+  inRange(): readonly Foe[];
+  /** The point within the tower's range with the most enemies within r of it, and how many. */
+  densest(r: number): { x: number; y: number; n: number };
+}
+
+/** The triggers. Every hook is optional. */
+export interface Hooks<S> {
+  /** The mechanic switched on for a tower (placed, node bought). */
+  on?(ctx: Ctx<S>): void;
+  /** It switched off (revoked, reset, sold). Its zones and links end by themselves. */
+  off?(ctx: Ctx<S>): void;
+  /** Every tick, first. Meters, ramps, fields. */
+  tick?(ctx: Ctx<S>): void;
+  /** Every tick, after tick: add to the live modifiers. */
+  modify?(ctx: Ctx<S>, live: Live): void;
+  /** Choose the target: return an enemy to attack it, undefined for no opinion (the tower's targeting decides).
+   *  The first mechanic (in sheet order) with an opinion wins. */
+  aim?(ctx: Ctx<S>, current: Foe | null): Foe | null | undefined;
+  /** The target changed (from may be null at the first target; to may be null when it lost every target). */
+  retarget?(ctx: Ctx<S>, from: Foe | null, to: Foe | null, why: RetargetReason): void;
+  /** An attack is about to launch: change the shot, flag it, cancel it, count it. */
+  fire?(ctx: Ctx<S>, shot: Shot): void;
+  preHit?(ctx: Ctx<S>, hit: Hit): void;
+  hit?(ctx: Ctx<S>, hit: Hit): void;
+  crit?(ctx: Ctx<S>, hit: Hit): void;
+  /** The hit killed (any eligible cause of this tower). Runs after hit and crit. */
+  kill?(ctx: Ctx<S>, hit: Hit): void;
+  /** A shot of this tower ended its flight. */
+  land?(ctx: Ctx<S>, landing: Landing): void;
+  chain?(ctx: Ctx<S>, spec: ChainSpec): void;
+  jump?(ctx: Ctx<S>, jump: Jump): void;
+  chainEnd?(ctx: Ctx<S>, end: ChainEnd): void;
+  /** Threshold: a tag with `max` reached it on enemy e (added by any mechanic of this tower). */
+  full?(ctx: Ctx<S>, e: Foe, tag: Tag): void;
+  /** Each enemy inside one of this mechanic's zones, every zone tick (dt = the zone's tick). */
+  inZone?(ctx: Ctx<S>, zone: Zone, e: Foe, dt: number): void;
+  /** Each of this mechanic's links, every tick. */
+  linkTick?(ctx: Ctx<S>, link: Link): void;
+  /** One of this mechanic's zones or links ended: by time, by an end dying ('died'), or by end(). */
+  expire?(ctx: Ctx<S>, thing: Zone | Link, why: 'time' | 'died' | 'ended'): void;
+}
+
+export interface MechanicImpl<S = undefined> {
+  /** The MechanicDef.id it implements. */
+  id: string;
+  /** Per-tower state, made when the mechanic switches on for a tower. */
+  state?: () => S;
+  /** Causes whose hits reach hit, crit and kill (default ['attack', 'repeat']). preHit sees the same. */
+  listens?: readonly Cause[];
+  /** The kind of effect it makes: its damage defaults to this cause, and it never fires on a hit whose lineage
+   *  holds this kind (rule 2). Leave it out for a mechanic that only changes numbers or shots. */
+  makes?: Cause;
+  /** Lets it fire on its own kind again while the hit's depth is at most this (a stat id or a number). */
+  again?: StatId | number;
+  /** Hooks of mechanics run in sheet order (primary, secondary, pairing); a lower `order` runs first. Default 0. */
+  order?: number;
+  hooks: Hooks<S>;
+}
+
+/** What coverage() reports (./registry.ts): every mechanic id in the data and every stat id no code reads. */
+export interface Coverage {
+  mechanics: { id: string; owner: string; implemented: boolean }[];
+  implemented: number;
+  total: number;
+  /** Registered ids that no data declares (typos). */
+  unknown: string[];
+  /** Stat ids declared in the data that neither the core nor any mechanic source reads. */
+  unreadStats: string[];
+}
+
+/* ------------------------------------------------------------------------------------------------------
+ * Three worked examples (compiled and tested in src/rpg/sim/mechanics/examples.ts; ids there are prefixed
+ * 'example.' so they never clash with the real ones the implementers write).
+ *
+ * (1) A hit counter: "Every {gunner.nth} hits, the next attack repeats at once with {gunner.countPower} damage."
+ *
+ *   export const count = defineMechanic<{ hits: number }>({
+ *     id: 'gunner.count',
+ *     state: () => ({ hits: 0 }),
+ *     makes: 'repeat',                       // rule 2: the repeat's own hit never counts, so no loop
+ *     hooks: {
+ *       hit(ctx, hit) {
+ *         if (hit.pierced > 0) return;       // one count per attack, not per enemy it pierces
+ *         const st = ctx.state;
+ *         st.hits += hit.crit && ctx.has('gunner.critCount') ? 2 : 1;
+ *         const nth = ctx.stat('gunner.nth');
+ *         if (st.hits >= nth) { st.hits -= nth; ctx.repeat({ damage: ctx.stat('gunner.countPower') / 100 }); }
+ *         ctx.pips(st.hits, nth);
+ *       },
+ *     },
+ *   });
+ *
+ * (2) Charge and discharge with jumps (the Arc mastery on any primary):
+ *
+ *   const CHARGE = defineTag({ id: 'arc.charge', perTower: true, max: 'arc.chargeMax', view: 'charge' });
+ *   const SPENT = defineTag({ id: 'arc.charge.spent', perTower: true });   // the once-a-second guard
+ *   export const charge = defineMechanic({
+ *     id: 'arc.charge',
+ *     makes: 'discharge',
+ *     again: 'arc.cascadeDepth',             // Runaway Current lets discharges set off discharges, this deep
+ *     hooks: {
+ *       hit(ctx, hit) { ctx.addTag(hit.enemy, CHARGE, ctx.stat('arc.chargePerHit')); },
+ *       full(ctx, e) {                       // the threshold: whoever filled it (Thunderstrike, a field ...)
+ *         if (!ctx.readyOn(e, SPENT, 1)) return;
+ *         ctx.setTag(e, CHARGE, 0);
+ *         const amount = ctx.s.damage * ctx.stat('arc.discharge') / 100;
+ *         ctx.damage(e, amount);             // cause 'discharge' (makes)
+ *         if (ctx.has('arc.shock')) ctx.stun(e, ctx.stat('arc.shockTime'));
+ *         ctx.chain(e, { name: 'arc.charge', amount, jumps: ctx.stat('arc.jumps'),
+ *           range: units(ctx.stat('arc.jumpRange')), share: ctx.stat('arc.jumpShare') / 100 });
+ *       },
+ *     },
+ *   });
+ *   // Conduction is another mechanic: a `jump` hook that adds conductShare of the charge to `jump.to`; the add
+ *   // may fill it, and `full` then runs with the jump's lineage (which holds 'discharge'): blocked unless the
+ *   // depth is within arc.cascadeDepth. That is the whole loop guard.
+ *
+ * (3) A ramp that resets on target change (the Beam's focus):
+ *
+ *   export const focus = defineMechanic<{ f: number }>({
+ *     id: 'beam.focus',
+ *     state: () => ({ f: 0 }),               // focus bonus in % of damage
+ *     hooks: {
+ *       tick(ctx) {
+ *         const max = ctx.stat('beam.focusMax');
+ *         if (ctx.tower.activity === 'firing') ctx.state.f = Math.min(max, ctx.state.f + ctx.stat('beam.focusRate') * ctx.dt);
+ *         ctx.meter('focus', max > 0 ? ctx.state.f / max : 0);
+ *       },
+ *       modify(ctx, live) { live.damage *= 1 + ctx.state.f / 100; },
+ *       retarget(ctx, _from, _to, why) {
+ *         const keep = why !== 'switched' && ctx.has('beam.afterglow') ? ctx.stat('beam.focusKeep') / 100 : 0;
+ *         ctx.state.f *= keep;
+ *       },
+ *     },
+ *   });
+ * ------------------------------------------------------------------------------------------------------ */

@@ -1,0 +1,215 @@
+// The fight's numbers: economy, pace, enemies, caps and loop guards. Owner: the combat architect. Provisional:
+// phase 2 tunes them with bots. Every number a mechanic does not read from the sheet lives here.
+import { RULES } from '../data/rules';
+import type { Cause, EnemyKind } from './contract';
+
+/* ---------- loop guards and budgets (rules 2 to 7 of the mechanic API) ---------- */
+
+/** Proc coefficient of a hit by its cause: chance procs (ctx.chance) are scaled by it. */
+export const PROC: Readonly<Record<Cause, number>> = {
+  attack: 1, repeat: 1, projectile: 0.5, chain: 0.5, discharge: 0.5, explosion: 0.25, dot: 0, zone: 0.25, link: 0.25, effect: 0.25,
+};
+
+export const LIMITS = {
+  /** No effect runs deeper than this (the tower's attack is depth 0). */
+  maxDepth: 6,
+  /** Enemies one explosion or zone tick hurts at most (the nearest first). */
+  areaTargets: 40,
+  /** Jumps of one chain, pierces and turns of one shot, carries after kills (the Missile designer's 10). */
+  chainJumps: 10,
+  pierce: 12,
+  retargets: 10,
+  /** Effects (queued actions) one tower may start in one tick, and all towers together. */
+  actionsPerTower: 96,
+  actionsPerTick: 4000,
+  /** Secondary projectiles alive in all, and launched by one tower in one tick. */
+  projectiles: 1500,
+  launchesPerTower: 24,
+  /** Zones and links one tower keeps at once. */
+  zonesPerTower: 8,
+  linksPerTower: 16,
+  /** Tag slots per enemy (oldest-ending evicted). */
+  tagsPerEnemy: 16,
+  /** Ticks a frame() may run (speed and slow phones). */
+  ticksPerFrame: 8,
+} as const;
+
+/* ---------- the caps the data asks for (applied by the core after every mechanic) ---------- */
+
+export const CAPS = {
+  /** Shots per second (Gatling with Target Lock and wind-up would pass it). */
+  rate: 40,
+  /** Range in range units (the README: never above 30). */
+  range: 30,
+  crit: 1,
+  armorIgnore: 1,
+  /** ONE cap on extra damage taken: every mark (this tower) + every exposed (all towers) + a hit's own amp,
+   *  summed, at most +100%. Cannon crack, Beam Exposed, Lock Mark, Missile and Tracking marks, Exit Wound,
+   *  Ionize, Breach all count under it. */
+  damageTaken: 1,
+  /** Armour shred from all sources together at most 75%; armour ignored by a hit then applies to what is left. */
+  shred: 0.75,
+  /** Slows never take more than 60% of an enemy's speed (the designers capped slows at 60). */
+  slow: 0.6,
+};
+
+/** Armour is a flat cut per hit; a hit never falls below this share of itself (old game: 0.3). */
+export const ARMOR_FLOOR = 0.25;
+
+/** The boss rule: stuns, slows and push-back on champions and bosses. `stun` scales the duration, `immune` is
+ *  the pause after a stun ends before the next one takes (ordinary enemies too: stun-locks become rhythms),
+ *  `slow` scales the share, `push` is the lifetime budget of push-back in tiles. */
+export const STATUS_RULE: Readonly<Record<'normal' | 'large' | 'champion' | 'boss', { stun: number; immune: number; slow: number; push: number }>> = {
+  normal: { stun: 1, immune: 0.5, slow: 1, push: 2 },
+  large: { stun: 1, immune: 0.8, slow: 1, push: 1.2 },
+  champion: { stun: 0.5, immune: 2, slow: 0.5, push: 0.6 },
+  boss: { stun: 0.25, immune: 4, slow: 0.35, push: 0.3 },
+};
+
+/* ---------- towers, gold and experience ---------- */
+
+export const START_GOLD = 250;
+export const GATE = 100;
+/** Most towers on the board (the board has room for more; the phone does not). */
+export const MAX_TOWERS = 30;
+/** Placing: PRICE.base x PRICE.growth ^ (towers on the board). The weapon does not change the price. */
+export const PRICE = { base: 100, growth: 1.25 };
+/** Selling refunds this share of the placing price and of the training gold. Experience is lost. */
+export const SELL = { price: 0.7, training: 0.5 };
+
+/** The pace we aim at for a tower that fights all the time and gets an average share of the board's work:
+ *  level 10 at wave 10, level 20 at wave 30, level 30 at wave 60, level 40 at about wave 100. */
+export const PACE = [[1, 1], [10, 10], [30, 20], [60, 30], [100, 40]] as const;
+
+/** Experience one average tower earns in wave w: 125 x 1.03^(w-1) (with RULES.xpToNext, the pace above). */
+export function towerXp(w: number): number { return 125 * Math.pow(1.03, Math.max(0, w - 1)); }
+
+/** Towers we expect on the board at wave w (the economy below affords about this many). */
+export function expectedTowers(w: number): number { return Math.min(24, 2 + w / 6); }
+
+/** Experience of a whole wave: what towerXp gives to the expected towers. Spread over its enemies by health,
+ *  so a tower earns by the share of the wave's health it takes away (damage), and a kill carries KILL_XP of
+ *  the enemy's worth: experience = (1 - KILL_XP) x worth x damage / health, + KILL_XP x worth on the kill. */
+export function waveXp(w: number): number { return towerXp(w) * expectedTowers(w); }
+export const KILL_XP = 0.2;
+
+/** Kill gold of a whole wave: 60 x 1.04^(w-1). Spread over its enemies by their kind's gold weight. */
+export function waveGold(w: number): number { return 60 * Math.pow(1.04, Math.max(0, w - 1)); }
+/** Calling a wave early pays up to this share of its gold (the share of the countdown skipped). */
+export const CALL_BONUS = 0.25;
+
+/** Training: gold per point of experience at wave w. One wave's kill gold buys about one average tower's
+ *  experience of that wave (TRAIN_RATE 1). */
+export const TRAIN_RATE = 1;
+export function trainRate(w: number): number { return TRAIN_RATE * waveGold(Math.max(1, w)) / towerXp(Math.max(1, w)); }
+
+/** Experience from `level` (with `xp` into it) to `target`. */
+export function xpBetween(level: number, xp: number, target: number): number {
+  let need = -xp;
+  for (let l = level; l < target && l < RULES.levelCap; l++) need += RULES.xpToNext(l);
+  return Math.max(0, need);
+}
+
+/* ---------- enemies and waves ---------- */
+
+export interface KindDef {
+  kind: EnemyKind;
+  /** Health weight inside a wave (a mite is 1), gold weight, wave-budget weight, radius, speed (tiles/s). */
+  hp: number;
+  gold: number;
+  w: number;
+  r: number;
+  speed: number;
+  /** Armour as a share of the reference hit of the wave (refHit). */
+  armor: number;
+  /** Regenerating shield as a share of health. */
+  shield: number;
+  /** Mites released on death, sharing half its health. */
+  split: number;
+  /** Share of max health healed per second to enemies around it. */
+  heal: number;
+  /** Gate strength lost when it leaks. */
+  gate: number;
+  /** First wave it appears in. */
+  from: number;
+  /** Mites and the like come in packs. */
+  pack: number;
+}
+
+// Adapted from the old game's ENEMIES (src/config.ts) with its swarm density folded in (health and gold / 5).
+export const KINDS: Readonly<Record<EnemyKind, KindDef>> = {
+  mite:      { kind: 'mite',      hp: 1,    gold: 1,   w: 1,    r: 0.13,  speed: 0.8,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 1,  pack: 6 },
+  runner:    { kind: 'runner',    hp: 0.6,  gold: 1,   w: 1.4,  r: 0.12,  speed: 2.4,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 3,  pack: 6 },
+  swarmling: { kind: 'swarmling', hp: 0.32, gold: 0.4, w: 0.36, r: 0.085, speed: 1.0,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 5,  pack: 10 },
+  brute:     { kind: 'brute',     hp: 6,    gold: 6,   w: 4.5,  r: 0.24,  speed: 0.48, armor: 0.35, shield: 0,   split: 0, heal: 0,     gate: 3, from: 7,  pack: 3 },
+  shield:    { kind: 'shield',    hp: 2.2,  gold: 3.5, w: 3.2,  r: 0.18,  speed: 0.72, armor: 0,    shield: 0.5, split: 0, heal: 0,     gate: 2, from: 11, pack: 3 },
+  splitter:  { kind: 'splitter',  hp: 3.8,  gold: 3,   w: 5.5,  r: 0.22,  speed: 0.64, armor: 0,    shield: 0,   split: 4, heal: 0,     gate: 2, from: 14, pack: 3 },
+  healer:    { kind: 'healer',    hp: 3,    gold: 5,   w: 3.5,  r: 0.17,  speed: 0.68, armor: 0,    shield: 0,   split: 0, heal: 0.015, gate: 2, from: 17, pack: 3 },
+  champion:  { kind: 'champion',  hp: 0,    gold: 0,   w: 0,    r: 0.36,  speed: 0.42, armor: 0.25, shield: 0,   split: 0, heal: 0,     gate: 15, from: 10, pack: 1 },
+  boss:      { kind: 'boss',      hp: 0,    gold: 0,   w: 0,    r: 0.42,  speed: 0.36, armor: 0.3,  shield: 0,   split: 0, heal: 0,     gate: 30, from: 30, pack: 1 },
+};
+
+/** Champions every 10th wave, a boss every 30th (with its champions). Their health and gold are a share of
+ *  the wave's (on top of the ordinary enemies): one champion is about 12% of its wave, a boss 30%. */
+export const CHAMPION = { every: 10, hp: 0.12, gold: 0.12 };
+export const BOSS = { every: 30, hp: 0.3, gold: 0.3 };
+/** Elites: one ordinary enemy in this many has x3 health (and pays x3). */
+export const ELITE = { chance: 0.06, hp: 3 };
+/** Spread inside a wave: health x 0.7..1.3, speed x 0.8..1.2. */
+export const SPREAD = { hp: 0.6, speed: 0.4 };
+
+/** The expected power of the board at wave w (direct DPS of the expected towers at the paced level), for the
+ *  health curve. A tower's direct DPS grows about 480 x 1.03^(L-1) x (1 + 0.025 L) with its level and points. */
+export function paceLevel(w: number): number { return knot(PACE, w, false); }
+export function refTowerDps(w: number): number {
+  const L = paceLevel(w);
+  return 480 * Math.pow(1.03, L - 1) * (1 + 0.025 * L);
+}
+/** The reference hit of wave w (a Gunner's bullet at the paced level): armour is a share of it. */
+export function refHit(w: number): number { return refTowerDps(w) / 10; }
+
+/** Health of a whole wave (ordinary enemies): HP_SECONDS of the expected board's direct DPS, times a
+ *  difficulty that starts gentle (the first waves are a power fantasy) and climbs past wave 100 until the gate
+ *  falls: x DIFFICULTY between knots, then x LATE per wave. */
+export const HP_SECONDS = 20;
+export const DIFFICULTY = [[1, 0.5], [10, 0.7], [30, 0.9], [60, 1], [100, 1.15]] as const;
+export const LATE = 1.025;
+export function waveHp(w: number): number {
+  const late = w > 100 ? Math.pow(LATE, w - 100) : 1;
+  return HP_SECONDS * expectedTowers(w) * refTowerDps(Math.min(w, 100)) * knot(DIFFICULTY, w, false) * late;
+}
+
+/** Enemies in one wave (wave budget, as the old game) and the most in one wave: past it a wave's enemies are
+ *  tougher instead of more (performance: hundreds, not thousands). */
+export function waveBudget(w: number): number { return 8 + 4.6 * w + 0.03 * w * w; }
+export const MAX_COUNT = [[1, 20], [10, 80], [20, 160], [30, 240], [50, 340], [80, 420]] as const;
+export function maxCount(w: number): number { return Math.round(knot(MAX_COUNT, w, false)); }
+/** Spawning holds while this many enemies are alive. */
+export const HARD_CAP = 450;
+/** Seconds over which a wave spawns, and the gap after its last spawn before the next wave goes by itself. */
+export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
+export const WAVE_GAP = 4;
+/** The timer does not send the next wave while more than this share of it (at least 20) is still alive. */
+export const ROAD = { share: 0.25, min: 20 };
+/** Calling early is refused while two waves still spawn or this many enemies are alive. */
+export const MAX_SPAWNING = 2;
+export const MAX_LIVE_CALL = 300;
+/** Enemy speed grows a little with the wave (old game): x (1 + min(0.4, 0.004 (w - 1))). */
+export function speedScale(w: number): number { return 1 + Math.min(0.4, 0.004 * (w - 1)); }
+/** Shields recharge this long after the last hit, at this share of the full shield per second. */
+export const SHIELD = { delay: 3, regen: 0.25 };
+/** A healer heals once per 0.5 s within this radius; one heal per enemy per HEAL.gap. */
+export const HEAL = { radius: 1.3, gap: 0.49 };
+
+/** A curve as knots [x, value], straight between knots, flat outside. */
+export function knot(k: readonly (readonly [number, number])[], x: number, geo: boolean): number {
+  if (x <= k[0][0]) return k[0][1];
+  for (let i = 1; i < k.length; i++) {
+    const a = k[i - 1], b = k[i];
+    if (x <= b[0]) {
+      const f = (x - a[0]) / (b[0] - a[0]);
+      return geo ? a[1] * Math.pow(b[1] / a[1], f) : a[1] + (b[1] - a[1]) * f;
+    }
+  }
+  return k[k.length - 1][1];
+}

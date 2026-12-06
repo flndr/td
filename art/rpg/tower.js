@@ -7,6 +7,11 @@ const { K } = R;
 /** Weapon id -> module path (exports HEADS: { plain, <path ids>... : { name, build() } }). */
 export const WEAPON_MODULES = {
   gunner: './weapons/gunner.js',
+  beam: './weapons/beam.js',
+  cannon: './weapons/cannon.js',
+  arc: './weapons/arc.js',
+  missile: './weapons/missile.js',
+  railgun: './weapons/railgun.js',
 };
 /** Secondary id -> module path (exports NAME and build(hp)). */
 export const SECONDARY_MODULES = {

@@ -332,7 +332,7 @@ export const RARITY = [
 // ---- Permanent upgrades bought with shards between runs. ----
 // Each level multiplies (compounds), so permanent upgrades are worth ages, not a few waves (lead's ruling).
 /** What one level of each permanent upgrade does (multipliers compound per level). TUNE (pacing). */
-export const META_STEP = { dmg: 1.1, gold: 1.06, xp: 1.08, crit: 0.02, heirloom: 0.96 };
+export const META_STEP = { dmg: 1.08, gold: 1.06, xp: 1.08, crit: 0.02, heirloom: 0.96 };
 const pct = (v: number) => Math.round(Math.abs(v) * 1000) / 10;
 export const META: MetaDef[] = [
   { id: 'dmg', name: 'Overdrive', desc: `x${META_STEP.dmg} tower damage per level`, max: 30 },
@@ -346,7 +346,7 @@ export const META: MetaDef[] = [
 /** Age-step price multiplier from Heirloom levels. */
 export function heirloomMul(meta: MetaLevels): number { return Math.pow(META_STEP.heirloom, meta.heirloom || 0); }
 export function metaCost(n: number): number { return Math.round(8 * Math.pow(1.24, n)); }
-export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 5); }
+export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 10); }
 export function applyMeta(m: Mods, meta: MetaLevels): Mods {
   m.dmg *= Math.pow(META_STEP.dmg, meta.dmg || 0);
   m.gold *= Math.pow(META_STEP.gold, meta.gold || 0);

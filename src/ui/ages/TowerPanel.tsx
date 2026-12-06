@@ -171,6 +171,8 @@ export function TowerPanel(p: TowerPanelProps) {
         <button class="ag-btn ag-sq" aria-label="Close tower panel" onClick={p.onClose}><CloseI size={18} /></button>
       </header>
 
+      {/* The "More below" chip floats over the body's end (absolute), so showing it never changes the layout. */}
+      <div class="ag-pn-bodywrap">
       <div class="ag-pn-body" ref={bodyRef} onScroll={check}>
         <div class="ag-pn-stats">
           <span class="ag-tab">{t.stats}</span>
@@ -199,6 +201,7 @@ export function TowerPanel(p: TowerPanelProps) {
         <SellRow sell={t.sell} confirm={!!t.sellConfirm} onSell={p.onSell} />
       </div>
       {more && <span class="ag-pn-more" aria-hidden="true">More below ↓</span>}
+      </div>
       {/* Targeting, buy amount and the three upgrades never scroll away (375 x 667 shows them all). */}
       <div class="ag-pn-foot">
         {adv.state === 'progress' && (

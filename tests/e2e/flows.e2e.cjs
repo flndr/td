@@ -14,6 +14,8 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
   const logs = [];
   page.on('console', (m) => { if (m.type() === 'error') logs.push('[error] ' + m.text()); });
   page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message));
+  page.on('crash', () => console.log('PAGE CRASHED'));
+  browser.on('disconnected', () => console.log('BROWSER DISCONNECTED'));
   const cdp = await ctx.newCDPSession(page);
   await page.goto(URL, { waitUntil: 'load' });
   await page.waitForSelector('.btn.primary');

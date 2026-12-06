@@ -2,6 +2,15 @@
 
 Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass"). First what the family agents report after making the module changes that pass asked for; the brief with targets is added at the top once all have reported.
 
+## TOP PRIORITY: the player's first feedback from real play (2026-12-06)
+
+The player played an older published build (from before the two balance passes) and said: "the bosses are basically way too strong and the regular enemies are way too weak. Not sure if it's because I advanced in the technology ages too fast, but basically I had just a few towers and they cleared all the enemies when they instantly came out, so absolutely no issue here. And then bosses just walk through the end without that much trouble."
+
+Lead's reading: a "tall" board (few towers, advanced fast) erases regular waves at the entrance and still cannot kill bosses; the difficulty of a run sits almost entirely in the bosses. Sent to the balance agent as its first job:
+1. A "tall" bot and a "wide" bot next to mixed; new sim output for waves 1 to 60 without permanent upgrades: where regular enemies die (mean lane progress at death, share dying in the first quarter); per champion and age-boss wave: killed or not, where, health left at the gate, lives taken; share of lives lost to bosses against regular enemies; how many ages ahead of the world the best tower is at waves 10, 20, 30, 45, 60.
+2. Targets: regular enemies die on average around the middle of the lane (35 to 60% progress) for a player who keeps up, and swarms cause a few leaks in a normal run; a board that holds the waves before a boss kills that boss about 4 times out of 5, typically in the last third of the lane; roughly half of the lives lost over a run go to regular enemies; one age ahead of the world is the normal strong state, two ahead a stretch. Levers: boss and champion health multiples, armour, shields; regular health and numbers; growth inside a world age against the step between ages; the Advance price curve. Run length and pacing targets stay.
+3. Before-and-after table for tall, mixed and wide to the lead first, then the rest of the brief.
+
 ## The brief (lead's rulings and targets for the third pass)
 
 State: all seven family agents have made the module changes the second pass asked for; the full suite was 496 pass, 0 fail when the last of them finished. So the committed game is now what your second-pass tables assumed, plus what the family agents changed beyond that (read their notes below: several change measurements). This pass works on the committed game, not a scratch copy.

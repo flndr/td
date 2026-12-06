@@ -36,7 +36,7 @@ export const PLANS: Record<TowerId, PathIx[]> = {
   bombard: [1, 0, 0, 1, 0],   // Heavy Payload, Cluster Bomb, Skip Shot, Shockwave, Aftershock
   snare: [0, 1, 0, 1, 0],     // Flash Freeze, Brittle, ...
   treasury: [1, 1, 1, 0, 1],  // Mercenaries, Bounty Hunters, Siege Crew, Toll Booth, Paymaster
-  marksman: [0, 0, 0, 0, 0],  // Lance: Horizon, Trident, Momentum, Line Up (leaders first), Starburst
+  marksman: [2, 2, 2, 2, 2],  // Painter: Paint, Long Watch, Afterglow, Catalyst, Sweep (fewest leaks in the third pass)
   rally: [0, 1, 0, 1, 0],
   plague: [0, 2, 0, 2],
   storm: [0, 1, 0],
@@ -243,10 +243,13 @@ function pickRandom(g: GameApi, rnd: () => number): void {
   }
 }
 
+/** Build order of the mixed bot (locked families are skipped until they unlock). Third pass: a player builds a
+ *  few of each late family rather than seven Storms and seven Marksmen, and more Rallies (6 Shooter, 5 Bombard,
+ *  3 Snare, 4 Storm, 5 Plague, 2 Treasury, 3 Marksman, 7 Rally in 35). */
 const MIXED_ORDER: TowerId[] = [
   'shooter', 'shooter', 'bombard', 'snare', 'storm', 'shooter', 'plague', 'treasury', 'marksman', 'bombard', 'rally',
-  'storm', 'shooter', 'marksman', 'plague', 'bombard', 'rally', 'storm', 'treasury', 'marksman', 'snare', 'shooter', 'bombard',
-  'storm', 'marksman', 'rally', 'plague', 'bombard', 'storm', 'marksman', 'shooter', 'rally', 'bombard', 'storm', 'marksman',
+  'shooter', 'plague', 'rally', 'storm', 'treasury', 'snare', 'shooter', 'bombard', 'marksman',
+  'rally', 'plague', 'storm', 'shooter', 'rally', 'bombard', 'plague', 'rally', 'snare', 'marksman', 'rally', 'storm', 'bombard', 'plague', 'rally',
 ];
 
 // How a sensible player splits gold between tower types (relative weights).
@@ -333,6 +336,76 @@ function spendDown(g: GameApi, advance: boolean): void {
     if (best.k === -1) { if (!g.advance(best.t, planPath(best.t))) return; takePicks(g); }
     else if (g.upgrade(best.t, best.k, 1) <= 0) return;
   }
+}
+
+/** Plays like the first real player (third pass): a few towers on good tiles, every coin into upgrades and the
+ *  age step as early as possible (the most advanced tower first), a new tower only now and then. */
+export function tallBot(): Bot {
+  const order: TowerId[] = ['shooter', 'shooter', 'bombard', 'shooter', 'bombard', 'storm', 'rally', 'plague', 'marksman', 'bombard', 'shooter', 'rally'];
+  let built = 0;
+  return {
+    name: 'tall',
+    act(g) {
+      pickSensible(g);
+      takePicks(g);
+      if (!g.started) { buildBest(g, 'shooter'); buildBest(g, 'shooter'); built = 2; g.start(); }
+      const want = Math.min(3 + Math.floor(g.wave / 12), 12);
+      for (let guard = 0; guard < 80; guard++) {
+        if (g.towers.length < want) {
+          let next = order[built % order.length], skip = 0;
+          while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
+          if (g.gold >= g.cost(next)) { buildBest(g, next); built++; takePicks(g); continue; }
+        }
+        // the most advanced tower first (age, then upgrades taken in its age)
+        const ts = [...g.towers].filter((t) => t.type !== 'treasury').sort((a, b) => b.age - a.age || b.ageUps - a.ageUps);
+        let bought = false;
+        for (const t of ts) {
+          const r = improve(g, t, true);
+          if (r === 'bought') { bought = true; takePicks(g); break; }
+          if (r === 'save') break; // saving for this tower's next step
+        }
+        if (!bought) break;
+      }
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+    },
+  };
+}
+
+/** Many cheap towers, late age steps (third pass): builds whenever it can, upgrades the cheapest track, and takes
+ *  an age step only with three times its price in hand. */
+export function wideBot(): Bot {
+  const order: TowerId[] = ['shooter', 'bombard', 'shooter', 'snare', 'shooter', 'bombard', 'plague', 'rally', 'marksman', 'storm'];
+  let built = 0;
+  return {
+    name: 'wide',
+    act(g) {
+      pickSensible(g);
+      takePicks(g);
+      if (!g.started) { buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter'); built = 3; g.start(); }
+      const want = Math.min(6 + Math.floor(g.wave / 2), 40);
+      for (let guard = 0; guard < 80; guard++) {
+        if (g.towers.length < want) {
+          let next = order[built % order.length], skip = 0;
+          while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
+          if (g.gold >= g.cost(next) && buildBest(g, next)) { built++; takePicks(g); continue; }
+        }
+        let best: { t: Tower; k: Track; c: number } | null = null;
+        let adv: { t: Tower; c: number } | null = null;
+        for (const t of g.towers) {
+          for (const k of [0, 1, 2] as Track[]) {
+            const q = g.upgradeQuote(t, k, 1);
+            if (q.needAdvance) { const a = g.advanceQuote(t); if (a.ready && (!adv || a.cost < adv.c)) adv = { t, c: a.cost }; continue; }
+            if (q.maxed) continue;
+            if (!best || q.cost < best.c) best = { t, k, c: q.cost };
+          }
+        }
+        if (adv && g.gold >= 3 * adv.c) { g.advance(adv.t, planPath(adv.t)); takePicks(g); continue; }
+        if (best && g.gold >= best.c && g.upgrade(best.t, best.k, 1) > 0) continue;
+        break;
+      }
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+    },
+  };
 }
 
 /** Pours everything into one tower of `type` (after a small opening), then builds only when it is maxed out. */

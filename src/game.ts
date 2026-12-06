@@ -1687,7 +1687,7 @@ export class Game implements GameApi {
         const dx = e.x - tx, dy = e.y - ty;
         const d2 = dx * dx + dy * dy;
         if (d2 > r2 || d2 < mr2) continue;
-        let a = big ? (e.boss ? 2 : e.r >= BIG_R ? 1 : 0) : 0;
+        let a = big && e.boss ? 1 : 0; // bigFirst (Heartseeker): bosses first, then the mode (third pass)
         if (thick) a = a * 1e6 + cnt;
         const b = first ? e.d : last ? -e.d : e.hp + e.shield;
         if (n < k) {

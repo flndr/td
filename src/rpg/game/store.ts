@@ -3,6 +3,7 @@
 // try/catch (the viewer may forbid it).
 import { signal } from '@preact/signals';
 import * as SIM from '../sim';
+import * as FIGHT from '../sim/fight';
 import type { FightApi, FightEvent, Result, TargetMode, TowerView } from '../sim';
 import { createFight } from '../sim';
 import type { NodeId, WeaponId } from '../contract';
@@ -62,7 +63,7 @@ export function say(text: string, kind: Toast['kind'] = 'info', tower?: number, 
   const now = performance.now();
   const list = toasts.value.filter((t) => t.until > now && !(tower !== undefined && t.tower === tower && t.kind === kind));
   list.push({ id: ++toastId, text, kind, tower, until: now + seconds * 1000 });
-  toasts.value = list.slice(-3);
+  toasts.value = list.slice(-2);
 }
 export function pruneToasts(): void {
   const now = performance.now();
@@ -167,27 +168,29 @@ function fightSave(f: FightApi): string | null {
   return null;
 }
 /** A fight from a save, when the fight's module can load one. */
+const LOADERS = ['loadFight', 'restoreFight', 'fightFromJSON', 'fromSave'];
+function loader(): ((s: unknown) => unknown) | null {
+  for (const S of [SIM, FIGHT] as unknown as AnyFight[]) for (const k of LOADERS) if (typeof S[k] === 'function') return S[k] as (s: unknown) => unknown;
+  return null;
+}
 function fightLoad(json: string): FightApi | null {
-  const S = SIM as unknown as AnyFight;
-  for (const k of ['loadFight', 'restoreFight', 'fightFromJSON', 'fromSave']) {
-    const fn = S[k];
-    if (typeof fn === 'function') {
-      for (const arg of [json, safeParse(json)]) {
-        try { const f = (fn as (s: unknown) => unknown)(arg); if (f && typeof f === 'object' && 'frame' in (f as object)) return f as FightApi; } catch { /* try the other form */ }
-      }
-    }
+  const fn = loader();
+  if (!fn) return null;
+  for (const arg of [safeParse(json), json]) {
+    try { const f = fn(arg); if (f && typeof f === 'object' && 'frame' in (f as object)) return f as FightApi; } catch { /* try the other form */ }
   }
   return null;
 }
 function safeParse(s: string): unknown { try { return JSON.parse(s); } catch { return null; } }
 
 /** Whether this build of the fight can save and load at all. */
+let saveSupport: boolean | null = null;
 export function canSave(): boolean {
-  const S = SIM as unknown as AnyFight;
-  const loader = ['loadFight', 'restoreFight', 'fightFromJSON', 'fromSave'].some((k) => typeof S[k] === 'function');
-  if (!loader) return false;
-  const probe = createFight({ seed: 1 }) as unknown as AnyFight;
-  return ['save', 'toJSON', 'snapshot'].some((k) => typeof probe[k] === 'function');
+  if (saveSupport === null) {
+    const probe = createFight({ seed: 1 }) as unknown as AnyFight;
+    saveSupport = loader() !== null && ['save', 'toJSON', 'snapshot'].some((k) => typeof probe[k] === 'function');
+  }
+  return saveSupport;
 }
 
 interface Saved { v: 1; fight: string; seed: number; played: number; wave: number; gold: number; towers: number; at: number }
@@ -216,7 +219,12 @@ function savedRunExists(): boolean { return readSave() !== null && canSave(); }
 export const hasSave = signal(savedRunExists());
 export function savedSummary(): string {
   const s = readSave();
-  return s ? `Wave ${s.wave} · ${s.towers} ${s.towers === 1 ? 'tower' : 'towers'}` : '';
+  if (!s) return '';
+  // the fight's save holds the board as it was when the oldest wave on it was sent: that is where Continue starts
+  const inner = safeParse(s.fight) as { wave?: number; towers?: unknown[] } | null;
+  const wave = (typeof inner?.wave === 'number' ? inner.wave : s.wave) + 1;
+  const towers = Array.isArray(inner?.towers) ? inner.towers.length : s.towers;
+  return `Wave ${wave} · ${towers} ${towers === 1 ? 'tower' : 'towers'}`;
 }
 
 export function continueRun(): boolean {
@@ -226,7 +234,7 @@ export function continueRun(): boolean {
   if (!f) { say('This save no longer fits the game.', 'bad'); clearSave(); return false; }
   f.setPaused(false);
   startWith(adopt(f, s.seed, s.played));
-  say(`Welcome back: wave ${f.wave}.`, 'info');
+  say(`Welcome back. Wave ${f.wave + 1} comes next.`, 'info');
   return true;
 }
 

@@ -16,15 +16,23 @@ import { pathNameOf } from './common';
 
 /* ---------------------------------------------------------------- over the stage */
 
-let cycle = 0;
+let cycle = 0, lastN = 0, wideUntil = 0;
+/** "2 towers have points": tapping cycles through them. Spelled out for a few seconds when the count grows,
+ *  then a small star with the count, so that it does not hide the board. */
 function PointsChip(): JSX.Element | null {
+  void rev.value;
   const r = run;
   if (!r || r.fight.over) return null;
   const withPts = r.fight.towers.filter((t) => t.pointsFree > 0);
-  if (withPts.length === 0) return null;
   const n = withPts.length;
+  const now = performance.now();
+  if (n > lastN) wideUntil = now + 4000;
+  lastN = n;
+  if (n === 0) return null;
+  const text = n === 1 ? '1 tower has points' : `${n} towers have points`;
+  const wide = now < wideUntil;
   return (
-    <button type="button" class="rg-chip" onClick={() => {
+    <button type="button" class={`rg-chip${wide ? '' : ' is-small'}`} aria-label={`${text}: show the next`} onClick={() => {
       const sel = selected.value;
       const i = withPts.findIndex((t) => t.id === sel);
       cycle = i >= 0 ? (i + 1) % n : cycle % n;
@@ -32,7 +40,7 @@ function PointsChip(): JSX.Element | null {
       cycle++;
       bump();
     }}>
-      <IcStar size={15} /><span>{n === 1 ? '1 tower has points' : `${n} towers have points`}</span>
+      <IcStar size={15} /><span>{wide ? text : n}</span>
     </button>
   );
 }
@@ -74,6 +82,7 @@ function Stage(): JSX.Element {
 /* ---------------------------------------------------------------- over everything */
 
 function QuickSheet(): JSX.Element | null {
+  void rev.value;
   const qk = quick.value;
   const r = run;
   if (!qk || !r) return null;
@@ -142,6 +151,7 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
 }
 
 function ResultCard(): JSX.Element | null {
+  void rev.value;
   const res = result.value;
   if (!res) return null;
   const best = res.towers[0];

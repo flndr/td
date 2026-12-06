@@ -277,6 +277,8 @@ export interface FightStats {
   readonly dealt: number;
   /** Effects the loop guards dropped (budgets, depth). For balancing tools; should stay small. */
   readonly dropped: number;
+  /** The same by reason ('depth/actions', 'tick budget', 'area targets', 'launches', 'links' ...). */
+  readonly droppedBy?: Readonly<Record<string, number>>;
 }
 
 /* ======================================================================================================
@@ -456,6 +458,9 @@ export interface FightOptions {
   /** The mechanics to run (default: the registry of ./mechanics). Tests pass their own. */
   mechanics?: readonly MechanicImpl<any>[];
   startGold?: number;
+  /** Enemy health x this (default 1): an easy mode, and bots that measure the pace (experience is a share of a
+   *  wave's health, so the pace does not depend on it). */
+  difficulty?: number;
   /** Custom lane as tile-centre waypoints (tests). */
   waypoints?: readonly (readonly [number, number])[];
 }

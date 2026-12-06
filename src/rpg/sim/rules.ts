@@ -27,7 +27,7 @@ export const LIMITS = {
   launchesPerTower: 24,
   /** Zones and links one tower keeps at once. */
   zonesPerTower: 8,
-  linksPerTower: 16,
+  linksPerTower: 24,
   /** Tag slots per enemy (oldest-ending evicted). */
   tagsPerEnemy: 16,
   /** Ticks a frame() may run (speed and slow phones). */
@@ -89,7 +89,7 @@ export const PACE = [[1, 1], [8, 10], [25, 20], [45, 30], [70, 40]] as const;
 
 /** Experience one average tower earns in wave w (geometric between knots, then +4% a wave), fitted with
  *  RULES.xpToNext to PACE. A tower placed late earns by the same wave curve, so it catches up quickly. */
-export const TOWER_XP = [[1, 150], [8, 230], [25, 520], [45, 1250], [70, 2900]] as const;
+export const TOWER_XP = [[1, 95], [8, 115], [25, 145], [45, 270], [70, 280]] as const;
 export function towerXp(w: number): number {
   const last = TOWER_XP[TOWER_XP.length - 1];
   return w > last[0] ? last[1] * Math.pow(1.04, w - last[0]) : knot(TOWER_XP, Math.max(1, w), true);

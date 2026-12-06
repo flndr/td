@@ -1,5 +1,6 @@
 // Small helpers every Beam mechanic uses. Not part of the shared API (that is ./lock.ts and SHARED.md).
-import type { Ctx, Foe, Meter, TowerView } from '../../contract';
+import type { Ctx, Foe, Meter, RetargetReason, Shot, TowerView } from '../../contract';
+import { units } from '../../registry';
 
 /**
  * A meter (focus, lock) that a mechanic owns on the tower. The core zeroes every tower meter whenever the sheet is
@@ -25,12 +26,30 @@ export function publish(ctx: Ctx<any>, m: Meter, k: Kept, scale = 1): void {
 }
 
 /** A per-tower registry so that the Beam's own mechanics can reach each other's state (same tower). */
-export function registry<S>(): { get(t: TowerView): S | undefined; set(t: TowerView, s: S): void; drop(t: TowerView): void } {
+export function registry<S>(): { get(t: TowerView): S | undefined; has(t: TowerView): boolean; set(t: TowerView, s: S): void; drop(t: TowerView): void } {
   const map = new WeakMap<TowerView, S>();
-  return { get: (t) => map.get(t), set: (t, s) => { map.set(t, s); }, drop: (t) => { map.delete(t); } };
+  return { get: (t) => map.get(t), has: (t) => map.has(t), set: (t, s) => { map.set(t, s); }, drop: (t) => { map.delete(t); } };
 }
 
 /** An enemy reference that survives pooling: the core reuses enemy objects, so compare the id too. */
 export interface Ref { e: Foe; id: number }
 export function ref(e: Foe): Ref { return { e, id: e.id }; }
 export function live(r: Ref | null | undefined): Foe | null { return r && r.e.alive && r.e.id === r.id ? r.e : null; }
+
+/** A retarget that leaves a target: from a living one, or from one that died (the core passes from = null then).
+ *  From no target (idle) to a new one is not a leave: what was kept when it left stays. */
+export function leaving(from: Foe | null, why: RetargetReason): boolean { return !!from || why === 'died'; }
+
+/** The beam's live damage per second, as the last attack carried it (focus and every live multiplier included).
+ *  Mechanics that need it call noteShot in a fire hook. */
+const DPS = new WeakMap<TowerView, number>();
+export function noteShot(ctx: Ctx<any>, shot: Shot): void {
+  if (shot.cause !== 'attack') return;
+  const perTick = ctx.tower.weapon === 'beam' ? Math.max(1, ctx.stat('rate')) : 1;
+  DPS.set(ctx.tower, shot.damage * perTick);
+}
+export function beamDps(ctx: Ctx<any>): number {
+  return DPS.get(ctx.tower) ?? ctx.s.damage * (1 + (ctx.tower.focus > 0 ? ctx.tower.focus * ctx.stat('beam.focusMax') / 100 : 0));
+}
+/** Range of the tower in tiles from its sheet (live range modifiers are not visible to mechanics). */
+export function rangeTiles(ctx: Ctx<any>): number { return units(Math.min(30, ctx.stat('range'))); }

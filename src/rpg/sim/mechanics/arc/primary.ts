@@ -1,0 +1,237 @@
+// The Arc's own tree p:arc: the jumping bolt (arc.chain) and what changes it (forks, rebound, Chain Lightning),
+// stuns and Overload, Ionize, High Voltage, and the Network path's standing links (Static Link, Death Spark, Tesla
+// Network). Every number from the sheet.
+import { ST_STUNNED, type ChainSpec, type Ctx, type Foe, type Shot } from '../../contract';
+import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
+import { arcLinks, lastBolt, makeLink, markEnds, takeLinksOf } from './links';
+import { hitDamage, ref, startChain } from './shared';
+import { CHAIN_BOLT } from './tags';
+
+/* ---------- shot flags the pairings set on a bolt and arc.chain reads when the bolt's chain starts ---------- */
+/** Spark Spray (arc+gunner.spray): this bolt forks at every jump. */
+export const SPRAY = shotFlag('arc+gunner.spray');
+/** Hammer Bolt (arc+gunner.hammer): this bolt has 2 more jumps. */
+export const HAMMER = shotFlag('arc+gunner.hammer');
+/** Overload (arc.overload): an overloaded bolt. */
+export const OVERLOADED = shotFlag('arc.overload');
+/** Hammer Bolt's "2 more jumps": in the node and mechanic text only (no stat). */
+export const HAMMER_JUMPS = 2;
+
+/** The spec of the bolt's chain: {arc.chainJumps} jumps within {arc.chainRange}, each {arc.chainShare}% of the hit,
+ *  growing by {arc.chainGrowth} with Chain Lightning. Pairings change it further in their `chain` hooks. */
+export function boltSpec(ctx: Ctx<any>, amount: number): Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'> {
+  return {
+    name: CHAIN_BOLT, cause: 'chain', amount,
+    jumps: ctx.stat('arc.chainJumps'),
+    range: units(ctx.stat('arc.chainRange')),
+    share: ctx.stat('arc.chainShare') / 100,
+    growth: ctx.has('arc.chainLightning') ? ctx.stat('arc.chainGrowth') / 100 : 0,
+    pick: ctx.has('arc+missile.priority') ? 'strong' : 'near',
+  };
+}
+
+/** Starts the chain of one bolt from `from` with `amount` (the hit's damage). */
+export function boltChain(ctx: Ctx<any>, from: Foe, amount: number, shot: Shot | null, dying = false): Foe | null {
+  const spec = boltSpec(ctx, amount);
+  if (shot && ctx.flagged(shot, HAMMER)) spec.jumps += HAMMER_JUMPS;
+  if (shot && ctx.flagged(shot, SPRAY)) spec.fork = 1;
+  const rec = lastBolt(ctx.tower);
+  rec.amount = amount;
+  rec.first = ref(from);
+  return startChain(ctx, from, spec, dying);
+}
+
+/** arc.chain (Jumping Bolt, the root): "Each bolt strikes its target, then jumps up to {arc.chainJumps} times to
+ *  the nearest enemy not yet hit within {arc.chainRange}. Each jump deals {arc.chainShare}% of the hit."
+ *  "The hit" = the bolt's damage on its target before armour, crit included. One chain per bolt: from the first
+ *  enemy it hits (Overshoot's line), or from the last one (Breach Bolt, in `land`). A bolt that kills its target
+ *  still jumps (startChain). Jumps never start jumps (makes 'chain'). */
+export const chain = defineMechanic({
+  id: 'arc.chain',
+  makes: 'chain',
+  hooks: {
+    hit(ctx, hit) {
+      if (hit.pierced !== 0 || ctx.has('arc+railgun.breachBolt')) return;
+      boltChain(ctx, hit.enemy, hitDamage(hit), hit.shot, hit.killed);
+    },
+    land(ctx, l) {
+      if (!ctx.has('arc+railgun.breachBolt') || !l.enemy) return;
+      boltChain(ctx, l.enemy, l.shot.damage, l.shot);
+    },
+  },
+});
+
+/** arc.fork: "At each jump the bolt has a {arc.forkChance}% chance to fork: a second jump leaves the same enemy for
+ *  another one. Forks do not fork again." (The core's fork.) */
+export const fork = defineMechanic({
+  id: 'arc.fork',
+  hooks: {
+    chain(ctx, spec) { if (spec.name === CHAIN_BOLT) spec.fork = Math.max(spec.fork, ctx.stat('arc.forkChance') / 100); },
+  },
+});
+
+/** arc.rebound: "When no new enemy is within jump range, the jump returns to an enemy already hit, with
+ *  {arc.reboundShare}% of its damage." The core makes the return jump (ChainSpec.rebound) but does not apply the
+ *  share; this mechanic applies it in preHit to a jump that reaches an enemy the chain has already hit. */
+export const rebound = defineMechanic<{ on: boolean; seen: number[] }>({
+  id: 'arc.rebound',
+  state: () => ({ on: false, seen: [] }),
+  listens: ['chain'],
+  hooks: {
+    chain(ctx, spec) {
+      if (spec.name !== CHAIN_BOLT) return;
+      spec.rebound = ctx.stat('arc.reboundShare') / 100;
+      ctx.state.on = true;
+      ctx.state.seen.length = 0;
+      if (spec.origin) ctx.state.seen.push(spec.origin.id);
+    },
+    preHit(ctx, hit) {
+      const st = ctx.state;
+      if (!st.on || hit.name !== CHAIN_BOLT || hit.pierced !== 0) return;
+      if (st.seen.includes(hit.enemy.id)) hit.amount *= ctx.stat('arc.reboundShare') / 100;
+    },
+    jump(ctx, j) { if (ctx.state.on && j.name === CHAIN_BOLT) ctx.state.seen.push(j.to.id); },
+    chainEnd(ctx, end) { if (end.name === CHAIN_BOLT) ctx.state.on = false; },
+  },
+});
+
+/** arc.chainLightning: "Jumps grow along the chain: each jump deals {arc.chainGrowth}% of the hit more than the jump
+ *  before it." (ChainSpec.growth; its +3 jumps, +25% range and -25% damage are mods.) */
+export const chainLightning = defineMechanic({
+  id: 'arc.chainLightning',
+  hooks: {
+    chain(ctx, spec) { if (spec.name === CHAIN_BOLT) spec.growth = ctx.stat('arc.chainGrowth') / 100; },
+  },
+});
+
+/** arc.stun (Stunning Shock): "A hit has a {arc.stunChance}% chance to stun its enemy for {arc.stunTime}s." Hits of
+ *  the bolt and of its jumps; a proc (a jump rolls at the chain proc coefficient). */
+export const stun = defineMechanic({
+  id: 'arc.stun',
+  listens: ['attack', 'repeat', 'chain'],
+  hooks: {
+    hit(ctx, hit) {
+      if (ctx.flagged(hit.shot, OVERLOADED)) return;          // stunned by Overload anyway
+      if (ctx.chance(ctx.stat('arc.stunChance') / 100)) ctx.stun(hit.enemy, ctx.stat('arc.stunTime'));
+    },
+  },
+});
+
+/** arc.overload: "Every {arc.overloadEvery}th bolt is overloaded: x{arc.overloadMult} damage on its target and its
+ *  jumps, and it always stuns." Counts every bolt the tower fires (attacks and repeats); the jumps take their share
+ *  of the overloaded hit; "it always stuns" = its target, for {arc.stunTime}. The tower's charge meter shows the
+ *  count. */
+export const overload = defineMechanic<{ n: number }>({
+  id: 'arc.overload',
+  state: () => ({ n: 0 }),
+  hooks: {
+    fire(ctx, shot) {
+      const every = ctx.stat('arc.overloadEvery');
+      if (!(every >= 1)) return;
+      if (++ctx.state.n >= every) {
+        ctx.state.n = 0;
+        shot.damage *= ctx.stat('arc.overloadMult');
+        ctx.flag(shot, OVERLOADED);
+        shot.look = 'arc.overload';
+      }
+      ctx.meter('charge', ctx.state.n / every);
+    },
+    hit(ctx, hit) {
+      if (hit.pierced === 0 && ctx.flagged(hit.shot, OVERLOADED)) ctx.stun(hit.enemy, ctx.stat('arc.stunTime'));
+    },
+  },
+});
+
+/** "for 3 s" of Ionize: in the node and mechanic texts only (no stat). */
+export const IONIZE_TIME = 3;
+export const IONIZED = defineTag({ id: 'arc.ionizeMark', perTower: true, role: 'mark', keep: IONIZE_TIME });
+
+/** arc.ionizeMark (Ionize): "A bolt's first target takes +{arc.ionize}% damage from this tower for 3 s." A mark of
+ *  this tower (the core sums it under the one cap on extra damage taken); renewed by every bolt. */
+export const ionizeMark = defineMechanic({
+  id: 'arc.ionizeMark',
+  hooks: {
+    hit(ctx, hit) { if (hit.pierced === 0) ctx.setTag(hit.enemy, IONIZED, ctx.stat('arc.ionize') / 100, IONIZE_TIME); },
+  },
+});
+
+/** arc.highVoltage: "Fewer, heavier bolts. Hits on a stunned enemy deal +{arc.hvStunned}% damage." The bolt's and
+ *  its jumps' hits on an enemy that is stunned now (its numbers and the stun chance are the keystone's mods). */
+export const highVoltage = defineMechanic({
+  id: 'arc.highVoltage',
+  listens: ['attack', 'repeat', 'chain'],
+  hooks: {
+    preHit(ctx, hit) { if (hit.enemy.status & ST_STUNNED) hit.amount *= 1 + ctx.stat('arc.hvStunned') / 100; },
+  },
+});
+
+/** arc.link (Static Link): "Enemies joined by a jump stay linked for {arc.linkTime}s. A link deals {arc.linkDamage}%
+ *  of the tower's damage per second to the enemy at each end. At most {arc.linkMax} links at once." Every jump of
+ *  the tower (forks and rebounds included) links its two ends; a pair already linked is refreshed; at the most
+ *  links the oldest gives way to the new one. */
+export const link = defineMechanic<{ t: number }>({
+  id: 'arc.link',
+  makes: 'link',
+  state: () => ({ t: 0 }),
+  hooks: {
+    jump(ctx, j) {
+      makeLink(ctx, j.from, j.to, ctx.stat('arc.linkTime'), ctx.s.damage * ctx.stat('arc.linkDamage') / 100);
+    },
+    tick(ctx) {
+      if ((ctx.state.t += ctx.dt) < 0.25) return;
+      ctx.state.t = 0;
+      markEnds(ctx);
+    },
+  },
+});
+
+/** arc.deathSpark: "When a linked enemy dies, its links pass to the nearest enemy within jump range, and a spark of
+ *  {arc.sparkShare}% of the tower's damage strikes it." Jump range = {arc.chainRange}; the new enemy is the
+ *  nearest other than the link's far end; each passed link starts a fresh {arc.linkTime} (the core has already
+ *  ended the old one when the hook runs); one spark per death. */
+export const deathSpark = defineMechanic({
+  id: 'arc.deathSpark',
+  makes: 'chain',
+  hooks: {
+    death(ctx, e) {
+      const recs = takeLinksOf(ctx.tower, e.id);
+      if (recs.length === 0) return;
+      const range = units(ctx.stat('arc.chainRange'));
+      const others = recs.map((r) => (r.a.id === e.id ? r.b : r.a));
+      let to: Foe | null = null, bd = Infinity;
+      for (const o of ctx.near(e.x, e.y, range, e)) {
+        if (others.some((r) => r.id === o.id)) continue;
+        const d = Math.hypot(o.x - e.x, o.y - e.y);
+        if (d < bd) { bd = d; to = o; }
+      }
+      if (!to) return;
+      ctx.zap(e.x, e.y, to, ctx.s.damage * ctx.stat('arc.sparkShare') / 100);
+      for (let k = 0; k < recs.length; k++) {
+        const o = others[k];
+        if (o.e.alive && o.e.id === o.id) makeLink(ctx, o.e, to, ctx.stat('arc.linkTime'), recs[k].base);
+      }
+    },
+  },
+});
+
+/** arc.teslaNetwork: "Links no longer fade while both ends are in the tower's range. Each bolt joins its targets to
+ *  the network, up to {arc.linkMax} links." The link's clock stops while both ends are in the tower's (live) range
+ *  and runs on when one leaves; the joining is Static Link's (the keystone needs it), with its +4 links and +30
+ *  points of {arc.linkDamage} as mods. */
+export const teslaNetwork = defineMechanic<{ t: number }>({
+  id: 'arc.teslaNetwork',
+  state: () => ({ t: 0 }),
+  hooks: {
+    tick(ctx) {
+      if ((ctx.state.t += ctx.dt) < 0.1) return;
+      const dt = ctx.state.t;
+      ctx.state.t = 0;
+      const recs = arcLinks(ctx);
+      if (recs.length === 0 || !(ctx.stat('arc.linkMax') > 0)) return;
+      const inside = ctx.inRange();
+      for (const r of recs) if (inside.includes(r.a.e) && inside.includes(r.b.e)) r.link.until += dt;
+    },
+  },
+});
+
+export const PRIMARY = [chain, fork, rebound, chainLightning, stun, overload, ionizeMark, highVoltage, link, deathSpark, teslaNetwork];

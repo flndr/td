@@ -13,7 +13,6 @@
 import { PATHS, WEAPON_IDS, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
-import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 
 export type PointsPolicy = 'none' | 'specialist' | 'hybrid';
 
@@ -42,13 +41,23 @@ export interface BotResult {
   seconds: number;
   towers: number;
   levels: number[];
-  /** Wave at which the first tower reached level 10, 20, 30, 40 (0 = never). */
+  /** Wave at which the busiest tower reached level 10, 20, 30, 40 (0 = never). */
   pace: [number, number, number, number];
   /** Damage by source over all towers: 'direct' or a mechanic name. */
   bySource: Record<string, number>;
   dropped: number;
   msPerTick: number;
 }
+
+/** The registry, loaded defensively: while implementers are mid-change a mechanic file may not load; the bots
+ *  then say so and run with none rather than not at all. */
+let REGISTRY: readonly MechanicImpl<any>[] = [];
+try {
+  REGISTRY = (await import('../src/rpg/sim/mechanics')).ALL_MECHANICS;
+} catch (err) {
+  console.warn(`rpg-bots: the mechanic registry does not load (${(err as Error).message}); running with no mechanics`);
+}
+export const registry = (): readonly MechanicImpl<any>[] => REGISTRY;
 
 /* ---------------------------------------------------------------- wish lists */
 
@@ -123,32 +132,35 @@ function bestTile(f: FightTest, weapon: WeaponId, cache: Map<WeaponId, Float64Ar
 
 /* ---------------------------------------------------------------- one run */
 
-export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number; mechanics?: readonly MechanicImpl<any>[] } = {}): BotResult {
-  const f = createTestFight({ seed, mechanics: opts.mechanics ?? ALL_MECHANICS });
+export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number; mechanics?: readonly MechanicImpl<any>[]; difficulty?: number } = {}): BotResult {
+  const f = createTestFight({ seed, mechanics: opts.mechanics ?? REGISTRY, difficulty: opts.difficulty });
   const maxWave = opts.maxWave ?? 200;
   const cache = new Map<WeaponId, Float64Array>();
   const pace: [number, number, number, number] = [0, 0, 0, 0];
   let next = 0;
-  let firstId = -1;
+  let spentTowers = 0, spentTrain = 0;
   f.callWave();
   const t0 = performance.now();
   let ticks = 0;
   while (!f.over && f.wave <= maxWave) {
     for (let k = 0; k < 30 && !f.over; k++) { f.step(); ticks++; }
     f.drainEvents();
-    // gold: towers first while few, then split between towers and training
+    // gold: training takes at most its share of everything spent; the rest saves for the next tower
     const q = f.placeQuote();
     const lowest = f.towers.reduce<TowerView | null>((m, t) => (!m || t.level < m.level ? t : m), null);
-    const trainCost = lowest && lowest.level < 40 ? f.trainQuote(lowest.id, 1).cost : Infinity;
-    const wantTower = f.towers.length < 2 || (q.afford && (policy.train <= 0 || q.cost * policy.train <= trainCost * (1 - policy.train) * 3));
-    if (wantTower && q.afford) {
+    const trainQ = lowest && lowest.level < 40 ? f.trainQuote(lowest.id, 1) : null;
+    if (q.afford) {
       const w = policy.weapons[next % policy.weapons.length];
       const tile = bestTile(f, w, cache);
-      if (tile && f.place(w, tile[0], tile[1]).ok) { next++; if (firstId < 0) firstId = f.towers[0].id; }
-    } else if (policy.train > 0 && lowest && trainCost <= f.gold) f.train(lowest.id, 1);
+      if (tile && f.place(w, tile[0], tile[1]).ok) { next++; spentTowers += q.cost; }
+    } else if (lowest && trainQ && trainQ.afford && spentTrain + trainQ.cost <= policy.train * (spentTowers + spentTrain + trainQ.cost)) {
+      if (f.train(lowest.id, 1).ok) spentTrain += trainQ.cost;
+    }
     for (const t of f.towers) spendPoints(f, t, policy);
-    const first = f.tower(firstId);
-    if (first) for (let i = 0; i < 4; i++) if (!pace[i] && first.level >= (i + 1) * 10) pace[i] = f.wave;
+    // the pace: the busiest tower (the one that fights all the time), by its level
+    let top = 0;
+    for (const t of f.towers) top = Math.max(top, t.level);
+    for (let i = 0; i < 4; i++) if (!pace[i] && top >= (i + 1) * 10) pace[i] = f.wave;
     if (policy.callEarly && f.enemies.length === 0 && f.canCall) f.callWave();
   }
   const bySource: Record<string, number> = {};

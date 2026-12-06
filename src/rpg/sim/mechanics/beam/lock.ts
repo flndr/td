@@ -9,7 +9,7 @@
 // tag 'beam.lock' and the target. What a full Lock gives is the pairing's, scaled by beam.lockPower / 100.
 import type { Ctx, Foe, Tag } from '../../contract';
 import { defineMechanic, defineTag } from '../../registry';
-import { kept, live, publish, ref, reconcile, registry, type Kept, type Ref } from './shared';
+import { kept, leaving, live, publish, ref, reconcile, registry, type Kept, type Ref } from './shared';
 
 /** The id of the Lock tag: filter `full` hooks with `tag.id === LOCK_ID`. */
 export const LOCK_ID = 'beam.lock';
@@ -85,13 +85,14 @@ export const lock = defineMechanic<LockSt>({
       st.full = st.v >= FULL;
       for (const m of st.mem) { const e = live(m.r); if (e) ctx.setTag(e, LOCK, m.v, 0.5); }
     },
-    retarget(ctx, from, to) {
+    retarget(ctx, from, to, why) {
       const st = ctx.state;
       st.before = st.v;
-      // Leaving a target keeps lockKeep; coming from no target (idle) keeps what was kept when it left.
-      if (from) {
+      // Leaving a target (it died: the core then passes from = null) keeps lockKeep; coming from no target
+      // (idle) keeps what was kept when it left.
+      if (leaving(from, why)) {
         st.v *= Math.max(0, Math.min(1, ctx.stat('beam.lockKeep') / 100));
-        ctx.clearTag(from, LOCK);
+        if (from) ctx.clearTag(from, LOCK);
       }
       st.full = st.v >= FULL;              // a switch that keeps a full Lock does not count as a new fill
       publish(ctx, 'lock', st);
@@ -135,9 +136,9 @@ export const singularity = defineMechanic({
   id: 'beam.singularity',
   order: -19,
   hooks: {
-    retarget(ctx, from) {
+    retarget(ctx, from, _to, why) {
       const st = LOCKS.get(ctx.tower);
-      if (!st || !from) return;
+      if (!st || !leaving(from, why)) return;
       st.v = 0; st.full = false;
       publish(ctx, 'lock', st);
       void ctx.stat('beam.lockPower');     // the strength pairings scale by (lockPower above)
@@ -149,11 +150,20 @@ export const singularity = defineMechanic({
 
 /** Overfocus: "At full Lock, hits deal +{beam.overfocus} damage." The attack's damage (every hit it makes). Not
  *  scaled by lockPower: the text does not say so; lockPower scales what the PAIRING gives. */
-export const overfocus = defineMechanic({
+export const overfocus = defineMechanic<{ on: boolean }>({
   id: 'beam.overfocus',
   order: -18,
+  state: () => ({ on: false }),
   hooks: {
-    modify(ctx, live) { if (lockFull(ctx)) live.damage *= 1 + ctx.stat('beam.overfocus') / 100; },
+    modify(ctx, live) {
+      ctx.state.on = lockFull(ctx);
+      if (ctx.state.on) live.damage *= 1 + ctx.stat('beam.overfocus') / 100;
+    },
+    /** Live modifiers are gathered before the target is picked: a shot right after a switch that emptied the
+     *  Lock does not keep the bonus. */
+    fire(ctx, shot) {
+      if (shot.cause === 'attack' && ctx.state.on && !lockFull(ctx)) shot.damage /= 1 + ctx.stat('beam.overfocus') / 100;
+    },
   },
 });
 

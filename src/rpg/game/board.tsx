@@ -112,13 +112,13 @@ function ghost() {
   if (m.kind === 'place') {
     const q = f.placeQuote();
     const ok = f.buildable(g.c, g.r) && !f.towerAt(g.c, g.r) && q.ok && q.afford;
-    return { weapon: m.weapon, c: g.c, r: g.r, ok, range: rangeOf(m.weapon) };
+    return { weapon: m.weapon, c: g.c, r: g.r, ok, range: rangeOf(m.weapon) / RANGE_UNITS_PER_TILE };
   }
   const t = f.tower(m.tower);
   if (!t) return null;
   const q = moveQuote(f, t.id, g.c, g.r);
   const ok = q ? q.ok && q.afford : f.buildable(g.c, g.r) && !f.towerAt(g.c, g.r);
-  return { weapon: t.weapon, c: g.c, r: g.r, ok, range: t.sheet.stats.range ?? 0 };
+  return { weapon: t.weapon, c: g.c, r: g.r, ok, range: (t.sheet.stats.range ?? 0) / RANGE_UNITS_PER_TILE };
 }
 
 /** Placing or moving to the ghost's tile. */
@@ -213,4 +213,3 @@ function finish(): void {
   guardTaps(600);
 }
 
-export const RANGE_TILES = (units: number) => units / RANGE_UNITS_PER_TILE;

@@ -17,6 +17,7 @@
     "build:rpg": "tsc --noEmit && vite build --config vite.rpg.config.ts",
     "build:catalogue": "tsc --noEmit && vite build --config vite.catalogue.config.ts",
     "build:rpgbook": "tsc --noEmit && vite build --config vite.rpgbook.config.ts",
+    "build:rpggame": "tsc --noEmit && vite build --config vite.rpggame.config.ts",
     "build:site": "tsc --noEmit && vite build --config vite.site.config.ts",
     "dev:site": "vite --config vite.site.config.ts",
     "assemble:site": "bun scripts/site-assemble.ts",

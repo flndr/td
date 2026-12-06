@@ -64,7 +64,7 @@ export class Fx {
       const a = age / it.life;
       const X = c.ox + it.x * S, Y = c.oy + it.y * S;
       if (it.type === FX_SCORCH) {
-        g.globalAlpha = Math.min(1, (1 - a) * 1.6) * 0.85;
+        g.globalAlpha = Math.min(1, (1 - a) * 1.6) * 0.6;
         put(g, sp.scorch, X, Y, it.r * S);
       }
     }
@@ -81,20 +81,20 @@ export class Fx {
           const rr = it.r * S * (0.25 + 1.05 * easeOut(q));
           g.globalAlpha = (1 - q) * 0.9;
           g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.06 * (1 - q) + S * 0.015);
-          g.beginPath(); g.ellipse(X, Y, rr, rr * 0.82, 0, 0, TAU); g.stroke();
+          g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
           g.globalAlpha = (1 - q) * 0.5;
           g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1, S * 0.015);
-          g.beginPath(); g.ellipse(X, Y, rr * 0.97, rr * 0.8, 0, 0, TAU); g.stroke();
+          g.beginPath(); g.ellipse(X, Y, rr * 0.97, rr, 0, 0, TAU); g.stroke();
         }
-        if (!c.low) { g.globalAlpha = (1 - a) * 0.35; put(g, sp.halo[it.tint.g], X, Y, it.r * S * 1.2); }
+        if (!c.low) { g.globalAlpha = (1 - a) * 0.2; put(g, sp.halo[it.tint.g], X, Y, it.r * S * 1.1); }
       } else if (it.type === FX_RING) {
         const q = easeOut(a);
         const rr = it.r * S * (0.15 + 0.85 * q);
         g.globalAlpha = (1 - a) * 0.95;
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.05 * (1 - a));
-        g.beginPath(); g.ellipse(X, Y, rr, rr * 0.82, 0, 0, TAU); g.stroke();
+        g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         g.globalAlpha = (1 - a) * 0.6; g.strokeStyle = it.tint2.core; g.lineWidth = Math.max(1, S * 0.012);
-        g.beginPath(); g.ellipse(X, Y, rr * 0.75, rr * 0.62, 0, 0, TAU); g.stroke();
+        g.beginPath(); g.ellipse(X, Y, rr * 0.75, rr * 0.75, 0, 0, TAU); g.stroke();
       } else if (it.type === FX_PLACE || it.type === FX_SELL) {
         for (let k = 0; k < 3; k++) {
           const q = Math.min(1, Math.max(0, a * 1.4 - k * 0.18));
@@ -102,13 +102,13 @@ export class Fx {
           const rr = S * (0.25 + 0.5 * easeOut(q));
           g.globalAlpha = (1 - q) * 0.8;
           g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1, S * 0.025);
-          g.beginPath(); g.ellipse(X, Y, rr, rr * 0.8, 0, 0, TAU); g.stroke();
+          g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         }
       } else if (it.type === FX_STRIKE) {
         const rr = it.r * S * (0.6 + 0.4 * easeOut(Math.min(1, a * 3)));
         g.globalAlpha = (1 - a) * 0.8;
         g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.03);
-        g.beginPath(); g.ellipse(X, Y, rr, rr * 0.8, 0, 0, TAU); g.stroke();
+        g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         put(g, sp.halo[it.tint.g], X, Y, rr * 1.3);
       } else if (it.type === FX_LEVEL) {
         for (let k = 0; k < 2; k++) {
@@ -116,7 +116,7 @@ export class Fx {
           if (q <= 0 || q >= 1) continue;
           const rr = S * (0.3 + 0.55 * easeOut(q));
           g.globalAlpha = (1 - q) * 0.9; g.strokeStyle = TINTS.gold.main; g.lineWidth = Math.max(1.5, S * 0.035 * (1 - q));
-          g.beginPath(); g.ellipse(X, Y, rr, rr * 0.8, 0, 0, TAU); g.stroke();
+          g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         }
       }
     }
@@ -239,24 +239,19 @@ export class Fx {
         case FX_STRIKE: {
           const f = a < 0.12 ? a / 0.12 : 1 - (a - 0.12) / 0.88;
           const w = it.r * S * (1 - a * 0.5);
-          const top = c.oy - S * 2;
-          g.globalAlpha = 0.4 * f; g.fillStyle = it.tint.deep;
-          g.fillRect(X - w * 0.9, top, w * 1.8, Y - top);
-          g.globalAlpha = 0.8 * f; g.fillStyle = it.tint.main;
-          g.fillRect(X - w * 0.4, top, w * 0.8, Y - top);
-          g.globalAlpha = f; g.fillStyle = it.tint.core;
-          g.fillRect(X - w * 0.14, top, w * 0.28, Y - top);
+          const top = Math.max(0, Y - S * 7);
+          g.globalAlpha = f;
+          g.drawImage(sp.column[it.tint.g], X - w * 1.8, top, w * 3.6, Y - top);
           put(g, sp.glow[it.tint.g], X, Y, it.r * S * 1.6);
           break;
         }
         case FX_LEVEL: {
           // a column of gold light through the tower and sparks rising
           const f = a < 0.1 ? a / 0.1 : 1 - (a - 0.1) / 0.9;
-          const h = S * 1.6, w = S * 0.22 * (1 - a * 0.4);
+          const h = S * 2.2, w = S * 0.3 * (1 - a * 0.4);
           const yb = c.oy + it.y * S;
-          g.globalAlpha = 0.35 * f; g.fillStyle = TINTS.gold.deep; g.fillRect(X - w, yb - h, w * 2, h);
-          g.globalAlpha = 0.7 * f; g.fillStyle = TINTS.gold.main; g.fillRect(X - w * 0.4, yb - h, w * 0.8, h);
-          g.globalAlpha = f; g.fillStyle = TINTS.gold.core; g.fillRect(X - w * 0.12, yb - h, w * 0.24, h);
+          g.globalAlpha = f;
+          g.drawImage(sp.column[TINTS.gold.g], X - w, yb - h, w * 2, h);
           put(g, sp.glow[TINTS.gold.g], X, yb - S * 0.35, S * 0.9 * f);
           break;
         }
@@ -267,7 +262,7 @@ export class Fx {
             const q = (a * 1.5 + k / 3) % 1;
             g.globalAlpha = f * (1 - q) * 0.9; g.strokeStyle = k === 1 ? it.tint2.main : it.tint.main; g.lineWidth = Math.max(1, S * 0.02);
             const rr = S * 0.42;
-            g.beginPath(); g.ellipse(X, yb - q * S * 0.8, rr, rr * 0.8, 0, 0, TAU); g.stroke();
+            g.beginPath(); g.ellipse(X, yb - q * S * 0.8, rr, rr * 0.55, 0, 0, TAU); g.stroke();
           }
           break;
         }
@@ -298,7 +293,7 @@ export class Fx {
           g.globalAlpha = 1 - a;
           g.strokeStyle = '#FFE14A'; g.lineWidth = Math.max(1, S * 0.02);
           const rr = S * (0.15 + 0.3 * easeOut(a));
-          g.beginPath(); g.ellipse(X, Y, rr, rr * 0.5, 0, 0, TAU); g.stroke();
+          g.beginPath(); g.ellipse(X, Y, rr, rr * 0.45, 0, 0, TAU); g.stroke();
           break;
         }
         case FX_SPIKE: { // a short vertical spike of light (hybrid / secondary procs without a better look)

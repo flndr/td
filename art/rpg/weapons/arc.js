@@ -315,11 +315,11 @@ function voltage() {
   const head = K.group(yoke());
   const H = housing({ w: 0.3, h: 0.24, d: 0.36, z: -0.06, y0: 0.05, cheek: 0.06 });
   head.add(H.g);
-  const gy = 0.18;
+  const gy = 0.2;
   head.add(emitterBlock(H.zf - 0.02, gy, 0.29, 0.22, { vent: false }));
   // stacked insulator discs, large and shrinking toward the lance, between two heavy flanges
   const zi0 = H.zf + 0.05, n = 5, pitch = 0.045;
-  head.add(R.zRing(0.155, 0.045, zi0 - 0.055, M.dark, 0, gy, 8, 0.01));
+  head.add(R.zRing(0.15, 0.045, zi0 - 0.055, M.dark, 0, gy, 8, 0.01));
   head.add(insulatorZ(0.14, n, pitch, zi0, 0, gy, { shrink: 0.32 }));
   const zi1 = zi0 + n * pitch;
   // lance: a faceted octagonal spike with collars, root vanes and a white-hot point
@@ -399,7 +399,7 @@ function network() {
   const head = K.group(yoke());
   const H = housing({ w: 0.34, h: 0.22, d: 0.4, z: -0.08, y0: 0.05, cheek: 0.055 });
   head.add(H.g);
-  const gy = 0.16;
+  const gy = 0.18;
   // a broad roof platform for the masts
   const py = H.yt + 0.005, pw = 0.36, pd = 0.34, pz = -0.09;
   head.add(R.cbox(pw, 0.03, pd, M.plateDark, { c: 0.03, b: 0.01 }, 0, py, pz));

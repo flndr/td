@@ -218,8 +218,8 @@ class Fight implements FightTest {
   readonly projectiles: Pj[] = [];
   readonly links: LinkImpl[] = [];
   readonly fields: ZoneImpl[] = [];
-  readonly stats: { kills: number; leaked: number; goldEarned: number; dealt: number; dropped: number } & FightStats =
-    { kills: 0, leaked: 0, goldEarned: 0, dealt: 0, dropped: 0 };
+  readonly stats: { kills: number; leaked: number; goldEarned: number; dealt: number; dropped: number; droppedBy: Record<string, number> } & FightStats =
+    { kills: 0, leaked: 0, goldEarned: 0, dealt: 0, dropped: 0, droppedBy: {} };
 
   // ---- internal ----
   private readonly ln: Lane;
@@ -229,6 +229,7 @@ class Fight implements FightTest {
   private nextId = 1;
   private readonly byId = new Map<number, Tw>();
   private seed = 1;
+  private difficulty = 1;
   private readonly splits: { d: number; off: number; hp: number; run: WaveRun | null; wave: number; pushed: number; xp: number }[] = [];
   private acc = 0;
   private runs: WaveRun[] = [];
@@ -262,6 +263,8 @@ class Fight implements FightTest {
   private groupSize = 1;
   private groupSeq = 0;
   private readonly landHits: En[] = [];
+  /** A loop guard or budget refused something: counted in stats.dropped and stats.droppedBy[why]. */
+  drop(why: string, n = 1): void { this.stats.dropped += n; this.stats.droppedBy[why] = (this.stats.droppedBy[why] ?? 0) + n; }
   private beginGroup(n: number): void { this.group = ++this.groupSeq; this.groupSize = n; }
   private endGroup(): void { this.group = 0; this.groupSize = 1; }
 
@@ -272,6 +275,7 @@ class Fight implements FightTest {
     this.lane = this.ln;
     this.noBuild = unbuildable(this.ln, !opts.waypoints);
     this.gold = opts.startGold ?? START_GOLD;
+    this.difficulty = opts.difficulty ?? 1;
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
   }
@@ -306,7 +310,7 @@ class Fight implements FightTest {
   /* ---------------------------------------------------------------- events */
 
   emit(type: FightEventType, x: number, y: number): FightEvent | null {
-    if (this.evN >= MAX_EVENTS) { this.stats.dropped++; return null; }
+    if (this.evN >= MAX_EVENTS) { this.stats.droppedBy.events = (this.stats.droppedBy.events ?? 0) + 1; return null; }   // cosmetic: not in `dropped`
     let ev = this.ev[this.evN];
     if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '' }; this.ev.push(ev); }
     this.evN++;
@@ -626,7 +630,7 @@ class Fight implements FightTest {
     const def = KINDS[s.kind];
     const e = this.enPool.pop() ?? new En();
     e.id = this.nextId++; e.alive = true; e.kind = s.kind; e.rank = s.rank; e.wave = wave; e.def = def; e.run = run;
-    let hp = s.hp, gold = s.gold, xp = s.xp, spd = 1;
+    let hp = s.hp * this.difficulty, gold = s.gold, xp = s.xp, spd = 1;
     if (s.rank === 'normal' && !plain) {
       hp *= 1 - SPREAD.hp / 2 + SPREAD.hp * this.rng.next();
       spd = 1 - SPREAD.speed / 2 + SPREAD.speed * this.rng.next();
@@ -1088,7 +1092,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private readonly aimPt = { x: 0, y: 0 };
 
   private launchShot(t: Tw | null, shot: ShotImpl, ox: number, oy: number, reach: number): Pj | null {
-    if (this.projectiles.length >= LIMITS.projectiles) { this.stats.dropped++; return null; }
+    if (this.projectiles.length >= LIMITS.projectiles) { this.drop('projectiles'); return null; }
     const p = this.pjPool.pop() ?? new Pj();
     p.id = this.nextId++; p.alive = true; p.owner = t; p.tower = t ? t.id : -1; p.weapon = t ? t.weapon : 'gunner';
     p.shot.copy(shot);
@@ -1163,20 +1167,25 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       tg = this.nearestFresh(p.x, p.y, shot.reach || 2, p.hits);
       if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; p.chase = true; }
     }
-    if (tg && (shot.homing || p.chase)) {
+    if (tg && p.chase && !shot.homing) { p.tx = tg.x; p.ty = tg.y; p.angle = Math.atan2(tg.y - p.y, tg.x - p.x); }
+    else if (tg && shot.homing) {
       p.tx = tg.x; p.ty = tg.y;
       let diff = Math.atan2(tg.y - p.y, tg.x - p.x) - p.angle;
       while (diff > Math.PI) diff -= 2 * Math.PI;
       while (diff < -Math.PI) diff += 2 * Math.PI;
-      const turn = (MISSILE_TURN + p.age * MISSILE_TURN_GROWTH) * dt * (p.chase && !shot.homing ? 4 : 1);
+      const turn = (MISSILE_TURN + p.age * MISSILE_TURN_GROWTH) * dt;
       p.angle += Math.max(-turn, Math.min(turn, diff));
     }
+    // Before its first hit a shot aimed at an enemy can only hit that enemy. If it died, the shot flies on to
+    // where it was aiming (turning if it can) and is wasted there.
+    const aimed = p.targetId >= 0 && p.hits.length === 0 && !p.toPoint;
     const step = Math.max(1, shot.speed) * dt;
     const nx = p.x + Math.cos(p.angle) * step, ny = p.y + Math.sin(p.angle) * step;
     const crossed = this.capsule(p.x, p.y, nx, ny, PJ_RADIUS);
     for (let c = 0; c < crossed.length && p.alive; c++) {
       const e = crossed[c];
       if (!e.alive || p.hits.includes(e)) continue;
+      if (aimed && e !== tg) continue;
       const h = this.hitShot(p.owner, e, shot.damage, shot, p.pierced);
       p.hits.push(e);
       if (h.killed) p.kills++;
@@ -1205,12 +1214,16 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     p.x = nx; p.y = ny;
     p.dist += step;
     p.t = Math.min(1, p.dist / Math.max(1e-6, p.maxDist));
-    const atPoint = (p.toPoint || (!tg && p.targetId >= 0 && shot.homing)) && Math.hypot(p.tx - p.x, p.ty - p.y) <= step;
-    if (atPoint || p.dist >= p.maxDist || p.x < -2 || p.y < -3 || p.x > BOARD_COLS + 2 || p.y > BOARD_ROWS + 2) {
-      p.alive = false;
-      const last = p.hits.length ? p.hits[p.hits.length - 1] : null;
-      if (p.owner) this.landing(p.owner, shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits);
-    }
+    const atPoint = (p.toPoint || (!tg && p.targetId >= 0)) && Math.hypot(p.tx - p.x, p.ty - p.y) <= step;
+    // a straight shot that passes its aim point without touching its target has missed
+    const missed = aimed && tg !== null && !shot.homing && !p.chase && Math.hypot(p.x - p.x0, p.y - p.y0) > Math.hypot(p.tx - p.x0, p.ty - p.y0) + tg.r + 0.3;
+    if (atPoint || missed || p.dist >= p.maxDist || p.x < -2 || p.y < -3 || p.x > BOARD_COLS + 2 || p.y > BOARD_ROWS + 2) this.endFlight(p);
+  }
+
+  private endFlight(p: Pj): void {
+    p.alive = false;
+    const last = p.hits.length ? p.hits[p.hits.length - 1] : null;
+    if (p.owner) this.landing(p.owner, p.shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits);
   }
 
   /** The nearest alive enemy within r that is not in `skip`. */
@@ -1450,7 +1463,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const b of e.burns) if (b.tower === t.id && b.name === name) {
       b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
     }
-    if (e.burns.length >= 8) { this.stats.dropped++; return; }
+    if (e.burns.length >= 8) { this.drop('burns'); return; }
     e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
   }
   private dotT = 0;
@@ -1486,7 +1499,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         if (e.tKey[j] < 0 || this.time >= e.tUntil[j]) { best = j; end = -1; break; }
         if (e.tUntil[j] < end) { end = e.tUntil[j]; best = j; }
       }
-      if (end !== -1) this.stats.dropped++;
+      if (end !== -1) this.drop('tags');
       k = best;
       e.tKey[k] = key; e.tSrc[k] = src;
     }
@@ -1504,7 +1517,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   newAction(t: Tw, i: Inst | null, type: ActionType, cause: Cause, lineage: number, depth: number, delay: number): Action | null {
     if (depth > LIMITS.maxDepth || t.actionsThisTick >= LIMITS.actionsPerTower || this.actionsThisTick >= LIMITS.actionsPerTick) {
-      this.stats.dropped++;
+      this.drop('depth/actions');
       return null;
     }
     t.actionsThisTick++;
@@ -1527,7 +1540,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     let budget = LIMITS.actionsPerTick * 2;
     while (this.qHead < this.queue.length) {
       const a = this.queue[this.qHead++];
-      if (budget-- <= 0) { this.stats.dropped++; this.actPool.push(a); continue; }
+      if (budget-- <= 0) { this.drop('tick budget'); this.actPool.push(a); continue; }
       const t = a.tower;
       if (t && t.alive) this.runAction(a, t);
       this.actPool.push(a);
@@ -1548,7 +1561,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const list = this.query(a.x, a.y, a.r, true, null);
         if (list.length > LIMITS.areaTargets) {
           list.sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y));
-          this.stats.dropped += list.length - LIMITS.areaTargets;
+          this.drop('area targets', list.length - LIMITS.areaTargets);
           list.length = LIMITS.areaTargets;
         }
         const hits = list.slice(); // phase 2: no copy (resolve may run queries through hooks)
@@ -1704,7 +1717,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     else if (fo && fo !== 'tower') { z.followEn = fo as En; z.followId = fo.id; }
     let mine = 0;
     for (const o of this.fields) if (o.owner === t && o.alive) mine++;
-    if (mine >= LIMITS.zonesPerTower) { this.stats.dropped++; z.until = -1; z.alive = false; return z; }
+    if (mine >= LIMITS.zonesPerTower) { this.drop('zones'); z.until = -1; z.alive = false; return z; }
     this.fields.push(z);
     return z;
   }
@@ -1715,7 +1728,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     l.aEn = pj ? null : a; l.pj = pj; l.pjId = pj ? pj.id : -1; l.bEn = b; l.a = l.aEn ? l.aEn.id : -1; l.b = b.id; l.until = this.time + seconds; l.dps = dps; l.width = width; l.next = this.time;
     let mine = 0;
     for (const o of this.links) if (o.owner === t && o.alive) mine++;
-    if (mine >= LIMITS.linksPerTower) { this.stats.dropped++; l.alive = false; return l; }
+    if (mine >= LIMITS.linksPerTower) { this.drop('links'); l.alive = false; return l; }
     this.links.push(l);
     return l;
   }
@@ -1817,7 +1830,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private snapshot(): FightSave {
     return {
       v: 1, seed: this.seed, rng: this.rng.state, time: this.time, tick: this.tick, wave: this.wave, started: this.started,
-      gold: this.gold, gate: this.gate, nextId: this.nextId, stats: { ...this.stats },
+      gold: this.gold, gate: this.gate, nextId: this.nextId, stats: { kills: this.stats.kills, leaked: this.stats.leaked, goldEarned: this.stats.goldEarned, dealt: this.stats.dealt, dropped: this.stats.dropped },
       towers: this.towers.map((t) => ({
         id: t.id, c: t.c, r: t.r, weapon: t.weapon, level: t.level, xp: t.xp, ranks: { ...t.build.ranks }, secondary: t.build.secondary,
         targeting: t.targeting, price: t.price, training: t.training, dealt: t.dealt, kills: t.kills, born: t.born,
@@ -1979,7 +1992,7 @@ class CtxImpl implements Ctx<any> {
     Object.assign(a.chain, blankChain(), { name: this.i.impl.id }, spec);
   }
   launch(spec: LaunchSpec): void {
-    if (this.t.launchesThisTick >= LIMITS.launchesPerTower) { this.f.stats.dropped++; return; }
+    if (this.t.launchesThisTick >= LIMITS.launchesPerTower) { this.f.drop('launches'); return; }
     const a = this.f.newAction(this.t, this.i, 'launch', spec.cause ?? 'projectile', this.lin, this.dep + 1, spec.delay ?? 0);
     if (!a) return;
     this.t.launchesThisTick++;

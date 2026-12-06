@@ -97,18 +97,19 @@ function breechCap(r, y, z) {
   return g;
 }
 
-/** Octagonal armoured breech collar around a barrel (z0 to z0 + l), circumradius r, bolted faces, an orange
- *  marker on each upper facet. */
-function breechCollar(r, z0, l, y) {
+/** Octagonal armoured jacket around a barrel (z0 to z0 + l), circumradius r: bolted facets, dark end bands, light
+ *  strips on the facets listed in o.strips (0 = top, 2 = right, 4 = bottom, 6 = left), bolts on o.bolts. */
+function jacket(r, z0, l, y, o = {}) {
   const M = R.mats();
   const g = K.group();
-  const d = R.drum(r, l, M.plate2, 8, 0.014); d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, y, z0); g.add(d);
-  const e = R.drum(r * 0.9, 0.016, M.dark, 8, 0.004); e.rotation.set(Math.PI / 2, 0, Math.PI / 8); e.position.set(0, y, z0 + l); g.add(e);
+  const d = R.drum(r, l, o.mat ?? M.plate2, 8, 0.014); d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, y, z0); g.add(d);
+  for (const z of [z0 - 0.004, z0 + l - 0.018]) { const e = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); e.rotation.set(Math.PI / 2, 0, Math.PI / 8); e.position.set(0, y, z); g.add(e); }
   const ap = r * Math.cos(Math.PI / 8);
+  const strips = o.strips ?? [1, 7], bolts = o.bolts ?? [2, 3, 5, 6], col = o.color ?? 'orange';
   for (let k = 0; k < 8; k++) {
-    const a = k * Math.PI / 4, n = [Math.sin(a), Math.cos(a), 0];
-    if (k === 1 || k === 7) { const s = R.strip(l * 0.55, 0.011, 'orange', { vertical: true, depth: 0.008 }); R.onFace(s, [n[0] * (ap + 0.001), y + n[1] * (ap + 0.001), z0 + l / 2], n); s.rotateZ(Math.PI / 2); g.add(s); }
-    else if (k !== 0 && k !== 4) g.add(R.bolts([n[0] * (ap + 0.001), y + n[1] * (ap + 0.001), z0 + l * 0.25], [n[0] * (ap + 0.001), y + n[1] * (ap + 0.001), z0 + l * 0.75], 2, n, 0.0055));
+    const a = k * Math.PI / 4, n = [Math.sin(a), Math.cos(a), 0], p = (t) => [n[0] * (ap + 0.001), y + n[1] * (ap + 0.001), z0 + l * t];
+    if (strips.includes(k)) { const s = R.strip((l - 0.05) * 0.7, 0.012, col, { depth: 0.008 }); R.onFace(s, p(0.5), n); g.add(s); }
+    if (bolts.includes(k)) g.add(R.bolts(p(0.16), p(0.84), Math.max(2, Math.round(l / 0.06)), n, 0.0055));
   }
   return g;
 }
@@ -120,35 +121,35 @@ function plain() {
   const head = K.group(yoke());
   const H = housing({ w: 0.3, h: 0.24, d: 0.38, z: -0.08, y0: 0.05, cheek: 0.06 });
   head.add(H.g);
-  const gy = 0.17;
+  const gy = 0.18;
   head.add(mantlet(H.zf - 0.02, gy, 0.29, 0.22, 0.09));
-  // the barrel: massive breech sleeve, a step, a slightly tapered tube and a heavy bolted muzzle swell
-  const z0 = H.zf + 0.07, zs = z0 + 0.17, zm = 0.54, z1 = 0.65, rs = 0.1, rt = 0.074;
-  head.add(turned([[0, z0], [rs - 0.012, z0], [rs, z0 + 0.012], [rs, zs - 0.014], [rs - 0.014, zs], [rt + 0.006, zs + 0.012], [rt, zs + 0.03], [rt * 0.93, zm - 0.012], [0, zm - 0.012]], M.steel, 0, gy));
-  // bands on the sleeve, the orange light band between them
-  for (const z of [z0 + 0.018, zs - 0.052]) { head.add(R.zRing(rs + 0.012, 0.03, z, M.dark, 0, gy, 32, 0.007)); head.add(rimBolts(rs + 0.012, z + 0.015, 10, gy)); }
-  head.add(litBand(rs, z0 + 0.072, 0.014, 'orange', 0, gy));
-  head.add(breechCollar(rs + 0.034, H.zf + 0.035, 0.05, gy));
-  head.add(sleeveSpine(gy + rs + 0.004, z0 + 0.1, zs - 0.06, 0.05, 'cyan'));
-  head.add(R.zRing(rt + 0.01, 0.022, zs + 0.11, M.steelLight, 0, gy, 32, 0.005));
+  // the barrel: a long octagonal armoured breech jacket, a thick tube, a heavy bolted muzzle swell
+  const zj = H.zf + 0.03, zs = H.zf + 0.25, zm = 0.54, z1 = 0.65, rj = 0.135, rt = 0.076;
+  head.add(jacket(rj, zj, zs - zj, gy, { strips: [2, 6], bolts: [1, 3, 5, 7] }));
+  head.add(sleeveSpine(gy + rj * Math.cos(Math.PI / 8), zj + 0.03, zs - 0.03, 0.06, 'cyan'));
+  head.add(turned([[0, zs - 0.01], [rt + 0.02, zs - 0.01], [rt + 0.02, zs + 0.012], [rt + 0.006, zs + 0.02], [rt, zs + 0.03], [rt * 0.94, zm - 0.012], [0, zm - 0.012]], M.steel, 0, gy));
+  // twin recoil cylinders on the jacket's shoulders, their rods clamped to a bolted ring on the tube
+  const zc = zs + 0.07;
+  for (const sx of [-1, 1]) head.add(recoilCylinder([sx * 0.064, gy + 0.128, zj + 0.03], [sx * 0.062, gy + 0.112, zc + 0.012], 0.021));
+  head.add(R.zRing(rt + 0.018, 0.034, zc - 0.005, M.dark, 0, gy, 32, 0.007));
+  head.add(rimBolts(rt + 0.018, zc + 0.012, 10, gy));
+  head.add(R.cbox(0.17, 0.034, 0.036, M.plate2, { c: 0.01, b: 0.005 }, 0, gy + 0.084, zc + 0.012));
+  head.add(litBand(rt * 0.97, zc + 0.08, 0.012, 'orange', 0, gy));
   // muzzle: a bolted swell with a deep bore and a glowing orange rim inside the lip
-  const rmu = 0.102, rb = 0.054;
+  const rmu = 0.104, rb = 0.056;
   head.add(turned([[rt * 0.9, zm - 0.03], [rmu - 0.008, zm - 0.012], [rmu, zm], [rmu, z1 - 0.018], [rmu - 0.012, z1], [rb + 0.012, z1], [rb, z1 - 0.012], [rb, z1 - 0.1], [0, z1 - 0.1]], M.plateDark, 0, gy, 16));
   head.add(R.zRing(rmu + 0.008, 0.024, zm + 0.02, M.dark, 0, gy, 32, 0.006));
   head.add(rimBolts(rmu + 0.008, zm + 0.032, 8, gy));
   head.add(ringBolts((rmu + rb) / 2 + 0.006, z1 + 0.001, 8, gy, 0, 0.0058));
   { const rim = R.zRing(rb + 0.002, 0.012, z1 - 0.026, R.lit('orange', 3.4), 0, gy, 32, 0.002); rim.userData.noShadow = true; head.add(rim); }
   head.add(R.boreCap(rb, z1 - 0.1));
-  // twin recoil cylinders riding above the barrel, anchored in the mantlet
-  for (const sx of [-1, 1]) head.add(recoilCylinder([sx * 0.082, gy + 0.08, H.zf + 0.02], [sx * 0.08, gy + 0.078, zs - 0.01], 0.022));
-  head.add(R.cbox(0.23, 0.03, 0.045, M.plate2, { c: 0.01, b: 0.005 }, 0, gy + 0.066, zs - 0.035));
   // breech cap out of the housing's back
   head.add(breechCap(0.1, 0.16, H.zb - 0.02));
   const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.15], [0.07, H.yt + 0.04, -0.15]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.08], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.08], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: zm - 0.01, r: rt }],
+    barrels: [{ x: 0, y: gy, z0: zc + 0.04, z1: zm - 0.01, r: rt }],
     back: [0, 0.16, H.zb - 0.08],
   });
   return { head, muzzles, hp };

@@ -5,6 +5,7 @@ import type { FightApi, TowerView } from '../sim';
 import type { WeaponId } from '../contract';
 import { RANGE_UNITS_PER_TILE } from '../contract';
 
+/** range in tiles */
 export interface Ghost { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
 
 export interface BoardView {
@@ -95,7 +96,7 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
       const ok = gh.ok;
       ctx.fillStyle = ok ? 'rgba(111,227,154,0.35)' : 'rgba(255,107,125,0.35)';
       ctx.fillRect(gh.c * tile, gh.r * tile, tile, tile);
-      ring(gh.c + 0.5, gh.r + 0.5, gh.range / RANGE_UNITS_PER_TILE, ok ? 'rgba(111,227,154,0.10)' : 'rgba(255,107,125,0.08)', ok ? '#6fe39a' : '#ff6b7d');
+      ring(gh.c + 0.5, gh.r + 0.5, gh.range, ok ? 'rgba(111,227,154,0.10)' : 'rgba(255,107,125,0.08)', ok ? '#6fe39a' : '#ff6b7d');
     }
     // links
     for (const l of fight.links) {

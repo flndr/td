@@ -1,0 +1,44 @@
+// The tower RPG's board renderer. The game's interface uses exactly this.
+//   const view = createBoardView(canvas, fight);
+//   each animation frame: fight.frame(dt); view.draw(dt);   (draw drains the fight's events itself, once)
+import type { WeaponId } from '../contract';
+import { View, type BoardViewOptions, type Fight, type GhostSpec, type ViewInfo } from './view';
+
+export type { BoardViewOptions, Fight, GhostSpec, ViewInfo };
+
+export interface BoardView {
+  /** Once per animation frame, AFTER the fight has stepped. Drains the fight's events (exactly once). */
+  draw(realSeconds: number): void;
+  /** Fit the board into the canvas's CSS box at the device pixel ratio (up to 3), whole board visible, centred. */
+  resize(): void;
+  tileAt(clientX: number, clientY: number): { c: number; r: number } | null;
+  /** A tower's id under the point (generous touch area), or null. */
+  towerAt(clientX: number, clientY: number): number | null;
+  /** Range ring, targeting line, the tower lifted out a little. */
+  select(towerId: number | null): void;
+  /** The placement preview. */
+  ghost(g: { weapon: WeaponId; c: number; r: number; ok: boolean; range: number } | null): void;
+  quality(level: 'high' | 'low'): void;
+  destroy(): void;
+  /** Counts for diagnostics (dev page). */
+  info(): ViewInfo;
+  /** Dev: start (true) or stop measuring milliseconds per drawing stage; returns the running sums. */
+  profile(on: boolean): Float64Array | null;
+}
+
+export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: BoardViewOptions): BoardView {
+  const v = new View(canvas, fight, opts);
+  if (opts?.quality) v.quality(opts.quality);
+  return {
+    draw: (s) => v.draw(s),
+    resize: () => v.resize(),
+    tileAt: (x, y) => v.tileAt(x, y),
+    towerAt: (x, y) => v.towerAt(x, y),
+    select: (id) => v.select(id),
+    ghost: (g) => v.ghost(g),
+    quality: (q) => v.quality(q),
+    destroy: () => v.destroy(),
+    info: () => v.info(),
+    profile: (on) => { if (on && !v.prof) v.prof = new Float64Array(24); if (!on) v.prof = null; return v.prof; },
+  };
+}

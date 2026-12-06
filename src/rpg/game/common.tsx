@@ -21,6 +21,13 @@ export function big(n: number): string {
   if (n >= 1e4) return formatNumber(n / 1e3, 1) + 'k';
   return formatNumber(Math.round(n));
 }
+/** Short for small buttons: 950, 1.6k, 12k, 1.2M. */
+export function short(n: number): string {
+  if (n >= 1e6) return formatNumber(n / 1e6, 1) + 'M';
+  if (n >= 1e4) return formatNumber(n / 1e3, 0) + 'k';
+  if (n >= 1e3) return formatNumber(n / 1e3, 1) + 'k';
+  return formatNumber(Math.round(n));
+}
 export function clock(s: number): string {
   const t = Math.max(0, Math.floor(s));
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;

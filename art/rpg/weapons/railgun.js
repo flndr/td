@@ -93,7 +93,7 @@ function railPair(o) {
   const nA = Math.max(3, Math.round((L - mL - 0.04) / (o.segStep ?? 0.062)));
   for (let i = 0; i < nA; i++) {
     const z = z0 + 0.04 + (i + 0.5) * (L - mL - 0.06) / nA, hh = hz(z);
-    g.add(glow(R.cbox(gap * 0.7, Math.max(0.01, hh * 0.16), 0.028, R.lit('cyan', 3.6), { c: 0.004, b: 0.002 }, x, y + hh * 0.02, z)));
+    g.add(glow(R.cbox(gap * 0.74, Math.max(0.012, hh * 0.2), 0.03, R.lit('cyan', 3.8), { c: 0.004, b: 0.002 }, x, y + hh * 0.2, z)));
     // dark winding bars across the channel floor between the segments
     g.add(R.cbox(gap + 0.002, hh * 0.12, 0.008, M.steel, { c: 0.002, b: 0.001 }, x, bot(z) + hh * 0.12, z + (L - mL - 0.06) / nA / 2));
   }
@@ -302,15 +302,17 @@ function mass() {
   for (const sx of [-1, 1]) head.add(R.cbox(0.022, 0.02, 0.18, M.plate, { c: 0.006, b: 0.004 }, sx * 0.075, wy - 0.006, czm));
   head.add(R.bolts([-0.1, wy + 0.004, czm - 0.08], [-0.1, wy + 0.004, czm + 0.08], 3, [0, 1, 0], 0.006));
   head.add(R.bolts([0.1, wy + 0.004, czm - 0.08], [0.1, wy + 0.004, czm + 0.08], 3, [0, 1, 0], 0.006));
-  // chamber sides: a round bolted hatch with a cyan ring, an orange strip, vents
+  // chamber sides: a round bolted hatch between two cyan strips, an orange strip
   for (const sx of [-1, 1]) {
     const xs = sx * (cw / 2 + 0.001), n = [sx, 0, 0];
     head.add(R.onFace(R.inset(0.17, 0.16, M.plate2, { c: 0.03, d: 0.014 }), [xs, gy + 0.005, czm], n));
-    // the hatch is built facing +Z (a faceted drum on its side, a glowing ring, a big centre bolt) and turned onto the side
+    // the hatch is built facing +Z (a faceted drum on its side, a raised steel boss, a big centre bolt) and turned onto the side
     const hd = R.drum(0.055, 0.02, M.plate, 8, 0.006); hd.rotation.set(Math.PI / 2, 0, Math.PI / 8);
-    const hatch = K.group(hd, glow(R.zRing(0.04, 0.008, 0.02, R.lit('cyan', 3.2), 0, 0, 20, 0.002)), K.at(R.bolt(0.013), 0, 0, 0.02));
+    const hb = R.drum(0.03, 0.012, M.steel, 8, 0.004); hb.rotation.set(Math.PI / 2, 0, Math.PI / 8); hb.position.z = 0.018;
+    const hatch = K.group(hd, hb, K.at(R.bolt(0.012), 0, 0, 0.03));
+    for (const sy of [-1, 1]) hatch.add(K.at(R.strip(0.05, 0.01, 'cyan', { depth: 0.006 }), 0, sy * 0.072, 0.003));
     head.add(R.onFace(hatch, [xs + sx * 0.012, gy + 0.005, czm], n));
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; head.add(R.onFace(R.bolt(0.0055), [xs + sx * 0.026, gy + 0.005 + Math.sin(a) * 0.04, czm + Math.cos(a) * 0.04], n)); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; head.add(R.onFace(R.bolt(0.0055), [xs + sx * 0.033, gy + 0.005 + Math.sin(a) * 0.04, czm + Math.cos(a) * 0.04], n)); }
     head.add(R.onFace(R.strip(0.15, 0.013, 'orange'), [xs + sx * 0.012, cy0 + 0.03, czm], n));
   }
   head.add(R.onFace(R.strip(0.2, 0.016, 'orange'), [0, cy0 + ch - 0.04, cz1 + 0.001], [0, 0, 1]));
@@ -368,8 +370,8 @@ function multi() {
       head.add(R.cbox(0.06, 0.04, l + 0.01, M.dark, { c: 0.01, b: 0.005 }, sx * dx / 2, gy - 0.02, zc));
       head.add(R.onFace(R.strip(0.03, 0.009, 'cyan', { depth: 0.006 }), [sx * dx / 2, gy + 0.021, zc], [0, 1, 0]));
       const xe = sx * (mw / 2 - 0.02);
-      head.add(R.cbox(0.036, 0.1, l + 0.01, M.plateDark, { c: 0.012, b: 0.006 }, xe, yb, zc));
-      head.add(R.onFace(R.strip(0.05, 0.01, 'orange', { vertical: true }), [xe + sx * 0.019, yb + 0.055, zc], [sx, 0, 0]));
+      head.add(R.cbox(0.036, 0.13, l + 0.01, M.plateDark, { c: 0.012, b: 0.006 }, xe, yb, zc));
+      head.add(R.onFace(R.strip(l * 0.6, 0.01, 'orange'), [xe + sx * 0.019, yb + 0.095, zc], [sx, 0, 0]));
       head.add(R.bolts([xe + sx * 0.019, yb + 0.012, zc - l * 0.3], [xe + sx * 0.019, yb + 0.012, zc + l * 0.3], 2, [sx, 0, 0], 0.005));
     }
     head.add(R.bolts([-mw * 0.4, yb + 0.03, zc + l / 2 + 0.001], [mw * 0.4, yb + 0.03, zc + l / 2 + 0.001], 6, [0, 0, 1], 0.005));

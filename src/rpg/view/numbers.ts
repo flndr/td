@@ -6,7 +6,7 @@ import type { Cam } from './fx';
 export const N_DMG = 0, N_CRIT = 1, N_GOLD = 2, N_XP = 3, N_LEVEL = 4, N_INFO = 5;
 
 class Num {
-  kind = 0; enemy = -1; amount = 0; t0 = 0; last = 0; x = 0; y = 0; pop = 0; text = ''; textAmt = -1; big = false;
+  kind = 0; enemy = -1; amount = 0; t0 = 0; last = 0; x = 0; y = 0; pop = 0; text = ''; textAmt = -1; big = false; lift = 0; tw = 0; twFor = ''; twFont = '';
 }
 
 const MAX = 36;
@@ -28,6 +28,8 @@ export class Numbers {
   private fontBig = '';
   private fontSmall = '';
   private S = 0;
+  private box = new Float32Array(64 * 4);
+  private nb = 0;
   constructor() { for (let i = 0; i < MAX + 8; i++) this.pool.push(new Num()); }
 
   private take(now: number): Num {
@@ -38,7 +40,7 @@ export class Numbers {
       for (let i = 0; i < this.list.length; i++) if (this.list[i].kind !== N_CRIT && this.list[i].kind !== N_LEVEL) { k = i; break; }
       n = this.list.splice(k, 1)[0];
     }
-    n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false;
+    n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false; n.lift = 0; n.twFor = '';
     this.list.push(n);
     return n;
   }
@@ -95,6 +97,7 @@ export class Numbers {
     }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineJoin = 'round';
+    this.nb = 0;
     for (const n of this.list) {
       const age = now - n.t0;
       const hold = n.last - n.t0;
@@ -120,9 +123,28 @@ export class Numbers {
       else if (n.kind === N_XP) { if (n.textAmt !== n.amount) { n.text = '+' + short(n.amount) + ' xp'; n.textAmt = n.amount; } text = n.text; }
       else text = n.text;
       const X = Math.round(c.ox + n.x * S);
-      const Y = Math.round(c.oy + (n.y - 0.45 - rise * easeOut(q)) * S);
-      g.globalAlpha = fade * (n.kind === N_XP ? 0.85 : 1);
+      const Y0 = c.oy + (n.y - 0.45 - rise * easeOut(q)) * S;
       g.font = font;
+      // keep clear of the numbers already placed: stack upward instead of piling
+      if (n.twFor !== text || n.twFont !== font) { n.tw = g.measureText(text).width; n.twFor = text; n.twFont = font; }
+      const hw = n.tw * scale * 0.5 + 2, hh = (font === this.font ? S * 0.17 : font === this.fontBig ? S * 0.23 : S * 0.14) * scale;
+      let want = 0;
+      for (let pass = 0; pass < 8; pass++) {
+        let moved = false;
+        for (let k = 0; k < this.nb; k++) {
+          const b = k * 4, y = Y0 - want;
+          if (X + hw > this.box[b] && X - hw < this.box[b + 1] && y + hh > this.box[b + 2] && y - hh < this.box[b + 3]) {
+            want = Y0 - (this.box[b + 2] - hh - 1); moved = true;
+          }
+        }
+        if (!moved) break;
+      }
+      // no room near its enemy: this number waits (merges on) rather than pile up a ladder
+      if (want > S * 0.5 && n.kind !== N_LEVEL && n.kind !== N_CRIT) { n.lift = Math.min(n.lift, S * 0.5); continue; }
+      n.lift += (want - n.lift) * (n.lift === 0 && age < 0.05 ? 1 : 0.35);
+      const Y = Math.round(Y0 - n.lift);
+      if (this.nb < 64) { const b = this.nb * 4; this.box[b] = X - hw; this.box[b + 1] = X + hw; this.box[b + 2] = Y - hh; this.box[b + 3] = Y + hh; this.nb++; }
+      g.globalAlpha = fade * (n.kind === N_XP ? 0.85 : 1);
       if (scale !== 1) { g.save(); g.translate(X, Y); g.scale(scale, scale); }
       const x = scale !== 1 ? 0 : X, y = scale !== 1 ? 0 : Y;
       g.strokeStyle = stroke; g.lineWidth = Math.max(2, S * (n.kind === N_CRIT || n.kind === N_LEVEL ? 0.075 : 0.06));

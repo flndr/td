@@ -1,7 +1,13 @@
 // Mechanics of src/rpg/data/weapons/beam.ts: every 'beam.*' id (primary and secondary tree) and every 'beam+*' id
 // (the five pairings with the Beam as primary). Owner: the Beam mechanic implementer.
-// The Beam mastery's shared Lock (read by every <weapon>+beam pairing): ./lock.ts, described in ./SHARED.md.
+// primary.ts: p:beam (13); lock.ts: s:beam, the shared Lock on any of the six attacks (6; see ./SHARED.md);
+// pairs.ts: beam+gunner (3), beam+cannon (4), beam+missile (4), beam+railgun (4), beam+arc (5).
+// Tests: tests/rpg_sim_beam.test.ts.
 import type { MechanicImpl } from '../../contract';
 import { LOCK_MECHANICS } from './lock';
+import { PAIR_MECHANICS } from './pairs';
+import { PRIMARY_MECHANICS } from './primary';
 
-export const MECHANICS: readonly MechanicImpl<any>[] = [...LOCK_MECHANICS];
+export { LOCK, LOCK_ID, isLock, lockBefore, lockFill, lockFull, lockOn, lockPower, lockRate, lockTime, pushLock, setLock } from './lock';
+
+export const MECHANICS: readonly MechanicImpl<any>[] = [...PRIMARY_MECHANICS, ...LOCK_MECHANICS, ...PAIR_MECHANICS];

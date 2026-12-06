@@ -409,3 +409,223 @@ describe('effect primitives', () => {
     expect(expired).toBe('died');
   });
 });
+
+/* ======================================================================================================
+ * Phase 2: deliveries, the run, saves.
+ * ====================================================================================================== */
+
+/** A tower of `weapon` near lane distance d with one mechanic that changes its shots (fire hook). */
+function shooter(weapon: 'gunner' | 'cannon' | 'missile' | 'railgun' | 'arc' | 'beam', d: number, fire?: (shot: import('../src/rpg/sim').Shot) => void, extra: MechanicImpl<any>[] = []) {
+  const root: Record<string, string> = { cannon: 'cannon.blast', missile: 'missile.homing', railgun: 'railgun.pierce', arc: 'arc.chain', beam: 'beam.focus' };
+  const ms: MechanicImpl<any>[] = [...extra];
+  if (fire) {
+    if (weapon === 'gunner') throw new Error('the gunner root grants nothing: use another weapon');
+    ms.push(defineMechanic({ id: root[weapon], hooks: { fire(_ctx, shot) { fire(shot); } } }));
+  }
+  const f = createTestFight({ seed: 21, mechanics: ms });
+  const [c, r] = tileNear(f, d);
+  const p = f.place(weapon, c, r);
+  if (!p.ok) throw new Error(p.reason);
+  return { f, t: p.tower };
+}
+
+describe('deliveries', () => {
+  test('a flying shot pierces in flight: enemies behind the target are hit in order, losing damage', () => {
+    const { f } = shooter('missile', 12, (s) => { s.delivery = 'projectile'; s.speed = 20; s.homing = false; s.pierce = 2; s.pierceLoss = 0.5; });
+    const a = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const b = f.spawn('brute', { d: 11.8, hp: 1e9, speed: 0, armor: 0 });
+    const evs = collect(f, 40).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.amount > 0);
+    expect(evs.some((x) => x.enemy === a.id)).toBe(true);
+    // the two stand 0.2 apart on the lane: the shot passes through both, the second taking half (crits aside)
+    const ia = evs.findIndex((x) => x.enemy === a.id), ib = evs.findIndex((x) => x.enemy === b.id);
+    expect(ib).toBeGreaterThanOrEqual(0);
+    const first = evs[Math.min(ia, ib)], second = evs[Math.max(ia, ib)];
+    if (first.type === 'hit' && second.type === 'hit') expect(second.amount).toBeCloseTo(first.amount * 0.5, 6);
+  });
+
+  test('missiles steer onto a moving target and hit it; a lobbed shell leads its target along the lane', () => {
+    const m = shooter('missile', 14);
+    const e = m.f.spawn('runner', { d: 13, hp: 1e9, speed: 2.4, armor: 0 });
+    const hits = collect(m.f, 120).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
+    expect(hits.length).toBeGreaterThan(2);
+    const c = shooter('cannon', 14);
+    const g = c.f.spawn('mite', { d: 13, hp: 1e9, speed: 1.2, armor: 0 });
+    const shells = collect(c.f, 180);
+    const fired = shells.filter((x) => x.type === 'fire').length;
+    const landed = shells.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === g.id).length;
+    expect(fired).toBeGreaterThan(2);
+    expect(landed).toBeGreaterThanOrEqual(fired - 1);        // the lead puts nearly every shell on it
+  });
+
+  test('a guided shell follows a target that stops; an unguided one lands where it was going', () => {
+    const run = (homing: boolean) => {
+      const { f } = shooter('cannon', 14, (s) => { s.homing = homing; });
+      const e = f.spawn('mite', { d: 13, hp: 1e9, speed: 1.5, armor: 0 });
+      f.step();                                            // the shell leaves, leading a moving target
+      (e as unknown as { speed: number }).speed = 0;       // then the target stops dead
+      return collect(f, 50).filter((x) => x.type === 'hit' && x.enemy === e.id).length;
+    };
+    expect(run(true)).toBeGreaterThan(0);
+    expect(run(false)).toBe(0);
+  });
+
+  test('bolts and beam ticks pierce only BEHIND their target', () => {
+    const { f, t } = shooter('arc', 12, (s) => { s.pierce = 3; });
+    const target = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    collect(f, 2);
+    expect(t.target).toBe(target.id);
+    const ang = Math.atan2(target.y - t.y, target.x - t.x);
+    const evs = collect(f, 60);
+    const hitIds = new Set(evs.filter((x) => x.type === 'hit' || x.type === 'crit').map((x) => x.enemy));
+    for (const e of f.enemies) {
+      const along = (e.x - t.x) * Math.cos(ang) + (e.y - t.y) * Math.sin(ang);
+      const targetAlong = (target.x - t.x) * Math.cos(ang) + (target.y - t.y) * Math.sin(ang);
+      if (hitIds.has(e.id) && e !== target) expect(along).toBeGreaterThan(targetAlong);
+    }
+  });
+
+  test('a link can ride on a missile and a zone can follow it; both end when it lands', () => {
+    let ended = 0;
+    const rider = defineMechanic<{ done: boolean }>({
+      id: 'missile.warhead', state: () => ({ done: false }), makes: 'link',
+      hooks: {
+        tick(ctx) {
+          if (ctx.state.done) return;
+          const p = ctx.projectiles()[0];
+          const e = ctx.target;
+          if (!p || !e) return;
+          ctx.state.done = true;
+          ctx.link({ kind: 'beam', a: null, from: p, b: e, seconds: 9, dps: 10 });
+          ctx.zone({ kind: 'field', x: p.x, y: p.y, r: 0.5, seconds: 9, follow: p });
+        },
+        expire() { ended++; },
+      },
+    });
+    const { f } = shooter('missile', 14, undefined, [rider]);
+    f.spawn('brute', { d: 13, hp: 1e9, speed: 0, armor: 0 });
+    collect(f, 3);
+    expect(f.links.length + f.fields.length).toBeGreaterThan(0);
+    collect(f, 240);
+    expect(ended).toBe(2);
+  });
+});
+
+describe('the run', () => {
+  test('moving keeps build and experience, costs 10% of the gold spent, and pauses the tower', () => {
+    const f = createTestFight({ seed: 1, mechanics: [] });
+    const [c, r] = tileNear(f, 10);
+    const p = f.place('gunner', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.addGold(1000);
+    f.train(p.tower.id, 3);
+    const lv = p.tower.level, spent = p.tower.spent;
+    const [c2, r2] = tileNear(f, 25);
+    const q = f.moveQuote!(p.tower.id, c2, r2);
+    expect(q.cost).toBe(Math.ceil(spent * 0.1));
+    const g = f.gold;
+    expect(f.move!(p.tower.id, c2, r2).ok).toBe(true);
+    expect([p.tower.c, p.tower.r]).toEqual([c2, r2]);
+    expect(p.tower.level).toBe(lv);
+    expect(f.gold).toBe(g - q.cost);
+    f.spawn('mite', { d: 25, hp: 1e9, speed: 0 });
+    expect(collect(f, 30).some((x) => x.type === 'fire')).toBe(false);   // still paused
+    expect(collect(f, 60).some((x) => x.type === 'fire')).toBe(true);
+    expect(f.move!(p.tower.id, 4, 2).ok).toBe(false);                     // the lane
+  });
+
+  test('thickest is offered to area weapons only', () => {
+    const f = createTestFight({ seed: 1, mechanics: [] });
+    f.addGold(1000);
+    const [c, r] = tileNear(f, 10);
+    const g = f.place('gunner', c, r);
+    const [c2, r2] = tileNear(f, 20);
+    const k = f.place('cannon', c2, r2);
+    if (!g.ok || !k.ok) throw new Error('place');
+    expect(f.modes!(g.tower.id)).not.toContain('thickest');
+    expect(f.setTargeting(g.tower.id, 'thickest').ok).toBe(false);
+    expect(f.setTargeting(k.tower.id, 'thickest').ok).toBe(true);
+  });
+
+  test('assists: a tower that only stuns earns experience when another kills, at most its own damage experience', () => {
+    const stunner = defineMechanic({ id: 'railgun.pierce', hooks: { preHit(_ctx, hit) { hit.amount = 1; }, hit(ctx, hit) { ctx.stun(hit.enemy, 0.2); } } });
+    const f = createTestFight({ seed: 3, mechanics: [stunner] });
+    const [c, r] = tileNear(f, 12);
+    const helper = f.place('railgun', c, r);
+    const [c2, r2] = tileNear(f, 12);
+    const killer = f.place('gunner', c2, r2);
+    if (!helper.ok || !killer.ok) throw new Error('place');
+    f.callWave();                                         // a real wave, so enemies are worth experience
+    f.run(60 * 30);
+    expect(helper.tower.xp + (helper.tower.level - 1) * 1e6).toBeGreaterThan(0);
+    // capped: the helper's assist experience never exceeds its own (tiny) damage experience by more than x1
+    expect(helper.tower.level).toBeLessThanOrEqual(killer.tower.level);
+  });
+
+  test('splitters release riders that share half their health', () => {
+    const f = createTestFight({ seed: 1, mechanics: [] });
+    const [c, r] = tileNear(f, 12);
+    f.place('railgun', c, r);
+    const s = f.spawn('splitter', { d: 12, hp: 100, speed: 0, armor: 0 });
+    collect(f, 60);
+    expect(f.enemy(s.id)).toBe(null);
+    const riders = f.enemies.filter((e) => e.kind === 'mite');
+    expect(riders.length + f.stats.kills - 1).toBeGreaterThanOrEqual(4);
+    for (const m of riders) expect(m.maxHp).toBeCloseTo(100 * 0.5 / 4, 6);
+  });
+
+  test('training may take a tower to the level cap; the difficulty option scales enemy health', () => {
+    const f = createTestFight({ seed: 1, mechanics: [], difficulty: 0.5 });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('beam', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.addGold(1e9);
+    expect(f.train(p.tower.id, 'max').ok).toBe(true);
+    expect(p.tower.level).toBe(RULES.levelCap);
+    expect(f.train(p.tower.id, 1).ok).toBe(false);
+    const g = createTestFight({ seed: 1, mechanics: [] });
+    g.callWave(); f.callWave();
+    g.run(60 * 3); f.run(60 * 3);
+    const hp = (x: FightTest) => x.enemies.reduce((s, e) => s + e.maxHp, 0) / Math.max(1, x.enemies.length);
+    expect(hp(f) / hp(g)).toBeCloseTo(0.5, 1);
+  });
+});
+
+describe('saves', () => {
+  test('between waves a save is the board as it stands, and loads to the same state', async () => {
+    const { loadFight } = await import('../src/rpg/sim/fight');
+    const f = createTestFight({ seed: 13, mechanics: [] });
+    const [c, r] = tileNear(f, 10);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.addGold(2000);
+    f.train(p.tower.id, 9);
+    expect(f.buy(p.tower.id, 'p:railgun/coil-cycling').ok).toBe(true);
+    const sv = f.save!();
+    const json = JSON.parse(JSON.stringify(sv));
+    const g = loadFight(json, { mechanics: [] });
+    expect(g.gold).toBe(f.gold);
+    expect(g.wave).toBe(f.wave);
+    expect(g.towers.map((t) => [t.id, t.weapon, t.level, t.xp, t.c, t.r, JSON.stringify(t.build.ranks)])).toEqual(f.towers.map((t) => [t.id, t.weapon, t.level, t.xp, t.c, t.r, JSON.stringify(t.build.ranks)]));
+    // the same commands after a load give the same fight
+    const play = () => { const h = loadFight(JSON.parse(JSON.stringify(sv)), { mechanics: [] }); h.callWave(); for (let k = 0; k < 600; k++) h.step(); return [h.gold, h.stats.kills, h.towers[0].xp].join(','); };
+    expect(play()).toBe(play());
+  });
+
+  test('during a wave a save is the board when that wave was sent', async () => {
+    const { loadFight } = await import('../src/rpg/sim/fight');
+    const f = createTestFight({ seed: 14, mechanics: [] });
+    const [c, r] = tileNear(f, 10);
+    f.place('gunner', c, r);
+    const goldBefore = f.gold;
+    f.callWave();
+    f.run(60 * 8);
+    expect(f.enemies.length + f.stats.kills).toBeGreaterThan(0);
+    const sv = f.save!();
+    expect(sv.wave).toBe(0);
+    expect(sv.gold).toBe(goldBefore);
+    const g = loadFight(sv, { mechanics: [] });
+    expect(g.enemies.length).toBe(0);
+    expect(g.nextWave().wave).toBe(1);
+    expect(() => loadFight({ ...sv, v: 2 as 1 })).toThrow();
+  });
+});

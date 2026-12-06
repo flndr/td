@@ -39,6 +39,8 @@ export class Sprites {
   halo: Spr[] = [];
   /** Fireball (orange) used by blasts; purple and gold variants by tint index. */
   fire: Spr[] = [];
+  /** Vertical light column per tint: soft across, fading out upward (stretched lengthwise only). */
+  column: HTMLCanvasElement[] = [];
   smoke: Spr;
   smokeDark: Spr;
   flare: Spr;      // 4-point white flare (crits, muzzle)
@@ -65,6 +67,19 @@ export class Sprites {
         g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill();
       }));
       this.fire.push(bake(R, (g, r) => fireball(g, r, t)));
+      {
+        const c = makeCanvas(128, 96), g = c.getContext('2d')!;
+        const gx = g.createLinearGradient(0, 0, 128, 0);
+        gx.addColorStop(0, hex(t.deep, 0)); gx.addColorStop(0.22, hex(t.deep, 0.35)); gx.addColorStop(0.38, hex(t.main, 0.8));
+        gx.addColorStop(0.47, hex(t.core, 1)); gx.addColorStop(0.53, hex(t.core, 1)); gx.addColorStop(0.62, hex(t.main, 0.8));
+        gx.addColorStop(0.78, hex(t.deep, 0.35)); gx.addColorStop(1, hex(t.deep, 0));
+        g.fillStyle = gx; g.fillRect(0, 0, 128, 96);
+        g.globalCompositeOperation = 'destination-in';
+        const gy = g.createLinearGradient(0, 0, 0, 96);
+        gy.addColorStop(0, 'rgba(0,0,0,0)'); gy.addColorStop(0.45, 'rgba(0,0,0,0.85)'); gy.addColorStop(1, 'rgba(0,0,0,1)');
+        g.fillStyle = gy; g.fillRect(0, 0, 128, 96);
+        this.column.push(c);
+      }
     }
     this.smoke = bake(S * 0.6, (g, r) => {
       const gr = g.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.05, 0, 0, r);

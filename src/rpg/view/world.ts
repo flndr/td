@@ -4,7 +4,7 @@
 // THE SWITCH: `WORLD_ART ?? null` below; when the new art lands nothing else changes.
 import { WORLD_ART } from '../art/world';
 import { future } from '../../art/ages/future';
-import type { Frame, Offset } from '../../art/manifest';
+import type { Frame, Offset, UnitKind } from '../../art/manifest';
 import type { EnemyKind } from '../sim';
 
 export interface WBoard {
@@ -61,7 +61,7 @@ function fromNew(): WorldSource | null {
 
 function fromFuture(): WorldSource {
   const A = future!;
-  const unit = (u: typeof A.boss, image: string): WUnit => ({
+  const unit = (u: UnitKind, image: string): WUnit => ({
     image, shadowImage: image, ppt: 78, facings: u.facings, frames: u.frames, stride: u.stride,
     sprites: u.sprites, shadowScale: u.shadow.scale, shadows: u.shadow.frames,
     tops: u.tops ?? new Array(u.facings).fill(u.top), radius: u.radius,

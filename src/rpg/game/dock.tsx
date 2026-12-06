@@ -6,7 +6,7 @@ import type { TargetMode, TowerView } from '../sim';
 import { FIGHT_RULES } from '../sim';
 import { Portrait } from '../ui/portrait';
 import { confirmGhost } from './board';
-import { IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, wname } from './common';
+import { IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
 import { openScreens } from './screens';
 import {
   bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected, targetModes,
@@ -29,6 +29,7 @@ export function Dock(): JSX.Element | null {
 const MODE_NAME: Record<string, string> = { first: 'First', last: 'Last', strong: 'Strong', near: 'Near', thickest: 'Crowd' };
 
 function Tray(): JSX.Element {
+  void rev.value;
   const r = run!;
   const f = r.fight;
   const m = mode.value;
@@ -59,6 +60,7 @@ function Tray(): JSX.Element {
 }
 
 function WaveBar(): JSX.Element {
+  void rev.value;
   const f = run!.fight;
   const p = f.nextWave();
   if (!f.started) {
@@ -88,6 +90,7 @@ function WaveBar(): JSX.Element {
 }
 
 function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
+  void rev.value;
   const f = run!.fight;
   const g = ghostTile.value;
   const q = f.placeQuote();
@@ -108,6 +111,7 @@ function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
 }
 
 function MoveBar(): JSX.Element {
+  void rev.value;
   const r = run!;
   const m = mode.value;
   const f = r.fight;
@@ -130,6 +134,7 @@ function MoveBar(): JSX.Element {
 /* ---------------------------------------------------------------- the tower panel */
 
 function TowerPanel({ t }: { t: TowerView }): JSX.Element {
+  void rev.value;
   const r = run!;
   const f = r.fight;
   const s = t.sheet;
@@ -143,6 +148,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const sell = f.sellValue(t.id);
   const armed = sellArm && sellArm.id === t.id && sellArm.until > performance.now();
   const canMove = moveCommand(f) !== null;
+  const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
   const sub = [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wname(t.build.secondary)}` : null, s.synergy?.name ?? null].filter(Boolean).join(' · ');
   const nextMode = (): TargetMode => modes[(modes.indexOf(t.targeting) + 1) % modes.length] ?? 'first';
   return (
@@ -187,15 +193,15 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           <IcTarget size={16} /><span class="rg-2l"><em>Target</em><b>{MODE_NAME[t.targeting] ?? t.targeting}</b></span>
         </button>
         <button type="button" class="rg-btn rg-act" aria-disabled={!q1.afford} onClick={() => { const x = f.train(t.id, 1); done(x); }}>
-          <span class="rg-2l"><em>Train +1</em><b>{q1.cost ? `${big(q1.cost)}g` : '—'}</b></span>
+          <span class="rg-2l"><em>Train +1</em><b>{q1.cost ? `${short(q1.cost)}g` : '—'}</b></span>
         </button>
         <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
           onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
-          <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels} · ${big(qm.cost)}g` : '—'}</b></span>
+          <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels} · ${short(qm.cost)}g` : '—'}</b></span>
         </button>
         {canMove && (
           <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
-            <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{Math.ceil(t.spent * FIGHT_RULES.MOVE.fee)}g</b></span>
+            <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? `${short(moveFee)}g` : ''}</b></span>
           </button>
         )}
         <button type="button" class={`rg-btn rg-act${armed ? ' is-armed' : ''}`}
@@ -205,7 +211,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
             if (done(x) && x.ok) { say(`Sold for ${x.refund} gold`, 'gold'); selected.value = null; r.lastBought.delete(t.id); }
             setSellArm(null);
           }}>
-          <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+{gold(sell)}</b></span>
+          <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+{short(sell)}</b></span>
         </button>
       </div>
     </section>

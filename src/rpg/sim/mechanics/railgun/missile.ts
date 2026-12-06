@@ -3,224 +3,143 @@
 // (missile.seekReach), and the damage after a turn (missile.redirectBonus through the mastery's own Second Wind,
 // missile.secondWind, which this pairing's Target Picking switches on).
 //
-// How a slug seeks (the core's line is instant and straight; a slug that turns is a chain of short lines):
-// - The shot hits the first enemy on its line alone (Shot.pierce 0) and a JOURNEY remembers what the slug has left:
-//   enemies it may still hit (railgun.pierce in all, shared.ts reading 1), turns, its damage, loss and gain per
-//   enemy, the enemies it hit and the points it passed.
-// - When a segment lands, the journey is ready; at the tower's next tick it flies on: a turn to the nearest enemy
-//   it has not hit within missile.seekReach (the strongest with Target Picking) while turns are left, else straight
-//   on along its last heading to the first enemy it has not hit within range. Each later segment is one launched
-//   instant strike at that one enemy (delivery 'bolt' with no pierce: the core's instant attack that strikes its
-//   target first; a 'line' would hit whatever stands first on it, the enemy it starts from included), cause of the
-//   shot, flag CONT; TURNED once it has turned, so the Missile mastery's Second Wind adds its bonus.
-// - One segment a tick: the segments are launched from a `tick` hook (depth 1), because a segment launched from the
-//   landing of the one before would be one effect deeper each time and the core's depth limit (6) would cut a
-//   Hunting Slug of 13 enemies. The slug so takes 1/60 s per enemy: it visibly flies its path.
-// PHASE2: with pierce resolved in flight the slug could be one flying projectile that turns (Shot.carryOnHit has
-// no "strongest" pick and no turn budget apart from the carry; until then the journey is the honest version).
-import type { Cause, Ctx, Foe, Shot } from '../../contract';
+// How a slug seeks: an instant line cannot turn, so a seeking slug is a FLYING slug (the core's flat flight) that
+// hits whatever its path crosses (Shot.sweep, as the line does) and, after each enemy, flies on to the nearest enemy
+// it has not hit within missile.seekReach (Shot.carryOnHit with Shot.carry = turns, Shot.pick 'strong' with Target
+// Picking), losing the slug's loss per enemy at each turn (Shot.carryShare). When the turns are spent it flies on
+// straight through what is left of its pierces. In all it hits railgun.pierce enemies (shared.ts reading 1).
+import type { Ctx, LaunchSpec, Shot } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
-import { CONT, LINE_W, RETURN, SIDE, count, perTower, rangeTiles } from './shared';
+import { RETURN, count, perTower, rangeTiles } from './shared';
 
 /** The Missile mastery's flag for an attack that has turned (owner: the Missile implementer, mechanics/missile/
  *  shared.ts TURNED; the same name gives the same handle). Its Second Wind adds missile.redirectBonus to such hits. */
 const TURNED = shotFlag('missile.turned');
 
-interface Journey {
-  /** Enemy the current segment flies at (-1 for the main slug's first segment, matched by `idx`), Shot.index of the
-   *  main slug, and the fight time the segment was launched. */
-  next: number;
-  idx: number;
-  t: number;
-  /** The current segment has landed on `next` (the next tick flies on). */
-  ready: boolean;
-  /** `next` died to the segment (Kill Chain). */
-  killed: boolean;
-  /** Enemies it may still hit, turns left, damage of the next hit, the damage it started with. */
-  left: number;
-  turns: number;
-  dmg: number;
-  base: number;
-  loss: number;
-  gain: number;
-  ai: number;
-  crit: boolean;
-  cause: Cause;
-  size: number;
-  turned: boolean;
-  /** Heading (unit) and the last point (where `next` stood when hit). */
-  dx: number;
-  dy: number;
-  lx: number;
-  ly: number;
-  /** Enemies hit (ids) and the points of the path, from the start: x0, y0, x1, y1 ... */
-  hit: number[];
-  pts: number[];
-}
-interface Journeys { live: Journey[]; ended: Journey[] }
-const journeys = perTower<Journeys>(() => ({ live: [], ended: [] }));
-/** Seconds after which a segment that never landed (its launch dropped by a budget) is forgotten. */
-const STALE = 0.5;
+/** Flight speed of a seeking slug, tiles per second. Not a design number: a seeking slug cannot be an instant line
+ *  (a line does not turn), so it flies; this makes the flight look instant (the whole range in under 0.1 s) without
+ *  tunnelling through enemies. Damage, pierces and turns are all from the sheet. */
+const SLUG_SPEED = 60;
 
-/** Whether a shot of this tower seeks: the pairing is on, the shot is a line that may hit more than one enemy, and
+/** Whether a shot of this tower seeks: the pairing is on, the shot is a slug that may hit more than one enemy, and
  *  the slug has a turn to make. */
 export function seekOn(ctx: Ctx<any>, shot: Shot): boolean {
   return ctx.has('railgun+missile.seek') && shot.delivery === 'line' && shot.pierce > 0 && count(ctx.stat('missile.redirects')) > 0;
 }
 
-/** Starts the journey of a slug whose first segment flies at `first` (the main slug, or a side line from (ox, oy)). */
-export function startJourney(ctx: Ctx<any>, first: Foe | null, shot: Shot, damage: number, ox = ctx.tower.x, oy = ctx.tower.y): void {
-  const R = journeys(ctx.tower);
-  const aim = first ?? shot.target;
-  const dx = (aim ? aim.x : shot.tx) - ox, dy = (aim ? aim.y : shot.ty) - oy, L = Math.hypot(dx, dy) || 1e-9;
-  R.live.push({
-    next: first ? first.id : -1, idx: first ? -1 : shot.index, t: ctx.time, ready: false, killed: false,
-    left: shot.pierce + 1, turns: Math.min(LIMITS.retargets, count(ctx.stat('missile.redirects'))),
-    dmg: damage, base: damage, loss: shot.pierceLoss, gain: shot.pierceGain, ai: shot.armorIgnore, crit: shot.crit > 0,
-    cause: shot.cause, size: shot.size, turned: false, dx: dx / L, dy: dy / L, lx: ox, ly: oy, hit: [], pts: [ox, oy],
-  });
-}
-
-/** The journey a hit or a landing belongs to: the main slug's by its Shot.index, a later segment or a side line by
- *  the enemy it flew at. */
-function find(ctx: Ctx<any>, R: Journeys, shot: Shot | null, enemy: Foe | null): Journey | null {
-  if (!shot) return null;
-  const main = !ctx.flagged(shot, CONT) && !ctx.flagged(shot, SIDE);
-  for (const J of R.live) {
-    if (J.ready || J.t !== ctx.time) continue;
-    if (main ? J.idx === shot.index : enemy !== null && J.next === enemy.id) return J;
-  }
-  return null;
-}
-
-/** The next enemy of a journey: a turn while turns are left, else straight on. */
-function nextOf(ctx: Ctx<any>, J: Journey): Foe | null {
-  if (J.turns > 0) {
-    const strong = ctx.has('railgun+missile.picking');
-    let best: Foe | null = null, score = -Infinity;
-    for (const o of ctx.near(J.lx, J.ly, units(ctx.stat('missile.seekReach')))) {
-      if (J.hit.includes(o.id)) continue;
-      const v = strong ? o.hp + o.shield : -Math.hypot(o.x - J.lx, o.y - J.ly);
-      if (v > score) { score = v; best = o; }
-    }
-    if (best) {
-      const dx = best.x - J.lx, dy = best.y - J.ly, L = Math.hypot(dx, dy) || 1e-9;
-      J.turns--; J.turned = true; J.dx = dx / L; J.dy = dy / L;
-      return best;
-    }
-  }
-  const R = rangeTiles(ctx);
-  for (const o of ctx.line(J.lx, J.ly, J.lx + J.dx * R, J.ly + J.dy * R, LINE_W)) if (!J.hit.includes(o.id)) return o;
-  return null;
+/** The fields that make a slug seek (on the shot in a fire hook, or on a launched side line). */
+export function seekFields(ctx: Ctx<any>, pierce: number, loss: number, gain: number): Pick<LaunchSpec, 'carry' | 'carryOnHit' | 'carryShare' | 'carryReach' | 'pick' | 'sweep' | 'speed'> {
+  return {
+    carry: Math.min(LIMITS.retargets, count(ctx.stat('missile.redirects')), pierce),
+    carryOnHit: true,
+    carryShare: Math.max(0, 1 - loss) * (1 + gain),
+    carryReach: units(ctx.stat('missile.seekReach')),
+    pick: ctx.has('railgun+missile.picking') ? 'strong' : 'near',
+    sweep: true,
+    speed: SLUG_SPEED,
+  };
 }
 
 /** Seeking Slug (the gateway): "After piercing an enemy, the slug turns toward the nearest enemy it has not hit within
- *  {missile.seekReach}, up to {missile.redirects} times." Runs after the side lines are made (order 20). */
+ *  {missile.seekReach}, up to {missile.redirects} times." Runs after the side lines are made (order 20); its hit hook
+ *  flags the slug TURNED when it is about to turn (the Missile mastery's Second Wind reads it), and keeps a kill that
+ *  the core lets turn for free from adding an enemy to the slug (only Kill Chain adds one). */
 export const seek = defineMechanic({
   id: 'railgun+missile.seek',
   order: 20,
   hooks: {
     fire(ctx, shot) {
       if (!seekOn(ctx, shot)) return;
-      startJourney(ctx, null, shot, shot.damage);
-      shot.pierce = 0;                          // the first segment: the first enemy on the line alone
+      const f = seekFields(ctx, shot.pierce, shot.pierceLoss, shot.pierceGain);
+      shot.delivery = 'projectile';
+      shot.speed = f.speed!;
+      shot.sweep = true;
+      shot.carry = f.carry!; shot.carryOnHit = true; shot.carryShare = f.carryShare!; shot.carryReach = f.carryReach!; shot.pick = f.pick!;
+      // the Missile mastery's Second Wind counts an unspent re-target as "turned" on a flying shot: give it its
+      // re-targets, so only a real turn (the TURNED flag below, or a re-target) counts
+      shot.retargets = Math.max(shot.retargets, count(ctx.stat('missile.redirects')));
+      shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
       shot.look = shot.look || 'railgun+missile.seek';
+      bases(ctx.tower).set(shot.index, shot.damage);
     },
-    land(ctx, L) {
-      const s = L.shot;
-      if (ctx.flagged(s, RETURN)) return;
-      const e = L.hits.length ? L.hits[0] : null;
-      const J = find(ctx, journeys(ctx.tower), s, ctx.flagged(s, CONT) ? L.enemy : e);
-      if (!J) return;
-      if (!e) { J.left = 0; J.next = -1; }
-      else { J.next = e.id; J.lx = e.x; J.ly = e.y; }
-      if (J.idx >= 0 && e) { const dx = e.x - ctx.tower.x, dy = e.y - ctx.tower.y, d = Math.hypot(dx, dy) || 1e-9; J.dx = dx / d; J.dy = dy / d; }
-      J.ready = true;
-    },
-    tick(ctx) {
-      const R = journeys(ctx.tower);
-      R.ended.length = 0;
-      for (let i = R.live.length - 1; i >= 0; i--) {
-        const J = R.live[i];
-        if (!J.ready) { if (ctx.time - J.t > STALE) R.live.splice(i, 1); continue; }
-        J.ready = false;
-        if (J.next < 0) { R.live.splice(i, 1); continue; }
-        J.hit.push(J.next); J.pts.push(J.lx, J.ly); J.left--; J.idx = -1;
-        J.dmg *= Math.max(0, 1 - J.loss) * (1 + J.gain);
-        if (J.killed) {
-          J.killed = false;
-          // Kill Chain: "it pierces 1 more enemy and gets back the damage it lost on the way"
-          if (ctx.has('railgun+missile.killChain')) { J.left++; J.dmg = Math.max(J.dmg, J.base); }
-        }
-        const next = J.left > 0 ? nextOf(ctx, J) : null;
-        if (!next) { R.live.splice(i, 1); R.ended.push(J); continue; }
-        J.next = next.id; J.t = ctx.time;
-        ctx.launch({
-          kind: 'slug', delivery: 'bolt', cause: J.cause, look: 'railgun+missile.seek', x: J.lx, y: J.ly, target: next,
-          damage: J.dmg, pierce: 0, armorIgnore: J.ai, crit: J.crit ? 'roll' : 'never', size: J.size,
-          flags: J.turned ? [CONT, TURNED] : [CONT],
-        });
-        ctx.show(J.lx, J.ly, 0, next.x, next.y, next);
-      }
+    hit(ctx, hit) {
+      const s = hit.shot;
+      if (!s || s.delivery !== 'projectile' || !(s.carry > 0) || ctx.flagged(s, RETURN)) return;
+      // the core turns after this hit while carry lasts; a turn after a KILL costs the slug no pierce: take one
+      // pierce back so that the slug still hits railgun.pierce enemies in all (Kill Chain gives its own back)
+      if (hit.killed && ctx.nearest(hit.x, hit.y, s.carryReach || s.reach, hit.enemy)) s.pierce = Math.max(0, s.pierce - 1);
+      ctx.flag(s, TURNED);
     },
   },
 });
 
+/** The damage each seeking slug started with, by Shot.index (Kill Chain gives it back). */
+const bases = perTower(() => new Map<number, number>());
+
 /** Target Picking: "Turns go to the enemy with the most health in reach, and the slug deals +{missile.redirectBonus}
- *  damage after each turn." The pick is Seeking Slug's (it reads this mechanic); the bonus is the Missile mastery's
- *  Second Wind (missile.secondWind, granted by the same node) on every hit flagged TURNED: +redirectBonus on each
- *  hit after the slug has turned, not compounding per turn (the mastery's reading of "an attack that has turned"). */
+ *  damage after it has turned." The pick is Seeking Slug's (Shot.pick 'strong'); the bonus is the Missile mastery's
+ *  Second Wind (missile.secondWind, granted by the same node) on hits of a slug flagged TURNED, once. */
 export const picking = defineMechanic({ id: 'railgun+missile.picking', hooks: {} });
 
-/** Hunting Slug: "The slug turns after every enemy it pierces, up to {missile.redirects} times." Seeking Slug's rule
- *  with the keystone's +10 re-targets (the sheet), bounded as every slug by railgun.pierce. */
+/** Hunting Slug: "Seeking Slug with many more turns: the slug turns after each enemy it pierces, up to
+ *  {missile.redirects} times in all." No rule of its own: the keystone's +10 re-targets (the sheet) on Seeking Slug,
+ *  bounded as every slug by 'railgun.pierce'. */
 export const hunt = defineMechanic({ id: 'railgun+missile.hunt', hooks: {} });
 
-/** Kill Chain: "When the slug kills, it pierces 1 more enemy and gets back the damage it lost on the way." A kill by
- *  a segment of a seeking slug (the main slug's first enemy included) marks its journey; when the journey flies on
- *  it has one more enemy to hit and its damage back at what it started with (a turn bonus is not lost). */
+/** Kill Chain: "When the slug kills, it hits {railgun+missile.killPierce} more enemy and gets back the damage it lost
+ *  on the way." On a kill by a seeking slug: pierce + killPierce, and its damage at the next enemy back to what it
+ *  started with (the core still applies the loss of the turn or pierce after this hit, so it is divided out). */
 export const killChain = defineMechanic({
   id: 'railgun+missile.killChain',
+  order: 21,
   hooks: {
-    kill(ctx, hit) {
-      const J = find(ctx, journeys(ctx.tower), hit.shot, hit.enemy);
-      if (J) J.killed = true;
+    hit(ctx, hit) {
+      const s = hit.shot;
+      if (!hit.killed || !s || s.delivery !== 'projectile' || ctx.flagged(s, RETURN)) return;
+      const base = bases(ctx.tower).get(s.index);
+      if (base === undefined) return;
+      s.pierce += count(ctx.stat('railgun+missile.killPierce'));
+      const next = s.carry > 0 ? s.carryShare : Math.max(0, 1 - s.pierceLoss) * (1 + s.pierceGain);
+      if (next > 0) s.damage = Math.max(s.damage, base / next);
     },
   },
 });
 
 /** Return Run: "At the end of its flight the slug turns around once and flies its whole path back, hitting
- *  everything on it again." When a journey ends, its path (tower, every enemy hit, in order) is flown backwards as
- *  instant lines, each piercing everything on it (up to the core's pierce limit) with the damage the slug had at the
- *  end and its loss per enemy within each leg; cause 'repeat' (an extra pass of the attack; it never returns again:
- *  makes 'repeat'). A leg stops a little short of the next point, so the enemy there is hit by the next leg only.
- *  A slug that does not seek (one enemy in all) has no path to fly back. */
+ *  everything on it again." When a slug lands, its path (the tower, then every enemy it hit, in order) is flown
+ *  backwards as instant lines, each piercing everything on it (up to the core's pierce limit) with the damage the
+ *  slug had at the end and its loss per enemy within each leg; cause 'repeat' (an extra pass of the attack; it never
+ *  returns again: makes 'repeat'). A leg stops a little short of its end, so the enemy there is hit by the next leg
+ *  only. */
 export const returnRun = defineMechanic({
   id: 'railgun+missile.returnRun',
   order: 30,
   makes: 'repeat',
   hooks: {
-    tick(ctx) {
-      const R = journeys(ctx.tower);
-      for (const J of R.ended) {
-        const p = J.pts;
-        for (let i = p.length - 2, leg = 0; i >= 2; i -= 2, leg++) {
-          const x = p[i], y = p[i + 1], tx = p[i - 2], ty = p[i - 1];
-          const L = Math.hypot(tx - x, ty - y);
-          const reach = i - 2 === 0 ? L : Math.max(0.05, L - SHORT_OF_NEXT);
-          ctx.launch({
-            kind: 'slug', delivery: 'line', cause: 'repeat', look: 'railgun+missile.returnRun', x, y, tx, ty, reach,
-            damage: J.dmg, pierce: LIMITS.pierce, pierceLoss: J.loss, armorIgnore: J.ai, crit: J.crit ? 'roll' : 'never',
-            size: J.size, flags: [RETURN], delay: leg * LEG_DELAY,
-          });
-        }
+    land(ctx, L) {
+      const s = L.shot;
+      bases(ctx.tower).delete(s.index);
+      if (ctx.flagged(s, RETURN) || L.hits.length === 0) return;
+      const t = ctx.tower;
+      let leg = 0;
+      for (let i = L.hits.length - 1; i >= 0; i--, leg++) {
+        const a = L.hits[i], b = i > 0 ? L.hits[i - 1] : null;
+        const tx = b ? b.x : t.x, ty = b ? b.y : t.y;
+        const len = Math.hypot(tx - a.x, ty - a.y);
+        ctx.launch({
+          kind: 'slug', delivery: 'line', cause: 'repeat', look: 'railgun+missile.returnRun', x: a.x, y: a.y, tx, ty,
+          reach: b ? Math.max(0.05, len - SHORT_OF_NEXT) : Math.max(0.05, len), damage: s.damage, pierce: LIMITS.pierce,
+          pierceLoss: s.pierceLoss, armorIgnore: s.armorIgnore, crit: s.crit > 0 ? 'roll' : 'never', size: s.size,
+          flags: [RETURN], delay: leg * LEG_DELAY,
+        });
       }
-      R.ended.length = 0;
+      void rangeTiles;
     },
   },
 });
-/** Tiles a leg of the way back stops short of its end point (the enemy there belongs to the next leg). */
+/** Tiles a leg of the way back stops short of its end point (the enemy there belongs to the next leg). Geometry, not
+ *  a design number. */
 const SHORT_OF_NEXT = 0.3;
 /** Seconds between two legs of the way back (drawing only). */
 const LEG_DELAY = 1 / 60;

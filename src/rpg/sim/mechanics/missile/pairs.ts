@@ -11,7 +11,7 @@ import { lockBefore, lockFull, lockPower, setLock } from '../beam/lock';
 import { cannonExplosion } from '../cannon/shared';
 import {
   ARMOR_BURN, POD, RAIL_NAME, RIPPLE, capTurns, flyingDamage, impactDamage, isMissileHit, isMissileShot, isPod,
-  railPierce,
+  railPierces,
 } from './shared';
 
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
@@ -122,54 +122,52 @@ export const pursuit = defineMechanic({
       shot.carry = capTurns(shot.carry + ctx.stat('railgun.passes'));
       shot.carryOnHit = true;
       shot.carryShare = Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100);
-      shot.reach = Math.max(shot.reach, units(ctx.stat('missile+railgun.reach')));
+      shot.carryReach = Math.max(shot.carryReach, units(ctx.stat('missile+railgun.reach')));
     },
   },
 });
 
-/** Needle Pods: "Pod missiles and ripple missiles pierce and pursue like the main missile." Their launch carries
- *  the pursuit (launchMissile in ./shared.ts); their loss per enemy pierced is applied here, from Hit.pierced
- *  (LaunchSpec has no carryShare: API gap). */
-export const needlePods = defineMechanic({
-  id: 'missile+railgun.needlePods',
-  listens: ['projectile'],
-  hooks: {
-    preHit(ctx, hit) {
-      if (!isPod(ctx, hit.shot) || hit.pierced <= 0 || ctx.has('missile+railgun.railLaunch')) return;
-      hit.amount *= Math.pow(Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100), hit.pierced);
-    },
-  },
-});
+/** Needle Pods: "Pod missiles and ripple missiles pierce and pursue like the main missile." Read by launchMissile
+ *  (./shared.ts): with this on, pods and ripples carry Piercing Pursuit (carry on every hit, carryShare = 1 -
+ *  railgun.passLoss, carryReach = missile+railgun.reach) or, with Rail Launch, its sweep. */
+export const needlePods = defineMechanic({ id: 'missile+railgun.needlePods', hooks: {} });
 
 /** Rail Launch: "Missiles leave the tube on rails and pierce every enemy on the straight line to their target with
  *  no damage lost, then explode on it. They do not pursue past the target." The speed (x3) and the passLoss x0 are
- *  the keystone's stats; the pierces on the way are railPierce (PHASE2: see ./shared.ts), the missile itself flies
- *  on to its target and explodes there. Pursuit stands aside (its fire hook checks this); the Seeker's fly-ons
- *  after a kill are another mechanic and stay. */
+ *  the keystone's stats; the missile sweeps (Shot.sweep: it hits whatever its path crosses) with as many pierces as
+ *  enemies stand on the line to its target (railPierces), so it stops and explodes on the target. Pursuit stands
+ *  aside (its fire hook checks this); the Seeker's fly-ons after a kill are another mechanic and stay. */
 export const railLaunch = defineMechanic({
   id: 'missile+railgun.railLaunch',
   hooks: {
     fire(ctx, shot) {
       if (!isMissileShot(shot) || !shot.target) return;
-      shot.pierce = 0;
       shot.carryOnHit = false;
-      const keep = Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100);   // 1 with the keystone's x0
-      railPierce(ctx, ctx.tower.x, ctx.tower.y, shot.target, shot.damage * keep, shot.speed, shot.armorIgnore);
+      shot.sweep = true;
+      shot.pierce = railPierces(ctx, ctx.tower.x, ctx.tower.y, shot.target);
+      shot.pierceLoss = Math.max(0, Math.min(1, ctx.stat('railgun.passLoss') / 100));   // 0 with the keystone's x0
       shot.look = RAIL_NAME;
     },
   },
 });
 
 /* ======================================================================================================
- * missile+arc: Storm Carrier. The Arc mastery's gateway grants nothing by itself on the launcher; the sparks jump
- * with s:arc's numbers through the core's chains (so Forked Sparks and Thunderhead, which add arc.jumps, work).
+ * missile+arc: Storm Carrier. The pairing's gateway also grants arc.charge (the Arc implementer's, x3 charge per
+ * hit): the missiles' own hits charge enemies and the Arc's code discharges them; nothing of it is copied here. The
+ * sparks jump with s:arc's numbers through the core's chains (so Forked Sparks and Thunderhead, which add
+ * arc.jumps, work).
  * ====================================================================================================== */
 
 /** Storm Carrier: "Every {missile+arc.sparkEvery} in flight a missile throws a spark at the nearest enemy within
  *  {arc.jumpRange} for {missile+arc.sparkDamage} of its damage; the spark jumps {arc.jumps} times, each jump with
  *  {arc.jumpShare} of the spark." Every missile of the tower in the air (main, pods, ripples) has its own clock
  *  from its launch. The spark is a zap from the missile's position (cause 'chain'), then a chain from the enemy it
- *  struck. The missile's damage is rebuilt from the sheet (flyingDamage: API gap). */
+ *  struck. The missile's damage is its live damage in flight (ProjectileView.damage). Interval floor: see
+ *  SPARK_FLOOR. */
+/** The shortest spark interval the tick loop is asked for (the stat's own minimum is 0.1 s; this only guards a
+ *  zero from a future modifier, an implementation limit, not a design number). */
+const SPARK_FLOOR = 1 / 60;
+
 export const storm = defineMechanic<{ next: Map<number, number>; sweep: number }>({
   id: 'missile+arc.storm',
   makes: 'chain',
@@ -177,7 +175,7 @@ export const storm = defineMechanic<{ next: Map<number, number>; sweep: number }
   hooks: {
     tick(ctx) {
       const st = ctx.state;
-      const every = Math.max(0.05, ctx.stat('missile+arc.sparkEvery'));
+      const every = Math.max(SPARK_FLOOR, ctx.stat('missile+arc.sparkEvery'));
       const reach = units(ctx.stat('arc.jumpRange'));
       const list = ctx.projectiles();
       for (const p of list) {
@@ -188,7 +186,7 @@ export const storm = defineMechanic<{ next: Map<number, number>; sweep: number }
         st.next.set(p.id, at + every);
         const e = ctx.nearest(p.x, p.y, reach);
         if (!e) continue;
-        const amount = flyingDamage(ctx, p) * ctx.stat('missile+arc.sparkDamage') / 100;
+        const amount = flyingDamage(p) * ctx.stat('missile+arc.sparkDamage') / 100;
         ctx.zap(p.x, p.y, e, amount);
         ctx.chain(e, { amount, jumps: ctx.stat('arc.jumps'), range: reach, share: ctx.stat('arc.jumpShare') / 100 });
       }
@@ -265,13 +263,16 @@ export const lockRelay = defineMechanic<{ pending: number }>({
 export const superheated = defineMechanic({ id: 'missile+beam.superheated', hooks: {} });
 
 interface Beam { link: Link; to: Foe; toId: number }
+/** How often a flight beam looks again for the nearest enemy, and its drawn width in tiles (implementation and
+ *  look, not design numbers). The link's own life is unbounded: the core ends it when the missile lands. */
+const RECHOOSE = 0.1;
+const BEAM_WIDTH = 0.05;
 
 /** Solar Pursuit: "While it flies, each missile beams the nearest enemy within {missile+beam.flightReach} for
  *  {missile+beam.flightBeam} of its damage per second." Each of the tower's missiles in the air holds a standing
  *  link (kind 'beam', cause 'link': like any beam it ignores armour) to the nearest enemy within reach of the
- *  missile, re-chosen every 0.1 s; it ends when the missile lands. The link rides on the missile (LinkSpec.from).
- *  PHASE2: until the core moves a link's end with its projectile, the beam is drawn from the tower; the damage is
- *  the same. The missile's damage is rebuilt from the sheet (flyingDamage: API gap). */
+ *  missile, re-chosen every RECHOOSE seconds; the link rides on the missile (LinkSpec.from) and the core ends it
+ *  when the missile lands. Its damage follows the missile's live damage (ProjectileView.damage). */
 export const solarPursuit = defineMechanic<{ beams: Map<number, Beam>; next: number }>({
   id: 'missile+beam.solarPursuit',
   makes: 'link',
@@ -280,7 +281,7 @@ export const solarPursuit = defineMechanic<{ beams: Map<number, Beam>; next: num
     tick(ctx) {
       const st = ctx.state;
       if (ctx.time < st.next) return;
-      st.next = ctx.time + 0.1;
+      st.next = ctx.time + RECHOOSE;
       const reach = units(ctx.stat('missile+beam.flightReach'));
       const share = ctx.stat('missile+beam.flightBeam') / 100;
       const seen = new Set<number>();
@@ -292,7 +293,7 @@ export const solarPursuit = defineMechanic<{ beams: Map<number, Beam>; next: num
         if (b && b.to === e && e && e.id === b.toId && b.link.until > ctx.time) continue;
         if (b) { b.link.end(); st.beams.delete(p.id); }
         if (!e) continue;
-        const link = ctx.link({ kind: 'beam', look: 'missile+beam.solarPursuit', a: null, from: p as ProjectileView, b: e, seconds: 60, dps: flyingDamage(ctx, p) * share, width: 0.05 });
+        const link = ctx.link({ kind: 'beam', look: 'missile+beam.solarPursuit', a: null, from: p as ProjectileView, b: e, seconds: Infinity, dps: flyingDamage(p) * share, width: BEAM_WIDTH });
         st.beams.set(p.id, { link, to: e, toId: e.id });
       }
       for (const [id, b] of st.beams) if (!seen.has(id)) { b.link.end(); st.beams.delete(id); }
@@ -301,55 +302,29 @@ export const solarPursuit = defineMechanic<{ beams: Map<number, Beam>; next: num
   },
 });
 
-interface Burning { e: Foe; id: number; parts: { dps: number; from: number; until: number }[] }
+/** At most this many burns of attached missiles on one enemy at once: the core's limit of burns per enemy (16),
+ *  less room for other mechanics' burns. With more missiles attached, the burn ending soonest is renewed. */
+const ATTACHED_MAX = 12;
 
 /** Thermal Execution: "Missiles attach instead of exploding and burn for {missile+beam.burn} of their damage per
  *  second for {missile+beam.burnTime}. Each attached missile burns away {missile+beam.armorBurn} of the armour, up to
  *  {missile+beam.armorBurnMax}." (The keystone revokes the warhead.) Every missile hit attaches: the impact (x0.6
- *  by the sheet) is the hit itself, then its own burn of burn% of that hit's damage per second; burns of several
- *  attached missiles add up (the core's burn keeps one per mechanic, so the burn is dealt here as damage over time,
- *  cause 'dot', every 0.25 s: no armour, as any burn). The armour burn is a shred tag that each missile raises by
- *  armorBurn up to armorBurnMax and that lasts while missiles burn (renewed for burnTime by each). */
-export const thermalExecution = defineMechanic<{ list: Burning[]; next: number }>({
+ *  by the sheet) is the hit itself, then its own burn of burn% of that hit's damage per second, as one stack of the
+ *  core's stacking damage over time (ctx.dot: no armour, sets the burning status), so the burns of several
+ *  attached missiles add up. The armour burn is a shred tag that each missile raises by armorBurn up to
+ *  armorBurnMax and that lasts while missiles burn (renewed for burnTime by each). */
+export const thermalExecution = defineMechanic({
   id: 'missile+beam.thermalExecution',
   listens: MISSILE_HITS,
   makes: 'dot',
-  state: () => ({ list: [], next: 0 }),
   hooks: {
     hit(ctx, hit) {
-      if (!isMissileHit(hit) || hit.amount <= 0) return;
+      if (!isMissileHit(hit) || hit.amount <= 0 || !hit.enemy.alive) return;
       const e = hit.enemy, time = ctx.stat('missile+beam.burnTime');
       if (!(time > 0)) return;
-      const st = ctx.state;
-      if (e.alive) {
-        let b = st.list.find((x) => x.e === e && x.id === e.id);
-        if (!b) { b = { e, id: e.id, parts: [] }; st.list.push(b); }
-        b.parts.push({ dps: hit.amount * ctx.stat('missile+beam.burn') / 100, from: ctx.time, until: ctx.time + time });
-        const max = ctx.stat('missile+beam.armorBurnMax') / 100;
-        const now = ctx.tag(e, ARMOR_BURN);
-        ctx.setTag(e, ARMOR_BURN, Math.min(max, now + ctx.stat('missile+beam.armorBurn') / 100), time);
-      }
-      if (st.next === 0) st.next = ctx.time + 0.25;
-    },
-    tick(ctx) {
-      const st = ctx.state;
-      if (st.list.length === 0 || ctx.time < st.next) return;
-      const from = st.next - 0.25;
-      st.next = ctx.time + 0.25;
-      let keep = 0;
-      for (const b of st.list) {
-        if (!b.e.alive || b.e.id !== b.id) continue;
-        let dmg = 0, k = 0;
-        for (const p of b.parts) {
-          dmg += p.dps * Math.max(0, Math.min(ctx.time, p.until) - Math.max(from, p.from));
-          if (p.until > ctx.time) b.parts[k++] = p;
-        }
-        b.parts.length = k;
-        if (dmg > 0) ctx.damage(b.e, dmg, { cause: 'dot', name: 'missile+beam.thermalExecution' });
-        if (k > 0) st.list[keep++] = b;
-      }
-      st.list.length = keep;
-      if (keep === 0) st.next = 0;
+      ctx.dot!(e, hit.amount * ctx.stat('missile+beam.burn') / 100, time, { name: 'missile+beam.thermalExecution', stacks: ATTACHED_MAX });
+      const max = ctx.stat('missile+beam.armorBurnMax') / 100;
+      ctx.setTag(e, ARMOR_BURN, Math.min(max, ctx.tag(e, ARMOR_BURN) + ctx.stat('missile+beam.armorBurn') / 100), time);
     },
   },
 });

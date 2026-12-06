@@ -78,6 +78,16 @@ const BOG: TierId = 'plague.flood.4';
 const LONG_THROW: TierId = 'snare.tide.2';
 const STATIC_CHARGE: TierId = 'storm.static.2';
 
+// Sound names by family/age, built once (the audio-map functions build strings on every call).
+const FIRE_SND = {} as Record<TowerId, SoundName[]>;
+const PAY_SND: SoundName[] = AGE_IDS.map((a) => payoutSound(a));
+const DEATH_SND: SoundName[][] = AGE_IDS.map((a) => [deathSound(a, false), deathSound(a, true)]);
+const IMPACT_SND = {} as Record<TowerId, (SoundName | null)[]>;
+for (const f of FAMILY_IDS) {
+  FIRE_SND[f] = AGE_IDS.map((a) => fireSound(f, a));
+  IMPACT_SND[f] = AGE_IDS.map((a) => impactSound(f, a));
+}
+
 const FAMILY_LIST: readonly FamilyModule[] = FAMILY_IDS.map((f) => FAMILY_MODULES[f]);
 const STEP_FAMILIES: readonly FamilyModule[] = FAMILY_LIST.filter((m) => !!m.stepFamily);
 
@@ -1277,7 +1287,7 @@ export class Game implements GameApi {
       this.fx.blast(e.x, e.y, 2.2, e.def.color);
       this.fx.shake(e.ageBoss ? 1 : 0.8);
       this.sfx('boss_die');
-    } else this.sfx(deathSound(AGE_IDS[e.age], big));
+    } else this.sfx(DEATH_SND[e.age][big ? 1 : 0]);
     if (big) this.fx.text(e.x, e.y - e.r - 0.2, '+' + fmt(g), 'gold');
     if (e.def.split > 0 || this.mods.boom > 0 || this.deathFams.length > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
       this.dq.push(e);
@@ -1408,7 +1418,7 @@ export class Game implements GameApi {
       this.fx.text(t.x, t.y - 0.4, '+' + fmt(g), 'gold');
     }
     this.fx.towerEvent(t, 'fire');
-    this.towerSound(t, payoutSound(AGE_IDS[t.age]));
+    this.towerSound(t, PAY_SND[t.age]);
     t.recoil = 1;
     return g > 0 ? g : 0;
   }
@@ -1539,7 +1549,7 @@ export class Game implements GameApi {
       this.tracerFx(t, k, e.x, e.y);
       this.hurt(e, t.s.dmg, t, F_CRIT);
     }
-    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    this.towerSound(t, FIRE_SND[t.type][t.age]);
     return true;
   }
 
@@ -1566,7 +1576,7 @@ export class Game implements GameApi {
     // lead the target so the shell lands where it will be
     const p = this.path.at(Math.min(this.path.len, e.d + this.speedOf(e) * SHELL_FLIGHT), e.off, this.pt);
     this.lob(t, p.x, p.y, t.s.dmg, t.s.radius, SHELL_FLIGHT);
-    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    this.towerSound(t, FIRE_SND[t.type][t.age]);
     return true;
   }
 
@@ -1584,14 +1594,14 @@ export class Game implements GameApi {
       let n = 0;
       if (s.kind === 'plague') {
         this.landPool(s);
-        if (s.gen === 0) { const snd = impactSound('plague', AGE_IDS[s.age]); if (snd) this.towerSound(src, snd); }
+        if (s.gen === 0) { const snd = IMPACT_SND.plague[s.age]; if (snd) this.towerSound(src, snd); }
       } else {
         n = this.queryInto(s.x1, s.y1, s.radius, true, this.qb);
         if (src.type === 'bombard') {
           const f = splashScale(n, s.falloff);
           for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT);
           this.fx.blast(s.x1, s.y1, s.radius, src.def.color);
-          if (s.gen === 0) { const snd = impactSound('bombard', AGE_IDS[s.age]); if (snd) this.towerSound(src, snd); }
+          if (s.gen === 0) { const snd = IMPACT_SND.bombard[s.age]; if (snd) this.towerSound(src, snd); }
         }
       }
       let keep = false;
@@ -1705,7 +1715,7 @@ export class Game implements GameApi {
       this.hurt(e, s.dmg * f, t, F_CRIT | (k < 4 ? 0 : F_QUIET));
     }
     this.fx.ring(t.x, t.y, s.range, t.def.color);
-    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    this.towerSound(t, FIRE_SND[t.type][t.age]);
     const ph = t.hk.pulse;
     if (ph) for (let k = 0; k < ph.length; k++) ph[k](t, t.x, t.y, s.range, this.qb, n, ctx);
     return true;
@@ -1752,7 +1762,7 @@ export class Game implements GameApi {
       f = Math.max(0.3, f * 0.85);
     }
     this.fx.bolt(pts, t.def.color);
-    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    this.towerSound(t, FIRE_SND[t.type][t.age]);
     return true;
   }
 
@@ -1782,7 +1792,7 @@ export class Game implements GameApi {
       i = j;
     }
     this.fx.beam(t.x, t.y, x1, y1, t.s.width, t.def.color, SHOT_LOOK.marksman[t.age], t.age);
-    this.towerSound(t, fireSound(t.type, AGE_IDS[t.age]));
+    this.towerSound(t, FIRE_SND[t.type][t.age]);
     return true;
   }
 

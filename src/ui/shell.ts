@@ -552,6 +552,8 @@ export function startApp(impl: Impl): void {
       sound(abilitySound(!!tierId && TIERS[tierId as TierId]?.showpiece));
     }
     if (advanced) sound(advanceSound(AGE_IDS[t.age]));
+    // A Snare that just got Long Throw: "Thickest" is the useful default (Gather does little on "First").
+    if (tierId === 'snare.tide.2' && t.mode === 'first' && game.modes(t).includes('thickest')) game.setMode(t, 'thickest');
     techFrom = { towerId: t.id, tierId, advanced };
     handleEvents();
     techFrom = null;

@@ -19,7 +19,7 @@ import { noise2, fbm2, hash2, clamp, mix, smoothstep, rgb as hexRgb } from './co
 
 /** Ground palettes: [dark, mid, light, blade-light, blade-dark] in sRGB 0..255. Age artists may pass their own. */
 export const GROUND = {
-  grass: { c: [[40, 54, 34], [52, 66, 40], [66, 76, 46]], blade: [96, 102, 72], dark: [24, 33, 22], dry: [92, 90, 60] },
+  grass: { c: [[34, 47, 32], [44, 58, 38], [56, 68, 44]], blade: [104, 106, 80], dark: [18, 26, 18], dry: [80, 80, 56] },
   meadow: { c: [[46, 60, 36], [60, 74, 42], [80, 86, 50]], blade: [110, 112, 78], dark: [30, 40, 26], dry: [110, 100, 62] },
   forest: { c: [[30, 38, 26], [40, 48, 30], [54, 56, 36]], blade: [78, 82, 56], dark: [18, 22, 16], dry: [70, 58, 38] },
   dirt: { c: [[82, 68, 50], [100, 84, 62], [118, 102, 78]], blade: [140, 124, 98], dark: [58, 48, 36], dry: [124, 108, 82] },
@@ -55,7 +55,7 @@ export function createGround({ W, H, ppt, ox = 0, oy = 0 }) {
 
   const T = {
     W, H, ppt, ox, oy, buf, region,
-    /** Fill everything with a ground type (a GROUND key or a palette object). o: { calm (0..1, default 0.7), seed } */
+    /** Fill everything with a ground type (a GROUND key or a palette object). o: { calm (0..1, default 0.7), grain (0..2, default 1), seed } */
     base(kind = 'grass', o = {}) {
       const P = typeof kind === 'string' ? GROUND[kind] : kind;
       const calm = o.calm ?? 0.7, sd = o.seed ?? 0;
@@ -70,10 +70,11 @@ export function createGround({ W, H, ppt, ox = 0, oy = 0 }) {
         const gr = grain(gx, gy);
         // blades: light and dark flecks, the fine texture of the references
         const bl = hash2(gx * 3 + 1, gy * 7 + 2);
-        const fleck = bl > 0.93 ? (bl - 0.93) / 0.07 : 0, dk = bl < 0.12 ? (0.12 - bl) / 0.12 : 0;
-        r += gr * 22; g += gr * 24; b += gr * 16;
-        r = mix(r, P.blade[0], fleck * 0.55); g = mix(g, P.blade[1], fleck * 0.55); b = mix(b, P.blade[2], fleck * 0.55);
-        r = mix(r, P.dark[0], dk * 0.6); g = mix(g, P.dark[1], dk * 0.6); b = mix(b, P.dark[2], dk * 0.6);
+        const fleck = bl > 0.9 ? (bl - 0.9) / 0.1 : 0, dk = bl < 0.16 ? (0.16 - bl) / 0.16 : 0;
+        const gs = o.grain ?? 1;
+        r += gr * 30 * gs; g += gr * 32 * gs; b += gr * 26 * gs;
+        r = mix(r, P.blade[0], fleck * 0.75 * gs); g = mix(g, P.blade[1], fleck * 0.75 * gs); b = mix(b, P.blade[2], fleck * 0.75 * gs);
+        r = mix(r, P.dark[0], dk * 0.8 * gs); g = mix(g, P.dark[1], dk * 0.8 * gs); b = mix(b, P.dark[2], dk * 0.8 * gs);
         // clumps: slightly darker tufts a few px across
         const tuft = smoothstep(0.66, 0.8, noise2(gx * 0.16 + 91, gy * 0.16 + 13)) * 0.3;
         r = mix(r, P.dark[0], tuft); g = mix(g, P.dark[1], tuft); b = mix(b, P.dark[2], tuft);

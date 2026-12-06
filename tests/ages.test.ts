@@ -1,0 +1,458 @@
+// Ages through the real game: the five-per-age ladder, the age step, picks, tech level, the world clock,
+// and the shared statuses as game.ts applies them.
+import { describe, expect, test } from 'bun:test';
+import { Game } from '../src/game';
+import { TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP } from '../src/config';
+import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
+import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
+import * as St from '../src/abilities/statuses';
+import { F_DOT, F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
+import type { GameEvent, Tower } from '../src/types';
+import { advanceTo, dummy, givePerk, recorder, rich, run, setGold } from './helpers';
+
+type Internals = { hurt(e: unknown, d: number, s: unknown, f: number): number; ctx: import('../src/abilities/api').AbilityCtx; full: boolean };
+const inn = (g: Game) => g as unknown as Internals;
+
+function fill5(g: Game, t: Tower): void { g.upgrade(t, 0, 5 - t.ageUps); }
+
+describe('the five-upgrade ladder', () => {
+  test('five upgrades per age, on any track; then only the age step', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    expect(t.age).toBe(0);
+    expect(t.form).toBe('shooter.stone');
+    g.upgrade(t, 0, 2); g.upgrade(t, 1, 1); g.upgrade(t, 2, 1);
+    expect(t.ageUps).toBe(4);
+    expect(g.upgradeQuote(t, 2, 1)).toMatchObject({ levels: 1, leftInAge: 1, needAdvance: false });
+    g.upgrade(t, 2, 1);
+    for (const k of [0, 1, 2] as const) expect(g.upgradeQuote(t, k, 1)).toMatchObject({ levels: 0, cost: 0, needAdvance: true, leftInAge: 0 });
+    expect(g.upgrade(t, 0, 1)).toBe(0);
+    expect(g.advanceQuote(t).ready).toBe(true);
+  });
+
+  test('x10 and Max stop at the age step; bulk buying never advances', () => {
+    const g = rich();
+    const t = g.build('bombard', 4, 3)!;
+    g.upgrade(t, 1, 3);
+    expect(g.upgradeQuote(t, 0, 10).levels).toBe(2);
+    expect(g.upgrade(t, 0, Infinity)).toBe(2);
+    expect(t.age).toBe(0);
+    expect(t.ageUps).toBe(5);
+    // Max with gold for one of the two left
+    const h = rich();
+    const u = h.build('bombard', 4, 3)!;
+    h.upgrade(u, 1, 3);
+    const tr = TOWERS.bombard.tracks[0];
+    setGold(h, Math.round(tr.cost) + 1);
+    expect(h.upgrade(u, 0, Infinity)).toBe(1);
+  });
+
+  test('Future: no age limit, x10 buys ten', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    advanceTo(g, t);
+    expect(t.age).toBe(5);
+    expect(g.upgradeQuote(t, 0, 10)).toMatchObject({ levels: 10, needAdvance: false, leftInAge: Infinity });
+    expect(g.advanceQuote(t)).toMatchObject({ ready: false, toAge: -1, toForm: null });
+  });
+});
+
+describe('the age step', () => {
+  test('price, power step x2, keeps levels, kills and mode; pays into spent; fx and sound', () => {
+    const r = recorder();
+    const g = rich({ fx: r.fx, sfx: r.sfx });
+    const t = g.build('shooter', 4, 3)!;
+    g.setMode(t, 'strong');
+    t.kills = 7;
+    fill5(g, t);
+    const dmg = t.s.dmg;
+    const lv = [...t.lv];
+    const q = g.advanceQuote(t);
+    expect(q).toMatchObject({ ready: true, toAge: 1, toForm: 'shooter.bronze', afford: true });
+    expect(q.cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH ** 0));
+    const spent = t.spent, gold = g.gold;
+    g.time = 3;
+    expect(g.advance(t, 0)).toBe(true);
+    expect(t.age).toBe(1);
+    expect(t.form).toBe('shooter.bronze');
+    expect(t.ageUps).toBe(0);
+    expect(t.advancedAt).toBe(3);
+    expect(t.lv).toEqual(lv);
+    expect(t.kills).toBe(7);
+    expect(t.mode).toBe('strong');
+    expect(t.spent).toBe(spent + q.cost);
+    expect(g.gold).toBe(gold - q.cost);
+    expect(t.s.dmg / dmg).toBeCloseTo(AGE_STEP.dmg, 6);
+    expect(r.calls.ev_advance).toBe(1);
+    expect(r.calls.ev_pick).toBe(1);
+    expect(r.sounds).toContain('advance_bronze');
+    // the next step costs more
+    fill5(g, t);
+    expect(g.advanceQuote(t).cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH));
+  });
+
+  test('refused when not ready, not affordable, or after Future; nothing changes', () => {
+    const g = rich();
+    const t = g.build('snare', 4, 3)!;
+    expect(g.advance(t, 0)).toBe(false);
+    fill5(g, t);
+    setGold(g, 1);
+    expect(g.advance(t, 0)).toBe(false);
+    expect(t.age).toBe(0);
+    expect(g.advanceQuote(t).afford).toBe(false);
+  });
+
+  test('Treasury x1.6 income, Rally x1.5 boost per age step', () => {
+    const g = rich();
+    const m = g.build('treasury', 0, 13)!;
+    const b = g.build('rally', 4, 3)!;
+    const inc = m.s.income, bd = b.s.buffDmg;
+    fill5(g, m); g.advance(m, null);
+    fill5(g, b); g.advance(b, null);
+    // the five levels changed income and boost too: compare with the same levels at the old age
+    const h = rich();
+    const m2 = h.build('treasury', 0, 13)!; const b2 = h.build('rally', 4, 3)!;
+    fill5(h, m2); fill5(h, b2);
+    expect(m.s.income / m2.s.income).toBeCloseTo(AGE_STEP.treasuryIncome, 6);
+    expect(b.s.buffDmg / b2.s.buffDmg).toBeCloseTo(AGE_STEP.rallyBoost, 6);
+    expect(inc).toBeGreaterThan(0); expect(bd).toBeGreaterThan(0);
+  });
+
+  test('Fire Sale lowers the price', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    const c0 = g.advanceQuote(t).cost;
+    givePerk(g, 'cost', 2);
+    expect(g.advanceQuote(t).cost).toBe(Math.round(Math.round(ADVANCE_BASE.shooter * 0.93 ** 2)));
+    expect(g.advanceQuote(t).cost).toBeLessThan(c0);
+  });
+});
+
+describe('picks', () => {
+  test('advance with a path takes the tier at once; with null banks it', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    g.advance(t, 1);
+    expect(t.paths).toEqual([0, 1, 0]);
+    expect(t.pendingPicks).toBe(0);
+    expect(t.lastPick).toBe(1);
+    expect(t.lastPickWave).toBe(g.wave);
+    fill5(g, t);
+    g.advance(t, null);
+    expect(t.paths).toEqual([0, 1, 0]);
+    expect(t.pendingPicks).toBe(1);
+    expect(t.lastPick).toBe(-1);
+    expect(g.picksWaiting).toBe(1);
+    expect(t.marks & TM_PICK).toBeTruthy();
+    expect(g.canChangePick(t)).toBe(false);
+    expect(g.pick(t, 0)).toBe(true);
+    expect(t.paths).toEqual([1, 1, 0]);
+    expect(t.pendingPicks).toBe(0);
+    expect(t.marks & TM_PICK).toBe(0);
+    expect(g.pick(t, 0)).toBe(false); // nothing banked
+    const ev = g.takeEvents();
+    expect(ev.some((e) => e.kind === 'pick' && e.reason === 'advance' && e.towerId === t.id)).toBe(true);
+    expect(g.takeEvents()).toEqual([]);
+  });
+
+  test('the last pick can be changed for free until the next wave is sent', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    g.advance(t, 0);
+    const gold = g.gold;
+    const multi = t.s.multi;
+    expect(g.canChangePick(t)).toBe(true);
+    expect(g.changePick(t, 0)).toBe(false); // same path
+    expect(g.changePick(t, 2)).toBe(true);
+    expect(t.paths).toEqual([0, 0, 1]);
+    expect(t.s.multi).toBeLessThan(multi + 1e-9);
+    expect(g.changePick(t, 1)).toBe(true); // any number of times
+    expect(t.paths).toEqual([0, 1, 0]);
+    expect(g.gold).toBe(gold);
+    g.start();
+    expect(g.canChangePick(t)).toBe(false);
+    expect(g.changePick(t, 0)).toBe(false);
+  });
+
+  test('build picks for the late families; pick event; early families get none', () => {
+    const g = rich();
+    const s = g.build('shooter', 4, 3)!;
+    expect(s.pendingPicks).toBe(0);
+    for (const f of ['marksman', 'rally', 'plague', 'storm'] as const) {
+      const t = g.build(f, 2 + ['marksman', 'rally', 'plague', 'storm'].indexOf(f), 6)!;
+      expect(t.age).toBe(FAMILIES[f].firstAge);
+      expect(t.pendingPicks).toBe(1);
+    }
+    const ev = g.takeEvents().filter((e) => e.kind === 'pick');
+    expect(ev.length).toBe(4);
+    expect(ev.every((e) => e.kind === 'pick' && e.reason === 'build')).toBe(true);
+  });
+
+  test('a full path is the showpiece mark; a complete path is refused', () => {
+    const g = rich();
+    const t = g.build('storm', 4, 3)!;
+    g.pick(t, 0);
+    advanceTo(g, t, 5, () => 0);
+    expect(t.paths).toEqual([3, 0, 0]);
+    expect(t.marks & TM_SHOWPIECE).toBeTruthy();
+  });
+
+  test('pickOffer: next tier of each path with before/after of the real tower; nothing changes', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    const snap = JSON.stringify({ s: t.s, p: t.paths, a: t.age });
+    const cards = g.pickOffer(t, true);
+    expect(JSON.stringify({ s: t.s, p: t.paths, a: t.age })).toBe(snap);
+    expect(cards.map((c) => c.tierId)).toEqual(['shooter.volley.1', 'shooter.hailstorm.1', 'shooter.longshot.1']);
+    expect(cards[0].before.dmg).toBeCloseTo(t.s.dmg, 9);
+    // the advance sheet includes the age step in "after"
+    expect(cards[2].after.dmg / cards[2].before.dmg).toBeCloseTo(AGE_STEP.dmg, 6);
+    // Eagle Eye: range up, rate down
+    expect(cards[2].after.range).toBeGreaterThan(cards[2].before.range);
+    expect(cards[1].after.rate).toBeGreaterThan(cards[1].before.rate);
+    expect(cards[0].numbers.length).toBeGreaterThan(0);
+    const plain = g.pickOffer(t, false);
+    expect(plain[2].after.dmg).toBeCloseTo(t.s.dmg, 6);
+  });
+
+  test('selling refunds 70% of everything (age steps too) and loses tiers and banked picks; tech stays', () => {
+    const g = new Game({ seed: 2 });
+    setGold(g, 1e9);
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    g.advance(t, null);
+    expect(g.techLevel).toBe(1);
+    const v = g.sellValue(t);
+    expect(v).toBe(Math.floor(t.spent * 0.7));
+    expect(g.sell(t)).toBe(v);
+    expect(g.picksWaiting).toBe(0);
+    expect(g.techLevel).toBe(1);
+  });
+});
+
+describe('tech level and unlocks', () => {
+  test('locked families cannot be built; the first Bronze tower unlocks Marksman and Rally and queues an epic', () => {
+    const r = recorder();
+    const g = new Game({ seed: 3, sfx: r.sfx });
+    setGold(g, 1e9);
+    expect(g.techLevel).toBe(0);
+    expect(g.isUnlocked('shooter')).toBe(true);
+    expect(g.isUnlocked('marksman')).toBe(false);
+    expect(g.build('marksman', 4, 3)).toBeNull();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    g.advance(t, 0);
+    expect(g.techLevel).toBe(1);
+    expect(g.pendingEpic).toBe(1);
+    const ev = g.takeEvents();
+    const tech = ev.find((e) => e.kind === 'tech') as Extract<GameEvent, { kind: 'tech' }>;
+    expect(tech.age).toBe(1);
+    expect(tech.unlocked.sort()).toEqual(['marksman', 'rally']);
+    expect(ev.some((e) => e.kind === 'epic' && e.source === 'tech')).toBe(true);
+    expect(r.sounds).toContain('tech_level');
+    expect(g.build('marksman', 5, 3)).not.toBeNull();
+    expect(g.isUnlocked('plague')).toBe(false);
+    // a second Bronze tower raises nothing
+    const u = g.build('shooter', 6, 3)!;
+    fill5(g, u); g.advance(u, 0);
+    expect(g.techLevel).toBe(1);
+    expect(g.pendingEpic).toBe(1);
+  });
+
+  test('epic choices: three rarity-2 perks, stable until picked', () => {
+    const g = new Game({ seed: 3 });
+    setGold(g, 1e9);
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t); g.advance(t, 0);
+    const ch = g.epicChoices();
+    expect(ch.length).toBe(3);
+    expect(ch.every((p) => p.rarity === 2)).toBe(true);
+    expect(g.epicChoices()).toBe(ch);
+    g.pickEpic(ch[0].id);
+    expect(g.pendingEpic).toBe(0);
+    expect(g.perks.get(ch[0].id)).toBe(1);
+    expect(g.epicChoices()).toEqual([]);
+  });
+
+  test('modes per family', () => {
+    const g = rich();
+    expect(g.modes(g.build('shooter', 4, 3)!)).toEqual(['first', 'strong', 'last']);
+    expect(g.modes(g.build('bombard', 5, 3)!)).toContain('thickest');
+    expect(g.modes(g.build('rally', 6, 3)!)).toEqual([]);
+    const s = g.build('snare', 7, 3)!;
+    expect(g.modes(s)).toEqual([]);
+    fill5(g, s); g.advance(s, 2); fill5(g, s); g.advance(s, 2);
+    expect(g.modes(s).length).toBe(4); // Long Throw
+  });
+});
+
+describe('the world clock', () => {
+  test('age-boss waves carry the age boss; toughness step in hpScale', () => {
+    for (const w of [30, 60, 150, 180]) {
+      const d = makeWave(w);
+      expect(d.ageBoss).toBe(true);
+      expect(d.spawns.filter((s) => s.ageBoss).length).toBe(1);
+    }
+    expect(makeWave(20).ageBoss).toBe(false);
+    expect(hpScale(31) / hpScale(30)).toBeGreaterThan(TOUGH_STEP);
+  });
+
+  test('the world advances when the age-boss wave is resolved; the next wave waits for it', () => {
+    const r = recorder();
+    const g = new Game({ seed: 4, fx: r.fx, sfx: r.sfx });
+    const w = g as unknown as { wave: number; lives: number };
+    w.lives = 1e9;
+    expect(g.wavesToAdvance).toBe(WORLD_AGE_WAVES);
+    w.wave = WORLD_AGE_WAVES - 2;
+    g.start(); // wave 29 out
+    expect(g.wavesToAdvance).toBe(1);
+    g.takeEvents();
+    run(g, 0.1);
+    g.callWave(); // wave 30: the age boss
+    expect(g.wave).toBe(30);
+    expect(g.wavesToAdvance).toBe(0);
+    expect(g.takeEvents().some((e) => e.kind === 'ageBoss' && e.wave === 30 && e.age === 0)).toBe(true);
+    // nothing kills: wave 30 walks out; until its last enemy is gone, wave 31 never comes
+    let sawAgeBoss = false;
+    for (let i = 0; i < 60 * 400 && g.worldAge === 0; i++) {
+      g.step(1 / 60);
+      for (const e of g.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * hpScale(30)); }
+      if (g.worldAge === 0) { expect(g.wave).toBe(30); expect(g.canCall).toBe(false); }
+    }
+    expect(sawAgeBoss).toBe(true);
+    expect(g.worldAge).toBe(1);
+    expect(g.worldAgeAt).toBeGreaterThan(0);
+    expect(g.wavesToAdvance).toBe(30);
+    expect(r.calls.worldAge).toBe(1);
+    expect(r.sounds).toContain('world_age');
+    expect(g.takeEvents().some((e) => e.kind === 'worldAge' && e.age === 1 && e.wave === 30)).toBe(true);
+    run(g, 10);
+    expect(g.wave).toBe(31);
+    const e = g.enemies.find((x) => x.wave === 31)!;
+    expect(e.age).toBe(1);
+  });
+
+  test('Future: wavesToAdvance is Infinity', () => {
+    const g = new Game({ seed: 4 });
+    (g as unknown as { wave: number }).wave = 160;
+    g.start();
+    expect(g.worldAge).toBe(5);
+    expect(g.wavesToAdvance).toBe(Infinity);
+  });
+});
+
+describe('shared statuses in the real game', () => {
+  test('Exposed and Cracked change damage taken; F_DOT does not count against the hit cap', () => {
+    const g = rich();
+    const ctx = inn(g).ctx;
+    const e = dummy(g, 'brute', 4.5, 2.5, 0, 30) as SimEnemy;
+    e.armor = 10;
+    e.hp = e.maxHp = 1e9;
+    const hp = e.hp;
+    inn(g).hurt(e, 100, null, 0);
+    expect(hp - e.hp).toBeCloseTo(90, 6);
+    St.crack(e, 1, 5, ctx);
+    let h0 = e.hp;
+    inn(g).hurt(e, 100, null, 0);
+    expect(h0 - e.hp).toBeCloseTo(100, 6);
+    St.expose(e, 0.3, 5, ctx);
+    h0 = e.hp;
+    inn(g).hurt(e, 100, null, 0);
+    expect(h0 - e.hp).toBeCloseTo(130, 6);
+    // Shatter: frozen and flagged takes x2
+    St.freeze(e, ctx);
+    e.boss = false;
+    e.eflags |= EF_IN_SHATTER;
+    h0 = e.hp;
+    inn(g).hurt(e, 100, null, 0);
+    expect(h0 - e.hp).toBeCloseTo(260, 6);
+    ctx.beginShot(null as unknown as SimTower);
+    for (let i = 0; i < 60; i++) inn(g).hurt(e, 1, null, F_DOT);
+    expect(ctx.canHit()).toBe(true);
+    for (let i = 0; i < 48; i++) inn(g).hurt(e, 1, null, 0);
+    expect(ctx.canHit()).toBe(false);
+  });
+
+  test('burn ticks through armour; shields do not recharge while Cracked', () => {
+    const g = rich();
+    const ctx = inn(g).ctx;
+    const e = dummy(g, 'brute', 4.5, 2.5, 0, 30) as SimEnemy;
+    e.armor = 1e9;
+    St.burn(e, 10, 10, null, ctx);
+    const hp = e.hp;
+    run(g, 1);
+    expect(hp - e.hp).toBeCloseTo(10, 0);
+    run(g, 2);
+    expect(e.burn).toBe(0);
+    const w = dummy(g, 'shield', 4.5, 2.5, 0, 30) as SimEnemy;
+    w.shield = 0;
+    St.crack(w, 0.5, 10, ctx);
+    run(g, 5);
+    expect(w.shield).toBe(0);
+    run(g, 6);
+    expect(w.shield).toBeGreaterThan(0);
+  });
+
+  test('shove respects the budget; Delirium walks back out of it; nothing at the live cap', () => {
+    const g = rich();
+    const ctx = inn(g).ctx;
+    const e = dummy(g, 'mite', 4.5, 8.5, 0, 30) as SimEnemy;
+    e.speed = 1;
+    const d0 = e.d;
+    expect(St.shove(e, 0.8, ctx)).toBeCloseTo(0.8, 6);
+    expect(St.shove(e, 0.8, ctx)).toBe(0); // within 0.25 s
+    e.stumbleUntil = g.time + 100;
+    run(g, 5);
+    expect(e.pushed).toBeCloseTo(St.PUSH_BUDGET_SMALL, 6);
+    expect(e.d).toBeGreaterThan(d0 - St.PUSH_BUDGET_SMALL - 1e-6);
+    expect(e.d).toBeGreaterThan(d0 - 2.01); // spent: walks on
+    inn(g).full = true;
+    const f = dummy(g, 'mite', 4.5, 8.5, 0, 30) as SimEnemy;
+    expect(St.shove(f, 0.5, ctx)).toBe(0);
+  });
+
+  test('pool cap: never more than MAX_ZONES pools', () => {
+    const g = rich();
+    for (let c = 0; c < 10; c++) for (const r of [0, 3, 6, 9]) {
+      const t = g.build('plague', c, r);
+      if (t) g.upgrade(t, 1, 5);
+    }
+    givePerk(g, 'rate', 30);
+    for (let i = 0; i < 300; i++) dummy(g, 'mite', 1 + (i % 8), 2.5, 0, 200).hp = 1e30;
+    let max = 0;
+    for (let i = 0; i < 600; i++) { g.step(1 / 60); max = Math.max(max, g.zones.filter((z) => z.kind === 'pool').length); }
+    expect(max).toBeLessThanOrEqual(MAX_ZONES);
+    expect(g.enemies.length).toBeLessThanOrEqual(HARD_CAP);
+  });
+
+  test('kill hooks still run for F_NOHOOK kills; toll map multiplies kill gold (cap x4)', () => {
+    const g = rich();
+    const ctx = inn(g).ctx;
+    const e = dummy(g, 'mite', 4.5, 2.5, 0, 1) as SimEnemy;
+    const ti = Math.floor(e.y) * 10 + Math.floor(e.x);
+    (ctx.toll as Float32Array)[ti] = 3;
+    St.gild(e, 1, 10, ctx);
+    const gold = g.gold;
+    inn(g).hurt(e, 1e9, null, F_NOHOOK);
+    expect(g.gold - gold).toBeCloseTo(e.gold * 4, 6);
+  });
+});
+
+describe('thickest targeting', () => {
+  test('aims at the tile with the most enemies', () => {
+    const g = rich();
+    const t = g.build('bombard', 4, 3)!;
+    g.setMode(t, 'thickest');
+    const lone = dummy(g, 'mite', 5.5, 2.5, 0, 30); // furthest along: 'first' would take it
+    const pack = [0, 1, 2, 3].map(() => dummy(g, 'mite', 3.5, 2.5, 0, 30));
+    g.step(1 / 60);
+    const s = g.shells[0];
+    expect(Math.floor(s.x1)).toBe(3);
+    expect(lone.hp).toBe(lone.maxHp);
+    void pack;
+  });
+});

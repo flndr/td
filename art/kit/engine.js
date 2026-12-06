@@ -299,9 +299,13 @@ export function renderSprite(model, win, ppt, opts = {}) {
       const o = (y * W + x) * 4;
       if (a > 0) {
         r /= a; g /= a; b /= a;
-        rgba[o] = toSRGB(tone(r * exposure));
-        rgba[o + 1] = toSRGB(tone(g * exposure));
-        rgba[o + 2] = toSRGB(tone(b * exposure));
+        // hue-preserving tone map: the curve is applied to the brightest channel and the colour is scaled,
+        // so lit team red stays red instead of washing out to salmon; 25% per-channel for natural highlights
+        r *= exposure; g *= exposure; b *= exposure;
+        const m = Math.max(r, g, b, 1e-6), sc = tone(m) / m;
+        rgba[o] = toSRGB(0.75 * r * sc + 0.25 * tone(r));
+        rgba[o + 1] = toSRGB(0.75 * g * sc + 0.25 * tone(g));
+        rgba[o + 2] = toSRGB(0.75 * b * sc + 0.25 * tone(b));
         rgba[o + 3] = Math.round(Math.min(1, a * inv) * 255);
       }
       shadow[y * W + x] = Math.round(Math.min(1, s * inv) * 255);

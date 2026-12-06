@@ -34,7 +34,7 @@ export function recorder(): Rec {
 }
 
 /** A game with lots of gold (internals poked through a cast; tests only). */
-export function rich(opts: GameOptions = {}, gold = 1e9): Game {
+export function rich(opts: GameOptions = {}, gold = 1e15): Game {
   const g = new Game({ seed: 42, ...opts });
   (g as unknown as { gold: number }).gold = gold;
   unlockAll(g);

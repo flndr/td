@@ -205,7 +205,7 @@ export function hpScale(w: number): number {
  *  falling linearly to x1 at wave EARLY_HP.until, so the late game is unchanged. Kill gold x EARLY_HP.gold on the
  *  same curve, so a player who spends everything keeps up while one who stands still falls behind. hpScale carries the regular factor;
  *  bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { start: 5, mul: 12, boss: 1.6, gold: 1.8, peak: 60, until: 100 };
+export const EARLY_HP = { start: 4, mul: 6, boss: 1.6, gold: 1.8, peak: 60, until: 100 };
 /** The factor m at wave w: from `start` (regular health) or m (boss, gold) at wave 1 up to m at the peak, then
  *  falling linearly to x1 at `until`. */
 function fade(m: number, w: number, start = m): number {
@@ -235,7 +235,7 @@ export function mulberry32(a: number): () => number {
   };
 }
 
-export const MAX_PER_WAVE = 900;
+export const MAX_PER_WAVE = 650;
 /** Seconds over which a wave's enemies spawn: base + perWave x w, at most max. Shorter = denser crowds that fill
  *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
 export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };

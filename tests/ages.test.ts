@@ -432,7 +432,7 @@ describe('shared statuses in the real game', () => {
   });
 
   test('kill hooks still run for F_NOHOOK kills; toll map multiplies kill gold (cap x4)', () => {
-    const g = rich();
+    const g = rich({}, 1e6); // small enough that a few gold are exact in floating point
     const ctx = inn(g).ctx;
     const e = dummy(g, 'mite', 4.5, 2.5, 0, 1) as SimEnemy;
     const ti = Math.floor(e.y) * 10 + Math.floor(e.x);

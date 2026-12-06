@@ -32,6 +32,7 @@ const N = {
   chargeDur: num('storm.static.2', 'duration'), arcShare: num('storm.static.2', 'arc_share'),
   arcsPerS: num('storm.static.2', 'arcs_per_s'), slowedMul: num('storm.static.2', 'slowed_mul'),
   frozenMul: num('storm.static.2', 'frozen_mul'),
+  treeFalloff: num('storm.fork.3', 'falloff'), clapFalloff: num('storm.thunder.1', 'falloff'),
   ovTick: num('storm.static.3', 'tick'), ovMax: num('storm.static.3', 'max_targets'),
   ovDmg: num('storm.static.3', 'damage'), ovJumps: num('storm.static.3', 'extra_jump'),
 };
@@ -44,6 +45,12 @@ const HIT_CAP = 48;          // FINAL.md limits: hits per shot (game.ts HIT_CAP 
 const MAX_SEGS = 64;         // FINAL.md limits: bolt segments per shot
 const BOLT_PTS = 16;         // points per bolt polyline the renderers keep (fx.ts BOLT_PTS)
 const FALLOFF = 0.85;        // the core chain's falloff per jump / generation (game.ts fireTesla)
+const FALLOFF_MIN = 0.3;     // ... never below 30% (game.ts fireTesla)
+/** Damage a hit `g` generations from the first one takes when each generation loses `loss` of it. */
+const fall = (dmg: number, loss: number, g: number) => dmg * Math.max(FALLOFF_MIN, Math.pow(1 - loss, g));
+/** Whether every damage in `ds` is one of the falloff steps of `dmg` with `loss` per generation. */
+const onSteps = (ds: number[], dmg: number, loss: number) =>
+  ds.every((d) => { for (let g = 0; g <= HIT_CAP; g++) if (Math.abs(d - fall(dmg, loss, g)) < 1e-6 * dmg) return true; return false; });
 const BASE_JUMP = 1.6;       // the core chain's jump range (game.ts TESLA_JUMP)
 const WELD_MIN_CHAIN = 2;    // Arc Welder rule text: "chain -1 (at least 2)"
 const SKY_WARN = 0.6;        // Skystrike rule text: the marker shows 0.6 s before the strike lands
@@ -179,7 +186,7 @@ describe('storm: Fork path', () => {
     expect(h.fx.count('ability_storm.fork.2')).toBe(SPARKS);
   });
 
-  test('fork.3 Storm Tree: wider first split, no falloff, never past the hit cap on a huge crowd', () => {
+  test('fork.3 Storm Tree: wider first split, its own falloff (data), never past the hit cap on a huge crowd', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [3, 0, 0], lv: [0, 0, 12] });
     const es = crowd(h, 200);
@@ -191,8 +198,18 @@ describe('storm: Fork path', () => {
     expect(p.queries).toBeLessThanOrEqual(HIT_CAP);
     expect(p.segs).toBeLessThanOrEqual(MAX_SEGS);
     expect(p.maxPts).toBeLessThanOrEqual(BOLT_PTS);
-    const dmg = new Set(es.filter((e) => e.hp < e.maxHp).map((e) => Math.round((e.maxHp - e.hp) * 1e6)));
-    expect(dmg.size).toBe(1); // no falloff
+    const ds = es.filter((e) => e.hp < e.maxHp).map((e) => e.maxHp - e.hp);
+    const loss = Math.min(1 - FALLOFF, N.treeFalloff);
+    expect(onSteps(ds, t.s.dmg, loss)).toBe(true);
+    if (loss === 0) expect(new Set(ds.map((d) => Math.round(d * 1e6))).size).toBe(1); // no falloff at all
+    // without Storm Tree (Leaping Arc alone) the same crowd shows the core's falloff
+    const h2 = harness();
+    const t2 = h2.tower('storm', { at: AT, paths: [2, 0, 0], lv: [0, 0, 12] });
+    const es2 = crowd(h2, 200);
+    h2.fire(t2);
+    const ds2 = es2.filter((e) => e.hp < e.maxHp).map((e) => e.maxHp - e.hp);
+    expect(onSteps(ds2, t2.s.dmg, 1 - FALLOFF)).toBe(true);
+    expect(Math.min(...ds2)).toBeLessThan(t2.s.dmg * FALLOFF + 1e-6);
   });
 
   test('fork.3 first generation: the first strike splits wider than Fork does', () => {
@@ -222,7 +239,7 @@ describe('storm: Fork path', () => {
 });
 
 describe('storm: Thunder path', () => {
-  test('thunder.1 Thunderclap: slower, harder, more jumps, no falloff, charging mark, shake', () => {
+  test('thunder.1 Thunderclap: slower, harder, more jumps, its own falloff (data), charging mark, shake', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
     const t = h.tower('storm', { at: AT2, paths: [0, 1, 0] });
@@ -235,7 +252,10 @@ describe('storm: Thunder path', () => {
     h.fire(t);
     const hit = es.filter((e) => e.hp < e.maxHp);
     expect(hit.length).toBe(Math.min(HIT_CAP, 1 + t.s.chain));
-    for (const e of hit) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg);
+    // a linear chain: the i-th strongest hit is i generations out
+    const ds = hit.map((e) => e.maxHp - e.hp).sort((x, y) => y - x);
+    const loss = Math.min(1 - FALLOFF, N.clapFalloff);
+    ds.forEach((d, i) => expect(d).toBeCloseTo(fall(t.s.dmg, loss, i)));
     expect(h.fx.count('shake')).toBe(1);
     expect(h.fx.count('ability_storm.thunder.1')).toBe(1);
     // a combat proc sound, never the pick fanfare
@@ -299,9 +319,11 @@ describe('storm: Thunder path', () => {
     expect(h.fx.count('ability_storm.thunder.3')).toBe(2); // strike
     const struck = knot.filter((e) => e.hp < e.maxHp);
     expect(struck.length).toBeGreaterThan(1);
-    // no falloff (Thunderclap): every struck enemy takes x3; the main one also takes Rebound's spare jumps
+    // Thunderclap's falloff (data) on a x damage_mul strike; the main one also takes Rebound's spare jumps
     const low = Math.min(...struck.map((e) => e.maxHp - e.hp));
-    expect(low).toBeCloseTo(t.s.dmg * N.headDmg);
+    const clapLoss = Math.min(1 - FALLOFF, N.clapFalloff);
+    if (clapLoss === 0) expect(low).toBeCloseTo(t.s.dmg * N.headDmg);
+    else expect(low).toBeGreaterThanOrEqual(t.s.dmg * N.headDmg * FALLOFF_MIN - 1e-6);
     expect(boss.hp).toBe(boss.maxHp);
     h.step(EVERY + SKY_WARN); // next marker one period after the strike, its strike SKY_WARN later
     expect(boss.hp).toBeLessThan(boss.maxHp); // alternates to the boss

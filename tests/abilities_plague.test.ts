@@ -10,6 +10,9 @@ import { plagueState } from '../src/abilities/plague';
 import * as St from '../src/abilities/statuses';
 import { EF_CARRIER } from '../src/data/marks';
 import { TRACK_STEP } from '../src/config';
+import { TIERS } from '../src/data/abilities';
+import { fmtNum } from '../src/abilities/cards';
+import { PCT_HIT_MUL } from '../src/abilities/api';
 import { F_DOT, F_PIERCE, F_QUIET, type SimEnemy, type SimTower, type SimZone } from '../src/abilities/api';
 
 // ---- tier numbers from the data
@@ -35,6 +38,7 @@ const BOG_SLOW = num('plague.flood.4', 'slow');
 const BOG_CAP = num('plague.flood.4', 'life_cap');
 const ACID_CRACK = num('plague.corrosion.1', 'cracked');
 const ACID_MUL = num('plague.corrosion.1', 'shield_mul');
+const ACID_EXPOSED = typeof TIERS['plague.corrosion.1'].numbers.exposed === 'number' ? TIERS['plague.corrosion.1'].numbers.exposed as number : 0.15;
 const BU_PER = num('plague.corrosion.2', 'per_second');
 const BU_MAX = num('plague.corrosion.2', 'max_mul');
 const W_PER = num('plague.corrosion.3', 'per_second');
@@ -433,22 +437,26 @@ describe('C1 Acid Bath', () => {
     h.step(0.02);
     expect(St.isCracked(e, h.ctx.time)).toBe(true);
     expect(St.armorNow(e, h.ctx.time)).toBeCloseTo(5 * (1 - Math.min(St.CRACKED_CAP, ACID_CRACK)));
+    // poisoned by it: also Exposed (shared status, capped)
+    expect(St.exposedMul(e, h.ctx.time)).toBeCloseTo(1 + Math.min(St.EXPOSED_CAP, ACID_EXPOSED));
+    const X = St.exposedMul(s, h.ctx.time);
     // its poison ticks (F_DOT) eat shield at the multiplier; a plain hit does not
     const DOT = F_PIERCE | F_QUIET | F_DOT;
     h.hit(t, s, 1, DOT);
-    expect(sh0 - s.shield).toBeCloseTo(ACID_MUL);
+    expect(sh0 - s.shield).toBeCloseTo(ACID_MUL * X);
     h.hit(t, s, 1, F_PIERCE);
-    expect(sh0 - s.shield).toBeCloseTo(ACID_MUL + 1);
+    expect(sh0 - s.shield).toBeCloseTo((ACID_MUL + 1) * X);
     expect(s.hp).toBe(hp0);
     // a tick bigger than the shield: the multiplier only on the shield part, the rest hits health normally
     const left = s.shield;
     h.hit(t, s, left, DOT);
     expect(s.shield).toBe(0);
-    expect(hp0 - s.hp).toBeCloseTo(left * (1 - 1 / ACID_MUL));
+    expect(hp0 - s.hp).toBeCloseTo((2 * left - left / ACID_MUL) * X - left);
     h.step(1.5);
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
+    expect(St.exposedMul(e, h.ctx.time)).toBe(1);
   });
-  test('poison from another tower does not crack', () => {
+  test('poison from another tower does not crack or expose', () => {
     const h = harness();
     plagueTower(h, [0, 0, 1]);
     const o = plagueTower(h, [0, 0, 0], { at: [6, 3] });
@@ -456,6 +464,7 @@ describe('C1 Acid Bath', () => {
     St.poison(e, 5, 3, o, h.ctx);
     h.step(1);
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
+    expect(St.exposedMul(e, h.ctx.time)).toBe(1);
   });
 });
 
@@ -494,6 +503,20 @@ describe('C3 Wither', () => {
     expect(e.hp).toBeCloseTo(e.maxHp);
     h.step(5);
     expect(e.maxHp / e.maxHp0).toBeCloseTo(W_FLOOR);
+  });
+});
+
+describe('C3 Wither cap', () => {
+  test('on a huge enemy the shrink per second is capped at a multiple of the tower\'s own hit', () => {
+    const h = harness();
+    const t = plagueTower(h, [0, 0, 3]);
+    const e = h.enemy('boss', { d: 7, hp: 1e12 });
+    const m0 = e.maxHp;
+    for (let i = 0; i < 4; i++) { St.poison(e, 0.01, 3, t, h.ctx); h.step(1); }
+    const perS = (m0 - e.maxHp) / 4;
+    expect(perS).toBeGreaterThan(0);
+    expect(perS).toBeLessThanOrEqual(PCT_HIT_MUL * t.s.dmg * 1.1);
+    expect(perS).toBeLessThan(m0 * W_PER);
   });
 });
 
@@ -861,7 +884,7 @@ describe('real game: pick cards', () => {
     const t = g.build('plague', spots(g, 2.6)[0].c, spots(g, 2.6)[0].r)!;
     const cards = g.pickOffer(t, false);
     const flood = cards.find((c) => c.tierId === 'plague.flood.1')!;
-    const fmt = (v: number) => String(+v.toFixed(2));
+    const fmt = fmtNum;
     expect(flood.numbers).toContain(fmt(t.s.radius));
     expect(flood.numbers).toContain(fmt(FL_RADIUS * t.s.radius));
     expect(flood.after.radius).toBeCloseTo(FL_RADIUS * t.s.radius);

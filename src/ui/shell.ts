@@ -61,24 +61,29 @@ const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.re
 /** "Targets 2 → 3 · DPS 96 → 144" (PickCard.numbers) into the segments the pick card draws. */
 // The simulation's card lines print big numbers in full ("32,300,000"); the interface shows every number
 // with one formatter. Direction (gain / loss) is read before reformatting.
-// Card numbers arrive as finished text (cardLine); the interface's rule for them: from 10 up no decimals (gold,
-// damage, percentages), one decimal from 1 to 10, two below 1; big numbers through the one formatter.
-const num1 = (v: number): string => (v >= 1000 ? fmt(Math.round(v)) : v >= 10 ? String(Math.round(v)) : v >= 1 ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
+// Card numbers arrive as finished text from the simulation (its own number format: no decimals from 10 up, one
+// below 10, rates with "/s"); only a big number still printed in full ("32,300,000") goes through the one
+// formatter. Numbers with a suffix ("12.4K") or after an "x" are left exactly as they are.
 const refmt = (str: string): string =>
-  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m, at: number, all: string) => (/[x×]/i.test(all[at - 1] ?? '') ? m : num1(parseFloat(m.replace(/,/g, '')))));
+  str.replace(/\d[\d,]*(?:\.\d+)?/g, (m, at: number, all: string) => {
+    if (/[x×]/i.test(all[at - 1] ?? '') || /[KMBTQe]/.test(all[at + m.length] ?? '')) return m;
+    const v = parseFloat(m.replace(/,/g, ''));
+    return v >= 10000 ? fmt(v) : m;
+  });
 /** A rate without its unit gets "/s" ("Rate 1.55 -> 0.51" reads "Rate 1.6 -> 0.51/s"). */
 const withUnit = (label: string, after: string): string => (/\brate\b/i.test(label) && !/\/\s*s\b|%|x\d|\bs\b/i.test(after) ? after + '/s' : after);
 
+/** withDps: the sheet shows DPS figures at all (false on every card as soon as one card's figure is unknown). */
 function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   if (!card || !card.tierId) return [];
   const segs = fillCardNumbers(card.numbers.replace(/→/g, '->').replace(/ · /g, ';'), {})
     .map((sg): CardNumberSeg => (sg.kind === 'change' ? { ...sg, before: refmt(sg.before), after: withUnit(sg.label, refmt(sg.after)) } : { kind: 'text', text: refmt(sg.text) }));
   const b = card.before.dps; const a = card.after.dps;
-  const known = card.before.dpsKnown !== false && card.after.dpsKnown !== false;
+  const known = withDps && card.before.dpsKnown !== false && card.after.dpsKnown !== false;
   // dpsKnown false: the build's damage per second is not an honest sum (bounces, volleys...): no DPS figure,
   // not even the one a card template prints.
   if (!known) return segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim())));
-  if (withDps && known && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
+  if (known && b > 0 && a > 0 && Math.abs(a - b) / b > 0.005 && !/dps/i.test(card.numbers)) {
     segs.push({ kind: 'change', label: 'DPS', before: fmt(b), after: fmt(a), dir: a < b ? 'loss' : 'gain' });
   }
   return segs;
@@ -653,7 +658,9 @@ export function startApp(impl: Impl): void {
       pickIndex = sum3(split);
       current = SLOT_OF[t.lastPick as PathIx];
     }
-    const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, true))) as PickOffer['numbers'];
+    // One rule for the whole sheet: if any card's DPS is unknown (before or after), no card shows a DPS figure.
+    const sheetDps = cards.every((c) => !c.tierId || (c.before.dpsKnown !== false && c.after.dpsKnown !== false));
+    const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, sheetDps))) as PickOffer['numbers'];
     const aq = forAdvance ? game.advanceQuote(t) : null;
     const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
     const moreAfter = reason === 'change' ? 0 : (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;

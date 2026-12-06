@@ -933,7 +933,10 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const e = dummy(g, 'brute', 2.5, 2.5, 0, 35) as SimEnemy;
     e.hp = e.maxHp = 1e15;
     play(g, 6, 0);
-    expect(g.familyView!(R).liveMul).toBeGreaterThan(1.3);
+    expect(R.ab[5]).toBeGreaterThan(0.3); // Crescendo ramped
+    // shown as delivered: the ramp, limited by the boost cap on its champion
+    const lim = (BOOST_CAP - 1) / (R.s.buffDmg * CHAMP);
+    expect(g.familyView!(R).liveMul).toBeCloseTo(Math.max(1, Math.min(1 + R.ab[5], lim)), 9);
   });
 
   test('the boost cap: a Future Kingmaker delivers at most the cap, and the panel\'s live multiplier says so', () => {

@@ -6,7 +6,7 @@ import { harness, type Harness } from './harness';
 import { COLS, ROWS, SCENERY_TILES } from '../src/config';
 import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
-import type { AbilityCtx, SimEnemy, SimTower } from '../src/abilities/api';
+import { HIT_CAP, type AbilityCtx, type SimEnemy, type SimTower } from '../src/abilities/api';
 import { Game } from '../src/game';
 import { fmtNum } from '../src/abilities/cards';
 import { advanceTo, dAt, rich, run } from './helpers';
@@ -100,7 +100,6 @@ const JP_CH = num('treasury.patron.4', 'chance');
 const W_COST = num('treasury.patron.5', 'cost_wave_gold');
 const W_GROWTH = num('treasury.patron.5', 'growth');
 const CAP = St.GILD_CAP;
-const HIT_CAP = 48;                             // api.ts: hits per shot (shared limit, not tier data)
 const MAX_MUL = Math.max(1, JP_HIGH, JP_LOW);   // the most one payout can be multiplied by
 const SHAKE_STEP = 0.1;                         // rule text of Shakedown ("10% ... for each 10%"), not a data number
 const ARMOUR_FLOOR = 0.3;                       // the core's (and harness's) armour floor: a hit keeps 30%
@@ -404,21 +403,34 @@ describe('Mercenaries path', () => {
     expect(t.ab[AB_BANK]).toBe(0);
   });
 
-  test('Siege Crew: each shot blasts around its target; a shot never exceeds the per-shot hit cap', () => {
+  test('Siege Crew: the target takes the full shot, the others in the blast share a fixed part of it; the hit cap holds', () => {
+    const SHARE = num('treasury.mercenaries.3', 'blast_share');
+    const R = num('treasury.mercenaries.3', 'radius');
+    const p: P = [0, 3, 0];
+    // one target at the very front, two neighbours inside its blast, nothing else on the board
     const h = mk();
-    const { t } = byLane(h, [0, 3, 0]);
-    const front = h.enemy('mite', { d: 20, hp: 1e6, armor: 0 });
-    const side = h.enemy('mite', { d: 20 + num('treasury.mercenaries.3', 'radius') * 0.4, hp: 1e6, armor: 0 });
-    for (let i = 0; i < SHOTS; i++) h.enemy('mite', { d: 2 + i, hp: 1e6, armor: 0 });
+    const { t } = byLane(h, p);
+    const front = h.enemy('mite', { d: 30, hp: 1e12, armor: 0 });
+    const n1 = h.enemy('mite', { d: 30 - R * 0.3, hp: 1e12, armor: 0 });
+    const n2 = h.enemy('mite', { d: 30 - R * 0.6, hp: 1e12, armor: 0 });
     timer(h, t);
-    expect(side.hp).toBeLessThan(1e6);
-    expect(front.hp).toBeLessThan(1e6);
+    const total = MERC_RATIO * frac(p).hire * t.s.income * h.ctx.hpPerGold;
+    const per = total / SHOTS;
+    // every shot goes to one of the three (they are the front); each shot: its target per, the other two per*SHARE/2
+    const sum = [front, n1, n2].reduce((s, e) => s + (1e12 - e.hp), 0);
+    expect(sum).toBeCloseTo(SHOTS * per * (1 + SHARE), 3);
     expect(h.fx.count('ability_treasury.mercenaries.3')).toBe(SHOTS);
-    // a knot of 200 enemies: each shot stops at the per-shot hit cap
+    // a lone target takes exactly the volley: no blast share is created from nothing
+    const h1 = mk();
+    const b1 = byLane(h1, p);
+    const lone = h1.enemy('mite', { d: 30, hp: 1e12, armor: 0 });
+    timer(h1, b1.t);
+    expect(1e12 - lone.hp).toBeCloseTo(MERC_RATIO * frac(p).hire * b1.t.s.income * h1.ctx.hpPerGold, 3);
+    // a knot of 200: the bystanders share the blast part (it does not grow with the crowd); the hit cap holds
     const h2 = mk();
-    const b = byLane(h2, [0, 3, 0]);
+    const b = byLane(h2, p);
     const knot: SimEnemy[] = [];
-    for (let i = 0; i < 200; i++) knot.push(h2.enemy('mite', { d: 10, hp: 1e9, armor: 0 }));
+    for (let i = 0; i < 200; i++) knot.push(h2.enemy('mite', { d: 10, hp: 1e12, armor: 0 }));
     let shot = 0, worst = 0;
     const begin = h2.ctx.beginShot, hurt = h2.ctx.hurt;
     const c = h2.ctx as unknown as { beginShot: typeof begin; hurt: typeof hurt };
@@ -427,9 +439,9 @@ describe('Mercenaries path', () => {
     timer(h2, b.t);
     expect(worst).toBeGreaterThan(1);
     expect(worst).toBeLessThanOrEqual(HIT_CAP);
-    // crowd falloff: no enemy takes more than the whole volley would give one target
-    const total = MERC_RATIO * frac([0, 3, 0]).hire * b.t.s.income;
-    for (const e of knot) expect(1e9 - e.hp).toBeLessThanOrEqual(total + 1e-6);
+    const all = knot.reduce((s, e) => s + (1e12 - e.hp), 0);
+    const total2 = MERC_RATIO * frac(p).hire * b.t.s.income * h2.ctx.hpPerGold;
+    expect(all).toBeLessThanOrEqual(total2 * (1 + SHARE) + 1e-6);
   });
 
   test('Paymaster: towers within its reach fire faster (strongest wins); not the Treasury itself, not other Treasuries', () => {

@@ -24,7 +24,7 @@ import { defineFamily, num, tier } from './define';
 import { BIG_R, GILD_CAP, gild, slow } from './statuses';
 import { F_NOHOOK, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { EF_FAMILY, TM_PAID, TM_PATRON } from '../data/marks';
-import { COLS, ROWS, SPLASH_SOFTCAP } from '../config';
+import { COLS, ROWS } from '../config';
 import type { PathPoint, Tower } from '../types';
 
 // ---------------------------------------------------------------------------------------------------------

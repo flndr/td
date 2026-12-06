@@ -2,27 +2,86 @@
 // a trampled game trail. A rock face with a cave mouth at the top-left (the entrance), dense forest along
 // the rest of the north edge, and the camp palisade with its gateway and a bonfire along the south edge.
 import * as K from '../../kit/index.js';
-import { rockMat, woodMat, boneMat, ropeMat, stoneLump, stoneRing } from './lib.js';
+import { rockMat, woodMat, boneMat, ropeMat, stoneLump, stoneRing, boneRod } from './lib.js';
 const { THREE } = K;
 
 // a calmer, slightly mossier grass than the kit's default, same darkness
 export const BROOK = [[8.75, -0.7], [8.8, -0.1], [9.05, 0.45], [9.3, 0.95], [9.45, 1.25]];
 const POND = [9.48, 1.5, 0.4, 0.3];
+// flat rock breaking through the meadow (x, y, size): on open ground, never on the trail
+const ROCKS = [[7.3, 3.45, 0.15], [0.42, 6.6, 0.12], [9.4, 9.7, 0.14], [2.6, 12.85, 0.13], [5.2, 7.4, 0.1], [3.3, 0.9, 0.12],
+  [6.55, 10.4, 0.13], [9.45, 5.55, 0.11], [0.5, 9.8, 0.11], [3.6, 4.15, 0.09], [6.2, 1.3, 0.1], [2.3, 6.4, 0.08], [7.6, 12.3, 0.1]];
 const WILD = { c: [[33, 45, 29], [43, 56, 35], [55, 66, 41]], blade: [100, 104, 74], dark: [18, 25, 16], dry: [78, 74, 50] };
+
+/** Distance (tiles) from any board point to the lane's centre line: a coarse grid, sampled bilinearly. */
+function laneField(path) {
+  const R = 0.05, x0 = -0.5, y0 = -0.8, nx = Math.ceil(11 / R) + 1, ny = Math.ceil(15.6 / R) + 1;
+  const px = path.px, py = path.py, n = px.length, D = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * R, y = y0 + j * R;
+    let best = 1e9;
+    for (let k = 0; k < n; k += 2) { const d = (px[k] - x) ** 2 + (py[k] - y) ** 2; if (d < best) best = d; }
+    D[j * nx + i] = Math.sqrt(best);
+  }
+  return (x, y) => {
+    const fx = K.clamp((x - x0) / R, 0, nx - 1.001), fy = K.clamp((y - y0) / R, 0, ny - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, a = j * nx + i;
+    return (D[a] * (1 - u) + D[a + 1] * u) * (1 - v) + (D[a + nx] * (1 - u) + D[a + nx + 1] * u) * v;
+  };
+}
+
+/** Untamed land: wild meadow broken into drifts of pale dry grass and dark fern beds, bare trampled
+ *  earth and mud along the game trail, rock breaking through. No straight lines; low contrast; about
+ *  half of the ground stays plain meadow. */
+function wildGround(T, LD) {
+  const mixc = (c, to, w) => { if (w <= 0) return; c[0] += (to[0] - c[0]) * w; c[1] += (to[1] - c[1]) * w; c[2] += (to[2] - c[2]) * w; };
+  T.fn((x, y, c, gx, gy) => {
+    // domain warp: drifts curl and wander, never align with the grid
+    const wx = x + (K.fbm2(x * 0.5 + 3, y * 0.5 + 7, 3) - 0.5) * 1.6, wy = y + (K.fbm2(x * 0.5 - 11, y * 0.5 + 2, 3) - 0.5) * 1.6;
+    const nD = K.fbm2(wx * 0.46 + 60, wy * 0.46 + 9, 4), nF = K.fbm2(wx * 0.52 - 20, wy * 0.52 + 33, 4);
+    const dry = K.smoothstep(0.53, 0.66, nD);
+    const fern = K.smoothstep(0.55, 0.68, nF) * (1 - dry);
+    const h = K.hash2(gx * 3 + 11, (gy >> 1) * 5 + 3), h2 = K.hash2(gx * 7 + 1, gy * 3 + 9);
+    if (dry > 0) {
+      // pale, sun-dried grass: straw-olive with short upright straw strokes (2 px tall)
+      const tone = K.noise2(gx * 0.07, gy * 0.07) * 10;
+      mixc(c, [80 + tone, 78 + tone, 50 + tone * 0.6], dry * 0.62);
+      if (h > 0.86) mixc(c, [128, 120, 80], dry * 0.55 * (h - 0.86) / 0.14 + dry * 0.15);
+    }
+    if (fern > 0) {
+      // fern beds: deep blue-green with feathery lighter fronds (short diagonal strokes)
+      mixc(c, [22, 34, 22], fern * 0.6);
+      const fr = K.noise2((gx + gy) * 0.45, (gx - gy) * 0.12 + 40);
+      if (fr > 0.62) mixc(c, [46, 66, 34], fern * 0.55 * K.smoothstep(0.62, 0.8, fr));
+      if (h2 < 0.08) mixc(c, [12, 18, 12], fern * 0.6);
+    }
+    // the forest's shade falls on the first row of the clearing
+    const sh = K.smoothstep(0.9, -0.1, y + (K.noise2(x * 2, 3) - 0.5) * 0.4) * (x > 3.2 ? 0.28 : 0.12);
+    c[0] *= 1 - sh; c[1] *= 1 - sh; c[2] *= 1 - sh;
+    // trampled verge: bare earth and churned mud fraying out from the trail into the grass
+    const d = LD(x, y);
+    if (d < 0.95) {
+      const reach = 0.5 + (K.fbm2(x * 1.6 + 5, y * 1.6 - 8, 3) - 0.5) * 0.5;
+      const w = K.smoothstep(reach, 0.3, d);
+      if (w > 0) {
+        const keep = K.hash2(gx >> 1, (gy >> 1) + 401) > 0.45 ? (1 - K.smoothstep(0.35, 0.9, w)) * 0.8 : 0;
+        const sp = K.hash2(gx + 3, gy + 17) - 0.5, wet = K.smoothstep(0.58, 0.72, K.fbm2(x * 3.1 + 2, y * 3.1, 3));
+        const earth = [76 + sp * 22, 64 + sp * 18, 46 + sp * 12];
+        mixc(c, earth, w * 0.82 * (1 - keep));
+        mixc(c, [50, 42, 32], w * wet * 0.7);
+        // hoof and paw prints: small dark pits in the mud
+        const pit = K.hash2(Math.floor(gx / 4) + 51, Math.floor(gy / 4) + 9);
+        if (pit > 0.93 && ((gx & 3) === 1 || (gx & 3) === 2) && ((gy & 3) === 1 || (gy & 3) === 2)) mixc(c, [36, 30, 24], w * 0.6);
+      }
+    }
+  });
+}
 
 export default async function board(B) {
   const T = B.ground;
   T.base(WILD, { calm: 0.7, seed: 3 });
-  // large, soft areas of darker, mossier undergrowth and of drier grass: an untouched clearing
-  T.fn((x, y, c) => {
-    const n = K.fbm2(x * 0.45 + 17, y * 0.45 - 3, 3);
-    const moss = K.smoothstep(0.55, 0.72, n) * 0.35, dry = K.smoothstep(0.42, 0.28, n) * 0.18;
-    c[0] = K.mix(c[0], 30, moss); c[1] = K.mix(c[1], 44, moss); c[2] = K.mix(c[2], 24, moss);
-    c[0] = K.mix(c[0], 76, dry); c[1] = K.mix(c[1], 74, dry); c[2] = K.mix(c[2], 50, dry);
-    // the forest's shade falls on the first row of the clearing
-    const sh = K.smoothstep(0.9, -0.1, y + (K.noise2(x * 2, 3) - 0.5) * 0.4) * (x > 3.2 ? 0.28 : 0.12);
-    c[0] *= 1 - sh; c[1] *= 1 - sh; c[2] *= 1 - sh;
-  });
+  const LD = laneField(B.path);
+  wildGround(T, LD);
   T.patches([
     // moss and leaf litter under the forest edge, rocky ground under the cave face
     { x: 0.9, y: -0.3, r: 1.6, ry: 0.42, kind: 'rock', strength: 0.75 },
@@ -31,17 +90,11 @@ export default async function board(B) {
     { x: 8.4, y: -0.3, r: 1.9, ry: 0.42, kind: 'leaves', strength: 0.5 },
     { x: 6.8, y: 0.2, r: 0.8, ry: 0.3, kind: 'moss', strength: 0.55 },
     { x: 3.8, y: 0.25, r: 0.7, ry: 0.28, kind: 'moss', strength: 0.5 },
-    // quiet variety on open ground
-    { x: 4.3, y: 3.6, r: 0.42, ry: 0.3, kind: 'earth', strength: 0.55 },
-    { x: 7.1, y: 6.7, r: 0.4, kind: 'moss', strength: 0.6 },
-    { x: 2.5, y: 6.9, r: 0.35, kind: 'moss', strength: 0.55 },
-    { x: 0.45, y: 3.3, r: 0.35, ry: 0.5, kind: 'moss', strength: 0.5 },
-    { x: 9.4, y: 3.9, r: 0.4, kind: 'earth', strength: 0.45 },
-    { x: 5.6, y: 9.6, r: 0.45, ry: 0.3, kind: 'moss', strength: 0.5 },
-    { x: 9.3, y: 12.6, r: 0.5, ry: 0.35, kind: 'earth', strength: 0.5 },
-    { x: 1.8, y: 10.4, r: 0.4, kind: 'leaves', strength: 0.35 },
-    { x: 2.2, y: 12.8, r: 0.5, ry: 0.35, kind: 'moss', strength: 0.5 },
-    { x: 6.9, y: 12.9, r: 0.35, kind: 'earth', strength: 0.4 },
+    // rock breaking through the thin soil: grey-brown stony ground around the flat outcrops
+    ...ROCKS.map(([x, y, s]) => ({ x, y, r: s * 2.6, ry: s * 2.0, kind: 'rock', strength: 0.42 })),
+    { x: 4.2, y: 3.7, r: 0.4, ry: 0.28, kind: 'earth', strength: 0.4 },
+    { x: 9.4, y: 3.9, r: 0.38, kind: 'earth', strength: 0.4 },
+    { x: 6.9, y: 12.9, r: 0.35, kind: 'earth', strength: 0.35 },
     // the camp's trampled ground along the south edge
     { x: 4.5, y: 14.45, r: 2.6, ry: 0.32, kind: 'earth', strength: 0.75 },
     { x: 1.0, y: 14.45, r: 1.4, ry: 0.25, kind: 'earth', strength: 0.5 },
@@ -62,8 +115,9 @@ export default async function board(B) {
   // ground of the three scenery plots: forest floor in the north-east grove, trampled camp earth in the
   // south-west, bare rock and earth around the standing stones in the south-east
   T.patches([
-    { x: 7.4, y: 0.45, r: 2.7, ry: 0.6, kind: 'leaves', strength: 0.75 },
-    { x: 6.4, y: 0.5, r: 1.2, ry: 0.45, kind: 'moss', strength: 0.5 },
+    { x: 7.4, y: 0.45, r: 2.7, ry: 0.6, kind: 'leaves', strength: 0.7 },
+    { x: 7.0, y: 0.5, r: 2.0, ry: 0.42, kind: 'rock', strength: 0.6 },
+    { x: 6.4, y: 0.78, r: 1.2, ry: 0.22, kind: 'moss', strength: 0.5 },
     { x: 9.5, y: 1.2, r: 0.55, ry: 0.75, kind: 'moss', strength: 0.7 },
     { x: 1.0, y: 13.0, r: 0.95, ry: 0.9, kind: 'earth', strength: 0.85 },
     { x: 1.1, y: 13.2, r: 0.3, ry: 0.22, kind: 'scorch', strength: 0.5 },
@@ -94,8 +148,8 @@ export default async function board(B) {
   T.road(B.path, trail);
   T.road([[1.5, -1.2], [1.5, -0.1]], trail);
   T.road([[4.5, 13.8], [4.5, 15.0]], trail);
-  T.darken([[-0.3, -0.12], [3.3, -0.12]], 0.1, 0.2);
-  T.darken([[3.3, -0.04], [10.3, -0.04]], 0.2, 0.35); // the forest's shade on the clearing's edge
+  T.darken([[-0.3, -0.12], [0.6, -0.1], [1.4, -0.14], [2.3, -0.1], [3.3, -0.13]], 0.1, 0.2);
+  T.darken([[3.3, -0.04], [4.6, 0.0], [5.9, -0.07], [7.3, -0.02], [8.7, -0.08], [10.3, -0.03]], 0.2, 0.35); // the forest's shade on the clearing's edge
 
   // ---- the entrance: a rock face with a cave mouth over the trail ----
   const faceL = [[-0.6, -0.26], [0.0, -0.22], [0.55, -0.2], [0.98, -0.18]];
@@ -124,7 +178,13 @@ export default async function board(B) {
     B.place(i % 2 ? K.rocks(100 + i, 3, 0.04, 0.035, { fade: true }) : fern(110 + i, 0.8), x, y, { name: 'trail-side', sort: y, flat: i % 2 === 0 });
   });
   // flat stones and ferns on open ground (allowed anywhere: they do not stand)
-  [[7.3, 3.5, 0.15], [0.4, 6.6, 0.12], [9.4, 9.7, 0.14], [2.6, 12.9, 0.12], [5.2, 7.4, 0.1]].forEach(([x, y, s], i) => B.place(K.outcrop(120 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+  ROCKS.forEach(([x, y, s], i) => B.place(K.outcrop(120 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+  // loose stones and old bones scattered in the grass (flat)
+  [[2.2, 1.5], [4.9, 1.35], [7.9, 1.45], [0.35, 4.3], [5.6, 4.2], [9.6, 2.8], [3.9, 6.6], [6.9, 6.3], [9.55, 7.6], [2.7, 9.6], [5.8, 9.5],
+    [0.45, 11.3], [7.2, 9.7], [6.0, 13.2], [3.3, 13.5], [9.4, 10.9], [0.4, 7.9], [2.6, 11.4]].forEach(([x, y], i) => {
+    B.place(K.rocks(150 + i, 2 + (i % 3), 0.07, 0.035, { fade: true }), x, y, { flat: true, name: 'stones', sort: y - 1, shadow: 0.6 });
+  });
+  [[6.3, 3.6, 0.6], [2.9, 7.3, 2.2], [9.5, 8.5, 1.1], [0.6, 3.6, 2.8], [5.4, 12.2, 0.2], [3.5, 10.3, 1.7], [9.3, 4.6, 0.9]].forEach(([x, y, a], i) => B.place(boneBits(160 + i, a), x, y, { flat: true, name: 'bones', sort: y - 1, shadow: 0.6 }));
   [[0.35, 1.4], [9.6, 0.6], [6.4, 4.4], [3.2, 7.6], [9.5, 13.4], [0.4, 12.2], [7.6, 9.6]].forEach(([x, y], i) => B.place(fern(130 + i, 1), x, y, { flat: true, name: 'fern', sort: y - 1, shadow: 0.5 }));
 
   // fallen branches lying in the grass (flat)
@@ -180,6 +240,18 @@ export function fallenLog(L, seed) {
   part.rotation.y = K.yawFor(1, 0) + 0.08;
   g.add(part);
   void seed;
+  return g;
+}
+
+/** Old bones lying in the grass (flat, at most 0.04 tall): a long bone, a broken tusk or a few ribs. */
+export function boneBits(seed, a = 0) {
+  const r = K.rng(seed), g = K.group(), bm = K.bone(0xcfc4a6);
+  const k = seed % 3;
+  if (k === 0) g.add(boneRod([-0.09, 0.016, 0], [0.09, 0.016, 0.01], 0.012, bm));
+  if (k === 1) g.add(K.taper([[-0.1, 0.016, 0], [0.0, 0.02, 0.035], [0.1, 0.014, 0.02]], 0.018, 0.005, bm, 12, 6));
+  if (k === 2) for (let i = 0; i < 3; i++) g.add(K.taper([[-0.04 + i * 0.04, 0.008, -0.06], [-0.03 + i * 0.04, 0.016, 0.0], [-0.05 + i * 0.04, 0.008, 0.06]], 0.008, 0.004, bm, 10, 5));
+  g.add(K.at(K.sphere(0.014, bm, 0, 0, 0, 8), 0.05 + r() * 0.03, 0.008, -0.05));
+  g.rotation.y = a;
   return g;
 }
 
@@ -285,51 +357,81 @@ export function bonfire() {
 }
 
 // ---------------------------------------------------------------- scenery plots
-/** North-east plot: an old grove at the forest edge, mossy boulders, the brook ending in a spring pool. */
+/** North-east plot: old trees growing out of a mossy rock crag at the forest edge; the brook ends in a
+ *  spring pool at its foot. */
 function grove(B) {
-  const big = [[5.45, 0.55, 'tree', 1.25, 3], [6.35, 0.75, 'conifer', 1.3, 4], [7.2, 0.45, 'tree', 1.35, 5], [8.15, 0.7, 'conifer', 1.25, 6], [9.55, 0.5, 'tree', 1.2, 7], [8.75, 0.3, 'dead', 0.9, 8]];
-  for (const [x, y, k, s, sd] of big) {
+  // the crag: a low rock knoll along the plot, its foot fading into leaf litter
+  const crag = [[5.25, 0.58], [6.1, 0.42], [7.0, 0.5], [7.9, 0.38], [8.75, 0.5]];
+  const cx = 7.0, cy = 0.5;
+  B.place(K.ridge(crag.map(([x, y]) => [x - cx, y - cy]), K.boardToWorld, { width: 0.25, height: 0.42, seed: 41, boulders: 1.6, shrubs: 1.2, leaves: K.LEAVES.dark }),
+    cx, cy, { name: 'crag', ss: 2, quality: 1, sort: 0.2 });
+  // big old trees rooted in the rock (broad crowns and two dark firs, one dead giant)
+  const big = [[5.55, 0.55, 'tree', 1.55, 3, 0.14], [6.45, 0.42, 'conifer', 1.5, 4, 0.16], [7.3, 0.5, 'tree', 1.65, 5, 0.18], [8.2, 0.42, 'conifer', 1.45, 6, 0.15],
+    [8.85, 0.62, 'dead', 1.25, 8, 0.1], [9.6, 0.55, 'tree', 1.35, 7, 0.0]];
+  for (const [x, y, k, s, sd, lift] of big) {
     const m = k === 'tree' ? K.tree(200 + sd * 11, s, { leaves: sd % 2 ? K.LEAVES.dark : K.LEAVES.summer }) : k === 'conifer' ? K.conifer(210 + sd, s) : K.deadTree(220 + sd, s);
-    B.place(m, x, y, { name: 'grove tree', sort: y });
+    m.position.y = lift;
+    // exposed roots gripping the rock
+    const rr = K.rng(sd), bk = K.bark(0x4a3a2a);
+    for (let i = 0; i < 4; i++) { const an = i / 4 * 6.28 + rr(), L = 0.12 + rr() * 0.06; m.add(K.taper([[0, 0.04, 0], [Math.cos(an) * L * 0.6, -0.02, Math.sin(an) * L * 0.6], [Math.cos(an) * L, -lift - 0.01, Math.sin(an) * L]], 0.028 * s, 0.008, bk, 8, 5)); }
+    B.place(m, x, y, { name: 'grove tree', sort: y + 0.05, ss: 2 });
   }
-  [[5.9, 0.8, 0.13], [6.85, 0.3, 0.1], [7.75, 0.82, 0.15], [9.15, 0.82, 0.09], [5.2, 0.2, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(230 + i, s, 0.6, { fade: true }), x, y, { name: 'grove boulder', sort: y }));
-  [[6.0, 0.35], [7.6, 0.2], [8.5, 0.85], [9.7, 1.0]].forEach(([x, y], i) => B.place(K.bush(240 + i, 1.4, { leaves: K.LEAVES.dark }), x, y, { name: 'grove bush', sort: y }));
-  B.place(fallenLog(0.7, 3), 6.75, 0.75, { name: 'grove log', sort: 0.75 });
+  // mossy boulders tumbled at the crag's foot (south side, still inside the plot)
+  [[5.8, 0.86, 0.13], [6.9, 0.84, 0.11], [7.75, 0.86, 0.15], [8.5, 0.83, 0.1], [9.15, 0.95, 0.1]].forEach(([x, y, s], i) => B.place(K.rock(230 + i, s, 0.7, { fade: true }), x, y, { name: 'grove boulder', sort: y }));
+  [[6.05, 0.75], [8.0, 0.8], [9.75, 1.0]].forEach(([x, y], i) => B.place(K.bush(240 + i, 1.4, { leaves: K.LEAVES.dark }), x, y, { name: 'grove bush', sort: y }));
   // reeds round the spring pool
   B.place(reeds(250), 9.2, 1.62, { name: 'reeds', sort: 1.62 });
   B.place(reeds(251), 9.78, 1.32, { name: 'reeds', sort: 1.32 });
   B.place(K.rocks(252, 3, 0.06, 0.05, { fade: true }), 9.6, 1.8, { name: 'pool stones', sort: 1.8 });
 }
 
-/** South-west plot: a hunters' camp of two hide tents, a drying rack and a cooking fire. */
+/** South-west plot: a hunters' camp of two big hide tents, a drying rack hung with hides, a hide
+ *  stretched in a hoop frame and a cooking fire. */
 function huntersCamp(B) {
-  B.place(tent(1, 1.3), 0.55, 12.55, { name: 'tent', sort: 12.55, ss: 2 });
-  B.place(tent(2, 1.1), 1.45, 13.45, { name: 'tent', sort: 13.4, ss: 2 });
-  B.place(rack(), 1.5, 12.45, { name: 'drying rack', sort: 12.45 });
-  B.place(campfire(), 0.9, 13.3, { name: 'campfire', sort: 13.3 });
-  B.place(K.rocks(261, 3, 0.08, 0.05, { fade: true }), 0.35, 13.7, { name: 'camp stones', sort: 13.7 });
-  B.place(woodpile(), 0.4, 13.25, { name: 'woodpile', sort: 13.25 });
+  B.place(tent(1, 1.75), 0.55, 12.62, { name: 'tent', sort: 12.62, ss: 2, quality: 1 });
+  B.place(tent(2, 1.45), 1.5, 13.5, { name: 'tent', sort: 13.5, ss: 2, quality: 1 });
+  B.place(rack(1.55), 1.42, 12.42, { name: 'drying rack', sort: 12.42, ss: 2 });
+  B.place(hoop(), 0.45, 13.55, { name: 'hide frame', sort: 13.55, ss: 2 });
+  B.place(campfire(), 1.0, 13.15, { name: 'campfire', sort: 13.15, ss: 2 });
+  B.place(woodpile(), 1.6, 12.95, { name: 'woodpile', sort: 12.95 });
+  B.place(K.rocks(261, 3, 0.08, 0.05, { fade: true }), 0.25, 13.85, { name: 'camp stones', sort: 13.85 });
 }
 
-/** South-east plot: a ring of rough standing stones on bare rock, boulders tumbled round it. */
+/** A hide stretched on a round frame of bent saplings, propped up facing the sun. */
+export function hoop() {
+  const g = K.group(), part = K.group(), wood = woodMat(0x6e5236);
+  const f = K.group(); f.position.y = 0.3; f.rotation.x = 1.15; part.add(f);
+  f.add(K.torus(0.24, 0.014, wood, 24));
+  const skin = K.lathe([[0, -0.004], [0.2, -0.004], [0.2, 0.004], [0, 0.004]], K.hide(0xa88a62, { c2: 0x7a5c3e, side: THREE.DoubleSide }), 20);
+  f.add(skin);
+  for (let i = 0; i < 10; i++) { const an = i / 10 * 6.28; f.add(K.rod([Math.cos(an) * 0.2, 0, Math.sin(an) * 0.2], [Math.cos(an) * 0.235, 0, Math.sin(an) * 0.235], 0.004, ropeMat(), 4)); }
+  for (const x of [-0.16, 0.16]) part.add(K.rod([x, 0, 0.06], [x * 0.9, 0.5, -0.04], 0.012, wood, 6));
+  part.add(K.rod([0, 0, -0.2], [0, 0.4, -0.06], 0.011, wood, 6));
+  part.rotation.y = K.yawFor(0, 1) - 0.35;
+  g.add(part);
+  return g;
+}
+
+/** South-east plot: a ring of tall rough standing stones on bare rock, one fallen across the middle. */
 function standingStones(B) {
-  const cx = 9.3, cy = 13.15, r = K.rng(270);
+  const cx = 9.32, cy = 13.12, r = K.rng(270);
   const pts = [];
   for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2 + 0.2, x = cx + Math.cos(a) * 0.48, y = cy + Math.sin(a) * 0.5;
-    if (x < 9.08 && y < 13.08) continue; // keep off the buildable tile (8, 12)
+    const a = i / 9 * Math.PI * 2 + 0.2, x = cx + Math.cos(a) * 0.5, y = cy + Math.sin(a) * 0.52;
+    if (x < 9.1 && y < 13.1) continue; // keep off the buildable tile (8, 12)
     if (x > 9.95 || y > 13.95) continue;
     pts.push([x, y, i]);
   }
-  for (const [x, y, i] of pts) B.place(menhir(280 + i, 0.48 + r() * 0.3), x, y, { name: 'standing stone', sort: y });
-  B.place(K.outcrop(290, 0.16), cx, cy, { flat: true, name: 'altar stone', sort: cy - 0.5 });
-  [[8.4, 13.55, 0.1], [8.7, 13.85, 0.07], [9.55, 12.2, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(295 + i, s, 0.65, { fade: true }), x, y, { name: 'boulder', sort: y }));
+  for (const [x, y, i] of pts) B.place(menhir(280 + i, 0.72 + r() * 0.36, 1.45), x, y, { name: 'standing stone', sort: y, ss: 2 });
+  const fallen = menhir(299, 0.6, 1.4); fallen.rotation.set(0, 0.6, Math.PI / 2 - 0.08); fallen.position.set(0.0, 0.08, 0);
+  B.place(K.group(fallen), cx - 0.05, cy + 0.05, { name: 'fallen stone', sort: cy + 0.05 });
+  [[8.35, 13.55, 0.1], [8.7, 13.86, 0.08], [9.55, 12.16, 0.08]].forEach(([x, y, s], i) => B.place(K.rock(295 + i, s, 0.65, { fade: true }), x, y, { name: 'boulder', sort: y }));
 }
 
-/** A rough standing stone of height h: a tall lumpy slab, lichen near the top. */
-export function menhir(seed, h) {
+/** A rough standing stone of height h (w: girth factor): a tall lumpy slab, lichen near the top. */
+export function menhir(seed, h, w = 1) {
   const g = K.group();
-  const geo = K.lumpy(new THREE.CylinderGeometry(0.07, 0.1, h, 7, 4), 0.022, 8, seed, 1);
+  const geo = K.lumpy(new THREE.CylinderGeometry(0.07 * w, 0.1 * w, h, 7, 5), 0.022 * w, 8 / w, seed, 1);
   const m = new THREE.Mesh(geo, rockMat([0x6e665a, 0x645c50, 0x77705f][seed % 3], { c2: 0x6a7040, grime: 0.4 }));
   m.position.y = h / 2; m.rotation.set((seed % 5 - 2) * 0.04, seed, (seed % 3 - 1) * 0.06); m.scale.z = 0.7; g.add(m);
   return g;
@@ -363,12 +465,13 @@ export function tent(seed, s = 1) {
 }
 
 /** A drying rack: two forked posts, a crossbar, hides and strips of meat hanging. */
-export function rack() {
+export function rack(sc = 1) {
   const g = K.group(), part = K.group(), wood = woodMat(0x6e5236);
   for (const x of [-0.18, 0.18]) { part.add(K.rod([x, 0, 0], [x, 0.42, 0], 0.014, wood, 6)); part.add(K.rod([x, 0.4, 0], [x + 0.03, 0.46, 0], 0.008, wood, 5)); }
   part.add(K.rod([-0.22, 0.41, 0], [0.22, 0.41, 0], 0.011, wood, 6));
   part.add(K.box(0.16, 0.24, 0.012, K.hide(0x9a7a56), 0.004, -0.08, 0.16, 0.0));
   for (let i = 0; i < 4; i++) part.add(K.box(0.028, 0.12 + (i % 2) * 0.04, 0.012, K.hide(0x6e2e22, { c2: 0x4a1e16 }), 0.004, 0.04 + i * 0.04, 0.4 - 0.12 - (i % 2) * 0.04, 0));
+  part.scale.setScalar(sc);
   part.rotation.y = K.yawFor(0, 1) + 0.2;
   g.add(part);
   return g;

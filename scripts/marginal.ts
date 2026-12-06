@@ -3,9 +3,7 @@
 import { FAMILY_IDS } from '../src/data/ages';
 import type { MetaLevels, TowerId } from '../src/types';
 import { mixedBot } from './bots';
-import { runOne } from './sim';
-
-export const DECENT: MetaLevels = { dmg: 6, gold: 5, start: 4, xp: 3, lives: 3, crit: 2, heirloom: 3 };
+import { DECENT, runOne } from './sim';
 
 export function marginal(exclude: TowerId[], seeds: number, meta: MetaLevels = {}): number[] {
   const waves: number[] = [];

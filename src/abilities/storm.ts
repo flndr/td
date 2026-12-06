@@ -5,7 +5,7 @@
 // How a shot works (family `fire`, a copy of game.ts fireTesla extended):
 //   1. the main target by mode; Rebound stack (Arc Focus) updated;
 //   2. strike(): ONE breadth-first pass collects the whole tree (linear chain = split 1): one ctx.query per struck
-//      enemy, at most `cap` nodes (1 + chain; Fork 1 + 2 x chain; Storm Tree 48; never more than 48), jumps reach
+//      enemy, at most `cap` nodes (1 + chain; Fork 1 + split x chain; Storm Tree max_hits; never more than 48), jumps reach
 //      jumpTo() (Charged x1.5, cap 3.5);
 //   3. damage per node with falloff per generation (off with Thunderclap / Storm Tree), each hit behind ctx.canHit();
 //   4. Rebound: spare jumps strike the main target again;
@@ -41,7 +41,7 @@ const CLAP_CHAIN = num('storm.thunder.1', 'chain_add');
 const REB_DMG = num('storm.thunder.2', 'rebound_damage');
 const REB_PER = num('storm.thunder.2', 'per_shot');
 const REB_MAX = num('storm.thunder.2', 'max');
-const REB_STACKS = Math.round(REB_MAX / REB_PER);
+const REB_STACKS = Math.ceil(REB_MAX / REB_PER - 1e-9); // shots until the stack reaches its cap (the bonus is clamped)
 const HEAD_EVERY = num('storm.thunder.3', 'every');
 const HEAD_DMG = num('storm.thunder.3', 'damage_mul');
 const WELD_RANGE = num('storm.static.1', 'range_mul');
@@ -101,7 +101,7 @@ const gen = new Int32Array(MAX_HITS);
 const parent = new Int32Array(MAX_HITS);
 const firstChild = new Int32Array(MAX_HITS);
 const drawn = new Uint8Array(MAX_HITS);
-const chosen = new Int32Array(4);
+const chosen = new Int32Array(Math.max(1, FORK_SPLIT, TREE_FIRST)); // children picked per node (split from the data)
 const sparkPts: number[] = new Array<number>(BOLT_PTS * 2).fill(0);
 /** Exact-length point arrays, one per polyline length (renderers read points.length): no allocation per shot. */
 const BOLT_BUF: number[][] = [];
@@ -125,7 +125,7 @@ function sound(t: SimTower, ctx: AbilityCtx, big: boolean): void {
 /** Farthest any jump of t can reach (a Charged enemy: x1.5, cap 3.5). */
 function maxReach(jump: number): number { return Math.min(CHARGE_JUMP_CAP, Math.max(jump, jump * CHARGE_JUMP_MUL)); }
 
-/** Hits one shot of t may deal at most (FINAL.md: chain 1 + chain, Fork 1 + 2 x chain, Storm Tree 48; all <= 48). */
+/** Hits one shot of t may deal at most (FINAL.md: chain 1 + chain, Fork 1 + split x chain, Storm Tree max_hits; all <= 48). */
 export function shotCap(t: SimTower): number {
   const c = Math.max(0, t.s.chain);
   const cap = hasTier(t, 'storm.fork.3') ? TREE_MAX : hasTier(t, 'storm.fork.1') ? 1 + FORK_SPLIT * c : 1 + c;
@@ -259,10 +259,10 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   aimAt(t, e, ctx);
   let mul = 1;
   if (hasTier(t, 'storm.thunder.2')) {
-    // Arc Focus inside Rebound: consecutive shots on the same main target +10% each, up to +100%
+    // Arc Focus inside Rebound: consecutive shots on the same main target +per_shot each, up to +max
     if (t.ab[AB_STACK_ID] === e.id) { if (t.ab[AB_STACK_N] < REB_STACKS) t.ab[AB_STACK_N]++; }
     else { t.ab[AB_STACK_ID] = e.id; t.ab[AB_STACK_N] = 0; }
-    mul = 1 + REB_PER * t.ab[AB_STACK_N];
+    mul = 1 + Math.min(REB_MAX, REB_PER * t.ab[AB_STACK_N]);
     t.pips = t.ab[AB_STACK_N]; t.pipsMax = REB_STACKS;
   }
   strike(t, e, t.s.dmg * mul, t.x, t.y, ctx);
@@ -283,7 +283,7 @@ function sparkKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
   e.eflags |= EF_SPARK; // the death queue (listensDeaths) runs onDeath for it
 }
 
-/** Death queue: a 2-jump mini chain at 40% from where a spark-flagged enemy died. */
+/** Death queue: a spark_jumps mini chain at spark_damage from where a spark-flagged enemy died. */
 function onDeath(e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx): void {
   if (!(e.eflags & EF_SPARK)) return;
   e.eflags &= ~EF_SPARK;
@@ -332,8 +332,8 @@ function onDeath(e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx): void {
  *     stormChargeArc(e, src, taken, ctx);
  *
  * When another tower hits a Charged enemy, an arc jumps to the enemy's nearest neighbour within the charging
- * Storm's jump range (1.6 tiles; Charged neighbours 1.5x) for 30% of that hit, credited to that Storm, at most
- * 10 arcs per second per Storm (token bucket). The arc uses F_NOHOOK and the `secondary` guard: it never triggers
+ * Storm's jump range (1.6 tiles; Charged neighbours 1.5x) for arc_share of that hit, credited to that Storm, at most
+ * arcs_per_s arcs per second per Storm (token bucket). The arc uses F_NOHOOK and the `secondary` guard: it never triggers
  * another arc, a spark or a hit hook. It counts against the current shot's 48-hit cap and does not begin a shot.
  */
 export function stormChargeArc(e: SimEnemy, src: SimTower | null, taken: number, ctx: AbilityCtx): void {
@@ -343,7 +343,7 @@ export function stormChargeArc(e: SimEnemy, src: SimTower | null, taken: number,
   if (!s || s.type !== 'storm' || !hasTier(s, 'storm.static.2')) return;
   if (!ctx.canHit()) return;
   // token bucket
-  const cap = ARCS_PER_S * ARC_BUCKET;
+  const cap = Math.max(1, ARCS_PER_S * ARC_BUCKET); // at least one whole arc, or a low rate would never arc
   let tok = s.ab[AB_TOKENS] + (ctx.time - s.ab[AB_TOKEN_AT]) * ARCS_PER_S;
   if (tok > cap) tok = cap;
   s.ab[AB_TOKEN_AT] = ctx.time;
@@ -428,7 +428,7 @@ function headLand(t: SimTower, ctx: AbilityCtx): void {
   ctx.fx.ability('storm.thunder.3', x, SKY_TOP, x, y, 1.5 * SKY_FIND, t); // the vertical bolt
   if (!e) return;
   let mul = HEAD_DMG;
-  if (hasTier(t, 'storm.thunder.2')) mul *= 1 + REB_PER * t.ab[AB_STACK_N];
+  if (hasTier(t, 'storm.thunder.2')) mul *= 1 + Math.min(REB_MAX, REB_PER * t.ab[AB_STACK_N]);
   strike(t, e, t.s.dmg * mul, e.x, SKY_TOP, ctx);
   sound(t, ctx, true);
 }
@@ -442,7 +442,7 @@ function overloadStep(t: SimTower, dt: number, ctx: AbilityCtx): void {
   overload(t, ctx);
 }
 
-/** Every enemy in range (at most 16) takes an arc for 25%, each arc jumping once more. Returns hits. */
+/** Every enemy in range (at most max_targets) takes an arc for `damage` x dmg, each arc jumping extra_jump more. Returns hits. */
 export function overload(t: SimTower, ctx: AbilityCtx): number {
   const n = ctx.targets(t, OV_MAX, tgt);
   if (n === 0) return 0;
@@ -480,6 +480,8 @@ export function overload(t: SimTower, ctx: AbilityCtx): number {
 }
 
 // ---------------------------------------------------------------------------------------------------- tiers
+// Arc Welder's armour_ignore can only be 0.5: the core's F_HALFARMOR halves armour and a hook has no finer control
+// (HitMod has no armour field). The test checks the data still says 0.5.
 const halfArmour = (_t: SimTower, _e: SimEnemy, h: HitMod): void => { h.flags |= F_HALFARMOR; };
 const coldBonus = (_t: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx): void => {
   if (isFrozen(e, ctx.time)) h.dmg *= FROZEN_MUL;

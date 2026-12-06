@@ -5,12 +5,56 @@ import type { MetaLevels, TowerId } from '../src/types';
 import { idleBot, mixedBot, shooterOnlyBot, rusherBot, focusBot, familyBot, type Bot } from './bots';
 import { FAMILY_IDS } from '../src/data/ages';
 
+/** "A few permanent upgrades": about 150 shards' worth, spread like a player would. */
+export const DECENT: MetaLevels = { dmg: 6, gold: 5, start: 4, xp: 3, lives: 3, crit: 2, heirloom: 3 };
+
 export interface RunResult {
   bot: string; seed: number; wave: number; kills: number; perks: number; peak: number; level: number;
   firstLevelWave: number; perksBy30: number; minutes: number; msPerStep: number;
   incomeBands: number[]; share: Record<TowerId, number>; avgLive12: number; over200From12: number; over150From20: number;
   spentShare: Record<TowerId, number>;
   waveSecs: number; worldAge: number; techLevel: number; advances: number; tiers: number;
+  /** Damage per gold over each family's own lifetime (1.00 = par): its share of the damage dealt while it was on
+   *  the board, over its time-averaged share of the gold in towers then. NaN when never built. Rally excluded. */
+  life: Record<TowerId, number>;
+  /** Wave at which each family was first built (0 = never). */
+  firstAt: Record<TowerId, number>;
+}
+
+/** Lifetime bookkeeping for RunResult.life (sampled every `dt` seconds of game time). */
+class Lifetime {
+  private dmg = {} as Record<TowerId, number>;     // family damage while present
+  private tot = {} as Record<TowerId, number>;     // board damage while the family was present
+  private gs = {} as Record<TowerId, number>;      // family gold x seconds
+  private gsTot = {} as Record<TowerId, number>;   // board gold x seconds while the family was present
+  private last = {} as Record<TowerId, number>;
+  private lastTot = 0;
+  firstAt = {} as Record<TowerId, number>;
+  constructor() { for (const k of TOWER_ORDER) { this.dmg[k] = this.tot[k] = this.gs[k] = this.gsTot[k] = this.last[k] = 0; this.firstAt[k] = 0; } }
+  sample(g: Game, dt: number): void {
+    const spent = {} as Record<TowerId, number>;
+    for (const k of TOWER_ORDER) spent[k] = 0;
+    let all = 0;
+    for (const t of g.towers) if (t.type !== 'rally') { spent[t.type] += t.spent; all += t.spent; }
+    for (const t of g.towers) if (!this.firstAt[t.type]) this.firstAt[t.type] = Math.max(1, g.wave);
+    let totNow = 0;
+    for (const k of TOWER_ORDER) if (k !== 'rally') totNow += g.stats.byTower[k].dealt;
+    const dTot = totNow - this.lastTot;
+    this.lastTot = totNow;
+    for (const k of TOWER_ORDER) {
+      const d = g.stats.byTower[k].dealt;
+      const dk = d - this.last[k];
+      this.last[k] = d;
+      if (k === 'rally' || spent[k] <= 0) continue;
+      this.dmg[k] += dk; this.tot[k] += dTot;
+      this.gs[k] += spent[k] * dt; this.gsTot[k] += all * dt;
+    }
+  }
+  result(): Record<TowerId, number> {
+    const out = {} as Record<TowerId, number>;
+    for (const k of TOWER_ORDER) out[k] = this.gs[k] > 0 && this.tot[k] > 0 ? (this.dmg[k] / this.tot[k]) / (this.gs[k] / this.gsTot[k]) : NaN;
+    return out;
+  }
 }
 
 const BANDS = [10, 25, 50, 75, 100, 150, 200];
@@ -31,8 +75,10 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
   const maxTime = maxWave * 40 + 120;
   bot.act(g);
   let advances = 0;
+  const life = new Lifetime();
+  let lastAct = 0;
   while (!g.over && g.wave < maxWave && g.time < maxTime) {
-    if (g.pendingPerks > 0 || g.time >= nextAct) { bot.act(g); nextAct = g.time + 0.5; }
+    if (g.pendingPerks > 0 || g.time >= nextAct) { life.sample(g, g.time - lastAct); lastAct = g.time; bot.act(g); nextAct = g.time + 0.5; }
     if (g.pendingPerks > 0) bot.act(g);
     for (const e of g.takeEvents()) if (e.kind === 'tech') advances++;
     const s0 = performance.now();
@@ -72,6 +118,7 @@ export function runOne(bot: Bot, seed: number, maxWave: number, meta: MetaLevels
     share, spentShare, avgLive12: liveN12 ? liveSum12 / liveN12 : 0, over200From12: liveN12 ? over200 / liveN12 : 0, over150From20: liveN20 ? over150 / liveN20 : 0,
     waveSecs: g.time / Math.max(1, g.wave), worldAge: g.worldAge, techLevel: g.techLevel, advances,
     tiers: g.towers.reduce((a, t) => a + t.paths[0] + t.paths[1] + t.paths[2], 0),
+    life: (life.sample(g, g.time - lastAct), life.result()), firstAt: life.firstAt,
   };
 }
 
@@ -89,7 +136,7 @@ if (import.meta.main) {
   const meta: MetaLevels = {};
   if (metaMax) for (const m of META) meta[m.id] = m.max;
   // "a few permanent upgrades": about 150 shards' worth, spread like a player would
-  if (metaDecent) Object.assign(meta, { dmg: 6, gold: 5, start: 4, xp: 3, lives: 3, crit: 2 });
+  if (metaDecent) Object.assign(meta, DECENT);
   const makers: Record<string, (s: number) => Bot> = {
     mixed: () => mixedBot(true), noAdvance: () => mixedBot(true, false), shooterOnly: (s) => shooterOnlyBot(s), rusher: () => rusherBot(), idle: (s) => idleBot(s),
     focus: () => focusBot('bombard'), focusShooter: () => focusBot('shooter'),
@@ -118,5 +165,11 @@ if (import.meta.main) {
       TOWER_ORDER.filter((t) => share[t] > 0.001).map((t) => `${t} ${(share[t] * 100).toFixed(0)}%`).join(', '));
     console.log(`  -> ${name}: damage per gold vs par (share of damage / share of gold in towers at the end): ` +
       TOWER_ORDER.filter((t) => sp[t] > 0.001 && t !== 'rally').map((t) => `${t} ${(share[t] / sp[t]).toFixed(2)}`).join(', '));
+    console.log(`  -> ${name}: damage per gold over each family's own lifetime (median of seeds; first built at wave): ` +
+      TOWER_ORDER.filter((t) => t !== 'rally').map((t) => {
+        const v = res.map((r) => r.life[t]).filter((x) => x === x).sort((a, b) => a - b);
+        const w = res.map((r) => r.firstAt[t]).filter((x) => x > 0).sort((a, b) => a - b);
+        return v.length ? `${t} ${v[v.length >> 1].toFixed(2)} [${v[0].toFixed(2)}-${v[v.length - 1].toFixed(2)}] @${w[w.length >> 1]}` : '';
+      }).filter(Boolean).join(', '));
   }
 }

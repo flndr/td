@@ -3,7 +3,7 @@
 // runDone()/callWave()), then through the real Game (describe 'real game').
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
-import { COLS, ROWS } from '../src/config';
+import { COLS, ROWS, SCENERY_TILES } from '../src/config';
 import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
 import type { AbilityCtx, SimEnemy, SimTower } from '../src/abilities/api';
@@ -43,7 +43,7 @@ function call(h: Harness, t: SimTower, wave: number): void { if (t.hk.waveCall) 
 /** A buildable tile whose nearest lane point is within `max` tiles (and further than `min`). */
 function tileAt(h: Harness, min: number, max: number): [number, number] {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
-    if (h.ctx.path.blocked[r * COLS + c]) continue;
+    if (h.ctx.path.blocked[r * COLS + c] || SCENERY_TILES.some(([x, y]) => x === c && y === r)) continue;
     h.ctx.nearestLane(c + 0.5, r + 0.5);
     if (h.ctx.near.dist <= max && h.ctx.near.dist > min) return [c, r];
   }
@@ -55,11 +55,12 @@ function byLane(h: Harness, paths: P): { t: SimTower; d: number } {
   const t = h.tower('treasury', { paths, at });
   return { t, d: h.ctx.nearestLane(t.x, t.y) };
 }
-/** A mite on the lane more than 2.5 tiles from t. */
-function farFrom(h: Harness, t: SimTower): SimEnemy {
+/** An enemy on the lane out of reach of every Toll and Shakedown zone of t. */
+function farFrom(h: Harness, t: SimTower, type: 'mite' | 'brute' = 'mite'): SimEnemy {
+  const reach = Math.max(num('treasury.toll.1', 'radius'), num('treasury.toll.3', 'radius')) + 0.5;
   for (let d = 0.5; d < h.ctx.path.len; d += 0.5) {
     const p = h.ctx.path.at(d, 0, { x: 0, y: 0, hx: 0, hy: 1 });
-    if (Math.hypot(p.x - t.x, p.y - t.y) > 2.5) return h.enemy('mite', { d });
+    if (Math.hypot(p.x - t.x, p.y - t.y) > reach) return type === 'brute' ? h.enemy('brute', { d, hp: 1000, armor: 0 }) : h.enemy('mite', { d });
   }
   throw new Error('no far lane point');
 }
@@ -69,30 +70,86 @@ function econ(h: Harness): { hpPerGold: number; xpPerGold: number; waveGold: num
 }
 function brute(h: Harness, d: number, hp = 1000): SimEnemy { return h.enemy('brute', { d, hp, armor: 0 }); }
 
+// ---- numbers from the generated data (the balance pass changes them; nothing below is typed in) ----
+const TOLL = num('treasury.toll.1', 'gold_mul');
+const DUST_SLOW = num('treasury.toll.2', 'slow');
+const DUST_GILD = num('treasury.toll.2', 'gilded');
+const DUST_DUR = num('treasury.toll.2', 'duration');
+const SHAKE_R = num('treasury.toll.3', 'radius');
+const SHAKE_MAX = num('treasury.toll.3', 'max_extra');
+const LUCKY_CH = num('treasury.toll.4', 'chance');
+const LUCKY_MUL = num('treasury.toll.4', 'gold_mul');
+const ROAD_LEN = num('treasury.toll.5', 'length');
+const ROAD_SLOW = num('treasury.toll.5', 'slow');
+const ROAD_GILD = num('treasury.toll.5', 'gilded');
+const MERC_RATIO = num('treasury.mercenaries.1', 'ratio');
+const SHOTS = num('treasury.mercenaries.1', 'shots');
+const HUNTED = num('treasury.mercenaries.2', 'hunted');
+const HUNT_MUL = num('treasury.mercenaries.2', 'gold_mul');
+const PAY_REACH = num('treasury.mercenaries.4', 'reach');
+const PAY_MUL = num('treasury.mercenaries.4', 'rate_mul');
+const ARMY_RATIO = num('treasury.mercenaries.5', 'ratio');
+const PATRON_REACH = num('treasury.patron.1', 'reach');
+const PATRON_MUL = num('treasury.patron.1', 'price_mul');
+const HARVEST_N = num('treasury.patron.2', 'per_clear');
+const HARVEST_CALL = num('treasury.patron.2', 'per_early_call');
+const TUI_RATIO = num('treasury.patron.3', 'ratio');
+const JP_LOW = num('treasury.patron.4', 'low');
+const JP_HIGH = num('treasury.patron.4', 'high');
+const JP_CH = num('treasury.patron.4', 'chance');
+const W_COST = num('treasury.patron.5', 'cost_wave_gold');
+const W_GROWTH = num('treasury.patron.5', 'growth');
+const CAP = St.GILD_CAP;
+const HIT_CAP = 48;                             // api.ts: hits per shot (shared limit, not tier data)
+const MAX_MUL = Math.max(1, JP_HIGH, JP_LOW);   // the most one payout can be multiplied by
+const SHAKE_STEP = 0.1;                         // rule text of Shakedown ("10% ... for each 10%"), not a data number
+const ARMOUR_FLOOR = 0.3;                       // the core's (and harness's) armour floor: a hit keeps 30%
+const BANK = HARVEST_N + HARVEST_CALL;          // payouts' worth of hired troops that may wait for enemies
+
+/** Payout fractions for a split of picks, from the data's shares (FINAL.md: one share for gold and one per
+ *  converter, each converter alone taking exactly its `share`; Private Army its own share; Wonder takes gold's). */
+function frac(p: P): { gold: number; hire: number; xp: number; wonder: number } {
+  const w = (s: number) => (s >= 1 ? Infinity : s / (1 - s));
+  const wm = p[1] >= 5 ? w(num('treasury.mercenaries.5', 'share')) : p[1] >= 1 ? w(num('treasury.mercenaries.1', 'share')) : 0;
+  const wt = p[2] >= 3 ? w(num('treasury.patron.3', 'share')) : 0;
+  let gold: number, hire: number, xp: number;
+  if (wm === Infinity || wt === Infinity) {
+    const n = (wm === Infinity ? 1 : 0) + (wt === Infinity ? 1 : 0);
+    gold = 0; hire = wm === Infinity ? 1 / n : 0; xp = wt === Infinity ? 1 / n : 0;
+  } else { const s = 1 + wm + wt; gold = 1 / s; hire = wm / s; xp = wt / s; }
+  let wonder = 0;
+  if (p[2] >= 5) { wonder = gold; gold = 0; }
+  return { gold, hire, xp, wonder };
+}
+/** Within n standard deviations of a binomial share. */
+function nearShare(hits: number, n: number, p: number, sd = 5): void {
+  const s = Math.sqrt(p * (1 - p) / n);
+  expect(hits / n).toBeGreaterThan(p - sd * s);
+  expect(hits / n).toBeLessThan(p + sd * s);
+}
+
 describe('Toll path', () => {
-  test('Toll Booth: kills within 2 tiles pay x2, outside x1, two booths do not stack', () => {
+  test('Toll Booth: kills near it pay its toll, kills away from it do not, two booths do not stack', () => {
     const h = mk();
     const { t, d } = byLane(h, [1, 0, 0]);
     const e = h.enemy('mite', { d });
-    expect(killMul(h, e)).toBe(num('treasury.toll.1', 'gold_mul'));
-    const far = farFrom(h, t);
-    expect(killMul(h, far)).toBe(1);
+    expect(killMul(h, e)).toBe(Math.min(CAP, TOLL));
+    expect(killMul(h, farFrom(h, t))).toBe(1);
     h.tower('treasury', { paths: [1, 0, 0], at: [t.c, t.r] });
-    expect(killMul(h, e)).toBe(2);
-    // no tiers: nothing
+    expect(killMul(h, e)).toBe(Math.min(CAP, TOLL));
     const h2 = mk();
     const b = byLane(h2, [0, 0, 0]);
-    expect(killMul(h2, h2.enemy('mite', { d: b.d }))).toBe(1);
+    expect(killMul(h2, h2.enemy('mite', { d: b.d }))).toBe(1); // no tiers: nothing
   });
 
-  test('Toll Booth x Gilded caps at x4', () => {
+  test('Toll Booth x Gilded stays within the gild cap', () => {
     const h = mk();
     const { d } = byLane(h, [1, 0, 0]);
     const e = h.enemy('mite', { d });
     St.gild(e, 1, 5, h.ctx);
-    expect(killMul(h, e)).toBe(4);
+    expect(killMul(h, e)).toBe(Math.min(CAP, 2 * TOLL));
     St.gild(e, 3, 5, h.ctx); // even an absurd gild from elsewhere stays at the cap
-    expect(killMul(h, e)).toBe(St.GILD_CAP);
+    expect(killMul(h, e)).toBe(CAP);
   });
 
   test('Gold Dust: each payout lays one patch on the nearest lane (gold still paid); it slows and gilds; it ends', () => {
@@ -104,20 +161,19 @@ describe('Toll path', () => {
     expect(h.zones.filter((z) => z.kind === 'dust').length).toBe(1); // one per Treasury
     const e = h.enemy('mite', { d });
     h.step(0.3);
-    expect(e.slow).toBeCloseTo(num('treasury.toll.2', 'slow'));
-    expect(e.gilded).toBeCloseTo(num('treasury.toll.2', 'gilded'));
-    expect(killMul(h, e)).toBe(3); // (1 + 0.5) x 2 toll
-    // after the patch ends nothing new is applied
-    h.step(num('treasury.toll.2', 'duration') + 0.1);
+    expect(e.slow).toBeCloseTo(DUST_SLOW);
+    expect(e.gilded).toBeCloseTo(DUST_GILD);
+    expect(killMul(h, e)).toBeCloseTo(Math.min(CAP, (1 + DUST_GILD) * TOLL));
+    h.step(DUST_DUR + 0.1); // after the patch ends nothing new is applied
     const late = h.enemy('mite', { d });
     h.step(0.5);
     expect(late.gilded).toBe(0);
     expect(late.slow).toBe(0);
   });
 
-  test('Gold Dust: no patch when the lane is more than 3 tiles away; at the live cap it gilds but does not slow', () => {
+  test('Gold Dust: no patch when the lane is out of reach; at the live cap it gilds but does not slow', () => {
     const h = mk();
-    const t = h.tower('treasury', { paths: [2, 0, 0], at: tileAt(h, 3, 99) });
+    const t = h.tower('treasury', { paths: [2, 0, 0], at: tileAt(h, 3, 99) }); // reach "within 3 tiles": rule text
     timer(h, t);
     expect(h.zones.length).toBe(0);
     const h2 = mk();
@@ -130,25 +186,29 @@ describe('Toll path', () => {
     expect(e.gilded).toBeGreaterThan(0);
   });
 
-  test('Shakedown: big enemies pay 10% per 10% health lost near it, up to +100%; small ones and losses elsewhere do not', () => {
+  test('Shakedown: big enemies pay a share of kill gold per share of health lost near it, up to its maximum; small ones and losses elsewhere do not', () => {
     const h = mk();
     const { t, d } = byLane(h, [3, 0, 0]);
+    const room = Math.min(SHAKE_MAX, CAP - TOLL); // what fits beside the toll this enemy would pay on its kill
     const e = brute(h, d, 1000);
     const m = h.enemy('mite', { d, hp: 1000 });
     h.step(0.3); // first sight
-    e.hp -= 350; m.hp -= 900;
+    e.hp -= 1000 * SHAKE_STEP * 3.5; m.hp -= 900;
     h.step(0.3);
-    expect(e.shakePaid).toBeCloseTo(0.3);
-    expect(h.gold).toBeCloseTo(0.3 * e.gold);
+    const first = Math.min(3 * SHAKE_STEP, Math.floor(room / SHAKE_STEP + 1e-9) * SHAKE_STEP);
+    expect(e.shakePaid).toBeCloseTo(first);
+    expect(h.gold).toBeCloseTo(first * e.gold);
     expect(m.shakePaid).toBe(0);
-    for (let i = 0; i < 10; i++) { e.hp -= 100; h.step(0.3); }
-    expect(e.shakePaid).toBeCloseTo(num('treasury.toll.3', 'max_extra'));
-    expect(h.gold).toBeCloseTo(e.gold * num('treasury.toll.3', 'max_extra'));
-    // loss taken away from it is not paid when it walks in
-    const o = brute(h, d + 15, 1000);
-    expect(Math.hypot(o.x - t.x, o.y - t.y)).toBeGreaterThan(2.5);
+    for (let i = 0; i < 12; i++) { e.hp -= 100; h.step(0.3); }
+    const all = Math.floor(room / SHAKE_STEP + 1e-9) * SHAKE_STEP;
+    expect(e.shakePaid).toBeCloseTo(all);
+    expect(e.shakePaid).toBeLessThanOrEqual(SHAKE_MAX + 1e-9);
+    expect(h.gold).toBeCloseTo(e.gold * all);
+    // health lost away from it is not paid when it walks in
+    const o = farFrom(h, t, 'brute');
+    expect(Math.hypot(o.x - t.x, o.y - t.y)).toBeGreaterThan(SHAKE_R);
     h.step(0.3);
-    o.hp -= 600;
+    o.hp -= o.maxHp * 0.6;
     h.step(0.3);
     const p = h.ctx.path.at(d, 0, { x: 0, y: 0, hx: 0, hy: 1 });
     o.x = p.x; o.y = p.y; o.d = d;
@@ -156,53 +216,56 @@ describe('Toll path', () => {
     expect(o.shakePaid).toBe(0);
   });
 
-  test('Shakedown: two overlapping Treasuries pay once; it only pays what fits under the x4 cap with its kill gold', () => {
+  test('Shakedown: two overlapping Treasuries pay once; it only pays what fits under the gild cap with its kill gold', () => {
     const h = mk();
     const { t, d } = byLane(h, [4, 0, 0]);
     h.tower('treasury', { paths: [3, 0, 0], at: [t.c, t.r] });
+    const room = Math.floor(Math.min(SHAKE_MAX, CAP - TOLL) / SHAKE_STEP + 1e-9) * SHAKE_STEP;
     const e = brute(h, d, 1000);
     h.step(0.3);
-    e.hp -= 500;
+    e.hp -= 1000 * SHAKE_STEP * 2;
     h.step(0.3);
-    expect(e.shakePaid).toBeCloseTo(0.5);
-    expect(h.gold).toBeCloseTo(0.5 * e.gold);
-    for (let i = 0; i < 12; i++) { e.hp -= 50; h.step(0.3); }
-    expect(e.shakePaid).toBeLessThanOrEqual(1 + 1e-9);
-    expect(killMul(h, e) + e.shakePaid).toBeLessThanOrEqual(St.GILD_CAP + 1e-9);
-    // a gilded enemy in the toll zone already pays x4 on its kill: nothing is shaken out of it
+    expect(e.shakePaid).toBeCloseTo(Math.min(2 * SHAKE_STEP, room)); // not twice
+    expect(h.gold).toBeCloseTo(Math.min(2 * SHAKE_STEP, room) * e.gold);
+    for (let i = 0; i < 12; i++) { e.hp -= 90; h.step(0.3); }
+    expect(e.shakePaid).toBeLessThanOrEqual(SHAKE_MAX + 1e-9);
+    expect(killMul(h, e) + e.shakePaid).toBeLessThanOrEqual(CAP + 1e-9);
+    // an enemy whose kill already pays the cap: nothing is shaken out of it
     const g = brute(h, d, 1000);
-    St.gild(g, 1, 99, h.ctx);
+    St.gild(g, CAP / TOLL - 1 + 1e-6, 99, h.ctx);
     h.step(0.3);
     g.hp -= 900;
     h.step(0.6);
     expect(g.shakePaid).toBe(0);
   });
-  test('Lucky Strike: about 1 in 8 kills in its zone pay the x4 cap and gild the enemies around', () => {
+
+  test('Lucky Strike: its share of kills in its zone pay its multiplier (within the cap) and gild the enemies around', () => {
     const h = mk(11);
     const { t, d } = byLane(h, [4, 0, 0]);
     const gun = h.tower('shooter', { at: [t.c, t.r] });
     const by = h.enemy('mite', { d, hp: 1e18 });
     let lucky = 0;
-    const N = 800;
+    const N = 1200;
     for (let i = 0; i < N; i++) {
+      const before = h.fx.count('ability_treasury.toll.4');
       const m = killFor(h, h.enemy('mite', { d }), gun);
-      if (m > 2 + 1e-9) { lucky++; expect(m).toBeCloseTo(num('treasury.toll.4', 'gold_mul')); } else expect(m).toBeCloseTo(2);
+      if (h.fx.count('ability_treasury.toll.4') > before) { lucky++; expect(m).toBeCloseTo(Math.min(CAP, Math.max(LUCKY_MUL, TOLL))); }
+      else expect(m).toBeCloseTo(Math.min(CAP, TOLL));
       h.sweep();
     }
-    expect(lucky / N).toBeGreaterThan(0.08);
-    expect(lucky / N).toBeLessThan(0.17);
-    expect(by.gilded).toBeCloseTo(num('treasury.toll.2', 'gilded')); // the coin spray gilds what stands around
-    expect(h.fx.count('ability_treasury.toll.4')).toBe(lucky);
+    nearShare(lucky, N, LUCKY_CH);
+    expect(by.gilded).toBeCloseTo(DUST_GILD); // the coin spray gilds what stands around (Gold Dust's gild)
     // outside every toll zone there is no luck
     for (let i = 0; i < 100; i++) expect(killFor(h, farFrom(h, t), gun)).toBe(1);
-    // a gilded enemy in the zone still never pays more than x4
+    // a gilded enemy in the zone still never pays more than the cap
     for (let i = 0; i < 200; i++) {
       const e = h.enemy('mite', { d });
       St.gild(e, 1, 99, h.ctx);
-      expect(killFor(h, e, gun)).toBeLessThanOrEqual(St.GILD_CAP + 1e-9);
+      expect(killFor(h, e, gun)).toBeLessThanOrEqual(CAP + 1e-9);
     }
   });
-  test('Golden Road: a permanent 3-tile road replaces the dust: slow 35%, gild 75%, payouts do not move it; gone when sold', () => {
+
+  test('Golden Road: a permanent road along the lane replaces the dust: it slows and gilds, payouts do not move it; gone when sold', () => {
     const h = mk();
     const { t } = byLane(h, [5, 0, 0]);
     h.step(0.3);
@@ -215,10 +278,10 @@ describe('Toll path', () => {
     expect(h.zones.filter((z) => z.kind === 'road').length).toBe(1);
     expect(roads[0].x).toBe(r0.x); expect(roads[0].y).toBe(r0.y);
     const on = h.enemy('mite', { d: roads[0].d });
-    const off = h.enemy('mite', { d: roads[0].d + 3 });
+    const off = h.enemy('mite', { d: roads[0].d + ROAD_LEN / 2 + 1 });
     h.step(0.3);
-    expect(on.slow).toBeCloseTo(num('treasury.toll.5', 'slow'));
-    expect(on.gilded).toBeCloseTo(num('treasury.toll.5', 'gilded'));
+    expect(on.slow).toBeCloseTo(ROAD_SLOW);
+    expect(on.gilded).toBeCloseTo(ROAD_GILD);
     expect(off.gilded).toBe(0);
     for (const f of t.hk.sold ?? []) f(t, h.ctx);
     expect(h.zones.length).toBe(0);
@@ -231,95 +294,101 @@ describe('Toll path', () => {
     const e = h.enemy('mite', { d });
     h.step(2);
     expect(e.slow).toBe(0);
-    expect(e.gilded).toBeCloseTo(0.75);
+    expect(e.gilded).toBeCloseTo(ROAD_GILD);
     expect(h.zones.filter((z) => z.kind === 'road').length).toBe(1);
   });
 });
 
 describe('Mercenaries path', () => {
-  test('Mercenaries: half the payout is gold, the other half a volley of 6 shots at the front worth 2 x G x hp/gold', () => {
+  test('Mercenaries: the hired share becomes a volley at the front, worth ratio x G x health per gold, split over its shots', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 1, 0]);
+    const p: P = [0, 1, 0];
+    const { t } = byLane(h, p);
     econ(h).hpPerGold = 3;
     const es = [] as SimEnemy[];
-    for (let i = 0; i < 8; i++) es.push(h.enemy('mite', { d: 2 + i * 2, hp: 1e6, armor: 0 }));
+    for (let i = 0; i < SHOTS + 2; i++) es.push(h.enemy('mite', { d: 2 + i * 2, hp: 1e9, armor: 0 }));
     const g = timer(h, t);
-    expect(g).toBeCloseTo(t.s.income / 2);
-    const total = num('treasury.mercenaries.1', 'ratio') * (t.s.income / 2) * 3;
-    const dealt = es.reduce((s, e) => s + (1e6 - e.hp), 0);
+    const f = frac(p);
+    expect(g).toBeCloseTo(f.gold * t.s.income);
+    const total = MERC_RATIO * f.hire * t.s.income * 3;
+    const dealt = es.reduce((s, e) => s + (1e9 - e.hp), 0);
     expect(dealt).toBeCloseTo(total);
     expect(t.ab[AB_LAST_DMG]).toBeCloseTo(total);
-    // the 6 furthest along were hit, the 2 at the back were not
-    expect(es[0].hp).toBe(1e6); expect(es[1].hp).toBe(1e6);
-    for (let i = 2; i < 8; i++) expect(es[i].hp).toBeCloseTo(1e6 - total / 6);
+    // the furthest along were hit, the two at the back were not
+    expect(es[0].hp).toBe(1e9); expect(es[1].hp).toBe(1e9);
+    for (let i = 2; i < es.length; i++) expect(es[i].hp).toBeCloseTo(1e9 - total / SHOTS);
     expect(t.ab[AB_LAST_KIND] & PK_VOLLEY).toBeTruthy();
     expect(t.ab[AB_LAST_KIND] & PK_GOLD).toBeTruthy();
   });
 
   test('Mercenaries: armour applies, no crits; fewer enemies than shots take all the shots', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 1, 0]);
+    const p: P = [0, 1, 0];
+    const { t } = byLane(h, p);
     t.s.crit = 1;
-    const e = h.enemy('mite', { d: 5, hp: 1e6, armor: 0 });
+    const total = MERC_RATIO * frac(p).hire * t.s.income;
+    const e = h.enemy('mite', { d: 5, hp: 1e9, armor: 0 });
     timer(h, t);
-    expect(1e6 - e.hp).toBeCloseTo(num('treasury.mercenaries.1', 'ratio') * t.s.income / 2);
-    const a = h.enemy('brute', { d: 6, hp: 1e6, armor: 1e9 });
+    expect(1e9 - e.hp).toBeCloseTo(total);
+    const a = h.enemy('brute', { d: 6, hp: 1e9, armor: 1e9 });
     e.alive = false;
     timer(h, t);
-    expect(1e6 - a.hp).toBeCloseTo(0.3 * num('treasury.mercenaries.1', 'ratio') * t.s.income / 2); // 30% armour floor
+    expect(1e9 - a.hp).toBeCloseTo(ARMOUR_FLOOR * total);
   });
 
   test('Mercenaries: with nobody on the board the hire waits (bounded) and fires as one volley when enemies appear', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 1, 0]);
+    const p: P = [0, 1, 0];
+    const { t } = byLane(h, p);
     for (let i = 0; i < 100; i++) timer(h, t);
     expect(t.ab[AB_LAST_KIND] & PK_BANKED).toBeTruthy();
-    const cap = (num('treasury.patron.2', 'per_clear') + num('treasury.patron.2', 'per_early_call')) * t.s.income;
+    const cap = BANK * t.s.income;
     expect(t.ab[AB_BANK]).toBeCloseTo(cap);
     expect(treasuryView(t).banked).toBeCloseTo(cap);
-    const e = h.enemy('mite', { d: 5, hp: 1e9, armor: 0 });
+    const e = h.enemy('mite', { d: 5, hp: 1e12, armor: 0 });
     h.step(0.3);
     expect(t.ab[AB_BANK]).toBe(0);
-    expect(1e9 - e.hp).toBeCloseTo(2 * cap);
+    expect(1e12 - e.hp).toBeCloseTo(MERC_RATIO * cap * h.ctx.hpPerGold);
   });
 
-  test('Bounty Hunters: 3 shots go to the toughest; volley kills count as Gilded x2 within the cap', () => {
+  test('Bounty Hunters: some shots go to the toughest; volley kills pay its multiplier within the cap', () => {
     const h = mk();
     const { t } = byLane(h, [0, 2, 0]);
     const tank = h.enemy('brute', { d: 0.5, hp: 1e7, armor: 0 }); // at the back: only the hunters reach it
-    for (let i = 0; i < 8; i++) h.enemy('mite', { d: 5 + i, hp: 1e5, armor: 0 });
+    for (let i = 0; i < SHOTS + 2; i++) h.enemy('mite', { d: 5 + i, hp: 1e5, armor: 0 });
     timer(h, t);
     expect(tank.hp).toBeLessThan(1e7);
-    expect(h.fx.count('ability_treasury.mercenaries.2')).toBe(num('treasury.mercenaries.2', 'hunted'));
-    // volley kills away from any toll: the core pays x1, Bounty Hunters adds the second x1
+    expect(h.fx.count('ability_treasury.mercenaries.2')).toBe(Math.min(HUNTED, SHOTS));
+    // volley kills away from any toll: the core pays x1, Bounty Hunters tops up to its multiplier
     const h2 = mk();
     const b = byLane(h2, [0, 2, 0]);
     const weak: SimEnemy[] = [];
-    for (let i = 0; i < 6; i++) weak.push(h2.enemy('mite', { d: 30 + i, hp: 0.001, armor: 0 }));
+    for (let i = 0; i < SHOTS; i++) weak.push(h2.enemy('mite', { d: 30 + i, hp: 0.001, armor: 0 }));
     const g0 = h2.gold;
     const g = timer(h2, b.t);
     const killed = weak.filter((e) => !e.alive);
     expect(killed.length).toBeGreaterThan(0);
     const base = weak[0].gold;
-    expect(h2.gold - g0 - g).toBeCloseTo(killed.length * (num('treasury.mercenaries.2', 'gold_mul') - 1) * base);
-    expect(treasuryView(b.t).total.killBonus).toBeCloseTo(killed.length * base);
-    // in a toll zone with a gild the top-up stops at x4
+    const top = Math.max(0, Math.min(CAP, HUNT_MUL) - 1);
+    expect(h2.gold - g0 - g).toBeCloseTo(killed.length * top * base);
+    expect(treasuryView(b.t).total.killBonus).toBeCloseTo(killed.length * top * base);
+    // an enemy whose kill already pays the cap gets no top-up
     const h3 = mk();
     const c = byLane(h3, [1, 2, 0]);
     const z = h3.enemy('mite', { d: c.d, hp: 0.001, armor: 0 });
-    St.gild(z, 1, 99, h3.ctx);
-    const core = killMul(h3, z);
-    expect(core).toBe(4);
+    St.gild(z, CAP / TOLL - 1 + 1e-6, 99, h3.ctx);
+    expect(killMul(h3, z)).toBe(CAP);
     const g1 = h3.gold;
     const paid = timer(h3, c.t);
     expect(z.alive).toBe(false);
     expect(h3.gold - g1 - paid).toBeCloseTo(0);
   });
+
   test('a volley kill that finishes a wave runs Harvest payouts safely (no nested volley over the same targets)', () => {
     const h = mk();
     const { t } = byLane(h, [0, 2, 2]);
     const es: SimEnemy[] = [];
-    for (let i = 0; i < 4; i++) es.push(h.enemy('mite', { d: 5 + i, hp: 0.001, armor: 0 }));
+    for (let i = 0; i < Math.max(1, SHOTS - 2); i++) es.push(h.enemy('mite', { d: 5 + i, hp: 0.001, armor: 0 }));
     let nested = 0;
     // the last kill "clears the wave": the core's runDone runs waveClear from inside kill()
     const kill = (t.hk.kill ?? [])[0];
@@ -330,143 +399,159 @@ describe('Mercenaries path', () => {
     expect(() => h.ctx.payout(t, t.s.income)).not.toThrow();
     expect(nested).toBe(1);
     expect(t.ab[AB_BANK]).toBeGreaterThan(0); // the harvest's hires wait for the next enemies
-    h.enemy('mite', { d: 3, hp: 1e9, armor: 0 });
+    h.enemy('mite', { d: 3, hp: 1e12, armor: 0 });
     h.step(0.3);
     expect(t.ab[AB_BANK]).toBe(0);
   });
 
-  test('Siege Crew: each shot blasts radius 0.5; a blast never exceeds 48 hits', () => {
+  test('Siege Crew: each shot blasts around its target; a shot never exceeds the per-shot hit cap', () => {
     const h = mk();
     const { t } = byLane(h, [0, 3, 0]);
     const front = h.enemy('mite', { d: 20, hp: 1e6, armor: 0 });
-    const side = h.enemy('mite', { d: 20.2, hp: 1e6, armor: 0 });
-    for (let i = 0; i < 4; i++) h.enemy('mite', { d: 2 + i, hp: 1e6, armor: 0 });
+    const side = h.enemy('mite', { d: 20 + num('treasury.mercenaries.3', 'radius') * 0.4, hp: 1e6, armor: 0 });
+    for (let i = 0; i < SHOTS; i++) h.enemy('mite', { d: 2 + i, hp: 1e6, armor: 0 });
     timer(h, t);
     expect(side.hp).toBeLessThan(1e6);
     expect(front.hp).toBeLessThan(1e6);
-    expect(h.fx.count('ability_treasury.mercenaries.3')).toBe(num('treasury.mercenaries.1', 'shots'));
+    expect(h.fx.count('ability_treasury.mercenaries.3')).toBe(SHOTS);
     // a knot of 200 enemies: each shot stops at the per-shot hit cap
     const h2 = mk();
     const b = byLane(h2, [0, 3, 0]);
     const knot: SimEnemy[] = [];
-    for (let i = 0; i < 200; i++) knot.push(h2.enemy('mite', { d: 10, hp: 1e6, armor: 0 }));
+    for (let i = 0; i < 200; i++) knot.push(h2.enemy('mite', { d: 10, hp: 1e9, armor: 0 }));
+    let shot = 0, worst = 0;
+    const begin = h2.ctx.beginShot, hurt = h2.ctx.hurt;
+    const c = h2.ctx as unknown as { beginShot: typeof begin; hurt: typeof hurt };
+    c.beginShot = (x) => { shot = 0; return begin(x); };
+    c.hurt = (e, dmg, src, fl) => { if (h2.ctx.canHit()) { shot++; worst = Math.max(worst, shot); } return hurt(e, dmg, src, fl); };
     timer(h2, b.t);
-    const hitN = knot.filter((e) => e.hp < 1e6).length;
-    expect(hitN).toBeLessThanOrEqual(48);
-    // crowd falloff: per-enemy damage is below the single-target shot
-    const per = 2 * (b.t.s.income / 2) / 6;
-    for (const e of knot) expect(1e6 - e.hp).toBeLessThan(per * 6 + 1e-6);
+    expect(worst).toBeGreaterThan(1);
+    expect(worst).toBeLessThanOrEqual(HIT_CAP);
+    // crowd falloff: no enemy takes more than the whole volley would give one target
+    const total = MERC_RATIO * frac([0, 3, 0]).hire * b.t.s.income;
+    for (const e of knot) expect(1e9 - e.hp).toBeLessThanOrEqual(total + 1e-6);
   });
 
-  test('Paymaster: towers within 1.8 tiles fire x1.2 (strongest wins); not the Treasury itself, not other Treasuries', () => {
+  test('Paymaster: towers within its reach fire faster (strongest wins); not the Treasury itself, not other Treasuries', () => {
     const h = mk();
     const t = h.tower('treasury', { paths: [0, 4, 0], at: [4, 4] });
-    const near = h.tower('shooter', { at: [5, 4] });
-    const diag = h.tower('shooter', { at: [5, 5] });
-    const far = h.tower('shooter', { at: [7, 4] });
+    const others = [h.tower('shooter', { at: [5, 4] }), h.tower('shooter', { at: [5, 5] }), h.tower('shooter', { at: [7, 4] }), h.tower('bombard', { at: [4, 7] })];
     const bank = h.tower('treasury', { at: [3, 4] });
-    h.tower('treasury', { paths: [0, 4, 0], at: [5, 3] });
-    expect(near.payRate).toBeCloseTo(num('treasury.mercenaries.4', 'rate_mul'));
-    expect(diag.payRate).toBeCloseTo(1.2);
-    expect(far.payRate).toBe(1);
+    h.tower('treasury', { paths: [0, 4, 0], at: [4, 3] });
+    const pays = [t, ...h.towers.filter((x) => x.type === 'treasury' && x.paths[1] >= 4)];
+    for (const o of others) {
+      const near = pays.some((p) => Math.hypot(o.x - p.x, o.y - p.y) <= PAY_REACH + 1e-6);
+      expect(o.payRate).toBeCloseTo(near ? PAY_MUL : 1);
+    }
+    expect(others.some((o) => o.payRate !== 1)).toBe(true);
     expect(bank.payRate).toBe(1);
     expect(t.payRate).toBe(1);
-    econ(h).hpPerGold = 1;
     h.enemy('mite', { d: 5 });
     timer(h, t);
     expect(h.fx.count('ability_treasury.mercenaries.4')).toBeGreaterThan(0);
   });
 
-  test('Private Army: no gold, the whole payout at ratio 3 (3x the tier-1 volley)', () => {
+  test('Private Army: its share of the payout (the whole of it by default) at its own ratio, against tier 1', () => {
     const one = mk();
     const a = byLane(one, [0, 1, 0]);
-    const e1 = one.enemy('mite', { d: 5, hp: 1e9, armor: 0 });
-    timer(one, a.t);
+    const e1 = one.enemy('mite', { d: 5, hp: 1e12, armor: 0 });
+    const g1 = timer(one, a.t);
     const h = mk();
     const b = byLane(h, [0, 5, 0]);
-    const e5 = h.enemy('mite', { d: 5, hp: 1e9, armor: 0 });
-    expect(timer(h, b.t)).toBe(0);
-    expect((1e9 - e5.hp) / (1e9 - e1.hp)).toBeCloseTo(3);
-    expect(payoutSplit(b.t)).toMatchObject({ gold: 0, mercenaries: 1, xp: 0, wonder: 0 });
+    const e5 = h.enemy('mite', { d: 5, hp: 1e12, armor: 0 });
+    const f1 = frac([0, 1, 0]), f5 = frac([0, 5, 0]);
+    expect(timer(h, b.t)).toBeCloseTo(f5.gold * b.t.s.income);
+    expect(g1).toBeCloseTo(f1.gold * a.t.s.income);
+    expect((1e12 - e5.hp) / (1e12 - e1.hp)).toBeCloseTo((ARMY_RATIO * f5.hire) / (MERC_RATIO * f1.hire));
+    const sp = payoutSplit(b.t);
+    expect(sp.gold).toBeCloseTo(f5.gold);
+    expect(sp.mercenaries).toBeCloseTo(f5.hire);
   });
 });
 
 describe('Patron path', () => {
-  test('Patron: neighbours within 1.8 tiles pay x0.75 for age steps; not itself; two Patrons do not stack', () => {
+  test('Patron: neighbours within its reach pay less for age steps; not itself; two Patrons do not stack', () => {
     const h = mk();
     const t = h.tower('treasury', { paths: [0, 0, 1], at: [4, 4] });
-    const n = h.tower('bombard', { at: [4, 5] });
-    const other = h.tower('treasury', { at: [3, 5] });
-    const far = h.tower('bombard', { at: [8, 8] });
-    h.tower('treasury', { paths: [0, 0, 1], at: [5, 5] });
-    expect(n.patron).toBeCloseTo(num('treasury.patron.1', 'price_mul'));
-    expect(other.patron).toBeCloseTo(0.75);
-    expect(far.patron).toBe(1);
-    expect(t.patron).toBeCloseTo(0.75); // from the second Patron only, never from itself
+    const others = [h.tower('bombard', { at: [4, 5] }), h.tower('treasury', { at: [3, 5] }), h.tower('bombard', { at: [8, 8] })];
+    const t2 = h.tower('treasury', { paths: [0, 0, 1], at: [5, 5] });
+    for (const o of others) {
+      const near = [t, t2].some((p) => Math.hypot(o.x - p.x, o.y - p.y) <= PATRON_REACH + 1e-6);
+      expect(o.patron).toBeCloseTo(near ? PATRON_MUL : 1); // never PATRON_MUL squared
+    }
+    const by2 = Math.hypot(t.x - t2.x, t.y - t2.y) <= PATRON_REACH + 1e-6;
+    expect(t.patron).toBeCloseTo(by2 ? PATRON_MUL : 1); // only from the other Patron, never from itself
     const alone = mk();
-    const s = alone.tower('treasury', { paths: [0, 0, 1] });
-    expect(s.patron).toBe(1);
+    expect(alone.tower('treasury', { paths: [0, 0, 1] }).patron).toBe(1);
   });
 
-  test('Harvest: the timer stops; a cleared wave pays 6 payouts, an early call 1, each once per wave', () => {
+  test('Harvest: the timer stops; a cleared wave and an early call pay their numbers of payouts, each once per wave', () => {
     const h = mk();
     const { t } = byLane(h, [0, 0, 2]);
     expect(payoutTimerStopped(t)).toBe(true);
     expect(timer(h, t)).toBe(0);
     expect(h.gold).toBe(0);
+    const inc = t.s.income;
     clear(h, t, 1);
-    expect(h.gold).toBeCloseTo(num('treasury.patron.2', 'per_clear') * t.s.income);
+    expect(h.gold).toBeCloseTo(HARVEST_N * inc);
     clear(h, t, 1);
-    expect(h.gold).toBeCloseTo(6 * t.s.income);
+    expect(h.gold).toBeCloseTo(HARVEST_N * inc);
     call(h, t, 2); call(h, t, 2);
-    expect(h.gold).toBeCloseTo(7 * t.s.income);
+    expect(h.gold).toBeCloseTo((HARVEST_N + HARVEST_CALL) * inc);
     clear(h, t, 2);
-    expect(h.gold).toBeCloseTo(13 * t.s.income);
+    expect(h.gold).toBeCloseTo((2 * HARVEST_N + HARVEST_CALL) * inc);
   });
 
-  test('Tuition: half of each payout becomes XP at double value', () => {
+  test('Tuition: its share of each payout becomes XP at its ratio, pegged to XP per gold', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 0, 3]);
+    const p: P = [0, 0, 3];
+    const { t } = byLane(h, p);
     econ(h).xpPerGold = 0.5;
     clear(h, t, 1);
-    expect(h.gold).toBeCloseTo(6 * t.s.income / 2);
-    expect(h.xp).toBeCloseTo(6 * num('treasury.patron.3', 'ratio') * (t.s.income / 2) * 0.5);
+    const f = frac(p);
+    expect(h.gold).toBeCloseTo(HARVEST_N * f.gold * t.s.income);
+    expect(h.xp).toBeCloseTo(HARVEST_N * TUI_RATIO * f.xp * t.s.income * 0.5);
     expect(t.ab[AB_LAST_KIND] & PK_XP).toBeTruthy();
   });
 
-  test('Jackpot: x0.45 or x8, about one in ten, average about x1.2', () => {
+  test('Jackpot: each payout is multiplied by its low or high value, the high one at its chance', () => {
     let hi = 0, sum = 0;
     const h2 = mk(5);
     const b = byLane(h2, [0, 0, 4]);
-    for (let w = 1; w <= 3000; w++) {
+    const N = 3000;
+    for (let w = 1; w <= N; w++) {
       call(h2, b.t, w);
       const m = b.t.ab[AB_LAST_MUL];
-      expect([num('treasury.patron.4', 'low'), num('treasury.patron.4', 'high')]).toContain(m);
-      if (m > 1) hi++;
+      expect([JP_LOW, JP_HIGH]).toContain(m);
+      if (m === JP_HIGH) hi++;
       sum += m;
     }
-    expect(hi / 3000).toBeGreaterThan(0.07);
-    expect(hi / 3000).toBeLessThan(0.13);
-    expect(sum / 3000).toBeGreaterThan(1.0);
-    expect(sum / 3000).toBeLessThan(1.45);
+    nearShare(hi, N, JP_CH);
+    const mean = JP_LOW * (1 - JP_CH) + JP_HIGH * JP_CH;
+    const sd = Math.abs(JP_HIGH - JP_LOW) * Math.sqrt(JP_CH * (1 - JP_CH) / N);
+    expect(Math.abs(sum / N - mean)).toBeLessThan(5 * sd + 1e-9);
   });
 
-  test('Wonder: no gold; payouts fill a Wonder priced at 8x wave gold, each next one 50% dearer; each gives an epic', () => {
+  test('Wonder: no gold; payouts fill a Wonder priced from wave gold, each next one dearer by its growth; each gives an epic', () => {
     const h = mk(9);
-    const { t } = byLane(h, [0, 0, 5]);
+    const p: P = [0, 0, 5];
+    const { t } = byLane(h, p);
     econ(h).waveGold = 20;
     let w = 0;
-    while (h.epics === 0 && w < 2000) clear(h, t, ++w);
+    while (h.epics === 0 && w < 5000) clear(h, t, ++w);
     expect(h.gold).toBe(0);
     expect(h.epics).toBe(1);
     expect(t.ab[AB_WONDERS]).toBe(1);
-    expect(t.ab[AB_WONDER_COST]).toBeCloseTo(num('treasury.patron.5', 'cost_wave_gold') * 20 * num('treasury.patron.5', 'growth'));
+    expect(t.ab[AB_WONDER_COST]).toBeCloseTo(W_COST * 20 * W_GROWTH);
     expect(t.ab[AB_LAST_KIND] & PK_WONDER).toBeTruthy();
     expect(t.meter).toBeGreaterThanOrEqual(0);
     expect(t.meter).toBeLessThanOrEqual(1);
     const v = treasuryView(t);
     expect(v.wonder?.built).toBe(1);
-    expect(v.split).toMatchObject({ gold: 0, xp: 0.5, wonder: 0.5 });
+    const f = frac(p);
+    expect(v.split.gold).toBe(0);
+    expect(v.split.xp).toBeCloseTo(f.xp);
+    expect(v.split.wonder).toBeCloseTo(f.wonder);
   });
 
   test('Wonder: with no wave gold known a Wonder is never priced, so no free perks; at most one Wonder per payout', () => {
@@ -478,61 +563,67 @@ describe('Patron path', () => {
     econ(h).waveGold = 1e-6; // a tiny price with a huge pile of progress: still one per payout
     const before = h.epics;
     call(h, t, 999);
-    expect(h.epics - before).toBeLessThanOrEqual(1);
+    expect(h.epics - before).toBeLessThanOrEqual(HARVEST_CALL);
   });
 });
 
 describe('builds', () => {
-  test('pure Toll 5: toll, road, shakedown, lucky; payouts are plain gold', () => {
+  test('pure Toll: toll, road, shakedown, lucky; payouts are plain gold', () => {
     const h = mk();
-    const { t, d } = byLane(h, [5, 0, 0]);
+    const p: P = [5, 0, 0];
+    const { t, d } = byLane(h, p);
     expect(timer(h, t)).toBeCloseTo(t.s.income);
     expect(payoutSplit(t)).toMatchObject({ gold: 1, mercenaries: 0, xp: 0, wonder: 0 });
     const e = h.enemy('mite', { d });
     h.step(0.3);
-    expect(killMul(h, e)).toBeLessThanOrEqual(4);
-    expect(killMul(h, e)).toBeGreaterThanOrEqual(3.5 - 1e-9); // 1.75 x 2 (or the x4 cap)
+    expect(killMul(h, e)).toBeLessThanOrEqual(CAP);
+    expect(killMul(h, e)).toBeCloseTo(Math.min(CAP, (1 + ROAD_GILD) * TOLL));
   });
 
-  test('pure Mercenaries 5 and pure Patron 5', () => {
+  test('pure Mercenaries and pure Patron', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 5, 0]);
-    h.enemy('mite', { d: 4, hp: 1e9 });
-    expect(timer(h, t)).toBe(0);
-    expect(t.ab[AB_LAST_DMG]).toBeCloseTo(3 * t.s.income);
+    const p: P = [0, 5, 0];
+    const { t } = byLane(h, p);
+    h.enemy('mite', { d: 4, hp: 1e12 });
+    expect(timer(h, t)).toBeCloseTo(frac(p).gold * t.s.income);
+    expect(t.ab[AB_LAST_DMG]).toBeCloseTo(ARMY_RATIO * frac(p).hire * t.s.income * h.ctx.hpPerGold);
     const h2 = mk();
-    const p = byLane(h2, [0, 0, 5]);
-    expect(timer(h2, p.t)).toBe(0);
-    clear(h2, p.t, 1);
+    const q = byLane(h2, [0, 0, 5]);
+    expect(timer(h2, q.t)).toBe(0);
+    clear(h2, q.t, 1);
     expect(h2.gold).toBe(0);
     expect(h2.xp).toBeGreaterThan(0);
   });
 
-  test('Mercenary Company (Toll 2 + Mercenaries 3): half gold, an exploding hunting volley, dust on the lane', () => {
+  test('Mercenary Company (Toll 2 + Mercenaries 3): gold share, an exploding hunting volley, dust on the lane', () => {
     const h = mk();
-    const { t, d } = byLane(h, [2, 3, 0]);
-    for (let i = 0; i < 6; i++) h.enemy('mite', { d: d + i * 0.1, hp: 1e6, armor: 0 });
-    expect(timer(h, t)).toBeCloseTo(t.s.income / 2);
+    const p: P = [2, 3, 0];
+    const { t, d } = byLane(h, p);
+    for (let i = 0; i < SHOTS; i++) h.enemy('mite', { d: d + i * 0.1, hp: 1e9, armor: 0 });
+    expect(timer(h, t)).toBeCloseTo(frac(p).gold * t.s.income);
     expect(h.zones.filter((z) => z.kind === 'dust').length).toBe(1);
-    expect(h.fx.count('ability_treasury.mercenaries.3')).toBe(6);
-    expect(treasuryView(t).split).toMatchObject({ gold: 0.5, mercenaries: 0.5 });
+    expect(h.fx.count('ability_treasury.mercenaries.3')).toBe(SHOTS);
+    const v = treasuryView(t);
+    expect(v.split.gold).toBeCloseTo(frac(p).gold);
+    expect(v.split.mercenaries).toBeCloseTo(frac(p).hire);
   });
 
-  test('Patron 3 + Mercenaries 2 (both converters): thirds of gold, volley and XP, all on the harvest', () => {
+  test('Patron 3 + Mercenaries 2 (both converters): gold, volley and XP shares, all on the harvest', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 2, 3]);
-    h.enemy('mite', { d: 4, hp: 1e9, armor: 0 });
+    const p: P = [0, 2, 3];
+    const { t } = byLane(h, p);
+    h.enemy('mite', { d: 4, hp: 1e12, armor: 0 });
     expect(timer(h, t)).toBe(0); // Harvest: no timer
     clear(h, t, 1);
-    const third = t.s.income / 3;
-    expect(h.gold).toBeCloseTo(6 * third);
-    expect(h.xp).toBeCloseTo(6 * 2 * third * h.ctx.xpPerGold);
+    const f = frac(p);
+    expect(h.gold).toBeCloseTo(HARVEST_N * f.gold * t.s.income);
+    expect(h.xp).toBeCloseTo(HARVEST_N * TUI_RATIO * f.xp * t.s.income * h.ctx.xpPerGold);
     const v = treasuryView(t);
-    expect(v.split.gold).toBeCloseTo(1 / 3);
-    expect(v.split.mercenaries).toBeCloseTo(1 / 3);
-    expect(v.split.xp).toBeCloseTo(1 / 3);
+    expect(v.split.gold).toBeCloseTo(f.gold);
+    expect(v.split.mercenaries).toBeCloseTo(f.hire);
+    expect(v.split.xp).toBeCloseTo(f.xp);
     expect(v.last.kind & (PK_GOLD | PK_VOLLEY | PK_XP)).toBe(PK_GOLD | PK_VOLLEY | PK_XP);
-    expect(v.total.payouts).toBe(6);
+    expect(v.total.payouts).toBe(HARVEST_N);
   });
 
   test('Toll 3 + Patron 2: tolls and shakedown on kills, gold on the harvest only', () => {
@@ -540,9 +631,9 @@ describe('builds', () => {
     const { t, d } = byLane(h, [3, 0, 2]);
     expect(timer(h, t)).toBe(0);
     clear(h, t, 1);
-    expect(h.gold).toBeCloseTo(6 * t.s.income);
+    expect(h.gold).toBeCloseTo(HARVEST_N * t.s.income);
     expect(h.zones.filter((z) => z.kind === 'dust').length).toBe(1); // harvest payouts dust too
-    expect(killMul(h, h.enemy('mite', { d }))).toBeGreaterThanOrEqual(2);
+    expect(killMul(h, h.enemy('mite', { d }))).toBeGreaterThanOrEqual(Math.min(CAP, TOLL));
   });
 });
 
@@ -550,12 +641,12 @@ describe('limits: nothing can run away', () => {
   const splits: P[] = [];
   for (let a = 0; a <= 5; a++) for (let b = 0; a + b <= 5; b++) for (let c = 0; a + b + c <= 5; c++) splits.push([a, b, c]);
 
-  test('every split of picks: each payout turns at most x8 its amount into gold + troops + XP + Wonder, XP stays pegged, income never grows', () => {
+  test('every split of picks: one payout never becomes more than its Jackpot-multiplied amount, XP stays pegged, income never grows', () => {
     for (const p of splits) {
       const h = mk(13);
       const { t, d } = byLane(h, p);
       econ(h).waveGold = 50; econ(h).xpPerGold = 0.7; econ(h).hpPerGold = 2;
-      for (let i = 0; i < 6; i++) h.enemy('brute', { d: d + i * 0.3, hp: 1e12, armor: 0 });
+      for (let i = 0; i < SHOTS; i++) h.enemy('brute', { d: d + i * 0.3, hp: 1e15, armor: 0 });
       const income = t.s.income;
       let maxGold = 0, maxXp = 0;
       for (let w = 1; w <= 120; w++) {
@@ -563,24 +654,24 @@ describe('limits: nothing can run away', () => {
         const g = timer(h, t);
         clear(h, t, w); call(h, t, w + 1);
         h.step(0.25);
-        const payouts = (payoutTimerStopped(t) ? 0 : 1) + (p[2] >= 2 ? 7 : 0);
+        const payouts = (payoutTimerStopped(t) ? 0 : 1) + (p[2] >= 2 ? HARVEST_N + HARVEST_CALL : 0);
         const v = treasuryView(t);
         // conservation: one payout's parts add up to its amount
         expect(v.last.gold + v.last.hired + v.last.tuition + v.last.wonder).toBeCloseTo(v.last.amount || 0, 6);
-        expect(v.last.amount).toBeLessThanOrEqual(income * 8 + 1e-9);
+        expect(v.last.amount).toBeLessThanOrEqual(income * MAX_MUL + 1e-9);
         maxGold = Math.max(maxGold, (h.gold - g0) / Math.max(1, payouts));
         maxXp = Math.max(maxXp, (h.xp - x0) / Math.max(1, payouts));
-        expect(g).toBeLessThanOrEqual(income * 8 + 1e-9);
+        expect(g).toBeLessThanOrEqual(income * MAX_MUL + 1e-9);
       }
-      expect(maxGold).toBeLessThanOrEqual(income * 8 + 1e-6);
-      expect(maxXp).toBeLessThanOrEqual(2 * income * 8 * 0.7 + 1e-6);
+      expect(maxGold).toBeLessThanOrEqual(income * MAX_MUL + 1e-6);
+      expect(maxXp).toBeLessThanOrEqual(TUI_RATIO * income * MAX_MUL * 0.7 + 1e-6);
       h.recompute();
       expect(t.s.income).toBe(income); // nothing a payout made fed back into the payout
-      expect(h.epics).toBeLessThanOrEqual(120 * 8); // at most one Wonder per payout
+      expect(h.epics).toBeLessThanOrEqual(120 * (1 + HARVEST_N + HARVEST_CALL)); // at most one Wonder per payout
     }
   });
 
-  test('every split: kill gold from Treasury abilities never exceeds x4 per enemy (Shakedown, gild, volley, luck)', () => {
+  test('every split: kill gold from Treasury abilities never exceeds the gild cap per enemy (Shakedown, gild, volley, luck)', () => {
     for (const p of splits) {
       const h = mk(17);
       const { t, d } = byLane(h, p);
@@ -591,7 +682,7 @@ describe('limits: nothing can run away', () => {
         if (i % 2) St.gild(e, 1, 99, h.ctx);
         h.step(0.3);
         for (let k = 0; k < 12; k++) { e.hp -= 90; h.step(0.25); }
-        expect(e.shakePaid).toBeLessThanOrEqual(1 + 1e-9);
+        expect(e.shakePaid).toBeLessThanOrEqual(SHAKE_MAX + 1e-9);
         let m: number;
         if (p[1] >= 1 && i % 3 === 0) {
           // killed by a volley
@@ -601,23 +692,24 @@ describe('limits: nothing can run away', () => {
           h.flushDeaths();
           m = e.alive ? 0 : core + (h.gold - g0 - paid) / e.gold;
         } else m = killFor(h, e, gun);
-        expect(m + e.shakePaid).toBeLessThanOrEqual(St.GILD_CAP + 1e-9);
+        expect(m + e.shakePaid).toBeLessThanOrEqual(CAP + 1e-9);
         h.sweep();
       }
     }
   });
+
   test('Wonder prices grow geometrically, so epics per gold paid fall off', () => {
     const h = mk();
     const { t } = byLane(h, [0, 0, 5]);
     econ(h).waveGold = 10;
     const costs: number[] = [];
-    for (let w = 1; w <= 3000 && costs.length < 4; w++) {
+    for (let w = 1; w <= 20000 && costs.length < 4; w++) {
       const before = t.ab[AB_WONDERS];
       clear(h, t, w);
       if (t.ab[AB_WONDERS] > before) costs.push(t.ab[AB_WONDER_COST]);
     }
     expect(costs.length).toBe(4);
-    for (let i = 1; i < costs.length; i++) expect(costs[i] / costs[i - 1]).toBeCloseTo(1.5);
+    for (let i = 1; i < costs.length; i++) expect(costs[i] / costs[i - 1]).toBeCloseTo(W_GROWTH);
   });
 
   test('a sold Treasury leaves nothing behind; a changed pick drops its zones', () => {
@@ -639,13 +731,14 @@ describe('limits: nothing can run away', () => {
 
   test('the panel can say what the last payout became', () => {
     const h = mk();
-    const { t } = byLane(h, [0, 1, 0]);
+    const p: P = [0, 1, 0];
+    const { t } = byLane(h, p);
     timer(h, t);
     let v = treasuryView(t);
     expect(v.last.kind & PK_BANKED).toBeTruthy(); // nobody to hire against yet
-    expect(v.last.gold).toBeCloseTo(t.s.income / 2);
-    expect(v.last.hired).toBeCloseTo(t.s.income / 2);
-    h.enemy('mite', { d: 4, hp: 1e9 });
+    expect(v.last.gold).toBeCloseTo(frac(p).gold * t.s.income);
+    expect(v.last.hired).toBeCloseTo(frac(p).hire * t.s.income);
+    h.enemy('mite', { d: 4, hp: 1e12 });
     timer(h, t);
     v = treasuryView(t);
     expect(v.last.kind & PK_VOLLEY).toBeTruthy();
@@ -693,7 +786,7 @@ function stationary(g: G, type: Parameters<G['spawnAt']>[0], d: number, wave = 1
 }
 
 describe('real game', () => {
-  test('Toll 5 (The Gold Rush): a permanent road slows and gilds; kills on it pay 3.5x to 4x', () => {
+  test('Toll 5 (The Gold Rush): a permanent road slows and gilds; kills on it pay road gild x toll, up to the cap', () => {
     const g = rich();
     const t = realTreasury(g, [0, 0, 0, 0, 0]);
     expect(t.paths).toEqual([5, 0, 0]);
@@ -704,8 +797,8 @@ describe('real game', () => {
     const d = dAt(g, t.x, t.y);
     const e = stationary(g, 'mite', d);
     run(g, 0.5);
-    expect(e.slow).toBeCloseTo(num('treasury.toll.5', 'slow'));
-    expect(e.gilded).toBeCloseTo(num('treasury.toll.5', 'gilded'));
+    expect(e.slow).toBeCloseTo(ROAD_SLOW);
+    expect(e.gilded).toBeCloseTo(ROAD_GILD);
     // kill it with a shooter next door; the gold it pays against its base kill gold
     const spot = laneSpots(g, 3).find(([c, r]) => c !== t.c || r !== t.r)!;
     const base = e.gold * g.mods.gold * (1 + g.bounty);
@@ -716,8 +809,8 @@ describe('real game', () => {
     while (e.alive && guard++ < 600) g.step(1 / 60);
     expect(e.alive).toBe(false);
     const ratio = (g.gold - g0 + spent) / base;
-    expect(ratio).toBeGreaterThanOrEqual(3.5 - 1e-6);
-    expect(ratio).toBeLessThanOrEqual(4 + 1e-6);
+    expect(ratio).toBeGreaterThanOrEqual(Math.min(CAP, (1 + ROAD_GILD) * TOLL) - 1e-6);
+    expect(ratio).toBeLessThanOrEqual(CAP + 1e-6); // Lucky Strike may raise it to the cap
   });
 
   test('Mercenaries 5 (Private Army): no payout gold, real volleys kill in real waves', () => {
@@ -747,7 +840,7 @@ describe('real game', () => {
     g.upgrade(n, 0, 5);
     const q = g.advanceQuote(n);
     expect(q.ready).toBe(true);
-    expect(q.cost).toBeCloseTo(q.fullCost * num('treasury.patron.1', 'price_mul'), 0);
+    expect(q.cost).toBeCloseTo(q.fullCost * PATRON_MUL, 0);
     const tq = g.advanceQuote(t);
     expect(tq.cost).toBe(tq.fullCost); // never its own
     const xp0 = g.xp + g.level * 1e9;
@@ -760,7 +853,7 @@ describe('real game', () => {
     expect(g.xp + g.level * 1e9).toBeGreaterThan(xp0);
   });
 
-  test('The Mercenary Company (Mercenaries 3 + Toll 2): half gold, exploding hunting volleys, dust on the lane', () => {
+  test('The Mercenary Company (Mercenaries 3 + Toll 2): gold and hire shares, exploding hunting volleys, dust on the lane', () => {
     const g = rich();
     inner(g).lives = 1e9;
     const picks: (0 | 1 | 2)[] = [1, 1, 1, 0, 0];
@@ -769,7 +862,9 @@ describe('real game', () => {
     g.start();
     run(g, 30);
     const v = treasuryView(t);
-    expect(v.split).toMatchObject({ gold: 0.5, mercenaries: 0.5 });
+    expect(v.split.gold).toBeCloseTo(frac(t.paths as P).gold);
+    expect(v.split.mercenaries).toBeCloseTo(frac(t.paths as P).hire);
+    expect(g.familyView(t).payout).toEqual(payoutSplit(t)); // the panel shows what the module does
     expect(v.total.gold).toBeGreaterThan(0);
     expect(v.total.volleyDmg).toBeGreaterThan(0);
     expect(t.dealt).toBeGreaterThan(0);
@@ -787,13 +882,13 @@ describe('real game', () => {
     for (let i = 0; i < 60 * 120; i++) { g.step(1 / 60); if (g.canCall) g.callWave(); }
     const v = treasuryView(t);
     expect(v.total.payouts % 1).toBe(0);
-    expect(v.total.payouts).toBeGreaterThanOrEqual(6);
+    expect(v.total.payouts).toBeGreaterThanOrEqual(HARVEST_N);
     expect(v.total.gold).toBeGreaterThan(0);
     expect(v.total.hired).toBeGreaterThan(0);
     expect(inner(g).toll.some((x) => x > 1)).toBe(true);
   });
 
-  test('limits under a real crowd: volley shots stay under 48 hits; at the live cap the road gilds but does not slow', () => {
+  test('limits under a real crowd: volley shots stay under the per-shot hit cap; at the live cap the road gilds but does not slow', () => {
     const g = rich();
     const t = realTreasury(g, [0, 0, 0, 0, 0]);
     run(g, 0.3);
@@ -816,40 +911,59 @@ describe('real game', () => {
     run(h, 12);
     expect(treasuryView(m).total.payouts).toBeGreaterThan(0);
     expect(maxHits).toBeGreaterThan(1);
-    expect(maxHits).toBeLessThanOrEqual(48);
+    expect(maxHits).toBeLessThanOrEqual(HIT_CAP);
   });
 
-  test('pick sheet numbers: each Treasury card line is true of what the tier then does', () => {
-    const g = rich();
-    const t = g.build('treasury', ...laneSpots(g, 1)[0])! as SimTower;
-    g.upgrade(t, 0, 5);
-    const cards = g.pickOffer(t, true);
-    for (const c of cards) expect(c.numbers).not.toContain('?');
-    const b = cards[1];
-    expect(b.tierId).toBe('treasury.mercenaries.1');
-    // "Payout X -> X/2 gold + volley": take it and pay once
-    g.advance(t, 1);
-    const inc = t.s.income;
-    expect(b.numbers).toContain(fmtNum(inc));
-    expect(b.numbers).toContain(fmtNum(inc / 2));
-    const gold = inner(g).ctx.payout(t, inc);
-    expect(gold).toBeCloseTo(inc / 2);
-    // Wonder's card reads the wave gold
-    const w = g.build('treasury', ...laneSpots(g, 2)[1])! as SimTower;
-    advanceTo(g, w, 4, () => 2);
-    // card variables for the converter share (the templates say 0.5; with both converters it is a third)
-    const both = g.build('treasury', ...laneSpots(g, 3)[2])! as SimTower;
-    advanceTo(g, both, 3, (_t, i) => ([2, 2, 2] as const)[i]);
-    const vars: Record<string, number> = {};
-    both.paths = [0, 1, 3];
-    (g as unknown as { recompute(): void }).recompute();
-    for (const f of both.hk.cardVars ?? []) f(both, vars, inner(g).ctx);
-    expect(vars.gold_share).toBeCloseTo(1 / 3);
-    expect(vars.hire_share).toBeCloseTo(1 / 3);
-    expect(vars.xp_share).toBeCloseTo(1 / 3);
-    const wc = g.pickOffer(w, true)[2];
-    expect(wc.tierId).toBe('treasury.patron.5');
-    expect(wc.numbers).not.toContain('?');
+  test('pick sheet: the converter cards say what a payout then becomes (alone and with the other converter)', () => {
+    for (const plan of [[] as (0 | 1 | 2)[], [2, 2, 2] as (0 | 1 | 2)[], [1, 2, 2] as (0 | 1 | 2)[]]) {
+      const g = rich();
+      const t = g.build('treasury', ...laneSpots(g, 1)[0])! as SimTower;
+      advanceTo(g, t, plan.length, (_t, i) => plan[i]);
+      g.upgrade(t, 0, 5 - t.ageUps);
+      const cards = g.pickOffer(t, true);
+      for (const c of cards) expect(c.numbers).not.toContain('?');
+      // the Mercenaries card when it is offered, else the Tuition card
+      const k = cards[1].tierId === 'treasury.mercenaries.1' ? 1 : cards[2].tierId === 'treasury.patron.3' ? 2 : -1;
+      expect(k).toBeGreaterThan(0);
+      const card = cards[k];
+      g.advance(t, k as 1 | 2);
+      const inc = t.s.income;
+      const f = frac(t.paths as P);
+      expect(card.numbers).toContain(fmtNum(inc));
+      expect(card.numbers).toContain(fmtNum(f.gold * inc));
+      expect(inner(g).ctx.payout(t, inc)).toBeCloseTo(f.gold * inc);
+      expect(g.familyView(t).payout).toEqual(payoutSplit(t));
+    }
+  });
+
+  test('pick sheet: every Treasury card renders, and the cards that quote numbers quote the current data', () => {
+    const lines: Partial<Record<string, string>> = {};
+    for (const p of [0, 1, 2] as const) {
+      const g = rich();
+      const t = g.build('treasury', ...laneSpots(g, 1)[0])! as SimTower;
+      for (let k = 0; k < 5; k++) {
+        g.upgrade(t, 0, 5 - t.ageUps);
+        const c = g.pickOffer(t, true)[p];
+        expect(c.numbers).not.toContain('?');
+        lines[c.tierId!] = c.numbers;
+        g.advance(t, p);
+      }
+    }
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const has = (id: string, ...parts: string[]) => { for (const x of parts) expect(lines[id]).toContain(x); };
+    has('treasury.toll.1', fmtNum(num('treasury.toll.1', 'radius')) + ' tiles', 'x' + fmtNum(TOLL));
+    has('treasury.toll.2', pct(DUST_SLOW), pct(DUST_GILD));
+    has('treasury.toll.3', 'x' + fmtNum(1 + SHAKE_MAX));
+    has('treasury.toll.4', `1 in ${Math.round(1 / LUCKY_CH)}`, 'x' + fmtNum(Math.min(CAP, LUCKY_MUL)));
+    has('treasury.toll.5', pct(ROAD_SLOW), pct(ROAD_GILD));
+    has('treasury.mercenaries.2', `${HUNTED} shots`);
+    has('treasury.mercenaries.3', fmtNum(num('treasury.mercenaries.3', 'radius')));
+    has('treasury.mercenaries.4', 'x' + fmtNum(PAY_MUL));
+    const f1 = frac([0, 1, 0]), f5 = frac([0, 5, 0]);
+    has('treasury.mercenaries.5', 'x' + fmtNum((ARMY_RATIO * f5.hire) / (MERC_RATIO * f1.hire)), '→ ' + fmtNum(f5.gold));
+    has('treasury.patron.1', pct(1 - PATRON_MUL));
+    has('treasury.patron.2', `${HARVEST_N} payouts`, `+${HARVEST_CALL}`);
+    has('treasury.patron.4', 'x' + String(Math.round((JP_LOW * (1 - JP_CH) + JP_HIGH * JP_CH) * 10) / 10)); // the card rounds
   });
 });
 
@@ -860,7 +974,7 @@ describe('real game: nothing runs away over long runs', () => {
     ['Jackpot + Mercenaries', [2, 2, 2, 2, 1]], ['Toll 4 + Mercenaries 1', [0, 0, 0, 0, 1]],
   ];
   for (const [name, picks] of builds) {
-    test(`${name}: payouts stay within x8 of income, XP pegged, kill gold <= x4, income unchanged`, () => {
+    test(`${name}: payouts stay within the Jackpot maximum of income, XP pegged, kill gold within the gild cap, income unchanged`, () => {
       const g = rich({ seed: 5 });
       const I = inner(g);
       I.lives = 1e9;
@@ -877,7 +991,7 @@ describe('real game: nothing runs away over long runs', () => {
         const toll = e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS ? I.toll[(e.y | 0) * COLS + (e.x | 0)] : 1;
         const m = St.killGoldMul(e, toll, g.time);
         sumBase += base; sumCore += base * m;
-        if (m + e.shakePaid > St.GILD_CAP + 1e-9) over++;
+        if (m + e.shakePaid > CAP + 1e-9) over++;
         kill(e, src);
       };
       g.start();
@@ -885,16 +999,16 @@ describe('real game: nothing runs away over long runs', () => {
         g.step(1 / 60);
         if (g.canCall && g.enemies.length < 400) g.callWave();
         maxXpPG = Math.max(maxXpPG, I.ctx.xpPerGold);
-        if (i % 60 === 0) for (const e of g.enemies) expect((e as SimEnemy).shakePaid).toBeLessThanOrEqual(1 + 1e-9);
+        if (i % 60 === 0) for (const e of g.enemies) expect((e as SimEnemy).shakePaid).toBeLessThanOrEqual(SHAKE_MAX + 1e-9);
       }
       const v = treasuryView(t);
       expect(v.total.payouts).toBeGreaterThan(0);
       const parts = v.total.gold + v.total.hired + v.total.wonder;
-      expect(parts).toBeLessThanOrEqual(v.total.payouts * income * 8 + 1e-6);
-      expect(v.total.xp).toBeLessThanOrEqual(v.total.payouts * 2 * income * 8 * maxXpPG + 1e-6);
+      expect(parts).toBeLessThanOrEqual(v.total.payouts * income * MAX_MUL + 1e-6);
+      expect(v.total.xp).toBeLessThanOrEqual(v.total.payouts * TUI_RATIO * income * MAX_MUL * maxXpPG + 1e-6);
       let bonus = 0;
       for (const x of g.towers) if (x.type === 'treasury') bonus += treasuryView(x).total.killBonus;
-      expect(sumCore + bonus).toBeLessThanOrEqual(St.GILD_CAP * sumBase + 1e-6);
+      expect(sumCore + bonus).toBeLessThanOrEqual(CAP * sumBase + 1e-6);
       expect(over).toBe(0);
       (g as unknown as { recompute(): void }).recompute();
       expect(t.s.income).toBe(income);

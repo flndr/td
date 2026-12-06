@@ -1,91 +1,128 @@
-// Shooter abilities (src/abilities/shooter.ts) through the harness: one or more behaviour tests per tier,
-// pure and mixed builds, and the limits. Behaviour and ratios, not exact balance numbers.
+// Shooter abilities (src/abilities/shooter.ts): behaviour tests per tier through the harness, then the real Game.
+// Every tier number comes from the generated data through num(), and enemy positions are derived from those
+// numbers, so the tests hold through balance passes. Shared limits come from statuses.ts / api.ts.
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
 import { num } from '../src/abilities/define';
 import { shooter } from '../src/abilities/shooter';
-import { F_CRIT, type SimEnemy, type SimTower } from '../src/abilities/api';
+import { F_CRIT, F_DOT, MAX_MULTI, type SimEnemy, type SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
+import { BURN_CAP_PER_HIT } from '../src/abilities/statuses';
 import { TM_SPUN } from '../src/data/marks';
-import { F_DOT } from '../src/abilities/api';
+import { MAX_SLOW, SCENERY_TILES } from '../src/config';
 import type { Game } from '../src/game';
 import type { PathIx, Tower } from '../src/types';
 import { dummy, fireSound, recorder, rich, run, type Rec } from './helpers';
 import { spots } from '../scripts/bots';
 import { AGES } from '../src/audio-map';
+import { fmtNum } from '../src/abilities/cards';
+import { TIERS, type TierId } from '../src/data/abilities';
+
+const N = {
+  v1: num('shooter.volley.1', 'extra_targets'), v2: num('shooter.volley.2', 'extra_targets'),
+  ricoR: num('shooter.volley.3', 'bounce_range'), ricoMax: num('shooter.volley.3', 'max_bounces'),
+  fragN: num('shooter.volley.4', 'fragments'), fragR: num('shooter.volley.4', 'radius'), fragShare: num('shooter.volley.4', 'damage_share'),
+  barEvery: num('shooter.volley.5', 'every'), barMax: num('shooter.volley.5', 'max_targets'),
+  hailRange: num('shooter.hailstorm.1', 'range_mul'), hailRate: num('shooter.hailstorm.1', 'rate_mul'),
+  wuPer: num('shooter.hailstorm.2', 'per_second'), wuMax: num('shooter.hailstorm.2', 'max'), wuReset: num('shooter.hailstorm.2', 'reset_after'),
+  shStep: num('shooter.hailstorm.3', 'cracked_per_hit'), shCap: num('shooter.hailstorm.3', 'cracked_cap'),
+  shTime: num('shooter.hailstorm.3', 'duration'), shShield: num('shooter.hailstorm.3', 'shield_mul'),
+  ffStep: num('shooter.hailstorm.4', 'per_hit'), ffMax: num('shooter.hailstorm.4', 'max'),
+  fsMax: num('shooter.hailstorm.5', 'windup_max'), fsBurn: num('shooter.hailstorm.5', 'burn_share'),
+  eagleRange: num('shooter.longshot.1', 'range_mul'), eagleRate: num('shooter.longshot.1', 'rate_mul'),
+  pN: num('shooter.longshot.2', 'pierce'), pL: num('shooter.longshot.2', 'length'), pD: num('shooter.longshot.2', 'damage'),
+  pinSlow: num('shooter.longshot.3', 'slow'), pinTime: num('shooter.longshot.3', 'slow_time'), pinCrit: num('shooter.longshot.3', 'crit_bonus'),
+  dN: num('shooter.longshot.4', 'pierce'), dL: num('shooter.longshot.4', 'length'), dD: num('shooter.longshot.4', 'damage'),
+  gEvery: num('shooter.longshot.5', 'every'), gMul: num('shooter.longshot.5', 'damage_mul'), gFall: num('shooter.longshot.5', 'falloff_from'),
+};
+const FOCUS_N = Math.round(N.ffMax / N.ffStep);   // hits in a row to the Focus Fire cap
+const HIT_CAP = 48;                              // hits per shot (api.ts canHit)
+const BOSS_SLOW = 0.5;                           // statuses.slow default boss factor
+const T1 = 1 + N.v1, T2 = 1 + N.v2;              // targets per shot with Double / Triple Shot
 
 // Geometry (src/path.ts): the lane runs straight along y = 2.5 from x = 2.39 (d = 4) to x = 7.89 (d = 9.5).
-// A tower at tile [5, 1] stands one tile above that run; a tower at [0, 2] looks straight down it.
+// A tower at tile [5, 1] stands one tile above that run (base range covers about d 4.9 .. 9.3); a tower at
+// [0, 2] looks straight down it. None of the tiles used is scenery.
 const ABOVE: [number, number] = [5, 1];
 const END: [number, number] = [0, 2];
+const SIDE: [number, number] = [1, 1];
+const SIDE2: [number, number] = [1, 2];
 
 function damaged(es: SimEnemy[]): number { return es.filter((e) => e.hp < e.maxHp).length; }
 function mites(h: Harness, ds: number[], hp = 1000): SimEnemy[] { return ds.map((d) => h.enemy('mite', { d, hp })); }
 function lost(e: SimEnemy): number { return e.maxHp - e.hp; }
+function range(n: number, from: number, step: number): number[] { return Array.from({ length: n }, (_, i) => from + i * step); }
 /** Fire every step for `seconds`, running step hooks (a tower firing as fast as the harness allows). */
 function spin(h: Harness, t: SimTower, seconds: number): void {
   for (let i = 0; i < Math.round(seconds * 60); i++) { h.step(1 / 60); h.fire(t); }
 }
 
+test('no fixed tile used by these tests is scenery', () => {
+  for (const [c, r] of [ABOVE, END, SIDE, SIDE2, [4, 3]]) expect(SCENERY_TILES.some(([a, b]) => a === c && b === r)).toBe(false);
+});
+
 describe('A. Volley', () => {
-  test('Double Shot: +1 target, full damage each', () => {
+  test('Double Shot: extra targets, full damage each', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [1, 0, 0], at: ABOVE });
-    expect(t.s.multi).toBe(1);
-    const es = mites(h, [6, 7, 8]);
+    expect(t.s.multi).toBe(N.v1);
+    const es = mites(h, range(T1 + 1, 6, 0.4));
     h.fire(t);
-    expect(damaged(es)).toBe(2);
-    expect(lost(es[2])).toBeCloseTo(t.s.dmg);
-    expect(lost(es[1])).toBeCloseTo(t.s.dmg);
+    expect(damaged(es)).toBe(T1);
+    for (const e of es) if (e.hp < e.maxHp) expect(lost(e)).toBeCloseTo(t.s.dmg);
   });
 
-  test('Triple Shot: three targets; spare shots go into a lone target', () => {
+  test('Triple Shot: more targets; spare shots go into a lone target', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [2, 0, 0], at: ABOVE });
-    expect(t.s.multi).toBe(2);
+    expect(t.s.multi).toBe(N.v2);
     const [e] = mites(h, [7]);
     h.fire(t);
-    expect(lost(e)).toBeCloseTo(3 * t.s.dmg);
+    expect(lost(e)).toBeCloseTo(T2 * t.s.dmg);
     const h2 = harness();
     const t2 = h2.tower('shooter', { paths: [2, 0, 0], at: ABOVE });
     const es = mites(h2, [6, 7]);
     h2.fire(t2);
-    expect(lost(es[1])).toBeCloseTo(2 * t2.s.dmg); // main target takes the spare shot
+    expect(lost(es[1])).toBeCloseTo((T2 - 1) * t2.s.dmg); // main target takes the spare shots
     expect(lost(es[0])).toBeCloseTo(t2.s.dmg);
   });
 
-  test('Double/Triple Shot respect MAX_MULTI 8', () => {
+  test('Double/Triple Shot respect MAX_MULTI', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [2, 0, 0], at: ABOVE });
-    const s = { ...t.s, multi: 7 };
+    const s = { ...t.s, multi: MAX_MULTI - 1 };
     shooter.paths[0][0].hooks.stats!(t, s, h.ctx);
     shooter.paths[0][1].hooks.stats!(t, s, h.ctx);
-    expect(s.multi).toBe(8);
+    expect(s.multi).toBe(MAX_MULTI);
   });
 
-  test('Ricochet: crits bounce up to 3 times per shot, never onto an enemy already hit, not without crits', () => {
+  // a packed row inside the bounce range, starting at the front of the tower's range
+  const gap = () => Math.min(0.4, N.ricoR * 0.3);
+  test('Ricochet: crits bounce up to the per-shot limit, never onto an enemy already hit, not without crits', () => {
+    const n = T2 + N.ricoMax + 2;
+    const ds = range(n, 9.2 - (n - 1) * gap(), gap());
     const h = harness();
     const t = h.tower('shooter', { paths: [3, 0, 0], at: ABOVE });
     t.s.crit = 1;
-    const es = mites(h, [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5]);
+    const es = mites(h, ds);
     h.fire(t);
-    expect(damaged(es)).toBe(3 + num('shooter.volley.3', 'max_bounces'));
+    expect(damaged(es)).toBe(T2 + N.ricoMax);
     expect(h.fx.count('ability_shooter.volley.3')).toBeGreaterThan(0);
     // no crits: no bounces
     const h2 = harness();
     const t2 = h2.tower('shooter', { paths: [3, 0, 0], at: ABOVE });
-    const es2 = mites(h2, [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5]);
+    const es2 = mites(h2, ds);
     h2.fire(t2);
-    expect(damaged(es2)).toBe(3);
-    // nothing within 1.6 tiles: no bounce
+    expect(damaged(es2)).toBe(T2);
+    // nothing within the bounce range: no bounce
     const h3 = harness();
     const t3 = h3.tower('shooter', { paths: [3, 0, 0], at: ABOVE });
     t3.s.crit = 1;
-    const lone = mites(h3, [8]);
-    const far = mites(h3, [5.5]); // 2.5 tiles from the other main target: out of bounce range
+    const lone = mites(h3, [9]);
+    const far = mites(h3, [9 - N.ricoR - 0.3]);
     h3.fire(t3);
     expect(lost(lone[0])).toBeGreaterThan(0);
-    expect(lost(far[0])).toBeGreaterThan(0); // hit as the second target, not as a bounce
+    expect(lost(far[0])).toBeGreaterThan(0); // hit as another main target, not as a bounce
     expect(h3.fx.count('ability_shooter.volley.3')).toBe(0);
   });
 
@@ -94,45 +131,48 @@ describe('A. Volley', () => {
     // more than five picks, only to put a per-hit tier (Shred) next to Ricochet
     const t = h.tower('shooter', { paths: [3, 3, 0], at: ABOVE });
     t.s.crit = 1;
-    const es = mites(h, [6, 6.4, 6.8, 7.2, 7.6, 8.0]);
+    const n = T2 + N.ricoMax;
+    const es = mites(h, range(n, 9.2 - (n - 1) * gap(), gap()));
     h.fire(t);
     const hit = es.filter((e) => e.hp < e.maxHp);
-    expect(hit.length).toBe(6); // 3 targets + 3 bounces
-    expect(hit.filter((e) => St.isCracked(e, h.ctx.time)).length).toBe(3);
+    expect(hit.length).toBe(n);
+    expect(hit.filter((e) => St.isCracked(e, h.ctx.time)).length).toBe(T2);
   });
 
-  test('Lawnmower (Volley 3 + Hailstorm 2): three targets, bouncing crits, rate climbing', () => {
+  test('Lawnmower (Volley 3 + Hailstorm 2): more targets, bouncing crits, rate climbing to its cap', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [3, 2, 0], at: ABOVE });
     t.s.crit = 0.5;
-    mites(h, [5, 5.5, 6, 6.5, 7, 7.5, 8], 1e9);
-    spin(h, t, 6);
-    expect(t.dynRate).toBeCloseTo(2);
+    mites(h, range(7, 5.5, 0.5), 1e9);
+    spin(h, t, N.wuMax / N.wuPer + 1);
+    expect(t.dynRate).toBeCloseTo(1 + N.wuMax);
     expect(h.fx.count('ability_shooter.volley.3')).toBeGreaterThan(0);
   });
 
-  test('Shrapnel: a kill bursts into 3 fragments on the 3 nearest within 1 tile, 50% of the hit; fragment kills do not chain', () => {
+  test('Shrapnel: a kill bursts into fragments on the nearest enemies within its radius, a share of the hit; no chains', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [4, 0, 0], at: ABOVE });
     expect(t.hk.listensDeaths).toBe(true);
     const [victim] = mites(h, [6], 1);
-    const near = mites(h, [6.3, 6.6, 6.9], 1000);
-    const fourth = mites(h, [6.95], 1000);
+    const near = mites(h, range(N.fragN, 6 + N.fragR / (N.fragN + 1), N.fragR / (N.fragN + 1)), 1000);
+    const extra = mites(h, [6 + N.fragR * 0.99], 1000); // inside the radius, but not among the nearest
+    const outside = mites(h, [6 - N.fragR - 0.2], 1000);
     h.hit(t, victim, 10, 0);
     expect(victim.alive).toBe(false);
     h.flushDeaths();
-    for (const e of near) expect(lost(e)).toBeCloseTo(0.5 * t.s.dmg);
-    expect(lost(fourth[0])).toBe(0);
+    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * t.s.dmg);
+    expect(lost(extra[0])).toBe(0);
+    expect(lost(outside[0])).toBe(0);
     expect(h.fx.count('ability_shooter.volley.4')).toBe(1);
     h.flushDeaths(); // a second delivery of the same death pays nothing
-    for (const e of near) expect(lost(e)).toBeCloseTo(0.5 * t.s.dmg);
+    for (const e of near) expect(lost(e)).toBeCloseTo(N.fragShare * t.s.dmg);
 
     // fragment kills make no more fragments
     const g = harness();
     const t2 = g.tower('shooter', { paths: [4, 0, 0], at: ABOVE });
     const [v2] = mites(g, [6], 1);
-    const weak = mites(g, [6.5], 0.1);
-    const beyond = mites(g, [7.3], 1000); // within 1 tile of the weak one, not of the victim
+    const weak = mites(g, [6 + N.fragR * 0.5], 1e-3);
+    const beyond = mites(g, [6 + N.fragR * 1.3], 1000); // within reach of the weak one, not of the victim
     g.hit(t2, v2, 10, 0);
     g.flushDeaths();
     expect(weak[0].alive).toBe(false);
@@ -141,21 +181,19 @@ describe('A. Volley', () => {
     expect(lost(beyond[0])).toBe(0);
   });
 
-  test('Barrage: every 8th shot hits every enemy in range (up to 24); pips count the shots', () => {
+  test('Barrage: every Nth shot hits every enemy in range up to its cap; pips count the shots', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [5, 0, 0], at: ABOVE });
-    const ds: number[] = [];
-    for (let i = 0; i < 30; i++) ds.push(5.0 + i * 0.14);
-    const es = mites(h, ds, 1e6);
-    const every = num('shooter.volley.5', 'every');
-    for (let i = 0; i < every - 1; i++) h.fire(t);
-    expect(t.pips).toBe(every - 1);
-    expect(t.pipsMax).toBe(every);
+    const n = N.barMax + 6;
+    const es = mites(h, range(n, 5.0, 4.2 / n), 1e6);
+    for (let i = 0; i < N.barEvery - 1; i++) h.fire(t);
+    expect(t.pips).toBe(N.barEvery - 1);
+    expect(t.pipsMax).toBe(N.barEvery);
     expect(h.fx.count('ability_shooter.volley.5')).toBe(0);
     const before = es.map((e) => e.hp);
     h.fire(t);
     const hitNow = es.filter((e, i) => e.hp < before[i]).length;
-    expect(hitNow).toBe(num('shooter.volley.5', 'max_targets'));
+    expect(hitNow).toBe(Math.min(N.barMax, HIT_CAP));
     expect(h.fx.count('ability_shooter.volley.5')).toBe(1);
     expect(t.pips).toBe(0);
   });
@@ -166,78 +204,80 @@ describe('A. Volley', () => {
     mites(h, [6, 7]);
     h.fire(t);
     for (const f of t.hk.shot!) f(t, true, h.ctx); // a free shot's shot hooks (the core calls them with free = true)
-    expect(t.pips).toBe(2);
+    expect(t.pips).toBe(2 % N.barEvery);
   });
 });
 
 describe('B. Hailstorm', () => {
-  test('Hailstorm: range x0.6, fire rate x2.5, damage unchanged', () => {
+  test('Hailstorm: range and fire rate multipliers from the data, damage unchanged', () => {
     const h = harness();
-    const base = h.tower('shooter', { at: [1, 1] });
+    const base = h.tower('shooter', { at: SIDE });
     const t = h.tower('shooter', { paths: [0, 1, 0], at: ABOVE });
-    expect(t.s.range / base.s.range).toBeCloseTo(num('shooter.hailstorm.1', 'range_mul'));
-    expect(t.s.rate / base.s.rate).toBeCloseTo(num('shooter.hailstorm.1', 'rate_mul'));
+    expect(t.s.range / base.s.range).toBeCloseTo(N.hailRange);
+    expect(t.s.rate / base.s.rate).toBeCloseTo(N.hailRate);
     expect(t.s.dmg).toBeCloseTo(base.s.dmg);
   });
 
-  test('Wind-Up: rate climbs to x2 while firing, resets after 1.5 s without a target; dynRate written <= 4 Hz', () => {
+  test('Wind-Up: rate climbs while firing up to its cap, resets after the idle time; dynRate written <= 4 Hz', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 2, 0], at: ABOVE });
     const [e] = mites(h, [7], 1e9);
     spin(h, t, 1);
-    expect(t.dynRate).toBeGreaterThan(1.05);
-    expect(t.dynRate).toBeLessThan(1.4);
+    expect(t.dynRate).toBeGreaterThan(1);
+    expect(t.dynRate).toBeLessThanOrEqual(1 + Math.min(N.wuMax, N.wuPer) + 1e-9);
     let changes = 0, last = t.dynRate;
     for (let i = 0; i < 60; i++) { h.step(1 / 60); h.fire(t); if (t.dynRate !== last) { changes++; last = t.dynRate; } }
     expect(changes).toBeLessThanOrEqual(5);
-    spin(h, t, 6);
-    expect(t.dynRate).toBeCloseTo(1 + num('shooter.hailstorm.2', 'max'));
+    spin(h, t, N.wuMax / N.wuPer + 1);
+    expect(t.dynRate).toBeCloseTo(1 + N.wuMax);
     expect(t.meter).toBeCloseTo(1);
-    // no target: keeps spinning for 1.5 s, then resets
+    // no target: keeps spinning until the idle time has passed, then resets
     e.alive = false;
-    h.step(1.0);
-    expect(t.dynRate).toBeGreaterThan(1.5);
-    h.step(0.6);
+    h.step(N.wuReset * 0.6);
+    expect(t.dynRate).toBeCloseTo(1 + N.wuMax);
+    h.step(N.wuReset * 0.5);
     expect(t.dynRate).toBe(1);
     expect(t.meter).toBe(0);
   });
 
-  test('Shred: +5% Cracked per hit up to 50%, 3 s after the last hit; shield damage x2', () => {
+  test('Shred: Cracked rises per hit up to its cap, ends after its time; shield damage multiplied', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 3, 0], at: ABOVE });
     const e = h.enemy('brute', { d: 7, hp: 1e6, armor: 2 });
     h.hit(t, e, 3);
-    expect(e.cracked).toBeCloseTo(0.05);
-    for (let i = 0; i < 30; i++) h.hit(t, e, 3);
-    expect(e.cracked).toBeCloseTo(num('shooter.hailstorm.3', 'cracked_cap'));
-    expect(St.armorNow(e, h.ctx.time)).toBeCloseTo(1);
-    h.ctx.time += 3.1;
+    expect(e.cracked).toBeCloseTo(N.shStep);
+    for (let i = 0; i < Math.ceil(N.shCap / N.shStep) + 5; i++) h.hit(t, e, 3);
+    expect(e.cracked).toBeCloseTo(Math.min(N.shCap, St.CRACKED_CAP));
+    expect(St.armorNow(e, h.ctx.time)).toBeCloseTo(2 * (1 - N.shCap));
+    h.ctx.time += N.shTime + 0.1;
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
-    // shields
-    const s0 = h.tower('shooter', { paths: [0, 2, 0], at: [1, 1] });
-    const w1 = h.enemy('shield', { d: 7, hp: 100 });
-    const w2 = h.enemy('shield', { d: 7, hp: 100 });
+    // shields: a small hit on a big shield
+    const s0 = h.tower('shooter', { paths: [0, 2, 0], at: SIDE });
+    const w1 = h.enemy('shield', { d: 7, hp: 1000 });
+    const w2 = h.enemy('shield', { d: 7, hp: 1000 });
     h.hit(s0, w1, 5);
     h.hit(t, w2, 5);
     expect(w1.maxShield - w1.shield).toBeCloseTo(5);
-    expect(w2.maxShield - w2.shield).toBeCloseTo(10);
-    // a hit bigger than half the shield: the shield takes all of it, the rest goes on at x1
-    const w3 = h.enemy('shield', { d: 7, hp: 10 }); // shield 8
-    h.hit(t, w3, 6); // 4 of the 6 break the 8 shield, 2 go through
+    expect(w2.maxShield - w2.shield).toBeCloseTo(5 * N.shShield);
+    // a hit bigger than the shield can take: the shield takes all of it, the rest goes on at x1
+    const w3 = h.enemy('shield', { d: 7, hp: 10 });
+    const sh = w3.shield;
+    h.hit(t, w3, sh / N.shShield + 2);
     expect(w3.shield).toBeCloseTo(0);
     expect(lost(w3)).toBeCloseTo(2);
   });
 
-  test('Focus Fire: +4% per hit in a row on the same main target, up to triple; resets on a switch; extras get half', () => {
+  test('Focus Fire: more damage per hit in a row on the same main target up to its cap; resets on a switch; extras get half', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 4, 0], at: ABOVE });
-    const [e] = mites(h, [7], 1e9);
+    const [e] = mites(h, [7], 1e12);
     let prev = e.hp;
     const per: number[] = [];
-    for (let i = 0; i < 70; i++) { h.fire(t); per.push(prev - e.hp); prev = e.hp; }
+    for (let i = 0; i < FOCUS_N + 20; i++) { h.fire(t); per.push(prev - e.hp); prev = e.hp; }
     expect(per[0]).toBeCloseTo(t.s.dmg);
-    expect(per[1]).toBeCloseTo(t.s.dmg * 1.04);
-    expect(per[69]).toBeCloseTo(t.s.dmg * (1 + num('shooter.hailstorm.4', 'max')));
+    expect(per[1]).toBeCloseTo(t.s.dmg * (1 + N.ffStep));
+    expect(per[per.length - 1]).toBeCloseTo(t.s.dmg * (1 + N.ffMax));
+    expect(per[per.length - 2]).toBeCloseTo(t.s.dmg * (1 + N.ffMax));
     expect(h.fx.count('ability_shooter.hailstorm.4')).toBeGreaterThan(0);
     // a new main target (further along) resets it
     const [f] = mites(h, [8], 1e9);
@@ -246,83 +286,88 @@ describe('B. Hailstorm', () => {
     // extra targets: half the bonus
     const g = harness();
     const t2 = g.tower('shooter', { paths: [1, 4, 0], at: ABOVE });
-    const [a, b] = mites(g, [8, 7], 1e9);
-    for (let i = 0; i < 26; i++) g.fire(t2);
+    const [a, b] = mites(g, [8, 7], 1e12);
+    const k = Math.floor(FOCUS_N / 2);
+    for (let i = 0; i < k; i++) g.fire(t2);
     const ha = a.hp, hb = b.hp;
-    g.fire(t2); // 26 in a row: +104% on the main, +52% on the extra
-    expect(ha - a.hp).toBeCloseTo(t2.s.dmg * 2.04);
-    expect(hb - b.hp).toBeCloseTo(t2.s.dmg * 1.52);
+    g.fire(t2); // k in a row before this shot
+    expect(ha - a.hp).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k));
+    expect(hb - b.hp).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k / 2));
   });
 
-  test('Firestorm: Wind-Up to x3; Burning only at full spin, 40% of the hit per second', () => {
+  test('Firestorm: Wind-Up to its higher cap; Burning only at full spin, a share of the hit per second', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 5, 0], at: ABOVE });
-    const [e] = mites(h, [7], 1e12);
-    spin(h, t, 2);
+    const [e] = mites(h, [7], 1e15);
+    spin(h, t, (N.fsMax / N.wuPer) * 0.5);
     expect(St.isBurning(e, h.ctx.time)).toBe(false);
     expect(t.marks & TM_SPUN).toBe(0);
-    spin(h, t, 10);
-    expect(t.dynRate).toBeCloseTo(1 + num('shooter.hailstorm.5', 'windup_max'));
+    spin(h, t, N.fsMax / N.wuPer + 1);
+    expect(t.dynRate).toBeCloseTo(1 + N.fsMax);
     expect(t.marks & TM_SPUN).toBeTruthy();
     expect(St.isBurning(e, h.ctx.time)).toBe(true);
     expect(e.burnSrc).toBe(t);
-    // last hit was capped Focus Fire (x3) damage; burn = 0.4 of it (within the 3x per-hit cap)
-    expect(e.burn).toBeCloseTo(num('shooter.hailstorm.5', 'burn_share') * t.s.dmg * 3);
+    // the last hit was at the Focus Fire cap; burn = share of it, within the per-source cap
+    const hit = t.s.dmg * (1 + N.ffMax);
+    expect(e.burn).toBeCloseTo(Math.min(N.fsBurn, BURN_CAP_PER_HIT) * hit);
   });
 });
 
 describe('C. Longshot', () => {
-  test('Eagle Eye: range x1.8, rate x0.8', () => {
+  test('Eagle Eye: range and rate multipliers from the data', () => {
     const h = harness();
-    const base = h.tower('shooter', { at: [1, 1] });
+    const base = h.tower('shooter', { at: SIDE });
     const t = h.tower('shooter', { paths: [0, 0, 1], at: ABOVE });
-    expect(t.s.range / base.s.range).toBeCloseTo(num('shooter.longshot.1', 'range_mul'));
-    expect(t.s.rate / base.s.rate).toBeCloseTo(num('shooter.longshot.1', 'rate_mul'));
+    expect(t.s.range / base.s.range).toBeCloseTo(N.eagleRange);
+    expect(t.s.rate / base.s.rate).toBeCloseTo(N.eagleRate);
   });
 
-  test('Hailstorm + Eagle Eye together multiply: range x1.08, rate x2', () => {
+  test('Hailstorm + Eagle Eye together multiply', () => {
     const h = harness();
-    const base = h.tower('shooter', { at: [1, 1] });
+    const base = h.tower('shooter', { at: SIDE });
     const t = h.tower('shooter', { paths: [0, 1, 1], at: ABOVE });
-    expect(t.s.range / base.s.range).toBeCloseTo(0.6 * 1.8);
-    expect(t.s.rate / base.s.rate).toBeCloseTo(2.5 * 0.8);
-    const u = h.tower('shooter', { paths: [0, 2, 3], at: [1, 2] }); // and with Wind-Up running on top
-    expect(u.s.range / base.s.range).toBeCloseTo(0.6 * 1.8);
+    expect(t.s.range / base.s.range).toBeCloseTo(N.hailRange * N.eagleRange);
+    expect(t.s.rate / base.s.rate).toBeCloseTo(N.hailRate * N.eagleRate);
+    const u = h.tower('shooter', { paths: [0, 2, 3], at: SIDE2 }); // and with Wind-Up and Pinning on top
+    expect(u.s.range / base.s.range).toBeCloseTo(N.hailRange * N.eagleRange);
   });
 
-  test('Piercing: the 2 enemies behind the target within 1.5 tiles take 75%', () => {
+  /** Main target at d 4.5 (the only one in reach from END with 'last'), `n` enemies spread behind it within
+   *  `len`, then one more inside `len` past the count, and one beyond `len`. */
+  function pierceRow(h: Harness, n: number, len: number) {
+    const main = h.enemy('brute', { d: 4.5, hp: 1000, armor: 3 });
+    const behind = mites(h, range(n, 4.5 + len / (n + 2), len / (n + 2)));
+    const spare = mites(h, [4.5 + len * 0.97]);
+    const far = mites(h, [4.5 + len + 0.4]);
+    return { main, behind, spare: spare[0], far: far[0] };
+  }
+
+  test('Piercing: the enemies right behind the target, within its length, take its share', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 0, 2], at: END, mode: 'last' });
-    const [main, b1, b2, b3] = mites(h, [4.5, 5.0, 5.5, 5.7]);
-    const outOfLine = mites(h, [5.2], 1000);
-    outOfLine[0].y += 0.6; outOfLine[0].x += 0; // off the line
+    const r = pierceRow(h, N.pN, N.pL);
+    const off = mites(h, [4.5 + N.pL / 2], 1000);
+    off[0].y += 0.6; // off the line
     h.fire(t);
-    expect(lost(main)).toBeCloseTo(t.s.dmg);
-    expect(lost(b1)).toBeCloseTo(0.75 * t.s.dmg);
-    expect(lost(b2)).toBeCloseTo(0.75 * t.s.dmg);
-    expect(lost(b3)).toBe(0);
-    expect(lost(outOfLine[0])).toBe(0);
-    // nothing beyond 1.5 tiles
-    const g = harness();
-    const t2 = g.tower('shooter', { paths: [0, 0, 2], at: END, mode: 'last' });
-    const [m2, far] = mites(g, [4.5, 6.2]);
-    g.fire(t2);
-    expect(lost(m2)).toBeGreaterThan(0);
-    expect(lost(far)).toBe(0);
+    expect(lost(r.main)).toBeGreaterThan(0);
+    for (const e of r.behind) expect(lost(e)).toBeCloseTo(N.pD * t.s.dmg);
+    expect(lost(r.spare)).toBe(0);
+    expect(lost(r.far)).toBe(0);
+    expect(lost(off[0])).toBe(0);
   });
 
-  test('Pinning Fire: hits slow 20% for 0.6 s (bosses half); +40% crit on Slowed/Frozen; nothing at the live cap', () => {
+  test('Pinning Fire: hits slow (bosses less); extra crit on Slowed; nothing at the live cap', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 0, 3], at: ABOVE });
     const e = h.enemy('mite', { d: 7, hp: 1e6 });
     h.hit(t, e, 3);
-    expect(e.slow).toBeCloseTo(0.2);
-    expect(e.slowUntil).toBeCloseTo(h.ctx.time + 0.6);
+    expect(e.slow).toBeCloseTo(N.pinSlow);
+    expect(e.slowUntil).toBeCloseTo(h.ctx.time + N.pinTime);
     const b = h.enemy('boss', { d: 7, hp: 1e6 });
     h.hit(t, b, 3);
-    expect(b.slow).toBeCloseTo(0.1);
-    // crit 60% + 40% on slowed = always crits
-    t.s.crit = 0.6;
+    expect(b.slow).toBeCloseTo(N.pinSlow * BOSS_SLOW);
+    // crit chance + the bonus on slowed >= 100%: always crits; the same hits on an unslowed enemy do not
+    t.s.crit = Math.max(0, 1 - N.pinCrit);
     const s = h.enemy('mite', { d: 7, hp: 1e6 });
     St.slow(s, 0.5, 100, null, h.ctx);
     for (let i = 0; i < 30; i++) h.hit(t, s, 3, F_CRIT);
@@ -334,16 +379,16 @@ describe('C. Longshot', () => {
     expect(St.isSlowed(c, h.ctx.time)).toBe(false);
   });
 
-  test('Deep Pierce: armour ignored; 4 enemies over 2.5 tiles at 90%', () => {
+  test('Deep Pierce: armour ignored; more enemies, deeper, at its share', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 0, 4], at: END, mode: 'last' });
-    const main = h.enemy('brute', { d: 4.5, hp: 1000, armor: 3 });
-    const behind = mites(h, [5.0, 5.5, 6.0, 6.8, 6.9]);
+    const r = pierceRow(h, N.dN, N.dL);
     h.fire(t);
-    expect(lost(main)).toBeCloseTo(t.s.dmg); // armour 3 would otherwise leave 30%
-    for (let i = 0; i < 4; i++) expect(lost(behind[i])).toBeCloseTo(0.9 * t.s.dmg);
-    expect(lost(behind[4])).toBe(0);
-    // bounces and fragments ignore armour too
+    expect(lost(r.main)).toBeCloseTo(t.s.dmg); // armour 3 would otherwise take its part
+    for (const e of r.behind) expect(lost(e)).toBeCloseTo(N.dD * t.s.dmg);
+    expect(lost(r.spare)).toBe(0);
+    expect(lost(r.far)).toBe(0);
+    // bounces and fragments ignore armour too: any hit of this tower does
     const g = harness();
     const t2 = g.tower('shooter', { paths: [1, 0, 4], at: END, mode: 'last' });
     const br = g.enemy('brute', { d: 4.5, hp: 1000, armor: 50 });
@@ -351,32 +396,31 @@ describe('C. Longshot', () => {
     expect(lost(br)).toBeCloseTo(3);
   });
 
-  test('Golden Shot: the 12th shot is x15, crits, hits all on the line (48 hit cap, falloff from 16)', () => {
+  test('Golden Shot: every Nth shot multiplies, crits, hits all on the line (hit cap, crowd falloff)', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [0, 0, 5], at: END });
-    const ds: number[] = [];
-    for (let i = 0; i < 60; i++) ds.push(4.0 + i * 0.04);
-    const es = mites(h, ds, 1e9);
-    const every = num('shooter.longshot.5', 'every');
-    for (let i = 0; i < every - 1; i++) h.fire(t);
-    expect(t.pips).toBe(every - 1);
-    expect(t.pipsMax).toBe(every);
+    const n = HIT_CAP + 12;
+    const span = Math.min(2.4, t.s.range - 2); // lane starts 1.9 tiles from the tower: stay inside its range
+    const es = mites(h, range(n, 4.0, span / n), 1e12);
+    for (let i = 0; i < N.gEvery - 1; i++) h.fire(t);
+    expect(t.pips).toBe(N.gEvery - 1);
+    expect(t.pipsMax).toBe(N.gEvery);
     const before = es.map((e) => e.hp);
     h.fire(t);
     const deltas = es.map((e, i) => before[i] - e.hp).filter((x) => x > 0);
-    expect(deltas.length).toBe(48);
-    const want = t.s.dmg * num('shooter.longshot.5', 'damage_mul') * Math.sqrt(16 / 48) * h.ctx.mods.critMul;
-    expect(Math.min(...deltas)).toBeCloseTo(want);
+    expect(deltas.length).toBe(HIT_CAP);
+    const fall = HIT_CAP <= N.gFall ? 1 : Math.sqrt(N.gFall / HIT_CAP);
+    expect(Math.min(...deltas)).toBeCloseTo(t.s.dmg * N.gMul * fall * h.ctx.mods.critMul);
     expect(h.fx.count('ability_shooter.longshot.5')).toBe(1);
     expect(t.pips).toBe(0);
     // few enemies: no falloff
     const g = harness();
     const t2 = g.tower('shooter', { paths: [0, 0, 5], at: END });
-    const two = mites(g, [5, 5.5], 1e9);
-    for (let i = 0; i < every - 1; i++) g.fire(t2);
+    const two = mites(g, [5, 5.5], 1e12);
+    for (let i = 0; i < N.gEvery - 1; i++) g.fire(t2);
     const b2 = two.map((e) => e.hp);
     g.fire(t2);
-    expect(b2[0] - two[0].hp).toBeCloseTo(t2.s.dmg * 15 * g.ctx.mods.critMul);
+    expect(b2[0] - two[0].hp).toBeCloseTo(t2.s.dmg * N.gMul * g.ctx.mods.critMul);
   });
 });
 
@@ -387,7 +431,7 @@ describe('builds and limits', () => {
     return out;
   }
   for (const paths of [[5, 0, 0], [0, 5, 0], [0, 0, 5], [3, 0, 2], [2, 0, 3], [0, 2, 3], [1, 4, 0], [2, 1, 2]] as [number, number, number][]) {
-    test(`build ${paths.join('-')}: fires through a crowd within the 48-hit cap`, () => {
+    test(`build ${paths.join('-')}: fires through a crowd within the hit cap`, () => {
       const h = harness(3);
       const t = h.tower('shooter', { paths, at: ABOVE });
       t.s.crit = 0.5;
@@ -402,25 +446,28 @@ describe('builds and limits', () => {
         h.flushDeaths();
       }
       expect(maxPerShot).toBeGreaterThan(0);
-      expect(maxPerShot).toBeLessThanOrEqual(48);
+      expect(maxPerShot).toBeLessThanOrEqual(HIT_CAP);
       expect(t.dealt).toBeGreaterThan(0);
     });
   }
 
-  test('mixed Volley 3 + Longshot 2: three piercing shots', () => {
+  test('mixed Volley 3 + Longshot 2: every target pierces', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [3, 0, 2], at: END, mode: 'last' });
-    expect(t.s.multi).toBe(2);
-    const es = mites(h, [4.2, 4.3, 4.4, 4.9, 5.4], 1000);
+    expect(t.s.multi).toBe(N.v2);
+    // T2 main targets packed at the front of the range, then N.pN enemies behind the last of them
+    const mains = range(T2, 4.5 - (T2 - 1) * 0.05, 0.05);
+    const behind = range(N.pN, 4.5 + N.pL / (N.pN + 1), N.pL / (N.pN + 1));
+    const es = mites(h, [...mains, ...behind], 1000);
     h.fire(t);
-    expect(damaged(es)).toBe(5); // 3 main targets + pierces behind them
+    expect(damaged(es)).toBe(T2 + N.pN);
   });
 
-  test('mixed Longshot 3 + Volley 2: crit on slowed plus three targets', () => {
+  test('mixed Longshot 3 + Volley 2: crit on slowed on every target', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [2, 0, 3], at: ABOVE });
-    t.s.crit = 0.6;
-    const es = mites(h, [6, 7, 8], 1e6);
+    t.s.crit = Math.max(0, 1 - N.pinCrit);
+    const es = mites(h, range(T2, 6, 0.6), 1e6);
     for (const e of es) St.slow(e, 0.5, 100, null, h.ctx);
     h.fire(t);
     for (const e of es) expect(lost(e)).toBeCloseTo(t.s.dmg * h.ctx.mods.critMul);
@@ -431,7 +478,7 @@ describe('builds and limits', () => {
     const t = h.tower('shooter', { paths: [0, 2, 0], at: ABOVE });
     mites(h, [7], 1e9);
     spin(h, t, 3);
-    expect(t.dynRate).toBeGreaterThan(1.4);
+    expect(t.dynRate).toBeGreaterThan(1);
     t.paths = [1, 1, 0];
     h.recompute();
     h.fire(t);
@@ -522,10 +569,10 @@ function play(p: Play, w: Watch | null, seconds: number, wave: number, keep = 20
 const A: PathIx = 0, B: PathIx = 1, C: PathIx = 2;
 
 describe('real game: each path to its showpiece', () => {
-  test('Volley 5: three targets, bounces, fragments and Barrage bursts in real waves', () => {
+  test('Volley 5: several targets, bounces, fragments and Barrage bursts in real waves', () => {
     const p = setup([A, A, A, A, A]);
     const w = watch(p);
-    expect(p.t.s.multi).toBe(2);
+    expect(p.t.s.multi).toBe(N.v2);
     expect(p.t.hk.listensDeaths).toBe(true);
     play(p, w, 40, 20);
     expect(w.shots).toBeGreaterThan(50);
@@ -534,23 +581,23 @@ describe('real game: each path to its showpiece', () => {
     expect(p.r.calls['ability_shooter.volley.4'] ?? 0).toBeGreaterThan(0);
     const bursts = p.r.calls['ability_shooter.volley.5'] ?? 0;
     expect(bursts).toBeGreaterThan(0);
-    expect(bursts).toBeLessThanOrEqual(Math.ceil(w.shots / 8) + 1);
-    expect(p.t.pipsMax).toBe(8);
-    expect(w.maxHits).toBeGreaterThan(3);   // a barrage hits more than the three targets
-    expect(w.maxHits).toBeLessThanOrEqual(48);
+    expect(bursts).toBeLessThanOrEqual(Math.ceil(w.shots / N.barEvery) + 1);
+    expect(p.t.pipsMax).toBe(N.barEvery);
+    expect(w.maxHits).toBeGreaterThan(T2);   // a barrage hits more than the normal targets
+    expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
   });
 
-  test('Hailstorm 5: spins up to triple speed, white-hot, sets Burning; Shred cracks up to 50%', () => {
+  test('Hailstorm 5: spins up to full speed, white-hot, sets Burning; Shred cracks up to its cap', () => {
     const p = setup([B, B, B, B, B]);
     const w = watch(p);
     play(p, w, 40, 40);
-    expect(p.t.dynRate).toBeCloseTo(3);
+    expect(p.t.dynRate).toBeCloseTo(1 + N.fsMax);
     expect(p.t.marks & TM_SPUN).toBeTruthy();
     expect(w.burnSeen).toBeGreaterThan(0);
-    expect(w.burn).toBeLessThanOrEqual(3 * Math.max(...w.dmgArgs) + 1e-6); // per-source burn cap
+    expect(w.burn).toBeLessThanOrEqual(BURN_CAP_PER_HIT * Math.max(...w.dmgArgs) + 1e-6); // per-source burn cap
     expect(w.crackSeen).toBeGreaterThan(0);
-    expect(w.cracked).toBeCloseTo(0.5);           // reaches its cap and never passes it
-    expect(w.maxHits).toBeLessThanOrEqual(48);
+    expect(w.cracked).toBeCloseTo(N.shCap);       // reaches its cap and never passes it
+    expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
   });
 
   test('Longshot 5 (the Lighthouse): pinning slows, piercing lines, golden shots, armour ignored', () => {
@@ -558,11 +605,11 @@ describe('real game: each path to its showpiece', () => {
     const w = watch(p);
     play(p, w, 40, 40);
     expect(w.slowSeen).toBeGreaterThan(0);
-    expect(w.slow).toBeLessThanOrEqual(0.2 + 1e-9);
+    expect(w.slow).toBeLessThanOrEqual(N.pinSlow + 1e-9);
     expect(p.r.calls['ability_shooter.longshot.5'] ?? 0).toBeGreaterThan(0);
-    expect(p.t.pipsMax).toBe(12);
-    expect(w.maxHits).toBeGreaterThan(5);         // a golden line goes through more than main + 4 pierced
-    expect(w.maxHits).toBeLessThanOrEqual(48);
+    expect(p.t.pipsMax).toBe(N.gEvery);
+    expect(w.maxHits).toBeGreaterThan(1 + N.dN);  // a golden line goes through more than main + the pierced
+    expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
     // armour: a heavily armoured stationary brute takes the full shot, not the 30% floor
     const q = setup([C, C, C, C, C], 4);
     const br = dummy(q.g, 'brute', q.t.x + 1, q.t.y + 1, 0, 120) as SimEnemy;
@@ -574,18 +621,18 @@ describe('real game: each path to its showpiece', () => {
 });
 
 describe('real game: dream builds and a mix', () => {
-  test('The Lawnmower (Hailstorm 2 + Volley 3): three targets at a bend, rate climbing to x2, crits bouncing', () => {
+  test('The Lawnmower (Hailstorm 2 + Volley 3): several targets at a bend, rate climbing to its cap, crits bouncing', () => {
     const p = setup([B, B, A, A, A]);
     expect([...p.t.paths]).toEqual([3, 2, 0]);
     const w = watch(p);
     play(p, w, 30, 40);
-    expect(p.t.s.multi).toBe(2);
-    expect(p.t.dynRate).toBeCloseTo(2);
+    expect(p.t.s.multi).toBe(N.v2);
+    expect(p.t.dynRate).toBeCloseTo(1 + N.wuMax);
     expect(p.r.calls['ability_shooter.volley.3'] ?? 0).toBeGreaterThan(0);
-    expect(w.maxHits).toBeGreaterThanOrEqual(4);  // 3 targets + a bounce
+    expect(w.maxHits).toBeGreaterThanOrEqual(T2 + 1);  // the targets + a bounce
   });
 
-  test('The Can Opener (Hailstorm 4 + Volley 1): a double stream that cracks to half and triples on a lone boss', () => {
+  test('The Can Opener (Hailstorm 4 + Volley 1): a stream that cracks armour and climbs to the Focus Fire cap on a lone boss', () => {
     const p = setup([B, A, B, B, B]);
     expect([...p.t.paths]).toEqual([1, 4, 0]);
     const w = watch(p);
@@ -594,31 +641,31 @@ describe('real game: dream builds and a mix', () => {
     p.g.start();
     run(p.g, 20);
     expect(boss.alive).toBe(true);
-    // Focus Fire: the per-shot damage passed to hurt() climbs from x1 to x3 (spare shots are Triple Shot only)
+    // Focus Fire: the per-shot damage passed to hurt() climbs to its cap (spare shots are Triple Shot only)
     const first = w.dmgArgs[0], last = w.dmgArgs[w.dmgArgs.length - 1];
-    expect(last / first).toBeCloseTo(3);
-    expect(boss.cracked).toBeCloseTo(0.5);
+    expect(last / first).toBeCloseTo(1 + N.ffMax);
+    expect(boss.cracked).toBeCloseTo(N.shCap);
     expect(p.r.calls['ability_shooter.hailstorm.4'] ?? 0).toBeGreaterThan(0);
   });
 
-  test('mixed Volley 2 + Hailstorm 1 + Longshot 2: three piercing shots from a short-range fast gun', () => {
+  test('mixed Volley 2 + Hailstorm 1 + Longshot 2: piercing shots on every target from a short-range fast gun', () => {
     const p = setup([A, B, C, A, C]);
     expect([...p.t.paths]).toEqual([2, 1, 2]);
     const w = watch(p);
     play(p, w, 30, 30);
-    expect(p.t.s.multi).toBe(2);
-    expect(w.maxHits).toBeGreaterThan(3);         // pierce hits on top of the three targets
-    expect(w.maxHits).toBeLessThanOrEqual(3 * 3);
+    expect(p.t.s.multi).toBe(N.v2);
+    expect(w.maxHits).toBeGreaterThan(T2);        // pierce hits on top of the targets
+    expect(w.maxHits).toBeLessThanOrEqual(T2 * (1 + N.pN));
   });
 
-  test('Hailstorm + Eagle Eye picked on one tower multiply (range x1.08, rate x2) in the real stats', () => {
+  test('Hailstorm + Eagle Eye picked on one tower multiply in the real stats', () => {
     const g = rich();
     const plain = g.build('shooter', 4, 3)!;
     const both = g.build('shooter', 5, 1)!;
     grow(g, plain, [A, A, A, A, A]);
     grow(g, both, [B, C, A, A, A]);
-    expect(both.s.range / plain.s.range).toBeCloseTo(0.6 * 1.8);
-    expect(both.s.rate / plain.s.rate).toBeCloseTo(2.5 * 0.8);
+    expect(both.s.range / plain.s.range).toBeCloseTo(N.hailRange * N.eagleRange);
+    expect(both.s.rate / plain.s.rate).toBeCloseTo(N.hailRate * N.eagleRate);
   });
 });
 
@@ -635,7 +682,7 @@ describe('real game: limits', () => {
     expect((g.enemies as SimEnemy[]).filter((e) => e.slowUntil > 0).length).toBe(0);
   });
 
-  test('tracers: at most one per target slot per 1/30 s, thinned to a stream above 15 shots a second', () => {
+  test('tracers: coalesced per target slot, thinned to a stream at high fire rates', () => {
     const p = setup([B, B, B, B, B]);
     const { g, r, t } = p;
     const e = dummy(g, 'mite', t.x + 0.5, t.y + 1, 0, 150) as SimEnemy;
@@ -666,12 +713,12 @@ describe('real game: limits', () => {
     expect(n).toBeLessThanOrEqual(17);
   });
 
-  test('a lone boss under Barrage + Triple Shot: never more than 48 hits per shot, statuses within caps', () => {
+  test('Volley 5 at the live cap: never more than the hit cap per shot, slows within the cap', () => {
     const p = setup([A, A, A, A, A]);
     const w = watch(p);
     play(p, w, 30, 60, 450);
-    expect(w.maxHits).toBeLessThanOrEqual(48);
-    expect(w.slow).toBeLessThanOrEqual(0.85);
+    expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
+    expect(w.slow).toBeLessThanOrEqual(MAX_SLOW);
   });
 });
 
@@ -688,20 +735,73 @@ describe('real game: pick cards tell the truth', () => {
     }
   });
 
+  test('every Shooter card line and number line agrees with the tier data and with the tower', () => {
+    const f = fmtNum, pct = (v: number) => f(v * 100);
+    const words: Record<number, string> = { 2: 'second', 3: 'third', 4: 'fourth' };
+    const times: Record<number, string> = { 2: 'double', 3: 'triple', 4: 'quadruple' };
+    // what each card's number line must say, from the data and the tower the card is for
+    const want = (id: TierId, c: ReturnType<Game['pickOffer']>[number], base: { range: number; rate: number }): string => {
+      const a = c.after, crit = c.before.crit;
+      switch (id) {
+        case 'shooter.volley.1': return `Targets 1 → ${T1}`;
+        case 'shooter.volley.2': return `Targets ${T1} → ${T2}; lone target hit x${T2}`;
+        case 'shooter.volley.3': return `Crit ${pct(crit)}: up to ${N.ricoMax} bounces`;
+        case 'shooter.volley.4': return `Kill → ${N.fragN} x ${f(N.fragShare * a.dmg)}`;
+        case 'shooter.volley.5': return `Every ${N.barEvery}th shot: all 0 enemies in range`;
+        case 'shooter.hailstorm.1': return `Range ${f(base.range)} → ${f(base.range * N.hailRange)}; Rate ${f(base.rate)} → ${f(base.rate * N.hailRate)}/s`;
+        case 'shooter.hailstorm.2': return `Rate ${f(a.rate)} → up to ${f(a.rate * (1 + N.wuMax))}/s`;
+        case 'shooter.hailstorm.3': return `Armour on target: -${pct(N.shStep)}% per hit, to -${pct(N.shCap)}%`;
+        case 'shooter.hailstorm.4': return `Damage ${f(a.dmg)} → up to ${f(a.dmg * (1 + N.ffMax))} on one target`;
+        case 'shooter.hailstorm.5': return `Rate up to ${f(a.rate * (1 + N.fsMax))}/s; burn ${f(N.fsBurn * a.dmg)}/s`;
+        case 'shooter.longshot.1': return `Range ${f(base.range)} → ${f(base.range * N.eagleRange)}; Rate ${f(base.rate)} → ${f(base.rate * N.eagleRate)}/s`;
+        case 'shooter.longshot.2': return `Hits per target 1 → ${1 + N.pN}`;
+        case 'shooter.longshot.3': return `Crit vs slowed ${pct(crit)} → ${pct(crit + N.pinCrit)}`;
+        case 'shooter.longshot.4': return `Hits per target ${1 + N.pN} → ${1 + N.dN}; armour ignored`;
+        case 'shooter.longshot.5': return `Every ${N.gEvery}th: ${f(N.gMul * a.dmg)} x crit, whole line`;
+      }
+      return '';
+    };
+    // the player-facing line: the numbers it names
+    const lineHas: Record<string, string[]> = {
+      'shooter.volley.1': [words[T1]], 'shooter.volley.2': [words[T2]], 'shooter.volley.4': [`${N.fragN} fragments`],
+      'shooter.volley.5': [`${N.barEvery}th`], 'shooter.hailstorm.1': [`x${N.hailRange}`, `x${N.hailRate}`],
+      'shooter.hailstorm.2': [times[1 + N.wuMax]], 'shooter.hailstorm.3': [N.shCap === 0.5 ? 'half' : `${pct(N.shCap)}%`],
+      'shooter.hailstorm.4': [`${pct(N.ffStep)}%`, times[1 + N.ffMax]], 'shooter.hailstorm.5': [times[1 + N.fsMax]],
+      'shooter.longshot.1': [`x${N.eagleRange}`, `x${N.eagleRate}`], 'shooter.longshot.2': [`${N.pN} enemies`],
+      'shooter.longshot.3': [`${pct(N.pinSlow)}%`, `${pct(N.pinCrit)}%`], 'shooter.longshot.4': [`${N.dN} enemies`, `${N.dL} tiles`],
+      'shooter.longshot.5': [`${N.gEvery}th`, `${N.gMul}x`],
+    };
+    for (const p of [A, B, C]) {
+      const g = rich();
+      const t = g.build('shooter', 5, 1)!;
+      g.upgrade(t, 2, 3); // some crit, so the crit cards show a value
+      for (let i = 0; i < 5; i++) {
+        while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
+        const cards = g.pickOffer(t, true);
+        const c = cards[p];
+        const id = c.tierId! as TierId;
+        const base = { range: cards[0].after.range, rate: cards[0].after.rate }; // Volley tiers change neither
+        expect(`${id}: ${c.numbers}`).toBe(`${id}: ${want(id, c, base)}`);
+        for (const x of lineHas[id] ?? []) expect(`${id}: ${TIERS[id].line}`).toContain(x ?? '(no word for this number: update the line)');
+        g.advance(t, p);
+      }
+    }
+  });
+
   test('Double and Triple Shot cards count the targets the tower really gets', () => {
     const g = rich();
     const t = g.build('shooter', 5, 1)! as SimTower;
     while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
     const c1 = g.pickOffer(t, true)[0];
-    expect(c1.numbers).toContain('1 → 2');
+    expect(c1.numbers).toContain(`1 → ${T1}`);
     g.advance(t, A);
-    expect(1 + t.s.multi).toBe(2);
+    expect(1 + t.s.multi).toBe(T1);
     while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
     const c2 = g.pickOffer(t, true)[0];
     expect(c2.tierId).toBe('shooter.volley.2');
-    expect(c2.numbers).toContain('2 → 3');
+    expect(c2.numbers).toContain(`${T1} → ${T2}`);
     g.advance(t, A);
-    expect(1 + t.s.multi).toBe(3);
+    expect(1 + t.s.multi).toBe(T2);
   });
 
   test('Hailstorm and Eagle Eye cards: the after-stats match the printed multipliers', () => {
@@ -709,10 +809,9 @@ describe('real game: pick cards tell the truth', () => {
     const t = g.build('shooter', 5, 1)!;
     while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
     const [v, h, e] = g.pickOffer(t, true);
-    expect(h.after.range / v.after.range).toBeCloseTo(0.6);
-    expect(h.after.rate / v.after.rate).toBeCloseTo(2.5);
-    expect(e.after.range / v.after.range).toBeCloseTo(1.8);
-    expect(e.after.rate / v.after.rate).toBeCloseTo(0.8);
-    expect(h.numbers).toContain(`${+(v.after.range * 0.6).toFixed(2)}`.slice(0, 3));
+    expect(h.after.range / v.after.range).toBeCloseTo(N.hailRange);
+    expect(h.after.rate / v.after.rate).toBeCloseTo(N.hailRate);
+    expect(e.after.range / v.after.range).toBeCloseTo(N.eagleRange);
+    expect(e.after.rate / v.after.rate).toBeCloseTo(N.eagleRate);
   });
 });

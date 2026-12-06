@@ -83,8 +83,8 @@ ORDER.forEach((t, i) => addTower(t, i, 3, FIRST_AGE[t]));
 ORDER.forEach((t, i) => addTower(t, i, 4, [4, 3, 4, 4, 2, 4, 3, 5][i]));
 const extra: [TowerId, number, number, number][] = [
   ['storm', 3, 6, 5], ['shooter', 4, 6, 1], ['rally', 5, 6, 4], ['marksman', 6, 7, 3], ['snare', 3, 7, 1], ['plague', 0, 9, 3],
-  ['bombard', 2, 9, 2], ['shooter', 5, 9, 3], ['treasury', 9, 1, 2], ['shooter', 9, 6, 5], ['snare', 5, 12, 5], ['storm', 6, 12, 4],
-  ['bombard', 3, 12, 4], ['marksman', 9, 12, 5],
+  ['bombard', 2, 9, 2], ['shooter', 5, 9, 3], ['treasury', 8, 1, 2], ['shooter', 9, 6, 5], ['snare', 5, 12, 5], ['storm', 6, 12, 4],
+  ['bombard', 3, 12, 4], ['marksman', 7, 13, 5],
 ];
 for (const [t, c, r, a] of extra) addTower(t, c, r, a);
 if (STRESS) {
@@ -114,12 +114,14 @@ if (q.has('forms')) {
   const tiles: [number, number][] = [[0, 3], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4]];
   let n = 0;
   for (let age = 5; age >= 0 && n < want; age--) for (const t of ORDER) if (n < want && FIRST_AGE[t] <= age) { addTower(t, tiles[n][0], tiles[n][1], age); n++; }
-  while (st.towers.length < 16) addTower('shooter', 9, 1, 0);
+  while (st.towers.length < 16) addTower('shooter', 9, 7, 0);
 }
 // marks on a few towers
-st.towers[1].pendingPicks = 1; st.towers[1].marks |= TM_PICK;
-st.towers[9].meter = 0.6; st.towers[12].pipsMax = 8; st.towers[12].pips = 5; st.towers[14].marks |= TM_SHOWPIECE;
-st.towers[14].link = st.towers[13].id;
+if (st.towers.length > 14) {
+  st.towers[1].pendingPicks = 1; st.towers[1].marks |= TM_PICK;
+  st.towers[9].meter = 0.6; st.towers[12].pipsMax = 8; st.towers[12].pips = 5; st.towers[14].marks |= TM_SHOWPIECE;
+  st.towers[14].link = st.towers[13].id;
+}
 
 const MIX: EnemyId[] = ['mite', 'mite', 'mite', 'mite', 'swarmling', 'swarmling', 'swarmling', 'swarmling', 'runner', 'runner', 'brute', 'shield', 'splitter', 'healer'];
 const NE = STRESS ? 450 : 260;
@@ -131,10 +133,26 @@ st.zones.push({ x: 1.5, y: 6.6, r: 0.75, born: -5, until: Infinity, kind: 'pool'
 st.zones.push({ x: 8.5, y: 9.5, r: 0.8, born: -5, until: Infinity, kind: 'dust', x1: 8.5, y1: 9.5, fam: 'treasury' });
 st.zones.push({ x: 2.5, y: 8.5, r: 0.1, born: -5, until: Infinity, kind: 'scar', x1: 5.5, y1: 8.5, fam: 'marksman' });
 
+// ?scene=plain: the bare board (frame-time baseline). ?scene=units: every unit kind, champion and boss spread
+// along the lane at 60% health, standing still, no towers (health bars and marks against the sprite tops).
+const SCENE = q.get('scene') ?? '';
+if (SCENE === 'plain' || SCENE === 'units') { st.towers.length = 0; st.enemies.length = 0; st.zones.length = 0; }
+if (SCENE === 'units') {
+  const kinds: EnemyId[] = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'boss', 'boss'];
+  const n = kinds.length * 4;
+  for (let i = 0; i < n; i++) {
+    const k = kinds[i % kinds.length];
+    const e = addEnemy(k, ((i + 0.5) / n) * path.len);
+    e.off = 0; place(e);
+    if (k === 'boss' && i % kinds.length === 7) { e.ageBoss = false; e.wave = st.wave; }
+    e.speed = 0; e.hp = e.maxHp * 0.6; e.marks = (i & 1) ? SM_EXPOSED : SM_POISONED;
+  }
+}
+
 // ---------- renderer ----------
 const fx = new DayFx();
 const canvas = document.getElementById('field') as HTMLCanvasElement;
-const view: ViewState = { selected: st.towers[11], ghost: { type: 'marksman', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
+const view: ViewState = { selected: SCENE ? null : st.towers[11], ghost: SCENE ? null : { type: 'marksman', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
 
 async function manifest(): Promise<{ m: Manifest; note: string }> {
   if (q.get('standin') === '0') return { m: MANIFEST, note: 'manifest as shipped (no stand-ins)' };
@@ -185,7 +203,7 @@ window.addEventListener('resize', fit);
 
 // ---------- fake simulation ----------
 const STATUS = [SM_SLOWED, SM_FROZEN, SM_POISONED, SM_BURNING, SM_EXPOSED, SM_CRACKED, SM_GILDED, SM_CHARGED];
-for (let i = 0; i < st.enemies.length; i++) if (rnd() < 0.3) st.enemies[i].marks = STATUS[i % 8] | (rnd() < 0.3 ? STATUS[(i + 3) % 8] : 0);
+if (!SCENE) for (let i = 0; i < st.enemies.length; i++) if (rnd() < 0.3) st.enemies[i].marks = STATUS[i % 8] | (rnd() < 0.3 ? STATUS[(i + 3) % 8] : 0);
 
 function target(t: Tower): Enemy | null {
   let best: Enemy | null = null, bd = -1;
@@ -278,6 +296,7 @@ function step(dt: number) {
   }
   for (const t of st.towers) if (t.meter >= 0) t.meter = (t.meter + dt * 0.2) % 1.2;
   // abilities: walk through every tier id, a few per second
+  if (SCENE) { fx.update(dt); return; }
   if (st.time > abilityAt) {
     abilityAt = st.time + (STRESS ? 0.15 : 0.4);
     const id = tierList[abilityIx++ % tierList.length];

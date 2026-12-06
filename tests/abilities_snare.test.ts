@@ -1,21 +1,47 @@
-// Snare abilities (src/abilities/snare.ts) through the harness: one behaviour test per tier, pure and mixed
-// builds, and the limits (freeze guarantees, 85% slow cap, push budgets, 48 hits per pulse, live cap).
+// Snare abilities (src/abilities/snare.ts): one behaviour test per tier through the harness, pure and mixed
+// builds, the limits (freeze guarantees, the slow cap, push budgets, the hit cap, the live cap), then the same
+// through the real Game with real waves, and the pick cards. Every tier number is read from the generated data
+// (num()), and enemies are placed relative to the tower's real range, so a balance pass cannot break the tests.
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
-import { FREEZE_IMMUNE, FREEZE_TIME, MAX_SLOW } from '../src/config';
+import { FREEZE_IMMUNE, FREEZE_TIME, MAX_SLOW, SPLASH_SOFTCAP } from '../src/config';
 import { TIERS, type TierId } from '../src/data/abilities';
 import { EF_IN_SHATTER, TM_CHILLED, TM_COOLED } from '../src/data/marks';
-import type { SimEnemy, SimTower } from '../src/abilities/api';
+import type { AbilityCtx, SimEnemy, SimTower } from '../src/abilities/api';
+import { num } from '../src/abilities/define';
 import * as St from '../src/abilities/statuses';
-import { sharedChillHit } from '../src/abilities/snare';
-import type { AbilityCtx } from '../src/abilities/api';
+import { RT_SPEED, sharedChillHit } from '../src/abilities/snare';
 import type { Game } from '../src/game';
-import type { PathIx, Tower } from '../src/types';
+import type { EnemyId, PathIx, PathPoint, StatView, Tower } from '../src/types';
+import { fmtNum } from '../src/abilities/cards';
 import { advanceTo, dummy, givePerk, recorder, rich, type Rec } from './helpers';
 
-const N = (id: TierId, k: string) => TIERS[id].numbers[k] as number;
 const DT = 1 / 60;
-const AT: [number, number] = [5, 3]; // tower centre (5.5, 3.5); the lane runs along y = 2.5 for d in 4..10
+const AT: [number, number] = [5, 3]; // beside a straight run of the lane (y = 2.5)
+const SPARE: [number, number] = [2, 10]; // a tile for towers that only lend their stats
+const EPS = 1e-9;
+
+// tier numbers
+const FF_EVERY = num('snare.frost.1', 'every');
+const RP_RANGE = num('snare.frost.2', 'range_mul'), RP_RATE = num('snare.frost.2', 'rate_mul'), RP_DMG = num('snare.frost.2', 'damage_mul');
+const SH_MUL = num('snare.frost.3', 'damage_mul'), SH_BURST = num('snare.frost.3', 'burst'), SH_R = num('snare.frost.3', 'burst_radius');
+const TS_EVERY = num('snare.frost.4', 'every'), TS_MUL = num('snare.frost.4', 'damage_mul');
+const SS_EVERY = num('snare.frost.5', 'every'), SS_RANGE = num('snare.frost.5', 'range_mul');
+const BR_EXPOSED = Math.min(St.EXPOSED_CAP, num('snare.brittle.1', 'exposed'));
+const WF_RANGE = num('snare.brittle.2', 'range_mul'), WF_DMG = num('snare.brittle.2', 'damage_mul');
+const CH_REACH = num('snare.brittle.3', 'reach'), CH_RATE = num('snare.brittle.3', 'rate_mul');
+const AN_BOSS = num('snare.brittle.4', 'boss_slow_share'), AN_MUL = num('snare.brittle.4', 'damage_mul_large');
+const SC_REACH = num('snare.brittle.5', 'reach'), SC_TIME = num('snare.brittle.5', 'slow_time');
+const UT_PUSH = num('snare.tide.1', 'push');
+const LT_REACH = num('snare.tide.2', 'reach_mul'), LT_FIELD = num('snare.tide.2', 'field_mul');
+const GA_PULL = num('snare.tide.3', 'pull'), GA_OFF = num('snare.tide.3', 'offset_mul');
+const SP_R = num('snare.tide.4', 'radius'), SP_DMG = num('snare.tide.4', 'damage_share');
+const RT_EVERY = num('snare.tide.5', 'every'), RT_LEN = num('snare.tide.5', 'length');
+const RT_PUSH = num('snare.tide.5', 'push'), RT_PUSH_BOSS = num('snare.tide.5', 'push_boss');
+const RT_SLOW = num('snare.tide.5', 'slow'), RT_SLOW_TIME = num('snare.tide.5', 'slow_time');
+const BOSS_SHARE = 0.5; // the shared default boss share of a slow (statuses.slow)
+/** Thrown field radius of a Long Throw Snare with stats range (reach) r. */
+const fieldOf = (t: SimTower) => t.s.range * LT_FIELD / LT_REACH;
 
 /** Fires towers on their cooldown for `seconds` (the core's towerStep loop), running step hooks, stepFamily
  *  and the death queue every step. `each` runs after every step. */
@@ -37,23 +63,45 @@ function run(h: Harness, ts: SimTower[], seconds: number, each?: () => void): vo
   }
 }
 const lost = (e: SimEnemy) => e.maxHp - e.hp;
-function plain(h: Harness): SimTower { return h.tower('snare', { at: [0, 12] }); }
+function plain(h: Harness): SimTower { return h.tower('snare', { at: SPARE }); }
+
+/** Lane distance and offset of a point `dist` tiles from tower t along the straight lane beside it, upstream
+ *  (side -1) or downstream (+1), sitting 0.1 tile off the tower's own lane position. */
+const pa: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 }, pb: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
+function spot(h: Harness, t: SimTower, dist: number, side = 1): { d: number; off: number } {
+  const p = h.ctx.path;
+  const d0 = h.ctx.nearestLane(t.x, t.y);
+  p.at(d0, 0, pa); p.at(d0, 1, pb);
+  const nx = pb.x - pa.x, ny = pb.y - pa.y;               // the lane normal (off = 1)
+  const ax = pa.hx, ay = pa.hy;
+  const along0 = (t.x - pa.x) * ax + (t.y - pa.y) * ay;    // the tower's own projection error
+  const perp = (t.x - pa.x) * nx + (t.y - pa.y) * ny;
+  const P = Math.min(0.1, dist);
+  const off = perp - Math.sign(perp) * P;
+  return { d: d0 + along0 + side * Math.sqrt(Math.max(0, dist * dist - P * P)), off };
+}
+/** An enemy `frac` x radius from tower t (negative = upstream); radius defaults to the tower's range. */
+function near(h: Harness, t: SimTower, type: EnemyId, frac: number, o: { hp?: number; armor?: number; r?: number } = {}): SimEnemy {
+  const sp = spot(h, t, Math.abs(frac) * (o.r ?? t.s.range), frac < 0 ? -1 : 1);
+  return h.enemy(type, { d: sp.d, off: sp.off, hp: o.hp ?? 1e6, armor: o.armor });
+}
+const dist = (e: SimEnemy, t: SimTower) => Math.hypot(e.x - t.x, e.y - t.y);
 
 // =====================================================================================================
 describe('A. Frost', () => {
-  test('frost.1 Flash Freeze: the first pulse after 6 s freezes everyone; bosses get the full slow', () => {
+  test('frost.1 Flash Freeze: the first pulse after its timer freezes everyone; bosses get the full slow', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [1, 0, 0], at: AT });
-    const a = h.enemy('mite', { d: 7, hp: 1e6 });
-    const b = h.enemy('boss', { d: 7.5, hp: 1e6 });
+    const a = near(h, t, 'mite', 0.3);
+    const b = near(h, t, 'boss', -0.3);
     h.fire(t);
     expect(St.isFrozen(a, h.ctx.time)).toBe(false);
-    expect(b.slow).toBeCloseTo(t.s.slow * 0.5);
+    expect(b.slow).toBeCloseTo(t.s.slow * BOSS_SHARE);
     h.ctx.waveActive = false;
-    h.step(10);
-    expect(t.meter).toBe(0); // timer runs only while a wave is on the board
+    h.step(FF_EVERY + 1);
+    expect(t.meter).toBe(0); // the timer runs only while a wave is on the board
     h.ctx.waveActive = true;
-    h.step(N('snare.frost.1', 'every') - 0.5);
+    h.step(FF_EVERY - 0.5);
     expect(t.meter).toBeLessThan(1);
     h.fire(t);
     expect(St.isFrozen(a, h.ctx.time)).toBe(false);
@@ -63,37 +111,36 @@ describe('A. Frost', () => {
     expect(St.isFrozen(a, h.ctx.time)).toBe(true);
     expect(a.frozenUntil).toBeCloseTo(h.ctx.time + FREEZE_TIME);
     expect(St.isFrozen(b, h.ctx.time)).toBe(false); // bosses are never frozen
-    expect(b.slow).toBeCloseTo(t.s.slow);           // ... but feel the full slow
+    expect(b.slow).toBeCloseTo(Math.min(MAX_SLOW, t.s.slow)); // ... but feel the full slow
     expect(h.fx.count('ability_snare.frost.1')).toBe(1);
     expect(t.meter).toBe(0);
-    // the timer was consumed: the next pulse is a normal one
-    const c = h.enemy('mite', { d: 7.2, hp: 1e6 });
-    h.fire(t);
+    const c = near(h, t, 'mite', 0.1);
+    h.fire(t); // the timer was spent: a normal pulse
     expect(St.isFrozen(c, h.ctx.time)).toBe(false);
   });
 
-  test('frost.2 Rapid Pulse: range x0.6, rate x3, damage x0.8', () => {
+  test('frost.2 Rapid Pulse: range, rate and damage scaled as its numbers say; the small field is the field', () => {
     const h = harness();
     const base = plain(h);
     const t = h.tower('snare', { paths: [2, 0, 0], at: AT });
-    expect(t.s.range).toBeCloseTo(base.s.range * N('snare.frost.2', 'range_mul'));
-    expect(t.s.rate).toBeCloseTo(base.s.rate * N('snare.frost.2', 'rate_mul'));
-    expect(t.s.dmg).toBeCloseTo(base.s.dmg * N('snare.frost.2', 'damage_mul'));
-    const near = h.enemy('mite', { d: 7.2, hp: 1e6 });
-    const was = h.enemy('mite', { d: 8.3, hp: 1e6 }); // in the base range, outside the small one
+    expect(t.s.range).toBeCloseTo(base.s.range * RP_RANGE);
+    expect(t.s.rate).toBeCloseTo(base.s.rate * RP_RATE);
+    expect(t.s.dmg).toBeCloseTo(base.s.dmg * RP_DMG);
+    const inside = near(h, t, 'mite', 0.5);
+    const outside = near(h, t, 'mite', 1.3);
     h.fire(t);
-    expect(lost(near)).toBeGreaterThan(0);
-    expect(lost(was)).toBe(0);
+    expect(lost(inside)).toBeGreaterThan(0);
+    expect(lost(outside)).toBe(0);
   });
 
   test('frost.3 Shatter: frozen enemies in the field are flagged and burst on death; the flag clears on thaw', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [3, 0, 0], at: AT });
-    const v = h.enemy('mite', { d: 7.2, hp: 100 });
-    const n1 = h.enemy('mite', { d: 7.5, hp: 100 });
-    const far = h.enemy('mite', { d: 6.1, hp: 100 });
-    const boss = h.enemy('boss', { d: 7.3, hp: 1e6, armor: 0 });
-    h.step(N('snare.frost.1', 'every'));
+    const v = near(h, t, 'mite', 0.1, { hp: 100 });
+    const n1 = h.enemy('mite', { d: v.d + SH_R * 0.5, off: v.off, hp: 100 });
+    const boss = h.enemy('boss', { d: v.d - SH_R * 0.3, off: v.off, hp: 1e6, armor: 0 });
+    const far = h.enemy('mite', { d: v.d - SH_R - 0.4, off: v.off, hp: 100 });
+    h.step(FF_EVERY);
     h.fire(t);
     expect(St.isFrozen(v, h.ctx.time)).toBe(true);
     expect(v.eflags & EF_IN_SHATTER).toBeTruthy();
@@ -101,12 +148,11 @@ describe('A. Frost', () => {
     const before = n1.hp, farBefore = far.hp, bossBefore = boss.hp;
     h.hit(t, v, 1e9);
     h.flushDeaths();
-    expect(before - n1.hp).toBeCloseTo(v.maxHp * N('snare.frost.3', 'burst'));
-    expect(far.hp).toBe(farBefore); // > 0.9 tiles away
-    expect(bossBefore - boss.hp).toBeCloseTo(v.maxHp * N('snare.frost.3', 'burst'));
+    expect(before - n1.hp).toBeCloseTo(v.maxHp * SH_BURST);
+    expect(far.hp).toBe(farBefore);
+    expect(bossBefore - boss.hp).toBeCloseTo(v.maxHp * SH_BURST);
     expect(h.fx.count('ability_snare.frost.3')).toBe(1);
-    // not frozen any more -> no burst
-    h.step(FREEZE_TIME + 0.3);
+    h.step(FREEZE_TIME + 0.3); // thawed: no flag, no burst
     expect(n1.eflags & EF_IN_SHATTER).toBe(0);
     const hp = far.hp;
     h.hit(t, n1, 1e9);
@@ -117,30 +163,30 @@ describe('A. Frost', () => {
 
   test('frost.3 Shatter flags enemies frozen by anything inside the field (4 Hz refresh)', () => {
     const h = harness();
-    h.tower('snare', { paths: [3, 0, 0], at: AT });
-    const e = h.enemy('mite', { d: 7.2, hp: 100 });
-    const out = h.enemy('mite', { d: 12, hp: 100 });
+    const t = h.tower('snare', { paths: [3, 0, 0], at: AT });
+    const e = near(h, t, 'mite', 0.3);
+    const out = h.enemy('mite', { d: 30 });
     St.freeze(e, h.ctx); St.freeze(out, h.ctx);
     h.step(0.3);
     expect(e.eflags & EF_IN_SHATTER).toBeTruthy();
     expect(out.eflags & EF_IN_SHATTER).toBe(0);
   });
 
-  test('frost.4 Thermal Shock: every 4th pulse x5 to slowed/frozen, no slow, ends the freeze', () => {
+  test('frost.4 Thermal Shock: every Nth pulse multiplies damage on slowed/frozen, does not slow, ends the freeze', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [4, 0, 0], at: AT });
-    const a = h.enemy('mite', { d: 7.2, hp: 1e6 });
+    const a = near(h, t, 'mite', 0.2);
     h.ctx.waveActive = false; // keep Flash Freeze out of it
     h.step(1);
-    for (let i = 0; i < 3; i++) h.fire(t);
-    expect(t.pips).toBe(3);
-    expect(t.pipsMax).toBe(N('snare.frost.4', 'every'));
-    const b = h.enemy('mite', { d: 7.3, hp: 1e6 });
+    for (let i = 0; i < TS_EVERY - 1; i++) h.fire(t);
+    expect(t.pips).toBe(TS_EVERY - 1);
+    expect(t.pipsMax).toBe(TS_EVERY);
+    const b = near(h, t, 'mite', -0.2);
     expect(St.freeze(a, h.ctx)).toBe(true);
     const la = lost(a);
     h.fire(t);
     expect(h.fx.count('ability_snare.frost.4')).toBe(1);
-    expect(lost(a) - la).toBeCloseTo(lost(b) * N('snare.frost.4', 'damage_mul'));
+    expect(lost(a) - la).toBeCloseTo(lost(b) * TS_MUL);
     expect(St.isFrozen(a, h.ctx.time)).toBe(false);
     expect(St.freeze(a, h.ctx)).toBe(false); // immunity starts at the thaw
     expect(b.slowUntil).toBe(0);             // the heat pulse does not slow
@@ -148,13 +194,16 @@ describe('A. Frost', () => {
     expect(b.slowUntil).toBeGreaterThan(h.ctx.time);
   });
 
-  test('frost.5 Standstill: every 12 s a pulse of 2.5x range freezes all non-bosses; bosses full slow 1.5 s', () => {
+  test('frost.5 Standstill: its timer brings a pulse of the larger range that freezes all non-bosses', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [5, 0, 0], at: AT });
-    const out = h.enemy('mite', { d: 9, hp: 1e6 });   // 2.1 tiles: outside 1.08, inside 2.7
-    const b = h.enemy('boss', { d: 8.7, hp: 1e6 });
-    h.enemy('mite', { d: 7.2, hp: 1e6 });
-    h.step(N('snare.frost.5', 'every'));
+    const big = t.s.range * SS_RANGE;
+    const out = near(h, t, 'mite', (1 + SS_RANGE) / 2); // outside the normal field, inside the big one
+    const b = near(h, t, 'boss', -(1 + SS_RANGE) / 2);
+    near(h, t, 'mite', 0.2);
+    expect(dist(out, t)).toBeGreaterThan(t.s.range);
+    expect(dist(out, t)).toBeLessThan(big);
+    h.step(SS_EVERY);
     expect(t.meter).toBe(1);
     h.fire(t);
     expect(h.fx.count('ability_snare.frost.5')).toBe(1);
@@ -168,75 +217,75 @@ describe('A. Frost', () => {
 
 // =====================================================================================================
 describe('B. Brittle', () => {
-  test('brittle.1 Brittle: enemies it slows are Exposed +20% for as long as the slow', () => {
+  test('brittle.1 Brittle: enemies it slows are Exposed for as long as the slow', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 1, 0], at: AT });
-    const e = h.enemy('mite', { d: 7, hp: 1e6 });
+    const e = near(h, t, 'mite', 0.3);
     h.fire(t);
-    expect(e.exposed).toBeCloseTo(N('snare.brittle.1', 'exposed'));
+    expect(e.exposed).toBeCloseTo(BR_EXPOSED);
     expect(e.exposedUntil).toBeCloseTo(e.slowUntil);
-    // a Snare without it does not expose
-    const h2 = harness();
+    const h2 = harness(); // a Snare without it does not expose
     const p = h2.tower('snare', { at: AT });
-    const u = h2.enemy('mite', { d: 7, hp: 1e6 });
+    const u = near(h2, p, 'mite', 0.3);
     h2.fire(p);
     expect(u.exposedUntil).toBe(0);
   });
 
-  test('brittle.2 Wide Field: range x1.7, damage x0.5; with Rapid Pulse they multiply', () => {
+  test('brittle.2 Wide Field: range and damage scaled as its numbers say; with Rapid Pulse they multiply', () => {
     const h = harness();
     const base = plain(h);
     const t = h.tower('snare', { paths: [0, 2, 0], at: AT });
-    expect(t.s.range).toBeCloseTo(base.s.range * N('snare.brittle.2', 'range_mul'));
-    expect(t.s.dmg).toBeCloseTo(base.s.dmg * N('snare.brittle.2', 'damage_mul'));
-    const both = h.tower('snare', { paths: [2, 2, 0], at: [8, 7] });
-    expect(both.s.range).toBeCloseTo(base.s.range * 0.6 * 1.7);
-    expect(both.s.rate).toBeCloseTo(base.s.rate * 3);
-    expect(both.s.dmg).toBeCloseTo(base.s.dmg * 0.8 * 0.5);
-    const far = h.enemy('mite', { d: 9.5, hp: 1e6 }); // 2.4 tiles
+    expect(t.s.range).toBeCloseTo(base.s.range * WF_RANGE);
+    expect(t.s.dmg).toBeCloseTo(base.s.dmg * WF_DMG);
+    const both = h.tower('snare', { paths: [2, 2, 0], at: SPARE });
+    expect(both.s.range).toBeCloseTo(base.s.range * RP_RANGE * WF_RANGE);
+    expect(both.s.rate).toBeCloseTo(base.s.rate * RP_RATE);
+    expect(both.s.dmg).toBeCloseTo(base.s.dmg * RP_DMG * WF_DMG);
+    const far = near(h, t, 'mite', 0.9);
     h.fire(t);
     expect(lost(far)).toBeGreaterThan(0);
   });
 
-  test('brittle.3 Cool Heads: non-Snare towers within 1.5 tiles x1.2 rate, strongest wins', () => {
+  test('brittle.3 Cool Heads: non-Snare towers within its reach fire faster, strongest wins', () => {
     const h = harness();
     h.tower('snare', { paths: [0, 3, 0], at: AT });
     h.tower('snare', { paths: [0, 3, 0], at: [5, 4] });
-    const n1 = h.tower('shooter', { at: [6, 3] });
-    const diag = h.tower('shooter', { at: [6, 4] });
-    const far = h.tower('shooter', { at: [8, 3] });
+    const n1 = h.tower('shooter', { at: [6, 3] });          // 1 tile
+    const diag = h.tower('shooter', { at: [6, 4] });        // 1 and 1.41 tiles: two Cool Heads
+    const far = h.tower('shooter', { at: [5 + Math.ceil(CH_REACH + 0.5), 3] });
     const sn = h.tower('snare', { at: [4, 3] });
     h.recompute();
-    expect(n1.coolRate).toBeCloseTo(N('snare.brittle.3', 'rate_mul'));
-    expect(diag.coolRate).toBeCloseTo(N('snare.brittle.3', 'rate_mul')); // two Cool Heads: not 1.44
+    expect(n1.coolRate).toBeCloseTo(CH_RATE);
+    expect(diag.coolRate).toBeCloseTo(CH_RATE); // strongest wins, never multiplied
     expect(n1.marks & TM_COOLED).toBeTruthy();
     expect(far.coolRate).toBe(1);
     expect(sn.coolRate).toBe(1);
   });
 
-  test('brittle.4 Anchor: big enemies take x3 without crowd falloff; bosses 75% of the slow', () => {
+  test('brittle.4 Anchor: big enemies take its multiplier without crowd falloff; bosses its share of the slow', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 4, 0], at: AT });
     const mites: SimEnemy[] = [];
-    for (let i = 0; i < 12; i++) mites.push(h.enemy('mite', { d: 5.5 + i * 0.2, hp: 1e6 }));
-    const brute = h.enemy('brute', { d: 7, hp: 1e6, armor: 0 });
-    const boss = h.enemy('boss', { d: 7.4, hp: 1e6, armor: 0 });
+    for (let i = 0; i < 12; i++) mites.push(near(h, t, 'mite', -0.8 + i * 0.12));
+    const brute = near(h, t, 'brute', 0.1, { armor: 0 });
+    const boss = near(h, t, 'boss', 0.25, { armor: 0 });
     h.fire(t);
-    const n = 14, f = Math.sqrt(8 / n);
-    expect(lost(brute) / lost(mites[0])).toBeCloseTo(N('snare.brittle.4', 'damage_mul_large') / f, 3);
+    const n = 14, soft = t.s.falloff ?? SPLASH_SOFTCAP, f = n <= soft ? 1 : Math.sqrt(soft / n);
+    expect(lost(brute) / lost(mites[0])).toBeCloseTo(AN_MUL / f, 3);
     expect(lost(boss)).toBeCloseTo(lost(brute));
-    expect(boss.slow).toBeCloseTo(t.s.slow * N('snare.brittle.4', 'boss_slow_share'));
+    expect(boss.slow).toBeCloseTo(Math.min(MAX_SLOW, t.s.slow * AN_BOSS));
     expect(h.fx.count('ability_snare.brittle.4')).toBe(2);
   });
 
-  test('brittle.5 Shared Chill: towers within 2.5 tiles carry the strongest chill; hits slow 1 s and expose', () => {
+  test('brittle.5 Shared Chill: towers within its reach carry the strongest chill; their hits slow and expose', () => {
     const h = harness();
     const weak = h.tower('snare', { paths: [0, 5, 0], at: AT });
-    const strong = h.tower('snare', { paths: [0, 5, 0], at: [7, 4], lv: [0, 0, 5] });
-    const sh = h.tower('shooter', { at: [6, 5] });  // 2.2 from weak, 1.4 from strong
-    const far = h.tower('shooter', { at: [11, 3] });
-    const rally = h.tower('rally', { at: [6, 4] });
+    const strong = h.tower('snare', { paths: [0, 5, 0], at: [6, 4], lv: [0, 0, 5] });
+    const sh = h.tower('shooter', { at: [6, 5] });  // 2.2 from weak, 1 from strong
+    const far = h.tower('shooter', { at: [5, 3 + Math.ceil(SC_REACH + 1)] });
+    const rally = h.tower('rally', { at: [5, 4] });
     h.recompute();
+    expect(Math.hypot(sh.x - weak.x, sh.y - weak.y)).toBeLessThanOrEqual(SC_REACH);
     expect(sh.chillSrc).toBe(strong);
     expect(sh.marks & TM_CHILLED).toBeTruthy();
     expect(far.chillSrc).toBe(null);
@@ -244,17 +293,16 @@ describe('B. Brittle', () => {
     expect(weak.chillSrc).toBe(strong); // other Snares carry it too
     const e = h.enemy('mite', { d: 30, hp: 1e6 }); // anywhere on the board
     sharedChillHit(sh, e, h.ctx);
-    expect(e.slow).toBeCloseTo(strong.s.slow);
-    expect(e.slowUntil).toBeCloseTo(h.ctx.time + N('snare.brittle.5', 'slow_time'));
-    expect(e.exposed).toBeCloseTo(N('snare.brittle.1', 'exposed'));
+    expect(e.slow).toBeCloseTo(Math.min(MAX_SLOW, strong.s.slow));
+    expect(e.slowUntil).toBeCloseTo(h.ctx.time + SC_TIME);
+    expect(e.exposed).toBeCloseTo(BR_EXPOSED);
     const b = h.enemy('boss', { d: 30 });
     sharedChillHit(sh, b, h.ctx);
-    expect(b.slow).toBeCloseTo(strong.s.slow * 0.5);
+    expect(b.slow).toBeCloseTo(Math.min(MAX_SLOW, strong.s.slow * BOSS_SHARE));
     const vars: Record<string, number> = {};
     for (const f of weak.hk.cardVars ?? []) f(weak, vars, h.ctx);
     expect(vars.n_near).toBeGreaterThanOrEqual(2);
-    // not a carrier: nothing
-    const z = h.enemy('mite', { d: 31 });
+    const z = h.enemy('mite', { d: 31 }); // not a carrier: nothing
     sharedChillHit(far, z, h.ctx);
     expect(z.slowUntil).toBe(0);
   });
@@ -262,80 +310,90 @@ describe('B. Brittle', () => {
 
 // =====================================================================================================
 describe('C. Tide', () => {
-  test('tide.1 Undertow: each pulse shoves non-bosses back 0.12; one push per 0.25 s; bosses stay', () => {
+  test('tide.1 Undertow: each pulse shoves non-bosses back; one push per gap; bosses stay', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 0, 1], at: AT });
-    const e = h.enemy('mite', { d: 7, hp: 1e6 });
-    const b = h.enemy('boss', { d: 7.5, hp: 1e6 });
+    const e = near(h, t, 'mite', 0.3);
+    const b = near(h, t, 'boss', -0.3);
+    const d0 = e.d, bd = b.d, step = Math.min(UT_PUSH, St.PUSH_MAX);
     h.fire(t);
-    expect(e.d).toBeCloseTo(7 - N('snare.tide.1', 'push'));
-    expect(e.pushed).toBeCloseTo(N('snare.tide.1', 'push'));
+    expect(e.d).toBeCloseTo(d0 - step);
+    expect(e.pushed).toBeCloseTo(step);
     h.fire(t);
-    expect(e.d).toBeCloseTo(7 - N('snare.tide.1', 'push'));
-    h.step(0.3);
+    expect(e.d).toBeCloseTo(d0 - step); // within the shared 0.25 s gap
+    h.step(St.PUSH_GAP + 0.05);
     h.fire(t);
-    expect(e.d).toBeCloseTo(7 - 2 * N('snare.tide.1', 'push'));
-    expect(b.d).toBe(7.5);
+    expect(e.d).toBeCloseTo(d0 - Math.min(2 * step, St.pushBudget(e)));
+    expect(b.d).toBe(bd);
   });
 
-  test('tide.2 Long Throw: aims up to 2x range by targeting mode; field range x0.65 there', () => {
+  test('tide.2 Long Throw: aims up to its reach by targeting mode; the field is smaller and lands there', () => {
     const h = harness();
     const base = plain(h);
-    const t = h.tower('snare', { paths: [0, 0, 2], at: AT });
-    expect(t.s.range).toBeCloseTo(base.s.range * N('snare.tide.2', 'reach_mul'));
-    const target = h.enemy('mite', { d: 10, hp: 1e6 });   // 3 tiles from the tower
-    const nearIt = h.enemy('mite', { d: 10.8, hp: 1e6 }); // next to the target
-    const home = h.enemy('mite', { d: 6, hp: 1e6 });      // near the tower, far from the target
+    const t = h.tower('snare', { paths: [0, 0, 2], at: AT, mode: 'first' });
+    expect(t.s.range).toBeCloseTo(base.s.range * LT_REACH);
+    const fr = fieldOf(t);
+    const target = near(h, t, 'mite', 0.9);
+    const nearIt = h.enemy('mite', { d: target.d - fr * 0.5, off: target.off, hp: 1e6 });
+    const home = near(h, t, 'mite', -0.3);
+    expect(Math.hypot(home.x - target.x, home.y - target.y)).toBeGreaterThan(fr + 0.3);
+    expect(dist(target, t)).toBeGreaterThan(base.s.range); // beyond a plain Snare's field
     h.fire(t);
     expect(lost(target)).toBeGreaterThan(0);
     expect(lost(nearIt)).toBeGreaterThan(0);
     expect(lost(home)).toBe(0);
     expect(h.fx.count('ability_snare.tide.2')).toBe(1);
-    // 'last' aims at the rearmost
-    t.mode = 'last';
+    t.mode = 'last'; // 'last' aims at the rearmost
     h.fire(t);
     expect(lost(home)).toBeGreaterThan(0);
   });
 
-  test('tide.3 Gather: enemies ahead of the centre are pulled back up to 0.2, offset halved; bosses stay', () => {
+  test('tide.3 Gather: enemies ahead of the centre are pulled back toward it, offset scaled; bosses stay', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 0, 3], at: AT, mode: 'last' });
-    const c = h.enemy('mite', { d: 6.6, hp: 1e6, off: 0.3 });   // rearmost: the field centre
-    const a1 = h.enemy('mite', { d: 7.0, hp: 1e6, off: 0.3 });
-    const a2 = h.enemy('mite', { d: 6.65, hp: 1e6, off: 0.3 });
-    const boss = h.enemy('boss', { d: 7.2, hp: 1e6 });
+    const fr = fieldOf(t);
+    const c = near(h, t, 'mite', -0.5, { r: t.s.range });         // rearmost: the field centre
+    const off = 0.3;
+    const gaps = [Math.min(fr * 0.8, GA_PULL * 2), Math.min(UT_PUSH, GA_PULL) * 0.5];
+    const ahead = gaps.map((g) => h.enemy('mite', { d: c.d + g, off: c.off + off, hp: 1e6 }));
+    const boss = h.enemy('boss', { d: c.d + fr * 0.5, off: c.off, hp: 1e6 });
+    const d0 = ahead.map((e) => e.d), cd = c.d, bd = boss.d, coff = c.off;
     h.fire(t);
-    expect(a1.d).toBeCloseTo(7.0 - N('snare.tide.3', 'pull'));
-    expect(a1.off).toBeCloseTo(0.3 * N('snare.tide.3', 'offset_mul'));
-    expect(a2.d).toBeCloseTo(6.65 - N('snare.tide.1', 'push')); // Undertow is the stronger shove here
-    expect(c.d).toBeCloseTo(6.6 - N('snare.tide.1', 'push'));
-    expect(c.off).toBe(0.3);
-    expect(boss.d).toBe(7.2);
+    gaps.forEach((g, i) => {
+      const move = Math.min(St.PUSH_MAX, Math.max(UT_PUSH, Math.min(GA_PULL, g)));
+      expect(d0[i] - ahead[i].d).toBeCloseTo(move);
+      expect(ahead[i].d).toBeLessThan(d0[i]); // never toward the exit
+    });
+    expect(ahead[0].off).toBeCloseTo((c.off + off) * GA_OFF);
+    expect(cd - c.d).toBeCloseTo(Math.min(UT_PUSH, St.PUSH_MAX)); // the centre itself: only Undertow
+    expect(c.off).toBe(coff);
+    expect(boss.d).toBe(bd);
   });
 
-  test('tide.4 Spreading Chill: a slowed enemy dying passes its slow and 50% pulse damage within 1 tile', () => {
+  test('tide.4 Spreading Chill: a slowed enemy dying passes its slow and part of the pulse damage around it', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 0, 4], at: AT });
-    const other = h.tower('snare', { at: [9, 1] });
-    const v = h.enemy('mite', { d: 20, hp: 10 });
-    const n1 = h.enemy('mite', { d: 20.5, hp: 1e6 });
-    const n2 = h.enemy('mite', { d: 22, hp: 1e6 });
+    const other = h.tower('snare', { at: SPARE });
+    const D = 16; // a straight run of the lane
+    const v = h.enemy('mite', { d: D, hp: 10 });
+    const n1 = h.enemy('mite', { d: D + SP_R * 0.5, hp: 1e6 });
+    const n2 = h.enemy('mite', { d: D + SP_R + 0.5, hp: 1e6 });
     St.slow(v, t.s.slow, t.s.dur, t, h.ctx);
     h.hit(t, v, 1e9);
     h.flushDeaths();
-    expect(n1.slow).toBeCloseTo(t.s.slow);
+    expect(n1.slow).toBeCloseTo(Math.min(MAX_SLOW, t.s.slow));
     expect(n1.slowSrc).toBe(t.id);
     expect(n1.slowUntil).toBeCloseTo(h.ctx.time + t.s.dur);
-    expect(lost(n1)).toBeCloseTo(t.s.dmg * N('snare.tide.4', 'damage_share'));
+    expect(lost(n1)).toBeCloseTo(t.s.dmg * SP_DMG);
     expect(n2.slowUntil).toBe(0);
     expect(h.fx.count('ability_snare.tide.4')).toBe(1);
     // slowed by another tower, or only frozen: nothing spreads
-    const w = h.enemy('mite', { d: 25, hp: 10 });
-    const m = h.enemy('mite', { d: 25.3, hp: 1e6 });
-    St.slow(w, 0.5, 2, other, h.ctx);
+    const w = h.enemy('mite', { d: D - 5, hp: 10 });
+    const m = h.enemy('mite', { d: D - 5 + SP_R * 0.3, hp: 1e6 });
+    St.slow(w, t.s.slow, 2, other, h.ctx);
     h.hit(t, w, 1e9);
-    const f = h.enemy('mite', { d: 27, hp: 10 });
-    const m2 = h.enemy('mite', { d: 27.3, hp: 1e6 });
+    const f = h.enemy('mite', { d: D - 9, hp: 10 });
+    const m2 = h.enemy('mite', { d: D - 9 + SP_R * 0.3, hp: 1e6 });
     St.freeze(f, h.ctx);
     h.hit(t, f, 1e9);
     h.flushDeaths();
@@ -344,38 +402,43 @@ describe('C. Tide', () => {
     expect(St.isFrozen(m2, h.ctx.time)).toBe(false);
   });
 
-  test('tide.5 Riptide: every 10 s a wave rolls 3 tiles up the lane; everyone passed shoved 1 (bosses 0.3) once', () => {
+  test('tide.5 Riptide: its timer sends a wave up the lane; everyone it passes is shoved and slowed once', () => {
     const h = harness();
-    const t = h.tower('snare', { paths: [0, 0, 5], at: AT });
-    const head = h.enemy('mite', { d: 7, hp: 1e6 });
-    const mid = h.enemy('mite', { d: 6.5, hp: 1e6 });
-    const back = h.enemy('mite', { d: 5.5, hp: 1e6 });
-    const boss = h.enemy('boss', { d: 6.2, hp: 1e6 });
-    h.step(N('snare.tide.5', 'every'));
+    const t = h.tower('snare', { paths: [0, 0, 5], at: AT, mode: 'first' });
+    const fr = fieldOf(t);
+    const head = near(h, t, 'mite', 0.3);                     // first: the field lands here
+    const start = head.d + fr, end = start - RT_LEN;
+    const mid = h.enemy('mite', { d: head.d - fr * 0.5, off: head.off, hp: 1e6 });
+    const back = h.enemy('mite', { d: end + RT_LEN * 0.1, off: head.off, hp: 1e6 });
+    const boss = h.enemy('boss', { d: head.d - fr * 0.3, off: head.off, hp: 1e6 });
+    const beyond = h.enemy('mite', { d: end - 0.5, off: head.off, hp: 1e6 }); // the wave stops before it
+    h.step(RT_EVERY);
     expect(t.meter).toBe(1);
     h.fire(t);
     expect(h.fx.count('ability_snare.tide.5')).toBe(1);
     expect(h.zones.filter((z) => z.kind === 'wave').length).toBe(1);
-    const d0 = [head.d, mid.d, back.d, boss.d];
-    h.step(1);
+    const es = [head, mid, back, boss];
+    const d0 = es.map((e) => e.d), left = es.map((e) => St.pushLeft(e)), bd = beyond.d;
+    h.step(RT_LEN / RT_SPEED + 0.1);
     expect(h.zones.filter((z) => z.kind === 'wave').length).toBe(0);
-    expect(d0[0] - head.d).toBeCloseTo(N('snare.tide.5', 'push'));
-    expect(d0[1] - mid.d).toBeCloseTo(N('snare.tide.5', 'push'));
-    expect(d0[2] - back.d).toBeCloseTo(N('snare.tide.5', 'push'));
-    expect(d0[3] - boss.d).toBeCloseTo(N('snare.tide.5', 'push_boss'));
-    expect(back.slow).toBeCloseTo(N('snare.tide.5', 'slow'));
-    expect(boss.slow).toBeCloseTo(N('snare.tide.5', 'slow') * 0.5);
+    es.forEach((e, i) => {
+      const want = Math.min(e.boss ? RT_PUSH_BOSS : RT_PUSH, St.PUSH_MAX, left[i], d0[i]);
+      expect(d0[i] - e.d).toBeCloseTo(want);
+    });
+    expect(beyond.d).toBe(bd);
+    expect(back.slow).toBeCloseTo(Math.min(MAX_SLOW, RT_SLOW));
+    expect(back.slowUntil).toBeGreaterThan(h.ctx.time + RT_SLOW_TIME - (RT_LEN / RT_SPEED + 0.2));
+    expect(boss.slow).toBeCloseTo(Math.min(MAX_SLOW, Math.max(RT_SLOW * BOSS_SHARE, t.s.slow * BOSS_SHARE)));
     expect(t.meter).toBeLessThan(1);
-    // no second wave before the timer is ready again
-    h.fire(t);
+    h.fire(t); // no second wave before the timer is ready again
     expect(h.fx.count('ability_snare.tide.5')).toBe(1);
   });
 
   test('tide.5 Riptide: selling the tower ends its wave', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 0, 5], at: AT });
-    h.enemy('mite', { d: 7, hp: 1e6 });
-    h.step(N('snare.tide.5', 'every'));
+    near(h, t, 'mite', 0.3);
+    h.step(RT_EVERY);
     h.fire(t);
     expect(h.zones.length).toBe(1);
     for (const f of t.hk.sold ?? []) f(t, h.ctx);
@@ -390,7 +453,7 @@ describe('builds', () => {
     for (let a = 0; a <= 5; a++) for (let b = 0; a + b <= 5; b++) for (let c = 0; a + b + c <= 5; c++) {
       const h = harness(a * 36 + b * 6 + c);
       const t = h.tower('snare', { paths: [a, b, c], at: AT });
-      const es = [h.enemy('mite', { d: 7.1, hp: 1e6 }), h.enemy('brute', { d: 7.3, hp: 1e6 }), h.enemy('boss', { d: 6.9, hp: 1e6 })];
+      const es = [near(h, t, 'mite', 0.2), near(h, t, 'brute', 0.4), near(h, t, 'boss', -0.2)];
       run(h, [t], 15);
       for (const e of es) { expect(Number.isFinite(e.d)).toBe(true); expect(e.d).toBeGreaterThanOrEqual(0); }
       expect(es.some((e) => lost(e) > 0)).toBe(true);
@@ -400,11 +463,12 @@ describe('builds', () => {
   test('pure Frost (5-0-0): freezes, thermal shocks and standstills over a minute', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [5, 0, 0], at: AT });
-    h.enemy('mite', { d: 7.2, hp: 1e9 });
-    run(h, [t], 60);
+    near(h, t, 'mite', 0.2, { hp: 1e9 });
+    const secs = Math.max(60, SS_EVERY * 4 + 5);
+    run(h, [t], secs);
     expect(h.fx.count('ability_snare.frost.1')).toBeGreaterThan(0);
     expect(h.fx.count('ability_snare.frost.4')).toBeGreaterThan(0);
-    expect(h.fx.count('ability_snare.frost.5')).toBeGreaterThanOrEqual(4);
+    expect(h.fx.count('ability_snare.frost.5')).toBeGreaterThanOrEqual(Math.floor(secs / SS_EVERY) - 1);
   });
 
   test('pure Brittle (0-5-0): wide exposed field; Cool Heads and Shared Chill on neighbours', () => {
@@ -414,7 +478,7 @@ describe('builds', () => {
     h.recompute();
     expect(sh.coolRate).toBeGreaterThan(1);
     expect(sh.chillSrc).toBe(t);
-    const e = h.enemy('mite', { d: 9.4, hp: 1e9 });
+    const e = near(h, t, 'mite', 0.9, { hp: 1e9 });
     run(h, [t], 2);
     expect(e.exposed).toBeGreaterThan(0);
   });
@@ -422,33 +486,36 @@ describe('builds', () => {
   test('pure Tide (0-0-5): thrown field, knots and waves, all inside the push budget', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 0, 5], at: AT });
-    const es = [6.5, 7, 7.5, 8].map((d) => h.enemy('mite', { d, hp: 1e9 }));
-    run(h, [t], 40);
+    const es = [-0.3, 0, 0.3, 0.6].map((f) => near(h, t, 'mite', f, { hp: 1e9 }));
+    const secs = RT_EVERY * 4;
+    run(h, [t], secs);
     expect(h.fx.count('ability_snare.tide.5')).toBeGreaterThanOrEqual(3);
-    for (const e of es) expect(e.pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_SMALL + 1e-9);
+    for (const e of es) expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + EPS);
   });
 
-  test('Shatterstorm (3-2-0): a tiny furious field that freezes, exposes and shatters', () => {
+  test('Shatterstorm (Frost 3 + Brittle 2): a tiny furious field that freezes, exposes and shatters', () => {
     const h = harness();
+    const base = plain(h);
     const t = h.tower('snare', { paths: [3, 2, 0], at: AT });
-    expect(t.s.range).toBeCloseTo(1.8 * 0.6 * 1.7);
-    const es = [7, 7.3, 7.6].map((d) => h.enemy('mite', { d, hp: 1e9 }));
-    h.step(N('snare.frost.1', 'every'));
+    expect(t.s.range).toBeCloseTo(base.s.range * RP_RANGE * WF_RANGE);
+    const es = [-0.4, 0, 0.4].map((f) => near(h, t, 'mite', f, { hp: 1e9 }));
+    h.step(FF_EVERY);
     h.fire(t);
     for (const e of es) {
       expect(St.isFrozen(e, h.ctx.time)).toBe(true);
       expect(e.eflags & EF_IN_SHATTER).toBeTruthy();
-      expect(e.exposed).toBeCloseTo(0.2);
+      expect(e.exposed).toBeCloseTo(BR_EXPOSED);
     }
   });
 
-  test('Tide 2 + Frost 3 (3-0-2): a thrown field that freezes and shatters far away', () => {
+  test('Tide 2 + Frost 3: a thrown field that freezes and shatters far away', () => {
     const h = harness();
-    const t = h.tower('snare', { paths: [3, 0, 2], at: AT });
-    // reach 1.8 x0.6 x2 = 2.16, thrown field 0.7: both ~1.8-2 tiles away, outside the field round the tower
-    const far = h.enemy('mite', { d: 8.6, hp: 100 });
-    const n1 = h.enemy('mite', { d: 8.9, hp: 100 });   // 'first': the field lands on it
-    h.step(N('snare.frost.1', 'every'));
+    const t = h.tower('snare', { paths: [3, 0, 2], at: AT, mode: 'first' });
+    const fr = fieldOf(t);
+    const n1 = near(h, t, 'mite', 0.9, { hp: 100 });             // 'first': the field lands on it
+    const far = h.enemy('mite', { d: n1.d - Math.min(fr, SH_R) * 0.5, off: n1.off, hp: 100 });
+    expect(dist(far, t)).toBeGreaterThan(fr);                    // outside a field round the tower itself
+    h.step(FF_EVERY);
     h.fire(t);
     expect(St.isFrozen(far, h.ctx.time)).toBe(true);
     h.step(0.3); // the 4 Hz refresh keeps the thrown field's flag
@@ -456,44 +523,42 @@ describe('builds', () => {
     const hp = n1.hp;
     h.hit(t, far, 1e9);
     h.flushDeaths();
-    expect(hp - n1.hp).toBeCloseTo(10);
+    expect(hp - n1.hp).toBeCloseTo(far.maxHp * SH_BURST);
   });
 
-  test('Brittle 3 + Tide 2 (0-3-2): exposes a far field and cools neighbours', () => {
+  test('Brittle 3 + Tide 2: exposes a far field and cools neighbours', () => {
     const h = harness();
-    const t = h.tower('snare', { paths: [0, 3, 2], at: AT });
+    const t = h.tower('snare', { paths: [0, 3, 2], at: AT, mode: 'first' });
     const sh = h.tower('shooter', { at: [6, 3] });
     h.recompute();
-    expect(sh.coolRate).toBeCloseTo(1.2);
-    const e = h.enemy('mite', { d: 10.5, hp: 1e9 });
+    expect(sh.coolRate).toBeCloseTo(CH_RATE);
+    const e = near(h, t, 'mite', 0.9, { hp: 1e9 });
     h.fire(t);
-    expect(e.exposed).toBeCloseTo(0.2);
-    void t;
+    expect(e.exposed).toBeCloseTo(BR_EXPOSED);
   });
 });
 
 // =====================================================================================================
 describe('limits: the snare can never lock the game', () => {
-  /** The strongest freezing board: two Frost 5, a Shatterstorm and a Flash/Wide/Long Throw Snare round one
-   *  spot, plus the Deep Freeze perk at its cap (50% per pulse). */
+  /** The strongest freezing board, all on one tile (the harness allows it): two Frost 5, a Shatterstorm and a
+   *  Flash / Wide Field / Long Throw Snare, plus the Deep Freeze perk at its cap (50% per pulse). */
   function freezeBoard(h: Harness): SimTower[] {
     h.ctx.mods.t.snare.freeze = 0.5;
-    const ts = [
-      h.tower('snare', { paths: [5, 0, 0], at: [5, 3] }),
-      h.tower('snare', { paths: [5, 0, 0], at: [5, 1] }),
-      h.tower('snare', { paths: [3, 2, 0], at: [6, 3] }),
-      h.tower('snare', { paths: [1, 2, 2], at: [4, 1], lv: [0, 12, 10] }),
+    return [
+      h.tower('snare', { paths: [5, 0, 0], at: AT }),
+      h.tower('snare', { paths: [5, 0, 0], at: AT }),
+      h.tower('snare', { paths: [3, 2, 0], at: AT }),
+      h.tower('snare', { paths: [1, 2, 2], at: AT, lv: [0, 12, 10] }),
     ];
-    return ts;
   }
 
-  test('freeze: never longer than 1.5 s, always 1.5 s immunity after, at most half the time, never bosses', () => {
+  test('freeze: never longer than FREEZE_TIME, always FREEZE_IMMUNE after, at most half the time, never bosses', () => {
     const h = harness(3);
     const ts = freezeBoard(h);
     for (const t of ts) t.s.slow = 0.99; // a slow far past the cap, as if every bonus stacked
-    const m = h.enemy('mite', { d: 7, hp: 1e12 });
-    const r = h.enemy('runner', { d: 7.4, hp: 1e12 });
-    const b = h.enemy('boss', { d: 7.2, hp: 1e12 });
+    const m = near(h, ts[0], 'mite', 0.1, { hp: 1e12 });
+    const r = near(h, ts[0], 'runner', -0.1, { hp: 1e12 });
+    const b = near(h, ts[0], 'boss', 0.05, { hp: 1e12 });
     const watch = [m, r];
     const state = watch.map(() => ({ frozen: false, since: 0, thaw: -99, frozenSteps: 0, freezes: 0, maxRun: 0, minGap: Infinity }));
     let steps = 0;
@@ -508,35 +573,32 @@ describe('limits: the snare can never lock the game', () => {
         if (fz) s.frozenSteps++;
         s.frozen = fz;
         expect(e.slow).toBeLessThanOrEqual(MAX_SLOW);
-        expect(e.frozenUntil - time).toBeLessThanOrEqual(FREEZE_TIME + 1e-9);
+        expect(e.frozenUntil - time).toBeLessThanOrEqual(FREEZE_TIME + EPS);
       });
       expect(St.isFrozen(b, time)).toBe(false);
       expect(b.slow).toBeLessThanOrEqual(MAX_SLOW);
     });
     for (const s of state) {
-      expect(s.freezes).toBeGreaterThan(5);                     // the board really tried
-      expect(s.maxRun).toBeLessThanOrEqual(FREEZE_TIME + DT + 1e-9);
-      expect(s.minGap).toBeGreaterThanOrEqual(FREEZE_IMMUNE - DT - 1e-9);
-      expect(s.frozenSteps / steps).toBeLessThanOrEqual(0.5 + 0.02);
+      expect(s.freezes).toBeGreaterThan(5); // the board really tried
+      expect(s.maxRun).toBeLessThanOrEqual(FREEZE_TIME + DT + EPS);
+      expect(s.minGap).toBeGreaterThanOrEqual(FREEZE_IMMUNE - DT - EPS);
+      expect(s.frozenSteps / steps).toBeLessThanOrEqual(FREEZE_TIME / (FREEZE_TIME + FREEZE_IMMUNE) + 0.02);
     }
   });
 
-  test('slow cap: Flash Freeze, Standstill and Anchor bosses never pass 85%', () => {
+  test('slow cap: Flash Freeze, Standstill, Anchor and Shared Chill never take a boss past MAX_SLOW', () => {
     const h = harness();
-    const ts = [
-      h.tower('snare', { paths: [5, 0, 0], at: [5, 3] }),
-      h.tower('snare', { paths: [0, 4, 1], at: [6, 3] }),
-    ];
+    const ts = [h.tower('snare', { paths: [5, 0, 0], at: AT }), h.tower('snare', { paths: [0, 4, 1], at: AT })];
     for (const t of ts) t.s.slow = 5;
-    const b = h.enemy('boss', { d: 7.2, hp: 1e12 });
-    const e = h.enemy('mite', { d: 7, hp: 1e12 });
-    run(h, ts, 30, () => {
+    const b = near(h, ts[0], 'boss', 0.1, { hp: 1e12 });
+    const e = near(h, ts[0], 'mite', -0.1, { hp: 1e12 });
+    run(h, ts, Math.max(30, SS_EVERY + 5), () => {
       expect(b.slow).toBeLessThanOrEqual(MAX_SLOW);
       expect(e.slow).toBeLessThanOrEqual(MAX_SLOW);
     });
-    expect(b.slow).toBeGreaterThan(0.5);
-    const sh = h.tower('shooter', { at: [11, 3] });
-    const chill = h.tower('snare', { paths: [0, 5, 0], at: [11, 4] });
+    expect(b.slow).toBeGreaterThan(BOSS_SHARE); // the full-strength pulses really reached it
+    const sh = h.tower('shooter', { at: SPARE });
+    const chill = h.tower('snare', { paths: [0, 5, 0], at: SPARE });
     h.recompute();
     chill.s.slow = 5;
     sharedChillHit(sh, b, h.ctx);
@@ -546,74 +608,76 @@ describe('limits: the snare can never lock the game', () => {
   test('push budget: the strongest shoving board never moves anyone toward the exit or past its lifetime budget', () => {
     const h = harness(5);
     const ts = [
-      h.tower('snare', { paths: [0, 0, 5], at: [5, 3] }),
-      h.tower('snare', { paths: [0, 0, 5], at: [6, 1] }),
-      h.tower('snare', { paths: [2, 0, 3], at: [4, 3], mode: 'last' }),
-      h.tower('snare', { paths: [0, 2, 3], at: [7, 3], mode: 'thickest' }),
+      h.tower('snare', { paths: [0, 0, 5], at: AT }),
+      h.tower('snare', { paths: [0, 0, 5], at: AT, mode: 'first' }),
+      h.tower('snare', { paths: [2, 0, 3], at: AT, mode: 'last' }),
+      h.tower('snare', { paths: [0, 2, 3], at: AT, mode: 'thickest' }),
     ];
     const es = [
-      h.enemy('mite', { d: 7, hp: 1e12 }), h.enemy('mite', { d: 8, hp: 1e12, off: 0.3 }),
-      h.enemy('brute', { d: 7.5, hp: 1e12 }), h.enemy('boss', { d: 6.5, hp: 1e12 }),
-      h.enemy('runner', { d: 5, hp: 1e12 }),
+      near(h, ts[0], 'mite', 0.2, { hp: 1e12 }), near(h, ts[0], 'mite', 0.5, { hp: 1e12 }),
+      near(h, ts[0], 'brute', 0.35, { hp: 1e12 }), near(h, ts[0], 'boss', -0.1, { hp: 1e12 }),
+      near(h, ts[0], 'runner', -0.4, { hp: 1e12 }),
     ];
     const start = es.map((e) => e.d);
     let last = es.map((e) => e.d);
     run(h, ts, 120, () => {
       es.forEach((e, i) => {
-        expect(e.d).toBeLessThanOrEqual(last[i] + 1e-9);                 // never toward the exit
-        expect(last[i] - e.d).toBeLessThanOrEqual(St.PUSH_MAX + 1e-9);  // one push at most 1 tile
-        expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + 1e-9);
-        expect(start[i] - e.d).toBeLessThanOrEqual(St.pushBudget(e) + 1e-9);
+        expect(e.d).toBeLessThanOrEqual(last[i] + EPS);                 // never toward the exit
+        expect(last[i] - e.d).toBeLessThanOrEqual(St.PUSH_MAX + EPS);   // one push at most PUSH_MAX
+        expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + EPS);
+        expect(start[i] - e.d).toBeLessThanOrEqual(St.pushBudget(e) + EPS);
       });
       last = es.map((e) => e.d);
     });
     // the board did spend the budgets: the limit, not a lack of pushes, is what held them
     expect(es.filter((e) => e.pushed > St.pushBudget(e) - 1e-6).length).toBeGreaterThanOrEqual(2);
-    expect(es[3].pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);
+    expect(es[3].pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + EPS);
   });
 
   test('live cap: while crowd control is suspended no freeze, no shove, no knot, but damage still lands', () => {
     const h = harness();
     h.ctx.mods.t.snare.freeze = 0.5;
     const ts = [
-      h.tower('snare', { paths: [5, 0, 0], at: [5, 3] }),
-      h.tower('snare', { paths: [0, 0, 5], at: [5, 1] }),
-      h.tower('snare', { paths: [2, 0, 3], at: [6, 3], mode: 'last' }),
+      h.tower('snare', { paths: [5, 0, 0], at: AT }),
+      h.tower('snare', { paths: [0, 0, 5], at: AT }),
+      h.tower('snare', { paths: [2, 0, 3], at: AT, mode: 'last' }),
     ];
-    const es = [h.enemy('mite', { d: 7, hp: 1e12, off: 0.3 }), h.enemy('mite', { d: 7.6, hp: 1e12, off: 0.3 }), h.enemy('boss', { d: 7.3, hp: 1e12 })];
+    const es = [near(h, ts[0], 'mite', 0.2, { hp: 1e12 }), near(h, ts[0], 'mite', -0.3, { hp: 1e12 }), near(h, ts[0], 'boss', 0.05, { hp: 1e12 })];
+    const d0 = es.map((e) => e.d), off0 = es.map((e) => e.off);
     h.ctx.full = true;
-    run(h, ts, 40, () => {
-      for (const e of es) {
+    run(h, ts, Math.max(40, SS_EVERY + 5, RT_EVERY + 5), () => {
+      es.forEach((e, i) => {
         expect(St.isFrozen(e, h.ctx.time)).toBe(false);
         expect(e.pushed).toBe(0);
-        expect(e.off === 0.3 || e.boss).toBe(true);
-      }
+        expect(e.off).toBe(off0[i]);
+        expect(e.d).toBe(d0[i]);
+      });
     });
-    expect(es[0].d).toBe(7);
-    expect(es[1].d).toBe(7.6);
     expect(h.fx.count('ability_snare.frost.5')).toBeGreaterThan(0);
     expect(h.fx.count('ability_snare.tide.5')).toBeGreaterThan(0);
     for (const e of es) expect(lost(e)).toBeGreaterThan(0);
   });
 
-  test('hits per pulse: at most 48 damage hits, but every enemy in the field is slowed', () => {
+  test('area pulse: every enemy in the field is hit (crowd falloff, not the hit cap) and slowed', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [0, 2, 0], at: AT });
     const es: SimEnemy[] = [];
-    for (let i = 0; i < 120; i++) es.push(h.enemy('mite', { d: 5 + (i % 40) * 0.1, off: ((i % 3) - 1) * 0.2, hp: 1e6 }));
+    for (let i = 0; i < 120; i++) es.push(near(h, t, 'mite', -0.8 + (i % 40) * 0.04, { hp: 1e6 }));
     h.fire(t);
-    expect(es.filter((e) => lost(e) > 0).length).toBe(48);
-    expect(es.filter((e) => e.slowUntil > h.ctx.time).length).toBe(120);
+    const n = es.length, soft = t.s.falloff ?? SPLASH_SOFTCAP;
+    for (const e of es) expect(lost(e)).toBeCloseTo(t.s.dmg * Math.sqrt(soft / n) * (1 + BR_EXPOSED), 6);
+    expect(es.filter((e) => e.slowUntil > h.ctx.time).length).toBe(n);
   });
 
-  test('death-queue effects respect the hit cap and do not recurse through hooks', () => {
+  test('death-queue effects respect the 48-hit cap and do not recurse through hooks', () => {
     const h = harness();
     const t = h.tower('snare', { paths: [3, 0, 0], at: AT });
     const es: SimEnemy[] = [];
-    for (let i = 0; i < 80; i++) es.push(h.enemy('mite', { d: 7.2, off: (i % 5) * 0.04, hp: 100 }));
-    h.step(N('snare.frost.1', 'every'));
+    for (let i = 0; i < 80; i++) { const e = near(h, t, 'mite', 0.1, { hp: 100 }); es.push(e); }
+    h.step(FF_EVERY);
     h.fire(t);
     const v = es[0];
+    expect(St.isFrozen(v, h.ctx.time)).toBe(true);
     const before = es.map((e) => e.hp);
     h.hit(t, v, 1e9);
     h.flushDeaths();
@@ -687,7 +751,7 @@ function guard(g: Game) {
 }
 
 describe('real game: each path to its showpiece in real waves', () => {
-  test('Frost 5: Flash Freeze, Thermal Shock and Standstill fire in play; frozen enemies in the field take x2', () => {
+  test('Frost 5: Flash Freeze, Thermal Shock and Standstill fire in play; frozen enemies in the field are flagged', () => {
     const { g, r } = realGame(1);
     const t = snareOf(g, 5, 3, P('00000'));
     expect([...t.paths]).toEqual([5, 0, 0]);
@@ -707,13 +771,13 @@ describe('real game: each path to its showpiece in real waves', () => {
     expect(flagged).toBeGreaterThan(0);
   });
 
-  test('Shatter in the core: hurt() doubles damage on frozen enemies inside a Shatter field, only there', () => {
+  test('Shatter in the core: hurt() multiplies damage on frozen enemies inside a Shatter field, only there', () => {
     const { g } = realGame(13);
     snareOf(g, 5, 3, P('000'));
     const ctx = gi(g).ctx;
-    const a = dummy(g, 'mite', 5.4, 2.5) as SimEnemy;   // in the field
-    const b = dummy(g, 'mite', 2.5, 8.5) as SimEnemy;   // far from it
-    const c = dummy(g, 'mite', 5.6, 2.5) as SimEnemy;   // in the field, not frozen
+    const a = dummy(g, 'mite', 5.4, 2.5, 0.8) as SimEnemy;   // in the field (lateral offset toward the tower)
+    const b = dummy(g, 'mite', 2.5, 8.5) as SimEnemy;        // far from it
+    const c = dummy(g, 'mite', 5.6, 2.5, 0.8) as SimEnemy;   // in the field, not frozen
     for (const e of [a, b, c]) { e.hp = e.maxHp = 1e6; e.armor = 0; e.shield = e.maxShield = 0; }
     g.step(DT);
     St.freeze(a, ctx); St.freeze(b, ctx);
@@ -723,10 +787,10 @@ describe('real game: each path to its showpiece in real waves', () => {
     expect(b.eflags & EF_IN_SHATTER).toBe(0);
     expect(c.eflags & EF_IN_SHATTER).toBe(0);
     const ha = ctx.hurt(a, 10, null, 0), hb = ctx.hurt(b, 10, null, 0), hc = ctx.hurt(c, 10, null, 0);
-    expect(ha / hb).toBeCloseTo(2, 5);
+    expect(ha / hb).toBeCloseTo(SH_MUL, 5); // the core's multiplier is the tier's number
     expect(hc).toBeCloseTo(hb, 5);
     // after the thaw the flag goes and the bonus with it
-    for (let i = 0; i < 120; i++) g.step(DT);
+    for (let i = 0; i < Math.ceil((FREEZE_TIME + 0.5) * 60); i++) g.step(DT);
     expect(a.eflags & EF_IN_SHATTER).toBe(0);
     expect(ctx.hurt(a, 10, null, 0)).toBeCloseTo(hb, 5);
   });
@@ -797,7 +861,7 @@ describe('real game: dream and mixed builds', () => {
     const t = snareOf(g, 5, 3, P('00011'));
     expect([...t.paths]).toEqual([3, 2, 0]);
     const plain = g.build('snare', 9, 6)!;
-    expect(t.s.range / plain.s.range).toBeCloseTo(0.6 * 1.7, 5);
+    expect(t.s.range / plain.s.range).toBeCloseTo(RP_RANGE * WF_RANGE, 5);
     blunt([t]);
     let exposedFrozen = 0;
     g.start();
@@ -854,7 +918,7 @@ describe('real game: limits under real crowds', () => {
     return ts;
   }
 
-  test('freeze and slow: 1.5 s frozen at most, 1.5 s immune after, never bosses, never past 85%', () => {
+  test('freeze and slow: FREEZE_TIME at most, FREEZE_IMMUNE after, never bosses, never past MAX_SLOW', () => {
     const { g } = realGame(8);
     freezeBoard(g);
     gi(g).wave = 28; // the age boss of wave 30 comes through
@@ -864,7 +928,7 @@ describe('real game: limits under real crowds', () => {
     expect(out.freezes).toBeGreaterThan(50);          // the board really froze a crowd
     expect(out.maxRun).toBeLessThanOrEqual(FREEZE_TIME + DT + 1e-9);
     expect(out.minGap).toBeGreaterThanOrEqual(FREEZE_IMMUNE - DT - 1e-9);
-    expect(out.worstShare).toBeLessThanOrEqual(0.5 + 0.03);
+    expect(out.worstShare).toBeLessThanOrEqual(FREEZE_TIME / (FREEZE_TIME + FREEZE_IMMUNE) + 0.03);
     expect(out.bossFrozen).toBe(0);
     expect(out.maxSlow).toBeLessThanOrEqual(MAX_SLOW);
     expect(g.enemies.some((e) => e.boss) || out.enemies > 0).toBe(true);
@@ -890,7 +954,7 @@ describe('real game: limits under real crowds', () => {
     expect(spentMax).toBeGreaterThan(0); // budgets were really spent: the limit is what held them
   });
 
-  test('live cap: at 450 enemies nothing is frozen, shoved or knotted, slows do not slow, damage still lands', () => {
+  test('live cap: at HARD_CAP enemies nothing is frozen, shoved or knotted, slows do not slow, damage still lands', () => {
     const { g } = realGame(10);
     const ts = [...freezeBoard(g), snareOf(g, 8, 1, P('22222')), snareOf(g, 3, 3, P('02022'))];
     g.setMode(ts[6], 'last');
@@ -923,55 +987,88 @@ describe('real game: limits under real crowds', () => {
     expect(dealtWhileFull).toBeGreaterThan(0);
   });
 
-  test('hits per pulse in a real crowd: at most 48 enemies damaged by one pulse', () => {
+  test('area pulse in a real crowd: one pulse hits and slows every enemy in the field, past the 48-hit cap', () => {
     const { g } = realGame(11);
     const t = snareOf(g, 5, 3, P('11'));
     const es: SimEnemy[] = [];
-    for (let i = 0; i < 120; i++) { const e = dummy(g, 'mite', 3.5 + (i % 40) * 0.12, 2.5, ((i % 3) - 1) * 0.15) as SimEnemy; e.hp = e.maxHp = 1e9; es.push(e); }
+    for (let i = 0; i < 120; i++) {
+      const e = dummy(g, 'mite', t.x + ((i % 40) / 40 - 0.5) * t.s.range, 2.5, 0.8 + ((i % 3) - 1) * 0.1) as SimEnemy;
+      e.hp = e.maxHp = 1e9; e.armor = 0; e.shield = e.maxShield = 0;
+      es.push(e);
+    }
     t.cd = 0;
     const hp0 = es.map((e) => e.hp);
     g.step(DT); // one pulse
+    const inField = es.filter((e) => Math.hypot(e.x - t.x, e.y - t.y) <= t.s.range);
     const hit = es.filter((e, i) => e.hp < hp0[i]).length;
-    expect(hit).toBeGreaterThan(0);
-    expect(hit).toBeLessThanOrEqual(48);
-    expect(es.filter((e) => e.slowUntil > g.time).length).toBeGreaterThan(48);
+    expect(inField.length).toBeGreaterThan(48);
+    expect(hit).toBeGreaterThanOrEqual(inField.length);
+    expect(es.filter((e) => e.slowUntil > g.time).length).toBeGreaterThanOrEqual(inField.length);
   });
 });
 
 describe('real game: pick cards tell the truth', () => {
-  test('card lines match what the tier then does', () => {
-    const { g } = realGame(12);
-    const t = g.build('snare', 5, 3) as SimTower;
-    const card = (p: PathIx) => g.pickOffer(t, false)[p].numbers;
-    const range0 = t.s.range;
-    expect(card(0)).toContain(String(Math.round(range0 * 100) / 100)); // Flash Freeze: in {range} tiles
-    // Wide Field: "Range a -> b; Dmg c -> d" and the tower then has b and d
-    const wf = g.pickOffer(t, true)[1];
-    advanceTo(g, t, 2, (_t, i) => [1, 1][i] as PathIx);
-    expect(wf.tierId).toBe('snare.brittle.1');
-    const offer = g.pickOffer(t, false);
-    expect(offer[0].numbers).toContain('Freeze all in');
-    // Anchor card: boss slow half -> 75% of the current slow
-    advanceTo(g, t, 3, () => 1);
-    const anchor = g.pickOffer(t, false)[1];
-    expect(anchor.tierId).toBe('snare.brittle.4');
-    const nums = anchor.numbers.match(/[\d.]+/g)!.map(Number);
-    expect(nums[0]).toBeCloseTo(t.s.slow * 0.5, 1);   // the card rounds to two digits
-    expect(nums[1]).toBeCloseTo(t.s.slow * 0.75, 1);
-    // Shared Chill card counts the towers that would carry it
-    g.build('shooter', 6, 3); g.build('bombard', 4, 4);
-    advanceTo(g, t, 4, () => 1);
-    const sc = g.pickOffer(t, false)[1];
-    expect(sc.tierId).toBe('snare.brittle.5');
-    expect(sc.numbers.startsWith('2 towers')).toBe(true);
-    // Rapid Pulse / Long Throw cards: the after-stats equal the card's after-values
-    const u = g.build('snare', 9, 6) as SimTower;
-    advanceTo(g, u, 1, () => 0);
-    const rp = g.pickOffer(u, false)[0];
-    expect(rp.tierId).toBe('snare.frost.2');
-    expect(rp.after.range).toBeCloseTo(rp.before.range * 0.6, 5);
-    expect(rp.after.rate).toBeCloseTo(rp.before.rate * 3, 5);
-    const lt = g.pickOffer(u, false)[2];
-    expect(lt.tierId).toBe('snare.tide.1');
+  const numsOf = (line: string) => (line.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, '')));
+  const shown = (v: number) => Number(fmtNum(v).replace(/,/g, ''));
+  /** The card for the next tier of `path` on a Snare owning `owned` tiers of it (and nothing else). */
+  function offer(path: PathIx, owned: number, others: (g: Game) => void = () => {}) {
+    const { g } = realGame(20 + path * 6 + owned);
+    others(g);
+    const t = snareOf(g, 5, 3, Array(owned).fill(path) as PathIx[]);
+    const card = g.pickOffer(t, false)[path];
+    return { g, t, card, s: card.before };
+  }
+  const expected: Partial<Record<TierId, (s: StatView, g: Game, t: SimTower) => number[]>> = {
+    'snare.frost.1': (s) => [s.range, FF_EVERY],
+    'snare.frost.2': (s) => [s.range, s.range * RP_RANGE, s.rate, s.rate * RP_RATE],
+    'snare.frost.3': () => [SH_MUL],
+    'snare.frost.4': (s) => [TS_EVERY, s.dmg * TS_MUL],
+    'snare.frost.5': (s) => [SS_EVERY, s.range * SS_RANGE],
+    'snare.brittle.1': () => [num('snare.brittle.1', 'exposed') * 100],
+    'snare.brittle.2': (s) => [s.range, s.range * WF_RANGE, s.dmg, s.dmg * WF_DMG],
+    'snare.brittle.3': () => [CH_RATE],
+    'snare.brittle.4': (s) => [s.slow * BOSS_SHARE, s.slow * AN_BOSS, AN_MUL],
+    'snare.brittle.5': (s, g, t) => [
+      g.towers.filter((o) => o !== t && o.type !== 'rally' && o.type !== 'treasury' && Math.hypot(o.x - t.x, o.y - t.y) <= SC_REACH).length,
+      s.slow,
+    ],
+    'snare.tide.1': () => [UT_PUSH],
+    'snare.tide.2': (s) => [s.range, s.range * LT_REACH, s.range * LT_FIELD],
+    'snare.tide.3': () => [GA_PULL],
+    'snare.tide.4': () => [SP_R],
+    'snare.tide.5': () => [RT_EVERY, RT_LEN, RT_PUSH],
+  };
+
+  for (let path = 0 as PathIx; path < 3; path = (path + 1) as PathIx) {
+    for (let owned = 0; owned < 5; owned++) {
+      const id = ['snare.frost', 'snare.brittle', 'snare.tide'][path] + '.' + (owned + 1) as TierId;
+      test(`${id} (${TIERS[id].name}): every number on the card is the tier's real number`, () => {
+        const { g, t, card, s } = offer(path, owned, id === 'snare.brittle.5' ? (gg) => { gg.build('shooter', 6, 3); gg.build('bombard', 4, 4); gg.build('rally', 6, 4); } : undefined);
+        expect(card.tierId).toBe(id);
+        const got = numsOf(card.numbers);
+        const want = expected[id]!(s, g, t).map(shown);
+        expect(got.length).toBe(want.length);
+        got.forEach((v, i) => expect(v).toBeCloseTo(want[i], 6));
+      });
+    }
+  }
+
+  test('stat-changing tiers: the card\'s after-values are the tower\'s stats with the tier', () => {
+    const rp = offer(0, 1).card, wf = offer(1, 1).card, lt = offer(2, 1).card;
+    expect(rp.after.range).toBeCloseTo(rp.before.range * RP_RANGE, 6);
+    expect(rp.after.rate).toBeCloseTo(rp.before.rate * RP_RATE, 6);
+    expect(rp.after.dmg).toBeCloseTo(rp.before.dmg * RP_DMG, 6);
+    expect(wf.after.range).toBeCloseTo(wf.before.range * WF_RANGE, 6);
+    expect(wf.after.dmg).toBeCloseTo(wf.before.dmg * WF_DMG, 6);
+    expect(lt.after.range).toBeCloseTo(lt.before.range * LT_REACH, 6);
+  });
+
+  test('Flash Freeze on a Long Throw Snare names the thrown field, not the reach', () => {
+    const { g } = realGame(40);
+    const t = snareOf(g, 5, 3, P('22'));
+    const card = g.pickOffer(t, false)[0];
+    expect(card.tierId).toBe('snare.frost.1');
+    expect(numsOf(card.numbers)[0]).toBeCloseTo(shown(fieldOf(t)), 6);
+    expect(fieldOf(t)).toBeLessThan(t.s.range);
   });
 });

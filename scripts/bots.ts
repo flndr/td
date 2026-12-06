@@ -85,7 +85,52 @@ function improve(g: GameApi, t: Tower, advance: boolean, plans: Record<TowerId, 
   return g.upgrade(t, bk, 1) > 0 ? 'bought' : 'none';
 }
 
-function buildBest(g: GameApi, type: TowerId): boolean {
+/** Placement weight of lane near the entrance (spots `early`): slows, pools and chains belong ahead of the
+ *  damage dealers, where the swarm still is; a Storm placed behind the front has nothing left to hit. */
+export const EARLY: Record<TowerId, number> = { shooter: 0, bombard: 0, snare: 2, storm: 3, marksman: 0, plague: 2, rally: 0, treasury: 0 };
+
+/** What a tile is worth to a tower of `type` worth `gold`: its gold times the tile's lane coverage (with the
+ *  family's own range and entrance weight) relative to the best tile of the board for that family. */
+function tileWorth(g: GameApi, type: TowerId, range: number, gold: number, c: number, r: number, best: number): number {
+  let score = 0;
+  const p = g.path, early = EARLY[type];
+  for (let i = 0; i < p.n; i += 4) {
+    const dx = p.px[i] - (c + 0.5), dy = p.py[i] - (r + 0.5);
+    if (dx * dx + dy * dy <= range * range) score += 1 + early * (1 - i / p.n);
+  }
+  return best > 0 ? (gold * score) / best : 0;
+}
+
+/** Sell-and-rebuild, like a player: a new tower takes an occupied tile when what the tile is worth to it, over
+ *  the best free tile, is more than what the occupant loses there (its worth on that tile less what its 70%
+ *  refund rebuys on the best free tile). Never sells a Rally, a Treasury, a tower of the same family or one of
+ *  a late family. Returns true when it built. */
+function sellForTile(g: GameApi, type: TowerId, free: { c: number; r: number } | undefined): boolean {
+  const range = TOWERS[type].base.range;
+  const all = spots(g, range, EARLY[type], true);
+  if (!all.length) return false;
+  const price = g.cost(type);
+  const best = all[0].score;
+  const atFree = free ? tileWorth(g, type, range, price, free.c, free.r, best) : 0;
+  let pick: { o: Tower; gain: number } | null = null;
+  for (const o of all.slice(0, 10)) {
+    const occ = g.towerAt(o.c, o.r);
+    if (!occ || occ.type === type || occ.type === 'rally' || occ.type === 'treasury' || FAMILIES[occ.type].firstAge > 0) continue;
+    const orng = occ.s.range > 0 ? occ.s.range : TOWERS[occ.type].base.range;
+    const obest = spots(g, orng, EARLY[occ.type], true)[0]?.score ?? 0;
+    const lose = tileWorth(g, occ.type, orng, occ.spent, occ.c, occ.r, obest)
+      - (free ? tileWorth(g, occ.type, orng, g.sellValue(occ), free.c, free.r, obest) : 0);
+    const gain = (o.score / best) * price - atFree - lose;
+    if (gain > 0.1 * price && (!pick || gain > pick.gain)) pick = { o: occ, gain };
+  }
+  if (!pick) return false;
+  const { c, r } = pick.o;
+  if (g.gold + g.sellValue(pick.o) < price) return false;
+  g.sell(pick.o);
+  return g.build(type, c, r) !== null;
+}
+
+function buildBest(g: GameApi, type: TowerId, rebuild = true): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
   let list;
   if (type === 'treasury') list = spots(g, 2.5).reverse();
@@ -101,23 +146,10 @@ function buildBest(g: GameApi, type: TowerId): boolean {
     }).sort((a, b) => b.score - a.score);
   } else list = spots(g, TOWERS[type].base.range, EARLY[type]);
   const s = list[0];
+  if (rebuild && (EARLY[type] > 0 || FAMILIES[type].firstAge > 0) && type !== 'rally' && sellForTile(g, type, s)) return true;
   if (!s) return false;
-  // A late family is worth a good tile: like a player, sell a cheap early tower that holds a much better one.
-  if (FAMILIES[type].firstAge > 0 && type !== 'rally') {
-    const all = spots(g, TOWERS[type].base.range, EARLY[type], true);
-    for (const o of all.slice(0, 6)) {
-      const occ = g.towerAt(o.c, o.r);
-      if (!occ || o.score < s.score * 1.3) continue;
-      if (FAMILIES[occ.type].firstAge > 0 || occ.type === 'treasury' || occ.spent > g.cost(type) * 0.5) continue;
-      g.sell(occ);
-      if (g.gold >= g.cost(type) && g.build(type, o.c, o.r)) return true;
-    }
-  }
   return g.build(type, s.c, s.r) !== null;
 }
-
-/** Placement weight of lane near the entrance: slows and pools belong ahead of the damage dealers. */
-const EARLY: Record<TowerId, number> = { shooter: 0, bombard: 0, snare: 2, storm: 0, marksman: 0, plague: 1.5, rally: 0, treasury: 0 };
 
 /** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */
 const SPLASH: Record<TowerId, number> = { shooter: 1, bombard: 3, snare: 4, storm: 1, marksman: 4, plague: 3, rally: 0, treasury: 0 };

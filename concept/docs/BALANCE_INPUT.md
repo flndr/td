@@ -85,3 +85,18 @@ My rulings:
 1. Do not buff Storm's base stats or tiers on the strength of the old bot runs. Fix the bots first (placement for Storm, Plague and Snare as already asked; the sell-and-rebuild rule should compare what a tile is worth to each tower, not gold spent) and the lifetime measure; then judge. Note that at 1.7 to 1.9 times par with good placement Storm may be over the 1.6 ceiling; bring it inside only after the bots are fixed.
 2. The same thing will happen to a real player: late families unlock when the best tiles are full. That must not make a new family feel useless in a game that is meant to be a power fantasy and not a placement puzzle. Please look at what selling costs today and tell me, with numbers from bot runs, which of these makes a late family pay off without becoming an exploit: (a) a higher sell refund (for example 90% of everything spent, ages and upgrades included), (b) a free "swap places" action between two towers between waves, (c) nothing, because a player who sells one front Shooter for a Storm already comes out ahead at today's refund. Implement (a) if it is clearly safe and tell me; leave (b) as a recommendation, since it needs UI.
 
+## Shooter agent's notes for the balance pass (added after the restart)
+
+Why Shooters do so well early, in the family agent's words:
+1. The first pick is a flat multiplier: at the Bronze pick Hailstorm gives x2.5 fire rate at the same damage, about x2.5 damage per second for a range cut that a bend makes up for; Double Shot is x2 on any crowd. No other family's first tier multiplies damage this much.
+2. The Hailstorm path stacks it again early: Wind-Up (pick 2) doubles fire rate again, so by the Medieval form the tower fires 5 times as fast as the base.
+3. Instant single-target shots waste nothing early (no travel, no falloff, early enemies have almost no armour), and base damage is now 5 instead of 3.
+4. The Crit track is cheap and multiplies with Ricochet, Pinning Fire and Golden Shot.
+5. Later it ignores armour: Shred and Deep Pierce remove armour while every other hitter sits at the 30% armour floor.
+
+Earlier measurement: a single Future Shooter with a full path or a dream build dealt 5 to 26 times a tier-less Future Shooter with the same upgrades; Lawnmower (Volley 3 + Hailstorm 2) strongest, Longshot 5 weak at wave 60 but strongest late. Levers: Hailstorm's `rate_mul` (2.5) first, then Wind-Up's `max`, then Double Shot.
+
+Card notes: Shooter card templates write their numbers in as text ("up to 3 bounces", "0.6*range", "Every 8th", "3*dmg") instead of template values. The Barrage card with no enemies in range reads "all 0 enemies in range"; "up to {t_max_targets}" reads better. The Shooter test file now has a card test that fails, naming the tier, when a number changes without its card text.
+
+Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are exempt from the 48-hit cap (`F_AREA`); a Snare pulse may therefore hit more than 48. Check the cost side stays bounded by the live-enemy cap.
+

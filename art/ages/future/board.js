@@ -17,9 +17,9 @@ const TURF = { c: [[40, 56, 47], [50, 67, 56], [61, 77, 64]], blade: [110, 122, 
 const PATHS = [
   [[2.6, -0.6], [3.0, 0.3], [3.6, 0.85], [4.6, 1.35], [6.4, 1.5], [8.7, 1.45], [9.5, 2.0]],
   [[9.5, 2.0], [9.5, 6.9], [9.5, 11.9]],
-  [[-0.4, 3.55], [1.8, 3.6], [3.2, 3.95]],
+  [[-0.4, 3.55], [1.8, 3.6], [3.3, 3.95], [4.05, 3.95]],
   [[9.5, 6.95], [8.0, 7.15], [6.6, 7.6]],
-  [[-0.4, 10.0], [2.0, 10.0], [4.0, 9.55], [5.9, 9.55], [7.9, 9.7]],
+  [[-0.4, 10.0], [2.0, 10.0], [4.0, 9.55], [5.9, 9.55], [7.4, 9.65], [8.2, 9.65]],
   [[4.95, 12.6], [5.9, 13.05], [6.9, 13.05], [8.0, 12.6], [9.5, 11.9]],
 ];
 const PLAZAS = [[3.6, 0.85, 0.5], [2.0, 10.0, 0.55], [6.9, 13.05, 0.42], [9.5, 6.95, 0.4]];
@@ -86,21 +86,25 @@ export default async function board(B) {
   ]);
 
   // planted beds: dark soil edged in ceramic, low shrubs and muted flowers
-  const FLOWERS = [[150, 138, 168], [186, 178, 146], [168, 118, 116], [120, 140, 170]];
+  const FLOWERS = [[138, 128, 152], [168, 160, 132], [150, 110, 108], [118, 130, 156]];
   for (const [i, R] of BEDS.entries()) {
     T.fn((x, y, c, gx, gy) => {
       const sd = rrDist(x, y, R);
       const w = smoothstep(0.02, -0.01, sd);
       if (w <= 0) return;
       const gr = (hash2(gx, gy) - 0.5) * 10;
-      let r = 54 + gr, g = 44 + gr, b = 36 + gr;
-      // shrub clumps
-      const sh = smoothstep(0.45, 0.62, noise2(x * 9 + i * 7, y * 9));
-      const sl = noise2(gx * 0.4, gy * 0.4);
-      r = mix(r, 38 + sl * 16, sh); g = mix(g, 60 + sl * 22, sh); b = mix(b, 36 + sl * 12, sh);
-      // flowers: small specks in drifts
-      const drift = noise2(x * 3 + i, y * 3);
-      if (sh < 0.5 && hash2(gx * 3 + 1, gy * 5) > 0.82 - drift * 0.15) { const f = FLOWERS[(i + Math.floor(drift * 3.9)) % 4]; r = f[0]; g = f[1]; b = f[2]; }
+      let r = 42 + gr, g = 36 + gr, b = 30 + gr;
+      // low clipped shrubs cover most of the bed
+      const sl = noise2(gx * 0.35 + i * 50, gy * 0.35);
+      const sh = smoothstep(0.25, 0.45, noise2(x * 7 + i * 7, y * 7));
+      r = mix(r, 36 + sl * 18, sh); g = mix(g, 56 + sl * 24, sh); b = mix(b, 38 + sl * 14, sh);
+      // flowers in a few soft drifts, muted colours
+      const drift = smoothstep(0.62, 0.72, noise2(x * 4 + i * 3, y * 4 + 9));
+      if (drift > 0) {
+        const f = FLOWERS[i % 4];
+        const t = drift * (hash2(gx * 7 + 3, gy * 3 + 1) > 0.45 ? 0.75 : 0.15);
+        r = mix(r, f[0], t * 0.8); g = mix(g, f[1], t * 0.8); b = mix(b, f[2], t * 0.8);
+      }
       // ceramic edging
       const kb = smoothstep(0.03, 0.012, Math.abs(sd + 0.02));
       r = mix(r, 122, kb); g = mix(g, 126, kb); b = mix(b, 126, kb);

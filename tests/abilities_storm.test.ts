@@ -1,16 +1,58 @@
 // Storm abilities (src/abilities/storm.ts) through the harness: one behaviour test per tier, pure and mixed
-// builds, and the limits (48 hits per shot, one query per struck enemy, 64 bolt segments, 10 arcs/s per Storm,
-// no recursion). Behaviour and ratios, not balance numbers.
+// builds, and the limits (hits per shot, one query per struck enemy, bolt segments, the arc rate per Storm,
+// no recursion). Every tier number is read from the generated data (num), so these tests hold through balance
+// passes; the few typed numbers are shared rules from rule text, each with its source.
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
 import { FAMILY_MODULES } from '../src/abilities/registry';
 import { stormChargeArc, shotCap, overload } from '../src/abilities/storm';
 import { num } from '../src/abilities/define';
-import { type SimEnemy, type SimTower } from '../src/abilities/api';
+import { F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
 import * as St from '../src/abilities/statuses';
 import { TM_CHARGING, EF_FAMILY } from '../src/data/marks';
+import { ENEMIES, SCENERY_TILES } from '../src/config';
 
+// ---- tier numbers, all from the data
+const N = {
+  split: num('storm.fork.1', 'split'),
+  jump: num('storm.fork.2', 'jump'), leapRange: num('storm.fork.2', 'range_mul'),
+  sparkJumps: num('storm.fork.2', 'spark_jumps'), sparkDmg: num('storm.fork.2', 'spark_damage'),
+  maxSparks: num('storm.fork.2', 'max_sparks'),
+  treeFirst: num('storm.fork.3', 'first_split'), treeMax: num('storm.fork.3', 'max_hits'),
+  clapRate: num('storm.thunder.1', 'rate_mul'), clapDmg: num('storm.thunder.1', 'damage_mul'),
+  clapChain: num('storm.thunder.1', 'chain_add'),
+  rebDmg: num('storm.thunder.2', 'rebound_damage'), rebPer: num('storm.thunder.2', 'per_shot'),
+  rebMax: num('storm.thunder.2', 'max'),
+  headEvery: num('storm.thunder.3', 'every'), headDmg: num('storm.thunder.3', 'damage_mul'),
+  weldRange: num('storm.static.1', 'range_mul'), weldRate: num('storm.static.1', 'rate_mul'),
+  weldDmg: num('storm.static.1', 'damage_mul'), weldChain: num('storm.static.1', 'chain_add'),
+  weldArmour: num('storm.static.1', 'armour_ignore'),
+  chargeDur: num('storm.static.2', 'duration'), arcShare: num('storm.static.2', 'arc_share'),
+  arcsPerS: num('storm.static.2', 'arcs_per_s'), slowedMul: num('storm.static.2', 'slowed_mul'),
+  frozenMul: num('storm.static.2', 'frozen_mul'),
+  ovTick: num('storm.static.3', 'tick'), ovMax: num('storm.static.3', 'max_targets'),
+  ovDmg: num('storm.static.3', 'damage'), ovJumps: num('storm.static.3', 'extra_jump'),
+};
+/** Shots on one target until Rebound's stack is full, and the bonus it then gives. */
+const REB_STACKS = Math.ceil(N.rebMax / N.rebPer - 1e-9);
+const REB_FULL = Math.min(N.rebMax, REB_STACKS * N.rebPer);
+
+// ---- shared rules (rule text, not tier data)
+const HIT_CAP = 48;          // FINAL.md limits: hits per shot (game.ts HIT_CAP is private)
+const MAX_SEGS = 64;         // FINAL.md limits: bolt segments per shot
+const BOLT_PTS = 16;         // points per bolt polyline the renderers keep (fx.ts BOLT_PTS)
+const FALLOFF = 0.85;        // the core chain's falloff per jump / generation (game.ts fireTesla)
+const BASE_JUMP = 1.6;       // the core chain's jump range (game.ts TESLA_JUMP)
+const WELD_MIN_CHAIN = 2;    // Arc Welder rule text: "chain -1 (at least 2)"
+const SKY_WARN = 0.6;        // Skystrike rule text: the marker shows 0.6 s before the strike lands
+const ARC_BUCKET = 0.2;      // storm.ts token bucket depth in seconds of arcs (at least one arc)
+const ARC_SLACK = Math.max(1, N.arcsPerS * ARC_BUCKET) + 1;
+
+// ---- tiles towers are built on: never scenery (SCENERY_TILES can never be built on), never the lane
 const AT: [number, number] = [4, 3]; // tower at (4.5, 3.5): lane row y = 2.5 above (d = x + 1.61), row y = 5.5 below
+const AT2: [number, number] = [4, 4];
+const GUN_E: [number, number] = [5, 3], GUN_W: [number, number] = [3, 3], GUN_FAR: [number, number] = [6, 3];
+const TILES = [AT, AT2, GUN_E, GUN_W, GUN_FAR];
 const dRow1 = (x: number) => x + 1.61;
 const dRow2 = (x: number) => 21.23 - x;
 
@@ -38,6 +80,12 @@ function crowd(h: Harness, n: number, hp = 1e9): SimEnemy[] {
 const hitCount = (es: SimEnemy[]) => es.filter((e) => e.hp < e.maxHp).length;
 const baseFire = (t: SimTower, h: Harness) => FAMILY_MODULES.storm.fire!(t, h.ctx); // the family fire, any paths
 
+test('every fixed tile a test builds on is buildable ground, never a scenery tile', () => {
+  for (const [c, r] of TILES) expect(SCENERY_TILES.some(([sc, sr]) => sc === c && sr === r)).toBe(false);
+  const g = rich();
+  for (const [c, r] of TILES) expect(g.canBuild(c, r)).toBe(true);
+});
+
 describe('storm: Fork path', () => {
   test('no tiers: the family fire is the core chain (1 + chain hits, falloff per hit)', () => {
     const h = harness();
@@ -47,7 +95,7 @@ describe('storm: Fork path', () => {
     expect(hitCount(es)).toBe(1 + t.s.chain);
     const dmg = es.filter((e) => e.hp < e.maxHp).map((e) => e.maxHp - e.hp).sort((a, b) => b - a);
     expect(dmg[0]).toBeCloseTo(t.s.dmg);
-    expect(dmg[1]).toBeCloseTo(t.s.dmg * 0.85);
+    expect(dmg[1]).toBeCloseTo(t.s.dmg * FALLOFF);
   });
 
   test('fork.1 Fork: a tree, split per jump, falloff per generation, capped at 1 + split x chain', () => {
@@ -57,39 +105,50 @@ describe('storm: Fork path', () => {
     const p = probe(h);
     h.fire(t);
     const n = hitCount(es);
-    expect(n).toBeGreaterThan(1 + t.s.chain);
-    expect(n).toBeLessThanOrEqual(1 + 2 * t.s.chain);
-    expect(shotCap(t)).toBe(1 + 2 * t.s.chain);
+    if (N.split > 1) expect(n).toBeGreaterThan(1 + t.s.chain);
+    expect(shotCap(t)).toBe(Math.min(HIT_CAP, 1 + N.split * t.s.chain));
+    expect(n).toBe(shotCap(t)); // a dense crowd fills the tree to its cap
     expect(p.queries).toBeLessThanOrEqual(n); // one query per struck enemy at most
-    // generation 1 = exactly two hits at 85%
-    const g1 = es.filter((e) => Math.abs(e.maxHp - e.hp - t.s.dmg * 0.85) < 1e-6).length;
-    expect(g1).toBe(num('storm.fork.1', 'split'));
+    // generation 1 = exactly `split` hits, each at one step of falloff
+    const g1 = es.filter((e) => Math.abs(e.maxHp - e.hp - t.s.dmg * FALLOFF) < 1e-6).length;
+    expect(g1).toBe(N.split);
   });
 
   test('fork.2 Leaping Arc: longer jumps, more range, crosses to the other lane row; Fork alone cannot', () => {
+    // a spot on the row below that the Leaping Arc jump reaches from a (searched, so it follows the data):
+    // farther than the core jump, inside the tier's jump, with any lane offset an enemy may have
+    const lane = 0.4 - ENEMIES.mite.r; // game.ts spawnEnemy: |off| <= 0.4 - r
+    const spot = (h: Harness, a: SimEnemy) => {
+      const probeE = h.enemy('mite', { d: 0, hp: 1e6, armor: 0 });
+      let best: { d: number; off: number; dist: number } | null = null;
+      for (let x = 1.6; x <= 8.4; x += 0.05) for (let off = -lane; off <= lane + 1e-9; off += lane / 4) {
+        h.ctx.path.at(dRow2(x), off, probeE);
+        const dist = Math.hypot(probeE.x - a.x, probeE.y - a.y);
+        if (dist > BASE_JUMP + 0.05 && dist < N.jump - 0.05 && (!best || dist < best.dist)) best = { d: dRow2(x), off, dist };
+      }
+      probeE.alive = false;
+      return best;
+    };
     for (const leap of [false, true]) {
       const h = harness();
       const t = h.tower('storm', { at: AT, paths: [leap ? 2 : 1, 0, 0], mode: 'last' });
       const a = h.enemy('mite', { d: dRow1(4.5), hp: 1e6, armor: 0 });
       const b = h.enemy('mite', { d: dRow1(5.3), hp: 1e6, armor: 0 });
-      // on the row below, a little under 3 tiles from a (try lane offsets until it is)
-      let c = h.enemy('mite', { d: dRow2(4.5), hp: 1e6, armor: 0 });
-      for (const off of [0.15, -0.15]) {
-        if (Math.hypot(c.x - a.x, c.y - a.y) < 2.95) break;
-        c.alive = false;
-        c = h.enemy('mite', { d: dRow2(4.5), off, hp: 1e6, armor: 0 });
-      }
-      expect(Math.hypot(c.x - a.x, c.y - a.y)).toBeLessThan(2.95);
+      const at = spot(h, a);
+      // no such spot means the tier's jump can no longer reach the next lane row at all (its card line says it does)
+      expect(at).not.toBeNull();
+      const c = h.enemy('mite', { d: at!.d, off: at!.off, hp: 1e6, armor: 0 });
       h.fire(t);
       expect(a.hp).toBeLessThan(a.maxHp);
       expect(b.hp).toBeLessThan(b.maxHp);
       expect(c.hp < c.maxHp).toBe(leap);
-      if (leap) { expect(t.s.jump).toBe(num('storm.fork.2', 'jump')); }
+      if (leap) { expect(t.s.jump).toBe(N.jump); }
     }
     const h = harness();
     const t1 = h.tower('storm', { at: AT, paths: [1, 0, 0] });
-    const t2 = h.tower('storm', { at: [4, 4], paths: [2, 0, 0] });
-    expect(t2.s.range / t1.s.range).toBeCloseTo(num('storm.fork.2', 'range_mul'));
+    const t2 = h.tower('storm', { at: AT2, paths: [2, 0, 0] });
+    expect(t1.s.jump).toBe(BASE_JUMP);
+    expect(t2.s.range / t1.s.range).toBeCloseTo(N.leapRange);
   });
 
   test('fork.2 sparks: kills spark a mini chain, capped per shot, never from spark kills', () => {
@@ -100,17 +159,17 @@ describe('storm: Fork path', () => {
     for (let i = 0; i < 12; i++) strong.push(h.enemy('mite', { d: dRow1(2.7 + i * 0.4), off: 0.3, hp: 1e6, armor: 0 }));
     h.fire(t);
     const flagged = weak.filter((e) => e.eflags & EF_FAMILY.storm).length;
-    const SPARKS = Math.min(weak.filter((e) => !e.alive).length, num('storm.fork.2', 'max_sparks'));
+    const SPARKS = Math.min(weak.filter((e) => !e.alive).length, N.maxSparks);
     expect(SPARKS).toBeGreaterThan(0);
     expect(flagged).toBe(SPARKS);
     const before = strong.map((e) => e.hp);
     const p = probe(h);
     h.flushDeaths();
     expect(h.fx.count('ability_storm.fork.2')).toBe(SPARKS);
-    expect(p.hurts).toBeLessThanOrEqual(SPARKS * num('storm.fork.2', 'spark_jumps'));
+    expect(p.hurts).toBeLessThanOrEqual(SPARKS * N.sparkJumps);
     const took = strong.map((e, i) => before[i] - e.hp).filter((x) => x > 0);
     expect(took.length).toBeGreaterThan(0);
-    const unit = t.s.dmg * num('storm.fork.2', 'spark_damage');
+    const unit = t.s.dmg * N.sparkDmg;
     for (const x of took) expect(Math.abs(x / unit - Math.round(x / unit))).toBeLessThan(1e-6); // whole sparks
     // enemies the sparks killed were queued too, but carry no spark flag: flushing them throws nothing
     expect(h.enemies.some((e) => e.eflags & EF_FAMILY.storm)).toBe(false);
@@ -125,26 +184,38 @@ describe('storm: Fork path', () => {
     const p = probe(h);
     h.fire(t);
     const n = hitCount(es);
-    expect(n).toBe(num('storm.fork.3', 'max_hits'));
-    expect(p.hurts).toBeLessThanOrEqual(48);
-    expect(p.queries).toBeLessThanOrEqual(48);
-    expect(p.segs).toBeLessThanOrEqual(64);
-    expect(p.maxPts).toBeLessThanOrEqual(16);
+    expect(n).toBe(Math.min(HIT_CAP, N.treeMax));
+    expect(p.hurts).toBeLessThanOrEqual(HIT_CAP);
+    expect(p.queries).toBeLessThanOrEqual(HIT_CAP);
+    expect(p.segs).toBeLessThanOrEqual(MAX_SEGS);
+    expect(p.maxPts).toBeLessThanOrEqual(BOLT_PTS);
     const dmg = new Set(es.filter((e) => e.hp < e.maxHp).map((e) => Math.round((e.maxHp - e.hp) * 1e6)));
     expect(dmg.size).toBe(1); // no falloff
   });
 
-  test('fork.3 first generation: the first strike splits wider than later ones', () => {
-    const h = harness();
-    const t = h.tower('storm', { at: AT, paths: [3, 0, 0] });
-    // a star: the target and 4 neighbours around it within 1.6, nothing else
-    const a = h.enemy('mite', { d: dRow1(4.5), hp: 1e6, armor: 0 });
-    const ns = [-1.2, -0.6, 0.6, 1.2].map((dx) => h.enemy('mite', { d: dRow1(4.5 + dx), hp: 1e6, armor: 0 }));
-    const p = probe(h);
-    h.fire(t);
-    expect(a.hp).toBeLessThan(a.maxHp);
-    expect(ns.filter((e) => e.hp < e.maxHp).length).toBe(4);
-    expect(p.queries).toBeGreaterThan(0);
+  test('fork.3 first generation: the first strike splits wider than Fork does', () => {
+    // a star: the target and n neighbours on a circle inside the jump range, each farther than a jump from every
+    // other neighbour (possible for n <= 5), so only the first strike's own split decides how many are hit
+    const n = Math.min(N.treeFirst + 1, 5);
+    const star = (paths: [number, number, number]) => {
+      const h = harness();
+      const t = h.tower('storm', { at: AT, paths });
+      const a = h.enemy('mite', { d: dRow1(4.5), hp: 1e6, armor: 0 });
+      a.d = 100; // the main target by any mode
+      const r = 0.95 * t.s.jump!;
+      const ns: SimEnemy[] = [];
+      for (let i = 0; i < n; i++) {
+        const e = h.enemy('mite', { d: 0, hp: 1e6, armor: 0 });
+        e.x = a.x + r * Math.cos((2 * Math.PI * i) / n); e.y = a.y + r * Math.sin((2 * Math.PI * i) / n);
+        ns.push(e);
+      }
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) expect(Math.hypot(ns[i].x - ns[j].x, ns[i].y - ns[j].y)).toBeGreaterThan(t.s.jump!);
+      h.fire(t);
+      expect(a.hp).toBeLessThan(a.maxHp);
+      return hitCount(ns);
+    };
+    expect(star([3, 0, 0])).toBe(Math.min(n, N.treeFirst));
+    expect(star([2, 0, 0])).toBe(Math.min(n, N.split)); // the same jump range without Storm Tree
   });
 });
 

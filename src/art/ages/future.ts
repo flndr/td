@@ -10,7 +10,7 @@ export const future: AgeArt | null = {
     h: 1170,
     ppt: 78,
     origin: [0, 39],
-    bytes: 250820,
+    bytes: 237578,
   },
   towers: {
     shooter: {

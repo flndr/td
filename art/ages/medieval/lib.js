@@ -16,7 +16,7 @@ export const roleCloth = (role, o = {}) => K.cloth(ROLE_PAINT[role], { grime: 0.
 
 /** Foundation for every medieval tower: round dressed-stone pad, role stripe, no bolts. */
 export function pad(role, o = {}) {
-  return K.foundation(role, { shape: 'round', mat: stoneMat(0x57514a, { size: 0.09, grime: 0.65, c2: 0x4a453e }), bolts: false, ...o });
+  return K.foundation(role, { shape: 'round', mat: K.surface('masonry', 0x4e4943, { rough: 0.92, grime: 0.6, size: 0.09, c2: 0x3a3631, edge: 0.7, wear: 0.1 }), bolts: false, ...o });
 }
 
 /** Ring of merlons (crenellations) of radius R on top of a wall at height y. */

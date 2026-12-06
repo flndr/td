@@ -67,7 +67,7 @@ const RT_PUSH_BOSS = num('snare.tide.5', 'push_boss');
 const RT_SLOW = num('snare.tide.5', 'slow');
 const RT_SLOW_TIME = num('snare.tide.5', 'slow_time');
 /** Riptide wave speed, tiles/s. In the rule text ("at 6 tiles/s") but not in the tier's numbers; see report. */
-const RT_SPEED = 6;
+export const RT_SPEED = 6;
 
 // ---------------------------------------------------------------- engine constants (not balance)
 const BOSS_SLOW = 0.5;          // the shared default boss share of a slow (statuses.slow)

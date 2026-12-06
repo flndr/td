@@ -142,7 +142,7 @@ export default async function board(B) {
   // ---- props in the outer corners of the road's bends (lane tiles, clear of the road) ----
   B.place(K.scale(well(), 1.6), 1.2, 8.8, { name: 'well', ss: 3 });
   B.place(K.scale(hayCart(1), 1.6), 8.78, 2.22, { name: 'hay cart', ss: 3, facing: [-1, 1] });
-  B.place(K.scale(hayCart(2), 1.6), 8.78, 11.78, { name: 'hay cart', ss: 3, facing: [1, 1] });
+  B.place(K.scale(hayCart(2), 1.4), 8.74, 11.72, { name: 'hay cart', ss: 3, facing: [1, 1] });
 
   // ---- bottom edge: the castle gatehouse and the curtain wall ----
   B.place(castleGate(), 4.5, 14.28, { name: 'castle gatehouse', ss: 2, quality: 1, sort: 14.28 });

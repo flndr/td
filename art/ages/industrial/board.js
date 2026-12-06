@@ -9,54 +9,86 @@ import { M, chimney, ironWheel } from './lib.js';
 const { THREE, clamp, mix, smoothstep, fbm2, noise2, hash2 } = K;
 const capStone = () => K.surface('masonry', 0x3c3834, { size: 0.14, rough: 0.92, grime: 0.6, c2: 0x2e2b28, edge: 0.7 });
 
-// sooty grass: the kit's grass darkened and greyed (same darkness band, less green)
-const SOOTY = { c: [[33, 40, 31], [43, 51, 38], [55, 61, 46]], blade: [94, 98, 80], dark: [18, 22, 18], dry: [66, 64, 54] };
-const CINDER = [[46, 44, 42], [64, 60, 56]];
+// worked, sooty land in daylight: tired grey-green grass (greyer and browner than every other age, about
+// as bright as the Medieval board), cinder and gravel yards, frayed brick paving, coal dust and ash
+// stains, a rail siding into the gasworks, cart ruts and puddles. Low contrast; half the ground stays calm.
+const SOOTY = { c: [[54, 58, 46], [66, 69, 55], [80, 81, 64]], blade: [106, 106, 88], dark: [36, 38, 32], dry: [96, 90, 72] };
+const CINDER = [[74, 71, 66], [94, 90, 83]];      // cinder and gravel yards: grey, a touch warm
+const ASH = [[46, 45, 43], [58, 56, 53]];          // coal dust and ash stains: darker, soft
+const WORN = [[86, 76, 62], [102, 92, 76]];        // trodden earth
 
-const PUDDLES = [[1.48, 1.2, 0.2, 0.12], [5.2, 2.55, 0.26, 0.1], [8.45, 4.1, 0.14, 0.2], [3.4, 5.42, 0.3, 0.11], [1.55, 7.2, 0.12, 0.22], [6.1, 8.58, 0.24, 0.1], [8.5, 10.1, 0.12, 0.18], [4.52, 12.9, 0.14, 0.18]];
-// brick-paved yards on open ground (flat paint, worn and frayed)
-const YARDS = [[1.0, 13.0, 1.05, 1.0], [5.0, 3.9, 0.75, 0.4], [2.9, 10.0, 0.6, 0.35], [7.1, 12.8, 0.6, 0.35], [9.5, 6.9, 0.35, 0.45], [0.45, 12.0, 0.35, 0.5]];
+const PUDDLES = [[1.48, 1.2, 0.2, 0.12], [5.2, 2.55, 0.26, 0.1], [8.45, 4.1, 0.14, 0.2], [3.4, 5.42, 0.3, 0.11], [1.55, 7.2, 0.12, 0.22], [6.1, 8.58, 0.24, 0.1], [8.5, 10.1, 0.12, 0.18], [4.52, 12.9, 0.14, 0.18],
+  [3.1, 1.15, 0.16, 0.08], [6.9, 6.75, 0.14, 0.07], [2.2, 9.85, 0.15, 0.08], [6.7, 13.1, 0.18, 0.09]];
+// brick-paved yards on open ground [x, y, rx, ry] (flat paint, bricks missing at the frayed edges)
+const YARDS = [[1.0, 13.0, 1.05, 1.0], [5.1, 3.85, 0.8, 0.42], [2.7, 10.05, 0.55, 0.36], [7.1, 12.75, 0.62, 0.38], [9.45, 6.9, 0.4, 0.5], [0.45, 12.0, 0.35, 0.5], [3.0, 0.75, 0.75, 0.42]];
 const MANHOLES = [[3.3, 2.5], [8.5, 3.6], [6.6, 5.5], [1.5, 6.9], [4.0, 8.5], [8.5, 10.6], [6.3, 11.5], [4.5, 13.4], [1.5, 0.7]];
 // gas lamps at the outer corners of the bends (lane tiles, beside the road)
 const LAMPS = [[1.1, 2.9], [8.9, 2.1], [8.9, 5.9], [1.1, 5.1], [1.1, 8.9], [8.9, 8.1], [8.9, 11.9], [4.1, 11.1]];
+// the rail siding into the gasworks coal yard: along row 1, then a curve north into the plot
+const SIDING = (() => {
+  const pts = [];
+  for (let x = 3.7; x <= 8.75; x += 0.05) pts.push([x, 1.6]);
+  for (let i = 1; i <= 16; i++) { const a = i / 16 * Math.PI / 2; pts.push([8.75 + Math.sin(a) * 0.6, 1.0 + Math.cos(a) * 0.6]); }
+  for (let y = 0.95; y >= -0.6; y -= 0.05) pts.push([9.35, y]);
+  return pts;
+})();
 
 export default async function board(B) {
   const T = B.ground;
-  T.base(SOOTY, { calm: 0.78 });
-  // cinder ground and worn earth in close tones, quiet
+  T.base(SOOTY, { calm: 0.82 });
+  // worked ground: cinder and gravel yards, trodden earth, a few moss corners (soft, close in tone)
   T.patches([
-    { x: 4.6, y: 0.7, r: 0.7, ry: 0.35, kind: 'cinder', colors: CINDER, strength: 0.55 },
-    { x: 9.3, y: 4.0, r: 0.45, kind: 'cinder', colors: CINDER, strength: 0.5 },
-    { x: 0.4, y: 9.9, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.5 },
-    { x: 6.7, y: 6.9, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.45 },
-    { x: 2.6, y: 12.6, r: 0.6, ry: 0.35, kind: 'cinder', colors: CINDER, strength: 0.5 },
-    { x: 7.6, y: 3.7, r: 0.35, kind: 'earth', strength: 0.4 },
-    { x: 3.2, y: 7.1, r: 0.35, kind: 'moss', strength: 0.45 },
-    { x: 9.4, y: 12.8, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.45 },
-    { x: 0.5, y: 4.0, r: 0.35, kind: 'cinder', colors: CINDER, strength: 0.45 },
-    { x: 6.0, y: 1.0, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
-    { x: 4.0, y: 6.8, r: 0.6, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
-    { x: 9.5, y: 9.5, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.45 },
-    { x: 7.0, y: 10.0, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.4 },
-    { x: 5.5, y: 10.0, r: 0.35, kind: 'moss', strength: 0.4 },
-    // cinder under the yards along both edges
-    { x: 5.5, y: -0.3, r: 5.5, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.7 },
-    { x: 5.0, y: 14.35, r: 5.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.6 },
+    // top strip: the yard beside the factory front and along the siding
+    { x: 3.2, y: 0.8, r: 1.3, ry: 0.65, kind: 'cinder', colors: CINDER, strength: 0.75 },
+    { x: 6.4, y: 1.55, r: 2.6, ry: 0.32, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    { x: 0.45, y: 3.9, r: 0.42, ry: 0.7, kind: 'cinder', colors: CINDER, strength: 0.5 },
+    // field B (rows 3-4): mostly calm, a gravel corner at the east end
+    { x: 7.2, y: 3.7, r: 0.6, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    { x: 2.1, y: 4.1, r: 0.5, ry: 0.3, kind: 'worn', colors: WORN, strength: 0.4 },
+    // field C (rows 6-7): calm grass crossed by cart ruts, a gravel yard at the east edge
+    { x: 9.35, y: 6.9, r: 0.55, ry: 0.85, kind: 'cinder', colors: CINDER, strength: 0.6 },
+    { x: 4.0, y: 6.8, r: 0.6, ry: 0.3, kind: 'worn', colors: WORN, strength: 0.3 },
+    // left strip and field D (rows 9-10): a cinder yard at the west end
+    { x: 0.45, y: 9.9, r: 0.45, ry: 0.9, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    { x: 2.8, y: 9.9, r: 1.25, ry: 0.55, kind: 'cinder', colors: CINDER, strength: 0.65 },
+    { x: 6.6, y: 10.0, r: 0.5, ry: 0.3, kind: 'moss', strength: 0.3 },
+    // bottom: cinder around the gate yard and the corners
+    { x: 2.6, y: 12.6, r: 0.75, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    { x: 6.9, y: 12.9, r: 1.1, ry: 0.5, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    // cinder under the margins along both edges
+    { x: 5.5, y: -0.3, r: 5.5, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.75 },
+    { x: 5.0, y: 14.35, r: 5.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.65 },
   ]);
   // ground under the scenery plots: cinder for the gasworks and the railway corner, brick yard for the houses
   T.patches([
     { x: 7.4, y: 0.45, r: 2.8, ry: 0.75, kind: 'cinder', colors: CINDER, strength: 0.9 },
     { x: 9.5, y: 1.4, r: 0.6, ry: 0.7, kind: 'cinder', colors: CINDER, strength: 0.9 },
-    { x: 9.2, y: 13.2, r: 0.9, ry: 0.85, kind: 'cinder', colors: [[52, 48, 44], [70, 64, 58]], strength: 0.85 },
+    { x: 9.1, y: 13.2, r: 1.0, ry: 0.9, kind: 'cinder', colors: CINDER, strength: 0.9 },
   ]);
-  // brick paving: yard strips along the top and bottom edges, fraying into the cinder
+  // brick paving: yard strips along the top and bottom edges and patches on open ground
   brickPaving(T, (x, y) => {
     const top = smoothstep(0.2, -0.15, y + (fbm2(x * 1.5, 3) - 0.5) * 0.3);
     const bot = smoothstep(13.85, 14.15, y - (fbm2(x * 1.5, 9) - 0.5) * 0.3);
     let yard = 0;
-    for (const [cx, cy, rx, ry] of YARDS) yard = Math.max(yard, smoothstep(1.0, 0.7, Math.hypot((x - cx) / rx, (y - cy) / ry) + (fbm2(x * 2.4 + cx, y * 2.4, 3) - 0.5) * 0.7) * 0.7);
-    return Math.max(top, bot, yard) * (0.55 + 0.45 * fbm2(x * 2 + 5, y * 2));
+    for (const [cx, cy, rx, ry] of YARDS) yard = Math.max(yard, smoothstep(1.0, 0.55, Math.hypot((x - cx) / rx, (y - cy) / ry) + (fbm2(x * 2.4 + cx, y * 2.4, 3) - 0.5) * 0.7));
+    return Math.max(top, bot, yard);
   });
+  // coal dust and ash: dark, soft stains around the yards, the siding and the works (low contrast)
+  T.patches([
+    { x: 8.3, y: 1.3, r: 0.8, ry: 0.35, kind: 'ash', colors: ASH, strength: 0.55 },
+    { x: 4.4, y: 1.2, r: 0.45, ry: 0.3, kind: 'ash', colors: ASH, strength: 0.45 },
+    { x: 3.4, y: 10.2, r: 0.5, ry: 0.3, kind: 'ash', colors: ASH, strength: 0.5 },
+    { x: 0.3, y: 6.6, r: 0.35, ry: 0.5, kind: 'ash', colors: ASH, strength: 0.4 },
+    { x: 6.0, y: 4.2, r: 0.4, ry: 0.22, kind: 'ash', colors: ASH, strength: 0.35 },
+    { x: 8.3, y: 12.6, r: 0.5, ry: 0.3, kind: 'ash', colors: ASH, strength: 0.45 },
+    { x: 2.6, y: 13.75, r: 0.6, ry: 0.25, kind: 'ash', colors: ASH, strength: 0.5 },
+    { x: 6.6, y: 13.8, r: 0.6, ry: 0.25, kind: 'ash', colors: ASH, strength: 0.5 },
+    { x: 9.5, y: 9.4, r: 0.3, ry: 0.4, kind: 'ash', colors: ASH, strength: 0.35 },
+  ]);
+  // the rail siding on its cinder bed, and cart ruts across the middle field
+  siding(T, SIDING);
+  ruts(T, K.catmull([[1.9, 6.15], [3.6, 6.55], [5.6, 6.95], [7.4, 6.7], [8.2, 6.2]], 20), 0.075);
+  ruts(T, K.catmull([[1.9, 3.2], [3.2, 3.5], [4.0, 4.0], [4.4, 4.8]], 20), 0.07);
   // the street: stone setts with kerbs, two tram rails set into it
   const SW = 0.76;
   T.road(B.path, { kind: 'cobbles', width: SW, shoulder: 0.1 });
@@ -67,8 +99,8 @@ export default async function board(B) {
   sootStreet(T, B.path, SW / 2);
   // wet patches
   for (const [x, y, rx, ry] of PUDDLES) puddle(T, x, y, rx, ry);
-  T.darken([[-0.3, -0.06], [10.3, -0.06]], 0.14, 0.3);
-  T.darken([[-0.3, 14.1], [10.3, 14.1]], 0.1, 0.2);
+  T.darken([[-0.3, -0.06], [10.3, -0.06]], 0.14, 0.25);
+  T.darken([[-0.3, 14.1], [10.3, 14.1]], 0.1, 0.15);
   // manholes: cast-iron lids between the rails
   B.overlay((ctx) => { for (const [x, y] of MANHOLES) manhole(ctx, B, x, y); });
 
@@ -85,7 +117,7 @@ export default async function board(B) {
   B.place(gasometer(1.15), 6.0, 0.48, { name: 'gasometer', ss: 2, quality: 1, sort: 0.48 });
   B.place(retortHouse(), 8.05, 0.5, { name: 'retort house', ss: 2, quality: 1, sort: 0.5 });
   B.place(coalHeap(7, 0.34), 9.5, 1.45, { name: 'coal heap', sort: 1.45 });
-  B.place(coalWagon(), 9.45, 1.0, { name: 'coal wagon', sort: 1.0 });
+  B.place(coalWagon(), 9.35, 0.95, { name: 'coal wagon', sort: 1.0 });
   // south-west: a row of workers' terraced houses with two trees behind their yards
   B.place(K.tree(23, 1.0, { leaves: K.LEAVES.dark }), 0.4, 12.3, { name: 'tree', sort: 12.25 });
   B.place(K.tree(31, 0.95, { leaves: K.LEAVES.dark }), 1.55, 12.25, { name: 'tree', sort: 12.2 });
@@ -106,20 +138,81 @@ export default async function board(B) {
 
 // ---------------------------------------------------------------- ground helpers
 function brickPaving(T, weight) {
+  // stretcher bond, bricks 0.16 x 0.08 tile; at the frayed edge single bricks are missing (ground shows)
   T.fn((x, y, c, gx, gy) => {
     const w = weight(x, y);
     if (w <= 0.01) return;
-    // stretcher bond, bricks 0.16 x 0.08 tile
     const row = Math.floor(y / 0.08), u = x / 0.16 + (row % 2) * 0.5, col = Math.floor(u);
     const fu = u - col, fv = y / 0.08 - row;
     const joint = Math.min(fu * 2, (1 - fu) * 2, fv, 1 - fv);
     const id = hash2(col, row) - 0.5, gr = hash2(gx, gy) - 0.5;
-    let r = 92 + id * 18 + gr * 14, g = 66 + id * 12 + gr * 12, b = 54 + id * 10 + gr * 10;
+    const present = smoothstep(0.0, 0.25, w - (hash2(col + 31, row * 7) * 0.7 + 0.05));
+    if (present <= 0) return;
+    const soot = 0.12 + fbm2(x * 1.4 + 9, y * 1.4, 3) * 0.2;
+    let r = 106 + id * 16 + gr * 12, g = 82 + id * 11 + gr * 10, b = 68 + id * 9 + gr * 9;
+    r = mix(r, 70, soot); g = mix(g, 66, soot); b = mix(b, 62, soot);
+    const lit = smoothstep(0.35, 0.1, fv) * 6 - smoothstep(0.65, 0.9, fv) * 6; // worn tops catch the sun
+    r += lit; g += lit; b += lit;
     const m = smoothstep(0.14, 0.04, joint);
-    r = mix(r, 52, m); g = mix(g, 48, m); b = mix(b, 44, m);
-    const k = clamp(w);
+    r = mix(r, 78, m); g = mix(g, 74, m); b = mix(b, 68, m);
+    const k = clamp(present) * 0.92;
     c[0] = mix(c[0], r, k); c[1] = mix(c[1], g, k); c[2] = mix(c[2], b, k);
   }, 0, -0.5, 10, 14.5);
+}
+/** Distance from (x, y) to a polyline [[x, y], ...]: { d, s (arc length), side }. */
+function polyDist(pts, x, y) {
+  let best = 1e9, bs = 0, side = 1, acc = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+    const t = clamp(((x - ax) * dx + (y - ay) * dy) / L2), px = ax + dx * t, py = ay + dy * t, d = Math.hypot(x - px, y - py);
+    if (d < best) { best = d; bs = acc + t * L; side = (dx * (y - ay) - dy * (x - ax)) > 0 ? 1 : -1; }
+    acc += L;
+  }
+  return { d: best, s: bs, side };
+}
+/** A rail siding: cinder ballast bed, timber sleepers, two dull steel rails (lower contrast than the street's). */
+function siding(T, pts) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const g = 0.15;
+  T.fn((x, y, c, gx, gy) => {
+    const { d, s } = polyDist(pts, x, y);
+    if (d > 0.34) return;
+    const gr = hash2(gx, gy) - 0.5, en = fbm2(x * 3 + 17, y * 3, 3);
+    const bed = smoothstep(0.32, 0.18, d + (en - 0.5) * 0.12);
+    const bc = 84 + gr * 26 + (hash2(gx * 3, gy + 7) > 0.92 ? 18 : 0);
+    c[0] = mix(c[0], bc, bed * 0.8); c[1] = mix(c[1], bc * 0.97, bed * 0.8); c[2] = mix(c[2], bc * 0.92, bed * 0.8);
+    // sleepers every 0.12 tile, some missing or rotten
+    const sl = (s / 0.12) % 1, sid = Math.floor(s / 0.12);
+    if (d < g + 0.06 && sl < 0.42 && hash2(sid, 3) > 0.08) {
+      const k = 0.7 * smoothstep(g + 0.06, g + 0.04, d);
+      const w = 62 + (hash2(sid, 9) - 0.5) * 14 + gr * 10;
+      c[0] = mix(c[0], w, k); c[1] = mix(c[1], w * 0.86, k); c[2] = mix(c[2], w * 0.72, k);
+    }
+    // rails: dark shadow side, dull top
+    const rl = smoothstep(0.013, 0.006, Math.abs(d - g));
+    const sh = smoothstep(0.016, 0.008, Math.abs(d - g - 0.014)) * (1 - rl);
+    c[0] = mix(c[0], 40, sh * 0.6); c[1] = mix(c[1], 38, sh * 0.6); c[2] = mix(c[2], 36, sh * 0.6);
+    const rc = 124 + gr * 16;
+    c[0] = mix(c[0], rc, rl * 0.85); c[1] = mix(c[1], rc * 0.98, rl * 0.85); c[2] = mix(c[2], rc * 0.95, rl * 0.85);
+  }, x0 - 0.4, y0 - 0.4, x1 + 0.4, y1 + 0.4);
+}
+/** Two cart ruts along a sampled line {xs, ys}: soft darker grooves with a trodden strip between them, broken in places. */
+function ruts(T, line, half) {
+  const pts = line.xs.map((x, i) => [x, line.ys[i]]);
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const total = (pts.length - 1) * line.step;
+  T.fn((x, y, c, gx, gy) => {
+    const { d, s } = polyDist(pts, x, y);
+    if (d > half + 0.06) return;
+    const fade = smoothstep(0, 0.5, s) * smoothstep(total, total - 0.6, s) * (0.55 + 0.45 * smoothstep(0.3, 0.6, noise2(s * 2.2, 4)));
+    const gr = hash2(gx, gy) - 0.5;
+    const rut = smoothstep(0.026, 0.008, Math.abs(d - half)) * fade;
+    const mid = smoothstep(half - 0.02, half - 0.05, d) * fade * 0.25;
+    c[0] = mix(c[0], 92 + gr * 16, mid); c[1] = mix(c[1], 84 + gr * 14, mid); c[2] = mix(c[2], 70 + gr * 12, mid);
+    c[0] = mix(c[0], 50 + gr * 10, rut * 0.65); c[1] = mix(c[1], 47 + gr * 10, rut * 0.65); c[2] = mix(c[2], 42 + gr * 8, rut * 0.65);
+  }, x0 - 0.2, y0 - 0.2, x1 + 0.2, y1 + 0.2);
 }
 function sootStreet(T, path, hw) {
   // distance to the street's centre line (bucketed samples of the lane plus its two extensions)

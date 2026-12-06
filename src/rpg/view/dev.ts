@@ -5,7 +5,7 @@
 import { createTestFight, type EnemyKind, type EnemyView, type FieldKind, type FieldView, type FightEvent, type FightEventType,
   type FightTest, type EventReader, type LinkKind, type LinkView, type ProjectileKind, type ProjectileView, type TowerView,
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_LOCKED, ST_MARKED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED } from '../sim';
-import type { WeaponId } from '../contract';
+import { PATHS, type WeaponId } from '../contract';
 import { examples } from '../ui/examples';
 import { createBoardView, type BoardView, type Fight } from './index';
 
@@ -31,6 +31,21 @@ class Inject {
   projectiles: FakeP[] = [];
   over = new Map<number, Partial<Record<'status' | 'charge' | 'lock' | 'shield' | 'maxShield', number>>>();
   private wrapped = new Map<number, EnemyView>();
+  /** Towers shown with another head: id -> spec (PATHS id) and secondary. */
+  looks = new Map<number, { spec: string; secondary: WeaponId | null }>();
+  private wrappedT = new Map<number, TowerView>();
+  wrapTower(t: TowerView): TowerView {
+    const o = this.looks.get(t.id);
+    if (!o) return t;
+    let w = this.wrappedT.get(t.id);
+    if (!w) {
+      w = Object.create(t) as TowerView;
+      Object.defineProperty(w, 'sheet', { value: { ...t.sheet, spec: o.spec === 'plain' ? null : { id: o.spec, name: o.spec, keystoneName: o.spec } } });
+      Object.defineProperty(w, 'build', { value: { ...t.build, secondary: o.secondary } });
+      this.wrappedT.set(t.id, w);
+    }
+    return w;
+  }
   ev(type: FightEventType, o: Partial<FightEvent>): void {
     this.events.push({ type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '', ...o });
   }
@@ -64,6 +79,7 @@ let FightProto: { subscribe(this: FightTest): EventReader };
 
 function wrap(f: FightTest, inj: Inject): Fight {
   const ens: EnemyView[] = [];
+  const tws: TowerView[] = [];
   return new Proxy(f as unknown as Fight, {
     get(target, prop) {
       const t = target as unknown as FightTest;
@@ -71,6 +87,7 @@ function wrap(f: FightTest, inj: Inject): Fight {
       if (prop === 'links') return inj.links.length ? [...t.links, ...inj.links] : t.links;
       if (prop === 'fields') return inj.fields.length ? [...t.fields, ...inj.fields] : t.fields;
       if (prop === 'projectiles') return inj.projectiles.length ? [...t.projectiles, ...inj.projectiles] : t.projectiles;
+      if (prop === 'towers' && inj.looks.size) { tws.length = 0; for (const tw of t.towers) tws.push(inj.wrapTower(tw)); return tws; }
       if (prop === 'enemies') {
         if (!inj.over.size) return t.enemies;
         ens.length = 0;
@@ -358,6 +375,22 @@ const SCENES: Scene[] = [
     tick(f, _i, s) { feed(f, 10, 3000); s.view?.ghost({ weapon: 'railgun', c: 4, r: 2, ok: false, range: 4 }); },
   },
   {
+    name: 'heads', proxy: true,
+    setup(f, inj) {
+      // every weapon's plain head and its three specialization heads (one row each), the last column with hardware
+      const rows = [3, 4, 6, 7, 9, 10];
+      ALL.forEach((w, i) => {
+        const specs = ['plain', ...PATHS[w].map((p) => p.id)];
+        specs.forEach((sp, j) => {
+          const c = [2, 4, 6, 9][j] ?? 2, r = rows[i];
+          const t = place(f, w, c, r, 10 + i * 5 + j);
+          if (t) inj.looks.set(t.id, { spec: sp, secondary: j === 3 ? (w === 'arc' ? 'gunner' : 'arc') : null });
+        });
+      });
+      crowd(f, 30, 4, 30, 1e6, undefined, 0.2);
+    },
+  },
+  {
     name: 'stress',
     setup(f) {
       const spots: [number, number][] = [];
@@ -464,6 +497,17 @@ function frame(now: number): void {
     // play `warm` seconds in sixtieths, drawing (so effects and trails build up) without presenting
     for (let i = 0; i < warm * 60; i++) { scene.tick?.(fight, inj, st, 1 / 60); st.t += 1 / 60; fight.frame(1 / 60); view.draw(1 / 60); }
     dt = 1 / 60;
+  }
+  const freeze = Number(params.get('freeze') ?? 0);
+  if (freeze > 0 && warmed) {
+    // a fixed workload: the same frame drawn again and again (draw(0): no time passes, nothing expires)
+    const g = canvas.getContext('2d')!;
+    const prof = view.profile(true)!; prof.fill(0);
+    const times: number[] = [];
+    for (let i = 0; i < freeze; i++) { const a = performance.now(); view.draw(0); g.getImageData(0, 0, 1, 1); times.push(performance.now() - a); }
+    times.sort((x, y) => x - y);
+    (window as unknown as { __frozen: unknown }).__frozen = { median: times[times.length >> 1], min: times[0], stages: Array.from(prof).map((x) => +(x / freeze).toFixed(2)), info: view.info() };
+    return;
   }
   const t0 = performance.now();
   st.t += dt;

@@ -16,7 +16,7 @@ function Tray() {
     const state: TileState = !unlocked.value[t] ? 'locked' : a === t ? 'armed' : fresh.value[t] ? 'new' : afford.value[t] ? 'available' : 'poor';
     return {
       family: familyOf(t), state, price: costs.value[t],
-      icon: <CanvasIcon kind="tower" type={t} size={30} />,
+      icon: <CanvasIcon kind="tower" type={t} size={26} />,
       onPointerDown: (e: PointerEvent) => act().trayDown(t, e),
       onClick: () => { /* keyboard activation only: taps go through pointerdown */ },
     };

@@ -43,6 +43,11 @@ export interface SimTower extends Tower {
   // ---- dynamic multipliers (ability-writable by `step` hooks, at most 4 Hz; 1 = none). The core multiplies
   //      dynRate into the cooldown and dynDmg into every hit this tower deals (Crescendo, Hold the Line). ----
   dynDmg: number; dynRate: number;
+  /** Dynamic multipliers RECEIVED from other towers (Rally tiers), written by those towers' step hooks at most
+   *  4 Hz; 1 = none. Kept apart from dynDmg/dynRate (the tower's own, e.g. Wind-Up) so writers never overwrite
+   *  each other: the core uses dynDmg x dynDmgIn and dynRate x dynRateIn. Several Rallies: strongest wins
+   *  (only raise it, and let your own tier reset it to 1 when it stops). Optional: undefined = 1. */
+  dynDmgIn?: number; dynRateIn?: number;
   // ---- per-tower ability scratch (ability-writable). Each family module names its own slot indices
   //      (constants at the top of its file); slots are 0 at build and survive advances (counters do). ----
   ab: Float64Array;            // AB_SLOTS numbers
@@ -52,6 +57,8 @@ export interface SimTower extends Tower {
   sndAt?: number;              // game time of the last sound of this tower (one per 60 ms, ctx.towerSound)
 }
 export const AB_SLOTS = 24;
+/** Most extra targets per shot (s.multi is clamped to this after the stats hooks). */
+export const MAX_MULTI = 8;
 
 export interface SimEnemy extends Enemy {
   run: SimWaveRun;
@@ -60,7 +67,7 @@ export interface SimEnemy extends Enemy {
   poisonSrc: SimTower | null;  // tower credited with poison damage
   burnSrc: SimTower | null;    // tower credited with burn damage
   lastSrc: SimTower | null;    // last tower that hit it
-  mark: number;                // per-shot "already hit" marker (compare with ctx.shotMark)
+  mark: number;                // per-shot "already hit" marker: ability-writable (family fire functions set e.mark = ctx.shotMark)
   ti: number;                  // bucket tile index or -1
 }
 
@@ -71,6 +78,7 @@ export interface SimShell extends Shell {
   aim: SimEnemy | null;        // homing target (Direct Hit), null = lands at x1, y1
   tag: number;                 // free for the owning family (e.g. which counter shot this is)
   sub: number;                 // sub-blasts left for the root shell family (cap 12 per shell)
+  falloff: number;             // crowd-falloff start of this shell's blast; lob() sets src.s.falloff (The Big One 32, Skyfall 16)
 }
 
 export interface SimZone extends Zone {
@@ -265,10 +273,6 @@ export interface FamilyHooks {
   onDeath?: (e: SimEnemy, killer: SimTower | null, ctx: AbilityCtx) => void;
   /** Once per step while any tower of this family is on the board (carrier lists, scars, Riptide waves). */
   stepFamily?: (dt: number, ctx: AbilityCtx) => void;
-  /** Called from hurt() when a tower OTHER than e.chargeSrc hits a Charged enemy (time < e.chargedUntil,
-   *  e.chargeSrc != 0, flags without F_NOHOOK or F_DOT), after the damage landed. Only the module of the
-   *  family of the charging tower is called (in practice: storm, Static Charge). Arcs must use F_NOHOOK. */
-  chargedHit?: (e: SimEnemy, src: SimTower, taken: number, ctx: AbilityCtx) => void;
 }
 
 export interface TierImpl {

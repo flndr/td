@@ -80,7 +80,7 @@ export function startApp(impl: Impl): void {
   const sfx = (name: Parameters<typeof audio.play>[0], opts?: Parameters<typeof audio.play>[1]) => audio.play(name, opts);
   const sound = (name: string) => audio.play(name as Parameters<typeof audio.play>[0]);
 
-  let game: GameApi = makeGame();
+  let game: GameApi;
   let runEnded = false;
   let playTime = 0; // wall-clock seconds spent in the current run
   let prevGold = 0;
@@ -102,6 +102,7 @@ export function startApp(impl: Impl): void {
   let wasLoading = false;
   let maxWorld: AgeIx = 0;
   let bestAgeAtStart = data.bestAge;
+  game = makeGame();
 
   function persist(): void {
     S.saveData.value = { ...data, meta: { ...data.meta }, plans: { ...data.plans }, lastPicks: { ...data.lastPicks } };
@@ -783,6 +784,7 @@ export function startApp(impl: Impl): void {
       sync();
     },
     trayDown(type, e) {
+      if (import.meta.env.DEV) console.warn('trayDown', type, e.isPrimary, canPlay(), S.sheet.value, S.paused.value, S.menu.value, !!S.banner.value, !!S.ref.value);
       if (!e.isPrimary || !canPlay()) return; // a new primary pointer replaces a drag whose pointerup was lost
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (!game.isUnlocked(type)) { S.armed.value = null; S.lockedFocus.value = type; audio.play('error'); return; }

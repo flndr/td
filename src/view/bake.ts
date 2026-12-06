@@ -363,7 +363,7 @@ function bakeProj(u: number): Spr[] {
 }
 
 /** Role-coloured stand-in for a tower whose art is not loaded: a grey stone pad with a role-coloured drum. Anchor = tile centre. */
-function bakeTowerMarker(fam: Family, u: number): Spr {
+export function bakeTowerMarker(fam: Family, u: number): Spr {
   const col = ROLE[fam];
   return bake(70 * u, 76 * u, 35 * u, 46 * u, (g) => {
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(4 * u, 4 * u, 28 * u, 20 * u, 0, 0, TAU); g.fill();
@@ -378,7 +378,7 @@ function bakeTowerMarker(fam: Family, u: number): Spr {
 }
 
 /** Red-team stand-in for a unit: size class 0 small, 1 medium, 2 big, 3 boss. Anchor = ground point. */
-function bakeUnitMarker(cls: number, u: number): Spr {
+export function bakeUnitMarker(cls: number, u: number): Spr {
   const r = [6, 8.5, 12, 26][cls] * u;
   const h = [12, 16, 20, 34][cls] * u;
   return bake(r * 2 + 8 * u, h + r * 2 + 6 * u, r + 4 * u, h + r + 2 * u, (g) => {

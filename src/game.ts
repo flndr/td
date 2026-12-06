@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, SHELL_FLIGHT, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -18,13 +18,15 @@ import type {
 } from './types';
 import type { SoundName } from './audio';
 import {
-  AB_SLOTS, EMPTY_HOOKS, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, EMPTY_HOOKS, MAX_MULTI, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
 import * as St from './abilities/statuses';
 import { cardLine } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
+import { stormChargeArc } from './abilities/storm';
+import { sharedChillHit } from './abilities/snare';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
@@ -50,7 +52,6 @@ const NOOP_FX: FxSink = {
 const NOOP_SFX: SfxSink = () => {};
 
 const NT = COLS * ROWS;
-const SHELL_FLIGHT = 0.45;
 const TESLA_JUMP = 1.6;
 const BOOM_R = 0.9;
 const HEAL_R = 1.3;
@@ -59,7 +60,6 @@ const SHIELD_REGEN = 0.25;   // fraction of max shield per second once regenerat
 const ARMOR_FLOOR = 0.3;     // a hit always does at least 30% of its damage
 const POISON_LINGER = 2;
 const QUEUE_CAP = 120;       // death effects (explosions, splits, contagion, family onDeath) processed per step
-const MAX_MULTI = 8;
 const BIG_R = 0.2;           // enemies at least this large count as "large" (gold texts, kill_big)
 const TINY_R = 0.1;          // no damage numbers on enemies smaller than this
 const HIT_CAP = 48;          // enemy hits per shot (FINAL.md limits)
@@ -250,10 +250,11 @@ export class Game implements GameApi {
       age, form: formId(type, age), ageUps: 0, paths: [0, 0, 0], pendingPicks: fam.buildPick ? 1 : 0, lastPick: -1,
       lastPickWave: -1, advancedAt: -1, meter: -1, pips: 0, pipsMax: 0, marks: 0, link: -1,
       boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1, patron: 1, chillSrc: null, borrow: 0,
-      dynDmg: 1, dynRate: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
+      dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
       trAt: new Float64Array(TRACER_SLOTS).fill(-1), sndAt: -1,
     };
     this.towers.push(t);
+    this.byId.set(t.id, t);
     this.grid[r * COLS + c] = t;
     this.owned[type]++;
     this.stats.byTower[type].built++;
@@ -317,6 +318,7 @@ export class Game implements GameApi {
     const v = this.sellValue(t);
     this.gold += v;
     this.towers.splice(i, 1);
+    this.byId.delete(t.id);
     this.grid[t.r * COLS + t.c] = null;
     this.owned[t.type]--;
     this.recompute();
@@ -341,7 +343,7 @@ export class Game implements GameApi {
     const critF = 1 + Math.min(1, s.crit) * (m.critMul - 1);
     const echo = 1 + m.echo;
     const x = t as TowerX;
-    const dyn = (x.dynDmg ?? 1) * (x.dynRate ?? 1);
+    const dyn = (x.dynDmg ?? 1) * (x.dynRate ?? 1) * (x.dynDmgIn ?? 1) * (x.dynRateIn ?? 1);
     switch (t.type) {
       case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo * dyn;
       case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
@@ -1193,7 +1195,7 @@ export class Game implements GameApi {
         dmg = h.dmg; flags = h.flags; critAdd = h.critAdd;
         if (!(dmg > 0) || !e.alive) return 0;
       }
-      dmg *= src.dynDmg;
+      dmg *= src.dynDmg * (src.dynDmgIn ?? 1);
     }
     let crit = false;
     if (flags & F_FORCECRIT) crit = true;
@@ -1244,17 +1246,13 @@ export class Game implements GameApi {
         this.curFlags = flags;
         for (let k = 0; k < hh.length; k++) hh[k](src, e, taken, crit, this.ctx);
       }
-      if (e.chargeSrc !== 0 && time < e.chargedUntil && e.chargeSrc !== src.id && !(flags & F_DOT)) this.chargedHit(e, src, taken);
+      // Static Charge: other towers' hits on a Charged enemy spark arcs (storm.static.2)
+      if (e.chargeSrc !== 0 && time < e.chargedUntil && e.chargeSrc !== src.id && !(flags & F_DOT)) stormChargeArc(e, src, taken, this.ctx);
+      // Shared Chill: towers carrying a Snare's chill slow what they hit (snare.brittle.5)
+      if (src.chillSrc && !(flags & F_DOT)) sharedChillHit(src, e, this.ctx);
     }
     if (e.hp <= 0 && e.alive) this.kill(e, src);
     return taken;
-  }
-
-  private chargedHit(e: EnemyX, src: TowerX, taken: number): void {
-    const by = this.towerById(e.chargeSrc);
-    if (!by) return;
-    const fn = FAMILY_MODULES[by.type].chargedHit;
-    if (fn) fn(e, src, taken, this.ctx);
   }
 
   private kill(e: EnemyX, src: TowerX | null): void {
@@ -1338,7 +1336,8 @@ export class Game implements GameApi {
   }
 
   /** Kept for tests: Slowed through the shared status (no source). */
-  private slowE(e: EnemyX, slow: number, dur: number): void { St.slow(e, slow, dur, null, this.ctx); }
+  /** @internal */
+  slowE(e: EnemyX, slow: number, dur: number): void { St.slow(e, slow, dur, null, this.ctx); }
 
   // =====================================================================================
   // Towers
@@ -1365,7 +1364,7 @@ export class Game implements GameApi {
         const turn = 14 * dt;
         t.angle += d > turn ? turn : d < -turn ? -turn : d;
       }
-      const rate = t.s.rate * t.dynRate;
+      const rate = t.s.rate * t.dynRate * (t.dynRateIn ?? 1);
       if (!(rate > 0)) { t.charge = 0; continue; }
       t.cd -= dt;
       let shots = 0;
@@ -1388,7 +1387,7 @@ export class Game implements GameApi {
 
   private treasuryStep(t: TowerX, dt: number): void {
     if (!this.started) return;
-    const rate = t.s.rate * t.dynRate;
+    const rate = t.s.rate * t.dynRate * (t.dynRateIn ?? 1);
     if (!(rate > 0)) { t.charge = 0; return; } // Harvest: no timer
     t.cd -= dt;
     if (t.cd <= 0) {
@@ -1553,7 +1552,7 @@ export class Game implements GameApi {
     s.t0 = this.time; s.dur = flight; s.radius = radius;
     s.src = t; s.dmg = dmg; s.dur2 = t.s.dur;
     s.look = SHOT_LOOK[t.type][t.age]; s.age = t.age; s.size = 1; s.high = 1;
-    s.gen = 0; s.aim = null; s.tag = 0; s.sub = 12;
+    s.gen = 0; s.aim = null; s.tag = 0; s.sub = 12; s.falloff = t.s.falloff ?? SPLASH_SOFTCAP;
     this.shells.push(s);
     return s;
   }
@@ -1589,7 +1588,7 @@ export class Game implements GameApi {
       } else {
         n = this.queryInto(s.x1, s.y1, s.radius, true, this.qb);
         if (src.type === 'bombard') {
-          const f = splashScale(n, src.s.falloff ?? SPLASH_SOFTCAP);
+          const f = splashScale(n, s.falloff);
           for (let k = 0; k < n; k++) this.hurt(this.qb[k], s.dmg * f, src, F_CRIT);
           this.fx.blast(s.x1, s.y1, s.radius, src.def.color);
           if (s.gen === 0) { const snd = impactSound('bombard', AGE_IDS[s.age]); if (snd) this.towerSound(src, snd); }
@@ -1665,8 +1664,6 @@ export class Game implements GameApi {
         continue;
       }
       i++;
-      const fo = z.follow;
-      if (fo && fo.alive) { z.x = z.x1 = fo.x; z.y = z.y1 = fo.y; }
       if (this.time < z.born + z.tick * 0.25) continue;
       z.tick++;
       const src = z.src;
@@ -1793,11 +1790,8 @@ export class Game implements GameApi {
   // Helpers for the ability context
   // =====================================================================================
 
-  private towerById(id: number): TowerX | null {
-    const list = this.towers;
-    for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
-    return null;
-  }
+  private byId = new Map<number, TowerX>();
+  private towerById(id: number): TowerX | null { return this.byId.get(id) ?? null; }
 
   private claimStrike(): number {
     if (this.strikeTokens < 1) return -1;
@@ -1818,11 +1812,22 @@ export class Game implements GameApi {
   private nearD = { d: 0, dist: 0 };
   private nearestLane(x: number, y: number): number {
     const p = this.path;
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < p.n; i++) {
+    // coarse pass every 8 samples (0.4 tiles), then the samples around the best two coarse hits
+    let best = 0, bd = Infinity, second = 0, sd = Infinity;
+    for (let i = 0; i < p.n; i += 8) {
       const dx = p.px[i] - x, dy = p.py[i] - y;
       const d = dx * dx + dy * dy;
-      if (d < bd) { bd = d; best = i; }
+      if (d < bd) { second = best; sd = bd; bd = d; best = i; } else if (d < sd) { sd = d; second = i; }
+    }
+    const c0 = best, c1 = second;
+    for (let pass = 0; pass < 2; pass++) {
+      const c = pass === 0 ? c0 : c1;
+      const lo = Math.max(0, c - 8), hi = Math.min(p.n - 1, c + 8);
+      for (let i = lo; i <= hi; i++) {
+        const dx = p.px[i] - x, dy = p.py[i] - y;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+      }
     }
     this.nearD.d = best * (p.len / Math.max(1, p.n - 1));
     this.nearD.dist = Math.sqrt(bd);

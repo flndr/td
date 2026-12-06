@@ -19,8 +19,9 @@
 // Number boosts follow the core's "strongest wins": the boost hook writes what THIS Rally gives the receiver
 // (Champion x3, Mentor, Relay's network best, Call to Arms 0.5x, Lookout range) and the core keeps the best of
 // every Rally per field. The dynamic multipliers (Crescendo, Hold the Line) never mark stats dirty: at 4 Hz
-// stepFamily writes receiver.dynDmg / dynRate = (1 + best dynamic boost) / (1 + static boost), never below 1,
-// so they too are "strongest wins" with the static boosts. Effects of different kinds from different Rallies
+// stepFamily writes the RECEIVED dynamic fields receiver.dynDmgIn / dynRateIn = (1 + best dynamic boost) /
+// (1 + static boost), never below 1, so they too are "strongest wins" with the static boosts (the tower's own
+// dynDmg / dynRate stay its family's). Effects of different kinds from different Rallies
 // all apply (beats, rings, marks, borrowed tricks).
 //
 // Free shots (Volley Call, Grand Volley) go through one family queue drained in stepFamily, at most 20 per
@@ -35,7 +36,7 @@ import { FAMILY_IDS } from '../data/ages';
 import { EF_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../data/marks';
 import { defineFamily, num, tier } from './define';
 import {
-  F_CRIT, F_NOHOOK, F_PIERCE, F_QUIET,
+  F_CRIT, F_DOT, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type HitMod, type SimEnemy, type SimTower, type TierHooks,
 } from './api';
 import { charge, crack, expose, gild, poison, POISON_LINGER, shove, slow } from './statuses';
@@ -84,7 +85,6 @@ const CA_CRACK_TIME = 2;      // Combined Arms, Bombard trick: duration not give
 const CA_GILD_TIME = 0.5;     // Combined Arms, Treasury trick: set on the killing hit only
 const FREE_PER_STEP = 20;     // FINAL.md limits: at most 20 free shots per frame over the board
 const QMAX = 1024;            // free-shot queue capacity (Grand Volley of a big network: ~25 towers x 6)
-const SFX_GAP = 0.06;         // one sound per tower per 60 ms
 
 // ------------------------------------------------------------------------------------------------ tower slots
 // t.ab slots of a Rally (0 at build; may be stale after a pick change: every reader checks has() first).
@@ -99,7 +99,6 @@ const AB_ACTIVE = 7;      // Crescendo: last time its towers dealt damage (0 = n
 const AB_CHAMP = 8;       // Champion: tower id (ids start at 1; 0 = none)
 const AB_CHAMP_LOCK = 9;  // 1 = chosen by the player ("Make champion"): not re-picked between waves
 const AB_CHAMP_REPICK = 10; // 1 = re-pick the default champion at the next recompute (set at wave clear)
-const AB_SFX = 11;        // time of the last sound
 
 const A = 0, B = 1, C = 2;
 const has = (t: SimTower, p: number, k: number): boolean => t.paths[p] >= k;
@@ -162,12 +161,8 @@ function inRangeOf(R: SimTower, X: SimTower): boolean {
 }
 function dist2(a: SimTower, b: SimTower): number { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
 
-function sfx(R: SimTower, name: SoundName, ctx: AbilityCtx): void {
-  const last = R.ab[AB_SFX];
-  if (last !== 0 && ctx.time - last < SFX_GAP) return;
-  R.ab[AB_SFX] = ctx.time || 1e-9;
-  ctx.sfx(name);
-}
+/** One sound per tower per 60 ms (the core's limiter). */
+const sfx = (R: SimTower, name: SoundName, ctx: AbilityCtx): void => ctx.towerSound(R, name);
 
 // ------------------------------------------------------------------------------------------------ the boost
 /**
@@ -459,7 +454,7 @@ function shockRing(fs: FS, M: SimTower, ctx: AbilityCtx): void {
   const own = rsOf(fs, M).own;
   if (!own.length) return;
   let sum = 0;
-  for (const X of own) sum += X.s.dmg * X.dynDmg;
+  for (const X of own) sum += X.s.dmg * X.dynDmg * (X.dynDmgIn ?? 1);
   const dmg = N.ringShare * sum / own.length;
   if (!(dmg > 0)) return;
   const r = M.s.range + N.ringReach;
@@ -531,7 +526,7 @@ function onSold(R: SimTower, ctx: AbilityCtx): void {
   const rs = fs.per.get(R);
   if (rs) { unmark(fs, rs, ctx.time); rs.mark = null; }
   if (fs.dynOn) { // drop its dynamic boosts now; the next 4 Hz tick restores the other Rallies'
-    for (const X of ctx.towers) { X.dynDmg = 1; X.dynRate = 1; }
+    for (const X of ctx.towers) { X.dynDmgIn = 1; X.dynRateIn = 1; }
   }
   R.link = -1;
 }
@@ -584,7 +579,7 @@ function stepFamily(dt: number, ctx: AbilityCtx): void {
   let any = false;
   for (const R of fs.rallies) if (dynMul(R) > 1) { any = true; break; }
   if (!any && !fs.dynOn) return;
-  for (const X of ctx.towers) { X.dynDmg = 1; X.dynRate = 1; }
+  for (const X of ctx.towers) { X.dynDmgIn = 1; X.dynRateIn = 1; }
   fs.dynOn = any;
   if (!any) return;
   for (const R of fs.rallies) {
@@ -593,9 +588,9 @@ function stepFamily(dt: number, ctx: AbilityCtx): void {
     for (const X of rsOf(fs, R).reach) {
       if (!give(R, X, m, gv)) continue;
       const cd = (1 + gv.d) / (1 + X.bd);
-      if (cd > X.dynDmg) X.dynDmg = cd;
+      if (cd > (X.dynDmgIn ?? 1)) X.dynDmgIn = cd;
       const cr = (1 + gv.r) / (1 + X.br);
-      if (cr > X.dynRate) X.dynRate = cr;
+      if (cr > (X.dynRateIn ?? 1)) X.dynRateIn = cr;
     }
   }
 }
@@ -667,18 +662,19 @@ export function rallyLiveMul(R: SimTower): number { return R.type === 'rally' ? 
 // per borrowed family; a tower never borrows its own family). Hits of OTHER towers cannot be reached from a
 // Rally's hooks, so the simulation core must call these two from hurt() for `src.borrow !== 0` and hits
 // without F_NOHOOK: borrowPreHit next to the preHit hooks (before crit / Exposed / armour), borrowHit next to
-// the hit hooks (after the damage landed, BEFORE kill(), so the Treasury trick can gild the killing hit).
+// the hit hooks (after the damage landed, BEFORE kill(), so the Treasury trick can gild the killing hit), the
+// same way it calls stormChargeArc / sharedChillHit. Neither does anything for F_NOHOOK or F_DOT hits.
 
 /** Marksman trick: 25% of hits ignore armour. */
 export function borrowPreHit(t: SimTower, _e: SimEnemy, h: HitMod, ctx: AbilityCtx): void {
-  if (!t.borrow || h.flags & F_NOHOOK) return;
+  if (!t.borrow || h.flags & (F_NOHOOK | F_DOT)) return;
   if (t.borrow & FAM_BIT.marksman && ctx.rnd() < N.caPierce) h.flags |= F_PIERCE;
 }
 
 /** Snare slow, Plague poison, Bombard crack, Storm charge, Treasury gild on the kill, Shooter +1 target. */
 export function borrowHit(t: SimTower, e: SimEnemy, taken: number, flags: number, ctx: AbilityCtx): void {
   const b = t.borrow;
-  if (!b || flags & F_NOHOOK) return;
+  if (!b || flags & (F_NOHOOK | F_DOT)) return;
   if (e.hp <= 0) { // the killing hit
     if (b & FAM_BIT.treasury) gild(e, N.caGild, CA_GILD_TIME, ctx);
   } else if (e.alive) {

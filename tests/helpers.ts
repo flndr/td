@@ -37,8 +37,24 @@ export function recorder(): Rec {
 export function rich(opts: GameOptions = {}, gold = 1e9): Game {
   const g = new Game({ seed: 42, ...opts });
   (g as unknown as { gold: number }).gold = gold;
+  unlockAll(g);
   return g;
 }
+
+/** Every family buildable (tech level Future) without the tech events (tests only). */
+export function unlockAll(g: Game): void { (g as unknown as { techLevel: number }).techLevel = 5; }
+
+/** Buys the five upgrades of each age and advances until Future (or `age`); picks cycle A, B, C. Needs gold. */
+export function advanceTo(g: Game, t: Tower, age = 5, path: ((t: Tower, i: number) => 0 | 1 | 2 | null) = (_t, i) => (i % 3) as 0 | 1 | 2): void {
+  let i = 0;
+  while (t.age < age) {
+    while (t.ageUps < 5) if (g.upgrade(t, 0, 5 - t.ageUps) === 0) throw new Error('cannot afford upgrades');
+    if (!g.advance(t, path(t, i++))) throw new Error('advance refused');
+  }
+}
+
+/** The fire sound of a tower's form (the simulation plays age sounds through src/audio-map.ts). */
+export { fireSound } from '../src/audio-map';
 
 export function setGold(g: Game, v: number): void { (g as unknown as { gold: number }).gold = v; }
 

@@ -12,7 +12,7 @@ describe('towers', () => {
     g.step(1 / 60);
     expect(e.hp).toBeCloseTo(hp - t.s.dmg, 6);
     expect(r.calls.tracer).toBe(1);
-    expect(r.sounds).toContain('pulse');
+    expect(r.sounds).toContain('shooter_stone');
     expect(r.calls.ev_fire).toBe(1);
     expect(t.recoil).toBeGreaterThan(0.8);
     expect(t.angle).toBeCloseTo(-Math.PI / 2, 1);
@@ -71,8 +71,8 @@ describe('towers', () => {
     expect(b.hp).toBeCloseTo(b.maxHp - t.s.dmg, 4);
     expect(far.hp).toBe(far.maxHp);
     expect(r.calls.blast).toBeGreaterThanOrEqual(1);
-    expect(r.sounds).toContain('nova_fire');
-    expect(r.sounds).toContain('nova_hit');
+    expect(r.sounds).toContain('bombard_stone');
+    expect(r.sounds).toContain('bombard_hit_stone');
   });
 
   test('area damage softens past SPLASH_SOFTCAP targets (sqrt falloff)', () => {
@@ -100,7 +100,7 @@ describe('towers', () => {
     }
     expect(boss.slow).toBeCloseTo(t.s.slow / 2, 6);
     expect(r.calls.ring).toBe(1);
-    expect(r.sounds).toContain('cryo');
+    expect(r.sounds).toContain('snare_stone');
     // no enemies in range: no pulse
     const g2 = rich({ fx: recorder().fx });
     const t2 = g2.build('snare', 4, 3)!;
@@ -124,7 +124,7 @@ describe('towers', () => {
     expect(lone.hp).toBe(lone.maxHp);
     expect(r.bolts.length).toBe(1);
     expect(r.bolts[0].length).toBe(8);
-    expect(r.sounds).toContain('tesla');
+    expect(r.sounds).toContain('storm_industrial');
   });
 
   test('Marksman: beam pierces everything on the line out to full range, nothing beside it', () => {
@@ -139,7 +139,7 @@ describe('towers', () => {
     expect(near.hp).toBeCloseTo(near.maxHp - t.s.dmg, 4);
     expect(off.hp).toBe(off.maxHp);
     expect(r.calls.beam).toBe(1);
-    expect(r.sounds).toContain('lance');
+    expect(r.sounds).toContain('marksman_bronze');
     expect(t.charge).toBeLessThan(0.1);
     run(g, 1);
     expect(t.charge).toBeGreaterThan(0.2);
@@ -157,7 +157,7 @@ describe('towers', () => {
     expect(e.poison).toBeCloseTo(t.s.dmg, 6);
     expect(e.poisonUntil).toBeGreaterThan(g.time + 1.5);
     expect(e.hp).toBeLessThan(e.maxHp);
-    expect(r.sounds).toContain('venom');
+    expect(r.sounds).toContain('plague_medieval');
     g.sell(t);
     run(g, t.s.dur + 0.1);
     expect(g.zones.length).toBe(0); // pools expire
@@ -194,7 +194,7 @@ describe('towers', () => {
     const g1 = g.gold;
     run(g, 1 / m.s.rate + 0.05);
     expect(g.gold).toBeGreaterThanOrEqual(g1 + m.s.income - 1e-9);
-    expect(r.sounds).toContain('mint');
+    expect(r.sounds).toContain('treasury_stone');
     expect(r.texts.some((x) => x.kind === 'gold')).toBe(true);
     expect(g.dps(m)).toBe(0);
     // bounty

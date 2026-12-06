@@ -5,14 +5,15 @@
 //   -> split into EQUAL shares: one for gold, one per converter owned (Mercenaries, Tuition)
 //   -> Private Army takes the gold share into Mercenaries too (ratio 3); Wonder takes the gold share into Wonder
 //      progress 1:1
-//   -> gold share is returned to the core (timer) or paid by us (Harvest); hired gold becomes a volley pegged to
-//      ctx.hpPerGold, Tuition becomes XP pegged to ctx.xpPerGold.
+//   -> the gold share is returned to the core, which pays it (timer, or ctx.payout for Harvest's payouts); hired
+//      gold becomes a volley pegged to ctx.hpPerGold, Tuition becomes XP pegged to ctx.xpPerGold.
 // Nothing in here reads the Treasury's own age, level or gold earned, and the payout amount never depends on
 // anything a payout produced, so no combination of tiers can feed back into itself (tests/abilities_treasury).
 //
-// Kill gold (Toll Booth, Bounty Hunters, Lucky Strike, Shakedown) goes through killToll(), which the core calls in
-// kill(): `killGoldMul(e, killToll(e, ctx), time)`. It keeps every Treasury kill-gold bonus on one enemy, the gold
-// Shakedown already paid for it included, at most x4 (GILD_CAP).
+// Kill gold: Toll Booth raises the core's per-tile toll map (ctx.toll, read in kill() into killGoldMul, x4 cap with
+// Gilded). Bounty Hunters (kill hook: volley kills are the Treasury's) and Lucky Strike (onDeath) top kill gold up
+// to their multiplier with ctx.addGold, never past x4 minus what Shakedown already paid for that enemy; Shakedown
+// pays only while what it paid plus the enemy's current kill multiplier stays within x4.
 //
 // Persistent state for the panel lives in t.ab (slots below) and is read through treasuryView()/payoutSplit().
 import { fmtNum } from './cards';
@@ -20,8 +21,8 @@ import { defineFamily, num, tier } from './define';
 import { BIG_R, GILD_CAP, gild, slow } from './statuses';
 import { F_NOHOOK, type AbilityCtx, type SimEnemy, type SimTower, type SimZone } from './api';
 import { SHOT_LOOK } from '../data/ages';
-import { TM_PAID, TM_PATRON } from '../data/marks';
-import { SPLASH_SOFTCAP } from '../config';
+import { EF_FAMILY, TM_PAID, TM_PATRON } from '../data/marks';
+import { COLS, ROWS, SPLASH_SOFTCAP } from '../config';
 import type { PathPoint, Tower } from '../types';
 
 // ---------------------------------------------------------------------------------------------------------
@@ -69,8 +70,9 @@ const SFX_GAP = 0.06;       // one sound per tower per 60 ms
 /** Hired gold waiting for enemies (Harvest on clear, payouts between waves) is kept up to one Harvest's worth. */
 const BANK_PAYOUTS = HARVEST_N + HARVEST_CALL;
 const SHAKE_CAP = 64;       // big enemies tracked by Shakedown at once (board-wide)
-const LUCK_CAP = 16;        // Lucky Strike coin sprays waiting for the next step
 const TEAL = '#3FD8C8';
+/** eflags bit: this enemy was killed by a Bounty Hunters volley and its x2 was paid (Lucky Strike tops up the rest). */
+const EF_HUNTED = EF_FAMILY.treasury;
 
 // ---------------------------------------------------------------------------------------------------------
 // Per-tower slots in t.ab (0 at build, survive advances; stale after a pick change: read only through ownership)
@@ -97,6 +99,7 @@ export const AB_PAYOUTS = 18;
 export const AB_SUM_SHAKE = 19;  // gold paid by Shakedown
 export const AB_LAST_KIND = 20;  // PK_* bits: what the last payout became
 export const AB_SUM_WONDER = 21;
+export const AB_SUM_TOLL = 23;    // extra kill gold paid by Bounty Hunters and Lucky Strike
 export const AB_LAST_TUITION = 22; // ... of which went to Tuition (gold units; AB_LAST_XP is the XP it became)
 
 export const PK_GOLD = 1, PK_VOLLEY = 2, PK_BANKED = 4, PK_XP = 8, PK_WONDER = 16, PK_JACKPOT = 32, PK_DUST = 64;
@@ -106,7 +109,7 @@ export const PK_GOLD = 1, PK_VOLLEY = 2, PK_BANKED = 4, PK_XP = 8, PK_WONDER = 1
 // ---------------------------------------------------------------------------------------------------------
 const owns = (t: SimTower, p: 0 | 1 | 2, k: number): boolean => t.type === 'treasury' && t.paths[p] >= k;
 
-/** Harvest stops the payout timer: the core should not run treasuryStep's timer for such a tower. */
+/** Harvest stops the payout timer (its stats hook sets s.rate = 0, which the core's treasuryStep skips). */
 export function payoutTimerStopped(t: Tower): boolean { return t.type === 'treasury' && t.paths[2] >= 2; }
 
 /** How one payout is split (fractions of the payout after the Jackpot roll; they add to 1). UI: the panel line
@@ -128,7 +131,7 @@ export function payoutSplit(t: Tower): PayoutSplit {
 export interface TreasuryView {
   split: PayoutSplit;
   last: { amount: number; gold: number; hired: number; tuition: number; xp: number; wonder: number; jackpot: number; volleyDmg: number; kind: number };
-  total: { gold: number; hired: number; xp: number; volleyDmg: number; shakedown: number; wonder: number; payouts: number };
+  total: { gold: number; hired: number; xp: number; volleyDmg: number; shakedown: number; killBonus: number; wonder: number; payouts: number };
   banked: number;                       // hired gold waiting for enemies (fires as one volley when they appear)
   wonder: { progress: number; cost: number; built: number } | null;
 }
@@ -142,7 +145,7 @@ export function treasuryView(t: Tower): TreasuryView {
       jackpot: a[AB_LAST_MUL] || 1, volleyDmg: a[AB_LAST_DMG], kind: a[AB_LAST_KIND],
     },
     total: {
-      gold: a[AB_SUM_GOLD], hired: a[AB_SUM_HIRE], xp: a[AB_SUM_XP], volleyDmg: a[AB_SUM_DMG], shakedown: a[AB_SUM_SHAKE],
+      gold: a[AB_SUM_GOLD], hired: a[AB_SUM_HIRE], xp: a[AB_SUM_XP], volleyDmg: a[AB_SUM_DMG], shakedown: a[AB_SUM_SHAKE], killBonus: a[AB_SUM_TOLL],
       wonder: a[AB_SUM_WONDER], payouts: a[AB_PAYOUTS],
     },
     banked: owns(tt, 1, 1) ? a[AB_BANK] : 0,
@@ -158,14 +161,12 @@ interface TState {
   dustT: SimTower[]; dustZ: SimZone[];   // one Gold Dust zone per Treasury
   roadT: SimTower[]; roadZ: SimZone[];   // one Golden Road per Treasury
   shE: (SimEnemy | null)[]; shHp: Float64Array; shAcc: Float64Array; shStamp: Float64Array; stamp: number;
-  lkX: Float64Array; lkY: Float64Array; lkT: (SimTower | null)[]; nl: number;
 }
 function initState(): TState {
   return {
     next: 0, dustT: [], dustZ: [], roadT: [], roadZ: [],
     shE: new Array<SimEnemy | null>(SHAKE_CAP).fill(null), shHp: new Float64Array(SHAKE_CAP),
     shAcc: new Float64Array(SHAKE_CAP), shStamp: new Float64Array(SHAKE_CAP), stamp: 0,
-    lkX: new Float64Array(LUCK_CAP), lkY: new Float64Array(LUCK_CAP), lkT: new Array<SimTower | null>(LUCK_CAP).fill(null), nl: 0,
   };
 }
 const st = (ctx: AbilityCtx): TState => ctx.famState('treasury', initState);
@@ -175,8 +176,6 @@ const blastBuf: SimEnemy[] = [];         // Siege Crew blasts
 const tgt: SimEnemy[] = [];              // volley targets, in shot order
 const tgtV = new Float64Array(16);       // their sort keys
 const pt: PathPoint = { x: 0, y: 0, hx: 0, hy: 1 };
-/** Set while a Bounty Hunters volley is dealing damage: kills then count as Gilded x2 (killToll). */
-let volleyGild = 0;
 
 function sfx(t: SimTower, name: 'ability' | 'ability_big' | 'bonus', ctx: AbilityCtx): void {
   if (t.ab[AB_SFX_AT] !== 0 && ctx.time - t.ab[AB_SFX_AT] < SFX_GAP) return;
@@ -185,39 +184,83 @@ function sfx(t: SimTower, name: 'ability' | 'ability_big' | 'bonus', ctx: Abilit
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Kill gold: called by the core in kill() for every death
+// Kill gold
 // ---------------------------------------------------------------------------------------------------------
-/**
- * The `toll` factor for `killGoldMul(e, toll, time)`: Toll Booth (x2 within 2 tiles, strongest wins), Bounty
- * Hunters (a volley kill counts as Gilded x2), Lucky Strike (1 in 8 kills in a Lucky Strike's toll zone pays the
- * x4 cap and sprays gilding coins). The result keeps (1 + gilded) x toll + Shakedown's paid share <= x4, so every
- * Treasury kill-gold bonus on one enemy together stays within GILD_CAP. Allocation-free; no hurt or query.
- */
-export function killToll(e: SimEnemy, ctx: AbilityCtx): number {
-  const time = ctx.time;
-  const g = time < e.gildedUntil ? 1 + e.gilded : 1;
-  let toll = 1;
+/** Toll Booth aura: raises ctx.toll on every tile whose centre is within reach (strongest wins: only raise). */
+function tollAura(t: SimTower, ctx: AbilityCtx): void {
+  const map = ctx.toll;
+  if (!map) return;
+  const r = Math.ceil(TOLL_R);
+  for (let rr = Math.max(0, t.r - r); rr <= Math.min(ROWS - 1, t.r + r); rr++) {
+    for (let c = Math.max(0, t.c - r); c <= Math.min(COLS - 1, t.c + r); c++) {
+      const dx = c + 0.5 - t.x, dy = rr + 0.5 - t.y;
+      if (dx * dx + dy * dy > TOLL_R * TOLL_R + 1e-6) continue;
+      const i = rr * COLS + c;
+      if (map[i] < TOLL_MUL) map[i] = TOLL_MUL;
+    }
+  }
+}
+/** The toll multiplier where e stands (1 off the board or without a map). */
+function tollAt(e: SimEnemy, ctx: AbilityCtx): number {
+  const map = ctx.toll;
+  if (!map || !(e.x >= 0 && e.y >= 0 && e.x < COLS && e.y < ROWS)) return 1;
+  return map[(e.y | 0) * COLS + (e.x | 0)];
+}
+/** Kill gold before Treasury bonuses, the way the core's kill() computes it (run perks and the Bounty track are
+ *  outside the x4 cap). */
+function goldBase(e: SimEnemy, ctx: AbilityCtx): number {
+  let bounty = 0;
+  const tw = ctx.towers;
+  for (let i = 0; i < tw.length; i++) if (tw[i].type === 'treasury') bounty += tw[i].s.bounty;
+  return e.gold * ctx.mods.gold * (1 + bounty);
+}
+/** What is left of the x4 cap for kill gold once Shakedown's share is taken out. */
+function capLeft(e: SimEnemy): number { return GILD_CAP - (e.shakePaid > 0 ? e.shakePaid : 0); }
+/** The Treasury kill multiplier the core paid (or will pay) for e: (1 + gilded) x toll, capped at x4. Gilded is read
+ *  without its timer so a late check (death queue) can only overstate it, never pay past the cap. */
+function paidMul(e: SimEnemy, ctx: AbilityCtx, late: boolean): number {
+  const g = late ? 1 + (e.gilded > 0 ? e.gilded : 0) : (ctx.time < e.gildedUntil ? 1 + e.gilded : 1);
+  const m = (e.eflags & EF_HUNTED ? Math.max(g, HUNT_MUL) : g) * tollAt(e, ctx);
+  const cap = capLeft(e);
+  return m > cap ? cap : m;
+}
+
+/** Bounty Hunters: an enemy killed by the volley counts as Gilded x2 (within the cap). Every kill credited to a
+ *  Treasury is a volley kill (it deals no other damage). Runs right after the core paid kill gold. */
+function bountyKill(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void {
+  const before = paidMul(e, ctx, false);
+  e.eflags |= EF_HUNTED;
+  const after = paidMul(e, ctx, false);
+  if (after > before) {
+    const v = (after - before) * goldBase(e, ctx);
+    ctx.addGold(v, e.x, e.y - e.r);
+    t.ab[AB_SUM_TOLL] += v;
+  }
+}
+
+/** Lucky Strike: 1 in 8 kills inside a Lucky Strike's toll zone pays the x4 cap and gilds the enemies around. One
+ *  roll per kill, however many Lucky Strikes overlap. */
+function onDeath(e: SimEnemy, _killer: SimTower | null, ctx: AbilityCtx): void {
   let lucky: SimTower | null = null;
-  let booth: SimTower | null = null;
   const tw = ctx.towers;
   for (let i = 0; i < tw.length; i++) {
     const t = tw[i];
-    if (t.type !== 'treasury' || t.paths[0] < 1) continue;
+    if (t.type !== 'treasury' || t.paths[0] < 4) continue;
     const dx = e.x - t.x, dy = e.y - t.y;
-    if (dx * dx + dy * dy > TOLL_R * TOLL_R) continue;
-    if (TOLL_MUL > toll) { toll = TOLL_MUL; booth = t; }
-    if (t.paths[0] >= 4 && !lucky) lucky = t;
+    if (dx * dx + dy * dy <= TOLL_R * TOLL_R) { lucky = t; break; }
   }
-  let mul = (volleyGild > g ? volleyGild : g) * toll;
-  if (lucky && ctx.rnd() < LUCKY_CHANCE) {
-    mul = LUCKY_MUL;
-    const s = st(ctx);
-    if (s.nl < LUCK_CAP) { s.lkX[s.nl] = e.x; s.lkY[s.nl] = e.y; s.lkT[s.nl] = lucky; s.nl++; }
-  } else if (booth) ctx.fx.ability('treasury.toll.1', e.x, e.y, booth.x, booth.y, 0, booth);
-  const shook = e.shakePaid > 0 ? e.shakePaid : 0;
-  const cap = GILD_CAP - shook;
-  if (mul > cap) mul = cap;
-  return mul / g;
+  if (!lucky || !(ctx.rnd() < LUCKY_CHANCE)) return;
+  const target = Math.min(LUCKY_MUL, capLeft(e));
+  const extra = target - paidMul(e, ctx, true);
+  if (extra > 0) {
+    const v = extra * goldBase(e, ctx);
+    ctx.addGold(v, e.x, e.y - e.r);
+    lucky.ab[AB_SUM_TOLL] += v;
+  }
+  const n = ctx.query(e.x, e.y, LUCKY_R, true, qbuf);
+  for (let k = 0; k < n; k++) gild(qbuf[k], DUST_GILD, LINGER, ctx);
+  ctx.fx.ability('treasury.toll.4', e.x, e.y, e.x, e.y, LUCKY_R, lucky);
+  sfx(lucky, 'bonus', ctx);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -269,20 +312,6 @@ function payout(t: SimTower, amount: number, ctx: AbilityCtx): number {
   return gold;
 }
 
-/** The core's timer payout. Harvest stops the timer: nothing happens and no gold is paid. */
-function timerPayout(t: SimTower, amount: number, ctx: AbilityCtx): number {
-  if (owns(t, 2, 2)) return 0;
-  return payout(t, amount, ctx);
-}
-
-/** `n` payouts paid by the Treasury itself (Harvest); the gold share is paid here. */
-function payMany(t: SimTower, n: number, ctx: AbilityCtx): number {
-  let gold = 0;
-  for (let i = 0; i < n; i++) gold += payout(t, t.s.income, ctx);
-  if (gold > 0) ctx.addGold(gold, t.x, t.y - 0.4);
-  return gold;
-}
-
 /** The path whose payout hook does the work (one per tower; the others pass the amount through unchanged). */
 function payLeader(t: SimTower): number {
   if (t.paths[0] >= 2) return 0;
@@ -290,9 +319,9 @@ function payLeader(t: SimTower): number {
   if (t.paths[2] >= 2) return 2;
   return -1;
 }
-const payA = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 0 ? timerPayout(t, amount, ctx) : amount);
-const payB = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 1 ? timerPayout(t, amount, ctx) : amount);
-const payC = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 2 ? timerPayout(t, amount, ctx) : amount);
+const payA = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 0 ? payout(t, amount, ctx) : amount);
+const payB = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 1 ? payout(t, amount, ctx) : amount);
+const payC = (t: SimTower, amount: number, ctx: AbilityCtx): number => (payLeader(t) === 2 ? payout(t, amount, ctx) : amount);
 
 // ---------------------------------------------------------------------------------------------------------
 // Mercenaries volley
@@ -338,8 +367,7 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   const siege = owns(t, 1, 3);
   const falloff = t.s.falloff ?? SPLASH_SOFTCAP;
   const look = SHOT_LOOK.treasury[t.age];
-  volleyGild = hunters ? HUNT_MUL : 0;
-  try {
+  {
     for (let s = 0; s < shots; s++) {
       // shot s goes to target s (cycling when there are fewer targets); dead ones pass to the next alive
       let e: SimEnemy | null = null;
@@ -363,7 +391,7 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
         if (!hitMain && ctx.canHit()) ctx.hurt(e, per * f, t, 0);
       } else ctx.hurt(e, per, t, 0);
     }
-  } finally { volleyGild = 0; }
+  }
   for (let i = 0; i < k; i++) tgt[i] = null as unknown as SimEnemy; // drop references
   t.ab[AB_LAST_DMG] = total;
   t.ab[AB_SUM_DMG] += total;
@@ -539,7 +567,10 @@ function tickShakedown(t: SimTower, ctx: AbilityCtx, s: TState): void {
     const max = e.maxHp0 > 0 ? e.maxHp0 : e.maxHp;
     s.shAcc[slot] += lost / max;
     let paidNow = 0;
-    while (s.shAcc[slot] >= SHAKE_STEP - 1e-9 && e.shakePaid + SHAKE_STEP <= SHAKE_MAX + 1e-9) {
+    // inside the x4 cap: what it paid + what its kill would pay where it stands now (gild read without its timer)
+    const killNow = (1 + (e.gilded > 0 ? e.gilded : 0)) * tollAt(e, ctx);
+    const room = Math.min(SHAKE_MAX, GILD_CAP - killNow);
+    while (s.shAcc[slot] >= SHAKE_STEP - 1e-9 && e.shakePaid + SHAKE_STEP <= room + 1e-9) {
       s.shAcc[slot] -= SHAKE_STEP;
       e.shakePaid += SHAKE_STEP;
       paidNow += SHAKE_STEP;
@@ -565,18 +596,6 @@ function sweepShakedown(s: TState): void {
 // ---------------------------------------------------------------------------------------------------------
 function stepFamily(_dt: number, ctx: AbilityCtx): void {
   const s = st(ctx);
-  // Lucky Strike coin sprays queued by killToll (kill() may not query)
-  if (s.nl > 0) {
-    for (let i = 0; i < s.nl; i++) {
-      const x = s.lkX[i], y = s.lkY[i], t = s.lkT[i];
-      s.lkT[i] = null;
-      const n = ctx.query(x, y, LUCKY_R, true, qbuf);
-      for (let k = 0; k < n; k++) gild(qbuf[k], DUST_GILD, LINGER, ctx);
-      ctx.fx.ability('treasury.toll.4', x, y, x, y, LUCKY_R, t);
-      if (t) sfx(t, 'bonus', ctx);
-    }
-    s.nl = 0;
-  }
   if (ctx.time < s.next) return;
   s.next = ctx.time + TICK;
   s.stamp++;
@@ -623,15 +642,14 @@ function patronAura(t: SimTower, ctx: AbilityCtx): void {
 function harvestClear(t: SimTower, wave: number, ctx: AbilityCtx): void {
   if (t.ab[AB_HARVEST_WAVE] >= wave) return; // once per wave
   t.ab[AB_HARVEST_WAVE] = wave;
-  payMany(t, HARVEST_N, ctx);
+  for (let i = 0; i < HARVEST_N; i++) ctx.payout(t, t.s.income);
   ctx.fx.ability('treasury.patron.2', t.x, t.y, t.x, t.y, HARVEST_N, t);
   ctx.fx.text(t.x, t.y - 0.8, 'HARVEST', 'info', t.def.color);
-  sfx(t, 'bonus', ctx);
 }
 function harvestCall(t: SimTower, wave: number, ctx: AbilityCtx): void {
   if (t.ab[AB_CALL_WAVE] >= wave) return; // once per called wave
   t.ab[AB_CALL_WAVE] = wave;
-  payMany(t, HARVEST_CALL, ctx);
+  for (let i = 0; i < HARVEST_CALL; i++) ctx.payout(t, t.s.income);
   ctx.fx.ability('treasury.patron.2', t.x, t.y, t.x, t.y, HARVEST_CALL, t);
 }
 
@@ -639,21 +657,21 @@ function harvestCall(t: SimTower, wave: number, ctx: AbilityCtx): void {
 export const treasury = defineFamily('treasury', {
   // A. Toll: The lane pays: kills, bosses and gold dust near it pay more.
   A: [
-    // Toll Booth: kill gold x2 within 2 tiles (killToll, read by the core in kill()).
-    tier('treasury.toll.1', {}),
+    // Toll Booth: kill gold x2 on the tiles within 2 tiles (the core's toll map, read in kill()).
+    tier('treasury.toll.1', { aura: tollAura }),
     // Gold Dust: every payout moves this Treasury's one dust patch onto the nearest lane (4 Hz: slow + gild).
     tier('treasury.toll.2', { payout: payA, sold: removeZoneOf }),
     // Shakedown: stepFamily (4 Hz) pays big enemies' health loss near it; its share counts inside the x4 cap.
     tier('treasury.toll.3', {}),
-    // Lucky Strike: 1 in 8 toll-zone kills pay the x4 cap (killToll) and gild around them (stepFamily).
-    tier('treasury.toll.4', {}),
+    // Lucky Strike: 1 in 8 toll-zone kills pay the x4 cap and gild around them (family onDeath).
+    tier('treasury.toll.4', {}, { listensDeaths: true }),
     // Golden Road: a permanent road replaces the dust.
     tier('treasury.toll.5', { picked: ensureRoad, built: ensureRoad, sold: removeZoneOf }),
   ],
   // B. Mercenaries: Gold that fights: payouts hire volleys that strike the swarm.
   B: [
     tier('treasury.mercenaries.1', { payout: payB }),
-    tier('treasury.mercenaries.2', {}), // Bounty Hunters: inside fireVolley / killToll
+    tier('treasury.mercenaries.2', { kill: bountyKill }), // Bounty Hunters: targets in fireVolley, gold here
     tier('treasury.mercenaries.3', {}), // Siege Crew: inside fireVolley
     tier('treasury.mercenaries.4', { aura: paymasterAura }),
     tier('treasury.mercenaries.5', {}), // Private Army: inside payout (whole payout hired, ratio 3)
@@ -661,7 +679,8 @@ export const treasury = defineFamily('treasury', {
   // C. Patron: The long game: cheaper ages, wave harvests, XP and Wonders.
   C: [
     tier('treasury.patron.1', { aura: patronAura }),
-    tier('treasury.patron.2', { payout: payC, waveClear: harvestClear, waveCall: harvestCall }),
+    // Harvest: no timer (rate 0: the core's treasuryStep skips it); waveClear/waveCall pay through ctx.payout.
+    tier('treasury.patron.2', { stats: (_t, s) => { s.rate = 0; }, payout: payC, waveClear: harvestClear, waveCall: harvestCall }),
     tier('treasury.patron.3', {}), // Tuition: inside payout
     tier('treasury.patron.4', {}), // Jackpot: inside payout
     tier('treasury.patron.5', {
@@ -669,4 +688,4 @@ export const treasury = defineFamily('treasury', {
       cardVars: (_t, vars, ctx) => { vars.wave_gold = ctx ? ctx.waveGold : NaN; },
     }),
   ],
-}, { stepFamily });
+}, { stepFamily, onDeath });

@@ -11,10 +11,12 @@
 // canvas is 10 x 15 tiles (half a tile of margin above and below the 10 x 14 grid).
 import type { EnemyId, FxApi, RenderState, RendererApi, Tower, TowerId, ViewState, Enemy, Zone } from '../types';
 import { MANIFEST, facingIndex, type Frame, type Manifest } from '../art/manifest';
+import { TOWERS } from '../config';
+import { SM_CARRIER, SM_MARKED, SM_WITHERED } from '../data/marks';
 import { TM_SHOWPIECE, TM_PICK, TM_ASCENDED, TM_COOLED, TM_PATRON, TM_CHILLED, TM_PAID, TM_LOOKOUT, TM_SPUN } from '../data/marks';
 import { ArtBank, type TowerPick } from './art';
 import type { Img } from './loader';
-import { Baked, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
+import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
 import { buildFallbackBoard } from './fallback';
 import {
   DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
@@ -325,11 +327,13 @@ export class SpriteRenderer implements RendererApi {
         this.sweepAsk = nowMs;
         this.art.boardAge(want, nowMs);
         this.art.unitSheetAge(want, nowMs);
+        this.art.bossSheetAge(want, nowMs);
       }
     }
     if (this.sweepAsk >= 0) {
       // wait (a little) for the new board so the sweep reveals real art, never blocking a frame
-      const ready = this.art.boardAge(this.sweepTo, nowMs) === this.sweepTo || !this.art.baked(this.sweepTo);
+      const to = this.sweepTo;
+      const ready = !this.art.baked(to) || (this.art.boardAge(to, nowMs) === to && this.art.unitSheetAge(to, nowMs) === to);
       if (ready || nowMs - this.sweepAsk > SWEEP_WAIT_MS) { this.sweepAsk = -1; this.sweepT0 = nowMs; this.sweepY = -0.5; }
     }
     if (this.sweepT0 >= 0) {
@@ -505,20 +509,15 @@ export class SpriteRenderer implements RendererApi {
       if (fr) frame(ctx, p.img, fr, t.x * S, (t.y + 0.5) * S + dropY(t, st.time, S), k * sh.scale);
     }
     const ens = st.enemies;
-    let sheetAge = -1, img: Img | null = null;
     for (let i = 0; i < ne; i++) {
       const sa = this.uSheet[i];
       if (sa < 0) continue;
       const e = ens[i];
-      const u = enemyUnit(e);
-      if (sa !== sheetAge || u === 'boss') { sheetAge = sa; }
-      const p = this.art.unit(sa, u, sa);
+      const p = this.art.unit(sa, enemyUnit(e), sa);
       if (!p) continue;
-      img = p.img;
       const sh = p.kind.shadow;
       const fr = sh.frames.length > 1 ? sh.frames[this.uFace[i] % sh.frames.length] : sh.frames[0];
-      if (fr) frame(ctx, img, fr, e.x * S, (e.y + 0.5) * S, k * sh.scale);
-      if (u === 'boss') sheetAge = -1;
+      if (fr) frame(ctx, p.img, fr, e.x * S, (e.y + 0.5) * S, k * sh.scale);
     }
     // lobbed shells: shadows on the ground
     const bk = this.bk!;
@@ -701,12 +700,21 @@ export class SpriteRenderer implements RendererApi {
     const u = enemyUnit(e);
     const p = this.art.unit(sa, u, sa)!;
     const fr = p.kind.sprites[this.uSprite[i]];
-    frame(ctx, p.img, fr, gx, gy, k);
+    const kk = st & SM_WITHERED ? k * 0.85 : k;
+    if (st & SM_CARRIER) {
+      const h = this.bk!.puff[4];
+      const r = (p.kind.radius * 2.2 + 6) * k;
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(h.c, gx - r - e.hx * r * 0.5, gy - r * 0.9 - e.hy * r * 0.4, r * 2, r * 1.6);
+      ctx.globalAlpha = 1;
+    }
+    frame(ctx, p.img, fr, gx, gy, kk);
+    if (st & SM_WITHERED && p.sil) { ctx.globalAlpha = 0.3; frame(ctx, p.sil, fr, gx, gy, kk); ctx.globalAlpha = 1; }
     // hit flash and the frozen look: the unit's own ice-white silhouette over it
     const frozen = (st & SM_FROZEN) !== 0;
     let a = e.flash > 0.05 ? e.flash * 0.75 : 0;
     if (frozen) a = Math.max(a, 0.55);
-    if (a > 0.02 && p.sil) { ctx.globalAlpha = a; frame(ctx, p.sil, fr, gx, gy, k); ctx.globalAlpha = 1; }
+    if (a > 0.02 && p.sil) { ctx.globalAlpha = a; frame(ctx, p.sil, fr, gx, gy, kk); ctx.globalAlpha = 1; }
     if (st) this.bodyMarks(st, gx, gy, p.kind.top * k * 0.55, time, i);
   }
 
@@ -720,7 +728,7 @@ export class SpriteRenderer implements RendererApi {
     if (st & SM_BURNING) spr(ctx, m[MARK_BURN0 + blink], gx, gy);
     if (st & SM_CRACKED) spr(ctx, m[MARK_CRACKED], gx, gy - mid);
     if (st & SM_CHARGED) spr(ctx, m[MARK_CHARGE0 + blink], gx, gy - mid);
-    if (st & SM_EXPOSED) spr(ctx, m[MARK_EXPOSED], gx, gy - mid);
+    if (st & (SM_EXPOSED | SM_MARKED)) spr(ctx, m[MARK_EXPOSED], gx, gy - mid);
   }
 
   private drawSells(k: number): void {
@@ -785,7 +793,7 @@ export class SpriteRenderer implements RendererApi {
         ctx.fillRect(x, y, w * f, h);
         if (e.maxShield > 0 && e.shield > 0) { ctx.fillStyle = '#9FE4FF'; ctx.fillRect(x, y, w * clamp01(e.shield / e.maxShield), h * 0.45); }
         if (u === 'boss') {
-          const name = this.bossName(e);
+          const name = this.bossName(e, this.uSheet[i]);
           const lab = this.label(name);
           ctx.drawImage(lab, Math.round(Math.max(2, Math.min(this.W - lab.width - 2, e.x * S - lab.width / 2))), Math.round(y - lab.height - d));
         }
@@ -837,8 +845,8 @@ export class SpriteRenderer implements RendererApi {
     return [16, 20, 26, 46][UNIT_CLASS[enemyUnit(e)]];
   }
 
-  private bossName(e: Enemy): string {
-    const age = enemyAge(e, this.shownAge);
+  private bossName(e: Enemy, drawnAge: number): string {
+    const age = drawnAge >= 0 ? drawnAge : enemyAge(e, this.shownAge);
     const a = this.art.ageArt(age);
     if (a) return a.boss.name.toUpperCase();
     return ['MAMMOTH', 'WAR ELEPHANT', 'SIEGE TOWER', 'IRONCLAD LOCOMOTIVE', 'TANK', 'HARVESTER'][age];
@@ -1223,7 +1231,7 @@ export class SpriteRenderer implements RendererApi {
     ctx.lineWidth = 2 * d; ctx.strokeStyle = gh.ok ? '#B8FFC0' : '#FF6A50';
     ctx.strokeRect(gh.c * S + 1, (gh.r + 0.5) * S + 1, S - 2, S - 2);
     // range
-    const range = GHOST_RANGE[gh.type] ?? 0;
+    const range = ghostRange(gh.type);
     if (range > 0) {
       ctx.beginPath(); ctx.arc(gx, gy, range * S, 0, TAU);
       ctx.fillStyle = gh.ok ? 'rgba(255,255,255,0.1)' : 'rgba(255,80,60,0.1)'; ctx.fill();
@@ -1307,7 +1315,7 @@ export class SpriteRenderer implements RendererApi {
         ic.exact = p.exact;
         return;
       }
-      const m = new Baked(px / 0.95).towerMarker[FAMILY_IX[fam]];
+      const m = bakeTowerMarker(fam, px / 0.95 / PPT);
       drawFit(g, m, px);
       return;
     }
@@ -1321,7 +1329,7 @@ export class SpriteRenderer implements RendererApi {
       ic.exact = p.exact;
       return;
     }
-    const m = new Baked(px / 0.7).unitMarker[UNIT_CLASS[u]];
+    const m = bakeUnitMarker(UNIT_CLASS[u], px / 0.7 / PPT);
     drawFit(g, m, px);
   }
 
@@ -1331,7 +1339,11 @@ export class SpriteRenderer implements RendererApi {
 
 // ---------- helpers ----------
 
-const GHOST_RANGE: Partial<Record<TowerId, number>> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
+const FALLBACK_RANGE: Record<TowerId, number> = { shooter: 2.4, bombard: 3, snare: 1.8, storm: 2.3, marksman: 5, plague: 2.6, rally: 1.8, treasury: 0 };
+function ghostRange(type: TowerId): number {
+  const d = (TOWERS as Partial<Record<TowerId, { base?: { range?: number } }>>)[type];
+  return d?.base?.range ?? FALLBACK_RANGE[type];
+}
 
 function clamp01(v: number): number { return v < 0 ? 0 : v > 1 ? 1 : v; }
 function facing16(angle: number): number {

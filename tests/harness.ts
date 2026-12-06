@@ -16,13 +16,13 @@ import { buildPath } from '../src/path';
 import { baseMods, COLS, ROWS, MAX_SLOW, SPLASH_SOFTCAP, TOWERS, TRACK_STEP, ENEMIES, mulberry32 } from '../src/config';
 import type { EnemyId, FxSink, Mods, PathIx, TargetMode, Tower, TowerId, TowerStats, Zone } from '../src/types';
 import {
-  AB_SLOTS, EMPTY_HOOKS, F_CRIT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE,
+  AB_SLOTS, EMPTY_HOOKS, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE,
   type AbilityCtx, type HitMod, type SimEnemy, type SimShell, type SimTower, type SimZone, type TowerHooks,
 } from '../src/abilities/api';
 import { buildHooks, FAMILY_MODULES } from '../src/abilities/registry';
 import { armorNow, exposedMul, resetStatuses } from '../src/abilities/statuses';
 import { enemyAgeFields, towerAgeFields } from '../src/data/entity';
-import { formId } from '../src/data/ages';
+import { formId, SHOT_LOOK } from '../src/data/ages';
 import type { AgeIx } from '../src/types';
 
 export interface FxLog extends FxSink { calls: Record<string, number>; count(k: string): number; abilities: string[] }
@@ -80,6 +80,8 @@ export function harness(seed = 7): Harness {
   const mods: Mods = baseMods();
   const hm: HitMod = { dmg: 0, critAdd: 0, flags: 0 };
   const near = { d: 0, dist: 0 };
+  const toll = new Float32Array(COLS * ROWS).fill(1);
+  let hitFlags = 0;
 
   const H = {} as Harness;
   const ctx = {
@@ -88,6 +90,8 @@ export function harness(seed = 7): Harness {
     rnd,
     near,
     get shotMark() { return shotMark; },
+    get hitFlags() { return hitFlags; },
+    toll,
     hpPerGold: 1, xpPerGold: 1, waveGold: 100,
     query(x: number, y: number, r: number, pad: boolean, out: SimEnemy[]): number {
       let n = 0;
@@ -156,11 +160,12 @@ export function harness(seed = 7): Harness {
     },
     hurt(e: SimEnemy, dmg: number, src: SimTower | null, flags: number): number {
       if (!e.alive || !(dmg > 0)) return 0;
-      shotHits++;
+      if (!(flags & F_DOT)) shotHits++;
       hm.dmg = dmg; hm.critAdd = 0; hm.flags = flags;
+      hitFlags = flags;
       if (src && src.hk.preHit && !(flags & F_NOHOOK)) for (const f of src.hk.preHit) f(src, e, hm, ctx);
       dmg = hm.dmg; flags = hm.flags;
-      if (src) dmg *= src.dynDmg;
+      if (src) dmg *= src.dynDmg * (src.dynDmgIn ?? 1);
       let crit = false;
       if (flags & F_FORCECRIT || (flags & F_CRIT && src && rnd() < Math.min(1, src.s.crit + hm.critAdd))) { dmg *= mods.critMul; crit = true; }
       dmg *= exposedMul(e, ctx.time);
@@ -174,7 +179,10 @@ export function harness(seed = 7): Harness {
       const h = Math.min(e.hp, dmg);
       e.hp -= dmg; taken += h;
       if (src) { src.dealt += taken; e.lastSrc = src; }
+      hitFlags = flags;
       if (src && src.hk.hit && !(flags & F_NOHOOK)) for (const f of src.hk.hit) f(src, e, taken, crit, ctx);
+      // NOTE: game.ts also calls stormChargeArc (Static Charge) and sharedChillHit (Shared Chill) here; the
+      // harness leaves them out because the family tests add those call sites themselves.
       if (e.hp <= 0 && e.alive) {
         e.alive = false; e.hp = 0;
         if (src) { src.kills++; if (src.hk.kill) for (const f of src.hk.kill) f(src, e, ctx); }
@@ -186,11 +194,20 @@ export function harness(seed = 7): Harness {
     canHit(): boolean { return shotHits < 48; },
     defer(e: SimEnemy): void { H.deferred.push(e); },
     baseFire(t: SimTower): boolean { return baseFire(t); },
-    freeShot(t: SimTower): boolean { const ok = H.fire(t); if (ok && t.hk.shot) for (const f of t.hk.shot) f(t, true, ctx); return ok; },
+    freeShot(t: SimTower): boolean { return fireOnce(t, true); },
+    tracer(t: SimTower, _slot: number, x1: number, y1: number): void { fx.tracer(t.x, t.y, x1, y1, t.def.color, SHOT_LOOK[t.type][t.age], t.age); },
+    towerSound(_t: SimTower, n: string): void { sounds.push(n); },
+    payout(t: SimTower, amount: number): number {
+      let g = amount;
+      if (t.hk.payout) for (const f of t.hk.payout) g = f(t, g, ctx);
+      if (g > 0) H.gold += g;
+      return g > 0 ? g : 0;
+    },
     lob(t: SimTower, x1: number, y1: number, dmg: number, radius: number, flight: number): SimShell | null {
       const s = {
         kind: t.type === 'plague' ? 'plague' : 'bombard', x0: t.x, y0: t.y, x1, y1, t0: ctx.time, dur: flight, radius,
         look: 'shell', age: t.age, size: 1, high: 1, src: t, dmg, dur2: t.s.dur, gen: 0, aim: null, tag: 0, sub: 12,
+        falloff: t.s.falloff ?? SPLASH_SOFTCAP,
       } as SimShell;
       shells.push(s);
       return s;
@@ -214,6 +231,15 @@ export function harness(seed = 7): Harness {
     },
     towerById(id: number): SimTower | null { return towers.find((t) => t.id === id) ?? null; },
   } as unknown as Harness['ctx'];
+
+  /** One shot of t (family fire when it owns a tier, else the minimal base fire), then its shot hooks once. */
+  function fireOnce(t: SimTower, free: boolean): boolean {
+    const fam = FAMILY_MODULES[t.type];
+    const owns = t.paths[0] + t.paths[1] + t.paths[2] > 0;
+    const ok = owns && fam.fire ? fam.fire(t, ctx) : baseFire(t);
+    if (ok && t.hk.shot) for (const f of t.hk.shot) f(t, free, ctx);
+    return ok;
+  }
 
   function tileCountAt(x: number, y: number): number {
     const c = Math.floor(x), r = Math.floor(y);
@@ -269,7 +295,7 @@ export function harness(seed = 7): Harness {
         spent: 0, mode: o.mode ?? 'first', s: {} as TowerStats, angle: 0, cd: 0, charge: 1, recoil: 0, buffed: false,
         kills: 0, dealt: 0, born: ctx.time, tierAt: -1, ...towerAgeFields(family, o.age ?? 0),
         tiles: new Int32Array(0), aim: null, bd: 0, br: 0, boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1,
-        patron: 1, chillSrc: null, borrow: 0, dynDmg: 1, dynRate: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
+        patron: 1, chillSrc: null, borrow: 0, dynDmg: 1, dynRate: 1, dynDmgIn: 1, dynRateIn: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
       } as SimTower;
       if (o.paths) t.paths = [...o.paths];
       t.form = formId(family, t.age);
@@ -280,6 +306,7 @@ export function harness(seed = 7): Harness {
     },
     recompute(): void {
       for (const t of towers) { t.hk = buildHooks(t); baseStats(t); if (t.hk.stats) for (const f of t.hk.stats) f(t, t.s, ctx); }
+      toll.fill(1);
       for (const t of towers) { t.coolRate = 1; t.payRate = 1; t.rangeAdd = 0; t.ascend = 1; t.patron = 1; t.chillSrc = null; t.borrow = 0; }
       for (const t of towers) if (t.hk.aura) for (const f of t.hk.aura) f(t, ctx);
     },
@@ -301,13 +328,7 @@ export function harness(seed = 7): Harness {
       return e;
     },
     hit(t: SimTower, e: SimEnemy, dmg: number, flags = 0): number { ctx.beginShot(t); return ctx.hurt(e, dmg, t, flags); },
-    fire(t: SimTower): boolean {
-      const fam = FAMILY_MODULES[t.type];
-      const owns = t.paths[0] + t.paths[1] + t.paths[2] > 0;
-      const ok = owns && fam.fire ? fam.fire(t, ctx) : baseFire(t);
-      if (ok && t.hk.shot) for (const f of t.hk.shot) f(t, false, ctx);
-      return ok;
-    },
+    fire(t: SimTower): boolean { return fireOnce(t, false); },
     step(seconds: number): void {
       const n = Math.round(seconds * 60);
       for (let i = 0; i < n; i++) {

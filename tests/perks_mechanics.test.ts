@@ -91,15 +91,18 @@ describe('perks in play', () => {
   });
 
   test('Echo: shots sometimes fire twice', () => {
-    const r1 = recorder(), r2 = recorder();
-    for (const [r, echo] of [[r1, 0], [r2, 8]] as const) {
-      const g = rich({ fx: r.fx });
+    // counted as damage dealt: tracers of a shot and its echo are coalesced into one (FINAL.md limits)
+    const dealt: number[] = [];
+    for (const echo of [0, 8]) {
+      const g = rich();
       if (echo) givePerk(g, 'echo', echo);
-      g.build('shooter', 4, 3);
-      dummy(g, 'mite', 4.5, 2.5, 0, 60);
+      const t = g.build('shooter', 4, 3)!;
+      const e = dummy(g, 'mite', 4.5, 2.5, 0, 60);
+      e.hp = e.maxHp = 1e12;
       run(g, 3);
+      dealt.push(t.dealt);
     }
-    expect(r2.calls.tracer).toBeGreaterThan(r1.calls.tracer * 1.6);
+    expect(dealt[1]).toBeGreaterThan(dealt[0] * 1.6);
   });
 
   test('Sharp Eyes / Lethality: crits happen and hit harder', () => {
@@ -276,8 +279,8 @@ describe('enemy mechanics', () => {
     hurt(g, big, 1e9);
     expect(g.gold).toBeCloseTo(gold + small.gold + big.gold, 6);
     expect(g.xp).toBeCloseTo(small.xp + big.xp, 6);
-    expect(r.sounds).toContain('kill');
-    expect(r.sounds).toContain('kill_big');
+    expect(r.sounds).toContain('death_stone');
+    expect(r.sounds).toContain('death_big_stone');
     expect(r.calls.death).toBe(2);
     expect(r.texts.filter((x) => x.kind === 'gold').length).toBe(1);
     expect(g.stats.kills).toBe(2);

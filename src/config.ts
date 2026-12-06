@@ -3,7 +3,7 @@
 import { AGE_BOSS, TOUGH_STEP, hasAgeBoss, worldAgeOfWave } from './data/ages';
 import type {
   EnemyDef, EnemyId, MetaDef, MetaLevels, Mods, PerkDef, TowerBase, TowerDef, TowerId, TowerMods,
-  TrackDef, WaveDef,
+  TrackDef, WaveDef, WaveSpawn,
 } from './types';
 
 export const COLS = 10;
@@ -30,6 +30,8 @@ export const HARD_CAP = 450;      // spawning and the wave timer hold while this
 export const MAX_SLOW = 0.85;     // no stack of slows takes more than 85% of an enemy's speed
 export const FREEZE_TIME = 1.5;     // Deep Freeze holds an enemy still this long...
 export const FREEZE_IMMUNE = 1.5;   // ...then it cannot be frozen again for this long after thawing
+/** Shell flight time in seconds (core lob; Bombard and Plague modules mirror it). */
+export const SHELL_FLIGHT = 0.45;
 export const MAX_ZONES = 32;      // live Plague pools; a glob landing on an existing pool refreshes it instead
 
 export const TOWER_ORDER: TowerId[] = ['shooter', 'bombard', 'snare', 'storm', 'marksman', 'plague', 'rally', 'treasury'];
@@ -251,7 +253,7 @@ export function makeWave(w: number): WaveDef {
     groups = groups.map((g) => ({ type: g.type, count: Math.max(1, Math.round(g.count * k)) }));
   }
   const dur = Math.min(18, 10 + w * 0.12);
-  const spawns: { t: number; type: EnemyId }[] = [];
+  const spawns: WaveSpawn[] = [];
   for (const g of groups) {
     const burst = g.type === 'swarmling' ? 5 : g.type === 'mite' && g.count > 40 ? 2 : 1;
     const steps = Math.ceil(g.count / burst);

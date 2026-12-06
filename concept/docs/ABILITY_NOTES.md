@@ -201,3 +201,43 @@ Afterglow leaves zones of kind `scar` from (x, y) to (x1, y1) with r = half-widt
 - Starburst's centre line deals 100% and only the prongs 75%.
 - While Sweep is sweeping (half a second) the tower cannot fire, which caps it at two shots a second.
 - Heavy Draw's "lingers 0.4 s" is an effect along the beam, not a longer-lasting damage beam.
+
+---
+
+# Added later: Rally (done, 15 tiers; Combined Arms needs two core calls)
+
+## Rally: for the simulation core
+1. Combined Arms needs two calls in `hurt()`, same pattern as `stormChargeArc` and `sharedChillHit`, only when `src.borrow !== 0` and the flags have neither `F_NOHOOK` nor `F_DOT`:
+   - `borrowPreHit(src: SimTower, e: SimEnemy, h: HitMod, ctx: AbilityCtx): void`, next to the preHit hooks. It must run even when `src.hk.preHit` is null (today the HitMod block only runs when that list exists).
+   - `borrowHit(src: SimTower, e: SimEnemy, taken: number, flags: number, ctx: AbilityCtx): void`, next to the hit hooks and before `kill()`.
+   Both are exported from `src/abilities/rally.ts`; the aura already sets the `borrow` bits.
+2. Possible bug in `game.ts` around line 599: `anyCharge ||= rally.paths[1] >= 4` tests Hold the Line, but the tier that charges enemies is Combined Arms: `paths[2] >= 4`, or better, any tower whose `borrow` has the Storm bit.
+3. A "make champion" action for the UI: `makeChampion(R, towerId, ctx): boolean` is exported by the module; expose it as a `GameApi` method.
+4. `rallyLiveMul(R): number` is exported for the panel's live Crescendo multiplier.
+5. `EF_MARKED` is set on Spotter's target; turn it into `SM_MARKED` in `statusMarks` so the renderer shows the reticle.
+6. The module writes the received fields `dynDmgIn` / `dynRateIn` (which you added) four times a second from `stepFamily`, as (1 + best dynamic boost) / (1 + static boost), never below 1; this is how it avoids fighting Shooter's Wind-Up over `dynRate`. Keep those fields separate from a tower's own `dynRate`.
+7. Free shots for other towers go through one family queue, at most 20 per step, through `ctx.freeShot`; receivers are never Rallies.
+
+## Rally: for the renderer
+| Tier id | What should be seen |
+|---|---|
+| `rally.drums.1` | a beat ring at each tower taking part in a Volley Call, r = its range |
+| `rally.drums.2` | a shock ring, r = range + 0.5 |
+| `rally.drums.4` | dust kicked back, same radius as the ring (Rout) |
+| `rally.drums.5` | a Grand Volley burst |
+| `rally.banner.1` | a champion crowned: a line from the Rally to its champion |
+| `rally.banner.3` | a sight line from the Rally to the marked enemy (Spotter) |
+| `rally.banner.4` | a flare with a line to the boss, r = reach (Hold the Line) |
+| `rally.signal.3` | a pulse along each network link on every beat (Relay) |
+| `rally.signal.5` | threads from the Rally to every tower, once per recompute (Call to Arms) |
+Persistent, on the Rally: `meter` = beat phase (or Spotter's timer without Drums), `pips` / `pipsMax` = the four beats to a Grand Volley, `link` = champion's tower id. On receivers: `TM_CHAMPION`, `TM_ASCENDED`, `TM_LOOKOUT`, and `borrow` bits for borrowed tricks. On enemies: the marked reticle. There is no field for Mentor's chevrons or for permanent Relay lines; Relay lines can be derived (two Rallies within 3 tiles are linked when either owns Relay).
+
+## Rally: balance worries
+- Shock Ring may be far too strong: it hits every enemy in reach for half the average per-shot damage of its towers; next to a Marksman every beat lands about 25 on everything nearby, and in the real game the ring out-damaged the boosted Shooter by about ten to one. Needs a cap or a smaller share.
+- Champion with Mentor: the damage boost can reach about x10 (the rate cap holds).
+
+## Rally: deviations worth knowing
+- The champion sticks once chosen; between waves it moves to the tower that dealt the most damage unless the player chose one.
+- Relay spreads every member's boost to every tower the network reaches; the shared beat is run by the fastest Volley Call member.
+- Call to Arms also gives towers outside its range half of Lookout's range bonus.
+- Combined Arms: the Cracked duration (2 s) is not in the rule text; the Treasury trick gilds only the killing hit.

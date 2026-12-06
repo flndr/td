@@ -65,7 +65,7 @@ export function freeze(e: SimEnemy, ctx: AbilityCtx): boolean {
 }
 export function isFrozen(e: SimEnemy, time: number): boolean { return time < e.frozenUntil; }
 /** Ends a freeze now (Thermal Shock); the immunity starts now. */
-export function thaw(e: SimEnemy, time: number): void { if (time < e.frozenUntil) e.frozenUntil = time; }
+export function thaw(e: SimEnemy, time: number): void { if (time < e.frozenUntil) e.frozenUntil = time > 0 ? time : 1e-9; } // 0 would read as never frozen
 
 // ---------------------------------------------------------------- Poisoned
 /** Poison `dps` per second through armour, lasting `linger` s after this call (refresh every touch: pools and

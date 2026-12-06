@@ -146,22 +146,26 @@ describe('harness', () => {
   test('drives hooks of a tier defined at test time', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [1, 0, 0], at: [2, 3] });
-    // the stub tier has no hooks: hit through the harness behaves like a plain hit
     const e = h.enemy('mite', { x: 2.5, y: 2.5, hp: 100 });
     expect(h.fire(t)).toBe(true);
     expect(e.hp).toBeLessThan(100);
-    // a hook installed ad hoc (as a family module would) runs on the next recompute
+    // a hook installed ad hoc (as a family module would) runs on the next recompute, after the tier's own
     const impl = FAMILY_MODULES.shooter.paths[0][0];
+    const base = t.s.multi;
+    const n0 = t.hk.stats?.length ?? 0;
     const saved = impl.hooks.stats;
-    (impl.hooks as { stats?: unknown }).stats = (_t: unknown, s: { multi: number }) => { s.multi += 1; };
+    (impl.hooks as { stats?: unknown }).stats = (tt: never, s: { multi: number }, c: never) => {
+      if (saved) (saved as unknown as (a: never, b: unknown, c: never) => void)(tt, s, c);
+      s.multi += 5;
+    };
     try {
       h.recompute();
-      expect(t.s.multi).toBe(1);
-      expect(t.hk.stats?.length).toBe(1);
+      expect(t.s.multi).toBe(base + 5);
+      expect(t.hk.stats?.length).toBe(Math.max(1, n0));
     } finally {
       (impl.hooks as { stats?: unknown }).stats = saved;
       h.recompute();
     }
-    expect(t.s.multi).toBe(0);
+    expect(t.s.multi).toBe(base);
   });
 });

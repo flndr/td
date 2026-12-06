@@ -95,6 +95,15 @@ if (STRESS) {
   ];
   for (const [t, c, r] of more) addTower(t, c, r, Math.floor(rnd() * 6));
 }
+if (q.has('forms')) {
+  // memory scenario: exactly N distinct tower forms on the board in one world age
+  st.towers.length = 0;
+  const want = Number(q.get('forms'));
+  const tiles: [number, number][] = [[0, 3], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4]];
+  let n = 0;
+  for (let age = 5; age >= 0 && n < want; age--) for (const t of ORDER) if (n < want && FIRST_AGE[t] <= age) { addTower(t, tiles[n][0], tiles[n][1], age); n++; }
+  while (st.towers.length < 16) addTower('shooter', 9, 1, 0);
+}
 // marks on a few towers
 st.towers[1].pendingPicks = 1; st.towers[1].marks |= TM_PICK;
 st.towers[9].meter = 0.6; st.towers[12].pipsMax = 8; st.towers[12].pips = 5; st.towers[14].marks |= TM_SHOWPIECE;

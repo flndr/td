@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Game } from '../src/game';
-import { PERKS, REINFORCE_LIVES, baseMods, ENEMIES } from '../src/config';
+import { PERKS, REINFORCE_LIVES, baseMods, earlyHp, ENEMIES } from '../src/config';
 import type { Enemy, Mods } from '../src/types';
 import { dummy, givePerk, recorder, rich, run } from './helpers';
 
@@ -172,11 +172,11 @@ describe('enemy mechanics', () => {
     expect(hp - e.hp).toBeCloseTo(e.armor * 0.3, 6);
   });
 
-  test('armour scales with the wave like hp', () => {
+  test('armour scales with the wave like hp, without the early health factor', () => {
     const g = rich();
     const a = dummy(g, 'brute', 4.5, 2.5, 0, 1);
     const b = dummy(g, 'brute', 4.5, 2.5, 0, 30);
-    expect(b.armor / a.armor).toBeCloseTo(b.maxHp / a.maxHp, 6);
+    expect(b.armor / a.armor).toBeCloseTo((b.maxHp / earlyHp(30)) / (a.maxHp / earlyHp(1)), 6);
   });
 
   test('poison ignores armour and never crits', () => {

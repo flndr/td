@@ -313,10 +313,10 @@ export function chemWorks() {
 // from the winding to the stacks.
 function insulator(h, mat, capMat) {
   // ribbed porcelain stack: a core with sheds (discs) along it, a metal cap on top
-  const g = K.group(K.cyl(0.022, 0.026, h, mat, 12));
-  const n = Math.max(3, Math.round(h / 0.045));
-  for (let i = 0; i < n; i++) g.add(K.at(K.lathe([[0.022, 0], [0.05, 0.008], [0.046, 0.018], [0.022, 0.024]], mat, 18), 0, 0.012 + i * (h - 0.03) / n, 0));
-  g.add(K.at(K.cyl(0.03, 0.03, 0.03, capMat, 12), 0, h, 0));
+  const g = K.group(K.cyl(0.03, 0.034, h, mat, 12));
+  const n = Math.max(2, Math.round(h / 0.05));
+  for (let i = 0; i < n; i++) g.add(K.at(K.lathe([[0.03, 0], [0.066, 0.01], [0.06, 0.022], [0.03, 0.03]], mat, 18), 0, 0.012 + i * (h - 0.03) / n, 0));
+  g.add(K.at(K.cyl(0.04, 0.04, 0.035, capMat, 12), 0, h, 0));
   return g;
 }
 export function teslaCoil({ t = 0 } = {}) {
@@ -334,7 +334,7 @@ export function teslaCoil({ t = 0 } = {}) {
   for (let i = 0; i < 10; i++) root.add(K.at(K.bcyl(Rw, 0.022, cu, 0.006, 24), 0, yb + 0.02 + i * 0.024, 0));
   for (const y of [yb, yb + Hw - 0.02]) root.add(K.at(K.bcyl(Rw + 0.02, 0.022, iron, 0.005, 24), 0, y, 0));
   // open iron cage: four corner angle posts, rails at three heights, riveted
-  const C = 0.17, Hc = 0.34;
+  const C = 0.17, Hc = 0.3;
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) root.add(K.box(0.032, Hc, 0.032, iron, 0.006, sx * C, yb, sz * C));
   for (const y of [yb + 0.1, yb + 0.22]) for (const [w, d, x, z] of [[2 * C, 0.018, 0, C], [2 * C, 0.018, 0, -C], [0.018, 2 * C, C, 0], [0.018, 2 * C, -C, 0]]) root.add(K.box(w + 0.02, 0.018, d + 0.002, iron, 0.004, x, y, z));
   // vertical bars on the front and west faces (the faces the camera sees)
@@ -342,16 +342,17 @@ export function teslaCoil({ t = 0 } = {}) {
   // roof plate: violet enamel with an iron rim
   const yr = yb + Hc;
   root.add(K.box(2 * C + 0.06, 0.03, 2 * C + 0.06, iron, 0.008, 0, yr, 0));
-  root.add(K.box(2 * C + 0.03, 0.022, 2 * C + 0.03, vio, 0.006, 0, yr + 0.03, 0));
+  root.add(K.box(2 * C + 0.035, 0.022, 2 * C + 0.035, vio, 0.006, 0, yr + 0.03, 0));
+  root.add(K.box(2 * C - 0.03, 0.026, 2 * C - 0.03, iron, 0.006, 0, yr + 0.03, 0));
   // two porcelain insulator stacks on the roof, violet caps
-  const Hi = 0.17, xs = 0.085, top = yr + 0.052 + Hi + 0.03;
+  const Hi = 0.22, xs = 0.09, top = yr + 0.052 + Hi + 0.03;
   for (const sx of [-1, 1]) {
     root.add(K.at(K.bcyl(0.045, 0.02, brass, 0.004, 12), sx * xs, yr + 0.052, 0));
     const st = insulator(Hi, por, vioB); st.position.set(sx * xs, yr + 0.052, 0); root.add(st);
   }
   // copper horns: from each cap, up and outwards in a V
   const horn = (sx) => [[sx * xs, top - 0.01, 0], [sx * (xs - 0.01), top + 0.06, 0], [sx * (xs + 0.03), top + 0.13, 0], [sx * (xs + 0.1), top + 0.2, 0]];
-  for (const sx of [-1, 1]) root.add(K.taper(horn(sx), 0.014, 0.009, cu, 16, 8));
+  for (const sx of [-1, 1]) root.add(K.taper(horn(sx), 0.022, 0.013, cu, 16, 8));
   // cables from the winding's top cheek to the stack bases, and small insulators on the plinth front
   for (const sx of [-1, 1]) root.add(K.tube([[sx * 0.06, yb + Hw, 0.08], [sx * 0.1, yr - 0.02, 0.13], [sx * xs, yr + 0.06, 0.04]], 0.008, K.rubber(), 12, 6));
   for (const sx of [-1, 1]) { const st = insulator(0.08, por, vioB); st.position.set(sx * 0.2, yb, 0.2); root.add(st); }

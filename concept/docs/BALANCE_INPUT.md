@@ -121,3 +121,7 @@ Ruling repeated: the core's own area hits (blast, pulse, pool tick, beam) are ex
 - Constraints: Arc Welder `armour_ignore` must stay 0.5 (the core flag halves armour); `storm.thunder.1.falloff` and `storm.fork.3.falloff` are not read; Leaping Arc `jump` cannot go below roughly 2.5 tiles (lane rows are 3 tiles apart); FINAL.md says Overload 25% while data and code say 40%.
 - Storm card lines with typed-in numbers: Fork `{1+2*chain}` (types the split as 2 and ignores the 48 cap), Leaping Arc, Storm Tree, Thunderclap, Thunderhead, Arc Welder, Static Charge, Overload, and the player lines.
 
+## Small addition for the simulation agent: three new sounds (added after the restart)
+
+Exported from `src/audio-map.ts`: `massKillSound(count, age)` (null below `MASS_KILL_MIN = 12`; 12 to 35 small, 36 to 119 mid, 120 or more big; play once at the end of a step with that many kills, in addition to single death sounds); `ageBossDeathSound(age)` (for age bosses only, instead of the generic boss death); `epicQueuedSound()` (when an epic perk is queued). `world_age`, `tech_level`, advance and ability sounds are currently played by both `game.ts` and the UI shell: decide one owner each (lead's preference: the game owns sounds for things that happen in the simulation, the shell owns sounds for taps).
+

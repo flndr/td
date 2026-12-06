@@ -173,3 +173,18 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-tier.on .lab-tier-n { background: var(--pt); border-color: var(--pt); color: #070812; }
 .lab-tier b { font-size: 13px; }
 .lab-tip { margin: -2px 0 6px; }
+/* round 2: lanes 1-4, sharing */
+.lab-top-b { display: flex; gap: 6px; }
+.lab-top-b .lab-btn { padding: 0 10px; }
+.lab-banner { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; margin-bottom: 6px; border: 1px solid rgba(255, 210, 63, 0.5); border-radius: 10px; color: var(--gold); font-size: 12px; line-height: 15px; background: rgba(255, 210, 63, 0.06); }
+.lab-banner span { flex: 1; }
+.lab-addlane { width: 100%; margin-bottom: 8px; border-style: dashed; color: var(--muted); font-size: 13px; }
+.lab-x { flex: none; width: 44px; height: 30px; margin: -4px -8px -4px 0; border: 0; background: none; color: var(--muted); font-size: 14px; cursor: pointer; }
+.lab-inc { font-style: normal; color: #b6f06a; font-size: 11px; }
+.lab-share-b { display: flex; gap: 8px; margin: 12px 0 6px; }
+.lab-share-b .lab-btn { flex: 1; }
+.lab-msg { margin: 8px 0; font-size: 13px; line-height: 17px; color: #b6f06a; }
+.lab-msg.warn { color: var(--gold); }
+.lab-area { width: 100%; margin: 6px 0; padding: 8px; border-radius: 10px; border: 1.5px solid var(--line2); background: #05060e; color: var(--text); font: 12px/16px ui-monospace, Menlo, monospace; resize: vertical; -webkit-user-select: text; user-select: text; }
+.lab-area.hidden { display: none; }
+.lab-paste { font-size: 16px; line-height: 20px; } /* 16 px: iOS does not zoom into the field */

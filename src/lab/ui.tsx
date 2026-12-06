@@ -226,7 +226,7 @@ function Compare() {
       {st.map((s, i) => {
         const v = vals[i];
         const w = isFinite(v) && top > 0 ? Math.max(1, (v / top) * 100) : 0;
-        const isBest = isFinite(v) && v === best && finite.length > 0;
+        const isBest = isFinite(v) && v === best && finite.length > 0 && (m.low || best > 0);
         const rel = isBest ? 'best' : isFinite(v) && best > 0 ? (m.low ? `+${((v / best - 1) * 100).toFixed(0)}%` : relText(v / best)) : '';
         return (
           <div class="lab-bar-row" key={i} style={{ '--lc': LANE_COL[i] }}>

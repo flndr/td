@@ -435,11 +435,17 @@ function Changes({ diff, level: l, t }: { diff: Numbers.Diff | null | undefined;
   if (diff === null) return <p class="ms-chg-wait">The game has no figures for it.</p>;
   const names = new Set(diff.effects.map((e) => e.name));
   const lines = diff.changes.filter((c) => !(c.before === null && names.has(c.label)));
+  // the tier's own effect repeats its card line: show only what the sheet adds (its numbers)
+  const effects = diff.effects.map((e) => {
+    const own = e.name === t.name && e.text.startsWith(t.line);
+    const rest = own ? e.text.slice(t.line.length).trim().replace(/^\((.*)\)$/, '$1') : e.text;
+    return { key: e.name, name: own ? 'On the sheet' : e.name, text: rest };
+  }).filter((e) => e.text);
   const g = l.grades[t.column];
   return (
     <div class="ms-chg">
       <span class="ms-chg-h">What it changes <small>on {l.title} {g?.numeral}</small></span>
-      {lines.length === 0 && diff.effects.length === 0 && <span class="ms-chg-none">Nothing the sheet shows for a machine alone on the board.</span>}
+      {lines.length === 0 && effects.length === 0 && <span class="ms-chg-none">Nothing the sheet shows for a machine alone on the board.</span>}
       {lines.length > 0 && (
         <ul>
           {lines.map((c) => (
@@ -450,12 +456,7 @@ function Changes({ diff, level: l, t }: { diff: Numbers.Diff | null | undefined;
           ))}
         </ul>
       )}
-      {diff.effects.map((e) => {
-        // the tier's own effect repeats its card line: show only what the sheet adds (its numbers)
-        const own = e.name === t.name && e.text.startsWith(t.line);
-        const rest = own ? e.text.slice(t.line.length).trim().replace(/^\((.*)\)$/, '$1') : e.text;
-        return rest ? <p key={e.name} class="ms-eff"><b>{own ? 'On the sheet' : e.name}</b> {rest}</p> : null;
-      })}
+      {effects.map((e) => <p key={e.key} class="ms-eff"><b>{e.name}</b> {e.text}</p>)}
     </div>
   );
 }

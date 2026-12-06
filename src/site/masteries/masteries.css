@@ -138,7 +138,9 @@ html { scroll-padding-top: calc(var(--s-nav-h) + var(--s-sat) + 62px); }
 .ms-chg-h small { display: inline; font-size: 10.5px; letter-spacing: 0.04em; text-transform: none; color: var(--s-muted2); margin-left: 4px; }
 .ms-chg ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .ms-chg li { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--s-muted); padding: 1px 0; }
-.ms-chg li > span:last-child { text-align: right; white-space: nowrap; }
+.ms-chg li { flex-wrap: wrap; }
+.ms-chg li > span:first-child { flex: 1 1 7em; min-width: 0; }
+.ms-chg li > span:last-child { text-align: right; margin-left: auto; overflow-wrap: anywhere; }
 .ms-chg s { color: var(--s-muted2); text-decoration-thickness: 1px; }
 .ms-chg li.is-up b { color: #7ee08a; }
 .ms-chg li.is-down b { color: #ff8a7a; }

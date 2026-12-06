@@ -12,7 +12,7 @@ import { TM_SPUN } from '../src/data/marks';
 import { MAX_SLOW, SCENERY_TILES } from '../src/config';
 import type { Game } from '../src/game';
 import type { PathIx, Tower } from '../src/types';
-import { dummy, fireSound, recorder, rich, run, type Rec } from './helpers';
+import { fireSound, recorder, rich, run, type Rec } from './helpers';
 import { spots } from '../scripts/bots';
 import { AGES } from '../src/audio-map';
 import { fmtNum } from '../src/abilities/cards';
@@ -554,14 +554,39 @@ function sample(p: Play, w: Watch): void {
     if (time < e.slowUntil) { w.slowSeen++; if (e.slow > w.slow) w.slow = e.slow; }
   }
 }
-/** Real waves from `wave`, calling the next one whenever fewer than `keep` enemies are alive. */
-function play(p: Play, w: Watch | null, seconds: number, wave: number, keep = 200): void {
-  const { g } = p;
-  inner(g).gold = 0;
-  inner(g).wave = wave;
-  g.start();
+/** Lane distances (lane points) within `frac` of t's range, nearest the entrance first. */
+function laneInRange(g: Game, t: Tower, frac = 0.9): number[] {
+  const out: number[] = [], p = g.path, r = t.s.range * frac;
+  for (let i = 0; i < p.n; i++) if ((p.px[i] - t.x) ** 2 + (p.py[i] - t.y) ** 2 <= r * r) out.push(i * 0.05);
+  return out;
+}
+const TOUGH = 1e15;
+/** A stationary enemy at lane distance d with health hp (no shield), independent of wave toughness. */
+function still(g: Game, type: 'mite' | 'brute' | 'boss', d: number, off: number, hp: number): SimEnemy {
+  const e = g.spawnAt(type, d, off, 1) as SimEnemy;
+  e.speed = 0; e.hp = e.maxHp = e.maxHp0 = hp; e.shield = e.maxShield = 0;
+  return e;
+}
+/**
+ * The situation the tiers need, set up directly instead of through waves (whose toughness keeps being tuned):
+ * `spread` tough enemies along the lane in range, a `cluster` of tough ones at the farthest lane point in range
+ * (so lines, pierces and bounces have company), and `weak` enemies kept topped up that die in a hit or two
+ * (kills for Shrapnel). Runs `seconds` without sending waves; towers fire anyway.
+ */
+function field(p: Play, w: Watch | null, seconds: number, o: { spread?: number; cluster?: number; weak?: number } = {}): void {
+  const { g, t } = p;
+  const ds = laneInRange(g, t);
+  expect(ds.length).toBeGreaterThan(0);
+  const spread = o.spread ?? 10, cluster = o.cluster ?? 0, weakN = o.weak ?? 0;
+  for (let i = 0; i < spread; i++) still(g, i % 4 === 0 ? 'brute' : 'mite', ds[Math.floor((i + 0.5) * ds.length / spread)], ((i % 3) - 1) * 0.1, TOUGH);
+  const far = ds[ds.length - 1];
+  for (let i = 0; i < cluster; i++) still(g, 'mite', far - i * 0.03, ((i % 3) - 1) * 0.04, TOUGH);
+  const weak: SimEnemy[] = [];
   for (let i = 0; i < Math.round(seconds * 60); i++) {
-    if (g.canCall && g.enemies.length < keep) g.callWave();
+    if (weakN > 0 && i % 15 === 0) {
+      for (let k = weak.length - 1; k >= 0; k--) if (!weak[k].alive) weak.splice(k, 1);
+      while (weak.length < weakN) weak.push(still(g, 'mite', ds[(i / 15 + weak.length * 7) % ds.length], 0, t.s.dmg * 1.5));
+    }
     g.step(1 / 60);
     if (w && i % 6 === 0) sample(p, w);
   }
@@ -569,12 +594,12 @@ function play(p: Play, w: Watch | null, seconds: number, wave: number, keep = 20
 const A: PathIx = 0, B: PathIx = 1, C: PathIx = 2;
 
 describe('real game: each path to its showpiece', () => {
-  test('Volley 5: several targets, bounces, fragments and Barrage bursts in real waves', () => {
+  test('Volley 5: several targets, bounces, fragments and Barrage bursts in the real game', () => {
     const p = setup([A, A, A, A, A]);
     const w = watch(p);
     expect(p.t.s.multi).toBe(N.v2);
     expect(p.t.hk.listensDeaths).toBe(true);
-    play(p, w, 40, 20);
+    field(p, w, 20, { spread: 12, cluster: 6, weak: 6 });
     expect(w.shots).toBeGreaterThan(50);
     expect(p.t.kills).toBeGreaterThan(0);
     expect(p.r.calls['ability_shooter.volley.3'] ?? 0).toBeGreaterThan(0);
@@ -590,7 +615,13 @@ describe('real game: each path to its showpiece', () => {
   test('Hailstorm 5: spins up to full speed, white-hot, sets Burning; Shred cracks up to its cap', () => {
     const p = setup([B, B, B, B, B]);
     const w = watch(p);
-    play(p, w, 40, 40);
+    // keeps firing at tough targets: the spin-up rule alone decides when the cap is reached
+    const full = N.fsMax / N.wuPer;
+    field(p, w, full * 0.5, { spread: 6, cluster: 4 });
+    expect(p.t.dynRate).toBeGreaterThan(1);
+    expect(p.t.dynRate).toBeLessThan(1 + N.fsMax);
+    expect(p.t.marks & TM_SPUN).toBe(0);
+    field(p, w, full * 0.5 + 3, { spread: 0, cluster: 0 });
     expect(p.t.dynRate).toBeCloseTo(1 + N.fsMax);
     expect(p.t.marks & TM_SPUN).toBeTruthy();
     expect(w.burnSeen).toBeGreaterThan(0);
@@ -603,7 +634,7 @@ describe('real game: each path to its showpiece', () => {
   test('Longshot 5 (the Lighthouse): pinning slows, piercing lines, golden shots, armour ignored', () => {
     const p = setup([C, C, C, C, C], 4);
     const w = watch(p);
-    play(p, w, 40, 40);
+    field(p, w, 20, { spread: 8, cluster: 1 + N.dN + 4 });
     expect(w.slowSeen).toBeGreaterThan(0);
     expect(w.slow).toBeLessThanOrEqual(N.pinSlow + 1e-9);
     expect(p.r.calls['ability_shooter.longshot.5'] ?? 0).toBeGreaterThan(0);
@@ -612,9 +643,8 @@ describe('real game: each path to its showpiece', () => {
     expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
     // armour: a heavily armoured stationary brute takes the full shot, not the 30% floor
     const q = setup([C, C, C, C, C], 4);
-    const br = dummy(q.g, 'brute', q.t.x + 1, q.t.y + 1, 0, 120) as SimEnemy;
-    expect(br.armor).toBeGreaterThan(q.t.s.dmg * 10);
-    q.g.start();
+    const br = still(q.g, 'brute', laneInRange(q.g, q.t)[0], 0, TOUGH);
+    br.armor = q.t.s.dmg * 20;
     for (let i = 0; i < 120 && br.hp === br.maxHp; i++) q.g.step(1 / 60);
     expect(br.maxHp - br.hp).toBeGreaterThanOrEqual(q.t.s.dmg * 0.99);
   });
@@ -625,7 +655,7 @@ describe('real game: dream builds and a mix', () => {
     const p = setup([B, B, A, A, A]);
     expect([...p.t.paths]).toEqual([3, 2, 0]);
     const w = watch(p);
-    play(p, w, 30, 40);
+    field(p, w, N.wuMax / N.wuPer + 4, { spread: 6, cluster: 6 });
     expect(p.t.s.multi).toBe(N.v2);
     expect(p.t.dynRate).toBeCloseTo(1 + N.wuMax);
     expect(p.r.calls['ability_shooter.volley.3'] ?? 0).toBeGreaterThan(0);
@@ -636,10 +666,8 @@ describe('real game: dream builds and a mix', () => {
     const p = setup([B, A, B, B, B]);
     expect([...p.t.paths]).toEqual([1, 4, 0]);
     const w = watch(p);
-    const boss = dummy(p.g, 'boss', p.t.x + 0.6, p.t.y + 0.6, 0, 150) as SimEnemy;
-    boss.hp = boss.maxHp = 1e15;
-    p.g.start();
-    run(p.g, 20);
+    const boss = still(p.g, 'boss', laneInRange(p.g, p.t)[0], 0, TOUGH);
+    run(p.g, FOCUS_N / p.t.s.rate + 5);
     expect(boss.alive).toBe(true);
     // Focus Fire: the per-shot damage passed to hurt() climbs to its cap (spare shots are Triple Shot only)
     const first = w.dmgArgs[0], last = w.dmgArgs[w.dmgArgs.length - 1];
@@ -652,7 +680,24 @@ describe('real game: dream builds and a mix', () => {
     const p = setup([A, B, C, A, C]);
     expect([...p.t.paths]).toEqual([2, 1, 2]);
     const w = watch(p);
-    play(p, w, 30, 30);
+    // the lane point in range with the most lane behind it on the shot's line (geometry, not wave toughness)
+    const { g, t } = p;
+    let best = { d: -1, behind: [] as number[] };
+    for (const d of laneInRange(g, t)) {
+      const i = Math.round(d / 0.05), px = g.path.px[i], py = g.path.py[i];
+      const l = Math.hypot(px - t.x, py - t.y) || 1, ux = (px - t.x) / l, uy = (py - t.y) / l;
+      const behind: number[] = [];
+      for (let j = 0; j < g.path.n; j++) {
+        const ox = g.path.px[j] - px, oy = g.path.py[j] - py, a = ox * ux + oy * uy;
+        if (a > 0.2 && a < N.pL * 0.9 && Math.abs(ox * uy - oy * ux) < 0.25) behind.push(j * 0.05);
+      }
+      if (behind.length > best.behind.length) best = { d, behind };
+    }
+    expect(best.behind.length).toBeGreaterThan(0);
+    g.setMode(t, 'strong'); // the main targets are the toughest: T2 of them at that point
+    for (let i = 0; i < T2; i++) still(g, 'mite', best.d, 0, TOUGH * 2);
+    for (let i = 0; i < N.pN; i++) still(g, 'mite', best.behind[Math.floor((i + 0.5) * best.behind.length / N.pN)], 0, TOUGH);
+    field(p, w, 5, { spread: 0 });
     expect(p.t.s.multi).toBe(N.v2);
     expect(w.maxHits).toBeGreaterThan(T2);        // pierce hits on top of the targets
     expect(w.maxHits).toBeLessThanOrEqual(T2 * (1 + N.pN));
@@ -673,9 +718,8 @@ describe('real game: limits', () => {
   test('at the live-enemy cap Pinning Fire slows nothing; damage keeps working', () => {
     const p = setup([C, C, C, A, A], 4);
     const { g, t } = p;
-    for (let i = 0; i < 450; i++) dummy(g, 'mite', 1 + (i % 30) * 0.3, 2.5, 0, 200);
-    for (const e of g.enemies as SimEnemy[]) e.speed = 0;
-    g.start();
+    const ds = laneInRange(g, t);
+    for (let i = 0; i < 450; i++) still(g, 'mite', i < 60 ? ds[i % ds.length] : 1 + (i % 300) * 0.1, 0, TOUGH);
     run(g, 3);
     expect(inner(g).full).toBe(true);
     expect(t.dealt).toBeGreaterThan(0);
@@ -685,10 +729,8 @@ describe('real game: limits', () => {
   test('tracers: coalesced per target slot, thinned to a stream at high fire rates', () => {
     const p = setup([B, B, B, B, B]);
     const { g, r, t } = p;
-    const e = dummy(g, 'mite', t.x + 0.5, t.y + 1, 0, 150) as SimEnemy;
-    e.hp = e.maxHp = 1e15;
-    g.start();
-    run(g, 8); // spin up
+    still(g, 'mite', laneInRange(g, t)[0], 0, TOUGH);
+    run(g, N.fsMax / N.wuPer + 2); // spin up
     expect(t.s.rate * t.dynRate).toBeGreaterThan(15);
     const lines = () => (r.calls.tracer ?? 0) + (r.calls.beam ?? 0);
     const before = lines(), shots = t.dealt;
@@ -701,10 +743,8 @@ describe('real game: limits', () => {
   test('sound: the fire sound at most once per tower per 60 ms', () => {
     const p = setup([B, B, B, B, B]);
     const { g, r, t } = p;
-    const e = dummy(g, 'mite', t.x + 0.5, t.y + 1, 0, 150) as SimEnemy;
-    e.hp = e.maxHp = 1e15;
-    g.start();
-    run(g, 8);
+    still(g, 'mite', laneInRange(g, t)[0], 0, TOUGH);
+    run(g, N.fsMax / N.wuPer + 2);
     const name = fireSound('shooter', AGES[t.age]);
     const n0 = r.sounds.filter((x) => x === name).length;
     run(g, 1);
@@ -716,7 +756,10 @@ describe('real game: limits', () => {
   test('Volley 5 at the live cap: never more than the hit cap per shot, slows within the cap', () => {
     const p = setup([A, A, A, A, A]);
     const w = watch(p);
-    play(p, w, 30, 60, 450);
+    const ds = laneInRange(p.g, p.t);
+    for (let i = 0; i < 450; i++) still(p.g, 'mite', i < 120 ? ds[i % ds.length] : 1 + (i % 300) * 0.1, ((i % 5) - 2) * 0.06, TOUGH);
+    field(p, w, 5, { spread: 0 });
+    expect(inner(p.g).full).toBe(true);
     expect(w.maxHits).toBeLessThanOrEqual(HIT_CAP);
     expect(w.slow).toBeLessThanOrEqual(MAX_SLOW);
   });
@@ -789,9 +832,7 @@ describe('real game: pick cards tell the truth', () => {
     }
   });
 
-  // KNOWN FALSE CARD (data, not this module): Firestorm's line says "fires at triple speed", but its Wind-Up cap
-  // (windup_max) makes full spin x(1 + windup_max). Marked failing until abilities.json fixes the line, e.g.
-  // "At full spin it fires {{1+windup_max}}x as fast ...": then turn this back into a plain test.
+  // Firestorm's full spin is x(1 + windup_max); its line must say so (it once said "triple" after a retune).
   test('Firestorm card line names its real full-spin speed', () => {
     const line = TIERS['shooter.hailstorm.5'].line;
     const v = 1 + N.fsMax;

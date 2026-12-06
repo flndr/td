@@ -205,16 +205,25 @@ export function hpScale(w: number): number {
  *  falling linearly to x1 at wave EARLY_HP.until, so the late game is unchanged. Kill gold x EARLY_HP.gold on the
  *  same curve, so a player who spends everything keeps up while one who stands still falls behind. hpScale carries the regular factor;
  *  bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { start: 4, mul: 6, boss: 1.6, gold: 1.8, peak: 45, until: 90 };
-/** The factor m at wave w: from `start` (regular health) or m (boss, gold) at wave 1 up to m at the peak, then
- *  falling linearly to x1 at `until`. */
-function fade(m: number, w: number, start = m): number {
+export const EARLY_HP = { boss: 1.6, gold: 1.8, peak: 45, until: 90 };
+/** Regular health factor per band of ten waves (at the band's middle wave: 5, 15, 25, ...; linear between them,
+ *  x1 from wave 100 on), fitted to the mixed bot so that the gate loses a little more strength in every band
+ *  (third pass, "no cliffs"). TUNE. */
+export const HP_BANDS: readonly number[] = [5.3, 6.4, 6.6, 8.8, 9.4, 8, 4.7, 2.2, 1.3, 1];
+/** The factor m at wave w for bosses and gold: m from wave 1 to the peak, then falling linearly to x1 at `until`. */
+function fade(m: number, w: number): number {
   const { peak, until } = EARLY_HP;
   if (w >= until) return 1;
-  if (w <= peak) return start + (m - start) * (Math.max(1, w) - 1) / (peak - 1);
+  if (w <= peak) return m;
   return 1 + (m - 1) * (until - w) / (until - peak);
 }
-export function earlyHp(w: number): number { return fade(EARLY_HP.mul, w, EARLY_HP.start); }
+export function earlyHp(w: number): number {
+  const x = (Math.max(1, w) - 5) / 10;
+  if (x <= 0) return HP_BANDS[0];
+  const i = Math.floor(x);
+  if (i >= HP_BANDS.length - 1) return 1;
+  return HP_BANDS[i] + (HP_BANDS[i + 1] - HP_BANDS[i]) * (x - i);
+}
 export function bossHpMul(w: number): number { return fade(EARLY_HP.boss, w) / earlyHp(w); }
 export const HP_KNEE = 10;
 export const HP_LATE = 1.04;

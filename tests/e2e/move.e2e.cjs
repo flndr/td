@@ -82,7 +82,8 @@ const P = process.env.PFX || 'move-';
 
   // 5. not enough gold
   await ev(() => { window.__td.game.gold = 0; });
-  await tile(free[0] === 2 ? 3 : 2, 5, 450);
+  const f2 = await ev(() => { const g = window.__td.game; for (let r = 4; r < 12; r++) for (let c = 0; c < 10; c++) if (g.canBuild(c, r)) return [c, r]; return null; });
+  await tile(f2[0], f2[1], 450);
   const poor = await page.locator('.move-chip').innerText().catch(() => '');
   await tapS('.move-chip', 400);
   const why2 = await ev(() => (document.querySelector('.ag-tray-alert') || {}).textContent || '');

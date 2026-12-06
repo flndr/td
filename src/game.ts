@@ -459,23 +459,24 @@ export class Game implements GameApi {
     const x = t as TowerX;
     const dyn = (x.dynDmg ?? 1) * (x.dynRate ?? 1) * (x.dynDmgIn ?? 1) * (x.dynRateIn ?? 1);
     switch (t.type) {
-      case 'shooter': return s.dmg * s.rate * (1 + s.multi) * critF * echo * dyn;
-      case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
+      case 'shooter': case 'bombard': case 'snare': case 'marksman': return s.dmg * s.rate * critF * echo * dyn;
       case 'storm': {
-        // hits per shot from the tiers (Fork: a tree, falloff per generation; Storm Tree / Thunderclap: none)
-        const cap = shotCap(x);
-        const fork = hasTier(t, 'storm.fork.1'), tree = hasTier(t, 'storm.fork.3');
-        const flat = tree || hasTier(t, 'storm.thunder.1');
-        let sum = 0, f = 1, n = 0, gen = 1;
-        while (n < cap) {
-          const k = Math.min(cap - n, gen);
-          sum += k * f; n += k;
-          if (!flat) f = Math.max(0.3, f * 0.85);
-          gen = fork ? gen * (tree && n === 1 ? 3 : 2) : 1;
-        }
-        return s.dmg * s.rate * critF * echo * sum * dyn;
+        // a lone target: the first strike, plus Rebound's spare jumps at 80% (storm.thunder.2)
+        const rebound = hasTier(t, 'storm.thunder.2') ? 1 + 0.8 * Math.max(0, s.chain) : 1;
+        return s.dmg * s.rate * critF * echo * rebound * dyn;
       }
       case 'plague': return s.dmg * 2 * dyn;
+      default: return 0;
+    }
+  }
+
+  hitsPerShot(t: Tower): number {
+    const s = t.s;
+    switch (t.type) {
+      case 'shooter': return 1 + s.multi;
+      case 'bombard': case 'marksman': return s.falloff ?? SPLASH_SOFTCAP;
+      case 'storm': return shotCap(t as TowerX);
+      case 'snare': case 'plague': return Infinity;
       default: return 0;
     }
   }

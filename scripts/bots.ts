@@ -184,11 +184,20 @@ function place(g: GameApi, type: TowerId, c: number, r: number): boolean {
 
 /** Rough number of enemies a shot of this tower affects, for comparing upgrade value. */
 const SPLASH: Record<TowerId, number> = { shooter: 1, bombard: 3, snare: 4, storm: 1, marksman: 4, plague: 3, rally: 0, treasury: 0 };
+/** dps(t) is a single-target figure (fourth pass); a bot values a tower by about what it does to a crowd: the
+ *  family's SPLASH, Twin-Link's extra targets for a Shooter, and for a Storm the hits its chain makes (at most 4,
+ *  with falloff). */
+function crowdDps(g: GameApi, t: Tower): number {
+  const d = g.dps(t);
+  if (t.type === 'shooter') return d * (1 + t.s.multi);
+  if (t.type === 'storm') { const h = g.hitsPerShot ? g.hitsPerShot(t) : 1 + t.s.chain; return d * Math.min(4, 0.3 + 0.7 * h); }
+  return d * SPLASH[t.type];
+}
 
 /** Estimated value per gold of one level of a track (dps-like units). */
 function upgradeValue(g: GameApi, t: GameApi['towers'][number], k: Track): number {
   const step = TRACK_STEP[t.type][k].step;
-  const dps = g.dps(t) * SPLASH[t.type];
+  const dps = crowdDps(g, t);
   if (t.type === 'treasury') {
     if (k === 0) return t.s.income * t.s.rate * step * 25;
     if (k === 1) return t.s.income * t.s.rate * step * 25;
@@ -198,7 +207,7 @@ function upgradeValue(g: GameApi, t: GameApi['towers'][number], k: Track): numbe
     let sum = 0;
     for (const o of g.towers) {
       if (o.type === 'rally' || o.type === 'treasury') continue;
-      if (Math.hypot(o.x - t.x, o.y - t.y) <= t.s.range) sum += g.dps(o) * SPLASH[o.type];
+      if (Math.hypot(o.x - t.x, o.y - t.y) <= t.s.range) sum += crowdDps(g, o);
     }
     return k === 0 ? sum * step * 0.5 : k === 1 ? sum * step * 0.5 : 0;
   }
@@ -334,7 +343,7 @@ function spendDown(g: GameApi, advance: boolean): void {
           if (!advance) continue;
           const a = g.advanceQuote(t);
           if (!a.ready || !a.afford) continue;
-          const v = (g.dps(t) * SPLASH[t.type] + 1) / a.cost; // an age step doubles the tower
+          const v = (crowdDps(g, t) + 1) / a.cost; // an age step doubles the tower
           if (!best || v > best.v) best = { t, k: -1, v };
           continue;
         }

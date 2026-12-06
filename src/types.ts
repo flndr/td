@@ -411,7 +411,15 @@ export interface GameApi extends RenderState {
   swapQuote?(a: Tower, b: Tower): MoveQuote;
   swapTowers?(a: Tower, b: Tower): boolean;
   setMode(t: Tower, mode: TargetMode): void;
-  dps(t: Tower): number;               // rough damage per second for display; 0 for Rally and Treasury
+  // Damage per second against ONE enemy (fourth pass: the same meaning for every family; 0 for Rally and Treasury).
+  // Shooter: its shots on one target (Twin-Link's extra targets not counted); Bombard, Snare, Marksman: one enemy
+  // in the blast, pulse or beam; Storm: the first strike (plus Rebound's strikes on a lone target); Plague: what one
+  // enemy standing in its pools takes (pool plus lingering poison).
+  dps(t: Tower): number;
+  /** How many enemies one shot can hurt at full strength (up to): Twin-Link targets, the blast's crowd falloff,
+   *  the beam's crowd per crossing, the chain or tree, Infinity for pools and pulses (every enemy inside). With
+   *  dps(t) the panel can say "X per second, up to N targets"; never multiply the two. 0 for Rally and Treasury. */
+  hitsPerShot?(t: Tower): number;
 
   start(): void;                       // sends wave 1
   nextWave(): WaveDef;                 // recipe of the wave that goes out next

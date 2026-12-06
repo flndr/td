@@ -346,7 +346,7 @@ const SCENES: Scene[] = [
     tick(f, _i, s) { feed(f, 10, 3000); s.view?.ghost({ weapon: 'railgun', c: 4, r: 2, ok: false, range: 4 }); },
   },
   {
-    name: 'stress', proxy: true,
+    name: 'stress',
     setup(f) {
       const spots: [number, number][] = [];
       for (let r = 0; r < f.rows; r++) for (let c = 0; c < f.cols; c++) if (f.buildable(c, r)) spots.push([c, r]);
@@ -364,8 +364,9 @@ const SCENES: Scene[] = [
       if (es.length < 10) return;
       const tw = (w: WeaponId) => f.towers.find((t) => t.weapon === w);
       // what the mechanics will add: blasts, chains, discharges
-      if (every(s, 'x', 0.12, dt)) { const e = es[Math.floor(Math.random() * es.length)]; inj.ev('explosion', { x: e.x, y: e.y, r: 0.8 + Math.random(), tower: tw('cannon')?.id ?? -1, name: 'cannon.blast' }); }
-      if (every(s, 'c', 0.05, dt)) {
+      const NO = params.get('no') ?? '';
+      if (!NO.includes('x') && every(s, 'x', 0.12, dt)) { const e = es[Math.floor(Math.random() * es.length)]; inj.ev('explosion', { x: e.x, y: e.y, r: 0.8 + Math.random(), tower: tw('cannon')?.id ?? -1, name: 'cannon.blast' }); }
+      if (!NO.includes('c') && every(s, 'c', 0.05, dt)) {
         const i = Math.floor(Math.random() * (es.length - 4));
         for (let k = 0; k < 3; k++) inj.ev('chain', { x: es[i + k].x, y: es[i + k].y, x1: es[i + k + 1].x, y1: es[i + k + 1].y, enemy: es[i + k + 1].id, tower: tw('arc')?.id ?? -1, name: 'arc.chain' });
       }
@@ -395,6 +396,17 @@ function start(name: string): void {
   inj = new Inject();
   st = { t: 0, acc: {}, sel: null, view: null, ids: [] };
   scene.setup(fight, inj, st);
+  if (!scene.proxy) {
+    // events only: patch the instance (no proxy in the way of the measured path)
+    const orig = fight.drainEvents.bind(fight);
+    const buf: FightEvent[] = [];
+    fight.drainEvents = () => {
+      const a = orig();
+      if (!inj.events.length) return a;
+      buf.length = 0; for (const e of a) buf.push(e); for (const e of inj.events) buf.push(e); inj.events = [];
+      return buf;
+    };
+  }
   const F: Fight = scene.proxy ? wrap(fight, inj) : fight;
   view = createBoardView(canvas, F, { base: '/', quality: params.get('low') ? 'low' : 'high' });
   st.view = view;

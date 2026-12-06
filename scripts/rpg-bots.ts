@@ -3,7 +3,7 @@
 //
 //   bun scripts/rpg-bots.ts                       every policy, 2 seeds, each weapon in turn
 //   bun scripts/rpg-bots.ts --policy=specialist --weapon=gunner --seeds=3 --max=200
-//   bun scripts/rpg-bots.ts --pace                the pace table only (levels 10, 20, 30, 40)
+//   bun scripts/rpg-bots.ts --pace                the pace (levels 10, 20, 30, 40) on a board at half health
 //
 // Policies:
 // - none:        places towers and trains; never spends a point.
@@ -46,6 +46,8 @@ export interface BotResult {
   /** Damage by source over all towers: 'direct' or a mechanic name. */
   bySource: Record<string, number>;
   dropped: number;
+  /** What the loop guards refused, by reason. */
+  droppedBy: Record<string, number>;
   msPerTick: number;
 }
 
@@ -168,11 +170,17 @@ export function runBot(policy: BotPolicy, seed: number, opts: { maxWave?: number
   return {
     policy: policy.name, weapons: policy.weapons.join('/'), seed, wave: f.wave, seconds: Math.round(f.time),
     towers: f.towers.length, levels: f.towers.map((t) => t.level), pace, bySource, dropped: f.stats.dropped,
+    droppedBy: { ...(f.stats.droppedBy ?? {}) },
     msPerTick: (performance.now() - t0) / Math.max(1, ticks),
   };
 }
 
 /* ---------------------------------------------------------------- the table */
+
+function dropText(r: BotResult): string {
+  const top = Object.entries(r.droppedBy).filter(([k]) => k !== 'events').sort((a, b) => b[1] - a[1]).slice(0, 2);
+  return top.length ? `${r.dropped} (${top.map(([k, v]) => `${k} ${v}`).join(', ')})` : String(r.dropped);
+}
 
 export function table(rows: BotResult[]): string {
   const head = ['policy', 'weapons', 'seed', 'wave', 'time', 'towers', 'levels min/avg/max', 'L10/20/30/40 at wave', 'top sources', 'dropped', 'ms/tick'];
@@ -180,7 +188,7 @@ export function table(rows: BotResult[]): string {
     const lv = r.levels.length ? `${Math.min(...r.levels)}/${(r.levels.reduce((a, b) => a + b, 0) / r.levels.length).toFixed(1)}/${Math.max(...r.levels)}` : '-';
     const total = Object.values(r.bySource).reduce((a, b) => a + b, 0) || 1;
     const top = Object.entries(r.bySource).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${k} ${Math.round((100 * v) / total)}%`).join(', ');
-    return [r.policy, r.weapons, String(r.seed), String(r.wave), `${Math.floor(r.seconds / 60)}m`, String(r.towers), lv, r.pace.map((p) => p || '-').join('/'), top, String(r.dropped), r.msPerTick.toFixed(2)];
+    return [r.policy, r.weapons, String(r.seed), String(r.wave), `${Math.floor(r.seconds / 60)}m`, String(r.towers), lv, r.pace.map((p) => p || '-').join('/'), top, dropText(r), r.msPerTick.toFixed(2)];
   });
   const widths = head.map((h, i) => Math.max(h.length, ...lines.map((l) => l[i].length)));
   const fmt = (cells: string[]) => '| ' + cells.map((c, i) => c.padEnd(widths[i])).join(' | ') + ' |';
@@ -203,8 +211,14 @@ if (import.meta.main) {
   const weapons = arg('weapon', 'mix');
   const mix: WeaponId[] = weapons === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : [weapons as WeaponId];
   const rows: BotResult[] = [];
-  for (const name of pol === 'all' ? Object.keys(POLICIES) : [pol]) {
-    for (let s = 1; s <= seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave }));
+  if (process.argv.includes('--pace')) {
+    // the pace does not depend on enemy health (experience is a share of each wave's): an easier board lets the
+    // run last to level 40
+    for (let s = 1; s <= seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5 }));
+  } else {
+    for (const name of pol === 'all' ? Object.keys(POLICIES) : [pol]) {
+      for (let s = 1; s <= seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix }, s, { maxWave }));
+    }
   }
   console.log(table(rows));
 }

@@ -138,8 +138,8 @@ function powerBlock(w, h, d, zb, y0) {
   g.add(R.cbox(w, h, d, M.plateDark, { c: 0.03, b: 0.012 }, 0, y0, z));
   g.add(R.cbox(w * 0.86, h * 0.72, 0.03, M.plate2, { c: 0.024, b: 0.008 }, 0, y0 + h * 0.14, z - d / 2 - 0.006));
   const zr = z - d / 2 - 0.022;
-  g.add(R.onFace(R.vents(w * 0.56, h * 0.26, 4, { slotLit: 'cyan' }), [0, y0 + h * 0.72, zr], [0, 0, -1]));
-  g.add(R.onFace(R.strip(w * 0.5, 0.016, 'orange'), [0, y0 + h * 0.32, zr], [0, 0, -1]));
+  g.add(R.onFace(R.vents(w * 0.56, h * 0.26, 4, { lit: 'orange' }), [0, y0 + h * 0.74, zr], [0, 0, -1]));
+  g.add(R.onFace(R.strip(w * 0.4, 0.013, 'cyan'), [0, y0 + h * 0.32, zr], [0, 0, -1]));
   g.add(R.bolts([-w * 0.36, y0 + h * 0.2, zr], [w * 0.36, y0 + h * 0.2, zr], 4, [0, 0, -1], 0.0065));
   for (const sx of [-1, 1]) {
     g.add(R.onFace(R.inset(d * 0.6, h * 0.5, M.plate2, { c: 0.012 }), [sx * (w / 2 + 0.001), y0 + h * 0.78, z], [sx, 0, 0]));
@@ -149,7 +149,7 @@ function powerBlock(w, h, d, zb, y0) {
   const yc = y0 + h + 0.028;
   for (const sx of [-1, 1]) {
     g.add(R.cbox(0.05, 0.02, d * 0.5, M.dark, { c: 0.006 }, sx * w * 0.24, y0 + h - 0.004, z));
-    g.add(capacitor(0.026, z - d * 0.42, z + d * 0.42, sx * w * 0.24, yc, 2));
+    g.add(capacitor(0.026, z - d * 0.42, z + d * 0.42, sx * w * 0.24, yc, 1));
   }
   return { g, top: yc + 0.026, z, zr };
 }
@@ -306,10 +306,11 @@ function sweep() {
   head.add(K.at(R.prism(planIn, 0.026, M.plate, 0.009), 0, ybar + bh - 0.004, 0));
   head.add(K.at(R.prism(planIn.map(([x, z]) => [x * 0.9, z - 0.01]), 0.02, M.plateDark, 0.006), 0, ybar - 0.016, 0));
   head.add(R.onFace(R.inset(0.11, 0.07, M.plate2, { c: 0.014 }), [0, ybar + bh + 0.022, zb + 0.05], [0, 1, 0]));
+  for (const sx of [-1, 1]) head.add(R.onFace(R.inset(0.2, 0.05, M.plate2, { c: 0.012 }), [sx * 0.17, ybar + bh + 0.022, zb + 0.055], [0, 1, 0]));
   head.add(R.onFace(R.vents(0.08, 0.04, 3, { vertical: true, slotLit: 'cyan' }), [0, ybar + bh + 0.037, zb + 0.05], [0, 1, 0]));
   for (const sx of [-1, 1]) {
     // strips and bolts on the top plate
-    const s = R.strip(0.16, 0.014, 'orange'); R.onFace(s, [sx * 0.15, ybar + bh + 0.023, zb + 0.04], [0, 1, 0]); head.add(s);
+    const s = R.strip(0.15, 0.014, 'orange'); R.onFace(s, [sx * 0.17, ybar + bh + 0.039, zb + 0.055], [0, 1, 0]); head.add(s);
     head.add(R.bolts([sx * 0.06, ybar + bh + 0.023, zb + 0.005], [sx * 0.26, ybar + bh + 0.023, zb + 0.005], 4, [0, 1, 0], 0.0055));
     // radiator wings at both ends: a stack of horizontal fins
     const xw = sx * (half + 0.012);

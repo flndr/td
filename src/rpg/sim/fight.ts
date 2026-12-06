@@ -96,7 +96,7 @@ class En implements EnemyView {
 class ShotImpl implements Shot {
   tower = 0; delivery: Delivery = 'projectile'; kind: ProjectileKind | 'none' = 'bullet'; look = ''; cause: Cause = 'attack';
   target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
-  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0; sweep = false;
+  pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0; sweep = false; pick: 'near' | 'strong' = 'near';
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
   // internal: lineage and depth of the shot
   lineage = ATTACK_BIT; depth = 0; root = 0;
@@ -104,7 +104,7 @@ class ShotImpl implements Shot {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
-    this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.sweep = false; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
+    this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.sweep = false; this.pick = 'near'; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
     this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0;
     return this;
   }
@@ -1179,7 +1179,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (tg0) { p.lx = tg0.x; p.ly = tg0.y; }
     else if (p.targetId >= 0 && shot.retargets > 0) {
       // its target died in flight: it turns to the nearest enemy around where the target stood
-      tg0 = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits);
+      tg0 = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits, shot.pick);
       if (tg0) {
         shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg0; p.targetId = tg0.id;
         const A = this.aimPt;
@@ -1202,10 +1202,24 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       killed = this.hitShot(p.owner, tg, shot.damage, shot, 0).killed;
       if (killed) p.kills++;
     }
-    if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits, p.launcher);
+    // a piercing shell goes on through: enemies on its line beyond the landing point, within 1.5 tiles
+    let pierced = 0;
+    if (shot.pierce > 0) {
+      const ang = Math.atan2(p.ty - p.y0, p.tx - p.x0);
+      let dmg = shot.damage * Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
+      for (const o of this.queryLine(p.tx, p.ty, p.tx + Math.cos(ang) * 1.5, p.ty + Math.sin(ang) * 1.5, 0.15).slice()) {
+        if (o === hitE || !o.alive || pierced >= Math.min(LIMITS.pierce, Math.floor(shot.pierce))) continue;
+        pierced++;
+        p.hits.push(o);
+        const h = this.hitShot(p.owner, o, dmg, shot, pierced);
+        if (h.killed) p.kills++;
+        if (!h.free) dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain); else pierced--;
+      }
+    }
+    if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, pierced, p.kills, p.hits, p.launcher);
     // fly on: a shell that killed (or any, with carryOnHit) is thrown on to the next enemy and lands again
     if (shot.carry > 0 && hitE && (killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
-      const nt = this.nearestFresh(p.tx, p.ty, shot.carryReach || shot.reach || 2, p.hits);
+      const nt = this.nearestFresh(p.tx, p.ty, shot.carryReach || shot.reach || 2, p.hits, shot.pick);
       if (nt) {
         shot.carry--; shot.damage *= shot.carryShare;
         p.alive = true; p.x0 = p.x = p.tx; p.y0 = p.y = p.ty; p.age = 0; p.t = 0; p.target = nt; p.targetId = nt.id;
@@ -1223,7 +1237,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     let tg = this.liveTarget(p);
     if (tg) { p.lx = tg.x; p.ly = tg.y; }
     else if (p.targetId >= 0 && shot.retargets > 0) {
-      tg = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits);
+      tg = this.nearestFresh(p.lx, p.ly, shot.reach || 2, p.hits, shot.pick);
       if (tg) { shot.retargets--; shot.damage *= 1 + shot.retargetBonus; p.target = tg; p.targetId = tg.id; p.chase = true; }
     }
     if (!tg && shot.homing && p.targetId >= 0 && !p.toPoint) { this.endFlight(p); return; }   // explodes where it is
@@ -1251,7 +1265,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (h.killed) p.kills++;
       p.x = e.x; p.y = e.y;
       if (shot.carry > 0 && (h.killed || shot.carryOnHit) && p.hits.length <= LIMITS.retargets) {
-        const nt = this.nearestFresh(e.x, e.y, shot.carryReach || shot.reach || 2, p.hits);
+        const nt = this.nearestFresh(e.x, e.y, shot.carryReach || shot.reach || 2, p.hits, shot.pick);
         if (nt) {
           shot.carry--; shot.damage *= shot.carryShare; p.target = nt; p.targetId = nt.id; p.chase = true; p.dist = 0;
           if (!h.killed) p.pierced++;
@@ -1287,11 +1301,11 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   /** The nearest alive enemy within r that is not in `skip`. */
-  private nearestFresh(x: number, y: number, r: number, skip: readonly En[]): En | null {
+  private nearestFresh(x: number, y: number, r: number, skip: readonly En[], pick: 'near' | 'strong' = 'near'): En | null {
     let best: En | null = null, bd = Infinity;
     for (const o of this.query(x, y, r, true, null)) {
       if (skip.includes(o)) continue;
-      const d = Math.hypot(o.x - x, o.y - y);
+      const d = pick === 'strong' ? -(o.hp + o.shield) : Math.hypot(o.x - x, o.y - y);
       if (d < bd) { bd = d; best = o; }
     }
     return best;
@@ -1688,6 +1702,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
         shot.carryShare = L.carryShare ?? 1; shot.retargetBonus = L.retargetBonus ?? 0; shot.sweep = !!L.sweep;
+        shot.pierceGain = L.pierceGain ?? 0; shot.pick = L.pick ?? 'near'; shot.carryReach = L.carryReach ?? 0;
+        if (L.flagsFrom) { shot.flags0 |= L.flagsFrom.flags0; shot.flags1 |= L.flagsFrom.flags1; }
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
         shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root;
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
@@ -1701,7 +1717,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       }
       case 'repeat': {
         const target = e ?? (t.tgt && t.tgt.alive ? t.tgt : null);
-        if (target) this.fire(t, target, 'repeat', a.amount || 1, a.lineage, a.depth, a);
+        if (target) this.fire(t, target, a.cause === 'attack' ? 'attack' : 'repeat', a.amount || 1, a.lineage, a.depth, a);
         return;
       }
       case 'full': {
@@ -1733,6 +1749,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       spec.origin = o0;
       a.visited.length = 0;
       a.visited.push(a.eId);
+      if (spec.skip) for (const id of spec.skip) a.visited.push(id);
       a.made = 0; a.index = 0; a.first = o0; a.firstId = a.eId;
       for (const i of t.hooks.chain) {
         if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
@@ -2156,7 +2173,7 @@ class CtxImpl implements Ctx<any> {
     Object.assign(L, spec);
   }
   repeat(o?: RepeatOpts): void {
-    const a = this.f.newAction(this.t, this.i, 'repeat', 'repeat', this.lin, this.dep + 1, o?.delay ?? 0);
+    const a = this.f.newAction(this.t, this.i, 'repeat', o?.asAttack ? 'attack' : 'repeat', this.lin, this.dep + 1, o?.delay ?? 0);
     if (!a) return;
     a.amount = o?.damage ?? 1;
     if (o?.target) { a.e = o.target as En; a.eId = o.target.id; }

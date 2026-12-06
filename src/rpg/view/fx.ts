@@ -131,6 +131,10 @@ export class Fx {
   /** Air layer: flashes, lines, bolts, fireballs, columns. Additive. */
   drawAir(g: CanvasRenderingContext2D, c: Cam, sp: Sprites, now: number): void {
     const S = c.S;
+    // under load the glows go first (as in low quality): many bolts or blasts at once read as one storm anyway
+    const boltLow = c.low || this.counts[FX_BOLT] > 18;
+    const blastLow = c.low || this.counts[FX_BLAST] > 8;
+    const dischargeLow = c.low || this.counts[FX_DISCHARGE] > 4;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const it of this.items) {
@@ -197,11 +201,11 @@ export class Fx {
           const n = this.jag(X, Y, X1, Y1, it.seed + step * 131, S * (it.big ? 0.16 : 0.11), S * 0.16);
           const f = 1 - a;
           const w = it.w * S;
-          if (!c.low) this.strokePts(g, n, it.tint.deep, w * 5, 0.35 * f);
+          if (!boltLow) this.strokePts(g, n, it.tint.deep, w * 5, 0.35 * f);
           this.strokePts(g, n, it.tint.main, w * 2, 0.95 * f);
           this.strokePts(g, n, it.tint.core, Math.max(1, w * 0.8), f);
           // a fork or two
-          if (!c.low) {
+          if (!boltLow) {
             for (let k = 0; k < (it.big ? 2 : 1); k++) {
               const i0 = 2 + Math.floor(hash(it.seed + k * 7 + step) * Math.max(1, n - 4));
               const px = this.pts[i0 * 2], py = this.pts[i0 * 2 + 1];
@@ -218,7 +222,7 @@ export class Fx {
         }
         case FX_BLAST: {
           const R = it.r * S;
-          if (age < 0.09) { g.globalAlpha = 1 - age / 0.09; put(g, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
+          if (age < 0.09 && !blastLow) { g.globalAlpha = 1 - age / 0.09; put(g, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
           const q = Math.min(1, age / (it.life * 0.85));
           g.globalAlpha = Math.pow(1 - q, 1.4);
           put(g, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)));
@@ -228,12 +232,12 @@ export class Fx {
         case FX_DISCHARGE: {
           const f = 1 - a;
           const step = Math.floor(age / 0.04);
-          const rays = c.low ? 3 : 6;
+          const rays = dischargeLow ? 3 : 6;
           for (let k = 0; k < rays; k++) {
             const ang = (k / rays) * TAU + hash(it.seed + k) * 0.8;
             const len = it.r * S * (0.55 + 0.45 * hash(it.seed + k * 13 + step));
             const n = this.jag(X, Y, X + Math.cos(ang) * len, Y + Math.sin(ang) * len * 0.85, it.seed + k * 71 + step * 17, S * 0.07, S * 0.08);
-            if (!c.low) this.strokePts(g, n, it.tint.deep, S * 0.08, 0.3 * f);
+            if (!dischargeLow) this.strokePts(g, n, it.tint.deep, S * 0.08, 0.3 * f);
             this.strokePts(g, n, it.tint.main, S * 0.03, 0.9 * f);
             this.strokePts(g, n, it.tint.core, Math.max(1, S * 0.012), f);
           }

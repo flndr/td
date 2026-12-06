@@ -734,3 +734,124 @@ describe('API additions from the implementers (phase 2)', () => {
     expect(flagged).toBeGreaterThan(0);
   });
 });
+
+describe('fixes from the implementers\' findings (phase 2)', () => {
+  test('a Beam\'s live fire rate adds ticks, never damage per second', () => {
+    const fast = defineMechanic({ id: 'beam.focus', hooks: { modify(_ctx, live) { live.rate *= 2; } } });
+    const sum = (ms: MechanicImpl<any>[]) => {
+      const f = createTestFight({ seed: 2, mechanics: ms });
+      const [c, r] = tileNear(f, 12);
+      f.place('beam', c, r);
+      f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+      const evs = collect(f, 120).filter((x) => x.type === 'hit');
+      return { n: evs.length, dmg: evs.reduce((a, b) => a + b.amount, 0) };
+    };
+    const plain = sum([]), quick = sum([fast]);
+    expect(quick.n).toBeGreaterThan(plain.n * 1.6);
+    expect(Math.abs(quick.dmg / plain.dmg - 1)).toBeLessThan(0.15);
+  });
+
+  test('meters survive a new sheet while their mechanic stays on', () => {
+    const m = defineMechanic({ id: 'railgun.pierce', hooks: { on(ctx) { ctx.meter('lock', 0.7); } } });
+    const f = createTestFight({ seed: 2, mechanics: [m] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.tower.lock).toBeCloseTo(0.7, 6);
+    f.setLevel(p.tower.id, 5);
+    expect(p.tower.lock).toBeCloseTo(0.7, 6);
+  });
+
+  test('ctx.dot stacks up to its cap and sets the burning status', () => {
+    const m = defineMechanic({ id: 'railgun.pierce', makes: 'dot', hooks: { hit(ctx, hit) { ctx.dot!(hit.enemy, 100, 10, { stacks: 3 }); } } });
+    const f = createTestFight({ seed: 2, mechanics: [m] });
+    const [c, r] = tileNear(f, 12);
+    f.place('railgun', c, r);
+    const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+    const evs = collect(f, 60 * 4).filter((x) => x.type === 'hit' && x.cause === 'dot');
+    expect(f.enemy(e.id)!.status & 4).toBe(4);
+    const last = evs.slice(-3).reduce((a, b) => a + b.amount, 0);
+    expect(last).toBeCloseTo(3 * 100 * 0.25, 4);          // three stacks of 100/s, every 0.25 s
+  });
+
+  test('explode hooks change any explosion; the group id is known when it is queued; a killed enemy is dead in hit hooks', () => {
+    let group = 0, seenGroup = 0, aliveInHit = true;
+    const T = defineTag({ id: 'test.dying', perTower: true });
+    let tagged = 0;
+    const actor = defineMechanic({
+      id: 'cannon+railgun.pierce', makes: 'explosion',
+      hooks: {
+        fire(_ctx, shot) { shot.delivery = 'line'; },
+        hit(ctx, hit) { if (hit.killed) { aliveInHit = hit.enemy.alive; ctx.addTag(hit.enemy, T, 1); } else group = ctx.explode(hit.x, hit.y, 1, 1); },
+        death() { tagged++; },
+      },
+    });
+    const widen = defineMechanic({ id: 'railgun.breach', listens: ['explosion'], hooks: { explode(_ctx, x) { x.r = 2.5; }, hit(_ctx, hit) { seenGroup = hit.group; } } });
+    const f = createTestFight({ seed: 3, mechanics: [actor, widen] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('cannon', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    f.pickSecondary(p.tower.id, 'railgun');
+    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+    const evs = collect(f, 30);
+    expect(evs.find((x) => x.type === 'explosion')!.r).toBeCloseTo(2.5, 6);
+    expect(seenGroup).toBe(group);
+    const m2 = f.spawn('mite', { d: 14, hp: 50, speed: 0 });         // further along ('first'), out of the brute's line
+    const evs2 = collect(f, 120);
+    expect(evs2.some((x) => x.type === 'kill' && x.enemy === m2.id)).toBe(true);
+    expect(aliveInHit).toBe(false);
+    expect(tagged).toBeGreaterThan(0);                     // the killing hit tagged it, then its death hook ran
+  });
+
+  test('shells re-target in flight when their target dies, and fly on after a kill', () => {
+    const m = defineMechanic({ id: 'cannon.blast', hooks: { fire(_ctx, shot) { shot.retargets = 1; shot.reach = 2; shot.carry = 1; shot.carryReach = 2; } } });
+    const f = createTestFight({ seed: 4, mechanics: [m] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('cannon', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    const a = f.spawn('mite', { d: 12, hp: 1, speed: 0, armor: 0 });
+    const b = f.spawn('mite', { d: 11.2, hp: 1e9, speed: 0, armor: 0 });   // behind a: 'first' aims at a
+    const evs = collect(f, 90);
+    expect(evs.some((x) => x.type === 'kill' && x.enemy === a.id)).toBe(true);
+    expect(evs.some((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === b.id)).toBe(true);
+  });
+
+  test('a repeat can count as an attack; a chain can skip enemies', () => {
+    let attacks = 0;
+    const burst = defineMechanic({ id: 'railgun.pierce', makes: 'repeat', hooks: { fire(ctx, shot) { if (shot.cause === 'attack' && ctx.ready(10)) ctx.repeat({ asAttack: true, delay: 0.1 }); } } });
+    const count = defineMechanic({ id: 'railgun.breach', hooks: { fire(_ctx, shot) { if (shot.cause === 'attack') attacks++; } } });
+    void count;
+    const f = createTestFight({ seed: 5, mechanics: [burst] });
+    const [c, r] = tileNear(f, 12);
+    f.place('railgun', c, r);
+    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+    const evs = collect(f, 30);
+    expect(evs.filter((x) => x.type === 'fire' && x.cause === 'attack').length).toBeGreaterThanOrEqual(2);
+    void attacks;
+    const skip = defineMechanic({
+      id: 'railgun.pierce', makes: 'chain',
+      hooks: { hit(ctx, hit) { const n = ctx.nearest(hit.x, hit.y, 3, hit.enemy); if (n && ctx.ready(10)) ctx.chain(hit.enemy, { amount: 1, jumps: 1, range: 3, share: 1, skip: [n.id] }); } },
+    });
+    const g = createTestFight({ seed: 5, mechanics: [skip] });
+    g.place('railgun', c, r);
+    const t0 = g.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
+    const near = g.spawn('brute', { d: 12.4, hp: 1e12, speed: 0, armor: 0 });
+    g.spawn('brute', { d: 13, hp: 1e12, speed: 0, armor: 0 });
+    const jumps = collect(g, 30).filter((x) => x.type === 'chain');
+    void t0;
+    expect(jumps.length).toBe(1);
+    expect(jumps[0].enemy).not.toBe(near.id);
+  });
+});
+
+describe('the bot harness (scripts/rpg-bots.ts)', () => {
+  test('a short run reports waves, levels, the pace and damage by source; the table prints', async () => {
+    const { runBot, table, POLICIES } = await import('../scripts/rpg-bots');
+    const r = runBot({ ...POLICIES.specialist, weapons: ['gunner', 'cannon'] }, 1, { maxWave: 4 });
+    expect(r.wave).toBeGreaterThanOrEqual(4);
+    expect(r.towers).toBeGreaterThan(0);
+    expect(Object.keys(r.bySource)).toContain('direct');
+    expect(table([r])).toContain('specialist');
+  });
+});

@@ -28,7 +28,7 @@ export interface BoardViewOptions {
 
 export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
 
-export interface ViewInfo { enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
+export interface ViewInfo { fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
 
@@ -73,9 +73,6 @@ export class View implements Cam {
   private selected: number | null = null;
   private ghostSpec: GhostSpec | null = null;
   private buildPath: Path2D | null = null;
-  private order: number[] = [];
-  private keys = new Float32Array(4096);
-  private sortFn = (a: number, b: number) => this.keys[a & 0xffff] - this.keys[b & 0xffff];
   warnT = -9; warnBoss = false;
   impacts = 0;
   private rs = 12345;
@@ -163,6 +160,7 @@ export class View implements Cam {
 
   info(): ViewInfo {
     return {
+      fxByType: Array.from(this.fx.counts.slice(0, 19)),
       enemies: this.fight.enemies.length, towers: this.fight.towers.length, projectiles: this.fight.projectiles.length,
       fx: this.fx.count, particles: this.parts.n, numbers: this.nums.count, S: this.S, dpr: this.dpr, world: WORLD.id,
     };
@@ -591,24 +589,33 @@ export class View implements Cam {
   /* ------------------------------------------------------------------ standing sprites */
 
   private drawStanding(g: CanvasRenderingContext2D): void {
-    const F = this.fight, S = this.S;
-    const order = this.order;
-    order.length = 0;
-    const keys = this.keys;
+    // counting sort by ground y in 1/32 tile buckets: linear, no comparator, no allocation
+    const F = this.fight, NB = this.bucketN;
+    const cnt = this.bucketCnt, code = this.sortCode, bk = this.sortBk, out = this.sortOut;
+    cnt.fill(0);
     let n = 0;
-    const ne = Math.min(F.enemies.length, 3000);
-    for (let i = 0; i < ne; i++) { const e = F.enemies[i]; if (!e.alive) continue; keys[n] = e.y; order.push(n | (0 << 16) | (i << 18)); n++; }
-    for (let i = 0; i < F.towers.length && n < 4090; i++) { keys[n] = F.towers[i].y + 0.01; order.push(n | (1 << 16) | (i << 18)); n++; }
-    if (this.front) for (let i = 0; i < this.front.pf.length && n < 4090; i++) { keys[n] = this.front.y[i]; order.push(n | (2 << 16) | (i << 18)); n++; }
-    order.sort(this.sortFn);
-    for (const code of order) {
-      const type = (code >> 16) & 3, i = code >>> 18;
+    const put = (y: number, c: number) => {
+      if (n >= code.length) return;
+      const b = Math.max(0, Math.min(NB - 1, Math.floor((y + 1) * 32)));
+      code[n] = c; bk[n] = b; cnt[b + 1]++; n++;
+    };
+    for (let i = 0; i < F.enemies.length; i++) { const e = F.enemies[i]; if (e.alive) put(e.y, i << 2); }
+    for (let i = 0; i < F.towers.length; i++) put(F.towers[i].y + 0.02, (i << 2) | 1);
+    if (this.front) for (let i = 0; i < this.front.pf.length; i++) put(this.front.y[i], (i << 2) | 2);
+    for (let b = 0; b < NB; b++) cnt[b + 1] += cnt[b];
+    for (let k = 0; k < n; k++) out[cnt[bk[k]]++] = code[k];
+    for (let k = 0; k < n; k++) {
+      const c = out[k], type = c & 3, i = c >> 2;
       if (type === 0) this.drawEnemy(g, F.enemies[i]);
       else if (type === 1) this.drawTower(g, F.towers[i]);
       else { const fr = this.front!; blit(g, fr.pf[i], fr.at[i][0], fr.at[i][1]); }
     }
-    void S;
   }
+  private readonly bucketN = 32 * 20;
+  private readonly bucketCnt = new Int32Array(32 * 20 + 1);
+  private readonly sortCode = new Int32Array(4096);
+  private readonly sortBk = new Int32Array(4096);
+  private readonly sortOut = new Int32Array(4096);
 
   private drawTower(g: CanvasRenderingContext2D, t: TowerView): void {
     const v = this.tvs.get(t.id);

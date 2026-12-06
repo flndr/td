@@ -604,7 +604,10 @@ export interface Shot {
   /** Damage x this against shields. */
   shieldMult: number;
   /** Further enemies it goes through after the first, the share of damage it loses at each, and the share it
-   *  GAINS at each (momentum). Lines, bullets, slugs, missiles with pursuit, beam ticks honour pierce. */
+   *  GAINS at each (momentum). Every delivery honours pierce: lines and bullets along their path, bolts and beam
+   *  ticks behind their target, lobbed shells on through their landing point. Note: railgun.passThrough adds
+   *  railgun.passes on every attack (order -8); a pairing that delivers pierce its own way sets pierce in its own
+   *  later fire hook. */
   pierce: number;
   pierceLoss: number;
   pierceGain: number;
@@ -619,6 +622,8 @@ export interface Shot {
   carryReach: number;
   /** A flying shot that hits whatever its straight path crosses, not only its target (Rail Launch). */
   sweep: boolean;
+  /** Which enemy a turn (re-target or carry on) picks within reach: the nearest new one, or the strongest. */
+  pick: 'near' | 'strong';
   /** After it KILLS its target: flies on to the next enemy within `reach`, up to `carry` times, with
    *  carryShare of its damage. */
   carry: number;
@@ -727,6 +732,8 @@ export interface ChainSpec {
   pierceLoss: number;
   /** Seconds each jump waits (a slow, hunting chain); 0 = all jumps at once. The chain hooks run once. */
   delay?: number;
+  /** Enemy ids the chain never jumps to (the enemies of a spine already struck). */
+  skip?: readonly number[];
 }
 /** One jump, for `jump` hooks. */
 export interface Jump {
@@ -831,8 +838,13 @@ export interface LaunchSpec {
   carry?: number;
   carryOnHit?: boolean;
   carryShare?: number;
+  carryReach?: number;
   retargetBonus?: number;
+  pierceGain?: number;
+  pick?: 'near' | 'strong';
   sweep?: boolean;
+  /** Copies this shot's special-round flags onto the launched one (side rails carry the main shot's flags). */
+  flagsFrom?: Shot | null;
   armorIgnore?: number;
   crit?: 'never' | 'roll';
   size?: number;
@@ -848,6 +860,9 @@ export interface RepeatOpts {
   look?: string;
   /** Seconds to wait (the shells of a salvo, the slugs of a burst). */
   delay?: number;
+  /** Counts as one of the tower's own attacks (cause 'attack'): hit counters and on-hit mechanics take it as a
+   *  shot of its own (the slugs of a burst). The mechanic that made it still never sees it (rule 2). */
+  asAttack?: boolean;
 }
 
 export interface ZoneSpec {

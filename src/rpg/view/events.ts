@@ -106,6 +106,7 @@ export function route(v: View, ev: FightEvent): void {
     case 'chain': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : 'arc');
+      if (v.fx.counts[FX_BOLT] > 40) return; // a storm: more segments add nothing readable
       const e = v.enemyById.get(ev.enemy);
       const it = v.fx.add(FX_BOLT, now, 0.2, ev.x, ev.y, 0.2, st.tint);
       it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.z = 0.2; it.w = 0.026;
@@ -211,7 +212,7 @@ export function route(v: View, ev: FightEvent): void {
     }
     case 'leak': {
       const it = v.fx.add(FX_RING, now, 0.6, ev.x, Math.min(ev.y, v.fight.rows - 0.3), 0, TINTS.red); it.r = 0.9;
-      if (now - v.warnT > 0.5) { v.warnT = now; v.warnBoss = false; }
+      if (now - v.warnT > 4) { v.warnT = now; v.warnBoss = false; } // a pulse, not a strobe while a crowd leaks
       return;
     }
     default: return;

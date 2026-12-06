@@ -89,7 +89,7 @@ export const PACE = [[1, 1], [8, 10], [25, 20], [45, 30], [70, 40]] as const;
 
 /** Experience one average tower earns in wave w (geometric between knots, then +4% a wave), fitted with
  *  RULES.xpToNext to PACE. A tower placed late earns by the same wave curve, so it catches up quickly. */
-export const TOWER_XP = [[1, 95], [8, 115], [25, 145], [45, 270], [70, 280]] as const;
+export const TOWER_XP = [[1, 95], [8, 112], [25, 125], [45, 205], [70, 215]] as const;
 export function towerXp(w: number): number {
   const last = TOWER_XP[TOWER_XP.length - 1];
   return w > last[0] ? last[1] * Math.pow(1.04, w - last[0]) : knot(TOWER_XP, Math.max(1, w), true);
@@ -188,8 +188,8 @@ export function refHit(w: number): number { return refTowerDps(w) / 10; }
  *  difficulty that starts gentle (the first waves are a power fantasy) and climbs past wave 100 until the gate
  *  falls: x DIFFICULTY between knots, then x LATE per wave. */
 export const HP_SECONDS = 20;
-export const DIFFICULTY = [[1, 0.5], [10, 0.7], [30, 0.9], [60, 1], [100, 1.15]] as const;
-export const LATE = 1.025;
+export const DIFFICULTY = [[1, 0.6], [10, 1.0], [30, 1.45], [60, 1.55], [100, 1.65]] as const;
+export const LATE = 1.05;
 export function waveHp(w: number): number {
   const late = w > 100 ? Math.pow(LATE, w - 100) : 1;
   return HP_SECONDS * expectedTowers(w) * refTowerDps(Math.min(w, 100)) * knot(DIFFICULTY, w, false) * late;

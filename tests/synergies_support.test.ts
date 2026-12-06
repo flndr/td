@@ -724,7 +724,7 @@ describe('support synergies: Command + Cryo', () => {
     expect(relayed.hp).toBe(relayed.maxHp);
     const own = inField.maxHp - inField.hp; // a pulse's hit (with Brittle's Exposed on it)
     expect(own).toBeGreaterThanOrEqual(cryo.s.dmg);
-    const { nm } = neighbour(g, m, 'bombard', post.at);
+    neighbour(g, m, 'bombard', post.at);
     run(g, 2);
     const hpIn = inField.hp;
     once(g, cryo);

@@ -17,3 +17,9 @@ Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass")
 - Siege Crew: the target takes the full shot; the other enemies in the blast split `per x blast_share` (0.6, from the data) with no crowd falloff; extra hits stop at the hit cap. The volley target buffer is sized from the data (12 shots fit). Volley tracers cycle through the core's 9 tracer slots.
 - No change was needed for the new peg (the module reads `ctx.hpPerGold` when a volley fires), the panel's payout split, or the cards: all Treasury cards are true.
 
+### Plague
+- Wither is capped per tick at `PCT_HIT_MUL x ownHit(t)` (scaled to the 0.25 s tick); no other Plague effect does percent-of-health damage.
+- Acid Bath now also applies the shared Exposed status (+15%, total cap +50%) while an enemy is poisoned by an Acid Bath tower. DATA NEEDED: `plague.corrosion.1` -> `numbers.exposed` = 0.15 (the module uses 0.15 as a default until it exists). Card line (80 characters): "Poisoned enemies lose all armour, take 15% more damage; shields stop recharging." Card numbers: "Poisoned: armour 0, +15% damage taken". Rule text: add "...and Exposed +15% (shared status)". Use template values.
+- All Plague cards are true, including the fixed Pandemic card.
+- What a full path is worth against a tier-less Future Plague alone in real waves (3 seeds): at wave 60 / wave 120: Carrier 4-0-0 x1.1 / x2.1; Flood 0-4-0 x4.2 / x3.9; Corrosion 0-0-4 x1.0 / x6.5; The Fog 2-0-2 x1.0 / x6.4; mixed 1-1-2 x1.1 / x7.4. Wave 60 understates the paths (a tier-less Future Plague already kills nearly everything that reaches it). The Carrier path is clearly the weakest (x2): Pandemic chains drift up the lane out of range; a larger jump range or more carriers would help more than extra time per jump.
+

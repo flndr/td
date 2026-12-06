@@ -116,3 +116,29 @@ export function pickReadySound(): SoundName {
 export function procSound(big = false): SoundName {
   return big ? 'proc_big' : 'proc';
 }
+
+/** Deaths in one simulation step below this play no mass-kill sound (the single pops cover them). */
+export const MASS_KILL_MIN = 12;
+
+/**
+ * Many enemies dying in one simulation step: null below MASS_KILL_MIN, then three sizes
+ * (12-35, 36-119, 120 and more). One set for all ages; `age` is accepted so a per-age set
+ * can be added without changing callers. Plays on top of (not instead of) the single deaths.
+ */
+export function massKillSound(count: number, age: Age): SoundName | null {
+  void age;
+  if (!(count >= MASS_KILL_MIN)) return null;
+  if (count < 36) return 'mass_kill_small';
+  if (count < 120) return 'mass_kill_mid';
+  return 'mass_kill_big';
+}
+
+/** An age boss (mammoth ... alien walker) dying; bigger than the champion's 'boss_die'. */
+export function ageBossDeathSound(age: Age): SoundName {
+  return `boss_die_${age}`;
+}
+
+/** An epic perk pick was queued (tech level or a Wonder). */
+export function epicQueuedSound(): SoundName {
+  return 'epic_queued';
+}

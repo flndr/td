@@ -37,7 +37,8 @@ type AgeSoundName =
   | `advance_${FromBronze}`
   | 'hit_dry' | 'hit_energy'
   | 'ability' | 'ability_big' | 'tech_level' | 'world_age' | 'pick_ready'
-  | 'proc' | 'proc_big';
+  | 'proc' | 'proc_big'
+  | 'mass_kill_small' | 'mass_kill_mid' | 'mass_kill_big' | `boss_die_${AllAges}` | 'epic_queued';
 
 export type SoundName = ClassicSoundName | AgeSoundName;
 
@@ -55,7 +56,9 @@ const DUCK_GAIN = 0.4;         // bed level while a long event sound plays
 const DUCK_MIN_LEN = 0.3;      // events at least this long (s) duck the bed
 // Several ability modules also play 'ability_big' for in-combat triggers (until they move to
 // 'proc_big'), so it must not pump the mix; its 1.5 s gap limits the repeats.
-const NO_DUCK: ReadonlySet<SoundName> = new Set<SoundName>(['ability_big']);
+// Mass kills are HIGH so the cap never drops them, but they are frequent enough that they
+// must not pump the mix either.
+const NO_DUCK: ReadonlySet<SoundName> = new Set<SoundName>(['ability_big', 'mass_kill_small', 'mass_kill_mid', 'mass_kill_big']);
 const JITTER = 0.04;           // +/- random pitch variation for frequent sounds
 const SILENT = 0.0001;         // exponential ramps cannot reach 0
 
@@ -94,8 +97,8 @@ type Layer = ToneLayer | NoiseLayer;
 
 // Rate-limit groups: sounds sharing a group also respect a shared minimum gap,
 // so e.g. six shooter forms on the board cannot together fire 6x as often.
-type Group = 'shot' | 'death' | 'hit' | 'big' | 'boom';
-const GROUP_GAP: Record<Group, number> = { shot: 30, death: 35, hit: 50, big: 90, boom: 100 };
+type Group = 'shot' | 'death' | 'hit' | 'big' | 'boom' | 'mass';
+const GROUP_GAP: Record<Group, number> = { shot: 30, death: 35, hit: 50, big: 90, boom: 100, mass: 250 };
 
 interface SoundDef {
   prio: Priority;
@@ -153,6 +156,23 @@ const advance = (w: OscillatorType, notes: number[], extra: ToneExtra = {}): Lay
   ...arp(w, notes.slice(0, -1), 0.07, 0.16, 0.6, { a: 0.004, ...extra }),
   ...chord(w, [notes[notes.length - 1], notes[notes.length - 1] * 1.5], 0.24, 0.5,
     { a: 0.01, ...extra, at: (notes.length - 1) * 0.07 }),
+];
+
+// Template for an age boss dying: a heavy blast, a long falling sweep and a noise tail,
+// plus `extra` layers that give each age its material. Rooted at `base` Hz.
+const bossDeath = (base: number, extra: Layer[]): Layer[] => [
+  ...thump(base, base / 3, 0.6, 1, { a: 0.003 }),
+  noise('lowpass', 5000, 500, 1.1, 0.9, { a: 0.003 }),
+  noise('bandpass', 1500, 400, 0.5, 0.5, { q: 0.8, at: 0.05 }),
+  tone('sawtooth', base * 10, base, 1.1, 0.35, { lp: 2500, at: 0.05 }),
+  ...extra,
+];
+
+// Template for many enemies dying in one step: a cluster of pops over a crunch, sweeping down.
+const massKill = (pops: number, len: number, v: number): Layer[] => [
+  noise('bandpass', 3000, 700, len, v, { q: 0.9, a: 0.004 }),
+  ...rep(pops, len / (pops + 2), (i) => [tone('sine', 1100 - i * 60, 380 - i * 15, 0.04, 0.5, { a: 0.002 })]),
+  tone('triangle', 1400, 350, len, 0.35, { a: 0.004 }),
 ];
 
 // ---------- sound table ----------
@@ -682,6 +702,49 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     noise('bandpass', 800, 2400, 0.18, 0.5, { q: 1, a: 0.06 }),
     ...arp('triangle', [659, 880, 1175], 0.04, 0.12, 0.6, { a: 0.003, at: 0.04 }),
   ]),
+  // --- many deaths in one simulation step (one set for all ages; see massKillSound) ---
+  mass_kill_small: snd(HIGH, 250, 0.2, true, [          // about a dozen
+    ...massKill(3, 0.12, 0.8),
+  ], 'mass'),
+  mass_kill_mid: snd(HIGH, 350, 0.24, true, [           // several dozen
+    ...massKill(5, 0.2, 0.9),
+    ...thump(200, 110, 0.12, 0.5, { a: 0.003 }),
+  ], 'mass'),
+  mass_kill_big: snd(HIGH, 500, 0.28, true, [           // hundreds
+    ...massKill(8, 0.32, 1),
+    ...thump(170, 80, 0.2, 0.8, { a: 0.003 }),
+    tone('sawtooth', 1800, 220, 0.3, 0.25, { lp: 3000, at: 0.02 }),
+  ], 'mass'),
+
+  // --- age boss deaths (bigger than boss_die; world_age usually follows) ---
+  boss_die_stone: snd(HIGH, 500, 0.6, false, bossDeath(140, [          // mammoth falls: rock and earth
+    ...rep(4, 0.12, () => [noise('lowpass', 1200, 500, 0.12, 0.6, { a: 0.003 })], 0.25),
+  ])),
+  boss_die_bronze: snd(HIGH, 500, 0.6, false, bossDeath(150, [         // war elephant: crash and splintering howdah
+    ...rep(3, 0.1, () => [noise('bandpass', 1800, 1100, 0.08, 0.6, { q: 2 })], 0.2),
+    tone('sawtooth', 98, 70, 0.7, 0.3, { lp: 1200, at: 0.15 }),
+  ])),
+  boss_die_medieval: snd(HIGH, 500, 0.6, false, bossDeath(130, [       // siege tower collapses: timber crash
+    ...rep(5, 0.09, (i) => [tone('triangle', 420 - i * 30, 300 - i * 20, 0.09, 0.35, { lp: 1500 })], 0.2),
+    noise('bandpass', 900, 500, 0.6, 0.5, { q: 1.2, at: 0.25 }),
+  ])),
+  boss_die_industrial: snd(HIGH, 500, 0.6, false, bossDeath(140, [     // locomotive bursts: iron clang and steam
+    ...bell(330, 0.9, 0.5, { at: 0.05 }, [1, 2.2, 3.1]),
+    noise('bandpass', 3000, 2000, 0.8, 0.4, { q: 0.8, a: 0.1, at: 0.2 }),
+  ])),
+  boss_die_modern: snd(HIGH, 500, 0.6, false, bossDeath(150, [         // tank: secondary explosions
+    ...rep(3, 0.2, () => [...thump(160, 60, 0.2, 0.6, { a: 0.003 }), noise('lowpass', 3000, 600, 0.2, 0.5)], 0.25),
+  ])),
+  boss_die_future: snd(HIGH, 500, 0.6, false, bossDeath(160, [         // alien walker: collapsing energy, shimmer
+    tone('sine', 1760, 110, 1.1, 0.3, { a: 0.01, vib: [6, 20] }),
+    tone('triangle', 2349, 1175, 0.5, 0.12, { at: 0.3, a: 0.05 }),
+  ])),
+
+  epic_queued: snd(HIGH, 1000, 0.18, false, [          // an epic perk pick is waiting
+    ...arp('sine', [1175, 1568, 1976], 0.07, 0.2, 0.7, { a: 0.008 }),
+    ...arp('triangle', [587, 784, 988], 0.07, 0.16, 0.3, { a: 0.008 }),
+  ]),
+
   pick_ready: snd(MID, 1000, 0.146, false, [          // soft reminder
     ...arp('sine', [988, 1318], 0.09, 0.18, 0.7, { a: 0.01 }),
   ]),

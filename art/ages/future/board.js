@@ -148,7 +148,7 @@ export default async function board(B) {
     const inNE = (y < 1 && x > 5) || (x > 9 && y < 2);
     const sd = inNE ? Math.min(y - 1 + 0.0, 0) : 0;
     const e = Math.min(x - 5, (x > 9 ? 2 : 1) - y);
-    const w = smoothstep(-0.02, 0.06, e + (noise2(x * 6, y * 6) - 0.5) * 0.04);
+    const w = smoothstep(-0.02, 0.08, e + (noise2(x * 5, y * 5) - 0.5) * 0.1);
     if (w <= 0 || y > 2) return;
     const u = x / 0.25, v = y / 0.25, fu = u - Math.floor(u), fv = v - Math.floor(v);
     const seam = Math.max(smoothstep(0.05, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.05, 0.0, Math.min(fv, 1 - fv)));
@@ -158,10 +158,13 @@ export default async function board(B) {
   }, 4.8, -0.6, 10.2, 2.1);
   T.fn((x, y, c, gx, gy) => {
     const e = Math.min(2 - x, y - 12);
-    const w = smoothstep(-0.02, 0.06, e + (noise2(x * 6, y * 6) - 0.5) * 0.04);
+    const w = smoothstep(-0.02, 0.08, e + (noise2(x * 5, y * 5) - 0.5) * 0.1);
     if (w <= 0) return;
-    const v0 = 58 + (hash2(gx, gy) - 0.5) * 8 + (noise2(x * 3, y * 3) - 0.5) * 8;
-    c[0] = mix(c[0], v0, w); c[1] = mix(c[1], v0 + 3, w); c[2] = mix(c[2], v0 + 6, w);
+    const u = x / 0.25, v = y / 0.25, fu = u - Math.floor(u), fv = v - Math.floor(v);
+    const seam = Math.max(smoothstep(0.05, 0.0, Math.min(fu, 1 - fu)), smoothstep(0.05, 0.0, Math.min(fv, 1 - fv)));
+    const v0 = 84 + (hash2(Math.floor(u), Math.floor(v) + 90) - 0.5) * 8 + (hash2(gx, gy) - 0.5) * 7 - smoothstep(0.5, 0.85, fbm2(x * 1.5 + 3, y * 1.5, 3)) * 14;
+    const r = mix(v0, 54, seam * 0.6);
+    c[0] = mix(c[0], r, w); c[1] = mix(c[1], r + 2, w); c[2] = mix(c[2], r + 3, w);
   }, -0.2, 11.8, 2.2, 14.6);
   T.patches([
     { x: 9.35, y: 13.4, r: 0.75, ry: 0.65, kind: 'rock', strength: 0.85 },
@@ -368,11 +371,11 @@ export function landingPad() {
   const g = K.group();
   const W = white(), Wp = whiteP(), G = graph(), Gp = graphP(), iv = ivory();
   const part = K.group(); part.rotation.y = K.yawFor(0, 1); g.add(part);
-  part.add(K.bcyl(0.62, 0.04, G, 0.012, 8));
-  part.add(K.at(K.torus(0.56, 0.012, K.paint(0xc9cdcf, { panels: 0 }), 8), 0, 0.042, 0).rotateY(Math.PI / 8));
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; part.add(K.at(K.sphere(0.016, K.glow(0xffe0a0, 1.6)), Math.cos(a) * 0.6, 0.045, Math.sin(a) * 0.6)); }
+  part.add(K.bcyl(0.72, 0.04, G, 0.012, 8));
+  part.add(K.at(K.torus(0.66, 0.012, K.paint(0xc9cdcf, { panels: 0 }), 8), 0, 0.042, 0).rotateY(Math.PI / 8));
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; part.add(K.at(K.sphere(0.016, K.glow(0xffe0a0, 1.6)), Math.cos(a) * 0.7, 0.045, Math.sin(a) * 0.7)); }
   // the craft, nose to the board north-east
-  const c = K.group(); c.position.set(0.05, 0.05, 0.05); c.rotation.y = 0.5; c.scale.setScalar(1.9); part.add(c);
+  const c = K.group(); c.position.set(0.05, 0.05, 0.05); c.rotation.y = 0.5; c.scale.setScalar(2.1); part.add(c);
   for (const s of [-1, 1]) c.add(K.box(0.03, 0.03, 0.2, Gp, 0.006, s * 0.06, -0.01, 0)); // skids
   const hull = K.profile([[-0.24, 0.02], [0.18, 0.02], [0.27, 0.06], [0.16, 0.11], [-0.1, 0.12], [-0.25, 0.08]], 0.15, W, 0.02);
   hull.rotation.y = Math.PI / 2; c.add(hull);
@@ -384,7 +387,7 @@ export function landingPad() {
   }
   // cargo pods: rounded ceramic capsules with coloured bands, stacked at the pad's back corner
   const band = [K.paint(0x5f7f86, { panels: 0 }), K.paint(0x8a7a5a, { panels: 0 }), K.paint(0x5a6a50, { panels: 0 })];
-  const pods = [[-0.38, 0, -0.25, 0.3], [-0.38, 0, -0.05, 0.2], [-0.22, 0, -0.42, 1.2], [-0.38, 0.11, -0.15, 0.25], [0.3, 0, -0.42, 0.0]];
+  const pods = [[-0.48, 0, -0.3, 0.3], [-0.5, 0, -0.08, 0.2], [-0.26, 0, -0.52, 1.2], [-0.49, 0.11, -0.19, 0.25], [0.34, 0, -0.5, 0.0], [0.5, 0, -0.3, 0.6]];
   pods.forEach(([x, y, z, r], i) => {
     const p = K.group(); p.position.set(x, 0.04 + y, z); p.rotation.y = r; part.add(p);
     p.add(K.box(0.2, 0.11, 0.12, i % 2 ? iv : Wp, 0.04));

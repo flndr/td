@@ -73,6 +73,8 @@ Seen by the lead on 2026-12-06 (morning):
 - The lead can make review sheets of any age itself in a few seconds: `bun art/bake.ts run /art/kit/review.js sheets '{"age":"<age>","x":0}' --out <folder>`. The old files in the scratchpad's `future-art/` folder (`sheet.png` and others) are from the rejected neon concept, not from the Future artist.
 - `bun test`: 442 pass, 14 fail, 1 todo while the simulation core is reworking balance (failures in the Bombard, Marksman, Plague, Rally and Storm family tests and the pick-sheet numbers test). Expected mid-rework; if they remain when the core reports, route each to its family agent.
 
+Follow-up rounds started 2026-12-06: the renderer's author and the UI's author were resumed to close their lists under "Follow-ups" below (manifest `tops` and `grounds`, scenery tiles in placement, a check of all six ages with mixed-age towers, the missing ability effects; family-specific panel details, one number formatter, loading states, the touch flows again).
+
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).
 - Follow-ups listed below.

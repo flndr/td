@@ -112,8 +112,11 @@ function check(root, bx, by, opts, warn) {
   const v = new THREE.Vector3();
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const p = o.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / 3000));
-    for (let i = 0; i < p.count; i += step) {
+    const p = o.geometry.attributes.position, idx = o.geometry.index;
+    // only vertices that belong to drawn triangles (heightfields keep unused grid vertices)
+    const list = idx ? [...new Set(idx.array)] : null, n = list ? list.length : p.count, step = Math.max(1, Math.floor(n / 3000));
+    for (let j = 0; j < n; j += step) {
+      const i = list ? list[j] : j;
       v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(o.matrixWorld);
       if (v.y > 0.08 || v.y < -0.05) continue;
       const s = project(v.x, 0, v.z);

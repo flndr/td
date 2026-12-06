@@ -91,21 +91,24 @@ export default async function board(B) {
 
   // ---- scenery plots (never buildable) ----
   // north-east: a timber-framed farmstead (hall, barn, haystacks, fence, fruit trees) on a trodden yard
-  B.place(house({ W: 1.1, D: 0.4, H: 0.24, roofH: 0.28, seed: 2 }), 6.55, 0.55, { name: 'farm hall', ss: 2, quality: 1 });
-  B.place(barn(), 8.45, 0.55, { name: 'barn', ss: 2, quality: 1 });
-  B.place(haystack(1), 9.45, 1.35, { name: 'haystack', ss: 3 });
-  B.place(haystack(2), 9.65, 0.75, { name: 'haystack', ss: 3, sort: 0.7 });
-  B.place(fence(1.0), 6.6, 0.9, { name: 'fence', ss: 3 });
-  B.place(K.tree(41, 0.7, { leaves: K.LEAVES.summer }), 5.35, 0.45, { name: 'fruit tree' });
-  B.place(K.tree(43, 0.62, { leaves: K.LEAVES.summer }), 5.45, 0.88, { name: 'fruit tree' });
-  B.place(cart(), 9.4, 1.7, { name: 'farm cart', ss: 3, facing: [-1, 0.4] });
+  B.place(house({ W: 1.3, D: 0.44, H: 0.26, roofH: 0.32, seed: 2 }), 6.35, 0.5, { name: 'farm hall', ss: 2, quality: 1 });
+  B.place(K.scale(barn(), 1.2), 7.85, 0.5, { name: 'barn', ss: 2, quality: 1 });
+  B.place(K.scale(cottage(3), 1.15), 8.95, 0.42, { name: 'cottage', ss: 2 });
+  B.place(haystack(1), 9.55, 1.12, { name: 'haystack', ss: 3 });
+  B.place(haystack(2), 9.4, 1.62, { name: 'haystack', ss: 3 });
+  B.place(fence(2.3), 7.05, 0.92, { name: 'fence', ss: 3 });
+  B.place(K.tree(41, 0.75, { leaves: K.LEAVES.summer }), 5.3, 0.35, { name: 'fruit tree' });
+  B.place(K.tree(43, 0.65, { leaves: K.LEAVES.summer }), 5.38, 0.82, { name: 'fruit tree' });
   // south-west: a post windmill with millstones and sacks
-  B.place(windmill(), 0.95, 12.95, { name: 'windmill', ss: 2, quality: 1 });
+  B.place(K.scale(windmill(), 1.35), 0.95, 12.9, { name: 'windmill', ss: 2, quality: 1 });
+  B.place(K.tree(47, 0.75, { leaves: K.LEAVES.summer }), 0.3, 12.25, { name: 'fruit tree', sort: 12.2 });
+  B.place(haystack(3), 1.7, 12.35, { name: 'haystack', ss: 3 });
   B.place(sacks(), 1.6, 13.55, { name: 'sacks', ss: 3 });
   B.place(K.bush(91, 1.0), 0.3, 13.7, { name: 'shrub' });
   // south-east: a woodcutter's clearing by a pond: oaks, a fir, stacked logs, a chopping block
-  B.place(K.tree(57, 1.0, { leaves: K.LEAVES.dark }), 9.5, 12.45, { name: 'oak', sort: 12.45 });
+  B.place(K.tree(57, 1.2, { leaves: K.LEAVES.dark }), 9.5, 12.45, { name: 'oak', sort: 12.45 });
   B.place(K.conifer(12, 0.95), 9.55, 13.55, { name: 'fir' });
+  B.place(K.bush(77, 1.3), 8.25, 13.2, { name: 'shrub' });
   B.place(logPile(), 8.55, 13.75, { name: 'log pile', ss: 3, sort: 13.75 });
   B.place(K.rocks(31, 3, 0.1, 0.06), 9.05, 13.25, { name: 'pond stones', sort: 13.2 });
 

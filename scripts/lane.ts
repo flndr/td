@@ -30,6 +30,20 @@ export const SUPPORT_FAMILIES: TowerId[] = ['snare', 'rally', 'treasury'];
 /** Main tower and the default spots for support towers (the lane runs along row 6, x from -1 to 10). */
 export const MAIN_AT: [number, number] = [4, 5];
 export const SUPPORT_AT: [number, number][] = [[4, 7], [5, 5], [3, 5], [5, 7], [3, 7], [6, 5], [2, 5]];
+/** Lane shapes: the lab's straight lane, and a U (two runs on rows 4 and 6, turning at column 8, the towers on
+ *  row 5 between them) where a beam or a long range crosses the lane twice, as at the real map's bends. */
+export interface Shape { name: string; waypoints: readonly (readonly [number, number])[]; main: [number, number]; support: [number, number][] }
+export const SHAPES: Record<string, Shape> = {
+  straight: { name: 'straight', waypoints: LANE_WAYPOINTS, main: MAIN_AT, support: SUPPORT_AT },
+  u: { name: 'u', waypoints: [[-1, 4], [8, 4], [8, 6], [-1, 6]], main: [4, 5], support: [[5, 5], [3, 5], [6, 5], [2, 5], [4, 3], [4, 7], [5, 3]] },
+};
+let SHAPE: Shape = SHAPES.straight;
+/** Sets the lane shape for every following run ('straight' or 'u'). */
+export function setShape(name: string): void {
+  const sh = SHAPES[name];
+  if (!sh) throw new Error(`unknown lane shape "${name}" (straight or u)`);
+  SHAPE = sh;
+}
 const ALL_META: MetaLevels = { dmg: 30, heirloom: 12, gold: 20, start: 20, xp: 15, lives: 10, crit: 10 };
 
 /** Generic level-up perks a run typically holds at wave w (fitted to the mixed bot at waves 45 and 75: Hollow
@@ -164,7 +178,7 @@ export interface LaneResult {
 export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: number; meta?: MetaLevels; perks?: boolean } = {}): LaneResult {
   let leakedHp = 0;
   const g = new Game({
-    seed: 4242 + (opt.seed ?? 1), waypoints: LANE_WAYPOINTS, meta: opt.meta ?? {},
+    seed: 4242 + (opt.seed ?? 1), waypoints: SHAPE.waypoints, meta: opt.meta ?? {},
     fx: { tracer() {}, beam() {}, bolt() {}, ring() {}, blast() {}, hit() {}, death() {}, spawn() {}, text() {}, shake() {}, towerEvent() {}, worldAge() {}, ability() {},
       leak(e) { leakedHp += Math.max(0, e.hp) + Math.max(0, e.shield); } },
   });
@@ -175,7 +189,7 @@ export function runLane(towers: TowerSpec[], stream: Stream, opt: { seed?: numbe
   const built: Tower[] = [];
   let err = '';
   towers.forEach((s, i) => {
-    const at = s.at ?? (i === 0 ? MAIN_AT : SUPPORT_AT[(i - 1) % SUPPORT_AT.length]);
+    const at = s.at ?? (i === 0 ? SHAPE.main : SHAPE.support[(i - 1) % SHAPE.support.length]);
     const cfg = toConfig(s, at);
     x.wave = 30 * cfg.age + 1; x.worldAge = cfg.age;
     const r = buildTower(g, cfg);
@@ -313,6 +327,9 @@ Options:
                 multiple of a standard tower's gold share of the board). Default 1; 0 = the full wave.
   bun run scripts/lane.ts calibrate   rewrites lane-cal.json (only when the lead asks: it moves every baseline).
   --perks typical|none   generic level-up perks a run holds at that wave (default typical; see typicalPerks)
+  --shape straight|u   the lab's straight lane (default) or a U: two runs on rows 4 and 6 turning at column 8,
+                towers on row 5 between them (main at (4,5); supports (5,5) (3,5) (6,5) (2,5) (4,3) (4,7) ...);
+                a beam or a long range crosses the lane twice there, as at the real map's bends
   --boss        sweep/worth use the boss waves (10th, 20th, 30th of the age) instead of 5th/15th/25th
 
 Columns: dealt = damage dealt; kills; leak = enemies leaked; kept = health + shields they still had at the gate;
@@ -335,6 +352,7 @@ function main(): void {
   const boss = args.includes('--boss');
   const perks = opt('--perks', 'typical') !== 'none';
   const t0 = performance.now();
+  setShape(opt('--shape', 'straight'));
 
   if (cmd === 'run') {
     const lanes = all('--lane').map((l) => l.split('+').map(parseTower));
@@ -342,7 +360,7 @@ function main(): void {
     const w = Number(opt('--wave', '45')), n = Number(opt('--waves', '1'));
     const world = args.includes('--world') ? Number(opt('--world', '0')) : undefined;
     const label = makeStream(w, n, { world, seed: 1, dense, hp, load }).label;
-    console.log(`${label}, ${seeds} seed(s), meta ${metaName}`);
+    console.log(`${label}, ${seeds} seed(s), meta ${metaName}, ${SHAPE.name} lane`);
     console.log(['lane'.padEnd(44), 'dealt', 'kills', 'leak', 'kept', 'stop%', 'gate', 'time', 'gold', 'worth', 'earned'].map((h, i) => (i ? pad(h, 10) : h)).join(''));
     for (const lane of lanes) {
       const rs: LaneResult[] = [];

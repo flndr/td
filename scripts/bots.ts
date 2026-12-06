@@ -144,7 +144,7 @@ function leaking(g: GameApi): boolean {
 /** Switches for experiments (scripts/refund.ts): rebuild = the sell-and-rebuild rule. Off by default: measured
  *  in the second balance pass, selling a front tower for a new Storm, Plague or Snare costs the mixed bot about 16
  *  waves (8 seeds, decent meta: mean 117.6 never selling against 101.3), at a 70% or a 90% refund alike. */
-export const BOT_OPTS = { rebuild: false };
+export const BOT_OPTS = { rebuild: false, move: true, rallyGain: 2 };
 
 function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boolean {
   if (!g.isUnlocked(type) || g.gold < g.cost(type)) return false;
@@ -167,11 +167,55 @@ function buildBest(g: GameApi, type: TowerId, rebuild = BOT_OPTS.rebuild): boole
     const nb = near.length ? near[0].score : 1, fb = far.length ? far[0].score : 1;
     const nearOf = new Map(near.map((n) => [n.r * COLS + n.c, n.score]));
     list = far.map((f) => ({ ...f, score: f.score / fb - 1.0 * (nearOf.get(f.r * COLS + f.c) ?? 0) / nb })).sort((a, b) => b.score - a.score);
+  } else if (type === 'snare' && !leaking(g)) {
+    // inside a bend, next to damage towers (fourth pass): coverage x (1 + 0.4 per damage tower within 2.5, up to 3)
+    list = spots(g, TOWERS.snare.base.range, EARLY.snare).map((s) => {
+      let n = 0;
+      for (const t of g.towers) if (DAMAGE[t.type] && Math.hypot(t.x - s.c - 0.5, t.y - s.r - 0.5) <= 2.5) n++;
+      return { ...s, score: s.score * (1 + 0.4 * Math.min(3, n)) };
+    }).sort((a, b) => b.score - a.score);
   } else list = spots(g, TOWERS[type].base.range, leaking(g) ? -0.8 : EARLY[type]);
   const s = list[0];
   if (rebuild && EARLY[type] > 0 && sellForTile(g, type, s)) return true;
   if (!s) return false;
-  return place(g, type, s.c, s.r);
+  if (!place(g, type, s.c, s.r)) return false;
+  if (BOT_OPTS.move && MOVE_TO_FRONT[type] && !leaking(g)) moveToFront(g, g.towerAt(s.c, s.r)!);
+  return true;
+}
+
+const DAMAGE: Partial<Record<TowerId, boolean>> = { shooter: true, bombard: true, marksman: true, plague: true, storm: true };
+/** Families a player moves to the entrance with the Move action once built (fourth pass): pools and chains belong
+ *  where every enemy is still fresh. */
+const MOVE_TO_FRONT: Partial<Record<TowerId, boolean>> = { plague: true, storm: true };
+/** Swaps a newly built late-family tower onto the best entrance tile when an early-family damage tower holds it. */
+function moveToFront(g: GameApi, t: Tower): void {
+  if (!g.swapTowers || !g.swapQuote) return;
+  const all = spots(g, TOWERS[t.type].base.range, EARLY[t.type] + 1, true);
+  const here = all.find((o) => o.c === t.c && o.r === t.r)?.score ?? 0;
+  for (const o of all.slice(0, 6)) {
+    if (o.score <= here * 1.15) return;
+    const occ = g.towerAt(o.c, o.r);
+    if (!occ || occ === t || (occ.type !== 'shooter' && occ.type !== 'bombard' && occ.type !== 'marksman')) continue;
+    const q = g.swapQuote(t, occ);
+    if (q.ok && q.afford) { g.swapTowers(t, occ); return; }
+  }
+}
+
+/** Firing towers within a Rally's base reach of a tile that no Rally reaches yet (a new Rally adds little else,
+ *  since a tower takes only its strongest boost). */
+function rallyGain(g: GameApi): number {
+  let best = 0;
+  for (const s of spots(g, 0)) {
+    let n = 0;
+    for (const t of g.towers) {
+      if (!DAMAGE[t.type] || Math.hypot(t.x - s.c - 0.5, t.y - s.r - 0.5) > TOWERS.rally.base.range) continue;
+      let covered = false;
+      for (const o of g.towers) if (o.type === 'rally' && Math.hypot(t.x - o.x, t.y - o.y) <= o.s.range) { covered = true; break; }
+      if (!covered) n++;
+    }
+    if (n > best) best = n;
+  }
+  return best;
 }
 
 /** Area towers aim where the swarm is thickest, as a player would set them (pools, blasts and chains). */
@@ -296,6 +340,8 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
         let next = order[built % order.length];
         let skip = 0;
         while (!g.isUnlocked(next) && skip++ < order.length) next = order[++built % order.length];
+        // a Rally that would boost fewer than BOT_OPTS.rallyGain towers nothing else boosts is skipped (fourth pass)
+        if (next === 'rally' && g.isUnlocked('rally') && rallyGain(g) < BOT_OPTS.rallyGain) { built++; continue; }
         const want = Math.min(4 + g.wave / 4, 40);
         if (g.towers.length < want && g.isUnlocked(next)) {
           if (g.gold < g.cost(next)) break; // save for the next tower

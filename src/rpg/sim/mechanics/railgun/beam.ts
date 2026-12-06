@@ -14,14 +14,6 @@ export const RAIL_LOCK = defineTag({ id: 'railgun+beam.lock', perTower: true, vi
 const LOCK_MARK = defineTag({ id: 'railgun+beam.mark', perTower: true, role: 'mark' });
 const FULL = 1 - 1e-9;
 
-/** "Each enemy a shot pierces gains 1 s of Lock": seconds of Lock given per pierce (the text's number, no stat). */
-const LOCK_PER_PIERCE = 1;
-/** Refraction: "1 s of Lock to every enemy within 2 of the line" (range units: half a tile). */
-const REFRACT_LOCK = 1;
-const REFRACT_REACH = 2;
-/** Held Line: "hold a beam on the same line for 0.6 s". */
-const HOLD_TIME = 0.6;
-
 export function railLock(ctx: Ctx<any>, e: Foe): number { return ctx.tag(e, RAIL_LOCK); }
 export function railLockFull(ctx: Ctx<any>, e: Foe): boolean { return ctx.tag(e, RAIL_LOCK) >= FULL; }
 
@@ -35,21 +27,22 @@ export function addLock(ctx: Ctx<any>, e: Foe, seconds: number): void {
   if (v >= FULL) ctx.setTag(e, LOCK_MARK, pct(ctx.stat('railgun+beam.lockDamage')) * pct(ctx.stat('beam.lockPower')), fade);
 }
 
-/** Focal Line (the gateway): "Each enemy a shot pierces gains 1 s of Lock; at {beam.lockTime} it is fully Locked and
+/** Focal Line (the gateway): "Each enemy a shot pierces gains {railgun+beam.lockPerPierce} of Lock; at {beam.lockTime} it is fully Locked and
  *  takes +{railgun+beam.lockDamage} damage from this tower, scaled by Lock strength ({beam.lockPower}). Lock fades
- *  {railgun+beam.lockFade} after the last pierce." Every enemy a slug hits gains 1 s of Lock after the hit (so the
+ *  {railgun+beam.lockFade} after the last pierce." Every enemy a slug hits gains lockPerPierce of Lock after the hit (so the
  *  hit that fills it is not yet boosted: "takes more from the NEXT shot"); the bonus is a mark of this tower, on
  *  every hit of this tower while the Lock is full, gone with the Lock. */
 export const focus = defineMechanic({
   id: 'railgun+beam.focus',
   hooks: {
-    hit(ctx, hit) { if (hit.shot) addLock(ctx, hit.enemy, LOCK_PER_PIERCE); },
+    hit(ctx, hit) { if (hit.shot) addLock(ctx, hit.enemy, ctx.stat('railgun+beam.lockPerPierce')); },
   },
 });
 
-/** Refraction: "A shot that pierces a fully Locked enemy also gives 1 s of Lock to every enemy within 2 of the line."
+/** Refraction: "A shot that pierces a fully Locked enemy also gives {railgun+beam.refractLock} of Lock to every
+ *  enemy within {railgun+beam.refractReach} of the line."
  *  Noted at the hit (before Focal Line adds to it: order -1), given at the landing of that rail to every enemy within
- *  2 range units of it that the rail did not hit. */
+ *  refractReach range units of it that the rail did not hit. */
 export const refraction = defineMechanic<{ armed: boolean }>({
   id: 'railgun+beam.refraction',
   order: -1,
@@ -60,18 +53,21 @@ export const refraction = defineMechanic<{ armed: boolean }>({
       if (!ctx.state.armed) return;
       ctx.state.armed = false;
       const r = railOf(ctx, L.shot);
-      for (const e of ctx.line(r.x0, r.y0, r.x1, r.y1, units(REFRACT_REACH))) {
-        if (!L.hits.includes(e)) addLock(ctx, e, REFRACT_LOCK);
+      for (const e of ctx.line(r.x0, r.y0, r.x1, r.y1, units(ctx.stat('railgun+beam.refractReach')))) {
+        if (!L.hits.includes(e)) addLock(ctx, e, ctx.stat('railgun+beam.refractLock'));
       }
     },
   },
 });
 
-/** Held Line: "After each shot the rails hold a beam on the same line for 0.6 s, dealing {railgun+beam.holdDamage} of
+/** Held Line: "After each shot the rails hold a beam on the same line for {railgun+beam.holdTime}, dealing {railgun+beam.holdDamage} of
  *  the shot's damage per second to everything on it and adding Lock (full at {beam.lockTime})." Each rail of each
- *  shot leaves a line zone (the rail's width, from its start to the end of range) for 0.6 s: holdDamage % of the
+ *  shot leaves a line zone (the rail's width, from its start to the end of range) for holdTime: holdDamage % of the
  *  rail's Shot.damage per second to every enemy on it (cause 'zone'), and Lock as a beam gives it, by the time held
- *  (an enemy on the line for the whole 0.6 s gains 0.6 s of Lock). */
+ *  (an enemy on the line for all of holdTime gains that much Lock). */
+/** Seconds between two ticks of a held line (its damage per second and its Lock are by the time held, so the tick
+ *  only sets how finely they are dealt). Not a design number. */
+const HOLD_TICK = 0.1;
 export const held = defineMechanic({
   id: 'railgun+beam.held',
   makes: 'zone',
@@ -81,7 +77,7 @@ export const held = defineMechanic({
       const dps = L.shot.damage * pct(ctx.stat('railgun+beam.holdDamage'));
       const r = railOf(ctx, L.shot);
       roomForZone(ctx);
-      ctx.zone({ kind: 'live', look: 'railgun+beam.held', x: r.x0, y: r.y0, x1: r.x1, y1: r.y1, r: LINE_W, seconds: HOLD_TIME, dps, every: 0.1 });
+      ctx.zone({ kind: 'live', look: 'railgun+beam.held', x: r.x0, y: r.y0, x1: r.x1, y1: r.y1, r: LINE_W, seconds: ctx.stat('railgun+beam.holdTime'), dps, every: HOLD_TICK });
     },
     inZone(ctx, _z, e, dt) { addLock(ctx, e, dt); },
   },

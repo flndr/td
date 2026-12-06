@@ -1,24 +1,15 @@
 // railgun+cannon, Detonator Slug: "The slug carries a charge that goes off in every enemy it pierces: the line
-// becomes a row of explosions." 3 mechanics. The explosions are the Cannon mastery's: their damage is cannon.payload
-// (20% via the gateway) of the shot's damage, their radius cannon.radius (2 via the gateway); its Concussion
-// (cannon.concussion, the stun of Concussion Line) is passed to every explosion; its Chain Reaction
-// (cannon.chainReaction, switched on by Sympathetic Charge) is the Cannon's own kill hook on explosion kills, which
-// these explosions feed (cause 'explosion').
+// becomes a row of explosions." 3 mechanics. The explosions are the Cannon mastery's (cannonExplosion() in
+// mechanics/cannon/shared.ts, its owner's): cannon.payload (20% via the gateway) of the shot's damage within
+// cannon.radius (2 via the gateway), sparing the enemy that set it off unless the mastery's Shaped Charge says
+// otherwise. What follows from such an explosion is the mastery's own: Concussion (cannon.concussion, the stun of
+// Concussion Line) stuns in every explosion it counts as added (its names, and every '<weapon>+cannon.' name), Chain
+// Reaction (cannon.chainReaction, Sympathetic Charge) takes their kills.
 //
-// Reading (the Cannon mastery's convention): an explosion does not hit the enemy that set it off, unless the mastery's
-// Shaped Charge (cannon.shapedCharge) says it does. The pierced enemy took the slug; the explosion throws out around
-// it ("hits the enemies beside the line"). Terminal Charge is the exception: the slug comes to rest INSIDE the last
-// enemy and the charge goes off there, so that enemy is hit.
-import type { ExplodeOpts, Foe } from '../../contract';
+// Terminal Charge: the slug comes to rest INSIDE the last enemy and the charge goes off there, so that enemy is hit.
 import { defineMechanic, units } from '../../registry';
+import { cannonExplosion } from '../cannon/shared';
 import { count, pct } from './shared';
-
-function opts(ctx: { has(id: string): boolean; stat(id: string): number }, source: Foe, hitSource: boolean): ExplodeOpts {
-  const o: ExplodeOpts = {};
-  if (!hitSource && !ctx.has('cannon.shapedCharge')) o.exclude = source;
-  if (ctx.has('cannon.concussion')) o.stun = ctx.stat('cannon.concussion');
-  return o;
-}
 
 /** Detonator Slug (the gateway): "Every enemy the shot pierces explodes: {cannon.payload} of the shot's damage to
  *  every enemy within {cannon.radius}." Every enemy a rail hits (side lines too; the shot's damage is that rail's
@@ -31,14 +22,9 @@ export const detonate = defineMechanic({
     hit(ctx, hit) {
       const s = hit.shot;
       if (!s || s.delivery !== 'line') return;
-      let amount = s.damage * pct(ctx.stat('cannon.payload'));
-      let radius = units(ctx.stat('cannon.radius'));
-      if (ctx.has('railgun+cannon.rolling')) {
-        const g = Math.pow(1 + pct(ctx.stat('railgun+cannon.growth')), hit.pierced);
-        amount *= g; radius *= g;
-      }
-      if (!(amount > 0) || !(radius > 0)) return;
-      ctx.explode(hit.x, hit.y, radius, amount, opts(ctx, hit.enemy, false));
+      const g = ctx.has('railgun+cannon.rolling') ? Math.pow(1 + pct(ctx.stat('railgun+cannon.growth')), hit.pierced) : 1;
+      // reads 'cannon.payload' and 'cannon.radius'
+      cannonExplosion(ctx, hit.x, hit.y, s.damage, hit.enemy, { mult: g, radiusMul: g, name: 'railgun+cannon.detonate' });
     },
   },
 });
@@ -64,7 +50,7 @@ export const terminal = defineMechanic({
       const amount = carried * pct(ctx.stat('railgun+cannon.terminal'));
       const radius = units(ctx.stat('cannon.radius'));
       if (!(amount > 0) || !(radius > 0)) return;
-      ctx.explode(last.x, last.y, radius, amount, opts(ctx, last, true));
+      ctx.explode(last.x, last.y, radius, amount, { name: 'railgun+cannon.terminal' });
     },
   },
 });

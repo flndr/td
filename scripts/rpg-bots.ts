@@ -56,6 +56,8 @@ export interface WaveSample {
   levels: Record<number, number>;
   /** Tower ids that had an enemy in range during the wave before. */
   engaged: number[];
+  /** How far down the lane the front came during the wave before (0..1; 1 = it reached the gate). */
+  front: number;
 }
 
 export interface TowerLife { id: number; weapon: WeaponId; bornWave: number; extra: boolean }
@@ -218,6 +220,7 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   const samples: WaveSample[] = [];
   const lives: TowerLife[] = [];
   const engaged = new Set<number>();
+  let front = 0;
   let next = 0;
   let spentTowers = 0, spentTrain = 0;
   let lastWave = 0, lastEarned = 0, firstLeak = 0;
@@ -240,10 +243,11 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
     samples.push({
       wave: f.wave, gate: f.gate, gold: Math.floor(f.gold), income: Math.round(f.stats.goldEarned - lastEarned),
       towerPrice: f.placeQuote().cost, trainLevel: Math.ceil(RULES.xpToNext(Math.min(39, avg)) * rate), towers: f.towers.length,
-      levels, engaged: [...engaged],
+      levels, engaged: [...engaged], front: Math.round(front * 100) / 100,
     });
     lastEarned = f.stats.goldEarned;
     engaged.clear();
+    front = 0;
   };
   f.callWave();
   const t0 = performance.now();
@@ -255,6 +259,7 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
     }
     f.drainEvents();
     for (const t of f.towers) if (t.target >= 0) engaged.add(t.id);
+    for (const e of f.enemies) if (e.alive && e.d / f.lane.len > front) front = Math.min(1, e.d / f.lane.len);
     if (!firstLeak && f.gate < f.gateMax) firstLeak = f.wave;
     if (opts.lateAt && lateId < 0 && f.wave >= opts.lateAt) {
       const q = f.placeQuote();

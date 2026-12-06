@@ -5,12 +5,14 @@
 // other mastery's own mechanics through the tower (cannon.concussion, Volatile and Chain Reaction see these
 // explosions; gunner.windUp drives Storm Gatling; railgun.exitWound sees these pierces). Nothing of another weapon's
 // logic is copied here.
-import type { Ctx, Foe, Link } from '../../contract';
+import { CAUSES, type Ctx, type Foe, type Link } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
 import { arcLinks, lastBolt } from './links';
 import { boltSpec, HAMMER, SPRAY } from './primary';
 import { hitDamage, live, perTower, ref, type Ref } from './shared';
 import { CHAIN_BOLT } from './tags';
+
+const EXPLOSION_BIT = 1 << CAUSES.indexOf('explosion');
 
 /** Detonation Loop's ceiling for rule 2: each restart costs two depths (the explosion, then the new chain), and the
  *  core cuts everything at depth 6 (rules.ts MAX_DEPTH), so this only says "as deep as the core allows". Not a design
@@ -92,7 +94,9 @@ export const loop = defineMechanic<{ group: number }>({
       ctx.chain(hit.enemy, boltSpec(ctx, lastBolt(ctx.tower).amount));
     },
     chainEnd(ctx, end) {
-      if (end.name === CHAIN_BOLT) cascadeBlast(ctx, end.x ?? end.last.x, end.y ?? end.last.y, end.amount, end.jumps);
+      // only its own restarted chains (they come from an explosion); the bolt's own chain is the Cascade's
+      if (end.name !== CHAIN_BOLT || !((ctx.lineage ?? 0) & EXPLOSION_BIT)) return;
+      cascadeBlast(ctx, end.x ?? end.last.x, end.y ?? end.last.y, end.amount, end.jumps);
     },
   },
 });

@@ -173,6 +173,8 @@ export const resplit = defineMechanic({
     land(ctx, l) {
       if (!ctx.flagged(l.shot, SPLIT)) return;
       const r = units(ctx.stat('cannon.bombletRadius'));
+      // "two bomblets of half damage" is the mechanic itself (a split in two), not a tunable number; the halves land
+      // between half and one bomblet radius from the split point (spread for drawing, so they do not land as one)
       const half = l.shot.damage / 2;
       for (let k = 0; k < 2; k++) {
         const a = ctx.random() * Math.PI * 2, d = (0.5 + 0.5 * ctx.random()) * r;
@@ -195,7 +197,7 @@ export const airburst = defineMechanic({
       if (!tg || !isShell(shot)) return;
       const reach = units(ctx.stat('cannon.airburstReach'));
       const r = blastRadius(ctx, shot);
-      const list = copyInto(BUF, ctx.near(tg.x, tg.y, reach + r + 0.5));
+      const list = copyInto(BUF, ctx.near(tg.x, tg.y, reach + r + 0.5));   // + 0.5: room for the enemies' radii
       let best = tg, bestN = -1;
       for (const c of list) {
         if (dist(c.x, c.y, tg.x, tg.y) > reach + c.r) continue;

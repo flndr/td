@@ -8,10 +8,8 @@
 //   that carries the pierce its own way (a missile's pursuit with Shot.carry, a shell's flight) sets Shot.pierce
 //   back in its own fire hook (pairing hooks run after the secondary's).
 // - railgun.breach adds railgun.armorIgnore to Shot.armorIgnore on every attack, in the same way.
-// - The core honours Shot.pierce on bullets and missiles (in flight), on lines, and on bolts and beam ticks (the
-//   target first, then the enemies behind it on the line). PHASE2: a lobbed shell does not pierce in the core yet;
-//   until it does, the pairing every Cannon with this mastery owns (cannon+railgun.pierce, the Cannon
-//   implementer's) makes its shell pierce (the contract's example: it flies flat, 'shell' -> 'line').
+// - The core honours Shot.pierce on every delivery: bullets and missiles in flight, lines along their path, bolts
+//   and beam ticks behind their target, lobbed shells on through their landing point.
 import { defineMechanic, units } from '../../registry';
 import { aimState, bestLine, type AimSt } from './primary';
 import { EXIT, SUNDER, count, pct, wentThrough } from './shared';
@@ -50,7 +48,7 @@ export const alignShots = defineMechanic<AimSt>({
   hooks: { aim(ctx) { return bestLine(ctx, ctx.state, true); } },
 });
 
-/** Exit Wound: "Enemies an attack pierces take {railgun.exposed}% more damage from this tower for 2 s." A mark
+/** Exit Wound: "Enemies an attack pierces take {railgun.exposed}% more damage from this tower for {railgun.exposedTime}." A mark
  *  (this tower only, under the one cap on extra damage taken), refreshed by every pierce. */
 export const exitWound = defineMechanic({
   id: 'railgun.exitWound',
@@ -62,7 +60,8 @@ export const exitWound = defineMechanic({
   },
 });
 
-/** Spall: "An attack that pierces an enemy throws fragments at 1 enemy beside it for {railgun.spall}% damage." For
+/** Spall: "An attack that pierces an enemy throws fragments at the nearest enemy within {railgun.spallReach} of it for
+ *  {railgun.spall}% damage." For
  *  every enemy an attack went through: one fragment (cause 'projectile', so it never spalls again and on-hit
  *  mechanics of the attack do not see it) from that enemy at the nearest other enemy within railgun.spallReach, with
  *  railgun.spall % of the damage the attack carried into the pierced enemy (before its armour). */
@@ -94,7 +93,7 @@ export const lancing = defineMechanic({
   },
 });
 
-/** Armour Breaker (keystone): "Attacks ignore all armour; enemies they pierce lose {railgun.sunder}% armour for 4 s,
+/** Armour Breaker (keystone): "Attacks ignore all armour; enemies they pierce lose {railgun.sunder}% armour for {railgun.sunderTime},
  *  against every tower." The armour ignored is the sheet's (railgun.armorIgnore +100, read by Breach); the sunder is
  *  one shared shred on the enemy (the strongest kept, refreshed by every pierce). */
 export const sunder = defineMechanic({

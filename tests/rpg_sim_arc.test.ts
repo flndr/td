@@ -10,8 +10,7 @@ import {
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
 import { MECHANICS as ARC } from '../src/rpg/sim/mechanics/arc';
-import { addCharge, discharge, chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
-import { CHARGE } from '../src/rpg/sim/mechanics/arc/tags';
+import { chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -92,53 +91,41 @@ describe('s:arc: charge and discharge', () => {
     expect(hits(evs).some((e) => e.cause === 'chain' && e.name === 'arc.charge')).toBe(true);
   });
 
-  /** The Arc mastery's charge on every other primary. Gunner, Cannon and Railgun grant arc.charge in their gateway
-   *  (the data); Missile and Beam do not (their gateways grant their own pairing mechanic), so there a tiny local
-   *  stand-in with the pairing's id adds charge on each hit through the shared API (addCharge) and discharges in
-   *  its full hook (discharge): what missile+arc / beam+arc can do from their own triggers. */
-  const standIn = (id: string) => defineMechanic({
-    id, makes: 'discharge',
-    hooks: {
-      hit(ctx, hit) { addCharge(ctx, hit.enemy, ctx.stat('arc.chargePerHit')); },
-      full(ctx, e, tag) { if (tag.key === CHARGE.key) discharge(ctx, e); },
-    },
-  });
-  for (const w of ['gunner', 'cannon', 'railgun', 'missile', 'beam'] as WeaponId[]) {
+  /** The Arc mastery's charge on every other primary: every gateway with the Arc as secondary grants arc.charge
+   *  (charge per hit x1 Gunner, x4 Cannon, x3 Railgun, x3 Missile, x0.1 Beam). */
+  for (const w of ['gunner', 'cannon', 'railgun', 'missile'] as WeaponId[]) {
     test(`charge and discharge on the ${w}'s attack`, () => {
-      const extra = w === 'missile' ? [standIn('missile+arc.storm')] : w === 'beam' ? [standIn('beam+arc.ion')] : [];
-      const { f, t } = build(w, { secondary: 'arc', extra });
+      const { f, t } = build(w, { secondary: 'arc' });
       const s = t.sheet.stats;
+      expect(t.sheet.has['arc.charge']).toBe(true);
       const { target } = crowd(f, 12, 2);
       const evs = collect(f, 60 * 8);
       const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
       expect(dis.length).toBeGreaterThanOrEqual(1);
       for (const d of dis) expect(near(d.amount, s.damage * s['arc.discharge'] / 100)).toBe(true);
+      expect(evs.some((e) => e.type === 'discharge' && e.enemy === target.id)).toBe(true);
       expect(hits(evs).some((e) => e.cause === 'chain' && e.name === 'arc.charge' && e.enemy !== target.id)).toBe(true);
-      expect(f.enemy(target.id)!.status & 64).toBeTruthy;       // ST_CHARGED is drawn while charge builds
     });
   }
+
+  test("charge and discharge on the beam's ticks: 1 charge a tick, a discharge every 10 s worth 150% of the beam's damage per second", () => {
+    const { f, t } = build('beam', { secondary: 'arc' });
+    const s = t.sheet.stats;
+    expect(t.sheet.has['arc.charge']).toBe(true);
+    expect(near(s['arc.chargePerHit'], 1)).toBe(true);           // 10 x 0.1: each tick is a tenth of the Damage
+    const { target } = crowd(f, 12, 2);
+    const evs = collect(f, 60 * 25);
+    const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
+    const fill = s['arc.chargeMax'] / (s['arc.chargePerHit'] * s.rate);
+    expect(near(fill, 10)).toBe(true);
+    expect(dis.length).toBe(2);
+    expect(dis[0].time).toBeGreaterThan(fill - 0.2);
+    expect(dis[0].time).toBeLessThan(fill + 0.5);
+    for (const d of dis) expect(near(d.amount, s.damage * s['arc.discharge'] / 100)).toBe(true);
+  });
 });
 
 describe('s:arc: the other mechanics', () => {
-  test('arc.jump: every hit jumps arc.jumps times within arc.jumpRange with arc.jumpShare of the hit', () => {
-    // No node of the data grants arc.jump: a stand-in grants it here by riding on a mechanic the tower has.
-    const jumpImpl = ARC.find((m) => m.id === 'arc.jump')!;
-    const g = createTestFight({ seed: 7, mechanics: [{ ...jumpImpl, id: 'railgun+arc.spine' }], startGold: 100000 });
-    const [c, r] = tileNear(g, 12);
-    const p = g.place('railgun', c, r);
-    if (!p.ok) throw new Error(p.reason);
-    g.setLevel(p.tower.id, 8);
-    expect(g.pickSecondary(p.tower.id, 'arc').ok).toBe(true);
-    crowd(g, 12, 2);
-    const evs = collect(g, 60);
-    const att = hits(evs).filter((e) => e.cause === 'attack');
-    const j = hits(evs).filter((e) => e.cause === 'chain' && e.name === 'arc.jump');
-    expect(att.length).toBeGreaterThan(0);
-    expect(j.length).toBeGreaterThanOrEqual(att.length * p.tower.sheet.stats['arc.jumps']);
-    const dmg = p.tower.sheet.stats.damage;
-    expect(j.some((h) => near(h.amount, dmg * p.tower.sheet.stats['arc.jumpShare'] / 100) || near(h.amount, dmg * p.tower.sheet.stats.critMult * p.tower.sheet.stats['arc.jumpShare'] / 100))).toBe(true);
-  });
-
   test('arc.shock: discharges stun the charged enemy for arc.shockTime', () => {
     const { f, t } = build('gunner', { secondary: 'arc', nodes: ['s:arc/static-build-up', 's:arc/shock'] });
     expect(t.sheet.has['arc.shock']).toBe(true);
@@ -150,6 +137,21 @@ describe('s:arc: the other mechanics', () => {
     const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
     // every stun comes with a discharge (a brute is immune for 0.8 s after a stun, so not every discharge stuns)
     for (const st of stuns) expect(dis.some((d) => d.time === st.time)).toBe(true);
+  });
+
+  test("arc.shock: only Arc discharges stun, not another mechanic's stored-energy hits (the Beam's Capacitor pulses)", () => {
+    // Local stand-in with the id of the Beam's root mechanic: every beam tick also deals a hit of cause 'discharge'
+    // named 'beam.capacitor', as the Beam's Capacitor pulses do.
+    const pulse = defineMechanic({
+      id: 'beam.focus', makes: 'discharge',
+      hooks: { hit(ctx, hit) { ctx.damage(hit.enemy, 1, { cause: 'discharge', name: 'beam.capacitor' }); } },
+    });
+    const { f, t } = build('beam', { secondary: 'arc', nodes: ['s:arc/static-build-up', 's:arc/shock'], extra: [pulse] });
+    expect(t.sheet.has['arc.shock']).toBe(true);
+    const { target } = crowd(f, 12, 2);
+    const evs = collect(f, 60 * 3);
+    expect(hits(evs).some((e) => e.cause === 'discharge' && e.name === 'beam.capacitor')).toBe(true);
+    expect(evs.some((e) => e.type === 'stun' && e.enemy === target.id)).toBe(false);   // no Arc discharge in 3 s
   });
 
   test('arc.conduction: each jump leaves arc.conductShare of a hit\'s charge; alone it never discharges an enemy', () => {

@@ -121,7 +121,7 @@ export const exposed = defineMechanic({
       const t = ctx.target;
       if (!t || !focusFull(ctx)) return;
       const amp = ctx.stat('beam.exposeAmp') / 100;
-      if (amp > 0) ctx.setTag(t, EXPOSED, Math.max(amp, ctx.tag(t, EXPOSED)), 0.25);
+      if (amp > 0) ctx.setTag(t, EXPOSED, Math.max(amp, ctx.tag(t, EXPOSED)));   // keep 0.25 s: lingers after focus drops (implementation)
     },
   },
 });
@@ -299,7 +299,7 @@ export const pulsedLaser = defineMechanic<{ last: number }>({
       if (shot.cause !== 'attack') return;
       ctx.flag(shot, PULSE);
       shot.look = 'beam.pulsedLaser';
-      shot.size = 1.6;
+      shot.size = 1.6;               // drawing scale of a heavy pulse (visual only)
       ctx.state.last = ctx.time;
     },
     modify(ctx, l) { noteLive(ctx, l); },

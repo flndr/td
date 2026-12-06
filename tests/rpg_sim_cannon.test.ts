@@ -724,13 +724,15 @@ describe('cannon+missile: Guided Shells', () => {
       ['x:cannon+missile/second-pass', 'x:cannon+missile/hunter-bomblets'], 'x:cannon+missile/stalker-shell', [relentless]);
     expect(S(t, 'missile.carryOn')).toBe(2);
     const a = foe(f, 8, { hp: 1 }), b = foe(f, 6.1, { hp: 1 }), c = foe(f, 4.2);
-    const evs = collect(f, 1.5);
+    const evs = collect(f, 2.5);
     const blasts = of(evs, 'explosion', 'cannon.blast');
-    expect(blasts.length).toBeGreaterThanOrEqual(3);
+    const first = blasts[0].amount;
     const share = S(t, 'missile.carryDamage') / 100;
-    expect(blasts[1].amount / blasts[0].amount).toBeCloseTo(share, 6);
-    expect(blasts[2].amount / blasts[0].amount).toBeCloseTo(share * share, 6);
-    for (const [k, e] of [[0, a], [1, b], [2, c]] as const) expect(Math.hypot(blasts[k].x - e.x, blasts[k].y - e.y)).toBeLessThan(0.1);
+    // the first shell lands on a, flies on to b (a fly-on lands and blasts again) and on to c
+    const at = (e: EnemyView) => blasts.filter((x) => Math.hypot(x.x - e.x, x.y - e.y) < 0.1).map((x) => x.amount / first);
+    expect(at(a)[0]).toBeCloseTo(1, 6);
+    expect(at(b).some((v) => near(v, share))).toBe(true);
+    expect(at(c).some((v) => near(v, share * share))).toBe(true);
   });
 });
 

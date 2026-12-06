@@ -354,9 +354,10 @@ export type FightEventType =
   // ---- the run ----
   | 'gold'        // amount = gold gained (kill gold comes with 'kill'; this is for wave bonus and call bonus), x,y
   | 'waveStart'   // amount = wave number; name = 'normal' | 'champion' | 'boss'
-  | 'waveClear'   // amount = wave number
+  | 'waveClear'   // amount = wave number; r = gate strength won back (a wave cleared without a leak of its own)
   | 'bossSpawn'   // enemy (champion or boss), amount = wave
-  | 'leak'        // enemy reached the gate: enemy, amount = gate strength lost
+  | 'leak'        // enemy reached the gate: enemy, amount = gate strength lost (by the health it still had: may
+                  //   be fractional, in tenths)
   | 'gameOver';   // amount = last wave reached
 
 export interface FightEvent {

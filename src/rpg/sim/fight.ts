@@ -25,7 +25,7 @@ import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from '
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, GATE_REGEN, LEAK, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
   MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
   xpBetween, type KindDef,
 } from './rules';
@@ -208,6 +208,8 @@ interface WaveRun {
   def: WaveDef; i: number; t: number; left: number; cleared: boolean; save?: FightSave;
   /** The wave's shared experience (SHARED of each killed enemy's worth) and the towers that fought in it. */
   pool?: number; fought?: number[];
+  /** One of its enemies reached the gate (then the gate does not recover when it is cleared). */
+  leaked?: boolean;
 }
 
 type ActionType = 'damage' | 'explode' | 'chain' | 'launch' | 'repeat' | 'full';
@@ -887,8 +889,12 @@ class Fight implements FightTest {
     e.alive = false;
     if (e.run) e.run.left--;
     this.stats.leaked++;
-    const lost = Math.min(this.gate, e.def.gate);
-    this.gate -= lost;
+    // the share of health it still has decides how much of its gate value it costs (LEAK)
+    if (e.run) e.run.leaked = true;
+    const left = Math.max(0, Math.min(1, (e.hp + e.shield) / Math.max(1e-9, e.maxHp + e.maxShield)));
+    const cost = Math.max(0.1, Math.round(e.def.gate * (LEAK.floor + (1 - LEAK.floor) * left) * 10) / 10);
+    const lost = Math.min(this.gate, cost);
+    this.gate = Math.max(0, Math.round((this.gate - lost) * 10) / 10);
     const ev = this.emit('leak', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = lost; }
     if (this.gate <= 0) {
@@ -929,8 +935,10 @@ class Fight implements FightTest {
         if (!r.cleared) {
           r.cleared = true;
           this.payPool(r);
+          const back = !r.leaked && !this.over ? Math.min(GATE - this.gate, GATE_REGEN) : 0;
+          if (back > 0) this.gate += back;
           const ev = this.emit('waveClear', BOARD_COLS / 2, 1.4);
-          if (ev) ev.amount = r.def.wave;
+          if (ev) { ev.amount = r.def.wave; ev.r = back; }
         }
         this.runs.splice(k, 1);
       }

@@ -93,9 +93,12 @@ export const bolts = defineMechanic<{ n: number }>({
 export const PRESSURE: Tag = defineTag({ id: 'beam+cannon.pressure', perTower: true, max: 1, view: 'charge' });
 /** The data's loop guard: "an enemy ruptures at most once every 0.5 s". */
 const RUPTURE_GUARD = defineTag({ id: 'beam+cannon.guard', perTower: true });
-const GUARD_SECONDS = 0.5;
+const GUARD_SECONDS = 0.5;   // the data's CAP comment on beam+cannon (a loop guard, deliberately not a stat)
+/** Implementation: how long pressure and the rupture count stay on an enemy no beam touches (frees its tag slot;
+ *  the text has no decay, so this is long). */
+const PRESSURE_KEEP = 30;
 /** Ruptures this enemy has had from this tower (Critical Pressure's growth). */
-const RUPTURES = defineTag({ id: 'beam+cannon.ruptures', perTower: true, keep: 30 });
+const RUPTURES = defineTag({ id: 'beam+cannon.ruptures', perTower: true, keep: PRESSURE_KEEP });
 /** Enemies that ruptured this tick (so Critical Pressure knows the rupture went off, not the guard). */
 const JUST = new WeakMap<object, Set<number>>();
 
@@ -123,12 +126,12 @@ export const rupture = defineMechanic({
     modify(ctx, l) { noteLive(ctx, l); },
     hit(ctx, hit) {
       if (!isContact(hit)) return;
-      ctx.addTag(hit.enemy, PRESSURE, contactPressure(ctx, 1 / beamRate(ctx)), 6);
+      ctx.addTag(hit.enemy, PRESSURE, contactPressure(ctx, 1 / beamRate(ctx)), PRESSURE_KEEP);
     },
     full(ctx, e, tag) {
       if (tag.key !== PRESSURE.key) return;
       if (!ctx.readyOn(e, RUPTURE_GUARD, GUARD_SECONDS)) return;   // stays full: ruptures at the next add after it
-      ctx.setTag(e, PRESSURE, 0, 6);
+      ctx.setTag(e, PRESSURE, 0, PRESSURE_KEEP);
       const n = ctx.tag(e, RUPTURES);
       const growth = ctx.has('beam+cannon.criticalPressure') ? 1 + (ctx.stat('beam+cannon.ruptureGrowth') / 100) * Math.min(n, Math.max(0, ctx.stat('beam+cannon.growthSteps'))) : 1;
       // A Cannon mastery explosion (cannon.payload % of the beam's damage per second within cannon.radius): it
@@ -151,7 +154,7 @@ export const chainRupture = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (hit.name !== 'beam+cannon.rupture') return;
-      ctx.addTag(hit.enemy, PRESSURE, ctx.stat('beam+cannon.spreadPressure') / 100, 6);
+      ctx.addTag(hit.enemy, PRESSURE, ctx.stat('beam+cannon.spreadPressure') / 100, PRESSURE_KEEP);
     },
   },
 });
@@ -163,14 +166,14 @@ export const chargedPulses = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (!isPulse(ctx, hit) || hit.pierced > 0 || !hit.enemy.alive) return;
-      ctx.addTag(hit.enemy, PRESSURE, ctx.stat('beam+cannon.pulsePressure') / 100, 6);
+      ctx.addTag(hit.enemy, PRESSURE, ctx.stat('beam+cannon.pulsePressure') / 100, PRESSURE_KEEP);
     },
   },
 });
 
 /** Critical Pressure: "After a rupture the enemy keeps {beam+cannon.residualPressure} pressure, and each rupture on
  *  it is {beam+cannon.ruptureGrowth} stronger than the last, up to six times." Runs after the rupture's own full
- *  hook: counts the rupture (the rupture scales by the count: +growth x min(count, 6), so at most +150%) and
+ *  hook: counts the rupture (the rupture scales by the count: +growth x min(count, growthSteps): six steps of 25% make +150%) and
  *  leaves the residual pressure. */
 export const criticalPressure = defineMechanic({
   id: 'beam+cannon.criticalPressure',
@@ -178,8 +181,8 @@ export const criticalPressure = defineMechanic({
   hooks: {
     full(ctx, e, tag) {
       if (tag.key !== PRESSURE.key || !JUST.get(ctx.tower)?.has(e.id)) return;
-      ctx.setTag(e, RUPTURES, ctx.tag(e, RUPTURES) + 1, 30);
-      ctx.setTag(e, PRESSURE, ctx.stat('beam+cannon.residualPressure') / 100, 6);
+      ctx.setTag(e, RUPTURES, ctx.tag(e, RUPTURES) + 1, PRESSURE_KEEP);
+      ctx.setTag(e, PRESSURE, ctx.stat('beam+cannon.residualPressure') / 100, PRESSURE_KEEP);
     },
   },
 });
@@ -360,7 +363,7 @@ export const penetratorPulse = defineMechanic({
 /** Core Drill: "Each second at full focus breaches the target: it takes +{beam+railgun.breachPerSec} damage from
  *  every source, up to +{beam+railgun.breachMax}, while the beam stays on it." An exposed tag on the target that
  *  grows while focus is full and goes when the beam leaves it. */
-const BREACH: Tag = defineTag({ id: 'beam+railgun.breach', perTower: true, role: 'exposed', keep: 0.25 });
+const BREACH: Tag = defineTag({ id: 'beam+railgun.breach', perTower: true, role: 'exposed', keep: 0.25 });   // refreshed each tick; 0.25 s = how long it lingers (implementation)
 export const breach = defineMechanic<{ v: number }>({
   id: 'beam+railgun.breach',
   state: () => ({ v: 0 }),
@@ -370,7 +373,7 @@ export const breach = defineMechanic<{ v: number }>({
       if (!t) return;
       const st = ctx.state;
       if (focusFull(ctx)) st.v = Math.min(ctx.stat('beam+railgun.breachMax'), st.v + ctx.stat('beam+railgun.breachPerSec') * ctx.dt);
-      if (st.v > 0) ctx.setTag(t, BREACH, st.v / 100, 0.25);
+      if (st.v > 0) ctx.setTag(t, BREACH, st.v / 100);
     },
     retarget(ctx, from, _to, why) {
       if (!leaving(from, why)) return;

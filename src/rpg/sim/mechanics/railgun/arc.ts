@@ -5,10 +5,10 @@
 // gains is the Arc mastery's arc.charge (its own hit hook; the gateway triples arc.chargePerHit), not this file's.
 import type { Zone } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { startChain } from '../arc/shared';
 import { LINE_W, count, pct, railOf, roomForZone } from './shared';
 
-/** Seconds between two strokes of the spine (Return Stroke's way back; drawing only). */
+/** Seconds between two strokes of the spine (Return Stroke's way back). Not a design number: drawing only, the
+ *  damage is the same. */
 const STROKE_GAP = 0.08;
 
 /** Conductive Spine (the gateway): "When a shot has pierced two or more enemies, lightning runs between them: each
@@ -18,8 +18,8 @@ const STROKE_GAP = 0.08;
  *  more enemies: a lightning stroke runs along them in order (a zap from each to the next, the first from the second),
  *  each enemy taking arc.jumpShare % of the shot's damage (Shot.damage, before the loss along the line) per stroke;
  *  Closed Circuit multiplies it. Then a chain named 'railgun+arc.spine' leaves the last enemy (also when that one
- *  died: the Arc's startChain). API GAP: a chain cannot be told which enemies to skip, so a jump may return into
- *  the spine; ChainSpec would need a list of enemies already hit. makes 'chain': no spine from lightning. */
+ *  died: the core starts it from where it stood) and jumps on to enemies outside the spine (ChainSpec.skip).
+ *  makes 'chain': no spine from lightning. */
 export const spine = defineMechanic({
   id: 'railgun+arc.spine',
   makes: 'chain',
@@ -40,9 +40,11 @@ export const spine = defineMechanic({
           ctx.zap(from.x, from.y, L.hits[k], amount, s > 0 ? { delay: s * STROKE_GAP } : undefined);
         }
       }
-      startChain(ctx, L.hits[n - 1], {
+      const skip: number[] = [];
+      for (const e of L.hits) skip.push(e.id);
+      ctx.chain(L.hits[n - 1], {
         name: 'railgun+arc.spine', amount: L.shot.damage * circuit, jumps: count(ctx.stat('arc.jumps')),
-        range: units(ctx.stat('arc.jumpRange')), share,
+        range: units(ctx.stat('arc.jumpRange')), share, skip,
       });
     },
   },

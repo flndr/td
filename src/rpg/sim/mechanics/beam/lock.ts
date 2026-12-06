@@ -18,6 +18,9 @@ export const LOCK_ID = 'beam.lock';
 export const LOCK: Tag = defineTag({ id: LOCK_ID, perTower: true, max: 1, view: 'lock' });
 /** Lock Mark's exposed (shared by all towers: the strongest wins, so two Lock Marks do not stack). */
 const LOCK_MARK = defineTag({ id: 'beam.lockMark', perTower: false, role: 'exposed', keep: 0.25 });
+/** Implementation: how long a tag that is rewritten every tick lingers once it stops being rewritten (the Lock on
+ *  an enemy shown after the tower turned away; Lock Mark after the Lock stops being full). Not a design number. */
+const LINGER = 0.5;
 
 interface Mem { r: Ref; v: number }
 interface LockSt {
@@ -80,11 +83,11 @@ export const lock = defineMechanic<LockSt>({
       if (st.v >= FULL) st.v = 1;          // exactly 1, so the tag reaches its max
       ctx.meter('lock', st.v);
       if (t) {
-        ctx.setTag(t, LOCK, st.v, 0.5);
-        if (st.v >= FULL && !st.full) ctx.addTag(t, LOCK, 0, 0.5);   // at max: the `full` hooks run once
+        ctx.setTag(t, LOCK, st.v, LINGER);
+        if (st.v >= FULL && !st.full) ctx.addTag(t, LOCK, 0, LINGER);   // at max: the `full` hooks run once
       }
       st.full = st.v >= FULL;
-      for (const m of st.mem) { const e = live(m.r); if (e) ctx.setTag(e, LOCK, m.v, 0.5); }
+      for (const m of st.mem) { const e = live(m.r); if (e) ctx.setTag(e, LOCK, m.v, LINGER); }
     },
     retarget(ctx, from, to, why) {
       const st = ctx.state;
@@ -97,7 +100,7 @@ export const lock = defineMechanic<LockSt>({
       }
       st.full = st.v >= FULL;              // a switch that keeps a full Lock does not count as a new fill
       ctx.meter('lock', st.v);
-      if (to) ctx.setTag(to, LOCK, st.v, 0.5);
+      if (to) ctx.setTag(to, LOCK, st.v, LINGER);
     },
   },
 });
@@ -126,7 +129,7 @@ export const splitFocus = defineMechanic({
       }
       st.full = st.v >= FULL;
       ctx.meter('lock', st.v);
-      if (to) ctx.setTag(to, LOCK, st.v, 0.5);
+      if (to) ctx.setTag(to, LOCK, st.v, LINGER);
     },
   },
 });
@@ -145,7 +148,7 @@ export const singularity = defineMechanic({
       if (!st || !leaving(from, why)) return;
       st.v = 0; st.full = false;
       ctx.meter('lock', 0);
-      if (ctx.target) ctx.setTag(ctx.target, LOCK, 0, 0.5);
+      if (ctx.target) ctx.setTag(ctx.target, LOCK, 0, LINGER);
     },
   },
 });
@@ -172,7 +175,7 @@ export const lockMark = defineMechanic({
       const t = ctx.target;
       if (!t || !lockFull(ctx)) return;
       const amp = ctx.stat('beam.markAmp') / 100;
-      if (amp > 0) ctx.setTag(t, LOCK_MARK, Math.max(amp, ctx.tag(t, LOCK_MARK)), 0.25);
+      if (amp > 0) ctx.setTag(t, LOCK_MARK, Math.max(amp, ctx.tag(t, LOCK_MARK)));   // the tag's keep: 0.25 s
     },
   },
 });

@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  coverage, createTestFight, defineMechanic, units, type FightEvent, type FightTest, type MechanicImpl, type TargetMode, type TowerView,
+  coverage, createTestFight, defineMechanic, units, ST_BURNING, type FightEvent, type FightTest, type MechanicImpl, type TargetMode, type TowerView,
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
@@ -661,7 +661,14 @@ describe('missile+beam: Focused Warheads', () => {
     const t = tower(f, 'missile', 40, { sec: 'beam', nodes: [...P10, ...S6, 'x:missile+beam/lens-charge*2', 'x:missile+beam/solar-pursuit'] });
     foe(f, 7.3); const s = foe(f, 6.0, { armor: 500 });
     let beams = 0;
-    const evs = collect(f, 60, () => { beams = Math.max(beams, f.links.filter((l) => l.look === 'missile+beam.solarPursuit').length); return false; });
+    let rides = false;
+    const evs = collect(f, 60, () => {
+      const ls = f.links.filter((l) => l.look === 'missile+beam.solarPursuit');
+      beams = Math.max(beams, ls.length);
+      if (ls.some((l) => f.projectiles.some((p) => Math.hypot(p.x - l.x0, p.y - l.y0) < 0.3) && Math.hypot(l.x0 - t.x, l.y0 - t.y) > 0.3)) rides = true;
+      return false;
+    });
+    expect(rides).toBe(true);                                // the beam's end rides on the missile
     expect(beams).toBeGreaterThan(0);
     const ticks = hitsOf(evs, { enemy: s.id, cause: 'link' });
     expect(ticks.length).toBeGreaterThan(0);
@@ -680,8 +687,12 @@ describe('missile+beam: Focused Warheads', () => {
     const burns = hitsOf(evs, { enemy: e.id, cause: 'dot', name: 'missile+beam.thermalExecution' });
     const end = burns[burns.length - 1].time, time = stat(t, 'missile+beam.burnTime'), share = stat(t, 'missile+beam.burn') / 100;
     const want = impacts.reduce((s, h) => s + share * dmg(t) * Math.max(0, Math.min(time, end - h.time)), 0);
-    expect(near(burns.reduce((s, b) => s + b.amount, 0), want, 0.01)).toBe(true);           // each attached missile burns
-    expect(Math.max(...burns.map((b) => b.amount))).toBeGreaterThan(share * dmg(t) * 0.25 * 5);   // and the burns add up
+    // each attached missile burns (the core deals damage over time in 0.25 s steps: a stack is off by at most one)
+    expect(near(burns.reduce((s, b) => s + b.amount, 0), want, 0.08)).toBe(true);
+    const perStep = new Map<number, number>();
+    for (const b of burns) perStep.set(b.time, (perStep.get(b.time) ?? 0) + b.amount);
+    expect(Math.max(...perStep.values())).toBeGreaterThan(share * dmg(t) * 0.25 * 5);      // and the burns add up
+    expect(e.status & ST_BURNING).toBeTruthy();                                            // ctx.dot sets the status
     const marks = evs.filter((x) => x.type === 'mark' && x.name === 'missile+beam.armorBurn').map((x) => x.amount);
     expect(marks[0]).toBeCloseTo(stat(t, 'missile+beam.armorBurn') / 100, 9);
     expect(Math.max(...marks)).toBeCloseTo(stat(t, 'missile+beam.armorBurnMax') / 100, 9);

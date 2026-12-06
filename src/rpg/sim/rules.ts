@@ -70,6 +70,13 @@ export const STATUS_RULE: Readonly<Record<'normal' | 'large' | 'champion' | 'bos
 
 export const START_GOLD = 250;
 export const GATE = 100;
+/** Phase 3, so that leaks have a slope instead of a cliff:
+ *  - LEAK: an enemy that reaches the gate costs its kind's `gate` x (floor + (1 - floor) x the share of its health
+ *    and shield it still has): a brute shot down to a sliver costs a third of a whole brute. Rounded to 0.1.
+ *  - GATE_REGEN: a wave cleared without a leak of its own gives the gate back this much, up to GATE: a strong
+ *    build wins back what a hard wave took. */
+export const LEAK = { floor: 0.3 };
+export const GATE_REGEN = 2;
 /** Most towers on the board (the board has room for more; the phone does not). */
 export const MAX_TOWERS = 30;
 /** Placing: PRICE.base x PRICE.growth ^ (towers on the board). The weapon does not change the price. */

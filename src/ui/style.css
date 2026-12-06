@@ -757,3 +757,10 @@ button:disabled { cursor: default; }
   .play .agesrow { display: none; }
   .panel-wrap { --ag-panel-h: 68vh; }
 }
+@media (max-height: 700px) and (max-width: 359px) {
+  .short-world { width: 82px; }
+  .short-world .ag-wa-name { font-size: 11px; letter-spacing: 0.04em; }
+  .waverow { gap: 6px; }
+  .waverow .btn.send, .waverow .btn.start { width: 80px; }
+  .pv { padding: 0 5px; gap: 5px; }
+}

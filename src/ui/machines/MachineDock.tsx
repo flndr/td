@@ -27,41 +27,41 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
   const state = a ? 'armed' : t.full ? 'full' : t.afford ? 'available' : 'poor';
   const r = t.round;
   return (
-    <div class="mt-tray">
-      <div class="mt-info">
-        {alert ? <span class="mt-txt alert" role="alert">{alert}</span> : a ? (
+    <div class="mtr-tray">
+      <div class="mtr-info">
+        {alert ? <span class="mtr-txt alert" role="alert">{alert}</span> : a ? (
           <>
-            <span class="mt-txt"><b>MACHINE</b> Tap a free tile, or drag it there. The {ordinal(t.machines + 1)} costs {fmt(t.cost)}: every machine on the board makes the next {pct}% dearer.</span>
-            <button class="ag-btn mt-cancel" onClick={() => M.act().disarm()}>CANCEL</button>
+            <span class="mtr-txt"><b>MACHINE</b> Tap a free tile, or drag it there. The {ordinal(t.machines + 1)} costs {fmt(t.cost)}: every machine on the board makes the next {pct}% dearer.</span>
+            <button class="ag-btn mtr-cancel" onClick={() => M.act().disarm()}>CANCEL</button>
           </>
-        ) : hint ? <span class="mt-txt hint" role="status">{hint}</span>
-          : <span class="mt-txt mut">{t.machines === 0
+        ) : hint ? <span class="mtr-txt hint" role="status">{hint}</span>
+          : <span class="mtr-txt mut">{t.machines === 0
             ? 'Tap Machine, then a tile. Each machine on the board makes the next one dearer.'
             : `${t.machines} of ${MAX_MACHINES} machines on the board. The next costs ${fmt(t.cost)}: ${pct}% more for each one standing.`}</span>}
       </div>
-      <div class="mt-row">
-        <button class={'mt-tile ' + state} aria-pressed={a}
+      <div class="mtr-row">
+        <button class={'mtr-tile ' + state} aria-pressed={a}
           aria-label={`Machine, costs ${fmt(t.cost)} gold, ${t.machines} on the board${a ? ', armed' : ''}${state === 'poor' ? ', not enough gold' : ''}${t.full ? ', the board is full' : ''}`}
           onPointerDown={(e) => M.act().trayDown(e as unknown as PointerEvent)}
           onClick={(e) => { if ((e as MouseEvent).detail === 0) M.act().trayKey(); }}>
           <MachinePortrait frame={frameNow()} lanes={t.defaultLanes} size={40} />
-          <span class="mt-tile-t">
-            <span class="mt-tile-n">MACHINE</span>
-            <span class="mt-tile-p">{t.full ? <span class="mut">board full</span> : <Gold v={t.cost} poor={!t.afford} />}<span class="mt-tile-c">{t.machines} built</span></span>
+          <span class="mtr-tile-t">
+            <span class="mtr-tile-n">MACHINE</span>
+            <span class="mtr-tile-p">{t.full ? <span class="mut">board full</span> : <Gold v={t.cost} poor={!t.afford} />}<span class="mtr-tile-c">{t.machines} built</span></span>
           </span>
         </button>
-        <button class="mt-build" aria-label={t.defaultName ? `New machines follow the build ${t.defaultName}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
+        <button class="mtr-build" aria-label={t.defaultName ? `New machines follow the build ${t.defaultName}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
           onClick={() => M.act().openDefaultBuild()}>
           <span class="ag-lbl">NEW MACHINES</span>
-          <span class="mt-build-n">{t.defaultName || 'Empty'}</span>
-          <span class="mt-build-l">{t.defaultLanes.length ? t.defaultLanes.map((l) => <Lane key={l} id={l} size={13} />) : <span class="mut">no build</span>}<span class="mt-build-c">change</span></span>
+          <span class="mtr-build-n">{t.defaultName || 'Empty'}</span>
+          <span class="mtr-build-l">{t.defaultLanes.length ? t.defaultLanes.map((l) => <Lane key={l} id={l} size={13} />) : <span class="mut">no build</span>}<span class="mtr-build-c">change</span></span>
         </button>
-        <button class={'mt-all' + (r.buys > 0 ? '' : ' poor')} disabled={r.machines === 0}
+        <button class={'mtr-all' + (r.buys > 0 ? '' : ' poor')} disabled={r.machines === 0}
           aria-label={r.buys > 0 ? `Level all: ${r.buys} machines gain a level for ${fmt(r.cost)} gold, builds are followed` : 'Level all: not enough gold for any machine'}
           onClick={() => M.act().levelAll()}>
-          <span class="mt-all-n">LEVEL ALL</span>
-          {r.buys > 0 ? <span class="mt-all-p"><b>+1 × {r.buys}</b><Gold v={r.cost} /></span>
-            : <span class="mt-all-p mut">{r.machines === 0 ? 'no machines' : 'need gold'}</span>}
+          <span class="mtr-all-n">LEVEL ALL</span>
+          {r.buys > 0 ? <span class="mtr-all-p"><b>+1 × {r.buys}</b><Gold v={r.cost} /></span>
+            : <span class="mtr-all-p mut">{r.machines === 0 ? 'no machines' : 'need gold'}</span>}
         </button>
       </div>
     </div>
@@ -100,6 +100,7 @@ function NextRow({ v }: { v: M.PanelView }): JSX.Element | null {
   if (v.modules.length === 0) return null; // a bare machine shows the masteries to install instead
   if (!n) {
     if (v.pointsLeft <= 0) return v.planDone ? <div class="mp-next done">Its build is complete for this age. Levels now add power.</div> : null;
+    if (!v.canSpend) return <div class="mp-next done">{v.pointsLeft} spare {v.pointsLeft === 1 ? 'point' : 'points'}: nothing in its lanes can be bought with {v.pointsLeft === 1 ? 'it' : 'them'} now.</div>;
     return (
       <button class="mp-next cta" onClick={() => M.act().openPage('tree')}>
         <span class="mp-next-k"><b>{v.pointsLeft}</b> {v.pointsLeft === 1 ? 'POINT' : 'POINTS'} TO SPEND</span>
@@ -198,7 +199,7 @@ export function MachinePanel(): JSX.Element | null {
             <span class="mp-fig" key={l.key} title={l.note}><span class="mp-fig-l">{l.label}</span><b>{l.text}</b></span>
           ))}
           {!v.headline.some((l) => /^points/i.test(l.key)) && (
-            <span class={'mp-fig pts' + (v.pointsLeft > 0 ? ' has' : '')}><span class="mp-fig-l">Points</span><b>{v.pointsLeft} free</b></span>
+            <span class={'mp-fig pts' + (v.canSpend ? ' has' : '')}><span class="mp-fig-l">Points</span><b>{v.pointsLeft} free</b></span>
           )}
         </div>
         <div class="mp-body sheet-scroll">
@@ -208,10 +209,10 @@ export function MachinePanel(): JSX.Element | null {
           {v.notes.map((n, i) => <span class="mp-note" key={i}>{n}</span>)}
         </div>
         <div class="mp-acts">
-          <button class={'mp-act tree' + (v.pointsLeft > 0 ? ' has' : '')} onClick={() => M.act().openPage('tree')}>
+          <button class={'mp-act tree' + (v.canSpend ? ' has' : '')} onClick={() => M.act().openPage('tree')}>
             <b>TREE</b><small>{v.pointsLeft > 0 ? `${v.pointsLeft} pt${v.pointsLeft === 1 ? '' : 's'}` : 'masteries'}</small>
           </button>
-          <button class="mp-act" onClick={() => M.act().openPage('sheet')}><b>SHEET</b><small>all stats</small></button>
+          <button class="mp-act" onClick={() => M.act().openPage('machine')}><b>SHEET</b><small>all stats</small></button>
           <button class={'mp-act' + (v.follow ? ' following' : '')} aria-label={v.follow ? `It follows the build ${v.follow}. Open builds` : 'Follow a build'} onClick={() => M.act().openBuilds()}><b>BUILD</b><small>{v.follow ?? 'follow one'}</small></button>
           <button class="mp-act" onClick={() => M.act().copyBuild()}><b>COPY</b><small>its build</small></button>
           <button class="mp-act" aria-label={`Move or swap this machine, from ${fmt(v.moveCost)} gold`} onClick={() => M.act().move()}><b>MOVE</b><Gold v={v.moveCost} /></button>

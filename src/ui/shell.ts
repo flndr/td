@@ -1660,12 +1660,15 @@ export function startApp(impl: Impl): void {
   let lastTouchEnd = 0;
   document.addEventListener('touchend', (e) => {
     const now = e.timeStamp;
-    if (now - lastTouchEnd < 320 && !(e.target as Element | null)?.closest?.('button')) e.preventDefault();
+    // The hosted machine screen (.mt-root) and text fields look after themselves (touch-action: manipulation):
+    // its nodes are not all buttons, and a fast second tap there must stay a tap.
+    if (now - lastTouchEnd < 320 && !(e.target as Element | null)?.closest?.('button, .mt-root, input, textarea')) e.preventDefault();
     lastTouchEnd = now;
   }, { passive: false });
   document.addEventListener('touchmove', (e) => {
     if (e.touches.length > 1) { e.preventDefault(); return; }
     const el = e.target as Element | null;
+    if (el?.closest?.('.mt-root')) return; // the hosted machine screen scrolls inside itself
     const scroller = el?.closest?.('.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll');
     if (!scroller || (scroller.scrollHeight <= scroller.clientHeight && scroller.scrollWidth <= scroller.clientWidth)) e.preventDefault();
   }, { passive: false });
@@ -1685,6 +1688,9 @@ export function startApp(impl: Impl): void {
   // Desktop keyboard shortcuts.
   window.addEventListener('keydown', (e) => {
     if (S.screen.value !== 'run' || e.metaKey || e.ctrlKey || e.altKey) return;
+    // typing (a build's name, a pasted code) is not a shortcut
+    const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+    if (typing && e.key !== 'Escape') return;
     if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       if (modal()) return;

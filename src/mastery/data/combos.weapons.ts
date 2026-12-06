@@ -14,6 +14,10 @@
 // the live cap); nothing moves an enemy toward the exit; extra hits are secondary damage (they run no on-hit
 // abilities and cannot trigger themselves) unless the rule says otherwise, and stay inside the 48 hits of one
 // shot; every share of max health is capped at 3x the weapon's own hit; every number is a starting value.
+// One more, taken from the first design's Dynamo Barrel: a shell, strike or shot that a weapon fires on its
+// partner's clock deals that weapon's NORMAL damage. Abilities that trade fire rate for damage or size (Heavy
+// Payload, Thunderclap, Arc Welder, Heavy Slug, Deluge) do not multiply it, or the pair would be the way to
+// get them without their price.
 // `impl` names the row of section 4 of concept/docs/MASTERY_BUILD_PLAN.md. "(free)" = existing hooks only;
 // "cross-module trigger" = needs the new hook siblingShot; "inside fire code" = a small change in one family file.
 // Five pairs were in the first design (Gun + Arc, Arc + Cryo, Cryo + Chem, Chem + Mortar, Mortar + Lance): their
@@ -122,7 +126,7 @@ const COMBOS: readonly Combo[] = [
       impl: 'on-hit status (free): hit hook on the Gun module: Poisoned with the poison value of the sibling Chem module; the dose is read from the enemy\'s own poison value, no new field' },
     { name: 'Spill',
       line: 'Poisoned enemies its gun kills spill: a small pool of its Chem is left where they fell.',
-      rule: 'When its gun kills a Poisoned enemy, a pool of its Chem is left where it died: 60% of the Chem\'s pool radius, 2 s, full poison, with every pool ability of the Chem. At most 2 spills a second and 5 spill pools at a time per machine (the oldest is replaced); they are kept in a list of their own, outside the board\'s pool cap.',
+      rule: 'When its gun kills a Poisoned enemy, a pool of its Chem is left where it died: 60% of the radius of the Chem\'s pools without Deluge, 2 s, full poison, with every other pool ability of the Chem. At most 2 spills a second and 5 spill pools at a time per machine (the oldest is replaced); they are kept in a list of their own, outside the board\'s pool cap.',
       numbers: { radius: 0.6, life: 2, max_per_s: 2, max_pools: 5 },
       impl: 'kill and death + zone (free): kill hook on the Gun module (victim Poisoned), death queue, ctx.zone with the stats of the sibling Chem module' },
     { name: 'Feeding Frenzy',
@@ -148,7 +152,7 @@ const COMBOS: readonly Combo[] = [
   }, [
     { name: 'Grenade Belt',
       line: 'Every 5th shot of its gun is a grenade: a small shell of its Mortar bursts on the target.',
-      rule: 'A counter on its gun (free shots count). Every 5th shot also lands a grenade on its main target: a small shell of its Mortar with 60% of a shell\'s damage and 60% of its blast radius, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). At most 4 grenades a second per machine. The Mortar\'s damage, blast size and on-hit abilities make every grenade better; the gun\'s fire rate makes them come faster.',
+      rule: 'A counter on its gun (free shots count). Every 5th shot also lands a grenade on its main target: a small shell of its Mortar with 60% of a shell\'s damage and 60% of its blast radius, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). At most 4 grenades a second per machine. A grenade deals the Mortar\'s normal damage: Heavy Payload\'s x1.8 does not apply to it (its bigger blast does). The Mortar\'s grade, blast size and on-hit abilities make every grenade better; the gun\'s fire rate makes them come faster.',
       numbers: { every: 5, damage: 0.6, radius: 0.6, max_per_s: 4 },
       impl: 'counter + landing (free): shot counter on the Gun module, ctx.lob with the stats of the sibling Mortar module (a secondary shell, no flight time, tagged like a bomblet)' },
     { name: 'Canister Shells',
@@ -189,7 +193,7 @@ const COMBOS: readonly Combo[] = [
       impl: 'on-hit (free): hit hook on the Gun module (crit) lowers the cooldown of the sibling Lance module; a token bucket of 5 a second' },
     { name: 'Belt-Fed Lance',
       line: 'Every 5th lance shot goes full auto: 1 s of lance shots at the gun\'s fire rate, 40% each.',
-      rule: 'A counter on its Lance. After every 5th shot the Lance fires on for 1 s at the fire rate of its gun (4 shots in that second for a bare gun, at most 12), each of these shots at 40% damage along a freshly aimed line, with every ability of the Lance. Burst shots do not count toward the next burst. The slipstream stays open on the newest line for the whole burst.',
+      rule: 'A counter on its Lance. After every 5th shot the Lance fires on for 1 s at the fire rate of its gun (4 shots in that second for a bare gun, at most 12), each of these shots at 40% damage along a freshly aimed line, with every ability of the Lance; Heavy Slug\'s x2.2 does not apply to burst shots. Burst shots do not count toward the next burst. The slipstream stays open on the newest line for the whole burst.',
       numbers: { every: 5, duration: 1, damage: 0.4, max_shots: 12 },
       impl: 'counter or timer (free): shot counter and step hook on the Lance module: ctx.freeShot at the rate of the sibling Gun module, its own dynDmg at 0.4 for that second' },
   ]),
@@ -254,7 +258,7 @@ const COMBOS: readonly Combo[] = [
       impl: 'zone and landing (free): hit hook on the Arc module changes the zone (r, until) once; one flag on the zone' },
     { name: 'Storm Cells',
       line: 'Its pools and clouds throw lightning of their own: each strikes once a second at 60%.',
-      rule: 'Once a second every pool and cloud of its Chem (carrier clouds and Miasma included) strikes the enemy with the most health inside it for 60% of its Arc\'s damage, and that strike jumps once to the nearest other enemy within the Arc\'s jump range. At most 8 such strikes a second per machine. They are the Arc\'s damage but secondary: no on-hit abilities, and they do not set off Live Pools.',
+      rule: 'Once a second every pool and cloud of its Chem (carrier clouds and Miasma included) strikes the enemy with the most health inside it for 60% of its Arc\'s normal damage (Thunderclap\'s x4 and Arc Welder\'s x0.8 do not apply), and that strike jumps once to the nearest other enemy within the Arc\'s jump range. At most 8 such strikes a second per machine. They are the Arc\'s damage but secondary: no on-hit abilities, and they do not set off Live Pools.',
       numbers: { per_s: 1, damage: 0.6, jumps: 1, max_per_s: 8 },
       impl: 'zone and landing (free): zoneTick on the Chem module (every 4th tick), ctx.hurt with the damage of the sibling Arc module and F_NOHOOK, one ctx.query for the jump' },
   ]),
@@ -275,17 +279,17 @@ const COMBOS: readonly Combo[] = [
   }, [
     { name: 'Thunder Shells',
       line: 'Its shells burst with lightning: arcs leap from each blast to enemies outside it.',
-      rule: 'Every enemy hit by a blast of its Mortar (bomblets included) is Charged for 2 s (shared Charged). Each blast that is not a bomblet also throws arcs to the nearest enemies outside it, within its Arc\'s jump range of the blast\'s edge: one arc for every jump its Arc has (2 at grade II, 7 at grade VI; Thunderclap adds its 3), at most 8, each for 50% of its Arc\'s damage. The arcs are the Arc\'s damage but secondary: they do not jump on and carry no on-hit abilities. They count toward the 48 hits of the shot.',
+      rule: 'Every enemy hit by a blast of its Mortar (bomblets included) is Charged for 2 s (shared Charged). Each blast that is not a bomblet also throws arcs to the nearest enemies outside it, within its Arc\'s jump range of the blast\'s edge: one arc for every jump its Arc has (2 at grade II, 7 at grade VI; Thunderclap adds its 3), at most 8, each for 50% of its Arc\'s normal damage (Thunderclap\'s x4 and Arc Welder\'s x0.8 do not apply). The arcs are the Arc\'s damage but secondary: they do not jump on and carry no on-hit abilities. They count toward the 48 hits of the shot.',
       numbers: { arc_damage: 0.5, max_arcs: 8, charged: 2 },
       impl: 'on-hit status + extra hits (free): land hook on the Mortar module: Charged on the hits; one ctx.query of the ring round the blast, ctx.hurt with the damage and the jump count of the sibling Arc module and F_NOHOOK' },
     { name: 'Afterclap',
       line: 'After each lightning strike, a small shell of its Mortar lands on the enemy struck first.',
-      rule: 'Half a second after a shot of its Arc, one shell of its Mortar lands on the first enemy that shot struck (on the spot where it stood if it has died): 60% of a shell\'s damage, the full blast radius, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). At most one every 1.5 s. Its blast throws Thunder Shells arcs like any other; those arcs are not shots of the Arc, so they call no shell.',
+      rule: 'Half a second after a shot of its Arc, one shell of its Mortar lands on the first enemy that shot struck (on the spot where it stood if it has died): 60% of a shell\'s damage, the full blast radius, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). At most one every 1.5 s. It deals the Mortar\'s normal damage: Heavy Payload\'s x1.8 does not apply to it (its bigger blast does). Its blast throws Thunder Shells arcs like any other; those arcs are not shots of the Arc, so they call no shell.',
       numbers: { damage: 0.6, delay: 0.5, min_gap: 1.5 },
       impl: 'counter or timer + landing (free): shot hook on the Arc module, ctx.lob with the stats of the sibling Mortar module (a secondary shell with 0.5 s of flight, tagged like a bomblet)' },
     { name: 'Storm Seed',
       line: 'Every 4th shell plants a storm where it lands: 3 s of lightning, 4 strikes a second.',
-      rule: 'A counter on its Mortar (free shots count). The 4th shell leaves a storm at its landing point for 3 s: a knot of arcs on the ground. Four times a second it strikes the nearest enemy within 1.2 tiles for 60% of its Arc\'s damage, and that strike jumps once to the nearest other enemy within the Arc\'s jump range. At most 2 storms at a time per machine. The strikes are the Arc\'s damage but secondary (no on-hit abilities). With Skyfall the far shell can plant its storm anywhere on the board.',
+      rule: 'A counter on its Mortar (free shots count). The 4th shell leaves a storm at its landing point for 3 s: a knot of arcs on the ground. Four times a second it strikes the nearest enemy within 1.2 tiles for 60% of its Arc\'s normal damage (Thunderclap\'s x4 and Arc Welder\'s x0.8 do not apply), and that strike jumps once to the nearest other enemy within the Arc\'s jump range. At most 2 storms at a time per machine. The strikes are the Arc\'s damage but secondary (no on-hit abilities). With Skyfall the far shell can plant its storm anywhere on the board.',
       numbers: { every: 4, duration: 3, strikes_per_s: 4, damage: 0.6, radius: 1.2, max_storms: 2 },
       impl: 'counter + zone (free): shot counter on the Mortar module, its land hook adds a ctx.zone (kind strike); the zone\'s tick hurts with the damage of the sibling Arc module and F_NOHOOK, two ctx.query per strike' },
   ]),
@@ -306,7 +310,7 @@ const COMBOS: readonly Combo[] = [
   }, [
     { name: 'Live Rail',
       line: 'Its lance shot is live: every enemy it pierces throws an arc to an enemy off the line.',
-      rule: 'Each of the first 8 enemies hit by a shot of its Lance throws one arc to the nearest enemy within its Arc\'s jump range that this shot has not hit, for 40% of its Arc\'s damage. The arcs are the Arc\'s damage but secondary: they do not jump on and carry no on-hit abilities; they count toward the 48 hits of the shot. Every enemy the shot pierces and every enemy an arc lands on is Charged for 3 s (shared Charged).',
+      rule: 'Each of the first 8 enemies hit by a shot of its Lance throws one arc to the nearest enemy within its Arc\'s jump range that this shot has not hit, for 40% of its Arc\'s normal damage (Thunderclap\'s x4 and Arc Welder\'s x0.8 do not apply). The arcs are the Arc\'s damage but secondary: they do not jump on and carry no on-hit abilities; they count toward the 48 hits of the shot. Every enemy the shot pierces and every enemy an arc lands on is Charged for 3 s (shared Charged).',
       numbers: { arc_damage: 0.4, max_arcs: 8, charged: 3 },
       impl: 'on-hit status + extra hits (free): hit hook on the Lance module: Charged, one ctx.query, ctx.hurt with the damage of the sibling Arc module and F_NOHOOK' },
     { name: 'Far Strike',
@@ -408,7 +412,7 @@ const COMBOS: readonly Combo[] = [
       impl: 'on-hit status (free): hit hook on the Lance module: freeze(e) on the first hit of a shot, Slowed with the slow value of the sibling Cryo module on the others' },
     { name: 'Frost Line',
       line: 'Its shots leave a frost line on the lane for 3 s: enemies crossing it are Slowed.',
-      rule: 'The lane part of each beam of its Lance stays as a frost line for 3 s, 0.5 tiles wide. Enemies on it are Slowed by its Cryo\'s current slow for as long as they stand on it and 1 s after (shared Slowed: strongest wins, bosses take half), and take its Cryo\'s pulse damage 4 times a second. At most 3 frost lines per machine. They share the list of Afterglow scars (24 on the board); with Afterglow owned one line both burns and slows.',
+      rule: 'The lane part of the centre beam of each shot of its Lance stays as a frost line for 3 s, 0.5 tiles wide. Enemies on it are Slowed by its Cryo\'s current slow for as long as they stand on it and 1 s after (shared Slowed: strongest wins, bosses take half), and take its Cryo\'s pulse damage 4 times a second. At most 3 frost lines per machine. They share the list of Afterglow scars (24 on the board); with Afterglow owned one line both burns and slows.',
       numbers: { duration: 3, width: 0.5, linger: 1, max_lines: 3 },
       impl: 'zone and landing (free): shot hook on the Lance module adds a line zone (the Afterglow scar list); its tick sets Slowed with the slow value of the sibling Cryo module and hurts with that module\'s pulse damage' },
     { name: 'Frost Gate',
@@ -467,12 +471,12 @@ const COMBOS: readonly Combo[] = [
   }, [
     { name: 'Venom Slug',
       line: 'Everything its lance pierces is Poisoned at its Chem\'s full strength for 4 s.',
-      rule: 'Every enemy hit by its Lance is Poisoned with the poison per second its Chem\'s pools deal, for 4 s (or the Chem\'s own linger if that is longer), at any distance. It is the Chem\'s poison in every way (shared Poisoned: strongest wins), so the Chem\'s abilities ride on it: Acid Bath has stripped the armour before the next shot, Build-up grows it, Wither shrinks the enemy. With Catalyst the next shot sets it off.',
+      rule: 'Every enemy hit by its Lance is Poisoned with the poison per second its Chem\'s pools deal, for 4 s, at any distance (Long Rot does not lengthen it). It is the Chem\'s poison in every way (shared Poisoned: strongest wins), so the Chem\'s abilities ride on it: Acid Bath has stripped the armour before the next shot, Build-up grows it, Wither shrinks the enemy. With Catalyst the next shot sets it off.',
       numbers: { poison_share: 1, duration: 4 },
       impl: 'on-hit status (free): hit hook on the Lance module, Poisoned with the poison value of the sibling Chem module' },
     { name: 'Vial Round',
       line: 'Its lance shot breaks a vial on the first enemy it hits: a pool of its Chem lands there.',
-      rule: 'Every shot of its Lance lands one pool of its Chem under the first enemy it hits, however far away, with the Chem\'s pool size, life and abilities. It is a normal pool: it counts toward the board\'s 32, and the Chem\'s oldest pool is recycled first. The Chem keeps throwing its own. With Long Watch the pool lands anywhere on the map.',
+      rule: 'Every shot of its Lance lands one pool of its Chem under the first enemy it hits, however far away. The vial\'s pool has the size and life of the Chem\'s pools without Deluge; its poison and every other pool ability of the Chem apply. It is a normal pool: it counts toward the board\'s 32, and the Chem\'s oldest pool is recycled first. The Chem keeps throwing its own. With Long Watch the pool lands anywhere on the map.',
       numbers: { pools_per_shot: 1 },
       impl: 'zone and landing (free): hit hook on the Lance module (first hit of a shot) lands a pool of the sibling Chem module there (ctx.lob with its stats, no flight time)' },
     { name: 'Outbreak Shot',
@@ -500,7 +504,7 @@ const COMBOS: readonly Combo[] = [
   }, [
     { name: 'Ranging Shot',
       line: 'Its lance shots burst like shells. Enemies they hit take 25% more from its shells.',
-      rule: 'Every shot of its Lance bursts on the first enemy it hits: a blast of its Mortar there, with the Mortar\'s blast radius, at 75% of a shell\'s damage, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). With Trident or Starburst only the centre line bursts. Every enemy hit by its Lance is also ranged for 4 s: blasts of its Mortar (this burst and bomblets included) deal +25% to it. This is the machine\'s own mark, not Exposed, so it multiplies with Exposed.',
+      rule: 'Every shot of its Lance bursts on the first enemy it hits: a blast of its Mortar there, with the Mortar\'s blast radius, at 75% of a shell\'s damage, with the Mortar\'s on-hit abilities (no bomblets, and it counts for none of the Mortar\'s counters). The burst deals the Mortar\'s normal damage: Heavy Payload\'s x1.8 does not apply to it (its bigger blast does). With Trident or Starburst only the centre line bursts. Every enemy hit by its Lance is also ranged for 4 s: blasts of its Mortar (this burst and bomblets included) deal +25% to it. This is the machine\'s own mark, not Exposed, so it multiplies with Exposed.',
       numbers: { burst_damage: 0.75, damage_bonus: 0.25, duration: 4 },
       impl: 'on-hit status with one private mark (the first design\'s part) + landing (free): hit hook on the Lance module marks the enemy and, on the first hit of a shot, lands one secondary shell of the sibling Mortar module there (ctx.lob with its stats, no flight time, tagged like a bomblet); preHit on the Mortar module reads the mark' },
     { name: 'Fire Mission',

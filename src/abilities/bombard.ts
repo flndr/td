@@ -112,6 +112,13 @@ const T_BIG = 64;             // The Big One
 const T_CARPET = 128;         // Carpet shell (lands as a carpet)
 const SKIP_SHIFT = 9;         // bits 9..10: Skip hops done
 const SKIP_MASK = 3 << SKIP_SHIFT;
+/** What synergy nodes (src/abilities/synergies.ts) need of a shell's tag: the role of a landing shell, the role
+ *  for a blast that must never split (a secondary shell), and two tag bits this module never reads or clears
+ *  (a Skip hop keeps them; a new shell starts without them). */
+export const SHELL = {
+  ROLE, ROOT: R_ROOT, BOMBLET: R_BOMBLET, MINI: R_MINI, AFTER: R_AFTER, CARPET: R_CARPET, INERT: R_CBOMBLET,
+  SYN_A: 1 << 11, SYN_B: 1 << 12,
+} as const;
 
 // ---------------------------------------------------------------- scratch (module level, allocated once)
 const tb: SimEnemy[] = new Array(TWIN_K);

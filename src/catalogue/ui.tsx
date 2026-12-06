@@ -81,19 +81,28 @@ function Marked({ text }: { text: string }): JSX.Element {
 function show(key: string): void { openKey.value = key; }
 function close(): void { openKey.value = null; }
 
+/** Phone: brings the list up under the bar. */
+function listToTop(smooth: boolean): void {
+  if (wide.value) return;
+  requestAnimationFrame(() => {
+    const list = document.getElementById('cb-list');
+    const top = document.querySelector('.cb-top');
+    if (!list) return;
+    const y = Math.max(0, list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) + 4);
+    try { window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); } catch { window.scrollTo(0, y); }
+  });
+}
 /** Picks a mastery (again: all). On the phone the list below then comes up under the bar, so one tap answers
  *  "what can I do with this one?". */
 function pickLane(id: string): void {
   const next = lane.value === id ? null : id;
   lane.value = next;
-  if (!next || wide.value) return;
-  requestAnimationFrame(() => {
-    const list = document.getElementById('cb-list');
-    const top = document.querySelector('.cb-top');
-    if (!list) return;
-    const y = list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) + 4;
-    try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch { window.scrollTo(0, y); }
-  });
+  if (next) listToTop(true);
+}
+/** The search word. On the phone the results stand right under the bar (the keyboard takes the rest). */
+function search(text: string): void {
+  query.value = text;
+  if (text.trim()) listToTop(false);
 }
 
 /* ---------- head ---------- */
@@ -114,20 +123,25 @@ function Intro(): JSX.Element {
           {CAT.pairs.slice().sort((p, q) => rankOf(p) - rankOf(q)).map((p) => <i key={p.key} class={`is-${p.status}`} />)}
         </div>
       </div>
-      {CAT.favourites.length > 0 && (
-        <div class="cb-favs">
-          <span class="cb-lbl">Designers' favourites</span>
-          <div class="cb-favs-row">
-            {CAT.favourites.map((p) => (
-              <button type="button" key={p.key} class={'cb-fav' + (openKey.value === p.key ? ' is-sel' : '')} style={pairCss(p)} onClick={() => show(p.key)}>
-                <Mark pair={p} size={20} />
-                <span><b>{p.title}</b><small>{p.lanes}</small></span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </header>
+  );
+}
+/** The designers' favourites as a short strip: under the head on the phone (under the triangle on a short one, so
+ *  that the triangle is seen at once), in the triangle's free corner on wide screens. */
+function Favourites(): JSX.Element | null {
+  if (!CAT.favourites.length) return null;
+  return (
+    <div class="cb-favs">
+      <span class="cb-lbl">Designers' favourites</span>
+      <div class="cb-favs-row">
+        {CAT.favourites.map((p) => (
+          <button type="button" key={p.key} class={'cb-fav' + (openKey.value === p.key ? ' is-sel' : '')} style={pairCss(p)} onClick={() => show(p.key)}>
+            <Mark pair={p} size={20} />
+            <span><b>{p.title}</b><small>{p.lanes}</small></span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 const rankOf = (p: PairView): number => (p.status === 'written' ? 0 : p.status === 'draft' ? 1 : 2);
@@ -141,7 +155,7 @@ function Bar(): JSX.Element {
           <SearchI />
           <input type="search" value={query.value} placeholder={wide.value ? 'Search a word: freeze, gold, chain' : 'Search a word'} aria-label="Search names, lines, rules and ideas"
             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} enterkeyhint="search"
-            onInput={(e) => { query.value = (e.currentTarget as HTMLInputElement).value; }}
+            onInput={(e) => search((e.currentTarget as HTMLInputElement).value)}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
           {query.value !== '' && <button type="button" class="cb-search-x" aria-label="Clear the search" onClick={() => { query.value = ''; }}><CloseI size={16} /></button>}
         </label>
@@ -182,9 +196,11 @@ function Matrix(): JSX.Element {
               {any('written') && <li><Mark pair={sample('written')} size={16} />Written</li>}
               {any('draft') && <li><Mark pair={sample('draft')} size={16} />First draft, no name yet</li>}
               {any('empty') && <li><Mark pair={sample('empty')} size={16} />Being designed</li>}
+              {CAT.favourites.length > 0 && <li><i class="cb-legend-fav" />Designers' favourite</li>}
               <li class="cb-legend-star"><StarI on size={14} />Your pick</li>
             </ul>
-            <p class="cb-mx-hint">{selLane ? 'Its seven pairs are lit. Tap it again for all.' : 'Tap a cell for the pair, a mastery for its seven.'}</p>
+            <p class="cb-mx-hint">{selLane ? `Its ${n - 1} pairs are lit. Tap it again for all.` : `Tap a cell for the pair, a mastery for its ${n - 1}.`}</p>
+            {wide.value && <Favourites />}
           </div>
         )}
         {L.map((row, i) => L.map((col, j) => {
@@ -289,12 +305,69 @@ function List(): JSX.Element {
 }
 
 /* ---------- a pair's card ---------- */
+/** The opaque box of a layer in fractions of its canvas (soft shadows left out), or null where the viewer does
+ *  not let the page read its own pictures. Read once per picture, at 320 px. */
+const BOXES = new Map<string, readonly [number, number, number, number] | null>();
+function boxOf(img: HTMLImageElement): readonly [number, number, number, number] | null {
+  const key = img.currentSrc || img.src;
+  const known = BOXES.get(key);
+  if (known !== undefined) return known;
+  let box: readonly [number, number, number, number] | null = null;
+  try {
+    const n = 320;
+    const c = document.createElement('canvas');
+    c.width = n; c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (g) {
+      g.drawImage(img, 0, 0, n, n);
+      const d = g.getImageData(0, 0, n, n).data;
+      let x0 = n, y0 = n, x1 = -1, y1 = -1;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        if ((d[(y * n + x) * 4 + 3] as number) > 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      if (x1 >= 0) box = [x0 / n, y0 / n, (x1 + 1) / n, (y1 + 1) / n];
+    }
+  } catch { box = null; }
+  BOXES.set(key, box);
+  return box;
+}
+
 /** The machine with exactly the pair's two modules: the layered pictures (chassis, then the modules back to
- *  front), or the two lanes' glyphs coupled when the pictures are missing. */
+ *  front), or the two lanes' glyphs coupled when the pictures are missing. The layers share one large canvas with
+ *  the machine somewhere in it, and a tall module (a mast) changes what there is to show, so once the pictures
+ *  are loaded the canvas is sized and placed by what they really show; where that cannot be read, the fixed
+ *  framing of catalogue.css stays. */
 function Portrait({ pair }: { pair: PairView }): JSX.Element {
   const [broken, setBroken] = useState(false);
+  const layers = useRef<HTMLDivElement>(null);
   const f = MACHINE_ART.frames[Math.max(0, Math.min(MACHINE_ART.frames.length - 1, frame.value))];
   const mods = MACHINE_ART.order.filter((m) => m === pair.a.id || m === pair.b.id);
+  const fit = (): void => {
+    const el = layers.current, hero = el?.parentElement;
+    if (!el || !hero) return;
+    const imgs = [...el.querySelectorAll('img')].filter((im) => im.style.display !== 'none');
+    if (!imgs.length || imgs.some((im) => !im.complete || !im.naturalWidth)) return;
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0, read = true;
+    for (const im of imgs) {
+      const b = boxOf(im);
+      if (!b) { read = false; break; }
+      x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]);
+    }
+    const W = hero.clientWidth, H = hero.clientHeight;
+    if (read && x1 > x0 && y1 > y0 && W > 0 && H > 0) {
+      const size = Math.min((W * 0.8) / (x1 - x0), (H * 0.84) / (y1 - y0), H * 1.7);
+      el.style.width = el.style.height = `${size.toFixed(1)}px`;
+      el.style.left = `${(W / 2 - ((x0 + x1) / 2) * size).toFixed(1)}px`;
+      el.style.top = `${(H * 0.51 - ((y0 + y1) / 2) * size).toFixed(1)}px`;
+    }
+    el.classList.add('is-ready');
+  };
+  useEffect(() => {
+    fit();
+    const on = (): void => fit();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [pair.key, f, wide.value, broken]);
   // the other frames of this pair, fetched ahead so the switch does not blink
   useEffect(() => {
     if (!MACHINE_ART.available || broken) return;
@@ -315,11 +388,11 @@ function Portrait({ pair }: { pair: PairView }): JSX.Element {
   }
   const dir = `${MACHINE_ART.base}/${f}`;
   return (
-    <div class="cb-pt-layers" role="img" aria-label={label}>
-      <img src={`${dir}/chassis.webp`} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />
+    <div class="cb-pt-layers" ref={layers} role="img" aria-label={label}>
+      <img src={`${dir}/chassis.webp`} alt="" draggable={false} onLoad={fit} onError={() => setBroken(true)} />
       {mods.map((m) => (
-        <img key={f + m} src={`${dir}/${m}.webp`} alt="" draggable={false} decoding="async"
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+        <img key={f + m} src={`${dir}/${m}.webp`} alt="" draggable={false} onLoad={fit}
+          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; fit(); }} />
       ))}
     </div>
   );
@@ -471,7 +544,11 @@ function Sheet({ pair }: { pair: PairView }): JSX.Element {
     <div class="cb-scrim" onClick={close}>
       <div class="cb-sheet" ref={sheet} role="dialog" aria-modal="true" aria-label={`${pair.lanes}: ${nameOf(pair)}`} onClick={(e) => e.stopPropagation()}>
         <div class="cb-sheet-head"
-          onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) return; drag.current = { y: e.clientY, id: e.pointerId }; }}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            drag.current = { y: e.clientY, id: e.pointerId };
+            try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* the drag still works while the finger stays on the head */ }
+          }}
           onPointerMove={(e) => { const d = drag.current; if (d && d.id === e.pointerId) move(e.clientY - d.y); }}
           onPointerUp={(e) => { const d = drag.current; drag.current = null; if (d && e.clientY - d.y > 80) close(); else move(0); }}
           onPointerCancel={() => { drag.current = null; move(0); }}>
@@ -524,10 +601,11 @@ export function App(): JSX.Element {
   const pair = openPair.value;
   const t = toast.value;
   return (
-    <div class={'cb-root ' + (isWide ? 'cb-wide' : 'cb-phone')}>
+    <div class={'cb-root ' + (isWide ? 'cb-wide' : 'cb-phone') + (words.value.length ? ' is-searching' : '')}>
       <div class="cb-cols">
         <main class="cb-main">
           <Intro />
+          {!isWide && <Favourites />}
           <Bar />
           <Matrix />
           <List />

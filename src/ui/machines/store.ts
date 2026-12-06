@@ -70,6 +70,8 @@ export interface PanelView {
   frame: number;              // 0 Industrial .. 2 Future
   level: number; levelCap: number; overdrive: number;
   points: number; pointsLeft: number;
+  /** It has points and something of its own to buy with them now (else they are spare points). */
+  canSpend: boolean;
   headline: StatLine[];
   lv: LevelView;
   next: NextView | null;
@@ -100,7 +102,10 @@ export const stashFittable = signal(0);
 export const boardCount = signal(0);
 
 // ---------- full-screen pages: the tree and the character page (hosted components of src/mastery) ----------
-export interface PageView { key: number; machineId: number; tab: 'tree' | 'sheet' }
+/** The views of the hosted machine screen (src/mastery/embed.tsx ScreenView): the tree, the character sheet
+ *  ('machine'), the items, the combinations, all lanes. */
+export type PageTab = 'tree' | 'machine' | 'items' | 'combos' | 'lanes';
+export interface PageView { key: number; machineId: number; tab: PageTab }
 export const page = signal<PageView | null>(null);
 /** Bumped whenever the machine under the page may have changed (the simulation mutates machines in place). */
 export const version = signal(0);
@@ -144,7 +149,7 @@ export interface AgeBannerView {
 export const ageBanner = signal<AgeBannerView | null>(null);
 
 /** A short result line above the dock ("Bought Belt Feed", "Refunded: weapons pause 2 s"). */
-export const flash = signal<{ key: number; text: string; tone?: 'gold' | 'warn' } | null>(null);
+export const flash = signal<{ key: number; text: string; tone?: 'gold' | 'warn'; /** Also shown inside the machine page. */ page?: boolean } | null>(null);
 
 /** Machine figures of the run that just ended (game-over card). */
 export interface OverMachines { built: number; onBoard: number; topLevel: number; lanes: TowerId[] }
@@ -164,9 +169,9 @@ export interface MachineActions {
   install(node: NodeId): void;
   setMode(m: TargetMode): void;
   cycleModuleMode(moduleId: number): void;
-  openPage(tab: 'tree' | 'sheet'): void;
+  openPage(tab: PageTab): void;
   closePage(): void;
-  setPageTab(tab: 'tree' | 'sheet'): void;
+  setPageTab(tab: PageTab): void;
   openBuilds(): void;
   followPlan(ref: string, index: number): void;
   stopFollowing(): void;

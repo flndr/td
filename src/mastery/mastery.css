@@ -339,6 +339,7 @@
 .mt-pk-head p { margin-top: 5px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
 .mt-root .mt-focus { margin-top: 8px; padding: 7px 10px; border-radius: 9px; background: rgba(255, 210, 63, 0.08); border: 1px solid rgba(255, 210, 63, 0.3); font-size: 13px; line-height: 1.35; color: var(--muted); }
 .mt-focus b { color: var(--gold); }
+.mt-root .mt-focus-tree { margin: 4px calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px); }
 .mt-pk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 12px; }
 .mt-root .mt-pk-card {
   width: 100%; min-height: 62px; display: flex; align-items: center; gap: 11px; padding: 9px 12px 9px 10px;
@@ -372,7 +373,7 @@
 .mt-pane-view { position: relative; }
 .mt-side.is-win {
   position: absolute; z-index: 40; top: 12px; left: 12px; width: 410px; max-height: calc(100% - 24px); overflow-y: auto;
-  padding: 14px 16px 16px; background: rgba(15, 22, 36, 0.985); border: 1px solid var(--brass-dim); border-radius: 16px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  padding: 14px 16px 16px; background: #0f1624; border: 1px solid var(--brass-dim); border-radius: 16px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
   animation: mt-slide 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
@@ -534,9 +535,9 @@
 .mt-sh-points { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 7px; font-size: 12.5px; color: var(--muted); }
 .mt-sh-points b { font-size: 15px; color: var(--cream); }
 .mt-sh-points .is-left b { color: var(--gold); }
-.mt-sh-headline { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.mt-sh-headline { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .mt-sh-fig { position: relative; padding: 10px 10px 9px; border-radius: 13px; border: 1.5px solid var(--brass-dim); background: linear-gradient(180deg, rgba(217, 195, 138, 0.13), rgba(217, 195, 138, 0.03)); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.mt-sh-fig b { font-size: 25px; line-height: 1.05; font-weight: 700; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-sh-fig b { font-size: 25px; line-height: 1.05; font-weight: 700; color: var(--cream); overflow-wrap: anywhere; }
 .mt-sh-fig .mt-lbl { color: var(--brass); letter-spacing: 0.08em; }
 .mt-sh-fig .mt-sh-mark { position: absolute; top: 7px; right: 8px; }
 .mt-sh-nonum { font-size: 12.5px; color: var(--muted2); padding: 0 2px; }

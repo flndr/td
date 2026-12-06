@@ -21,8 +21,9 @@ import { frameName, laneTitle, machineName } from './logic';
 
 export interface FitCheck {
   ok: boolean;
-  /** Why not, in words ('' when ok). */
+  /** Why not, in words ('' when ok), and as the simulation's reason code (null when ok). */
   why: string;
+  reason: string | null;
   /** It fits but does nothing yet: a lane's item on a machine that does not run that lane. */
   idle: boolean;
   /** The slot it would go into (-1 = none). */
@@ -54,7 +55,7 @@ export interface MachinePort {
   catalogue(): readonly ItemDef[];
   /** The machine's item slots in order; null = free. */
   slots(m: Machine): readonly (ItemId | null)[];
-  canFit(m: Machine, id: ItemId): FitCheck;
+  canFit(m: Machine, id: ItemId, slot?: number): FitCheck;
   fit(m: Machine, id: ItemId, slot?: number): boolean;
   /** Seconds the machine's weapons would stand still if the item of this slot were taken off now. */
   takeOffPause(m: Machine, slot: number): number;
@@ -74,13 +75,12 @@ const REASON: Record<string, string> = {
   slot: 'That slot is taken', full: 'No free item slot', duplicate: 'This machine already carries one',
 };
 
-/** Why an item does not fit a machine, by the contract's rules; '' when it does. */
-function fitWhy(m: Machine, d: ItemDef, slots: readonly (ItemId | null)[]): string {
-  if (d.kind !== 'fit') return REASON.use;
-  if (!ITEM_RULES.stackOnOneMachine && slots.includes(d.id)) return REASON.duplicate;
-  if (!slots.includes(null)) return slots.length ? REASON.full : 'This machine has no item slot yet';
-  void m;
-  return '';
+/** Why an item does not fit a machine, by the contract's rules, as a reason code; null when it does. */
+function fitWhy(d: ItemDef, slots: readonly (ItemId | null)[]): string | null {
+  if (d.kind !== 'fit') return 'use';
+  if (!ITEM_RULES.stackOnOneMachine && slots.includes(d.id)) return 'duplicate';
+  if (!slots.includes(null)) return 'full';
+  return null;
 }
 const idleOn = (m: Machine, d: ItemDef): boolean => !!d.mastery && !m.modules.some((t) => t.type === d.mastery);
 
@@ -265,13 +265,14 @@ function standInItems(game: GameApi) {
     st.slots.set(m.id, out);
     return out;
   };
+  const no = (reason: string): FitCheck => ({ ok: false, why: REASON[reason] ?? 'It does not fit this machine', reason, idle: false, slot: -1 });
   const canFit = (m: Machine, id: ItemId): FitCheck => {
     const d = def(id);
-    if (!d) return { ok: false, why: REASON.unknown, idle: false, slot: -1 };
-    if (!st.stash.includes(id)) return { ok: false, why: REASON.stash, idle: false, slot: -1 };
+    if (!d) return no('unknown');
+    if (!st.stash.includes(id)) return no('stash');
     const s = slots(m);
-    const why = fitWhy(m, d, s);
-    return { ok: !why, why, idle: idleOn(m, d), slot: why ? -1 : s.indexOf(null) };
+    const reason = fitWhy(d, s);
+    return reason ? no(reason) : { ok: true, why: '', reason: null, idle: idleOn(m, d), slot: s.indexOf(null) };
   };
   return {
     def,
@@ -378,10 +379,10 @@ export function makePort(game: GameApi): MachinePort {
     item,
     catalogue: () => (si ? si.catalogue() : ITEMS),
     slots,
-    canFit: (m, id) => {
+    canFit: (m, id, slot) => {
       if (si) return si.canFit(m, id);
-      const q = game.fitQuote!(m, id);
-      return { ok: q.ok, why: q.reason ? REASON[q.reason] ?? 'It does not fit this machine' : '', idle: q.idle, slot: q.slot };
+      const q = game.fitQuote!(m, id, slot);
+      return { ok: q.ok, why: q.reason ? REASON[q.reason] ?? 'It does not fit this machine' : '', reason: q.reason, idle: q.idle, slot: q.slot };
     },
     fit: (m, id, slot) => (si ? si.fit(m, id, slot) : !!game.fitItem!(m, id, slot)),
     takeOffPause: (m, slot) => (si ? si.takeOffPause() : game.takeOffQuote ? game.takeOffQuote(m, slot).pause : ITEM_RULES.unfitPause),

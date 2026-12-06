@@ -5,9 +5,8 @@
 import type { GameApi, Machine, TowerId } from '../../types';
 import type { NodeId, PresetBuild } from '../../mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../../mastery/data/rules';
-import { PAIRS } from '../../mastery/data/synergies';
 import {
-  TREE, buyable, canonicalOrder, cost, decode, encode, nextNode, numeral, pointsSpent, unlocked,
+  TREE, buyable, canonicalOrder, cost, decode, encode, lanesOf, machineName as modelMachineName, nextNode, numeral, pairOf, pointsSpent, unlocked,
   type TreeNode,
 } from '../../mastery/model';
 
@@ -30,31 +29,20 @@ export function lanesByPoints(m: Pick<Machine, 'level' | 'worldAge' | 'nodes' | 
     .map(({ mastery, points, grade }) => ({ mastery, points, grade }));
 }
 
-/** The two lanes of a pair in lane order. */
-function inLaneOrder(a: TowerId, b: TowerId): [TowerId, TowerId] {
-  const o = MASTERY_RULES.laneOrder;
-  return o.indexOf(a) <= o.indexOf(b) ? [a, b] : [b, a];
-}
 /** What a machine running both masteries is called: the pair's name from the design's catalogue (it fills up),
- *  else the two lane names in lane order ("Gun-Arc"). */
+ *  else the two lane names. One naming for the whole game: the tree model's. */
 export function pairName(x: TowerId, y: TowerId): string {
-  const [a, b] = inLaneOrder(x, y);
-  const p = PAIRS.find((d) => d.a === a && d.b === b);
-  return p?.name || `${laneTitle(a)}-${laneTitle(b)}`;
+  return pairOf(x, y)?.name ?? `${laneTitle(x)} + ${laneTitle(y)}`;
 }
 /** One sentence about the pair, '' while the catalogue has none. */
 export function pairLine(x: TowerId, y: TowerId): string {
-  const [a, b] = inLaneOrder(x, y);
-  return PAIRS.find((d) => d.a === a && d.b === b)?.line ?? '';
+  return pairOf(x, y)?.line ?? '';
 }
 
 /** The machine's name (owner's ruling): its pair's name once it runs two masteries, its lane's name with one,
- *  "Machine" when it runs none. */
-export function machineName(m: Pick<Machine, 'modules'>): string {
-  const mods = m.modules;
-  if (!mods.length) return MASTERY_RULES.machine.name;
-  if (mods.length === 1) return laneTitle(mods[0].type);
-  return pairName(mods[0].type, mods[1].type);
+ *  "Machine" when it runs none (the tree model's machineName, so panel, page and board agree). */
+export function machineName(m: Pick<Machine, 'level' | 'worldAge' | 'nodes'>): string {
+  return modelMachineName(m);
 }
 /** The combination nodes a machine owns, in buying order. */
 export function ownedCombos(m: Pick<Machine, 'nodes'>): { id: NodeId; name: string; line: string }[] {
@@ -225,6 +213,21 @@ export function starterPreset(presets: readonly PresetBuild[] = PRESET_BUILDS): 
   let best: PresetBuild | null = null;
   for (const p of presets) if (p.nodes.length && (!best || p.level < best.level)) best = p;
   return best;
+}
+
+/** True when the machine has points AND something of its own to buy with them now: a node of a lane it runs,
+ *  a combination node of its pair, or its first mastery. Points that can buy nothing of these are spare points
+ *  (on a one-mastery machine they are its Focus), not a call to action. */
+export function canSpend(m: Pick<Machine, 'level' | 'worldAge' | 'nodes' | 'pointsLeft'>): boolean {
+  if (m.pointsLeft <= 0) return false;
+  const run = lanesOf(m);
+  for (const n of TREE.list) {
+    if (m.nodes.includes(n.id)) continue;
+    const own = run.length === 0 ? n.kind === 'core' && n.install
+      : n.kind === 'synergy' ? run.includes(n.lane) && run.includes(n.laneB) : run.includes(n.lane);
+    if (own && buyable(m, n.id)) return true;
+  }
+  return false;
 }
 
 // ---------- buying along a build ----------

@@ -19,7 +19,7 @@ import { fmt } from '../num';
 import * as S from '../store';
 import * as M from './store';
 import {
-  cleanNodes, codeOf, emptyRunMachines, frameName, laneColour, laneTitle, lanesByPoints, levelRound, machineName, mainLanes,
+  canSpend, cleanNodes, codeOf, emptyRunMachines, frameName, laneColour, laneTitle, lanesByPoints, levelRound, machineName, mainLanes,
   masteryAgeName, nodeName, nodePlace, noteBoard, planCost, planFromCode, planLanes, planLeft, planOfMachine, planRound, planStep,
   ownedCombos, pairLine, presetPlans, presetRef, readRunMachines, resolvePlan, savedPlans, savedRef, spendAlong, starterPreset, suggestStep,
   type MachineGame, type NextStep, type Plan, type RunMachines,
@@ -105,13 +105,25 @@ export function createMachineMode(env: ShellEnv) {
   let lastWarm = 0;
   let cycleAt = -1;
   let itemSheetAt = 0;
+  const spendCache = new Map<number, { key: string; v: boolean }>();
+  /** canSpend, remembered per machine until its level, nodes or age change (it is asked ten times a second). */
+  function spendable(m: Machine): boolean {
+    if (m.legacy || m.pointsLeft <= 0) return false;
+    const key = `${m.level}|${m.worldAge}|${m.nodes.length}|${m.pointsLeft}`;
+    const c = spendCache.get(m.id);
+    if (c && c.key === key) return c.v;
+    const v = canSpend(m);
+    spendCache.set(m.id, { key, v });
+    return v;
+  }
   const itemGuarded = (): boolean => performance.now() - itemSheetAt < ITEM_GUARD_MS;
 
   // ---------- small helpers ----------
   const tileSize = (): number => (env.renderer.tile > 0 ? env.renderer.tile : env.canvas.getBoundingClientRect().width / COLS);
   const topPx = (): number => env.renderer.top ?? 0;
-  function flash(text: string, tone?: 'gold' | 'warn'): void {
-    M.flash.value = { key: env.nextKey(), text, tone };
+  /** One result line; `page`: also inside the machine page (things the page does not say itself). */
+  function flash(text: string, tone?: 'gold' | 'warn', page = false): void {
+    M.flash.value = { key: env.nextKey(), text, tone, page: page && !!M.page.value };
     flashUntil = performance.now() + FLASH_MS;
   }
   const prefetch = (m: Machine): void => {
@@ -144,7 +156,7 @@ export function createMachineMode(env: ShellEnv) {
   function attach(extra?: unknown): void {
     portGame = g();
     port = makePort(portGame);
-    follow.clear(); movedAt.clear(); pausedTo.clear();
+    follow.clear(); movedAt.clear(); pausedTo.clear(); spendCache.clear();
     copied = null;
     run = emptyRunMachines();
     selM = null; selKey = ''; trayKey = ''; lastTap = null;
@@ -282,6 +294,9 @@ export function createMachineMode(env: ShellEnv) {
     const held = heldFor(m);
     if (held > 0 && m.modules.some((t) => t.type !== 'rally' && t.type !== 'treasury')) notes.push(`Its weapons stand still: firing again in ${Math.ceil(held)} s`);
     if (mv.patron < 0.999) notes.push(`A Parts Depot nearby makes its levels ${Math.round((1 - mv.patron) * 100)}% cheaper`);
+    // spare points of a one-mastery machine are its Focus (the sheet's own line says how much)
+    const focus = sheet.sections.find((x) => x.id === 'machine')?.lines.find((l) => l.key === 'focus');
+    if (focus && focus.value > 0 && m.pointsLeft > 0) notes.push(`Focus ${focus.text}: spare points of a one-mastery machine add to its damage`);
     const installs = m.modules.length ? [] : TREE.lanes.map((l) => {
       const node = spineId(l.id, 0);
       const q = game.nodeQuote!(m, node);
@@ -292,7 +307,7 @@ export function createMachineMode(env: ShellEnv) {
       sub: `Level ${m.level}${m.overdrive > 0 ? ` (${m.overdrive} overdrive)` : ''} · ${frameName(m.worldAge)}`,
       follow: p ? p.name : null,
       lanes: lanes.map((l) => l.mastery), frame: m.worldAge,
-      level: m.level, levelCap: mv.levelCap, overdrive: m.overdrive, points: m.points, pointsLeft: m.pointsLeft,
+      level: m.level, levelCap: mv.levelCap, overdrive: m.overdrive, points: m.points, pointsLeft: m.pointsLeft, canSpend: spendable(m),
       // the level is in the panel's title line; the rest of the headline, short enough for a thumb's glance
       headline: sheet.headline.filter((l) => l.key !== 'level' && l.key !== 'items').slice(0, 4).map((l) => ({ ...l, label: SHORT_LABEL[l.key] ?? l.label })),
       lv: levelView(m),
@@ -344,7 +359,7 @@ export function createMachineMode(env: ShellEnv) {
     snapTray();
     snapSelected();
     let waiting = 0;
-    for (const m of ms) if (!m.legacy && m.pointsLeft > 0) waiting++;
+    for (const m of ms) if (spendable(m)) waiting++;
     const stash = port.stash();
     let fittable = 0;
     if (stash.length) {
@@ -624,8 +639,19 @@ export function createMachineMode(env: ShellEnv) {
     touched(m);
   }
 
+  /** Copies a machine's build: for another machine of this run (its builds sheet lists it as "Copied"), and as
+   *  a code on the clipboard where the browser allows it. Returns the sentence that says so. */
+  function copyOf(m: Machine): string {
+    if (!m.nodes.length) return 'Nothing to copy yet: this machine has bought no node';
+    const cur = follow.get(m.id);
+    copied = cur && planLeft(cur.nodes, m) > 0 ? { ref: '', name: cur.name, nodes: [...cur.nodes] } : planOfMachine(m, nameOf(m));
+    try { void navigator.clipboard?.writeText(codeOf(m)).catch(() => { /* blocked: the in-game copy still works */ }); } catch { /* no clipboard */ }
+    env.persistRun();
+    return `Copied ${copied.name}. Open another machine, tap BUILD, and follow "Copied".`;
+  }
+
   // ---------- the tree and the character page ----------
-  function openPage(tab: 'tree' | 'sheet', m: Machine | null = selM): void {
+  function openPage(tab: M.PageTab, m: Machine | null = selM): void {
     if (!m || env.shellModal() || M.sheet.value || M.ageBanner.value) return;
     env.dropDrag();
     view.ghost = null;
@@ -637,13 +663,13 @@ export function createMachineMode(env: ShellEnv) {
   }
   const pageMachine = (): Machine | null => { const p = M.page.value; return p ? byId(p.machineId) : null; };
 
-  /** Buys a node by hand (panel, tree). */
-  function buyNode(m: Machine, node: NodeId): boolean {
+  /** Buys a node by hand (panel, page). `quiet`: no result line (the page says it itself, with its Undo). */
+  function buyNode(m: Machine, node: NodeId, quiet = false): boolean {
     const n = TREE.nodes[node];
     if (!n || !g().buyNode!(m, node)) { audio.play('error'); return false; }
     const show = n.kind === 'tier' && !!TIERS[n.tierId as TierId]?.showpiece;
     audio.play(n.kind === 'core' && n.install ? 'place' : abilitySound(show));
-    flash(`${n.kind === 'core' && n.install ? 'Installed' : 'Bought'} ${n.name}: ${pts(g().nodeQuote!(m, node).cost)}`, 'gold');
+    if (!quiet) flash(`${n.kind === 'core' && n.install ? 'Installed' : 'Bought'} ${n.name}: ${pts(g().nodeQuote!(m, node).cost)}`, 'gold');
     touched(m);
     return true;
   }
@@ -653,7 +679,7 @@ export function createMachineMode(env: ShellEnv) {
     if (!q.refundable || !game.refundNode!(m, node)) { audio.play('error'); return false; }
     audio.play('sell');
     if (q.refundPause > 0) pausedTo.set(m.id, Math.min(game.time + 10, Math.max(game.time, pausedTo.get(m.id) ?? 0) + q.refundPause));
-    flash(`Refunded ${nodeName(node)}: ${pts(q.cost)} back${q.refundPause > 0 ? ` · its weapons pause ${q.refundPause} s` : ''}`, q.refundPause > 0 ? 'warn' : undefined);
+    flash(`Refunded ${nodeName(node)}: ${pts(q.cost)} back${q.refundPause > 0 ? ` · its weapons pause ${q.refundPause} s` : ''}`, q.refundPause > 0 ? 'warn' : undefined, true);
     touched(m);
     return true;
   }
@@ -663,9 +689,31 @@ export function createMachineMode(env: ShellEnv) {
     audio.play('upgrade');
     const p = follow.get(m.id);
     const got = p ? spendAlong(mg(), m, p.nodes) : [];
-    if (got.length) flash(`Level ${m.level}: ${got.map(nodeName).slice(0, 2).join(', ')}${got.length > 2 ? ` and ${got.length - 2} more` : ''}`, 'gold');
+    if (got.length) flash(`Level ${m.level}: ${got.map(nodeName).slice(0, 2).join(', ')}${got.length > 2 ? ` and ${got.length - 2} more` : ''}`, 'gold', true);
     touched(m);
     return n;
+  }
+
+  /** Takes the item of a slot off (panel's stash sheet, the page): back to the stash, with the pause it costs. */
+  function takeOff(m: Machine, slot: number): boolean {
+    const id = port.slots(m)[slot];
+    const item = id ? port.item(id) : null;
+    const pause = id ? port.takeOffPause(m, slot) : 0;
+    if (!id || !port.takeOff(m, slot)) { audio.play('error'); return false; }
+    audio.play('sell');
+    if (pause > 0) pausedTo.set(m.id, Math.max(g().time, pausedTo.get(m.id) ?? 0) + pause);
+    flash(`${item?.name ?? 'Item'} is back in the stash${pause > 0 ? ` · its weapons pause ${pause} s` : ''}`, pause > 0 ? 'warn' : undefined, pause > 0);
+    touched(m);
+    const sh = M.sheet.value;
+    if (sh && sh.kind === 'stash') M.sheet.value = { ...sh, rows: stashRows(sh.forMachine ? byId(sh.forMachine) : null) };
+    return true;
+  }
+  /** Fits an item straight from the page (its window showed the change and asked). */
+  function fitItem(m: Machine, id: ItemId, slot?: number): boolean {
+    if (!port.fit(m, id, slot)) { audio.play('error'); return false; }
+    audio.play('upgrade');
+    touched(m);
+    return true;
   }
 
   // ---------- the world age ----------
@@ -861,7 +909,7 @@ export function createMachineMode(env: ShellEnv) {
       env.sync();
       if (selM) { const mm = selM; requestAnimationFrame(() => requestAnimationFrame(() => env.spot(mm.x, mm.y, () => selM === mm && !M.sheet.value && !M.page.value))); }
     },
-    setPageTab(tab) { const p = M.page.value; if (p && p.tab !== tab) { ui(); M.page.value = { ...p, tab }; } },
+    setPageTab(tab) { const p = M.page.value; if (p && p.tab !== tab) M.page.value = { ...p, tab }; },
     openBuilds() {
       const m = pageMachine() ?? selM;
       if (!m || env.shellModal()) return;
@@ -958,13 +1006,8 @@ export function createMachineMode(env: ShellEnv) {
       const m = pageMachine() ?? selM;
       if (!m) return;
       if (!m.nodes.length) { audio.play('error'); flash('Nothing to copy yet: this machine has bought no node', 'warn'); return; }
-      const cur = follow.get(m.id);
-      copied = cur && planLeft(cur.nodes, m) > 0 ? { ref: '', name: cur.name, nodes: [...cur.nodes] } : planOfMachine(m, nameOf(m));
-      const code = codeOf(m);
-      try { void navigator.clipboard?.writeText(code).catch(() => { /* blocked: the in-game copy still works */ }); } catch { /* no clipboard */ }
       ui();
-      flash(`Copied ${copied.name}. Open another machine, tap Build, and follow "Copied".`, 'gold');
-      env.persistRun();
+      flash(copyOf(m), 'gold');
     },
     move() { moveStart(); },
     sell() {
@@ -981,7 +1024,7 @@ export function createMachineMode(env: ShellEnv) {
     },
     nextWithPoints() {
       if (!env.canPlay() || S.move.value || M.fit.value) return;
-      const list = machines().filter((m) => !m.legacy && m.pointsLeft > 0);
+      const list = machines().filter((m) => spendable(m));
       if (!list.length) return;
       const cur = selM ? list.indexOf(selM) : -1;
       ui();
@@ -1055,17 +1098,7 @@ export function createMachineMode(env: ShellEnv) {
     },
     takeOff(slot) {
       const m = pageMachine() ?? selM;
-      if (!m) return;
-      const id = port.slots(m)[slot];
-      const item = id ? port.item(id) : null;
-      const pause = id ? port.takeOffPause(m, slot) : 0;
-      if (!id || !port.takeOff(m, slot)) { audio.play('error'); return; }
-      audio.play('sell');
-      if (pause > 0) pausedTo.set(m.id, Math.max(g().time, pausedTo.get(m.id) ?? 0) + pause);
-      flash(`${item?.name ?? 'Item'} is back in the stash${pause > 0 ? ` · its weapons pause ${pause} s` : ''}`, pause > 0 ? 'warn' : undefined);
-      touched(m);
-      const sh = M.sheet.value;
-      if (sh && sh.kind === 'stash') M.sheet.value = { ...sh, rows: stashRows(sh.forMachine ? byId(sh.forMachine) : null) };
+      if (m) takeOff(m, slot);
     },
     fitConfirm() { fitConfirm(); },
     fitCancel() {
@@ -1108,7 +1141,28 @@ export function createMachineMode(env: ShellEnv) {
     onWorldAge, pumpItems, moveConfirm, moveEnd,
     /** The tree / page host buys, refunds and levels through these. */
     host: {
-      machine: pageMachine, buyNode, refundNode, buyLevels, port: () => port, nameOf, planOf: (m: Machine) => follow.get(m.id) ?? null, stepOf,
+      machine: pageMachine,
+      buyNode: (m: Machine, node: NodeId) => buyNode(m, node, true),
+      refundNode, buyLevels, fitItem, takeOff,
+      /** "Follow" in the page: the way to a node as a plan (Next buys it step by step), or stop (null). */
+      follow: (m: Machine, nodes: readonly NodeId[] | null, name?: string) => {
+        if (!nodes) { if (follow.delete(m.id)) touched(m); return; }
+        const plan = cleanNodes([...nodes]);
+        if (!plan.length) return;
+        follow.set(m.id, { ref: '', name: (name ?? 'Route').slice(0, MAX_BUILD_NAME + 6), nodes: plan });
+        touched(m);
+      },
+      copy: (m: Machine): string => copyOf(m),
+      paste: (m: Machine, code: string): string => {
+        const r = planFromCode(code);
+        if (!r.ok) { audio.play('error'); return r.error; }
+        follow.set(m.id, r.plan);
+        const got = spendAlong(mg(), m, r.plan.nodes);
+        if (got.length) audio.play(abilitySound(false));
+        touched(m);
+        return got.length ? `It follows the pasted build: bought ${got.length} ${got.length === 1 ? 'node' : 'nodes'}` : 'It follows the pasted build';
+      },
+      port: () => port, planOf: (m: Machine) => follow.get(m.id) ?? null, stepOf,
       nodeQuote: (m: Machine, node: NodeId) => g().nodeQuote!(m, node),
       levelQuote: (m: Machine, count: number) => g().levelQuote!(m, count),
       gold: () => Math.floor(g().gold),

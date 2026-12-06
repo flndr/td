@@ -318,7 +318,7 @@ export const SYNERGIES_SUPPORT: readonly SynergyDef[] = [
     impl: 'economy + counter (free): payout hook on the Salvage module adds to a slot of the sibling Lance module; its shot hook spends one; preHit multiplies; the kill hook of Clean Kill reads the flag' },
   { id: 'syn:treasury+marksman:3', a: 'treasury', b: 'marksman', rank: 3, column: 5, name: 'Reel-In',
     line: 'Every 3rd slug is a harpoon: it flies to the map edge, then tears back along its line.',
-    rule: 'Every 3rd scrap slug is a harpoon. Its shot flies on to the edge of the map, and 0.4 s later it is winched back along the same line and hits everything on that line a second time at full slug damage. Kills on both passes are clean and pay +100% instead of +50% (inside the x4 cap). The way back has its own 48 hits, is not a shot for any counter, and never returns twice.',
+    rule: 'Every 3rd scrap slug is a harpoon. Its shot flies on to the edge of the map, and 0.4 s later it is winched back along the same line and hits everything on that line a second time at full slug damage. Kills on both passes are clean and pay +100% instead of +50% (inside the x4 cap). Only its main line comes back: prongs and bounces fly once. The way back has its own 48 hits, is not a shot for any counter, and never returns twice.',
     numbers: { every_slugs: 3, return_delay: 0.4, return_damage: 1, gold_bonus: 1 },
     impl: 'counter + inside fire code (small, marksman.ts): the Horizon ray for this one shot, and a delayed second line test over the same segment (the way Aftershock repeats a blast)' },
 

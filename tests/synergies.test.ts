@@ -180,7 +180,8 @@ describe('synergies: Salvage + Command', () => {
     expect(g.refundNode(m, id)).toBe(true);
     const plain = killGold(g, gm, gun);
     expect(plain).toBeGreaterThan(0);
-    expect(with1 / plain).toBeCloseTo(1 + N.gilded, 6);
+    // boost_share of the damage boost the weapon carries, at least `gilded`, at most `max`
+    expect(with1 / plain).toBeCloseTo(1 + Math.min(N.max, Math.max(N.gilded, gun.bd * N.boost_share)), 6);
     expect(strong / plain).toBeCloseTo(2, 6);
     expect(capped / plain).toBeCloseTo(4, 6);
   });
@@ -248,7 +249,8 @@ describe('synergies: Salvage + Command', () => {
     run(g, N.duration);
     expect(gun.s.rate).toBeCloseTo(rate, 9); // over
     const after = kill(foe(g, gm, 1, 'brute', 0.2));
-    const salvage = num(syn('treasury', 'rally', 1)).gilded ?? 0;
+    const so = num(syn('treasury', 'rally', 1));
+    const salvage = Math.min(so.max, Math.max(so.gilded, gun.bd * so.boost_share));
     expect(during / after).toBeCloseTo((1 + Math.max(N.gilded, salvage)) / (1 + salvage), 6);
     // refunded in the middle of one: its effect ends at once
     run(g, N.every - N.duration + 0.1);
@@ -261,14 +263,15 @@ describe('synergies: Salvage + Command', () => {
 // =====================================================================================================
 describe('synergies: Command + Gun', () => {
   node(syn('rally', 'shooter', 1), 'Tracer Rounds: the gun exposes its main target only; not after a refund', () => {
-    const { g, m, B: gun, id } = pair('rally', 'shooter', 1, [T('shooter.volley.1')]);
+    const { g, m, A: cmd, B: gun, id } = pair('rally', 'shooter', 1, [T('shooter.volley.1')]);
     const N = num(id);
+    const want = Math.max(N.exposed, N.boost_share * cmd.s.buffDmg); // the gun carries the boost onto the enemy
     const a = foe(g, m), b = foe(g, m, 1e12, 'brute', -0.4);
     run(g, 1);
     const main = gun.aim as SimEnemy, extra = main === a ? b : a;
     expect(gun.s.multi).toBeGreaterThan(0);
     expect(extra.hp).toBeLessThan(extra.maxHp); // the second target is hit too
-    expect(exposed(g, main)).toBeCloseTo(N.exposed, 9);
+    expect(exposed(g, main)).toBeCloseTo(want, 9);
     expect(main.exposedUntil - g.time).toBeGreaterThan(N.duration - 0.5);
     expect(exposed(g, extra)).toBe(0);
     expect(g.refundNode(m, id)).toBe(true);
@@ -340,6 +343,27 @@ describe('synergies: Gun + Arc', () => {
     expect(e.chargedUntil - g.time).toBeGreaterThan(N.charged - 0.5);
     expect(e.chargeSrc).toBe(0); // no Static Charge arcs of its own
     expect(gun.hk.flags & SYN_CHARGES).toBe(SYN_CHARGES);
+    // every bullet arcs to the nearest other enemy within the Arc's jump for arc_share of the hit, and Charges it
+    {
+      gun.s.crit = 0;
+      never(gun);
+      const near = foe(g, m, 1e12, 'brute', 0.5);
+      const first = gun.mode === 'first' ? near : e, other = first === near ? e : near;
+      const [h1, h2] = [first.hp, other.hp];
+      once(g, gun);
+      expect(h1 - first.hp).toBeCloseTo(gun.s.dmg, 2); // (health of 1e12: a float's last digits)
+      expect(h2 - other.hp).toBeCloseTo(gun.s.dmg * N.arc_share, 2);
+      expect(charged(g, other)).toBe(true);
+      // far faster than the limit: at most max_per_s arcs a second
+      gun.s.rate = 240; gun.cd = 0;
+      const hp = other.hp, t0 = g.time;
+      run(g, 2);
+      const arcs = (hp - other.hp) / (gun.s.dmg * N.arc_share);
+      expect(arcs).toBeLessThanOrEqual((g.time - t0) * N.max_per_s + N.max_per_s * 0.2 + 1);
+      expect(arcs).toBeGreaterThan(N.max_per_s);
+      near.alive = false;
+      never(gun);
+    }
     // a second enemy beyond a plain jump and inside a Charged one: the tier-less Arc reaches it only while Charged
     const jump = arc.s.jump ?? 1.6;
     let o: SimEnemy | null = null;
@@ -429,6 +453,17 @@ describe('synergies: Arc + Cryo', () => {
     const N = num(id);
     never(arc);
     const e = foe(g, m), out = foe(g, m, 1e12, 'brute', away(g, m, 4));
+    // its lightning is cold: what it strikes is Slowed by the Cryo's slow, whether the Cryo pulses or not
+    {
+      const cryo = mod(g, m, 'snare');
+      never(cryo);
+      once(g, arc);
+      expect(slowed(g, e)).toBe(true);
+      expect(e.slow).toBeCloseTo(cryo.s.slow * N.slow_share, 9);
+      expect(e.slowUntil - g.time).toBeCloseTo(N.slow_time, 1);
+      expect(charged(g, e)).toBe(false);
+      cryo.cd = 0;
+    }
     run(g, 1.5);
     expect(slowed(g, e)).toBe(true);
     expect(charged(g, e)).toBe(true);
@@ -706,7 +741,11 @@ describe('synergies: Mortar + Lance', () => {
     const shell = (): number => { const d = mortar.dealt; once(g, mortar); run(g, 0.6); return mortar.dealt - d; };
     const plain = shell();
     expect(plain).toBeCloseTo(mortar.s.dmg, 6);
+    // the lance shot bursts on the first enemy it hits like a shell of the Mortar; that enemy is ranged already
+    const d0 = mortar.dealt;
     once(g, lance);
+    expect(mortar.dealt - d0).toBeCloseTo(mortar.s.dmg * N.burst_damage * (1 + N.damage_bonus), 6);
+    expect(mortar.ab[0]).toBe(0);
     expect(e.rangedUntil! - g.time).toBeCloseTo(N.duration, 1);
     expect(shell() / plain).toBeCloseTo(1 + N.damage_bonus, 6);
     // its own mark, not Exposed: the two multiply
@@ -757,15 +796,130 @@ describe('synergies: Mortar + Lance', () => {
     const first = sh[0].aim as SimEnemy, second = first === a ? b : a;
     expect(sh.filter((s) => s.aim === first).length).toBe(N.shells - 1);
     expect(sh.filter((s) => s.aim === second).length).toBe(1);
-    expect(mortar.dealt).toBe(0);
+    const before = mortar.dealt;
     run(g, N.delay + 0.1);
     expect(flying().length).toBe(0);
-    expect(mortar.dealt).toBeGreaterThan(0);
+    expect(mortar.dealt).toBeGreaterThan(before);
     expect(mortar.cd).toBeGreaterThan(1e8);
     expect(mortar.ab[0]).toBe(0); // its own shot counter did not move
     expect(g.refundNode(m, id)).toBe(true);
     for (let i = 0; i < 2 * N.every; i++) once(g, lance);
     expect(flying().length).toBe(0);
+  });
+});
+
+// =====================================================================================================
+describe('synergies: the designers\' favourites, rank 1', () => {
+  node(syn('snare', 'bombard', 1), 'Frost Shells: every blast Slows; every Nth shot is a frost shell that Freezes before it hits; bosses get the full slow', () => {
+    const { g, m, A: cryo, B: mortar, id } = pair('snare', 'bombard', 1);
+    const N = num(id);
+    never(cryo); never(mortar);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2), out = foe(g, m, 1e12, 'brute', away(g, m, 5));
+    let freezes = 0, was = false, bossFull = 0, bossHalf = 0;
+    const shot = (): void => {
+      mortar.cd = 0; g.step(DT); mortar.cd = 1e9;
+      for (let i = 0; i < 80; i++) {
+        g.step(DT);
+        const f = frozen(g, e);
+        if (f && !was) freezes++;
+        was = f;
+        if (slowed(g, boss)) { if (Math.abs(boss.slow - cryo.s.slow * N.slow_share) < 1e-9) bossFull++; else if (Math.abs(boss.slow - cryo.s.slow * N.slow_share * 0.5) < 1e-9) bossHalf++; }
+      }
+    };
+    for (let i = 1; i < N.every; i++) shot();
+    expect(freezes).toBe(0);
+    expect(e.slow).toBeCloseTo(cryo.s.slow * N.slow_share, 9);
+    expect(e.slowUntil).toBeGreaterThan(0);
+    expect(bossHalf).toBeGreaterThan(0);
+    expect(bossFull).toBe(0);
+    shot(); // the Nth: a frost shell
+    expect(freezes).toBe(1);
+    expect(bossFull).toBeGreaterThan(0);
+    expect(boss.frozenUntil).toBe(0);
+    for (let i = 0; i < 2 * N.every; i++) shot();
+    expect(freezes).toBe(3);
+    expect(out.frozenUntil).toBe(0);
+    expect(slowed(g, out)).toBe(false);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, 4);
+    const until = e.frozenUntil;
+    for (let i = 0; i < 2 * N.every; i++) shot();
+    expect(e.frozenUntil).toBe(until);
+    expect(slowed(g, e)).toBe(false);
+  });
+
+  node(syn('shooter', 'bombard', 1), 'Grenade Belt: every Nth gun shot lands a small shell of the Mortar on its target, rate-limited, off the Mortar\'s counters', () => {
+    const rec = recorder();
+    const { g, m, A: gun, B: mortar, id } = pair('shooter', 'bombard', 1, [], { fx: rec.fx, sfx: rec.sfx });
+    const N = num(id);
+    never(mortar); never(gun);
+    mortar.s.crit = 0;
+    foe(g, m);
+    for (let i = 1; i < N.every; i++) once(g, gun);
+    expect(mortar.dealt).toBe(0);
+    once(g, gun);
+    expect(mortar.dealt).toBeCloseTo(mortar.s.dmg * N.damage, 6);
+    expect(mortar.cd).toBeGreaterThan(1e8);
+    expect(mortar.ab[0]).toBe(0);
+    const grenades = () => rec.calls['ability_' + id] ?? 0;
+    expect(grenades()).toBe(1);
+    gun.s.rate = 120; gun.cd = 0;
+    const t0 = g.time;
+    run(g, 3);
+    expect(grenades() - 1).toBeLessThanOrEqual(Math.ceil((g.time - t0) * N.max_per_s) + 1);
+    expect(grenades() - 1).toBeGreaterThanOrEqual(Math.floor(3 * N.max_per_s) - 1);
+    expect(g.refundNode(m, id)).toBe(true);
+    const n = grenades();
+    run(g, 1);
+    expect(grenades()).toBe(n);
+  });
+
+  node(syn('storm', 'plague', 1), 'Live Pools: enemies in its pools are Charged; an Arc hit on one shares itself with the rest of the pool, once per pool per shot', () => {
+    const { g, m, A: arc, B: chem, id } = pair('storm', 'plague', 1);
+    const N = num(id);
+    never(arc);
+    arc.s.crit = 0;
+    const a = foe(g, m), b = foe(g, m, 1e12, 'brute', 0.3), out = foe(g, m, 1e12, 'brute', away(g, m, 5));
+    run(g, 1.5);
+    expect(g.zones.some((z) => z.kind === 'pool')).toBe(true);
+    expect(charged(g, a) && charged(g, b)).toBe(true);
+    expect(charged(g, out)).toBe(false);
+    never(chem);
+    const strike = (): number => { const d = arc.dealt; once(g, arc); return arc.dealt - d; };
+    const withPool = strike();
+    expect(g.refundNode(m, id)).toBe(true);
+    const plain = strike();
+    expect(g.zones.some((z) => z.kind === 'pool')).toBe(true);
+    // the first hit's share for the other enemy of the pool, once
+    expect(withPool - plain).toBeCloseTo(arc.s.dmg * N.pool_share, 6);
+    run(g, 1);
+    expect(charged(g, a)).toBe(false);
+  });
+
+  node(syn('storm', 'marksman', 1), 'Live Rail: the enemies a lance shot hits throw arcs of the Arc\'s damage to enemies beside the line; all are Charged', () => {
+    const { g, m, A: arc, B: lance, id } = pair('storm', 'marksman', 1);
+    const N = num(id);
+    never(arc); never(lance);
+    const a = foe(g, m), by = foe(g, m, 1e12, 'brute', 1);
+    expect(Math.hypot(a.x - by.x, a.y - by.y)).toBeLessThan(arc.s.jump ?? 1.6);
+    const [hp, d0] = [by.hp, arc.dealt];
+    once(g, lance);
+    expect(a.hp).toBeLessThan(a.maxHp);
+    expect(charged(g, a) && charged(g, by)).toBe(true);
+    expect(a.chargedUntil - g.time).toBeCloseTo(N.charged, 1);
+    if (hp - by.hp > 0 && lance.dealt < a.maxHp - a.hp + 1e-6) {
+      // `by` stood beside the line: one arc of the Arc's damage, the Arc's own, without its cooldown
+      expect(arc.dealt - d0).toBeCloseTo(arc.s.dmg * N.arc_damage, 6);
+      expect(hp - by.hp).toBeCloseTo(arc.s.dmg * N.arc_damage, 2);
+    }
+    expect(arc.dealt - d0).toBeGreaterThan(0);
+    expect(arc.cd).toBeGreaterThan(1e8);
+    expect(g.refundNode(m, id)).toBe(true);
+    run(g, N.charged + 0.5);
+    const d1 = arc.dealt;
+    once(g, lance);
+    expect(arc.dealt).toBe(d1);
+    expect(charged(g, a)).toBe(false);
   });
 });
 

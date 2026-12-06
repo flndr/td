@@ -31,10 +31,12 @@ import { TIERS } from '../data/abilities';
 import type { SynergyDef } from '../mastery/contract';
 import { SYNERGIES } from '../mastery/data/synergies';
 import {
-  F_DOT, F_NOHOOK, F_PIERCE, F_QUIET, SYN_ARC_FREE_JUMP, SYN_CHARGES, SYN_FIRE, sibling,
-  type AbilityCtx, type SimEnemy, type SimTower, type SimZone, type SynergyImpl,
+  F_AREA, F_DOT, F_NOHOOK, F_PIERCE, F_QUIET, SYN_ARC_FREE_JUMP, SYN_CHARGES, SYN_FIRE, SYN_GUN_FEED, sibling,
+  type AbilityCtx, type SimEnemy, type SimShell, type SimTower, type SimZone, type SynergyImpl,
 } from './api';
+import { SHELL } from './bombard';
 import { registerSynergies } from './registry';
+import { gunSynergy } from './shooter';
 import { queueFreeShot, spotterMark } from './rally';
 import { BURN_TIME, POISON_LINGER, burn, charge, expose, freeze, gild, isCharged, isPoisoned, isSlowed, poison, slow } from './statuses';
 import { stormFiring, stormFreeChain, stormSynergy } from './storm';
@@ -47,6 +49,11 @@ const R_TAG_T = 20;      // Claim Tag: timer, s
 const R_PAY_NEXT = 21;   // Claim Tag: earliest time of its next payout
 const R_WF_T = 22;       // Windfall: timer, s
 const R_WF_UNTIL = 23;   // Windfall: game time the running Windfall ends (0 = none)
+const G_GB_N = 11;       // Grenade Belt: shots counted
+const G_GB_NEXT = 12;    // Grenade Belt: earliest time of the next grenade
+const G_LR_TOK = 18;     // Live Rounds: arc tokens
+const G_LR_AT = 19;      // Live Rounds: time of the last refill
+const M_FROST_N = 2;     // Frost Shells: mortar shots counted
 const G_FO_N = 20;       // Fire Order: shots counted
 const G_FO_NEXT = 21;    // Fire Order: earliest time of the next volley
 const G_DY_N = 22;       // Dynamo Barrel: shots counted
@@ -73,6 +80,10 @@ const BURSTS = 64;            // Toxic Cascade: victims waiting to burst
 const BUDGETS = 32;           // Toxic Cascade: shells whose burst count is remembered
 const BURST_WAIT = 1;         // Toxic Cascade: a waiting victim is forgotten after this long (its Mortar is gone)
 const BAR_MAX = 8;            // Line Barrage: most enemies of one lance shot remembered
+const ARC_BUCKET = 0.2;       // Live Rounds: its token bucket holds this many seconds of arcs
+const FROSTS = 32;            // Frost Shells: frost shells in flight board-wide
+const T_FROST = SHELL.SYN_A;  // shell tag: a frost shell (Frost Shells)
+const SHOT_LIST = 8;          // per-shot lists (pools set off, arc targets): most entries
 const PROC: SoundName = procSound(false), PROC_BIG: SoundName = procSound(true);
 const MORTAR_SND: readonly SoundName[] = AGE_IDS.map((a) => fireSound('bombard', a));
 const SPOTTER = TIERS['rally.banner.3'];
@@ -83,6 +94,17 @@ const QB: SimEnemy[] = [];                                  // queries
 const STACK: SimEnemy[] = new Array<SimEnemy>(BURSTS);      // Toxic Cascade: the chain being worked off
 const BAR = { t: null as SimTower | null, mark: -1, n: 0, e: new Array<SimEnemy>(BAR_MAX) }; // hits of the lance shot in progress
 let inBurst = false;                                        // Toxic Cascade bursts are being dealt
+const QA: SimEnemy[] = [];                                  // queries made inside a hit hook (QB may be in use)
+const BOLT: number[] = [0, 0, 0, 0];                        // one arc for fx.bolt
+/** Things one shot may do only once or a few times (Live Pools: pools set off; Live Rail: arc targets). */
+const PER_SHOT = { t: null as SimTower | null, mark: -1, n: 0, list: new Array<unknown>(SHOT_LIST) };
+function perShot(t: SimTower, ctx: AbilityCtx): typeof PER_SHOT {
+  if (PER_SHOT.t !== t || PER_SHOT.mark !== ctx.shotMark) { PER_SHOT.t = t; PER_SHOT.mark = ctx.shotMark; PER_SHOT.n = 0; }
+  return PER_SHOT;
+}
+let snapT: SimTower | null = null, snapE: SimEnemy | null = null; // Cold Snap: the first strike of the hit in progress
+/** Charge Feed's count of a secondary gun hit (a Live Rounds arc), set while Charge Feed is built. */
+let feedSecondary: ((gun: SimTower, e: SimEnemy, ctx: AbilityCtx) => void) | null = null;
 
 // ---------------------------------------------------------------------------------------------------- per-game state
 interface SynState {
@@ -90,6 +112,7 @@ interface SynState {
   flZ: (SimZone | null)[]; flBorn: Float64Array; flAt: Float64Array; flHead: number;             // Flashpoint
   buT: (SimTower | null)[]; buE: (SimEnemy | null)[]; buMark: Float64Array; buAt: Float64Array; buN: number; // Toxic Cascade
   bdT: (SimTower | null)[]; bdMark: Float64Array; bdN: Int32Array; bdHead: number;                // ... bursts per shell
+  frS: (SimShell | null)[]; frT: (SimTower | null)[]; frAt: Float64Array; frN: number;            // Frost Shells in flight
 }
 function initState(): SynState {
   return {
@@ -98,6 +121,7 @@ function initState(): SynState {
     buT: new Array<SimTower | null>(BURSTS).fill(null), buE: new Array<SimEnemy | null>(BURSTS).fill(null),
     buMark: new Float64Array(BURSTS), buAt: new Float64Array(BURSTS), buN: 0,
     bdT: new Array<SimTower | null>(BUDGETS).fill(null), bdMark: new Float64Array(BUDGETS), bdN: new Int32Array(BUDGETS), bdHead: 0,
+    frS: new Array<SimShell | null>(FROSTS).fill(null), frT: new Array<SimTower | null>(FROSTS).fill(null), frAt: new Float64Array(FROSTS), frN: 0,
   };
 }
 const SYN_KEY = 'synergy' as unknown as TowerId; // one more key beside the eight families' own states
@@ -109,6 +133,30 @@ const dot = (ctx: AbilityCtx): boolean => (ctx.hitFlags & F_DOT) !== 0;
 const chemZone = (z: SimZone): boolean => z.kind === 'pool' || z.kind === 'cloud' || z.kind === 'miasma';
 const weapon = (X: SimTower): boolean => X.type !== 'rally' && X.type !== 'treasury';
 const enemiesOut = (ctx: AbilityCtx): boolean => ctx.waveActive || ctx.enemies.length > 0;
+/** The alive enemy nearest (x, y) within r that is not `not` (QA is the buffer), or null. */
+function nearest(x: number, y: number, r: number, not: SimEnemy | null, ctx: AbilityCtx): SimEnemy | null {
+  const n = ctx.query(x, y, r, false, QA);
+  let best: SimEnemy | null = null, bd = Infinity;
+  for (let i = 0; i < n; i++) {
+    const o = QA[i];
+    if (o === not) continue;
+    const dx = o.x - x, dy = o.y - y, d2 = dx * dx + dy * dy;
+    if (d2 < bd) { bd = d2; best = o; }
+  }
+  return best;
+}
+function drawArc(a: SimEnemy, b: SimEnemy, color: string, ctx: AbilityCtx): void {
+  BOLT[0] = a.x; BOLT[1] = a.y; BOLT[2] = b.x; BOLT[3] = b.y;
+  ctx.fx.bolt(BOLT, color);
+}
+/** A secondary shell of the Mortar that lands at (x, y) in this step: its blast with the Mortar's on-hit
+ *  abilities, never bomblets, none of its counters (tagged like a bomblet that cannot split). */
+function burstShell(mortar: SimTower, x: number, y: number, dmg: number, r: number, ctx: AbilityCtx): SimShell | null {
+  const sh = ctx.lob(mortar, x, y, dmg, r, 0);
+  if (!sh) return null;
+  sh.x0 = x; sh.y0 = y; sh.gen = 2; sh.tag = SHELL.INERT; sh.sub = 0; sh.aim = null; sh.size = 0.6; sh.high = 0;
+  return sh;
+}
 
 // ====================================================================================================
 // Salvage + Command (treasury + rally)
@@ -119,8 +167,12 @@ function salvageOrders(d: SynergyDef): SynergyImpl[] {
   const N = d.numbers;
   return [{
     id: d.id, on: 'rally', hooks: {
-      claim: (R, e, _killer, ctx) => {
-        gild(e, N.gilded, GILD_HOLD, ctx);
+      claim: (R, e, killer, ctx) => {
+        if (killer === R) return; // its own ring is no boosted weapon
+        // half (boost_share) of the damage boost the weapon carries from it, at least `gilded`, at most `max`
+        let v = killer.bd * N.boost_share;
+        if (!(v > N.gilded)) v = N.gilded; else if (v > N.max) v = N.max;
+        gild(e, v, GILD_HOLD, ctx);
         if (ctx.time >= R.ab[R_SO_FX]) { R.ab[R_SO_FX] = ctx.time + FX_GAP; ctx.fx.ability(d.id, e.x, e.y, R.x, R.y, 0, R); }
       },
     },
@@ -210,7 +262,7 @@ function windfall(d: SynergyDef): SynergyImpl[] {
         const r = (1 + out.rate) * N.rate_mul - 1, cap = out.rate > RATE_CAP ? out.rate : RATE_CAP;
         if (r > out.rate) out.rate = r < cap ? r : cap;
       },
-      claim: (R, e, _killer, ctx) => { if (ctx.time < R.ab[R_WF_UNTIL]) gild(e, N.gilded, GILD_HOLD, ctx); },
+      claim: (R, e, killer, ctx) => { if (killer !== R && ctx.time < R.ab[R_WF_UNTIL]) gild(e, N.gilded, GILD_HOLD, ctx); },
       sold: (R) => { R.ab[R_WF_UNTIL] = 0; },
     },
   }];
@@ -225,7 +277,13 @@ function tracerRounds(d: SynergyDef): SynergyImpl[] {
   const N = d.numbers;
   return [{
     id: d.id, on: 'shooter', hooks: {
-      hit: (t, e, _taken, _crit, ctx) => { if (e === t.aim && e.alive && !dot(ctx)) expose(e, N.exposed, N.duration, ctx); },
+      hit: (t, e, _taken, _crit, ctx) => {
+        if (e !== t.aim || !e.alive || dot(ctx)) return;
+        // the gun carries the boost onto the enemy: boost_share of its Command's damage boost, at least `exposed`
+        const cmd = sibling(t, 'rally');
+        const v = cmd ? cmd.s.buffDmg * N.boost_share : 0;
+        expose(e, v > N.exposed ? v : N.exposed, N.duration, ctx);
+      },
     },
   }];
 }
@@ -284,7 +342,26 @@ function liveRounds(d: SynergyDef): SynergyImpl[] {
   const N = d.numbers;
   return [{
     id: d.id, on: 'shooter', flags: SYN_CHARGES, hooks: {
-      hit: (_t, e, _taken, _crit, ctx) => { if (e.alive && !dot(ctx)) charge(e, N.charged, null, ctx); },
+      hit: (t, e, taken, _crit, ctx) => {
+        if (dot(ctx)) return;
+        if (e.alive) charge(e, N.charged, null, ctx);
+        // one arc to the nearest other enemy within the Arc's jump, for arc_share of this hit: max_per_s a second
+        const arc = sibling(t, 'storm');
+        if (!arc || !(taken > 0) || !ctx.canHit()) return;
+        const ab = t.ab, cap = Math.max(1, N.max_per_s * ARC_BUCKET);
+        let tok = ab[G_LR_TOK] + (ctx.time - ab[G_LR_AT]) * N.max_per_s;
+        if (!(tok < cap)) tok = cap;
+        ab[G_LR_AT] = ctx.time;
+        if (tok < 1) { ab[G_LR_TOK] = tok; return; }
+        const o = nearest(e.x, e.y, arc.s.jump ?? 1.6, e, ctx);
+        if (!o) { ab[G_LR_TOK] = tok; return; }
+        ab[G_LR_TOK] = tok - 1;
+        ctx.hurt(o, taken * N.arc_share, t, F_NOHOOK | F_QUIET);
+        if (o.alive) charge(o, N.charged, null, ctx);
+        if (feedSecondary && t.hk.flags & SYN_GUN_FEED) feedSecondary(t, o, ctx);
+        drawArc(e, o, arc.def.color, ctx);
+      },
+      picked: (t) => { t.ab[G_LR_TOK] = 0; t.ab[G_LR_AT] = 0; },
     },
   }];
 }
@@ -292,15 +369,20 @@ function liveRounds(d: SynergyDef): SynergyImpl[] {
 /** Charge Feed: gun hits on Charged enemies fill a store on the Arc; the Arc's next shot spends it on every hit. */
 function chargeFeed(d: SynergyDef): SynergyImpl[] {
   const N = d.numbers;
+  const feed = (gun: SimTower, e: SimEnemy, add: number, ctx: AbilityCtx): void => {
+    if (!isCharged(e, ctx.time)) return;
+    const arc = sibling(gun, 'storm');
+    if (!arc) return;
+    const v = arc.ab[A_FEED] + add;
+    arc.ab[A_FEED] = v < N.max ? v : N.max;
+  };
+  // bounces, fragments (shooter.ts tells them) and Live Rounds arcs count per_secondary_hit
+  const secondary = (gun: SimTower, e: SimEnemy, ctx: AbilityCtx): void => { if (N.per_secondary_hit > 0) feed(gun, e, N.per_secondary_hit, ctx); };
+  gunSynergy.secondary = secondary;
+  feedSecondary = secondary;
   return [{
-    id: d.id, on: 'shooter', hooks: {
-      hit: (t, e, _taken, _crit, ctx) => {
-        if (dot(ctx) || !isCharged(e, ctx.time)) return;
-        const arc = sibling(t, 'storm');
-        if (!arc) return;
-        const v = arc.ab[A_FEED] + N.per_hit;
-        arc.ab[A_FEED] = v < N.max ? v : N.max;
-      },
+    id: d.id, on: 'shooter', flags: SYN_GUN_FEED, hooks: {
+      hit: (t, e, _taken, _crit, ctx) => { if (!dot(ctx)) feed(t, e, N.per_hit, ctx); },
     },
   }, {
     // SYN_FIRE: the Arc's own shots must be told from sky strikes, Overload and free chains (stormFiring)
@@ -314,6 +396,7 @@ function chargeFeed(d: SynergyDef): SynergyImpl[] {
         if (e) ctx.fx.ability(d.id, t.x, t.y, e.x, e.y, v, t);
       },
       sold: (t) => { t.ab[A_FEED] = 0; },
+      picked: (t) => { t.ab[A_FEED] = 0; },
     },
   }];
 }
@@ -362,6 +445,15 @@ function rimeCharge(d: SynergyDef): SynergyImpl[] {
     id: d.id, on: 'snare', flags: SYN_CHARGES, hooks: {
       hit: (_t, e, _taken, _crit, ctx) => { if (e.alive && !dot(ctx) && isSlowed(e, ctx.time)) charge(e, N.charged, null, ctx); },
     },
+  }, {
+    // cold lightning: every enemy the Arc strikes (jumps included) is Slowed by the Cryo's slow
+    id: d.id, on: 'storm', hooks: {
+      hit: (t, e, _taken, _crit, ctx) => {
+        if (!(e.hp > 0) || dot(ctx)) return;
+        const cryo = sibling(t, 'snare');
+        if (cryo) slow(e, cryo.s.slow * N.slow_share, N.slow_time, t, ctx);
+      },
+    },
   }];
 }
 
@@ -369,11 +461,18 @@ function rimeCharge(d: SynergyDef): SynergyImpl[] {
 function coldSnap(d: SynergyDef): SynergyImpl[] {
   return [{
     id: d.id, on: 'storm', hooks: {
-      hit: (t, e, _taken, _crit, ctx) => {
-        // the first hooked hit of a shot is its first strike; Overload's quiet arcs are not a shot
-        if (t.ab[A_SNAP] === ctx.shotMark || ctx.hitFlags & (F_DOT | F_QUIET)) return;
+      // the first hooked hit of a shot is its first strike (Overload's quiet arcs are not a shot). Whether it is
+      // Slowed is read before the hit lands: the cold of this very strike (Rime Charge) does not count
+      preHit: (t, e, h, ctx) => {
+        if (t.ab[A_SNAP] === ctx.shotMark || h.flags & (F_DOT | F_QUIET)) return;
         t.ab[A_SNAP] = ctx.shotMark;
-        if (e.alive && isSlowed(e, ctx.time) && freeze(e, ctx)) ctx.fx.ability(d.id, e.x, e.y, e.x, e.y, e.r, t);
+        snapT = t; snapE = isSlowed(e, ctx.time) ? e : null;
+      },
+      hit: (t, e, _taken, _crit, ctx) => {
+        if (snapT !== t) return;
+        snapT = null;
+        if (snapE === e && e.alive && freeze(e, ctx)) ctx.fx.ability(d.id, e.x, e.y, e.x, e.y, e.r, t);
+        snapE = null;
       },
       built: (t) => { t.ab[A_SNAP] = -1; }, // shot marks start again in a restored game
     },
@@ -400,7 +499,7 @@ function slush(d: SynergyDef): SynergyImpl[] {
         if (n === 0 || ctx.full || !chemZone(z)) return;
         const cryo = sibling(t, 'snare');
         if (!cryo) return;
-        const v = cryo.s.slow * N.slow_share;
+        const v = cryo.s.slow * (z.kind === 'pool' ? N.slow_share : N.cloud_share);
         if (!(v > 0)) return;
         for (let k = 0; k < n; k++) { const e = hits[k]; if (e.alive) slow(e, v, ZONE_HOLD, t, ctx); }
       },
@@ -590,10 +689,19 @@ function rangingShot(d: SynergyDef): SynergyImpl[] {
   return [{
     id: d.id, on: 'marksman', hooks: {
       hit: (t, e, _taken, _crit, ctx) => {
-        if (!e.alive || dot(ctx)) return;
-        const until = ctx.time + N.duration;
-        if (!(e.rangedUntil! >= until)) e.rangedUntil = until;
-        if (t.ab[L_RS_FX] !== ctx.shotMark) { t.ab[L_RS_FX] = ctx.shotMark; ctx.fx.ability(d.id, e.x, e.y, e.x, e.y, e.r, t); }
+        if (dot(ctx)) return;
+        if (e.alive) {
+          const until = ctx.time + N.duration;
+          if (!(e.rangedUntil! >= until)) e.rangedUntil = until;
+        }
+        // the first beam hit of a shot (not a held Sweep's later beams, not a Kill Shot): the shot bursts there
+        // like a shell of the Mortar
+        const f = ctx.hitFlags;
+        if (t.ab[L_RS_FX] === ctx.shotMark || !(f & F_AREA) || f & F_QUIET) return;
+        t.ab[L_RS_FX] = ctx.shotMark;
+        const mortar = sibling(t, 'bombard');
+        if (mortar) burstShell(mortar, e.x, e.y, mortar.s.dmg * N.burst_damage, mortar.s.radius, ctx);
+        ctx.fx.ability(d.id, t.x, t.y, e.x, e.y, mortar ? mortar.s.radius : e.r, t);
       },
       built: (t) => { t.ab[L_RS_FX] = -1; },
     },
@@ -656,6 +764,196 @@ function lineBarrage(d: SynergyDef): SynergyImpl[] {
 }
 
 // ====================================================================================================
+// Cryo + Mortar (snare + bombard)
+// ====================================================================================================
+
+/** Frost Shells: every blast of the Mortar Slows; every Nth shot fires frost shells, whose blasts Freeze what
+ *  they hit before they deal their damage. */
+function frostShells(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  const track = (S: SynState, t: SimTower, sh: SimShell): void => {
+    if (sh.tag & T_FROST) return;
+    let slot = -1;
+    for (let i = 0; i < FROSTS; i++) if (!S.frS[i]) { slot = i; break; }
+    if (slot < 0) return; // more frost shells in flight than the board keeps: this one is a plain shell
+    sh.tag |= T_FROST;
+    S.frS[slot] = sh; S.frT[slot] = t; S.frAt[slot] = -1; S.frN++;
+  };
+  /** The shells t launched in this step that `want` accepts (the newest shells are the last of the list). */
+  const tagNew = (t: SimTower, after: boolean, ctx: AbilityCtx): void => {
+    const shells = ctx.shells;
+    if (!shells) return;
+    const S = st(ctx);
+    for (let i = shells.length - 1; i >= 0 && shells[i].t0 === ctx.time; i--) {
+      const sh = shells[i];
+      if (sh.src !== t) continue;
+      const role = sh.tag & SHELL.ROLE;
+      if (after ? role === SHELL.AFTER || role === SHELL.CARPET : role === SHELL.ROOT && sh.gen === 0) track(S, t, sh);
+    }
+  };
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      // every Nth shot (free shots count): its shells are frost shells
+      shot: (t, _free, ctx) => {
+        const c = t.ab[M_FROST_N] + 1;
+        if (c < N.every) { t.ab[M_FROST_N] = c; return; }
+        t.ab[M_FROST_N] = 0;
+        tagNew(t, false, ctx);
+      },
+      // a frost shell about to land (the shells land later in this step): what stands in its blast freezes first
+      step: (t, _dt, ctx) => {
+        const S = st(ctx);
+        if (S.frN === 0) return;
+        const time = ctx.time;
+        for (let i = 0; i < FROSTS; i++) {
+          const sh = S.frS[i];
+          if (!sh || S.frT[i] !== t) continue;
+          const lands = sh.t0 + sh.dur;
+          if (sh.src !== t || !(sh.tag & T_FROST) || time > lands + 0.05) { S.frS[i] = null; S.frT[i] = null; S.frN--; continue; } // landed
+          if (time < lands - EPS || S.frAt[i] === sh.t0) continue;
+          S.frAt[i] = sh.t0;
+          const aim = sh.aim;
+          const x = aim && aim.alive ? aim.x : sh.x1, y = aim && aim.alive ? aim.y : sh.y1;
+          const cryo = sibling(t, 'snare');
+          const n = ctx.query(x, y, sh.radius, true, QB);
+          for (let k = 0; k < n; k++) {
+            const e = QB[k];
+            if (!e.boss) freeze(e, ctx);
+            else if (cryo) slow(e, cryo.s.slow * N.slow_share, N.slow_time, t, ctx, 1); // bosses: the full slow instead
+          }
+          ctx.fx.ability(d.id, x, y, x, y, sh.radius, t);
+        }
+      },
+      land: (t, sh, hits, n, ctx) => {
+        const frost = (sh.tag & T_FROST) !== 0;
+        const cryo = sibling(t, 'snare');
+        const v = cryo ? cryo.s.slow * N.slow_share : 0;
+        if (v > 0) for (let k = 0; k < n; k++) { const e = hits[k]; if (e.alive) slow(e, v, N.slow_time, t, ctx, frost ? 1 : 0.5); }
+        // the Aftershock and the Carpet blasts of a frost shell are frost too (its bomblets are not)
+        if (frost && (sh.tag & SHELL.ROLE) === SHELL.ROOT) tagNew(t, true, ctx);
+      },
+      picked: (t) => { t.ab[M_FROST_N] = 0; },
+      sold: (t, ctx) => {
+        const S = st(ctx);
+        for (let i = 0; i < FROSTS; i++) if (S.frT[i] === t) { const sh = S.frS[i]; if (sh && sh.src === t) sh.tag &= ~T_FROST; S.frS[i] = null; S.frT[i] = null; S.frN--; }
+      },
+    },
+  }];
+}
+
+// ====================================================================================================
+// Gun + Mortar (shooter + bombard)
+// ====================================================================================================
+
+/** Grenade Belt: every Nth shot of the gun also lands a small shell of the Mortar on its main target. */
+function grenadeBelt(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'shooter', hooks: {
+      shot: (t, _free, ctx) => {
+        const ab = t.ab;
+        const c = ab[G_GB_N] + 1;
+        if (c < N.every) { ab[G_GB_N] = c; return; }
+        if (ctx.time < ab[G_GB_NEXT]) { ab[G_GB_N] = N.every; return; } // held: at most max_per_s grenades a second
+        ab[G_GB_N] = 0;
+        const mortar = sibling(t, 'bombard'), e = t.aim;
+        if (!mortar || !e) return;
+        if (!burstShell(mortar, e.x, e.y, mortar.s.dmg * N.damage, mortar.s.radius * N.radius, ctx)) return;
+        ab[G_GB_NEXT] = ctx.time + 1 / N.max_per_s;
+        ctx.fx.ability(d.id, t.x, t.y, e.x, e.y, mortar.s.radius * N.radius, mortar);
+      },
+      picked: (t) => { t.ab[G_GB_N] = 0; t.ab[G_GB_NEXT] = 0; },
+    },
+  }];
+}
+
+// ====================================================================================================
+// Arc + Chem (storm + plague)
+// ====================================================================================================
+
+/** Live Pools: enemies in a pool or cloud of the Chem are Charged; an Arc hit on one of them shares itself
+ *  with everything else in that pool, once per pool per shot. */
+function livePools(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'plague', flags: SYN_CHARGES, hooks: {
+      zoneTick: (_t, z, hits, n, ctx) => {
+        if (!chemZone(z)) return;
+        for (let k = 0; k < n; k++) { const e = hits[k]; if (e.alive) charge(e, N.charged, null, ctx); }
+      },
+    },
+  }, {
+    id: d.id, on: 'storm', hooks: {
+      hit: (t, e, taken, _crit, ctx) => {
+        const zones = ctx.zones;
+        if (!zones || dot(ctx) || !(taken > 0)) return;
+        const chem = sibling(t, 'plague');
+        if (!chem) return;
+        const time = ctx.time;
+        for (let i = 0; i < zones.length; i++) {
+          const z = zones[i];
+          if (z.src !== chem || !chemZone(z) || time >= z.until) continue;
+          const dx = z.x - e.x, dy = z.y - e.y, rr = z.r + e.r;
+          if (dx * dx + dy * dy > rr * rr) continue;
+          const P = perShot(t, ctx);
+          let used = false;
+          for (let k = 0; k < P.n; k++) if (P.list[k] === z) { used = true; break; }
+          if (used) continue;
+          if (P.n >= SHOT_LIST) return;
+          P.list[P.n++] = z;
+          const n = ctx.query(z.x, z.y, z.r, true, QA);
+          const dmg = taken * N.pool_share;
+          for (let k = 0; k < n && ctx.canHit(); k++) { const o = QA[k]; if (o !== e && o.alive) ctx.hurt(o, dmg, t, F_NOHOOK | F_QUIET); }
+          ctx.fx.ability(d.id, e.x, e.y, z.x, z.y, z.r, t);
+          return; // one pool per hit
+        }
+      },
+    },
+  }];
+}
+
+// ====================================================================================================
+// Arc + Lance (storm + marksman)
+// ====================================================================================================
+
+/** Live Rail: the first enemies a lance shot hits each throw one arc of the Arc's damage to the nearest enemy
+ *  the shot has not hit; everything the shot pierces and every arc's target is Charged. */
+function liveRail(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'marksman', flags: SYN_CHARGES, hooks: {
+      hit: (t, e, _taken, _crit, ctx) => {
+        if (!(ctx.hitFlags & F_AREA) || dot(ctx)) return; // the beam's own hits
+        if (e.alive) charge(e, N.charged, null, ctx);
+        e.mark = ctx.shotMark; // hit by this shot (a tier-less lance does not mark its hits itself)
+        const arc = sibling(t, 'storm');
+        const P = perShot(t, ctx);
+        const max = N.max_arcs < SHOT_LIST ? N.max_arcs : SHOT_LIST;
+        if (!arc || P.n >= max || !ctx.canHit()) return;
+        // the nearest enemy within the Arc's jump that this shot has neither hit nor arced to
+        const jump = arc.s.jump ?? 1.6, mark = ctx.shotMark;
+        const n = ctx.query(e.x, e.y, jump, false, QA);
+        let best: SimEnemy | null = null, bd = Infinity;
+        for (let i = 0; i < n; i++) {
+          const o = QA[i];
+          if (o === e || o.mark === mark) continue;
+          let had = false;
+          for (let k = 0; k < P.n; k++) if (P.list[k] === o) { had = true; break; }
+          if (had) continue;
+          const dx = o.x - e.x, dy = o.y - e.y, d2 = dx * dx + dy * dy;
+          if (d2 < bd) { bd = d2; best = o; }
+        }
+        if (!best) return;
+        P.list[P.n++] = best;
+        ctx.hurt(best, arc.s.dmg * N.arc_damage, arc, F_NOHOOK | F_QUIET);
+        if (best.alive) charge(best, N.charged, null, ctx);
+        drawArc(e, best, arc.def.color, ctx);
+      },
+    },
+  }];
+}
+
+// ====================================================================================================
 // The catalogue of effects, by node id
 // ====================================================================================================
 
@@ -668,27 +966,31 @@ interface Spec {
 }
 
 const SPECS: Readonly<Record<string, Spec>> = {
-  'syn:treasury+rally:1': { keys: ['gilded'], rule: '0b955a93', make: salvageOrders },
+  'syn:treasury+rally:1': { keys: ['gilded', 'boost_share', 'max'], rule: '3382c38c', make: salvageOrders },
   'syn:treasury+rally:2': { keys: ['every', 'duration', 'exposed', 'gilded', 'extra_reach', 'payout_gap'], rule: '78b7e7c7', make: claimTag },
   'syn:treasury+rally:3': { keys: ['every', 'duration', 'rate_mul', 'gilded'], rule: 'dcdc4fab', make: windfall },
-  'syn:rally+shooter:1': { keys: ['exposed', 'duration'], rule: '8a1c0da0', make: tracerRounds },
+  'syn:rally+shooter:1': { keys: ['exposed', 'duration', 'boost_share'], rule: 'bdf95116', make: tracerRounds },
   'syn:rally+shooter:2': { keys: ['reach_from_gun'], rule: '15d50c8b', make: lineOfSight },
   'syn:rally+shooter:3': { keys: ['every', 'min_gap', 'exposed', 'duration', 'free_shots'], rule: 'da616c75', make: fireOrder },
-  'syn:shooter+storm:1': { keys: ['charged'], rule: '948d8607', make: liveRounds },
-  'syn:shooter+storm:2': { keys: ['per_hit', 'max'], rule: '2c3022ac', make: chargeFeed },
+  'syn:shooter+storm:1': { keys: ['charged', 'arc_share', 'max_per_s'], rule: 'cb21c0e9', make: liveRounds },
+  'syn:shooter+storm:2': { keys: ['per_hit', 'per_secondary_hit', 'max'], rule: '2c3022ac', make: chargeFeed },
   'syn:shooter+storm:3': { keys: ['every', 'max_per_s'], rule: 'ac95870d', make: dynamoBarrel },
-  'syn:storm+snare:1': { keys: ['charged'], rule: 'bf33397c', make: rimeCharge },
+  'syn:storm+snare:1': { keys: ['charged', 'slow_share', 'slow_time'], rule: '56397666', make: rimeCharge },
   'syn:storm+snare:2': { keys: ['freeze_time'], rule: '63962993', make: coldSnap },
   'syn:storm+snare:3': { keys: ['max_hits'], rule: 'e271a63e', make: superconductor },
-  'syn:snare+plague:1': { keys: ['slow_share'], rule: '3a91c279', make: slush },
+  'syn:snare+plague:1': { keys: ['slow_share', 'cloud_share'], rule: '06080613', make: slush },
   'syn:snare+plague:2': { keys: ['seconds', 'max_per_s'], rule: '5a08c13e', make: shockDose },
   'syn:snare+plague:3': { keys: ['every', 'freeze_time'], rule: 'c13707d5', make: blackIce },
   'syn:plague+bombard:1': { keys: ['poison_share', 'duration'], rule: '91b41046', make: dirtyShells },
   'syn:plague+bombard:2': { keys: ['seconds', 'burn_share', 'burn_time', 'pool_gap'], rule: '32b1c9ae', make: flashpoint },
   'syn:plague+bombard:3': { keys: ['radius', 'max_hp_share', 'poison_time', 'max_bursts'], rule: '79f86df4', make: toxicCascade },
-  'syn:bombard+marksman:1': { keys: ['damage_bonus', 'duration'], rule: '05740823', make: rangingShot },
+  'syn:bombard+marksman:1': { keys: ['damage_bonus', 'duration', 'burst_damage'], rule: '4fa11a8b', make: rangingShot },
   'syn:bombard+marksman:2': { keys: ['range_from_lance'], rule: 'e790d822', make: fireMission },
   'syn:bombard+marksman:3': { keys: ['every', 'shells', 'damage', 'delay'], rule: '500a6f3b', make: lineBarrage },
+  'syn:snare+bombard:1': { keys: ['slow_share', 'slow_time', 'every', 'freeze_time'], rule: 'cbed7b4b', make: frostShells },
+  'syn:shooter+bombard:1': { keys: ['every', 'damage', 'radius', 'max_per_s'], rule: '7b7779f2', make: grenadeBelt },
+  'syn:storm+plague:1': { keys: ['pool_share', 'charged'], rule: '4e5a37e1', make: livePools },
+  'syn:storm+marksman:1': { keys: ['arc_damage', 'max_arcs', 'charged'], rule: 'b59a40f4', make: liveRail },
 };
 
 /** A short mark of a rule's wording with its digits taken out, so tuning a number does not change it and a

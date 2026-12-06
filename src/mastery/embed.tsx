@@ -303,7 +303,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     for (const id of route.nodes) { cur = cur && buy(cur, id); if (!cur) return false; }
     return true;
   }, [b, route]);
-  const next = props.plan && !props.busy ? nextNode(props.plan, b) : null;
+  const next = props.plan ? nextNode(props.plan, b) : null;
   const nextLater = props.plan && !next ? nextNode(props.plan, b, true) : null;
   const planLeft = props.plan ? props.plan.filter((id) => !b.nodes.includes(id)).length : 0;
 
@@ -482,6 +482,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
         <TreeView build={b} statuses={statuses} layout={treeLayout} selected={selId} route={routeSet} fresh={fresh} next={next ?? nextLater}
           onTap={tapNode} onBackground={() => setWin(null)} />
       )}
+      {run.length === 1 && focus > 0 && <p class="mt-focus mt-focus-tree"><b>Focus +{focus}%</b> on its damage and payouts: {left} spare {left === 1 ? 'point' : 'points'} on a one-mastery machine.</p>}
       <MasteryPicker build={b} statuses={statuses} left={left} onPick={(id) => setWin({ kind: 'node', id })} />
       <Legend />
     </>
@@ -562,7 +563,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
 
   const showNext = !!props.plan && planLeft > 0 && !win && !props.busy;
   const nextId = next ?? nextLater;
-  const nextWhy = nextId && !next ? reasonText(statuses.get(nextId)!.check.reasons[0]) : '';
+  const nextReason = nextId && !next ? statuses.get(nextId)?.check.reasons[0] : undefined;
+  const nextWhy = nextReason ? reasonText(nextReason) : '';
 
   return (
     <div ref={root} class={'mt-root mt-vars ' + (wide ? 'mt-wide' : 'mt-phone') + (props.busy ? ' is-playing' : '') + (win ? ' mt-has-win' : '') + (props.dock && !wide ? ' mt-has-dock' : '')}>

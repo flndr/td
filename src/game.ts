@@ -43,7 +43,7 @@ import {
 } from './abilities/api';
 import * as St from './abilities/statuses';
 import { cardLine, fmtNum } from './abilities/cards';
-import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
+import { FAMILY_MODULES, buildHooks, hasTier, synergyImpls, tierImpl } from './abilities/registry';
 import './abilities/synergies'; // registers the effects of the tree's combination nodes (registerSynergies)
 import { shotCap, stormChargeArc } from './abilities/storm';
 import { sharedChillHit, shatterMul } from './abilities/snare';
@@ -615,6 +615,7 @@ export class Game implements GameApi {
       this.sync(x);
       this.rehook(x, n.lane, n.laneB);
       this.recompute();
+      this.synergyLife(x, node, true); // the node's `picked` hooks: its state starts clean
     }
   }
 
@@ -671,6 +672,7 @@ export class Game implements GameApi {
       this.recompute();
       this.gradeChanged(t);
     } else {
+      this.synergyLife(x, node, false); // the node's `sold` hooks: what it placed or held goes with it
       this.sync(x);
       this.rehook(x, n.lane, n.laneB);
       this.recompute();
@@ -822,6 +824,16 @@ export class Game implements GameApi {
   }
 
   /** The machine's synergy nodes changed: the hook tables of the two modules they name are built again. */
+  /** A synergy node was bought (its effects' `picked` hooks) or is being refunded (their `sold` hooks). */
+  private synergyLife(m: MachineX, node: NodeId, gained: boolean): void {
+    const impls = synergyImpls(node);
+    for (let i = 0; i < impls.length; i++) {
+      const fn = gained ? impls[i].hooks.picked : impls[i].hooks.sold;
+      if (!fn) continue;
+      for (let k = 0; k < m.modules.length; k++) if (m.modules[k].type === impls[i].on) fn(m.modules[k], this.ctx);
+    }
+  }
+
   private rehook(m: MachineX, a: TowerId, b: TowerId): void {
     for (let i = 0; i < m.modules.length; i++) {
       const t = m.modules[i];
@@ -1857,7 +1869,8 @@ export class Game implements GameApi {
 
   /** A Treasury without payout tiers: its whole payout is gold, recorded by the core. */
   private plainTreasury(t: Tower, v: TreasuryPanelView): TreasuryPanelView {
-    if ((t as TowerX).hk.payout) return v;
+    const ph = (t as TowerX).hk.payout;
+    if (ph && ph.length !== (t as TowerX).hk.watchers) return v;
     const r = this.plainPay.get(t.id);
     if (!r) return v;
     v.last.amount = r.last; v.last.gold = r.last; v.last.jackpot = 1; v.last.kind = 1; // PK_GOLD
@@ -3065,10 +3078,12 @@ export class Game implements GameApi {
     e.alive = false;
     e.hp = 0;
     e.run.left--;
-    if (this.anyClaim && src && src.boostSrc !== 0) {
-      // the Rally whose boost the killer carries claims the kill before its gold is counted (synergy nodes)
-      const b = this.byId.get(src.boostSrc);
-      const ch = b ? b.hk.claim : null;
+    if (this.anyClaim && src) {
+      // the killer, and the Rally whose boost it carries, claim the kill before its gold is counted (synergy nodes)
+      const own = src.hk.claim;
+      if (own) for (let k = 0; k < own.length; k++) own[k](src, e, src, this.ctx);
+      const b = src.boostSrc !== 0 ? this.byId.get(src.boostSrc) : undefined;
+      const ch = b && b !== src ? b.hk.claim : null;
       if (ch) for (let k = 0; k < ch.length; k++) ch[k](b as TowerX, e, src, this.ctx);
     }
     let toll = 1;
@@ -3225,8 +3240,9 @@ export class Game implements GameApi {
     let g = amount;
     const ph = t.hk.payout;
     if (ph) for (let k = 0; k < ph.length; k++) g = ph[k](t, g, this.ctx);
-    else {
-      // a Treasury without payout tiers: the core keeps its panel numbers (tier hooks keep their own)
+    if (!ph || ph.length === t.hk.watchers) {
+      // a Treasury without payout tiers (synergy nodes that only watch its payouts apart): the core keeps its
+      // panel numbers (tier hooks keep their own)
       const r = this.plainPay.get(t.id) ?? { last: 0, sum: 0, n: 0 };
       r.last = g; r.sum += g; r.n++;
       this.plainPay.set(t.id, r);
@@ -3754,6 +3770,7 @@ export class Game implements GameApi {
       zone: (t, kind) => g.newZone(t, kind),
       removeZone: (z) => { z.until = -1; },
       get zones() { return g.zones; },
+      get shells() { return g.shells; },
       addGold: (v, x, y) => {
         if (!(v > 0)) return;
         g.addGold(v);

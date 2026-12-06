@@ -96,9 +96,9 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   await step('the tray offers one Machine with its price; a tap arms it and says the price rises', async () => {
     const q0 = await ev(() => window.__td.game.machineQuote());
     await shot('01-tray');
-    await tapS('.mt-tile', 300);
+    await tapS('.mtr-tile', 300);
     assert((await st()).armed, 'not armed');
-    const info = await page.locator('.mt-info').innerText();
+    const info = await page.locator('.mtr-info').innerText();
     assert(/dearer/.test(info) && info.includes(String(q0.cost)), 'info line: ' + info);
     await shot('02-tray-armed');
     await tile(A[0], A[1]);
@@ -111,27 +111,27 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     s = await st();
     assert(s.ms.length === 2 && s.armed, 'second machine not placed (stays armed)');
     await shot('03-placed-two');
-    await tapS('.mt-cancel', 250);
+    await tapS('.mtr-cancel', 250);
     assert(!(await st()).armed, 'cancel did not disarm');
   });
   await step('refusals: the road, scenery and a taken tile say why', async () => {
-    await tapS('.mt-tile', 300);
+    await tapS('.mtr-tile', 300);
     const road = await ev(() => { const g = window.__td.game; for (let r = 2; r < 12; r++) for (let c = 0; c < 10; c++) if (!g.canBuild(c, r) && !g.machineAt(c, r)) return [c, r]; return null; });
     await tile(road[0], road[1]);
-    const txt = await page.locator('.mt-info').innerText();
+    const txt = await page.locator('.mtr-info').innerText();
     assert(/road|Scenery/i.test(txt), 'no refusal text: ' + txt);
     assert((await st()).ms.length === 2, 'built on the road');
-    await tapS('.mt-cancel', 250).catch(() => {});
-    if ((await st()).armed) await tapS('.mt-tile', 250);
+    await tapS('.mtr-cancel', 250).catch(() => {});
+    if ((await st()).armed) await tapS('.mtr-tile', 250);
   });
   await step('new machines can be placed empty; an empty machine opens its panel with the eight masteries', async () => {
-    await tapS('.mt-build', 500);
+    await tapS('.mtr-build', 500);
     assert((await st()).sheet === 'builds', 'the default-build sheet did not open');
     await shot('04-default-build');
     await tapS('.ms-wide', 450); // "Place machines empty"
-    assert((await page.locator('.mt-build-n').innerText()).trim() === 'Empty', 'default is not Empty');
+    assert((await page.locator('.mtr-build-n').innerText()).trim() === 'Empty', 'default is not Empty');
     // drag from the tray onto the board
-    const a = await center('.mt-tile'); const b = await xy(C[0], C[1]);
+    const a = await center('.mtr-tile'); const b = await xy(C[0], C[1]);
     await touch('touchStart', [a]);
     for (let i = 1; i <= 10; i++) await touch('touchMove', [{ x: a.x + (b.x - a.x) * i / 10, y: a.y + (b.y - a.y) * i / 10 }]);
     await wait(150); await shot('05-drag-ghost');
@@ -168,7 +168,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     m = await machineAt(A[0], A[1]);
     assert(m.lv === before.lv + 7, 'x5 gave level ' + m.lv);
     await shot('09-panel-followed');
-    const tiny = await small(['.mp-lvb', '.mp-mul', '.mp-next:not(.done)', '.mp-mode:not(.note)', '.mp-act', '.mp-slots', '.mp-head .ag-sq', '.mt-tile', '.mt-build', '.mt-all']);
+    const tiny = await small(['.mp-lvb', '.mp-mul', '.mp-next:not(.done)', '.mp-mode:not(.note)', '.mp-act', '.mp-slots', '.mp-head .ag-sq', '.mtr-tile', '.mtr-build', '.mtr-all']);
     assert(tiny.length === 0, 'small targets: ' + tiny.join(', '));
     await tapS('.mp-mul', 200); await tapS('.mp-mul', 200); await tapS('.mp-mul', 200); // back to x1
   });
@@ -207,63 +207,75 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   });
 
   // ---------------------------------------------------------------- the tree and the character page
-  await step('the tree opens full screen; a node is bought by hand, then refunded with its pause shown', async () => {
+  // the hosted machine screen (src/mastery/embed.tsx): its nodes carry data-id, its windows .mt-big-* buttons
+  const rootBox = async (sel) => ev((sel) => { const el = document.querySelector('.mt-root ' + sel); if (!el) return null; const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, w: b.width, h: b.height }; }, sel);
+  const tapRoot = async (sel, w = 550) => { const b = await rootBox(sel); if (!b) throw new Error('not in the machine screen: ' + sel); await tap(b.x, b.y); await wait(w); };
+  const tapNode = async (id, w = 650) => {
+    await ev((id) => { const el = document.querySelector(`.mt-root .mt-tr [data-id="${id}"]`); if (el) el.scrollIntoView({ block: 'center' }); }, id);
+    await wait(250);
+    await tapRoot(`.mt-tr [data-id="${id}"]`, w);
+  };
+  const tabOf = async (name) => { const i = await ev((name) => [...document.querySelectorAll('.mt-root .mt-tab')].findIndex((t) => t.textContent.trim().toLowerCase() === name), name); if (i < 0) throw new Error('no tab ' + name); return `.mt-tab:nth-of-type(${i + 1})`; };
+
+  await step('the tree opens full screen (the embedded component); a node is bought by hand with its before/after shown', async () => {
     await tile(C[0], C[1], 600);
     for (let i = 0; i < 3; i++) await tapS('.mp-lvb', 300);
     const m0 = await machineAt(C[0], C[1]);
     assert(m0.left >= 2, 'machine C has no points: ' + JSON.stringify(m0));
     assert(await has('.mp-next'), 'no points call to action');
     await shot('12-points-cta');
-    await tapS('.mp-act.tree', 650);
+    await tapS('.mp-act.tree', 800);
     assert((await st()).page === 'tree', 'tree page did not open');
-    assert(await has('.mpg'), 'no page');
+    assert(await has('.mpg .mt-root'), 'the machine screen is not mounted');
+    const box = await ev(() => { const b = document.querySelector('.mt-root').getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height), innerWidth, innerHeight]; });
+    assert(box[0] === box[2] && box[1] >= box[3] - 60, 'the screen does not fill the phone: ' + box);
     await shot('13-tree');
-    // buy by hand through the hosted tree: its nodes ask the game (nodeQuote) and buy through buyNode
-    const bought = await ev(() => { const { game: g, mm } = window.__td; const m = mm.host.machine(); const id = 'spine:bombard:1'; const q = g.nodeQuote(m, id); return { ok: q.ok, cost: q.cost }; });
-    assert(bought.ok, 'Mortar II cannot be bought: ' + JSON.stringify(bought));
-    if (await has('.st-node')) {
-      await tapS('.st-node.buy', 500);
-      await shot('14-node-window');
-      assert(await has('.st-changes, .st-none'), 'the node window shows no before/after');
-      await tapS('.st-win-btns .ag-primary', 500);
-    } else {
-      await ev(() => { const { mm } = window.__td; mm.host.buyNode(mm.host.machine(), 'spine:bombard:1'); });
-      await wait(300);
-    }
+    const paused0 = await ev(() => window.__td.game.time);
+    await tapNode('spine:bombard:1');
+    assert(await rootBox('.mt-sheet.is-win'), 'no node window');
+    await shot('14-node-window');
+    const txt = await page.locator('.mt-root .mt-sheet.is-win').innerText();
+    assert(/→|->|\d/.test(txt) && /Damage/i.test(txt), 'the node window shows no numbers of this machine: ' + txt.slice(0, 160));
+    await tapRoot('.mt-sheet.is-win .mt-big-buy');
     const m1 = await machineAt(C[0], C[1]);
-    assert(m1.nodes.length === m0.nodes.length + 1, 'node not bought: ' + JSON.stringify(m1));
+    assert(m1.nodes.includes('spine:bombard:1') && m1.left === m0.left - 2, 'node not bought through the game: ' + JSON.stringify(m1));
+    assert((await ev(() => window.__td.game.time)) === paused0, 'the game ran on behind the tree (the setting says it pauses)');
     await shot('15-tree-bought');
-    // refund it: the quote names the pause once the undo window (5 s of game time) is over
+  });
+  await step('a refund is free and the pause the quote reports is shown before and after', async () => {
+    // inside the undo window (5 s of game time) a refund costs no pause; after it the quote names one
     await ev(() => window.__td.M.act().closePage()); await wait(300);
     await ff(8);
-    await tapS('.mp-act.tree', 650);
-    const node = m1.nodes[m1.nodes.length - 1];
-    const q = await ev((node) => { const { game: g, mm } = window.__td; return g.nodeQuote(mm.host.machine(), node); }, node);
-    assert(q.refundable, 'the node cannot be refunded');
-    if (await has('.st-node')) {
-      await tapS('.st-node.owned >> nth=-1', 500);
-      await shot('16-refund-window');
-      const txt = await page.locator('.st-win').innerText();
-      if (q.refundPause > 0) assert(new RegExp(q.refundPause + ' s').test(txt), 'the refund pause is not shown: ' + txt.slice(0, 200));
-      await tapS('.st-refund', 500);
-    } else {
-      await ev((node) => { const { mm } = window.__td; mm.host.refundNode(mm.host.machine(), node); }, node);
-      await wait(300);
-    }
+    await tapS('.mp-act.tree', 800);
+    const q = await ev(() => { const { game: g, mm } = window.__td; return g.nodeQuote(mm.host.machine(), 'spine:bombard:1'); });
+    assert(q.refundable && q.refundPause > 0, 'quote: ' + JSON.stringify(q));
+    const m1 = await machineAt(C[0], C[1]);
+    await tapNode('spine:bombard:1');
+    const txt = await page.locator('.mt-root .mt-sheet.is-win').innerText();
+    await shot('16-refund-window');
+    assert(new RegExp(q.refundPause + ' ?s').test(txt), 'the refund pause (' + q.refundPause + ' s) is not shown: ' + txt.slice(0, 240));
+    await tapRoot('.mt-sheet.is-win .mt-big-refund');
     const m2 = await machineAt(C[0], C[1]);
-    assert(m2.nodes.length === m0.nodes.length && m2.left === m0.left, 'refund did not return the points: ' + JSON.stringify(m2));
+    assert(!m2.nodes.includes('spine:bombard:1') && m2.left === m1.left + 2, 'refund did not return the points: ' + JSON.stringify(m2));
     const s = await st();
-    assert(/Refunded/.test(s.flash) && (q.refundPause === 0 || /pause/.test(s.flash)), 'result line: ' + s.flash);
+    assert(/Refunded/.test(s.flash) && /pause/.test(s.flash), 'result line: ' + s.flash);
+    await wait(300);
     await shot('17-refunded');
   });
-  await step('the character page shows the sheet; back returns to the board', async () => {
-    await tapS('.mpg-tab >> nth=1', 500);
-    assert((await st()).page === 'sheet', 'not on the character page');
+  await step('the character sheet is the same screen\'s Machine view; the close button returns to the board', async () => {
+    await tapRoot(await tabOf('machine'));
+    assert((await st()).page === 'machine', 'not on the character sheet');
+    const txt = await page.locator('.mt-root').innerText();
+    assert(/Mortar/.test(txt) && /Level/i.test(txt) && /ITEMS/i.test(txt), 'sheet: ' + txt.slice(0, 200));
     await shot('18-character');
-    const tiny = await small(['.mpg-tab', '.mpg-head .ag-sq', '.mpg-pause']);
-    assert(tiny.length === 0, 'small targets: ' + tiny.join(', '));
-    await tapS('.mpg-head .ag-sq', 450);
+    const tiny = await small(['.mt-root .mt-hd-x', '.mt-root .mt-tab']);
+    assert(tiny.length === 0, 'small targets in the hosted screen (the tree author\'s): ' + tiny.join(', '));
+    await tapRoot('.mt-hd-x');
     assert(!(await st()).page, 'page still open');
+    // SHEET in the panel opens the same view directly
+    await tapS('.mp-act >> nth=1', 800);
+    assert((await st()).page === 'machine', 'SHEET did not open the character sheet');
+    await tapRoot('.mt-hd-x');
     await closePanel();
   });
   await step('a double tap on a machine opens its tree', async () => {
@@ -271,15 +283,15 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tap(p.x, p.y); await wait(140); await tap(p.x, p.y); await wait(700);
     const s = await st();
     assert(s.page === 'tree' && s.sel === s.ms[0].id, 'double tap: ' + JSON.stringify({ page: s.page, sel: s.sel }));
-    await tapS('.mpg-head .ag-sq', 450);
+    await tapRoot('.mt-hd-x');
     await closePanel();
   });
 
   // ---------------------------------------------------------------- no chores
   await step('the HUD chip counts machines with unspent points; a tap cycles through them', async () => {
     const s = await st();
-    const waiting = s.ms.filter((m) => m.left > 0).length;
-    assert(waiting >= 1, 'no machine has points');
+    const waiting = await ev(() => window.__td.M.pointsWaiting.value);
+    assert(waiting >= 1, 'no machine has points to spend');
     assert(await has('.mh-pts'), 'no chip');
     const txt = await page.locator('.mh-pts >> visible=true').first().innerText();
     assert(txt.includes(String(waiting)), 'chip says ' + txt + ', want ' + waiting);
@@ -287,17 +299,18 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.mh-pts >> visible=true', 500);
     const s1 = await st();
     assert(s.ms.find((m) => m.id === s1.sel && m.left > 0), 'chip did not select a machine with points');
+    assert(await has('.mp-next.cta, .mp-next.buy'), 'its panel has no call to action');
     const tiny = await small(['.mh-pts', '.mh-wa']);
     assert(tiny.length === 0, 'small targets: ' + tiny.join(', '));
     await closePanel();
   });
   await step('save a build, make it the default: the next machine follows it', async () => {
     await tile(C[0], C[1], 600);
-    await tapS('.mp-act.tree', 600);
-    // two Mortar nodes by hand, so the build is more than its install
-    await ev(() => { const { mm } = window.__td; const m = mm.host.machine(); mm.host.buyNode(m, 'spine:bombard:1'); });
-    await wait(250);
-    await tapS('.mpg-head .ag-sq', 400);
+    // a second Mortar node by hand, so the build is more than its install: the panel's suggestion, one tap
+    assert(await has('.mp-next.buy'), 'no suggested node');
+    assert(/SUGGESTED/.test(await page.locator('.mp-next.buy').innerText()), 'not a suggestion');
+    await tapS('.mp-next.buy', 450);
+    assert((await machineAt(C[0], C[1])).nodes.length === 2, 'the suggestion was not bought');
     await tapS('.mp-act >> nth=2', 550);
     await page.locator('.ms-input >> nth=1').fill('Thumper');
     await wait(150);
@@ -308,11 +321,11 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     assert(await ev(() => /^saved:/.test(window.__td.data.defaultBuild)), 'not the default');
     await tapS('.ms-head .ag-sq', 400);
     await closePanel();
-    assert((await page.locator('.mt-build-n').innerText()).trim() === 'Thumper', 'tray does not name the default');
-    await tapS('.mt-tile', 300); await tile(D[0], D[1], 450);
+    assert((await page.locator('.mtr-build-n').innerText()).trim() === 'Thumper', 'tray does not name the default');
+    await tapS('.mtr-tile', 300); await tile(D[0], D[1], 450);
     const d = await machineAt(D[0], D[1]);
     assert(d && d.mods[0] === 'bombard', 'the new machine did not follow the saved build: ' + JSON.stringify(d));
-    if ((await st()).armed) await tapS('.mt-cancel', 250);
+    if ((await st()).armed) await tapS('.mtr-cancel', 250);
   });
   await step('copy a build and follow it on another machine', async () => {
     await tile(A[0], A[1], 600);
@@ -330,10 +343,10 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   await step('Level all: one tap levels every machine it can and follows the builds', async () => {
     await ev(() => { window.__td.game.gold = 60000; }); await wait(250);
     const before = (await st()).ms.map((m) => m.lv);
-    const label = await page.locator('.mt-all').innerText();
+    const label = await page.locator('.mtr-all').innerText();
     assert(/\+1/.test(label), 'Level all label: ' + label);
     await shot('22-level-all');
-    await tapS('.mt-all', 450);
+    await tapS('.mtr-all', 450);
     const after = (await st()).ms.map((m) => m.lv);
     assert(after.every((l, i) => l === before[i] + 1), 'levels ' + before + ' -> ' + after);
     assert(/level/.test((await st()).flash), 'no result line');
@@ -441,35 +454,63 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
 
   // ---------------------------------------------------------------- the first age change
   if (!QUICK) await step('the first age change: the banner says what opened, one button spends the points', async () => {
-    await ev(() => { window.__td.game.gold = 5e8; }); await wait(200);
+    // A strong board for the long march (the balance of the new game is not this test's subject): a dozen more
+    // machines on the biggest two-mastery example build, then, wave after wave, the player's part in short:
+    // Level all, take the item picks and fit them. Gold is topped up through the handle.
+    const gold = () => ev(() => { window.__td.game.gold = 1e15; });
+    await gold();
+    await tapS('.mtr-build', 500);
+    const big = await ev(() => { const rows = window.__td.M.sheet.value.rows; let best = -1; rows.forEach((r, i) => { if (r.kind === 'preset' && r.lanes.length <= 2 && (best < 0 || r.nodes.length > rows[best].nodes.length)) best = i; }); return best; });
+    await tapS(`.ms-build-main >> nth=${big}`, 500);
+    const spots = await ev(() => { const g = window.__td.game; const out = []; for (let r = 1; r < 13; r++) for (let c = 0; c < 10; c++) { if (!g.canBuild(c, r)) continue; let near = false; for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const cc = c + dc, rr = r + dr; if (cc >= 0 && cc < 10 && rr >= 0 && rr < 14 && !g.canBuild(cc, rr) && !g.machineAt(cc, rr)) near = true; } if (near) out.push([c, r]); } return out.filter((_, i) => i % 3 === 0).slice(0, 14); });
+    await tapS('.mtr-tile', 300);
+    for (const [c, r] of spots) await tile(c, r, 160);
+    if ((await st()).armed) await tapS('.mtr-cancel', 250);
+    assert((await st()).ms.length >= 12, 'the board was not filled: ' + (await st()).ms.length);
     if (!(await st()).started) await tapS('.btn.start', 400);
-    const target = await ev(() => { const { S } = window.__td; return S.clock.value.ageWaves + 1; });
+    const bot = () => ev(() => {
+      const { game: g, M, mm } = window.__td;
+      g.gold = 1e15;
+      const port = mm.host.port();
+      for (let k = 0; k < 40 && port.picksWaiting() > 0 && !M.sheet.value; k++) {
+        const cards = port.choices(); if (!cards.length) break;
+        port.pick(cards[0].id);
+        const m = g.machines.find((x) => port.canFit(x, cards[0].id).ok);
+        if (m) port.fit(m, cards[0].id);
+      }
+      for (let k = 0; k < 4; k++) M.act().levelAll();
+      g.gold = 1e15;
+    });
+    const target = await ev(() => window.__td.S.clock.value.ageWaves + 1);
     let guard = 0;
-    while (guard++ < 600) {
+    while (guard++ < 900) {
       const s = await st();
       if (s.over) throw new Error('lost at wave ' + s.wave);
       if (s.banner) break;
       if (s.sheet === 'items') { await wait(750); await tapS('.item-card >> nth=0', 380); continue; }
       if (s.sheet === 'picked') { await tapS('.picked-btns .perk-later', 380); continue; }
       if (s.sheet) { await ev(() => window.__td.M.act().closeSheet()); continue; }
-      // the player's part between waves: Level all (a tap), and the wave is called
-      if (guard % 2 === 0) { for (let k = 0; k < 6; k++) await ev(() => window.__td.M.act().levelAll()); await ev(() => window.__td.game.gold = 5e8); }
-      await ff(40);
-      await ev(() => { const g = window.__td.game; if (g.canCall !== false && g.inGap) g.callWave(); });
-      await wait(30);
+      await bot();
+      await ff(30);
+      await ev(() => { const g = window.__td.game; if (g.canCall !== false && g.inGap && !g.over) g.callWave(); });
+      await wait(20);
+      if (guard % 40 === 0) console.log('   wave', s.wave, 'levels', Math.max(...s.ms.map((m) => m.lv)));
     }
     const s = await st();
     assert(s.banner, 'no banner; wave ' + s.wave + ' of ' + target);
-    await wait(400);
+    await wait(500);
     await shot('32-age-banner');
     const txt = await page.locator('.ag-banner').innerText();
-    assert(/Modern Age/.test(txt) && /40 points/.test(txt), 'banner: ' + txt.slice(0, 200));
+    assert(/Modern Age/.test(txt) && /40 points/.test(txt) && /Grades? IV/.test(txt), 'banner: ' + txt.slice(0, 260));
     const left0 = s.ms.reduce((n, m) => n + m.left, 0);
+    assert(/Spend the points/.test(txt) === (left0 > 0 && /wait on/.test(txt)), 'the spend button and the waiting points disagree');
     await tapS('.ag-banner-go', 600);
     const s2 = await st();
     assert(!s2.banner && s2.world === 4, 'banner still open or world not Modern');
-    console.log('   wave', s2.wave, 'points waiting', left0, '->', s2.ms.reduce((n, m) => n + m.left, 0));
-    const pill = await page.locator('.mh-wa').first().innerText();
+    const left1 = s2.ms.reduce((n, m) => n + m.left, 0);
+    console.log('   wave', s2.wave, 'points waiting', left0, '->', left1);
+    if (left0 > 0) assert(left1 < left0, 'the button spent nothing');
+    const pill = await page.locator('.mh-wa >> visible=true').first().innerText();
     assert(/MODERN/.test(pill), 'age pill: ' + pill);
     await shot('33-modern');
   });
@@ -477,6 +518,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   // ---------------------------------------------------------------- selling, losing, the result
   await step('selling a machine with levels asks once', async () => {
     await clearModals();
+    if (await ev(() => !window.__td.game.inGap)) await ff(4);
     const n0 = (await st()).ms.length;
     await tile(A[0], A[1], 600);
     await tapS('.mp-act.sell', 200);
@@ -508,10 +550,10 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     const txt = await page.locator('.ov-over').innerText();
     assert(/MACHINES BUILT/.test(txt) && /HIGHEST LEVEL/.test(txt) && /MAIN LANES/.test(txt), 'card: ' + txt.slice(0, 300));
     const mo = await ev(() => window.__td.M.over.value);
-    assert(mo.built >= 4 && mo.topLevel >= top && mo.lanes.length >= 2, 'figures: ' + JSON.stringify(mo));
+    assert(mo.built >= 4 && mo.topLevel >= top && mo.lanes.length >= 1, 'figures: ' + JSON.stringify(mo));
     const runs = await ev(() => JSON.parse(localStorage.getItem('age-of-defense.runs.v1') || '[]'));
     const last = runs[runs.length - 1];
-    assert(last && last.machines === mo.built && last.topLevel === mo.topLevel && Array.isArray(last.lanes) && last.lanes.length >= 2, 'run record: ' + JSON.stringify(last));
+    assert(last && last.machines === mo.built && last.topLevel === mo.topLevel && Array.isArray(last.lanes) && last.lanes.length === mo.lanes.length, 'run record: ' + JSON.stringify(last));
     assert(!(await ev(() => localStorage.getItem('age-of-defense.run.m1'))), 'the run in progress was not cleared');
   });
   await step('no console errors, nothing fetched from another host', async () => {

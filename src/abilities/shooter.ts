@@ -12,7 +12,7 @@
 import { defineFamily, num, tier } from './define';
 import { TIERS, type TierId } from '../data/abilities';
 import {
-  F_CRIT, F_DOT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET, MAX_MULTI,
+  F_CRIT, F_DOT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET, MAX_MULTI, SYN_GUN_FEED,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
 import { burn, expose, isSlowed, shred, slow } from './statuses';
@@ -105,6 +105,11 @@ let curMark = 0;                  // shot mark of the running shot
 let bounceMark = -1;              // shot mark the bounce budget belongs to
 let bounceLeft = 0;               // Ricochet bounces left in this shot (per projectile in a Barrage)
 let inFrag = false;               // Shrapnel fragments are being dealt: their kills make no fragments
+
+/** Synergy nodes that count the gun's secondary hits (Charge Feed; src/abilities/synergies.ts sets it): called
+ *  after a Ricochet bounce or a Shrapnel fragment of t landed on e, only for a module that carries SYN_GUN_FEED. */
+export const gunSynergy = { secondary: null as ((t: SimTower, e: SimEnemy, ctx: AbilityCtx) => void) | null };
+function told(t: SimTower, e: SimEnemy, ctx: AbilityCtx): void { if (gunSynergy.secondary) gunSynergy.secondary(t, e, ctx); }
 
 /** Damage of the hit in progress for t (falls back to the tower's damage for hits from outside fire()). */
 function hitDmg(t: SimTower): number { return curT === t ? curPd : t.s.dmg; }
@@ -267,6 +272,7 @@ function ricochet(t: SimTower, e: SimEnemy, _taken: number, crit: boolean, ctx: 
     if (ch > 1) ch = 1;
     const c = ch > 0 && ctx.rnd() < ch;
     ctx.hurt(best, dmg, t, flags | (c ? F_FORCECRIT : 0));
+    if (t.hk.flags & SYN_GUN_FEED) told(t, best, ctx);
     if (ctx.time >= t.ab[S_FX_AT]) {
       ctx.fx.ability('shooter.volley.3', cur.x, cur.y, best.x, best.y, b, t);
       if (b >= RICO_MAX || !c) t.ab[S_FX_AT] = ctx.time + FX_GAP;
@@ -319,6 +325,7 @@ function onDeath(e: SimEnemy, _killer: SimTower | null, ctx: AbilityCtx): void {
   if (b && FRAG_N >= 2) ctx.pctHurt(b, dmg / b.maxHp, t, flags);
   if (c && FRAG_N >= 3) ctx.pctHurt(c, dmg / c.maxHp, t, flags);
   inFrag = false;
+  if (t.hk.flags & SYN_GUN_FEED) { if (a) told(t, a, ctx); if (b) told(t, b, ctx); if (c) told(t, c, ctx); }
 }
 
 // ---------------------------------------------------------------- Wind-Up / Firestorm (hailstorm.2, .5)

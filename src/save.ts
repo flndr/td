@@ -1,6 +1,7 @@
 // Persistence in localStorage. Every access is wrapped: in sandboxed viewers storage can be
 // missing or throw on access, and the game must keep working (in memory) without it.
 import type { MetaId, MetaLevels, Quality, TowerId } from './types';
+import { META } from './config';
 
 export type Speed = 1 | 2 | 3;
 /** Ability path of a pick: A (top card), B, C. */
@@ -74,7 +75,9 @@ export function load(): SaveData {
     const meta: MetaLevels = {};
     const m = (o.meta ?? {}) as Record<string, unknown>;
     for (const id of META_IDS) {
-      const lv = num(m[id], 0);
+      // clamped to the upgrade's maximum: a tampered or older save never shows or applies "999/30"
+      const max = META.find((d) => d.id === id)?.max ?? 0;
+      const lv = Math.min(max, num(m[id], 0));
       if (lv > 0) meta[id] = lv;
     }
     const sp = o.speed;

@@ -7,7 +7,7 @@
 //   ?q=low      low quality
 // Keys: A advance the world age, R back to stone, B send a boss, S select the next tower, G toggle the ghost.
 // window.__measure(frames) -> { js, sync } ms per frame (sync forces rasterisation: dev only).
-import type { AgeIx, Enemy, EnemyDef, EnemyId, Path, PathPoint, RenderState, Shell, Tower, TowerDef, TowerId, TowerStats, ViewState, Zone } from '../../types';
+import type { AgeIx, Enemy, EnemyDef, EnemyId, Machine, Path, PathPoint, RenderState, Shell, Tower, TowerDef, TowerId, TowerStats, ViewState, Zone } from '../../types';
 import { buildPath } from '../../path';
 import { SHOT_LOOK } from '../../data/ages';
 import { towerAgeFields, enemyAgeFields } from '../../data/entity';
@@ -169,7 +169,50 @@ if (SCENE === 'units') {
 // ---------- renderer ----------
 const fx = new DayFx();
 const canvas = document.getElementById('field') as HTMLCanvasElement;
+// ?scene=machines: machines of the mastery rework with 0, 1, 2 and 4 modules (plus a legacy tower), the 4-module one
+// selected and a new machine being placed. ?scene=mcrowd: 16 machines with two to four modules each.
+// Both: a node arrives on a random machine every 1.5 s, sometimes a level. Frame = the world age (use age=3..5).
+const machines: Machine[] = [];
+function addMachine(c: number, r: number, mods: TowerId[], level: number, overdrive: number): Machine {
+  const m = {
+    id: nextId++, c, r, x: c + 0.5, y: r + 0.5, legacy: false, level, worldAge: Math.max(0, st.worldAge - 3), points: level, pointsLeft: 0,
+    overdrive, spent: 0, nodes: [], modules: [] as Tower[], main: null as Tower | null, frame: st.worldAge, mode: 'first',
+  } as unknown as Machine & { modules: Tower[]; main: Tower | null };
+  mods.forEach((fam, i) => {
+    const t = addTower(fam, c, r, st.worldAge);
+    t.host = m; t.grade = Math.max(0, 4 - i); t.buffed = false;
+    m.modules.push(t);
+  });
+  m.main = m.modules[0] ?? null;
+  machines.push(m);
+  return m;
+}
+if (SCENE === 'machines' || SCENE === 'mcrowd') {
+  st.towers.length = 0; st.zones.length = 0;
+  (st as unknown as { machines: Machine[] }).machines = machines;
+  if (SCENE === 'machines') {
+    addMachine(2, 3, [], 1, 0);
+    addMachine(4, 3, ['bombard'], 6, 0);
+    addMachine(6, 3, ['marksman', 'storm'], 24, 0);
+    addMachine(4, 6, ['shooter', 'snare', 'plague', 'rally'], 47, 3);
+    addTower('shooter', 6, 6, st.worldAge); // a legacy tower for comparison
+  } else {
+    const tiles: [number, number][] = [[0, 3], [2, 3], [4, 3], [6, 3], [9, 3], [0, 6], [3, 6], [5, 6], [7, 6], [9, 6], [1, 9], [3, 9], [5, 9], [7, 9], [2, 12], [6, 12]];
+    for (const [c, r] of tiles) {
+      const n = 2 + Math.floor(rnd() * 3);
+      const pool = [...ORDER];
+      const mods: TowerId[] = [];
+      for (let k = 0; k < n; k++) mods.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]);
+      addMachine(c, r, mods, 5 + Math.floor(rnd() * 50), rnd() < 0.2 ? 2 : 0);
+    }
+  }
+}
+
 const view: ViewState = { selected: SCENE ? null : st.towers[11], ghost: SCENE ? null : { type: 'marksman', c: 9, r: 3, ok: true }, quality: LOW ? 'low' : 'high' };
+if (SCENE === 'machines') {
+  view.selected = machines[3].main;
+  view.ghost = { type: 'shooter', c: 8, r: 6, ok: true, machine: true } as ViewState['ghost'];
+}
 
 async function manifest(): Promise<{ m: Manifest; note: string }> {
   if (q.get('standin') === '0') return { m: MANIFEST, note: 'manifest as shipped (no stand-ins)' };
@@ -284,6 +327,7 @@ function fire(t: Tower, e: Enemy) {
 }
 
 const tierList = Object.keys(TIERS);
+let nodeAt = 1;
 let abilityAt = 0, abilityIx = 0, advanceAt = 3, pickAt = 5, sellAt = 7;
 function step(dt: number) {
   st.time += dt;
@@ -322,6 +366,13 @@ function step(dt: number) {
   }
   for (const t of st.towers) if (t.meter >= 0) t.meter = (t.meter + dt * 0.2) % 1.2;
   // abilities: walk through every tier id, a few per second
+  if (machines.length && st.time > nodeAt) {
+    nodeAt = st.time + 1.5;
+    const m = machines[Math.floor(rnd() * machines.length)];
+    const t = m.modules[Math.floor(rnd() * m.modules.length)];
+    if (t) fx.machineEvent(m, 'node', 'spine:' + t.type + ':2');
+    if (rnd() < 0.4) { (m as { level: number }).level++; fx.machineEvent(m, 'level'); }
+  }
   if (SCENE) { fx.update(dt); return; }
   if (st.time > abilityAt) {
     abilityAt = st.time + (STRESS ? 0.15 : 0.4);

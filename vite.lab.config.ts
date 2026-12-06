@@ -19,6 +19,8 @@ const dropBoards = {
   closeBundle(): void {
     const art = join(outDir, 'art');
     if (!existsSync(art)) return;
+    // the machine lab runs from the Industrial Age on: the art of the three dropped ages is not shipped
+    for (const old of ['stone', 'bronze', 'medieval']) if (existsSync(join(art, old))) rmSync(join(art, old), { recursive: true });
     for (const age of readdirSync(art)) {
       if (!statSync(join(art, age)).isDirectory()) continue;
       for (const f of readdirSync(join(art, age))) if (/^board.*\.webp$/.test(f) && statSync(join(art, age, f)).isFile()) rmSync(join(art, age, f));

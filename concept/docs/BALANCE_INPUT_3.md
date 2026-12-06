@@ -23,3 +23,14 @@ Collected by the lead after the second pass (see `SIM_REPORT.md`, "Second pass")
 - All Plague cards are true, including the fixed Pandemic card.
 - What a full path is worth against a tier-less Future Plague alone in real waves (3 seeds): at wave 60 / wave 120: Carrier 4-0-0 x1.1 / x2.1; Flood 0-4-0 x4.2 / x3.9; Corrosion 0-0-4 x1.0 / x6.5; The Fog 2-0-2 x1.0 / x6.4; mixed 1-1-2 x1.1 / x7.4. Wave 60 understates the paths (a tier-less Future Plague already kills nearly everything that reaches it). The Carrier path is clearly the weakest (x2): Pandemic chains drift up the lane out of range; a larger jump range or more carriers would help more than extra time per jump.
 
+### Storm
+- The two `falloff` numbers are now read (share of damage lost per jump; the smallest among owned tiers wins; 0 today means no falloff, as before). The card "No falloff; up to ..." and Thunderclap's "no falloff" are still typed text: if either number becomes non-zero the lines must change.
+- All 9 cards are true; Fork's card now uses `min(hit_cap, 1 + t_split x chain)`.
+- What a full path is worth against a tier-less Storm with the same upgrades (Storm on the entrance-weighted best tile, a Future Shooter beside it, real waves topped up to 200 enemies, 40 s, 3 seeds):
+  - Damage: wave 132: Fork x8.3, Thunder x3.3, Static x1.7; wave 70: x8.3, x3.4, x1.8; wave 40: x3.4, x0.55, x2.3.
+  - Kills at wave 70 (tier-less: 0): Fork 499, Thunder 36, Static 0. Leaks at wave 70 (tier-less: 1,227): Fork 1,032, Thunder 1,194, Static 1,229.
+  - Kills at wave 40 (tier-less: 2,640): Fork 8,910, Thunder 1,485, Static 6,506. Leaks at wave 40 (tier-less: 0): Fork 0, Thunder 177, Static 0.
+- WHY STORM ADDS NO WAVES: from wave 70 up a tier-less Storm kills nothing at all; its damage is spread over the chain as small slices of each enemy's health and changes almost no outcome. Damage share flatters it: much of it goes to enemies that leak anyway. Permanent upgrades raise damage per hit enough that some chained enemies die, which is why it measures 0.37 times par without upgrades and 2.04 with.
+- Thunder is now a loss against swarms: fire rate x0.33 with damage only x2 kills about half as many as a tier-less Storm at wave 40 and lets 177 leak where the tier-less one lets none. Thunderclap would need about x3 to break even on a single target. Static multiplies hits x6.5 but damage per hit is x0.3, mostly eaten by armour: Arc Welder's x0.3 loses too much on late enemies.
+- The measuring script: /tmp/claude-0/s/158573741181/scratchpad/storm_worth.ts (not in the repository).
+

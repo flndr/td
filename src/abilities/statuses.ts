@@ -167,7 +167,8 @@ export function gild(e: SimEnemy, value: number, dur: number, ctx: AbilityCtx): 
 export function killGoldMul(e: SimEnemy, toll: number, time: number): number {
   const g = time < e.gildedUntil ? 1 + e.gilded : 1;
   const m = g * toll;
-  return m > GILD_CAP ? GILD_CAP : m;
+  const cap = GILD_CAP - e.shakePaid; // Shakedown's share already paid counts toward the x4
+  return m > cap ? (cap > 1 ? cap : 1) : m;
 }
 
 // ---------------------------------------------------------------- Charged

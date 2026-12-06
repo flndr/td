@@ -429,6 +429,29 @@ export interface GameApi extends RenderState {
   /** Added by the UI: true while no wave is spawning and no enemy is alive (the gap between waves, where
    *  waiting level-up perks open by themselves). Optional; without it the shell waits for an empty board. */
   readonly inGap?: boolean;
+  // ---- added by the simulation core for the tower panel (family views; optional so fakes need not have them) ----
+  /** Rally Champion: make `towerId` this Rally's champion (rally.banner.2). False if not allowed. */
+  makeChampion?(rally: Tower, towerId: number): boolean;
+  /** Family-specific panel numbers for a tower (allocates: UI only). */
+  familyView?(t: Tower): FamilyView;
+}
+
+/** How one Treasury payout is split (fractions adding to 1). Panel line "Payout: 1/3 gold, 1/3 Mercenaries, 1/3 XP". */
+export interface PayoutSplitView { gold: number; mercenaries: number; xp: number; wonder: number; harvest: boolean; jackpot: boolean }
+/** What a Treasury's payouts became (last payout and totals since built). */
+export interface TreasuryPanelView {
+  split: PayoutSplitView;
+  last: { amount: number; gold: number; hired: number; tuition: number; xp: number; wonder: number; jackpot: number; volleyDmg: number; kind: number };
+  total: { gold: number; hired: number; xp: number; volleyDmg: number; shakedown: number; killBonus: number; wonder: number; payouts: number };
+  banked: number;
+  wonder: { progress: number; cost: number; built: number } | null;
+}
+/** GameApi.familyView: fields of other families are neutral. */
+export interface FamilyView {
+  liveMul: number;                     // Rally: live Crescendo / Hold the Line multiplier on its boost (1 = none)
+  timerStopped: boolean;               // Treasury: Harvest stopped the payout timer
+  payout: PayoutSplitView | null;      // Treasury only
+  treasury: TreasuryPanelView | null;  // Treasury only
 }
 
 // ---------- visuals ----------

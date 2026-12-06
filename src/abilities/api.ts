@@ -187,6 +187,8 @@ export interface AbilityCtx {
   readonly hpPerGold: number;
   readonly xpPerGold: number;
   readonly waveGold: number;                      // kill gold of the current wave (Wonder price)
+  /** Progress of the newest wave on the board, 0..1 (enemies spawned and resolved / its size); 1 with none out. */
+  readonly waveProgress: number;
   /** A Treasury payout through t's payout hooks (Harvest calls it from waveClear/waveCall): runs the hooks on
    *  `amount`, pays what they return with the usual text and sound, returns the gold paid. */
   payout(t: SimTower, amount: number): number;

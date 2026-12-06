@@ -66,7 +66,7 @@ describe('the age step', () => {
     t.kills = 7;
     fill5(g, t);
     const dmg = t.s.dmg;
-    const lv = [...t.lv];
+    const lv = [t.lv[0], t.lv[1], t.lv[2]];
     const q = g.advanceQuote(t);
     expect(q).toMatchObject({ ready: true, toAge: 1, toForm: 'shooter.bronze', afford: true });
     expect(q.cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH ** 0));

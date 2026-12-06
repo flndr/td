@@ -12,7 +12,7 @@ import {
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
+  AdvanceQuote, AgeIx, BoostInfo, FamilyView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   UpgradeQuote, WaveDef, Zone,
 } from './types';
@@ -27,6 +27,8 @@ import { cardLine } from './abilities/cards';
 import { FAMILY_MODULES, buildHooks, hasTier, tierImpl } from './abilities/registry';
 import { stormChargeArc } from './abilities/storm';
 import { sharedChillHit } from './abilities/snare';
+import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities/rally';
+import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AGE_BOSS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
   UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, formId, isAgeBossWave, worldAgeOfWave,
@@ -77,6 +79,7 @@ const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLE
 const BOG: TierId = 'plague.flood.4';
 const LONG_THROW: TierId = 'snare.tide.2';
 const STATIC_CHARGE: TierId = 'storm.static.2';
+const STORM_BIT = 1 << FAMILY_IDS.indexOf('storm'); // SimTower.borrow bit of Combined Arms borrowing a Storm trick
 
 // Sound names by family/age, built once (the audio-map functions build strings on every call).
 const FIRE_SND = {} as Record<TowerId, SoundName[]>;
@@ -443,6 +446,7 @@ export class Game implements GameApi {
     t.hk = buildHooks(t);
     this.recompute();
     const id = tierAt(t.type, path, t.paths[path]);
+    if (id === LONG_THROW && t.mode === 'first') t.mode = 'thickest'; // Gather on "first" would do almost nothing
     if (id) {
       const ph = tierImpl(id).hooks.picked;
       if (ph) ph(t, this.ctx);
@@ -508,6 +512,22 @@ export class Game implements GameApi {
     if (x.patron < 1) notes.push('Patron: age step x' + (Math.round(x.patron * 100) / 100));
     if (x.chillSrc) notes.push('Shared Chill');
     return { rallyId: x.boostSrc, dmg: x.bd, rate: x.br, rangeAdd: x.rangeAdd, cool: x.coolRate, pay: x.payRate, notes };
+  }
+
+  makeChampion(rally: Tower, towerId: number): boolean {
+    const x = rally as TowerX;
+    if (this.over || this.towers.indexOf(x) < 0 || x.type !== 'rally') return false;
+    return makeChampion(x, towerId, this.ctx);
+  }
+
+  familyView(t: Tower): FamilyView {
+    const tre = t.type === 'treasury';
+    return {
+      liveMul: t.type === 'rally' ? rallyLiveMul(t as TowerX) : 1,
+      timerStopped: tre && payoutTimerStopped(t),
+      payout: tre ? payoutSplit(t) : null,
+      treasury: tre ? treasuryView(t) : null,
+    };
   }
 
   epicChoices(): PerkDef[] {
@@ -606,7 +626,7 @@ export class Game implements GameApi {
       if (t.paths[2] >= 2 && hasTier(t, STATIC_CHARGE)) anyCharge = true;
     }
     this.deathFams = deathFams;
-    this.anyCharge = anyCharge || towers.some((t) => t.type === 'rally' && t.paths[1] >= 4);
+    this.anyCharge = anyCharge || towers.some((t) => (t.borrow & STORM_BIT) !== 0);
   }
 
   /** Stats of one tower from scratch: base and levels, age step, perks and meta, then its stats hooks. */
@@ -1197,11 +1217,13 @@ export class Game implements GameApi {
     let critAdd = 0;
     if (src) {
       const pre = src.hk.preHit;
-      if (pre && !(flags & F_NOHOOK)) {
+      const borrow = src.borrow !== 0 && !(flags & (F_NOHOOK | F_DOT));
+      if ((pre || borrow) && !(flags & F_NOHOOK)) {
         const h = this.hm;
         h.dmg = dmg; h.critAdd = 0; h.flags = flags;
         this.curFlags = flags;
-        for (let k = 0; k < pre.length; k++) pre[k](src, e, h, this.ctx);
+        if (pre) for (let k = 0; k < pre.length; k++) pre[k](src, e, h, this.ctx);
+        if (borrow) borrowPreHit(src, e, h, this.ctx); // Combined Arms (rally.signal.4)
         dmg = h.dmg; flags = h.flags; critAdd = h.critAdd;
         if (!(dmg > 0) || !e.alive) return 0;
       }
@@ -1260,6 +1282,8 @@ export class Game implements GameApi {
       if (e.chargeSrc !== 0 && time < e.chargedUntil && e.chargeSrc !== src.id && !(flags & F_DOT)) stormChargeArc(e, src, taken, this.ctx);
       // Shared Chill: towers carrying a Snare's chill slow what they hit (snare.brittle.5)
       if (src.chillSrc && !(flags & F_DOT)) sharedChillHit(src, e, this.ctx);
+      // Combined Arms: tricks borrowed from other families (rally.signal.4)
+      if (src.borrow !== 0 && !(flags & F_DOT)) borrowHit(src, e, taken, flags, this.ctx);
     }
     if (e.hp <= 0 && e.alive) this.kill(e, src);
     return taken;
@@ -1901,6 +1925,12 @@ export class Game implements GameApi {
       get hpPerGold() { return g.wHpPerGold; },
       get xpPerGold() { return g.wXpPerGold; },
       get waveGold() { return g.wGold; },
+      get waveProgress() {
+        const r = g.runs.length ? g.runs[g.runs.length - 1] : null;
+        if (!r) return 1;
+        const n = r.def.spawns.length;
+        return n > 0 ? Math.max(0, Math.min(1, (n - r.left) / n)) : 1;
+      },
       payout: (t, amount) => g.payout(t, amount),
       get toll() { return g.toll; },
       markDirty: () => { g.dirty = true; },

@@ -92,7 +92,7 @@ export function harness(seed = 7): Harness {
     get shotMark() { return shotMark; },
     get hitFlags() { return hitFlags; },
     toll,
-    hpPerGold: 1, xpPerGold: 1, waveGold: 100,
+    hpPerGold: 1, xpPerGold: 1, waveGold: 100, waveProgress: 0.5,
     query(x: number, y: number, r: number, pad: boolean, out: SimEnemy[]): number {
       let n = 0;
       for (const e of enemies) {

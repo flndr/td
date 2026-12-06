@@ -2142,8 +2142,8 @@
               "id": "plague.carrier.1",
               "tier": 1,
               "name": "Patient Zero",
-              "line": "The enemy it aims at becomes a carrier, poisoning everyone near it.",
-              "rule": "Every {{every}} s its current target is infected for {{duration}} s: a cloud of radius {{radius}} follows it and gives {{poison_mul}}x this tower's poison to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per tower, 24 on the board. Strong targeting makes the biggest enemy the carrier.",
+              "line": "The newest enemy in range becomes a carrier, poisoning everyone near it.",
+              "rule": "Every {{every}} s the most recently entered enemy in its range is infected for {{duration}} s, whatever the targeting mode: a cloud of radius {{radius}} follows it and gives {{poison_mul}}x this tower's poison to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per tower, 24 on the board.",
               "numbers": {
                 "every": 2.5,
                 "duration": 6,

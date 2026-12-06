@@ -339,6 +339,8 @@ export interface StatView extends TowerStats {
   /** Added by the simulation core: false when the tower's tiers change what a shot does in ways dps cannot
    *  count (bomblets, pierces, bounces, volleys ...): show the stat lines without a DPS figure. Absent = true. */
   dpsKnown?: boolean;
+  /** hitsPerShot() of the tower as it would be (fourth pass): "up to N targets" before and after a pick. */
+  hits?: number;
 }
 
 /** One card of the pick sheet (FINAL.md 5.1). */

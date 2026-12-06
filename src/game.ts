@@ -595,7 +595,7 @@ export class Game implements GameApi {
   pickOffer(t: Tower, forAdvance: boolean): PickCard[] {
     const x = t as TowerX;
     const out: PickCard[] = [];
-    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x), hits: this.hitsPerShot(x) };
     const save = { age: x.age, paths: [x.paths[0], x.paths[1], x.paths[2]] as [number, number, number], hk: x.hk, s: cloneStats(x.s) };
     const advance = forAdvance && x.age < FUTURE;
     if (advance) x.age = (x.age + 1) as AgeIx;
@@ -611,7 +611,7 @@ export class Game implements GameApi {
         x.paths[p] = owned + 1;
         x.hk = buildHooks(x);
         this.restat(x);
-        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x), hits: this.hitsPerShot(x) };
         const vars: Record<string, number> = {
           ...(base as unknown as Record<string, number>), critMul: this.mods.critMul, wave: this.wave,
           wave_gold: this.wGold, n_towers: this.towers.length,
@@ -634,7 +634,7 @@ export class Game implements GameApi {
     const x = t as TowerX;
     if (!this.canChangePick(t)) return [];
     const last = t.lastPick as PathIx;
-    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x), hits: this.hitsPerShot(x) };
     const save = { paths: [x.paths[0], x.paths[1], x.paths[2]] as [number, number, number], hk: x.hk, s: cloneStats(x.s) };
     const out: (PickCard & { kept: boolean })[] = [];
     const picks = FAMILIES[x.type].picks;
@@ -656,7 +656,7 @@ export class Game implements GameApi {
         x.paths[p]++;
         x.hk = buildHooks(x);
         this.restat(x);
-        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x), hits: this.hitsPerShot(x) };
         const cv = x.hk.cardVars;
         if (cv) for (let k = 0; k < cv.length; k++) cv[k](x, vars, this.ctx);
         numbers = cardLine(id, vars);

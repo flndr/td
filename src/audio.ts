@@ -231,7 +231,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   ]),
 
   // --- player actions ---
-  place: snd(HIGH, 60, 1.248, false, [
+  place: snd(HIGH, 60, 1.372, false, [
     ...thump(230, 85, 0.12, 1, { a: 0.003 }),
     noise('lowpass', 1200, 500, 0.06, 0.45),
   ]),
@@ -286,7 +286,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
       tone('square', 120, 70, 0.02, 0.3, { a: 0.001, lp: 1800 }),
     ]),
   ], 'shot'),
-  shooter_modern: snd(LOW, 60, 0.144, true, [         // machine gun: two-round burst
+  shooter_modern: snd(LOW, 60, 0.131, true, [         // machine gun: two-round burst
     ...rep(2, 0.035, () => [
       noise('lowpass', 3500, 1200, 0.03, 1, { a: 0.001 }),
       ...thump(140, 60, 0.03, 0.6, { a: 0.001 }),
@@ -332,7 +332,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...thump(100, 50, 0.14, 1, { a: 0.003 }),
     noise('lowpass', 600, 500, 0.1, 0.6),
   ], 'boom'),
-  bombard_hit_bronze: snd(MID, 150, 0.945, true, [
+  bombard_hit_bronze: snd(MID, 150, 0.776, true, [
     ...thump(90, 45, 0.16, 1, { a: 0.003 }),
     noise('lowpass', 1200, 500, 0.2, 0.7),
     noise('bandpass', 2000, 1500, 0.05, 0.3, { q: 2, at: 0.06 }),
@@ -472,7 +472,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...rep(4, 0.05, (i) => [tone('sine', 300 + i * 60, 600 + i * 80, 0.04, 0.7, { a: 0.004 })]),
     noise('lowpass', 800, 800, 0.2, 0.25),
   ]),
-  plague_industrial: snd(MID, 100, 0.501, true, [     // chemical launcher: tube pop
+  plague_industrial: snd(MID, 100, 0.436, true, [     // chemical launcher: tube pop
     tone('sine', 300, 120, 0.07, 1, { a: 0.002 }),
     noise('bandpass', 1500, 700, 0.08, 0.4, { q: 2 }),
   ]),
@@ -489,11 +489,11 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     noise('bandpass', 1200, 400, 0.15, 1, { q: 1, a: 0.003 }),
     tone('sine', 400, 150, 0.08, 0.5),
   ]),
-  plague_hit_industrial: snd(MID, 120, 0.424, true, [  // vial shatters + splash
+  plague_hit_industrial: snd(MID, 120, 0.47, true, [  // vial shatters + splash
     ...rep(3, 0.02, (i) => [noise('bandpass', 2800 - i * 300, 2600 - i * 300, 0.03, 0.6, { q: 4 })]),
     noise('bandpass', 1500, 500, 0.15, 0.7, { q: 1 }),
   ]),
-  plague_hit_modern: snd(MID, 180, 0.305, true, [      // hissing pool
+  plague_hit_modern: snd(MID, 180, 0.276, true, [      // hissing pool
     noise('bandpass', 2500, 1800, 0.16, 0.6, { q: 0.8, a: 0.02 }),
     noise('bandpass', 900, 900, 0.1, 0.5, { q: 1 }),
   ]),
@@ -561,7 +561,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
     ...thump(160, 50, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 900, 500, 0.2, 0.7),
   ], 'big'),
-  death_big_bronze: snd(MID, 120, 0.481, true, [
+  death_big_bronze: snd(MID, 120, 0.542, true, [
     ...thump(140, 45, 0.2, 1, { a: 0.003 }),
     noise('lowpass', 1400, 500, 0.2, 0.8),
     tone('triangle', 300, 200, 0.06, 0.3, { lp: 1800 }),

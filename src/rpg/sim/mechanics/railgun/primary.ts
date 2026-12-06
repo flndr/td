@@ -209,16 +209,16 @@ export function rails(ctx: Ctx<any>, shot: Shot): void {
     const s = seg();
     s.x0 = ox; s.y0 = oy; s.x1 = ox + Math.cos(a) * R; s.y1 = oy + Math.sin(a) * R;
     v.lines[k] = s;
-    // An instant line with no pierce hits only its target (the core): give it the first enemy on its rail.
-    const first = shot.pierce <= 0 || seeking ? onRail(ctx, s, 1)[0] ?? null : null;
-    if ((shot.pierce <= 0 || seeking) && !first) { ctx.show(ox, oy, 0, s.x1, s.y1); continue; }
+    // A seeking side line hits the first enemy on its rail alone and turns from there.
+    const first = seeking ? onRail(ctx, s, 1)[0] ?? null : null;
+    if (seeking && !first) { ctx.show(ox, oy, 0, s.x1, s.y1); continue; }
     ctx.launch({
       kind: 'slug', delivery: 'line', cause: shot.cause, look: 'railgun.side', x: ox, y: oy,
-      target: first, tx: first ? first.x : ox + Math.cos(a), ty: first ? first.y : oy + Math.sin(a),
+      tx: ox + Math.cos(a), ty: oy + Math.sin(a), reach: R,
       damage, pierce: seeking ? 0 : shot.pierce, pierceLoss: shot.pierceLoss, armorIgnore: shot.armorIgnore,
       crit: shot.crit > 0 ? 'roll' : 'never', size: shot.size, flags: sideFlags(k),
     });
-    if (seeking && first) startJourney(ctx, first, shot, damage);
+    if (seeking && first) startJourney(ctx, first, shot, damage, ox, oy);
     // a launched line has no 'fire' event of its own: the renderer draws the rail from this
     ctx.show(ox, oy, 0, s.x1, s.y1);
   }

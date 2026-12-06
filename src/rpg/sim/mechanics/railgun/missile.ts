@@ -4,14 +4,15 @@
 // missile.secondWind, which this pairing's Target Picking switches on).
 //
 // How a slug seeks (the core's line is instant and straight; a slug that turns is a chain of short lines):
-// - The shot hits its target alone (Shot.pierce 0) and a JOURNEY remembers what the slug has left: enemies it may
-//   still hit (railgun.pierce in all, shared.ts reading 1), turns, its damage, loss and gain per enemy, the enemies
-//   it hit and the points it passed.
-// - When a segment lands on the enemy it flew at, the journey is ready; at the tower's next tick it flies on: a turn
-//   to the nearest enemy it has not hit within missile.seekReach (the strongest with Target Picking) while turns
-//   are left, else straight on along its last heading to the first enemy it has not hit within range. Each segment
-//   is one launched instant line at one enemy (cause of the shot, flag CONT; TURNED once it has turned, so the
-//   Missile mastery's Second Wind adds its bonus).
+// - The shot hits the first enemy on its line alone (Shot.pierce 0) and a JOURNEY remembers what the slug has left:
+//   enemies it may still hit (railgun.pierce in all, shared.ts reading 1), turns, its damage, loss and gain per
+//   enemy, the enemies it hit and the points it passed.
+// - When a segment lands, the journey is ready; at the tower's next tick it flies on: a turn to the nearest enemy
+//   it has not hit within missile.seekReach (the strongest with Target Picking) while turns are left, else straight
+//   on along its last heading to the first enemy it has not hit within range. Each later segment is one launched
+//   instant strike at that one enemy (delivery 'bolt' with no pierce: the core's instant attack that strikes its
+//   target first; a 'line' would hit whatever stands first on it, the enemy it starts from included), cause of the
+//   shot, flag CONT; TURNED once it has turned, so the Missile mastery's Second Wind adds its bonus.
 // - One segment a tick: the segments are launched from a `tick` hook (depth 1), because a segment launched from the
 //   landing of the one before would be one effect deeper each time and the core's depth limit (6) would cut a
 //   Hunting Slug of 13 enemies. The slug so takes 1/60 s per enemy: it visibly flies its path.
@@ -20,15 +21,17 @@
 import type { Cause, Ctx, Foe, Shot } from '../../contract';
 import { defineMechanic, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
-import { CONT, LINE_W, RETURN, count, perTower, rangeTiles } from './shared';
+import { CONT, LINE_W, RETURN, SIDE, count, perTower, rangeTiles } from './shared';
 
 /** The Missile mastery's flag for an attack that has turned (owner: the Missile implementer, mechanics/missile/
  *  shared.ts TURNED; the same name gives the same handle). Its Second Wind adds missile.redirectBonus to such hits. */
 const TURNED = shotFlag('missile.turned');
 
 interface Journey {
-  /** Enemy the current segment flies at, and the fight time it was launched. */
+  /** Enemy the current segment flies at (-1 for the main slug's first segment, matched by `idx`), Shot.index of the
+   *  main slug, and the fight time the segment was launched. */
   next: number;
+  idx: number;
   t: number;
   /** The current segment has landed on `next` (the next tick flies on). */
   ready: boolean;
@@ -67,19 +70,27 @@ export function seekOn(ctx: Ctx<any>, shot: Shot): boolean {
 }
 
 /** Starts the journey of a slug whose first segment flies at `first` (the main slug, or a side line from (ox, oy)). */
-export function startJourney(ctx: Ctx<any>, first: Foe, shot: Shot, damage: number, ox = ctx.tower.x, oy = ctx.tower.y): void {
+export function startJourney(ctx: Ctx<any>, first: Foe | null, shot: Shot, damage: number, ox = ctx.tower.x, oy = ctx.tower.y): void {
   const R = journeys(ctx.tower);
-  const dx = first.x - ox, dy = first.y - oy, L = Math.hypot(dx, dy) || 1e-9;
+  const aim = first ?? shot.target;
+  const dx = (aim ? aim.x : shot.tx) - ox, dy = (aim ? aim.y : shot.ty) - oy, L = Math.hypot(dx, dy) || 1e-9;
   R.live.push({
-    next: first.id, t: ctx.time, ready: false, killed: false,
+    next: first ? first.id : -1, idx: first ? -1 : shot.index, t: ctx.time, ready: false, killed: false,
     left: shot.pierce + 1, turns: Math.min(LIMITS.retargets, count(ctx.stat('missile.redirects'))),
     dmg: damage, base: damage, loss: shot.pierceLoss, gain: shot.pierceGain, ai: shot.armorIgnore, crit: shot.crit > 0,
     cause: shot.cause, size: shot.size, turned: false, dx: dx / L, dy: dy / L, lx: ox, ly: oy, hit: [], pts: [ox, oy],
   });
 }
 
-function find(R: Journeys, id: number): Journey | null {
-  for (const J of R.live) if (J.next === id && !J.ready) return J;
+/** The journey a hit or a landing belongs to: the main slug's by its Shot.index, a later segment or a side line by
+ *  the enemy it flew at. */
+function find(ctx: Ctx<any>, R: Journeys, shot: Shot | null, enemy: Foe | null): Journey | null {
+  if (!shot) return null;
+  const main = !ctx.flagged(shot, CONT) && !ctx.flagged(shot, SIDE);
+  for (const J of R.live) {
+    if (J.ready || J.t !== ctx.time) continue;
+    if (main ? J.idx === shot.index : enemy !== null && J.next === enemy.id) return J;
+  }
   return null;
 }
 
@@ -111,18 +122,21 @@ export const seek = defineMechanic({
   order: 20,
   hooks: {
     fire(ctx, shot) {
-      if (!shot.target || !seekOn(ctx, shot)) return;
-      startJourney(ctx, shot.target, shot, shot.damage);
-      shot.pierce = 0;                          // the first segment: the target alone
+      if (!seekOn(ctx, shot)) return;
+      startJourney(ctx, null, shot, shot.damage);
+      shot.pierce = 0;                          // the first segment: the first enemy on the line alone
       shot.look = shot.look || 'railgun+missile.seek';
     },
     land(ctx, L) {
       const s = L.shot;
-      if (s.delivery !== 'line' || ctx.flagged(s, RETURN) || !L.enemy) return;
-      const J = find(journeys(ctx.tower), L.enemy.id);
+      if (ctx.flagged(s, RETURN)) return;
+      const e = L.hits.length ? L.hits[0] : null;
+      const J = find(ctx, journeys(ctx.tower), s, ctx.flagged(s, CONT) ? L.enemy : e);
       if (!J) return;
-      if (L.hits.length === 0) { J.left = 0; }
-      J.ready = true; J.lx = L.enemy.x; J.ly = L.enemy.y;
+      if (!e) { J.left = 0; J.next = -1; }
+      else { J.next = e.id; J.lx = e.x; J.ly = e.y; }
+      if (J.idx >= 0 && e) { const dx = e.x - ctx.tower.x, dy = e.y - ctx.tower.y, d = Math.hypot(dx, dy) || 1e-9; J.dx = dx / d; J.dy = dy / d; }
+      J.ready = true;
     },
     tick(ctx) {
       const R = journeys(ctx.tower);
@@ -131,7 +145,8 @@ export const seek = defineMechanic({
         const J = R.live[i];
         if (!J.ready) { if (ctx.time - J.t > STALE) R.live.splice(i, 1); continue; }
         J.ready = false;
-        J.hit.push(J.next); J.pts.push(J.lx, J.ly); J.left--;
+        if (J.next < 0) { R.live.splice(i, 1); continue; }
+        J.hit.push(J.next); J.pts.push(J.lx, J.ly); J.left--; J.idx = -1;
         J.dmg *= Math.max(0, 1 - J.loss) * (1 + J.gain);
         if (J.killed) {
           J.killed = false;
@@ -142,7 +157,7 @@ export const seek = defineMechanic({
         if (!next) { R.live.splice(i, 1); R.ended.push(J); continue; }
         J.next = next.id; J.t = ctx.time;
         ctx.launch({
-          kind: 'slug', delivery: 'line', cause: J.cause, look: 'railgun+missile.seek', x: J.lx, y: J.ly, target: next,
+          kind: 'slug', delivery: 'bolt', cause: J.cause, look: 'railgun+missile.seek', x: J.lx, y: J.ly, target: next,
           damage: J.dmg, pierce: 0, armorIgnore: J.ai, crit: J.crit ? 'roll' : 'never', size: J.size,
           flags: J.turned ? [CONT, TURNED] : [CONT],
         });
@@ -169,8 +184,7 @@ export const killChain = defineMechanic({
   id: 'railgun+missile.killChain',
   hooks: {
     kill(ctx, hit) {
-      if (!hit.shot || hit.shot.delivery !== 'line') return;
-      const J = find(journeys(ctx.tower), hit.enemy.id);
+      const J = find(ctx, journeys(ctx.tower), hit.shot, hit.enemy);
       if (J) J.killed = true;
     },
   },

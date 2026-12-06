@@ -33,14 +33,19 @@ export const concussion = defineMechanic({
 });
 
 /** cannon.volatile: "Enemies this tower kills explode for {cannon.deathBlast} of their max health within
- *  {cannon.radius}." Kills by any cause of this tower, except kills by an explosion: an explosion never sets off an
- *  explosion (rule 2); that is Chain Reaction's. */
+ *  {cannon.radius}." Kills by any cause of this tower. Loop guard: it makes explosions, so by rule 2 a kill by an
+ *  explosion would never count; `again: 1` lets the kills of FIRST-level explosions count (the primary's own
+ *  warheads and blasts, the pairing's detonations: depth 1), while kills by its own death explosions (depth 2)
+ *  never set off another. An enemy that Chain Reaction will blow up (a kill by an explosion, with Chain Reaction
+ *  on) is left to it, so one enemy never explodes twice. */
 export const volatile = defineMechanic({
   id: 'cannon.volatile',
   makes: 'explosion',
+  again: 1,
   listens: CAUSES,
   hooks: {
     kill(ctx, hit) {
+      if (hit.cause === 'explosion' && ctx.has('cannon.chainReaction')) return;
       const e = hit.enemy;
       const amount = e.maxHp * pct(ctx.stat('cannon.deathBlast'));
       const r = units(ctx.stat('cannon.radius'));

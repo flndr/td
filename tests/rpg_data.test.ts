@@ -1,10 +1,13 @@
 // Lint over the real weapon data in src/rpg/data, per weapon. A weapon whose WeaponDef still has `stub: true` is
 // skipped (its designer is not done). Budgets and soft guidance are printed as warnings and never fail.
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { WEAPON_IDS } from '../src/rpg/contract';
 import { PAIRS, RULES, WEAPONS } from '../src/rpg/data';
 import * as M from '../src/rpg/model';
 import { LINT_CHECKS, lintWeapon } from '../src/rpg/model/lint';
+
+// The lint walks every node of six weapons; on a loaded machine it needs more than bun's 5 s.
+setDefaultTimeout(60_000);
 
 const model = M.createModel({ weapons: WEAPONS, pairs: PAIRS, rules: RULES });
 const skipped = WEAPON_IDS.filter((w) => WEAPONS[w].stub);

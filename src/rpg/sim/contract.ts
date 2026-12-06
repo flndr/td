@@ -74,6 +74,8 @@ export interface EnemyView {
   readonly lock: number;
   /** 1 when hit, decays to 0 over 0.12 s. */
   readonly flash: number;
+  /** Walking speed in tiles/s before slows and stuns. */
+  readonly speed?: number;
 }
 
 /** 'thickest': the enemy with the most others close around it (offered to area weapons only: FightView.modes). */
@@ -643,6 +645,8 @@ export interface Hit {
   readonly pierced: number;
   /** The mechanic that made it ('' for the plain attack). */
   readonly name: string;
+  /** The root: the attack (or tick, zone pulse) this hit comes from, for per-attack budgets (Ctx.perRoot). */
+  readonly root?: number;
   readonly x: number;
   readonly y: number;
   /** Hits of one explosion, chain or zone tick share a group id (0 for a single hit) and know how many enemies
@@ -704,13 +708,16 @@ export interface ChainSpec {
   pick: 'near' | 'strong';
   /** Chance at each jump to fork into a second jump (forks do not fork again). */
   fork: number;
-  /** With no new enemy in reach: jump back to one already hit with this share of the jump (0 = stop). */
+  /** With no new enemy in reach: jump back to one already hit with this share of the jump (0 = stop). The core
+   *  applies the share (Jump.rebound marks such a jump). */
   rebound: number;
   cause: Cause;
   crit: 'never' | 'roll';
   /** Pierce along each jump's line: further enemies on the segment, each taking the jump less pierceLoss. */
   pierce: number;
   pierceLoss: number;
+  /** Seconds each jump waits (a slow, hunting chain); 0 = all jumps at once. The chain hooks run once. */
+  delay?: number;
 }
 /** One jump, for `jump` hooks. */
 export interface Jump {
@@ -721,6 +728,11 @@ export interface Jump {
   readonly index: number;
   readonly amount: number;
   readonly fork: boolean;
+  /** A jump back to an enemy already hit (its amount already carries ChainSpec.rebound). */
+  readonly rebound?: boolean;
+  /** Where the jump left from (the origin's place when it had died). */
+  readonly x0?: number;
+  readonly y0?: number;
 }
 /** A finished chain, for `chainEnd` hooks. */
 export interface ChainEnd {
@@ -732,6 +744,9 @@ export interface ChainEnd {
   /** Jumps that found no enemy (Seeker Sparks, Pursuit Lock spend them). */
   readonly left: number;
   readonly amount: number;
+  /** Where the chain ended (the last enemy's place). */
+  readonly x?: number;
+  readonly y?: number;
 }
 
 export interface DamageOpts {
@@ -894,6 +909,16 @@ export interface Ctx<S> {
   readonly state: S;
   /** The tower's current target, or null. */
   readonly target: Foe | null;
+  /** Lineage (Cause bits), depth and root of what this hook is handling: the triggering hit, or for `full` what
+   *  added the tag. Effects made now get this lineage plus their own kind, depth + 1 and the same root. */
+  readonly lineage?: number;
+  readonly depth?: number;
+  readonly root?: number;
+  /** A per-attack budget: true (and counted) while this mechanic has used `key` fewer than `max` times for the
+   *  current root (one bolt and everything it set off). For cascades whose limit is per bolt, not per depth. */
+  perRoot?(key: string, max: number): boolean;
+  /** The 'discharge' event (drawing only; deal its damage with ctx.damage). */
+  discharge?(e: Foe, amount: number): void;
 
   // ---- randomness (seeded) ----
   random(): number;
@@ -909,6 +934,8 @@ export interface Ctx<S> {
   // ---- effects (queued; see the propagation rules) ----
   damage(e: Foe, amount: number, opts?: DamageOpts): void;
   explode(x: number, y: number, radius: number, amount: number, opts?: ExplodeOpts): void;
+  /** A chain from `from`; if `from` is dead when it runs (killed by the very hit), it starts where it stood.
+   *  `spec.shot` is copied: the chain's hooks see a stable shot however late it runs. */
   chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay?: number): void;
   launch(spec: LaunchSpec): void;
   /** Fires the tower's attack again at once (cause 'repeat'), outside its fire rate. */
@@ -991,7 +1018,8 @@ export interface Hooks<S> {
   kill?(ctx: Ctx<S>, hit: Hit): void;
   /** An enemy that carries a per-tower tag of this tower died, whoever killed it (Limpet Rounds, Meltdown). */
   death?(ctx: Ctx<S>, e: Foe): void;
-  /** A shot of this tower ended its flight. */
+  /** A shot of this tower ended its flight. The mechanic that launched a projectile (ctx.launch) always sees its
+   *  landing, whatever it makes: what it does there is one deeper, so MAX_DEPTH still ends a loop. */
   land?(ctx: Ctx<S>, landing: Landing): void;
   chain?(ctx: Ctx<S>, spec: ChainSpec): void;
   jump?(ctx: Ctx<S>, jump: Jump): void;

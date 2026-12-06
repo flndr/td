@@ -13,10 +13,6 @@ export const MARK = defineTag({ id: 'missile.mark', perTower: true, role: 'mark'
 export const TAG = defineTag({ id: 'missile.tag', perTower: true, role: 'mark' });
 /** Thermal Execution's armour burn: a shred (fraction of the armour) per tower, while missiles burn on it. */
 export const ARMOR_BURN = defineTag({ id: 'missile+beam.armorBurn', perTower: true, role: 'shred' });
-/** Double Detonation's stun guard: "the same enemy is not stunned again within 1 s of a stun ending" (the data's
- *  comment on Bursting Pods); runs for the stun plus STUN_GAP. */
-export const STUN_GUARD = defineTag({ id: 'missile+cannon.stunGuard', perTower: true });
-export const STUN_GAP = 1;
 
 /** A mark's value when the mark gives no extra damage (Lethal Tracking without Tracking Mark ranks): the enemy
  *  still counts as marked. Far below anything the damage pipeline would show. */

@@ -98,18 +98,19 @@ function bakeStandIn(weapon: WeaponId, secondary: WeaponId | null, S: number): T
     drawBase(g, S);
   }
   const base: PF = { c: bc, x: 0, y: 0, w: cell, h: cell, ax: A, ay: B };
-  const hc = makeCanvas(cell * 16, cell);
-  const sc = makeCanvas(cell * 16, cell);
+  const hc = makeCanvas(cell * 4, cell * 4);
+  const sc = makeCanvas(cell * 4, cell * 4);
   const heads: PF[] = [], shadows: PF[] = [];
   const muzzles: (readonly [number, number])[][] = [], grounds: (readonly [number, number])[][] = [];
   const geo = GEOM[weapon];
   const hg = hc.getContext('2d')!, sg = sc.getContext('2d')!;
   for (let f = 0; f < 16; f++) {
     const a = (f / 16) * TAU;
-    hg.save(); hg.translate(f * cell + A, B); drawHead(hg, S, weapon, a, secondary); hg.restore();
-    sg.save(); sg.translate(f * cell + A, B); drawShadow(sg, S, weapon, a); sg.restore();
-    heads.push({ c: hc, x: f * cell, y: 0, w: cell, h: cell, ax: A, ay: B });
-    shadows.push({ c: sc, x: f * cell, y: 0, w: cell, h: cell, ax: A, ay: B });
+    const cx = (f % 4) * cell, cy = Math.floor(f / 4) * cell;
+    hg.save(); hg.translate(cx + A, cy + B); drawHead(hg, S, weapon, a, secondary); hg.restore();
+    sg.save(); sg.translate(cx + A, cy + B); drawShadow(sg, S, weapon, a); sg.restore();
+    heads.push({ c: hc, x: cx, y: cy, w: cell, h: cell, ax: A, ay: B });
+    shadows.push({ c: sc, x: cx, y: cy, w: cell, h: cell, ax: A, ay: B });
     const ms: (readonly [number, number])[] = [], gs: (readonly [number, number])[] = [];
     for (let b = 0; b < geo.barrels; b++) {
       const off = (b - (geo.barrels - 1) / 2) * geo.spread;

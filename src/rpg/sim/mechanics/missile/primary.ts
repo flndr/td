@@ -75,19 +75,25 @@ export const pods = defineMechanic({
  *  range (by the tower's targeting), so a row of launches covers them in turn. It changes the tower's TARGET (not
  *  only the shot), as the data's note on missile+beam expects: Spread Fire empties a Lock. With Threat Sorting,
  *  enemies that the missiles in flight will already kill are left out. */
-export const spread = defineMechanic<{ i: number; shots: number }>({
+export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null; curId: number }>({
   id: 'missile.spread',
-  state: () => ({ i: 0, shots: -1 }),
+  state: () => ({ i: 0, shots: -1, cur: null, curId: -1 }),
   hooks: {
     aim(ctx) {
       const st = ctx.state;
+      // between launches the choice stands while its enemy lives and stays in range (no sort every tick)
+      const c = st.cur;
+      if (st.shots === ctx.tower.shots && c && c.alive && c.id === st.curId
+        && Math.hypot(c.x - ctx.tower.x, c.y - ctx.tower.y) <= rangeTiles(ctx) + c.r) return c;
       const n = Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')));
       const sort = ctx.has('missile.threatSort');
       const cand = ranked(ctx, sort);
-      if (cand.length === 0) return sort && ctx.inRange().length > 0 ? null : undefined;
       if (st.shots !== ctx.tower.shots) { if (st.shots >= 0) st.i++; st.shots = ctx.tower.shots; }
-      const k = Math.min(n, cand.length);
-      return cand[st.i % k];
+      st.cur = null; st.curId = -1;
+      if (cand.length === 0) return sort && ctx.inRange().length > 0 ? null : undefined;
+      const pick = cand[st.i % Math.min(n, cand.length)];
+      st.cur = pick; st.curId = pick.id;
+      return pick;
     },
   },
 });

@@ -3,13 +3,14 @@
 // `TowerScreens` from src/rpg/ui/host.tsx. Until that file exists a plain stand-in behind the same host
 // interface lists the buyable nodes and secondary masteries, so a run can be played through.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { NodeId, TowerBuild, WeaponId } from '../contract';
 import { RULES } from '../data';
 import { offer, secondaryOptions, sheet, treeNodes, treesOf } from '../model';
 import { IcCross, IcStar, pathNameOf, wname } from './common';
+import { guardTaps } from './board';
 import { OfferView } from './offer';
-import { bump, done, run, rev, screensOpen, selected, settings, userPaused } from './store';
+import { bump, run, rev, screensOpen, selected, settings, userPaused } from './store';
 
 export interface TowerHost {
   build: () => TowerBuild;
@@ -40,6 +41,7 @@ export function closeScreens(): void {
   screensOpen.value = null;
   if (r && !userPaused.value && !r.fight.over) r.fight.setPaused(false);
   if (s && r?.fight.tower(s.tower)) selected.value = s.tower;
+  guardTaps();
   bump();
 }
 
@@ -64,13 +66,12 @@ function makeHost(id: number): TowerHost {
 export function ScreensOverlay(): JSX.Element | null {
   const s = screensOpen.value;
   const r = run;
-  const [host, setHost] = useState<{ id: number; host: TowerHost } | null>(null);
-  if (!s || !r) return null;
-  let h = host;
-  if (!h || h.id !== s.tower) { h = { id: s.tower, host: makeHost(s.tower) }; setHost(h); }
+  // one host per opened tower: the screens keep their state while it stays the same object
+  const host = useMemo(() => (s && r ? makeHost(s.tower) : null), [s?.tower, r]);
+  if (!s || !r || !host) return null;
   return (
     <div class="rg-screens" role="dialog" aria-label="Tower">
-      {Real ? <Real host={h.host} start={s.start} /> : <StandIn host={h.host} />}
+      {Real ? <Real host={host} start={s.start} /> : <StandIn host={host} />}
     </div>
   );
 }
@@ -134,4 +135,3 @@ function StandIn({ host }: { host: TowerHost }): JSX.Element {
   );
 }
 
-export { done };

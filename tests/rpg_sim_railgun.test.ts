@@ -69,13 +69,13 @@ const P10 = [...times(3, 'p:railgun/coil-cycling'), 'p:railgun/long-rails', ...t
 const S6: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
   arc: [...times(3, 's:arc/static-build-up'), 's:arc/heavy-discharge'],
   missile: [...times(2, 's:missile/redirect'), ...times(2, 's:missile/guided-impact')],
-  gunner: [...times(3, 's:gunner/quick-cycle'), 's:gunner/echo-weight'],
+  gunner: [...times(3, 's:gunner/quick-cycle'), 's:gunner/hit-counter'],
   cannon: [...times(3, 's:cannon/payload'), 's:cannon/wide-charges'],
   beam: [...times(2, 's:beam/quick-lock'), ...times(2, 's:beam/residual-lock')],
 };
 const X4: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
   arc: ['x:railgun+arc/closed-circuit', 'x:railgun+arc/live-wire'],
-  missile: ['x:railgun+missile/sharp-turns', 'x:railgun+missile/target-picking'],
+  missile: times(2, 'x:railgun+missile/sharp-turns'),
   gunner: ['x:railgun+gunner/quick-coils', 'x:railgun+gunner/same-track'],
   cannon: ['x:railgun+cannon/sympathetic', 'x:railgun+cannon/heavier-charges'],
   beam: ['x:railgun+beam/long-exposure', 'x:railgun+beam/focal-depth'],
@@ -285,17 +285,18 @@ describe('s:railgun: the lent piercing on other primaries', () => {
     test(`${w}: attacks pierce railgun.passes more enemies losing railgun.passLoss, and ignore railgun.armorIgnore`, () => {
       const { f, t } = build(w, { secondary: 'railgun' });
       const s = t.sheet.stats;
-      expect(s['railgun.passes']).toBe(1);
-      const col = column(f, 3, { armor: 10 });
+      const n = s['railgun.passes'];
+      expect(n).toBeGreaterThanOrEqual(1);                   // 1 from the gateway (+1 from some pairings' gateways)
+      const col = column(f, n + 2, { armor: 10, gap: 0.3 });
       const evs = collect(f, 60 * 2);
-      const a = plain(evs, col[0].id), b = plain(evs, col[1].id);
-      expect(a.length).toBeGreaterThan(0);
-      expect(b.length).toBeGreaterThan(0);
-      expect(anyHits(evs, col[2].id).length).toBe(0);
       const armour = 10 * (1 - s['railgun.armorIgnore'] / 100);
-      const first = Math.max(...a.map((h) => h.amount)), second = Math.max(...b.map((h) => h.amount));
-      const raw = first + armour;                            // the attack's damage before armour
-      expect(near(second, Math.max(raw * (1 - s['railgun.passLoss'] / 100) - armour, raw * (1 - s['railgun.passLoss'] / 100) * 0.25), 1e-4)).toBe(true);
+      const top = (k: number) => Math.max(...plain(evs, col[k].id).filter((h) => h.cause === 'attack').map((h) => h.amount));
+      const raw = top(0) + armour;                           // the attack's damage before armour
+      for (let k = 1; k <= n; k++) {
+        const v = raw * Math.pow(1 - s['railgun.passLoss'] / 100, k);
+        expect(near(top(k), Math.max(v - armour, v * 0.25), 1e-4)).toBe(true);
+      }
+      expect(anyHits(evs, col[n + 1].id).length).toBe(0);
     });
   }
 
@@ -314,7 +315,7 @@ describe('s:railgun: the lent piercing on other primaries', () => {
       const { f, t } = build(w, { level: 9, secondary: 'railgun', nodes: ['s:railgun/hardened-tips', 's:railgun/line-up'] });
       const lone = foe(f, TX, 11.8);
       const dir = [0.6, -1];
-      const group = [2.5, 2.9, 3.3].map((k) => foe(f, TX + dir[0] * k, TY + dir[1] * k));
+      const group = [1.6, 2.0, 2.4].map((k) => foe(f, TX + dir[0] * k, TY + dir[1] * k));
       collect(f, 30);
       expect(t.target).toBe(group[0].id);
       expect(t.target).not.toBe(lone.id);
@@ -325,10 +326,12 @@ describe('s:railgun: the lent piercing on other primaries', () => {
       const s = t.sheet.stats;
       const [a] = column(f, 1);
       const evs = collect(f, 60);
-      const hs = plain(evs, a.id);
-      const base = hs[0].amount;
+      const hs = anyHits(evs, a.id).filter((h) => h.cause === 'attack');
+      const base = w === 'beam' ? s.damage / s.rate : s.damage;
       expect(hs.length).toBeGreaterThan(2);
-      expect(near(hs[hs.length - 1].amount, base * (1 + s['railgun.exposed'] / 100))).toBe(true);
+      expect(near(hs[0].amount, base * (hs[0].type === 'crit' ? s.critMult : 1))).toBe(true);     // before the first exit
+      const last = hs[hs.length - 1];
+      expect(near(last.amount, base * (last.type === 'crit' ? s.critMult : 1) * (1 + s['railgun.exposed'] / 100))).toBe(true);
       expect(f.enemy(a.id)!.status & 8).toBe(8);             // ST_MARKED
     });
 
@@ -505,7 +508,7 @@ describe('railgun+missile: Seeking Slug', () => {
     const { f, t } = keystone('missile', 'x:railgun+missile/hunting-slug');
     const s = t.sheet.stats;
     expect(s['missile.redirects']).toBeGreaterThanOrEqual(11);
-    const zig = [foe(f, TX, 11), foe(f, 2.3, 10.7), foe(f, 1.6, 10.2), foe(f, 2.4, 9.8)];
+    const zig = [foe(f, TX, 11), foe(f, 2.2, 10.9), foe(f, 2.4, 10.2), foe(f, 1.7, 9.9)];   // each nearest the one before
     const evs = collect(f, 30);
     const order = evs.filter((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'attack').map((e) => e.enemy);
     const n = Math.min(zig.length, s['railgun.pierce']);
@@ -573,7 +576,7 @@ describe('railgun+gunner: Rail Burst', () => {
   test('Tracer Slug: every gunner.nth-th slug pierces every enemy on its line with no loss', () => {
     const { f, t } = build('railgun', { level: 9, secondary: 'gunner', nodes: [...times(3, 'p:railgun/split-capacitors'), 'p:railgun/charged-rails', 's:gunner/quick-cycle', 'x:railgun+gunner/tracer-slug'] });
     const s = t.sheet.stats;
-    const col = column(f, 6, { gap: 0.35 });
+    const col = column(f, 6, { y0: 11.4, gap: 0.3 });
     const evs = collect(f, 60 * 3);
     const nth = s['gunner.nth'];
     const tracers = evs.filter((e) => e.type === 'fire' && e.name === 'railgun+gunner.tracer');
@@ -646,8 +649,8 @@ describe('railgun+cannon: Detonator Slug', () => {
     const s = t.sheet.stats;
     expect(s['cannon.payload']).toBe(20);
     expect(s['cannon.radius']).toBe(2);
-    const col = column(f, 3, { gap: 0.6 });
-    const beside = foe(f, TX + 0.35, 10.4);
+    const col = column(f, 3, { y0: 11.4, gap: 0.75 });
+    const beside = foe(f, TX + 0.35, 10.65);
     const shot = firstShot(collect(f, 60));
     const ex = blasts(shot, 'railgun+cannon.detonate');
     expect(ex.length).toBe(3);
@@ -791,7 +794,7 @@ describe('registry', () => {
     const sources = readdirSync(dir).filter((n) => n.endsWith('.ts')).map((n) => readFileSync(join(dir, n), 'utf8'));
     const cov = coverage(RAILGUN, sources);
     const mine = cov.mechanics.filter((m) => m.id.startsWith('railgun.') || m.id.startsWith('railgun+'));
-    expect(mine.length).toBe(47);
+    expect(mine.length).toBe(42);
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
     expect(cov.unknown).toEqual([]);
     expect(cov.unreadStats.filter((id) => id.startsWith('railgun.') || id.startsWith('railgun+'))).toEqual([]);

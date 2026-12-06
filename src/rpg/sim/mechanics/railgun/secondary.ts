@@ -8,10 +8,10 @@
 //   that carries the pierce its own way (a missile's pursuit with Shot.carry, a shell's flight) sets Shot.pierce
 //   back in its own fire hook (pairing hooks run after the secondary's).
 // - railgun.breach adds railgun.armorIgnore to Shot.armorIgnore on every attack, in the same way.
-// - The core honours Shot.pierce on bullets and missiles (after the hit, along the heading: the phase-1
-//   approximation), on lines and on beam ticks. PHASE2: shells and Arc bolts do not pierce in the core yet; until
-//   the generic pierce lands, the pairings every Cannon and Arc with this mastery owns (cannon+railgun.pierce,
-//   arc+railgun.lance) make their attack pierce.
+// - The core honours Shot.pierce on bullets and missiles (in flight), on lines, and on bolts and beam ticks (the
+//   target first, then the enemies behind it on the line). PHASE2: a lobbed shell does not pierce in the core yet;
+//   until it does, the pairing every Cannon with this mastery owns (cannon+railgun.pierce, the Cannon
+//   implementer's) makes its shell pierce (the contract's example: it flies flat, 'shell' -> 'line').
 import { defineMechanic, units } from '../../registry';
 import { aimState, bestLine, type AimSt } from './primary';
 import { EXIT, EXIT_TIME, SPALL_REACH, SUNDER, SUNDER_TIME, count, pct, wentThrough } from './shared';

@@ -9,8 +9,8 @@ function names below are stable.
 - `beam.lock` (the s:beam gateway) is on every tower with the Beam mastery, whatever its primary.
 - While the tower has a target (`ctx.target`), its Lock fills linearly over `beam.lockTime` seconds, from 0 to 1.
   Time on target counts, not hits: a slow Cannon locks as fast as a Gatling.
-- A target switch (any `retarget` with a previous target: died, left range, switched) keeps `beam.lockKeep` % of
-  the fill (0 without Residual Lock). Going idle (no target) keeps that share until the next target; it is not cut
+- A target switch (a `retarget` that leaves a target: left range, switched, or died; on a death the core passes
+  `from = null` with `why === 'died'`) keeps `beam.lockKeep` % of the fill (0 without Residual Lock). Going idle (no target) keeps that share until the next target; it is not cut
   twice. Singularity Lens (`beam.singularity`) keeps nothing on a switch. Split Focus (`beam.splitFocus`) remembers
   the Lock on up to `beam.lockTargets` - 1 other enemies: coming back to one resumes its Lock (the larger of that
   and what the switch kept). The remembered Lock does not grow.
@@ -54,6 +54,14 @@ whether your pass-on beats it is your pairing's call (the Beam implementer would
   every tower, under the one cap), refreshed each tick, gone 0.25 s after the Lock stops being full.
 - `beam.lockHeat`: at full Lock, each hit of the attack on the target adds a burn of beam.lockBurn % of the damage
   it dealt, over 2 s; the burns stack (dealt as cause 'dot', name 'beam.lockHeat', every 0.25 s).
+
+## Other things the Beam's folder offers (same file / index.ts)
+
+- `import { ... } from '../beam/lock'` (or `'../beam'`): everything in the table above.
+- Pulses, focus and beam contact are the Beam's own (primary.ts): a Capacitor pulse is cause `'discharge'`, name
+  `'beam.capacitor'`; a Pulsed Laser tick is cause `'attack'` with the shot flag `'beam.pulse'`; Spill and Sweeping
+  Laser hits are cause `'effect'`, names `'beam.spill'` / `'beam.sweepingLaser'`. A mechanic of yours that listens to
+  `'discharge'` (arc.shock does) will see Capacitor pulses on a Beam with your mastery.
 
 ## Not provided
 

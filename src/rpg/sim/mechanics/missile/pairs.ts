@@ -1,15 +1,16 @@
 // The five pairings with the Missile Launcher as PRIMARY: 16 mechanics. Each builds on its secondary mastery's
 // shared mechanic and numbers (owned by that weapon's implementer) through stats, tags and meters:
 // - missile+gunner: the Gunner mastery's wind-up (gunner.windUp, its meter TowerView.spin).
-// - missile+cannon: the Cannon mastery's explosion numbers (cannon.payload, cannon.radius, cannon.concussion).
+// - missile+cannon: the Cannon mastery's explosion (cannonExplosion: cannon.payload, cannon.radius; Concussion).
 // - missile+railgun: the Railgun mastery's pierce numbers (railgun.passes, railgun.passLoss).
 // - missile+arc: the Arc mastery's jumps (arc.jumps, arc.jumpRange, arc.jumpShare) through the core's chains.
 // - missile+beam: the Beam mastery's Focus Lock (beam.lock: TowerView.lock, beam.lockPower; ../beam/lock.ts).
 import type { Foe, Link, ProjectileView } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { lockBefore, lockFull, lockPower, setLock } from '../beam/lock';
+import { cannonExplosion } from '../cannon/shared';
 import {
-  ARMOR_BURN, POD, RAIL_NAME, RIPPLE, STUN_GAP, STUN_GUARD, capTurns, flyingDamage, impactDamage, isMissileHit, isMissileShot, isPod,
+  ARMOR_BURN, POD, RAIL_NAME, RIPPLE, capTurns, flyingDamage, impactDamage, isMissileHit, isMissileShot, isPod,
   railPierce,
 } from './shared';
 
@@ -45,19 +46,21 @@ export const surge = defineMechanic<{ spin: number; pending: number }>({
 });
 
 /* ======================================================================================================
- * missile+cannon: Double Detonation. The gateway grants cannon.concussion (the Cannon implementer's) and this.
+ * missile+cannon: Double Detonation. The gateway grants cannon.concussion (the Cannon implementer's) and this;
+ * the Cannon mastery's gateway grants cannon.explosion, which only answers shots flagged EXPLOSIVE (none here).
  * ====================================================================================================== */
 
-interface Pending { x: number; y: number; amount: number; at: number }
+interface Pending { x: number; y: number; hit: number; at: number }
 
 /** Double Detonation: "Every impact sets off a second explosion {missile+cannon.delay} later: {cannon.payload} of
- *  the hit to every enemy within {cannon.radius}." The impact of the main missile (Bursting Pods: pods and ripples
- *  too), wherever it lands, also with no blast of its own (the Seeker keeps the second detonation, as the data
- *  says). "The hit" as for the warhead: the missile's damage at impact. The pair's text: "the second explosion
- *  stuns enemies" for cannon.concussion seconds (with the Cannon mastery's Concussion switched on), and Shockwave
- *  Warhead pushes them back {missile+cannon.push} (range units). The same enemy is not stunned again by it within
- *  1 s of a stun ending (the data's note; STUN_GUARD). Delayed by the tick (a pending list), so the stun and push
- *  come with the damage. */
+ *  the hit to every enemy within {cannon.radius}." The second explosion IS a Cannon mastery explosion: it is made
+ *  with the Cannon implementer's cannonExplosion() (../cannon/shared.ts: payload, radius, Shaped Charge), so the
+ *  mastery's Concussion (the pair's "stuns enemies for 0.2 s", cannon.concussion), Volatile and Chain Reaction
+ *  answer it by themselves. Readings: the impact of the main missile (Bursting Pods: pods and ripples too),
+ *  wherever it lands, also with no blast of its own (the Seeker keeps the second detonation, as the data says);
+ *  "the hit" as for the warhead (the missile's damage at impact); "every enemy" includes the one the missile hit.
+ *  Shockwave Warhead's push comes with it. Delayed by a pending list in the tick, so the push comes with the
+ *  damage. */
 export const double = defineMechanic<{ list: Pending[] }>({
   id: 'missile+cannon.double',
   listens: MISSILE_HITS,
@@ -67,26 +70,17 @@ export const double = defineMechanic<{ list: Pending[] }>({
     land(ctx, L) {
       if (!isMissileShot(L.shot)) return;
       if (isPod(ctx, L.shot) && !ctx.has('missile+cannon.burstingPods')) return;
-      const amount = impactDamage(ctx, L.shot, L.x, L.y) * ctx.stat('cannon.payload') / 100;
-      ctx.state.list.push({ x: L.x, y: L.y, amount, at: ctx.time + Math.max(0, ctx.stat('missile+cannon.delay')) });
+      ctx.state.list.push({ x: L.x, y: L.y, hit: impactDamage(ctx, L.shot, L.x, L.y), at: ctx.time + Math.max(0, ctx.stat('missile+cannon.delay')) });
     },
     tick(ctx) {
       const st = ctx.state;
       if (st.list.length === 0) return;
-      const r = units(ctx.stat('cannon.radius'));
-      const stun = ctx.has('cannon.concussion') ? ctx.stat('cannon.concussion') : 0;
       const push = ctx.has('missile+cannon.shockwave') ? units(ctx.stat('missile+cannon.push')) : 0;
       let keep = 0;
       for (const p of st.list) {
         if (p.at > ctx.time + 1e-9) { st.list[keep++] = p; continue; }
-        if (!(r > 0)) continue;
-        ctx.explode(p.x, p.y, r, p.amount, { name: 'missile+cannon.double' });
-        if (stun > 0 || push > 0) {
-          for (const e of ctx.near(p.x, p.y, r)) {
-            if (stun > 0 && ctx.readyOn(e, STUN_GUARD, stun + STUN_GAP)) ctx.stun(e, stun);
-            if (push > 0) ctx.push(e, push);
-          }
-        }
+        cannonExplosion(ctx, p.x, p.y, p.hit, null, { name: 'missile+cannon.double' });
+        if (push > 0) for (const e of ctx.near(p.x, p.y, units(ctx.stat('cannon.radius')))) ctx.push(e, push);
       }
       st.list.length = keep;
     },

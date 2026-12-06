@@ -833,3 +833,29 @@ describe('gunner+railgun', () => {
     }
   });
 });
+
+/* ------------------------------------------------------------------ with every weapon's mechanics (the real registry) */
+
+describe('integration: the default registry', () => {
+  const builds: [WeaponId, Buy[]][] = [
+    ['arc', [...P10_RAPID, ['s:arc/static-build-up', 3], 's:arc/heavy-discharge', ['x:gunner+arc/rapid-charge', 2], 'x:gunner+arc/thunderstorm']],
+    ['beam', [...P10_RAPID, ['s:beam/quick-lock', 2], ['s:beam/concentrate', 2], ['x:gunner+beam/deep-lock', 2], 'x:gunner+beam/tracer-beam']],
+    ['cannon', [...P10_RAPID, ['s:cannon/payload', 3], 's:cannon/wide-charges', ['x:gunner+cannon/quick-belt', 2], 'x:gunner+cannon/saturation-barrage']],
+    ['missile', [...P10_MIX, ['s:missile/guided-impact', 3], 's:missile/redirect', ['x:gunner+missile/micro-rockets', 2], 'x:gunner+missile/swarm-fire']],
+    ['railgun', [...P10_MIX, ['s:railgun/penetrator-core', 3], 's:railgun/hardened-tips', 'x:gunner+railgun/riddle', 'x:gunner+railgun/hardened-jackets', 'x:gunner+railgun/rail-round']],
+  ];
+  for (const [secondary, nodes] of builds) {
+    test(`gunner+${secondary} keystone build fights a crowd with all six weapons' mechanics`, () => {
+      const f = createTestFight({ seed: 5, waypoints: LANE });
+      const p = f.place('gunner', ...SIDE);
+      if (!p.ok) throw new Error(p.reason);
+      f.setLevel(p.tower.id, 40);
+      expect(f.pickSecondary(p.tower.id, secondary).ok).toBe(true);
+      for (const n of nodes) { const [id, k] = Array.isArray(n) ? n : [n, 1]; for (let i = 0; i < k; i++) expect(f.buy(p.tower.id, id).ok).toBe(true); }
+      for (let k = 0; k < 12; k++) f.spawn('mite', { d: 5 + k * 0.25, hp: 2e4, speed: 0.2, off: ((k % 3) - 1) * 0.15 });
+      const evs = collect(f, 60 * 10);
+      expect(evs.filter(isHit).length).toBeGreaterThan(50);
+      expect(f.stats.kills).toBeGreaterThan(0);
+    });
+  }
+});

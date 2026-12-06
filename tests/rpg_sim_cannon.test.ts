@@ -21,8 +21,6 @@ import { WEAPON } from '../src/rpg/data/weapons/cannon';
 
 /** A straight lane down column 4: an enemy at lane distance d stands at (4.5 - off, 0.5 + d). */
 const LANE: [number, number][] = [[4, 0], [4, 13]];
-const X = (off = 0) => 4.5 - off;
-const Y = (d: number) => 0.5 + d;
 
 function fight(extra: MechanicImpl<any>[] = [], seed = 7): FightTest {
   return createTestFight({ seed, mechanics: [...MECHANICS, ...extra], waypoints: LANE, startGold: 1e7 });
@@ -117,7 +115,7 @@ describe('p:cannon', () => {
     tower(f, 'cannon', 2, 6);
     const run = f.spawn('runner', { d: 6, hp: 1e9, speed: 0.2, armor: 0 });
     f.step();                                             // the shell leaves, led for a slow walk
-    (run as { speed: number }).speed = 6;                 // then it sprints
+    (run as unknown as { speed: number }).speed = 6;                 // then it sprints
     const evs = collect(f, 1);
     const ex = of(evs, 'explosion', 'cannon.blast')[0];
     expect(ex).toBeDefined();

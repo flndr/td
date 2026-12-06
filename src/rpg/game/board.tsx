@@ -7,11 +7,11 @@ import type { WeaponId } from '../contract';
 import { RANGE_UNITS_PER_TILE } from '../contract';
 import { newBuild, sheet } from '../model';
 import { Dock } from './dock';
-import { Hud } from './hud';
+import { Hud, setUserPause } from './hud';
 import { Overlays } from './overlays';
 import { wname } from './common';
 import {
-  banner, bump, clearSave, done, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, result, run,
+  banner, bump, clearSave, done, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
   saveRun, say, screensOpen, selected, settings, userPaused,
 } from './store';
 import { createView, towerIdOf, type BoardView } from './view';
@@ -64,11 +64,23 @@ export function Board(): JSX.Element {
     };
     raf = requestAnimationFrame(loop);
     const onHide = () => { if (document.visibilityState === 'hidden') saveRun(); };
+    // a desktop window: Escape steps back (sheet, placing, selection), Space pauses
+    const onKey = (e: KeyboardEvent) => {
+      if (screensOpen.value || result.value) return;
+      if (e.key === 'Escape') {
+        if (quick.value) quick.value = null;
+        else if (mode.value.kind !== 'none') { mode.value = { kind: 'none' }; ghostTile.value = null; }
+        else selected.value = null;
+        bump();
+      } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setUserPause(!userPaused.value); }
+    };
+    window.addEventListener('keydown', onKey);
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', saveRun);
     return () => {
       cancelAnimationFrame(raf); ro.disconnect(); view.destroy(); boardView = null;
       document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('keydown', onKey);
       window.removeEventListener('pagehide', saveRun);
     };
   }, []);
@@ -146,6 +158,9 @@ function tap(x: number, y: number, mouse: boolean): void {
   if (m.kind !== 'none') {
     const t = v.tileAt(x, y);
     if (!t) return;
+    // placing, a tap on a tower opens that tower instead (no need to press Done first)
+    const tw = m.kind === 'place' ? r.fight.towerAt(t.c, t.r) : null;
+    if (tw) { mode.value = { kind: 'none' }; ghostTile.value = null; selected.value = tw.id; bump(); return; }
     const g = ghostTile.value;
     // touch: the first tap shows the ghost (range, allowed or not), a second tap on the same tile confirms;
     // a mouse has hovered already, so one click confirms

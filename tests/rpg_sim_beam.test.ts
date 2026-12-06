@@ -629,9 +629,9 @@ describe('beam+missile: Hunter Beam', () => {
       if (!e.alive) break;
       if (t.target === e.id) { if (t.focus < last - 1e-9) dropped = true; last = t.focus; }
       const dist = Math.hypot(e.x - t.x, e.y - t.y) - e.r;
-      if (dist > R + 0.3 && dist < R + reach - 0.3 && t.target !== e.id) console.log('DBG', k, dist, R, reach, t.target, e.id, e.alive, e.x, e.y, t.x, t.y);
       if (dist > R + 0.3 && dist < R + reach - 0.3) { expect(t.target).toBe(e.id); beyond = Math.max(beyond, dist - R); focusAt = Math.max(focusAt, t.focus); }
       if (dist > R + reach + 0.3) { expect(t.target).not.toBe(e.id); break; }
+      if (dist >= R + reach - 0.3) break;  // the lane may bend back: once out of reach the prey is free
     }
     expect(dropped).toBe(false);           // focus intact while chasing
     return { beyond, focusAt };

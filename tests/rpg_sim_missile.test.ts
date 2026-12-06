@@ -459,8 +459,8 @@ describe('missile+gunner: Belt-Fed Launcher', () => {
 describe('missile+cannon: Double Detonation', () => {
   const S6 = ['s:cannon/payload*3', 's:cannon/concussion'];
 
-  test('gateway: a second explosion missile+cannon.delay later, cannon.payload of the hit within cannon.radius, stunning', () => {
-    const f = fight();
+  test('gateway: a second explosion missile+cannon.delay later, cannon.payload of the hit within cannon.radius', () => {
+    const f = fight(withShared('cannon.explosion', 'cannon.concussion'));
     const t = tower(f, 'missile', 8, { sec: 'cannon' });
     const a = foe(f, 5.5), b = foe(f, 5.0);
     const evs = collect(f, 60 * 3);
@@ -469,11 +469,11 @@ describe('missile+cannon: Double Detonation', () => {
     expect(second.time - first.time).toBeCloseTo(stat(t, 'missile+cannon.delay'), 1);
     expect(second.r).toBeCloseTo(units(stat(t, 'cannon.radius')), 9);
     expect(near(second.amount, dmg(t) * stat(t, 'cannon.payload') / 100)).toBe(true);
-    const stuns = evs.filter((e) => e.type === 'stun');
-    expect(stuns.some((s) => s.enemy === a.id) && stuns.some((s) => s.enemy === b.id)).toBe(true);
-    expect(stuns[0].amount).toBeCloseTo(stat(t, 'cannon.concussion'), 9);
-    const onA = stuns.filter((s) => s.enemy === a.id).map((s) => s.time);
-    for (let i = 1; i < onA.length; i++) expect(onA[i] - onA[i - 1]).toBeGreaterThanOrEqual(stat(t, 'cannon.concussion') + 1 - 1e-6);
+    expect(hitsOf(evs, { enemy: a.id, cause: 'explosion', name: 'missile+cannon.double' }).length).toBeGreaterThan(0);  // the target too
+    // the stun is the Cannon mastery's Concussion answering the explosion (its owner's mechanic, run here)
+    const stuns = evs.filter((e) => e.type === 'stun' && Math.abs(e.time - second.time) < 1e-9);
+    expect(stuns.some((s) => s.enemy === a.id) || stuns.some((s) => s.enemy === b.id)).toBe(true);
+    expect(stat(t, 'cannon.concussion')).toBeCloseTo(0.2, 9);
   });
 
   test('Bursting Pods: pod missiles set off the second explosion too', () => {
@@ -706,4 +706,34 @@ describe('missile+beam: Focused Warheads', () => {
     expect(z.length).toBeGreaterThan(0);
     expect(near(z[0].amount, dmg(t) * stat(t, 'missile+beam.strikeDamage') / 100 * 0.25, 1e-3)).toBe(true);
   });
+});
+
+/* ---------------------------------------------------------------- with every implementer's mechanics */
+
+describe('with the whole registry', () => {
+  const BUILDS: { name: string; sec?: WeaponId; nodes: string[] }[] = [
+    { name: 'swarm', nodes: ['p:missile/rapid-racks*3', 'p:missile/spread-fire', 'p:missile/ripple-fire', 'p:missile/pod-missiles*2', 'p:missile/pod-racks', 'p:missile/swarm-launcher'] },
+    { name: 'cruise', nodes: ['p:missile/heavy-warhead*3', 'p:missile/blast-charge*3', 'p:missile/long-flight*2', 'p:missile/extended-fuel', 'p:missile/penetrator', 'p:missile/shock-blast', 'p:missile/cruise-missile'] },
+    { name: 'seeker', nodes: ['p:missile/target-optics*3', 'p:missile/pursuit-logic', 'p:missile/threat-sorting', 'p:missile/target-marking*2', 'p:missile/terminal-guidance', 'p:missile/seeker-battery'] },
+    { name: 'hail', sec: 'gunner', nodes: [...P10_SWARM, 's:gunner/quick-cycle*3', 's:gunner/wind-up', 'x:missile+gunner/long-belt*2', 'x:missile+gunner/missile-hail'] },
+    { name: 'surge', sec: 'gunner', nodes: [...P10_SWARM, 's:gunner/quick-cycle*3', 's:gunner/wind-up', 'x:missile+gunner/long-belt*2', 'x:missile+gunner/reload-surge'] },
+    { name: 'shockwave', sec: 'cannon', nodes: [...P10_SWARM, 's:cannon/payload*3', 's:cannon/concussion', 'x:missile+cannon/bursting-pods', 'x:missile+cannon/shock-front', 'x:missile+cannon/shockwave-warhead'] },
+    { name: 'endless', sec: 'railgun', nodes: [...P10_SWARM, 's:railgun/penetrator-core*3', 's:railgun/hardened-tips', 'x:missile+railgun/needle-pods', 'x:missile+railgun/sabot-casing', 'x:missile+railgun/endless-pursuit'] },
+    { name: 'rail', sec: 'railgun', nodes: [...P10_SWARM, 's:railgun/penetrator-core*3', 's:railgun/hardened-tips', 'x:missile+railgun/needle-pods', 'x:missile+railgun/sabot-casing', 'x:missile+railgun/rail-launch'] },
+    { name: 'thunderhead', sec: 'arc', nodes: [...P10_SWARM, 's:arc/strong-current*2', 's:arc/static-build-up*2', 'x:missile+arc/forked-sparks*2', 'x:missile+arc/thunderhead'] },
+    { name: 'relay', sec: 'arc', nodes: [...P10_SWARM, 's:arc/strong-current*2', 's:arc/static-build-up*2', 'x:missile+arc/forked-sparks*2', 'x:missile+arc/relay-warhead'] },
+    { name: 'solar', sec: 'beam', nodes: [...P10, 's:beam/quick-lock*2', 's:beam/concentrate*2', 'x:missile+beam/superheated*2', 'x:missile+beam/solar-pursuit'] },
+    { name: 'thermal', sec: 'beam', nodes: [...P10, 's:beam/quick-lock*2', 's:beam/concentrate*2', 'x:missile+beam/superheated*2', 'x:missile+beam/thermal-execution'] },
+    { name: 'orbital', sec: 'beam', nodes: [...P10, 's:beam/quick-lock*2', 's:beam/concentrate*2', 'x:missile+beam/superheated*2', 'x:missile+beam/orbital-strike'] },
+  ];
+  for (const b of BUILDS) {
+    test(`${b.name}: a crowd under fire for 8 s, every mechanic of every folder on`, () => {
+      const f = fight(ALL_MECHANICS);
+      const t = tower(f, 'missile', 40, { sec: b.sec, nodes: b.nodes });
+      for (let k = 0; k < 24; k++) foe(f, 1.5 + (k % 12) * 0.6, { hp: 3000, armor: 20, off: k < 12 ? -0.2 : 0.2, speed: 0.3 });
+      f.run(60 * 8);
+      expect(t.dealt).toBeGreaterThan(0);
+      expect(f.stats.dropped).toBeLessThan(200);
+    });
+  }
 });

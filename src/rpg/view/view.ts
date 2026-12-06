@@ -320,7 +320,9 @@ export class View implements Cam {
 
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
+    // the cheap filter is exact here ('high' would rebuild mipmaps of canvas sources on every draw)
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
     let pt = performance.now();
     const P = this.prof;
     g.drawImage(this.boardLayer!, 0, 0);

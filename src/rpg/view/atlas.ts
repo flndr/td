@@ -36,7 +36,7 @@ export class Images {
 }
 
 /** One reduced frame: canvas, rectangle, and the anchor inside it (whole pixels). */
-export interface PF { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; ax: number; ay: number }
+export interface PF { c: HTMLCanvasElement | ImageBitmap; x: number; y: number; w: number; h: number; ax: number; ay: number }
 
 export function makeCanvas(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -64,6 +64,7 @@ function reduce(img: Src, k: number): { src: Src; f: number } {
 }
 
 const PACK_W = 2048;
+const USE_BITMAPS = false;
 
 /** A frame list of one atlas reduced to scale k (device px per source px), packed into canvases.
  *  `white`: also bake a white silhouette of every frame (hit flashes). */
@@ -98,7 +99,13 @@ export class Sheet {
     });
     if (white) {
       const wc = canv.map((c) => { const n = makeCanvas(c.width, c.height); const g = n.getContext('2d')!; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, n.width, n.height); return n; });
-      this.white = this.frames.map((p) => ({ ...p, c: wc[canv.indexOf(p.c)] }));
+      this.white = this.frames.map((p) => ({ ...p, c: wc[canv.indexOf(p.c as HTMLCanvasElement)] }));
+    }
+    // ImageBitmaps are the fastest draw sources: swap them in when ready (the canvases serve until then)
+    if (USE_BITMAPS && typeof createImageBitmap === 'function') {
+      const swap = (list: PF[], from: HTMLCanvasElement[]) => from.forEach((c) => createImageBitmap(c).then((bm) => { for (const p of list) if (p.c === c) p.c = bm; }, () => {}));
+      swap(this.frames, canv);
+      if (this.white) swap(this.white, this.white.map((p) => p.c as HTMLCanvasElement).filter((c, i, a) => a.indexOf(c) === i));
     }
   }
 }

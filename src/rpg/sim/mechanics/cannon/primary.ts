@@ -22,6 +22,8 @@ export { blastHooks };
 
 const BUF: Foe[] = [];
 const BUF2: Foe[] = [];
+const BOMBLET_FLAGS = [BOMBLET];
+const SPLIT_FLAGS = [BOMBLET, SPLIT];
 
 /* ====================================================================================================== */
 
@@ -129,7 +131,7 @@ export function throwBomblets(ctx: Ctx<any>, b: Blast, mode: 'scatter' | 'group'
   if (mode === 'scatter') around.length = 0; else around = nearList(ctx, b.x, b.y, scatter, BUF2);
   for (let k = 0; k < n; k++) {
     const splits = split > 0 && ctx.chance(split, true);
-    const flags = splits ? [BOMBLET, SPLIT] : [BOMBLET];
+    const flags = splits ? SPLIT_FLAGS : BOMBLET_FLAGS;
     const e = around.length ? around[k % around.length] : null;
     if (e && mode === 'hunt') {
       ctx.launch({ kind: 'bomblet', look: 'cannon+missile.hunterBomblets', x: b.x, y: b.y, target: e, homing: true, speed: BOMBLET_SPEED, damage, flags });
@@ -191,7 +193,7 @@ export const resplit = defineMechanic({
       const half = l.shot.damage / 2;
       for (let k = 0; k < 2; k++) {
         const a = ctx.random() * Math.PI * 2, d = (0.5 + 0.5 * ctx.random()) * r;
-        ctx.launch({ kind: 'bomblet', look: 'cannon.resplit', delivery: 'shell', x: l.x, y: l.y, tx: l.x + Math.cos(a) * d, ty: l.y + Math.sin(a) * d, damage: half, flags: [BOMBLET], size: 0.45 });
+        ctx.launch({ kind: 'bomblet', look: 'cannon.resplit', delivery: 'shell', x: l.x, y: l.y, tx: l.x + Math.cos(a) * d, ty: l.y + Math.sin(a) * d, damage: half, flags: BOMBLET_FLAGS, size: 0.45 });
       }
     },
   },

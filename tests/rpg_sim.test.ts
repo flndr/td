@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  coverage, createFight, createTestFight, defineMechanic, defineTag, type FightEvent, type FightTest, type MechanicImpl,
+  coverage, createFight, createTestFight, defineMechanic, defineTag, shotFlag as shotFlagOf, type FightEvent, type FightTest, type MechanicImpl,
 } from '../src/rpg/sim';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { EXAMPLES, exampleCharge, exampleCount, exampleFocus } from '../src/rpg/sim/mechanics/examples';
@@ -627,5 +627,110 @@ describe('saves', () => {
     expect(g.enemies.length).toBe(0);
     expect(g.nextWave().wave).toBe(1);
     expect(() => loadFight({ ...sv, v: 2 as 1 })).toThrow();
+  });
+});
+
+describe('API additions from the implementers (phase 2)', () => {
+  const railTower = (ms: MechanicImpl<any>[], seed = 31) => {
+    const f = createTestFight({ seed, mechanics: ms });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    return { f, t: p.tower };
+  };
+
+  test('a chain whose origin died in the very hit still jumps, from where it stood', () => {
+    const m = defineMechanic({ id: 'railgun.pierce', makes: 'chain', hooks: { hit(ctx, hit) { ctx.chain(hit.enemy, { amount: 10, jumps: 2, range: 1.5, share: 1 }); } } });
+    const { f } = railTower([m]);
+    const a = f.spawn('mite', { d: 12, hp: 1, speed: 0 });
+    f.spawn('mite', { d: 12.5, hp: 1e9, speed: 0 });
+    f.spawn('mite', { d: 13, hp: 1e9, speed: 0 });
+    const evs = collect(f, 5);
+    expect(evs.some((x) => x.type === 'kill' && x.enemy === a.id)).toBe(true);
+    expect(evs.filter((x) => x.type === 'chain').length).toBe(2);
+  });
+
+  test('the core applies the rebound share; per-jump delays spread a chain over time', () => {
+    const amounts: number[] = [];
+    const rebound = defineMechanic({ id: 'railgun.pierce', makes: 'chain', hooks: { hit(ctx, hit) { if (ctx.ready(99)) ctx.chain(hit.enemy, { amount: 100, jumps: 3, range: 1.5, share: 1, rebound: 0.5 }); } } });
+    const watch = defineMechanic({ id: 'railgun.breach', listens: ['chain'], hooks: { hit(_ctx, hit) { amounts.push(hit.amount); } } });
+    const f = createTestFight({ seed: 5, mechanics: [rebound, watch] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('cannon', c, r);                     // a Cannon with the Railgun mastery carries both ids
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    f.pickSecondary(p.tower.id, 'railgun');
+    // the actor is on railgun.pierce, which this tower lacks: use its own railgun.passThrough instead
+    void rebound;
+    const actor = defineMechanic({ id: 'railgun.passThrough', makes: 'chain', hooks: { hit(ctx, hit) { if (ctx.ready(99)) ctx.chain(hit.enemy, { amount: 100, jumps: 3, range: 1.5, share: 1, rebound: 0.5, delay: 0.5 }); } } });
+    const g = createTestFight({ seed: 5, mechanics: [actor, watch] });
+    const q = g.place('cannon', c, r);
+    if (!q.ok) throw new Error(q.reason);
+    g.setLevel(q.tower.id, 8);
+    expect(g.pickSecondary(q.tower.id, 'railgun').ok).toBe(true);
+    g.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    g.spawn('brute', { d: 12.6, hp: 1e9, speed: 0, armor: 0 });
+    const evs = collect(g, 60 * 3).filter((x) => x.type === 'chain');
+    expect(evs.length).toBe(3);                            // one new enemy, then two rebounds
+    expect(evs[1].time - evs[0].time).toBeCloseTo(0.5, 1);
+    expect(amounts.slice(0, 3)).toEqual([100, 50, 50]);
+  });
+
+  test('perRoot counts per attack; lineage and depth are visible in a full hook; the discharge event exists', () => {
+    const T = defineTag({ id: 'test.full', perTower: true, max: 1 });
+    const seen: number[] = [];
+    let perRootYes = 0;
+    const m = defineMechanic({
+      id: 'railgun.pierce', makes: 'discharge',
+      hooks: {
+        hit(ctx, hit) {
+          for (let k = 0; k < 5; k++) if (ctx.perRoot!('x', 3)) perRootYes++;
+          ctx.addTag(hit.enemy, T, 1);
+        },
+        full(ctx, e) { seen.push(ctx.depth!); ctx.setTag(e, T, 0); ctx.discharge!(e, 5); expect(ctx.lineage! & 1).toBe(1); },
+      },
+    });
+    const { f } = railTower([m]);
+    f.spawn('mite', { d: 12, hp: 1e9, speed: 0 });
+    const evs = collect(f, 60);
+    const shots = evs.filter((x) => x.type === 'fire').length;
+    expect(perRootYes).toBe(3 * shots);
+    expect(seen.length).toBe(shots);
+    expect(seen.every((d) => d === 0)).toBe(true);
+    expect(evs.filter((x) => x.type === 'discharge').length).toBe(shots);
+  });
+
+  test('a mechanic that makes projectiles sees its own projectiles land', () => {
+    let landed = 0;
+    const m = defineMechanic({
+      id: 'railgun.pierce', makes: 'projectile',
+      hooks: {
+        hit(ctx, hit) { if (hit.cause === 'attack') ctx.launch({ kind: 'spark', target: ctx.nearest(hit.x, hit.y, 3, hit.enemy), damage: 1, speed: 10 }); },
+        land(_ctx, l) { if (l.shot.kind === 'spark') landed++; },
+      },
+    });
+    const { f } = railTower([m]);
+    f.spawn('mite', { d: 12, hp: 1e9, speed: 0 });
+    f.spawn('mite', { d: 12.6, hp: 1e9, speed: 0 });
+    collect(f, 90);
+    expect(landed).toBeGreaterThan(0);
+  });
+
+  test('a chain gets a stable copy of the shot it was started with', () => {
+    const F = shotFlagOf('test.flagged');
+    let flagged = 0;
+    const m = defineMechanic({
+      id: 'railgun.pierce', makes: 'chain',
+      hooks: {
+        fire(ctx, shot) { ctx.flag(shot, F); },
+        hit(ctx, hit) { ctx.chain(hit.enemy, { amount: 1, jumps: 1, range: 2, share: 1, shot: hit.shot }, 0.3); },
+        chain(ctx, spec) { if (ctx.flagged(spec.shot, F)) flagged++; },
+      },
+    });
+    const { f } = railTower([m]);
+    f.spawn('mite', { d: 12, hp: 1e9, speed: 0 });
+    f.spawn('mite', { d: 12.6, hp: 1e9, speed: 0 });
+    collect(f, 90);
+    expect(flagged).toBeGreaterThan(0);
   });
 });

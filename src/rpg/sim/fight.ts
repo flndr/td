@@ -97,13 +97,13 @@ class ShotImpl implements Shot {
   pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false;
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
   // internal: lineage and depth of the shot
-  lineage = ATTACK_BIT; depth = 0;
+  lineage = ATTACK_BIT; depth = 0; root = 0;
   reset(): this {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
     this.carryShare = 1; this.carryOnHit = false; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
-    this.lineage = ATTACK_BIT; this.depth = 0;
+    this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0;
     return this;
   }
   copy(o: ShotImpl): this {
@@ -116,7 +116,7 @@ class Pj implements ProjectileView {
   id = 0; kind: ProjectileKind = 'bullet'; look = ''; tower = -1; weapon: WeaponId = 'gunner';
   x = 0; y = 0; z = 0; angle = 0; x0 = 0; y0 = 0; tx = 0; ty = 0; t = 0; size = 1;
   alive = false; lob = false; flight = 0; age = 0; targetId = -1; target: En | null = null;
-  pierced = 0; kills = 0; owner: Tw | null = null; dist = 0; maxDist = 8; toPoint = false; chase = false;
+  pierced = 0; kills = 0; owner: Tw | null = null; launcher: Inst | null = null; dist = 0; maxDist = 8; toPoint = false; chase = false;
   readonly shot = new ShotImpl();
   readonly hits: En[] = [];
 }
@@ -185,7 +185,10 @@ class Action {
   e: En | null = null; eId = -1; x = 0; y = 0; r = 0; amount = 0;
   crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
   exclude = -1; stun = 0; push = 0; slow = 0; slowTime = 0;
-  tagKey = -1;
+  tagKey = -1; root = 0;
+  // a chain's progress (continuations of a chain with a per-jump delay)
+  cont = false; index = 0; made = 0; first: En | null = null; firstId = -1; last: En | null = null; lastId = -1;
+  readonly visited: number[] = [];
   readonly chain: ChainSpec = blankChain();
   readonly launch: LaunchSpec = { kind: 'bullet', damage: 0 };
   readonly shot = new ShotImpl();
@@ -265,6 +268,13 @@ class Fight implements FightTest {
   private readonly landHits: En[] = [];
   /** A loop guard or budget refused something: counted in stats.dropped and stats.droppedBy[why]. */
   drop(why: string, n = 1): void { this.stats.dropped += n; this.stats.droppedBy[why] = (this.stats.droppedBy[why] ?? 0) + n; }
+  /** The root (the attack, tick or zone pulse an effect comes from) of what is being handled now. */
+  curRoot = 0;
+  private rootSeq = 0;
+  newRoot(): number { return (this.curRoot = ++this.rootSeq); }
+  /** Per-root counters of ctx.perRoot: `${root}|${tower}|${mechanic}|${key}`. Cleared when it grows large (a root
+   *  lives a few seconds at most). */
+  readonly rootCounts = new Map<string, number>();
   private beginGroup(n: number): void { this.group = ++this.groupSeq; this.groupSize = n; }
   private endGroup(): void { this.group = 0; this.groupSize = 1; }
 
@@ -901,6 +911,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   private towerStep(t: Tw, dt: number): void {
     t.actionsThisTick = 0; t.launchesThisTick = 0;
+    this.newRoot();
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt / 0.15);
     // 1. tick hooks, 2. live modifiers
     for (const i of t.hooks.tick) { this.ctx.bind(t, i, 0, 0, 1); i.impl.hooks.tick!(this.ctx); }
@@ -998,6 +1009,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
     t.shots++;
     shot.index = t.shots;
+    shot.root = this.newRoot();
     for (const i of t.hooks.fire) {
       if (!this.eligible(i, cause, lineage, depth, t)) continue;
       this.ctx.bind(t, i, lineage, depth, PROC[cause]);
@@ -1075,7 +1087,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (h.killed) kills++;
       if (n > 0) { const ev = this.emit('pierce', e.x, e.y); if (ev) { ev.enemy = e.id; ev.tower = shot.tower; } }
       last = e;
-      if (h.free && n > 0) continue;
+      if (h.free) continue;
       n++;
       dmg *= Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
     }
@@ -1098,7 +1110,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     p.shot.copy(shot);
     p.kind = shot.kind === 'none' ? 'bullet' : shot.kind; p.look = shot.look; p.size = shot.size;
     p.x0 = p.x = ox; p.y0 = p.y = oy;
-    p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0; p.dist = 0; p.chase = false; p.toPoint = false;
+    p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0; p.dist = 0; p.chase = false; p.toPoint = false; p.launcher = null;
     const target = shot.target && shot.target.alive ? shot.target as En : null;
     p.target = target; p.targetId = target ? target.id : -1;
     p.lob = shot.delivery === 'shell';
@@ -1134,6 +1146,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const p = this.projectiles[k];
       if (!p.alive) continue;
       p.age += dt;
+      this.curRoot = p.shot.root;
       if (p.lob) this.lobStep(p); else this.flyStep(p, dt);
     }
   }
@@ -1156,7 +1169,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       p.hits.push(tg);
       if (this.hitShot(p.owner, tg, shot.damage, shot, 0).killed) p.kills++;
     }
-    if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits);
+    if (p.owner) this.landing(p.owner, shot, p.tx, p.ty, hitE, 0, p.kills, p.hits, p.launcher);
   }
 
   /** Flat flight: steer (homing), move, and hit whatever the path crosses, piercing, pursuing or stopping. */
@@ -1207,7 +1220,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         continue;
       }
       p.alive = false;
-      if (p.owner) this.landing(p.owner, shot, e.x, e.y, e, p.pierced, p.kills, p.hits);
+      if (p.owner) this.landing(p.owner, shot, e.x, e.y, e, p.pierced, p.kills, p.hits, p.launcher);
       return;
     }
     if (!p.alive) return;
@@ -1223,7 +1236,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private endFlight(p: Pj): void {
     p.alive = false;
     const last = p.hits.length ? p.hits[p.hits.length - 1] : null;
-    if (p.owner) this.landing(p.owner, p.shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits);
+    if (p.owner) this.landing(p.owner, p.shot, p.x, p.y, last && last.alive ? last : null, p.pierced, p.kills, p.hits, p.launcher);
   }
 
   /** The nearest alive enemy within r that is not in `skip`. */
@@ -1238,12 +1251,14 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   private readonly land = { shot: null as unknown as Shot, x: 0, y: 0, enemy: null as Foe | null, pierced: 0, kills: 0, hits: [] as readonly Foe[] };
-  private landing(t: Tw, shot: ShotImpl, x: number, y: number, e: En | null, pierced: number, kills: number, hits: readonly En[]): void {
+  /** A shot ended: land hooks. The mechanic that launched a projectile always sees its landing (rules 1 and 2
+   *  are not applied to that one call; what it makes there is one deeper, so MAX_DEPTH still ends a loop). */
+  private landing(t: Tw, shot: ShotImpl, x: number, y: number, e: En | null, pierced: number, kills: number, hits: readonly En[], launcher: Inst | null = null): void {
     if (t.hooks.land.length === 0 || !t.alive) return;
     const L = this.land;
     L.shot = shot; L.x = x; L.y = y; L.enemy = e; L.pierced = pierced; L.kills = kills; L.hits = hits;
     for (const i of t.hooks.land) {
-      if (!this.eligible(i, shot.cause, shot.lineage, shot.depth, t)) continue;
+      if (i !== launcher && !this.eligible(i, shot.cause, shot.lineage, shot.depth, t)) continue;
       this.ctx.bind(t, i, shot.lineage, shot.depth, PROC[shot.cause]);
       i.impl.hooks.land!(this.ctx, L as Landing);
     }
@@ -1264,10 +1279,11 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
    * the kill with its hooks, gold and experience.
    */
   resolve(t: Tw | null, e: En, amount: number, cause: Cause, lineage: number, depth: number, shot: ShotImpl | null, pierced: number,
-    name: string, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number): HitImpl {
+    name: string, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number, root = -1): HitImpl {
     const h = this.hit;
+    if (shot && shot.root) this.curRoot = shot.root; else if (root >= 0) this.curRoot = root;
     h.set(t ? t.id : -1, e, cause, lineage | bit(cause), depth, shot, pierced, name, amount, critChance, critMult, forceCrit, armorIgnore, shieldMult);
-    h.group = this.group; h.groupSize = this.groupSize;
+    h.group = this.group; h.groupSize = this.groupSize; h.root = this.curRoot;
     if (!e.alive || !(amount > 0)) return h;
     if (t) for (const i of t.hooks.preHit) {
       if (!this.eligible(i, cause, h.lineage, depth, t)) continue;
@@ -1478,7 +1494,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const b = e.burns[k];
         const t = this.tw(b.tower);
         const left = Math.min(dt, b.until - this.time + dt);
-        if (left > 0 && t) this.resolve(t, e, b.dps * left, 'dot', bit('dot'), 1, null, 0, b.name, 0, 1, false, 0, 1);
+        if (left > 0 && t) this.resolve(t, e, b.dps * left, 'dot', bit('dot'), 1, null, 0, b.name, 0, 1, false, 0, 1, this.newRoot());
         if (this.time >= b.until || !t) e.burns.splice(k, 1);
         if (!e.alive) break;
       }
@@ -1526,6 +1542,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     a.type = type; a.tower = t; a.inst = i; a.cause = cause; a.lineage = lineage | bit(cause) | (i ? i.makes : 0); a.depth = depth;
     a.at = this.time + Math.max(0, delay); a.name = i ? i.impl.id : ''; a.e = null; a.eId = -1; a.amount = 0;
     a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.exclude = -1; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
+    a.root = this.curRoot; a.cont = false;
     if (delay > 0) this.delayed.push(a); else this.queue.push(a);
     return a;
   }
@@ -1550,6 +1567,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   private runAction(a: Action, t: Tw): void {
+    this.curRoot = a.root;
     const e = a.e && a.e.alive && a.e.id === a.eId ? a.e : null;
     switch (a.type) {
       case 'damage':
@@ -1577,7 +1595,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         return;
       }
       case 'chain':
-        if (e) this.runChain(t, a, e);
+        this.runChain(t, a, e);
         return;
       case 'launch': {
         const L = a.launch;
@@ -1591,14 +1609,14 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
-        shot.lineage = a.lineage; shot.depth = a.depth;
+        shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root;
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
         if (shot.delivery === 'line' || shot.delivery === 'bolt' || shot.delivery === 'beam') {
           this.deliver(t, shot, ox, oy, L.reach ?? -1);
           return;
         }
         const p = this.deliver(t, shot, ox, oy, -1);
-        if (p && L.flight) p.flight = L.flight;
+        if (p) { p.launcher = a.inst; if (L.flight) p.flight = L.flight; }
         return;
       }
       case 'repeat': {
@@ -1619,73 +1637,106 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
   }
 
-  private readonly jumpObj = { name: '', from: null as unknown as Foe, to: null as unknown as Foe, index: 0, amount: 0, fork: false };
-  private readonly endObj = { name: '', first: null as unknown as Foe, last: null as unknown as Foe, jumps: 0, left: 0, amount: 0 };
+  private readonly jumpObj = { name: '', from: null as unknown as Foe, to: null as unknown as Foe, index: 0, amount: 0, fork: false, rebound: false, x0: 0, y0: 0 };
+  private readonly endObj = { name: '', first: null as unknown as Foe, last: null as unknown as Foe, jumps: 0, left: 0, amount: 0, x: 0, y: 0 };
 
-  private runChain(t: Tw, a: Action, first: En): void {
+  /**
+   * A chain of jumps. It starts from its origin enemy, or from where the origin stood if it died (a bolt that
+   * kills its target still jumps). With spec.delay > 0 each jump waits that long: the rest of the chain is queued
+   * again from the enemy reached (chain hooks run once, at the start).
+   */
+  private runChain(t: Tw, a: Action, origin: En | null): void {
     const spec = a.chain;
-    spec.origin = first;
-    for (const i of t.hooks.chain) {
-      if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
-      this.ctx.bind(t, i, a.lineage, a.depth, 1);
-      i.impl.hooks.chain!(this.ctx, spec);
+    if (!a.cont) {
+      const o0 = origin ?? (a.e && a.e.id === a.eId ? a.e : null);   // a dead origin: its object, not yet reused
+      spec.origin = o0;
+      a.visited.length = 0;
+      a.visited.push(a.eId);
+      a.made = 0; a.index = 0; a.first = o0; a.firstId = a.eId;
+      for (const i of t.hooks.chain) {
+        if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
+        this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
+        i.impl.hooks.chain!(this.ctx, spec);
+      }
     }
     const jumps = Math.min(LIMITS.chainJumps, Math.max(0, Math.floor(spec.jumps)));
-    const visited: number[] = [first.id]; // phase 2: a reused buffer
-    let from: En = first, made = 0;
-    const doJump = (src: En, to: En, index: number, fork: boolean): void => {
-      const amount = spec.amount * Math.max(0, spec.share + spec.growth * (index - 1));
-      const ev = this.emit('chain', src.x, src.y);
-      if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; }
+    const visited = a.visited;
+    let from: En | null = origin;
+    let fx = origin ? origin.x : a.x, fy = origin ? origin.y : a.y;
+    const crit = spec.crit === 'roll' ? critOf(t) : 0, cm = t.sheet.stats.critMult ?? 2;
+    const doJump = (sx: number, sy: number, src: En | null, to: En, index: number, fork: boolean, rebound: boolean): void => {
+      let amount = spec.amount * Math.max(0, spec.share + spec.growth * (index - 1));
+      if (rebound) amount *= spec.rebound;
+      const ev = this.emit('chain', sx, sy);
+      if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; ev.weapon = t.weapon; }
       if (spec.pierce > 0) {
         let d = amount * (1 - spec.pierceLoss), n = 0;
-        for (const o of this.queryLine(src.x, src.y, to.x, to.y, 0.15)) {
-          if (o === src || o === to || n >= Math.min(LIMITS.pierce, spec.pierce)) continue;
+        const line = this.queryLine(sx, sy, to.x, to.y, 0.15).slice();
+        for (const o of line) {
+          if (o === src || o === to || !o.alive || n >= Math.min(LIMITS.pierce, spec.pierce)) continue;
           n++;
-          this.resolve(t, o, d, spec.cause, a.lineage, a.depth, null, n, spec.name, spec.crit === 'roll' ? critOf(t) : 0, t.sheet.stats.critMult ?? 2, false, 0, 1);
+          this.resolve(t, o, d, spec.cause, a.lineage, a.depth, null, n, spec.name, crit, cm, false, 0, 1, a.root);
           d *= 1 - spec.pierceLoss;
         }
       }
-      this.resolve(t, to, amount, spec.cause, a.lineage, a.depth, null, 0, spec.name, spec.crit === 'roll' ? critOf(t) : 0, t.sheet.stats.critMult ?? 2, false, 0, 1);
+      if (to.alive) this.resolve(t, to, amount, spec.cause, a.lineage, a.depth, null, 0, spec.name, crit, cm, false, 0, 1, a.root);
       const J = this.jumpObj;
-      J.name = spec.name; J.from = src; J.to = to; J.index = index; J.amount = amount; J.fork = fork;
+      J.name = spec.name; J.from = src ?? (a.first as Foe); J.to = to; J.index = index; J.amount = amount; J.fork = fork; J.rebound = rebound;
+      J.x0 = sx; J.y0 = sy;
       for (const i of t.hooks.jump) {
         if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
-        this.ctx.bind(t, i, a.lineage | bit(spec.cause), a.depth, PROC[spec.cause]);
+        this.ctx.bind(t, i, a.lineage | bit(spec.cause), a.depth, PROC[spec.cause], a.root);
         i.impl.hooks.jump!(this.ctx, J as Jump);
       }
     };
-    const nextOf = (src: En): En | null => {
-      const list = this.query(src.x, src.y, spec.range, true, src);
+    const nextOf = (x: number, y: number, src: En | null): En | null => {
+      const list = this.query(x, y, spec.range, true, src);
       let best: En | null = null, score = -Infinity;
       for (const o of list) {
         if (visited.includes(o.id)) continue;
-        const v = spec.pick === 'strong' ? o.hp + o.shield : -Math.hypot(o.x - src.x, o.y - src.y);
+        const v = spec.pick === 'strong' ? o.hp + o.shield : -Math.hypot(o.x - x, o.y - y);
         if (v > score) { score = v; best = o; }
       }
       return best;
     };
-    for (let j = 1; j <= jumps; j++) {
-      let to = nextOf(from);
+    while (a.index < jumps) {
+      const j = ++a.index;
+      let to = nextOf(fx, fy, from);
+      let rebound = false;
       if (!to && spec.rebound > 0) {
-        const back = this.nearestEn(from.x, from.y, spec.range, from);
-        if (back) { to = back; }
+        const back = this.nearestEn(fx, fy, spec.range, from);
+        if (back) { to = back; rebound = true; }
       }
-      if (!to) break;
+      if (!to) { a.index--; break; }
       visited.push(to.id);
-      doJump(from, to, j, false);
-      made++;
+      doJump(fx, fy, from, to, j, false, rebound);
+      a.made++;
       if (spec.fork > 0 && this.rng.next() < spec.fork) {
-        const f = nextOf(from);
-        if (f) { visited.push(f.id); doJump(from, f, j, true); }
+        const f = nextOf(fx, fy, from);
+        if (f) { visited.push(f.id); doJump(fx, fy, from, f, j, true, false); }
       }
-      from = to;
+      from = to; fx = to.x; fy = to.y;
+      a.last = to; a.lastId = to.id;
+      if ((spec.delay ?? 0) > 0 && a.index < jumps) {
+        // the rest waits: a continuation of this chain from the enemy reached
+        const c = this.newAction(t, a.inst, 'chain', a.cause, a.lineage, a.depth, spec.delay!);
+        if (!c) break;
+        c.lineage = a.lineage; c.root = a.root; c.cont = true;
+        Object.assign(c.chain, spec);
+        c.visited.length = 0; for (const v of visited) c.visited.push(v);
+        c.made = a.made; c.index = a.index; c.first = a.first; c.firstId = a.firstId; c.last = a.last; c.lastId = a.lastId;
+        c.e = to; c.eId = to.id; c.x = to.x; c.y = to.y;
+        return;
+      }
     }
     const E = this.endObj;
-    E.name = spec.name; E.first = first; E.last = from; E.jumps = made; E.left = jumps - made; E.amount = spec.amount;
+    const first = a.first ?? from;
+    E.name = spec.name; E.first = first as Foe; E.last = (a.last ?? first) as Foe; E.jumps = a.made; E.left = jumps - a.made; E.amount = spec.amount;
+    E.x = fx; E.y = fy;
+    if (!E.first) return;
     for (const i of t.hooks.chainEnd) {
       if (!this.selfOk(i, a.lineage, a.depth, t)) continue;
-      this.ctx.bind(t, i, a.lineage, a.depth, 1);
+      this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
       i.impl.hooks.chainEnd!(this.ctx, E as ChainEnd);
     }
   }
@@ -1746,6 +1797,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       else if (fp) { z.x = fp.x; z.y = fp.y; }
       if (this.time < z.next) continue;
       z.next = this.time + z.every;
+      this.newRoot();
       const inside = z.line ? this.queryLine(z.x, z.y, z.x1, z.y1, z.r) : this.query(z.x, z.y, z.r, true, null);
       const list = inside.slice(0, LIMITS.areaTargets);
       for (const e of list) {
@@ -1777,6 +1829,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         continue;
       }
       l.age += dt;
+      this.newRoot();
       if (l.aEn) { l.x0 = l.aEn.x; l.y0 = l.aEn.y; l.aEn.status |= ST_LINKED; } else if (l.pj) { l.x0 = l.pj.x; l.y0 = l.pj.y; } else { l.x0 = t.x; l.y0 = t.y; }
       l.x1 = l.bEn.x; l.y1 = l.bEn.y; if (l.kind !== 'beam') l.bEn.status |= ST_LINKED;
       const i = l.inst;
@@ -1925,7 +1978,7 @@ function isRoot(id: string): boolean { return /^p:[a-z]+\/root$/.test(id); }
 
 class HitImpl implements Hit {
   tower = -1; enemy!: Foe; cause: Cause = 'attack'; lineage = 0; depth = 0; proc = 1; shot: Shot | null = null; pierced = 0; name = '';
-  x = 0; y = 0; group = 0; groupSize = 1; amount = 0; critChance = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1; amp = 0; free = false;
+  x = 0; y = 0; group = 0; groupSize = 1; root = 0; amount = 0; critChance = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1; amp = 0; free = false;
   crit = false; dealt = 0; killed = false; overkill = 0;
   set(tower: number, e: En, cause: Cause, lineage: number, depth: number, shot: Shot | null, pierced: number, name: string,
     amount: number, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number): void {
@@ -1944,7 +1997,24 @@ class CtxImpl implements Ctx<any> {
   private dep = 0;
   private pr = 1;
   constructor(private readonly f: Fight) {}
-  bind(t: Tw, i: Inst, lineage: number, depth: number, proc: number): void { this.t = t; this.i = i; this.lin = lineage; this.dep = depth; this.pr = proc; }
+  private rt = 0;
+  bind(t: Tw, i: Inst, lineage: number, depth: number, proc: number, root = this.f.curRoot): void { this.t = t; this.i = i; this.lin = lineage; this.dep = depth; this.pr = proc; this.rt = root; }
+  get lineage(): number { return this.lin; }
+  get depth(): number { return this.dep; }
+  get root(): number { return this.rt; }
+  perRoot(key: string, max: number): boolean {
+    const m = this.f.rootCounts;
+    if (m.size > 20000) m.clear();
+    const k = `${this.rt}|${this.t.id}|${this.i.impl.id}|${key}`;
+    const n = m.get(k) ?? 0;
+    if (n >= max) return false;
+    m.set(k, n + 1);
+    return true;
+  }
+  discharge(e: Foe, amount: number): void {
+    const ev = this.f.emit('discharge', e.x, e.y);
+    if (ev) { ev.enemy = e.id; ev.tower = this.t.id; ev.amount = amount; ev.name = this.i.impl.id; ev.weapon = this.t.weapon; }
+  }
 
   get time(): number { return this.f.time; }
   get dt(): number { return TICK; }
@@ -1988,8 +2058,10 @@ class CtxImpl implements Ctx<any> {
   chain(from: Foe, spec: Partial<ChainSpec> & Pick<ChainSpec, 'amount' | 'jumps' | 'range' | 'share'>, delay = 0): void {
     const a = this.f.newAction(this.t, this.i, 'chain', spec.cause ?? 'chain', this.lin, this.dep + 1, delay);
     if (!a) return;
-    a.e = from as En; a.eId = from.id;
+    a.e = from as En; a.eId = from.id; a.x = from.x; a.y = from.y; a.cont = false;
     Object.assign(a.chain, blankChain(), { name: this.i.impl.id }, spec);
+    // a stable copy of the shot, valid in the chain's hooks however late it runs
+    if (spec.shot) { a.shot.copy(spec.shot as ShotImpl); a.chain.shot = a.shot; } else a.chain.shot = null;
   }
   launch(spec: LaunchSpec): void {
     if (this.t.launchesThisTick >= LIMITS.launchesPerTower) { this.f.drop('launches'); return; }

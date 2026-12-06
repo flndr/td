@@ -22,6 +22,7 @@ const pairCss = (p: PairView): Css => ({
   '--a': p.a.colour, '--b': p.b.colour,
   '--at': tint(p.a.colour, 0.15), '--bt': tint(p.b.colour, 0.15),
   '--as': tint(p.a.colour, 0.5), '--bs': tint(p.b.colour, 0.5),
+  '--ah': tint(p.a.colour, 0.24), '--bh': tint(p.b.colour, 0.24),
 });
 const laneCss = (l: LaneView): Css => ({ '--c': l.colour, '--ct': tint(l.colour, 0.13), '--cs': tint(l.colour, 0.45) });
 
@@ -52,7 +53,7 @@ function SearchI(): JSX.Element {
 function Mark({ pair, size = 22 }: { pair: PairView; size?: number }): JSX.Element {
   const L = 'M12 2.2L3.5 7.1V16.9L12 21.8Z', R = 'M12 2.2L20.5 7.1V16.9L12 21.8Z';
   return (
-    <svg class={`cb-mark is-${pair.status}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg class={`cb-mark is-${pair.status}`} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ '--a': pair.a.colour, '--b': pair.b.colour }}>
       {pair.status === 'empty'
         ? <path d="M12 4.6L18.4 8.3V15.7L12 19.4L5.6 15.7V8.3Z" class="cb-mark-socket" />
         : <g><path d={L} class="cb-mark-a" /><path d={R} class="cb-mark-b" />{pair.status === 'written' && <path d="M12 2.2V21.8" class="cb-mark-seam" />}</g>}
@@ -90,7 +91,7 @@ function pickLane(id: string): void {
     const list = document.getElementById('cb-list');
     const top = document.querySelector('.cb-top');
     if (!list) return;
-    const y = list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) - 6;
+    const y = list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) + 4;
     try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch { window.scrollTo(0, y); }
   });
 }
@@ -108,7 +109,7 @@ function Intro(): JSX.Element {
       <h1>Combinations</h1>
       <p class="cb-intro-line">A machine runs {most === 2 ? 'two' : most} masteries at most; every pair fuses into something of its own.</p>
       <div class="cb-count">
-        <p class="cb-count-text"><b class="cb-num">{CAT.written}</b> of {CAT.total} pairs written{notes.length > 0 && <span> · {notes.join(' · ')}</span>}</p>
+        <p class="cb-count-text"><b class="cb-num">{CAT.written}</b> of {CAT.total} pairs written{notes.length > 0 && <span>{notes.join(' · ')}</span>}</p>
         <div class="cb-meter" aria-hidden="true">
           {CAT.pairs.slice().sort((p, q) => rankOf(p) - rankOf(q)).map((p) => <i key={p.key} class={`is-${p.status}`} />)}
         </div>
@@ -138,7 +139,7 @@ function Bar(): JSX.Element {
       <div class="cb-bar">
         <label class="cb-search">
           <SearchI />
-          <input type="search" value={query.value} placeholder="Search a word: freeze, gold, chain" aria-label="Search the combinations"
+          <input type="search" value={query.value} placeholder={wide.value ? 'Search a word: freeze, gold, chain' : 'Search a word'} aria-label="Search names, lines, rules and ideas"
             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} enterkeyhint="search"
             onInput={(e) => { query.value = (e.currentTarget as HTMLInputElement).value; }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
@@ -229,11 +230,10 @@ function Tile({ pair, from, hit, compact }: { pair: PairView; from?: LaneView; h
             : <><span style={{ color: pair.a.colour }}><LaneGlyph id={pair.a.id} size={18} /></span><span style={{ color: pair.b.colour }}><LaneGlyph id={pair.b.id} size={18} /></span></>}
         </span>
         <span class="cb-tile-txt">
-          <span class="cb-tile-kick">{other ? <>+ <i style={{ color: other.colour }}>{other.title}</i></> : <><i style={{ color: pair.a.colour }}>{pair.a.title}</i> + <i style={{ color: pair.b.colour }}>{pair.b.title}</i></>}{pair.favourite && <em>favourite</em>}</span>
+          <span class="cb-tile-kick">{other ? <>+ <i style={{ color: other.colour }}>{other.title}</i></> : <><i style={{ color: pair.a.colour }}>{pair.a.title}</i> + <i style={{ color: pair.b.colour }}>{pair.b.title}</i></>}{pair.favourite && <em>favourite</em>}{!compact && pair.ideas.length > 0 && <u>+ {plural(pair.ideas.length, 'idea', 'ideas')}</u>}</span>
           <b class="cb-tile-name"><Marked text={nameOf(pair)} /></b>
           {sub && <span class="cb-tile-line"><Marked text={sub} /></span>}
           {hit && hit.text && <span class="cb-tile-hit">{hit.where && <i>{hit.where}: </i>}<Marked text={hit.text} /></span>}
-          {!compact && !hit && pair.ideas.length > 0 && <span class="cb-tile-more">+ {plural(pair.ideas.length, 'more idea', 'more ideas')}</span>}
         </span>
       </button>
       <StarBtn id={pairStar(pair.key)} what={pair.title} />
@@ -331,7 +331,7 @@ function NodeStep({ n }: { n: NodeView }): JSX.Element {
   const [open, setOpen] = useState(inRule);
   return (
     <li class="cb-node">
-      <span class="cb-node-rank" aria-hidden="true">{roman(n.rank)}</span>
+      <span class="cb-node-rank" aria-hidden="true"><b>{roman(n.rank)}</b></span>
       <div class="cb-node-body">
         <div class="cb-node-top">
           <span class="cb-node-where">Rank {roman(n.rank)} · Grade {n.grade}{n.age ? ` · ${n.age}` : ''}</span>
@@ -354,7 +354,7 @@ function Neighbours({ pair, of }: { pair: PairView; of: LaneView }): JSX.Element
   const others = partnersOf(CAT, of.id).filter((p) => p.key !== pair.key);
   return (
     <section class="cb-sec">
-      <h3 class="cb-sec-h">Other pairs with <i style={{ color: of.colour }}>{of.title}</i></h3>
+      <h3 class="cb-sec-h"><span>Other pairs with <i style={{ color: of.colour }}>{of.title}</i></span></h3>
       <div class="cb-nbs">
         {others.map((p) => {
           const o = partnerIn(p, of.id);
@@ -415,7 +415,7 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
       </ul>
 
       <section class="cb-sec">
-        <h3 class="cb-sec-h">Combination nodes{pair.nodes.length > 0 && <span class="cb-num">{plural(pair.points, 'point', 'points')} for all</span>}</h3>
+        <h3 class="cb-sec-h"><span>Combination nodes</span>{pair.nodes.length > 0 && <small class="cb-num">{plural(pair.points, 'point', 'points')} for all three</small>}</h3>
         {pair.nodes.length === 0
           ? <p class="cb-none">{pair.status === 'empty' ? 'Not written yet.' : 'The nodes of this pair are still being written.'}</p>
           : (
@@ -423,7 +423,7 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
               {pair.nodes.map((n) => <NodeStep key={n.id + words.value.join(' ')} n={n} />)}
               {missing.map((r) => (
                 <li class="cb-node is-missing" key={'m' + r}>
-                  <span class="cb-node-rank" aria-hidden="true">{roman(r)}</span>
+                  <span class="cb-node-rank" aria-hidden="true"><b>{roman(r)}</b></span>
                   <div class="cb-node-body"><span class="cb-node-where">Rank {roman(r)}</span><p class="cb-node-line">Being designed.</p></div>
                 </li>
               ))}
@@ -433,7 +433,7 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
 
       {pair.ideas.length > 0 && (
         <section class="cb-sec">
-          <h3 class="cb-sec-h">More ideas, not built yet<span class="cb-num">star what you like</span></h3>
+          <h3 class="cb-sec-h"><span>More ideas, not built yet</span><small>star what you like</small></h3>
           <ul class="cb-ideas">
             {pair.ideas.map((t) => {
               const id = ideaStar(pair.key, t), on = stars.value.has(id);

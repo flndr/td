@@ -85,6 +85,8 @@ export interface MachineScreenProps {
   takeOffOffer?: (slot: number) => SheetOffer | null;
   /** May this item be fitted (GameApi.fitQuote). Default: by ITEM_RULES and the free slots. */
   fitQuote?: (item: ItemId, slot?: number) => FitQuoteLike | null;
+  /** What taking the item of a slot off costs (GameApi.takeOffQuote): only `pause` (seconds) is read. Default: ITEM_RULES.unfitPause. */
+  takeOffQuote?: (slot: number) => { pause?: number } | null;
   onFit?: (item: ItemId, slot?: number) => unknown;
   onTakeOff?: (slot: number) => unknown;
 
@@ -287,6 +289,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     lastSheet.current = { key: sk, sheet: props.sheet ?? null };
   }, [sk]);
   useEffect(() => { if (view !== 'machine' && !wide) setChangedFrom(null); }, [view === 'machine']);
+  // each view starts at its top
+  useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [view]);
 
   // ---- the selected node and the way to it
   const selId = win?.kind === 'node' && TREE.nodes[win.id] ? win.id : null;
@@ -537,7 +541,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
       const slot = win.slot !== null && slots[win.slot] === item.id ? win.slot : null;
       const check = fitCheck(item.id);
       window_ = (
-        <ItemWindow item={item} build={b} slot={slot} check={check} catalogue={catalogue}
+        <ItemWindow item={item} build={b} slot={slot} check={check} catalogue={catalogue} pause={slot !== null ? props.takeOffQuote?.(slot)?.pause : undefined}
           offer={slot !== null ? props.takeOffOffer?.(slot) ?? null : props.itemOffer?.(item.id, check.slot) ?? null}
           onClose={() => setWin(null)}
           onFit={props.onFit ? () => { props.onFit!(item.id, check.slot); setWin(null); say(`Fitted ${item.name}`); } : undefined}

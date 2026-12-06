@@ -197,7 +197,9 @@ export function MachinePanel(): JSX.Element | null {
           {v.headline.map((l) => (
             <span class="mp-fig" key={l.key} title={l.note}><span class="mp-fig-l">{l.label}</span><b>{l.text}</b></span>
           ))}
-          <span class={'mp-fig pts' + (v.pointsLeft > 0 ? ' has' : '')}><span class="mp-fig-l">Points</span><b>{v.pointsLeft} free</b></span>
+          {!v.headline.some((l) => /^points/i.test(l.key)) && (
+            <span class={'mp-fig pts' + (v.pointsLeft > 0 ? ' has' : '')}><span class="mp-fig-l">Points</span><b>{v.pointsLeft} free</b></span>
+          )}
         </div>
         <div class="mp-body sheet-scroll">
           <LevelButton v={v} />

@@ -191,8 +191,13 @@
 .mh-stash { color: #cdb6ff; background: color-mix(in srgb, #b38cff 10%, var(--ag-btn)); }
 .mh-stash.fit { animation: perkPulse 1.6s ease-in-out infinite; box-shadow: 0 0 8px rgba(179, 140, 255, 0.45); }
 .mh-pts { color: var(--ag-gold); background: color-mix(in srgb, var(--ag-gold) 10%, var(--ag-btn)); }
-.agesrow .mh-pts .ag-hbadge-t { display: inline; white-space: nowrap; }
-@media (max-width: 400px) { .agesrow .mh-pts .ag-hbadge-t { display: none; } }
+/* its own row (tall screens): the chip says it in words; the long form when it is the only badge */
+.agesrow .mh-pts .mh-short { display: inline; white-space: nowrap; }
+.agesrow .mh-pts .mh-long { display: none; white-space: nowrap; }
+.agesrow .mh-pts:nth-child(2) .mh-long { display: inline; }
+.agesrow .mh-pts:nth-child(2) .mh-short { display: none; }
+@media (max-width: 359px) { .agesrow .mh-pts .ag-hbadge-t { display: none !important; } }
+.shell.mm .sum-name { width: 68px; }
 @media (prefers-reduced-motion: reduce) { .mh-stash.fit, .mp-slots-dot, .fit-mark { animation: none; } }
 
 /* ---------- sheets ---------- */

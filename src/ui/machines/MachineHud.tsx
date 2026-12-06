@@ -68,7 +68,9 @@ export function MachineBadges(): JSX.Element {
         <button class="ag-hbadge picks mh-pts" onClick={() => M.act().nextWithPoints()}
           aria-label={`${pts} ${pts === 1 ? 'machine has' : 'machines have'} points to spend. Show the next one`}>
           <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>
-          <b class="ag-tab">{pts}</b><span class="ag-hbadge-t">{pts === 1 ? 'machine has points' : 'machines have points'}</span>
+          <b class="ag-tab">{pts}</b>
+          <span class="ag-hbadge-t mh-long">{pts === 1 ? 'machine has points' : 'machines have points'}</span>
+          <span class="ag-hbadge-t mh-short">with points</span>
         </button>
       )}
     </>

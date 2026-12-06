@@ -227,7 +227,7 @@ export function startApp(impl: Impl): void {
     epicAuto = false;
     perkSnooze = -1;
     maxWorld = game.worldAge;
-    bestAgeAtStart = MM ? data.bestAgeM : data.bestAge;
+    bestAgeAtStart = MM ? Math.max(runClock.firstAge, data.bestAgeM) : data.bestAge; // the first age is no record
     warmed.clear();
     game.takeEvents();
     batch(() => {
@@ -369,7 +369,7 @@ export function startApp(impl: Impl): void {
       S.shares.value = computeShares();
       S.over.value = {
         wave: game.wave, best: r.best, kills: game.stats.kills, time: playTime, shards: r.shards, level: game.level,
-        age: game.worldAge, tech: game.techLevel, bestAge: r.shards >= 0 && maxWorld > bestAgeAtStart && (!MM || game.wave > 1),
+        age: game.worldAge, tech: game.techLevel, bestAge: r.shards >= 0 && maxWorld > bestAgeAtStart,
       };
     });
   }

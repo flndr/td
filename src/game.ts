@@ -51,7 +51,7 @@ import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from './abilities
 import { payoutSplit, payoutTimerStopped, treasuryView } from './abilities/treasury';
 import {
   ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_LEAD, AHEAD_PRICE, AGE_BOSS, SKIPPED_LEVELS, AGE_IDS, AGE_STEP, FAMILIES, FAMILY_IDS, FUTURE, SHOT_LOOK,
-  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, WORLD_CLOCK, ageDmgStep, clockAgeOfWave, clockIsAgeBossWave, clockLastWave, formId,
+  UPGRADES_PER_AGE, WORLD_ADVANCE_GAP, WORLD_CLOCK, ageDmgStep, clockAgeOfWave, clockFirstWave, clockIsAgeBossWave, clockLastWave, formId,
 } from './data/ages';
 import { TIERS, tierAt, type TierId } from './data/abilities';
 import {
@@ -890,6 +890,20 @@ export class Game implements GameApi {
     // the pick is used up for the old perk lists too (both flows count the same picks)
     this.itemChoiceList = null; this.choices = null; this.epicChoiceList = null;
     return true;
+  }
+
+  /**
+   * Tool helper (not part of GameApi; the sandbox, tests): makes this a game for LOOKING at machines, not for
+   * playing: plenty of gold, and the world in tree age `age` (index into MASTERY_RULES.worldAges), as if its
+   * first wave were about to be sent. Call it on a new game, before anything is built.
+   */
+  stage(age: number, gold = 1e15): void {
+    this.gold = gold;
+    const wa = Math.max(this.clock.firstAge, Math.min(FUTURE, MASTERY_FIRST_AGE + (Math.floor(age) || 0))) as AgeIx;
+    this.worldAge = wa;
+    this.wave = clockFirstWave(this.clock, wa) - 1;
+    this.measureWave(this.waveDef(this.wave + 1));
+    this.reframe();
   }
 
   /** Tool helper (not part of GameApi; the sandbox, the lab, tests): puts an item into the stash without a pick. */

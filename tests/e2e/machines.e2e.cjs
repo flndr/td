@@ -65,7 +65,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   // sheets and banners that open by themselves while the wave runs: an item pick is kept for later, a banner closed
   const clearModals = async () => {
     for (let i = 0; i < 6; i++) {
-      if (await has('.perk-later')) await tapS('.perk-later', 420);
+      if (await has('.perk-later')) { await wait(750); await tapS('.perk-later', 420); }
       else if (await has('.ag-banner-go')) await tapS('.ag-banner-go >> nth=-1', 420);
       else break;
     }
@@ -281,13 +281,13 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     const waiting = s.ms.filter((m) => m.left > 0).length;
     assert(waiting >= 1, 'no machine has points');
     assert(await has('.mh-pts'), 'no chip');
-    const txt = await page.locator('.mh-pts').innerText();
+    const txt = await page.locator('.mh-pts >> visible=true').first().innerText();
     assert(txt.includes(String(waiting)), 'chip says ' + txt + ', want ' + waiting);
     await shot('19-points-chip');
-    await tapS('.mh-pts', 500);
+    await tapS('.mh-pts >> visible=true', 500);
     const s1 = await st();
     assert(s.ms.find((m) => m.id === s1.sel && m.left > 0), 'chip did not select a machine with points');
-    const tiny = await small(['.mh-pts', '.ag-wa']);
+    const tiny = await small(['.mh-pts', '.mh-wa']);
     assert(tiny.length === 0, 'small targets: ' + tiny.join(', '));
     await closePanel();
   });
@@ -345,8 +345,12 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.btn.start', 500);
     assert((await st()).started, 'not started');
     for (let i = 0; i < 120; i++) { const s = await st(); if (s.picks > 0 || s.sheet === 'items') break; await wait(400); }
-    if (!(await has('.item-card'))) await tapS('.ag-hbadge.perk', 500);
+    if (!(await has('.item-card'))) await tapS('.ag-hbadge.perk >> visible=true', 500);
     assert((await page.locator('.item-card').count()) === 3, 'not three items');
+    // a tap right as the sheet appears must not take a card (the player was tapping something else)
+    await tapS('.item-card >> nth=1', 200);
+    assert((await st()).sheet === 'items', 'a card was taken inside the guard time');
+    await wait(800);
     await shot('23-item-pick');
     const name = await page.locator('.item-card .pc-name').first().innerText();
     await tapS('.item-card >> nth=0', 600);
@@ -379,12 +383,12 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.ms-item .ms-go', 500);
     const s = await st();
     assert(s.ms[0].items === 0 && s.stash === 1, 'not taken off: ' + JSON.stringify({ items: s.ms[0].items, stash: s.stash }));
-    assert(await has('.mh-stash'), 'no stash button in the HUD');
+    assert(await has('.mh-stash >> visible=true'), 'no stash button in the HUD');
     await shot('28-stash-hud');
     // and back on, from the stash button
     if ((await st()).sheet) await tapS('.ms-head .ag-sq', 400);
     await closePanel();
-    await tapS('.mh-stash', 550);
+    await tapS('.mh-stash >> visible=true', 550);
     await tapS('.ms-item .ms-go:not([disabled])', 550);
     await tile(B[0], B[1], 600);
     await tapS('.fit-bar .champ-ok', 600);
@@ -445,7 +449,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
       const s = await st();
       if (s.over) throw new Error('lost at wave ' + s.wave);
       if (s.banner) break;
-      if (s.sheet === 'items') { await tapS('.item-card >> nth=0', 380); continue; }
+      if (s.sheet === 'items') { await wait(750); await tapS('.item-card >> nth=0', 380); continue; }
       if (s.sheet === 'picked') { await tapS('.picked-btns .perk-later', 380); continue; }
       if (s.sheet) { await ev(() => window.__td.M.act().closeSheet()); continue; }
       // the player's part between waves: Level all (a tap), and the wave is called
@@ -492,7 +496,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     while (guard++ < 400) {
       const s = await st();
       if (s.overUi) break;
-      if (s.sheet === 'items') { await tapS('.perk-later', 380); continue; }
+      if (s.sheet === 'items') { await wait(750); await tapS('.perk-later', 380); continue; }
       if (s.banner) { await tapS('.ag-banner-go >> nth=-1', 380); continue; }
       await ff(30);
       await ev(() => { const g = window.__td.game; if (!g.over && g.canCall !== false) g.callWave(); });

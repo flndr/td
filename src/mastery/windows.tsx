@@ -102,11 +102,13 @@ export function Changes({ offer, title, catalogue }: { offer: SheetOffer | null;
   if (!offer) return null;
   const d: SheetDiff = changedOnly(diffOffer(offer));
   const itemName = (id: string | null): string => (id ? catalogue?.find((it) => it.id === id)?.name ?? id : 'empty');
+  // the headline is a summary whose figures come and go with what the machine runs: one that leaves is not a loss
+  const head = d.headline.filter((l) => l.tone !== 'gone');
   return (
     <div class="mt-ch">
       <span class="mt-lbl">{title}</span>
       {d.changes === 0 && <p class="mt-ch-none">Nothing on the sheet changes.</p>}
-      {d.headline.length > 0 && <div class="mt-ch-head">{d.headline.map((l) => <LineRow key={l.key} l={l} big />)}</div>}
+      {head.length > 0 && <div class="mt-ch-head">{head.map((l) => <LineRow key={l.key} l={l} big />)}</div>}
       {d.sections.map((s) => <SectionBlock key={s.id} s={s} />)}
       {d.slots.map((sl) => (
         <div key={sl.slot} class="mt-ch-line is-changed">
@@ -344,12 +346,14 @@ export interface ItemWindowProps {
   /** Fitting it (not fitted) or taking it off (fitted): the sheet before and after. */
   offer: SheetOffer | null;
   catalogue: readonly ItemDef[];
+  /** Seconds the machine's weapons pause when it is taken off. Default: ITEM_RULES.unfitPause. */
+  pause?: number;
   onClose: () => void;
   onFit?: () => void;
   onTakeOff?: () => void;
 }
 
-export function ItemWindow({ item, build: b, slot, check, offer, catalogue, onClose, onFit, onTakeOff }: ItemWindowProps): JSX.Element {
+export function ItemWindow({ item, build: b, slot, check, offer, catalogue, pause = ITEM_RULES.unfitPause, onClose, onFit, onTakeOff }: ItemWindowProps): JSX.Element {
   const lane = item.mastery ? TREE.lane[item.mastery] : null;
   const runsLane = !lane || b.nodes.includes(lane.core[0].id);
   const fitted = slot !== null;
@@ -361,7 +365,7 @@ export function ItemWindow({ item, build: b, slot, check, offer, catalogue, onCl
       actions={
         fitted
           ? (onTakeOff
-            ? <button class="mt-big mt-big-refund" onClick={onTakeOff}>Take off<small>slot {slot + 1} is free again{ITEM_RULES.unfitPause > 0 ? ` · weapons pause ${ITEM_RULES.unfitPause} s` : ''}</small></button>
+            ? <button class="mt-big mt-big-refund" onClick={onTakeOff}>Take off<small>slot {slot + 1} is free again{pause > 0 ? ` · weapons pause ${pause} s` : ''}</small></button>
             : <button class="mt-big" disabled>Fitted<small>in slot {slot + 1}</small></button>)
           : why || !onFit
             ? <button class="mt-big" disabled>Cannot be fitted<small>{why || 'Fitting is not offered here.'}</small></button>

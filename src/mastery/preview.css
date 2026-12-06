@@ -2,3 +2,6 @@
 html, body { margin: 0; height: 100%; background: #0a0f18; overflow: hidden; overscroll-behavior: none; }
 #app { height: 100vh; height: 100dvh; }
 body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* mastery.html?as=game: the screen in a 480 px column over a stand-in for the board */
+.mt-gamelike { height: 100%; display: flex; justify-content: center; background: repeating-linear-gradient(45deg, #2f3f1f 0 18px, #33451f 18px 36px); }
+.mt-gamelike-col { position: relative; width: 100%; max-width: 480px; height: 100%; }

@@ -4,7 +4,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { PresetBuild } from './contract';
-import { ITEM_RULES } from './data/items';
+import { ITEMS, ITEM_RULES } from './data/items';
 import { MASTERY_RULES, PRESET_BUILDS } from './data/rules';
 import { MachineScreen } from './embed';
 import { CloseI, CopyI, GoldI, LaneGlyph, NextI, PlayI, PresetI, ResetI, ShareI, SkipI, UndoI } from './glyphs';
@@ -198,8 +198,61 @@ function PreviewExtra({ real }: { real: boolean }): JSX.Element {
   );
 }
 
+/** mastery.html?as=game: the same screen with only what the game passes it (a close button, a purse, a stash, no
+ *  preview controls), in a 480 px column as the game's shell has it. For checking the embed. */
+const AS_GAME = ((): boolean => { try { return /[?&]as=game\b/.test(location.search); } catch { return false; } })();
+
+function GameLike(): JSX.Element {
+  const b = build.value;
+  const numbers = numbersFor(b);
+  const [gold, setGold] = useState(25000);
+  const [stash, setStash] = useState<readonly string[]>(() => ITEMS.filter((it) => it.kind === 'fit').slice(0, 9).map((it) => it.id));
+  const price = (c: number): { levels: number; cost: number } => {
+    let levels = 0, cost = 0;
+    const want = isFinite(c) ? c : 999;
+    while (levels < want && cost + levelGold(b.level + levels + 1) <= gold) { cost += levelGold(b.level + levels + 1); levels++; }
+    return { levels, cost: levels ? cost : levelGold(b.level + 1) };
+  };
+  return (
+    <div class="mt-gamelike">
+      <div class="mt-gamelike-col">
+        <MachineScreen
+          build={b}
+          frame={b.worldAge}
+          gold={gold}
+          sheet={numbers.sheet()}
+          offer={(n) => numbers.nodeOffer(n)}
+          quote={() => ({ refundPause: 2 })}
+          levelQuote={price}
+          levelOffer={(c) => numbers.levelOffer(Math.max(1, price(c).levels))}
+          stash={stash}
+          itemOffer={(it, slot) => numbers.itemOffer(it, slot)}
+          takeOffOffer={(slot) => numbers.takeOffOffer(slot)}
+          onFit={(it, slot) => { if (fitItem(it, slot)) setStash(stash.filter((id) => id !== it)); }}
+          onTakeOff={(slot) => { const id = b.items?.[slot]; if (id && takeOff(slot)) setStash([...stash, id]); }}
+          onBuy={(n) => buyNode(n)}
+          onRefund={(n) => refundNode(n)}
+          onBuyLevel={(c) => { const q = price(c); if (q.levels) { setGold(gold - q.cost); setLevel(b.level + q.levels); } }}
+          onClose={() => say('The game would close the tree here')}
+          plan={plan.value}
+          planName={planName.value}
+          onFollow={(p, name) => follow(p, name)}
+          onCopy={() => copyText(encode(build.value), null).then((ok) => (ok ? 'Build copied' : encode(build.value)))}
+          onPaste={(code) => loadText(code).text}
+          message={message.value}
+        />
+      </div>
+    </div>
+  );
+}
+
 // ---------- the page ----------
 export function App(): JSX.Element {
+  if (AS_GAME) return <GameLike />;
+  return <PreviewPage />;
+}
+
+function PreviewPage(): JSX.Element {
   const b = build.value;
   const numbers = numbersFor(b);
   const preset = PRESET_BUILDS.find((p) => p.id === presetId.value && p.nodes.length === b.nodes.length);

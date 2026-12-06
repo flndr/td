@@ -9,7 +9,7 @@ import type { ItemId, MachineSheet, MasteryId, NodeId, SheetEffect, SheetOffer, 
 import { ITEMS } from './data/items';
 import { MASTERY_RULES } from './data/rules';
 import {
-  TREE, coreCount, itemSlots, lanesOf, levelCap, machinePair, numeral, overdriveAt, pointsAt, pointsLeft, routeTo, spent, type MachineBuild,
+  TREE, coreCount, itemSlots, lanesOf, levelCap, machinePair, numeral, overdriveAt, pointsLeft, routeTo, type MachineBuild,
 } from './model';
 
 export interface Numbers {
@@ -67,7 +67,6 @@ function standIn(b: MachineBuild): MachineSheet {
   const machine: StatLine[] = [
     line('level', 'Level', b.level, String(b.level)),
     line('levelmul', 'Power from levels', levelMul, `x${levelMul.toFixed(2)}`, 'higher', `Every level multiplies damage and payouts by ${(1 + R.perLevel.damagePct / 100).toFixed(2)}.`),
-    line('points', 'Mastery points', pointsAt(b.level, b.worldAge), `${spent(b)} of ${pointsAt(b.level, b.worldAge)} spent`, 'none'),
   ];
   if (overdriveAt(b.level, b.worldAge) > 0) machine.push(line('overdrive', 'Overdrive levels', overdriveAt(b.level, b.worldAge), String(overdriveAt(b.level, b.worldAge)), 'none', `Levels above the cap of ${levelCap(b.worldAge)}: power, no point.`));
   if (focusPct > 0) machine.push(line('focus', 'Focus', focusPct, `+${focusPct}%`, 'higher', 'One mastery only: every spare point adds to its damage and payouts.'));

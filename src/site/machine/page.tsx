@@ -14,7 +14,7 @@ import { SiteNav } from '../shared/nav';
 import { BoardMachine, Layers, preloadFrames } from './art';
 import { Phones } from './phones';
 import {
-  FRAMES, LANE_IDS, SITE_ROOT, ageCaps, defaultState, focusOf, gold, itemsByRarity, laneOrdered, makeHash, mountPair, overdriveExample,
+  FRAMES, LANE_IDS, SITE_ROOT, ageCaps, defaultState, focusOf, gold, groupOf, itemGroups, laneOrdered, makeHash, mountPair, overdriveExample,
   parseHash, pointFacts, presetBuild, priceCurve, range, shownPresets, slotSteps, toggleMount, type PageState,
 } from './data';
 import type { Live } from './live';
@@ -150,7 +150,7 @@ function Grows({ mount }: { mount: readonly MasteryId[] }): JSX.Element {
         <h2 id="mc-grows" class="s-h2">Gold in, power out</h2>
         <div class="mc-blks">
           <Block n={1} id="levels" title="Levels" big={<><b>+{R.perLevel.damagePct}%</b> a level</>}>
-            <p>Gold buys levels. Each one is a mastery point and makes everything the machine fires {R.perLevel.damagePct}% stronger, compounding. Levels never end; the price climbs.</p>
+            <p>Gold buys levels. Each one is a mastery point and makes everything the machine fires {R.perLevel.damagePct}% stronger, compounding. The price climbs, and levels never end: past the age's cap they go on as <b>overdrive levels</b>, power without a point (block 5).</p>
             <PriceChart />
           </Block>
           <Block n={2} id="points" title="Points and the cap" big={<>holds <b>{pf.cap}</b> of <b>{pf.tree}</b> points</>}>
@@ -161,14 +161,14 @@ function Grows({ mount }: { mount: readonly MasteryId[] }): JSX.Element {
             <p>Any {pf.maxLanes} of the {pf.lanes} masteries go together, and every pair has {pf.pairNodes} combination nodes of its own: things neither mastery does alone.
               {pair ? <> Your mounted pair is <b>{pair.name}</b>.</> : null}</p>
             <div class="mc-dots" aria-hidden="true">{TREE.lanes.map((l) => <span key={l.id} style={{ color: l.colour }}><LaneGlyph id={l.id} size={20} /></span>)}</div>
-            <p class="mc-links"><a href={root + 'masteries/'}>The {pf.lanes} masteries</a> · <a href={root + 'combinations/'}>The combinations</a></p>
+            <p class="mc-links"><a href={root + 'masteries/'}>The {pf.lanes} masteries</a><a href={root + 'combinations/'}>The combinations</a></p>
           </Block>
           <Block n={4} id="focus" title="Focus" big={<><b>+{R.focus?.pctPerPoint ?? 0}%</b> a spare point</>}>
             <p>A machine that runs one mastery gives it its undivided attention: every point it has not spent makes its weapon {R.focus?.pctPerPoint ?? 0}% stronger. A second mastery ends it.</p>
             {solo && fo && fo.pct > 0 && <p class="mc-eg"><b>{solo.name}</b> runs {lane(lanesOf(presetBuild(solo))[0]).title} alone with {fo.spare} spare points: <b class="mc-up">Focus +{fo.pct}%</b>.</p>}
           </Block>
           <Block n={5} id="overdrive" title="Overdrive" big={<>gold <b>never</b> dead-ends</>}>
-            <p>Past the cap, gold still buys levels: the same {R.perLevel.damagePct}%, no point yet. {od.next ? <>When the {od.next} begins, they turn into points.</> : null} Above level {pf.cap} they stay overdrive for ever.</p>
+            <p>Overdrive levels are the levels a machine buys past its age's cap: the same {R.perLevel.damagePct}% power each, but no point yet. {od.next ? <>When the {od.next} begins, they turn into points.</> : null} Above level {pf.cap} they stay overdrive for ever.</p>
             <p class="mc-eg">Level <b>{od.level}</b> in the {od.age}: <b>{od.cap}</b> points + <b class="mc-od">{od.over} overdrive</b>.</p>
           </Block>
         </div>
@@ -214,7 +214,7 @@ function PriceChart(): JSX.Element {
           </g>
         ))}
         <text x={x(1)} y={H - 6} class="mc-ax">level 1</text>
-        <text x={W - Rm} y={H - 6} class="mc-ax" text-anchor="end">overdrive</text>
+        <text x={W - Rm} y={H - 6} class="mc-ax" text-anchor="end">past the cap</text>
       </svg>
       <figcaption>
         {caps.map((c) => <span key={c.ix}>Level {c.cap}: <b>{gold(c.gold)}</b> gold</span>)}
@@ -356,7 +356,7 @@ function SecView({ s, fold, pair }: { s: SheetSection; fold?: boolean; pair?: re
 
 function Items({ live, preset }: { live: Live | null; preset: typeof PRESET_BUILDS[number] }): JSX.Element {
   const [pick, setPick] = useState<string | null>(null);
-  const groups = itemsByRarity();
+  const groups = itemGroups();
   const steps = slotSteps();
   const b = presetBuild(preset);
   const it = ITEMS.find((x) => x.id === pick) ?? null;
@@ -365,7 +365,7 @@ function Items({ live, preset }: { live: Live | null; preset: typeof PRESET_BUIL
       <div class="s-wrap">
         <span class="s-kick">Items</span>
         <h2 id="mc-items" class="s-h2">Fitted to one machine</h2>
-        <p class="s-lead">Items picked up during a run are fitted to one machine and work for it alone. The slots open with its level. Tap an item to see what it would change on <b>{preset.name}</b>.</p>
+        <p class="s-lead">Items picked up during a run go into the stash. Most are fitted to one machine and work for it alone, in slots that open with its level; a few are used once from the stash. Tap an item to see what it would change on <b>{preset.name}</b>.</p>
         <Phones row label="Picking and fitting an item in the game" shots={[
           { file: 'machines-screen-item-pick.webp', caption: 'A level-up: pick one of three' },
           { file: 'machines-screen-fit-now.webp', caption: 'Fit it now, or keep it in the stash' },
@@ -376,19 +376,21 @@ function Items({ live, preset }: { live: Live | null; preset: typeof PRESET_BUIL
           {steps.map((s) => <li key={s.level} class={b.level >= s.level ? 'on' : ''}><b>{s.slots}</b><span>from level {s.level}</span></li>)}
         </ol>
         {groups.map((g) => (
-          <div key={g.rarity} class={'mc-rar is-' + g.rarity}>
-            <h3 class="mc-rar-h">{RARITY_WORD[g.rarity] ?? g.rarity} <span>{g.items.length}</span></h3>
+          <div key={g.key} class={'mc-rar is-' + (g.rarity ?? 'use')}>
+            <h3 class="mc-rar-h">{g.rarity ? `${RARITY_WORD[g.rarity] ?? g.rarity}, fitted` : 'Used once from the stash'} <span>{g.items.length}</span></h3>
+            {!g.rarity && <p class="mc-note mc-rar-note">These go on no machine: using one spends it at once.</p>}
             <div class="mc-items">
               {g.items.map((x) => (
                 <button key={x.id} type="button" class={'mc-it is-' + x.rarity + (pick === x.id ? ' on' : '')} aria-expanded={pick === x.id}
                   style={x.mastery ? { '--c': lane(x.mastery).colour } : undefined} onClick={() => setPick(pick === x.id ? null : x.id)}>
                   <b>{x.name}</b>
+                  {x.kind !== 'fit' && <span class="mc-it-kind">{RARITY_WORD[x.rarity] ?? x.rarity} · used once</span>}
                   {x.mastery && <span class="mc-it-lane"><LaneGlyph id={x.mastery} size={14} />{lane(x.mastery).title}</span>}
                   <span class="mc-it-line">{x.line}</span>
                 </button>
               ))}
             </div>
-            {it && it.rarity === g.rarity && <Offer item={it} live={live} preset={preset} b={b} onClose={() => setPick(null)} />}
+            {it && groupOf(it) === g.key && <Offer item={it} live={live} preset={preset} b={b} onClose={() => setPick(null)} />}
           </div>
         ))}
       </div>
@@ -429,7 +431,7 @@ function Offer({ item, live, preset, b, onClose }: { item: ItemDef; live: Live |
   return (
     <div class={'mc-offer is-' + item.rarity} role="region" aria-label={`${item.name} on ${preset.name}`}>
       <div class="mc-offer-h">
-        <div><span class="s-lbl">{RARITY_WORD[item.rarity] ?? item.rarity} item on {preset.name}</span><h4>{item.name}</h4></div>
+        <div><span class="s-lbl">{RARITY_WORD[item.rarity] ?? item.rarity} item · {item.kind === 'fit' ? `fitted to one machine: here ${preset.name}` : 'used once from the stash'}</span><h4>{item.name}</h4></div>
         <button type="button" class="mc-x" onClick={onClose} aria-label="Close">×</button>
       </div>
       <p class="mc-offer-rule">{item.rule}</p>

@@ -776,7 +776,7 @@ export class Game implements GameApi {
       out.after = view(t);
       const cv = t.hk.cardVars;
       if (cv) for (let k = 0; k < cv.length; k++) cv[k](t, vars, this.ctx);
-      out.numbers = cardLine(n.tierId, vars);
+      out.numbers = cardLine(n.tierId, vars, MASTERY_RULES.text[n.tierId]?.card);
     }
     t.grade = save.grade;
     t.paths = save.paths;
@@ -1373,7 +1373,8 @@ export class Game implements GameApi {
    * placeholder cannot be filled. Changes the module for a moment and puts it back (as pickOffer does).
    */
   private standingNumbers(t: TowerX, p: PathIx, k: number, tid: TierId): string {
-    if (!TIERS[tid].cardNumbers) return '';
+    const tpl = MASTERY_RULES.text[tid]?.card ?? TIERS[tid].cardNumbers;
+    if (!tpl) return '';
     const own = t.paths[p], hk = t.hk, st = cloneStats(t.s);
     t.paths[p] = k - 1;
     t.hk = buildHooks(t);
@@ -1387,7 +1388,7 @@ export class Game implements GameApi {
     Object.assign(t.s, st);
     const cv = t.hk.cardVars;
     if (cv) for (let i = 0; i < cv.length; i++) cv[i](t, vars, this.ctx);
-    const line = cardLine(tid, vars);
+    const line = cardLine(tid, vars, tpl);
     return line.indexOf('?') >= 0 ? '' : standing(line);
   }
 

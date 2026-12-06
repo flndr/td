@@ -22,6 +22,12 @@ import { Hex, ItemIcon, RARITY_WORD } from './windows';
 const RULES = MASTERY_RULES;
 const EMPTY: ReadonlySet<string> = new Set();
 
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** A small number in words ("two"), digits past ten. */
+export const numberWord = (n: number): string => WORDS[n] ?? String(n);
+/** How many masteries a machine runs, from the rules, in the site's one wording: "at most two" ("one" when one). */
+export const lanesWords = (): string => (maxLanes() === 1 ? 'one' : `at most ${numberWord(maxLanes())}`);
+
 /** Focus (rules.focus): what a one-mastery machine gets for its unspent points, in percent; 0 when it does not apply. */
 export function focusPct(b: MachineBuild, left: number): number {
   const per = RULES.focus?.pctPerPoint ?? 0;
@@ -260,7 +266,7 @@ export function MachineSheetView({ build: b, frame, artBase, name, pointsLeft, s
         </div>
         <p class="mt-limit">
           {run.length === 0
-            ? `A machine runs ${maxLanes()} of the ${TREE.lanes.length} masteries and never holds more than ${RULES.pointCap} points.`
+            ? `A machine runs ${lanesWords()} of the ${numberWord(TREE.lanes.length)} masteries and never holds more than ${RULES.pointCap} points.`
             : <>This machine holds <b>{have}</b> points. {run.length >= 2 ? 'Its two lanes and their combination cost' : 'Its lane costs'} <b>{ownTotal}</b> in all, and no machine ever holds more than {RULES.pointCap}: it cannot have everything.</>}
         </p>
       </div>
@@ -374,7 +380,7 @@ export function CombosView({ build: b, wide, onPair, note }: CombosViewProps): J
       <div class="mt-cv-head">
         <span class="mt-kick">{TREE.pairs.length} combinations</span>
         <h2>Every two masteries fuse</h2>
-        <p>A machine runs {maxLanes() === 2 ? 'two' : maxLanes()} masteries. Which two decides its combination lane: three nodes that neither mastery has alone.{withNodes < TREE.pairs.length ? ` ${withNodes} of the ${TREE.pairs.length} pairs are written so far.` : ''}</p>
+        <p>A machine runs {lanesWords()} masteries. Which two it runs decides its combination lane: three nodes that neither mastery has alone.{withNodes < TREE.pairs.length ? ` ${withNodes} of the ${TREE.pairs.length} pairs are written so far.` : ''}</p>
         {note}
       </div>
       {/* at phone width the grid keeps 44 px cells and scrolls sideways inside this box, never the page */}
@@ -463,7 +469,7 @@ export function MasteryPicker({ build: b, statuses, left, onPick }: MasteryPicke
         <h2>{first ? 'Choose what this machine is' : `Fuse ${base!.title} with a second mastery`}</h2>
         <p>
           {first
-            ? `A machine runs ${maxLanes() === 2 ? 'two' : maxLanes()} masteries at most. The first costs ${pts(installCost(0))} to install; the second decides which combination the two make.`
+            ? `A machine runs ${lanesWords()} masteries. The first costs ${pts(installCost(0))} to install; the second decides which combination the two make.`
             : `Each choice makes another combination with ${base!.title}. It costs ${pts(installCost(1))}, and the lane can stay empty: a one-mastery machine is a specialist.`}
         </p>
         {focus > 0 && <p class="mt-focus is-warn"><b>Focus +{focus}%</b> ends the moment a second mastery is installed.</p>}

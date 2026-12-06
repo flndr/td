@@ -178,3 +178,21 @@
 .en-agecard-t b { font-size: 17px; color: var(--s-cream); }
 .en-agecard-t small { font-size: 12px; color: var(--s-muted); }
 .en-agecard-boss { font-size: 15px; font-weight: 700; color: var(--s-gold); }
+
+/* inline links in the intro: a 44 px tall touch area without moving the text */
+.en-hero .s-lead a { display: inline-block; padding: 11px 5px; margin: -11px -5px; }
+
+/* short and narrow phones: a slimmer wave bar, and its last line fits */
+@media (max-width: 400px) {
+  .en-bar-in { gap: 6px; }
+  .en-step { width: 44px; height: 44px; }
+  .en-wv-in { width: 62px; }
+  .en-bar-age { margin-left: 2px; }
+  .en-bar-next { font-size: 11px; }
+}
+@media (max-height: 620px) {
+  .en { --en-bar-h: 56px; }
+  .en-bar-in { padding-top: 4px; padding-bottom: 4px; }
+  .en-step { height: 44px; }
+  .en-wv .s-lbl { display: none; }
+}

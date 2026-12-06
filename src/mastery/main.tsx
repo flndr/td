@@ -39,6 +39,22 @@ if (import.meta.env.VITE_SITE) {
     set();
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(nav);
   });
+  // on a short screen (640 px or less, where the screen keeps its compact layout either way) the site's bar slides
+  // away while the tree is scrolled down and comes back on the way up or at the top: more room for the tree, and
+  // the menu is one small scroll away
+  const root = document.documentElement;
+  let last = 0;
+  const hide = (on: boolean): void => { if (root.classList.contains('mt-navhide') !== on) root.classList.toggle('mt-navhide', on); };
+  document.addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLElement) || !el.classList.contains('mt-scroll')) return;
+    const y = el.scrollTop, dy = y - last;
+    last = y;
+    if (window.innerHeight > 640) { hide(false); return; }
+    if (dy > 6 && y > 60) hide(true);
+    else if (dy < -6 || y < 12) hide(false);
+  }, true);
+  window.addEventListener('resize', () => { if (window.innerHeight > 640) hide(false); });
 }
 
 // read-only hook for automated checks

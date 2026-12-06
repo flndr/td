@@ -98,7 +98,7 @@ export const ITEMS: readonly ItemDef[] = [
     numbers: { health_share: 0.1 } },
   { id: 'echo-chamber', name: 'Echo Chamber', rarity: 'epic', kind: 'fit', perk: 'echo',
     line: 'Every shot of this machine has a 20% chance to fire twice.',
-    rule: 'Each shot of each weapon on this machine has a 20% chance to fire a second time at once (shells, strikes, pulses and pool throws too). Echoed shots count for every "every Nth shot" tier and synergy, as before.',
+    rule: 'Each shot of each weapon on this machine has a 20% chance to fire a second time at once (shells, strikes, pulses and pool throws too). Echoed shots count for every "every Nth shot" tier and combination.',
     numbers: { chance: 0.2 } },
   // New effect (the old Interest paid 3% of the gold HELD after each wave: a reward for not spending, against the
   // first pillar). No `perk`: the simulation has to build this one.

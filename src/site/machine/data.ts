@@ -187,6 +187,15 @@ export function itemsByRarity(list: readonly ItemDef[] = ITEMS): { rarity: ItemR
   return out;
 }
 
+export interface ItemGroup { key: string; kind: ItemDef['kind']; rarity: ItemRarity | null; items: ItemDef[] }
+/** The items as the game files them: the fitted ones by rarity, then those used once from the stash. */
+export function itemGroups(list: readonly ItemDef[] = ITEMS): ItemGroup[] {
+  const fit: ItemGroup[] = itemsByRarity(list.filter((i) => i.kind === 'fit')).map((g) => ({ key: 'fit-' + g.rarity, kind: 'fit', rarity: g.rarity, items: g.items }));
+  const use = list.filter((i) => i.kind !== 'fit');
+  return use.length ? [...fit, { key: 'use', kind: 'use', rarity: null, items: use }] : fit;
+}
+export const groupOf = (it: ItemDef): string => (it.kind === 'fit' ? 'fit-' + it.rarity : 'use');
+
 // ---------- formatting ----------
 
 /** 1234 -> "1,234"; 2_920_000 -> "2.92M"; 178_000 -> "178k" (at most three significant digits above 10,000). */

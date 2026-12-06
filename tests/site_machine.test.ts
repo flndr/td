@@ -9,7 +9,7 @@ import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
 import { TREE, itemSlots, lanesOf, levelCap, levelGold, maxLanes, presetProblems } from '../src/mastery/model';
 import { MACHINE_BOARD } from '../src/art/machine';
 import {
-  FRAMES, LANE_IDS, ageCaps, defaultState, focusOf, gameArt, gold, itemsByRarity, laneOrdered, machineArtBase, makeHash, mountBuild,
+  FRAMES, LANE_IDS, ageCaps, groupOf, itemGroups, defaultState, focusOf, gameArt, gold, itemsByRarity, laneOrdered, machineArtBase, makeHash, mountBuild,
   overdriveExample, parseHash, pointFacts, presetBuild, priceCurve, shownPresets, slotSteps, toggleMount,
 } from '../src/site/machine/data';
 import { live } from '../src/site/machine/live';
@@ -113,6 +113,12 @@ describe('machine page: items', () => {
     const g = itemsByRarity();
     expect(g.flatMap((x) => x.items).length).toBe(ITEMS.length);
     for (const x of g) for (const it of x.items) expect(it.rarity).toBe(x.rarity);
+  });
+  test('items are filed by their real kind: fitted by rarity, used once apart', () => {
+    const g = itemGroups();
+    expect(g.flatMap((x) => x.items).length).toBe(ITEMS.length);
+    for (const x of g) for (const it of x.items) { expect(it.kind).toBe(x.kind); expect(groupOf(it)).toBe(x.key); if (x.rarity) expect(it.rarity).toBe(x.rarity); }
+    expect(g.filter((x) => x.kind !== 'fit').flatMap((x) => x.items).map((i) => i.id).sort()).toEqual(ITEMS.filter((i) => i.kind !== 'fit').map((i) => i.id).sort());
   });
   test('gold reads short', () => {
     expect(gold(100)).toBe('100');

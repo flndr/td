@@ -138,11 +138,12 @@ function ItemCard({ d, onClick, delay }: { d: ItemDef; onClick: () => void; dela
   );
 }
 function ItemsSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'items' }> }): JSX.Element {
-  const title = sh.epic ? 'EPIC ITEM' : `LEVEL ${sh.level}`;
+  // the PLAYER's level (the board is full of machine levels): said so in the heading
+  const title = sh.epic ? 'EPIC ITEM' : `PLAYER LEVEL ${sh.level}`;
   return (
-    <div class="ov ov-perk" role="dialog" aria-label={`${title}: choose an item`}>
+    <div class="ov ov-perk item-ov" role="dialog" aria-label={sh.epic ? 'Epic item: choose one' : `You reached player level ${sh.level}: choose an item`}>
       <div class="perk-head">
-        <span class={'perk-lv' + (sh.epic ? ' epic' : '')}>{title}</span>
+        <span class={'perk-lv' + (sh.epic ? ' epic' : ' player')}>{title}</span>
         <span class="perk-sub">Choose one item{sh.more > 0 ? ` · ${sh.more} more after this` : ''}</span>
         {sh.more > 0 && !sh.intro && <span class="perk-intro pick-flow">One tap a pick: the next three come up at once.</span>}
         {!sh.last && <span class="perk-intro">{sh.intro
@@ -169,7 +170,7 @@ function ItemsSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'items' }> }): JSX.E
 function PickedSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'picked' }> }): JSX.Element {
   const d = sh.item;
   return (
-    <div class="ov ov-perk" role="dialog" aria-label={`${d.name} is in your stash`}>
+    <div class="ov ov-perk item-ov" role="dialog" aria-label={`${d.name} is in your stash`}>
       <div class="perk-head">
         <span class="perk-sub">IN YOUR STASH</span>
         <span class="item-name big" style={{ '--rc': RARITY_COLOUR[d.rarity] }}><ItemMark rarity={d.rarity} size={30} /><span class="pc-name">{d.name}</span></span>

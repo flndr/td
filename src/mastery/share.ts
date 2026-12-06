@@ -5,7 +5,7 @@ import { effect } from '@preact/signals';
 import { ITEMS } from './data/items';
 import { PRESET_BUILDS } from './data/rules';
 import { TREE, ageName, coreCount, decode, encode, lanesOf, levelCap, machineName, numeral, overdriveAt, pointsAt, pointsSpent, type MachineBuild } from './model';
-import { build, firstPreset, playing, presetId, quickBuy, replaceBuild, say, showPreset } from './store';
+import { build, firstPreset, playing, presetId, quickBuy, replaceBuild, say, showHintOnce, showPreset } from './store';
 
 const STORE = 'aod-mastery-v1';
 
@@ -108,7 +108,7 @@ export function initShare(): void {
     const p = firstPreset();
     if (p) {
       showPreset(p, false);
-      say(`This is the preset "${p.name}". Tap any socket to see what it changes; Presets has ${PRESET_BUILDS.length} machines to watch being built.`);
+      showHintOnce(`This is the preset "${p.name}". Tap any socket to see what it changes. Presets has ${PRESET_BUILDS.length} machines to watch being built.`);
     } else replaceBuild({ level: levelCap(0), worldAge: 0, nodes: [] }, false);
   }
   try { window.addEventListener('hashchange', () => { if (/AOM1\./i.test(location.hash) && location.hash.slice(1) !== encode(build.value)) { const r = loadText(location.hash); say(r.text); } }); } catch { /* viewer */ }

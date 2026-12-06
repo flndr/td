@@ -174,9 +174,9 @@ function Hero() {
           </p>
           <div class="hero-lanes" role="group" aria-label={`Masteries: pick up to ${words(MACHINE.maxLanes)}`}>
             {L.map((l) => (
-              <button key={l.id} type="button" aria-pressed={mods.includes(l.id)} title={l.title} aria-label={l.title}
+              <button key={l.id} type="button" aria-pressed={mods.includes(l.id)}
                 style={{ '--c': l.colour }} onClick={() => toggle(l.id)}>
-                <LaneGlyph id={l.id} size={22} />
+                <LaneGlyph id={l.id} size={20} /><span>{l.title}</span>
               </button>
             ))}
           </div>
@@ -474,7 +474,8 @@ function Status() {
           </div>
         </div>
         <aside class="classic" aria-label="The classic game">
-          <p><b>The classic game.</b> Before the {MACHINE.name.toLowerCase()} there were eight tower types and six ages, from the Stone Age on. That version stays playable. <a href={ROOT + 'classic/'}>Play the classic game</a></p>
+          <p><b>The classic game.</b> Before the {MACHINE.name.toLowerCase()} there were eight tower types and six ages, from the Stone Age on. That version stays playable.</p>
+          <a class="s-btn classic-btn" href={ROOT + 'classic/'}>Play the classic game</a>
         </aside>
       </div>
     </section>

@@ -83,6 +83,8 @@ export function Title() {
       <div class="ttl">
         <h1 class="ttl-plate"><span class="l1">{a}</span><span class="l2">{b ?? ''}</span></h1>
         <p class="tag">{mm ? 'One machine, your build: hold the gate from steam into the future' : 'Hold the gate from the Stone Age to the Future'}</p>
+        {/* The classic tower game on the website (classic/): it says what it is, and where the new game is. */}
+        {!mm && inSite.value && <p class="ttl-classic">The classic tower game. The new machine game is under <a href="../play/">Play</a>.</p>}
       </div>
       <div class="ttl-foot">
         <div class="ttl-stats">
@@ -157,7 +159,7 @@ export function PauseMenu() {
     <div class="ov ov-pause" role="dialog" aria-label="Paused">
       <div class="menu">
         <h2 class="menu-h">PAUSED</h2>
-        <p class="menu-sub">Wave {fmt(Math.max(1, wave.value))} · {ageName(worldAge.value)} · {M.on.value ? `${M.boardCount.value} ${M.boardCount.value === 1 ? 'machine' : 'machines'}` : `Tech ${ageName(techLevel.value).replace(/ Age$/, '')}`} · Level {fmt(level.value)}<br />PLAN keeps the game paused so you can build and {M.on.value ? 'level up' : 'upgrade'}</p>
+        <p class="menu-sub">Wave {fmt(Math.max(1, wave.value))} · {ageName(worldAge.value)} · {M.on.value ? `${M.boardCount.value} ${M.boardCount.value === 1 ? 'machine' : 'machines'}` : `Tech ${ageName(techLevel.value).replace(/ Age$/, '')}`} · {M.on.value ? 'Your level' : 'Level'} {fmt(level.value)}<br />PLAN keeps the game paused so you can build and {M.on.value ? 'level up' : 'upgrade'}</p>
         <div class="menu-row">
           <button class="btn big primary" onClick={() => act().resume()}><PlayIcon size={18} />RESUME</button>
           <button class="btn big plan" onClick={() => act().plan()}>PLAN</button>

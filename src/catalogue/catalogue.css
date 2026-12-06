@@ -478,3 +478,9 @@ html.cb-site .cb-list.is-lane { min-height: calc(100vh - 110px - var(--site-navh
   .cb-phone .cb-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .cb-phone .cb-lh { max-width: 640px; }
 }
+/* the site build: an idea is read, not starred */
+.cb-idea.is-plain { margin: 0; padding: 9px 12px; border-style: solid; border-color: var(--hair); color: var(--muted); }
+/* the site build on a short screen: the search and mastery bar scrolls with the page (the site's bar stays) */
+@media (max-height: 720px) { html.cb-site .cb-phone .cb-top { position: relative; top: auto; } }
+/* at 360 px the eight mastery chips stay 44 px wide: the bar's side padding gives way */
+@media (max-width: 370px) { .cb-phone .cb-top { padding-left: calc(var(--sal) + 4px); padding-right: calc(var(--sar) + 4px); } .cb-phone .cb-mx { padding-left: calc(var(--sal) + 4px); padding-right: calc(var(--sar) + 4px); } }

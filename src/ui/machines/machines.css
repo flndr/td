@@ -249,6 +249,11 @@
 .item-name { display: flex; align-items: center; gap: 8px; }
 .item-name.big .pc-name { font-size: 24px; }
 .ov-perk .perk-intro { margin-top: 4px; }
+/* an item pick: the PLAYER's level in its heading (longer than the classic "LEVEL 2"), and a darker backdrop, so the
+   HUD's pills do not read through the heading while the sheet fades in */
+.ov-perk.item-ov { background: rgba(5, 6, 14, 0.9); }
+.ov-perk.item-ov > .perk-later { box-shadow: 0 0 0 8px rgba(5, 6, 14, 0.9); }
+.perk-lv.player { font-size: 24px; letter-spacing: 0.1em; }
 .picked-btns { width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .picked-note { font-size: 13px; line-height: 17px; color: #c3c9e6; text-align: center; }
 .btn.big.primary:disabled { opacity: 0.5; }

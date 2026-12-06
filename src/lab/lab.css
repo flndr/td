@@ -330,3 +330,15 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   .lab-editing .lab-ctl { display: flex; }
   .lab-lane-s { grid-template-columns: repeat(6, auto); justify-content: space-between; }
 }
+
+/* ===== review fixes: plain version line, 44 px targets everywhere, all measures in view ===== */
+.lab-ver { margin: 0 2px 10px; font-size: 10px; line-height: 14px; color: #6f789f; font-variant-numeric: tabular-nums; }
+.lab-dup { min-height: 44px; height: 44px; }
+.lab-dup::after { display: none; }
+.lab-lane-nb { width: 44px; height: 44px; margin: -9px -9px -9px -9px; padding: 0; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.lab-lane-nb .lab-lane-n { width: 26px; height: 26px; font-size: 13px; }
+.lab-lane-nb::after { display: none; }
+.lab-tabs { flex-wrap: wrap; overflow: visible; }
+.lab-tab { flex: 1 0 auto; }
+.lab-check input { width: 24px; height: 24px; }
+.lab-check { cursor: pointer; }

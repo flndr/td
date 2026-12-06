@@ -882,3 +882,13 @@
 .mt-ch-plain { color: var(--text); font-size: 13.5px; line-height: 1.4; }
 .mt-short .mt-nums { margin-top: 8px; padding: 7px 9px 8px; }
 .mt-short .mt-nums-fig b { font-size: 17px; line-height: 20px; }
+
+/* ---------- a first visit's hint (the preview's `hint`): in the dock's place on the phone, above the tree when wide;
+   nothing is under it, a tap closes it ---------- */
+.mt-root .mt-hint { flex: none; z-index: 6; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 53px; padding: 6px calc(var(--sar) + 14px) calc(var(--sab) + 6px) calc(var(--sal) + 14px); background: #1b2333; border-top: 1px solid var(--brass-dim); color: var(--text); font-size: 13px; line-height: 1.35; font-weight: 600; text-align: left; }
+.mt-root .mt-hint > span { flex: 1; min-width: 0; }
+.mt-root .mt-hint svg { flex: none; color: var(--muted); }
+.mt-root .mt-hint.is-wide { min-height: 48px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--brass-dim); border-radius: 11px; }
+/* the lane rail under the tree on a short phone area */
+.mt-inhead-end { padding-top: 6px; padding-bottom: 4px; }
+.mt-short .mt-act { min-height: 46px; }

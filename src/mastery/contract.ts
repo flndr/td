@@ -119,9 +119,14 @@ export interface MasteryRules {
   }>>;
   /** New display texts for existing paths and tiers where the old ones do not fit the machine theme.
    *  Keys are a PathId ('rally.drums') or a TierId ('rally.drums.1'). Missing keys keep the game data's text. */
-  text: Readonly<Record<string, { name?: string; line?: string }>>;
+  text: Readonly<Record<string, TextOverride>>;
 }
 export interface CoreText { name: string; line: string }
+/** New display text for a path or tier (MasteryRules.text). For a path, `line` is its identity. For a tier, `rule`
+ *  and `tradeoff` replace the full rule and the trade-off (null = none), and `card` replaces the template of its
+ *  number line on the machine's sheet and offers (same placeholders as TierDef.cardNumbers; '' = no number line).
+ *  Wording only: the numbers the simulation reads stay in the ability data. */
+export interface TextOverride { name?: string; line?: string; rule?: string; tradeoff?: string | null; card?: string }
 
 /** What a lane's core grades give besides the power step: every list is indexed by grade 0..5 and holds the
  *  value AT that grade (multipliers and additions cumulative). The simulation reads these at stats time. */

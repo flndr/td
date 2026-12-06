@@ -33,6 +33,22 @@ const undoStack = signal<readonly Snapshot[]>([]);
 export const canUndo = computed(() => undoStack.value.length > 0);
 export const pts = (n: number): string => (n === 1 ? '1 point' : `${n} points`);
 
+// ---------- the first visit's hint: shown once on this device, in a place that covers nothing (embed.tsx `hint`) ----------
+const HINT_SEEN = 'aod-mastery-hint-v1';
+export const hint = signal<string | null>(null);
+let hintTimer: ReturnType<typeof setTimeout> | undefined;
+export function dismissHint(): void {
+  clearTimeout(hintTimer);
+  hint.value = null;
+}
+/** Shows the hint unless this device has seen it; it closes on a tap or after a while by itself. */
+export function showHintOnce(text: string): void {
+  try { if (localStorage.getItem(HINT_SEEN)) return; localStorage.setItem(HINT_SEEN, '1'); } catch { /* no storage: shown this visit */ }
+  hint.value = text;
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(dismissHint, 15000);
+}
+
 // ---------- messages ----------
 let msgKey = 0;
 export function say(text: string, undoable = false): void {

@@ -159,7 +159,8 @@ export function buildTree(rules: MasteryRules = MASTERY_RULES, synergies: readon
           kind: 'tier', id: tierNodeId(tid), lane: m, column, tierId: tid, pathId: p.id, path: p.ix, tier: i + 1, last: i === n - 1,
           baseCost: rules.cost.tier[Math.max(0, Math.min(rules.cost.tier.length - 1, column - 1))], age: rules.gradeAge[column],
           requires: i > 0 ? [tierNodeId(p.tiers[i - 1]), spineId(m, column)] : [spineId(m, column)],
-          name: over?.name ?? t.name, line: over?.line ?? t.line, rule: t.rule, tradeoff: t.tradeoff,
+          name: over?.name ?? t.name, line: over?.line ?? t.line, rule: over?.rule ?? t.rule,
+          tradeoff: over?.tradeoff !== undefined ? over.tradeoff : t.tradeoff,
         });
       });
       const over = rules.text[p.id];

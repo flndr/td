@@ -13,10 +13,11 @@ import { numbersFor } from './numbers';
 import { buildText, copyText, linkFor, loadText } from './share';
 import {
   build, buyNode, canUndo, fitItem, follow, followPreset, levelStep, levelStepGold, message, plan, planName, playPreset, playing, presetId, pts, quickBuy, refundNode,
-  reset, say, setAge, setLevel, sheet, stopPlay, story, takeOff, tryPair, undo, view,
+  dismissHint, hint, reset, say, setAge, setLevel, sheet, stopPlay, story, takeOff, tryPair, undo, view,
 } from './store';
 import { MiniTree } from './tree';
 import { Hex, fmt } from './windows';
+import { numberWord } from './views';
 
 const RULES = MASTERY_RULES;
 /** Built for the website (VITE_SITE=1, at <site>/tree/): links to the site's other pages, relative to this one. */
@@ -220,7 +221,7 @@ function PreviewExtra({ real }: { real: boolean }): JSX.Element {
         <ol>
           <li>Every level costs gold (the first {fmt(levelGold(1))}, each one {growth}% more than the last) and gives the machine one mastery point and +{RULES.perLevel.damagePct}% damage.</li>
           <li>A machine never has more than {RULES.pointCap} points, and levels past the cap are overdrive: power only, no point.</li>
-          <li>A machine runs {n === 2 ? 'two masteries' : `${n} masteries`} at most: a lane's first core socket installs it (the 1st costs {pts(installCost(0))}, the 2nd {ins[1]}), the other core sockets follow in order, and a branch node needs the node before it and the core socket of its column.</li>
+          <li>A machine runs {n === 1 ? 'one mastery' : `at most ${numberWord(n)} masteries`}: a lane's first core socket installs it (the 1st costs {pts(installCost(0))}, the 2nd {ins[1]}), the other core sockets follow in order, and a branch node needs the node before it and the core socket of its column.</li>
           <li>Any two masteries fuse: the nodes of their combination need both lanes' core sockets of their column and the rank below.</li>
           <li>The world age opens the columns and raises the level cap: {ages.join(', ')}.</li>
           {RULES.focus && <li>A machine with one mastery has Focus: +{RULES.focus.pctPerPoint}% on its damage and payouts for every point it has not spent, gone the moment a second mastery is installed.</li>}
@@ -338,6 +339,7 @@ function PreviewPage(): JSX.Element {
       }
       sheetExtra={<><PreviewExtra real={numbers.real} /><SiteLinks /></>}
       combosNote={<CombosNote />}
+      hint={hint.value ? { text: hint.value, onDismiss: dismissHint } : null}
       overlay={<><PlayBar /><StoryCard /><PresetSheet /><ShareSheet /></>}
     />
   );

@@ -1,7 +1,7 @@
 // Unit sprites of the Enemies page: frames from each age's art manifest (src/art/ages/<age>.ts, loaded on demand
 // as its own chunk), drawn from the game's atlases (units.webp, boss.webp) with a short walking loop.
 import { signal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AgeArt, Frame, UnitKind } from '../../art/manifest';
 import type { AgeId } from '../../types';
 import { ART_BASE } from './config';
@@ -96,16 +96,31 @@ export interface SpriteProps {
   label?: string;
 }
 
+/** How close (px) a sprite must come to the screen before its atlas image is fetched. */
+const NEAR = '250px';
+
 export function Sprite({ age, kind, size, walk = true, maxZoom = 1, label }: SpriteProps) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const box0 = useRef<HTMLSpanElement>(null);
   const art = ART.value[age];
   useEffect(() => { loadArt(age); }, [age]);
+  // The atlas images are the page's weight (a boss sheet is hundreds of KB): fetch one only when its sprite
+  // comes near the screen. The art manifests (names, frames) are small and load at once.
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = box0.current;
+    if (near || !el) return;
+    if (typeof IntersectionObserver !== 'function') { setNear(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: NEAR });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
   const unit = unitOf(art, kind);
   const sheet = art ? (kind === 'ageboss' ? art.boss.image : art.units.image) : null;
 
   useEffect(() => {
     const cv = ref.current;
-    if (!cv || !unit || !sheet) return;
+    if (!cv || !unit || !sheet || !near) return;
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     cv.width = Math.round(size * dpr);
     cv.height = Math.round(size * dpr);
@@ -143,10 +158,10 @@ export function Sprite({ age, kind, size, walk = true, maxZoom = 1, label }: Spr
     });
     io.observe(cv);
     return () => { io.disconnect(); stop?.(); };
-  }, [unit, sheet, size, walk, maxZoom]);
+  }, [unit, sheet, size, walk, maxZoom, near]);
 
   return (
-    <span class="en-sprite" style={{ width: size + 'px', height: size + 'px' }}>
+    <span class="en-sprite" ref={box0} style={{ width: size + 'px', height: size + 'px' }}>
       {unit ? <canvas ref={ref} role="img" aria-label={label ?? unit.name} style={{ width: size + 'px', height: size + 'px' }} />
         : <span class="en-sprite-wait" aria-hidden="true" />}
     </span>

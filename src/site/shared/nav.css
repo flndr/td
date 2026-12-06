@@ -52,11 +52,10 @@ button.sn-link[aria-expanded='true'] .sn-caret { transform: rotate(180deg); }
 .sn-link.on, .sn-link[aria-current='page'] { color: var(--sn-cream); box-shadow: inset 0 -2px 0 var(--sn-brass); border-radius: 10px 10px 0 0; }
 
 .sn-play {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 10px;
   background: var(--sn-cyan); color: var(--sn-ink); border: 1.5px solid #9ff2ff; text-decoration: none;
   font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; position: relative;
 }
-.sn-play::after { content: ''; position: absolute; inset: -3px -2px; } /* 44 px tall touch area */
 .sn-play:active { background: #7eecff; }
 .sn-play[aria-current='page'] { box-shadow: 0 0 0 2px var(--sn-brass); }
 
@@ -93,7 +92,6 @@ button.sn-link[aria-expanded='true'] .sn-caret { transform: rotate(180deg); }
   .sn-links { display: flex; }
   .sn-menu { display: none; }
   .sn-play { min-height: 44px; }
-  .sn-play::after { display: none; }
 }
 
 /* Phone menu: a sheet that rises from the bottom, links within thumb reach. */

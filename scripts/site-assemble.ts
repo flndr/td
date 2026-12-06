@@ -49,7 +49,9 @@ if (build) {
   run(['bunx', 'vite', 'build', '--outDir', 'dist-play', '--emptyOutDir'], { VITE_MACHINES: '1' });
   run(['bunx', 'vite', 'build']);
   // built for the site: VITE_SITE=1 lets these pages show the site menu
-  if (existsSync('vite.lab.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.lab.config.ts'], { VITE_SITE: '1' });
+  // the lab stamps its build: the same commit as the site's pages
+  const commit = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
+  if (existsSync('vite.lab.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.lab.config.ts'], { VITE_SITE: '1', ...(commit ? { LAB_COMMIT: commit } : {}) });
   if (existsSync('vite.mastery.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.mastery.config.ts'], { VITE_SITE: '1' });
   if (existsSync('vite.catalogue.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.catalogue.config.ts'], { VITE_SITE: '1' });
   run(['bunx', 'vite', 'build', '--config', 'vite.site.config.ts']);

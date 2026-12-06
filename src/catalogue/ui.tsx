@@ -21,6 +21,11 @@ import {
 type Css = CSSProperties;
 /** Built for the website (VITE_SITE=1, at <site>/combinations/): links into the tree and the site's other pages. */
 const SITE = !!import.meta.env.VITE_SITE;
+/** Words that differ between the owner's review build (stars, picks to copy) and the public site, where a visitor
+ *  reads the page: the combinations themselves are the same in both. */
+const W = SITE
+  ? { favs: 'Our favourites', fav: 'Our favourite', written: 'Named', draft: 'No name yet', ideas: 'Ideas for later' }
+  : { favs: "Designers' favourites", fav: "Designers' favourite", written: 'Written', draft: 'First draft, no name yet', ideas: 'More ideas, not built yet' };
 /** The tree page with a machine that runs this pair (the same machine as the tree's own "Try it"), or null. */
 export function treeLinkFor(key: string): string | null {
   const p = TREE.pair[key];
@@ -97,7 +102,7 @@ function listToTop(smooth: boolean): void {
     const top = document.querySelector('.cb-top');
     if (!list) return;
     const bar = document.getElementById('site-nav'); // the site's menu bar stands above the page's own (site build)
-    const y = Math.max(0, list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) - (bar ? bar.offsetHeight : 0) + 4);
+    const y = Math.max(0, list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement && getComputedStyle(top).position === 'sticky' ? top.offsetHeight : 0) - (bar ? bar.offsetHeight : 0) + 4);
     try { window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); } catch { window.scrollTo(0, y); }
   });
 }
@@ -125,7 +130,7 @@ function Intro(): JSX.Element {
     <header class="cb-intro">
       <span class="cb-kick">Age of Defense · {MASTERY_RULES.machine.name} mastery</span>
       <h1>Combinations</h1>
-      <p class="cb-intro-line">A machine runs {most === 2 ? 'two' : most} masteries at most; every pair fuses into something of its own.</p>
+      <p class="cb-intro-line">A machine runs {most === 1 ? 'one mastery' : `at most ${most === 2 ? 'two' : most} masteries`}; every pair fuses into something of its own.</p>
       <p class="cb-draft" role="note"><b>First draft</b> The masteries and their combinations are being reworked right now: names, numbers and whole pairs will still change.</p>
       {SITE && (
         <nav class="cb-site-links" aria-label="More about the machine">
@@ -135,10 +140,12 @@ function Intro(): JSX.Element {
         </nav>
       )}
       <div class="cb-count">
-        <p class="cb-count-text"><b class="cb-num">{CAT.written}</b> of {CAT.total} pairs written{notes.length > 0 && <span>{notes.join(' · ')}</span>}</p>
-        <div class="cb-meter" aria-hidden="true">
+        {SITE
+          ? <p class="cb-count-text"><b class="cb-num">{CAT.total}</b> pairs of {CAT.lanes.length} masteries, each with its own combination nodes{notes.length > 0 && <span>{notes.join(' · ')}</span>}</p>
+          : <p class="cb-count-text"><b class="cb-num">{CAT.written}</b> of {CAT.total} pairs written{notes.length > 0 && <span>{notes.join(' · ')}</span>}</p>}
+        {!SITE && <div class="cb-meter" aria-hidden="true">
           {CAT.pairs.slice().sort((p, q) => rankOf(p) - rankOf(q)).map((p) => <i key={p.key} class={`is-${p.status}`} />)}
-        </div>
+        </div>}
       </div>
     </header>
   );
@@ -149,7 +156,7 @@ function Favourites(): JSX.Element | null {
   if (!CAT.favourites.length) return null;
   return (
     <div class="cb-favs">
-      <span class="cb-lbl">Designers' favourites</span>
+      <span class="cb-lbl">{W.favs}</span>
       <div class="cb-favs-row">
         {CAT.favourites.map((p) => (
           <button type="button" key={p.key} class={'cb-fav' + (openKey.value === p.key ? ' is-sel' : '')} style={pairCss(p)} onClick={() => show(p.key)}>
@@ -176,9 +183,11 @@ function Bar(): JSX.Element {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
           {query.value !== '' && <button type="button" class="cb-search-x" aria-label="Clear the search" onClick={() => { query.value = ''; }}><CloseI size={16} /></button>}
         </label>
-        <button type="button" class={'cb-picks' + (n ? ' has-picks' : '')} onClick={() => { void copyPicks(); }} aria-label={`Copy my picks (${n})`}>
-          <CopyI size={18} /><span>Copy my picks</span><b class="cb-num">{n}</b>
-        </button>
+        {!SITE && (
+          <button type="button" class={'cb-picks' + (n ? ' has-picks' : '')} onClick={() => { void copyPicks(); }} aria-label={`Copy my picks (${n})`}>
+            <CopyI size={18} /><span>Copy my picks</span><b class="cb-num">{n}</b>
+          </button>
+        )}
       </div>
       <nav class="cb-rail" aria-label="Pick a mastery">
         {CAT.lanes.map((l) => (
@@ -210,11 +219,11 @@ function Matrix(): JSX.Element {
               </div>
             )}
             <ul class="cb-legend">
-              {any('written') && <li><Mark pair={sample('written')} size={16} />Written</li>}
-              {any('draft') && <li><Mark pair={sample('draft')} size={16} />First draft, no name yet</li>}
+              {any('written') && <li><Mark pair={sample('written')} size={16} />{W.written}</li>}
+              {any('draft') && <li><Mark pair={sample('draft')} size={16} />{W.draft}</li>}
               {any('empty') && <li><Mark pair={sample('empty')} size={16} />Being designed</li>}
-              {CAT.favourites.length > 0 && <li><i class="cb-legend-fav" />Designers' favourite</li>}
-              <li class="cb-legend-star"><StarI on size={14} />Your pick</li>
+              {CAT.favourites.length > 0 && <li><i class="cb-legend-fav" />{W.fav}</li>}
+              {!SITE && <li class="cb-legend-star"><StarI on size={14} />Your pick</li>}
             </ul>
             <p class="cb-mx-hint">{selLane ? `Its ${n - 1} pairs are lit. Tap it again for all.` : `Tap a cell for the pair, a mastery for its ${n - 1}.`}</p>
             {wide.value && <Favourites />}
@@ -241,7 +250,7 @@ function Matrix(): JSX.Element {
               <Mark pair={p} />
               <span class="cb-cell-name">{p.named ? p.title : p.status === 'empty' ? 'being designed' : p.lanes}</span>
               {p.status === 'draft' && <span class="cb-cell-tag">first draft</span>}
-              {st.has(pairStar(p.key)) && <span class="cb-cell-star"><StarI on size={11} /></span>}
+              {!SITE && st.has(pairStar(p.key)) && <span class="cb-cell-star"><StarI on size={11} /></span>}
             </button>
           );
         }))}
@@ -269,7 +278,7 @@ function Tile({ pair, from, hit, compact }: { pair: PairView; from?: LaneView; h
           {hit && hit.text && <span class="cb-tile-hit">{hit.where && <i>{hit.where}: </i>}<Marked text={hit.text} /></span>}
         </span>
       </button>
-      <StarBtn id={pairStar(pair.key)} what={pair.title} />
+      {!SITE && <StarBtn id={pairStar(pair.key)} what={pair.title} />}
     </li>
   );
 }
@@ -468,7 +477,7 @@ function CardHead({ pair, onClose }: { pair: PairView; onClose?: () => void }): 
         <i>+</i>
         <span class="cb-chip" style={laneCss(pair.b)}><LaneGlyph id={pair.b.id} size={18} />{pair.b.title}</span>
       </div>
-      <StarBtn id={pairStar(pair.key)} what={pair.title} class="cb-star-lg" />
+      {!SITE && <StarBtn id={pairStar(pair.key)} what={pair.title} class="cb-star-lg" />}
       {onClose && <button type="button" class="cb-sq" aria-label="Close" onClick={onClose}><CloseI /></button>}
     </div>
   );
@@ -492,7 +501,7 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
       )}
 
       <h2 class="cb-card-name"><Marked text={pair.named ? pair.title : pair.lanes} /></h2>
-      {pair.favourite && <span class="cb-tag is-fav">Designers' favourite</span>}
+      {pair.favourite && <span class="cb-tag is-fav">{W.fav}</span>}
       {pair.status === 'draft' && <span class="cb-tag">First draft: nodes, no name yet</span>}
       {pair.status === 'empty' && <span class="cb-tag">Being designed</span>}
       {pair.line && <p class="cb-card-line"><Marked text={pair.line} /></p>}
@@ -527,9 +536,10 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
 
       {pair.ideas.length > 0 && (
         <section class="cb-sec">
-          <h3 class="cb-sec-h"><span>More ideas, not built yet</span><small>star what you like</small></h3>
+          <h3 class="cb-sec-h"><span>{W.ideas}</span>{!SITE && <small>star what you like</small>}</h3>
           <ul class="cb-ideas">
             {pair.ideas.map((t) => {
+              if (SITE) return <li key={t}><p class="cb-idea is-plain"><Marked text={t} /></p></li>;
               const id = ideaStar(pair.key, t), on = stars.value.has(id);
               return (
                 <li key={t}>
@@ -635,7 +645,7 @@ export function App(): JSX.Element {
           <Bar />
           <Matrix />
           <List />
-          <p class="cb-foot">{plural(CAT.total, 'pair', 'pairs')} of {plural(CAT.lanes.length, 'mastery', 'masteries')} · stars stay on this device</p>
+          <p class="cb-foot">{plural(CAT.total, 'pair', 'pairs')} of {plural(CAT.lanes.length, 'mastery', 'masteries')} {SITE ? ' · a first draft' : ' · stars stay on this device'}</p>
         </main>
         {isWide && <Side pair={pair} />}
       </div>

@@ -23,3 +23,7 @@ html.mt-site .mt-vars { --sat: 0px; }
 .mt-root .mt-sitelinks a span { grid-row: 2; font-size: 12px; line-height: 16px; color: var(--muted); }
 .mt-root .mt-sitelinks a svg { grid-row: 1 / span 2; grid-column: 2; color: var(--brass); }
 .mt-root .mt-sitelinks a:active { background: var(--card2); }
+/* the site's bar slid away while the tree scrolls down on a short screen (main.tsx) */
+html.mt-site #site-nav .sn { transition: transform 160ms ease-out; }
+html.mt-site.mt-navhide #site-nav .sn { transform: translateY(-100%); }
+html.mt-site.mt-navhide #app { top: 0; }

@@ -24,7 +24,7 @@ import {
 import { Portrait } from './portrait';
 import { sheetKey } from './sheet';
 import { AGE_GROUPS, TreeView, getLayout, nodeStatuses, pts } from './tree';
-import { CombosView, ItemsView, MachineSheetView, MasteryPicker, focusPct, slotsOf } from './views';
+import { CombosView, ItemsView, MachineSheetView, MasteryPicker, focusPct, lanesWords, numberWord, slotsOf } from './views';
 import { Hex, ItemWindow, LevelWindow, NodeWindow, PairWindow, fmt, type LevelQuoteLike } from './windows';
 
 export { MachineSheetView, type MachineSheetViewProps } from './views';
@@ -144,6 +144,9 @@ export interface MachineScreenProps {
   /** Seconds the weapons pause when an item is taken off, for the Items view's note. Default: the host's
    *  takeOffQuote(0)?.pause when it reports one, else ITEM_RULES.unfitPause; 0 leaves the sentence out. */
   takeOffPause?: number;
+  /** A hint for a first visit (the preview): on the phone it stands in the dock's place (covering nothing), on wide
+   *  screens above the tree; a tap calls onDismiss. */
+  hint?: { text: string; onDismiss: () => void } | null;
   /** Under the head of the Combos view (the preview: a first-draft note, a link to the full catalogue). */
   combosNote?: ComponentChildren;
   /** Over everything: the host's own sheets and cards. */
@@ -561,7 +564,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
       : view === 'combos' ? <CombosView build={b} wide={wide} note={props.combosNote} onPair={(p) => setWin({ kind: 'pair', key: p.key })} />
         : view === 'lanes' ? (
           <div class="mt-all">
-            <p class="mt-all-note">All eight masteries, lane by lane. A machine runs {RULES.maxLanes === 1 ? 'one' : 'two'} of them; tap any node to read it.</p>
+            <p class="mt-all-note">All {numberWord(TREE.lanes.length)} masteries, lane by lane. A machine runs {lanesWords()} of them; tap any node to read it.</p>
             <TreeView build={b} statuses={statuses} layout={getLayout(wide ? 'columns' : 'bands')} selected={selId} route={routeSet} fresh={fresh} onTap={tapNode} onBackground={() => setWin(null)} />
           </div>
         ) : treeBody;
@@ -632,7 +635,10 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
         <div class="mt-panes">
           {view !== 'lanes' && (
             <div class="mt-pane mt-pane-tree">
-              <div class="mt-pane-head">{rail}{strip}</div>
+              <div class="mt-pane-head">
+                {props.hint && <button class="mt-hint is-wide" onClick={props.hint.onDismiss} aria-label={`${props.hint.text} Tap to close.`}><span>{props.hint.text}</span><CloseI size={16} /></button>}
+                {rail}{strip}
+              </div>
               <div class="mt-scroll" ref={scroller}>{treeBody}</div>
             </div>
           )}
@@ -643,12 +649,20 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
         </div>
       ) : (
         <div class="mt-scroll" ref={scroller}>
-          {short && view === 'tree' && <div class="mt-inhead">{rail}</div>}
+          {/* a short phone area: the lane rail waits under the tree (once the machine runs a mastery), so the tree
+              starts right under the grade strip */}
+          {short && view === 'tree' && run.length === 0 && <div class="mt-inhead">{rail}</div>}
           {short && (view === 'tree' || view === 'lanes') && <div class="mt-instrip">{strip}</div>}
           {body}
+          {short && view === 'tree' && run.length > 0 && <div class="mt-inhead mt-inhead-end">{rail}</div>}
         </div>
       )}
-      {!wide && props.dock && <div class="mt-dock" role="toolbar">{props.dock}</div>}
+      {!wide && props.hint && (
+        <button class="mt-hint" onClick={props.hint.onDismiss} aria-label={`${props.hint.text} Tap to close.`}>
+          <span>{props.hint.text}</span><CloseI size={16} />
+        </button>
+      )}
+      {!wide && props.dock && !props.hint && <div class="mt-dock" role="toolbar">{props.dock}</div>}
 
       {window_ && !wide && <aside ref={winSheet} class={'mt-sheet is-win' + (win?.kind === 'node' ? ' is-node' : '')} aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
 

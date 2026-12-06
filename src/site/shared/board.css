@@ -83,3 +83,11 @@
 .lb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 @media (min-width: 720px) { .lb-list { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } }
 .lb-list .lb-run { padding: 10px 12px; border: 1px solid var(--s-hair); border-radius: 12px; background: var(--s-plate, rgba(255, 255, 255, 0.03)); }
+
+/* the leaderboard page's plain note on top: a local board, not a worldwide one */
+.lb-local {
+  margin: 18px 0 0; padding: 10px 14px; border-radius: 12px; max-width: 760px;
+  border: 1px solid rgba(217, 195, 138, 0.45); background: rgba(217, 195, 138, 0.08);
+  color: var(--s-text); font-size: 15px; line-height: 1.45;
+}
+.lb-local b { color: var(--s-cream); }

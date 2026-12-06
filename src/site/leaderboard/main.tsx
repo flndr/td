@@ -17,11 +17,14 @@ function App() {
             <span class="s-kick">Leaderboard</span>
             <h1 class="s-h2">How far did you get?</h1>
             <p class="s-lead">
-              Add your name and your best wave in the machine game goes on the board, with the machines you built, your highest
-              machine level and the lanes you grew. It keeps itself up to date: each time you open this page, your entry follows
-              your best run. Runs of the classic tower game are kept apart and marked.
+              Add your name and your best run of the machine game goes on the board, with its machines, top level and lanes.
+              It follows your best run each time you open this page. Classic tower-game runs are kept apart.
             </p>
-            <div style={{ marginTop: '22px' }}><LeaderboardPanel root={ROOT} /></div>
+            <p class="lb-local">
+              <b>This board is on this device only.</b> It holds your own entry and the runs played in this browser,
+              not a worldwide ranking. A shared board for everyone comes later.
+            </p>
+            <div style={{ marginTop: '18px' }}><LeaderboardPanel root={ROOT} /></div>
           </div>
         </section>
       </main>

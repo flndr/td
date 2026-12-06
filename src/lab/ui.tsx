@@ -21,6 +21,7 @@ import {
   type LaneStats, type MachineConfig, type SourceConfig, type StreamKind,
 } from './sim';
 import type { MetaId, TargetMode } from '../types';
+import { metaEffect, metaName } from '../ui/data';
 
 const fmt = (n: number): string => (n !== n ? '0' : gameFmt(n));
 const fmtS = (s: number): string => (s < 0 ? '–' : s < 100 ? s.toFixed(1) + ' s' : Math.round(s) + ' s');
@@ -62,7 +63,7 @@ export function App() {
         <header class="lab-top">
           <div class="lab-title">
             <b>Machine Lab</b>
-            <span class="lab-build">build {BUILD.commit} · sim {BUILD.sim}</span>
+            <span class="lab-build">Test machines side by side</span>
           </div>
           <div class="lab-top-b">
             <button class="lab-btn lab-ghost" onClick={() => (sheet.value = { kind: 'share' })}>Share</button>
@@ -71,7 +72,7 @@ export function App() {
         </header>
         {firstVisit.value ? (
           <div class="lab-hint">
-            <span>Two machines face the same enemies. <b>Tap a machine</b> to change its build, or <b>Duplicate</b> a lane and change one thing: the Compare block shows who wins.</span>
+            <span>Two machines face the same enemies. <b>Tap or click a machine</b> to change its build, or <b>Duplicate</b> a lane and change one thing: the Compare block shows who wins.</span>
             <button class="lab-btn lab-sq" aria-label="dismiss" onClick={dismissHint}>✕</button>
           </div>
         ) : null}
@@ -105,13 +106,15 @@ export function App() {
 function Foot() {
   const src = E.source.value;
   return (
-    <p class="lab-foot">
-      Each lane is its own copy of the game's simulation on {src.shape === 'u' ? 'a U-turn lane (two runs joined at the right)' : 'a straight lane'}, fed the same enemies (made once by the
-      game's wave code). Machines are built with the game's own place, level, node and item calls; gold is free here,
-      and "gold" is what a machine would cost in a run. Compare shows the whole run, played to its end at once after every
-      change: the same numbers the lanes reach at their end and the replay prints. Permanent upgrades are off unless set under Mods.
-      Build {BUILD.commit} · simulation {BUILD.sim}{BUILD.time ? ` · ${BUILD.time}` : ''}.
-    </p>
+    <>
+      <p class="lab-foot">
+        Every lane runs the real game on {src.shape === 'u' ? 'a U-turn lane (two runs joined at the right)' : 'a straight lane'}, and every lane meets exactly the same enemies.
+        Machines are built by the game's own rules. Gold is free here: "gold" is what a machine would cost you in a run.
+        Compare shows the result of the whole run as soon as you change something; the lanes play it out for you to watch.
+        Permanent upgrades are off unless you set them under Mods.
+      </p>
+      <p class="lab-ver">Version {BUILD.commit} · {BUILD.sim}{BUILD.time ? ` · ${BUILD.time}` : ''}</p>
+    </>
   );
 }
 
@@ -336,7 +339,7 @@ function Compare() {
           <div class="lab-rank" key={r.i} style={{ '--lc': LANE_COL[r.i] }}>
             <div class="lab-bar-row">
               <span class="lab-rank-k">{k + 1}</span>
-              <button class="lab-lane-n lab-lane-nb" aria-label={`open lane ${r.i + 1}'s machine`} onClick={() => (E.configs.value[r.i]?.length ? openMachine(r.i, 0) : undefined)}>{r.i + 1}</button>
+              <button class="lab-lane-nb" aria-label={`open lane ${r.i + 1}'s machine`} onClick={() => (E.configs.value[r.i]?.length ? openMachine(r.i, 0) : undefined)}><span class="lab-lane-n">{r.i + 1}</span></button>
               <div class="lab-bar"><div class="lab-bar-f" style={{ width: w + '%' }} /></div>
               <b class="lab-bar-v">{m.show(s)}</b>
               <span class={'lab-bar-r' + (r.best ? ' best' : '')}>{r.rel}</span>
@@ -512,7 +515,11 @@ function EditorBar({ lane, idx, onClose }: { lane: number; idx: number; onClose:
           );
         })}
       </div>
-      <button class={'lab-btn lab-ed-menu' + (edMenu.value ? ' on' : '')} aria-expanded={edMenu.value} onClick={() => (edMenu.value = !edMenu.value)}>Lab</button>
+      <button class={'lab-btn lab-ed-menu' + (edMenu.value ? ' on' : '')} aria-expanded={edMenu.value} onClick={() => {
+        // one sheet at a time: the machine screen's own window (node, item, level) closes first (it listens for Escape)
+        if (!edMenu.value && document.querySelector('.lab-ed .mt-sheet.is-win')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        edMenu.value = !edMenu.value;
+      }}>Lab</button>
     </div>
   );
 }
@@ -796,7 +803,7 @@ function ShareSheet() {
     const r = await copyText(text, area.current);
     setField(text);
     setManual(!r);
-    setMsg(r ? `${what} copied. Paste it into the chat.` : `Copying was blocked here. The ${what.toLowerCase()} is selected below: copy it by hand (long-press, Copy).`);
+    setMsg(r ? `${what} copied.` : `Copying was blocked here. The ${what.toLowerCase()} is selected below: copy it by hand (long-press, Copy).`);
     if (!r) setTimeout(() => { area.current?.focus(); area.current?.select(); }, 30);
   };
   const doCopySetup = () => {
@@ -822,7 +829,7 @@ function ShareSheet() {
           <button class="lab-btn lab-primary" onClick={doCopySetup}>Copy setup</button>
           <button class="lab-btn" onClick={doCopyLink}>Copy link</button>
         </div>
-        <span class="lab-note">"Copy setup" copies a short text: the build, the enemies, each lane's machines (nodes in order, level, items, aim), the whole run's results, and a code that rebuilds exactly this.</span>
+        <span class="lab-note">"Copy setup" copies a short text: the enemies, each lane's machines (their nodes in order, level, items and aim), the results, and a code that rebuilds exactly this setup. "Copy link" makes a link that opens it.</span>
         {msg ? <p class={'lab-msg' + (manual || /not|No |damaged|version/.test(msg) ? ' warn' : '')}>{msg}</p> : null}
         <textarea ref={area} class={'lab-area' + (field ? '' : ' hidden')} readOnly value={field} rows={6} onFocus={(e) => (e.target as HTMLTextAreaElement).select()} />
         <span class="lab-lbl">Load setup</span>
@@ -847,11 +854,11 @@ function ModsSheet() {
       <div class="lab-sh-b">
         {META.filter((d) => ids.includes(d.id)).map((d) => (
           <div class="lab-row" key={d.id}>
-            <div class="lab-col"><b>{d.name}</b><span class="lab-note">{d.desc}</span></div>
+            <div class="lab-col"><b>{metaName(d, true)}</b><span class="lab-note">Each level: {metaEffect(d.id, 1, true)}{(m[d.id] ?? 0) > 0 ? `. Now: ${metaEffect(d.id, m[d.id] ?? 0, true)}` : ''}</span></div>
             <Stepper value={m[d.id] ?? 0} min={0} max={d.max} onChange={(v) => setM({ ...m, [d.id]: v })} />
           </div>
         ))}
-        <span class="lab-note">Items are fitted per machine in its Items view (every item is at hand in the lab).</span>
+        <span class="lab-note">These are the game's permanent upgrades (its Upgrades screen). Items are fitted per machine, in its Items view: every item is at hand in the lab.</span>
       </div>
       <div class="lab-sh-f">
         <button class="lab-btn lab-ghost" onClick={() => setM({})}>All 0</button>

@@ -68,9 +68,10 @@ export function tierVars(id: TierId, vars: Record<string, number>): Record<strin
   return out;
 }
 
-/** The card number line of a tier with `vars` (stats of the tower the card is for, plus extras). '->' becomes '→'. */
-export function cardLine(id: TierId, vars: Record<string, number>): string {
-  const tpl = TIERS[id].cardNumbers;
+/** The card number line of a tier with `vars` (stats of the tower the card is for, plus extras). '->' becomes '→'.
+ *  `template` replaces the tier's own cardNumbers (the machine game's wording, MasteryRules.text[id].card). */
+export function cardLine(id: TierId, vars: Record<string, number>, template?: string): string {
+  const tpl = template ?? TIERS[id].cardNumbers;
   if (!tpl) return '';
   const all = tierVars(id, vars);
   return tpl.replace(/\{([^}]*)\}/g, (_m, e: string) => {

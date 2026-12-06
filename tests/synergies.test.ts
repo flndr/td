@@ -19,6 +19,7 @@ import { spots } from '../scripts/bots';
 import { dAt, recorder, run } from './helpers';
 
 const DT = 1 / 60;
+const PT = { x: 0, y: 0, hx: 0, hy: 1 };
 const COVER = synergyCoverage();
 /** The node has an effect that was written against the rule the data has now. */
 const live = (id: string): boolean => COVER.built.includes(id) && !COVER.changed.includes(id);
@@ -75,6 +76,19 @@ function foe(g: Game, m: { x: number; y: number }, hp = 1e12, type: Parameters<G
   e.speed = 0; e.armor = 0; e.shield = 0; e.maxShield = 0;
   e.hp = e.maxHp = e.maxHp0 = hp;
   return e;
+}
+/** A lane offset (for foe) whose point is at least r tiles away from the machine in a straight line. */
+function away(g: Game, m: { x: number; y: number }, r: number): number {
+  const d0 = dAt(g, m.x, m.y);
+  for (let dd = 0.5; dd < g.path.len; dd += 0.25) {
+    for (const s of [1, -1]) {
+      const d = d0 + s * dd;
+      if (d < 0.5 || d > g.path.len - 0.5) continue;
+      const p = g.path.at(d, 0, PT);
+      if (Math.hypot(p.x - m.x, p.y - m.y) >= r) return s * dd;
+    }
+  }
+  throw new Error('no lane point that far away');
 }
 const never = (t: SimTower): void => { t.cd = 1e9; };
 /** t fires once now (if it has a target) and then never again. */
@@ -176,7 +190,7 @@ describe('synergies: Salvage + Command', () => {
     const N = num(id);
     never(gun);
     const big = foe(g, m, 5e6), small = foe(g, m, 5e3, 'brute', 0.3);
-    const far = foe(g, m, 9e9, 'brute', cmd.s.range + N.extra_reach + 3); // tougher, but out of reach
+    const far = foe(g, m, 9e9, 'brute', away(g, m, cmd.s.range + N.extra_reach + 1)); // tougher, but out of reach
     run(g, N.every + 0.1);
     expect(exposed(g, big)).toBeCloseTo(N.exposed, 9);
     expect(g.time < big.gildedUntil ? big.gilded : 0).toBeCloseTo(N.gilded, 9);
@@ -185,20 +199,15 @@ describe('synergies: Salvage + Command', () => {
     // it dies tagged: one full payout of the rig on top of its gold
     const pay = rig.s.income;
     expect(pay).toBeGreaterThan(0);
-    const dies = (e: SimEnemy): number => {
-      const x = e.x, y = e.y;
-      e.alive = true; // (kept simple: the gun beside it kills it with one shot)
-      e.hp = 1; e.maxHp = 1;
-      const tile = { x, y };
-      void tile;
+    const dies = (e: SimEnemy): number => { // the gun beside it kills it with one shot
+      e.hp = 1;
       const before = g.stats.goldEarned;
-      gun.mode = 'last';
       once(g, gun);
       run(g, 2 * DT);
       return g.stats.goldEarned - before;
     };
     small.alive = false; far.alive = false; // only the tagged one is left for the gun
-    void gm;
+    expect(Math.hypot(big.x - gm.x, big.y - gm.y)).toBeLessThan(gun.s.range);
     const gold1 = dies(big);
     expect(big.alive).toBe(false);
     expect(gold1).toBeGreaterThanOrEqual(pay);
@@ -234,7 +243,6 @@ describe('synergies: Salvage + Command', () => {
     expect(cmd.s.buffRate).toBeLessThan(2);
     // a kill while it runs is Gilded
     const e = foe(g, gm, 1, 'brute', 0.2);
-    gun.mode = 'last';
     const kill = (x: SimEnemy): number => { const b = g.stats.goldEarned; once(g, gun); expect(x.alive).toBe(false); return g.stats.goldEarned - b; };
     const during = kill(e);
     run(g, N.duration);
@@ -337,7 +345,7 @@ describe('synergies: Gun + Arc', () => {
     let o: SimEnemy | null = null;
     for (let dd = 1.4; dd < 4 && !o; dd += 0.05) {
       for (const sgn of [1, -1]) {
-        const p = g.path.at(e.d + sgn * dd, 0);
+        const p = g.path.at(e.d + sgn * dd, 0, PT);
         const d = Math.hypot(p.x - e.x, p.y - e.y);
         if (d > jump + 0.1 && d < jump * 1.5 - 0.1 && Math.hypot(p.x - m.x, p.y - m.y) > Math.max(arc.s.range, gun.s.range) + 0.1) { o = foe(g, e, 1e12, 'brute', sgn * dd); break; }
       }
@@ -420,7 +428,7 @@ describe('synergies: Arc + Cryo', () => {
     const { g, m, A: arc, id } = pair('storm', 'snare', 1);
     const N = num(id);
     never(arc);
-    const e = foe(g, m), out = foe(g, m, 1e12, 'brute', 6);
+    const e = foe(g, m), out = foe(g, m, 1e12, 'brute', away(g, m, 4));
     run(g, 1.5);
     expect(slowed(g, e)).toBe(true);
     expect(charged(g, e)).toBe(true);
@@ -508,7 +516,7 @@ describe('synergies: Cryo + Chem', () => {
     const { g, m, A: cryo, B: chem, id } = pair('snare', 'plague', 1);
     const N = num(id);
     never(cryo);
-    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2), out = foe(g, m, 1e12, 'brute', 7);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2), out = foe(g, m, 1e12, 'brute', away(g, m, 5));
     run(g, 2.5);
     expect(g.zones.some((z) => z.kind === 'pool')).toBe(true);
     expect(slowed(g, e)).toBe(true);
@@ -534,7 +542,7 @@ describe('synergies: Cryo + Chem', () => {
     cryo.s.crit = 0;
     const sick = foe(g, m), well = foe(g, m, 1e12, 'brute', 0.3);
     envenom(g, sick, chem, 50);
-    const pulse = (): [number, number] => { const [a, b] = [sick.hp, well.hp]; const d = cryo.dealt; once(g, cryo); const tick = 50 * DT; void d; return [a - sick.hp - tick, b - well.hp]; };
+    const pulse = (): [number, number] => { const [a, b] = [sick.hp, well.hp]; once(g, cryo); return [a - sick.hp - 50 * DT, b - well.hp]; }; // less the poison's own tick
     const [dosed, plain] = pulse();
     expect(plain).toBeGreaterThan(0);
     expect(dosed - plain).toBeCloseTo(50 * N.seconds, 3);
@@ -556,15 +564,16 @@ describe('synergies: Cryo + Chem', () => {
     expect(crowd.filter((e) => e.doseB! > 0).length).toBe(HIT_CAP - 1); // 48, one of them on the first enemy
     expect(g.refundNode(m, id)).toBe(true);
     run(g, 1.2);
-    const [again] = pulse();
-    expect(again).toBeCloseTo(plain, 3);
+    const at = sick.doseB;
+    once(g, cryo);
+    expect(sick.doseB).toBe(at);
   });
 
   node(syn('snare', 'plague', 3), 'Black Ice: on its timer every pool freezes what stands in it; bosses get the Cryo\'s full slow instead', () => {
     const { g, m, A: cryo, id } = pair('snare', 'plague', 3);
     const N = num(id);
     never(cryo);
-    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2), out = foe(g, m, 1e12, 'brute', 7);
+    const e = foe(g, m), boss = foe(g, m, 1e12, 'boss', 0.2), out = foe(g, m, 1e12, 'brute', away(g, m, 5));
     let freezes = 0, was = false, bossFull = false;
     const T0 = 2 * N.every + 2;
     for (let i = 0; i < T0 * 60; i++) {
@@ -593,7 +602,7 @@ describe('synergies: Chem + Mortar', () => {
     const { g, m, A: chem, B: mortar, id } = pair('plague', 'bombard', 1);
     const N = num(id);
     never(chem);
-    const e = foe(g, m), out = foe(g, m, 1e12, 'brute', 7);
+    const e = foe(g, m), out = foe(g, m, 1e12, 'brute', away(g, m, 5));
     once(g, mortar);
     run(g, 0.6);
     expect(poisoned(g, e)).toBe(true);
@@ -659,7 +668,7 @@ describe('synergies: Chem + Mortar', () => {
     expect(clean.alive).toBe(false);
     expect(bursts()).toBe(0);
     // a Poisoned victim with enormous health: its neighbour takes at most 3 x the Mortar's hit from the burst
-    const victim = foe(g, m, 1), by = foe(g, m, 1e12, 'brute', 0.3);
+    const victim = foe(g, m, 30), by = foe(g, m, 1e12, 'brute', 0.3); // (30: the poison alone does not kill it in time)
     victim.maxHp = 1e11; envenom(g, victim, chem);
     once(g, mortar); run(g, 0.7);
     expect(victim.alive).toBe(false);
@@ -673,12 +682,12 @@ describe('synergies: Chem + Mortar', () => {
     by.alive = false;
     const b0 = bursts();
     const crowd: SimEnemy[] = [];
-    for (let i = 0; i < 40; i++) { const e = foe(g, m, 1, 'mite', (i - 20) * 0.08, (i % 5 - 2) * 0.05); e.maxHp = 1e6; envenom(g, e, chem); crowd.push(e); }
+    for (let i = 0; i < 40; i++) { const e = foe(g, m, 30, 'mite', (i - 20) * 0.08, (i % 5 - 2) * 0.05); e.maxHp = 1e6; envenom(g, e, chem); crowd.push(e); }
     once(g, mortar); run(g, 0.7);
     expect(bursts() - b0).toBe(N.max_bursts);
     expect(crowd.filter((e) => !e.alive).length).toBeGreaterThan(N.max_bursts);
     expect(g.refundNode(m, id)).toBe(true);
-    const v2 = foe(g, m, 1); envenom(g, v2, chem);
+    const v2 = foe(g, m, 30); envenom(g, v2, chem);
     const b1 = bursts();
     once(g, mortar); run(g, 0.7);
     expect(v2.alive).toBe(false);
@@ -720,12 +729,13 @@ describe('synergies: Mortar + Lance', () => {
     const watch = pair('bombard', 'marksman', 2, [T('marksman.painter.1'), T('marksman.painter.2')]);
     expect(watch.B.s.range).toBeGreaterThan(plain.B.s.range * 2);
     expect(watch.A.s.range).toBeCloseTo(plain.B.def.base.range, 9);
+    // Artillery: the longer of its own range and the Lance's, and its minimum range holds
     const art = pair('bombard', 'marksman', 2, [T('bombard.siege.1')]);
-    const own = art.A.s.range;
-    expect(own).toBeGreaterThan(art.B.s.range); // already farther: unchanged, with its minimum range
+    const both = art.A.s.range;
     expect(art.A.s.minRange).toBeGreaterThan(0);
     expect(art.g.refundNode(art.m, art.id)).toBe(true);
-    expect(art.A.s.range).toBe(own);
+    expect(both).toBeCloseTo(Math.max(art.A.s.range, art.B.s.range - art.B.rangeAdd), 9);
+    expect(art.A.s.range).toBeGreaterThan(art.A.def.base.range);
   });
 
   node(syn('bombard', 'marksman', 3), 'Line Barrage: after every Nth lance shot a shell lands on each of the first enemies it hit, spare ones on the first', () => {
@@ -765,9 +775,9 @@ describe('synergies: whole machines', () => {
   for (const d of SYNERGIES) if (d.rank === 3 && [1, 2, 3].every((r) => COVER.built.includes(syn(d.a, d.b, r)))) PAIRS.push([d.a, d.b]);
 
   /** A fixed-seed board: one machine per fully built pair with all three ranks, waves running. */
-  function board(seed: number, withNodes = true): Game {
+  function board(seed: number, withNodes = true, wave = 45): Game {
     const g = new Game({ seed, clock: CLOCK_MASTERY });
-    poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 5; poke(g).wave = 120;
+    poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 5; poke(g).wave = wave;
     PAIRS.forEach(([a, b], k) => {
       const nodes = pairNodes(a, b, 3);
       build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k);
@@ -820,7 +830,7 @@ describe('synergies: whole machines', () => {
   test('a crowded step with synergies owned stays cheap and keeps nothing', () => {
     const { heapStats } = require('bun:jsc') as { heapStats(): { objectCount: number } };
     const time = (withNodes: boolean): { ms: number; live: number; grown: number } => {
-      const g = board(21, withNodes);
+      const g = board(21, withNodes, 120);
       // more machines of the same builds, so that most of the board owns nodes
       let k = PAIRS.length;
       for (let rep = 0; rep < 2; rep++) for (const [a, b] of PAIRS) { const nodes = pairNodes(a, b, 3); build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k++); }

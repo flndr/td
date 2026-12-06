@@ -472,7 +472,7 @@ function dirtyShells(d: SynergyDef): SynergyImpl[] {
   return [{
     id: d.id, on: 'bombard', hooks: {
       hit: (t, e, _taken, _crit, ctx) => {
-        if (!e.alive || dot(ctx)) return;
+        if (!(e.hp > 0) || dot(ctx)) return; // not what this very hit kills: a kill of a Poisoned enemy means poisoned before
         const chem = sibling(t, 'plague');
         if (chem) poison(e, chem.s.dmg * N.poison_share, N.duration, chem, ctx);
       },

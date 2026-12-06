@@ -90,7 +90,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.btn.primary', 900);
     const s = await st();
     assert(s.world === 3 && s.ms.length === 0, 'run did not start in the Industrial Age: ' + JSON.stringify(s));
-    await ev(() => { window.__td.game.gold = 4000; });
+    await ev(() => { window.__td.game.gold = 60000; });
     await wait(200);
   });
   await step('the tray offers one Machine with its price; a tap arms it and says the price rises', async () => {
@@ -328,7 +328,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await closePanel();
   });
   await step('Level all: one tap levels every machine it can and follows the builds', async () => {
-    await ev(() => { window.__td.game.gold = 3000; }); await wait(250);
+    await ev(() => { window.__td.game.gold = 60000; }); await wait(250);
     const before = (await st()).ms.map((m) => m.lv);
     const label = await page.locator('.mt-all').innerText();
     assert(/\+1/.test(label), 'Level all label: ' + label);

@@ -2,7 +2,7 @@
 // search and "Copy my picks", the eight masteries against the eight masteries as a triangle of 28 cells, the list
 // below it (all pairs by mastery, one mastery's seven partners, or the search results), and a pair's card: a
 // sheet on the phone, a side panel on wide screens. All texts about the game come from the design data.
-import type { JSX } from 'preact';
+import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { MACHINE_ART } from '../mastery/art';
 import { DEFAULT_MAX_LANES } from '../mastery/contract';
@@ -17,7 +17,7 @@ import {
   toggleStar, wide, words,
 } from './store';
 
-type Css = JSX.CSSProperties & Record<`--${string}`, string | number>;
+type Css = CSSProperties;
 const pairCss = (p: PairView): Css => ({
   '--a': p.a.colour, '--b': p.b.colour,
   '--at': tint(p.a.colour, 0.15), '--bt': tint(p.b.colour, 0.15),
@@ -168,7 +168,7 @@ function Matrix(): JSX.Element {
   const sample = (s: PairView['status']): PairView => CAT.pairs.find((p) => p.status === s) ?? (CAT.pairs[0] as PairView);
   return (
     <section class={'cb-mx' + (sel ? ' has-lane' : '') + (searching ? ' is-searching' : '')} aria-label="All pairs">
-      <div class="cb-mx-grid" style={{ '--n': n } as Css}>
+      <div class="cb-mx-grid" style={{ '--n': n }}>
         {n >= 6 && (
           <div class="cb-mx-note" style={{ gridRow: '1 / span 3', gridColumn: `4 / span ${n - 3}` }}>
             {selLane && (

@@ -44,6 +44,34 @@ export const PAIRS_SUPPORT: readonly PairDef[] = [
       'Magnet Shell: gold from kills within 3 tiles of a blast flies to this machine and counts 10% more.',
       'Buyback: 2% of the kill gold its shells earn is paid into this machine\'s own next level.',
     ] },
+
+  // ---------------------------------------------------------------- Salvage + Command (treasury + rally)
+  { a: 'treasury', b: 'rally', name: 'The Depot',
+    line: 'It carries no weapon: it pays, it leads, and its cluster\'s kills end up in its press.',
+    fantasy: 'Gold threads run from every kill its cluster makes back to the rig, one enemy at a time wears its claim tag, and every twenty seconds a gold ring opens over the cluster and everything fires double. It is fun because your best weapons become your earners without giving up a single shot.',
+    ideas: [
+      'Requisition: every payout orders one free shot from every weapon it boosts.',
+      'Prize Machine: the machine in its reach with the most kills this wave is boosted twice over next wave.',
+      'Supply Crate: every 5th payout drops a crate on a machine it boosts: its next level costs 10% less.',
+      'Wreck Rights: a boss killed inside its reach leaves a wreck; the rig strips it for 5 payouts over 10 s.',
+      'Piece Rate: every 25 kills made by the weapons it boosts, the rig pays out at once.',
+      'Last Lot: the last enemy of every wave goes to auction: it pays triple to whoever kills it.',
+      'Standing Contract: each wave it names one enemy kind; kills of that kind by its cluster pay +50%.',
+    ] },
+
+  // ---------------------------------------------------------------- Salvage + Gun (treasury + shooter)
+  { a: 'treasury', b: 'shooter', name: 'Brass Mill',
+    line: 'A gun that keeps count: every kill in a row pays more, and payouts come back as bullets.',
+    fantasy: 'A tally wheel on its flank clicks up with every kill and the coins get bigger with it; when the press pays, the belt runs gold for a few seconds. It is fun because you watch a number climb and you know it is money: let the gun rest for two seconds and the count is gone.',
+    ideas: [
+      'Spent Brass: every 40 shots the press turns the casings into a quarter payout.',
+      'Bullion Round: every 10th payout casts one round from the payout itself: 20x damage, a kill pays triple.',
+      'Field Raise: every 100 kills of its gun give this machine one free level until the wave ends, up to 5.',
+      'Chip Shots: crits of its gun knock scrap off big enemies: 1% of their kill gold a crit, up to 25% each.',
+      'Hot Hand: while the tally is above 10, every shot of its gun hits one more enemy.',
+      'Contract Kill: its gun always shoots the enemy worth the most gold in range; that kill pays +50%.',
+      'Brass Rain: at a full tally every kill showers casings: enemies within 1 tile are Gilded +30% for 3 s.',
+    ] },
   // <<PAIRS>>
 ];
 
@@ -74,13 +102,49 @@ export const SYNERGIES_SUPPORT: readonly SynergyDef[] = [
     impl: 'economy + counter (free): payout hook on the Salvage module launches a tagged shell with the stats of the sibling Mortar module (ctx.lob / free shot); kill hook on the Mortar module counts kills; preHit on the Mortar module multiplies the tagged shell\'s hits' },
   { id: 'syn:treasury+bombard:2', a: 'treasury', b: 'bombard', rank: 2, column: 3, name: 'By the Heap',
     line: 'Kills that fall together pay more: +15% gold for each kill already in the heap.',
-    rule: 'Kills of its mortar that fall within half a second of each other are one heap. The second kill of a heap pays +15% gold, the third +30%, and so on up to +90% from the seventh kill on. Bomblets, skips and aftershocks of the same shell join the heap. It is a salvage bonus: strongest wins against Gilded, and the cap of x4 kill gold on one enemy holds. A boss pays it once, when it dies, like any other enemy.',
-    numbers: { window: 0.5, per_kill: 0.15, max: 0.9 },
+    rule: 'Kills of its mortar that fall within half a second of each other are one heap. The second kill of a heap pays +15% gold, the third +30%, and so on up to +90% from the seventh kill on. Bomblets, skips and aftershocks of the same shell join the heap. It is a salvage bonus: strongest wins against Gilded, and the cap of x4 kill gold on one enemy holds. A boss that dies in a heap pays half of the bonus.',
+    numbers: { window: 0.5, per_kill: 0.15, max: 0.9, boss_share: 0.5 },
     impl: 'kill and death (free): kill hook on the Mortar module with two slots (time of the last kill, kills in the heap); extra gold through the Gilded cap' },
   { id: 'syn:treasury+bombard:3', a: 'treasury', b: 'bombard', rank: 3, column: 5, name: 'Slag Pour',
     line: 'Scrap shells land molten: a slag pool that burns, and what dies in it pays double.',
-    rule: 'Every scrap shell (Pressed Scrap) leaves a slag pool where it lands, as wide as its blast, for 4 s. Enemies in it are Burning at 50% of the mortar\'s hit per second (shared Burning) and are Gilded +100% while they stand in it and for 1 s after (inside the x4 cap). At most 3 slag pools per machine at once; they are outside the pool cap. Slag is not poison: nothing sets it off.',
-    numbers: { duration: 4, burn_share: 0.5, gilded: 1, linger: 1, max_pools: 3 },
+    rule: 'Every scrap shell (Pressed Scrap) leaves a slag pool where it lands, as wide as its blast, for 4 s. Enemies in it are Burning at 50% of the mortar\'s hit per second (shared Burning) and are Gilded +100% while they stand in it and for 1 s after (bosses +50%; inside the x4 cap). At most 3 slag pools per machine at once; they are outside the pool cap. Slag is not poison: nothing sets it off.',
+    numbers: { duration: 4, burn_share: 0.5, gilded: 1, boss_gilded: 0.5, linger: 1, max_pools: 3 },
     impl: 'zone and landing (free): land hook on the Mortar module for the tagged scrap shell adds an ability zone (ctx.zone); its zoneTick sets Burning and Gilded' },
+
+  // ---------------------------------------------------------------- Salvage + Command (treasury + rally)
+  // First design's three nodes, kept. Changed: Salvage Orders reads the boost (it was a flat 15%) and has a
+  // ceiling; its sentence about the machine's own weapons is gone (a Depot has none since the two-mastery rule).
+  { id: 'syn:treasury+rally:1', a: 'treasury', b: 'rally', rank: 1, column: 1, name: 'Salvage Orders',
+    line: 'Kills by weapons it boosts pay more gold: half the boost they carry, at least 15%.',
+    rule: 'Every weapon that carries this machine\'s Command boost claims its kills for the rig: the enemy counts as Gilded when it dies. The value is half of the damage boost that weapon carries from this machine, never less than 15% and never more than 60%: 15% up to Command grade III, 20% at grade IV, 30% at grade VI, and twice that on its Prime Unit. Strongest gild wins and the cap on salvage bonuses holds (x4 kill gold on one enemy).',
+    numbers: { gilded: 0.15, boost_share: 0.5, max: 0.6 },
+    impl: 'kill and death (free): onDeath with listensDeaths on the Command module; the killer carries this module\'s boost; Gilded with value clamp(boost_share x the killer\'s received damage boost, gilded, max)' },
+  { id: 'syn:treasury+rally:2', a: 'treasury', b: 'rally', rank: 2, column: 3, name: 'Claim Tag',
+    line: 'Tags the toughest enemy in reach. If it dies tagged, the rig pays out at once.',
+    rule: 'Every 3 s it tags the enemy with the most health and shield within its Command reach + 1 tile (bosses included) for 4 s: Exposed +15% and Gilded +50%. If that enemy dies while tagged, the Salvage rig makes one full payout at once, with everything its payouts do, at most one such payout every 3 s. With the Spotter tier the tag rides on the Spotter\'s mark and the stronger Exposed counts.',
+    numbers: { every: 3, duration: 4, exposed: 0.15, gilded: 0.5, extra_reach: 1, payout_gap: 3 },
+    impl: 'counter or timer + economy (free): step timer on the Command module, Exposed and Gilded statuses, onDeath -> payout() of the sibling Salvage module' },
+  { id: 'syn:treasury+rally:3', a: 'treasury', b: 'rally', rank: 3, column: 5, name: 'Windfall',
+    line: 'Every 20 s, a 5 s Windfall: weapons it boosts fire twice as fast, kills pay double.',
+    rule: 'A 20 s timer that only runs while enemies are on the board. Then, for 5 s, every weapon that carries its Command boost fires x2 as fast (inside the usual +200% cap on boosted fire rate) and every enemy such a weapon kills is Gilded +100% (inside the x4 cap). A gold ring over the cluster shows it.',
+    numbers: { every: 20, duration: 5, rate_mul: 2, gilded: 1 },
+    impl: 'counter or timer + economy (free): step timer, boost/aura rate part, onDeath Gilded' },
+
+  // ---------------------------------------------------------------- Salvage + Gun (treasury + shooter)
+  { id: 'syn:treasury+shooter:1', a: 'treasury', b: 'shooter', rank: 1, column: 1, name: 'Running Tally',
+    line: 'Each kill within 2 s of the last adds to its tally: +5% gold a step, up to +100%.',
+    rule: 'Its gun keeps a tally. A kill by the gun within 2 s of its last kill raises the tally by 1, up to 20. Two seconds without a kill and the tally is back at 0. Every kill of the gun pays +5% gold for each step the tally shows at that moment, so from the 21st kill in a row every kill pays double. It is a salvage bonus: strongest wins against Gilded, inside the cap of x4 kill gold on one enemy; a boss pays half of it. The tally is a wheel of 20 pips on the machine.',
+    numbers: { window: 2, per_step: 0.05, max_steps: 20, boss_share: 0.5 },
+    impl: 'kill and death (free): kill hook on the Gun module with two slots (time of the last kill, tally); a step hook lets it lapse; extra gold through the Gilded cap' },
+  { id: 'syn:treasury+shooter:2', a: 'treasury', b: 'shooter', rank: 2, column: 3, name: 'Scrap Belt',
+    line: 'Each payout loads 3 s of scrap rounds: +60% damage, and their kills count double.',
+    rule: 'On every payout the rig links scrap rounds into the gun\'s belt: enough for 3 seconds of firing, at most 18 seconds loaded. The belt only runs while the gun fires, so nothing is lost between waves. While it runs, every hit of the gun deals +60% damage and every kill of the gun raises the tally by 2 instead of 1. Free shots use the belt too.',
+    numbers: { seconds: 3, max_loaded: 18, damage_bonus: 0.6, tally_steps: 2 },
+    impl: 'economy + counter (free): payout hook on the Salvage module adds to a slot of the sibling Gun module; the Gun\'s shot hook spends 1 / fire rate; preHit multiplies; kill hook adds the tally' },
+  { id: 'syn:treasury+shooter:3', a: 'treasury', b: 'shooter', rank: 3, column: 5, name: 'Full Tally',
+    line: 'A full tally cashes in: an instant payout and 4 s of double fire rate. It restarts at 10.',
+    rule: 'When the tally reaches 20 the machine cashes in: its rig makes one full payout at once, with everything its payouts do (so the Scrap Belt is loaded again), and its gun fires twice as fast for 4 s (inside the +200% cap on boosted fire rate). The tally then starts again from 10. At most one cash-in every 8 s; until then a full tally simply stays full.',
+    numbers: { at: 20, restart: 10, rate_mul: 2, duration: 4, min_gap: 8 },
+    impl: 'counter + economy (free): the kill hook on the Gun module, at a full tally, calls payout() of the sibling Salvage module and sets a timed dynRate on the Gun' },
   // <<SYNERGIES>>
 ];

@@ -33,6 +33,10 @@ const DOUBLE_TAP_MS = 420;
 const DOUBLE_TAP_PX = 30;
 const MOVE_CONFIRM_MS = 350;
 const FLASH_MS = 3200;
+// A pick of one item out of three can open while the player is tapping something else (a level-up tap gives
+// the level that brings it): its cards ignore taps this long after they appear, longer than a fast tapping
+// rhythm, so a tap meant for the button underneath never takes an item nobody has read.
+const ITEM_GUARD_MS = 700;
 
 export interface DragLike { kind: 'board' | 'tray'; wasArmed: boolean; moved: boolean; reached: boolean }
 type Tile = { c: number; r: number } | null;
@@ -100,6 +104,8 @@ export function createMachineMode(env: ShellEnv) {
   let epicAuto = false;
   let lastWarm = 0;
   let cycleAt = -1;
+  let itemSheetAt = 0;
+  const itemGuarded = (): boolean => performance.now() - itemSheetAt < ITEM_GUARD_MS;
 
   // ---------- small helpers ----------
   const tileSize = (): number => (env.renderer.tile > 0 ? env.renderer.tile : env.canvas.getBoundingClientRect().width / COLS);
@@ -556,6 +562,7 @@ export function createMachineMode(env: ShellEnv) {
     const waiting = port.picksWaiting();
     M.sheet.value = { kind: 'items', key: env.nextKey(), epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, waiting - 1), intro };
     env.markSheet();
+    itemSheetAt = performance.now();
     return true;
   }
   /** Opens the next waiting pick when one should open by itself (or `force`: right after a pick was dealt with). */
@@ -996,7 +1003,7 @@ export function createMachineMode(env: ShellEnv) {
     },
     pickItem(id) {
       const sh = M.sheet.value;
-      if (!sh || sh.kind !== 'items' || env.sheetGuarded()) return;
+      if (!sh || sh.kind !== 'items' || env.sheetGuarded() || itemGuarded()) return;
       const item = sh.cards.find((c) => c.id === id);
       if (!item || !port.pick(id)) { audio.play('error'); return; }
       audio.play('perk');
@@ -1014,7 +1021,7 @@ export function createMachineMode(env: ShellEnv) {
     },
     laterItems() {
       const sh = M.sheet.value;
-      if (!sh || sh.kind !== 'items' || env.sheetGuarded()) return;
+      if (!sh || sh.kind !== 'items' || env.sheetGuarded() || itemGuarded()) return;
       if (sh.epic) epicAuto = false; else itemSnooze = g().wave;
       ui();
       M.sheet.value = null;
@@ -1057,6 +1064,8 @@ export function createMachineMode(env: ShellEnv) {
       if (pause > 0) pausedTo.set(m.id, Math.max(g().time, pausedTo.get(m.id) ?? 0) + pause);
       flash(`${item?.name ?? 'Item'} is back in the stash${pause > 0 ? ` · its weapons pause ${pause} s` : ''}`, pause > 0 ? 'warn' : undefined);
       touched(m);
+      const sh = M.sheet.value;
+      if (sh && sh.kind === 'stash') M.sheet.value = { ...sh, rows: stashRows(sh.forMachine ? byId(sh.forMachine) : null) };
     },
     fitConfirm() { fitConfirm(); },
     fitCancel() {
@@ -1104,7 +1113,13 @@ export function createMachineMode(env: ShellEnv) {
       levelQuote: (m: Machine, count: number) => g().levelQuote!(m, count),
       gold: () => Math.floor(g().gold),
     },
-    setEpicAuto(v: boolean) { epicAuto = v; },
+    /** An epic pick was queued. One that a level-up tap just earned (the first machine at level 10, 20 ...)
+     *  waits under the badge with a line that says so: a sheet must not open under a tapping finger. Any other
+     *  (a Prototype finished) opens by itself as before. */
+    onEpic(source: string) {
+      if (source === 'level') flash('An epic item waits: tap the ✦ badge to choose it', 'gold');
+      else epicAuto = true;
+    },
     selected: () => selM,
     armed: () => M.armed.value,
   };

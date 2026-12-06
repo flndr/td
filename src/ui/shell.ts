@@ -758,7 +758,7 @@ export function startApp(impl: Impl): void {
         }
       } else if (ev.kind === 'epic') {
         epicAuto = true;
-        mm?.setEpicAuto(true);
+        mm?.onEpic(ev.source);
       } else if (ev.kind === 'pick') {
         if (ev.reason === 'build' && !handledBuild.has(ev.towerId)) pickQ.push(ev.towerId);
         handledBuild.delete(ev.towerId);

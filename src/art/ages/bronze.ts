@@ -1078,6 +1078,6 @@ export const bronze: AgeArt | null = {
     tops: [72, 79, 87, 93, 98, 104, 109, 110, 104, 94, 83, 88, 89, 88, 83, 75],
     radius: 62,
     image: "art/bronze/boss.webp",
-    bytes: 290716,
+    bytes: 289352,
   },
 };

@@ -1279,7 +1279,7 @@ export function startApp(impl: Impl): void {
     // Something closing (a field going back to 0) does not arm: the next tap after closing a panel is free.
     const keys = (): (string | number)[] => [
       S.screen.value, S.selected.value?.id ?? 0, S.sheet.value?.key ?? 0, S.banner.value?.key ?? 0, S.ref.value?.key ?? 0,
-      S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value ? `${S.champ.value.rallyId}.${S.champ.value.targetId}` : 0,
+      S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value?.rallyId ?? 0, // the bar appearing; its Confirm (after a board tap) sits away from the finger
       S.toast.value?.key ?? 0,
     ]; // arming the tray opens nothing under the finger (the cancel button sits in the info line): not guarded
     let last = keys();

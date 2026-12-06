@@ -10,6 +10,7 @@ const URL = process.env.URL || 'http://127.0.0.1:4173/';
   const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   const page = await ctx.newPage();
+  page.setDefaultTimeout(5000); // a missing element fails its step fast instead of stalling the run
   const logs = [];
   page.on('console', (m) => { if (m.type() === 'error') logs.push('[error] ' + m.text()); });
   page.on('pageerror', (e) => logs.push('[pageerror] ' + e.message));

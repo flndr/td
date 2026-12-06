@@ -219,7 +219,7 @@ export function chariot(phase = 0) {
 }
 // boss: the War Elephant with a timber howdah, a red caparison and a mahout
 export function elephant(phase = 0) {
-  const skinM = K.hide(0x77706a, { c2: 0x56504a, side: THREE.FrontSide, rough: 0.95 });
+  const skinM = K.hide(0x77706a, { c2: 0x66605a, side: THREE.FrontSide, rough: 0.95, grime: 0.2 });
   const L = 0.86, R = 0.24, Hs = 0.42;
   const q = K.quadruped({
     phase, length: L, height: Hs, girth: R, legR: 0.07, bodyMat: skinM, neck: [0.06, 0.02], tail: false,
@@ -288,6 +288,6 @@ export const UNITS = {
   shield: { name: 'Tower Shield', build: towerShield, frames: 4, stride: 0.4, size: 0.3 },
   splitter: { name: 'Ox Cart', build: oxCart, frames: 4, stride: 0.5, size: 0.46 },
   healer: { name: 'Priest', build: priest, frames: 4, stride: 0.4, size: 0.27 },
-  champion: { name: 'War Chariot', build: chariot, frames: 4, stride: 0.8, size: 0.55, quality: 0, ss: 3 },
+  champion: { name: 'War Chariot', build: chariot, frames: 4, stride: 0.8, size: 0.55, quality: 1, ss: 3 },
 };
-export const BOSS = { name: 'War Elephant', build: elephant, frames: 4, stride: 1.0, size: 1.0, quality: 0 };
+export const BOSS = { name: 'War Elephant', build: elephant, frames: 4, stride: 1.0, size: 1.0 };

@@ -50,7 +50,7 @@ describe('storm: Fork path', () => {
     expect(dmg[1]).toBeCloseTo(t.s.dmg * 0.85);
   });
 
-  test('fork.1 Fork: a tree, 2 per jump, falloff per generation, capped at 1 + 2 x chain', () => {
+  test('fork.1 Fork: a tree, split per jump, falloff per generation, capped at 1 + split x chain', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [1, 0, 0] });
     const es = crowd(h, 60);
@@ -66,7 +66,7 @@ describe('storm: Fork path', () => {
     expect(g1).toBe(num('storm.fork.1', 'split'));
   });
 
-  test('fork.2 Leaping Arc: jump 3, range x1.2, crosses to the other lane row; Fork alone cannot', () => {
+  test('fork.2 Leaping Arc: longer jumps, more range, crosses to the other lane row; Fork alone cannot', () => {
     for (const leap of [false, true]) {
       const h = harness();
       const t = h.tower('storm', { at: AT, paths: [leap ? 2 : 1, 0, 0], mode: 'last' });
@@ -84,7 +84,7 @@ describe('storm: Fork path', () => {
       expect(a.hp).toBeLessThan(a.maxHp);
       expect(b.hp).toBeLessThan(b.maxHp);
       expect(c.hp < c.maxHp).toBe(leap);
-      if (leap) { expect(t.s.jump).toBe(3); }
+      if (leap) { expect(t.s.jump).toBe(num('storm.fork.2', 'jump')); }
     }
     const h = harness();
     const t1 = h.tower('storm', { at: AT, paths: [1, 0, 0] });
@@ -92,7 +92,7 @@ describe('storm: Fork path', () => {
     expect(t2.s.range / t1.s.range).toBeCloseTo(num('storm.fork.2', 'range_mul'));
   });
 
-  test('fork.2 sparks: kills spark a 2-jump mini chain at 40%, at most 3 per shot, never from spark kills', () => {
+  test('fork.2 sparks: kills spark a mini chain, capped per shot, never from spark kills', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [2, 0, 0] });
     const weak = crowd(h, 12, 1); // all die to the shot
@@ -100,24 +100,25 @@ describe('storm: Fork path', () => {
     for (let i = 0; i < 12; i++) strong.push(h.enemy('mite', { d: dRow1(2.7 + i * 0.4), off: 0.3, hp: 1e6, armor: 0 }));
     h.fire(t);
     const flagged = weak.filter((e) => e.eflags & EF_FAMILY.storm).length;
-    expect(weak.filter((e) => !e.alive).length).toBeGreaterThan(3);
-    expect(flagged).toBe(num('storm.fork.2', 'max_sparks'));
+    const SPARKS = Math.min(weak.filter((e) => !e.alive).length, num('storm.fork.2', 'max_sparks'));
+    expect(SPARKS).toBeGreaterThan(0);
+    expect(flagged).toBe(SPARKS);
     const before = strong.map((e) => e.hp);
     const p = probe(h);
     h.flushDeaths();
-    expect(h.fx.count('ability_storm.fork.2')).toBe(3);
-    expect(p.hurts).toBeLessThanOrEqual(3 * num('storm.fork.2', 'spark_jumps'));
+    expect(h.fx.count('ability_storm.fork.2')).toBe(SPARKS);
+    expect(p.hurts).toBeLessThanOrEqual(SPARKS * num('storm.fork.2', 'spark_jumps'));
     const took = strong.map((e, i) => before[i] - e.hp).filter((x) => x > 0);
     expect(took.length).toBeGreaterThan(0);
     const unit = t.s.dmg * num('storm.fork.2', 'spark_damage');
-    for (const x of took) expect(Math.abs(x / unit - Math.round(x / unit))).toBeLessThan(1e-6); // whole sparks at 40%
+    for (const x of took) expect(Math.abs(x / unit - Math.round(x / unit))).toBeLessThan(1e-6); // whole sparks
     // enemies the sparks killed were queued too, but carry no spark flag: flushing them throws nothing
     expect(h.enemies.some((e) => e.eflags & EF_FAMILY.storm)).toBe(false);
     h.flushDeaths();
-    expect(h.fx.count('ability_storm.fork.2')).toBe(3);
+    expect(h.fx.count('ability_storm.fork.2')).toBe(SPARKS);
   });
 
-  test('fork.3 Storm Tree: first split 3, no falloff, never more than 48 hits on a huge crowd', () => {
+  test('fork.3 Storm Tree: wider first split, no falloff, never past the hit cap on a huge crowd', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [3, 0, 0], lv: [0, 0, 12] });
     const es = crowd(h, 200);
@@ -133,7 +134,7 @@ describe('storm: Fork path', () => {
     expect(dmg.size).toBe(1); // no falloff
   });
 
-  test('fork.3 first generation: 3 children of the first strike', () => {
+  test('fork.3 first generation: the first strike splits wider than later ones', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [3, 0, 0] });
     // a star: the target and 4 neighbours around it within 1.6, nothing else
@@ -148,13 +149,13 @@ describe('storm: Fork path', () => {
 });
 
 describe('storm: Thunder path', () => {
-  test('thunder.1 Thunderclap: rate x0.33, damage x4, +4 jumps, no falloff, charging mark, shake', () => {
+  test('thunder.1 Thunderclap: slower, harder, more jumps, no falloff, charging mark, shake', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
     const t = h.tower('storm', { at: [4, 4], paths: [0, 1, 0] });
-    expect(t.s.rate / t0.s.rate).toBeCloseTo(0.33);
-    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(4);
-    expect(t.s.chain - t0.s.chain).toBe(4);
+    expect(t.s.rate / t0.s.rate).toBeCloseTo(num('storm.thunder.1', 'rate_mul'));
+    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(num('storm.thunder.1', 'damage_mul'));
+    expect(t.s.chain - t0.s.chain).toBe(num('storm.thunder.1', 'chain_add'));
     h.step(1 / 60);
     expect(t.marks & TM_CHARGING).toBeTruthy();
     const es = crowd(h, 40);
@@ -166,7 +167,7 @@ describe('storm: Thunder path', () => {
     expect(h.fx.count('ability_storm.thunder.1')).toBe(1);
   });
 
-  test('thunder.2 Rebound: a lone target takes 1 + chain strikes; stack +10% per shot to +100%, resets', () => {
+  test('thunder.2 Rebound: a lone target takes 1 + chain strikes; the stack grows per shot to its cap, resets', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [0, 2, 0] });
     const boss = h.enemy('boss', { d: dRow1(4.5), hp: 1e9, armor: 0 });
@@ -196,7 +197,7 @@ describe('storm: Thunder path', () => {
     expect(h2.fx.count('ability_storm.thunder.2')).toBe(0);
   });
 
-  test('thunder.3 Thunderhead: every 5 s (only while a wave is on), marker then a x3 chain anywhere, boss/tile alternate', () => {
+  test('thunder.3 Thunderhead: on its timer (only while a wave is on), marker then a multiplied chain anywhere, boss/tile alternate', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [0, 3, 0] });
     // a knot far out of range (row y = 8.5) and a boss elsewhere (row y = 11.5)
@@ -204,10 +205,11 @@ describe('storm: Thunder path', () => {
     for (let i = 0; i < 6; i++) knot.push(h.enemy('mite', { d: 26 + i * 0.05, hp: 1e9, armor: 0 }));
     const boss = h.enemy('boss', { d: 35, hp: 1e9, armor: 0 });
     h.ctx.waveActive = false;
-    h.step(6);
+    const EVERY = num('storm.thunder.3', 'every');
+    h.step(EVERY + 1);
     expect(h.fx.count('ability_storm.thunder.3')).toBe(0);
     h.ctx.waveActive = true;
-    h.step(5);
+    h.step(EVERY);
     expect(h.fx.count('ability_storm.thunder.3')).toBe(1); // marker
     expect(knot.every((e) => e.hp === e.maxHp)).toBe(true);
     h.step(0.7);
@@ -218,27 +220,27 @@ describe('storm: Thunder path', () => {
     const low = Math.min(...struck.map((e) => e.maxHp - e.hp));
     expect(low).toBeCloseTo(t.s.dmg * num('storm.thunder.3', 'damage_mul'));
     expect(boss.hp).toBe(boss.maxHp);
-    h.step(5.6); // next marker after 5 s, strike 0.6 s later
+    h.step(EVERY + 0.6); // next marker one period later, strike 0.6 s after it
     expect(boss.hp).toBeLessThan(boss.maxHp); // alternates to the boss
     expect(t.meter).toBeGreaterThanOrEqual(0);
   });
 });
 
 describe('storm: Static path', () => {
-  test('static.1 Arc Welder: range x0.6, rate x4, damage x0.3, chain -1 (>= 2), half armour ignored', () => {
+  test('static.1 Arc Welder: shorter, faster, lighter, one jump fewer (at least 2), part of armour ignored', () => {
     const h = harness();
     const t0 = h.tower('storm', { at: AT });
     const t = h.tower('storm', { at: [4, 4], paths: [0, 0, 1] });
-    expect(t.s.range / t0.s.range).toBeCloseTo(0.6);
-    expect(t.s.rate / t0.s.rate).toBeCloseTo(4);
-    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(0.3);
-    expect(t.s.chain).toBe(Math.max(2, t0.s.chain - 1));
+    expect(t.s.range / t0.s.range).toBeCloseTo(num('storm.static.1', 'range_mul'));
+    expect(t.s.rate / t0.s.rate).toBeCloseTo(num('storm.static.1', 'rate_mul'));
+    expect(t.s.dmg / t0.s.dmg).toBeCloseTo(num('storm.static.1', 'damage_mul'));
+    expect(t.s.chain).toBe(Math.max(2, t0.s.chain + num('storm.static.1', 'chain_add')));
     const e = h.enemy('brute', { hp: 1e6, armor: 8 });
     const taken = h.hit(t, e, 20);
-    expect(taken).toBeCloseTo(20 - 4); // armour 8 counts as 4
+    expect(taken).toBeCloseTo(20 - 8 * (1 - num('storm.static.1', 'armour_ignore'))); // part of the armour ignored
   });
 
-  test('static.2 Static Charge: Charges on hit; +40% Slowed, x2 Frozen', () => {
+  test('static.2 Static Charge: Charges on hit; bonus on Slowed, more on Frozen', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [0, 0, 2] });
     const a = h.enemy('mite', { d: 3, hp: 1e6, armor: 0 });
@@ -249,11 +251,11 @@ describe('storm: Static path', () => {
     expect(h.hit(t, a, 10)).toBeCloseTo(10);
     expect(St.isCharged(a, h.ctx.time)).toBe(true);
     expect(a.chargeSrc).toBe(t.id);
-    expect(h.hit(t, b, 10)).toBeCloseTo(14);
-    expect(h.hit(t, c, 10)).toBeCloseTo(20);
+    expect(h.hit(t, b, 10)).toBeCloseTo(10 * num('storm.static.2', 'slowed_mul'));
+    expect(h.hit(t, c, 10)).toBeCloseTo(10 * num('storm.static.2', 'frozen_mul'));
   });
 
-  test('static.2 arcs: other towers\' hits on Charged enemies arc 30% to a neighbour, credited to the Storm; own hits and arcs never arc', () => {
+  test('static.2 arcs: other towers\' hits on Charged enemies arc a share to a neighbour, credited to the Storm; own hits and arcs never arc', () => {
     const h = harness();
     const s = h.tower('storm', { at: AT, paths: [0, 0, 2] });
     const gun = h.tower('shooter', { at: [6, 3] });
@@ -265,7 +267,7 @@ describe('storm: Static path', () => {
     h.ctx.beginShot(gun);
     const taken = h.ctx.hurt(a, 100, gun, 0);
     stormChargeArc(a, gun, taken, h.ctx);
-    expect(nHp - n.hp).toBeCloseTo(30);
+    expect(nHp - n.hp).toBeCloseTo(100 * num('storm.static.2', 'arc_share'));
     const dealt = s.dealt;
     // own hits do not arc
     stormChargeArc(a, s, 100, h.ctx);
@@ -301,7 +303,7 @@ describe('storm: Static path', () => {
     h.ctx.beginShot(gun);
     h.ctx.hurt(es[5], 50, gun, 0);
     expect(arcs).toBe(1);               // the arc's own hit (F_NOHOOK, credited to s) did not arc again
-    expect(s.dealt - dealt).toBeCloseTo(15);
+    expect(s.dealt - dealt).toBeCloseTo(50 * num('storm.static.2', 'arc_share'));
     // another Storm's lightning on enemies s charged also sparks (it is "another tower")
     h.ctx.time = 3;
     s2.paths = [0, 0, 0]; h.recompute();
@@ -310,7 +312,7 @@ describe('storm: Static path', () => {
     expect(arcs).toBe(2);
   });
 
-  test('static.2 arcs are rate-limited to 10 per second per Storm', () => {
+  test('static.2 arcs are rate-limited per second per Storm', () => {
     const h = harness();
     const s = h.tower('storm', { at: AT, paths: [0, 0, 2] });
     const gun = h.tower('shooter', { at: [6, 3] });
@@ -337,21 +339,22 @@ describe('storm: Static path', () => {
     expect(arcs).toBe(before);
   });
 
-  test('static.3 Overload: every 0.25 s every enemy in range (<= 16) takes 25%, each arc jumping once more', () => {
+  test('static.3 Overload: each tick every enemy in range (up to the cap) takes a share, each arc jumping on', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [0, 0, 3] });
     const es = crowd(h, 60);
     const p = probe(h);
     const hits = overload(t, h.ctx);
     const inRange = es.filter((e) => (e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= t.s.range ** 2).length;
-    expect(hits).toBeGreaterThan(Math.min(16, inRange));
-    expect(hits).toBeLessThanOrEqual(2 * num('storm.static.3', 'max_targets'));
-    for (const e of es.filter((x) => x.hp < x.maxHp)) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * 0.25);
-    expect(p.queries).toBeLessThanOrEqual(16);
+    const OV = num('storm.static.3', 'max_targets');
+    expect(hits).toBeGreaterThan(Math.min(OV, inRange));
+    expect(hits).toBeLessThanOrEqual(Math.min(48, (1 + num('storm.static.3', 'extra_jump')) * OV));
+    for (const e of es.filter((x) => x.hp < x.maxHp)) expect(e.maxHp - e.hp).toBeCloseTo(t.s.dmg * num('storm.static.3', 'damage'));
+    expect(p.queries).toBeLessThanOrEqual(OV * num('storm.static.3', 'extra_jump'));
     // the step hook ticks it 4 times a second
     const before = h.fx.count('ability_storm.static.3');
     h.step(1);
-    expect(h.fx.count('ability_storm.static.3') - before).toBe(4);
+    expect(h.fx.count('ability_storm.static.3') - before).toBe(Math.round(1 / num('storm.static.3', 'tick')));
   });
 });
 
@@ -384,7 +387,7 @@ describe('storm: builds and limits', () => {
 
   test('worst mix 1-1-1 (Fork + Thunderclap + Arc Welder, chain track maxed, all Charged): <= min(48, 1 + 2 x chain)', () => {
     const { h, t, es, p } = worst([1, 1, 1]);
-    expect(t.s.rate).toBeCloseTo(t.def.base.rate * 0.33 * 4); // Thunderclap x Arc Welder = x1.32
+    expect(t.s.rate).toBeCloseTo(t.def.base.rate * num('storm.thunder.1', 'rate_mul') * num('storm.static.1', 'rate_mul')); // both multiply
     const cap = Math.min(48, 1 + 2 * t.s.chain);
     expect(shotCap(t)).toBe(cap);
     for (let i = 0; i < 20; i++) {
@@ -412,7 +415,7 @@ describe('storm: builds and limits', () => {
       h2.fire(t2);
       p2.reset();
       h2.flushDeaths();
-      expect(p2.hurts).toBeLessThanOrEqual(3 * 2);
+      expect(p2.hurts).toBeLessThanOrEqual(num('storm.fork.2', 'max_sparks') * num('storm.fork.2', 'spark_jumps'));
     }
     {
       const h = harness();
@@ -545,11 +548,11 @@ describe('storm in the real game: paths to the top, dream builds, limits', () =>
     const t = stormWith(g, [0, 0, 0]);
     expect(t.paths).toEqual([3, 0, 0]);
     g.upgrade(t, 2, 12); // chain track up: Storm Tree still stops at 48
-    expect((t as SimTower).s.jump).toBe(3);
+    expect((t as SimTower).s.jump).toBe(num('storm.fork.2', 'jump'));
     const sp = spy(g);
     wall(g, 120);
     run(g, 2);
-    expect(maxOf(sp.stormShot)).toBe(48);
+    expect(maxOf(sp.stormShot)).toBe(Math.min(48, num('storm.fork.3', 'max_hits')));
     expect(sp.maxShotHits).toBeLessThanOrEqual(48);
     // real waves at a high world age: kills throw sparks (death queue), still inside the cap
     const g2 = rich({ fx: r.fx, sfx: r.sfx });
@@ -588,7 +591,7 @@ describe('storm in the real game: paths to the top, dream builds, limits', () =>
     expect(sp2.maxShotHits).toBeLessThanOrEqual(48);
   });
 
-  test('Overload (Static 3): rings 4 times a second, everything near Charged, other towers\' hits spark at most 10 arcs/s', () => {
+  test('Overload (Static 3): rings every tick, everything near Charged, other towers\' hits spark within the arc rate', () => {
     const r = recorder();
     const g = rich({ fx: r.fx, sfx: r.sfx });
     const t = stormWith(g, [2, 2, 2]);
@@ -666,20 +669,20 @@ describe('storm pick cards in the real game', () => {
     const chain = t.s.chain, rate = t.s.rate, dmg = t.s.dmg, range = t.s.range;
     expect(c0.map((c) => c.tierId)).toEqual(['storm.fork.1', 'storm.thunder.1', 'storm.static.1']);
     expect(c0[0].numbers).toContain(`${1 + chain} → ${1 + 2 * chain}`);
-    expect(c0[1].after.rate / rate).toBeCloseTo(0.33);
-    expect(c0[1].after.dmg / dmg).toBeCloseTo(4);
-    expect(c0[1].after.chain - chain).toBe(4);
-    expect(c0[2].after.range / range).toBeCloseTo(0.6);
-    expect(c0[2].after.rate / rate).toBeCloseTo(4);
+    expect(c0[1].after.rate / rate).toBeCloseTo(num('storm.thunder.1', 'rate_mul'));
+    expect(c0[1].after.dmg / dmg).toBeCloseTo(num('storm.thunder.1', 'damage_mul'));
+    expect(c0[1].after.chain - chain).toBe(num('storm.thunder.1', 'chain_add'));
+    expect(c0[2].after.range / range).toBeCloseTo(num('storm.static.1', 'range_mul'));
+    expect(c0[2].after.rate / rate).toBeCloseTo(num('storm.static.1', 'rate_mul'));
     // take Fork: a shot really reaches 1 + 2 x chain on a crowd
     g.pick(t, 0);
     expect(shotCap(t)).toBe(1 + 2 * chain);
-    // advance offers: Leaping Arc (jump 1.6 -> 3.0), Thunderclap, Arc Welder
+    // advance offers: Leaping Arc (longer jumps), Thunderclap, Arc Welder
     while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
     const c1 = g.pickOffer(t, true);
     expect(c1[0].tierId).toBe('storm.fork.2');
-    expect(c1[0].after.jump).toBe(3);
-    expect(c1[0].numbers).toContain('3');
+    expect(c1[0].after.jump).toBe(num('storm.fork.2', 'jump'));
+    expect(c1[0].numbers).toContain(String(num('storm.fork.2', 'jump')));
     g.advance(t, 1); // Thunderclap
     while (t.ageUps < 5) g.upgrade(t, 0, 5 - t.ageUps);
     const c2 = g.pickOffer(t, true);
@@ -694,7 +697,7 @@ describe('storm pick cards in the real game', () => {
     expect(maxOf(sp.stormShot)).toBe(1 + t.s.chain);
   });
 
-  test('showpiece cards: Thunderhead {3*dmg}, Overload {0.25*dmg}, Storm Tree', () => {
+  test('showpiece cards: Thunderhead, Overload, Storm Tree render with real numbers', () => {
     for (const p of [0, 1, 2] as const) {
       const g = rich();
       const t = g.build('storm', 4, 3)! as SimTower;

@@ -13,7 +13,8 @@ export interface LNode {
   shape: Shape;
   /** Name printed under the node (keystones always; every node in small trees). */
   label: boolean;
-  /** Room the label takes under the node, in world units (links leave from below it). */
+  /** Room the label takes under the node, in world units, without (base) and with all requirement hints. */
+  base: number;
   below: number;
 }
 
@@ -74,8 +75,8 @@ export function layoutTree(tree: TreeId, defs: NodeDef[]): Layout {
     const label = small || shape === 'hex';
     const nameLines = def.name.length > 13 ? 2 : 1;
     const hints = small ? (def.requires ?? []).filter((q) => !('node' in q)).length : 0;
-    const below = label ? 10 + (def.ranks.length > 1 ? 8 : 0) + nameLines * 14 + hints * 12 : 0;
-    return { def, x: def.col * COL_W, y: yOf(def.row), r, shape, label, below };
+    const base = label ? 10 + (def.ranks.length > 1 ? 8 : 0) + nameLines * 14 : 0;
+    return { def, x: def.col * COL_W, y: yOf(def.row), r, shape, label, base, below: base + hints * 12 };
   });
   const byId = new Map(nodes.map((n) => [n.def.id, n]));
 
@@ -122,7 +123,7 @@ export function reqHints(reqs: Req[] | undefined, have: (tree: TreeId, path?: st
   const out: { text: string; met: boolean }[] = [];
   for (const q of reqs ?? []) {
     if ('points' in q) {
-      const name = q.path ? (treePaths(q.tree).find((p) => p.id === q.path)?.name ?? q.path) : treeName(q.tree, true);
+      const name = q.path ? (treePaths(q.tree).find((p) => p.id === q.path)?.name ?? q.path) : treeKind(q.tree) === 'x' ? 'Synergy' : treeName(q.tree, true);
       const h = have(q.tree, q.path);
       out.push({ text: `${name} ${Math.min(h, q.points)}/${q.points}`, met: h >= q.points });
     } else if ('level' in q) {

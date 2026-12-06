@@ -224,7 +224,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
             const lit = owned(e.from) && owned(e.to);
             const next = !lit && owned(e.from) && ['available', 'unaffordable'].includes(states.get(e.to) ?? '');
             const y2 = b.y - b.r;
-            const under = a.y + a.r + (lay.small ? a.below : 0);
+            const under = a.y + a.r + (lay.small ? a.base + (owned(a.def.id) ? 0 : reqHints(a.def.requires, have, build.level).filter((h) => !h.met).length * 12) : 0);
             const y1 = under < y2 - 16 ? under : a.y + a.r;
             const my = (y1 + y2) / 2;
             const d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`;
@@ -246,7 +246,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         {lay.nodes.map((n) => n.label && (
           <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)}${n.def.ranks.length > 1 ? ' rt-label-rk' : ''}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': lay.colW * 1.45 }}>
             <span class="rt-label-name">{n.def.name}</span>
-            {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).map((h, i) => (
+            {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).filter((h) => !h.met).map((h, i) => (
               <span key={i} class={`rt-hint${h.met ? ' rt-met' : ''}`}>{h.met ? '✓ ' : ''}{h.text}</span>
             ))}
           </div>

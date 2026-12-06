@@ -224,7 +224,7 @@
 .rt-label-name { font-weight: 650; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .rt-lb-locked .rt-label-name, .rt-lb-excluded .rt-label-name { color: #8a97ad; }
 .rt-lb-excluded .rt-label-name { text-decoration: line-through; }
-.rt-hint { font-size: 0.82em; color: #9aa9c0; white-space: nowrap; }
+.rt-hint { font-size: 0.82em; color: #9aa9c0; }
 .rt-hint.rt-met { color: #b9e8c8; }
 
 .rt-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--rt-dim); }

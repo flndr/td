@@ -90,7 +90,7 @@ function BuildCard({ b }: { b: BuildResult }): JSX.Element {
       <p class="bk-small">{b.plan.kind === 'hybrid' ? `Hybrid with ${wname(b.plan.pair!.secondary)}` : 'Pure specialist'}</p>
       <h4>{b.plan.title}</h4>
       <p class="bk-bdps"><span>{dps != null ? Math.round(dps).toLocaleString('en-US') : '—'}</span> direct DPS</p>
-      <div class="bk-bar" aria-label={`Points: ${b.points.p} primary, ${b.points.s} secondary, ${b.points.x} pairing`}>
+      <div class="bk-pbar" aria-label={`Points: ${b.points.p} primary, ${b.points.s} secondary, ${b.points.x} pairing`}>
         <span class="t-p" style={{ flexGrow: b.points.p }}>{b.points.p}</span>
         {b.points.s ? <span class="t-s" style={{ flexGrow: b.points.s }}>{b.points.s}</span> : null}
         {b.points.x ? <span class="t-x" style={{ flexGrow: b.points.x }}>{b.points.x}</span> : null}

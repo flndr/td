@@ -389,11 +389,11 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
 .bk-bcard.is-hy h4 { color: var(--gold); }
 .bk-bdps { font-size: 14px; color: var(--muted); }
 .bk-bdps span { font-family: var(--head); font-weight: 700; font-size: 28px; color: var(--cyan); margin-right: 6px; }
-.bk-bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; gap: 2px; }
-.bk-bar span { display: flex; align-items: center; justify-content: center; min-width: 26px; font-family: var(--head); font-weight: 700; font-size: 13px; color: #04111b; }
-.bk-bar .t-p { background: var(--cyan); }
-.bk-bar .t-s { background: var(--purple); }
-.bk-bar .t-x { background: var(--gold); }
+.bk-pbar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.bk-pbar span { display: flex; align-items: center; justify-content: center; min-width: 26px; font-family: var(--head); font-weight: 700; font-size: 13px; color: #04111b; }
+.bk-pbar .t-p { background: var(--cyan); }
+.bk-pbar .t-s { background: var(--purple); }
+.bk-pbar .t-x { background: var(--gold); }
 .bk-warnline { color: var(--warn); font-size: 14.5px; }
 .bk-strip ol { margin-top: 8px; }
 .bk-strip li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid var(--hair); align-items: flex-start; }

@@ -27,7 +27,7 @@ import { AGES, fireSound } from '../audio-map';
 import type { SoundName } from '../audio';
 import { defineFamily, num, tier } from './define';
 import {
-  F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET,
+  BEAM_CROSSING, F_CRIT, F_FORCECRIT, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type SimEnemy, type SimTower, type SimZone,
 } from './api';
 import {
@@ -81,7 +81,6 @@ export const SHOT_HITS = 48;          // hits per shot
 export const MAX_PCT_HIT = 0.06;      // a %-of-max-health hit never takes more than 6% of max health
 export const SCARS_BOARD = 24;        // Afterglow scars on the board
 const SWEEP_HOLD = 0.5;               // Sweep: "each shot is held 0.5 s" (rule text; not a data number)
-const BEAM_CROSSING = 1.5;            // lane-distance jump that starts a new lane crossing (same as game.ts, private there)
 const SCAR_TICK = 0.25;               // Afterglow "ticks 4 times a second"
 const BOARD_DIAG = Math.hypot(COLS, ROWS);
 const FIRE_SND: readonly SoundName[] = AGES.map((a) => fireSound('marksman', a));

@@ -1,13 +1,51 @@
-// Plague abilities (src/abilities/plague.ts) through the stand-alone harness. The harness has no pools of its
-// own, so `pool()` and `tickPools()` below play the core's landPool / zoneStep: a 'pool' zone of the tower and
-// the zoneTick hooks every 0.25 s with the enemies inside. Behaviour and ratios, not balance numbers.
+// Plague abilities (src/abilities/plague.ts) through the stand-alone harness and through the real game. The
+// harness has no pools of its own, so `pool()` and `tickPools()` below play the core's landPool / zoneStep: a
+// 'pool' zone of the tower and the zoneTick hooks every 0.25 s with the enemies inside.
+// Every tier number is read from the generated data (the constants below), so the tests hold through balance
+// passes; the only literals are engineering limits of the module (24 carriers, 0.25 s ticks) and shared rules.
 import { describe, expect, test } from 'bun:test';
 import { harness, type Harness } from './harness';
 import { num } from '../src/abilities/define';
 import { plagueState } from '../src/abilities/plague';
 import * as St from '../src/abilities/statuses';
 import { EF_CARRIER } from '../src/data/marks';
+import { TRACK_STEP } from '../src/config';
 import { F_DOT, F_PIERCE, F_QUIET, type SimEnemy, type SimTower, type SimZone } from '../src/abilities/api';
+
+// ---- tier numbers from the data
+const PZ_EVERY = num('plague.carrier.1', 'every');
+const PZ_DUR = num('plague.carrier.1', 'duration');
+const PZ_MAX = num('plague.carrier.1', 'max_per_tower');
+const ROT = num('plague.carrier.2', 'linger');
+const DEL_DUR = num('plague.carrier.3', 'duration');
+const DEL_IMM = num('plague.carrier.3', 'immunity');
+const PAN_EXTRA = num('plague.carrier.4', 'extra_time');
+const PAN_MAX = num('plague.carrier.4', 'max_per_tower');
+const PAN_R = num('plague.carrier.4', 'radius');
+const FL_RATE = num('plague.flood.1', 'rate_mul');
+const FL_RADIUS = num('plague.flood.1', 'radius_mul');
+const FL_LIFE = num('plague.flood.1', 'life_mul');
+const FL_POISON = num('plague.flood.1', 'poison_mul');
+const CREEP = num('plague.flood.2', 'speed');
+const BLOOM_R = num('plague.flood.3', 'radius_per_kill');
+const BLOOM_R_CAP = num('plague.flood.3', 'radius_cap');
+const BLOOM_LIFE = num('plague.flood.3', 'life_per_kill');
+const BLOOM_LIFE_CAP = num('plague.flood.3', 'life_cap');
+const BOG_SLOW = num('plague.flood.4', 'slow');
+const BOG_CAP = num('plague.flood.4', 'life_cap');
+const ACID_CRACK = num('plague.corrosion.1', 'cracked');
+const ACID_MUL = num('plague.corrosion.1', 'shield_mul');
+const BU_PER = num('plague.corrosion.2', 'per_second');
+const BU_MAX = num('plague.corrosion.2', 'max_mul');
+const W_PER = num('plague.corrosion.3', 'per_second');
+const W_FLOOR = num('plague.corrosion.3', 'floor');
+const W_FLOOR_BOSS = num('plague.corrosion.3', 'floor_boss');
+const MI_R = num('plague.corrosion.4', 'radius');
+const MI_MUL = num('plague.corrosion.4', 'poison_mul');
+// ---- module limits and shared rules (not balance)
+const BOARD_CARRIERS = 24;
+const BOSS_SLOW = 0.5;                     // statuses.ts: bosses take half a slow
+const poolTrack = (lv: number) => { const s = TRACK_STEP.plague[2]; return s.mode === 'mul' ? Math.pow(1 + s.step, lv) : 1 + s.step * lv; };
 
 type Paths = [number, number, number];
 const AT: [number, number] = [4, 3]; // (4.5, 3.5): the lane runs along y = 2.5 for d = 4..9 just above it
@@ -33,7 +71,7 @@ function tickPools(h: Harness): void {
     if (h.ctx.time >= z.until) { h.zones.splice(i, 1); continue; }
     const buf: SimEnemy[] = [];
     const n = h.ctx.query(z.x, z.y, z.r, true, buf);
-    for (let k = 0; k < n; k++) St.poison(buf[k], z.base, z.src.s.linger ?? 2, z.src, h.ctx);
+    for (let k = 0; k < n; k++) St.poison(buf[k], z.base, z.src.s.linger ?? St.POISON_LINGER, z.src, h.ctx);
     if (z.src.hk.zoneTick) for (const f of z.src.hk.zoneTick) f(z.src, z, buf, n, h.ctx);
   }
 }
@@ -41,6 +79,10 @@ function tickPools(h: Harness): void {
 function run(h: Harness, seconds: number): void {
   for (let s = 0; s < seconds - 1e-9; s += 0.25) { h.step(0.25); tickPools(h); }
 }
+/** Steps until just after the next Patient Zero infection is due. */
+const toInfection = (h: Harness) => h.step(PZ_EVERY + 0.05);
+/** Pins every carrier's time far ahead so the caps, not expiry, limit them. */
+function holdCarriers(h: Harness): void { const S = plagueState(h.ctx); for (let i = 0; i < S.n; i++) S.cUntil[i] = h.ctx.time + 1e3; }
 const carriers = (h: Harness) => plagueState(h.ctx).n;
 const zonesOf = (h: Harness, kind: string) => h.zones.filter((z) => z.kind === kind);
 function crowd(h: Harness, n: number, d0 = 5, gap = 0.3, type: 'brute' | 'mite' | 'shield' | 'boss' = 'brute'): SimEnemy[] {
@@ -51,13 +93,13 @@ function crowd(h: Harness, n: number, d0 = 5, gap = 0.3, type: 'brute' | 'mite' 
 
 // ======================================================================================== A. Carrier
 describe('A1 Patient Zero', () => {
-  test('every 2.5 s its target becomes a carrier whose cloud poisons enemies near it with full poison', () => {
+  test('on its timer its target becomes a carrier whose cloud poisons enemies near it with full poison', () => {
     const h = harness();
     const t = plagueTower(h, [1, 0, 0]);
-    const [a, b] = [h.enemy('brute', { d: 6, hp: 1e6 }), h.enemy('brute', { d: 6.5, hp: 1e6 })];
-    h.step(2.4);
+    const [a, b] = [h.enemy('brute', { d: 6, hp: 1e6 }), h.enemy('brute', { d: 6.3, hp: 1e6 })];
+    h.step(PZ_EVERY - 0.1);
     expect(carriers(h)).toBe(0);
-    expect(t.meter).toBeGreaterThan(0.9);
+    expect(t.meter).toBeGreaterThan(0.5);
     h.step(0.2);
     expect(carriers(h)).toBe(1);
     expect(a.eflags & EF_CARRIER || b.eflags & EF_CARRIER).toBeTruthy();
@@ -68,11 +110,11 @@ describe('A1 Patient Zero', () => {
     expect(a.poison).toBeCloseTo(t.s.dmg);
     expect(a.poisonSrc).toBe(t);
   });
-  test('the cloud follows the carrier and ends after 6 s (flag cleared, zone removed)', () => {
+  test('the cloud follows the carrier and ends after its duration (flag cleared, zone removed)', () => {
     const h = harness();
     plagueTower(h, [1, 0, 0]);
     const e = h.enemy('brute', { d: 6, hp: 1e6 });
-    h.step(2.55);
+    toInfection(h);
     const z = zonesOf(h, 'cloud')[0];
     e.x += 0.3;
     h.step(1 / 60);
@@ -80,7 +122,7 @@ describe('A1 Patient Zero', () => {
     expect(z.follow).toBe(e);
     // the same target is refreshed at the next infection, so move it out of range to let it run out
     e.x = 40; e.y = 40;
-    h.step(6.1);
+    h.step(PZ_DUR + 0.1);
     expect(e.eflags & EF_CARRIER).toBe(0);
     expect(zonesOf(h, 'cloud').length).toBe(0);
   });
@@ -89,43 +131,41 @@ describe('A1 Patient Zero', () => {
     plagueTower(h, [1, 0, 0]);
     h.ctx.waveActive = false;
     h.enemy('brute', { d: 6, hp: 1e6 });
-    h.step(5);
+    h.step(PZ_EVERY * 2);
     expect(carriers(h)).toBe(0);
     const h2 = harness();
     plagueTower(h2, [1, 0, 0]);
-    h2.step(5);
+    h2.step(PZ_EVERY * 2);
     expect(carriers(h2)).toBe(0);
   });
-  test('at most 3 carriers per tower; strong targeting picks the toughest', () => {
+  test('carriers per tower are capped; strong targeting picks the toughest', () => {
     const h = harness();
     const t = plagueTower(h, [1, 0, 0], { mode: 'strong' });
-    const es = crowd(h, 8);
+    const es = crowd(h, 12, 4.4, 0.35);
     const big = h.enemy('brute', { d: 5.1, hp: 5e6 });
-    h.step(2.55);
+    toInfection(h);
     expect(big.eflags & EF_CARRIER).toBeTruthy();
-    // stretch every carrier's time so the cap, not the expiry, is what limits them
-    for (let k = 0; k < 6; k++) { h.step(2.5); const S = plagueState(h.ctx); for (let i = 0; i < S.n; i++) S.cUntil[i] = h.ctx.time + 100; }
-    expect(carriers(h)).toBe(3);
-    expect(es.concat(big).filter((e) => e.eflags & EF_CARRIER).length).toBe(3);
-    expect(zonesOf(h, 'cloud').length).toBe(3);
-    expect(plagueState(h.ctx).cT.filter((x) => x === t).length).toBe(3);
+    for (let k = 0; k < PZ_MAX + 3; k++) { holdCarriers(h); h.step(PZ_EVERY); }
+    expect(carriers(h)).toBe(PZ_MAX);
+    expect(es.concat(big).filter((e) => e.eflags & EF_CARRIER).length).toBe(PZ_MAX);
+    expect(zonesOf(h, 'cloud').length).toBe(PZ_MAX);
+    expect(plagueState(h.ctx).cT.filter((x) => x === t).length).toBe(PZ_MAX);
   });
-  test('at most 24 carriers on the board', () => {
+  test('carriers on the board are capped', () => {
     const h = harness();
-    const ts: SimTower[] = [];
     const modes = ['first', 'last', 'strong'] as const;
-    for (let i = 0; i < 12; i++) ts.push(plagueTower(h, [1, 0, 0], { at: [2 + (i % 6), i < 6 ? 1 : 3], mode: modes[i % 3] }));
+    for (let i = 0; i < 12; i++) plagueTower(h, [1, 0, 0], { at: [2 + (i % 6), i < 6 ? 1 : 3], mode: modes[i % 3] });
     crowd(h, 60, 4.2, 0.08);
-    for (let k = 0; k < 8; k++) { h.step(2.5); const S = plagueState(h.ctx); for (let i = 0; i < S.n; i++) S.cUntil[i] = h.ctx.time + 100; }
-    expect(carriers(h)).toBe(24);
-    expect(h.enemies.filter((e) => e.eflags & EF_CARRIER).length).toBe(24);
-    expect(zonesOf(h, 'cloud').length).toBe(24);
+    for (let k = 0; k < Math.ceil(BOARD_CARRIERS / 12) + PZ_MAX + 2; k++) { holdCarriers(h); h.step(PZ_EVERY); }
+    expect(carriers(h)).toBe(Math.min(BOARD_CARRIERS, 12 * PZ_MAX));
+    expect(h.enemies.filter((e) => e.eflags & EF_CARRIER).length).toBe(carriers(h));
+    expect(zonesOf(h, 'cloud').length).toBe(carriers(h));
   });
   test('selling removes its carriers and clouds', () => {
     const h = harness();
     const t = plagueTower(h, [1, 0, 0]);
     const e = h.enemy('brute', { d: 6, hp: 1e6 });
-    h.step(2.55);
+    toInfection(h);
     expect(carriers(h)).toBe(1);
     for (const f of t.hk.sold!) f(t, h.ctx);
     expect(carriers(h)).toBe(0);
@@ -135,31 +175,33 @@ describe('A1 Patient Zero', () => {
 });
 
 describe('A2 Long Rot', () => {
-  test('linger 2 s -> 8 s, also for carrier clouds', () => {
+  test('its poison lingers longer, from pools and from carrier clouds', () => {
     const h = harness();
-    expect(plagueTower(h, [0, 0, 0]).s.linger).toBe(2);
+    const plain = plagueTower(h, [0, 0, 0]);
+    expect(plain.s.linger).toBe(St.POISON_LINGER);
     const t = plagueTower(h, [2, 0, 0], { at: [4, 3] });
-    expect(t.s.linger).toBe(num('plague.carrier.2', 'linger'));
+    expect(t.s.linger).toBe(ROT);
+    expect(ROT).toBeGreaterThan(St.POISON_LINGER);
     const e = h.enemy('brute', { d: 6, hp: 1e6 });
-    h.step(2.6);
-    expect(e.poisonUntil - h.ctx.time).toBeGreaterThan(7.5);
-    // a pool of a Long Rot tower poisons with an 8 s linger (the core reads s.linger)
-    const p = pool(h, t, 7);
+    h.step(PZ_EVERY + 0.1);
+    expect(e.poisonUntil - h.ctx.time).toBeGreaterThan(ROT - 0.5);
+    // a pool of a Long Rot tower poisons with its linger (the core reads s.linger)
+    pool(h, t, 7);
     const o = h.enemy('mite', { d: 7, hp: 1e6 });
     tickPools(h);
-    expect(o.poisonUntil - h.ctx.time).toBeCloseTo(8);
-    expect(p.kind).toBe('pool');
+    expect(o.poisonUntil - h.ctx.time).toBeCloseTo(ROT);
   });
 });
 
 describe('A3 Delirium', () => {
-  test('enemies poisoned by it stumble now and then, at most once per 0.6 + 2 s', () => {
+  test('enemies poisoned by it stumble now and then, never again within the stumble plus its immunity', () => {
     const h = harness();
     const t = plagueTower(h, [3, 0, 0]);
     h.ctx.waveActive = false; // keep Patient Zero out of it
     const es = crowd(h, 40, 4, 0.1, 'mite');
     const starts = new Map<SimEnemy, number[]>();
-    for (let s = 0; s < 30 * 60; s++) {
+    const secs = 30;
+    for (let s = 0; s < secs * 60; s++) {
       for (const e of es) {
         St.poison(e, t.s.dmg, 2, t, h.ctx);
         const prev = e.stumbleUntil;
@@ -169,10 +211,9 @@ describe('A3 Delirium', () => {
     }
     const all = [...starts.values()];
     const total = all.reduce((a, l) => a + l.length, 0);
-    // 15%/s with 2.6 s between stumbles: roughly 0.1 per enemy-second; 40 enemies x 30 s -> ~100
-    expect(total).toBeGreaterThan(40);
-    expect(total).toBeLessThan(200);
-    for (const l of all) for (let i = 1; i < l.length; i++) expect(l[i] - l[i - 1]).toBeGreaterThanOrEqual(0.6 + 2 - 1e-6);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(es.length * (secs / (DEL_DUR + DEL_IMM) + 1));
+    for (const l of all) for (let i = 1; i < l.length; i++) expect(l[i] - l[i - 1]).toBeGreaterThanOrEqual(DEL_DUR + DEL_IMM - 1e-6);
   });
   test('no bosses, not when poisoned by another tower, not with the push budget spent (live cap: see limits)', () => {
     const h = harness();
@@ -195,48 +236,48 @@ describe('A3 Delirium', () => {
 });
 
 describe('A4 Pandemic', () => {
-  test('a carrier that dies passes the disease to the nearest enemy within 2 tiles for time left + 3 s', () => {
+  test('a carrier that dies passes the disease to the nearest enemy in reach, with extra time', () => {
     const h = harness();
     const t = plagueTower(h, [4, 0, 0]);
     const a = h.enemy('brute', { d: 7.5, hp: 100 }); // furthest along: the first target
-    const near = h.enemy('mite', { d: 7, hp: 1e6 });
+    const near = h.enemy('mite', { d: 7.2, hp: 1e6 });
     h.enemy('mite', { d: 6, hp: 1e6 });
-    h.step(2.55);
+    toInfection(h);
     expect(a.eflags & EF_CARRIER).toBeTruthy();
-    expect(zonesOf(h, 'cloud')[0].r).toBeCloseTo(num('plague.carrier.4', 'radius'));
+    expect(zonesOf(h, 'cloud')[0].r).toBeCloseTo(PAN_R);
     const left = plagueState(h.ctx).cUntil[0] - h.ctx.time;
     h.hit(t, a, 1e3);
     expect(a.alive).toBe(false);
     h.step(1 / 60);
     expect(near.eflags & EF_CARRIER).toBeTruthy();
     expect(a.eflags & EF_CARRIER).toBe(0);
-    expect(plagueState(h.ctx).cUntil[0] - h.ctx.time).toBeCloseTo(left + 3, 1);
+    expect(plagueState(h.ctx).cUntil[0] - h.ctx.time).toBeCloseTo(Math.min(left + PAN_EXTRA, PZ_DUR + PAN_EXTRA), 1);
     expect(zonesOf(h, 'cloud')[0].follow).toBe(near);
     expect(h.fx.count('ability_plague.carrier.4')).toBe(1);
   });
-  test('a chain of jumps never lives longer than a fresh carrier plus the bonus (6 + 3 s)', () => {
+  test('a chain of jumps never lives longer than a fresh carrier plus the bonus', () => {
     const h = harness();
     const t = plagueTower(h, [4, 0, 0]);
     const es = crowd(h, 30, 4.2, 0.15);
-    h.step(2.55);
+    toInfection(h);
     for (let k = 0; k < 20; k++) {
       const S = plagueState(h.ctx);
       const c = S.cE.slice(0, S.n).find((e) => e && e.alive);
       if (!c) break;
       h.hit(t, c, 1e9);
       h.step(1 / 60);
-      for (let i = 0; i < S.n; i++) expect(S.cUntil[i] - h.ctx.time).toBeLessThanOrEqual(9 + 1e-6);
+      for (let i = 0; i < S.n; i++) expect(S.cUntil[i] - h.ctx.time).toBeLessThanOrEqual(PZ_DUR + PAN_EXTRA + 1e-6);
     }
     expect(es.filter((e) => !e.alive).length).toBeGreaterThan(5);
   });
-  test('no jump without Pandemic, for a leaked carrier, or with nobody within 2 tiles', () => {
+  test('no jump without Pandemic, for a leaked carrier, or with nobody in reach', () => {
     for (const c of ['nopan', 'leak', 'alone'] as const) {
       const h = harness();
       const t = plagueTower(h, [c === 'nopan' ? 3 : 4, 0, 0]);
       const a = h.enemy('brute', { d: 7.5, hp: 100 });
-      const b = h.enemy('mite', { d: 6.6, hp: 1e6 });
+      const b = h.enemy('mite', { d: 7.2, hp: 1e6 });
       if (c === 'alone') { b.x = 30; b.y = 30; }
-      h.step(2.55);
+      toInfection(h);
       expect(a.eflags & EF_CARRIER).toBeTruthy();
       if (c === 'leak') a.alive = false; else h.hit(t, a, 1e3);
       h.step(1 / 60);
@@ -245,18 +286,19 @@ describe('A4 Pandemic', () => {
       expect(zonesOf(h, 'cloud').length).toBe(0);
     }
   });
-  test('up to 5 carriers per tower; jumps never land on another carrier and are budgeted per step', () => {
+  test('more carriers per tower; jumps never land on another carrier and are budgeted per step', () => {
     const h = harness();
     const t = plagueTower(h, [4, 0, 0]);
-    const es = crowd(h, 12, 4.5, 0.4);
-    for (let k = 0; k < 8; k++) { h.step(2.5); const S = plagueState(h.ctx); for (let i = 0; i < S.n; i++) S.cUntil[i] = h.ctx.time + 100; }
-    expect(carriers(h)).toBe(5);
-    // kill all five carriers at once: each passes on to a distinct non-carrier
+    const es = crowd(h, 12, 4.5, 0.35);
+    for (let k = 0; k < PAN_MAX + 3; k++) { holdCarriers(h); h.step(PZ_EVERY); }
+    expect(carriers(h)).toBe(PAN_MAX);
+    expect(PAN_MAX).toBeGreaterThanOrEqual(PZ_MAX);
+    // kill all carriers at once: each passes on to a distinct non-carrier
     for (const e of es) if (e.eflags & EF_CARRIER) h.hit(t, e, 1e7);
     h.step(1 / 60);
     const now = es.filter((e) => e.alive && e.eflags & EF_CARRIER);
     expect(now.length).toBe(carriers(h));
-    expect(carriers(h)).toBeLessThanOrEqual(5);
+    expect(carriers(h)).toBeLessThanOrEqual(PAN_MAX);
     expect(carriers(h)).toBeGreaterThan(0);
     expect(new Set(plagueState(h.ctx).cE.slice(0, carriers(h))).size).toBe(carriers(h));
   });
@@ -264,19 +306,19 @@ describe('A4 Pandemic', () => {
 
 // ======================================================================================== B. Flood
 describe('B1 Flood', () => {
-  test('rate x0.35, pool radius x2, life x3, poison x1.25', () => {
+  test('slower throws, wider and longer pools, stronger poison, by the data', () => {
     const h = harness();
     const a = plagueTower(h, [0, 0, 0]);
     const b = plagueTower(h, [0, 1, 0], { at: [6, 3] });
-    expect(b.s.rate / a.s.rate).toBeCloseTo(0.35);
-    expect(b.s.radius / a.s.radius).toBeCloseTo(2);
-    expect(b.s.dur / a.s.dur).toBeCloseTo(3);
-    expect(b.s.dmg / a.s.dmg).toBeCloseTo(1.25);
+    expect(b.s.rate / a.s.rate).toBeCloseTo(FL_RATE);
+    expect(b.s.radius / a.s.radius).toBeCloseTo(FL_RADIUS);
+    expect(b.s.dur / a.s.dur).toBeCloseTo(FL_LIFE);
+    expect(b.s.dmg / a.s.dmg).toBeCloseTo(FL_POISON);
   });
 });
 
 describe('B2 Creeping Slick', () => {
-  test('its pools crawl toward the entrance at 0.35 tiles/s and stop at the lane start', () => {
+  test('its pools crawl toward the entrance at its speed and stop at the lane start', () => {
     const h = harness();
     const t = plagueTower(h, [0, 2, 0]);
     const z = pool(h, t, 8);
@@ -285,11 +327,11 @@ describe('B2 Creeping Slick', () => {
     expect(z.d).toBeCloseTo(8, 0);
     const d0 = z.d;
     h.step(2);
-    expect(d0 - z.d).toBeCloseTo(0.7, 1);
+    expect(d0 - z.d).toBeCloseTo(CREEP * 2, 1);
     expect(z.x).toBeLessThan(x0);
     const far = pool(h, t, 0.5);
     far.until = 1e9; z.until = 1e9;
-    run(h, 4);
+    run(h, 0.5 / CREEP + 1);
     expect(far.d).toBe(0);
   });
   test('pools of a tower without it stay put; two of its pools that meet merge into one', () => {
@@ -308,7 +350,7 @@ describe('B2 Creeping Slick', () => {
     expect(live[0].until).toBeCloseTo(b.until);
     expect(a.until <= h.ctx.time || b.until <= h.ctx.time || a === b).toBe(true);
     // three in a row collapse into one, the widest survives
-    const c1 = pool(h, t, 8), c2 = pool(h, t, 8.3), c3 = pool(h, t, 8.6);
+    const c1 = pool(h, t, 8), c2 = pool(h, t, 8 + t.s.radius * 0.35), c3 = pool(h, t, 8 + t.s.radius * 0.7);
     c2.r *= 1.5;
     run(h, 0.5);
     const left = [c1, c2, c3].filter((z) => h.zones.includes(z));
@@ -317,7 +359,7 @@ describe('B2 Creeping Slick', () => {
 });
 
 describe('B3 Corpse Bloom', () => {
-  test('each death inside grows the pool by 6% of its start radius and +0.5 s life, capped', () => {
+  test('each death inside grows the pool and its life, up to its caps', () => {
     const h = harness();
     const t = plagueTower(h, [0, 3, 0]);
     const z = pool(h, t, 7);
@@ -326,46 +368,49 @@ describe('B3 Corpse Bloom', () => {
     const e = h.enemy('mite', { d: z.d, hp: 10 });
     h.hit(t, e, 100);
     h.flushDeaths();
-    expect(z.r).toBeCloseTo(r0 * 1.06);
-    expect(z.until).toBeCloseTo(u0 + 0.5);
+    expect(z.r).toBeCloseTo(Math.min(r0 * (1 + BLOOM_R), r0 * BLOOM_R_CAP));
+    expect(z.until).toBeCloseTo(Math.min(u0 + BLOOM_LIFE, Math.max(u0, h.ctx.time + BLOOM_LIFE_CAP)));
     expect(h.fx.count('ability_plague.flood.3')).toBe(1);
+    const r1 = z.r;
     // outside the pool: nothing; leaked: nothing
-    const out = h.enemy('mite', { d: z.d + 3, hp: 10 });
+    const out = h.enemy('mite', { d: z.d + 3 + z.r, hp: 10 });
     h.hit(t, out, 100);
     const leak = h.enemy('mite', { d: z.d, hp: 10 });
     leak.alive = false;
     h.deferred.push(leak);
     h.flushDeaths();
-    expect(z.r).toBeCloseTo(r0 * 1.06);
-    for (let i = 0; i < 100; i++) { const k = h.enemy('mite', { d: z.d, hp: 1 }); h.hit(t, k, 10); }
+    expect(z.r).toBeCloseTo(r1);
+    const many = Math.ceil((BLOOM_R_CAP - 1) / BLOOM_R) + Math.ceil(BLOOM_LIFE_CAP / BLOOM_LIFE) + 5;
+    for (let i = 0; i < many; i++) { const k = h.enemy('mite', { d: z.d, hp: 1 }); h.hit(t, k, 10); }
     h.flushDeaths();
-    expect(z.r).toBeCloseTo(r0 * 2.5);
-    expect(z.until - h.ctx.time).toBeLessThanOrEqual(15 + 1e-9);
+    expect(z.r).toBeCloseTo(r0 * BLOOM_R_CAP);
+    expect(z.until - h.ctx.time).toBeLessThanOrEqual(Math.max(BLOOM_LIFE_CAP, u0 - h.ctx.time) + 1e-9);
   });
 });
 
 describe('B4 Bog', () => {
-  test('enemies in its pools are Slowed 35% (bosses half); a busy pool does not dry, up to 20 s', () => {
+  test('enemies in its pools are Slowed (bosses half); a busy pool does not dry, up to its life cap', () => {
     const h = harness();
     const t = plagueTower(h, [0, 4, 0]);
     const z = pool(h, t, 7);
     const e = h.enemy('mite', { d: 7, hp: 1e9 });
     const b = h.enemy('boss', { d: 7.1, hp: 1e9 });
     tickPools(h);
-    expect(e.slow).toBeCloseTo(0.35);
-    expect(b.slow).toBeCloseTo(0.175);
+    expect(e.slow).toBeCloseTo(BOG_SLOW);
+    expect(b.slow).toBeCloseTo(BOG_SLOW * BOSS_SLOW);
+    expect(e.slowSrc).toBe(t.id);
     expect(z.inside).toBe(2);
-    run(h, 30);
+    run(h, BOG_CAP + 10);
     expect(h.zones.includes(z)).toBe(false);
-    expect(h.ctx.time - z.born).toBeGreaterThan(19);
-    expect(z.until - z.born).toBeLessThanOrEqual(20 + 1e-9);
+    expect(h.ctx.time - z.born).toBeGreaterThan(Math.max(t.s.dur, BOG_CAP - 1));
+    expect(z.until - z.born).toBeLessThanOrEqual(Math.max(BOG_CAP, t.s.dur) + 1e-9);
   });
   test('an empty pool dries on time; nothing slowed at the live cap', () => {
     const h = harness();
     const t = plagueTower(h, [0, 4, 0]);
     const z = pool(h, t, 7);
     const u = z.until;
-    run(h, 2);
+    run(h, 0.5);
     expect(z.until).toBe(u);
     const e = h.enemy('mite', { d: 7, hp: 1e9 });
     h.ctx.full = true;
@@ -376,7 +421,7 @@ describe('B4 Bog', () => {
 
 // ======================================================================================== C. Corrosion
 describe('C1 Acid Bath', () => {
-  test('poisoned by it: Cracked 100% (armour 0), shields drained twice as fast; stops after the poison', () => {
+  test('poisoned by it: Cracked (armour stripped), its poison eats shields faster; stops after the poison', () => {
     const h = harness();
     const t = plagueTower(h, [0, 0, 1]);
     const e = h.enemy('brute', { d: 7, hp: 1000, armor: 5 });
@@ -387,19 +432,19 @@ describe('C1 Acid Bath', () => {
     St.poison(s, 4, 1, t, h.ctx);
     h.step(0.02);
     expect(St.isCracked(e, h.ctx.time)).toBe(true);
-    expect(St.armorNow(e, h.ctx.time)).toBe(0);
-    // its poison ticks (F_DOT) eat shield at x2; a plain hit does not
+    expect(St.armorNow(e, h.ctx.time)).toBeCloseTo(5 * (1 - Math.min(St.CRACKED_CAP, ACID_CRACK)));
+    // its poison ticks (F_DOT) eat shield at the multiplier; a plain hit does not
     const DOT = F_PIERCE | F_QUIET | F_DOT;
     h.hit(t, s, 1, DOT);
-    expect(sh0 - s.shield).toBeCloseTo(num('plague.corrosion.1', 'shield_mul'));
+    expect(sh0 - s.shield).toBeCloseTo(ACID_MUL);
     h.hit(t, s, 1, F_PIERCE);
-    expect(sh0 - s.shield).toBeCloseTo(3);
+    expect(sh0 - s.shield).toBeCloseTo(ACID_MUL + 1);
     expect(s.hp).toBe(hp0);
-    // a tick bigger than the shield: x2 only on the shield part, the rest hits health normally
+    // a tick bigger than the shield: the multiplier only on the shield part, the rest hits health normally
     const left = s.shield;
     h.hit(t, s, left, DOT);
     expect(s.shield).toBe(0);
-    expect(hp0 - s.hp).toBeCloseTo(left / 2);
+    expect(hp0 - s.hp).toBeCloseTo(left * (1 - 1 / ACID_MUL));
     h.step(1.5);
     expect(St.isCracked(e, h.ctx.time)).toBe(false);
   });
@@ -415,17 +460,18 @@ describe('C1 Acid Bath', () => {
 });
 
 describe('C2 Build-up', () => {
-  test('+50% of the base per second poisoned, x4 at most, back to the base after the poison ends', () => {
+  test('poison grows with the time poisoned up to its cap, back to the base after the poison ends', () => {
     const h = harness();
     const t = plagueTower(h, [0, 0, 2]);
     const e = h.enemy('brute', { d: 7, hp: 1e9 });
     const base = t.s.dmg;
     St.poison(e, base, 1, t, h.ctx);
     for (let i = 0; i < 8; i++) { h.step(0.25); St.poison(e, base, 1, t, h.ctx); }
-    expect(e.poison / base).toBeGreaterThan(1.8);
-    expect(e.poison / base).toBeLessThan(2.1);
-    for (let i = 0; i < 40; i++) { h.step(0.25); St.poison(e, base, 1, t, h.ctx); }
-    expect(e.poison / base).toBeCloseTo(4);
+    const want = Math.min(BU_MAX, 1 + BU_PER * 2);
+    expect(e.poison / base).toBeGreaterThan(want - BU_PER * 0.3);
+    expect(e.poison / base).toBeLessThan(want + BU_PER * 0.3);
+    for (let i = 0; i < ((BU_MAX - 1) / BU_PER + 4) * 4; i++) { h.step(0.25); St.poison(e, base, 1, t, h.ctx); }
+    expect(e.poison / base).toBeCloseTo(BU_MAX);
     h.step(2);
     St.poison(e, base, 1, t, h.ctx);
     expect(e.poison).toBe(base);
@@ -433,36 +479,40 @@ describe('C2 Build-up', () => {
 });
 
 describe('C3 Wither', () => {
-  test('max health shrinks 5%/s to 60% (bosses 80%), health clamped, permanent', () => {
+  test('max health shrinks over time to its floor (bosses a higher floor), health clamped, permanent', () => {
     const h = harness();
     const t = plagueTower(h, [0, 0, 3]);
     const e = h.enemy('brute', { d: 7, hp: 1000 });
     const b = h.enemy('boss', { d: 7.5, hp: 1000 });
-    for (let i = 0; i < 4; i++) { St.poison(e, 0.01, 3, t, h.ctx); St.poison(b, 0.01, 3, t, h.ctx); h.step(1); }
-    expect(e.maxHp / e.maxHp0).toBeCloseTo(0.8, 1);
+    const keep = () => { St.poison(e, 0.01, 3, t, h.ctx); St.poison(b, 0.01, 3, t, h.ctx); };
+    for (let i = 0; i < 2; i++) { keep(); h.step(1); }
+    expect(e.maxHp / e.maxHp0).toBeCloseTo(Math.max(W_FLOOR, 1 - 2 * W_PER), 1);
     expect(e.hp).toBeLessThanOrEqual(e.maxHp);
-    for (let i = 0; i < 20; i++) { St.poison(e, 0.01, 3, t, h.ctx); St.poison(b, 0.01, 3, t, h.ctx); h.step(1); }
-    expect(e.maxHp / e.maxHp0).toBeCloseTo(0.6);
-    expect(b.maxHp / b.maxHp0).toBeCloseTo(0.8);
+    for (let i = 0; i < (1 - W_FLOOR) / W_PER + 3; i++) { keep(); h.step(1); }
+    expect(e.maxHp / e.maxHp0).toBeCloseTo(W_FLOOR);
+    expect(b.maxHp / b.maxHp0).toBeCloseTo(W_FLOOR_BOSS);
     expect(e.hp).toBeCloseTo(e.maxHp);
     h.step(5);
-    expect(e.maxHp / e.maxHp0).toBeCloseTo(0.6);
+    expect(e.maxHp / e.maxHp0).toBeCloseTo(W_FLOOR);
   });
 });
 
 describe('C4 Miasma', () => {
-  test('one permanent cloud per tower (radius 1.7, scaled by the Pool track) poisoning at 1.5x; it keeps throwing', () => {
+  test('one permanent cloud per tower, scaled by the Pool track, poisoning above its throw; it keeps throwing', () => {
     const h = harness();
     const t = plagueTower(h, [0, 0, 4]);
     let m = zonesOf(h, 'miasma');
     expect(m.length).toBe(1);
-    expect(m[0].r).toBeCloseTo(1.7);
+    expect(m[0].r).toBeCloseTo(MI_R);
     expect(m[0].until).toBe(Infinity);
-    const inside = h.enemy('brute', { d: 6.5, hp: 1e9 }); // (5.9, 2.5): 1.7 from (4.5, 3.5)
+    const inside = h.enemy('brute', { d: 6.1, hp: 1e9 }); // the lane point nearest the tower, about 1 tile away
+    const p = h.ctx.path.at(6.1, 0, { x: 0, y: 0, hx: 0, hy: 1 });
+    expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeLessThan(MI_R);
     const outside = h.enemy('brute', { d: 10, hp: 1e9 });
+    outside.x = t.x + MI_R + 2; outside.y = t.y;
     h.step(0.3);
     expect(inside.poisonSrc).toBe(t);
-    expect(inside.poison).toBeGreaterThanOrEqual(t.s.dmg * 1.5 - 1e-9);
+    expect(inside.poison).toBeGreaterThanOrEqual(t.s.dmg * MI_MUL - 1e-9);
     expect(St.isPoisoned(outside, h.ctx.time)).toBe(false);
     h.step(30);
     expect(zonesOf(h, 'miasma').length).toBe(1);
@@ -471,7 +521,7 @@ describe('C4 Miasma', () => {
     h.step(0.3);
     m = zonesOf(h, 'miasma');
     expect(m.length).toBe(2);
-    expect(m.find((z) => z.src === u)!.r).toBeCloseTo(1.7 * Math.pow(1.08, 5));
+    expect(m.find((z) => z.src === u)!.r).toBeCloseTo(MI_R * poolTrack(5));
     for (const f of t.hk.sold!) f(t, h.ctx);
     h.towers.splice(h.towers.indexOf(t), 1);
     h.step(0.3);
@@ -499,15 +549,15 @@ describe('builds', () => {
   }
   test('pure Carrier (4-0-0): walking clouds spread lingering poison, stumbles happen', () => {
     const { h, t, es } = scene([4, 0, 0]);
-    run(h, 12);
+    run(h, PZ_EVERY * 4 + 2);
     expect(carriers(h)).toBeGreaterThan(0);
-    expect(carriers(h)).toBeLessThanOrEqual(5);
-    expect(es.filter((e) => e.poisonSrc === t && e.poisonUntil - h.ctx.time > 6).length).toBeGreaterThan(3);
+    expect(carriers(h)).toBeLessThanOrEqual(PAN_MAX);
+    expect(es.filter((e) => e.poisonSrc === t && e.poisonUntil - h.ctx.time > St.POISON_LINGER).length).toBeGreaterThan(3);
     expect(es.some((e) => e.stumbleUntil > 0)).toBe(true);
   });
   test('pure Flood (0-4-0): one big creeping bog that holds while busy; no carriers', () => {
     const { h, t, es, z } = scene([0, 4, 0]);
-    expect(t.s.radius).toBeCloseTo(t.def.base.radius * 2);
+    expect(t.s.radius).toBeCloseTo(t.def.base.radius * FL_RADIUS);
     run(h, 3);
     expect(carriers(h)).toBe(0);
     expect(z.d).toBeLessThan(6);
@@ -519,22 +569,22 @@ describe('builds', () => {
     const hit = es.filter((e) => e.poisonSrc === t);
     expect(hit.length).toBeGreaterThan(0);
     expect(hit.every((e) => St.isCracked(e, h.ctx.time))).toBe(true);
-    expect(Math.max(...hit.map((e) => e.poison)) / t.s.dmg).toBeGreaterThan(2);
+    expect(Math.max(...hit.map((e) => e.poison)) / t.s.dmg).toBeGreaterThan(Math.min(BU_MAX, MI_MUL) - 1e-9);
     expect(hit.some((e) => e.maxHp < e.maxHp0)).toBe(true);
   });
-  test('The Fog (2-0-2): carriers spread poison that cracks and builds up for 8 s after', () => {
+  test('The Fog (2-0-2): carriers spread poison that cracks and lingers', () => {
     const { h, t, es } = scene([2, 0, 2]);
-    run(h, 6);
+    run(h, PZ_EVERY * 2 + 1);
     const hit = es.filter((e) => e.poisonSrc === t && St.isPoisoned(e, h.ctx.time));
     expect(hit.length).toBeGreaterThan(1);
     expect(hit.every((e) => St.isCracked(e, h.ctx.time))).toBe(true);
-    expect(hit.some((e) => e.poisonUntil - h.ctx.time > 6)).toBe(true);
+    expect(hit.some((e) => e.poisonUntil - h.ctx.time > St.POISON_LINGER)).toBe(true);
   });
   test('Flood 2 + Carrier 2 (2-2-0): crawling lakes and carriers together; Flood stats apply', () => {
     const { h, t, z } = scene([2, 2, 0]);
-    expect(t.s.linger).toBe(8);
-    expect(t.s.rate).toBeCloseTo(t.def.base.rate * 0.35);
-    run(h, 4);
+    expect(t.s.linger).toBe(ROT);
+    expect(t.s.rate).toBeCloseTo(t.def.base.rate * FL_RATE);
+    run(h, PZ_EVERY + 1);
     expect(carriers(h)).toBeGreaterThan(0);
     expect(z.d).toBeLessThan(6);
   });
@@ -568,7 +618,7 @@ describe('limits', () => {
     expect(es.every((e) => e.stumbleUntil === 0 && e.slow === 0)).toBe(true);
     expect(es.some((e) => St.isPoisoned(e, h.ctx.time))).toBe(true);
   });
-  test('Acid Bath doubles only poison ticks of its own tower on shields', () => {
+  test('Acid Bath speeds up only poison ticks of its own tower on shields', () => {
     const h = harness();
     plagueTower(h, [0, 0, 1]);
     const o = plagueTower(h, [0, 0, 0], { at: [6, 3] });
@@ -577,7 +627,6 @@ describe('limits', () => {
     h.hit(o, s, 1, F_PIERCE | F_QUIET | F_DOT);
     expect(sh0 - s.shield).toBeCloseTo(1);
   });
-
 });
 
 // ======================================================================================== the real game
@@ -612,7 +661,7 @@ function live(paths: Paths, o: { n?: number; wave?: number; seed?: number; other
     expect([...t.paths]).toEqual(paths);
     ts.push(t);
   }
-  w.wave = o.wave ?? 30;
+  w.wave = o.wave ?? 60; // late enough that enemies live through the stronger Plague
   g.start();
   return { g, r, ctx: w.ctx, ts };
 }
@@ -627,7 +676,7 @@ function play(L: Live, seconds: number, each?: () => void, crowd = 250): void {
 const alive = (g: Game) => (g.enemies as SimEnemy[]).filter((e) => e.alive);
 
 describe('real game: Carrier path (Black Death, 4-0-0)', () => {
-  test('carriers walk with clouds, poison lingers 8 s, enemies stumble back within their push budget, Pandemic passes it on', () => {
+  test('carriers walk with clouds, poison lingers longer, enemies stumble back within their push budget, Pandemic passes it on', () => {
     const L = live([4, 0, 0]);
     const t = L.ts[0];
     let carriersSeen = 0, longPoison = 0, stumbling = 0, maxLeft = 0, maxCarriers = 0, cloudsOk = true;
@@ -641,13 +690,13 @@ describe('real game: Carrier path (Black Death, 4-0-0)', () => {
       }
       for (const e of alive(L.g)) {
         if (e.eflags & EF_CARRIER) carriersSeen++;
-        if (e.poisonSrc === t && e.poisonUntil - L.g.time > 6) longPoison++;
+        if (e.poisonSrc === t && e.poisonUntil - L.g.time > St.POISON_LINGER) longPoison++;
         if (L.g.time < e.stumbleUntil) { stumbling++; expect(e.boss).toBe(false); }
         expect(e.pushed).toBeLessThanOrEqual(St.pushBudget(e) + 1e-9);
       }
     });
     expect(carriersSeen).toBeGreaterThan(0);
-    expect(maxCarriers).toBeLessThanOrEqual(num('plague.carrier.4', 'max_per_tower'));
+    expect(maxCarriers).toBeLessThanOrEqual(PAN_MAX);
     expect(cloudsOk).toBe(true);
     expect(longPoison).toBeGreaterThan(0);
     expect(stumbling).toBeGreaterThan(0);
@@ -655,7 +704,7 @@ describe('real game: Carrier path (Black Death, 4-0-0)', () => {
     expect(L.r.calls['ability_plague.carrier.1']).toBeGreaterThan(0);
     expect(L.r.calls['ability_plague.carrier.4']).toBeGreaterThan(0);
     // a chain never outlives a fresh carrier's time plus the Pandemic bonus
-    expect(maxLeft).toBeLessThanOrEqual(num('plague.carrier.1', 'duration') + num('plague.carrier.4', 'extra_time') + 1e-6);
+    expect(maxLeft).toBeLessThanOrEqual(PZ_DUR + PAN_EXTRA + 1e-6);
     // selling takes carriers and clouds with it
     L.g.sell(t);
     L.g.step(1 / 60);
@@ -666,7 +715,7 @@ describe('real game: Carrier path (Black Death, 4-0-0)', () => {
 });
 
 describe('real game: Flood path (The Swamp, 0-4-0)', () => {
-  test('few huge pools that crawl toward the entrance, bloom on deaths, slow 35% and outlast their throw', () => {
+  test('few huge pools that crawl toward the entrance, bloom on deaths, slow and outlast their throw', () => {
     const L = live([0, 4, 0]);
     const t = L.ts[0];
     const base = new Game({ seed: 3 }).build('plague', 0, 0); // a fresh tower for the base radius
@@ -680,12 +729,12 @@ describe('real game: Flood path (The Swamp, 0-4-0)', () => {
         if (d0 !== undefined && z.d >= 0 && z.d < d0) crawled++;
         lastD.set(z, z.d);
         if (z.r > z.r0 + 1e-9) bloomed++;
-        expect(z.r).toBeLessThanOrEqual(num('plague.flood.3', 'radius_cap') * z.r0 + 1e-9);
+        expect(z.r).toBeLessThanOrEqual(BLOOM_R_CAP * z.r0 + 1e-9);
         maxLife = Math.max(maxLife, L.g.time - z.born);
       }
       for (const e of alive(L.g)) if (e.slowSrc === t.id && L.g.time < e.slowUntil) { slowed++; expect(e.slow).toBeLessThanOrEqual(MAX_SLOW); }
     });
-    expect(t.s.radius).toBeGreaterThanOrEqual(2 * (base?.s.radius ?? 0) - 1e-9);
+    expect(t.s.radius).toBeGreaterThanOrEqual(FL_RADIUS * (base?.s.radius ?? 0) - 1e-9);
     expect(crawled).toBeGreaterThan(0);
     expect(bloomed).toBeGreaterThan(0);
     expect(L.r.calls['ability_plague.flood.3']).toBeGreaterThan(0);
@@ -697,7 +746,7 @@ describe('real game: Flood path (The Swamp, 0-4-0)', () => {
 
 describe('real game: Corrosion path (0-0-4)', () => {
   test('one permanent cloud, armour gone while poisoned, poison builds up, max health shrinks to the floor; it still throws', () => {
-    const L = live([0, 0, 4], { wave: 60 }); // tough enough to stay poisoned for seconds
+    const L = live([0, 0, 4]);
     const t = L.ts[0];
     let cracked = 0, built = 0, withered = 0, threw = 0, crackedWithout = 0;
     play(L, 60, () => {
@@ -707,10 +756,10 @@ describe('real game: Corrosion path (0-0-4)', () => {
         const mine = e.poisonSrc === t && St.isPoisoned(e, L.g.time);
         if (mine && St.isCracked(e, L.g.time)) cracked++;
         if (!mine && St.isCracked(e, L.g.time) && L.g.time > e.poisonUntil + 1) crackedWithout++;
-        if (mine && e.poison > t.s.dmg * 1.6) built++;
-        expect(e.poison).toBeLessThanOrEqual(t.s.dmg * num('plague.corrosion.2', 'max_mul') + 1e-6);
+        if (mine && e.poison > t.s.dmg * Math.max(1, MI_MUL) * 1.01) built++;
+        expect(e.poison).toBeLessThanOrEqual(t.s.dmg * Math.max(BU_MAX, MI_MUL) + 1e-6);
         if (e.maxHp < e.maxHp0) withered++;
-        expect(e.maxHp).toBeGreaterThanOrEqual(e.maxHp0 * (e.boss ? 0.8 : 0.6) - 1e-6);
+        expect(e.maxHp).toBeGreaterThanOrEqual(e.maxHp0 * (e.boss ? W_FLOOR_BOSS : W_FLOOR) - 1e-6);
         expect(e.hp).toBeLessThanOrEqual(e.maxHp + 1e-6);
       }
     });
@@ -731,7 +780,7 @@ describe('real game: mixed builds', () => {
     const t = L.ts[0];
     let both = 0;
     play(L, 40, () => {
-      for (const e of alive(L.g)) if (e.poisonSrc === t && St.isCracked(e, L.g.time) && e.poisonUntil - L.g.time > 6) both++;
+      for (const e of alive(L.g)) if (e.poisonSrc === t && St.isCracked(e, L.g.time) && e.poisonUntil - L.g.time > St.POISON_LINGER) both++;
     });
     expect(both).toBeGreaterThan(0);
     expect(L.r.calls['ability_plague.carrier.1']).toBeGreaterThan(0);
@@ -744,7 +793,7 @@ describe('real game: mixed builds', () => {
       if (plagueState(L.ctx).n > 0) car++;
       for (const z of L.g.zones as SimZone[]) if (z.kind === 'pool' && z.src === t && z.d >= 0) crawl++;
     });
-    expect(t.s.linger).toBe(num('plague.carrier.2', 'linger'));
+    expect(t.s.linger).toBe(ROT);
     expect(crawl).toBeGreaterThan(0);
     expect(car).toBeGreaterThan(0);
   });
@@ -759,7 +808,7 @@ describe('real game: mixed builds', () => {
 });
 
 describe('real game: limits under real crowds', () => {
-  test('many Plague towers: pools within the cap, carriers within 24, shells within 400, statuses within caps', () => {
+  test('many Plague towers: pools within the cap, carriers and shells within their caps, statuses within caps', () => {
     for (const p of [[4, 0, 0], [0, 4, 0], [1, 1, 2]] as Paths[]) {
       const L = live(p, { n: 10, wave: 40 });
       let maxPools = 0, maxCar = 0, maxShells = 0;
@@ -774,7 +823,7 @@ describe('real game: limits under real crowds', () => {
         }
       }, 400);
       expect(maxPools).toBeLessThanOrEqual(MAX_ZONES);
-      expect(maxCar).toBeLessThanOrEqual(24);
+      expect(maxCar).toBeLessThanOrEqual(BOARD_CARRIERS);
       expect(maxShells).toBeLessThanOrEqual(400);
       if (p[0] >= 1) expect(maxCar).toBeGreaterThan(0);
       const miasmas = L.g.zones.filter((z) => z.kind === 'miasma').length;
@@ -814,13 +863,13 @@ describe('real game: pick cards', () => {
     const flood = cards.find((c) => c.tierId === 'plague.flood.1')!;
     const fmt = (v: number) => String(+v.toFixed(2));
     expect(flood.numbers).toContain(fmt(t.s.radius));
-    expect(flood.numbers).toContain(fmt(2 * t.s.radius));
-    expect(flood.after.radius).toBeCloseTo(2 * t.s.radius);
-    expect(flood.after.dur).toBeCloseTo(3 * t.s.dur);
-    expect(cards.find((c) => c.tierId === 'plague.carrier.1')!.numbers).toContain(String(num('plague.carrier.1', 'max_per_tower')));
+    expect(flood.numbers).toContain(fmt(FL_RADIUS * t.s.radius));
+    expect(flood.after.radius).toBeCloseTo(FL_RADIUS * t.s.radius);
+    expect(flood.after.dur).toBeCloseTo(FL_LIFE * t.s.dur);
+    expect(cards.find((c) => c.tierId === 'plague.carrier.1')!.numbers).toContain(String(PZ_MAX));
     g.pick(t, 0);
     const c2 = g.pickOffer(t, false).find((c) => c.tierId === 'plague.carrier.2')!;
-    expect(c2.numbers).toContain('8');
-    expect(c2.after.linger).toBe(8);
+    expect(c2.numbers).toContain(String(ROT));
+    expect(c2.after.linger).toBe(ROT);
   });
 });

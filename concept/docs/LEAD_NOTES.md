@@ -87,6 +87,9 @@ Lead's rulings on that report: the step time is accepted; second balance pass st
 
 Running since then: the simulation core (second balance pass; will append to `SIM_REPORT.md`); the Bombard, Marksman, Plague, Rally and Storm family agents (fixing their failing tests and making all their tests read numbers from the data; Storm's agent also finds out why Storm is weak in real runs and reports that to the lead first, to be forwarded to the simulation core); the UI agent also got: Heirloom in `src/save.ts` and the shop, real current and next values for compounding upgrades, two type errors in `src/ui/shell.ts`, hide the damage figure where `dpsKnown` is false.
 
+Reports since (2026-12-06):
+- Bombard family: its three failing tests were stale, the module is unchanged, all its tests now read numbers from the data. Notes passed to the simulation core: Heavy Payload is now a single-target loss (x0.88 per second) while its card says "hits 2.2x harder"; Orbital (Siege 5) needs a fresh look; Incendiary's poison burst now works in crowds; six Bombard card lines carry fixed numbers in their text (Carpet, Shove, Sunder, Flare, Cluster, Chain) and should become template values.
+
 Not started:
 - Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).
 - Follow-ups listed below.

@@ -11,10 +11,29 @@ import { EF_MARKED, SM_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../s
 import { num } from '../src/abilities/define';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from '../src/abilities/rally';
 import { FAMILY_MODULES } from '../src/abilities/registry';
-import { pushBudget } from '../src/abilities/statuses';
+import { EXPOSED_CAP, pushBudget } from '../src/abilities/statuses';
+import { TOWERS } from '../src/config';
 import type { TowerId } from '../src/types';
 
 const BIT = (f: TowerId) => 1 << FAMILY_IDS.indexOf(f);
+// Every tier number the tests compare with comes from the generated data, so balance passes keep them green.
+const BEAT = num('rally.drums.1', 'beat');
+const GV_EVERY = num('rally.drums.5', 'every_beats');
+const GV_SHOTS = num('rally.drums.5', 'shots');
+const GV_SPREAD = num('rally.drums.5', 'spread');
+const RAMP_TIME = num('rally.drums.3', 'ramp_time');
+const RAMP_FALL = num('rally.drums.3', 'fall_per_s');
+const CHAMP = num('rally.banner.1', 'boost_mul');
+const MENTOR = num('rally.banner.2', 'per_age_gap');
+const SPOT_EVERY = num('rally.banner.3', 'every');
+const SPOT_REACH = num('rally.banner.3', 'reach');
+const SPOT_EXPOSED = Math.min(EXPOSED_CAP, num('rally.banner.3', 'exposed'));
+const HTL = num('rally.banner.4', 'boost_mul');
+const ASCEND = num('rally.banner.5', 'power_mul');
+const BC_RANGE = num('rally.signal.1', 'range_mul');
+const BC_BOOST = num('rally.signal.1', 'boost_mul');
+const LOOKOUT = num('rally.signal.2', 'range_add');
+const CTA = num('rally.signal.5', 'board_share');
 
 function full(h: Harness): void {
   h.recompute(); // stats hooks, reset of received fields, aura hooks
@@ -60,7 +79,7 @@ const big = (h: Harness, x = 4.5, y = 2.5, type: 'mite' | 'brute' | 'boss' = 'mi
   h.enemy(type, { x, y, hp, armor: 0 });
 
 // Layout: lane row 2 (y 2.5) runs past the Rally at tile (3,3); neighbours at (2,3) (4,3) (2,4) (3,4) (4,4);
-// (6,3) is outside its 1.8-tile range.
+// (6,3) is outside its base range.
 function setup(paths: [number, number, number], o: { age?: number; lv?: [number, number, number] } = {}) {
   const h = harness();
   const R = h.tower('rally', { paths, at: [3, 3], age: (o.age ?? 1) as 1, lv: o.lv });
@@ -112,12 +131,13 @@ describe('rally.drums (A)', () => {
     expect(count([0, 12, 0])).toBeGreaterThan(count([0, 0, 0]));
   });
 
-  test('Shock Ring: hits for half the average boosted hit, crowd falloff, at most 48 hits', () => {
+  test('Shock Ring: hits for its share of the average boosted hit, crowd falloff, the per-shot hit cap', () => {
     const { h, R } = setup([2, 0, 0]);
     const s = h.tower('shooter', { at: [4, 3] });
     full(h);
     const e = big(h, 4.5, 2.5);
-    h.step(3.05);
+    const interval = BEAT / (1 + R.s.buffRate);
+    h.step(interval + 0.05);
     const ring = 1e7 - e.hp - (s.dealt); // the shooter's own free shot is credited to it
     expect(R.dealt).toBeCloseTo(num('rally.drums.2', 'share_of_avg_hit') * s.s.dmg, 5);
     expect(ring).toBeCloseTo(R.dealt, 5);
@@ -130,7 +150,7 @@ describe('rally.drums (A)', () => {
     (h2.h.ctx as { freeShot: (t: SimTower) => boolean }).freeShot = () => false; // only the ring hits
     const crowd: SimEnemy[] = [];
     for (let i = 0; i < 60; i++) crowd.push(big(h2.h, 2.6 + (i % 30) * 0.08, 2.5));
-    h2.h.step(3.05);
+    h2.h.step(BEAT / (1 + h2.R.s.buffRate) + 0.05);
     const hit = crowd.filter((x) => x.hp < 1e7);
     expect(hit.length).toBe(48);
     const ringHits = crowd.filter((x) => x.lastSrc === h2.R);
@@ -138,33 +158,33 @@ describe('rally.drums (A)', () => {
     expect(1e7 - ringHits[ringHits.length - 1].hp).toBeLessThan(R.dealt);
   });
 
-  test('Crescendo: ramps to double while its towers keep firing, falls when idle; rate part capped at +200%', () => {
+  test('Crescendo: ramps up to double while its towers keep firing, falls when idle', () => {
     const { h, R } = setup([3, 0, 0], { lv: [0, 12, 0] });
     const s = h.tower('shooter', { at: [4, 3] });
     full(h);
     const e = big(h, 6.5, 6.5); // off the rally's ring reach: only manual hits
     expect((s.dynDmgIn ?? 1)).toBe(1);
-    for (let i = 0; i < 40; i++) { h.hit(s, e, 1); h.step(0.25); } // 10 s of firing
+    for (let i = 0; i < (RAMP_TIME + 2) * 4; i++) { h.hit(s, e, 1); h.step(0.25); } // longer than the ramp
     expect(R.ab[5]).toBeCloseTo(1, 5);
     expect(rallyLiveMul(R)).toBeCloseTo(2, 5);
     expect((s.dynDmgIn ?? 1)).toBeCloseTo((1 + 2 * s.bd) / (1 + s.bd), 5);
     expect((s.dynRateIn ?? 1)).toBeCloseTo((1 + 2 * s.br) / (1 + s.br), 5);
-    h.step(4); // idle: falls 1/3 per second
-    expect(R.ab[5]).toBeLessThan(0.1);
+    h.step(1 / RAMP_FALL + 1); // idle: falls back to nothing
+    expect(R.ab[5]).toBe(0);
     h.step(1);
     expect((s.dynDmgIn ?? 1)).toBeCloseTo(1, 5);
   });
 
-  test('Crescendo with Champion: the rate part never passes +200%', () => {
+  test('Crescendo with Champion: the rate part stays under its cap', () => {
     const { h, R } = setup([3, 2, 0], { lv: [0, 12, 0], age: 5 });
     const s = h.tower('shooter', { at: [4, 3], age: 0 });
     full(h);
     expect(s.br).toBeLessThanOrEqual(2 + 1e-9);
     const e = big(h, 6.5, 6.5);
-    for (let i = 0; i < 40; i++) { h.hit(s, e, 1); h.step(0.25); }
+    for (let i = 0; i < (RAMP_TIME + 2) * 4; i++) { h.hit(s, e, 1); h.step(0.25); }
     expect(R.ab[5]).toBeCloseTo(1, 5);
     expect((1 + s.br) * (s.dynRateIn ?? 1)).toBeLessThanOrEqual(3 + 1e-9);
-    expect((s.dynDmgIn ?? 1)).toBeGreaterThan(1.5);
+    expect((s.dynDmgIn ?? 1)).toBeGreaterThan(1);
   });
 
   test('Rout: the ring shoves non-bosses within the budget and slows; bosses are only slowed; nothing at the live cap', () => {
@@ -184,7 +204,7 @@ describe('rally.drums (A)', () => {
     // many beats: the push budget holds
     h.step(interval * 30);
     expect(m.pushed).toBeLessThanOrEqual(pushBudget(m) + 1e-9);
-    expect(m.pushed).toBeGreaterThan(0.5);
+    expect(m.pushed).toBeGreaterThan(num('rally.drums.4', 'push') * 1.5); // more than one shove
     // live cap
     const h2 = setup([4, 0, 0]);
     h2.h.tower('shooter', { at: [4, 3] });
@@ -196,24 +216,25 @@ describe('rally.drums (A)', () => {
     expect(m2.hp).toBeLessThan(1e7); // damage still works
   });
 
-  test('Grand Volley: every 4th beat each boosted tower fires 5 free shots over 1 s; at most 20 free shots per step', () => {
+  test('Grand Volley: every few beats each boosted tower fires a burst of free shots spread over time; per-step free-shot cap', () => {
     const { h, R } = setup([5, 0, 0]);
     const s = h.tower('shooter', { at: [4, 3] });
     full(h);
     big(h, 4.5, 2.5);
     const spy = spyFree(h);
-    const interval = num('rally.drums.1', 'beat') / (1 + R.s.buffRate);
-    h.step(interval * 3 + 0.05);
-    expect(spy.n(s)).toBe(3);
-    expect(R.pips).toBe(3);
+    const interval = BEAT / (1 + R.s.buffRate);
+    h.step(interval * (GV_EVERY - 1) + 0.05);
+    expect(spy.n(s)).toBe(GV_EVERY - 1);
+    expect(R.pips).toBe(GV_EVERY - 1);
+    expect(R.pipsMax).toBe(GV_EVERY);
     h.step(interval);
-    const at4 = spy.n(s);
-    expect(at4).toBeLessThan(3 + 1 + 5); // spread: not all at once
-    h.step(1.05);
-    expect(spy.n(s)).toBe(3 + 1 + 5);
+    const atBurst = spy.n(s);
+    if (GV_SHOTS > 1) expect(atBurst).toBeLessThan(GV_EVERY + GV_SHOTS); // spread: not all at once
+    h.step(GV_SPREAD + 0.05);
+    expect(spy.n(s)).toBe(GV_EVERY + GV_SHOTS);
     expect(h.fx.count('ability_rally.drums.5')).toBe(1);
 
-    // 5 Grand Volley Rallies around 8 towers each... the per-step budget holds
+    // four Grand Volley Rallies around a dozen towers: the per-step budget holds
     const h2 = harness();
     for (let i = 0; i < 4; i++) h2.tower('rally', { paths: [5, 0, 0], at: [3 + (i % 2) * 2, 3 + Math.floor(i / 2) * 3], age: 1 });
     for (const [c, r] of [[2, 3], [4, 3], [6, 3], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [2, 6], [3, 6], [4, 6], [5, 7]] as const) h2.tower('shooter', { at: [c, r] });
@@ -227,14 +248,14 @@ describe('rally.drums (A)', () => {
 });
 
 describe('rally.banner (B)', () => {
-  test('Champion: x3 boost to the tower with most damage dealt, nothing to the rest; tether and pennant; Make champion', () => {
+  test('Champion: the multiplied boost goes to the tower with most damage dealt, nothing to the rest; tether and pennant; Make champion', () => {
     const h = harness();
     const a = h.tower('shooter', { at: [4, 3] });
     const b = h.tower('shooter', { at: [2, 4] });
     a.dealt = 10; b.dealt = 500;
     const R = h.tower('rally', { paths: [0, 1, 0], at: [3, 3], age: 1 });
     full(h);
-    expect(b.bd).toBeCloseTo(3 * R.s.buffDmg, 9);
+    expect(b.bd).toBeCloseTo(CHAMP * R.s.buffDmg, 9);
     expect(a.bd).toBe(0);
     expect(R.link).toBe(b.id);
     expect(b.marks & TM_CHAMPION).toBeTruthy();
@@ -244,7 +265,7 @@ describe('rally.banner (B)', () => {
     expect(R.link).toBe(b.id);
     expect(makeChampion(R, a.id, h.ctx)).toBe(true);
     full(h);
-    expect(a.bd).toBeCloseTo(3 * R.s.buffDmg, 9);
+    expect(a.bd).toBeCloseTo(CHAMP * R.s.buffDmg, 9);
     expect(b.bd).toBe(0);
     expect(b.marks & TM_CHAMPION).toBeFalsy();
     // a far tower cannot be champion
@@ -256,34 +277,34 @@ describe('rally.banner (B)', () => {
     expect(b.bd).toBeCloseTo(R2.s.buffDmg, 9);
   });
 
-  test('Mentor: older towers get +50% boost per age they lag (champion included); same age unchanged', () => {
+  test('Mentor: older towers get more boost for each age they lag (champion included); same age unchanged', () => {
     const { h, R } = setup([0, 2, 0], { age: 4 });
     const old = h.tower('shooter', { at: [4, 3], age: 0 });
     old.dealt = 100;
     h.tower('shooter', { at: [2, 4], age: 4 });
     full(h);
-    expect(old.bd).toBeCloseTo(R.s.buffDmg * 3 * (1 + num('rally.banner.2', 'per_age_gap') * 4), 9);
+    expect(old.bd).toBeCloseTo(R.s.buffDmg * CHAMP * (1 + MENTOR * 4), 9);
     expect(old.br).toBeLessThanOrEqual(Math.max(2, R.s.buffRate) + 1e-9);
     const h2 = setup([0, 2, 0], { age: 4 });
     const same = h2.h.tower('shooter', { at: [4, 3], age: 4 });
     full(h2.h);
-    expect(same.bd).toBeCloseTo(h2.R.s.buffDmg * 3, 9);
+    expect(same.bd).toBeCloseTo(h2.R.s.buffDmg * CHAMP, 9);
   });
 
-  test('Spotter: every 2 s the toughest enemy within 3 tiles is Exposed +30% and marked; the mark ends', () => {
+  test('Spotter: on its timer the toughest enemy within reach is Exposed and marked; the mark ends', () => {
     const { h, R } = setup([0, 3, 0]);
     h.tower('shooter', { at: [4, 3] });
     full(h);
     const weak = h.enemy('mite', { x: 4.5, y: 2.5, hp: 50 });
     const tough = h.enemy('brute', { x: 2.5, y: 2.5, hp: 5000 });
     const farTough = h.enemy('brute', { x: 4.5, y: 8.5, hp: 1e6 });
-    h.step(1.9);
+    h.step(SPOT_EVERY - 0.1);
     expect(tough.exposedUntil).toBe(0);
     h.step(0.2);
-    expect(tough.exposed).toBeCloseTo(num('rally.banner.3', 'exposed'), 9);
+    expect(tough.exposed).toBeCloseTo(SPOT_EXPOSED, 9);
     expect(tough.eflags & EF_MARKED).toBeTruthy();
     expect(weak.exposedUntil).toBe(0);
-    expect(farTough.exposedUntil).toBe(0);
+    if (Math.hypot(farTough.x - R.x, farTough.y - R.y) > SPOT_REACH + farTough.r) expect(farTough.exposedUntil).toBe(0);
     expect(h.fx.count('ability_rally.banner.3')).toBe(1);
     expect(R.meter).toBeGreaterThanOrEqual(0);
     h.ctx.waveActive = false; // no new marks: the old one expires
@@ -298,25 +319,25 @@ describe('rally.banner (B)', () => {
     full(h);
     const a = h.enemy('brute', { x: 3.5, y: 2.5, hp: 5000 });
     const b = h.enemy('brute', { x: 4.5, y: 2.5, hp: 4000 });
-    h.step(2.05);
+    h.step(SPOT_EVERY + 0.05);
     expect(a.eflags & EF_MARKED).toBeTruthy();
     expect(b.eflags & EF_MARKED).toBeTruthy();
-    expect(a.exposed).toBeCloseTo(0.3, 9);
-    expect(b.exposed).toBeCloseTo(0.3, 9);
+    expect(a.exposed).toBeCloseTo(SPOT_EXPOSED, 9);
+    expect(b.exposed).toBeCloseTo(SPOT_EXPOSED, 9);
   });
 
-  test('Hold the Line: a boss near doubles the boost (4 Hz) and is marked at once; nothing between bosses', () => {
+  test('Hold the Line: a boss near multiplies the boost and is marked at once; nothing between bosses', () => {
     const { h, R } = setup([0, 4, 0]);
     const s = h.tower('shooter', { at: [4, 3] });
     full(h);
     h.step(1);
     expect((s.dynDmgIn ?? 1)).toBe(1);
-    const boss = big(h, 6.5, 2.5, 'boss'); // range 1.8 + 2.5
+    const boss = big(h, 4.5, 2.5, 'boss'); // within the Rally's range, so within any extra reach
     h.step(0.55);
     expect(R.ab[4]).toBe(1);
-    expect((s.dynDmgIn ?? 1)).toBeCloseTo((1 + 2 * s.bd) / (1 + s.bd), 9);
+    expect((s.dynDmgIn ?? 1)).toBeCloseTo((1 + HTL * s.bd) / (1 + s.bd), 9);
     expect(boss.eflags & EF_MARKED).toBeTruthy();
-    expect(boss.exposed).toBeCloseTo(0.3, 9);
+    expect(boss.exposed).toBeCloseTo(SPOT_EXPOSED, 9);
     expect(h.fx.count('ability_rally.banner.4')).toBe(1);
     boss.alive = false;
     h.step(0.55);
@@ -324,7 +345,7 @@ describe('rally.banner (B)', () => {
     expect((s.dynDmgIn ?? 1)).toBe(1);
   });
 
-  test('Ascend: the champion gets an extra age power step (x2 damage) and the halo mark', () => {
+  test('Ascend: the champion gets an extra power step and the halo mark', () => {
     const run = (paths: [number, number, number]) => {
       const { h } = setup(paths);
       const s = h.tower('shooter', { at: [4, 3] });
@@ -333,41 +354,43 @@ describe('rally.banner (B)', () => {
     };
     const four = run([0, 4, 0]);
     const five = run([0, 5, 0]);
-    expect(five.ascend).toBe(num('rally.banner.5', 'power_mul'));
+    expect(five.ascend).toBe(ASCEND);
     expect(five.marks & TM_ASCENDED).toBeTruthy();
-    expect(five.s.dmg).toBeCloseTo(four.s.dmg * 2, 9);
+    expect(five.s.dmg).toBeCloseTo(four.s.dmg * ASCEND, 9);
     expect(four.ascend).toBe(1);
   });
 });
 
 describe('rally.signal (C)', () => {
-  test('Broadcast: range x2 and boost x0.6; reaches a tower 3 tiles away', () => {
+  test('Broadcast: wider range, weaker boost; reaches a tower beyond the old range', () => {
     const base = setup([0, 0, 0]);
     const { h, R } = setup([0, 0, 1]);
-    expect(R.s.range).toBeCloseTo(base.R.s.range * 2, 9);
-    expect(R.s.buffDmg).toBeCloseTo(base.R.s.buffDmg * 0.6, 9);
-    const far = h.tower('shooter', { at: [6, 3] });
+    expect(R.s.range).toBeCloseTo(base.R.s.range * BC_RANGE, 9);
+    expect(R.s.buffDmg).toBeCloseTo(base.R.s.buffDmg * BC_BOOST, 9);
+    const k = Math.floor(R.s.range);
+    const far = h.tower('shooter', { at: [3 + k, 3] });
     full(h);
-    expect(far.bd).toBeCloseTo(R.s.buffDmg, 9);
+    if (k > base.R.s.range) expect(far.bd).toBeCloseTo(R.s.buffDmg, 9);
+    else expect(far.bd).toBe(0);
   });
 
-  test('Lookout: towers it boosts see 0.8 tiles farther (strongest wins), with the band mark', () => {
+  test('Lookout: towers it boosts see farther (strongest wins, never adds), with the band mark', () => {
     const { h } = setup([0, 0, 2]);
     const s = h.tower('snare', { at: [4, 3] });
     const out = h.tower('snare', { at: [9, 9] });
     full(h);
-    expect(s.rangeAdd).toBeCloseTo(num('rally.signal.2', 'range_add'), 9);
-    expect(s.s.range).toBeCloseTo(1.8 + 0.8, 9);
+    expect(s.rangeAdd).toBeCloseTo(LOOKOUT, 9);
+    expect(s.s.range).toBeCloseTo(TOWERS.snare.base.range + LOOKOUT, 9);
     expect(s.marks & TM_LOOKOUT).toBeTruthy();
     expect(out.rangeAdd).toBe(0);
     expect(out.marks & TM_LOOKOUT).toBeFalsy();
-    // two Lookouts: still +0.8
+    // two Lookouts: still one bonus
     h.tower('rally', { paths: [0, 0, 2], at: [4, 4], age: 1 });
     full(h);
-    expect(s.rangeAdd).toBeCloseTo(0.8, 9);
+    expect(s.rangeAdd).toBeCloseTo(LOOKOUT, 9);
   });
 
-  test('Relay: towers of any network member get the network\'s best boost; rallies beyond 3 tiles stay out', () => {
+  test('Relay: towers of any network member get the network\'s best boost; rallies beyond the link stay out', () => {
     const h = harness();
     const relay = h.tower('rally', { paths: [0, 0, 3], at: [1, 3], age: 1 });
     const strong = h.tower('rally', { at: [4, 3], age: 1, lv: [20, 0, 0] }); // no tiers, 3 tiles away
@@ -442,8 +465,7 @@ describe('rally.signal (C)', () => {
     let pierced = 0;
     const hm = { dmg: 10, critAdd: 0, flags: 0 };
     for (let i = 0; i < 2000; i++) { hm.flags = 0; borrowPreHit(sn, e, hm, h.ctx); if (hm.flags & 2) pierced++; }
-    expect(pierced / 2000).toBeGreaterThan(0.2);
-    expect(pierced / 2000).toBeLessThan(0.3);
+    expect(Math.abs(pierced / 2000 - num('rally.signal.4', 'armour_ignore_chance'))).toBeLessThan(0.05);
     hm.flags = 0;
     for (let i = 0; i < 50; i++) borrowPreHit(mk, e, hm, h.ctx);
     expect(hm.flags & 2).toBe(0);
@@ -464,14 +486,14 @@ describe('rally.signal (C)', () => {
     expect(1e6 - b.hp).toBeCloseTo(2 * m2.s.dmg, 6); // 2 of 8 shots, counted once per shot
   });
 
-  test('Call to Arms: every tower on the board gets half its boost; towers in range the full boost', () => {
+  test('Call to Arms: every tower on the board gets a share of its boost; towers in range the full boost', () => {
     const { h, R } = setup([0, 0, 5]);
     const near = h.tower('shooter', { at: [4, 3] });
     const far = h.tower('shooter', { at: [9, 13] });
     const other = h.tower('rally', { at: [8, 12], age: 1 }); // a weaker plain Rally next to `far`
     full(h);
     expect(near.bd).toBeCloseTo(R.s.buffDmg, 9);
-    expect(far.bd).toBeCloseTo(Math.max(0.5 * R.s.buffDmg, other.s.buffDmg), 9);
+    expect(far.bd).toBeCloseTo(Math.max(CTA * R.s.buffDmg, other.s.buffDmg), 9);
     expect(h.fx.count('ability_rally.signal.5')).toBeGreaterThan(0);
   });
 });
@@ -491,7 +513,7 @@ describe('builds and limits', () => {
     const { R, towers, spy } = pureRun([5, 0, 0]);
     expect(spy.total()).toBeGreaterThan(10);
     expect(R.dealt).toBeGreaterThan(0);
-    expect(R.ab[5]).toBeGreaterThan(0.5);
+    expect(R.ab[5]).toBeGreaterThan(0);
     expect((towers[0].dynDmgIn ?? 1)).toBeGreaterThan(1);
     expect(spy.max()).toBeLessThanOrEqual(20);
   });
@@ -500,7 +522,7 @@ describe('builds and limits', () => {
     const { h, R, towers } = pureRun([0, 5, 0]);
     const champs = towers.filter((t) => t.marks & TM_CHAMPION);
     expect(champs.length).toBe(1);
-    expect(champs[0].ascend).toBe(2);
+    expect(champs[0].ascend).toBe(ASCEND);
     expect(towers.filter((t) => t.bd > 0).length).toBe(1);
     expect(R.ab[4]).toBe(1);
     expect(h.enemies.some((e) => e.boss && e.eflags & EF_MARKED)).toBe(true);
@@ -525,20 +547,22 @@ describe('builds and limits', () => {
     h.step(num('rally.drums.1', 'beat') / (1 + R.s.buffRate) + 0.05);
     expect(spy.n(old)).toBe(1);
     expect(spy.n(other)).toBe(0); // the beat follows the boost: only the champion is boosted
-    expect(old.bd).toBeCloseTo(R.s.buffDmg * 3 * (1 + 0.5 * 3), 9);
+    expect(old.bd).toBeCloseTo(R.s.buffDmg * CHAMP * (1 + MENTOR * 3), 9);
     expect(R.dealt).toBeGreaterThan(0); // Shock Ring with the champion's average
   });
 
   test('mixed: Drums 2 + Signal 3 (The Conductor: linked Rallies, one beat, every member rings)', () => {
     const h = harness();
     const a = h.tower('rally', { paths: [2, 0, 3], at: [1, 3], age: 1 });
-    const b = h.tower('rally', { paths: [2, 0, 0], at: [4, 4], age: 1 });
-    const c = h.tower('rally', { paths: [0, 0, 0], at: [7, 3], age: 1 }); // 3.2 from b, 6 from a: not linked
+    const bc = 1 + Math.floor(num('rally.signal.3', 'link')); // within the link of a
+    const b = h.tower('rally', { paths: [2, 0, 0], at: [bc, 3], age: 1 });
+    const c = h.tower('rally', { paths: [0, 0, 0], at: [9, 12], age: 1 }); // far away: not linked
     h.tower('shooter', { at: [0, 4] });
-    h.tower('shooter', { at: [5, 4] });
+    h.tower('shooter', { at: [bc + 1, 4] });
     full(h);
-    big(h, 1.5, 2.5); big(h, 5.5, 5.5); big(h, 4.5, 5.5);
-    h.step(num('rally.drums.1', 'beat') / (1 + a.s.buffRate * 0.6) + 0.1);
+    big(h, 1.5, 2.5); big(h, bc + 0.5, 2.5); big(h, bc + 1.5, 5.5);
+    h.step(BEAT / (1 + Math.max(a.s.buffRate, b.s.buffRate)) + 0.1);
+    expect(h.fx.count('ability_rally.signal.3')).toBe(1); // linked: one pulse along the link
     expect(h.fx.count('ability_rally.drums.2')).toBe(2); // both members rang on one beat
     expect(a.dealt + b.dealt).toBeGreaterThan(0);
     expect(c.meter).toBe(-1);
@@ -626,7 +650,7 @@ describe('builds and limits', () => {
     const s = h.tower('shooter', { at: [4, 3], age: 1 });
     full(h);
     expect(R.hk.boost?.length).toBe(3);
-    expect(s.bd).toBeCloseTo(R.s.buffDmg * 3, 9);
+    expect(s.bd).toBeCloseTo(R.s.buffDmg * CHAMP, 9);
   });
 });
 
@@ -711,7 +735,7 @@ describe('real game: pure paths with real picks', () => {
     expect(spy.max()).toBeLessThanOrEqual(20);
     expect(R.dealt).toBeGreaterThan(0);
     expect(R.ab[5]).toBeGreaterThan(0); // Crescendo ramp
-    expect(R.pipsMax).toBe(4);
+    expect(R.pipsMax).toBe(GV_EVERY);
     expect(R.meter).toBeGreaterThanOrEqual(0);
   });
 
@@ -725,40 +749,40 @@ describe('real game: pure paths with real picks', () => {
     expect(R.link).toBe(a.id);
     expect(a.marks & TM_CHAMPION).toBeTruthy();
     expect(a.marks & TM_ASCENDED).toBeTruthy();
-    expect(a.ascend).toBe(2);
+    expect(a.ascend).toBe(ASCEND);
     expect(b.bd).toBe(0);
     expect(a.bd).toBeGreaterThan(0);
     expect(g.boostInfo(a).rallyId).toBe(R.id);
     waves(g, 35);
-    const boss = dummy(g, 'boss', 6.5, 2.5, 0, 35) as SimEnemy;
+    const boss = dummy(g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy; // within the Rally's own range
     boss.hp = boss.maxHp = 1e15;
     play(g, 3);
     expect(R.ab[4]).toBe(1); // Hold the Line on
-    expect((a.dynDmgIn ?? 1)).toBeGreaterThan(1.5);
+    expect((a.dynDmgIn ?? 1)).toBeGreaterThan(1);
     expect(boss.eflags & EF_MARKED).toBeTruthy();
     expect(boss.marks & SM_MARKED).toBeTruthy(); // the core draws the reticle
-    expect(boss.exposed).toBeCloseTo(num('rally.banner.3', 'exposed'), 9);
+    expect(boss.exposed).toBeCloseTo(SPOT_EXPOSED, 9);
     boss.alive = false; boss.hp = 0;
     play(g, 1);
     expect(R.ab[4]).toBe(0);
     expect((a.dynDmgIn ?? 1)).toBe(1);
   });
 
-  test('Signal 5: doubled range, Lookout band, borrowed tricks, half the boost to towers anywhere', () => {
+  test('Signal 5: wider range, Lookout band, borrowed tricks, a share of the boost to towers anywhere', () => {
     const rig = realGame();
     const { g } = rig;
     const near = realTower(g, 'snare', 4, 3);
     const sh = realTower(g, 'shooter', 2, 3);
-    const far = realTower(g, 'shooter', 9, 13);
+    const far = realTower(g, 'shooter', 6, 13);
     const plain = g.build('rally', 0, 0)!; // a plain Rally to compare the base range with
     const R = realRally(g, 3, 4, [2, 2, 2, 2, 2]);
-    expect(R.s.range).toBeCloseTo(plain.s.range * 2, 6);
-    expect(near.rangeAdd).toBeCloseTo(num('rally.signal.2', 'range_add'), 9);
+    expect(R.s.range).toBeCloseTo(plain.s.range * BC_RANGE, 6);
+    expect(near.rangeAdd).toBeCloseTo(LOOKOUT, 9);
     expect(near.marks & TM_LOOKOUT).toBeTruthy();
     expect(near.borrow & BIT('shooter')).toBeTruthy();
     expect(sh.borrow & BIT('snare')).toBeTruthy();
     expect(sh.borrow & BIT('shooter')).toBe(0);
-    expect(far.bd).toBeCloseTo(num('rally.signal.5', 'board_share') * R.s.buffDmg, 9);
+    expect(far.bd).toBeCloseTo(CTA * R.s.buffDmg, 9);
     expect(sh.bd).toBeCloseTo(R.s.buffDmg, 9);
   });
 
@@ -789,8 +813,9 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const t1 = realTower(g, 'shooter', 0, 3);
     const t2 = realTower(g, 'shooter', 5, 4);
     const plan: Plan = [0, 2, 0, 2, 2];
+    const link = Math.min(3, Math.floor(num('rally.signal.3', 'link'))); // both on row 4, within the link
     realRally(g, 1, 4, plan);
-    realRally(g, 4, 4, plan);
+    realRally(g, 1 + link, 4, plan);
     const spy = realSpy(rig);
     waves(g, 35);
     play(g, 20);
@@ -803,16 +828,15 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(Math.abs(spy.n(t1) - spy.n(t2))).toBeLessThanOrEqual(1); // one shared beat for both clusters
   });
 
-  test('The Kingmaker (Banner 5): a Stone Age champion beside a Future Rally, Mentor x3.5 and Ascend', () => {
+  test('The Kingmaker (Banner 5): a Stone Age champion beside a Future Rally, Mentor and Ascend', () => {
     const rig = realGame();
     const { g } = rig;
     const old = realTower(g, 'shooter', 4, 3, 0); // stays in the Stone Age
     const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]);
     expect(R.link).toBe(old.id);
-    const per = num('rally.banner.2', 'per_age_gap');
-    expect(old.bd).toBeCloseTo(R.s.buffDmg * num('rally.banner.1', 'boost_mul') * (1 + per * 5), 6);
+    expect(old.bd).toBeCloseTo(R.s.buffDmg * CHAMP * (1 + MENTOR * 5), 6);
     expect(old.br).toBeLessThanOrEqual(Math.max(2, R.s.buffRate) + 1e-9);
-    expect(old.ascend).toBe(2);
+    expect(old.ascend).toBe(ASCEND);
   });
 
   test('Command Post (Signal 3 + Banner 2): the network carries the mentored champion boost, only to the champion', () => {
@@ -825,11 +849,11 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const old = realTower(g, 'shooter', 0, 3, 1); // near the plain member only
     const cp = realRally(g, 4, 4, [2, 1, 2, 1, 2]); // Broadcast, Champion, Lookout, Mentor, Relay
     expect(cp.paths).toEqual([0, 2, 3]);
-    const member = g.build('rally', 1, 4)!; // a plain Rally within 3 tiles: linked through the Relay
+    expect(num('rally.signal.3', 'link')).toBeGreaterThanOrEqual(3); // the layout below needs a 3-tile link
+    const member = g.build('rally', 1, 4)!; // a plain Rally within the link: linked through the Relay
     expect(cp.link).toBe(champ.id);
-    const per = num('rally.banner.2', 'per_age_gap');
-    expect(champ.bd).toBeCloseTo(cp.s.buffDmg * num('rally.banner.1', 'boost_mul') * (1 + per * 4), 6);
-    expect(champ.rangeAdd).toBeCloseTo(num('rally.signal.2', 'range_add'), 9);
+    expect(champ.bd).toBeCloseTo(cp.s.buffDmg * CHAMP * (1 + MENTOR * 4), 6);
+    expect(champ.rangeAdd).toBeCloseTo(LOOKOUT, 9);
     expect(old.bd).toBeCloseTo(member.s.buffDmg, 9);
     expect(old.rangeAdd).toBe(0);
   });
@@ -849,7 +873,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(other.bd).toBe(0);
   });
 
-  test('limits in a real crowd: 48 hits per ring, push budgets, Exposed cap, nothing moves at the live cap', () => {
+  test('limits in a real crowd: the per-shot hit cap on rings, push budgets, Exposed cap, nothing moves at the live cap', () => {
     const rig = realGame();
     const { g, ctx } = rig;
     realTower(g, 'shooter', 2, 3);
@@ -870,7 +894,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(worst).toBe(48);
     for (const e of crowd) {
       expect(e.pushed).toBeLessThanOrEqual(pushBudget(e) + 1e-9);
-      expect(e.exposed).toBeLessThanOrEqual(0.5);
+      expect(e.exposed).toBeLessThanOrEqual(EXPOSED_CAP);
     }
     expect(crowd.some((e) => e.pushed > 0)).toBe(true);
     // the live cap: fill the board, then nothing is shoved by Rout
@@ -920,7 +944,7 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     expect(cards.map((c) => c.tierId)).toEqual(['rally.drums.1', 'rally.banner.1', 'rally.signal.1']);
     for (const c of cards) expect(c.numbers).not.toContain('?');
     // Volley Call: "+1 free shot per X s" with X = the real beat
-    const beat = num('rally.drums.1', 'beat') / (1 + R.s.buffRate);
+    const beat = BEAT / (1 + R.s.buffRate);
     expect(cards[0].numbers).toContain(String(Math.round(beat * 100) / 100));
     // Broadcast: "Range r -> 2r"
     expect(cards[2].numbers).toContain(String(Math.round(R.s.range * 100) / 100));

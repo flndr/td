@@ -212,7 +212,8 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
       pickSensible(g);
       takePicks(g);
       if (!g.started) {
-        buildBest(g, 'shooter'); buildBest(g, 'shooter'); buildBest(g, 'shooter');
+        const open: TowerId = exclude.includes('shooter') ? 'bombard' : 'shooter';
+        buildBest(g, open); buildBest(g, open); if (open === 'shooter') buildBest(g, open);
         built = 2;
         g.start();
       }

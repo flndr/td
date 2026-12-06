@@ -23,6 +23,8 @@ export interface Entry {
   /** Generation: bumps on every release so late decodes of a released load are dropped. */
   gen: number;
   queued: boolean;
+  /** ms from the start of the fetch to the decoded image (last load), for reports. */
+  loadMs: number;
 }
 
 const MAX_TRIES = 3;
@@ -31,7 +33,7 @@ const RETRY_MS = 8000;
 function now(): number { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
 
 export class ImageCache {
-  maxInFlight = 3;
+  maxInFlight = 6; // browsers open at most 6 connections per host; decoding runs off the main thread
   private map = new Map<string, Entry>();
   private inFlight = 0;
   private listeners: ((e: Entry) => void)[] = [];
@@ -42,7 +44,7 @@ export class ImageCache {
   entry(url: string): Entry {
     let e = this.map.get(url);
     if (!e) {
-      e = { url, state: IDLE, img: null, w: 0, h: 0, lastUse: 0, pri: 0, tries: 0, retryAt: 0, gen: 0, queued: false };
+      e = { url, state: IDLE, img: null, w: 0, h: 0, lastUse: 0, pri: 0, tries: 0, retryAt: 0, gen: 0, queued: false, loadMs: 0 };
       this.map.set(url, e);
     }
     return e;
@@ -88,7 +90,9 @@ export class ImageCache {
       this.inFlight++;
       const gen = best.gen;
       const e = best;
+      const t0 = now();
       decode(e.url).then((img) => {
+        e.loadMs = now() - t0;
         this.inFlight--;
         if (e.gen !== gen) { closeImg(img); this.pump(); return; }
         e.img = img; e.w = img.width; e.h = img.height; e.state = READY; e.tries = 0;

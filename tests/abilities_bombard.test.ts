@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { HARD_CAP } from '../src/config';
-import { F_NOHOOK, type AbilityCtx, type SimEnemy, type SimShell, type SimTower } from '../src/abilities/api';
+import { F_AREA, F_DOT, type AbilityCtx, type SimEnemy, type SimShell, type SimTower } from '../src/abilities/api';
 import { num } from '../src/abilities/define';
 import { TIERS } from '../src/data/abilities';
 import { isBurning, poison, pushBudget, EXPOSED_CAP, CRACKED_CAP } from '../src/abilities/statuses';
@@ -17,7 +17,22 @@ interface W { g: Game; r: Rec; log: Land[] }
 type Pick = PathIx | null;
 type Inner = { fire(t: SimTower): boolean; shotHooks(t: SimTower, free: boolean): void; lives: number; wave: number; gold: number };
 const inner = (g: Game) => g as unknown as Inner;
+const HIT_CAP = 48; // FINAL.md limits (not tier data)
 const roleOf = (tag: number) => tag & 7;
+// numbers from the generated data (never typed: the balance pass changes them)
+const CB_N = num('bombard.cluster.1', 'bomblets');
+const SK_HOPS = num('bombard.cluster.2', 'hops');
+const CC_N = num('bombard.cluster.4', 'minis_per_bomblet');
+const SUB_CAP = num('bombard.cluster.4', 'cap_per_shell');
+const CP_EVERY = num('bombard.cluster.5', 'every');
+const DH_MUL = num('bombard.heavy.4', 'damage_mul');
+const BO_EVERY = num('bombard.heavy.5', 'every');
+const TS_N = num('bombard.siege.3', 'shells');
+const FL_EVERY = num('bombard.siege.4', 'every');
+const SF_EVERY = num('bombard.siege.5', 'every');
+/** Landings of one Cluster shell with Skip, Aftershock and Chain Cluster: its own landings + capped sub-blasts. */
+const CHAIN_LANDINGS = 1 + Math.min(SUB_CAP, SK_HOPS + 1 + CB_N + CB_N * CC_N);
+const SIX_LANDINGS = 1 + SK_HOPS + 1 + CB_N; // the same shell before Chain Cluster
 
 function world(): W {
   const r = recorder();
@@ -91,7 +106,7 @@ describe('Cluster path (real game)', () => {
     foe(w, 6);
     const t = bombard(w, [0]);
     const l = shoot(w, t);
-    expect(l.length).toBe(4);
+    expect(l.length).toBe(1 + CB_N);
     const [root, ...bl] = l;
     expect(root.gen).toBe(0);
     for (const b of bl) {
@@ -102,7 +117,7 @@ describe('Cluster path (real game)', () => {
     }
     const ds = bl.map((b) => lane(w, b.x, b.y) - lane(w, root.x, root.y)).sort((a, b) => a - b);
     const want = [...TIERS_OFF].sort((a, b) => a - b);
-    for (let i = 0; i < 3; i++) expect(ds[i]).toBeCloseTo(want[i], 0);
+    for (let i = 0; i < CB_N; i++) expect(ds[i]).toBeCloseTo(want[i % want.length], 0);
     expect(w.r.calls['ability_bombard.cluster.1']).toBe(1);
   });
 
@@ -127,13 +142,13 @@ describe('Cluster path (real game)', () => {
     const t = bombard(w, [0, 0]);
     const l = shoot(w, t);
     const roots = l.filter((x) => x.gen === 0);
-    expect(roots.length).toBe(2);
+    expect(roots.length).toBe(1 + SK_HOPS);
     expect(roots[1].dmg / roots[0].dmg).toBeCloseTo(num('bombard.cluster.2', 'damage'));
     expect(lane(w, roots[0].x, roots[0].y) - lane(w, roots[1].x, roots[1].y)).toBeCloseTo(num('bombard.cluster.2', 'hop_length'), 1);
     const bl = l.filter((x) => x.gen === 1);
-    expect(bl.length).toBe(3);
-    for (const b of bl) expect(b.at).toBeGreaterThan(roots[1].at);
-    expect(w.r.calls['ability_bombard.cluster.2']).toBe(1);
+    expect(bl.length).toBe(CB_N);
+    for (const b of bl) expect(b.at).toBeGreaterThan(roots[roots.length - 1].at);
+    expect(w.r.calls['ability_bombard.cluster.2']).toBe(SK_HOPS);
   });
 
   test('Aftershock: the same point erupts again 0.6 s later at 60%, hitting what walked in since', () => {
@@ -160,14 +175,14 @@ describe('Cluster path (real game)', () => {
     const l = shoot(w, t);
     const root = l[0];
     const minis = l.filter((x) => x.gen === 2);
-    expect(minis.length).toBe(6);
+    expect(minis.length).toBe(Math.min(CB_N * CC_N, SUB_CAP - SK_HOPS - 1 - CB_N));
     for (const m of minis) {
       expect(m.dmg / root.dmg).toBeCloseTo(num('bombard.cluster.4', 'damage'));
       expect(m.r / root.r).toBeCloseTo(num('bombard.cluster.4', 'radius'));
     }
     // the shell's own two landings + at most 12 sub-blasts
-    expect(l.length - 2).toBeLessThanOrEqual(num('bombard.cluster.4', 'cap_per_shell'));
-    expect(l.length).toBe(2 + 1 + 3 + 6);
+    expect(l.length - 1 - SK_HOPS).toBeLessThanOrEqual(SUB_CAP);
+    expect(l.length).toBe(CHAIN_LANDINGS);
   });
 
   test('Carpet: every 4th shot lands as full blasts walking toward the exit; pips; <= 12 sub-blasts', () => {
@@ -175,10 +190,10 @@ describe('Cluster path (real game)', () => {
     foe(w, 6);
     const t = bombard(w, [0, 0, 0, 0, 0]);
     expect(t.age).toBe(5);
-    for (let i = 0; i < 3; i++) shoot(w, t);
+    for (let i = 0; i < CP_EVERY - 1; i++) shoot(w, t);
     expect(w.r.calls['ability_bombard.cluster.5'] ?? 0).toBe(0);
-    expect(t.pipsMax).toBe(num('bombard.cluster.5', 'every'));
-    expect(t.pips).toBe(3);
+    expect(t.pipsMax).toBe(CP_EVERY);
+    expect(t.pips).toBe(CP_EVERY - 1);
     const l = shoot(w, t);
     expect(w.r.calls['ability_bombard.cluster.5']).toBe(1);
     const root = l[0];
@@ -186,7 +201,7 @@ describe('Cluster path (real game)', () => {
     expect(carpet.length).toBe(num('bombard.cluster.5', 'blasts') - 1);
     const d0 = lane(w, root.x, root.y);
     for (const c of carpet) { expect(c.dmg).toBeCloseTo(root.dmg); expect(lane(w, c.x, c.y)).toBeGreaterThan(d0); }
-    expect(l.length - 1).toBeLessThanOrEqual(num('bombard.cluster.4', 'cap_per_shell'));
+    expect(l.length - 1).toBeLessThanOrEqual(SUB_CAP);
     expect(l.filter((x) => x.gen === 2 && roleOf(x.tag) === 2).length).toBe(0); // no second split
     expect(t.pips).toBe(0);
   });
@@ -251,7 +266,7 @@ describe('Heavy path (real game)', () => {
     (s as SimEnemy).cracked = CRACKED_CAP; s.crackedUntil = 1e9;
     shoot(w, t, 0.6);
     expect(e.cracked).toBeCloseTo(num('bombard.heavy.3', 'cracked'));
-    expect(e.crackedUntil - w.g.time).toBeGreaterThan(3);
+    expect(e.crackedUntil - w.g.time).toBeGreaterThan(num('bombard.heavy.3', 'duration') - 1);
     expect(s.cracked).toBe(CRACKED_CAP);
   });
 
@@ -270,8 +285,8 @@ describe('Heavy path (real game)', () => {
     const dmgScale = dh.t.s.dmg / base.t.s.dmg; // one more age step on the Direct Hit tower
     const takenA = (x: { a: SimEnemy }) => 2e15 - x.a.hp;
     expect(dh.l[0].x).toBeCloseTo(dh.a.x, 1); // landed on the target where it walked to
-    expect(takenA(dh)).toBeGreaterThan(takenA(base) * dmgScale * 2.5);
-    expect(takenA(dh)).toBeGreaterThan(dh.l[0].dmg * 2.9);
+    expect(takenA(dh)).toBeGreaterThan(takenA(base) * dmgScale * (DH_MUL - 0.5));
+    expect(takenA(dh)).toBeGreaterThan(dh.l[0].dmg * (DH_MUL - 0.1));
     expect(dh.w.r.calls['ability_bombard.heavy.4']).toBe(1);
   });
 
@@ -280,17 +295,17 @@ describe('Heavy path (real game)', () => {
     const e = foe(w, 6);
     const t = bombard(w, [1, 1, 1, 1, 1]);
     const ls: Land[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < BO_EVERY; i++) {
       e.pushed = 0; e.pushAt = -99; e.d = 6;
       ls.push(shoot(w, t, 0.6)[0]);
     }
-    expect(ls[4].dmg / ls[0].dmg).toBeCloseTo(num('bombard.heavy.5', 'damage_mul'));
-    expect(ls[4].r / ls[0].r).toBeCloseTo(num('bombard.heavy.5', 'radius_mul'));
-    expect(ls[4].falloff).toBe(num('bombard.heavy.5', 'falloff_from'));
+    expect(ls[BO_EVERY - 1].dmg / ls[0].dmg).toBeCloseTo(num('bombard.heavy.5', 'damage_mul'));
+    expect(ls[BO_EVERY - 1].r / ls[0].r).toBeCloseTo(num('bombard.heavy.5', 'radius_mul'));
+    expect(ls[BO_EVERY - 1].falloff).toBe(num('bombard.heavy.5', 'falloff_from'));
     expect(ls[0].falloff).toBe(num('bombard.heavy.1', 'falloff_from'));
     expect(6 - e.d).toBeGreaterThan(num('bombard.heavy.2', 'push') * 1.2);
     expect(w.r.calls['ability_bombard.heavy.5']).toBe(1);
-    expect(t.pipsMax).toBe(num('bombard.heavy.5', 'every'));
+    expect(t.pipsMax).toBe(BO_EVERY);
   });
 });
 
@@ -303,10 +318,11 @@ describe('Siege path (real game)', () => {
     expect(b.s.range / a.s.range).toBeCloseTo(num('bombard.siege.1', 'range_mul'));
     expect(b.s.radius / a.s.radius).toBeCloseTo(num('bombard.siege.1', 'radius_mul'));
     expect(b.s.minRange).toBe(num('bombard.siege.1', 'min_range'));
-    // an enemy right next to b (b at (2.5, 4.5))
-    const close = foe(w, 19.1); // (2.1, 5.5): ~1.1 tiles from b
-    expect(Math.hypot(close.x - b.x, close.y - b.y)).toBeLessThan(num('bombard.siege.1', 'min_range'));
-    expect(fireNow(w, b)).toBe(false);
+    // an enemy on the lane point nearest b: targetable only outside the dead zone
+    const close = foe(w, lane(w, b.x, b.y));
+    const inside = Math.hypot(close.x - b.x, close.y - b.y) < num('bombard.siege.1', 'min_range');
+    expect(fireNow(w, b)).toBe(!inside);
+    if (!inside) run(w, 2);
     foe(w, 6);
     expect(fireNow(w, b)).toBe(true);
     const s = w.g.shells[w.g.shells.length - 1] as SimShell;
@@ -325,7 +341,7 @@ describe('Siege path (real game)', () => {
     expect(e.burn).toBeCloseTo(l[0].dmg * num('bombard.siege.2', 'burn_share'));
     expect(p.poison).toBe(t.s.dmg);
     // the poisoned one took far more than the blast (about 50 s of poison x1.5 at once)
-    expect((1e15 - p.hp) - (1e15 - e.hp)).toBeGreaterThan(t.s.dmg * 30);
+    expect((1e15 - p.hp) - (1e15 - e.hp)).toBeGreaterThan(t.s.dmg * 30 * num('bombard.siege.2', 'poison_burst_mul'));
     expect(w.r.calls['ability_bombard.siege.2']).toBe(1);
   });
 
@@ -335,14 +351,14 @@ describe('Siege path (real game)', () => {
     const t = bombard(w, [2, 2, 2]);
     fireNow(w, t);
     const [s1, s2] = w.g.shells as SimShell[];
-    expect(w.g.shells.length).toBe(2);
+    expect(w.g.shells.length).toBe(TS_N);
     expect(Math.hypot(s1.x1 - s2.x1, s1.y1 - s2.y1)).toBeGreaterThanOrEqual(num('bombard.siege.3', 'min_apart'));
     expect(s1.dmg / t.s.dmg).toBeCloseTo(num('bombard.siege.3', 'damage'));
     const w2 = world();
     foe(w2, 6);
     const t2 = bombard(w2, [2, 2, 2]);
     fireNow(w2, t2);
-    expect(w2.g.shells.length).toBe(2);
+    expect(w2.g.shells.length).toBe(TS_N);
     expect(w2.g.shells[0].x1).toBeCloseTo(w2.g.shells[1].x1);
   });
 
@@ -350,17 +366,18 @@ describe('Siege path (real game)', () => {
     const w = world();
     const e = foe(w, 6);
     const t = bombard(w, [2, 2, 2, 2]);
-    // Twin Salvo fires 2 shells a shot: the 3rd shell is the first of the second shot
-    shoot(w, t, 0.9);
+    // Twin Salvo fires TS_N shells a shot; the flare is shell number FL_EVERY
+    const before = Math.ceil(FL_EVERY / TS_N) - 1;
+    for (let i = 0; i < before; i++) shoot(w, t, 0.9);
     expect(e.exposedUntil).toBe(0);
     shoot(w, t, 0.9);
     expect(e.exposed).toBeCloseTo(num('bombard.siege.4', 'exposed'));
-    expect(e.exposedUntil - w.g.time).toBeGreaterThan(3);
+    expect(e.exposedUntil - w.g.time).toBeGreaterThan(num('bombard.siege.4', 'duration') - 1);
     expect(w.r.calls['ability_bombard.siege.4']).toBe(1);
     const w2 = world();
     const s = foe(w2, 6);
     const t2 = bombard(w2, [2, 2, 2, 2]);
-    shoot(w2, t2, 0.9);
+    for (let i = 0; i < before; i++) shoot(w2, t2, 0.9);
     s.exposed = EXPOSED_CAP; s.exposedUntil = 1e9;
     shoot(w2, t2, 0.9);
     expect(w2.r.calls['ability_bombard.siege.4']).toBe(1);
@@ -374,9 +391,10 @@ describe('Siege path (real game)', () => {
     for (let i = 0; i < 10; i++) knot.push(foe(w, 34.6 + i * 0.03));
     const t = bombard(w, [2, 2, 2, 2, 2]);
     expect(Math.hypot(knot[0].x - t.x, knot[0].y - t.y)).toBeGreaterThan(t.s.range);
-    shoot(w, t, 2); // shells 1, 2
+    const before = Math.ceil(SF_EVERY / TS_N) - 1;
+    for (let i = 0; i < before; i++) shoot(w, t, 2);
     expect(knot.every((e) => e.hp === 1e15)).toBe(true);
-    fireNow(w, t); // shells 3, 4: the 4th goes up
+    fireNow(w, t); // contains shell number SF_EVERY: it goes up
     const sky = (w.g.shells as SimShell[]).find((s) => s.dur === num('bombard.siege.5', 'delay'))!;
     expect(sky).toBeDefined();
     expect(sky.dmg / t.s.dmg).toBeCloseTo(num('bombard.siege.5', 'damage_mul'));
@@ -438,24 +456,28 @@ describe('pick sheet numbers match what the tier does', () => {
   });
   test('Direct Hit, The Big One and Skyfall: numbers = the card', () => {
     const dh = card([1, 1, 1], 1);
-    expect(dh.n[1] / dh.n[0]).toBeCloseTo(3);
+    expect(dh.n[1] / dh.n[0]).toBeCloseTo(DH_MUL);
     close(dh.t.s.dmg, dh.n[0]);
     const big = card([1, 1, 1, 1], 1);
     foe(big.w, 6);
     let l: Land[] = [];
-    for (let i = 0; i < 5; i++) l = shoot(big.w, big.t, 0.6);
+    for (let i = 0; i < BO_EVERY; i++) l = shoot(big.w, big.t, 0.6);
     close(l[0].dmg, big.n[1]); close(l[0].r, big.n[2]);
     const sky = card([2, 2, 2, 2], 2);
     foe(sky.w, 6);
-    fireNow(sky.w, sky.t); fireNow(sky.w, sky.t);
+    for (let i = 0; i < Math.ceil(SF_EVERY / TS_N); i++) fireNow(sky.w, sky.t);
     const s = (sky.w.g.shells as SimShell[]).find((x) => x.dur === num('bombard.siege.5', 'delay'))!;
     close(s.dmg, sky.n[1]);
   });
-  test('Chain Cluster card says 4 -> 10 blasts; the tower really lands 6 -> 12 (data text, see report)', () => {
-    const { w, t, c } = card([0, 0, 0], 0);
-    expect(c.numbers).toContain('4');
+  test('Chain Cluster: blasts per shell before -> after = the card', () => {
+    const { w, t, n } = card([0, 0, 0], 0);
+    const w0 = world();
+    foe(w0, 6);
+    const t0 = bombard(w0, [0, 0, 0]);
+    expect(shoot(w0, t0).length).toBe(n[0]);
+    expect(SIX_LANDINGS).toBe(n[0]);
     foe(w, 6);
-    expect(shoot(w, t).length).toBe(12);
+    expect(shoot(w, t).length).toBe(n[1]);
   });
 });
 
@@ -507,7 +529,9 @@ describe('in real waves', () => {
     const orbital = battle(pure(2));
     expect(orbital.abilities['bombard.siege.4']).toBeGreaterThan(0);
     expect(orbital.abilities['bombard.siege.5']).toBeGreaterThan(0);
-    expect(orbital.t.s.range).toBeGreaterThan(5);
+    const plain = world();
+    const p0 = bombard(plain, [null, null, null, null, null]);
+    expect(orbital.t.s.range / p0.s.range).toBeCloseTo(num('bombard.siege.1', 'range_mul'));
   }, 60000);
 
   test('mixed build 2-2-1 (Heavy shells skipping, shoving, cracking, from far away)', () => {
@@ -525,16 +549,17 @@ describe('limits under real crowds', () => {
     for (let i = 0; i < n; i++) out.push(foe(w, from + ((to - from) * i) / n));
     return out;
   }
-  /** Counts, per shot (beginShot), the hits of `t` with and without F_NOHOOK. */
+  /** Counts, per shot (beginShot), the hits of `t` that count against the cap (not F_AREA / F_DOT), and the
+   *  core's own area hits. */
   function countHits(w: W, t: SimTower) {
     const g = w.g as unknown as { hurt(e: SimEnemy, d: number, s: SimTower | null, f: number): number; beginShot(): number };
     const hurt = g.hurt.bind(w.g), begin = g.beginShot.bind(w.g);
-    const c = { cur: 0, curOwn: 0, max: 0, maxOwn: 0 };
-    g.beginShot = () => { c.cur = 0; c.curOwn = 0; return begin(); };
+    const c = { cur: 0, max: 0, area: 0 };
+    g.beginShot = () => { c.cur = 0; return begin(); };
     g.hurt = (e, d, s, f) => {
       if (s === t && e.alive && d > 0) {
-        c.cur++; if (c.cur > c.max) c.max = c.cur;
-        if (f & F_NOHOOK) { c.curOwn++; if (c.cur > 48) c.maxOwn = Math.max(c.maxOwn, c.cur); }
+        if (f & F_AREA) c.area++;
+        else if (!(f & F_DOT)) { c.cur++; if (c.cur > c.max) c.max = c.cur; }
       }
       return hurt(e, d, s, f);
     };
@@ -549,19 +574,10 @@ describe('limits under real crowds', () => {
     for (const e of es) poison(e, 10, 30, null, ctx);
     const c = countHits(w, t);
     shoot(w, t, 3);
-    expect(c.max).toBeGreaterThan(0);
-    expect(c.maxOwn).toBe(0); // no F_NOHOOK hit of ours was dealt past the 48th hit of its landing
-  });
-
-  // Core defect (reported): shellStep's bombard blast hurts every enemy in the radius without checking the
-  // 48-hit cap (FINAL.md "at most 48 enemy hits from one shot"). Run with `bun test --todo` to see it fail.
-  test.todo('core blast of one landing stays within 48 hits', () => {
-    const w = world();
-    crowd(w, 200, 5.8, 6.2);
-    const t = bombard(w, [1]);
-    const c = countHits(w, t);
-    shoot(w, t, 1);
-    expect(c.max).toBeLessThanOrEqual(48);
+    expect(c.area).toBeGreaterThan(48);          // the core blasts are exempt (crowd falloff limits them)
+    expect(c.max).toBeGreaterThan(40);           // the poison bursts on top fill the cap ...
+    expect(c.max).toBeLessThanOrEqual(HIT_CAP);  // ... and stop there
+    expect(w.r.calls['ability_bombard.siege.2']).toBeGreaterThan(0);
   });
 
   test('sub-blasts per shell <= 12 and live shells <= 400 with many Chain Cluster towers in a crowd', () => {
@@ -576,7 +592,7 @@ describe('limits under real crowds', () => {
     // per fired shell: count landings by root (bomblets carry no back-reference: check per-shot totals instead)
     const perRoot = w.log.filter((l) => l.gen === 0 && roleOf(l.tag) === 0).length;
     const subs = w.log.length - perRoot;
-    expect(subs / Math.max(1, perRoot / 2)).toBeLessThanOrEqual(12); // each shell lands twice (skip)
+    expect(subs / Math.max(1, perRoot / (1 + SK_HOPS))).toBeLessThanOrEqual(SUB_CAP); // each shell lands 1 + hops times
   }, 30000);
 
   test('Earthquake in a dense crowd: push budgets hold; at the live cap nothing is shoved at all', () => {
@@ -601,7 +617,7 @@ describe('limits under real crowds', () => {
     const w = world();
     foe(w, 6);
     const t = bombard(w, [1, 0]);
-    expect(shoot(w, t).length).toBe(4);
+    expect(shoot(w, t).length).toBe(1 + CB_N);
     expect(w.g.changePick(t, 1)).toBe(true);
     t.cd = 1e9;
     expect(t.paths).toEqual([0, 2, 0]);

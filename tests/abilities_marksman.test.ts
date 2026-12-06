@@ -5,11 +5,34 @@ import { describe, expect, test } from 'bun:test';
 import { COLS, ROWS } from '../src/config';
 import { harness, type Harness } from './harness';
 import * as St from '../src/abilities/statuses';
-import { scarCount, SHOT_HITS } from '../src/abilities/marksman';
+import { MAX_PCT_HIT, scarCount, SCARS_BOARD, SHOT_HITS } from '../src/abilities/marksman';
 import { TM_CHARGING } from '../src/data/marks';
 import type { SimEnemy, SimTower } from '../src/abilities/api';
+import { num } from '../src/abilities/define';
 
 const BIG = 1e7;
+const DEG = Math.PI / 180;
+// Every tier number below comes from the generated data, so these tests hold through balance passes.
+const N = {
+  triAngle: num('marksman.lance.2', 'angle') * DEG, triDmg: num('marksman.lance.2', 'damage'),
+  momPer: num('marksman.lance.3', 'per_kill'), momMax: num('marksman.lance.3', 'max'),
+  luBoss: num('marksman.lance.4', 'boss_weight'),
+  sbDmg: num('marksman.lance.5', 'damage'), sbSegs: num('marksman.lance.5', 'max_segments'),
+  hdRate: num('marksman.executioner.1', 'rate_mul'), hdDmg: num('marksman.executioner.1', 'damage_mul'),
+  hdWidth: num('marksman.executioner.1', 'width_mul'),
+  hsShare: num('marksman.executioner.2', 'max_hp_share'),
+  pdLarge: num('marksman.executioner.3', 'push_large'), pdBoss: num('marksman.executioner.3', 'push_boss'),
+  pdCd: num('marksman.executioner.3', 'cooldown'),
+  ksCharge: num('marksman.executioner.5', 'charge'), ksDmg: num('marksman.executioner.5', 'damage_mul'),
+  ksShare: num('marksman.executioner.5', 'max_hp_share'), ksPush: num('marksman.executioner.5', 'push'),
+  ptExp: num('marksman.painter.1', 'exposed'), ptDur: num('marksman.painter.1', 'duration'),
+  lwPast: num('marksman.painter.2', 'beam_past_target'),
+  agDur: num('marksman.painter.3', 'duration'), agShare: num('marksman.painter.3', 'burn_share'),
+  agPer: num('marksman.painter.3', 'max_per_tower'),
+  caDot: num('marksman.painter.4', 'dot_burst_mul'), caFrozen: num('marksman.painter.4', 'frozen_mul'),
+  swExp: num('marksman.painter.5', 'exposed'), swDur: num('marksman.painter.5', 'duration'),
+};
+const SOFT = 8; // SPLASH_SOFTCAP (the tower's s.falloff); asserted against t.s.falloff below
 type P = [number, number, number];
 
 function setup(paths: P, o: { at?: [number, number]; mode?: 'first' | 'last' | 'strong' } = {}) {
@@ -28,7 +51,7 @@ describe('family fire basics', () => {
   test('a tower with a tier fires a beam through its target and hits everything on it once', () => {
     const { h, t } = setup([0, 0, 1]);
     const a = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-    const b = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG }); // 4 tiles down, inside range 5
+    const b = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG }); // 4 tiles down, inside the base range
     expect(h.fire(t)).toBe(true);
     expect(lost(a)).toBeCloseTo(t.s.dmg);
     expect(lost(b)).toBeCloseTo(t.s.dmg);
@@ -59,27 +82,28 @@ describe('A. Lance', () => {
   });
   test('Horizon: crowd falloff counts each lane crossing separately', () => {
     const { h, t } = setup([1, 0, 0]);
-    const near = mites(h, 8, 4.5, 5.5);
-    const far = mites(h, 8, 4.5, 8.5);
+    expect(t.s.falloff ?? SOFT).toBe(SOFT);
+    const near = mites(h, SOFT, 4.5, 5.5);
+    const far = mites(h, SOFT, 4.5, 8.5);
     h.fire(t);
-    for (const e of [...near, ...far]) expect(lost(e)).toBeCloseTo(t.s.dmg); // 8 per crossing: full damage
+    for (const e of [...near, ...far]) expect(lost(e)).toBeCloseTo(t.s.dmg); // full damage in each crossing
     const g = setup([1, 0, 0]);
-    const crowd = mites(g.h, 16, 4.5, 5.5);
+    const crowd = mites(g.h, 2 * SOFT, 4.5, 5.5);
     g.h.fire(g.t);
-    for (const e of crowd) expect(lost(e)).toBeCloseTo(g.t.s.dmg * Math.sqrt(8 / 16));
+    for (const e of crowd) expect(lost(e)).toBeCloseTo(g.t.s.dmg * Math.sqrt(1 / 2));
   });
-  test('hit cap: at most 48 hits per shot', () => {
+  test('hit cap: at most the shared per-shot hits', () => {
     const { h, t } = setup([1, 0, 0]);
     const all = [...mites(h, 30, 4.5, 5.5), ...mites(h, 30, 4.5, 8.5)];
     h.fire(t);
     expect(all.filter((e) => lost(e) > 0).length).toBe(SHOT_HITS);
   });
-  test('Trident: splits at the first hit into prongs at +-20 degrees doing 60%; every enemy hit once', () => {
+  test('Trident: splits at the first hit into two angled prongs at reduced damage; every enemy hit once', () => {
     const run = (paths: P) => {
       const { h, t } = setup(paths, { mode: 'last' }); // aim at the nearest-lane-start enemy, straight down
       const first = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
       const centre = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
-      const dx = 3 * Math.tan((20 * Math.PI) / 180);
+      const dx = 3 * Math.tan(N.triAngle);
       const left = h.enemy('mite', { x: 4.5 - dx, y: 8.5, hp: BIG });
       const right = h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
       h.fire(t);
@@ -91,25 +115,26 @@ describe('A. Lance', () => {
     const on = run([2, 0, 0]);
     expect(lost(on.first)).toBeCloseTo(on.t.s.dmg);   // once, not once per prong
     expect(lost(on.centre)).toBeCloseTo(on.t.s.dmg);
-    expect(lost(on.left)).toBeCloseTo(on.t.s.dmg * 0.6);
-    expect(lost(on.right)).toBeCloseTo(on.t.s.dmg * 0.6);
+    expect(lost(on.left)).toBeCloseTo(on.t.s.dmg * N.triDmg);
+    expect(lost(on.right)).toBeCloseTo(on.t.s.dmg * N.triDmg);
     expect(on.h.fx.count('beam')).toBe(3);
     expect(on.h.fx.count('ability_marksman.lance.2')).toBe(1);
   });
-  test('Momentum: kills along a line make the later hits stronger, up to +300%', () => {
+  test('Momentum: kills along a line make the later hits stronger, up to its cap', () => {
     const { h, t } = setup([3, 0, 0]);
     mites(h, 3, 4.5, 5.5, 1);                   // three kills first
     const tank = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
     h.fire(t);
-    expect(lost(tank)).toBeCloseTo(t.s.dmg * (1 + 3 * 0.15));
+    expect(lost(tank)).toBeCloseTo(t.s.dmg * (1 + Math.min(N.momMax, 3 * N.momPer)));
     expect(h.fx.count('ability_marksman.lance.3')).toBe(3);
     const g = setup([3, 0, 0]);
-    mites(g.h, 30, 4.5, 5.5, 1);                // 30 kills: capped at +300%
+    const kills = Math.min(SHOT_HITS - 1, Math.ceil(N.momMax / N.momPer) + 2); // enough kills to reach the cap
+    mites(g.h, kills, 4.5, 5.5, 1e-3);
     const tank2 = g.h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
     g.h.fire(g.t);
-    expect(lost(tank2)).toBeCloseTo(g.t.s.dmg * 4);
+    expect(lost(tank2)).toBeCloseTo(g.t.s.dmg * (1 + Math.min(N.momMax, kills * N.momPer)));
   });
-  test('Line Up: fires along the line through the most enemies; a boss counts as 5', () => {
+  test('Line Up: fires along the line through the most enemies; a boss counts extra', () => {
     const run = (paths: P, loneType: 'mite' | 'boss', n: number) => {
       const { h, t } = setup(paths, { mode: 'last' });
       const lone = h.enemy(loneType, { x: 2.5, y: 2.5, hp: BIG, armor: 0 }); // the mode's favourite (lowest d)
@@ -123,70 +148,71 @@ describe('A. Lance', () => {
     const on = run([4, 0, 0], 'mite', 5);
     expect(on.pack.every((e) => lost(e) > 0)).toBe(true);
     expect(on.h.fx.count('ability_marksman.lance.4')).toBe(1);
-    const boss = run([4, 0, 0], 'boss', 3);   // 5 > 3: the boss line wins
+    const boss = run([4, 0, 0], 'boss', Math.max(1, Math.ceil(N.luBoss) - 1)); // boss weight > the pack: the boss line wins
     expect(lost(boss.lone)).toBeGreaterThan(0);
     expect(boss.pack.every((e) => lost(e) === 0)).toBe(true);
   });
-  test('Starburst: five lines, each reflecting once off the board edge; at most 10 segments', () => {
+  test('Starburst: five lines, each reflecting once off the board edge; within the segment limit', () => {
     const probe = (paths: P) => {
       const { h, t } = setup(paths);
       h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-      // reachable only by the +15 degree prong after it bounces off the bottom edge
-      const bounce = h.enemy('mite', { x: 4.5 + 8.5 * Math.tan(Math.PI / 12) + 2.5 * Math.tan(Math.PI / 12), y: 11.5, hp: BIG });
+      // reachable only by the inner (+15 degree, the rule text) prong after it bounces off the bottom edge
+      const bounce = h.enemy('mite', { x: 4.5 + 11 * Math.tan(15 * DEG), y: 11.5, hp: BIG });
       h.fire(t);
       return { h, t, bounce };
     };
     const four = probe([4, 0, 0]);
     expect(lost(four.bounce)).toBe(0);
     const five = probe([5, 0, 0]);
-    expect(lost(five.bounce)).toBeCloseTo(five.t.s.dmg * 0.75);
-    expect(five.h.fx.count('beam')).toBe(10);
+    expect(lost(five.bounce)).toBeCloseTo(five.t.s.dmg * N.sbDmg);
+    expect(five.h.fx.count('beam')).toBe(N.sbSegs);
     expect(five.h.fx.count('ability_marksman.lance.5')).toBe(1);
   });
 });
 
 describe('B. Executioner', () => {
-  test('Heavy Draw: rate x0.5, damage x2.6, width x1.6; a lingering beam and a shake', () => {
+  test('Heavy Draw: slower, stronger, wider shots; a lingering beam and a shake', () => {
     const { h, t } = setup([0, 1, 0]);
     const b = h.tower('marksman', { at: [6, 4] });
-    expect(t.s.rate / b.s.rate).toBeCloseTo(0.5);
-    expect(t.s.dmg / b.s.dmg).toBeCloseTo(2.6);
-    expect(t.s.width / b.s.width).toBeCloseTo(1.6);
+    expect(t.s.rate / b.s.rate).toBeCloseTo(N.hdRate);
+    expect(t.s.dmg / b.s.dmg).toBeCloseTo(N.hdDmg);
+    expect(t.s.width / b.s.width).toBeCloseTo(N.hdWidth);
     h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     h.fire(t);
     expect(h.fx.count('ability_marksman.executioner.1')).toBe(1);
     expect(h.fx.count('shake')).toBe(1);
   });
-  test('Heartseeker: aims at the biggest enemy and adds 2% of its max health', () => {
+  test('Heartseeker: aims at the biggest enemy and adds a share of its max health', () => {
     const { h, t } = setup([0, 2, 0]);
     expect(t.s.bigFirst).toBe(1);
     const mite = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });  // higher d: the 'first' favourite
     const brute = h.enemy('brute', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
     h.fire(t);
     expect(lost(mite)).toBe(0);
-    expect(lost(brute)).toBeCloseTo(t.s.dmg + 0.02 * 10000);
+    expect(lost(brute)).toBeCloseTo(t.s.dmg + N.hsShare * 10000);
     expect(h.fx.count('ability_marksman.executioner.2')).toBe(1);
   });
-  test('Heartseeker: the share lands exactly at 2% even on an Exposed boss (boss %-health rule)', () => {
+  test('Heartseeker: the share lands exactly even on an Exposed boss (boss %-health rule)', () => {
     const { h, t } = setup([0, 2, 0]);
     const boss = h.enemy('boss', { x: 4.5, y: 5.5, hp: 100000, armor: 0 });
-    St.expose(boss, 0.5, 10, h.ctx);
+    St.expose(boss, St.EXPOSED_CAP, 100, h.ctx);
     h.fire(t);
-    expect(lost(boss)).toBeCloseTo(t.s.dmg * 1.5 + 0.02 * 100000);
+    expect(lost(boss)).toBeCloseTo(t.s.dmg * (1 + St.EXPOSED_CAP) + Math.min(MAX_PCT_HIT, N.hsShare) * 100000);
   });
-  test('Pin Down: shoves large enemies 0.35 and bosses 0.2, once per 1.5 s, within the budget', () => {
+  test('Pin Down: shoves large enemies and bosses back, with a cooldown, within the budget', () => {
     const { h, t } = setup([0, 3, 0]);
     const brute = h.enemy('brute', { d: 8, hp: BIG });
     const boss = h.enemy('boss', { d: 8, hp: BIG });
     const mite = h.enemy('mite', { d: 8, hp: BIG });
     h.hit(t, brute, 1); h.hit(t, boss, 1); h.hit(t, mite, 1);
-    expect(brute.d).toBeCloseTo(8 - 0.35);
-    expect(boss.d).toBeCloseTo(8 - 0.2);
+    expect(brute.d).toBeCloseTo(8 - Math.min(N.pdLarge, St.PUSH_MAX, St.PUSH_BUDGET_LARGE));
+    expect(boss.d).toBeCloseTo(8 - Math.min(N.pdBoss, St.PUSH_MAX, St.PUSH_BUDGET_BOSS));
     expect(mite.d).toBe(8);
-    h.ctx.time += 0.5;
-    h.hit(t, brute, 1);
-    expect(brute.d).toBeCloseTo(8 - 0.35);  // Pin Down cooldown
-    for (let i = 0; i < 6; i++) { h.ctx.time += 1.6; h.hit(t, brute, 1); h.hit(t, boss, 1); }
+    const d1 = brute.d;
+    h.ctx.time += Math.max(St.PUSH_GAP, N.pdCd / 2);
+    if (N.pdCd > St.PUSH_GAP) { h.hit(t, brute, 1); expect(brute.d).toBe(d1); }  // Pin Down cooldown
+    const rounds = Math.ceil(St.PUSH_BUDGET_LARGE / Math.min(N.pdLarge, N.pdBoss)) + 2;
+    for (let i = 0; i < rounds; i++) { h.ctx.time += N.pdCd + St.PUSH_GAP; h.hit(t, brute, 1); h.hit(t, boss, 1); }
     expect(brute.pushed).toBeCloseTo(St.PUSH_BUDGET_LARGE);
     expect(boss.pushed).toBeCloseTo(St.PUSH_BUDGET_BOSS);
     expect(h.fx.count('ability_marksman.executioner.3')).toBeGreaterThan(2);
@@ -212,9 +238,9 @@ describe('B. Executioner', () => {
     expect(lost(off.a)).toBeLessThan(off.t.s.dmg);
     const on = run([0, 4, 0]);
     expect(lost(on.a)).toBeCloseTo(on.t.s.dmg * on.h.ctx.mods.critMul);
-    expect(lost(on.b)).toBeCloseTo(on.t.s.dmg + 0.02 * BIG);
+    expect(lost(on.b)).toBeCloseTo(on.t.s.dmg + N.hsShare * BIG);
   });
-  test('Kill Shot: with a boss in range normal shots pause; every 3 s a x10 crit + 6% + shove 0.4', () => {
+  test('Kill Shot: with a boss in range normal shots pause; each charge ends in a crit, a health share and a shove', () => {
     const { h, t } = setup([0, 5, 0]);
     const boss = h.enemy('boss', { x: 4.5, y: 5.5, hp: 1e6, armor: 0 });
     const d0 = boss.d;
@@ -223,16 +249,16 @@ describe('B. Executioner', () => {
     expect(h.fire(t)).toBe(false);          // charging: no normal shot
     expect(lost(boss)).toBe(0);
     expect(t.meter).toBeGreaterThan(0);
-    h.step(2.8);
+    h.step(N.ksCharge - 0.2);
     expect(lost(boss)).toBe(0);
     h.step(0.15);
-    const one = t.s.dmg * 10 * h.ctx.mods.critMul + 0.06 * 1e6;
+    const one = t.s.dmg * N.ksDmg * h.ctx.mods.critMul + Math.min(MAX_PCT_HIT, N.ksShare) * 1e6;
     expect(lost(boss)).toBeCloseTo(one);
-    expect(boss.d).toBeCloseTo(d0 - 0.4);
+    expect(boss.d).toBeCloseTo(d0 - Math.min(N.ksPush, St.PUSH_MAX, St.PUSH_BUDGET_BOSS));
     expect(h.fx.count('ability_marksman.executioner.5')).toBe(1);
-    h.step(3);
+    h.step(N.ksCharge);
     expect(h.fx.count('ability_marksman.executioner.5')).toBe(2);
-    expect(boss.pushed).toBeCloseTo(St.PUSH_BUDGET_BOSS);  // 0.4 + what is left of 0.6
+    expect(boss.pushed).toBeCloseTo(Math.min(St.PUSH_BUDGET_BOSS, 2 * N.ksPush));
     // the boss leaves: it fires normally again
     boss.alive = false;
     const m = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
@@ -245,31 +271,31 @@ describe('B. Executioner', () => {
     const { h } = setup([0, 5, 0]);
     const boss = h.enemy('boss', { x: 4.5, y: 5.5, hp: 1e6, armor: 0 });
     h.ctx.full = true;
-    h.step(3.1);
+    h.step(N.ksCharge + 0.1);
     expect(lost(boss)).toBeGreaterThan(0);
     expect(boss.pushed).toBe(0);
   });
 });
 
 describe('C. Painter', () => {
-  test('Paint: enemies hit are Exposed +15% for 4 s; a stronger Exposed is kept', () => {
+  test('Paint: enemies hit are Exposed for a while; a stronger Exposed is kept', () => {
     const { h, t } = setup([0, 0, 1]);
     const a = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     const b = h.enemy('mite', { x: 4.5, y: 8.5, hp: BIG });
-    St.expose(b, 0.5, 10, h.ctx);
+    St.expose(b, St.EXPOSED_CAP, 100, h.ctx);
     h.fire(t);
-    expect(a.exposed).toBeCloseTo(0.15);
-    expect(a.exposedUntil).toBeCloseTo(4);
-    expect(b.exposed).toBeCloseTo(0.5);
+    expect(a.exposed).toBeCloseTo(Math.min(N.ptExp, St.EXPOSED_CAP));
+    expect(a.exposedUntil).toBeCloseTo(N.ptDur);
+    expect(b.exposed).toBeCloseTo(St.EXPOSED_CAP);
   });
-  test('Long Watch: whole-board range; the beam ends 1.5 tiles past the target unless Horizon', () => {
+  test('Long Watch: whole-board range; the beam ends a little past the target unless Horizon', () => {
     const { t } = setup([0, 0, 2]);
     expect(t.s.range).toBeGreaterThanOrEqual(Math.hypot(COLS, ROWS));
     const run = (paths: P) => {
       const { h, t } = setup(paths, { at: [0, 11] });  // (0.5, 11.5), looking along lane row 11.5
       const target = h.enemy('mite', { x: 5.0, y: 11.5, hp: BIG });
-      const behind = h.enemy('mite', { x: 6.0, y: 11.5, hp: BIG });
-      const far = h.enemy('mite', { x: 8.0, y: 11.5, hp: BIG });
+      const behind = h.enemy('mite', { x: 5.0 + N.lwPast * 0.6, y: 11.5, hp: BIG });
+      const far = h.enemy('mite', { x: Math.min(8.4, 5.0 + N.lwPast + 0.6), y: 11.5, hp: BIG });
       h.fire(t);
       return { target, behind, far };
     };
@@ -285,7 +311,7 @@ describe('C. Painter', () => {
     expect(g.h.fire(g.t)).toBe(true);
     expect(lost(e)).toBeGreaterThan(0);
   });
-  test('Afterglow: the lane part of the beam stays 2 s and sets enemies on it Burning', () => {
+  test('Afterglow: the lane part of the beam stays a while and sets enemies on it Burning', () => {
     const { h, t } = setup([0, 0, 3]);
     h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     h.fire(t);
@@ -293,47 +319,47 @@ describe('C. Painter', () => {
     expect(h.zones.filter((z) => z.kind === 'scar').length).toBe(1);
     const walker = h.enemy('mite', { x: 4.6, y: 5.5, hp: BIG });
     h.step(0.3);
-    expect(walker.burn).toBeCloseTo(0.3 * t.s.dmg);
+    expect(walker.burn).toBeCloseTo(Math.min(N.agShare, St.BURN_CAP_PER_HIT) * t.s.dmg);
     expect(St.isBurning(walker, h.ctx.time)).toBe(true);
-    h.step(2);
+    h.step(N.agDur);
     expect(scarCount(h.ctx, t)).toBe(0);
     const late = h.enemy('mite', { x: 4.4, y: 5.5, hp: BIG });
     h.step(0.3);
     expect(late.burn).toBe(0);
   });
-  test('Afterglow caps: 4 scars per tower, 24 on the board; selling removes a tower\'s scars', () => {
+  test('Afterglow caps: scars per tower and on the board; selling removes a tower\'s scars', () => {
     const { h, t } = setup([2, 0, 3]);           // Trident: three lines per shot
     mites(h, 3, 4.5, 5.5);
     for (let i = 0; i < 4; i++) { h.fire(t); h.ctx.time += 0.1; }
-    expect(scarCount(h.ctx, t)).toBeLessThanOrEqual(4);
-    expect(scarCount(h.ctx, t)).toBeGreaterThan(1);
+    expect(scarCount(h.ctx, t)).toBeLessThanOrEqual(N.agPer);
+    expect(scarCount(h.ctx, t)).toBeGreaterThan(Math.min(1, N.agPer - 1));
     const more: SimTower[] = [];
     for (let c = 0; c < 8; c++) more.push(h.tower('marksman', { paths: [2, 0, 3], at: [c % 2 === 0 ? 0 : 9, 3 + c] }));
     for (let k = 0; k < 3; k++) { for (const m of more) h.fire(m); h.ctx.time += 0.1; }
-    expect(scarCount(h.ctx)).toBeLessThanOrEqual(24);
-    for (const tw of [t, ...more]) expect(scarCount(h.ctx, tw)).toBeLessThanOrEqual(4);
+    expect(scarCount(h.ctx)).toBeLessThanOrEqual(SCARS_BOARD);
+    for (const tw of [t, ...more]) expect(scarCount(h.ctx, tw)).toBeLessThanOrEqual(N.agPer);
     const mine = scarCount(h.ctx, more[0]);
     for (const f of more[0].hk.sold ?? []) f(more[0], h.ctx);
     expect(scarCount(h.ctx, more[0])).toBe(0);
     expect(mine).toBeGreaterThanOrEqual(0);
   });
-  test('Catalyst: poison and burn left go off at once x1.5; frozen enemies take x2', () => {
+  test('Catalyst: poison and burn left go off at once; frozen enemies take more', () => {
     const { h, t } = setup([0, 0, 4]);
     const p = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     St.poison(p, 10, 2, null, h.ctx);
     const q = setup([0, 0, 4]);
     const plain = q.h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     h.fire(t); q.h.fire(q.t);
-    expect(lost(p) - lost(plain)).toBeCloseTo(10 * 2 * 1.5 * 1.15); // after Paint's +15%
+    expect(lost(p) - lost(plain)).toBeCloseTo(10 * 2 * N.caDot * (1 + N.ptExp)); // raised by Paint's Exposed
     expect(St.isPoisoned(p, h.ctx.time)).toBe(true);
     expect(h.fx.count('ability_marksman.painter.4')).toBe(1);
     const f = setup([0, 0, 4]);
     const ice = f.h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     St.freeze(ice, f.h.ctx);
     f.h.fire(f.t);
-    expect(lost(ice)).toBeCloseTo(f.t.s.dmg * 2);
+    expect(lost(ice)).toBeCloseTo(f.t.s.dmg * N.caFrozen);
   });
-  test('Sweep: one shot swept 60 degrees toward the enemies behind over 0.5 s, each hit once; paint +30% for 6 s', () => {
+  test('Sweep: one shot swept toward the enemies behind, each hit once; stronger, longer paint', () => {
     const { h, t } = setup([0, 0, 5]);
     const target = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     const b1 = h.enemy('mite', { x: 5.0, y: 5.5, hp: BIG });   // behind the target (lower lane distance)
@@ -343,13 +369,13 @@ describe('C. Painter', () => {
     expect(h.fire(t)).toBe(false);             // held while sweeping
     h.step(0.55);
     for (const e of [target, b1, b2]) expect(lost(e)).toBeCloseTo(t.s.dmg); // once each
-    expect(b2.exposed).toBeCloseTo(0.3);
-    expect(b2.exposedUntil - h.ctx.time).toBeGreaterThan(5);
+    expect(b2.exposed).toBeCloseTo(Math.min(N.swExp, St.EXPOSED_CAP));
+    expect(b2.exposedUntil - h.ctx.time).toBeGreaterThan(N.swDur - 1);
     expect(h.fx.count('ability_marksman.painter.5')).toBe(1);
     expect(h.fx.count('beam')).toBe(1);        // one fan, not five beams
     expect(h.fire(t)).toBe(true);
   });
-  test('Sweep keeps the 48-hit cap across its sub-beams', () => {
+  test('Sweep keeps the per-shot hit cap across its sub-beams', () => {
     const { h, t } = setup([0, 0, 5]);
     const all = [...mites(h, 30, 4.5, 5.5), ...mites(h, 30, 5.5, 5.5)];
     h.fire(t);
@@ -377,7 +403,7 @@ describe('builds', () => {
         const ok = h.fire(t);
         h.step(0.6);
         if (ok) {
-          expect(h.fx.count('beam') - before).toBeLessThanOrEqual(10);
+          expect(h.fx.count('beam') - before).toBeLessThanOrEqual(N.sbSegs);
           const hitCount = all.filter((e, i) => e.hp < hpBefore[i]).length;
           expect(hitCount).toBeLessThanOrEqual(SHOT_HITS + 1); // + a scar/Kill Shot hit in the same 0.6 s
         }
@@ -389,13 +415,13 @@ describe('builds', () => {
   test('mixed Painter 3 + Lance 2: split beams from anywhere, painted, leaving scars', () => {
     const { h, t } = setup([2, 0, 3], { mode: 'last' });
     const target = h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
-    const dx = 3 * Math.tan((20 * Math.PI) / 180);
+    const dx = 3 * Math.tan(N.triAngle);
     const side = h.enemy('mite', { x: 4.5 + dx, y: 8.5, hp: BIG });
     h.fire(t);
     // Long Watch + Horizon: aimed from anywhere, and the beam and its prongs still run to the edge
-    expect(lost(side)).toBeCloseTo(t.s.dmg * 0.6);
-    expect(side.exposed).toBeCloseTo(0.15);
-    expect(target.exposed).toBeCloseTo(0.15);
+    expect(lost(side)).toBeCloseTo(t.s.dmg * N.triDmg);
+    expect(side.exposed).toBeCloseTo(N.ptExp);
+    expect(target.exposed).toBeCloseTo(N.ptExp);
     expect(h.fx.count('beam')).toBe(3);
     expect(scarCount(h.ctx, t)).toBeGreaterThanOrEqual(2);
   });
@@ -405,7 +431,7 @@ describe('builds', () => {
     const brute = h.enemy('brute', { x: 3.5, y: 2.5, hp: 10000, armor: 0 });
     h.fire(t);
     expect(t.aim).toBe(brute);
-    expect(lost(brute)).toBeCloseTo(t.s.dmg + 200);
+    expect(lost(brute)).toBeCloseTo(t.s.dmg + N.hsShare * 10000);
     expect(lost(mite)).toBe(0);
   });
 });
@@ -470,7 +496,7 @@ describe('real game: picks reach the top tier of each path', () => {
 });
 
 describe('real game: Lance 5 (The Meridian)', () => {
-  test('one shot: five lines bounce into 10 segments, at most 48 hits, every enemy once', () => {
+  test('one shot: five lines bounce into the segment limit, within the hit cap, every enemy once', () => {
     const { g, rec, t } = real([0, 0, 0, 0, 0]);
     const crowd: Enemy[] = [];
     for (const [x, y] of [[2.5, 2.5], [4.5, 2.5], [6.5, 2.5], [8.5, 4], [3.5, 5.5], [4.5, 5.5], [6.5, 5.5], [4.5, 8.5], [6.5, 8.5], [8.5, 10], [6.5, 11.5], [4.5, 13]] as const) {
@@ -478,10 +504,10 @@ describe('real game: Lance 5 (The Meridian)', () => {
     }
     const beams = rec.calls.beam ?? 0;
     oneShot(g, t);
-    expect((rec.calls.beam ?? 0) - beams).toBe(10);
+    expect((rec.calls.beam ?? 0) - beams).toBe(N.sbSegs);
     expect(rec.calls['ability_marksman.lance.5']).toBe(1);
     const n = hitBy(crowd);
-    expect(n).toBeGreaterThan(8);
+    expect(n).toBeGreaterThan(SOFT);
     expect(n).toBeLessThanOrEqual(SHOT_HITS);
   });
   test('in real waves: starbursts fire and kills feed Momentum', () => {
@@ -494,7 +520,7 @@ describe('real game: Lance 5 (The Meridian)', () => {
 });
 
 describe('real game: Executioner 5 (Kill Shot)', () => {
-  test('a boss in range: normal shots pause, then a crit x10 + 6% hit and a shove inside the boss budget', () => {
+  test('a boss in range: normal shots pause, then a crit, a health share and a shove inside the boss budget', () => {
     const { g, rec, t } = real([1, 1, 1, 1, 1]);
     const boss = tough(g, 'boss', 4.5, 5.5, 1e15);
     tough(g, 'mite', 4.5, 2.5, 1e15);
@@ -502,11 +528,11 @@ describe('real game: Executioner 5 (Kill Shot)', () => {
     run(g, 0.5);
     expect(t.marks & TM_CHARGING).toBeTruthy();
     expect(rec.calls.beam ?? 0).toBe(0);              // no normal shots while charging
-    run(g, 2.7);
+    run(g, N.ksCharge - 0.3);
     expect(rec.calls['ability_marksman.executioner.5']).toBe(1);
-    expect(boss.maxHp - boss.hp).toBeGreaterThanOrEqual(0.06 * boss.maxHp);
-    expect(d0 - boss.d).toBeGreaterThan(0.3);
-    run(g, 12);
+    expect(boss.maxHp - boss.hp).toBeGreaterThanOrEqual(Math.min(MAX_PCT_HIT, N.ksShare) * boss.maxHp * 0.999);
+    expect(d0 - boss.d).toBeCloseTo(Math.min(N.ksPush, St.PUSH_MAX, St.PUSH_BUDGET_BOSS));
+    run(g, 4 * N.ksCharge);
     expect(rec.calls['ability_marksman.executioner.5']).toBeGreaterThanOrEqual(4);
     expect(cast<{ pushed: number }>(boss).pushed).toBeLessThanOrEqual(St.PUSH_BUDGET_BOSS + 1e-9);
   });
@@ -515,7 +541,7 @@ describe('real game: Executioner 5 (Kill Shot)', () => {
     waves(g, 29, 120);
     expect(rec.calls['ability_marksman.executioner.5'] ?? 0).toBeGreaterThan(0);
   });
-  test('the Kill Shot card shows the hit it really lands (10x, crit)', () => {
+  test('the Kill Shot card shows the hit it really lands (damage multiple, crit)', () => {
     // Future reached with the last pick banked: the sheet offers Kill Shot
     const { g, t } = real([1, 1, 1, 1, null]);
     expect(t.paths).toEqual([0, 4, 0]);
@@ -523,24 +549,26 @@ describe('real game: Executioner 5 (Kill Shot)', () => {
     const card = g.pickOffer(t, false).find((c) => c.tierId === 'marksman.executioner.5')!;
     const shown = Number(card.numbers.split(':')[1].split('+')[0].replace(/[^0-9]/g, ''));
     expect(g.pick(t, 1)).toBe(true);
-    expect(shown / (10 * t.s.dmg * g.mods.critMul)).toBeCloseTo(1, 2);
+    expect(shown / (N.ksDmg * t.s.dmg * g.mods.critMul)).toBeCloseTo(1, 2);
   });
 });
 
 describe('real game: Painter 5 (Sweep) and The Painter (Painter 3 + Lance 2)', () => {
-  test('Sweep in real waves: fans fire, painted +30%, from anywhere on the map', () => {
+  test('Sweep in real waves: fans fire, the stronger Sweep paint lands, from anywhere on the map', () => {
     const { g, rec } = real([2, 2, 2, 2, 2], [0, 0]);
     let painted = 0;
-    waves(g, 60, 30, () => { for (const e of g.enemies) if (e.exposed > 0.29 && g.time < e.exposedUntil) painted++; });
+    waves(g, 60, 30, () => { for (const e of g.enemies) if (e.exposed > Math.min(N.swExp, St.EXPOSED_CAP) - 1e-6 && g.time < e.exposedUntil) painted++; });
     expect(rec.calls['ability_marksman.painter.5'] ?? 0).toBeGreaterThan(3);
     expect(painted).toBeGreaterThan(0);
     for (const e of g.enemies) expect(e.exposed).toBeLessThanOrEqual(St.EXPOSED_CAP);
   });
-  test('The Painter: split beams from anywhere leave burning scars, 4 per tower, 24 on the board', () => {
+  test('The Painter: split beams from anywhere leave burning scars, within the per-tower and board caps', () => {
     const rec = recorder();
     const g = rich({ fx: rec.fx, sfx: rec.sfx });
     const ts: Tower[] = [];
-    const spotsList: [number, number][] = [[0, 0], [9, 0], [0, 4], [4, 4], [9, 7], [0, 10], [3, 7], [6, 7]];
+    const spotsList = ([[0, 0], [9, 0], [0, 4], [4, 4], [9, 7], [0, 10], [3, 7], [6, 7], [6, 4], [2, 10]] as [number, number][])
+      .filter(([c, r]) => g.canBuild(c, r)).slice(0, 8); // scenery tiles are not buildable
+    expect(spotsList.length).toBeGreaterThan(4);
     for (const at of spotsList) ts.push(real([0, 0, 2, 2, 2], at, { g, rec }).t);
     let burning = 0, maxScars = 0;
     waves(g, 60, 30, () => {
@@ -550,9 +578,9 @@ describe('real game: Painter 5 (Sweep) and The Painter (Painter 3 + Lance 2)', (
     });
     expect(burning).toBeGreaterThan(0);
     expect(maxScars).toBeGreaterThan(0);
-    expect(maxScars).toBeLessThanOrEqual(24);
+    expect(maxScars).toBeLessThanOrEqual(SCARS_BOARD);
     const ctx = cast<{ ctx: Parameters<typeof scarCount>[0] }>(g).ctx;
-    for (const t of ts) expect(scarCount(ctx, cast<SimTower>(t))).toBeLessThanOrEqual(4);
+    for (const t of ts) expect(scarCount(ctx, cast<SimTower>(t))).toBeLessThanOrEqual(N.agPer);
   });
 });
 
@@ -582,14 +610,14 @@ describe('real game: mixed Executioner 3 + Painter 2, and the limits under real 
     expect(big.every((e) => e.pushed === 0) && boss.pushed === 0).toBe(true);
     expect(hitBy([...big, boss])).toBeGreaterThan(0);
   });
-  test('every build keeps 48 hits and 10 beams per shot in a packed lane', () => {
+  test('every build keeps the hit and beam limits per shot in a packed lane', () => {
     for (const plan of [[0, 0, 0, 0, 0], [0, 0, 2, 2, 2], [2, 2, 2, 2, 2], [1, 0, 0, 1, 0], [0, 1, 2, 0, 1]] as (0 | 1 | 2)[][]) {
       const { g, rec, t } = real(plan);
       const crowd: Enemy[] = [];
       for (let i = 0; i < 300; i++) crowd.push(tough(g, 'mite', 1.5 + (i % 15) * 0.5, [2.5, 5.5, 8.5][i % 3]));
       const beams = rec.calls.beam ?? 0;
       oneShot(g, t);
-      expect((rec.calls.beam ?? 0) - beams).toBeLessThanOrEqual(10);
+      expect((rec.calls.beam ?? 0) - beams).toBeLessThanOrEqual(N.sbSegs);
       expect(hitBy(crowd)).toBeLessThanOrEqual(SHOT_HITS);
       run(g, 0.6); // Sweep's later sub-beams share the cap (painted = hit by a beam; scar burns paint nothing)
       if (t.paths[2] > 0) expect(crowd.filter((e) => e.exposed > 0).length).toBeLessThanOrEqual(SHOT_HITS);

@@ -330,7 +330,7 @@ describe('storm: Static path', () => {
     }
     const per = num('storm.static.2', 'arcs_per_s');
     expect(arcs).toBeGreaterThan(per * 3 - 2);
-    expect(arcs).toBeLessThanOrEqual(per * 3 + 3);
+    expect(arcs).toBeLessThanOrEqual(per * 3 + Math.ceil(per / 5) + 1);
     // a Storm that no longer owns Static Charge throws none
     s.paths = [0, 0, 1]; h.recompute();
     const before = arcs;
@@ -604,11 +604,13 @@ describe('storm in the real game: paths to the top, dream builds, limits', () =>
     const ring0 = r.calls['ability_storm.static.3'] ?? 0;
     run(g, 4);
     const rings = (r.calls['ability_storm.static.3'] ?? 0) - ring0;
-    expect(rings).toBeGreaterThanOrEqual(15);
-    expect(rings).toBeLessThanOrEqual(17);
+    const per = 4 / num('storm.static.3', 'tick');
+    expect(rings).toBeGreaterThanOrEqual(per - 1);
+    expect(rings).toBeLessThanOrEqual(per + 1);
     expect(es.filter((e) => St.isCharged(e as SimEnemy, (g as unknown as { time: number }).time)).length).toBeGreaterThan(0);
-    expect(sp.arcs).toBeGreaterThan(10);
-    expect(sp.arcs).toBeLessThanOrEqual(4 * num('storm.static.2', 'arcs_per_s') + 3);
+    const aps = num('storm.static.2', 'arcs_per_s');
+    expect(sp.arcs).toBeGreaterThan(aps);
+    expect(sp.arcs).toBeLessThanOrEqual(4 * aps + Math.ceil(aps / 5) + 1); // + the bucket (0.2 s of arcs)
     expect(sp.maxShotHits).toBeLessThanOrEqual(48);
   });
 

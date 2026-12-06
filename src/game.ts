@@ -81,6 +81,8 @@ const TRACER_GAP = 1 / 30;   // tracer coalescing: one tracer per target slot pe
 const TRACER_SLOTS = 9;
 const SOUND_GAP = 0.06;      // one sound per tower per 60 ms
 const PICK_EPIC_RARITY = 2;
+/** Most a tower's damage can be multiplied by everything it receives (Rally boost x Ascend x live boosts). */
+const BOOST_CAP = 10;
 /** ctx.hpPerGold = HIRE_VALUE x (health per kill gold of the wave). TUNE (Treasury no-snowball guarantee). */
 const HIRE_VALUE = 0.2;
 /** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
@@ -731,7 +733,8 @@ export class Game implements GameApi {
   private finishStats(t: TowerX): void {
     const s = t.s;
     t.buffed = t.bd > 0 || t.br > 0;
-    s.dmg *= (1 + t.bd) * t.ascend;
+    // no stack of received boosts multiplies a tower's damage by more than BOOST_CAP (lead's ruling)
+    s.dmg *= Math.min(BOOST_CAP, (1 + t.bd) * t.ascend * (t.dynDmgIn ?? 1)) / (t.dynDmgIn ?? 1);
     s.rate *= (1 + t.br) * t.coolRate * t.payRate;
     s.range += t.rangeAdd;
   }

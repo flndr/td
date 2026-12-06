@@ -241,7 +241,7 @@ export function startApp(impl: Impl): void {
     const s = t.s;
     if (t.type === 'treasury') {
       const every = s.rate > 0 ? 1 / s.rate : 0;
-      return `Pays ${fmt(s.income)} every ${every.toFixed(1)} s · ${s.range.toFixed(1)} tiles · ${fmt(t.kills)} kills`;
+      return `Pays ${fmt(s.income)} every ${every.toFixed(1)} s${s.range > 0.05 ? ` · ${s.range.toFixed(1)} tiles` : ''}${t.kills > 0 ? ` · ${fmt(t.kills)} kills` : ''}`;
     }
     if (t.type === 'rally') {
       let n = 0;

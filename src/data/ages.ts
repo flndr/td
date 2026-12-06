@@ -11,7 +11,7 @@ export const WORLD_AGE_WAVES = 30;
 /** Upgrades a tower takes in every age before Future before its only purchase is the age step. */
 export const UPGRADES_PER_AGE = 5;
 /** Power step per advance (BUILD.md ruling 4). TUNE. Applied once per age above the family's first age. */
-export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.5 };
+export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.15 };
 /**
  * Price of the age step (advance) of a tower now in absolute age `age`: ADVANCE_BASE[family] x ADVANCE_GROWTH^age,
  * then x Fire Sale (mods.cost) x Patron. TUNE (balance pass in scripts/sim.ts).

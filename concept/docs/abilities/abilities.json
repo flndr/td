@@ -2168,7 +2168,7 @@
               "line": "Poison clings: enemies stay poisoned {{linger}} s after leaving, not 2.",
               "rule": "This weapon's poison lingers {{linger}} s after the enemy leaves a pool or cloud (base 2 s).",
               "numbers": {
-                "linger": 10
+                "linger": 8
               },
               "tradeoff": null,
               "visual": "Poisoned enemies keep dripping green; a green tail on bigger dots.",

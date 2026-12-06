@@ -40,6 +40,8 @@ export interface MachineSheetViewProps {
   frame?: number | string;
   /** Its name. Default: by its build (its pair's name, its lane's name). */
   name?: string;
+  /** Where the portrait's layered pictures are (Portrait's `base`). Default: MACHINE_ART.base. */
+  artBase?: string;
   /** Unspent points. Default: by the model. */
   pointsLeft?: number;
   /** The machine's real numbers. Without it the sheet lists what the machine owns, in words only. */
@@ -86,7 +88,7 @@ function SheetLines({ sec, changed }: { sec: SheetSection; changed: Map<string, 
   );
 }
 
-export function MachineSheetView({ build: b, frame, name, pointsLeft, sheet, changedFrom, catalogue = [], fitted, fresh = EMPTY, onNode, onSlot, onLevel, children }: MachineSheetViewProps): JSX.Element {
+export function MachineSheetView({ build: b, frame, artBase, name, pointsLeft, sheet, changedFrom, catalogue = [], fitted, fresh = EMPTY, onNode, onSlot, onLevel, children }: MachineSheetViewProps): JSX.Element {
   const sp = pointsSpent(b);
   const have = pointsAt(b.level, b.worldAge);
   const left = pointsLeft ?? have - sp.total;
@@ -173,7 +175,7 @@ export function MachineSheetView({ build: b, frame, name, pointsLeft, sheet, cha
     <div class="mt-sh">
       <div class="mt-sh-hero">
         <div class="mt-pc mt-pc-lg">
-          <Portrait build={b} frame={frame} fresh={fresh} detail />
+          <Portrait build={b} frame={frame} fresh={fresh} detail base={artBase} />
           <span class="mt-pc-frame">{RULES.worldAges[Math.max(0, Math.min(RULES.worldAges.length - 1, ageIx))]?.frame}</span>
         </div>
         <div class="mt-sh-id">

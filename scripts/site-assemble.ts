@@ -1,16 +1,22 @@
-// Assembles the complete website into site-out/ from the three builds:
-//   dist-site/  (vite.site.config.ts: landing, towers, enemies, leaderboard)  ->  site-out/
-//   dist/       (vite.config.ts: the game, unchanged)                         ->  site-out/play/
-//   dist-lab/   (vite.lab.config.ts: the Tower Lab, unchanged)                ->  site-out/lab/  (+ lab/index.html)
-// The site ships no art of its own; its pages load the game's images from play/art/.
+// Assembles the complete website into site-out/ from its builds:
+//   dist-site/       (vite.site.config.ts: landing, machine, masteries, enemies, leaderboard,
+//                     towers pointer, 404)                                    ->  site-out/
+//   dist-play/       (vite.config.ts with VITE_MACHINES=1: the machine game)  ->  site-out/play/
+//   dist/            (vite.config.ts, no flag: the classic tower game)        ->  site-out/classic/
+//   dist-lab/        (vite.lab.config.ts, VITE_SITE=1: the Machine Lab)       ->  site-out/lab/          (+ index.html)
+//   dist-mastery/    (vite.mastery.config.ts, VITE_SITE=1: the mastery tree)  ->  site-out/tree/         (+ index.html)
+//   dist-catalogue/  (vite.catalogue.config.ts, VITE_SITE=1: combinations)    ->  site-out/combinations/ (+ index.html)
+// The site ships no art of its own: its pages load the game's images from play/art/ (the machine's layered
+// pictures from play/art/machine/). play/ drops the Stone, Bronze and Medieval art, which the machine game does
+// not load; classic/ keeps everything.
 //
 //   bun scripts/site-assemble.ts            assemble from existing builds
-//   bun scripts/site-assemble.ts --build    typecheck, build all three (the lab with VITE_SITE=1), then assemble
+//   bun scripts/site-assemble.ts --build    typecheck, build everything, then assemble
 //
 // Used locally (`bun run site`) and by .github/workflows/pages.yml. SITE_COMMIT (or LAB_COMMIT / GITHUB_SHA)
 // names the commit the builds reflect; it is also written to site-out/version.txt.
-// The game's and lab's pages get their canonical address and link-preview tags here (absolute addresses from
-// SITE_URL, default https://flndr.github.io/td/), so their own builds stay as they are.
+// The pages that are not built by the site config get their canonical address and link-preview tags here
+// (absolute addresses from SITE_URL, default https://flndr.github.io/td/), so their own builds stay as they are.
 import { cpSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE_URL, headTags } from './site-meta';
@@ -19,34 +25,45 @@ const OUT = 'site-out';
 const build = process.argv.includes('--build');
 
 function run(cmd: string[], env: Record<string, string> = {}): void {
-  console.log('$ ' + cmd.join(' '));
+  console.log('$ ' + cmd.join(' ') + (Object.keys(env).length ? '   (' + Object.entries(env).map(([k, v]) => `${k}=${v}`).join(' ') + ')' : ''));
   const p = Bun.spawnSync(cmd, { stdout: 'inherit', stderr: 'inherit', env: { ...process.env, ...env } });
   if (p.exitCode !== 0) { console.error(`failed: ${cmd.join(' ')}`); process.exit(p.exitCode ?? 1); }
 }
 
+/** The builds that become sub-folders: [from, to, its page, title, description]. */
+const PARTS: { from: string; to: string; page: string; title: string; description: string; required?: boolean }[] = [
+  { from: 'dist-play', to: 'play', page: 'index.html', required: true,
+    title: 'Play Age of Defense (early preview)', description: 'The machine game, an early preview: place machines, grow each one through its mastery tree. Plays in the browser.' },
+  { from: 'dist', to: 'classic', page: 'index.html', required: true,
+    title: 'Age of Defense, the classic game', description: 'The classic tower game: eight tower types and six ages, from the Stone Age to the Future. Plays in the browser.' },
+  { from: 'dist-lab', to: 'lab', page: 'lab.html',
+    title: 'Machine Lab · Age of Defense', description: 'Put machines side by side on test lanes, send any wave of the game at them and compare their numbers.' },
+  { from: 'dist-mastery', to: 'tree', page: 'mastery.html',
+    title: 'The mastery tree · Age of Defense', description: 'The machine\'s mastery tree, to try: buy nodes, run two masteries and see what changes.' },
+  { from: 'dist-catalogue', to: 'combinations', page: 'catalogue.html',
+    title: 'Combinations (first draft) · Age of Defense', description: 'Every pair of masteries and its combination nodes: a first draft, being reworked.' },
+];
+
 if (build) {
   run(['bunx', 'tsc', '--noEmit']);
+  run(['bunx', 'vite', 'build', '--outDir', 'dist-play', '--emptyOutDir'], { VITE_MACHINES: '1' });
   run(['bunx', 'vite', 'build']);
-  // The lab built for the site: VITE_SITE=1 lets the lab page show the site menu (if it imports it).
+  // built for the site: VITE_SITE=1 lets these pages show the site menu
   if (existsSync('vite.lab.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.lab.config.ts'], { VITE_SITE: '1' });
+  if (existsSync('vite.mastery.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.mastery.config.ts'], { VITE_SITE: '1' });
+  if (existsSync('vite.catalogue.config.ts')) run(['bunx', 'vite', 'build', '--config', 'vite.catalogue.config.ts'], { VITE_SITE: '1' });
   run(['bunx', 'vite', 'build', '--config', 'vite.site.config.ts']);
 }
 
-for (const [dir, file] of [['dist-site', 'index.html'], ['dist', 'index.html']] as const) {
+for (const [dir, file] of [['dist-site', 'index.html'], ...PARTS.filter((p) => p.required).map((p) => [p.from, p.page])] as const) {
   if (!existsSync(join(dir, file))) { console.error(`missing ${dir}/${file}: build it first (or pass --build)`); process.exit(1); }
 }
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 cpSync('dist-site', OUT, { recursive: true });
-cpSync('dist', join(OUT, 'play'), { recursive: true });
-if (existsSync('dist-lab/lab.html')) {
-  cpSync('dist-lab', join(OUT, 'lab'), { recursive: true });
-  copyFileSync('dist-lab/lab.html', join(OUT, 'lab', 'index.html'));
-} else {
-  console.warn('no dist-lab/lab.html: the site goes out without the Tower Lab');
-}
-/** Adds canonical and preview tags to a page of the game or lab (once; skipped if it already has them). */
+
+/** Adds canonical and preview tags to a page built elsewhere (once; skipped if it already has them). */
 function addPreview(file: string, path: string, title: string, description: string): void {
   if (!existsSync(file)) return;
   const html = readFileSync(file, 'utf8');
@@ -54,10 +71,18 @@ function addPreview(file: string, path: string, title: string, description: stri
   const tags = headTags({ root: '../', path, title, description, icons: 'icons/', appTags: false });
   writeFileSync(file, html.replace('</head>', tags + '\n  </head>'));
 }
-addPreview(join(OUT, 'play', 'index.html'), 'play/', 'Play Age of Defense', 'A tower defense game for your phone. Hold the gate from the Stone Age to the Future. Plays in the browser.');
-for (const f of ['index.html', 'lab.html']) {
-  addPreview(join(OUT, 'lab', f), 'lab/', 'Tower Lab · Age of Defense', 'Put towers side by side on test lanes, send any wave of the game at them and compare their numbers.');
+
+for (const p of PARTS) {
+  if (!existsSync(join(p.from, p.page))) { console.warn(`no ${p.from}/${p.page}: the site goes out without ${p.to}/`); continue; }
+  const dest = join(OUT, p.to);
+  cpSync(p.from, dest, { recursive: true });
+  if (p.page !== 'index.html') copyFileSync(join(p.from, p.page), join(dest, 'index.html'));
+  for (const f of new Set(['index.html', p.page])) addPreview(join(dest, f), p.to + '/', p.title, p.description);
 }
+
+// The machine game starts in the Industrial Age: the ages before it are not loaded by play/ (the classic game
+// in classic/ has them all).
+for (const age of ['stone', 'bronze', 'medieval']) rmSync(join(OUT, 'play', 'art', age), { recursive: true, force: true });
 console.log(`preview and canonical addresses under ${SITE_URL}`);
 
 writeFileSync(join(OUT, '.nojekyll'), '');
@@ -69,4 +94,5 @@ function size(p: string): number {
   return s.isDirectory() ? readdirSync(p).reduce((n, f) => n + size(join(p, f)), 0) : s.size;
 }
 const mb = (n: number): string => (n / 1048576).toFixed(1) + ' MB';
-console.log(`${OUT}/: ${mb(size(OUT))} (site ${mb(size('dist-site'))}, play ${mb(size(join(OUT, 'play')))}${existsSync(join(OUT, 'lab')) ? `, lab ${mb(size(join(OUT, 'lab')))}` : ''})`);
+const parts = ['play', 'classic', 'lab', 'tree', 'combinations'].filter((d) => existsSync(join(OUT, d))).map((d) => `${d} ${mb(size(join(OUT, d)))}`);
+console.log(`${OUT}/: ${mb(size(OUT))} (site ${mb(size('dist-site'))}, ${parts.join(', ')})`);

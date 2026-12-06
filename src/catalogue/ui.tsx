@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { MACHINE_ART } from '../mastery/art';
 import { DEFAULT_MAX_LANES } from '../mastery/contract';
 import { MASTERY_RULES } from '../mastery/data/rules';
-import { ChevI, CloseI, CopyI, LaneGlyph } from '../mastery/glyphs';
+import { ChevI, CloseI, CopyI, LaneGlyph, NextI } from '../mastery/glyphs';
+import { TREE, encode, pairTrial } from '../mastery/model';
 import {
   groupByMastery, ideaStar, markParts, pairStar, partnerIn, partnersOf, roman, tint,
   type Hit, type LaneView, type NodeView, type PairView,
@@ -18,6 +19,13 @@ import {
 } from './store';
 
 type Css = CSSProperties;
+/** Built for the website (VITE_SITE=1, at <site>/combinations/): links into the tree and the site's other pages. */
+const SITE = !!import.meta.env.VITE_SITE;
+/** The tree page with a machine that runs this pair (the same machine as the tree's own "Try it"), or null. */
+export function treeLinkFor(key: string): string | null {
+  const p = TREE.pair[key];
+  return p ? `../tree/#${encode(pairTrial(p))}` : null;
+}
 const pairCss = (p: PairView): Css => ({
   '--a': p.a.colour, '--b': p.b.colour,
   '--at': tint(p.a.colour, 0.15), '--bt': tint(p.b.colour, 0.15),
@@ -88,7 +96,8 @@ function listToTop(smooth: boolean): void {
     const list = document.getElementById('cb-list');
     const top = document.querySelector('.cb-top');
     if (!list) return;
-    const y = Math.max(0, list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) + 4);
+    const bar = document.getElementById('site-nav'); // the site's menu bar stands above the page's own (site build)
+    const y = Math.max(0, list.getBoundingClientRect().top + window.scrollY - (top instanceof HTMLElement ? top.offsetHeight : 0) - (bar ? bar.offsetHeight : 0) + 4);
     try { window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); } catch { window.scrollTo(0, y); }
   });
 }
@@ -117,6 +126,14 @@ function Intro(): JSX.Element {
       <span class="cb-kick">Age of Defense · {MASTERY_RULES.machine.name} mastery</span>
       <h1>Combinations</h1>
       <p class="cb-intro-line">A machine runs {most === 2 ? 'two' : most} masteries at most; every pair fuses into something of its own.</p>
+      <p class="cb-draft" role="note"><b>First draft</b> The masteries and their combinations are being reworked right now: names, numbers and whole pairs will still change.</p>
+      {SITE && (
+        <nav class="cb-site-links" aria-label="More about the machine">
+          <a href="../tree/">Try the tree</a>
+          <a href="../masteries/">Masteries</a>
+          <a href="../machine/">The machine</a>
+        </nav>
+      )}
       <div class="cb-count">
         <p class="cb-count-text"><b class="cb-num">{CAT.written}</b> of {CAT.total} pairs written{notes.length > 0 && <span>{notes.join(' · ')}</span>}</p>
         <div class="cb-meter" aria-hidden="true">
@@ -486,6 +503,10 @@ function CardBody({ pair }: { pair: PairView }): JSX.Element {
           <li key={l.id} style={laneCss(l)}><LaneGlyph id={l.id} size={18} /><span><b>{l.title}</b> {l.installs}</span></li>
         ))}
       </ul>
+      {SITE && (() => {
+        const href = treeLinkFor(pair.key);
+        return href ? <a class="cb-btn is-main cb-try" href={href}>Try this pair in the tree <NextI size={16} /></a> : null;
+      })()}
 
       <section class="cb-sec">
         <h3 class="cb-sec-h"><span>Combination nodes</span>{pair.nodes.length > 0 && <small class="cb-num">{plural(pair.points, 'point', 'points')} for all three</small>}</h3>

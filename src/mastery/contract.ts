@@ -61,6 +61,9 @@ export interface PresetBuild {
   level: number;                // machine level (= points) the build is shown at
   worldAge: number;             // index into MasteryRules.worldAges it is shown in
   nodes: readonly NodeId[];
+  /** True for the one build that a new player's machines follow until they choose another. It must be a full
+   *  build (its level is the point cap), so that following it never runs out of nodes. */
+  starter?: boolean;
 }
 
 export interface MasteryRules {

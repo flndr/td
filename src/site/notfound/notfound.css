@@ -1,9 +1,12 @@
-/* 404 page: one plate on the game's grass. */
+/* 404 page (and the towers pointer): one plate on the landing page's blueprint ground. */
 .nf {
   min-height: calc(100vh - var(--s-nav-h) - var(--s-sat));
   min-height: calc(100svh - var(--s-nav-h) - var(--s-sat));
   display: flex; align-items: center;
-  background: radial-gradient(ellipse at 50% 40%, #4a5f33 0%, #34461f 55%, #26331a 100%);
+  background:
+    linear-gradient(rgba(217, 195, 138, 0.05) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, rgba(217, 195, 138, 0.05) 1px, transparent 1px) 0 0 / 28px 28px,
+    radial-gradient(ellipse at 50% 40%, #18223a 0%, #0b1018 72%);
   padding-bottom: var(--s-sab);
 }
 .nf-in { display: flex; justify-content: center; padding-top: 32px; padding-bottom: 32px; }
@@ -12,3 +15,5 @@
 .nf-p { margin-top: 10px; color: var(--s-muted); }
 .nf-btns { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
 .nf-btns .s-btn { width: 100%; }
+.nf-more { margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+.nf-more a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; font-weight: 600; }

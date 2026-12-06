@@ -309,6 +309,12 @@ function SheetView({ sheet }: { sheet: MachineSheet }): JSX.Element {
   );
 }
 
+/** Figures a section shows before "more". */
+const SHOW = 6;
+function Lines({ lines }: { lines: SheetSection['lines'] }): JSX.Element {
+  return <dl class="mc-lines">{lines.map((x) => <div key={x.key} title={x.note}><dt>{x.label}</dt><dd class="s-num">{x.text}</dd></div>)}</dl>;
+}
+
 function SecView({ s, fold, pair }: { s: SheetSection; fold?: boolean; pair?: readonly [MasteryId, MasteryId] | null }): JSX.Element {
   const l = s.mastery ? lane(s.mastery) : null;
   const pr = l ? null : pair ?? null;
@@ -323,10 +329,12 @@ function SecView({ s, fold, pair }: { s: SheetSection; fold?: boolean; pair?: re
   return (
     <div class={'mc-card' + (l ? ' is-lane' : '') + (pr ? ' is-pair' : '')} style={l ? { '--c': l.colour } : pr ? { '--c': lane(pr[0]).colour, '--c2': lane(pr[1]).colour } : undefined}>
       <h4>{l && <LaneGlyph id={l.id} size={18} />}{s.title}</h4>
-      {s.lines.length > 0 && (
-        <dl class="mc-lines">
-          {s.lines.map((x) => <div key={x.key} title={x.note}><dt>{x.label}</dt><dd class="s-num">{x.text}</dd></div>)}
-        </dl>
+      {s.lines.length > 0 && <Lines lines={s.lines.slice(0, SHOW)} />}
+      {s.lines.length > SHOW && (
+        <details class="mc-fx">
+          <summary>{s.lines.length - SHOW} more figures</summary>
+          <Lines lines={s.lines.slice(SHOW)} />
+        </details>
       )}
       {s.effects.length > 0 && (
         <details class="mc-fx">

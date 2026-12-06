@@ -4,7 +4,7 @@
 import { render } from 'preact';
 import '../shared/site.css';
 import './notfound.css';
-import { SiteNav } from '../shared/nav';
+import { SiteNav, siteLinks } from '../shared/nav';
 
 const ROOT = (() => { try { return new URL(document.baseURI).pathname; } catch { return '/'; } })();
 
@@ -17,11 +17,14 @@ function App() {
           <div class="nf-plate s-plate brass">
             <span class="s-kick">404</span>
             <h1 class="nf-h">This page does not exist</h1>
-            <p class="nf-p">The address may be mistyped, or the page has moved. The gate is still standing.</p>
+            <p class="nf-p">The address may be mistyped, or the page has moved. The machine is still standing.</p>
             <div class="nf-btns">
-              <a class="s-btn primary big" href={ROOT + 'play/'}>Play</a>
-              <a class="s-btn big" href={ROOT}>Home</a>
+              <a class="s-btn primary big" href={ROOT}>Home</a>
+              <a class="s-btn big" href={ROOT + 'tree/'}>Explore the tree</a>
             </div>
+            <p class="nf-more">
+              {siteLinks(ROOT).filter((i) => i.group !== 'home').map((i) => <a key={i.id} href={i.href}>{i.label}</a>)}
+            </p>
           </div>
         </div>
       </main>

@@ -335,7 +335,11 @@ export function NodeWindow({ id, build: b, status: st, left, route, routeOk, off
 
       {st.state === 'locked' && (
         <ul class="mt-dt-why">
-          {st.check.reasons.map((r, i) => <li key={i}><LockI size={14} /> <span>{reasonText(r)}{r.kind === 'points' && b.level < cap ? '. A level gives one more.' : ''}</span></li>)}
+          {st.check.reasons.map((r, i) => (
+            // the Locked button already says the first reason (points excepted: the line adds what a level gives)
+            i === 0 && !routeOk && r.kind !== 'points' ? null
+              : <li key={i}><LockI size={14} /> <span>{reasonText(r)}{r.kind === 'points' && b.level < cap ? '. A level gives one more.' : ''}</span></li>
+          ))}
         </ul>
       )}
       {st.state !== 'owned' && route && route.nodes.length > 1 && (

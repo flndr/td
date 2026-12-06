@@ -22,6 +22,21 @@ try {
 // `touch-action: manipulation` in catalogue.css, so fast taps still click
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
+// the website's menu when the page is built for the site (VITE_SITE=1, copied to <site>/combinations/); without
+// the flag this builds to nothing. The bar is the first element of <body> and sticks to the top; the page's own
+// sticky bar and side panel stand below it (cb-site class, catalogue.css; --site-navh: the bar's height).
+if (import.meta.env.VITE_SITE) {
+  document.documentElement.classList.add('cb-site');
+  void import('../site/shared/nav').then((m) => {
+    m.mountSiteNav('combinations', '../');
+    const nav = document.getElementById('site-nav');
+    if (!nav) return;
+    const set = (): void => document.documentElement.style.setProperty('--site-navh', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(set).observe(nav);
+  });
+}
+
 // wide screens: the triangle with names and the pair's card beside it, where a pair is always open
 const firstPair = (): string | null =>
   (CAT.favourites[0] ?? CAT.pairs.find((p) => p.status === 'written') ?? CAT.pairs.find((p) => p.status === 'draft') ?? CAT.pairs[0])?.key ?? null;

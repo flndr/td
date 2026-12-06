@@ -221,3 +221,112 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .lab-module-h { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .lab-module-h i { width: 9px; height: 9px; border-radius: 50%; background: var(--rc); display: inline-block; }
 .lab-module-h b { font-size: 14px; }
+
+/* ===== round 3: the machine editor, measured Compare, first visit, wide layout ===== */
+.lab { max-width: 640px; }
+.lab-main { min-width: 0; }
+.lab-cols { display: block; }
+.lab-side { min-width: 0; }
+.lab-src-main b em { font-style: normal; font-weight: 600; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.lab-hint {
+  display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 12px; margin-bottom: 8px; border-radius: 12px;
+  border: 1px solid rgba(41, 224, 255, 0.45); background: linear-gradient(90deg, rgba(41, 224, 255, 0.1), rgba(41, 224, 255, 0.03));
+  font-size: 13px; line-height: 17px; color: var(--text);
+}
+.lab-hint b { color: var(--cyan); }
+.lab-hint span { flex: 1; }
+
+/* lane header: the machine's name (tap: open it), its gold, Duplicate, remove */
+.lab-lane-h { min-height: 44px; padding: 0 0 0 8px; gap: 8px; }
+.lab-lane-t { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.lab-lane-t b { max-width: 100%; font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lab-lane-t .lab-gold { font-size: 11px; line-height: 14px; }
+.lab-dup { min-height: 34px; padding: 0 10px; font-size: 12px; border-color: var(--line2); color: var(--muted); position: relative; }
+.lab-dup::after { content: ''; position: absolute; inset: -5px -3px; } /* 44 px tall hit area */
+.lab-x { height: 44px; margin: 0; }
+.lab-x::after { display: none; }
+.lab-lane.is-ed { border-color: var(--lc); box-shadow: 0 0 0 1px var(--lc) inset; }
+.lab-lane-s { grid-template-columns: 1fr 1fr 0.9fr; }
+.lab-meter { height: 4px; }
+
+/* Compare: lanes ranked on the chosen measure, the whole run */
+.lab-cmp.is-busy .lab-rank { opacity: 0.55; transition: opacity 200ms; }
+.lab-measuring { font-style: normal; color: var(--cyan); text-transform: none; letter-spacing: 0; }
+.lab-rank { padding: 6px 0 8px; border-top: 1px solid var(--line); }
+.lab-rank:first-of-type { border-top: 0; }
+.lab-bar-row { grid-template-columns: 14px 26px 1fr 72px 46px; min-height: 30px; }
+.lab-rank-k { font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; }
+.lab-lane-nb { width: 26px; height: 26px; border: 0; cursor: pointer; font-size: 13px; position: relative; }
+.lab-lane-nb::after { content: ''; position: absolute; inset: -9px; }
+.lab-bar { height: 14px; }
+.lab-bar-v { font-size: 14px; }
+.lab-rank-d { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 2px 0 0 48px; font-size: 12px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lab-rank-d .bad { color: var(--poor); }
+.lab-mods { padding: 4px 0 0 48px; }
+.lab-mods-bar { display: flex; height: 5px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.05); }
+.lab-mods-bar i { display: block; height: 100%; }
+.lab-mods-t { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 3px; font-size: 11px; line-height: 14px; color: var(--muted); }
+.lab-mods-t i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+
+/* ---------- the machine editor ---------- */
+.lab-ed {
+  position: fixed; left: 0; right: 0; top: var(--lab-navh, 0px); bottom: 0; z-index: 8;
+  display: flex; flex-direction: column; background: #0a0f18; border-top: 2px solid var(--lc);
+}
+.lab-ed-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px calc(var(--sar) + 6px) 4px calc(var(--sal) + 6px); background: #070b13; border-bottom: 1px solid var(--line2); }
+.lab-ed-x { width: 44px; padding: 0; flex: none; font-size: 16px; }
+.lab-ed-lanes { flex: 1; min-width: 0; display: flex; gap: 4px; }
+.lab-ed-lanes.is-busy .lab-ed-lv { opacity: 0.5; }
+.lab-ed-ln {
+  flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 10px;
+  border: 1.5px solid var(--line); background: var(--btn); cursor: pointer; text-align: left;
+}
+.lab-ed-ln.on { border-color: var(--lc); background: rgba(255, 255, 255, 0.06); }
+.lab-ed-ln .lab-lane-n { background: var(--lc); }
+.lab-ed-lv { display: flex; flex-direction: column; min-width: 0; line-height: 14px; }
+.lab-ed-lv b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.lab-ed-lv em { font-style: normal; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.lab-ed-lv em.best { color: var(--gold); font-weight: 700; }
+.lab-ed-menu { flex: none; padding: 0 12px; font-size: 13px; border-color: var(--line2); }
+.lab-ed-screen { flex: 1; min-height: 0; position: relative; }
+.lab-ed-screen > .mt-root { position: absolute; inset: 0; }
+.lab-ed-err { padding: 12px; overflow-y: auto; height: 100%; }
+.lab-ed-pop { position: absolute; inset: 52px 0 0 0; z-index: 20; background: rgba(0, 0, 0, 0.5); display: flex; align-items: flex-end; }
+.lab-ed-card { width: 100%; max-height: 100%; display: flex; flex-direction: column; background: rgba(14, 20, 32, 0.99); border: 1px solid var(--line2); border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5); }
+.lab-chip-main { border-color: var(--cyan); color: var(--cyan); }
+.lab-chip:disabled { opacity: 0.4; }
+.lab-quick { margin-top: 8px; }
+/* phone: while a machine is open, the lanes' bar steps aside (the machine screen has the whole height) */
+.lab-editing .lab-ctl { display: none; }
+
+/* the lab's card under the character sheet */
+.lab-card { margin: 12px 0 4px; padding: 10px 12px 12px; border: 1px solid #2a3550; border-radius: 12px; background: rgba(41, 224, 255, 0.04); font-size: 13px; line-height: 17px; }
+.lab-card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); }
+.lab-card .lab-lbl { margin: 10px 0 4px; }
+.lab-card-gold { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+.lab-card-gold b { font-size: 17px; }
+.lab-card-gold em { font-style: normal; flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.lab-card-run p { margin: 0 0 4px; }
+.lab-card-mod { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; padding: 2px 0; }
+.lab-card-mod i { width: 8px; height: 8px; border-radius: 50%; background: var(--rc); display: inline-block; }
+.lab-card-mod span { color: var(--muted); font-size: 12px; }
+.lab-aim { padding: 4px 0; }
+.lab-aim b { display: block; font-size: 13px; margin-bottom: 4px; }
+.lab-worth { list-style: none; margin: 6px 0 0; padding: 0; }
+.lab-worth li { padding: 5px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.lab-worth li span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lab-worth li em { font-style: normal; font-size: 11px; color: var(--muted); }
+
+/* wide screens: lanes on the left, Compare (or the open machine) on the right */
+@media (min-width: 1100px) {
+  .lab { max-width: 1240px; padding-bottom: 24px; }
+  .lab-cols { display: grid; grid-template-columns: minmax(0, 640px) minmax(340px, 1fr); gap: 16px; align-items: start; }
+  .lab-side { position: sticky; top: calc(var(--lab-navh, 0px) + 8px); }
+  .lab-ctl { position: sticky; bottom: 0; padding: 8px; margin: 0 -8px; border-radius: 12px 12px 0 0; }
+  .lab-ed { left: auto; width: min(760px, calc(100vw - 700px)); border-top: 0; border-left: 2px solid var(--lc); box-shadow: -16px 0 40px rgba(0, 0, 0, 0.45); }
+  .lab.lab-editing { margin: 0; max-width: none; padding-right: calc(min(760px, 100vw - 700px) + 16px); }
+  .lab-editing .lab-cols { grid-template-columns: minmax(0, 660px); }
+  .lab-editing .lab-side { display: none; }
+  .lab-editing .lab-ctl { display: flex; }
+  .lab-lane-s { grid-template-columns: repeat(6, auto); justify-content: space-between; }
+}

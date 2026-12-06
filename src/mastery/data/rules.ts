@@ -338,7 +338,7 @@ export const PRESET_BUILDS: readonly PresetBuild[] = [
     ],
   },
   {
-    id: 'switchboard', name: 'Switchboard', level: 60, worldAge: 2,
+    id: 'switchboard', starter: true, name: 'Switchboard', level: 60, worldAge: 2,
     story: 'A many-barrelled gun that is also the cluster\'s commander: its boost reaches as far as its long barrel shoots, it lights up its target, and every twentieth shot calls a volley from every weapon it boosts. Command and Gun together, both spines complete.',
     nodes: [
       // Industrial

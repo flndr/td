@@ -89,6 +89,9 @@ export interface PortraitProps {
   fresh?: ReadonlySet<string>;
   /** Draw the finer lines of the schematic (large portraits). */
   detail?: boolean;
+  /** Where the layered pictures are, relative to the page: <base>/<frame>/chassis.webp. Default MACHINE_ART.base
+   *  ('./art/machine', a page with the pictures beside it); a site page can say '../play/art/machine'. */
+  base?: string;
 }
 const NONE: ReadonlySet<string> = new Set();
 /** Frame as an index into the world ages. */
@@ -138,11 +141,11 @@ export function Schematic({ build, frame, fresh = NONE, detail }: PortraitProps)
 const schematicOnly = ((): boolean => { try { return /[?&]art=0\b/.test(location.search); } catch { return false; } })();
 
 /** The portrait: the layered pictures when they exist, else the schematic. */
-export function Portrait({ build, frame: frameProp, fresh = NONE, detail }: PortraitProps): JSX.Element {
+export function Portrait({ build, frame: frameProp, fresh = NONE, detail, base = MACHINE_ART.base }: PortraitProps): JSX.Element {
   const [broken, setBroken] = useState(false);
   if (!MACHINE_ART.available || broken || schematicOnly) return <Schematic build={build} frame={frameProp} fresh={fresh} detail={detail} />;
   const frame = MACHINE_ART.frames[Math.max(0, Math.min(MACHINE_ART.frames.length - 1, frameIndex(frameProp, build.worldAge)))];
-  const dir = `${MACHINE_ART.base}/${frame}`;
+  const dir = `${base.replace(/\/+$/, '')}/${frame}`;
   const runs = MACHINE_ART.order.filter((m) => build.nodes.includes(spineId(m, 0)));
   return (
     <div class="mt-pt-layers" role="img" aria-label={`${MASTERY_RULES.machine.name}: ${runs.map((m) => TREE.lane[m]?.title ?? m).join(', ') || 'no mastery installed'}`}>

@@ -175,7 +175,7 @@ html { scroll-padding-top: calc(var(--s-nav-h) + var(--s-sat) + 62px); }
 .ms-cmp-head { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px; background: var(--s-card); border: 1px solid var(--s-hair); border-top: 3px solid var(--rc); color: var(--s-text); text-decoration: none; }
 .ms-cmp-head .ms-pic { width: 100% !important; height: auto !important; aspect-ratio: 1.4; }
 .ms-cmp-head .ms-pic-in { transform: scale(1.6); }
-.ms-cmp-t { margin-top: 12px; max-width: 720px; width: 100%; table-layout: fixed; }
+.ms-cmp-t { margin-top: 12px; max-width: 720px; min-width: 0; width: 100%; table-layout: fixed; }
 .ms-cmp-t th, .ms-cmp-t td { white-space: normal; }
 .ms-cmp-t tbody th { text-align: left; color: var(--s-muted); font-weight: 500; width: 40%; }
 .ms-cmp-t td.win { color: #7ee08a; font-weight: 700; }

@@ -8,7 +8,7 @@ export const SITE_URL = ((process.env.SITE_URL || 'https://flndr.github.io/td/')
 /** Path part of SITE_URL ('/td/'). */
 export const SITE_PATH = new URL(SITE_URL).pathname;
 
-export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'Age of Defense: towers holding a crowded road, with the game\'s title on a dark plate.' };
+export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'Age of Defense: the machine in its three frames, with the game\'s title.' };
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -64,7 +64,7 @@ export function headTags(o: MetaOpts): string {
 export function readTitle(html: string): { title: string; description: string } {
   const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const title = unesc(/<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() ?? 'Age of Defense');
-  const description = unesc(/<meta\s+name="description"\s+content="([^"]*)"/i.exec(html)?.[1] ?? 'A tower defense game for your phone. Hold the gate from the Stone Age to the Future.');
+  const description = unesc(/<meta\s+name="description"\s+content="([^"]*)"/i.exec(html)?.[1] ?? 'A tower defense for your phone with one tower: a machine you grow through a mastery tree, from the Industrial Age into the future. Plays in the browser.');
   return { title, description };
 }
 

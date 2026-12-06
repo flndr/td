@@ -438,3 +438,43 @@ mark { background: rgba(255, 210, 63, 0.26); color: var(--cream); border-radius:
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
 @media (prefers-reduced-motion: reduce) { .cb-toast { animation: none; } }
+
+/* ---------- first-draft note, links into the site (the site build) ---------- */
+.cb-draft { margin-top: 10px; padding: 8px 11px 9px; border-radius: 11px; background: rgba(217, 195, 138, 0.07); border: 1px dashed var(--brass-dim); font-size: 13px; line-height: 1.4; color: var(--muted); max-width: 44em; }
+.cb-draft b { display: block; font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--brass); }
+.cb-site-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cb-site-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 13px; border-radius: 10px; border: 1.5px solid var(--line2); background: var(--plate); color: var(--text); text-decoration: none; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+.cb-site-links a:first-child { border-color: var(--cyan); color: var(--cyan); }
+.cb-site-links a:active { background: var(--card2); }
+.cb-try { display: flex; width: 100%; margin-top: 12px; text-decoration: none; }
+/* the site's menu bar (nav.tsx) sticks to the top of the page: the page's own bar and side panel stand under it,
+   and the bar has taken the top safe area */
+html.cb-site { --sat: 0px; }
+html.cb-site .cb-top { top: var(--site-navh, 52px); }
+html.cb-site .cb-side { top: calc(var(--site-navh, 52px) + 14px); height: calc(100vh - var(--site-navh, 52px) - 28px); }
+html.cb-site .cb-list.is-lane { min-height: calc(100vh - 110px - var(--site-navh, 52px)); }
+@media (hover: hover) { .cb-site-links a:hover { border-color: #46557c; } }
+
+/* ---------- between phone and wide (620 to 1099 px): the phone's order, with the room used: a wider column,
+   the pairs' names in the cells, two columns of tiles ---------- */
+@media (min-width: 620px) {
+  .cb-phone .cb-main { max-width: 980px; }
+  .cb-phone .cb-intro, .cb-phone .cb-favs { padding-left: calc(var(--sal) + 20px); padding-right: calc(var(--sar) + 20px); }
+  .cb-phone .cb-top { padding-left: calc(var(--sal) + 14px); padding-right: calc(var(--sar) + 14px); }
+  .cb-phone .cb-rl span { font-size: 11px; line-height: 13px; letter-spacing: 0.04em; }
+  .cb-phone .cb-rl { height: 50px; }
+  .cb-phone .cb-mx { padding-left: calc(var(--sal) + 14px); padding-right: calc(var(--sar) + 14px); }
+  .cb-phone .cb-ax, .cb-phone .cb-cell { aspect-ratio: auto; min-height: 72px; }
+  .cb-phone .cb-ax span { font-size: 11px; line-height: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .cb-phone .cb-cell { align-items: flex-start; justify-content: flex-end; gap: 3px; padding: 7px 8px 8px 9px; text-align: left; }
+  .cb-phone .cb-cell .cb-mark { width: 16px; height: 16px; }
+  .cb-phone .cb-cell-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; max-width: 100%; font-size: 12px; line-height: 14px; font-weight: 700; color: var(--cream); overflow-wrap: anywhere; }
+  .cb-phone .cb-cell.is-draft .cb-cell-name { color: var(--muted); font-weight: 600; }
+  .cb-phone .cb-cell.is-empty .cb-cell-name { color: #56617d; font-size: 11px; font-weight: 600; }
+  .cb-phone .cb-cell-tag { display: block; font-size: 8.5px; line-height: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brass-dim); }
+  .cb-phone .cb-legend { font-size: 12.5px; line-height: 18px; }
+  .cb-phone .cb-mx-hint { font-size: 12.5px; line-height: 17px; max-width: 300px; }
+  .cb-phone .cb-list { padding-left: calc(var(--sal) + 16px); padding-right: calc(var(--sar) + 16px); }
+  .cb-phone .cb-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cb-phone .cb-lh { max-width: 640px; }
+}

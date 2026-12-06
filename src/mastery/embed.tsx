@@ -55,6 +55,9 @@ export interface MachineScreenProps {
   frame?: number | string;
   /** The machine's name. Default: by its build (its pair's name, its lane's name). */
   name?: string;
+  /** Where the portrait's layered pictures are, relative to the page (Portrait's `base`). Default: MACHINE_ART.base
+   *  ('./art/machine'); a site page without the pictures beside it can say '../play/art/machine'. */
+  artBase?: string;
   /** The player's gold, written beside the level prices. */
   gold?: number;
 
@@ -390,7 +393,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   const head = (
     <header class="mt-hd">
       <button class="mt-pc mt-pc-sm" onClick={() => setView('machine')} aria-label={`${title}: open its sheet`}>
-        <Portrait build={b} frame={props.frame} fresh={fresh} />
+        <Portrait build={b} frame={props.frame} fresh={fresh} base={props.artBase} />
       </button>
       {wide && (
         <div class="mt-hd-name">
@@ -513,7 +516,7 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   );
 
   const sheetBody = (
-    <MachineSheetView build={b} frame={props.frame} name={title} pointsLeft={left} sheet={props.sheet ?? null} changedFrom={changedFrom} catalogue={catalogue} fitted={slots} fresh={fresh}
+    <MachineSheetView build={b} frame={props.frame} artBase={props.artBase} name={title} pointsLeft={left} sheet={props.sheet ?? null} changedFrom={changedFrom} catalogue={catalogue} fitted={slots} fresh={fresh}
       onNode={(id) => setWin({ kind: 'node', id })} onLevel={() => setWin({ kind: 'level' })}
       onSlot={(slot, item) => { if (item) setWin({ kind: 'item', id: item, slot }); else setView('items'); }}>
       {buildTools}

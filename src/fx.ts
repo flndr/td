@@ -1,7 +1,7 @@
 // Visual effects state: pooled particles, tracers, beams, bolts, rings, lights, floating texts,
 // screen shake and per-tower event timers. Pure data + update; render.ts draws it.
 // All pools are fixed-size ring buffers: when one is full the oldest entry is recycled.
-import type { FxApi, Enemy, Tower, TowerEvent, TextKind, TowerId } from './types';
+import type { AgeIx, FxApi, Enemy, Tower, TowerEvent, TextKind, TowerId } from './types';
 
 export const MAX_PARTICLES = 600;
 export const MAX_TEXTS = 60;
@@ -320,6 +320,8 @@ export class Fx implements FxApi {
         this.burst(P_SPARK, c, t.x, t.y, 6, 1.5, 0.3, 0.12, 4);
         break;
       case 'tier':
+      case 'advance': // age step: same burst as the old Mk tier-up until the sprite renderer replaces fx.ts
+      case 'pick':
         f.tier = this.time;
         this.particle(P_HOT, c, t.x, t.y, 0, 0, 0.35, 1.4, 0);
         this.addRing(t.x, t.y, 1.6, c, 0.7, 1.8);
@@ -337,6 +339,18 @@ export class Fx implements FxApi {
         break;
       }
     }
+  }
+
+  /** The world advanced: a full-board flash for now (the sprite renderer draws the sweep from worldAgeAt). */
+  worldAge(_age: AgeIx, _wave: number): void {
+    this.bossFlash = Math.max(this.bossFlash, 0.6);
+  }
+
+  /** Generic ability visual until the renderer maps tier ids: a ring in the source's colour. */
+  ability(_tier: string, x: number, y: number, x1: number, y1: number, r: number, src: Tower | null): void {
+    const c = this.color(src?.def?.color ?? '#ffffff');
+    if (x1 !== x || y1 !== y) this.beam(x, y, x1, y1, 0.12, src?.def?.color ?? '#ffffff');
+    this.addRing(x, y, Math.max(0.3, r), c, 0.35, 1);
   }
 
   // ---------- update ----------

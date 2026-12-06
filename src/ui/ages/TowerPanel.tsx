@@ -1,0 +1,232 @@
+// Tower panel, ages version (FINAL.md 5.2): header, stats, waiting pick, the three ability paths as
+// tier sockets, the age progress / Advance row, targeting, and the three upgrade tracks.
+import { useState } from 'preact/hooks';
+import { AgeBadge, Portrait, Price, useLongPress } from './common';
+import { ChevronI, CloseI, FamilyGlyph, HelpI, PathGlyph, PickI, StarI, UpI } from './glyphs';
+import { ageName, fmt, formName, nextTier, numeral, readable, roleColour, SLOTS } from './helpers';
+import type { BuyMul, PathDef, PathSlot, TargetMode, TowerView, TrackView } from './types';
+
+export interface TowerPanelProps {
+  tower: TowerView;
+  buyMul: BuyMul;
+  onBuyMul: (m: BuyMul) => void;
+  onUpgrade: (track: 0 | 1 | 2) => void;
+  /** Advance tapped: with a plan, pay + advance + take the planned tier; without, open the pick sheet. */
+  onAdvance: () => void;
+  /** The plan chip on the Advance button: open the pick sheet anyway. */
+  onAdvanceChoose: () => void;
+  /** "1 pick waiting · Choose". */
+  onOpenPick: () => void;
+  onMode: (m: TargetMode) => void;
+  onSell: () => void;
+  onClose: () => void;
+  /** Tier detail (reference page, 5.3) for a tier id. Long-press on a socket or "Details". */
+  onTierInfo: (tierId: string) => void;
+  /** Re-pick the most recent tier (only offered while tower.canChangeLast). */
+  onChangeLast?: () => void;
+  /** Path row expanded when the panel opens. */
+  initialOpen?: PathSlot | null;
+}
+
+const MODE_LABEL: Record<TargetMode, string> = { first: 'First', strong: 'Strong', last: 'Last', thickest: 'Thickest' };
+const MULS: { id: BuyMul; label: string }[] = [{ id: 1, label: 'x1' }, { id: 10, label: 'x10' }, { id: 0, label: 'Max' }];
+
+function Sockets({ path, owned, onLong }: { path: PathDef; owned: number; onLong?: (tierId: string) => void }) {
+  return (
+    <span class="ag-sockets" aria-hidden="true">
+      {path.tiers.map((t, i) => {
+        const st = i < owned ? 'own' : i === owned ? 'next' : 'later';
+        return <Socket key={t.id} st={st} n={numeral(t.tier)} star={t.showpiece} onLong={onLong ? () => onLong(t.id) : undefined} />;
+      })}
+    </span>
+  );
+}
+function Socket({ st, n, star, onLong }: { st: string; n: string; star: boolean; onLong?: () => void }) {
+  const lp = useLongPress(onLong);
+  return (
+    <i class={'ag-sock ' + st} {...lp}>
+      {st === 'own' ? n : ''}
+      {star && <span class="ag-sock-star"><StarI size={8} /></span>}
+    </i>
+  );
+}
+
+function PathRow({ path, owned, open, last, canChange, onToggle, onInfo, onChange }: {
+  path: PathDef; owned: number; open: boolean; last: boolean; canChange: boolean;
+  onToggle: () => void; onInfo: (id: string) => void; onChange?: () => void;
+}) {
+  const tint = path.colour_hint;
+  const t = readable(tint);
+  const nx = nextTier(path, owned);
+  const ownedTiers = path.tiers.slice(0, owned);
+  return (
+    <div class={'ag-path' + (open ? ' open' : '')} style={{ '--pt': t, '--ptraw': tint }}>
+      <button class="ag-path-row" aria-expanded={open}
+        aria-label={`${path.name}: ${owned} of ${path.tiers.length} tiers${nx ? `, next ${nx.name}` : ', complete'}`}
+        onClick={onToggle}>
+        <PathGlyph id={path.id} color={t} />
+        <span class="ag-path-name">{path.name}</span>
+        <Sockets path={path} owned={owned} onLong={onInfo} />
+        <span class="ag-path-next">{nx ? <>next: <b>{nx.name}</b></> : 'complete'}</span>
+        <ChevronI size={14} open={open} />
+      </button>
+      {open && (
+        <div class="ag-path-more">
+          <p class="ag-path-owned">
+            {ownedTiers.length ? ownedTiers.map((x, i) => (
+              <span key={x.id}>{i > 0 && ' · '}<b>{numeral(x.tier)}</b> {x.name}</span>
+            )) : <span class="mut">Nothing yet on this path</span>}
+          </p>
+          {nx && <p class="ag-path-nextline"><span class="mut">Next, </span><b>{nx.name}</b>{nx.showpiece && <span class="ag-star-chip"><StarI size={9} />Showpiece</span>}: {nx.line}</p>}
+          <div class="ag-path-acts">
+            {last && canChange && onChange && (
+              <button class="ag-btn ag-btn-ghost" onClick={onChange}>Change last pick</button>
+            )}
+            {nx && (
+              <button class="ag-btn ag-btn-ghost" onClick={() => onInfo(nx.id)}>
+                <HelpI size={16} />{nx.name} details
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TrackBtn({ tr, i, locked, mul, onUp }: { tr: TrackView; i: 0 | 1 | 2; locked: boolean; mul: BuyMul; onUp: (t: 0 | 1 | 2) => void }) {
+  const lvl = tr.cap !== undefined ? `${tr.level}/${tr.cap}` : `${tr.level}`;
+  const cls = 'ag-up' + (locked ? ' locked' : tr.maxed ? ' maxed' : tr.afford ? '' : ' poor');
+  return (
+    <button class={cls} disabled={locked || tr.maxed}
+      aria-label={`Upgrade ${tr.name}, level ${lvl}. ${tr.tip}. ${locked ? 'Advance first' : tr.maxed ? 'Maxed' : `Costs ${fmt(tr.cost)} gold`}`}
+      onClick={() => onUp(i)}>
+      <span class="ag-up-head"><span class="ag-up-name">{tr.name}</span><span class="ag-up-lv">{lvl}</span></span>
+      <span class="ag-up-tip">{tr.tip}</span>
+      {locked ? <span class="ag-up-lock">Advance first</span>
+        : tr.maxed ? <span class="ag-up-max">MAX</span>
+          : <span class="ag-up-price"><Price v={tr.cost} poor={!tr.afford} />{mul !== 1 && (tr.levels ?? 0) > 0 && <span class="ag-up-n">+{tr.levels}</span>}</span>}
+    </button>
+  );
+}
+
+export function TowerPanel(p: TowerPanelProps) {
+  const t = p.tower;
+  const f = t.family;
+  const rc = roleColour(f);
+  const name = formName(f, t.age);
+  const adv = t.advance;
+  const atStep = adv.state === 'ready' || adv.state === 'poor';
+  const nextForm = t.age < 5 ? formName(f, t.age + 1) : '';
+  const [open, setOpen] = useState<PathSlot | null>(p.initialOpen ?? null);
+  const planTier = adv.plan ? f.paths.find((x) => x.slot === adv.plan!.slot)?.tiers.find((x) => x.id === adv.plan!.tierId) : null;
+  const planPath = adv.plan ? f.paths.find((x) => x.slot === adv.plan!.slot) : null;
+
+  return (
+    <section class="ag-panel" style={{ '--rc': rc, '--rct': readable(rc, '#0E1420') }} aria-label={`${name} panel`}>
+      <header class="ag-pn-head">
+        <Portrait src={t.portrait} colour={rc} size={44} alt={`${name}, ${ageName(t.age)} Age ${f.name}`} />
+        <span class="ag-pn-id">
+          <span class="ag-pn-name">{name}</span>
+          <span class="ag-pn-fam">
+            <FamilyGlyph id={f.id} size={12} />{f.name.toUpperCase()}
+            <AgeBadge age={t.age} size="sm" colour={rc} label />
+          </span>
+        </span>
+        <button class="ag-btn ag-sell" aria-label={`Sell for ${fmt(t.sell)} gold`} onClick={p.onSell}>
+          <span class="ag-sell-l">SELL</span><Price v={t.sell} />
+        </button>
+        <button class="ag-btn ag-sq" aria-label="Close tower panel" onClick={p.onClose}><CloseI size={18} /></button>
+      </header>
+
+      <div class="ag-pn-body">
+        <div class="ag-pn-stats">
+          <span class="ag-tab">{t.stats}</span>
+          {t.boost && <span class="ag-pn-boost">{t.boost}</span>}
+        </div>
+
+        {t.pending > 0 && (
+          <button class="ag-pn-wait" onClick={p.onOpenPick}>
+            <PickI size={18} />
+            <span><b>{t.pending} {t.pending === 1 ? 'pick' : 'picks'} waiting</b></span>
+            <span class="ag-pn-wait-go">Choose</span>
+          </button>
+        )}
+
+        <div class="ag-paths" role="group" aria-label="Ability paths">
+          {f.paths.map((path, i) => (
+            <PathRow key={path.id} path={path} owned={t.split[i]} open={open === SLOTS[i]}
+              last={t.lastSlot === SLOTS[i]} canChange={!!t.canChangeLast}
+              onToggle={() => setOpen(open === SLOTS[i] ? null : SLOTS[i])}
+              onInfo={p.onTierInfo} onChange={p.onChangeLast} />
+          ))}
+        </div>
+
+        {adv.state === 'progress' && (
+          <div class="ag-age-row" aria-label={`${ageName(t.age)} upgrades ${adv.bought} of ${adv.per}`}>
+            <span class="ag-lbl">{ageName(t.age).toUpperCase()} UPGRADES</span>
+            <span class="ag-age-pips" aria-hidden="true">
+              {Array.from({ length: adv.per }, (_, i) => <i key={i} class={i < adv.bought ? 'on' : ''} />)}
+            </span>
+            <span class="ag-age-txt"><b class="ag-tab">{adv.bought}/{adv.per}</b> · then Advance to {nextForm}</span>
+          </div>
+        )}
+        {adv.state === 'future' && (
+          <div class="ag-age-row future">
+            <AgeBadge age={5} size="sm" colour={rc} />
+            <span class="ag-age-txt"><b>Future form</b> · upgrades unlimited</span>
+          </div>
+        )}
+        {atStep && (
+          <div class="ag-adv-row">
+            <button class={'ag-adv' + (adv.state === 'poor' ? ' poor' : '')} disabled={adv.state === 'poor'}
+              aria-label={adv.state === 'poor'
+                ? `Advance to ${nextForm} costs ${fmt(adv.cost)} gold, need ${fmt(adv.shortBy ?? 0)} more`
+                : `Advance to ${nextForm} for ${fmt(adv.cost)} gold${planTier ? `, takes planned ${planTier.name}` : ''}`}
+              onClick={p.onAdvance}>
+              <span class="ag-adv-top">
+                <UpI size={14} /><span>ADVANCE TO</span>
+                <span class="ag-adv-price">{adv.state === 'poor' ? <>Need <Price v={adv.shortBy ?? 0} poor /> more</> : <Price v={adv.cost} />}</span>
+              </span>
+              <span class="ag-adv-name">{nextForm}</span>
+            </button>
+            {planTier && planPath && (
+              <button class="ag-plan-chip" style={{ '--pt': readable(planPath.colour_hint) }}
+                aria-label={`Plan: ${planPath.name} ${numeral(planTier.tier)}, ${planTier.name}. Tap to choose differently`}
+                onClick={p.onAdvanceChoose} disabled={adv.state === 'poor'}>
+                <span class="ag-lbl">PLAN</span>
+                <span class="ag-plan-v"><PathGlyph id={planPath.id} size={14} />{planPath.name} {numeral(planTier.tier)}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {t.modes.length > 0 || t.modeLocked ? (
+          <div class={'ag-seg' + (t.modeLocked ? ' locked' : '')} role="group" aria-label="Targeting">
+            {t.modeLocked
+              ? <button class="ag-seg-b on" disabled>{t.modeLocked}</button>
+              : t.modes.map((m) => (
+                <button key={m} class={'ag-seg-b' + (t.mode === m ? ' on' : '')} aria-pressed={t.mode === m} onClick={() => p.onMode(m)}>
+                  {MODE_LABEL[m]}
+                </button>
+              ))}
+          </div>
+        ) : t.modeNote ? <div class="ag-mode-note">{t.modeNote}</div> : null}
+
+        <div class="ag-ups-head">
+          <span class="ag-lbl">UPGRADES</span>
+          <div class="ag-seg ag-seg-mul" role="group" aria-label="Buy amount">
+            {MULS.map((m) => (
+              <button key={m.id} class={'ag-seg-b' + (p.buyMul === m.id ? ' on' : '')} aria-pressed={p.buyMul === m.id}
+                disabled={atStep} onClick={() => p.onBuyMul(m.id)}>{m.label}</button>
+            ))}
+          </div>
+        </div>
+        <div class="ag-ups">
+          {t.tracks.map((tr, i) => <TrackBtn key={i} tr={tr} i={i as 0 | 1 | 2} locked={atStep} mul={p.buyMul} onUp={p.onUpgrade} />)}
+        </div>
+      </div>
+    </section>
+  );
+}
+

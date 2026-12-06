@@ -33,6 +33,8 @@ export class FakeFx implements FxApi {
   text(x: number, y: number, s: string, k: TextKind): void { if (this.texts.length < 30) this.texts.push({ x, y, s, k, t: 0.8 }); }
   shake(): void {}
   towerEvent(_t: Tower, _k: TowerEvent): void {}
+  worldAge(): void {}
+  ability(): void {}
 }
 
 function glyph(g: CanvasRenderingContext2D, type: TowerId, s: number, color: string): void {

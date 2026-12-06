@@ -20,6 +20,7 @@ export function init() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = true;
+  renderer.autoClear = false; // targets are cleared explicitly; accumulation relies on this
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   floatBlend = !!renderer.getContext().getExtension('EXT_float_blend');
@@ -130,7 +131,10 @@ const AUX_VS = `varying vec3 vN; varying float vY; varying float vZ;
 void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vY = wp.y; vec4 mv = viewMatrix * wp; vZ = -mv.z;
 vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * mv; }`;
 const auxCache = new Map();
+const occMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+const occAux = new THREE.ShaderMaterial({ vertexShader: AUX_VS, fragmentShader: 'void main(){ gl_FragColor = vec4(0.0); }', colorWrite: false });
 function auxMat(src, which) {
+  if (src === occMat) return occAux;
   const side = src.side ?? THREE.FrontSide;
   const ud = src.userData || {};
   const edge = ud.edge ?? 1, wear = ud.wear ?? 0.5, fade = ud.fadeBase ?? 0;
@@ -190,6 +194,10 @@ export function renderSprite(model, win, ppt, opts = {}) {
   dl.target.position.copy(sph.center);
   const meshes = [], mats = [];
   model.traverse((o) => { if (o.isMesh) { meshes.push(o); mats.push(o.material); } });
+  // occluders (userData.occluder, set by markOccluders) hide what is behind them and cast shadows,
+  // but are not drawn: used to render a turning part without the base it sits in
+  const orig = mats.slice();
+  for (let q = 0; q < meshes.length; q++) if (meshes[q].userData.occluder) { mats[q] = occMat; meshes[q].material = occMat; }
   const emis = new Map();
   for (const m of mats) if (m.emissiveIntensity !== undefined && !emis.has(m)) { emis.set(m, m.emissiveIntensity); m.emissiveIntensity = 0; }
   let totalGround = 0;
@@ -249,7 +257,7 @@ export function renderSprite(model, win, ppt, opts = {}) {
     renderer.render(scene, cam);
     renderer.readRenderTargetPixels(tmp, 0, 0, RW, RH, buf);
   }
-  for (let q = 0; q < meshes.length; q++) meshes[q].material = mats[q];
+  for (let q = 0; q < meshes.length; q++) meshes[q].material = orig[q];
   scene.remove(model); scene.remove(groundMesh);
   renderer.setRenderTarget(null);
   renderer.setClearAlpha(prevClear);
@@ -358,6 +366,9 @@ function toSRGB(v) {
   v = v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
   return Math.max(0, Math.min(255, Math.round(v * 255)));
 }
+
+/** Mark every mesh under obj as an occluder (or clear the mark). */
+export function markOccluders(obj, on = true) { obj.traverse((o) => { if (o.isMesh) o.userData.occluder = on; }); return obj; }
 
 /** A sprite as a canvas (for composing boards and review sheets in the bake page). */
 export function spriteCanvas(s) {

@@ -442,6 +442,9 @@ export interface FxApi extends FxSink {
 // Implemented by `class Renderer` in render.ts: `new Renderer(canvas, fx, view)`.
 export interface RendererApi {
   readonly tile: number;                     // CSS px per tile after the last resize
+  /** CSS px from the top of the canvas to the top of row 0 (BUILD.md ruling 13: half a tile of scenery margin
+   *  above and below the grid). Absent or 0 = no margin. The shell maps taps with it: r = floor((y - top) / tile). */
+  readonly top?: number;
   setState(state: RenderState): void;        // call at the start of every run
   resize(cssW: number, cssH: number, dpr: number): void; // field size in CSS px, always COLS:ROWS
   draw(nowMs: number): void;

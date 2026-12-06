@@ -7,37 +7,26 @@ import {
 } from './config';
 import { buildPath } from './path';
 import type {
-  Enemy, EnemyId, FxSink, GameApi, GameOptions, MetaLevels, Mods, Path, PathPoint, PerkDef, RunStats,
-  SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, Track, WaveDef, Zone,
+  AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
+  PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, TargetMode, Tower, TowerId, TowerStats, Track,
+  UpgradeQuote, WaveDef,
 } from './types';
+import { AB_SLOTS, EMPTY_HOOKS, type SimEnemy, type SimShell, type SimTower, type SimWaveRun, type SimZone, type TowerHooks } from './abilities/api';
+import { resetStatuses } from './abilities/statuses';
+import { cardLine } from './abilities/cards';
+import { formId } from './data/ages';
+import { tierAt } from './data/abilities';
 
-// ---------- internal entity shapes (extra bookkeeping the renderer does not need) ----------
-
-interface TowerX extends Tower {
-  tiles: Int32Array;  // lane tiles within range
-  aim: EnemyX | null; // last target, for turning the head
-  bd: number; br: number; // Rally boost received
-}
-
-interface EnemyX extends Enemy {
-  run: WaveRun;
-  shieldAt: number;      // game time of the last hit (shield regen starts 3 s later)
-  healT: number;         // Mender heal timer
-  healN: number;
-  poisonSrc: TowerX | null;
-  lastSrc: TowerX | null;
-  mark: number;          // per-shot "already hit" marker
-  ti: number;            // bucket tile index or -1
-}
-
-interface ShellX extends Shell { src: TowerX; dmg: number; dur2: number }
-interface ZoneX extends Zone { src: TowerX; dps: number; base: number; tick: number }
-
-interface WaveRun { def: WaveDef; i: number; t: number; left: number; cleared: boolean }
+// ---------- internal entity shapes: defined in src/abilities/api.ts so ability modules share them ----------
+type TowerX = SimTower;
+type EnemyX = SimEnemy;
+type ShellX = SimShell;
+type ZoneX = SimZone;
+type WaveRun = SimWaveRun;
 
 const NOOP_FX: FxSink = {
   tracer() {}, beam() {}, bolt() {}, ring() {}, blast() {}, hit() {}, death() {}, spawn() {}, leak() {},
-  text() {}, shake() {}, towerEvent() {},
+  text() {}, shake() {}, towerEvent() {}, worldAge() {}, ability() {},
 };
 const NOOP_SFX: SfxSink = () => {};
 
@@ -72,6 +61,9 @@ export class Game implements GameApi {
   maxLives: number;
   wave = 0;
   over = false;
+  // STUB(sim-core): world ages are not simulated yet; the world stays in the Stone Age.
+  worldAge: AgeIx = 0;
+  worldAgeAt = -1;
 
   // ---- GameApi ----
   gold: number;
@@ -88,6 +80,15 @@ export class Game implements GameApi {
   canCall = false;
   /** Extra: total Treasury bounty (fraction of kill gold added). */
   bounty = 0;
+
+  // ---- ages and abilities: STUB(sim-core). Contract in types.ts, semantics in concept/docs/BUILD_PLAN.md.
+  // Until the simulation-core agent implements them, the game plays exactly as before: every family is
+  // unlocked, there is no five-per-age rule, no advancing, no picks.
+  wavesToAdvance = Infinity;
+  techLevel: AgeIx = 0;
+  pendingEpic = 0;
+  picksWaiting = 0;
+  private events: GameEvent[] = [];
 
   private fx: FxSink;
   private sfx: SfxSink;
@@ -167,6 +168,11 @@ export class Game implements GameApi {
       id: this.nextId++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier: 0, spent: price,
       mode: 'first', s: emptyStats(), angle: -Math.PI / 2, cd: 0, charge: 1, recoil: 0, buffed: false,
       kills: 0, dealt: 0, born: this.time, tierAt: -1, tiles: new Int32Array(0), aim: null, bd: 0, br: 0,
+      // ages and abilities (STUB(sim-core): built in the family's first age once ages are simulated)
+      age: 0, form: formId(type, 0), ageUps: 0, paths: [0, 0, 0], pendingPicks: 0, lastPick: -1, lastPickWave: -1,
+      advancedAt: -1, meter: -1, pips: 0, pipsMax: 0, marks: 0, link: -1,
+      boostSrc: 0, coolRate: 1, payRate: 1, rangeAdd: 0, ascend: 1, patron: 1, chillSrc: null, borrow: 0,
+      dynDmg: 1, dynRate: 1, ab: new Float64Array(AB_SLOTS), hk: EMPTY_HOOKS as TowerHooks,
     };
     this.towers.push(t);
     this.grid[r * COLS + c] = t;
@@ -183,10 +189,11 @@ export class Game implements GameApi {
     return Math.round(tr.cost * Math.pow(tr.growth, lv) * this.mods.cost);
   }
 
-  upgradeQuote(t: Tower, track: Track, count: number): { levels: number; cost: number; maxed: boolean } {
+  upgradeQuote(t: Tower, track: Track, count: number): UpgradeQuote {
     const tr = t.def.tracks[track];
     const lv = t.lv[track];
-    if (lv >= tr.max) return { levels: 0, cost: 0, maxed: true };
+    // STUB(sim-core): the five-per-age rule (needAdvance, leftInAge, clamping count) is not applied yet.
+    if (lv >= tr.max) return { levels: 0, cost: 0, maxed: true, needAdvance: false, leftInAge: Infinity };
     const n = Math.min(Math.max(1, count), tr.max - lv);
     let levels = 0;
     let total = 0;
@@ -196,8 +203,8 @@ export class Game implements GameApi {
       total += c;
       levels++;
     }
-    if (levels === 0) return { levels: 0, cost: this.levelCost(t, track, lv), maxed: false };
-    return { levels, cost: total, maxed: false };
+    if (levels === 0) return { levels: 0, cost: this.levelCost(t, track, lv), maxed: false, needAdvance: false, leftInAge: Infinity };
+    return { levels, cost: total, maxed: false, needAdvance: false, leftInAge: Infinity };
   }
 
   upgrade(t: Tower, track: Track, count: number): number {
@@ -253,6 +260,54 @@ export class Game implements GameApi {
       case 'plague': return s.dmg * 2;
       default: return 0;
     }
+  }
+
+  // =====================================================================================
+  // Ages and abilities: STUB(sim-core). Safe defaults so the UI can be built against the contract.
+  // =====================================================================================
+
+  isUnlocked(_type: TowerId): boolean { return true; }
+
+  modes(t: Tower): TargetMode[] {
+    if (t.type === 'snare' || t.type === 'rally' || t.type === 'treasury') return [];
+    return ['first', 'strong', 'last'];
+  }
+
+  advanceQuote(_t: Tower): AdvanceQuote {
+    return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
+  }
+
+  advance(_t: Tower, _path: PathIx | null): boolean { return false; }
+  pick(_t: Tower, _path: PathIx): boolean { return false; }
+  canChangePick(t: Tower): boolean { return t.lastPick >= 0 && this.wave === t.lastPickWave; }
+  changePick(_t: Tower, _path: PathIx): boolean { return false; }
+
+  /** STUB(sim-core): offers the right tiers, but before/after are both the current stats (no hooks applied yet). */
+  pickOffer(t: Tower, _forAdvance: boolean): PickCard[] {
+    const out: PickCard[] = [];
+    const dps = this.dps(t);
+    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+      const owned = t.paths[p];
+      const id = tierAt(t.type, p, owned + 1);
+      const before = { ...t.s, dps };
+      const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps, wave: this.wave };
+      out.push({ path: p, owned, tierId: id, numbers: id ? cardLine(id, vars) : '', before, after: { ...before } });
+    }
+    return out;
+  }
+
+  boostInfo(t: Tower): BoostInfo {
+    const x = t as TowerX;
+    return { rallyId: x.boostSrc, dmg: x.bd, rate: x.br, rangeAdd: x.rangeAdd, cool: x.coolRate, pay: x.payRate, notes: [] };
+  }
+
+  epicChoices(): PerkDef[] { return []; }
+  pickEpic(_id: string): void {}
+
+  takeEvents(): GameEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
   }
 
   // =====================================================================================
@@ -545,7 +600,13 @@ export class Game implements GameApi {
       speed: def.speed * speedScale(w), slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
       flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w), xp: def.xp * xpScale(w),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
+      age: this.worldAge, walk: d,
+      // status and ability fields: set by resetStatuses() below
+      slowSrc: 0, poisonSince: -1, burn: 0, burnUntil: 0, exposed: 0, exposedUntil: 0, cracked: 0, crackedUntil: 0,
+      pushed: 0, pushAt: -99, gilded: 0, gildedUntil: 0, chargedUntil: 0, chargeSrc: 0, maxHp0: hp, stumbleUntil: 0,
+      shakePaid: 0, pinAt: -99, eflags: 0, marks: 0, burnSrc: null,
     };
+    resetStatuses(e);
     const p = this.path.at(d, off, this.pt);
     e.x = p.x; e.y = p.y; e.hx = p.hx; e.hy = p.hy;
     this.enemies.push(e);
@@ -582,7 +643,9 @@ export class Game implements GameApi {
           if (!e.alive) continue;
         } else e.poison = 0;
       }
-      e.d += this.speedOf(e) * dt;
+      const step = this.speedOf(e) * dt;
+      e.d += step;
+      e.walk += step;
       if (e.d >= path.len) { this.leak(e); if (this.over) return; continue; }
       path.at(e.d, e.off, pt);
       e.x = pt.x; e.y = pt.y; e.hx = pt.hx; e.hy = pt.hy;
@@ -924,6 +987,8 @@ export class Game implements GameApi {
     s.kind = kind; s.x0 = t.x; s.y0 = t.y; s.x1 = p.x; s.y1 = p.y;
     s.t0 = this.time; s.dur = SHELL_FLIGHT; s.radius = t.s.radius;
     s.src = t; s.dmg = t.s.dmg; s.dur2 = t.s.dur;
+    s.look = kind === 'plague' ? 'glob' : 'shell'; s.age = t.age; s.size = 1; s.high = 1; // STUB(sim-core): SHOT_LOOK by form
+    s.gen = 0; s.aim = null; s.tag = 0; s.sub = 12;
     this.shells.push(s);
     this.sfx(kind === 'bombard' ? 'nova_fire' : 'venom');
     return true;
@@ -976,6 +1041,7 @@ export class Game implements GameApi {
     else { z = this.zonePool.pop() ?? ({} as ZoneX); this.zones.push(z); }
     z.x = s.x1; z.y = s.y1; z.r = s.radius; z.born = this.time; z.until = until;
     z.src = s.src; z.dps = s.dmg; z.base = s.dmg; z.tick = 0;
+    z.kind = 'pool'; z.x1 = s.x1; z.y1 = s.y1; z.fam = s.src.type; z.d = -1; z.r0 = s.radius; z.follow = null; z.inside = 0;
   }
 
   private zoneStep(): void {
@@ -1132,6 +1198,7 @@ function emptyStats(): TowerStats {
   return {
     dmg: 0, rate: 0, range: 0, crit: 0, radius: 0, slow: 0, dur: 0, chain: 0, width: 0, multi: 0,
     buffDmg: 0, buffRate: 0, income: 0, bounty: 0,
+    minRange: 0, bigFirst: 0, falloff: SPLASH_SOFTCAP, linger: POISON_LINGER, jump: TESLA_JUMP,
   };
 }
 

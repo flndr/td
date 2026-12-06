@@ -3,9 +3,10 @@
 // `&scene=mid|perk|over|boss` jumps straight into a prepared state for screenshots.
 import { ENEMIES, PERKS, TOWERS, TOWER_ORDER, makeWave } from '../config';
 import { buildPath } from '../path';
+import { enemyAgeFields, towerAgeFields } from '../data/entity';
 import type {
-  Enemy, EnemyDef, FxSink, GameApi, GameOptions, Mods, Path, PathPoint, PerkDef, RunStats, Shell,
-  SfxSink, TargetMode, Tower, TowerDef, TowerId, TowerStats, Track, WaveDef, Zone,
+  AdvanceQuote, AgeIx, BoostInfo, Enemy, EnemyDef, FxSink, GameApi, GameEvent, GameOptions, Mods, Path, PathIx, PathPoint,
+  PerkDef, PickCard, RunStats, Shell, SfxSink, TargetMode, Tower, TowerDef, TowerId, TowerStats, Track, UpgradeQuote, WaveDef, Zone,
 } from '../types';
 import { COLS, ROWS } from '../config';
 
@@ -36,6 +37,12 @@ export class FakeGame implements GameApi {
   maxLives = 20;
   wave = 0;
   over = false;
+  worldAge: AgeIx = 0;
+  worldAgeAt = -1;
+  wavesToAdvance = Infinity;
+  techLevel: AgeIx = 0;
+  pendingEpic = 0;
+  picksWaiting = 0;
   gold = 250;
   level = 1;
   xp = 0;
@@ -162,7 +169,7 @@ export class FakeGame implements GameApi {
       id: this.nid++, type: def.id ?? (type as Enemy['type']), def, wave: this.wave, d: 0, off: (Math.random() - 0.5) * 0.5,
       x: 0, y: 0, hx: 0, hy: 1, r: def.r, hp, maxHp: hp, shield: 0, maxShield: 0, armor: 0,
       speed: def.speed, slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0, flash: 0,
-      alive: true, boss: !!def.boss, gold: def.gold * 2, xp: def.xp,
+      alive: true, boss: !!def.boss, gold: def.gold * 2, xp: def.xp, ...enemyAgeFields(0, 0, hp),
     };
     e.type = type as Enemy['type'];
     this.path.at(0, e.off, this.pt);
@@ -199,7 +206,7 @@ export class FakeGame implements GameApi {
     const t: Tower = {
       id: this.nid++, type, def, c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier: 0, spent: price,
       mode: 'first', s: stats(def, [0, 0, 0], 0), angle: -Math.PI / 2, cd: 0, charge: 0, recoil: 0,
-      buffed: false, kills: 0, dealt: 0, born: this.time, tierAt: -1,
+      buffed: false, kills: 0, dealt: 0, born: this.time, tierAt: -1, ...towerAgeFields(type),
     };
     this.towers.push(t);
     this.stats.byTower[type].built++;
@@ -210,9 +217,23 @@ export class FakeGame implements GameApi {
     const tr = t.def.tracks[k];
     return Math.round(tr.cost * Math.pow(tr.growth, lv));
   }
-  upgradeQuote(t: Tower, k: Track, count: number): { levels: number; cost: number; maxed: boolean } {
+  // ---- ages and abilities: inert stubs (the fake game does not simulate them) ----
+  isUnlocked(): boolean { return true; }
+  modes(t: Tower): TargetMode[] { return t.type === 'snare' || t.type === 'rally' || t.type === 'treasury' ? [] : ['first', 'strong', 'last']; }
+  advanceQuote(): AdvanceQuote { return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false }; }
+  advance(_t: Tower, _p: PathIx | null): boolean { return false; }
+  pick(): boolean { return false; }
+  canChangePick(): boolean { return false; }
+  changePick(): boolean { return false; }
+  pickOffer(): PickCard[] { return []; }
+  boostInfo(): BoostInfo { return { rallyId: 0, dmg: 0, rate: 0, rangeAdd: 0, cool: 1, pay: 1, notes: [] }; }
+  epicChoices(): PerkDef[] { return []; }
+  pickEpic(): void {}
+  takeEvents(): GameEvent[] { return []; }
+
+  upgradeQuote(t: Tower, k: Track, count: number): UpgradeQuote {
     const tr = t.def.tracks[k];
-    if (t.lv[k] >= tr.max) return { levels: 0, cost: 0, maxed: true };
+    if (t.lv[k] >= tr.max) return { levels: 0, cost: 0, maxed: true, needAdvance: false, leftInAge: Infinity };
     let levels = 0, cost = 0, g = this.gold;
     for (let lv = t.lv[k]; lv < tr.max && levels < count; lv++) {
       const c = this.levelCost(t, k, lv);
@@ -220,7 +241,7 @@ export class FakeGame implements GameApi {
       g -= c; cost += c; levels++;
     }
     if (levels === 0) cost = this.levelCost(t, k, t.lv[k]);
-    return { levels, cost, maxed: false };
+    return { levels, cost, maxed: false, needAdvance: false, leftInAge: Infinity };
   }
   upgrade(t: Tower, k: Track, count: number): number {
     const q = this.upgradeQuote(t, k, count);

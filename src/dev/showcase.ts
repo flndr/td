@@ -2,6 +2,7 @@
 // instead of the real simulation. Open /showcase.html (?q=low, ?stress=1, ?seed=N).
 import type { Tower, Enemy, Shell, Zone, RenderState, ViewState, TowerId, EnemyId, TowerDef, EnemyDef, TowerStats, PathPoint, Path } from '../types';
 import { buildPath } from '../path';
+import { enemyAgeFields, towerAgeFields } from '../data/entity';
 import { COLS, ROWS } from '../config';
 import { Fx } from '../fx';
 import { Renderer } from '../render';
@@ -47,6 +48,8 @@ const st = {
   lives: 20,
   maxLives: 20,
   wave: 37,
+  worldAge: 0 as const,
+  worldAgeAt: -1,
   over: false,
 };
 
@@ -54,7 +57,7 @@ function addTower(type: TowerId, c: number, r: number, tier: number): Tower {
   const t: Tower = {
     id: nextId++, type, def: tdef(type), c, r, x: c + 0.5, y: r + 0.5, lv: [0, 0, 0], tier, spent: 0, mode: 'first',
     s: stats(type, tier), angle: -Math.PI / 2 + rnd() * 2, cd: rnd() / Math.max(0.1, RATE[type]), charge: rnd(), recoil: 0,
-    buffed: false, kills: 0, dealt: 0, born: st.time - 10, tierAt: -1,
+    buffed: false, kills: 0, dealt: 0, born: st.time - 10, tierAt: -1, ...towerAgeFields(type),
   };
   st.towers.push(t);
   return t;
@@ -68,7 +71,7 @@ function addEnemy(type: EnemyId, d: number): Enemy {
   const e: Enemy = {
     id: nextId++, type, def, wave: 37, d, off: (rnd() * 2 - 1) * lane, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
     hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp, armor: 0, speed: SPEED[type] * 0.8,
-    slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0, flash: 0, alive: true, boss: def.boss, gold: 1, xp: 1,
+    slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0, flash: 0, alive: true, boss: def.boss, gold: 1, xp: 1, ...enemyAgeFields(0, d, hp),
   };
   place(e);
   st.enemies.push(e);
@@ -189,7 +192,7 @@ function fire(t: Tower, e: Enemy) {
     case 'bombard':
     case 'plague': {
       path.at(Math.min(path.len, e.d + e.speed * 0.8), e.off, pt);
-      st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: pt.x, y1: pt.y, t0: st.time, dur: 0.8, radius: t.type === 'bombard' ? 0.95 : 0.8 });
+      st.shells.push({ kind: t.type, x0: t.x, y0: t.y, x1: pt.x, y1: pt.y, t0: st.time, dur: 0.8, radius: t.type === 'bombard' ? 0.95 : 0.8, look: t.type === 'bombard' ? 'shell' : 'glob', age: 0, size: 1, high: 1 });
       break;
     }
     case 'snare': {
@@ -299,7 +302,7 @@ function step(dt: number) {
       }
     } else {
       fx.hit(s.x1, s.y1, TOWER_COLOR.plague);
-      st.zones.push({ x: s.x1, y: s.y1, r: s.radius, born: time, until: time + 3 });
+      st.zones.push({ x: s.x1, y: s.y1, r: s.radius, born: time, until: time + 3, kind: 'pool', x1: s.x1, y1: s.y1, fam: 'plague' });
     }
   }
   // rallies

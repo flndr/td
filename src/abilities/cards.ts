@@ -1,0 +1,55 @@
+// Card number lines (FINAL.md 5.1 row 4): fills a tier's card_numbers template with a tower's real values.
+// Template placeholders are {expr} with expr = number | var | number*var | var+number | number+var | var%
+// | var%+number | a/(b+var) style simple forms; vars are TowerStats fields plus extras supplied by the tier's
+// cardVars hook (n_in_range, avg_hit, ...). Unknown placeholders render as "?" (the UI agent may extend this).
+// Owner: UI (pick sheet) with the simulation core (GameApi.pickOffer uses it).
+import { TIERS, type TierId } from '../data/abilities';
+
+export function fmtNum(v: number): string {
+  if (!isFinite(v)) return '∞';
+  const a = Math.abs(v);
+  if (a >= 1000) return Math.round(v).toLocaleString('en-US');
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return (Math.round(v * 10) / 10).toString();
+  return (Math.round(v * 100) / 100).toString();
+}
+
+/** Evaluates one placeholder expression against vars; NaN if it cannot. */
+export function evalExpr(expr: string, vars: Record<string, number>): number {
+  const src = expr.replace(/\s+/g, '').replace(/([A-Za-z_][A-Za-z_0-9]*)%/g, '($1*100)');
+  // tokens: numbers, identifiers, + - * / ( )
+  const toks = src.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z_0-9]*|[-+*/()]/g);
+  if (!toks || toks.join('') !== src) return NaN;
+  let i = 0;
+  const peek = () => toks[i];
+  const atom = (): number => {
+    const t = toks[i++];
+    if (t === undefined) return NaN;
+    if (t === '(') { const v = sum(); i++; return v; }
+    if (t === '-') return -atom();
+    if (/^\d/.test(t)) return parseFloat(t);
+    return t in vars ? vars[t] : NaN;
+  };
+  const prod = (): number => {
+    let v = atom();
+    while (peek() === '*' || peek() === '/') { const op = toks[i++]; const w = atom(); v = op === '*' ? v * w : v / w; }
+    return v;
+  };
+  const sum = (): number => {
+    let v = prod();
+    while (peek() === '+' || peek() === '-') { const op = toks[i++]; const w = prod(); v = op === '+' ? v + w : v - w; }
+    return v;
+  };
+  const v = sum();
+  return i === toks.length ? v : NaN;
+}
+
+/** The card number line of a tier with `vars` (stats of the tower the card is for, plus extras). '->' becomes '→'. */
+export function cardLine(id: TierId, vars: Record<string, number>): string {
+  const tpl = TIERS[id].cardNumbers;
+  if (!tpl) return '';
+  return tpl.replace(/\{([^}]*)\}/g, (_m, e: string) => {
+    const v = evalExpr(e, vars);
+    return v === v ? fmtNum(v) : '?';
+  }).replace(/->/g, '→');
+}

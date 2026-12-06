@@ -108,3 +108,8 @@ export const PerkI = (g: G) => wrap(<g {...S}><path d="M10 2L12 8L18 10L12 12L10
 export const PickI = (g: G) => wrap(<g {...S}><circle cx="10" cy="10" r="8" /><path d="M10 5.5V11" stroke-width="2.4" /><circle cx="10" cy="14.3" r="0.6" fill="currentColor" stroke-width="2" /></g>, g);
 export const WaveI = (g: G) => wrap(<path d="M2 12C4.5 12 4.5 8 7 8S9.5 12 12 12S14.5 8 18 8" {...S} />, g);
 export const SparkI = (g: G) => wrap(<g {...S}><path d="M10 2V6M10 14V18M2 10H6M14 10H18M4.3 4.3L7 7M13 13L15.7 15.7M15.7 4.3L13 7M7 13L4.3 15.7" /></g>, g);
+/** Small down triangle for losses on cards (decorative; the text says what is lost). */
+export const TriDown = () => (
+  <svg class="ag-tri" width="8" height="8" viewBox="0 0 8 8" aria-hidden="true" focusable="false"><path d="M0.5 1.5H7.5L4 7Z" fill="currentColor" /></svg>
+);
+export const SkullI = (g: G) => wrap(<g {...S}><path d="M10 2.5C5.5 2.5 3 5.5 3 9C3 11.5 4.5 13 6 13.7V17H14V13.7C15.5 13 17 11.5 17 9C17 5.5 14.5 2.5 10 2.5Z" /><circle cx="7.2" cy="9.2" r="1.5" fill="currentColor" /><circle cx="12.8" cy="9.2" r="1.5" fill="currentColor" /></g>, g);

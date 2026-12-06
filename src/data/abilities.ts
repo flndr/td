@@ -146,7 +146,7 @@ export interface TierDef {
   name: string;
   line: string;              // card line (<= 80 characters)
   rule: string;              // full rule ("How it works")
-  numbers: Readonly<Record<string, number | string | boolean>>; // starting values; the rules read these, never literals
+  numbers: Readonly<Record<string, number | string | boolean | readonly number[]>>; // starting values; the rules read these, never literals
   tradeoff: string | null;
   visual: string;            // what it looks like on the board (for the renderer)
   effort: 'small' | 'medium' | 'large';

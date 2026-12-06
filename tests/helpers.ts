@@ -28,6 +28,7 @@ export function recorder(): Rec {
     death(e) { inc('death'); r.deaths.push(e); }, spawn() { inc('spawn'); }, leak() { inc('leak'); },
     text(_x, _y, str, kind) { inc('text'); r.texts.push({ str, kind }); },
     shake() { inc('shake'); }, towerEvent(t, kind) { inc('ev_' + kind); r.events.push({ t, kind }); },
+    worldAge() { inc('worldAge'); }, ability(tier) { inc('ability'); inc('ability_' + tier); },
   };
   return r;
 }

@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>art bake</title>
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body style="margin:0;background:#333">
+<script type="module">
+  import * as bake from '/art/kit/bake.js';
+  window.artBake = async (age, opts) => {
+    const def = (await import(`/art/ages/${age}/index.js`)).default;
+    return bake.bakeAge(def, opts);
+  };
+  // run any exported function of a module under /art/ (labs, review sheets): returns its result
+  window.artRun = async (mod, fn, arg) => (await import(mod))[fn](arg);
+  window.artReady = true;
+</script>
+</body></html>

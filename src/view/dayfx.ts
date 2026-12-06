@@ -1,0 +1,621 @@
+// Daylight effects state: pooled, capped, allocation-free after construction. Pure data + update;
+// SpriteRenderer draws it (fxdraw.ts). Everything is a small physical thing (pebbles, arrows, shells,
+// smoke, dust, debris, coins) or a short bright mark with a dark edge, so it reads on bright ground.
+// The old additive neon glows are gone.
+//
+// Ground positions are in tiles; z is height above the ground in tiles (screen y = y - z).
+import type { AgeIx, Enemy, FxApi, ShotLook, TextKind, Tower, TowerEvent, TowerId } from '../types';
+import type { Family } from '../art/manifest';
+import {
+  shotProj, towerAge, towerFamily, enemyAge, enemyUnit, clampAge, ROLE, FAMILY_IX, type ProjKind,
+} from './vtypes';
+
+export const MAX_P = 900;
+export const MAX_PROJ = 200;
+export const MAX_BEAMS = 40;
+export const MAX_BOLTS = 24;
+export const BOLT_PTS = 16;
+export const MAX_RINGS = 64;
+export const MAX_TEXTS = 60;
+export const MAX_SELLS = 12;
+
+// particle kinds
+export const K_PUFF = 0;   // soft smoke / dust / mist / gas ball, grows and fades (colour = PUFF_*)
+export const K_FIRE = 1;   // fireball core, grows fast, fades through orange
+export const K_FLASH = 2;  // muzzle flash star, very short (colour = FLASH_*)
+export const K_SPARK = 3;  // short velocity-aligned streak (colour = SPARK_*)
+export const K_CHUNK = 4;  // debris chunk with gravity and a bounce (colour = CHUNK_*)
+export const K_COIN = 5;   // gold coin with gravity, spins
+export const K_SHARD = 6;  // ice crystal shard with gravity
+export const K_BUBBLE = 7; // poison bubble rising
+export const K_SCORCH = 8; // ground decal (colour = SCORCH_*), drawn on the ground layer
+export const K_GLINT = 9;  // twinkle star (colour = GLINT_*)
+
+export const PUFF_SMOKE = 0, PUFF_DARK = 1, PUFF_DUST = 2, PUFF_WHITE = 3, PUFF_GAS = 4, PUFF_FROST = 5, PUFF_TAR = 6;
+export const NPUFF = 7;
+export const FLASH_FIRE = 0, FLASH_CYAN = 1, FLASH_WHITE = 2;
+export const SPARK_HOT = 0, SPARK_ICE = 1, SPARK_VIOLET = 2, SPARK_GOLD = 3, SPARK_GREEN = 4, SPARK_WHITE = 5;
+export const CHUNK_DIRT = 0, CHUNK_STONE = 1, CHUNK_RED = 2, CHUNK_METAL = 3, CHUNK_WOOD = 4, CHUNK_DARKRED = 5;
+export const SCORCH_BURN = 0, SCORCH_STAIN = 1, SCORCH_GOO = 2;
+export const GLINT_GOLD = 0, GLINT_WHITE = 1, GLINT_CYAN = 2;
+
+// projectile kinds (index into PROJ_KINDS)
+export const PROJ_KINDS: readonly ProjKind[] = [
+  'pebble', 'arrow', 'bolt', 'bullet', 'laser', 'boulder', 'stone', 'cannonball', 'shell', 'plasma',
+  'gourd', 'flask', 'vial', 'canister', 'nanite',
+];
+const PROJ_IX: Record<ProjKind, number> = {} as Record<ProjKind, number>;
+PROJ_KINDS.forEach((k, i) => { PROJ_IX[k] = i; });
+export { PROJ_IX };
+
+// beam styles
+export const BEAM_CONTRAIL = 0; // supersonic round: white smoke line that lingers
+export const BEAM_LASER = 1;    // bright line with a white core and a dark edge
+export const BEAM_RAIL = 2;     // future rail lance: wide mint beam
+export const BEAM_COLOR = 3;    // ability line in a ring colour (bCol indexes ringCols)
+
+// ring styles
+export const RING_SHOCK = 0;   // dust shock ring on the ground (blasts, boss steps)
+export const RING_PULSE = 1;   // coloured pulse ring (snare, heal), colour index into ringCols
+export const RING_SELECT = 2;  // bright white ring (tower placed / upgraded)
+
+/** Lookups the renderer provides (bound in its constructor). */
+export interface FxHost {
+  /** Tower whose centre is at (x, y) (shots start there), or null. */
+  towerAt(x: number, y: number): Tower | null;
+  /** Muzzle of a tower's current facing: out[0] = dx (tiles), out[1] = height (tiles, up positive). */
+  muzzle(t: Tower, out: Float32Array): void;
+  /** The world's age right now. */
+  worldAge(): AgeIx;
+}
+
+export interface TowerFxState { fire: number; place: number; upgrade: number; age: number; barrel: number }
+export interface SellFx { alive: boolean; t: number; x: number; y: number; type: TowerId; age: number; angle: number }
+
+let seed = 987654321;
+function rnd(): number {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+
+const GRAV = 9; // tiles / s^2 for falling bits (the board is seen from high above; this looks right)
+
+export class DayFx implements FxApi {
+  time = 0;
+  low = false;
+  host: FxHost | null = null;
+
+  // ---- particles (SoA) ----
+  pAlive = new Uint8Array(MAX_P); pKind = new Uint8Array(MAX_P); pCol = new Uint8Array(MAX_P);
+  px = new Float32Array(MAX_P); py = new Float32Array(MAX_P); pz = new Float32Array(MAX_P);
+  pvx = new Float32Array(MAX_P); pvy = new Float32Array(MAX_P); pvz = new Float32Array(MAX_P);
+  pLife = new Float32Array(MAX_P); pMax = new Float32Array(MAX_P);
+  pSize = new Float32Array(MAX_P); pGrow = new Float32Array(MAX_P); pDrag = new Float32Array(MAX_P);
+  private pCur = 0;
+  pCount = 0;
+
+  // ---- projectiles: ground start/end, heights, flight ----
+  jAlive = new Uint8Array(MAX_PROJ); jKind = new Uint8Array(MAX_PROJ);
+  jx0 = new Float32Array(MAX_PROJ); jy0 = new Float32Array(MAX_PROJ); jz0 = new Float32Array(MAX_PROJ);
+  jx1 = new Float32Array(MAX_PROJ); jy1 = new Float32Array(MAX_PROJ); jz1 = new Float32Array(MAX_PROJ);
+  jT = new Float32Array(MAX_PROJ); jDur = new Float32Array(MAX_PROJ); jArc = new Float32Array(MAX_PROJ);
+  private jCur = 0;
+
+  // ---- beams ----
+  bAlive = new Uint8Array(MAX_BEAMS); bStyle = new Uint8Array(MAX_BEAMS); bCol = new Uint8Array(MAX_BEAMS);
+  bx0 = new Float32Array(MAX_BEAMS); by0 = new Float32Array(MAX_BEAMS); bz0 = new Float32Array(MAX_BEAMS);
+  bx1 = new Float32Array(MAX_BEAMS); by1 = new Float32Array(MAX_BEAMS);
+  bW = new Float32Array(MAX_BEAMS); bLife = new Float32Array(MAX_BEAMS); bMax = new Float32Array(MAX_BEAMS);
+  private bCur = 0;
+
+  // ---- lightning ----
+  lAlive = new Uint8Array(MAX_BOLTS); lN = new Uint8Array(MAX_BOLTS); lStyle = new Uint8Array(MAX_BOLTS);
+  lLife = new Float32Array(MAX_BOLTS); lMax = new Float32Array(MAX_BOLTS); lSeed = new Uint16Array(MAX_BOLTS);
+  lPts = new Float32Array(MAX_BOLTS * BOLT_PTS * 2);
+  lZ0 = new Float32Array(MAX_BOLTS);
+  private lCur = 0;
+
+  // ---- rings ----
+  rAlive = new Uint8Array(MAX_RINGS); rStyle = new Uint8Array(MAX_RINGS); rCol = new Uint8Array(MAX_RINGS);
+  rx = new Float32Array(MAX_RINGS); ry = new Float32Array(MAX_RINGS);
+  rR = new Float32Array(MAX_RINGS); rLife = new Float32Array(MAX_RINGS); rMax = new Float32Array(MAX_RINGS);
+  private rCur = 0;
+  /** Colour strings of RING_PULSE rings, registered on first use (few distinct values). */
+  ringCols: string[] = [];
+  private ringIx = new Map<string, number>();
+
+  // ---- floating texts ----
+  xAlive = new Uint8Array(MAX_TEXTS);
+  xx = new Float32Array(MAX_TEXTS); xy = new Float32Array(MAX_TEXTS);
+  xLife = new Float32Array(MAX_TEXTS); xMax = new Float32Array(MAX_TEXTS);
+  xStr: string[] = new Array(MAX_TEXTS).fill('');
+  xKind: TextKind[] = new Array(MAX_TEXTS).fill('dmg');
+  xColor: string[] = new Array(MAX_TEXTS).fill('');
+  private xCur = 0;
+
+  // ---- towers ----
+  towers = new Map<number, TowerFxState>();
+  sells: SellFx[] = [];
+  private sCur = 0;
+
+  shakeAmt = 0;
+  leakFlash = 0;
+  bossFlash = 0;
+
+  /** World-age change announced by the simulation (consumed by the renderer, which starts the sweep). */
+  ageEvent = -1;
+
+  private mz = new Float32Array(2);
+
+  constructor() {
+    for (let i = 0; i < MAX_SELLS; i++) this.sells.push({ alive: false, t: 0, x: 0, y: 0, type: 'shooter', age: 0, angle: 0 });
+  }
+
+  clear(): void {
+    this.pAlive.fill(0); this.jAlive.fill(0); this.bAlive.fill(0); this.lAlive.fill(0);
+    this.rAlive.fill(0); this.xAlive.fill(0);
+    for (const s of this.sells) s.alive = false;
+    this.towers.clear();
+    this.shakeAmt = 0; this.leakFlash = 0; this.bossFlash = 0; this.pCount = 0;
+    this.ageEvent = -1;
+  }
+
+  // ---------- emitters ----------
+
+  p(kind: number, col: number, x: number, y: number, z: number, vx: number, vy: number, vz: number,
+    life: number, size: number, grow = 0, drag = 2): void {
+    const i = this.pCur;
+    this.pCur = i + 1 === MAX_P ? 0 : i + 1;
+    this.pAlive[i] = 1; this.pKind[i] = kind; this.pCol[i] = col;
+    this.px[i] = x; this.py[i] = y; this.pz[i] = z;
+    this.pvx[i] = vx; this.pvy[i] = vy; this.pvz[i] = vz;
+    this.pLife[i] = life; this.pMax[i] = life; this.pSize[i] = size; this.pGrow[i] = grow; this.pDrag[i] = drag;
+  }
+
+  /** n particles flung out radially (vz up by `up`). */
+  burst(kind: number, col: number, x: number, y: number, z: number, n: number, speed: number, up: number,
+    life: number, size: number, grow = 0, drag = 2): void {
+    if (this.low) n = Math.ceil(n / 2);
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.2832, s = speed * (0.35 + rnd() * 0.65);
+      this.p(kind, col, x, y, z, Math.cos(a) * s, Math.sin(a) * s * 0.8, up * (0.5 + rnd() * 0.7),
+        life * (0.6 + rnd() * 0.4), size * (0.7 + rnd() * 0.6), grow, drag);
+    }
+  }
+
+  puffs(col: number, x: number, y: number, z: number, n: number, spread: number, life: number, size: number, rise = 0.25): void {
+    if (this.low) n = Math.ceil(n / 2);
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.2832, r = spread * Math.sqrt(rnd());
+      this.p(K_PUFF, col, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, z, Math.cos(a) * spread * 0.8, Math.sin(a) * spread * 0.6,
+        rise * (0.6 + rnd() * 0.8), life * (0.7 + rnd() * 0.5), size * (0.7 + rnd() * 0.5), size * 1.2, 2.5);
+    }
+  }
+
+  proj(kind: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, dur: number, arc: number): void {
+    const i = this.jCur;
+    this.jCur = i + 1 === MAX_PROJ ? 0 : i + 1;
+    this.jAlive[i] = 1; this.jKind[i] = kind;
+    this.jx0[i] = x0; this.jy0[i] = y0; this.jz0[i] = z0; this.jx1[i] = x1; this.jy1[i] = y1; this.jz1[i] = z1;
+    this.jT[i] = 0; this.jDur[i] = dur; this.jArc[i] = arc;
+  }
+
+  addRing(style: number, col: number, x: number, y: number, r: number, life: number): void {
+    const i = this.rCur;
+    this.rCur = i + 1 === MAX_RINGS ? 0 : i + 1;
+    this.rAlive[i] = 1; this.rStyle[i] = style; this.rCol[i] = col;
+    this.rx[i] = x; this.ry[i] = y; this.rR[i] = r; this.rLife[i] = life; this.rMax[i] = life;
+  }
+
+  ringColor(c: string): number {
+    let i = this.ringIx.get(c);
+    if (i === undefined) { i = this.ringCols.length; if (i > 250) return 0; this.ringCols.push(c); this.ringIx.set(c, i); }
+    return i;
+  }
+
+  private addBeam(style: number, x0: number, y0: number, z0: number, x1: number, y1: number, w: number, life: number, col = 0): void {
+    const i = this.bCur;
+    this.bCur = i + 1 === MAX_BEAMS ? 0 : i + 1;
+    this.bAlive[i] = 1; this.bStyle[i] = style; this.bCol[i] = col;
+    this.bx0[i] = x0; this.by0[i] = y0; this.bz0[i] = z0; this.bx1[i] = x1; this.by1[i] = y1;
+    this.bW[i] = w; this.bLife[i] = life; this.bMax[i] = life;
+  }
+
+  /** Muzzle of the tower at (x, y) into mz (ground x, ground y, height), or the tile centre. */
+  private muzzleAt(x: number, y: number): Tower | null {
+    const t = this.host?.towerAt(x, y) ?? null;
+    if (t && this.host) {
+      this.host.muzzle(t, this.mz);
+    } else { this.mz[0] = 0; this.mz[1] = 0.35; }
+    return t;
+  }
+
+  private flash(t: Tower | null, x: number, y: number, z: number, age: number): void {
+    if (age >= 5) {
+      this.p(K_FLASH, FLASH_CYAN, x, y, z, 0, 0, 0, 0.07, 0.22);
+    } else if (age >= 3) {
+      this.p(K_FLASH, FLASH_FIRE, x, y, z, 0, 0, 0, 0.06, 0.24);
+      if (!this.low && rnd() < 0.5) this.p(K_PUFF, PUFF_SMOKE, x, y, z, 0, 0, 0.3, 0.45, 0.07, 0.25, 2);
+    }
+    if (t) { const f = this.towers.get(t.id); if (f) f.barrel++; }
+  }
+
+  // ---------- FxSink ----------
+
+  tracer(x0: number, y0: number, x1: number, y1: number, _color: string, look?: ShotLook, age?: AgeIx): void {
+    const t = this.muzzleAt(x0, y0);
+    const a = age !== undefined ? clampAge(age) : t ? towerAge(t) : 3;
+    const fam: Family = t ? towerFamily(t) : 'shooter';
+    this.fire(shotProj(look, a, fam), t, x0, y0, x1, y1, a);
+  }
+
+  private fire(kind: ProjKind, t: Tower | null, x0: number, y0: number, x1: number, y1: number, age: number): void {
+    const sx = x0 + this.mz[0], sz = this.mz[1];
+    const d = Math.hypot(x1 - sx, y1 - y0);
+    const k = PROJ_IX[kind];
+    switch (kind) {
+      case 'pebble': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.08, d / 11), 0.12 + d * 0.08); break;
+      case 'arrow': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.07, d / 15), 0.08 + d * 0.06); break;
+      case 'bolt': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.06, d / 24), 0.04 + d * 0.02); break;
+      case 'laser': this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.04, d / 30), 0); break;
+      default: this.proj(k, sx, y0, sz, x1, y1, 0.12, Math.max(0.035, d / 45), 0); break;
+    }
+    this.flash(t, sx, y0, sz, age);
+  }
+
+  beam(x0: number, y0: number, x1: number, y1: number, width: number, _color: string, look?: ShotLook, ageIn?: AgeIx): void {
+    const t = this.muzzleAt(x0, y0);
+    const age = ageIn !== undefined ? clampAge(ageIn) : t ? towerAge(t) : 4;
+    const kind = look === 'beam' ? 2 : look === 'tracer' ? 1 : look === 'bolt' || look === 'arrow' ? 0 : age <= 2 ? 0 : age <= 4 ? 1 : 2;
+    const sx = x0 + this.mz[0], sz = this.mz[1];
+    if (kind === 0) {
+      // ballista / arbalest bolt: a heavy bolt crossing the whole range, dust where it lands
+      const d = Math.hypot(x1 - sx, y1 - y0);
+      this.proj(PROJ_IX.bolt, sx, y0, sz, x1, y1, 0.05, Math.max(0.08, d / 26), 0.06 + d * 0.015);
+      this.puffs(PUFF_DUST, x1, y1, 0, 2, 0.1, 0.5, 0.12, 0.1);
+    } else if (kind === 1) {
+      this.addBeam(BEAM_CONTRAIL, sx, y0, sz, x1, y1, Math.max(0.05, width * 0.25), 0.55);
+      this.flash(t, sx, y0, sz, 3);
+      this.p(K_FLASH, FLASH_FIRE, sx, y0, sz, 0, 0, 0, 0.08, 0.36);
+      this.puffs(PUFF_SMOKE, sx, y0, sz, 2, 0.08, 0.6, 0.1, 0.2);
+    } else {
+      this.addBeam(BEAM_RAIL, sx, y0, sz, x1, y1, Math.max(0.12, width), 0.3);
+      this.p(K_FLASH, FLASH_CYAN, sx, y0, sz, 0, 0, 0, 0.1, 0.4);
+    }
+    // sparks along the line where it crosses the lane
+    const n = this.low ? 2 : 5;
+    for (let k = 0; k < n; k++) {
+      const f = 0.25 + rnd() * 0.75;
+      const a = rnd() * 6.2832, s = 0.6 + rnd() * 1.4;
+      this.p(K_SPARK, age >= 5 ? SPARK_WHITE : SPARK_HOT, sx + (x1 - sx) * f, y0 + (y1 - y0) * f, 0.1,
+        Math.cos(a) * s, Math.sin(a) * s, 0.5, 0.22, 0.06, 0, 4);
+    }
+  }
+
+  bolt(points: number[], _color: string): void {
+    const t = this.muzzleAt(points[0], points[1]);
+    const age = t ? towerAge(t) : 3;
+    const i = this.lCur;
+    this.lCur = i + 1 === MAX_BOLTS ? 0 : i + 1;
+    const n = Math.min(BOLT_PTS, points.length >> 1);
+    this.lAlive[i] = 1; this.lN[i] = n; this.lLife[i] = 0.16; this.lMax[i] = 0.16;
+    this.lStyle[i] = age >= 5 ? 2 : age === 4 ? 1 : 0;
+    this.lSeed[i] = (rnd() * 65535) | 0;
+    const o = i * BOLT_PTS * 2;
+    for (let k = 0; k < n * 2; k++) this.lPts[o + k] = points[k];
+    if (t) this.lPts[o] += this.mz[0];
+    this.lZ0[i] = t ? this.mz[1] : 0.3;
+    const sc = age >= 5 ? SPARK_WHITE : SPARK_VIOLET;
+    for (let k = 1; k < n; k++) {
+      const x = points[k * 2], y = points[k * 2 + 1];
+      if (!this.low || k % 2) this.burst(K_SPARK, sc, x, y, 0.15, 2, 2, 0.8, 0.2, 0.06, 0, 4);
+    }
+    this.p(K_FLASH, FLASH_WHITE, this.lPts[o], points[1], this.lZ0[i], 0, 0, 0, 0.1, 0.32);
+  }
+
+  ring(x: number, y: number, r: number, color: string): void {
+    const t = this.host?.towerAt(x, y) ?? null;
+    if (t && towerFamily(t) === 'snare') {
+      const age = towerAge(t);
+      // per form: tar ripple, net cast, caltrop scatter, wire whip, nitrogen mist, stasis bubble
+      const col = this.ringColor(SNARE_RING[age]);
+      this.addRing(RING_PULSE, col, x, y, r, 0.55);
+      const n = this.low ? 3 : 7;
+      for (let k = 0; k < n; k++) {
+        const a = rnd() * 6.2832, rr = r * (0.3 + rnd() * 0.7);
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+        if (age === 0) this.p(K_PUFF, PUFF_TAR, px, py, 0, 0, 0, 0, 0.6, 0.1, 0.08, 2);
+        else if (age <= 3) this.p(K_CHUNK, age === 1 ? CHUNK_WOOD : CHUNK_METAL, x, y, 0.3, Math.cos(a) * rr * 2.2, Math.sin(a) * rr * 2.2, 1.6, 0.5, 0.05, 0, 0.5);
+        else if (age === 4) this.p(K_PUFF, PUFF_FROST, px, py, 0.05, 0, 0, 0.1, 0.8, 0.14, 0.2, 2);
+        else this.p(K_GLINT, GLINT_CYAN, px, py, 0.1, 0, 0, 0.2, 0.5, 0.08, 0, 2);
+      }
+      return;
+    }
+    // heal pulses and other rings: a coloured pulse
+    this.addRing(RING_PULSE, this.ringColor(color), x, y, r, 0.45);
+  }
+
+  blast(x: number, y: number, r: number, _color: string): void {
+    const big = r > 1.2;
+    this.p(K_FIRE, 0, x, y, 0.1, 0, 0, 0.2, big ? 0.42 : 0.3, r * 0.55, r * 0.9, 0);
+    if (!this.low) this.p(K_FIRE, 0, x + (rnd() - 0.5) * r * 0.4, y + (rnd() - 0.5) * r * 0.3, 0.15, 0, 0, 0.3, 0.26, r * 0.35, r * 0.6, 0);
+    this.p(K_FLASH, FLASH_FIRE, x, y, 0.15, 0, 0, 0, 0.07, r * 0.9);
+    this.puffs(PUFF_DARK, x, y, 0.15, big ? 7 : 4, r * 0.45, big ? 1.4 : 1.0, r * 0.3, 0.35);
+    this.puffs(PUFF_DUST, x, y, 0, big ? 6 : 3, r * 0.6, 0.8, r * 0.25, 0.1);
+    this.burst(K_CHUNK, CHUNK_DIRT, x, y, 0.1, big ? 12 : 7, 2.2 * Math.max(0.6, r), 3.2, 0.9, 0.05, 0, 0.6);
+    this.burst(K_SPARK, SPARK_HOT, x, y, 0.15, big ? 10 : 5, 3 * Math.max(0.6, r), 1.2, 0.3, 0.07, 0, 3);
+    this.addRing(RING_SHOCK, 0, x, y, r * 1.1, 0.35);
+    this.p(K_SCORCH, SCORCH_BURN, x, y, 0, 0, 0, 0, big ? 3 : 1.8, r * 0.55, 0, 0);
+    this.shake(big ? 0.5 : 0.08);
+  }
+
+  hit(x: number, y: number, _color: string): void {
+    const n = this.low ? 1 : 2;
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.2832, s = 1 + rnd() * 1.5;
+      this.p(K_SPARK, SPARK_HOT, x, y, 0.12, Math.cos(a) * s, Math.sin(a) * s * 0.8, 0.8, 0.14, 0.05, 0, 5);
+    }
+    if (!this.low && rnd() < 0.4) this.p(K_PUFF, PUFF_DUST, x, y, 0.05, 0, 0, 0.15, 0.35, 0.06, 0.12, 2);
+  }
+
+  death(e: Enemy): void {
+    const world = this.host?.worldAge() ?? 0;
+    const age = enemyAge(e, world);
+    const u = enemyUnit(e);
+    const r = e.r;
+    if (u === 'boss' || e.boss) {
+      // series of chunky explosions and a big dust cloud
+      for (let k = 0; k < 4; k++) {
+        const ox = (rnd() - 0.5) * 0.8, oy = (rnd() - 0.5) * 0.6;
+        this.p(K_FIRE, 0, e.x + ox, e.y + oy, 0.2, 0, 0, 0.3, 0.45 + k * 0.08, 0.45, 0.9, 0);
+      }
+      this.p(K_FLASH, FLASH_WHITE, e.x, e.y, 0.3, 0, 0, 0, 0.12, 1.6);
+      this.puffs(PUFF_DARK, e.x, e.y, 0.2, 12, 0.7, 2.0, 0.45, 0.4);
+      this.puffs(PUFF_DUST, e.x, e.y, 0, 10, 1.0, 1.4, 0.4, 0.1);
+      this.burst(K_CHUNK, age >= 3 ? CHUNK_METAL : CHUNK_DARKRED, e.x, e.y, 0.2, 24, 4, 4.5, 1.4, 0.08, 0, 0.4);
+      this.burst(K_CHUNK, CHUNK_RED, e.x, e.y, 0.2, 14, 3, 4, 1.2, 0.07, 0, 0.4);
+      this.burst(K_SPARK, SPARK_HOT, e.x, e.y, 0.2, 20, 5, 2, 0.6, 0.1, 0, 2.5);
+      this.addRing(RING_SHOCK, 0, e.x, e.y, 2.4, 0.7);
+      this.p(K_SCORCH, SCORCH_BURN, e.x, e.y, 0, 0, 0, 0, 4, 1.1, 0, 0);
+      this.bossFlash = 1;
+      this.shake(1);
+      return;
+    }
+    const vehicle = age >= 3 && (u === 'runner' || u === 'splitter' || u === 'champion' || (age >= 4 && u === 'brute'));
+    if (vehicle) {
+      this.p(K_FIRE, 0, e.x, e.y, 0.1, 0, 0, 0.3, 0.3, r * 1.4, r * 2, 0);
+      this.puffs(PUFF_DARK, e.x, e.y, 0.1, 3, r, 1.1, r * 1.1, 0.35);
+      this.burst(K_CHUNK, CHUNK_METAL, e.x, e.y, 0.1, 6, 2.2, 3, 0.8, 0.05, 0, 0.5);
+      this.burst(K_CHUNK, CHUNK_RED, e.x, e.y, 0.1, 4, 2, 3, 0.8, 0.05, 0, 0.5);
+      this.p(K_SCORCH, SCORCH_BURN, e.x, e.y, 0, 0, 0, 0, 1.6, r * 1.6, 0, 0);
+      if (u === 'champion') this.shake(0.4);
+      return;
+    }
+    // a walker falls: dust, a few red bits, a dark stain that fades
+    const big = r > 0.16;
+    this.p(K_PUFF, PUFF_DUST, e.x, e.y, 0.05, 0, 0, 0.15, big ? 0.7 : 0.5, r * 1.1, r * 1.6, 2);
+    this.burst(K_CHUNK, CHUNK_RED, e.x, e.y, 0.12, big ? 6 : 3, 1.6, 2.2, 0.6, big ? 0.05 : 0.04, 0, 0.6);
+    if (!this.low) this.p(K_SCORCH, SCORCH_STAIN, e.x, e.y, 0, 0, 0, 0, big ? 1.4 : 0.9, r * 1.1, 0, 0);
+  }
+
+  spawn(e: Enemy): void {
+    // a boss or champion rolls in: a dust cloud and a ground thump
+    this.puffs(PUFF_DUST, e.x, e.y, 0, 10, 0.8, 1.4, 0.4, 0.15);
+    this.addRing(RING_SHOCK, 0, e.x, e.y, 1.8, 0.7);
+    this.bossFlash = Math.max(this.bossFlash, 0.6);
+    this.shake(0.5);
+  }
+
+  leak(e: Enemy): void {
+    this.leakFlash = 1;
+    this.puffs(PUFF_DUST, e.x, e.y, 0, 3, 0.3, 0.6, 0.18, 0.1);
+    this.burst(K_SPARK, SPARK_HOT, e.x, e.y, 0.2, 5, 2, 1, 0.3, 0.06, 0, 3);
+    this.shake(e.boss ? 0.8 : 0.25);
+  }
+
+  text(x: number, y: number, str: string, kind: TextKind, color?: string): void {
+    // coins for payouts (bare amounts only; sentences such as "WAVE 21 CLEAR +56" are banners)
+    const c0 = str.charCodeAt(0);
+    const bare = (c0 >= 48 && c0 <= 57) || (c0 === 43 && str.indexOf(' ') < 0);
+    if (kind === 'gold' && bare) this.coins(x, y, str);
+    if (this.low && kind === 'dmg' && rnd() < 0.5) return;
+    let ty = y - 0.2;
+    let near = 0;
+    for (let pass = 0; pass < 4; pass++) {
+      let hit = false;
+      for (let k = 0; k < MAX_TEXTS; k++) {
+        if (!this.xAlive[k] || this.xMax[k] - this.xLife[k] > 0.35) continue;
+        if (Math.abs(this.xx[k] - x) < 0.45 && Math.abs(this.xy[k] - ty) < 0.24) { hit = true; break; }
+      }
+      if (!hit) break;
+      near++;
+      ty -= 0.26;
+    }
+    if (near >= 3 && kind === 'dmg') return;
+    const i = this.xCur;
+    this.xCur = (i + 1) % MAX_TEXTS;
+    this.xAlive[i] = 1;
+    this.xx[i] = x + (rnd() - 0.5) * 0.2; this.xy[i] = ty;
+    const life = kind === 'crit' ? 0.9 : kind === 'info' ? 1.3 : kind === 'gold' ? 1.0 : 0.6;
+    this.xLife[i] = life; this.xMax[i] = life;
+    this.xStr[i] = kind === 'gold' && c0 >= 48 && c0 <= 57 ? '+' + str : str;
+    this.xKind[i] = kind;
+    this.xColor[i] = color ?? '';
+  }
+
+  private coins(x: number, y: number, str: string): void {
+    let v = 0;
+    for (let k = 0; k < str.length; k++) { const c = str.charCodeAt(k); if (c >= 48 && c <= 57) v = v * 10 + c - 48; else if (c === 46) break; }
+    const n = Math.min(this.low ? 3 : 7, 1 + Math.floor(Math.log2(1 + v)));
+    for (let k = 0; k < n; k++) {
+      const a = rnd() * 6.2832, s = 0.5 + rnd() * 0.9;
+      this.p(K_COIN, 0, x, y, 0.25, Math.cos(a) * s, Math.sin(a) * s * 0.7, 2.4 + rnd() * 1.4, 0.9 + rnd() * 0.3, 0.075, 0, 0.8);
+    }
+    if (!this.low) this.p(K_GLINT, GLINT_GOLD, x, y, 0.4, 0, 0, 0.4, 0.4, 0.14, 0, 1);
+  }
+
+  shake(amount: number): void { this.shakeAmt = Math.min(1, Math.max(this.shakeAmt, amount)); }
+
+  /** The world advanced: the renderer starts the board sweep. */
+  worldAge(age: AgeIx, _wave: number): void { this.ageEvent = age; }
+
+  /**
+   * One-shot ability visual. Ids are 'family.path.tier'; this draws a family-flavoured burst (ring in the
+   * role colour plus the family's particles) and, for line effects, a coloured line. Specific ids can get
+   * their own look here later without touching the simulation.
+   */
+  ability(tier: string, x: number, y: number, x1: number, y1: number, r: number, _src: Tower | null): void {
+    let fam = this.abilityFam.get(tier);
+    if (fam === undefined) {
+      const f = tier.slice(0, tier.indexOf('.')) as Family;
+      fam = FAMILY_IX[f] === undefined ? 'shooter' : f;
+      this.abilityFam.set(tier, fam);
+    }
+    const rr = r > 0 ? r : 0.8;
+    if (x1 !== x || y1 !== y) this.addBeam(BEAM_COLOR, x, y, 0.15, x1, y1, Math.max(0.08, rr * 0.3), 0.45, this.ringColor(ROLE[fam]));
+    this.addRing(RING_PULSE, this.ringColor(ROLE[fam]), x, y, rr, 0.5);
+    const n = this.low ? 4 : 9;
+    switch (fam) {
+      case 'snare': this.burst(K_SHARD, 0, x, y, 0.2, n, 1.6 * rr, 2, 0.7, 0.07, 0, 1); this.puffs(PUFF_FROST, x, y, 0.05, 4, rr * 0.5, 0.8, 0.2, 0.15); break;
+      case 'plague': this.puffs(PUFF_GAS, x, y, 0.05, 6, rr * 0.5, 1.0, 0.22, 0.2); this.burst(K_BUBBLE, 0, x, y, 0.1, n, 0.6, 0.8, 0.8, 0.05, 0, 1.5); break;
+      case 'storm': this.burst(K_SPARK, SPARK_VIOLET, x, y, 0.2, n * 2, 3 * rr, 1.5, 0.35, 0.07, 0, 3); break;
+      case 'treasury': this.burst(K_COIN, 0, x, y, 0.3, n, 1.2, 3, 0.9, 0.075, 0, 0.8); break;
+      case 'bombard': this.blast(x, y, rr, ''); break;
+      case 'rally': case 'marksman': this.burst(K_GLINT, fam === 'rally' ? GLINT_WHITE : GLINT_CYAN, x, y, 0.3, n, 1.2 * rr, 1.5, 0.7, 0.09, 0, 1.2); break;
+      default: this.burst(K_SPARK, SPARK_HOT, x, y, 0.2, n, 2.5 * rr, 1.2, 0.3, 0.07, 0, 3); break;
+    }
+  }
+  private abilityFam = new Map<string, Family>();
+
+  towerEvent(t: Tower, kind: TowerEvent): void {
+    let f = this.towers.get(t.id);
+    if (!f) { f = { fire: -9, place: -9, upgrade: -9, age: -9, barrel: 0 }; this.towers.set(t.id, f); }
+    const fam = towerFamily(t);
+    const age = towerAge(t);
+    switch (kind) {
+      case 'fire': {
+        f.fire = this.time;
+        if (fam === 'bombard' || fam === 'plague') {
+          // launch: cannons flash and smoke, throwing arms kick up dust
+          if (this.host) this.host.muzzle(t, this.mz); else { this.mz[0] = 0; this.mz[1] = 0.4; }
+          const mx = t.x + this.mz[0], mz = this.mz[1];
+          if (fam === 'bombard' && age >= 3 && age <= 4) {
+            this.p(K_FLASH, FLASH_FIRE, mx, t.y, mz, 0, 0, 0, 0.08, 0.45);
+            this.puffs(PUFF_SMOKE, mx, t.y, mz, 4, 0.15, 0.9, 0.16, 0.3);
+            this.shake(0.05);
+          } else if (age >= 5) {
+            this.p(K_FLASH, FLASH_CYAN, mx, t.y, mz, 0, 0, 0, 0.1, 0.4);
+          } else {
+            this.puffs(PUFF_DUST, t.x, t.y + 0.2, 0, 2, 0.2, 0.5, 0.12, 0.08);
+          }
+        }
+        break;
+      }
+      case 'place':
+        f.place = this.time;
+        this.puffs(PUFF_DUST, t.x, t.y + 0.1, 0, 8, 0.45, 0.7, 0.18, 0.1);
+        this.burst(K_CHUNK, CHUNK_DIRT, t.x, t.y, 0.05, 5, 1.4, 1.8, 0.5, 0.04, 0, 0.8);
+        this.addRing(RING_SHOCK, 0, t.x, t.y, 0.7, 0.35);
+        break;
+      case 'pick':
+        this.burst(K_GLINT, GLINT_GOLD, t.x, t.y, 0.5, this.low ? 4 : 8, 1.1, 1.8, 0.8, 0.09, 0, 1.2);
+        this.addRing(RING_PULSE, this.ringColor('#FFD23F'), t.x, t.y, 0.8, 0.45);
+        break;
+      case 'tier':
+      case 'upgrade':
+        f.upgrade = this.time;
+        this.addRing(RING_SELECT, 0, t.x, t.y, 0.55, 0.3);
+        for (let k = 0; k < (this.low ? 3 : 6); k++) {
+          const a = rnd() * 6.2832;
+          this.p(K_GLINT, GLINT_WHITE, t.x + Math.cos(a) * 0.3, t.y + Math.sin(a) * 0.2, 0.2 + rnd() * 0.3, 0, 0, 0.9, 0.5, 0.08, 0, 1);
+        }
+        break;
+      case 'advance':
+        // the Advance: the form morphs inside a burst of light, dust and gold
+        f.age = this.time;
+        this.p(K_FLASH, FLASH_WHITE, t.x, t.y, 0.4, 0, 0, 0, 0.25, 1.1);
+        this.addRing(RING_SELECT, 0, t.x, t.y, 1.2, 0.6);
+        this.addRing(RING_SHOCK, 0, t.x, t.y, 1.4, 0.6);
+        this.puffs(PUFF_WHITE, t.x, t.y, 0.1, 10, 0.5, 0.9, 0.22, 0.4);
+        this.burst(K_GLINT, GLINT_GOLD, t.x, t.y, 0.4, 14, 1.6, 2.2, 0.9, 0.1, 0, 1.2);
+        this.burst(K_CHUNK, CHUNK_STONE, t.x, t.y, 0.2, 6, 1.6, 2.5, 0.6, 0.05, 0, 0.6);
+        this.shake(0.2);
+        break;
+      case 'sell': {
+        const s = this.sells[this.sCur];
+        this.sCur = (this.sCur + 1) % MAX_SELLS;
+        s.alive = true; s.t = 0; s.x = t.x; s.y = t.y; s.type = t.type; s.age = age; s.angle = t.angle;
+        this.puffs(PUFF_DUST, t.x, t.y, 0, 9, 0.45, 0.9, 0.2, 0.15);
+        this.burst(K_CHUNK, CHUNK_STONE, t.x, t.y, 0.2, 6, 1.6, 2.4, 0.6, 0.05, 0, 0.6);
+        this.towers.delete(t.id);
+        break;
+      }
+    }
+  }
+
+  // ---------- update ----------
+
+  update(dt: number): void {
+    if (dt <= 0) return;
+    this.time += dt;
+    let n = 0;
+    for (let i = 0; i < MAX_P; i++) {
+      if (!this.pAlive[i]) continue;
+      const l = this.pLife[i] - dt;
+      if (l <= 0) { this.pAlive[i] = 0; continue; }
+      this.pLife[i] = l;
+      const kind = this.pKind[i];
+      const k = Math.max(0, 1 - this.pDrag[i] * dt);
+      this.pvx[i] *= k; this.pvy[i] *= k;
+      this.px[i] += this.pvx[i] * dt; this.py[i] += this.pvy[i] * dt;
+      if (kind === K_CHUNK || kind === K_COIN || kind === K_SHARD || kind === K_SPARK) {
+        let vz = this.pvz[i] - GRAV * dt;
+        let z = this.pz[i] + vz * dt;
+        if (z < 0) {
+          z = 0;
+          if (vz < -0.8 && kind !== K_SPARK) { vz = -vz * 0.35; this.pvx[i] *= 0.5; this.pvy[i] *= 0.5; }
+          else { vz = 0; this.pvx[i] *= 0.6; this.pvy[i] *= 0.6; }
+        }
+        this.pvz[i] = vz; this.pz[i] = z;
+      } else {
+        this.pz[i] += this.pvz[i] * dt;
+        this.pvz[i] *= k;
+        this.pSize[i] += this.pGrow[i] * dt;
+      }
+      n++;
+    }
+    this.pCount = n;
+    for (let i = 0; i < MAX_PROJ; i++) {
+      if (!this.jAlive[i]) continue;
+      const t = (this.jT[i] += dt);
+      if (t >= this.jDur[i]) {
+        this.jAlive[i] = 0;
+        this.land(i);
+      }
+    }
+    for (let i = 0; i < MAX_BEAMS; i++) if (this.bAlive[i] && (this.bLife[i] -= dt) <= 0) this.bAlive[i] = 0;
+    for (let i = 0; i < MAX_BOLTS; i++) if (this.lAlive[i] && (this.lLife[i] -= dt) <= 0) this.lAlive[i] = 0;
+    for (let i = 0; i < MAX_RINGS; i++) if (this.rAlive[i] && (this.rLife[i] -= dt) <= 0) this.rAlive[i] = 0;
+    for (let i = 0; i < MAX_TEXTS; i++) {
+      if (!this.xAlive[i]) continue;
+      if ((this.xLife[i] -= dt) <= 0) { this.xAlive[i] = 0; continue; }
+      this.xy[i] -= dt * (this.xKind[i] === 'crit' ? 0.5 : 0.7);
+    }
+    for (const s of this.sells) if (s.alive && (s.t += dt) > 0.45) s.alive = false;
+    this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.2);
+    this.leakFlash = Math.max(0, this.leakFlash - dt * 1.6);
+    this.bossFlash = Math.max(0, this.bossFlash - dt * 2);
+  }
+
+  /** A direct shot arrives: a small puff or spark where it lands. */
+  private land(i: number): void {
+    if (this.low) return;
+    const k = PROJ_KINDS[this.jKind[i]];
+    const x = this.jx1[i], y = this.jy1[i];
+    if (k === 'pebble' || k === 'arrow' || k === 'bolt') { if (rnd() < 0.35) this.p(K_PUFF, PUFF_DUST, x, y, 0.03, 0, 0, 0.1, 0.35, 0.05, 0.1, 2); }
+    else if (k === 'laser') { if (rnd() < 0.5) this.p(K_GLINT, GLINT_CYAN, x, y, 0.12, 0, 0, 0, 0.15, 0.08, 0, 0); }
+  }
+}
+
+/** Snare pulse colours per age: tar, net hemp, caltrop iron, barbed wire, nitrogen frost, stasis cyan. */
+const SNARE_RING = ['#3A2A1E', '#C9A25E', '#6E7480', '#8A8F98', '#BFEFFF', '#5FF2FF'];

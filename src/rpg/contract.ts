@@ -1,0 +1,319 @@
+// The tower RPG's data contract. Owner: the lead. Read concept/docs/VISION.md and TOWER_RPG_DESIGN.md first.
+// Everyone codes against this file; ask the lead before changing it (additions as optional fields are fine).
+//
+// The shape in short:
+// - A tower has ONE weapon (its primary mastery) and its tree `p:<weapon>`.
+// - It may unlock ONE secondary mastery S (another weapon). That opens the tree `s:<S>` (the same for every
+//   primary: it grows S's signature mechanic) and the pairing's hybrid tree `x:<P>+<S>`.
+// - What S's mechanic does on THIS primary attack is the pairing's business (PairDef): its gateway effect and
+//   its hybrid nodes. Pairings are directional: gunner+arc is not arc+gunner.
+// - All numbers are stats. A node's rank carries modifiers (Mod) on stats; mechanics are switched on by nodes
+//   and their parameters are stats too. One evaluator (src/rpg/model.ts) derives a tower's sheet from its build;
+//   the screens and the fight both use it.
+
+/* ---------- weapons ---------- */
+
+export const WEAPON_IDS = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'] as const;
+export type WeaponId = (typeof WEAPON_IDS)[number];
+
+/** Candidates for later. They appear in the roster as "later" and have no data. */
+export const LATER_WEAPONS = [
+  { id: 'mortar', name: 'Mortar' }, { id: 'scattergun', name: 'Scattergun' }, { id: 'plasma', name: 'Plasma' },
+  { id: 'pulse', name: 'Pulse' }, { id: 'stream', name: 'Stream' }, { id: 'drone', name: 'Drone' },
+  { id: 'field', name: 'Field' }, { id: 'mine', name: 'Mine' },
+] as const;
+
+export type PairId = `${WeaponId}+${WeaponId}`;
+export type TreeId = `p:${WeaponId}` | `s:${WeaponId}` | `x:${PairId}`;
+/** `<tree>/<slug>`, for example 'p:gunner/fire-rate', 's:arc/gateway', 'x:gunner+arc/thunderstorm'. Unique. */
+export type NodeId = string;
+
+/** The primary paths and their keystones are fixed here so that pairings can refer to them.
+ *  Path ids are used in NodeDef.path; the keystone of path P in weapon W is the node `p:<W>/<keystone>`. */
+export const PATHS: Record<WeaponId, readonly { id: string; name: string; keystone: string; keystoneName: string }[]> = {
+  gunner: [
+    { id: 'rapid', name: 'Rapid Fire', keystone: 'gatling', keystoneName: 'Gatling' },
+    { id: 'heavy', name: 'Heavy Fire', keystone: 'autocannon', keystoneName: 'Autocannon' },
+    { id: 'precision', name: 'Precision', keystone: 'sniper', keystoneName: 'Sniper' },
+  ],
+  cannon: [
+    { id: 'heavy', name: 'Heavy Shells', keystone: 'heavy-artillery', keystoneName: 'Heavy Artillery' },
+    { id: 'cluster', name: 'Cluster', keystone: 'cluster-cannon', keystoneName: 'Cluster Cannon' },
+    { id: 'siege', name: 'Siege', keystone: 'siege-cannon', keystoneName: 'Siege Cannon' },
+  ],
+  missile: [
+    { id: 'swarm', name: 'Swarm', keystone: 'swarm-launcher', keystoneName: 'Swarm Launcher' },
+    { id: 'cruise', name: 'Warhead', keystone: 'cruise-missile', keystoneName: 'Cruise Missile' },
+    { id: 'seeker', name: 'Guidance', keystone: 'seeker-battery', keystoneName: 'Seeker Battery' },
+  ],
+  railgun: [
+    { id: 'velocity', name: 'Velocity', keystone: 'hypervelocity', keystoneName: 'Hypervelocity' },
+    { id: 'mass', name: 'Mass', keystone: 'mass-driver', keystoneName: 'Mass Driver' },
+    { id: 'multi', name: 'Rails', keystone: 'multi-rail', keystoneName: 'Multi-Rail' },
+  ],
+  arc: [
+    { id: 'chain', name: 'Chaining', keystone: 'chain-lightning', keystoneName: 'Chain Lightning' },
+    { id: 'voltage', name: 'Voltage', keystone: 'high-voltage', keystoneName: 'High Voltage' },
+    { id: 'network', name: 'Network', keystone: 'tesla-network', keystoneName: 'Tesla Network' },
+  ],
+  beam: [
+    { id: 'focus', name: 'Focus', keystone: 'focused-laser', keystoneName: 'Focused Laser' },
+    { id: 'sweep', name: 'Sweep', keystone: 'sweeping-laser', keystoneName: 'Sweeping Laser' },
+    { id: 'pulse', name: 'Pulse', keystone: 'pulsed-laser', keystoneName: 'Pulsed Laser' },
+  ],
+};
+
+/* ---------- stats ---------- */
+
+/** A stat id. Core stats (below) exist on every weapon. Others are declared by the weapon, secondary tree or
+ *  pairing that owns them, with the owner as prefix: 'gunner.spinMax', 'arc.jumps', 'gunner+arc.chargePerHit'. */
+export type StatId = string;
+
+export interface StatDef {
+  id: StatId;
+  label: string;
+  /** Printed after the number: '/s', '%', 'x', 's', '' ... Range is in range units (RANGE_UNITS_PER_TILE). */
+  unit?: string;
+  /** Decimals when printed. Default 0. */
+  digits?: number;
+  /** Value before any modifier, for stats that are not in WeaponDef.base (mechanic parameters). */
+  base?: number;
+  lowerIsBetter?: boolean;
+  /** True for anything that is not guaranteed on every attack (chains, areas, stacks, procs). Such stats are
+   *  shown apart from the direct numbers and never enter direct DPS. */
+  conditional?: boolean;
+}
+
+/** On every weapon. `dps` is derived by the model: damage x rate for weapons that fire shots; a weapon whose
+ *  direct damage works differently (a continuous beam) says how in WeaponDef.directDps. */
+export const CORE_STATS: readonly StatDef[] = [
+  { id: 'damage', label: 'Damage' },
+  { id: 'rate', label: 'Fire rate', unit: '/s', digits: 1 },
+  { id: 'range', label: 'Range', digits: 1 },
+  { id: 'crit', label: 'Crit chance', unit: '%' },
+  { id: 'critMult', label: 'Crit damage', unit: 'x', digits: 1 },
+];
+export const RANGE_UNITS_PER_TILE = 4;
+
+/** value of a stat = (base + sum of 'add') x (1 + sum of 'pct' / 100) x product of 'mul'. */
+export interface Mod { stat: StatId; op: 'add' | 'pct' | 'mul'; value: number }
+
+/* ---------- mechanics ---------- */
+
+/** A named behaviour of the attack that a node switches on (spin-up, piercing, charge and discharge ...).
+ *  The fight implements it by id; its numbers are stats, so screens can show and compare them. */
+export interface MechanicDef {
+  id: string;        // same prefix rule as stats: 'gunner.spinUp', 'arc.chain', 'gunner+arc.thunderstorm'
+  name: string;
+  /** One or two plain sentences: what it does. Use {stat.id} to print a stat's current value. */
+  text: string;
+  /** Its parameters, in the order to show them. */
+  stats: StatId[];
+}
+
+/* ---------- nodes ---------- */
+
+export type NodeKind =
+  | 'attribute'        // a number goes up: 1 point per rank
+  | 'mechanic'         // adds or changes a behaviour: 1 to 3 points per rank
+  | 'gateway'          // first node of a secondary tree: 2 points
+  | 'keystone'         // specialization: transforms the weapon (primary) or the lent mechanic (secondary): 4 to 5
+  | 'hybrid'           // in a pairing's tree: ties both trees together: 2 to 5
+  | 'hybridKeystone';  // in a pairing's tree: the big transformation: 4 to 5, exclusive within the pairing
+
+/** Icon names the tree view can draw. Use the closest; ask the lead for a new one rather than inventing. */
+export type GlyphId =
+  | WeaponId
+  | 'damage' | 'rate' | 'range' | 'crit' | 'critDamage' | 'speed' | 'pierce' | 'armor' | 'blast' | 'radius'
+  | 'split' | 'multi' | 'homing' | 'chain' | 'charge' | 'focus' | 'heat' | 'spin' | 'ammo' | 'reload'
+  | 'target' | 'mark' | 'stagger' | 'burn' | 'shock' | 'pull' | 'trail' | 'lock' | 'overload' | 'shield'
+  | 'duration' | 'cooldown' | 'gateway' | 'star';
+
+export type Req =
+  | { node: NodeId; rank?: number }                       // that node at that rank (default 1)
+  | { tree: TreeId; path?: string; points: number }       // points spent in a tree, or in one path of it
+  | { level: number };                                    // tower level
+
+export interface RankDef {
+  /** The node's WHOLE effect at this rank, in plain words with its numbers ("Fire rate +30%"). */
+  text: string;
+  /** The node's WHOLE modifiers at this rank (not the step from the rank before). */
+  mods?: Mod[];
+}
+
+export interface NodeDef {
+  id: NodeId;
+  kind: NodeKind;
+  name: string;
+  glyph: GlyphId;
+  /** Primary and secondary trees: the path this node belongs to (a PATHS id, or the secondary tree's own path
+   *  ids). Root and shared nodes have none. */
+  path?: string;
+  /** Place in its tree's grid for the tree view. Columns 0..5 (halves allowed), rows from 0 at the top.
+   *  Primary trees: root in row 0, the three paths side by side two columns each, keystones in the last row. */
+  col: number;
+  row: number;
+  /** One entry per rank, 1 to 5 ranks. */
+  ranks: RankDef[];
+  /** Skill points for each rank; same length as `ranks`. */
+  cost: number[];
+  /** All must hold. A link drawn in the tree comes from each `node` requirement. */
+  requires?: Req[];
+  /** Exclusivity group: a tower owns at most one node of a group ('p:gunner/spec', 'x:gunner+arc/keystone'). */
+  exclusive?: string;
+  /** Mechanics this node switches on (from its first rank). */
+  grants?: string[];
+  /** What the tower gives up, in plain words, when the node has a price beyond points. The numbers of the
+   *  trade-off are ordinary mods in `ranks`. */
+  tradeoff?: string;
+}
+
+/* ---------- weapons and pairings ---------- */
+
+export interface WeaponDef {
+  id: WeaponId;
+  name: string;
+  /** One line under the name ("A versatile ballistic tower with high sustained damage."). */
+  line: string;
+  /** How the attack reaches the enemy, in the fight's terms. */
+  delivery: 'projectile' | 'shell' | 'homing' | 'pierce' | 'chain' | 'beam';
+  /** Base values of the core stats and of its own stats at level 1, before any node. */
+  base: Record<StatId, number>;
+  /** Its own stats beyond the core ones. */
+  stats: StatDef[];
+  mechanics: MechanicDef[];
+  /** How direct DPS is computed if not damage x rate (plain words for the sheet, and a formula id the model knows). */
+  directDps?: { formula: 'shots' | 'continuous'; note: string };
+  /** The tree p:<id>. */
+  primary: NodeDef[];
+  /** This weapon AS A SECONDARY mastery: what it lends, and the tree s:<id>. `nodes[0]` is the gateway. */
+  secondary: {
+    /** The signature mechanic in a few words ("Chaining: hits spread to nearby enemies"). */
+    signature: string;
+    /** Two short paths of the secondary tree. */
+    paths: { id: string; name: string }[];
+    stats: StatDef[];
+    mechanics: MechanicDef[];
+    nodes: NodeDef[];
+  };
+  /** True while a file is only a placeholder. */
+  stub?: boolean;
+}
+
+export interface PairDef {
+  id: PairId;
+  primary: WeaponId;
+  secondary: WeaponId;
+  /** The combination's name in mastery selection ("Conductive Ammunition"). */
+  name: string;
+  /** What the secondary's mechanic does on THIS primary attack, in one or two sentences. */
+  text: string;
+  /** Its tactical role in one line. */
+  role: string;
+  /** Two or three short preview lines ("Chains damage to nearby enemies"). */
+  bullets: string[];
+  /** What the gateway gives at once on this primary. */
+  gateway: { text: string; mods?: Mod[]; grants?: string[] };
+  stats: StatDef[];
+  mechanics: MechanicDef[];
+  /** The tree x:<id>: hybrid nodes, and one to three hybridKeystones that share one exclusive group. */
+  nodes: NodeDef[];
+}
+
+/* ---------- rules ---------- */
+
+export interface RpgRules {
+  levelCap: number;                 // 40
+  pointsPerLevel: number;           // 1; a new tower is level 1 with 1 point
+  /** Experience to go from `level` to the next. */
+  xpToNext(level: number): number;
+  /** What every level gives by itself, on every weapon. */
+  perLevel: Mod[];
+  gateway: { cost: number; level: number };       // 2 points, from level 8
+  keystoneLevel: number;                          // primary and secondary keystones: 12
+  hybridKeystoneLevel: number;                    // 20
+}
+
+/* ---------- a tower's build ---------- */
+
+export interface TowerBuild {
+  weapon: WeaponId;
+  level: number;
+  xp: number;
+  /** Rank owned per node; absent means 0. */
+  ranks: Record<NodeId, number>;
+  secondary: WeaponId | null;
+}
+
+/* ---------- what the model gives the screens and the fight (src/rpg/model.ts) ---------- */
+
+export interface StatLine {
+  id: StatId;
+  label: string;
+  value: number;
+  /** Printed with unit and digits ("11.5/s"). */
+  text: string;
+  conditional: boolean;
+}
+
+export interface Sheet {
+  build: TowerBuild;
+  weapon: WeaponDef;
+  /** The primary specialization it owns (a PATHS entry), or null. */
+  spec: { id: string; name: string; keystoneName: string } | null;
+  pair: PairDef | null;
+  /** The hybrid keystone it owns, or null. */
+  synergy: NodeDef | null;
+  pointsTotal: number;
+  pointsSpent: number;
+  pointsFree: number;
+  /** Direct numbers: dps first, then the core stats, then the weapon's own unconditional stats. */
+  lines: StatLine[];
+  /** Mechanics that are switched on, each with its parameters. */
+  mechanics: { def: MechanicDef; text: string; lines: StatLine[] }[];
+  /** Raw values for the fight. */
+  stats: Record<StatId, number>;
+  has: Record<string, boolean>;
+}
+
+export type NodeState =
+  | 'maxed' | 'owned'          // owned and more ranks to buy = 'owned'
+  | 'available'                // can be bought now
+  | 'unaffordable'             // requirements met, not enough points
+  | 'locked'                   // a requirement is missing
+  | 'excluded';                // another node of its exclusive group is owned
+
+export interface OfferLine {
+  id: StatId;
+  label: string;
+  before: string;
+  after: string;
+  /** "+15%", "-0.5 s", "" when unchanged. */
+  delta: string;
+  /** For the tower: better, worse or the same (respects lowerIsBetter). */
+  dir: 'up' | 'down' | 'same';
+  conditional: boolean;
+}
+
+export interface Offer {
+  node: NodeDef;
+  state: NodeState;
+  rankNow: number;
+  rankMax: number;
+  /** Cost of the next rank, or 0 when maxed. */
+  cost: number;
+  can: boolean;
+  /** Plain sentences, one per thing in the way ("Needs 8 points in Rapid Fire (you have 5)"). */
+  blockers: string[];
+  /** The next rank's effect; when maxed, the current one. */
+  text: string;
+  /** Every rank with its text, for "next level" and "max level". */
+  ranks: { rank: number; text: string; cost: number; owned: boolean }[];
+  /** dps and all core stats (changed or not), then every other stat that changes. */
+  lines: OfferLine[];
+  /** Mechanics this rank switches on. */
+  gains: MechanicDef[];
+  tradeoff: string;
+  pointsFree: number;
+  pointsAfter: number;
+}

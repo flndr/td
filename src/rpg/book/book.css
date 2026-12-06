@@ -209,7 +209,7 @@ p + p { margin-top: 10px; }
 .bk-phead text { font-size: 13px; font-weight: 700; fill: var(--text); letter-spacing: 0.02em; }
 .t-p .bk-phead rect { stroke: rgba(58, 216, 255, 0.6); }
 .t-s .bk-phead rect { stroke: rgba(185, 135, 255, 0.6); }
-.bk-hit { fill: transparent; }
+.bk-thit { fill: transparent; }
 .bk-tn { cursor: pointer; outline: none; }
 .bk-shape { stroke-width: 2.2; fill: #0e1a2f; }
 .t-p .bk-shape { stroke: var(--cyan); }

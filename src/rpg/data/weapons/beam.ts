@@ -93,7 +93,7 @@ const ROOT = 'p:beam/root';
 
 const primary: NodeDef[] = [
   { id: ROOT, kind: 'mechanic', name: 'Beam Emitter', glyph: 'beam', col: 2.5, row: 0,
-    ranks: [{ text: 'A continuous beam on one target. Focus: damage +10% a second on the same target, up to +60%.' }],
+    ranks: [{ text: 'A continuous beam on one target. Focus: damage +10% a second on the same target, up to +60%' }],
     cost: [1], grants: ['beam.focus'] },
 
   /* ---------- Focus: the ramp that keeps climbing (cols 0-1) ---------- */
@@ -286,7 +286,7 @@ const secMechanics: MechanicDef[] = [
 const secNodes: NodeDef[] = [
   { id: GATEWAY, kind: 'gateway', name: 'Beam Mastery', glyph: 'gateway', col: 2.5, row: 0,
     requires: [{ level: 8 }], cost: [2], grants: ['beam.lock'],
-    ranks: [{ text: 'Focus Lock: staying on one target fills Lock in 4 s; switching target empties it. What a full Lock gives depends on the primary weapon.' }] },
+    ranks: [{ text: 'Focus Lock: staying on one target fills Lock in 4 s; switching target empties it. What a full Lock gives depends on the primary weapon' }] },
 
   /* ---------- Intensity: a stronger, faster Lock ---------- */
   { id: 's:beam/quick-lock', kind: 'attribute', name: 'Quick Lock', glyph: 'speed', path: 'intensity', col: 1, row: 1,
@@ -325,7 +325,7 @@ const secNodes: NodeDef[] = [
   /* ---------- Keystones: specialise the Lock ---------- */
   { id: 's:beam/singularity-lens', kind: 'keystone', name: 'Singularity Lens', glyph: 'target', col: 1.5, row: 4,
     requires: [{ tree: S, path: 'intensity', points: 4 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.singularity'],
-    ranks: [{ text: 'Lock strength +60%, but Lock takes 1 s longer to fill and switching target always empties it.',
+    ranks: [{ text: 'Lock strength +60%, but Lock takes 1 s longer to fill and switching target always empties it',
       mods: [
         { stat: 'beam.lockPower', op: 'add', value: 60 },
         { stat: 'beam.lockTime', op: 'add', value: 1 },
@@ -334,7 +334,7 @@ const secNodes: NodeDef[] = [
     tradeoff: 'Slower to fill (+1 s) and nothing is kept on a switch: only for towers that stay on one enemy.' },
   { id: 's:beam/split-focus', kind: 'keystone', name: 'Split Focus', glyph: 'split', col: 3.5, row: 4,
     requires: [{ tree: S, path: 'persistence', points: 4 }, LV_KEY], cost: [4], exclusive: 's:beam/spec', grants: ['beam.splitFocus'],
-    ranks: [{ text: 'Lock is held on up to 3 enemies at once; coming back to one resumes its Lock. Lock strength x0.75.',
+    ranks: [{ text: 'Lock is held on up to 3 enemies at once; coming back to one resumes its Lock. Lock strength x0.75',
       mods: [
         { stat: 'beam.lockTargets', op: 'add', value: 2 },
         { stat: 'beam.lockPower', op: 'mul', value: 0.75 },
@@ -388,7 +388,7 @@ const cannon: PairDef = {
   role: 'Turns long beam contact into explosions: tough enemies in packs.',
   bullets: ['Beam contact builds pressure in each enemy', 'Full pressure: the enemy ruptures in a blast', 'Survivors refill and rupture again'],
   gateway: {
-    text: 'An enemy under the beam for 4 s ruptures: a blast of 150% of the beam\'s damage per second hits it and every enemy within 6 range. Then it fills again.',
+    text: 'An enemy under the beam for 4 s ruptures: a blast of 150% of the beam\'s damage per second hits it and every enemy within 6 range. Then it fills again',
     grants: ['beam+cannon.rupture'],
   },
   stats: [
@@ -437,7 +437,7 @@ const cannon: PairDef = {
     { id: 'x:beam+cannon/critical-pressure', kind: 'hybridKeystone', name: 'Critical Pressure', glyph: 'overload', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:cannon', points: 4 }, { tree: 'x:beam+cannon', points: 4 }], cost: [5],
       exclusive: 'x:beam+cannon/keystone', grants: ['beam+cannon.criticalPressure'],
-      ranks: [{ text: 'A ruptured enemy keeps 50% pressure, and each rupture on it is 25% stronger than the last (up to +150%). Rupture radius halved.',
+      ranks: [{ text: 'A ruptured enemy keeps 50% pressure, and each rupture on it is 25% stronger than the last (up to +150%). Rupture radius halved',
         mods: [
           { stat: 'beam+cannon.residualPressure', op: 'add', value: 50 },
           { stat: 'beam+cannon.ruptureGrowth', op: 'add', value: 25 },
@@ -447,7 +447,7 @@ const cannon: PairDef = {
     { id: 'x:beam+cannon/meltdown-chain', kind: 'hybridKeystone', name: 'Meltdown Chain', glyph: 'blast', col: 3.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:cannon', points: 4 }, { tree: 'x:beam+cannon', points: 4 }], cost: [5],
       exclusive: 'x:beam+cannon/keystone', grants: ['beam+cannon.chainRupture'],
-      ranks: [{ text: 'Ruptures pass +50% pressure to every enemy they hit, setting off chain reactions. Rupture damage x0.6.',
+      ranks: [{ text: 'Ruptures pass +50% pressure to every enemy they hit, setting off chain reactions. Rupture damage x0.6',
         mods: [
           { stat: 'beam+cannon.spreadPressure', op: 'add', value: 50 },
           { stat: 'beam+cannon.ruptureShare', op: 'mul', value: 0.6 },
@@ -469,7 +469,7 @@ const gunner: PairDef = {
   role: 'A ramp that survives target switches: long, dense waves.',
   bullets: ['Spin builds while the beam fires, on any target', 'Spin drains only when the beam has nothing to shoot', 'Full spin throws bolts at other enemies'],
   gateway: {
-    text: 'While the beam fires without a break, damage rises over 5 s to +30%, even across target switches. Spin drains when there is nothing to shoot.',
+    text: 'While the beam fires without a break, damage rises over 5 s to +30%, even across target switches. Spin drains when there is nothing to shoot',
     grants: ['beam+gunner.spin'],
   },
   stats: [
@@ -513,13 +513,13 @@ const gunner: PairDef = {
     { id: 'x:beam+gunner/overdrive-lens', kind: 'hybridKeystone', name: 'Overdrive Lens', glyph: 'overload', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:gunner', points: 4 }, { tree: 'x:beam+gunner', points: 4 }], cost: [5],
       exclusive: 'x:beam+gunner/keystone',
-      ranks: [{ text: 'Spin damage +60%. Range x0.85.',
+      ranks: [{ text: 'Spin damage +60%. Range x0.85',
         mods: [{ stat: 'beam+gunner.spinMax', op: 'add', value: 60 }, { stat: 'range', op: 'mul', value: 0.85 }] }],
       tradeoff: 'The overdriven lenses shimmer: range x0.85.' },
     { id: 'x:beam+gunner/bolt-storm', kind: 'hybridKeystone', name: 'Bolt Storm', glyph: 'multi', col: 3.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:gunner', points: 4 }, { tree: 'x:beam+gunner', points: 4 }], cost: [5],
       exclusive: 'x:beam+gunner/keystone', grants: ['beam+gunner.bolts'],
-      ranks: [{ text: 'At full spin, bolts fly 2.5 times as often and deal +30%. Focus no longer builds.',
+      ranks: [{ text: 'At full spin, bolts fly 2.5 times as often and deal +30%. Focus no longer builds',
         mods: [
           { stat: 'beam+gunner.boltInterval', op: 'mul', value: 0.4 },
           { stat: 'beam+gunner.boltShare', op: 'add', value: 30 },
@@ -542,7 +542,7 @@ const missile: PairDef = {
   role: 'Never loses a target: runners and bosses that walk out of range.',
   bullets: ['Holds its target beyond normal range', 'Keeps focus while chasing', 'Kills release homing sparks'],
   gateway: {
-    text: 'Pursuit: the beam holds its target up to 4 range beyond its own range, focus intact, until it dies.',
+    text: 'Pursuit: the beam holds its target up to 4 range beyond its own range, focus intact, until it dies',
     grants: ['beam+missile.pursuit'],
   },
   stats: [
@@ -590,7 +590,7 @@ const missile: PairDef = {
     { id: 'x:beam+missile/relentless-pursuit', kind: 'hybridKeystone', name: 'Relentless Pursuit', glyph: 'lock', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:missile', points: 4 }, { tree: 'x:beam+missile', points: 4 }], cost: [5],
       exclusive: 'x:beam+missile/keystone',
-      ranks: [{ text: 'Pursuit range +8 and focus builds 30% faster. The beam never changes target before its prey dies; range x0.85.',
+      ranks: [{ text: 'Pursuit range +8 and focus builds 30% faster. The beam never changes target before its prey dies; range x0.85',
         mods: [
           { stat: 'beam+missile.leash', op: 'add', value: 8 },
           { stat: 'beam.focusRate', op: 'pct', value: 30 },
@@ -600,7 +600,7 @@ const missile: PairDef = {
     { id: 'x:beam+missile/seeker-swarm', kind: 'hybridKeystone', name: 'Seeker Swarm', glyph: 'homing', col: 3.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:missile', points: 4 }, { tree: 'x:beam+missile', points: 4 }], cost: [5],
       exclusive: 'x:beam+missile/keystone', grants: ['beam+missile.seekers'],
-      ranks: [{ text: 'While firing, the beam sheds 2 homing seekers a second at other enemies in twice its range, each for 30% of its damage per second. Damage x0.85.',
+      ranks: [{ text: 'While firing, the beam sheds 2 homing seekers a second at other enemies in twice its range, each for 30% of its damage per second. Damage x0.85',
         mods: [
           { stat: 'beam+missile.shedRate', op: 'add', value: 2 },
           { stat: 'beam+missile.shedShare', op: 'add', value: 30 },
@@ -622,7 +622,7 @@ const railgun: PairDef = {
   role: 'Line damage down a corridor; best where the path runs straight at the tower.',
   bullets: ['Passes through its target', 'Hits enemies behind it on the same line', 'Can carry focus down the line'],
   gateway: {
-    text: 'Through-beam: the beam also hits the next 2 enemies behind its target on the same line, for 40% of its damage.',
+    text: 'Through-beam: the beam also hits the next 2 enemies behind its target on the same line, for 40% of its damage',
     grants: ['beam+railgun.pierce'],
   },
   stats: [
@@ -669,7 +669,7 @@ const railgun: PairDef = {
     { id: 'x:beam+railgun/endless-line', kind: 'hybridKeystone', name: 'Endless Line', glyph: 'pierce', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:railgun', points: 4 }, { tree: 'x:beam+railgun', points: 4 }], cost: [5],
       exclusive: 'x:beam+railgun/keystone',
-      ranks: [{ text: 'The beam pierces 6 more enemies, down the whole line. Focus no longer builds.',
+      ranks: [{ text: 'The beam pierces 6 more enemies, down the whole line. Focus no longer builds',
         mods: [
           { stat: 'beam+railgun.pierceCount', op: 'add', value: 6 },
           { stat: 'beam.focusMax', op: 'mul', value: 0 },
@@ -678,7 +678,7 @@ const railgun: PairDef = {
     { id: 'x:beam+railgun/core-drill', kind: 'hybridKeystone', name: 'Core Drill', glyph: 'armor', col: 3.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:railgun', points: 4 }, { tree: 'x:beam+railgun', points: 4 }], cost: [5],
       exclusive: 'x:beam+railgun/keystone', grants: ['beam+railgun.breach'],
-      ranks: [{ text: 'Each second at full focus the target takes +8% damage from every source, up to +40%. Pierce damage x0.5.',
+      ranks: [{ text: 'Each second at full focus the target takes +8% damage from every source, up to +40%. Pierce damage x0.5',
         mods: [
           { stat: 'beam+railgun.breachPerSec', op: 'add', value: 8 },
           { stat: 'beam+railgun.breachMax', op: 'add', value: 40 },
@@ -702,7 +702,7 @@ const arc: PairDef = {
   role: 'Spreads a focused beam into the crowd around its target.',
   bullets: ['Arcs leap from the target to nearby enemies', 'Arcs can carry the focus', 'Full focus can discharge a big chain'],
   gateway: {
-    text: 'The beam\'s target arcs to 2 nearby enemies within 6 range, each taking 30% of the beam\'s damage.',
+    text: 'The beam\'s target arcs to 2 nearby enemies within 6 range, each taking 30% of the beam\'s damage',
     grants: ['beam+arc.ion'],
   },
   stats: [
@@ -752,7 +752,7 @@ const arc: PairDef = {
     { id: 'x:beam+arc/overload-discharge', kind: 'hybridKeystone', name: 'Overload Discharge', glyph: 'shock', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:arc', points: 4 }, { tree: 'x:beam+arc', points: 4 }], cost: [5],
       exclusive: 'x:beam+arc/keystone', grants: ['beam+arc.discharge'],
-      ranks: [{ text: 'When focus fills, the target discharges 6 jumps for 200% of the beam\'s damage per second each; focus falls to half. The steady arcs stop.',
+      ranks: [{ text: 'When focus fills, the target discharges 6 jumps for 200% of the beam\'s damage per second each; focus falls to half. The steady arcs stop',
         mods: [
           { stat: 'beam+arc.dischargeJumps', op: 'add', value: 6 },
           { stat: 'beam+arc.dischargeShare', op: 'add', value: 200 },
@@ -762,7 +762,7 @@ const arc: PairDef = {
     { id: 'x:beam+arc/ion-web', kind: 'hybridKeystone', name: 'Ion Web', glyph: 'chain', col: 3.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:arc', points: 4 }, { tree: 'x:beam+arc', points: 4 }], cost: [5],
       exclusive: 'x:beam+arc/keystone', grants: ['beam+arc.web'],
-      ranks: [{ text: 'Every enemy the beam touches (spill and sweep included) starts its own arcs. Arc damage x0.6.',
+      ranks: [{ text: 'Every enemy the beam touches (spill and sweep included) starts its own arcs. Arc damage x0.6',
         mods: [{ stat: 'beam+arc.jumpShare', op: 'mul', value: 0.6 }] }],
       tradeoff: 'Many more arcs, each 40% weaker.' },
   ],

@@ -120,7 +120,7 @@ const SPEC = 'p:arc/spec';
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Arc Emitter', glyph: 'arc', col: 2.5, row: 0,
-    ranks: [{ text: 'Bolts strike their target and jump to 2 more enemies, each jump with 70% of the hit.' }],
+    ranks: [{ text: 'Bolts strike their target and jump to 2 more enemies, each jump with 70% of the hit' }],
     cost: [1], grants: ['arc.chain'],
   },
 
@@ -336,7 +336,7 @@ const GATE = 's:arc/gateway';
 const SECONDARY_NODES: NodeDef[] = [
   {
     id: GATE, kind: 'gateway', name: 'Arc Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Unlocks Arc mastery: charge builds on enemies and discharges as jumping lightning. What it does at once depends on the primary weapon.' }],
+    ranks: [{ text: 'Unlocks Arc mastery: charge builds on enemies and discharges as jumping lightning. What it does at once depends on the primary weapon' }],
     cost: [2], requires: [{ level: 8 }],
   },
   // ---- Charge: build charge faster, bigger discharges ----
@@ -447,7 +447,7 @@ const ARC_CANNON: PairDef = {
   role: 'Crowd clearing that hits hardest at the far end of the chain.',
   bullets: ['The last enemy of every chain explodes', 'Longer chains, bigger explosions', 'Blasts hit enemies the jumps missed'],
   gateway: {
-    text: "The last enemy of each chain detonates: 40% of the hit's damage plus 20% per jump made, in a radius of 1 tile.",
+    text: "The last enemy of each chain detonates: 40% of the hit's damage plus 20% per jump made, in a radius of 1 tile",
     grants: ['arc+cannon.cascade'],
   },
   stats: [
@@ -553,7 +553,7 @@ const ARC_BEAM: PairDef = {
   role: 'Damage that keeps working between shots, best against dense and slow waves.',
   bullets: ['Tethers stay between enemies after the strike', 'Tethers grow stronger while they hold', 'Damage keeps flowing between bolts'],
   gateway: {
-    text: "Enemies joined by a jump stay tethered for 2 s. A tether deals 20% of the tower's damage per second to both ends, +25% for every second it holds (at most +100%).",
+    text: "Enemies joined by a jump stay tethered for 2 s. A tether deals 20% of the tower's damage per second to both ends, +25% for every second it holds (at most +100%)",
     grants: ['arc+beam.tether'],
   },
   stats: [
@@ -655,7 +655,7 @@ const ARC_GUNNER: PairDef = {
   role: 'Steady pressure on the lead enemy, with chains that grow while it holds its aim.',
   bullets: ['Twice the bolts at a little over half the damage', 'Bolts on the same enemy build up jump damage', 'Switching target loses the build-up'],
   gateway: {
-    text: 'Fire rate x2, damage x0.55. Each bolt on the same enemy as the last adds +4 points of jump damage, up to 5 times; lost on a new target.',
+    text: 'Fire rate x2, damage x0.55. Each bolt on the same enemy as the last adds +4 points of jump damage, up to 5 times; lost on a new target',
     mods: [{ stat: 'rate', op: 'mul', value: 2 }, { stat: 'damage', op: 'mul', value: 0.55 }],
     grants: ['arc+gunner.volley'],
   },
@@ -760,7 +760,7 @@ const ARC_MISSILE: PairDef = {
   role: 'Chains that still pay off on thin, spread-out waves.',
   bullets: ['Unused jumps become homing sparks', 'Sparks hunt enemies far from the chain', 'Good against spread-out waves'],
   gateway: {
-    text: 'When no enemy is within jump range, the remaining jumps fly on as homing sparks that reach up to 4 tiles, each with 60% of a jump\'s damage.',
+    text: 'When no enemy is within jump range, the remaining jumps fly on as homing sparks that reach up to 4 tiles, each with 60% of a jump\'s damage',
     grants: ['arc+missile.seek'],
   },
   stats: [
@@ -867,7 +867,7 @@ const ARC_RAILGUN: PairDef = {
   role: 'Chains that rake a packed lane, hitting enemies between the jumps.',
   bullets: ['Jumps strike everything on their line', 'Best on narrow, crowded lanes', 'Lances weaken the armour of what they cross'],
   gateway: {
-    text: "Every jump also strikes each enemy on the line between its two ends, with 40% of the jump's damage.",
+    text: "Every jump also strikes each enemy on the line between its two ends, with 40% of the jump's damage",
     grants: ['arc+railgun.lance'],
   },
   stats: [

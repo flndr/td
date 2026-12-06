@@ -59,7 +59,7 @@ const KEYSTONE_REQ = (path: string): Req[] => [{ tree: P, path, points: 8 }, KEY
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'mechanic', name: 'Rail Coil', glyph: 'railgun', col: 2.5, row: 0, cost: [1],
-    ranks: [rk('Shots go through up to 3 enemies in a line, losing 20% damage per enemy, and ignore 30% of armour.')],
+    ranks: [rk('Shots go through up to 3 enemies in a line, losing 20% damage per enemy, and ignore 30% of armour')],
     grants: ['railgun.pierce'],
   },
 
@@ -85,7 +85,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/lead-solution`, kind: 'mechanic', name: 'Lead Solution', glyph: 'target', path: 'velocity', col: 1, row: 3,
     cost: [2], requires: [{ node: `${P}/long-rails` }], grants: ['railgun.lineAim'],
-    ranks: [rk('The tower aims each shot along the line through the most enemies, not at the first enemy.')],
+    ranks: [rk('The tower aims each shot along the line through the most enemies, not at the first enemy')],
   },
   {
     id: `${P}/sonic-wake`, kind: 'mechanic', name: 'Sonic Wake', glyph: 'trail', path: 'velocity', col: 0, row: 4,
@@ -217,7 +217,7 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/gateway`, kind: 'gateway', name: 'Railgun Mastery', glyph: 'gateway', col: 2.5, row: 0, cost: [2],
     requires: [{ level: RULES.gateway.level }], grants: ['railgun.passThrough', 'railgun.breach'],
-    ranks: [rk('Attacks pass through 1 enemy and keep going (losing 30% damage) and ignore 20% of armour.')],
+    ranks: [rk('Attacks pass through 1 enemy and keep going (losing 30% damage) and ignore 20% of armour')],
   },
   // Penetration: more enemies passed, less lost on the way.
   {
@@ -236,7 +236,7 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/line-up`, kind: 'mechanic', name: 'Line Up', glyph: 'target', path: 'through', col: 1.5, row: 2,
     cost: [1], requires: [{ node: `${S}/hardened-tips` }], grants: ['railgun.alignShots'],
-    ranks: [rk('The tower picks the target with the most enemies lined up behind it.')],
+    ranks: [rk('The tower picks the target with the most enemies lined up behind it')],
   },
   // Breach: armour and what happens to an enemy that was pierced.
   {
@@ -261,14 +261,14 @@ const SECONDARY: NodeDef[] = [
   {
     id: `${S}/lancing-line`, kind: 'keystone', name: 'Lancing Line', glyph: 'pierce', path: 'through', col: 1, row: 3,
     cost: [4], requires: [{ tree: S, path: 'through', points: 4 }, KEY_LEVEL], exclusive: `${S}/spec`, grants: ['railgun.lancing'],
-    ranks: [rk('Attacks pass through 8 more enemies and lose no damage on the way. Damage -15%.',
+    ranks: [rk('Attacks pass through 8 more enemies and lose no damage on the way. Damage -15%',
       add('railgun.passes', 8), mul('railgun.passLoss', 0), pct('damage', -15))],
     tradeoff: 'Damage -15% on every attack, also against a lone target.',
   },
   {
     id: `${S}/armour-breaker`, kind: 'keystone', name: 'Armour Breaker', glyph: 'shield', path: 'breach', col: 4, row: 3,
     cost: [4], requires: [{ tree: S, path: 'breach', points: 4 }, KEY_LEVEL], exclusive: `${S}/spec`, grants: ['railgun.sunder'],
-    ranks: [rk('Attacks ignore all armour, and enemies they pass through lose 20% of their armour for 4 s (for every tower). Fire rate -10%.',
+    ranks: [rk('Attacks ignore all armour, and enemies they pass through lose 20% of their armour for 4 s (for every tower). Fire rate -10%',
       add('railgun.armorIgnore', 100), add('railgun.sunder', 20), pct('rate', -10))],
     tradeoff: 'Fire rate -10%.',
   },
@@ -336,7 +336,7 @@ const ARC: PairDef = {
   role: 'Lane killer: the more enemies one shot passes, the harder the lightning hits all of them.',
   bullets: ['Pierced enemies are linked by lightning', 'Each link deals part of the shot again', 'Best on long, crowded lines'],
   gateway: {
-    text: 'When a shot passes through two or more enemies, lightning runs between all of them: each takes 25% of the shot\'s damage again.',
+    text: 'When a shot passes through two or more enemies, lightning runs between all of them: each takes 25% of the shot\'s damage again',
     grants: ['railgun+arc.spine'],
   },
   stats: [
@@ -377,21 +377,21 @@ const ARC: PairDef = {
     {
       id: 'x:railgun+arc/live-line', kind: 'hybridKeystone', name: 'Live Line', glyph: 'trail', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('arc'), exclusive: 'x:railgun+arc/keystone', grants: ['railgun+arc.liveLine'],
-      ranks: [rk('Each line stays electrified for 2 s: an enemy that crosses it takes the spine damage once. Fire rate -20%.',
+      ranks: [rk('Each line stays electrified for 2 s: an enemy that crosses it takes the spine damage once. Fire rate -20%',
         add('railgun+arc.liveTime', 2), pct('rate', -20))],
       tradeoff: 'Fire rate -20%.',
     },
     {
       id: 'x:railgun+arc/return-stroke', kind: 'hybridKeystone', name: 'Return Stroke', glyph: 'overload', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('arc'), exclusive: 'x:railgun+arc/keystone', grants: ['railgun+arc.returnStroke'],
-      ranks: [rk('The lightning runs the spine out and back: each linked enemy takes the spine damage twice. Shots hit 1 enemy fewer.',
+      ranks: [rk('The lightning runs the spine out and back: each linked enemy takes the spine damage twice. Shots hit 1 enemy fewer',
         add('railgun+arc.strokes', 1), add('railgun.pierce', -1))],
       tradeoff: 'Line hits -1.',
     },
     {
       id: 'x:railgun+arc/ground-fault', kind: 'hybridKeystone', name: 'Ground Fault', glyph: 'blast', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('arc'), exclusive: 'x:railgun+arc/keystone', grants: ['railgun+arc.groundFault'],
-      ranks: [rk('The spine grounds through the last enemy hit: a burst of 20% of the shot\'s damage per linked enemy, one tile around it. Spine damage on the line -50%.',
+      ranks: [rk('The spine grounds through the last enemy hit: a burst of 20% of the shot\'s damage per linked enemy, one tile around it. Spine damage on the line -50%',
         add('railgun+arc.groundBurst', 20), pct('railgun+arc.spineDamage', -50))],
       tradeoff: 'Spine damage along the line -50%.',
     },
@@ -409,7 +409,7 @@ const MISSILE: PairDef = {
   role: 'Line that does not need a line: pierces scattered enemies, not only enemies queued in a row.',
   bullets: ['Slugs turn toward the next enemy after each hit', 'Pierce works on scattered groups', 'Never hits the same enemy twice'],
   gateway: {
-    text: 'After passing through an enemy, the slug turns once toward the nearest enemy it has not hit, within 1.5 tiles.',
+    text: 'After passing through an enemy, the slug turns once toward the nearest enemy it has not hit, within 1.5 tiles',
     grants: ['railgun+missile.seek'],
   },
   stats: [
@@ -446,21 +446,21 @@ const MISSILE: PairDef = {
     {
       id: 'x:railgun+missile/hunting-slug', kind: 'hybridKeystone', name: 'Hunting Slug', glyph: 'homing', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('missile'), exclusive: 'x:railgun+missile/keystone', grants: ['railgun+missile.hunt'],
-      ranks: [rk('The slug turns after every enemy it passes until its line hits run out. Damage -15%.',
+      ranks: [rk('The slug turns after every enemy it passes until its line hits run out. Damage -15%',
         add('railgun+missile.turns', 10), pct('damage', -15))],
       tradeoff: 'Damage -15%, also on the first enemy.',
     },
     {
       id: 'x:railgun+missile/kill-chain', kind: 'hybridKeystone', name: 'Kill Chain', glyph: 'chain', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('missile'), exclusive: 'x:railgun+missile/keystone', grants: ['railgun+missile.killChain'],
-      ranks: [rk('When the slug kills, it gains 1 more line hit and gets back the damage it lost on the way. Shots start with 1 line hit fewer.',
+      ranks: [rk('When the slug kills, it gains 1 more line hit and gets back the damage it lost on the way. Shots start with 1 line hit fewer',
         add('railgun.pierce', -1))],
       tradeoff: 'Line hits -1 until the slug kills.',
     },
     {
       id: 'x:railgun+missile/return-run', kind: 'hybridKeystone', name: 'Return Run', glyph: 'reload', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('missile'), exclusive: 'x:railgun+missile/keystone', grants: ['railgun+missile.returnRun'],
-      ranks: [rk('At the end of its flight the slug turns around once and flies its whole path back, hitting everything on it again. Fire rate -30%.',
+      ranks: [rk('At the end of its flight the slug turns around once and flies its whole path back, hitting everything on it again. Fire rate -30%',
         pct('rate', -30))],
       tradeoff: 'Fire rate -30%.',
     },
@@ -478,7 +478,7 @@ const GUNNER: PairDef = {
   role: 'Steady line pressure: many light piercing hits instead of one heavy one.',
   bullets: ['Each shot is a burst of 3 slugs', 'Slugs following one another hit harder', 'Lighter slugs: armour matters more'],
   gateway: {
-    text: 'Each shot becomes a burst of 3 slugs down one line: fire rate x3, damage per slug x0.35 (direct DPS +5%).',
+    text: 'Each shot becomes a burst of 3 slugs down one line: fire rate x3, damage per slug x0.35 (direct DPS +5%)',
     mods: [mul('rate', 3), mul('damage', 0.35)],
     grants: ['railgun+gunner.burst'],
   },
@@ -520,20 +520,20 @@ const GUNNER: PairDef = {
       cost: [5], requires: hkReqs('gunner'), exclusive: 'x:railgun+gunner/keystone', grants: ['railgun+gunner.spin'],
       // Cap note: with every fire-rate node, Hypervelocity and the burst the sheet reads about 19/s; full spin-up
       // takes it to about 34/s even if the fight multiplies, under the 40/s ceiling.
-      ranks: [rk('Sustained fire raises fire rate by up to 80% over 4 s. Shots hit 1 enemy fewer.',
+      ranks: [rk('Sustained fire raises fire rate by up to 80% over 4 s. Shots hit 1 enemy fewer',
         add('railgun+gunner.spinMax', 80), add('railgun.pierce', -1))],
       tradeoff: 'Line hits -1; the bonus needs 4 s of firing and is lost after 1 s without a target.',
     },
     {
       id: 'x:railgun+gunner/stitch-line', kind: 'hybridKeystone', name: 'Stitch Line', glyph: 'split', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('gunner'), exclusive: 'x:railgun+gunner/keystone', grants: ['railgun+gunner.stitch'],
-      ranks: [rk('The slugs of a burst step sideways, so one burst covers a band one tile wide. Damage -15%.', pct('damage', -15))],
+      ranks: [rk('The slugs of a burst step sideways, so one burst covers a band one tile wide. Damage -15%', pct('damage', -15))],
       tradeoff: 'Damage -15%, and a lone enemy is hit by only one slug of each burst.',
     },
     {
       id: 'x:railgun+gunner/drumfire', kind: 'hybridKeystone', name: 'Drumfire', glyph: 'overload', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('gunner'), exclusive: 'x:railgun+gunner/keystone', grants: ['railgun+gunner.drumfire'],
-      ranks: [rk('Every 4th burst fires as one slug with the whole burst\'s damage, twice the line hits and no damage loss. Fire rate -15%.', pct('rate', -15))],
+      ranks: [rk('Every 4th burst fires as one slug with the whole burst\'s damage, twice the line hits and no damage loss. Fire rate -15%', pct('rate', -15))],
       tradeoff: 'Fire rate -15%.',
     },
   ],
@@ -550,7 +550,7 @@ const CANNON: PairDef = {
   role: 'Turns a thin line into a wide strip: hits the enemies beside the line, not only on it.',
   bullets: ['Every enemy pierced bursts', 'Blasts hit enemies beside the line', 'Strongest on dense lanes'],
   gateway: {
-    text: 'Every enemy a shot passes through bursts: a blast of half a tile deals 20% of the shot\'s damage around it.',
+    text: 'Every enemy a shot passes through bursts: a blast of half a tile deals 20% of the shot\'s damage around it',
     grants: ['railgun+cannon.detonate'],
   },
   stats: [
@@ -584,26 +584,26 @@ const CANNON: PairDef = {
     {
       id: 'x:railgun+cannon/sympathetic', kind: 'hybrid', name: 'Sympathetic Charge', glyph: 'chain', col: 4, row: 0,
       cost: [2], requires: pairReqs('cannon', 4, 5, 'mass'), grants: ['railgun+cannon.sympathetic'],
-      ranks: [rk('An enemy killed by a blast bursts in turn, once per shot.')],
+      ranks: [rk('An enemy killed by a blast bursts in turn, once per shot')],
     },
     {
       id: 'x:railgun+cannon/terminal-charge', kind: 'hybridKeystone', name: 'Terminal Charge', glyph: 'blast', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('cannon'), exclusive: 'x:railgun+cannon/keystone', grants: ['railgun+cannon.terminal'],
-      ranks: [rk('No blasts along the line: the slug stops in the last enemy it hits and detonates for 150% of its damage in one and a half tiles.',
+      ranks: [rk('No blasts along the line: the slug stops in the last enemy it hits and detonates for 150% of its damage in one and a half tiles',
         add('railgun+cannon.terminal', 150), mul('railgun+cannon.blastDamage', 0))],
       tradeoff: 'The row of blasts along the line is gone.',
     },
     {
       id: 'x:railgun+cannon/rolling-charge', kind: 'hybridKeystone', name: 'Rolling Charge', glyph: 'radius', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('cannon'), exclusive: 'x:railgun+cannon/keystone', grants: ['railgun+cannon.rolling'],
-      ranks: [rk('Each blast along the line is 25% bigger and stronger than the one before. Fire rate -20%.',
+      ranks: [rk('Each blast along the line is 25% bigger and stronger than the one before. Fire rate -20%',
         add('railgun+cannon.growth', 25), pct('rate', -20))],
       tradeoff: 'Fire rate -20%.',
     },
     {
       id: 'x:railgun+cannon/concussion-line', kind: 'hybridKeystone', name: 'Concussion Line', glyph: 'stagger', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('cannon'), exclusive: 'x:railgun+cannon/keystone', grants: ['railgun+cannon.concussion'],
-      ranks: [rk('Every blast stuns the enemies in it for 0.4 s. Blast damage -40%.',
+      ranks: [rk('Every blast stuns the enemies in it for 0.4 s. Blast damage -40%',
         add('railgun+cannon.stun', 0.4), pct('railgun+cannon.blastDamage', -40))],
       tradeoff: 'Blast damage -40%.',
     },
@@ -621,7 +621,7 @@ const BEAM: PairDef = {
   role: 'Ramps up on enemies that stay in the line: long paths, slow tanks, packed waves.',
   bullets: ['Pierced enemies gain focus marks', 'Each mark adds damage from this tower', 'Rewards holding the same lane'],
   gateway: {
-    text: 'Each enemy a shot passes through gains a focus mark for 3 s (up to 5). Each mark makes this tower\'s shots deal 6% more to it.',
+    text: 'Each enemy a shot passes through gains a focus mark for 3 s (up to 5). Each mark makes this tower\'s shots deal 6% more to it',
     grants: ['railgun+beam.focus'],
   },
   stats: [
@@ -654,26 +654,26 @@ const BEAM: PairDef = {
     {
       id: 'x:railgun+beam/refraction', kind: 'hybrid', name: 'Refraction', glyph: 'split', col: 4, row: 0,
       cost: [2], requires: pairReqs('beam', 4, 5, 'multi'), grants: ['railgun+beam.refraction'],
-      ranks: [rk('A shot that hits an enemy with full marks also marks every enemy within half a tile of the line.')],
+      ranks: [rk('A shot that hits an enemy with full marks also marks every enemy within half a tile of the line')],
     },
     {
       id: 'x:railgun+beam/held-line', kind: 'hybridKeystone', name: 'Held Line', glyph: 'beam', col: 0.5, row: 2,
       cost: [5], requires: hkReqs('beam'), exclusive: 'x:railgun+beam/keystone', grants: ['railgun+beam.held'],
-      ranks: [rk('After each shot the rails hold a beam on the same line for 0.6 s, dealing 100% of the shot\'s damage per second to everything on it and adding marks. Fire rate -30%.',
+      ranks: [rk('After each shot the rails hold a beam on the same line for 0.6 s, dealing 100% of the shot\'s damage per second to everything on it and adding marks. Fire rate -30%',
         add('railgun+beam.holdDamage', 100), pct('rate', -30))],
       tradeoff: 'Fire rate -30%.',
     },
     {
       id: 'x:railgun+beam/burn-through', kind: 'hybridKeystone', name: 'Burn-Through', glyph: 'burn', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('beam'), exclusive: 'x:railgun+beam/keystone', grants: ['railgun+beam.burnThrough'],
-      ranks: [rk('An enemy with full marks no longer slows the shot: it costs no line hit and no damage, and its armour is ignored. Damage -10%.',
+      ranks: [rk('An enemy with full marks no longer slows the shot: it costs no line hit and no damage, and its armour is ignored. Damage -10%',
         pct('damage', -10))],
       tradeoff: 'Damage -10% on every shot.',
     },
     {
       id: 'x:railgun+beam/focal-point', kind: 'hybridKeystone', name: 'Focal Point', glyph: 'lock', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('beam'), exclusive: 'x:railgun+beam/keystone', grants: ['railgun+beam.focalPoint'],
-      ranks: [rk('Every shot is aimed through the same lead enemy until it dies; marks on it stack 10 higher. Range -15%.',
+      ranks: [rk('Every shot is aimed through the same lead enemy until it dies; marks on it stack 10 higher. Range -15%',
         add('railgun+beam.marksMax', 10), pct('range', -15))],
       tradeoff: 'Range -15%, and the tower no longer picks the line through the most enemies.',
     },

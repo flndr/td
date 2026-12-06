@@ -100,7 +100,7 @@ const keystoneReqs = (path: string): Req[] => [inPath(path, 8), { level: RULES.k
 
 const PRIMARY: NodeDef[] = [
   node(ROOT, 'mechanic', 'Cannon', 'cannon', { col: 2.5, row: 0 },
-    [{ text: 'Fires heavy shells that explode on impact: 50% of the damage to every other enemy within 1 tile.' }], [1], [],
+    [{ text: 'Fires heavy shells that explode on impact: 50% of the damage to every other enemy within 1 tile' }], [1], [],
     { grants: ['cannon.blast'] }),
 
   /* Heavy Shells: one huge slow shell, a wide blast, stagger and knockback. 15 points. */
@@ -219,7 +219,7 @@ const SEC_MECHANICS: MechanicDef[] = [
 const SEC_SPEC = 's:cannon/spec';
 const SECONDARY: NodeDef[] = [
   node('s:cannon/gateway', 'gateway', 'Cannon mastery', 'gateway', { col: 2.5, row: 0 },
-    [{ text: 'Opens the Cannon mastery: impact and detonation. What it does at once depends on the tower\'s weapon.' }],
+    [{ text: 'Opens the Cannon mastery: impact and detonation. What it does at once depends on the tower\'s weapon' }],
     [RULES.gateway.cost], [{ level: RULES.gateway.level }], { grants: ['cannon.explosion'] }),
   // Impact: bigger, harder explosions that stop enemies. 6 points.
   attr('s:cannon/payload', 'Payload', 'blast', { col: 1, row: 1, path: 'impact' },
@@ -294,7 +294,7 @@ const THERMAL_LANCE: PairDef = {
   role: 'Damage that keeps going between slow shots; strong against tough enemies.',
   bullets: ['Shells leave burning emitters in enemies', 'Burn grows while it lasts', 'Turns the reload gap into damage'],
   gateway: {
-    text: 'Each shell embeds an emitter in its target: it burns for 25% of the shell\'s damage per second for 3 s.',
+    text: 'Each shell embeds an emitter in its target: it burns for 25% of the shell\'s damage per second for 3 s',
     mods: [{ stat: 'cannon+beam.emitter', op: 'add', value: 25 }], grants: ['cannon+beam.emitter'],
   },
   stats: [
@@ -356,7 +356,7 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
   role: 'Spreads each shell over a wider, looser crowd.',
   bullets: ['Every blast throws arcs beyond its edge', 'Arcs carry part of the shell\'s damage', 'Reaches enemies the blast misses'],
   gateway: {
-    text: 'Every blast throws 2 arcs at enemies outside it, up to 2 tiles away; each deals 30% of the shell\'s damage.',
+    text: 'Every blast throws 2 arcs at enemies outside it, up to 2 tiles away; each deals 30% of the shell\'s damage',
     mods: [{ stat: 'cannon+arc.arcs', op: 'add', value: 2 }, { stat: 'cannon+arc.arcDamage', op: 'add', value: 30 }],
     grants: ['cannon+arc.shrapnel'],
   },
@@ -419,7 +419,7 @@ const AUTOLOADER: PairDef = {
   role: 'More shells in long fights; rewards waves that keep coming.',
   bullets: ['Reloads faster with each shell in a row', 'Repeated blasts rattle enemies', 'Strong against long, steady waves'],
   gateway: {
-    text: 'Each shell in a row makes reloading 6% faster, up to +30% fire rate after 5 shells; it resets after 2 s without firing.',
+    text: 'Each shell in a row makes reloading 6% faster, up to +30% fire rate after 5 shells; it resets after 2 s without firing',
     mods: [{ stat: 'cannon+gunner.ramp', op: 'add', value: 6 }, { stat: 'cannon+gunner.rampMax', op: 'add', value: 30 }],
     grants: ['cannon+gunner.autoloader'],
   },
@@ -482,7 +482,7 @@ const GUIDED_SHELLS: PairDef = {
   role: 'Reliable hits on fast enemies; nothing explodes on empty ground.',
   bullets: ['Shells steer after their target', 'Never miss fast or turning enemies', 'Fragments seek out new targets'],
   gateway: {
-    text: 'Shells steer after their target and always land on it. Range +10%.',
+    text: 'Shells steer after their target and always land on it. Range +10%',
     mods: [{ stat: 'range', op: 'pct', value: 10 }], grants: ['cannon+missile.guided'],
   },
   stats: [
@@ -544,7 +544,7 @@ const PENETRATOR_SHELLS: PairDef = {
   role: 'Hits enemies in a line; carries the blast deep into a column.',
   bullets: ['Shells punch through enemies', 'The blast lands deeper in the line', 'Strong against columns on straight paths'],
   gateway: {
-    text: 'Shells punch through 1 enemy (full damage) and fly on to explode at the next one, which takes 60% of the damage.',
+    text: 'Shells punch through 1 enemy (full damage) and fly on to explode at the next one, which takes 60% of the damage',
     mods: [{ stat: 'cannon+railgun.pierce', op: 'add', value: 1 }], grants: ['cannon+railgun.pierce'],
   },
   stats: [

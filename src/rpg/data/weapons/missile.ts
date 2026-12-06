@@ -145,7 +145,7 @@ const ROOT = `${P}/root`;
 const PRIMARY: NodeDef[] = [
   {
     id: ROOT, kind: 'attribute', name: 'Missile Launcher', glyph: 'missile', col: 2.5, row: 0,
-    ranks: [{ text: 'Guided missiles: they follow their target, cannot miss and explode on impact.' }],
+    ranks: [{ text: 'Guided missiles: they follow their target, cannot miss and explode on impact' }],
     cost: [1], grants: ['missile.homing'],
   },
 
@@ -165,7 +165,7 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: `${P}/spread-fire`, kind: 'mechanic', name: 'Spread Fire', glyph: 'split', path: 'swarm', col: 0, row: 2,
-    ranks: [{ text: 'Missiles in a row go to different enemies, up to 3, instead of piling onto one. With one enemy in range, all go to it.' }],
+    ranks: [{ text: 'Missiles in a row go to different enemies, up to 3, instead of piling onto one. With one enemy in range, all go to it' }],
     cost: [1], requires: [{ node: `${P}/quick-loader` }], grants: ['missile.spread'],
   },
   {
@@ -360,7 +360,7 @@ const SECONDARY_MECHANICS = [
 const SECONDARY: NodeDef[] = [
   {
     id: GATEWAY, kind: 'gateway', name: 'Missile Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 2 tiles, once. What else homing does depends on the primary weapon.' }],
+    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 2 tiles, once. What else homing does depends on the primary weapon' }],
     cost: [2], requires: [{ level: RULES.gateway.level }], grants: ['missile.redirect'],
   },
   // ---- Pursuit: attacks follow and re-target (6 points) ----
@@ -478,7 +478,7 @@ const MISSILE_BEAM: PairDef = {
     'Three exclusive forms: Solar Pursuit, Thermal Execution, Orbital Strike',
   ],
   gateway: {
-    text: 'Focus Lock: staying on one target fills Lock in 4 s. At full Lock, missiles deal +35% damage. Switching target empties it.',
+    text: 'Focus Lock: staying on one target fills Lock in 4 s. At full Lock, missiles deal +35% damage. Switching target empties it',
     grants: ['missile+beam.lens'],
   },
   stats: [
@@ -604,7 +604,7 @@ const MISSILE_ARC: PairDef = {
     'Two exclusive forms: Thunderhead (more sparks) or Relay Warhead (a chain on impact)',
   ],
   gateway: {
-    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 2 tiles for 20% of its damage; the spark then jumps 2 times, 50% of its damage each.',
+    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 2 tiles for 20% of its damage; the spark then jumps 2 times, 50% of its damage each',
     grants: ['missile+arc.storm'],
   },
   stats: [
@@ -693,7 +693,7 @@ const MISSILE_RAILGUN: PairDef = {
     'Two exclusive forms: Endless Pursuit or Rail Launch',
   ],
   gateway: {
-    text: 'A missile passes through its first target for full damage without exploding, then pursues a new enemy within 3 tiles and explodes there, losing 30% damage per enemy passed.',
+    text: 'A missile passes through its first target for full damage without exploding, then pursues a new enemy within 3 tiles and explodes there, losing 30% damage per enemy passed',
     grants: ['missile+railgun.pursuit'],
   },
   stats: [
@@ -783,7 +783,7 @@ const MISSILE_GUNNER: PairDef = {
     'Two exclusive forms: Missile Hail or Reload Surge',
   ],
   gateway: {
-    text: 'Every launch speeds up the next: fire rate +4% per launch, up to +40%. The bonus fades after 1.5 s without a target.',
+    text: 'Every launch speeds up the next: fire rate +4% per launch, up to +40%. The bonus fades after 1.5 s without a target',
     grants: ['missile+gunner.feed'],
   },
   stats: [
@@ -870,7 +870,7 @@ const MISSILE_CANNON: PairDef = {
     'Two exclusive forms: Airburst or Shockwave Warhead',
   ],
   gateway: {
-    text: 'Every impact sets off a second explosion 0.3 s later: 30% of the hit to every enemy within 1 tile, and it stops them for 0.2 s.',
+    text: 'Every impact sets off a second explosion 0.3 s later: 30% of the hit to every enemy within 1 tile, and it stops them for 0.2 s',
     mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.2 }],
     grants: ['missile+cannon.double', 'cannon.concussion'],
   },

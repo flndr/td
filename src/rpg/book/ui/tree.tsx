@@ -111,7 +111,7 @@ export function TreeDiagram({ tree, tone, label }: { tree: TreeView; tone: 'p' |
           return (
             <g key={n.id} class={`bk-tn k-${n.kind}`} role="button" tabIndex={0} aria-label={`${code.get(n.id)}: ${n.name}`}
               onClick={() => jump(anchor(n.id))} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); jump(anchor(n.id)); } }}>
-              <rect class="bk-hit" x={x - PX / 2 + 1} y={y - 34} width={PX - 2} height={big ? 70 : 66} />
+              <rect class="bk-thit" x={x - PX / 2 + 1} y={y - 34} width={PX - 2} height={big ? 70 : 66} />
               <path class="bk-shape" d={shapePath(n.kind, x, y)} />
               <text class="bk-code" x={x} y={y + 5} text-anchor="middle">{code.get(n.id)}</text>
               {ranks > 1 && !big ? Array.from({ length: ranks }, (_, i) => (

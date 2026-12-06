@@ -8,7 +8,11 @@ import {
 import type { Catalog, Model } from './engine';
 import { planTo } from './plan';
 
-export const LINT_CHECKS = ['ids', 'ranks', 'requirements', 'primary', 'keystones', 'secondary', 'pairings', 'stats', 'words', 'reachability'] as const;
+export const LINT_CHECKS = [
+  'ids', 'ranks', 'requirements', 'primary', 'keystones', 'secondary', 'pairings', 'stats', 'words', 'reachability',
+  // Added by the design edit (concept/docs/TOWER_RPG_EDIT.md): the six files must read as one game.
+  'visibility', 'names', 'secondaryUse', 'texts', 'vocabulary', 'layout',
+] as const;
 export type LintCheck = (typeof LINT_CHECKS)[number];
 export interface LintResult { errors: Record<LintCheck, string[]>; warnings: string[]; budgets: string[] }
 
@@ -248,5 +252,225 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
     for (const n of p.nodes) reach(() => M.newBuild(w, level), n);
   }
 
+  lintGameRules(cat, w, errors, warnings);
   return { errors, warnings, budgets };
+}
+
+/* ================================================================================================================
+ * Game-wide rules (the design edit). One weapon's file is checked against the whole catalogue.
+ * ================================================================================================================ */
+
+/** Words the glossary retired from texts and labels (concept/docs/TOWER_RPG_EDIT.md), with the word to use. */
+export const RETIRED_WORDS: [RegExp, string][] = [
+  [/\bstagger(s|ed|ing)?\b/i, 'stun'],
+  [/\bstop(s|ped|ping)?\b/i, 'stun (or rephrase)'],
+  [/\b(pass(es|ed|ing)?|go(es)?|punch(es)?|fl(y|ies)) through\b/i, 'pierce'],
+  [/\barmou?r penetration\b/i, 'armour ignored'],
+  [/\barmor\b/i, 'armour (British spelling)'],
+  [/\btag(s|ged|ging)?\b/i, 'mark'],
+  [/\btiles?\b/i, 'range units (4 to a tile), written as a plain number'],
+  [/\bbursts?\b/i, 'explodes / explosion'],
+  [/−/, "'-' (ASCII minus)"],
+  [/\bfocus marks?\b/i, 'Lock'],
+];
+
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'to', 'and', 'or', 'per', 'at', 'by', 'for']);
+const nameKey = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '');
+const round = (v: number) => Math.round(v * 1000) / 1000;
+
+interface Scope { stats: Set<string>; mechs: Set<string>; defs: Map<string, StatDef> }
+
+function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, string[]>, warnings: string[]) {
+  const W = cat.weapons[w]!;
+  const pairs = Object.values(cat.pairs).filter((p): p is PairDef => !!p && p.primary === w);
+  const core = CORE_STATS.map((s) => s.id);
+  const coreDefs = CORE_STATS.map((s) => [s.id, s] as [string, StatDef]);
+  const scopeOf = (statDefs: StatDef[], mechIds: string[]): Scope => ({
+    stats: new Set([...core, ...statDefs.map((s) => s.id)]),
+    mechs: new Set(mechIds),
+    defs: new Map([...coreDefs, ...statDefs.map((s) => [s.id, s] as [string, StatDef])]),
+  });
+  const pScope = scopeOf(W.stats, W.mechanics.map((m) => m.id));
+  const sScope = scopeOf(W.secondary.stats, W.secondary.mechanics.map((m) => m.id));
+  const xScope = (p: PairDef) => {
+    const S = cat.weapons[p.secondary];
+    return scopeOf([...W.stats, ...(S?.secondary.stats ?? []), ...p.stats],
+      [...W.mechanics, ...(S?.secondary.mechanics ?? []), ...p.mechanics].map((m) => m.id));
+  };
+  const placeholders = (text: string) => [...text.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1]);
+  const baseOf = (sc: Scope, id: string) => W.base[id] ?? sc.defs.get(id)?.base ?? 0;
+
+  /* visibility: every stat a node, a gateway or a mechanic touches is on the tower that can own it */
+  const visNode = (n: NodeDef, sc: Scope, where: string) => {
+    n.ranks.forEach((r, i) => {
+      for (const m of r.mods ?? []) if (!sc.stats.has(m.stat)) errors.visibility.push(`${n.id} rank ${i + 1}: stat '${m.stat}' is not on a tower that can own this node`);
+      if (placeholders(r.text).length) errors.visibility.push(`${n.id} rank ${i + 1}: {stat} placeholders belong in mechanic texts, not in rank texts`);
+    });
+    for (const g of [...(n.grants ?? []), ...(n.revokes ?? [])]) if (!sc.mechs.has(g)) errors.visibility.push(`${n.id}: mechanic '${g}' is not on a tower that can own this node (${where})`);
+  };
+  const visMech = (m: { id: string; text: string; stats: string[] }, sc: Scope) => {
+    for (const s of [...m.stats, ...placeholders(m.text)]) if (!sc.stats.has(s)) errors.visibility.push(`mechanic ${m.id}: stat '${s}' is not on a tower that has this mechanic`);
+  };
+  for (const n of W.primary) visNode(n, pScope, `p:${w}`);
+  for (const n of W.secondary.nodes) visNode(n, sScope, `s:${w}`);
+  for (const m of W.mechanics) visMech(m, pScope);
+  for (const m of W.secondary.mechanics) visMech(m, sScope);
+  for (const id of Object.keys(W.base)) if (!pScope.stats.has(id)) errors.visibility.push(`${w} base: stat '${id}' is not the weapon's`);
+  for (const p of pairs) {
+    const sc = xScope(p);
+    for (const n of p.nodes) visNode(n, sc, `x:${p.id}`);
+    for (const m of p.mechanics) visMech(m, sc);
+    for (const m of p.gateway.mods ?? []) if (!sc.stats.has(m.stat)) errors.visibility.push(`${p.id} gateway: stat '${m.stat}' is not on this tower`);
+    for (const g of p.gateway.grants ?? []) if (!sc.mechs.has(g)) errors.visibility.push(`${p.id} gateway: mechanic '${g}' is not on this tower`);
+    if (placeholders(p.gateway.text).length) errors.visibility.push(`${p.id} gateway: {stat} placeholders belong in mechanic texts`);
+  }
+
+  /* names: every name in the game is unique. A node and a mechanic it grants, a pairing and a mechanic its gateway
+   * grants, and a weapon and the root of its tree are one thing and may share a name. */
+  type Named = { name: string; where: string; links: string[] };
+  const named: Named[] = [];
+  for (const x of Object.values(cat.weapons)) {
+    if (!x || x.stub) continue;
+    const root = x.primary.find((n) => n.row === 0);
+    named.push({ name: x.name, where: `weapon ${x.id}`, links: root ? [`node ${root.id}`] : [] });
+    for (const n of [...x.primary, ...x.secondary.nodes]) named.push({ name: n.name, where: `node ${n.id}`, links: (n.grants ?? []).map((g) => `mech ${g}`) });
+    for (const m of [...x.mechanics, ...x.secondary.mechanics]) named.push({ name: m.name, where: `mech ${m.id}`, links: [] });
+  }
+  for (const p of Object.values(cat.pairs)) {
+    if (!p || cat.weapons[p.primary]?.stub) continue;
+    named.push({ name: p.name, where: `pairing ${p.id}`, links: (p.gateway.grants ?? []).map((g) => `mech ${g}`) });
+    for (const n of p.nodes) named.push({ name: n.name, where: `node ${n.id}`, links: (n.grants ?? []).map((g) => `mech ${g}`) });
+    for (const m of p.mechanics) named.push({ name: m.name, where: `mech ${m.id}`, links: [] });
+  }
+  const mine = (where: string) => where === `weapon ${w}` || new RegExp(`^(node|mech|pairing) (p:|s:|x:)?${w}[./+]`).test(where) || where === `pairing ${w}`;
+  const byKey = new Map<string, Named[]>();
+  for (const x of named) byKey.set(nameKey(x.name), [...(byKey.get(nameKey(x.name)) ?? []), x]);
+  for (const [, group] of byKey) {
+    if (group.length < 2) continue;
+    // Linked entries form one thing; more than one thing under a name is a clash.
+    const parent = new Map(group.map((g) => [g.where, g.where]));
+    const find = (a: string): string => (parent.get(a) === a ? a : find(parent.get(a)!));
+    for (const g of group) for (const l of g.links) if (parent.has(l)) parent.set(find(l), find(g.where));
+    const things = new Set(group.map((g) => find(g.where)));
+    if (things.size > 1 && group.some((g) => mine(g.where))) errors.names.push(`'${group[0].name}' names ${things.size} different things: ${group.map((g) => g.where).join(', ')}`);
+  }
+  const titleCase = (n: string) => n.split(/\s+/).every((word, i) => word.split('-').every((part) =>
+    !/^[a-z]/.test(part) || (i > 0 && SMALL_WORDS.has(part))));
+  for (const x of named) if (mine(x.where) && !titleCase(x.name)) errors.names.push(`${x.where}: '${x.name}' is not in Title Case`);
+
+  /* secondaryUse: a pairing builds on its secondary's tree (s:<S>): its gateway and at least one hybrid node read
+   * or modify a stat of that tree or switch on one of its mechanics, so points spent there make the pairing stronger. */
+  for (const p of pairs) {
+    const S = cat.weapons[p.secondary];
+    if (!S || S.stub) continue;
+    const sStats = new Set(S.secondary.stats.map((s) => s.id));
+    const sMechs = new Set(S.secondary.mechanics.map((m) => m.id));
+    const pm = new Map(p.mechanics.map((m) => [m.id, m]));
+    const readsS = (mechId: string) => sMechs.has(mechId)
+      || (!!pm.get(mechId) && [...pm.get(mechId)!.stats, ...placeholders(pm.get(mechId)!.text)].some((s) => sStats.has(s)));
+    const touches = (mods: Mod[] = [], grants: string[] = []) => mods.some((m) => sStats.has(m.stat)) || grants.some(readsS);
+    if (!touches(p.gateway.mods, p.gateway.grants)) errors.secondaryUse.push(`${p.id}: the gateway effect neither reads nor modifies anything of s:${p.secondary} (its stats: ${[...sStats].join(', ')})`);
+    const hy = p.nodes.filter((n) => n.kind === 'hybrid');
+    const using = p.nodes.filter((n) => touches(n.ranks.flatMap((r) => r.mods ?? []), [...(n.grants ?? []), ...(n.revokes ?? [])]));
+    if (!hy.some((n) => using.includes(n))) errors.secondaryUse.push(`${p.id}: no hybrid node reads or modifies a stat or mechanic of s:${p.secondary}`);
+    if (using.length * 2 < p.nodes.length) warnings.push(`${p.id}: only ${using.length} of ${p.nodes.length} nodes build on s:${p.secondary}`);
+  }
+
+  /* texts: a rank text (and a pairing's gateway text) states every number its mods carry */
+  const numbersIn = (t: string) => [...t.replace(/−/g, '-').matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => round(Number(m[1])));
+  const WORD_NUMBERS: [RegExp, number][] = [[/\b(once|one)\b/i, 1], [/\b(twice|double[sd]?|two)\b/i, 2], [/\b(three|triple[sd]?)\b/i, 3],
+    [/\bhal(f|ves|ved)\b/i, 0.5], [/\b(a quarter|quartered)\b/i, 0.25], [/\b(a third)\b/i, 1 / 3]];
+  const NONE = /\b(no|not|never|none|nothing|empty|lose|loses|zero|all|every)\b/i;
+  const stated = (text: string, m: Mod, sc: Scope): boolean => {
+    const nums = numbersIn(text);
+    const words = WORD_NUMBERS.filter(([re]) => re.test(text)).map(([, v]) => round(v));
+    const has = (x: number) => nums.includes(round(Math.abs(x))) || words.includes(round(Math.abs(x)));
+    const base = baseOf(sc, m.stat);
+    if (m.op === 'add') return has(m.value) || has(base + m.value);
+    if (m.op === 'pct') return has(m.value) || has(base * (1 + m.value / 100));
+    if (m.value === 0) return NONE.test(text);
+    return has(m.value) || has((1 - m.value) * 100) || has((m.value - 1) * 100) || has(m.value * 100) || has(1 / m.value) || has(base * m.value);
+  };
+  const textCheck = (where: string, text: string, mods: Mod[] | undefined, sc: Scope) => {
+    for (const m of mods ?? []) if (!stated(text, m, sc)) errors.texts.push(`${where}: the text does not state ${m.stat} ${m.op} ${m.value}: "${text}"`);
+  };
+  const scopeOfNode = (n: NodeDef, p?: PairDef) => (p ? xScope(p) : n.id.startsWith('s:') ? sScope : pScope);
+  for (const n of [...W.primary, ...W.secondary.nodes]) n.ranks.forEach((r, i) => textCheck(`${n.id} rank ${i + 1}`, r.text, r.mods, scopeOfNode(n)));
+  for (const p of pairs) {
+    for (const n of p.nodes) n.ranks.forEach((r, i) => textCheck(`${n.id} rank ${i + 1}`, r.text, r.mods, xScope(p)));
+    textCheck(`${p.id} gateway`, p.gateway.text, p.gateway.mods, xScope(p));
+  }
+
+  /* vocabulary: one word per concept, British spelling, one style for rank texts, labels unique on a tower */
+  const texts: [string, string][] = [];
+  for (const n of [...W.primary, ...W.secondary.nodes, ...pairs.flatMap((p) => p.nodes)]) {
+    n.ranks.forEach((r, i) => texts.push([`${n.id} rank ${i + 1}`, r.text]));
+    if (n.tradeoff) texts.push([`${n.id} tradeoff`, n.tradeoff]);
+  }
+  for (const m of [...W.mechanics, ...W.secondary.mechanics, ...pairs.flatMap((p) => p.mechanics)]) texts.push([`mechanic ${m.id}`, m.text]);
+  for (const s of [...W.stats, ...W.secondary.stats, ...pairs.flatMap((p) => p.stats)]) texts.push([`stat ${s.id} label`, s.label]);
+  for (const p of pairs) {
+    texts.push([`${p.id} gateway`, p.gateway.text], [`${p.id} text`, p.text], [`${p.id} role`, p.role]);
+    p.bullets.forEach((b, i) => texts.push([`${p.id} bullet ${i + 1}`, b]));
+  }
+  texts.push([`${w} line`, W.line], [`${w} signature`, W.secondary.signature]);
+  for (const [where, t] of texts) for (const [re, use] of RETIRED_WORDS) {
+    const m = re.exec(t);
+    if (m) errors.vocabulary.push(`${where}: '${m[0]}' (use ${use}): "${t}"`);
+  }
+  // Rank texts and gateway texts read like a stat line ("Fire rate +15%"): no closing full stop.
+  const rankTexts = [...W.primary, ...W.secondary.nodes, ...pairs.flatMap((p) => p.nodes)].flatMap((n) => n.ranks.map((r, i) => [`${n.id} rank ${i + 1}`, r.text]));
+  for (const [where, t] of [...rankTexts, ...pairs.map((p) => [`${p.id} gateway`, p.gateway.text])]) if (/\.\s*$/.test(t) && !/\b(s|etc)\.$/.test(t)) errors.vocabulary.push(`${where}: rank texts end without a full stop: "${t}"`);
+  const labelClash = (scope: string, defs: StatDef[]) => {
+    const seen = new Map<string, string>();
+    for (const d of [...CORE_STATS, ...defs]) {
+      const k = d.label.toLowerCase();
+      if (seen.has(k) && seen.get(k) !== d.id) errors.vocabulary.push(`${scope}: label '${d.label}' is used by both ${seen.get(k)} and ${d.id}`);
+      seen.set(k, d.id);
+    }
+  };
+  for (const p of pairs) labelClash(`tower ${p.id}`, [...W.stats, ...(cat.weapons[p.secondary]?.secondary.stats ?? []), ...p.stats]);
+  // Counts are whole numbers.
+  for (const d of [...W.stats, ...W.secondary.stats, ...pairs.flatMap((p) => p.stats)]) {
+    if (!d.unit && (d.digits ?? 0) === 0 && /\b(jumps|bounces|count|hits|enemies|stacks|links|arcs|fragments|bomblets|pods|shells|sparks|turns|strokes|missiles|lines|every|re-targets|fly-ons|charges|emitters|slugs|marks|locks|bullets|times|loops|restarts)\b/i.test(d.label) && !d.integer)
+      warnings.push(`${d.id} (${d.label}): a count, but not integer`);
+  }
+
+  /* layout: every pairing tree has the same shape and the same kind of requirements */
+  for (const p of pairs) {
+    const hy = p.nodes.filter((n) => n.kind === 'hybrid');
+    const hk = p.nodes.filter((n) => n.kind === 'hybridKeystone');
+    for (const n of hy) {
+      if (n.row !== 0) errors.layout.push(`${n.id}: hybrid nodes sit in the top row (row 0)`);
+      if (n.cost.some((c) => c < 2 || c > 3) || n.ranks.length > 3) errors.layout.push(`${n.id}: a hybrid node has 1 to 3 ranks of 2 or 3 points`);
+      if ((n.requires ?? []).some((r) => 'node' in r)) errors.layout.push(`${n.id}: hybrid nodes require points, not other nodes`);
+      const kinds = (n.requires ?? []).flatMap((r) => ('tree' in r ? [r.tree] : []));
+      if (!kinds.includes(`p:${w}`) || !kinds.includes(`s:${p.secondary}`)) errors.layout.push(`${n.id}: a hybrid node requires points in p:${w} and in s:${p.secondary}`);
+    }
+    for (const n of hk) {
+      if (n.row !== 2) errors.layout.push(`${n.id}: hybrid keystones sit side by side in row 2`);
+      if (n.cost.length !== 1 || n.cost[0] !== 5) errors.layout.push(`${n.id}: a hybrid keystone costs [5]`);
+      const r = n.requires ?? [];
+      const has = (t: string, pts: number) => r.some((q) => 'tree' in q && q.tree === t && !q.path && q.points === pts);
+      if (!r.some((q) => 'level' in q && q.level === cat.rules.hybridKeystoneLevel) || !has(`p:${w}`, 10) || !has(`s:${p.secondary}`, 6) || !has(`x:${p.id}`, 4) || r.length !== 4)
+        errors.layout.push(`${n.id}: a hybrid keystone requires exactly level ${cat.rules.hybridKeystoneLevel}, 10 points in p:${w}, 6 in s:${p.secondary} and 4 in x:${p.id}`);
+      if (!n.tradeoff) errors.layout.push(`${n.id}: a hybrid keystone has a tradeoff`);
+    }
+    const cols = hk.map((n) => n.col).sort((a, b) => a - b).join(',');
+    if (hk.length === 2 && cols !== '1.5,3.5') errors.layout.push(`x:${p.id}: two keystones sit at columns 1.5 and 3.5 (has ${cols})`);
+    if (hk.length === 3 && cols !== '0.5,2.5,4.5') errors.layout.push(`x:${p.id}: three keystones sit at columns 0.5, 2.5 and 4.5 (has ${cols})`);
+  }
+  for (const n of W.primary) {
+    if (n.kind === 'attribute' && n.row !== 0 && n.cost.some((c) => c !== 1)) errors.layout.push(`${n.id}: attribute ranks cost 1 point`);
+    if (n.kind === 'mechanic' && n.row !== 0 && n.cost.some((c) => c < 1 || c > 3)) errors.layout.push(`${n.id}: mechanic ranks cost 1 to 3 points`);
+    if (n.kind === 'keystone' && (n.cost.length !== 1 || n.cost[0] !== 5)) errors.layout.push(`${n.id}: a primary keystone costs [5]`);
+  }
+  for (const n of W.secondary.nodes.slice(1)) {
+    if (n.kind === 'attribute' && n.cost.some((c) => c !== 1)) errors.layout.push(`${n.id}: attribute ranks cost 1 point`);
+    if (n.kind === 'mechanic' && n.cost.some((c) => c < 1 || c > 3)) errors.layout.push(`${n.id}: mechanic ranks cost 1 to 3 points`);
+    if (n.kind === 'keystone') {
+      if (n.cost.length !== 1 || n.cost[0] !== 4) errors.layout.push(`${n.id}: a secondary keystone costs [4]`);
+      if (!(n.requires ?? []).some((q) => 'level' in q && q.level === cat.rules.keystoneLevel)) errors.layout.push(`${n.id}: a secondary keystone requires level ${cat.rules.keystoneLevel}`);
+    }
+  }
 }

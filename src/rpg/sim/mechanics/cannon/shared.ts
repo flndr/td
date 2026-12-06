@@ -105,9 +105,11 @@ export function copyInto(out: Foe[], list: readonly Foe[]): Foe[] {
   return out;
 }
 
-/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. */
+/** Enemies within r of (x, y) (their radius counts, as in an explosion), nearest first, into `out`. An enemy the
+ *  current hit has just killed (still `alive` inside a hit hook, health at 0) is left out. */
 export function nearList(ctx: Ctx<any>, x: number, y: number, r: number, out: Foe[], exclude: Foe | null = null): Foe[] {
-  copyInto(out, ctx.near(x, y, r, exclude));
+  out.length = 0;
+  for (const e of ctx.near(x, y, r, exclude)) if (e.hp > 0) out.push(e);
   out.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y));
   return out;
 }

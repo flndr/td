@@ -1,11 +1,12 @@
-// gunner+cannon, Detonator Rounds. Builds on the Cannon mastery's explosion: an explosion deals cannon.payload %
-// of the hit that set it off to every enemy within cannon.radius; build-ups that end in a detonation need
-// cannon.fuse % of their normal amount. The Cannon's own mechanics (cannon.explosion, Concussion, Shaped Charge,
-// Chain Reaction ...) belong to the Cannon implementer; the explosions made here are ordinary explosions of this
-// tower (cause 'explosion'), so the Cannon mastery's hooks that listen to explosions apply to them.
+// gunner+cannon, Detonator Rounds. Builds on the Cannon mastery's explosion (owned by the Cannon implementer:
+// mechanics/cannon/shared.ts): cannonExplosion() deals cannon.payload % of the hit that set it off to every enemy
+// within cannon.radius (not the enemy that set it off, unless Shaped Charge), and fused() shortens a build-up that
+// ends in a detonation to cannon.fuse %. The explosions are this tower's (cause 'explosion'), so the Cannon
+// mastery's Concussion, Volatile and Chain Reaction work on them by themselves.
 // Owner: the Gunner mechanic implementer.
 import type { Ctx, Hit } from '../../contract';
 import { defineMechanic, defineTag, units } from '../../registry';
+import { cannonExplosion, fused } from '../cannon/shared';
 import { F_BARRAGE, hitPower, pct, perTower } from './shared';
 
 /** Fire Discipline's text: "An explosion that hits 3 or more enemies counts as 3 hits". */
@@ -19,15 +20,11 @@ const belt = perTower(() => ({ n: 0, armed: -1 }));
 
 /** Hits per explosive round: blastEvery shortened by the Cannon mastery's fuse (the data's formula: rounded, at
  *  least 3, the stat's own minimum). */
-const roundEvery = (ctx: Ctx<unknown>): number =>
-  Math.max(3, Math.round(ctx.stat('gunner+cannon.blastEvery') * pct(ctx.stat('cannon.fuse'))));
+const roundEvery = (ctx: Ctx<unknown>): number => Math.max(3, Math.round(fused(ctx, ctx.stat('gunner+cannon.blastEvery'))));
 
-/** The explosion of one hit: payload % of the hit within the radius. Without the Cannon's Shaped Charge the enemy
- *  that set it off is not caught by its own blast (Shaped Charge: "also hit the enemy that set them off"). */
+/** The Cannon mastery's explosion of one hit ({cannon.payload} of it within {cannon.radius}). */
 function blastOf(ctx: Ctx<unknown>, hit: Hit, name: string): void {
-  ctx.explode(hit.x, hit.y, units(ctx.stat('cannon.radius')), pct(ctx.stat('cannon.payload')) * hitPower(hit), {
-    exclude: ctx.has('cannon.shapedCharge') ? null : hit.enemy, name,
-  });
+  cannonExplosion(ctx, hit.x, hit.y, hitPower(hit), hit.enemy, { name });
 }
 
 /**
@@ -157,7 +154,7 @@ export const limpet = defineMechanic({
     hit(ctx, hit) {
       if (hit.pierced > 0) return;
       const n = ctx.addTag(hit.enemy, LIMPETS, 1);     // a killing hit sticks its charge too: it goes off at death
-      const need = Math.max(2, Math.round(ctx.stat('gunner+cannon.limpetMax') * pct(ctx.stat('cannon.fuse'))));
+      const need = Math.max(2, Math.round(fused(ctx, ctx.stat('gunner+cannon.limpetMax'))));
       if (n < need) return;
       ctx.clearTag(hit.enemy, LIMPETS);
       ctx.explode(hit.enemy.x, hit.enemy.y, units(ctx.stat('cannon.radius')), n * pct(ctx.stat('gunner+cannon.limpetDamage')) * ctx.stat('damage'));

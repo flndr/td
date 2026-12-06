@@ -691,14 +691,13 @@ describe('cannon+missile: Guided Shells', () => {
       id: 'missile.relentless',
       hooks: { fire(ctx, shot) { shot.carry = ctx.stat('missile.carryOn'); shot.carryShare = ctx.stat('missile.carryDamage') / 100; shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach'))); } },
     });
-    // (no Seeking Fragments here: their fragments would kill the next enemy before the shell reaches it)
-    const { f, t } = keystone('missile', SIEGE4, CLUSTER4.concat(['p:cannon/heavy-charge', 'p:cannon/heavy-charge']),
+    // (no Seeking Fragments and no bomblets here: they would kill the next enemy before the shell reaches it)
+    const { f, t } = keystone('missile', SIEGE4, ['p:cannon/quick-loader', 'p:cannon/quick-loader', 'p:cannon/airburst', 'p:cannon/heavy-charge', 'p:cannon/heavy-charge'],
       ['x:cannon+missile/second-pass', 'x:cannon+missile/hunter-bomblets'], 'x:cannon+missile/stalker-shell', [relentless]);
     expect(S(t, 'missile.carryOn')).toBe(2);
-    const a = foe(f, 8, { hp: 1 }), b = foe(f, 5.8, { hp: 1 }), c = foe(f, 3.6);
+    const a = foe(f, 8, { hp: 1 }), b = foe(f, 6.1, { hp: 1 }), c = foe(f, 4.2);
     const evs = collect(f, 1.5);
     const blasts = of(evs, 'explosion', 'cannon.blast');
-    if (blasts.length < 3) console.log(evs.filter((x) => x.type !== 'xp').map((x) => `${x.time.toFixed(3)} ${x.type} ${x.name} e${x.enemy} ${x.amount.toFixed(1)} ${x.cause} (${x.x.toFixed(2)},${x.y.toFixed(2)})`).join('\n'), a.id, b.id, c.id);
     expect(blasts.length).toBeGreaterThanOrEqual(3);
     const share = S(t, 'missile.carryDamage') / 100;
     expect(blasts[1].amount / blasts[0].amount).toBeCloseTo(share, 6);

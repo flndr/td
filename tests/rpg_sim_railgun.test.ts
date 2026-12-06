@@ -82,10 +82,8 @@ const X4: Record<Exclude<WeaponId, 'railgun'>, string[]> = {
 };
 /** A Railgun at level 25 with everything a hybrid keystone of railgun+<other> needs, then `key`. */
 function keystone(other: Exclude<WeaponId, 'railgun'>, key: string, o: { extra?: MechanicImpl<any>[]; nodes?: string[] } = {}): Setup {
-  if (other === 'gunner' && (s6Hit(o.nodes))) void 0;
   return build('railgun', { level: 25, secondary: other, nodes: [...P10, ...(o.nodes ?? S6[other]), ...X4[other], key], extra: o.extra });
 }
-function s6Hit(n?: string[]): boolean { return !!n; }
 
 /* ---------------------------------------------------------------- p:railgun */
 
@@ -236,7 +234,7 @@ describe('p:railgun: the rails', () => {
   });
 
   test('Multi-Rail: every shot fires railgun.lines parallel lines; side lines deal railgun.sideDamage', () => {
-    const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/split-capacitors'), ...times(3, 'p:railgun/charged-rails'), ...times(2, 'p:railgun/lattice-lines'), 'p:railgun/multi-rail'].filter((n, i, a) => n !== 'p:railgun/lattice-lines' || a.indexOf(n) === i) });
+    const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/split-capacitors'), ...times(3, 'p:railgun/charged-rails'), 'p:railgun/lattice-lines', 'p:railgun/multi-rail'] });
     const s = t.sheet.stats;
     expect(s['railgun.lines']).toBe(3);
     const mid = column(f, 2);
@@ -265,7 +263,7 @@ describe('p:railgun: the keystones of the paths', () => {
   });
 
   test('Mass Driver: ignores all armour and gains railgun.momentum per enemy it passes', () => {
-    const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/dense-slugs'), ...times(3, 'p:railgun/tungsten-core'), 'p:railgun/momentum-transfer', 'p:railgun/shock-stop', 'p:railgun/mass-driver'].filter((n) => n !== 'p:railgun/shock-stop') .concat([]) });
+    const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/dense-slugs'), ...times(3, 'p:railgun/tungsten-core'), ...times(2, 'p:railgun/momentum-transfer'), 'p:railgun/mass-driver'] });
     const s = t.sheet.stats;
     expect(s['railgun.armorPen']).toBe(100);
     const col = column(f, 4, { armor: 60 });

@@ -1834,11 +1834,12 @@
               "id": "rally.drums.3",
               "tier": 3,
               "name": "Crescendo",
-              "line": "While its towers keep firing, boost and beat climb to double over {{ramp_time}} s.",
-              "rule": "A ramp from 0 to 1 rising 1/{{ramp_time}} per second while any boosted tower fired in the last second, falling {{fall_per_s}} per second otherwise. Boost x(1 + ramp), rate part capped at +200% per tower; beat interval divided by (1 + ramp).",
+              "line": "While its towers keep firing, boost and beat climb to x{{1+max}} over {{ramp_time}} s.",
+              "rule": "A ramp from 0 to 1 rising 1/{{ramp_time}} per second while any boosted tower fired in the last second, falling {{fall_per_s}} per second otherwise. Boost x(1 + {{max}} x ramp), rate part capped at +200% per tower; beat interval divided by (1 + {{max}} x ramp).",
               "numbers": {
                 "ramp_time": 8,
-                "fall_per_s": 0.333
+                "fall_per_s": 0.333,
+                "max": 0.5
               },
               "tradeoff": "Weak at the start of each wave.",
               "visual": "The beat speeds up audibly; the aura brightens; the panel shows a live 'x1.6' badge rather than moving numbers.",
@@ -1903,7 +1904,7 @@
               "line": "All its boost goes to one tower: x{{boost_mul}} as strong there.",
               "rule": "It picks one champion in range (default: most damage dealt; the player can tap 'Make champion' in any boosted tower's panel). The champion gets boost x{{boost_mul}}; other towers get nothing from this Rally. Rate part capped at +200%.",
               "numbers": {
-                "boost_mul": 3
+                "boost_mul": 2
               },
               "tradeoff": "The other towers in its range lose its boost.",
               "visual": "A solid white tether to the champion; a pennant or crown on it; a white core in its shots; a fanfare when crowned.",

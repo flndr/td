@@ -131,9 +131,9 @@ const SPEC: Record<TowerId, TowerSpec> = {
   rally: {
     name: 'Rally', role: 'Boost', color: '#E8F0FF', cost: 250,
     blurb: 'Makes every tower in range hit harder and faster.',
-    base: { range: 1.8, buffDmg: 0.2, buffRate: 0.1 },
+    base: { range: 1.8, buffDmg: 0.5, buffRate: 0.1 },
     tracks: [
-      ['Power', 'add', 0.06, '+{}% damage boost', 999, 120, 1.34],
+      ['Power', 'add', 0.02, '+{}% damage boost', 999, 120, 1.34],
       ['Tempo', 'add', 0.03, '+{}% speed boost', 12, 140, 1.4],
       ['Reach', 'mul', 0.08, '+{}% range', 8, 150, 1.42],
     ],

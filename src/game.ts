@@ -1058,7 +1058,7 @@ export class Game implements GameApi {
     for (const s of def.spawns) {
       const d = ENEMIES[s.type];
       hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? bossHpMul(def.w) : 1) + (d.split > 0 ? d.hp * SPLIT_SHARE : 0);
-      xp += d.xp + d.split * mite.xp;
+      xp += d.xp + d.split * ENEMIES.mite.xp;
     }
     hp *= hpScale(def.w) * def.hpMul;
     xp *= xpScale(def.w);

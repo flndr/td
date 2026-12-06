@@ -11,7 +11,7 @@ export const WORLD_AGE_WAVES = 30;
 /** Upgrades a tower takes in every age before Future before its only purchase is the age step. */
 export const UPGRADES_PER_AGE = 5;
 /** Power step per advance (BUILD.md ruling 4). TUNE. Applied once per age above the family's first age. */
-export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.15 };
+export const AGE_STEP = { dmg: 2, treasuryIncome: 1.6, rallyBoost: 1.0 };
 /** Families whose damage steps by more than AGE_STEP.dmg per age (second balance pass): the Shooter hits one enemy
  *  per target while area families gain with crowd size, which grows with the ages; without this it falls to a
  *  tenth of par by the Industrial Age. TUNE. */
@@ -23,7 +23,7 @@ export function ageDmgStep(family: TowerId): number { return AGE_STEP_DMG[family
  * then x Fire Sale (mods.cost) x Patron. TUNE (balance pass in scripts/sim.ts).
  */
 export const ADVANCE_BASE: Record<TowerId, number> = {
-  shooter: 400, bombard: 600, snare: 480, treasury: 640, marksman: 600, rally: 640, plague: 600, storm: 640,
+  shooter: 400, bombard: 600, snare: 480, treasury: 640, marksman: 600, rally: 1100, plague: 600, storm: 640,
 };
 export const ADVANCE_GROWTH = 5;
 /** An age step that would put a tower more than one age ahead of the world costs this much more per age beyond

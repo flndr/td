@@ -12,7 +12,7 @@ import {
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, FamilyView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
+  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, MetaLevels, Mods, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, Zone,
 } from './types';
@@ -563,6 +563,45 @@ export class Game implements GameApi {
     return out;
   }
 
+  changeOffer(t: Tower): (PickCard & { kept: boolean })[] {
+    const x = t as TowerX;
+    if (!this.canChangePick(t)) return [];
+    const last = t.lastPick as PathIx;
+    const before: StatView = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+    const save = { paths: [x.paths[0], x.paths[1], x.paths[2]] as [number, number, number], hk: x.hk, s: cloneStats(x.s) };
+    const out: (PickCard & { kept: boolean })[] = [];
+    const picks = FAMILIES[x.type].picks;
+    for (let p = 0 as PathIx; p < 3; p = (p + 1) as PathIx) {
+      const owned = save.paths[p] - (p === last ? 1 : 0); // tiers on p once the last pick is taken back
+      const id = owned < picks ? tierAt(x.type, p, owned + 1) : null;
+      let after: StatView = { ...before };
+      let numbers = '';
+      if (id) {
+        x.paths[0] = save.paths[0]; x.paths[1] = save.paths[1]; x.paths[2] = save.paths[2];
+        x.paths[last]--;
+        const vars: Record<string, number> = {};
+        // card variables of the tower without the last pick, then the tower with p's tier
+        x.hk = buildHooks(x);
+        this.restat(x);
+        Object.assign(vars, cloneStats(x.s) as unknown as Record<string, number>, {
+          dps: this.dps(x), critMul: this.mods.critMul, wave: this.wave, wave_gold: this.wGold, n_towers: this.towers.length,
+        });
+        x.paths[p]++;
+        x.hk = buildHooks(x);
+        this.restat(x);
+        after = { ...cloneStats(x.s), dps: this.dps(x), dpsKnown: this.dpsKnown(x) };
+        const cv = x.hk.cardVars;
+        if (cv) for (let k = 0; k < cv.length; k++) cv[k](x, vars, this.ctx);
+        numbers = cardLine(id, vars);
+      }
+      out.push({ path: p, owned, tierId: id, numbers, before, after: p === last ? { ...before } : after, kept: p === last });
+    }
+    x.paths = save.paths;
+    x.hk = save.hk;
+    Object.assign(x.s, save.s);
+    return out;
+  }
+
   boostInfo(t: Tower): BoostInfo {
     const x = t as TowerX;
     const notes: string[] = [];
@@ -584,8 +623,18 @@ export class Game implements GameApi {
       liveMul: t.type === 'rally' ? rallyLiveMul(t as TowerX) : 1,
       timerStopped: tre && payoutTimerStopped(t),
       payout: tre ? payoutSplit(t) : null,
-      treasury: tre ? treasuryView(t) : null,
+      treasury: tre ? this.plainTreasury(t, treasuryView(t)) : null,
     };
+  }
+
+  /** A Treasury without payout tiers: its whole payout is gold, recorded by the core. */
+  private plainTreasury(t: Tower, v: TreasuryPanelView): TreasuryPanelView {
+    if ((t as TowerX).hk.payout) return v;
+    const r = this.plainPay.get(t.id);
+    if (!r) return v;
+    v.last.amount = r.last; v.last.gold = r.last; v.last.jackpot = 1; v.last.kind = 1; // PK_GOLD
+    v.total.gold = r.sum; v.total.payouts = r.n;
+    return v;
   }
 
   epicChoices(): PerkDef[] {
@@ -1655,6 +1704,12 @@ export class Game implements GameApi {
     let g = amount;
     const ph = t.hk.payout;
     if (ph) for (let k = 0; k < ph.length; k++) g = ph[k](t, g, this.ctx);
+    else {
+      // a Treasury without payout tiers: the core keeps its panel numbers (tier hooks keep their own)
+      const r = this.plainPay.get(t.id) ?? { last: 0, sum: 0, n: 0 };
+      r.last = g; r.sum += g; r.n++;
+      this.plainPay.set(t.id, r);
+    }
     if (g > 0) {
       this.addGold(g);
       this.fx.text(t.x, t.y - 0.4, '+' + fmt(g), 'gold');
@@ -2073,6 +2128,8 @@ export class Game implements GameApi {
   }
 
   private byId = new Map<number, TowerX>();
+  /** Payouts of Treasuries without payout tiers, for familyView (last, total, count). */
+  private plainPay = new Map<number, { last: number; sum: number; n: number }>();
   private towerById(id: number): TowerX | null { return this.byId.get(id) ?? null; }
 
   private claimStrike(): number {

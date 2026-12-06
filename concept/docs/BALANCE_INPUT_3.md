@@ -17,6 +17,20 @@ The balance agent's first table (new `scripts/fight.ts`, waves 1 to 60, no perma
 
 Lead's guidance sent in reply: (1) fill the lane: more enemies per wave and denser spawns with less health each; (2) the kill front's position is the tuning target for the whole run: mean lane progress at death per ten waves for the mixed bot, about 25 to 35% in the first ten waves, then 35 to 60%, creeping to the gate over the last twenty waves, so a run ends by attrition and not at a boss wall; smaller steps between world ages if needed; (3) RULING: the gate has 100 strength instead of 20 lives, and a leak costs by kind (swarm 1, ordinary 1 to 2, big about 3, champion about 15, age boss about 30), with the permanent lives upgrade scaled to match; the UI changes go to the UI agent; (4) bosses re-tuned once the lane is full: killed about 4 times in 5 in the last third of the lane, never at 16%; (5) `AHEAD_PRICE` stays; tall stays viable; (6) run length and pacing targets stay. A first acceptable version goes to the lead for publishing as soon as it is green.
 
+### Second measurement, third published build, and NEW TARGETS T1 to T5 (2026-12-06)
+
+The balance agent's publishable state (commit a52a62c; 499 tests pass): gate strength 100 with leak costs by kind (1 to 3 regular, champion 15, age boss 30; Hull Plating +10, Reinforce +25; field names `lives`/`maxLives` unchanged); `AHEAD_PRICE` x4 per age beyond one ahead of the world; age-boss health 3 to 2 times a champion; champions and age bosses up to x1.6 health around wave 30 (`EARLY_HP`). Full runs without permanent upgrades (6 seeds): tall reaches 67 to 83, mixed 83 to 98, wide 60 to 83; runs end by attrition; champions killed 80 to 86%, age bosses 64 to 92%, at 22 to 46% of the lane; regular enemies still die at 6 to 12% of the lane; mixed bot's mean progress at death per ten waves: 9 9 7 5 6 4 6 3 9 24. Its finding: regular health up to x15, double spawn density and double speed did not move the kill front past about 20%, because every front tower reaches an arriving enemy at once; tougher regulars kill the tall and wide bots by wave 25. Denser spawns hit the 450 cap, where slows and freezes are ignored.
+
+The lead's own touch run on that build: three Sling Throwers and one Rock Thrower, never upgraded, two perks taken, stood at wave 15 with the gate at 100 of 100.
+
+NEW TARGETS (replace "kill front at mid-lane"; the front is still reported):
+- T1. Standing still loses: four basic towers from the starting gold, never upgraded, start leaking at about wave 4 to 6 and fall at about wave 10 to 14; a bot that upgrades but never advances falls at about wave 25 to 35.
+- T2. Keeping up costs a steady drip: the mixed bot without permanent upgrades has the gate at about 80 to 95 after wave 30 and about 50 to 75 after wave 60, and falls at about wave 70 to 100; gate loss per ten waves has no empty band after the first and none above about 40 except the last two.
+- T3. About 40 to 60% of the gate's loss comes from regular enemies, for every bot.
+- T4. Bosses are killed about 4 times in 5 by a board that keeps up, in the second half of the lane.
+- T5. Tall, mixed and wide end within about 15 waves of each other.
+Suggested means: regular health up from the first waves (between x4 and x15) with kill gold raised to match; recurring rush waves and heavy waves announced in the next-wave preview; bots that build where the leaks get through. Order: this first, then the rest of the brief; a "state and next steps" note at each milestone in SIM_REPORT.md.
+
 ## The brief (lead's rulings and targets for the third pass)
 
 State: all seven family agents have made the module changes the second pass asked for; the full suite was 496 pass, 0 fail when the last of them finished. So the committed game is now what your second-pass tables assumed, plus what the family agents changed beyond that (read their notes below: several change measurements). This pass works on the committed game, not a scratch copy.

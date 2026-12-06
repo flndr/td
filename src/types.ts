@@ -444,6 +444,10 @@ export interface GameApi extends RenderState {
   /** The run as it stood at the start of the current wave (taken by the game each time a wave is sent), for
    *  saving; null before the first wave. Plain JSON: store it with JSON.stringify. Restore: Game.fromSave. */
   snapshot?(): RunSave | null;
+  /** Exact cards for changing the last pick (canChangePick true; [] otherwise). `before` is the tower as it is;
+   *  for path p, `after` is the tower with its last pick removed and p's next tier taken instead; the card of the
+   *  current path offers the tier it already has (`kept` true, after = before). */
+  changeOffer?(t: Tower): (PickCard & { kept: boolean })[];
 }
 
 /** One tower in a RunSave. */

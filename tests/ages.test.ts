@@ -607,3 +607,35 @@ describe('champion boost cap (third pass)', () => {
     expect(BOOST_CAP_CHAMPION).toBeGreaterThan(BOOST_CAP);
   });
 });
+
+describe('UI requests of the third pass', () => {
+  test('changeOffer: exact cards for changing the last pick; the current path is kept', () => {
+    const g = rich();
+    const t = g.build('shooter', 4, 3)!;
+    fill5(g, t);
+    expect(g.advance(t, 0)).toBe(true);
+    expect(g.canChangePick(t)).toBe(true);
+    const snap = JSON.stringify({ s: t.s, p: t.paths });
+    const cards = g.changeOffer(t);
+    expect(JSON.stringify({ s: t.s, p: t.paths })).toBe(snap); // nothing changed
+    expect(cards.map((c) => c.kept)).toEqual([true, false, false]);
+    expect(cards[0].after.rate).toBeCloseTo(t.s.rate, 9);
+    expect(cards[1].tierId).toBe('shooter.hailstorm.1');
+    g.changePick(t, 1);
+    expect(t.s.rate).toBeCloseTo(cards[1].after.rate, 9);
+    expect(t.s.range).toBeCloseTo(cards[1].after.range, 9);
+    const fresh = rich();
+    const u = fresh.build('shooter', 4, 3)!;
+    expect(fresh.changeOffer(u)).toEqual([]); // no pick to change
+  });
+  test('a Treasury without tiers records its payouts for the panel', () => {
+    const g = rich();
+    const t = g.build('treasury', 0, 6)!;
+    g.start();
+    for (let i = 0; i < 60 * 12; i++) g.step(1 / 60);
+    const v = g.familyView(t).treasury!;
+    expect(v.total.payouts).toBeGreaterThan(0);
+    expect(v.last.gold).toBeGreaterThan(0);
+    expect(v.total.gold).toBeGreaterThanOrEqual(v.last.gold);
+  });
+});

@@ -60,7 +60,7 @@ const COLUMNS: Spec = {
   vStart: 44,
   head: 0, spine: 26, branch: [66, 102, 138], laneSize: 156,
   seam: 20, seamEmpty: 20,
-  rCore: 18, rTier: 14, rSyn: 11, hit: 30,
+  rCore: 18, rTier: 14, rSyn: 13, hit: 30,
   rod: 27,
 };
 

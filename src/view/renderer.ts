@@ -19,7 +19,7 @@ import { ArtBank, type TowerPick } from './art';
 import type { Img } from './loader';
 import { Baked, bakeTowerMarker, bakeUnitMarker, canvas, rgba, MARK_SLOW, MARK_FROZEN, MARK_POISON0, MARK_BURN0, MARK_EXPOSED, MARK_CRACKED, MARK_GILD0, MARK_CHARGE0, type Spr } from './bake';
 import { buildFallbackBoard } from './fallback';
-import { FallbackMachineLook, machineOf, machineRep, rankModules, type MachineCtx, type MachineLook } from './machine';
+import { FallbackMachineLook, SpriteMachineLook, FRAME_IDS, machineOf, machineRep, rankModules, type MachineCtx, type MachineLook } from './machine';
 import {
   DayFx, MAX_P, MAX_PROJ, MAX_BEAMS, MAX_BOLTS, BOLT_PTS, MAX_RINGS, MAX_TEXTS, PROJ_IX,
   K_PUFF, K_FIRE, K_FLASH, K_SPARK, K_CHUNK, K_COIN, K_SHARD, K_BUBBLE, K_SCORCH, K_GLINT, K_RETICLE, K_CROSS,
@@ -211,7 +211,10 @@ export class SpriteRenderer implements RendererApi {
   private machMarks = new Int32Array(MAX_MACH);
   private machBuffed = new Uint8Array(MAX_MACH);
   private machIndex = new WeakMap<Machine, number>();
-  private mlook: MachineLook = new FallbackMachineLook((fam) => this.bk!.ring[FAMILY_IX[fam]], FONT);
+  private mlook: MachineLook = new SpriteMachineLook(
+    (frame, nowMs) => this.art.machineBoard(frame, nowMs),
+    new FallbackMachineLook((fam) => this.bk!.ring[FAMILY_IX[fam]], FONT),
+    (fam) => this.bk!.ring[FAMILY_IX[fam]]);
   /** A stand-in machine for the placement preview of a new machine (level 1, no modules). */
   private ghostM = { id: -1, c: 0, r: 0, x: 0.5, y: 0.5, legacy: false, level: 1, worldAge: 0, points: 1, pointsLeft: 1, overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: 3, mode: 'first' } as unknown as Machine;
   private mc: MachineCtx = { ctx: null as unknown as CanvasRenderingContext2D, S: 1, k: 1, dpr: 1, nowMs: 0, time: 0 };
@@ -405,6 +408,13 @@ export class SpriteRenderer implements RendererApi {
       const ts = st.towers;
       for (let i = 0; i < ts.length; i++) {
         if (!this.standsAlone(ts[i])) continue;
+        const mach = machineOf(ts[i]);
+        const fid = mach ? FRAME_IDS[mach.frame] ?? null : null;
+        if (fid && this.art.hasMachineBoard(fid)) {
+          // drawn from the machine atlas (the fallback form stands in until it is decoded)
+          if (this.art.machineBoard(fid, nowMs) === null) { w++; sub++; }
+          continue;
+        }
         const fam = towerFamily(ts[i]), age = towerAge(ts[i]);
         const slot = FAMILY_IX[fam] * NAGES + age;
         if (seen[slot]) continue;
@@ -432,7 +442,11 @@ export class SpriteRenderer implements RendererApi {
     for (let q = 0; q < n; q++) {
       const it = sorted[q];
       if (it < 0) this.drawTower(st.towers[-it - 1], nowMs, time, k);
-      else if (it >= MACH_ITEM) this.drawMachineMarks(this.machList[it - MACH_ITEM], nowMs);
+      else if (it >= MACH_ITEM) {
+        const q = it - MACH_ITEM, m = this.machList[q];
+        this.mlook.body(this.machCtx(nowMs), m, this.machRanked[q], 0);
+        this.drawMachineMarks(m, nowMs);
+      }
       else if (it >= FRONT_ITEM) this.drawFront((it - FRONT_ITEM) >> 12, (it - FRONT_ITEM) & 4095, k);
       else this.drawUnit(ens[it], it, time, k);
     }
@@ -772,9 +786,13 @@ export class SpriteRenderer implements RendererApi {
     const ctx = this.ctx, S = this.S, k = S / PPT;
     ctx.globalAlpha = 1;
     const ts = st.towers;
+    const mc = this.machCtx(nowMs);
+    for (let q = 0; q < this.machN; q++) if (this.machRankN[q] === 0) this.mlook.shadow(mc, this.machList[q], this.machRanked[q], 0);
     for (let i = 0; i < ts.length; i++) {
       const t = ts[i];
       if (!this.standsAlone(t)) continue;
+      const mach = machineOf(t), mi = mach ? this.machIx(mach) : -1;
+      if (mi >= 0 && this.mlook.shadow(mc, mach!, this.machRanked[mi], this.machRankN[mi])) continue;
       const p = this.art.tower(towerFamily(t), towerAge(t), nowMs);
       if (!p) continue;
       const sh = p.form.shadow;
@@ -1003,8 +1021,9 @@ export class SpriteRenderer implements RendererApi {
   }
 
   private drawTower(t: Tower, nowMs: number, time: number, k: number): void {
-    this.drawTowerBody(t, nowMs, time, k);
     const m = machineOf(t);
+    const mi = m ? this.machIx(m) : -1;
+    if (mi < 0 || !this.mlook.body(this.machCtx(nowMs), m!, this.machRanked[mi], this.machRankN[mi])) this.drawTowerBody(t, nowMs, time, k);
     if (m) this.drawMachineMarks(m, nowMs);
   }
 
@@ -1897,8 +1916,10 @@ export class SpriteRenderer implements RendererApi {
       g.c = gh.c; g.r = gh.r; g.x = gh.c + 0.5; g.y = gh.r + 0.5;
       const mc = this.machCtx(nowMs);
       ctx.globalAlpha = ok ? 0.85 : 0.45;
-      this.mlook.ground(mc, g, this.machRanked[0] ?? [], 0, 0);
+      (g as { frame: number }).frame = this.shownAge;
+      this.mlook.ground(mc, g, [], 0, 0);
       ctx.globalAlpha = ok ? 0.85 : 0.45;
+      this.mlook.body(mc, g, [], 0);
       this.mlook.marks(mc, g, [], 0, -1e9, '', -1e9, true);
       ctx.globalAlpha = 1;
       if (!ok) {

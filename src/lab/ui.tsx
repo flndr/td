@@ -1,4 +1,4 @@
-// Tower Lab interface (Preact + signals): source bar, four lanes with their readouts, the comparison, the run
+// Machine Lab interface (the Tower Lab on machines) (Preact + signals): source bar, four lanes with their readouts, the comparison, the run
 // controls, and the sheets (enemy source, tower configuration, modifiers).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
@@ -42,7 +42,7 @@ export function App() {
     <div class="lab">
       <header class="lab-top">
         <div class="lab-title">
-          <b>Tower Lab</b>
+          <b>Machine Lab</b>
           <span class="lab-build">build {BUILD.commit} · sim {BUILD.sim} · {BUILD.time}</span>
         </div>
         <div class="lab-top-b">
@@ -75,8 +75,9 @@ export function App() {
         <Compare />
         <p class="lab-foot">
           Each lane is its own copy of the game's simulation on {src.shape === 'u' ? 'a U-turn lane (two runs joined at the right)' : 'a straight lane'}, fed the same enemies (made once by the
-          game's wave code). Towers are built with the game's own build, upgrade, Advance and pick, with unlimited gold;
-          "gold" is what they cost in this wave's world. Permanent upgrades and level-up perks are off unless set under Modifiers.
+          game's wave code). Machines are built with the game's own place, level and node purchases, with unlimited gold;
+          "gold" is what they cost. The world age (Industrial, Modern, Future) sets the tree's open columns and the level cap.
+          Permanent upgrades and level-up perks are off unless set under Mods.
         </p>
       </main>
       <Controls />
@@ -435,7 +436,7 @@ function ShareSheet() {
 
 function ModsSheet() {
   const [m, setM] = useState({ ...E.meta.value });
-  const ids: MetaId[] = ['dmg', 'crit', 'heirloom'];
+  const ids: MetaId[] = ['dmg', 'crit'];
   return (
     <>
       <SheetHead title="Modifiers" sub="Permanent upgrades, the same on all lanes" />

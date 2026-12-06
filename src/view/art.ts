@@ -5,6 +5,7 @@
 // age sweep and the next one shortly before the world advances), unit sheets of ages on the board,
 // tower atlases of forms on the board or asked for as icons in the last few seconds.
 import type { AgeArt, BoardFrontSprite, BossSheet, Family, Manifest, TowerForm, UnitKind, UnitKindId } from '../art/manifest';
+import { MACHINE_BOARD, type MachineBoardFrame, type MachineFrameId } from '../art/machine';
 import { ImageCache, READY, FAILED, LOADING, type Entry, type Img } from './loader';
 import { AGES, FAMILY_IX, FAMILY_LIST, NAGES, type AgeIx } from './vtypes';
 
@@ -188,8 +189,21 @@ export class ArtBank {
     return p;
   }
 
-  /**
-   * Front-scenery sprites of age `a`'s board and their atlas, or null (no field, or not decoded yet).
+  /** The machine's board atlas of a frame and its data, or null (frame not baked, or not decoded yet: requested). */
+  machineBoard(frame: MachineFrameId, t: number): { img: Img; data: MachineBoardFrame } | null {
+    const data = MACHINE_BOARD[frame];
+    if (!data) return null;
+    let e = this.machEntry.get(frame);
+    if (!e) { e = this.cache.entry(data.image); this.machEntry.set(frame, e); }
+    if (e.state === READY) { e.lastUse = t; const p = this.machPick; p.img = e.img!; p.data = data; return p; }
+    if (e.state !== FAILED || e.tries < 3) this.cache.want(e, PRI_TOWER, t);
+    return null;
+  }
+  private machEntry = new Map<MachineFrameId, Entry>();
+  private machPick = { img: null as unknown as Img, data: null as unknown as MachineBoardFrame };
+  hasMachineBoard(frame: MachineFrameId): boolean { return !!MACHINE_BOARD[frame]; }
+
+  /** Front-scenery sprites of age `a`'s board and their atlas, or null (no field, or not decoded yet).
    * Only ever the exact age: an overlay must match the board image it is drawn over. Requests the atlas.
    */
   boardFront(a: number, t: number): { img: Img; sprites: readonly BoardFrontSprite[] } | null {
@@ -248,6 +262,7 @@ export class ArtBank {
       if (u && u.state === READY && !this.keepUnits[a] && t - u.lastUse > KEEP_MS) this.cache.release(u);
       if (bo && bo.state === READY && !this.keepBoss[a] && t - bo.lastUse > KEEP_MS) this.cache.release(bo);
     }
+    for (const e of this.machEntry.values()) if (e.state === READY && t - e.lastUse > KEEP_MS) this.cache.release(e);
     for (let i = 0; i < this.formEntry.length; i++) {
       const e = this.formEntry[i];
       if (e && e.state === READY && t - e.lastUse > KEEP_MS) this.cache.release(e);

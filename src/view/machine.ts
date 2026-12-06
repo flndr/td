@@ -14,7 +14,8 @@
 //  - a machine without modules: a bare pad with a pulsing dashed ring and a plus that invites a tap.
 // Legacy machines (the old API: one module) are not drawn here at all: the renderer draws their tower as before.
 import type { Machine, Tower } from '../types';
-import type { Family } from '../art/manifest';
+import type { Family, Frame } from '../art/manifest';
+import type { MachineBoardFrame, MachineFrameId } from '../art/machine';
 import { ROLE, TAU, PPT } from './vtypes';
 
 /** A machine drawn by the machine look (not legacy), or null. */
@@ -75,6 +76,10 @@ export interface MachineCtx {
 
 /** The drawing interface the renderer calls for every machine that is not legacy. */
 export interface MachineLook {
+  /** Ground shadows; false = the renderer draws the main module's form shadow instead. */
+  shadow(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean;
+  /** The standing body (y-sorted pass); false = the renderer draws the main module's family form instead. */
+  body(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean;
   /** Ground mark (ring) under the machine, drawn with the rings, before anything stands. */
   ground(c: MachineCtx, m: Machine, ranked: Tower[], n: number, marks: number): void;
   /** The marks drawn on the machine after its body (pips, level chevrons), in the y-sorted pass. */
@@ -176,6 +181,9 @@ export function levelMark(ctx: CanvasRenderingContext2D, m: Machine, x: number, 
 export class FallbackMachineLook implements MachineLook {
   constructor(private ring: (fam: Family) => { c: CanvasImageSource; ax: number; ay: number; w: number; h: number }, private font: string) {}
 
+  shadow(): boolean { return false; }
+  body(_c: MachineCtx, _m: Machine, _r: Tower[], n: number): boolean { return n === 0; } // bare pad: drawn by ground + marks
+
   ground(c: MachineCtx, m: Machine, ranked: Tower[], n: number, _marks: number): void {
     const { ctx, S, dpr: d, nowMs } = c;
     const gx = m.x * S, gy = (m.y + 0.5) * S;
@@ -235,6 +243,129 @@ export class FallbackMachineLook implements MachineLook {
       return true;
     }
     return false; // the main module: the drawn form's own muzzle
+  }
+}
+
+// ---------- real board sprites (src/art/machine.ts) ----------
+
+/** The machine's board art for its frame: atlas image (decoded) and data, or null (not baked / not loaded). */
+export type BoardArt = (frame: MachineFrameId, nowMs: number) => { img: CanvasImageSource; data: MachineBoardFrame } | null;
+export const FRAME_IDS: readonly (MachineFrameId | null)[] = [null, null, null, 'industrial', 'modern', 'future'];
+
+function facing16(angle: number): number {
+  let i = Math.round(angle / (TAU / 16)) % 16;
+  if (i < 0) i += 16;
+  return i;
+}
+function draw(ctx: CanvasRenderingContext2D, img: CanvasImageSource, f: Frame, gx: number, gy: number, k: number): void {
+  if (f[2] <= 1 && f[3] <= 1) return;
+  if (k === 1) ctx.drawImage(img, f[0], f[1], f[2], f[3], Math.round(gx - f[4]), Math.round(gy - f[5]), f[2], f[3]);
+  else ctx.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * k, gy - f[5] * k, f[2] * k, f[3] * k);
+}
+
+/**
+ * The machine's real board sprites: chassis, then every installed module's layer in the art's `order`, each turret
+ * turned to its own module's angle; shots from each module's own muzzle. Marks only where the sprite carries no
+ * information: the ring in the main mastery's colour, level / overdrive chevrons, the node-bought flash.
+ * Falls back (per machine, per frame) to `fallback` while a frame is not baked or its atlas not decoded.
+ */
+export class SpriteMachineLook implements MachineLook {
+  constructor(private art: BoardArt, private fallback: FallbackMachineLook, private ring: (fam: Family) => { c: CanvasImageSource; ax: number; ay: number }) {}
+
+  private get(m: Machine, nowMs: number): { img: CanvasImageSource; data: MachineBoardFrame } | null {
+    const id = FRAME_IDS[m.frame] ?? null;
+    return id ? this.art(id, nowMs) : null;
+  }
+  private has(ranked: Tower[], n: number, fam: string): Tower | null {
+    for (let q = 0; q < n; q++) if (ranked[q].type === fam) return ranked[q];
+    return null;
+  }
+
+  shadow(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean {
+    const a = this.get(m, c.nowMs);
+    if (!a) return this.fallback.shadow();
+    const { ctx, S, k } = c, d = a.data, s = d.shadowScale;
+    const gx = m.x * S, gy = (m.y + 0.5) * S;
+    draw(ctx, a.img, d.chassis.shadow, gx, gy, k * s);
+    for (let q = 0; q < n; q++) { const mod = d.modules[ranked[q].type as Family]; if (mod && mod.shadow) draw(ctx, a.img, mod.shadow, gx, gy, k * s); }
+    return true;
+  }
+
+  ground(c: MachineCtx, m: Machine, ranked: Tower[], n: number, marks: number): void {
+    const a = this.get(m, c.nowMs);
+    if (!a) { this.fallback.ground(c, m, ranked, n, marks); return; }
+    if (n === 0) {
+      // an empty machine: the chassis alone, with the inviting dashed ring
+      const { ctx, S, dpr: d, nowMs } = c;
+      const gx = m.x * S, gy = (m.y + 0.5) * S;
+      ctx.globalAlpha = 0.5 + 0.4 * (0.5 + 0.5 * Math.sin(nowMs / 260));
+      ctx.setLineDash([4 * d, 3 * d]); ctx.lineDashOffset = -nowMs / 60;
+      ctx.lineWidth = 2 * d; ctx.strokeStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.ellipse(gx, gy, 0.44 * S, 0.35 * S, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
+      return;
+    }
+    const r = this.ring(ranked[0].type as Family);
+    c.ctx.drawImage(r.c, Math.round(m.x * c.S - r.ax), Math.round((m.y + 0.5) * c.S - r.ay));
+  }
+
+  body(c: MachineCtx, m: Machine, ranked: Tower[], n: number): boolean {
+    const a = this.get(m, c.nowMs);
+    if (!a) return this.fallback.body(c, m, ranked, n);
+    const { ctx, S, k } = c, d = a.data;
+    const gx = m.x * S, gy = (m.y + 0.5) * S;
+    draw(ctx, a.img, d.chassis.base, gx, gy, k);
+    for (const fam of d.order) {
+      const t = this.has(ranked, n, fam);
+      const mod = d.modules[fam];
+      if (!t || !mod) continue;
+      draw(ctx, a.img, mod.base, gx, gy, k);
+      if (mod.turret && mod.turret.frames.length) {
+        const f = mod.turret.frames[facing16(t.angle) % mod.turret.frames.length];
+        let rx = 0, ry = 0;
+        if (t.recoil > 0) { rx = -Math.cos(t.angle) * t.recoil * 2 * k; ry = -Math.sin(t.angle) * t.recoil * 1.6 * k; }
+        draw(ctx, a.img, f, gx + rx, gy + ry, k);
+      }
+    }
+    return true;
+  }
+
+  marks(c: MachineCtx, m: Machine, ranked: Tower[], n: number, fxNode: number, fxNodeFam: string, fxLevel: number, selected: boolean): void {
+    const a = this.get(m, c.nowMs);
+    if (!a) { this.fallback.marks(c, m, ranked, n, fxNode, fxNodeFam, fxLevel, selected); return; }
+    const { ctx, S, k, dpr: d, nowMs } = c;
+    const gx = m.x * S, gy = (m.y + 0.5) * S;
+    // the node just bought: a flash ring at that module's muzzle
+    const age = (nowMs - fxNode) / 700;
+    if (age >= 0 && age < 1) {
+      const t = this.has(ranked, n, fxNodeFam);
+      const mod = t ? a.data.modules[t.type as Family] : undefined;
+      if (t && mod) {
+        const mz = mod.turret ? mod.turret.muzzles[facing16(t.angle) % mod.turret.muzzles.length] : mod.muzzle;
+        const x = gx + mz[0] * k, y = gy + mz[1] * k, r = (0.12 + age * 0.35) * S;
+        ctx.globalAlpha = 1 - age;
+        ctx.lineWidth = 3.5 * d; ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+        ctx.lineWidth = 2 * d; ctx.strokeStyle = ROLE[t.type as Family]; ctx.stroke();
+        ctx.fillStyle = '#FFFFFF'; ctx.globalAlpha = (1 - age) * 0.6;
+        ctx.beginPath(); ctx.arc(x, y, 0.08 * S * (1 - age), 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+    const lp = (nowMs - fxLevel) / 400;
+    levelMark(ctx, m, gx, gy + 0.36 * S, S, d, lp >= 0 && lp < 1 ? 1 - lp : 0, selected, this.fontName);
+  }
+  fontName = "'Chakra Petch', system-ui, sans-serif";
+
+  muzzle(m: Machine, t: Tower, ranked: Tower[], n: number, out: Float32Array): boolean {
+    const a = this.get(m, typeof performance !== 'undefined' ? performance.now() : 0);
+    if (!a) return this.fallback.muzzle(m, t, ranked, n, out);
+    const mod = a.data.modules[t.type as Family];
+    if (!mod) return false;
+    let mz = mod.muzzle, g = mod.ground;
+    if (mod.turret && mod.turret.muzzles.length) { const f = facing16(t.angle); mz = mod.turret.muzzles[f % mod.turret.muzzles.length]; g = mod.turret.grounds[f % mod.turret.grounds.length] ?? g; }
+    out[0] = mz[0] / PPT; out[2] = g[1] / PPT; out[1] = Math.max(0, (g[1] - mz[1]) / PPT);
+    return true;
   }
 }
 

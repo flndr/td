@@ -84,7 +84,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
       <>
         <path class="nd-body nd-ha" d={a} />
         <path class="nd-body nd-hb" d={b} />
-        <text class="nd-num" y={big ? 3.8 : 3.2} font-size={big ? 10.5 : 9}>{numeral(n.rank - 1)}</text>
+        <text class="nd-num" y={big ? 3.8 : 3.5} font-size={big ? 10.5 : 10}>{numeral(n.rank - 1)}</text>
       </>
     );
   }

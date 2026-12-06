@@ -32,7 +32,7 @@ export const burst = defineMechanic({
       if (b.idx === 0) b.serial++;
       b.n++;
       shot.look = shot.look || 'railgun+gunner.burst';
-      void ctx.stat('gunner.nth');           // counted by the Gunner mastery's Hit Counter (gunner.count)
+      // each slug is counted by the Gunner mastery's Hit Counter (gunner.count, every 'gunner.nth' hits)
     },
   },
 });

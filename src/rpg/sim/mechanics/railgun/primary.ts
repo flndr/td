@@ -42,7 +42,7 @@ export const hypervelocity = defineMechanic({
       shot.delivery = 'line';
       shot.speed = 0;
       shot.look = shot.look || 'railgun.hypervelocity';
-      void ctx.stat('railgun.pierce');       // its count is the slug's (railgun.pierce, applied by Piercing Slug)
+      // its count is the slug's: 'railgun.pierce', applied by Piercing Slug
     },
   },
 });
@@ -59,7 +59,7 @@ export const massDriver = defineMechanic({
       shot.pierceGain += pct(ctx.stat('railgun.momentum'));
       shot.size = Math.max(shot.size, 1.8);
       shot.look = shot.look || 'railgun.massDriver';
-      void ctx.stat('railgun.pierce');
+      // its pierce is the slug's: 'railgun.pierce', applied by Piercing Slug
     },
     preHit(ctx, hit) {
       if (!ctx.flagged(hit.shot, SIDE) || hit.pierced <= 0) return;
@@ -231,7 +231,7 @@ const seg = (): Seg => ({ x0: 0, y0: 0, x1: 0, y1: 0 });
 export const twin = defineMechanic({
   id: 'railgun.twin',
   order: 10,
-  hooks: { fire(ctx, shot) { void ctx.stat('railgun.twinEvery'); rails(ctx, shot); } },
+  hooks: { fire(ctx, shot) { rails(ctx, shot); } },          // rails() reads 'railgun.twinEvery'
 });
 
 /** Multi-Rail: "Every shot fires {railgun.lines} parallel lines; side lines deal {railgun.sideDamage}% of the main
@@ -239,7 +239,7 @@ export const twin = defineMechanic({
 export const multiRail = defineMechanic({
   id: 'railgun.multiRail',
   order: 10,
-  hooks: { fire(ctx, shot) { void ctx.stat('railgun.sideDamage'); rails(ctx, shot); } },
+  hooks: { fire(ctx, shot) { rails(ctx, shot); } },          // rails() reads 'railgun.lines', 'railgun.sideDamage'
 });
 
 /** Wide Gauge: "Side lines splay outward by {railgun.splay}°, so they cover a band that widens with distance."
@@ -251,6 +251,7 @@ export const splay = defineMechanic({ id: 'railgun.splay', hooks: {} });
  *  in the same tick), so the enemies two rails will hit are predicted when the shot is fired (each rail's first
  *  1 + pierce enemies along it), and every hit of those rails on such an enemy takes +latticeBonus as extra damage
  *  taken (Hit.amp: "takes more damage", under the one cap). Runs after rails() (order 12). */
+const SEEN = new Map<number, number>();
 export const lattice = defineMechanic({
   id: 'railgun.lattice',
   order: 12,
@@ -258,7 +259,8 @@ export const lattice = defineMechanic({
     fire(ctx, shot) {
       const v = volley(ctx.tower);
       if (v.time !== ctx.time || v.index !== shot.index || v.lines.length < 2) return;
-      const seen = new Map<number, number>();
+      const seen = SEEN;
+      seen.clear();
       for (let k = 0; k < v.lines.length; k++) {
         for (const e of onRail(ctx, v.lines[k], 1 + Math.max(0, shot.pierce))) seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
       }

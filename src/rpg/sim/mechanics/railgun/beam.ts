@@ -6,7 +6,7 @@
 // 1 / beam.lockTime per second of Lock: that is the tag below (drawn as the enemy's Lock, view 'lock').
 import type { Ctx, Foe } from '../../contract';
 import { defineMechanic, defineTag, units } from '../../registry';
-import { LINE_W, mainSlug, pct, railOf, roomForZone } from './shared';
+import { LINE_W, mainSlug, pct, railOf, rangeTiles, roomForZone } from './shared';
 
 /** This tower's per-pierce Lock on an enemy, 0..1 (1 = full). Kept railgun+beam.lockFade after the last add. */
 export const RAIL_LOCK = defineTag({ id: 'railgun+beam.lock', perTower: true, view: 'lock' });
@@ -112,7 +112,7 @@ export const focalPoint = defineMechanic<{ lead: Foe | null; id: number }>({
   hooks: {
     aim(ctx) {
       const st = ctx.state, e = st.lead, t = ctx.tower;
-      if (e && e.alive && e.id === st.id && Math.hypot(e.x - t.x, e.y - t.y) <= units(ctx.stat('range')) + e.r) return e;
+      if (e && e.alive && e.id === st.id && Math.hypot(e.x - t.x, e.y - t.y) <= rangeTiles(ctx) + e.r) return e;
       st.lead = null; st.id = -1;
       return undefined;
     },

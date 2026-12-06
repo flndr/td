@@ -47,7 +47,7 @@ export interface TowerBoardArt {
   head: RpgBoardHead;
   /** Secondary-mastery hardware on this head, or null (none chosen, or not drawn yet). */
   hardware: RpgBoardHardware | null;
-  /** The atlases to load for this tower (base, head, hardware), each once. */
+  /** The atlases to load for this tower (base, head, hardware, and the shadow atlas it uses), each once. */
   images: string[];
   /** Total bytes of those images. */
   bytes: number;
@@ -62,7 +62,9 @@ export function towerBoardArt(weapon: WeaponId, spec: string | null, secondary: 
   if (!head) return null;
   const hardware = (secondary && secondary !== weapon ? B.hardware[`${weapon}/${s}+${secondary}`] : undefined) ?? null;
   const parts = [B.base, head, ...(hardware ? [hardware] : [])];
-  return { ppt: B.ppt, shadowScale: B.shadowScale, base: B.base, head, hardware, images: parts.map((p) => p.image), bytes: parts.reduce((n, p) => n + p.bytes, 0) };
+  const sh = hardware ?? head;
+  const images = [...parts.map((p) => p.image), sh.shadowImage];
+  return { ppt: B.ppt, shadowScale: B.shadowScale, base: B.base, head, hardware, images, bytes: parts.reduce((n, p) => n + p.bytes, 0) + (sh.shadowBytes ?? 0) };
 }
 
 /** Facing index (16) for a board direction (dx, dy), index 0 = east, clockwise on screen. */
@@ -84,7 +86,7 @@ function blit(ctx: CanvasRenderingContext2D, img: Img, f: Frame, gx: number, gy:
 export function drawTowerShadow(ctx: CanvasRenderingContext2D, art: TowerBoardArt, images: Record<string, Img>, gx: number, gy: number, tilePx: number, facing: number) {
   const k = tilePx / art.ppt, f = ((facing % 16) + 16) % 16;
   const src = art.hardware ?? art.head;
-  const img = images[src.image];
+  const img = images[src.shadowImage];
   if (img) blit(ctx, img, src.shadows[f], gx, gy, k * art.shadowScale);
 }
 

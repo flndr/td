@@ -41,7 +41,10 @@ export interface RpgBoardHead {
   bytes: number;
   /** frames[f]: the head at facing f (16). */
   frames: Frame[];
-  /** shadows[f]: the whole tower's ground shadow at facing f (half size, draw with shadowScale). */
+  /** Shadow atlas URL ('art/rpg/board/gunner/plain.shadow.webp') and its bytes. */
+  shadowImage: string;
+  shadowBytes?: number;
+  /** shadows[f] (in shadowImage): the whole tower's ground shadow at facing f (half size, draw with shadowScale). */
   shadows: Frame[];
   /** muzzles[f][barrel], grounds[f][barrel]: px relative to the anchor at 312 px/tile. */
   muzzles: Offset[][];
@@ -56,7 +59,9 @@ export interface RpgBoardHardware {
   image: string;
   bytes: number;
   frames: Frame[];
-  /** The whole tower's shadow WITH this hardware, per facing: use instead of the head's. */
+  shadowImage: string;
+  shadowBytes?: number;
+  /** The whole tower's shadow WITH this hardware, per facing (in shadowImage): use instead of the head's. */
   shadows: Frame[];
   top: number;
 }

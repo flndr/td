@@ -21,7 +21,8 @@ export function overLayer(A, S, B, ground = null) {
     let under = 0;
     if (B && ca > 0.02 && B.rgba[i + 3] >= a0[i + 3] - 8) {
       const l0 = lum(a0, i), l1 = lum(B.rgba, i);
-      if (l0 > 1 && l1 < l0) under = Math.min(0.85, 1 - l1 / l0) * ca;
+      // real cast shadows only: differences under ~5 % are sampling noise between the two renders
+      if (l0 > 1 && l1 < l0) { const d = 1 - l1 / l0; under = Math.min(0.85, d * Math.min(1, Math.max(0, (d - 0.05) / 0.06))) * ca; }
     }
     if (ground) {
       const g0 = ground.k * S.shadow[k] / 255, g1 = ground.k * A.shadow[k] / 255;

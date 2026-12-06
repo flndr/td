@@ -49,6 +49,12 @@ export function windowFor(root, turn, margin = 0.08) {
 function pointsOf(objs) {
   return objs.map((o) => { o.updateWorldMatrix(true, false); const v = new K.THREE.Vector3(); o.getWorldPosition(v); const p = project(v.x, v.y, v.z), q = project(v.x, 0, v.z); return [[r1(p.x * BOARD_PPT), r1(p.y * BOARD_PPT)], [r1(q.x * BOARD_PPT), r1(q.y * BOARD_PPT)]]; });
 }
+/** Colour frames and shadow frames in two atlases (shadows are encoded with lossy alpha: they have no edges). */
+function packTwo(pieces, shadows) {
+  const a = pack(pieces, 4096), b = pack(shadows, 2048);
+  return { enc: encode(a.canvas, { format: 'png' }), sen: encode(b.canvas, { format: 'png' }), F: a.frames.map(round2), S2: b.frames.map(round2),
+    dims: `${a.canvas.width}x${a.canvas.height} + shadows ${b.canvas.width}x${b.canvas.height}` };
+}
 const okPiece = (p) => p && !p.empty && p.w > 3 && p.h > 3;
 const round2 = (f) => f.map((v) => Math.round(v * 100) / 100);
 
@@ -72,7 +78,7 @@ export async function bakeBase() {
     'public/art/rpg/board/base.webp': enc.url,
     'art/rpg/.cache/board-base.json': b64(JSON.stringify(entry)),
     errors,
-    result: `base ${col.w}x${col.h}, atlas ${pk.canvas.width}x${pk.canvas.height}, ${(enc.bytes / 1024).toFixed(1)} KB, ${Math.round(performance.now() - t0)} ms`,
+    result: `base ${col.w}x${col.h}, atlas ${dims}, ${Math.round(performance.now() - t0)} ms`,
   };
 }
 
@@ -105,20 +111,19 @@ export async function bakeHead({ weapon = 'gunner', spec = 'plain' } = {}) {
     const pts = pointsOf(a.muzzles);
     muzzles.push(pts.map((p) => p[0])); grounds.push(pts.map((p) => p[1]));
   }
-  const pk = pack(pieces.concat(shadows), 4096);
-  const F = pk.frames.map(round2);
-  const enc = encode(pk.canvas, { format: 'png' });
+  const { enc, sen, F, S2, dims } = packTwo(pieces, shadows);
   const key = `${weapon}/${spec}`;
   const entry = {
-    image: `art/rpg/board/${weapon}/${spec}.webp`, bytes: enc.bytes,
-    frames: F.slice(0, FACINGS), shadows: F.slice(FACINGS), muzzles, grounds, top: Math.round(top),
+    image: `art/rpg/board/${weapon}/${spec}.webp`, bytes: enc.bytes, shadowImage: `art/rpg/board/${weapon}/${spec}.shadow.webp`,
+    frames: F, shadows: S2, muzzles, grounds, top: Math.round(top),
     tops: pieces.map((p) => Math.round(p.ay)),
   };
   return {
     [`public/art/rpg/board/${weapon}/${spec}.webp`]: enc.url,
+    [`public/art/rpg/board/${weapon}/${spec}.shadow.webp`]: sen.url,
     [`art/rpg/.cache/board-head-${weapon}-${spec}.json`]: b64(JSON.stringify({ key, entry })),
     errors,
-    result: `${key}: ${FACINGS} facings, window ${Math.round(win.w * BOARD_PPT)}x${Math.round(win.h * BOARD_PPT)}, atlas ${pk.canvas.width}x${pk.canvas.height}, ${(enc.bytes / 1024).toFixed(1)} KB, top ${Math.round(top)} px, ${Math.round(performance.now() - t0)} ms`,
+    result: `${key}: ${FACINGS} facings, window ${Math.round(win.w * BOARD_PPT)}x${Math.round(win.h * BOARD_PPT)}, atlas ${dims}, top ${Math.round(top)} px, ${Math.round(performance.now() - t0)} ms`,
   };
 }
 
@@ -136,7 +141,8 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
     markOccluders(a.base, true); markOccluders(a.head, true);
     a.turn.rotation.y = yaw;
     const A = render(a.root, win, BOARD_PPT, OPT);
-    const s = await assemble(weapon, spec, null); s.turn.rotation.y = yaw;
+    // the hardware stays in S, invisible, so both renders have the same bounds (same shadow maps)
+    const s = await assemble(weapon, spec, secondary); s.hw.visible = false; s.turn.rotation.y = yaw;
     const S = render(s.root, win, BOARD_PPT, CMP);
     const b = await assemble(weapon, spec, secondary); markOccluders(b.hw, true); b.turn.rotation.y = yaw;
     const B = render(b.root, win, BOARD_PPT, CMP);
@@ -146,15 +152,14 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
     if (!okPiece(sh)) errors.push(`${weapon}/${spec}+${secondary} facing ${i}: empty shadow frame`);
     pieces.push(col); shadows.push(sh); top = Math.max(top, col.ay);
   }
-  const pk = pack(pieces.concat(shadows), 4096);
-  const F = pk.frames.map(round2);
-  const enc = encode(pk.canvas, { format: 'png' });
+  const { enc, sen, F, S2, dims } = packTwo(pieces, shadows);
   const key = `${weapon}/${spec}+${secondary}`;
-  const entry = { image: `art/rpg/board/${weapon}/${spec}+${secondary}.webp`, bytes: enc.bytes, frames: F.slice(0, FACINGS), shadows: F.slice(FACINGS), top: Math.round(top) };
+  const entry = { image: `art/rpg/board/${weapon}/${spec}+${secondary}.webp`, bytes: enc.bytes, shadowImage: `art/rpg/board/${weapon}/${spec}+${secondary}.shadow.webp`, frames: F, shadows: S2, top: Math.round(top) };
   return {
     [`public/art/rpg/board/${weapon}/${spec}+${secondary}.webp`]: enc.url,
+    [`public/art/rpg/board/${weapon}/${spec}+${secondary}.shadow.webp`]: sen.url,
     [`art/rpg/.cache/board-hw-${weapon}-${spec}+${secondary}.json`]: b64(JSON.stringify({ key, entry })),
     errors,
-    result: `${key}: ${FACINGS} facings, window ${Math.round(win.w * BOARD_PPT)}x${Math.round(win.h * BOARD_PPT)}, atlas ${pk.canvas.width}x${pk.canvas.height}, ${(enc.bytes / 1024).toFixed(1)} KB, ${Math.round(performance.now() - t0)} ms`,
+    result: `${key}: ${FACINGS} facings, window ${Math.round(win.w * BOARD_PPT)}x${Math.round(win.h * BOARD_PPT)}, atlas ${dims}, ${Math.round(performance.now() - t0)} ms`,
   };
 }

@@ -67,20 +67,57 @@ specialization's **PATHS id** (Gunner: `rapid` = Gatling, `heavy` = Autocannon, 
 | What | File | Manifest key |
 |---|---|---|
 | base (shared by every weapon) | `public/art/rpg/board/base.webp` | `board.base` |
-| head at 16 facings + 16 tower shadows | `public/art/rpg/board/<weapon>/<spec>.webp` | `board.heads['<weapon>/<spec>']` |
-| hardware at 16 facings + 16 tower shadows | `public/art/rpg/board/<weapon>/<spec>+<secondary>.webp` | `board.hardware['<weapon>/<spec>+<secondary>']` |
+| head at 16 facings | `public/art/rpg/board/<weapon>/<spec>.webp` | `board.heads['<weapon>/<spec>']` (`image`) |
+| the 16 tower shadows with that head | `public/art/rpg/board/<weapon>/<spec>.shadow.webp` | same entry (`shadowImage`) |
+| hardware at 16 facings | `public/art/rpg/board/<weapon>/<spec>+<secondary>.webp` | `board.hardware['<weapon>/<spec>+<secondary>']` |
+| the 16 tower shadows with that hardware | `public/art/rpg/board/<weapon>/<spec>+<secondary>.shadow.webp` | same entry (`shadowImage`) |
 | portrait base | `public/art/rpg/portrait/base.webp` | `portrait.base` |
 | portrait head / hardware layer | `public/art/rpg/portrait/<weapon>/<spec>[+<secondary>].webp` | `portrait.layers[...]` |
 
-One atlas per head and one per (head, secondary): the game loads exactly the three images a tower uses
-(`TowerBoardArt.images`), when that tower is built.
+One atlas per head and one per (head, secondary), each with its shadow atlas: the game loads exactly the images
+a tower uses (`TowerBoardArt.images`: base, head, hardware, and the one shadow atlas it draws), when that tower
+is built.
 
 ## 4. The whole roster: frames, bytes, bake time
 
 Six weapons, each with a plain head and three specialization heads (24 heads); each head can carry the hardware
 of any of the five other weapons as its secondary mastery (24 x 5 = 120 hardware sets).
 
-ROSTER_TABLE
+Measured on the Gunner pilot (WebP as in section 1; colour and shadow atlases separate, shadows with lossy
+alpha 60 because they have no edges). Hardware numbers are the Arc's; other secondaries will be similar.
+
+| Piece | Frames | Bytes (measured) | Bake time (measured, one at a time) |
+|---|---|---|---|
+| base, board (shared) | 1 + 1 shadow | 17 KB | 7 s |
+| base, portrait (shared) | 1 | 57 KB | 37 s |
+| one head, board | 16 colour + 16 shadow | 190 to 300 KB colour + 73 to 84 KB shadows (avg 350 KB) | 2.0 to 2.6 min |
+| one hardware set on one head, board | 16 colour + 16 shadow | 187 to 301 KB colour + 77 to 92 KB shadows (avg 320 KB) | 2.0 to 2.6 min |
+| one head, portrait layer | 1 (1536 px) | 144 to 165 KB | about 55 s |
+| one hardware set, portrait layer | 1 (1536 px) | 83 to 117 KB | about 50 s |
+
+What a game screen loads:
+
+| Case | Board | Portrait (tower page) |
+|---|---|---|
+| a tower without secondary | base + head + head shadows: about 370 KB | base + head: about 215 KB |
+| a tower with a secondary | base + head + hardware + hardware shadows (its shadows replace the head's): about 600 KB | about 320 KB |
+| a weapon type, everything (4 heads, 20 hardware sets) | 4 x 350 + 20 x 320 KB = about 7.8 MB | 4 x 155 + 20 x 100 KB = about 2.6 MB |
+
+The whole roster:
+
+| | Count | Frames | Bytes | Bake time |
+|---|---|---|---|---|
+| heads (6 weapons x 4) | 24 atlases + 24 shadow atlases | 768 (384 colour, 384 shadow) | about 8.4 MB | about 55 min |
+| hardware (24 heads x 5 secondaries) | 120 + 120 | 3840 | about 38 MB | about 4.6 h |
+| portraits | 1 base + 24 heads + 120 hardware | 145 images | about 16 MB | about 2.1 h |
+| total | | 4753 frames + 145 portraits | about 62 MB on disk | about 7.5 h of baking |
+
+That is large on disk but the game never loads it all: images are loaded per tower when that tower (or its page)
+is shown, 0.4 to 0.6 MB per tower on the board. The bake is done piecewise (`weapon <w> --secondary <s>` is
+about 12 minutes per weapon and secondary), and each piece only needs re-baking when its model changes.
+If the total ever matters: hardware atlases are the bulk (80 %); hardware frames could be cropped tighter
+(the glow halo widens them) or baked for the plain head only and reused on the specializations through shared
+hard points, at the cost of fitting worse.
 
 ## 5. Commands
 

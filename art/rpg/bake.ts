@@ -50,7 +50,9 @@ function writeDataUrl(file: string, url: string) {
   if (file.endsWith('.webp') && url.startsWith('data:image/png')) {
     const tmp = file + '.tmp.png';
     writeFileSync(tmp, buf);
-    const r = Bun.spawnSync(['convert', tmp, '-quality', String(WEBP.quality), '-define', `webp:alpha-quality=${WEBP.alphaQuality}`, '-define', `webp:method=${WEBP.method}`, '-define', 'webp:exact=false', file]);
+    // shadow atlases: soft masks without edges, lossy alpha is invisible there
+    const aq = file.endsWith('.shadow.webp') ? 60 : WEBP.alphaQuality;
+    const r = Bun.spawnSync(['convert', tmp, '-quality', String(WEBP.quality), '-define', `webp:alpha-quality=${aq}`, '-define', `webp:method=${WEBP.method}`, '-define', 'webp:exact=false', file]);
     unlinkSync(tmp);
     if (r.exitCode !== 0) { failed = true; console.log('WEBP ENCODE FAILED for', file, r.stderr.toString()); }
     return;
@@ -103,11 +105,11 @@ function manifest() {
   }
   // drop entries whose image is gone (a piece removed from the sources)
   const exists = (img: string) => existsSync(join(ROOT, 'public', img));
-  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) if (!exists(m[k].image)) delete m[k];
+  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) if (!exists(m[k].image) || (m[k].shadowImage && !exists(m[k].shadowImage))) delete m[k];
   // bytes from the files on disk (the page only saw the PNG it encoded)
   const size = (img: string) => statSync(join(ROOT, 'public', img)).size;
   for (const e of [board.base, portrait.base]) if (e) e.bytes = size(e.image);
-  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) { m[k].bytes = size(m[k].image); bytes += m[k].bytes; }
+  for (const m of [board.heads, board.hardware, portrait.layers]) for (const k of Object.keys(m)) { m[k].bytes = size(m[k].image); bytes += m[k].bytes; if (m[k].shadowImage) { m[k].shadowBytes = size(m[k].shadowImage); bytes += m[k].shadowBytes; } }
   if (board.base) bytes += board.base.bytes; if (portrait.base) bytes += portrait.base.bytes;
   const j = (v: unknown) => JSON.stringify(v);
   const block = (m: Record<string, unknown>) => '{\n' + Object.keys(m).sort().map((k) => `    ${j(k)}: ${j(m[k])},`).join('\n') + '\n  }';

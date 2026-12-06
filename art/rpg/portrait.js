@@ -58,8 +58,10 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
   const entries = [{ key: `${weapon}/${spec}`, image: `art/rpg/portrait/${weapon}/${spec}.webp`, bytes: eh.bytes }];
   // hardware over head and base
   if (secondaries.length) {
-    const S2 = render((await make(null)).root, PORTRAIT.win, PPT, CMP);
+
     for (const sec of secondaries) {
+      // S2: base and head with the hardware present but invisible (same bounds, same shadow maps as B2)
+      const S2 = render((await make(sec, (t) => { t.hw.visible = false; })).root, PORTRAIT.win, PPT, CMP);
       const A2 = render((await make(sec, (t) => { markOccluders(t.base, true); markOccluders(t.head, true); })).root, PORTRAIT.win, PPT, OPT);
       const B2 = render((await make(sec, (t) => markOccluders(t.hw, true))).root, PORTRAIT.win, PPT, CMP);
       const hw = overLayer(A2, S2, B2, { k: SHADOW_K });

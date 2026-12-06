@@ -44,6 +44,8 @@ const TRI_ANGLE = num('marksman.lance.2', 'angle') * DEG;
 const TRI_DMG = num('marksman.lance.2', 'damage');
 const MOM_PER_KILL = num('marksman.lance.3', 'per_kill');
 const MOM_MAX = num('marksman.lance.3', 'max');
+// Momentum also gains on every enemy hit (third balance pass); `per_hit` comes from the data once it carries it
+const MOM_PER_HIT = numOr('marksman.lance.3', 'per_hit', 0.03);
 const LU_CANDS = num('marksman.lance.4', 'candidates');
 const LU_BOSS_W = num('marksman.lance.4', 'boss_weight');
 const SB_PRONGS = num('marksman.lance.5', 'prongs');
@@ -159,6 +161,11 @@ function fam(ctx: AbilityCtx): FamState {
 // ---------------------------------------------------------------- small helpers
 /** Whether t owns tier `id` (same as registry.hasTier; local so this module does not import the registry,
  *  which imports this module). */
+/** A tier number from the generated data, or `def` while the data does not carry it yet. */
+function numOr(id: TierId, key: string, def: number): number {
+  const v = TIERS[id].numbers[key];
+  return typeof v === 'number' ? v : def;
+}
 function hasTier(t: SimTower, id: TierId): boolean {
   const d = TIERS[id];
   return t.paths[d.path] >= d.tier;
@@ -275,9 +282,10 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
     const cn = GN[HG[k]];
     const f = cn <= cap ? 1 : Math.sqrt(cap / cn);
     const killed = hitOne(t, e, base * f * (1 + mom), ctx);
-    if (killed && S.momentum && mom < MOM_MAX) {
-      mom = Math.min(MOM_MAX, mom + MOM_PER_KILL);
-      ctx.fx.ability(MOMENTUM, e.x, e.y, x0 + ux * len, y0 + uy * len, mom, t);
+    if (S.momentum && mom < MOM_MAX) {
+      // every hit adds per_hit, a kill adds per_kill on top; the beam is drawn thicker at each kill
+      mom = Math.min(MOM_MAX, mom + MOM_PER_HIT + (killed ? MOM_PER_KILL : 0));
+      if (killed) ctx.fx.ability(MOMENTUM, e.x, e.y, x0 + ux * len, y0 + uy * len, mom, t);
     }
     // the first hit of the shot is where Trident splits; the prongs carry the momentum it had there
     if (!S.split) { S.split = true; S.splitX = x0 + ux * HA[k]; S.splitY = y0 + uy * HA[k]; S.splitAlong = HA[k]; S.splitMom = mom; }
@@ -478,11 +486,10 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
  *   - Last: stragglers count more: x1.25 at the entrance to x0.75 at the exit.
  *  (Measured at wave 100, 8 seeds: this cut leaks behind a board by a quarter; a bonus for enemies near death,
  *  or a strong lead weight, did worse than plain counting: those enemies die anyway.)
- *  With Heartseeker's big-first targeting only candidates as big as the favourite count, so it still aims at
- *  the biggest enemy in range. Cost: at most `candidates` line queries per shot, O(hits) each; no allocation. */
+ *  With Heartseeker's boss-first targeting only boss candidates count while a boss is the favourite. Cost: at most `candidates` line queries per shot, O(hits) each; no allocation. */
 function lineUpPick(t: SimTower, n: number, horizon: boolean, longWatch: boolean, ctx: AbilityCtx): SimEnemy {
   const fav = CAND[0];
-  const bigOnly = (t.s.bigFirst ?? 0) > 0 && (fav.boss || fav.r >= BIG_R);
+  const bigOnly = (t.s.bigFirst ?? 0) > 0 && fav.boss;   // Heartseeker prefers bosses only (core bigFirst)
   const half = t.s.width / 2;
   const cap = t.s.falloff ?? SPLASH_SOFTCAP;
   const plen = ctx.path.len > 0 ? ctx.path.len : 1;
@@ -491,7 +498,7 @@ function lineUpPick(t: SimTower, n: number, horizon: boolean, longWatch: boolean
   let best = fav, bestW = -1;
   for (let i = 0; i < n; i++) {
     const c = CAND[i];
-    if (bigOnly && (c.boss !== fav.boss || (!c.boss && c.r < BIG_R))) continue;
+    if (bigOnly && !c.boss) continue;
     let ux = c.x - t.x, uy = c.y - t.y;
     const d = Math.hypot(ux, uy);
     if (d > 1e-6) { ux /= d; uy /= d; } else { ux = 1; uy = 0; }

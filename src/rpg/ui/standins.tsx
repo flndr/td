@@ -3,9 +3,10 @@
 import type { JSX } from 'preact';
 import type { GlyphId, NodeState } from '../contract';
 import { links, nodeState, offer, treeNodes } from '../model';
+import { IcCheck, IcCross, IcLock, IcStar } from './icons';
 import type { GlyphProps, NodeSheetProps, TreeViewProps } from './bridge';
 
-const STATE_MARK: Record<NodeState, string> = { maxed: '✓', owned: '+', available: '', unaffordable: '★', locked: '🔒︎', excluded: '✕' };
+const STATE_MARK: Record<NodeState, (() => JSX.Element) | null> = { maxed: () => <IcCheck size={12} />, owned: () => <IcCheck size={12} />, available: null, unaffordable: () => <IcStar size={11} />, locked: () => <IcLock size={12} />, excluded: () => <IcCross size={12} /> };
 export const STATE_WORD: Record<NodeState, string> = {
   maxed: 'Maxed', owned: 'Owned', available: 'Available', unaffordable: 'Not enough points', locked: 'Locked', excluded: 'Excluded',
 };
@@ -49,7 +50,7 @@ export function StandInTreeView({ build, tree, selected, onInspect }: TreeViewPr
               aria-label={`${n.name}, ${STATE_WORD[st]}, rank ${r} of ${n.ranks.length}`}>
               <StandInGlyph id={n.glyph} size={20} />
               <span class="rp-sti-r">{r}/{n.ranks.length}</span>
-              {STATE_MARK[st] && <span class="rp-sti-m">{STATE_MARK[st]}</span>}
+              {STATE_MARK[st] && <span class="rp-sti-m">{STATE_MARK[st]!()}</span>}
             </button>
           );
         })}
@@ -67,7 +68,7 @@ export function StandInNodeSheet({ build, nodeId, onBuy, onClose }: NodeSheetPro
         <header class="rp-sheet-h">
           <StandInGlyph id={o.node.glyph} size={34} />
           <div class="rp-sheet-t"><b>{o.node.name}</b><span>{STATE_WORD[o.state]} · rank {o.rankNow}/{o.rankMax}</span></div>
-          <button type="button" class="rp-icon" aria-label="Close" onClick={onClose}>✕</button>
+          <button type="button" class="rp-icon" aria-label="Close" onClick={onClose}><IcCross size={20} /></button>
         </header>
         <div class="rp-sheet-body">
           <p>{o.text}</p>
@@ -80,7 +81,7 @@ export function StandInNodeSheet({ build, nodeId, onBuy, onClose }: NodeSheetPro
               <tr><th>Points</th><td>{o.pointsFree}</td><td>→ {o.pointsAfter}</td><td /></tr>
             </tbody>
           </table>
-          {o.blockers.map((b) => <p key={b} class="rp-block">🔒︎ {b}</p>)}
+          {o.blockers.map((b) => <p key={b} class="rp-block"><IcLock size={14} /> {b}</p>)}
         </div>
         <footer class="rp-sheet-f">
           <button type="button" class="rp-btn rp-btn-gold rp-wide" disabled={!o.can} onClick={() => onBuy(nodeId)}>

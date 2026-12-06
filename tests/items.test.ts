@@ -778,7 +778,10 @@ describe('snapshot(true): the run as it stands now', () => {
 
   test('never below zero: gold that is spent and xp that became a level are owed and paid back first', () => {
     const g = board(13, 0);
-    poke(g).gold = g.levelQuote(g.machines[0], 1).cost - 1; // one coin short of the next level
+    // a kill and a half short of the next level (at least one coin): the debt then outlasts the first kill after
+    // Continue, whatever a kill of wave 1 pays (machine mode has its own kill gold: config MACHINE)
+    const short = Math.max(1, Math.ceil(1.5 * g.nextWave().gold / g.nextWave().spawns.length));
+    poke(g).gold = g.levelQuote(g.machines[0], 1).cost - short;
     g.start();
     const atSend = { worth: worth(g), earned: g.stats.goldEarned, xpTotal: poke(g).xpTotal, level: g.level };
     // earn, then put every coin into levels; enough xp for a level of the player and its pick

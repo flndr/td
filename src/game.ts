@@ -20,6 +20,7 @@ import {
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWaveFor, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
+import { MACHINE, machineArmor, machineClock, machineGold, machineHp } from './config'; // MACHINE MODE (machine balance)
 import { buildPath } from './path';
 import type {
   AdvanceQuote, AgeId, AgeIx, BoostInfo, FamilyView, FitQuote, TakeOffQuote, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
@@ -333,9 +334,13 @@ export class Game implements GameApi {
   /** The world clock of this game: the first world age and the waves per age (stage 0c). Enemy toughness does
    *  not read it (hpScale and armorScale follow the 30-wave toughness era). */
   private readonly clock: WorldClock;
+  /** MACHINE MODE: this game runs on the machine game's clock, so config MACHINE's start gold, enemy health and
+   *  kill gold apply (machine balance; the tower game is untouched). */
+  private readonly mm: boolean;
 
   constructor(opts: GameOptions = {}) {
     this.clock = opts.clock ?? WORLD_CLOCK;
+    this.mm = machineClock(this.clock);
     this.worldAge = this.clock.firstAge;
     this.fx = opts.fx ?? NOOP_FX;
     this.sfx = opts.sfx ?? NOOP_SFX;
@@ -349,7 +354,7 @@ export class Game implements GameApi {
     const lane: number[] = [];
     for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
     this.laneTiles = Int32Array.from(lane);
-    this.gold = START_GOLD + 60 * (this.meta.start || 0);
+    this.gold = (this.mm ? MACHINE.startGold : START_GOLD) + 60 * (this.meta.start || 0);
     this.lives = this.maxLives = START_LIVES + LIVES_PER_META * (this.meta.lives || 0);
     this.mods = baseMods();
     const byTower = {} as RunStats['byTower'];
@@ -2476,10 +2481,10 @@ export class Game implements GameApi {
     let hp = 0, xp = 0;
     for (const s of def.spawns) {
       const d = ENEMIES[s.type];
-      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? bossHpMul(def.w) : 1) + (d.split > 0 ? d.hp * SPLIT_SHARE : 0);
+      hp += d.hp * (s.ageBoss ? AGE_BOSS.hp : 1) * (d.boss ? (this.mm ? machineHp(def.w, true) / machineHp(def.w) : bossHpMul(def.w)) : 1) + (d.split > 0 ? d.hp * SPLIT_SHARE : 0);
       xp += d.xp + d.split * ENEMIES.mite.xp;
     }
-    hp *= hpScale(def.w) * def.hpMul;
+    hp *= (this.mm ? machineHp(def.w) : hpScale(def.w)) * def.hpMul;
     xp *= xpScale(def.w);
     const g = Math.max(1e-9, def.gold);
     // Hired hp is worth at most HIRE_VALUE x ratio of the gold that hired it in kill gold (Mercenaries 1.0, Private
@@ -2700,7 +2705,9 @@ export class Game implements GameApi {
   private spawnEnemy(type: EnemyId, run: WaveRun, d: number, off: number, ageBoss: boolean): EnemyX {
     const def = ENEMIES[type];
     const w = run.def.w;
-    let hp = def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
+    let hp = this.mm
+      ? def.hp * machineHp(w, def.boss) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) // MACHINE MODE: its own health curves
+      : def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
     let spd = 1, elite = false;
     if (!def.boss && off !== off && d === 0) { // spread inside a wave (wave spawns only: random offset, at the entrance)
       const sp = ENEMY_SPREAD;
@@ -2715,9 +2722,9 @@ export class Game implements GameApi {
     const e: EnemyX = {
       id: this.nextId++, type, def, wave: w, d, off, x: 0, y: 0, hx: 0, hy: 1, r: def.r,
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
-      armor: def.armor * armorScale(w), // armour follows tower hits, not enemy health (config armorScale)
+      armor: def.armor * (this.mm ? machineArmor(w) : armorScale(w)), // armour follows tower hits, not enemy health (config armorScale)
       speed: def.speed * speedScale(w) * spd, slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
-      flash: 0, alive: true, boss: def.boss, gold: def.gold * goldScale(w) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w),
+      flash: 0, alive: true, boss: def.boss, gold: def.gold * (this.mm ? machineGold(w, def.boss) * run.def.hpMul : goldScale(w)) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w) * (this.mm ? run.def.hpMul : 1),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
       age, walk: d, ageBoss, elite,
       // status and ability fields: set by resetStatuses() below

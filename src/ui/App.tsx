@@ -1,6 +1,6 @@
 // Root component: HUD rows, the board canvas (owned by shell.ts after mount), the dock, overlays.
 import { Dock } from './Dock';
-import { AgesRow, Hud, WaveRow } from './Hud';
+import { AgesRow, Badges, Hud, WaveRow } from './Hud';
 import { GameOver, Lab, PauseMenu, RotateHint, Title } from './Overlays';
 import { BannerLayer, MoveMarks, RefLayer, RefusedTile, SheetLayer, Spot } from './Sheets';
 import { act, artLoading, banner, lifeLoss, menu, notice, over, paused, ref, rotate, screen, sheet, spot } from './store';
@@ -49,6 +49,8 @@ export function App() {
             <MoveMarks />
             {mm && <FitMarks />}
           </div>
+          {/* Very short screens, machine game: the badges stand beside the board (the band its height leaves free). */}
+          {mm && sc === 'run' && !o && <div class="side-badges"><Badges /></div>}
           {sc === 'run' && artLoading.value && !o && (
             <div class="art-loading" role="status"><i />Loading art…</div>
           )}

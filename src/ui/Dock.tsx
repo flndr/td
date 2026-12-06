@@ -1,5 +1,6 @@
 // Bottom dock: the build tray (always there, so the board never resizes) with the tower panel sliding
 // up over the board when a tower is selected, and the result toast above them.
+import { useEffect, useRef } from 'preact/hooks';
 import { CanvasIcon } from './CanvasIcon';
 import { fmt, towerOrder } from './data';
 import { familyOf } from './abilityData';
@@ -152,10 +153,21 @@ function Toast() {
 /** The machine game's dock: one Machine in the tray; over the board its panel, the result line, the bars. */
 function MachineDock() {
   const bar = !!move.value || !!M.fit.value;
+  // Whatever stands over the board from the bottom (panel, fit bar) keeps its machine in view above it, also
+  // when it changes its height later (a second mastery, a note, a longer bar): the shell places the board again.
+  const over = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = over.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let raf = 0;
+    const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => M.act().respot()); });
+    ro.observe(el);
+    return () => { ro.disconnect(); cancelAnimationFrame(raf); };
+  }, []);
   return (
     <footer class="dock mdock">
       <MachineTray hint={waveHint()} />
-      <div class={'dock-over' + (M.sel.value || bar ? ' with-panel' : '')}>
+      <div ref={over} class={'dock-over' + (M.sel.value || bar ? ' with-panel' : '')}>
         {!M.sheet.value && <Flash />}
         {move.value ? <MachineMoveBar /> : M.fit.value ? <FitBar /> : <MachinePanel />}
       </div>

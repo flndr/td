@@ -864,6 +864,15 @@ export function createMachineMode(env: ShellEnv) {
       env.markSheet();
     },
     closePanel() { ui(); select(null); },
+    respot() {
+      const fv = M.fit.value;
+      const t = fv?.target ? byId(fv.target.id) : null;
+      if (t) { env.spot(t.x, t.y, () => M.fit.value?.target?.id === t.id); return; }
+      if (fv || S.move.value) { env.clearSpot(); return; }
+      const mm = selM;
+      if (!mm) { env.clearSpot(); return; } // nothing stands over the board any more: it slides back
+      if (!M.sheet.value && !M.page.value) env.spot(mm.x, mm.y, () => selM === mm && !M.sheet.value && !M.page.value);
+    },
     setMul(m) { ui(); M.mul.value = m; snapSelected(); },
     levelUp() {
       const m = selM;

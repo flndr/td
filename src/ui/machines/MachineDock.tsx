@@ -4,6 +4,7 @@
 // targeting; it opens the tree, the character page and the builds), the result line, and the bars for moving
 // a machine and fitting an item.
 import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmt } from '../num';
 import * as S from '../store';
 import * as M from './store';
@@ -26,8 +27,10 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
   const alert = S.refusal.value?.text ?? null;
   const state = a ? 'armed' : t.full ? 'full' : t.afford ? 'available' : 'poor';
   const r = t.round;
+  // what the info line says now: very short screens show it only when it has something to say (machines.css)
+  const says = alert ? 'alert' : a ? 'armed' : hint ? 'hint' : t.machines === 0 ? 'start' : 'idle';
   return (
-    <div class="mtr-tray">
+    <div class={'mtr-tray says-' + says + (a ? ' is-armed' : '')}>
       <div class="mtr-info">
         {alert ? <span class="mtr-txt alert" role="alert">{alert}</span> : a ? (
           <>
@@ -50,6 +53,13 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
             <span class="mtr-tile-p">{t.full ? <span class="mut">board full</span> : <Gold v={t.cost} poor={!t.afford} />}<span class="mtr-tile-c">{t.machines} on the board</span></span>
           </span>
         </button>
+        {/* Very short screens: while the Machine is armed, how to place it and CANCEL stand here, in the row. */}
+        {a && (
+          <span class="mtr-arm">
+            <span class="mtr-arm-t">Tap a free tile, or drag it there. The {ordinal(t.machines + 1)} costs {fmt(t.cost)}.</span>
+            <button class="ag-btn mtr-cancel" onClick={() => M.act().disarm()}>CANCEL</button>
+          </span>
+        )}
         <button class="mtr-build" aria-label={t.defaultName ? `New machines follow the build ${t.defaultName}. Tap to change` : 'New machines are placed empty. Tap to choose a build'}
           onClick={() => M.act().openDefaultBuild()}>
           <span class="ag-lbl">NEW MACHINES</span>
@@ -175,6 +185,19 @@ function Modules({ v }: { v: M.PanelView }): JSX.Element {
 export function MachinePanel(): JSX.Element | null {
   const v = M.sel.value;
   const [asking, live, confirm] = useConfirm();
+  // more below in the scrolling part: its bottom edge fades (the tower panel's cue)
+  const body = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const check = (): void => { const b = body.current; const m = !!b && b.scrollTop + b.clientHeight < b.scrollHeight - 4; if (m !== more) setMore(m); };
+  useEffect(() => {
+    check();
+    const b = body.current;
+    if (!b || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(b);
+    for (const c of Array.from(b.children)) ro.observe(c);
+    return () => ro.disconnect();
+  }, [v?.id, v?.modules.length, v?.notes.length, !!v?.pair]);
   if (!v) return null;
   const freeSlots = v.slots.filter((s) => !s.id).length;
   return (
@@ -203,9 +226,11 @@ export function MachinePanel(): JSX.Element | null {
             <span class={'mp-fig pts' + (v.canSpend ? ' has' : '')}><span class="mp-fig-l">Points</span><b>{v.pointsLeft} free</b></span>
           )}
         </div>
-        <div class="mp-body sheet-scroll">
-          <LevelButton v={v} />
-          <NextRow v={v} />
+        {/* Level up and the next node never scroll away; the weapons, their targeting and the notes scroll
+            between them and the actions when the panel has reached its height (short screens). */}
+        <LevelButton v={v} />
+        <NextRow v={v} />
+        <div ref={body} class={'mp-body sheet-scroll' + (more ? ' more' : '')} onScroll={check}>
           <Modules v={v} />
           {v.notes.map((n, i) => <span class="mp-note" key={i}>{n}</span>)}
         </div>
@@ -252,7 +277,7 @@ export function FitBar(): JSX.Element | null {
   if (!f) return null;
   const t = f.target;
   return (
-    <div class="champ-bar fit-bar" role="status" key={f.key}>
+    <div class={'champ-bar fit-bar ' + (t ? 'has-target' : 'no-target')} role="status" key={f.key}>
       <span class="fit-head">
         <ItemMark rarity={f.item.rarity} size={22} />
         <span class="fit-t"><b>{f.item.name}</b><span class="fit-l">{f.item.line}</span></span>

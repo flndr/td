@@ -46,6 +46,8 @@ const ROAD_SLOW = num('treasury.toll.5', 'slow');
 const ROAD_GILD = num('treasury.toll.5', 'gilded');
 const MERC_RATIO = num('treasury.mercenaries.1', 'ratio');
 const MERC_SHOTS = num('treasury.mercenaries.1', 'shots');
+// Damage per gold fired by a module on a machine (see hireDamage below).
+const MERC_DMG = num('treasury.mercenaries.1', 'damage_per_gold');
 const HUNTED = num('treasury.mercenaries.2', 'hunted');
 const HUNT_MUL = num('treasury.mercenaries.2', 'gold_mul');
 const SIEGE_R = num('treasury.mercenaries.3', 'radius');
@@ -362,6 +364,22 @@ function topK(e: SimEnemy, key: number, from: number, n: number, k: number): num
  *  which would fire a nested volley over the same target buffer: those hires wait in the bank for the next tick. */
 let inVolley = false;
 
+/**
+ * Damage one hired gold buys.
+ * A module on a machine: the tier's own number. Its payout already carries the machine's level, core grade,
+ * Focus and items, so the volley grows like every other weapon of the tree and never with the enemies' health.
+ * An old Treasury tower: ctx.hpPerGold, the lower of the wave's health per kill gold and what the board's
+ * weapons deal per gold. Those pegs were made for payouts that are a fraction of a wave's kill gold. A machine's
+ * payouts are not (x1.10 a level: at the level caps one wave of payouts is one to three times the wave's kill
+ * gold), and with no weapon on the board to measure, the only limit left was the wave's own health per gold:
+ * a volley then took the same share of ANY wave, whatever its health, the age boss included (the Scrap Volley
+ * fault, MASTERY_NUMBERS.md round 3).
+ */
+function hireDamage(t: SimTower, ctx: AbilityCtx): number {
+  const m = t.host;
+  return m && !m.legacy ? MERC_DMG : ctx.hpPerGold;
+}
+
 /** Fires `hire` gold as one volley; false (nothing spent) when no enemy is alive or a volley is in progress. */
 function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   if (inVolley || !(hire > 0) || !anyEnemy(ctx)) return false;
@@ -382,7 +400,7 @@ function fireVolley(t: SimTower, hire: number, ctx: AbilityCtx): boolean {
   }
   const k = nh + nf;
   if (k === 0) return false;
-  const total = (owns(t, 1, 5) ? ARMY_RATIO : MERC_RATIO) * hire * ctx.hpPerGold;
+  const total = (owns(t, 1, 5) ? ARMY_RATIO : MERC_RATIO) * hire * hireDamage(t, ctx);
   const per = total / shots;
   const siege = owns(t, 1, 3);
   inVolley = true;

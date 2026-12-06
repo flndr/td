@@ -558,6 +558,9 @@ function Sheet({ pair }: { pair: PairView }): JSX.Element {
         </div>
         <div class="cb-sheet-body" ref={body}>
           <CardBody pair={pair} />
+        </div>
+        {/* the way back stays under the thumb, however long the card is (it used to be the last thing in it) */}
+        <div class="cb-sheet-foot">
           <button type="button" class="cb-btn cb-sheet-close" onClick={close}>Back to the grid</button>
         </div>
       </div>

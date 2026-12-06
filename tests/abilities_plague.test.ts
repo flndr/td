@@ -504,8 +504,10 @@ describe('C3 Wither', () => {
   test('max health shrinks over time to its floor (bosses a higher floor), health clamped, permanent', () => {
     const h = harness();
     const t = plagueTower(h, [0, 0, 3]);
-    const e = h.enemy('brute', { d: 7, hp: 1000 });
-    const b = h.enemy('boss', { d: 7.5, hp: 1000 });
+    // small enough that the shrink is not held by the cap of the next test (a multiple of the tower's own hit)
+    const hp = Math.min(1000, PCT_HIT_MUL * t.s.dmg / W_PER / 2);
+    const e = h.enemy('brute', { d: 7, hp });
+    const b = h.enemy('boss', { d: 7.5, hp });
     const keep = () => { St.poison(e, 0.01, 3, t, h.ctx); St.poison(b, 0.01, 3, t, h.ctx); };
     for (let i = 0; i < 2; i++) { keep(); h.step(1); }
     expect(e.maxHp / e.maxHp0).toBeCloseTo(Math.max(W_FLOOR, 1 - 2 * W_PER), 1);

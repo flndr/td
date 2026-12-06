@@ -19,7 +19,8 @@
 /* ---------- dock and tray ---------- */
 .shell.mm .dock.mdock { height: calc(124px + var(--sab)); padding-top: 6px; }
 .mtr-tray { height: 100%; display: flex; flex-direction: column; gap: 5px; min-height: 0; }
-.mtr-info { flex: none; height: 30px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+/* (no overflow: hidden here: the text clamps itself, and CANCEL's hit area reaches 7 px past this 30 px line) */
+.mtr-info { flex: none; height: 30px; display: flex; align-items: center; gap: 8px; }
 .mtr-txt { flex: 1; min-width: 0; font-size: 11.5px; line-height: 14px; color: var(--ag-text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mtr-txt b { letter-spacing: 0.06em; color: var(--ag-gold); margin-right: 4px; }
 .mtr-txt.alert { color: #ffb3b3; font-weight: 700; }
@@ -52,7 +53,7 @@
 .mtr-all-p b { font-size: 11px; color: var(--ag-muted2); font-weight: 700; }
 
 /* ---------- compact machine panel ---------- */
-.shell.mm .panel-wrap { --ag-panel-h: min(470px, 66vh); }
+.shell.mm .panel-wrap { --ag-panel-h: min(470px, calc(var(--app-h, 100vh) * 0.66)); }
 .mp { display: flex; flex-direction: column; gap: 6px; max-height: var(--ag-panel-h, 440px); padding: 6px 10px calc(8px + var(--ag-sab));
   background: var(--ag-sheet-solid); border-top: 1px solid var(--ag-hair2); border-radius: 16px 16px 0 0; color: var(--ag-text); box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45); }
 .mp-head { flex: none; min-height: 50px; display: flex; align-items: center; gap: 8px; }
@@ -266,19 +267,15 @@
 /* Short screens (375 x 667). The machine game's dock is 56 px lower than the tower game's, so the age row
    keeps its own line here too (the tower game folds it into the wave row): the world age, the item pick, the
    stash and the points chip never squeeze the next-wave preview or the boss bar. */
-@media (max-height: 700px) {
-  .shell.mm .play .agesrow { display: flex; height: 48px; padding-bottom: 2px; }
-  .shell.mm .agesrow .ag-wa, .shell.mm .agesrow .ag-hbadge { height: 44px; }
-  .shell.mm .short-only { display: none; }
-  .shell.mm .waverow .lvl { display: flex; }
-}
+:where(.hs) .shell.mm .play .agesrow { display: flex; height: 48px; padding-bottom: 2px; }
+:where(.hs) .shell.mm .agesrow .ag-wa, :where(.hs) .shell.mm .agesrow .ag-hbadge { height: 44px; }
+:where(.hs) .shell.mm .short-only { display: none; }
+:where(.hs) .shell.mm .waverow .lvl { display: flex; }
 /* short screens: the panel keeps its level button, next node and actions in view */
-@media (max-height: 700px) {
-  .shell.mm .panel-wrap { --ag-panel-h: 70vh; }
-  .mp { gap: 5px; }
-  .mp-head { min-height: 46px; }
-  .mp-lvb, .mp-mul { min-height: 52px; }
-}
+:where(.hs) .shell.mm .panel-wrap { --ag-panel-h: calc(var(--app-h, 100vh) * 0.7); }
+:where(.hs) .mp { gap: 5px; }
+:where(.hs) .mp-head { min-height: 46px; }
+:where(.hs) .mp-lvb, :where(.hs) .mp-mul { min-height: 52px; }
 @media (max-width: 389px) {
   /* five headline figures do not fit a 375 px phone: the fourth of the sheet's steps aside for the points */
   .mp-figs .mp-fig:nth-child(4):not(.pts):not(:last-child) { display: none; }
@@ -293,18 +290,94 @@
 .shell.mm .ov-rotate { z-index: 60; }
 
 /* very short screens: the pick of three items keeps its cards and the Later button inside the screen */
-@media (max-height: 600px) {
-  .ov-perk { gap: 8px; }
-  .ov-perk .perk-lv { font-size: 22px; }
-  .ov-perk .perk-intro { font-size: 12px; line-height: 15px; }
-  .ov-perk .item-card { min-height: 80px; padding: 8px 14px; gap: 2px; }
-  .ov-perk .item-card .pc-name { font-size: 18px; }
-  .ov-perk .item-card .pc-desc { font-size: 13px; }
-}
+:where(.hv) .ov-perk { gap: 8px; }
+:where(.hv) .ov-perk .perk-lv { font-size: 22px; }
+:where(.hv) .ov-perk .perk-intro { font-size: 12px; line-height: 15px; }
+:where(.hv) .ov-perk .item-card { min-height: 80px; padding: 8px 14px; gap: 2px; }
+:where(.hv) .ov-perk .item-card .pc-name { font-size: 18px; }
+:where(.hv) .ov-perk .item-card .pc-desc { font-size: 13px; }
 
 /* A panel that shifts the board up hides the rows the board slides under (the tower game's rule). On tall
    phones the machine game keeps its age row: the points chip can then cycle from machine to machine with the
    panel open, and the stash and item badges stay in reach. */
-@media (min-height: 701px) {
-  .shell.mm.shifted .agesrow { opacity: 1; visibility: visible; pointer-events: auto; position: relative; z-index: 3; background: var(--bg); }
+:where(#app:not(.hs)) .shell.mm.shifted .agesrow { opacity: 1; visibility: visible; pointer-events: auto; position: relative; z-index: 3; background: var(--bg); }
+
+/* ======================================================================
+   VERY SHORT SCREENS (.hv: the root is 620 px tall or less; the page viewer inside a phone browser gives the
+   game about 390 x 590). The root's size is measured (src/ui/measure.ts), never taken from the screen.
+   What changes: the HUD is one line lower, the age row folds into the wave row and the badges stand beside
+   the board, the tray loses its info line (it floats over the board's bottom edge when it has something to
+   say), so the board gets about 100 px more; the panel is compact and never takes more than 58% of the root.
+   ====================================================================== */
+/* ---- rows ---- */
+:where(.hv) .shell.mm .hud { height: 44px; }
+:where(.hv) .shell.mm .play .agesrow { display: none; }
+:where(.hv) .shell.mm .waverow { height: 46px; gap: 8px; }
+:where(.hv) .shell.mm .waverow .lvl { display: none; }
+:where(.hv) .shell.mm .short-only.short-world { display: flex; flex: none; width: 108px; }
+:where(.hv) .shell.mm .short-world .ag-wa { width: 100%; height: 44px; padding: 0 7px; }
+:where(.hv) .shell.mm .short-world .ag-wa-w, :where(.hv) .shell.mm .short-world .mh-pips { display: none; }
+:where(.hv) .shell.mm .short-world .ag-wa-name { font-size: 11.5px; letter-spacing: 0.06em; white-space: nowrap; }
+:where(.hv) .shell.mm .waverow .btn.start { width: 96px; font-size: 16px; letter-spacing: 0.12em; }
+@media (max-width: 359px) {
+  :where(.hv) .shell.mm .short-only.short-world { width: 92px; }
+  :where(.hv) .shell.mm .waverow .btn.start, :where(.hv) .shell.mm .waverow .btn.send { width: 84px; }
 }
+/* the badges (item picks, stash, machines with points): a column in the band beside the board, which the
+   shell keeps free (shell.ts, SIDE_BAND). They stay in reach while a panel is open. */
+.side-badges { display: none; }
+:where(.hv) .shell.mm .side-badges { position: absolute; top: 4px; right: 2px; z-index: 4; width: 44px; display: flex; flex-direction: column; gap: 6px; }
+:where(.hv) .shell.mm .side-badges .ag-hbadge { width: 44px; min-width: 44px; height: 44px; padding: 0; flex-direction: column; gap: 0; line-height: 1; background-color: rgba(13, 17, 36, 0.92); }
+:where(.hv) .shell.mm .side-badges .ag-hbadge-t { display: none; }
+:where(.hv) .shell.mm .side-badges .ag-hbadge b { font-size: 14px; line-height: 16px; }
+
+/* ---- dock and tray: one row of tiles ---- */
+:where(.hv) .shell.mm .dock.mdock { height: calc(70px + var(--sab)); padding-top: 6px; }
+/* the info line floats over the bottom edge of the board, and only when it says something that matters:
+   how to start, why a tile was refused, what the next wave brings */
+:where(.hv) .shell.mm .mtr-info { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); z-index: 4; height: auto; padding: 6px 10px; border-radius: 10px;
+  background: rgba(10, 14, 22, 0.92); border: 1px solid var(--ag-hair2); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); pointer-events: none; }
+:where(.hv) .shell.mm .mtr-tray.says-idle .mtr-info, :where(.hv) .shell.mm .mtr-tray.says-armed .mtr-info { display: none; }
+/* armed: how to place it and CANCEL (44 px) stand in the row, in place of the two other tiles */
+.mtr-arm { display: none; }
+:where(.hv) .shell.mm .mtr-tray.is-armed .mtr-build, :where(.hv) .shell.mm .mtr-tray.is-armed .mtr-all { display: none; }
+:where(.hv) .shell.mm .mtr-tray.is-armed .mtr-arm { grid-column: 2 / 4; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 2px; }
+.mtr-arm-t { flex: 1; min-width: 0; font-size: 11.5px; line-height: 14px; color: var(--ag-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mtr-arm .mtr-cancel { height: 44px; min-height: 44px; padding: 0 12px; font-size: 12px; }
+.mtr-arm .mtr-cancel::after { content: none; }
+
+/* ---- the compact machine panel: head, figures, LEVEL UP and the next node never scroll; the weapons and
+   notes scroll between them and the actions (at least one weapon row with its AIM button shows) ---- */
+:where(.hv) .shell.mm .panel-wrap { --ag-panel-h: calc(var(--app-h, 100vh) * 0.58); }
+:where(.hv) .mp { gap: 4px; padding-top: 5px; }
+:where(.hv) .mp-head { min-height: 44px; gap: 7px; }
+:where(.hv) .mp-head .mm-por { width: 40px !important; height: 40px !important; }
+:where(.hv) .mp-name { font-size: 16px; line-height: 19px; }
+:where(.hv) .mp-sub { font-size: 11.5px; line-height: 14px; }
+:where(.hv) .mp-fig { padding: 2px 6px; }
+:where(.hv) .mp-fig-l { font-size: 8.5px; line-height: 10px; }
+:where(.hv) .mp-fig b { font-size: 13px; line-height: 15px; }
+:where(.hv) .mp-lvb, :where(.hv) .mp-mul { min-height: 48px; }
+:where(.hv) .mp-lvb { padding: 4px 10px; gap: 2px; }
+:where(.hv) .mp-next { min-height: 44px; grid-template-areas: 'k c' 'n c'; padding: 3px 8px 3px 12px; }
+:where(.hv) .mp-next-l { display: none; }
+:where(.hv) .mp-next-c { height: 36px; }
+:where(.hv) .mp-mod { min-height: 46px; }
+:where(.hv) .mp-act { height: 44px; }
+:where(.hv) .mp-inst-b { min-height: 44px; }
+:where(.hv) .mp-body { min-height: 46px; }
+.mp-body.more { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 20px), rgba(0, 0, 0, 0.15)); mask-image: linear-gradient(180deg, #000 calc(100% - 20px), rgba(0, 0, 0, 0.15)); }
+
+/* ---- the bars over the board (fit an item, move): low, so the board stays free to tap ---- */
+:where(.hv) .champ-bar { margin: 0 8px calc(8px + var(--sab)); padding: 8px 10px; gap: 6px; }
+:where(.hv) .fit-bar.no-target { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'head btn' 'txt btn'; align-items: center; column-gap: 10px; row-gap: 1px; }
+:where(.hv) .fit-bar.no-target .fit-head { grid-area: head; }
+:where(.hv) .fit-bar.no-target .fit-l { display: none; }
+:where(.hv) .fit-bar.no-target .champ-txt { grid-area: txt; font-size: 12px; line-height: 15px; }
+:where(.hv) .fit-bar.no-target .champ-btns { grid-area: btn; }
+:where(.hv) .fit-bar.has-target .fit-t { flex-direction: row; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
+:where(.hv) .fit-bar.has-target .fit-l { overflow: hidden; text-overflow: ellipsis; }
+:where(.hv) .fit-target { padding: 5px 8px; gap: 2px; }
+:where(.hv) .fit-on, :where(.hv) .fit-ch { font-size: 12.5px; line-height: 16px; }
+:where(.hv) .move-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+:where(.hv) .move-bar .champ-txt { font-size: 12px; line-height: 15px; }

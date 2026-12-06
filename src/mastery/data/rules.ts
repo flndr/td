@@ -57,8 +57,9 @@ export const MASTERY_RULES: MasteryRules = {
     bombard: {},
     marksman: {},
     plague: {},
-    // two jumps from grade I, one more at V and at VI
-    storm: { chain: [1, 1, 1, 1, 2, 3] },
+    // two jumps from grade I, one more at V. (Grade VI gave a fourth: on a Fork Arc that one grade was x2.37,
+    // MASTERY_NUMBERS.md round 2; without it x1.6.)
+    storm: { chain: [1, 1, 1, 1, 2, 2] },
     snare: { slow: [0.30, 0.36, 0.42, 0.48, 0.54, 0.60] },
     rally: { buffDmg: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], buffRate: [0, 0.04, 0.08, 0.12, 0.16, 0.2], range: [1.8, 1.8, 2, 2, 2.2, 2.4] },
     treasury: { income: 4, period: [1, 1, 1, 0.9, 0.9, 0.8], bounty: [0, 0, 0.05, 0.05, 0.1, 0.1] },
@@ -93,7 +94,7 @@ export const MASTERY_RULES: MasteryRules = {
       title: 'Gun',
       installs: 'A gun arm: fast shots at one enemy.',
       core: [
-        { name: 'Gun Arm', line: 'Installs a fast gun: four shots a second at one enemy.' },
+        { name: 'Gun Arm', line: 'Installs a fast gun: eight shots a second at one enemy.' },
         { name: 'Belt Feed', line: '36% more damage.' },
         { name: 'Rifled Barrels', line: '36% more damage.' },
         { name: 'Servo Mount', line: '36% more damage.' },
@@ -110,7 +111,7 @@ export const MASTERY_RULES: MasteryRules = {
         { name: 'Carbon Rods', line: '32% more damage.' },
         { name: 'Arc Projector', line: '32% more damage.' },
         { name: 'Plasma Channel', line: '32% more damage. One more jump.' },
-        { name: 'Storm Lattice', line: '32% more damage. One more jump.' },
+        { name: 'Storm Lattice', line: '32% more damage.' },
       ],
     },
     snare: {

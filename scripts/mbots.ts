@@ -242,11 +242,18 @@ export function casualBot(seed = 1, stuck = false): MBot {
   return bot;
 }
 
+/** Switches for measuring (the fit in MACHINE_BALANCE.md): callEarly off = no bot calls a wave early. */
+export const MBOT_OPTS = { callEarly: true };
+
 /** How the careful and the greedy bot treat a wave that is nearly dead: they call the next one early (the call
- *  bonus), but only while the gate has lost nothing in the last three waves. */
+ *  bonus), but only while the gate has lost nothing in the last three waves and nothing alive is past the
+ *  first third of the lane. */
 function callEarly(g: Game, s: { lives: number; hurtAt: number }): void {
   if (g.lives < s.lives) { s.hurtAt = g.wave; s.lives = g.lives; }
-  if (g.canCall && g.enemies.length < 10 && g.wave - s.hurtAt >= 3) g.callWave();
+  if (!MBOT_OPTS.callEarly || !g.canCall || g.enemies.length >= 10 || g.wave - s.hurtAt < 3) return;
+  const third = g.path.len / 3;
+  for (const e of g.enemies) if (e.d > third) return;
+  g.callWave();
 }
 
 /** Spends every wave (every half second, in fact): a new machine when its price is fair next to the next

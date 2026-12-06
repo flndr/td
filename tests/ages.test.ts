@@ -6,6 +6,7 @@ import { META_STEP, OVERTIME_MUL, TOWERS, bossHpMul, makeWave, hpScale, MAX_ZONE
 import { ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 // the world clock as data (stage 0c)
 import { ARMOR_GROWTH, armorScale, makeWaveFor } from '../src/config';
+import { ENEMY_SPREAD, machineArmor, machineClock, machineGold, machineHp } from '../src/config'; // machine mode (machine balance)
 import {
   AGES, CLOCK_CLASSIC, CLOCK_MASTERY, FIRST_WORLD_AGE, TOUGH_ERA_MAX, TOUGH_ERA_WAVES, WORLD_CLOCK, clockAgeOfWave, clockFirstWave,
   clockHasAgeBoss, clockIsAgeBossWave, clockLastWave, firstWaveOfAge, hasAgeBoss, isAgeBossWave, lastWaveOfAge, toughEra, worldAgeOfWave,
@@ -448,13 +449,28 @@ describe('the world clock', () => {
     for (let w = 1; w <= 300; w++) {
       const a = age(w);
       expect(w >= clockFirstWave(M, a) && w <= clockLastWave(M, a)).toBe(true);
-      // a wave is the same wave on both clocks except for the age boss walking in behind the champions
-      const c = makeWave(w), m = makeWaveFor(w, M);
+      // on a clock that is not the machine game's, a wave is the same wave as on the classic clock except for
+      // the age boss walking in behind the champions (X: the same ages, starting one age earlier)
+      const X = { firstAge: 2, ageWaves: 60 } as const;
+      const c = makeWave(w), x = makeWaveFor(w, X);
+      expect(machineClock(X)).toBe(false);
+      expect(x.ageBoss).toBe(w % 60 === 0);
+      expect(x.spawns.filter((s) => s.ageBoss).length).toBe(w % 60 === 0 ? 1 : 0);
+      expect(x.spawns.filter((s) => !s.ageBoss)).toEqual(c.spawns.filter((s) => !s.ageBoss));
+      expect([x.theme, x.boss, x.dur, x.hpMul]).toEqual([c.theme, c.boss, c.dur, c.hpMul]);
+      if (w % 60 === 0 || w % 30 !== 0) expect(x).toEqual(c); else expect(x.gold).toBeLessThan(c.gold);
+      // the machine game's own clock (machine balance, config MACHINE): the same theme, kinds, timing and
+      // champions; the wave's size, its cap and its kill gold are machine mode's own
+      const m = makeWaveFor(w, M);
+      expect(machineClock(M)).toBe(true);
       expect(m.ageBoss).toBe(w % 60 === 0);
       expect(m.spawns.filter((s) => s.ageBoss).length).toBe(w % 60 === 0 ? 1 : 0);
-      expect(m.spawns.filter((s) => !s.ageBoss)).toEqual(c.spawns.filter((s) => !s.ageBoss));
-      expect([m.theme, m.boss, m.dur, m.hpMul]).toEqual([c.theme, c.boss, c.dur, c.hpMul]);
-      if (w % 60 === 0 || w % 30 !== 0) expect(m).toEqual(c); else expect(m.gold).toBeLessThan(c.gold);
+      expect([m.theme, m.boss, m.dur]).toEqual([c.theme, c.boss, c.dur]);
+      expect(m.groups.map((g) => g.type)).toEqual(c.groups.map((g) => g.type));
+      const champs = (d: typeof m): number => d.spawns.filter((s) => s.type === 'boss' && !s.ageBoss).length;
+      expect(champs(m)).toBe(champs(c));
+      expect(m.spawns.length).toBeLessThanOrEqual(c.spawns.length);
+      expect(m.gold).toBeGreaterThan(0);
     }
     // toughness has no clock: the era of a wave, hpScale and armorScale are functions of the wave alone (tested
     // above), so wave 31 is a toughness step inside the Industrial Age and wave 61 is one at the age change
@@ -470,13 +486,22 @@ describe('the world clock', () => {
     w.lives = 1e9;
     expect(g.worldAge).toBe(3);
     expect(g.wavesToAdvance).toBe(60);
-    expect(g.nextWave()).toEqual(classic.nextWave());
-    // wave 1: Industrial units with exactly the health, armour, speed and gold of today's wave 1
+    expect(g.nextWave().theme).toBe(classic.nextWave().theme);
+    // wave 1: Industrial units of the same kinds as today's wave 1, fewer of them (machine mode's first waves are
+    // small), with machine mode's own health, armour and kill gold (config MACHINE; machine balance)
     (classic as unknown as { lives: number }).lives = 1e9;
     g.start(); classic.start();
     run(g, 12); run(classic, 12);
     expect(g.enemies.length).toBeGreaterThan(5);
-    expect(g.enemies.map((e) => [e.type, e.maxHp, e.armor, e.speed, e.gold, e.d])).toEqual(classic.enemies.map((e) => [e.type, e.maxHp, e.armor, e.speed, e.gold, e.d]));
+    expect(g.enemies.length).toBeLessThan(classic.enemies.length);
+    expect(new Set(g.enemies.map((e) => e.type))).toEqual(new Set(classic.enemies.map((e) => e.type)));
+    for (const e of g.enemies) {
+      const base = e.def.hp * machineHp(1) * (e.elite ? ENEMY_SPREAD.eliteHp : 1);
+      expect(e.maxHp).toBeGreaterThanOrEqual(base * (1 - ENEMY_SPREAD.hp / 2) * 0.999);
+      expect(e.maxHp).toBeLessThanOrEqual(base * (1 + ENEMY_SPREAD.hp / 2) * 1.001);
+      expect(e.armor).toBeCloseTo(e.def.armor * machineArmor(1), 9);
+      expect(e.gold).toBeCloseTo(e.def.gold * machineGold(1), 9);
+    }
     expect(g.enemies.every((e) => e.age === 3)).toBe(true);
     expect(classic.enemies.every((e) => e.age === 0)).toBe(true);
     // wave 30 is an ordinary champion wave here: no age boss, no hold, the world stays and wave 31 follows on the timer
@@ -516,7 +541,7 @@ describe('the world clock', () => {
     let sawAgeBoss = false;
     for (let i = 0; i < 60 * 600 && g2.worldAge === 3; i++) {
       g2.step(1 / 60);
-      for (const e of g2.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * hpScale(60) * bossHpMul(60)); }
+      for (const e of g2.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * machineHp(60, true)); }
       if (g2.worldAge === 3) { expect(g2.wave).toBe(60); expect(g2.canCall).toBe(false); }
     }
     expect(sawAgeBoss).toBe(true);

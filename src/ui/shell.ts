@@ -25,6 +25,7 @@ import { machineModeWanted } from './machines/mode';
 import { createMachineMode, type MachineMode } from './machines/controller';
 import { mainLanes, readRunMachines } from './machines/logic';
 import { setPageHost } from './machines/MachinePages';
+import { sizeOf, watchSize } from './measure';
 import { hasMachineApi } from './machines/port';
 import { audio } from '../audio';
 import { appendRun } from '../site/shared/runs';
@@ -50,6 +51,10 @@ export interface Impl {
 const STEP = 1 / 60;
 const MAX_DPR = 2;
 const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to rotate
+// What may scroll under a finger (everything else is pinned: no rubber band, no page drag).
+const SCROLLERS = '.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll, .ov-scroll, .ov-over, .ov-pause, .ov-perk, .ov-title, .ov-banner > *, .menu';
+const SPOT_FLASH_ROOM = 40; // CSS px above an open machine panel where its result line appears: the selected machine stays clear of it
+const SIDE_BAND = 48; // CSS px kept free on each side of the board for the badges of a very short screen (machine game)
 // When a choice sheet (re)appears, ignore taps on it for a moment: a double tap (or a tap meant for
 // the button underneath) would otherwise take a card nobody has read.
 const SHEET_GUARD_MS = 250;
@@ -109,6 +114,8 @@ export function startApp(impl: Impl): void {
   } catch { /* no location: standalone */ }
 
   const root = document.getElementById('app')!;
+  // The root's real size drives the layout (classes hs / hv, --app-h): set before the first render.
+  watchSize(root);
   render(h(App, null), root);
 
   const canvas = document.getElementById('board-canvas') as HTMLCanvasElement;
@@ -899,10 +906,13 @@ export function startApp(impl: Impl): void {
     S.spot.value = panel && !shift ? null : { shift, x, y, r: tile * 0.95, dim: !panel };
   }
 
-  /** Machine game: keeps the tile at (x, y) (tile units, a machine's centre) visible above the dock panel. */
+  /** Machine game: keeps the tile at (x, y) (tile units, a machine's centre) visible above the dock panel, or
+   *  above the bar for fitting an item: in the middle of what the panel leaves of the board, under the rows
+   *  that stay in view (the HUD; on tall screens the age row too) and clear of the result line that appears
+   *  above the panel. Runs again whenever the panel changes its height (M.act().respot()). */
   function placeSpotAt(x: number, y: number, alive: () => boolean): void {
     if (S.sheet.value || !alive()) return;
-    const el = document.querySelector('.panel-wrap');
+    const el = document.querySelector('.dock-over .panel-wrap, .dock-over .fit-bar');
     const r0 = canvas.getBoundingClientRect();
     let cur = 0;
     try {
@@ -915,14 +925,23 @@ export function startApp(impl: Impl): void {
     const py = (renderer.top ?? 0) + y * tile;
     let shift = 0;
     if (el) {
-      const sheetTop = el.getBoundingClientRect().top;
+      const sheetTop = el.getBoundingClientRect().top - SPOT_FLASH_ROOM;
       const screenY = top0 + py;
       if (screenY + tile * 0.8 > sheetTop - 8) {
-        const want = (sheetTop + Math.max(0, top0)) / 2;
+        // the rows the board slides under fade out (style.css, .shifted): the band starts under the row that stays
+        const keep = document.querySelector(sizeOf(root).short ? '.play > .hud' : '.play > .agesrow') ?? document.querySelector('.play > .hud');
+        const bandTop = Math.max(0, keep ? keep.getBoundingClientRect().bottom : top0);
+        const want = (sheetTop + bandTop) / 2;
         shift = -Math.ceil((screenY - want) / tile) * tile;
+        // never further than it takes to bring the board's bottom edge up to the panel: no empty band under it
+        const bottom0 = r0.bottom - cur;
+        shift = Math.min(0, Math.max(shift, -Math.ceil(Math.max(0, bottom0 - sheetTop) / tile) * tile));
       }
     }
-    S.spot.value = shift ? { shift, x: x * tile, y: py, r: tile * 0.95, dim: false } : null;
+    const was = S.spot.value;
+    if (!shift) { if (was) S.spot.value = null; return; }
+    if (was && was.shift === shift && was.x === x * tile && was.y === py) return;
+    S.spot.value = { shift, x: x * tile, y: py, r: tile * 0.95, dim: false };
   }
 
   function closeSheet(): void {
@@ -1234,11 +1253,16 @@ export function startApp(impl: Impl): void {
     const w = boardEl.clientWidth;
     const hh = boardEl.clientHeight;
     if (w <= 0 || hh <= 0) return;
-    const tile = Math.max(4, Math.floor(Math.min(w / COLS, hh / viewRows)));
+    const size = sizeOf(root);
+    // Very short screens, machine game: the badges (item picks, stash, points) stand beside the board, in the
+    // band its height leaves free anyway (style.css, .side-badges): the board keeps that band clear.
+    const side = MM && size.veryShort ? SIDE_BAND : 0;
+    const tile = Math.max(4, Math.floor(Math.min((w - 2 * side) / COLS, hh / viewRows)));
     // Keyed on the resulting tile size, not orientation alone: a wide desktop window still gets a
     // playable board and never sees the hint.
     // Touch devices only: a small desktop window cannot be "rotated" and keeps its (small) board.
-    const sideways = touchFirst && window.innerWidth > window.innerHeight && tile < MIN_TILE;
+    // The root's own size, not the window's: inside a page viewer the two can differ.
+    const sideways = touchFirst && size.w > size.h && tile < MIN_TILE;
     if (S.rotate.value !== sideways) {
       S.rotate.value = sideways;
       if (sideways) { drag = null; view.ghost = null; }
@@ -1670,8 +1694,11 @@ export function startApp(impl: Impl): void {
     if (e.touches.length > 1) { e.preventDefault(); return; }
     const el = e.target as Element | null;
     if (el?.closest?.('.mt-root')) return; // the hosted machine screen scrolls inside itself
-    const scroller = el?.closest?.('.scroll, .ag-pn-body, .ag-ref-body, .ag-detail-body, .ag-tabs, .ag-cards, .sheet-scroll');
-    if (!scroller || (scroller.scrollHeight <= scroller.clientHeight && scroller.scrollWidth <= scroller.clientWidth)) e.preventDefault();
+    // Overlays and menu cards that are taller than a short screen scroll inside themselves (style.css): the
+    // nearest of these that really has something to scroll takes the gesture; otherwise nothing moves.
+    let scroller: Element | null = el?.closest?.(SCROLLERS) ?? null;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1 && scroller.scrollWidth <= scroller.clientWidth + 1) scroller = scroller.parentElement?.closest(SCROLLERS) ?? null;
+    if (!scroller) e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('visibilitychange', () => {

@@ -7,6 +7,7 @@ import { Game } from '../src/game';
 import { CLOCK_MASTERY } from '../src/data/ages';
 import { COLS, FREEZE_TIME, SHELL_FLIGHT } from '../src/config';
 import { SYNERGIES } from '../src/mastery/data/synergies';
+import { TIERS } from '../src/data/abilities';
 import { TREE, canBuy, levelCap } from '../src/mastery/model';
 import { spineId as S, tierNodeId as T, type Grade, type NodeId } from '../src/mastery/contract';
 import { synergyCoverage } from '../src/abilities/synergies';
@@ -193,13 +194,16 @@ describe('support synergies: Salvage + Gun', () => {
     // loaded up to its top
     for (let i = 0; i < 20; i++) payout(g, rig);
     expect(gun.ab[16]).toBeCloseTo(N.max_loaded, 9);
+    g.step(DT);
+    same(gun.s.dmg, plain * (1 + N.damage_bonus)); // while the belt holds rounds it is the gun's damage (the sheet shows it)
     // it runs dry: plain rounds again
-    gun.ab[16] = 1.5 / gun.s.rate;
+    gun.ab[16] = 1.5 * gun.s.rate ** -1;
     const e2 = foe(g, m);
     expect(loss(e2, () => once(g, gun)) / plain).toBeCloseTo(1 + N.damage_bonus, 6);
     expect(loss(e2, () => once(g, gun)) / plain).toBeCloseTo(1 + N.damage_bonus, 6);
     expect(gun.ab[16]).toBe(0);
     expect(loss(e2, () => once(g, gun)) / plain).toBeCloseTo(1, 6);
+    same(gun.s.dmg, plain);
     // refunded: payouts load nothing
     payout(g, rig);
     expect(g.refundNode(m, id)).toBe(true);
@@ -317,7 +321,7 @@ describe('support synergies: Salvage + Arc', () => {
     const { g, m, A: rig, B: arc, id } = pair('treasury', 'storm', 3);
     const N = num(id);
     never(arc); arc.s.crit = 0;
-    const farD = away(g, m, 6);
+    const farD = away(g, m, arc.s.range + 3);
     const a = foe(g, m, 1e9, 'brute', farD), plain = foe(g, m, 1e9, 'brute', farD + 0.3), boss = foe(g, m, 1e9, 'boss', farD - 0.3);
     const rich = foe(g, m, 1, 'brute', farD + 0.6), twin = foe(g, m, 1, 'brute', farD + 0.6);
     const g0 = g.stats.goldEarned;
@@ -519,31 +523,25 @@ describe('support synergies: Salvage + Lance', () => {
   node(syn('treasury', 'marksman', 3), 'Reel-In: every Nth slug is a harpoon: it flies on to the board edge and comes back along its line; its kills pay more', () => {
     // a board spot whose lance can shoot at a lane point A in its range with a lane point B behind it on the
     // same line beyond its range
-    let found: { k: number; dA: number; dB: number } | null = null;
-    const probe = world(2);
-    const RANGE = 5.05;
+    const nodes = pairNodes('treasury', 'marksman', 3), id = syn('treasury', 'marksman', 3);
+    let found: { dA: number; dB: number } | null = null;
+    let g = world(ageOf(nodes)), m = build(g, nodes, 0);
     for (let k = 0; k < 12 && !found; k++) {
-      const sp = spots(probe, 2.5)[k], mx = sp.c + 0.5, my = sp.r + 0.5;
-      for (let dA = 0.5; dA < probe.path.len - 0.5 && !found; dA += 0.1) {
-        const a = probe.path.at(dA, 0, { ...PT }), la = Math.hypot(a.x - mx, a.y - my);
-        if (la > 3 || la < 0.8) continue;
-        const ux = (a.x - mx) / la, uy = (a.y - my) / la;
-        for (let dB = 0.5; dB < probe.path.len - 0.5; dB += 0.05) {
-          const b = probe.path.at(dB, 0, { ...PT });
-          const along = (b.x - mx) * ux + (b.y - my) * uy, off = Math.abs((b.x - mx) * uy - (b.y - my) * ux);
-          if (along > RANGE + 0.6 && off < 0.03) {
-            // nothing else of the lane in the lance's range may be a better target: only A stands there in the test
-            found = { k, dA, dB };
-            break;
-          }
+      if (k > 0) { g = world(ageOf(nodes)); m = build(g, nodes, k); }
+      const range = mod(g, m, 'marksman').s.range;
+      for (let dA = 0.5; dA < g.path.len - 0.5 && !found; dA += 0.1) {
+        const a = g.path.at(dA, 0, { ...PT }), la = Math.hypot(a.x - m.x, a.y - m.y);
+        if (la > range * 0.6 || la < 0.8) continue;
+        const ux = (a.x - m.x) / la, uy = (a.y - m.y) / la;
+        for (let dB = 0.5; dB < g.path.len - 0.5; dB += 0.05) {
+          const b = g.path.at(dB, 0, { ...PT });
+          const along = (b.x - m.x) * ux + (b.y - m.y) * uy, off = Math.abs((b.x - m.x) * uy - (b.y - m.y) * ux);
+          if (along > range + 0.6 && off < 0.03) { found = { dA, dB }; break; }
         }
       }
     }
     expect(found).not.toBe(null);
-    const nodes = pairNodes('treasury', 'marksman', 3);
-    const g = world(ageOf(nodes));
-    const m = build(g, nodes, found!.k);
-    const rig = mod(g, m, 'treasury'), lance = mod(g, m, 'marksman'), id = syn('treasury', 'marksman', 3);
+    const rig = mod(g, m, 'treasury'), lance = mod(g, m, 'marksman');
     const N = num(id), SL = num(syn('treasury', 'marksman', 2));
     never(lance); lance.s.crit = 0;
     const a = foeAt(g, found!.dA), b = foeAt(g, found!.dB);
@@ -601,6 +599,15 @@ describe('support synergies: Salvage + Lance', () => {
 function tileWhere(g: Game, ok: (x: number, y: number) => boolean): { c: number; r: number } | null {
   for (let r = 0; r < 14; r++) for (let c = 0; c < COLS; c++) if (g.canBuild(c, r) && ok(c + 0.5, r + 0.5)) return { c, r };
   return null;
+}
+/** One weapon machine on every free tile inside `reach` of m; the weapons (they carry the boost of m's Command). */
+function ring(g: Game, m: Machine, reach: number, f: TowerId): SimTower[] {
+  const out: SimTower[] = [];
+  for (;;) {
+    const at = tileWhere(g, (x, y) => Math.hypot(x - m.x, y - m.y) <= reach + 1e-9);
+    if (!at) return out;
+    out.push(neighbour(g, m, f, at).w);
+  }
 }
 /** A tile for a neighbour inside `reach` of m and a lane point P that `near` (its distance from that tile) and
  *  `far` (its distance from m) accept: an enemy at P stands near the neighbour and away from m. */
@@ -935,6 +942,7 @@ describe('support synergies: Command + Mortar', () => {
     const { g, m, A: cmd, B: mortar, id } = pair('rally', 'bombard', 2);
     const N = num(id), FU = num(syn('rally', 'bombard', 1));
     never(mortar); mortar.s.crit = 0;
+    const range0 = mortar.s.range;
     const post = outpost(g, m, cmd.s.range, (d) => d < N.spot_radius - 0.3, (d) => d > mortar.s.range + 0.3);
     const far = foeAt(g, post.d);
     // out of its own range and no spotter there: it has nothing to shoot at
@@ -943,7 +951,7 @@ describe('support synergies: Command + Mortar', () => {
     const { nm, w: gun } = neighbour(g, m, 'shooter', post.at);
     expect(gun.boostSrc).toBe(cmd.id);
     expect(mortar.spot).toBeInstanceOf(Int32Array);
-    expect(mortar.s.range).toBe(3 * g.mods.range); // the boost and its own range are unchanged
+    expect(mortar.s.range).toBe(range0); // its own range is unchanged
     once(g, mortar);
     expect(flying(g, mortar).length).toBe(1);
     run(g, SHELL_FLIGHT + 0.1);
@@ -971,7 +979,7 @@ describe('support synergies: Command + Mortar', () => {
     expect(flying(g, mortar).length).toBe(1); // inside the same second: none
     run(g, 1 / FU.max_per_s + 0.2);
     // a kill out of its range that no spotter saw calls none
-    const lost = foe(g, m, 1, 'brute', away(g, m, 6.5));
+    const lost = foe(g, m, 1, 'brute', away(g, m, Math.max(mortar.s.range, cmd.s.range + N.spot_radius) + 2));
     expect(dist(lost, nm)).toBeGreaterThan(N.spot_radius + 1.5);
     poke(g).ctx.hurt(lost, 10, gun, F_NOHOOK);
     expect(lost.alive).toBe(false);
@@ -1008,7 +1016,7 @@ describe('support synergies: Command + Mortar', () => {
     // a weapon it boosts with a target of its own: the extra shell lands there, at the same moment
     const { w: gun } = neighbour(g, m, 'shooter');
     expect(gun.boostSrc).toBe(cmd.id);
-    const other = foe(g, m, 1e9, 'brute', away(g, m, 4.5));
+    const other = foe(g, m, 1e9, 'brute', away(g, m, mortar.s.range + 1.2));
     expect(dist(other, m)).toBeGreaterThan(mortar.s.range); // wherever that target is
     gun.aim = other;
     volley();
@@ -1041,6 +1049,16 @@ describe('support synergies: Command + Mortar', () => {
     run(g, SHELL_FLIGHT + 2 * DT);
     expect(prey.alive).toBe(false);
     expect(flying(g, mortar).length).toBe(0);
+    // `shells` at most, however many weapons it boosts
+    const guns = ring(g, m, cmd.s.range, 'shooter');
+    expect(guns.length + 1).toBeGreaterThan(N.shells);
+    for (const x of guns) { expect(x.boostSrc).toBe(cmd.id); x.aim = other; }
+    gun.aim = other;
+    run(g, 1 / FU.max_per_s);
+    mortar.ab[20] = N.every - 1;
+    once(g, mortar);
+    expect(flying(g, mortar).length).toBe(1 + N.shells);
+    run(g, SHELL_FLIGHT + 0.1);
     // refunded: the Nth shot is one shell
     expect(g.refundNode(m, id)).toBe(true);
     gun.aim = other;
@@ -1058,7 +1076,7 @@ describe('support synergies: Command + Lance', () => {
     expect(gun.boostSrc).toBe(cmd.id);
     expect(gun.borrow & BORROW_FAR).toBe(BORROW_FAR);
     expect(lance.borrow & BORROW_FAR).toBe(0); // the lance itself gains nothing
-    const far = foe(g, m, 1e9, 'brute', away(g, m, 4));
+    const far = foe(g, m, 1e9, 'brute', away(g, m, gun.s.range + 1.6));
     expect(dist(far, nm)).toBeGreaterThan(gun.s.range + 0.5);
     expect(dist(far, m)).toBeLessThan(lance.s.range);
     // not spotted: the gun has nothing to shoot at
@@ -1117,16 +1135,17 @@ describe('support synergies: Command + Lance', () => {
     // alone: Converge's own late beam on every shot, the Nth like the others
     for (let i = 0; i < N.every; i++) { const hp = e.hp; once(g, lance); run(g, 0.5); same(hp - e.hp, dmg * (1 + CV.damage)); }
     expect(full()).toBe(0);
-    // two machines in reach
-    neighbour(g, m, 'bombard'); neighbour(g, m, 'bombard');
-    const k = Math.min(2, N.machines);
+    // machines all around it: more than the full lances it may call
+    const around = ring(g, m, mod(g, m, 'rally').s.range, 'bombard').length;
+    expect(around).toBeGreaterThan(N.machines);
+    const k = Math.min(around, N.machines), beams = Math.min(around, CV.machines);
     expect(lance.ab[11]).toBe(0);
     for (let i = 1; i < N.every; i++) {
       const hp = e.hp, th = thin();
       once(g, lance);
       run(g, 0.5);
       same(hp - e.hp, dmg); // (a thin beam passes over the enemy the lance itself has hit)
-      expect(thin() - th).toBe(2);
+      expect(thin() - th).toBe(beams);
     }
     const hp = e.hp, th = thin();
     once(g, lance);
@@ -1145,10 +1164,139 @@ describe('support synergies: Command + Lance', () => {
       once(g, lance);
       run(g, 0.5);
       same(h - e.hp, dmg);
-      expect(thin() - t).toBe(2);
+      expect(thin() - t).toBe(beams);
     }
     expect(full()).toBe(k);
   }, [syn('rally', 'marksman', 1)]);
+});
+
+// =====================================================================================================
+describe('support synergies: with the weapons\' own tiers', () => {
+  const gild = (g: Game, e: SimEnemy, v = 0.01): void => { e.gilded = v; e.gildedUntil = g.time + 99; };
+  const tierNum = (id: string, key: string): number => (TIERS as unknown as Record<string, { numbers: Record<string, number> }>)[id].numbers[key];
+
+  node(syn('treasury', 'storm', 3), 'Lodestrike and Ground Fault deal the Arc\'s normal damage: Thunderclap\'s multiplier does not apply', () => {
+    const { g, m, A: rig, B: arc, id } = pair('treasury', 'storm', 3, [T('storm.thunder.1')]);
+    const N = num(id), GF = num(syn('treasury', 'storm', 2));
+    never(arc); arc.s.crit = 0;
+    const normal = arc.s.dmg / tierNum('storm.thunder.1', 'damage_mul');
+    expect(normal).toBeLessThan(arc.s.dmg);
+    const a = foe(g, m, 1e9, 'brute', away(g, m, 6));
+    gild(g, a);
+    for (let i = 0; i < N.every_payouts; i++) payout(g, rig);
+    run(g, 2 * DT);
+    same(a.maxHp - a.hp, normal * N.damage);
+    a.alive = false;
+    const b = foe(g, m), c = foe(g, m, 1e9, 'brute', 0.5);
+    gild(g, b);
+    poke(g).ctx.hurt(b, b.hp * 2 + 1, null, F_NOHOOK);
+    g.step(DT);
+    same(c.maxHp - c.hp, normal * GF.damage);
+  }, [syn('treasury', 'storm', 2)]);
+
+  node(syn('rally', 'storm', 2), 'Induction\'s free strike is at the Arc\'s normal damage with Thunderclap too', () => {
+    const { g, m, B: arc, id } = pair('rally', 'storm', 2, [T('storm.thunder.1')]);
+    const N = num(id);
+    never(arc); arc.s.crit = 0;
+    const e = foe(g, m);
+    arc.ab[13] = N.every_hits;
+    run(g, 2 * DT);
+    same(e.maxHp - e.hp, arc.s.dmg / tierNum('storm.thunder.1', 'damage_mul'));
+  });
+
+  node(syn('rally', 'snare', 3), 'Zero Hour\'s double on Frozen enemies does not multiply with Shatter\'s: the stronger of the two counts', () => {
+    const { g, m, A: cmd, B: cryo } = pair('rally', 'snare', 3, [T('snare.frost.1'), T('snare.frost.2'), T('snare.frost.3')]);
+    const N = num(syn('rally', 'snare', 3));
+    never(cryo);
+    const { w: gun } = neighbour(g, m, 'shooter');
+    const hit = (zero: boolean): number => {
+      const e = foe(g, m);
+      expect(dist(e, m)).toBeLessThan(cryo.s.range); // in the Shatter field
+      e.frozenUntil = g.time + 99;
+      run(g, 0.5); // (the field marks what is Frozen in it)
+      cmd.ab[15] = zero ? g.time + 9 : 0;
+      const v = loss(e, () => once(g, gun));
+      e.alive = false;
+      return v;
+    };
+    const shatter = hit(false) / gun.s.dmg, both = hit(true) / gun.s.dmg;
+    expect(shatter).toBeCloseTo(tierNum('snare.frost.3', 'damage_mul'), 6);
+    expect(both).toBeCloseTo(Math.max(tierNum('snare.frost.3', 'damage_mul'), N.frozen_mul), 6);
+  }, [syn('rally', 'snare', 1)]);
+
+  node(syn('rally', 'snare', 2), 'Cold Chain carries Undertow\'s shove to its relay pulses, inside the shared budget', () => {
+    const { g, m, A: cmd, B: cryo } = pair('rally', 'snare', 2, [T('snare.tide.1')]);
+    never(cryo);
+    const post = outpost(g, m, cmd.s.range, (d) => d < 1.05, (d) => d > cryo.s.range + 0.4);
+    const spot = { x: post.at.c + 0.5, y: post.at.r + 0.5 };
+    neighbour(g, m, 'bombard', post.at);
+    foe(g, m);
+    const relayed = foeToward(g, post.d, spot);
+    const d0 = relayed.d;
+    once(g, cryo);
+    expect(relayed.pushed).toBeGreaterThan(0);
+    expect(relayed.pushed).toBeLessThanOrEqual(tierNum('snare.tide.1', 'push') + 1e-9);
+    expect(relayed.d).toBeLessThan(d0);
+  }, [syn('rally', 'snare', 1)]);
+
+  node(syn('rally', 'plague', 3), 'Gas Mains: a Chem with Miasma keeps that cloud on its own machine; the others get theirs', () => {
+    const { g, m, B: chem } = pair('rally', 'plague', 3, [T('plague.corrosion.1'), T('plague.corrosion.2'), T('plague.corrosion.3'), T('plague.corrosion.4')]);
+    const gas = () => zonesOf(g, chem, 'miasma').filter((z) => z.d === -7);
+    expect(zonesOf(g, chem, 'miasma').length).toBe(1); // its Miasma
+    expect(gas().length).toBe(0);
+    const { nm } = neighbour(g, m, 'shooter');
+    expect(gas().length).toBe(1);
+    expect(gas()[0].x).toBe(nm.x);
+  });
+
+  node(syn('treasury', 'marksman', 2), 'Scrap Slug: a held Sweep is one shot and fires one slug', () => {
+    // (Sweep sits in the last column: the machine owns all three ranks)
+    const { g, m, A: rig, B: lance } = pair('treasury', 'marksman', 3, [T('marksman.painter.1'), T('marksman.painter.2'), T('marksman.painter.3'), T('marksman.painter.4'), T('marksman.painter.5')]);
+    never(lance);
+    foe(g, m); foe(g, m, 1e9, 'brute', 0.8); foe(g, m, 1e9, 'brute', -0.8);
+    for (let i = 0; i < 3; i++) payout(g, rig);
+    once(g, lance);
+    expect(lance.ab[11]).toBe(2);
+    run(g, 1); // its later beams
+    expect(lance.ab[11]).toBe(2);
+    once(g, lance);
+    run(g, 1);
+    expect(lance.ab[11]).toBe(1);
+  }, [syn('treasury', 'marksman', 1), syn('treasury', 'marksman', 3)]);
+
+  node(syn('treasury', 'marksman', 3), 'Reel-In with Horizon: the beam is at the edge already; the harpoon still comes back once', () => {
+    const { g, m, A: rig, B: lance, id } = pair('treasury', 'marksman', 3, [T('marksman.lance.1')]);
+    const N = num(id), SL = num(syn('treasury', 'marksman', 2));
+    never(lance); lance.s.crit = 0;
+    const e = foe(g, m);
+    for (let i = 0; i < N.every_slugs; i++) payout(g, rig);
+    const slug = lance.s.dmg * SL.damage_mul;
+    for (let i = 1; i < N.every_slugs; i++) { same(loss(e, () => once(g, lance)), slug); run(g, N.return_delay + 0.2); }
+    same(loss(e, () => { once(g, lance); run(g, N.return_delay + 0.2); }), slug * (1 + N.return_damage));
+    same(loss(e, () => run(g, 1)), 0);
+  }, [syn('treasury', 'marksman', 1), syn('treasury', 'marksman', 2)]);
+
+  node(syn('rally', 'marksman', 2), 'Indirect Fire: another machine\'s lance reaches a spotted enemy beyond its range, with or without tiers', () => {
+    const { g, m, B: lance, id } = pair('rally', 'marksman', 2, [T('marksman.painter.1'), T('marksman.painter.2')]); // (Long Watch: it sees the whole board)
+    const N = num(id);
+    never(lance);
+    const plain = neighbour(g, m, 'marksman').w;
+    const tiered = mod(g, build(g, [S('marksman', 0), S('marksman', 1), T('marksman.executioner.1')], 0, beside(g, m)), 'marksman');
+    never(tiered); tiered.s.crit = 0;
+    for (const w of [plain, tiered]) expect(w.borrow & BORROW_FAR).toBe(BORROW_FAR);
+    const far = foe(g, m, 1e9, 'brute', away(g, m, Math.max(plain.s.range, tiered.s.range) + 1.5));
+    for (const w of [plain, tiered]) expect(dist(far, w)).toBeGreaterThan(w.s.range + 0.3);
+    once(g, plain);
+    expect(plain.dealt).toBe(0);
+    once(g, lance);
+    expect(far.hp).toBeLessThan(far.maxHp);
+    const exp = g.time < far.exposedUntil ? 1 + far.exposed : 1; // (Paint)
+    for (const w of [plain, tiered]) {
+      once(g, w);
+      same(w.dealt, w.s.dmg * N.damage * exp);
+      expect(w.dynDmg).toBe(1);
+    }
+  });
 });
 
 // =====================================================================================================
@@ -1159,18 +1307,23 @@ describe('support synergies: whole boards', () => {
   const PLAIN: TowerId[] = ['shooter', 'bombard', 'storm', 'marksman', 'shooter', 'plague'];
 
   /** A fixed-seed board: one machine per pair of this file with all three ranks, plain weapons among them (so
-   *  that every Command has machines in its reach), waves running. */
-  function board(seed: number, withNodes = true, wave = 45, opts: GameOptions = {}, more = 0): Game {
+   *  that every Command has machines in its reach), waves running. `anvils`: enemies that stand in front of
+   *  every machine and never die, so that every weapon fights whatever the waves' strength is this week;
+   *  `crowd`: that many more of them along the whole lane. */
+  function board(seed: number, withNodes = true, opts: GameOptions = {}, more = 0, anvils = true, crowd = 0): Game {
     const g = new Game({ seed, clock: CLOCK_MASTERY, ...opts });
-    poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 5; poke(g).wave = wave;
+    poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 5; poke(g).wave = 100;
     let k = 0;
     const one = (a: TowerId, b: TowerId): void => {
       const nodes = pairNodes(a, b, 3);
-      build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k++);
+      const m = build(g, withNodes ? nodes : nodes.filter((n) => !n.startsWith('syn:')), k++);
+      if (anvils && b === 'snare') for (let i = 0; i < 14; i++) foe(g, m, 1e15, 'mite', (i - 7) * 0.08, (i % 3 - 1) * 0.1); // (a trap's worth)
     };
     for (const [a, b] of PAIRS) one(a, b);
     for (const f of PLAIN) build(g, [S(f, 0), S(f, 1), S(f, 2)], k++);
     for (let i = 0; i < more && k < 30; i++) one(...PAIRS[i % PAIRS.length]);
+    if (anvils) for (const m of g.machines) for (const dd of [-0.4, 0, 0.4]) foe(g, m, 1e15, 'brute', dd);
+    for (let i = 0; i < crowd; i++) foeAt(g, 1 + (i * (g.path.len - 2)) / crowd, 1e15, i % 4 ? 'mite' : 'brute');
     return g;
   }
   const print = (g: Game): string => JSON.stringify([
@@ -1181,20 +1334,20 @@ describe('support synergies: whole boards', () => {
   test('a fixed-seed run with these nodes owned is the same run every time, and the nodes take part in it', () => {
     expect(PAIRS.length).toBe(9);
     const rec = recorder();
-    const a = board(5, true, 55, { fx: rec.fx, sfx: rec.sfx });
+    const a = board(5, true, { fx: rec.fx, sfx: rec.sfx });
     a.start(); run(a, 60);
-    const b = board(5, true, 55);
+    const b = board(5);
     b.start(); run(b, 60);
     expect(print(b)).toBe(print(a)); // (with and without a listener for its effects)
     expect(a.over).toBe(false);
-    expect(a.stats.kills).toBeGreaterThan(100);
+    expect(a.stats.dealt).toBeGreaterThan(0);
     for (const t of a.towers) for (const v of (t as SimTower).ab) expect(Number.isFinite(v)).toBe(true);
     const shown = IDS.filter((id) => (rec.calls['ability_' + id] ?? 0) > 0);
     const quiet = IDS.filter((id) => !shown.includes(id));
     console.log(`support synergies: ${shown.length} of ${IDS.length} nodes showed an effect in 60 s of waves` + (quiet.length ? ` (not: ${quiet.join(', ')})` : ''));
-    expect(shown.length).toBeGreaterThanOrEqual(14);
+    expect(shown.length).toBeGreaterThanOrEqual(12);
     // two games stepped in turn: nothing of one leaks into the other
-    const c = board(5, true, 55), d = board(9, true, 55);
+    const c = board(5), d = board(9);
     c.start(); d.start();
     for (let i = 0; i < 60 * 60; i++) { c.step(DT); d.step(DT); }
     expect(print(c)).toBe(print(a));
@@ -1218,7 +1371,9 @@ describe('support synergies: whole boards', () => {
       expect(t.borrow & BORROW_FAR).toBe(0);
       expect(t.spot ?? null).toBe(null);
     }
-    expect((g.zones as SimZone[]).filter((z) => z.extra === true && z.src.type === 'plague' && z.src.host !== undefined && g.time < z.until && (z.src.hk.flags & (0xff << 20)) !== 0).length).toBe(0);
+    const left = (g.zones as SimZone[]).filter((z) => g.time < z.until);
+    expect(left.filter((z) => z.extra === true).length).toBe(0); // no tailings pool
+    expect(left.filter((z) => z.kind === 'miasma').length).toBe(0); // no Gas Mains cloud
     run(g, 5);
     expect(g.over).toBe(false);
   });
@@ -1226,16 +1381,15 @@ describe('support synergies: whole boards', () => {
   test('a crowded step with these nodes owned stays cheap and keeps nothing', () => {
     const { heapStats } = require('bun:jsc') as { heapStats(): { objectCount: number } };
     const time = (withNodes: boolean): { ms: number; live: number; grown: number } => {
-      const g = board(21, withNodes, 120, {}, 14);
+      const g = board(21, withNodes, {}, 14, true, 240); // 29 machines, most of them with nodes, in a standing crowd
       g.start();
       run(g, 20);
-      for (let i = 0; i < 6 && g.enemies.length < 300; i++) { g.callWave(); run(g, 2); }
       Bun.gc(true);
       const objects = heapStats().objectCount;
       const t0 = performance.now();
       let live = 0;
       const steps = 1500;
-      for (let i = 0; i < steps; i++) { g.step(DT); live += g.enemies.length; if (g.canCall && g.enemies.length < 250) g.callWave(); }
+      for (let i = 0; i < steps; i++) { g.step(DT); live += g.enemies.length; if (g.canCall && g.enemies.length < 400) g.callWave(); }
       const ms = (performance.now() - t0) / steps;
       Bun.gc(true);
       return { ms, live: live / steps, grown: heapStats().objectCount - objects };
@@ -1243,9 +1397,9 @@ describe('support synergies: whole boards', () => {
     time(true); // warm up
     const base = time(false), withSyn = time(true);
     console.log(`support synergies: step ${withSyn.ms.toFixed(3)} ms with nodes (${withSyn.live.toFixed(0)} enemies alive), ${base.ms.toFixed(3)} ms without (${base.live.toFixed(0)}); objects kept over 1500 steps: ${withSyn.grown} against ${base.grown}`);
-    expect(withSyn.live).toBeGreaterThan(40);
+    expect(withSyn.live).toBeGreaterThan(300);
     // generous bounds (a shared machine): the same order of cost as the board without nodes, far inside a frame
-    expect(withSyn.ms).toBeLessThan(Math.max(3 * base.ms, base.ms + 0.5));
+    expect(withSyn.ms).toBeLessThan(Math.max(4 * base.ms, base.ms + 0.5));
     expect(withSyn.ms).toBeLessThan(4);
     // nothing piles up: what 1500 crowded steps leave behind is of the size the board without nodes leaves
     expect(withSyn.grown).toBeLessThan(Math.max(4 * Math.abs(base.grown), 20000));

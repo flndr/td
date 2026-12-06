@@ -163,6 +163,8 @@ export interface MachineActions {
   levelAll(): void;
   openDefaultBuild(): void;
   closePanel(): void;
+  /** The open panel (or the fit bar) changed its height: keep the machine in view above it. */
+  respot(): void;
   setMul(m: LevelMul): void;
   levelUp(): void;
   buyNext(): void;

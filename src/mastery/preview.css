@@ -1,6 +1,8 @@
 /* The mastery preview page around the machine screen: the page itself (the screen fills it and scrolls inside). */
 html, body { margin: 0; height: 100%; background: #0a0f18; overflow: hidden; overscroll-behavior: none; }
-#app { height: 100vh; height: 100dvh; }
+/* The root fills its containing block (the browser's visible area, or what a page viewer gives the page): no
+   viewport unit. The screen measures itself (embed.tsx) and lays itself out by its own height. */
+#app { position: fixed; inset: 0; width: 100%; height: 100%; }
 body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* mastery.html?as=game: the screen in a 480 px column over a stand-in for the board */
 .mt-gamelike { height: 100%; display: flex; justify-content: center; background: repeating-linear-gradient(45deg, #2f3f1f 0 18px, #33451f 18px 36px); }

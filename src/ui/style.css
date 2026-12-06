@@ -52,11 +52,14 @@ html, body {
   touch-action: manipulation;
 }
 
+/* The root fills its containing block (the browser's visible area, or the area a page viewer gives the game):
+   no viewport unit. src/ui/measure.ts measures it and the layout follows its real size: --app-w / --app-h in
+   px, and the classes .hs (700 px tall or less) and .hv (620 px or less) in place of height media queries. */
 #app {
   position: fixed;
   inset: 0;
-  height: 100vh;
-  height: 100dvh;
+  width: 100%;
+  height: 100%;
   display: flex;
   justify-content: center;
 }
@@ -502,13 +505,13 @@ button:disabled { cursor: default; }
 
 /* title */
 .ov-title { justify-content: space-between; background: linear-gradient(180deg, rgba(5, 6, 14, 0.55), rgba(5, 6, 14, 0.92) 70%); }
-.ttl { margin-top: 8vh; text-align: center; }
+.ttl { margin-top: calc(var(--app-h, 100vh) * 0.08); text-align: center; }
 .logo {
   margin: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  font-size: clamp(48px, 17vw, 76px);
+  font-size: clamp(48px, calc(var(--app-w, 100vw) * 0.17), 76px);
   line-height: 0.92;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -575,21 +578,20 @@ button:disabled { cursor: default; }
 .ov-pause .menu, .ov-over .menu { flex: none; margin: auto 0; }
 .over-actions { position: sticky; bottom: 0; z-index: 1; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 6px; background: linear-gradient(180deg, rgba(12, 15, 30, 0), rgba(12, 15, 30, 0.96) 22%); }
 .over-actions .btn.big { width: 100%; }
-@media (max-height: 700px) {
-  .ov-over { padding-top: calc(var(--sat) + 8px); padding-bottom: calc(var(--sab) + 8px); }
-  .ov-over .menu { gap: 6px; padding: 10px 12px 10px; }
-  .ov-over .menu > svg:first-child { display: none; }
-  .ov-over .over-h { font-size: 19px; letter-spacing: 0.1em; }
-  .ov-over .over-wave { flex-direction: row; align-items: baseline; gap: 10px; }
-  .ov-over .ow-n { font-size: 38px; }
-  .ov-over .over-grid { grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 0; }
-  .ov-over .og { padding: 5px 2px; gap: 1px; }
-  .ov-over .og .lbl { font-size: 9px; letter-spacing: 0.08em; }
-  .ov-over .og .v { font-size: 16px; }
-  .ov-over .og.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 10px; }
-  .over-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .over-actions .btn.link { grid-column: 1 / -1; min-height: 36px; }
-}
+/* (short: the root is 700 px tall or less, measured: .hs, see #app) */
+:where(.hs) .ov-over { padding-top: calc(var(--sat) + 8px); padding-bottom: calc(var(--sab) + 8px); }
+:where(.hs) .ov-over .menu { gap: 6px; padding: 10px 12px 10px; }
+:where(.hs) .ov-over .menu > svg:first-child { display: none; }
+:where(.hs) .ov-over .over-h { font-size: 19px; letter-spacing: 0.1em; }
+:where(.hs) .ov-over .over-wave { flex-direction: row; align-items: baseline; gap: 10px; }
+:where(.hs) .ov-over .ow-n { font-size: 38px; }
+:where(.hs) .ov-over .over-grid { grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 0; }
+:where(.hs) .ov-over .og { padding: 5px 2px; gap: 1px; }
+:where(.hs) .ov-over .og .lbl { font-size: 9px; letter-spacing: 0.08em; }
+:where(.hs) .ov-over .og .v { font-size: 16px; }
+:where(.hs) .ov-over .og.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; gap: 10px; }
+:where(.hs) .over-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+:where(.hs) .over-actions .btn.link { grid-column: 1 / -1; min-height: 36px; }
 .menu {
   width: 100%;
   display: flex;
@@ -684,13 +686,11 @@ button:disabled { cursor: default; }
 .btn.buy:disabled { color: var(--cyan); border-color: var(--line2); }
 .lab-play { flex: none; }
 
-@media (max-height: 700px) {
-  .ttl { margin-top: 2vh; }
-  .ow-n { font-size: 44px; }
-  .menu { gap: 8px; padding: 14px 12px 12px; }
-  .perk-card { min-height: 84px; }
-  .lab-row { min-height: 54px; }
-}
+:where(.hs) .ttl { margin-top: calc(var(--app-h, 100vh) * 0.02); }
+:where(.hs) .ow-n { font-size: 44px; }
+:where(.hs) .menu { gap: 8px; padding: 14px 12px 12px; }
+:where(.hs) .perk-card { min-height: 84px; }
+:where(.hs) .lab-row { min-height: 54px; }
 
 @media (prefers-reduced-motion: reduce) {
   .btn.start, .pv-boss, .newbest { animation: none; }
@@ -726,16 +726,14 @@ button:disabled { cursor: default; }
 .short-only { display: none; }
 .shell.s-title .agesrow, .shell.s-lab .agesrow { visibility: hidden; }
 /* Short screens: no ages row; a compact world age and the badges sit in the wave row instead. */
-@media (max-height: 700px) {
-  .agesrow { display: none; }
-  .waverow .lvl { display: none; }
-  .short-only { display: flex; flex: none; gap: 6px; align-items: center; }
-  .short-world { width: 104px; }
-  .short-world .ag-wa { width: 100%; height: 40px; padding: 0 6px; }
-  .short-world .ag-wa-w { display: none; }
-  .short-badges .ag-hbadge { height: 40px; padding: 0 6px; }
-  .short-badges .ag-hbadge-t { display: none; }
-}
+:where(.hs) .agesrow { display: none; }
+:where(.hs) .waverow .lvl { display: none; }
+:where(.hs) .short-only { display: flex; flex: none; gap: 6px; align-items: center; }
+:where(.hs) .short-world { width: 104px; }
+:where(.hs) .short-world .ag-wa { width: 100%; height: 40px; padding: 0 6px; }
+:where(.hs) .short-world .ag-wa-w { display: none; }
+:where(.hs) .short-badges .ag-hbadge { height: 40px; padding: 0 6px; }
+:where(.hs) .short-badges .ag-hbadge-t { display: none; }
 
 /* board: inner wrapper shifts while a pick sheet is open; spotlight dims all but the tower */
 .board-in { position: relative; transition: transform 200ms ease; }
@@ -756,7 +754,7 @@ button:disabled { cursor: default; }
 .dock .ag-tile-b { min-height: 58px; }
 .dock-over { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-direction: column; pointer-events: none; }
 .dock-over > * { pointer-events: auto; }
-.panel-wrap { --ag-panel-h: min(440px, 60vh); animation: panelUp 180ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.panel-wrap { --ag-panel-h: min(440px, calc(var(--app-h, 100vh) * 0.6)); animation: panelUp 180ms cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .panel-wrap .ag-panel { max-height: var(--ag-panel-h); }
 @keyframes panelUp { from { transform: translateY(24px); opacity: 0.3; } }
 .toast-wrap { position: relative; padding: 0 10px 8px; }
@@ -787,17 +785,15 @@ button:disabled { cursor: default; }
 .dock-over:not(.with-panel) .toast-wrap { padding-top: 8px; }
 .dock .ag-tray-info { height: 30px; overflow: hidden; }
 .dock .ag-tray-txt { font-size: 11.5px; line-height: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@media (max-height: 700px) {
-  .play .agesrow { display: none; }
-  .panel-wrap { --ag-panel-h: 68vh; }
-}
-@media (max-height: 700px) and (max-width: 359px) {
-  .short-world { width: 82px; }
-  .short-world .ag-wa-name { font-size: 11px; letter-spacing: 0.04em; }
-  .waverow { gap: 6px; }
-  .waverow .btn.send, .waverow .btn.start { width: 80px; }
-  .waverow .btn.start { font-size: 15px; letter-spacing: 0.1em; }
-  .pv { padding: 0 5px; gap: 5px; }
+:where(.hs) .play .agesrow { display: none; }
+:where(.hs) .panel-wrap { --ag-panel-h: calc(var(--app-h, 100vh) * 0.68); }
+@media (max-width: 359px) {
+  :where(.hs) .short-world { width: 82px; }
+  :where(.hs) .short-world .ag-wa-name { font-size: 11px; letter-spacing: 0.04em; }
+  :where(.hs) .waverow { gap: 6px; }
+  :where(.hs) .waverow .btn.send, :where(.hs) .waverow .btn.start { width: 80px; }
+  :where(.hs) .waverow .btn.start { font-size: 15px; letter-spacing: 0.1em; }
+  :where(.hs) .pv { padding: 0 5px; gap: 5px; }
 }
 /* The gold / lives row stays readable when the board is shifted up under it (panel or pick sheet open). */
 .hud { position: relative; z-index: 3; background: var(--bg); }
@@ -837,11 +833,11 @@ button:disabled { cursor: default; }
 .ov-title { justify-content: space-between; background: #3d5028; padding-top: calc(var(--sat) + 12px); }
 .ttl-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: 0; transition: opacity 600ms ease; pointer-events: none; }
 .ttl-pic.on { opacity: 1; }
-.ov-title .ttl { position: relative; margin-top: 6vh; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ov-title .ttl { position: relative; margin-top: calc(var(--app-h, 100vh) * 0.06); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ttl-plate { margin: 0; display: flex; flex-direction: column; align-items: center; padding: 12px 22px 14px; border-radius: 14px;
   background: rgba(14, 20, 32, 0.92); border: 1.5px solid #d9c38a; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); text-shadow: none; }
-.ttl-plate .l1 { font-size: clamp(16px, 5vw, 22px); font-weight: 700; letter-spacing: 0.34em; color: #d9c38a; text-shadow: none; }
-.ttl-plate .l2 { font-size: clamp(40px, 14vw, 60px); line-height: 1; font-weight: 700; letter-spacing: 0.08em; color: #f6f1e4; text-shadow: none; }
+.ttl-plate .l1 { font-size: clamp(16px, calc(var(--app-w, 100vw) * 0.05), 22px); font-weight: 700; letter-spacing: 0.34em; color: #d9c38a; text-shadow: none; }
+.ttl-plate .l2 { font-size: clamp(40px, calc(var(--app-w, 100vw) * 0.14), 60px); line-height: 1; font-weight: 700; letter-spacing: 0.08em; color: #f6f1e4; text-shadow: none; }
 .ov-title .tag { margin: 0; padding: 5px 10px; border-radius: 8px; background: rgba(14, 20, 32, 0.78); color: #e6e9ef; font-size: 12px; letter-spacing: 0.14em; }
 .ttl-foot { position: relative; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px;
   background: rgba(14, 20, 32, 0.9); border: 1px solid var(--line); }
@@ -857,16 +853,12 @@ button:disabled { cursor: default; }
 
 .agesrow { height: 48px; }
 .agesrow .ag-wa, .agesrow .ag-tech, .agesrow .ag-hbadge { height: 44px; }
-@media (max-height: 700px) {
-  .short-world .ag-wa, .short-badges .ag-hbadge, .short-badges .ag-tech { height: 44px; }
-}
-@media (max-height: 700px) {
-  .short-tech .ag-tech { height: 44px; padding: 0 6px; min-width: 0; }
-  .short-tech .ag-tech-n { display: none; }
-  .short-tech .ag-tech .ag-badge-pips i { width: 4px; height: 4px; }
-  .hud { gap: 8px; }
-  .hud-stat.gold { flex: 1 1 auto; }
-}
+:where(.hs) .short-world .ag-wa, :where(.hs) .short-badges .ag-hbadge, :where(.hs) .short-badges .ag-tech { height: 44px; }
+:where(.hs) .short-tech .ag-tech { height: 44px; padding: 0 6px; min-width: 0; }
+:where(.hs) .short-tech .ag-tech-n { display: none; }
+:where(.hs) .short-tech .ag-tech .ag-badge-pips i { width: 4px; height: 4px; }
+:where(.hs) .hud { gap: 8px; }
+:where(.hs) .hud-stat.gold { flex: 1 1 auto; }
 
 /* Boss bar over the board's top edge; lives lost at the gate and by the counter. */
 .boss-bar { flex: 1; min-width: 0; height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 10px;
@@ -939,3 +931,52 @@ button:disabled { cursor: default; }
 .site-link { display: inline-flex; align-items: center; height: 44px; padding: 0 6px; color: var(--muted); font-size: 13px; letter-spacing: 0.08em;
   text-decoration: underline; text-underline-offset: 3px; }
 .site-note { font-size: 12px; color: var(--muted); }
+
+/* ======================================================================
+   Overlays on any height. The rule: an overlay or sheet either fits the root or scrolls inside itself with
+   its primary action in view (sticky); a centred flex box never clips it. Centring is done with auto margins
+   (they give way when the content is taller), the touch scroll is let through by shell.ts (SCROLLERS).
+   ====================================================================== */
+.ov-perk, .ov-title { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.ov-perk { justify-content: flex-start; }
+.ov-perk > :first-child { margin-top: auto; }
+.ov-perk > :last-child { margin-bottom: auto; }
+.ov-perk > * { flex: none; }
+/* the way out of a pick (LATER) stays at the bottom edge while the cards scroll */
+.ov-perk > .perk-later { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 8px rgba(5, 6, 14, 0.72); }
+.ov-title > * { flex: none; }
+/* a banner taller than the root scrolls inside itself; its buttons stay at its bottom edge */
+.ov-banner > * { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+.ov-banner .ag-banner > .ag-banner-go { flex: none; position: sticky; bottom: 0; z-index: 1; }
+.ov-banner .ag-banner > .ag-banner-go.ag-later { background: var(--ag-sheet-solid, #0e1420); }
+.ov-banner .ag-banner > .ag-banner-go:nth-last-child(2) { bottom: 58px; }
+.ov-banner .ag-banner > * { flex: none; }
+
+/* very short roots (.hv, 620 px or less): the title is compact enough to fit with a run to continue */
+:where(.hv) .ov-title { padding-top: calc(var(--sat) + 8px); padding-bottom: calc(var(--sab) + 10px); gap: 8px; }
+:where(.hv) .ov-title .ttl { margin-top: 0; gap: 6px; }
+:where(.hv) .ttl-plate { padding: 8px 18px 10px; }
+:where(.hv) .ttl-plate .l1 { font-size: clamp(14px, calc(var(--app-w, 100vw) * 0.042), 18px); }
+:where(.hv) .ttl-plate .l2 { font-size: clamp(34px, calc(var(--app-w, 100vw) * 0.115), 46px); }
+:where(.hv) .ov-title .tag { font-size: 11px; padding: 4px 8px; }
+:where(.hv) .ttl-foot { gap: 8px; padding: 10px; }
+:where(.hv) .ttl-btns { gap: 8px; }
+:where(.hv) .ov-title .tstat { padding: 6px 0; gap: 2px; }
+:where(.hv) .ov-title .tstat .v { font-size: 19px; }
+:where(.hv) .ov-title .tstat .v.age { font-size: 16px; }
+:where(.hv) .ov-title .btn.big { height: 48px; font-size: 16px; }
+:where(.hv) .ov-title .btn.tog { height: 44px; }
+:where(.hv) .ttl-load { height: 14px; }
+/* the pause card: its stats table is the first thing to give way */
+:where(.hv) .ov-pause, :where(.hv) .ov-lab { padding-top: calc(var(--sat) + 10px); padding-bottom: calc(var(--sab) + 10px); }
+:where(.hv) .ov-pause .menu-h { font-size: 22px; }
+:where(.hv) .ov-pause .btn.big { height: 48px; }
+/* the result card's actions reach the card's bottom edge and are opaque: no row shows under or through them */
+.ov-over .menu { padding-bottom: 0; }
+.over-actions { padding-bottom: 16px; background: linear-gradient(180deg, rgba(11, 14, 28, 0), #0b0e1c 12px); }
+:where(.hs) .over-actions { padding-bottom: 10px; }
+.ov-over .menu > .site-links { padding-bottom: 8px; }
+/* narrow phones: the title's three figures keep their labels on one line */
+@media (max-width: 379px) {
+  .ov-title .tstat .lbl { font-size: 9px; letter-spacing: 0.06em; white-space: nowrap; }
+}

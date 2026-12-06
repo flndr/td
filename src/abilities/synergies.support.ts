@@ -18,9 +18,12 @@
 //      rally.ts    rallyPair (preHit, hit, far, farMul), BORROW_FAR, borrowFar()
 //      storm.ts    stormChainOn() (one more chain of the running shot), stormDeaths (the death listener)
 //      marksman.ts lanceCopy() (the shot fired from another place), lanceShotHeld(); a beam reaches a far target
+//                  (Reel-In's flight to the edge is lanceExtend(), the weapon pairs' entry point)
 //      game.ts     fire() -> fireFar() and the fallback in pickTargets (Indirect Fire), spotTargets() and
 //                  SimTower.spot (Spotting Net), a pool made by ability code (SimZone.extra) is not kept
 //      api.ts      SYN_SUPPORT (bits 20..27), SimTower.spot
+//  - Effects for the renderer: every node calls ctx.fx.ability(<its node id>, x0, y0, x1, y1, r, module); what
+//    the numbers mean is said at each call.
 import { COLS, ROWS, SHELL_FLIGHT, SPLASH_SOFTCAP } from '../config';
 import type { PathPoint, TargetMode, TowerId } from '../types';
 import type { SoundName } from '../audio';
@@ -248,7 +251,7 @@ function pairHit(X: SimTower, e: SimEnemy, _taken: number, ctx: AbilityCtx): voi
     const chem = sibling(cmd, 'plague');
     if (chem && chem !== X) poison(e, chem.s.dmg * GAS.hit_share, GAS.hit_time, chem, ctx);
   }
-  if (f & F_INDUCT && IND && !inducing) {
+  if (f & F_INDUCT && IND && !inducing && X.type !== 'plague') { // (a Chem's hits are its pools' ticks: damage over time)
     const arc = sibling(cmd, 'storm');
     if (arc && arc.ab[A_IN_N] < IND.every_hits) arc.ab[A_IN_N]++; // (the count waits at every_hits)
   }
@@ -291,8 +294,9 @@ function showTally(t: SimTower, n: number, max: number): void {
   if (t.paths[0] < 5 && t.paths[2] < 5) { t.pips = n; t.pipsMax = max; }
 }
 
-/** Scrap Belt: every payout loads seconds of scrap rounds; while the belt runs the gun's hits deal more and its
- *  kills raise the tally faster. The belt runs only while the gun fires. */
+/** Scrap Belt: every payout loads seconds of scrap rounds; while the belt holds any, the gun's damage is the
+ *  scrap rounds' (its stats: the sheet shows it) and its kills raise the tally faster. The belt runs down only
+ *  while the gun fires. */
 function scrapBelt(d: SynergyDef): SynergyImpl[] {
   const N = d.numbers, T = nums(TALLY_ID, ['max_steps']);
   if (!T) return [];
@@ -301,8 +305,9 @@ function scrapBelt(d: SynergyDef): SynergyImpl[] {
       payout: (t, amount, ctx) => {
         const gun = sibling(t, 'shooter');
         if (gun) {
-          const v = gun.ab[G_BELT] + N.seconds;
+          const had = gun.ab[G_BELT], v = had + N.seconds;
           gun.ab[G_BELT] = v < N.max_loaded ? v : N.max_loaded;
+          if (!(had > 0)) ctx.markDirty(); // the belt runs: the gun's damage is recomputed at the end of this step
           ctx.fx.ability(d.id, t.x, t.y, gun.x, gun.y, gun.ab[G_BELT], gun);
         }
         return amount;
@@ -310,7 +315,7 @@ function scrapBelt(d: SynergyDef): SynergyImpl[] {
     },
   }, {
     id: d.id, on: 'shooter', hooks: {
-      preHit: (t, _e, h) => { if (t.ab[G_BELT] > 0 && !(h.flags & F_DOT)) h.dmg *= 1 + N.damage_bonus; },
+      stats: (t, s) => { if (t.ab[G_BELT] > 0) s.dmg *= 1 + N.damage_bonus; },
       // a kill while the belt runs (Running Tally has just counted it as one step): tally_steps in all
       claim: (t, _e, killer) => {
         if (killer !== t || !(t.ab[G_BELT] > 0)) return;
@@ -319,20 +324,21 @@ function scrapBelt(d: SynergyDef): SynergyImpl[] {
         t.ab[G_TA_N] = n;
         showTally(t, n, T.max_steps);
       },
-      // every shot (free ones too) uses up its time of the belt
+      // every shot (free ones too) uses up its time of the belt; run dry, the gun fires plain rounds again
       shot: (t, _free, ctx) => {
         const ab = t.ab, b = ab[G_BELT];
         if (!(b > 0)) return;
         const rate = t.s.rate * t.dynRate * (t.dynRateIn ?? 1);
         const v = rate > 0 ? b - 1 / rate : 0;
-        ab[G_BELT] = v > EPS ? v : 0;
+        if (v > EPS) ab[G_BELT] = v; else { ab[G_BELT] = 0; ctx.markDirty(); }
         if (ctx.time >= ab[G_BELT_FX]) {
           ab[G_BELT_FX] = ctx.time + FX_GAP;
           const e = t.aim;
           ctx.fx.ability(d.id, t.x, t.y, e ? e.x : t.x, e ? e.y : t.y, ab[G_BELT], t);
         }
       },
-      picked: (t) => { t.ab[G_BELT] = 0; t.ab[G_BELT_FX] = 0; },
+      // (the purchase's recompute ran before this: a slot another pair's node left behind is cleared for the next)
+      picked: (t, ctx) => { if (t.ab[G_BELT] !== 0) { t.ab[G_BELT] = 0; ctx.markDirty(); } t.ab[G_BELT_FX] = 0; },
       sold: (t) => { t.ab[G_BELT] = 0; },
     },
   }];
@@ -377,7 +383,7 @@ function fullTally(d: SynergyDef): SynergyImpl[] {
         ctx.fx.ability(d.id, t.x, t.y, rig.x, rig.y, N.duration, t);
         ctx.towerSound(t, PROC_BIG);
       },
-      picked: (t) => { t.ab[G_FT_NEXT] = 0; t.ab[G_FT_UNTIL] = 0; t.ab[G_FT_DUE] = 0; },
+      picked: (t, ctx) => { if (t.ab[G_FT_UNTIL] !== 0) { t.ab[G_FT_UNTIL] = 0; ctx.markDirty(); } t.ab[G_FT_NEXT] = 0; t.ab[G_FT_DUE] = 0; },
       sold: (t) => { t.ab[G_FT_UNTIL] = 0; t.ab[G_FT_DUE] = 0; },
     },
   }];
@@ -393,13 +399,13 @@ function groundFault(d: SynergyDef): SynergyImpl[] {
   // the death listener of the Arc family (storm.ts): every queued death while an Arc listens
   stormDeaths.each = (e, _killer, ctx) => {
     if (e.alive || e.mark === SPARKED || !(ctx.time < e.gildedUntil)) return;
-    e.mark = SPARKED; // one look per death
     const towers = ctx.towers, time = ctx.time;
     for (let i = 0; i < towers.length; i++) {
       const arc = towers[i];
       if (arc.type !== 'storm' || !(arc.hk.flags & F_GROUND)) continue;
       const dx = e.x - arc.x, dy = e.y - arc.y;
       if (dx * dx + dy * dy > arc.s.range * arc.s.range) continue;
+      e.mark = SPARKED; // one look per death (a death can be queued twice)
       // at most max_per_s sparks a second (a token bucket)
       const ab = arc.ab, cap = Math.max(1, N.max_per_s * BUCKET);
       let tok = ab[A_GF_TOK] + (time - ab[A_GF_AT]) * N.max_per_s;

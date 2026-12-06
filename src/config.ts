@@ -1,6 +1,6 @@
 // All tunable game data lives here: map, towers, enemies, perks, waves, meta upgrades.
 // Distances are in tiles, times in seconds.
-import { AGE_BOSS, TOUGH_ERA_WAVES, TOUGH_STEP, WORLD_CLOCK, clockHasAgeBoss, toughEra } from './data/ages';
+import { AGE_BOSS, CLOCK_MASTERY, TOUGH_ERA_WAVES, TOUGH_STEP, WORLD_CLOCK, clockHasAgeBoss, toughEra } from './data/ages';
 import type {
   EnemyDef, EnemyId, MetaDef, MetaLevels, Mods, PerkDef, TowerBase, TowerDef, TowerId, TowerMods,
   TrackDef, WaveDef, WaveSpawn, WorldClock,
@@ -88,7 +88,9 @@ const SPEC: Record<TowerId, TowerSpec> = {
   shooter: {
     name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 28, rate: 4, range: 2.4 },
+    // round 3 of the mastery numbers: 28 x 4 a second became 32 x 8. One enemy per shot stops little of a crowd,
+    // so the bare gun stood at a third of the Lance; hits a second count for it more than damage a hit does.
+    base: { dmg: 32, rate: 8, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -118,7 +120,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 120, rate: 1.2, range: 2.3, chain: 1 },
+    // rate 1.2 -> 2 (round 3: the bare Arc stood at a third to a half of the Lance and the Mortar)
+    base: { dmg: 120, rate: 2, range: 2.3, chain: 1 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -140,7 +143,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
     blurb: 'Leaves toxic pools that melt whatever walks through.',
     // dmg: poison per second of a grade-I module. It was 80, set for a tower that began in the third age; a
     // module starts at grade I in the first (MASTERY_NUMBERS.md round 3: its bare spine was 18 to 30 times the others').
-    base: { dmg: 5, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 3, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.25, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],
@@ -336,16 +339,72 @@ export const PACK: Partial<Record<EnemyId, number>> = { mite: 6, runner: 6, swar
  *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
 export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
 
+// =====================================================================================================
+// MACHINE MODE (the game on the mastery clock): its own start, first waves, enemy health and kill gold.
+// Owner: machine balance. scripts/mbots.ts measures them with bots; concept/docs/MACHINE_BALANCE.md says what
+// every number is aimed at. The tower game reads none of this: every use is behind machineClock(clock). TUNE.
+// =====================================================================================================
+/** A curve as knots [wave, value], in rising wave order. */
+export type Knots = readonly (readonly [number, number])[];
+/** The curve at wave w: straight between knots (`geo`: straight in the logarithm, so a constant growth per wave);
+ *  the first value before the first knot; past the last knot the last segment goes on (`geo`) or its value holds. */
+export function knotAt(k: Knots, w: number, geo: boolean): number {
+  const n = k.length;
+  if (w <= k[0][0] || n === 1) return k[0][1];
+  let i = 1;
+  while (i < n - 1 && w > k[i][0]) i++;
+  const a = k[i - 1], b = k[i];
+  if (w >= b[0] && !geo) return b[1];
+  const f = (w - a[0]) / (b[0] - a[0]);
+  return geo ? a[1] * Math.pow(b[1] / a[1], f) : a[1] + (b[1] - a[1]) * f;
+}
+export const MACHINE = {
+  /** Gold at the start of a run (the tower game: START_GOLD). */
+  startGold: 1000,
+  /** Wave size: the wave's budget x this (linear between knots, x1 from the last on). The first waves are small. */
+  size: [[1, 0.19], [5, 0.18], [10, 0.4], [20, 1]] as Knots,
+  /** Most enemies in one wave (linear between knots; the tower game: MAX_PER_WAVE). Past it a wave's enemies are
+   *  tougher instead of more, as in the tower game: the first hordes are packs, not floods. */
+  maxCount: [[1, 40], [10, 110], [15, 180], [20, 260], [30, 400], [45, 550], [60, 650]] as Knots,
+  /** Regular health: x a kind's base health (geometric between knots; the tower game: hpScale). */
+  hp: [[1, 45], [12, 45], [20, 100], [30, 400], [35, 600], [40, 1000], [45, 1700], [50, 2700], [55, 3500], [60, 4200], [65, 6500],
+    [70, 9000], [80, 14000], [90, 25000], [100, 55000], [110, 130000], [120, 280000], [130, 600000]] as Knots,
+  /** Champion and age-boss health: x the Titan's base health (the tower game: hpScale x bossHpMul). */
+  boss: [[10, 1], [20, 6], [30, 25], [40, 60], [50, 150], [60, 250], [70, 600], [80, 900], [90, 1500], [100, 2500], [110, 4000], [120, 8000]] as Knots,
+  /** Kill gold of the regular kinds: x a kind's base gold (geometric; the tower game: goldScale). */
+  gold: [[1, 70], [4, 50], [8, 20], [12, 9.5], [20, 6.44], [45, 19.4], [90, 77.9], [150, 1094]] as Knots,
+  /** Kill gold of champions and age bosses: x the Titan's base gold. */
+  bossGold: [[10, 6.2], [20, 6.44], [45, 19.4], [90, 77.9], [150, 1094]] as Knots,
+};
+/** True for the clock the machine game runs on: MACHINE's numbers apply. */
+export function machineClock(clock: WorldClock): boolean {
+  return clock.firstAge === CLOCK_MASTERY.firstAge && clock.ageWaves === CLOCK_MASTERY.ageWaves;
+}
+export function machineSize(w: number): number { return knotAt(MACHINE.size, w, false); }
+/** Health factor of wave w in machine mode: regular kinds, or (boss) champions and age bosses. */
+export function machineHp(w: number, boss = false): number { return knotAt(boss ? MACHINE.boss : MACHINE.hp, w, true); }
+/** Kill-gold factor of wave w in machine mode. */
+export function machineGold(w: number, boss = false): number { return knotAt(boss ? MACHINE.bossGold : MACHINE.gold, w, true); }
+/** Armour factor of wave w in machine mode: the tower game's up to ARMOR_KNEE, then x ARMOR_GROWTH per world age
+ *  of the machine game (60 waves, not 30): a machine's hit grows about that fast (x3.5 per 30 waves, measured). */
+export function machineArmor(w: number): number {
+  const k = Math.min(Math.max(1, w), ARMOR_KNEE);
+  return hpScale(k) / earlyHp(k) * Math.pow(ARMOR_GROWTH, Math.max(0, w - ARMOR_KNEE) / CLOCK_MASTERY.ageWaves);
+}
+
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
 export function makeWave(w: number): WaveDef { return makeWaveFor(w, WORLD_CLOCK); }
 
-/** The wave recipe on a given world clock: the clock only decides which waves carry an age boss (the last wave
- *  of each of its ages, then every ageWaves); everything else of a wave is the same on every clock. */
+/** The wave recipe on a given world clock: the clock decides which waves carry an age boss (the last wave
+ *  of each of its ages, then every ageWaves). On the machine game's clock (machineClock) the wave also has
+ *  machine mode's own size and kill gold (MACHINE); its theme, kinds, timing and champions are the same. */
 export function makeWaveFor(w: number, clock: WorldClock): WaveDef {
   const rnd = mulberry32(w * 7919 + 13);
   const open = (Object.keys(UNLOCK_AT) as EnemyId[]).filter((k) => (UNLOCK_AT[k] ?? Infinity) <= w);
   const boss = w % 10 === 0;
+  const machine = machineClock(clock); // MACHINE MODE: smaller first waves, its own kill gold
   let budget = 8 + 4.6 * w + 0.03 * w * w;
+  if (machine) budget *= machineSize(w);
   const parts: Partial<Record<EnemyId, number>> = {}; // type -> share of budget
   let theme: WaveDef['theme'] = 'mixed';
   if (boss) {
@@ -383,8 +442,9 @@ export function makeWaveFor(w: number, clock: WorldClock): WaveDef {
   }
   // Past the on-screen cap, extra difficulty turns into tougher enemies instead of more of them.
   let hpMul = 1;
-  if (total > MAX_PER_WAVE) {
-    const k = MAX_PER_WAVE / total;
+  const cap = machine ? Math.round(knotAt(MACHINE.maxCount, w, false)) : MAX_PER_WAVE; // MACHINE MODE: its own cap
+  if (total > cap) {
+    const k = cap / total;
     hpMul = 1 / k;
     groups = groups.map((g) => ({ type: g.type, count: Math.max(1, Math.round(g.count * k)) }));
   }
@@ -412,7 +472,11 @@ export function makeWaveFor(w: number, clock: WorldClock): WaveDef {
   let gold = 0;
   // Kill gold of the whole wave, including the mites that splitters release.
   for (const s of spawns) gold += (ENEMIES[s.type].gold + ENEMIES[s.type].split * ENEMIES.mite.gold) * (s.ageBoss ? AGE_BOSS.gold : 1);
-  gold *= goldScale(w);
+  if (machine) { // MACHINE MODE: regular kinds and bosses have their own gold curves
+    gold = 0;
+    for (const s of spawns) gold += (ENEMIES[s.type].gold + ENEMIES[s.type].split * ENEMIES.mite.gold) * (s.ageBoss ? AGE_BOSS.gold : 1) * machineGold(w, ENEMIES[s.type].boss);
+    gold *= hpMul; // a capped wave's enemies are tougher and pay as much more: the wave's gold does not fall with the cap
+  } else gold *= goldScale(w);
   return { w, theme, boss, groups, spawns, dur, hpMul, gold, ageBoss };
 }
 

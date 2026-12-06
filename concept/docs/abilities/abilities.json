@@ -2793,11 +2793,12 @@
               "tier": 1,
               "name": "Hired Guns",
               "line": "Half of each payout hires a volley that strikes the front of the swarm.",
-              "rule": "The converted share G becomes damage {{ratio}} x G x (health per gold this wave), split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. Pegged to the wave, so it never falls off or runs away.",
+              "rule": "The converted share G becomes damage, split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. On a machine: {{ratio}} x G x {{damage_per_gold}} damage; the payout already carries the machine's level, grade and Focus, so the volley grows like every other weapon and never with the enemies' health. An old Treasury tower: {{ratio}} x G x (health per gold this wave, at most what the board's weapons deal per gold).",
               "numbers": {
                 "share": 0.5,
                 "ratio": 2,
-                "shots": 12
+                "shots": 12,
+                "damage_per_gold": 90
               },
               "tradeoff": "Half the payout gold.",
               "visual": "Gold tracers from the Treasury: sling stones, arrows, bolts, musket smoke, rifle tracers, a swarm of small gold drones.",

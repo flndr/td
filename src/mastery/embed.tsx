@@ -140,6 +140,8 @@ export interface MachineScreenProps {
 }
 
 const RULES = MASTERY_RULES;
+/** The component's own height (px) up to which the phone layout is the compact one. */
+const SHORT_H = 640;
 const VIEWS: readonly ScreenView[] = ['tree', 'machine', 'items', 'combos', 'lanes'];
 const VIEW_NAME: Record<ScreenView, string> = { tree: 'Tree', machine: 'Machine', items: 'Items', combos: 'Combos', lanes: 'All lanes' };
 const reducedMotion = (): boolean => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
@@ -231,18 +233,24 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   const title = props.name ?? machineName(b);
   const slots = slotsOf(b, props.fitted ?? props.sheet?.items ?? b.items);
 
-  // ---- layout: one column, or tree and views side by side
+  // ---- layout: one column, or tree and views side by side. Everything follows the component's OWN size (its
+  // host gives it a height: the game's page, a page viewer's area), never the screen's: no viewport units.
   const [width, setWidth] = useState(0);
+  const [height, setHeight] = useState(0);
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    setWidth(el.clientWidth);
+    const read = (): void => { setWidth(el.clientWidth); setHeight(el.clientHeight); };
+    read();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const ro = new ResizeObserver(read);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
   const wide = props.layout === 'wide' || (props.layout !== 'phone' && width >= 1280);
+  /** A short phone area (the page viewer inside a phone browser is about 590 px tall): the head keeps only the
+   *  machine's line and the tabs; the lane rail scrolls with the tree, the grade strip sticks to its top. */
+  const short = !wide && height > 0 && height <= SHORT_H;
 
   // ---- view state
   const views = (props.views ?? VIEWS).filter((v) => !wide || v !== 'tree');
@@ -315,7 +323,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     const r = el.getBoundingClientRect();
     const box = sc.getBoundingClientRect();
     const sheetTop = host.querySelector('.mt-sheet.is-win')?.getBoundingClientRect().top ?? Infinity;
-    const top = box.top + 10, bottom = Math.min(box.bottom, sheetTop) - 10;
+    const stuck = host.querySelector('.mt-instrip')?.getBoundingClientRect().height ?? 0; // the grade strip stuck to the scroller's top
+    const top = box.top + stuck + 10, bottom = Math.min(box.bottom, sheetTop) - 10;
     let dy = 0;
     if (r.top < top) dy = r.top - top; else if (r.bottom > bottom) dy = Math.min(r.bottom - bottom, r.top - top);
     if (Math.abs(dy) > 2) sc.scrollBy({ top: dy, behavior: reducedMotion() ? 'auto' : 'smooth' });
@@ -324,7 +333,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     const sc = scroller.current;
     const el = root.current?.querySelector(`[data-lane="${lane}"]`);
     if (!sc || !el) return;
-    sc.scrollBy({ top: el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    const stuck = root.current?.querySelector('.mt-instrip')?.getBoundingClientRect().height ?? 0;
+    sc.scrollBy({ top: el.getBoundingClientRect().top - sc.getBoundingClientRect().top - stuck - 4, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
   useEffect(() => {
     if (!selId || wide) return;
@@ -453,22 +463,22 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     const L = getLayout('bands', { lanes: run.slice(0, 2), machine: true, names: true });
     const pick = props.onWorldAge;
     return (
-      <svg class={'mt-gs' + (pick ? ' is-pick' : '')} viewBox={`0 0 ${L.w} ${pick ? 34 : 27}`} role={pick ? 'radiogroup' : 'img'} aria-label={pick ? 'World age' : 'Grades one to six under their world ages'}>
+      <svg class={'mt-gs' + (pick ? ' is-pick' : '')} viewBox={`0 0 ${L.w} ${pick ? 46 : 27}`} role={pick ? 'radiogroup' : 'img'} aria-label={pick ? 'World age' : 'Grades one to six under their world ages'}>
         {AGE_GROUPS.map((grp) => {
           const a = Math.max(L.grades[grp.from].a, 15) + 2, z = L.grades[grp.to].b - 2;
           const locked = grp.age > b.worldAge;
           const name = (RULES.worldAges[grp.age]?.name ?? '').toUpperCase();
           const room = z - a - (locked ? 22 : 10);
           const est = name.length * 6.5;
-          const h = pick ? 32 : 25;
+          const h = pick ? 44 : 25; // a picker is a row of buttons: 44 px tall at phone width
           return (
             <g key={grp.from} class={'mt-gs-g' + (locked ? ' is-locked' : '') + (grp.age === b.worldAge ? ' is-now' : '')}
               role={pick ? 'radio' : undefined} aria-checked={pick ? grp.age === b.worldAge : undefined} tabIndex={pick ? 0 : undefined}
               onClick={pick ? () => pick(grp.age) : undefined}>
               <rect x={a} y={1} width={z - a} height={h} rx={6} />
-              {locked && <path class="mt-gs-lock" transform={`translate(${(a + z) / 2 - Math.min(est, room) / 2 - 11} ${pick ? 4.6 : 2.6}) scale(0.5)`} d="M4.5 9H15.5V17.5H4.5ZM7 9V6.4A3 3 0 0 1 13 6.4V9" />}
-              <text class="mt-gs-age" x={(a + z) / 2 + (locked ? 5 : 0)} y={pick ? 12.5 : 10.5} textLength={est > room ? room : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
-              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="mt-gs-num" x={g.c} y={pick ? 27 : 22.5}>{numeral(g.grade)}</text>)}
+              {locked && <path class="mt-gs-lock" transform={`translate(${(a + z) / 2 - Math.min(est, room) / 2 - 11} ${pick ? 8.6 : 2.6}) scale(0.5)`} d="M4.5 9H15.5V17.5H4.5ZM7 9V6.4A3 3 0 0 1 13 6.4V9" />}
+              <text class="mt-gs-age" x={(a + z) / 2 + (locked ? 5 : 0)} y={pick ? 16.5 : 10.5} textLength={est > room ? room : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
+              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="mt-gs-num" x={g.c} y={pick ? 35 : 22.5}>{numeral(g.grade)}</text>)}
             </g>
           );
         })}
@@ -567,7 +577,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
   const nextWhy = nextReason ? reasonText(nextReason) : '';
 
   return (
-    <div ref={root} class={'mt-root mt-vars ' + (wide ? 'mt-wide' : 'mt-phone') + (props.busy ? ' is-playing' : '') + (win ? ' mt-has-win' : '') + (props.dock && !wide ? ' mt-has-dock' : '')}>
+    <div ref={root} class={'mt-root mt-vars ' + (wide ? 'mt-wide' : 'mt-phone') + (short ? ' mt-short' : '') + (props.busy ? ' is-playing' : '') + (win ? ' mt-has-win' : '') + (props.dock && !wide ? ' mt-has-dock' : '') + (showNext && !toast ? ' mt-has-follow' : '')}
+      style={height > 0 ? { '--mt-h': `${height}px` } : undefined}>
       <div class="mt-top">
         {head}
         {od > 0 && <p class="mt-od-note"><BoltI size={13} /> {od} overdrive {od === 1 ? 'level' : 'levels'} above the cap of {capNow}: power only, no point.</p>}
@@ -576,8 +587,8 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
             {views.map((v) => <button key={v} class={'mt-tab' + (view === v ? ' is-on' : '')} role="tab" aria-selected={view === v} onClick={() => { setView(v); setWin(null); }}>{VIEW_NAME[v]}</button>)}
           </nav>
         )}
-        {!wide && view === 'tree' && rail}
-        {!wide && (view === 'tree' || view === 'lanes') && strip}
+        {!wide && !short && view === 'tree' && rail}
+        {!wide && !short && (view === 'tree' || view === 'lanes') && strip}
       </div>
       {wide ? (
         <div class="mt-panes">
@@ -593,11 +604,15 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
           </div>
         </div>
       ) : (
-        <div class="mt-scroll" ref={scroller}>{body}</div>
+        <div class="mt-scroll" ref={scroller}>
+          {short && view === 'tree' && <div class="mt-inhead">{rail}</div>}
+          {short && (view === 'tree' || view === 'lanes') && <div class="mt-instrip">{strip}</div>}
+          {body}
+        </div>
       )}
       {!wide && props.dock && <div class="mt-dock" role="toolbar">{props.dock}</div>}
 
-      {window_ && !wide && <aside class="mt-sheet is-win" aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
+      {window_ && !wide && <aside class={'mt-sheet is-win' + (win?.kind === 'node' ? ' is-node' : '')} aria-label="Details"><Grab onClose={() => setWin(null)} />{window_}</aside>}
 
       {showNext && !toast && (
         <div class="mt-float mt-follow" style={nextId ? { '--c': TREE.lane[TREE.nodes[nextId].lane].colour } : undefined}>

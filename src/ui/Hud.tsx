@@ -101,7 +101,7 @@ function World() {
   );
 }
 
-function Badges() {
+export function Badges() {
   if (M.on.value) return <MachineBadges />; // item picks, the stash, machines with points
   return (
     <>

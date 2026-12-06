@@ -29,7 +29,21 @@ export interface SaveData {
   perkIntro: boolean;
 }
 
-const KEY = 'neon-swarm.save.v1';
+const KEY = 'age-of-defense.save.v1';
+/** The key progress was stored under before the rename; moved to KEY on the first load (see migrate). */
+const OLD_KEY = 'neon-swarm.save.v1';
+
+/** Moves a save from the old key to the new one: the new key wins if both exist; the old one is removed only
+ *  after the new one is written, so shards and best wave are never lost. Never throws. */
+function migrate(s: Storage): void {
+  try {
+    if (s.getItem(KEY) !== null) return;
+    const old = s.getItem(OLD_KEY);
+    if (old === null) return;
+    s.setItem(KEY, old);
+    if (s.getItem(KEY) === old) s.removeItem(OLD_KEY);
+  } catch { /* storage blocked or full: keep reading whatever is there */ }
+}
 const META_IDS: MetaId[] = ['dmg', 'gold', 'start', 'xp', 'lives', 'crit', 'heirloom'];
 const FAMILY_IDS: TowerId[] = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
 const MAX_PICKS = 5;
@@ -68,7 +82,9 @@ const num = (v: unknown, d: number): number =>
 export function load(): SaveData {
   const d = defaults();
   try {
-    const raw = storage()?.getItem(KEY);
+    const st = storage();
+    if (st) migrate(st);
+    const raw = st?.getItem(KEY) ?? st?.getItem(OLD_KEY) ?? null; // the old key still counts if the move failed
     if (!raw) return d;
     const o = JSON.parse(raw) as Record<string, unknown>;
     if (!o || typeof o !== 'object') return d;

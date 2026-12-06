@@ -164,3 +164,40 @@ Every pulse still calls `fx.ring` at the actual field centre (which is away from
 
 ## Snare: guarantees shown by its tests
 With the strongest builds stacked on one spot for 90 to 120 simulated seconds: no freeze longer than 1.5 s, at least 1.5 s of immunity after every thaw, no enemy frozen more than half the time (worst seen 40%), bosses never frozen, no slow above 85%, no push towards the exit, no single push over one tile, lifetime push budgets respected (bosses 0.6 tile), and no crowd control at all while the live-enemy cap is reached.
+
+---
+
+# Added later: Marksman (done, 15 tiers)
+
+## Marksman: for the simulation core
+1. `ctx.line(x0, y0, x1, y1, w, out)`: `w` must be the half-width plus the enemy radius, and results must come back sorted by distance along the line, as in the harness. The module relies on both.
+2. Zones of kind `scar` (Afterglow) are created with `ctx.zone(t, 'scar')`, `dps = base = 0`, and ticked by the family. `zoneStep` must not apply pool poison or damage to non-pool kinds (today's code would set poison 0 and extend `poisonUntil`). The core may remove a scar when its time is up; the family never touches it afterwards.
+3. `e.mark` is written by the family's fire function; the core must not rely on owning it.
+4. A family `fire` returning false means "paused, retry next step" (Kill Shot charging while a boss is in range; Sweep still sweeping).
+5. Long Watch sets `s.range` to the board diagonal: `computeTiles` must handle whole-board range.
+6. Crowd falloff for beams is counted per lane crossing of each segment in the family's fire function (FINAL.md lists that as a free improvement for every Marksman). Towers with no tiers still use the core's single-group falloff in `fireLance`: make the core match.
+7. Exported by the module for tests and the panel: `scarCount(ctx, t?)`, `SHOT_HITS`, `MAX_PCT_HIT`, `SCARS_BOARD`.
+
+## Marksman: for the renderer
+| Tier id | Call | What should be seen |
+|---|---|---|
+| `marksman.lance.2`, `marksman.lance.5` | at the split point, r = number of lines | the beam splitting (Trident, Starburst) |
+| `marksman.lance.3` | from a kill point to the end of that line, r = Momentum bonus so far | the beam thickening after each kill |
+| `marksman.lance.4` | from the tower to the chosen end | an aiming line (Line Up) |
+| `marksman.executioner.1` | along the beam, r = width, with a 0.1 shake | a thick lingering beam (Heavy Draw) |
+| `marksman.executioner.2` | on the target, r = enemy radius, with a "2%" text | a reticle (Heartseeker) |
+| `marksman.executioner.3` | from an enemy's old position to its new one | slide and dust (Pin Down) |
+| `marksman.executioner.5` | from the tower to the boss, with a "6%" text, a 0.4 shake and a beam | a screen-wide crack (Kill Shot); while charging `t.meter` runs 0 to 1 and `TM_CHARGING` is set |
+| `marksman.painter.4` | on an enemy whose poison or burn went off | a flash (Catalyst) |
+| `marksman.painter.5` | one fan from the tower through the first sub-beam's end, r = signed sweep angle in radians | the beam sweeping (Sweep) |
+Afterglow leaves zones of kind `scar` from (x, y) to (x1, y1) with r = half-width. Beams arrive as `fx.beam(..., SHOT_LOOK.marksman[age], age)` per segment, at most 10 segments per shot.
+
+## Marksman: balance worries
+- Kill Shot looks too strong: 10 x 2.6 (Heavy Draw) x crit, plus 6% of the boss's health, every 3 s.
+- Momentum with Starburst may be too strong in dense waves: up to +300% on 10 segments; the 48-hit cap is what holds it back.
+- Long Watch without Horizon is a real loss for a beam that used to run to the end of its range. Intended, but players may read it as a nerf; the card should make it obvious.
+
+## Marksman: deviations worth knowing
+- Starburst's centre line deals 100% and only the prongs 75%.
+- While Sweep is sweeping (half a second) the tower cannot fire, which caps it at two shots a second.
+- Heavy Draw's "lingers 0.4 s" is an effect along the beam, not a longer-lasting damage beam.

@@ -1,26 +1,36 @@
-// Root component: HUD rows, the board canvas (owned by main.ts after mount), the dock, overlays.
+// Root component: HUD rows, the board canvas (owned by shell.ts after mount), the dock, overlays.
 import { Dock } from './Dock';
-import { Hud, WaveRow } from './Hud';
-import { GameOver, Lab, PauseMenu, PerkPick, RotateHint, Title } from './Overlays';
-import { menu, over, paused, perk, rotate, screen } from './store';
+import { AgesRow, Hud, WaveRow } from './Hud';
+import { GameOver, Lab, PauseMenu, RotateHint, Title } from './Overlays';
+import { BannerLayer, RefLayer, SheetLayer, Spot } from './Sheets';
+import { act, artLoading, banner, menu, over, paused, ref, rotate, screen, sheet, spot } from './store';
 import { PlayIcon } from './icons';
-import { act } from './store';
 
 export function App() {
   const sc = screen.value;
   const o = over.value;
-  const pk = perk.value;
+  const sh = sheet.value;
+  const bn = banner.value;
   const p = paused.value;
   const m = menu.value;
-  const dim = sc !== 'run' || !!o || !!pk || (p && m);
+  const modal = !!sh || !!bn || !!ref.value;
+  const dim = sc !== 'run' || !!o || (sh?.kind === 'perk') || !!bn || (p && m);
+  const sp = spot.value;
   return (
-    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}`}>
+    <div class={'shell' + (dim ? ' dimmed' : '') + ` s-${sc}` + (modal ? ' modal' : '')}>
       <div class="play" aria-hidden={sc !== 'run'}>
         <Hud />
+        <AgesRow />
         <WaveRow />
         <div class="board" id="board">
-          <canvas id="board-canvas" aria-label="Battlefield" />
-          {sc === 'run' && p && !m && !o && (
+          <div class="board-in" style={sp && sp.shift ? { transform: `translateY(${sp.shift}px)` } : undefined}>
+            <canvas id="board-canvas" aria-label="Battlefield" />
+            <Spot />
+          </div>
+          {sc === 'run' && artLoading.value && !o && (
+            <div class="art-loading" role="status"><i />Loading art…</div>
+          )}
+          {sc === 'run' && p && !m && !o && !modal && (
             <button class="paused-banner" onClick={() => act().resume()} aria-label="Paused. Tap to resume">
               <PlayIcon size={12} />PAUSED · TAP TO RESUME
             </button>
@@ -31,8 +41,10 @@ export function App() {
       {sc === 'title' && <Title />}
       {sc === 'lab' && <Lab />}
       {sc === 'run' && o && <GameOver />}
-      {sc === 'run' && !o && pk && <PerkPick />}
-      {sc === 'run' && !o && !pk && p && m && <PauseMenu />}
+      {sc === 'run' && !o && <SheetLayer />}
+      {sc === 'run' && !o && !sh && <BannerLayer />}
+      {sc === 'run' && !o && !sh && !bn && p && m && <PauseMenu />}
+      {sc === 'run' && !o && <RefLayer />}
       {rotate.value && <RotateHint />}
     </div>
   );

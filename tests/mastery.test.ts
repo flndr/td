@@ -8,7 +8,9 @@ import { FAMILY_ABILITIES, TIERS, type TierId } from '../src/data/abilities';
 import { DEFAULT_MAX_LANES, spineId, synergyId, tierNodeId, type CoreText, type Grade, type MasteryId, type MasteryRules, type NodeId, type PairDef, type SynergyDef } from '../src/mastery/contract';
 import { MASTERY_RULES, PRESET_BUILDS } from '../src/mastery/data/rules';
 import { PAIRS, SYNERGIES } from '../src/mastery/data/synergies';
+import type { MachineSheet, StatLine } from '../src/mastery/contract';
 import { layoutTree, railPath } from '../src/mastery/layout';
+import { changedKeys, changedOnly, diffSheets, lineTone, sheetKey } from '../src/mastery/sheet';
 import {
   TREE, buildTree, buy, buyable, canBuy, canRefund, canonicalOrder, coreCount, cost, dataProblems, decode, encode, fit,
   installCost, itemSlots, lanesOf, lanesRun, levelCap, levelGold, levelGoldSum, machineName, machinePair, maxLanes, nextNode, pairOf, nodeLabel, overdriveAt, pointsAt, pointsLeft, pointsSpent, presetProblems,
@@ -755,6 +757,79 @@ describe('the tree drawing (layout.ts)', () => {
     expect(round).not.toBe(rail.d);
     expect((round.match(/C/g) ?? []).length).toBe(1);
     expect((railPath(L, rail, () => false).match(/C/g) ?? []).length).toBe(2);
+  });
+});
+
+describe('the character sheet (sheet.ts)', () => {
+  const ln = (key: string, value: number, text: string, better: StatLine['better'] = 'higher'): StatLine => ({ key, label: key, value, text, better });
+  const before: MachineSheet = {
+    headline: [ln('dps', 100, '100'), ln('reach', 3, '3 tiles')],
+    sections: [
+      { id: 'machine', title: 'Machine', lines: [ln('level', 10, '10')], effects: [] },
+      { id: 'shooter', mastery: 'shooter', title: 'Gun II', lines: [ln('damage', 10, '10'), ln('rate', 4, '4/s'), ln('range', 3, '3 tiles'), ln('reload', 2, '2 s', 'lower'), ln('mode', 0, 'first', 'none')],
+        effects: [{ id: 'tier:shooter.volley.1', name: 'Double Shot', text: 'Two.', source: 'tier' }, { id: 'old', name: 'Old', text: 'Goes.', source: 'core' }] },
+      { id: 'items', title: 'Items', lines: [], effects: [] },
+    ],
+    items: [null, 'amp'],
+  };
+  const after: MachineSheet = {
+    headline: [ln('dps', 200, '200'), ln('reach', 1.8, '1.8 tiles'), ln('gold', 5, '5')],
+    sections: [
+      { id: 'machine', title: 'Machine', lines: [ln('level', 10, '10')], effects: [] },
+      { id: 'shooter', mastery: 'shooter', title: 'Gun III', lines: [ln('damage', 10, '10'), ln('rate', 8, '8/s'), ln('range', 1.8, '1.8 tiles'), ln('reload', 1, '1 s', 'lower'), ln('mode', 1, 'strong', 'none'), ln('crit', 10, '10%')],
+        effects: [{ id: 'tier:shooter.volley.1', name: 'Double Shot', text: 'Two.', source: 'tier' }, { id: 'tier:shooter.hailstorm.1', name: 'Spray', text: 'Close.', source: 'tier' }] },
+      { id: 'storm', mastery: 'storm', title: 'Arc I', lines: [ln('damage', 16, '16')], effects: [] },
+      { id: 'items', title: 'Items', lines: [], effects: [] },
+    ],
+    items: ['amp', null],
+  };
+
+  test('better, worse, changed, new and gone, by each line\'s own direction', () => {
+    expect(lineTone(ln('a', 1, '1'), ln('a', 2, '2'))).toBe('better');
+    expect(lineTone(ln('a', 2, '2'), ln('a', 1, '1'))).toBe('worse');
+    expect(lineTone(ln('a', 2, '2 s', 'lower'), ln('a', 1, '1 s', 'lower'))).toBe('better');
+    expect(lineTone(ln('a', 1, '1 s', 'lower'), ln('a', 2, '2 s', 'lower'))).toBe('worse');
+    expect(lineTone(ln('a', 1, 'x', 'none'), ln('a', 2, 'y', 'none'))).toBe('changed');
+    expect(lineTone(ln('a', 1, 'one'), ln('a', 1, 'uno'))).toBe('changed');
+    expect(lineTone(ln('a', 1, '1'), ln('a', 1, '1'))).toBe('same');
+    expect(lineTone(null, ln('a', 1, '1'))).toBe('new');
+    expect(lineTone(ln('a', 1, '1'), null)).toBe('gone');
+  });
+
+  test('two sheets are compared by section id and line key', () => {
+    const d = diffSheets(before, after);
+    expect(d.headline.map((l) => [l.key, l.tone])).toEqual([['dps', 'better'], ['reach', 'worse'], ['gold', 'new']]);
+    expect(d.sections.map((s) => [s.id, s.tone])).toEqual([['machine', 'same'], ['shooter', 'changed'], ['storm', 'new'], ['items', 'same']]);
+    const gun = d.sections[1];
+    expect(gun.title).toBe('Gun III');
+    expect(gun.was).toBe('Gun II');
+    expect(gun.lines.map((l) => [l.key, l.tone])).toEqual([['damage', 'same'], ['rate', 'better'], ['range', 'worse'], ['reload', 'better'], ['mode', 'changed'], ['crit', 'new']]);
+    expect(gun.effects.map((e) => [e.effect.id, e.tone])).toEqual([['tier:shooter.volley.1', 'same'], ['tier:shooter.hailstorm.1', 'new'], ['old', 'gone']]);
+    expect(d.slots).toEqual([{ slot: 0, before: null, after: 'amp' }, { slot: 1, before: 'amp', after: null }]);
+    // 3 headline + 5 lines and 2 effects of the gun + 1 line of the new section + 2 slots
+    expect(d.changes).toBe(13);
+    // only what differs: the unchanged sections and lines are left out, a new section keeps everything
+    const c = changedOnly(d);
+    expect(c.sections.map((s) => s.id)).toEqual(['shooter', 'storm']);
+    expect(c.sections[0].lines.map((l) => l.key)).toEqual(['rate', 'range', 'reload', 'mode', 'crit']);
+    expect(c.sections[0].effects.map((e) => e.effect.id)).toEqual(['tier:shooter.hailstorm.1', 'old']);
+    expect(c.sections[1].lines.map((l) => l.key)).toEqual(['damage']);
+    expect(diffSheets(before, before).changes).toBe(0);
+    expect(changedOnly(diffSheets(after, after)).sections).toEqual([]);
+  });
+
+  test('what a sheet highlights after a purchase, and when two sheets read the same', () => {
+    const k = changedKeys(before, after);
+    expect(k.get('headline/dps')).toBe('better');
+    expect(k.get('shooter/range')).toBe('worse');
+    expect(k.get('shooter#tier:shooter.hailstorm.1')).toBe('new');
+    expect(k.get('storm')).toBe('new');
+    expect(k.get('slot/0')).toBe('new');
+    expect(k.has('shooter/damage')).toBe(false);
+    expect(changedKeys(after, after).size).toBe(0);
+    expect(sheetKey(before)).toBe(sheetKey({ ...before, headline: [...before.headline] }));
+    expect(sheetKey(before)).not.toBe(sheetKey(after));
+    expect(sheetKey(null)).toBe('');
   });
 });
 

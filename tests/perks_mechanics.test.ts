@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Game } from '../src/game';
-import { PERKS, baseMods, ENEMIES } from '../src/config';
+import { PERKS, REINFORCE_LIVES, baseMods, ENEMIES } from '../src/config';
 import type { Enemy, Mods } from '../src/types';
 import { dummy, givePerk, recorder, rich, run } from './helpers';
 
@@ -144,7 +144,7 @@ describe('perks in play', () => {
     expect(boss.frozenUntil).toBe(0);
   });
 
-  test('Reinforce adds 5 lives and 5 max lives', () => {
+  test('Reinforce adds REINFORCE_LIVES to the gate and its maximum', () => {
     const g = rich({}, 1000);
     const x = g as unknown as { pendingPerks: number; xp: number };
     x.pendingPerks = 1;
@@ -153,8 +153,8 @@ describe('perks in play', () => {
     (g as unknown as { choices: unknown }).choices = [PERKS.find((p) => p.id === 'lives')!, ...all.slice(1)];
     const l = g.lives;
     g.pickPerk('lives');
-    expect(g.lives).toBe(l + 5);
-    expect(g.maxLives).toBe(l + 5);
+    expect(g.lives).toBe(l + REINFORCE_LIVES);
+    expect(g.maxLives).toBe(l + REINFORCE_LIVES);
     expect(g.pendingPerks).toBe(0);
   });
 });

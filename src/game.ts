@@ -7,7 +7,7 @@
 // src/abilities/registry.ts and the one AbilityCtx this class hands them (makeCtx()).
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
-  SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
+  SELL_REFUND, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, SCENERY_TILES, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
@@ -231,7 +231,7 @@ export class Game implements GameApi {
     for (let i = 0; i < NT; i++) if (this.path.blocked[i]) lane.push(i);
     this.laneTiles = Int32Array.from(lane);
     this.gold = START_GOLD + 60 * (this.meta.start || 0);
-    this.lives = this.maxLives = START_LIVES + 2 * (this.meta.lives || 0);
+    this.lives = this.maxLives = START_LIVES + LIVES_PER_META * (this.meta.lives || 0);
     this.mods = baseMods();
     const byTower = {} as RunStats['byTower'];
     const owned = {} as Record<TowerId, number>;
@@ -610,7 +610,7 @@ export class Game implements GameApi {
     const p = this.epicChoices().find((c) => c.id === id);
     if (!p) return;
     this.perks.set(id, (this.perks.get(id) ?? 0) + 1);
-    if (p.instant === 'lives') { this.lives += 5; this.maxLives += 5; }
+    if (p.instant === 'lives') { this.lives += REINFORCE_LIVES; this.maxLives += REINFORCE_LIVES; }
     this.pendingEpic--;
     this.epicPicks++;
     this.epicChoiceList = null;
@@ -1026,7 +1026,7 @@ export class Game implements GameApi {
     const p = choices.find((c) => c.id === id);
     if (!p) return;
     this.perks.set(id, (this.perks.get(id) ?? 0) + 1);
-    if (p.instant === 'lives') { this.lives += 5; this.maxLives += 5; }
+    if (p.instant === 'lives') { this.lives += REINFORCE_LIVES; this.maxLives += REINFORCE_LIVES; }
     this.pendingPerks--;
     this.picks++;
     this.choices = null;

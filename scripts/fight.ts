@@ -3,6 +3,7 @@
 // who takes the lives, and how far ahead of the world the best tower is.
 // bun run scripts/fight.ts [--seeds N] [--waves N] [bot ...]
 import { Game } from '../src/game';
+import { AGE_BOSS } from '../src/data/ages';
 import type { Enemy, FxSink, MetaLevels } from '../src/types';
 import { mixedBot, tallBot, wideBot, type Bot } from './bots';
 
@@ -13,6 +14,8 @@ export interface FightResult {
   livesRegular: number; livesBoss: number;
   bosses: BossRow[];
   ahead: Record<number, number>;
+  /** Per band of ten waves (index 0 = waves 1-10): mean lane progress at death of regular enemies, mean live enemies. */
+  bandProgress: number[]; bandLive: number[];
 }
 
 const CHECK = [10, 20, 30, 45, 60];
@@ -20,6 +23,7 @@ const CHECK = [10, 20, 30, 45, 60];
 export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {}): FightResult {
   let g: Game;
   let regDeaths = 0, regProg = 0, regFirst = 0, regLeaks = 0, livesReg = 0, livesBoss = 0;
+  const bp: number[] = [], bn: number[] = [], bl: number[] = [], bls: number[] = [];
   const bosses: BossRow[] = [];
   const noop = () => {};
   const fx: FxSink = {
@@ -28,10 +32,14 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
     death(e: Enemy) {
       const p = Math.max(0, Math.min(1, e.d / g.path.len));
       if (e.boss) bosses.push({ wave: e.wave, age: !!e.ageBoss, killed: true, progress: p, hpLeft: 0, lives: 0 });
-      else { regDeaths++; regProg += p; if (p < 0.25) regFirst++; }
+      else {
+        regDeaths++; regProg += p; if (p < 0.25) regFirst++;
+        const b = Math.floor((e.wave - 1) / 10);
+        bp[b] = (bp[b] ?? 0) + p; bn[b] = (bn[b] ?? 0) + 1;
+      }
     },
     leak(e: Enemy) {
-      const lives = e.def.lives * (e.ageBoss ? 1.6 : 1);
+      const lives = e.def.lives * (e.ageBoss ? AGE_BOSS.lives : 1);
       if (e.boss) { livesBoss += lives; bosses.push({ wave: e.wave, age: !!e.ageBoss, killed: false, progress: 1, hpLeft: Math.max(0, e.hp) / e.maxHp, lives }); }
       else { livesReg += lives; regLeaks++; }
     },
@@ -43,11 +51,13 @@ export function fight(bot: Bot, seed: number, maxWave = 60, meta: MetaLevels = {
   while (!g.over && g.wave < maxWave + 1 && g.time < maxWave * 60) {
     if (g.pendingPerks > 0 || g.time >= next) { bot.act(g); next = g.time + 0.5; }
     g.step(1 / 60);
+    if (g.started && g.wave > 0) { const b = Math.floor((g.wave - 1) / 10); bl[b] = (bl[b] ?? 0) + g.enemies.length; bls[b] = (bls[b] ?? 0) + 1; }
     for (const w of CHECK) if (ahead[w] === undefined && g.wave >= w) ahead[w] = g.towers.reduce((m, t) => Math.max(m, t.age), 0) - g.worldAge;
   }
   return {
     wave: g.wave, over: g.over, regDeaths, regProgress: regDeaths ? regProg / regDeaths : 0, regFirstQuarter: regDeaths ? regFirst / regDeaths : 0,
     regLeaks, livesRegular: livesReg, livesBoss, bosses: bosses.filter((b) => b.wave <= maxWave), ahead,
+    bandProgress: bn.map((n, i) => (n ? bp[i] / n : NaN)), bandLive: bls.map((n, i) => (n ? bl[i] / n : NaN)),
   };
 }
 
@@ -67,6 +77,10 @@ export function fightTable(makers: Record<string, () => Bot>, seeds: number, max
       `${ch.filter((b) => b.killed).length}/${ch.length}, ${ag.filter((b) => b.killed).length}/${ag.length}, ` +
       `${killed.length ? (killed.reduce((a, b) => a + b.progress, 0) / killed.length * 100).toFixed(0) + '%' : '-'}, ${leaked.length ? (leaked.reduce((a, b) => a + b.hpLeft, 0) / leaked.length * 100).toFixed(0) + '%' : '-'} | ` +
       `${lb + lr > 0 ? (lb / (lb + lr) * 100).toFixed(0) : '-'}% of ${(lb + lr).toFixed(1)} | ${aheadCells}`);
+    const nb = Math.max(...rs.map((r) => r.bandProgress.length));
+    const band = (f: (r: FightResult) => number[], k: number) => { const v = rs.map((r) => f(r)[k]).filter((x) => x === x && x !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN; };
+    out.push(`        progress at death by 10-wave band: ${Array.from({ length: nb }, (_, k) => (band((r) => r.bandProgress, k) * 100).toFixed(0)).join(' ')}`);
+    out.push(`        live enemies by band:              ${Array.from({ length: nb }, (_, k) => band((r) => r.bandLive, k).toFixed(0)).join(' ')}`);
   }
   return out;
 }

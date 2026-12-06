@@ -302,7 +302,7 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
         if (r !== 'bought') break;
       }
       spendDown(g, advance);
-      if (callEarly && g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+      if (callEarly && g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }
@@ -349,7 +349,7 @@ export function tallBot(): Bot {
       pickSensible(g);
       takePicks(g);
       if (!g.started) { buildBest(g, 'shooter'); buildBest(g, 'shooter'); built = 2; g.start(); }
-      const want = Math.min(3 + Math.floor(g.wave / 12), 12);
+      const want = Math.min(4 + Math.floor(g.wave / 7), 16);
       for (let guard = 0; guard < 80; guard++) {
         if (g.towers.length < want) {
           let next = order[built % order.length], skip = 0;
@@ -357,7 +357,10 @@ export function tallBot(): Bot {
           if (g.gold >= g.cost(next)) { buildBest(g, next); built++; takePicks(g); continue; }
         }
         // the most advanced tower first (age, then upgrades taken in its age)
-        const ts = [...g.towers].filter((t) => t.type !== 'treasury').sort((a, b) => b.age - a.age || b.ageUps - a.ageUps);
+        // (a tower already two ages ahead of the world waits while the others catch up: the third pass prices
+        // running further ahead steeply, and a player then spreads the gold over the few towers it has)
+        const ts = [...g.towers].filter((t) => t.type !== 'treasury')
+          .sort((a, b) => Number(a.age >= g.worldAge + 2) - Number(b.age >= g.worldAge + 2) || b.age - a.age || b.ageUps - a.ageUps);
         let bought = false;
         for (const t of ts) {
           const r = improve(g, t, true);
@@ -366,7 +369,7 @@ export function tallBot(): Bot {
         }
         if (!bought) break;
       }
-      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }
@@ -403,7 +406,7 @@ export function wideBot(): Bot {
         if (best && g.gold >= best.c && g.upgrade(best.t, best.k, 1) > 0) continue;
         break;
       }
-      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }
@@ -429,7 +432,7 @@ export function focusBot(type: TowerId = 'bombard'): Bot {
         if (r === 'bought') { takePicks(g); continue; }
         break;
       }
-      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }
@@ -453,7 +456,7 @@ export function familyBot(type: TowerId): Bot {
         for (const t of g.towers) if (!tw || t.spent < tw.spent) tw = t;
         if (!tw || improve(g, tw, true) !== 'bought') break;
       }
-      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
+      if (g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives * 0.97) g.callWave();
     },
   };
 }

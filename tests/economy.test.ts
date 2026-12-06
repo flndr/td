@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
-import { COPY_COST_GROWTH, SELL_REFUND, START_GOLD, START_LIVES, TOWERS } from '../src/config';
+import { COPY_COST_GROWTH, LIVES_PER_META, SELL_REFUND, START_GOLD, START_LIVES, TOWERS } from '../src/config';
 import { advanceTo, recorder, rich, setGold } from './helpers';
 
 describe('start values', () => {
@@ -11,8 +11,8 @@ describe('start values', () => {
     expect(a.maxLives).toBe(START_LIVES);
     const b = new Game({ meta: { start: 3, lives: 4 } });
     expect(b.gold).toBe(START_GOLD + 180);
-    expect(b.lives).toBe(START_LIVES + 8);
-    expect(b.maxLives).toBe(START_LIVES + 8);
+    expect(b.lives).toBe(START_LIVES + 4 * LIVES_PER_META);
+    expect(b.maxLives).toBe(START_LIVES + 4 * LIVES_PER_META);
     expect(a.started).toBe(false);
     expect(a.nextWaveIn).toBe(Infinity);
   });

@@ -23,7 +23,12 @@ export const SCENERY_TILES: readonly (readonly [number, number])[] = [
 ];
 
 export const START_GOLD = 320;
-export const START_LIVES = 20;
+/** Gate strength at the start of a run (third pass: 100 instead of 20 lives, so a few dozen leaks of a crowded
+ *  run are normal). A leak costs its kind's `lives` (swarm kinds 1, ordinary 2, big 3, champion 15, age boss x2). */
+export const START_LIVES = 100;
+/** Gate strength per level of the permanent Hull Plating upgrade, and what Reinforce grants. */
+export const LIVES_PER_META = 10;
+export const REINFORCE_LIVES = 25;
 export const SELL_REFUND = 0.7;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
 /** @deprecated Mk tiers are gone (BUILD.md ruling 4: a tower's rank is its age). Kept only until the UI stops importing it. */
@@ -181,11 +186,11 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   mite:      enemy('mite',      { name: 'Mite',      hp: 10,  speed: 1.0,  r: 0.13,  gold: 1,   xp: 1,   color: '#FF7A1A', w: 1 }),
   runner:    enemy('runner',    { name: 'Runner',    hp: 6,   speed: 1.9,  r: 0.12,  gold: 1,   xp: 1,   color: '#FFC233', w: 1.4 }),
   swarmling: enemy('swarmling', { name: 'Swarmling', hp: 3.2, speed: 1.25, r: 0.085, gold: 0.4, xp: 0.4, color: '#FF9A5C', w: 0.36 }),
-  brute:     enemy('brute',     { name: 'Brute',     hp: 60,  speed: 0.6,  r: 0.24,  gold: 6,   xp: 5,   color: '#FF4D4D', w: 4.5, armor: 3 }),
-  shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8 }),
-  splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4 }),
-  healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05 }),
-  boss:      enemy('boss',      { name: 'Titan',     hp: 450, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 5, boss: true }),
+  brute:     enemy('brute',     { name: 'Brute',     hp: 60,  speed: 0.6,  r: 0.24,  gold: 6,   xp: 5,   color: '#FF4D4D', w: 4.5, armor: 3, lives: 3 }),
+  shield:    enemy('shield',    { name: 'Warden',    hp: 22,  speed: 0.9,  r: 0.18,  gold: 3.5, xp: 3,   color: '#FF8A3D', w: 3.2, shield: 0.8, lives: 2 }),
+  splitter:  enemy('splitter',  { name: 'Splitter',  hp: 38,  speed: 0.8,  r: 0.22,  gold: 3,   xp: 3,   color: '#FF5E9E', w: 5.5, split: 4, lives: 2 }),
+  healer:    enemy('healer',    { name: 'Mender',    hp: 30,  speed: 0.85, r: 0.17,  gold: 5,   xp: 4,   color: '#FFE08A', w: 3.5, heal: 0.05, lives: 2 }),
+  boss:      enemy('boss',      { name: 'Titan',     hp: 450, speed: 0.42, r: 0.42,  gold: 120, xp: 50,  color: '#FF2E63', w: 0, armor: 3, lives: 15, boss: true }),
 };
 export const UNLOCK_AT: Partial<Record<EnemyId, number>> = { mite: 1, runner: 3, swarmling: 5, brute: 7, shield: 11, splitter: 14, healer: 17 };
 
@@ -198,7 +203,7 @@ export function hpScale(w: number): number {
  *  strong"): regular health x up to EARLY_HP.mul and bosses x up to EARLY_HP.boss, rising from x1 at wave 1 to the
  *  full factor at wave EARLY_HP.peak and falling back to x1 at wave EARLY_HP.until, so the first waves and the late
  *  game are unchanged. hpScale carries the regular factor; bossHpMul() turns it into the boss factor. TUNE. */
-export const EARLY_HP = { mul: 2.5, boss: 1.6, peak: 30, until: 90 };
+export const EARLY_HP = { mul: 1, boss: 1.6, peak: 30, until: 90 };
 function fade(m: number, w: number): number {
   const { peak, until } = EARLY_HP;
   if (w <= 1 || w >= until) return 1;
@@ -226,7 +231,7 @@ export function mulberry32(a: number): () => number {
 export const MAX_PER_WAVE = 650;
 /** Seconds over which a wave's enemies spawn: base + perWave x w, at most max. Shorter = denser crowds that fill
  *  the lane instead of a stream the front towers delete one by one (third pass). TUNE. */
-export const WAVE_DUR = { base: 5, perWave: 0.06, max: 9 };
+export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
 
 // Deterministic wave recipe so the "next wave" preview always matches what arrives.
 export function makeWave(w: number): WaveDef {
@@ -337,7 +342,7 @@ export const PERKS: PerkDef[] = [
   { id: 'echo', name: 'Echo', desc: '12% chance every shot fires twice', rarity: 2, max: 8, apply: (m, n) => { m.echo = 0.12 * n; } },
   { id: 'interest', name: 'Interest', desc: 'Each cleared wave pays 3% of your gold (capped)', rarity: 2, max: 5, apply: (m, n) => { m.interest = 0.03 * n; } },
   { id: 'cost', name: 'Fire Sale', desc: 'Everything costs 7% less', rarity: 2, max: 8, apply: (m, n) => { m.cost *= Math.pow(0.93, n); } },
-  { id: 'lives', name: 'Reinforce', desc: '+5 lives right now', rarity: 1, instant: 'lives', apply: () => {} },
+  { id: 'lives', name: 'Reinforce', desc: `+${REINFORCE_LIVES} gate strength right now`, rarity: 1, instant: 'lives', apply: () => {} },
 ];
 export const RARITY = [
   { name: 'Common', color: '#29E0FF', weight: 10 },
@@ -356,7 +361,7 @@ export const META: MetaDef[] = [
   { id: 'gold', name: 'Salvage', desc: `x${META_STEP.gold} gold from kills per level`, max: 20 },
   { id: 'start', name: 'Head Start', desc: '+60 starting gold', max: 20 },
   { id: 'xp', name: 'Fast Learner', desc: `x${META_STEP.xp} XP per level`, max: 15 },
-  { id: 'lives', name: 'Hull Plating', desc: '+2 lives', max: 10 },
+  { id: 'lives', name: 'Hull Plating', desc: `+${LIVES_PER_META} gate strength`, max: 10 },
   { id: 'crit', name: 'Precision', desc: `+${pct(META_STEP.crit)}% crit chance`, max: 10 },
 ];
 /** Age-step price multiplier from Heirloom levels. */

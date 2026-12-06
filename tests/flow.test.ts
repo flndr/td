@@ -150,7 +150,7 @@ describe('levels and perks', () => {
     expect(RARITY.length).toBe(3);
   });
 
-  test('the first level-up comes during wave 1 or 2', () => {
+  test('the first level-up comes during the first three waves', () => {
     const g = new Game({ seed: 11 });
     play(g, mixedBot(), 3);
     let lvWave = 0;
@@ -164,7 +164,7 @@ describe('levels and perks', () => {
       if (h.level > 1) lvWave = h.wave;
     }
     expect(lvWave).toBeGreaterThanOrEqual(1);
-    expect(lvWave).toBeLessThanOrEqual(2);
+    expect(lvWave).toBeLessThanOrEqual(3);
   });
 });
 

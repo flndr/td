@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { buildPath } from '../src/path';
-import { COLS, ROWS, ENEMIES, MAX_PER_WAVE, WAYPOINTS, makeWave, xpNeed, hpScale, goldScale } from '../src/config';
+import { COLS, ROWS, ENEMIES, MAX_PER_WAVE, WAVE_DUR, WAYPOINTS, makeWave, xpNeed, hpScale, goldScale } from '../src/config';
 import type { PathPoint } from '../src/types';
 
 describe('lane', () => {
@@ -81,7 +81,7 @@ describe('waves', () => {
       expect(bosses > 0).toBe(d.boss);
       expect(d.spawns.length).toBeGreaterThan(0);
       expect(d.spawns.length - bosses).toBeLessThanOrEqual(MAX_PER_WAVE + 3);
-      expect(d.dur).toBeGreaterThanOrEqual(10);
+      expect(d.dur).toBeGreaterThanOrEqual(WAVE_DUR.base);
       expect(d.dur).toBeLessThanOrEqual(18);
       expect(d.hpMul).toBeGreaterThanOrEqual(1);
       expect(Number.isFinite(d.gold) && d.gold > 0).toBe(true);

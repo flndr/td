@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../src/game';
 import { META_STEP, TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILES } from '../src/config';
-import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
+import { ADVANCE_BASE, ADVANCE_GROWTH, AHEAD_PRICE, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
 import { BOOST_CAP, BOOST_CAP_CHAMPION, F_DOT, F_NOHOOK, PCT_HIT_MUL, ownHit, type SimEnemy, type SimTower } from '../src/abilities/api';
@@ -87,9 +87,10 @@ describe('the age step', () => {
     expect(r.calls.ev_advance).toBe(1);
     expect(r.calls.ev_pick).toBe(1);
     expect(r.sounds).not.toContain('advance_bronze'); // the shell owns the advance sound (a tap)
-    // the next step costs more
+    // the next step costs more; one that would put the tower two ages ahead of the world costs AHEAD_PRICE more
     fill5(g, t);
-    expect(g.advanceQuote(t).cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH));
+    expect(g.worldAge).toBe(0);
+    expect(g.advanceQuote(t).cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH * AHEAD_PRICE));
   });
 
   test('refused when not ready, not affordable, or after Future; nothing changes', () => {

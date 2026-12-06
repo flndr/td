@@ -25,6 +25,7 @@ import {
   F_CRIT, F_HALFARMOR, F_NOHOOK, F_QUIET, SYN_ARC_FREE_JUMP, SYN_ARC_GOLD,
   type AbilityCtx, type HitMod, type SimEnemy, type SimTower,
 } from './api';
+import { SYN_ARC_FAR } from './api';
 import { defineFamily, num, tier } from './define';
 import { CHARGE_JUMP_CAP, CHARGE_JUMP_MUL, charge, isFrozen, isSlowed, jumpTo } from './statuses';
 
@@ -123,6 +124,10 @@ export function stormFiring(t: SimTower): boolean { return firing === t; }
  *  for a module whose hook table carries the flag). freeJumpHits: Superconductor (SYN_ARC_FREE_JUMP), the most
  *  enemies one shot may hit while its jumps onto Slowed or Frozen enemies are free. */
 export const stormSynergy = { freeJumpHits: (): number => 0 };
+/** Far Strike (src/abilities/synergies.weapons.ts sets it; asked once per shot and only of a module that carries
+ *  SYN_ARC_FAR): the enemy the shot starts on, given the pick of t's targeting among the enemies in its range
+ *  (null: none in range). It may name an enemy out of range; null = nothing to shoot at. */
+export const stormFar = { target: null as ((t: SimTower, pick: SimEnemy | null, ctx: AbilityCtx) => SimEnemy | null) | null };
 /** Hits a shot of t may reach through free jumps (Superconductor), 0 = t does not own it. */
 function freeHits(t: SimTower): number {
   if (!(t.hk.flags & SYN_ARC_FREE_JUMP)) return 0;
@@ -335,8 +340,8 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   if (!clap) t.marks &= ~TM_CHARGING;
   if (!clap && !hasTier(t, 'storm.thunder.3')) t.meter = -1;
   const n = ctx.targets(t, 1, tgt);
-  if (n === 0) return false;
-  const e = tgt[0];
+  const e = t.hk.flags & SYN_ARC_FAR && stormFar.target ? stormFar.target(t, n > 0 ? tgt[0] : null, ctx) : n > 0 ? tgt[0] : null;
+  if (!e) return false;
   aimAt(t, e, ctx);
   let mul = 1;
   if (hasTier(t, 'storm.thunder.2')) {

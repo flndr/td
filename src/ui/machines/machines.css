@@ -301,3 +301,10 @@
   .ov-perk .item-card .pc-name { font-size: 18px; }
   .ov-perk .item-card .pc-desc { font-size: 13px; }
 }
+
+/* A panel that shifts the board up hides the rows the board slides under (the tower game's rule). On tall
+   phones the machine game keeps its age row: the points chip can then cycle from machine to machine with the
+   panel open, and the stash and item badges stay in reach. */
+@media (min-height: 701px) {
+  .shell.mm.shifted .agesrow { opacity: 1; visibility: visible; pointer-events: auto; position: relative; z-index: 3; background: var(--bg); }
+}

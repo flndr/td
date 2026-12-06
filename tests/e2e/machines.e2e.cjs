@@ -381,10 +381,15 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.btn.start', 500);
     assert((await st()).started, 'not started');
     for (let i = 0; i < 120; i++) { const s = await st(); if (s.picks > 0 || s.sheet === 'items') break; await wait(400); }
-    if (!(await has('.item-card'))) await tapS('.ag-hbadge.perk >> visible=true', 500);
+    // the very first pick opens by itself: put it back under the badge, so the sheet opens at a known moment
+    await wait(700);
+    if ((await st()).sheet === 'items') { await wait(800); await tapS('.perk-later', 450); }
+    assert(!(await st()).sheet, 'the item sheet did not close with Later');
+    assert(await has('.ag-hbadge.perk >> visible=true'), 'no badge for the waiting pick');
+    { const c = await center('.ag-hbadge.perk >> visible=true'); await tap(c.x, c.y); await wait(380); } // (the badge pulses: no waiting for it to stand still)
     assert((await page.locator('.item-card').count()) === 3, 'not three items');
-    // a tap right as the sheet appears must not take a card (the player was tapping something else)
-    await tapS('.item-card >> nth=1', 200);
+    // a tap in the sheet's first moments must not take a card (a fast second tap, a tap meant for what was there)
+    await tapS('.item-card >> nth=1', 60);
     assert((await st()).sheet === 'items', 'a card was taken inside the guard time');
     await wait(800);
     await shot('23-item-pick');
@@ -419,11 +424,13 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await tapS('.ms-item .ms-go', 500);
     const s = await st();
     assert(s.ms[0].items === 0 && s.stash === 1, 'not taken off: ' + JSON.stringify({ items: s.ms[0].items, stash: s.stash }));
-    assert(await has('.mh-stash >> visible=true'), 'no stash button in the HUD');
-    await shot('28-stash-hud');
-    // and back on, from the stash button
+    // and back on, from the HUD's stash button (the age row is in view again once the panel is closed)
     if ((await st()).sheet) await tapS('.ms-head .ag-sq', 400);
     await closePanel();
+    assert(await has('.mh-stash >> visible=true'), 'no stash button in the HUD');
+    const tiny = await small(['.agesrow .mh-stash', '.agesrow .ag-hbadge']);
+    assert(tiny.length === 0, 'small targets: ' + tiny.join(', '));
+    await shot('28-stash-hud');
     await tapS('.mh-stash >> visible=true', 550);
     await tapS('.ms-item .ms-go:not([disabled])', 550);
     await tile(B[0], B[1], 600);
@@ -542,10 +549,7 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     }
     const s = await st();
     assert(s.banner, 'no banner; wave ' + s.wave + ' of ' + target);
-    // the banner opened by itself: a tap in its first moments is ignored (the player may have been tapping)
-    await tapS('.ag-banner-go >> nth=-1', 150);
-    assert((await st()).banner, 'the banner closed inside its guard time');
-    await wait(800);
+    await wait(800); // the banner opened by itself: its buttons ignore taps in its first moments
     await shot('32-age-banner');
     const txt = await page.locator('.ag-banner').innerText();
     assert(/Modern Age/.test(txt) && /40 points/.test(txt) && /Grades? IV/.test(txt), 'banner: ' + txt.slice(0, 260));

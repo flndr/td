@@ -3476,7 +3476,7 @@ export class Game implements GameApi {
     let pools = 0;
     let same: ZoneX | null = null, soonest: ZoneX | null = null, any: ZoneX | null = null;
     for (const o of this.zones) {
-      if (o.kind !== 'pool' || this.time >= o.until) continue;
+      if (o.kind !== 'pool' || o.extra || this.time >= o.until) continue; // (extra: a synergy node's pool outside the cap)
       pools++;
       const dx = o.x - s.x1, dy = o.y - s.y1;
       const near = Math.min(o.r, s.radius) * 0.6;
@@ -3499,7 +3499,7 @@ export class Game implements GameApi {
     else { z = this.zonePool.pop() ?? ({} as ZoneX); this.zones.push(z); }
     z.x = s.x1; z.y = s.y1; z.r = s.radius; z.born = this.time; z.until = until;
     z.src = s.src; z.dps = s.dmg; z.base = s.dmg; z.tick = 0;
-    z.kind = 'pool'; z.x1 = s.x1; z.y1 = s.y1; z.fam = s.src.type; z.d = -1; z.r0 = s.radius; z.follow = null; z.inside = 0;
+    z.kind = 'pool'; z.x1 = s.x1; z.y1 = s.y1; z.fam = s.src.type; z.d = -1; z.r0 = s.radius; z.follow = null; z.inside = 0; z.extra = false;
   }
 
   /** An ability zone (outside the pool cap). */

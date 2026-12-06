@@ -36,6 +36,7 @@ import {
 import {
   BIG_R, burn, burnLeft, expose, exposedMul, isFrozen, poisonLeft, shove,
 } from './statuses';
+import { SYN_LANCE_BEND } from './api';
 
 // ---------------------------------------------------------------- numbers (from the generated data)
 const DEG = Math.PI / 180;
@@ -140,6 +141,7 @@ const S = {
   split: false, splitX: 0, splitY: 0, splitAlong: 0, splitMom: 0,
   edgeWall: 0,                             // wall the last edgeDist() ran into: 1 = left/right, 2 = top/bottom, 3 = corner
   segs: 0,                                 // beam segments drawn by this shot
+  lastE: null as SimEnemy | null, endMom: 0, // the last enemy a segment of this shot hit; momentum where its line ended (lanceExtend)
 };
 
 interface Scar {
@@ -206,6 +208,46 @@ function beamLen(t: SimTower, ux: number, uy: number, dist: number, horizon: boo
 /** For synergy nodes (Slipstream): how long t's beam is along (ux, uy) at a target `dist` away, with its tiers. */
 export function lanceBeamLength(t: SimTower, ux: number, uy: number, dist: number): number {
   return beamLen(t, ux, uy, dist, hasTier(t, HORIZON), hasTier(t, LONGWATCH));
+}
+
+/** Crooked Lance (src/abilities/synergies.weapons.ts sets it; only for a module that carries SYN_LANCE_BEND): called
+ *  from the fire function when the centre line of a shot has hit an enemy, with the last one it hit, before any
+ *  prong is fired. It may add segments to the shot with lanceExtend(). */
+export const lanceBend = { turn: null as ((t: SimTower, last: SimEnemy, ctx: AbilityCtx) => void) | null };
+/** After the centre line of a shot (momentum `mom` at its end): the synergy may bend it on. */
+function bendShot(t: SimTower, mom: number, ctx: AbilityCtx): void {
+  if (!(t.hk.flags & SYN_LANCE_BEND) || !lanceBend.turn || !S.lastE) return;
+  S.endMom = mom;
+  lanceBend.turn(t, S.lastE, ctx);
+}
+/**
+ * For synergy nodes (Crooked Lance): one more segment of the shot t is firing or has just fired, from (x0, y0)
+ * along the unit vector (ux, uy) for `len` tiles (cut at the board edge) at `mul` x the shot's damage. It is a
+ * segment like any other of the lance: its own hits in order along it, each enemy once per shot (the shot mark),
+ * crowd falloff per lane crossing, the Momentum the shot has built, Catalyst, an Afterglow scar, the beam drawn,
+ * inside the limit of segments per shot. Called from lanceBend.turn the shot's state stands; after a shot of the
+ * core's fire function (a lance without tiers, whose hits the caller has marked) it is a plain segment.
+ * Returns the last enemy it hit, or null (nothing hit, or no segment left).
+ */
+export function lanceExtend(t: SimTower, x0: number, y0: number, ux: number, uy: number, len: number, mul: number, ctx: AbilityCtx): SimEnemy | null {
+  const own = S.t === t;
+  if (!own) {
+    S.t = t; S.mark = ctx.shotMark; S.hits = 0; S.n = 0; S.dmg = t.s.dmg; S.segs = 1; S.first = false;
+    S.momentum = false; S.catalyst = false; S.sweep = null; S.sweepN = 0; S.split = true; S.endMom = 0;
+  }
+  let last: SimEnemy | null = null;
+  const edge = edgeDist(x0, y0, ux, uy);
+  if (len > edge) len = edge;
+  if (S.segs < MAX_SEG && len > 0.01) {
+    S.segs++;
+    S.lastE = null;
+    S.endMom = segment(t, x0, y0, ux, uy, len, mul, S.endMom, ctx);
+    drawBeam(t, x0, y0, x0 + ux * len, y0 + uy * len, ctx);
+    if (hasTier(t, AFTERGLOW)) scarSegment(t, x0, y0, ux, uy, len, ctx);
+    last = S.lastE;
+  }
+  if (!own) S.t = null;
+  return last;
 }
 
 /** A hit of a share of e's max health, through armour, no hooks, never more than MAX_PCT_HIT of max health
@@ -287,6 +329,7 @@ function segment(t: SimTower, x0: number, y0: number, ux: number, uy: number, le
     const cn = GN[HG[k]];
     const f = cn <= cap ? 1 : Math.sqrt(cap / cn);
     const killed = hitOne(t, e, base * f * (1 + mom), ctx);
+    S.lastE = e;
     if (S.momentum && mom < MOM_MAX) {
       // every hit adds per_hit, a kill adds per_kill on top; the beam is drawn thicker at each kill
       mom = Math.min(MOM_MAX, mom + MOM_PER_HIT + (killed ? MOM_PER_KILL : 0));
@@ -440,7 +483,7 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   S.momentum = hasTier(t, MOMENTUM);
   S.catalyst = hasTier(t, CATALYST);
   S.sweep = null; S.sweepN = 0;
-  S.split = false;
+  S.split = false; S.lastE = null;
   const afterglow = hasTier(t, AFTERGLOW);
   if (lineUp && n > 1) ctx.fx.ability(LINEUP, t.x, t.y, t.x + ux * L, t.y + uy * L, 0, t);
 
@@ -449,7 +492,7 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   } else {
     const starburst = hasTier(t, STARBURST), trident = starburst || hasTier(t, TRIDENT);
     const reflect = starburst ? SB_REFLECT : 0;
-    line(t, t.x, t.y, ux, uy, L, horizon, reflect, 1, 0, afterglow, ctx);
+    bendShot(t, line(t, t.x, t.y, ux, uy, L, horizon, reflect, 1, 0, afterglow, ctx), ctx);
     if (trident && S.split) {
       const prongs = starburst ? SB_PRONGS : TRI_PRONGS;
       const stepA = starburst ? SB_OUTER / (prongs / 2) : TRI_ANGLE;
@@ -550,7 +593,7 @@ function startSweep(t: SimTower, e: SimEnemy, ux: number, uy: number, L: number,
   const a0 = Math.atan2(uy, ux);
   const step = SW_SUBS > 1 ? (sign * SW_DEG) / (SW_SUBS - 1) : 0;
   S.sweep = sweepList(t, ctx); S.sweepN = 0;
-  line(t, t.x, t.y, ux, uy, L, false, 0, 1, 0, afterglow, ctx);
+  bendShot(t, line(t, t.x, t.y, ux, uy, L, false, 0, 1, 0, afterglow, ctx), ctx);
   t.ab[AB_SW_LEFT] = SW_SUBS - 1;
   t.ab[AB_SW_NEXT] = ctx.time + (SW_SUBS > 1 ? SWEEP_HOLD / (SW_SUBS - 1) : 0);
   t.ab[AB_SW_ANG] = a0 + step;

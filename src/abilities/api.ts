@@ -79,6 +79,9 @@ export const SYN_ARC_FREE_JUMP = 4;  // storm.ts strike(): jumps onto Slowed or 
 export const SYN_GUN_FEED = 8;       // shooter.ts: bounces and fragments are told to the gun's synergy (Charge Feed)
 export const SYN_ARC_GOLD = 32;      // storm.ts strike(): its jumps reach a Gilded enemy as far as a Charged one (Electroplate)
 export const SYN_PAYOUT_WATCH = 16;  // its payout hook only watches (returns the amount as it got it): TowerHooks.watchers
+// (the bits of src/abilities/synergies.weapons.ts start high, so that two authors appending at once cannot meet)
+export const SYN_ARC_FAR = 1 << 12;    // storm.ts fire(): a strike may start on an enemy its machine's Lance has just hit (Far Strike)
+export const SYN_LANCE_BEND = 1 << 13; // marksman.ts fire: the centre line of a shot hands its last hit on to be bent (Crooked Lance)
 
 /** The module of mastery `type` on t's machine (t itself if it is that mastery), or null. No allocation. */
 export function sibling(t: SimTower, type: MasteryId): SimTower | null {
@@ -181,6 +184,9 @@ export interface SimZone extends Zone {
   r0: number;                  // starting radius (Corpse Bloom cap 2.5x)
   follow: SimEnemy | null;     // carrier the cloud follows (kind 'cloud')
   inside: number;              // enemies inside at the last tick (Bog never dries while > 0)
+  /** A pool outside the board's pool cap (Spill, a synergy node): the core's landPool neither counts it, tops it
+   *  up nor recycles it; everything else about it is a pool's. Unset on every pool the core lands itself. */
+  extra?: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------

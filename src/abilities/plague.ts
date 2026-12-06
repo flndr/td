@@ -98,6 +98,7 @@ interface PlagueState {
   n: number;
   cE: (SimEnemy | null)[]; cT: (SimTower | null)[]; cZ: (SimZone | null)[];
   cUntil: Float64Array; cNext: Float64Array;
+  cR: Float64Array;                // cloud radius a synergy node gave the carrier (plagueInfect), 0 = the tier's carrier
   // Miasma clouds, one per tower
   mT: SimTower[]; mZ: SimZone[]; mNext: number[];
   // pools of Flood-2+ towers (registered at their first tick)
@@ -109,6 +110,7 @@ function mkState(): PlagueState {
   return {
     n: 0, cE: new Array(BOARD_CARRIERS).fill(null), cT: new Array(BOARD_CARRIERS).fill(null),
     cZ: new Array(BOARD_CARRIERS).fill(null), cUntil: new Float64Array(BOARD_CARRIERS), cNext: new Float64Array(BOARD_CARRIERS),
+    cR: new Float64Array(BOARD_CARRIERS),
     mT: [], mZ: [], mNext: [],
     pn: 0, pZ: new Array(MAX_TRACKED_POOLS).fill(null), pT: new Array(MAX_TRACKED_POOLS).fill(null),
     pBorn: new Float64Array(MAX_TRACKED_POOLS),
@@ -143,15 +145,18 @@ function removeCarrier(S: PlagueState, i: number, ctx: AbilityCtx): void {
   const z = S.cZ[i];
   if (z) ctx.removeZone(z);
   const j = --S.n;
-  S.cE[i] = S.cE[j]; S.cT[i] = S.cT[j]; S.cZ[i] = S.cZ[j]; S.cUntil[i] = S.cUntil[j]; S.cNext[i] = S.cNext[j];
-  S.cE[j] = null; S.cT[j] = null; S.cZ[j] = null;
+  S.cE[i] = S.cE[j]; S.cT[i] = S.cT[j]; S.cZ[i] = S.cZ[j]; S.cUntil[i] = S.cUntil[j]; S.cNext[i] = S.cNext[j]; S.cR[i] = S.cR[j];
+  S.cE[j] = null; S.cT[j] = null; S.cZ[j] = null; S.cR[j] = 0;
 }
 function cloudR(t: SimTower): number { return owns(t, 0, 4) ? PAN_R : PZ_R; }
+/** Cloud radius of carrier i: the tier's, or for a Chem without Patient Zero the one its synergy node gave it. */
+function carrierR(S: PlagueState, i: number): number { const t = S.cT[i]!; return S.cR[i] > 0 && !owns(t, 0, 1) ? S.cR[i] : cloudR(t); }
 function placeCloud(z: SimZone, e: SimEnemy, t: SimTower): void {
   z.x = e.x; z.y = e.y; z.x1 = e.x; z.y1 = e.y; z.r = cloudR(t); z.r0 = z.r; z.follow = e;
 }
-/** Makes e a carrier of t (new entry, or reuses t's carrier with the least time left at its cap). */
-function infect(S: PlagueState, t: SimTower, e: SimEnemy, ctx: AbilityCtx): boolean {
+/** Makes e a carrier of t (new entry, or reuses t's carrier with the least time left at its cap). `dur` and `r`:
+ *  a synergy node's carrier (plagueInfect), which lasts `dur` and, on a Chem without the tier, has a cloud of r. */
+function infect(S: PlagueState, t: SimTower, e: SimEnemy, ctx: AbilityCtx, dur = PZ_DUR, r = 0): boolean {
   const max = owns(t, 0, 4) ? PAN_MAX : PZ_MAX;
   let i = -1;
   if (carrierCount(S, t) >= max) {
@@ -166,9 +171,10 @@ function infect(S: PlagueState, t: SimTower, e: SimEnemy, ctx: AbilityCtx): bool
     z.born = ctx.time; z.until = Infinity; z.dps = 0; z.base = 0; z.tick = 0; z.d = -1; z.inside = 0; z.fam = FAM;
     S.cZ[i] = z; S.cT[i] = t;
   }
-  S.cE[i] = e; S.cUntil[i] = ctx.time + PZ_DUR; S.cNext[i] = ctx.time;
+  S.cE[i] = e; S.cUntil[i] = ctx.time + dur; S.cNext[i] = ctx.time; S.cR[i] = r;
   e.eflags |= EF_CARRIER;
   placeCloud(S.cZ[i]!, e, t);
+  if (r > 0) { const z = S.cZ[i]!; z.r = carrierR(S, i); z.r0 = z.r; }
   ctx.fx.ability(A1, t.x, t.y, e.x, e.y, S.cZ[i]!.r, t);
   ctx.towerSound(t, 'venom');
   return true;
@@ -201,7 +207,7 @@ function stepCarriers(S: PlagueState, ctx: AbilityCtx): void {
   let i = 0;
   while (i < S.n) {
     const e = S.cE[i]!, t = S.cT[i]!;
-    if (!owns(t, 0, 1)) { removeCarrier(S, i, ctx); continue; }
+    if (!owns(t, 0, 1) && !(S.cR[i] > 0)) { removeCarrier(S, i, ctx); continue; } // (a synergy node's carrier needs no tier)
     if (!e.alive) {
       // died (hp <= 0), not leaked: Pandemic passes it on, within the per-step budget
       if (e.hp <= 0 && owns(t, 0, 4) && S.jumps < PANDEMIC_JUMPS_PER_STEP && time < S.cUntil[i]) {
@@ -215,9 +221,9 @@ function stepCarriers(S: PlagueState, ctx: AbilityCtx): void {
     z.x = e.x; z.y = e.y; z.x1 = e.x; z.y1 = e.y;
     if (time >= S.cNext[i]) {
       S.cNext[i] = time + TICK;
-      z.r = cloudR(t);
+      z.r = carrierR(S, i);
       const n = ctx.query(e.x, e.y, z.r, true, qbuf);
-      const dps = t.s.dmg * PZ_POISON, lg = lingerOf(t);
+      const dps = owns(t, 0, 1) ? t.s.dmg * PZ_POISON : t.s.dmg, lg = lingerOf(t);
       for (let k = 0; k < n; k++) poison(qbuf[k], dps, lg, t, ctx);
       z.inside = n;
     }
@@ -227,6 +233,34 @@ function stepCarriers(S: PlagueState, ctx: AbilityCtx): void {
 function dropCarriersOf(S: PlagueState, t: SimTower, ctx: AbilityCtx): void {
   let i = 0;
   while (i < S.n) { if (S.cT[i] === t) removeCarrier(S, i, ctx); else i++; }
+}
+/**
+ * For synergy nodes (Outbreak Shot): makes e a carrier of the Chem t for `dur` seconds whether or not t owns
+ * Patient Zero, inside the same limits (carriers per Chem with the one that ends first replaced, 24 on the board).
+ * On a Chem without the tier the cloud has radius r and gives the Chem's own poison; with the tier its cloud, its
+ * stronger poison and Pandemic's jump apply. An enemy that already carries for t carries on for at least `dur`.
+ * False if e could not be infected (dead, another Chem's carrier, the board is full).
+ */
+export function plagueInfect(t: SimTower, e: SimEnemy, dur: number, r: number, ctx: AbilityCtx): boolean {
+  if (!e.alive || t.type !== FAM) return false;
+  const S = st(ctx);
+  if (e.eflags & EF_CARRIER) {
+    const i = carrierIndex(S, e);
+    if (i < 0 || S.cT[i] !== t) return false;
+    if (S.cUntil[i] < ctx.time + dur) S.cUntil[i] = ctx.time + dur;
+    return true;
+  }
+  return infect(S, t, e, ctx, dur, r > 0 ? r : PZ_R);
+}
+/** The carriers a synergy node made for t end (its node was refunded, the machine sold or moved); on a Chem with
+ *  Patient Zero they stay as the tier's own. */
+export function plagueRelease(t: SimTower, ctx: AbilityCtx): void {
+  const S = st(ctx), keep = owns(t, 0, 1);
+  let i = 0;
+  while (i < S.n) {
+    if (S.cT[i] !== t || !(S.cR[i] > 0)) { i++; continue; }
+    if (keep) { S.cR[i] = 0; i++; } else removeCarrier(S, i, ctx);
+  }
 }
 
 // ---------------------------------------------------------------- Miasma

@@ -173,16 +173,16 @@ function infect(S: PlagueState, t: SimTower, e: SimEnemy, ctx: AbilityCtx): bool
   ctx.towerSound(t, 'venom');
   return true;
 }
-/** Pandemic: the disease leaves the corpse of carrier i for the nearest enemy within range. */
+/** Pandemic: the disease leaves the corpse of carrier i for the enemy furthest down the lane (highest d) within
+ *  jump range, so chains move with the stream through the tower's range instead of drifting to the entrance. */
 function jump(S: PlagueState, i: number, ctx: AbilityCtx): boolean {
   const e = S.cE[i]!, t = S.cT[i]!;
   const n = ctx.query(e.x, e.y, PAN_RANGE, true, qbuf);
-  let best: SimEnemy | null = null, bd = Infinity;
+  let best: SimEnemy | null = null, bd = -Infinity;
   for (let k = 0; k < n; k++) {
     const o = qbuf[k];
     if (o === e || !o.alive || o.eflags & EF_CARRIER) continue;
-    const dx = o.x - e.x, dy = o.y - e.y, d2 = dx * dx + dy * dy;
-    if (d2 < bd) { bd = d2; best = o; }
+    if (o.d > bd) { bd = o.d; best = o; }
   }
   if (!best) return false;
   const left = Math.max(0, S.cUntil[i] - ctx.time);
@@ -404,9 +404,10 @@ export const plague = defineFamily('plague', {
         t.meter = v >= PZ_EVERY ? 1 : v / PZ_EVERY;
         if (v < PZ_EVERY) return;
         const S = st(ctx);
-        const k = ctx.targets(t, PZ_CANDIDATES, tbuf);
-        // The best target by the tower's mode that is not a carrier yet; if every candidate already carries,
-        // the best one that is ours is refreshed instead.
+        // Carriers are chosen with 'last' targeting whatever the tower's mode: the most recently entered enemy in
+        // range walks the whole range carrying its cloud. The first such enemy that is not a carrier yet; if every
+        // candidate already carries, the best one that is ours is refreshed instead.
+        const k = ctx.targets(t, PZ_CANDIDATES, tbuf, 'last');
         let done = false, own = -1;
         for (let j = 0; j < k; j++) {
           const e = tbuf[j];

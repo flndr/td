@@ -22,6 +22,23 @@ export const LANE_WAYPOINTS: readonly (readonly [number, number])[] = [[-1, LANE
 /** Rows beside the lane where towers can stand (one above, one below). */
 export const SLOT_ROWS: readonly number[] = [LANE_ROW - 1, LANE_ROW + 1];
 export const LANES = 4;
+
+/** Lane shapes (one for all lanes of a run). Straight: one run along LANE_ROW. U-turn: two runs on rows 4 and 6
+ *  joined at the right (the balance harness's U lane), so beams and splashes cross the lane twice. */
+export type LaneShape = 'straight' | 'u';
+export const SHAPES: readonly LaneShape[] = ['straight', 'u'];
+export interface ShapeDef {
+  name: string;
+  waypoints: readonly (readonly [number, number])[];
+  /** Rows shown (first, last) and the rows towers may stand on (tiles the lane does not use). */
+  rows: readonly [number, number];
+  slotRows: readonly number[];
+}
+export const SHAPE: Record<LaneShape, ShapeDef> = {
+  straight: { name: 'Straight', waypoints: [[-1, LANE_ROW], [10, LANE_ROW]], rows: [LANE_ROW - 1, LANE_ROW + 1], slotRows: [LANE_ROW - 1, LANE_ROW + 1] },
+  u: { name: 'U-turn', waypoints: [[-1, 4], [8, 4], [8, 6], [-1, 6]], rows: [3, 7], slotRows: [3, 5, 7] },
+};
+export function shapeOf(src: { shape?: LaneShape }): ShapeDef { return SHAPE[src.shape ?? 'straight'] ?? SHAPE.straight; }
 /** Default slot: next to the middle of the lane, above it. */
 export const DEFAULT_SLOT: readonly [number, number] = [4, LANE_ROW - 1];
 export const DT = 1 / 60;
@@ -56,6 +73,8 @@ export interface SourceConfig {
   even: boolean;
   repeat: boolean;
   seed: number;
+  /** Lane shape of every lane; absent = straight. */
+  shape?: LaneShape;
 }
 
 export function defaultSource(): SourceConfig {
@@ -78,6 +97,7 @@ export interface Schedule {
   last: number;
   totalHp: number;     // health + shields of the schedule (Splitter mites not counted)
   label: string;
+  shape: LaneShape;
 }
 
 type GameInternals = {
@@ -115,7 +135,7 @@ export function makeSchedule(src: SourceConfig): Schedule {
   const w = Math.max(1, Math.min(200, Math.round(src.wave)));
   const s = { ...src, wave: w };
   const def = s.mode === 'wave' ? makeWave(w) : customDef(s);
-  const ref = new Game({ seed: s.seed, waypoints: LANE_WAYPOINTS });
+  const ref = new Game({ seed: s.seed, waypoints: shapeOf(s).waypoints });
   const r = X(ref);
   r.lives = r.maxLives = 1e12;
   r.wave = w - 1;
@@ -148,7 +168,7 @@ export function makeSchedule(src: SourceConfig): Schedule {
   for (const e of out) totalHp += e.hp + e.shield;
   const worldAge = (s.ageOverride >= 0 ? s.ageOverride : worldAgeOfWave(w)) as AgeIx;
   const label = s.mode === 'wave' ? `Wave ${w}` : `${out.length} x ${s.kinds.map(streamKindName).join(' + ')} (wave ${w})`;
-  return { def, worldAge, spawns: out, last: out.length ? out[out.length - 1].t : 0, totalHp, label };
+  return { def, worldAge, spawns: out, last: out.length ? out[out.length - 1].t : 0, totalHp, label, shape: s.shape ?? 'straight' };
 }
 
 // ---------- towers ----------
@@ -358,7 +378,7 @@ export class Lane {
   /** New game, towers rebuilt from their configs, stream back at its start. */
   reset(cfgs: TowerConfig[], sched = this.sched, repeat = this.repeat, meta = this.meta): void {
     this.sched = sched; this.repeat = repeat; this.meta = meta;
-    const g = new Game({ seed: 4242, waypoints: LANE_WAYPOINTS, fx: this.fx(), meta });
+    const g = new Game({ seed: 4242, waypoints: SHAPE[sched.shape].waypoints, fx: this.fx(), meta });
     this.game = g;
     const x = X(g);
     x.techLevel = 5;

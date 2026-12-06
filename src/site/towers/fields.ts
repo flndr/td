@@ -14,6 +14,16 @@ export interface Field {
   show(v: number): string;
   /** Larger is better (for the compare view's highlight); false: smaller is better. */
   up: boolean;
+  /** A short note shown beside the value ("up to 8 targets"). */
+  extra?(s: StatView): string | null;
+}
+
+/** "up to N targets" beside a one-target figure; nothing when a shot hurts one enemy. Never multiplied in. */
+export function hitsNote(s: StatView): string | null {
+  const h = (s as StatView & { hits?: number }).hits;
+  if (h === undefined || !(h > 1)) return null;
+  if (!Number.isFinite(h)) return 'everything in its field';
+  return `up to ${num(h)} targets`;
 }
 
 const pct = (v: number) => Math.round(v * 100) + '%';
@@ -49,7 +59,7 @@ function own(f: TowerId): Field[] {
     out.push({ key: 'dmg', label: dmgLabel(f), value: (s) => s.dmg, show: num, up: true });
     out.push({ key: 'rate', label: rateLabel(f), value: (s) => s.rate, show: perSec, up: true });
     out.push({ key: 'range', label: 'Range', value: (s) => s.range, show: tiles, up: true });
-    out.push({ key: 'dps', label: 'Damage per second', value: (s) => (s.dpsKnown === false || !(s.dps > 0) ? null : s.dps), show: num, up: true });
+    out.push({ key: 'dps', label: 'Damage per second to one target', value: (s) => (s.dpsKnown === false || !(s.dps > 0) ? null : s.dps), show: num, up: true, extra: hitsNote });
   }
   switch (f) {
     case 'shooter':
@@ -58,7 +68,6 @@ function own(f: TowerId): Field[] {
       break;
     case 'bombard':
       out.push({ key: 'radius', label: 'Blast radius', value: (s) => s.radius, show: tiles, up: true });
-      out.push({ key: 'falloff', label: 'Full damage to', value: (s) => s.falloff ?? null, show: (v) => num(v) + ' enemies', up: true });
       break;
     case 'snare':
       out.push({ key: 'slow', label: 'Slow', value: (s) => s.slow, show: pct, up: true });

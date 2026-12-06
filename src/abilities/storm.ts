@@ -104,7 +104,7 @@ const gen = new Int32Array(MAX_HITS);
 const parent = new Int32Array(MAX_HITS);
 const firstChild = new Int32Array(MAX_HITS);
 const drawn = new Uint8Array(MAX_HITS);
-const chosen = new Int32Array(Math.max(1, FORK_SPLIT, TREE_FIRST)); // children picked per node (split from the data)
+const chosen = new Int32Array(Math.max(1, FORK_SPLIT, TREE_FIRST) + 1); // children per node (split + Static Charge's extra jump)
 const sparkPts: number[] = new Array<number>(BOLT_PTS * 2).fill(0);
 /** Exact-length point arrays, one per polyline length (renderers read points.length): no allocation per shot. */
 const BOLT_BUF: number[][] = [];
@@ -179,7 +179,9 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   if (tree && TREE_FALLOFF < loss) loss = TREE_FALLOFF;
   if (CLAP_FALLOFF < loss && hasTier(t, 'storm.thunder.1')) loss = CLAP_FALLOFF;
   const step = 1 - loss;
-  const cap = shotCap(t);
+  const forkClap = fork && hasTier(t, 'storm.thunder.1') && CLAP_DMG > 0;
+  let cap = shotCap(t);
+  const statik = hasTier(t, 'storm.static.2'); // Static Charge: a node this Storm Charged jumps once more
   const jump = t.s.jump ?? 1.6;
   const reach = maxReach(jump);
   let leapLeft = leap;
@@ -190,7 +192,8 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   let len = 1;
   for (let head = 0; head < len && len < cap; head++) {
     const cur = nodes[head];
-    const k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
+    let k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
+    if (statik && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { k++; if (cap < MAX_HITS) cap++; }
     const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
     let nc = 0;
     // Leaping Arc: once per shot the first jump of a node prefers an enemy on another lane row
@@ -232,6 +235,8 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
     if (!ctx.canHit()) break;
     let f = 1;
     if (step < 1) { f = Math.pow(step, gen[i]); if (f < FALLOFF_MIN) f = FALLOFF_MIN; }
+    // Fork + Thunderclap: Thunderclap's damage multiplier rides on the first strike only (gen 0), not on the tree
+    if (forkClap && gen[i] > 0) f /= CLAP_DMG;
     ctx.hurt(nodes[i], dmg * f, t, F_CRIT);
     hits++;
   }

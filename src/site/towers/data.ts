@@ -34,8 +34,12 @@ function refill(g: Game): void { (g as unknown as Internals).gold = GOLD; }
 /** The world caught up with the tower: its Advance is priced as for a tower at most one age ahead. */
 function worldAt(g: Game, age: AgeIx): void { (g as unknown as Internals).worldAge = age; }
 
+/** A tower's stats with dps and dpsKnown, as the game's pick cards build them, plus `hits`: up to how many enemies
+ *  one shot hurts (GameApi.hitsPerShot; Infinity for a field; 1 when the game does not say). */
+export type Stats = StatView & { hits: number };
+
 export interface FormState {
-  stats: StatView;           // the tower's stats with dps and dpsKnown, as the game's pick cards build them
+  stats: Stats;
   spent: number;             // gold put into the tower so far (build, upgrades, Advances)
   lv: [number, number, number];
   /** Price of the next level of each track (NaN when the track is at its cap). */
@@ -66,8 +70,9 @@ export interface FamilyForms {
   rows: FormRow[];
 }
 
-function view(g: Game, t: Tower): StatView {
-  return { ...t.s, dps: g.dps(t), dpsKnown: g.dpsKnown(t) };
+function view(g: Game, t: Tower): Stats {
+  const api = g as { hitsPerShot?(t: Tower): number };
+  return { ...t.s, dps: g.dps(t), dpsKnown: g.dpsKnown(t), hits: api.hitsPerShot ? api.hitsPerShot(t) : 1 };
 }
 
 function state(g: Game, t: Tower): FormState {

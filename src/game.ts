@@ -1286,7 +1286,8 @@ export class Game implements GameApi {
   }
 
   private speedOf(e: EnemyX): number {
-    if (this.full) return e.speed; // the capped swarm pushes through crowd control
+    // the capped swarm pushes through crowd control: slows count at half strength, freezes not at all (fourth pass)
+    if (this.full) return e.speed * (this.time < e.slowUntil ? 1 - 0.5 * Math.min(e.slow, MAX_SLOW) : 1);
     if (this.time < e.frozenUntil) return 0;
     return e.speed * (this.time < e.slowUntil ? 1 - Math.min(e.slow, MAX_SLOW) : 1);
   }

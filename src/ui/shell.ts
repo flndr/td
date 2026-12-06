@@ -59,6 +59,12 @@ const sum3 = (p: readonly number[]): number => p[0] + p[1] + p[2];
 const pathLen = (type: TowerId, p: number): number => FAMILY_ABILITIES[type].paths[p].tiers.length;
 const ageName = (a: number): string => AGES[Math.max(0, Math.min(5, a))].name.replace(/ Age$/, '');
 
+/** Beside a DPS figure (single target), how many enemies one shot reaches now; never multiplied with it. */
+function withReach(segs: CardNumberSeg[], reach: string): CardNumberSeg[] {
+  if (!reach || !segs.some((sg) => sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))) return segs;
+  return [...segs, { kind: 'text', text: `DPS is per target; now ${reach}` }];
+}
+
 /** withDps: the sheet shows DPS figures at all (false on every card as soon as one card's figure is unknown). */
 function segsOf(card: PickCard | null, withDps: boolean): CardNumberSeg[] {
   if (!card || !card.tierId) return [];
@@ -724,7 +730,8 @@ export function startApp(impl: Impl): void {
     }
     // One rule for the whole sheet: if any card's DPS is unknown (before or after), no card shows a DPS figure.
     const sheetDps = cards.every((c) => !c.tierId || (c.before.dpsKnown !== false && c.after.dpsKnown !== false));
-    const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : segsOf(cards[p] ?? null, sheetDps))) as PickOffer['numbers'];
+    const reach = reachNote(t, '');
+    const numbers = [0, 1, 2].map((p) => (current && slotIx(current) === p ? [] : withReach(segsOf(cards[p] ?? null, sheetDps), reach))) as PickOffer['numbers'];
     const aq = forAdvance ? game.advanceQuote(t) : null;
     const age = (forAdvance ? Math.min(5, t.age + 1) : t.age) as AgeIx;
     const moreAfter = reason === 'change' ? 0 : (forAdvance && age > game.techLevel ? 1 : 0) + game.pendingEpic;
@@ -1427,10 +1434,10 @@ export function startApp(impl: Impl): void {
     if (!t || !TIERS[tierId as TierId]) return [];
     const vars: Record<string, number> = { ...(t.s as unknown as Record<string, number>), dps: game.dps(t), wave: game.wave };
     const segs = fillCardNumbers(cardLine(tierId as TierId, vars).replace(/→/g, '->').replace(/ · /g, ';'), {});
-    return game.dpsKnown?.(t) === false ? segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))) : segs;
+    const out = game.dpsKnown?.(t) === false ? segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))) : segs;
+    return withReach(out, reachNote(t, ''));
   };
   S.refHelpers.numbers = numbersFor;
-  S.refHelpers.reach = (id: number) => { const t = towerById(id); return t ? reachNote(t, '').trim() : ''; };
   S.refHelpers.tower = (id: number) => {
     const t = towerById(id);
     return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], age: t.age } : null;

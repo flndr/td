@@ -373,9 +373,15 @@ export function createModel(catalog: Catalog) {
     ({ id: def.id, label: def.label, value, text: formatStat(def, value), conditional: !!def.conditional });
 
   const mechanicText = (def: MechanicDef, b: TowerBuild, stats: Record<StatId, number>) =>
-    def.text.replace(/\{([^{}]+)\}/g, (all, id: string) => {
+    def.text.replace(/\{([^{}]+)\}/g, (all, id: string, at: number, text: string) => {
       const sd = statDef(id, b);
-      return sd ? formatStat(sd, stats[id] ?? sd.base ?? 0) : all;
+      if (!sd) return all;
+      const value = stats[id] ?? sd.base ?? 0;
+      // "{arc.share}%" with a stat whose unit is '%': the text already writes the unit, so print the number only.
+      const rest = text.slice(at + all.length).trimStart();
+      const unit = (sd.unit ?? '').trim();
+      const dup = !!unit && rest.startsWith(unit) && !(/^[a-z]/i.test(unit) && /^[a-z]/i.test(rest.charAt(unit.length)));
+      return formatStat(dup ? { ...sd, unit: '' } : sd, value);
     });
 
   const sheet = (b: TowerBuild): Sheet => {

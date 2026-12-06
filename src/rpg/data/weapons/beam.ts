@@ -83,7 +83,7 @@ const mechanics: MechanicDef[] = [
     text: 'A narrow white-hot beam: focus builds at {beam.focusRate} up to +{beam.focusMax}, but a new target always starts from zero.',
     stats: ['beam.focusRate', 'beam.focusMax'] },
   { id: 'beam.pulsedLaser', name: 'Pulsed Laser',
-    text: 'The beam stores its energy and fires it as {rate} heavy pulses: each one hit carrying everything stored since the last.',
+    text: 'The beam stores its energy and fires it in heavy pulses ({rate}), each one hit carrying everything stored since the last.',
     stats: ['rate', 'damage'] },
 ];
 
@@ -240,10 +240,10 @@ const primary: NodeDef[] = [
     requires: [{ tree: 'p:beam', path: 'pulse', points: 8 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.pulsedLaser'],
     ranks: [{
-      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x1.3, crit damage +0.5x; 1 hit a second instead of 10.',
+      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x1.2, crit damage +0.5x; 1 hit a second instead of 10.',
       mods: [
         { stat: 'rate', op: 'mul', value: 0.1 },
-        { stat: 'damage', op: 'mul', value: 1.3 },
+        { stat: 'damage', op: 'mul', value: 1.2 },
         { stat: 'critMult', op: 'add', value: 0.5 },
       ],
     }],
@@ -676,10 +676,9 @@ const railgun: PairDef = {
     { id: 'x:beam+railgun/endless-line', kind: 'hybridKeystone', name: 'Endless Line', glyph: 'pierce', col: 1.5, row: 2,
       requires: [LV_HYBRID, { tree: 'p:beam', points: 8 }, { tree: 's:railgun', points: 4 }, { tree: 'x:beam+railgun', points: 4 }], cost: [5],
       exclusive: 'x:beam+railgun/keystone',
-      ranks: [{ text: 'The beam pierces up to 10 more enemies on the line, each for +30% more. Focus no longer builds.',
+      ranks: [{ text: 'The beam pierces 6 more enemies, down the whole line. Focus no longer builds.',
         mods: [
-          { stat: 'beam+railgun.pierceCount', op: 'add', value: 10 },
-          { stat: 'beam+railgun.pierceShare', op: 'add', value: 30 },
+          { stat: 'beam+railgun.pierceCount', op: 'add', value: 6 },
           { stat: 'beam.focusMax', op: 'mul', value: 0 },
         ] }],
       tradeoff: 'A lance down the whole line, but no ramp at all: weak against a lone boss.' },

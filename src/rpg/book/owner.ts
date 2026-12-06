@@ -112,3 +112,14 @@ export function ownerNameElsewhere(pair: PairId, name: string | undefined): Owne
 export interface Ruling { topic: string; ruling: string }
 export const RULINGS: Ruling[] = tableRows(section(vision, /^## Lead's rulings/)).filter((r) => r.length >= 2).map((r) => ({ topic: clean(r[0]), ruling: clean(r[1]) }));
 export const ruling = (topic: string): string | null => RULINGS.find((r) => r.topic.toLowerCase() === topic.toLowerCase())?.ruling ?? null;
+
+/* ---------- VISION.md: the idea ---------- */
+
+export const VISION_LINE = section(vision, /^## The game in one sentence/).trim().replace(/\s+/g, ' ');
+/** The pillars: bold title and the rest of the paragraph. */
+export const PILLARS: { title: string; text: string }[] = section(vision, /^## Pillars/)
+  .split(/\n(?=\d+\.\s)/).map((p) => p.trim()).filter((p) => /^\d+\./.test(p))
+  .map((p) => {
+    const m = /^\d+\.\s+\*\*(.+?)\*\*\s*([\s\S]*)$/.exec(p.replace(/\s+/g, ' '));
+    return m ? { title: m[1], text: m[2] } : { title: '', text: p };
+  });

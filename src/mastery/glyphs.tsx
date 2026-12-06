@@ -8,7 +8,7 @@ const S = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-l
 type G = { size?: number; class?: string };
 
 function svg(body: JSX.Element, { size = 20, class: cls }: G): JSX.Element {
-  return <svg class={'mg' + (cls ? ' ' + cls : '')} width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false">{body}</svg>;
+  return <svg class={'mt-mg' + (cls ? ' ' + cls : '')} width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false">{body}</svg>;
 }
 
 /* ---------- lanes (by mastery id) ---------- */

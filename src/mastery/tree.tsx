@@ -55,7 +55,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
   const lane = TREE.lane[n.lane];
   const r = g.r;
   const big = mode === 'bands';
-  const cls = `nd nd-${n.kind} is-${st.state}` + (st.near ? ' is-near' : '') + (sel ? ' is-sel' : '') + (onRoute ? ' is-route' : '') + (isFresh ? ' is-fresh' : '')
+  const cls = `mt-nd mt-nd-${n.kind} is-${st.state}` + (st.near ? ' is-near' : '') + (sel ? ' is-sel' : '') + (onRoute ? ' is-route' : '') + (isFresh ? ' is-fresh' : '')
     + (n.kind === 'tier' && n.last ? ' is-cap' : '');
   const style: Record<string, string> = { '--c': lane.colour };
   if (n.kind === 'synergy') style['--c2'] = TREE.lane[n.laneB].colour;
@@ -64,27 +64,27 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
   if (n.kind === 'core') {
     inner = (
       <>
-        <circle class="nd-body" r={r} />
-        <circle class="nd-in" r={r - (big ? 5 : 4)} />
-        <text class="nd-num" y={big ? 5.2 : 4.6} font-size={big ? 15 : 13}>{numeral(n.grade)}</text>
+        <circle class="mt-nd-body" r={r} />
+        <circle class="mt-nd-in" r={r - (big ? 5 : 4)} />
+        <text class="mt-nd-num" y={big ? 5.2 : 4.6} font-size={big ? 15 : 13}>{numeral(n.grade)}</text>
       </>
     );
   } else if (n.kind === 'tier') {
     const s = big ? 19 : 16;
     inner = (
       <>
-        {n.last && <circle class="nd-capring" r={r + (big ? 3.4 : 3)} />}
-        <circle class="nd-body" r={r} />
-        <g class="nd-glyph" transform={`translate(${-s / 2} ${-s / 2})`}><PathGlyph id={n.pathId} size={s} /></g>
+        {n.last && <circle class="mt-nd-capring" r={r + (big ? 3.4 : 3)} />}
+        <circle class="mt-nd-body" r={r} />
+        <g class="mt-nd-glyph" transform={`translate(${-s / 2} ${-s / 2})`}><PathGlyph id={n.pathId} size={s} /></g>
       </>
     );
   } else {
     const [a, b] = hexHalves(r, big);
     inner = (
       <>
-        <path class="nd-body nd-ha" d={a} />
-        <path class="nd-body nd-hb" d={b} />
-        <text class="nd-num" y={big ? 3.8 : 3.5} font-size={big ? 10.5 : 10}>{numeral(n.rank - 1)}</text>
+        <path class="mt-nd-body mt-nd-ha" d={a} />
+        <path class="mt-nd-body mt-nd-hb" d={b} />
+        <text class="mt-nd-num" y={big ? 3.8 : 3.5} font-size={big ? 10.5 : 10}>{numeral(n.rank - 1)}</text>
       </>
     );
   }
@@ -97,19 +97,19 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, price }: {
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapNode(n.id); } }}
       onMouseEnter={() => { if (wide.value && selected.value !== n.id) hovered.value = n.id; }}
       onMouseLeave={() => { if (hovered.value === n.id) hovered.value = null; }}>
-      <rect class="nd-hit" x={-half} y={-half} width={half * 2} height={half * 2} />
-      <circle class="nd-halo" r={r + (big ? 5 : 4)} />
-      {onRoute && <circle class="nd-routering" r={r + (big ? 5 : 4.5)} />}
+      <rect class="mt-nd-hit" x={-half} y={-half} width={half * 2} height={half * 2} />
+      <circle class="mt-nd-halo" r={r + (big ? 5 : 4)} />
+      {onRoute && <circle class="mt-nd-routering" r={r + (big ? 5 : 4.5)} />}
       {inner}
       {st.state === 'buy' && (
-        <g class="nd-badge" transform={`translate(${bo} ${-bo})`}>
+        <g class="mt-nd-badge" transform={`translate(${bo} ${-bo})`}>
           <circle r={br} />
           <text y={big ? 3.3 : 2.9} font-size={big ? 9.5 : 8.4}>{price}</text>
         </g>
       )}
       {sel && (() => {
         const k = r + (big ? 8 : 7), t = big ? 7 : 6;
-        return <path class="nd-sel" d={`M${-k} ${-k + t}V${-k}H${-k + t}M${k - t} ${-k}H${k}V${-k + t}M${k} ${k - t}V${k}H${k - t}M${-k + t} ${k}H${-k}V${k - t}`} />;
+        return <path class="mt-nd-sel" d={`M${-k} ${-k + t}V${-k}H${-k + t}M${k - t} ${-k}H${k}V${-k + t}M${k} ${k - t}V${k}H${k - t}M${-k + t} ${k}H${-k}V${k - t}`} />;
       })()}
     </g>
   );
@@ -140,20 +140,20 @@ export function TreeView(): JSX.Element {
     const isRoute = route.has(k.to) && (route.has(k.from) || a);
     if (a && z) {
       const isFresh = fr.has(k.to) || fr.has(k.from);
-      lit.push(<path key={k.key + 'g'} class={`lk-glow lk-${k.kind}`} d={k.d} style={{ '--c': colour }} />);
-      lit.push(<path key={k.key} class={`lk lk-${k.kind} is-lit` + (isFresh ? ' is-fresh' : '')} d={k.d} style={{ '--c': colour }} pathLength={isFresh ? 1 : undefined} />);
+      lit.push(<path key={k.key + 'g'} class={`mt-lk-glow mt-lk-${k.kind}`} d={k.d} style={{ '--c': colour }} />);
+      lit.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-lit` + (isFresh ? ' is-fresh' : '')} d={k.d} style={{ '--c': colour }} pathLength={isFresh ? 1 : undefined} />);
     } else if (isRoute) {
-      hot.push(<path key={k.key} class={`lk lk-${k.kind} is-route`} d={k.d} />);
+      hot.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-route`} d={k.d} />);
     } else if (a && st.get(k.to)?.state === 'buy') {
-      dim.push(<path key={k.key} class={`lk lk-${k.kind} is-next`} d={k.d} style={{ '--c': colour }} />);
+      dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind} is-next`} d={k.d} style={{ '--c': colour }} />);
     } else {
-      dim.push(<path key={k.key} class={`lk lk-${k.kind}`} d={k.d} />);
+      dim.push(<path key={k.key} class={`mt-lk mt-lk-${k.kind}`} d={k.d} />);
     }
   }
 
   return (
-    <div class={`tr tr-${mode}`} style={{ '--tr-w': String(L.w), '--tr-h': String(L.h) }}>
-      <svg ref={svgRef} class="tr-svg" viewBox={`0 0 ${L.w} ${L.h}`} role="group" aria-label="Mastery tree"
+    <div class={`mt-tr mt-tr-${mode}`} style={{ '--tr-w': String(L.w), '--tr-h': String(L.h) }}>
+      <svg ref={svgRef} class="mt-tr-svg" viewBox={`0 0 ${L.w} ${L.h}`} role="group" aria-label="Mastery tree"
         onClick={() => { selected.value = null; }}>
         <defs>
           <pattern id="tr-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -166,13 +166,13 @@ export function TreeView(): JSX.Element {
           const lane = TREE.lane[lg.id];
           const on = own.has(lane.core[0].id);
           return (
-            <g key={lg.id} id={`lane-${lg.id}`} class={'ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
-              <rect class="ln-plate" x={lg.x} y={lg.y} width={lg.w} height={lg.h} rx={bands ? 9 : 10} />
+            <g key={lg.id} id={`lane-${lg.id}`} class={'mt-ln' + (on ? ' is-on' : '')} style={{ '--c': lane.colour }}>
+              <rect class="mt-ln-plate" x={lg.x} y={lg.y} width={lg.w} height={lg.h} rx={bands ? 9 : 10} />
               {bands
-                ? <rect class="ln-edge" x={lg.x} y={lg.y + 8} width="3" height={lg.h - 16} rx="1.5" />
-                : <rect class="ln-edge" x={lg.x + 10} y={lg.y} width={lg.w - 20} height="3" rx="1.5" />}
-              <path class="sp-case" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
-              <path class="sp-bore" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
+                ? <rect class="mt-ln-edge" x={lg.x} y={lg.y + 8} width="3" height={lg.h - 16} rx="1.5" />
+                : <rect class="mt-ln-edge" x={lg.x + 10} y={lg.y} width={lg.w - 20} height="3" rx="1.5" />}
+              <path class="mt-sp-case" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
+              <path class="mt-sp-bore" d={`M${lg.spine.x1} ${lg.spine.y1}L${lg.spine.x2} ${lg.spine.y2}`} />
             </g>
           );
         })}
@@ -184,8 +184,8 @@ export function TreeView(): JSX.Element {
         {/* columns of a world age the world has not reached */}
         {L.grades.filter((g) => AGE_OF_GRADE[g.grade] > b.worldAge).map((g) => (
           bands
-            ? <rect key={g.grade} class="tr-aged" x={g.a} y={0} width={g.b - g.a} height={L.h} />
-            : <rect key={g.grade} class="tr-aged" x={L.across.a} y={g.a} width={L.w - L.across.a} height={g.b - g.a} />
+            ? <rect key={g.grade} class="mt-tr-aged" x={g.a} y={0} width={g.b - g.a} height={L.h} />
+            : <rect key={g.grade} class="mt-tr-aged" x={L.across.a} y={g.a} width={L.w - L.across.a} height={g.b - g.a} />
         ))}
 
         {/* wide screens: the grade numerals and the ages down the left edge */}
@@ -194,11 +194,11 @@ export function TreeView(): JSX.Element {
           const locked = grp.age > b.worldAge;
           const name = (MASTERY_RULES.worldAges[grp.age]?.name ?? '').toUpperCase();
           return (
-            <g key={grp.from} class={'ax' + (locked ? ' is-locked' : '')}>
-              <path class="ax-brace" d={`M40 ${a + 6}H36V${z - 6}H40`} />
-              <text class="ax-age" transform={`translate(12 ${(a + z) / 2}) rotate(-90)`}
+            <g key={grp.from} class={'mt-ax' + (locked ? ' is-locked' : '')}>
+              <path class="mt-ax-brace" d={`M40 ${a + 6}H36V${z - 6}H40`} />
+              <text class="mt-ax-age" transform={`translate(12 ${(a + z) / 2}) rotate(-90)`}
                 textLength={textWidth(name, 10.5) * 1.3 > z - a - 16 ? z - a - 16 : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
-              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="ax-num" x={27} y={g.c + 4}>{numeral(g.grade)}</text>)}
+              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="mt-ax-num" x={27} y={g.c + 4}>{numeral(g.grade)}</text>)}
             </g>
           );
         })}
@@ -210,12 +210,12 @@ export function TreeView(): JSX.Element {
             ? `Core ${numeral(grade - 1)} · ${pts(spentLanes[lg.id])}`
             : `Install: ${pts(cost(b, lane.core[0].id))}`;
           return (
-            <g key={lg.id} class={'lh' + (grade ? ' is-on' : '')} style={{ '--c': lane.colour }}>
-              <g class="lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
+            <g key={lg.id} class={'mt-lh' + (grade ? ' is-on' : '')} style={{ '--c': lane.colour }}>
+              <g class="mt-lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
                 <LaneGlyph id={lg.id} size={bands ? 17 : 19} />
               </g>
-              <text class="lh-title" x={lg.title.x} y={lg.title.y}>{lane.title.toUpperCase()}</text>
-              <text class="lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
+              <text class="mt-lh-title" x={lg.title.x} y={lg.title.y}>{lane.title.toUpperCase()}</text>
+              <text class="mt-lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
               {lg.paths.map((pl) => {
                 const p = lane.paths.find((q) => q.id === pl.id)!;
                 const has = p.tiers.some((t) => own.has(t.id));
@@ -223,8 +223,8 @@ export function TreeView(): JSX.Element {
                 const w = textWidth(p.name, size);
                 const squeeze = w > pl.max ? pl.max : undefined;
                 return pl.rotate
-                  ? <text key={pl.id} class={'pl' + (has ? ' is-on' : '')} transform={`translate(${pl.x + 3.6} ${pl.y}) rotate(-90)`} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>
-                  : <text key={pl.id} class={'pl' + (has ? ' is-on' : '')} x={pl.x} y={pl.y + 3.5} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>;
+                  ? <text key={pl.id} class={'mt-pl' + (has ? ' is-on' : '')} transform={`translate(${pl.x + 3.6} ${pl.y}) rotate(-90)`} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>
+                  : <text key={pl.id} class={'mt-pl' + (has ? ' is-on' : '')} x={pl.x} y={pl.y + 3.5} textLength={squeeze} lengthAdjust="spacingAndGlyphs">{p.name}</text>;
               })}
             </g>
           );
@@ -266,11 +266,11 @@ function Tip({ svg, layout }: { svg: { current: SVGSVGElement | null }; layout: 
     : n.kind === 'tier' ? `${lane.title} · ${lane.paths[n.path].name} ${numeral(n.tier - 1)}`
       : `Synergy ${numeral(n.rank - 1)} · ${lane.title} + ${TREE.lane[n.laneB].title}`;
   return (
-    <div class={'tip' + (flip ? ' is-flip' : '') + (below ? ' is-below' : '')} style={{ left: `${x}px`, top: `${y + (below ? g.r * k + 12 : -g.r * k - 12)}px`, '--c': lane.colour }}>
+    <div class={'mt-tip' + (flip ? ' is-flip' : '') + (below ? ' is-below' : '')} style={{ left: `${x}px`, top: `${y + (below ? g.r * k + 12 : -g.r * k - 12)}px`, '--c': lane.colour }}>
       <b>{n.name}</b>
-      <span class="tip-where">{where}</span>
-      <span class="tip-line">{n.line}</span>
-      <span class={`tip-state is-${st.state}`}>
+      <span class="mt-tip-where">{where}</span>
+      <span class="mt-tip-line">{n.line}</span>
+      <span class={`mt-tip-state is-${st.state}`}>
         {st.state === 'owned' ? 'Installed' : st.state === 'buy' ? `Buy for ${pts(cost(b, id))}` : <><LockI size={12} /> {reasonText(st.check.reasons[0])}</>}
       </span>
     </div>
@@ -283,7 +283,7 @@ export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?:
   const dx = 5, dy = 5.6, laneW = dx * 4 + 5.5;
   const w = TREE.lanes.length * laneW - 2.5, h = dy * 6 + 0.4;
   return (
-    <svg class="mini" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label ?? 'The shape of this build in the tree'}>
+    <svg class="mt-mini" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label ?? 'The shape of this build in the tree'}>
       {TREE.lanes.map((l, i) => {
         const x0 = i * laneW;
         return (
@@ -293,7 +293,7 @@ export function MiniTree({ nodes, label }: { nodes: ReadonlySet<string>; label?:
               <rect key={t.id} class={nodes.has(t.id) ? 'is-on' : ''} x={x0 + (p.ix + 1) * dx + 0.5} y={t.column * dy + 0.6} width={dx - 1.8} height={dy - 1.8} rx="1" />
             )))}
             {TREE.synergies.filter((s) => s.lane === l.id).map((s) => (
-              <circle key={s.id} class={'mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} cx={x0 + 4 * dx + 2} cy={s.column * dy + 2.5} r="1.5" />
+              <circle key={s.id} class={'mt-mini-syn' + (nodes.has(s.id) ? ' is-on' : '')} cx={x0 + 4 * dx + 2} cy={s.column * dy + 2.5} r="1.5" />
             ))}
           </g>
         );

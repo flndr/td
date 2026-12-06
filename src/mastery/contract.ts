@@ -110,6 +110,75 @@ export interface CoreText { name: string; line: string }
 //    rising. When the next age raises the cap, overdrive levels bought earlier hand over their points (rule 1),
 //    so nothing is wasted and there is no reason to hoard gold before an age change.
 
+// ---------------------------------------------------------------------------------------------------------------
+// The machine as a character (player's order of 2026-12-06): every machine has a character sheet like in a
+// role-playing game, every node and every item shows what it changes on that sheet before it is bought, and the
+// perks picked during a run are items that are fitted to a machine.
+
+/** One line of a machine's character sheet. */
+export interface StatLine {
+  key: string;                  // stable id, unique in its section: 'damage', 'rate', 'range', 'slow', 'income' ...
+  label: string;                // plain words: 'Damage per shot', 'Shots per second'
+  value: number;                // the number itself, for comparing before and after
+  text: string;                 // the number as shown: '1,240', '4.8/s', '+35%', '2.4 tiles', 'up to 3'
+  better: 'higher' | 'lower' | 'none'; // which direction is an improvement (colours the change)
+  note?: string;                // one short sentence shown on demand ('per target, before armour')
+}
+/** Something a machine does that is not a number: a tier's or synergy's or item's effect in one line. */
+export interface SheetEffect { id: string; name: string; text: string; source: 'tier' | 'synergy' | 'item' | 'core' }
+/** A block of the sheet: the machine itself, one per installed mastery, the items, the synergies. */
+export interface SheetSection {
+  id: string;                   // 'machine' | a MasteryId | 'items' | 'synergies'
+  title: string;                // 'Machine', 'Gun III', 'Items', 'Couplings'
+  mastery?: MasteryId;
+  lines: readonly StatLine[];
+  effects: readonly SheetEffect[];
+}
+export interface MachineSheet {
+  /** The three to five figures that sum the machine up (shown big at the top). */
+  headline: readonly StatLine[];
+  sections: readonly SheetSection[];
+  /** Item slots of the machine, in order; null = an empty slot. */
+  items: readonly (ItemId | null)[];
+}
+/** What a purchase or a fitting would change: the sheet as it is and as it would be. The screens compare the
+ *  two line by line (by section id and key) and highlight every difference; a section, line or effect that
+ *  exists only in `after` is new. A node or item that changes nothing visible on the sheet is a bug. */
+export interface SheetOffer { before: MachineSheet; after: MachineSheet }
+
+export type ItemId = string;
+export type ItemRarity = 'common' | 'rare' | 'epic';
+/** An item: what a perk pick gives since the rework. Fitted to one machine, it affects that machine only. */
+export interface ItemDef {
+  id: ItemId;
+  name: string;
+  rarity: ItemRarity;
+  line: string;                 // one sentence for the card (<= 90 characters)
+  rule: string;                 // the full rule in plain words, with its numbers written out
+  numbers: Readonly<Record<string, number>>;
+  /** The lane it works on, when it only does something for one mastery (the machine must run that lane). */
+  mastery?: MasteryId;
+  /** 'fit' = takes a slot on a machine; 'use' = used up from the stash at once (no machine). */
+  kind: 'fit' | 'use';
+  /** The old perk whose effect it carries (src/config.ts PERKS), so the simulation can reuse it. */
+  perk?: string;
+}
+export interface ItemRules {
+  /** A machine has slotsAtLevel.filter(l => level >= l).length item slots, e.g. [1, 10, 20, 40, 60]. */
+  slotsAtLevel: readonly number[];
+  /** Seconds the machine's weapons pause after an item is taken off it (0 = none). Fitting is always free. */
+  unfitPause: number;
+  /** May the same item be fitted twice on one machine? */
+  stackOnOneMachine: boolean;
+}
+// Items, version 0 (lead's ruling; the design fills in data/items.ts and may ask to change these):
+// 1. The pick of one out of three that a level-up of the player gives is now a pick of ITEMS. The picked item
+//    goes into the stash (the run's inventory).
+// 2. An item of kind 'fit' is fitted into a free slot of a machine and works for that machine only (all its
+//    modules, or the modules of one lane). It can be taken off again and fitted elsewhere.
+// 3. An item of kind 'use' is used from the stash and is gone.
+// 4. The sheet shows fitted items, and an item's SheetOffer shows what fitting it to this machine would change.
+
 /** Layered pictures of the machine for the preview's portrait (owner: the machine art). All layers of one
  *  frame share one canvas and camera; draw the chassis first, then the owned masteries' modules in `order`. */
 export interface MachineArt {

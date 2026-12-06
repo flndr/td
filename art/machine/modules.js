@@ -6,30 +6,39 @@ import { palette, xcyl, zcyl, zring, xring, piston } from './lib.js';
 import { HP } from './chassis.js';
 const { THREE } = K;
 
-export function module(frame, m, bold = false) {
+/**
+ * Build a module in chassis coordinates. o: { board (board layout and bold role paint), t (0..1, idle loop time) }.
+ */
+export function module(frame, m, o = {}) {
   let P = palette(frame);
   // board version: the module's dark parts take a deep shade of its role colour, so it reads as a colour block
-  if (bold) { const c = new THREE.Color(K.ROLE_PAINT[m]).multiplyScalar(0.55).getHex(); P = { ...P, dark: K.paint(c, { panels: 0, rough: 0.55 }) }; }
+  if (o.board) { const c = new THREE.Color(K.ROLE_PAINT[m]).multiplyScalar(0.55).getHex(); P = { ...P, dark: K.paint(c, { panels: 0, rough: 0.55 }) }; }
+  P = { ...P, board: !!o.board, t: o.t ?? 0 };
   return BUILD[m](P, frame);
 }
 
 /** Masteries whose module aims at its target (16 facings on the board). */
 export const TURNING = ['shooter', 'bombard', 'marksman', 'storm'];
-/** Pivot about which the board version of a module is enlarged, and by how much. */
+/** Masteries whose module has a short idle loop on the board. */
+export const ANIMATED = ['treasury', 'rally', 'snare', 'plague'];
+/** Board: pivot (hard point) about which a module is enlarged, and the factor for the large and the small size. */
 const BOARD_GROW = {
-  shooter: [[-0.3, 0.5, 0], 1.6], marksman: [[0.3, 0.5, 0], 1.5], bombard: [[-0.16, 0.6, -0.21], 1.65],
-  storm: [[0.26, 0.6, -0.07], 1.5], rally: [[-0.02, 0.4, -0.25], 1.25], snare: [[-0.3, 0.055, -0.07], 1.45],
-  treasury: [[-0.06, 0.055, 0.27], 1.3], plague: [[0.26, 0.055, 0.12], 1.5],
+  shooter: [[-0.3, 0.5, 0], 1.85, 1.0], marksman: [[0.3, 0.5, 0], 1.75, 1.0], bombard: [[-0.24, 0.6, 0.02], 2.0, 1.1],
+  storm: [[0.26, 0.6, -0.07], 1.75, 1.0], rally: [[-0.02, 0.4, -0.25], 1.35, 1.0], snare: [[-0.27, 0.055, 0.15], 1.75, 1.0],
+  treasury: [[0.0, 0.055, 0.28], 1.55, 0.95], plague: [[0.29, 0.055, 0.1], 1.75, 1.0],
 };
+/** Board: where the module sits instead of its portrait place (added before enlarging). */
+const BOARD_MOVE = { treasury: [0.06, 0, -0.02], plague: [0.01, 0, -0.04] };
 /**
  * A module with its parts named: { root, turn (the aiming Group, nose +Z, pivot at its origin; or null), muzzle }.
- * opts.board: enlarge the module about its hard point for the board (BOARD_GROW).
+ * opts: { board: 'large' | 'small' (board layout and size), t (idle time) }.
  */
 export function moduleParts(frame, m, opts = {}) {
-  const g = module(frame, m, !!opts.board);
+  const g = module(frame, m, { board: !!opts.board, t: opts.t });
   const root = K.group();
   if (opts.board) {
-    const [p, k] = BOARD_GROW[m];
+    const [p, kL, kS] = BOARD_GROW[m], k = opts.board === 'small' ? kS : kL, mv = BOARD_MOVE[m] ?? [0, 0, 0];
+    g.position.set(...mv);
     const w = K.group(g); w.scale.setScalar(k); w.position.set(p[0] * (1 - k), p[1] * (1 - k), p[2] * (1 - k));
     root.add(w);
   } else root.add(g);
@@ -89,7 +98,7 @@ function shooter(P) {
 function bombard(P) {
   const R = 'bombard';
   const g = K.group();
-  const bx = -0.16, by = 0.6, bz = -0.19;
+  const [bx, by, bz] = P.board ? [-0.24, 0.6, 0.04] : [-0.16, 0.6, -0.19];
   // bracket on the back plate and a trunnion yoke
   g.add(K.at(K.box(0.12, 0.05, 0.08, P.dark, 0.01), bx, by - 0.04, bz - 0.02));
   // yoke and tube turn together about a vertical axis through the bracket
@@ -110,6 +119,7 @@ function bombard(P) {
     tube.add(K.at(K.barrel(0.016, 0.14, P.black, 10), sx * 0.075, 0, -0.06));
     tube.add(K.at(K.barrel(0.009, 0.1, P.rod, 8), sx * 0.075, 0, 0.06));
   }
+  if (P.board) return g;
   // ready shells in a rack beside it
   for (let i = 0; i < 3; i++) {
     const sx = bx - 0.1, sz = bz + 0.03 - i * 0.045;
@@ -124,6 +134,20 @@ function bombard(P) {
 function snare(P) {
   const R = 'snare';
   const g = K.group();
+  if (P.board) {
+    // board: an upright tank at the right front corner of the pad with a frost band, the nozzle on top pointing forward
+    const tx = -0.27, tz = 0.15, r = 0.075, h = 0.3, pulse = 0.5 + 0.5 * Math.cos(P.t * Math.PI * 2);
+    g.add(K.at(K.bcyl(0.09, 0.025, P.dark, 0.008, 20), tx, 0.055, tz));
+    g.add(K.at(K.lathe([[0, 0.08], [r, 0.085], [r, 0.08 + h - 0.04], [r * 0.7, 0.08 + h - 0.01], [0, 0.08 + h]], P.role(R), 24), tx, 0, tz));
+    g.add(K.at(K.cyl(r + 0.004, r + 0.004, 0.03, K.glow(0xd8f4ff, 0.8 + 1.6 * pulse), 24), tx, 0.2, tz));
+    for (const yy of [0.12, 0.3]) { const b = K.torus(r + 0.003, 0.008, P.metal, 24); b.position.set(tx, yy, tz); g.add(b); }
+    const nz = K.group(); nz.position.set(tx, 0.08 + h - 0.02, tz + 0.02); g.add(nz);
+    nz.add(K.barrel(0.028, 0.05, P.metal, 16));
+    nz.add(K.at(K.barrel(0.028, 0.07, P.role(R), 18, 0.045), 0, 0, 0.04));
+    nz.add(K.at(K.barrel(0.04, 0.008, P.lit(R, 1.6 + 1.4 * pulse), 18), 0, 0, 0.108));
+    g.userData.muzzle = K.muzzle(nz, 0, 0, 0.115);
+    return g;
+  }
   // a pressure tank lying on cradles along the right edge of the pad, the projector nozzle on its front end
   const tx = -0.32, ty = 0.15, z0 = -0.22, len = 0.3, r = 0.07;
   for (const zz of [z0 + 0.06, z0 + len - 0.06]) g.add(K.at(K.box(0.12, 0.05, 0.035, P.dark, 0.008), tx, 0.055, zz));
@@ -165,11 +189,12 @@ function treasuryParts(P, g) {
   // stamping press: two posts, crosshead, ram
   for (const sx of [-1, 1]) g.add(K.cyl(0.012, 0.012, 0.17, P.rod, 10, cx + sx * 0.055, y0 + 0.025, cz));
   g.add(K.at(K.box(0.15, 0.04, 0.05, P.role(R), 0.01), cx, y0 + 0.19, cz));
-  g.add(K.at(K.box(0.04, 0.05, 0.04, P.metal, 0.006), cx, y0 + 0.11, cz));
-  g.add(K.cyl(0.01, 0.01, 0.04, P.rod, 8, cx, y0 + 0.155, cz));
+  const ram = 0.035 * (0.5 - 0.5 * Math.cos(P.t * Math.PI * 2));   // idle: the ram strokes down and up
+  g.add(K.at(K.box(0.04, 0.05, 0.04, P.metal, 0.006), cx, y0 + 0.11 - ram, cz));
+  g.add(K.cyl(0.01, 0.01, 0.04 + ram, P.rod, 8, cx, y0 + 0.155 - ram, cz));
   // gear wheel turning the press (industrial) / drive housing (later frames)
   if (ind(P)) {
-    const gw = K.group(); gw.position.set(cx + 0.1, y0 + 0.13, cz); gw.rotation.y = Math.PI / 2; g.add(gw);
+    const gw = K.group(); gw.position.set(cx + 0.1, y0 + 0.13, cz); gw.rotation.set(0, Math.PI / 2, P.t * Math.PI * 2 / 10); gw.rotation.order = 'YXZ'; g.add(gw);
     const R0 = 0.05;
     gw.add(K.torus(R0 * 0.8, 0.008, P.metal, 24)).children.at(-1).rotation.x = Math.PI / 2;
     for (let i = 0; i < 10; i++) { const t = K.box(0.012, 0.016, 0.014, P.metal, 0.003, 0, R0 * 0.8, 0); const p = K.group(t); p.rotation.z = i / 10 * Math.PI * 2; gw.add(p); }
@@ -196,7 +221,7 @@ function treasuryParts(P, g) {
   ing(sx0, y0 + 0.018, sz0, Math.PI / 2); ing(sx0 + 0.04, y0 + 0.018, sz0, Math.PI / 2);
   g.add(K.cyl(0.022, 0.022, 0.008, gold, 16, cx, y0 + 0.065, cz));
   g.userData.muzzle = K.muzzle(g, cx, y0 + 0.08, cz);
-  g.add(K.at(K.sphere(0.012, P.lit(R, 2.2), 0, 0, 0, 10), cx - 0.075, y0 + 0.21, cz + 0.026));
+  g.add(K.at(K.sphere(0.012, P.lit(R, 1.2 + 2 * (P.t < 0.5 ? 1 : 0)), 0, 0, 0, 10), cx - 0.075, y0 + 0.21, cz + 0.026));
   // salvage chute from the body down to the press
   return g;
 }
@@ -238,7 +263,7 @@ function rally(P) {
   if (fut(P)) {
     // a slender spire with floating emitter rings
     g.add(K.taper([[mx, y0, mz], [mx, 0.9, mz], [mx, 1.32, mz]], 0.03, 0.006, P.bodyP, 12, 10));
-    for (const [yy, rr] of [[0.98, 0.06], [1.1, 0.045], [1.2, 0.032]]) { const t = K.torus(rr, 0.007, P.lit(R, 2.4), 32); t.position.set(mx, yy, mz); t.rotation.x = 0.1; g.add(t); }
+    for (const [k, [yy, rr]] of [[0.98, 0.06], [1.1, 0.045], [1.2, 0.032]].entries()) { const t = K.torus(rr, 0.007, P.lit(R, Math.floor(P.t * 4) % 3 === k ? 3.4 : 1.2), 32); t.position.set(mx, yy, mz); t.rotation.x = 0.1; g.add(t); }
     g.add(K.at(K.sphere(0.016, P.lit(R, 3), 0, 0, 0, 12), mx, 1.33, mz));
     g.userData.muzzle = K.muzzle(g, mx, 1.1, mz);
     return g;
@@ -252,15 +277,15 @@ function rally(P) {
     L.add(K.box(0.11, 0.13, 0.07, P.role(R), 0.012, 0, 0, 0));
     L.add(K.at(K.box(0.12, 0.015, 0.08, P.metal, 0.004), 0, 0.13, 0));
     L.add(K.cyl(0.03, 0.05, 0.03, P.metal, 12, 0, 0.145, 0));
-    for (const yy of [0.03, 0.065, 0.1]) {
-      L.add(zcyl(0.02, 0.012, P.lit(R, 2.6), 0, yy, 0.037, 14));
+    for (const [k, yy] of [0.03, 0.065, 0.1].entries()) {
+      L.add(zcyl(0.02, 0.012, P.lit(R, Math.floor(P.t * 4) % 3 === k ? 3.4 : 0.6), 0, yy, 0.037, 14));
       L.add(zring(0.021, 0.004, P.metal, 0, yy, 0.04, 14));
     }
     const arm = K.group(); arm.position.set(mx, 1.0, mz + 0.03); arm.rotation.set(0, -0.4, 0.55); g.add(arm);
     arm.add(K.box(0.2, 0.035, 0.012, P.role(R), 0.004, -0.1, -0.017, 0));
   } else {
     // dish and a beacon
-    const D = K.group(); D.position.set(mx, 1.08, mz); D.rotation.set(-0.5, -0.5, 0); g.add(D);
+    const D = K.group(); D.position.set(mx, 1.08, mz); D.rotation.order = 'YXZ'; D.rotation.set(-0.5, -0.5 + P.t * Math.PI * 2, 0); g.add(D);
     const dish = K.lathe([[0, -0.01], [0.04, -0.005], [0.08, 0.015], [0.095, 0.03], [0.09, 0.034], [0.04, 0.012], [0, 0.005]], P.role(R), 28);
     dish.rotation.x = Math.PI / 2; D.add(dish);
     D.add(K.rod([0, 0, 0.0], [0, 0, 0.08], 0.006, P.metal));
@@ -277,7 +302,7 @@ function plague(P) {
   const g = K.group();
   const vx = 0.28, vz = 0.14, y0 = 0.055;
   g.add(K.at(K.box(0.13, 0.025, 0.2, P.dark, 0.008), vx, y0, vz));
-  const liquid = K.glow(0x7fd02a, 1.2);
+  const liquid = K.glow(0x7fd02a, 0.9 + 0.8 * (0.5 + 0.5 * Math.cos(P.t * Math.PI * 2)));
   for (const [dz, h] of [[-0.05, 0.2], [0.055, 0.16]]) {
     const z = vz + dz;
     g.add(K.cyl(0.042, 0.042, h, fut(P) ? P.glass : K.glass(0x6c8a56), 18, vx, y0 + 0.025, z));

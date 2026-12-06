@@ -13,6 +13,12 @@ huge mastery tree into something monstrous, from the Industrial Age into the fut
 
 - At the start of the project: "What I don't want is like a puzzle game. I want to become super strong and kill
   super many waves and yeah, have fun." Runs in the browser, optimized for iOS.
+- After the first preview (2026-12-06): "For all skills and all masteries, I want to see how they affect the stats
+  of my robot, and the robot should also become some kind of a stats page or character page, like in an RPG game.
+  And in the past we had these random perks we could pick after each round. I want these to be items which I can
+  then apply to a robot. [...] add these combination points between masteries and see what the effect of these
+  elements is. Also with highlighted stats increase. So probably when I click on an update in the skill tree, a new
+  window should pop up explaining the effect and showing the change of stats."
 - The rework: "Instead of having different towers, I want to have one tower which has a massive skill tree. Each
   tower type we have now is a mastery inside the tree. When upgrading you can advance in the tree and advance
   masteries." Lanes of masteries; "if you advance inside of these lanes, then you have synergies you can also
@@ -45,7 +51,14 @@ huge mastery tree into something monstrous, from the Industrial Age into the fut
 7. **Phone first, no chores.** Portrait iPhone, one thumb, 44 px targets. A big tree per machine must not turn into
    tapping work: a build can be saved and followed, copied from another machine, and the next sensible node is
    always one tap away.
-8. **Our own.** No design, name, icon or picture taken from an existing game or film. Standing ban from the player:
+8. **The machine is a character.** Every machine has a character sheet like in a role-playing game: its level,
+   its frame, what each mastery it runs does in real numbers, its items and its couplings. Nothing in the tree is
+   bought blind: tapping a node opens a window that explains the effect in plain words and shows the sheet's
+   numbers before and after, with every change highlighted. The same holds for synergy nodes and for items.
+9. **Perks are items.** The pick of one out of three during a run no longer gives a perk for all towers: it gives
+   an item, and the player fits it to a machine. Items make machines differ beyond their trees, and they can be
+   taken off and fitted elsewhere.
+10. **Our own.** No design, name, icon or picture taken from an existing game or film. Standing ban from the player:
    no lightning tower shown or named as a coil with a ball on top.
 
 ## The system, version 0
@@ -61,6 +74,8 @@ The contract is `src/mastery/contract.ts`; the design with its numbers is `MASTE
 - Between neighbouring lanes sit synergy nodes, three ranks per pair, 21 in all.
 - The world age gates the tree's columns and the level cap. The point cap is far below the tree's total cost.
 - A node can be refunded when nothing the machine owns depends on it.
+- Every node, synergy and item has an offer: the machine's sheet as it is and as it would be. A node or item that changes nothing visible on the sheet is a bug.
+- The perks of the old game are the first items: fitted to a machine they affect that machine only; a machine has a few item slots that grow with its level.
 
 ## Decisions that are the player's (asked on 2026-12-06; until answered, the assumption applies)
 

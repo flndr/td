@@ -12,8 +12,10 @@ import { trimColor, trimShadow, pack, encode } from '../kit/pack.js';
 import { TOWER_WIN } from '../kit/bake.js';
 
 const PPT = K.PPT;
-const SCALE = 0.8;           // the whole machine on the board (keeps the head under the solid-body limit)
+const SCALE = 0.72;          // the whole machine on the board (keeps the head under the solid-body limit)
 const FACINGS = 16;
+const IDLE_FRAMES = 4;
+const IDLE_FPS = { treasury: 6, rally: 4, snare: 4, plague: 4 };
 export const ORDER = ['rally', 'bombard', 'storm', 'snare', 'plague', 'marksman', 'treasury', 'shooter'];
 const FRAMES = ['industrial', 'modern', 'future'];
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -54,7 +56,7 @@ function shadowDelta(s0, A) {
   return { ...s0, shadow: sh };
 }
 
-/** Bake one frame. turning: false to skip the 16-facing aiming parts. */
+/** Bake one frame: chassis, eight paint bands, and every module at two sizes. turning: false skips the facings. */
 export async function bake({ frame = 'industrial', turning = true, quality = 0.9 } = {}) {
   const { C, M } = await load();
   const t0 = performance.now();
@@ -63,61 +65,74 @@ export async function bake({ frame = 'industrial', turning = true, quality = 0.9
   const add = (p) => { pieces.push(p); return pieces.length - 1; };
   const s0 = renderSprite(scaled(C.chassis(frame)), TOWER_WIN, PPT, opt);
   const ch = trimColor(s0);
-  const entry = { chassis: { base: add(ch), shadow: add(trimShadow(s0, SH)), top: Math.round(ch.ay) }, modules: {} };
+  const entry = { chassis: { base: add(ch), shadow: add(trimShadow(s0, SH)), top: Math.round(ch.ay), bands: {} }, large: {}, small: {} };
   let top = ch.ay;
   for (const m of ORDER) {
-    const turns = turning && M.TURNING.includes(m);
-    // A: module (without its aiming part when that is baked separately), chassis as holdout
-    const a = M.moduleParts(frame, m, { board: true });
-    if (turns) a.turn.visible = false;
+    const s = renderSprite(scaled(K.markOccluders(C.chassis(frame)), C.band(frame, m)), TOWER_WIN, PPT, { ...opt, ground: false });
+    entry.chassis.bands[m] = add(trimColor(s));
+  }
+  // module layer at idle time t (null: rest): colour cut by the chassis, plus the module's shadow on the chassis
+  const layer = (m, size, t, hideTurn) => {
+    const a = M.moduleParts(frame, m, { board: size, t });
+    if (hideTurn) a.turn.visible = false;
     const A = renderSprite(scaled(K.markOccluders(C.chassis(frame)), a.root), TOWER_WIN, PPT, opt);
-    // B: chassis darkened by the whole module (shadow and contact on the chassis)
-    const b = M.moduleParts(frame, m, { board: true });
+    const b = M.moduleParts(frame, m, { board: size, t });
     const B = renderSprite(scaled(C.chassis(frame), K.markOccluders(b.root)), TOWER_WIN, PPT, opt);
-    const col = trimColor(moduleLayer(s0, A, B));
-    // full-module ground shadow at rest
-    const full = M.moduleParts(frame, m, { board: true });
+    return trimColor(moduleLayer(s0, A, B));
+  };
+  for (const size of ['large', 'small']) for (const m of ORDER) {
+    const turns = turning && M.TURNING.includes(m), anim = M.ANIMATED.includes(m);
+    const col = layer(m, size, 0, turns);
+    let mtop = col.empty ? 0 : col.ay;
+    const full = M.moduleParts(frame, m, { board: size });
     const S = renderSprite(scaled(K.markOccluders(C.chassis(frame)), K.markOccluders(full.root)), TOWER_WIN, PPT, { ...opt, ss: 2 });
     const sd = trimShadow(shadowDelta(s0, S), 1);
     const holder = scaled(full.root); holder.updateMatrixWorld(true);
     const [mz, gr] = pointOf(full.muzzle);
     const e = { base: add(col), shadow: sd.empty ? null : add(sd), muzzle: mz, ground: gr };
-    top = Math.max(top, col.ay);
     if (turns) {
       const frames = [], muzzles = [], grounds = [];
       for (let i = 0; i < FACINGS; i++) {
-        const p = M.moduleParts(frame, m, { board: true });
+        const p = M.moduleParts(frame, m, { board: size });
         // everything but the aiming part is a holdout: the chassis and the module's own static parts
         K.markOccluders(p.root, true); K.markOccluders(p.turn, false);
         p.turn.rotation.y = yawForFacing(i, FACINGS);
         const root = scaled(K.markOccluders(C.chassis(frame)), p.root);
-        const s = renderSprite(root, TOWER_WIN, PPT, { ...opt, ground: false });
-        const tr = trimColor(s);
-        frames.push(add(tr)); top = Math.max(top, tr.ay);
+        const sp = renderSprite(root, TOWER_WIN, PPT, { ...opt, ground: false });
+        const tr = trimColor(sp);
+        frames.push(add(tr)); if (!tr.empty) mtop = Math.max(mtop, tr.ay);
         root.updateMatrixWorld(true);
         const [q, g] = pointOf(p.muzzle); muzzles.push(q); grounds.push(g);
       }
       e.turret = { frames, muzzles, grounds };
     }
-    entry.modules[m] = e;
+    if (anim) {
+      const frames = [e.base];
+      for (let k = 1; k < IDLE_FRAMES; k++) { const f = layer(m, size, k / IDLE_FRAMES, false); frames.push(add(f)); if (!f.empty) mtop = Math.max(mtop, f.ay); }
+      e.idle = { frames, fps: IDLE_FPS[m] };
+    }
+    e.top = Math.round(mtop);
+    top = Math.max(top, mtop);
+    entry[size][m] = e;
   }
-  // width of the whole machine with every module at rest (the tile is 78 px)
-  { const all = M.ORDER ?? ORDER; const g = scaled(C.chassis(frame), ...ORDER.map((m) => M.moduleParts(frame, m, { board: true }).root)); g.updateMatrixWorld(true);
+  // width of the machine with every large module at rest (the tile is 78 px)
+  { const g = scaled(C.chassis(frame), ...ORDER.map((m) => M.moduleParts(frame, m, { board: 'large' }).root)); g.updateMatrixWorld(true);
     let x0 = 1e9, x1 = -1e9; const v = new K.THREE.Vector3();
     g.traverse((o) => { if (o.isMesh) { const pos = o.geometry.attributes.position; for (let i = 0; i < pos.count; i += 3) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld); const px = project(v.x, v.y, v.z).x * PPT; x0 = Math.min(x0, px); x1 = Math.max(x1, px); } } });
-    warn.push(`all eight at rest span ${Math.round(x0)}..${Math.round(x1)} px around the anchor`); }
+    warn.push(`all eight large at rest span ${Math.round(x0)}..${Math.round(x1)} px around the anchor`); }
   const pk = pack(pieces, 1024);
   const F = pk.frames.map((f) => f.map((v) => Math.round(v * 100) / 100));
   const enc = encode(pk.canvas, { quality });
-  const mapE = (e) => ({ base: F[e.base], shadow: e.shadow === null ? null : F[e.shadow], muzzle: e.muzzle, ground: e.ground,
-    ...(e.turret ? { turret: { frames: e.turret.frames.map((i) => F[i]), muzzles: e.turret.muzzles, grounds: e.turret.grounds } } : {}) });
+  const mapE = (e) => ({ base: F[e.base], shadow: e.shadow === null ? null : F[e.shadow], muzzle: e.muzzle, ground: e.ground, top: e.top,
+    ...(e.turret ? { turret: { frames: e.turret.frames.map((i) => F[i]), muzzles: e.turret.muzzles, grounds: e.turret.grounds } } : {}),
+    ...(e.idle ? { idle: { frames: e.idle.frames.map((i) => F[i]), fps: e.idle.fps } } : {}) });
   const data = {
     image: `art/machine/board/${frame}.webp`, bytes: enc.bytes, ppt: PPT, shadowScale: 2, order: ORDER,
-    chassis: { base: F[entry.chassis.base], shadow: F[entry.chassis.shadow], top: entry.chassis.top },
-    modules: Object.fromEntries(ORDER.map((m) => [m, mapE(entry.modules[m])])),
+    chassis: { base: F[entry.chassis.base], shadow: F[entry.chassis.shadow], top: entry.chassis.top, bands: Object.fromEntries(ORDER.map((m) => [m, F[entry.chassis.bands[m]]])) },
+    modules: Object.fromEntries(ORDER.map((m) => [m, mapE(entry.large[m])])),
+    small: Object.fromEntries(ORDER.map((m) => [m, mapE(entry.small[m])])),
     top: Math.round(top),
   };
-  // merge with the other frames' last bakes and write the typed data
   const all = {};
   for (const f of FRAMES) {
     if (f === frame) { all[f] = data; continue; }
@@ -203,11 +218,14 @@ export async function sheet({ frame = 'industrial' } = {}) {
   x.drawImage(board, 0, 200, 780, 390, 0, 0, W, 780);
   x.drawImage(board, 0, 700, 780, 200, 0, 780, W, 400);
   const draw = (f, gx, gy, k, s = 1) => f && f[2] > 1 && x.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * k * s, gy - f[5] * k * s, f[2] * k * s, f[3] * k * s);
+  // a machine: the first two masteries large (the first is the main one: its band), the rest small sockets
   const machine = (list, gx, gy, k, facing = 4) => {
+    const big = list.slice(0, 2), mod = (m) => (big.includes(m) || !d.small ? d.modules[m] : d.small[m]);
     draw(d.chassis.shadow, gx, gy, k, 2);
-    for (const m of list) draw(d.modules[m].shadow, gx, gy, k, 2);
+    for (const m of list) draw(mod(m).shadow, gx, gy, k, 2);
     draw(d.chassis.base, gx, gy, k);
-    for (const m of d.order) if (list.includes(m)) { const e = d.modules[m]; draw(e.base, gx, gy, k); if (e.turret) draw(e.turret.frames[facing], gx, gy, k); }
+    if (d.chassis.bands && list.length) draw(d.chassis.bands[list[0]], gx, gy, k);
+    for (const m of d.order) if (list.includes(m)) { const e = mod(m); draw(e.base, gx, gy, k); if (e.turret) draw(e.turret.frames[facing], gx, gy, k); }
   };
   const lab = (t, X, Y, size = 13) => { x.font = `600 ${size}px sans-serif`; x.fillStyle = '#fff'; x.strokeStyle = 'rgba(0,0,0,.85)'; x.lineWidth = 3; x.strokeText(t, X, Y); x.fillText(t, X, Y); };
   // rows 1-2 at 2x (156 px per tile): chassis, 1, 2, 3, 4 modules
@@ -221,10 +239,18 @@ export async function sheet({ frame = 'industrial' } = {}) {
   // aiming: the gun-armed machine at 8 of the 16 facings, 1x
   lab('turning: shooter + marksman + bombard + storm, facings 0, 2, ..., 14 (78 px/tile)', 10, 800);
   for (let i = 0; i < 8; i++) machine(['shooter', 'marksman', 'bombard', 'storm'], 60 + i * 95, 900, 1, i * 2);
-  // phone row: eight two-module machines at 39 px per tile, side by side on adjacent tiles
-  lab('phone size, 39 px per tile: eight two-module machines', 10, 990);
-  const pairs = [['shooter', 'treasury'], ['bombard', 'rally'], ['snare', 'plague'], ['marksman', 'storm'], ['shooter', 'storm'], ['bombard', 'snare'], ['treasury', 'rally'], ['plague', 'marksman']];
-  pairs.forEach((l, i) => machine(l, 40 + i * 39, 1080, 0.5));
-  pairs.forEach((l, i) => machine(l, 440 + i * 78, 1110, 1));
+  // crowded phone rows: adjacent tiles at 39 px per tile, 1 to 4 masteries each (first = main)
+  lab('phone size, 39 px per tile, crowded (first two masteries large, the rest small; band = first)', 10, 990);
+  const F8 = ['shooter', 'bombard', 'snare', 'treasury', 'marksman', 'rally', 'plague', 'storm'];
+  const rnd = K.rng(7);
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 16; i++) {
+    const n = 1 + Math.floor(rnd() * 4), l = [];
+    while (l.length < n) { const m = F8[Math.floor(rnd() * 8)]; if (!l.includes(m)) l.push(m); }
+    machine(l, 30 + i * 39, 1050 + row * 39, 0.5, Math.floor(rnd() * 16));
+  }
+  const pairs = [['shooter', 'treasury'], ['bombard', 'rally'], ['snare', 'plague'], ['marksman', 'storm'], ['storm', 'shooter'], ['bombard', 'snare'], ['treasury', 'rally'], ['plague', 'marksman']];
+  lab('two-module machines at 39 px and 78 px per tile', 700, 990);
+  pairs.forEach((l, i) => machine(l, 720 + i * 39, 1080, 0.5));
+  pairs.forEach((l, i) => machine(l, 1060 + i * 60, 1110, 0.75));
   return { [`board-${frame}.png`]: c.toDataURL('image/png') };
 }

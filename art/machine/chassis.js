@@ -169,3 +169,11 @@ export function chassis(frame) {
   }
   return g;
 }
+
+/** A paint band around the upper torso in a mastery's role colour (board: the machine's main mastery). */
+export function band(frame, role) {
+  const P = palette(frame);
+  const [[r1, y1], [r2, y2]] = frame === 'industrial' ? [[0.214, 0.525], [0.201, 0.58]] : frame === 'modern' ? [[0.22, 0.505], [0.22, 0.56]] : [[0.222, 0.5], [0.211, 0.55]];
+  const m = K.lathe([[r1 - 0.012, y1], [r1, y1], [r2, y2], [r2 - 0.012, y2]], K.paint(K.ROLE_PAINT[role], { panels: 0, rough: 0.55 }), frame === 'modern' ? 12 : 40);
+  return K.group(m);
+}

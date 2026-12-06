@@ -223,3 +223,41 @@ test('the reserved lane-shape field: absent or 0 loads, an unknown shape is refu
   expect(d.ok).toBe(false);
   if (!d.ok) expect(d.error).toContain('lane shape 3');
 });
+
+describe('lane shapes', () => {
+  test('the U-turn lane: two runs on rows 4 and 6, towers on rows 3, 5 and 7, the same for every lane', () => {
+    const sched = makeSchedule({ ...defaultSource(), wave: 22, shape: 'u' });
+    expect(sched.shape).toBe('u');
+    const m = normalize({ family: 'marksman', c: 4, r: 5, age: 2, buy: [6, 2, 2], paths: [0, 0, 0], mode: 'first' });
+    const lanes = [0, 1].map((i) => new Lane(i, [m], sched, false));
+    const g = lanes[0].game;
+    expect(g.path.blocked[4 * 10 + 3]).toBe(1);
+    expect(g.path.blocked[6 * 10 + 3]).toBe(1);
+    expect(g.path.blocked[5 * 10 + 8]).toBe(1); // the turn
+    expect(g.canBuild(4, 3) && g.canBuild(4, 7) && g.canBuild(2, 5)).toBe(true);
+    expect(g.path.len).toBeGreaterThan(18);
+    for (const l of lanes) { expect(l.towers[0].err).toBe(''); laneRun(l); }
+    expect(lanes[0].stats().dealt).toBeGreaterThan(0);
+    expect(lanes[1].stats().dealt).toBe(lanes[0].stats().dealt);
+  });
+
+  test('the shape rides in the code; a code without it is straight; replay equals the page', async () => {
+    const base = { ...richSetup(), lanes: [[normalize({ family: 'marksman', c: 4, r: 5, age: 2, buy: [6, 2, 2], paths: [1, 0, 0], mode: 'first' })]] };
+    const straight = encodeSetup(base);
+    const u = encodeSetup({ ...base, source: { ...base.source, shape: 'u' } });
+    expect(u).not.toBe(straight);
+    const ds = decodeSetup(straight), du = decodeSetup(u);
+    if (!ds.ok || !du.ok) throw new Error('decode');
+    expect(ds.setup.source.shape ?? 'straight').toBe('straight');
+    expect(du.setup.source.shape).toBe('u');
+    // a tower on row 3 only exists in the U-turn lane
+    const row3 = encodeSetup({ ...base, lanes: [[{ ...base.lanes[0][0], r: 3 }]] });
+    expect(decodeSetup(row3).ok).toBe(false);
+    E.applySetup(du.setup);
+    await E.runToEnd();
+    const page = E.laneStats().map((s) => [s.dealt, s.kills, s.leaked, s.clearAt]);
+    const r = replay(u);
+    if (typeof r === 'string') throw new Error(r);
+    expect(r.lanes.map((l) => [l.stats.dealt, l.stats.kills, l.stats.leaked, l.stats.clearAt])).toEqual(page);
+  });
+});

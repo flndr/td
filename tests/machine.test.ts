@@ -918,9 +918,12 @@ describe('machines: where the power comes from', () => {
       expect(t.s.range).toBeCloseTo(TOWERS[f].base.range, 9);
       expect([t.lv, t.pendingPicks]).toEqual([[0, 0, 0], 0]); // a late family brings no skipped levels and no build pick
     });
-    // the old game builds the same late family with its skipped ages
-    const old = g.build('storm', free(g)[0][0], free(g)[0][1]);
-    expect(old).toBe(null); // locked: tech level
+    // the old game builds the same late family with the steps and levels of the ages it skipped: a far stronger tower
+    const o = rich();
+    const old = o.build('storm', 4, 3)!;
+    expect(old.lv[0]).toBeGreaterThan(0);
+    expect(old.grade).toBe(undefined);
+    expect(old.s.dmg).toBeGreaterThan(TOWERS.storm.base.dmg * 8);
   });
 
   test('Command and Salvage: grade numbers of their own; a level raises payouts, never a boost or a slow', () => {
@@ -1043,6 +1046,25 @@ describe('machines: the families that name other towers', () => {
     g.buyLevel(n, 3);
     expect(gold - g.gold).toBe([2, 3, 4].reduce((a, k) => a + Math.round(levelGold(k) * mul), 0));
     expect(n.spent).toBe(g.machineGold(n));
+  });
+});
+
+describe('machines: design decisions about siblings', () => {
+  test('Static Charge counts the machine\'s other weapons: a Gun and Arc machine sparks by itself', () => {
+    const arcs = (withGun: boolean): number => {
+      const rec = recorder();
+      const g = new Game({ seed: 8, clock: CLOCK_MASTERY, fx: rec.fx, sfx: rec.sfx });
+      poke(g).gold = 1e12; poke(g).lives = 1e9; poke(g).worldAge = 4; poke(g).wave = 60;
+      const nodes: NodeId[] = [S('storm', 0), S('storm', 1), S('storm', 2), S('storm', 3), S('storm', 4), T('storm.static.1'), T('storm.static.2')];
+      const m = machine(g, 0, 40, withGun ? [...nodes, S('shooter', 0)] : nodes);
+      for (const off of [-0.2, 0.2]) { const e = dummy(g, 'brute', m.x, m.y, off, 60); e.hp = e.maxHp = 1e15; }
+      g.start();
+      run(g, 4);
+      // a spark runs from one enemy to another; a strike starts at the machine
+      return rec.bolts.filter((b) => Math.hypot(b[0] - m.x, b[1] - m.y) > 1e-9).length;
+    };
+    expect(arcs(false)).toBe(0); // its own hits do not spark
+    expect(arcs(true)).toBeGreaterThan(3);
   });
 });
 

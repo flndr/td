@@ -69,6 +69,7 @@ const RT_SPEED = 6;
 const BOSS_SLOW = 0.5;          // the shared default boss share of a slow (statuses.slow)
 const SHATTER_TICK = 0.25;      // EF_IN_SHATTER refresh interval
 const MAX_WAVES = 6;            // Riptide waves alive board-wide at once (later launches wait for the next pulse)
+const TIMER_EPS = 1e-6;         // float slack for timers
 const SOUND_GAP = 0.06;         // at most one sound per tower per 60 ms
 const LOUD_HITS = 4;            // hits after the 4th of one pulse are quiet (as the core pulse)
 const ANCHOR_FX = 3;            // Anchor chain effects per pulse
@@ -132,7 +133,10 @@ function fieldY(t: SimTower): number { return t.paths[2] >= 2 && t.ab[S_FSET] ==
 /** Counts an "every N s" timer while a wave is on the board; shows it on the base arc. */
 function timer(t: SimTower, slot: number, every: number, dt: number, ctx: AbilityCtx): void {
   const ab = t.ab;
-  if (ctx.waveActive && ab[slot] < every) ab[slot] = Math.min(every, ab[slot] + dt);
+  if (ctx.waveActive && ab[slot] < every) {
+    const v = ab[slot] + dt;
+    ab[slot] = v >= every - TIMER_EPS ? every : v;  // 1/60 steps do not add up to 6 exactly
+  }
   t.meter = ab[slot] / every;
 }
 

@@ -29,7 +29,7 @@ export const ADVANCE_GROWTH = 5;
  */
 export const SKIPPED_LEVELS: readonly [number, number, number] = [3, 1, 1];
 /** Toughness step: enemy health and armour x TOUGH_STEP per world age of their wave, on top of hpScale. TUNE. */
-export const TOUGH_STEP = 1.5;
+export const TOUGH_STEP = 2.8;
 /** Age boss (BUILD.md ruling 8): a 'boss' with x hp, x gold and x lives of a champion. TUNE. */
 export const AGE_BOSS = { hp: 3, gold: 3, lives: 1.6 };
 /** Seconds between the end of an age-boss wave and the first wave of the new world age (board sweep). */

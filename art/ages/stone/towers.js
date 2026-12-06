@@ -109,9 +109,9 @@ export function tarPit({ t = 0 } = {}) {
   for (const a of [0.6, 2.4, 4.2]) root.add(K.at(K.box(0.05, 0.03, 0.05, daub('snare'), 0.012), Math.cos(a) * 0.335, 0.115, Math.sin(a) * 0.335));
   // bones: ribs rising out of the tar, a long bone and a tusk on the rim
   const bm = boneMat();
-  const cage = K.group(); cage.position.set(-0.02, 0, 0.0); cage.rotation.set(0, 0.6, 0.22); root.add(cage);
-  for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) { const x = -0.1 + i * 0.065, hh = 1 - Math.abs(i - 1.5) * 0.15; cage.add(K.taper([[x, 0.06, -0.06 + sd * 0.1], [x, 0.06 + 0.12 * hh, -0.06 + sd * 0.115], [x, 0.06 + 0.2 * hh, -0.06 + sd * 0.05]], 0.016, 0.007, bm, 12, 6)); }
-  cage.add(boneRod([-0.15, 0.075, -0.06], [0.14, 0.075, -0.06], 0.016, bm));
+  const cage = K.group(); cage.position.set(-0.03, 0, -0.03); cage.rotation.y = 0.5; root.add(cage);
+  for (let i = 0; i < 4; i++) { const x = -0.11 + i * 0.07, hh = 1 - Math.abs(i - 1.5) * 0.12; cage.add(K.taper([[x, 0.07, -0.08], [x, 0.07 + 0.15 * hh, -0.03], [x, 0.07 + 0.17 * hh, 0.05], [x, 0.07 + 0.1 * hh, 0.11]], 0.018, 0.007, bm, 14, 6)); }
+  cage.add(boneRod([-0.16, 0.075, -0.085], [0.14, 0.075, -0.085], 0.018, bm));
   root.add(boneRod([0.1, 0.12, 0.22], [0.3, 0.12, 0.04], 0.02, bm));
   root.add(K.taper([[-0.28, 0.11, 0.14], [-0.17, 0.2, 0.24], [-0.04, 0.19, 0.28]], 0.03, 0.008, bm, 14, 8));
   // two stakes with ice-blue strips (the role colour, and a silhouette above the low ring)

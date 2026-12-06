@@ -456,3 +456,36 @@ describe('thickest targeting', () => {
     void pack;
   });
 });
+
+describe('power bands (late families built with their skipped ages)', () => {
+  test('a Storm is built in the Industrial Age with the levels and power of three age steps, priced to match', () => {
+    const g = rich();
+    const s = g.build('storm', 4, 3)!;
+    expect(s.age).toBe(3);
+    expect(s.lv).toEqual([9, 3, 3]);
+    expect(s.spent).toBeGreaterThan(TOWERS.storm.cost * 20);
+    // same age, same levels: a Storm and a Bombard differ only by base stats, not by age steps taken
+    const b = g.build('bombard', 5, 3)!;
+    for (;;) { g.upgrade(b, 0, 3); g.upgrade(b, 1, 1); g.upgrade(b, 2, 1); if (b.age >= 3) break; g.advance(b, null); }
+    g.upgrade(s, 0, 3); g.upgrade(s, 1, 1); g.upgrade(s, 2, 1);
+    expect(b.lv).toEqual([12, 4, 4]);
+    expect(s.lv).toEqual([12, 4, 4]);
+    const ratio = (x: Tower) => x.s.dmg / TOWERS[x.type].base.dmg;
+    expect(ratio(s) / ratio(b)).toBeGreaterThan(0.5);
+    expect(ratio(s) / ratio(b)).toBeLessThan(2);
+  });
+});
+
+describe('permanent upgrades worth ages', () => {
+  test('Heirloom: every age step costs 4% less per level; Overdrive compounds', () => {
+    const a = new Game({ seed: 1 }), b = new Game({ seed: 1, meta: { heirloom: 5, dmg: 10 } });
+    for (const g of [a, b]) setGold(g, 1e9);
+    const ta = a.build('shooter', 4, 3)!, tb = b.build('shooter', 4, 3)!;
+    for (const [g, t] of [[a, ta], [b, tb]] as const) { g.upgrade(t, 0, 5); }
+    expect(b.advanceQuote(tb).cost).toBe(Math.round(Math.round(ADVANCE_BASE.shooter) * 0.96 ** 5));
+    expect(tb.s.dmg / ta.s.dmg).toBeCloseTo(1.08 ** 10, 6);
+    a.advance(ta, 0); b.advance(tb, 0);
+    a.upgrade(ta, 0, 5); b.upgrade(tb, 0, 5);
+    expect(b.advanceQuote(tb).cost / a.advanceQuote(ta).cost).toBeCloseTo(0.96 ** 5, 2);
+  });
+});

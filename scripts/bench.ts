@@ -20,7 +20,6 @@ export function bench(steps = 3000, startWave = 60, abilities = false): { avgMs:
     let k = i;
     const path = () => (k++ % 3) as 0 | 1 | 2;
     if (abilities) {
-      if (t.type === 'treasury') { g.upgrade(t, 0, 2); g.upgrade(t, 1, 2); g.upgrade(t, 2, 1); continue; } // see report: treasury volley bug
       while (t.pendingPicks > 0) g.pick(t, path());
       while (t.age < 5) { g.upgrade(t, 0, 5 - t.ageUps); g.advance(t, path()); }
       g.upgrade(t, 0, 3); g.upgrade(t, 1, 6); g.upgrade(t, 2, 4);

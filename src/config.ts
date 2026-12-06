@@ -52,7 +52,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   shooter: {
     name: 'Shooter', role: 'Rapid fire', color: '#29E0FF', cost: 50,
     blurb: 'Fast gun. Shreds single targets and crits often.',
-    base: { dmg: 3, rate: 4, range: 2.4 },
+    base: { dmg: 5, rate: 4, range: 2.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 30, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 40, 1.36],
@@ -82,7 +82,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 36, rate: 1.2, range: 2.3, chain: 4 },
+    base: { dmg: 54, rate: 1.2, range: 2.3, chain: 4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -92,7 +92,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   marksman: {
     name: 'Marksman', role: 'Pierce', color: '#3DFFC8', cost: 220,
     blurb: 'Long-range beam that punches through the whole lane.',
-    base: { dmg: 50, rate: 0.4, range: 5.0, width: 0.4 },
+    base: { dmg: 26, rate: 0.4, range: 5.0, width: 0.4 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 110, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 130, 1.36],
@@ -102,7 +102,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    base: { dmg: 14, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 24, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.22, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],
@@ -322,20 +322,24 @@ export const RARITY = [
 ];
 
 // ---- Permanent upgrades bought with shards between runs. ----
+// Each level multiplies (compounds), so permanent upgrades are worth ages, not a few waves (lead's ruling).
 export const META: MetaDef[] = [
-  { id: 'dmg', name: 'Overdrive', desc: '+8% tower damage', max: 30 },
-  { id: 'gold', name: 'Salvage', desc: '+6% gold from kills', max: 20 },
+  { id: 'dmg', name: 'Overdrive', desc: 'x1.08 tower damage per level', max: 30 },
+  { id: 'heirloom', name: 'Heirloom', desc: 'Every age step costs 4% less per level', max: 12 },
+  { id: 'gold', name: 'Salvage', desc: 'x1.06 gold from kills per level', max: 20 },
   { id: 'start', name: 'Head Start', desc: '+60 starting gold', max: 20 },
-  { id: 'xp', name: 'Fast Learner', desc: '+8% XP', max: 15 },
+  { id: 'xp', name: 'Fast Learner', desc: 'x1.08 XP per level', max: 15 },
   { id: 'lives', name: 'Hull Plating', desc: '+2 lives', max: 10 },
   { id: 'crit', name: 'Precision', desc: '+2% crit chance', max: 10 },
 ];
+/** Age-step price multiplier from Heirloom levels. */
+export function heirloomMul(meta: MetaLevels): number { return Math.pow(0.96, meta.heirloom || 0); }
 export function metaCost(n: number): number { return Math.round(4 * Math.pow(1.32, n)); }
 export function shardsFor(wave: number): number { return Math.floor(Math.pow(Math.max(0, wave - 1), 1.6) / 5); }
 export function applyMeta(m: Mods, meta: MetaLevels): Mods {
-  m.dmg *= 1 + 0.08 * (meta.dmg || 0);
-  m.gold *= 1 + 0.06 * (meta.gold || 0);
-  m.xp *= 1 + 0.08 * (meta.xp || 0);
+  m.dmg *= Math.pow(1.08, meta.dmg || 0);
+  m.gold *= Math.pow(1.06, meta.gold || 0);
+  m.xp *= Math.pow(1.08, meta.xp || 0);
   m.crit += 0.02 * (meta.crit || 0);
   return m;
 }
@@ -349,7 +353,8 @@ export function fmt(n: number): string {
   n = Math.floor(n);
   if (!isFinite(n)) return n < 0 ? '-∞' : '∞';
   if (n < 0) return '-' + fmt(-n);
-  if (n < 10000) return n.toLocaleString('en-US');
+  if (n < 1000) return String(n);
+  if (n < 10000) { const h = n % 1000; return ((n - h) / 1000) + ',' + (h < 10 ? '00' : h < 100 ? '0' : '') + h; } // no Intl: hot (damage texts)
   const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
   let u = -1;
   let v = n;

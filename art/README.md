@@ -47,7 +47,8 @@ Run from `/home/user/td`. The baker serves files itself; you do not need vite to
 | Review sheets | `bun art/bake.ts run /art/kit/review.js sheets '{"age":"<age>"}'` (writes `<age>-towers.png`, `-turrets.png`, `-units.png`, `-boss.png`, `-board.png`, `-board-390.png`) |
 | Review into a folder | add `--out /tmp/claude-0/s/158573741181/scratchpad/<age>-art` |
 | Run any lab function | `bun art/bake.ts run /art/ages/<age>/lab.js myFn '{"x":1}'` (returned `data:` URLs are written as files) |
-| Runtime preview | `bunx vite --port <port> --strictPort --bypass-lock`, open `http://localhost:<port>/art/preview/index.html?age=<age>` |
+| Runtime preview | `bunx vite --port <port> --strictPort --bypass-lock`, open `http://localhost:<port>/art/preview/index.html?age=<age>&n=400&w=390` (`w=780` for 1:1, `freeze=1` to stop time) |
+| Preview screenshots + frame time | `bun art/preview/shot.ts <age> <port> <outdir>` (with the vite server running) |
 | Typecheck | `bun run typecheck` (your generated `src/art/ages/<age>.ts` must pass) |
 
 A partial bake updates `art/.cache/<age>.json` and the images; `src/art/ages/<age>.ts` is only written
@@ -147,7 +148,8 @@ Import `import * as K from '../../kit/index.js'`. Units are tiles. All functions
 
 **Materials** (`materials.js`). Every material has procedural surface detail from the mesh's own
 coordinates (no textures, no UVs), grime, a relief that catches light, and edge-wear settings used by
-the renderer. Common options: `{ rough, metal, grime 0..1, scale, size, bump, c2, axis, edge 0..2, wear 0..1, seed }`.
+the renderer. Common options: `{ rough, metal, grime 0..1, scale, size, bump, c2, axis, edge 0..2, wear 0..1, seed, spec 0..1 }`
+(`spec`: strength of the highlight; 0.3 for deep saturated paint such as team red).
 
 | Need | Call |
 |---|---|
@@ -156,7 +158,7 @@ the renderer. Common options: `{ rough, metal, grime 0..1, scale, size, bump, c2
 | cast or wrought iron, rusting | `K.iron(color, { c2: rust })` |
 | bronze, copper, brass with green patina | `K.bronze()`, `K.copper()`, `K.brass()` |
 | gold / gilt | `K.gold()` |
-| concrete, asphalt | `K.concrete(color)`, `K.asphalt()` |
+| concrete, asphalt | `K.concrete(color)`, `K.asphalt({ color })` |
 | wood with grain along an axis (logs, beams, poles) | `K.wood(color, { axis: 'y' })` |
 | sawn planks (gaps every `size`) | `K.planks(color, { axis: 'x', size: 0.06 })` |
 | bark | `K.bark(color)` |
@@ -233,8 +235,12 @@ covers most needs; for a new pattern, make it from geometry (bands, planks, stud
   turning part have one per facing (the whole tower's shadow at that facing).
 - One WebP atlas per tower form (`tower-<family>.webp`), one for the age's units including the
   champion (`units.webp`), one for the boss (`boss.webp`), one board (`board.webp`).
-- Typical sizes (Modern): tower atlas 7 to 50 KB, units 140 KB, boss 100 KB, board 210 KB; an age
-  about 0.7 MB. Keep yours within 1 MB.
+- Typical sizes (Modern): tower atlas 7 to 50 KB, units 140 KB, boss 95 KB, board 260 KB; an age
+  about 0.7 MB. Keep yours within 1 MB (units and boss atlases above 250 KB mean the render windows,
+  `size`, are too big or the models too detailed: trim them).
+- Unit shadows: per facing (not per walk frame), from the real model; the renderer draws them first.
+- Times: a tower form bakes in about 15 s (16 facings), an ordinary unit kind 3 to 7 s, the boss 25 to
+  60 s, the board 40 to 60 s; slower when several bakes run at once.
 - Full field documentation: the header of `src/art/manifest.ts`.
 
 ## 5. Style rules (one page)
@@ -360,3 +366,13 @@ show the same.
   fine as accents, never as the thing that identifies a tower.
 - Large clean areas of one paint colour read as plastic: use panels, a second shade, a band of trim
   and grime; large areas in full role colour are too loud (use `ROLE_PAINT`).
+- Team red lit by the sun turned salmon-pink (broad specular adds grey to a deep red). Fixed with a
+  hue-preserving tone map in the engine and `spec: 0.3` on team paint (the rigs' default uniform has
+  it). Use `K.paint(K.TEAM, { panels: 0, spec: 0.3 })` for red parts of your own units.
+- A big vehicle in one red reads as a toy block (the first Tank): break the mass with dark tracks,
+  grey stowage, grilles and a darker second red, and keep red the dominant colour.
+- Ridges whose skirt reached y >= 0 triggered "stands on buildable tile": keep a ridge's crest at
+  y -0.4 or above with width 0.26 or less.
+- Corner dressing: the only standing scenery that fits on the board itself sits on the outer corner
+  of a lane tile at a turn (see the loop over waypoints in modern/board.js); keep it low (shrubs,
+  posts, stones), never trees.

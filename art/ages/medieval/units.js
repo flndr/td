@@ -100,7 +100,7 @@ export function warDog(phase = 0) {
     },
   });
   q.body.add(K.box(0.1, 0.05, 0.13, coat, 0.018, 0, 0.0, -0.005));
-  q.body.add(K.box(0.104, 0.012, 0.134, K.cloth(0xd8d0bc, { grime: 0.2 }), 0.003, 0, 0.046, -0.005));
+  q.body.add(K.box(0.104, 0.052, 0.02, K.cloth(0xd8d0bc, { grime: 0.2 }), 0.003, 0, 0.0, 0.03));
   q.g.scale.setScalar(1.15);
   return q.g;
 }
@@ -112,7 +112,7 @@ export function manAtArms(phase = 0) {
     const d = K.lathe([[0.046, -0.03], [0.047, 0.0], [0.04, 0.03], [0.02, 0.055], [0, 0.065]], pl, 14); head.add(d);
     head.add(K.box(0.05, 0.03, 0.03, pl, 0.008, 0, -0.03, 0.03)); // visor
   };
-  const h = K.humanoid({ phase, bulk: 1.3, pose: 'carry', headgear: bascinet, mats: { top: tunic(), bottom: pl, boots: pl, arms: pl, gear: K.hide(0x3a2a1c) } });
+  const h = K.humanoid({ phase, bulk: 1.3, pose: 'carry', headgear: bascinet, mats: { top: tunic(), bottom: pl, boots: pl, arms: tunic(), gear: K.hide(0x3a2a1c) } });
   h.g.scale.setScalar(1.12);
   for (const s of [-1, 1]) h.body.add(K.at(K.sphere(0.042, pl), s * 0.095, 0.115, 0)); // pauldrons
   h.body.add(K.box(0.13, 0.02, 0.09, K.cloth(0xd8d0bc, { grime: 0.2 }), 0.004, 0, 0.07, 0.0)); // tabard band
@@ -184,13 +184,16 @@ export function mountedKnight(phase = 0) {
   const g = K.group();
   const pl = steelM(), red = K.cloth(TEAM, { grime: 0.2 }), pale = K.cloth(0xe2dccb, { grime: 0.15 });
   const q = horse(phase, {
-    length: 0.42, height: 0.27, girth: 0.09, coat: K.hide(0x3e3028, { c2: 0x2a201a, side: THREE.FrontSide }),
-    headDress: (hd, R) => { const c = K.box(R * 0.7, R * 0.66, R * 1.3, red, R * 0.2, 0, R * 1.62, R * 1.85); c.rotation.x = 0.7; hd.add(c); hd.add(K.at(K.cyl(0, R * 0.1, R * 0.5, pl, 6), 0, R * 2.4, R * 1.6)); },
+    length: 0.42, height: 0.27, girth: 0.09, coat: K.hide(0xa8a298, { c2: 0x7a756c, side: THREE.FrontSide }), mane: K.fur(0xd8d2c4),
+    headDress: (hd, R) => { const c = K.box(R * 0.66, R * 0.2, R * 1.2, pl, R * 0.08, 0, R * 1.95, R * 1.6); c.rotation.x = 0.7; hd.add(c); },
   });
   g.add(q.g);
   // caparison: cloth draped over the body down to the knees, with a pale hem band
-  const cap = K.box(0.21, 0.15, 0.46, red, 0.04, 0, -0.11, 0.0); q.body.add(cap);
-  q.body.add(K.box(0.214, 0.03, 0.464, pale, 0.01, 0, -0.11, 0.0));
+  for (const sx of [-1, 1]) {
+    const sk = K.box(0.02, 0.11, 0.36, red, 0.008, sx * 0.1, -0.08, 0.0); sk.rotation.z = sx * 0.12; q.body.add(sk);
+    const hm = K.box(0.024, 0.024, 0.364, pale, 0.006, sx * 0.108, -0.08, 0.0); hm.rotation.z = sx * 0.12; q.body.add(hm);
+  }
+  q.body.add(K.box(0.17, 0.03, 0.14, red, 0.01, 0, 0.07, -0.16)); // crupper cloth
   q.body.add(K.box(0.12, 0.05, 0.1, K.hide(0x4a3020), 0.015, 0, 0.075, -0.03)); // saddle
   const h = K.humanoid({ phase: 0.25, pose: 'carry', stride: 0, bulk: 1.15, headgear: greatHelm(pl), mats: { top: red, bottom: pl, boots: pl, arms: pl, gear: K.hide(0x3a2a1c) } });
   astride(h, 0.6);
@@ -254,6 +257,19 @@ export function siegeTower() {
     g.add(K.cyl(0.01, 0.012, 0.42, oakD, 6, s * 0.25, yT, -0.3));
     const fl = K.flag(0.2, 0.12, K.cloth(TEAM, { grime: 0.15 }), s * 0.3, 0.02); fl.position.set(s * 0.25, yT + 0.35, -0.3); fl.rotation.y = Math.PI / 2 + 0.3; g.add(fl);
   }
+  // X braces on the flanks of the lower storeys
+  for (const s of [-1, 1]) for (const [w, d, y, h] of levels.slice(0, 2)) {
+    const x = s * (w / 2 + 0.012);
+    g.add(K.rod([x, y + 0.02, -d / 2 + 0.03], [x, y + h - 0.03, d / 2 - 0.03], 0.016, oakM, 5));
+    g.add(K.rod([x, y + h - 0.03, -d / 2 + 0.03], [x, y + 0.02, d / 2 - 0.03], 0.016, oakM, 5));
+  }
+  // push beams out of the back and a crew of three shoving
+  for (const x of [-0.22, 0.22]) g.add(K.box(0.06, 0.06, 0.36, L.oak(L.OAK_D, 'z'), 0.01, x, 0.16, -0.58));
+  g.add(K.box(0.56, 0.05, 0.06, L.oak(L.OAK_D, 'x'), 0.01, 0, 0.17, -0.74));
+  [-0.18, 0.0, 0.18].forEach((x, i) => {
+    const h = K.humanoid({ phase: i * 0.33, pose: 'aim', headgear: kettle(hat), mats: { top: tunic(), bottom: hose(), boots: boots(), gear: K.hide(0x5a4028) } });
+    h.body.rotation.x = 0.55; h.g.scale.setScalar(1.15); h.g.position.set(x, 0, -0.86); g.add(h.g);
+  });
   // arrow slits on the flanks
   for (const s of [-1, 1]) for (const y of [0.3, 0.66]) g.add(K.box(0.02, 0.08, 0.02, K.surface('plain', 0x141210, { grime: 0 }), 0.003, s * (0.35 - (y > 0.5 ? 0.04 : 0)), y, 0.05));
   return g;
@@ -267,6 +283,6 @@ export const UNITS = {
   shield: { name: 'Pavise Bearer', build: paviseBearer, frames: 4, stride: 0.4, size: 0.3 },
   splitter: { name: 'Soldiers\' Handcart', build: handcart, frames: 4, stride: 0.4, size: 0.4 },
   healer: { name: 'Standard Bearer', build: standardBearer, frames: 4, stride: 0.42, size: 0.3 },
-  champion: { name: 'Mounted Knight', build: mountedKnight, frames: 4, stride: 0.9, size: 0.55, quality: 1, ss: 3 },
+  champion: { name: 'Mounted Knight', build: (p) => K.scale(mountedKnight(p), 1.2), frames: 4, stride: 0.9, size: 0.55, quality: 1, ss: 3 },
 };
 export const BOSS = { name: 'Siege Tower', build: siegeTower, frames: 1, stride: 1, size: 1.0 };

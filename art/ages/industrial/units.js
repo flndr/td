@@ -96,7 +96,7 @@ export function crawler(phase = 0) {
     g.add(K.rod([sx * 0.035, 0.04, z], [sx * 0.065, 0.025, z + sw], 0.005, dk, 5));
     g.add(K.rod([sx * 0.065, 0.025, z + sw], [sx * 0.075, 0.0, z + sw * 1.4], 0.0045, dk, 5));
   }
-  g.scale.setScalar(1.1);
+  g.scale.setScalar(1.25);
   return g;
 }
 
@@ -175,11 +175,11 @@ export function standardBearer(phase = 0) {
   // the pole is held in the raised right hand and stands upright in world space
   const p = K.group(); p.position.set(0, 0, 0); h.handR.add(p);
   p.rotation.x = 2.6; // undo the arm's raise so the pole is near vertical
-  p.add(K.cyl(0.006, 0.006, 0.34, K.wood(0x4a3422), 6, 0, -0.12, 0));
-  p.add(K.at(K.sphere(0.012, K.brass()), 0, 0.225, 0));
-  const fl = K.flag(0.13, 0.085, K.cloth(TEAM, { c2: TEAM_DARK }), phase, 0.014);
-  fl.position.set(0.005, 0.17, 0); fl.rotation.y = Math.PI / 2; p.add(fl);
-  const st = K.box(0.13, 0.012, 0.004, white(), 0.002, 0.07, 0, 0); st.position.set(0.006, 0.195, -0.065); st.rotation.y = Math.PI / 2; p.add(st);
+  p.add(K.cyl(0.007, 0.007, 0.42, K.wood(0x4a3422), 6, 0, -0.1, 0));
+  p.add(K.at(K.sphere(0.014, K.brass()), 0, 0.325, 0));
+  const fl = K.flag(0.17, 0.11, K.cloth(TEAM, { c2: TEAM_DARK }), phase, 0.016);
+  fl.position.set(0.005, 0.255, 0); fl.rotation.y = Math.PI / 2; p.add(fl);
+  const st = K.box(0.17, 0.016, 0.004, white(), 0.002, 0, 0, 0); st.position.set(0.007, 0.28, -0.085); st.rotation.y = Math.PI / 2; p.add(st);
   return h.g;
 }
 
@@ -230,46 +230,47 @@ export function steamTractor() {
 export function ironclad() {
   const g = K.group();
   const r = K.paint(0xb3211a, { panels: 0.14 }), rd = K.paint(0x7e1812, { panels: 0.14 }), iron = K.iron(0x2c2a28), ironL = K.iron(0x4a4744), brass = K.brass(), dk = K.gunmetal();
-  const L = 1.3, W = 0.52;
-  // running gear: frame, wheels peeking below the skirts, rail-guard
-  g.add(K.box(W - 0.08, 0.08, L - 0.1, iron, 0.01, 0, 0.06, 0));
-  for (let i = 0; i < 6; i++) for (const sx of [-1, 1]) {
-    const z = -0.45 + i * 0.18, w = ironWheel(0.1, 0.05, { n: 10, spokes: ironL, rim: iron });
-    w.position.set(sx * 0.2, 0.1, z); g.add(w);
+  const W = 0.54;
+  // running gear: frame, six big driving wheels with red centres and coupling rods
+  g.add(K.box(W - 0.1, 0.08, 1.2, iron, 0.01, 0, 0.07, -0.02));
+  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) {
+    const z = -0.48 + i * 0.27, w = ironWheel(0.12, 0.05, { n: 12, spokes: rd, rim: iron });
+    w.position.set(sx * 0.22, 0.12, z); g.add(w);
   }
-  for (const sx of [-1, 1]) g.add(K.rod([sx * 0.235, 0.1, -0.45], [sx * 0.235, 0.1, 0.45], 0.012, K.steel(0x8a8c8e)));
-  // armour skirts along the sides (stepped red plates)
-  for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) {
-    const z = -0.5 + i * 0.25;
-    g.add(K.box(0.03, 0.11, 0.25, i % 2 ? r : rd, 0.006, sx * (W / 2 - 0.01), 0.1, z));
-    g.add(K.rivets([sx * (W / 2 + 0.006), 0.185, z - 0.1], [sx * (W / 2 + 0.006), 0.185, z + 0.1], 4, iron, 0.008, sx > 0 ? '+x' : '-x'));
+  for (const sx of [-1, 1]) g.add(K.box(0.022, 0.03, 0.86, K.steel(0x8a8c8e), 0.006, sx * 0.255, 0.1, -0.075));
+  // low armour skirts over the upper half of the wheels
+  for (const sx of [-1, 1]) {
+    g.add(K.box(0.03, 0.07, 1.16, rd, 0.008, sx * (W / 2 + 0.005), 0.19, -0.04));
+    g.add(K.rivets([sx * (W / 2 + 0.022), 0.225, -0.58], [sx * (W / 2 + 0.022), 0.225, 0.5], 12, iron, 0.008, sx > 0 ? '+x' : '-x'));
   }
-  // casemate: a long sloped armoured body
-  const body = K.profile([[-0.62, 0.0], [0.42, 0.0], [0.5, 0.08], [0.42, 0.22], [-0.56, 0.24], [-0.64, 0.14]], W, r, 0.02);
-  body.position.y = 0.2; g.add(body);
-  const roof = K.extrude([[-0.18, -0.55], [0.18, -0.55], [0.2, 0.36], [-0.2, 0.36]], 0.05, rd, 0.012); roof.position.y = 0.43; g.add(roof);
-  for (const z of [-0.4, -0.15, 0.1]) for (const sx of [-1, 1]) g.add(K.box(0.012, 0.035, 0.07, K.surface('plain', 0x0c0c0c), 0.003, sx * (W / 2 + 0.006), 0.31, z));
-  for (const z of [-0.45, -0.2, 0.05, 0.3]) g.add(K.box(W + 0.02, 0.014, 0.025, rd, 0.004, 0, 0.27, z));
-  // squat armoured chimney and steam dome
-  g.add(K.at(K.cyl(0.07, 0.08, 0.14, iron, 14), 0, 0.46, 0.2));
-  g.add(K.at(K.cyl(0.085, 0.07, 0.03, ironL, 14), 0, 0.6, 0.2));
-  g.add(K.at(K.lathe([[0, 0], [0.07, 0], [0.07, 0.03], [0.045, 0.07], [0, 0.08]], brass, 16), 0, 0.46, -0.05));
-  // a gun turret at the back of the roof (fixed forward)
-  const t = K.group(); t.position.set(0, 0.48, -0.32); g.add(t);
-  t.add(K.lathe([[0, 0], [0.15, 0], [0.15, 0.08], [0.12, 0.12], [0, 0.12]], r, 20));
-  t.add(K.rivets([-0.1, 0.06, 0.112], [0.1, 0.06, 0.112], 5, iron, 0.008));
-  for (const sx of [-1, 1]) { const b = K.barrel(0.022, 0.24, dk); b.position.set(sx * 0.05, 0.06, 0.1); t.add(b); }
-  t.add(K.at(K.hatch(0.04, rd, iron), 0.0, 0.12, -0.04));
-  // the ram: an iron wedge at the front, over the rails
-  const ram = K.profile([[0.5, 0.0], [0.72, 0.03], [0.5, 0.22]], W - 0.06, ironL, 0.012); g.add(ram);
-  g.add(K.rivets([-0.2, 0.1, 0.61], [0.2, 0.1, 0.61], 6, iron, 0.008));
-  for (const sx of [-1, 1]) g.add(K.at(K.lamp(0.026, brass, 0xfff0c0, 1.6), sx * 0.15, 0.34, 0.6));
+  g.add(K.box(W + 0.04, 0.03, 1.22, iron, 0.008, 0, 0.26, -0.04));
+  // the boiler: a long armoured cylinder at the front with red plate bands
+  const boiler = K.barrel(0.17, 0.62, r, 28); boiler.position.set(0, 0.42, -0.08); g.add(boiler);
+  for (const z of [-0.02, 0.16, 0.34, 0.5]) { const band = K.barrel(0.176, 0.03, ironL, 28); band.position.set(0, 0.42, z); g.add(band); }
+  const face = K.barrel(0.18, 0.05, iron, 28); face.position.set(0, 0.42, 0.54); g.add(face);
+  g.add(K.at(K.hatch(0.08, ironL, iron), 0, 0.42, 0.6)); g.children[g.children.length - 1].rotation.x = Math.PI / 2;
+  // squat armoured chimney and brass steam dome on the boiler
+  g.add(K.at(K.cyl(0.065, 0.075, 0.18, iron, 14), 0, 0.55, 0.4));
+  g.add(K.at(K.cyl(0.085, 0.065, 0.04, ironL, 14), 0, 0.73, 0.4));
+  g.add(K.at(K.lathe([[0, 0], [0.07, 0], [0.07, 0.04], [0.045, 0.08], [0, 0.09]], brass, 16), 0, 0.57, 0.12));
+  // armoured cab casemate at the back with a twin-gun turret
+  const cab = K.profile([[-0.64, 0.0], [-0.1, 0.0], [-0.04, 0.3], [-0.58, 0.32], [-0.66, 0.16]], W, r, 0.02);
+  cab.position.y = 0.27; g.add(cab);
+  for (const z of [-0.5, -0.3]) for (const sx of [-1, 1]) g.add(K.box(0.012, 0.035, 0.08, K.surface('plain', 0x0c0c0c), 0.003, sx * (W / 2 + 0.006), 0.43, z));
+  g.add(K.rivets([-W / 2 + 0.03, 0.55, -0.05], [W / 2 - 0.03, 0.55, -0.05], 7, iron, 0.008, '+z'));
+  const t = K.group(); t.position.set(0, 0.585, -0.36); g.add(t);
+  t.add(K.lathe([[0, 0], [0.16, 0], [0.16, 0.08], [0.13, 0.12], [0, 0.12]], rd, 20));
+  for (const sx of [-1, 1]) { const b = K.barrel(0.022, 0.26, dk); b.position.set(sx * 0.055, 0.06, 0.1); t.add(b); }
+  t.add(K.at(K.hatch(0.045, r, iron), 0.0, 0.12, -0.05));
+  // the ram: an iron wedge at the front, low over the rails
+  const ram = K.profile([[0.52, 0.0], [0.78, 0.02], [0.56, 0.3], [0.52, 0.3]], W - 0.04, ironL, 0.014); g.add(ram);
+  for (const sx of [-1, 1]) g.add(K.at(K.lamp(0.028, brass, 0xfff0c0, 1.6), sx * 0.17, 0.32, 0.58));
   // red flags on the back corners
   for (const sx of [-1, 1]) {
-    g.add(K.cyl(0.006, 0.006, 0.26, iron, 6, sx * 0.2, 0.43, -0.58));
-    const fl = K.flag(0.13, 0.08, K.cloth(TEAM), sx * 0.3, 0.012); fl.position.set(sx * 0.2, 0.65, -0.58); fl.rotation.y = Math.PI / 2 + 0.2; g.add(fl);
+    g.add(K.cyl(0.006, 0.006, 0.28, iron, 6, sx * 0.21, 0.55, -0.6));
+    const fl = K.flag(0.14, 0.09, K.cloth(TEAM), sx * 0.3, 0.012); fl.position.set(sx * 0.21, 0.78, -0.6); fl.rotation.y = Math.PI / 2 + 0.2; g.add(fl);
   }
-  g.add(K.at(K.stencil('number', 0.12, 0.07, 0xe8dcc0, { text: '07' }), 0.0, 0.34, -0.641));
+  g.add(K.at(K.stencil('number', 0.14, 0.08, 0xe8dcc0, { text: '07' }), 0.0, 0.42, -0.663));
   g.children[g.children.length - 1].rotation.y = Math.PI;
   return g;
 }

@@ -1,2 +1,386 @@
+// Greenwood in the Future Age, in daylight: the same ground centuries on, landscaped. Trimmed turf,
+// ceramic paving, translucent floor panels with conduits beneath, the lane a dark glass maglev guideway
+// with light strips and guide rails between pale ceramic kerbs. The city shield wall runs along the top
+// edge, torn open by a rift where the lane enters; the arcology's shield generator stands over the lane
+// at the bottom as the defended gate, with a low perimeter wall, hanging-garden terraces, a landing pad
+// with a parked craft and crystal spires in the margins.
 import * as K from '../../kit/index.js';
-export default async function board(B) { B.ground.base('grass'); B.ground.road(B.path, { kind: 'glass' }); }
+import { white, whiteP, ivory, graph, graphP, slate, alloy, dglass, crys, hexPrism, shard, arc } from './lib.js';
+const { THREE, clamp, smoothstep, mix, hash2, noise2, fbm2 } = K;
+
+// turf: the grass palette a touch cooler and more even (mown)
+const TURF = { c: [[32, 46, 33], [41, 56, 39], [52, 66, 46]], blade: [96, 104, 82], dark: [18, 27, 20], dry: [70, 76, 54] };
+
+// landscaped areas (tiles): irregular plazas of hexagonal ceramic pavers whose edges fray into the
+// turf, and a few translucent floor panels (rounded rectangles) with conduits beneath
+const PLAZAS = [[3.7, 0.75, 1.35, 0.55], [6.9, 3.85, 0.85, 0.5], [2.6, 6.85, 1.05, 0.5], [1.7, 9.95, 1.2, 0.55], [7.2, 12.95, 1.5, 0.62], [9.55, 6.9, 0.32, 1.1], [0.45, 3.9, 0.3, 0.55]];
+const PANELS = [[3.05, 3.42, 4.55, 4.48, 0.1], [4.9, 6.45, 6.3, 7.5, 0.1], [0.75, 12.45, 2.35, 13.45, 0.1], [6.55, 9.5, 7.45, 10.45, 0.1]];
+
+function rrDist(x, y, [x0, y0, x1, y1, r]) {
+  // signed distance to a rounded rectangle (negative inside)
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hx = (x1 - x0) / 2 - r, hy = (y1 - y0) / 2 - r;
+  const qx = Math.abs(x - cx) - hx, qy = Math.abs(y - cy) - hy;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+/** Distance (tiles) from any board point to the lane centre line, via a bucket grid of path samples. */
+function laneDistance(path) {
+  const xs = path.px, ys = path.py, G = 0.5, grid = new Map();
+  for (let i = 0; i < xs.length; i++) { const k = Math.floor(xs[i] / G) + ',' + Math.floor(ys[i] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+  // extend straight off both edges
+  const ext = [[1.5, -1.5, 1.5, 0], [4.5, 14, 4.5, 15.5]];
+  return (x, y) => {
+    const cx = Math.floor(x / G), cy = Math.floor(y / G);
+    let best = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const L = grid.get((cx + a) + ',' + (cy + b)); if (!L) continue;
+      for (const i of L) { const d = (xs[i] - x) ** 2 + (ys[i] - y) ** 2; if (d < best) best = d; }
+    }
+    let d = Math.sqrt(best);
+    for (const [ax, ay, , by] of ext) if (y >= Math.min(ay, by) && y <= Math.max(ay, by)) d = Math.min(d, Math.abs(x - ax));
+    return d;
+  };
+}
+
+export default async function board(B) {
+  const T = B.ground;
+  T.base(TURF, { calm: 0.85, grain: 0.85 });
+  // mowing bands: very faint broad stripes, and a few darker garden beds
+  T.fn((x, y, c) => {
+    const band = Math.sin((x + y * 0.05) * Math.PI * 2) > 0 ? 1 : -1;
+    const k = band * 2.2 * (0.6 + 0.4 * noise2(x * 0.7, y * 0.7));
+    c[0] += k; c[1] += k * 1.2; c[2] += k;
+  });
+  T.patches([
+    { x: 8.3, y: 0.7, r: 0.45, ry: 0.3, kind: 'moss', strength: 0.55 },
+    { x: 0.5, y: 6.8, r: 0.3, ry: 0.5, kind: 'moss', strength: 0.5 },
+    { x: 3.2, y: 6.9, r: 0.5, ry: 0.3, kind: 'moss', strength: 0.45 },
+    { x: 8.4, y: 9.9, r: 0.35, kind: 'moss', strength: 0.5 },
+    { x: 4.6, y: 13.2, r: 0.4, ry: 0.28, kind: 'moss', strength: 0.45 },
+    { x: 6.9, y: 3.9, r: 0.35, kind: 'moss', strength: 0.45 },
+  ]);
+
+  // ceramic paving: hexagonal pavers, close cool greys; at the fraying edge pavers drop out into turf
+  const HS = 0.11; // paver circumradius
+  const hexCell = (x, y) => {
+    // nearest centre of a pointy hex grid
+    const q = (x * Math.sqrt(3) / 3 - y / 3) / HS, r = (y * 2 / 3) / HS;
+    let rx = Math.round(q), ry = Math.round(r), rz = Math.round(-q - r);
+    const dx = Math.abs(rx - q), dy = Math.abs(ry - r), dz = Math.abs(rz + q + r);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz;
+    const cx = HS * Math.sqrt(3) * (rx + ry / 2), cy = HS * 1.5 * ry;
+    // distance to the hex border (0 at the edge)
+    const px = Math.abs(x - cx), py = Math.abs(y - cy);
+    const edge = HS * Math.sqrt(3) / 2 - Math.max(px, px * 0.5 + py * Math.sqrt(3) / 2);
+    return { id: hash2(rx + 500, ry + 91), cx, cy, edge };
+  };
+  for (const [px0, py0, rx, ry] of PLAZAS) {
+    T.fn((x, y, c, gx, gy) => {
+      const h = hexCell(x, y);
+      const dC = Math.hypot((h.cx - px0) / rx, (h.cy - py0) / ry) + (fbm2(h.cx * 2.2 + 70, h.cy * 2.2, 3) - 0.5) * 0.7;
+      if (dC > 1.05) return;
+      const keep = dC < 0.7 ? 1 : (h.id > (dC - 0.7) / 0.35 ? 1 : 0);
+      if (!keep) return;
+      const gr = (hash2(gx, gy) - 0.5) * 8 + (noise2(gx * 0.5, gy * 0.5) - 0.5) * 5;
+      const dirt = smoothstep(0.55, 0.85, fbm2(x * 1.6 + 5, y * 1.6, 3)) * 12;
+      const v0 = 100 + (h.id - 0.5) * 10 + gr - dirt;
+      const seam = smoothstep(0.014, 0.004, h.edge);
+      const moss = seam * (dC > 0.55 ? 0.8 : 0.25);
+      let r = mix(v0, 58, seam * 0.75), g = mix(v0 + 2, 62, seam * 0.75), b = mix(v0 + 3, 62, seam * 0.75);
+      r = mix(r, 40, moss * 0.5); g = mix(g, 54, moss * 0.5); b = mix(b, 38, moss * 0.5);
+      // rounded top lit from the north-west
+      const lit = smoothstep(0.0, 0.03, h.edge) * ((h.cy - y) * 0.5 + (h.cx - x) * 0.3) * 60;
+      c[0] = r + lit; c[1] = g + lit; c[2] = b + lit;
+    }, px0 - rx * 1.4, py0 - ry * 1.4, px0 + rx * 1.4, py0 + ry * 1.4);
+  }
+  // translucent panels: dark glass in ceramic frames, conduits glowing faintly beneath
+  for (const [i, R] of PANELS.entries()) {
+    const vertical = (R[3] - R[1]) > (R[2] - R[0]);
+    T.fn((x, y, c, gx, gy) => {
+      const sd = rrDist(x, y, R);
+      const w = smoothstep(0.01, -0.01, sd);
+      if (w <= 0) return;
+      const S = 0.52, u = (x - R[0]) / S, v = (y - R[1]) / S;
+      const fu = u - Math.floor(u), fv = v - Math.floor(v);
+      const frame = Math.max(smoothstep(0.03, 0.012, Math.min(fu, 1 - fu)), smoothstep(0.03, 0.012, Math.min(fv, 1 - fv)), smoothstep(-0.045, -0.03, sd));
+      const gr = (hash2(gx, gy) - 0.5) * 5;
+      const refl = smoothstep(0.35, 0.9, noise2((x - y) * 0.9 + i, (x + y) * 0.2)) * 10;
+      let r = 38 + gr + refl, g = 48 + gr + refl * 1.05, b = 54 + gr + refl * 1.1;
+      // conduits: parallel lines with a node now and then
+      const a = vertical ? x : y, along = vertical ? y : x;
+      const ca = (a - (vertical ? R[0] : R[1])) / 0.16;
+      const lane = Math.abs(ca - Math.round(ca));
+      const cond = smoothstep(0.16, 0.05, lane) * (Math.round(ca) % 3 === 1 ? 1 : 0.55);
+      const pulse = 0.75 + 0.25 * noise2(along * 2 + Math.round(ca) * 7, 3);
+      r = mix(r, 62, cond * pulse * 0.8); g = mix(g, 108, cond * pulse * 0.8); b = mix(b, 106, cond * pulse * 0.8);
+      const node = smoothstep(0.06, 0.03, Math.hypot(fu - 0.5, fv - 0.5)) * (hash2(Math.floor(u) + i * 13, Math.floor(v)) > 0.6 ? 1 : 0);
+      r = mix(r, 120, node * 0.6); g = mix(g, 176, node * 0.6); b = mix(b, 170, node * 0.6);
+      r = mix(r, 92, frame); g = mix(g, 96, frame); b = mix(b, 98, frame);
+      c[0] = mix(c[0], r, w); c[1] = mix(c[1], g, w); c[2] = mix(c[2], b, w);
+    }, R[0] - 0.05, R[1] - 0.05, R[2] + 0.05, R[3] + 0.05);
+  }
+  // scorched ground at the rift
+  T.patches([{ x: 1.5, y: 0.1, r: 0.6, ry: 0.35, kind: 'scorch', strength: 0.5 }]);
+
+  // ---- the guideway ----
+  const snap = T.buf.slice();
+  const HW = 0.31;
+  T.road(B.path, { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
+  T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
+  T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'glass', width: HW * 2, strip: [140, 206, 206] });
+  T.rails(B.path, { gauge: 0.3 });
+  T.rails([[1.5, -1.4], [1.5, -0.2]], { gauge: 0.3 });
+  T.rails([[4.5, 13.8], [4.5, 15.0]], { gauge: 0.3 });
+  // replace the earthy verge with ceramic kerbs and a clean edge into the turf
+  const ld = laneDistance(B.path);
+  T.fn((x, y, c, gx, gy) => {
+    const d = ld(x, y);
+    if (d < HW - 0.005 || d > HW + 0.6) return;
+    const k = (Math.round((y + 0.5) * 78 - 0.5) * T.W + Math.round(x * 78 - 0.5)) * 3;
+    const orig = [snap[k], snap[k + 1], snap[k + 2]];
+    if (!(orig[0] >= 0)) return;
+    const back = smoothstep(HW + 0.07, HW + 0.1, d);
+    for (let j = 0; j < 3; j++) c[j] = mix(c[j], orig[j], back);
+    // kerb: pale ceramic band with joints, a dark gap against the glass
+    const kb = smoothstep(HW + 0.085, HW + 0.07, d) * smoothstep(HW - 0.004, HW + 0.012, d);
+    if (kb > 0) {
+      const gr = (hash2(gx, gy) - 0.5) * 8;
+      const kv = 128 + gr;
+      c[0] = mix(c[0], kv, kb); c[1] = mix(c[1], kv + 2, kb); c[2] = mix(c[2], kv + 3, kb);
+      const gap = smoothstep(0.012, 0.0, Math.abs(d - HW - 0.008));
+      c[0] = mix(c[0], 34, gap * 0.8); c[1] = mix(c[1], 38, gap * 0.8); c[2] = mix(c[2], 42, gap * 0.8);
+    }
+    // soft shade where the kerb meets the turf
+    const sh = smoothstep(HW + 0.16, HW + 0.085, d) * (1 - kb);
+    c[0] *= 1 - sh * 0.25; c[1] *= 1 - sh * 0.25; c[2] *= 1 - sh * 0.25;
+  }, -0.2, -0.6, 10.2, 14.6);
+
+  // ---- top margin: the city shield wall, torn by the rift at the entrance ----
+  B.place(shieldWall(1.02 + 0.1, 'L'), (-0.1 + 1.02) / 2, -0.16, { name: 'shield wall', sort: -0.4, ss: 2 });
+  B.place(shieldWall(10.1 - 1.98, 'R'), (1.98 + 10.1) / 2, -0.16, { name: 'shield wall', sort: -0.4, ss: 2 });
+  B.place(riftEdge(-1), 0.98, -0.12, { name: 'rift edge', sort: -0.1 });
+  B.place(riftEdge(1), 2.02, -0.12, { name: 'rift edge', sort: -0.1 });
+  // shattered panels thrown onto the lane by the breach (lane tile 1,0, beside the guideway)
+  B.place(debris(5), 1.13, 0.22, { name: 'debris', sort: 0.22 });
+  B.place(debris(9), 1.88, 0.42, { name: 'debris', sort: 0.42 });
+  // big crystal spires grown through the shield line (only their roots show at the top edge)
+  B.place(spire(31, 1.6), 6.9, -0.38, { name: 'spire', sort: -0.38, ss: 2 });
+  B.place(spire(37, 1.2), 4.1, -0.42, { name: 'spire', sort: -0.42, ss: 2 });
+
+  // crystal clusters on the outer corners of the guideway's turns (lane tiles)
+  const corners = [[1.19, 2.81], [8.81, 2.19], [8.81, 5.81], [1.19, 5.19], [1.19, 8.81], [8.81, 8.19], [8.81, 11.81], [4.19, 11.19]];
+  corners.forEach(([x, y], i) => B.place(cluster(50 + i * 7, i % 3 === 0 ? 1.15 : 0.85), x, y, { name: 'crystal cluster', sort: y }));
+
+  // ---- bottom margin: the shield generator gate, perimeter wall, terraces, landing pad ----
+  B.place(gate(), 4.5, 14.27, { name: 'gate', ss: 2, quality: 1, sort: 14.27 });
+  B.place(terrace(1.5), 1.25, 14.2, { name: 'terrace', sort: 14.15 });
+  B.place(landingPad(), 7.75, 14.24, { name: 'landing pad', sort: 14.14 });
+  B.place(spire(41, 0.55), 9.55, 14.24, { name: 'spire', sort: 14.2 });
+  for (const [x0, x1] of [[-0.1, 3.62], [5.38, 10.1]]) B.place(perimeterWall(x1 - x0), (x0 + x1) / 2, 14.4, { name: 'wall', sort: 14.4 });
+}
+
+// ---------------------------------------------------------------- scenery models
+
+/** Shield wall segment, length L along board x: graphite plinth, ceramic posts, hex-framed glass panels. */
+export function shieldWall(L, which) {
+  const g = K.group(), part = K.group();
+  const G = graph(), Gp = graphP(), Wp = whiteP(), W = white();
+  const pane = K.glass(0x4f7684, { emissive: 0x1f4a55, emissiveIntensity: 0.35 });
+  const H = 0.72;
+  part.add(K.box(L, 0.08, 0.14, G, 0.012, 0, 0, 0));
+  part.add(K.box(L, 0.025, 0.16, Wp, 0.008, 0, 0.08, 0));
+  part.add(K.box(L - 0.02, H - 0.1, 0.02, pane, 0.004, 0, 0.1, 0));
+  const n = Math.max(2, Math.round(L / 0.5));
+  for (let i = 0; i <= n; i++) {
+    const x = -L / 2 + i * L / n;
+    if ((which === 'L' && i === n) || (which === 'R' && i === 0)) continue;
+    part.add(K.box(0.07, H, 0.1, W, 0.016, x, 0.06, 0));
+    part.add(K.box(0.074, 0.02, 0.104, K.glow(0x9fe0e6, 1.2), 0.004, x, 0.3, 0));
+  }
+  // hex frame lattice over the glass
+  const R = 0.085, rows = 4, cols = Math.ceil(L / (R * 1.5)) + 1;
+  for (let rr = 0; rr < rows; rr++) for (let cc = 0; cc < cols; cc++) {
+    const x = -L / 2 + cc * R * 1.5 + 0.02, y = 0.18 + rr * R * 1.73 + (cc % 2) * R * 0.86;
+    if (x > L / 2 - 0.04 || y > H - 0.05) continue;
+    const h = new THREE.Mesh(new THREE.TorusGeometry(R * 0.98, 0.009, 4, 6), Gp);
+    h.position.set(x, y, 0.014); part.add(h);
+  }
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** The torn end of the shield wall at the rift: a bent post, broken panes, a glowing torn edge. dir: -1 left side, +1 right. */
+export function riftEdge(dir) {
+  const g = K.group(), part = K.group();
+  const W = white(), Gp = graphP(), shardM = K.glass(0x6f98a4, { emissive: 0x2a5a66, emissiveIntensity: 0.4 });
+  part.add(K.box(0.12, 0.08, 0.14, graph(), 0.012, 0, 0, 0));
+  const post = K.box(0.07, 0.5, 0.09, W, 0.016, 0, 0.05, 0); post.rotation.z = dir * 0.35; part.add(post);
+  // torn panes jutting into the gap, the frame bent outward
+  for (let i = 0; i < 6; i++) {
+    const s = shard(0.14 + (i % 3) * 0.08, 0.05, shardM, 0.25 * ((i % 2) - 0.5), dir * (0.6 + i * 0.18), 60 + i + (dir > 0 ? 10 : 0));
+    s.position.set(-dir * (0.02 + i * 0.012), 0.08 + i * 0.07, (i % 2) * 0.02); part.add(s);
+  }
+  part.add(K.rod([0, 0.08, 0.03], [dir * 0.16, 0.36, 0.05], 0.012, Gp));
+  part.add(K.rod([dir * 0.16, 0.36, 0.05], [dir * 0.1, 0.55, 0.02], 0.01, Gp));
+  for (let j = 0; j < 2; j++) part.add(arc([-dir * 0.02, 0.1 + j * 0.2, 0.03], [dir * 0.12, 0.3 + j * 0.25, 0.03], 0.008, K.glow(0xa8eef2, 1.6), (dir > 0 ? 3 : 4) + j * 9, 0.05, 6));
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** Broken panes and a twisted frame piece lying beside the guideway. */
+export function debris(seed) {
+  const g = K.group(), R = K.rng(seed);
+  const shardM = K.glass(0x6f98a4, { emissive: 0x2a5a66, emissiveIntensity: 0.3 }), Gp = graphP();
+  for (let i = 0; i < 4; i++) {
+    const a = R() * 6.28, d = R() * 0.07;
+    const p = K.box(0.06 + R() * 0.04, 0.008, 0.05 + R() * 0.03, shardM, 0.002, Math.cos(a) * d, 0, Math.sin(a) * d);
+    p.rotation.set((R() - 0.5) * 0.5, R() * 6, (R() - 0.5) * 0.5); g.add(p);
+  }
+  const f = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.008, 4, 6, 4), Gp); f.rotation.set(-1.4, 0, R() * 6); f.position.y = 0.01; g.add(f);
+  return g;
+}
+
+/** A large faceted crystal spire (architecture): a tall main crystal with smaller ones at its foot. */
+export function spire(seed, h) {
+  const g = K.group(), R = K.rng(seed);
+  const C = crys(0x8fc8c6, 0x5fd6cf, 0.22), C2 = crys(0xb4d4d8, 0x7fd8d0, 0.18);
+  g.add(K.at(K.bcyl(0.16 * Math.min(1, h), 0.04, slate(), 0.01, 6), 0, 0, 0));
+  const main = shard(h, 0.1 * Math.min(1.2, h * 0.9), C, 0.03, -0.04, seed); main.position.y = 0.02; g.add(main);
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * Math.PI * 2 + R() * 0.8, d = 0.08 * Math.min(1, h);
+    const s = shard(h * (0.25 + R() * 0.2), 0.04 + R() * 0.02, i % 2 ? C : C2, Math.sin(a) * 0.4, -Math.cos(a) * 0.4, seed + i);
+    s.position.set(Math.cos(a) * d, 0.02, Math.sin(a) * d); g.add(s);
+  }
+  return g;
+}
+
+/** A small cluster of crystals at a guideway corner, in a ceramic hex planter. */
+export function cluster(seed, k = 1) {
+  const g = K.group(), R = K.rng(seed);
+  const C = crys(0x8fc8c6, 0x5fd6cf, 0.25);
+  g.add(K.at(hexPrism(0.1, 0.035, whiteP(), 0.008), 0, 0, 0));
+  g.add(K.at(hexPrism(0.08, 0.01, slate(), 0.003), 0, 0.03, 0));
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * Math.PI * 2 + R(), d = i === 0 ? 0 : 0.045;
+    const s = shard((i === 0 ? 0.32 : 0.14 + R() * 0.08) * k, (i === 0 ? 0.035 : 0.022) * k, C, Math.sin(a) * (i ? 0.35 : 0.05), -Math.cos(a) * (i ? 0.35 : 0.05), seed + i);
+    s.position.set(Math.cos(a) * d, 0.035, Math.sin(a) * d); g.add(s);
+  }
+  return g;
+}
+
+/** Hanging-garden terrace: stepped ceramic planters with plants spilling over the edges, length L along board x. */
+export function terrace(L) {
+  const g = K.group(), part = K.group();
+  const W = white(), Wp = whiteP(), G = graph(), soil = K.surface('plain', 0x3a2e24, { rough: 1, grime: 0.2 });
+  const leaf = K.foliage(0x3e5a2c, { c2: 0x6a8a3e }), leaf2 = K.foliage(0x4d6a30, { c2: 0x7f9a48 });
+  // lower and upper tiers (the upper one behind)
+  part.add(K.box(L, 0.1, 0.24, W, 0.016, 0, 0, 0));
+  part.add(K.box(L - 0.04, 0.012, 0.2, soil, 0.004, 0, 0.1, 0));
+  part.add(K.box(L * 0.7, 0.22, 0.12, ivory(), 0.016, -L * 0.1, 0, -0.07));
+  part.add(K.box(L * 0.7 - 0.04, 0.012, 0.09, soil, 0.004, -L * 0.1, 0.22, -0.07));
+  part.add(K.box(L + 0.01, 0.018, 0.025, G, 0.004, 0, 0.06, 0.11));
+  const R = K.rng(17);
+  for (let i = 0; i < 9; i++) {
+    const x = -L / 2 + 0.08 + i * (L - 0.16) / 8;
+    const b = new THREE.Mesh(K.lumpy(new THREE.SphereGeometry(1, 12, 8), 0.25, 2.5, i), i % 2 ? leaf : leaf2);
+    b.scale.set(0.07 + R() * 0.03, 0.05 + R() * 0.02, 0.06); b.position.set(x, 0.11, 0.02 + R() * 0.04); part.add(b);
+    // trailing vines down the front
+    if (i % 2 === 0) part.add(K.taper([[x, 0.11, 0.1], [x + 0.01, 0.07, 0.125], [x - 0.01, 0.02, 0.13]], 0.016, 0.007, leaf, 6, 6));
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = -L * 0.1 - L * 0.35 + 0.08 + i * (L * 0.7 - 0.16) / 5;
+    const b = new THREE.Mesh(K.lumpy(new THREE.SphereGeometry(1, 12, 8), 0.25, 2.5, i + 20), i % 2 ? leaf2 : leaf);
+    b.scale.set(0.07, 0.07, 0.05); b.position.set(x, 0.23, -0.07); part.add(b);
+    part.add(K.taper([[x, 0.23, -0.01], [x + 0.01, 0.17, 0.0], [x, 0.12, 0.005]], 0.015, 0.006, leaf2, 6, 6));
+  }
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** Landing pad with a small parked hover craft, laid along board x. */
+export function landingPad() {
+  const g = K.group(), part = K.group();
+  const W = white(), Wp = whiteP(), G = graph(), Gp = graphP();
+  part.add(K.box(0.9, 0.025, 0.26, G, 0.008, 0, 0, 0));
+  part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, 0.11));
+  part.add(K.box(0.86, 0.004, 0.012, K.glow(0xd8f0f0, 0.9), 0.002, 0, 0.025, -0.11));
+  for (const x of [-0.4, 0.4]) part.add(K.at(K.sphere(0.014, K.glow(0xffe0a0, 1.8)), x, 0.03, 0.11));
+  // the craft: sleek ceramic hull, dark canopy, two engine pods; nose to board east
+  const c = K.group(); c.position.set(0.02, 0.04, 0); part.add(c);
+  c.add(K.box(0.36, 0.02, 0.06, Gp, 0.006, 0, 0, 0));
+  const hull = K.profile([[-0.24, 0.02], [0.18, 0.02], [0.27, 0.06], [0.16, 0.11], [-0.1, 0.12], [-0.25, 0.08]], 0.15, W, 0.02);
+  hull.rotation.y = Math.PI / 2; c.add(hull);
+  const can = K.sphere(1, dglass(), 0.05, 0.11, 0, 16); can.scale.set(0.09, 0.035, 0.05); c.add(can);
+  for (const s of [-1, 1]) {
+    const e = K.barrel(0.035, 0.16, Wp, 14); e.rotation.y = -Math.PI / 2; e.position.set(-0.04, 0.06, s * 0.11); c.add(e);
+    const n = K.barrel(0.028, 0.02, Gp, 14); n.rotation.y = -Math.PI / 2; n.position.set(-0.2, 0.06, s * 0.11); c.add(n);
+    c.add(K.box(0.08, 0.012, 0.06, W, 0.004, -0.06, 0.07, s * 0.07));
+  }
+  c.add(K.box(0.05, 0.03, 0.06, Gp, 0.006, 0.0, 0.0, 0));
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** Low perimeter wall along the bottom edge: graphite base, ceramic coping, short hex glass panels. */
+export function perimeterWall(L) {
+  const g = K.group(), part = K.group();
+  const G = graph(), Wp = whiteP(), W = white(), pane = K.glass(0x4f7684, { emissive: 0x1f4a55, emissiveIntensity: 0.3 });
+  part.add(K.box(L, 0.12, 0.09, W, 0.012, 0, 0, 0));
+  part.add(K.box(L + 0.01, 0.02, 0.1, G, 0.006, 0, 0.12, 0));
+  part.add(K.box(L - 0.02, 0.1, 0.014, pane, 0.003, 0, 0.14, 0));
+  const n = Math.max(2, Math.round(L / 0.45));
+  for (let i = 0; i <= n; i++) {
+    const x = -L / 2 + i * L / n;
+    part.add(K.box(0.05, 0.25, 0.1, Wp, 0.01, x, 0, 0));
+    part.add(K.at(K.sphere(0.012, K.glow(0x9fe0e6, 1.6)), x, 0.26, 0.0));
+  }
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}
+
+/** The defended gate: the arcology's shield generator built as a gate over the guideway, facing the camera. */
+export function gate() {
+  const g = K.group(), part = K.group();
+  const W = white(), Wp = whiteP(), G = graph(), Gp = graphP(), iv = ivory();
+  const teal = K.glow(0x8fe6e0, 1.8), C = crys(0x9fd8d4, 0x6fe0d6, 0.5);
+  // two pylons either side of the guideway
+  for (const s of [-1, 1]) {
+    const x = s * 0.56;
+    const t = K.group(); t.position.x = x; part.add(t);
+    t.add(K.bcyl(0.21, 0.07, G, 0.014, 8));
+    t.add(K.at(K.lathe([[0, 0], [0.17, 0], [0.17, 0.04], [0.14, 0.3], [0.115, 0.5], [0.12, 0.53], [0, 0.53]], W, 8), 0, 0.07, 0));
+    t.add(K.at(K.bcyl(0.13, 0.03, iv, 0.008, 8), 0, 0.33, 0));
+    t.add(K.at(K.torus(0.152, 0.01, teal, 8), 0, 0.2, 0));
+    t.add(K.at(K.box(0.06, 0.16, 0.012, dglass(), 0.003), 0, 0.12, 0.165));
+    t.add(K.at(K.box(0.04, 0.012, 0.014, teal, 0.003), 0, 0.3, 0.16));
+    t.add(K.at(K.bcyl(0.13, 0.04, Gp, 0.01, 8), 0, 0.6, 0));
+    // emitter crystal crowning each pylon
+    const cr = shard(0.2, 0.06, C, 0, 0, 7 + (s > 0 ? 1 : 0)); cr.position.y = 0.64; t.add(cr);
+    // low guard by the road
+    t.add(K.at(K.box(0.08, 0.1, 0.22, iv, 0.014), -s * 0.2, 0.0, 0.08));
+  }
+  // the arch over the guideway
+  const archG = new THREE.TorusGeometry(0.56, 0.055, 10, 32, Math.PI);
+  const archM = new THREE.Mesh(archG, W); archM.position.set(0, 0.6, 0); part.add(archM);
+  const ribG = new THREE.TorusGeometry(0.56, 0.03, 8, 32, Math.PI);
+  for (const z of [-0.06, 0.06]) { const rb = new THREE.Mesh(ribG, Gp); rb.position.set(0, 0.6, z); part.add(rb); }
+  // generator drum on the apex, with a crystal core in a window
+  const top = K.group(); top.position.set(0, 1.12, 0); part.add(top);
+  const drum = K.barrel(0.12, 0.34, W, 24); drum.rotation.y = Math.PI / 2; drum.position.x = -0.17; top.add(drum);
+  for (const s of [-1, 1]) { const cap = K.barrel(0.125, 0.04, Gp, 24); cap.rotation.y = Math.PI / 2; cap.position.x = s * 0.17 - 0.02; top.add(cap); }
+  for (const s of [-1, 1]) { const b = K.barrel(0.124, 0.02, teal, 24); b.rotation.y = Math.PI / 2; b.position.x = s * 0.09 - 0.01; top.add(b); }
+  top.add(K.at(K.box(0.12, 0.08, 0.02, dglass(0x1c3a40), 0.006), 0, -0.04, 0.115));
+  top.add(K.at(K.sphere(0.03, K.glow(0xbff4ee, 1.6)), 0, 0.0, 0.11));
+  // a dish emitter on top
+  const dish = K.lathe([[0, 0], [0.05, 0.005], [0.1, 0.03], [0.12, 0.05]], K.paint(0xc9cdcf, { panels: 0, side: THREE.DoubleSide, rough: 0.4 }), 24);
+  dish.position.set(0, 0.11, 0); top.add(dish);
+  top.add(K.at(K.sphere(0.022, teal), 0, 0.14, 0));
+  part.rotation.y = K.yawFor(0, 1);
+  g.add(part);
+  return g;
+}

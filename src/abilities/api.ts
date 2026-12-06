@@ -176,7 +176,7 @@ export interface AbilityCtx {
    *  tracer per target slot (0..8) per 1/30 s. Marksman/rally forms draw a beam look the same way. */
   tracer(t: SimTower, slot: number, x1: number, y1: number): void;
   /** Plays a sound for tower t, at most one per tower per 60 ms (later calls in that window are dropped). */
-  towerSound(t: SimTower, name: Parameters<SfxSink>[0]): void;
+  towerSound(t: SimTower, name: Parameters<SfxSink>[0], opts?: Parameters<SfxSink>[1]): void; // opts: pitch, vol
 
   // ---- things on the board ----
   /** Launches a shell from t (pooled). Returns null at the live-shell cap (400). Caller sets gen/aim/tag. */

@@ -116,6 +116,7 @@ describe('towers', () => {
     const e2 = dummy(g, 'mite', 4.5, 2.5, 0, 30);
     const e3 = dummy(g, 'mite', 3.5, 2.5, 0, 30);
     const lone = dummy(g, 'mite', 1.5, 7.5, 0, 30); // > 1.6 from all
+    for (const e of [e1, e2, e3, lone]) e.hp = e.maxHp = 1e9; // a Storm is built with its skipped ages' power
     g.step(1 / 60);
     const d = t.s.dmg;
     expect(e1.hp).toBeCloseTo(e1.maxHp - d, 4);
@@ -134,6 +135,7 @@ describe('towers', () => {
     const near = dummy(g, 'mite', 4.5, 5.5, 0, 30);
     const far = dummy(g, 'mite', 4.5, 8.5, 0, 30);
     const off = dummy(g, 'mite', 2.5, 8.5, 0, 30);
+    for (const e of [near, far, off]) e.hp = e.maxHp = 1e9;
     g.step(1 / 60);
     expect(far.hp).toBeCloseTo(far.maxHp - t.s.dmg, 4);
     expect(near.hp).toBeCloseTo(near.maxHp - t.s.dmg, 4);

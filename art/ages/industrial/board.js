@@ -1,6 +1,354 @@
-// Greenwood in the Industrial Age (placeholder while the towers are built).
+// Greenwood in the Industrial Age (around 1880), in daylight: sooty grass, cinder ground and brick
+// paving in close tones; the lane is a stone-sett street with two tram rails set into it, manholes and
+// wet patches. Brick factory fronts, a gasometer, a water tower, chimneys and coal heaps stand only in
+// the top margin; the street enters from a brick rail tunnel at the top-left; at the bottom the
+// defended gate is a power station gate arch facing the camera with the furnace glowing inside,
+// flanked by a low brick wall with iron railings and coal heaps.
 import * as K from '../../kit/index.js';
+import { M, chimney, ironWheel } from './lib.js';
+const { THREE, clamp, mix, smoothstep, fbm2, noise2, hash2 } = K;
+
+// sooty grass: the kit's grass darkened and greyed (same darkness band, less green)
+const SOOTY = { c: [[33, 40, 31], [43, 51, 38], [55, 61, 46]], blade: [94, 98, 80], dark: [18, 22, 18], dry: [66, 64, 54] };
+const CINDER = [[46, 44, 42], [64, 60, 56]];
+
+const PUDDLES = [[1.48, 1.2, 0.2, 0.12], [5.2, 2.55, 0.26, 0.1], [8.45, 4.1, 0.14, 0.2], [3.4, 5.42, 0.3, 0.11], [1.55, 7.2, 0.12, 0.22], [6.1, 8.58, 0.24, 0.1], [8.5, 10.1, 0.12, 0.18], [4.52, 12.9, 0.14, 0.18]];
+const MANHOLES = [[3.3, 2.5], [8.5, 3.6], [6.6, 5.5], [1.5, 6.9], [4.0, 8.5], [8.5, 10.6], [6.3, 11.5], [4.5, 13.4], [1.5, 0.7]];
+// gas lamps at the outer corners of the bends (lane tiles, beside the road)
+const LAMPS = [[1.1, 2.9], [8.9, 2.1], [8.9, 5.9], [1.1, 5.1], [1.1, 8.9], [8.9, 8.1], [8.9, 11.9], [4.1, 11.1]];
+
 export default async function board(B) {
-  B.ground.base('grass');
-  B.ground.road(B.path, { kind: 'cobbles', width: 0.7 });
+  const T = B.ground;
+  T.base(SOOTY, { calm: 0.78 });
+  // cinder ground and worn earth in close tones, quiet
+  T.patches([
+    { x: 4.6, y: 0.7, r: 0.7, ry: 0.35, kind: 'cinder', colors: CINDER, strength: 0.55 },
+    { x: 9.3, y: 4.0, r: 0.45, kind: 'cinder', colors: CINDER, strength: 0.5 },
+    { x: 0.4, y: 9.9, r: 0.4, kind: 'cinder', colors: CINDER, strength: 0.5 },
+    { x: 6.7, y: 6.9, r: 0.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.45 },
+    { x: 2.6, y: 12.6, r: 0.6, ry: 0.35, kind: 'cinder', colors: CINDER, strength: 0.5 },
+    { x: 7.6, y: 3.7, r: 0.35, kind: 'earth', strength: 0.4 },
+    { x: 3.2, y: 7.1, r: 0.35, kind: 'moss', strength: 0.45 },
+    { x: 9.4, y: 12.8, r: 0.4, kind: 'earth', strength: 0.45 },
+    { x: 0.5, y: 4.0, r: 0.3, kind: 'gravel', strength: 0.35 },
+    { x: 5.5, y: 10.0, r: 0.35, kind: 'moss', strength: 0.4 },
+    // cinder under the yards along both edges
+    { x: 5.5, y: -0.3, r: 5.5, ry: 0.4, kind: 'cinder', colors: CINDER, strength: 0.7 },
+    { x: 5.0, y: 14.35, r: 5.5, ry: 0.3, kind: 'cinder', colors: CINDER, strength: 0.6 },
+  ]);
+  // brick paving: yard strips along the top and bottom edges, fraying into the cinder
+  brickPaving(T, (x, y) => {
+    const top = smoothstep(0.2, -0.15, y + (fbm2(x * 1.5, 3) - 0.5) * 0.3);
+    const bot = smoothstep(13.85, 14.15, y - (fbm2(x * 1.5, 9) - 0.5) * 0.3);
+    return Math.max(top, bot) * (0.55 + 0.45 * fbm2(x * 2 + 5, y * 2));
+  });
+  // the street: stone setts with kerbs, two tram rails set into it
+  const SW = 0.76;
+  T.road(B.path, { kind: 'cobbles', width: SW, shoulder: 0.1 });
+  T.road([[1.5, -1.4], [1.5, -0.2]], { kind: 'cobbles', width: SW, shoulder: 0.1 });
+  T.road([[4.5, 13.8], [4.5, 15.0]], { kind: 'cobbles', width: SW, shoulder: 0.1 });
+  for (const p of [B.path, [[1.5, -1.4], [1.5, -0.2]], [[4.5, 13.8], [4.5, 15.0]]]) T.rails(p, { gauge: 0.36 });
+  // soot: cinder verges instead of the kit's warm earth, and darker streaks on the setts
+  sootStreet(T, B.path, SW / 2);
+  // wet patches
+  for (const [x, y, rx, ry] of PUDDLES) puddle(T, x, y, rx, ry);
+  T.darken([[-0.3, -0.06], [10.3, -0.06]], 0.14, 0.3);
+  T.darken([[-0.3, 14.1], [10.3, 14.1]], 0.1, 0.2);
+  // manholes: cast-iron lids between the rails
+  B.overlay((ctx) => { for (const [x, y] of MANHOLES) manhole(ctx, B, x, y); });
+
+  // ---- top margin: the brick rail tunnel mouth (entrance) and the works behind a retaining wall ----
+  B.place(tunnel(), 1.5, 0.1, { name: 'tunnel', ss: 2, quality: 1, sort: 0.1 });
+  for (const [x0, x1] of [[-0.2, 1.02], [1.98, 2.62]]) B.place(retainingWall(x1 - x0), (x0 + x1) / 2, -0.08, { name: 'retaining wall', sort: -0.11 });
+  B.place(tallChimney(3), 0.3, -0.42, { name: 'chimney', sort: -0.5 });
+  B.place(factoryFront(1.45, 3), 3.38, -0.06, { name: 'factory front', sort: -0.3 });
+  B.place(tallChimney(2), 4.3, -0.2, { name: 'chimney', sort: -0.35 });
+  B.place(gasometer(), 5.25, -0.56, { name: 'gasometer', sort: -0.56 });
+  B.place(coalHeap(7, 0.3), 6.25, -0.2, { name: 'coal heap', sort: -0.1 });
+  B.place(waterTower(), 6.95, -0.26, { name: 'water tower', sort: -0.3 });
+  B.place(factoryFront(1.75, 3, 0x6e4a3a), 8.35, -0.06, { name: 'factory front', sort: -0.3 });
+  B.place(tallChimney(1), 9.65, -0.2, { name: 'chimney', sort: -0.35 });
+
+  // ---- gas lamps on the lane tiles at the outer corners of the bends ----
+  LAMPS.forEach(([x, y]) => B.place(gasLamp(), x, y, { name: 'gas lamp', sort: y }));
+
+  // ---- bottom margin: the power station gate, its wall with iron railings, coal heaps ----
+  B.place(gate(), 4.5, 14.3, { name: 'gate', ss: 2, quality: 1, sort: 14.3 });
+  for (const [x0, x1] of [[-0.1, 3.62], [5.38, 10.1]]) B.place(perimeterWall(x1 - x0), (x0 + x1) / 2, 14.36, { name: 'wall', sort: 14.36 });
+  [[1.0, 14.2, 11, 0.2], [8.4, 14.22, 12, 0.2], [2.6, 14.2, 13, 0.15]].forEach(([x, y, s, r]) => B.place(coalHeap(s, r), x, y, { name: 'coal heap', sort: y }));
+}
+
+// ---------------------------------------------------------------- ground helpers
+function brickPaving(T, weight) {
+  T.fn((x, y, c, gx, gy) => {
+    const w = weight(x, y);
+    if (w <= 0.01) return;
+    // stretcher bond, bricks 0.16 x 0.08 tile
+    const row = Math.floor(y / 0.08), u = x / 0.16 + (row % 2) * 0.5, col = Math.floor(u);
+    const fu = u - col, fv = y / 0.08 - row;
+    const joint = Math.min(fu * 2, (1 - fu) * 2, fv, 1 - fv);
+    const id = hash2(col, row) - 0.5, gr = hash2(gx, gy) - 0.5;
+    let r = 92 + id * 18 + gr * 14, g = 66 + id * 12 + gr * 12, b = 54 + id * 10 + gr * 10;
+    const m = smoothstep(0.14, 0.04, joint);
+    r = mix(r, 52, m); g = mix(g, 48, m); b = mix(b, 44, m);
+    const k = clamp(w);
+    c[0] = mix(c[0], r, k); c[1] = mix(c[1], g, k); c[2] = mix(c[2], b, k);
+  }, 0, -0.5, 10, 14.5);
+}
+function sootStreet(T, path, hw) {
+  // distance to the street's centre line (bucketed samples of the lane plus its two extensions)
+  const xs = [], ys = [];
+  for (let i = 0; i < path.px.length; i++) { xs.push(path.px[i]); ys.push(path.py[i]); }
+  for (let y = -1.4; y < 0; y += 0.05) { xs.push(1.5); ys.push(y); }
+  for (let y = 13.8; y < 15; y += 0.05) { xs.push(4.5); ys.push(y); }
+  const G = 0.5, grid = new Map();
+  xs.forEach((x, i) => { const k = Math.floor(x / G) + ',' + Math.floor(ys[i] / G); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  const dist = (x, y) => {
+    let best = 9; const cx = Math.floor(x / G), cy = Math.floor(y / G);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of grid.get((cx + a) + ',' + (cy + b)) || []) best = Math.min(best, Math.hypot(xs[i] - x, ys[i] - y));
+    return best;
+  };
+  T.fn((x, y, c, gx, gy) => {
+    const d = dist(x, y);
+    if (d > hw + 0.6) return;
+    const en = fbm2(x * 1.6 + 70, y * 1.6 + 5, 4);
+    if (d > hw + 0.01) {
+      // verge: cinder and soot, grey, fraying into the grass
+      const k = smoothstep(hw + 0.5, hw + 0.04, d + (en - 0.5) * 0.25);
+      const l = (c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15) * 0.78, gr = (hash2(gx, gy) - 0.5) * 10;
+      c[0] = mix(c[0], l + 2 + gr, k * 0.85); c[1] = mix(c[1], l + gr, k * 0.85); c[2] = mix(c[2], l - 1 + gr, k * 0.85);
+    } else {
+      // setts: soot streaks and a little darkening overall
+      const k = 0.1 + smoothstep(0.5, 0.75, fbm2(x * 1.3 + 40, y * 1.3, 3)) * 0.2;
+      c[0] *= 1 - k; c[1] *= 1 - k; c[2] *= 1 - k;
+    }
+  }, 0, -0.5, 10, 14.5);
+}
+function puddle(T, px, py, rx, ry) {
+  T.fn((x, y, c, gx, gy) => {
+    const d = Math.hypot((x - px) / rx, (y - py) / ry) + (fbm2(x * 6 + px, y * 6, 3) - 0.5) * 0.7;
+    const w = smoothstep(1.0, 0.75, d);
+    if (w <= 0) return;
+    // dark wet stone, then a sky-tinted sheen in the middle
+    c[0] = mix(c[0], c[0] * 0.62, w); c[1] = mix(c[1], c[1] * 0.64, w); c[2] = mix(c[2], c[2] * 0.7, w);
+    const sheen = smoothstep(0.7, 0.3, d) * (0.5 + 0.5 * noise2(x * 9 - y * 4, y * 3));
+    c[0] = mix(c[0], 92, sheen * 0.35); c[1] = mix(c[1], 102, sheen * 0.35); c[2] = mix(c[2], 112, sheen * 0.35);
+    void gx; void gy;
+  }, px - rx * 1.6, py - ry * 1.6, px + rx * 1.6, py + ry * 1.6);
+}
+function manhole(ctx, B, x, y) {
+  const [cx, cy] = B.px(x, y), R = 0.1 * B.PPT;
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,18,16,0.85)'; ctx.beginPath(); ctx.arc(cx + 0.5, cy + 0.8, R + 1.2, 0, Math.PI * 2); ctx.fill();
+  const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, 1, cx, cy, R);
+  g.addColorStop(0, '#4a4642'); g.addColorStop(1, '#2c2a28');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,86,80,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R - 1.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(16,14,12,0.7)'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.55, 0, Math.PI * 2); ctx.stroke();
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(cx + i * R * 0.28, cy - R * 0.8); ctx.lineTo(cx + i * R * 0.28, cy + R * 0.8); ctx.stroke(); }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- scenery models
+/** Lay a part out along board x, facing the camera (board south). */
+function facing(part) { part.rotation.y = K.yawFor(0, 1); return K.group(part); }
+
+/** The brick rail tunnel mouth: a portal with a stone arch ring, dark inside; the street runs into it. */
+export function tunnel() {
+  const p = K.group();
+  const brick = M.brick(0x744232), stone = M.stone(0x5e584f), dark = K.surface('plain', 0x0a0908, { rough: 1, grime: 0, edge: 0 });
+  const W = 0.98, H = 0.62, D = 0.46, ow = 0.36, oh = 0.26; // half-width of opening, spring height
+  const sh = new THREE.Shape();
+  sh.moveTo(-W / 2, 0); sh.lineTo(-ow, 0); sh.lineTo(-ow, oh); sh.absarc(0, oh, ow, Math.PI, 0, true); sh.lineTo(ow, 0); sh.lineTo(W / 2, 0); sh.lineTo(W / 2, H); sh.lineTo(-W / 2, H); sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: D, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 24 });
+  geo.translate(0, 0, -D); geo.computeVertexNormals();
+  p.add(new THREE.Mesh(geo, brick));
+  // voussoir ring of dressed stone around the opening, and a keystone
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(ow + 0.04, 0.045, 8, 28, Math.PI), stone); ring.position.set(0, oh, 0.02); ring.scale.z = 0.6; p.add(ring);
+  for (const sx of [-1, 1]) p.add(K.box(0.1, oh, 0.05, stone, 0.008, sx * (ow + 0.04), 0, 0.0));
+  p.add(K.box(0.1, 0.12, 0.07, stone, 0.01, 0, oh + ow - 0.02, 0.01));
+  // coping and pilasters
+  p.add(K.box(W + 0.06, 0.05, D + 0.04, stone, 0.01, 0, H, -D / 2));
+  for (const sx of [-1, 1]) p.add(K.box(0.14, H, 0.08, M.brick(0x6a3c2c), 0.01, sx * (W / 2 - 0.07), 0, 0.02));
+  // darkness inside
+  const back = K.box(ow * 2, oh + ow, 0.02, dark, 0, 0, 0, -D + 0.05); p.add(back);
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(ow - 0.01, ow - 0.01, D - 0.04, 20, 1, true, -Math.PI / 2, Math.PI), dark);
+  inner.rotation.x = Math.PI / 2; inner.position.set(0, oh, -D / 2); inner.material.side = THREE.BackSide; p.add(inner);
+  for (const sx of [-1, 1]) p.add(K.box(0.012, oh, D - 0.04, dark, 0, sx * (ow - 0.01), 0, -D / 2));
+  return facing(p);
+}
+/** Brick retaining wall along the top edge, length L (board x), with a stone coping. */
+export function retainingWall(L) {
+  const p = K.group();
+  p.add(K.box(L, 0.36, 0.14, M.brick(0x6e3e30), 0.01, 0, 0, -0.07));
+  p.add(K.box(L + 0.02, 0.04, 0.18, M.stone(0x4e4a44), 0.008, 0, 0.36, -0.07));
+  const n = Math.max(1, Math.round(L / 0.9));
+  for (let i = 0; i <= n; i++) p.add(K.box(0.08, 0.36, 0.04, M.brick(0x5e3426), 0.008, -L / 2 + i * L / n, 0, 0.0));
+  // iron railings along the top
+  const ir = K.paint(0x23221f, { panels: 0, rough: 0.6 });
+  p.add(K.box(L, 0.012, 0.012, ir, 0.002, 0, 0.55, -0.07));
+  for (let i = 0; i < L / 0.09; i++) p.add(K.cyl(0.005, 0.005, 0.17, ir, 5, -L / 2 + 0.045 + i * 0.09, 0.4, -0.07));
+  return facing(p);
+}
+/** A brick factory front with tall arched windows and a slate gable roof; n bays. */
+export function factoryFront(L, n, col = 0x7a4634) {
+  const p = K.group();
+  const brick = M.brick(col), stone = M.stone(0x8c8476), slate = K.paint(0x3a3d42, { panels: 0.05 }), gl = K.glass(0x33454f);
+  const H = 0.7, D = 0.6;
+  p.add(K.box(L, H, D, brick, 0.012, 0, 0, -D / 2));
+  p.add(K.box(L + 0.02, 0.035, D + 0.02, stone, 0.006, 0, 0, -D / 2));
+  p.add(K.box(L + 0.03, 0.03, D + 0.03, stone, 0.006, 0, H - 0.03, -D / 2));
+  const roof = K.profile([[-D - 0.02, 0], [0.02, 0], [-D / 2, 0.3]], L + 0.04, slate, 0.008); roof.position.y = H; p.add(roof);
+  const bw = L / n;
+  for (let i = 0; i < n; i++) {
+    const x = -L / 2 + (i + 0.5) * bw;
+    for (const y of [0.1, 0.4]) {
+      p.add(K.box(bw * 0.45, 0.2, 0.012, gl, 0.003, x, y, 0.002));
+      p.add(K.box(bw * 0.5, 0.025, 0.03, stone, 0.004, x, y - 0.02, 0.008));
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(bw * 0.24, bw * 0.24, 0.02, 14, 1, false, -Math.PI / 2, Math.PI), M.brick(0x5e3426));
+      arch.rotation.x = Math.PI / 2; arch.position.set(x, y + 0.2, 0.008); p.add(arch);
+      for (const sx of [-1, 1]) p.add(K.box(0.008, 0.2, 0.016, stone, 0.002, x + sx * bw * 0.11, y, 0.008));
+    }
+    if (i < n - 1) p.add(K.box(0.06, H, 0.04, M.brick(0x5e3426), 0.008, x + bw / 2, 0, 0.0));
+  }
+  return facing(p);
+}
+/** A gasometer: a dark iron gas holder inside a ring of lattice guide columns. */
+export function gasometer() {
+  const g = K.group();
+  const iron = K.paint(0x4a4d48, { panels: 0.1, rough: 0.6 }), frame = K.paint(0x5d5a52, { panels: 0, rough: 0.6 });
+  const R = 0.62, H = 0.75;
+  g.add(K.cyl(R, R, H, iron, 40, 0, 0, 0));
+  g.add(K.at(K.lathe([[R, 0], [R * 0.7, 0.06], [0, 0.09]], iron, 40), 0, H, 0));
+  for (let k = 1; k < 4; k++) g.add(K.at(K.cyl(R + 0.006, R + 0.006, 0.014, K.paint(0x34362f, { panels: 0 }), 40), 0, k * H / 4, 0));
+  const n = 10, Rc = R + 0.06;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2;
+    const c = K.lattice(0.022, 0.022, 1.05, 6, frame, 0.008, 0.004); c.position.set(Math.cos(a) * Rc, 0, Math.sin(a) * Rc); g.add(c);
+  }
+  for (const y of [0.5, 1.05]) { const t = new THREE.Mesh(new THREE.TorusGeometry(Rc, 0.012, 6, 48), frame); t.rotation.x = Math.PI / 2; t.position.y = y; g.add(t); }
+  return g;
+}
+/** A riveted iron water tank on four braced iron legs, with a conical cap. */
+export function waterTower() {
+  const g = K.group();
+  const iron = K.paint(0x3f4440, { panels: 0.08, rough: 0.6 }), leg = K.paint(0x2c2d2a, { panels: 0 });
+  const h = 0.55, s = 0.2;
+  for (const [x, z] of [[-s, -s], [s, -s], [s, s], [-s, s]]) g.add(K.rod([x, 0, z], [x * 0.8, h, z * 0.8], 0.02, leg));
+  for (const y of [0.2, 0.4]) for (const [a, b] of [[[-s, -s], [s, -s]], [[s, -s], [s, s]], [[s, s], [-s, s]], [[-s, s], [-s, -s]]]) {
+    const f = 1 - 0.2 * y / h; g.add(K.rod([a[0] * f, y, a[1] * f], [b[0] * f, y, b[1] * f], 0.008, leg));
+  }
+  g.add(K.at(K.cyl(0.24, 0.24, 0.3, iron, 24), 0, h, 0));
+  g.add(K.rivets([-0.17, h + 0.15, 0.17], [0.17, h + 0.15, 0.17], 6, leg, 0.007));
+  g.add(K.at(K.cyl(0.0, 0.27, 0.12, K.paint(0x34362f, { panels: 0 }), 24), 0, h + 0.3, 0));
+  g.add(K.rod([0.24, 0.05, 0.0], [0.24, h, 0.0], 0.015, leg));
+  return g;
+}
+/** A tall round brick chimney (cut by the top edge on the board). */
+export function tallChimney(seed = 1) {
+  const g = K.group();
+  const r = K.rng(seed), H = 1.7 + r() * 0.4;
+  g.add(K.at(K.box(0.32, 0.22, 0.32, M.brick(0x6a3a2c), 0.01), 0, 0, 0));
+  g.add(K.lathe([[0.12, 0.2], [0.09, H], [0.11, H + 0.05], [0.11, H + 0.1], [0.08, H + 0.1]], M.brick(0x744232), 20));
+  for (const y of [0.6, 1.1]) g.add(K.at(K.cyl(0.115 - y * 0.017, 0.12 - y * 0.017, 0.03, M.ironD(), 20), 0, y, 0));
+  return g;
+}
+/** A low heap of coal. */
+export function coalHeap(seed, R) {
+  const geo = K.lumpy(new THREE.SphereGeometry(R, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), R * 0.12, 9, seed, 1);
+  geo.scale(1, 0.5, 0.8);
+  const m = new THREE.Mesh(geo, K.surface('stone', 0x121110, { c2: 0x1c1a18, rough: 0.5, grime: 0, edge: 0.6 }));
+  const g = K.group(m);
+  const rr = K.rng(seed);
+  for (let i = 0; i < 6; i++) { const a = rr() * 6.3, d = R * (0.9 + rr() * 0.3); g.add(K.at(K.rock(seed * 10 + i, 0.03, 0.7, { colors: [0x24211e], moss: 0 }), Math.cos(a) * d, 0, Math.sin(a) * d * 0.8)); }
+  return g;
+}
+/** A cast-iron gas lamp post with a glass lantern. */
+export function gasLamp() {
+  const g = K.group();
+  const ir = K.paint(0x262826, { panels: 0, rough: 0.55 });
+  g.add(K.cyl(0.03, 0.036, 0.06, ir, 10));
+  g.add(K.cyl(0.012, 0.016, 0.42, ir, 8, 0, 0.06, 0));
+  g.add(K.rod([-0.05, 0.4, 0], [0.05, 0.4, 0], 0.006, ir));
+  g.add(K.at(K.cyl(0.03, 0.022, 0.06, K.glow(0xffe2a0, 1.2), 8), 0, 0.48, 0));
+  g.add(K.at(K.cyl(0.0, 0.042, 0.035, ir, 8), 0, 0.54, 0));
+  g.add(K.at(K.sphere(0.008, ir), 0, 0.58, 0));
+  return g;
+}
+/** Low brick perimeter wall with stone piers and iron railings, length L along board x. */
+export function perimeterWall(L) {
+  const p = K.group();
+  const brick = M.brick(0x744232), stone = M.stone(0x524d46), ir = K.paint(0x23221f, { panels: 0, rough: 0.6 }), brass = K.brass();
+  p.add(K.box(L, 0.14, 0.08, brick, 0.01, 0, 0, 0));
+  p.add(K.box(L + 0.01, 0.025, 0.1, stone, 0.006, 0, 0.14, 0));
+  const n = Math.max(2, Math.round(L / 0.5));
+  for (let i = 0; i <= n; i++) {
+    const x = -L / 2 + i * L / n;
+    p.add(K.box(0.08, 0.26, 0.1, brick, 0.01, x, 0, 0));
+    p.add(K.box(0.1, 0.03, 0.12, stone, 0.006, x, 0.26, 0));
+    p.add(K.at(K.sphere(0.022, stone), x, 0.31, 0));
+  }
+  p.add(K.box(L, 0.012, 0.012, ir, 0.002, 0, 0.3, 0));
+  for (let i = 0; i < L / 0.06; i++) { const x = -L / 2 + 0.03 + i * 0.06; p.add(K.cyl(0.005, 0.005, 0.16, ir, 5, x, 0.165, 0)); p.add(K.cyl(0.0, 0.009, 0.02, ir, 5, x, 0.32, 0)); }
+  void brass;
+  return facing(p);
+}
+/** The defended gate: a power station gate arch facing the camera — two brick towers with stone caps,
+ *  a wide round arch over the street with its furnace glowing inside, open iron gate leaves, arched
+ *  windows lit orange, and a gable with a round oculus. */
+export function gate() {
+  const p = K.group();
+  const brick = M.brick(0x7a4232), brickD = M.brick(0x5e3426), stone = M.stone(0x5e584f), slate = K.paint(0x383b40, { panels: 0.05 });
+  const ir = K.paint(0x22241f, { panels: 0, rough: 0.55 }), fire = K.glow(0xff8a2a, 2.6), fireD = K.surface('concrete', 0x4a2a1a, { emissive: 0xd8641c, emissiveIntensity: 0.55, size: 0.05, rough: 0.9, grime: 0.3 }), warm = K.glow(0xffb560, 1.2);
+  const W = 1.6, H = 0.78, D = 0.36, ow = 0.42, oh = 0.34;
+  // the arch block
+  const sh = new THREE.Shape();
+  sh.moveTo(-W / 2, 0); sh.lineTo(-ow, 0); sh.lineTo(-ow, oh); sh.absarc(0, oh, ow, Math.PI, 0, true); sh.lineTo(ow, 0); sh.lineTo(W / 2, 0); sh.lineTo(W / 2, H); sh.lineTo(-W / 2, H); sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: D, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 24 });
+  geo.translate(0, 0, -D / 2); geo.computeVertexNormals();
+  p.add(new THREE.Mesh(geo, brick));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(ow + 0.04, 0.045, 8, 28, Math.PI), stone); ring.position.set(0, oh, D / 2 + 0.01); ring.scale.z = 0.6; p.add(ring);
+  p.add(K.box(0.11, 0.13, 0.07, stone, 0.01, 0, oh + ow - 0.03, D / 2));
+  for (const sx of [-1, 1]) p.add(K.box(0.1, oh, 0.05, stone, 0.008, sx * (ow + 0.04), 0, D / 2 - 0.01));
+  // furnace glow inside the passage: the soffit and inner walls lit from within
+  const soff = new THREE.Mesh(new THREE.CylinderGeometry(ow - 0.006, ow - 0.006, D - 0.02, 20, 1, true, -Math.PI / 2, Math.PI), brickD);
+  soff.rotation.x = Math.PI / 2; soff.position.set(0, oh, 0); soff.material.side = THREE.BackSide; p.add(soff);
+  for (const sx of [-1, 1]) {
+    p.add(K.box(0.012, oh, D - 0.02, brickD, 0, sx * (ow - 0.007), 0, 0));
+    // furnace doors in the inner walls, glowing
+    p.add(K.box(0.014, 0.14, 0.12, fire, 0.002, sx * (ow - 0.014), 0.04, 0.02));
+  }
+  // the furnace light spilling over the street inside the passage
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(ow * 2 - 0.03, D + 0.04), fireD); fl.rotation.x = -Math.PI / 2; fl.position.set(0, 0.004, 0.02); fl.userData.noShadow = true; p.add(fl);
+  // cornice, gable with an oculus, slate roof behind
+  p.add(K.box(W + 0.04, 0.05, D + 0.04, stone, 0.01, 0, H, 0));
+  const gab = K.profile([[-0.32, 0], [0.32, 0], [0, 0.22]], 0.06, brick, 0.008); gab.rotation.y = Math.PI / 2; gab.position.set(0, H + 0.05, D / 2 - 0.03); p.add(gab);
+  const ocu = K.barrel(0.065, 0.02, stone, 20); ocu.position.set(0, H + 0.13, D / 2); p.add(ocu);
+  const ocg = K.barrel(0.05, 0.022, warm, 20); ocg.position.set(0, H + 0.13, D / 2 + 0.002); p.add(ocg);
+  const roof = K.profile([[-D / 2 - 0.03, 0], [D / 2 + 0.03, 0], [0, 0.16]], W - 0.1, slate, 0.008); roof.position.y = H + 0.05; p.add(roof);
+  // flanking towers, a bit taller, with stone caps and lit arched windows
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - 0.12);
+    p.add(K.box(0.3, H + 0.16, D + 0.08, brickD, 0.012, x, 0, 0));
+    p.add(K.box(0.34, 0.05, D + 0.12, stone, 0.01, x, H + 0.16, 0));
+    p.add(K.box(0.24, 0.07, D + 0.02, K.paint(0x2c2e32, { panels: 0.05 }), 0.01, x, H + 0.21, 0));
+    p.add(K.box(0.32, 0.04, D + 0.1, stone, 0.008, x, 0, 0));
+    for (const y of [0.12, 0.5]) {
+      p.add(K.box(0.1, 0.18, 0.012, warm, 0.003, x, y, (D + 0.08) / 2 + 0.002));
+      const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.014, 12, 1, false, -Math.PI / 2, Math.PI), warm); arch.rotation.x = Math.PI / 2; arch.position.set(x, y + 0.18, (D + 0.08) / 2 + 0.003); p.add(arch);
+      p.add(K.box(0.012, 0.2, 0.016, ir, 0.002, x, y, (D + 0.08) / 2 + 0.008));
+      p.add(K.box(0.13, 0.025, 0.03, stone, 0.004, x, y - 0.02, (D + 0.08) / 2 + 0.008));
+    }
+  }
+  // open iron gate leaves, swung back against the towers
+  for (const sx of [-1, 1]) {
+    const leaf = K.group(); leaf.position.set(sx * (ow + 0.02), 0, D / 2 + 0.06); leaf.rotation.y = sx * -1.2; p.add(leaf);
+    for (let i = 0; i < 7; i++) { const z = 0.02 + i * 0.05; leaf.add(K.cyl(0.007, 0.007, 0.32, ir, 5, 0, 0.0, z)); leaf.add(K.cyl(0.0, 0.012, 0.03, ir, 5, 0, 0.32, z)); }
+    for (const y of [0.04, 0.28]) leaf.add(K.box(0.014, 0.018, 0.36, ir, 0.003, 0, y, 0.18));
+  }
+  // lamps either side of the arch
+  for (const sx of [-1, 1]) p.add(K.at(K.lamp(0.024, ir, 0xffe2a0, 2), sx * (ow + 0.14), 0.42, D / 2 + 0.02));
+  p.rotation.y = K.yawFor(0, 1);
+  return K.group(p);
 }

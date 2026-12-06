@@ -196,7 +196,7 @@ export function harness(seed = 7): Harness {
     baseFire(t: SimTower): boolean { return baseFire(t); },
     freeShot(t: SimTower): boolean { return fireOnce(t, true); },
     tracer(t: SimTower, _slot: number, x1: number, y1: number): void { fx.tracer(t.x, t.y, x1, y1, t.def.color, SHOT_LOOK[t.type][t.age], t.age); },
-    towerSound(_t: SimTower, n: string): void { sounds.push(n); },
+    towerSound(_t: SimTower, n: string, _o?: unknown): void { sounds.push(n); },
     payout(t: SimTower, amount: number): number {
       let g = amount;
       if (t.hk.payout) for (const f of t.hk.payout) g = f(t, g, ctx);

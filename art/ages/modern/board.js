@@ -29,6 +29,14 @@ export default async function board(B) {
     { x: 2.0, y: 14.4, r: 2.4, ry: 0.28, kind: 'gravel', strength: 0.75 },
     { x: 7.8, y: 14.4, r: 2.4, ry: 0.28, kind: 'gravel', strength: 0.75 },
   ]);
+  // clover and wildflowers: sparse, muted, in drifts
+  T.fn((x, y, c, gx, gy) => {
+    const drift = K.smoothstep(0.62, 0.75, K.fbm2(x * 0.9 + 31, y * 0.9 - 7, 3));
+    if (drift <= 0) return;
+    const h = K.hash2(gx * 7 + 3, gy * 5 + 1);
+    if (h > 1 - 0.035 * drift) { const w = K.hash2(gx, gy * 3) > 0.5; c[0] = w ? 196 : 200; c[1] = w ? 196 : 180; c[2] = w ? 180 : 92; }
+    else { const k = 0.12 * drift; c[0] *= 1 - k; c[1] *= 1 - k * 0.4; c[2] *= 1 - k; }
+  });
   T.stream(STREAM, { width: 0.2, bank: 0.11 });
   T.road(B.path, { kind: 'asphalt', width: 0.66 });
   // the road continues off the board at both ends
@@ -75,7 +83,11 @@ export default async function board(B) {
     B.place(cornerDressing(i), x, y, { name: 'corner shrub', sort: y });
   }
   // flat rock outcrops on open ground (allowed on tiles: they do not stand)
-  [[7.3, 3.6, 0.16], [0.4, 6.6, 0.13], [9.4, 9.6, 0.15], [2.6, 12.9, 0.12]].forEach(([x, y, s], i) => B.place(K.outcrop(70 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+  [[7.3, 3.6, 0.16], [0.4, 6.6, 0.13], [9.4, 9.6, 0.15], [2.6, 12.9, 0.12], [3.7, 1.2, 0.18], [9.55, 0.9, 0.2], [0.35, 4.4, 0.16],
+   [6.6, 6.35, 0.12], [9.5, 6.0, 0.14], [2.3, 9.6, 0.13], [7.6, 9.7, 0.17], [9.3, 13.2, 0.18], [0.5, 12.6, 0.16], [5.8, 13.6, 0.14], [4.3, 7.3, 0.1]]
+    .forEach(([x, y, s], i) => B.place(K.outcrop(70 + i, s), x, y, { flat: true, name: 'outcrop', sort: y - 1 }));
+  // a few small stones by each outcrop
+  [[3.95, 1.35], [9.3, 1.05], [7.45, 9.9], [9.05, 13.35]].forEach(([x, y], i) => B.place(K.rocks(200 + i, 4, 0.12, 0.035, { fade: true }), x, y, { flat: true, name: 'pebbles', sort: y - 1 }));
 }
 
 /** A shrub clump with two white-and-red marker posts (fits the free corner of a lane tile). */

@@ -13,7 +13,7 @@ export type Build = 'A' | 'B' | 'C' | 'plan' | 'none';
 
 export interface FairResult { dealt: Record<TowerId, number>; spent: Record<TowerId, number>; kills: number; msPerStep: number }
 
-export function fairRun(age: number, build: Build, seed: number, secs = 60): FairResult {
+export function fairRun(age: number, build: Build, seed: number, secs = 60, lead = 1, live = 120): FairResult {
   const g = new Game({ seed: 1000 + seed });
   const w = g as unknown as { gold: number; lives: number; wave: number; techLevel: number };
   w.gold = 1e300; w.lives = 1e12; w.techLevel = 5;
@@ -38,16 +38,16 @@ export function fairRun(age: number, build: Build, seed: number, secs = 60): Fai
       take();
     }
   }
-  w.wave = Math.max(0, age * 30 + 12);
+  w.wave = Math.max(0, (age - lead) * 30 + 12);
   g.start();
   const dealt0 = {} as Record<TowerId, number>;
   // warm-up: let the board fill
-  for (let i = 0; i < 60 * 15; i++) { if (g.canCall && g.enemies.length < 250) g.callWave(); g.step(1 / 60); }
+  for (let i = 0; i < 60 * 15; i++) { if (g.canCall && g.enemies.length < live) g.callWave(); g.step(1 / 60); }
   for (const f of FAMILY_IDS) dealt0[f] = g.stats.byTower[f].dealt;
   const k0 = g.stats.kills;
   const t0 = performance.now();
   const steps = Math.round(secs * 60);
-  for (let i = 0; i < steps; i++) { if (g.canCall && g.enemies.length < 250) g.callWave(); g.step(1 / 60); }
+  for (let i = 0; i < steps; i++) { if (g.canCall && g.enemies.length < live) g.callWave(); g.step(1 / 60); }
   const ms = (performance.now() - t0) / steps;
   const dealt = {} as Record<TowerId, number>, spent = {} as Record<TowerId, number>;
   for (const f of FAMILY_IDS) { dealt[f] = g.stats.byTower[f].dealt - dealt0[f]; spent[f] = 0; }
@@ -62,15 +62,16 @@ if (import.meta.main) {
   const secs = Number(opt('--secs', '45'));
   const ages = opt('--ages', '0,1,2,3,4,5').split(',').map(Number);
   const builds = opt('--builds', 'none,A,B,C,plan').split(',') as Build[];
+  const lead = Number(opt('--lead', '1')), live = Number(opt('--live', '120'));
   for (const age of ages) {
-    console.log(`\n=== towers at age ${age}, swarm of wave ${age * 30 + 12}+ (${seeds} seeds, ${secs} s) ===`);
+    console.log(`\n=== towers at age ${age}, swarm of wave ${Math.max(1, (age - lead) * 30 + 12)}+, calls while < ${live} alive (${seeds} seeds, ${secs} s) ===`);
     console.log('build  ' + FAMILY_IDS.map((f) => f.padStart(10)).join('') + '   kills  ms/step');
     for (const b of builds) {
       const D = {} as Record<TowerId, number>, Sp = {} as Record<TowerId, number>;
       for (const f of FAMILY_IDS) { D[f] = 0; Sp[f] = 0; }
       let kills = 0, ms = 0;
       for (let s = 0; s < seeds; s++) {
-        const r = fairRun(age, b, s, secs);
+        const r = fairRun(age, b, s, secs, lead, live);
         for (const f of FAMILY_IDS) { D[f] += r.dealt[f]; Sp[f] += r.spent[f]; }
         kills += r.kills; ms += r.msPerStep;
       }

@@ -226,8 +226,14 @@ export function harvester(phase = 0) {
     const seg = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), i % 2 ? shellD : shellR);
     seg.scale.set(rr, rr * 0.75, 0.085); seg.position.set(0, 0.0 - i * 0.006, z); seg.rotation.x = -0.25; body.add(seg);
   }
+  // alloy spine ridge with short spikes over the carapace
+  for (let i = 0; i < 6; i++) {
+    const z = -0.1 - i * 0.1, top = (0.33 - i * 0.035) * 0.75 * Math.cos(0.25) - i * 0.006 + 0.005;
+    body.add(K.box(0.05, 0.03, 0.06, al, 0.01, 0.0, top - 0.02, z + 0.02));
+    body.add(K.taper([[0, top, z + 0.01], [0, top + 0.05, z - 0.03]], 0.018, 0.003, bone, 4, 6));
+  }
   // red bio-lights in a row along the spine
-  for (let i = 0; i < 4; i++) body.add(K.at(K.sphere(0.022 - i * 0.002, K.glow(0xff3a24, 2.2)), 0, 0.23 - i * 0.025, -0.16 - i * 0.12));
+  for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) body.add(K.at(K.sphere(0.02 - i * 0.002, K.glow(0xff3a24, 2.2)), sx * (0.12 - i * 0.012), 0.2 - i * 0.025, -0.16 - i * 0.12));
   // thorax plate
   const th = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), shellR);
   th.scale.set(0.3, 0.2, 0.2); th.position.set(0, 0.0, 0.12); body.add(th);

@@ -247,10 +247,10 @@ export function elephant(phase = 0) {
   q.legs.forEach((leg) => leg.scale.set(1.15, 1, 1.15));
   q.body.add(K.rod([0, 0.05, -L / 2], [0, -0.14, -L / 2 - 0.05], 0.014, skinM));
   // caparison: a big red blanket over the back with dark red border
-  const cap = K.lathe([[0.27, -0.12], [0.27, 0.02], [0.25, 0.14], [0.16, 0.22], [0.0, 0.235]], redCloth(), 24);
-  cap.scale.set(1, 1, 1.5); cap.position.set(0, 0.0, -0.02); q.body.add(cap);
-  const bd = K.cyl(0.272 * 1.0, 0.272, 0.035, redDark(), 24, 0, -0.13, -0.02); bd.scale.set(1, 1, 1.5); q.body.add(bd);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; q.body.add(K.at(K.sphere(0.014, dullBronze()), Math.cos(a) * 0.278, -0.12, -0.02 + Math.sin(a) * 0.278 * 1.5)); }
+  const cap = K.lathe([[0.262, -0.02], [0.262, 0.04], [0.235, 0.13], [0.15, 0.215], [0.0, 0.238]], redCloth(), 24);
+  cap.scale.set(1, 1, 1.05); cap.position.set(0, 0.0, -0.02); q.body.add(cap);
+  const bd = K.cyl(0.266, 0.266, 0.035, redDark(), 24, 0, -0.04, -0.02); bd.scale.set(1, 1, 1.05); q.body.add(bd);
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; q.body.add(K.at(K.sphere(0.016, dullBronze()), Math.cos(a) * 0.27, -0.035, -0.02 + Math.sin(a) * 0.27 * 1.05)); }
   // the howdah: a square timber box with red panels and a flat canopy on four posts
   const hw = K.group(); hw.position.set(0, R * 0.95 + 0.0, -0.08); q.body.add(hw);
   const wd = K.wood(0x5a4630), pl = K.planks(0x6e5638, { axis: 'x', size: 0.05 });
@@ -269,7 +269,7 @@ export function elephant(phase = 0) {
   // mahout on the neck
   const m = K.humanoid({ phase: 0, pose: 'carry', stride: 0, headgear: 'band', mats: { ...MATS(), band: redCloth() } });
   m.g.position.set(0, R * 0.8, L / 2 - 0.08); m.legs.forEach((leg, i) => leg.rotation.set(-1.2, 0, (i ? -1 : 1) * 0.5)); q.body.add(m.g);
-  g.scale.setScalar(1.05);
+  g.scale.setScalar(1.2);
   return g;
 }
 

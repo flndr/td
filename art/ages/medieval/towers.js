@@ -58,7 +58,7 @@ export function trebuchet() {
   // base frame: two long sills along z and cross beams
   for (const sx of [-1, 1]) t.add(K.box(0.05, 0.05, 0.62, L.oak(L.OAK_D, 'z'), 0.008, sx * 0.13, 0, 0));
   for (const z of [-0.27, 0.0, 0.27]) t.add(K.box(0.31, 0.04, 0.045, oakD, 0.008, 0, 0.01, z));
-  const P = 0.38; // pivot height
+  const P = 0.34; // pivot height
   for (const sx of [-1, 1]) {
     t.add(K.rod([sx * 0.13, 0.03, -0.25], [sx * 0.11, P, 0], 0.026, oakM, 6));
     t.add(K.rod([sx * 0.13, 0.03, 0.25], [sx * 0.11, P, 0], 0.026, oakM, 6));
@@ -66,9 +66,9 @@ export function trebuchet() {
   }
   t.add(K.rod([-0.15, P, 0], [0.15, P, 0], 0.018, iron, 8)); // axle
   // the arm, just after a throw: long end up and forward, short end down at the back with the counterweight
-  const A = -0.72;
+  const A = -0.62;
   const arm = K.group(); arm.position.set(0, P, 0); arm.rotation.x = A; t.add(arm);
-  const LA = 0.5, SA = 0.15;
+  const LA = 0.46, SA = 0.15;
   arm.add(K.taper([[0, 0, -SA], [0, 0, 0], [0, 0, LA]], 0.036, 0.016, L.oak(0x76552f, 'z'), 6, 8));
   for (const z of [-0.1, 0.1]) { const c = K.cyl(0.04, 0.04, 0.022, iron, 10); c.geometry.translate(0, -0.011, 0); c.position.set(0, 0, z); c.rotation.x = Math.PI / 2; arm.add(c); }
   // counterweight: hangs from the short end, kept vertical

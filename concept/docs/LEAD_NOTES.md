@@ -1,0 +1,92 @@
+# Lead's notes: state of the project
+
+Written by the lead (main session) on 2026-12-06 so the work can continue after its context is compacted. Read this first, then `BUILD.md`, `BUILD_PLAN.md` and `ABILITY_NOTES.md` in this folder. Internal agent ids are not here; they are in the session scratchpad at `/tmp/claude-0/s/158573741181/scratchpad/LEAD_STATE.md`.
+
+## The player and how they want to work
+
+- Wants a tower defense game for the browser, iPhone first, as a power fantasy: "become super strong and kill super many waves and have fun", explicitly not a puzzle.
+- Steers actively, often by voice, and changes direction quickly. Answers are short ("1. a, 2. ok, 3 build it"). Wants to SEE things (screenshots, playable links) before deciding.
+- Told the lead to delegate everything to sub-agents (Opus), keep the main session free to chat, use as many agents as needed and go fast.
+- Mostly writes English; one message was German.
+
+## Decisions the player made (in order)
+
+1. Stack: TypeScript, Vite, Bun; Preact + signals for the UI (lead's recommendation, accepted).
+2. First look: dark neon with swarm enemies. Later replaced, see 6 and 7.
+3. Technology ages: Stone, Bronze, Medieval, Industrial, Modern, Future. Real-world maps that change with the age.
+4. Towers advance through the ages INDIVIDUALLY, bought with gold ("way cooler" than advancing everything at once). The world (enemies and board) advances by itself every 30 waves ("like 30").
+5. Name: "Age of Defense".
+6. The Future age must NOT be neon; it must match the other ages' style.
+7. Look: like remastered 1990s strategy games (they named Age of Empires and the Command & Conquer games and sent two screenshots) "as a general idea. Don't copy it exactly." No pixel-crunch version; "remastered". Of two test routes they chose route A: real 3D models pre-rendered to sprites.
+8. Tower abilities: every 4th or 5th upgrade is the age step, and then the player picks a special ability (their examples: piercing; double, triple shot; extreme range; lower range but extreme fire rate; cluster bombs). They approved the merged design (three paths per family) with "ok", and asked for a screen to select and explain abilities.
+9. "Build it."
+
+## Rulings the lead made on the player's behalf (they can overrule any)
+
+All in `BUILD.md`. In short: five upgrades per age then Advance; a new tower starts in its family's first form; four families from the start, the rest unlock by tech level (the highest age any tower reached); one map (Greenwood) drawn once per age; board has half a tile of margin above and below; picks can be deferred and the last one changed until the next wave; level-up perks wait as a badge; Treasury's age step x1.6; art ships as separate image files next to a single HTML page.
+
+Later rulings, made during the build:
+- Late-starting families (Marksman, Rally, Plague, Storm) get the power of the ages they skipped, at a matching price: a form's strength depends on its age, not on how many steps its family had.
+- The core blast of a shell landing is exempt from the 48-hits-per-shot cap; the cap applies to hits made through ability hooks.
+- Secondary hits (bounces, arcs, fragments) do not carry the Snare's Shared Chill.
+- Run length: a first run without permanent upgrades ends in the Medieval or early Industrial world (about waves 70 to 100); after a few runs the Modern world; with most permanent upgrades the Future world (wave 151). Permanent upgrades are made stronger to allow that (damage compounds per level; a new one makes age steps cheaper); pacing target: Modern by about the third or fourth run, Future by about the tenth.
+
+## Where everything is
+
+- Repository: `/home/user/td`, remote `flndr/td`, branch `claude/tower-defense-game` (the repository was empty; default branch name `develop` has no commits). A stop hook in this environment requires committing and pushing whenever the tree is dirty; the tree is often in an intermediate state while agents work.
+- Commands: `bun run typecheck`, `bun test`, `bun run build` (one `dist/index.html` plus `dist/art/**`), `bun art/bake.ts <age>` (bakes an age's sprites with headless Chromium and software WebGL).
+- Documents in `concept/docs/`: `BRIEF.md` (base game constraints), `AGES.md` (ages concept), `abilities/FINAL.md` and `abilities.json` (ability design; the JSON is the source of the generated `src/data/abilities.ts`), `BUILD.md` (rulings), `BUILD_PLAN.md` (architect's plan, file ownership, hooks, semantics), `ABILITY_AGENT.md` and `ABILITY_AGENT_PASS2.md` (briefs for the family agents), `ABILITY_NOTES.md` (everything the family agents reported: needs from the core, effects for the renderer, balance, deviations), `AGE_ARTIST.md` (brief for age artists), `STYLE_RTS.md` and `STYLE_RTS2.md` (look briefs). `art/README.md` is the art lead's rulebook.
+- Code map: `src/game.ts` (simulation), `src/config.ts`, `src/types.ts` (contract), `src/abilities/` (framework plus one module per family), `src/data/` (ages, marks, generated abilities), `src/view/` (new sprite renderer and daylight effects), `src/ui/` (shell, store, HUD, dock, sheets) and `src/ui/ages/` (presentational components), `src/audio.ts` and `src/audio-map.ts` (107 synthesized sounds, mapped by family and age), `src/art/` (manifest), `art/` (3D sources, kit, baker), `public/art/` (baked atlases). Old neon renderer files (`src/render.ts`, `src/sprites.ts`, `src/fx.ts`) still exist and are reachable with `?r=neon`.
+
+## Published pages (all private to the player)
+
+| What | Link |
+|---|---|
+| First four look previews (design canvas) | https://claude.ai/artifact/Fyw7f6r8SCPBz4EU7M7Z8w |
+| The neon game (playable, single file, last stable before the ages build) | https://claude.ai/artifact/Wvk7gP6onU3xqRzG2VZ1qx |
+| Ages concept canvas (ages, tower families, style tests, look test round 2, ability paths, screen mock-ups, open questions) | https://claude.ai/artifact/8AryHP2JPNvukgaRjMCtZp |
+| The new game, in progress (multi-file: page plus art) | https://claude.ai/artifact/Cb47kzLfcsojR1T63TRoG1 |
+
+## State of the build
+
+Done:
+- Contract, ability framework, generated data, plan (architect).
+- All eight ability families: 111 tiers, each tested against a stand-in and then through the real game (second pass). Suite: 454 tests green at the last check.
+- Simulation core, first half: ladder, Advance, picks, tech level and unlocks, world clock with age bosses and the wave hold, nine shared statuses, every hook call site; structural balance fixes (family power bands, Treasury pegged to wave gold, hit-cap rule).
+- New sprite renderer and daylight effects, with on-demand image loading and stand-ins for missing art.
+- UI: components and wiring against the real game with the new renderer as default; remembered paths; perks as a badge; reference page.
+- Sounds for six ages.
+- Modern Age art (first pass), pipeline, kit, README.
+- A first in-progress build is published (see table).
+
+Still running when this was written:
+- Five age artists (Stone, Bronze, Medieval, Industrial, Future), each producing tower forms, nine unit kinds, a boss and the Greenwood board for its age.
+- Simulation core: fair cross-family balance harness, outlier tiers, permanent-upgrade rework and pacing, more tests, benchmark, final report.
+- Art lead: finishing the Modern Age, kit internals, the runtime preview page; all ages should be re-baked once at the end.
+
+Not started:
+- Integration and independent playtest of the new game (touch, small screens, long runs, memory with atlases, art loading inside the page viewer).
+- Follow-ups listed below.
+- Final publish of the new game; deciding what happens to the neon game's page; removing the old renderer.
+
+## Follow-ups collected from reports (nobody is on these yet unless noted)
+
+- UI: family-specific panel details (a Rally's "make champion" action and live multiplier; a Treasury's payout split and what a payout became) once the simulation exposes them (it now has `makeChampion` and `familyView`); the components' own number formatter (`src/ui/ages/helpers.ts`) stops at "Qi"; a `pickOffer` mode for changing the last pick, so the change sheet's numbers are exact.
+- Renderer: boss health bar sits too high (needs a per-facing top from the art); check the ability-effect table against `ABILITY_NOTES.md` for Bombard, Snare, Marksman, Rally, Treasury; the "pin" on a Direct Hit target; permanent Relay lines between Rallies; a tier preview on the board while a pick card is selected; a real stream effect for very fast Shooters.
+- Simulation (already sent to the core): card template fixes in `abilities.json` (Chain Cluster 6 to 12; Mercenaries and Tuition shares; Flash Freeze `{field}`; Miasma radius; Rally boosts as percentages; Barrage wording), `ctx.towerSound` with pitch and volume, export `BEAM_CROSSING`, exact Shakedown cap, the crit-path cost spike, `dps()` reflecting abilities.
+- Concept canvas: not updated since the build started; it still shows the earlier night renders for the ages. Update or leave as a record once the real art exists.
+
+## What has NOT been verified
+
+- Nothing has run on a real iPhone: frame rate, safe areas, sound unlock, memory.
+- Nobody has heard any sound.
+- Whether the new build's art files load inside the Claude app's page viewer (first multi-file build).
+- Balance is in flux; individual family measurements contradict each other (see the cross-family summary in `ABILITY_NOTES.md`).
+- The lead's own quick test of the new build could not place towers (its script's taps did not arm the tray); the UI agent's touch tests through the real game did pass.
+
+## Facts about this environment worth remembering
+
+- Sub-agents cannot start sub-agents; all parallelism comes from the main session launching agents. Agents can message the main session mid-run, which is how early "contract ready" and "kit ready" signals worked.
+- Headless Chromium here has no GPU: frame-time numbers are only comparable with each other. Five bakes at once on four cores are slow.
+- Research agents could not fetch full web pages (only search excerpts).
+- The design canvas type forbids rendering it to check; every canvas report says "not rendered".

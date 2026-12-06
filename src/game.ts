@@ -8,7 +8,7 @@
 import {
   COLS, ROWS, COPY_COST_GROWTH, HARD_CAP, SPLASH_SOFTCAP, MAX_SLOW, MAX_ZONES, ENEMIES, MAX_LIVE, PERKS, RARITY,
   SELL_REFUND, START_GOLD, START_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
-  MAX_SPAWNING, SHELL_FLIGHT, applyMeta, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
+  MAX_SPAWNING, SHELL_FLIGHT, applyMeta, heirloomMul, baseMods, fmt, goldScale, hpScale, makeWave, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
 import { buildPath } from './path';
 import type {
@@ -16,7 +16,7 @@ import type {
   PathIx, PathPoint, PerkDef, PickCard, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   UpgradeQuote, WaveDef, Zone,
 } from './types';
-import type { SoundName } from './audio';
+import type { PlayOptions, SoundName } from './audio';
 import {
   AB_SLOTS, BEAM_CROSSING, EMPTY_HOOKS, MAX_MULTI, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
@@ -84,7 +84,7 @@ const HIRE_VALUE = 0.2;
 /** ctx.xpPerGold = TUITION_VALUE x (xp per kill gold of the wave). TUNE. */
 const TUITION_VALUE = 0.5;
 /** Hired damage per gold at most what the board's combat towers deal per gold invested in this many seconds. TUNE. */
-const HIRE_SECONDS = 60;
+const HIRE_SECONDS = 15;
 // Tower marks written by other towers' aura hooks: cleared at the start of every recompute().
 const RECV_MARKS = TM_CHAMPION | TM_ASCENDED | TM_COOLED | TM_PATRON | TM_CHILLED | TM_PAID | TM_LOOKOUT;
 const BOG: TierId = 'plague.flood.4';
@@ -419,7 +419,7 @@ export class Game implements GameApi {
     if (t.age >= FUTURE) return { ready: false, toAge: -1, toForm: null, cost: 0, fullCost: 0, afford: false };
     const toAge = (t.age + 1) as AgeIx;
     const ready = t.ageUps >= UPGRADES_PER_AGE;
-    const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * this.mods.cost);
+    const fullCost = Math.round(ADVANCE_BASE[t.type] * Math.pow(ADVANCE_GROWTH, t.age) * this.mods.cost * heirloomMul(this.meta));
     const cost = Math.round(fullCost * ((t as TowerX).patron ?? 1));
     return { ready, toAge, toForm: formId(t.type, toAge), cost: ready ? cost : 0, fullCost: ready ? fullCost : 0, afford: ready && this.gold >= cost };
   }
@@ -1642,11 +1642,11 @@ export class Game implements GameApi {
     this.fx.towerEvent(t, 'fire');
   }
 
-  private towerSound(t: TowerX, name: SoundName): void {
+  private towerSound(t: TowerX, name: SoundName, opts?: PlayOptions): void {
     const at = t.sndAt ?? -1;
     if (at >= 0 && this.time - at < SOUND_GAP) return;
     t.sndAt = this.time;
-    this.sfx(name);
+    if (opts) this.sfx(name, opts); else this.sfx(name);
   }
 
   /** The shot look of t's form toward (x1, y1), coalesced per target slot. */
@@ -2016,7 +2016,7 @@ export class Game implements GameApi {
         return ok;
       },
       tracer: (t, slot, x1, y1) => g.tracerFx(t, slot, x1, y1),
-      towerSound: (t, name) => g.towerSound(t, name),
+      towerSound: (t, name, opts) => g.towerSound(t, name, opts),
       lob: (t, x1, y1, dmg, radius, flight) => g.lob(t, x1, y1, dmg, radius, flight),
       zone: (t, kind) => g.newZone(t, kind),
       removeZone: (z) => { z.until = -1; },

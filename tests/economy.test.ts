@@ -114,6 +114,7 @@ describe('upgrades', () => {
   test('sell refunds a share of everything spent and frees the tile', () => {
     const r = recorder();
     const g = rich({ fx: r.fx });
+    const c0 = g.cost('storm');
     const t = g.build('storm', 4, 3)!;
     g.upgrade(t, 0, 3);
     const spent = t.spent;
@@ -123,7 +124,7 @@ describe('upgrades', () => {
     expect(g.gold).toBe(gold + Math.floor(spent * SELL_REFUND));
     expect(g.towerAt(4, 3)).toBeNull();
     expect(g.towers.length).toBe(0);
-    expect(g.cost('storm')).toBe(TOWERS.storm.cost);
+    expect(g.cost('storm')).toBe(c0);
     expect(r.calls.ev_sell).toBe(1);
     expect(g.sell(t)).toBe(0);
   });

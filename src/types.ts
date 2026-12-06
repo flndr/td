@@ -109,7 +109,7 @@ export interface WaveDef {
   ageBoss?: boolean;
 }
 
-export type MetaId = 'dmg' | 'gold' | 'start' | 'xp' | 'lives' | 'crit';
+export type MetaId = 'dmg' | 'gold' | 'start' | 'xp' | 'lives' | 'crit' | 'heirloom'; // heirloom: added with ages (cheaper age steps)
 export type MetaLevels = Partial<Record<MetaId, number>>;
 export interface MetaDef { id: MetaId; name: string; desc: string; max: number }
 

@@ -13,7 +13,7 @@ export const STREAM = [[-0.4, 11.55], [0.8, 11.75], [2.2, 12.05], [3.5, 12.3], [
 export default async function board(B) {
   const T = B.ground;
   T.base('grass', { calm: 0.75 });
-  mowStripes(T, 1); // mown lawn: the calm base
+  mowStripes(T, 1.4); // mown lawn: the calm base
   // quiet variety on the lawn: a few worn earth and moss patches
   T.patches([
     { x: 0.45, y: 9.7 - 2.2, r: 0.35, kind: 'earth', strength: 0.5 },
@@ -42,12 +42,11 @@ export default async function board(B) {
   hedge(T, [[2.46, 3.06], [7.7, 3.06]], 0.07);
   ploughedField(T, [5.3, 9.14, 7.8, 10.86]);
   hedge(T, [[5.16, 9.12], [5.16, 10.88]]);
-  asphaltYard(T, [0.06, 9.16, 3.0, 10.84], { hatch: [2.18, 10.2, 2.86, 10.72] });
-  concreteApron(T, [8.92, 9.25, 9.9, 10.75], { tone: 94 }); // lay-by pad beside the road
-  concreteApron(T, [8.95, 2.95, 9.9, 3.9], { tone: 92, joint: 0.45 });
+  asphaltYard(T, [0.06, 9.16, 2.9, 10.84], { hatch: [2.1, 10.2, 2.76, 10.72] });
+  T.patches([{ x: 9.25, y: 10.0, r: 0.3, ry: 0.75, kind: 'gravel', strength: 0.7 }]); // gravel lay-by beside the road
   // ---- ground of the three scenery plots ----
-  concreteApron(T, [5.06, 0.04, 9.96, 0.98], { tone: 100 }); // farmyard (north-east)
-  concreteApron(T, [9.04, 0.6, 9.96, 1.96], { tone: 100 });
+  concreteApron(T, [5.12, 0.04, 9.96, 0.98], { tone: 94 }); // farmyard (north-east)
+  concreteApron(T, [9.04, 0.6, 9.96, 1.96], { tone: 94 });
   farmTrack(T, [[5.3, 0.9], [5.3, 2.25]]); // track from the farmyard down to the road
   T.patches([
     { x: 1.62, y: 13.75, r: 0.3, ry: 0.42, kind: 'gravel', strength: 0.85 }, // house drive
@@ -89,19 +88,19 @@ export default async function board(B) {
   }
   // ---- scenery plots (never buildable, filled in every age), each a different kind of place ----
   // north-east: a farmstead on its concrete yard: machine shed, grain bins, bales, tractor
-  B.place(barn(), 6.15, 0.5, { name: 'NE shed', ss: 2, sort: 0.5 });
-  B.place(grainBins(), 7.88, 0.5, { name: 'NE grain bins', ss: 2, sort: 0.55 });
-  B.place(tractor(), 9.4, 0.62, { name: 'NE tractor', sort: 0.62 });
-  B.place(bales(), 9.42, 1.45, { name: 'NE bales', sort: 1.45 });
-  B.place(K.conifer(61, 1.05), 9.78, 0.28, { name: 'NE tree', sort: 0.28 });
-  B.place(K.tree(83, 0.95), 9.8, 1.8, { name: 'NE tree', sort: 1.8 });
+  B.place(K.scale(barn(), 1.25), 6.22, 0.4, { name: 'NE shed', ss: 2, sort: 0.4 });
+  B.place(K.scale(grainBins(), 1.2), 7.98, 0.6, { name: 'NE grain bins', ss: 2, sort: 0.6 });
+  B.place(K.scale(tractor(), 1.25), 9.35, 0.55, { name: 'NE tractor', sort: 0.55 });
+  B.place(K.scale(bales(), 1.25), 9.38, 1.45, { name: 'NE bales', sort: 1.45 });
+  B.place(K.conifer(61, 1.05), 9.8, 0.2, { name: 'NE tree', sort: 0.2 });
+  B.place(K.tree(83, 0.9), 9.85, 1.0, { name: 'NE tree', sort: 1.0 });
   B.place(K.bush(121, 1.2), 5.15, 0.15, { name: 'NE bush', sort: 0.15 });
   // south-west: a family house with garage, car and garden hedge, beside the stream
-  B.place(house(), 0.95, 13.05, { name: 'SW house', ss: 2, sort: 13.05 });
+  B.place(K.scale(house(), 1.15), 0.87, 13.1, { name: 'SW house', ss: 2, sort: 13.05 });
   B.place(K.tree(140, 0.85), 0.22, 12.32, { name: 'SW tree', sort: 12.32 });
   // south-east: the water tower and its pump house, two pines
   B.place(waterTower(), 9.5, 12.95, { name: 'SE water tower', ss: 2, quality: 1, sort: 12.95 });
-  B.place(pumpHouse(), 8.55, 13.55, { name: 'SE pump house', sort: 13.55 });
+  B.place(K.scale(pumpHouse(), 1.2), 8.55, 13.55, { name: 'SE pump house', sort: 13.55 });
   [[9.85, 13.72, 0.85], [9.12, 13.85, 0.7]].forEach(([x, y, sz], i) => B.place(K.conifer(150 + i, sz), x, y, { name: 'SE pine', sort: y }));
 
   // low shrubs along the wall

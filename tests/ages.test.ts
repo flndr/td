@@ -9,6 +9,7 @@ import * as St from '../src/abilities/statuses';
 import { F_DOT, F_NOHOOK, type SimEnemy, type SimTower } from '../src/abilities/api';
 import type { GameEvent, Tower } from '../src/types';
 import { advanceTo, dummy, givePerk, recorder, rich, run, setGold } from './helpers';
+import { MASS_KILL_MIN } from '../src/audio-map';
 
 type Internals = { hurt(e: unknown, d: number, s: unknown, f: number): number; ctx: import('../src/abilities/api').AbilityCtx; full: boolean };
 const inn = (g: Game) => g as unknown as Internals;
@@ -85,7 +86,7 @@ describe('the age step', () => {
     expect(t.s.dmg / dmg).toBeCloseTo(ageDmgStep('shooter'), 6);
     expect(r.calls.ev_advance).toBe(1);
     expect(r.calls.ev_pick).toBe(1);
-    expect(r.sounds).toContain('advance_bronze');
+    expect(r.sounds).not.toContain('advance_bronze'); // the shell owns the advance sound (a tap)
     // the next step costs more
     fill5(g, t);
     expect(g.advanceQuote(t).cost).toBe(Math.round(ADVANCE_BASE.shooter * ADVANCE_GROWTH));
@@ -501,5 +502,22 @@ describe('scenery plots', () => {
     let n = 0;
     for (let r = 0; r < 14; r++) for (let c = 0; c < 10; c++) if (g.canBuild(c, r)) n++;
     expect(n).toBe(88);
+  });
+});
+
+describe('sounds of many deaths', () => {
+  test('a step with many kills requests the mass-kill sound once; a step with few does not', () => {
+    const r = recorder();
+    const g = new Game({ seed: 3, fx: r.fx, sfx: r.sfx });
+    const kill = (n: number) => {
+      for (let i = 0; i < n; i++) { const e = dummy(g, 'mite', 3, 2) as SimEnemy; inn(g).hurt(e, 1e9, null, F_NOHOOK); }
+      r.sounds.length = 0;
+      g.step(1 / 60);
+      return r.sounds.filter((s) => s.startsWith('mass_kill')).length;
+    };
+    expect(kill(MASS_KILL_MIN - 1)).toBe(0);
+    expect(kill(MASS_KILL_MIN)).toBe(1);
+    expect(kill(200)).toBe(1);
+    expect(kill(0)).toBe(0);
   });
 });

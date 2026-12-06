@@ -8,7 +8,7 @@
 // and tech-level moments, and the reference page. The game is paused while a sheet, banner or the
 // reference page is open; the simulation never pauses itself.
 import { h, render } from 'preact';
-import { batch } from '@preact/signals';
+import { batch, effect } from '@preact/signals';
 import './style.css';
 import './ages/ages.css';
 import { App } from './App';
@@ -42,6 +42,10 @@ const MIN_TILE = 18; // CSS px per tile below which a sideways phone is asked to
 // When a choice sheet (re)appears, ignore taps on it for a moment: a double tap (or a tap meant for
 // the button underneath) would otherwise take a card nobody has read.
 const SHEET_GUARD_MS = 350;
+// Input guard (one tap never acts on two things): whenever a panel, sheet, banner, menu or bar appears, every
+// click, and every pointerdown off the board, is swallowed until the touches down at that moment have lifted
+// and this long has passed. The browser's compatibility click after a tap is the usual victim.
+const INPUT_GUARD_MS = 350;
 const TOAST_MS = 4000;
 const GAP_MS = 1000; // without GameApi.inGap: the board must be empty this long to count as a gap
 // PLAY tapped while the first board is still on its way: wait at most this long for it, then start with
@@ -818,6 +822,10 @@ export function startApp(impl: Impl): void {
   window.addEventListener('blur', () => { drag = null; view.ghost = null; });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // A tap on the board selects on pointerup, and the tower panel slides up under the finger at once; the
+  // compatibility click the browser sends after touchend would then land on whatever button is there now
+  // (on a 320 x 568 screen: the panel's SELL button). Cancelling touchend on the board drops that click.
+  canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
   // ---------- canvas sizing ----------
   let fitW = 0, fitH = 0, fitDpr = 0;
@@ -1167,6 +1175,42 @@ export function startApp(impl: Impl): void {
     const t = towerById(id);
     return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], age: t.age } : null;
   };
+
+  // ---------- input guard: whatever appears under a finger ignores that finger ----------
+  {
+    let guardUntil = 0;
+    let held = false;              // the guard waits for the pointers that were down when it started
+    const downs = new Set<number>();
+    const guardOn = (): boolean => held || performance.now() < guardUntil;
+    const arm = (): void => { guardUntil = performance.now() + INPUT_GUARD_MS; if (downs.size) held = true; };
+    const onBoard = (t: EventTarget | null): boolean => t === canvas;
+    window.addEventListener('pointerdown', (e) => {
+      downs.add(e.pointerId);
+      if (guardOn() && !onBoard(e.target)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
+    }, true);
+    const lift = (e: PointerEvent): void => {
+      downs.delete(e.pointerId);
+      if (held && downs.size === 0) { held = false; guardUntil = performance.now() + INPUT_GUARD_MS; }
+    };
+    window.addEventListener('pointerup', lift, true);
+    window.addEventListener('pointercancel', lift, true);
+    // Keyboard activation (detail 0) is never a ghost; everything else inside the guard is.
+    window.addEventListener('click', (e) => {
+      if (guardOn() && e.detail !== 0) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+    // Arm on every appearance, wherever it came from (board tap, button, event, timer). Values that merely
+    // refresh (the selected tower's view ten times a second) do not count: only a new id or key.
+    const keyOf = (): string => [
+      S.screen.value, S.selected.value?.id ?? 0, S.sheet.value?.key ?? 0, S.banner.value?.key ?? 0, S.ref.value?.key ?? 0,
+      S.menu.value ? 1 : 0, S.over.value ? 1 : 0, S.champ.value ? `${S.champ.value.rallyId}.${S.champ.value.targetId}` : 0,
+      S.toast.value?.key ?? 0, S.armed.value ?? '',
+    ].join('|');
+    let lastKey = keyOf();
+    effect(() => {
+      const k = keyOf();
+      if (k !== lastKey) { lastKey = k; arm(); }
+    });
+  }
 
   // ---------- global input hygiene ----------
   // Unlock/resume audio on every gesture (iOS: 'interrupted' after calls/Siri/backgrounding needs a tap).

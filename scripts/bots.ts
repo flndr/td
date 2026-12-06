@@ -286,9 +286,41 @@ export function mixedBot(callEarly = true, advance = true, name?: string, exclud
         const r = improve(g, tw, advance);
         if (r !== 'bought') break;
       }
+      spendDown(g, advance);
       if (callEarly && g.canCall && g.enemies.length < 25 && g.lives >= g.maxLives - 1) g.callWave();
     },
   };
+}
+
+/** A player saves for a big purchase only while it is safe: past SAVE_WAVES waves of kill gold (or at once when
+ *  lives were lost this run), the gold goes into the best affordable upgrade or age step anywhere. */
+const SAVE_WAVES = 3;
+function spendDown(g: GameApi, advance: boolean): void {
+  const hurt = g.lives < g.maxLives;
+  const cap = hurt ? 0 : SAVE_WAVES * g.nextWave().gold * g.mods.gold;
+  for (let guard = 0; guard < 60 && g.gold > cap; guard++) {
+    let best: { t: Tower; k: Track | -1; v: number } | null = null;
+    for (const t of g.towers) {
+      if (t.type === 'treasury' && hurt) continue;
+      for (const k of [0, 1, 2] as Track[]) {
+        const q = g.upgradeQuote(t, k, 1);
+        if (q.needAdvance) {
+          if (!advance) continue;
+          const a = g.advanceQuote(t);
+          if (!a.ready || !a.afford) continue;
+          const v = (g.dps(t) * SPLASH[t.type] + 1) / a.cost; // an age step doubles the tower
+          if (!best || v > best.v) best = { t, k: -1, v };
+          continue;
+        }
+        if (q.maxed || q.levels === 0 || q.cost > g.gold) continue;
+        const v = upgradeValue(g, t, k) / q.cost;
+        if (!best || v > best.v) best = { t, k, v };
+      }
+    }
+    if (!best) return;
+    if (best.k === -1) { if (!g.advance(best.t, planPath(best.t))) return; takePicks(g); }
+    else if (g.upgrade(best.t, best.k, 1) <= 0) return;
+  }
 }
 
 /** Pours everything into one tower of `type` (after a small opening), then builds only when it is maxed out. */

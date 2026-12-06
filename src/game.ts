@@ -42,8 +42,8 @@ import {
 } from './data/marks';
 import { TM_ASCENDED, TM_CHAMPION, TM_CHILLED, TM_COOLED, TM_LOOKOUT, TM_PAID, TM_PATRON, TM_PICK, TM_SHOWPIECE } from './data/marks';
 import {
-  abilitySound, advanceSound, bossSpawnSound, deathSound, fireSound, impactSound, payoutSound, techLevelSound,
-  worldAgeSound,
+  MASS_KILL_MIN, ageBossDeathSound, bossSpawnSound, deathSound, epicQueuedSound, fireSound, impactSound, massKillSound,
+  payoutSound, techLevelSound, worldAgeSound,
 } from './audio-map';
 
 // ---------- internal entity shapes: defined in src/abilities/api.ts so ability modules share them ----------
@@ -173,6 +173,7 @@ export class Game implements GameApi {
   private worldPending = 0;
   private dirty = false;
   private stepNo = 0;
+  private stepKills = 0;      // enemy deaths this step (mass-kill sound)
   private freeShots = 0;
   private strikeTokens = STRIKES_PER_SEC;
   private strikeLock = new Float64Array(NT);
@@ -450,8 +451,7 @@ export class Game implements GameApi {
     this.recompute();
     const ah = x.hk.advanced;
     if (ah) for (let k = 0; k < ah.length; k++) ah[k](x, from, this.ctx);
-    this.fx.towerEvent(t, 'advance');
-    this.sfx(advanceSound(AGE_IDS[t.age]));
+    this.fx.towerEvent(t, 'advance'); // the advance sound is the shell's (a tap)
     if (path !== null) this.applyPick(x, path);
     else this.events.push({ kind: 'pick', towerId: t.id, reason: 'advance' });
     if (t.age > this.techLevel) this.raiseTech(t.age);
@@ -499,8 +499,7 @@ export class Game implements GameApi {
       const ph = tierImpl(id).hooks.picked;
       if (ph) ph(t, this.ctx);
     }
-    this.fx.towerEvent(t, 'pick');
-    this.sfx(abilitySound(!!id && TIERS[id].showpiece));
+    this.fx.towerEvent(t, 'pick'); // the pick sound is the shell's (a tap)
   }
 
   private raiseTech(age: AgeIx): void {
@@ -1017,6 +1016,11 @@ export class Game implements GameApi {
     this.sweep();
     this.updateCanCall();
     if (this.dirty) this.recompute();
+    if (this.stepKills >= MASS_KILL_MIN) {
+      const snd = massKillSound(this.stepKills, AGE_IDS[this.worldAge]);
+      if (snd) this.sfx(snd);
+    }
+    this.stepKills = 0;
   }
 
   private spawnStep(dt: number): void {
@@ -1416,6 +1420,7 @@ export class Game implements GameApi {
     this.addGold(g);
     this.addXp(e.xp * this.mods.xp);
     this.stats.kills++;
+    this.stepKills++;
     if (src) {
       src.kills++;
       this.stats.byTower[src.type].kills++;
@@ -1427,7 +1432,7 @@ export class Game implements GameApi {
     if (e.boss) {
       this.fx.blast(e.x, e.y, 2.2, e.def.color);
       this.fx.shake(e.ageBoss ? 1 : 0.8);
-      this.sfx('boss_die');
+      this.sfx(e.ageBoss ? ageBossDeathSound(AGE_IDS[e.age]) : 'boss_die');
     } else this.sfx(DEATH_SND[e.age][big ? 1 : 0]);
     if (big) this.fx.text(e.x, e.y - e.r - 0.2, '+' + fmt(g), 'gold');
     if (e.def.split > 0 || this.mods.boom > 0 || this.deathFams.length > 0 || (this.mods.t.plague.spread > 0 && e.poison > 0 && this.time < e.poisonUntil)) {
@@ -2052,7 +2057,8 @@ export class Game implements GameApi {
         if (g.textTokens >= 1) { g.textTokens--; g.fx.text(x, y, '+' + fmt(v), 'gold'); }
       },
       addXp: (v) => { if (v > 0) g.addXp(v); },
-      queueEpic: (source) => { g.pendingEpic++; g.events.push({ kind: 'epic', source }); },
+      // epics queued by a rising tech level are marked by the tech-level sound; others (Wonder) get their own
+      queueEpic: (source) => { g.pendingEpic++; g.events.push({ kind: 'epic', source }); g.sfx(epicQueuedSound()); },
       get hpPerGold() { return g.hpPerGold(); },
       get xpPerGold() { return g.wXpPerGold; },
       get waveGold() { return g.wGold; },

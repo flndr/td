@@ -35,7 +35,7 @@ export function wheatField(T, rect, { tram = 0.9, seed = 0 } = {}) {
     const w = smoothstep(0.02, -0.03, d);
     if (w <= 0) return;
     const n = fbm2(x * 0.9 + seed, y * 0.9 + 3, 3), gr = grain(gx, gy);
-    let r = mix(92, 116, n) + gr * 20, g = mix(84, 102, n) + gr * 18, b = mix(48, 58, n) + gr * 12;
+    let r = mix(86, 106, n) + gr * 20, g = mix(80, 96, n) + gr * 18, b = mix(46, 54, n) + gr * 12;
     // drill rows (fine, along x): every 0.055 tile, the gaps show darker
     const row = Math.abs(((y - y0) / 0.055) % 1 - 0.5) * 2;
     const gap = smoothstep(0.75, 1.0, row) * 0.18;
@@ -129,7 +129,7 @@ export function asphaltYard(T, rect, { bays = 0.34, bayDepth = 0.5, hatch } = {}
     const w = smoothstep(0.015, -0.015, d);
     if (w <= 0) return;
     const gr = grain(gx, gy), n = fbm2(x * 2.6 + 3, y * 2.6, 3), sp = hash2(gx, gy);
-    let v = 62 + (n - 0.5) * 12 + gr * 10;
+    let v = 72 + (n - 0.5) * 12 + gr * 10;
     const oil = smoothstep(0.68, 0.8, fbm2(x * 3 + 21, y * 3, 3)) * 10;
     v -= oil;
     let col = [v, v, v + 2];

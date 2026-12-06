@@ -148,8 +148,8 @@ export function shaman(phase = 0) {
   st.add(K.at(K.sphere(0.024, K.thatch(0x6e5a32), 0, 0.11, 0, 10), 0, 0.11, 0));
   st.add(K.sphere(0.014, K.glow(0xff8a3a, 2.2), 0, 0.125, 0.01, 8));
   // a pale plume of smoke rising from the bundle (the shaman's mark at phone size)
-  const smoke = K.surface('plain', 0xb4b0a6, { rough: 1, grime: 0, edge: 0 });
-  for (let i = 0; i < 3; i++) { const sm = K.sphere(0.018 + i * 0.008, smoke, 0.01 * i, 0.15 + i * 0.04, -0.012 * i, 10); st.add(sm); }
+  const smoke = K.surface('plain', 0x948f86, { rough: 1, grime: 0, edge: 0 });
+  for (let i = 0; i < 3; i++) { const sm = K.sphere(0.016 + i * 0.005, smoke, 0.008 * i, 0.15 + i * 0.032, -0.01 * i, 10); st.add(sm); }
   return h.g;
 }
 

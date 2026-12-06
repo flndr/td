@@ -876,13 +876,15 @@ export class SpriteRenderer implements RendererApi {
         if (bars < MAX_BARS) this.barIx[bars++] = i;
       }
     }
+    // thinner bars on small boards (a 320 px wide phone has tiles of about 20 CSS px)
+    const barK = Math.max(0.6, Math.min(1, this.tile / 38));
     if (bars) {
       ctx.fillStyle = 'rgba(20,16,14,0.8)';
       ctx.beginPath();
       for (let b = 0; b < bars; b++) {
         const i = this.barIx[b], e = ens[i], u = enemyUnit(e);
         const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
-        const h = (u === 'boss' ? 5 : 3.2) * d;
+        const h = (u === 'boss' ? 5 : 3.2) * d * barK;
         const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
         ctx.rect(x - d, y - d, w + 2 * d, h + 2 * d);
       }
@@ -890,7 +892,7 @@ export class SpriteRenderer implements RendererApi {
       for (let b = 0; b < bars; b++) {
         const i = this.barIx[b], e = ens[i], u = enemyUnit(e);
         const w = (u === 'boss' ? 1.5 : u === 'champion' ? 0.7 : 0.42) * S;
-        const h = (u === 'boss' ? 5 : 3.2) * d;
+        const h = (u === 'boss' ? 5 : 3.2) * d * barK;
         const x = e.x * S - w / 2, y = (e.y + 0.5) * S - this.unitTop(e, i) * k - h - 4 * d;
         const f = clamp01(e.hp / e.maxHp);
         ctx.fillStyle = f > 0.5 ? '#7BDB3A' : f > 0.25 ? '#F2C12E' : '#F0502E';

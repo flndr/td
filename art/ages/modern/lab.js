@@ -5,10 +5,11 @@ import * as K from '../../kit/index.js';
 import { buildBoard } from '../../kit/board.js';
 import { renderSprite, spriteCanvas, shadowCanvas } from '../../kit/engine.js';
 
-export async function boardShot({ crop } = {}) {
+export async function boardShot({ crop, towers = true } = {}) {
   const mod = await import('./board.js?' + Date.now());
   const warn = [];
   const c = await buildBoard(mod.default, { warn });
+  if (towers) await drawTowers(c);
   const out = { 'lab-board.png': c.toDataURL('image/png'), warnings: warn.join('\n') };
   const s = document.createElement('canvas'); s.width = 390; s.height = 585;
   const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, 390, 585);
@@ -29,4 +30,20 @@ export async function model({ fn, mod: file = 'plots', ppt = 160, w = 2.6, h = 2
   const x = c.getContext('2d'); x.fillStyle = '#34452f'; x.fillRect(0, 0, c.width, c.height);
   x.drawImage(shadowCanvas(s, [12, 16, 22], 0.8), 0, 0); x.drawImage(spriteCanvas(s), 0, 0);
   return { [`lab-${fn}.png`]: c.toDataURL('image/png') };
+}
+
+// the baked Modern towers on the standard showcase tiles, to judge readability on the ground
+async function drawTowers(c) {
+  const man = await (await fetch('/art/.cache/modern.json', { cache: 'no-store' })).json();
+  const ctx = c.getContext('2d');
+  const draw = (img, f, gx, gy, s = 1) => ctx.drawImage(img, f[0], f[1], f[2], f[3], gx - f[4] * s, gy - f[5] * s, f[2] * s, f[3] * s);
+  for (const [fam, col, row] of K.SHOWCASE_TILES ?? (await import('../../kit/board.js')).SHOWCASE_TILES) {
+    const t = man.towers[fam]; if (!t) continue;
+    const img = new Image(); img.src = '/public/' + t.image; await img.decode();
+    const gx = (col + 0.5) * K.PPT, gy = (row + 1) * K.PPT;
+    draw(img, t.shadow.frames[t.turret ? 3 : 0], gx, gy, t.shadow.scale);
+    draw(img, t.base, gx, gy);
+    if (t.turret) draw(img, t.turret.frames[3], gx, gy);
+    if (t.idle) draw(img, t.idle.frames[0], gx, gy);
+  }
 }

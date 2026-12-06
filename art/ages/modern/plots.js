@@ -184,10 +184,10 @@ export function house() {
   // clipped hedge along the west and north sides of the garden, and a garden shed
   const hedgeM = K.foliage(0x37502a, { c2: 0x55702f });
   const hedge = (w, d, x, z) => { const h = K.box(w, 0.11, d, hedgeM, 0.03, x, 0, z); h.geometry = K.lumpy(h.geometry, 0.012, 22, 3, 1); p.add(h); };
-  hedge(0.07, 0.95, -L / 2 - 0.3, 0.05);
-  hedge(1.0, 0.07, -0.2, -D / 2 - 0.2);
-  p.add(K.box(0.14, 0.12, 0.12, K.planks(0x6b5a44, { axis: 'y', size: 0.03 }), 0.008, -L / 2 - 0.16, 0, -D / 2 - 0.08));
-  p.add(K.profile([[-0.075, 0.12], [0.075, 0.12], [0, 0.16]], 0.16, K.paint(0x3e4246, { panels: 0 }), 0.004).translateX(-L / 2 - 0.16).translateZ(-D / 2 - 0.08));
+  hedge(0.07, 0.85, -L / 2 - 0.17, 0.02);
+  hedge(0.85, 0.07, -0.08, -D / 2 - 0.2);
+  p.add(K.box(0.14, 0.12, 0.12, K.planks(0x6b5a44, { axis: 'y', size: 0.03 }), 0.008, 0.3, 0, -D / 2 - 0.1));
+  p.add(K.profile([[-0.075, 0.12], [0.075, 0.12], [0, 0.16]], 0.16, K.paint(0x3e4246, { panels: 0 }), 0.004).translateX(0.3).translateZ(-D / 2 - 0.1));
   g.rotation.y = FACE(25);
   return g;
 }

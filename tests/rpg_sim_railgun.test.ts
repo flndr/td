@@ -55,11 +55,13 @@ function collect(f: FightTest, ticks: number, out: FightEvent[] = []): FightEven
 /** Non-critical hits (crits double the amount and would blur the numbers). */
 const plain = (evs: FightEvent[], enemy?: number) => evs.filter((e) => e.type === 'hit' && (enemy === undefined || e.enemy === enemy));
 const anyHits = (evs: FightEvent[], enemy: number) => evs.filter((e) => (e.type === 'hit' || e.type === 'crit') && e.enemy === enemy);
-const fires = (evs: FightEvent[]) => evs.filter((e) => e.type === 'fire' && e.cause === 'attack');
+/** A 'fire' event of one of the tower's attacks (the core also announces launched side rails: not attacks). */
+const isAttack = (e: FightEvent) => e.type === 'fire' && e.cause === 'attack' && e.name !== 'railgun.side';
+const fires = (evs: FightEvent[]) => evs.filter(isAttack);
 /** Events between the first two 'fire' events of the tower's own attacks: one shot and what it set off. */
 function firstShot(evs: FightEvent[]): FightEvent[] {
-  const i = evs.findIndex((e) => e.type === 'fire' && e.cause === 'attack');
-  const j = evs.findIndex((e, k) => k > i && e.type === 'fire' && e.cause === 'attack');
+  const i = evs.findIndex(isAttack);
+  const j = evs.findIndex((e, k) => k > i && isAttack(e));
   return evs.slice(i, j < 0 ? evs.length : j);
 }
 
@@ -381,20 +383,23 @@ describe('s:railgun: the lent piercing on other primaries', () => {
 describe('railgun+arc: Conductive Spine', () => {
   const spineHits = (evs: FightEvent[], id?: number) => plain(evs, id).filter((e) => e.cause === 'chain' && e.name === 'railgun+arc.spine');
 
-  test('the spine: every enemy of a shot of two or more takes arc.jumpShare of the shot again; it jumps on arc.jumps times', () => {
+  test('the spine: every enemy of a shot of two or more takes arc.jumpShare of the shot again; it jumps on arc.jumps times, never back into the spine', () => {
     const { f, t } = build('railgun', { secondary: 'arc' });
     const s = t.sheet.stats;
     expect(s['arc.jumpShare']).toBe(25);
     const col = column(f, 3);
+    const off = [foe(f, TX + 0.9, 10.2), foe(f, TX + 1.6, 10.0), foe(f, TX + 2.3, 9.8)];   // beside the last, a jump apart
     const shot = firstShot(collect(f, 60));
     const amount = s.damage * s['arc.jumpShare'] / 100;
     for (const e of col) {
       const h = spineHits(shot, e.id);
-      expect(h.length).toBeGreaterThanOrEqual(1);
+      expect(h.length).toBe(1);                              // its stroke only: no jump comes back to it
       for (const x of h) expect(near(x.amount, amount)).toBe(true);
     }
+    const jumps = Math.min(off.length, s['arc.jumps']);
+    for (let k = 0; k < off.length; k++) expect(spineHits(shot, off[k].id).length).toBe(k < jumps ? 1 : 0);
     const segs = shot.filter((e) => e.type === 'chain' && e.name === 'railgun+arc.spine');
-    expect(segs.length).toBe(3 + Math.min(2, s['arc.jumps']));   // a stroke per enemy, then the jumps on
+    expect(segs.length).toBe(3 + jumps);                     // a stroke per enemy, then the jumps on
   });
 
   test('no spine from a shot that hit one enemy', () => {

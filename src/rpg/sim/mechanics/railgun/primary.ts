@@ -214,9 +214,7 @@ export function rails(ctx: Ctx<any>, shot: Shot): void {
       // a seeking side line flies along its rail to its end, hitting what it crosses and turning after each enemy
       Object.assign(spec, seekFields(ctx, shot.pierce, shot.pierceLoss, shot.pierceGain), { delivery: 'projectile', tx: s.x1, ty: s.y1 });
     }
-    ctx.launch(spec);
-    // a launched line has no 'fire' event of its own: the renderer draws the rail from this
-    ctx.show(ox, oy, 0, s.x1, s.y1);
+    ctx.launch(spec);                                          // the core announces it ('fire', look 'railgun.side')
   }
 }
 /** A copy of a shot's flags for LaunchSpec.flagsFrom. The core keeps the flagsFrom reference until the launch runs

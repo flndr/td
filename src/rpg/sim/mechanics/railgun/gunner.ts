@@ -4,35 +4,61 @@
 // enemy); Quick Coils and Rail Gatling are the mastery's Wind-Up (gunner.windUp, the Gunner's mechanic, granted by
 // those nodes), not this file's.
 //
-// The burst: the gateway's fire rate x3 and damage x0.35 are the sheet's, so the tower fires three light slugs in
-// the time of one heavy one; this file groups them into bursts of railgun+gunner.burst (slug 1, 2, 3 of a burst).
-// API GAP: a fire hook cannot delay a shot, so the slugs of a burst come at the even (tripled) fire rate rather than
-// in a quick group with a pause; a true rhythm needs a delay on Shot (or ctx.repeat with cause 'attack', which the
-// Hit Counter would count). The renderer can group them by the look 'railgun+gunner.burst'.
-import { defineMechanic, defineTag, units } from '../../registry';
+// The burst: the gateway's fire rate x3 and damage x0.35 are the sheet's, so the tower attacks three times as often
+// with light slugs. Rail Burst groups them: the first attack of a burst fires and brings the rest of the burst with
+// it as repeats that count as attacks (ctx.repeat asAttack, a short delay apart), and the tower's next attacks, whose
+// slugs those are, are cancelled. Same slugs per second, same damage; they come in a quick group with a pause.
+import type { Ctx, Shot } from '../../contract';
+import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
 import { count, pct, perTower } from './shared';
 
-interface Burst { n: number; serial: number; idx: number }
-/** The burst the tower's latest slug belongs to: its serial number and the slug's place in it (0 first). */
-const bursts = perTower<Burst>(() => ({ n: 0, serial: 0, idx: 0 }));
+interface Burst { serial: number; skip: number; drumN: number; drumPending: boolean }
+/** The tower's bursts: the serial number of the current one, the tower's own attacks still to cancel (their slugs
+ *  came with the burst), and Drumfire's count. */
+const bursts = perTower<Burst>(() => ({ serial: 0, skip: 0, drumN: 0, drumPending: false }));
 const size = (ctx: { stat(id: string): number }): number => Math.max(1, count(ctx.stat('railgun+gunner.burst')));
+/** A slug that came with a burst, and its place in it (1..3, two bits); the first slug carries none. */
+const SLUG = shotFlag('railgun+gunner.slug');
+const SLUG_B0 = shotFlag('railgun+gunner.slug.b0');
+const SLUG_B1 = shotFlag('railgun+gunner.slug.b1');
+/** The heavy slug of Drumfire (the burst brings no slugs with it). */
+const HEAVY = shotFlag('railgun+gunner.drumfire');
+/** Time between two slugs of a burst, as a share of the time between two of the tower's own attacks. Not a design
+ *  number: it only sets the rhythm (slugs per second and damage are the sheet's); half the interval makes a quick
+ *  group with a pause before the next burst. */
+const BURST_GAP = 0.5;
 
-/** Rail Burst (the gateway): "Each shot is a quick burst of {railgun+gunner.burst} lighter slugs down the same line;
- *  every slug counts as a hit for the Gunner mastery (every {gunner.nth} hits)." Numbers every attack of the tower
- *  into bursts (repeats, the Hit Counter's own, are extra slugs and keep the current burst). */
+/** The slug's place in its burst (0 for the first). */
+function slugIndex(ctx: Ctx<any>, shot: Shot): number {
+  if (!ctx.flagged(shot, SLUG)) return 0;
+  return (ctx.flagged(shot, SLUG_B0) ? 1 : 0) + (ctx.flagged(shot, SLUG_B1) ? 2 : 0);
+}
+/** One of the tower's own attacks that a burst already fired (it will be cancelled). */
+const swallowed = (ctx: Ctx<any>, shot: Shot): boolean => shot.cause === 'attack' && !ctx.flagged(shot, SLUG) && bursts(ctx.tower).skip > 0;
+
+/** Rail Burst (the gateway): "Each shot is a burst of {railgun+gunner.burst} lighter slugs down the same line; every
+ *  slug counts as a hit for the Gunner mastery (every {gunner.nth} hits)." The slugs are attacks (the mastery's Hit
+ *  Counter counts each one, 'gunner.nth'), aimed at the burst's target (the tower's next target if it died). */
 export const burst = defineMechanic({
   id: 'railgun+gunner.burst',
   order: -4,
   hooks: {
     fire(ctx, shot) {
-      if (shot.cause !== 'attack') return;
-      const b = bursts(ctx.tower);
-      b.idx = b.n % size(ctx);
-      if (b.idx === 0) b.serial++;
-      b.n++;
+      if (shot.cause !== 'attack' || ctx.flagged(shot, SLUG)) return;
+      const b = bursts(ctx.tower), n = size(ctx);
+      if (b.skip > 0) { b.skip--; shot.cancel = true; return; }
+      b.serial++;
+      b.skip = n - 1;
       shot.look = shot.look || 'railgun+gunner.burst';
-      // each slug is counted by the Gunner mastery's Hit Counter (gunner.count, every 'gunner.nth' hits)
+      if (ctx.flagged(shot, HEAVY)) return;
+      const gap = BURST_GAP / Math.max(0.1, ctx.stat('rate'));
+      for (let k = 1; k < n; k++) {
+        const flags = [SLUG];
+        if (k & 1) flags.push(SLUG_B0);
+        if (k & 2) flags.push(SLUG_B1);
+        ctx.repeat({ asAttack: true, delay: k * gap, target: shot.target, flags, look: 'railgun+gunner.burst' });
+      }
     },
   },
 });
@@ -50,7 +76,7 @@ export const sameTrack = defineMechanic({
   hooks: {
     preHit(ctx, hit) {
       if (!hit.shot) return;
-      const b = bursts(ctx.tower);
+      const b = bursts(ctx.tower);   // a burst's slugs land before the next burst starts
       const v = ctx.tag(hit.enemy, TRACK);
       const before = v > 0 && Math.floor(v / PER) === b.serial ? v % PER : 0;
       if (before > 0) hit.amount *= Math.pow(1 + pct(ctx.stat('railgun+gunner.trackBonus')), before);
@@ -59,9 +85,9 @@ export const sameTrack = defineMechanic({
   },
 });
 
-/** Tracer Slug: "Every {gunner.nth}th slug pierces every enemy on its line and loses no damage." Every gunner.nth-th
- *  slug the tower fires (the Hit Counter's number; this mechanic keeps its own count of slugs, the same count as the
- *  Hit Counter's when every slug hits). "Every enemy": up to the core's pierce limit. */
+/** Tracer Slug: "Every {gunner.nth}th slug (its own count, at the hit counter's number) pierces every enemy on its
+ *  line and loses no damage." Every gunner.nth-th slug the tower fires (its own count). "Every enemy": up to the
+ *  core's pierce limit. */
 export const tracer = defineMechanic<{ n: number }>({
   id: 'railgun+gunner.tracer',
   order: -3,
@@ -78,20 +104,19 @@ export const tracer = defineMechanic<{ n: number }>({
   },
 });
 
-/** Stitch Line: "The slugs of a burst step sideways, so one burst covers a band 4 wide." The slugs of a burst are
- *  spread evenly across a band of 4 range units (1 tile; the text's number, no stat) at the target's distance: the
+/** Stitch Line: "The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide."
+ *  The slugs of a burst are spread evenly across a band of stitchBand range units at the target's distance: the
  *  first on one side, the last on the other. A rail starts at the tower, so a step is a small turn of the line
  *  through a point beside the target (the slug aims at that point, not at the target: a lone target is hit by one
  *  slug of each burst, as the trade-off says). */
-const STITCH_BAND = 4;
 export const stitch = defineMechanic({
   id: 'railgun+gunner.stitch',
   order: -3,
   hooks: {
     fire(ctx, shot) {
       const n = size(ctx), tg = shot.target;
-      if (n < 2 || !tg) return;
-      const off = (bursts(ctx.tower).idx / (n - 1) - 0.5) * units(STITCH_BAND);
+      if (n < 2 || !tg || ctx.flagged(shot, HEAVY)) return;
+      const off = (slugIndex(ctx, shot) / (n - 1) - 0.5) * units(ctx.stat('railgun+gunner.stitchBand'));
       if (Math.abs(off) < 1e-9) return;
       const t = ctx.tower, ang = Math.atan2(tg.y - t.y, tg.x - t.x);
       shot.tx = tg.x - Math.sin(ang) * off; shot.ty = tg.y + Math.cos(ang) * off;
@@ -100,31 +125,29 @@ export const stitch = defineMechanic({
   },
 });
 
-/** Drumfire: "Every {gunner.nth} slugs, the next burst fires as one slug with the whole burst's damage, twice the
- *  pierces and no damage loss." After every gunner.nth slugs fired, the first slug of the next burst carries
- *  burst x its damage, hits twice as many enemies (2 x railgun.pierce in all, shared.ts reading 1) with no loss,
- *  and the rest of that burst is not fired (cancelled). The heavy slug counts as one slug. */
-export const drumfire = defineMechanic<{ n: number; pending: boolean; skip: number }>({
+/** Drumfire: "Every {gunner.nth} slugs (its own count, at the hit counter's number), the next burst fires as one
+ *  slug with the whole burst's damage, hitting twice as many enemies with no damage loss." After every gunner.nth
+ *  slugs fired, the first slug of the next burst carries burst x its damage and hits twice as many enemies
+ *  (2 x railgun.pierce in all, shared.ts reading 1) with no loss, and the burst brings no other slugs. The heavy slug
+ *  counts as one slug. Runs before Rail Burst (order -6), which then fires the heavy slug alone. */
+export const drumfire = defineMechanic({
   id: 'railgun+gunner.drumfire',
-  order: -3,
-  state: () => ({ n: 0, pending: false, skip: 0 }),
+  order: -6,
   hooks: {
     fire(ctx, shot) {
-      if (shot.cause !== 'attack') return;
-      const st = ctx.state, b = bursts(ctx.tower), n = size(ctx);
-      if (st.skip > 0 && b.idx !== 0) { st.skip--; shot.cancel = true; return; }
-      st.skip = 0;
-      if (b.idx === 0 && st.pending) {
-        st.pending = false;
+      if (shot.cause !== 'attack' || swallowed(ctx, shot)) return;
+      const b = bursts(ctx.tower), n = size(ctx);
+      if (!ctx.flagged(shot, SLUG) && b.drumPending) {
+        b.drumPending = false;
         shot.damage *= n;
         shot.pierce = 2 * (shot.pierce + 1) - 1;
         shot.pierceLoss = 0;
         shot.size = Math.max(shot.size, 1.6);
         shot.look = 'railgun+gunner.drumfire';
-        st.skip = n - 1;
+        ctx.flag(shot, HEAVY);
       }
       const nth = Math.max(1, count(ctx.stat('gunner.nth')));
-      if (++st.n >= nth) { st.n -= nth; st.pending = true; }
+      if (++b.drumN >= nth) { b.drumN -= nth; b.drumPending = true; }
     },
   },
 });

@@ -511,17 +511,18 @@ describe('deliveries', () => {
 });
 
 describe('the run', () => {
-  test('moving keeps build and experience, costs 10% of the gold spent, and pauses the tower', () => {
+  test('moving keeps build and experience, costs 10% of the purchase price (not the training), and pauses the tower', () => {
     const f = createTestFight({ seed: 1, mechanics: [] });
     const [c, r] = tileNear(f, 10);
     const p = f.place('gunner', c, r);
     if (!p.ok) throw new Error(p.reason);
     f.addGold(1000);
     f.train(p.tower.id, 3);
-    const lv = p.tower.level, spent = p.tower.spent;
+    const lv = p.tower.level;
+    expect(p.tower.spent).toBeGreaterThan(p.cost);
     const [c2, r2] = tileNear(f, 25);
     const q = f.moveQuote!(p.tower.id, c2, r2);
-    expect(q.cost).toBe(Math.ceil(spent * 0.1));
+    expect(q.cost).toBe(Math.ceil(p.cost * 0.1));
     const g = f.gold;
     expect(f.move!(p.tower.id, c2, r2).ok).toBe(true);
     expect([p.tower.c, p.tower.r]).toEqual([c2, r2]);
@@ -541,7 +542,7 @@ describe('the run', () => {
     const [c2, r2] = tileNear(f, 20);
     const k = f.place('cannon', c2, r2);
     if (!g.ok || !k.ok) throw new Error('place');
-    expect(f.modes!(g.tower.id)).not.toContain('thickest');
+    expect(f.modes(g.tower.id)).not.toContain('thickest');
     expect(f.setTargeting(g.tower.id, 'thickest').ok).toBe(false);
     expect(f.setTargeting(k.tower.id, 'thickest').ok).toBe(true);
   });
@@ -853,5 +854,226 @@ describe('the bot harness (scripts/rpg-bots.ts)', () => {
     expect(r.towers).toBeGreaterThan(0);
     expect(Object.keys(r.bySource)).toContain('direct');
     expect(table([r])).toContain('specialist');
+  });
+});
+
+describe('phase 3: what the renderer and the interface asked for', () => {
+  test('several event readers: each sees every event once; drainEvents stays the default reader; close stops one', () => {
+    const f = createTestFight({ seed: 2, mechanics: [] });
+    const a = f.subscribe(), b = f.subscribe();
+    const [c, r] = tileNear(f, 12);
+    f.place('railgun', c, r);
+    f.spawn('mite', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const seenA: string[] = [], seenB: string[] = [], seenM: string[] = [];
+    for (let i = 0; i < 90; i++) {
+      f.step();
+      if (i % 3 === 0) for (const e of a.drain()) seenA.push(`${e.type}@${e.time}`);
+      if (i % 7 === 0) for (const e of b.drain()) seenB.push(`${e.type}@${e.time}`);
+      for (const e of f.drainEvents()) seenM.push(`${e.type}@${e.time}`);
+    }
+    for (const e of a.drain()) seenA.push(`${e.type}@${e.time}`);
+    for (const e of b.drain()) seenB.push(`${e.type}@${e.time}`);
+    expect(seenM.length).toBeGreaterThan(20);
+    expect(seenM[0]).toStartWith('place');
+    expect(seenA).toEqual(seenM);
+    expect(seenB).toEqual(seenM);
+    b.close();
+    f.run(10);
+    expect(b.drain().length).toBe(0);
+    expect(a.drain().length).toBe(f.drainEvents().length);
+  });
+
+  test('loadFight is exported; modes are in the contract; the move fee is 10% of the price', async () => {
+    const sim = await import('../src/rpg/sim');
+    expect(typeof sim.loadFight).toBe('function');
+    const f = createTestFight({ seed: 1, mechanics: [] });
+    const [c, r] = tileNear(f, 10);
+    const p = f.place('cannon', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    expect(f.modes(p.tower.id)).toContain('thickest');
+    f.addGold(100000);
+    f.train(p.tower.id, 20);
+    const [c2, r2] = tileNear(f, 25);
+    expect(f.moveQuote!(p.tower.id, c2, r2).cost).toBe(10);
+  });
+
+  test('the early-call bonus is readable at any time and is what callWave pays', () => {
+    const f = createTestFight({ seed: 4, mechanics: [] });
+    expect(f.callBonus.gold).toBe(0);
+    f.callWave();
+    f.run(60);
+    expect(f.callBonus.ok).toBe(true);
+    expect(f.callBonus.max).toBe(Math.round(f.nextWave().gold * 0.25));
+    expect(f.callBonus.gold).toBeGreaterThan(0);
+    expect(f.callBonus.gold).toBeLessThanOrEqual(f.callBonus.max);
+    expect(f.callBonus.perSecond).toBeGreaterThan(0);
+    const before = f.callBonus.gold;
+    f.run(60);
+    expect(f.callBonus.gold).toBeLessThan(before);
+    const promised = f.callBonus.gold;
+    const r = f.callWave();
+    expect(r.ok && r.bonus).toBe(promised);
+  });
+
+  test('build source: primary, secondary (lent mastery or pairing), keystone (a hybrid keystone the tower owns)', async () => {
+    const { buildSource } = await import('../src/rpg/sim/fight');
+    const { PAIRS } = await import('../src/rpg/data');
+    const pair = Object.values(PAIRS).find((p) => p && p.nodes.some((n) => n.kind === 'hybridKeystone' && (n.grants ?? []).length > 0))!;
+    const hk = pair.nodes.find((n) => n.kind === 'hybridKeystone' && (n.grants ?? []).length > 0)!;
+    const granted = hk.grants![0];
+    const plain = { weapon: pair.primary, level: 30, xp: 0, ranks: {} as Record<string, number>, secondary: pair.secondary };
+    expect(buildSource(`${pair.primary}.anything`, plain)).toBe('primary');
+    expect(buildSource(`${pair.secondary}.anything`, plain)).toBe('secondary');
+    expect(buildSource(`${pair.id}.notAKeystone`, plain)).toBe('secondary');
+    if (granted.startsWith(pair.id)) {
+      expect(buildSource(granted, plain)).toBe('secondary');
+      expect(buildSource(granted, { ...plain, ranks: { [hk.id]: 1 } })).toBe('keystone');
+    }
+    // on events: a primary mechanic's explosion and a lent mechanic's effect
+    const blast = defineMechanic({ id: 'cannon.blast', makes: 'explosion', hooks: { hit(ctx, hit) { ctx.explode(hit.x, hit.y, 1, 1); } } });
+    const lent = defineMechanic({ id: 'railgun.breach', hooks: { hit(ctx, hit) { ctx.show(hit.x, hit.y, 0.5); } } });
+    const f = createTestFight({ seed: 6, mechanics: [blast, lent] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('cannon', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    expect(f.pickSecondary(p.tower.id, 'railgun').ok).toBe(true);
+    f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const evs = collect(f, 120);
+    const ex = evs.find((x) => x.type === 'explosion'), ef = evs.find((x) => x.type === 'effect' && x.name === 'railgun.breach');
+    const fire = evs.find((x) => x.type === 'fire');
+    expect(ex?.source).toBe('primary');
+    expect(ef?.source).toBe('secondary');
+    expect(fire?.source).toBe('primary');
+    expect(evs.find((x) => x.type === 'hit')?.source ?? null).toBe(null);
+  });
+
+  test('projectiles, links and fields carry their build source', () => {
+    const rider = defineMechanic({
+      id: 'beam.focus',   // on a Missile tower: a lent mastery's mechanic
+      hooks: {
+        fire(ctx) {
+          const t = ctx.target;
+          if (!t || ctx.zones().length) return;
+          ctx.zone({ kind: 'field', x: t.x, y: t.y, r: 0.5, seconds: 2 });
+          ctx.link({ kind: 'tether', a: null, b: t, seconds: 2 });
+          ctx.launch({ kind: 'bomblet', target: t, damage: 1, flight: 0.5 });
+        },
+      },
+    });
+    const { f } = shooter('missile', 14, undefined, [rider]);
+    f.spawn('brute', { d: 13, hp: 1e9, speed: 0, armor: 0 });
+    collect(f, 4);
+    expect(f.fields.length).toBeGreaterThan(0);
+    expect(f.fields.every((z) => z.source === 'secondary')).toBe(true);
+    expect(f.links.some((l) => l.source === 'secondary')).toBe(true);
+    expect(f.projectiles.some((p) => p.kind === 'missile' && p.source === 'primary')).toBe(true);
+    expect(f.projectiles.some((p) => p.kind === 'bomblet' && p.source === 'secondary')).toBe(true);
+  });
+
+  test('an instant line carries its real end point; a launched line is a fire event from where it starts', () => {
+    const f = createTestFight({ seed: 8, mechanics: [] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    const e = f.spawn('mite', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const fire = collect(f, 30).find((x) => x.type === 'fire')!;
+    const range = p.tower.sheet.stats.range / 4;
+    expect(Math.hypot(fire.x1 - p.tower.x, fire.y1 - p.tower.y)).toBeCloseTo(range, 6);
+    // on the line through the target
+    const a = Math.atan2(e.y - p.tower.y, e.x - p.tower.x), b = Math.atan2(fire.y1 - p.tower.y, fire.x1 - p.tower.x);
+    expect(Math.abs(a - b)).toBeLessThan(1e-6);
+    expect(fire.r).toBe(1);
+    const side = defineMechanic({ id: 'railgun.pierce', makes: 'projectile', hooks: { fire(ctx, shot) { if (shot.cause === 'attack') ctx.launch({ kind: 'slug', delivery: 'line', x: 1.5, y: 1.5, target: shot.target, damage: 1, reach: 3 }); } } });
+    const g = createTestFight({ seed: 8, mechanics: [side] });
+    const q = g.place('railgun', c, r);
+    if (!q.ok) throw new Error(q.reason);
+    g.spawn('mite', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const lines = collect(g, 30).filter((x) => x.type === 'fire' && x.cause === 'projectile');
+    expect(lines.length).toBeGreaterThan(0);
+    expect([lines[0].x, lines[0].y]).toEqual([1.5, 1.5]);
+    expect(Math.hypot(lines[0].x1 - 1.5, lines[0].y1 - 1.5)).toBeCloseTo(3, 6);
+    expect(lines[0].source).toBe('primary');
+  });
+
+  test('a shell that lands without hurting anyone sends a land event', () => {
+    const { f } = shooter('cannon', 14, (s) => { s.homing = false; });
+    const e = f.spawn('mite', { d: 13, hp: 1e9, speed: 1.5, armor: 0 });
+    f.step();
+    (e as unknown as { speed: number }).speed = 0;     // the shell was led to where it no longer goes
+    const evs = collect(f, 50);
+    const land = evs.find((x) => x.type === 'land');
+    expect(land).toBeDefined();
+    expect(land!.weapon).toBe('cannon');
+    expect(land!.source).toBe('primary');
+  });
+});
+
+describe('phase 3: the run\'s rules', () => {
+  test('a leak costs the gate by the health the enemy still has; a clean wave wins strength back', () => {
+    const f = createTestFight({ seed: 9, mechanics: [] });
+    const full = f.spawn('brute', { d: f.lane.len - 0.05, hp: 100, speed: 3, armor: 0 });
+    void full;
+    f.run(5);
+    expect(f.gate).toBeCloseTo(100 - 3, 6);                        // a whole brute: its gate value
+    const hurt = f.spawn('brute', { d: f.lane.len - 0.05, hp: 100, speed: 3, armor: 0 }) as unknown as { hp: number };
+    hurt.hp = 10;
+    f.run(5);
+    expect(f.gate).toBeCloseTo(97 - Math.round(3 * (0.3 + 0.7 * 0.1) * 10) / 10, 6);
+    // a real wave cleared without a leak gives back GATE_REGEN
+    const [c, r] = tileNear(f, 4);
+    f.addGold(1e5);
+    f.place('railgun', c, r);
+    f.train(f.towers[0].id, 'max');
+    const g0 = f.gate;
+    f.callWave();
+    let back = 0;
+    for (let i = 0; i < 60 * 60 && !back; i++) { f.step(); for (const e of f.drainEvents()) if (e.type === 'waveClear') back = e.r; }
+    expect(back).toBe(2);
+    expect(f.gate).toBeCloseTo(g0 + 2, 6);
+  });
+
+  test('the wave\'s shared experience goes to every tower that fought in it, whoever killed', () => {
+    const f = createTestFight({ seed: 10, mechanics: [] });
+    f.addGold(1e5);
+    const [c, r] = tileNear(f, 6);
+    const killer = f.place('railgun', c, r);
+    const [c2, r2] = tileNear(f, 6);
+    const idle = f.place('gunner', c2, r2);
+    if (!killer.ok || !idle.ok) throw new Error('place');
+    f.train(killer.tower.id, 'max');
+    const sh = defineMechanic({ id: 'gunner.none', hooks: {} });
+    void sh;
+    f.callWave();
+    let xpAtClear = -1;
+    for (let i = 0; i < 60 * 60 && xpAtClear < 0; i++) {
+      f.step();
+      for (const e of f.drainEvents()) if (e.type === 'waveClear') xpAtClear = idle.tower.xp + (idle.tower.level - 1) * 1e6;
+    }
+    expect(xpAtClear).toBeGreaterThan(0);
+  });
+
+  test('catch-up: a tower far below the top earns its fight experience multiplied; training never is', async () => {
+    const { catchUp, CATCH_UP } = await import('../src/rpg/sim/rules');
+    expect(catchUp(CATCH_UP.free)).toBe(1);
+    expect(catchUp(CATCH_UP.free + 3)).toBeCloseTo(Math.pow(CATCH_UP.base, 3), 9);
+    expect(catchUp(100)).toBe(CATCH_UP.max);
+    const run = (topLevel: number) => {
+      const f = createTestFight({ seed: 12, mechanics: [] });
+      f.addGold(1e7);
+      const [c, r] = tileNear(f, 12);
+      const low = f.place('railgun', c, r);
+      const [c2, r2] = tileNear(f, 40);
+      const top = f.place('gunner', c2, r2);
+      if (!low.ok || !top.ok) throw new Error('place');
+      f.setLevel(top.tower.id, topLevel);
+      const q = f.trainQuote(low.tower.id, 1);
+      f.spawn('mite', { d: 12, hp: 50, speed: 0, armor: 0 });
+      f.run(60);
+      return { xp: low.tower.xp + (low.tower.level - 1) * 1e6, trainXp: q.xp };
+    };
+    const near = run(2), far = run(30);
+    expect(far.xp).toBeGreaterThan(near.xp * 5);
+    expect(far.trainXp).toBe(near.trainXp);
   });
 });

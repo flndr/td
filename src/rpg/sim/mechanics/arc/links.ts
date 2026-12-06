@@ -63,5 +63,5 @@ export function takeLinksOf(t: TowerView, deadId: number): LinkRec[] {
 }
 
 /** The last bolt of a tower: its first target and its damage (Focal Tether, Detonation Loop). */
-export interface BoltRec { first: Ref | null; amount: number; loopsLeft: number }
-export const lastBolt = perTower<BoltRec>(() => ({ first: null, amount: 0, loopsLeft: 0 }));
+export interface BoltRec { first: Ref | null; amount: number }
+export const lastBolt = perTower<BoltRec>(() => ({ first: null, amount: 0 }));

@@ -334,7 +334,7 @@ describe('storm: Thunder path', () => {
 });
 
 describe('storm: Fork + Thunderclap', () => {
-  test('Thunderclap\'s damage multiplier rides on the first strike of a tree only; a linear chain keeps it on every hit', () => {
+  test('with Fork, Thunderclap multiplies only the first strike; the tree\'s jumps deal normal damage per second; a linear chain keeps it', () => {
     const h = harness();
     const t = h.tower('storm', { at: AT, paths: [1, 1, 0], lv: [0, 0, 4] });
     const es = crowd(h, 120);
@@ -343,9 +343,14 @@ describe('storm: Fork + Thunderclap', () => {
     expect(ds.length).toBe(shotCap(t));
     expect(ds[0]).toBeCloseTo(t.s.dmg);                          // the first strike: x damage_mul (in t.s.dmg)
     const loss = Math.min(1 - FALLOFF, N.clapFalloff);
-    // every later generation: the tower's damage without Thunderclap's multiplier, with Thunderclap's falloff
-    expect(onSteps(ds.slice(1), t.s.dmg / N.clapDmg, loss)).toBe(true);
-    if (N.clapDmg > 1) expect(ds[1]).toBeLessThan(t.s.dmg);
+    // every later strike: divided by damage_mul x rate_mul (normal damage per second at the slow beat), with falloff
+    const tree = t.s.dmg / (N.clapDmg * N.clapRate);
+    expect(onSteps(ds.slice(1), tree, loss)).toBe(true);
+    expect(ds[1]).toBeCloseTo(fall(tree, loss, 1));
+    // per second, a later strike equals what the same tower without Thunderclap deals per hit per second
+    const h0 = harness();
+    const t0 = h0.tower('storm', { at: AT, paths: [1, 0, 0], lv: [0, 0, 4] });
+    expect(tree * t.s.rate).toBeCloseTo(t0.s.dmg * t0.s.rate);
     // Thunderclap alone (linear chain): every hit keeps the multiplier (falloff aside)
     const h2 = harness();
     const t2 = h2.tower('storm', { at: AT, paths: [0, 1, 0], lv: [0, 0, 4] });

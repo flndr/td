@@ -8,7 +8,7 @@
 //      enemy, at most `cap` nodes (1 + chain; Fork 1 + split x chain; Storm Tree max_hits; never more than 48), jumps reach
 //      jumpTo() (Charged x1.5, cap 3.5);
 //   3. damage per node with falloff per generation (Thunderclap / Storm Tree: their data `falloff`, 0 = none), each hit behind ctx.canHit();
-//      Fork + Thunderclap: Thunderclap's damage_mul only on the first strike, the tree's later generations without it;
+//      Fork + Thunderclap: Thunderclap's damage_mul on the first strike; later strikes / (damage_mul x rate_mul);
 //      Static Charge: a node this Storm has Charged jumps once more (one extra child, the cap grows by one, <= 48);
 //   4. Rebound: spare jumps strike the main target again;
 //   5. one batched bolt set (<= 64 segments).
@@ -41,7 +41,8 @@ const TREE_FALLOFF = num('storm.fork.3', 'falloff');     // damage lost per gene
 const CLAP_RATE = num('storm.thunder.1', 'rate_mul');
 const CLAP_DMG = num('storm.thunder.1', 'damage_mul');
 const CLAP_CHAIN = num('storm.thunder.1', 'chain_add');
-const CLAP_FALLOFF = num('storm.thunder.1', 'falloff'); // damage lost per generation (0 = none)
+const CLAP_FALLOFF = num('storm.thunder.1', 'falloff');
+const CLAP_TREE_DIV = CLAP_DMG * CLAP_RATE; // Fork + Thunderclap: later strikes of the tree at normal damage per second // damage lost per generation (0 = none)
 const REB_DMG = num('storm.thunder.2', 'rebound_damage');
 const REB_PER = num('storm.thunder.2', 'per_shot');
 const REB_MAX = num('storm.thunder.2', 'max');
@@ -181,7 +182,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   if (tree && TREE_FALLOFF < loss) loss = TREE_FALLOFF;
   if (CLAP_FALLOFF < loss && hasTier(t, 'storm.thunder.1')) loss = CLAP_FALLOFF;
   const step = 1 - loss;
-  const forkClap = fork && hasTier(t, 'storm.thunder.1') && CLAP_DMG > 0;
+  const forkClap = fork && hasTier(t, 'storm.thunder.1') && CLAP_TREE_DIV > 0;
   let cap = shotCap(t);
   const statik = hasTier(t, 'storm.static.2'); // Static Charge: a node this Storm Charged jumps once more
   const jump = t.s.jump ?? 1.6;
@@ -237,8 +238,9 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
     if (!ctx.canHit()) break;
     let f = 1;
     if (step < 1) { f = Math.pow(step, gen[i]); if (f < FALLOFF_MIN) f = FALLOFF_MIN; }
-    // Fork + Thunderclap: Thunderclap's damage multiplier rides on the first strike only (gen 0), not on the tree
-    if (forkClap && gen[i] > 0) f /= CLAP_DMG;
+    // Fork + Thunderclap: the first strike (gen 0) carries Thunderclap's damage_mul; every later strike of the tree is
+    // divided by damage_mul x rate_mul, so it deals the tower's normal damage per second at Thunderclap's slow beat
+    if (forkClap && gen[i] > 0) f /= CLAP_TREE_DIV;
     ctx.hurt(nodes[i], dmg * f, t, F_CRIT);
     hits++;
   }

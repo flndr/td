@@ -969,7 +969,7 @@
               "tier": 2,
               "name": "Incendiary",
               "line": "Blasts set enemies Burning; poisoned ones take their poison at once.",
-              "rule": "Enemies hit are Burning: 30% of the blast damage per second for 2 s (shared Burning). Poisoned enemies hit also take their remaining poison at once x1.5 (poison per second x seconds left); the poison stays on.",
+              "rule": "Enemies hit are Burning: {{burn_share%}}% of the blast damage per second for {{burn_time}} s (shared Burning). Poisoned enemies hit also take their remaining poison at once x{{poison_burst_mul}} (poison per second x seconds left); the poison stays on.",
               "numbers": {
                 "burn_share": 0.4,
                 "burn_time": 2,
@@ -2480,7 +2480,7 @@
               "numbers": {
                 "first_split": 3,
                 "falloff": 0,
-                "max_hits": 30
+                "max_hits": 20
               },
               "tradeoff": null,
               "visual": "A screen-filling violet tree.",
@@ -2593,7 +2593,7 @@
               "tier": 2,
               "name": "Static Charge",
               "line": "Its hits Charge enemies: other towers' hits on them spark arcs.",
-              "rule": "Enemies it hits are Charged for 3 s (shared). When another tower hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for 30% of that hit (credited to this Storm), at most 10 arcs per second per Storm. Its lightning deals +40% to Slowed and x2 to Frozen enemies.",
+              "rule": "Enemies it hits are Charged for 3 s (shared). When another tower hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for 30% of that hit (credited to this Storm), at most 10 arcs per second per Storm. Its lightning deals +40% to Slowed and x2 to Frozen enemies. Its own lightning jumps once more from enemies it has Charged.",
               "numbers": {
                 "duration": 3,
                 "arc_share": 0.5,
@@ -2606,7 +2606,7 @@
               "effort": "medium",
               "extends": "Charged status, token bucket per Storm",
               "works_with": "Shooter (many hits), Marksman; Snare (slowed and frozen)",
-              "card_numbers": "Others' hits spark {t_arc_share%}%",
+              "card_numbers": "Others' hits spark {t_arc_share%}%; its own jump once more from Charged enemies",
               "showpiece": false
             },
             {
@@ -2618,7 +2618,7 @@
               "numbers": {
                 "tick": 0.25,
                 "max_targets": 16,
-                "damage": 0.8,
+                "damage": 0.5,
                 "extra_jump": 1
               },
               "tradeoff": null,

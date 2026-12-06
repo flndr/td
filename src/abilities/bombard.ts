@@ -4,6 +4,7 @@
 //  - The family `fire` replaces the core fireLob for a Bombard owning any tier (a copy of fireLob, extended):
 //    one shot = 1 shell (2 with Twin Salvo), led onto the lane like the core, plus the counters in t.ab (Echo and
 //    free shots count): shots for Carpet / The Big One, shells for Flare / Skyfall (their lines say "shell").
+//    With Artillery the aim spreads: no second shell at an enemy one of its shells is already flying to.
 //  - The core blast in shellStep() does the damage of every shell (root shells, bomblets, skips, aftershocks,
 //    carpet blasts): query(x1, y1, radius), crowd falloff, hurt(F_CRIT). Then ONE central land routine (attached
 //    to the first tier of each path, run once per landing) applies the on-hit abilities to the blast's hits and
@@ -276,11 +277,11 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
       continue;
     }
     if (i === 0 && big) {
-      const sh = launch(t, e, dmg * BO_DMG, r * BO_R, tag | T_BIG, ctx);
+      const sh = launch(t, e, dmg * BO_DMG, r * BO_R, tag | T_BIG, ctx, back);
       if (sh) { sh.size = 2; setFalloff(sh, Math.max(BO_FALL, t.s.falloff ?? SPLASH_SOFTCAP)); }
       continue;
     }
-    launch(t, e, dmg, r, tag, ctx);
+    launch(t, e, dmg, r, tag, ctx, back);
   }
 
   // counter ring: the showpiece counter, else Flare

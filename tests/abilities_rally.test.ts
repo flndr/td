@@ -9,6 +9,7 @@ import { advanceTo, dummy, recorder, rich } from './helpers';
 import { FAMILY_IDS } from '../src/data/ages';
 import { EF_MARKED, SM_MARKED, TM_ASCENDED, TM_CHAMPION, TM_LOOKOUT } from '../src/data/marks';
 import { num } from '../src/abilities/define';
+import { TIERS } from '../src/data/abilities';
 import { fmtNum } from '../src/abilities/cards';
 import { BOOST_CAP, BOOST_CAP_CHAMPION } from '../src/abilities/api';
 import { borrowHit, borrowPreHit, makeChampion, rallyLiveMul } from '../src/abilities/rally';
@@ -25,6 +26,7 @@ const GV_SHOTS = num('rally.drums.5', 'shots');
 const GV_SPREAD = num('rally.drums.5', 'spread');
 const RAMP_TIME = num('rally.drums.3', 'ramp_time');
 const RAMP_FALL = num('rally.drums.3', 'fall_per_s');
+const RAMP_MAX = (() => { const v = TIERS['rally.drums.3'].numbers.max; return typeof v === 'number' ? v : 1; })(); // x(1 + max x ramp)
 const CHAMP = num('rally.banner.1', 'boost_mul');
 const MENTOR = num('rally.banner.2', 'per_age_gap');
 const SPOT_EVERY = num('rally.banner.3', 'every');
@@ -160,7 +162,7 @@ describe('rally.drums (A)', () => {
     expect(1e7 - ringHits[ringHits.length - 1].hp).toBeLessThan(R.dealt);
   });
 
-  test('Crescendo: ramps up to double while its towers keep firing, falls when idle', () => {
+  test('Crescendo: ramps up to its maximum while its towers keep firing, falls when idle', () => {
     const { h, R } = setup([3, 0, 0], { lv: [0, 12, 0] });
     const s = h.tower('shooter', { at: [4, 3] });
     full(h);
@@ -168,9 +170,9 @@ describe('rally.drums (A)', () => {
     expect((s.dynDmgIn ?? 1)).toBe(1);
     for (let i = 0; i < (RAMP_TIME + 2) * 4; i++) { h.hit(s, e, 1); h.step(0.25); } // longer than the ramp
     expect(R.ab[5]).toBeCloseTo(1, 5);
-    expect(rallyLiveMul(R)).toBeCloseTo(2, 5);
-    expect((s.dynDmgIn ?? 1)).toBeCloseTo((1 + 2 * s.bd) / (1 + s.bd), 5);
-    expect((s.dynRateIn ?? 1)).toBeCloseTo((1 + 2 * s.br) / (1 + s.br), 5);
+    expect(rallyLiveMul(R)).toBeCloseTo(1 + RAMP_MAX, 5);
+    expect((s.dynDmgIn ?? 1)).toBeCloseTo((1 + (1 + RAMP_MAX) * s.bd) / (1 + s.bd), 5);
+    expect((s.dynRateIn ?? 1)).toBeCloseTo((1 + (1 + RAMP_MAX) * s.br) / (1 + s.br), 5);
     h.step(1 / RAMP_FALL + 1); // idle: falls back to nothing
     expect(R.ab[5]).toBe(0);
     h.step(1);
@@ -939,10 +941,11 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const e = dummy(g, 'brute', 2.5, 2.5, 0, 35) as SimEnemy;
     e.hp = e.maxHp = 1e15;
     play(g, 6, 0);
-    expect(R.ab[5]).toBeGreaterThan(0.3); // Crescendo ramped
+    expect(R.ab[5]).toBeGreaterThan(0); // Crescendo ramped ...
+    expect(R.ab[5]).toBeLessThanOrEqual(Math.min(1, 6 / RAMP_TIME) + 1e-9); // ... no faster than its ramp time
     // shown as delivered: the ramp, limited by the boost cap on its champion
-    const lim = (BOOST_CAP_CHAMPION - 1) / (R.s.buffDmg * CHAMP); // its receiver is the champion
-    expect(g.familyView!(R).liveMul).toBeCloseTo(Math.max(1, Math.min(1 + R.ab[5], lim)), 9);
+    const lim = (BOOST_CAP_CHAMPION - 1) / b.bd; // its receiver is the champion (b.bd: what it gives it)
+    expect(g.familyView!(R).liveMul).toBeCloseTo(Math.max(1, Math.min(1 + RAMP_MAX * R.ab[5], lim)), 9);
   });
 
   test('the boost cap: a Future Kingmaker delivers at most the cap, and the panel\'s live multiplier says so', () => {
@@ -952,6 +955,10 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const R = realRally(g, 3, 4, [1, 1, 1, 1, 1]); // Champion, Mentor, Spotter, Hold the Line, Ascend
     expect(R.link).toBe(old.id);
     expect(old.marks & TM_CHAMPION).toBeTruthy(); // the champion cap applies to it
+    // build the situation whatever the numbers: Power levels (unlimited in the Future) until the champion's
+    // static stack passes the champion cap
+    for (let i = 0; i < 400 && (1 + old.bd) * old.ascend < BOOST_CAP_CHAMPION; i++) g.upgrade(R, 0, 5);
+    expect((1 + old.bd) * old.ascend).toBeGreaterThanOrEqual(BOOST_CAP_CHAMPION);
     waves(g, 35);
     const boss = dummy(g, 'boss', 3.5, 5.5, 0, 35) as SimEnemy;
     boss.hp = boss.maxHp = 1e15;
@@ -961,9 +968,11 @@ describe('real game: dream builds, a mixed build, limits, cards', () => {
     const limK = (BOOST_CAP_CHAMPION / ASCEND - 1) / old.bd; // old.bd: Champion x Mentor, the winning boost
     expect(rallyLiveMul(R)).toBeCloseTo(Math.max(1, Math.min(HTL, limK)), 9);
     expect(g.familyView!(R).liveMul).toBeCloseTo(rallyLiveMul(R), 9);
-    if ((1 + old.bd) * old.ascend >= BOOST_CAP_CHAMPION) expect(rallyLiveMul(R)).toBe(1);
-    // the champion's hit really is capped: received x dynamic <= cap
-    expect((old.dynDmgIn ?? 1) > (old.inCap ?? Infinity) ? old.inCap! : (old.dynDmgIn ?? 1)).toBeLessThanOrEqual(1 + 1e-9);
+    expect(rallyLiveMul(R)).toBe(1); // the static stack already passes the cap
+    // the champion's hit really is capped: received static (capped) x received dynamic (capped) <= cap
+    const stat = Math.min(BOOST_CAP_CHAMPION, (1 + old.bd) * old.ascend);
+    const dyn = Math.min(old.dynDmgIn ?? 1, old.inCap ?? Infinity);
+    expect(stat * dyn).toBeLessThanOrEqual(BOOST_CAP_CHAMPION + 1e-6);
     // a Rally far from the cap shows its full live multiplier
     const r2 = realGame();
     const s2 = realTower(r2.g, 'shooter', 4, 3, 5);

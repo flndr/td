@@ -328,7 +328,16 @@ export function startApp(impl: Impl): void {
     const head = t.type === 'snare' ? `Slow ${Math.round(s.slow * 100)}% · Dmg ${fmt(s.dmg)}` : `Dmg ${fmt(s.dmg)}`;
     // dpsKnown false: the build's damage per second cannot be summed honestly (statuses, bounces): hide it.
     const known = game.dpsKnown ? game.dpsKnown(t) : true;
-    return `${head} · ${s.rate.toFixed(1)}/s · ${s.range.toFixed(1)} tiles${known ? ` · DPS ${fmt(dps)}` : ''}`;
+    return `${head} · ${s.rate.toFixed(1)}/s · ${s.range.toFixed(1)} tiles${known ? ` · DPS ${fmt(dps)}` : ''}${reachNote(t, ' · ')}`;
+  }
+
+  /** "up to N targets" beside the single-target DPS (never multiplied with it); the family's words when one shot
+   *  reaches everything inside (Snare pulse, Plague pools); nothing for one target or without hitsPerShot. */
+  function reachNote(t: Tower, sep: string): string {
+    const n = game.hitsPerShot?.(t) ?? 1;
+    if (!(n > 1)) return '';
+    if (!isFinite(n)) return sep + (t.type === 'plague' ? 'everything in its pools' : t.type === 'snare' ? 'everything in its field' : 'everything in reach');
+    return `${sep}up to ${fmt(Math.floor(n))} targets`;
   }
 
   // "Boosted by Bell Tower +34% (Mentor x2) · Cool Heads x1.2"; on a Rally or Treasury: what it does for its neighbours.
@@ -1421,6 +1430,7 @@ export function startApp(impl: Impl): void {
     return game.dpsKnown?.(t) === false ? segs.filter((sg) => !(sg.kind === 'change' && /^dps$/i.test(sg.label.trim()))) : segs;
   };
   S.refHelpers.numbers = numbersFor;
+  S.refHelpers.reach = (id: number) => { const t = towerById(id); return t ? reachNote(t, '').trim() : ''; };
   S.refHelpers.tower = (id: number) => {
     const t = towerById(id);
     return t ? { family: t.type, split: [t.paths[0], t.paths[1], t.paths[2]] as [number, number, number], age: t.age } : null;

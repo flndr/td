@@ -177,7 +177,9 @@ function audit(scope) {
     assert(await inRoot('.ov-perk .perk-later'), 'LATER is outside the root');
     await tapS('.item-card >> nth=0', 700);
     await clean('item picked', '.ov-perk');
-    await tapS('.picked-btns .btn.primary', 700);
+    // the last pick of the queue asks "fit it now or keep it"; while more wait, the next cards are up and the item
+    // just taken is fitted from the line above them
+    if (await has('.pick-last-fit')) { await wait(700); await tapS('.pick-last-fit', 700); } else await tapS('.picked-btns .btn.primary', 700);
     assert((await st()).fit, 'not in fit mode');
     // the bar has not covered the board: the machine can be tapped
     await tile(C[0], C[1], 700);

@@ -82,7 +82,7 @@ function SectionBlock({ s }: { s: SectionChange }): JSX.Element {
       <div class="mt-ch-sechead">
         {lane && <span class="mt-ch-glyph"><LaneGlyph id={lane.id} size={14} /></span>}
         <b>{s.title}</b>
-        {s.was && <span class="mt-ch-was">was {s.was}</span>}
+        {s.was && s.id !== 'synergies' && <span class="mt-ch-was">was {s.was}</span>}
         {s.tone === 'new' && <i class="mt-ch-tag">new</i>}
         {s.tone === 'gone' && <i class="mt-ch-tag">gone</i>}
       </div>
@@ -98,17 +98,77 @@ function SectionBlock({ s }: { s: SectionChange }): JSX.Element {
 }
 
 /** What an offer changes: the headline figures first, then every section with what differs in it. */
-export function Changes({ offer, title, catalogue, note }: { offer: SheetOffer | null; title: string; catalogue?: readonly ItemDef[]; /** What the two sheets assume, when that is not the machine as it stands. */ note?: string }): JSX.Element | null {
+/** A node's or an item's window reads the diff without its bookkeeping: the "Points free" line is left out (the
+ *  window names the price and the points at hand; a way of several nodes made it negative), a figure the headline
+ *  already shows is not repeated in its section ("Reach" and "Range", damage per second), a Focus of nothing is
+ *  not listed, and Focus going down with a spent point is a change, not a loss. */
+function tidied(d: SheetDiff): SheetDiff {
+  const skip = (l: LineChange): boolean => l.key === 'pointsLeft' || (l.key === 'focus' && (l.before?.value ?? 0) === 0 && (l.after?.value ?? 0) === 0);
+  const calm = (l: LineChange): LineChange => (l.key === 'focus' && l.tone === 'worse' ? { ...l, tone: 'changed' } : l);
+  const same = (a: LineChange, b: LineChange): boolean => a.key === b.key && (a.before?.text ?? '') === (b.before?.text ?? '') && (a.after?.text ?? '') === (b.after?.text ?? '');
+  const headline = d.headline.filter((l) => !skip(l)).map(calm);
+  const sections = d.sections
+    .map((s) => ({ ...s, lines: s.lines.filter((l) => !skip(l) && !(s.tone === 'changed' && headline.some((h) => same(h, l)))).map(calm) }))
+    .filter((s) => s.tone === 'new' || s.tone === 'gone' || s.lines.length > 0 || s.effects.length > 0);
+  return { ...d, headline, sections };
+}
+
+/** Numbers written into a sentence stand out: the rule's own words, its figures in bold. */
+export function Figures({ text }: { text: string }): JSX.Element {
+  const parts = text.split(/((?:[+\-−]|\bx)?\d+(?:[.,]\d+)?(?:\s?%)?)/g);
+  return <>{parts.map((p, i) => (i % 2 ? <b key={i} class="mt-figure">{p}</b> : p))}</>;
+}
+
+/** One number of a combination node's data with the unit its rule gives it ("15%", "3 s", "x2", "1 tile"). */
+export function comboFigure(key: string, v: number, rule: string): string {
+  const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const n = String(v), p = String(Math.round(v * 1000) / 10);
+  const has = (re: string): boolean => new RegExp(re).test(rule);
+  const tiles = `${n} ${v === 1 ? 'tile' : 'tiles'}`;
+  if (/mul$|_mul_|^mul/.test(key)) return `x${n}`;
+  if (/reach|radius|range|tiles?/.test(key)) return tiles;
+  if (/every|duration|window|seconds|cooldown|delay|gap|pause|time|lasts|interval/.test(key)) return `${n} s`;
+  if (v > 0 && v < 1) return `${p}%`;
+  if (has(`(^|[^\\d.])x\\s?${esc(n)}(?![\\d.])`)) return `x${n}`;
+  if (v > 0 && v <= 3 && has(`(^|[^\\d.])${esc(p)}\\s?%`)) return `${p}%`;
+  if (has(`(^|[^\\d.])${esc(n)}\\s?(s|seconds?)\\b`)) return `${n} s`;
+  if (has(`(^|[^\\d.])${esc(n)}\\s?tiles?\\b`)) return tiles;
+  return n;
+}
+const comboWords = (key: string): string => { const w = key.replace(/_/g, ' ').trim(); return w.charAt(0).toUpperCase() + w.slice(1); };
+
+/** A combination node's own numbers, from its data, with the units of its rule: what the sheet has no line for. */
+function ComboNumbers({ numbers, rule }: { numbers: Readonly<Record<string, number>>; rule: string }): JSX.Element | null {
+  const list = Object.entries(numbers).filter(([, v]) => typeof v === 'number' && isFinite(v));
+  if (!list.length) return null;
+  return (
+    <div class="mt-nums">
+      <span class="mt-lbl">Its numbers</span>
+      <div class="mt-nums-grid">
+        {list.map(([k, v]) => <span class="mt-nums-fig" key={k}><b>{comboFigure(k, v, rule)}</b><span>{comboWords(k)}</span></span>)}
+      </div>
+    </div>
+  );
+}
+
+export function Changes({ offer, title, catalogue, note, tidy, plain }: {
+  offer: SheetOffer | null; title: string; catalogue?: readonly ItemDef[];
+  /** What the two sheets assume, when that is not the machine as it stands. */ note?: string;
+  /** Leave the bookkeeping out (see `tidied`): node and item windows. */ tidy?: boolean;
+  /** Said when no figure of the sheet moves (a combination node changes how the pair fights, not a stat line). */ plain?: string;
+}): JSX.Element | null {
   if (!offer) return null;
-  const d: SheetDiff = changedOnly(diffOffer(offer));
+  const d: SheetDiff = tidy ? tidied(changedOnly(diffOffer(offer))) : changedOnly(diffOffer(offer));
   const itemName = (id: string | null): string => (id ? catalogue?.find((it) => it.id === id)?.name ?? id : 'empty');
   // the headline is a summary whose figures come and go with what the machine runs: one that leaves is not a loss
   const head = d.headline.filter((l) => l.tone !== 'gone');
+  const figures = head.length + d.sections.reduce((n, s) => n + s.lines.length, 0) + d.slots.length;
+  const effects = d.sections.reduce((n, s) => n + s.effects.length, 0);
   return (
     <div class="mt-ch">
       <span class="mt-lbl">{title}</span>
       {note && <p class="mt-ch-none mt-ch-note">{note}</p>}
-      {d.changes === 0 && <p class="mt-ch-none">Nothing on the sheet changes.</p>}
+      {figures === 0 && (effects === 0 || !!plain) && <p class={'mt-ch-none' + (plain ? ' mt-ch-plain' : '')}>{plain ?? 'Nothing on the sheet changes.'}</p>}
       {head.length > 0 && <div class="mt-ch-head">{head.map((l) => <LineRow key={l.key} l={l} big />)}</div>}
       {d.sections.map((s) => <SectionBlock key={s.id} s={s} />)}
       {d.slots.map((sl) => (
@@ -148,7 +208,7 @@ function Rule({ text, extra, resetOn }: { text: string; extra?: ComponentChildre
   return (
     <div class="mt-dt-rule">
       <button class="mt-dt-more" aria-expanded={more} onClick={() => setMore(!more)}>Full rule <ChevI open={more} size={14} /></button>
-      {more && <div class="mt-dt-ruletext"><p>{text}</p>{extra}</div>}
+      {more && <div class="mt-dt-ruletext"><p><Figures text={text} /></p>{extra}</div>}
     </div>
   );
 }
@@ -218,9 +278,13 @@ export function NodeWindow({ id, build: b, status: st, left, route, routeOk, off
         </span>
         <span class="mt-chip mt-chip-cost">{st.state === 'owned' ? `Refund: ${pts(price)}` : `Cost: ${pts(price)}`}</span>
         {install && st.state !== 'owned' && <span class="mt-chip mt-chip-note">{ordinal(lanes + 1)} lane</span>}
+        {st.state === 'locked' && route && route.cost > 0 && (
+          <span class="mt-chip mt-chip-note">{route.nodes.length > 1 ? `The way there: ${pts(route.cost)}` : `Needs ${pts(route.cost)}`} · you have {Math.max(0, left)}</span>
+        )}
       </div>
 
-      <p class="mt-dt-line">{n.line}</p>
+      <p class="mt-dt-line"><Figures text={n.line} /></p>
+      {n.kind === 'synergy' && <ComboNumbers numbers={n.def.numbers} rule={n.rule} />}
       {install && (
         <p class="mt-dt-sub">
           {st.state === 'owned'
@@ -234,7 +298,8 @@ export function NodeWindow({ id, build: b, status: st, left, route, routeOk, off
       {fuse && <p class="mt-dt-fuse"><Hex a={TREE.lane[fuse.a].colour} b={TREE.lane[fuse.b].colour} state="buy" size={22} /><span>With {TREE.lane[run[0]].title} it makes <b>{fuse.name}</b>{fuse.line ? `: ${fuse.line}` : '.'}</span></p>}
       {focusEnds > 0 && <p class="mt-dt-trade"><b>Focus ends:</b> a one-mastery machine has +{focusEnds}% for its {left} spare {left === 1 ? 'point' : 'points'}. A second mastery takes that away.</p>}
 
-      <Changes offer={offer} title={st.state === 'owned' ? 'What it gives this machine' : 'What it changes on this machine'}
+      <Changes offer={offer} tidy title={st.state === 'owned' ? 'What it gives this machine' : 'What it changes on this machine'}
+        plain={n.kind === 'synergy' ? 'It changes how the pair fights: no line of the sheet moves. Its numbers are above, the full rule below.' : undefined}
         note={st.state === 'locked' && route && route.nodes.length > 1 ? `Counted with the ${route.nodes.length - 1} ${route.nodes.length === 2 ? 'node' : 'nodes'} before it already bought.` : undefined} />
 
       {st.state === 'locked' && (
@@ -379,8 +444,10 @@ export function ItemWindow({ item, build: b, slot, check, offer, catalogue, paus
         {lane && <span class="mt-chip mt-chip-note">{lane.title} only</span>}
       </div>
       <p class="mt-dt-line">{item.line}</p>
-      {idle && <p class="mt-dt-trade"><b>Does nothing here:</b> this machine does not run {lane?.title ?? 'that mastery'}. It can still be fitted, and starts to work once it does.</p>}
-      <Changes offer={offer} title={fitted ? 'Taking it off changes' : 'What it changes on this machine'} catalogue={catalogue} />
+      {idle && (lanesOf(b).length >= maxLanes()
+        ? <p class="mt-dt-trade"><b>Does nothing here, ever:</b> this machine already runs {maxLanes() === 2 ? 'its two masteries' : 'all its masteries'} and {lane?.title ?? 'that mastery'} is not one of them. Fit it to a machine that runs {lane?.title ?? 'it'}.</p>
+        : <p class="mt-dt-trade"><b>Does nothing here yet:</b> this machine does not run {lane?.title ?? 'that mastery'}. It can still be fitted, and starts to work once it does.</p>)}
+      <Changes offer={offer} tidy title={fitted ? 'Taking it off changes' : 'What it changes on this machine'} catalogue={catalogue} />
       {!fitted && why && <ul class="mt-dt-why"><li><LockI size={14} /> <span>{why}</span></li></ul>}
       <Rule text={item.rule} resetOn={item.id} />
     </Win>

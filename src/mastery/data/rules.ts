@@ -35,11 +35,12 @@ export const MASTERY_RULES: MasteryRules = {
     // first thing a pair buys in its column. A pair's three nodes cost 6.
     synergy: [1, 2, 3],
   },
-  // Version 1, fitted to ages of 60 waves and today's gold: level 1 (placing the machine) 100 gold, level 20:
-  // 1,975, level 40: 45,600, level 60: 1.05 million. Sum to level 20: 13,000; to 40: 313,000; to 60: 7.25 million.
-  // If all the gold of a run went into one machine it would reach the caps at about waves 25, 75 and 150.
-  // Overdrive levels go on along the same curve.
-  levelGold: { base: 100, growth: 1.17 },
+  // Version 2 (machine balance, concept/docs/MACHINE_BALANCE.md), fitted to ages of 30 waves and machine mode's
+  // own gold (config MACHINE.gold): level 1 (placing the machine) 100 gold, level 20: 1,423, level 40: 23,300,
+  // level 60: 381,000. Sum to level 20: 10,200; to 40: 178,000; to 60: 2.92 million. A board of six to twelve
+  // machines is near the caps at about waves 30, 60 and 95. Overdrive levels go on along the same curve.
+  // (Version 1 was 100 x 1.17 for ages of 60 waves. Power grows as (gold spent)^0.68 now: ln 1.10 / ln 1.15.)
+  levelGold: { base: 100, growth: 1.15 },
   // Compounding: 10 levels = x2.6, 20 levels = x6.7. Applies to every weapon's damage and to salvage payouts.
   // Power grows as (gold spent)^0.61 along the curve, as in version 0 (5% at x1.08): in overdrive, worth per gold
   // falls by a quarter for every doubling of the gold put in. It never rises (that takes 17% a level).
@@ -53,7 +54,9 @@ export const MASTERY_RULES: MasteryRules = {
   // What the grades give besides the damage step (section 4.4 of MASTERY.md). The weapon lanes get damage only:
   // with the level bought alongside, a grade then raises a one-weapon machine by about x1.5 and no more.
   grades: {
-    shooter: {},
+    // 15% crit at every grade (no step between grades): its crit tiers (Ricochet) and the crit combination
+    // (Hot Reload) did nothing on a gun that never crits
+    shooter: { crit: [0.15, 0.15, 0.15, 0.15, 0.15, 0.15] },
     bombard: {},
     marksman: {},
     plague: {},
@@ -94,7 +97,7 @@ export const MASTERY_RULES: MasteryRules = {
       title: 'Gun',
       installs: 'A gun arm: fast shots at one enemy.',
       core: [
-        { name: 'Gun Arm', line: 'Installs a fast gun: eight shots a second at one enemy.' },
+        { name: 'Gun Arm', line: 'Installs a fast gun: eight shots a second at one enemy, 15% of them critical.' },
         { name: 'Belt Feed', line: '36% more damage.' },
         { name: 'Rifled Barrels', line: '36% more damage.' },
         { name: 'Servo Mount', line: '36% more damage.' },

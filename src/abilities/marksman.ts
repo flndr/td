@@ -48,6 +48,11 @@ const MOM_MAX = num('marksman.lance.3', 'max');
 // Momentum also gains on every enemy hit (third balance pass); `per_hit` comes from the data once it carries it
 const MOM_PER_HIT = numOr('marksman.lance.3', 'per_hit', 0.03);
 const LU_CANDS = num('marksman.lance.4', 'candidates');
+// Lines a machine's Lance tries before it fires: the core's own rule for a Lance without a tier (game.ts
+// LANCE_CANDIDATES). On a machine the family's fire function must not aim worse than the core does, or the first
+// tier of any path is a loss (it was: Horizon x0.87, Paint x0.81). Line Up raises it to its `candidates`. (An old
+// Marksman tower with a tier keeps aiming at its favourite alone, as its tests have it.)
+const BASE_CANDS = 3;
 const LU_BOSS_W = num('marksman.lance.4', 'boss_weight');
 const SB_PRONGS = num('marksman.lance.5', 'prongs');
 const SB_DMG = num('marksman.lance.5', 'damage');
@@ -103,6 +108,10 @@ const AB_SW_STEP = 7;    // signed angle step between sub-beams
 const AB_SW_LEN = 8;     // sub-beam length
 const AB_SW_HITS = 9;    // hits dealt so far by this sweep (shared 48 cap)
 const AB_SW_N = 10;      // enemies in this tower's sweep list
+/** Long Watch: the range each Lance had before Long Watch made it the whole board: the least length of its beam.
+ *  Written by the tier's stats hook at every recompute (not in t.ab: synergy nodes keep their own slots there). */
+const lwRange = new WeakMap<SimTower, number>();
+const normalRange = (t: SimTower): number => lwRange.get(t) ?? 0;
 
 // ---------------------------------------------------------------- tier ids
 const HORIZON = 'marksman.lance.1';
@@ -201,7 +210,8 @@ function edgeDist(x: number, y: number, ux: number, uy: number): number {
 function beamLen(t: SimTower, ux: number, uy: number, dist: number, horizon: boolean, longWatch: boolean): number {
   const edge = edgeDist(t.x, t.y, ux, uy);
   if (horizon) return edge;
-  const L = longWatch ? dist + LW_PAST : t.s.range;
+  // Long Watch: at least its normal length, and at least LW_PAST beyond a far target (never shorter than before it)
+  const L = longWatch ? Math.max(normalRange(t), dist + LW_PAST) : t.s.range;
   return L < edge ? L : edge;
 }
 
@@ -468,12 +478,12 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   if (sweep && t.ab[AB_SW_LEFT] > 0) return false; // the shot is still being held and swept
 
   const horizon = hasTier(t, HORIZON), longWatch = hasTier(t, LONGWATCH), lineUp = hasTier(t, LINEUP);
-  const n = ctx.targets(t, lineUp ? LU_CANDS : 1, CAND);
+  const n = ctx.targets(t, lineUp ? LU_CANDS : t.host && !t.host.legacy ? BASE_CANDS : 1, CAND);
   if (n === 0) return false;
 
   // ---- choose the line
   let e = CAND[0];
-  if (lineUp && n > 1) e = lineUpPick(t, n, horizon, longWatch, ctx);
+  if (n > 1) e = lineUpPick(t, n, horizon, longWatch, ctx);
   let ux = e.x - t.x, uy = e.y - t.y;
   const dist = Math.hypot(ux, uy);
   if (dist > 1e-6) { ux /= dist; uy /= dist; } else { ux = 1; uy = 0; }
@@ -491,7 +501,8 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   const afterglow = hasTier(t, AFTERGLOW);
   if (lineUp && n > 1) ctx.fx.ability(LINEUP, t.x, t.y, t.x + ux * L, t.y + uy * L, 0, t);
 
-  if (sweep) {
+  // Sweep: a shot that splits (Trident, Starburst) is its own fan and is not swept; it keeps Sweep's stronger paint
+  if (sweep && !hasTier(t, TRIDENT) && !hasTier(t, STARBURST)) {
     startSweep(t, e, ux, uy, L, afterglow, ctx);
   } else {
     const starburst = hasTier(t, STARBURST), trident = starburst || hasTier(t, TRIDENT);
@@ -548,7 +559,7 @@ export function lanceCopy(t: SimTower, ox: number, oy: number, tx: number, ty: n
   ux /= dist; uy /= dist;
   const horizon = hasTier(t, HORIZON);
   const edge = edgeDist(ox, oy, ux, uy);
-  const own = hasTier(t, LONGWATCH) ? dist + LW_PAST : t.s.range;
+  const own = hasTier(t, LONGWATCH) ? Math.max(normalRange(t), dist + LW_PAST) : t.s.range;
   const L = horizon || own > edge ? edge : own;
   S.t = t; S.mark = ctx.beginShot(t); S.hits = 0; S.n = 4; S.dmg = t.s.dmg * mul; S.segs = 0; // (n = 4: drawn quietly)
   S.first = hasTier(t, NEEDLE);
@@ -781,7 +792,7 @@ export const marksman = defineFamily('marksman', {
       },
     }),
     tier(LONGWATCH, {
-      stats: (_t, s) => { if (s.range < BOARD_DIAG) s.range = BOARD_DIAG; },
+      stats: (t, s) => { lwRange.set(t, s.range); if (s.range < BOARD_DIAG) s.range = BOARD_DIAG; },
     }),
     tier(AFTERGLOW, {
       // scars are laid by the fire function and ticked in stepFamily; a sold tower takes its scars with it

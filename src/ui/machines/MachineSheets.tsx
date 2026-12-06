@@ -5,6 +5,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import * as M from './store';
+import * as S from '../store';
 import { MASTERY_RULES } from '../../mastery/data/rules';
 import { ITEM_RULES } from '../../mastery/data/items';
 import { MAX_BUILD_NAME } from '../../save';
@@ -142,15 +143,24 @@ function ItemsSheet({ sh }: { sh: Extract<M.MSheet, { kind: 'items' }> }): JSX.E
       <div class="perk-head">
         <span class={'perk-lv' + (sh.epic ? ' epic' : '')}>{title}</span>
         <span class="perk-sub">Choose one item{sh.more > 0 ? ` · ${sh.more} more after this` : ''}</span>
-        <span class="perk-intro">{sh.intro
+        {sh.more > 0 && !sh.intro && <span class="perk-intro pick-flow">One tap a pick: the next three come up at once.</span>}
+        {!sh.last && <span class="perk-intro">{sh.intro
           ? 'It goes into your stash; fit it to a machine and it works for that machine. Picks wait under the ✦ badge and never expire: this first one opened by itself.'
-          : 'It goes into your stash. Fitted to a machine, it works for that machine only.'}</span>
+          : 'It goes into your stash. Fitted to a machine, it works for that machine only.'}</span>}
       </div>
+      {/* While more picks wait, the next three cards come up at once; the item just taken stays in reach here. */}
+      {sh.last && (
+        <div class="pick-last" role="status" style={{ '--rc': RARITY_COLOUR[sh.last.item.rarity] }}>
+          <ItemMark rarity={sh.last.item.rarity} size={20} />
+          <span class="pick-last-t"><b>{sh.last.item.name}</b> is in your stash{sh.last.canFit === 0 ? ': no machine has a free slot for it now' : ''}</span>
+          {sh.last.canFit > 0 && <button class="ag-btn pick-last-fit" onClick={() => M.act().fitNow(sh.last!.item.id)}>Fit it now</button>}
+        </div>
+      )}
       <div class="perk-cards" key={sh.key}>
         {sh.cards.map((d, i) => <ItemCard key={d.id} d={d} delay={i * 60} onClick={() => M.act().pickItem(d.id)} />)}
       </div>
       <button class="btn mid perk-later" onClick={() => M.act().laterItems()}>
-        {sh.epic ? 'LATER · KEEP IT WAITING' : 'LATER · AFTER THE NEXT WAVE'}
+        {sh.epic ? 'LATER · IT WAITS UNDER ✦' : S.saveData.value.autoPerks ? 'LATER · AFTER THE NEXT WAVE' : sh.more > 0 ? `LATER · ${sh.more + 1} WAIT UNDER ✦` : 'LATER · IT WAITS UNDER ✦'}
       </button>
     </div>
   );

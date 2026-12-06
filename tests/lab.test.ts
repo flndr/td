@@ -45,9 +45,11 @@ describe('custom lane (GameOptions.waypoints)', () => {
 });
 
 describe('schedule on the mastery clock', () => {
-  test('waves 1-60 are Industrial, 61-120 Modern, 121 on Future; enemies carry elites', () => {
+  test('waves 1-30 are Industrial, 31-60 Modern, 61 on Future (the machine game\'s clock); enemies carry elites', () => {
     expect(sched({ wave: 20 }).worldAge).toBe(3);
-    expect(sched({ wave: 61 }).worldAge).toBe(4);
+    expect(sched({ wave: 31 }).worldAge).toBe(4);
+    expect(sched({ wave: 60 }).worldAge).toBe(4);
+    expect(sched({ wave: 61 }).worldAge).toBe(5);
     expect(sched({ wave: 130 }).worldAge).toBe(5);
     const s = sched({ wave: 40 });
     expect(s.spawns.length).toBeGreaterThan(10);

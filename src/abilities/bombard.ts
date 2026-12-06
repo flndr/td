@@ -418,7 +418,7 @@ function landAll(t: SimTower, sh: SimShell, hits: readonly SimEnemy[], n: number
       const left = sh.sub, parts = blasts + 1;
       let lx = x, ly = y;
       for (let i = 1; i <= blasts; i++) {
-        const p = ctx.path.at(Math.min(ctx.path.len, d0 + CP_STEP * i), 0, pt);
+        const p = ctx.path.at(Math.max(0, Math.min(ctx.path.len, d0 + CP_STEP * i)), 0, pt);
         const c = ctx.lob(t, p.x, p.y, D, R, CP_INT * i);
         if (!c) continue;
         c.x0 = p.x; c.y0 = p.y; c.gen = 1; c.tag = R_CARPET; c.aim = null; c.size = 1; c.high = 0;

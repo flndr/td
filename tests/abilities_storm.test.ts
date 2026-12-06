@@ -42,6 +42,12 @@ const REB_FULL = Math.min(N.rebMax, REB_STACKS * N.rebPer);
 
 // ---- shared rules (rule text, not tier data)
 const HIT_CAP = 48;          // FINAL.md limits: hits per shot (game.ts HIT_CAP is private)
+/** Storm Tree's hits per shot with `chain` jumps: 1 + hits_per_jump x chain, max_hits at most, never under Split
+ *  Bolt's 1 + split x chain, and inside the 48 hits of a shot (the data's rule). */
+const treeCap = (chain: number): number => {
+  const split = num('storm.fork.1', 'split'), most = num('storm.fork.3', 'max_hits'), per = num('storm.fork.3', 'hits_per_jump');
+  return Math.min(HIT_CAP, Math.max(1 + split * chain, Math.min(most, 1 + per * chain)));
+};
 const MAX_SEGS = 64;         // FINAL.md limits: bolt segments per shot
 const BOLT_PTS = 16;         // points per bolt polyline the renderers keep (fx.ts BOLT_PTS)
 const FALLOFF = 0.85;        // the core chain's falloff per jump / generation (game.ts fireTesla)
@@ -193,7 +199,7 @@ describe('storm: Fork path', () => {
     const p = probe(h);
     h.fire(t);
     const n = hitCount(es);
-    expect(n).toBe(Math.min(HIT_CAP, N.treeMax));
+    expect(n).toBe(treeCap(t.s.chain));
     expect(p.hurts).toBeLessThanOrEqual(HIT_CAP);
     expect(p.queries).toBeLessThanOrEqual(HIT_CAP);
     expect(p.segs).toBeLessThanOrEqual(MAX_SEGS);
@@ -735,7 +741,7 @@ describe('storm in the real game: paths to the top, dream builds, limits', () =>
     const sp = spy(g);
     wall(g, 120);
     run(g, 2);
-    expect(maxOf(sp.stormShot)).toBe(Math.min(HIT_CAP, N.treeMax));
+    expect(maxOf(sp.stormShot)).toBe(treeCap((t as SimTower).s.chain));
     expect(sp.maxShotHits).toBeLessThanOrEqual(HIT_CAP);
     // real waves at a high world age: kills throw sparks (death queue), still inside the cap
     const g2 = rich({ fx: r.fx, sfx: r.sfx });

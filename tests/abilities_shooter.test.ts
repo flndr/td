@@ -40,6 +40,8 @@ const FOCUS_N = Math.ceil(N.ffMax / N.ffStep - 1e-9);   // hits in a row to the 
 const HIT_CAP = 48;                              // hits per shot (api.ts canHit)
 const BOSS_SLOW = 0.5;                           // statuses.slow default boss factor
 const T1 = 1 + N.v1, T2 = 1 + N.v2;              // targets per shot with Double / Triple Shot
+/** Side shots: the share of a shot the targets added by the Volley tiers take (the main target takes it all). */
+const SIDE_SHOT = (TIERS['shooter.volley.1'].numbers as Record<string, unknown>).side_damage as number ?? 1;
 
 // Geometry (src/path.ts): the lane runs straight along y = 2.5 from x = 2.39 (d = 4) to x = 7.89 (d = 9.5).
 // A tower at tile [5, 1] stands one tile above that run (base range covers about d 4.9 .. 9.3); a tower at
@@ -63,14 +65,16 @@ test('no fixed tile used by these tests is scenery', () => {
 });
 
 describe('A. Volley', () => {
-  test('Double Shot: extra targets, full damage each', () => {
+  test('Double Shot: extra targets, each a side shot at the data\'s share', () => {
     const h = harness();
     const t = h.tower('shooter', { paths: [1, 0, 0], at: ABOVE });
     expect(t.s.multi).toBe(N.v1);
     const es = mites(h, range(T1 + 1, 6, 0.4));
     h.fire(t);
     expect(damaged(es)).toBe(T1);
-    for (const e of es) if (e.hp < e.maxHp) expect(lost(e)).toBeCloseTo(t.s.dmg);
+    const hit = es.filter((e) => e.hp < e.maxHp).map(lost).sort((x, y) => y - x);
+    expect(hit[0]).toBeCloseTo(t.s.dmg); // the main target: a full shot
+    for (const v of hit.slice(1)) expect(v).toBeCloseTo(t.s.dmg * SIDE_SHOT);
   });
 
   test('Triple Shot: more targets; spare shots go into a lone target', () => {
@@ -79,13 +83,13 @@ describe('A. Volley', () => {
     expect(t.s.multi).toBe(N.v2);
     const [e] = mites(h, [7]);
     h.fire(t);
-    expect(lost(e)).toBeCloseTo(T2 * t.s.dmg);
+    expect(lost(e)).toBeCloseTo((1 + N.v2 * SIDE_SHOT) * t.s.dmg); // a full shot and the spare side shots
     const h2 = harness();
     const t2 = h2.tower('shooter', { paths: [2, 0, 0], at: ABOVE });
     const es = mites(h2, [6, 7]);
     h2.fire(t2);
-    expect(lost(es[1])).toBeCloseTo((T2 - 1) * t2.s.dmg); // main target takes the spare shots
-    expect(lost(es[0])).toBeCloseTo(t2.s.dmg);
+    expect(lost(es[1])).toBeCloseTo((1 + (N.v2 - 1) * SIDE_SHOT) * t2.s.dmg); // main target: its full shot and the spare side shot
+    expect(lost(es[0])).toBeCloseTo(SIDE_SHOT * t2.s.dmg); // the second enemy: a side shot
   });
 
   test('Double/Triple Shot respect MAX_MULTI', () => {
@@ -309,7 +313,7 @@ describe('B. Hailstorm', () => {
     const ha = a.hp, hb = b.hp, xa = St.exposedMul(a, g.ctx.time), xb = St.exposedMul(b, g.ctx.time);
     g.fire(t2); // k in a row before this shot
     expect((ha - a.hp) / xa).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k));
-    expect((hb - b.hp) / xb).toBeCloseTo(t2.s.dmg * (1 + N.ffStep * k / 2));
+    expect((hb - b.hp) / xb).toBeCloseTo(t2.s.dmg * SIDE_SHOT * (1 + N.ffStep * k / 2)); // (b is Double Shot's side target)
   });
 
   test('Firestorm: Wind-Up to its higher cap; Burning only at full spin, a share of the hit per second', () => {
@@ -487,7 +491,9 @@ describe('builds and limits', () => {
     const es = mites(h, range(T2, 6, 0.6), 1e6);
     for (const e of es) St.slow(e, 0.5, 100, null, h.ctx);
     h.fire(t);
-    for (const e of es) expect(lost(e)).toBeCloseTo(t.s.dmg * h.ctx.mods.critMul);
+    const got = es.map(lost).sort((x, y) => y - x);
+    expect(got[0]).toBeCloseTo(t.s.dmg * h.ctx.mods.critMul);
+    for (const v of got.slice(1)) expect(v).toBeCloseTo(t.s.dmg * SIDE_SHOT * h.ctx.mods.critMul); // side shots crit too
   });
 
   test('a changed pick that removes Wind-Up gives back the normal fire rate', () => {

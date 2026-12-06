@@ -185,7 +185,7 @@ describe('Cluster path (real game)', () => {
     expect(l.length).toBe(CHAIN_LANDINGS);
   });
 
-  test('Carpet: every 4th shot lands as full blasts walking toward the exit; pips; <= 12 sub-blasts', () => {
+  test('Carpet: every 4th shot lands as full blasts walking along the lane; pips; <= 12 sub-blasts', () => {
     const w = world();
     foe(w, 6);
     const t = bombard(w, [0, 0, 0, 0, 0]);
@@ -200,7 +200,9 @@ describe('Cluster path (real game)', () => {
     const carpet = l.filter((x) => roleOf(x.tag) === 4);
     expect(carpet.length).toBe(num('bombard.cluster.5', 'blasts') - 1);
     const d0 = lane(w, root.x, root.y);
-    for (const c of carpet) { expect(c.dmg).toBeCloseTo(root.dmg); expect(lane(w, c.x, c.y)).toBeGreaterThan(d0); }
+    // the blasts walk along the lane from the impact: toward the exit for a positive `step`, up the lane into the swarm for a negative one
+    const dir = Math.sign(num('bombard.cluster.5', 'step'));
+    for (const c of carpet) { expect(c.dmg).toBeCloseTo(root.dmg); expect((lane(w, c.x, c.y) - d0) * dir).toBeGreaterThan(0); }
     expect(l.length - 1).toBeLessThanOrEqual(SUB_CAP);
     expect(l.filter((x) => x.gen === 2 && roleOf(x.tag) === 2).length).toBe(0); // no second split
     expect(t.pips).toBe(0);

@@ -362,8 +362,10 @@ describe('C. Painter', () => {
     const { h, t } = setup([0, 0, 3]);
     h.enemy('mite', { x: 4.5, y: 5.5, hp: BIG });
     h.fire(t);
-    expect(scarCount(h.ctx, t)).toBe(1);
-    expect(h.zones.filter((z) => z.kind === 'scar').length).toBe(1);
+    // one scar per lane part of the beam (Long Watch keeps the beam at least its normal length: it may cross two rows)
+    const scars = scarCount(h.ctx, t);
+    expect(scars).toBeGreaterThanOrEqual(1);
+    expect(h.zones.filter((z) => z.kind === 'scar').length).toBe(scars);
     const walker = h.enemy('mite', { x: 4.6, y: 5.5, hp: BIG });
     h.step(0.3);
     expect(walker.burn).toBeCloseTo(Math.min(N.agShare, St.BURN_CAP_PER_HIT) * t.s.dmg);

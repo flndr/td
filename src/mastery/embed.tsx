@@ -463,22 +463,22 @@ export function MachineScreen(props: MachineScreenProps): JSX.Element {
     const L = getLayout('bands', { lanes: run.slice(0, 2), machine: true, names: true });
     const pick = props.onWorldAge;
     return (
-      <svg class={'mt-gs' + (pick ? ' is-pick' : '')} viewBox={`0 0 ${L.w} ${pick ? 46 : 27}`} role={pick ? 'radiogroup' : 'img'} aria-label={pick ? 'World age' : 'Grades one to six under their world ages'}>
+      <svg class={'mt-gs' + (pick ? ' is-pick' : '')} viewBox={`0 0 ${L.w} ${pick ? 50 : 27}`} role={pick ? 'radiogroup' : 'img'} aria-label={pick ? 'World age' : 'Grades one to six under their world ages'}>
         {AGE_GROUPS.map((grp) => {
           const a = Math.max(L.grades[grp.from].a, 15) + 2, z = L.grades[grp.to].b - 2;
           const locked = grp.age > b.worldAge;
           const name = (RULES.worldAges[grp.age]?.name ?? '').toUpperCase();
           const room = z - a - (locked ? 22 : 10);
           const est = name.length * 6.5;
-          const h = pick ? 44 : 25; // a picker is a row of buttons: 44 px tall at phone width
+          const h = pick ? 48 : 25; // a picker is a row of buttons: 44 px tall and more at phone width
           return (
             <g key={grp.from} class={'mt-gs-g' + (locked ? ' is-locked' : '') + (grp.age === b.worldAge ? ' is-now' : '')}
               role={pick ? 'radio' : undefined} aria-checked={pick ? grp.age === b.worldAge : undefined} tabIndex={pick ? 0 : undefined}
               onClick={pick ? () => pick(grp.age) : undefined}>
               <rect x={a} y={1} width={z - a} height={h} rx={6} />
-              {locked && <path class="mt-gs-lock" transform={`translate(${(a + z) / 2 - Math.min(est, room) / 2 - 11} ${pick ? 8.6 : 2.6}) scale(0.5)`} d="M4.5 9H15.5V17.5H4.5ZM7 9V6.4A3 3 0 0 1 13 6.4V9" />}
-              <text class="mt-gs-age" x={(a + z) / 2 + (locked ? 5 : 0)} y={pick ? 16.5 : 10.5} textLength={est > room ? room : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
-              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="mt-gs-num" x={g.c} y={pick ? 35 : 22.5}>{numeral(g.grade)}</text>)}
+              {locked && <path class="mt-gs-lock" transform={`translate(${(a + z) / 2 - Math.min(est, room) / 2 - 11} ${pick ? 10 : 2.6}) scale(0.5)`} d="M4.5 9H15.5V17.5H4.5ZM7 9V6.4A3 3 0 0 1 13 6.4V9" />}
+              <text class="mt-gs-age" x={(a + z) / 2 + (locked ? 5 : 0)} y={pick ? 18 : 10.5} textLength={est > room ? room : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
+              {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="mt-gs-num" x={g.c} y={pick ? 38 : 22.5}>{numeral(g.grade)}</text>)}
             </g>
           );
         })}

@@ -378,10 +378,11 @@
               "id": "shooter.volley.1",
               "tier": 1,
               "name": "Double Shot",
-              "line": "Every shot also hits a second enemy.",
-              "rule": "+1 target per shot (s.multi +1), full damage, own crit roll per target. Adds to the Twin-Link perk; MAX_MULTI 8 still holds.",
+              "line": "Every shot also hits a second enemy for {{side_damage%}}% damage.",
+              "rule": "+1 target per shot. The targets this path adds are side shots: {{side_damage%}}% damage, own crit roll each. Extra targets from an item (Twin Feed) stay full shots and the side shots come on top of them; a shot never has more than 9 targets.",
               "numbers": {
-                "extra_targets": 1
+                "extra_targets": 1,
+                "side_damage": 0.4
               },
               "tradeoff": null,
               "visual": "Two tracers leave in a narrow fan; the form shows a second stone, arrow, barrel cluster or emitter lens.",
@@ -395,8 +396,8 @@
               "id": "shooter.volley.2",
               "tier": 2,
               "name": "Triple Shot",
-              "line": "Hits a third enemy. Spare shots hit the main target instead.",
-              "rule": "+1 more target (+2 in all). If fewer enemies are in range than shots, every spare shot hits the main target again (own crit roll), so a lone boss takes all of them.",
+              "line": "Hits a third enemy, also for {{t1_side_damage%}}%. Spare shots hit the main target instead.",
+              "rule": "+1 more side shot (+{{extra_targets}} in all, {{t1_side_damage%}}% damage each). If fewer enemies are in range than shots, every spare shot hits the main target again (own crit roll), so a lone boss takes all of them.",
               "numbers": {
                 "extra_targets": 2,
                 "spare_shots_to_main": true
@@ -432,11 +433,11 @@
               "tier": 4,
               "name": "Shrapnel",
               "line": "Enemies it kills burst into {{fragments}} fragments that hit enemies nearby.",
-              "rule": "On a kill by this tower (bounces included) {{fragments}} fragments hit the nearest enemies within {{radius}} tile for {{damage_share}} of the victim's max health each (at most {{pct_cap}}x this tower's hit), no crit; fragment kills make no more fragments.",
+              "rule": "On a kill by this weapon (bounces included) {{fragments}} fragments hit the nearest enemies within {{radius}} tile for {{damage_share%}}% of the victim's max health each (at most {{pct_cap}}x this weapon's hit), no crit; fragment kills make no more fragments.",
               "numbers": {
                 "fragments": 3,
                 "radius": 1.0,
-                "damage_share": 0.5
+                "damage_share": 0.2
               },
               "tradeoff": null,
               "visual": "A small cyan three-line starburst at the dead enemy; no extra sound.",
@@ -451,10 +452,10 @@
               "tier": 5,
               "name": "Barrage",
               "line": "Every {{every}}th shot fires at every enemy in range at once.",
-              "rule": "A counter (Echo and free Rally shots count). The 8th shot fires one shot at every enemy in range, up to 24, each with the tower's other abilities (bounces, fragments).",
+              "rule": "A counter (echoed shots and free shots from a Command count). Every {{every}}th shot fires one shot at every enemy in range, up to {{max_targets}}; the shots beyond its normal targets are side shots ({{t1_side_damage%}}% damage). Each carries the weapon's other abilities (bounces, fragments). A Golden Shot that falls on the same shot is fired at the main target.",
               "numbers": {
-                "every": 8,
-                "max_targets": 24
+                "every": 10,
+                "max_targets": 20
               },
               "tradeoff": null,
               "visual": "A ring of 8 pips round the base fills; the barrage is a radial burst of tracers and a muzzle-flash ring.",
@@ -481,8 +482,8 @@
               "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}. Put it right at a bend.",
               "rule": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage per shot unchanged.",
               "numbers": {
-                "range_mul": 0.6,
-                "rate_mul": 2.0
+                "range_mul": 0.65,
+                "rate_mul": 1.5
               },
               "tradeoff": "Range x{{range_mul}} for {{rate_mul}}x the shots; at a bend it still covers two lane runs.",
               "visual": "The head spins with a blur; tracers merge into a stream; spent stones, arrows or casings pile up at the base.",
@@ -499,8 +500,8 @@
               "line": "The longer it keeps firing, the faster it fires: up to x{{1+max}}.",
               "rule": "While it has fired in the last {{reset_after}} s, fire rate +{{per_second%}}% per second of firing, up to +{{max%}}%. {{reset_after}} s without a target resets it.",
               "numbers": {
-                "per_second": 0.2,
-                "max": 0.8,
+                "per_second": 0.15,
+                "max": 0.4,
                 "reset_after": 1.5
               },
               "tradeoff": "Slow start in every wave.",
@@ -540,7 +541,7 @@
               "rule": "Consecutive shots with the same main target: +{{per_hit%}}% damage per hit, up to +{{max%}}% ({{max/per_hit}} hits). A new main target resets it. Extra targets get half the bonus. Best on Strong targeting.",
               "numbers": {
                 "per_hit": 0.04,
-                "max": 1.6
+                "max": 0.8
               },
               "tradeoff": "Resets on every target switch.",
               "visual": "The tracer to the locked enemy thickens and whitens; a small reticle sits on it.",
@@ -557,8 +558,8 @@
               "line": "At full spin it fires {{1+windup_max}}x as fast and sets enemies Burning.",
               "rule": "Wind-Up now goes to +{{windup_max%}}%. While Wind-Up is full, every hit sets Burning: {{burn_share%}}% of the hit per second for {{burn_time}} s (shared Burning).",
               "numbers": {
-                "windup_max": 1.2,
-                "burn_share": 0.4,
+                "windup_max": 0.7,
+                "burn_share": 0.25,
                 "burn_time": 2
               },
               "tradeoff": null,
@@ -606,7 +607,7 @@
               "numbers": {
                 "pierce": 2,
                 "length": 1.5,
-                "damage": 0.6
+                "damage": 0.3
               },
               "tradeoff": null,
               "visual": "The tracer runs through the target to the last enemy pierced with a spark on each; hard tips on the ammunition.",
@@ -621,11 +622,11 @@
               "tier": 3,
               "name": "Pinning Fire",
               "line": "Hits slow enemies {{slow%}}%; slowed enemies are crit {{crit_bonus%}}% more often.",
-              "rule": "Each hit Slows 20% for 0.6 s (shared Slowed). Hits on Slowed or Frozen enemies get +40% crit chance (crit still caps at 100%).",
+              "rule": "Each hit Slows {{slow%}}% for {{slow_time}} s (shared Slowed). Hits on Slowed or Frozen enemies get +{{crit_bonus%}} points of crit chance (crit still caps at 100%).",
               "numbers": {
                 "slow": 0.2,
                 "slow_time": 0.6,
-                "crit_bonus": 0.4
+                "crit_bonus": 0.15
               },
               "tradeoff": null,
               "visual": "Hit enemies trail a short cyan streak; crits on slowed enemies spark frost-blue.",
@@ -640,11 +641,11 @@
               "tier": 4,
               "name": "Deep Pierce",
               "line": "Shots ignore armour and go through {{pierce}} enemies, {{length}} tiles deep.",
-              "rule": "Piercing becomes {{pierce}} enemies over {{length}} tiles at {{damage%}}%. Every hit of this tower ignores armour.",
+              "rule": "Piercing becomes {{pierce}} enemies over {{length}} tiles at {{damage%}}%. Every hit of this weapon ignores armour.",
               "numbers": {
                 "pierce": 3,
                 "length": 2.5,
-                "damage": 0.5,
+                "damage": 0.4,
                 "ignores_armour": true
               },
               "tradeoff": null,
@@ -660,10 +661,10 @@
               "tier": 5,
               "name": "Golden Shot",
               "line": "Every {{every}}th shot is golden: {{damage_mul}}x damage, always crits, hits all in line.",
-              "rule": "A counter (Echo and free shots count). The {{every}}th shot deals x{{damage_mul}} damage, always crits, and hits every enemy on the line from the tower to the end of its range (width {{width}}, crowd falloff from {{falloff_from}}).",
+              "rule": "A counter (echoed and free shots count). Every {{every}}th shot deals x{{damage_mul}} damage, always crits, and hits every enemy on the line from the machine to the end of its range (width {{width}}, crowd falloff from {{falloff_from}}).",
               "numbers": {
-                "every": 12,
-                "damage_mul": 2,
+                "every": 30,
+                "damage_mul": 1.5,
                 "width": 0.3,
                 "falloff_from": 8
               },
@@ -734,10 +735,10 @@
               "tier": 1,
               "name": "Cluster Bomb",
               "line": "Each shell bursts into {{bomblets}} bomblets that land along the lane.",
-              "rule": "On impact 3 bomblets land 0.18 s later on the lane at +0.55, +1.1 and -0.55 tiles of lane distance from the impact (lane offset alternating +-0.15): 40% damage, 55% radius, may crit, each with its own crowd falloff. Bomblets never trigger Echo or more bomblets (except Chain Cluster).",
+              "rule": "On impact {{bomblets}} bomblets land 0.18 s later on the lane at +0.55, +1.1 and -0.55 tiles of lane distance from the impact (lane offset alternating +-0.15): {{damage%}}% damage, {{radius%}}% radius, may crit, each with its own crowd falloff. Bomblets never trigger an echoed shot or more bomblets (except Chain Cluster).",
               "numbers": {
                 "bomblets": 3,
-                "damage": 0.4,
+                "damage": 0.3,
                 "radius": 0.55,
                 "offsets": [
                   0.55,
@@ -814,12 +815,12 @@
               "id": "bombard.cluster.5",
               "tier": 5,
               "name": "Carpet",
-              "line": "Every {{every}}th shot is a carpet: {{blasts}} full blasts walking down the lane.",
-              "rule": "A counter (Echo counts). The 4th shell lands as 6 full-damage blasts 0.5 tiles apart from the impact toward the exit, 0.08 s apart. Each carpet blast clusters (3 bomblets, no second split).",
+              "line": "Every {{every}}th shot is a carpet: {{blasts}} full blasts walking up the lane into the swarm.",
+              "rule": "A counter (echoed shots count). Every {{every}}th shell lands as {{blasts}} full-damage blasts {{0-step}} tiles apart, from the impact back toward the entrance (into the enemies that follow the one it aimed at), {{interval}} s apart. Each carpet blast clusters (3 bomblets, no second split).",
               "numbers": {
                 "every": 4,
                 "blasts": 6,
-                "step": 0.5,
+                "step": -0.5,
                 "interval": 0.08
               },
               "tradeoff": null,
@@ -954,10 +955,10 @@
               "numbers": {
                 "range_mul": 1.4,
                 "radius_mul": 1.3,
-                "min_range": 1.2,
+                "min_range": 1,
                 "flight": 0.6
               },
-              "tradeoff": "Nothing within 1.2 tiles can be targeted.",
+              "tradeoff": "Nothing within {{min_range}} tiles can be targeted.",
               "visual": "A much higher arc whose ground shadow grows before impact; a falling whistle; raised arm or barrel; the dead ring drawn when selected.",
               "effort": "small",
               "extends": "computeStats + min-range test in targets()",
@@ -1028,10 +1029,10 @@
               "tier": 5,
               "name": "Skyfall",
               "line": "Every {{every}}th shell falls on the biggest crowd anywhere on the map: {{damage_mul}}x.",
-              "rule": "A counter (Echo counts). The {{every}}th shell goes straight up and lands {{delay}} s later on the densest lane tile of the whole board (shared Skystrike rule), x{{damage_mul}} damage, radius x{{radius_mul}}, falloff from {{falloff_from}}. Range does not matter for it.",
+              "rule": "A counter (echoed shots count). Every {{every}}th shell goes straight up and lands {{delay}} s later on the densest lane tile of the whole board (shared Skystrike rule), x{{damage_mul}} damage, radius x{{radius_mul}}, falloff from {{falloff_from}}. Range does not matter for it.",
               "numbers": {
-                "every": 6,
-                "damage_mul": 2,
+                "every": 7,
+                "damage_mul": 1.5,
                 "radius_mul": 2,
                 "delay": 1.5,
                 "falloff_from": 16
@@ -1139,11 +1140,11 @@
               "tier": 3,
               "name": "Shatter",
               "line": "Enemies it slows take more damage, frozen ones x{{damage_mul}}, and burst on death.",
-              "rule": "Enemies Frozen inside its field (by anything) take x{{damage_mul}} from every source while frozen; enemies slowed by this Snare inside its field take x{{slowed_mul}} from every source while slowed (bosses included); one that dies frozen bursts for {{burst%}}% of its max health, at most {{pct_cap}}x this Snare's own hit, to enemies within {{burst_radius}} tiles (death queue). Bosses are never frozen.",
+              "rule": "Enemies Frozen inside its field (by anything) take x{{damage_mul}} from every source while frozen; enemies slowed by this Cryo inside its field take x{{slowed_mul}} from every source while slowed (bosses included); one that dies frozen bursts for {{burst%}}% of its max health, at most {{pct_cap}}x this Cryo's own hit, to enemies within {{burst_radius}} tiles (death queue). Bosses are never frozen.",
               "numbers": {
                 "damage_mul": 2,
-                "slowed_mul": 1.25,
-                "burst": 0.1,
+                "slowed_mul": 1.1,
+                "burst": 0.04,
                 "burst_radius": 0.9
               },
               "tradeoff": null,
@@ -1222,12 +1223,12 @@
               "tier": 2,
               "name": "Wide Field",
               "line": "Range x{{range_mul}}, pulse damage x{{damage_mul}}. Slows and marks a whole bend.",
-              "rule": "Range x1.7, pulse damage x0.5.",
+              "rule": "Range x{{range_mul}}, pulse damage x{{damage_mul}}.",
               "numbers": {
                 "range_mul": 1.7,
-                "damage_mul": 0.5
+                "damage_mul": 0.7
               },
-              "tradeoff": "Pulse damage x0.5.",
+              "tradeoff": "Pulse damage x{{damage_mul}}.",
               "visual": "A huge ground ring; the pulse drifts flakes, ash or loose net.",
               "effort": "small",
               "extends": "computeStats multipliers",
@@ -1258,10 +1259,10 @@
               "tier": 4,
               "name": "Anchor",
               "line": "Big enemies and bosses feel its slow and take {{damage_mul_large}}x pulse damage.",
-              "rule": "Against large enemies (r >= 0.2) and bosses: bosses take 75% of its slow instead of 50% (85% cap holds, never frozen); its pulse damage on them x3 and not reduced by crowd falloff.",
+              "rule": "Against large enemies (r >= 0.2) and bosses: bosses take {{boss_slow_share%}}% of its slow instead of 50% (85% cap holds, never frozen); its pulse damage on them x{{damage_mul_large}} and not reduced by crowd falloff.",
               "numbers": {
                 "boss_slow_share": 0.75,
-                "damage_mul_large": 3
+                "damage_mul_large": 2
               },
               "tradeoff": null,
               "visual": "Chains, tar strands or wire drawn from the tower to big enemies in the field; a heavy clank.",
@@ -1357,10 +1358,10 @@
               "tier": 4,
               "name": "Spreading Chill",
               "line": "Slowed enemies that die pass their slow to everyone around them.",
-              "rule": "When an enemy slowed by this tower dies, every enemy within 1.0 tile gets that slow for its full duration and 50% of the pulse damage once. Freezes do not spread. Death queue.",
+              "rule": "When an enemy slowed by this Cryo dies, every enemy within {{radius}} tile gets that slow for its full duration and {{damage_share%}}% of the pulse damage once. Freezes do not spread. Death queue.",
               "numbers": {
                 "radius": 1.0,
-                "damage_share": 0.5
+                "damage_share": 0.3
               },
               "tradeoff": null,
               "visual": "A small burst of frost, tar spatter or net fragments at the death.",
@@ -1505,7 +1506,7 @@
               "tier": 4,
               "name": "Line Up",
               "line": "Aims along the line where it deals the most (leaders first).",
-              "rule": "Before firing it tests the line through each of up to 8 candidates from its targeting mode and fires along the one crossing the most enemies (a boss counts as 5); ties go to the mode's favourite.",
+              "rule": "Every Lance tries the lines through its targeting mode's first 3 candidates; with Line Up it tries up to {{candidates}} and fires along the one whose hits are worth the most (a boss counts as {{boss_weight}}); ties go to the mode's favourite.",
               "numbers": {
                 "candidates": 8,
                 "boss_weight": 5
@@ -1574,7 +1575,7 @@
               "line": "Aims at a boss in range first and tears off {{max_hp_share%}}% of its target's health.",
               "rule": "Target priority: a boss in range, then its targeting mode. The main target takes +{{max_hp_share%}}% of its max health (shield first) on top (at most {{pct_cap}}x its own hit). The targeting control shows 'Boss first' while it applies.",
               "numbers": {
-                "max_hp_share": 0.02
+                "max_hp_share": 0.04
               },
               "tradeoff": "Overrides the targeting mode while a boss is in range.",
               "visual": "A reticle locks onto the big enemy before the shot; a large crack spark and a % number.",
@@ -1673,12 +1674,12 @@
               "id": "marksman.painter.2",
               "tier": 2,
               "name": "Long Watch",
-              "line": "Can shoot anywhere on the map; the shot ends {{beam_past_target}} tiles past its target.",
-              "rule": "Its targeting range is the whole board. The beam ends 1.5 tiles past the target (with Horizon it goes on to the edge).",
+              "line": "Can shoot anywhere on the map, at least {{beam_past_target}} tiles past its target.",
+              "rule": "Its targeting range is the whole board. The shot is as long as before and reaches at least {{beam_past_target}} tiles past a far target (with Horizon it goes on to the edge).",
               "numbers": {
                 "beam_past_target": 1.5
               },
-              "tradeoff": "Loses the long tail behind the target unless it has Horizon.",
+              "tradeoff": null,
               "visual": "A tall mast or scope; the range ring is replaced by a small whole-map icon.",
               "effort": "small",
               "extends": "computeTiles with the board diagonal",
@@ -1728,10 +1729,10 @@
               "tier": 5,
               "name": "Sweep",
               "line": "Each shot is swept {{sweep_deg}} degrees across the lane; paint rises to +{{exposed%}}%.",
-              "rule": "Each shot is held 0.5 s and swept 60 degrees from the target toward the enemies behind it (5 sub-beams, one fan on screen); each enemy is hit once. Paint becomes +30% for 6 s.",
+              "rule": "Each shot is held 0.5 s and swept {{sweep_deg}} degrees from the target toward the enemies behind it ({{sub_beams}} sub-beams, one fan on screen); each enemy is hit once. Paint becomes +{{exposed%}}% for {{duration}} s. A shot that already splits (Trident, Starburst) is its own fan: it is not swept and keeps the stronger paint.",
               "numbers": {
-                "sweep_deg": 60,
-                "sub_beams": 5,
+                "sweep_deg": 45,
+                "sub_beams": 4,
                 "exposed": 0.3,
                 "duration": 6
               },
@@ -2144,13 +2145,13 @@
               "tier": 1,
               "name": "Patient Zero",
               "line": "The newest enemy in range becomes a carrier, poisoning everyone near it.",
-              "rule": "Every {{every}} s the most recently entered enemy in its range is infected for {{duration}} s, whatever the targeting mode: a cloud of radius {{radius}} follows it and gives {{poison_mul}}x this tower's poison to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per tower, 24 on the board.",
+              "rule": "Every {{every}} s the most recently entered enemy in its range is infected for {{duration}} s, whatever the targeting mode: a cloud of radius {{radius}} follows it and gives {{poison_mul}}x this weapon's poison to every enemy it touches, every 0.25 s. At most {{max_per_tower}} carriers per machine, 24 on the board.",
               "numbers": {
-                "every": 2.5,
+                "every": 3.5,
                 "duration": 6,
                 "radius": 1.2,
-                "max_per_tower": 5,
-                "poison_mul": 2
+                "max_per_tower": 4,
+                "poison_mul": 1.15
               },
               "tradeoff": null,
               "visual": "The carrier glows sick green with a haze drifting behind it; a wet cough. Per form: brew splash, chemical dart, tagged spray, nanites riding it.",
@@ -2165,9 +2166,9 @@
               "tier": 2,
               "name": "Long Rot",
               "line": "Poison clings: enemies stay poisoned {{linger}} s after leaving, not 2.",
-              "rule": "This tower's poison lingers 8 s after the enemy leaves a pool or cloud (base 2 s).",
+              "rule": "This weapon's poison lingers {{linger}} s after the enemy leaves a pool or cloud (base 2 s).",
               "numbers": {
-                "linger": 8
+                "linger": 10
               },
               "tradeoff": null,
               "visual": "Poisoned enemies keep dripping green; a green tail on bigger dots.",
@@ -2182,9 +2183,9 @@
               "tier": 3,
               "name": "Delirium",
               "line": "Poisoned enemies stumble back up the lane now and then.",
-              "rule": "Each second a non-boss enemy poisoned by this tower has a 15% chance to walk backwards for 0.6 s at its own speed (counts against the Shoved budget); 2 s before it can stumble again; off at the live cap.",
+              "rule": "Each second a non-boss enemy poisoned by this weapon has a {{chance_per_s%}}% chance to walk backwards for {{duration}} s at its own speed (counts against the Shoved budget); {{immunity}} s before it can stumble again; off at the live cap.",
               "numbers": {
-                "chance_per_s": 0.15,
+                "chance_per_s": 0.2,
                 "duration": 0.6,
                 "immunity": 2
               },
@@ -2200,13 +2201,14 @@
               "id": "plague.carrier.4",
               "tier": 4,
               "name": "Pandemic",
-              "line": "Carriers that die pass the disease on; {{max_per_tower}} carriers with bigger clouds.",
-              "rule": "When a carrier dies, the enemy furthest down the lane within {{jump_range}} tiles becomes a carrier for the time left + {{extra_time}} s. Up to {{max_per_tower}} carriers per tower; cloud radius {{radius}}.",
+              "line": "Dying carriers pass the disease on; {{max_per_tower}} carriers, bigger clouds, {{poison_mul}}x poison.",
+              "rule": "When a carrier dies, the enemy furthest down the lane within {{jump_range}} tiles becomes a carrier for the time left + {{extra_time}} s. Up to {{max_per_tower}} carriers per machine; cloud radius {{radius}}; its carriers' clouds give {{poison_mul}}x this weapon's poison.",
               "numbers": {
                 "jump_range": 3,
                 "extra_time": 3,
                 "max_per_tower": 6,
-                "radius": 1.3
+                "radius": 1.3,
+                "poison_mul": 2
               },
               "tradeoff": null,
               "visual": "The haze leaps from the corpse to the next host; the stream fills with green halos.",
@@ -2231,14 +2233,14 @@
               "tier": 1,
               "name": "Deluge",
               "line": "Throws {{100-rate_mul%}}% slower, but pools are {{radius_mul}}x as wide and last {{life_mul}}x longer.",
-              "rule": "Fire rate x0.35, pool radius x2, pool life x3, poison x1.25.",
+              "rule": "Fire rate x{{rate_mul}}, pool radius x{{radius_mul}}, pool life x{{life_mul}}, poison x{{poison_mul}}.",
               "numbers": {
                 "rate_mul": 0.35,
-                "radius_mul": 2,
+                "radius_mul": 1.7,
                 "life_mul": 3,
-                "poison_mul": 1.25
+                "poison_mul": 1.15
               },
-              "tradeoff": "Fire rate x0.35.",
+              "tradeoff": "Fire rate x{{rate_mul}}.",
               "visual": "A whole vat tipped over; a huge glug; a lake over a lane corner.",
               "effort": "small",
               "extends": "computeStats multipliers (fewer zones: a performance win)",
@@ -2251,9 +2253,9 @@
               "tier": 2,
               "name": "Creeping Slick",
               "line": "Pools crawl up the lane toward the oncoming swarm.",
-              "rule": "Its pools move toward the entrance along the lane at 0.35 tiles/s and merge when they meet.",
+              "rule": "Its pools move toward the entrance along the lane at {{speed}} tiles a second and merge when they meet.",
               "numbers": {
-                "speed": 0.35
+                "speed": 0.2
               },
               "tradeoff": null,
               "visual": "Pools slide up the road leaving a wet sheen; a crawling silver-green carpet on the Hive.",
@@ -2268,11 +2270,11 @@
               "tier": 3,
               "name": "Corpse Bloom",
               "line": "Each enemy that dies in its pools makes the pool grow and last longer.",
-              "rule": "Every kill inside: +6% radius (up to 2.5x its starting radius) and +0.5 s life (up to 15 s).",
+              "rule": "Every kill inside: +{{radius_per_kill%}}% radius (up to {{radius_cap}}x its starting radius) and +{{life_per_kill}} s life (up to {{life_cap}} s).",
               "numbers": {
-                "radius_per_kill": 0.06,
+                "radius_per_kill": 0.1,
                 "radius_cap": 2.5,
-                "life_per_kill": 0.5,
+                "life_per_kill": 1,
                 "life_cap": 15
               },
               "tradeoff": null,
@@ -2316,11 +2318,11 @@
               "tier": 1,
               "name": "Acid Bath",
               "line": "Poisoned enemies lose all armour, take {{exposed%}}% more damage; shields stop recharging.",
-              "rule": "While poisoned by this tower an enemy is Cracked {{cracked%}}% (armour 0 for every tower, shields do not recharge) and Exposed +{{exposed%}}% (shared status); shields take x{{shield_mul}} from its poison.",
+              "rule": "While poisoned by this weapon an enemy is Cracked {{cracked%}}% (armour 0 for every weapon, shields do not recharge) and Exposed +{{exposed%}}% (shared status); shields take x{{shield_mul}} from its poison.",
               "numbers": {
                 "cracked": 1.0,
                 "shield_mul": 2,
-                "exposed": 0.15
+                "exposed": 0.25
               },
               "tradeoff": null,
               "visual": "A sizzling overlay on armoured enemies; shields flicker.",
@@ -2353,11 +2355,11 @@
               "tier": 3,
               "name": "Wither",
               "line": "Poisoned enemies shrivel: max health drops to {{floor%}}% (bosses {{floor_boss%}}%).",
-              "rule": "While poisoned by this tower max health shrinks 5% per second, down to 60% (bosses 80%); current health is clamped; Menders heal only to the shrunken maximum.",
+              "rule": "While poisoned by this weapon an enemy's max health shrinks {{per_second%}}% per second, down to {{floor%}}% (bosses {{floor_boss%}}%), and its current health shrinks with it in proportion; each second's loss is at most {{pct_cap}}x this weapon's poison per second. Menders heal only to the shrunken maximum.",
               "numbers": {
                 "per_second": 0.05,
-                "floor": 0.6,
-                "floor_boss": 0.8
+                "floor": 0.7,
+                "floor_boss": 0.85
               },
               "tradeoff": null,
               "visual": "Withered enemies are drawn a little smaller and paler.",
@@ -2372,10 +2374,10 @@
               "tier": 4,
               "name": "Miasma",
               "line": "It also wraps itself in a permanent toxic cloud that never dries.",
-              "rule": "As well as throwing, it keeps a permanent cloud of radius 1.7 around itself (Pool track scales it) that poisons everything inside at 1.5x its poison per second. One per tower, outside the pool cap.",
+              "rule": "As well as throwing, it keeps a permanent cloud of radius {{radius}} around itself that poisons everything inside at {{poison_mul}}x its poison per second. One per machine, outside the pool cap.",
               "numbers": {
-                "radius": 1.7,
-                "poison_mul": 1.5
+                "radius": 1.2,
+                "poison_mul": 1.25
               },
               "tradeoff": null,
               "visual": "A slowly turning green fog round the tower (one rotated sprite); a hex-cell haze on the Hive.",
@@ -2458,11 +2460,11 @@
               "line": "Jumps reach {{jump}} tiles and cross to other lane rows; kills throw sparks.",
               "rule": "Jump range {{jump}} tiles (from 1.6); once per shot a jump prefers an enemy on another lane row; range +{{range_mul%-100}}%. Enemies killed by its lightning spark a {{spark_jumps}}-jump mini chain at {{spark_damage%}}% (at most {{max_sparks}} per shot, death queue).",
               "numbers": {
-                "jump": 3.0,
+                "jump": 3,
                 "range_mul": 1.2,
                 "spark_jumps": 2,
                 "spark_damage": 0.2,
-                "max_sparks": 3
+                "max_sparks": 2
               },
               "tradeoff": null,
               "visual": "Long arcs over the ground between lane rows; small violet starbursts on kills.",
@@ -2477,18 +2479,19 @@
               "tier": 3,
               "name": "Storm Tree",
               "line": "The first strike splits in {{first_split}}, every jump in two, all at full damage.",
-              "rule": "The first generation splits in {{first_split}}, later ones in 2; every jump at full damage (no falloff); at most {{max_hits}} hits per shot.",
+              "rule": "The first generation splits in {{first_split}}, later ones in 2; every jump at full damage (no falloff). A shot hits at most 1 + {{hits_per_jump}} x its jumps enemies, {{max_hits}} at most, and never fewer than Split Bolt's 1 + 2 x its jumps.",
               "numbers": {
                 "first_split": 3,
                 "falloff": 0,
-                "max_hits": 20
+                "max_hits": 24,
+                "hits_per_jump": 3
               },
               "tradeoff": null,
               "visual": "A screen-filling violet tree.",
               "effort": "medium",
               "extends": "Fork queue settings",
               "works_with": null,
-              "card_numbers": "Up to {min(hit_cap, t_max_hits)} hits per shot",
+              "card_numbers": "Up to {max(min(hit_cap, 1+t1_split*chain), min(t_max_hits, 1+t_hits_per_jump*chain))} hits per shot",
               "showpiece": true
             }
           ]
@@ -2506,10 +2509,10 @@
               "tier": 1,
               "name": "Thunderclap",
               "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps at full damage.",
-              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}; every jump at full damage (no falloff). With Fork, only the first strike of the tree is multiplied; its other strikes deal the tower's normal damage per second.",
+              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, +{{chain_add}} jumps; every jump at full damage (no falloff). With Split Bolt only the first strike of the tree is multiplied; its other strikes deal the weapon's normal damage per second.",
               "numbers": {
-                "rate_mul": 0.33,
-                "damage_mul": 4,
+                "rate_mul": 0.5,
+                "damage_mul": 3.2,
                 "chain_add": 3,
                 "falloff": 0
               },
@@ -2545,10 +2548,10 @@
               "tier": 3,
               "name": "Thunderhead",
               "line": "Every {{every}} s a bolt from the sky strikes the biggest crowd anywhere, {{damage_mul}}x.",
-              "rule": "Every 5 s a full chain with all its abilities starts on the densest lane tile of the board, or on a boss when one is alive (alternating), at x3 damage, ignoring range (shared Skystrike rule).",
+              "rule": "Every {{every}} s a full chain with all its abilities starts on the densest lane tile of the board, or on a boss when one is alive (alternating), at x{{damage_mul}} damage, ignoring range (shared Skystrike rule).",
               "numbers": {
-                "every": 5,
-                "damage_mul": 3
+                "every": 6,
+                "damage_mul": 2.5
               },
               "tradeoff": null,
               "visual": "A cloud shadow drifts over the target, then a vertical bolt from the top of the screen; the tower's crown flashes in sync.",
@@ -2576,7 +2579,7 @@
               "rule": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain {{chain_add}} (at least 2); its hits ignore half of armour.",
               "numbers": {
                 "range_mul": 0.8,
-                "rate_mul": 3,
+                "rate_mul": 1.8,
                 "damage_mul": 0.8,
                 "chain_add": -1,
                 "armour_ignore": 0.5
@@ -2593,14 +2596,15 @@
               "id": "storm.static.2",
               "tier": 2,
               "name": "Static Charge",
-              "line": "Its hits Charge enemies: other towers' hits on them spark arcs.",
-              "rule": "Enemies it hits are Charged for 3 s (shared). When another tower hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for 30% of that hit (credited to this Storm), at most 10 arcs per second per Storm. Its lightning deals +40% to Slowed and x2 to Frozen enemies. Its own lightning jumps once more from enemies it has Charged.",
+              "line": "Its hits Charge enemies: other weapons' hits on them spark arcs.",
+              "rule": "Enemies it hits are Charged for {{duration}} s (shared). When another weapon hits a Charged enemy, an arc jumps to its nearest neighbour within 1.6 tiles for {{arc_share%}}% of that hit (credited to this Arc), at most {{arcs_per_s}} arcs per second per Arc. Its lightning deals +{{slowed_mul%-100}}% to Slowed and x{{frozen_mul}} to Frozen enemies. Its own lightning jumps once more from each enemy it has Charged, at most {{charged_jumps}} more jumps a shot.",
               "numbers": {
                 "duration": 3,
                 "arc_share": 0.5,
                 "arcs_per_s": 10,
                 "slowed_mul": 1.4,
-                "frozen_mul": 2
+                "frozen_mul": 2,
+                "charged_jumps": 3
               },
               "tradeoff": null,
               "visual": "Charged enemies crackle with violet sparks; other towers' hits throw mini bolts.",
@@ -2614,12 +2618,12 @@
               "id": "storm.static.3",
               "tier": 3,
               "name": "Overload",
-              "line": "Four times a second, arcs strike every enemy in range at once.",
-              "rule": "On top of its normal shots, every 0.25 s an arc hits every enemy in range (at most 16) for 40% damage, each arc jumping once more.",
+              "line": "Every {{tick}} s, arcs strike up to {{max_targets}} enemies in range at once.",
+              "rule": "On top of its normal shots, every {{tick}} s an arc hits up to {{max_targets}} enemies in range (in its targeting order) for {{damage%}}% damage, each arc jumping once more.",
               "numbers": {
-                "tick": 0.25,
-                "max_targets": 16,
-                "damage": 0.5,
+                "tick": 1,
+                "max_targets": 4,
+                "damage": 0.4,
                 "extra_jump": 1
               },
               "tradeoff": null,
@@ -2793,7 +2797,7 @@
               "tier": 1,
               "name": "Hired Guns",
               "line": "Half of each payout hires a volley that strikes the front of the swarm.",
-              "rule": "The converted share G becomes damage, split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. On a machine: {{ratio}} x G x {{damage_per_gold}} damage; the payout already carries the machine's level, grade and Focus, so the volley grows like every other weapon and never with the enemies' health. An old Treasury tower: {{ratio}} x G x (health per gold this wave, at most what the board's weapons deal per gold).",
+              "rule": "The fired share G becomes damage, split over {{shots}} shots at the {{shots}} enemies furthest along the lane anywhere. Armour applies; no crits. The volley deals {{ratio}} x G x {{damage_per_gold}} damage: the payout already carries the machine's level, core grade and Focus, so the volley grows like every other weapon and never with the enemies' health. (An old Treasury tower: {{ratio}} x G x the wave's health per gold, at most what the board's weapons deal per gold.)",
               "numbers": {
                 "share": 0.5,
                 "ratio": 2,
@@ -2867,7 +2871,7 @@
               "tier": 5,
               "name": "Private Army",
               "line": "The whole payout hires troops: triple the volley, no gold kept.",
-              "rule": "Mercenaries take the whole payout (no gold from the timer) at ratio 3: about 3x the volley damage of tier 1. Hired troops stand round the tower.",
+              "rule": "The whole payout is fired (no gold from the timer) at ratio {{ratio}}: {{ratio*share/(t1_ratio*t1_share)}}x the volley damage of Scrap Volley.",
               "numbers": {
                 "share": 1.0,
                 "ratio": 3

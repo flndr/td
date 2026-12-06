@@ -19,6 +19,34 @@ const MULS: { id: M.LevelMul; label: string }[] = [{ id: 1, label: 'x1' }, { id:
 const ordinal = (n: number): string => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th');
 const pct = Math.round((MACHINE_PRICE_GROWTH - 1) * 100);
 const PER_LEVEL = MASTERY_RULES.perLevel.damagePct;
+/** What a mastery installs, in a word (on the install choices of a bare machine). */
+const KIND: Record<M.InstallKind, { tag: string; say: string }> = {
+  weapon: { tag: 'weapon', say: 'a weapon' },
+  control: { tag: 'slows · light weapon', say: 'slows the crowd, a light weapon' },
+  support: { tag: 'support · no weapon', say: 'support, no weapon of its own' },
+  earner: { tag: 'earns gold · no weapon', say: 'earns gold, no weapon of its own' },
+};
+
+/** A button that repeats while it is held (Level all: one round of levels after another, no tap for each). The
+ *  first round is the tap's own; `took()` tells the click that follows a hold that the hold did the work. */
+function useHold(run: () => void): { down: () => void; up: () => void; took: () => boolean } {
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fired = useRef(false);
+  const fn = useRef(run);
+  fn.current = run;
+  const up = (): void => { clearTimeout(t.current); t.current = undefined; };
+  useEffect(() => up, []);
+  return {
+    down: () => {
+      up();
+      fired.current = false;
+      const tick = (): void => { fired.current = true; fn.current(); t.current = setTimeout(tick, 260); };
+      t.current = setTimeout(tick, 480);
+    },
+    up,
+    took: () => { const f = fired.current; fired.current = false; return f; },
+  };
+}
 
 // ---------- tray ----------
 export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
@@ -29,12 +57,13 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
   const r = t.round;
   // what the info line says now: very short screens show it only when it has something to say (machines.css)
   const says = alert ? 'alert' : a ? 'armed' : hint ? 'hint' : t.machines === 0 ? 'start' : 'idle';
+  const hold = useHold(() => M.act().levelAll());
   return (
     <div class={'mtr-tray says-' + says + (a ? ' is-armed' : '')}>
       <div class="mtr-info">
         {alert ? <span class="mtr-txt alert" role="alert">{alert}</span> : a ? (
           <>
-            <span class="mtr-txt"><b>MACHINE</b> Tap a free tile, or drag it there. The {ordinal(t.machines + 1)} costs {fmt(t.cost)}: every machine on the board makes the next {pct}% dearer.</span>
+            <span class="mtr-txt"><b>MACHINE</b> Tap or drag onto a free tile. The {ordinal(t.machines + 1)} costs {fmt(t.cost)}; each one makes the next {pct}% dearer.</span>
             <button class="ag-btn mtr-cancel" onClick={() => M.act().disarm()}>CANCEL</button>
           </>
         ) : hint ? <span class="mtr-txt hint" role="status">{hint}</span>
@@ -67,10 +96,11 @@ export function MachineTray({ hint }: { hint: string | null }): JSX.Element {
           <span class="mtr-build-l">{t.defaultLanes.length ? t.defaultLanes.map((l) => <Lane key={l} id={l} size={13} />) : <span class="mut">no build</span>}<span class="mtr-build-c">change</span></span>
         </button>
         <button class={'mtr-all' + (r.buys > 0 ? '' : ' poor')} disabled={r.machines === 0}
-          aria-label={r.buys > 0 ? `Level all: ${r.buys} machines gain a level for ${fmt(r.cost)} gold, builds are followed` : 'Level all: not enough gold for any machine'}
-          onClick={() => M.act().levelAll()}>
+          aria-label={r.buys > 0 ? `Level all: ${r.buys} ${r.buys === 1 ? 'machine gains' : 'machines gain'} a level for ${fmt(r.cost)} gold, builds are followed. Hold to repeat` : 'Level all: not enough gold for any machine'}
+          onPointerDown={hold.down} onPointerUp={hold.up} onPointerLeave={hold.up} onPointerCancel={hold.up} onContextMenu={(e) => e.preventDefault()}
+          onClick={() => { if (hold.took()) return; M.act().levelAll(); }}>
           <span class="mtr-all-n">LEVEL ALL</span>
-          {r.buys > 0 ? <span class="mtr-all-p"><b>+1 × {r.buys}</b><Gold v={r.cost} /></span>
+          {r.buys > 0 ? <span class="mtr-all-p"><b>{r.buys} {r.buys === 1 ? 'machine' : 'machines'} +1</b><Gold v={r.cost} /></span>
             : <span class="mtr-all-p mut">{r.machines === 0 ? 'no machines' : 'need gold'}</span>}
         </button>
       </div>
@@ -136,12 +166,16 @@ function Modules({ v }: { v: M.PanelView }): JSX.Element {
   if (v.modules.length === 0) {
     return (
       <div class="mp-inst" role="group" aria-label="Install its first mastery">
-        <span class="ag-lbl">ITS FIRST MASTERY · 1 POINT</span>
+        <span class="ag-lbl">ITS FIRST MASTERY · 1 POINT · {v.installs.length} TO CHOOSE FROM</span>
         <div class="mp-inst-grid">
           {v.installs.map((i) => (
-            <button key={i.mastery} class="mp-inst-b" style={{ '--lc': i.colour }} disabled={!i.ok} aria-label={`Install ${i.title}: ${i.line}`}
+            <button key={i.mastery} class={'mp-inst-b is-' + i.kind} style={{ '--lc': i.colour }} disabled={!i.ok} aria-label={`Install ${i.title}, ${KIND[i.kind].say}: ${i.line}`}
               onClick={() => M.act().install(i.node)}>
-              <Lane id={i.mastery} size={20} /><span>{i.title}</span>
+              <Lane id={i.mastery} size={22} />
+              <span class="mp-inst-t">
+                <span class="mp-inst-n"><b>{i.title}</b><i class="mp-inst-k">{KIND[i.kind].tag}</i></span>
+                <span class="mp-inst-l">{i.line}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -218,7 +252,8 @@ export function MachinePanel(): JSX.Element | null {
             <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
           </button>
         </header>
-        <div class="mp-figs" role="group" aria-label="Headline figures">
+        {/* a bare machine has no figures worth a row: the room goes to its choices */}
+        <div class="mp-figs" role="group" aria-label="Headline figures" hidden={v.modules.length === 0}>
           {v.headline.map((l) => (
             <span class="mp-fig" key={l.key} title={l.note}><span class="mp-fig-l">{l.label}</span><b>{l.text}</b></span>
           ))}
@@ -228,7 +263,8 @@ export function MachinePanel(): JSX.Element | null {
         </div>
         {/* Level up and the next node never scroll away; the weapons, their targeting and the notes scroll
             between them and the actions when the panel has reached its height (short screens). */}
-        <LevelButton v={v} />
+        {v.warn && <p class="mp-warn" role="note">{v.warn}</p>}
+        {v.modules.length > 0 && <LevelButton v={v} />}
         <NextRow v={v} />
         <div ref={body} class={'mp-body sheet-scroll' + (more ? ' more' : '')} onScroll={check}>
           <Modules v={v} />

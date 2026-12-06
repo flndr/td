@@ -436,16 +436,17 @@ describe('the world clock', () => {
     expect(g.nextWave()).toEqual(makeWave(1));
   });
 
-  test("the rework's clock (first age Industrial, 60 waves): ages, age bosses and waves, with toughness untouched", () => {
+  test("the machine game's clock (first age Industrial, 30 waves): ages, age bosses and waves", () => {
+    // (60 waves an age until the first playtest of the machine game; the lead's ruling made it 30)
     const M = CLOCK_MASTERY;
-    expect(M).toEqual({ firstAge: 3, ageWaves: 60 });
+    expect(M).toEqual({ firstAge: 3, ageWaves: 30 });
     const age = (w: number) => clockAgeOfWave(M, w);
-    expect([0, 1, 30, 31, 60, 61, 90, 120, 121, 150, 151, 400].map(age)).toEqual([3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5]);
-    // age bosses: 60 and 120 end an age; the Harvester every 60 after; 30, 90 and 150 lose theirs
+    expect([0, 1, 30, 31, 60, 61, 90, 120, 121, 150, 151, 400].map(age)).toEqual([3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 5, 5]);
+    // age bosses: 30 and 60 end an age; the Harvester every 30 after
     const flags = (w: number) => [clockIsAgeBossWave(M, w), clockHasAgeBoss(M, w)];
-    expect([30, 60, 90, 120, 150, 180, 240].map(flags)).toEqual([[false, false], [true, true], [false, false], [true, true], [false, false], [false, true], [false, true]]);
-    expect([0, 1, 2, 3, 4, 5].map((a) => clockFirstWave(M, a))).toEqual([0, 0, 0, 1, 61, 121]); // 0: never reached
-    expect([0, 1, 2, 3, 4, 5].map((a) => clockLastWave(M, a))).toEqual([0, 0, 0, 60, 120, Infinity]);
+    expect([20, 30, 60, 90, 120, 150, 180, 240].map(flags)).toEqual([[false, false], [true, true], [true, true], [false, true], [false, true], [false, true], [false, true], [false, true]]);
+    expect([0, 1, 2, 3, 4, 5].map((a) => clockFirstWave(M, a))).toEqual([0, 0, 0, 1, 31, 61]); // 0: never reached
+    expect([0, 1, 2, 3, 4, 5].map((a) => clockLastWave(M, a))).toEqual([0, 0, 0, 30, 60, Infinity]);
     for (let w = 1; w <= 300; w++) {
       const a = age(w);
       expect(w >= clockFirstWave(M, a) && w <= clockLastWave(M, a)).toBe(true);
@@ -463,8 +464,8 @@ describe('the world clock', () => {
       // champions; the wave's size, its cap and its kill gold are machine mode's own
       const m = makeWaveFor(w, M);
       expect(machineClock(M)).toBe(true);
-      expect(m.ageBoss).toBe(w % 60 === 0);
-      expect(m.spawns.filter((s) => s.ageBoss).length).toBe(w % 60 === 0 ? 1 : 0);
+      expect(m.ageBoss).toBe(w % 30 === 0);
+      expect(m.spawns.filter((s) => s.ageBoss).length).toBe(w % 30 === 0 ? 1 : 0);
       expect([m.theme, m.boss, m.dur]).toEqual([c.theme, c.boss, c.dur]);
       expect(m.groups.map((g) => g.type)).toEqual(c.groups.map((g) => g.type));
       const champs = (d: typeof m): number => d.spawns.filter((s) => s.type === 'boss' && !s.ageBoss).length;
@@ -473,19 +474,21 @@ describe('the world clock', () => {
       expect(m.gold).toBeGreaterThan(0);
     }
     // toughness has no clock: the era of a wave, hpScale and armorScale are functions of the wave alone (tested
-    // above), so wave 31 is a toughness step inside the Industrial Age and wave 61 is one at the age change
-    expect([age(30), age(31), toughEra(30), toughEra(31)]).toEqual([3, 3, 0, 1]);
-    expect([age(60), age(61), toughEra(60), toughEra(61)]).toEqual([3, 4, 1, 2]);
+    // above); on this clock the world age and the toughness era step together (the machine game reads neither
+    // for its enemies' health: config MACHINE)
+    expect([age(30), age(31), toughEra(30), toughEra(31)]).toEqual([3, 4, 0, 1]);
+    expect([age(60), age(61), toughEra(60), toughEra(61)]).toEqual([4, 5, 1, 2]);
   });
 
-  test("a game on the rework's clock: starts Industrial, same enemies, advances after waves 60 and 120 only", () => {
+  test("a game on the machine game's clock: starts Industrial, its own enemies, advances after waves 30 and 60 only", () => {
+    const A = CLOCK_MASTERY.ageWaves; // 30
     const r = recorder();
     const g = new Game({ seed: 4, fx: r.fx, sfx: r.sfx, clock: CLOCK_MASTERY });
     const classic = new Game({ seed: 4 });
     const w = g as unknown as { wave: number; lives: number; gold: number };
     w.lives = 1e9;
     expect(g.worldAge).toBe(3);
-    expect(g.wavesToAdvance).toBe(60);
+    expect(g.wavesToAdvance).toBe(A);
     expect(g.nextWave().theme).toBe(classic.nextWave().theme);
     // wave 1: Industrial units of the same kinds as today's wave 1, fewer of them (machine mode's first waves are
     // small), with machine mode's own health, armour and kill gold (config MACHINE; machine balance)
@@ -504,59 +507,57 @@ describe('the world clock', () => {
     }
     expect(g.enemies.every((e) => e.age === 3)).toBe(true);
     expect(classic.enemies.every((e) => e.age === 0)).toBe(true);
-    // wave 30 is an ordinary champion wave here: no age boss, no hold, the world stays and wave 31 follows on the timer
+    // wave 20 is an ordinary champion wave: no age boss, the world does not wait for it and stays Industrial
     const mid = new Game({ seed: 4, clock: CLOCK_MASTERY });
     const mw = mid as unknown as { wave: number; lives: number };
-    mw.lives = 1e9; mw.wave = 29;
+    mw.lives = 1e9; mw.wave = 19;
     mid.start();
-    expect(mid.wave).toBe(30);
-    expect(makeWaveFor(30, CLOCK_MASTERY).ageBoss).toBe(false);
+    expect(mid.wave).toBe(20);
+    expect(makeWaveFor(20, CLOCK_MASTERY).ageBoss).toBe(false);
     expect(mid.takeEvents().some((e) => e.kind === 'ageBoss')).toBe(false);
-    expect(mid.wavesToAdvance).toBe(30);
-    let bosses = 0;
-    for (let i = 0; i < 60 * 60 && mid.wave < 31; i++) { mid.step(1 / 60); for (const e of mid.enemies) if (e.ageBoss) bosses++; }
-    expect(mid.wave).toBe(31); // wave 30 is still walking: nothing waited for it
-    expect(mid.enemies.some((e) => e.wave === 30)).toBe(true);
+    expect(mid.wavesToAdvance).toBe(A - 20);
+    let bosses = 0, champions = 0;
+    for (let i = 0; i < 60 * 20; i++) { mid.step(1 / 60); for (const e of mid.enemies) { if (e.ageBoss) bosses++; else if (e.boss) champions++; } }
+    expect(champions).toBeGreaterThan(0);
     expect(bosses).toBe(0);
     expect(mid.worldAge).toBe(3);
-    run(mid, 3);
-    // wave 31 is tougher (the toughness era steps) and still Industrial
-    expect(mid.enemies.filter((e) => e.wave === 31).every((e) => e.age === 3)).toBe(true);
-    // the age boss of the Industrial Age comes with wave 60; the world advances when that wave is resolved
+    expect(mid.wavesToAdvance).toBeGreaterThan(0); // no world advance is pending
+    expect(mid.enemies.every((e) => e.age === 3)).toBe(true);
+    // the age boss of the Industrial Age comes with wave 30; the world advances when that wave is resolved
     w.gold = 1e6;
     const t = g.build('shooter', 4, 3)!;
     expect(t.host!.frame).toBe(3); // a machine stands in the frame of the world age
     g.sell(t);
     const g2 = new Game({ seed: 4, fx: r.fx, sfx: r.sfx, clock: CLOCK_MASTERY });
     const w2 = g2 as unknown as { wave: number; lives: number; gold: number };
-    w2.lives = 1e9; w2.wave = 58;
-    g2.start(); // wave 59 out
+    w2.lives = 1e9; w2.wave = A - 2;
+    g2.start(); // wave A - 1 out
     expect(g2.wavesToAdvance).toBe(1);
     g2.takeEvents();
     run(g2, 0.1);
-    g2.callWave(); // wave 60
-    expect(g2.wave).toBe(60);
+    g2.callWave(); // wave A: the age boss
+    expect(g2.wave).toBe(A);
     expect(g2.wavesToAdvance).toBe(0);
-    expect(g2.takeEvents().some((e) => e.kind === 'ageBoss' && e.wave === 60 && e.age === 3)).toBe(true);
+    expect(g2.takeEvents().some((e) => e.kind === 'ageBoss' && e.wave === A && e.age === 3)).toBe(true);
     let sawAgeBoss = false;
     for (let i = 0; i < 60 * 600 && g2.worldAge === 3; i++) {
       g2.step(1 / 60);
-      for (const e of g2.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * machineHp(60, true)); }
-      if (g2.worldAge === 3) { expect(g2.wave).toBe(60); expect(g2.canCall).toBe(false); }
+      for (const e of g2.enemies) if (e.ageBoss) { sawAgeBoss = true; expect(e.maxHp).toBeGreaterThan(AGE_BOSS.hp * 0.99 * e.def.hp * machineHp(A, true)); }
+      if (g2.worldAge === 3) { expect(g2.wave).toBe(A); expect(g2.canCall).toBe(false); }
     }
     expect(sawAgeBoss).toBe(true);
     expect(g2.worldAge).toBe(4);
-    expect(g2.wavesToAdvance).toBe(60);
+    expect(g2.wavesToAdvance).toBe(A);
     expect(r.calls.worldAge).toBe(1);
-    expect(g2.takeEvents().some((e) => e.kind === 'worldAge' && e.age === 4 && e.wave === 60)).toBe(true);
+    expect(g2.takeEvents().some((e) => e.kind === 'worldAge' && e.age === 4 && e.wave === A)).toBe(true);
     w2.gold = 1e6;
     const t2 = g2.build('shooter', 4, 3)!;
     expect(t2.host!.frame).toBe(4);
     run(g2, 10);
-    expect(g2.wave).toBe(61);
-    const e = g2.enemies.find((x) => x.wave === 61)!;
+    expect(g2.wave).toBe(A + 1);
+    const e = g2.enemies.find((x) => x.wave === A + 1)!;
     expect(e.age).toBe(4);
-    // Future from wave 121: no further advance; machines follow into its frame
+    // Future from wave 2A + 1 (here: far past it): no further advance; machines follow into its frame
     w2.wave = 130;
     g2.callWave();
     run(g2, 0.1);

@@ -59,6 +59,7 @@ export interface LevelView {
   /** What a followed build does with the points: "then Belt Feed", "saving for Storm Lattice, 2 of 4"; '' = none. */
   then: string;
 }
+export type InstallKind = 'weapon' | 'control' | 'support' | 'earner';
 export interface SlotView { id: ItemId | null; name: string; rarity: string; line: string }
 export interface PanelView {
   id: number;
@@ -78,7 +79,7 @@ export interface PanelView {
   /** Following a build whose every node is bought (or none is open in this age). */
   planDone: boolean;
   /** A bare machine: the lanes it can install for its first point. */
-  installs: { mastery: TowerId; title: string; colour: string; line: string; node: NodeId; cost: number; ok: boolean }[];
+  installs: { mastery: TowerId; title: string; colour: string; line: string; /** What kind of thing it installs: a weapon, crowd control, support for others, an earner. */ kind: InstallKind; node: NodeId; cost: number; ok: boolean }[];
   /** At most two (a machine runs two masteries). */
   modules: ModuleView[];
   /** With two masteries: the pair's name, what the two do together, and the combination nodes it owns. */
@@ -89,6 +90,8 @@ export interface PanelView {
   fits: number;
   sell: number; sellConfirm: boolean; moveCost: number;
   notes: string[];
+  /** Said plainly at the top of the panel: the machine has no mastery yet, or none that fights. */
+  warn: string | null;
 }
 export const sel = signal<PanelView | null>(null);
 
@@ -117,7 +120,10 @@ export type MSheet =
    *  for new machines from the tray. */
   | { kind: 'builds'; key: number; machineId: number; machineName: string; rows: BuildRow[]; following: string | null; canSave: boolean; note: string; error: string }
   /** The pick of one item out of three. */
-  | { kind: 'items'; key: number; epic: boolean; level: number; cards: ItemDef[]; more: number; intro: boolean }
+  | { kind: 'items'; key: number; epic: boolean; level: number; cards: ItemDef[]; more: number; intro: boolean;
+      /** The item taken a moment ago, while more picks wait: the next three cards are already up, and it can
+       *  still be fitted from here (how many machines have a free slot for it). */
+      last?: { item: ItemDef; canFit: number } }
   /** After a pick: fit it now, or keep it. */
   | { kind: 'picked'; key: number; item: ItemDef; more: number; canFit: number }
   /** The stash. */

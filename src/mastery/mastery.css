@@ -849,7 +849,7 @@
 /* windows: a node's leaves its node in view; the others may take more, and every one scrolls inside itself with
    its action stuck to its bottom edge (.mt-dt-act) */
 .mt-short .mt-sheet.is-win { max-height: 70%; padding-bottom: 10px; }
-.mt-phone.mt-short .mt-sheet.is-win.is-node { max-height: 57%; }
+.mt-phone.mt-short .mt-sheet.is-win.is-node { max-height: 55%; }
 .mt-short .mt-dt-title h2 { font-size: 18px; }
 .mt-short .mt-ni { width: 40px; height: 40px; }
 .mt-short .mt-dt-chips { margin-top: 7px; }
@@ -861,3 +861,16 @@
 /* the pair grid: its cells are as wide as eight in a row allow (about 39 px at 390); at least 44 px tall */
 .mt-phone .mt-cv-cell, .mt-phone .mt-cv-axis.is-row { min-height: 44px; }
 .mt-phone .mt-cv-axis { min-height: 44px; }
+
+/* ---------- a combination node's own numbers, and figures inside sentences ---------- */
+.mt-figure { color: var(--cream); font-weight: 700; }
+.mt-dt-ruletext .mt-figure { color: var(--text); }
+.mt-nums { margin-top: 10px; padding: 9px 10px 10px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--brass-dim); }
+.mt-nums > .mt-lbl { display: block; color: var(--brass); letter-spacing: 0.14em; margin-bottom: 7px; }
+.mt-nums-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.mt-nums-fig { min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 5px 8px 6px; border-radius: 9px; background: rgba(217, 195, 138, 0.08); border: 1px solid var(--hair); }
+.mt-nums-fig b { font-size: 19px; line-height: 22px; font-weight: 700; color: var(--cream); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mt-nums-fig span { font-size: 10px; line-height: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); overflow-wrap: anywhere; }
+.mt-ch-plain { color: var(--text); font-size: 13.5px; line-height: 1.4; }
+.mt-short .mt-nums { margin-top: 8px; padding: 7px 9px 8px; }
+.mt-short .mt-nums-fig b { font-size: 17px; line-height: 20px; }

@@ -20,7 +20,7 @@ import {
   SELL_REFUND, SPLIT_SHARE, OVERTIME_MUL, MOVE_PRICE, MOVE_PAUSE, START_GOLD, START_LIVES, LIVES_PER_META, REINFORCE_LIVES, TOWERS, TOWER_ORDER, TRACK_STEP, WAVE_GAP, CALL_BONUS, CLEAR_BONUS,
   MAX_SPAWNING, ENEMY_SPREAD, SCENERY_TILES, SHELL_FLIGHT, applyMeta, armorScale, heirloomMul, baseMods, fmt, bossHpMul, goldScale, hpScale, makeWaveFor, mulberry32, speedScale, xpNeed, xpScale,
 } from './config';
-import { MACHINE, machineArmor, machineClock, machineGold, machineHp } from './config'; // MACHINE MODE (machine balance)
+import { MACHINE, machineArmor, machineClock, machineGold, machineHp, machineRoad, machineXp } from './config'; // MACHINE MODE (machine balance)
 import { buildPath } from './path';
 import type {
   AdvanceQuote, AgeId, AgeIx, BoostInfo, FamilyView, FitQuote, TakeOffQuote, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
@@ -2663,7 +2663,9 @@ export class Game implements GameApi {
         this.nextWaveIn = Math.max(0, this.nextWaveIn - dt);
       } else {
         this.nextWaveIn -= dt;
-        if (this.nextWaveIn <= 0) this.sendWave();
+        // MACHINE MODE: the timer does not send the next wave while the road is crowded (config MACHINE.road);
+        // the countdown then stands at 0 and callWave() still sends at once
+        if (this.nextWaveIn <= 0) { if (this.mm && this.enemies.length > machineRoad(this.nextWave().spawns.length)) this.nextWaveIn = 0; else this.sendWave(); }
       }
     }
     if (!full) this.spawnStep(dt);
@@ -2710,7 +2712,7 @@ export class Game implements GameApi {
       : def.hp * hpScale(w) * run.def.hpMul * (ageBoss ? AGE_BOSS.hp : 1) * (def.boss ? bossHpMul(w) : 1);
     let spd = 1, elite = false;
     if (!def.boss && off !== off && d === 0) { // spread inside a wave (wave spawns only: random offset, at the entrance)
-      const sp = ENEMY_SPREAD;
+      const sp = this.mm ? MACHINE.spread : ENEMY_SPREAD; // MACHINE MODE: its own spread (fewer, tougher elites)
       hp *= 1 - sp.hp / 2 + sp.hp * this.rnd();
       if (this.rnd() < sp.elite) { hp *= sp.eliteHp; elite = true; }
       spd = 1 - sp.speed / 2 + sp.speed * this.rnd();
@@ -2724,7 +2726,7 @@ export class Game implements GameApi {
       hp, maxHp: hp, shield: def.shield * hp, maxShield: def.shield * hp,
       armor: def.armor * (this.mm ? machineArmor(w) : armorScale(w)), // armour follows tower hits, not enemy health (config armorScale)
       speed: def.speed * speedScale(w) * spd, slow: 0, slowUntil: 0, frozenUntil: 0, poison: 0, poisonUntil: 0,
-      flash: 0, alive: true, boss: def.boss, gold: def.gold * (this.mm ? machineGold(w, def.boss) * run.def.hpMul : goldScale(w)) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w) * (this.mm ? run.def.hpMul : 1),
+      flash: 0, alive: true, boss: def.boss, gold: def.gold * (this.mm ? machineGold(w, def.boss) * run.def.hpMul : goldScale(w)) * (ageBoss ? AGE_BOSS.gold : 1), xp: def.xp * xpScale(w) * (this.mm ? run.def.hpMul * machineXp(w) : 1),
       run, shieldAt: -99, healT: this.rnd() * 0.5, healN: 0, poisonSrc: null, lastSrc: null, mark: 0, ti: -1,
       age, walk: d, ageBoss, elite,
       // status and ability fields: set by resetStatuses() below

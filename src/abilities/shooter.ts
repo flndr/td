@@ -28,6 +28,9 @@ function numOr(id: TierId, key: string, def: number): number {
 }
 const V1_EXTRA = num('shooter.volley.1', 'extra_targets');
 const V2_EXTRA = num('shooter.volley.2', 'extra_targets');           // total (+2), so this tier adds V2 - V1
+// Side shots: the targets the Volley tiers add (and Triple Shot's spare shots) take this share of a shot. Targets
+// from anywhere else (the Twin Feed item) stay full shots, so a Volley tier always adds to them.
+const SIDE = numOr('shooter.volley.1', 'side_damage', 1);
 const RICO_R = num('shooter.volley.3', 'bounce_range');
 const RICO_MAX = num('shooter.volley.3', 'max_bounces');
 const FRAG_N = num('shooter.volley.4', 'fragments');
@@ -183,6 +186,8 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   if (pb < 2 && ab[S_SPIN] > 0) { ab[S_SPIN] = 0; t.dynRate = 1; t.meter = -1; t.marks &= ~TM_SPUN; }
 
   const k = 1 + t.s.multi;
+  // targets [0, full) are full shots; the Volley tiers' own extra targets come last and are side shots
+  const full = SIDE === 1 ? k : Math.max(1, k - (pa >= 2 ? V2_EXTRA : pa >= 1 ? V1_EXTRA : 0));
   const barrage = pa >= 5 && ab[S_BAR_N] + 1 >= BAR_EVERY;
   const gold = pc >= 5 && ab[S_GOLD_N] + 1 >= GOLD_EVERY;
   const n = ctx.targets(t, barrage ? Math.max(k, BAR_MAX) : k, TGT);
@@ -222,17 +227,20 @@ function fire(t: SimTower, ctx: AbilityCtx): boolean {
   if (barrage) {
     for (let i = 0; i < n && ctx.canHit(); i++) {
       bounceLeft = RICO_MAX; // every barrage shot carries its own bounces
-      projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, -1, ctx);
+      // (a Golden Shot that falls on a Barrage shot is fired at the main target, not lost: every 24th shot was)
+      if (i === 0 && gold) golden(t, main, mul, extraMul, ctx);
+      else { const sh = i < full ? 1 : SIDE; projectile(t, TGT[i], (i === 0 ? mul : extraMul) * sh, extraMul * sh, true, -1, ctx); }
     }
     ctx.fx.ability('shooter.volley.5', t.x, t.y, t.x, t.y, t.s.range, t);
   } else {
     const m = n < k ? n : k;
     for (let i = 0; i < m; i++) {
+      const sh = i < full ? 1 : SIDE;
       if (i === 0 && gold) golden(t, main, mul, extraMul, ctx);
-      else projectile(t, TGT[i], i === 0 ? mul : extraMul, extraMul, true, draw ? i : -1, ctx);
+      else projectile(t, TGT[i], (i === 0 ? mul : extraMul) * sh, extraMul * sh, true, draw ? i : -1, ctx);
     }
     // Triple Shot: spare shots go into the main target (own crit roll each)
-    if (pa >= 2) for (let s = n; s < k; s++) projectile(t, main, mul, extraMul, false, draw ? s : -1, ctx);
+    if (pa >= 2) for (let s = n; s < k; s++) { const sh = s < full ? 1 : SIDE; projectile(t, main, mul * sh, extraMul * sh, false, draw ? s : -1, ctx); }
   }
   curT = null;
 

@@ -51,6 +51,8 @@ const PAN_RANGE = num(A4, 'jump_range');
 const PAN_EXTRA = num(A4, 'extra_time');
 const PAN_MAX = num(A4, 'max_per_tower');
 const PAN_R = num(A4, 'radius');
+// Pandemic: its carriers' clouds poison at this multiple (data key `poison_mul`; missing = Patient Zero's)
+const PAN_POISON = numOr(A4, 'poison_mul', PZ_POISON);
 // Patient Zero looks this far down its target list for a non-carrier (one more than its largest carrier cap)
 const PZ_CANDIDATES = Math.max(PZ_MAX, PAN_MAX) + 1;
 const FL_RATE = num(B1, 'rate_mul');
@@ -223,7 +225,7 @@ function stepCarriers(S: PlagueState, ctx: AbilityCtx): void {
       S.cNext[i] = time + TICK;
       z.r = carrierR(S, i);
       const n = ctx.query(e.x, e.y, z.r, true, qbuf);
-      const dps = owns(t, 0, 1) ? t.s.dmg * PZ_POISON : t.s.dmg, lg = lingerOf(t);
+      const dps = owns(t, 0, 4) ? t.s.dmg * PAN_POISON : owns(t, 0, 1) ? t.s.dmg * PZ_POISON : t.s.dmg, lg = lingerOf(t);
       for (let k = 0; k < n; k++) poison(qbuf[k], dps, lg, t, ctx);
       z.inside = n;
     }
@@ -400,7 +402,11 @@ function sweep(ctx: AbilityCtx): void {
         if (e.maxHp > floor) {
           // a percent-of-health effect: each tick's loss is at most PCT_HIT_MUL x the tower's own hit per tick
           const loss = Math.min(e.maxHp0 * WITHER_PER_S * TICK, PCT_HIT_MUL * ownHit(t) * TICK);
-          e.maxHp = Math.max(floor, e.maxHp - loss);
+          const was = e.maxHp;
+          e.maxHp = Math.max(floor, was - loss);
+          // the enemy shrivels: its health goes down with its maximum, in proportion (clamping alone did nothing
+          // to an enemy that was already hurt, which is every enemy a poison has touched)
+          if (was > 0 && e.hp > 0) e.hp = Math.max(Math.min(e.hp, 1e-9), e.hp * (e.maxHp / was));
           if (e.hp > e.maxHp) e.hp = e.maxHp;
         }
       }

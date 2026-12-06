@@ -38,6 +38,10 @@ const SPARK_DMG = num('storm.fork.2', 'spark_damage');
 const MAX_SPARKS = num('storm.fork.2', 'max_sparks');
 const TREE_FIRST = num('storm.fork.3', 'first_split');
 const TREE_MAX = num('storm.fork.3', 'max_hits');
+// Storm Tree: hits a shot may deal per jump of the chain (1 + hits_per_jump x chain, at most max_hits, never under
+// Split Bolt's 1 + split x chain). Missing or 0: max_hits flat, the old rule; a flat limit under Split Bolt's own
+// made the showpiece a loss for a long chain.
+const TREE_PER = ((): number => { const v = (TIERS['storm.fork.3'].numbers as Record<string, unknown>).hits_per_jump; return typeof v === 'number' ? v : 0; })();
 const TREE_FALLOFF = num('storm.fork.3', 'falloff');     // damage lost per generation (0 = none)
 const CLAP_RATE = num('storm.thunder.1', 'rate_mul');
 const CLAP_DMG = num('storm.thunder.1', 'damage_mul');
@@ -59,6 +63,9 @@ const ARC_SHARE = num('storm.static.2', 'arc_share');
 const ARCS_PER_S = num('storm.static.2', 'arcs_per_s');
 const SLOWED_MUL = num('storm.static.2', 'slowed_mul');
 const FROZEN_MUL = num('storm.static.2', 'frozen_mul');
+// Static Charge: the most extra jumps one shot gets from enemies this Arc has Charged (missing = no limit but
+// the 48 hits of a shot: with Overload Charging everything in range, every strike then walked the whole crowd)
+const CHARGED_JUMPS = ((): number => { const v = (TIERS['storm.static.2'].numbers as Record<string, unknown>).charged_jumps; return typeof v === 'number' ? v : 48; })();
 const OV_TICK = num('storm.static.3', 'tick');
 const OV_MAX = num('storm.static.3', 'max_targets');
 const OV_DMG = num('storm.static.3', 'damage');
@@ -164,7 +171,8 @@ function maxReach(jump: number): number { return Math.min(CHARGE_JUMP_CAP, Math.
 /** Hits one shot of t may deal at most (FINAL.md: chain 1 + chain, Fork 1 + split x chain, Storm Tree max_hits; all <= 48). */
 function paidCap(t: SimTower): number {
   const c = Math.max(0, t.s.chain);
-  const cap = hasTier(t, 'storm.fork.3') ? TREE_MAX : hasTier(t, 'storm.fork.1') ? 1 + FORK_SPLIT * c : 1 + c;
+  const cap = hasTier(t, 'storm.fork.3') ? (TREE_PER > 0 ? Math.max(1 + FORK_SPLIT * c, Math.min(TREE_MAX, 1 + TREE_PER * c)) : TREE_MAX)
+    : hasTier(t, 'storm.fork.1') ? 1 + FORK_SPLIT * c : 1 + c;
   return Math.min(MAX_HITS, cap);
 }
 /** The same for the panel: with Superconductor a shot through a cold field reaches its free-jump limit. */
@@ -227,6 +235,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   let freeN = 0; // free nodes so far: len - freeN nodes count against cap
   let limit = freeMax > cap ? freeMax : cap; // with free jumps: the most enemies the shot hits in all
   const statik = hasTier(t, 'storm.static.2'); // Static Charge: a node this Storm Charged jumps once more
+  let chargedN = 0; // ... CHARGED_JUMPS times a shot at most
   const jump = t.s.jump ?? 1.6;
   const reach = maxReach(jump);
   let leapLeft = leap;
@@ -238,7 +247,7 @@ function strike(t: SimTower, first: SimEnemy, dmg: number, ox: number, oy: numbe
   for (let head = 0; head < len && (freeMax > 0 ? len < limit && (len - freeN < cap || len < freeMax) : len < cap); head++) {
     const cur = nodes[head];
     let k = fork ? (tree && gen[head] === 0 ? TREE_FIRST : FORK_SPLIT) : 1;
-    if (statik && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { k++; if (cap < MAX_HITS) { cap++; if (cap > limit) limit = cap; } }
+    if (statik && chargedN < CHARGED_JUMPS && cur.chargeSrc === t.id && ctx.time < cur.chargedUntil) { chargedN++; k++; if (cap < MAX_HITS) { cap++; if (cap > limit) limit = cap; } }
     const m = ctx.query(cur.x, cur.y, reach, false, qbuf);
     let nc = 0;
     if (freeMax > 0) {

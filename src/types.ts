@@ -28,7 +28,7 @@ export type TierIdString = string;
  *  waves a world age lasts. Enemy toughness does not read it (it follows its own 30-wave era, toughEra). */
 export interface WorldClock {
   readonly firstAge: AgeIx;                  // world age of wave 1 (today 0 = Stone; the rework: 3 = Industrial)
-  readonly ageWaves: number;                 // waves per world age (today 30; the rework: 60)
+  readonly ageWaves: number;                 // waves per world age (the tower game: 30; the machine game: 30 too, 60 before its first playtest)
 }
 
 export interface AgeDef {

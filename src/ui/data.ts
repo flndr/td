@@ -42,19 +42,28 @@ export const shardsFor = (w: number): number => (cfgShardsFor as (n: number) => 
 // What a permanent upgrade does at a level, computed with the game's own functions (levels compound).
 // Head Start and Hull Plating have no exported function in config.ts: they add START_GOLD-side +60 gold and
 // LIVES_PER_META gate strength per level (game.ts constructor), mirrored here.
-export function metaEffect(id: MetaId, lv: number): string {
+/** `machines`: the machine game's words (there are no towers and no age steps there). */
+export function metaEffect(id: MetaId, lv: number, machines = false): string {
   const base = baseMods();
   const m = applyMeta(baseMods(), { [id]: lv } as MetaLevels);
   const x = (v: number) => `x${(Math.round(v * 100) / 100).toFixed(2)}`;
   switch (id) {
-    case 'dmg': return `${x(m.dmg / base.dmg)} tower damage`;
+    case 'dmg': return `${x(m.dmg / base.dmg)} ${machines ? 'machine' : 'tower'} damage`;
     case 'gold': return `${x(m.gold / base.gold)} gold from kills`;
     case 'xp': return `${x(m.xp / base.xp)} XP`;
     case 'crit': return `+${Math.round((m.crit - base.crit) * 100)}% crit chance`;
-    case 'heirloom': return `age steps ${Math.round((1 - heirloomMul({ heirloom: lv })) * 100)}% cheaper`;
+    case 'heirloom': return `${machines ? 'machine levels' : 'age steps'} ${Math.round((1 - heirloomMul({ heirloom: lv })) * 100)}% cheaper`;
     case 'start': return `+${60 * lv} starting gold`;
     case 'lives': return `+${LIVES_PER_META * lv} gate strength`;
   }
+}
+
+/** A permanent upgrade's name as the player reads it. The machine game renames the two whose names mean something
+ *  else there now (the Salvage mastery, a machine's overdrive levels); ids and save keys stay as they are. */
+export function metaName(def: Pick<MetaDef, 'id' | 'name'>, machines = false): string {
+  if (machines && def.id === 'dmg') return 'Tuning';
+  if (machines && def.id === 'gold') return 'Scrap Value';
+  return def.name;
 }
 
 // Targeting is meaningless for area / support towers.

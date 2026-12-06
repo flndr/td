@@ -208,7 +208,10 @@ export function startApp(impl: Impl): void {
   }
 
   function makeGame(): GameApi {
-    const g = new impl.Game({ fx, sfx, meta: { ...data.meta }, clock: runClock });
+    // The machine game: every new run has its own seed (item picks, the health spread of the waves), else every
+    // run offers the same three items first. A run in progress keeps its seed (it is in the run save).
+    const seed = MM ? ((Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0) : undefined;
+    const g = new impl.Game({ fx, sfx, meta: { ...data.meta }, clock: runClock, ...(seed === undefined ? {} : { seed }) });
     renderer.setState(g);
     fx.clear();
     iconUntil = performance.now() + 20000;

@@ -268,6 +268,12 @@ export function createMachineMode(env: ShellEnv) {
     };
   }
 
+  /** What a mastery puts on a machine, in a word: most are weapons; Cryo holds the crowd, Command helps other
+   *  weapons, Salvage earns. */
+  const KIND_ORDER: readonly M.InstallKind[] = ['weapon', 'control', 'support', 'earner'];
+  function installKind(id: TowerId): M.InstallKind {
+    return id === 'treasury' ? 'earner' : id === 'rally' ? 'support' : id === 'snare' ? 'control' : 'weapon';
+  }
   function panelView(m: Machine): M.PanelView {
     const game = g();
     const mv = game.machineView!(m);
@@ -300,8 +306,15 @@ export function createMachineMode(env: ShellEnv) {
     const installs = m.modules.length ? [] : TREE.lanes.map((l) => {
       const node = spineId(l.id, 0);
       const q = game.nodeQuote!(m, node);
-      return { mastery: l.id, title: l.title, colour: l.colour, line: l.installs, node, cost: q.cost, ok: q.ok };
-    });
+      return { mastery: l.id, title: l.title, colour: l.colour, line: l.installs, kind: installKind(l.id), node, cost: q.cost, ok: q.ok };
+    }).sort((p, q) => KIND_ORDER.indexOf(p.kind) - KIND_ORDER.indexOf(q.kind)); // what fights comes first
+    // a machine that cannot fight says so (a lone Salvage rig or Command uplink; a bare machine)
+    const fights = m.modules.some((t) => t.type !== 'rally' && t.type !== 'treasury');
+    const warn = !m.modules.length ? 'No mastery yet: it does nothing until you choose one.'
+      : fights ? null
+        : m.modules.length >= 2 ? 'No weapon: this machine earns and boosts, it does not fight. Keep fighting machines near it.'
+          : m.modules[0].type === 'treasury' ? 'No weapon: a salvage rig earns gold and does not fight. Add a weapon as its second mastery.'
+            : 'No weapon: a command uplink boosts weapons near it and does not fight. Add a weapon as its second mastery.';
     return {
       id: m.id, name: nameOf(m),
       sub: `Level ${m.level}${m.overdrive > 0 ? ` (${m.overdrive} overdrive)` : ''} · ${frameName(m.worldAge)}`,
@@ -320,7 +333,7 @@ export function createMachineMode(env: ShellEnv) {
       slots, fits,
       sell: Math.floor(mv.sellValue), sellConfirm: m.level > 1 || m.nodes.length > 0,
       moveCost: game.machineMoveQuote!(m, -1, -1).cost,
-      notes,
+      notes, warn,
     };
   }
 
@@ -569,7 +582,7 @@ export function createMachineMode(env: ShellEnv) {
   }
 
   // ---------- items: the pick and the stash ----------
-  function openItemSheet(epic: boolean, intro = false): boolean {
+  function openItemSheet(epic: boolean, intro = false, last?: { item: ItemDef; canFit: number }): boolean {
     const cards = port.choices();
     if (!cards.length) return false;
     const game = g();
@@ -577,7 +590,7 @@ export function createMachineMode(env: ShellEnv) {
     env.dropDrag();
     if (intro && !data.perkIntro) { data.perkIntro = true; env.persist(); }
     const waiting = port.picksWaiting();
-    M.sheet.value = { kind: 'items', key: env.nextKey(), epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, waiting - 1), intro };
+    M.sheet.value = { kind: 'items', key: env.nextKey(), epic, level: Math.max(1, game.level - game.pendingPerks + 1), cards, more: Math.max(0, waiting - 1), intro, last };
     env.markSheet();
     itemSheetAt = performance.now();
     return true;
@@ -834,9 +847,9 @@ export function createMachineMode(env: ShellEnv) {
 
   /** Board input is blocked and nothing else may open (a sheet, the age banner, a full page). */
   const blocking = (): boolean => !!(M.sheet.value || M.ageBanner.value || M.page.value);
-  /** The simulation stands still: a sheet or the banner, a page while the setting says so, choosing a machine
-   *  for an item. */
-  const pausing = (): boolean => !!(M.sheet.value || M.ageBanner.value || M.fit.value || (M.page.value && data.treePause));
+  /** The simulation stands still: a sheet or the banner, choosing a machine for an item, and, while the setting
+   *  says so (Panels PAUSE / LIVE), a machine's panel or its page: nothing is lost behind what the player reads. */
+  const pausing = (): boolean => !!(M.sheet.value || M.ageBanner.value || M.fit.value || ((M.page.value || selM) && data.treePause));
 
   // ---------- actions for the components ----------
   const actions: M.MachineActions = {
@@ -1071,8 +1084,14 @@ export function createMachineMode(env: ShellEnv) {
       audio.play('perk');
       const more = port.picksWaiting();
       if (item.kind === 'fit' && port.stash().includes(item.id)) {
-        M.sheet.value = { kind: 'picked', key: env.nextKey(), item, more, canFit: machines().filter((m) => port.canFit(m, item.id).ok).length };
-        env.markSheet();
+        const canFit = machines().filter((m) => port.canFit(m, item.id).ok).length;
+        // More picks wait: the next three cards come up at once (one tap a pick), and the item just taken can
+        // still be fitted from there. The last pick of the queue asks "fit it now, or keep it" as before.
+        M.sheet.value = null;
+        if (!(more > 0 && openItemSheet(port.epicWaiting() > 0, false, { item, canFit }))) {
+          M.sheet.value = { kind: 'picked', key: env.nextKey(), item, more, canFit };
+          env.markSheet();
+        }
       } else {
         flash(`${item.name}: ${item.line}`, 'gold');
         M.sheet.value = null;

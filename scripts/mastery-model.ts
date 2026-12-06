@@ -35,6 +35,7 @@ import { ITEMS, ITEM_RULES } from '../src/mastery/data/items';
 import { TREE, buildTree, fit, levelCap } from '../src/mastery/model';
 import { synergyCoverage } from '../src/abilities/synergies';
 import { SHAPES, type Shape } from './lane';
+import { TOWERS } from '../src/config';
 
 // ------------------------------------------------------------------ design numbers (--set)
 
@@ -53,6 +54,15 @@ function applySets(sets: string[]): void {
     o[path[path.length - 1]] = v;
   }
   Object.assign(TREE, buildTree(MASTERY_RULES, SYNERGIES));
+}
+
+/** --base family.stat=value (repeatable): change a base stat of a family's module for this run (config.ts SPEC). */
+function applyBases(sets: string[]): void {
+  for (const kv of sets) {
+    const m = /^([a-z]+)\.([A-Za-z]+)=(.+)$/.exec(kv);
+    if (!m || !(m[1] in TOWERS)) throw new Error(`--base needs family.stat=value: "${kv}"`);
+    (TOWERS[m[1] as MasteryId].base as unknown as Record<string, number>)[m[2]] = Number(m[3]);
+  }
 }
 
 // ------------------------------------------------------------------ builds
@@ -88,7 +98,19 @@ function tiersOf(m: MasteryId, g: number, path?: number): NodeId[] {
 // ------------------------------------------------------------------ the lane
 
 const DT = 1 / 60, MAX_TIME = 900;
-const REG = [15, 35, 55], BOSS = [20, 40, 60];
+// Regular waves of an age (offsets from its first wave). Round 2 used 15/35/55: every wave whose number divides by
+// 5 is a horde (swarmlings), so "regular" meant three hordes. Round 3: one horde (15), one mixed wave (33) and one
+// mixed or heavy wave with armour and shields (52) in every age. --reg 15,35,55 gives the old set back.
+// The waves follow the mastery clock (CLOCK_MASTERY.ageWaves): with 30-wave ages the regular waves are 13 (a heavy,
+// mixed or rush wave), 15 (the horde) and 22 (mixed) and the boss waves 10, 20 and 30 of each age.
+const AGE_WAVES = CLOCK_MASTERY.ageWaves;
+let REG = AGE_WAVES >= 60 ? [15, 33, 52] : [13, 15, 22].map((o) => Math.round(o * AGE_WAVES / 30));
+const BOSS = [1, 2, 3].map((k) => Math.round(k * AGE_WAVES / 3));
+/** How the unit is measured (--cal): 'dealt' = the damage the reference machines deal into a wave of huge health;
+ *  'stopped' = round 2: the health they take off it for good. On a wave with Menders (wave 140) or Wardens the
+ *  second is far smaller (healing and shields give it back at huge health): that one cell's unit was 60 to 100
+ *  times smaller than its neighbours', and every strong build's boss worth was mostly that cell. */
+let CAL: 'dealt' | 'stopped' = 'dealt';
 type Kind = 'reg' | 'boss';
 const SHAPE_LIST: Shape[] = [SHAPES.straight, SHAPES.u];
 let SEEDS = 1;
@@ -121,12 +143,12 @@ function place(b: Build, shape: Shape, seed: number, onLeak: (hp: number) => voi
   return { g, m, gold: g.machineGold(m), err };
 }
 
-interface Run { stopped: number; total: number; gold: number }
+interface Run { stopped: number; total: number; gold: number; dealt: number }
 /** One wave against the build; health and shields x hp. */
 function runOnce(b: Build, w: number, shape: Shape, seed: number, hp: number): Run & { machineGold: number; err: string } {
   let leaked = 0;
   const p = place(b, shape, seed, (h) => { leaked += h; });
-  if (!p.m) return { stopped: 0, total: 1, gold: 0, machineGold: 0, err: p.err };
+  if (!p.m) return { stopped: 0, total: 1, gold: 0, dealt: 0, machineGold: 0, err: p.err };
   const { g } = p, x = X(g);
   const s = sched(w, seed);
   x.wave = w; x.measureWave(s.def); x.started = true; x.nextWaveIn = Infinity;
@@ -155,7 +177,7 @@ function runOnce(b: Build, w: number, shape: Shape, seed: number, hp: number): R
   for (const e of g.enemies) { alive++; aliveHp += Math.max(0, e.hp) + Math.max(0, e.shield); }
   if (process.env.MM_DEBUG2) console.log(`    run w${w} ${shape.name} hp x${hp.toExponential(1)}: spawned ${k}, total ${total.toExponential(2)}, leakedHp ${leaked.toExponential(2)}, alive ${alive} (${aliveHp.toExponential(2)}), dealt ${g.stats.dealt.toExponential(2)}, kills ${g.stats.kills}, leaks ${g.stats.leaked}, time ${g.time.toFixed(0)}`);
   leaked += aliveHp;
-  return { stopped: Math.max(0, total - leaked), total, gold: g.stats.goldEarned - gold0, machineGold: p.gold, err: p.err };
+  return { stopped: Math.max(0, total - leaked), total, gold: g.stats.goldEarned - gold0, dealt: g.stats.dealt, machineGold: p.gold, err: p.err };
 }
 
 /** Reference machines of tree age w: each weapon lane alone, level = cap, spine to the top grade, no tiers. */
@@ -170,8 +192,9 @@ function cal(w: number, wave: number, shape: Shape, seed: number): { hp: number;
     // huge health: nothing dies, so health stopped = damage put into the lane; then scale so that is half the wave
     let big = 1e3, ds = refBuilds(w).map((b) => runOnce(b, wave, shape, seed, big));
     while (ds.some((r) => r.stopped / r.total > 0.02) && big < 1e15) { big *= 1e3; ds = refBuilds(w).map((b) => runOnce(b, wave, shape, seed, big)); }
+    if (process.env.MM_CAL) console.log(`  cal w${wave} ${shape.name}: big ${big.toExponential(0)}, refs stopped ${ds.map((r) => r.stopped.toExponential(2)).join(' ')}, total ${ds[0].total.toExponential(2)}`);
     const total1 = ds[0].total / big;
-    const dmg = ds.reduce((a, r) => a + r.stopped, 0) / ds.length; // absolute damage, independent of the health
+    const dmg = ds.reduce((a, r) => a + (CAL === 'dealt' ? r.dealt : r.stopped), 0) / ds.length; // absolute damage, independent of the health
     const hp = Math.max(1e-30, dmg / (0.5 * total1));
     c = { hp, unit: 0.5 * total1 * hp };
     calCache.set(key, c);
@@ -183,7 +206,8 @@ export interface Worth { reg: number; boss: number; goldWave: number; machineGol
   /** Some wave stopped the same share at any enemy health: measured at the calibrated health only. */
   hpScaled?: boolean }
 const worthCache = new Map<string, Worth>();
-const bkey = (b: Build): string => `${b.level}|${b.world}|${b.nodes.join(',')}|${b.items.join(',')}`;
+let KEY_TAG = ''; // set while a design number is changed inside one command (partner: Focus off), so the cache keeps both
+const bkey = (b: Build): string => `${KEY_TAG}${b.level}|${b.world}|${b.nodes.join(',')}|${b.items.join(',')}`;
 
 function worth(b: Build): Worth {
   const key = bkey(b);
@@ -193,7 +217,7 @@ function worth(b: Build): Worth {
   for (const kind of ['reg', 'boss'] as Kind[]) {
     let sum = 0, n = 0;
     for (const off of kind === 'reg' ? REG : BOSS) for (const shape of SHAPE_LIST) for (let s = 1; s <= SEEDS; s++) {
-      const wave = 60 * b.world + off;
+      const wave = AGE_WAVES * b.world + off;
       const c = cal(b.world, wave, shape, s);
       let hp = c.hp, r = runOnce(b, wave, shape, s, hp);
       const first = r;
@@ -329,6 +353,103 @@ function cmdWalk(ids: string[]): void {
 
 // ------------------------------------------------------------------ lanes
 
+let ONLY: Set<string> | null = null;
+const onlyLane = (m: MasteryId): boolean => !ONLY || ONLY.has(m) || ONLY.has(laneTitle(m).toLowerCase());
+
+/** Bare spines only, per age: regular and boss worth, their mean, and each lane against the Mortar's. */
+function cmdSpines(): void {
+  console.log('Each mastery alone at the age\'s level cap, spine to the top grade, no tiers (Focus on): worth on regular and boss waves.');
+  const W = [9, 8, 8, 8, 8, 8];
+  for (let w = 0; w < AGES(); w++) {
+    const G = topGrade(w), L = capOf(w);
+    console.log(`\n${MASTERY_RULES.worldAges[w].name}: level ${L}, grade ${G + 1}`);
+    console.log(row(['lane', 'reg', 'boss', 'mean', 'gold/w'], W));
+    for (const m of MASTERY_RULES.laneOrder) {
+      if (!onlyLane(m)) continue;
+      const v = worth({ level: L, world: w, nodes: spine(m, G), items: [] });
+      console.log(row([laneTitle(m), f2(v.reg), f2(v.boss), f2(mean(v)), gfmt(v.goldWave)], W));
+    }
+  }
+}
+
+/** Tier ladders of one lane (or all): each path tier by tier on the bare spine and on top of the other two paths,
+ *  at the level cap of the age (default: the last), with the step of every tier and its step per point. */
+function cmdTiers(worldArg?: string): void {
+  const w = worldArg !== undefined ? Number(worldArg) : AGES() - 1;
+  const G = topGrade(w), L = capOf(w);
+  console.log(`Tier ladders, ${MASTERY_RULES.worldAges[w].name}: level ${L}, spine to grade ${G + 1}. alone = the path on the bare spine; full = on top of the lane's other two paths. step = worth with the tier / without; /pt = step per point of its cost.`);
+  const W = [34, 4, 8, 7, 7, 7, 7, 8, 7, 7, 7, 7];
+  for (const m of MASTERY_RULES.laneOrder) {
+    if (!onlyLane(m)) continue;
+    const lane = TREE.lane[m];
+    const sp = spine(m, G);
+    const base = worth({ level: L, world: w, nodes: sp, items: [] });
+    const allT = lane.paths.flatMap((q) => q.tiers.filter((t) => t.column <= G).map((t) => t.id as NodeId));
+    const fullV = worth({ level: L, world: w, nodes: [...sp, ...allT], items: [] });
+    console.log(`\n${laneTitle(m)}: spine ${f2(mean(base))} (reg ${f2(base.reg)}, boss ${f2(base.boss)}); every tier ${f2(mean(fullV))} (reg ${f2(fullV.reg)}, boss ${f2(fullV.boss)}) = x${(mean(fullV) / Math.max(1e-12, mean(base))).toFixed(1)}`);
+    console.log(row(['tier', 'pts', 'alone', 'step', '/pt', 'reg', 'boss', 'full', 'step', '/pt', 'reg', 'boss'], W));
+    for (let p = 0; p < lane.paths.length; p++) {
+      const own = lane.paths[p].tiers.filter((t) => t.column <= G).map((t) => t.id as NodeId);
+      const others = lane.paths.flatMap((q, qi) => (qi === p ? [] : q.tiers.filter((t) => t.column <= G).map((t) => t.id as NodeId)));
+      let pa = base, pf = worth({ level: L, world: w, nodes: [...sp, ...others], items: [] });
+      for (let k = 0; k < own.length; k++) {
+        const c = nodeCostOf(own[k]);
+        const a = worth({ level: L, world: w, nodes: [...sp, ...own.slice(0, k + 1)], items: [] });
+        const f = worth({ level: L, world: w, nodes: [...sp, ...others, ...own.slice(0, k + 1)], items: [] });
+        const sa = mean(a) / Math.max(1e-12, mean(pa)), sf = mean(f) / Math.max(1e-12, mean(pf));
+        const x = (v: number): string => 'x' + v.toFixed(2);
+        console.log(row([`${lane.paths[p].name} ${k + 1} ${nodeName(own[k])}`.slice(0, 34), c, f2(mean(a)), x(sa), x(Math.pow(sa, 1 / c)), x(a.reg / Math.max(1e-12, pa.reg)), x(a.boss / Math.max(1e-12, pa.boss)),
+          f2(mean(f)), x(sf), x(Math.pow(sf, 1 / c)), x(f.reg / Math.max(1e-12, pf.reg)), x(f.boss / Math.max(1e-12, pf.boss))], W) + (a.err || f.err ? '  ! ' + (a.err || f.err) : '') + (a.hpScaled || f.hpScaled ? ' HP%' : ''));
+        pa = a; pf = f;
+      }
+    }
+  }
+}
+
+/** What a second mastery adds to a bare weapon: worth of the bare pair (both spines, no combination node, no tier)
+ *  minus the worth of the first weapon alone at the same level WITHOUT Focus (so the difference is the second
+ *  mastery and nothing else). This is how Cryo is valued: its pulse stops little health by itself, its slow gives
+ *  the partner more time on every enemy. */
+function cmdPartner(): void {
+  console.log('What a second mastery adds to a bare weapon, per age (level cap, both spines to the top grade, no combination node, no tier):');
+  console.log('added = worth(first + second) - worth(first alone, Focus switched off). Rows: the first weapon; columns: the second mastery.');
+  const weapons = MASTERY_RULES.laneOrder.filter((m) => m !== 'treasury' && m !== 'rally');
+  const seconds = MASTERY_RULES.laneOrder.filter((m) => m !== 'treasury');
+  for (let w = 0; w < AGES(); w++) {
+    const G = topGrade(w), L = capOf(w);
+    const W = [9, 8, ...seconds.map(() => 8)];
+    console.log(`\n${MASTERY_RULES.worldAges[w].name}: level ${L}, grade ${G + 1}`);
+    console.log(row(['first', 'alone', ...seconds.map((x) => '+' + laneTitle(x))], W));
+    const pairW = new Map<string, number>();
+    for (const p of weapons) for (const x of seconds) if (x !== p) {
+      const nodes = [...fit({ level: L, worldAge: w, nodes: [...spine(p, G), ...spine(x, G)] }).build.nodes];
+      pairW.set(p + '+' + x, mean(worth({ level: L, world: w, nodes, items: [] })));
+    }
+    const fr = MASTERY_RULES.focus as { pctPerPoint: number } | undefined;
+    const keep = fr ? fr.pctPerPoint : 0;
+    const solo = new Map<MasteryId, number>();
+    try {
+      if (fr) fr.pctPerPoint = 0;
+      KEY_TAG = 'nofocus|';
+      for (const p of weapons) solo.set(p, mean(worth({ level: L, world: w, nodes: spine(p, G), items: [] })));
+    } finally { if (fr) fr.pctPerPoint = keep; KEY_TAG = ''; }
+    const sum = new Map<MasteryId, number[]>();
+    for (const p of weapons) {
+      const cells: (string | number)[] = [laneTitle(p), f2(solo.get(p)!)];
+      for (const x of seconds) {
+        if (x === p) { cells.push('-'); continue; }
+        const add = pairW.get(p + '+' + x)! - solo.get(p)!;
+        cells.push((add >= 0 ? '+' : '') + f2(add));
+        if (!sum.has(x)) sum.set(x, []);
+        sum.get(x)!.push(add);
+      }
+      console.log(row(cells, W));
+    }
+    console.log(row(['mean', '', ...seconds.map((x) => { const v = sum.get(x) ?? []; return '+' + f2(v.reduce((a, c) => a + c, 0) / Math.max(1, v.length)); })], W));
+    console.log(row(['own', '', ...seconds.map((x) => (solo.has(x) ? f2(solo.get(x)!) : '0'))], W) + '   (the second mastery alone, no Focus)');
+  }
+}
+
 function cmdLanes(): void {
   console.log('Each mastery alone at the age\'s level cap: spine to the top grade; with its best single path; with every tier open (points allowing, path by path interleaved). Unspent points feed Focus.');
   for (let w = 0; w < AGES(); w++) {
@@ -337,6 +458,7 @@ function cmdLanes(): void {
     const W = [9, 7, 7, 16, 7, 7, 9, 7];
     console.log(row(['lane', 'spine', 'gold/w', 'best path', 'worth', 'x', 'all tiers', 'left'], W));
     for (const m of MASTERY_RULES.laneOrder) {
+      if (!onlyLane(m)) continue;
       const base = worth({ level: L, world: w, nodes: spine(m, G), items: [] });
       let best = { name: '-', v: base };
       for (let p = 0; p < 3; p++) {
@@ -571,14 +693,22 @@ async function main(): Promise<void> {
   SEEDS = Number(opt('--seeds') ?? 1);
   const sets = args.flatMap((a, i) => (a === '--set' ? [args[i + 1]] : []));
   if (sets.length) { applySets(sets); console.log(`design numbers changed for this run: ${sets.join(' ')}`); }
-  const VALUED = new Set(['--seeds', '--extra', '--set', '--level', '--world', '--items']);
+  const bases = args.flatMap((a, i) => (a === '--base' ? [args[i + 1]] : []));
+  if (bases.length) { applyBases(bases); console.log(`base stats changed for this run: ${bases.join(' ')}`); }
+  const VALUED = new Set(['--seeds', '--extra', '--set', '--base', '--level', '--world', '--items', '--only', '--reg', '--cal']);
   const rest = args.slice(1).filter((a, i, l) => !a.startsWith('--') && !(i > 0 && VALUED.has(l[i - 1])));
+  if (opt('--only')) ONLY = new Set(opt('--only')!.toLowerCase().split(','));
+  if (opt('--reg')) REG = opt('--reg')!.split(',').map(Number);
+  if (opt('--cal')) CAL = opt('--cal') === 'stopped' ? 'stopped' : 'dealt';
   const t0 = performance.now();
   const cmd = args[0];
   if (cmd === 'build') walkBuild(await resolveBuild(rest, opt), { walk: args.includes('--walk'), extra: Number(opt('--extra') ?? 0) });
   else if (cmd === 'walk') cmdWalk(rest);
   else if (cmd === 'presets') cmdPresets();
   else if (cmd === 'lanes') cmdLanes();
+  else if (cmd === 'spines') cmdSpines();
+  else if (cmd === 'partner') cmdPartner();
+  else if (cmd === 'tiers') cmdTiers(opt('--world'));
   else if (cmd === 'pairs') cmdPairs();
   else if (cmd === 'combos') cmdCombos();
   else if (cmd === 'suspects') cmdSuspects();

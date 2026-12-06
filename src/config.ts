@@ -100,7 +100,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
   bombard: {
     name: 'Bombard', role: 'Splash', color: '#5B8CFF', cost: 110,
     blurb: 'Lobs shells that blast everything in an area.',
-    base: { dmg: 24, rate: 0.8, range: 3.0, radius: 0.95 },
+    // dmg 24 -> 27 (round 3: the lowest bare weapon on the small first waves of a 30-wave age)
+    base: { dmg: 27, rate: 0.8, range: 3.0, radius: 0.95 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 60, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 70, 1.36],
@@ -110,7 +111,9 @@ const SPEC: Record<TowerId, TowerSpec> = {
   snare: {
     name: 'Snare', role: 'Slow', color: '#A8E6FF', cost: 90,
     blurb: 'Pulses frost that slows and chips every enemy nearby.',
-    base: { dmg: 5, rate: 0.85, range: 1.8, slow: 0.35, dur: 1.6 },
+    // dmg 5 -> 9 (round 3: as a second mastery the Cryo added half of what any weapon adds; `slow` is the old
+    // tower's, a module's slow comes from MASTERY_RULES.grades)
+    base: { dmg: 9, rate: 0.85, range: 1.8, slow: 0.35, dur: 1.6 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 45, 1.3],
       ['Speed', 'mul', 0.09, '+{}% pulse rate', 12, 55, 1.36],
@@ -120,8 +123,8 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    // rate 1.2 -> 2 (round 3: the bare Arc stood at a third to a half of the Lance and the Mortar)
-    base: { dmg: 120, rate: 2, range: 2.3, chain: 1 },
+    // rate 1.2 -> 1.7 (round 3: the bare Arc stood at a third to a half of the Lance and the Mortar)
+    base: { dmg: 120, rate: 1.7, range: 2.3, chain: 1 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],
@@ -141,9 +144,9 @@ const SPEC: Record<TowerId, TowerSpec> = {
   plague: {
     name: 'Plague', role: 'Poison', color: '#9BFF3D', cost: 130,
     blurb: 'Leaves toxic pools that melt whatever walks through.',
-    // dmg: poison per second of a grade-I module. It was 80, set for a tower that began in the third age; a
+    // dmg: poison per second of a grade-I module, 80 -> 4. 80 was set for a tower that began in the third age; a
     // module starts at grade I in the first (MASTERY_NUMBERS.md round 3: its bare spine was 18 to 30 times the others').
-    base: { dmg: 3, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
+    base: { dmg: 4, rate: 0.7, range: 2.6, radius: 0.8, dur: 2.5 },
     tracks: [
       ['Toxin', 'mul', 0.25, '+{}% poison', 999, 70, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 80, 1.36],
@@ -367,15 +370,23 @@ export const MACHINE = {
    *  tougher instead of more, as in the tower game: the first hordes are packs, not floods. */
   maxCount: [[1, 40], [10, 110], [15, 180], [20, 260], [30, 400], [45, 550], [60, 650]] as Knots,
   /** Regular health: x a kind's base health (geometric between knots; the tower game: hpScale). */
-  hp: [[1, 30], [10, 40], [15, 45], [22, 165], [27, 330], [32, 470], [37, 850], [42, 1650], [47, 2600], [52, 4000], [57, 4300],
-    [62, 7000], [67, 10000], [72, 15000], [77, 19000], [82, 22000], [87, 30000], [92, 45000], [97, 60000], [102, 85000],
-    [107, 110000], [112, 140000], [117, 250000], [122, 330000], [127, 450000]] as Knots,
+  hp: [[1, 14], [5, 20], [10, 32], [15, 45], [20, 120], [25, 300], [30, 900], [35, 1800], [40, 3500], [45, 6000], [50, 10000], [55, 16000], [60, 26000], [150, 5000000]] as Knots,
   /** Champion and age-boss health: x the Titan's base health (the tower game: hpScale x bossHpMul). */
-  boss: [[10, 1.2], [20, 12], [30, 35], [40, 70], [50, 170], [60, 230], [70, 600], [80, 900], [90, 1500], [100, 3500], [110, 6000], [120, 12000], [130, 20000]] as Knots,
+  boss: [[10, 1.2], [20, 10], [30, 150], [40, 300], [50, 1500], [60, 6000], [70, 15000], [80, 10000], [90, 15000], [100, 30000], [110, 60000], [120, 60000], [150, 200000]] as Knots,
   /** Kill gold of the regular kinds: x a kind's base gold (geometric; the tower game: goldScale). */
-  gold: [[1, 70], [4, 50], [8, 20], [12, 9.5], [20, 6.44], [45, 19.4], [90, 77.9], [150, 1094]] as Knots,
+  gold: [[1, 70], [4, 50], [8, 20], [12, 9.5], [20, 13.4], [30, 37], [45, 104], [60, 328], [75, 710], [95, 2113], [120, 6574], [150, 27200]] as Knots,
   /** Kill gold of champions and age bosses: x the Titan's base gold. */
-  bossGold: [[10, 6.2], [20, 6.44], [45, 19.4], [90, 77.9], [150, 1094]] as Knots,
+  bossGold: [[10, 6.2], [20, 8], [30, 22], [45, 62], [60, 197], [75, 426], [95, 1268], [120, 3944], [150, 16320]] as Knots,
+  /** Experience per kill: x a kind's base experience (linear between knots). The player's levels are the item
+   *  picks: the first comes in wave 3, then one about every three waves, so that a pick is an event and the
+   *  stash does not outgrow the slots (the tower game's pace gave two picks in three waves). */
+  xp: [[1, 1], [3, 1], [6, 0.5], [10, 0.25], [15, 0.17]] as Knots,
+  /** Spread inside a wave (the tower game: ENEMY_SPREAD). */
+  spread: { hp: 0.6, elite: 0.08, eliteHp: 3, speed: 0.4 },
+  /** The road: the next wave is not sent by the timer while more enemies are alive than `share` of that wave
+   *  (at least `min`). A board that clears the road gets its waves on the timer as before, a board that falls
+   *  behind is not buried under two or three waves at once; "send now" still sends at once. */
+  road: { share: 0.25, min: 20 },
 };
 /** True for the clock the machine game runs on: MACHINE's numbers apply. */
 export function machineClock(clock: WorldClock): boolean {
@@ -386,6 +397,10 @@ export function machineSize(w: number): number { return knotAt(MACHINE.size, w, 
 export function machineHp(w: number, boss = false): number { return knotAt(boss ? MACHINE.boss : MACHINE.hp, w, true); }
 /** Kill-gold factor of wave w in machine mode. */
 export function machineGold(w: number, boss = false): number { return knotAt(boss ? MACHINE.bossGold : MACHINE.gold, w, true); }
+/** Experience factor of wave w in machine mode (on top of xpScale). */
+export function machineXp(w: number): number { return knotAt(MACHINE.xp, w, false); }
+/** Enemies alive above which the timer does not send a wave of `count` enemies in machine mode (MACHINE.road). */
+export function machineRoad(count: number): number { return Math.max(MACHINE.road.min, MACHINE.road.share * count); }
 /** Armour factor of wave w in machine mode: the tower game's up to ARMOR_KNEE, then x ARMOR_GROWTH per world age
  *  of the machine game (60 waves, not 30): a machine's hit grows about that fast (x3.5 per 30 waves, measured). */
 export function machineArmor(w: number): number {

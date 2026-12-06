@@ -38,8 +38,9 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
   const has = async (sel) => (await page.locator(sel).count()) > 0;
   const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: i, radiusX: 4, radiusY: 4, force: 1 })) });
   const tap = async (x, y) => { await touch('touchStart', [{ x, y }]); await touch('touchEnd', []); };
-  const center = async (sel) => { const b = await page.locator(sel).first().boundingBox(); if (!b) throw new Error('no box for ' + sel); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-  const tapS = async (sel, w = 380) => { await page.locator(sel).first().scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); const c = await center(sel); await tap(c.x, c.y); await wait(w); };
+  // (the first VISIBLE match: short screens keep a second, hidden copy of a few controls, e.g. the tray's CANCEL)
+  const center = async (sel) => { const b = await page.locator(sel).locator('visible=true').first().boundingBox(); if (!b) throw new Error('no box for ' + sel); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const tapS = async (sel, w = 380) => { await page.locator(sel).locator('visible=true').first().scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {}); const c = await center(sel); await tap(c.x, c.y); await wait(w); };
   const xy = async (c, r) => { const b = await page.locator('#board-canvas').boundingBox(); const top = await ev(() => window.__td.renderer.top || 0); const T = b.width / 10; return { x: b.x + (c + 0.5) * T, y: b.y + top + (r + 0.5) * T }; };
   const tile = async (c, r, w = 380) => { const p = await xy(c, r); await tap(p.x, p.y); await wait(w); };
   const shot = async (n) => { const f = path.join(DIR, P + n + '.png'); await page.screenshot({ path: f }); return f; };
@@ -287,11 +288,11 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     await closePanel();
   });
 
-  await step('the setting Tree PAUSES / LIVE (pause menu): with LIVE the game runs on behind the tree', async () => {
+  await step('the setting Panels PAUSE / LIVE (pause menu): with LIVE the game runs on behind the tree', async () => {
     await tapS('.hud-btns .btn.sq >> nth=1', 500);
     assert(await has('.ov-pause'), 'no pause menu');
     const tog = '.ov-pause .btn.tog >> nth=3';
-    assert(/Tree\s*PAUSES/i.test(await page.locator(tog).innerText()), 'default is not PAUSES: ' + await page.locator(tog).innerText());
+    assert(/Panels\s*PAUSE/i.test(await page.locator(tog).innerText()), 'default is not PAUSE: ' + await page.locator(tog).innerText());
     await shot('18b-pause-menu');
     await tapS(tog, 300);
     assert(await ev(() => window.__td.data.treePause === false), 'setting not changed');
@@ -396,13 +397,16 @@ const QUICK = !!process.env.QUICK; // skip the long march to the age change
     const name = await page.locator('.item-card .pc-name').first().innerText();
     await tapS('.item-card >> nth=0', 600);
     const s = await st();
-    assert(s.sheet === 'picked' || s.stash >= 1, 'pick not taken: ' + JSON.stringify(s));
+    assert((s.sheet === 'picked' || s.sheet === 'items') && s.stash >= 1, 'pick not taken: ' + JSON.stringify(s));
     console.log('   picked', name);
     await shot('24-picked');
   });
   await step('fit it now: tap a machine, read the change, confirm', async () => {
-    if (!(await has('.picked-btns .btn.primary:not([disabled])'))) { await tapS('.picked-btns .perk-later', 400); return; }
-    await tapS('.picked-btns .btn.primary', 600);
+    // the last pick of the queue asks "fit it now or keep it"; with more picks waiting the next three cards are up
+    // already and the item just taken is fitted from the line above them
+    if (await has('.pick-last-fit')) { await wait(700); await tapS('.pick-last-fit', 600); }
+    else if (await has('.picked-btns .btn.primary:not([disabled])')) await tapS('.picked-btns .btn.primary', 600);
+    else { await tapS((await has('.picked-btns .perk-later')) ? '.picked-btns .perk-later' : '.perk-later', 400); return; }
     assert((await st()).fit, 'not in fit mode');
     await shot('25-fit-mode');
     await tile(A[0], A[1], 600);

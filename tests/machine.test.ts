@@ -530,10 +530,10 @@ describe('machines: placing, levels, points, the cap and overdrive', () => {
     expect([m.level, m.points, m.pointsLeft, m.overdrive]).toEqual([cap + 3, cap, cap, 3]);
     expect(g.machineView(m)).toMatchObject({ level: cap + 3, levelCap: cap, pointCap: MASTERY_RULES.pointCap, points: cap, pointsSpent: 0, pointsLeft: cap, overdrive: 3, nextLevel: levelGold(cap + 4), patron: 1 });
     expect(g.machineView(m).levelMul).toBeCloseTo(LVL() ** (cap + 3), 9);
-    // the world advances (wave 61 on this clock): the overdrive levels hand over their points
-    poke(g).wave = 60;
+    // the world advances (the first wave of the second age on this clock): the overdrive levels hand over their points
+    poke(g).wave = CLOCK_MASTERY.ageWaves;
     g.start();
-    expect([g.wave, g.worldAge, g.masteryAge]).toEqual([61, 4, 1]);
+    expect([g.wave, g.worldAge, g.masteryAge]).toEqual([CLOCK_MASTERY.ageWaves + 1, 4, 1]);
     expect([m.worldAge, m.frame, m.points, m.pointsLeft, m.overdrive]).toEqual([1, 4, cap + 3, cap + 3, 0]);
     // above the last cap levels stay overdrive for ever
     poke(g).worldAge = 5;
@@ -875,7 +875,7 @@ describe('machines: several masteries on one tile', () => {
     const m = machine(g, 0, 20, [S('storm', 0), S('storm', 1), S('storm', 2)]);
     const t = mod(g, m, 'storm');
     expect([m.frame, t.age, t.form, t.grade]).toEqual([3, 3, 'storm.industrial', 2]);
-    poke(g).wave = 60;
+    poke(g).wave = CLOCK_MASTERY.ageWaves; // the last wave of the first age
     g.start();
     expect([m.frame, t.age, t.form, t.grade]).toEqual([4, 4, 'storm.modern', 2]);
     const fresh = machine(g, 1, 2, [S('shooter', 0)]);

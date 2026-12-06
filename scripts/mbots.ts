@@ -9,6 +9,7 @@
 // Bots: idle, passive, casual, careful, greedy (default: all five), and variants for questions:
 //   casual-stuck      the default build as the game ships it today: it ends after 12 points and "Level all" then
 //                     buys bare levels
+//   casual:<build>    casual with another default build for every machine, e.g. casual:dynamo
 //   careful:<builds>  careful with its own build rotation, e.g. careful:dynamo,whiteout
 //   greedy:<build>    greedy on another build, e.g. greedy:thousand-rounds
 // Seeds are fixed: seed i is i * 1000 + 7 (1007, 2007, ...), the same list scripts/sim.ts uses.
@@ -213,9 +214,9 @@ export function passiveBot(): MBot {
  *  the same pair after it; `stuck`: only the default build, as the game ships it). It takes a random card of
  *  every item pick at once and, when it thinks of it, fits what is in the stash to the first free slot. It never
  *  calls a wave early. Tiles: one of the six best, by its seed. */
-export function casualBot(seed = 1, stuck = false): MBot {
+export function casualBot(seed = 1, stuck = false, build?: string): MBot {
   const rnd = mulberry32(seed * 7919 + 31);
-  const plan = stuck ? planOf(STARTER) : STARTER_ON;
+  const plan = build ? planOf(build) : stuck ? planOf(STARTER) : STARTER_ON;
   let h: Hands | null = null;
   let nextAt = 0;
   const bot: MBot = {
@@ -310,7 +311,7 @@ export function greedyBot(build = 'switchboard'): MBot {
 export const MBOTS: Record<string, (seed: number, arg?: string) => MBot> = {
   idle: () => idleBot(),
   passive: () => passiveBot(),
-  casual: (s) => casualBot(s),
+  casual: (s, arg) => casualBot(s, false, arg || undefined),
   'casual-stuck': (s) => casualBot(s, true),
   careful: (_s, arg) => (arg ? carefulBot(arg.split(',')) : carefulBot()),
   greedy: (_s, arg) => greedyBot(arg || undefined),
@@ -358,6 +359,9 @@ export interface WaveRow {
   bought: number;
   /** Gate strength the enemies OF this wave took, and how far down the lane its deepest enemy came (0..1). */
   lost: number; reach: number;
+  /** Enemies of this wave seen on the lane, and how many of them came past half and past three quarters of it
+   *  (sampled twice a second: the pressure a board is under before anything leaks). */
+  seen: number; deep: number; far: number;
 }
 
 export const CHECK_WAVES: readonly number[] = [10, 20, 30, 45, 60, 90, 120];
@@ -377,6 +381,8 @@ export interface MRun {
   lostBy: Record<Killer, number>; lastBy: Record<Killer, number>; killer: Killer | '-';
   /** Wave in which the first item pick arrived, a machine first ran a second mastery, the first combination node was bought (0 = never). */
   firstItem: number; firstSecond: number; firstCombo: number;
+  /** Wave in which the first combination node of rank II and of rank III was bought (0 = never). */
+  firstRank2: number; firstRank3: number;
   /** Levels and machines bought while waves 1 to 10 were out (the opening purchases before wave 1 not counted). */
   bought10: number;
   /** Longest stretch of waves in which no enemy reached the second half of the lane, from wave `quietFrom` (T3). */
@@ -416,13 +422,20 @@ export function runMachine(bot: MBot, seed: number, opts: RunOpts = {}): MRun {
   } as unknown as FxSink;
   const g = game = new Game({ seed, clock: CLOCK_MASTERY, fx, meta: opts.meta ?? {} });
   const len = g.path.len;
-  let firstItem = 0, firstSecond = 0, firstCombo = 0;
+  let firstItem = 0, firstSecond = 0, firstCombo = 0, firstRank2 = 0, firstRank3 = 0;
   const note = (): void => {
     if (!firstItem && g.itemPicks > 0) firstItem = Math.max(1, g.wave);
-    if (firstSecond && firstCombo) return;
+    if (firstSecond && firstRank3) return;
     for (const m of g.machines) {
       if (!firstSecond && lanesOf(m).length >= 2) firstSecond = Math.max(1, g.wave);
-      if (!firstCombo && m.nodes.some((n) => TREE.nodes[n]?.kind === 'synergy')) firstCombo = Math.max(1, g.wave);
+      if (m.modules.length < 2) continue;
+      for (const id of m.nodes) {
+        const n = TREE.nodes[id];
+        if (!n || n.kind !== 'synergy') continue;
+        if (!firstCombo) firstCombo = Math.max(1, g.wave);
+        if (n.rank >= 2 && !firstRank2) firstRank2 = g.wave;
+        if (n.rank >= 3 && !firstRank3) firstRank3 = g.wave;
+      }
     }
   };
   const row = (): void => {
@@ -431,9 +444,11 @@ export function runMachine(bot: MBot, seed: number, opts: RunOpts = {}): MRun {
     rows.push({
       w: g.wave, t: g.time, gate: g.lives, gold: g.gold, earned: g.stats.goldEarned, machines: g.machines.length,
       levels: g.machines.map((m) => m.level).sort((a, b) => b - a), nodes, plevel: g.level, fitted, stash: g.stash.length,
-      bought: bot.bought, lost: 0, reach: 0,
+      bought: bot.bought, lost: 0, reach: 0, seen: 0, deep: 0, far: 0,
     });
   };
+  // per enemy: 1 = seen, 2 = past half the lane, 3 = past three quarters
+  const mark = new Map<number, number>();
   const maxTime = maxWave * 45 + 120;
   let nextAct = 0, lastWave = 0;
   bot.act(g);
@@ -447,8 +462,18 @@ export function runMachine(bot: MBot, seed: number, opts: RunOpts = {}): MRun {
       for (let i = 0; i < es.length; i++) {
         const e = es[i];
         const r = rows[e.wave - 1];
-        if (r && e.alive) { const f = e.d / len; if (f > r.reach) r.reach = f; }
+        if (!r || !e.alive) continue;
+        const f = e.d / len;
+        if (f > r.reach) r.reach = f;
+        const was = mark.get(e.id) ?? 0, now = f > 0.75 ? 3 : f > 0.5 ? 2 : 1;
+        if (now > was) {
+          mark.set(e.id, now);
+          if (was < 1) r.seen++;
+          if (was < 2 && now >= 2) r.deep++;
+          if (now === 3) r.far++;
+        }
       }
+      if (mark.size > 4000) for (const id of mark.keys()) { if (mark.size <= 2000) break; mark.delete(id); }
       bot.act(g);
       note();
       nextAct = g.time + 0.5;
@@ -477,7 +502,7 @@ export function runMachine(bot: MBot, seed: number, opts: RunOpts = {}): MRun {
   return {
     bot: bot.name, seed, wave, over: g.over, time: g.time, gate: g.lives, rows,
     firstLeak, fallSpan: firstLeak && g.over ? wave - firstLeak : 0, lostBy, lastBy, killer,
-    firstItem, firstSecond, firstCombo,
+    firstItem, firstSecond, firstCombo, firstRank2, firstRank3,
     bought10: (at(11)?.bought ?? bot.bought) - (at(1)?.bought ?? 0),
     quiet, quietFrom, dry, dryFrom, secs: (performance.now() - t0) / 1000,
   };
@@ -502,12 +527,12 @@ export function levelText(levels: readonly number[]): string {
   return out.join(' ') || '-';
 }
 
-export const HEAD = 'bot              seed wave  time  1stLeak span killer    (last 5 waves: swarm/armour/champ/boss)  item 2nd combo buy10 quiet dry   | gate@10 20 30 45 60 90 120 | sim s';
+export const HEAD = 'bot              seed wave  time  1stLeak span killer    (last 5 waves: swarm/armour/champ/boss)  item 2nd combo  II III buy10 quiet dry   | gate@10 20 30 45 60 90 120 | sim s';
 export function summary(r: MRun): string {
   const gates = CHECK_WAVES.map((w) => (r.rows[w - 1] ? pad(r.rows[w - 1].gate, 3) : '  .')).join(' ');
   const last = KILLERS.map((k) => r.lastBy[k]).join('/');
   return `${r.bot.padEnd(16)} ${pad(r.seed, 4)} ${pad(r.wave + (r.over ? '' : '+'), 4)} ${pad(mmss(r.time), 6)} ${pad(r.firstLeak || '-', 6)} ${pad(r.over && r.firstLeak ? r.fallSpan : '-', 4)} ${String(r.killer).padEnd(9)} ${last.padEnd(40)} `
-    + `${pad(r.firstItem || '-', 4)} ${pad(r.firstSecond || '-', 3)} ${pad(r.firstCombo || '-', 5)} ${pad(r.bought10, 5)} ${pad(r.quiet ? `${r.quiet}@${r.quietFrom}` : '0', 5)} ${pad(r.dry ? `${r.dry}@${r.dryFrom}` : '0', 5)} | ${gates} | ${r.secs.toFixed(1)}`;
+    + `${pad(r.firstItem || '-', 4)} ${pad(r.firstSecond || '-', 3)} ${pad(r.firstCombo || '-', 5)} ${pad(r.firstRank2 || '-', 3)} ${pad(r.firstRank3 || '-', 3)} ${pad(r.bought10, 5)} ${pad(r.quiet ? `${r.quiet}@${r.quietFrom}` : '0', 5)} ${pad(r.dry ? `${r.dry}@${r.dryFrom}` : '0', 5)} | ${gates} | ${r.secs.toFixed(1)}`;
 }
 /** The board at the checkpoint waves: gate, gold in hand, gold earned, machines and their levels, points spent, items. */
 export function checkpoints(r: MRun, waves: readonly number[] = CHECK_WAVES): string[] {

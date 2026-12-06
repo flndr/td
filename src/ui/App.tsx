@@ -3,7 +3,7 @@ import { Dock } from './Dock';
 import { AgesRow, Badges, Hud, WaveRow } from './Hud';
 import { GameOver, Lab, PauseMenu, RotateHint, Title } from './Overlays';
 import { BannerLayer, MoveMarks, RefLayer, RefusedTile, SheetLayer, Spot } from './Sheets';
-import { act, artLoading, banner, lifeLoss, menu, notice, over, paused, ref, rotate, screen, sheet, spot } from './store';
+import { act, artLoading, banner, lifeLoss, menu, notice, over, paused, ref, rotate, saveData, screen, sheet, spot, started } from './store';
 import { fmt } from './data';
 import { PlayIcon } from './icons';
 import * as M from './machines/store';
@@ -57,6 +57,10 @@ export function App() {
           {sc === 'run' && !o && <GateLoss />}
           {sc === 'run' && notice.value && !o && !modal && (
             <div class="board-notice" role="status">{notice.value}</div>
+          )}
+          {/* Machine game: the fight waits while a machine's panel is open (the setting Panels PAUSE / LIVE). */}
+          {mm && sc === 'run' && !o && !modal && !p && M.sel.value && started.value && saveData.value.treePause && (
+            <div class="held-note" role="status">GAME PAUSED · PANEL OPEN</div>
           )}
           {sc === 'run' && p && !m && !o && !modal && (
             <button class="paused-banner" onClick={() => act().resume()} aria-label="Paused. Tap to resume">

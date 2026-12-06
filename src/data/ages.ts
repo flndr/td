@@ -11,9 +11,12 @@ export const FUTURE: AgeIx = 5;
 // follows its own 30-wave era (toughEra below), so the difficulty curve stays what it is whatever the world shows.
 /** Today's game: the world starts in the Stone Age and advances every 30 waves. */
 export const CLOCK_CLASSIC: WorldClock = { firstAge: 0, ageWaves: 30 };
-/** The reworked game: the world starts in the Industrial Age (AgeIx 3) and an age lasts 60 waves (Industrial
- *  1-60, Modern 61-120, Future from 121); the ages before Industrial are never reached. Not switched on yet. */
-export const CLOCK_MASTERY: WorldClock = { firstAge: 3, ageWaves: 60 };
+/** The machine game: the world starts in the Industrial Age (AgeIx 3) and an age lasts 30 waves (Industrial
+ *  1-30, Modern 31-60, Future from 61; age bosses at waves 30 and 60, the Harvester every 30 after); the ages
+ *  before Industrial are never reached. It was 60 waves until the first playtest of the machine game: no run
+ *  reached the Modern Age, so ranks II and III of every combination were never seen (the lead's ruling,
+ *  2026-12-06; concept/docs/MACHINE_BALANCE.md). The machine game's own numbers (config MACHINE) are fitted to it. */
+export const CLOCK_MASTERY: WorldClock = { firstAge: 3, ageWaves: 30 };
 /** THE SWITCH: the clock the game runs on. Changing this one line to CLOCK_MASTERY starts the world in the
  *  Industrial Age with 60-wave ages (every constant and helper below follows it; so does a Game without its
  *  own `clock` option). */

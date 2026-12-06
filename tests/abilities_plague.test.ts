@@ -606,7 +606,10 @@ describe('builds', () => {
     run(h, 8);
     const hit = es.filter((e) => e.poisonSrc === t);
     expect(hit.length).toBeGreaterThan(0);
-    expect(hit.every((e) => St.isCracked(e, h.ctx.time))).toBe(true);
+    // cracked WHILE poisoned by it (an enemy that has walked out of the cloud and its poison keeps poisonSrc)
+    const now = hit.filter((e) => St.isPoisoned(e, h.ctx.time));
+    expect(now.length).toBeGreaterThan(0);
+    expect(now.every((e) => St.isCracked(e, h.ctx.time))).toBe(true);
     expect(Math.max(...hit.map((e) => e.poison)) / t.s.dmg).toBeGreaterThan(Math.min(BU_MAX, MI_MUL) - 1e-9);
     expect(hit.some((e) => e.maxHp < e.maxHp0)).toBe(true);
   });

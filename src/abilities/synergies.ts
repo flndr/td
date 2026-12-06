@@ -74,6 +74,7 @@ const L_CB_MARK = 16;    // Cold Bore: shot mark of the last shot whose first hi
 const L_CV_AT = 17;      // Converge: game time of the pending beam of a lone lance (0 = none)
 const L_CV_X = 18;       // Converge: its target point, x
 const L_CV_Y = 19;       //   y
+const A_CELL_T = 23;     // Storm Cells: timer, s
 const G_GB_N = 11;       // Grenade Belt: shots counted
 const G_GB_NEXT = 12;    // Grenade Belt: earliest time of the next grenade
 const G_LR_TOK = 18;     // Live Rounds: arc tokens
@@ -110,6 +111,7 @@ const FROSTS = 32;            // Frost Shells: frost shells in flight board-wide
 const T_FROST = SHELL.SYN_A;  // shell tag: a frost shell (Frost Shells)
 const SHOT_LIST = 8;          // per-shot lists (pools set off, arc targets): most entries
 const T_SCRAP = SHELL.SYN_B;  // shell tag: a scrap shell (Pressed Scrap)
+const T_GRENADE = SHELL.SYN_B; // shell tag: a grenade (Grenade Belt; another pair than Pressed Scrap's)
 const STEP = 1 / 60;          // one simulation step (a poison tick is one step of poison)
 const LONE_DELAY = 0.3;       // Converge: a lone lance fires its own extra beam this long after the shot (rule text)
 const LINKS = 8;              // Live Links / Converge: most machines looked at
@@ -661,11 +663,7 @@ function flashpoint(d: SynergyDef): SynergyImpl[] {
           if (dx * dx + dy * dy > z.r * z.r) continue;
           // at most once per pool every pool_gap seconds
           if (!S) S = st(ctx);
-          let slot = -1;
-          for (let k = 0; k < FLASHES; k++) if (S.flZ[k] === z && S.flBorn[k] === z.born) { slot = k; break; }
-          if (slot >= 0 && time - S.flAt[slot] < N.pool_gap - EPS) continue;
-          if (slot < 0) { slot = S.flHead; S.flHead = (slot + 1) % FLASHES; S.flZ[slot] = z; S.flBorn[slot] = z.born; }
-          S.flAt[slot] = time;
+          if (!zoneDue(S, z, N.pool_gap, time)) continue;
           const n = ctx.query(z.x, z.y, z.r, true, QB);
           const lg = chem.s.linger ?? POISON_LINGER;
           for (let k = 0; k < n; k++) {
@@ -921,7 +919,9 @@ function grenadeBelt(d: SynergyDef): SynergyImpl[] {
         ab[G_GB_N] = 0;
         const mortar = sibling(t, 'bombard'), e = t.aim;
         if (!mortar || !e) return;
-        if (!burstShell(mortar, e.x, e.y, mortar.s.dmg * N.damage, mortar.s.radius * N.radius, ctx)) return;
+        const sh = burstShell(mortar, e.x, e.y, mortar.s.dmg * N.damage, mortar.s.radius * N.radius, ctx);
+        if (!sh) return;
+        sh.tag |= T_GRENADE;
         ab[G_GB_NEXT] = ctx.time + 1 / N.max_per_s;
         ctx.fx.ability(d.id, t.x, t.y, e.x, e.y, mortar.s.radius * N.radius, mortar);
       },
@@ -1492,6 +1492,143 @@ function venomSlug(d: SynergyDef): SynergyImpl[] {
   }];
 }
 
+/** The first time this is asked of a pool (or after `gap` seconds): true, and the time is remembered. */
+function zoneDue(S: SynState, z: SimZone, gap: number, time: number): boolean {
+  let slot = -1;
+  for (let k = 0; k < FLASHES; k++) if (S.flZ[k] === z && S.flBorn[k] === z.born) { slot = k; break; }
+  if (slot >= 0 && time - S.flAt[slot] < gap - EPS) return false;
+  if (slot < 0) { slot = S.flHead; S.flHead = (slot + 1) % FLASHES; S.flZ[slot] = z; S.flBorn[slot] = z.born; }
+  S.flAt[slot] = time;
+  return true;
+}
+const isBomblet = (sh: SimShell): boolean => { const r = sh.tag & SHELL.ROLE; return r === SHELL.BOMBLET || r === SHELL.MINI || r === SHELL.INERT; };
+
+// ====================================================================================================
+// Ranks 2 and 3 of the catalogue's pairs
+// ====================================================================================================
+
+/** Icebreaker (Cryo + Mortar): blasts hit Slowed enemies harder and Frozen ones harder still. */
+function icebreaker(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      preHit: (_t, e, h, ctx) => {
+        if (h.flags & F_DOT) return;
+        if (ctx.time < e.frozenUntil) h.dmg *= N.frozen_mul; else if (ctx.time < e.slowUntil) h.dmg *= N.slowed_mul;
+      },
+    },
+  }];
+}
+
+/** Icefall (Cryo + Mortar): Frozen enemies a blast (no bomblet) hits burst into shards that hurt what stands round them. */
+function icefall(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      land: (t, sh, hits, n, ctx) => {
+        if (isBomblet(sh)) return;
+        const time = ctx.time, dmg = sh.dmg * N.burst_share;
+        let bursts = 0;
+        for (let k = 0; k < n && bursts < N.max_bursts && ctx.canHit(); k++) {
+          const e = hits[k];
+          if (!(time < e.frozenUntil)) continue; // Frozen when the blast hit it (it may have died of it)
+          bursts++;
+          const m = ctx.query(e.x, e.y, N.burst_radius, true, QA);
+          for (let i = 0; i < m && ctx.canHit(); i++) { const o = QA[i]; if (o !== e && o.alive) ctx.hurt(o, dmg, t, F_NOHOOK | F_QUIET); }
+          ctx.fx.ability(d.id, e.x, e.y, e.x, e.y, N.burst_radius, t);
+        }
+      },
+    },
+  }];
+}
+
+/** Canister Shells (Gun + Mortar): every enemy a blast or a grenade hits also takes one hit of the gun. */
+function canisterShells(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'bombard', hooks: {
+      land: (t, sh, hits, n, ctx) => {
+        if (isBomblet(sh) && !(sh.tag & T_GRENADE)) return;
+        const gun = sibling(t, 'shooter');
+        if (!gun) return;
+        // gun hits in every way (crit, its on-hit abilities) but no shot: no counter moves
+        const dmg = gun.s.dmg * N.damage;
+        let k = 0;
+        for (let i = 0; i < n && k < N.max_hits && ctx.canHit(); i++) { const e = hits[i]; if (e.alive) { ctx.hurt(e, dmg, gun, F_CRIT | F_QUIET); k++; } }
+        if (k > 0) ctx.fx.ability(d.id, sh.x1, sh.y1, sh.x1, sh.y1, sh.radius, gun);
+      },
+    },
+  }];
+}
+
+/** Boil-Off (Arc + Chem): the first Arc strike on an enemy in a pool turns that pool into a wider, longer cloud. */
+function boilOff(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'storm', hooks: {
+      hit: (t, e, _taken, _crit, ctx) => {
+        const zones = ctx.zones;
+        if (!zones || dot(ctx)) return;
+        const chem = sibling(t, 'plague');
+        if (!chem) return;
+        const time = ctx.time;
+        for (let i = 0; i < zones.length; i++) {
+          const z = zones[i];
+          if (z.src !== chem || z.kind !== 'pool' || time >= z.until) continue;
+          const dx = z.x - e.x, dy = z.y - e.y, rr = z.r + e.r;
+          if (dx * dx + dy * dy > rr * rr || !zoneDue(st(ctx), z, Infinity, time)) continue; // once per pool
+          const r = z.r * N.radius_mul;
+          if (r > z.r) z.r = r < N.max_radius ? r : z.r > N.max_radius ? z.r : N.max_radius;
+          if (z.until < time + N.life) z.until = time + N.life;
+          ctx.fx.ability(d.id, z.x, z.y, z.x, z.y, z.r, t);
+        }
+      },
+    },
+  }];
+}
+
+/** Storm Cells (Arc + Chem): on a timer every pool and cloud of the Chem strikes the toughest enemy inside it
+ *  with a share of the Arc's plain damage; the strike jumps on to the nearest other enemy. */
+function stormCells(d: SynergyDef): SynergyImpl[] {
+  const N = d.numbers;
+  return [{
+    id: d.id, on: 'storm', hooks: {
+      step: (t, dt, ctx) => {
+        const v = t.ab[A_CELL_T] + dt;
+        if (v < 1 / N.per_s - EPS) { t.ab[A_CELL_T] = v; return; }
+        t.ab[A_CELL_T] = 0;
+        const zones = ctx.zones, chem = sibling(t, 'plague');
+        if (!zones || !chem) return;
+        const time = ctx.time, dmg = plainArc(t) * N.damage, jump = t.s.jump ?? 1.6;
+        let left = N.max_per_s / N.per_s, begun = false;
+        for (let i = 0; i < zones.length && left > 0; i++) {
+          const z = zones[i];
+          if (z.src !== chem || !(z.inside > 0) || !chemZone(z) || time >= z.until) continue;
+          const n = ctx.query(z.x, z.y, z.r, true, QB);
+          let top: SimEnemy | null = null;
+          for (let k = 0; k < n; k++) { const e = QB[k]; if (!top || e.hp + e.shield > top.hp + top.shield) top = e; }
+          if (!top) continue;
+          if (!begun) { ctx.beginShot(t); begun = true; }
+          if (!ctx.canHit()) break;
+          left--;
+          ctx.hurt(top, dmg, t, F_NOHOOK | F_QUIET);
+          BOLT[0] = z.x; BOLT[1] = z.y - z.r; BOLT[2] = top.x; BOLT[3] = top.y;
+          ctx.fx.bolt(BOLT, t.def.color);
+          let cur = top;
+          for (let j = 0; j < N.jumps && ctx.canHit(); j++) {
+            const o = nearest(cur.x, cur.y, jump, cur, ctx);
+            if (!o || o === top) break;
+            ctx.hurt(o, dmg, t, F_NOHOOK | F_QUIET);
+            drawArc(cur, o, t.def.color, ctx);
+            cur = o;
+          }
+        }
+      },
+      picked: (t) => { t.ab[A_CELL_T] = 0; },
+    },
+  }];
+}
+
 // ====================================================================================================
 // The catalogue of effects, by node id
 // ====================================================================================================
@@ -1526,6 +1663,11 @@ const SPECS: Readonly<Record<string, Spec>> = {
   'syn:bombard+marksman:1': { keys: ['damage_bonus', 'duration', 'burst_damage'], rule: '4fa11a8b', make: rangingShot },
   'syn:bombard+marksman:2': { keys: ['range_from_lance'], rule: 'e790d822', make: fireMission },
   'syn:bombard+marksman:3': { keys: ['every', 'shells', 'damage', 'delay'], rule: '500a6f3b', make: lineBarrage },
+  'syn:snare+bombard:2': { keys: ['slowed_mul', 'frozen_mul'], rule: '6e649694', make: icebreaker },
+  'syn:snare+bombard:3': { keys: ['burst_share', 'burst_radius', 'max_bursts'], rule: 'f1bc0d19', make: icefall },
+  'syn:shooter+bombard:2': { keys: ['damage', 'max_hits'], rule: '3b353cb5', make: canisterShells },
+  'syn:storm+plague:2': { keys: ['radius_mul', 'life', 'max_radius'], rule: 'd39f4068', make: boilOff },
+  'syn:storm+plague:3': { keys: ['per_s', 'damage', 'jumps', 'max_per_s'], rule: '07c5fa50', make: stormCells },
   'syn:snare+bombard:1': { keys: ['slow_share', 'slow_time', 'every', 'freeze_time'], rule: 'cbed7b4b', make: frostShells },
   'syn:shooter+bombard:1': { keys: ['every', 'damage', 'radius', 'max_per_s'], rule: '7b7779f2', make: grenadeBelt },
   'syn:storm+plague:1': { keys: ['pool_share', 'charged'], rule: '4e5a37e1', make: livePools },

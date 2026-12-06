@@ -1173,7 +1173,7 @@ export function createMachineMode(env: ShellEnv) {
      *  waits under the badge with a line that says so: a sheet must not open under a tapping finger. Any other
      *  (a Prototype finished) opens by itself as before. */
     onEpic(source: string) {
-      if (source === 'level') flash('An epic item waits: tap the ✦ badge to choose it', 'gold');
+      if (source === 'level') flash(M.page.value ? 'An epic item waits under the ✦ badge, back on the board' : 'An epic item waits: tap the ✦ badge to choose it', 'gold', true);
       else epicAuto = true;
     },
     selected: () => selM,

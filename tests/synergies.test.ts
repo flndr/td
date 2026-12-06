@@ -1304,6 +1304,108 @@ describe('synergies: the other weapon pairs, rank 1', () => {
 });
 
 // =====================================================================================================
+describe('synergies: the favourites, ranks 2 and 3', () => {
+  node(syn('snare', 'bombard', 2), 'Icebreaker: blasts hit Slowed enemies harder and Frozen ones harder still; a frost shell freezes and breaks in one landing', () => {
+    const { g, m, A: cryo, B: mortar, id } = pair('snare', 'bombard', 2);
+    const N = num(id), F = num(syn('snare', 'bombard', 1));
+    never(cryo); never(mortar);
+    mortar.s.crit = 0;
+    foe(g, m);
+    const shell = (): number => { const d = mortar.dealt; once(g, mortar); run(g, 0.6); return mortar.dealt - d; };
+    const first = shell(); // lands on an enemy that is not Slowed yet
+    expect(first).toBeCloseTo(mortar.s.dmg, 6);
+    for (let i = 2; i < F.every; i++) expect(shell()).toBeCloseTo(mortar.s.dmg * N.slowed_mul, 6); // Slowed by the blast before
+    expect(shell()).toBeCloseTo(mortar.s.dmg * N.frozen_mul, 6); // the frost shell
+    expect(g.refundNode(m, id)).toBe(true);
+    expect(shell()).toBeCloseTo(mortar.s.dmg, 6);
+  });
+
+  node(syn('snare', 'bombard', 3), 'Icefall: Frozen enemies a blast hits burst into shards for a share of the shell, a few per shell', () => {
+    const rec = recorder();
+    const { g, m, A: cryo, B: mortar, id } = pair('snare', 'bombard', 3, [], { fx: rec.fx, sfx: rec.sfx });
+    const N = num(id), F = num(syn('snare', 'bombard', 1)), I = num(syn('snare', 'bombard', 2));
+    never(cryo); never(mortar);
+    mortar.s.crit = 0;
+    const a = foe(g, m), b = foe(g, m, 1e12, 'brute', 0.3);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(N.burst_radius);
+    const shell = (): number => { const d = mortar.dealt; once(g, mortar); run(g, 0.6); return mortar.dealt - d; };
+    const bursts = () => rec.calls['ability_' + id] ?? 0;
+    for (let i = 1; i < F.every; i++) shell();
+    expect(bursts()).toBe(0);
+    // the frost shell: both freeze, both take the blast as Frozen, and each one's shards hit the other (no bonus on shards)
+    expect(shell()).toBeCloseTo(mortar.s.dmg * (2 * I.frozen_mul + 2 * N.burst_share), 5);
+    expect(bursts()).toBe(2);
+    // a crowd of statues: at most max_bursts per shell
+    a.alive = false; b.alive = false;
+    const crowd: SimEnemy[] = [];
+    for (let i = 0; i < 9; i++) { const e = foe(g, m, 1e12, 'mite', (i - 4) * 0.28); e.frozenUntil = g.time + 5; crowd.push(e); } // (spread: the 48 hits of a shot are not the limit here)
+    const b0 = bursts();
+    shell();
+    expect(bursts() - b0).toBe(N.max_bursts);
+    expect(g.refundNode(m, id)).toBe(true);
+    crowd.forEach((e) => { e.frozenUntil = g.time + 5; });
+    const b1 = bursts();
+    shell();
+    expect(bursts()).toBe(b1);
+  });
+
+  node(syn('shooter', 'bombard', 2), 'Canister Shells: every enemy a blast hits also takes a hit of the gun, a dozen at most, and no counter moves', () => {
+    const { g, m, A: gun, B: mortar, id } = pair('shooter', 'bombard', 2);
+    const N = num(id);
+    never(gun); never(mortar);
+    gun.s.crit = 0;
+    const e = foe(g, m);
+    const count = gun.ab[11];
+    once(g, mortar); run(g, 0.6);
+    expect(gun.dealt).toBeCloseTo(gun.s.dmg * N.damage, 6);
+    expect(gun.ab[11]).toBe(count);
+    for (let i = 0; i < 2 * N.max_hits; i++) foe(g, e, 1e12, 'mite', (i - N.max_hits) * 0.04, (i % 3 - 1) * 0.1);
+    const d = gun.dealt;
+    once(g, mortar); run(g, 0.6);
+    expect((gun.dealt - d) / (gun.s.dmg * N.damage)).toBeCloseTo(N.max_hits, 6);
+    expect(g.refundNode(m, id)).toBe(true);
+    const d1 = gun.dealt;
+    once(g, mortar); run(g, 0.6);
+    expect(gun.dealt).toBe(d1);
+  });
+
+  node(syn('storm', 'plague', 2), 'Boil-Off: the first Arc strike on an enemy in a pool turns the pool into a wider, longer cloud, once', () => {
+    const { g, m, A: arc, B: chem, id } = pair('storm', 'plague', 2);
+    const N = num(id);
+    never(arc);
+    foe(g, m);
+    run(g, 1.2);
+    never(chem);
+    const pool = g.zones.find((z) => z.kind === 'pool')!;
+    expect(pool).toBeTruthy();
+    const r = pool.r;
+    once(g, arc);
+    expect(pool.r).toBeCloseTo(Math.min(N.max_radius, r * N.radius_mul), 9);
+    expect(pool.until - g.time).toBeGreaterThanOrEqual(N.life - 0.05);
+    once(g, arc);
+    expect(pool.r).toBeCloseTo(Math.min(N.max_radius, r * N.radius_mul), 9); // once per pool
+  });
+
+  node(syn('storm', 'plague', 3), 'Storm Cells: on a timer every pool strikes the toughest enemy in it with a share of the Arc\'s damage', () => {
+    const { g, m, A: arc, id } = pair('storm', 'plague', 3);
+    const N = num(id);
+    never(arc);
+    foe(g, m);
+    run(g, 1.5);
+    const d = arc.dealt, t0 = g.time;
+    run(g, 4 / N.per_s);
+    const strikes = (arc.dealt - d) / (arc.s.dmg * N.damage);
+    expect(strikes).toBeGreaterThanOrEqual(3);
+    expect(strikes).toBeLessThanOrEqual((g.time - t0) * N.max_per_s + 1);
+    expect(arc.cd).toBeGreaterThan(1e8);
+    expect(g.refundNode(m, id)).toBe(true);
+    const d1 = arc.dealt;
+    run(g, 2 / N.per_s);
+    expect(arc.dealt).toBe(d1);
+  });
+});
+
+// =====================================================================================================
 describe('synergies: whole machines', () => {
   const PAIRS: [TowerId, TowerId][] = [];
   for (const d of SYNERGIES) if (d.rank === 3 && [1, 2, 3].every((r) => COVER.built.includes(syn(d.a, d.b, r)))) PAIRS.push([d.a, d.b]);

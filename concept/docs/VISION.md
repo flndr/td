@@ -72,14 +72,21 @@ them; nobody works on them.
 
 ## How we get there
 
-1. **Now: the design prototype as a new artifact.** The six weapons with their trees, all 30 pairings with their
-   synergies, on the phone screens of the design document (tower page, primary tree, mastery selection,
-   secondary tree, synergies, node details with before and after), with the first new tower art.
-2. The owner's reaction; the design is adjusted.
-3. The fight: a combat core built from delivery, trigger, condition, effect and propagation, the six weapons and
-   the synergies on a board, towers earning experience.
-4. Art for the whole roster: base, turning head in 16 directions, specialization and secondary hardware.
-5. The playable game replaces the old one; then the website.
+The owner's order of work (2026-12-06, after the swarm had started): "First design it. Make artifacts. Then show
+me. Wait for my go until you implement."
+
+1. **Now: design only, as artifacts to look at.** Nothing of the game is implemented or changed in this step.
+   - The design book: the six weapons with their trees, the secondary trees, all 30 pairings with their
+     synergies and keystones, the rules and example builds with numbers, readable on one page.
+   - The screens: the phone prototype of the design document's screens (tower page, primary tree, mastery
+     selection, secondary tree, synergies, node details with before and after), to tap through.
+   - The tower look: one pilot tower, the Gunner, in the new art (plain, its three specializations, with Arc
+     hardware), next to today's sprite, so the owner can judge quality and size.
+   The rules calculator (`src/rpg/model.ts`) and the art kit exist only to produce these artifacts.
+2. **The lead shows the artifacts and waits.** No further work until the owner says go.
+3. After the go, and with the owner's changes: the fight (a combat core built from delivery, trigger, condition,
+   effect and propagation; the six weapons and the synergies on a board; towers earning experience), the art for
+   the whole roster, then the playable game replaces the old one, then the website.
 
 ## Documents
 

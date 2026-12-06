@@ -276,7 +276,8 @@ function storm(P) {
   for (const d of [-1, 1]) {
     const px = sx + d * 0.04;
     g.add(post(px, sz));
-    g.add(K.taper([[px, sy + 0.13, sz], [px - d * 0.025, sy + 0.17, sz], [px + d * 0.01, sy + 0.25, sz], [px + d * 0.06, sy + 0.33, sz]], 0.016, 0.008, prong, 16, 8));
+    g.add(K.taper([[px, sy + 0.13, sz], [px - d * 0.025, sy + 0.17, sz], [px + d * 0.01, sy + 0.27, sz], [px + d * 0.08, sy + 0.39, sz]], 0.018, 0.009, prong, 16, 8));
+    g.add(K.at(K.sphere(0.012, prong, 0, 0, 0, 8), px + d * 0.08, sy + 0.39, sz));
   }
   // arcs between the prongs
   const arc = K.glow(0xc9a8ff, 3.2);
@@ -295,8 +296,8 @@ function storm(P) {
   }
   // cage: four bars and two rings around the gap
   const cage = P.role(R);
-  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.27, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
-  for (const yy of [sy + 0.01, sy + 0.27]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; g.add(K.box(0.022, 0.2, 0.022, cage, 0.006, sx + Math.cos(a) * 0.1, sy, sz + Math.sin(a) * 0.075)); }
+  for (const yy of [sy + 0.01, sy + 0.19]) { const t = K.torus(0.105, 0.014, cage, 24); t.scale.set(1, 1, 0.75); t.position.set(sx, yy, sz); g.add(t); }
   g.add(K.at(K.sphere(0.012, P.lit(R, 2.6), 0, 0, 0, 10), sx + 0.08, sy + 0.01, sz + 0.05));
   return g;
 }

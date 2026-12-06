@@ -64,9 +64,9 @@ function HoldButton({ onStep, disabled, label, children }: { onStep: () => void;
     if (disabled) return;
     e.preventDefault();
     fn.current();
-    let wait = 380;
-    const tick = (): void => { fn.current(); wait = Math.max(34, wait * 0.82); t.current = setTimeout(tick, wait); };
-    t.current = setTimeout(tick, wait);
+    let wait = 130;
+    const tick = (): void => { fn.current(); wait = Math.max(22, wait * 0.8); t.current = setTimeout(tick, wait); };
+    t.current = setTimeout(tick, 320);
   };
   useEffect(() => stop, []);
   if (disabled) stop();
@@ -220,9 +220,9 @@ function GradeStrip(): JSX.Element {
       {AGE_GROUPS.map((grp) => {
         const a = L.grades[grp.from].a + 2, z = L.grades[grp.to].b - 2;
         const locked = grp.age > age;
-        const name = RULES.worldAges[grp.age]?.name ?? '';
+        const name = (RULES.worldAges[grp.age]?.name ?? '').toUpperCase();
         const room = z - a - (locked ? 22 : 10);
-        const est = name.length * 5.6;
+        const est = name.length * 6.5;
         return (
           <g key={grp.from} class={'gs-g' + (locked ? ' is-locked' : '') + (grp.age === age ? ' is-now' : '')}>
             <rect x={a} y={1} width={z - a} height={25} rx={6} />
@@ -373,7 +373,7 @@ function DetailPanel(): JSX.Element | null {
   const isWide = wide.value;
   useEffect(() => {
     if (!id || isWide) return;
-    const t = setTimeout(() => ensureVisible(id), 60);
+    const t = setTimeout(() => ensureVisible(id), 250);
     return () => clearTimeout(t);
   }, [id, isWide]);
   useEffect(() => {

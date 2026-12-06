@@ -39,6 +39,16 @@ export const OVERTIME_MUL = 2;
 export const SPLIT_SHARE = 0.5;
 /** Seconds a moved tower does not fire. */
 export const MOVE_PAUSE = 2;
+// ---- machines (mastery rework, stage 1; concept/docs/MASTERY.md 7.2 and 7.6). TUNE. ----
+/** Placing a machine costs the price of level 1 times this for every machine already on the board. */
+export const MACHINE_PRICE_GROWTH = 1.5;
+/** Safety ceiling: machines (legacy towers not counted) one board holds. */
+export const MAX_MACHINES = 32;
+/** Seconds a machine's weapons stand still per refunded node, and at most. */
+export const REFUND_PAUSE = 2;
+export const REFUND_PAUSE_MAX = 10;
+/** A node bought within the last this many seconds is refunded without the pause ("undo"). */
+export const UNDO_WINDOW = 5;
 export const COPY_COST_GROWTH = 1.2; // each extra tower of the same type costs 20% more
 /** @deprecated Mk tiers are gone (BUILD.md ruling 4: a tower's rank is its age). Kept only until the UI stops importing it. */
 export const TIER_NAMES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];

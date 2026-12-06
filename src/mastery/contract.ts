@@ -77,6 +77,11 @@ export interface MasteryRules {
   levelGold: { base: number; growth: number };
   /** What every level gives besides a point (shown in the preview). */
   perLevel: { damagePct: number };
+  /** How much of the old game's power step per age a core grade carries: a module at grade g has the old
+   *  family's age-g power raised to this exponent (1 = the full old step, about x2 per grade; 0.5 = its square
+   *  root). The rest of a machine's growth comes from levels, so that power rises smoothly (vision, pillar 1).
+   *  Missing means 1. */
+  gradeStepExp?: number;
   /** Per lane: its new name, what its first core node installs on the machine, and its six core grades. */
   lanes: Readonly<Record<MasteryId, {
     title: string;

@@ -29,8 +29,8 @@ Options: `--set key.path=value` tries other design numbers without editing them 
   "everything died".
 - **Mapping (guess):** core grade g = the old tower of absolute age g with the standard 3/1/1 upgrades and exactly the
   owned tiers. A new world age = the old age of its highest grade (Industrial = old 2, Modern = 4, Future = 5;
-  `--half early` uses its lowest new grade: 0, 3, 5). Families whose old first age is later than g (Marksman,
-  Rally < I… Plague < III, Storm < IV) are measured at their first age against their own waves and scaled by the
+  `--half early` uses its lowest new grade: 0, 3, 5). Families whose old first age is later than g (Lance and
+  Command below grade II, Chem below III, Arc below IV) are measured at their first age against their own waves and scaled by the
   Stone families' tier-less ratio age g / first age (marked `*`).
 - **Additivity (assumption):** the machine's worth = the sum of its modules, x the level bonus (5% compounding per
   level, overdrive included; worth taken as proportional to damage, which overstates it where a lane already stops
@@ -94,7 +94,7 @@ swings x2–5 (deadline in the Future: 0.28 before Lance VI, 1.20 after Lance 5,
 per gold falls 2.8% a level (deadline 0.46 → 0.37 over 8 levels; whiteout 0.81 → 0.64). That meets rule 6.
 
 **3. Stacking is not the risk; going wide is the losing trade.** Modules on one tile perform like the same towers
-on separate tiles (stack / apart 0.99–1.04; stack / model sum 0.83–1.00 for weapon pairs), so additivity holds within
+on separate tiles (stack / apart 0.99–1.04; stack / model sum 0.86–1.00 for weapon pairs), so additivity holds within
 about 15%. But the same points spent deepening the first lane beat a second weapon almost everywhere:
 
 | Age | Machine (pts) | Stacked | Same points on the first lane's tiers | Stacked / deepened |
@@ -130,21 +130,23 @@ from then on everything is overdrive. Either the kill gold is rescaled for the n
 ## Suggestions (numbers; each with the table above that supports it)
 
 1. **Grades (finding 1, simulation side):** a grade node should carry at most about x1.5 of worth. Split the old
-   age step (about x4 in worth) into the core node (damage x√ of the old age step, about x2) and the levels:
-   raise `perLevel.damagePct` from 5 to **10 (compounding)**. Tested with `--set perLevel.damagePct=10` on the Mortar
-   specialist and the Industrial gun/mortar build: banked levels become x1.10, no dead levels, worth per gold stays
-   within 0.8–1.24 for the last 20 levels (it swung 0.013–0.11 before); the grade spikes remain until stage 1
-   applies the smaller grade step.
-2. **levelGold (finding 6):** if the old kill gold stays, **base 400, growth 1.14** (levels 1–20: 36k ≈ a quarter of
-   the board's gold at wave 60; 1–40: 537k ≈ a third at wave 120; 1–60: 7.4M ≈ a third at wave 180). With
-   perLevel 10% compounding, overdrive still loses only 3.5% worth per gold a level (now 2.8%). If the economy is
-   rescaled instead, keep 50 x 1.08 and keep perLevel ≥ the growth minus 3 points.
+   age step (about x4 in worth) between the core node (damage x√ of the old age step, about x2) and the levels,
+   with `perLevel.damagePct` **10 (compounding)**. This only works together with suggestion 2: per-level power must
+   stay 2–4 points below the gold growth, or overdrive gets better per gold the more you buy (measured on deadline
+   with 10% and the current growth 1.08: worth per gold rises from 7.6 to 9.1 over 10 overdrive levels, a runaway).
+   With 10% and growth 1.14: banked levels x1.10, overdrive falls 3.5% per gold a level (0.064 → 0.045 over 10),
+   the same gentle slope as today. The grade spikes stay until stage 1 applies the smaller grade step; note that
+   x1.10^60 = x300 instead of x18.7, which the enemy curve must be fitted to.
+2. **levelGold (findings 2 and 6):** if the old kill gold stays, **base 400, growth 1.14** (levels 1–20: 36k, about
+   a quarter of the board's gold at wave 60; 1–40: 537k, a third at wave 120; 1–60: 7.4M, a third at wave 180).
+   If the economy is rescaled instead, keep 50 x 1.08 and perLevel 5%: that pair already gives a smooth,
+   slowly falling overdrive (finding 2); then only the grade spikes remain.
 3. **Installs (finding 3):** going wide needs a cheaper catch-up, not a cheaper install. Proposal: **install
    [1, 2, 3, 4, 5, 6, 7, 8]**, and a newly installed lane's core grades below the machine's highest grade cost
-   **1 point each** (the old game's lesson: no lump price for catching up). That brings a Future second spine from
-   17–21 points to 7–11: gun + mortar would then stand at about 0.31 for 9 points against 2.6 for 9 points of gun
-   tiers, still a loss for a weak second lane, but mortar + chem and lance + arc become close to even (0.7 → about
-   1.0 by the table's rate).
+   **1 point each** (the old game's lesson: no lump price for catching up). A Future second spine then costs about
+   10 points instead of 17–21. By the stack table that makes Mortar + Chem and Lance + Arc roughly even with
+   deepening (today 0.70 and 0.44–0.69 for the full price); a weak second lane such as Gun + Mortar stays a loss,
+   which is fine.
 4. **Tier prices (finding 5):** the Gun's second and third paths are underpriced: **tier cost by column [1, 1, 2,
    3, 4]** (a five-tier path 11, showpiece 4) costs a full Gun lane 48 points instead of 42 and leaves the others
    near their place. Look at Lance 1, Painter 5 and Flood 2 (they cost worth on the harness).

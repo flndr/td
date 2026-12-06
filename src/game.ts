@@ -17,7 +17,8 @@ import {
 } from './config';
 import { buildPath } from './path';
 import type {
-  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, Machine, MachineSave, MetaLevels, Mods, MoveQuote, Path,
+  AdvanceQuote, AgeIx, BoostInfo, FamilyView, TreasuryPanelView, Enemy, EnemyId, FxSink, GameApi, GameEvent, GameOptions, LevelQuote, Machine, MachineQuote, MachineSave,
+  MachineView, MetaLevels, Mods, MoveQuote, NodeOffer, NodeQuote, Path,
   PathIx, PathPoint, PerkDef, PickCard, RunSave, RunStats, SfxSink, StatView, TargetMode, Tower, TowerId, TowerStats, Track,
   TowerSave, UpgradeQuote, WaveDef, WorldClock, Zone,
 } from './types';
@@ -321,11 +322,32 @@ export class Game implements GameApi {
   /** A new machine without modules on a free tile (caller checked). A legacy machine takes its module's id. */
   private placeMachine(id: number, c: number, r: number): MachineX {
     const m: MachineX = {
-      id, c, r, x: c + 0.5, y: r + 0.5, level: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge,
+      id, c, r, x: c + 0.5, y: r + 0.5, legacy: true, level: 0, worldAge: this.masteryAge, points: 0, pointsLeft: 0,
+      overdrive: 0, spent: 0, nodes: [], modules: [], main: null, frame: this.worldAge, mode: 'first',
     };
     this.machines.push(m);
     this.grid[r * COLS + c] = m;
     return m;
+  }
+
+  // ---- machines with a mastery tree (stage 1): STUBS, the contract is in src/types.ts (GameApi) ----
+  get masteryAge(): number { return 0; }
+  machineQuote(): MachineQuote { return { ok: false, cost: 0, afford: false, machines: 0 }; }
+  buildMachine(_c: number, _r: number): Machine | null { return null; }
+  levelQuote(m: Machine, _count: number): LevelQuote { return { levels: 0, cost: 0, fullCost: 0, toLevel: m.level, points: 0, overdrive: 0 }; }
+  buyLevel(_m: Machine, _count: number): number { return 0; }
+  nodeQuote(m: Machine, _node: NodeId): NodeQuote { return { known: false, owned: false, ok: false, cost: 0, pointsLeft: m.pointsLeft, refundable: false, refundPause: 0 }; }
+  buyNode(_m: Machine, _node: NodeId): boolean { return false; }
+  refundNode(_m: Machine, _node: NodeId): boolean { return false; }
+  nodeOffer(_m: Machine, _node: NodeId): NodeOffer | null { return null; }
+  moduleOf(m: Machine, mastery: TowerId): Tower | null { for (const t of m.modules) if (t.type === mastery) return t; return null; }
+  setMachineMode(_m: Machine, _mode: TargetMode): void {}
+  machineModes(_m: Machine): TargetMode[] { return []; }
+  machineView(m: Machine): MachineView {
+    return {
+      level: m.level, levelCap: 0, pointCap: 0, points: m.points, pointsSpent: 0, pointsLeft: m.pointsLeft, overdrive: m.overdrive,
+      levelMul: 1, gold: this.machineGold(m), sellValue: this.machineSellValue(m), patron: 1, nextLevel: 0, lanes: [], synergies: [],
+    };
   }
 
   /** Installs module t on machine m and enters it in the flat tower list, the id map and the family count. */

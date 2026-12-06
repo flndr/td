@@ -9,7 +9,7 @@ import { LaneGlyph, LockI, PathGlyph } from './glyphs';
 import { layoutTree, type Mode, type NodeGeo, type TreeLayout } from './layout';
 import { TREE, coreCount, cost, nodeLabel, numeral, reasonText, type MachineBuild, type TreeNode } from './model';
 import {
-  build, buyNode, fresh, hovered, owned, playing, pts, quickBuy, routeSet, selected, spentBy, statuses, wide, type NodeStatus,
+  build, buyNode, fresh, hovered, owned, playing, pts, quickBuy, routeSet, selected, spentBy, statuses, toast, wide, type NodeStatus,
 } from './store';
 
 const layouts: Partial<Record<Mode, TreeLayout>> = {};
@@ -19,6 +19,7 @@ export function getLayout(mode: Mode): TreeLayout { return layouts[mode] ?? (lay
 export function tapNode(id: NodeId): void {
   if (playing.value) return;
   hovered.value = null;
+  toast.value = null;
   if (quickBuy.value && statuses.value.get(id)?.state === 'buy') { buyNode(id); selected.value = null; return; }
   selected.value = selected.value === id ? null : id;
 }
@@ -191,12 +192,12 @@ export function TreeView(): JSX.Element {
         {!bands && AGE_GROUPS.map((grp) => {
           const a = L.grades[grp.from].a, z = L.grades[grp.to].b;
           const locked = grp.age > b.worldAge;
-          const name = MASTERY_RULES.worldAges[grp.age]?.name ?? '';
+          const name = (MASTERY_RULES.worldAges[grp.age]?.name ?? '').toUpperCase();
           return (
             <g key={grp.from} class={'ax' + (locked ? ' is-locked' : '')}>
               <path class="ax-brace" d={`M40 ${a + 6}H36V${z - 6}H40`} />
               <text class="ax-age" transform={`translate(12 ${(a + z) / 2}) rotate(-90)`}
-                textLength={textWidth(name, 10.5) * 1.12 > z - a - 16 ? z - a - 16 : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
+                textLength={textWidth(name, 10.5) * 1.3 > z - a - 16 ? z - a - 16 : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
               {L.grades.slice(grp.from, grp.to + 1).map((g) => <text key={g.grade} class="ax-num" x={27} y={g.c + 4}>{numeral(g.grade)}</text>)}
             </g>
           );
@@ -213,7 +214,7 @@ export function TreeView(): JSX.Element {
               <g class="lh-glyph" transform={bands ? `translate(8 ${lg.title.y - 13})` : `translate(${lg.title.x - 24} ${lg.title.y - 15})`}>
                 <LaneGlyph id={lg.id} size={bands ? 17 : 19} />
               </g>
-              <text class="lh-title" x={lg.title.x} y={lg.title.y}>{lane.title}</text>
+              <text class="lh-title" x={lg.title.x} y={lg.title.y}>{lane.title.toUpperCase()}</text>
               <text class="lh-note" x={lg.note.x} y={lg.note.y} text-anchor={lg.note.end ? 'end' : 'start'}>{note}</text>
               {lg.paths.map((pl) => {
                 const p = lane.paths.find((q) => q.id === pl.id)!;

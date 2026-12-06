@@ -17,7 +17,7 @@ import type {
   AgeIx, Enemy, FxSink, Machine, Mods, Path, PathIx, SfxSink, Shell, TargetMode, Tower, TowerId, TowerStats, WaveDef, Zone,
 } from '../types';
 import type { TierId } from '../data/abilities';
-import type { NodeId } from '../mastery/contract';
+import type { MasteryId, NodeId, SynergyNodeId } from '../mastery/contract';
 
 // ---------------------------------------------------------------------------------------------------------
 // Simulation-internal entities (game.ts uses these as its TowerX / EnemyX / ShellX / ZoneX).
@@ -31,18 +31,36 @@ export interface SimWaveRun { def: WaveDef; i: number; t: number; left: number; 
  * The machine as the simulation holds it (mastery rework; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1): the
  * container on one tile. Game.grid holds machines and Game.machines lists them; its modules are SimTowers, so
  * Game.towers stays the flat list of modules and every family's code runs unchanged per module.
- * Stage 0b: every tower of the old API is a legacy machine with one module; level 0, no nodes, spent 0.
- * Core-owned: ability code may read it (t.host) and must not write it.
+ * A legacy machine (old API) has one module with tracks; a buildMachine machine has a level, nodes and one
+ * module per installed mastery (types.ts Machine). Core-owned: ability code may read it (t.host) and must not
+ * write it.
  */
 export interface SimMachine extends Machine {
   nodes: NodeId[];             // owned mastery nodes in buy order
   modules: SimTower[];         // install order; modules[i].host === this
   main: SimTower | null;
+  /** Game time each node of `nodes` was bought (same index): the undo window of refundNode. Not saved. */
+  nodeAt: number[];
+}
+
+/**
+ * A synergy node's effect (stage 3 fills src/abilities/synergies.ts with them; registerSynergies in
+ * registry.ts): hooks merged into the hook table of the module of mastery `on` on every machine that owns the
+ * node, after that module's own tiers. A synergy that changes both modules has one impl per module. Inside a
+ * hook the partner module is t.host.modules (both lanes are installed whenever the node is owned).
+ */
+export interface SynergyImpl {
+  id: SynergyNodeId;
+  on: MasteryId;
+  hooks: TierHooks;
+  /** true if it needs the family's onDeath listener of `on` to run (as TierImpl.listensDeaths). */
+  listensDeaths?: boolean;
 }
 
 export interface SimTower extends Tower {
   /** The machine this tower is a module of (set by the core on build and restore; fixtures may leave it out). */
   host?: SimMachine;
+  /** Power rank for comparing two towers (Mentor / Jump Start): a module's core grade, a legacy tower's age. */
   tiles: Int32Array;           // lane tiles within range (computeTiles)
   aim: SimEnemy | null;        // last main target, for turning the head
   bd: number; br: number;      // Rally boost received (damage / rate fractions), strongest wins

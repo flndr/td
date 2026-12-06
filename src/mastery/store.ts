@@ -208,7 +208,8 @@ export function replaceBuild(b: MachineBuild, undoable = true): void {
 
 // ---------- presets ----------
 let playTimer: ReturnType<typeof setTimeout> | undefined;
-const STEP_MS = 85;
+/** Time per node of a playback: brisk, and no build takes much longer than five seconds. */
+const stepMs = (nodes: number): number => Math.max(60, Math.min(150, 5200 / Math.max(1, nodes)));
 
 export function presetBuild(p: PresetBuild): MachineBuild { return { level: p.level, worldAge: p.worldAge, nodes: [...p.nodes] }; }
 
@@ -258,7 +259,7 @@ export function playPreset(p: PresetBuild, reducedMotion: boolean): void {
     const next = buy(build.value, id);
     if (next) { build.value = next; markFresh([id]); }
     playing.value = { preset: st.preset, done: st.done + 1 };
-    playTimer = setTimeout(step, STEP_MS);
+    playTimer = setTimeout(step, stepMs(st.preset.nodes.length));
   };
   playTimer = setTimeout(step, 420);
 }

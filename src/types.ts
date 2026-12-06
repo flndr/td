@@ -2,6 +2,7 @@
 // and the app shell + UI (main.ts, ui/). Units: distances in tiles, time in seconds, angles in radians.
 // Add fields if you need them; do not rename or remove existing ones without telling the lead.
 import type { SoundName, PlayOptions } from './audio';
+import type { NodeId } from './mastery/contract';
 
 export type TowerId = 'shooter' | 'bombard' | 'snare' | 'storm' | 'marksman' | 'plague' | 'rally' | 'treasury';
 export type EnemyId = 'mite' | 'runner' | 'swarmling' | 'brute' | 'shield' | 'splitter' | 'healer' | 'boss';
@@ -188,31 +189,116 @@ export interface Tower {
   link: number;                  // id of a tower this one draws a tether to (Rally Champion), -1 = none
   // ---- the machine container (mastery rework, stage 0b; concept/docs/MASTERY_BUILD_PLAN.md 2.0, 2.1) ----
   /** The machine this tower is a module of. The simulation sets it on every tower it builds or restores;
-   *  optional so fixtures and fakes need not. Today every machine has exactly one module (its `main`). */
+   *  optional so fixtures and fakes need not. A legacy machine (old API) has exactly one module. */
   host?: Machine;
+  /** Stage 1: core grade 0..5 (shown I..VI) of a machine's module = core nodes its machine owns in this lane
+   *  minus 1; its power step, as `age` is a legacy tower's. Undefined for a legacy tower. For a module `age` and
+   *  `form` only say how it LOOKS (they follow the machine's frame) and `lv`, `ageUps`, `pendingPicks` stay 0. */
+  grade?: number;
 }
 
 /** Mastery node id (`spine:...`, `tier:...`, `syn:...`): the typed NodeId lives in src/mastery/contract.ts. */
 export type NodeIdString = string;
 
 /**
- * A machine: the one thing that stands on a tile (mastery rework; MASTERY_BUILD_PLAN.md 2.0). Its modules are
- * Towers (one per installed mastery), all on the machine's tile. Stage 0b: every tower the old API builds is a
- * "legacy" machine with exactly one module, and the fields that belong to the tree are neutral (level 0, no
- * nodes, spent 0). Owned and mutated by the simulation; read-only for everyone else.
+ * A machine: the one thing that stands on a tile (mastery rework; MASTERY_BUILD_PLAN.md 2.0, MASTERY.md).
+ * Its modules are Towers, one per installed mastery, all on the machine's tile; each fires by itself.
+ * Two kinds:
+ *  - a machine built with buildMachine(): it has a level (bought with gold: buyLevel), mastery points
+ *    (min(level, the level cap of the world age)) and the nodes it bought with them (buyNode). A lane's first
+ *    core node installs that mastery as a module; further core nodes raise the module's `grade`; tier nodes are
+ *    the module's ability tiers (`paths`); synergy nodes are owned (their effects come in stage 3).
+ *  - a legacy machine (`legacy` true): what the old API's build() makes. Exactly one module, upgraded through
+ *    tracks, age steps and picks as before; level 0, no points, no nodes.
+ * A Machine IS a MachineBuild of src/mastery/model.ts ({ level, worldAge, nodes }): pass it to canBuy, cost,
+ * pointsLeft, routeTo, nextNode, canRefund ... of the model for every legality, price and "why not" question.
+ * Owned and mutated by the simulation; read-only for everyone else.
  */
 export interface Machine {
-  id: number;                    // a legacy machine has its module's id (ids stay what they were before machines)
+  id: number;                    // its own id (a legacy machine has its module's id)
   c: number; r: number;          // tile column / row
   x: number; y: number;          // centre in tiles (c + 0.5, r + 0.5)
-  level: number;                 // machine level = mastery points earned (0 for a legacy machine)
-  /** Gold put into the machine itself (its levels). A module's own gold is in Tower.spent, which is where the
-   *  old API books everything: for sale and move prices use the machine's whole gold (Game.machineGold). */
+  legacy: boolean;               // built by the old API: one module with tracks; none of the tree applies
+  level: number;                 // levels bought, overdrive levels included (a new machine has 1; legacy: 0)
+  /** World age the tree sees: index into MASTERY_RULES.worldAges (0 Industrial, 1 Modern, 2 Future), from the
+   *  game's world age (GameApi.masteryAge). Gates the grade columns and sets the level cap. */
+  worldAge: number;
+  points: number;                // mastery points it has now: min(level, level cap of worldAge, pointCap)
+  pointsLeft: number;            // points not spent on nodes
+  overdrive: number;             // levels above the level cap of worldAge: power, no point until the cap rises
+  /** Gold put into the machine. buildMachine machines: everything (placing and levels); each module's
+   *  Tower.spent is then its share of it (by points in its lane). Legacy: 0, the gold is in the module's
+   *  Tower.spent. Either way GameApi.machineGold(m) is the machine's whole gold. */
   spent: number;
-  nodes: readonly NodeIdString[]; // mastery nodes owned, in buy order (empty for a legacy machine)
+  nodes: readonly NodeId[];      // mastery nodes owned, in the order they were bought (empty for legacy)
   modules: readonly Tower[];     // installed modules in install order; every one has host === this machine
-  main: Tower | null;            // the main module (the first installed); null for a machine without modules
+  /** The main module: the lane with the most points spent in it (the first installed when equal); null for a
+   *  machine without modules. towerAt() returns it. */
+  main: Tower | null;
   frame: AgeIx;                  // the machine's frame (looks): the world age, kept in step by the simulation
+  mode: TargetMode;              // the machine's targeting control (setMachineMode); a new weapon takes it
+}
+
+/** What a machine did, for visuals and sound (FxSink.machineEvent). */
+export type MachineEvent = 'place' | 'level' | 'node' | 'refund' | 'sell' | 'move';
+
+/** Price of placing one more machine (GameApi.machineQuote). */
+export interface MachineQuote {
+  ok: boolean;                   // false when the game is over or the board holds MAX_MACHINES machines
+  cost: number;                  // gold: the price of level 1 x MACHINE_PRICE_GROWTH per machine on the board
+  afford: boolean;               // ok && gold >= cost
+  machines: number;              // machines that count for the price (legacy machines do not)
+}
+
+/** Quote for machine levels (GameApi.levelQuote). count is 1, 5, 10 or Infinity ("max"). */
+export interface LevelQuote {
+  levels: number;                // levels current gold buys of `count` (0 if none)
+  cost: number;                  // their price together; the price of ONE level when levels is 0
+  fullCost: number;              // the same before a Parts Depot's discount (the panel strikes it through)
+  toLevel: number;               // the machine's level after buying them
+  points: number;                // mastery points those levels give at once
+  overdrive: number;             // how many of them are overdrive levels (their points come when the cap rises)
+}
+
+/** Quote for one mastery node on one machine (GameApi.nodeQuote). The reasons a node cannot be bought, in
+ *  words, come from the model: canBuy(machine, node).reasons and reasonText (src/mastery/model.ts). */
+export interface NodeQuote {
+  known: boolean;                // the node exists in the tree
+  owned: boolean;
+  ok: boolean;                   // can be bought now (requirements, world age and points)
+  cost: number;                  // points it costs this machine (an install's price depends on lanes run); owned: what a refund returns
+  pointsLeft: number;            // the machine's unspent points
+  refundable: boolean;           // owned and nothing owned depends on it
+  refundPause: number;           // seconds the machine's weapons would stand still after refunding it (0 inside the undo window)
+}
+
+/** What a node would change, for its card (GameApi.nodeOffer). */
+export interface NodeOffer {
+  node: NodeId;
+  kind: 'core' | 'tier' | 'synergy';
+  mastery: TowerId;              // its lane (a synergy: its first lane)
+  /** The module it changes; null when it would install one (grade-I core node) or the lane is not installed. */
+  module: Tower | null;
+  tierId: TierIdString | null;   // tier nodes
+  numbers: string;               // tier nodes: the card's number line in this machine's real values ('' otherwise)
+  before: StatView | null;       // the module as it is (null when it is not installed)
+  after: StatView | null;        // the module with this node (a new module's stats for an install); null for synergies
+}
+
+/** Panel readout of a machine (GameApi.machineView; allocates: UI only). */
+export interface MachineView {
+  level: number;
+  levelCap: number;              // level cap of the world age: levels past it are overdrive
+  pointCap: number;
+  points: number; pointsSpent: number; pointsLeft: number; overdrive: number;
+  levelMul: number;              // damage and payout multiplier of its levels: (1 + perLevel.damagePct / 100) ^ level
+  gold: number;                  // gold in the machine (machineGold)
+  sellValue: number;
+  patron: number;                // level-price multiplier from a Parts Depot nearby (1 = none)
+  nextLevel: number;             // gold for the next level (after discounts)
+  /** One entry per installed mastery, in install order. */
+  lanes: { mastery: TowerId; module: Tower; grade: number; points: number; main: boolean }[];
+  synergies: NodeId[];           // synergy nodes owned
 }
 
 export interface Enemy {
@@ -328,6 +414,10 @@ export interface FxSink {
    * The renderer maps tier ids to visuals and draws a generic ring in the family colour for ids it does not know.
    */
   ability(tier: TierIdString, x: number, y: number, x1: number, y1: number, r: number, src: Tower | null): void;
+  /** Added in stage 1 (optional: old sinks need not have it): a machine was placed, levelled, bought or
+   *  refunded `node`, was sold or moved. Module events still come through towerEvent: 'place' when a mastery is
+   *  installed, 'upgrade' when its grade rises, 'pick' when it gains a tier, 'sell' when it goes. */
+  machineEvent?(m: Machine, kind: MachineEvent, node?: NodeId): void;
 }
 
 export type SfxSink = (name: SoundName, opts?: PlayOptions) => void;
@@ -537,10 +627,48 @@ export interface GameApi extends RenderState {
   moveMachine?(m: Machine, c: number, r: number): boolean;
   machineSwapQuote?(a: Machine, b: Machine): MoveQuote;
   swapMachines?(a: Machine, b: Machine): boolean;
+
+  // ---------- machines with a mastery tree (stage 1; MASTERY.md, src/mastery/contract.ts rules 1-6) ----------
+  // Legality and prices in points come from the one tree model (src/mastery/model.ts); a Machine can be passed
+  // to its functions as a MachineBuild. Everything below refuses a legacy machine (false / 0 / a quote that
+  // buys nothing), and the old upgrade / advance / pick refuse a module of a buildMachine machine.
+  /** World age the tree sees now: index into MASTERY_RULES.worldAges (0 Industrial, 1 Modern, 2 Future), i.e.
+   *  the game's world age counted from the Industrial Age (earlier ages count as 0). */
+  readonly masteryAge?: number;
+  /** Price of one more machine. */
+  machineQuote?(): MachineQuote;
+  /** Places an empty machine on a free building tile: level 1, one point, no module yet. Null if the tile is
+   *  not free, the gold is short, or the board is full of machines. */
+  buildMachine?(c: number, r: number): Machine | null;
+  levelQuote?(m: Machine, count: number): LevelQuote;
+  /** Buys up to `count` levels (as many as the gold allows); returns the levels bought. Levels have no end:
+   *  past the level cap they are overdrive levels. */
+  buyLevel?(m: Machine, count: number): number;
+  nodeQuote?(m: Machine, node: NodeId): NodeQuote;
+  /** Spends points on a node. A lane's grade-I core node installs the mastery as a new module; a further core
+   *  node raises that module's grade; a tier node gives the module its next tier; a synergy node is owned.
+   *  False (nothing changes) when the model refuses it. */
+  buyNode?(m: Machine, node: NodeId): boolean;
+  /** Takes a node back (rule 5: nothing owned may depend on it); its points return at once. Refunding a lane's
+   *  grade-I core node removes the module. The machine's weapons then stand still for REFUND_PAUSE seconds per
+   *  refunded node (REFUND_PAUSE_MAX at most), unless the node was bought within the last UNDO_WINDOW seconds. */
+  refundNode?(m: Machine, node: NodeId): boolean;
+  /** Card numbers for a node on this machine: the module it changes, before and after. Null for an unknown node. */
+  nodeOffer?(m: Machine, node: NodeId): NodeOffer | null;
+  /** The module of a mastery on a machine, or null. */
+  moduleOf?(m: Machine, mastery: TowerId): Tower | null;
+  /** Targeting for the whole machine: sets m.mode and the mode of every weapon module that offers it
+   *  (modes(module)); one weapon's own mode is still set with setMode(module, mode). */
+  setMachineMode?(m: Machine, mode: TargetMode): void;
+  /** Modes the machine's control offers: every mode any of its weapons offers ([] = no weapon to aim). */
+  machineModes?(m: Machine): TargetMode[];
+  machineView?(m: Machine): MachineView;
 }
 
 /** One tower in a RunSave. */
 export interface TowerSave {
+  /** Stage 1: core grade 0..5 of a buildMachine machine's module; absent for a legacy tower. */
+  grade?: number;
   id: number; type: TowerId; c: number; r: number; lv: [number, number, number]; spent: number; mode: TargetMode;
   age: number; ageUps: number; paths: [number, number, number]; pendingPicks: number; lastPick: number; lastPickWave: number;
   kills: number; dealt: number; born: number; advancedAt: number; cd: number; charge: number; angle: number;
@@ -549,6 +677,10 @@ export interface TowerSave {
 }
 /** One machine in a RunSave (version 2 on). Its modules are entries of RunSave.towers, named by id. */
 export interface MachineSave {
+  /** Stage 1: false for a buildMachine machine (restored by replaying `nodes` through the tree model); absent
+   *  or true for a legacy machine. */
+  legacy?: boolean;
+  mode?: TargetMode;
   id: number; c: number; r: number; level: number; spent: number; frame: number;
   nodes: NodeIdString[];
   /** Ids of its modules in RunSave.towers, in install order. */

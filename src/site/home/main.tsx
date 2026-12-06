@@ -220,7 +220,7 @@ function Pairs() {
 const U = 10;                // one sub-column
 const LANE_W = 4 * U;        // spine and three paths
 const GAP = 8;
-const ROW = 26;
+const ROW = 32;
 const TOP = 30;
 const W = L.length * LANE_W + (L.length - 1) * GAP;
 const H = TOP + 6 * ROW + 6;

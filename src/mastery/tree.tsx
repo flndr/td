@@ -132,7 +132,7 @@ function NodeView({ n, g, st, mode, hit, sel, onRoute, isFresh, isNext, price, b
   }
   const br = big ? 7.5 : 6.4;
   const bo = r * 0.74 + (n.kind === 'core' ? 1 : 0);
-  const lines = g.name ? nameLines(n.name, g.name.max > 60 ? 13 : 10) : null;
+  const lines = g.name ? nameLines(n.name, g.name.max > 60 ? 13 : 8) : null;
   return (
     <g class={cls} style={style} transform={`translate(${g.x} ${g.y})`} role="button" tabIndex={0} data-id={n.id}
       aria-label={`${nodeLabel(n.id)}${n.kind === 'core' ? ', ' + n.name : ''}, ${lane.title}. ${stateWords(n, st, b)}`}

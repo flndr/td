@@ -97,7 +97,7 @@ const COLUMNS: Spec = {
   rCore: 18, rTier: 14, rSyn: 13, hit: 30,
 };
 /** Width a name beside a socket may take, and its line height. */
-export const NAME_WIDTH = 52;
+export const NAME_WIDTH = 50;
 export const NAME_LINE = 12;
 /** Font size of those names (viewBox units, about CSS px at phone width: the tree is drawn 360 wide). */
 export const NAME_SIZE = 11;

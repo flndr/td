@@ -72,6 +72,34 @@ export const PAIRS_SUPPORT: readonly PairDef[] = [
       'Contract Kill: its gun always shoots the enemy worth the most gold in range; that kill pays +50%.',
       'Brass Rain: at a full tally every kill showers casings: enemies within 1 tile are Gilded +30% for 3 s.',
     ] },
+
+  // ---------------------------------------------------------------- Salvage + Arc (treasury + storm)
+  { a: 'treasury', b: 'storm', name: 'Arc Furnace',
+    line: 'Lightning that plates what it strikes in gold, and then comes back for the gold.',
+    fantasy: 'Every enemy its bolt touches walks on sparkling gold, a gilded enemy that dies throws a spark into its neighbour, and every so often one bolt forks to every gilded enemy on the board at once. It is fun because the gold shows you where the lightning will go next.',
+    ideas: [
+      'Tap the Furnace: each payout overcharges the next strike: it starts on two enemies at once.',
+      'Chain Yield: the further down the chain an enemy dies, the more it pays: +15% per jump before it.',
+      'Slag Puddles: enemies its lightning kills melt into a hot puddle for 3 s that burns what walks through.',
+      'Scrap Rods: wrecks of its kills stand as lightning rods for 3 s: chains jump through them for free.',
+      'Flash Smelt: a strike that kills 3 or more enemies at once makes the rig pay out on the spot.',
+      'Hot Furnace: each kill stokes it: +2% lightning damage a kill, up to +50%, cooling 5% a second.',
+      'Magnet Crane: its strikes magnetise wrecks: each kill within 3 tiles brings the next payout 0.2 s closer.',
+    ] },
+
+  // ---------------------------------------------------------------- Salvage + Cryo (treasury + snare)
+  { a: 'treasury', b: 'snare', name: 'Cold Storage', favourite: true,
+    line: 'It puts the richest enemy on ice, takes a toll at the door and liquidates the field.',
+    fantasy: 'With every payout one enemy snaps into a block of gold ice and bursts into coins if your weapons break it in time; everything else pays a toll just for walking in. It is fun because the rig points at the best target on the lane and dares you to kill it before it thaws.',
+    ideas: [
+      'Deep Shelf: wrecks that fall in its field keep: each raises the next payout by 2%, up to double.',
+      'Ice Block: a Frozen Asset that outlives its freeze drops its plating: Cracked 50% for 4 s.',
+      'Brine Tap: each pulse that catches 5 or more enemies brings the next payout 0.3 s closer.',
+      'Shard Dividend: an enemy that dies frozen shatters into coin shards that hit and gild 2 neighbours.',
+      'Impound: every 3rd Frozen Asset is lifted by the claw and set down 1 tile back up the lane.',
+      'Second Lot: the weapon that breaks a Frozen Asset gets a free shot at the next richest enemy.',
+      'Winter Stock: every enemy frozen during a wave adds 1% to that wave\'s Harvest, up to +50%.',
+    ] },
   // <<PAIRS>>
 ];
 

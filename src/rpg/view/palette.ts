@@ -46,12 +46,13 @@ export interface Style {
   tint2: Tint;
 }
 
-const cache = new Map<string, Style>();
+const caches = new Map<string, Map<string, Style>>();
 
 /** Style of a mechanic id or look ('' = the plain attack of `weapon`). */
 export function styleOf(name: string, weapon: WeaponId | null): Style {
-  const key = name + '|' + (weapon ?? '');
-  let s = cache.get(key);
+  let cache = caches.get(weapon ?? '');
+  if (!cache) { cache = new Map(); caches.set(weapon ?? '', cache); }
+  let s = cache.get(name);
   if (s) return s;
   const dot = name.indexOf('.');
   const head = dot > 0 ? name.slice(0, dot) : name;
@@ -64,22 +65,11 @@ export function styleOf(name: string, weapon: WeaponId | null): Style {
       : { fam: 's', w, tint: TINTS.purple, tint2: WEAPON_TINT[w] };
   } else {
     const w = (WEAPONS.includes(head) ? head : weapon ?? 'gunner') as WeaponId;
-    s = { fam: 'p', w, tint: WEAPON_TINT[w], tint2: WEAPON_TINT[w] };
+    // another weapon's own mechanic on this tower ('arc.charge' on a Gunner) is lent by its secondary mastery
+    s = weapon && w !== weapon
+      ? { fam: 's', w, tint: TINTS.purple, tint2: WEAPON_TINT[w] }
+      : { fam: 'p', w, tint: WEAPON_TINT[w], tint2: WEAPON_TINT[w] };
   }
-  cache.set(key, s);
-  return s;
-}
-
-/** rgba() from '#RRGGBB'. Cached: no allocation after the first call for a pair. */
-const rgbaCache = new Map<string, string>();
-export function rgba(hex: string, a: number): string {
-  const q = Math.round(Math.max(0, Math.min(1, a)) * 50);
-  const key = hex + q;
-  let s = rgbaCache.get(key);
-  if (!s) {
-    const n = parseInt(hex.slice(1), 16);
-    s = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${q / 50})`;
-    rgbaCache.set(key, s);
-  }
+  cache.set(name, s);
   return s;
 }

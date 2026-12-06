@@ -584,7 +584,8 @@ export class View implements Cam {
           g.globalAlpha = 0.35; g.strokeStyle = '#3D8BFF'; g.lineWidth = Math.max(2, S * 0.04);
           g.beginPath(); g.arc(X, Y, R * 0.9, 0, TAU); g.stroke();
         }
-        g.globalAlpha = this.crowd > 90 ? 0.4 + 0.6 * c : 1; g.strokeStyle = c > 0.8 ? '#F6FFFF' : '#8CEBFF'; g.lineWidth = Math.max(2, S * 0.04);
+        const many = this.crowd > 90;
+        g.globalAlpha = many ? 0.3 + 0.4 * c : 1; g.strokeStyle = c > 0.8 && !many ? '#F6FFFF' : '#8CEBFF'; g.lineWidth = Math.max(2, S * (many ? 0.022 : 0.04));
         g.beginPath(); g.arc(X, Y, R * 0.9, -Math.PI / 2, -Math.PI / 2 + c * TAU); g.stroke();
       }
     }
@@ -1098,7 +1099,7 @@ export class View implements Cam {
       g.strokeStyle = t.sheet.synergy ? '#FFD45A' : t.build.secondary ? '#C27CFF' : '#5CE8FF'; g.lineWidth = Math.max(1, Math.round(S * 0.018));
       hexPath(g, bx, by, br); g.stroke();
       g.font = this.badgeFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#EAF6FF';
-      g.fillText(String(t.level), bx, by + 1);
+      g.fillText(LEVEL_TEXT[t.level] ?? String(t.level), bx, by + 1);
       if (t.pointsFree > 0) {
         const px = bx + br * 0.85, py = by - br * 0.85, pr = Math.max(3, S * 0.045);
         const pul = 0.5 + 0.5 * Math.sin(now * 5 + t.id);
@@ -1192,6 +1193,8 @@ export class View implements Cam {
     for (let i = 0; i < n; i++) this.parts.emit(dark ? P_SMOKE_DARK : P_SMOKE, 0, x + (this.rnd() - 0.5) * size * 0.4, y + (this.rnd() - 0.5) * size * 0.4, z + this.rnd() * 0.1, (this.rnd() - 0.5) * 0.6, (this.rnd() - 0.5) * 0.6, 0.3 + this.rnd() * 0.3, 0.8 + this.rnd() * 0.6, size * (0.8 + this.rnd() * 0.5));
   }
 }
+
+const LEVEL_TEXT: string[] = Array.from({ length: 101 }, (_, i) => String(i));
 
 function facing(dx: number, dy: number, n: number): number {
   const a = Math.atan2(dy, dx);

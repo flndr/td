@@ -68,6 +68,9 @@ const STATS: StatDef[] = [
   { id: 'cannon.giant', label: 'Damage to elites and bosses', unit: '%', base: 0, conditional: true },
   { id: 'cannon.breachEvery', label: 'Shells per breaching round', base: 4, integer: true, min: 2, lowerIsBetter: true, conditional: true },
   { id: 'cannon.breachMult', label: 'Breaching round damage', unit: 'x', digits: 1, base: 3, conditional: true },
+  { id: 'cannon.aftershockDelay', label: 'Aftershock delay', unit: 's', digits: 1, base: 0.6, min: 0, lowerIsBetter: true, conditional: true },
+  { id: 'cannon.crackTime', label: 'Armour crack fades after', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
+  { id: 'cannon.plungeFree', label: 'Plunging Fire starts beyond', digits: 1, base: 8, min: 0, lowerIsBetter: true, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -76,7 +79,7 @@ const MECHANICS: MechanicDef[] = [
     stats: ['cannon.blast', 'cannon.blastRadius'] },
   { id: 'cannon.shockwave', name: 'Shockwave', text: 'Enemies caught in a blast are stunned for {cannon.stagger}.', stats: ['cannon.stagger'] },
   { id: 'cannon.knockback', name: 'Knockback', text: 'The blast pushes enemies {cannon.knock} back along their path.', stats: ['cannon.knock'] },
-  { id: 'cannon.aftershock', name: 'Aftershock', text: '0.6 s after impact the ground blasts again, with the same radius, for {cannon.aftershock} of the blast.', stats: ['cannon.aftershock'] },
+  { id: 'cannon.aftershock', name: 'Aftershock', text: '{cannon.aftershockDelay} after impact the ground blasts again, with the same radius, for {cannon.aftershock} of the blast.', stats: ['cannon.aftershock', 'cannon.aftershockDelay'] },
   { id: 'cannon.deadZone', name: 'Dead Zone', text: 'The barrel cannot drop low enough to fire at enemies closer than {cannon.minRange}.', stats: ['cannon.minRange'] },
   { id: 'cannon.bomblets', name: 'Bomblets',
     text: 'On impact the shell throws {cannon.bomblets} bomblets up to {cannon.scatter} around it. Each explodes for {cannon.bombletDamage} of the shell\'s damage within {cannon.bombletRadius}.',
@@ -84,9 +87,9 @@ const MECHANICS: MechanicDef[] = [
   { id: 'cannon.airburst', name: 'Airburst', text: 'The shell explodes over the thickest part of the group near its target, up to {cannon.airburstReach} away from it.', stats: ['cannon.airburstReach'] },
   { id: 'cannon.resplit', name: 'Second Breakup', text: '{cannon.resplit} of bomblets split again into two bomblets of half damage before they land.', stats: ['cannon.resplit'] },
   { id: 'cannon.crack', name: 'Armour Crack',
-    text: 'Each shell cracks its target: it takes {cannon.crack} more damage from every tower per stack, up to {cannon.crackStacks} stacks. Stacks fade 4 s after the last hit.',
-    stats: ['cannon.crack', 'cannon.crackStacks'] },
-  { id: 'cannon.plunge', name: 'Plunging Fire', text: 'Shells gain {cannon.plunge} damage for every range unit they fly beyond 8.', stats: ['cannon.plunge'] },
+    text: 'Each shell cracks its target: it takes {cannon.crack} more damage from every tower per stack, up to {cannon.crackStacks} stacks. Stacks fade {cannon.crackTime} after the last hit.',
+    stats: ['cannon.crack', 'cannon.crackStacks', 'cannon.crackTime'] },
+  { id: 'cannon.plunge', name: 'Plunging Fire', text: 'Shells gain {cannon.plunge} damage for every range unit they fly beyond {cannon.plungeFree}.', stats: ['cannon.plunge', 'cannon.plungeFree'] },
   { id: 'cannon.spotter', name: 'Spotter', text: 'Targets the enemy with the most health in range instead of the one furthest along the path.', stats: [] },
   { id: 'cannon.breach', name: 'Breaching Round', text: 'Every {cannon.breachEvery}th shell at the same target deals {cannon.breachMult} damage.', stats: ['cannon.breachEvery', 'cannon.breachMult'] },
   { id: 'cannon.heavyArtillery', name: 'Heavy Artillery', text: 'One huge shell at a time: a crater-wide blast that stuns everything it hits.', stats: ['cannon.blastRadius', 'cannon.stagger'] },
@@ -97,7 +100,8 @@ const MECHANICS: MechanicDef[] = [
 /* ---------- primary tree p:cannon (61 points: root 1, paths 15 each, keystones 5 each) ---------- */
 
 const SPEC = 'p:cannon/spec';
-const keystoneReqs = (path: string): Req[] => [inPath(path, 8), { level: RULES.keystoneLevel }];
+// 7 points in the path + 5 for the keystone: a level 12 tower can own it (the data fix).
+const keystoneReqs = (path: string): Req[] => [inPath(path, 7), { level: RULES.keystoneLevel }];
 
 const PRIMARY: NodeDef[] = [
   node(ROOT, 'mechanic', 'Cannon', 'cannon', { col: 2.5, row: 0 },
@@ -152,9 +156,12 @@ const PRIMARY: NodeDef[] = [
     { text: '50% of bomblets split again into two bomblets of half damage', mods: [{ stat: 'cannon.resplit', op: 'add', value: 50 }] },
   ], [1, 1], [{ node: 'p:cannon/extra-bomblets' }], { grants: ['cannon.resplit'] }),
   node('p:cannon/cluster-cannon', 'keystone', 'Cluster Cannon', 'split', { col: 2.5, row: 6, path: 'cluster' }, [{
-    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points, they scatter 50% wider, fire rate +25%. The shell itself deals x0.65 damage',
+    // Bomblets are a share of the shell, so the shell's x0.65 would shrink them too: x1.54 on their share
+    // (1 / 0.65) keeps their damage what it was before it. The charge goes into the bomblets, not out of them.
+    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points and x1.54 (the charge goes into the bomblets: they hit as hard as before the shell\'s x0.65), they scatter 50% wider, fire rate +25%. The shell itself deals x0.65 damage',
     mods: [
       { stat: 'cannon.bomblets', op: 'add', value: 4 }, { stat: 'cannon.bombletDamage', op: 'add', value: 10 },
+      { stat: 'cannon.bombletDamage', op: 'mul', value: 1.54 },
       { stat: 'cannon.scatter', op: 'mul', value: 1.5 }, { stat: 'rate', op: 'pct', value: 25 },
       { stat: 'damage', op: 'mul', value: 0.65 },
     ],
@@ -209,47 +216,49 @@ const SEC_STATS: StatDef[] = [
 ];
 
 const SEC_MECHANICS: MechanicDef[] = [
-  { id: 'cannon.explosion', name: 'Explosions', text: 'Explosions set off by this tower deal {cannon.payload} of the hit that set them off to every enemy within {cannon.radius}.', stats: ['cannon.payload', 'cannon.radius'] },
-  { id: 'cannon.concussion', name: 'Concussion', text: 'Explosions stun the enemies they hit for {cannon.concussion}.', stats: ['cannon.concussion'] },
-  { id: 'cannon.volatile', name: 'Volatile', text: 'Enemies this tower kills explode for {cannon.deathBlast} of their max health within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.radius'] },
-  { id: 'cannon.shortFuse', name: 'Short Fuse', text: 'Build-ups that end in a detonation need {cannon.fuse} of their normal amount.', stats: ['cannon.fuse'] },
-  { id: 'cannon.shapedCharge', name: 'Shaped Charge', text: 'Explosions are smaller and harder, and also hit the enemy that set them off.', stats: ['cannon.payload', 'cannon.radius'] },
-  { id: 'cannon.chainReaction', name: 'Chain Reaction', text: 'An enemy killed by an explosion explodes too, up to {cannon.chainLinks} links in a row.', stats: ['cannon.chainLinks'] },
+  // The mastery acts on the explosions it ADDS (what its pairing sets off), never on a weapon's own blast (a shell's,
+  // a missile's); Volatile acts on every enemy the tower kills.
+  { id: 'cannon.explosion', name: 'Explosions', text: 'Explosions this mastery adds (the ones its pairing sets off, never the weapon\'s own blast) deal {cannon.payload} of the hit that set them off to every enemy within {cannon.radius}.', stats: ['cannon.payload', 'cannon.radius'] },
+  { id: 'cannon.concussion', name: 'Concussion', text: 'Explosions this mastery adds stun the enemies they hit for {cannon.concussion}.', stats: ['cannon.concussion'] },
+  { id: 'cannon.volatile', name: 'Volatile', text: 'Every enemy this tower kills, by any of its attacks, explodes for {cannon.deathBlast} of its max health within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.radius'] },
+  { id: 'cannon.shortFuse', name: 'Short Fuse', text: 'Build-ups that end in a detonation need {cannon.fuse} of their normal amount: a Gunner\'s count to the next explosive round, a Beam\'s pressure before a rupture. A Missile Launcher, a Railgun and an Arc build up nothing, so it does nothing there.', stats: ['cannon.fuse'] },
+  { id: 'cannon.shapedCharge', name: 'Shaped Charge', text: 'Explosions this mastery adds are smaller and harder, and also hit the enemy that set them off.', stats: ['cannon.payload', 'cannon.radius'] },
+  { id: 'cannon.chainReaction', name: 'Chain Reaction', text: 'An enemy killed by one of this mastery\'s explosions (an added explosion, a death explosion or a link) explodes too, up to {cannon.chainLinks} links in a row.', stats: ['cannon.chainLinks'] },
 ];
 
 const SEC_SPEC = 's:cannon/spec';
 const SECONDARY: NodeDef[] = [
   node('s:cannon/gateway', 'gateway', 'Cannon Mastery', 'gateway', { col: 2.5, row: 0 },
-    [{ text: 'Opens the Cannon mastery: impact and detonation. What it does at once depends on the tower\'s weapon' }],
+    [{ text: 'Opens the Cannon mastery: impact and detonation. What it does at once depends on the tower\'s weapon; its nodes act on the explosions it adds, not on the weapon\'s own blast' }],
     [RULES.gateway.cost], [{ level: RULES.gateway.level }], { grants: ['cannon.explosion'] }),
   // Impact: bigger, harder explosions that stun enemies. 6 points.
   attr('s:cannon/payload', 'Payload', 'blast', { col: 1, row: 1, path: 'impact' },
-    'cannon.payload', 'add', 10, 'Explosion damage', ' points of the hit', [{ node: 's:cannon/gateway' }]),
+    'cannon.payload', 'add', 10, 'Explosion damage', ' points of the hit (explosions this mastery adds)', [{ node: 's:cannon/gateway' }]),
   attr('s:cannon/wide-charges', 'Wide Charges', 'radius', { col: 0.5, row: 2, path: 'impact' },
-    'cannon.radius', 'pct', 15, 'Explosion radius', '%', [{ node: 's:cannon/payload' }], 2),
+    'cannon.radius', 'pct', 15, 'Explosion radius', '% (explosions this mastery adds)', [{ node: 's:cannon/payload' }], 2),
   node('s:cannon/concussion', 'mechanic', 'Concussion', 'stagger', { col: 1.5, row: 3, path: 'impact' }, [
-    { text: 'Explosions stun the enemies they hit for 0.4 s', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.4 }] },
+    { text: 'Explosions this mastery adds stun the enemies they hit for 0.4 s', mods: [{ stat: 'cannon.concussion', op: 'add', value: 0.4 }] },
   ], [1], [{ node: 's:cannon/payload' }], { grants: ['cannon.concussion'] }),
   // Detonation: things blow up on death and after a build-up. 6 points.
   node('s:cannon/volatile', 'mechanic', 'Volatile', 'blast', { col: 4, row: 1, path: 'detonation' }, [
-    { text: 'Enemies this tower kills explode for 10% of their max health around them', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 10 }] },
+    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 10% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 10 }] },
   ], [2], [{ node: 's:cannon/gateway' }], { grants: ['cannon.volatile'] }),
   attr('s:cannon/unstable', 'Unstable Mix', 'overload', { col: 4.5, row: 2, path: 'detonation' },
     'cannon.deathBlast', 'add', 5, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
   node('s:cannon/short-fuse', 'mechanic', 'Short Fuse', 'cooldown', { col: 3.5, row: 3, path: 'detonation' }, [
-    { text: 'Build-ups that end in a detonation need 15% less', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -15 }] },
-    { text: 'Build-ups that end in a detonation need 30% less', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -30 }] },
+    { text: 'Build-ups that end in a detonation need 15% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -15 }] },
+    { text: 'Build-ups that end in a detonation need 30% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -30 }] },
   ], [1, 1], [{ node: 's:cannon/gateway' }], { grants: ['cannon.shortFuse'] }),
   // Keystones: 4 points each, one of the two.
   node('s:cannon/shaped-charge', 'keystone', 'Shaped Charge', 'focus', { col: 1, row: 4 }, [{
-    text: 'Explosions deal x2 damage and also hit the enemy that set them off. Explosion radius x0.5',
+    text: 'Explosions this mastery adds deal x2 damage and also hit the enemy that set them off. Explosion radius x0.5',
     mods: [{ stat: 'cannon.payload', op: 'mul', value: 2 }, { stat: 'cannon.radius', op: 'mul', value: 0.5 }],
   }], [4], [{ tree: S, points: 6 }, { level: RULES.keystoneLevel }], {
     exclusive: SEC_SPEC, grants: ['cannon.shapedCharge'],
     tradeoff: 'Explosions cover half the radius: fewer enemies around the target are caught.',
   }),
   node('s:cannon/chain-reaction', 'keystone', 'Chain Reaction', 'chain', { col: 4, row: 4 }, [{
-    text: 'An enemy killed by an explosion explodes too, up to 3 links in a row. Explosion damage x0.75',
+    text: 'An enemy killed by one of this mastery\'s explosions explodes too, up to 3 links in a row. Explosion damage x0.75',
     mods: [{ stat: 'cannon.chainLinks', op: 'add', value: 3 }, { stat: 'cannon.payload', op: 'mul', value: 0.75 }],
   }], [4], [{ tree: S, points: 6 }, { level: RULES.keystoneLevel }], {
     exclusive: SEC_SPEC, grants: ['cannon.chainReaction'],
@@ -281,13 +290,13 @@ export const WEAPON: WeaponDef = {
 /* ---------- pairings: the Cannon as PRIMARY ---------- */
 // Every pairing tree has the game's shape: three hybrid nodes in row 0, one per Cannon path, each needing 4 points
 // in that path and 3 in the secondary tree; two exclusive keystones side by side in row 2, each needing level 20,
-// 10 points in p:cannon, 6 in the secondary tree and 4 in the pairing tree. Every pairing reads or changes the
+// 8 points in p:cannon, 4 in the secondary tree and 3 in the pairing tree (the data fix: a level 20 tower can own one). Every pairing reads or changes the
 // secondary tree's shared numbers (beam.lockTime, arc.jumps, gunner.windUp, missile.seekReach, railgun.passes ...).
 
 const hyReqs = (path: string, secondary: TreeId): Req[] => [inPath(path, 4), { tree: secondary, points: 3 }];
 const hkReqs = (pair: PairId): Req[] => [
-  { level: RULES.hybridKeystoneLevel }, { tree: P, points: 10 },
-  { tree: `s:${pair.split('+')[1]}` as TreeId, points: 6 }, { tree: `x:${pair}`, points: 4 },
+  { level: RULES.hybridKeystoneLevel }, { tree: P, points: 8 },
+  { tree: `s:${pair.split('+')[1]}` as TreeId, points: 4 }, { tree: `x:${pair}`, points: 3 },
 ];
 
 /* cannon+beam: Thermal Lance (owner's catalogue). Shells embed energy emitters that keep burning. An emitter holds
@@ -377,12 +386,15 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
     { id: 'cannon+arc.relay', label: 'Relay explosion', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'cannon+arc.stormJumps', label: 'Storm Front jumps', base: 0, integer: true, min: 0, conditional: true },
     { id: 'cannon+arc.capEvery', label: 'Shells per capacitor shell', base: 4, integer: true, min: 2, lowerIsBetter: true, conditional: true },
+    { id: 'cannon+arc.relayRadius', label: 'Relay explosion radius', digits: 1, base: 2, min: 0, conditional: true },
+    // Linear: the k-th jump of an arc deals (1 - k x loss) of the arc's damage.
+    { id: 'cannon+arc.stormLoss', label: 'Storm Front loss per jump', unit: '%', base: 20, min: 0, max: 100, lowerIsBetter: true, conditional: true },
   ],
   mechanics: [
     { id: 'cannon+arc.shrapnel', name: 'Conductive Shrapnel', text: 'Every blast throws arcs at {arc.jumps} enemies outside it, up to {arc.jumpRange} away; each takes {arc.jumpShare} of the shell\'s damage.', stats: ['arc.jumps', 'arc.jumpRange', 'arc.jumpShare'] },
-    { id: 'cannon+arc.relay', name: 'Relay Explosion', text: 'An enemy struck by an arc explodes for {cannon+arc.relay} of the shell\'s damage within 2.', stats: ['cannon+arc.relay'] },
+    { id: 'cannon+arc.relay', name: 'Relay Explosion', text: 'An enemy struck by an arc explodes for {cannon+arc.relay} of the shell\'s damage within {cannon+arc.relayRadius}.', stats: ['cannon+arc.relay', 'cannon+arc.relayRadius'] },
     { id: 'cannon+arc.grounding', name: 'Grounding', text: 'Arcs stun the enemies they strike for {arc.shockTime}, as discharges do.', stats: ['arc.shockTime'] },
-    { id: 'cannon+arc.stormFront', name: 'Storm Front', text: 'Each arc jumps on {cannon+arc.stormJumps} more times to new enemies within {arc.jumpRange}, losing 20% of its damage per jump.', stats: ['cannon+arc.stormJumps', 'arc.jumpRange'] },
+    { id: 'cannon+arc.stormFront', name: 'Storm Front', text: 'Each arc jumps on {cannon+arc.stormJumps} more times to new enemies within {arc.jumpRange}; each jump deals {cannon+arc.stormLoss} of the arc\'s damage less than the one before.', stats: ['cannon+arc.stormJumps', 'arc.jumpRange', 'cannon+arc.stormLoss'] },
     { id: 'cannon+arc.capacitor', name: 'Capacitor Shell', text: 'Every {cannon+arc.capEvery}th shell throws its arcs; the other shells throw none.', stats: ['cannon+arc.capEvery'] },
   ],
   nodes: [
@@ -398,7 +410,7 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
       { text: 'Arcs per blast +2, jump damage +20 points', mods: [{ stat: 'arc.jumps', op: 'add', value: 2 }, { stat: 'arc.jumpShare', op: 'add', value: 20 }] },
     ], [2, 2], hyReqs('siege', 's:arc')),
     node('x:cannon+arc/storm-front', 'hybridKeystone', 'Storm Front', 'chain', { col: 1.5, row: 2 }, [{
-      text: 'Each arc jumps on 3 more times to new enemies, losing 20% per jump. Blast radius x0.6',
+      text: 'Each arc jumps on 3 more times to new enemies, each jump dealing 20% of the arc\'s damage less than the one before. Blast radius x0.6',
       mods: [{ stat: 'cannon+arc.stormJumps', op: 'add', value: 3 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
     }], [5], hkReqs(CS), {
       exclusive: 'x:cannon+arc/keystone', grants: ['cannon+arc.stormFront'],
@@ -439,11 +451,12 @@ const AUTOLOADER: PairDef = {
     { id: 'cannon+gunner.rattle', label: 'Rattle stun', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
     { id: 'cannon+gunner.salvo', label: 'Shells per salvo', base: 1, integer: true, min: 1 },
     { id: 'cannon+gunner.hammerMult', label: 'Hammer shell damage', unit: 'x', digits: 1, base: 0, min: 0, conditional: true },
+    { id: 'cannon+gunner.hammerRadius', label: 'Hammer shell blast radius', unit: 'x', digits: 1, base: 2, min: 0, conditional: true },
   ],
   mechanics: [
     { id: 'cannon+gunner.rattle', name: 'Rattle', text: 'Every {gunner.nth}th blast on the same enemy stuns it for {cannon+gunner.rattle}.', stats: ['gunner.nth', 'cannon+gunner.rattle'] },
-    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The cannon fires salvos of {cannon+gunner.salvo} shells at the same target.', stats: ['cannon+gunner.salvo'] },
-    { id: 'cannon+gunner.hammer', name: 'Hammer Cycle', text: 'Every {gunner.nth}th shell in a row is a hammer shell: {cannon+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and twice the blast radius.', stats: ['gunner.nth', 'cannon+gunner.hammerMult', 'gunner.countPower'] },
+    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The cannon fires its shells in salvos of {cannon+gunner.salvo} at the same target.', stats: ['cannon+gunner.salvo'] },
+    { id: 'cannon+gunner.hammer', name: 'Hammer Cycle', text: 'Every {gunner.nth}th shell in a row is a hammer shell: {cannon+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and {cannon+gunner.hammerRadius} the blast radius.', stats: ['gunner.nth', 'cannon+gunner.hammerMult', 'cannon+gunner.hammerRadius', 'gunner.countPower'] },
   ],
   nodes: [
     node('x:cannon+gunner/rattle', 'hybrid', 'Rattle', 'stagger', { col: 0.5, row: 0 }, [
@@ -457,7 +470,7 @@ const AUTOLOADER: PairDef = {
       { text: 'Every 4th shell (the hit counter) is fired twice' },
     ], [3], hyReqs('siege', 's:gunner'), { grants: ['gunner.count'] }),
     node('x:cannon+gunner/rolling-barrage', 'hybridKeystone', 'Rolling Barrage', 'rate', { col: 1.5, row: 2 }, [{
-      text: 'Fires salvos of 3 lighter shells: fire rate x2.2, damage x0.5, blast radius x0.8',
+      text: 'Fires its shells in salvos of 3: fire rate x2.2, damage x0.5, blast radius x0.8',
       mods: [
         { stat: 'cannon+gunner.salvo', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 2.2 },
         { stat: 'damage', op: 'mul', value: 0.5 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.8 },
@@ -555,18 +568,20 @@ const PENETRATOR_SHELLS: PairDef = {
     { id: 'cannon+railgun.channel', label: 'Explosion at each pierced enemy', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'cannon+railgun.kinetic', label: 'Blast damage per enemy pierced', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'cannon+railgun.innerBlast', label: 'Blast inside the target', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'cannon+railgun.channelRadius', label: 'Blast Channel radius', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'cannon+railgun.tunnelDelay', label: 'Tunnel explosion delay', unit: 's', digits: 1, base: 0.4, min: 0, lowerIsBetter: true, conditional: true },
   ],
   mechanics: [
-    { id: 'cannon+railgun.pierce', name: 'Penetrator Shells', text: 'Shells pierce up to {railgun.passes} enemies: the first takes full damage, each after it {railgun.passLoss} less. The shell explodes at the last enemy it reaches.', stats: ['railgun.passes', 'railgun.passLoss'] },
-    { id: 'cannon+railgun.channel', name: 'Blast Channel', text: 'Every enemy the shell pierces explodes for {cannon+railgun.channel} of the shell\'s damage within 2.', stats: ['cannon+railgun.channel'] },
+    { id: 'cannon+railgun.pierce', name: 'Penetrator Shells', text: 'Shells pierce up to {railgun.passes} enemies and fly on to explode at the next one they reach: the first enemy takes full damage, each after it {railgun.passLoss} less.', stats: ['railgun.passes', 'railgun.passLoss'] },
+    { id: 'cannon+railgun.channel', name: 'Blast Channel', text: 'Every enemy the shell pierces explodes for {cannon+railgun.channel} of the shell\'s damage within {cannon+railgun.channelRadius}.', stats: ['cannon+railgun.channel', 'cannon+railgun.channelRadius'] },
     { id: 'cannon+railgun.kinetic', name: 'Kinetic Core', text: 'The final blast gains {cannon+railgun.kinetic} damage for every enemy the shell pierced.', stats: ['cannon+railgun.kinetic'] },
-    { id: 'cannon+railgun.tunnel', name: 'Tunnel Shell', text: 'Shells fly the whole range and pierce everything; each enemy they pierced explodes 0.4 s later with the full blast.', stats: [] },
+    { id: 'cannon+railgun.tunnel', name: 'Tunnel Shell', text: 'Shells fly the whole range and pierce everything; each enemy they pierced explodes {cannon+railgun.tunnelDelay} later with the full blast.', stats: ['cannon+railgun.tunnelDelay'] },
     { id: 'cannon+railgun.breach', name: 'Breaching Charge', text: 'Shells bury into the target and explode inside it: the target also takes {cannon+railgun.innerBlast} of the blast, and the blast is thrown forward behind it.', stats: ['cannon+railgun.innerBlast'] },
   ],
   nodes: [
     node('x:cannon+railgun/blast-channel', 'hybrid', 'Blast Channel', 'blast', { col: 0.5, row: 0 }, [
-      { text: 'Every enemy the shell pierces explodes for 20% of its damage', mods: [{ stat: 'cannon+railgun.channel', op: 'add', value: 20 }] },
-      { text: 'Every enemy the shell pierces explodes for 40% of its damage', mods: [{ stat: 'cannon+railgun.channel', op: 'add', value: 40 }] },
+      { text: 'Every enemy the shell pierces explodes for 20% of its damage within 2', mods: [{ stat: 'cannon+railgun.channel', op: 'add', value: 20 }] },
+      { text: 'Every enemy the shell pierces explodes for 40% of its damage within 2', mods: [{ stat: 'cannon+railgun.channel', op: 'add', value: 40 }] },
     ], [3, 3], hyReqs('heavy', 's:railgun'), { grants: ['cannon+railgun.channel'] }),
     node('x:cannon+railgun/hardened-tip', 'hybrid', 'Hardened Tip', 'pierce', { col: 2.5, row: 0 }, [
       { text: 'Shells pierce 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] },

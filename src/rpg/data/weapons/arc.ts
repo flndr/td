@@ -15,10 +15,13 @@
 //   arc.jumpShare     50    damage each jump carries, in % of the discharge or hit it comes from.
 //   arc.shockTime     0     stun a discharge puts on the charged enemy, in seconds (from the Shock node).
 //   arc.conductShare  0     % of a hit's charge that each jump also leaves on the enemy it reaches.
-//   arc.cascadeDepth  0     how many discharges may set one another off in a row (Runaway Current keystone).
+//   arc.cascadeDepth  0     how many MORE discharges may follow the first in a row (Runaway Current, Thunderstorm).
+//   arc.dischargeGuard 1    seconds before the same enemy can discharge again (per tower).
+// On a Beam a hit is a tick (10 a second, each a tenth of its Damage, which is per second): beam+arc scales the
+// charge per hit x0.1 so that a discharge (a share of the whole Damage) is worth what it is on a Gunner.
 // Mechanics (grant them from your gateway or nodes; the tree's own nodes grant the last four):
-//   arc.charge        hits build charge; a full enemy discharges and the discharge jumps (the usual gateway).
-//   arc.jump          every hit jumps on directly (for primaries that hit rarely and hard).
+//   arc.charge        hits build charge; a full enemy discharges and the discharge jumps. EVERY pairing's gateway
+//                     grants it (the data fix), so the Charge path and Conduction work on every primary.
 //   arc.shock         discharges stun.
 //   arc.conduction    jumps spread charge, so charge propagates through a crowd.
 //   arc.chainReaction a jump that fills an enemy's charge makes it discharge too.
@@ -54,6 +57,7 @@ const PRIMARY_STATS: StatDef[] = [
   { id: 'arc.linkDamage', label: 'Link damage per second', unit: '%', conditional: true },
   { id: 'arc.linkMax', label: 'Links at once', integer: true, min: 0, conditional: true },
   { id: 'arc.sparkShare', label: 'Death spark damage', unit: '%', conditional: true },
+  { id: 'arc.ionizeTime', label: 'Ionized duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
 ];
 
 const PRIMARY_MECHANICS = [
@@ -89,8 +93,8 @@ const PRIMARY_MECHANICS = [
   },
   {
     id: 'arc.ionizeMark', name: 'Ionized',
-    text: "A bolt's first target takes +{arc.ionize}% damage from this tower for 3 s.",
-    stats: ['arc.ionize'],
+    text: "A bolt's first target takes +{arc.ionize}% damage from this tower for {arc.ionizeTime}.",
+    stats: ['arc.ionize', 'arc.ionizeTime'],
   },
   {
     id: 'arc.highVoltage', name: 'High Voltage',
@@ -167,7 +171,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'damage', op: 'mul', value: 0.75 },
       ],
     }],
-    cost: [5], requires: [{ tree: 'p:arc', path: 'chain', points: 8 }, { level: 12 }], exclusive: SPEC,
+    cost: [5], requires: [{ tree: 'p:arc', path: 'chain', points: 7 }, { level: 12 }], exclusive: SPEC,
     grants: ['arc.chainLightning'],
     tradeoff: 'The first target takes a quarter less damage: weaker against a lone strong enemy.',
   },
@@ -221,7 +225,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'arc.chainJumps', op: 'mul', value: 0.5 },
       ],
     }],
-    cost: [5], requires: [{ tree: 'p:arc', path: 'voltage', points: 8 }, { level: 12 }], exclusive: SPEC,
+    cost: [5], requires: [{ tree: 'p:arc', path: 'voltage', points: 7 }, { level: 12 }], exclusive: SPEC,
     grants: ['arc.stun', 'arc.highVoltage'],
     tradeoff: 'Fires 30% slower and loses half its jumps: it no longer clears crowds and breaks single tough enemies.',
   },
@@ -277,7 +281,7 @@ const PRIMARY: NodeDef[] = [
       ],
     }],
     cost: [5],
-    requires: [{ tree: 'p:arc', path: 'network', points: 8 }, { node: 'p:arc/static-link' }, { level: 12 }],
+    requires: [{ tree: 'p:arc', path: 'network', points: 7 }, { node: 'p:arc/static-link' }, { level: 12 }],
     exclusive: SPEC, grants: ['arc.teslaNetwork'],
     tradeoff: 'Its bolts are slower and weaker: the network does the killing, so fast enemies that leave range escape it.',
   },
@@ -295,19 +299,16 @@ const SECONDARY_STATS: StatDef[] = [
   { id: 'arc.shockTime', label: 'Discharge stun', unit: 's', digits: 1, base: 0, conditional: true },
   { id: 'arc.conductShare', label: 'Charge passed by jumps', unit: '%', base: 0, min: 0, max: 100, conditional: true },
   // Capped at 5, or one discharge could clear a screen by itself.
-  { id: 'arc.cascadeDepth', label: 'Discharges in a row', base: 0, integer: true, min: 0, max: 5, conditional: true },
+  { id: 'arc.cascadeDepth', label: 'Discharges in a row after the first', base: 0, integer: true, min: 0, max: 5, conditional: true },
+  // Loop guard of every discharge, whoever sets it off (the Arc implementer's DISCHARGE_GUARD).
+  { id: 'arc.dischargeGuard', label: 'Discharge guard per enemy', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
 ];
 
 const SECONDARY_MECHANICS = [
   {
     id: 'arc.charge', name: 'Charge and Discharge',
-    text: "Each hit adds {arc.chargePerHit} charge to the enemy. At {arc.chargeMax} it discharges: {arc.discharge}% of the tower's damage to it, then {arc.jumps} jumps to enemies within {arc.jumpRange}, each with {arc.jumpShare}% of the discharge.",
-    stats: ['arc.chargePerHit', 'arc.chargeMax', 'arc.discharge', 'arc.jumps', 'arc.jumpRange', 'arc.jumpShare'],
-  },
-  {
-    id: 'arc.jump', name: 'Jumping Hits',
-    text: "Every hit jumps on to {arc.jumps} enemies within {arc.jumpRange}, one after another, each jump with {arc.jumpShare}% of the hit's damage.",
-    stats: ['arc.jumps', 'arc.jumpRange', 'arc.jumpShare'],
+    text: "Each hit adds {arc.chargePerHit} charge to the enemy. At {arc.chargeMax} it discharges: {arc.discharge}% of the tower's damage to it, then {arc.jumps} jumps to enemies within {arc.jumpRange}, each with {arc.jumpShare}% of the discharge. An enemy discharges at most once every {arc.dischargeGuard}.",
+    stats: ['arc.chargePerHit', 'arc.chargeMax', 'arc.discharge', 'arc.jumps', 'arc.jumpRange', 'arc.jumpShare', 'arc.dischargeGuard'],
   },
   {
     id: 'arc.shock', name: 'Shock',
@@ -321,7 +322,7 @@ const SECONDARY_MECHANICS = [
   },
   {
     id: 'arc.chainReaction', name: 'Runaway Current',
-    text: 'An enemy whose charge a jump fills discharges at once. Up to {arc.cascadeDepth} discharges can set one another off.',
+    text: 'An enemy whose charge a jump fills discharges at once: after the first discharge, up to {arc.cascadeDepth} more can follow in a row.',
     stats: ['arc.cascadeDepth', 'arc.conductShare'],
   },
   {
@@ -378,7 +379,7 @@ const SECONDARY_NODES: NodeDef[] = [
   {
     id: 's:arc/runaway-current', kind: 'keystone', name: 'Runaway Current', glyph: 'chain', path: 'conduction', col: 4, row: 4,
     ranks: [{
-      text: 'Jumps leave +50% of a hit\'s charge; an enemy a jump fills discharges at once, up to 3 in a row. Discharge damage -30%',
+      text: 'Jumps leave +50% of a hit\'s charge; an enemy a jump fills discharges at once, up to 3 discharges in a row after the first. Discharge damage -30%',
       mods: [
         { stat: 'arc.conductShare', op: 'add', value: 50 },
         { stat: 'arc.cascadeDepth', op: 'add', value: 3 },
@@ -436,12 +437,12 @@ export const WEAPON: WeaponDef = {
 
 // Every pairing tree has the game's shape: three hybrid nodes in row 0, one per Arc path, each needing 4 points
 // in that path and 3 in the secondary tree; the exclusive keystones side by side in row 2, each needing level 20,
-// 10 points in p:arc, 6 in the secondary tree and 4 in the pairing tree. Every pairing reads or changes the
+// 8 points in p:arc, 4 in the secondary tree and 3 in the pairing tree (the data fix: a level 20 tower can own one). Every pairing reads or changes the
 // secondary tree's shared numbers (cannon.payload, beam.lockTime, gunner.nth, missile.seekReach, railgun.passes ...).
 type ArcOther = 'gunner' | 'cannon' | 'missile' | 'railgun' | 'beam';
 const pairReqs = (other: ArcOther, path: string): NodeDef['requires'] => [{ tree: 'p:arc', path, points: 4 }, { tree: `s:${other}`, points: 3 }];
 const hkReqs = (other: ArcOther): NodeDef['requires'] => [
-  { level: 20 }, { tree: 'p:arc', points: 10 }, { tree: `s:${other}`, points: 6 }, { tree: `x:arc+${other}`, points: 4 },
+  { level: 20 }, { tree: 'p:arc', points: 8 }, { tree: `s:${other}`, points: 4 }, { tree: `x:arc+${other}`, points: 3 },
 ]; // level 20 = RULES.hybridKeystoneLevel
 
 // Arc + Cannon, the owner's Cascade Detonation. The final explosion is a Cannon mastery explosion: its damage is
@@ -478,8 +479,8 @@ const ARC_CANNON: PairDef = {
     },
     {
       id: 'arc+cannon.finalCharge', name: 'Final Charge',
-      text: 'Jumps deal little damage and store it all: the final explosion carries {arc+cannon.perJump} per jump.',
-      stats: ['arc+cannon.perJump', 'cannon.radius'],
+      text: 'Jumps deal {arc.chainShare} of the hit; the final explosion carries {arc+cannon.perJump} per jump.',
+      stats: ['arc.chainShare', 'arc+cannon.perJump', 'cannon.radius'],
     },
     {
       id: 'arc+cannon.loop', name: 'Detonation Loop',
@@ -565,6 +566,7 @@ const ARC_BEAM: PairDef = {
     { id: 'arc+beam.tetherDamage', label: 'Tether damage per second', unit: '%', base: 20, min: 0, conditional: true },
     { id: 'arc+beam.lockDamage', label: 'Tether bonus at full Lock', unit: '%', base: 100, min: 0, conditional: true },
     { id: 'arc+beam.snap', label: 'Snap damage', unit: '%', base: 0, min: 0, conditional: true },
+    { id: 'arc+beam.snapStun', label: 'Snap stun', unit: 's', digits: 1, base: 0.5, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -589,8 +591,8 @@ const ARC_BEAM: PairDef = {
     },
     {
       id: 'arc+beam.snapLine', name: 'Snap Line',
-      text: 'A tether at full Lock (after {beam.lockTime}) snaps: {arc+beam.snap} of the tower\'s damage to both ends at once, and both are stunned for 0.5 s.',
-      stats: ['arc+beam.snap', 'beam.lockTime'],
+      text: 'A tether at full Lock (after {beam.lockTime}) snaps: {arc+beam.snap} of the tower\'s damage to both ends at once, and both are stunned for {arc+beam.snapStun}.',
+      stats: ['arc+beam.snap', 'arc+beam.snapStun', 'beam.lockTime'],
     },
   ],
   nodes: [
@@ -667,6 +669,8 @@ const ARC_GUNNER: PairDef = {
     { id: 'arc+gunner.stackShare', label: 'Jump damage per stack', unit: '%', base: 4, min: 0, conditional: true },
     { id: 'arc+gunner.stackMax', label: 'Most stacks', base: 5, integer: true, min: 0, conditional: true },
     { id: 'arc+gunner.stackHold', label: 'Stacks kept after switching', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+    { id: 'arc+gunner.hammerMult', label: 'Hammer bolt damage', unit: 'x', digits: 1, base: 4, min: 0, conditional: true },
+    { id: 'arc+gunner.hammerJumps', label: 'Hammer bolt extra jumps', base: 2, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -681,8 +685,8 @@ const ARC_GUNNER: PairDef = {
     },
     {
       id: 'arc+gunner.hammer', name: 'Hammer Bolt',
-      text: 'Every {gunner.nth}th bolt is a hammer: x4 damage, scaled by the repeat damage ({gunner.countPower}), and 2 more jumps.',
-      stats: ['gunner.nth', 'gunner.countPower'],
+      text: 'Every {gunner.nth}th bolt is a hammer: {arc+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and {arc+gunner.hammerJumps} more jumps.',
+      stats: ['gunner.nth', 'arc+gunner.hammerMult', 'arc+gunner.hammerJumps', 'gunner.countPower'],
     },
     {
       id: 'arc+gunner.scatter', name: 'Scatter Volley',
@@ -763,6 +767,8 @@ const ARC_MISSILE: PairDef = {
   stats: [
     { id: 'arc+missile.sparkBlast', label: 'Spark explosion', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'arc+missile.swarm', label: 'Sparks per bolt', base: 0, integer: true, min: 0, conditional: true },
+    { id: 'arc+missile.sparkRadius', label: 'Spark explosion radius', digits: 1, base: 2, min: 0, conditional: true },
+    { id: 'arc+missile.swarmJumps', label: 'Jumps per swarm spark', base: 1, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -777,13 +783,13 @@ const ARC_MISSILE: PairDef = {
     },
     {
       id: 'arc+missile.warhead', name: 'Warhead Sparks',
-      text: 'A spark explodes where it lands: {arc+missile.sparkBlast} of its damage to enemies within 2.',
-      stats: ['arc+missile.sparkBlast'],
+      text: 'A spark explodes where it lands: {arc+missile.sparkBlast} of its damage to enemies within {arc+missile.sparkRadius}.',
+      stats: ['arc+missile.sparkBlast', 'arc+missile.sparkRadius'],
     },
     {
       id: 'arc+missile.hunterSwarm', name: 'Hunter Swarm',
-      text: 'Every bolt also launches {arc+missile.swarm} homing sparks at other enemies within {missile.seekReach}, each with {missile.carryDamage} of the hit; each starts its own chain of 1 jump.',
-      stats: ['arc+missile.swarm', 'missile.seekReach', 'missile.carryDamage'],
+      text: 'Every bolt also launches {arc+missile.swarm} homing sparks at other enemies within {missile.seekReach}, each with {missile.carryDamage} of the hit; each starts its own chain of {arc+missile.swarmJumps} jump(s).',
+      stats: ['arc+missile.swarm', 'arc+missile.swarmJumps', 'missile.seekReach', 'missile.carryDamage'],
     },
     {
       id: 'arc+missile.relentless', name: 'Relentless Bolt',
@@ -800,8 +806,8 @@ const ARC_MISSILE: PairDef = {
     {
       id: 'x:arc+missile/warhead-sparks', kind: 'hybrid', name: 'Warhead Sparks', glyph: 'blast', col: 0.5, row: 0,
       ranks: [
-        { text: 'Sparks explode on landing for 40% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 40 }] },
-        { text: 'Sparks explode on landing for 80% of their damage around them', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 80 }] },
+        { text: 'Sparks explode on landing for 40% of their damage within 2', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 40 }] },
+        { text: 'Sparks explode on landing for 80% of their damage within 2', mods: [{ stat: 'arc+missile.sparkBlast', op: 'add', value: 80 }] },
       ],
       cost: [3, 3], requires: pairReqs('missile', 'chain'),
       grants: ['arc+missile.warhead'],
@@ -861,9 +867,9 @@ const ARC_RAILGUN: PairDef = {
   name: 'Lancing Arc',
   text: 'Each jump becomes a straight lance of lightning. It pierces the enemies on the line between its two ends, not only the one it jumps to.',
   role: 'Chains that rake a packed lane, hitting enemies between the jumps.',
-  bullets: ['Jumps pierce the enemies on their line', 'Best on narrow, crowded lanes', 'Lances weaken what they pierce'],
+  bullets: ['Jumps strike the enemies on their line', 'Best on narrow, crowded lanes', 'Lances weaken what they pierce'],
   gateway: {
-    text: "Every jump also pierces up to 2 enemies on the line between its two ends, each taking 40% of the jump's damage (60% lost)",
+    text: "Every jump is a lance: it also strikes up to 2 enemies standing on the line between its two ends, each taking 40% of the jump's damage (60% lost)",
     mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }, { stat: 'railgun.passLoss', op: 'add', value: 30 }],
     grants: ['arc+railgun.lance'],
   },
@@ -871,7 +877,7 @@ const ARC_RAILGUN: PairDef = {
   mechanics: [
     {
       id: 'arc+railgun.lance', name: 'Lancing Arc',
-      text: "Every jump pierces up to {railgun.passes} enemies on its line, each taking the jump's damage less {railgun.passLoss}.",
+      text: "Every jump is a lance: it also strikes up to {railgun.passes} enemies standing on the line between its two ends, each taking the jump's damage less {railgun.passLoss}.",
       stats: ['railgun.passes', 'railgun.passLoss'],
     },
     {

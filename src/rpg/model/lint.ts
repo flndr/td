@@ -24,6 +24,13 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const BUDGETS = { primary: [55, 65], secondary: [16, 20], pairing: [10, 14] } as const;
 /** Points a reachability plan may spend: a tower at the level cap. */
 export const REACH_POINTS = 40;
+/** The data fix (concept/docs/TOWER_RPG_DATAFIX.md): requirements that make the stated levels true. A
+ *  specialization keystone (5 points) needs 7 points in its path, so a level 12 tower can own it; a hybrid keystone
+ *  (5 points) needs 8 in the primary tree, 4 in the secondary tree (the gateway's 2 count) and 3 in the pairing
+ *  tree, so a level 20 tower that took the gateway at level 8 can own it. No hybrid node asks more than its
+ *  keystone does. */
+export const KEYSTONE_PATH_POINTS = 7;
+export const HYBRID_KEYSTONE_POINTS = { primary: 8, secondary: 4, pairing: 3 } as const;
 
 export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
   const errors = Object.fromEntries(LINT_CHECKS.map((c) => [c, [] as string[]])) as Record<LintCheck, string[]>;
@@ -111,8 +118,8 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
     if (k.exclusive !== `p:${w}/spec`) errors.keystones.push(`${id}: exclusive group must be 'p:${w}/spec'`);
     if (k.path !== p.id) errors.keystones.push(`${id}: path must be '${p.id}'`);
     const pr = k.requires?.find((r): r is Extract<Req, { tree: TreeId }> => 'tree' in r && r.tree === `p:${w}` && r.path === p.id);
-    if (!pr) errors.keystones.push(`${id}: needs { tree: 'p:${w}', path: '${p.id}', points: 8 }`);
-    else if (pr.points !== 8) warnings.push(`${id}: needs ${pr.points} points in its path (README: 8)`);
+    if (!pr) errors.keystones.push(`${id}: needs { tree: 'p:${w}', path: '${p.id}', points: ${KEYSTONE_PATH_POINTS} }`);
+    else if (pr.points !== KEYSTONE_PATH_POINTS) errors.keystones.push(`${id}: needs ${pr.points} points in its path (README: ${KEYSTONE_PATH_POINTS}, so that a level ${cat.rules.keystoneLevel} tower can own it)`);
     if (!k.tradeoff) warnings.push(`${id}: no tradeoff text`);
   }
   const specs = W.primary.filter((n) => n.exclusive === `p:${w}/spec`);
@@ -252,8 +259,181 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
     for (const n of p.nodes) reach(() => M.newBuild(w, level), n);
   }
 
+  /* reachability at the stated level (the data fix, concept/docs/TOWER_RPG_DATAFIX.md): the cheapest legal route to
+   * a keystone fits in the points of the level it needs. A specialization keystone (level 12) has 12 points; a
+   * hybrid keystone (level 20) has 20, the gateway (bought at level 8) included. */
+  const routes = cheapestRoutes(cat, w);
+  const ppl = cat.rules.pointsPerLevel;
+  for (const p of PATHS[w]) {
+    const id = `p:${w}/${p.keystone}`;
+    const pts = routes.get(id);
+    if (pts === undefined) errors.reachability.push(`${id}: no route found`);
+    else if (pts > cat.rules.keystoneLevel * ppl) errors.reachability.push(`${id}: its cheapest route costs ${pts} points, more than a level ${cat.rules.keystoneLevel} tower has (${cat.rules.keystoneLevel * ppl})`);
+  }
+  for (const p of pairs) {
+    if (isStub(p.secondary)) continue;
+    for (const n of p.nodes.filter((x) => x.kind === 'hybridKeystone')) {
+      const pts = routes.get(n.id);
+      if (pts === undefined) errors.reachability.push(`${n.id}: no route found`);
+      else if (pts > cat.rules.hybridKeystoneLevel * ppl) errors.reachability.push(`${n.id}: its cheapest route costs ${pts} points, more than a level ${cat.rules.hybridKeystoneLevel} tower has (${cat.rules.hybridKeystoneLevel * ppl})`);
+    }
+  }
+
   lintGameRules(cat, w, errors, warnings);
   return { errors, warnings, budgets };
+}
+
+/* ================================================================================================================
+ * Cheapest routes (exact). For every node of a weapon's file: the fewest points a tower must spend to own its first
+ * rank, counting the gateway (2 points) for secondary and pairing nodes and never the free root. Requirements are
+ * checked when a node's first rank is bought, as the model does. Primary and secondary trees are searched over
+ * every legal set of purchases (breadth first by points spent); a pairing node is priced from the cheapest primary
+ * and secondary spending that meets its points requirements, plus the cheapest hybrid purchases that meet a
+ * keystone's pairing requirement.
+ * ================================================================================================================ */
+
+interface TreeState { spent: number; ranks: Int8Array; path: Record<string, number>; total: number }
+
+/** Every legal state of one tree up to `limit` points (breadth first), and the cheapest cost of each node. */
+function searchTree(nodes: NodeDef[], tree: TreeId, start: { owned: NodeDef[]; spent: number }, limit: number, cost0: (n: NodeDef) => number[]) {
+  const idx = new Map(nodes.map((n, i) => [n.id, i]));
+  const free = new Set(start.owned.map((n) => n.id));
+  const best = new Map<string, number>();
+  const states: TreeState[] = [];
+  const seen = new Set<string>();
+  const init = new Int8Array(nodes.length);
+  for (const n of start.owned) init[idx.get(n.id)!] = 1;
+  const pathOf = (r: Int8Array, freeAll: boolean) => {
+    const path: Record<string, number> = {};
+    let total = 0;
+    nodes.forEach((n, i) => {
+      if (!r[i] || (free.has(n.id) && !freeAll)) return;
+      const c = cost0(n).slice(0, r[i]).reduce((a, b) => a + b, 0);
+      total += c;
+      if (n.path) path[n.path] = (path[n.path] ?? 0) + c;
+    });
+    return { path, total };
+  };
+  // The gateway counts as points in its tree; the free root does not.
+  const countFree = tree.startsWith('s:');
+  const buckets: Int8Array[][] = Array.from({ length: limit + 1 }, () => []);
+  buckets[start.spent].push(init);
+  seen.add(init.join(''));
+  for (const n of start.owned) best.set(n.id, start.spent);
+  for (let spent = start.spent; spent <= limit; spent++) {
+    for (const r of buckets[spent]) {
+      const { path, total } = pathOf(r, countFree);
+      states.push({ spent, ranks: r, path, total });
+      nodes.forEach((n, i) => {
+        if (r[i] >= n.ranks.length || free.has(n.id)) return;
+        const c = cost0(n)[r[i]];
+        if (r[i] > 0 && spent + c > limit) return;
+        if (r[i] === 0) {
+          if (n.exclusive && nodes.some((o, j) => j !== i && r[j] > 0 && o.exclusive === n.exclusive)) return;
+          for (const q of n.requires ?? []) {
+            if ('node' in q) { const j = idx.get(q.node); if (j === undefined || r[j] < (q.rank ?? 1)) return; }
+            else if ('tree' in q) {
+              if (q.tree !== tree) return; // a primary or secondary node only requires its own tree (the lint says so)
+              if ((q.path ? path[q.path] ?? 0 : total) < q.points) return;
+            }
+          }
+        }
+        // The first rank is priced even past the search limit (its requirements are met here); a keystone (an
+        // exclusive node) ends a route: nothing cheaper is ever bought through it.
+        if (r[i] === 0 && !(best.get(n.id)! <= spent + c)) best.set(n.id, spent + c);
+        if (n.exclusive || spent + c > limit) return;
+        const next = r.slice();
+        next[i]++;
+        const key = next.join('');
+        if (seen.has(key)) return;
+        seen.add(key);
+        buckets[spent + c].push(next);
+      });
+    }
+    buckets[spent] = [];
+  }
+  return { best, states };
+}
+
+/** The cheapest route, in points, to every node of weapon `w`'s file (its p and s trees and its pairings). */
+export function cheapestRoutes(cat: Catalog, w: WeaponId): Map<string, number> {
+  const out = new Map<string, number>();
+  const W = cat.weapons[w];
+  if (!W) return out;
+  const gw = cat.rules.gateway.cost;
+  // How far to search a tree: the largest points requirement on it anywhere in the catalogue, plus one.
+  const allNodes = [...Object.values(cat.weapons).flatMap((x) => (x ? [...x.primary, ...x.secondary.nodes] : [])), ...Object.values(cat.pairs).flatMap((p) => p?.nodes ?? [])];
+  const deepest = (tree: TreeId) => allNodes.reduce((m, n) => Math.max(m, ...(n.requires ?? []).map((q) => ('tree' in q && q.tree === tree ? q.points : 0))), 0);
+  const primaryOf = (x: WeaponId) => {
+    const P = cat.weapons[x]!;
+    const root = P.primary.filter((n) => n.row === 0);
+    return searchTree(P.primary, `p:${x}`, { owned: root, spent: 0 }, Math.max(9, deepest(`p:${x}`) + 1), (n) => n.cost);
+  };
+  const secondaryOf = (x: WeaponId) => {
+    const S = cat.weapons[x]!;
+    const g = S.secondary.nodes[0];
+    return searchTree(S.secondary.nodes, `s:${x}`, { owned: [g], spent: gw }, Math.max(gw + 7, deepest(`s:${x}`) + 1), (n) => (n === g ? [gw] : n.cost));
+  };
+  const P = primaryOf(w);
+  for (const [id, pts] of P.best) out.set(id, pts);
+  const S = secondaryOf(w);
+  for (const [id, pts] of S.best) out.set(id, pts);
+  // Cheapest spending in a tree that meets a set of points requirements ({ path?, points }).
+  const minIn = (states: TreeState[], reqs: { path?: string; points: number }[]) => {
+    let m = Infinity;
+    for (const s of states) if (s.spent < m && reqs.every((q) => (q.path ? s.path[q.path] ?? 0 : s.total) >= q.points)) m = s.spent;
+    return m;
+  };
+  for (const p of Object.values(cat.pairs)) {
+    if (!p || p.primary !== w || !cat.weapons[p.secondary] || cat.weapons[p.secondary]!.stub) continue;
+    const Ss = secondaryOf(p.secondary).states;
+    const reqsOf = (n: NodeDef) => {
+      const pr: { path?: string; points: number }[] = [];
+      const sr: { path?: string; points: number }[] = [];
+      let xr = 0;
+      let ok = true;
+      for (const q of n.requires ?? []) {
+        if ('tree' in q) {
+          if (q.tree === `p:${w}`) pr.push({ path: q.path, points: q.points });
+          else if (q.tree === `s:${p.secondary}`) sr.push({ path: q.path, points: q.points });
+          else if (q.tree === `x:${p.id}`) xr = Math.max(xr, q.points);
+          else ok = false;
+        } else if ('node' in q) ok = false; // the layout check forbids node requirements in pairing trees
+      }
+      if (!sr.length) sr.push({ points: gw }); // the pairing tree opens with the gateway
+      return { pr, sr, xr, ok };
+    };
+    const hybrids = p.nodes.filter((n) => n.kind === 'hybrid');
+    for (const n of hybrids) {
+      const { pr, sr, ok } = reqsOf(n);
+      if (ok) out.set(n.id, n.cost[0] + minIn(P.states, pr) + minIn(Ss, sr));
+    }
+    // Every way to buy ranks of the hybrid nodes (each up to its last rank), with its cost and requirements.
+    type Combo = { x: number; pr: { path?: string; points: number }[]; sr: { path?: string; points: number }[] };
+    let combos: Combo[] = [{ x: 0, pr: [], sr: [] }];
+    for (const h of hybrids) {
+      const { pr, sr, ok } = reqsOf(h);
+      if (!ok) continue;
+      const next: Combo[] = [];
+      for (const c of combos) for (let k = 0; k <= h.ranks.length; k++) {
+        if (k === 0) { next.push(c); continue; }
+        next.push({ x: c.x + h.cost.slice(0, k).reduce((a, b) => a + b, 0), pr: [...c.pr, ...pr], sr: [...c.sr, ...sr] });
+      }
+      combos = next.filter((c) => c.x <= 12);
+    }
+    for (const n of p.nodes.filter((x) => x.kind === 'hybridKeystone')) {
+      const { pr, sr, xr, ok } = reqsOf(n);
+      if (!ok) continue;
+      let m = Infinity;
+      for (const c of combos) {
+        if (c.x < xr) continue;
+        const v = c.x + minIn(P.states, [...pr, ...c.pr]) + minIn(Ss, [...sr, ...c.sr]);
+        if (v < m) m = v;
+      }
+      if (m < Infinity) out.set(n.id, m + n.cost[0]);
+    }
+  }
+  return out;
 }
 
 /* ================================================================================================================
@@ -400,6 +580,12 @@ function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, stri
     for (const n of p.nodes) n.ranks.forEach((r, i) => textCheck(`${n.id} rank ${i + 1}`, r.text, r.mods, xScope(p)));
     textCheck(`${p.id} gateway`, p.gateway.text, p.gateway.mods, xScope(p));
   }
+  // A mechanic text prints every number it states from a stat ({stat.id}): a number written into the sentence is a
+  // number no node can change and no screen can show (the data fix).
+  for (const m of [...W.mechanics, ...W.secondary.mechanics, ...pairs.flatMap((p) => p.mechanics)]) {
+    const bare = m.text.replace(/\{[^{}]+\}/g, '').match(/\d+(?:\.\d+)?/g);
+    if (bare) errors.texts.push(`mechanic ${m.id}: the number(s) ${bare.join(', ')} must be stats printed as {stat.id}: "${m.text}"`);
+  }
 
   /* vocabulary: one word per concept, British spelling, one style for rank texts, labels unique on a tower */
   const texts: [string, string][] = [];
@@ -446,14 +632,21 @@ function lintGameRules(cat: Catalog, w: WeaponId, errors: Record<LintCheck, stri
       if ((n.requires ?? []).some((r) => 'node' in r)) errors.layout.push(`${n.id}: hybrid nodes require points, not other nodes`);
       const kinds = (n.requires ?? []).flatMap((r) => ('tree' in r ? [r.tree] : []));
       if (!kinds.includes(`p:${w}`) || !kinds.includes(`s:${p.secondary}`)) errors.layout.push(`${n.id}: a hybrid node requires points in p:${w} and in s:${p.secondary}`);
+      // A hybrid node never asks more than the pairing's keystones: a level 20 tower on the keystone's route can buy it.
+      for (const r of n.requires ?? []) {
+        if (!('tree' in r)) continue;
+        if (r.tree === `p:${w}` && r.points > HYBRID_KEYSTONE_POINTS.primary) errors.layout.push(`${n.id}: needs ${r.points} points in p:${w}${r.path ? ` (${r.path})` : ''}; a hybrid node asks at most ${HYBRID_KEYSTONE_POINTS.primary}, as the keystones do`);
+        if (r.tree === `s:${p.secondary}` && r.points > HYBRID_KEYSTONE_POINTS.secondary) errors.layout.push(`${n.id}: needs ${r.points} points in s:${p.secondary}; a hybrid node asks at most ${HYBRID_KEYSTONE_POINTS.secondary}, as the keystones do`);
+      }
     }
     for (const n of hk) {
       if (n.row !== 2) errors.layout.push(`${n.id}: hybrid keystones sit side by side in row 2`);
       if (n.cost.length !== 1 || n.cost[0] !== 5) errors.layout.push(`${n.id}: a hybrid keystone costs [5]`);
       const r = n.requires ?? [];
       const has = (t: string, pts: number) => r.some((q) => 'tree' in q && q.tree === t && !q.path && q.points === pts);
-      if (!r.some((q) => 'level' in q && q.level === cat.rules.hybridKeystoneLevel) || !has(`p:${w}`, 10) || !has(`s:${p.secondary}`, 6) || !has(`x:${p.id}`, 4) || r.length !== 4)
-        errors.layout.push(`${n.id}: a hybrid keystone requires exactly level ${cat.rules.hybridKeystoneLevel}, 10 points in p:${w}, 6 in s:${p.secondary} and 4 in x:${p.id}`);
+      const K = HYBRID_KEYSTONE_POINTS;
+      if (!r.some((q) => 'level' in q && q.level === cat.rules.hybridKeystoneLevel) || !has(`p:${w}`, K.primary) || !has(`s:${p.secondary}`, K.secondary) || !has(`x:${p.id}`, K.pairing) || r.length !== 4)
+        errors.layout.push(`${n.id}: a hybrid keystone requires exactly level ${cat.rules.hybridKeystoneLevel}, ${K.primary} points in p:${w}, ${K.secondary} in s:${p.secondary} and ${K.pairing} in x:${p.id}`);
       if (!n.tradeoff) errors.layout.push(`${n.id}: a hybrid keystone has a tradeoff`);
     }
     const cols = hk.map((n) => n.col).sort((a, b) => a - b).join(',');

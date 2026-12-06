@@ -119,7 +119,7 @@ const MECHANICS = [
   },
   {
     id: 'missile.retarget', name: 'Pursuit Logic',
-    text: 'If its target dies before impact, a missile turns to the nearest enemy instead of exploding on empty ground, up to {missile.retargets} times.',
+    text: 'If its target dies before impact, a missile turns to the nearest enemy within range instead of exploding on empty ground, up to {missile.retargets} times.',
     stats: ['missile.retargets'],
   },
   {
@@ -139,7 +139,7 @@ const MECHANICS = [
   },
   {
     id: 'missile.hunt', name: 'Seeker Battery',
-    text: 'A missile that kills its target flies on to the nearest enemy with full damage, up to {missile.hunts} times.',
+    text: 'A missile that kills its target flies on to the nearest enemy within range with full damage, up to {missile.hunts} times.',
     stats: ['missile.hunts'],
   },
 ];
@@ -239,7 +239,7 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: `${P}/pursuit-logic`, kind: 'mechanic', name: 'Pursuit Logic', glyph: 'homing', path: 'seeker', col: 5, row: 1,
-    ranks: [{ text: 'If its target dies first, a missile turns to the nearest enemy instead of exploding on empty ground, up to 2 times', mods: [{ stat: 'missile.retargets', op: 'add', value: 2 }] }],
+    ranks: [{ text: 'If its target dies first, a missile turns to the nearest enemy within range instead of exploding on empty ground, up to 2 times', mods: [{ stat: 'missile.retargets', op: 'add', value: 2 }] }],
     cost: [1], requires: [{ node: ROOT }], grants: ['missile.retarget'],
   },
   {
@@ -279,7 +279,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'missile.blast', op: 'mul', value: 0.5 }, { stat: 'missile.spreadTargets', op: 'add', value: 3 },
       ],
     }],
-    cost: [5], requires: [{ tree: P, path: 'swarm', points: 8 }, KEY_LEVEL],
+    cost: [5], requires: [{ tree: P, path: 'swarm', points: 7 }, KEY_LEVEL],
     exclusive: `${P}/spec`, grants: ['missile.swarm', 'missile.spread'],
     tradeoff: 'Small warheads: each missile deals 60% less damage and its blast is half as wide, so armour blunts it most.',
   },
@@ -293,21 +293,21 @@ const PRIMARY: NodeDef[] = [
         { stat: 'missile.speed', op: 'mul', value: 0.6 },
       ],
     }],
-    cost: [5], requires: [{ tree: P, path: 'cruise', points: 8 }, KEY_LEVEL],
+    cost: [5], requires: [{ tree: P, path: 'cruise', points: 7 }, KEY_LEVEL],
     exclusive: `${P}/spec`, grants: ['missile.cruise'],
     tradeoff: 'Very slow fire and slow missiles: weak enemies are overkilled, and a rush of fast enemies slips past between launches.',
   },
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x1.25, crit chance +15%, crit damage +0.5x. Every hit marks (+10% damage taken). A missile that kills flies on to the next enemy with full damage, up to 2 times. No blast',
+      text: 'Seeker missiles: damage x1.25, crit chance +15%, crit damage +0.5x. Every hit marks (+10% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 2 times. No blast',
       mods: [
         { stat: 'damage', op: 'mul', value: 1.25 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 10 },
         { stat: 'missile.hunts', op: 'add', value: 2 },
       ],
     }],
-    cost: [5], requires: [{ tree: P, path: 'seeker', points: 8 }, KEY_LEVEL],
+    cost: [5], requires: [{ tree: P, path: 'seeker', points: 7 }, KEY_LEVEL],
     exclusive: `${P}/spec`, grants: ['missile.hunt', 'missile.mark'], revokes: ['missile.warhead'],
     tradeoff: 'No blast at all: seekers hit one enemy at a time and do nothing to the crowd around it.',
   },
@@ -332,7 +332,7 @@ const SECONDARY_STATS: StatDef[] = [
 const SECONDARY_MECHANICS = [
   {
     id: 'missile.redirect', name: 'Pursuit',
-    text: 'When its target dies before the attack lands, the attack turns to a new enemy within {missile.seekReach}, up to {missile.redirects} times. Nothing is wasted on empty ground.',
+    text: 'When its target dies before the attack lands, the attack turns to a new enemy within {missile.seekReach}, up to {missile.redirects} times. Nothing is wasted on empty ground. Attacks that land at once (a Railgun\'s, an Arc\'s, a Beam\'s) never turn: their pairing says what homing does there.',
     stats: ['missile.redirects', 'missile.seekReach'],
   },
   {
@@ -342,7 +342,7 @@ const SECONDARY_MECHANICS = [
   },
   {
     id: 'missile.overkillGuard', name: 'Overkill Guard',
-    text: 'An attack aimed at an enemy that the attacks already on their way will kill turns to another enemy.',
+    text: 'An attack aimed at an enemy that the attacks already on their way will kill turns to another enemy. Attacks that land at once (a Railgun\'s, an Arc\'s, a Beam\'s) have nothing on their way.',
     stats: [],
   },
   {
@@ -365,21 +365,21 @@ const SECONDARY_MECHANICS = [
 const SECONDARY: NodeDef[] = [
   {
     id: GATEWAY, kind: 'gateway', name: 'Missile Mastery', glyph: 'gateway', col: 2.5, row: 0,
-    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 8, once. What else homing does depends on the primary weapon' }],
+    ranks: [{ text: 'Pursuit: when its target dies before an attack lands, the attack turns to a new enemy within 8, once (a Railgun\'s, an Arc\'s or a Beam\'s attack lands at once and never turns). What else homing does depends on the primary weapon' }],
     cost: [2], requires: [{ level: RULES.gateway.level }], grants: ['missile.redirect'],
   },
   // ---- Pursuit: attacks follow and re-target (6 points) ----
   {
     id: `${S}/redirect`, kind: 'mechanic', name: 'Redirect', glyph: 'homing', path: 'pursuit', col: 1, row: 1,
     ranks: [
-      { text: 'Attacks re-target 1 more time (2 in all)', mods: [{ stat: 'missile.redirects', op: 'add', value: 1 }] },
-      { text: 'Attacks re-target 2 more times (3 in all)', mods: [{ stat: 'missile.redirects', op: 'add', value: 2 }] },
+      { text: 'Attacks re-target 1 more time (2 in all; nothing on an Arc or a Beam)', mods: [{ stat: 'missile.redirects', op: 'add', value: 1 }] },
+      { text: 'Attacks re-target 2 more times (3 in all; nothing on an Arc or a Beam)', mods: [{ stat: 'missile.redirects', op: 'add', value: 2 }] },
     ],
     cost: [1, 1], requires: [{ node: GATEWAY }],
   },
   {
     id: `${S}/second-wind`, kind: 'mechanic', name: 'Second Wind', glyph: 'damage', path: 'pursuit', col: 0, row: 2,
-    ranks: [{ text: 'An attack that has turned to a new target deals +30% damage', mods: [{ stat: 'missile.redirectBonus', op: 'add', value: 30 }] }],
+    ranks: [{ text: 'An attack that has turned to a new target deals +30% damage (nothing on an Arc or a Beam: their attacks never turn)', mods: [{ stat: 'missile.redirectBonus', op: 'add', value: 30 }] }],
     cost: [1], requires: [{ node: `${S}/redirect` }], grants: ['missile.secondWind'],
   },
   {
@@ -395,7 +395,7 @@ const SECONDARY: NodeDef[] = [
   },
   {
     id: `${S}/overkill-guard`, kind: 'mechanic', name: 'Overkill Guard', glyph: 'target', path: 'tracking', col: 5, row: 2,
-    ranks: [{ text: 'An attack aimed at an enemy that the attacks already on their way will kill turns to another enemy' }],
+    ranks: [{ text: 'An attack aimed at an enemy that the attacks already on their way will kill turns to another enemy (nothing on a Railgun, an Arc or a Beam: their attacks land at once)' }],
     cost: [1], requires: [{ node: `${S}/guided-impact` }], grants: ['missile.overkillGuard'],
   },
   {
@@ -456,10 +456,11 @@ export const WEAPON: WeaponDef = {
 /* ======================================================================================================== */
 // Every pairing tree: three hybrid nodes in row 0 (11 points), two or three hybrid keystones side by side in row 2.
 // Hybrid nodes need 4 points in the Missile tree (or one of its paths) and 3 in the secondary tree (gateway + 1).
-// Hybrid keystones need level 20, 10 points in the Missile tree, 6 in the secondary and 4 in the pairing tree.
+// Hybrid keystones need level 20, 8 points in the Missile tree, 4 in the secondary (the gateway's 2 count) and 3 in
+// the pairing tree, so a level 20 tower can own one (the data fix).
 
 const hybridKeyReqs = (s: string, x: string) => [
-  HYBRID_KEY_LEVEL, { tree: P, points: 10 } as const, { tree: s, points: 6 } as const, { tree: x, points: 4 } as const,
+  HYBRID_KEY_LEVEL, { tree: P, points: 8 } as const, { tree: s, points: 4 } as const, { tree: x, points: 3 } as const,
 ] as NodeDef['requires'];
 
 /* ---------- missile+beam: Focused Warheads (owner's three alternatives) ----------
@@ -608,8 +609,12 @@ const MISSILE_ARC: PairDef = {
     'Two exclusive forms: Thunderhead (more sparks) or Relay Warhead (a chain on impact)',
   ],
   gateway: {
-    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 8 for 20% of its damage; the spark then jumps 2 times, 50% of its damage each',
-    grants: ['missile+arc.storm'],
+    // arc.charge (the data fix): every missile hit charges its enemy, so the Arc mastery's Charge path (Static
+    // Build-Up, Heavy Discharge, Shock, Capacitor Burst) and Conduction work here. x3: a launcher hits about 3 times
+    // a second against the Gunner's 10, as the Railgun's x3 and the Cannon's x4.
+    text: 'Every 0.5 s in flight a missile throws a spark at the nearest enemy within 8 for 20% of its damage; the spark then jumps 2 times, 50% of its damage each. Every missile hit adds 30 charge to its enemy',
+    mods: [{ stat: 'arc.chargePerHit', op: 'mul', value: 3 }],
+    grants: ['missile+arc.storm', 'arc.charge'],
   },
   stats: [
     { id: 'missile+arc.sparkEvery', label: 'Spark every', unit: 's', digits: 2, base: 0.5, lowerIsBetter: true, min: 0.1, conditional: true },
@@ -625,7 +630,7 @@ const MISSILE_ARC: PairDef = {
     },
     {
       id: 'missile+arc.relay', name: 'Relay Warhead',
-      text: 'On impact the blast jumps as lightning from the target to up to {missile+arc.relayJumps} enemies within {arc.jumpRange}, each taking {missile+arc.relayDamage} of the damage.',
+      text: 'On impact lightning jumps from the target to up to {missile+arc.relayJumps} enemies within {arc.jumpRange}; each jump deals {missile+arc.relayDamage} of the missile\'s damage.',
       stats: ['missile+arc.relayJumps', 'missile+arc.relayDamage', 'arc.jumpRange'],
     },
   ],
@@ -666,7 +671,7 @@ const MISSILE_ARC: PairDef = {
     {
       id: `${MA}/relay-warhead`, kind: 'hybridKeystone', name: 'Relay Warhead', glyph: 'chain', col: 3.5, row: 2,
       ranks: [{
-        text: 'The blast no longer spreads in a circle: it jumps as lightning from the target to up to 5 enemies within 8, 70% damage each. No sparks in flight',
+        text: 'The blast no longer spreads in a circle: lightning jumps from the target to up to 5 enemies within 8, each jump dealing 70% of the missile\'s damage. No sparks in flight',
       }],
       cost: [5], requires: hybridKeyReqs('s:arc', MA), exclusive: `${MA}/keystone`, grants: ['missile+arc.relay'],
       revokes: ['missile.warhead', 'missile+arc.storm'],

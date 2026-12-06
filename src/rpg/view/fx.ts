@@ -222,7 +222,7 @@ export class Fx {
         }
         case FX_BLAST: {
           const R = it.r * S;
-          if (age < 0.09 && !blastLow) { g.globalAlpha = 1 - age / 0.09; put(g, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
+          if (age < 0.09 && !blastLow && it.r >= 0.7) { g.globalAlpha = 1 - age / 0.09; put(g, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
           const q = Math.min(1, age / (it.life * 0.85));
           g.globalAlpha = Math.pow(1 - q, 1.4);
           put(g, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)));
@@ -241,7 +241,7 @@ export class Fx {
             this.strokePts(g, n, it.tint.main, S * 0.03, 0.9 * f);
             this.strokePts(g, n, it.tint.core, Math.max(1, S * 0.012), f);
           }
-          g.globalAlpha = f; put(g, sp.glow[it.tint.g], X, Y, it.r * S * 0.7 * (1 + a * 0.3));
+          g.globalAlpha = f * 0.85; put(g, sp.glow[it.tint.g], X, Y, it.r * S * 0.5 * (1 + a * 0.3));
           break;
         }
         case FX_STRIKE: {

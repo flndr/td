@@ -33,13 +33,15 @@ const STATS: StatDef[] = [
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
   { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 15, conditional: true },
+  { id: 'gunner.spinGrace', label: 'Spin kept without a target', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
+  { id: 'gunner.shredTime', label: 'Armour shred duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
 ];
 
 const MECHANICS: MechanicDef[] = [
   {
     id: 'gunner.spinUp', name: 'Spin-Up',
-    text: 'While the tower fires without a pause, its fire rate climbs over {gunner.spinTime} to +{gunner.spinMax}. It spins down after 1 s without a target.',
-    stats: ['gunner.spinMax', 'gunner.spinTime'],
+    text: 'While the tower fires without a pause, its fire rate climbs over {gunner.spinTime} to +{gunner.spinMax}. It spins down after {gunner.spinGrace} without a target.',
+    stats: ['gunner.spinMax', 'gunner.spinTime', 'gunner.spinGrace'],
   },
   {
     id: 'gunner.twinFeed', name: 'Twin Feed',
@@ -63,8 +65,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.shred', name: 'Shredder',
-    text: 'Each hit strips {gunner.shred} of the target\'s armour for 3 s, up to {gunner.shredMax}.',
-    stats: ['gunner.shred', 'gunner.shredMax'],
+    text: 'Each hit strips {gunner.shred} of the target\'s armour for {gunner.shredTime}, up to {gunner.shredMax}.',
+    stats: ['gunner.shred', 'gunner.shredMax', 'gunner.shredTime'],
   },
   {
     id: 'gunner.weakPoint', name: 'Weak Point',
@@ -139,7 +141,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'gunner.spinMax', op: 'add', value: 50 },
       ],
     }],
-    cost: [5], requires: [{ tree: 'p:gunner', path: 'rapid', points: 8 }, { level: KEYSTONE_LEVEL }],
+    cost: [5], requires: [{ tree: 'p:gunner', path: 'rapid', points: 7 }, { level: KEYSTONE_LEVEL }],
     exclusive: 'p:gunner/spec', grants: ['gunner.spinUp'],
     tradeoff: 'Damage per shot -30%: armour takes a bigger share of every bullet, and full power needs time to spin up.',
   },
@@ -181,7 +183,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'gunner.staggerEvery', op: 'add', value: -4 },
       ],
     }],
-    cost: [5], requires: [{ tree: 'p:gunner', path: 'heavy', points: 8 }, { level: KEYSTONE_LEVEL }],
+    cost: [5], requires: [{ tree: 'p:gunner', path: 'heavy', points: 7 }, { level: KEYSTONE_LEVEL }],
     exclusive: 'p:gunner/spec', grants: ['gunner.armorPen', 'gunner.stagger'],
     tradeoff: 'Fire rate -45%: fewer hits, so swarms and fast enemies slip past, and damage beyond a kill is wasted.',
   },
@@ -230,7 +232,7 @@ const PRIMARY: NodeDef[] = [
         { stat: 'critMult', op: 'add', value: 1 },
       ],
     }],
-    cost: [5], requires: [{ tree: 'p:gunner', path: 'precision', points: 8 }, { level: KEYSTONE_LEVEL }],
+    cost: [5], requires: [{ tree: 'p:gunner', path: 'precision', points: 7 }, { level: KEYSTONE_LEVEL }],
     exclusive: 'p:gunner/spec', grants: ['gunner.steadyShot'],
     tradeoff: 'Fire rate -70%: one target at a time, slow against crowds, and a shot that overkills is wasted.',
   },
@@ -291,12 +293,15 @@ const SEC_NODES: NodeDef[] = [
   /* Cadence: attack more often. */
   {
     id: 's:gunner/quick-cycle', kind: 'attribute', name: 'Quick Cycle', glyph: 'rate', path: 'cadence', col: 1, row: 1,
-    ranks: ranks(3, (r) => ({ text: `Fire rate +${8 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 8 * r }] })),
+    // On a Beam the fire rate is the tick rate: more ticks (more hit-counter beats, Stray Bolts), not more damage.
+    ranks: ranks(3, (r) => ({ text: `Fire rate +${8 * r}% (on a Beam: more ticks, not more damage)`, mods: [{ stat: 'rate', op: 'pct', value: 8 * r }] })),
     cost: [1, 1, 1], requires: [{ node: 's:gunner/gateway' }],
   },
   {
     id: 's:gunner/wind-up', kind: 'mechanic', name: 'Wind-Up', glyph: 'spin', path: 'cadence', col: 0, row: 2,
-    ranks: [{ text: 'While it attacks without a pause, fire rate climbs over 4 s to +25%' }],
+    // The Missile Launcher's and the Cannon's pairings switch the wind-up on in their gateway; Rotary Lens (Beam)
+    // reads the wind-up as damage without it. There this node switches on nothing new.
+    ranks: [{ text: 'While it attacks without a pause, fire rate climbs over 4 s to +25% (already on with a Missile Launcher or a Cannon: nothing more there; on a Beam: more ticks, not more damage)' }],
     cost: [1], requires: [{ node: 's:gunner/quick-cycle' }], grants: ['gunner.windUp'],
   },
   {
@@ -386,9 +391,9 @@ export const WEAPON: WeaponDef = {
 
 const keystoneReqs = (secondary: WeaponId, pair: PairId): Req[] => [
   { level: HYBRID_LEVEL },
-  { tree: 'p:gunner', points: 10 },
-  { tree: `s:${secondary}`, points: 6 },
-  { tree: `x:${pair}`, points: 4 },
+  { tree: 'p:gunner', points: 8 },
+  { tree: `s:${secondary}`, points: 4 },
+  { tree: `x:${pair}`, points: 3 },
 ];
 
 /* ---------- gunner+arc: Conductive Ammunition (the owner's showcase) ----------
@@ -417,6 +422,8 @@ const GUNNER_ARC: PairDef = {
     { id: 'gunner+arc.fieldRadius', label: 'Field radius', digits: 1, base: 8, conditional: true },
     { id: 'gunner+arc.fieldDps', label: 'Field damage (of direct DPS)', unit: '%', base: 25, conditional: true },
     { id: 'gunner+arc.fieldCharge', label: 'Field charge per second', base: 20, conditional: true },
+    { id: 'gunner+arc.fieldGrow', label: 'Field growth time', unit: 's', digits: 1, base: 3, min: 0, lowerIsBetter: true, conditional: true },
+    { id: 'gunner+arc.strikeReach', label: 'Thunderstrike jump reach', unit: 'x', digits: 1, base: 2, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -426,14 +433,15 @@ const GUNNER_ARC: PairDef = {
     },
     {
       id: 'gunner+arc.thunderstrike', name: 'Thunderstrike',
-      text: 'A critical hit fills its target\'s charge at once, and the jumps of that discharge reach twice as far.',
-      stats: [],
+      text: 'A critical hit fills its target\'s charge at once, and the jumps of that discharge reach {gunner+arc.strikeReach} as far.',
+      stats: ['gunner+arc.strikeReach'],
     },
     {
-      // Loop guard: an enemy discharges at most once per second, whatever fills its charge.
+      // Loop guards: at most arc.cascadeDepth discharges in a row after the first, and an enemy discharges at most
+      // once every arc.dischargeGuard seconds, whatever fills its charge.
       id: 'gunner+arc.thunderstorm', name: 'Thunderstorm',
-      text: 'Jumps carry {arc.conductShare} of a hit\'s charge on to the enemies they reach, so discharges set off more discharges through a crowd. An enemy discharges at most once per second.',
-      stats: ['arc.conductShare'],
+      text: 'Jumps carry {arc.conductShare} of a hit\'s charge on to the enemies they reach, so discharges set off more discharges through a crowd, up to {arc.cascadeDepth} in a row after the first. An enemy discharges at most once every {arc.dischargeGuard}.',
+      stats: ['arc.conductShare', 'arc.cascadeDepth', 'arc.dischargeGuard'],
     },
     {
       id: 'gunner+arc.overload', name: 'Overload Rounds',
@@ -442,8 +450,8 @@ const GUNNER_ARC: PairDef = {
     },
     {
       id: 'gunner+arc.field', name: 'Conductive Field',
-      text: 'While the tower fires without a pause, an electric field grows around it over 3 s to radius {gunner+arc.fieldRadius}. Enemies inside take {gunner+arc.fieldDps} of the tower\'s direct DPS each second and gain {gunner+arc.fieldCharge} charge each second.',
-      stats: ['gunner+arc.fieldRadius', 'gunner+arc.fieldDps', 'gunner+arc.fieldCharge'],
+      text: 'While the tower fires without a pause, an electric field grows around it over {gunner+arc.fieldGrow} to radius {gunner+arc.fieldRadius}. Enemies inside take {gunner+arc.fieldDps} of the tower\'s direct DPS each second and gain {gunner+arc.fieldCharge} charge each second.',
+      stats: ['gunner+arc.fieldRadius', 'gunner+arc.fieldGrow', 'gunner+arc.fieldDps', 'gunner+arc.fieldCharge'],
     },
   ],
   nodes: [
@@ -470,14 +478,15 @@ const GUNNER_ARC: PairDef = {
     {
       id: 'x:gunner+arc/conductor-mesh', kind: 'hybrid', name: 'Conductor Mesh', glyph: 'chain', col: 5, row: 0,
       ranks: [{ text: 'Discharges jump to 1 more enemy', mods: [{ stat: 'arc.jumps', op: 'add', value: 1 }] }],
-      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:arc', points: 5 }],
+      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:arc', points: 4 }],
     },
     {
       id: 'x:gunner+arc/thunderstorm', kind: 'hybridKeystone', name: 'Thunderstorm', glyph: 'shock', col: 0.5, row: 2,
       ranks: [{
-        text: 'Jumps carry 40% of a hit\'s charge on to the enemies they reach, so lightning runs on through a crowd. Charge per hit +50%. Damage -15%',
+        text: 'Jumps carry 40% of a hit\'s charge on to the enemies they reach, so lightning runs on through a crowd, up to 3 discharges in a row after the first. Charge per hit +50%. Damage -15%',
         mods: [
           { stat: 'arc.conductShare', op: 'add', value: 40 },
+          { stat: 'arc.cascadeDepth', op: 'add', value: 3 },
           { stat: 'arc.chargePerHit', op: 'pct', value: 50 },
           { stat: 'damage', op: 'mul', value: 0.85 },
         ],
@@ -499,7 +508,7 @@ const GUNNER_ARC: PairDef = {
     {
       id: 'x:gunner+arc/conductive-field', kind: 'hybridKeystone', name: 'Conductive Field', glyph: 'radius', col: 4.5, row: 2,
       ranks: [{
-        text: 'While the tower fires without a pause, an electric field grows around it to radius 8: enemies inside take 25% of its direct DPS each second and gain 20 charge each second. Range -20%',
+        text: 'While the tower fires without a pause, an electric field grows around it over 3 s to radius 8: enemies inside take 25% of its direct DPS each second and gain 20 charge each second. Range -20%',
         mods: [{ stat: 'range', op: 'mul', value: 0.8 }],
       }],
       cost: [5], requires: keystoneReqs('arc', 'gunner+arc'), exclusive: 'x:gunner+arc/keystone',
@@ -583,8 +592,10 @@ const GUNNER_BEAM: PairDef = {
     },
     {
       id: 'x:gunner+beam/searing-lock', kind: 'hybrid', name: 'Searing Lock', glyph: 'armor', col: 2, row: 0,
-      ranks: ranks(2, (r) => ({ text: `At full Lock, shots ignore ${25 * r}% of armour`, mods: [{ stat: 'gunner+beam.lockPen', op: 'add', value: 25 * r }] })),
-      cost: [2, 2], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:beam', points: 3 }],
+      // One rank of 3 points (was two of 2 for 25% each): a level 20 tower needs a 3-point first rank in the pairing
+      // tree to own a keystone at once (the data fix). Same full effect, one point cheaper.
+      ranks: [{ text: 'At full Lock, shots ignore 50% of armour', mods: [{ stat: 'gunner+beam.lockPen', op: 'add', value: 50 }] }],
+      cost: [3], requires: [{ tree: 'p:gunner', path: 'heavy', points: 4 }, { tree: 's:beam', points: 3 }],
       grants: ['gunner+beam.burnThrough'],
     },
     {
@@ -596,7 +607,7 @@ const GUNNER_BEAM: PairDef = {
     {
       id: 'x:gunner+beam/lock-volley', kind: 'hybrid', name: 'Lock Volley', glyph: 'multi', col: 5, row: 0,
       ranks: [{ text: 'Each time Lock fills, the tower fires an instant volley of 8 bullets at the target' }],
-      cost: [2], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:beam', points: 5 }],
+      cost: [2], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:beam', points: 4 }],
       grants: ['gunner+beam.volley'],
     },
     {
@@ -663,6 +674,9 @@ const GUNNER_CANNON: PairDef = {
     { id: 'gunner+cannon.barrageDamage', label: 'Barrage shell damage', unit: '%', base: 200, conditional: true },
     { id: 'gunner+cannon.limpetMax', label: 'Charges to detonate', base: 10, min: 2, integer: true, conditional: true },
     { id: 'gunner+cannon.limpetDamage', label: 'Damage per charge', unit: '%', base: 40, conditional: true },
+    { id: 'gunner+cannon.disciplineHits', label: 'Fire Discipline: hits counted', base: 3, min: 1, integer: true, conditional: true },
+    { id: 'gunner+cannon.barrageSpan', label: 'Barrage duration', unit: 's', digits: 1, base: 1.5, min: 0, conditional: true },
+    { id: 'gunner+cannon.barrageGuard', label: 'Time between barrages', unit: 's', digits: 1, base: 2, min: 0, lowerIsBetter: true, conditional: true },
   ],
   mechanics: [
     {
@@ -673,18 +687,18 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.primedCrits', name: 'Primed Crits',
-      text: 'Every critical hit is an explosive round too, exploding for {cannon.payload} of the hit within {cannon.radius}.',
+      text: 'Every critical hit also explodes, for {cannon.payload} of the hit within {cannon.radius}.',
       stats: ['cannon.payload', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.feedback', name: 'Fire Discipline',
-      text: 'An explosion that hits 3 or more enemies counts as 3 hits toward the next explosive round.',
-      stats: [],
+      text: 'An explosion that hits {gunner+cannon.disciplineHits} or more enemies counts as that many hits toward the next explosive round.',
+      stats: ['gunner+cannon.disciplineHits'],
     },
     {
       id: 'gunner+cannon.barrage', name: 'Saturation Barrage',
-      text: 'Every {gunner+cannon.barrageEvery} hits call a barrage: {gunner+cannon.barrageShells} shells land over 1.5 s on the most crowded spot in range, each an explosion of {gunner+cannon.barrageDamage} of the tower\'s damage within {cannon.radius}. At most one barrage every 2 s.',
-      stats: ['gunner+cannon.barrageEvery', 'gunner+cannon.barrageShells', 'gunner+cannon.barrageDamage', 'cannon.radius'],
+      text: 'Every {gunner+cannon.barrageEvery} hits call a barrage: {gunner+cannon.barrageShells} shells land over {gunner+cannon.barrageSpan} on the most crowded spot in range, each an explosion of {gunner+cannon.barrageDamage} of the tower\'s damage within {cannon.radius}. At most one barrage every {gunner+cannon.barrageGuard}.',
+      stats: ['gunner+cannon.barrageEvery', 'gunner+cannon.barrageShells', 'gunner+cannon.barrageDamage', 'cannon.radius', 'gunner+cannon.barrageSpan', 'gunner+cannon.barrageGuard'],
     },
     {
       id: 'gunner+cannon.shellRounds', name: 'Shell Rounds',
@@ -713,14 +727,14 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'x:gunner+cannon/primed-crits', kind: 'hybrid', name: 'Primed Crits', glyph: 'crit', col: 3.5, row: 0,
-      ranks: [{ text: 'Every critical hit is an explosive round too' }],
+      ranks: [{ text: 'Every critical hit also explodes' }],
       cost: [3], requires: [{ tree: 'p:gunner', path: 'precision', points: 4 }, { tree: 's:cannon', points: 3 }],
       grants: ['gunner+cannon.primedCrits'],
     },
     {
       id: 'x:gunner+cannon/fire-discipline', kind: 'hybrid', name: 'Fire Discipline', glyph: 'multi', col: 5, row: 0,
       ranks: [{ text: 'An explosion that hits 3 or more enemies counts as 3 hits toward the next explosive round' }],
-      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:cannon', points: 5 }],
+      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:cannon', points: 4 }],
       grants: ['gunner+cannon.feedback'],
     },
     {
@@ -780,6 +794,7 @@ const GUNNER_MISSILE: PairDef = {
     { id: 'gunner+missile.rocketDamage', label: 'Micro-rocket damage', unit: '%', base: 150, conditional: true },
     { id: 'gunner+missile.fragments', label: 'Fragments per hit', base: 2, min: 0, integer: true, conditional: true },
     { id: 'gunner+missile.fragmentDamage', label: 'Fragment damage', unit: '%', base: 35, conditional: true },
+    { id: 'gunner+missile.rocketRadius', label: 'Micro-rocket radius', digits: 1, base: 4, min: 0, conditional: true },
   ],
   mechanics: [
     {
@@ -794,8 +809,8 @@ const GUNNER_MISSILE: PairDef = {
     },
     {
       id: 'gunner+missile.rocket', name: 'Micro-Rockets',
-      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in (turning to another enemy within {missile.seekReach} if its target dies) and explodes for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within 4.',
-      stats: ['gunner+missile.rocketEvery', 'gunner+missile.rocketDamage', 'missile.seekReach'],
+      text: 'Every {gunner+missile.rocketEvery}th shot is a micro-rocket: it homes in (turning to another enemy within {missile.seekReach} if its target dies) and explodes for {gunner+missile.rocketDamage} of the tower\'s damage on every enemy within {gunner+missile.rocketRadius}.',
+      stats: ['gunner+missile.rocketEvery', 'gunner+missile.rocketDamage', 'gunner+missile.rocketRadius', 'missile.seekReach'],
     },
     {
       // Fragments do not split again and do not count as hits for counters.
@@ -872,21 +887,21 @@ const GUNNER_RAILGUN: PairDef = {
   name: 'Penetrator Rounds',
   text: 'Bullets are hardened and accelerated: they pierce their target into the enemies behind it, and every enemy they pierce counts as hit.',
   role: 'Hits lines of enemies in a lane; strong where enemies queue up.',
-  bullets: ['Bullets pierce their target', 'Every enemy passed counts as a hit', 'Ignores part of the armour'],
+  bullets: ['Bullets pierce their target', 'Every enemy pierced counts as a hit', 'Ignores part of the armour'],
   gateway: {
-    text: 'Bullets pierce 1 enemy, losing 30% damage, and every enemy a bullet pierces counts as hit: Stun Rounds, Weak Point, Shredder and Ricochet work on each of them',
+    text: 'Bullets pierce their target and hit 1 more enemy behind it, losing 30% damage per enemy pierced, and every enemy a bullet pierces counts as hit: Stun Rounds, Weak Point, Shredder and Ricochet work on each of them',
     grants: ['gunner+railgun.throughCount'],
   },
   stats: [
     { id: 'gunner+railgun.riddleEvery', label: 'Shots per full-line bullet', base: 5, lowerIsBetter: true, min: 2, integer: true, conditional: true },
-    { id: 'gunner+railgun.spike', label: 'Damage gained per enemy passed', unit: '%', base: 25, conditional: true },
+    { id: 'gunner+railgun.spike', label: 'Damage gained per enemy pierced', unit: '%', base: 25, conditional: true },
     { id: 'gunner+railgun.railEvery', label: 'Shots per rail round', base: 6, lowerIsBetter: true, min: 2, integer: true, conditional: true },
     { id: 'gunner+railgun.railDamage', label: 'Rail round damage', unit: '%', base: 200, conditional: true },
   ],
   mechanics: [
     {
       id: 'gunner+railgun.throughCount', name: 'Penetrator Rounds',
-      text: 'Bullets pierce up to {railgun.passes} enemies, losing {railgun.passLoss} damage per enemy pierced, and every enemy pierced counts as hit for Stun Rounds, Weak Point, Shredder and Ricochet.',
+      text: 'Bullets pierce their target and go on to up to {railgun.passes} more enemies, losing {railgun.passLoss} damage per enemy pierced, and every enemy pierced counts as hit for Stun Rounds, Weak Point, Shredder and Ricochet.',
       stats: ['railgun.passes', 'railgun.passLoss'],
     },
     {
@@ -901,7 +916,7 @@ const GUNNER_RAILGUN: PairDef = {
     },
     {
       id: 'gunner+railgun.spike', name: 'Kinetic Spike',
-      text: 'Bullets lose no damage as they pierce enemies and gain {gunner+railgun.spike} for each enemy pierced.',
+      text: 'Bullets lose no damage as they pierce enemies and gain {gunner+railgun.spike} more at each enemy they pierce (the gains compound).',
       stats: ['gunner+railgun.spike'],
     },
     {
@@ -931,12 +946,12 @@ const GUNNER_RAILGUN: PairDef = {
     {
       id: 'x:gunner+railgun/long-bore', kind: 'hybrid', name: 'Long Bore', glyph: 'speed', col: 5, row: 0,
       ranks: [{ text: 'Bullets pierce 1 more enemy', mods: [{ stat: 'railgun.passes', op: 'add', value: 1 }] }],
-      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:railgun', points: 5 }],
+      cost: [3], requires: [{ tree: 'p:gunner', points: 6 }, { tree: 's:railgun', points: 4 }],
     },
     {
       id: 'x:gunner+railgun/kinetic-spike', kind: 'hybridKeystone', name: 'Kinetic Spike', glyph: 'speed', col: 1.5, row: 2,
       ranks: [{
-        text: 'Bullets lose no damage as they pierce enemies and gain 25% for each enemy pierced. Fire rate -20%',
+        text: 'Bullets lose no damage as they pierce enemies and gain 25% more at each enemy they pierce. Fire rate -20%',
         mods: [{ stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.8 }],
       }],
       cost: [5], requires: keystoneReqs('railgun', 'gunner+railgun'), exclusive: 'x:gunner+railgun/keystone',

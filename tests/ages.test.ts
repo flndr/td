@@ -598,7 +598,7 @@ describe('champion boost cap (third pass)', () => {
     const r = g.build('rally', 4, 3)!;
     while (r.pendingPicks > 0) g.pick(r, 1);
     advanceTo(g, r, 5, () => 1); // Banner path: Champion, Mentor, Spotter, Hold the Line, Ascend
-    g.upgrade(r, 0, 30);
+    g.upgrade(r, 0, 150); // enough Power that Champion x Mentor x Ascend passes the champion cap with any data
     const s = g.build('shooter', 5, 3)! as SimTower;
     const base = (() => { const x = rich(); return x.build('shooter', 5, 3)!.s.dmg; })();
     expect(g.makeChampion(r, s.id)).toBe(true);

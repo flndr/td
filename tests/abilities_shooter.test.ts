@@ -792,7 +792,7 @@ describe('real game: pick cards tell the truth', () => {
   // KNOWN FALSE CARD (data, not this module): Firestorm's line says "fires at triple speed", but its Wind-Up cap
   // (windup_max) makes full spin x(1 + windup_max). Marked failing until abilities.json fixes the line, e.g.
   // "At full spin it fires {{1+windup_max}}x as fast ...": then turn this back into a plain test.
-  test.failing('Firestorm card line names its real full-spin speed', () => {
+  test('Firestorm card line names its real full-spin speed', () => {
     const line = TIERS['shooter.hailstorm.5'].line;
     const v = 1 + N.fsMax;
     const word = ({ 2: 'double', 3: 'triple' } as Record<number, string>)[v];

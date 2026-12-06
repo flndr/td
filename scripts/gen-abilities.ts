@@ -3,6 +3,7 @@
 // Never edit src/data/abilities.ts by hand: change the JSON (or this script) and regenerate.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BOOST_CAP, HIT_CAP, PCT_HIT_MUL } from '../src/abilities/api';
 
 const ROOT = join(import.meta.dir, '..');
 const SRC = join(ROOT, 'concept/docs/abilities/abilities.json');
@@ -76,7 +77,7 @@ export function generate(): string {
   if (tierIds.length !== 111) errors.push(`${tierIds.length} tiers, expected 111`);
   // {{expr}} in line, rule and tradeoff texts: filled from the tier's numbers (t_key-free: own keys bare, path tiers tN_key)
   for (const f of fams) for (const p of f.paths) for (const t of p.tiers) {
-    const vars: Record<string, number> = {};
+    const vars: Record<string, number> = { pct_cap: PCT_HIT_MUL, hit_cap: HIT_CAP, boost_cap: BOOST_CAP };
     for (const o of p.tiers) for (const [k, v] of Object.entries(o.numbers)) if (typeof v === 'number') vars[`t${o.tier}_${k}`] = v;
     for (const [k, v] of Object.entries(t.numbers)) if (typeof v === 'number') vars[k] = v;
     try {

@@ -18,7 +18,7 @@ export interface RunResult {
    *  the board, over its time-averaged share of the gold in towers then. NaN when never built. Rally excluded. */
   life: Record<TowerId, number>;
   /** Lifetime sums per family [damage, board damage, gold x s, board gold x s] for pooling over seeds. */
-  lifeRaw: Record<TowerId, [number, number, number, number]>;
+  lifeRaw: Record<TowerId, [number, number, number, number, number, number]>;
   /** Wave at which each family was first built (0 = never). */
   firstAt: Record<TowerId, number>;
 }
@@ -31,8 +31,12 @@ class Lifetime {
   private gsTot = {} as Record<TowerId, number>;   // board gold x seconds while the family was present
   private last = {} as Record<TowerId, number>;
   private lastTot = 0;
+  private kil = {} as Record<TowerId, number>;     // family kills while present
+  private kTot = {} as Record<TowerId, number>;    // board kills while the family was present
+  private lastK = {} as Record<TowerId, number>;
+  private lastKTot = 0;
   firstAt = {} as Record<TowerId, number>;
-  constructor() { for (const k of TOWER_ORDER) { this.dmg[k] = this.tot[k] = this.gs[k] = this.gsTot[k] = this.last[k] = 0; this.firstAt[k] = 0; } }
+  constructor() { for (const k of TOWER_ORDER) { this.dmg[k] = this.tot[k] = this.gs[k] = this.gsTot[k] = this.last[k] = this.kil[k] = this.kTot[k] = this.lastK[k] = 0; this.firstAt[k] = 0; } }
   sample(g: Game, dt: number): void {
     const spent = {} as Record<TowerId, number>;
     for (const k of TOWER_ORDER) spent[k] = 0;
@@ -43,18 +47,26 @@ class Lifetime {
     for (const k of TOWER_ORDER) if (k !== 'rally') totNow += g.stats.byTower[k].dealt;
     const dTot = totNow - this.lastTot;
     this.lastTot = totNow;
+    let kNow = 0;
+    for (const k of TOWER_ORDER) kNow += g.stats.byTower[k].kills;
+    const dK = kNow - this.lastKTot;
+    this.lastKTot = kNow;
     for (const k of TOWER_ORDER) {
       const d = g.stats.byTower[k].dealt;
       const dk = d - this.last[k];
       this.last[k] = d;
+      const kk = g.stats.byTower[k].kills;
+      const dkk = kk - this.lastK[k];
+      this.lastK[k] = kk;
       if (k === 'rally' || spent[k] <= 0) continue;
+      this.kil[k] += dkk; this.kTot[k] += dK;
       this.dmg[k] += dk; this.tot[k] += dTot;
       this.gs[k] += spent[k] * dt; this.gsTot[k] += all * dt;
     }
   }
-  raw(): Record<TowerId, [number, number, number, number]> {
-    const out = {} as Record<TowerId, [number, number, number, number]>;
-    for (const k of TOWER_ORDER) out[k] = [this.dmg[k], this.tot[k], this.gs[k], this.gsTot[k]];
+  raw(): Record<TowerId, [number, number, number, number, number, number]> {
+    const out = {} as Record<TowerId, [number, number, number, number, number, number]>;
+    for (const k of TOWER_ORDER) out[k] = [this.dmg[k], this.tot[k], this.gs[k], this.gsTot[k], this.kil[k], this.kTot[k]];
     return out;
   }
   result(): Record<TowerId, number> {
@@ -182,6 +194,12 @@ if (import.meta.main) {
       TOWER_ORDER.filter((t) => t !== 'rally').map((t) => {
         let a = 0, b = 0, n = 0;
         for (const r of res) { const [d, D, gs, G] = r.lifeRaw[t]; if (D > 0 && G > 0) { a += d / D; b += gs / G; n++; } }
+        return n ? `${t} ${(a / b).toFixed(2)}` : '';
+      }).filter(Boolean).join(', '));
+    console.log(`  -> ${name}: lifetime KILLS per gold pooled over seeds (share of kills while present / share of gold): ` +
+      TOWER_ORDER.filter((t) => t !== 'rally').map((t) => {
+        let a = 0, b = 0, n = 0;
+        for (const r of res) { const [, , gs, G, k, K] = r.lifeRaw[t]; if (K > 0 && G > 0) { a += k / K; b += gs / G; n++; } }
         return n ? `${t} ${(a / b).toFixed(2)}` : '';
       }).filter(Boolean).join(', '));
   }

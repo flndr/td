@@ -163,6 +163,29 @@ describe('A. Lance', () => {
     expect(lost(boss.lone)).toBeGreaterThan(0);
     expect(boss.pack.every((e) => lost(e) === 0)).toBe(true);
   });
+  test('Line Up counts the damage a line would deal: two lane crossings beat one denser pack', () => {
+    const run = (paths: P) => {
+      const { h, t } = setup(paths, { mode: 'strong' });
+      const pack = mites(h, 3 * SOFT, 2.5, 2.5, 100);
+      pack[0].hp = pack[0].maxHp = 101;                  // the mode's favourite is in the pack
+      const two = [...mites(h, SOFT, 4.5, 5.5, 100.5), ...mites(h, SOFT, 4.5, 8.5, 100.5)]; // next candidates
+      h.fire(t);
+      return { pack, two };
+    };
+    const off = run([0, 0, 1]);                          // no Line Up: the favourite's line
+    expect(off.pack.every((e) => lost(e) > 0)).toBe(true);
+    const on = run([4, 0, 0]);                           // 2 x SOFT at full damage > 3 x SOFT with falloff
+    expect(on.two.every((e) => lost(e) > 0)).toBe(true);
+    expect(on.pack.every((e) => lost(e) === 0)).toBe(true);
+  });
+  test('Line Up on Strong: prefers the line through the most health over the most enemies', () => {
+    const { h, t } = setup([4, 0, 0], { mode: 'strong' });
+    const tank = h.enemy('mite', { x: 2.5, y: 5.5, hp: 1000 });
+    const small = mites(h, 3, 6.5, 5.5, 100);
+    h.fire(t);
+    expect(lost(tank)).toBeGreaterThan(0);
+    expect(small.every((e) => lost(e) === 0)).toBe(true);
+  });
   test('Starburst: five lines, each reflecting once off the board edge; within the segment limit', () => {
     const probe = (paths: P) => {
       const { h, t } = setup(paths);

@@ -4,7 +4,7 @@
 // cardVars hook (n_in_range, avg_hit, ...). Unknown placeholders render as "?" (the UI agent may extend this).
 // Owner: UI (pick sheet) with the simulation core (GameApi.pickOffer uses it).
 import { TIERS, type TierId } from '../data/abilities';
-import { HIT_CAP } from './api';
+import { BOOST_CAP, HIT_CAP, PCT_HIT_MUL } from './api';
 
 /** Card number format (playtest): whole numbers from 10 up (thousands separated), one decimal from 1 to 10, two
  *  below 1 (shoves, radii and shares such as 0.35 stay exact). */
@@ -59,7 +59,7 @@ export function evalExpr(expr: string, vars: Record<string, number>): number {
  *  and hit_cap (hits per shot), so card lines read their numbers from the data and never go stale. */
 export function tierVars(id: TierId, vars: Record<string, number>): Record<string, number> {
   const d = TIERS[id];
-  const out: Record<string, number> = { hit_cap: HIT_CAP, ...vars };
+  const out: Record<string, number> = { hit_cap: HIT_CAP, pct_cap: PCT_HIT_MUL, boost_cap: BOOST_CAP, ...vars };
   for (const [k, v] of Object.entries(d.numbers)) if (typeof v === 'number') out['t_' + k] = v;
   for (const other of Object.values(TIERS)) {
     if (other.pathId !== d.pathId) continue;

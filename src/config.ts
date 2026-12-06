@@ -90,7 +90,7 @@ const SPEC: Record<TowerId, TowerSpec> = {
   storm: {
     name: 'Storm', role: 'Chain', color: '#B38CFF', cost: 160,
     blurb: 'Lightning jumps from enemy to enemy.',
-    base: { dmg: 62, rate: 1.2, range: 2.3, chain: 4 },
+    base: { dmg: 150, rate: 1.2, range: 2.3, chain: 1 },
     tracks: [
       ['Damage', 'mul', 0.22, '+{}% damage', 999, 85, 1.3],
       ['Speed', 'mul', 0.09, '+{}% fire rate', 12, 95, 1.36],

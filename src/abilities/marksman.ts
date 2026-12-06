@@ -468,13 +468,25 @@ function fireMarksman(t: SimTower, ctx: AbilityCtx): boolean {
   return true;
 }
 
-/** Line Up: of up to 8 candidates, the one whose line crosses the most enemies (boss = 5); ties to the first.
+/** Line Up: of up to 8 candidates from the targeting mode, the line whose hits are worth the most, that is the
+ *  damage the shot would really deal there: each lane crossing's worth is scaled by the crowd falloff the
+ *  shot will get, so a line crossing the lane twice beats one that only stacks into one dense pack. Ties go
+ *  to the mode's favourite. A hit's worth depends on the mode (a boss counts boss_weight times in every mode):
+ *   - First: leaders count more: x0.75 at the entrance to x1.25 at the exit;
+ *   - Strong: the health it has left, relative to the favourite's (capped at x10);
+ *   - Last: stragglers count more: x1.25 at the entrance to x0.75 at the exit.
+ *  (Measured at wave 100, 8 seeds: this cut leaks behind a board by a quarter; a bonus for enemies near death,
+ *  or a strong lead weight, did worse than plain counting: those enemies die anyway.)
  *  With Heartseeker's big-first targeting only candidates as big as the favourite count, so it still aims at
- *  the biggest enemy in range. */
+ *  the biggest enemy in range. Cost: at most `candidates` line queries per shot, O(hits) each; no allocation. */
 function lineUpPick(t: SimTower, n: number, horizon: boolean, longWatch: boolean, ctx: AbilityCtx): SimEnemy {
   const fav = CAND[0];
   const bigOnly = (t.s.bigFirst ?? 0) > 0 && (fav.boss || fav.r >= BIG_R);
   const half = t.s.width / 2;
+  const cap = t.s.falloff ?? SPLASH_SOFTCAP;
+  const plen = ctx.path.len > 0 ? ctx.path.len : 1;
+  const mode = t.mode;
+  const favHp = Math.max(1e-9, fav.hp + fav.shield);
   let best = fav, bestW = -1;
   for (let i = 0; i < n; i++) {
     const c = CAND[i];
@@ -484,11 +496,29 @@ function lineUpPick(t: SimTower, n: number, horizon: boolean, longWatch: boolean
     if (d > 1e-6) { ux /= d; uy /= d; } else { ux = 1; uy = 0; }
     const L = beamLen(t, ux, uy, d, horizon, longWatch);
     const m = ctx.line(t.x, t.y, t.x + ux * L, t.y + uy * L, half, LB);
-    let w = 0;
-    for (let k = 0; k < m; k++) w += LB[k].boss ? LU_BOSS_W : 1;
+    let w = 0, gw = 0, gn = 0;
+    for (let k = 0; k < m; k++) {
+      const e = LB[k];
+      if (k > 0 && Math.abs(e.d - LB[k - 1].d) > BEAM_CROSSING) { w += gw * (gn <= cap ? 1 : Math.sqrt(cap / gn)); gw = 0; gn = 0; }
+      gw += hitWorth(e, mode, plen, favHp);
+      gn++;
+    }
+    w += gw * (gn <= cap ? 1 : Math.sqrt(cap / gn));
     if (w > bestW) { bestW = w; best = c; }
   }
   return best;
+}
+
+function hitWorth(e: SimEnemy, mode: string, plen: number, favHp: number): number {
+  let p = e.d / plen;
+  p = p < 0 ? 0 : p > 1 ? 1 : p;
+  let w: number;
+  if (mode === 'strong') {
+    w = (e.hp + e.shield) / favHp;
+    if (w > 10) w = 10;
+  } else if (mode === 'last') w = 1.25 - 0.5 * p;
+  else w = 0.75 + 0.5 * p;
+  return e.boss ? w * LU_BOSS_W : w;
 }
 
 // ---------------------------------------------------------------- Sweep

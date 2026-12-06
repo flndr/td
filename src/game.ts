@@ -18,7 +18,7 @@ import type {
 } from './types';
 import type { PlayOptions, SoundName } from './audio';
 import {
-  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
+  AB_SLOTS, BEAM_CROSSING, BOOST_CAP, BOOST_CAP_CHAMPION, HIT_CAP, EMPTY_HOOKS, MAX_MULTI, PCT_HIT_MUL, ownHit, F_AREA, F_CRIT, F_DOT, F_FORCECRIT, F_HALFARMOR, F_NOHOOK, F_PIERCE, F_QUIET,
   type AbilityCtx, type BoostOut, type FamilyModule, type HitMod, type SimEnemy, type SimShell, type SimTower,
   type SimWaveRun, type SimZone, type TowerHooks,
 } from './abilities/api';
@@ -827,9 +827,10 @@ export class Game implements GameApi {
     t.buffed = t.bd > 0 || t.br > 0;
     // no stack of received boosts multiplies a tower's damage by more than BOOST_CAP (lead's ruling): the
     // static part here, the received dynamic part (dynDmgIn, written at 4 Hz) limited per hit through inCap
-    const recv = Math.min(BOOST_CAP, (1 + t.bd) * t.ascend);
+    const cap = t.marks & TM_CHAMPION ? BOOST_CAP_CHAMPION : BOOST_CAP;
+    const recv = Math.min(cap, (1 + t.bd) * t.ascend);
     s.dmg *= recv;
-    t.inCap = BOOST_CAP / recv;
+    t.inCap = cap / recv;
     s.rate *= (1 + t.br) * t.coolRate * t.payRate;
     s.range += t.rangeAdd;
   }

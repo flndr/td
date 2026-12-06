@@ -553,10 +553,10 @@
               "id": "shooter.hailstorm.5",
               "tier": 5,
               "name": "Firestorm",
-              "line": "At full spin it fires at triple speed and sets enemies Burning.",
+              "line": "At full spin it fires {{1+windup_max}}x as fast and sets enemies Burning.",
               "rule": "Wind-Up now goes to +{{windup_max%}}%. While Wind-Up is full, every hit sets Burning: {{burn_share%}}% of the hit per second for {{burn_time}} s (shared Burning).",
               "numbers": {
-                "windup_max": 1.6,
+                "windup_max": 1.2,
                 "burn_share": 0.4,
                 "burn_time": 2
               },
@@ -1138,7 +1138,7 @@
               "tier": 3,
               "name": "Shatter",
               "line": "Frozen enemies in its field take double damage and burst on death.",
-              "rule": "Enemies Frozen inside its field (by anything) take x2 from every source while frozen; one that dies frozen bursts for 10% of its max health to enemies within 0.9 tiles (death queue). Bosses are never frozen, so never shattered.",
+              "rule": "Enemies Frozen inside its field (by anything) take x{{damage_mul}} from every source while frozen; one that dies frozen bursts for {{burst%}}% of its max health, at most {{pct_cap}}x this Snare's own hit, to enemies within {{burst_radius}} tiles (death queue). Bosses are never frozen, so never shattered.",
               "numbers": {
                 "damage_mul": 2,
                 "burst": 0.1,
@@ -1569,7 +1569,7 @@
               "tier": 2,
               "name": "Heartseeker",
               "line": "Always aims at the biggest enemy in range and tears off {{max_hp_share%}}% of its health.",
-              "rule": "Target priority: boss, then large enemy (r >= 0.2), then its targeting mode. The main target takes +2% of its max health (shield first) on top. The targeting control shows 'Big first' while it applies.",
+              "rule": "Target priority: boss, then large enemy (r >= 0.2), then its targeting mode. The main target takes +{{max_hp_share%}}% of its max health (shield first) on top, at most {{pct_cap}}x this tower's own hit. The targeting control shows 'Big first' while it applies.",
               "numbers": {
                 "max_hp_share": 0.02
               },
@@ -1578,7 +1578,7 @@
               "effort": "small",
               "extends": "custom score in targets(), extra term in fireLance",
               "works_with": null,
-              "card_numbers": "+{t_max_hp_share%}% of target's max health",
+              "card_numbers": "+{t_max_hp_share%}% of target's max health (at most {pct_cap}x its hit)",
               "showpiece": false
             },
             {
@@ -1623,10 +1623,10 @@
               "tier": 5,
               "name": "Kill Shot",
               "line": "With a boss in range it charges {{charge}} s, then hits it for {{damage_mul}}x + {{max_hp_share%}}% health.",
-              "rule": "While a boss is in range its normal shots pause and it charges for 3 s, then fires a Kill Shot at the boss: x6 damage, guaranteed crit, +6% of the boss's max health, Shove 0.4 (budget). Then it repeats. Without a boss it fires normally.",
+              "rule": "While a boss is in range its normal shots pause and it charges for {{charge}} s, then fires a Kill Shot at the boss: x{{damage_mul}} damage, guaranteed crit, +{{max_hp_share%}}% of the boss's max health (at most {{pct_cap}}x this tower's own hit), Shove {{push}} (budget). Then it repeats. Without a boss it fires normally.",
               "numbers": {
                 "charge": 3,
-                "damage_mul": 6,
+                "damage_mul": 3,
                 "max_hp_share": 0.06,
                 "push": 0.4
               },
@@ -1635,7 +1635,7 @@
               "effort": "small",
               "extends": "charge timer on the tower",
               "works_with": null,
-              "card_numbers": "Every {t_charge} s on a boss: {t_damage_mul*dmg} + {t_max_hp_share%}%",
+              "card_numbers": "Every {t_charge} s on a boss: {t_damage_mul*dmg} + {t_max_hp_share%}% (at most {pct_cap}x its hit)",
               "showpiece": true
             }
           ]
@@ -1688,10 +1688,10 @@
               "tier": 3,
               "name": "Afterglow",
               "line": "Shots leave a glowing line on the lane for {{duration}} s that sets foes Burning.",
-              "rule": "The lane part of each beam stays as a scar for 2 s; enemies on it are Burning at 30% of the shot's damage per second (shared Burning). At most 4 scars per tower, 24 on the board; ticks 4 times a second.",
+              "rule": "The lane part of each beam stays as a scar for {{duration}} s; enemies on it are Burning at {{burn_share%}}% of the shot's damage per second (shared Burning; crowd falloff past 8 enemies on a scar). At most {{max_per_tower}} scars per tower, 24 on the board; ticks 4 times a second.",
               "numbers": {
                 "duration": 2,
-                "burn_share": 0.3,
+                "burn_share": 0.15,
                 "max_per_tower": 4
               },
               "tradeoff": null,
@@ -1699,7 +1699,7 @@
               "effort": "medium",
               "extends": "line-zone list modelled on zones",
               "works_with": null,
-              "card_numbers": "Scar burns {t_burn_share*dmg}/s",
+              "card_numbers": "Scar burns {t_burn_share*dmg}/s (crowd falloff past 8)",
               "showpiece": false
             },
             {
@@ -1843,7 +1843,7 @@
               "effort": "medium",
               "extends": "dynamic boost fields (dynD, dynR) at 4 Hz",
               "works_with": null,
-              "card_numbers": "Boost +{buffDmg%}% -> up to +{2*buffDmg%}%",
+              "card_numbers": "Boost +{buffDmg%}% -> up to +{crescendo_boost%}%",
               "showpiece": false
             },
             {
@@ -1908,7 +1908,7 @@
               "effort": "small",
               "extends": "champion id saved on the Rally",
               "works_with": null,
-              "card_numbers": "Champion: +{buffDmg%}% -> +{t_boost_mul*buffDmg%}%",
+              "card_numbers": "Champion: +{buffDmg%}% -> +{champ_boost%}%",
               "showpiece": false
             },
             {
@@ -1925,7 +1925,7 @@
               "effort": "small",
               "extends": "tower age in recompute()",
               "works_with": null,
-              "card_numbers": "Stone tower next to Future Rally: x{1+5*t_per_age_gap}",
+              "card_numbers": "Stone tower next to Future Rally: x{1+5*t_per_age_gap} (damage at most x{boost_cap})",
               "showpiece": false
             },
             {
@@ -1963,7 +1963,7 @@
               "effort": "medium",
               "extends": "dynamic boost at 4 Hz",
               "works_with": null,
-              "card_numbers": "Boss near: boost x{t_boost_mul}",
+              "card_numbers": "Boss near: boost x{t_boost_mul} (damage at most x{boost_cap})",
               "showpiece": false
             },
             {
@@ -1980,7 +1980,7 @@
               "effort": "medium",
               "extends": "multiplier in computeStats; ghost overlay in the renderer",
               "works_with": null,
-              "card_numbers": "Champion damage x{t_power_mul}",
+              "card_numbers": "Champion damage x{t_power_mul} (all boosts at most x{boost_cap})",
               "showpiece": true
             }
           ]
@@ -2196,9 +2196,9 @@
               "tier": 4,
               "name": "Pandemic",
               "line": "Carriers that die pass the disease on; {{max_per_tower}} carriers with bigger clouds.",
-              "rule": "When a carrier dies, the nearest enemy within 2 tiles becomes a carrier for the time left + 3 s. Up to 5 carriers per tower; cloud radius 1.1.",
+              "rule": "When a carrier dies, the nearest enemy within {{jump_range}} tiles becomes a carrier for the time left + {{extra_time}} s. Up to {{max_per_tower}} carriers per tower; cloud radius {{radius}}.",
               "numbers": {
-                "jump_range": 2,
+                "jump_range": 3,
                 "extra_time": 3,
                 "max_per_tower": 5,
                 "radius": 1.1
@@ -2310,18 +2310,19 @@
               "id": "plague.corrosion.1",
               "tier": 1,
               "name": "Acid Bath",
-              "line": "Poisoned enemies lose all armour and their shields stop recharging.",
-              "rule": "While poisoned by this tower an enemy is Cracked 100% (armour 0 for every tower, shields do not recharge); shields take x2 from its poison.",
+              "line": "Poisoned enemies lose all armour, take {{exposed%}}% more damage; shields stop recharging.",
+              "rule": "While poisoned by this tower an enemy is Cracked {{cracked%}}% (armour 0 for every tower, shields do not recharge) and Exposed +{{exposed%}}% (shared status); shields take x{{shield_mul}} from its poison.",
               "numbers": {
                 "cracked": 1.0,
-                "shield_mul": 2
+                "shield_mul": 2,
+                "exposed": 0.15
               },
               "tradeoff": null,
               "visual": "A sizzling overlay on armoured enemies; shields flicker.",
               "effort": "small",
               "extends": "Cracked status",
               "works_with": "Shooter and Marksman most of all",
-              "card_numbers": "Poisoned: armour 0",
+              "card_numbers": "Poisoned: armour 0, +{t_exposed%}% damage taken",
               "showpiece": false
             },
             {
@@ -2470,8 +2471,8 @@
               "id": "storm.fork.3",
               "tier": 3,
               "name": "Storm Tree",
-              "line": "The first strike splits in three, every jump in two, with no falloff.",
-              "rule": "The first generation splits in 3, later ones in 2; damage falloff is switched off; at most 48 hits per shot.",
+              "line": "The first strike splits in {{first_split}}, every jump in two; falloff {{falloff%}}% per jump.",
+              "rule": "The first generation splits in {{first_split}}, later ones in 2; damage falloff per jump is {{falloff%}}%; at most {{max_hits}} hits per shot.",
               "numbers": {
                 "first_split": 3,
                 "falloff": 0,
@@ -2482,7 +2483,7 @@
               "effort": "medium",
               "extends": "Fork queue settings",
               "works_with": null,
-              "card_numbers": "No falloff; up to {min(hit_cap, t_max_hits)} hits",
+              "card_numbers": "Up to {min(hit_cap, t_max_hits)} hits per shot",
               "showpiece": true
             }
           ]
@@ -2499,11 +2500,11 @@
               "id": "storm.thunder.1",
               "tier": 1,
               "name": "Thunderclap",
-              "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps, no falloff.",
-              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}, no falloff.",
+              "line": "One giant strike every few seconds: {{damage_mul}}x damage, +{{chain_add}} jumps, falloff {{falloff%}}%.",
+              "rule": "Fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain +{{chain_add}}, damage falloff per jump {{falloff%}}%.",
               "numbers": {
                 "rate_mul": 0.33,
-                "damage_mul": 2.0,
+                "damage_mul": 3,
                 "chain_add": 4,
                 "falloff": 0
               },
@@ -2567,15 +2568,15 @@
               "tier": 1,
               "name": "Arc Welder",
               "line": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}; half of armour ignored.",
-              "rule": "Range x0.6, fire rate x4, damage x0.3, chain -1 (at least 2); its hits ignore half of armour.",
+              "rule": "Range x{{range_mul}}, fire rate x{{rate_mul}}, damage x{{damage_mul}}, chain {{chain_add}} (at least 2); its hits ignore half of armour.",
               "numbers": {
                 "range_mul": 0.6,
-                "rate_mul": 4,
-                "damage_mul": 0.3,
+                "rate_mul": 3,
+                "damage_mul": 0.5,
                 "chain_add": -1,
                 "armour_ignore": 0.5
               },
-              "tradeoff": "Range x0.6, damage per hit x0.3.",
+              "tradeoff": "Range x{{range_mul}}, damage per hit x{{damage_mul}}.",
               "visual": "A sustained crackling arc flickering between enemies near the tower; one looping buzz per tower.",
               "effort": "small",
               "extends": "computeStats multipliers",

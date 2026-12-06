@@ -62,6 +62,9 @@ export interface SimTower extends Tower {
 /** No stack of received boosts (Rally boost incl. Champion and Mentor, Ascend, Crescendo / Hold the Line) may
  *  multiply a tower's damage by more than this (lead's ruling). The core applies it. */
 export const BOOST_CAP = 10;
+/** The same cap for a Rally's champion (TM_CHAMPION; third pass, lead's ruling that no pick may be worth nothing):
+ *  Mentor, Hold the Line and Ascend still add on a champion that Champion alone already brings near x10. */
+export const BOOST_CAP_CHAMPION = 25;
 /** A tower's own hit as the core sees it: s.dmg x its own and received dynamic multipliers (received capped). */
 export function ownHit(t: SimTower): number {
   const din = t.dynDmgIn ?? 1;

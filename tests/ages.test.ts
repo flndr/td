@@ -6,7 +6,7 @@ import { META_STEP, TOWERS, makeWave, hpScale, MAX_ZONES, HARD_CAP, SCENERY_TILE
 import { ADVANCE_BASE, ADVANCE_GROWTH, AGE_STEP, AGE_BOSS, ageDmgStep, FAMILIES, TOUGH_STEP, WORLD_AGE_WAVES } from '../src/data/ages';
 import { TM_PICK, TM_SHOWPIECE, EF_IN_SHATTER } from '../src/data/marks';
 import * as St from '../src/abilities/statuses';
-import { BOOST_CAP, F_DOT, F_NOHOOK, PCT_HIT_MUL, ownHit, type SimEnemy, type SimTower } from '../src/abilities/api';
+import { BOOST_CAP, BOOST_CAP_CHAMPION, F_DOT, F_NOHOOK, PCT_HIT_MUL, ownHit, type SimEnemy, type SimTower } from '../src/abilities/api';
 import type { GameEvent, Tower } from '../src/types';
 import { advanceTo, dummy, givePerk, recorder, rich, run, setGold } from './helpers';
 import { MASS_KILL_MIN } from '../src/audio-map';
@@ -588,5 +588,21 @@ describe('player-facing names', () => {
     for (const p of PERKS) texts.push(p.name, p.desc);
     for (const m of META) texts.push(m.name, m.desc);
     expect(texts.filter((s) => /tesla/i.test(s))).toEqual([]);
+  });
+});
+
+describe('champion boost cap (third pass)', () => {
+  test('a Rally champion may receive up to BOOST_CAP_CHAMPION, every other tower BOOST_CAP', () => {
+    const g = rich();
+    const r = g.build('rally', 4, 3)!;
+    while (r.pendingPicks > 0) g.pick(r, 1);
+    advanceTo(g, r, 5, () => 1); // Banner path: Champion, Mentor, Spotter, Hold the Line, Ascend
+    g.upgrade(r, 0, 30);
+    const s = g.build('shooter', 5, 3)! as SimTower;
+    const base = (() => { const x = rich(); return x.build('shooter', 5, 3)!.s.dmg; })();
+    expect(g.makeChampion(r, s.id)).toBe(true);
+    for (let i = 0; i < 30; i++) g.step(1 / 60);
+    expect(s.s.dmg / base).toBeCloseTo(BOOST_CAP_CHAMPION, 6); // Champion x Mentor x Ascend is far above it
+    expect(BOOST_CAP_CHAMPION).toBeGreaterThan(BOOST_CAP);
   });
 });

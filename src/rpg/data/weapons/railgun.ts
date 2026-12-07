@@ -353,8 +353,8 @@ const ARC: PairDef = {
   role: 'Lane killer: the more enemies one shot pierces, the harder the lightning hits all of them.',
   bullets: ['Pierced enemies are linked by lightning', 'Each link deals part of the shot again', 'Best on long, crowded lines'],
   gateway: {
-    text: 'When a shot pierces two or more enemies, lightning runs between them: each takes 25% of the shot\'s damage again, and from the last one it jumps on 2 times within 8. Every enemy pierced gains 30 charge',
-    mods: [add('arc.jumpShare', -25), mul('arc.chargePerHit', 3)],
+    text: 'When a shot pierces two or more enemies, lightning runs between them: each takes 25% of the shot\'s damage again, and from the last one it jumps on 2 times within 8. Every enemy pierced gains 20 charge',
+    mods: [add('arc.jumpShare', -25), mul('arc.chargePerHit', 2)],
     grants: ['railgun+arc.spine', 'arc.charge'],
   },
   stats: [
@@ -406,8 +406,8 @@ const ARC: PairDef = {
     {
       id: 'x:railgun+arc/ground-fault', kind: 'hybridKeystone', name: 'Ground Fault', glyph: 'blast', col: 4.5, row: 2,
       cost: [5], requires: hkReqs('arc'), exclusive: 'x:railgun+arc/keystone', grants: ['railgun+arc.groundFault'],
-      ranks: [rk('The spine discharges into the ground at the last enemy pierced: 20% of the shot\'s damage per linked enemy, to every enemy within the jump range. Jump damage -50%',
-        add('railgun+arc.groundBurst', 20), pct('arc.jumpShare', -50))],
+      ranks: [rk('The spine discharges into the ground at the last enemy pierced: 10% of the shot\'s damage per linked enemy, to every enemy within the jump range. Jump damage -50%',
+        add('railgun+arc.groundBurst', 10), pct('arc.jumpShare', -50))],
       tradeoff: 'The spine along the line deals half as much.',
     },
   ],
@@ -615,8 +615,8 @@ const CANNON: PairDef = {
     {
       id: 'x:railgun+cannon/rolling-charge', kind: 'hybridKeystone', name: 'Rolling Charge', glyph: 'radius', col: 2.5, row: 2,
       cost: [5], requires: hkReqs('cannon'), exclusive: 'x:railgun+cannon/keystone', grants: ['railgun+cannon.rolling'],
-      ranks: [rk('Each explosion along the line is 25% bigger and stronger than the one before. Fire rate -20%',
-        add('railgun+cannon.growth', 25), pct('rate', -20))],
+      ranks: [rk('Each explosion along the line is 12% bigger and stronger than the one before. Fire rate -20%',
+        add('railgun+cannon.growth', 12), pct('rate', -20))],
       tradeoff: 'Fire rate -20%.',
     },
     {

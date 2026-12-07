@@ -894,7 +894,7 @@ const GUNNER_RAILGUN: PairDef = {
   },
   stats: [
     { id: 'gunner+railgun.riddleEvery', label: 'Shots per full-line bullet', base: 5, lowerIsBetter: true, min: 2, integer: true, conditional: true },
-    { id: 'gunner+railgun.spike', label: 'Damage gained per enemy pierced', unit: '%', base: 25, conditional: true },
+    { id: 'gunner+railgun.spike', label: 'Damage gained per enemy pierced', unit: '%', base: 10, conditional: true },
     { id: 'gunner+railgun.railEvery', label: 'Shots per rail round', base: 6, lowerIsBetter: true, min: 2, integer: true, conditional: true },
     { id: 'gunner+railgun.railDamage', label: 'Rail round damage', unit: '%', base: 200, conditional: true },
   ],
@@ -951,7 +951,7 @@ const GUNNER_RAILGUN: PairDef = {
     {
       id: 'x:gunner+railgun/kinetic-spike', kind: 'hybridKeystone', name: 'Kinetic Spike', glyph: 'speed', col: 1.5, row: 2,
       ranks: [{
-        text: 'Bullets lose no damage as they pierce enemies and gain 25% more at each enemy they pierce. Fire rate -20%',
+        text: 'Bullets lose no damage as they pierce enemies and gain 10% more at each enemy they pierce. Fire rate -20%',
         mods: [{ stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.8 }],
       }],
       cost: [5], requires: keystoneReqs('railgun', 'gunner+railgun'), exclusive: 'x:gunner+railgun/keystone',

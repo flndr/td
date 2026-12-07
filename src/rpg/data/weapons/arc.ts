@@ -458,12 +458,12 @@ const ARC_CANNON: PairDef = {
   role: 'Crowd clearing that hits hardest at the far end of the chain.',
   bullets: ['The last enemy of every chain explodes', 'Longer chains, bigger explosions', 'Explosions hit enemies the jumps missed'],
   gateway: {
-    text: "The last enemy of each chain explodes: 40% of the hit's damage plus 12% per jump made, to every enemy within 4",
+    text: "The last enemy of each chain explodes: 40% of the hit's damage plus 6% per jump made, to every enemy within 4",
     mods: [{ stat: 'cannon.payload', op: 'add', value: 10 }],
     grants: ['arc+cannon.cascade'],
   },
   stats: [
-    { id: 'arc+cannon.perJump', label: 'Explosion damage per jump', unit: '%', base: 12, min: 0, conditional: true },
+    { id: 'arc+cannon.perJump', label: 'Explosion damage per jump', unit: '%', base: 6, min: 0, conditional: true },
     { id: 'arc+cannon.loops', label: 'Restarts per bolt', base: 0, integer: true, min: 0, conditional: true },
   ],
   mechanics: [
@@ -520,9 +520,9 @@ const ARC_CANNON: PairDef = {
     {
       id: 'x:arc+cannon/final-charge', kind: 'hybridKeystone', name: 'Final Charge', glyph: 'overload', col: 2.5, row: 2,
       ranks: [{
-        text: 'Explosion damage per jump x3, explosion radius +50%. Jump damage x0.3',
+        text: 'Explosion damage per jump x2, explosion radius +50%. Jump damage x0.3',
         mods: [
-          { stat: 'arc+cannon.perJump', op: 'mul', value: 3 },
+          { stat: 'arc+cannon.perJump', op: 'mul', value: 2 },
           { stat: 'cannon.radius', op: 'pct', value: 50 },
           { stat: 'arc.chainShare', op: 'mul', value: 0.3 },
         ],

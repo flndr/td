@@ -101,12 +101,15 @@ Gunner (`gunner.ts`)
 - Heavy Calibre +12%/rank -> +25%; Dense Core +6% -> +12%; Targeting Optics +4 -> +8; Expanding Rounds +0.2x -> +0.4x:
   the Gunner died from wave 4 on at levels 1 to 11 (Gunner is about 10% of `casual`'s damage, so this was affordable).
 - Twin Feed every 4th -> every 3rd shot (stat base); Ricochet 1/2 -> 2/4 enemies; Kill Order +15% -> +40%.
+- Gunner + Railgun Kinetic Spike: damage gained per enemy pierced 25% -> 10% (stat base): it reached 161 against the
+  best Gunner specialist's 142; now 152.
 - Kept by tests (they hardcode these): Fire Rate 15%/rank, Spin-Up 25/rank, Gatling spin +50, Weak Point every 6th/4th.
 
 Cannon (`cannon.ts`)
 - Siege Cannon damage x1.8 -> x7, blast radius x0.5 -> x0.75 (still a trade-off). Heavy and Cluster unchanged.
 - Volatile 10% -> 2% of max health, Unstable Mix +5 -> +1 per rank (cause above).
-- Cannon + Arc gateway charge per hit x4 -> x2 (cause above); text says 20 charge.
+- Cannon + Arc gateway charge per hit x4 -> x1 (cause above, in two steps); text says 10 charge. (Capacitor Shell's
+  jumps x4 and +70 are pinned by a test.)
 
 Missile (`missile.ts`) (the Missile carries `casual`, so no 1-point node changed)
 - Swarm Launcher damage per missile x0.4 -> x0.8 (direct DPS x2.8); Cruise Missile x3.5 -> x7; Seeker Battery x1.25 ->
@@ -115,6 +118,9 @@ Missile (`missile.ts`) (the Missile carries `casual`, so no 1-point node changed
 
 Railgun (`railgun.ts`)
 - Hypervelocity fire rate +30% -> +130% (damage -30% kept); Mass Driver damage x2.6 -> x10.
+- Railgun + Arc: charge per pierced enemy x3 -> x2 (20 charge); Ground Fault 20% -> 10% per linked enemy (169 -> 162).
+  Railgun + Cannon Rolling Charge growth 25% -> 12% per explosion (171 -> 163). Both scale with the enemies one shot
+  pierces.
 - Multi-Rail damage per line -25% -> -10%; side lines 60% -> 100% of the main line (stat base); Rail Sync +10 -> +20
   per rank; Charged Rails +8% -> +25% per rank; gap between lines 2 -> 1.2 units, so two lines can hit one brute or
   champion; Lattice Lines +30% -> +100% (extra damage taken is capped at +100% anyway).
@@ -124,7 +130,8 @@ Arc (`arc.ts`)
   x1.7 -> x4, +100% to stunned; Tesla Network link damage +30 -> +300 points.
 - Static Link 40% -> 120%; Lingering Charge +10 -> +20 per rank; Death Spark 60/120% -> 150/300%; Overload x2.5 -> x4;
   Step-Up Coils +12% -> +25%; Sustained Current +6 -> +12; Spark Gap +4 -> +6; Quick Recharge +10% -> +15%.
-- Arc + Cannon explosion per jump 20% -> 12% (it reached 161, 13% above the best Arc specialist).
+- Arc + Cannon explosion per jump 20% -> 6% (base and gateway text), Final Charge per jump x3 -> x2. It still reaches
+  165 to 168 (see 4).
 - Kept by a test: Forking Bolt 15/30%.
 
 Beam (`beam.ts`)
@@ -136,33 +143,29 @@ Beam (`beam.ts`)
 - Spill 25/40% -> 30/50%; Broad Lens radius +2/+4 -> +1/+2 (Spill on a fully focused beam was 43% of a mixed board's
   damage with radius 7); Scorch 20% -> 50%; Overcharge 80% -> 100%.
 
-### 2.3 Results (FINAL: see the appendix for the matrix on the final rules)
+### 2.3 Results (FINAL numbers and FINAL rules)
 
-Measured on the final weapon numbers with the ORIGINAL run rules (phase 1 ended before the rules changed), two
-seeds; the end wave is the same tier for both seeds unless two numbers are given:
+Boards of one build, two seeds for specialists, one seed for the hybrids (the full tables are in the appendix):
 
-| weapon | specialists (path: wave) | best hybrids (wave) |
-|---|---|---|
-| Gunner | rapid 132, heavy 136, precision 144 | railgun Kinetic Spike 152, missile Rocket Battery 152, arc Conductive Field 150 |
-| Cannon | heavy 152, cluster 152, siege 153 | arc Storm Front 161, gunner Hammer Cycle 152, railgun Tunnel Shell 122 |
-| Missile | swarm 137, cruise 149, seeker 139 | arc Thunderhead 159, beam Orbital Strike 151, cannon Shockwave Warhead 142 |
-| Railgun | velocity 132, mass 137 (x8: then x10), multi 119 | arc Ground Fault 154, cannon Rolling Charge 152, gunner Rail-Gatling 135 |
-| Arc | chain 130, voltage 142, network 131 | cannon (all three) 161 before the cut to 12%, gunner Hammer Bolt 137, railgun Breach Bolt 133 |
-| Beam | focus 152, sweep 151, pulse 155 | all hybrids 26 to 30 before Spill was moved ahead of the gateway (re-measured in the appendix) |
+| weapon | specialists | best hybrids | (a) best | (b) spread | (c) best hybrid vs best specialist |
+|---|---|---|---|---|---|
+| Gunner | rapid 131.5, heavy 131, precision 142 | Railgun Kinetic Spike 152, Missile Rocket Battery 154, Beam Rolling Lock 129 | 154 | 0.92 | 154/142 = +8%: met |
+| Cannon | heavy 154, cluster 153, siege 153 | Arc Capacitor Shell 174, Gunner Hammer Cycle 168, Arc Storm Front 162 | 174 | 0.99 | +13%: not met (Capacitor Shell, test-pinned) |
+| Missile | swarm 139.5, cruise 152, seeker 153 | Cannon Shockwave Warhead 158, Beam Orbital Strike 157, Arc Thunderhead 146 | 158 | 0.91 | +3%: met |
+| Railgun | velocity 141, mass 152, multi 122 | Cannon Rolling Charge 163, Arc Ground Fault 162, Gunner Rail-Gatling 134 | 163 | 0.80 | +7%: met |
+| Arc | chain 132, voltage 148, network 132 | Cannon Final Charge 168, Chain Demolition 165, Gunner Hammer Bolt 149, Railgun Breach Bolt 142 | 168 | 0.89 | +14%: not met (Arc + Cannon) |
+| Beam | focus 141, sweep 145.5, pulse 151 | Cannon Critical Pressure 157, Missile Seeker Swarm 141, Arc Ion Web 134 | 157 | 0.93 | +4%: met |
 
-Against the targets (phase-1 state):
-- (a) best single-weapon board per weapon: 144 / 153 / 149 / 137.5 (now with Mass x10) / 142 / 155: within 12% of each
-  other; Railgun the lowest.
-- (b) specialists within 15%: Gunner 0.92, Cannon 0.99, Missile 0.92, Railgun 0.87, Arc 0.92, Beam 0.97: met.
-  "Each clearly best at something" (profile table): met for Cannon (heavy crowd, cluster crowd and boss, siege
-  armour), Missile (cruise crowd, seeker armour and boss), Beam (focus crowd, pulse armour and boss); not met for
-  Gunner (Precision leads every column at level 40), Railgun (Mass leads every column) and Arc (Voltage leads
-  every column; Chain and Network are crowd tools the profile's packed crowd does not separate).
-- (c) best hybrid within 10% of best specialist: Gunner 152/144 yes, Cannon 161/153 yes (before Volatile and charge
-  cuts it was 182), Missile 159/149 yes, Railgun 154/137 no (12% over), Arc 161/142 was 13% over (cut since),
-  Beam: hybrids failed (fixed in the wish list, see the appendix).
-- (d) mixed board: no weapon above 25%: see 2.4.
-- (e) dead nodes: see 2.5.
+- (a) best single-weapon board of each weapon: the specialists alone 142 to 154 (within 8%); counting hybrids 154 to
+  174 (the two Arc-charge / Cannon-cascade outliers make it 12%).
+- (b) specialists within 15%: met for five weapons; Railgun not (Multi-Rail 122 stops at the wave-120 boss: three
+  parallel lines do little against one big target; Mass 152). "Each best at something" in the profile: met for
+  Cannon, Missile, Beam; Gunner Precision, Railgun Mass and Arc Voltage lead every column at level 40.
+- (c) best hybrid within 10% of the best specialist, neither always better: met for Gunner, Missile, Railgun, Beam;
+  not for Cannon (Capacitor Shell 174) and Arc (Arc + Cannon 165 to 168). Specialists still beat many hybrids
+  (Gunner+Beam 129, Railgun+Gunner 134, Arc+Railgun 142, Beam+Arc 134).
+- Nobody is immortal: the strongest hybrids run to 200 end at 162 to 174.
+- (d) mixed boards: not met (2.4). (e) dead nodes: 2.5. (f) run length and pace: 3.3.
 
 Profile, specialists, before -> after (damage in 30 s, thousands; L = tower level):
 
@@ -195,7 +198,18 @@ Profile, specialists, before -> after (damage in 30 s, thousands; L = tower leve
 | hybrid before | 138/137 | 43% | 16% | 8% | 26% | 6% | 2% |
 | specialist, phase-1 numbers, old rules | 141 | 4% | 16% | 13% | 18% | 6% | 43% |
 
-MIXED_FINAL
+| specialist, FINAL rules, before the last Spill trim (s1/s2) | 141/137 | 3% | 21% | 17% | 20% | 7% | 31-32% |
+| specialist, FINAL (Spill 25/40, Scorch 40) | 141 | 3% | 22% | 18% | 22% | 7% | 28% |
+| hybrid, FINAL rules (s1/s2) | 141/141 | 32%/27% | 18%/16% | 12% | 23%/30% | 12%/11% | 4%/3% |
+
+Target (d) is NOT met: in the specialist mix the Beam's Spill still deals 28% and the Gunner only 3%; in the hybrid mix
+Gunner + Cannon (the standard hybrid bot gives every Gunner the Cannon mastery) deals 27 to 32% and the Beam 3%. Why
+numbers alone do not close it: in a mixed board the area weapons and Spill kill the packed enemies before a
+single-target Gunner bullet arrives (overkill and target theft), and the Gunner's power on a board of its own needs
+x10 keystones; pushing it further to win shares in mixed boards would break its own board (it already reaches 132
+to 152 alone). A Spill below 25/40 costs the Focused and Pulsed Laser boards their answer to hordes. The standard
+bots' fixed choices also matter (every hybrid Gunner takes the Cannon mastery, every specialist Beam takes Focus and
+then Spill).
 
 The 43% Beam row is what made me cut Broad Lens (Spill radius 7 -> 5) and keep Spill at 30/50%.
 
@@ -287,7 +301,20 @@ Curve before and after (wave health, enemies, spawn time, kill gold; gold is unc
 
 ### 3.3 Results (FINAL rules and weapons)
 
-POLICY_TABLE
+| policy | seeds: wave reached | game minutes | first loss -> end | slope (last full gate -> end) | below 75 -> end | best tower level at 10/20/30 |
+|---|---|---|---|---|---|---|
+| human | 140, 141, 142, 133, 134 | 55.3 to 59.7 | 136, 137, 138, 129, 130 | 18, 19, 10, 11, 12 | 112, 113, 117, 105, 100 | 8/13/18 |
+| tall (3 Mass Driver) | 107, 108, 107, 109, 107 | 50.1 to 51.1 | 27, 35, 31, 32, 27 | 15, 16, 15, 17, 15 | 7, 6, 6, 9, 5 | 10/17/21 |
+| tall (3 Precision Gunners) | 47, 46 | 17.8 to 18.3 | 44, 43 | 16, 15 | 11, 10 | 9/17/21 |
+| tall (3 Cluster Cannons) | 112, 110 | 54.5 to 55.9 | 65, 63 | 20, 30 | 2, 16 | 10/18/23 |
+| casual | 130, 132, 132, 132, 132 | 62 to 63.5 | 96, 110, 128, 99, 101 | 8, 10, 10, 12, 10 | 7, 9, 9, 9, 9 | 8/12/15 |
+| none | 23, 22, 22, 22, 22 | 10.5 to 10.7 | 19, 18, 18, 18, 18 | 19, 18, 18, 18, 18 | 6, 5, 5, 5, 5 | 9/13/0 |
+| specialist (mixed) | 141, 137 | 71.9 to 74.5 | 19, 95 | 12, 8 | 3, 5 | 10/16/21 |
+| hybrid (mixed) | 141, 141 | 75.1 to 76.3 | 19, 19 | 12, 12 | 3, 3 | 10/16/21 |
+
+Pace (`--pace`, half health, to wave 80, the busiest tower): level 10/20/30/40 at waves 8/22/46/71 on both seeds (target 8/25/45/70): unchanged, experience follows the wave, not its length.
+
+`none` now reaches 22 to 23 (18 before): the eased ramp of waves 20 to 30 lifts it too. Phase 1 kept it at 18; the phase 2 targets do not name it.
 
 Cliff measure: "first loss" is the first wave the gate lost anything (every policy loses a few points to early leaks);
 "slope" counts the waves from the last wave the gate stood at 100 to the end; "below 75" the waves from the first
@@ -305,8 +332,9 @@ wave it stood under 75 to the end.
 2. I chose the curve on which `human` clears the crisis (it nearly falls at 28 to 38: gate down to 7 to 30 on some
    seeds, then wins it back at +2 a wave) and goes on for about an hour of game time. This gives the tester's
    kind of player "super many waves", which is the owner's wish. The other side: `human` then ends near the
-   specialist bots (133 to 142 against 141), `casual` (130) does NOT go further than `human`, and `tall` (3 towers)
-   ends earlier (about 108) than `human`.
+   specialist bots (133 to 142 against 137 to 141), `casual` (130 to 132) does NOT go further than `human`, and
+   `tall` (3 towers) ends earlier than `human`: 107 to 109 with Mass Driver Railguns, 110 to 112 with Cluster Cannons,
+   46 to 47 with Precision Gunners (three single-target towers cannot hold the hordes).
 3. **Why `tall` cannot keep up late:** levels stop at 40 and a tower's power stops with them, while a wide board keeps
    adding towers. After its 3 towers reach 40, every coin of a tall player is wasted. Numbers in `rules.ts` cannot fix
    it (the level cap is `RULES.levelCap` in `src/rpg/data/rules.ts`, not mine, and a gold sink is a rule). Options
@@ -352,6 +380,11 @@ wave it stood under 75 to the end.
 9. The bots' standard `specialist` wish list buys the whole path before its keystone (keystone at about 16); a player
    respecs into the keystone at 12. My instrument does; the standard policy does not (kept, so the old tables stay
    comparable).
+10. Arc charge and the Cannon mastery's explosions on area or piercing attacks: Cannon + Arc gives charge to every
+   enemy inside a blast, and Arc + Cannon's cascade hits everything around each chain end with the mastery's payload.
+   Both multiply with crowd size, so they stay 11 to 14% above their weapons' best specialists even after the cuts
+   (Capacitor Shell's own numbers are pinned by a test). Suggest: charge from a blast only to its target (or the
+   nearest few), and one cascade explosion per bolt.
 
 ## 5. Questions for the owner
 
@@ -365,7 +398,49 @@ wave it stood under 75 to the end.
 
 ## Appendix: final matrix
 
-FINAL_MATRIX
+Boards of one build, FINAL numbers and rules; waves per seed, mean, then front/gate lost at waves 40, 60, 80 per
+seed, top damage sources. Hybrids: one seed, the curated set (the best and weakest of each weapon from the full
+hybrid matrix run during phase 1), with the post-trim results for the trimmed ones (run to 200).
+
+| build | waves | mean | w40 front/lost | w60 | w80 | top sources |
+ |---------------------------------------- |--------- |------- |------------------- |------------------- |-------------------- |------------------------------------------------ |
+ | gunner/hyb/beam/rolling-lock/precision | 129 | 129.0 | 0.41/8.7 | 0.51/8.7 | 0.61/8.7 | direct 100% |
+ | gunner/spec/rapid | 132 131 | 131.5 | 0.20/0.8 0.19/0 | 0.33/0.8 0.31/0 | 0.29/0.8 0.30/0 | direct 100% |
+ | gunner/spec/heavy | 131 131 | 131.0 | 0.21/0 0.21/0 | 0.35/0 0.36/0 | 0.49/0 0.48/0 | direct 100% |
+ | gunner/spec/precision | 142 142 | 142.0 | 0.24/8.7 0.22/2.7 | 0.08/8.7 0.09/2.7 | 0.09/8.7 0.08/2.7 | direct 100% |
+ | gunner/hyb/missile/rocket-battery | 154 | 154.0 | 0.29/5.4 | 0.11/5.4 | 0.11/5.4 | missile.rocket 86%, direct 14% |
+ | gunner/hyb/railgun/kinetic-spike | 152 | 152.0 | 0.09/8.7 | 0.09/8.7 | 0.06/8.7 | direct 100% |
+ | cannon/spec/heavy | 154 154 | 154.0 | 0.19/0 0.17/0 | 0.16/0 0.18/0 | 0.12/0 0.13/0 | blast 57%, aftershock 23%, bomblets 17% |
+ | cannon/spec/cluster | 154 152 | 153.0 | 0.18/0 0.16/0 | 0.22/0 0.25/0 | 0.14/0 0.14/0 | bomblets 75%, blast 14%, direct 11% |
+ | cannon/spec/siege | 153 153 | 153.0 | 0.40/1.6 0.31/1.1 | 0.10/1.6 0.10/1.1 | 0.07/1.6 0.06/1.1 | blast 64%, bomblets 30%, direct 6% |
+ | cannon/hyb/gunner/hammer-cycle | 168 | 168.0 | 0.22/0 | 0.23/0 | 0.17/4 | blast 70%, aftershock 28%, direct 2% |
+ | cannon/hyb/arc/storm-front | 162 | 162.0 | 0.20/0 | 0.27/0 | 0.25/0 | charge 47%, bomblets 25%, arc.relay 18% |
+ | cannon/hyb/arc/capacitor-shell | 174 | 174.0 | 0.19/0 | 0.21/0 | 0.19/0 | charge 81%, bomblets 12%, direct 3% |
+ | missile/spec/swarm | 138 141 | 139.5 | 0.33/0 0.30/0 | 0.35/0 0.34/0 | 0.26/0 0.27/0 | warhead 68%, direct 32% |
+ | missile/spec/cruise | 152 152 | 152.0 | 0.28/0.5 0.27/0 | 0.35/9.7 0.28/5.6 | 0.19/10.5 0.18/5.6 | warhead 87%, direct 13% |
+ | missile/spec/seeker | 154 152 | 153.0 | 0.13/0 0.14/2.7 | 0.16/0 0.16/2.7 | 0.23/0 0.23/2.7 | direct 100%, warhead 0% |
+ | missile/hyb/cannon/shockwave-warhead | 158 | 158.0 | 0.21/0 | 0.26/0 | 0.19/3.3 | cannon.double 63%, volatile 21%, warhead 9% |
+ | missile/hyb/arc/thunderhead | 146 | 146.0 | 0.20/0.5 | 0.17/0.5 | 0.21/0.5 | arc.storm 44%, warhead 35%, charge 17% |
+ | missile/hyb/beam/orbital-strike | 157 | 157.0 | 0.13/0 | 0.12/0 | 0.11/0 | beam.orbitalStrike 80%, direct 20%, warhead 0% |
+ | railgun/spec/velocity | 141 141 | 141.0 | 0.15/0 0.21/0 | 0.20/0 0.17/0 | 0.14/0 0.15/0 | direct 100% |
+ | railgun/spec/mass | 152 152 | 152.0 | 0.12/0 0.11/0 | 0.10/0 0.10/0 | 0.04/0 0.04/0 | direct 100% |
+ | railgun/spec/multi | 122 122 | 122.0 | 0.12/0 0.12/0 | 0.27/0 0.26/0 | 0.38/0 0.35/0 | direct 100% |
+ | railgun/hyb/gunner/rail-gatling | 134 | 134.0 | 0.24/0 | 0.39/0 | 0.35/0 | direct 100% |
+ | railgun/hyb/cannon/rolling-charge | 163 | 163.0 | 0.16/0 | 0.31/0 | 0.28/3.4 | cannon.detonate 84%, direct 12%, volatile 2% |
+ | railgun/hyb/arc/ground-fault | 162 | 162.0 | 0.25/0 | 0.19/0 | 0.23/0 | arc.groundFault 38%, charge 35%, direct 19% |
+ | arc/spec/chain | 132 132 | 132.0 | 0.57/4.2 0.50/4.7 | 0.60/5.2 0.63/6.8 | 0.42/13 0.44/14.9 | chain 89%, link 7%, direct 4% |
+ | arc/spec/voltage | 148 148 | 148.0 | 0.28/0 0.28/0 | 0.40/0 0.39/0 | 0.20/0 0.20/0 | chain 67%, direct 20%, link 13% |
+ | arc/spec/network | 132 132 | 132.0 | 0.22/0 0.26/0 | 0.16/0 0.17/0 | 0.14/0 0.17/0 | deathSpark 63%, link 25%, chain 9% |
+ | arc/hyb/gunner/hammer-bolt | 149 | 149.0 | 0.65/6.8 | 0.73/11.8 | 0.58/28.3 | chain 97%, direct 3% |
+ | arc/hyb/cannon/chain-demolition | 165 | 165.0 | 0.14/0 | 0.14/0 | 0.11/0 | cannon.cascade 71%, volatile 16%, chain 7% |
+ | arc/hyb/cannon/final-charge | 168 | 168.0 | 0.13/0 | 0.12/0 | 0.11/0 | cannon.cascade 82%, volatile 11%, direct 5% |
+ | arc/hyb/railgun/breach-bolt | 142 | 142.0 | 0.18/0 | 0.29/0 | 0.18/3.7 | direct 86%, chain 14% |
+ | beam/spec/focus | 141 141 | 141.0 | 0.31/0 0.32/0 | 0.26/0 0.24/0 | 0.20/0 0.20/0 | spill 73%, direct 17%, capacitor 10% |
+ | beam/spec/sweep | 145 146 | 145.5 | 0.21/8.2 0.22/9.2 | 0.15/8.2 0.17/9.2 | 0.12/8.2 0.12/9.2 | scorch 35%, spill 28%, sweepingLaser 23% |
+ | beam/spec/pulse | 151 151 | 151.0 | 0.52/5.4 0.50/0 | 0.20/5.4 0.20/0 | 0.13/5.4 0.12/0 | spill 59%, direct 21%, capacitor 13% |
+ | beam/hyb/cannon/critical-pressure | 157 | 157.0 | 0.25/0 | 0.33/0 | 0.37/0 | cannon.rupture 72%, spill 22%, direct 7% |
+ | beam/hyb/missile/seeker-swarm | 141 | 141.0 | 0.32/0 | 0.24/0 | 0.17/0 | spill 49%, direct 34%, capacitor 12% |
+ | beam/hyb/arc/ion-web | 134 | 134.0 | 0.36/0 | 0.45/0 | 0.45/7 | spill 67%, direct 18%, arc.web 9% |
 
 Files: `<scratchpad>` is `/tmp/claude-0/s/158573741181/scratchpad`. Before (original numbers, final instrument):
 `rpg-balance/beforeboards/`; final: `rpg-balance/final/` (board-*.json, pol-*.json, profile.json, ablate.json).

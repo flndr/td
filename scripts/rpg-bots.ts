@@ -190,7 +190,9 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
     }
     if (blocked) return;
     // the greedy part: the first item it can buy; an item that is open but needs more points is saved for
-    if (!bought) for (const id of wish.greedy) {
+    if (!bought) for (const item of wish.greedy) {
+      const [id, rk] = item.split('@');
+      if (rk && (t.build.ranks[id] ?? 0) >= Number(rk)) continue;
       if (buy(id)) { bought = true; break; }
       if (modelOffer({ ...(t.build as TowerView['build']), level: t.level }, id).state === 'unaffordable') return;
     }

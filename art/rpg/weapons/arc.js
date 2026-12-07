@@ -127,7 +127,7 @@ function prong(len, o = {}) {
   if (!o.noTip) g.add(noSh(K.taper([[0, 0.004, L + 0.012], [0, 0.004, len]], Math.min(w, h1) * 0.32, 0.003, R.lit('cyan', 4.2), 8, 8)));
   if (o.horn) {
     // an inward horn at the tip: a steel claw block toward the other prong with a glowing contact point
-    const sx = o.horn, hw = 0.018;
+    const sx = o.horn, hw = 0.022;
     g.add(R.cbox(hw + 0.01, h1 * 0.8, 0.045, M.steel, { c: 0.01, b: 0.004 }, sx * (w / 2 + hw / 2 - 0.005), -h1 * 0.4 + 0.004, L - 0.03));
     g.add(R.cbox(hw * 0.7, h1 * 0.5, 0.03, M.dark, { c: 0.006, b: 0.003 }, sx * (w / 2 + hw - 0.002), -h1 * 0.25 + 0.004, L - 0.03));
     g.add(noSh(K.taper([[sx * (w / 2 + hw + 0.002), 0.004, L - 0.03], [sx * (w / 2 + hw + 0.014), 0.004, L - 0.03]], 0.011, 0.002, R.lit(ARC_WHITE, 5), 8, 8)));
@@ -233,6 +233,11 @@ function plain() {
   const tz = z1 - 0.068, hx = sep - 0.035 - 0.018 - 0.014;
   head.add(arcPair([-hx, gy + 0.004, tz], [hx, gy + 0.004, tz], 7, 0.04, 8, 0.009));
   head.add(arcBolt([-hx, gy + 0.004, tz], [hx, gy + 0.004, tz], 12, 0.05, 6, 0.005));
+  // the discharge bows up over the gap, so it reads from above in every facing
+  const top = [0.004, gy + 0.075, tz + 0.012];
+  head.add(arcBolt([-hx, gy + 0.01, tz], top, 14, 0.025, 5, 0.0075));
+  head.add(arcBolt(top, [hx, gy + 0.01, tz], 15, 0.025, 5, 0.0075));
+  head.add(arcBolt([-sep, gy + 0.035, tz + 0.02], [0, gy + 0.05, tz + 0.03], 16, 0.02, 4, 0.004, R.LIGHT.cyan, 4.4));
   // a second, thinner arc further back between the inner faces of the prongs, on white-hot contact strips
   const zm = tz - 0.13, ix = sep - 0.035;
   for (const sx of [-1, 1]) head.add(noSh(R.cbox(0.005, 0.03, 0.07, R.lit(ARC_WHITE, 4.5), { c: 0.002, b: 0.0015 }, sx * (ix - 0.001), gy - 0.012, zm)));
@@ -267,6 +272,13 @@ function chain() {
   head.add(K.at(R.prism(crescent(0.14, 0.24, mz0 + 0.01, mz1 - 0.025), 0.022, M.plate, 0.008), 0, gy + 0.065, 0));
   head.add(K.at(R.prism(crescent(0.15, 0.26, mz0 + 0.005, mz1 - 0.01), 0.02, M.dark, 0.006), 0, gy - 0.085, 0));
   head.add(R.onFace(R.strip(0.18, 0.014, 'orange'), [0, gy + 0.087, mz0 + 0.04], [0, 1, 0]));
+  // the manifold's top: inset wing panels with lit vents, bolt rows along the front edge
+  for (const sx of [-1, 1]) {
+    const wx = sx * 0.17, wz = mz0 + 0.055;
+    head.add(R.onFace(R.inset(0.08, 0.06, M.plate2, { c: 0.012 }), [wx, gy + 0.087, wz], [0, 1, 0], 0));
+    head.add(R.onFace(R.vents(0.06, 0.032, 3, { slotLit: 'cyan' }), [wx, gy + 0.103, wz], [0, 1, 0]));
+    head.add(R.bolts([sx * 0.06, gy + 0.088, mz1 - 0.035], [sx * 0.2, gy + 0.088, mz1 - 0.06], 3, [0, 1, 0], 0.0055));
+  }
   for (const sx of [-1, 1]) head.add(R.onFace(R.vents(0.06, 0.045, 3, { vertical: true, slotLit: 'cyan' }), [sx * 0.235, gy + 0.035, mz1 - 0.04], [sx * 0.75, 0, 0.66]));
   // five tines fanned out, different lengths: a wide claw
   const fan = [[-0.72, 0.4, 0], [-0.36, 0.47, 0], [0, 0.54, 0], [0.36, 0.47, 0], [0.72, 0.4, 0]];

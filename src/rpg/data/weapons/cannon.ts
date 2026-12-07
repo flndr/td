@@ -190,15 +190,15 @@ const PRIMARY: NodeDef[] = [
     { text: 'Every 4th shell at the same target deals 3x damage' },
   ], [3], [{ node: 'p:cannon/giant-killer' }], { grants: ['cannon.breach'] }),
   node('p:cannon/siege-cannon', 'keystone', 'Siege Cannon', 'armor', { col: 4.5, row: 6, path: 'siege' }, [{
-    text: 'A long siege barrel: damage x1.8, range x1.4, each shell cracks armour +4% per stack and up to 3 more stacks. Fire rate x0.7; blast radius x0.5',
+    text: 'A long siege barrel: damage x7, range x1.4, each shell cracks armour +4% per stack and up to 3 more stacks. Fire rate x0.7; blast radius x0.75',
     mods: [
-      { stat: 'damage', op: 'mul', value: 1.8 }, { stat: 'range', op: 'mul', value: 1.4 },
+      { stat: 'damage', op: 'mul', value: 7 }, { stat: 'range', op: 'mul', value: 1.4 },
       { stat: 'cannon.crack', op: 'add', value: 4 }, { stat: 'cannon.crackStacks', op: 'add', value: 3 },
-      { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.5 },
+      { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
     ],
   }], [5], keystoneReqs('siege'), {
     exclusive: SPEC, grants: ['cannon.siegeCannon', 'cannon.crack'],
-    tradeoff: 'Dense shells punch instead of spraying: the blast covers half the radius and the cannon fires 30% slower.',
+    tradeoff: 'Dense shells punch instead of spraying: the blast covers a quarter less radius and the cannon fires 30% slower.',
   }),
 ];
 
@@ -241,10 +241,10 @@ const SECONDARY: NodeDef[] = [
   ], [1], [{ node: 's:cannon/payload' }], { grants: ['cannon.concussion'] }),
   // Detonation: things blow up on death and after a build-up. 6 points.
   node('s:cannon/volatile', 'mechanic', 'Volatile', 'blast', { col: 4, row: 1, path: 'detonation' }, [
-    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 10% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 10 }] },
+    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 5% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 5 }] },
   ], [2], [{ node: 's:cannon/gateway' }], { grants: ['cannon.volatile'] }),
   attr('s:cannon/unstable', 'Unstable Mix', 'overload', { col: 4.5, row: 2, path: 'detonation' },
-    'cannon.deathBlast', 'add', 5, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
+    'cannon.deathBlast', 'add', 2.5, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
   node('s:cannon/short-fuse', 'mechanic', 'Short Fuse', 'cooldown', { col: 3.5, row: 3, path: 'detonation' }, [
     { text: 'Build-ups that end in a detonation need 15% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -15 }] },
     { text: 'Build-ups that end in a detonation need 30% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -30 }] },

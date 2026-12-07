@@ -182,15 +182,15 @@ function heavy() {
     head.add(R.cbox(0.05, 0.07, 0.07, M.plate2, { c: 0.014, b: 0.006 }, sx * 0.16, gy - 0.085, zs + 0.0));
   }
   // huge breech block out of the back: stepped armoured block, screw plate, lever, orange warning strip
-  const bz = H.zb - 0.05;
+  const bz = H.zb + 0.02;
   head.add(R.cbox(0.28, 0.22, 0.1, M.plateDark, { c: 0.035, b: 0.014 }, 0, 0.07, bz));
   head.add(R.cbox(0.24, 0.17, 0.04, M.plate2, { c: 0.03, b: 0.01 }, 0, 0.095, bz - 0.06));
   head.add(breechCap(0.072, 0.18, bz - 0.08));
   head.add(R.onFace(R.strip(0.16, 0.016, 'orange'), [0, 0.105, bz - 0.081], [0, 0, -1]));
   head.add(R.bolts([-0.1, 0.25, bz - 0.081], [0.1, 0.25, bz - 0.081], 4, [0, 0, -1], 0.007));
   head.add(K.rod([0.09, 0.2, bz - 0.09], [0.13, 0.13, bz - 0.11], 0.009, M.steelLight, 8));
-  // shell hoist on the right: a rail frame rising from the floor to the breech, carrying three big shells
-  const hx = H.w / 2 + 0.06, a = [hx, 0.07, -0.34], b = [hx - 0.02, 0.27, -0.02];
+  // shell hoist on the left (the side the portrait shows): a rail frame rising to the breech with three big shells
+  const hs = -1, hx = hs * (H.w / 2 + 0.06), a = [hx, 0.07, -0.29], b = [hx - hs * 0.02, 0.27, 0.0];
   const dir = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
   for (const dx of [-0.04, 0.04]) {
     const p = [a[0] + dx, a[1], a[2]], q = [b[0] + dx, b[1], b[2]];
@@ -204,13 +204,13 @@ function heavy() {
     s.position.set(p[0], p[1] + 0.03, p[2]);
     head.add(s);
   }
-  head.add(R.cbox(0.12, 0.08, 0.1, M.plate2, { c: 0.02, b: 0.008 }, hx - 0.02, 0.25, 0.02));
-  head.add(R.onFace(R.vents(0.07, 0.04, 3, { slotLit: 'cyan' }), [hx + 0.041, 0.29, 0.02], [1, 0, 0]));
-  head.add(cable([[hx - 0.02, 0.07, -0.34], [hx + 0.02, 0.06, -0.2], [hx + 0.02, 0.2, -0.04]], 0.009, 2));
+  head.add(R.cbox(0.12, 0.08, 0.1, M.plate2, { c: 0.02, b: 0.008 }, hx - hs * 0.02, 0.25, 0.04));
+  head.add(R.onFace(R.vents(0.07, 0.04, 3, { slotLit: 'cyan' }), [hx + hs * 0.041, 0.29, 0.04], [hs, 0, 0]));
+  head.add(cable([[hx - hs * 0.02, 0.07, -0.29], [hx + hs * 0.02, 0.06, -0.16], [hx + hs * 0.02, 0.2, -0.02]], 0.009, 2));
   const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
   const hp = R.hardPoints({
     top: [[-0.08, H.yt + 0.04, -0.14], [0.08, H.yt + 0.04, -0.14]], roofY: H.yt + 0.04,
-    sides: [{ p: [-H.w / 2 - 0.005, 0.18, -0.1], n: [-1, 0, 0] }, { p: [hx + 0.05, 0.18, -0.12], n: [1, 0, 0] }],
+    sides: [{ p: [H.w / 2 + 0.005, 0.18, -0.1], n: [1, 0, 0] }, { p: [hx + hs * 0.05, 0.18, -0.12], n: [hs, 0, 0] }],
     barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: zm - 0.01, r: rt }],
     back: [0, 0.18, bz - 0.13],
   });
@@ -295,7 +295,7 @@ function siege() {
   const gy = 0.165;
   head.add(mantlet(H.zf - 0.02, gy, 0.26, 0.21, 0.07));
   // the long gun: reinforced breech sleeve, a long tapered tube with bands, a bolted muzzle collar
-  const z0 = H.zf + 0.07, zs = z0 + 0.2, z1 = 0.86, rs = 0.07, rt = 0.047;
+  const z0 = H.zf + 0.07, zs = z0 + 0.2, z1 = 0.82, rs = 0.07, rt = 0.047;
   head.add(turned([[0, z0], [rs - 0.012, z0], [rs, z0 + 0.012], [rs, zs - 0.012], [rs - 0.012, zs], [rt + 0.004, zs + 0.01], [rt, zs + 0.025], [rt * 0.86, z1 - 0.07], [0, z1 - 0.07]], M.steel, 0, gy));
   for (const z of [z0 + 0.016, zs - 0.046]) { head.add(R.zRing(rs + 0.011, 0.028, z, M.dark, 0, gy, 32, 0.006)); head.add(rimBolts(rs + 0.011, z + 0.014, 10, gy)); }
   head.add(litBand(rs, z0 + 0.07, 0.012, 'orange', 0, gy));
@@ -321,7 +321,7 @@ function siege() {
   { const rim = R.zRing(rb + 0.002, 0.01, z1 - 0.022, R.lit('orange', 3.4), 0, gy, 24, 0.002); rim.userData.noShadow = true; head.add(rim); }
   head.add(R.boreCap(rb, z1 - 0.08));
   // counterweight at the back: a stack of heavy bolted plates
-  const cz = H.zb - 0.07;
+  const cz = H.zb - 0.035;
   head.add(R.cbox(0.3, 0.2, 0.09, M.plateDark, { c: 0.035, b: 0.014 }, 0, 0.06, cz));
   head.add(R.cbox(0.26, 0.16, 0.035, M.plate2, { c: 0.03, b: 0.01 }, 0, 0.08, cz - 0.058));
   head.add(R.cbox(0.2, 0.11, 0.03, M.plate, { c: 0.024, b: 0.008 }, 0, 0.105, cz - 0.088));
@@ -331,7 +331,9 @@ function siege() {
   // wide stereo rangefinder across the roof: a pedestal, a long armoured tube, lens heads with cyan windows
   const ry = H.yt + 0.1, rz = -0.02, rw = 0.25;
   head.add(R.cbox(0.08, ry - H.yt + 0.02, 0.07, M.dark, { c: 0.012, b: 0.005 }, 0, H.yt + 0.0, rz));
-  { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, rw * 2 - 0.06, 20), M.plate2); t.rotation.z = Math.PI / 2; t.position.set(0, ry + 0.02, rz); head.add(t); }
+  head.add(R.cbox(rw * 2 - 0.05, 0.05, 0.06, M.plate2, { c: 0.012, b: 0.006 }, 0, ry - 0.005, rz));
+  head.add(R.cbox(rw * 2 - 0.1, 0.012, 0.04, M.plate, { c: 0.005, b: 0.003 }, 0, ry + 0.045, rz));
+  head.add(R.bolts([-rw + 0.06, ry + 0.02, rz + 0.031], [rw - 0.06, ry + 0.02, rz + 0.031], 6, [0, 0, 1], 0.005));
   head.add(R.cbox(0.12, 0.06, 0.08, M.plate, { c: 0.016, b: 0.006 }, 0, ry - 0.01, rz));
   head.add(R.onFace(R.strip(0.07, 0.012, 'orange'), [0, ry + 0.02, rz + 0.041], [0, 0, 1]));
   for (const sx of [-1, 1]) {

@@ -300,9 +300,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x6, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 6 times. No blast',
+      text: 'Seeker missiles: damage x11, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 6 times. No blast',
       mods: [
-        { stat: 'damage', op: 'mul', value: 6 }, { stat: 'crit', op: 'add', value: 15 },
+        { stat: 'damage', op: 'mul', value: 11 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
         { stat: 'missile.hunts', op: 'add', value: 6 },
       ],

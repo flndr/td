@@ -134,10 +134,10 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/gatling', kind: 'keystone', name: 'Gatling', glyph: 'spin', path: 'rapid', col: 0.5, row: 6,
     ranks: [{
-      text: 'Six rotating barrels that start slow and climb. Fire rate x0.6, damage x2.4. Spin-up climbs 250 points higher (+250% even without Spin-Up)',
+      text: 'Six rotating barrels that start slow and climb. Fire rate x0.6, damage x4.5. Spin-up climbs 250 points higher (+250% even without Spin-Up)',
       mods: [
         { stat: 'rate', op: 'mul', value: 0.6 },
-        { stat: 'damage', op: 'mul', value: 2.4 },
+        { stat: 'damage', op: 'mul', value: 4.5 },
         { stat: 'gunner.spinMax', op: 'add', value: 250 },
       ],
     }],
@@ -175,9 +175,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/autocannon', kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 2.5, row: 6,
     ranks: [{
-      text: 'Heavy-calibre barrel. Damage x8, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
+      text: 'Heavy-calibre barrel. Damage x11, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
       mods: [
-        { stat: 'damage', op: 'mul', value: 8 },
+        { stat: 'damage', op: 'mul', value: 11 },
         { stat: 'rate', op: 'mul', value: 0.55 },
         { stat: 'gunner.armorPen', op: 'add', value: 40 },
         { stat: 'gunner.staggerEvery', op: 'add', value: -4 },

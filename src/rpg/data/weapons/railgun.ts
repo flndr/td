@@ -41,7 +41,7 @@ const PRIMARY_STATS: StatDef[] = [
   { id: 'railgun.pierce', label: 'Enemies hit per shot', integer: true, min: 1, conditional: true },
   { id: 'railgun.falloff', label: 'Damage lost per enemy', unit: '%', lowerIsBetter: true, min: 0, max: 100, conditional: true },
   { id: 'railgun.lines', label: 'Parallel lines', integer: true, min: 1, conditional: true },
-  { id: 'railgun.sideDamage', label: 'Side line damage', unit: '%', base: 60, conditional: true },
+  { id: 'railgun.sideDamage', label: 'Side line damage', unit: '%', base: 100, conditional: true },
   { id: 'railgun.wakeSlow', label: 'Wake slow', unit: '%', base: 0, min: 0, max: 60, conditional: true },
   { id: 'railgun.wakeTime', label: 'Wake duration', unit: 's', digits: 1, base: 1, conditional: true },
   { id: 'railgun.knockback', label: 'Push-back', digits: 1, base: 0, min: 0, conditional: true },
@@ -110,8 +110,8 @@ const PRIMARY: NodeDef[] = [
     id: `${P}/hypervelocity`, kind: 'keystone', name: 'Hypervelocity', glyph: 'speed', path: 'velocity', col: 0.5, row: 6,
     cost: [5], requires: KEYSTONE_REQ('velocity'), exclusive: `${P}/spec`, grants: ['railgun.hypervelocity'],
     ranks: [rk(
-      'Shots arrive instantly, hit 10 more enemies on their line and lose no damage per enemy. Fire rate +30%, range +25%. Damage per shot -30%',
-      add('railgun.pierce', 10), mul('railgun.falloff', 0), pct('rate', 30), pct('range', 25), pct('damage', -30),
+      'Shots arrive instantly, hit 10 more enemies on their line and lose no damage per enemy. Fire rate +130%, range +25%. Damage per shot -30%',
+      add('railgun.pierce', 10), mul('railgun.falloff', 0), pct('rate', 130), pct('range', 25), pct('damage', -30),
     )],
     tradeoff: 'Damage per shot -30%: less direct DPS on a lone target, and armour absorbs more of each lighter shot.',
   },
@@ -154,8 +154,8 @@ const PRIMARY: NodeDef[] = [
     id: `${P}/mass-driver`, kind: 'keystone', name: 'Mass Driver', glyph: 'ammo', path: 'mass', col: 2.5, row: 6,
     cost: [5], requires: KEYSTONE_REQ('mass'), exclusive: `${P}/spec`, grants: ['railgun.massDriver'],
     ranks: [rk(
-      'Fires one enormous slug: damage x2.6, ignores all armour, and it gains 15% damage for each enemy it passes instead of losing any. Fire rate x0.45',
-      mul('damage', 2.6), add('railgun.armorPen', 100), mul('railgun.falloff', 0), add('railgun.momentum', 15), mul('rate', 0.45),
+      'Fires one enormous slug: damage x10, ignores all armour, and it gains 15% damage for each enemy it passes instead of losing any. Fire rate x0.45',
+      mul('damage', 10), add('railgun.armorPen', 100), mul('railgun.falloff', 0), add('railgun.momentum', 15), mul('rate', 0.45),
     )],
     tradeoff: 'Fire rate x0.45: less than half the shots. A shot that finds a lone small enemy wastes most of its power.',
   },
@@ -169,7 +169,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/charged-rails`, kind: 'attribute', name: 'Charged Rails', glyph: 'damage', path: 'multi', col: 5, row: 2,
     cost: [1, 1, 1], requires: [{ node: `${P}/split-capacitors` }],
-    ranks: steps(3, 8, (v) => `Damage +${v}%`, (v) => [pct('damage', v)]),
+    ranks: steps(3, 25, (v) => `Damage +${v}%`, (v) => [pct('damage', v)]),
   },
   {
     id: `${P}/twin-rail`, kind: 'mechanic', name: 'Twin Rail', glyph: 'multi', path: 'multi', col: 4, row: 2,
@@ -182,7 +182,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/rail-sync`, kind: 'attribute', name: 'Rail Sync', glyph: 'multi', path: 'multi', col: 5, row: 3,
     cost: [1, 1, 1], requires: [{ node: `${P}/twin-rail` }],
-    ranks: steps(3, 10, (v) => `Side lines deal +${v}% damage (of the main line)`, (v) => [add('railgun.sideDamage', v)]),
+    ranks: steps(3, 20, (v) => `Side lines deal +${v}% damage (of the main line)`, (v) => [add('railgun.sideDamage', v)]),
   },
   {
     id: `${P}/wide-gauge`, kind: 'mechanic', name: 'Wide Gauge', glyph: 'split', path: 'multi', col: 4, row: 4,
@@ -195,16 +195,16 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/lattice-lines`, kind: 'mechanic', name: 'Lattice Lines', glyph: 'lock', path: 'multi', col: 4.5, row: 5,
     cost: [2], requires: [{ tree: P, path: 'multi', points: 5 }], grants: ['railgun.lattice'],
-    ranks: [rk('An enemy hit by two or more lines of the same shot takes 30% more damage from each', add('railgun.latticeBonus', 30))],
+    ranks: [rk('An enemy hit by two or more lines of the same shot takes 200% more damage from each', add('railgun.latticeBonus', 200))],
   },
   {
     id: `${P}/multi-rail`, kind: 'keystone', name: 'Multi-Rail', glyph: 'multi', path: 'multi', col: 4.5, row: 6,
     cost: [5], requires: KEYSTONE_REQ('multi'), exclusive: `${P}/spec`, grants: ['railgun.multiRail'],
     ranks: [rk(
-      'Every shot fires 3 parallel lines side by side; side lines deal the side line share of damage. Damage per line -25%',
-      add('railgun.lines', 2), pct('damage', -25),
+      'Every shot fires 3 parallel lines side by side; side lines deal the side line share of damage. Damage per line -10%',
+      add('railgun.lines', 2), pct('damage', -10),
     )],
-    tradeoff: 'Damage per line -25%: a small lone enemy on one line takes 25% less; the gain is only on wide or crowded paths.',
+    tradeoff: 'Damage per line -10%: a small lone enemy on one line takes 10% less; the gain is only on wide or crowded paths.',
   },
 ];
 

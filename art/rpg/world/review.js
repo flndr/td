@@ -4,7 +4,7 @@
 // Gunner towers drawn through src/rpg/art.ts; the same scene with the old 78 px art; 1:1 crops of both; and a
 // sheet of every kind at all facings at phone scale.
 //   bun art/rpg/world/bake.ts review          (no lock needed: no models are rendered)
-import { WORLD_ART } from '/src/rpg/art/world.ts';
+import { WORLD_ART, WORLD_BOARD_DARK, WORLD_BOARD_GARDEN } from '/src/rpg/art/world.ts';
 import { towerBoardArt, drawTower, drawTowerShadow, towerFacing } from '/src/rpg/art.ts';
 import { future } from '/src/art/ages/future.ts';
 import { buildPath } from '/src/path.ts';
@@ -44,7 +44,7 @@ const TOWERS = [
 ];
 
 /** Draw the phone at DPR 3 with either the new world art ('new') or the old 78 px art ('old'). */
-async function phone(which) {
+async function phone(which, boardSel = null) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -53,8 +53,10 @@ async function phone(which) {
   if (which === 'new' && !A) throw new Error('src/rpg/art/world.ts is incomplete: bake board, units and boss first');
   const F = future;
   // board
-  const boardImg = await img(which === 'new' ? A.board.image : F.board.image);
-  const kb = T / (which === 'new' ? A.board.ppt : 78);
+  const BD = which === 'new' ? (boardSel === 'dark' ? WORLD_BOARD_DARK : boardSel === 'garden' ? WORLD_BOARD_GARDEN : A.board) : null;
+  if (which === 'new' && !BD) throw new Error('board ' + boardSel + ' not baked');
+  const boardImg = await img(which === 'new' ? BD.image : F.board.image);
+  const kb = T / (which === 'new' ? BD.ppt : 78);
   ctx.drawImage(boardImg, 0, 0, boardImg.width, boardImg.height, 0, BOARD_Y, boardImg.width * kb, boardImg.height * kb);
   const gp = (x, y) => [x * T, BOARD_Y + (y + 0.5) * T];
   // units on the lane
@@ -85,7 +87,7 @@ async function phone(which) {
     items.push({ y: row + 0.5, shadow: () => drawTowerShadow(ctx, art, ims, gx, gy, T, f), draw: () => drawTower(ctx, art, ims, gx, gy, T, f) });
   }
   // front scenery
-  const front = which === 'new' ? A.board.front : F.board.front;
+  const front = which === 'new' ? BD.front : F.board.front;
   if (front) {
     const fim = await img(front.image);
     for (const s of front.sprites) items.push({ y: s.y, draw: () => blit(ctx, fim, s.frame, s.at[0] * kb, BOARD_Y + s.at[1] * kb, kb) });
@@ -98,10 +100,10 @@ async function phone(which) {
   ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, BOARD_Y);
   ctx.fillRect(0, BOARD_Y + 15 * T, W, H - BOARD_Y - 15 * T);
   ctx.fillStyle = "#e8eef6"; ctx.font = `600 ${12.5 * DPR}px sans-serif`;
-  ctx.fillText(which === 'new' ? 'World art for the new game: board 156 px/tile, units and boss 234 px/tile' : 'Old 78 px world art (board, units, boss), same scene', 10 * DPR, 30 * DPR);
+  ctx.fillText(which === 'new' ? (boardSel === 'dark' ? 'Dark board (proposal), units and boss v2' : 'Garden board (live), units and boss v2') : 'Old 78 px world art (board, units, boss), same scene', 10 * DPR, 30 * DPR);
   ctx.font = `${10.5 * DPR}px sans-serif`; ctx.fillStyle = "#9fb0c4";
   ctx.fillText(`iPhone 390 x 844 CSS px at DPR 3 (1170 x 2532), tile ${T} px. Gunner towers: 312 px/tile.`, 10 * DPR, 54 * DPR);
-  if (which === 'new') ctx.fillText(`Drawn at k = ${(T / A.board.ppt).toFixed(2)} (board) and ${(T / A.boss.ppt).toFixed(2)} (units, boss): always downward.`, 10 * DPR, 74 * DPR);
+  if (which === 'new') ctx.fillText(`Drawn at k = ${(T / BD.ppt).toFixed(2)} (board) and ${(T / A.boss.ppt).toFixed(2)} (units, boss): always downward.`, 10 * DPR, 74 * DPR);
   else ctx.fillText('Drawn at k = 1.50: enlarged, so everything is soft.', 10 * DPR, 74 * DPR);
   return c;
 }
@@ -187,4 +189,28 @@ export async function review() {
     'owner-world-units.png': u.toDataURL('image/png'),
     'owner-world-walk.png': wk.toDataURL('image/png'),
   };
+}
+
+/** Round 2: the dark board proposal next to the live garden board, with the v2 army, plus 1:1 crops. */
+export async function reviewV2() {
+  const out = {};
+  const g = await phone('new', 'garden');
+  out['v2-phone-garden.png'] = g.toDataURL('image/png');
+  const cx = 0, cy = BOARD_Y + 4.7 * T, cw = 640, ch = 760;
+  out['v2-crop-garden.png'] = crop(g, cx, cy, cw, ch).toDataURL('image/png');
+  const u = await unitSheet();
+  out['v2-units.png'] = u.toDataURL('image/png');
+  if (WORLD_BOARD_DARK) {
+    const d = await phone('new', 'dark');
+    out['owner-board-dark-phone.png'] = d.toDataURL('image/png');
+    out['owner-board-dark-vs-garden.png'] = side(d, g, 24).toDataURL('image/png');
+    const cd = crop(d, cx, cy, cw, ch), cg = crop(g, cx, cy, cw, ch);
+    out['owner-board-dark-crop.png'] = cd.toDataURL('image/png');
+    out['owner-board-dark-crop-compare.png'] = side(cd, cg).toDataURL('image/png');
+    const by = BOARD_Y + 10.2 * T, bx = 0;
+    out['owner-board-dark-crop-gate.png'] = side(crop(d, bx, by, 1170, 760), crop(g, bx, by, 1170, 760)).toDataURL('image/png');
+    const ty = BOARD_Y - 0.5 * T;
+    out['owner-board-dark-crop-top.png'] = crop(d, 300, ty, 870, 700).toDataURL('image/png');
+  }
+  return out;
 }

@@ -13,7 +13,8 @@
 //   unit <kind> [--ppt 234]        one unit kind (mite runner swarmling brute shield splitter healer champion)
 //   boss [--ppt 234]               the boss
 //   data [--board dark|garden]     write src/rpg/art/world.ts from art/rpg/world/.cache/*.json (also after each bake)
-//   review                         the owner's phone pictures (no lock needed: 2D canvas only)
+//   review [--v2]                  the owner's phone pictures (no lock needed: 2D canvas only); --v2: the dark
+//                                  board next to the garden board, and the v2 army
 //   run <module> <fn> [json]       any exported function under /art/ (labs); data: URLs written under --out
 // Every bake checks its frames (no missing facing or frame, no empty 1 x 1 frame) and exits 1 on a failure.
 import { chromium, type Page } from 'playwright';
@@ -278,7 +279,7 @@ async function main() {
       if (b) { if (!['dark', 'garden'].includes(b)) throw new Error('--board dark | garden'); saveCache('choice', { board: b }); }
       data();
     } else if (cmd === 'review') {
-      await run('/art/rpg/world/review.js', 'review', {}, flagVal('--out', SCRATCH)!);
+      await run('/art/rpg/world/review.js', args.includes('--v2') ? 'reviewV2' : 'review', {}, flagVal('--out', SCRATCH)!);
     } else {
       console.log('usage: bun art/rpg/world/bake.ts board | unit <kind> | boss | data | review | run <module> <fn> [json]');
       process.exitCode = 2;

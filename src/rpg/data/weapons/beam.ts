@@ -239,10 +239,10 @@ const primary: NodeDef[] = [
     requires: [{ tree: 'p:beam', path: 'pulse', points: 7 }, LV_KEY], cost: [5], exclusive: 'p:beam/spec',
     grants: ['beam.pulsedLaser'],
     ranks: [{
-      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x3, crit damage +1.5x; 1 hit a second instead of 10',
+      text: 'No steady beam: 1 heavy pulse a second carrying all its energy. Damage x6, crit damage +1.5x; 1 hit a second instead of 10',
       mods: [
         { stat: 'rate', op: 'mul', value: 0.1 },
-        { stat: 'damage', op: 'mul', value: 3 },
+        { stat: 'damage', op: 'mul', value: 6 },
         { stat: 'critMult', op: 'add', value: 1.5 },
       ],
     }],

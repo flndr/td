@@ -27,7 +27,7 @@ export async function bakeKind({ kind, ppt = 234, ss }) {
     for (let k = 0; k < frames; k++) {
       const g = spec.build(k / frames);
       const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
-      const sp = render(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.012, k: 0.8 } });
+      const sp = render(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
       const tr = trimColor(sp);
       if (tr.empty || tr.w < 8 || tr.h < 8) errors.push(`${kind}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
       sprites.push(tr);
@@ -69,9 +69,38 @@ export async function lab({ kind = 'mite', ppt = 234, facings = [1, 3], frame = 
   facings.forEach((f, i) => {
     const g = spec.build(frame / (spec.frames ?? 4));
     const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, n);
-    const sp = render(root, win, ppt, { quality: 1, ss, shadowSize: 1536, glow: { r: 0.012, k: 0.8 } });
+    const sp = render(root, win, ppt, { quality: 1, ss, shadowSize: 1536, glow: { r: 0.016, k: 1.1 } });
     x.drawImage(K.shadowCanvas(sp, [10, 13, 18], 0.7), i * W, 0);
     x.drawImage(K.spriteCanvas(sp), i * W, 0);
   });
   return { [`lab-${kind}.png`]: c.toDataURL('image/png') };
+}
+
+/** Lab: every kind at two facings (frame 0) on the dark board's deck colour and on the garden turf, k = 0.5. */
+export async function labAll({ ppt = 234, ss = 2, kinds = ['mite', 'shield', 'healer', 'brute', 'swarmling', 'runner', 'splitter', 'champion', 'boss'] } = {}) {
+  const cells = [];
+  for (const kind of kinds) {
+    const spec = kind === 'boss' ? BOSS : UNITS[kind];
+    const s = spec.size, win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
+    const n = kind === 'champion' || kind === 'boss' ? 16 : 8;
+    for (const f of n === 16 ? [2, 6] : [1, 3]) {
+      const g = spec.build(0);
+      const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, n);
+      cells.push(render(root, win, ppt, { quality: 1, ss, shadowSize: 1536, glow: { r: 0.016, k: 1.1 } }));
+    }
+  }
+  const out = {};
+  for (const [name, bg] of [['dark', '#24282e'], ['garden', '#33473a']]) {
+    const W = cells.reduce((a, c) => a + c.W, 0), H = Math.max(...cells.map((c) => c.H));
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+    let ox = 0;
+    for (const sp of cells) { x.drawImage(K.shadowCanvas(sp, [8, 10, 14], 0.7), ox, H - sp.H); x.drawImage(K.spriteCanvas(sp), ox, H - sp.H); ox += sp.W; }
+    // also at phone scale (k = 0.5)
+    const h = document.createElement('canvas'); h.width = Math.ceil(W / 2); h.height = Math.ceil(H / 2);
+    const hx = h.getContext('2d'); hx.imageSmoothingQuality = 'high'; hx.drawImage(c, 0, 0, h.width, h.height);
+    out[`v2-lab-${name}.png`] = c.toDataURL('image/png');
+    out[`v2-lab-${name}-phone.png`] = h.toDataURL('image/png');
+  }
+  return out;
 }

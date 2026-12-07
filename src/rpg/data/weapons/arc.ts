@@ -163,11 +163,11 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/chain-lightning', kind: 'keystone', name: 'Chain Lightning', glyph: 'chain', path: 'chain', col: 0.5, row: 6,
     ranks: [{
-      text: 'Jumps +3 and jump range +25%. Each jump deals 35% of the hit more than the one before. Damage -25%',
+      text: 'Jumps +3 and jump range +25%. Each jump deals 50% of the hit more than the one before. Damage -25%',
       mods: [
         { stat: 'arc.chainJumps', op: 'add', value: 3 },
         { stat: 'arc.chainRange', op: 'pct', value: 25 },
-        { stat: 'arc.chainGrowth', op: 'add', value: 35 },
+        { stat: 'arc.chainGrowth', op: 'add', value: 50 },
         { stat: 'damage', op: 'mul', value: 0.75 },
       ],
     }],
@@ -239,10 +239,10 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/static-link', kind: 'mechanic', name: 'Static Link', glyph: 'lock', path: 'network', col: 5, row: 2,
     ranks: [{
-      text: "Enemies joined by a jump stay linked for 2 s; each link deals 80% of the tower's damage per second to both ends; at most 4 links",
+      text: "Enemies joined by a jump stay linked for 2 s; each link deals 120% of the tower's damage per second to both ends; at most 4 links",
       mods: [
         { stat: 'arc.linkTime', op: 'add', value: 2 },
-        { stat: 'arc.linkDamage', op: 'add', value: 80 },
+        { stat: 'arc.linkDamage', op: 'add', value: 120 },
         { stat: 'arc.linkMax', op: 'add', value: 4 },
       ],
     }],
@@ -264,18 +264,18 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/death-spark', kind: 'mechanic', name: 'Death Spark', glyph: 'shock', path: 'network', col: 4, row: 5,
     ranks: [
-      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 100% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 100 }] },
-      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 200% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 200 }] },
+      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 150% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 150 }] },
+      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 300% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 300 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:arc/lingering-charge' }], grants: ['arc.deathSpark'],
   },
   {
     id: 'p:arc/tesla-network', kind: 'keystone', name: 'Tesla Network', glyph: 'chain', path: 'network', col: 4.5, row: 6,
     ranks: [{
-      text: 'Links last while both ends are in range; links at once +4, link damage +120 points. Fire rate -25%, damage -15%',
+      text: 'Links last while both ends are in range; links at once +4, link damage +300 points. Fire rate -25%, damage -15%',
       mods: [
         { stat: 'arc.linkMax', op: 'add', value: 4 },
-        { stat: 'arc.linkDamage', op: 'add', value: 120 },
+        { stat: 'arc.linkDamage', op: 'add', value: 300 },
         { stat: 'rate', op: 'mul', value: 0.75 },
         { stat: 'damage', op: 'mul', value: 0.85 },
       ],

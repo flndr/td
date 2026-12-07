@@ -207,9 +207,9 @@ const PRIMARY: NodeDef[] = [
     // Round 2: the range specialist. It reaches furthest and hits hardest far away (Plunging Fire +3 points per
     // range unit, granted with it). Its dense shells throw no bomblets (revoked: the Cluster path's bomblet nodes
     // do nothing on it, and its text says so); the crack bonus went (Armour Crack stays the path's own node).
-    text: 'A long siege barrel: damage x5, range x1.6, shells gain 3% more damage for every range unit they fly beyond 8 (Plunging Fire). Fire rate x0.7; blast radius x0.75; its dense shells throw no bomblets',
+    text: 'A long siege barrel: damage x6.5, range x1.6, shells gain 3% more damage for every range unit they fly beyond 8 (Plunging Fire). Fire rate x0.7; blast radius x0.75; its dense shells throw no bomblets',
     mods: [
-      { stat: 'damage', op: 'mul', value: 5 }, { stat: 'range', op: 'mul', value: 1.6 },
+      { stat: 'damage', op: 'mul', value: 6.5 }, { stat: 'range', op: 'mul', value: 1.6 },
       { stat: 'cannon.plunge', op: 'add', value: 3 },
       { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
     ],

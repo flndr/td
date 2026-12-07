@@ -286,9 +286,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/cruise-missile`, kind: 'keystone', name: 'Cruise Missile', glyph: 'missile', path: 'cruise', col: 2.5, row: 6,
     ranks: [{
-      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x9, fire rate x0.3 (direct DPS x2.7), range +40%, blast radius +50%, missile speed -40%',
+      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x7, fire rate x0.3 (direct DPS x2.1), range +40%, blast radius +50%, missile speed -40%',
       mods: [
-        { stat: 'damage', op: 'mul', value: 9 }, { stat: 'rate', op: 'mul', value: 0.3 },
+        { stat: 'damage', op: 'mul', value: 7 }, { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'range', op: 'pct', value: 40 }, { stat: 'missile.blast', op: 'pct', value: 50 },
         { stat: 'missile.speed', op: 'mul', value: 0.6 },
       ],
@@ -300,11 +300,11 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x3.5, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 4 times. No blast',
+      text: 'Seeker missiles: damage x6, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 6 times. No blast',
       mods: [
-        { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'crit', op: 'add', value: 15 },
+        { stat: 'damage', op: 'mul', value: 6 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
-        { stat: 'missile.hunts', op: 'add', value: 4 },
+        { stat: 'missile.hunts', op: 'add', value: 6 },
       ],
     }],
     cost: [5], requires: [{ tree: P, path: 'seeker', points: 7 }, KEY_LEVEL],

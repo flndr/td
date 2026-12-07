@@ -9,7 +9,7 @@ import { useUi } from './ctx';
 import type { CopySource } from './host';
 import { copySummary, missingLine, planCopy, runCopy, type CopyPlan } from './copy';
 import { wname, wshortName } from './common';
-import { IcCopy, IcNext, IcStar } from './icons';
+import { IcCopy, IcNext } from './icons';
 
 const specOf = (s: CopySource): string => sheet(s.build).spec?.keystoneName ?? 'not specialized';
 const secOf = (s: CopySource): string => (s.build.secondary ? `+ ${wshortName(s.build.secondary)}` : 'no second weapon');
@@ -85,7 +85,7 @@ function Confirm({ src, plan, onBack, onDone }: { src: CopySource; plan: CopyPla
         {!plan.secondary && plan.secondaryWhy && src.build.secondary && (
           <li class="is-miss"><b>Not the second weapon ({wname(src.build.secondary)})</b><span>{plan.secondaryWhy}.</span></li>
         )}
-        <li><b>Buys {plan.ranks} {plan.ranks === 1 ? 'rank' : 'ranks'}</b><span>for {plan.points} <IcStar size={12} /> points, in the tree's order.</span></li>
+        <li><b>Buys {plan.ranks} {plan.ranks === 1 ? 'rank' : 'ranks'}</b><span>for {plan.points} {plan.points === 1 ? 'point' : 'points'}, the specialization's path first.</span></li>
         {miss && <li class="is-miss"><b>Still missing</b><span>{miss}.</span></li>}
       </ul>
       <div class="rp-row2">

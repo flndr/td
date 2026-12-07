@@ -165,7 +165,9 @@ function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
   else if (!f.buildable(g.c, g.r)) line = 'Not there: use a lit pad.';
   else if (f.towerAt(g.c, g.r)) line = 'Taken: use a free lit pad.';
   else { ok = true; line = 'Place, or tap another pad.'; }
-  const m = useMsg();
+  // what the weapon does gives way to the bar's own line as soon as that line says why not (a refused pad, gold)
+  const m0 = useMsg();
+  const m = m0 && !(m0.kind === 'weapon' && !ok) ? m0 : null;
   return (
     <div class="rg-bar is-place">
       {m ? <Msg t={m} /> : <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>}
@@ -216,7 +218,8 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const sell = f.sellValue(t.id);
   const canMove = moveCommand(f) !== null;
   const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
-  const sub = [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wname(t.build.secondary)}` : null, s.synergy?.name ?? null].filter(Boolean).join(' · ');
+  // what the tower has become, short enough for the head at 360 px: the synergy, else specialization + second weapon
+  const sub = s.synergy?.name ?? [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wshort(t.build.secondary)}` : null].filter(Boolean).join(' ');
   const nextMode = (): TargetMode => modes[(modes.indexOf(t.targeting) + 1) % modes.length] ?? 'first';
   const num = (id: string) => byId.get(id);
   const dps = num('dps');
@@ -227,7 +230,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       <div class="rg-p-head">
         <Portrait weapon={t.weapon} spec={s.spec?.id ?? null} secondary={t.build.secondary} class="rg-p-pic" label={wname(t.weapon)} />
         {msg ? <Msg t={msg} /> : <div class="rg-p-name">
-          <b>{wname(t.weapon)}<span> · {sub || 'Not specialized'}</span></b>
+          <b>{wshort(t.weapon)}<span> · {sub || 'Not specialized'}</span></b>
           <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'}<span class="rg-p-range"> · range {num('range')?.text ?? '—'}</span></em>
         </div>}
         <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>

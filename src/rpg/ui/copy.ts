@@ -1,7 +1,8 @@
 // Copy a build from one tower to another of the same weapon: plan it on the model (pure, nothing changes), then
 // carry it out through the host's own commands (pickSecondary, buyMany or buy), the same a tap on a node uses.
-// The plan picks the source's second weapon first (if this tower has none), then buys the source's nodes in
-// the order of their rows, pass after pass, so every gate (points in a tree, a node before it) is met on the way;
+// The plan picks the source's second weapon first (if this tower has none), then buys the source's nodes: the
+// path of its specialization keystone first, then the rest, row by row, pass after pass, so every gate (points
+// in a tree or path, a node before it, a level) is met on the way;
 // what the level or the points do not allow yet is listed with the reason.
 import type { NodeId, TowerBuild, WeaponId } from '../contract';
 import { RULES, WEAPONS } from '../data';
@@ -37,23 +38,30 @@ export function planCopy(target: TowerBuild, source: TowerBuild): CopyPlan {
   const trees = new Set(treesOf(b));
   const wanted = Object.entries(source.ranks)
     .map(([id, r]) => ({ id: id as NodeId, want: r ?? 0, def: node(id as NodeId) }))
-    .filter((w) => w.def && w.want > 0 && w.def.kind !== 'gateway')
-    .sort((a, c) => a.def!.row - c.def!.row || a.def!.col - c.def!.col);
+    .filter((w) => w.def && w.want > 0 && w.def.kind !== 'gateway');
+  // the source's specialization first: the path of its keystone (and the keystone) before the other nodes, so a
+  // tower short of points gets the build's heart, not a bit of everything; then row by row
+  const keyPaths = new Set(wanted.filter((w) => w.def!.kind === 'keystone' && w.def!.path).map((w) => w.def!.path!));
+  const prio = (w: (typeof wanted)[number]) => (w.def!.path && keyPaths.has(w.def!.path) && treeOf(w.id).startsWith('p:') ? 0 : 1);
+  // (the keystone itself is tried before every rank, so it is taken the moment its gates are met)
+  const isKey = (w: (typeof wanted)[number]) => (w.def!.kind === 'keystone' || w.def!.kind === 'hybridKeystone' ? 0 : 1);
+  wanted.sort((a, c) => prio(a) - prio(c) || isKey(a) - isKey(c) || a.def!.row - c.def!.row || a.def!.col - c.def!.col);
   const steps: CopyStep[] = [];
   let ranks = 0;
   const before = pointsFree(b);
-  for (let progress = true; progress;) {
-    progress = false;
+  // one rank at a time, always the first wanted node that can be bought
+  for (let guard = 0; guard < 400; guard++) {
+    let bought: NodeId | null = null;
     for (const w of wanted) {
-      if (!trees.has(treeOf(w.id))) continue;
-      let got = 0;
-      while ((b.ranks[w.id] ?? 0) < w.want) {
-        const nb = buy(b, w.id);
-        if (!nb || nb === b) break;
-        b = nb; got++;
-      }
-      if (got > 0) { steps.push({ id: w.id, ranks: got }); ranks += got; progress = true; }
+      if (!trees.has(treeOf(w.id)) || (b.ranks[w.id] ?? 0) >= w.want) continue;
+      const nb = buy(b, w.id);
+      if (!nb || nb === b) continue;
+      b = nb; bought = w.id; break;
     }
+    if (!bought) break;
+    ranks++;
+    const last = steps[steps.length - 1];
+    if (last && last.id === bought) last.ranks++; else steps.push({ id: bought, ranks: 1 });
   }
   const missing: CopyMiss[] = [];
   for (const w of wanted) {

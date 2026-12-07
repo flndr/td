@@ -12,7 +12,7 @@
 //   damage that grows with flight distance. Best at range (the longest reach of the three); slowest against a
 //   stream of fast enemies.
 // - Guidance (Seeker Battery): smart missiles that pick, mark and never lose targets. Crits, re-targeting, marks,
-//   no overkill. Best at bosses and armour (direct DPS x15 on one target); slower fire and no blast, so the least
+//   no overkill. Best at bosses and armour (direct DPS x12 on one target); slower fire and no blast, so the least
 //   against a crowd.
 //
 // As a secondary mastery the Missile lends HOMING AND PURSUIT: attacks steer, re-target when their target dies,
@@ -317,9 +317,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x20, fire rate x0.75 (direct DPS x15), crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 2 times. No blast: blast damage to others 0',
+      text: 'Seeker missiles: damage x16, fire rate x0.75 (direct DPS x12), crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 2 times. No blast: blast damage to others 0',
       mods: [
-        { stat: 'damage', op: 'mul', value: 20 }, { stat: 'rate', op: 'mul', value: 0.75 }, { stat: 'crit', op: 'add', value: 15 },
+        { stat: 'damage', op: 'mul', value: 16 }, { stat: 'rate', op: 'mul', value: 0.75 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
         { stat: 'missile.hunts', op: 'add', value: 2 },
       ],

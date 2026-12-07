@@ -324,7 +324,7 @@ function quickCopy(t: TowerView): { label: string; head: string; what: string; r
       const host = makeHost(t.id);
       const res = runCopy(plan, host);
       const left = planCopy(host.build(), src.build);
-      say(res.error ? `${copySummary(left, res)} Stopped: ${res.error}` : copySummary(left, res), res.error ? 'bad' : 'info', undefined, 4);
+      say(res.error ? `${copySummary(left, res, plan.secondary)} Stopped: ${res.error}` : copySummary(left, res, plan.secondary), res.error ? 'bad' : 'info', undefined, 4);
     },
   };
 }

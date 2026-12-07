@@ -74,7 +74,11 @@ export function planCopy(target: TowerBuild, source: TowerBuild): CopyPlan {
 export function missingLine(p: CopyPlan): string {
   if (!p.missing.length) return '';
   const groups = new Map<string, number>();
+  const missed = new Set(p.missing.map((m) => m.name));
   for (const m of p.missing) {
+    // a node that waits for another node of the copy, itself short of points, waits for points too
+    const after = /^Needs (.+?)\.?$/.exec(m.why);
+    if (after && missed.has(after[1])) { groups.set('needs more points', (groups.get('needs more points') ?? 0) + m.ranks); continue; }
     const lv = /level (\d+)/i.exec(m.why);
     const exclusive = /already chose/i.test(m.why);
     const key = lv ? `needs level ${lv[1]}` : /point/i.test(m.why) ? 'needs more points' : exclusive ? 'excluded by a keystone it owns' : /second weapon/i.test(m.why) ? m.why : 'blocked';
@@ -84,8 +88,8 @@ export function missingLine(p: CopyPlan): string {
 }
 
 /** One line for after the copy: what was bought and what is still missing. */
-export function copySummary(p: CopyPlan, done: { ranks: number; secondary: boolean }): string {
-  const sec = done.secondary && p.secondary ? ` and ${WEAPONS[p.secondary].name}` : '';
+export function copySummary(p: CopyPlan, done: { ranks: number; secondary: boolean }, secondary: WeaponId | null = p.secondary): string {
+  const sec = done.secondary && secondary ? ` and ${WEAPONS[secondary].name}` : '';
   const head = done.ranks > 0 || sec ? `Copied ${done.ranks} ${done.ranks === 1 ? 'rank' : 'ranks'}${sec}.` : 'Nothing to copy now.';
   const miss = missingLine(p);
   return miss ? `${head} Missing: ${miss}.` : `${head} The build is complete.`;

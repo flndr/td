@@ -71,7 +71,7 @@ function Confirm({ src, plan, onBack, onDone }: { src: CopySource; plan: CopyPla
     if (r.ranks > 0 || r.secondary) host.copied?.(src.key);
     // what happened, against the build as it is now (a refusal on the way stops the copy and says why)
     const left = planCopy(host.build(), src.build);
-    ui.say(r.error ? `${copySummary(left, r)} Stopped: ${r.error}` : copySummary(left, r), !!r.error);
+    ui.say(r.error ? `${copySummary(left, r, plan.secondary)} Stopped: ${r.error}` : copySummary(left, r, plan.secondary), !!r.error);
     onDone();
   };
   return (

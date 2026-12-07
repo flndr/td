@@ -199,7 +199,8 @@ export function feeder(b, L, sx, rMax = 1, open = {}) {
   const M = R.mats();
   const g = K.group();
   const kind = R.barrelKind(b);
-  const lz = Math.min(0.064, L - 0.004), z = kind === 'pod' ? Math.max(0, L * 0.55 - 0.032) : 0.0;
+  // pods: clamp round the tube bundle where it leaves the launch face (past the hood), not inside the pod
+  const lz = Math.min(kind === 'pod' ? 0.05 : 0.064, L - 0.004), z = kind === 'pod' ? Math.max(0, L * 0.6 - 0.025) : 0.0;
   let inlet, motorX, motorY;
   if (kind === 'pair' || kind === 'pod') {
     const w = (b.w ?? b.r * 1.4) + 0.016, h = (b.h ?? b.r * 1.4) + 0.016, t = 0.022;

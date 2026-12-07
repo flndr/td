@@ -159,8 +159,8 @@ push, because the branch gets many work-in-progress commits.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.
 
-**Played on a real phone:** the owner played it in a phone's browser, and it works. Not measured there yet:
-the frame rate late in a long run. The sound has not been tuned by ear yet.
+**Played on a real phone:** the owner played it in a phone's browser: it works, and the sound plays. Not
+measured there yet: the frame rate late in a long run.
 
 ## Originality
 

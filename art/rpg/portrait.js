@@ -5,13 +5,13 @@
 // Draw them back to front at the same position and size.
 import { yawFor, markOccluders } from '../kit/engine.js';
 import { encode } from '../kit/pack.js';
-import { render } from './render.js';
+import { render, renderTower } from './render.js';
 import { overLayer, withGround, toCanvas, blurShadow, alphaBox } from './layers.js';
 import { fingerprintOf } from './fingerprint.js';
 
 /** Version of the portrait pipeline. 2: soft (blurred) ground shadows and drawn-box data. Bump it when a change
  *  here must re-bake every portrait; art/rpg/queue.ts compares it with the cached pieces. */
-export const PORTRAIT_VERSION = 2;
+export const PORTRAIT_VERSION = 3;   // 3: lit for the dark board (render.js TOWER_LOOK)
 
 /** Portrait canvas, window (screen tiles around the tile centre) and the aim of the head (board direction). */
 export const PORTRAIT = { size: 1536, win: { x0: -0.62, z0: -1.18, w: 1.76, h: 1.76 }, aim: [1, 0.22] };
@@ -37,7 +37,7 @@ export async function portraitBase() {
   const { assemble } = await T();
   const t0 = performance.now();
   const t = await assemble('gunner', 'plain', null); t.turn.visible = false;
-  const S = soft(render(t.root, PORTRAIT.win, PPT, OPT));
+  const S = soft(renderTower(t.root, PORTRAIT.win, PPT, OPT));
   const L = withGround(S, SHADOW_K), errors = [];
   edgeCheck(L, 'portrait base', errors); emptyCheck(L, 'portrait base', errors);
   const enc = encode(toCanvas(L), { format: 'png' });
@@ -61,7 +61,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
   if (doHead) {
     // head over base
     const S = soft(render((await make(null, (t) => { t.turn.visible = false; })).root, PORTRAIT.win, PPT, CMP));
-    const A = soft(render((await make(null, (t) => markOccluders(t.base, true))).root, PORTRAIT.win, PPT, OPT));
+    const A = soft(renderTower((await make(null, (t) => markOccluders(t.base, true))).root, PORTRAIT.win, PPT, OPT, S));
     const B = render((await make(null, (t) => markOccluders(t.turn, true))).root, PORTRAIT.win, PPT, CMP);
     const head = overLayer(A, S, B, { k: SHADOW_K });
     edgeCheck(A, `portrait ${weapon}/${spec}`, errors); emptyCheck(head, `portrait ${weapon}/${spec}`, errors);
@@ -75,7 +75,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
     for (const sec of secondaries) {
       // S2: base and head with the hardware present but invisible (same bounds, same shadow maps as B2)
       const S2 = soft(render((await make(sec, (t) => { t.hw.visible = false; })).root, PORTRAIT.win, PPT, CMP));
-      const A2 = soft(render((await make(sec, (t) => { markOccluders(t.base, true); markOccluders(t.head, true); })).root, PORTRAIT.win, PPT, OPT));
+      const A2 = soft(renderTower((await make(sec, (t) => { markOccluders(t.base, true); markOccluders(t.head, true); })).root, PORTRAIT.win, PPT, OPT, S2));
       const B2 = render((await make(sec, (t) => markOccluders(t.hw, true))).root, PORTRAIT.win, PPT, CMP);
       const hw = overLayer(A2, S2, B2, { k: SHADOW_K });
       edgeCheck(A2, `portrait ${weapon}/${spec}+${sec}`, errors); emptyCheck(hw, `portrait ${weapon}/${spec}+${sec}`, errors);

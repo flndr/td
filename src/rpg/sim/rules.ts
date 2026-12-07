@@ -174,16 +174,19 @@ export interface KindDef {
 }
 
 // Adapted from the old game's ENEMIES (src/config.ts) with its swarm density folded in (health and gold / 5).
+// Balance (TOWER_RPG_BALANCE.md, the run): gate costs follow health, so a leaking horde costs what a mixed wave of
+// the same health costs (swarmling 1 -> 0.4, runner 1 -> 0.7), and a champion or boss that slips through is a step
+// the gate recovers from, not the end (champion 15 -> 5, boss 30 -> 10).
 export const KINDS: Readonly<Record<EnemyKind, KindDef>> = {
   mite:      { kind: 'mite',      hp: 1,    gold: 1,   w: 1,    r: 0.13,  speed: 0.8,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 1,  pack: 6 },
-  runner:    { kind: 'runner',    hp: 0.6,  gold: 1,   w: 1.4,  r: 0.12,  speed: 2.4,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 3,  pack: 6 },
-  swarmling: { kind: 'swarmling', hp: 0.32, gold: 0.4, w: 0.36, r: 0.085, speed: 1.0,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 1, from: 5,  pack: 10 },
+  runner:    { kind: 'runner',    hp: 0.6,  gold: 1,   w: 1.4,  r: 0.12,  speed: 2.4,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 0.7, from: 3,  pack: 6 },
+  swarmling: { kind: 'swarmling', hp: 0.32, gold: 0.4, w: 0.36, r: 0.085, speed: 1.0,  armor: 0,    shield: 0,   split: 0, heal: 0,     gate: 0.4, from: 5,  pack: 10 },
   brute:     { kind: 'brute',     hp: 6,    gold: 6,   w: 4.5,  r: 0.24,  speed: 0.48, armor: 0.35, shield: 0,   split: 0, heal: 0,     gate: 3, from: 7,  pack: 3 },
   shield:    { kind: 'shield',    hp: 2.2,  gold: 3.5, w: 3.2,  r: 0.18,  speed: 0.72, armor: 0,    shield: 0.5, split: 0, heal: 0,     gate: 2, from: 11, pack: 3 },
   splitter:  { kind: 'splitter',  hp: 3.8,  gold: 3,   w: 5.5,  r: 0.22,  speed: 0.64, armor: 0,    shield: 0,   split: 4, heal: 0,     gate: 2, from: 14, pack: 3 },
   healer:    { kind: 'healer',    hp: 3,    gold: 5,   w: 3.5,  r: 0.17,  speed: 0.68, armor: 0,    shield: 0,   split: 0, heal: 0.015, gate: 2, from: 17, pack: 3 },
-  champion:  { kind: 'champion',  hp: 0,    gold: 0,   w: 0,    r: 0.36,  speed: 0.42, armor: 0.25, shield: 0,   split: 0, heal: 0,     gate: 15, from: 10, pack: 1 },
-  boss:      { kind: 'boss',      hp: 0,    gold: 0,   w: 0,    r: 0.42,  speed: 0.36, armor: 0.3,  shield: 0,   split: 0, heal: 0,     gate: 30, from: 30, pack: 1 },
+  champion:  { kind: 'champion',  hp: 0,    gold: 0,   w: 0,    r: 0.36,  speed: 0.42, armor: 0.25, shield: 0,   split: 0, heal: 0,     gate: 5, from: 10, pack: 1 },
+  boss:      { kind: 'boss',      hp: 0,    gold: 0,   w: 0,    r: 0.42,  speed: 0.36, armor: 0.3,  shield: 0,   split: 0, heal: 0,     gate: 10, from: 30, pack: 1 },
 };
 
 /** Champions every 10th wave, a boss every 30th (with its champions). Their health and gold are a share of
@@ -214,7 +217,10 @@ export function refHit(w: number): number { return refTowerDps(w) / 10; }
  *  fell off a cliff; now a thoughtless board starts to leak between waves 20 and 30 and a good one is pressed
  *  between 30 and 80, wins its gate back, and erodes from 120 on (bot tables in TOWER_RPG_FIGHT.md). */
 export const HP_SECONDS = 20;
-export const DIFFICULTY = [[1, 0.6], [8, 0.91], [20, 2.0], [30, 3.6], [45, 4.5], [60, 4.65], [100, 4.95]] as const;
+// Balance (the run, after the playtest): the climb of waves 20 to 45 eased and spread to wave 60 (a first-time
+// player died in a wall at waves 18 to 22), the plateau after 60 slightly higher (the rebalanced weapons are stronger
+// late). Was [[1,0.6],[8,0.91],[20,2.0],[30,3.6],[45,4.5],[60,4.65],[100,4.95]].
+export const DIFFICULTY = [[1, 0.6], [8, 0.91], [20, 1.6], [30, 2.4], [40, 3.3], [50, 4.3], [60, 4.8], [100, 5.2]] as const;
 export const LATE = 1.05;
 export function waveHp(w: number): number {
   const late = w > 100 ? Math.pow(LATE, w - 100) : 1;
@@ -229,7 +235,10 @@ export function maxCount(w: number): number { return Math.round(knot(MAX_COUNT, 
 /** Spawning holds while this many enemies are alive. */
 export const HARD_CAP = 450;
 /** Seconds over which a wave spawns, and the gap after its last spawn before the next wave goes by itself. */
-export const WAVE_DUR = { base: 10, perWave: 0.12, max: 18 };
+// Balance (the run): waves spawn over a longer time as the run goes on (12 s at wave 7, 19 s at 30, 25 s at 50, 30 s
+// from 67; was 10 + 0.12 w, at most 18), so a run lasts longer and later waves are less packed. The first waves are
+// as fast as before. Was { base: 10, perWave: 0.12, max: 18 }.
+export const WAVE_DUR = { base: 10, perWave: 0.3, max: 30 };
 export const WAVE_GAP = 4;
 /** The timer does not send the next wave while more than this share of it (at least 20) is still alive. */
 export const ROAD = { share: 0.25, min: 20 };

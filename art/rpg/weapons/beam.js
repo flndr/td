@@ -205,7 +205,9 @@ function pulse() {
   const hp = R.hardPoints({
     top: [[-0.075, H.yt + 0.04, -0.17], [0.075, H.yt + 0.04, -0.17]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.12], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.12], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: cz0 - 0.03, z1: cz1 + 0.005, r: r + 0.004 }],
+    // r: the envelope over the four capacitor banks (their outer faces about 0.2 from the axis), not the barrel's
+    // 0.128, so barrel hardware clamps over the banks instead of sinking into them
+    barrels: [{ x: 0, y: gy, z0: cz0 - 0.03, z1: cz1 + 0.005, r: 0.205 }],
     back: [0, 0.17, P.zr],
   });
   return { head, muzzles, hp };

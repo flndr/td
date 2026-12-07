@@ -394,6 +394,7 @@ if (import.meta.main) {
         // power felt: the best tower's direct DPS at wave 30 against the whole board's at wave 10; one trained level
         dps10: r.samples.find((q) => q.wave === 10)?.dpsSum ?? 0, top30dps: r.samples.find((q) => q.wave === 30)?.dpsMax ?? 0,
         train: [10, 20, 30, 40].map((w) => r.samples.find((q) => q.wave === w)?.trainLevel ?? 0).join('/'),
+        shares: mixedShares(r),
         below75: (() => { const q = r.samples.find((x) => x.gate < 75); return q ? r.wave - q.wave : 0; })(),
         gate: r.samples.filter((q) => q.wave % 2 === 0).map((q) => `${q.wave}:${Math.round(q.gate)}`).join(' ') };
       out.push(row);

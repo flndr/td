@@ -137,7 +137,7 @@ Run from `/home/user/td`, **always behind the shared lock** (one bake at a time 
 | The shared base (board and portrait) | `... bun art/rpg/bake.ts base` |
 | Regenerate `src/rpg/art/manifest.ts` from the cached pieces | `bun art/rpg/bake.ts manifest` (no lock needed) |
 | Lab: one tower at one facing / the four heads with and without a secondary | `... bun art/rpg/bake.ts run /art/rpg/lab.js shot '{"spec":"rapid","secondary":"arc","facing":1}'`, `... lineup '{"weapon":"gunner","facing":4}'` (PNGs to the scratch folder `rpg-art/`) |
-| **Bake queue: everything missing or out of date**, in priority order, one piece at a time (each behind the lock) | `bun art/rpg/queue.ts --dry-run` (what it would do), `bun art/rpg/queue.ts [--weapons cannon,beam] [--secondaries field] [--only hardware] [--by kind] [--max 5]`; progress in `/tmp/claude-0/s/158573741181/scratchpad/rpg-art/queue.log`; stop with Ctrl-C or `kill`, start again any time |
+| **Bake queue: everything missing or out of date**, in priority order, one piece at a time (each behind the lock) | `bun art/rpg/queue.ts --dry-run` (what it would do), `bun art/rpg/queue.ts [--weapons cannon,beam] [--specs plain] [--secondaries field] [--only hardware] [--by kind] [--max 5]` (`--secondaries none`: no hardware); progress in `/tmp/claude-0/s/158573741181/scratchpad/rpg-art/queue.log`; stop with Ctrl-C or `kill`, start again any time |
 | Hard point check of every head (no lock: no rendering) | `bun art/rpg/bake.ts run /art/rpg/lab.js hpcheck '{}'` (must print only `ok`) |
 | All heads of all weapons with a secondary, one frame each | `... bun art/rpg/bake.ts run /art/rpg/lab.js hwgrid '{"secondary":"arc","facing":1}'` (and `"facing":9` for the other side) |
 | Fill portrait boxes of layers baked before boxes existed, from the baked files (no re-render, no lock) | `bun art/rpg/bake.ts run /art/rpg/boxes.js measure '{"files":["portrait-beam-plain.json"]}' --out /home/user/td`, then `bun art/rpg/bake.ts manifest` (agrees with bake-time boxes within 2 px) |
@@ -183,7 +183,8 @@ shift a vertex by float32 noise (1e-8 tile) and occasionally mark a piece change
 - `R.zTube`, `R.zRing`, `R.boreCap`: barrels, clamp rings and muzzle bores along +Z.
 - `R.hardPoints({ top, sides, barrels, back, roofY })`: the mounting places a head exposes (section 7).
 - `base.js`: `base()`, `PIVOT`, `COLLAR_R` (a head's yoke must stay inside the collar), `FOOT_R`.
-- `render.js`: `render()` = the kit's `renderSprite` plus a glow pass (bloom) for emissive parts.
+- `render.js`: `render()` = the kit's `renderSprite` plus a glow pass (bloom) for emissive parts; `renderTower()` =
+  render() with the towers' dark-board look (`TOWER_LOOK`, see the end of this section).
 - `R.noShadow(mesh)`: lights, emitters and glow strips cast no shadow. Palette colours also include
   `R.LIGHT.arcWhite` (white-blue of electric arcs), `lensRim` / `lensCore` (the Beam's hot lens) and
   `R.mats().accent` (painted orange warhead metal: a shaded colour, not a light).
@@ -206,9 +207,19 @@ sets are identical before and after the move). By use:
 
 Laying a drum along z: three.js applies Euler angles as Rx * Ry * Rz, so the spin about the drum's own axis must be
 the y term: `rotation.set(Math.PI / 2, Math.PI / n, 0)` (`P.flatUp(n)`). The old `(Math.PI / 2, 0, Math.PI / n)`
-tilts the axis by PI / n. `P.zDrum`, `P.jacket`, `P.insulatorZ` and `P.shroud` are correct; the Cannon's jacket
-and the Arc's insulator discs were approved and baked tilted and keep that look through `legacyTilt: true` in their
-weapon files until the owner decides (the Gunner's shroud is fixed).
+tilts the axis by PI / n. Every head uses `flatUp` now: round 3 removed the last tilted parts and the `legacyTilt`
+switches (Cannon jacket, Arc insulator discs and its `zDrumLegacy` drums on Voltage and Network, the Seeker Battery's
+lens drum, the Mass Driver's side hatches). Never write the old form again.
+
+**The towers' look on the dark board (round 3, `render.js`).** Board and portrait colour layers are rendered with
+`renderTower()` and `TOWER_LOOK`: exposure 0.65 (render() default 0.62), orange strips x 3.8 / 3.2 and cyan x 3.6 / 3.0
+(purple and the Arc's white unchanged), glow halo r 0.026 tile, k 1.1 (0.022, 0.9), and a cool rim post-process
+(`rimLight`: 0.007 tile = 2 px at 312, strength 0.45, colour 170/210/230, weighted up 1, upper diagonals 0.8, sides
+0.7, lower diagonals 0.45, down 0.3; saturated light pixels skipped so the lights stay pure). The rim of an upper
+layer is computed against the union with the layers below it (the `under` argument: S of the bake), so only the
+tower's outer outline is lit, not where the head meets the base. `render()` itself is unchanged: the world artist's
+units (art/rpg/world/bakeunits.js) and board call it and stay byte for byte the same. Any change to TOWER_LOOK needs
+a BOARD_VERSION and PORTRAIT_VERSION bump. `lab.js looks` renders whole towers with several looks for comparisons.
 
 
 ## 7. Adding a weapon

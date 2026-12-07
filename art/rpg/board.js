@@ -5,13 +5,13 @@
 import * as K from '../kit/index.js';
 import { yawForFacing, project, markOccluders } from '../kit/engine.js';
 import { trimShadow, pack, encode } from '../kit/pack.js';
-import { render } from './render.js';
+import { render, renderTower } from './render.js';
 import { overLayer, trimColor } from './layers.js';
 import { fingerprintOf } from './fingerprint.js';
 
 /** Version of the board pipeline (resolution, sampling, layer scheme, encoding). Bump it when a change here must
  *  re-bake every board piece; art/rpg/queue.ts compares it with the cached pieces. */
-export const BOARD_VERSION = 1;
+export const BOARD_VERSION = 2;   // 2: lit for the dark board (render.js TOWER_LOOK: exposure, hotter strips, wider halo, cool rim)
 
 /** Pixels per tile of the board sprites: four times the 78 px of the board image (draw at k = tilePx / 312;
  *  a 39 CSS px tile at DPR 3 is 117 px, so sprites are always drawn down, never up). */
@@ -70,7 +70,7 @@ export async function bakeBase() {
   const t = await assemble('gunner', 'plain', null);
   t.turn.visible = false;
   const win = windowFor(t.base, null);
-  const s = render(t.root, win, BOARD_PPT, OPT);
+  const s = renderTower(t.root, win, BOARD_PPT, OPT);
   const col = trimColor(s), sh = trimShadow(s, SH);
   const errors = [];
   if (!okPiece(col)) errors.push('base: empty colour frame');
@@ -83,7 +83,7 @@ export async function bakeBase() {
     'public/art/rpg/board/base.webp': enc.url,
     'art/rpg/.cache/board-base.json': b64(JSON.stringify(entry)),
     errors,
-    result: `base ${col.w}x${col.h}, atlas ${dims}, ${Math.round(performance.now() - t0)} ms`,
+    result: `base ${col.w}x${col.h}, atlas ${pk.canvas.width}x${pk.canvas.height}, ${Math.round(performance.now() - t0)} ms`,
   };
 }
 
@@ -102,7 +102,7 @@ export async function bakeHead({ weapon = 'gunner', spec = 'plain' } = {}) {
     const a = await assemble(weapon, spec, null);
     markOccluders(a.base, true);
     a.turn.rotation.y = yawForFacing(i, FACINGS);
-    const A = render(a.root, win, BOARD_PPT, OPT);
+    const A = renderTower(a.root, win, BOARD_PPT, OPT, S);   // S: the base below (rim only on the tower's outline)
     const b = await assemble(weapon, spec, null);
     markOccluders(b.turn, true);
     b.turn.rotation.y = yawForFacing(i, FACINGS);
@@ -145,10 +145,10 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
     const a = await assemble(weapon, spec, secondary);
     markOccluders(a.base, true); markOccluders(a.head, true);
     a.turn.rotation.y = yaw;
-    const A = render(a.root, win, BOARD_PPT, OPT);
     // the hardware stays in S, invisible, so both renders have the same bounds (same shadow maps)
     const s = await assemble(weapon, spec, secondary); s.hw.visible = false; s.turn.rotation.y = yaw;
     const S = render(s.root, win, BOARD_PPT, CMP);
+    const A = renderTower(a.root, win, BOARD_PPT, OPT, S);   // S: head and base below (rim only on the tower's outline)
     const b = await assemble(weapon, spec, secondary); markOccluders(b.hw, true); b.turn.rotation.y = yaw;
     const B = render(b.root, win, BOARD_PPT, CMP);
     const col = trimColor(overLayer(A, S, B));

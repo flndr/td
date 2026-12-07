@@ -7,6 +7,8 @@
 //   options:
 //     --weapons gunner,cannon,...    weapon priority (default: tower.js order); weapons not listed are skipped
 //     --secondaries arc,beam,...     secondary priority (default: every module in tower.js); others skipped
+//                                    (a name that is no module, e.g. none, skips all hardware)
+//     --specs plain,rapid,...        only these heads of each weapon (default all; a proof set)
 //     --only board|hardware|portrait (comma list) piece kinds to consider (default all)
 //     --by weapon|kind               order: per weapon (heads, hardware, portraits) or all heads first, then all
 //                                    hardware, then all portraits (default weapon)
@@ -56,6 +58,8 @@ function plan(I: Info): Job[] {
   const kinds = list('--only') ?? ['board', 'hardware', 'portrait'];
   const weapons = (list('--weapons') ?? Object.keys(I.weapons)).filter((w) => I.weapons[w]);
   const secs = (list('--secondaries') ?? I.secondaries).filter((s) => I.secondaries.includes(s));
+  const specsOnly = list('--specs');
+  const specsOf = (w: string) => I.weapons[w].filter((s) => !specsOnly || specsOnly.includes(s));
   const fresh = (e: any, key: string, pv: number) => e && e.fp === I.fps[key] && e.pv === pv;
   const why = (e: any, key: string, pv: number, img?: string) => !e ? 'missing' : !imgOk(img) ? 'image missing' : !e.fp ? 'baked before fingerprints, not known current' : e.pv !== pv ? `pipeline v${e.pv} -> v${pv}` : e.fp !== I.fps[key] ? 'model changed' : '';
   const jobs: Record<string, Job[]> = { board: [], hardware: [], portrait: [] };
@@ -67,18 +71,18 @@ function plan(I: Info): Job[] {
   const perWeapon: Job[][] = [];
   for (const w of weapons) {
     const wj: Job[] = [];
-    for (const spec of I.weapons[w]) {
+    for (const spec of specsOf(w)) {
       const key = `${w}/${spec}`;
       const h = readJson(`board-head-${w}-${spec}.json`)?.entry;
       if (kinds.includes('board') && !(fresh(h, key, I.boardVersion) && imgOk(h.image) && imgOk(h.shadowImage))) { const j: Job = { kind: 'head', weapon: w, spec, why: why(h, key, I.boardVersion, h?.image) || 'shadow image missing' }; jobs.board.push(j); wj.push(j); }
     }
-    for (const s of secs) for (const spec of I.weapons[w]) {
+    for (const s of secs) for (const spec of specsOf(w)) {
       if (s === w) continue;
       const key = `${w}/${spec}+${s}`;
       const e = readJson(`board-hw-${w}-${spec}+${s}.json`)?.entry;
       if (kinds.includes('hardware') && !(fresh(e, key, I.boardVersion) && imgOk(e.image) && imgOk(e.shadowImage))) { const j: Job = { kind: 'hardware', weapon: w, spec, secondary: s, why: why(e, key, I.boardVersion, e?.image) || 'shadow image missing' }; jobs.hardware.push(j); wj.push(j); }
     }
-    if (kinds.includes('portrait')) for (const spec of I.weapons[w]) {
+    if (kinds.includes('portrait')) for (const spec of specsOf(w)) {
       const arr: any[] = readJson(`portrait-${w}-${spec}.json`) ?? [];
       const get = (k: string) => arr.find((e) => e.key === k);
       const hk = `${w}/${spec}`, he = get(hk);

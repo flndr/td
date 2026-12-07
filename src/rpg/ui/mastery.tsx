@@ -68,7 +68,7 @@ export function Mastery(): JSX.Element {
             <>
               <p class="rp-pairtext">{pick.pair.text}</p>
               <ul class="rp-bullets">{pick.pair.bullets.map((x) => <li key={x}><IcCheck size={14} />{x}</li>)}</ul>
-              <div class="rp-atonce"><span class="rp-lbl">At once, with the gateway</span><p>{pick.pair.gateway.text}</p></div>
+              <div class="rp-atonce"><span class="rp-lbl">What it adds right away</span><p>{pick.pair.gateway.text}</p></div>
             </>
           ) : (
             <p class="rp-pairtext">Nobody has designed what {wname(pick.weapon)} does on a {s.weapon.name} yet. Its signature: {WEAPONS[pick.weapon].secondary.signature}.</p>

@@ -160,11 +160,11 @@ function QuickBody({ t, id }: { t: TowerView; id: NodeId }): JSX.Element {
           <button type="button" class="rg-btn rg-sheet-done" onClick={(e) => { if (own.ok(e)) close(); }}>Done</button>
           <button type="button" class={`rg-btn rg-grow${all.n >= 2 ? '' : ' rg-gold'}`} data-snd="own" aria-disabled={!o.can}
             onClick={(e) => { if (!own.ok(e)) return; if (o.can) buyN(1); else { ui('deny'); say(o.blockers[0] ?? 'Not possible now.', 'bad'); } }}>
-            Buy 1 · {o.cost}<IcStar size={14} />
+            Buy 1 rank · {o.cost}<IcStar size={14} />
           </button>
           {all.n >= 2 && (
             <button type="button" class="rg-btn rg-gold rg-grow" data-snd="own" onClick={(e) => { if (own.ok(e)) buyN(all.n); }}>
-              Buy all {all.n} · {all.cost}<IcStar size={14} />
+              Buy {all.n} ranks · {all.cost}<IcStar size={14} />
             </button>
           )}
         </div>

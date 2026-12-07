@@ -9,6 +9,7 @@ import { SettingsCard, SoundSwitch } from './overlays';
 import { continueRun, hasSave, newRun, records, runId, savedSummary, screen, settings, toTitle, type RunRecord } from './store';
 import { clock, wname } from './common';
 import { watchSize } from './measure';
+import { preloadFirstArt } from './preload';
 
 export function App(): JSX.Element {
   const root = useRef<HTMLDivElement>(null);
@@ -31,6 +32,8 @@ export function App(): JSX.Element {
 
 function Title(): JSX.Element {
   const [set, setSet] = useState(false);
+  // the board's images come in while the player reads the title
+  useEffect(() => { preloadFirstArt(); }, []);
   return (
     <div class="rg-title">
       <div class="rg-title-art" aria-hidden="true">

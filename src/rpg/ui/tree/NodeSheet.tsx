@@ -236,10 +236,10 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
           {many ? (
             <div class="rt-buy2">
               <button type="button" class="rt-buy rt-buy-one" onClick={() => onBuy(def.id)}>
-                <span class="rt-buy-main">Buy 1 · {o.cost}<StarIcon /></span>
+                <span class="rt-buy-main">Buy 1 rank · {o.cost}<StarIcon /></span>
               </button>
               <button type="button" class="rt-buy rt-buy-all" onClick={() => onBuyMany!(def.id, many.n)}>
-                <span class="rt-buy-main">Buy all {many.n} · {many.cost}<StarIcon /></span>
+                <span class="rt-buy-main">Buy {many.n} ranks · {many.cost}<StarIcon /></span>
               </button>
             </div>
           ) : (

@@ -2,6 +2,10 @@
 
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
+<p align="center">
+  <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Trees, pairings and keystones: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: untested.">
+</p>
+
 ![A late fight on the phone: a board of level 40 towers fires beams, lightning and shells at a boss and its swarm at wave 101.](src/site/assets/rpg/hero-wide.webp)
 
 A tower defense game for the phone browser, built portrait-first for the iPhone, in which **every tower is a

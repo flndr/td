@@ -1,0 +1,76 @@
+/* The "work in progress" plate (wip.tsx). A gunmetal workshop sign: bolted corners, drifting hazard stripes,
+   a build bay with a tower filled in from the ground up, status lights. Phone first; one row from 760 px. */
+.wip-sec { padding: 22px 0 0; }
+.wip {
+  position: relative; overflow: hidden; border-radius: 16px;
+  border: 1px solid #3a4458;
+  background:
+    radial-gradient(circle at 14px 30px, #9aa6bd 0 1.6px, #2a3242 2px 4px, transparent 4.6px),
+    radial-gradient(circle at calc(100% - 14px) 30px, #9aa6bd 0 1.6px, #2a3242 2px 4px, transparent 4.6px),
+    radial-gradient(circle at 14px calc(100% - 30px), #9aa6bd 0 1.6px, #2a3242 2px 4px, transparent 4.6px),
+    radial-gradient(circle at calc(100% - 14px) calc(100% - 30px), #9aa6bd 0 1.6px, #2a3242 2px 4px, transparent 4.6px),
+    linear-gradient(180deg, #1b2434 0%, #111826 55%, #0d131e 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* hazard stripes: gold on near-black, drifting sideways */
+.wip-stripe {
+  display: block; height: 12px;
+  background: repeating-linear-gradient(-45deg, #ffd23f 0 14px, #10141b 14px 28px);
+  background-size: 39.6px 100%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  opacity: 0.95;
+}
+.wip-in { display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-areas: 'bay copy' 'status status'; gap: 12px 14px; padding: 14px 26px 16px; align-items: center; }
+
+/* the build bay: blueprint grid, the tower as a plan, the real tower revealed from the ground up */
+.wip-bay {
+  grid-area: bay; position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 1 / 0.86;
+  border: 1px solid rgba(41, 224, 255, 0.35);
+  background:
+    linear-gradient(rgba(41, 224, 255, 0.14) 1px, transparent 1px) 0 0 / 11.5px 11.5px,
+    linear-gradient(90deg, rgba(41, 224, 255, 0.14) 1px, transparent 1px) 0 0 / 11.5px 11.5px,
+    #07111c;
+}
+.wip-plan, .wip-real { position: absolute; inset: 0; }
+.wip-plan { filter: grayscale(1) brightness(1.5) sepia(1) hue-rotate(150deg) saturate(4); opacity: 0.42; }
+.wip-real { clip-path: inset(42% 0 0 0); }
+.wip-scan { position: absolute; left: 0; right: 0; top: 42%; height: 2px; background: #9ff2ff; box-shadow: 0 0 10px 2px rgba(41, 224, 255, 0.85), 0 0 2px #fff; }
+
+.wip-copy { grid-area: copy; min-width: 0; }
+.wip-kick { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--s-gold); }
+.wip-h { margin-top: 1px; font-size: clamp(22px, 6.6vw, 34px); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--s-cream); line-height: 1.05; }
+.wip-p { margin-top: 5px; font-size: 13.5px; line-height: 1.4; color: var(--s-muted); }
+.wip-build { margin-top: 5px; font-size: 11px; letter-spacing: 0.06em; color: var(--s-muted2); }
+.wip-build code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--s-cyan); }
+
+/* status lights */
+.wip-status { grid-area: status; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin: 0; padding: 10px 12px; list-style: none; border-radius: 10px; border: 1px solid var(--s-hair); background: rgba(5, 9, 15, 0.6); }
+.wip-status li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 20px; font-size: 12.5px; color: var(--s-text); }
+.wip-status span { min-width: 0; line-height: 1.2; }
+.wip-status b { font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--c); }
+.wip-status i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.wip-status .is-in { --c: #6fe39a; }
+.wip-status .is-moving { --c: #ffb02e; }
+.wip-status .is-open { --c: #ff6f88; }
+.wip-status .is-open i { background: transparent; box-shadow: inset 0 0 0 2px var(--c); }
+
+@media (min-width: 760px) {
+  .wip-sec { padding-top: 30px; }
+  .wip-in { grid-template-columns: 150px minmax(0, 1fr) minmax(0, 330px); grid-template-areas: 'bay copy status'; gap: 22px; padding: 18px 34px 20px; }
+  .wip-p { font-size: 15px; }
+  .wip-status { padding: 12px 14px; gap: 7px; }
+  .wip-status li { font-size: 13.5px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wip-stripe { animation: wip-drift 2.4s linear infinite; }
+  .wip-stripe:last-child { animation-direction: reverse; }
+  .wip-real { animation: wip-build 9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  .wip-scan { animation: wip-scan 9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+  .wip-status .is-moving i { animation: wip-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes wip-drift { to { background-position: 39.6px 0; } }
+/* built from the ground up, held for a moment, then taken apart again */
+@keyframes wip-build { 0% { clip-path: inset(100% 0 0 0); } 62% { clip-path: inset(0 0 0 0); } 82% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(100% 0 0 0); } }
+@keyframes wip-scan { 0% { top: 100%; opacity: 1; } 62% { top: 0%; opacity: 1; } 66% { top: 0%; opacity: 0; } 82% { top: 0%; opacity: 0; } 86% { top: 0%; opacity: 1; } 100% { top: 100%; opacity: 1; } }
+@keyframes wip-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 9px var(--c); } 50% { opacity: 0.35; box-shadow: 0 0 2px var(--c); } }

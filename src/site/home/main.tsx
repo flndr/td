@@ -3,6 +3,7 @@
 // of them by hand. Pictures: the towers' own layered portraits, loaded from the game's folder (rpg/art/, the
 // site ships no tower art), and screenshots of the game in src/site/assets/rpg/.
 //   hero      what the game is, the way in, a late board in a phone
+//   sign      the "work in progress" plate (wip.tsx): what is in, what still moves
 //   weapons   the six weapons; a tap on a specialization shows that tower
 //   growth    how one tower grows: levels, a specialization, a second weapon, a synergy
 //   run       what a run is like: bosses, the damage meter, copying a build
@@ -13,6 +14,8 @@ import '../shared/site.css';
 import './home.css';
 import { SiteNav } from '../shared/nav';
 import { RPG, type SiteWeapon } from 'virtual:site-rpg';
+import { GAME, Tower } from './tower';
+import { WipSign } from './wip';
 import boardShot from '../assets/rpg/board.webp';
 import bossShot from '../assets/rpg/boss.webp';
 import meterShot from '../assets/rpg/meter.webp';
@@ -21,7 +24,6 @@ import treeShot from '../assets/rpg/tree.webp';
 import towerShot from '../assets/rpg/tower.webp';
 
 const ROOT = './';
-const GAME = ROOT + 'rpg/';
 const BOOK = ROOT + 'book/';
 const R = RPG.rules;
 const SPECS = RPG.weapons.reduce((n, w) => n + w.specs.length, 0);
@@ -39,24 +41,6 @@ const BEST: Record<string, string> = {
   'arc/chain': 'crowds', 'arc/voltage': 'armour, bosses', 'arc/network': 'swarms',
   'beam/focus': 'bosses', 'beam/sweep': 'crowds', 'beam/pulse': 'armour',
 };
-
-/** A tower's portrait: the game's layers stacked, framed by the drawn box so every tower's base ring has the same
- *  size (the game's own rule, src/rpg/ui/portrait.tsx). */
-function Tower({ k, label, frame = 0.8 }: { k: string; label: string; frame?: number }) {
-  const a = RPG.portraits[k];
-  if (!a) return <div class="tw" role="img" aria-label={label} style={{ aspectRatio: `1 / ${frame}` }} />;
-  const ring = RPG.ring;
-  let s = ring ? 0.56 / ring.w : Math.min(0.9 / a.box.w, (frame * 0.9) / a.box.h);
-  if (ring) s = Math.min(s, 1.25 / a.box.w, (frame * 0.95) / a.box.h);
-  const cx = a.box.x + a.box.w / 2, cy = a.box.y + a.box.h / 2;
-  return (
-    <div class="tw" role="img" aria-label={label} style={{ aspectRatio: `1 / ${frame}` }}>
-      <div class="tw-c" style={{ left: (0.5 - cx * s) * 100 + '%', top: ((frame / 2 - cy * s) / frame) * 100 + '%', width: a.w * s * 100 + '%', aspectRatio: `${a.w} / ${a.h}` }}>
-        {a.layers.map((src) => <img key={src} src={GAME + src} alt="" loading="lazy" decoding="async" draggable={false} />)}
-      </div>
-    </div>
-  );
-}
 
 /** A screenshot of the game in a phone's outline. */
 function Phone({ src, alt, class: cls = '' }: { src: string; alt: string; class?: string }) {
@@ -245,6 +229,7 @@ function App() {
       <SiteNav page="home" root={ROOT} />
       <main class="s-main">
         <Hero />
+        <WipSign />
         <Weapons />
         <Growth />
         <Run />

@@ -9,8 +9,10 @@ import { RULES } from '../data';
 import { node, sheet } from '../model';
 import type { TowerHost } from './host';
 
-export type Screen = 'tower' | 'trees' | 'mastery';
-export type Tab = 'primary' | 'secondary' | 'synergy' | 'overview';
+/** The tower screen's tabs. 'secondary' shows the mastery selection while the tower has none. */
+export type Tab = 'tower' | 'primary' | 'secondary' | 'synergy';
+/** A tree view's camera, kept per tree while the screens are open. */
+export interface TreeCam { s: number; tx: number; ty: number; w: number; h: number }
 export interface Msg { key: number; text: string; bad: boolean }
 
 export interface Ui {
@@ -18,14 +20,14 @@ export interface Ui {
   /** The tower's build and sheet, read through the host so that the host's signals update the screens live. */
   build: ReadonlySignal<TowerBuild>;
   sheet: ReadonlySignal<Sheet>;
-  stack: Signal<Screen[]>;
-  screen: ReadonlySignal<Screen>;
   tab: Signal<Tab>;
+  /** The last camera of each tree (TreeView restores it when the tab is shown again). */
+  cams: Map<string, TreeCam>;
   inspect: Signal<NodeId | null>;
   candidate: Signal<WeaponId | null>;
   msg: Signal<Msg | null>;
-  go(s: Screen, t?: Tab): void;
-  back(): void;
+  go(t: Tab): void;
+  close(): void;
   say(text: string, bad?: boolean): void;
   buyMany(id: NodeId, ranks: number): void;
   train(all: boolean): void;
@@ -35,31 +37,25 @@ export interface Ui {
   dispose(): void;
 }
 
-export function createUi(host: TowerHost, start: Screen): Ui {
+export function createUi(host: TowerHost, start: Tab): Ui {
   const build = computed(() => host.build());
   const sh = computed(() => sheet(build.value));
-  const stack = signal<Screen[]>([start]);
-  const screen = computed(() => stack.value[stack.value.length - 1] ?? start);
-  const tab = signal<Tab>('primary');
+  const tab = signal<Tab>(start);
+  const cams = new Map<string, TreeCam>();
   const inspect = signal<NodeId | null>(null);
   const candidate = signal<WeaponId | null>(null);
   const msg = signal<Msg | null>(null);
   let key = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ui: Ui = {
-    host, build, sheet: sh, stack, screen, tab, inspect, candidate, msg,
-    go(s, t) {
+    host, build, sheet: sh, tab, cams, inspect, candidate, msg,
+    go(t) {
       inspect.value = null;
-      if (t) tab.value = t;
-      if (screen.value === s) return;
-      // one level deep per kind of screen: going to a screen already in the stack goes back to it
-      const i = stack.value.indexOf(s);
-      stack.value = i >= 0 ? stack.value.slice(0, i + 1) : [...stack.value, s];
+      tab.value = t;
     },
-    back() {
+    close() {
       inspect.value = null;
-      if (stack.value.length <= 1) { host.onClose(); return; }
-      stack.value = stack.value.slice(0, -1);
+      host.onClose();
     },
     say(text, bad = false) {
       msg.value = { key: ++key, text, bad };

@@ -150,8 +150,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/forking-bolt', kind: 'mechanic', name: 'Forking Bolt', glyph: 'split', path: 'chain', col: 1, row: 4,
     ranks: [
-      { text: 'At each jump, 25% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 25 }] },
-      { text: 'At each jump, 50% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 50 }] },
+      { text: 'At each jump, 15% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 15 }] },
+      { text: 'At each jump, 30% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 30 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:arc/extra-jump' }], grants: ['arc.fork'],
   },
@@ -458,12 +458,12 @@ const ARC_CANNON: PairDef = {
   role: 'Crowd clearing that hits hardest at the far end of the chain.',
   bullets: ['The last enemy of every chain explodes', 'Longer chains, bigger explosions', 'Explosions hit enemies the jumps missed'],
   gateway: {
-    text: "The last enemy of each chain explodes: 40% of the hit's damage plus 20% per jump made, to every enemy within 4",
+    text: "The last enemy of each chain explodes: 40% of the hit's damage plus 12% per jump made, to every enemy within 4",
     mods: [{ stat: 'cannon.payload', op: 'add', value: 10 }],
     grants: ['arc+cannon.cascade'],
   },
   stats: [
-    { id: 'arc+cannon.perJump', label: 'Explosion damage per jump', unit: '%', base: 20, min: 0, conditional: true },
+    { id: 'arc+cannon.perJump', label: 'Explosion damage per jump', unit: '%', base: 12, min: 0, conditional: true },
     { id: 'arc+cannon.loops', label: 'Restarts per bolt', base: 0, integer: true, min: 0, conditional: true },
   ],
   mechanics: [

@@ -46,7 +46,7 @@ class Trail {
   xs = new Float32Array(14); ys = new Float32Array(14); zs = new Float32Array(14); n = 0; seen = 0; lx = 0; ly = 0; smokeD = 0;
 }
 
-interface UnitGfx { u: WUnit; spr: Sheet | null; sh: Sheet | null; h: number }
+interface UnitGfx { u: WUnit; spr: Sheet | null; sh: Sheet | null; h: number; /** drawing scale, device px per source px */ k: number }
 
 export class View implements Cam {
   readonly g: CanvasRenderingContext2D;
@@ -219,6 +219,12 @@ export class View implements Cam {
     out.x = t.x + v.mx; out.y = t.y + v.my; out.z = v.mz;
   }
 
+  /** How much larger than the art's own scale units are drawn, so an ordinary enemy reads at a glance even at a
+   *  28 CSS px tile (the sources are 234 px per tile: still drawn downward up to tile sizes of about 146 px). */
+  static readonly UNIT_SCALE: Record<EnemyKind, number> = {
+    mite: 1.6, runner: 1.6, swarmling: 1.6, brute: 1.55, shield: 1.6, splitter: 1.5, healer: 1.6, champion: 1.9, boss: 1.7,
+  };
+
   private unitGfx(kind: EnemyKind): UnitGfx {
     let u = this.units.get(kind);
     if (!u) {
@@ -226,15 +232,15 @@ export class View implements Cam {
       let top = 0;
       for (const t of w.tops) top += t;
       top /= Math.max(1, w.tops.length);
-      u = { u: w, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5) };
+      const k = this.S / w.ppt, ke = Math.min(1, k * View.UNIT_SCALE[kind]); // never drawn larger than the source
+      u = { u: w, spr: null, sh: null, h: Math.max(0.12, (top / w.ppt) * 0.5 * (ke / k)), k: ke };
       this.units.set(kind, u);
     }
     if (!u.spr) {
       const img = this.images.get(u.u.image), simg = this.images.get(u.u.shadowImage);
       if (img && simg) {
-        const k = this.S / u.u.ppt;
-        u.spr = new Sheet(img, u.u.sprites, k, true);
-        u.sh = new Sheet(simg, u.u.shadows, k * u.u.shadowScale);
+        u.spr = new Sheet(img, u.u.sprites, u.k, { white: true, outline: { w: Math.max(1.2, this.S * 0.016), color: 'rgba(3,5,9,0.92)' } });
+        u.sh = new Sheet(simg, u.u.shadows, u.k * u.u.shadowScale);
       }
     }
     return u;
@@ -345,59 +351,65 @@ export class View implements Cam {
     if (this.boardDirty || !this.boardLayer) this.buildBoard();
     if (this.boardDirty === false && !this.boardHasArt && this.images.get(WORLD.board.image)) this.boardDirty = true;
 
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    // a heavy hit shakes the board a few whole pixels (never in low quality)
+    let shx = 0, shy = 0;
+    const sk = this.now - this.shakeT;
+    if (sk < 0.22 && !this.low && this.shakeA > 0) {
+      const a = this.shakeA * (1 - sk / 0.22);
+      shx = Math.round(Math.sin(this.now * 91) * a); shy = Math.round(Math.cos(this.now * 77) * a);
+    }
+    if (shx || shy) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#060B16'; g.fillRect(0, 0, this.W, this.H); }
+    g.setTransform(1, 0, 0, 1, shx, shy);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     // every sprite is a 1:1 blit at whole pixels from a pre-reduced sheet, and glows are smooth gradients:
     // the cheap filter is exact here ('high' would rebuild mipmaps of canvas sources on every draw)
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
-    const P = this.prof;
-    if (P) g.getImageData(0, 0, 1, 1);
-    let pt = performance.now();
-    g.drawImage(this.boardLayer!, 0, 0);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[0] += q - pt; pt = q; }
-    
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[1] += q - pt; pt = q; }
-    this.drawFieldsGround(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[2] += q - pt; pt = q; }
-    this.fx.drawGround(g, this, sp, now);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[3] += q - pt; pt = q; }
+    this.pStart();
+    g.drawImage(this.boardLayer!, 0, 0); this.pMark(0);
+    this.drawFieldsGround(g, sp); this.pMark(1);
+    this.fx.drawGround(g, this, sp, now); this.pMark(2);
     if (this.ghostSpec) this.drawBuildMarks(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[4] += q - pt; pt = q; }
     this.drawRanges(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[5] += q - pt; pt = q; }
-    this.drawShadows(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[6] += q - pt; pt = q; }
-    this.drawGroundStatus(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[7] += q - pt; pt = q; }
-    this.drawStanding(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[8] += q - pt; pt = q; }
-    this.drawOverhead(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[9] += q - pt; pt = q; }
-    this.parts.drawSmoke(g, this, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[10] += q - pt; pt = q; }
-    this.drawProjectiles(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[11] += q - pt; pt = q; }
-    this.drawLinks(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[12] += q - pt; pt = q; }
+    this.drawTowerGround(g, sp); this.pMark(3);
+    this.drawShadows(g); this.pMark(4);
+    this.drawGroundStatus(g, sp); this.pMark(5);
+    // big glows (blasts, discharges, columns) and smoke go UNDER the units: an enemy never vanishes in a blast
+    this.parts.drawSmoke(g, this, sp); this.pMark(6);
     this.drawFieldsAir(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[13] += q - pt; pt = q; }
-    this.fx.drawAir(g, this, sp, now);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[14] += q - pt; pt = q; }
-    this.parts.drawGlow(g, this, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[15] += q - pt; pt = q; }
-    this.drawBars(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[16] += q - pt; pt = q; }
-    this.drawTowerHud(g, sp);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[17] += q - pt; pt = q; }
+    this.fx.drawAir(g, this, sp, now, 0); this.pMark(7);
+    this.drawDarken(g);
+    this.drawStanding(g); this.pMark(8);
+    this.drawOverhead(g, sp); this.pMark(9);
+    this.drawProjectiles(g, sp); this.pMark(10);
+    this.drawLinks(g, sp); this.pMark(11);
+    this.fx.drawAir(g, this, sp, now, 1); this.pMark(12);
+    this.parts.drawGlow(g, this, sp); this.pMark(13);
+    this.drawBars(g); this.pMark(14);
+    this.drawGate(g); this.pMark(15);
+    this.drawTowerHud(g, sp); this.pMark(16);
     this.drawSelection(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[18] += q - pt; pt = q; }
-    this.drawGhost(g);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[19] += q - pt; pt = q; }
-    this.nums.draw(g, this, now);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[20] += q - pt; pt = q; }
-    this.drawWarn(g);
+    this.drawGhost(g); this.pMark(17);
+    this.nums.draw(g, this, now); this.pMark(18);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    this.drawWarn(g); this.pMark(19);
     if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[21] += q - pt; pt = q; }
   }
+
+  private pT = 0;
+  private pStart(): void { if (this.prof) { this.g.getImageData(0, 0, 1, 1); this.pT = performance.now(); } }
+  private pMark(i: number): void {
+    const P = this.prof;
+    if (!P) return;
+    this.g.getImageData(0, 0, 1, 1);
+    const q = performance.now(); P[i] += q - this.pT; this.pT = q;
+  }
+  shakeT = -9; shakeA = 0;
+  /** A short shake of the board, amplitude in device px (the strongest asked for wins). */
+  shake(a: number): void {
+    const cur = this.now - this.shakeT < 0.22 ? this.shakeA * (1 - (this.now - this.shakeT) / 0.22) : 0;
+    if (a > cur) { this.shakeA = Math.min(this.S * 0.06, a); this.shakeT = this.now; }
+  }
+  darkT = -9;
 
   /* ------------------------------------------------------------------ ground */
 

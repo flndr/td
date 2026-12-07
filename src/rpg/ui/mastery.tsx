@@ -6,7 +6,7 @@ import type { WeaponId } from '../contract';
 import { RULES, WEAPONS } from '../data';
 import { secondaryOptions } from '../model';
 import { Glyph } from './bridge';
-import { Frame, Points, wname } from './common';
+import { TowerFrame, wname } from './common';
 import { IcCheck, IcLock, IcStar } from './icons';
 import { Portrait } from './portrait';
 import { useUi } from './ctx';
@@ -23,11 +23,10 @@ export function Mastery(): JSX.Element {
   const cost = gw?.cost[0] ?? RULES.gateway.cost;
   const already = b.secondary;
   const confirm = (): void => {
-    if (pick && ui.pick(pick.weapon)) { ui.say(`${wname(pick.weapon)} mastery unlocked.`); ui.go('trees', 'secondary'); }
+    if (pick && ui.pick(pick.weapon)) { ui.say(`${wname(pick.weapon)} mastery unlocked.`); ui.go('secondary'); }
   };
   return (
-    <Frame title="Secondary mastery" sub={`for the ${s.weapon.name}${s.spec ? ' · ' + s.spec.keystoneName : ''}`} onBack={() => ui.back()}
-      right={<Points free={s.pointsFree} />}
+    <TowerFrame sub={`Choose a secondary mastery for the ${s.weapon.name}`}
       foot={pick && (
         <>
         {!already && !pick.can && pick.blockers[0] && <p class="rp-foot-why"><IcLock size={13} /> {pick.blockers[0]}</p>}
@@ -82,6 +81,6 @@ export function Mastery(): JSX.Element {
           {!already && pick.blockers.map((x) => <p key={x} class="rp-block"><IcLock size={13} /> {x}</p>)}
         </section>
       )}
-    </Frame>
+    </TowerFrame>
   );
 }

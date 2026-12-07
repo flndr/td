@@ -64,13 +64,12 @@ export function createSound(opts: SoundOptions = {}): SoundDev {
   let muted = prefs.muted;
   let vol = prefs.volume;
   const engine = opts.backend ? null : new Engine(vol);
-  const quiet: Backend = { now: () => 0, ready: () => false, play: () => 0, bed: () => {}, duck: () => {} };
   // the director talks to the graph once it exists (the context is made in the first touch)
   const be: Backend = opts.backend ?? {
     now: () => (engine!.graph ? engine!.graph.now() : 0),
     ready: (id) => (engine!.graph ? engine!.graph.ready(id) : false),
-    play: (...a) => (engine!.graph ? engine!.graph.play(...a) : 0),
-    bed: (...a) => (engine!.graph ? engine!.graph.bed(...a) : quiet.bed(...a)),
+    play: (id, v, when, gain, rate, pan, offset) => (engine!.graph ? engine!.graph.play(id, v, when, gain, rate, pan, offset) : 0),
+    bed: (which, level, rate, pan) => { if (engine!.graph) engine!.graph.bed(which, level, rate, pan); },
     duck: (d, h) => { if (engine!.graph) engine!.graph.duck(d, h); },
   };
   const director = new Director(be);

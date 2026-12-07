@@ -3,11 +3,11 @@
 // the way into the trees; and, where the host offers them, the level control and Reset.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import type { Sheet, StatLine, TreeId } from '../contract';
+import { RANGE_UNITS_PER_TILE, type Sheet, type StatLine, type TreeId } from '../contract';
 import { RULES } from '../data';
 import { treeNodes } from '../model';
 import { Glyph } from './bridge';
-import { Frame, HoldButton, Points, pairName, wname } from './common';
+import { HoldButton, Points, TowerFrame, pairName, wname } from './common';
 import { useUi } from './ctx';
 import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
 import { Portrait } from './portrait';
@@ -26,13 +26,12 @@ export function Tower(): JSX.Element {
   const byId = new Map(s.lines.map((l) => [l.id, l]));
   const sub = [s.spec?.keystoneName, s.synergy?.name ?? s.pair?.name].filter(Boolean).join(' + ') || (s.weapon.stub ? 'placeholder data' : 'Not specialized');
   return (
-    <Frame title={host.name()} sub={sub} onBack={() => ui.back()} backLabel={ui.stack.value.length > 1 ? 'Back' : 'Close'}
-      right={<Points free={s.pointsFree} />}
-      foot={
-        <button type="button" class="rp-btn rp-btn-gold rp-wide" onClick={() => ui.go('trees', 'primary')}>
-          <IcTree /> Skill trees {s.pointsFree > 0 && <span class="rp-cost"><Points free={s.pointsFree} /></span>}<IcNext />
+    <TowerFrame sub={sub}
+      foot={s.pointsFree > 0 && (
+        <button type="button" class="rp-btn rp-btn-gold rp-wide" onClick={() => ui.go('primary')}>
+          <IcTree /> Spend {s.pointsFree} point{s.pointsFree === 1 ? '' : 's'} in the trees<IcNext />
         </button>
-      }>
+      )}>
       <section class="rp-hero">
         <Portrait weapon={b.weapon} spec={s.spec?.id ?? null} secondary={b.secondary} class="rp-hero-pic"
           label={`${s.weapon.name}${s.spec ? ', ' + s.spec.keystoneName : ''}${b.secondary ? ', with ' + wname(b.secondary) : ''}`} />
@@ -69,24 +68,29 @@ export function Tower(): JSX.Element {
       <div class="rp-stats4">
         {SUMMARY.map((id) => {
           const l = byId.get(id);
-          return <div key={id} class="rp-stat"><span class="rp-lbl">{id === 'dps' ? 'DPS' : l?.label ?? id}</span><b class="rp-num">{l?.text ?? '—'}</b></div>;
+          return (
+            <div key={id} class="rp-stat">
+              <span class="rp-lbl">{id === 'dps' ? 'DPS' : l?.label ?? id}</span><b class="rp-num">{l?.text ?? '—'}</b>
+              {id === 'range' && l && <span class="rp-stat-u">{tiles(l.value)} tiles</span>}
+            </div>
+          );
         })}
       </div>
 
       <h2 class="rp-h2">Masteries</h2>
       <div class="rp-mast">
-        <button type="button" class="rp-mcard is-primary" onClick={() => ui.go('trees', 'primary')}>
+        <button type="button" class="rp-mcard is-primary" onClick={() => ui.go('primary')}>
           <span class="rp-mcard-g"><Glyph id={b.weapon} size={26} /></span>
           <span class="rp-mcard-t"><span class="rp-lbl">Primary</span><b>{s.weapon.name}</b><span>{s.spec ? s.spec.keystoneName : 'Not specialized'}</span></span>
         </button>
         {b.secondary
           ? (
-            <button type="button" class="rp-mcard is-secondary" onClick={() => ui.go('trees', 'secondary')}>
+            <button type="button" class="rp-mcard is-secondary" onClick={() => ui.go('secondary')}>
               <span class="rp-mcard-g"><Glyph id={b.secondary} size={26} /></span>
               <span class="rp-mcard-t"><span class="rp-lbl">Secondary</span><b>{wname(b.secondary)}</b><span>{pairName(b.weapon, b.secondary) ?? 'Pairing not designed yet'}</span></span>
             </button>
           ) : (
-            <button type="button" class="rp-mcard is-empty" onClick={() => ui.go('mastery')}>
+            <button type="button" class="rp-mcard is-empty" onClick={() => ui.go('secondary')}>
               <span class="rp-mcard-g"><IcPlus /></span>
               <span class="rp-mcard-t"><span class="rp-lbl">Secondary</span><b>Add</b><span>{b.level < RULES.gateway.level ? `From level ${RULES.gateway.level}` : 'Empty slot'}</span></span>
             </button>
@@ -120,17 +124,18 @@ export function Tower(): JSX.Element {
           </div>
         </section>
       )}
-    </Frame>
+    </TowerFrame>
   );
 }
 const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
+const tiles = (range: number): string => { const t = range / RANGE_UNITS_PER_TILE; return Number.isInteger(t) ? String(t) : t.toFixed(1); };
 
 function SynergyCard({ s }: { s: Sheet }): JSX.Element {
   const ui = useUi();
   const b = s.build;
   if (s.synergy) {
     return (
-      <button type="button" class="rp-syn is-owned" onClick={() => ui.go('trees', 'synergy')}>
+      <button type="button" class="rp-syn is-owned" onClick={() => ui.go('synergy')}>
         <span class="rp-mcard-g"><Glyph id={s.synergy.glyph} size={26} /></span>
         <span class="rp-mcard-t"><span class="rp-lbl">Synergy</span><b>{s.synergy.name}</b><span>{s.synergy.ranks[0]?.text}</span></span>
         <IcNext />
@@ -146,7 +151,7 @@ function SynergyCard({ s }: { s: Sheet }): JSX.Element {
     else why = `None chosen yet: ${keys} keystones to compare.`;
   }
   return (
-    <button type="button" class="rp-syn" onClick={() => (b.secondary ? ui.go('trees', 'synergy') : ui.go('mastery'))}>
+    <button type="button" class="rp-syn" onClick={() => ui.go(b.secondary ? 'synergy' : 'secondary')}>
       <span class="rp-mcard-g"><IcLock size={22} /></span>
       <span class="rp-mcard-t"><span class="rp-lbl">Synergy</span><b>{s.pair ? s.pair.name : 'None'}</b><span>{why}</span></span>
       <IcNext />

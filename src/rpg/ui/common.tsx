@@ -3,11 +3,12 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
 import type { NodeState, PairId, TreeId, WeaponId } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
-import { UiCtx } from './ctx';
+import { UiCtx, useUi, type Tab } from './ctx';
 import { IcBack, IcCheck, IcCross, IcDot, IcLock, IcStar } from './icons';
 
-export function Frame({ title, sub, onBack, backLabel = 'Back', right, children, foot, bodyClass = '' }: {
-  title: string; sub?: string; onBack?: () => void; backLabel?: string; right?: ComponentChildren; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
+export function Frame({ title, sub, onBack, backLabel = 'Back', closeIcon = false, right, nav, children, foot, bodyClass = '' }: {
+  title: string; sub?: string; onBack?: () => void; backLabel?: string; closeIcon?: boolean; right?: ComponentChildren; nav?: ComponentChildren;
+  children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
 }): JSX.Element {
   // the screens' message: a slim line under the head that moves the content down, never over a control
   // (while the node sheet is open the sheet shows it instead)
@@ -16,10 +17,11 @@ export function Frame({ title, sub, onBack, backLabel = 'Back', right, children,
   return (
     <div class="rp-frame">
       <header class="rp-head">
-        {onBack ? <button type="button" class="rp-icon" aria-label={backLabel} onClick={onBack}><IcBack /></button> : <span class="rp-head-gap" />}
+        {onBack ? <button type="button" class="rp-icon" aria-label={backLabel} onClick={onBack}>{closeIcon ? <IcCross size={22} /> : <IcBack />}</button> : <span class="rp-head-gap" />}
         <div class="rp-head-t"><h1>{title}</h1>{sub && <span>{sub}</span>}</div>
         <div class="rp-head-r">{right}</div>
       </header>
+      {nav}
       {m && <p class={`rp-note${m.bad ? ' is-bad' : ''}`} role={m.bad ? 'alert' : 'status'} key={m.key}>{m.bad && <IcLock size={14} />}<span>{m.text}</span></p>}
       <main class={`rp-body ${bodyClass}`}>{children}</main>
       {foot && <footer class="rp-foot">{foot}</footer>}
@@ -81,5 +83,43 @@ export function HoldButton({ onStep, label, disabled, children }: { onStep: () =
       onClick={(e) => { if (e.detail === 0) onStep(); }}>
       {children}
     </button>
+  );
+}
+
+/** The tower screen's frame: ONE close control (top left, always there: back to the board, or to the roster in
+ *  the prototype), the tower's name, what the tab shows, points; the four tabs under it. */
+export function TowerFrame({ sub, children, foot, bodyClass }: { sub: string; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string }): JSX.Element {
+  const ui = useUi();
+  const s = ui.sheet.value;
+  return (
+    <Frame title={ui.host.name()} sub={sub} onBack={() => ui.close()} backLabel="Close" closeIcon right={<Points free={s.pointsFree} />}
+      nav={<Tabs />} foot={foot} bodyClass={bodyClass}>
+      {children}
+    </Frame>
+  );
+}
+
+function Tabs(): JSX.Element {
+  const ui = useUi();
+  const b = ui.build.value;
+  const s = ui.sheet.value;
+  const t = ui.tab.value;
+  const sec = b.secondary;
+  let synSub = 'locked';
+  if (sec) { const x = s.synergy ? s.synergy.name : s.pair ? 'compare' : 'not designed'; synSub = x; }
+  const tabs: { id: Tab; top: string; sub: string; cls: string }[] = [
+    { id: 'tower', top: 'Tower', sub: `Lv ${b.level}`, cls: 'is-tower' },
+    { id: 'primary', top: s.weapon.name, sub: 'Primary', cls: 'is-primary' },
+    { id: 'secondary', top: sec ? wname(sec) : 'Add', sub: 'Secondary', cls: 'is-secondary' },
+    { id: 'synergy', top: 'Synergy', sub: synSub, cls: 'is-synergy' },
+  ];
+  return (
+    <nav class="rp-tabs" role="tablist" aria-label="Tower screen">
+      {tabs.map((x) => (
+        <button key={x.id} type="button" role="tab" aria-selected={t === x.id} class={`rp-tab ${x.cls}${t === x.id ? ' is-on' : ''}`} onClick={() => ui.go(x.id)}>
+          <b>{x.top}</b><span>{x.sub}</span>
+        </button>
+      ))}
+    </nav>
   );
 }

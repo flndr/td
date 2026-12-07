@@ -51,6 +51,10 @@ const ORDER: Record<string, string[]> = {
 /** Ordinary nodes of other paths a sensible player of this path buys before its keystone (strict, `<id>@<rank>`). */
 const PRE: Record<string, string[]> = {
   'beam/pulse': ['p:beam/spill@2'],
+  // hybrids (key + '/hyb'): the Beam's crowd tool is Spill; it comes before the gateway
+  'beam/focus/hyb': ['p:beam/spill@2'],
+  'beam/sweep/hyb': ['p:beam/spill@2'],
+  'beam/pulse/hyb': ['p:beam/spill@2'],
 };
 /** Ordinary nodes of other paths a sensible player of this path buys right after its keystone (full ids). */
 const EXTRA: Record<string, string[]> = {
@@ -116,7 +120,7 @@ export function wishFor(key: string): Wish {
     const secNodes = WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway' && n.kind !== 'keystone').sort(byRow);
     const secKs = WEAPONS[sec].secondary.nodes.filter((n) => n.kind === 'keystone');
     const sec2 = ranksTo(secNodes, 2);
-    const strict = [...pre.items, ksOf(p), `secondary:${sec}`, ...sec2.items];
+    const strict = [...pre.items, ksOf(p), ...(PRE[`${weapon}/${p}/hyb`] ?? []), `secondary:${sec}`, ...sec2.items];
     // x-tree points to 3: the 3-point node if it is on our path, else 2-point ranks of nodes on our path
     const onP = hybrids.filter((n) => pathOfReq(n) === p || !pathOfReq(n));
     const x3 = onP.find((n) => n.cost[0] >= 3);

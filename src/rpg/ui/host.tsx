@@ -47,7 +47,7 @@ export interface TrainOffer {
 export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'trees' }): JSX.Element {
   const { host, start = 'tower' } = props;
   // a new host (another tower) gets new state: nothing carries over
-  const ui = useMemo(() => createUi(host, start), [host, start]);
+  const ui = useMemo(() => createUi(host, start === 'trees' ? 'primary' : 'tower'), [host, start]);
   useEffect(() => () => ui.dispose(), [ui]);
   return (
     <UiCtx.Provider value={ui}>
@@ -58,15 +58,16 @@ export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'trees'
 
 function Screens(): JSX.Element {
   const ui = useUi();
-  const sc = ui.screen.value;
+  const t = ui.tab.value;
+  const b = ui.build.value;
   const open = ui.inspect.value;
   const m = ui.msg.value;
   return (
     <div class="rp-root">
       <div class="rp-col">
-        {sc === 'tower' && <Tower />}
-        {sc === 'trees' && <Trees />}
-        {sc === 'mastery' && <Mastery />}
+        {t === 'tower' && <Tower />}
+        {(t === 'primary' || t === 'synergy' || (t === 'secondary' && b.secondary)) && <Trees />}
+        {t === 'secondary' && !b.secondary && <Mastery />}
         {open && (
           <NodeSheet build={ui.build.value} nodeId={open} onBuy={(id) => ui.buyMany(id, 1)} onBuyMany={(id, n) => ui.buyMany(id, n)}
             note={m ? { text: m.text, bad: m.bad } : null} onClose={() => { ui.inspect.value = null; }} />

@@ -146,7 +146,8 @@ export class Fx {
   }
 
   /** Air layer: flashes, lines, bolts, fireballs, columns. Additive. */
-  drawAir(g: CanvasRenderingContext2D, c: Cam, sp: Sprites, now: number): void {
+  /** layer 0: under the units (blasts, discharges, columns, celebrations); 1: over them (lines, bolts, flashes). */
+  drawAir(g: CanvasRenderingContext2D, c: Cam, sp: Sprites, now: number, layer: 0 | 1): void {
     const S = c.S;
     // under load the glows go first (as in low quality): many bolts or blasts at once read as one storm anyway
     const boltLow = c.low || this.counts[FX_BOLT] > 18;
@@ -155,6 +156,8 @@ export class Fx {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const it of this.items) {
+      const under = it.type === FX_BLAST || it.type === FX_DISCHARGE || it.type === FX_STRIKE || it.type === FX_LEVEL || it.type === FX_BUILD || it.type === FX_SPIKE;
+      if (under !== (layer === 0)) continue;
       const age = now - it.t0;
       if (age < 0) continue;
       const a = age / it.life;

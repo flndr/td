@@ -172,8 +172,8 @@ const primary: NodeDef[] = [
   { id: 'p:beam/broad-lens', kind: 'attribute', name: 'Broad Lens', glyph: 'blast', path: 'sweep', col: 3, row: 3,
     requires: [{ node: 'p:beam/spill' }], cost: [1, 1],
     ranks: [
-      { text: 'Spill radius +2, spill damage +5%', mods: [{ stat: 'beam.spillRadius', op: 'add', value: 2 }, { stat: 'beam.spillShare', op: 'add', value: 5 }] },
-      { text: 'Spill radius +4, spill damage +10%', mods: [{ stat: 'beam.spillRadius', op: 'add', value: 4 }, { stat: 'beam.spillShare', op: 'add', value: 10 }] },
+      { text: 'Spill radius +1, spill damage +5%', mods: [{ stat: 'beam.spillRadius', op: 'add', value: 1 }, { stat: 'beam.spillShare', op: 'add', value: 5 }] },
+      { text: 'Spill radius +2, spill damage +10%', mods: [{ stat: 'beam.spillRadius', op: 'add', value: 2 }, { stat: 'beam.spillShare', op: 'add', value: 10 }] },
     ] },
   { id: 'p:beam/afterglow', kind: 'mechanic', name: 'Afterglow', glyph: 'duration', path: 'sweep', col: 2, row: 4,
     requires: [{ node: 'p:beam/heat-sinks' }], cost: [1, 1], grants: ['beam.afterglow'],

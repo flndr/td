@@ -1,1 +1,1 @@
-[{"key":"railgun/plain","image":"art/rpg/portrait/railgun/plain.webp","bytes":1020465},{"key":"railgun/plain+arc","image":"art/rpg/portrait/railgun/plain+arc.webp","bytes":551616}]
+[{"key":"railgun/plain","image":"art/rpg/portrait/railgun/plain.webp","bytes":1020465,"box":{"x":168,"y":441,"w":1133,"h":597}},{"key":"railgun/plain+arc","image":"art/rpg/portrait/railgun/plain+arc.webp","bytes":551616,"box":{"x":277,"y":334,"w":918,"h":705}}]

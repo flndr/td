@@ -1,1 +1,1 @@
-[{"key":"missile/plain","image":"art/rpg/portrait/missile/plain.webp","bytes":1080525},{"key":"missile/plain+arc","image":"art/rpg/portrait/missile/plain+arc.webp","bytes":656809}]
+[{"key":"missile/plain","image":"art/rpg/portrait/missile/plain.webp","bytes":1080525,"box":{"x":136,"y":329,"w":1140,"h":732}},{"key":"missile/plain+arc","image":"art/rpg/portrait/missile/plain+arc.webp","bytes":656809,"box":{"x":237,"y":251,"w":881,"h":779}}]

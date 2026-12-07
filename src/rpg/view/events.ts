@@ -36,9 +36,9 @@ export function route(v: View, ev: FightEvent): void {
     case 'fire': return fire(v, ev);
     case 'land': return land(v, ev);
     case 'waveClear': {
-      if (ev.r > 0) {
+      if (ev.r >= 0.5) {
         const L = v.fight.lane, n = L.px.length - 1;
-        v.nums.pop(N_INFO, ev.r, L.px[n], Math.min(v.fight.rows - 0.2, L.py[n]), now, '+' + (Math.round(ev.r * 10) / 10) + ' gate');
+        v.nums.pop(N_INFO, ev.r, L.px[n], Math.min(v.fight.rows - 0.2, L.py[n]), now, '+' + Math.round(ev.r) + ' gate');
       }
       return;
     }

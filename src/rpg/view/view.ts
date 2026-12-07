@@ -181,6 +181,9 @@ export class View implements Cam {
 
   select(id: number | null): void { this.selected = id; }
   ghost(g: GhostSpec | null): void { this.ghostSpec = g; }
+  private marksOn = false;
+  /** Light every free build pad without a ghost (choosing a weapon, moving a tower). */
+  buildMarks(on: boolean): void { this.marksOn = on; }
 
   destroy(): void {
     this.destroyed = true;
@@ -394,7 +397,7 @@ export class View implements Cam {
     g.drawImage(this.boardLayer!, 0, 0); this.pMark(0);
     this.drawFieldsGround(g, sp); this.pMark(1);
     this.fx.drawGround(g, this, sp, now); this.pMark(2);
-    if (this.ghostSpec) this.drawBuildMarks(g);
+    if (this.ghostSpec || this.marksOn) this.drawBuildMarks(g);
     this.drawRanges(g);
     this.drawTowerGround(g, sp); this.pMark(3);
     this.drawShadows(g); this.pMark(4);
@@ -605,6 +608,8 @@ export class View implements Cam {
    *  (cyan for a specialization, gold for a hybrid keystone). */
   private drawTowerGround(g: CanvasRenderingContext2D, sp: Sprites): void {
     const S = this.S, now = this.now;
+    // glows are fill: with many towers (or in low quality) only the rings are drawn, no halos or columns
+    const rich = !this.low && this.fight.towers.length <= 14;
     g.globalCompositeOperation = 'lighter';
     for (const t of this.fight.towers) {
       const v = this.tvs.get(t.id);
@@ -616,20 +621,22 @@ export class View implements Cam {
         g.globalAlpha = 0.12 + 0.5 * lf;
         g.strokeStyle = TINTS.bullet.main; g.lineWidth = Math.max(1, S * (0.012 + 0.02 * lf));
         g.beginPath(); g.ellipse(X, Y + S * 0.04, R, R * 0.62, 0, 0, TAU); g.stroke();
-        g.globalAlpha = 0.25 * lf; gput(g, this, sp.halo[TINTS.bullet.g], X, Y + S * 0.04, R * 1.1);
+        if (rich) { g.globalAlpha = 0.25 * lf; gput(g, this, sp.halo[TINTS.bullet.g], X, Y + S * 0.04, R * 1.0); }
       }
       const spec = !!t.sheet.spec, syn = !!t.sheet.synergy;
       if (spec || syn) {
         const pul = 0.75 + 0.25 * Math.sin(now * 2.6 + t.id);
         const tint = syn ? TINTS.gold : TINTS.rail;
-        g.globalAlpha = 0.55 * pul; gput(g, this, sp.halo[tint.g], X, Y, R * 1.45);
+        if (rich) { g.globalAlpha = 0.5 * pul; gput(g, this, sp.halo[tint.g], X, Y, R * 1.25); }
         g.globalAlpha = 0.9; g.strokeStyle = tint.main; g.lineWidth = Math.max(1.5, S * 0.03);
         g.beginPath(); g.ellipse(X, Y + S * 0.03, R * 1.18, R * 0.75, 0, 0, TAU); g.stroke();
         if (syn && spec) { g.globalAlpha = 0.8; g.strokeStyle = TINTS.rail.main; g.lineWidth = Math.max(1, S * 0.016); g.beginPath(); g.ellipse(X, Y + S * 0.03, R * 1.02, R * 0.64, 0, 0, TAU); g.stroke(); }
-        // a soft column of light behind the tower
-        const w = R * 0.9, h = S * 1.25 * v.grow;
-        g.globalAlpha = 0.22 * pul;
-        g.drawImage(sp.column[tint.g], 0, 0, 128, 96, X - w, Y - h, w * 2, h);
+        if (rich) {
+          // a soft column of light behind the tower
+          const w = R * 0.7, h = S * 1.1 * v.grow;
+          g.globalAlpha = 0.2 * pul;
+          g.drawImage(sp.column[tint.g], 0, 0, 128, 96, X - w, Y - h, w * 2, h);
+        }
       }
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
@@ -869,7 +876,7 @@ export class View implements Cam {
         g.beginPath(); g.ellipse(cx, cy, R * 0.9, h * 0.6, 0, a0 - 1.3, a0 + 1.3); g.stroke();
         g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
       }
-      if (st & ST_BURNING) {
+      if ((st & ST_BURNING) && !this.low) {
         g.globalCompositeOperation = 'lighter';
         for (let k = 0; k < 2; k++) {
           const fl = 0.75 + 0.25 * Math.sin(now * 17 + e.id * 3 + k * 2.1);

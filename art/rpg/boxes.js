@@ -11,15 +11,24 @@ async function boxOf(url) {
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
   const d = x.getImageData(0, 0, c.width, c.height).data;
-  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  const rows = new Uint32Array(c.height), cols = new Uint32Array(c.width);
   for (let y = 0; y < c.height; y++) for (let X = 0; X < c.width; X++) {
     const i = (y * c.width + X) * 4;
     if (d[i + 3] <= 24) continue;
-    const shadow = Math.abs(d[i] - SH_RGB[0]) <= 6 && Math.abs(d[i + 1] - SH_RGB[1]) <= 6 && Math.abs(d[i + 2] - SH_RGB[2]) <= 6 && d[i + 3] < 235;
+    // a canvas keeps premultiplied colour: at low alpha the read-back colour is rounded far off, so the tolerance grows
+    // and lossy encoding can turn the shadow tone into black: any very dark, partly transparent pixel is shadow
+    const tol = 6 + 600 / d[i + 3];
+    const shadow = d[i + 3] < 235 && Math.max(d[i] - SH_RGB[0], d[i + 1] - SH_RGB[1], d[i + 2] - SH_RGB[2]) <= tol;
     if (shadow) continue;
-    if (X < x0) x0 = X; if (X > x1) x1 = X; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    rows[y]++; cols[X]++;
   }
-  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  // robust edges: a row or column counts when it has at least 3 drawn pixels (lone encoder-noise pixels at low
+  // alpha do not move the box)
+  const first = (a) => a.findIndex((n) => n >= 3), last = (a) => a.length - 1 - [...a].reverse().findIndex((n) => n >= 3);
+  const x0 = first(cols), y0 = first(rows);
+  if (x0 < 0 || y0 < 0) return null;
+  const x1 = last(cols), y1 = last(rows);
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 const b64 = (s) => 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(s)));
 const isBox = (b) => b && typeof b === 'object' && !Array.isArray(b) && 'w' in b;

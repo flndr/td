@@ -51,7 +51,7 @@ function plain() {
   head.add(rimBolts(rmu + 0.008, zm + 0.032, 8, gy));
   head.add(ringBolts((rmu + rb) / 2 + 0.006, z1 + 0.001, 8, gy, 0, 0.0058));
   { const rim = R.zRing(rb + 0.002, 0.012, z1 - 0.026, R.lit('orange', 3.4), 0, gy, 32, 0.002); rim.userData.noShadow = true; head.add(rim); }
-  head.add(R.boreCap(rb, z1 - 0.1));
+  head.add(R.boreCap(rb, z1 - 0.1, 0, gy));   // on the barrel axis (it sat at y = 0 and hung out under the muzzle)
   // breech cap out of the housing's back
   head.add(breechCap(0.1, 0.16, H.zb - 0.02));
   const muzzles = [R.muzzle(head, 0, gy, z1 + 0.01)];
@@ -84,7 +84,7 @@ function heavy() {
   head.add(rimBolts(rmu + 0.01, zm + 0.039, 12, gy, 0, 0.0065));
   head.add(ringBolts((rmu + rb) / 2 + 0.008, z1 + 0.001, 12, gy, 0, 0.007));
   { const rim = R.zRing(rb + 0.002, 0.016, z1 - 0.034, R.lit('orange', 3.4), 0, gy, 40, 0.002); rim.userData.noShadow = true; head.add(rim); }
-  head.add(R.boreCap(rb, z1 - 0.13));
+  head.add(R.boreCap(rb, z1 - 0.13, 0, gy));   // on the barrel axis (it sat at y = 0: the "fin" under the muzzle)
   // giant recoil pistons on both sides of the cradle
   for (const sx of [-1, 1]) {
     head.add(recoilCylinder([sx * 0.178, gy - 0.045, H.zf - 0.02], [sx * 0.172, gy - 0.045, zs + 0.02], 0.032));
@@ -228,7 +228,7 @@ function siege() {
   head.add(R.zRing(rmu + 0.006, 0.02, zm + 0.03, M.dark, 0, gy, 28, 0.005));
   head.add(rimBolts(rmu + 0.006, zm + 0.04, 8, gy, 0, 0.005));
   { const rim = R.zRing(rb + 0.002, 0.01, z1 - 0.022, R.lit('orange', 3.4), 0, gy, 24, 0.002); rim.userData.noShadow = true; head.add(rim); }
-  head.add(R.boreCap(rb, z1 - 0.08));
+  head.add(R.boreCap(rb, z1 - 0.08, 0, gy));   // on the barrel axis (it sat at y = 0)
   // counterweight at the back: a stack of heavy bolted plates
   const cz = H.zb - 0.035;
   head.add(R.cbox(0.3, 0.2, 0.09, M.plateDark, { c: 0.035, b: 0.014 }, 0, 0.06, cz));

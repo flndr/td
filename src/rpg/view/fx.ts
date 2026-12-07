@@ -207,7 +207,7 @@ export class Fx {
           if (it.type === FX_RAIL) {
             // an ion helix wound round the line, lingering after the core has gone
             const dx = X1 - X, dy = Y1 - Y, L = Math.hypot(dx, dy);
-            if (L > 2) {
+            if (L > 2 && !c.low) {
               const nx = -dy / L, ny = dx / L;
               const amp = S * 0.07 * (1 + a * 0.8), per = S * 0.32;
               const n = Math.min(78, Math.ceil(L / (S * 0.06)));
@@ -249,8 +249,10 @@ export class Fx {
               this.strokePts(g, m, it.tint.core, Math.max(1, w * 0.45), 0.8 * f);
             }
           }
-          g.globalAlpha = boltLow ? f * 0.5 : f;
-          gput(g, c, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : boltLow ? 0.22 : 0.32));
+          if (!c.low) {
+            g.globalAlpha = boltLow ? f * 0.5 : f;
+            gput(g, c, sp.glow[it.tint.g], X1, Y1, S * (it.big ? 0.5 : boltLow ? 0.22 : 0.32));
+          }
           break;
         }
         case FX_BLAST: {
@@ -258,7 +260,7 @@ export class Fx {
           if (age < 0.09 && !blastLow && it.r >= 0.7) { g.globalAlpha = 1 - age / 0.09; gput(g, c, sp.glow[TINTS.white.g], X, Y - R * 0.15, R * 1.1); }
           const q = Math.min(1, age / (it.life * 0.85));
           g.globalAlpha = Math.pow(1 - q, 1.4);
-          gput(g, c, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)));
+          gput(g, c, sp.fire[it.tint.g], X, Y - R * 0.2 * q, R * (0.45 + 0.55 * easeOut(q)) * (c.low ? 0.7 : 1));
           if (it.tint2 !== it.tint) { g.globalAlpha = Math.pow(1 - q, 2) * 0.8; gput(g, c, sp.halo[it.tint2.g], X, Y, R * 1.2); }
           break;
         }

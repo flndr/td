@@ -18,6 +18,8 @@ export interface BoardView {
   select(towerId: number | null): void;
   /** The placement preview. */
   ghost(g: { weapon: WeaponId; c: number; r: number; ok: boolean; range: number } | null): void;
+  /** Light every free build pad without a ghost (choosing a weapon, moving a tower); a ghost lights them too. */
+  buildMarks(on: boolean): void;
   quality(level: 'high' | 'low'): void;
   destroy(): void;
   /** The boss on the board, or else the strongest champion, for the shell's bar at the top; null when none. */
@@ -38,6 +40,7 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     towerAt: (x, y) => v.towerAt(x, y),
     select: (id) => v.select(id),
     ghost: (g) => v.ghost(g),
+    buildMarks: (on) => v.buildMarks(on),
     quality: (q) => v.quality(q),
     destroy: () => v.destroy(),
     info: () => v.info(),

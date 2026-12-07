@@ -13,12 +13,14 @@ const MAX = 36;
 const MERGE = 0.5;      // seconds: one tower's hits in one area within this join one number
 const LIFE = 0.8;
 
+/** A number for the board: whole numbers only, never a decimal (1234, 51K, 3M). */
 export function short(v: number): string {
   const a = Math.abs(v);
-  if (a < 1000) return a < 10 && a % 1 !== 0 ? v.toFixed(1) : String(Math.round(v));
-  const u = a < 1e6 ? ['K', 1e3] : a < 1e9 ? ['M', 1e6] : a < 1e12 ? ['B', 1e9] : ['T', 1e12];
-  const q = v / (u[1] as number);
-  return (Math.abs(q) < 100 ? q.toFixed(1) : String(Math.round(q))) + u[0];
+  if (a < 10000) return String(Math.max(1, Math.round(a)) * Math.sign(v || 1));
+  if (a < 1e6) return Math.round(v / 1e3) + 'K';
+  if (a < 1e9) return Math.round(v / 1e6) + 'M';
+  if (a < 1e12) return Math.round(v / 1e9) + 'B';
+  return Math.round(v / 1e12) + 'T';
 }
 
 export class Numbers {

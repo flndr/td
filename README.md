@@ -3,7 +3,7 @@
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
 <p align="center">
-  <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Trees, pairings and keystones: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: untested.">
+  <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Trees, pairings and keystones: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: plays.">
 </p>
 
 ![A late fight on the phone: a board of level 40 towers fires beams, lightning and shells at a boss and its swarm at wave 101.](src/site/assets/rpg/hero-wide.webp)
@@ -159,10 +159,8 @@ push, because the branch gets many work-in-progress commits.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.
 
-**Not yet tested:**
-- Nothing has run on a real phone. Frame rate, safe areas, sound unlocking and memory on an actual iPhone are
-  all unchecked.
-- Nobody has listened to the sounds.
+**Played on a real phone:** the owner played it in a phone's browser, and it works. Not measured there yet:
+the frame rate late in a long run. The sound has not been tuned by ear yet.
 
 ## Originality
 

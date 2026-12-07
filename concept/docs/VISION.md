@@ -109,8 +109,10 @@ me. Wait for my go until you implement."
    (`PLAYTEST_RPG_1.md`, `PLAYTEST_RPG_2.md`), a second round on every weapon's trees (`TOWER_RPG_ROUND2.md`:
    each specialization best at something a player can name, no node that does nothing, crowd effects capped),
    the damage meter on the tower page, copy build, the playable game as an artifact.
-5. Then: the hardware of every second weapon on the board (rendering), a listen on a real phone (nobody has
-   heard the sound), frame rate on a real phone, and only then the website and the removal of the old game.
+5. The owner played the game in the browser of their phone (2026-12-07): "Works fine so far". The website shows the
+   Tower RPG; the earlier games stay as an archive.
+6. Then: the hardware of every second weapon on the board (rendering), tuning the sound by ear, frame rate late
+   in a long run on a phone.
 
 ## Documents
 

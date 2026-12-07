@@ -13,7 +13,7 @@ const STATUS: { label: string; word: string; state: State }[] = [
   { label: 'Trees, pairings, keystones', word: 'In', state: 'in' },
   { label: 'Balance', word: 'Tuning', state: 'moving' },
   { label: 'Second-weapon hardware', word: 'Rendering', state: 'moving' },
-  { label: 'On a real phone', word: 'Untested', state: 'open' },
+  { label: 'On a real phone', word: 'Plays', state: 'in' },
 ];
 
 export function WipSign() {

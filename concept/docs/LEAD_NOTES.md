@@ -341,3 +341,7 @@ Not started:
   lines are written by hand there. The README shows a still of the same component
   (`src/site/assets/rpg/wip-sign.png`, made with `scripts/wip-sign.cjs` against a served `site-out/`): take it
   again whenever the lines change. A deployment needs the owner's word each time.
+- **2026-12-07, later:** the owner played the game in the browser on a phone: "Works fine so far". The plate's
+  fourth light now reads "On a real phone: plays", the README's "not yet tested" paragraph is gone (what is left
+  open there: frame rate late in a long run on a phone, tuning the sound by ear). Whether the owner heard the
+  sound was not said.

@@ -305,7 +305,7 @@ export const WEAPON: WeaponDef = {
   name: 'Railgun',
   line: 'Slugs that pierce a line of enemies. They hit hard and ignore part of every enemy\'s armour.',
   delivery: 'pierce',
-  directDps: { formula: 'shots', note: 'Damage x fire rate of one rail on the target. Multi-Rail\'s rails all cross at the target: "All rails on the target" says how many rails\' worth it takes. Pierced enemies, Twin Rail and the pairings are shown apart.' },
+  directDps: { formula: 'shots', times: ['railgun.volley'], note: 'Damage x fire rate on the target. With Multi-Rail all rails cross there, so it counts every rail ("All rails on the target"). Pierced enemies, Twin Rail and the pairings are shown apart.' },
   // 160 x 2.5/s = 400 direct DPS on one target: below the Gunner's 480, paid back by every enemy behind it.
   base: { damage: 160, rate: 2.5, range: 16, crit: 5, critMult: 2, 'railgun.armorPen': 30, 'railgun.pierce': 3, 'railgun.falloff': 20, 'railgun.lines': 1 },
   stats: PRIMARY_STATS,

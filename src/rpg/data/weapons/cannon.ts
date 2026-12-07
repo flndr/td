@@ -302,7 +302,7 @@ export const WEAPON: WeaponDef = {
   base: { damage: 240, rate: 1.5, range: 14, crit: 5, critMult: 2, 'cannon.blast': 50, 'cannon.blastRadius': 4 },
   stats: STATS,
   mechanics: MECHANICS,
-  directDps: { formula: 'shots', note: 'Damage x fire rate on the target hit. The blast on other enemies is shown apart.' },
+  directDps: { formula: 'shots', times: ['cannon.shellHit'], note: 'The shell\'s impact on the enemy it lands on (Damage x "Impact on the target") x fire rate. The blast on other enemies and bomblets are shown apart.' },
   primary: PRIMARY,
   secondary: {
     signature: 'Impact and detonation: hits, kills and build-ups explode',
@@ -618,7 +618,7 @@ const PENETRATOR_SHELLS: PairDef = {
     { id: 'cannon+railgun.channel', name: 'Blast Channel', text: 'Every enemy the shell pierces explodes for {cannon+railgun.channel} of the shell\'s damage within {cannon+railgun.channelRadius}.', stats: ['cannon+railgun.channel', 'cannon+railgun.channelRadius'] },
     { id: 'cannon+railgun.kinetic', name: 'Kinetic Core', text: 'The final blast gains {cannon+railgun.kinetic} damage for every enemy the shell pierced.', stats: ['cannon+railgun.kinetic'] },
     { id: 'cannon+railgun.tunnel', name: 'Tunnel Shell', text: 'Shells fly the whole range and pierce everything; each enemy they pierced explodes {cannon+railgun.tunnelDelay} later with the full blast.', stats: ['cannon+railgun.tunnelDelay'] },
-    { id: 'cannon+railgun.breach', name: 'Breaching Charge', text: 'Shells bury into the target and explode inside it: the target also takes {cannon+railgun.innerBlast} of the blast, and the blast is thrown forward behind it.', stats: ['cannon+railgun.innerBlast'] },
+    { id: 'cannon+railgun.breach', name: 'Breaching Charge', text: 'Shells bury into the target and explode inside it: the target also takes {cannon+railgun.innerBlast} of the blast, and the blast is thrown forward behind it. The shell stops in its target, so it pierces nothing: Railgun nodes that add pierced enemies give only their damage bonus here.', stats: ['cannon+railgun.innerBlast'] },
   ],
   nodes: [
     node('x:cannon+railgun/blast-channel', 'hybrid', 'Blast Channel', 'blast', { col: 0.5, row: 0 }, [

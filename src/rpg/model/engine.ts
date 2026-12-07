@@ -382,7 +382,7 @@ export function createModel(catalog: Catalog) {
       const base = w.base[id] ?? def?.base ?? 0;
       out[id] = limit(def, (base + s.add) * (1 + s.pct / 100) * s.mul);
     }
-    out.dps = directDps(w, out);
+    out.dps = directDps(w, out, b);
     return out;
   };
 
@@ -390,11 +390,17 @@ export function createModel(catalog: Catalog) {
    *  x (1 + crit/100 x (critMult - 1)), crit chance clamped to 0..100%.
    *  'shots' (default): damage per shot x fire rate.
    *  'continuous' (a beam): `damage` is read as damage PER SECOND of contact; `rate` is only how often that damage
-   *  is applied (ticks per second), so it does not change DPS: dps = damage x expected crit per tick. */
-  const directDps = (w: WeaponDef, s: Record<StatId, number>): number => {
+   *  is applied (ticks per second), so it does not change DPS: dps = damage x expected crit per tick.
+   *  Either way multiplied by the stats in `directDps.times` (what one attack lands on its target beyond `damage`). */
+  const directDps = (w: WeaponDef, s: Record<StatId, number>, b: TowerBuild): number => {
     const crit = Math.max(0, Math.min(100, s.crit ?? 0)) / 100;
     const critFactor = 1 + crit * ((s.critMult ?? 1) - 1);
-    const perHit = (s.damage ?? 0) * critFactor;
+    let perHit = (s.damage ?? 0) * critFactor;
+    // the weapon's own multipliers on its target (WeaponDef.directDps.times): a share in % or a plain factor
+    for (const id of w.directDps?.times ?? []) {
+      const v = s[id] ?? 0;
+      if (v > 0) perHit *= statDef(id, b)?.unit === '%' ? v / 100 : v;
+    }
     return (w.directDps?.formula ?? 'shots') === 'continuous' ? perHit : perHit * (s.rate ?? 0);
   };
 

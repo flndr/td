@@ -224,6 +224,7 @@ export function lintWeapon(cat: Catalog, M: Model, w: WeaponId): LintResult {
     if (d.min !== undefined && d.max !== undefined && d.min > d.max) errors.stats.push(`${d.id}: min above max`);
   }
   if (W.directDps && !['shots', 'continuous'].includes(W.directDps.formula)) errors.stats.push(`${w}: unknown directDps formula '${W.directDps.formula}'`);
+  for (const id of W.directDps?.times ?? []) if (!W.stats.some((d) => d.id === id)) errors.stats.push(`${w}: directDps.times names '${id}', which is not one of the weapon's own stats`);
   const range = W.base.range;
   if (range !== undefined && (range < 8 || range > 24)) warnings.push(`${w}: base range ${range} (README: 8 to 24)`);
 

@@ -190,7 +190,14 @@ export interface WeaponDef {
   stats: StatDef[];
   mechanics: MechanicDef[];
   /** How direct DPS is computed if not damage x rate (plain words for the sheet, and a formula id the model knows). */
-  directDps?: { formula: 'shots' | 'continuous'; note: string };
+  directDps?: {
+    formula: 'shots' | 'continuous';
+    note: string;
+    /** Own stats the direct DPS is multiplied by, for a weapon whose attack lands more than `damage` on its
+     *  target (several rails crossing there, a shell whose impact is a share of its damage). A '%' stat counts as
+     *  its share (100% = x1), any other stat as itself; a value of 0 means the stat is off and counts as x1. */
+    times?: StatId[];
+  };
   /** The tree p:<id>. */
   primary: NodeDef[];
   /** This weapon AS A SECONDARY mastery: what it lends, and the tree s:<id>. `nodes[0]` is the gateway. */

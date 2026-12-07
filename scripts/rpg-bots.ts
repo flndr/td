@@ -150,7 +150,10 @@ export function defaultLanes(w: WeaponId, form: string): LaneId[] {
   const best = (WEAPONS[w].primary.find((n) => n.id === `p:${w}/${formOf(w, form).keystone}`)?.best ?? '').toLowerCase();
   if (/crowd|swarm|group/.test(best)) return ['speed', 'spread', 'power', 'reach'];
   if (/armou?r/.test(best)) return ['power', 'speed', 'reach', 'spread'];
-  // a form for one big enemy still has to clear the crowd on a board of its own kind: Spread second
+  // a form for one big enemy still has to clear the crowd on a board of its own kind: Spread second. A beam has no
+  // area damage of its own at all, so its boss form takes Spread first (a board that took Power first fell at
+  // wave 62, with Spread first it held to 112)
+  if (w === 'beam') return ['spread', 'power', 'speed', 'reach'];
   return ['power', 'spread', 'speed', 'reach'];
 }
 

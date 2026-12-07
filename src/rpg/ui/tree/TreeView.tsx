@@ -286,7 +286,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         {lay.ors.map((o, i) => <div key={i} class="rt-or rt-pos" style={{ '--x': o.x, '--y': o.y }}>or</div>)}
         {lay.nodes.map((n) => (
           <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)} rt-l${n.lines}${n.smallType ? ' rt-ls' : ''}`} style={{ '--x': n.x + n.dx, '--y': n.y + n.r, '--w': n.lw }}>
-            <span class="rt-label-name">{n.def.name}</span>
+            <span class="rt-label-name">{n.name}</span>
             {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).filter((h) => !h.met).slice(0, 2).map((h, i) => (
               <span key={i} class={`rt-hint${h.met ? ' rt-met' : ''}`}>{h.met ? '✓ ' : ''}{h.text}</span>
             ))}

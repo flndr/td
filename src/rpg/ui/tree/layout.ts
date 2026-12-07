@@ -15,7 +15,9 @@ export interface LNode {
   label: boolean;
   /** Width the name takes (world units), its shift from the node's centre (a name at the edge of the box or
    *  beside a free cell moves sideways instead of being cut), its lines (1 to 3, broken between words) and
-   *  whether it uses the smaller type (only where that saves a line). */
+   *  whether it uses the smaller type (only where that saves a line). `name` is the name as drawn (a word too
+   *  long for its room carries a soft hyphen). */
+  name: string;
   lw: number;
   dx: number;
   lines: 1 | 2 | 3;
@@ -83,19 +85,39 @@ const estimate: Measure = (t, small) => t.length * (small ? 6.2 : 7.0);
 /** Type sizes the measure is for: names at zoom 1 (the fit view on a phone), and the smaller type. */
 export const NAME_PX = 11.5, NAME_PX_SMALL = 10.5;
 
-/** Lines a name needs in `w` px, broken after spaces and hyphens (never inside a word); Infinity when a word is
- *  wider than `w`. */
+const SHY = '\u00ad';
+/** A piece of a line as drawn: a soft hyphen at its end shows as "-". */
+const drawn = (t: string): string => (t.endsWith(SHY) ? t.slice(0, -1).trimEnd() + '-' : t.replace(new RegExp(SHY, 'g'), '').trimEnd());
+
+/** Lines a name needs in `w` px, broken after spaces, hyphens and soft hyphens (never elsewhere inside a word);
+ *  Infinity when a piece is wider than `w`. */
 export function nameLines(text: string, w: number, m: (t: string) => number): number {
-  const parts = text.split(/(?<=[\s-])/);
+  const parts = text.split(/(?<=[\s\u00ad-])/);
   let lines = 1, cur = '';
   for (const p of parts) {
     const next = cur + p;
-    if (m(next.trimEnd()) <= w) { cur = next; continue; }
-    if (m(p.trimEnd()) > w) return Infinity;
+    if (m(drawn(next)) <= w) { cur = next; continue; }
+    if (m(drawn(p)) > w) return Infinity;
     if (cur) lines++;
     cur = p;
   }
   return lines;
+}
+
+/** A word wider than `w` gets a soft hyphen where its first part (with the hyphen) still fits, preferably after a
+ *  vowel and before a consonant ("Overpene-tration"); every other word is left whole. */
+export function hyphenate(text: string, w: number, m: (t: string) => number): string {
+  return text.split(' ').map((word) => {
+    if (m(word) <= w || word.length < 7) return word;
+    let best = -1, nice = -1;
+    for (let i = 3; i <= word.length - 3; i++) {
+      if (m(word.slice(0, i) + '-') > w) break;
+      best = i;
+      if (/[aeiouy]/i.test(word[i - 1]) && !/[aeiouy]/i.test(word[i])) nice = i;
+    }
+    const at = nice > 0 && nice >= best - 3 ? nice : best;
+    return at > 0 ? word.slice(0, at) + SHY + word.slice(at) : word;
+  }).join(' ');
 }
 
 export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: number }, measure: Measure = estimate): Layout {
@@ -127,11 +149,12 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
     const room = Math.max(40, Math.min(cap, roomL + roomR));
     const fit = (small: boolean) => {
       const m = (t: string) => measure(t, small);
-      const n = nameLines(def.name, room, m);
+      const text = hyphenate(def.name, room - 2, m);
+      const n = nameLines(text, room - 2, m);
       // the width the name really takes on that many lines (shortest box that keeps the line count)
-      let w = room;
-      if (Number.isFinite(n)) { let lo = 20, hi = room; while (hi - lo > 1) { const mid = (lo + hi) / 2; if (nameLines(def.name, mid, m) <= n) hi = mid; else lo = mid; } w = hi; }
-      return { n, w: Math.ceil(w) + 2 };
+      let w = room - 2;
+      if (Number.isFinite(n)) { let lo = 20, hi = room - 2; while (hi - lo > 1) { const mid = (lo + hi) / 2; if (nameLines(text, mid, m) <= n) hi = mid; else lo = mid; } w = hi; }
+      return { n, w: Math.ceil(w) + 2, text };
     };
     const big = fit(false), sm = fit(true);
     const useSmall = sm.n < big.n;
@@ -140,7 +163,7 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
     const lw = Math.max(40, Math.min(room, f.w));
     // centred under the node, moved into its room where needed
     const dx = Math.max(-roomL + lw / 2, Math.min(roomR - lw / 2, 0));
-    return { x, lw, dx, lines, smallType: useSmall };
+    return { x, lw, dx, lines, smallType: useSmall, name: f.text };
   });
   const rowsN = r1 + 1;
   const rowLines = Array.from({ length: rowsN }, (_, r) => Math.max(1, ...defs.map((d, i) => (d.row === r ? names[i].lines : 1))));
@@ -168,7 +191,7 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
     const ln = two ? Math.max(lines, nm.lines) as 1 | 2 | 3 : nm.lines;
     const hints = small ? Math.min(2, (def.requires ?? []).filter((q) => !('node' in q)).length) : 0;
     const base = 2 + ln * NAME_LH;
-    return { def, x: nm.x, y: yOf(def.row), r, shape, label: true, lw: nm.lw, dx: nm.dx, lines: ln, smallType: nm.smallType, base, below: base + hints * HINT_LH };
+    return { def, name: nm.name, x: nm.x, y: yOf(def.row), r, shape, label: true, lw: nm.lw, dx: nm.dx, lines: ln, smallType: nm.smallType, base, below: base + hints * HINT_LH };
   });
   const byId = new Map(nodes.map((n) => [n.def.id, n]));
 

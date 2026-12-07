@@ -32,9 +32,10 @@ function useOwnTaps(): { arm: () => void; ok: (e: MouseEvent) => boolean } {
 
 /* ---------------------------------------------------------------- over the stage */
 
-let cycle = 0;
 /** The star with the points to spend, top right. It keeps its place and size (no shrinking under a thumb);
- *  tapping it shows the next tower with points. */
+ *  tapping it shows the next tower with points after the selected one, in the order they were built, round
+ *  and round (a tower that just spent its points drops out without skipping the one after it). */
+let lastShown = -1;
 function PointsChip(): JSX.Element | null {
   void rev.value;
   const r = run;
@@ -45,11 +46,12 @@ function PointsChip(): JSX.Element | null {
   const pts = withPts.reduce((a, t) => a + t.pointsFree, 0);
   return (
     <button type="button" class="rg-chip" aria-label={`${pts} points to spend on ${n} ${n === 1 ? 'tower' : 'towers'}: show the next`} onClick={() => {
-      const sel = selected.value;
-      const i = withPts.findIndex((t) => t.id === sel);
-      cycle = i >= 0 ? (i + 1) % n : cycle % n;
-      selectTower(withPts[cycle].id);
-      cycle++;
+      const all = r.fight.towers;
+      const from = all.findIndex((t) => t.id === (selected.value ?? lastShown));
+      for (let k = 1; k <= all.length; k++) {
+        const t = all[(Math.max(-1, from) + k + all.length) % all.length];
+        if (t.pointsFree > 0) { lastShown = t.id; selectTower(t.id); return; }
+      }
     }}>
       <IcStar size={16} /><b class="rg-num">{pts}</b><span>{pts === 1 ? 'point' : 'points'}</span>
     </button>

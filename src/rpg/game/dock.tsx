@@ -11,7 +11,8 @@ import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
 import { chooseWeapon, confirmGhost } from './board';
 import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname, wshort } from './common';
-import { openScreens } from './screens';
+import { copySources, makeHost, openScreens } from './screens';
+import { copySummary, planCopy, runCopy } from '../ui/copy';
 import {
   boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, openQuick, rev, run, say, selectTower, selected,
   toasts, type Toast,
@@ -220,6 +221,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const num = (id: string) => byId.get(id);
   const dps = num('dps');
   const msg = useMsg();
+  const copy = quickCopy(t);
   return (
     <section class="rg-panel" aria-label={`${wname(t.weapon)} tower`}>
       <div class="rg-p-head">
@@ -253,6 +255,11 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           ) : (
             <button type="button" class="rg-btn rg-cyan rg-p-pts" onClick={() => openScreens(t.id, 'tower')}>
               <IcTree /><span>Build</span>
+            </button>
+          )}
+          {copy && (
+            <button type="button" class="rg-btn rg-gold rg-p-copy" aria-label={`Copy the build of ${copy.label}: ${copy.what}`} onClick={copy.run}>
+              <span class="rg-2l rg-2l-left"><em>{copy.head}</em><b>{copy.what}</b></span>
             </button>
           )}
           {top ? (
@@ -294,6 +301,32 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       )}
     </section>
   );
+}
+
+/** The build the player copied last for this weapon, offered again in one tap while this tower has points and
+ *  the copy would buy something: what it buys (and the second weapon with its price) is on the button. The
+ *  copy goes through the tower screens' host, the same commands a tap on a node uses. */
+function quickCopy(t: TowerView): { label: string; head: string; what: string; run: () => void } | null {
+  const r = run!;
+  const lead = r.copyLead.get(t.weapon);
+  if (lead === undefined || lead === t.id || t.pointsFree <= 0) return null;
+  const src = copySources(t.id).find((s) => s.key === lead);
+  if (!src) return null;
+  const plan = planCopy(t.build, src.build);
+  if (plan.ranks === 0 && !plan.secondary) return null;
+  const ranks = `${plan.ranks} ${plan.ranks === 1 ? 'rank' : 'ranks'}`;
+  // with the second weapon its price is on the button: the tap is the confirmation
+  const head = plan.secondary ? `Copy + ${wshort(plan.secondary)}` : `Copy ${src.label.replace(wname(t.weapon), wshort(t.weapon))}`;
+  const what = plan.secondary ? `${plan.secondaryCost} pts + ${ranks}` : ranks;
+  return {
+    label: src.label, head, what,
+    run: () => {
+      const host = makeHost(t.id);
+      const res = runCopy(plan, host);
+      const left = planCopy(host.build(), src.build);
+      say(res.error ? `${copySummary(left, res)} Stopped: ${res.error}` : copySummary(left, res), res.error ? 'bad' : 'info', undefined, 4);
+    },
+  };
 }
 
 /** The action row. On narrow screens it scrolls sideways inside itself; a fade and a chevron mark each side

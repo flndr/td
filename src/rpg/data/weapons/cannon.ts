@@ -513,8 +513,9 @@ const AUTOLOADER: PairDef = {
       tradeoff: 'Each shell carries half the charge, and so do its blast and bomblets: a lone enemy takes only 30% more (2.6 x 0.5), and a Cluster Cannon loses about a third against one tough enemy.',
     }),
     node('x:cannon+gunner/hammer-cycle', 'hybridKeystone', 'Hammer Cycle', 'damage', { col: 3.5, row: 2 }, [{
-      text: 'Every 4th shell in a row (the hit counter) is a hammer shell: 3x damage and twice the blast radius. Wind-up halved',
-      mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: 3 }, { stat: 'gunner.windUp', op: 'mul', value: 0.5 }],
+      // Round 2: 3x -> 2.5x. With Heavy Artillery's harder impact its board reached 171, 11% above the best specialist.
+      text: 'Every 4th shell in a row (the hit counter) is a hammer shell: 2.5x damage and twice the blast radius. Wind-up halved',
+      mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: 2.5 }, { stat: 'gunner.windUp', op: 'mul', value: 0.5 }],
     }], [5], hkReqs(AL), {
       exclusive: 'x:cannon+gunner/keystone', grants: ['cannon+gunner.hammer'],
       tradeoff: 'The loader spends its effort on the hammer shell: its wind-up is halved.',

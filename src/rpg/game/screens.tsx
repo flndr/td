@@ -46,7 +46,7 @@ export function isKeystone(id: NodeId): boolean { const k = nodeDef(id)?.kind; r
 
 const res = (r: { ok: boolean; reason?: string }): string | null => (r.ok ? null : r.reason ?? 'Not possible now.');
 
-function makeHost(id: number): TowerHost {
+export function makeHost(id: number): TowerHost {
   const r = run!;
   const f = r.fight;
   let last: TowerBuild = f.tower(id)!.build;

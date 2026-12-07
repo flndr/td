@@ -36,7 +36,6 @@
   display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 6px;
   color: var(--sn-cream); text-decoration: none; font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap;
 }
-.sn-mark { width: 26px; height: 26px; flex: none; }
 .sn-sp { flex: 1; }
 
 .sn-links { display: none; list-style: none; margin: 0; padding: 0; align-items: center; gap: 2px; }

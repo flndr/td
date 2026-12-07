@@ -15,7 +15,7 @@
 // the not-found page show nothing of them.
 //   main: Design book, Play (rpg/)      more, on the earlier pages only: Machine game (play/), Machine, Masteries,
 //   Tree, Lab, Combinations, Enemies, Leaderboard, Classic
-// Phone: a slim sticky bar (mark, name, PLAY, menu button); the menu button opens a sheet from the bottom with
+// Phone: a slim sticky bar (name, PLAY, menu button); the menu button opens a sheet from the bottom with
 // the pages as large rows. It fits a 375 x 550 viewport. From 760 px wide: a top bar with the links inline and PLAY.
 //
 // For a page that is not a Preact site page (the Machine Lab, the tree, the catalogue built for the site):
@@ -56,16 +56,6 @@ export function siteLinks(root: string): Item[] {
     { id: 'leaderboard', label: 'Leaderboard', href: r + 'leaderboard/', note: 'Best runs of the earlier game', group: 'more' },
     { id: 'classic', label: 'Classic', href: r + 'classic/', note: 'The first tower game', group: 'more' },
   ];
-}
-
-/** The brass gate mark used beside the name. */
-export function GateMark({ size = 26 }: { size?: number }) {
-  return (
-    <svg class="sn-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <path d="M4 29V9l4-3 4 3v4h8V9l4-3 4 3v20h-9v-7a3 3 0 0 0-6 0v7z" fill="#0e1420" stroke="#d9c38a" stroke-width="2" stroke-linejoin="round" />
-      <path d="M7 12h2M23 12h2" stroke="#d9c38a" stroke-width="2" stroke-linecap="round" />
-    </svg>
-  );
 }
 
 function MenuIcon() {
@@ -133,7 +123,7 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
       <nav class="sn" aria-label="Site">
         <div class="sn-in">
           <a class="sn-name" href={home.href} aria-current={cur('home')} aria-label="BFG, home">
-            <GateMark /><span class="sn-nm">BFG</span>
+            <span class="sn-nm">BFG</span>
           </a>
           <span class="sn-sp" />
           <ul class="sn-links">
@@ -166,7 +156,7 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
           <button class="sn-back" type="button" aria-label="Close menu" tabIndex={-1} onClick={() => setOpen(false)} />
           <div class="sn-panel">
             <div class="sn-top">
-              <a ref={first} class="sn-home" href={home.href} aria-current={cur('home')} onClick={() => setOpen(false)}><GateMark size={22} />Home</a>
+              <a ref={first} class="sn-home" href={home.href} aria-current={cur('home')} onClick={() => setOpen(false)}>Home</a>
               <button class="sn-x" type="button" aria-label="Close menu" onClick={() => setOpen(false)}>
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
               </button>

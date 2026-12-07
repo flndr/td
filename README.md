@@ -1,5 +1,9 @@
 # BFG
 
+<p align="center">
+  <img src="src/rpg/art/logo.webp" width="760" alt="The logo: BFG in letters of cut steel with glowing orange edges, a heavy gun firing above them, and what the letters stand for on a plate below.">
+</p>
+
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
 <p align="center">

@@ -2,8 +2,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useErrorBoundary } from 'preact/hooks';
-import { WEAPON_IDS } from '../contract';
-import { Portrait } from '../ui/portrait';
+import logo from '../art/logo.webp';
 import { Board } from './board';
 import { SettingsCard, SoundSwitch } from './overlays';
 import { continueRun, hasSave, newRun, records, runId, savedSummary, screen, settings, toTitle, type RunRecord } from './store';
@@ -36,11 +35,7 @@ function Title(): JSX.Element {
   useEffect(() => { preloadFirstArt(); }, []);
   return (
     <div class="rg-title">
-      <div class="rg-title-art" aria-hidden="true">
-        {WEAPON_IDS.map((w) => <Portrait key={w} weapon={w} spec={null} secondary={null} class="rg-title-pic" />)}
-      </div>
-      <h1 class="rg-logo">BFG</h1>
-      <p class="rg-title-sub">Big f***ing guns</p>
+      <h1 class="rg-logo"><img src={logo} alt="BFG: big f***ing guns" width="1600" height="533" /></h1>
       <Records />
       <div class="rg-title-btns">
         {hasSave.value && (

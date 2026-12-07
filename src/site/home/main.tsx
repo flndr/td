@@ -22,6 +22,7 @@ import meterShot from '../assets/rpg/meter.webp';
 import panelShot from '../assets/rpg/panel.webp';
 import buildShot from '../assets/rpg/build.webp';
 import formShot from '../assets/rpg/form.webp';
+import logo from '../../rpg/art/logo.webp';
 
 const ROOT = './';
 const BOOK = ROOT + 'book/';
@@ -53,8 +54,7 @@ function Hero() {
         <div class="hero-copy">
           <span class="hero-kick">Tower defense · plays in the browser</span>
           <h1 class="hero-h">
-            <b class="hero-name">BFG</b>
-            <em class="hero-full">Big f***ing guns</em>
+            <img class="hero-logo" src={logo} alt="BFG: big f***ing guns" width="1600" height="533" decoding="async" />
             <span>Every tower is a build</span>
           </h1>
           <p class="hero-pitch">

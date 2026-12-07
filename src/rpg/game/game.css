@@ -59,13 +59,11 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 
 /* ---------- title ---------- */
 .rg-title { height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 20px calc(var(--sab) + 16px); text-align: center; }
-.rg-title-art { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: min(100%, 330px); }
-.rg-title-pic { width: min(100%, 100px); justify-self: center; }
-:where(.hv) .rg-title-pic { width: 74px; }
-.rg-logo { font-size: 56px; line-height: 1; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 0 22px rgba(47, 224, 255, 0.45); }
-.rg-title-sub { font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--cyan); }
+/* the logo: the owner's picture (src/rpg/art/logo.webp) on its black background; `screen` makes the black
+   see-through. It carries the name and the line under it. Wider than the column: the picture has air at its sides */
+.rg-logo { flex: none; width: min(118%, 520px); margin: 0 -9% 8px; }
+.rg-logo img { display: block; width: 100%; height: auto; mix-blend-mode: screen; }
 .rg-title-btns { width: min(100%, 320px); display: grid; gap: 10px; margin-top: 8px; }
-:where(.hx) .rg-title-art { display: none; }
 
 /* ---------- board ---------- */
 .rg-board { display: flex; flex-direction: column; height: 100%; }

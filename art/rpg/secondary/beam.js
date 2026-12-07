@@ -129,7 +129,7 @@ export function purpleLens(r, z, o = {}) {
 export function designator(len = 0.32, r = 0.052, o = {}) {
   const M = R.mats();
   const g = K.group();
-  const zr = -len * 0.45, zf = len * 0.55, hood = r * 1.3, hl = 0.085;
+  const zr = -len * 0.45, zf = len * 0.55, hood = r * 1.38, hl = 0.085;
   // rear cap: a stepped dark block with a purple status ring and bolts
   g.add(P.zPrism(r * 0.96, zr - 0.026, zr + 0.004, 0, M.dark, 8, r * 0.96, 0, 0.008));
   g.add(P.zPrism(r * 0.7, zr - 0.04, zr - 0.02, 0, M.plateDark, 8, r * 0.62, 0, 0.005));
@@ -155,7 +155,7 @@ export function designator(len = 0.32, r = 0.052, o = {}) {
   g.add(P.zPrism(hood, zf - hl, zf - 0.016, 0, M.plate2, 8, hood, 0, 0.012));
   g.add(P.rimBolts(hood * Math.cos(Math.PI / 8) + 0.001, zf - hl * 0.55, 8, 0, 0, 0.005, 0.5));
   // the lens
-  g.add(purpleLens(r * 1.02, zf, { housing: hood * 0.99 }));
+  g.add(purpleLens(r * 1.1, zf, { housing: hood * 0.99 }));
   return { g, zr: zr - 0.046, zf, r, hood };
 }
 
@@ -169,11 +169,12 @@ export function radiator(h = 0.12, d = 0.18, o = {}) {
   const y0 = -h / 2;
   g.add(R.cbox(0.014, h + 0.012, d + 0.012, M.dark, { c: 0.008, b: 0.004 }, 0.012, y0 - 0.006, 0));          // mount plate
   g.add(R.cbox(0.04, h, d, M.plateDark, { c: 0.012, b: 0.006 }, 0.038, y0, 0));                              // block
-  g.add(glow(R.cbox(0.02, h * 0.76, d * 0.84, lit(o.core ?? 4), { c: 0.004, b: 0.002 }, 0.064, y0 + h * 0.12, 0)));  // hot core
-  const nF = o.fins ?? 5;
+  g.add(glow(R.cbox(0.02, h * 0.8, d * 0.84, lit(o.core ?? 4.4), { c: 0.004, b: 0.002 }, 0.066, y0 + h * 0.1, 0)));  // hot core
+  // upright fins along the side: the camera looks down between them onto the hot core
+  const nF = o.fins ?? 6;
   for (let i = 0; i < nF; i++) {
-    const y = y0 + h * 0.12 + (i + 0.5) * (h * 0.76) / nF - 0.005;
-    g.add(R.cbox(0.05, 0.01, d * 0.9, i % 2 ? M.plate : M.plate2, { c: 0.004, b: 0.003 }, 0.078, y, 0));
+    const z = -d * 0.42 + (i + 0.5) * (d * 0.84) / nF;
+    g.add(R.cbox(0.046, h * 0.86, 0.008, i % 2 ? M.plate : M.plate2, { c: 0.004, b: 0.002 }, 0.08, y0 + h * 0.07, z));
   }
   // top and bottom caps, end plates with a purple strip on the front one
   g.add(R.cbox(0.09, 0.018, d + 0.008, M.dark, { c: 0.007, b: 0.004 }, 0.058, y0 + h - 0.01, 0));
@@ -341,7 +342,7 @@ export function build(hp) {
       cx = s[0]; cz = s[2]; spots = [s];
     }
     const r = 0.064, len = 0.4;
-    const yAxis = sy + 0.066 + r * 1.3 * 0.93 + 0.004;   // the hood clears the roof detail (0.045) in front of the spots
+    const yAxis = sy + 0.066 + r * 1.38 * 0.93 + 0.002;   // the hood clears the roof detail (0.045) in front of the spots
     const zc = cz + (mode === 'line' ? 0.01 : 0.03);
     // sockets and saddle
     for (const s of spots) g.add(socket(s));

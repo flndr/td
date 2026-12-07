@@ -18,6 +18,24 @@ export async function shot({ weapon = 'gunner', spec = 'plain', secondary = null
   return { [(name ?? `shot-${weapon}-${spec}${secondary ? '+' + secondary : ''}-f${facing}`) + '.png']: c.toDataURL('image/png'), ms: String(Math.round(performance.now() - t0)) };
 }
 
+/**
+ * Look test (round 3, the dark board): whole towers at board resolution on a transparent background with their
+ * ground shadow, once per look. looks: { name: false (render(), the old look) | {} (TOWER_LOOK) | overrides }.
+ * towers: [[weapon, spec, secondary|null, facing], ...]. Writes look-<name>-<weapon>-<spec>[+sec]-f<facing>.png.
+ */
+export async function looks({ towers = [['gunner', 'plain', null, 1]], looks = { old: false, new: {} }, ppt = 312, ss = 2, win = { x0: -0.8, z0: -1.25, w: 2.0, h: 1.8 } } = {}) {
+  const { assemble } = await T();
+  const { renderTower } = await import('./render.js?' + Date.now());
+  const out = {};
+  for (const [w, s, sec, f] of towers) for (const [name, look] of Object.entries(looks)) {
+    const t = await assemble(w, s, sec);
+    t.turn.rotation.y = yawForFacing(f, 16);
+    const sp = renderTower(t.root, win, ppt, { quality: 1, ss }, null, look === false ? false : look);
+    out[`look-${name}-${w}-${s}${sec ? '+' + sec : ''}-f${f}.png`] = onGround(sp, null, 0.8).toDataURL('image/png');
+  }
+  return out;
+}
+
 /** The four heads side by side (and again with a secondary) at one facing. */
 export async function lineup({ weapon = 'gunner', secondary = 'arc', facing = 1, size = 420, ss = 2, q = 1 } = {}) {
   const { assemble, weaponModule } = await T();

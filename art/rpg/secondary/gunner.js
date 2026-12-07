@@ -127,11 +127,10 @@ export function chute(points, w = 0.05, h = 0.032, o = {}) {
     const z = tan.clone().normalize();
     let u = V(o.up ?? [0, 1, 0]); if (Math.abs(u.dot(z)) > 0.97) u = new THREE.Vector3(1, 0, 0);
     const x = new THREE.Vector3().crossVectors(u, z).normalize(); const y = new THREE.Vector3().crossVectors(z, x);
-    off.push(p.clone().addScaledVector(y, h / 2 + 0.002));
+    off.push([p.clone().addScaledVector(y, h / 2 - 0.001), p.clone().addScaledVector(y, h / 2 + 0.004)]);
   }
-  const pts = off.map((v) => [v.x, v.y, v.z]);
-  g.add(K.tube(pts, 0.0085, M.black, 40, 6));
-  g.add(glow(K.tube(pts, 0.0058, R.lit('purple', 4), 40, 6)));
+  g.add(K.tube(off.map(([v]) => [v.x, v.y, v.z]), 0.011, M.black, 40, 6));
+  g.add(glow(K.tube(off.map(([, v]) => [v.x, v.y, v.z]), 0.0068, R.lit('purple', 4.2), 40, 6)));
   return g;
 }
 
@@ -169,13 +168,13 @@ export function hitCounter(w = 0.1, o = {}) {
 }
 
 /** Cadence clamp: a slim dark band with a purple ring (other barrels), in barrel space at z. */
-function cadenceClamp(b, z, rMax) {
+function cadenceClamp(b, z, rMax, open = {}) {
   const M = R.mats();
   const g = K.group();
   const kind = R.barrelKind(b);
   if (kind === 'pair' || kind === 'pod') {
     const w = (b.w ?? b.r * 1.4) + 0.02, h = (b.h ?? b.r * 1.4) + 0.02;
-    frame(g, w, h, z, 0.03, M.dark, 0.014);
+    frame(g, w, h, z, 0.03, M.dark, 0.014, open);
     g.add(glow(R.cbox(w * 0.6, 0.006, 0.012, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, 0, h / 2 + 0.014, z + 0.015)));
     return g;
   }
@@ -186,33 +185,34 @@ function cadenceClamp(b, z, rMax) {
 }
 
 /** A rectangular frame of four bars around the z axis (inner w x h), length l from z, bar thickness t. */
-function frame(g, w, h, z, l, mat, t) {
+function frame(g, w, h, z, l, mat, t, open = {}) {
   g.add(R.cbox(w + 2 * t, t, l, mat, { c: t * 0.4, b: 0.003 }, 0, h / 2, z + l / 2));
   g.add(R.cbox(w + 2 * t, t, l, mat, { c: t * 0.4, b: 0.003 }, 0, -h / 2 - t, z + l / 2));
-  for (const s of [-1, 1]) g.add(R.cbox(t, h, l, mat, { c: t * 0.4, b: 0.003 }, s * (w / 2 + t / 2), -h / 2, z + l / 2));
+  for (const s of [-1, 1]) if (!open[s]) g.add(R.cbox(t, h, l, mat, { c: t * 0.4, b: 0.003 }, s * (w / 2 + t / 2), -h / 2, z + l / 2));
 }
 
 /**
  * The driven feeder clamped at a barrel's root, in barrel space (axis = local z from 0 to L). sx: the side (+1 or
  * -1 in x) the feed comes from. Returns { g, inlet } (inlet: where the chute meets it, barrel space).
  */
-export function feeder(b, L, sx, rMax = 1) {
+export function feeder(b, L, sx, rMax = 1, open = {}) {
   const M = R.mats();
   const g = K.group();
   const kind = R.barrelKind(b);
-  const lz = Math.min(0.064, L - 0.004), z = 0.0;
+  const lz = Math.min(0.064, L - 0.004), z = kind === 'pod' ? Math.max(0, L * 0.55 - 0.032) : 0.0;
   let inlet, motorX, motorY;
   if (kind === 'pair' || kind === 'pod') {
     const w = (b.w ?? b.r * 1.4) + 0.016, h = (b.h ?? b.r * 1.4) + 0.016, t = 0.022;
-    frame(g, w, h, z, lz, M.dark, t);
+    frame(g, w, h, z, lz, M.dark, t, open);
     // glow strips round the frame's front edge
     g.add(glow(R.cbox(w * 0.7, 0.007, 0.012, R.lit('purple', 4), { c: 0.002, b: 0.001 }, 0, h / 2 + t, z + lz * 0.5)));
     g.add(glow(R.cbox(0.007, h * 0.6, 0.012, R.lit('purple', 4), { c: 0.002, b: 0.001 }, sx * (w / 2 + t), -h * 0.3, z + lz * 0.5)));
     g.add(R.bolts([-w * 0.35, h / 2 + t, z + lz * 0.2], [w * 0.35, h / 2 + t, z + lz * 0.2], 4, [0, 1, 0], 0.005));
-    motorX = sx * (w / 2 + t + 0.03); motorY = -h * 0.12;
-    inlet = [sx * (w / 2 + t * 0.5), h / 2 + t + 0.012, z + lz * 0.5];
-    // feed box on the frame's top outer corner
-    g.add(R.cbox(0.06, 0.03, lz * 0.9, M.plateDark, { c: 0.008, b: 0.004 }, sx * (w / 2 - 0.005), h / 2 + t - 0.004, z + lz / 2));
+    motorX = sx * (w / 2 + t + 0.026); motorY = -h * 0.22;
+    // feed box on the frame's outer side, above the motor: the chute comes in here
+    const fy = Math.min(h * 0.2, h / 2 - 0.02);
+    g.add(R.cbox(0.034, 0.05, lz * 0.92, M.plateDark, { c: 0.008, b: 0.004 }, sx * (w / 2 + t + 0.017), fy - 0.025, z + lz / 2));
+    inlet = [sx * (w / 2 + t + 0.03), fy + 0.01, z + lz * 0.5];
   } else {
     const rc = Math.min(b.r + 0.03, rMax);
     g.add(R.zRing(rc, lz, z, M.dark, 0, 0, 28, 0.008));
@@ -239,15 +239,15 @@ export function feeder(b, L, sx, rMax = 1) {
     tb.position.set(sx * rc * 0.7, rc * 0.7, z + lz / 2); tb.rotation.z = -sx * Math.PI / 4; g.add(tb);
   }
   // spin motor alongside: a ribbed can along z with a purple face ring, strapped to the collar
-  const mr = 0.026, m0 = z - 0.03, m1 = z + lz;
+  const mr = 0.026, m0 = z + 0.008, m1 = z + Math.max(lz, 0.06);
   g.add(R.zTube(mr, m0, m1, M.plateDark, motorX, motorY, 16));
-  for (const zz of [m0 + 0.012, m0 + 0.03, m0 + 0.048]) g.add(R.zRing(mr + 0.004, 0.008, zz, M.dark, motorX, motorY, 16, 0.002));
+  for (const zz of [m0 + 0.008, m0 + 0.022, m0 + 0.036]) g.add(R.zRing(mr + 0.004, 0.008, zz, M.dark, motorX, motorY, 16, 0.002));
   g.add(R.zRing(mr + 0.002, 0.012, m1, M.steel, motorX, motorY, 16, 0.003));
   g.add(glow(R.zRing(mr - 0.004, 0.006, m1 + 0.012, R.lit('purple', 4.4), motorX, motorY, 16, 0.002)));
   g.add(R.zTube(mr * 0.4, m1 + 0.012, m1 + 0.02, M.steelLight, motorX, motorY, 8));
-  g.add(R.zRing(mr + 0.002, 0.014, m0 - 0.006, M.dark, motorX, motorY, 16, 0.004));
+  g.add(R.zRing(mr + 0.003, 0.012, m0, M.dark, motorX, motorY, 16, 0.004));
   g.add(R.cbox(Math.abs(motorX) * 0.9, 0.016, lz * 0.7, M.dark, { c: 0.004, b: 0.002 }, motorX / 2, motorY - 0.008, z + lz * 0.5));
-  return { g, inlet };
+  return { g, inlet, inletDir: kind === 'pair' || kind === 'pod' ? [-sx * 0.5, -0.12, 0.85] : [-sx * 0.62, -0.5, 0.6] };
 }
 
 // ---------------------------------------------------------------- build
@@ -270,31 +270,41 @@ export function build(hp) {
     return Math.max(b.r + 0.006, m);
   };
 
+  // rectangular frames leave out the side bar that would cut into a neighbouring pair or pod
+  const openSides = (b) => {
+    const o = {};
+    for (const q of bs) if (q !== b && Math.abs(q.y - b.y) < (b.h ?? b.r)) for (const sd of [-1, 1]) {
+      const gap = (q.x - b.x) * sd - ((q.w ?? q.r * 1.4) + (b.w ?? b.r * 1.4)) / 2;
+      if ((q.x - b.x) * sd > 0 && gap < 0.07) o[sd] = true;
+    }
+    return o;
+  };
   // --- feeder on the main barrel, cadence clamps on the others
-  let inletW = null;
+  let inletW = null, inletT = null;
   for (const b of bs) {
     const { g: f, L } = R.barrelFrame(b);
     if (b === main) {
-      const fd = feeder(b, L, sx, rMax(b));
+      const fd = feeder(b, L, sx, rMax(b), openSides(b));
       f.add(fd.g);
       f.updateMatrix();
       inletW = V(fd.inlet).applyMatrix4(f.matrix);
+      inletT = V(fd.inletDir).normalize().applyQuaternion(f.quaternion);
     } else {
-      f.add(cadenceClamp(b, Math.min(0.02, L - 0.036), rMax(b)));
+      f.add(cadenceClamp(b, Math.min(0.02, L - 0.036), rMax(b), openSides(b)));
     }
     g.add(f);
   }
 
   // --- the drum on the free side
   const RD = 0.14, WD = 0.115;
-  const out0 = 0.03;                              // bracket plate outer face, out along n
+  const out0 = 0.036;                             // bracket plate outer face, out along n
   const dx = out0 + 0.03 + WD / 2;                // drum centre, out along n
   const dy = Math.max(s.p[1] + 0.07, 0.07 + RD), dz = s.p[2] - 0.02;
   const D = K.group();
   // bracket: bolted plate on the side, axle housing, two struts
-  D.add(R.cbox(0.02, 0.11, 0.17, M.dark, { c: 0.01, b: 0.005 }, 0.02, s.p[1] - 0.055 - dy, 0));
-  D.add(R.bolts([0.031, s.p[1] - dy + 0.038, -0.066], [0.031, s.p[1] - dy + 0.038, 0.066], 3, [1, 0, 0], 0.006));
-  D.add(R.bolts([0.031, s.p[1] - dy - 0.038, -0.066], [0.031, s.p[1] - dy - 0.038, 0.066], 3, [1, 0, 0], 0.006));
+  D.add(R.cbox(0.02, 0.11, 0.17, M.dark, { c: 0.01, b: 0.005 }, 0.026, s.p[1] - 0.055 - dy, 0));
+  D.add(R.bolts([0.037, s.p[1] - dy + 0.038, -0.066], [0.037, s.p[1] - dy + 0.038, 0.066], 3, [1, 0, 0], 0.006));
+  D.add(R.bolts([0.037, s.p[1] - dy - 0.038, -0.066], [0.037, s.p[1] - dy - 0.038, 0.066], 3, [1, 0, 0], 0.006));
   D.add(xCyl(0.042, dx - WD / 2 - out0 + 0.01, M.plateDark, (out0 + dx - WD / 2) / 2, 0, 0, 8));
   D.add(xRing(0.048, 0.012, M.steel, out0 + 0.008, 0, 0, 8));
   const dr = ammoDrum(RD, WD);
@@ -308,12 +318,14 @@ export function build(hp) {
   // --- the feed chute: forward from the throat, along the outside of the head, into the feeder's inlet
   if (inletW) {
     const iw = [inletW.x, inletW.y, inletW.z];
-    const td = dr.throatDir;
-    const p1 = [throatW[0], throatW[1] + td[1] * 0.045, throatW[2] + td[2] * 0.045];
-    const xr = s.p[0] + sx * 0.06;               // just outside the head's side
-    const p2 = [xr + (throatW[0] - xr) * 0.35, p1[1] - 0.004, p1[2] + Math.max(0.06, (iw[2] - p1[2]) * 0.35)];
-    const p3 = [iw[0] + sx * 0.03, iw[1] + 0.035, iw[2] - 0.07];
-    const pts = [throatW, p1, p2, p3, iw];
+    // a smooth cubic from the throat (leaving along the throat) into the inlet (arriving from outside and behind)
+    const td = V(dr.throatDir); td.x = 0;
+    const P0 = V(throatW), P3 = V(iw);
+    const dist = P0.distanceTo(P3);
+    const P1 = P0.clone().addScaledVector(td.normalize(), dist * 0.4);
+    const P2 = P3.clone().addScaledVector(inletT, -dist * 0.38);
+    const bz = new THREE.CubicBezierCurve3(P0, P1, P2, P3);
+    const pts = bz.getPoints(8).map((v) => [v.x, v.y, v.z]);
     g.add(chute(pts, 0.074, 0.044));
   }
 

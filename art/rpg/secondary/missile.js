@@ -21,49 +21,46 @@ const purple = (i) => R.lit('purple', i);
 
 // ---------------------------------------------------------------- the seeker on the roof
 
-const SK = { w: 0.19, h: 0.12, d: 0.21 };
+const SK = { r: 0.08, d: 0.2 };
+SK.w = SK.h = 2 * SK.r * Math.cos(Math.PI / 8);
 
 /**
- * Armoured seeker housing centred on the origin, looking along +Z: a wide chamfered block with a stepped brow and
- * chin, a large purple seeker lens in a dark iris on the front, a flat scanning slot under it, a purple scan slit
- * along the roof spine and a purple band around the tail. w x h x d.
+ * Armoured seeker housing centred on the origin, looking along +Z: an eight-sided armoured body (round among the
+ * boxy heads, it reads as a sensor at once) with a heavy dark hood and visor, a large purple seeker dome standing
+ * proud of a bolted steel iris, a purple band round the tail (seen from every side), a purple scan slit along the
+ * roof spine and purple sensor windows on the flanks. r = circumradius, d = length.
  */
-export function seekerHousing(w = SK.w, h = SK.h, d = SK.d) {
+export function seekerHousing(r = SK.r, d = SK.d) {
   const M = R.mats();
   const g = K.group();
-  const z1 = d / 2, z0 = -d / 2;
-  // core and outer shell: a dark core, a light armoured shell tapering to the rear, a stepped rear cap
-  g.add(R.cbox(w * 0.9, h * 0.9, d, M.dark, { c: 0.016, b: 0.008 }, 0, -h * 0.45, 0));
-  g.add(R.cbox(w, h, d * 0.62, M.plate, { c: 0.024, b: 0.01 }, 0, -h / 2, d * 0.08));
-  g.add(R.cbox(w * 0.84, h * 0.8, d * 0.2, M.plate2, { c: 0.018, b: 0.008 }, 0, -h * 0.4, z0 + d * 0.12));
-  g.add(R.cbox(w * 0.6, h * 0.56, 0.02, M.plateDark, { c: 0.012, b: 0.005 }, 0, -h * 0.28, z0 + 0.004));
-  // purple band around the tail, set in a dark groove between shell and rear cap
-  g.add(glow(R.cbox(w * 0.88, h * 0.86, 0.009, purple(3.8), { c: 0.017, b: 0.002 }, 0, -h * 0.43, z0 + d * 0.23 + 0.003)));
-  // front: a heavy dark frame, brow and chin lips
-  g.add(R.cbox(w * 1.02, h * 1.02, 0.03, M.dark, { c: 0.026, b: 0.008 }, 0, -h * 0.51, z1 - 0.015));
-  g.add(R.cbox(w * 1.08, 0.02, 0.05, M.plate2, { c: 0.008, b: 0.005 }, 0, h * 0.42, z1 - 0.01));
-  g.add(R.cbox(w * 0.7, 0.016, 0.03, M.plate2, { c: 0.006, b: 0.004 }, 0, -h * 0.56, z1 - 0.004));
+  const z1 = d / 2, z0 = -d / 2, ap = r * Math.cos(Math.PI / 8);
+  // body: a light armoured prism widening to the front over a stepped rear: dark cap, purple band, dark ring
+  g.add(P.zPrism(r * 0.9, z0 + 0.05, z1 - 0.03, 0, M.plate, 8, r, 0, 0.014));
+  g.add(P.zPrism(r * 0.74, z0, z0 + 0.03, 0, M.plateDark, 8, r * 0.84, 0, 0.008));
+  g.add(P.zPrism(r * 0.5, z0 - 0.012, z0 + 0.002, 0, M.dark, 8, r * 0.56, 0, 0.005));
+  g.add(glow(P.zPrism(r * 0.9, z0 + 0.03, z0 + 0.04, 0, purple(4), 8, r * 0.9, 0, 0.002)));
+  g.add(P.zPrism(r * 0.96, z0 + 0.04, z0 + 0.055, 0, M.dark, 8, r * 0.96, 0, 0.004));
+  // front: a heavy dark hood and a visor plate reaching over the dome
+  g.add(P.zPrism(r * 1.08, z1 - 0.036, z1, 0, M.dark, 8, r * 1.04, 0, 0.01));
+  g.add(R.cbox(r * 1.5, 0.018, 0.07, M.plate2, { c: 0.008, b: 0.005 }, 0, ap * 1.02, z1 + 0.004, ));
+  for (const sx of [-1, 1]) g.add(R.cbox(0.016, r * 0.9, 0.05, M.plate2, { c: 0.006, b: 0.004 }, sx * ap * 1.04, -r * 0.45, z1 - 0.004));
   // the seeker lens: a large purple dome standing proud of a bolted steel iris (its profile glows from the side
   // too), a hot core, a dark reticle ring
-  const lr = h * 0.4, ly = h * 0.06;
-  g.add(R.zRing(lr * 1.28, 0.02, z1 - 0.006, M.steelLight, 0, ly, 28, 0.005));
-  g.add(P.ringBolts(lr * 1.16, z1 + 0.014, 6, ly, 0, 0.0042));
-  g.add(R.zTube(lr * 1.04, z1 - 0.008, z1 + 0.008, M.black, 0, ly, 28));
+  const lr = r * 0.7;
+  g.add(R.zRing(lr * 1.24, 0.02, z1 - 0.006, M.steelLight, 0, 0, 28, 0.005));
+  g.add(P.ringBolts(lr * 1.13, z1 + 0.014, 6, 0, 0, 0.0042));
+  g.add(R.zTube(lr * 1.03, z1 - 0.008, z1 + 0.008, M.black, 0, 0, 28));
   const dome = (rr, hh, mat) => { const m = K.lathe([[0, 0], [rr, 0], [rr * 0.97, hh * 0.3], [rr * 0.84, hh * 0.62], [rr * 0.56, hh * 0.88], [rr * 0.22, hh * 0.99], [0, hh]], mat, 28); m.geometry.rotateX(Math.PI / 2); return glow(m); };
-  g.add(K.at(dome(lr, lr * 0.8, purple(3.2)), 0, ly, z1 + 0.006));
-  g.add(K.at(dome(lr * 0.5, lr * 0.92, purple(6.5)), 0, ly, z1 + 0.006));
-  g.add(R.zRing(lr * 0.86, 0.006, z1 + 0.006 + lr * 0.42, M.black, 0, ly, 28, 0.001));
-  // flat scanning slot under the lens
-  g.add(R.cbox(w * 0.7, 0.018, 0.008, M.black, { c: 0.004, b: 0.002 }, 0, -h * 0.4, z1 + 0.001));
-  g.add(glow(R.cbox(w * 0.6, 0.008, 0.006, purple(4.2), { c: 0.002, b: 0.001 }, 0, -h * 0.4 + 0.005, z1 + 0.004)));
-  // roof spine with a purple scan slit (seen from above at every facing) and side vents with bolts
-  g.add(R.cbox(0.04, 0.018, d * 0.66, M.plateDark, { c: 0.007, b: 0.004 }, 0, h / 2 - 0.004, -d * 0.04));
-  g.add(glow(R.cbox(0.014, 0.006, d * 0.56, purple(4), { c: 0.002, b: 0.001 }, 0, h / 2 + 0.012, -d * 0.04)));
+  g.add(K.at(dome(lr, lr * 0.8, purple(3.2)), 0, 0, z1 + 0.006));
+  g.add(K.at(dome(lr * 0.5, lr * 0.92, purple(6.5)), 0, 0, z1 + 0.006));
+  g.add(R.zRing(lr * 0.86, 0.006, z1 + 0.006 + lr * 0.42, M.black, 0, 0, 28, 0.001));
+  // roof spine with a purple scan slit (seen from above at every facing)
+  g.add(R.cbox(0.036, 0.016, d * 0.56, M.plateDark, { c: 0.007, b: 0.004 }, 0, ap * 0.94, -d * 0.06));
+  g.add(glow(R.cbox(0.013, 0.006, d * 0.46, purple(4), { c: 0.002, b: 0.001 }, 0, ap * 0.94 + 0.014, -d * 0.06)));
   for (const sx of [-1, 1]) {
-    // a purple sensor window along each flank and vents behind it
-    g.add(R.onFace(R.strip(d * 0.22, 0.012, 'purple', { intensity: 4 }), [sx * w * 0.5, h * 0.2, d * 0.27], [sx, 0, 0]));
-    g.add(R.onFace(R.vents(0.05, 0.036, 3), [sx * w * 0.5, h * 0.06, -d * 0.2], [sx, 0, 0]));
-    g.add(R.bolts([sx * w * 0.5, -h * 0.38, -d * 0.2], [sx * w * 0.5, -h * 0.38, d * 0.3], 3, [sx, 0, 0], 0.0045));
+    // a purple sensor window on each flank, ahead of the trunnion, and bolts along the lower facet
+    g.add(R.onFace(R.strip(d * 0.18, 0.012, 'purple', { intensity: 4 }), [sx * ap * 0.97, r * 0.12, d * 0.25], [sx, 0, 0]));
+    g.add(R.bolts([sx * ap * 0.68, -ap * 0.7, -d * 0.2], [sx * ap * 0.68, -ap * 0.7, d * 0.3], 3, [sx * 0.7, -0.7, 0], 0.0045));
   }
   return g;
 }
@@ -88,31 +85,39 @@ function seeker(hp) {
   const dl = span + 0.08;
   g.add(along ? R.cbox(dl, 0.022, 0.08, M.plate2, { c: 0.012, b: 0.006 }, m[0], deckY, m[2])
               : R.cbox(0.08, 0.022, dl, M.plate2, { c: 0.012, b: 0.006 }, m[0], deckY, m[2]));
+  const u = K.group();
   // turntable with a purple ring
   const tY = deckY + 0.022;
-  g.add(K.at(R.drum(0.056, 0.016, M.dark, 12, 0.005), m[0], tY, m[2]));
-  g.add(glow(K.cyl(0.05, 0.05, 0.005, purple(3.2), 24, m[0], tY + 0.014, m[2])));
-  g.add(K.at(R.drum(0.046, 0.01, M.steel, 12, 0.003), m[0], tY + 0.016, m[2]));
+  u.add(K.at(R.drum(0.056, 0.016, M.dark, 12, 0.005), m[0], tY, m[2]));
+  u.add(glow(K.cyl(0.05, 0.05, 0.005, purple(3.2), 24, m[0], tY + 0.014, m[2])));
+  u.add(K.at(R.drum(0.046, 0.01, M.steel, 12, 0.003), m[0], tY + 0.016, m[2]));
   // gimbal fork: a cross beam and two cheek plates holding the housing on trunnions
   const hw = SK.w / 2, cY = tY + 0.026 + SK.h / 2 + 0.004;
-  g.add(R.cbox(SK.w + 0.05, 0.016, 0.07, M.dark, { c: 0.006, b: 0.004 }, m[0], tY + 0.022, m[2]));
+  u.add(R.cbox(SK.w + 0.05, 0.016, 0.07, M.dark, { c: 0.006, b: 0.004 }, m[0], tY + 0.022, m[2]));
   for (const sx of [-1, 1]) {
     const x = m[0] + sx * (hw + 0.013);
     const top = cY - tY - 0.022 + 0.026;
     const cheek = R.slab([[-0.045, 0], [0.045, 0], [0.032, top], [-0.032, top]], 0.018, M.plate2, 0.005);
     cheek.position.set(x, tY + 0.022, m[2]);
-    g.add(cheek);
+    u.add(cheek);
     const hub = K.group(P.zDrum(0.024, 0.014, M.steelLight, 0, 0, 0, 10, 0.004));
     hub.rotation.y = sx * Math.PI / 2; hub.position.set(x + sx * 0.006, cY, m[2]);
-    g.add(hub);
+    u.add(hub);
     const ring = K.group(glow(R.zRing(0.017, 0.004, 0.013, purple(4), 0, 0, 16, 0.001)));
     ring.rotation.y = sx * Math.PI / 2; ring.position.set(x + sx * 0.006, cY, m[2]);
-    g.add(ring);
+    u.add(ring);
   }
   const h = seekerHousing();
   h.rotation.x = -0.12; // lifted a little: scanning ahead
   h.position.set(m[0], cY, m[2] + 0.02);
-  g.add(h);
+  u.add(h);
+  // a compact seeker where the roof spots are close together (a crowded roof: Arc Network's mast ring)
+  const k = Math.max(0.82, Math.min(1, span / 0.14));
+  u.position.set(-m[0], -(deckY + 0.022), -m[2]);
+  const wrap = K.group(u);
+  wrap.position.set(m[0], deckY + 0.022, m[2]);
+  wrap.scale.setScalar(k);
+  g.add(wrap);
   return { g, deckY, m };
 }
 
@@ -127,7 +132,7 @@ function vane(r0, span, len) {
   g.add(f);
   const hub = K.cyl(0.011, 0.011, 0.024, M.steelLight, 8, 0, r0 - 0.01, -len * 0.08);
   g.add(hub);
-  g.add(glow(R.cbox(0.015, 0.009, len * 0.66, purple(4.4), { c: 0.003, b: 0.0015 }, 0, r0 + span - 0.003, -len * 0.17)));
+  g.add(glow(R.cbox(0.018, 0.011, len * 0.7, purple(5), { c: 0.003, b: 0.0015 }, 0, r0 + span - 0.003, -len * 0.16)));
   return g;
 }
 
@@ -150,7 +155,8 @@ function collarRound(f, b, L, angles) {
 function collarRect(f, b, L, angles) {
   const M = R.mats();
   const cl = Math.min(0.046, L);
-  const z = L - cl;
+  // on a pod the free length ends at the launch face: clamp a little behind it so the face stays clear
+  const z = R.barrelKind(b) === 'pod' ? Math.max(0, L - cl - 0.04) : L - cl;
   const w = (b.w ?? b.r * 1.4) + 0.016, h = (b.h ?? b.r * 1.4) + 0.016, t = 0.016;
   // four bars around the pair, bolted corner blocks
   f.add(R.cbox(w + 2 * t, t, cl, M.dark, { c: 0.005, b: 0.004 }, 0, h / 2, z + cl / 2));

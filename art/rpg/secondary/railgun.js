@@ -15,12 +15,15 @@ const { K, THREE } = R;
 export const NAME = 'Railgun';
 
 const glow = R.noShadow;
-/** Furthest point (head space, before SCALE) a rail stage may reach along its axis: the portrait window (1536 px,
- *  right edge 1.14 tiles from the tile centre at the portrait aim) with room for the glow halo, measured on the
- *  longest heads (Arc Voltage, Cannon Siege). */
-export const Z_CAP = 0.87;
+/** How far forward (head space z, before SCALE) a stage may reach: the portrait canvas is the fixed window (1536 px,
+ *  right edge 1.14 tiles from the tile centre; the head aims east, 12 degrees toward the camera, so a stage's far
+ *  outer corner comes first). Measured with the lab: the tip of a stage of lateral reach X (|axis x| + half the
+ *  ring width) may go to Z_CAP - Z_CAP_X * X and keeps at least 0.05 tile (about 44 px) of the canvas free for the
+ *  glow halo. That is about 0.85 for a single barrel: just past the muzzles of the longest heads (Arc Voltage 0.835,
+ *  Cannon Siege 0.82, Gunner Sniper 0.80). */
+export const Z_CAP = 0.9, Z_CAP_X = 0.24;
 /** How far a stage runs on past the end of the barrel's free length (head space, before the cap). */
-const EXT = 0.3;
+const EXT = 0.42, EXT_POD = 0.26;
 
 // ---------------------------------------------------------------- barrel groups
 
@@ -62,6 +65,16 @@ export function stages(barrels) {
 
 // ---------------------------------------------------------------- the rail stage
 
+/** Cross-section of a stage around an envelope a x c: gap to the rails, rail width and height, rail centre, and
+ *  the ring's outer half width (Wr / 2). */
+export function stageDims(a, c) {
+  const gap = 0.02 + 0.32 * Math.min(a, c);                      // between the envelope and a rail's inner face
+  const rw = Math.min(0.064, Math.max(0.052, 0.3 * c + 0.03));
+  const rh = Math.min(0.2, Math.max(0.115, 1.3 * c));
+  const xr = a + gap + rw / 2;                                    // rail centre
+  return { gap, rw, rh, xr, half: xr + rw / 2 + 0.054 };
+}
+
 /**
  * One accelerator stage in its own frame (axis = local z from 0, centred on x = y = 0) around an envelope of half
  * width a and half height c (the barrel or bank it is clamped to), from zs to ze. o.Lb: the barrel's free length
@@ -71,10 +84,7 @@ export function stages(barrels) {
 export function railStage(a, c, zs, ze, o = {}) {
   const M = R.mats();
   const g = K.group();
-  const gap = o.gap ?? (0.02 + 0.32 * Math.min(a, c));          // between the envelope and a rail's inner face
-  const rw = o.rw ?? Math.min(0.06, Math.max(0.046, 0.3 * c + 0.026));
-  const rh = o.rh ?? Math.min(0.2, Math.max(0.1, 1.3 * c));
-  const xr = a + gap + rw / 2;                                    // rail centre
+  const { gap, rw, rh, xr } = stageDims(a, c);
   const tipL = 0.045;                                             // the rails run on past the end frame
   const zeR = ze - tipL;                                          // front face of the end frame
   const L = ze - zs;
@@ -93,7 +103,7 @@ export function railStage(a, c, zs, ze, o = {}) {
   // drive rings: squared collars around both rails (four bars), a purple band around the outside, bolts
   const t = 0.03;
   const Wr = W + 0.04, Hr = H + 0.06, yb = -Hr / 2;
-  const ring = (z, l, end) => {
+  const ring = (z, l, end, rear) => {
     g.add(R.cbox(Wr, t, l, M.dark, { c: 0.012, b: 0.006 }, 0, yb, z));                 // floor bar
     g.add(R.cbox(Wr, t, l, M.plateDark, { c: 0.012, b: 0.006 }, 0, Hr / 2 - t, z));     // roof bar
     for (const s of [-1, 1]) {
@@ -115,6 +125,16 @@ export function railStage(a, c, zs, ze, o = {}) {
       const sp = gap;
       for (const s of [-1, 1]) g.add(R.cbox(sp + 0.004, Math.min(0.03, c), l * 0.8, M.steel, { c: 0.004, b: 0.002 }, s * (a + sp / 2 - 0.002), -Math.min(0.015, c / 2), z));
     }
+    if (rear) {
+      // power terminals on the outside of the rear ring: where the capacitor cables plug in
+      for (const s of [-1, 1]) {
+        const xt = s * (Wr / 2 + 0.016);
+        g.add(R.cbox(0.032, Hr * 0.62, l + 0.012, M.plateDark, { c: 0.008, b: 0.004 }, xt, -Hr * 0.34, z));
+        g.add(R.cbox(0.036, 0.012, l + 0.018, M.plate, { c: 0.004, b: 0.003 }, xt, Hr * 0.28 - 0.006, z));
+        g.add(R.onFace(R.strip(Hr * 0.3, 0.009, 'purple', { vertical: true, intensity: 3.8 }), [xt + s * 0.017, -Hr * 0.06, z + l * 0.18], [s, 0, 0]));
+        g.add(R.onFace(R.bolt(0.006), [xt + s * 0.017, -Hr * 0.06, z - l * 0.3], [s, 0, 0]));
+      }
+    }
     if (end) {
       // the open end frame: a steel face around the aperture and glowing purple rim lines inside it
       const zf = z + l / 2 + 0.002;
@@ -126,11 +146,13 @@ export function railStage(a, c, zs, ze, o = {}) {
       g.add(R.bolts([-Wr * 0.36, Hr / 2 - 0.013, zf + 0.006], [Wr * 0.36, Hr / 2 - 0.013, zf + 0.006], 3, [0, 0, 1], 0.0045));
     }
   };
-  const rl = 0.046, el = 0.056;
-  const zA = zs + 0.035, zB = zeR - el / 2;
-  const n = Math.max(3, Math.round((zB - zA) / 0.15) + 1);
-  for (let i = 0; i < n; i++) { const z = zA + (zB - zA) * i / (n - 1); ring(z, i === n - 1 ? el : rl, i === n - 1); }
-  return { g, W: Wr, H: Hr, rear: zA, tip: ze };
+  const rl = 0.046, el = 0.056, al = 0.06;
+  const zA = zs + al / 2 + 0.008, zB = zeR - el / 2;
+  const n = zB - zA > 0.26 ? 3 : 2;
+  for (let i = 0; i < n; i++) { const z = zA + (zB - zA) * i / (n - 1); ring(z, i === n - 1 ? el : i === 0 ? al : rl, i === n - 1, i === 0); }
+  // where the cables plug in: the outer face of each rear terminal, [x, y, z] in the stage frame
+  const plugs = [-1, 1].map((s) => [s * (Wr / 2 + 0.034), -Hr * 0.2, zA]);
+  return { g, W: Wr, H: Hr, rear: zA, tip: ze, plugs };
 }
 
 // ---------------------------------------------------------------- capacitor block
@@ -139,7 +161,7 @@ export function railStage(a, c, zs, ze, o = {}) {
 export function capacitorBlock(o = {}) {
   const M = R.mats();
   const g = K.group();
-  const bw = o.w ?? 0.09, bh = o.h ?? 0.15, bl = o.l ?? 0.24, x0 = 0.03;
+  const bw = o.w ?? 0.1, bh = o.h ?? 0.165, bl = o.l ?? 0.26, x0 = 0.03;
   const xc = x0 + bw / 2, yb = -0.065;
   // bracket: a bolted plate in the mount's room and two arms
   g.add(R.cbox(0.016, 0.1, 0.15, M.dark, { c: 0.006, b: 0.003 }, 0.012, -0.05, 0));
@@ -180,19 +202,24 @@ export function capacitorBlock(o = {}) {
 export function build(hp) {
   const M = R.mats();
   const g = K.group();
-  const st = stages(hp.barrels);
-  const rears = [];   // [head-space point on each side of each stage's rear ring]
-  for (const S of st) {
+  const plugs = [];   // { s, p: [x, y, z] } head-space plug points on the outer face of each stage's rear terminals
+  for (const S of stages(hp.barrels)) {
     const L = S.z1 - S.z0;
-    const ze = Math.min(L + EXT, Z_CAP - S.z0);
+    const lat = Math.abs(S.x) + stageDims(S.a, S.c).half;
+    const dz = (S.dir ?? [0, 0, 1])[2];
+    // pods (a box of launch tubes: a big envelope) get a shorter run past the face, or the stage outweighs the head
+    const ze = Math.min(L + (S.kind === 'pod' ? EXT_POD : EXT), (Z_CAP - Z_CAP_X * lat - S.z0) / dz);
     const { g: f } = R.barrelFrame({ x: S.x, y: S.y, z0: S.z0, z1: S.z1, dir: S.dir });
     const stg = railStage(S.a, S.c, 0, ze, { Lb: L });
     f.add(stg.g);
+    // a heavy bus cable arching over the rear ring from one terminal to the other
+    const [pl, pr] = stg.plugs, yt = stg.H / 2 + 0.03;
+    f.add(K.tube([pl, [pl[0] * 0.8, yt, pl[2] - 0.012], [pr[0] * 0.8, yt, pr[2] - 0.012], pr], 0.011, M.rubber, 24, 8));
     g.add(f);
     f.updateMatrixWorld(true);
-    for (const s of [-1, 1]) { const v = new THREE.Vector3(s * (stg.W / 2 + 0.01), 0, stg.rear).applyMatrix4(f.matrix); rears.push({ s, p: [v.x, v.y, v.z], S }); }
+    stg.plugs.forEach((q, i) => { const v = new THREE.Vector3(...q).applyMatrix4(f.matrix); plugs.push({ s: i ? 1 : -1, p: [v.x, v.y, v.z] }); });
   }
-  // capacitor block on the free side, cabled to the nearest side of the nearest stage
+  // capacitor block on the free side, cabled to the nearest terminal on that side
   const sd = hp.sides[0];
   if (sd) {
     const sx = sd.n[0];
@@ -201,15 +228,16 @@ export function build(hp) {
     blk.scale.x = sx;
     blk.position.set(...sd.p);
     g.add(blk);
-    const target = rears.filter((r) => r.s === sx).sort((p, q) => sx * (q.p[0] - p.p[0]))[0];
+    const target = plugs.filter((r) => r.s === sx).sort((p, q) => sx * (q.p[0] - p.p[0]))[0];
     if (target) {
       cap.glands.forEach(([gx, gy, gz], i) => {
         const p0 = [sd.p[0] + sx * gx, sd.p[1] + gy, sd.p[2] + gz];
-        const p3 = [target.p[0], target.p[1] + (i ? -0.02 : 0.02), target.p[2] - 0.005];
-        const p1 = [p0[0] + sx * 0.01, p0[1] + 0.01, p0[2] + 0.06];
-        const p2 = [p3[0] + sx * 0.04, p3[1] + 0.01, p3[2] - 0.04];
-        g.add(K.tube([p0, p1, p2, p3], 0.012, M.rubber, 24, 8));
-        g.add(R.cbox(0.03, 0.03, 0.024, M.dark, { c: 0.006, b: 0.003 }, p3[0], p3[1] - 0.015, p3[2]));
+        const p3 = [target.p[0], target.p[1] + (i ? -0.016 : 0.016), target.p[2] + (i ? 0.012 : -0.012)];
+        const p1 = [p0[0] + sx * 0.012 * (i + 1), p0[1] - 0.01, p0[2] + 0.07];
+        const p2 = [p3[0] + sx * 0.05, p3[1] - 0.01, p3[2] - 0.03];
+        g.add(K.tube([p0, p1, p2, p3], 0.0135, M.rubber, 24, 8));
+        // plug: a short steel coupling into the terminal
+        g.add(K.rod([p3[0] + sx * 0.022, p3[1], p3[2]], [p3[0] - sx * 0.004, p3[1], p3[2]], 0.018, M.steel, 10));
       });
     }
   }

@@ -96,6 +96,11 @@ export function railStage(a, c, zs, ze, o = {}) {
     const xi = s * (xr - rw / 2 - 0.006);
     g.add(glow(R.cbox(0.006, Math.max(0.012, rh * 0.12), L - 0.03, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, xi, rh * 0.08, zs + L / 2 - 0.005)));
     g.add(glow(R.cbox(0.006, 0.008, L - 0.06, R.lit('purple', 3.2), { c: 0.002, b: 0.001 }, xi, -rh * 0.3, zs + L / 2)));
+    // a long purple line in a dark groove along the inner edge of each rail's top cap: the rails read as two long
+    // lit lines at phone size
+    const xt = s * (xr - rw * 0.22), lt = L - 0.07, zt = zs + 0.025 + lt / 2;
+    g.add(R.cbox(0.016, 0.006, lt + 0.008, M.black, { c: 0.002, b: 0.001 }, xt, rh / 2 + 0.0115, zt));
+    g.add(glow(R.cbox(0.009, 0.006, lt, R.lit('purple', 3.6), { c: 0.002, b: 0.001 }, xt, rh / 2 + 0.0135, zt)));
     // a hot purple tip face at the front of each rail's conductor
     g.add(glow(R.cbox(0.01, rh * 0.5, 0.006, R.lit('purple', 4), { c: 0.002, b: 0.001 }, s * (xr - rw * 0.25), -rh * 0.25, ze + 0.001)));
   }
@@ -114,10 +119,10 @@ export function railStage(a, c, zs, ze, o = {}) {
     g.add(R.cbox(Wr * 0.6, 0.012, l * 0.7, M.plate, { c: 0.004, b: 0.003 }, 0, Hr / 2, z));
     g.add(R.bolts([-Wr * 0.38, Hr / 2 + 0.004, z], [Wr * 0.38, Hr / 2 + 0.004, z], 2, [0, 1, 0], 0.005));
     // purple band: a glowing seam around the outside of the ring (four thin bars, open in the middle)
-    const bt = 0.009, bz = z - l / 2 - 0.002;
-    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, 0, Hr / 2 - bt * 0.6, bz)));
-    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, 0, yb - bt * 0.4, bz)));
-    for (const s of [-1, 1]) g.add(glow(R.cbox(bt, Hr + 0.004, bt, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, s * (Wr / 2 - bt * 0.4), yb - 0.002, bz)));
+    const bt = 0.0075, bz = z - l / 2 - 0.002, bI = end ? 3.8 : 3.2;
+    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, 0, Hr / 2 - bt * 0.6, bz)));
+    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, 0, yb - bt * 0.4, bz)));
+    for (const s of [-1, 1]) g.add(glow(R.cbox(bt, Hr + 0.004, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, s * (Wr / 2 - bt * 0.4), yb - 0.002, bz)));
     // saddle pads down onto the barrel envelope where the ring stands on the barrel
     if (o.Lb != null && z < o.Lb + 0.01) {
       const span = Hr / 2 - t - c;

@@ -1,14 +1,15 @@
 // Gunner as a secondary mastery: REPETITION (attacks come faster and repeat, hits are counted). Not a second gun:
 // an auxiliary feed system bolted onto the head through its hard points, with purple light:
 //   - a fat ammunition drum on the free side (sides[0]), on a bolted bracket with an axle housing and struts;
-//     purple windows round its rim and a purple-lit hub on its outer face
-//   - a heavy armoured feed chute from the drum's throat forward to the root of the main barrel, a purple feed
-//     line along its back
-//   - a driven feeder clamped at the barrel root: a heavy collar with a purple glow ring, a geared spin ring on
-//     rotary clusters, a rectangular clamp frame on rail pairs and launch pods, and a spin motor with a purple
-//     face ring; slim purple cadence clamps on every other barrel
-//   - a hit counter on the roof: a socketed block with purple tally lights (four bars and a strike) on its sloped
-//     top, cabled down to the drum
+//     a band of purple windows round its rim and, on its outer face, the loaded rounds' bases in a glowing ring
+//   - a heavy armoured feed chute from the drum's throat to the root of the main barrel (the one nearest the
+//     drum), a purple feed line along its back
+//   - a driven feeder clamped at that barrel's root: a heavy collar with a purple glow ring (tube), plus a geared
+//     spin ring (cluster), or a rectangular clamp frame with purple strips (pair, pod: round the tube bundle in
+//     front of the launch face); a spin motor with a purple face ring alongside; slim purple cadence clamps on
+//     every other barrel
+//   - a hit counter on the roof: a socketed block (spanning both roof spots when they sit side by side) with two
+//     rows of square purple count lamps, part of them lit, cabled down to the drum
 // build(hp) returns a Group in the head's space (pivot origin, nose +Z).
 import * as R from '../kit.js';
 import * as P from '../parts.js';

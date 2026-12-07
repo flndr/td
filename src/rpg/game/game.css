@@ -63,6 +63,10 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
    see-through. It carries the name and the line under it. Wider than the column: the picture has air at its sides */
 .rg-logo { flex: none; width: min(118%, 520px); margin: 0 -9% 8px; }
 .rg-logo img { display: block; width: 100%; height: auto; mix-blend-mode: screen; }
+/* its outermost pixels are not quite black after compression: they are faded out, so that no edge shows */
+.rg-logo img { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent), linear-gradient(to right, transparent, #000 5%, #000 95%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent), linear-gradient(to right, transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
+/* the logo is wider than the screen on a phone: the title must not scroll sideways for it */
+.rg-title { overflow-x: hidden; }
 .rg-title-btns { width: min(100%, 320px); display: grid; gap: 10px; margin-top: 8px; }
 
 /* ---------- board ---------- */

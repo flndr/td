@@ -32,6 +32,8 @@
    `screen` makes the black see-through, so it sits on whatever is behind it. The picture has air beside its wings:
    it is pulled out by that much, so that the wings start where the text does */
 .hero-logo { display: block; width: min(114%, 680px); max-width: none; height: auto; margin: 2px 0 0 -7%; mix-blend-mode: screen; }
+/* its outermost pixels are not quite black after compression: they are faded out, so that no edge shows */
+.hero-logo { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent), linear-gradient(to right, transparent, #000 5%, #000 95%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 9%, #000 91%, transparent), linear-gradient(to right, transparent, #000 5%, #000 95%, transparent); mask-composite: intersect; }
 .hero-h span { display: block; margin-top: 14px; font-size: clamp(20px, 5.6vw, 34px); letter-spacing: 0.05em; line-height: 1.08; }
 .hero-pitch { margin-top: 12px; font-size: 16px; line-height: 1.5; color: #c9d0dc; max-width: 540px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

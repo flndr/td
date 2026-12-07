@@ -145,12 +145,12 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
   const rowsN = r1 + 1;
   const rowLines = Array.from({ length: rowsN }, (_, r) => Math.max(1, ...defs.map((d, i) => (d.row === r ? names[i].lines : 1))));
   // rows: what is left of the height after the path tags and the names, shared by the rows; a row whose names
-  // need more lines gets that much more room (the nodes shrink to make the whole tree fit, never under 26 px)
+  // need more lines gets that much more room (the nodes shrink to make the whole tree fit, never under 24 px)
   const nameRoom = rowLines.reduce((a, l) => a + 4 + l * NAME_LH, 0);
   const uniform = Math.min(124, Math.max(46, (H - 8 - gap) / rowsN));
   const two = uniform >= 30 + 4 + 2 * NAME_LH && rowLines.every((l) => l <= 2);
   const lines: 1 | 2 = two ? 2 : 1;
-  const d = two ? Math.max(26, Math.min(44, uniform - 4 - 2 * NAME_LH)) : Math.max(26, Math.min(44, (H - 8 - gap - nameRoom) / rowsN));
+  const d = two ? Math.max(26, Math.min(44, uniform - 4 - 2 * NAME_LH)) : Math.max(24, Math.min(44, (H - 8 - gap - nameRoom) / rowsN));
   const rowH = (r: number): number => (two ? uniform : d + 4 + rowLines[r] * NAME_LH);
   const roomHints = two ? uniform - d - 4 - 2 * NAME_LH : 0;
   const small = roomHints >= HINT_LH;

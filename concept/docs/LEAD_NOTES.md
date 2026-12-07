@@ -375,3 +375,23 @@ Not started:
   - Budget: 54 points of things for 40 levels. 353 skills become 162; one screen instead of three trees.
   - Asked of the owner: four lanes or three; the lane decides the form; one addition per second weapon; anything
     missing (for example something the player triggers in the fight).
+
+## 2026-12-07, afternoon: the lanes game balanced and published as a preview
+
+- **Done.** All six weapons are on lanes, forms and one addition; the Build screen, the panel's four lane buttons
+  and the design book follow. Balanced with the bots: lanes Speed +10%, Power +14%, Reach +4% a step; the run's
+  middle eased (`DIFFICULTY`); every step of a pairing's lane and of a synergy's bar also adds 5% damage
+  (`src/rpg/data/pairstep.ts`), because a second weapon costs one and a half lanes; about twenty synergies lifted
+  or trimmed; the Arc's Rebound corrected. Numbers and reasons: `TOWER_RPG_LANES.md` (Numbers) and
+  `TOWER_RPG_BALANCE.md` section 6.
+- **A new instrument:** `scripts/rpg-ratio.ts` (every synergy on every form against the same tower without a
+  second weapon; 20 seconds). Use it before boards: boards end in steps of ten waves and hide a 30% difference.
+- **Checked** from a clean clone: typecheck, 1462 tests, the whole site assembled (53 MB), the pages in a browser,
+  the play-through at 390 x 590 and 360 x 520.
+- **Published as artifacts** (private): the playable game, the design book (now with the form pictures) and the
+  tower screens. **Not deployed:** the live site still has the old trees; it needs the owner's word.
+- **Open.** Mechanics of the old second-weapon trees that nothing grants (25; the lint lists them) are still in
+  the data and the code. A few crowd synergies are weak right after they are bought (level 20 to 28). Pure boss
+  killers without area damage (Focused Laser with Power first, Thermal Execution) cannot hold a lane alone: by
+  design, but a new player can walk into it. The Seeker Battery's boss damage is far above the other boss forms.
+  The hardware render of the second weapons stopped when the machine restarted (about 100 sets to go).

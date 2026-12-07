@@ -414,6 +414,7 @@ const SECONDARY_NODES: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'arc',
   name: 'Arc',
+  noun: 'Bolts',
   line: 'Lightning that jumps from enemy to enemy. Less on one target, much more on a crowd.',
   delivery: 'chain',
   directDps: {
@@ -431,6 +432,7 @@ export const WEAPON: WeaponDef = {
   mechanics: PRIMARY_MECHANICS,
   primary: PRIMARY,
   secondary: {
+    adds: 'Charged',
     signature: 'Chaining: hits charge enemies, and charged enemies discharge into nearby ones',
     paths: [{ id: 'charge', name: 'Charge' }, { id: 'conduction', name: 'Conduction' }],
     stats: SECONDARY_STATS,

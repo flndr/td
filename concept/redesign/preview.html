@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Tower RPG – skill tree redesign (preview)</title>
+<style>
+@font-face{font-family:'Chakra Petch';font-weight:500;font-display:swap;src:url(fonts/ChakraPetch-500-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:600;font-display:swap;src:url(fonts/ChakraPetch-600-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:700;font-display:swap;src:url(fonts/ChakraPetch-700-latin.woff2) format('woff2')}
+:root{--bg:#0b1018;--card:#131b29;--card2:#182236;--hair:rgba(255,255,255,.1);--hair2:rgba(255,255,255,.2);--text:#eef1f6;--muted:#a9b2c6;--muted2:#8a94aa;--cream:#f6f1e4;
+--speed:#ffd23f;--power:#ff7a4d;--reach:#29e0ff;--sig:#6fe39a;--second:#b38cff;--gold:#ffd23f;--bad:#ff8a99}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{font-family:'Chakra Petch',ui-rounded,system-ui,sans-serif;font-weight:500;color:var(--text);font-size:15px;line-height:1.45;padding:0 14px calc(40px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
+h1{font-size:30px;line-height:1.05;text-transform:uppercase;letter-spacing:.03em;color:var(--cream);margin-top:22px}
+h2{font-size:22px;line-height:1.15;color:var(--cream);margin:38px 0 8px}
+h3{font-size:16px;color:var(--cream)}
+p{color:var(--muted);margin-top:8px}
+p b,li b{color:var(--text)}
+.kick{display:block;margin-top:18px;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--reach)}
+.note{font-size:12.5px;color:var(--muted2)}
+ul.plain{margin:8px 0 0;padding-left:18px;color:var(--muted)} ul.plain li{margin-top:5px}
+.quote{margin-top:12px;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(255,210,63,.06);border-radius:0 8px 8px 0;color:var(--text);font-size:14px}
+.rule{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.rule div{padding:10px 6px;border-radius:12px;border:1px solid var(--hair);background:var(--card);text-align:center}
+.rule b{display:block;font-size:15px;letter-spacing:.08em;text-transform:uppercase}
+.rule span{display:block;font-size:11px;color:var(--muted2);margin-top:1px}
+.rule em{display:block;font-style:normal;font-size:13px;color:var(--text);margin-top:6px}
+.c-speed{color:var(--speed)}.c-power{color:var(--power)}.c-reach{color:var(--reach)}.c-sig{color:var(--sig)}.c-second{color:var(--second)}
+
+/* ---------- the phone mock ---------- */
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:14px}
+.tabs button{font:inherit;font-size:11.5px;font-weight:700;min-height:44px;border-radius:10px;border:1px solid var(--hair2);background:#0e1420;color:var(--muted);cursor:pointer;padding:0 2px}
+.tabs button.on{border-color:var(--reach);color:var(--text);background:rgba(41,224,255,.1)}
+.phone{margin-top:10px;border-radius:22px;border:1px solid var(--hair2);background:#070b12;padding:10px;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.ph-head{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center}
+.ph-head img{width:64px;height:56px;object-fit:contain}
+.ph-head b{display:block;font-size:18px;color:var(--cream);line-height:1.1}
+.ph-head span{display:block;font-size:12px;color:var(--muted2)}
+.pts{padding:6px 10px;border-radius:10px;border:1px solid rgba(255,210,63,.6);color:var(--gold);font-weight:700;font-size:16px;white-space:nowrap}
+.lvl{display:flex;gap:5px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.lvl span{font-size:11px;color:var(--muted2);letter-spacing:.1em;text-transform:uppercase;margin-right:2px}
+.lvl button{font:inherit;font-size:12.5px;font-weight:700;min-height:36px;min-width:44px;padding:0 9px;border-radius:9px;border:1px solid var(--hair2);background:#0e1420;color:var(--text);cursor:pointer}
+.lvl button.on{border-color:var(--gold);color:var(--gold)}
+.sec{margin-top:12px;font-size:10.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--muted2);display:flex;justify-content:space-between}
+.sec em{font-style:normal;letter-spacing:.04em;text-transform:none;font-weight:500}
+.lane{display:grid;grid-template-columns:34px 1fr 46px;gap:9px;align-items:center;width:100%;min-height:54px;margin-top:6px;padding:6px 8px;border-radius:12px;border:1px solid var(--hair);background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.lane:disabled{opacity:.55;cursor:default}
+.lane .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.05);color:var(--c)}
+.lane .nm{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.lane .nm b{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--c)}
+.lane .nm span{font-size:12px;color:var(--muted)}
+.pips{display:flex;gap:3px;margin-top:5px}
+.pips i{flex:1;height:7px;border-radius:3px;background:rgba(255,255,255,.1)}
+.pips i.on{background:var(--c);box-shadow:0 0 6px var(--c)}
+.pips i.x{background:transparent;border:1px dashed rgba(255,255,255,.18)}
+.lane .plus{height:40px;border-radius:10px;display:grid;place-items:center;font-size:22px;font-weight:700;background:var(--c);color:#0b1018}
+.lane.full .plus{background:transparent;color:var(--c);border:1px solid var(--c);font-size:11px;letter-spacing:.06em}
+.lane.poor .plus{background:rgba(255,255,255,.08);color:var(--muted2)}
+.forms{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.form{position:relative;padding:4px 4px 7px;border-radius:12px;border:1px solid var(--hair);background:var(--card);color:var(--text);font:inherit;text-align:center;cursor:pointer;min-height:132px}
+.form img{width:100%;height:70px;object-fit:contain;display:block}
+.form b{display:block;font-size:12.5px;line-height:1.1;margin-top:2px}
+.form span{display:block;font-size:10.5px;color:var(--c);margin-top:2px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.form small{display:block;font-size:10.5px;color:var(--muted2);margin-top:3px}
+.form.locked img{filter:grayscale(1) brightness(.55)}
+.form.ready{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset,0 0 14px rgba(255,255,255,.08)}
+.form.owned{border-color:var(--gold);background:rgba(255,210,63,.08)}
+.form.out{opacity:.35}
+.ups{display:grid;gap:6px;margin-top:6px}
+.up{display:grid;grid-template-columns:1fr auto 40px;gap:8px;align-items:center;width:100%;min-height:46px;padding:5px 8px;border-radius:11px;border:1px solid var(--hair);background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.up b{display:block;font-size:13.5px}.up span{display:block;font-size:11.5px;color:var(--muted)}
+.up em{font-style:normal;font-size:12px;color:var(--gold);font-weight:700}
+.up .plus{height:34px;border-radius:9px;display:grid;place-items:center;font-size:18px;font-weight:700;background:var(--gold);color:#0b1018}
+.up.full .plus{background:transparent;border:1px solid var(--gold);color:var(--gold);font-size:10px}
+.seconds{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:6px}
+.seconds button{font:inherit;min-height:50px;border-radius:10px;border:1px solid var(--hair);background:var(--card);color:var(--text);cursor:pointer;padding:3px 2px}
+.seconds b{display:block;font-size:11.5px;color:var(--second)}.seconds span{display:block;font-size:10px;color:var(--muted2)}
+.seconds button.on{border-color:var(--second);background:rgba(179,140,255,.12)}
+.seconds button:disabled{opacity:.45}
+.syn{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.syn button{font:inherit;text-align:left;min-height:64px;padding:7px 8px;border-radius:11px;border:1px solid var(--hair);background:var(--card);color:var(--text);cursor:pointer}
+.syn b{display:block;font-size:13px}.syn span{display:block;font-size:11px;color:var(--muted)}.syn em{display:block;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--second);margin-bottom:2px}
+.syn button.on{border-color:var(--gold);background:rgba(255,210,63,.08)}
+.syn button:disabled{opacity:.45}
+.msg{margin-top:8px;min-height:20px;font-size:12.5px;color:var(--gold);text-align:center}
+.reset{display:block;margin:8px auto 0;font:inherit;font-size:12px;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--hair2);background:transparent;color:var(--muted);cursor:pointer}
+
+/* the sheet for a form */
+.sheet{position:fixed;inset:0;z-index:5;display:none;align-items:flex-end;background:rgba(3,6,10,.7)}
+.sheet.open{display:flex}
+.sheet-in{width:100%;max-width:760px;margin:0 auto;border-radius:18px 18px 0 0;border:1px solid var(--hair2);border-bottom:0;background:#101826;padding:14px 14px calc(16px + env(safe-area-inset-bottom))}
+.sheet-in img{display:block;width:74%;max-width:300px;margin:0 auto;height:auto}
+.sheet-in h3{font-size:24px;text-align:center;margin-top:4px}
+.sheet-in .tag{display:block;text-align:center;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--c)}
+.sheet-in p{text-align:center;color:var(--text);font-size:15px}
+.chips{display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.chips span{font-size:12px;padding:4px 9px;border-radius:99px;border:1px solid var(--hair2);color:var(--text)}
+.chips .good{border-color:rgba(111,227,154,.6);color:var(--sig)}.chips .price{border-color:rgba(255,138,153,.5);color:var(--bad)}
+.sheet-btns{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:14px}
+.sheet-btns button{font:inherit;font-weight:700;min-height:50px;border-radius:12px;border:1px solid var(--hair2);background:#0e1420;color:var(--text);cursor:pointer;font-size:15px}
+.sheet-btns .go{background:var(--gold);border-color:var(--gold);color:#0b1018}
+.sheet-btns .go:disabled{background:#2a3242;border-color:#2a3242;color:var(--muted2)}
+
+/* ---------- the write-up ---------- */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;align-items:start}
+.cmp figure{margin:0}.cmp img{width:100%;border-radius:12px;border:1px solid var(--hair2);display:block}
+.cmp figcaption{font-size:12px;color:var(--muted2);margin-top:5px;text-align:center}
+.cmp .new{border-radius:12px;border:1px solid var(--reach);padding:8px;background:var(--card)}
+.cmp .new i{display:block;height:20px;border-radius:5px;margin-top:5px;background:var(--c);opacity:.85}
+.cmp .new .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}.cmp .new .row3 i{height:44px;margin:0;background:rgba(255,255,255,.14)}
+.num{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.num div{padding:10px;border-radius:12px;border:1px solid var(--hair);background:var(--card)}
+.num b{display:block;font-size:24px;color:var(--gold);line-height:1.1}.num span{font-size:12.5px;color:var(--muted)}
+details{margin-top:8px;border-radius:12px;border:1px solid var(--hair);background:var(--card)}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:54px 1fr 20px;gap:10px;align-items:center;padding:8px 10px;min-height:56px}
+summary::-webkit-details-marker{display:none}
+summary img{width:54px;height:46px;object-fit:contain}
+summary b{display:block;font-size:16px;color:var(--cream)}summary span{display:block;font-size:12px;color:var(--muted)}
+summary::after{content:'+';font-size:22px;color:var(--muted2)}details[open] summary::after{content:'–'}
+.wbody{padding:0 10px 12px}
+.sigline{font-size:13px;color:var(--muted);padding:8px 10px;border-radius:9px;background:rgba(111,227,154,.07);border:1px solid rgba(111,227,154,.25)}
+.fcard{display:grid;grid-template-columns:92px 1fr;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--hair)}
+.fcard img{width:92px;height:auto}
+.fcard .ln{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--c)}
+.fcard h3{font-size:17px;line-height:1.15}
+.fcard p{margin-top:3px;font-size:13.5px;color:var(--text)}
+.fcard .pr{font-size:12.5px;color:var(--bad);margin-top:3px}
+.fcard ul{margin:6px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--muted)}
+.fcard li{margin-top:3px}.fcard li b{color:var(--gold)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+th,td{padding:6px 5px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top}
+th{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);font-weight:700}
+td b{color:var(--second)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ask{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,210,63,.45);background:rgba(255,210,63,.05)}
+.ask b{color:var(--gold)}
+</style>
+</head>
+<body>
+<span class="kick">Design preview · nothing of this is built yet</span>
+<h1>A skill tree you can use in a fight</h1>
+<p>You said the trees are too much to read while the game is hectic, that the lanes should be the same on every tower, and that upgraded towers do not feel different enough. This is a proposal for all three. Tap through it below.</p>
+
+<h2>The idea in three lines</h2>
+<ul class="plain">
+  <li><b>Every tower has the same three lanes:</b> Speed, Power and Reach, in the same place with the same colours, plus one lane for the weapon's own trick. A lane is five taps, no reading.</li>
+  <li><b>The lane you fill decides what the tower becomes.</b> At level 12 each full lane opens one form, shown as a picture of the tower you get.</li>
+  <li><b>A second weapon adds one thing</b>, named for what it does: Homing, Explosive, Piercing, Charged, Rapid, Lock-on.</li>
+</ul>
+<div class="rule">
+  <div><b class="c-speed">Speed</b><span>fire rate</span><em>opens the form for <b>crowds</b></em></div>
+  <div><b class="c-power">Power</b><span>damage</span><em>opens the form for <b>armour</b></em></div>
+  <div><b class="c-reach">Reach</b><span>range</span><em>opens the form for <b>bosses</b></em></div>
+</div>
+
+<h2>Try it</h2>
+<p class="note">This is how the tower's screen could look: one screen, no map to drag around. Pick a weapon, set a level, tap lanes. Numbers are placeholders until the bots have run.</p>
+<div class="tabs" id="tabs"></div>
+<div class="phone" id="phone"></div>
+
+<h2>Today and the proposal</h2>
+<div class="cmp">
+  <figure><img src="img/today-tree.webp" alt="Today's Gunner tree: sixteen nodes with different names on three branches."><figcaption>Today: 16 nodes to read per weapon, two more trees for a second weapon</figcaption></figure>
+  <figure><div class="new"><i style="--c:var(--speed)"></i><i style="--c:var(--power)"></i><i style="--c:var(--reach)"></i><i style="--c:var(--sig)"></i><div class="row3"><i></i><i></i><i></i></div></div><figcaption>Proposal: four lanes, then three pictures</figcaption></figure>
+</div>
+<div class="num">
+  <div><b>353 → 162</b><span>skills in the whole game</span></div>
+  <div><b>1 screen</b><span>for everything a tower can buy, instead of three trees</span></div>
+</div>
+
+<h2>The six weapons</h2>
+<p class="note">Every form already exists in the game with its own tower art and its own way of firing. What changes is how you get there and how it is worded. Open a weapon to see its lane, its three forms and their upgrades.</p>
+<div id="weapons"></div>
+
+<h2>A second weapon adds one thing</h2>
+<p>Today a second weapon brings a tree of nine nodes and a pairing tree on top. Proposal: from level 8 you pick one of the other five weapons, and it adds exactly one thing to every shot, with one lane of five steps to make it stronger. The name says what you get.</p>
+<div class="scroll"><table id="adds"></table></div>
+<p class="note" style="margin-top:12px">All 30 pairings, named by one rule: what it adds + what the weapon fires.</p>
+<div class="scroll"><table id="grid"></table></div>
+
+<h2>Synergies: two per pairing</h2>
+<p>At level 20 a pairing offers its synergy. Today there are two or three per pairing with names that do not say much. Proposal: always <b>two</b>, one for crowds and one for a single big enemy, each in one line. The Gunner's ten as an example of the wording; the other 50 follow the same pattern.</p>
+<div class="scroll"><table id="syn"></table></div>
+
+<h2>What it costs in points</h2>
+<p>One point per level, 40 levels, as today. Everything on the screen together costs 54, so a tower still has to choose: go deep on its own lanes (a specialist) or take a second weapon (a hybrid).</p>
+<div class="scroll"><table>
+  <tr><th>What</th><th>Points</th><th>When</th></tr>
+  <tr><td>Four lanes, five steps each</td><td>20</td><td>from level 1</td></tr>
+  <tr><td>The form</td><td>3</td><td>level 12, one lane full</td></tr>
+  <tr><td>Three form upgrades, three ranks each</td><td>9</td><td>after the form</td></tr>
+  <tr><td>Overdrive: steps 6 to 8 of each lane</td><td>12</td><td>after the form</td></tr>
+  <tr><td>Second weapon, and its lane</td><td>2 + 5</td><td>level 8</td></tr>
+  <tr><td>Synergy</td><td>3</td><td>level 20</td></tr>
+</table></div>
+
+<h2>What stays, what goes</h2>
+<ul class="plain">
+  <li><b>Stays:</b> the six weapons, all 18 forms with their art and attacks, the 30 pairings, 40 levels, bosses, the damage meter, copy build.</li>
+  <li><b>Goes:</b> the node map you drag and zoom, the differently named small nodes of every weapon, the separate tree of the second weapon and the pairing tree.</li>
+  <li><b>New in the game:</b> the picture of the tower you will get on every form, before you choose it. The art for all 18 exists.</li>
+  <li><b>Work if you say go:</b> rewrite the data of the six weapons (most mechanics are reused), one new tower screen, then the bots balance it again. Saved runs start over.</li>
+</ul>
+
+<h2>Four things to decide</h2>
+<div class="ask"><b>1. Four lanes?</b> Speed, Power, Reach on every tower, plus the weapon's own lane. Or only the three.</div>
+<div class="ask"><b>2. The lane decides the form?</b> Speed for the crowd form, Power for the armour form, Reach for the boss form, the same on every weapon.</div>
+<div class="ask"><b>3. One addition per second weapon?</b> One lane and one of two synergies, instead of two more trees.</div>
+<div class="ask"><b>4. Anything a tower should do that is missing here?</b> For example a button you press in the fight.</div>
+
+<div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
+
+<script>
+const IC={
+ speed:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l5 5-5 5M11 5l5 5-5 5"/></svg>',
+ power:'<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M10 1l2.2 5.3L18 5l-3.2 4.7L19 13l-5.6.3L12 19l-2-5-2 5-1.4-5.7L1 13l4.2-3.3L2 5l5.8 1.3z"/></svg>',
+ reach:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3"/><path d="M10 0v4M10 16v4M0 10h4M16 10h4" stroke-linecap="round"/></svg>',
+ sig:'<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M11.5 1L4 11h5l-1 8 8-11h-5.2z"/></svg>'};
+const LANE={speed:{n:'Speed',w:'fire rate',s:12,c:'var(--speed)',best:'Crowds'},power:{n:'Power',w:'damage',s:15,c:'var(--power)',best:'Armour'},reach:{n:'Reach',w:'range',s:8,c:'var(--reach)',best:'Bosses'}};
+const ORDER=['speed','power','reach'];
+const W=[
+ {id:'gunner',n:'Gunner',noun:'Rounds',line:'Fast bullets at one enemy.',sig:['Crit','crit chance',8,'Bullets hit critically more often.'],
+  f:{speed:['rapid','Gatling','Bullet storm','Spins up into a storm of bullets that glance off into the crowd.','−30% damage to armoured enemies',[['Spin-Up','Spins up faster and higher'],['Ricochet','Bullets bounce on after a kill'],['Coolant','Speed beyond the limit turns into damage']]],
+     power:['heavy','Autocannon','Heavy rounds','Slow, huge rounds that break armour. Every 4th hit stuns.','Fire rate −45%',[['Armour-Piercing','Ignores armour, more damage to armoured enemies'],['Stun Rounds','Stunned enemies take +50%'],['Shredder','Strips armour for every tower']]],
+     reach:['precision','Sniper','One shot','Shoots across the board. The first shot at a target always crits; +50% to champions and bosses.','Fire rate −70%',[['Weak Point','Every 4th hit on the same enemy crits'],['Expanding Rounds','Crits hit much harder'],['Kill Order','Picks the strongest enemy near the gate']]]}},
+ {id:'cannon',n:'Cannon',noun:'Shells',line:'Slow shells that explode.',sig:['Blast','blast size',10,'The explosion covers more ground.'],
+  f:{speed:['cluster','Cluster Cannon','Carpet','The shell breaks apart and rains bomblets on the whole group.','The shell itself hits 35% less',[['Packed Casing','More bomblets'],['Bomblet Charge','Bomblets hit harder'],['Second Breakup','Bomblets split again']]],
+     power:['heavy','Heavy Artillery','Crater','One huge shell: it crushes its target and stuns everything in the crater.','Half as many shells; cannot hit close targets',[['Shockwave','Longer stun'],['Aftershock','The crater blasts a second time'],['Recoil Blast','Throws enemies back along the path']]],
+     reach:['siege','Siege Cannon','Long shot','Fires across the map. Shells hit harder the further they fly.','Fire rate −30%, smaller blast',[['Plunging Fire','More damage per distance flown'],['Giant Killer','+45% to elites and bosses'],['Armour Crack','The target takes more from every tower']]]}},
+ {id:'missile',n:'Missile',noun:'Missiles',line:'Guided missiles that never miss.',sig:['Salvo','pod damage',15,'Each launch also fires two small pod missiles at other enemies.'],
+  f:{speed:['swarm','Swarm Launcher','Swarm','Streams of small missiles that spread over six enemies.','Each missile hits 20% less',[['Barrage','Fires faster while the lane is full'],['Ripple Fire','Every 6th launch fires 4 extra'],['Deep Magazines','Even more missiles']]],
+     power:['cruise','Cruise Missile','The big one','One heavy missile at the toughest enemy, with a huge blast.','Fire rate ×0.3, slow in flight',[['Long Flight','Gains damage as it flies'],['Penetrator Tip','Missile and blast ignore armour'],['Shock Blast','The blast slows everything it hits']]],
+     reach:['seeker','Seeker Battery','Hunter','Missiles lock on one enemy and never let go. A kill sends them on to the next.','No blast: one enemy at a time',[['Target Marking','Marked enemies take +30%'],['Terminal Guidance','Crits on marked enemies'],['Long Pursuit','Flies on to more targets after a kill']]]}},
+ {id:'railgun',n:'Railgun',noun:'Slugs',line:'A slug through a line of enemies.',sig:['Pierce','enemies per shot',1,'Each shot passes through one more enemy.','+'],
+  f:{speed:['velocity','Hypervelocity','Line cutter','Rapid slugs that arrive at once and pass through the whole line.','Damage per shot −50%',[['Overpenetration','Loses less per enemy pierced'],['Sonic Wake','Pierced enemies are slowed'],['Lead Solution','Aims along the fullest line']]],
+     power:['mass','Mass Driver','One slug','One enormous slug that ignores armour and hits harder with every enemy it passes.','Fire rate ×0.45',[['Tungsten Core','Gains more per enemy passed'],['Momentum','Pushes pierced enemies back'],['Impact Stun','Stuns the first enemy hit']]],
+     reach:['multi','Multi-Rail','Crossfire','Three rails from far apart cross at the target: it takes all three.','Each rail hits one enemy fewer',[['Rail Sync','Side rails hit harder'],['Wide Gauge','Side rails pierce more enemies'],['Lattice','Double damage where rails cross']]]}},
+ {id:'arc',n:'Arc',noun:'Bolts',line:'Lightning that jumps from enemy to enemy.',sig:['Jumps','jumps',1,'The bolt jumps to one more enemy.','+'],
+  f:{speed:['chain','Chain Lightning','Chain','The bolt keeps jumping, and every jump hits harder than the last.','The first target takes 25% less',[['Forking Bolt','Jumps can fork in two'],['Rebound','Jumps come back when few enemies are left'],['Sustained Current','Every jump hits harder']]],
+     power:['voltage','High Voltage','Thunderbolt','One massive bolt that stuns. Stunned enemies take double.','Fire rate −30%, half the jumps',[['Stunning Shock','Stuns more often'],['Overload','Every 5th bolt deals ×4'],['Ionize','The target takes +20% for 3 s']]],
+     reach:['network','Arc Network','Web','Wires enemies together. The links burn for as long as they stay in range.','Bolts 25% slower and 15% weaker',[['Lingering Charge','Links burn hotter'],['Death Spark','A dead enemy passes its links on'],['More Links','More enemies wired at once']]]}},
+ {id:'beam',n:'Beam',noun:'Beam',line:'A beam that burns hotter the longer it holds.',sig:['Spill','spill',10,'Enemies next to the target take a share of the beam.'],
+  speedWord:'heat-up speed',
+  f:{speed:['sweep','Sweeping Laser','Four beams','The beam fans out to four enemies at once.','Heats up only half as high',[['Broad Lens','Spill reaches further'],['Afterglow','Keeps its heat when the target dies'],['Scorch','Enemies keep burning after the beam moves on']]],
+     power:['pulse','Pulsed Laser','Pulse','No steady beam: one heavy pulse a second that cracks armour.','Damage beyond a kill is lost',[['Charge Coils','Pulses come sooner'],['Shock Pulse','Pulses stun'],['Overcharge','A killing pulse jumps on']]],
+     reach:['focus','Focused Laser','Burn-through','Locks on the toughest enemy and never stops heating up.','Every new target starts cold',[['Deep Focus','Heats up much higher'],['Exposed','At full heat the target takes +20% from every tower'],['Hot Spot','Crit chance rises with heat']]]}},
+];
+const ADD={gunner:['Rapid','Fires faster the longer it keeps firing.','wind-up +6% per step'],cannon:['Explosive','Hits explode and hurt the enemies around.','blast share +6% per step'],missile:['Homing','Shots steer onto their target and pick a new one when it dies.','+1 re-target every 2 steps'],railgun:['Piercing','Shots pass through to the enemies behind.','+1 enemy every 2 steps'],arc:['Charged','Hits charge enemies. A full charge discharges as lightning.','charge per hit +10% per step'],beam:['Lock-on','Damage climbs the longer it stays on one enemy.','lock +8% per step']};
+const SYN={ // the Gunner's ten: [for crowds, for one big enemy], each [name, line, price]
+ cannon:[['Shell Rounds','Every bullet explodes.','fire rate −30%'],['Limpet Rounds','Hits stick charges on the target that all blow at once.','explosions −10%']],
+ missile:[['Swarm Fire','Bursts of micro-rockets at different enemies.','damage −10%'],['Rocket Battery','A homing rocket twice as often.','range −20%']],
+ railgun:[['Rail Round','Every few shots a full rail slug goes through the line.','−1 enemy pierced'],['Kinetic Spike','Hits on one enemy build a spike that bursts.','fire rate −20%']],
+ arc:[['Thunderstorm','Discharges jump on and charge the next enemies.','damage −15%'],['Overload Rounds','A discharge on a charged enemy hits far harder.','charge per hit −30%']],
+ beam:[['Rolling Lock','The lock carries over to the next enemy.','lock fire rate −10%'],['Fixation','At full lock it ignores everything else.','range −15%']]};
+
+let cur=0,S;
+const fresh=()=>({lv:12,l:{speed:0,power:0,reach:0,sig:0},form:null,up:[0,0,0],sec:null,sl:0,syn:null,msg:''});
+S=fresh();
+const spent=()=>S.l.speed+S.l.power+S.l.reach+S.l.sig+(S.form?3:0)+S.up[0]+S.up[1]+S.up[2]+(S.sec?2:0)+S.sl+(S.syn!==null?3:0);
+const free=()=>S.lv-spent();
+const cap=()=>S.form?8:5;
+const $=(id)=>document.getElementById(id);
+const img=(w,s)=>`img/${w.id}-${s||'plain'}.webp`;
+
+function tabs(){$('tabs').innerHTML=W.map((w,i)=>`<button class="${i===cur?'on':''}" data-w="${i}">${w.n}</button>`).join('')}
+function pips(n,c){let h='';for(let i=0;i<8;i++)h+=`<i class="${i<n?'on':''}${i>=5&&!S.form?' x':''}"></i>`;return `<div class="pips" style="--c:${c}">${h}</div>`}
+function laneRow(key,w){
+  const sig=key==='sig',L=sig?null:LANE[key],n=S.l[key],c=sig?'var(--sig)':L.c;
+  const name=sig?w.sig[0]:L.n, what=sig?w.sig[1]:(key==='speed'&&w.speedWord?w.speedWord:L.w), step=sig?w.sig[2]:L.s, unit=sig&&w.sig[4]?'':'%';
+  const full=n>=cap(), poor=!full&&free()<1;
+  return `<button class="lane${full?' full':''}${poor?' poor':''}" style="--c:${c}" data-lane="${key}"><span class="ic">${IC[key]}</span><span><span class="nm"><b>${name}</b><span>+${n*step}${unit} ${what}</span></span>${pips(n,c)}</span><span class="plus">${full?(S.form?'MAX':'5 / 5'):'+'}</span></button>`;
+}
+function formCard(key,w){
+  const f=w.f[key],L=LANE[key],n=S.l[key];
+  let cls='locked',small=`${L.n} ${Math.min(n,5)} / 5`;
+  if(S.form===key){cls='owned';small='your form'} else if(S.form){cls='out';small=''}
+  else if(n>=5&&S.lv>=12){cls='ready';small='tap to look'} else if(n>=5){small='from level 12'}
+  return `<button class="form ${cls}" style="--c:${L.c}" data-form="${key}"><img src="${img(w,f[0])}" alt=""><b>${f[1]}</b><span>${L.best}</span><small>${small}</small></button>`;
+}
+function draw(){
+  const w=W[cur],fm=S.form?w.f[S.form]:null;
+  let h=`<div class="ph-head"><img src="${img(w,fm?fm[0]:null)}" alt=""><div><b>${fm?fm[1]:w.n}${S.sec?' <span style="display:inline;color:var(--second);font-size:13px">+ '+ADD[S.sec][0]+'</span>':''}</b><span>${fm?fm[3]:w.line}</span></div><div class="pts">★ ${free()}</div></div>`;
+  h+=`<div class="lvl"><span>Level</span>${[4,8,12,20,30,40].map(v=>`<button class="${S.lv===v?'on':''}" data-lv="${v}">${v}</button>`).join('')}</div>`;
+  h+=`<div class="sec"><span>Lanes</span><em>one tap = one point</em></div>`;
+  h+=ORDER.map(k=>laneRow(k,w)).join('')+laneRow('sig',w);
+  h+=`<div class="sec"><span>Form · level 12</span><em>${S.form?'chosen':'fill a lane to open its form'}</em></div><div class="forms">${ORDER.map(k=>formCard(k,w)).join('')}</div>`;
+  if(fm){h+=`<div class="sec"><span>${fm[1]} upgrades</span><em>three ranks each</em></div><div class="ups">`+fm[5].map((u,i)=>`<button class="up${S.up[i]>=3?' full':''}" data-up="${i}"><span><b>${u[0]}</b><span>${u[1]}</span></span><em>${S.up[i]} / 3</em><span class="plus">${S.up[i]>=3?'MAX':'+'}</span></button>`).join('')+`</div>`}
+  h+=`<div class="sec"><span>Second weapon · level 8</span><em>${S.sec?ADD[S.sec][1]:'adds one thing to every shot'}</em></div><div class="seconds">`+W.filter(x=>x.id!==w.id).map(x=>`<button class="${S.sec===x.id?'on':''}" data-sec="${x.id}" ${S.sec&&S.sec!==x.id?'disabled':''}><b>${ADD[x.id][0]}</b><span>${x.n}</span></button>`).join('')+`</div>`;
+  if(S.sec){const a=ADD[S.sec];h+=`<button class="lane${S.sl>=5?' full':''}${S.sl<5&&free()<1?' poor':''}" style="--c:var(--second)" data-lane="sl"><span class="ic">${IC.sig}</span><span><span class="nm"><b>${a[0]} ${w.noun}</b><span>${a[2]}</span></span><div class="pips" style="--c:var(--second)">${[0,1,2,3,4].map(i=>`<i class="${i<S.sl?'on':''}"></i>`).join('')}</div></span><span class="plus">${S.sl>=5?'5 / 5':'+'}</span></button>`;
+    const sy=w.id==='gunner'?SYN[S.sec]:[['Crowd synergy','One line: what the two weapons do together against a crowd.','one price'],['Boss synergy','One line: what they do together against one big enemy.','one price']];
+    h+=`<div class="sec"><span>Synergy · level 20</span><em>one of two</em></div><div class="syn">`+sy.map((y,i)=>`<button class="${S.syn===i?'on':''}" data-syn="${i}" ${S.lv<20||(S.syn!==null&&S.syn!==i)?'disabled':''}><em>${i?'One big enemy':'Crowds'}</em><b>${y[0]}</b><span>${y[1]} <span style="color:var(--bad)">${y[2]}</span></span></button>`).join('')+`</div>`}
+  h+=`<div class="msg">${S.msg}</div><button class="reset" data-reset="1">Start this tower over</button>`;
+  $('phone').innerHTML=h;
+}
+function say(t){S.msg=t;draw();}
+function openForm(key){
+  const w=W[cur],f=w.f[key],L=LANE[key],n=S.l[key];
+  const can=!S.form&&n>=5&&S.lv>=12&&free()>=3;
+  const why=S.form?'This tower already has its form.':n<5?`Fill ${L.n} first (${n} of 5).`:S.lv<12?'From level 12.':free()<3?'Costs 3 points.':'';
+  $('sheetIn').innerHTML=`<img src="${img(w,f[0])}" alt="${f[1]}"><span class="tag" style="--c:${L.c}">${f[2]} · the ${L.n} form</span><h3>${f[1]}</h3><p>${f[3]}</p><div class="chips"><span class="good">Best against ${L.best.toLowerCase()}</span><span class="price">${f[4]}</span></div><div class="sheet-btns"><button data-close="1">Back</button><button class="go" data-take="${key}" ${can?'':'disabled'}>${can?`Become ${f[1]} · 3 ★`:why}</button></div>`;
+  $('sheet').classList.add('open');
+}
+document.addEventListener('click',(e)=>{
+  const b=e.target.closest('button');
+  if(e.target.id==='sheet'){ $('sheet').classList.remove('open'); return; }
+  if(!b)return;
+  const d=b.dataset;
+  if(d.w!==undefined){cur=+d.w;S=fresh();tabs();draw();return}
+  if(d.lv){S.lv=+d.lv;if(free()<0){S=Object.assign(fresh(),{lv:+d.lv});S.msg='Lower level: the tower starts over.'}else S.msg='';draw();return}
+  if(d.reset){const lv=S.lv;S=fresh();S.lv=lv;draw();return}
+  if(d.close){$('sheet').classList.remove('open');return}
+  if(d.take){S.form=d.take;$('sheet').classList.remove('open');say(`${W[cur].f[d.take][1]}: its three upgrades and steps 6 to 8 of every lane are open.`);return}
+  if(d.form){openForm(d.form);return}
+  if(d.lane){
+    if(d.lane==='sl'){if(S.sl>=5)return;if(free()<1)return say('No points left. Raise the level.');S.sl++;return say('')}
+    if(S.l[d.lane]>=cap())return say(S.form?'This lane is at its end.':'Steps 6 to 8 open with a form.');
+    if(free()<1)return say('No points left. Raise the level.');
+    S.l[d.lane]++;const k=d.lane;
+    return say(k!=='sig'&&S.l[k]===5&&!S.form?(S.lv>=12?`${LANE[k].n} is full: ${W[cur].f[k][1]} is open. Tap its picture.`:`${LANE[k].n} is full: ${W[cur].f[k][1]} opens at level 12.`):'');
+  }
+  if(d.up!==undefined){const i=+d.up;if(S.up[i]>=3)return;if(free()<1)return say('No points left. Raise the level.');S.up[i]++;return say('')}
+  if(d.sec){if(S.sec)return;if(S.lv<8)return say('A second weapon from level 8.');if(free()<2)return say('A second weapon costs 2 points.');S.sec=d.sec;return say(`${ADD[d.sec][0]} ${W[cur].noun}: ${ADD[d.sec][1]}`)}
+  if(d.syn!==undefined){if(S.syn!==null)return;if(free()<3)return say('A synergy costs 3 points.');S.syn=+d.syn;return say('')}
+});
+
+// the write-up, from the same data
+$('weapons').innerHTML=W.map(w=>`<details><summary><img src="${img(w)}" alt=""><span><b>${w.n}</b><span>${w.line}</span></span></summary><div class="wbody"><p class="sigline"><b class="c-sig">Own lane: ${w.sig[0]}.</b> ${w.sig[3]}</p>`+ORDER.map(k=>{const f=w.f[k],L=LANE[k];return `<div class="fcard" style="--c:${L.c}"><img src="${img(w,f[0])}" alt="${f[1]}"><div><span class="ln">${L.n} lane → ${L.best}</span><h3>${f[1]}</h3><p>${f[3]}</p><p class="pr">Price: ${f[4]}</p><ul>${f[5].map(u=>`<li><b>${u[0]}</b> · ${u[1]}</li>`).join('')}</ul></div></div>`}).join('')+`</div></details>`).join('');
+$('adds').innerHTML='<tr><th>Second weapon</th><th>Adds</th><th>What it does</th></tr>'+W.map(w=>`<tr><td>${w.n}</td><td><b>${ADD[w.id][0]}</b></td><td>${ADD[w.id][1]}</td></tr>`).join('');
+$('grid').innerHTML='<tr><th>Tower</th>'+W.map(w=>`<th>+ ${w.n}</th>`).join('')+'</tr>'+W.map(w=>`<tr><td>${w.n}</td>`+W.map(x=>x.id===w.id?'<td>·</td>':`<td><b>${ADD[x.id][0]}</b> ${w.noun}</td>`).join('')+'</tr>').join('');
+$('syn').innerHTML='<tr><th>Gunner with</th><th>For crowds</th><th>For one big enemy</th></tr>'+Object.keys(SYN).map(k=>`<tr><td><b>${ADD[k][0]}</b> Rounds</td>`+SYN[k].map(y=>`<td><b style="color:var(--text)">${y[0]}</b><br>${y[1]}<br><span style="color:var(--bad)">${y[2]}</span></td>`).join('')+'</tr>').join('');
+tabs();draw();
+</script>
+</body>
+</html>

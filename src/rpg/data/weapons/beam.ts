@@ -356,6 +356,7 @@ const secNodes: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'beam',
   name: 'Beam',
+  noun: 'Beam',
   line: 'A steady beam on one enemy. It burns hotter the longer it stays on the same target.',
   delivery: 'beam',
   // damage = damage PER SECOND (not per tick); rate = ticks per second (10 ticks of 40 at level 1).
@@ -368,6 +369,7 @@ export const WEAPON: WeaponDef = {
   },
   primary,
   secondary: {
+    adds: 'Lock-on',
     signature: 'Focusing: staying on one target builds Lock; switching loses it',
     paths: [{ id: 'intensity', name: 'Intensity' }, { id: 'persistence', name: 'Persistence' }],
     stats: secStats,

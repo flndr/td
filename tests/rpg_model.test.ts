@@ -19,7 +19,7 @@ const n = (d: Partial<NodeDef> & Pick<NodeDef, 'id' | 'ranks' | 'cost'>): NodeDe
   ({ kind: 'attribute', name: d.id.split('/')[1], glyph: 'damage', col: 0, row: 1, ...d });
 
 const GUNNER: WeaponDef = {
-  id: 'gunner', name: 'Gunner', line: 'Test gun.', delivery: 'projectile',
+  id: 'gunner', name: 'Gunner', line: 'Test gun.', noun: 'Shots', delivery: 'projectile',
   base: { damage: 48, rate: 10, range: 12, crit: 5, critMult: 2 },
   stats: [
     { id: 'gunner.spinMax', label: 'Spin-up', unit: '%', conditional: true },
@@ -52,18 +52,18 @@ const GUNNER: WeaponDef = {
       requires: [{ tree: 'p:gunner', path: 'precision', points: 2 }],
       ranks: [{ text: 'Range +50%, fire rate x0.5, crit damage +1', mods: [{ stat: 'range', op: 'pct', value: 50 }, { stat: 'rate', op: 'mul', value: 0.5 }, { stat: 'critMult', op: 'add', value: 1 }] }], cost: [5] }),
   ],
-  secondary: { signature: 'Repetition', paths: [], stats: [], mechanics: [], nodes: [
+  secondary: { adds: 'Extra', signature: 'Repetition', paths: [], stats: [], mechanics: [], nodes: [
     n({ id: 's:gunner/gateway', kind: 'gateway', ranks: [{ text: 'Gunner mastery' }], cost: [2], requires: [{ level: 8 }] }),
   ] },
 };
 
 const ARC: WeaponDef = {
-  id: 'arc', name: 'Arc', line: 'Test arc.', delivery: 'chain',
+  id: 'arc', name: 'Arc', line: 'Test arc.', noun: 'Shots', delivery: 'chain',
   base: { damage: 30, rate: 2, range: 10, crit: 0, critMult: 2 },
   stats: [], mechanics: [],
   primary: [n({ id: 'p:arc/root', row: 0, ranks: [{ text: 'Arc.' }], cost: [1] })],
   secondary: {
-    signature: 'Chaining', paths: [{ id: 'reach', name: 'Reach' }, { id: 'power', name: 'Power' }],
+    adds: 'Extra', signature: 'Chaining', paths: [{ id: 'reach', name: 'Reach' }, { id: 'power', name: 'Power' }],
     stats: [
       { id: 'arc.jumps', label: 'Jumps', base: 2, conditional: true },
       { id: 'arc.share', label: 'Chain damage', unit: '%', base: 30, conditional: true },
@@ -81,12 +81,12 @@ const ARC: WeaponDef = {
 };
 
 const BEAM: WeaponDef = {
-  id: 'beam', name: 'Beam', line: 'Test beam.', delivery: 'beam',
+  id: 'beam', name: 'Beam', line: 'Test beam.', noun: 'Shots', delivery: 'beam',
   base: { damage: 400, rate: 5, range: 10, crit: 10, critMult: 1.5 },
   stats: [], mechanics: [],
   directDps: { formula: 'continuous', note: 'Damage is per second of contact.' },
   primary: [n({ id: 'p:beam/root', row: 0, ranks: [{ text: 'Beam.' }], cost: [1] })],
-  secondary: { signature: 'Focusing', paths: [], stats: [], mechanics: [], nodes: [
+  secondary: { adds: 'Extra', signature: 'Focusing', paths: [], stats: [], mechanics: [], nodes: [
     n({ id: 's:beam/gateway', kind: 'gateway', ranks: [{ text: 'Beam mastery' }], cost: [2], requires: [{ level: 8 }] }),
   ] },
 };

@@ -139,6 +139,23 @@ export type Req =
   | { tree: TreeId; path?: string; points: number }       // points spent in a tree, or in one path of it
   | { level: number };                                    // tower level
 
+/** The four lanes of every primary tree, in the order the tower's screen shows them (TOWER_RPG_LANES.md). */
+export const LANES = ['speed', 'power', 'reach', 'spread'] as const;
+export type LaneId = (typeof LANES)[number];
+/** The shape of every tree since the lanes redesign: what the lint checks and the tower's screen relies on. */
+export const SHAPE = {
+  /** Steps of each primary lane, one point each. */
+  laneSteps: 10,
+  /** Points a form (specialization keystone) costs; forms are a free choice from RULES.keystoneLevel. */
+  formCost: 3,
+  /** Upgrades per form, and their ranks (one point each). */
+  upgrades: 3, upgradeRanks: 3,
+  /** Steps of the second weapon's lane in a pairing tree. */
+  secondLaneSteps: 5,
+  /** Synergies per pairing (one may be owned), their cost, and the steps of the bar each one has. */
+  synergies: 2, synergyCost: 3, barSteps: 5,
+} as const;
+
 export interface RankDef {
   /** The node's WHOLE effect at this rank, in plain words with its numbers ("Fire rate +30%"). */
   text: string;
@@ -158,7 +175,7 @@ export interface NodeDef {
    *  Primary trees: root in row 0, the three paths side by side two columns each, keystones in the last row. */
   col: number;
   row: number;
-  /** One entry per rank, 1 to 5 ranks. */
+  /** One entry per rank, 1 to 10 ranks (SHAPE says how many each kind of node has). */
   ranks: RankDef[];
   /** Skill points for each rank; same length as `ranks`. */
   cost: number[];
@@ -173,6 +190,16 @@ export interface NodeDef {
   /** What the tower gives up, in plain words, when the node has a price beyond points. The numbers of the
    *  trade-off are ordinary mods in `ranks`. */
   tradeoff?: string;
+  /** What the node is on the tower's screen, beyond its kind:
+   *  'lane': a bar of steps (a primary lane, with `lane`; or the second weapon's lane in a pairing tree);
+   *  'upgrade': one of the three upgrades of a form (it requires that form's keystone);
+   *  'bar': the bar that strengthens one synergy (it requires that hybrid keystone). */
+  role?: 'lane' | 'upgrade' | 'bar';
+  /** Primary lanes only: which of LANES this is. */
+  lane?: LaneId;
+  /** Forms and synergies: what it is best against, in one or two words for a chip ("Crowds", "Armour",
+   *  "Bosses", "One big enemy"). */
+  best?: string;
 }
 
 /* ---------- weapons and pairings ---------- */
@@ -182,6 +209,9 @@ export interface WeaponDef {
   name: string;
   /** One line under the name ("A versatile ballistic tower with high sustained damage."). */
   line: string;
+  /** What it fires, as the second half of a pairing's name ("Rounds", "Shells", "Beam"): a pairing is called
+   *  '<the second weapon's adds> <this noun>' ("Homing Rounds"). */
+  noun: string;
   /** How the attack reaches the enemy, in the fight's terms. */
   delivery: 'projectile' | 'shell' | 'homing' | 'pierce' | 'chain' | 'beam';
   /** Base values of the core stats and of its own stats at level 1, before any node. */
@@ -202,7 +232,9 @@ export interface WeaponDef {
   primary: NodeDef[];
   /** This weapon AS A SECONDARY mastery: what it lends, and the tree s:<id>. `nodes[0]` is the gateway. */
   secondary: {
-    /** The signature mechanic in a few words ("Chaining: hits spread to nearby enemies"). */
+    /** The ONE thing this weapon adds as a second weapon, as one word ("Homing", "Explosive"). */
+    adds: string;
+    /** What that does, in one plain sentence ("Shots steer onto their target and pick a new one when it dies."). */
     signature: string;
     /** Two short paths of the secondary tree. */
     paths: { id: string; name: string }[];

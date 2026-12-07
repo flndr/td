@@ -419,6 +419,7 @@ const SEC_NODES: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'gunner',
   name: 'Gunner',
+  noun: 'Rounds',
   line: 'Fast bullets at one enemy. It grows into a crowd-spraying Gatling, an armour-breaking Autocannon or a boss-hunting Sniper.',
   delivery: 'projectile',
   base: { damage: 48, rate: 10, range: 12, crit: 5, critMult: 2 },
@@ -427,6 +428,7 @@ export const WEAPON: WeaponDef = {
   directDps: { formula: 'shots', note: 'Damage per shot x shots per second, with crits at their expected value.' },
   primary: PRIMARY,
   secondary: {
+    adds: 'Rapid',
     signature: 'Repetition: attacks come faster and repeat',
     paths: [{ id: 'cadence', name: 'Cadence' }, { id: 'count', name: 'Hit Counter' }],
     stats: SEC_STATS,

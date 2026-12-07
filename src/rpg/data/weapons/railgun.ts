@@ -303,6 +303,7 @@ const SECONDARY: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'railgun',
   name: 'Railgun',
+  noun: 'Slugs',
   line: 'Slugs that pierce a line of enemies. They hit hard and ignore part of every enemy\'s armour.',
   delivery: 'pierce',
   directDps: { formula: 'shots', times: ['railgun.volley'], note: 'Damage x fire rate on the target. With Multi-Rail all rails cross there, so it counts every rail ("All rails on the target"). Pierced enemies, Twin Rail and the pairings are shown apart.' },
@@ -325,6 +326,7 @@ export const WEAPON: WeaponDef = {
   ],
   primary: PRIMARY,
   secondary: {
+    adds: 'Piercing',
     signature: 'Piercing: attacks pierce enemies and ignore armour',
     paths: [{ id: 'through', name: 'Penetration' }, { id: 'breach', name: 'Breach' }],
     stats: SECONDARY_STATS,

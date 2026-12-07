@@ -100,7 +100,7 @@ const primary: NodeDef[] = [
 ];
 
 export const FIXTURE_GUNNER: WeaponDef = {
-  id: 'gunner', name: 'Gunner', line: 'A versatile ballistic tower with high sustained damage.', delivery: 'projectile',
+  id: 'gunner', name: 'Gunner', line: 'A versatile ballistic tower with high sustained damage.', noun: 'Shots', delivery: 'projectile',
   base: { damage: 48, rate: 10, range: 12, crit: 5, critMult: 2 },
   stats: [
     { id: 'gunner.spinMax', label: 'Spin-up fire rate', unit: '%', base: 0, conditional: true },
@@ -126,7 +126,7 @@ export const FIXTURE_GUNNER: WeaponDef = {
   ],
   primary,
   secondary: {
-    signature: 'Repetition: more attacks', paths: [{ id: 'rep', name: 'Repetition' }, { id: 'tempo', name: 'Tempo' }],
+    adds: 'Extra', signature: 'Repetition: more attacks', paths: [{ id: 'rep', name: 'Repetition' }, { id: 'tempo', name: 'Tempo' }],
     stats: [], mechanics: [],
     nodes: [{ id: 's:gunner/gateway', kind: 'gateway', name: 'Gunner mastery', glyph: 'gateway', col: 2.5, row: 0, ranks: [{ text: 'Unlocks the Gunner mastery.' }], cost: [2], requires: [{ level: 8 }] }],
   },
@@ -149,11 +149,11 @@ const arcNodes: NodeDef[] = [
 ];
 
 export const FIXTURE_ARC: WeaponDef = {
-  id: 'arc', name: 'Arc', line: 'Lightning that jumps between enemies.', delivery: 'chain',
+  id: 'arc', name: 'Arc', line: 'Lightning that jumps between enemies.', noun: 'Shots', delivery: 'chain',
   base: { damage: 30, rate: 2, range: 10, crit: 5, critMult: 2 }, stats: [], mechanics: [],
   primary: [{ id: 'p:arc/root', kind: 'attribute', name: 'Arc', glyph: 'arc', col: 2.5, row: 0, ranks: [{ text: 'Arc.' }], cost: [1] }],
   secondary: {
-    signature: 'Chaining: hits spread to nearby enemies',
+    adds: 'Extra', signature: 'Chaining: hits spread to nearby enemies',
     paths: [{ id: 'chain', name: 'Chaining' }, { id: 'charge', name: 'Charge' }],
     stats: [
       { id: 'arc.jumps', label: 'Chain jumps', base: 1, conditional: true },

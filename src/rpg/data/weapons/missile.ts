@@ -459,6 +459,7 @@ const SECONDARY: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'missile',
   name: 'Missile Launcher',
+  noun: 'Missiles',
   line: 'Guided missiles that never miss. They follow their target and explode on impact.',
   delivery: 'homing',
   base: { damage: 150, rate: 3, range: 14, crit: 5, critMult: 2, 'missile.speed': 16, 'missile.blast': 2, 'missile.splash': 50 },
@@ -467,6 +468,7 @@ export const WEAPON: WeaponDef = {
   directDps: { formula: 'shots', note: 'Missile damage x fire rate on one target. Blasts, pod missiles, ripples and fly-ons are shown apart.' },
   primary: PRIMARY,
   secondary: {
+    adds: 'Homing',
     signature: 'Homing and pursuit: attacks steer, follow, and re-target when their target dies',
     paths: [{ id: 'pursuit', name: 'Pursuit' }, { id: 'tracking', name: 'Tracking' }],
     stats: SECONDARY_STATS,

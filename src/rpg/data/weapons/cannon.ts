@@ -297,6 +297,7 @@ const SECONDARY: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'cannon',
   name: 'Cannon',
+  noun: 'Shells',
   line: 'Slow, heavy shells that explode on impact. Every shell hits the enemies around its target too.',
   delivery: 'shell',
   base: { damage: 240, rate: 1.5, range: 14, crit: 5, critMult: 2, 'cannon.blast': 50, 'cannon.blastRadius': 4 },
@@ -305,6 +306,7 @@ export const WEAPON: WeaponDef = {
   directDps: { formula: 'shots', times: ['cannon.shellHit'], note: 'The shell\'s impact on the enemy it lands on (Damage x "Impact on the target") x fire rate. The blast on other enemies and bomblets are shown apart.' },
   primary: PRIMARY,
   secondary: {
+    adds: 'Explosive',
     signature: 'Impact and detonation: hits, kills and build-ups explode',
     paths: [{ id: 'impact', name: 'Impact' }, { id: 'detonation', name: 'Detonation' }],
     stats: SEC_STATS,

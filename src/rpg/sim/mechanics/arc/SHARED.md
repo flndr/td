@@ -49,7 +49,7 @@ about 15% of the beam's damage over those 10 s, what a discharge is worth on a G
   origin stood).
 - **`arc.shock`**: listens to `discharge` and stuns for `arc.shockTime` on Arc discharges only: hits of cause
   `'discharge'` named `'arc.charge'` (every `discharge()` call, yours included). Other stored-energy hits (the
-  Beam's Capacitor pulses `'beam.capacitor'`, Snap Line) do not stun through Shock.
+  Beam's Capacitor pulses `'beam.capacitor'`) do not stun through Shock.
 - **`arc.conduction`**: a `jump` hook on EVERY chain of the tower (any name): the enemy a jump reaches gets
   `arc.chargePerHit x arc.conductShare / 100`, up to full. A charge completed that way is "filled by a jump" (above).
 - **`arc.chainReaction`** (Runaway Current): `makes: 'discharge'`, `again: 'arc.cascadeDepth'`: its `full` hook takes

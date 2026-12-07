@@ -1,9 +1,8 @@
-// The Missile Launcher's own tree (p:missile): 16 mechanics. Every number comes from the sheet.
+// The Missile Launcher's own tree (p:missile): 14 mechanics. Every number comes from the sheet.
 import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { lockFull, lockPower } from '../beam/lock';
 import {
-  MARK, MARK_ONLY, POD, RIPPLE, capTurns, doomed, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked,
+  MARK, MARK_ONLY, POD, RIPPLE, capTurns, impactDamage, flightFactor, isMissileHit, isMissileShot, launchMissile, rangeTiles, ranked,
 } from './shared';
 
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
@@ -29,9 +28,8 @@ export const homing = defineMechanic({
  * - "The hit" is the missile's damage at impact (Long Flight included) before crit and armour; the target's own
  *   hit already counted, so it is excluded. A missile whose target died (and could not turn) explodes on the
  *   empty ground where it lands: everyone there takes the share.
- * - Superheated Warheads (missile+beam) adds lockBlast x Lock strength to the share when the missile hits the
- *   locked target at full Lock; Overhead Detonation (missile+cannon) makes it "the same damage as the target"
- *   (100%). The share never goes above 100% (the data's note on missile.splash).
+ * - Overhead Detonation (missile+cannon) makes it "the same damage as the target" (100%). The share never goes
+ *   above 100% (the data's note on missile.splash).
  */
 export const warhead = defineMechanic({
   id: 'missile.warhead',
@@ -41,9 +39,6 @@ export const warhead = defineMechanic({
     land(ctx, L) {
       if (!isMissileShot(L.shot)) return;
       let splash = ctx.stat('missile.splash') / 100;
-      if (ctx.has('missile+beam.superheated') && lockFull(ctx) && L.enemy && L.enemy === ctx.target) {
-        splash += (ctx.stat('missile+beam.lockBlast') / 100) * lockPower(ctx);
-      }
       if (ctx.has('missile+cannon.airburst')) splash = 1;
       splash = Math.min(1, splash);
       const r = units(ctx.stat('missile.blast'));
@@ -76,8 +71,7 @@ export const pods = defineMechanic({
 /** Spread Fire: "Missiles in a row go to different enemies, up to {missile.spreadTargets}. With one enemy in
  *  range, all go to it." Each launch moves the tower's target to the next of the best spreadTargets enemies in
  *  range (by the tower's targeting), so a row of launches covers them in turn. It changes the tower's TARGET (not
- *  only the shot), as the data's note on missile+beam expects: Spread Fire empties a Lock. With Threat Sorting,
- *  enemies that the missiles in flight will already kill are left out. */
+ *  only the shot), as the data's note on missile+beam expects: Spread Fire empties a Lock. */
 export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null; curId: number }>({
   id: 'missile.spread',
   state: () => ({ i: 0, shots: -1, cur: null, curId: -1 }),
@@ -89,11 +83,10 @@ export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null
       if (st.shots === ctx.tower.shots && c && c.alive && c.id === st.curId
         && Math.hypot(c.x - ctx.tower.x, c.y - ctx.tower.y) <= rangeTiles(ctx) + c.r) return c;
       const n = Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')));
-      const sort = ctx.has('missile.threatSort');
-      const cand = ranked(ctx, sort);
+      const cand = ranked(ctx, false);
       if (st.shots !== ctx.tower.shots) { if (st.shots >= 0) st.i++; st.shots = ctx.tower.shots; }
       st.cur = null; st.curId = -1;
-      if (cand.length === 0) return sort && ctx.inRange().length > 0 ? null : undefined;
+      if (cand.length === 0) return undefined;
       const pick = cand[st.i % Math.min(n, cand.length)];
       st.cur = pick; st.curId = pick.id;
       return pick;
@@ -106,7 +99,8 @@ const BARRAGE_LOOK = 0.25;
 
 /** Barrage (Spread Fire's second effect): "While at least {missile.spreadTargets} enemies are in range (enough to
  *  spread over), fire rate +{missile.barrageRate}." The count is taken every BARRAGE_LOOK seconds. The Swarm
- *  Launcher grants Spread Fire's aim but not this: the bonus is the node's (missile.barrageRate is 0 without it). */
+ *  Launcher grants Spread Fire's aim but not this: the bonus is the Barrage upgrade's (missile.barrageRate is 0
+ *  without it). */
 export const barrage = defineMechanic<{ on: boolean; next: number }>({
   id: 'missile.barrage',
   state: () => ({ on: false, next: 0 }),
@@ -205,66 +199,18 @@ export const shockBlast = defineMechanic({
 
 /** Cruise Missile: "Fires one heavy cruise missile at a time, always at the enemy with the most health in range."
  *  Reading: "one at a time" describes the keystone's slow fire (rate x0.3), not a limit of one missile in the air
- *  (the keystone's direct DPS x1.05 counts every launch). The aim runs before every other aim of the tower (order),
- *  so Spread Fire bought on the way does not split it; with Threat Sorting, enemies already doomed by the missiles
- *  in flight are passed over (and the tower holds its fire if all are). */
+ *  (the form's direct DPS counts every launch). The aim runs before every other aim of the tower (order), so no
+ *  other aim splits it. */
 export const cruise = defineMechanic({
   id: 'missile.cruise',
   order: -10,
   hooks: {
     aim(ctx) {
-      const sort = ctx.has('missile.threatSort');
-      let best: Foe | null = null, hp = -1, any = false;
-      for (const e of ctx.inRange()) {
-        any = true;
-        if (sort && doomed(ctx, e)) continue;
-        if (e.hp + e.shield > hp) { hp = e.hp + e.shield; best = e; }
-      }
-      if (best) return best;
-      return any && sort ? null : undefined;
+      let best: Foe | null = null, hp = -1;
+      for (const e of ctx.inRange()) if (e.hp + e.shield > hp) { hp = e.hp + e.shield; best = e; }
+      return best ?? undefined;
     },
     fire(_ctx, shot) { if (isMissileShot(shot)) { shot.size *= CRUISE_SIZE; shot.look = 'missile.cruise'; } },
-  },
-});
-
-/** Pursuit Logic: "If its target dies before impact, a missile turns to the nearest enemy within range instead of
- *  exploding on empty ground, up to {missile.retargets} times." The core turns the shot (Shot.retargets), looking
- *  within the tower's live range around where the dead target stood. Pods and ripples turn too (launchMissile). */
-export const retarget = defineMechanic({
-  id: 'missile.retarget',
-  hooks: {
-    fire(ctx, shot) {
-      if (!isMissileShot(shot)) return;
-      shot.retargets = Math.max(shot.retargets, capTurns(ctx.stat('missile.retargets')));
-      shot.reach = Math.max(shot.reach, rangeTiles(ctx));
-    },
-  },
-});
-
-/** Threat Sorting: "Aims at the enemy nearest the exit first and counts missiles already in flight: no enemy gets
- *  more missiles than it needs to die. Missiles deal +{missile.threatDamage} damage to elites, champions and
- *  bosses." The damage: the missiles' own hits on an enemy whose rank is not 'normal'. The target is the enemy furthest along the lane that the tower's missiles
- *  in flight will not already kill (Shot damage in flight against health and shield). If every enemy in range is
- *  covered, the tower holds its fire until a missile lands. With Spread Fire or Cruise Missile those aims decide
- *  (they skip doomed enemies themselves). */
-export const threatSort = defineMechanic({
-  id: 'missile.threatSort',
-  listens: MISSILE_HITS,
-  hooks: {
-    preHit(ctx, hit) {
-      if (isMissileHit(hit) && hit.enemy.rank !== 'normal') hit.amount *= 1 + ctx.stat('missile.threatDamage') / 100;
-    },
-    aim(ctx) {
-      if (ctx.has('missile.spread') || ctx.has('missile.cruise')) return undefined;
-      let best: Foe | null = null, d = -Infinity, any = false;
-      for (const e of ctx.inRange()) {
-        any = true;
-        if (doomed(ctx, e)) continue;
-        if (e.d > d) { d = e.d; best = e; }
-      }
-      if (best) return best;
-      return any ? null : undefined;
-    },
   },
 });
 
@@ -296,7 +242,7 @@ export const terminal = defineMechanic({
 
 /** Seeker Battery: "A missile that kills its target flies on to the nearest enemy within range with full damage, up
  *  to {missile.hunts} times." The core's carry (Shot.carry, carryShare 1 = full damage, carryReach = the tower's
- *  live range). The keystone's other numbers are stats, its marking is missile.mark (granted). */
+ *  live range). The form's other numbers are stats, its marking is missile.mark (granted). */
 export const hunt = defineMechanic({
   id: 'missile.hunt',
   hooks: {
@@ -309,4 +255,4 @@ export const hunt = defineMechanic({
   },
 });
 
-export const PRIMARY = [homing, warhead, pods, spread, barrage, ripple, swarm, longFlight, penetrator, shockBlast, cruise, retarget, threatSort, mark, terminal, hunt];
+export const PRIMARY = [homing, warhead, pods, spread, barrage, ripple, swarm, longFlight, penetrator, shockBlast, cruise, mark, terminal, hunt];

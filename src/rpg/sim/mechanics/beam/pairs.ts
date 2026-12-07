@@ -1,5 +1,5 @@
-// The five pairings with the Beam as PRIMARY: beam+gunner (Rotary Lens), beam+cannon (Thermal Rupture),
-// beam+missile (Hunter Beam), beam+railgun (Lancing Beam), beam+arc (Ion Channel). Each builds on its secondary
+// The five pairings with the Beam as PRIMARY: beam+gunner (Rapid Beam), beam+cannon (Explosive Beam),
+// beam+missile (Homing Beam), beam+railgun (Piercing Beam), beam+arc (Charged Beam). Each builds on its secondary
 // tree's shared stats (gunner.windUp, cannon.payload, missile.seekReach, railgun.passes, arc.jumps ...) and, where
 // the other implementer publishes one, its shared meter or helper (the spin meter, the Cannon's explosion).
 import { CAUSES, type Ctx, type Foe, type Tag } from '../../contract';
@@ -7,22 +7,22 @@ import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { LIMITS } from '../../rules';
 import { cannonExplosion, fused } from '../cannon/shared';
 import {
-  focusBefore, focusFull, focusPct, holdReach, isContact, isMainTick, isPulse, nearestN, setFocusPct, within,
+  focusBefore, focusFull, focusPct, holdReach, isContact, isMainTick, setFocusPct, within,
 } from './primary';
-import { BASE_TICKS, LATE, beamDps, beamRate, leaving, live, noteLive, rangeTiles, ref, type Ref } from './shared';
+import { BASE_TICKS, LATE, beamDps, beamRate, leaving, noteLive, rangeTiles } from './shared';
 
 const bit = (c: (typeof CAUSES)[number]) => 1 << CAUSES.indexOf(c);
 const FULL = 1 - 1e-9;
 /** The tick's damage without the focus bonus (the base the pairings' "of the beam's damage" means where the text
- *  gives focus separately: Carried Heat, Carried Focus). */
+ *  gives the focus bonus to the target only: pierced enemies and arcs). */
 function unfocused(ctx: Ctx<any>, dmg: number): number { return dmg / (1 + focusPct(ctx) / 100); }
 
 /* ====================================================================================================== */
-/* beam+gunner: Rotary Lens                                                                                */
+/* beam+gunner: Rapid Beam                                                                                 */
 /* ====================================================================================================== */
 
 /** The wind-up: the Gunner mastery's shared meter ctx.tower.spin. Its owner is gunner.windUp (s:gunner/wind-up);
- *  when the tower does not have it, Rotary Lens runs the same meter itself (the same rule: it climbs over
+ *  when the tower does not have it, Rapid Beam runs the same meter itself (the same rule: it climbs over
  *  gunner.windTime while the tower attacks, a pause without a target longer than gunner.windHold resets it). */
 export const spin = defineMechanic<{ v: number; pause: number; wrote: number }>({
   id: 'beam+gunner.spin',
@@ -48,20 +48,12 @@ export const spin = defineMechanic<{ v: number; pause: number; wrote: number }>(
   },
 });
 
-/** Strobe Edge: "At full wind-up, crit chance +{beam+gunner.spinCrit}." */
-export const strobeEdge = defineMechanic({
-  id: 'beam+gunner.strobeEdge',
-  hooks: {
-    modify(ctx, live) { if (ctx.tower.spin >= FULL) live.crit += ctx.stat('beam+gunner.spinCrit') / 100; },
-  },
-});
-
-/** Stray Bolts: "At full wind-up, every {gunner.nth}th tick a bolt flies at another enemy in range for
+/** Bolt Storm: "At full wind-up, every {gunner.nth}th tick a bolt flies at another enemy in range for
  *  {beam+gunner.boltShare} of the beam's damage per second." Ticks are counted only at full wind-up (the hit
- *  counter's number, gunner.nth, not its count: the Gunner mastery's own counter repeats ticks, if bought). A
- *  Pulsed Laser pulse counts as the ticks it replaces (BASE_TICKS / its rate), so bolts come as often per second
- *  on a Pulsed Laser as on a steady beam. The enemy is a random other one in range; the bolt is a bullet (cause
- *  'projectile'); a pulse may throw several at once. Bolt Storm: the keystone's stat changes (nth x0.4, +30 points). */
+ *  counter's number, gunner.nth, not its count). A Pulsed Laser pulse counts as the ticks it replaces
+ *  (BASE_TICKS / its rate), so bolts come as often per second on a Pulsed Laser as on a steady beam. The enemy is a
+ *  random other one in range; the bolt is a bullet (cause 'projectile'); a pulse may throw several at once. The
+ *  synergy's stat changes make the numbers (nth x0.4, its bolt share). */
 const BOLT = shotFlag('beam+gunner.bolt');
 export const bolts = defineMechanic<{ n: number }>({
   id: 'beam+gunner.bolts',
@@ -91,7 +83,7 @@ export const bolts = defineMechanic<{ n: number }>({
 });
 
 /* ====================================================================================================== */
-/* beam+cannon: Thermal Rupture                                                                            */
+/* beam+cannon: Explosive Beam                                                                            */
 /* ====================================================================================================== */
 
 /** Pressure of one enemy from this tower, 0..1 (1 = it ruptures); shown as EnemyView.charge. */
@@ -113,7 +105,7 @@ function contactPressure(ctx: Ctx<any>, seconds: number): number {
   return time > 0 ? seconds / time : 1;
 }
 
-/** Thermal Rupture: "A beam on an enemy (the target, an enemy it pierces, a Sweeping Laser beam; not Spill) fills its
+/** Explosive Beam (the rupture): "A beam on an enemy (the target, an enemy it pierces, a Sweeping Laser beam; not Spill) fills its
  *  pressure in {beam+cannon.ruptureTime}, times the fuse ({cannon.fuse}). Then it ruptures: an explosion of
  *  {cannon.payload} of the beam's damage per second, focus included, to it and every enemy within {cannon.radius}."
  *  Contact: each beam tick is 1 / rate seconds of contact on every enemy a beam line touches; a Pulsed Laser tick is
@@ -165,18 +157,6 @@ export const chainRupture = defineMechanic({
   },
 });
 
-/** Charged Pulses: "Each pulse adds {beam+cannon.pulsePressure} pressure to its target at once." */
-export const chargedPulses = defineMechanic({
-  id: 'beam+cannon.chargedPulses',
-  listens: ['attack', 'discharge'],
-  hooks: {
-    hit(ctx, hit) {
-      if (!isPulse(ctx, hit) || hit.pierced > 0 || !hit.enemy.alive) return;
-      ctx.addTag(hit.enemy, PRESSURE, ctx.stat('beam+cannon.pulsePressure') / 100, PRESSURE_KEEP);
-    },
-  },
-});
-
 /** Critical Pressure: "After a rupture the enemy keeps {beam+cannon.residualPressure} pressure, and each rupture on
  *  it is {beam+cannon.ruptureGrowth} stronger than the last, up to six times." Runs after the rupture's own full
  *  hook: counts the rupture (the rupture scales by the count: +growth x min(count, growthSteps): six steps of 25% make +150%) and
@@ -194,10 +174,10 @@ export const criticalPressure = defineMechanic({
 });
 
 /* ====================================================================================================== */
-/* beam+missile: Hunter Beam                                                                               */
+/* beam+missile: Homing Beam                                                                               */
 /* ====================================================================================================== */
 
-/** Hunter Beam: "The beam holds its target up to {missile.seekReach} beyond its own range, focus intact" (the
+/** Homing Beam: "The beam holds its target up to {missile.seekReach} beyond its own range, focus intact" (the
  *  gateway: "until it dies"). The targeting mode never takes it off a living target within range + seekReach. */
 export const pursuit = defineMechanic({
   id: 'beam+missile.pursuit',
@@ -209,77 +189,11 @@ export const pursuit = defineMechanic({
   },
 });
 
-/** Where the beam's target was (to send sparks from where it died), and the focus it had. */
-interface HuntSt { last: Ref | null; x: number; y: number; focus: number }
-const SPARK = shotFlag('beam+missile.spark');
-
-/** Homing Spark: "When the beam's target dies, {beam+missile.sparkCount} homing spark(s) fly to the nearest
- *  enemies for {missile.carryDamage} of the beam's damage per second, focus included." From where it died, to the
- *  nearest enemies within the Missile mastery's re-target reach (missile.seekReach), one spark each. */
-export const spark = defineMechanic<HuntSt>({
-  id: 'beam+missile.spark',
-  orders: { modify: LATE },
-  makes: 'projectile',
-  state: () => ({ last: null, x: 0, y: 0, focus: 0 }),
-  hooks: {
-    modify(ctx, l) { noteLive(ctx, l); },
-    tick(ctx) {
-      const st = ctx.state;
-      const t = ctx.target;
-      if (t) { if (!st.last || live(st.last) !== t) st.last = ref(t); st.x = t.x; st.y = t.y; }
-    },
-    retarget(ctx, from, _to, why) {
-      const st = ctx.state;
-      if (from || why !== 'died' || !st.last) return;
-      st.last = null;
-      HUNT.set(ctx.tower, { x: st.x, y: st.y, focus: focusBefore(ctx) });
-      const near = nearestN(ctx.near(st.x, st.y, units(ctx.stat('missile.seekReach'))), st.x, st.y, Math.max(1, Math.round(ctx.stat('beam+missile.sparkCount'))));
-      const dmg = beamDps(ctx) * ctx.stat('missile.carryDamage') / 100;
-      for (const e of near) ctx.launch({ kind: 'spark', look: 'beam+missile.spark', x: st.x, y: st.y, target: e, homing: true, damage: dmg, flags: [SPARK], ...turns(ctx) });
-    },
-  },
-});
-const HUNT = new WeakMap<object, { x: number; y: number; focus: number }>();
 /** "A spark whose enemy dies first turns to another, up to {missile.redirects} times (+{missile.redirectBonus} damage
  *  after a turn)": the Missile mastery's Pursuit on the Beam's own homing projectiles (sparks and seekers), so
  *  Redirect and Second Wind do something on a Beam. */
 function turns(ctx: Ctx<any>): { retargets: number; reach: number; retargetBonus: number } {
   return { retargets: Math.max(0, Math.floor(ctx.stat('missile.redirects'))), reach: units(ctx.stat('missile.seekReach')), retargetBonus: ctx.stat('missile.redirectBonus') / 100 };
-}
-
-/** Focus Relay: "The enemy a spark hits becomes the next target and starts with {beam+missile.relayFocus} of the
- *  focus." The focus the beam had when its prey died. Its aim runs before every other (orders.aim) while the enemy
- *  is in range; its retarget runs after beam.focus's reset, so the focus is given at the switch. Focused Laser
- *  ("always starts from zero") still wins over the focus it brings. */
-export const relay = defineMechanic<{ next: Ref | null; focus: number }>({
-  id: 'beam+missile.relay',
-  orders: { aim: -30 },
-  listens: ['projectile'],
-  state: () => ({ next: null, focus: 0 }),
-  hooks: {
-    hit(ctx, hit) {
-      if (!ctx.flagged(hit.shot, SPARK) || !hit.enemy.alive) return;
-      const focus = (HUNT.get(ctx.tower)?.focus ?? 0) * ctx.stat('beam+missile.relayFocus') / 100;
-      if (hit.enemy === ctx.target) { give(ctx, focus); return; }   // already on it
-      ctx.state.next = ref(hit.enemy);
-      ctx.state.focus = focus;
-    },
-    aim(ctx, current) {
-      const e = live(ctx.state.next);
-      if (!e || e === current) return undefined;
-      if (!within(ctx, e, holdReach(ctx))) { ctx.state.next = null; return undefined; }
-      return e;
-    },
-    retarget(ctx, _from, to) {
-      const e = live(ctx.state.next);
-      if (!e || to !== e) return;
-      ctx.state.next = null;
-      give(ctx, ctx.state.focus);
-    },
-  },
-});
-function give(ctx: Ctx<any>, focus: number): void {
-  if (!ctx.has('beam.focusedLaser')) setFocusPct(ctx, Math.max(focusPct(ctx), focus));
 }
 
 /** Tireless Chase: "When the beam's prey dies, the beam swings to the next enemy with {beam+missile.chaseFocus} of
@@ -325,13 +239,13 @@ export const seekers = defineMechanic<{ acc: number }>({
 });
 
 /* ====================================================================================================== */
-/* beam+railgun: Lancing Beam                                                                              */
+/* beam+railgun: Piercing Beam                                                                             */
 /* ====================================================================================================== */
 
-/** Through-Beam: "The beam also pierces the next {railgun.passes} enemies behind its target on the same line, each
+/** Piercing Beam: "The beam also pierces the next {railgun.passes} enemies behind its target on the same line, each
  *  taking its damage less {railgun.passLoss}." Each tick pierces (the core: enemies behind the target on the line
  *  from the tower). Reading: EACH pierced enemy takes (1 - passLoss) of the beam's damage (the gateway: "the next 2
- *  ... for 40%"), not a loss that compounds; the focus bonus stays with the target (Carried Heat passes it on). */
+ *  ... for 40%"), not a loss that compounds; the focus bonus stays with the target. */
 export const pierce = defineMechanic({
   id: 'beam+railgun.pierce',
   hooks: {
@@ -344,46 +258,6 @@ export const pierce = defineMechanic({
     preHit(ctx, hit) {
       if (hit.cause !== 'attack' || hit.pierced === 0 || !hit.shot) return;
       hit.amount = unfocused(ctx, hit.shot.damage) * Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100);
-    },
-  },
-});
-
-/** Carried Heat: "Pierced enemies get {beam+railgun.carryFocus} of the target's focus bonus." */
-export const carriedHeat = defineMechanic({
-  id: 'beam+railgun.carriedHeat',
-  order: 1,
-  hooks: {
-    preHit(ctx, hit) {
-      if (hit.cause !== 'attack' || hit.pierced === 0) return;
-      hit.amount *= 1 + (focusPct(ctx) / 100) * ctx.stat('beam+railgun.carryFocus') / 100;
-    },
-  },
-});
-
-/** Penetrator Pulse: "Pulses pierce every enemy on the line for {beam+railgun.pulsePierce} of their damage." Every
- *  enemy on the line from the tower through the pulse's target to the end of range (in front of and behind it);
- *  a Pulsed Laser tick does not also pierce the plain way. Cause 'effect'. */
-export const penetratorPulse = defineMechanic({
-  id: 'beam+railgun.penetratorPulse',
-  makes: 'effect',
-  order: 2,
-  listens: ['attack', 'discharge'],
-  hooks: {
-    fire(ctx, shot) { if (shot.cause === 'attack' && ctx.has('beam.pulsedLaser')) shot.pierce = 0; },
-    hit(ctx, hit) {
-      if (!isPulse(ctx, hit) || hit.pierced > 0) return;
-      const tx = ctx.tower.x, ty = ctx.tower.y;
-      const ang = Math.atan2(hit.y - ty, hit.x - tx);
-      const len = Math.max(rangeTiles(ctx), Math.hypot(hit.x - tx, hit.y - ty));
-      const amount = hit.amount * (hit.crit ? hit.critMult : 1) * ctx.stat('beam+railgun.pulsePierce') / 100;
-      const on = ctx.line(tx, ty, tx + Math.cos(ang) * len, ty + Math.sin(ang) * len, 0.15);
-      let n = 0;
-      for (const o of on) {
-        if (o === hit.enemy) continue;
-        if (n++ >= LIMITS.pierce) break;
-        ctx.damage(o, amount, { name: 'beam+railgun.penetratorPulse' });
-      }
-      ctx.show(tx, ty, 0, tx + Math.cos(ang) * len, ty + Math.sin(ang) * len, hit.enemy);
     },
   },
 });
@@ -412,10 +286,10 @@ export const breach = defineMechanic<{ v: number }>({
 });
 
 /* ====================================================================================================== */
-/* beam+arc: Ion Channel                                                                                   */
+/* beam+arc: Charged Beam                                                                                  */
 /* ====================================================================================================== */
 
-const ION = 'beam+arc.ion', WEB = 'beam+arc.web', PULSE_ARCS = 'beam+arc.pulseArcs', OVERLOAD = 'beam+arc.discharge';
+const ION = 'beam+arc.ion', WEB = 'beam+arc.web', OVERLOAD = 'beam+arc.discharge';
 const CHAIN_BIT = bit('chain');
 /** One arc chain from `from` with the Arc mastery's jumps and range; share of `amount` each jump. */
 function arcs(ctx: Ctx<any>, from: Foe, name: string, amount: number, share: number): void {
@@ -425,12 +299,11 @@ function arcs(ctx: Ctx<any>, from: Foe, name: string, amount: number, share: num
   });
 }
 
-/** Ion Channel: "The beam's target arcs to {arc.jumps} nearby enemies within {arc.jumpRange}, each taking
+/** Charged Beam: "The beam's target arcs to {arc.jumps} nearby enemies within {arc.jumpRange}, each taking
  *  {arc.jumpShare} of the beam's damage." Every tick on the target starts a chain of arc.jumps jumps (the Arc's
- *  chain: each jump to the nearest enemy not yet hit), each jump jumpShare of the tick without the focus bonus
- *  (Carried Focus adds it). The data's CAP: arcs never start new arcs (hits whose lineage holds a chain are
+ *  chain: each jump to the nearest enemy not yet hit), each jump jumpShare of the tick without the focus bonus. The data's CAP: arcs never start new arcs (hits whose lineage holds a chain are
  *  ignored: arcs are 'chain' hits and this hook only takes attacks), and an enemy is hit by at most one arc per
- *  tick (the preHit below cancels a second arc on the same enemy in the same tick: Ion Web and Pulse Arcs).
+ *  tick (the preHit below cancels a second arc on the same enemy in the same tick: Ion Web and Overload Discharge).
  *  `makes` is left out on purpose: its preHit must see the chain hits it caps (rule 2 would hide them). */
 export const ion = defineMechanic<{ at: number; hit: Set<number> }>({
   id: 'beam+arc.ion',
@@ -450,7 +323,7 @@ export const ion = defineMechanic<{ at: number; hit: Set<number> }>({
     },
   },
 });
-function isArc(name: string): boolean { return name === ION || name === WEB || name === PULSE_ARCS || name === OVERLOAD; }
+function isArc(name: string): boolean { return name === ION || name === WEB || name === OVERLOAD; }
 
 /** Ion Web: "Every enemy the beam touches (spill and sweep included) starts its own arcs." Ion Channel starts the
  *  target's; this starts them from every other enemy the beam touches (pierced, spill, sweep), same jumps and
@@ -464,32 +337,6 @@ export const web = defineMechanic({
       if (!isContact(hit) || isMainTick(ctx, hit)) return;
       const base = hit.cause === 'attack' && hit.shot ? unfocused(ctx, hit.shot.damage) : unfocused(ctx, hit.amount);
       arcs(ctx, hit.enemy, WEB, base, ctx.stat('arc.jumpShare') / 100);
-    },
-  },
-});
-
-/** Carried Focus: "Arcs carry {beam+arc.carryFocus} of the focus bonus." Ion Channel's and Ion Web's arcs (a
- *  pulse's arcs carry the pulse, and Overload Discharge's the beam's damage, which already hold the focus). */
-export const carriedFocus = defineMechanic({
-  id: 'beam+arc.carriedFocus',
-  hooks: {
-    chain(ctx, spec) {
-      if (spec.name !== ION && spec.name !== WEB) return;
-      spec.amount *= 1 + (focusPct(ctx) / 100) * ctx.stat('beam+arc.carryFocus') / 100;
-    },
-  },
-});
-
-/** Pulse Arcs: "Each pulse also arcs down the chain for {beam+arc.pulseArc} of its damage." The Arc's jumps from
- *  the pulse's target, each jump pulseArc of the pulse. */
-export const pulseArcs = defineMechanic({
-  id: 'beam+arc.pulseArcs',
-  makes: 'chain',
-  listens: ['attack', 'discharge'],
-  hooks: {
-    hit(ctx, hit) {
-      if (!isPulse(ctx, hit) || hit.pierced > 0) return;
-      arcs(ctx, hit.enemy, PULSE_ARCS, hit.amount * (hit.crit ? hit.critMult : 1), ctx.stat('beam+arc.pulseArc') / 100);
     },
   },
 });
@@ -518,9 +365,9 @@ export const overload = defineMechanic({
 });
 
 export const PAIR_MECHANICS = [
-  spin, strobeEdge, bolts,
-  rupture, chainRupture, chargedPulses, criticalPressure,
-  pursuit, spark, relay, chase, seekers,
-  pierce, carriedHeat, penetratorPulse, breach,
-  ion, web, carriedFocus, pulseArcs, overload,
+  spin, bolts,
+  rupture, chainRupture, criticalPressure,
+  pursuit, chase, seekers,
+  pierce, breach,
+  ion, web, overload,
 ];

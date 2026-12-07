@@ -1,21 +1,21 @@
-// The Beam's mechanics (src/rpg/sim/mechanics/beam): the primary tree p:beam, the Beam mastery s:beam (the shared
-// Lock, on all six attacks) and the five pairings beam+gunner, beam+cannon, beam+missile, beam+railgun, beam+arc.
-// Every tower is built through the model (buy, pickSecondary); every number is read from its sheet.
+// The Beam's mechanics (src/rpg/sim/mechanics/beam): the primary tree p:beam (lanes, three forms, their upgrades),
+// the Beam mastery s:beam (the shared Lock, on all six attacks) and the five pairings beam+gunner, beam+cannon,
+// beam+missile, beam+railgun, beam+arc. Builds use the lanes shape (concept/docs/TOWER_RPG_LANES.md): a form at
+// level 12 alone, its upgrades, a second weapon, a synergy at level 20 alone and its bar. Every tower is built
+// through the model (buy, pickSecondary); every number is read from its sheet or from the data.
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   coverage, createTestFight, defineMechanic, units, type FightEvent, type FightTest, type MechanicImpl, type TowerView,
 } from '../src/rpg/sim';
-import type { TowerBuild, TreeId, WeaponId } from '../src/rpg/contract';
-import { buy as mBuy, newBuild, pickSecondary as mPick, pointsIn, treeNodes } from '../src/rpg/model';
+import type { NodeDef, PairDef, TowerBuild, WeaponId } from '../src/rpg/contract';
+import { buy as mBuy, newBuild, pickSecondary as mPick } from '../src/rpg/model';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
+import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as BEAM } from '../src/rpg/sim/mechanics/beam';
 import { LOCK, isLock, lockBefore, pushLock, setLock } from '../src/rpg/sim/mechanics/beam/lock';
 import { BASE_TICKS } from '../src/rpg/sim/mechanics/beam/shared';
-import { concussion as cannonConcussion } from '../src/rpg/sim/mechanics/cannon/secondary';
-import { windUp as gunnerWindUp } from '../src/rpg/sim/mechanics/gunner/secondary';
-import { SECONDARY as ARC_SECONDARY } from '../src/rpg/sim/mechanics/arc/secondary';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -39,17 +39,14 @@ function collect(f: FightTest, ticks: number, out: FightEvent[] = []): FightEven
 }
 
 interface Setup { f: FightTest; t: TowerView }
-/** A tower of `weapon` near lane distance d, at `level`, with a secondary and nodes bought in order (each entry
- *  once per rank). */
-function build(weapon: WeaponId, opts: { level?: number; secondary?: WeaponId; nodes?: string[]; d?: number; seed?: number; extra?: MechanicImpl<any>[]; mechanics?: MechanicImpl<any>[] } = {}): Setup {
-  const f = createTestFight({ seed: opts.seed ?? 7, mechanics: opts.mechanics ?? [...BEAM, ...(opts.extra ?? [])], startGold: 100000 });
+/** A tower of `weapon` near lane distance d, at `level`, with a secondary (no other nodes). */
+function build(weapon: WeaponId, opts: { level?: number; secondary?: WeaponId; d?: number; seed?: number; extra?: MechanicImpl<any>[] } = {}): Setup {
+  const f = createTestFight({ seed: opts.seed ?? 7, mechanics: [...BEAM, ...(opts.extra ?? [])], startGold: 100000 });
   const [c, r] = tileNear(f, opts.d ?? 12);
   const p = f.place(weapon, c, r);
   if (!p.ok) throw new Error(p.reason);
-  const id = p.tower.id;
-  f.setLevel(id, opts.level ?? 1);
-  if (opts.secondary) { const s = f.pickSecondary(id, opts.secondary); if (!s.ok) throw new Error(s.reason); }
-  for (const n of opts.nodes ?? []) { const b = f.buy(id, n); if (!b.ok) throw new Error(`${n}: ${b.reason}`); }
+  f.setLevel(p.tower.id, opts.level ?? 1);
+  if (opts.secondary) { const s = f.pickSecondary(p.tower.id, opts.secondary); if (!s.ok) throw new Error(s.reason); }
   return { f, t: p.tower };
 }
 const S = (t: TowerView, id: string) => t.sheet.stats[id] ?? 0;
@@ -57,8 +54,10 @@ const hitsOn = (evs: FightEvent[], enemy: number, pred: (e: FightEvent) => boole
   evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === enemy && pred(x));
 const sum = (evs: FightEvent[]) => evs.reduce((a, x) => a + x.amount, 0);
 
-/** Stand-in for a pairing that reads the Lock (the other implementers own these ids): counts the Lock's `full`
- *  signal and records the fill each tick. */
+/** The mechanic each other weapon's x:<w>+beam gateway grants (the other owners' ids, read from their data): a
+ *  stand-in with that id counts the Lock's `full` signal and records the fill each tick. */
+const pairOf = (id: string): PairDef => (PAIRS as Record<string, PairDef | undefined>)[id]!;
+const probeId = (w: Exclude<WeaponId, 'beam'>) => (pairOf(`${w}+beam`).gateway.grants ?? []).find((g) => !g.startsWith('beam.'))!;
 function lockProbe(id: string, log: { fulls: number; fill: number[] }) {
   return defineMechanic({
     id,
@@ -68,18 +67,14 @@ function lockProbe(id: string, log: { fulls: number; fill: number[] }) {
     },
   });
 }
-const PAIR_PROBE: Record<Exclude<WeaponId, 'beam'>, string> = {
-  gunner: 'gunner+beam.targetLock', cannon: 'cannon+beam.emitter', missile: 'missile+beam.lens',
-  railgun: 'railgun+beam.focus', arc: 'arc+beam.tether',
-};
 
-/* ---------------------------------------------------------------- the Beam mastery: Lock */
+/* ---------------------------------------------------------------- the Beam mastery: Lock (the gateway) */
 
 describe('Beam mastery: the shared Lock', () => {
   for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'arc'] as const) {
     test(`Lock fills over beam.lockTime on one target and signals full once (${w})`, () => {
       const log = { fulls: 0, fill: [] as number[] };
-      const { f, t } = build(w, { level: 8, secondary: 'beam', extra: [lockProbe(PAIR_PROBE[w], log)] });
+      const { f, t } = build(w, { level: 8, secondary: 'beam', extra: [lockProbe(probeId(w), log)] });
       expect(t.sheet.has['beam.lock']).toBe(true);
       const lt = S(t, 'beam.lockTime');
       const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
@@ -96,24 +91,7 @@ describe('Beam mastery: the shared Lock', () => {
     });
   }
 
-  test('a switch empties the Lock; Residual Lock keeps beam.lockKeep; a level-up keeps it', () => {
-    const { f, t } = build('gunner', { level: 12, secondary: 'beam', nodes: ['s:beam/residual-lock', 's:beam/residual-lock'] });
-    const keep = S(t, 'beam.lockKeep') / 100;
-    expect(keep).toBeCloseTo(0.6, 6);
-    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    f.run(60 * 2);
-    const before = t.lock;
-    f.setLevel(t.id, 13);                   // a new sheet: the core zeroes meters, the owner restores its Lock
-    f.run(1);
-    expect(t.lock).toBeGreaterThanOrEqual(before);
-    const lt = S(t, 'beam.lockTime');
-    const was = t.lock;
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });   // further along: 'first' switches
-    f.run(1);
-    expect(t.lock).toBeCloseTo(was * keep + 1 / 60 / lt, 2);
-  });
-
-  test('without Residual Lock a switch empties it', () => {
+  test('a switch empties the Lock', () => {
     const { f, t } = build('railgun', { level: 8, secondary: 'beam' });
     f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
     f.run(60 * 3);
@@ -125,7 +103,7 @@ describe('Beam mastery: the shared Lock', () => {
 
   test('a pairing can push the Lock and pass it on (pushLock, setLock, lockBefore)', () => {
     const pusher = defineMechanic({
-      id: 'gunner+beam.targetLock',
+      id: probeId('gunner'),
       hooks: { retarget(ctx, _from, to, why) { if (to && why === 'switched') { setLock(ctx, lockBefore(ctx)); pushLock(ctx, 0.1); } } },
     });
     const { f, t } = build('gunner', { level: 8, secondary: 'beam', extra: [pusher] });
@@ -139,82 +117,7 @@ describe('Beam mastery: the shared Lock', () => {
     expect(t.lock).toBeGreaterThan(was + 0.1);
   });
 
-  test('Split Focus: coming back to an enemy resumes its Lock', () => {
-    const { f, t } = build('gunner', {
-      level: 20, secondary: 'beam',
-      nodes: ['s:beam/residual-lock', 's:beam/residual-lock', 's:beam/lock-mark', 's:beam/split-focus'],
-    });
-    expect(S(t, 'beam.lockTargets')).toBe(3);
-    const a = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    f.run(60 * 2);
-    const onA = t.lock;
-    f.setTargeting(t.id, 'last');
-    const b = f.spawn('brute', { d: 11.4, hp: 1e12, speed: 0, armor: 0 });
-    f.run(30);
-    expect(t.target).toBe(b.id);
-    expect(a.lock).toBeCloseTo(onA, 2);     // still held on a, not growing
-    f.setTargeting(t.id, 'first');
-    f.run(1);
-    expect(t.target).toBe(a.id);
-    expect(t.lock).toBeGreaterThanOrEqual(onA);
-  });
-
-  test('Singularity Lens: a switch keeps no Lock', () => {
-    const { f, t } = build('missile', {
-      level: 20, secondary: 'beam',
-      nodes: ['s:beam/quick-lock', 's:beam/quick-lock', 's:beam/concentrate', 's:beam/concentrate', 's:beam/singularity-lens'],
-    });
-    expect(t.sheet.has['beam.singularity']).toBe(true);
-    expect(S(t, 'beam.lockPower')).toBeCloseTo(200, 6);
-    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    f.run(60 * 2);
-    expect(t.lock).toBeGreaterThan(0.3);
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    f.run(1);
-    expect(t.lock).toBeLessThan(0.02);
-  });
-
-  test('Overfocus: at full Lock hits deal +beam.overfocus', () => {
-    const { f, t } = build('railgun', { level: 12, secondary: 'beam', nodes: ['s:beam/quick-lock', 's:beam/concentrate', 's:beam/overfocus'] });
-    const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    const early = hitsOn(collect(f, 30), e.id, (x) => x.type === 'hit');
-    collect(f, Math.round(60 * S(t, 'beam.lockTime')));
-    const late = hitsOn(collect(f, 60), e.id, (x) => x.type === 'hit');
-    expect(early[0].amount).toBeCloseTo(S(t, 'damage'), 6);
-    expect(late[0].amount).toBeCloseTo(S(t, 'damage') * (1 + S(t, 'beam.overfocus') / 100), 6);
-  });
-
-  test('Lock Mark: at full Lock the target takes +beam.markAmp from every tower', () => {
-    const { f, t } = build('gunner', { level: 12, secondary: 'beam', nodes: ['s:beam/residual-lock', 's:beam/lock-mark'] });
-    const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    const [c, r] = tileNear(f, 13);
-    const other = f.place('railgun', c, r);
-    if (!other.ok) throw new Error(other.reason);
-    const early = hitsOn(collect(f, 40), e.id, (x) => x.tower === other.tower.id && x.type === 'hit');
-    collect(f, Math.round(60 * S(t, 'beam.lockTime')));
-    const late = hitsOn(collect(f, 60), e.id, (x) => x.tower === other.tower.id && x.type === 'hit');
-    const dmg = other.tower.sheet.stats.damage;
-    expect(early[0].amount).toBeCloseTo(dmg, 6);
-    expect(late[0].amount).toBeCloseTo(dmg * (1 + S(t, 'beam.markAmp') / 100), 6);
-    expect(e.status & 16).toBe(16);          // ST_EXPOSED
-  });
-
-  test('Lock Heat: at full Lock each hit adds a stacking burn of beam.lockBurn of its damage over beam.lockBurnTime', () => {
-    const { f, t } = build('railgun', { level: 12, secondary: 'beam', nodes: ['s:beam/residual-lock', 's:beam/lock-mark', 's:beam/lock-heat'] });
-    const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    collect(f, Math.round(60 * S(t, 'beam.lockTime')) + 2);
-    const evs = collect(f, 60 * 6);
-    const shots = hitsOn(evs, e.id, (x) => x.cause === 'attack');
-    const heat = hitsOn(evs, e.id, (x) => x.cause === 'dot' && x.name === 'beam.lockHeat');
-    expect(heat.length).toBeGreaterThan(10);
-    // steady state: the burns deal lockBurn x the hits' damage (the last 2 s of hits still burn after the window)
-    const want = sum(shots) * S(t, 'beam.lockBurn') / 100;
-    expect(sum(heat)).toBeGreaterThan(want * 0.55);
-    expect(sum(heat)).toBeLessThan(want * 1.05);
-    expect(e.status & 4).toBe(4);            // ST_BURNING (ctx.dot)
-  });
-
-  test('the Lock tag is per tower and shown on the enemy', () => {
+  test('the Lock mark is per tower and shown on the enemy', () => {
     const { f, t } = build('arc', { level: 8, secondary: 'beam' });
     const e = f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
     f.run(60);
@@ -226,58 +129,58 @@ describe('Beam mastery: the shared Lock', () => {
 
 /* ---------------------------------------------------------------- builds through the model */
 
-type Step = string | { tree: TreeId; points: number; path?: string; avoid?: string[] };
-/** Buys `steps` in order on a model build: a node id (one rank), or "fill `tree` (path) up to `points`" with
- *  attribute nodes first, then mechanic nodes, never keystones. */
-function plan(weapon: WeaponId, level: number, secondary: WeaponId | null, steps: Step[]): TowerBuild {
+/** A node id (one rank) or [id, ranks]. */
+type Buy = string | [string, number];
+function plan(weapon: WeaponId, level: number, secondary: WeaponId | null, buys: Buy[]): TowerBuild {
   let b = newBuild(weapon, level);
   if (secondary) { const s = mPick(b, secondary); if (!s) throw new Error(`cannot pick ${secondary}`); b = s; }
-  for (const st of steps) {
-    if (typeof st === 'string') { const n = mBuy(b, st); if (!n) throw new Error(`cannot buy ${st}`); b = n; continue; }
-    for (let g = 0; g < 60 && pointsIn(b, st.tree, st.path) < st.points; g++) {
-      const cands = treeNodes(st.tree).filter((n) => (!st.path || n.path === st.path) && !['keystone', 'hybridKeystone', 'gateway'].includes(n.kind) && !(st.avoid ?? []).includes(n.id));
-      cands.sort((a, c) => Number(a.kind !== 'attribute') - Number(c.kind !== 'attribute'));
-      const n = cands.find((c) => mBuy(b, c.id));
-      if (!n) throw new Error(`cannot fill ${st.tree} ${st.path ?? ''} to ${st.points}`);
-      b = mBuy(b, n.id)!;
-    }
+  for (const x of buys) {
+    const [id, n] = Array.isArray(x) ? x : [x, 1];
+    for (let k = 0; k < n; k++) { const nb = mBuy(b, id); if (!nb) throw new Error(`cannot buy ${id} (rank ${k + 1})`); b = nb; }
   }
   return b;
 }
 /** A tower whose build is `plan(...)`, at that level, in a fight running the Beam's mechanics (+ extra). */
-function tower(weapon: WeaponId, level: number, secondary: WeaponId | null, steps: Step[], o: { extra?: MechanicImpl<any>[]; d?: number; seed?: number; at?: [number, number]; waypoints?: [number, number][] } = {}): Setup {
+function tower(weapon: WeaponId, level: number, secondary: WeaponId | null, buys: Buy[], o: { extra?: MechanicImpl<any>[]; d?: number; seed?: number; at?: [number, number]; waypoints?: [number, number][] } = {}): Setup {
   const f = createTestFight({ seed: o.seed ?? 11, mechanics: [...BEAM, ...(o.extra ?? [])], startGold: 100000, waypoints: o.waypoints });
   const [c, r] = o.at ?? tileNear(f, o.d ?? 12);
   const p = f.place(weapon, c, r);
   if (!p.ok) throw new Error(p.reason);
   f.setLevel(p.tower.id, level);
-  const res = f.setBuild(p.tower.id, plan(weapon, level, secondary, steps));
+  const res = f.setBuild(p.tower.id, plan(weapon, level, secondary, buys));
   if (!res.ok) throw new Error(res.reason);
   return { f, t: p.tower };
 }
 const tick = (t: TowerView) => S(t, 'damage') / S(t, 'rate');
+const ALL_NODES: NodeDef[] = [...Object.values(WEAPONS).flatMap((w) => [...w.primary, ...w.secondary.nodes]), ...Object.values(PAIRS).flatMap((p) => p?.nodes ?? [])];
+const nodeOf = (id: string) => { const n = ALL_NODES.find((x) => x.id === id); if (!n) throw new Error(`no node ${id}`); return n; };
 /** A stat right after a pairing's gateway: the secondary tree's base plus the gateway's 'add' mods (from the data). */
 const afterGateway = (pair: string, stat: string) => {
-  const p = (PAIRS as Record<string, (typeof PAIRS)[keyof typeof PAIRS]>)[pair]!;
-  const def = WEAPONS[p.secondary].secondary.stats.find((x) => x.id === stat)!;
+  const p = pairOf(pair);
+  const def = [...WEAPONS[p.secondary].secondary.stats, ...p.stats].find((x) => x.id === stat)!;
   return (def.base ?? 0) + (p.gateway.mods ?? []).filter((m) => m.stat === stat && m.op === 'add').reduce((a, m) => a + m.value, 0);
 };
-/** A node's mod on a stat at its last rank, read from the data (so no test pins a balance number). */
-const modOf = (node: string, stat: string, op: 'add' | 'pct' | 'mul' = 'add') => {
-  const all = [...Object.values(WEAPONS).flatMap((w) => [...w.primary, ...w.secondary.nodes]), ...Object.values(PAIRS).flatMap((p) => p?.nodes ?? [])];
-  const n = all.find((x) => x.id === node);
-  const m = n?.ranks[n.ranks.length - 1].mods?.find((x) => x.stat === stat && x.op === op);
+/** A node's mod on a stat at a rank (default its last), read from the data (so no test pins a balance number). */
+const modOf = (node: string, stat: string, op: 'add' | 'pct' | 'mul' = 'add', rank?: number) => {
+  const n = nodeOf(node);
+  const m = n.ranks[(rank ?? n.ranks.length) - 1].mods?.find((x) => x.stat === stat && x.op === op);
   if (!m) throw new Error(`${node}: no ${op} mod on ${stat}`);
   return m.value;
 };
+/** All ranks of a node. */
+const full = (id: string): Buy => [id, nodeOf(id).ranks.length];
 const still = (f: FightTest, d: number, o: { hp?: number; kind?: 'brute' | 'mite' | 'boss'; off?: number } = {}) =>
   f.spawn(o.kind ?? 'brute', { d, hp: o.hp ?? 1e12, speed: 0, armor: 0, off: o.off ?? 0 });
 const plain = (evs: FightEvent[], enemy: number, cause = 'attack') => hitsOn(evs, enemy, (x) => x.type === 'hit' && x.cause === cause);
+const close = (got: number, want: number, rel = 0.03) => expect(Math.abs(got - want)).toBeLessThanOrEqual(Math.abs(want) * rel + 1e-9);
 
-/* ---------------------------------------------------------------- the primary tree */
+const SPEED = 'p:beam/speed', POWER = 'p:beam/power', REACH = 'p:beam/reach', SPREAD = 'p:beam/spread';
+const SWEEPING = 'p:beam/sweeping-laser', PULSED = 'p:beam/pulsed-laser', FOCUSED = 'p:beam/focused-laser';
 
-describe('Beam primary: Focus path', () => {
-  test('Focus climbs beam.focusRate a second to +beam.focusMax, resets on a switch, survives a level-up', () => {
+/* ---------------------------------------------------------------- the primary tree: heat and the lanes */
+
+describe('Beam primary: heat and the lanes', () => {
+  test('Heat climbs beam.focusRate a second to +beam.focusMax, resets on a switch, survives a level-up', () => {
     const { f, t } = tower('beam', 1, null, []);
     const a = still(f, 12);
     const first = plain(collect(f, 12), a.id)[0];
@@ -294,12 +197,75 @@ describe('Beam primary: Focus path', () => {
     expect(after[0].amount).toBeLessThan(tick(t) * 1.03);
   });
 
-  test('Afterglow: when the target dies the next starts with beam.focusKeep of the focus; not on a plain switch', () => {
-    const { f, t } = tower('beam', 5, null, ['p:beam/wide-aperture', 'p:beam/heat-sinks', 'p:beam/afterglow']);
-    expect(S(t, 'beam.focusKeep')).toBe(modOf('p:beam/afterglow', 'beam.focusKeep') / 2);   // rank 1 of 2: half
+  test('Speed heats the beam up faster (beam.focusRate), not its tick rate; Power and Reach are damage and range', () => {
+    const z = tower('beam', 30, null, []).t;       // the same level without lanes (levels add their own growth)
+    const { f, t } = tower('beam', 30, null, [full(SPEED), full(POWER), full(REACH)]);
+    close(S(t, 'beam.focusRate'), S(z, 'beam.focusRate') * (1 + modOf(SPEED, 'beam.focusRate', 'pct') / 100), 1e-6);
+    close(S(t, 'rate'), S(z, 'rate'), 1e-6);
+    // percentages add up: the level's own growth (a pct) and the lane's
+    const pctOn = (stat: 'damage' | 'range', lane: string) => WEAPONS.beam.base[stat] * (S(z, stat) / WEAPONS.beam.base[stat] + modOf(lane, stat, 'pct') / 100);
+    close(S(t, 'damage'), pctOn('damage', POWER), 1e-6);
+    close(S(t, 'range'), pctOn('range', REACH), 1e-6);
+    still(f, 12);
+    f.run(60);
+    close(t.focus, S(t, 'beam.focusRate') / S(t, 'beam.focusMax'), 0.06);   // one second on target
+  });
+
+  test('Spread: from its first step the enemies next to the target take beam.spillShare of each tick, within beam.spillRadius', () => {
+    for (const rank of [1, nodeOf(SPREAD).ranks.length]) {
+      const { f, t } = tower('beam', 12, null, [[SPREAD, rank]]);
+      expect(S(t, 'beam.spillShare')).toBe(modOf(SPREAD, 'beam.spillShare', 'add', rank));
+      const a = still(f, 12);
+      const b = still(f, 11.9);
+      const far = still(f, 11.9 - units(S(t, 'beam.spillRadius')) - 0.5);
+      const evs = collect(f, 60);
+      const main = plain(evs, a.id);
+      const sp = hitsOn(evs, b.id, (x) => x.name === 'beam.spill');
+      expect(sp.length).toBe(main.length);
+      expect(sp[0].amount).toBeCloseTo(main[0].amount * S(t, 'beam.spillShare') / 100, 6);
+      expect(hitsOn(evs, far.id).length).toBe(0);
+    }
+  });
+
+  test('Spread reaches at most beam.spillTargets enemies, the nearest to the target (the cap)', () => {
+    const { f, t } = tower('beam', 2, null, [SPREAD]);
+    const cap = S(t, 'beam.spillTargets');
+    expect(cap).toBeGreaterThan(0);
+    const a = still(f, 12);
+    const ring = Array.from({ length: cap + 3 }, (_, k) => still(f, 12 - 0.02 * (k + 1), { off: (k % 2 ? 1 : -1) * 0.02 * k }));
+    const evs = collect(f, 30);
+    const touched = ring.filter((e) => hitsOn(evs, e.id, (x) => x.name === 'beam.spill').length > 0);
+    expect(touched.length).toBe(cap);
+    expect(plain(evs, a.id).length).toBeGreaterThan(0);
+    for (const e of ring.slice(-3)) expect(touched.includes(e)).toBe(false);
+  });
+});
+
+/* ---------------------------------------------------------------- Sweeping Laser */
+
+describe('Beam primary: Sweeping Laser', () => {
+  test('the form alone: beam.sweepTargets more enemies within beam.sweepRadius take the full tick; Broad Lens adds more', () => {
+    for (const lens of [0, 2]) {
+      const { f, t } = tower('beam', 40, null, [SWEEPING, ...(lens ? [['p:beam/broad-lens', lens] as Buy] : [])], { seed: 5 });
+      expect(S(t, 'beam.sweepTargets')).toBe(modOf(SWEEPING, 'beam.sweepTargets') + (lens ? modOf('p:beam/broad-lens', 'beam.sweepTargets', 'add', lens) : 0));
+      const a = still(f, 12);
+      const near = [11.6, 11.3, 11.0, 10.8, 10.6, 10.4, 10.2].map((d, k) => still(f, d, { off: k % 2 ? 0.1 : -0.1 }));
+      const evs = collect(f, 60 * 2);
+      const main = plain(evs, a.id);
+      const hit = near.filter((e) => hitsOn(evs, e.id, (x) => x.name === 'beam.sweepingLaser').length > 0);
+      expect(hit.length).toBe(Math.min(near.length, S(t, 'beam.sweepTargets')));
+      const sw = hitsOn(evs, hit[0].id, (x) => x.type === 'hit' && x.name === 'beam.sweepingLaser');
+      expect(sw[0].amount).toBeCloseTo(main[0].amount, 6);
+      expect(f.links.filter((l) => l.kind === 'beam').length).toBe(1 + hit.length);
+    }
+  });
+
+  test('Afterglow: when the target dies the next starts with beam.focusKeep of the heat; not on a plain switch', () => {
+    const { f, t } = tower('beam', 40, null, [SWEEPING, 'p:beam/afterglow']);
+    expect(S(t, 'beam.focusKeep')).toBe(modOf('p:beam/afterglow', 'beam.focusKeep', 'add', 1));
     const a = still(f, 12.6);
     still(f, 12);
-    f.run(60 * 7);
+    f.run(60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate') + 1));
     expect(t.target).toBe(a.id);
     expect(t.focus).toBe(1);
     (a as { hp: number }).hp = 1;
@@ -313,10 +279,96 @@ describe('Beam primary: Focus path', () => {
     expect(t.focus).toBeLessThan(0.02);
   });
 
-  test('Focused Laser (keystone): faster, higher focus, more damage, a new target always starts from zero', () => {
-    const { f, t } = tower('beam', 13, null, [{ tree: 'p:beam', path: 'focus', points: 8, avoid: ['p:beam/exposed', 'p:beam/hot-spot'] }, 'p:beam/focused-laser']);
+  test('Scorch: every enemy the beam or its spread touches burns for beam.burnShare of the beam per second', () => {
+    const { f, t } = tower('beam', 40, null, [SWEEPING, full('p:beam/scorch'), SPREAD]);
+    const a = still(f, 12);
+    const b = still(f, 11.9);
+    collect(f, 60 * 8);                  // full heat: the beam's damage per second is steady
+    const evs = collect(f, 60 * 4);
+    const dps = plain(evs, a.id).slice(-1)[0].amount * S(t, 'rate');
+    for (const e of [a, b]) {
+      const burn = hitsOn(evs, e.id, (x) => x.cause === 'dot' && x.name === 'beam.scorch');
+      expect(sum(burn)).toBeCloseTo(dps * S(t, 'beam.burnShare') / 100 * 4, -1);
+    }
+  });
+});
+
+/* ---------------------------------------------------------------- Pulsed Laser */
+
+describe('Beam primary: Pulsed Laser', () => {
+  test('the form alone: heavy pulses at the sheet\'s rate, each carrying a whole share of the damage per second, and its bonus pulse', () => {
+    const { f, t } = tower('beam', 12, null, [PULSED], { seed: 2 });
+    expect(t.sheet.has['beam.capacitor']).toBe(true);
+    const rate = S(t, 'rate');
+    expect(rate).toBeCloseTo(WEAPONS.beam.base.rate * modOf(PULSED, 'rate', 'mul'), 6);
+    const big = still(f, 12);
+    const secs = 5;
+    const evs = collect(f, 60 * secs + 2);
+    const ticks = hitsOn(evs, big.id, (x) => x.cause === 'attack').length;
+    expect(ticks).toBeGreaterThanOrEqual(Math.floor(secs * rate) - 1);
+    expect(ticks).toBeLessThanOrEqual(Math.ceil(secs * rate) + 1);
+    expect(plain(evs, big.id)[0].amount).toBeCloseTo(S(t, 'damage') / rate, 0);   // heat near 0 on the first pulse
+    expect(evs.some((x) => x.type === 'fire' && x.name === 'beam.pulsedLaser')).toBe(true);
+    const bonus = hitsOn(evs, big.id, (x) => x.cause === 'discharge' && x.name === 'beam.capacitor');
+    expect(bonus.length).toBe(Math.floor(secs / S(t, 'beam.pulseInterval')));
+  });
+
+  test('bonus pulse: every beam.pulseInterval (Charge Coils) a hit of beam.pulseShare of the beam per second', () => {
+    const { f, t } = tower('beam', 40, null, [PULSED, full('p:beam/charge-coils')], { seed: 2 });
+    const every = WEAPONS.beam.stats.find((x) => x.id === 'beam.pulseInterval')!.base!;
+    close(S(t, 'beam.pulseInterval'), every + modOf('p:beam/charge-coils', 'beam.pulseInterval'), 1e-6);
+    const a = still(f, 12);
+    const evs = collect(f, 60 * 10 + 2);
+    const pulses = hitsOn(evs, a.id, (x) => x.cause === 'discharge' && x.name === 'beam.capacitor');
+    expect(pulses.length).toBe(Math.floor(10 / S(t, 'beam.pulseInterval')));
+    const p0 = pulses.find((x) => x.type === 'hit')!;
+    const heat = Math.min(S(t, 'beam.focusMax'), S(t, 'beam.focusRate') * p0.time);
+    close(p0.amount, S(t, 'damage') * (1 + heat / 100) * S(t, 'beam.pulseShare') / 100, 0.06);
+  });
+
+  test('Shock Pulse: pulses stun their target for beam.staggerTime', () => {
+    const { f, t } = tower('beam', 40, null, [PULSED, full('p:beam/shock-pulse')]);
+    const a = still(f, 12, { kind: 'mite' });
+    const evs = collect(f, 60 * 5);
+    const stuns = evs.filter((x) => x.type === 'stun' && x.enemy === a.id);
+    expect(stuns.length).toBeGreaterThan(1);
+    expect(stuns[0].amount).toBeCloseTo(S(t, 'beam.staggerTime'), 6);
+  });
+
+  test('Overcharge: a pulse\'s overkill (x beam.overchargeShare) jumps to the nearest enemy, and on from a jump that kills, up to beam.overchargeJumps', () => {
+    const buys: Buy[] = [PULSED, full('p:beam/overcharge')];
+    const g = tower('beam', 40, null, buys, { seed: 2 });
+    const jumps = S(g.t, 'beam.overchargeJumps');
+    expect(jumps).toBe(modOf('p:beam/overcharge', 'beam.overchargeJumps'));
+    const weak = Array.from({ length: jumps + 2 }, (_, k) => still(g.f, 12.6 - 0.25 * k, { hp: 100, kind: 'mite' }));
+    const e2 = collect(g.f, 90);
+    const over = e2.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.name === 'beam.overcharge');
+    expect(over.length).toBe(jumps);                               // the cap: no more jumps than beam.overchargeJumps
+    expect(new Set(over.map((x) => x.enemy)).size).toBe(jumps);
+    expect(over.every((x) => weak.some((e) => e.id === x.enemy))).toBe(true);
+    // the amount: the same row, but the last enemy the chain reaches is tough, so it shows what arrives
+    const h = tower('beam', 40, null, buys, { seed: 2 });
+    for (let k = 0; k < jumps; k++) still(h.f, 12.6 - 0.25 * k, { hp: 100, kind: 'mite' });
+    const tough = still(h.f, 12.6 - 0.25 * jumps);
+    const e3 = collect(h.f, 30);
+    const first = e3.find((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'attack')!;
+    const last = hitsOn(e3, tough.id, (x) => x.name === 'beam.overcharge');
+    expect(last.length).toBe(1);
+    const share = S(h.t, 'beam.overchargeShare') / 100;
+    let carried = (first.type === 'crit' ? S(h.t, 'critMult') : 1) * S(h.t, 'damage') / S(h.t, 'rate');
+    for (let k = 0; k < jumps; k++) carried = (carried - 100) * share;   // each kill keeps what is left over
+    close(last[0].amount, carried, 0.06);
+  });
+});
+
+/* ---------------------------------------------------------------- Focused Laser */
+
+describe('Beam primary: Focused Laser', () => {
+  test('the form alone: faster, higher heat, more damage, a new target always starts from zero; Deep Focus raises the cap', () => {
+    const { f, t } = tower('beam', 12, null, [FOCUSED]);
     expect(t.sheet.has['beam.focusedLaser']).toBe(true);
-    expect(t.sheet.has['beam.afterglow']).toBeFalsy();
+    const base = WEAPONS.beam.base;
+    close(S(t, 'beam.focusMax'), base['beam.focusMax'] + modOf(FOCUSED, 'beam.focusMax'), 1e-6);
     const a = still(f, 12.6);
     still(f, 12);
     const evs = collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate') + 1));
@@ -327,10 +379,12 @@ describe('Beam primary: Focus path', () => {
     (a as { hp: number }).hp = 1;
     f.run(3);
     expect(t.focus).toBeLessThan(0.02);
+    const deep = tower('beam', 40, null, [FOCUSED, full('p:beam/deep-focus')]).t;
+    close(S(deep, 'beam.focusMax'), S(t, 'beam.focusMax') + modOf('p:beam/deep-focus', 'beam.focusMax'), 1e-6);
   });
 
-  test('Exposed: at full focus the target takes +beam.exposeAmp from every tower', () => {
-    const { f, t } = tower('beam', 6, null, ['p:beam/fast-focus', 'p:beam/lens-power', 'p:beam/lens-power', 'p:beam/exposed']);
+  test('Exposed: at full heat the target takes +beam.exposeAmp from every tower', () => {
+    const { f, t } = tower('beam', 40, null, [FOCUSED, full('p:beam/exposed'), full(SPEED)]);
     const e = still(f, 12);
     const [c, r] = tileNear(f, 13);
     const o = f.place('railgun', c, r);
@@ -342,8 +396,8 @@ describe('Beam primary: Focus path', () => {
     expect(late[0].amount).toBeCloseTo(o.tower.sheet.stats.damage * (1 + S(t, 'beam.exposeAmp') / 100), 6);
   });
 
-  test('Hot Spot: crit chance rises with focus to +beam.focusCrit', () => {
-    const { f, t } = tower('beam', 4, null, ['p:beam/lens-power', 'p:beam/deep-focus', 'p:beam/hot-spot', 'p:beam/hot-spot'], { seed: 3 });
+  test('Hot Spot: crit chance rises with heat to +beam.focusCrit', () => {
+    const { f, t } = tower('beam', 40, null, [FOCUSED, full('p:beam/hot-spot'), full(SPEED)], { seed: 3 });
     const e = still(f, 12);
     collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate')));
     const evs = hitsOn(collect(f, 60 * 40), e.id, (x) => x.cause === 'attack');
@@ -352,161 +406,35 @@ describe('Beam primary: Focus path', () => {
     expect(share).toBeGreaterThan(want - 0.06);
     expect(share).toBeLessThan(want + 0.06);
   });
-
-  test('Lock-On: the enemy with the most health in range, kept until it dies', () => {
-    const { f, t } = tower('beam', 6, null, ['p:beam/fast-focus', 'p:beam/lens-power', 'p:beam/lens-power', 'p:beam/exposed', 'p:beam/lock-on']);
-    still(f, 12.6, { hp: 1000 });
-    const big = still(f, 12, { hp: 5000 });
-    f.run(5);
-    expect(t.target).toBe(big.id);       // 'first' would take the one further along
-    still(f, 12.3, { hp: 1e6 });
-    f.run(30);
-    expect(t.target).toBe(big.id);
-  });
-});
-
-describe('Beam primary: Sweep path', () => {
-  test('Spill: enemies within beam.spillRadius of the target take beam.spillShare of each tick', () => {
-    const { f, t } = tower('beam', 2, null, ['p:beam/spill']);
-    const a = still(f, 12);
-    const b = still(f, 11.9);
-    const far = still(f, 11.9 - units(S(t, 'beam.spillRadius')) - 0.5);
-    const evs = collect(f, 60);
-    const main = plain(evs, a.id);
-    const sp = hitsOn(evs, b.id, (x) => x.name === 'beam.spill');
-    expect(sp.length).toBe(main.length);
-    expect(sp[0].amount).toBeCloseTo(main[0].amount * S(t, 'beam.spillShare') / 100, 6);
-    expect(hitsOn(evs, far.id).length).toBe(0);
-  });
-
-  test('Spill reaches at most beam.spillTargets enemies, the nearest to the target (the cap)', () => {
-    const { f, t } = tower('beam', 2, null, ['p:beam/spill']);
-    const cap = S(t, 'beam.spillTargets');
-    expect(cap).toBeGreaterThan(0);
-    const a = still(f, 12);
-    const ring = Array.from({ length: cap + 3 }, (_, k) => still(f, 12 - 0.02 * (k + 1), { off: (k % 2 ? 1 : -1) * 0.02 * k }));
-    const evs = collect(f, 30);
-    const touched = ring.filter((e) => hitsOn(evs, e.id, (x) => x.name === 'beam.spill').length > 0);
-    expect(touched.length).toBe(cap);
-    expect(plain(evs, a.id).length).toBeGreaterThan(0);
-    // the nearest ones: the last three of the ring stand furthest from the target
-    for (const e of ring.slice(-3)) expect(touched.includes(e)).toBe(false);
-  });
-
-  test('Scorch: every enemy the beam or its spill touches burns for beam.burnShare of the beam per second', () => {
-    const { f, t } = tower('beam', 11, null, [{ tree: 'p:beam', path: 'sweep', points: 6, avoid: ['p:beam/afterglow'] }, 'p:beam/spill', 'p:beam/broad-lens', 'p:beam/scorch']);
-    const a = still(f, 12);
-    const b = still(f, 11.9);
-    collect(f, 60 * 8);                  // full focus: the beam's damage per second is steady
-    const evs = collect(f, 60 * 4);
-    const dps = plain(evs, a.id).slice(-1)[0].amount * S(t, 'rate');
-    for (const e of [a, b]) {
-      const burn = hitsOn(evs, e.id, (x) => x.cause === 'dot' && x.name === 'beam.scorch');
-      expect(sum(burn)).toBeCloseTo(dps * S(t, 'beam.burnShare') / 100 * 4, -1);
-    }
-  });
-
-  test('Sweeping Laser (keystone): beam.sweepTargets more enemies within beam.sweepRadius take the full tick', () => {
-    const { f, t } = tower('beam', 13, null, [{ tree: 'p:beam', path: 'sweep', points: 8, avoid: ['p:beam/afterglow', 'p:beam/scorch'] }, 'p:beam/sweeping-laser'], { seed: 5 });
-    expect(S(t, 'beam.sweepTargets')).toBe(modOf('p:beam/sweeping-laser', 'beam.sweepTargets'));
-    const a = still(f, 12);
-    const near = [11.6, 11.3, 11.0, 10.8].map((d, k) => still(f, d, { off: k % 2 ? 0.1 : -0.1 }));
-    const evs = collect(f, 60 * 2);
-    const main = plain(evs, a.id);
-    const hit = near.filter((e) => hitsOn(evs, e.id, (x) => x.name === 'beam.sweepingLaser').length > 0);
-    expect(hit.length).toBe(Math.min(near.length, S(t, 'beam.sweepTargets')));
-    const sw = hitsOn(evs, hit[0].id, (x) => x.type === 'hit' && x.name === 'beam.sweepingLaser');
-    expect(sw[0].amount).toBeCloseTo(main[0].amount, 6);
-    expect(f.links.filter((l) => l.kind === 'beam').length).toBe(1 + hit.length);
-  });
-});
-
-describe('Beam primary: Pulse path', () => {
-  test('Capacitor: every beam.pulseInterval a pulse of beam.pulseShare of the beam per second', () => {
-    const { f, t } = tower('beam', 1, null, ['p:beam/capacitor']);
-    const a = still(f, 12);
-    const evs = collect(f, 60 * 10 + 2);
-    const pulses = hitsOn(evs, a.id, (x) => x.cause === 'discharge' && x.name === 'beam.capacitor');
-    expect(pulses.length).toBe(Math.floor(10 / S(t, 'beam.pulseInterval')));
-    const plainPulse = evs.filter((x) => x.type === 'hit' && x.cause === 'discharge')[0];
-    const before = plain(evs.filter((x) => x.time <= plainPulse.time), a.id).slice(-1)[0];
-    expect(plainPulse.amount).toBeCloseTo(before.amount * S(t, 'rate') * S(t, 'beam.pulseShare') / 100, 0);
-  });
-
-  test('Shock Pulse: pulses stun their target for beam.staggerTime', () => {
-    const { f, t } = tower('beam', 4, null, ['p:beam/capacitor', 'p:beam/charge-coils', 'p:beam/shock-pulse']);
-    const a = still(f, 12, { kind: 'mite' });
-    const evs = collect(f, 60 * 5);
-    const stuns = evs.filter((x) => x.type === 'stun' && x.enemy === a.id);
-    expect(stuns.length).toBeGreaterThan(1);
-    expect(stuns[0].amount).toBeCloseTo(S(t, 'beam.staggerTime'), 6);
-  });
-
-  test('Pulsed Laser (keystone): heavy pulses at the sheet\'s rate, each carrying a whole share of the damage per second', () => {
-    const { f, t } = tower('beam', 16, null, [{ tree: 'p:beam', path: 'pulse', points: 8, avoid: ['p:beam/shock-pulse'] }, 'p:beam/overcharge', 'p:beam/pulsed-laser'], { seed: 2 });
-    // the pulse rate is the tick rate on the sheet: the base rate times the keystone's factor
-    const rate = S(t, 'rate');
-    expect(rate).toBeCloseTo(WEAPONS.beam.base.rate * modOf('p:beam/pulsed-laser', 'rate', 'mul'), 6);
-    const big = still(f, 12);
-    const secs = 5;
-    const evs = collect(f, 60 * secs + 2);
-    const ticks = plain(evs, big.id).length + hitsOn(evs, big.id, (x) => x.type === 'crit' && x.cause === 'attack').length;
-    expect(ticks).toBeGreaterThanOrEqual(Math.floor(secs * rate) - 1);
-    expect(ticks).toBeLessThanOrEqual(Math.ceil(secs * rate) + 1);
-    expect(plain(evs, big.id)[0].amount).toBeCloseTo(S(t, 'damage') / rate, 0);   // focus near 0 on the first pulse
-    expect(evs.some((x) => x.type === 'fire' && x.name === 'beam.pulsedLaser')).toBe(true);
-  });
-
-  test('Overcharge: a pulse\'s overkill (x beam.overchargeShare) jumps to the nearest enemy, and on from a jump that kills, up to beam.overchargeJumps', () => {
-    const g = tower('beam', 16, null, [{ tree: 'p:beam', path: 'pulse', points: 8, avoid: ['p:beam/shock-pulse'] }, 'p:beam/overcharge', 'p:beam/pulsed-laser'], { seed: 2 });
-    const jumps = S(g.t, 'beam.overchargeJumps');
-    expect(jumps).toBe(modOf('p:beam/overcharge', 'beam.overchargeJumps'));
-    // a row of weak enemies, each one nearer to the last than to anything else: the chain runs down the row
-    const weak = Array.from({ length: jumps + 2 }, (_, k) => still(g.f, 12.6 - 0.25 * k, { hp: 100, kind: 'mite' }));
-    const e2 = collect(g.f, 60 * 2);
-    const over = e2.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.name === 'beam.overcharge');
-    expect(over.length).toBe(jumps);                               // the cap: no more jumps than beam.overchargeJumps
-    expect(new Set(over.map((x) => x.enemy)).size).toBe(jumps);
-    expect(over.every((x) => weak.some((e) => e.id === x.enemy))).toBe(true);
-    // the amount: the same row, but the last enemy the chain reaches is tough, so it shows what arrives
-    const h = tower('beam', 16, null, [{ tree: 'p:beam', path: 'pulse', points: 8, avoid: ['p:beam/shock-pulse'] }, 'p:beam/overcharge', 'p:beam/pulsed-laser'], { seed: 2 });
-    for (let k = 0; k < jumps; k++) still(h.f, 12.6 - 0.25 * k, { hp: 100, kind: 'mite' });
-    const tough = still(h.f, 12.6 - 0.25 * jumps);
-    const e3 = collect(h.f, 30);
-    const first = e3.find((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'attack')!;
-    const last = hitsOn(e3, tough.id, (x) => x.name === 'beam.overcharge');
-    expect(last.length).toBe(1);
-    const share = S(h.t, 'beam.overchargeShare') / 100;
-    let carried = (first.type === 'crit' ? S(h.t, 'critMult') : 1) * S(h.t, 'damage') / S(h.t, 'rate');
-    for (let k = 0; k < jumps; k++) carried = (carried - 100) * share;   // each kill keeps what is left over
-    close(last[0].amount, carried, 0.06);                                // focus has climbed a little by the first pulse
-  });
 });
 
 /* ---------------------------------------------------------------- the pairings */
 
-/** Hybrid requirements: 4 points in a p:beam path and 3 in the secondary tree; keystones: level 20, 10 points in
- *  p:beam, 6 in the secondary tree, 4 in the pairing tree. */
-const hyb = (other: WeaponId, path: string, avoid: string[] = []): Step[] => [
-  { tree: 'p:beam', path, points: 4, avoid }, { tree: `s:${other}` as TreeId, points: 3, avoid: AVOID_S },
-];
-/** Secondary mechanic nodes whose mechanics belong to the other implementers (not run in these fights): the
- *  wind-up's meter would wait for its owner. */
-const AVOID_S = ['s:gunner/wind-up'];
-/** The hybrid each keystone test buys for its 4 pairing points (one that changes nothing the test measures). */
-const KEY_HYBRID: Record<string, string> = {
-  gunner: 'x:beam+gunner/bearings', cannon: 'x:beam+cannon/blast-front', missile: 'x:beam+missile/long-leash',
-  railgun: 'x:beam+railgun/back-burn', arc: 'x:beam+arc/hot-current',
-};
-const key = (other: WeaponId, keystone: string, avoid: string[] = []): Step[] => [
-  { tree: 'p:beam', path: 'sweep', points: 4, avoid }, { tree: 'p:beam', points: 10, avoid }, { tree: `s:${other}` as TreeId, points: 6, avoid: AVOID_S },
-  KEY_HYBRID[other], KEY_HYBRID[other], keystone,
-];
-const close = (got: number, want: number, rel = 0.03) => expect(Math.abs(got - want)).toBeLessThanOrEqual(Math.abs(want) * rel + 1e-9);
-const AVOID_P = ['p:beam/afterglow', 'p:beam/spill', 'p:beam/capacitor', 'p:beam/exposed', 'p:beam/hot-spot', 'p:beam/lock-on', 'p:beam/scorch', 'p:beam/shock-pulse', 'p:beam/overcharge'];
+const syn = (pair: string) => pairOf(pair).nodes.filter((n) => n.kind === 'hybridKeystone');
 
-describe('beam+gunner: Rotary Lens', () => {
-  test('wind-up: damage climbs over gunner.windTime to +gunner.windUp and survives a switch (focus does not)', () => {
+describe('pairings: lanes and bars', () => {
+  for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'arc'] as const) {
+    const pair = `beam+${w}`;
+    for (const n of pairOf(pair).nodes.filter((x) => x.role === 'lane' || x.role === 'bar')) {
+      test(`${n.id} moves its numbers by the data's mods`, () => {
+        const before: Buy[] = n.role === 'bar' ? [(n.requires![0] as { node: string }).node] : [];
+        const a = tower('beam', 40, w, before).t;
+        const b = tower('beam', 40, w, [...before, full(n.id)]).t;
+        const owner = n.role === 'bar' ? nodeOf((n.requires![0] as { node: string }).node) : null;
+        for (const m of n.ranks[n.ranks.length - 1].mods ?? []) {
+          if (m.op === 'add') {
+            // (base + adds) x (1 + pct) x mul: a synergy's 'mul' on the same stat scales the bar's steps
+            const k = (owner?.ranks[0].mods ?? []).filter((x) => x.stat === m.stat && x.op === 'mul').reduce((p, x) => p * x.value, 1);
+            close(S(b, m.stat) - S(a, m.stat), m.value * k, 1e-6);
+          } else if (m.op === 'pct') close(S(b, m.stat) / S(a, m.stat), 1 + m.value / 100, 1e-6);
+        }
+      });
+    }
+  }
+});
+
+describe('beam+gunner: Rapid Beam', () => {
+  test('wind-up: damage climbs over gunner.windTime to +gunner.windUp and survives a switch (heat does not)', () => {
     const { f, t } = tower('beam', 8, 'gunner', []);
     expect(t.sheet.has['beam+gunner.spin']).toBe(true);
     still(f, 12);
@@ -524,34 +452,9 @@ describe('beam+gunner: Rotary Lens', () => {
     expect(t.spin).toBe(0);                // a pause longer than gunner.windHold resets it
   });
 
-  test('Strobe Edge: at full wind-up, crit chance +beam+gunner.spinCrit', () => {
-    const { f, t } = tower('beam', 30, 'gunner', [...hyb('gunner', 'pulse', AVOID_P), 'x:beam+gunner/strobe-edge'], { seed: 9 });
-    const e = still(f, 12);
-    f.run(60 * (S(t, 'gunner.windTime') + 0.5));
-    const evs = hitsOn(collect(f, 60 * 40), e.id, (x) => x.cause === 'attack');
-    const share = evs.filter((x) => x.type === 'crit').length / evs.length;
-    const want = (S(t, 'crit') + S(t, 'beam+gunner.spinCrit')) / 100;
-    expect(share).toBeGreaterThan(want - 0.06);
-    expect(share).toBeLessThan(want + 0.06);
-  });
-
-  test('Stray Bolts: at full wind-up every gunner.nth tick a bolt hits another enemy for beam+gunner.boltShare of the beam', () => {
-    const { f, t } = tower('beam', 30, 'gunner', [...hyb('gunner', 'sweep', AVOID_P), 'x:beam+gunner/stray-bolts']);
-    const a = still(f, 12.6);
-    const b = still(f, 12);
-    f.run(60 * (S(t, 'gunner.windTime') + 0.5));
-    const evs = collect(f, 60 * 4);
-    const ticks = plain(evs, a.id);
-    const bolts = hitsOn(evs, b.id, (x) => x.cause === 'projectile');
-    expect(bolts.length).toBeGreaterThanOrEqual(Math.floor(ticks.length / S(t, 'gunner.nth')) - 1);
-    expect(bolts.length).toBeLessThanOrEqual(Math.ceil(ticks.length / S(t, 'gunner.nth')) + 1);
-    const dps = ticks[ticks.length - 1].amount * S(t, 'rate');
-    expect(bolts[bolts.length - 1].amount).toBeCloseTo(dps * S(t, 'beam+gunner.boltShare') / 100, -1);
-  });
-
-  test('Overdrive Lens (keystone): wind-up +60 points, range x0.85', () => {
-    const { f, t } = tower('beam', 30, 'gunner', key('gunner', 'x:beam+gunner/overdrive-lens', AVOID_P));
-    expect(S(t, 'gunner.windUp')).toBeGreaterThanOrEqual(90);
+  test('Overdrive Lens (synergy): full wind-up adds its points of damage', () => {
+    const { f, t } = tower('beam', 30, 'gunner', ['x:beam+gunner/overdrive-lens']);
+    close(S(t, 'gunner.windUp'), afterGateway('beam+gunner', 'gunner.windUp') + modOf('x:beam+gunner/overdrive-lens', 'gunner.windUp'), 1e-6);
     still(f, 12);
     f.run(60 * (S(t, 'gunner.windTime') + 0.5));
     const b = still(f, 12.6);
@@ -559,31 +462,30 @@ describe('beam+gunner: Rotary Lens', () => {
     close(plain(evs, b.id)[0].amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100));
   });
 
-  test('Bolt Storm (keystone): bolts come gunner.nth x the keystone\'s factor; the focus cap is halved, focus still builds', () => {
-    const plainCap = tower('beam', 30, 'gunner', key('gunner', 'x:beam+gunner/overdrive-lens', AVOID_P)).t.sheet.stats['beam.focusMax'];
-    const { f, t } = tower('beam', 30, 'gunner', key('gunner', 'x:beam+gunner/bolt-storm', AVOID_P));
-    expect(t.sheet.has['beam.focus']).toBe(true);
-    expect(t.sheet.has['beam+gunner.bolts']).toBe(true);
+  test('Bolt Storm (synergy): at full wind-up every gunner.nth tick a bolt hits another enemy for beam+gunner.boltShare of the beam; the heat cap is halved, heat still builds', () => {
+    const plainCap = tower('beam', 30, 'gunner', ['x:beam+gunner/overdrive-lens']).t.sheet.stats['beam.focusMax'];
+    const { f, t } = tower('beam', 30, 'gunner', ['x:beam+gunner/bolt-storm']);
+    expect(t.sheet.has['beam.focus'] && t.sheet.has['beam+gunner.bolts']).toBe(true);
     close(S(t, 'beam.focusMax'), plainCap * modOf('x:beam+gunner/bolt-storm', 'beam.focusMax', 'mul'), 0.001);
     const a = still(f, 12.6);
     const b = still(f, 12);
     const evs = collect(f, 60 * 10);
     expect(t.focus).toBe(1);
     const ticks = plain(evs, a.id);
-    const late = ticks.slice(-10);
-    for (const x of late) close(x.amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100) * (1 + S(t, 'beam.focusMax') / 100));
-    const bolts = hitsOn(evs.filter((x) => x.time > S(t, 'gunner.windTime') + 0.5), b.id, (x) => x.cause === 'projectile');
+    for (const x of ticks.slice(-10)) close(x.amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100) * (1 + S(t, 'beam.focusMax') / 100));
+    const late = evs.filter((x) => x.time > S(t, 'gunner.windTime') + 0.5);
+    const bolts = hitsOn(late, b.id, (x) => x.cause === 'projectile');
     const nth = Math.max(1, Math.round(S(t, 'gunner.nth')));
     expect(nth).toBeLessThan(WEAPONS.gunner.secondary.stats.find((x) => x.id === 'gunner.nth')!.base!);
-    expect(bolts.length).toBeGreaterThan(ticks.length / 2 / nth - 2);
+    const n = plain(late, a.id).length + hitsOn(late, a.id, (x) => x.type === 'crit' && x.cause === 'attack').length;
+    expect(bolts.length).toBeGreaterThanOrEqual(Math.floor(n / nth) - 2);
+    expect(bolts.length).toBeLessThanOrEqual(Math.ceil(n / nth) + 2);
+    const dps = ticks[ticks.length - 1].amount * S(t, 'rate');
+    expect(bolts[bolts.length - 1].amount).toBeCloseTo(dps * S(t, 'beam+gunner.boltShare') / 100, -1);
   });
 });
 
-/** The Cannon mastery's Concussion (the Cannon implementer's, mechanics/cannon/secondary.ts): explosions of this
- *  tower stun what they hit. Loaded here to show the rupture is a Cannon mastery explosion. */
-const concussionStandIn = cannonConcussion;
-
-describe('beam+cannon: Thermal Rupture', () => {
+describe('beam+cannon: Explosive Beam', () => {
   test('rupture: contact fills pressure in ruptureTime x fuse; an explosion of cannon.payload of the beam per second within cannon.radius', () => {
     const { f, t } = tower('beam', 8, 'cannon', []);
     const a = still(f, 12.3);
@@ -600,47 +502,17 @@ describe('beam+cannon: Thermal Rupture', () => {
     expect(a.charge).toBeGreaterThan(0);  // pressure shown as charge
   });
 
-  test('rupture is a Cannon mastery explosion: Concussion stuns and Pressure Valves shorten the fuse', () => {
-    const { f, t } = tower('beam', 30, 'cannon', ['s:cannon/payload', 's:cannon/concussion', ...hyb('cannon', 'focus', AVOID_P), 'x:beam+cannon/pressure-valves', 'x:beam+cannon/pressure-valves'], { extra: [concussionStandIn] });
-    expect(S(t, 'cannon.fuse')).toBeLessThan(100);
-    const a = still(f, 12, { kind: 'mite' });
+  test('the lane: explodes sooner (beam+cannon.ruptureTime)', () => {
+    const { f, t } = tower('beam', 30, 'cannon', [full('x:beam+cannon/lane')]);
+    still(f, 12);
     const evs = collect(f, 60 * 5);
     const fill = S(t, 'beam+cannon.ruptureTime') * S(t, 'cannon.fuse') / 100;
-    const blasts = evs.filter((x) => x.type === 'explosion');
-    close(blasts[0].time, fill, 0.04);
-    expect(t.sheet.has['cannon.concussion']).toBe(true);
-    expect(evs.some((x) => x.type === 'stun' && x.enemy === a.id)).toBe(true);
+    expect(fill).toBeLessThan(afterGateway('beam+cannon', 'beam+cannon.ruptureTime') * S(t, 'cannon.fuse') / 100 - 0.5);
+    close(evs.filter((x) => x.type === 'explosion')[0].time, fill, 0.04);
   });
 
-  test('Chain Rupture: enemies caught gain beam+cannon.spreadPressure; Charged Pulses add beam+cannon.pulsePressure', () => {
-    const { f, t } = tower('beam', 30, 'cannon', ['p:beam/capacitor', { tree: 'p:beam', points: 6, avoid: AVOID_P }, { tree: 'p:beam', path: 'pulse', points: 4, avoid: AVOID_P }, { tree: 's:cannon', points: 5 }, 'x:beam+cannon/chain-rupture', 'x:beam+cannon/charged-pulses']);
-    expect(t.sheet.has['beam+cannon.chainRupture'] && t.sheet.has['beam+cannon.chargedPulses'] && t.sheet.has['beam.capacitor']).toBe(true);
-    const a = still(f, 12);
-    const b = still(f, 11.8);
-    let pressureB = 0, pressureA = 0, firstBlast = -1;
-    for (let k = 0; k < 60 * 6 && firstBlast < 0; k++) {
-      pressureA = a.charge; pressureB = b.charge;
-      f.step();
-      if (f.drainEvents().some((x) => x.type === 'explosion')) firstBlast = f.time;
-    }
-    expect(firstBlast).toBeGreaterThan(0);
-    f.run(1);
-    expect(b.charge).toBeCloseTo(pressureB + S(t, 'beam+cannon.spreadPressure') / 100, 1);
-    void pressureA;
-    // Charged Pulses: a pulse adds pulsePressure at once (the jump in the target's pressure at a pulse)
-    const g = tower('beam', 30, 'cannon', ['p:beam/capacitor', { tree: 'p:beam', points: 6, avoid: AVOID_P }, { tree: 'p:beam', path: 'pulse', points: 4, avoid: AVOID_P }, { tree: 's:cannon', points: 5 }, 'x:beam+cannon/charged-pulses']);
-    const c = still(g.f, 12);
-    let jump = 0;
-    for (let k = 0; k < 60 * 3; k++) {
-      const before = c.charge;
-      g.f.step();
-      if (g.f.drainEvents().some((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'discharge')) { g.f.step(); jump = c.charge - before; break; }
-    }
-    expect(jump).toBeGreaterThan(S(g.t, 'beam+cannon.pulsePressure') / 100 - 0.01);
-  });
-
-  test('Critical Pressure (keystone): keeps residual pressure, each rupture grows by ruptureGrowth up to six times; radius halved', () => {
-    const { f, t } = tower('beam', 30, 'cannon', key('cannon', 'x:beam+cannon/critical-pressure', AVOID_P));
+  test('Critical Pressure (synergy): keeps residual pressure, each explosion grows by ruptureGrowth up to growthSteps times', () => {
+    const { f, t } = tower('beam', 30, 'cannon', ['x:beam+cannon/critical-pressure']);
     const a = still(f, 12);
     const evs = collect(f, 60 * 30);
     const blasts = evs.filter((x) => x.type === 'explosion' && x.name === 'beam+cannon.rupture');
@@ -649,20 +521,21 @@ describe('beam+cannon: Thermal Rupture', () => {
     expect(blasts[1].time - blasts[0].time).toBeCloseTo(gap, 1);
     const dpsAt = (time: number) => plain(evs.filter((x) => x.time <= time), a.id).slice(-1)[0].amount * S(t, 'rate');
     const g = S(t, 'beam+cannon.ruptureGrowth') / 100;
+    const steps = S(t, 'beam+cannon.growthSteps');
     for (let k = 0; k < Math.min(blasts.length, 9); k++) {
-      const want = dpsAt(blasts[k].time) * S(t, 'cannon.payload') / 100 * (1 + g * Math.min(k, 6));
+      const want = dpsAt(blasts[k].time) * S(t, 'cannon.payload') / 100 * (1 + g * Math.min(k, steps));
       expect(blasts[k].amount).toBeCloseTo(want, 0);
     }
   });
 
-  test('Pressure Cascade (keystone): ruptures set off chain reactions, each enemy at most once every 0.5 s', () => {
-    const { f, t } = tower('beam', 30, 'cannon', key('cannon', 'x:beam+cannon/pressure-cascade', AVOID_P), { seed: 4 });
+  test('Pressure Cascade (synergy): explosions set off chain reactions, each enemy at most once every 0.5 s', () => {
+    const { f, t } = tower('beam', 30, 'cannon', ['x:beam+cannon/pressure-cascade'], { seed: 4 });
     expect(t.sheet.has['beam+cannon.chainRupture']).toBe(true);
     still(f, 12.4);
     const pack = [12.2, 12.0, 11.8, 11.6].map((d) => still(f, d));
     const evs = collect(f, 60 * 20);
     const blasts = evs.filter((x) => x.type === 'explosion' && x.name === 'beam+cannon.rupture');
-    // the pack only gets spill-free beam contact on the target: its ruptures come from the cascade
+    // the pack gets no beam contact: its explosions come from the cascade
     expect(blasts.length).toBeGreaterThan(Math.floor(20 / (S(t, 'beam+cannon.ruptureTime') * S(t, 'cannon.fuse') / 100)));
     for (const e of pack) {
       const at = blasts.filter((x) => Math.hypot(x.x - e.x, x.y - e.y) < 1e-6).map((x) => x.time);
@@ -671,7 +544,7 @@ describe('beam+cannon: Thermal Rupture', () => {
   });
 });
 
-describe('beam+missile: Hunter Beam', () => {
+describe('beam+missile: Homing Beam', () => {
   /** A walker leaves the tower's range: the beam keeps it while it is within range + missile.seekReach. */
   const holds = ({ f, t }: Setup) => {
     const e = f.spawn('brute', { d: 10, hp: 1e12, armor: 0, speed: 1.2 });
@@ -686,58 +559,23 @@ describe('beam+missile: Hunter Beam', () => {
       if (dist > R + reach + 0.3) { expect(t.target).not.toBe(e.id); break; }
       if (dist >= R + reach - 0.3) break;  // the lane may bend back: once out of reach the prey is free
     }
-    expect(dropped).toBe(false);           // focus intact while chasing
+    expect(dropped).toBe(false);           // heat intact while chasing
     return { beyond, focusAt };
   };
 
-  test('pursuit: the beam holds its target up to missile.seekReach beyond range, focus intact', () => {
-    const s0 = tower('beam', 8, 'missile', [], { d: 10 });
-    const r = holds(s0);
+  test('pursuit: the beam holds its target up to missile.seekReach beyond range, heat intact', () => {
+    const r = holds(tower('beam', 8, 'missile', [], { d: 10 }));
     expect(r.beyond).toBeGreaterThan(1);
     expect(r.focusAt).toBeGreaterThan(0.5);
   });
 
-  test('Homing Spark and Focus Relay: a kill sends a spark for missile.carryDamage of the beam; its enemy is the next target with beam+missile.relayFocus of the focus', () => {
-    const { f, t } = tower('beam', 30, 'missile', [...hyb('missile', 'pulse', AVOID_P), 'x:beam+missile/focus-relay']);
-    expect(t.sheet.has['beam+missile.spark'] && t.sheet.has['beam+missile.relay']).toBe(true);
-    const prey = still(f, 12.6);
-    const other = still(f, 11.4);
-    still(f, 12.3);                         // nearer to the tower's 'first' choice than `other`
-    f.run(60 * 7);
-    expect(t.focus).toBe(1);
-    const dpsNow = tick(t) * S(t, 'rate') * (1 + S(t, 'beam.focusMax') / 100);
-    (prey as { hp: number }).hp = 1;
-    const evs = collect(f, 60 * 2);
-    const sparks = evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'projectile');
-    expect(sparks.length).toBe(Math.round(S(t, 'beam+missile.sparkCount')));
-    expect(sparks[0].amount).toBeCloseTo(dpsNow * S(t, 'missile.carryDamage') / 100, -1);
-    void other;
-    expect(t.target).toBe(sparks[0].enemy);
-    const relayed = S(t, 'beam+missile.relayFocus') / 100;
-    expect(t.focus).toBeGreaterThan(relayed - 0.05);
-  });
-
-  test('Split Spark: beam+missile.sparkCount sparks to different enemies', () => {
-    const { f, t } = tower('beam', 30, 'missile', [...hyb('missile', 'sweep', AVOID_P), 'x:beam+missile/split-spark']);
-    expect(S(t, 'beam+missile.sparkCount')).toBe(1 + modOf('x:beam+missile/split-spark', 'beam+missile.sparkCount'));
-    const prey = still(f, 13.45);
-    still(f, 13.4, { off: 0.35 }); still(f, 13.0);
-    f.run(30);
-    (prey as { hp: number }).hp = 1;
-    const all = collect(f, 60 * 2);
-    const evs = all.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'projectile');
-    expect(new Set(evs.map((x) => x.enemy)).size).toBe(2);
-  });
-
-  test('Tireless Chase (keystone): the prey is held further, and a kill keeps beam+missile.chaseFocus of the focus, even on a Focused Laser', () => {
-    const plainReach = units(tower('beam', 30, 'missile', key('missile', 'x:beam+missile/seeker-swarm', AVOID_P)).t.sheet.stats['missile.seekReach']);
-    const s1 = tower('beam', 30, 'missile', key('missile', 'x:beam+missile/tireless-chase', AVOID_P), { d: 10 });
+  test('Tireless Chase (synergy): the prey is held further, and a kill keeps beam+missile.chaseFocus of the heat, even on a Focused Laser', () => {
+    const plainReach = units(tower('beam', 30, 'missile', ['x:beam+missile/seeker-swarm']).t.sheet.stats['missile.seekReach']);
+    const s1 = tower('beam', 30, 'missile', ['x:beam+missile/tireless-chase'], { d: 10 });
     expect(units(S(s1.t, 'missile.seekReach'))).toBeCloseTo(plainReach + units(modOf('x:beam+missile/tireless-chase', 'missile.seekReach')), 6);
     const r = holds(s1);
     expect(r.beyond).toBeGreaterThan(plainReach);
-    // the heat survives a kill: on a Focused Laser too (its own rule would start the next target from zero)
-    const { f, t } = tower('beam', 40, 'missile', [{ tree: 'p:beam', path: 'focus', points: 7, avoid: AVOID_P }, 'p:beam/focused-laser',
-      ...key('missile', 'x:beam+missile/tireless-chase', AVOID_P)]);
+    const { f, t } = tower('beam', 40, 'missile', [FOCUSED, 'x:beam+missile/tireless-chase', full(SPEED)]);
     expect(t.sheet.has['beam.focusedLaser'] && t.sheet.has['beam+missile.chase']).toBe(true);
     const prey = still(f, 12.6);
     still(f, 12.3);
@@ -751,8 +589,8 @@ describe('beam+missile: Hunter Beam', () => {
     expect(t.focus).toBeLessThan(keep + 0.03);
   });
 
-  test('Seeker Swarm (keystone): beam+missile.shedRate seekers a second at other enemies, each beam+missile.shedShare of the beam', () => {
-    const { f, t } = tower('beam', 30, 'missile', key('missile', 'x:beam+missile/seeker-swarm', AVOID_P));
+  test('Seeker Swarm (synergy): beam+missile.shedRate seekers a second at other enemies, each beam+missile.shedShare of the beam', () => {
+    const { f, t } = tower('beam', 30, 'missile', ['x:beam+missile/seeker-swarm']);
     const a = still(f, 12.6);
     const b = still(f, 12);
     const evs = collect(f, 60 * 10);
@@ -763,12 +601,12 @@ describe('beam+missile: Hunter Beam', () => {
   });
 });
 
-describe('beam+railgun: Lancing Beam', () => {
+describe('beam+railgun: Piercing Beam', () => {
   /** A straight lane down column 2 ending above the tower: every enemy on it is on one line from the tower. */
   const LINE: [number, number][] = [[2, 0], [2, 10]];
   const onLine = (f: FightTest, ds: number[]) => ds.map((d) => still(f, d));
 
-  test('Through-Beam: the next railgun.passes enemies behind the target each take the beam less railgun.passLoss', () => {
+  test('pierce: the next railgun.passes enemies behind the target each take the beam less railgun.passLoss', () => {
     const { f, t } = tower('beam', 8, 'railgun', [], { at: [2, 11], waypoints: LINE });
     expect(S(t, 'railgun.passes')).toBe(afterGateway('beam+railgun', 'railgun.passes'));
     const [a, b, c, d] = onLine(f, [9.2, 8.8, 8.4, 8.0]);
@@ -779,56 +617,33 @@ describe('beam+railgun: Lancing Beam', () => {
     expect(plain(evs, c.id).length).toBe(main.length);
     expect(plain(evs, d.id).length).toBe(0);
     const k = main.length - 1;
-    const f0 = main[k].amount / tick(t);         // the focus bonus of that tick stays with the target
+    const f0 = main[k].amount / tick(t);         // the heat bonus of that tick stays with the target
     const loss = 1 - S(t, 'railgun.passLoss') / 100;
     close(plain(evs, b.id)[k].amount, main[k].amount / f0 * loss);
     close(plain(evs, c.id)[k].amount, main[k].amount / f0 * loss);
   });
-  test('Carried Heat: pierced enemies get beam+railgun.carryFocus of the focus bonus', () => {
-    const { f, t } = tower('beam', 30, 'railgun', [...hyb('railgun', 'focus', AVOID_P), 'x:beam+railgun/carried-heat'], { at: [2, 11], waypoints: LINE });
-    const [a, b] = onLine(f, [9.2, 8.8]);
-    collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate') + 1));
-    const evs = collect(f, 30);
-    const fb = S(t, 'beam.focusMax') / 100;
-    const m = plain(evs, a.id).slice(-1)[0].amount, p = plain(evs, b.id).slice(-1)[0].amount;
-    close(m, tick(t) * (1 + fb));
-    close(p, tick(t) * (1 - S(t, 'railgun.passLoss') / 100) * (1 + fb * S(t, 'beam+railgun.carryFocus') / 100));
-  });
 
-  test('Penetrator Pulse: pulses hit every enemy on the line for beam+railgun.pulsePierce of their damage', () => {
-    const { f, t } = tower('beam', 30, 'railgun', ['p:beam/capacitor', ...hyb('railgun', 'pulse', AVOID_P), 'x:beam+railgun/penetrator-pulse'], { at: [2, 11], waypoints: LINE });
-    const [a, , , , far] = onLine(f, [9.2, 8.8, 8.4, 8.0, 7.6]);
-    const evs = collect(f, 60 * 3);
-    const pulse = hitsOn(evs, a.id, (x) => x.cause === 'discharge')[0];
-    expect(pulse).toBeDefined();
-    const pp = hitsOn(evs, far.id, (x) => x.name === 'beam+railgun.penetratorPulse');
-    expect(pp.length).toBe(1);
-    close(pp[0].amount, pulse.amount * S(t, 'beam+railgun.pulsePierce') / 100);
-  });
-
-  test('Endless Line (keystone): pierces railgun.passes enemies down the line; the focus cap is halved, focus still builds', () => {
-    const plainCap = tower('beam', 30, 'railgun', key('railgun', 'x:beam+railgun/core-drill', AVOID_P)).t.sheet.stats['beam.focusMax'];
-    const { f, t } = tower('beam', 30, 'railgun', key('railgun', 'x:beam+railgun/endless-line', AVOID_P), { at: [2, 11], waypoints: LINE });
+  test('Endless Line (synergy): pierces railgun.passes enemies down the line; the heat cap is halved, heat still builds', () => {
+    const plainCap = tower('beam', 30, 'railgun', ['x:beam+railgun/core-drill']).t.sheet.stats['beam.focusMax'];
+    const { f, t } = tower('beam', 30, 'railgun', ['x:beam+railgun/endless-line', full(REACH)], { at: [2, 11], waypoints: LINE });
     expect(t.sheet.has['beam.focus']).toBe(true);
     close(S(t, 'beam.focusMax'), plainCap * modOf('x:beam+railgun/endless-line', 'beam.focusMax', 'mul'), 0.001);
     const passes = S(t, 'railgun.passes');
-    expect(passes).toBeGreaterThanOrEqual(1 + modOf('x:beam+railgun/endless-line', 'railgun.passes'));
-    const es = onLine(f, [9.6, 9.2, 8.8, 8.4, 8.0, 7.6, 7.2, 6.8].slice(0, Math.min(8, passes + 1)));
+    expect(passes).toBe(afterGateway('beam+railgun', 'railgun.passes') + modOf('x:beam+railgun/endless-line', 'railgun.passes'));
+    const es = onLine(f, [9.6, 9.35, 9.1, 8.85, 8.6, 8.35, 8.1, 7.85].slice(0, Math.min(8, passes + 1)));
     const evs = collect(f, 60 * 10);
     expect(t.focus).toBe(1);
     for (const e of es) expect(plain(evs, e.id).length).toBeGreaterThan(50);
-    const main = plain(evs, es[0].id);
-    for (const x of main.slice(-5)) close(x.amount, tick(t) * (1 + S(t, 'beam.focusMax') / 100));
+    for (const x of plain(evs, es[0].id).slice(-5)) close(x.amount, tick(t) * (1 + S(t, 'beam.focusMax') / 100));
   });
 
-  test('Core Drill (keystone): each second at full focus the target takes +beam+railgun.breachPerSec from every source, up to the cap', () => {
-    const { f, t } = tower('beam', 30, 'railgun', key('railgun', 'x:beam+railgun/core-drill', AVOID_P));
+  test('Core Drill (synergy): each second at full heat the target takes +beam+railgun.breachPerSec from every source, up to the cap', () => {
+    const { f, t } = tower('beam', 30, 'railgun', ['x:beam+railgun/core-drill']);
     const e = still(f, 12);
     const [c, r] = tileNear(f, 13);
     const o = f.place('railgun', c, r);
     if (!o.ok) throw new Error(o.reason);
-    const toFull = Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate'));
-    collect(f, 60 * toFull + 10);
+    collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate')) + 10);
     const max = S(t, 'beam+railgun.breachMax');
     const secs = max / S(t, 'beam+railgun.breachPerSec');
     collect(f, Math.round(60 * secs * 0.5));
@@ -842,10 +657,10 @@ describe('beam+railgun: Lancing Beam', () => {
   });
 });
 
-describe('beam+arc: Ion Channel', () => {
-  const arcHits = (evs: FightEvent[], name: string) => evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'chain' && x.name === name);
+const arcHits = (evs: FightEvent[], name: string) => evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'chain' && x.name === name);
 
-  test('Ion Channel: each tick the target arcs arc.jumps times within arc.jumpRange, each jump arc.jumpShare of the tick', () => {
+describe('beam+arc: Charged Beam', () => {
+  test('arcs: each tick the target arcs arc.jumps times within arc.jumpRange, each jump arc.jumpShare of the tick', () => {
     const { f, t } = tower('beam', 8, 'arc', []);
     expect(S(t, 'arc.jumps')).toBe(afterGateway('beam+arc', 'arc.jumps'));
     const a = still(f, 12.6);
@@ -857,43 +672,22 @@ describe('beam+arc: Ion Channel', () => {
     expect(ion.filter((x) => x.enemy === c.id).length).toBe(main.length);
     expect(ion.filter((x) => x.enemy === d.id).length).toBe(0);
     close(ion[0].amount, tick(t) * S(t, 'arc.jumpShare') / 100);
-    const late = ion[ion.length - 1];
-    close(late.amount, tick(t) * S(t, 'arc.jumpShare') / 100);   // without the focus bonus
+    close(ion[ion.length - 1].amount, tick(t) * S(t, 'arc.jumpShare') / 100);   // without the heat bonus
   });
 
-  test('Carried Focus: arcs carry beam+arc.carryFocus of the focus bonus', () => {
-    const { f, t } = tower('beam', 30, 'arc', [...hyb('arc', 'focus', AVOID_P), 'x:beam+arc/carried-focus']);
-    still(f, 12.6); const b = still(f, 12.3);
-    collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate') + 1));
-    const ion = arcHits(collect(f, 30), 'beam+arc.ion').filter((x) => x.enemy === b.id && x.type === 'hit');
-    close(ion[0].amount, tick(t) * S(t, 'arc.jumpShare') / 100 * (1 + S(t, 'beam.focusMax') / 100 * S(t, 'beam+arc.carryFocus') / 100));
+  test('with the Arc mastery\'s charge: beam ticks charge the target and it discharges', () => {
+    const { f, t } = tower('beam', 8, 'arc', [], { extra: ALL_MECHANICS.filter((m) => m.id.startsWith('arc.')) });
+    expect(t.sheet.has['arc.charge']).toBe(true);
+    const a = still(f, 12.6);
+    still(f, 12.3);
+    const secs = S(t, 'arc.chargeMax') / (S(t, 'arc.chargePerHit') * S(t, 'rate'));
+    const evs = collect(f, Math.round(60 * (secs + 1)));
+    expect(hitsOn(evs, a.id, (x) => x.cause === 'discharge' && x.name === 'arc.charge').length).toBe(1);
+    expect(arcHits(evs, 'beam+arc.ion').length).toBeGreaterThan(10);
   });
 
-  test('Pulse Arcs: each pulse arcs down the chain for beam+arc.pulseArc of its damage', () => {
-    const { f, t } = tower('beam', 30, 'arc', ['p:beam/capacitor', ...hyb('arc', 'pulse', AVOID_P), 'x:beam+arc/pulse-arcs']);
-    const a = still(f, 12.6); const b = still(f, 12.3);
-    const evs = collect(f, 60 * 3);
-    const pulse = hitsOn(evs, a.id, (x) => x.cause === 'discharge')[0];
-    const pa = arcHits(evs, 'beam+arc.pulseArcs').filter((x) => x.enemy === b.id);
-    expect(pa.length).toBeGreaterThanOrEqual(1);
-    close(pa[0].amount, pulse.amount * S(t, 'beam+arc.pulseArc') / 100);
-  });
-
-  test('the CAP: an enemy is hit by at most one arc per tick (Pulse Arcs and Ion Channel together)', () => {
-    const { f } = tower('beam', 30, 'arc', ['p:beam/capacitor', ...hyb('arc', 'pulse', AVOID_P), 'x:beam+arc/pulse-arcs']);
-    still(f, 12.6); still(f, 12.3); still(f, 12.0);
-    const evs = collect(f, 60 * 5);
-    const seen = new Set<string>();
-    for (const x of evs) {
-      if ((x.type !== 'hit' && x.type !== 'crit') || x.cause !== 'chain') continue;
-      const k = `${x.time}:${x.enemy}`;
-      expect(seen.has(k)).toBe(false);
-      seen.add(k);
-    }
-  });
-
-  test('Overload Discharge (keystone): when focus fills the target takes arc.discharge (focus included) and arc.jumps jumps carry arc.jumpShare of it; focus falls to beam+arc.dischargeFocus; no steady arcs', () => {
-    const { f, t } = tower('beam', 30, 'arc', key('arc', 'x:beam+arc/overload-discharge', AVOID_P));
+  test('Overload Discharge (synergy): when heat fills the target takes arc.discharge (heat included) and arc.jumps jumps carry arc.jumpShare of it; heat falls to beam+arc.dischargeFocus; no steady arcs', () => {
+    const { f, t } = tower('beam', 30, 'arc', ['x:beam+arc/overload-discharge']);
     expect(t.sheet.has['beam+arc.ion']).toBeFalsy();
     still(f, 13.4);
     const pack = [13.1, 12.8, 12.5, 12.2, 11.9, 11.6, 11.3].map((d) => still(f, d));
@@ -909,79 +703,52 @@ describe('beam+arc: Ion Channel', () => {
     expect(t.focus).toBeGreaterThan(left - 0.01);
     expect(t.focus).toBeLessThan(left + 0.6 * S(t, 'beam.focusRate') / S(t, 'beam.focusMax'));
     const again = arcHits(collect(f, Math.round(60 * (toFull * (1 - left) + 0.5))), 'beam+arc.discharge');
-    expect(again.length).toBeGreaterThan(0);  // fills again from half
+    expect(again.length).toBeGreaterThan(0);
   });
 
-  test('Ion Web (keystone): every enemy the beam touches (spill included) starts its own arcs; jump damage x the keystone\'s factor', () => {
-    const { f, t } = tower('beam', 30, 'arc', ['p:beam/spill', ...key('arc', 'x:beam+arc/ion-web', AVOID_P.filter((x) => x !== 'p:beam/spill'))], { seed: 6 });
+  test('Ion Web (synergy): every enemy the beam touches (spread included) starts its own arcs; jump damage x the synergy\'s factor', () => {
+    const { f, t } = tower('beam', 30, 'arc', [SPREAD, 'x:beam+arc/ion-web'], { seed: 6 });
     expect(t.sheet.has['beam+arc.web'] && t.sheet.has['beam.spill'] && t.sheet.has['beam+arc.ion']).toBe(true);
     const a = still(f, 12.6);
     const sp = still(f, 12.45);
     still(f, 11.2); still(f, 10.9);
     const evs = collect(f, 60);
     const main = hitsOn(evs, a.id, (x) => x.cause === 'attack');
-    const spill = hitsOn(evs, sp.id, (x) => x.name === 'beam.spill');
-    expect(spill.length).toBe(main.length);
-    const web = evs.filter((x) => x.type === 'chain' && x.name === 'beam+arc.web');
-    expect(web.length).toBeGreaterThan(0);
-    const ion = arcHits(evs, 'beam+arc.ion');
-    close(ion[0].amount, tick(t) * S(t, 'arc.jumpShare') / 100);
-    const plainShare = tower('beam', 30, 'arc', ['p:beam/spill', ...key('arc', 'x:beam+arc/overload-discharge', AVOID_P.filter((x) => x !== 'p:beam/spill'))], { seed: 6 }).t.sheet.stats['arc.jumpShare'];
+    expect(hitsOn(evs, sp.id, (x) => x.name === 'beam.spill').length).toBe(main.length);
+    expect(evs.filter((x) => x.type === 'chain' && x.name === 'beam+arc.web').length).toBeGreaterThan(0);
+    close(arcHits(evs, 'beam+arc.ion')[0].amount, tick(t) * S(t, 'arc.jumpShare') / 100);
+    const plainShare = tower('beam', 30, 'arc', [SPREAD, 'x:beam+arc/overload-discharge'], { seed: 6 }).t.sheet.stats['arc.jumpShare'];
     close(S(t, 'arc.jumpShare'), plainShare * modOf('x:beam+arc/ion-web', 'arc.jumpShare', 'mul'), 0.001);
   });
-});
 
-describe('cleanup round: rulings and the core\'s phase 2', () => {
-  test('Singularity Lens beats a pass-on: a switch keeps nothing even when a pairing gives the Lock back', () => {
-    const giver = defineMechanic({
-      id: 'gunner+beam.rolling',   // stand-in with Rolling Lock's id (the Gunner's): pushes on every retarget
-      hooks: { retarget(ctx, _f, to) { if (to) { setLock(ctx, lockBefore(ctx)); pushLock(ctx, 0.5); } } },
-    });
-    const { f, t } = tower('gunner', 30, 'beam', ['s:beam/quick-lock', 's:beam/quick-lock', 's:beam/concentrate', 's:beam/concentrate', 's:beam/singularity-lens',
-      { tree: 'x:gunner+beam' as TreeId, points: 0 }], { extra: [giver] });
-    f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
-    f.run(60 * 2);
-    expect(t.lock).toBeGreaterThan(0.3);
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    f.run(1);
-    expect(t.lock).toBeLessThan(0.02);
-  });
-
-  test('Rotary Lens with the Gunner mastery\'s Wind-Up: damage rises once (wind-up ticks add no damage)', () => {
-    const { f, t } = tower('beam', 30, 'gunner', ['s:gunner/quick-cycle', 's:gunner/wind-up'], { extra: [gunnerWindUp] });
-    expect(t.sheet.has['gunner.windUp'] && t.sheet.has['beam+gunner.spin']).toBe(true);
-    still(f, 12);
-    f.run(60 * (S(t, 'gunner.windTime') + 0.5));
-    const b = still(f, 12.6);
-    f.run(2);
-    const evs = collect(f, 60);
-    const dealt = sum(hitsOn(evs, b.id, (x) => x.cause === 'attack' && x.type === 'hit'));
-    const crits = hitsOn(evs, b.id, (x) => x.cause === 'attack' && x.type === 'crit');
-    const n = plain(evs, b.id).length;
-    // damage per second without crits: the beam's damage x (1 + windUp) x focus (about 1 s of it)
-    const perTick = dealt / n;
-    const focusAvg = 1 + 0.5 * S(t, 'beam.focusRate') / 100;
-    close(perTick * (n + crits.length), S(t, 'damage') * (1 + S(t, 'gunner.windUp') / 100) * focusAvg, 0.05);
-  });
-
-  test('Ion Channel with the Arc mastery\'s charge: beam ticks charge the target and it discharges', () => {
-    const { f, t } = tower('beam', 8, 'arc', [], { extra: ARC_SECONDARY });
-    expect(t.sheet.has['arc.charge']).toBe(true);
-    const a = still(f, 12.6);
-    still(f, 12.3);
-    const secs = S(t, 'arc.chargeMax') / (S(t, 'arc.chargePerHit') * S(t, 'rate'));
-    const evs = collect(f, Math.round(60 * (secs + 1)));
-    expect(hitsOn(evs, a.id, (x) => x.cause === 'discharge' && x.name === 'arc.charge').length).toBe(1);
-    expect(arcHits0(evs, 'beam+arc.ion').length).toBeGreaterThan(10);
+  test('the CAP: an enemy is hit by at most one arc per tick (Ion Web and the target\'s arcs together)', () => {
+    const { f } = tower('beam', 30, 'arc', [full(SPREAD), 'x:beam+arc/ion-web']);
+    still(f, 12.6); still(f, 12.45); still(f, 12.3); still(f, 12.0);
+    const evs = collect(f, 60 * 3);
+    const seen = new Set<string>();
+    for (const x of evs) {
+      if ((x.type !== 'hit' && x.type !== 'crit') || x.cause !== 'chain' || x.amount <= 0) continue;
+      const k = `${x.time}:${x.enemy}`;
+      expect(seen.has(k)).toBe(false);
+      seen.add(k);
+    }
   });
 });
-const arcHits0 = (evs: FightEvent[], name: string) => evs.filter((x) => (x.type === 'hit' || x.type === 'crit') && x.cause === 'chain' && x.name === name);
+
+/* ---------------------------------------------------------------- coverage */
 
 describe('coverage', () => {
   test('the mechanics\' tick rate is the data\'s: BASE_TICKS is the Beam\'s base fire rate', () => {
     expect(BASE_TICKS).toBe(WEAPONS.beam.base.rate);
   });
 
+  test('every pairing has its two synergies, one bar each', () => {
+    for (const w of ['gunner', 'cannon', 'missile', 'railgun', 'arc']) {
+      const p = pairOf(`beam+${w}`);
+      expect(syn(p.id).length).toBe(2);
+      expect(p.nodes.length).toBe(5);
+    }
+  });
 
   test('every beam.* and beam+* mechanic of the data is implemented; every Beam stat is read', () => {
     // the sources of every folder: a stat the Beam's pairings use through another mastery's helper (cannon.fuse
@@ -993,36 +760,40 @@ describe('coverage', () => {
       for (const n of readdirSync(join(root, d))) if (n.endsWith('.ts')) src.push(readFileSync(join(root, d, n), 'utf8'));
     }
     const cov = coverage(BEAM, src);
+    const w = WEAPONS.beam;
+    const beamPairs = Object.values(PAIRS).filter((p): p is PairDef => !!p && p.primary === 'beam');
+    const inData = [...w.mechanics, ...w.secondary.mechanics, ...beamPairs.flatMap((p) => p.mechanics)].map((m) => m.id);
     const mine = cov.mechanics.filter((m) => m.id.startsWith('beam.') || m.id.startsWith('beam+'));
-    expect(mine.length).toBe(40);
+    expect(mine.map((m) => m.id).sort()).toEqual([...inData].sort());
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
     expect(cov.unknown).toEqual([]);
+    expect(BEAM.map((m) => m.id).filter((id) => !inData.includes(id))).toEqual([]);   // no implementation without data
     const own = new Set<string>();
-    const w = WEAPONS.beam;
     for (const st of [...w.stats, ...w.secondary.stats]) own.add(st.id);
-    for (const p of Object.values(PAIRS)) if (p && p.primary === 'beam') for (const m of p.mechanics) for (const st of m.stats) own.add(st);
+    for (const p of beamPairs) { for (const st of p.stats) own.add(st.id); for (const m of p.mechanics) for (const st of m.stats) own.add(st); }
     for (const m of [...w.mechanics, ...w.secondary.mechanics]) for (const st of m.stats) own.add(st);
-    const unread = cov.unreadStats.filter((x) => own.has(x));
-    expect(unread).toEqual([]);
+    expect(cov.unreadStats.filter((x) => own.has(x))).toEqual([]);
   });
 });
 
 describe('with every implementer\'s mechanics (the real registry)', () => {
-  test('Beam towers with each mastery, and each weapon with the Beam mastery, fight a few waves without errors', () => {
+  test('Beam towers with each second weapon, and each weapon with the Beam mastery, fight a few waves without errors', () => {
     const f = createTestFight({ seed: 21, startGold: 1e6 });
     const spots: [number, number][] = [];
     for (let r = 0; r < f.rows; r++) for (let c = 0; c < f.cols; c++) if (f.buildable(c, r)) spots.push([c, r]);
     spots.sort((a, b) => Math.abs(a[1] - 6.5) - Math.abs(b[1] - 6.5));
     let i = 0;
-    const others: WeaponId[] = ['gunner', 'cannon', 'missile', 'railgun', 'arc'];
-    for (const w of others) {
+    const others = ['gunner', 'cannon', 'missile', 'railgun', 'arc'] as const;
+    const forms = [SWEEPING, PULSED, FOCUSED, SWEEPING, PULSED];
+    others.forEach((w, k) => {
       const a = f.place('beam', ...spots[i++]);
       const b = f.place(w, ...spots[i++]);
       if (!a.ok || !b.ok) throw new Error('place');
       f.setLevel(a.tower.id, 40); f.setLevel(b.tower.id, 40);
-      expect(f.setBuild(a.tower.id, plan('beam', 40, w, [{ tree: 'p:beam', points: 20 }, { tree: `s:${w}` as TreeId, points: 8 }, KEY_HYBRID[w], KEY_HYBRID[w]])).ok).toBe(true);
+      const s = syn(`beam+${w}`)[k % 2];
+      expect(f.setBuild(a.tower.id, plan('beam', 40, w, [forms[k], [POWER, 6], [SPREAD, 6], [`x:beam+${w}/lane`, 3], s.id])).ok).toBe(true);
       expect(f.pickSecondary(b.tower.id, 'beam').ok).toBe(true);
-    }
+    });
     f.callWave();
     for (let k = 0; k < 60 * 60; k++) { f.step(); f.drainEvents(); }
     expect(f.stats.kills).toBeGreaterThan(20);

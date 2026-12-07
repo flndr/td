@@ -1,17 +1,16 @@
-// railgun+cannon, Detonator Slug: "The slug carries a charge that goes off in every enemy it pierces: the line
-// becomes a row of explosions." 3 mechanics. The explosions are the Cannon mastery's (cannonExplosion() in
+// railgun+cannon, Explosive Slugs: "Every enemy a slug pierces explodes: the line becomes a row of explosions."
+// 3 mechanics. The explosions are the Cannon mastery's (cannonExplosion() in
 // mechanics/cannon/shared.ts, its owner's): cannon.payload (20% via the gateway) of the shot's damage within
 // cannon.radius (2 via the gateway), sparing the enemy that set it off unless the mastery's Shaped Charge says
-// otherwise. What follows from such an explosion is the mastery's own: Concussion (cannon.concussion, the stun of
-// Concussion Line) stuns in every explosion it counts as added (its names, and every '<weapon>+cannon.' name), Chain
-// Reaction (cannon.chainReaction, Sympathetic Charge) takes their kills.
+// otherwise. What follows from such an explosion is the mastery's own (its Concussion and Chain Reaction, where a
+// node grants them).
 //
 // Terminal Charge: the slug comes to rest INSIDE the last enemy and the charge goes off there, so that enemy is hit.
 import { defineMechanic, units } from '../../registry';
 import { cannonExplosion } from '../cannon/shared';
 import { count, pct } from './shared';
 
-/** Detonator Slug (the gateway): "Every enemy the shot pierces explodes: {cannon.payload} of the shot's damage to
+/** Explosive Slugs (the gateway): "Every enemy the shot pierces explodes: {cannon.payload} of the shot's damage to
  *  every enemy within {cannon.radius}." Every enemy a rail hits (side lines too; the shot's damage is that rail's
  *  Shot.damage). Rolling Charge makes each explosion along a rail (by Hit.pierced) (1 + growth) times bigger and
  *  stronger than the one before. makes 'explosion': an explosion never detonates again. */

@@ -1,6 +1,6 @@
 // The Arc's own tree p:arc: the jumping bolt (arc.chain) and what changes it (forks, rebound, Chain Lightning),
-// stuns and Overload, Ionize, High Voltage, and the Network path's standing links (Static Link, Death Spark, Tesla
-// Network). Every number from the sheet.
+// stuns and Overload, Ionize, High Voltage, and the Arc Network's standing links (arc.link, Death Spark,
+// arc.teslaNetwork). Every number from the sheet.
 import { ST_STUNNED, type ChainSpec, type Ctx, type Foe, type Shot } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
 import { arcLinks, lastBolt, makeLink, markEnds, takeLinksOf } from './links';
@@ -8,8 +8,6 @@ import { hitDamage, ref } from './shared';
 import { CHAIN_BOLT } from './tags';
 
 /* ---------- shot flags the pairings set on a bolt and arc.chain reads when the bolt's chain starts ---------- */
-/** Spark Spray (arc+gunner.spray): this bolt forks at every jump. */
-export const SPRAY = shotFlag('arc+gunner.spray');
 /** Hammer Bolt (arc+gunner.hammer): this bolt has 2 more jumps. */
 export const HAMMER = shotFlag('arc+gunner.hammer');
 /** Overload (arc.overload): an overloaded bolt. */
@@ -23,12 +21,12 @@ export function boltSpec(ctx: Ctx<any>, amount: number): Partial<ChainSpec> & Pi
     range: units(ctx.stat('arc.chainRange')),
     share: ctx.stat('arc.chainShare') / 100,
     growth: ctx.has('arc.chainLightning') ? ctx.stat('arc.chainGrowth') / 100 : 0,
-    pick: ctx.has('arc+missile.priority') ? 'strong' : 'near',
+    pick: 'near',
   };
 }
 
 /** Starts the chain of one bolt from `from` with `amount` (the hit's damage). The shot goes with the chain (the
- *  core keeps a stable copy), so `chain` hooks can read its flags (Spark Spray, Hammer Bolt). A dead `from` (the
+ *  core keeps a stable copy), so `chain` hooks can read its flags (Hammer Bolt). A dead `from` (the
  *  bolt killed it) is fine: the core starts the chain where it stood. */
 export function boltChain(ctx: Ctx<any>, from: Foe, amount: number, shot: Shot | null): void {
   const spec = boltSpec(ctx, amount);
@@ -42,7 +40,7 @@ export function boltChain(ctx: Ctx<any>, from: Foe, amount: number, shot: Shot |
 /** arc.chain (Jumping Bolt, the root): "Each bolt strikes its target, then jumps up to {arc.chainJumps} times to
  *  the nearest enemy not yet hit within {arc.chainRange}. Each jump deals {arc.chainShare}% of the hit."
  *  "The hit" = the bolt's damage on its target before armour, crit included. One chain per bolt: from the first
- *  enemy it hits (Overshoot's line), or from the last one (Breach Bolt, in `land`). A bolt that kills its target
+ *  enemy it hits, or from the last one (Breach Bolt, in `land`). A bolt that kills its target
  *  still jumps (from where it stood). Jumps never start jumps (makes 'chain'). */
 export const chain = defineMechanic({
   id: 'arc.chain',
@@ -220,8 +218,8 @@ export const deathSpark = defineMechanic({
 
 /** arc.teslaNetwork: "Links no longer fade while both ends are in the tower's range. Each bolt joins its targets to
  *  the network, up to {arc.linkMax} links." The link's clock stops while both ends are in the tower's (live) range
- *  and runs on when one leaves; the joining is Static Link's (the keystone needs it), with its +4 links and the added
- *  points of {arc.linkDamage} as mods. */
+ *  and runs on when one leaves; the joining is arc.link's (the form grants both, with its links and
+ *  {arc.linkDamage} as mods). */
 export const teslaNetwork = defineMechanic<{ t: number }>({
   id: 'arc.teslaNetwork',
   state: () => ({ t: 0 }),

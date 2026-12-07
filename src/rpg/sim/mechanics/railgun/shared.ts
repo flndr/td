@@ -24,14 +24,14 @@ import { CAPS, LIMITS } from '../../rules';
 /* ---------------------------------------------------------------- implementation constants */
 // Every design number is a stat of the sheet. What is left here is how the core draws a line, not a design number.
 
-/** Half-width of a rail for predictions (Lattice Lines, Live Line, Held Line, the aim searches): the core's own
+/** Half-width of a rail for predictions (Lattice, Held Line, the aim searches): the core's own
  *  line width (fight.ts lineHits queries a line at 0.15 tiles plus the enemy's radius). Not a stat: it must match
  *  the core, not be tuned. */
 export const LINE_W = 0.15;
 
 /* ---------------------------------------------------------------- shot flags */
 
-/** A side line of a shot (Twin Rail, Multi-Rail); its rail number k (1..3) is in the two bits below. */
+/** A side line of a shot (Multi-Rail); its rail number k (1..3) is in the two bits below. */
 export const SIDE = shotFlag('railgun.side');
 const SIDE_B0 = shotFlag('railgun.side.b0');
 const SIDE_B1 = shotFlag('railgun.side.b1');
@@ -55,12 +55,8 @@ export function mainSlug(ctx: Ctx<any>, shot: Shot | null): boolean {
 
 /* ---------------------------------------------------------------- per-enemy tags */
 
-// Their time is set at every add from the stat ('railgun.shredTime', 'railgun.exposedTime', 'railgun.sunderTime');
-// the definitions keep the core's default.
-/** Shatter: this tower's armour strip on an enemy (a fraction of its armour; the core sums every shred). */
-export const SHATTER = defineTag({ id: 'railgun.shred', perTower: true, role: 'shred' });
-/** Shatter's second part: +railgun.shatterAmp per stack taken from THIS tower: a mark. */
-export const SHATTER_MARK = defineTag({ id: 'railgun.shatter', perTower: true, role: 'mark' });
+// Their time is set at every add from the stat ('railgun.exposedTime', 'railgun.sunderTime'); the definitions keep
+// the core's default.
 /** Exit Wound: +railgun.exposed damage taken from THIS tower (the text: "from this tower"): a mark. */
 export const EXIT = defineTag({ id: 'railgun.exitWound', perTower: true, role: 'mark' });
 /** Armour Breaker: armour lost "against every tower": one value for every tower (the strongest is kept). */
@@ -116,13 +112,10 @@ export interface Volley {
   time: number;
   index: number;
   lines: Seg[];
-  /** Twin Rail: shots counted, and the side the next twin line goes to (+1 / -1). */
-  twinCount: number;
-  twinSide: number;
-  /** Lattice Lines: enemies that the rails of this shot cross two or more times, by id. */
+  /** Lattice: enemies that the rails of this shot cross two or more times, by id. */
   crossed: Set<number>;
 }
-export const volley = perTower<Volley>(() => ({ time: -1, index: -1, lines: [], twinCount: 0, twinSide: 1, crossed: new Set() }));
+export const volley = perTower<Volley>(() => ({ time: -1, index: -1, lines: [], crossed: new Set() }));
 
 /** The rail a landed or hitting shot flew along: a side line's from the volley record, else the main rail. */
 export function railOf(ctx: Ctx<any>, shot: Shot): Seg {

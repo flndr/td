@@ -1,4 +1,4 @@
-// The Arc's standing links between enemies (Static Link, Death Spark, Tesla Network, Focused Links) and the
+// The Arc's standing links between enemies (the Arc Network: arc.link, Death Spark, arc.teslaNetwork) and the
 // per-tower record of the last bolt (for pairings that need its first target or its damage). Internal to arc/.
 import type { Ctx, Foe, Link, TowerView } from '../../contract';
 import { defineTag } from '../../registry';
@@ -11,7 +11,7 @@ export interface LinkRec {
   link: Link;
   a: Ref;
   b: Ref;
-  /** Damage per second before Focused Links' Lock bonus. */
+  /** Damage per second the link was made with (Death Spark passes it on). */
   base: number;
 }
 
@@ -62,6 +62,6 @@ export function takeLinksOf(t: TowerView, deadId: number): LinkRec[] {
   return out;
 }
 
-/** The last bolt of a tower: its first target and its damage (Focal Tether, Detonation Loop). */
+/** The last bolt of a tower: its first target and its damage (Focal Tether). */
 export interface BoltRec { first: Ref | null; amount: number }
 export const lastBolt = perTower<BoltRec>(() => ({ first: null, amount: 0 }));

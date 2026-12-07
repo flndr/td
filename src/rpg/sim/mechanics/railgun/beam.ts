@@ -1,11 +1,11 @@
-// railgun+beam, Focal Line: "The rails focus on what they have already hit: every enemy a shot pierces gains Lock, and
-// a fully Locked enemy takes more from the next shot." 5 mechanics. The Lock is the Beam mastery's: it fills over
+// railgun+beam, Lock-on Slugs: "Every enemy a slug pierces gains Lock; a fully Locked enemy takes more from this tower."
+// 3 mechanics (the gateway, Held Line, Focal Point). The Lock is the Beam mastery's: it fills over
 // beam.lockTime and what it gives is scaled by beam.lockPower (both read from the sheet). The mastery's own Lock
 // (beam.lock, the tag 'beam.lock') belongs to the tower's current target and fills with time on target; the Beam
 // implementer's SHARED.md asks for a Lock of one's own for per-pierce Lock, kept in a tag of its own and filled at
 // 1 / beam.lockTime per second of Lock: that is the tag below (drawn as the enemy's Lock, view 'lock').
 import type { Ctx, Foe } from '../../contract';
-import { defineMechanic, defineTag, units } from '../../registry';
+import { defineMechanic, defineTag } from '../../registry';
 import { LINE_W, mainSlug, pct, railOf, rangeTiles, roomForZone } from './shared';
 
 /** This tower's per-pierce Lock on an enemy, 0..1 (1 = full). Kept railgun+beam.lockFade after the last add. */
@@ -27,7 +27,7 @@ export function addLock(ctx: Ctx<any>, e: Foe, seconds: number): void {
   if (v >= FULL) ctx.setTag(e, LOCK_MARK, pct(ctx.stat('railgun+beam.lockDamage')) * pct(ctx.stat('beam.lockPower')), fade);
 }
 
-/** Focal Line (the gateway): "Each enemy a shot pierces gains {railgun+beam.lockPerPierce} of Lock; at {beam.lockTime} it is fully Locked and
+/** Lock-on Slugs (the gateway): "Each enemy a shot pierces gains {railgun+beam.lockPerPierce} of Lock; at {beam.lockTime} it is fully Locked and
  *  takes +{railgun+beam.lockDamage} damage from this tower, scaled by Lock strength ({beam.lockPower}). Lock fades
  *  {railgun+beam.lockFade} after the last pierce." Every enemy a slug hits gains lockPerPierce of Lock after the hit (so the
  *  hit that fills it is not yet boosted: "takes more from the NEXT shot"); the bonus is a mark of this tower, on
@@ -36,27 +36,6 @@ export const focus = defineMechanic({
   id: 'railgun+beam.focus',
   hooks: {
     hit(ctx, hit) { if (hit.shot) addLock(ctx, hit.enemy, ctx.stat('railgun+beam.lockPerPierce')); },
-  },
-});
-
-/** Refraction: "A shot that pierces a fully Locked enemy also gives {railgun+beam.refractLock} of Lock to every
- *  enemy within {railgun+beam.refractReach} of the line."
- *  Noted at the hit (before Focal Line adds to it: order -1), given at the landing of that rail to every enemy within
- *  refractReach range units of it that the rail did not hit. */
-export const refraction = defineMechanic<{ armed: boolean }>({
-  id: 'railgun+beam.refraction',
-  order: -1,
-  state: () => ({ armed: false }),
-  hooks: {
-    hit(ctx, hit) { if (hit.shot && railLockFull(ctx, hit.enemy)) ctx.state.armed = true; },
-    land(ctx, L) {
-      if (!ctx.state.armed) return;
-      ctx.state.armed = false;
-      const r = railOf(ctx, L.shot);
-      for (const e of ctx.line(r.x0, r.y0, r.x1, r.y1, units(ctx.stat('railgun+beam.refractReach')))) {
-        if (!L.hits.includes(e)) addLock(ctx, e, ctx.stat('railgun+beam.refractLock'));
-      }
-    },
   },
 });
 
@@ -83,20 +62,6 @@ export const held = defineMechanic({
   },
 });
 
-/** Burn-Through: "An enemy at full Lock ({beam.lockTime} of pierces) no longer slows the shot: it costs no pierce
- *  and no damage, and its armour is ignored." On every rail hit of a fully Locked enemy: Hit.free (the core then
- *  neither counts it against the pierce nor takes the loss) and all armour ignored. */
-export const burnThrough = defineMechanic({
-  id: 'railgun+beam.burnThrough',
-  hooks: {
-    preHit(ctx, hit) {
-      if (!hit.shot || hit.shot.delivery !== 'line' || !railLockFull(ctx, hit.enemy)) return;
-      hit.free = true;
-      hit.armorIgnore = 1;
-    },
-  },
-});
-
 /** Focal Point: "Every shot is aimed through the same lead enemy until it dies." The first target the tower takes
  *  becomes the lead; every shot is aimed through it while it lives and is in range (it wins over Lead Solution:
  *  order -30, the trade-off says the tower no longer picks the line through the most enemies). When it dies or
@@ -119,4 +84,4 @@ export const focalPoint = defineMechanic<{ lead: Foe | null; id: number }>({
   },
 });
 
-export const BEAM = [focus, refraction, held, burnThrough, focalPoint];
+export const BEAM = [focus, held, focalPoint];

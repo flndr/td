@@ -44,7 +44,7 @@ export const charge = defineMechanic<{ group: number; n: number }>({
 
 /** arc.shock: "A discharge stuns the charged enemy for {arc.shockTime}s." Every Arc discharge of this tower: the
  *  hit of cause 'discharge' named 'arc.charge' (arc.charge's, Runaway Current's and any pairing's discharge() call).
- *  Other stored-energy hits (the Beam's Capacitor pulses, Snap Line) are not Arc discharges. */
+ *  Other stored-energy hits (the Beam's Capacitor pulses) are not Arc discharges. */
 export const shock = defineMechanic({
   id: 'arc.shock',
   listens: ['discharge'],
@@ -81,10 +81,10 @@ export const chainReaction = defineMechanic({
   },
 });
 
-/** arc.capacitor (Capacitor Burst): "Discharges are rare and violent: {arc.chargeMax} charge, {arc.discharge}%
- *  damage, {arc.jumps} jumps, and a stun of {arc.shockTime}s." The numbers are the keystone's mods (read by
- *  arc.charge and arc.shock, which the keystone also grants). What this mechanic adds: the stored charge on the
- *  current target is shown on the tower's charge meter, so the player sees the burst coming. */
+/** arc.capacitor (Capacitor Burst): "The tower shows the charge stored on its target." Its numbers are read by
+ *  arc.charge and arc.shock. What this mechanic adds: the stored charge on the current target is shown on the
+ *  tower's charge meter, so the player sees the burst coming. No Arc node grants it now (s:arc is its gateway
+ *  only); kept for the pairings x:<other>+arc until the lead's cleanup. */
 export const capacitor = defineMechanic({
   id: 'arc.capacitor',
   hooks: {

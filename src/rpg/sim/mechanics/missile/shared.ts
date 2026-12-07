@@ -20,8 +20,8 @@ export const MARK_ONLY = 1e-6;
 
 /* ---------------------------------------------------------------- shot flags */
 
-/** Pod missiles (missile.pods) and ripple missiles (missile.ripple): the "secondary" missiles that Needle Pods and
- *  Bursting Pods extend the pairings to. */
+/** Pod missiles (missile.pods) and ripple missiles (missile.ripple): the launcher's extra missiles (the second
+ *  explosion of missile+cannon and Orbital Strike leave them out). */
 export const POD = shotFlag('missile.pod');
 export const RIPPLE = shotFlag('missile.ripple');
 /** An attack that has turned to a new target in a way the core's re-target count does not show (a seeking slug
@@ -110,8 +110,7 @@ const POD_SIZE = 0.55;
 
 /**
  * Launches a pod or ripple missile from the tower at `target`: a homing missile with `share` of the main missile's
- * damage that carries what makes a missile a missile on this tower: Pursuit Logic's turns, the Seeker's fly-ons,
- * and with Needle Pods the Piercing Pursuit of missile+railgun (or Rail Launch's sweep). Its hits have cause
+ * damage that carries what makes a missile a missile on this tower: the Seeker's fly-ons. Its hits have cause
  * 'projectile'; the warhead, marks, Long Flight, Penetrator and the Lock lens treat them as missiles.
  */
 export function launchMissile(ctx: Ctx<any>, main: Shot, target: Foe, share: number, flag: ShotFlag, look: string): void {
@@ -119,22 +118,8 @@ export function launchMissile(ctx: Ctx<any>, main: Shot, target: Foe, share: num
     kind: 'missile', delivery: 'homing', homing: true, look, target, damage: main.damage * share,
     speed: main.speed, crit: 'roll', size: POD_SIZE * main.size, flags: [flag], cause: 'projectile',
   };
-  if (ctx.has('missile.retarget')) { spec.retargets = capTurns(ctx.stat('missile.retargets')); spec.reach = rangeTiles(ctx); }
   let carry = 0;
   if (ctx.has('missile.hunt')) { carry += ctx.stat('missile.hunts'); spec.carryReach = rangeTiles(ctx); spec.carryShare = 1; }
-  if (ctx.has('missile+railgun.needlePods')) {
-    const keep = Math.max(0, 1 - ctx.stat('railgun.passLoss') / 100);
-    if (ctx.has('missile+railgun.railLaunch')) {
-      spec.sweep = true;
-      spec.pierce = railPierces(ctx, ctx.tower.x, ctx.tower.y, target);
-      spec.pierceLoss = 1 - keep;
-    } else if (ctx.has('missile+railgun.pursuit')) {
-      carry += ctx.stat('railgun.passes');
-      spec.carryOnHit = true;
-      spec.carryShare = keep;
-      spec.carryReach = Math.max(spec.carryReach ?? 0, units(ctx.stat('missile+railgun.reach')));
-    }
-  }
   if (carry > 0) spec.carry = capTurns(carry);
   ctx.launch(spec);
 }

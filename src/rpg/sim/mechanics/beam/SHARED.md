@@ -4,6 +4,12 @@ Owner: the Beam mechanic implementer. Code: `src/rpg/sim/mechanics/beam/lock.ts`
 `tests/rpg_sim_beam.test.ts`, "Beam mastery: the shared Lock" (runs on all five other primaries). The ids and
 function names below are stable.
 
+Lanes rebuild (concept/docs/TOWER_RPG_LANES.md): `s:beam` is only its gateway now ("Lock-on", grants `beam.lock`).
+The nodes named below (Residual Lock, Concentrate, Singularity Lens, Split Focus, Overfocus, Lock Mark, Lock Heat)
+are gone; their stats and mechanics stay in the data and in `lock.ts` for this round, so a pairing may still move
+`beam.lockKeep`, `beam.lockPower` ... with its own mods or grant those mechanics. The lead removes what no pairing
+uses once all five conversions are in.
+
 ## What the Lock is
 
 - `beam.lock` (the s:beam gateway) is on every tower with the Beam mastery, whatever its primary.

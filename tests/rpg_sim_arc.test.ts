@@ -1,7 +1,7 @@
-// The Arc's mechanics (src/rpg/sim/mechanics/arc): the Arc mastery s:arc (charge, discharge, jumps, shock,
-// conduction, Runaway Current, Capacitor Burst) on all six attacks, the primary tree p:arc, and the five pairings
-// arc+cannon, arc+beam, arc+gunner, arc+missile, arc+railgun. Every tower is built through the model (buy,
-// pickSecondary); every expected number is read from its sheet.
+// The Arc's mechanics (src/rpg/sim/mechanics/arc): the Arc mastery's charge and discharge on the other attacks,
+// the primary tree p:arc (lanes, the three forms and their upgrades), and the five pairings arc+cannon, arc+beam,
+// arc+gunner, arc+missile, arc+railgun (lane, two synergies, their bars). Every tower is built through the model
+// (buy, pickSecondary); every expected number is read from its sheet or from the data (modOf).
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,8 +9,9 @@ import {
   coverage, createTestFight, defineMechanic, units, type FightEvent, type FightTest, type MechanicImpl, type TowerView,
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
-import { WEAPONS } from '../src/rpg/data';
+import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { MECHANICS as ARC } from '../src/rpg/sim/mechanics/arc';
+import { MECHANICS as GUNNER } from '../src/rpg/sim/mechanics/gunner';
 import { chargeOf } from '../src/rpg/sim/mechanics/arc/shared';
 
 /* ---------------------------------------------------------------- helpers */
@@ -59,8 +60,12 @@ function crowd(f: FightTest, d: number, n: number, gap = 0.35, hp = 1e12) {
 /** A number a node's rank writes into a stat (the data's own value, so a balance pass never breaks a test). */
 function modOf(nodeId: string, rank: number, stat: string): number {
   const w = WEAPONS.arc;
-  const n = [...w.primary, ...w.secondary.nodes].find((x) => x.id === nodeId)!;
-  return n.ranks[rank - 1].mods!.find((m) => m.stat === stat)!.value;
+  const pairs = Object.values(PAIRS).filter((p) => p?.primary === 'arc').flatMap((p) => p!.nodes);
+  const n = [...w.primary, ...w.secondary.nodes, ...pairs].find((x) => x.id === nodeId);
+  if (!n) throw new Error(`no node ${nodeId}`);
+  const m = n.ranks[rank - 1].mods?.find((x) => x.stat === stat);
+  if (!m) throw new Error(`${nodeId} rank ${rank} has no mod on ${stat}`);
+  return m.value;
 }
 
 /* ---------------------------------------------------------------- the Arc mastery s:arc */
@@ -155,97 +160,14 @@ describe('s:arc: charge and discharge', () => {
   });
 });
 
-describe('s:arc: the other mechanics', () => {
-  test('arc.shock: discharges stun the charged enemy for arc.shockTime', () => {
-    const { f, t } = build('gunner', { secondary: 'arc', nodes: ['s:arc/static-build-up', 's:arc/shock'] });
-    expect(t.sheet.has['arc.shock']).toBe(true);
-    const { target } = crowd(f, 12, 2);
-    const evs = collect(f, 60 * 4);
-    const stuns = evs.filter((e) => e.type === 'stun' && e.enemy === target.id);
-    expect(stuns.length).toBeGreaterThan(0);
-    expect(near(stuns[0].amount, t.sheet.stats['arc.shockTime'])).toBe(true);
-    const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
-    // every stun comes with a discharge (a brute is immune for 0.8 s after a stun, so not every discharge stuns)
-    for (const st of stuns) expect(dis.some((d) => d.time === st.time)).toBe(true);
-  });
-
-  test("arc.shock: only Arc discharges stun, not another mechanic's stored-energy hits (the Beam's Capacitor pulses)", () => {
-    // Local stand-in with the id of the Beam's root mechanic: every beam tick also deals a hit of cause 'discharge'
-    // named 'beam.capacitor', as the Beam's Capacitor pulses do.
-    const pulse = defineMechanic({
-      id: 'beam.focus', makes: 'discharge',
-      hooks: { hit(ctx, hit) { ctx.damage(hit.enemy, 1, { cause: 'discharge', name: 'beam.capacitor' }); } },
-    });
-    const { f, t } = build('beam', { secondary: 'arc', nodes: ['s:arc/static-build-up', 's:arc/shock'], extra: [pulse] });
-    expect(t.sheet.has['arc.shock']).toBe(true);
-    const { target } = crowd(f, 12, 2);
-    const evs = collect(f, 60 * 3);
-    expect(hits(evs).some((e) => e.cause === 'discharge' && e.name === 'beam.capacitor')).toBe(true);
-    expect(evs.some((e) => e.type === 'stun' && e.enemy === target.id)).toBe(false);   // no Arc discharge in 3 s
-  });
-
-  test('arc.conduction: each jump leaves arc.conductShare of a hit\'s charge; alone it never discharges an enemy', () => {
-    const { f, t } = build('gunner', { secondary: 'arc', nodes: ['s:arc/strong-current', 's:arc/conduction'] });
-    const s = t.sheet.stats;
-    const { target, others } = crowd(f, 12, 2);
-    const evs: FightEvent[] = [];
-    let seen = false;
-    for (let k = 0; k < 60 * 12; k++) {
-      collect(f, 1, evs);
-      if (!seen && evs.some((e) => e.type === 'chain' && e.name === 'arc.charge')) {
-        seen = true;
-        const reached = evs.filter((e) => e.type === 'chain' && e.name === 'arc.charge').map((e) => e.enemy);
-        collect(f, 1, evs);                                     // EnemyView.charge is refreshed at the next tick
-        // per jump: chargePerHit x conductShare
-        for (const id of reached) expect(near(chargeOfView(f, t, id), s['arc.chargePerHit'] * s['arc.conductShare'] / 100)).toBe(true);
-      }
-    }
-    expect(seen).toBe(true);
-    // the neighbours are never hit by bullets: without Runaway Current they never discharge
-    expect(hits(evs).some((e) => e.cause === 'discharge' && others.some((o) => o.id === e.enemy))).toBe(false);
-    expect(hits(evs).some((e) => e.cause === 'discharge' && e.enemy === target.id)).toBe(true);
-  });
-
-  test('arc.chainReaction (Runaway Current): a jump that fills an enemy discharges it at once, at most arc.cascadeDepth in a row', () => {
-    const { f, t } = build('gunner', { level: 12, secondary: 'arc', nodes: [...times(2, 's:arc/strong-current'), 's:arc/conduction', 's:arc/runaway-current'] });
-    const s = t.sheet.stats;
-    expect(t.sheet.has['arc.chainReaction']).toBe(true);
-    expect(s['arc.cascadeDepth']).toBe(3);
-    const { others } = crowd(f, 12, 6, 0.3);
-    const evs = collect(f, 60 * 25);
-    const dis = hits(evs).filter((e) => e.cause === 'discharge');
-    expect(dis.some((e) => others.some((o) => o.id === e.enemy))).toBe(true);
-    const perTick = new Map<number, number>();
-    for (const d of dis) perTick.set(d.time, (perTick.get(d.time) ?? 0) + 1);
-    expect(Math.max(...perTick.values())).toBeLessThanOrEqual(1 + s['arc.cascadeDepth']);
-    for (const d of dis) expect(near(d.amount, s.damage * s['arc.discharge'] / 100)).toBe(true);
-  });
-
-  test('arc.capacitor: twice the charge, x2.2 discharge, +2 jumps, stun; the tower shows the stored charge', () => {
-    const { f, t } = build('gunner', { level: 12, secondary: 'arc', nodes: [...times(3, 's:arc/static-build-up'), 's:arc/heavy-discharge', 's:arc/capacitor-burst'] });
-    const s = t.sheet.stats;
-    expect(t.sheet.has['arc.capacitor'] && t.sheet.has['arc.shock']).toBe(true);
-    expect(s['arc.chargeMax']).toBe(200);
-    const { target } = crowd(f, 12, 4);
-    collect(f, 30);
-    expect(t.charge).toBeGreaterThan(0);
-    expect(near(t.charge, chargeOfView(f, t, target.id) / s['arc.chargeMax'])).toBe(true);
-    const evs = collect(f, 60 * 4);
-    const dis = hits(evs).filter((e) => e.cause === 'discharge' && e.enemy === target.id);
-    expect(dis.length).toBeGreaterThan(0);
-    expect(near(dis[0].amount, s.damage * s['arc.discharge'] / 100)).toBe(true);
-    const stun = evs.find((e) => e.type === 'stun' && e.enemy === target.id)!;
-    expect(near(stun.amount, s['arc.shockTime'])).toBe(true);
-    const first = dis[0].time;
-    expect(evs.filter((e) => e.type === 'chain' && e.name === 'arc.charge' && e.time === first).length).toBe(Math.min(4, s['arc.jumps']));
-  });
-});
-
 /* ---------------------------------------------------------------- the primary tree p:arc */
 
 /** Events of one tick grouped: the attack hits and what followed in the same tick. */
 const at = (evs: FightEvent[], time: number) => evs.filter((e) => e.time === time);
 const attackHits = (evs: FightEvent[]) => hits(evs).filter((e) => e.cause === 'attack');
+const boltJumps = (evs: FightEvent[], time: number) => at(evs, time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
+/** A form (or synergy) and what follows, bought at level 40 (each entry once per rank). */
+const L = 40;
 
 describe('p:arc', () => {
   test('arc.chain: the bolt jumps arc.chainJumps times to the nearest new enemies, each with arc.chainShare of the hit', () => {
@@ -256,7 +178,7 @@ describe('p:arc', () => {
     const atts = attackHits(evs).filter((e) => e.enemy === target.id);
     expect(atts.length).toBeGreaterThan(3);
     for (const a of atts) {
-      const js = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
+      const js = boltJumps(evs, a.time);
       expect(js.length).toBe(s['arc.chainJumps']);
       expect(js[0].enemy).toBe(others[0].id);                  // nearest first, then on from there
       expect(js[1].enemy).toBe(others[1].id);
@@ -278,11 +200,65 @@ describe('p:arc', () => {
     expect(js.length).toBeGreaterThanOrEqual(2);
   });
 
-  test('arc.fork: jumps fork with arc.forkChance', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/conductive-air', 'p:arc/extra-jump', 'p:arc/forking-bolt', 'p:arc/forking-bolt'] });
+  test('lanes Speed and Reach: fire rate and range by their steps', () => {
+    const s = build('arc', { level: L, nodes: [...times(10, 'p:arc/speed'), ...times(4, 'p:arc/reach')] }).t.sheet.stats;
+    expect(near(s.rate, WEAPONS.arc.base.rate * (1 + modOf('p:arc/speed', 10, 'rate') / 100))).toBe(true);
+    expect(near(s.range, WEAPONS.arc.base.range * (1 + modOf('p:arc/reach', 4, 'range') / 100))).toBe(true);
+  });
+
+  test('lane Spread: more jumps and more jump damage, every step', () => {
+    const base = build('arc', { level: L }).t.sheet.stats;
+    let last = { jumps: base['arc.chainJumps'], share: base['arc.chainShare'] };
+    for (let r = 1; r <= 10; r++) {
+      const s = build('arc', { level: L, nodes: times(r, 'p:arc/spread') }).t.sheet.stats;
+      expect(s['arc.chainJumps']).toBe(base['arc.chainJumps'] + modOf('p:arc/spread', r, 'arc.chainJumps'));
+      expect(s['arc.chainShare']).toBe(base['arc.chainShare'] + modOf('p:arc/spread', r, 'arc.chainShare'));
+      expect(s['arc.chainJumps'] > last.jumps || s['arc.chainShare'] > last.share).toBe(true);    // every step is felt
+      last = { jumps: s['arc.chainJumps'], share: s['arc.chainShare'] };
+    }
+    // in the fight: a bolt with Spread 4 jumps to as many enemies as the sheet says, each with the sheet's share
+    const { f, t } = build('arc', { level: L, nodes: times(4, 'p:arc/spread') });
+    const s = t.sheet.stats;
+    const { target } = crowd(f, 12, 8, 0.3);
+    const evs = collect(f, 60);
+    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    const js = boltJumps(evs, a.time);
+    expect(js.length).toBe(s['arc.chainJumps']);
+    for (const j of js) expect(near(j.amount, a.amount * s['arc.chainShare'] / 100)).toBe(true);
+  });
+
+  test('every form works on a tower that bought nothing else', () => {
+    for (const [form, mechs] of [
+      ['p:arc/chain-lightning', ['arc.chainLightning']],
+      ['p:arc/high-voltage', ['arc.stun', 'arc.highVoltage']],
+      ['p:arc/tesla-network', ['arc.link', 'arc.teslaNetwork']],
+    ] as const) {
+      const { f, t } = build('arc', { level: 12, nodes: [form] });
+      for (const m of mechs) expect(t.sheet.has[m]).toBe(true);
+      crowd(f, 12, 4, 0.3);
+      collect(f, 60 * 2);
+      expect(f.towers.find((x) => x.id === t.id)!.dealt).toBeGreaterThan(0);
+    }
+    expect(build('arc', { level: 12, nodes: ['p:arc/tesla-network'] }).t.sheet.stats['arc.linkMax']).toBe(modOf('p:arc/tesla-network', 1, 'arc.linkMax'));
+  });
+
+  test('arc.chainLightning: Chain Lightning alone; each jump deals arc.chainGrowth of the hit more than the one before', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/chain-lightning'] });
+    const s = t.sheet.stats;
+    expect(s['arc.chainJumps']).toBe(WEAPONS.arc.base['arc.chainJumps'] + modOf('p:arc/chain-lightning', 1, 'arc.chainJumps'));
+    const { target } = crowd(f, 12, 8, 0.3);
+    const evs = collect(f, 60);
+    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    const js = boltJumps(evs, a.time);
+    expect(js.length).toBe(s['arc.chainJumps']);
+    js.forEach((j, k) => expect(near(j.amount, a.amount * (s['arc.chainShare'] + s['arc.chainGrowth'] * k) / 100)).toBe(true));
+  });
+
+  test('Forking Bolt (arc.fork): jumps fork with arc.forkChance', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/chain-lightning', ...times(2, 'p:arc/forking-bolt')] });
     const p = t.sheet.stats['arc.forkChance'];
     expect(p).toBe(modOf('p:arc/forking-bolt', 2, 'arc.forkChance'));
-    crowd(f, 12, 8, 0.25);
+    crowd(f, 12, 12, 0.25);
     const evs = collect(f, 60 * 6);
     const bolts = evs.filter((e) => e.type === 'fire').length;
     const segs = evs.filter((e) => e.type === 'chain' && e.name === 'arc.chain').length;
@@ -291,98 +267,35 @@ describe('p:arc', () => {
     expect(extra).toBeLessThan(bolts * t.sheet.stats['arc.chainJumps'] * p / 100 * 1.5);
   });
 
-  test('arc.rebound: with no new enemy in reach the jump returns with arc.reboundShare of its damage', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/conductive-air', 'p:arc/sustained-current', 'p:arc/rebound'] });
+  test('Rebound (arc.rebound): an enemy alone in reach takes the leftover jumps itself, each with arc.reboundShare of the jump', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/chain-lightning', ...times(3, 'p:arc/rebound')] });
     const s = t.sheet.stats;
-    const tgt = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    const o = f.spawn('mite', { d: 12.2, hp: 1e12, speed: 0, armor: 0 });
-    const evs = collect(f, 60);
-    const a = attackHits(evs).find((e) => e.enemy === tgt.id)!;
-    const js = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
-    expect(js.length).toBe(2);
-    expect(js[0].enemy).toBe(o.id);
-    expect(near(js[0].amount, a.amount * s['arc.chainShare'] / 100)).toBe(true);
-    expect(js[1].enemy).toBe(tgt.id);                          // back to the bolt's target
-    expect(near(js[1].amount, a.amount * s['arc.chainShare'] / 100 * s['arc.reboundShare'] / 100)).toBe(true);
-  });
-
-  test('arc.rebound: an enemy alone in reach takes the leftover jumps itself, each with arc.reboundShare of the jump', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/conductive-air', 'p:arc/sustained-current', 'p:arc/rebound'] });
-    const s = t.sheet.stats;
+    expect(s['arc.reboundShare']).toBe(modOf('p:arc/rebound', 3, 'arc.reboundShare'));
     const tgt = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 60);
     const a = attackHits(evs).find((e) => e.enemy === tgt.id)!;
     const js = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain' && e.cause === 'chain');
     expect(js.length).toBe(s['arc.chainJumps']);
-    for (const j of js) {
+    js.forEach((j, k) => {
       expect(j.enemy).toBe(tgt.id);
-      expect(near(j.amount, a.amount * s['arc.chainShare'] / 100 * s['arc.reboundShare'] / 100)).toBe(true);
-    }
+      expect(near(j.amount, a.amount * (s['arc.chainShare'] + s['arc.chainGrowth'] * k) / 100 * s['arc.reboundShare'] / 100)).toBe(true);
+    });
   });
 
-  test('arc.rebound leaves the sheet with Pursuit Lock (the keystone revokes it)', () => {
-    const nodes = [...P_CHAIN_NET, ...S_FILL.missile, ...X_FILL.missile, 'p:arc/rebound'];
-    const { t } = build('arc', { level: 30, secondary: 'missile', nodes });
-    expect(t.sheet.has['arc.rebound']).toBe(true);
-    const { t: t2 } = build('arc', { level: 30, secondary: 'missile', nodes: [...nodes, 'x:arc+missile/pursuit-lock'] });
-    expect(t2.sheet.has['arc.rebound']).toBeFalsy();
+  test('Rebound leaves the sheet with Pursuit Lock (the synergy revokes it)', () => {
+    const nodes = ['p:arc/chain-lightning', 'p:arc/rebound'];
+    expect(build('arc', { level: L, secondary: 'missile', nodes }).t.sheet.has['arc.rebound']).toBe(true);
+    expect(build('arc', { level: L, secondary: 'missile', nodes: [...nodes, 'x:arc+missile/pursuit-lock'] }).t.sheet.has['arc.rebound']).toBeFalsy();
   });
 
-  test('arc.chainLightning: each jump deals arc.chainGrowth of the hit more than the one before', () => {
-    const nodes = [...times(3, 'p:arc/conductive-air'), ...times(2, 'p:arc/extra-jump'), 'p:arc/sustained-current', 'p:arc/chain-lightning'];
-    const { f, t } = build('arc', { level: 13, nodes });
-    const s = t.sheet.stats;
-    expect(t.sheet.has['arc.chainLightning']).toBe(true);
-    expect(s['arc.chainJumps']).toBe(7);
-    const { target } = crowd(f, 12, 8, 0.3);
-    const evs = collect(f, 60);
-    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
-    const js = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
-    expect(js.length).toBe(7);
-    js.forEach((j, k) => expect(near(j.amount, a.amount * (s['arc.chainShare'] + s['arc.chainGrowth'] * k) / 100)).toBe(true));
+  test('Sustained Current: jump damage by its ranks', () => {
+    const s0 = build('arc', { level: L, nodes: ['p:arc/chain-lightning'] }).t.sheet.stats;
+    const s = build('arc', { level: L, nodes: ['p:arc/chain-lightning', ...times(3, 'p:arc/sustained-current')] }).t.sheet.stats;
+    expect(s['arc.chainShare']).toBe(s0['arc.chainShare'] + modOf('p:arc/sustained-current', 3, 'arc.chainShare'));
   });
 
-  test('arc.stun: hits stun with arc.stunChance for arc.stunTime', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/step-up-coils', 'p:arc/stunning-shock', 'p:arc/stunning-shock'] });
-    const s = t.sheet.stats;
-    crowd(f, 12, 2);
-    const evs = collect(f, 60 * 10);
-    const stuns = evs.filter((e) => e.type === 'stun');
-    expect(stuns.length).toBeGreaterThan(3);
-    expect(stuns.every((e) => near(e.amount, s['arc.stunTime']) || near(e.amount, s['arc.stunTime'] * 1))).toBe(true);
-  });
-
-  test('arc.overload: every arc.overloadEvery-th bolt deals x arc.overloadMult (jumps too) and stuns its target', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/step-up-coils', 'p:arc/stunning-shock', 'p:arc/overload'] });
-    const s = t.sheet.stats;
-    const { target } = crowd(f, 12, 2);
-    const evs = collect(f, 60 * 6);
-    const fires = evs.filter((e) => e.type === 'fire');
-    const over = fires.filter((e) => e.name === 'arc.overload');
-    expect(over.length).toBe(Math.floor(fires.length / s['arc.overloadEvery']));
-    for (const o of over) {
-      const a = attackHits(evs).find((e) => e.time === o.time && e.enemy === target.id)!;
-      expect(near(a.amount, s.damage * s['arc.overloadMult']) || near(a.amount, s.damage * s['arc.overloadMult'] * s.critMult)).toBe(true);
-      const js = at(evs, o.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
-      expect(near(js[0].amount, a.amount * s['arc.chainShare'] / 100)).toBe(true);
-    }
-    expect(evs.some((e) => e.type === 'stun' && e.enemy === target.id && over.some((o) => o.time === e.time))).toBe(true);
-  });
-
-  test('arc.ionizeMark: the first target takes +arc.ionize damage from this tower', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/step-up-coils', 'p:arc/spark-gap', 'p:arc/ionize'] });
-    const s = t.sheet.stats;
-    const { target } = crowd(f, 12, 2);
-    const evs = collect(f, 60 * 3);
-    expect(evs.some((e) => e.type === 'mark' && e.name === 'arc.ionizeMark' && near(e.amount, s['arc.ionize'] / 100))).toBe(true);
-    const atts = attackHits(evs).filter((e) => e.enemy === target.id).map((e) => e.type === 'crit' ? e.amount / s.critMult : e.amount);
-    expect(near(atts[0], s.damage)).toBe(true);                              // the first bolt: not marked yet
-    for (const a of atts.slice(1)) expect(near(a, s.damage * (1 + s['arc.ionize'] / 100))).toBe(true);
-  });
-
-  test('arc.highVoltage: hits on a stunned enemy deal +arc.hvStunned', () => {
-    const nodes = [...times(3, 'p:arc/step-up-coils'), 'p:arc/stunning-shock', ...times(3, 'p:arc/spark-gap'), 'p:arc/high-voltage'];
-    const { f, t } = build('arc', { level: 13, nodes });
+  test('High Voltage alone: hits on a stunned enemy deal +arc.hvStunned', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage'] });
     const s = t.sheet.stats;
     expect(t.sheet.has['arc.highVoltage'] && t.sheet.has['arc.stun']).toBe(true);
     const target = f.spawn('mite', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
@@ -394,13 +307,60 @@ describe('p:arc', () => {
     }
     expect(amounts.length).toBeGreaterThan(5);
     for (const a of amounts) expect(near(a, s.damage)).toBe(true);
-    void t;
   });
 
-  test('arc.link: jumps leave links that hurt both ends (arc.linkDamage per second) for arc.linkTime, at most arc.linkMax', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/long-arc', 'p:arc/static-link'] });
+  test('Stunning Shock (arc.stun): hits stun with arc.stunChance for arc.stunTime', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage', ...times(2, 'p:arc/stunning-shock')] });
     const s = t.sheet.stats;
-    crowd(f, 12, 6, 0.3);
+    expect(s['arc.stunChance']).toBe(modOf('p:arc/high-voltage', 1, 'arc.stunChance') + modOf('p:arc/stunning-shock', 2, 'arc.stunChance'));
+    crowd(f, 12, 2);
+    const evs = collect(f, 60 * 10);
+    const stuns = evs.filter((e) => e.type === 'stun');
+    expect(stuns.length).toBeGreaterThan(3);
+    expect(stuns.every((e) => near(e.amount, s['arc.stunTime']))).toBe(true);
+  });
+
+  test('Overload (arc.overload): every arc.overloadEvery-th bolt deals x arc.overloadMult (jumps too) and stuns its target', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage', ...times(2, 'p:arc/overload')] });
+    const s = t.sheet.stats;
+    expect(s['arc.overloadMult']).toBe(modOf('p:arc/overload', 2, 'arc.overloadMult'));
+    const { target } = crowd(f, 12, 2);
+    const evs = collect(f, 60 * 8);
+    const fires = evs.filter((e) => e.type === 'fire');
+    const over = fires.filter((e) => e.name === 'arc.overload');
+    expect(over.length).toBeGreaterThan(0);
+    expect(over.length).toBe(Math.floor(fires.length / s['arc.overloadEvery']));
+    const hv = 1 + s['arc.hvStunned'] / 100;
+    for (const o of over) {
+      const a = attackHits(evs).find((e) => e.time === o.time && e.enemy === target.id)!;
+      const plain = a.type === 'crit' ? a.amount / s.critMult : a.amount;
+      expect(near(plain, s.damage * s['arc.overloadMult']) || near(plain, s.damage * s['arc.overloadMult'] * hv)).toBe(true);
+      const js = boltJumps(evs, o.time);
+      expect(js.length).toBeGreaterThan(0);
+      const jump = js[0].amount / (a.amount * s['arc.chainShare'] / 100);
+      expect(near(jump, 1) || near(jump, hv) || near(jump, 1 / hv)).toBe(true);
+    }
+    expect(evs.some((e) => e.type === 'stun' && e.enemy === target.id && over.some((o) => o.time === e.time))).toBe(true);
+  });
+
+  test('Ionize (arc.ionizeMark): the first target takes +arc.ionize damage from this tower', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage', ...times(3, 'p:arc/ionize')] });
+    const s = t.sheet.stats;
+    expect(s['arc.ionize']).toBe(modOf('p:arc/ionize', 3, 'arc.ionize'));
+    const { target } = crowd(f, 12, 2);
+    const evs = collect(f, 60 * 3);
+    expect(evs.some((e) => e.type === 'mark' && e.name === 'arc.ionizeMark' && near(e.amount, s['arc.ionize'] / 100))).toBe(true);
+    const hv = 1 + s['arc.hvStunned'] / 100, ion = 1 + s['arc.ionize'] / 100;
+    const atts = attackHits(evs).filter((e) => e.enemy === target.id).map((e) => e.type === 'crit' ? e.amount / s.critMult : e.amount);
+    expect(near(atts[0], s.damage)).toBe(true);                              // the first bolt: not marked yet
+    expect(atts.length).toBeGreaterThan(2);
+    for (const a of atts.slice(1)) expect(near(a, s.damage * ion) || near(a, s.damage * ion * hv)).toBe(true);
+  });
+
+  test('arc.link (the Arc Network): jumps leave links that hurt both ends (arc.linkDamage per second), at most arc.linkMax', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/tesla-network'] });
+    const s = t.sheet.stats;
+    crowd(f, 12, 10, 0.3);
     const evs = collect(f, 60 * 3);
     const links = f.links.filter((l) => l.kind === 'link');
     expect(links.length).toBeGreaterThan(0);
@@ -408,74 +368,64 @@ describe('p:arc', () => {
     const lh = hits(evs).filter((e) => e.cause === 'link' && e.name === 'arc.link');
     expect(lh.length).toBeGreaterThan(0);
     for (const h of lh) expect(near(h.amount, s.damage * s['arc.linkDamage'] / 100 * 0.25)).toBe(true);
-    // stop firing: links fade after arc.linkTime
     f.sell(t.id);
     f.step();
     expect(f.links.filter((l) => l.kind === 'link').length).toBe(0);
   });
 
-  test('arc.deathSpark: a linked enemy that dies passes its links on and a spark of arc.sparkShare strikes', () => {
-    const { f, t } = build('arc', { level: 8, nodes: ['p:arc/long-arc', 'p:arc/static-link', 'p:arc/lingering-charge', 'p:arc/death-spark'] });
+  test('arc.teslaNetwork: links do not fade while both ends are in range', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/tesla-network'] });
     const s = t.sheet.stats;
+    crowd(f, 12, 6, 0.3);
+    collect(f, 30);
+    const ids = f.links.filter((l) => l.kind === 'link').map((l) => l.id);
+    expect(ids.length).toBeGreaterThan(0);
+    collect(f, Math.round(60 * s['arc.linkTime'] * 3));
+    expect(f.links.some((l) => l.id === ids[0])).toBe(true);
+  });
+
+  test('Death Spark (arc.deathSpark): a linked enemy that dies passes its links on and a spark of arc.sparkShare strikes', () => {
+    const { f, t } = build('arc', { level: L, nodes: ['p:arc/tesla-network', 'p:arc/death-spark'] });
+    const s = t.sheet.stats;
+    expect(s['arc.sparkShare']).toBe(modOf('p:arc/death-spark', 1, 'arc.sparkShare'));
     const { others } = crowd(f, 12, 4, 0.3);
     collect(f, 40);
     const victim = others[0];
-    const l0 = f.links.filter((l) => l.kind === 'link' && (l.a === victim.id || l.b === victim.id));
-    expect(l0.length).toBeGreaterThan(0);
+    expect(f.links.some((l) => l.kind === 'link' && (l.a === victim.id || l.b === victim.id))).toBe(true);
     (victim as { hp: number }).hp = 0.001;
     const evs = collect(f, 40);
-    const spark = hits(evs).find((e) => e.name === 'arc.deathSpark')!;
+    const spark = hits(evs).find((e) => e.name === 'arc.deathSpark' && e.cause === 'chain')!;    // the passed links hurt too
     expect(spark).toBeDefined();
     expect(near(spark.amount, s.damage * s['arc.sparkShare'] / 100)).toBe(true);
     expect(f.links.some((l) => l.kind === 'link' && (l.a === spark.enemy || l.b === spark.enemy))).toBe(true);
   });
 
-  test('arc.teslaNetwork: links do not fade while both ends are in range', () => {
-    const nodes = [...times(3, 'p:arc/long-arc'), 'p:arc/static-link', ...times(3, 'p:arc/quick-recharge'), 'p:arc/tesla-network'];
-    const { f, t } = build('arc', { level: 13, nodes });
-    const s = t.sheet.stats;
-    expect(s['arc.linkMax']).toBe(8);
-    crowd(f, 12, 6, 0.3);
-    collect(f, 30);
-    const ids = f.links.filter((l) => l.kind === 'link').map((l) => l.id);
-    expect(ids.length).toBeGreaterThan(0);
-    // stop the bolts from refreshing them: a tower with no target cannot fire. Here: let 3 x linkTime pass while
-    // the tower keeps firing at the same few enemies; the first links still stand.
-    collect(f, Math.round(60 * s['arc.linkTime'] * 3));
-    expect(f.links.some((l) => l.id === ids[0])).toBe(true);
+  test('Lingering Charge and More Links: link numbers by their ranks', () => {
+    const s0 = build('arc', { level: L, nodes: ['p:arc/tesla-network'] }).t.sheet.stats;
+    const s = build('arc', { level: L, nodes: ['p:arc/tesla-network', ...times(2, 'p:arc/lingering-charge'), ...times(3, 'p:arc/more-links')] }).t.sheet.stats;
+    expect(s['arc.linkTime']).toBe(s0['arc.linkTime'] + modOf('p:arc/lingering-charge', 2, 'arc.linkTime'));
+    expect(s['arc.linkDamage']).toBe(s0['arc.linkDamage'] + modOf('p:arc/lingering-charge', 2, 'arc.linkDamage'));
+    expect(s['arc.linkMax']).toBe(s0['arc.linkMax'] + modOf('p:arc/more-links', 3, 'arc.linkMax'));
   });
 });
 
 /* ---------------------------------------------------------------- the pairings arc+<other> */
 
 type Other = 'cannon' | 'beam' | 'gunner' | 'missile' | 'railgun';
-/** 10 points in p:arc: 6 in Chaining, 4 in Voltage (or Network), so every row-0 hybrid of that path is open. */
-const P_CHAIN_VOLT = [...times(3, 'p:arc/conductive-air'), ...times(3, 'p:arc/sustained-current'), ...times(3, 'p:arc/step-up-coils'), 'p:arc/spark-gap'];
-const P_CHAIN_NET = [...times(3, 'p:arc/conductive-air'), ...times(3, 'p:arc/sustained-current'), ...times(3, 'p:arc/long-arc'), 'p:arc/quick-recharge'];
-/** 4 more points in the secondary tree (6 with the gateway). */
-const S_FILL: Record<Other, string[]> = {
-  cannon: [...times(3, 's:cannon/payload'), 's:cannon/wide-charges'],
-  beam: [...times(2, 's:beam/quick-lock'), ...times(2, 's:beam/concentrate')],
-  gunner: [...times(3, 's:gunner/quick-cycle'), 's:gunner/wind-up'],
-  missile: [...times(2, 's:missile/redirect'), ...times(2, 's:missile/long-pursuit')],
-  railgun: [...times(3, 's:railgun/hardened-tips'), 's:railgun/penetrator-core'],
-};
-/** 4 points in the pairing tree with row-0 hybrids that change numbers only. */
-const X_FILL: Record<Other, string[]> = {
-  cannon: times(2, 'x:arc+cannon/volatile-charge'),
-  beam: times(2, 'x:arc+beam/steady-current'),
-  gunner: times(2, 'x:arc+gunner/rolling-thunder'),
-  missile: times(2, 'x:arc+missile/far-sparks'),
-  railgun: times(2, 'x:arc+railgun/focused-lance'),
-};
-/** An Arc with `other`'s mastery and the hybrid keystone `key`. Level 25: the keystone's requirements (level 20,
- *  10 + 6 + 4 points) and its 5 points need 25 points. */
-function keystone(other: Other, key: string, o: { extra?: MechanicImpl<any>[]; seed?: number } = {}) {
-  const p = other === 'missile' ? P_CHAIN_NET : P_CHAIN_VOLT;
-  return build('arc', { level: 25, secondary: other, nodes: [...p, ...S_FILL[other], ...X_FILL[other], key], ...o });
+/** An Arc with `other`'s mastery and the synergy `key` (and its bar, ranks given), nothing else of the Arc. */
+function synergy(other: Other, key: string, more: string[] = [], o: { extra?: MechanicImpl<any>[]; seed?: number } = {}) {
+  return build('arc', { level: L, secondary: other, nodes: [`x:arc+${other}/${key}`, ...more], ...o });
+}
+/** The pairing's lane: r steps raise the stat by modOf. */
+function laneTest(other: Other, stat: string, op: 'add' | 'pct' | 'mulBase' = 'add') {
+  const s0 = build('arc', { level: L, secondary: other }).t.sheet.stats;
+  const s = build('arc', { level: L, secondary: other, nodes: times(5, `x:arc+${other}/lane`) }).t.sheet.stats;
+  const v = modOf(`x:arc+${other}/lane`, 5, stat);
+  if (op === 'add') expect(near(s[stat], s0[stat] + v)).toBe(true);
+  else expect(near(s[stat], s0[stat] * (1 + v / 100))).toBe(true);
 }
 
-describe('arc+cannon: Cascade Detonation', () => {
+describe('arc+cannon: Explosive Bolts', () => {
   test('gateway (arc+cannon.cascade): the last enemy of the chain explodes for cannon.payload + arc+cannon.perJump x jumps of the hit', () => {
     const { f, t } = build('arc', { secondary: 'cannon' });
     const s = t.sheet.stats;
@@ -491,20 +441,15 @@ describe('arc+cannon: Cascade Detonation', () => {
     expect(near(ex[0].amount, a.amount * (s['cannon.payload'] + s['arc+cannon.perJump'] * s['arc.chainJumps']) / 100)).toBe(true);
   });
 
-  test('Stunning Cascade: the Cannon mastery\'s concussion stuns what the cascade hits (local stand-in for cannon.concussion)', () => {
-    // cannon.concussion is the Cannon implementer's; this stand-in has its id and does what its text says.
-    const concussion = defineMechanic({ id: 'cannon.concussion', listens: ['explosion'], hooks: { hit(ctx, hit) { ctx.stun(hit.enemy, ctx.stat('cannon.concussion')); } } });
-    const { f, t } = build('arc', { level: 12, secondary: 'cannon', nodes: [...times(3, 'p:arc/step-up-coils'), 'p:arc/spark-gap', 's:cannon/payload', 'x:arc+cannon/stunning-cascade'], extra: [concussion] });
-    expect(t.sheet.has['cannon.concussion']).toBe(true);
-    crowd(f, 12, 3);
-    const evs = collect(f, 30);
-    expect(evs.some((e) => e.type === 'stun' && near(e.amount, t.sheet.stats['cannon.concussion']))).toBe(true);
-  });
+  test('lane: explosion damage per jump', () => laneTest('cannon', 'arc+cannon.perJump'));
 
-  test('keystone Chain Demolition: every enemy the bolt leaves explodes', () => {
-    const { f, t } = keystone('cannon', 'x:arc+cannon/chain-demolition');
+  test('synergy Chain Demolition: every enemy the bolt leaves explodes; its bar raises cannon.payload', () => {
+    const { f, t } = synergy('cannon', 'chain-demolition', times(2, 'x:arc+cannon/bigger-blasts'));
     const s = t.sheet.stats;
     expect(t.sheet.has['arc+cannon.demolition']).toBe(true);
+    const s0 = synergy('cannon', 'chain-demolition').t.sheet.stats;
+    expect(near(s['cannon.payload'] - s0['cannon.payload'], modOf('x:arc+cannon/bigger-blasts', 2, 'cannon.payload') * modOf('x:arc+cannon/chain-demolition', 1, 'cannon.payload'))
+      || near(s['cannon.payload'] - s0['cannon.payload'], modOf('x:arc+cannon/bigger-blasts', 2, 'cannon.payload'))).toBe(true);
     const { target } = crowd(f, 12, 3);
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
@@ -514,10 +459,11 @@ describe('arc+cannon: Cascade Detonation', () => {
     for (let k = 0; k <= s['arc.chainJumps']; k++) expect(near(amounts[k], a.amount * (s['cannon.payload'] + s['arc+cannon.perJump'] * k) / 100)).toBe(true);
   });
 
-  test('keystone Final Charge: weak jumps, the final explosion carries arc+cannon.perJump x3 per jump', () => {
-    const { f, t } = keystone('cannon', 'x:arc+cannon/final-charge');
+  test('synergy Final Charge: weak jumps, the final explosion carries arc+cannon.perJump per jump; its bar raises it', () => {
+    const { f, t } = synergy('cannon', 'final-charge', times(3, 'x:arc+cannon/stored-charge'));
     const s = t.sheet.stats;
     expect(t.sheet.has['arc+cannon.finalCharge']).toBe(true);
+    expect(s['arc+cannon.perJump']).toBeGreaterThan(synergy('cannon', 'final-charge').t.sheet.stats['arc+cannon.perJump']);
     const { target } = crowd(f, 12, 3);
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
@@ -525,22 +471,9 @@ describe('arc+cannon: Cascade Detonation', () => {
     expect(near(ex.amount, a.amount * (s['cannon.payload'] + s['arc+cannon.perJump'] * s['arc.chainJumps']) / 100)).toBe(true);
     expect(at(evs, a.time).some((e) => e.type === 'effect' && e.name === 'arc+cannon.finalCharge')).toBe(true);
   });
-
-  test('keystone Detonation Loop: a kill by the final explosion restarts the chain, at most arc+cannon.loops times per bolt', () => {
-    const { f, t } = keystone('cannon', 'x:arc+cannon/detonation-loop');
-    const s = t.sheet.stats;
-    expect(s['arc+cannon.loops']).toBe(2);
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    // a long line of weak enemies: every explosion kills, so every bolt restarts its chain the most times
-    for (let k = 1; k <= 14; k++) f.spawn('mite', { d: 12.6 - k * 0.3, hp: 1, speed: 0, armor: 0 });
-    const evs = collect(f, 6);                                 // a restart leaves at the next tick
-    const ex = evs.filter((e) => e.type === 'explosion');
-    expect(evs.filter((e) => e.type === 'fire').length).toBe(1);
-    expect(ex.length).toBe(1 + s['arc+cannon.loops']);
-  });
 });
 
-describe('arc+beam: Lightning Tether', () => {
+describe('arc+beam: Lock-on Bolts', () => {
   test('gateway (arc+beam.tether): jumps leave tethers that hurt both ends and grow with Lock over beam.lockTime', () => {
     const { f, t } = build('arc', { secondary: 'beam' });
     const s = t.sheet.stats;
@@ -556,20 +489,12 @@ describe('arc+beam: Lightning Tether', () => {
     expect(Math.max(...th)).toBeGreaterThan(base * 1.3);      // the Lock bonus shows
   });
 
-  test('Focused Links: static links fill Lock and gain the tether bonus', () => {
-    const { f, t } = build('arc', { level: 12, secondary: 'beam', nodes: [...times(3, 'p:arc/long-arc'), 'p:arc/static-link', 's:beam/quick-lock', 'x:arc+beam/focused-links'] });
-    const s = t.sheet.stats;
-    crowd(f, 12, 3);
-    const evs = collect(f, 60 * 3);
-    const lh = hits(evs).filter((e) => e.cause === 'link' && e.name === 'arc.link').map((e) => e.amount);
-    const base = s.damage * s['arc.linkDamage'] / 100 * 0.25;
-    expect(Math.max(...lh)).toBeGreaterThan(base * 1.3);
-    expect(Math.max(...lh)).toBeLessThanOrEqual(base * (1 + s['arc+beam.lockDamage'] / 100 * s['beam.lockPower'] / 100) * (1 + 1e-9));
-  });
+  test('lane: tethers lock on sooner (beam.lockTime)', () => laneTest('beam', 'beam.lockTime', 'pct'));
 
-  test('keystone Tether Web: tethers stand while both ends are in range', () => {
-    const { f, t } = keystone('beam', 'x:arc+beam/tether-web');
+  test('synergy Tether Web: tethers stand while both ends are in range; its bar raises tether damage', () => {
+    const { f, t } = synergy('beam', 'tether-web', times(2, 'x:arc+beam/dense-web'));
     const s = t.sheet.stats;
+    expect(s['arc+beam.tetherDamage']).toBe(synergy('beam', 'tether-web').t.sheet.stats['arc+beam.tetherDamage'] + modOf('x:arc+beam/dense-web', 2, 'arc+beam.tetherDamage'));
     crowd(f, 12, 2);
     collect(f, 30);
     const first = f.links.find((l) => l.kind === 'tether')!;
@@ -578,57 +503,39 @@ describe('arc+beam: Lightning Tether', () => {
     expect(f.links.some((l) => l.id === first.id)).toBe(true);
   });
 
-  test('keystone Focal Tether: tethers spare their ends and pour their damage into the bolt\'s first target', () => {
-    const { f, t } = keystone('beam', 'x:arc+beam/focal-tether');
+  test('synergy Focal Tether: tethers spare their ends and pour their damage into the bolt\'s first target; its bar raises the Lock bonus', () => {
+    const { f, t } = synergy('beam', 'focal-tether', times(2, 'x:arc+beam/focal-lock'));
+    expect(t.sheet.stats['arc+beam.lockDamage']).toBe(synergy('beam', 'focal-tether').t.sheet.stats['arc+beam.lockDamage'] + modOf('x:arc+beam/focal-lock', 2, 'arc+beam.lockDamage'));
     const { target, others } = crowd(f, 12, 2);
     const evs = collect(f, 60 * 2);
     const link = hits(evs).filter((e) => e.cause === 'link');
     expect(link.length).toBeGreaterThan(0);
     expect(link.every((e) => e.enemy === target.id && e.name === 'arc+beam.focal')).toBe(true);
     expect(link.some((e) => others.some((o) => o.id === e.enemy))).toBe(false);
-    void t;
-  });
-
-  test('keystone Snap Line: a tether at full Lock snaps for arc+beam.snap to both ends and stuns them', () => {
-    const { f, t } = keystone('beam', 'x:arc+beam/snap-line');
-    const s = t.sheet.stats;
-    crowd(f, 12, 2);
-    const evs = collect(f, 60 * 3);
-    const snaps = hits(evs).filter((e) => e.name === 'arc+beam.snapLine');
-    expect(snaps.length).toBeGreaterThanOrEqual(2);
-    for (const h of snaps) expect(near(h.amount, s.damage * s['arc+beam.snap'] / 100)).toBe(true);
-    expect(evs.some((e) => e.type === 'stun' && snaps.some((h) => h.time === e.time))).toBe(true);
   });
 });
 
-describe('arc+gunner: Storm Volley', () => {
-  test('gateway (arc+gunner.volley): bolts on the same enemy add arc+gunner.stackShare points of jump damage, up to arc+gunner.stackMax', () => {
-    const { f, t } = build('arc', { secondary: 'gunner' });
-    const s = t.sheet.stats;
-    const { target } = crowd(f, 12, 2);
-    const evs = collect(f, 60 * 4);
-    const atts = attackHits(evs).filter((e) => e.enemy === target.id);
-    atts.forEach((a, k) => {
-      const j = at(evs, a.time).find((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain')!;
-      const stacks = Math.min(k, s['arc+gunner.stackMax']);
-      expect(near(j.amount, a.amount * (s['arc.chainShare'] + stacks * s['arc+gunner.stackShare']) / 100)).toBe(true);
-    });
-    expect(atts.length).toBeGreaterThan(s['arc+gunner.stackMax'] + 1);
+describe('arc+gunner: Rapid Bolts', () => {
+  test('gateway: the Gunner mastery\'s wind-up (gunner.windUp); the lane raises it', () => {
+    const { t } = build('arc', { secondary: 'gunner' });
+    expect(t.sheet.has['gunner.windUp']).toBe(true);
+    laneTest('gunner', 'gunner.windUp');
   });
 
-  test('Spark Spray: every gunner.nth bolt forks at every jump', () => {
-    const { f, t } = build('arc', { level: 12, secondary: 'gunner', nodes: [...times(3, 'p:arc/conductive-air'), 'p:arc/sustained-current', 's:gunner/quick-cycle', 'x:arc+gunner/spark-spray'] });
+  test('gateway: fire rate climbs while the tower keeps firing', () => {
+    const { f, t } = build('arc', { secondary: 'gunner', nodes: times(5, 'x:arc+gunner/lane'), extra: GUNNER.filter((m) => m.id === 'gunner.windUp') });
     const s = t.sheet.stats;
-    crowd(f, 12, 8, 0.25);
-    const evs = collect(f, 60 * 4);
-    const fires = evs.filter((e) => e.type === 'fire');
-    const segs = fires.map((fe) => at(evs, fe.time).filter((e) => e.type === 'chain' && e.name === 'arc.chain').length);
-    segs.forEach((n, k) => expect(n).toBe((k + 1) % s['gunner.nth'] === 0 ? 2 * s['arc.chainJumps'] : s['arc.chainJumps']));
+    crowd(f, 12, 2);
+    const early = collect(f, 60 * 2).filter((e) => e.type === 'fire').length;
+    collect(f, Math.round(60 * s['gunner.windTime']));
+    const late = collect(f, 60 * 2).filter((e) => e.type === 'fire').length;
+    expect(late).toBeGreaterThan(early);
   });
 
-  test('keystone Hammer Bolt: every gunner.nth bolt deals x arc+gunner.hammerMult x gunner.countPower and jumps arc+gunner.hammerJumps more times', () => {
-    const { f, t } = keystone('gunner', 'x:arc+gunner/hammer-bolt');
+  test('synergy Hammer Bolt: every gunner.nth bolt deals x arc+gunner.hammerMult x gunner.countPower and jumps arc+gunner.hammerJumps more times', () => {
+    const { f, t } = synergy('gunner', 'hammer-bolt', times(2, 'x:arc+gunner/heavy-hammer'));
     const s = t.sheet.stats;
+    expect(near(s['arc+gunner.hammerMult'], synergy('gunner', 'hammer-bolt').t.sheet.stats['arc+gunner.hammerMult'] + modOf('x:arc+gunner/heavy-hammer', 2, 'arc+gunner.hammerMult'))).toBe(true);
     expect(s['gunner.nth']).toBeGreaterThanOrEqual(2);
     const { target } = crowd(f, 12, 8, 0.25);
     const evs = collect(f, 60 * 4);
@@ -643,26 +550,10 @@ describe('arc+gunner: Storm Volley', () => {
     }
   });
 
-  test('Spark Spray with Hammer Bolt: a hammer keeps its shape, the bolt after it forks at every jump', () => {
-    const { f, t } = build('arc', { level: 28, secondary: 'gunner', nodes: [...P_CHAIN_VOLT, ...S_FILL.gunner, 'x:arc+gunner/spark-spray', 'x:arc+gunner/rolling-thunder', 'x:arc+gunner/hammer-bolt'] });
+  test('synergy Scatter Volley: each shot also fires arc+gunner.scatter bolts at other enemies (arc+gunner.scatterShare of the damage), each with its own chain', () => {
+    const { f, t } = synergy('gunner', 'scatter-volley', times(2, 'x:arc+gunner/strong-scatter'));
     const s = t.sheet.stats;
-    crowd(f, 12, 10, 0.2);
-    const evs = collect(f, 60 * 4);
-    const fires = evs.filter((e) => e.type === 'fire');
-    const segs = (k: number) => at(evs, fires[k].time).filter((e) => e.type === 'chain' && e.name === 'arc.chain').length;
-    let checked = 0;
-    fires.forEach((fe, k) => {
-      if (fe.name !== 'arc+gunner.hammer' || k + 1 >= fires.length) return;
-      expect(segs(k)).toBe(s['arc.chainJumps'] + s['arc+gunner.hammerJumps']);    // the hammer: no forks
-      expect(segs(k + 1)).toBe(2 * s['arc.chainJumps']);                          // the next bolt sprays
-      checked++;
-    });
-    expect(checked).toBeGreaterThan(0);
-  });
-
-  test('keystone Scatter Volley: each shot also fires arc+gunner.scatter bolts at other enemies (arc+gunner.scatterShare of the damage), each with its own chain', () => {
-    const { f, t } = keystone('gunner', 'x:arc+gunner/scatter-volley');
-    const s = t.sheet.stats;
+    expect(s['arc+gunner.scatterShare']).toBe(synergy('gunner', 'scatter-volley').t.sheet.stats['arc+gunner.scatterShare'] + modOf('x:arc+gunner/strong-scatter', 2, 'arc+gunner.scatterShare'));
     expect(s['arc+gunner.scatter']).toBeGreaterThanOrEqual(1);
     const { target } = crowd(f, 12, 4);
     const evs = collect(f, 60 * 2);
@@ -674,23 +565,21 @@ describe('arc+gunner: Storm Volley', () => {
       expect(reps.length).toBe(s['arc+gunner.scatter']);
       expect(new Set([a.enemy, ...reps.map((r) => r.enemy)]).size).toBe(1 + s['arc+gunner.scatter']);
       for (const r of reps) expect(near(plain(r), plain(a) * s['arc+gunner.scatterShare'] / 100)).toBe(true);
-      // every bolt chains: the volley's jumps are the jumps of 1 + scatter bolts
       const jumps = at(evs, a.time).filter((e) => e.type === 'chain' && e.name === 'arc.chain').length;
       expect(jumps).toBeGreaterThanOrEqual(1 + s['arc+gunner.scatter']);
     }
   });
 
-  test('keystone Scatter Volley: an enemy alone in range takes only the bolt (no volley)', () => {
-    const { f, t } = keystone('gunner', 'x:arc+gunner/scatter-volley');
+  test('synergy Scatter Volley: an enemy alone in range takes only the bolt (no volley)', () => {
+    const { f } = synergy('gunner', 'scatter-volley');
     f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 60);
     expect(attackHits(evs).length).toBeGreaterThan(0);
     expect(hits(evs).some((e) => e.cause === 'repeat')).toBe(false);
-    void t;
   });
 });
 
-describe('arc+missile: Seeker Sparks', () => {
+describe('arc+missile: Homing Bolts', () => {
   test('gateway (arc+missile.seek): leftover jumps fly on as homing sparks within missile.seekReach with missile.carryDamage of a jump', () => {
     const { f, t } = build('arc', { secondary: 'missile' });
     const s = t.sheet.stats;
@@ -699,42 +588,20 @@ describe('arc+missile: Seeker Sparks', () => {
     expect(units(s['arc.chainRange'])).toBeLessThan(2.8);
     expect(units(s['missile.seekReach'])).toBeGreaterThan(2.8);
     const evs = collect(f, 60 * 2);
-    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
+    expect(attackHits(evs).some((e) => e.enemy === target.id)).toBe(true);
     const sp = hits(evs).filter((e) => e.cause === 'projectile' && e.enemy === far.id);
     expect(sp.length).toBeGreaterThan(0);
     const dmg = s.damage * (s['arc.chainShare'] / 100) * s['missile.carryDamage'] / 100;
     expect(sp.some((h) => near(h.amount, dmg) || near(h.amount, dmg * s.critMult))).toBe(true);
-    void a;
   });
 
-  test('Target Priority: jumps pick the enemy with the most health in reach', () => {
-    const { f } = build('arc', { level: 12, secondary: 'missile', nodes: [...times(3, 'p:arc/step-up-coils'), 'p:arc/spark-gap', 's:missile/redirect', 'x:arc+missile/target-priority'] });
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    f.spawn('mite', { d: 12.3, hp: 1e6, speed: 0, armor: 0 });
-    const big = f.spawn('mite', { d: 11.8, hp: 1e9, speed: 0, armor: 0 });
-    const evs = collect(f, 30);
-    const first = evs.find((e) => e.type === 'chain' && e.name === 'arc.chain')!;
-    expect(first.enemy).toBe(big.id);
-  });
+  test('lane: spark reach (missile.seekReach)', () => laneTest('missile', 'missile.seekReach', 'pct'));
 
-  test('Warhead Sparks: a spark explodes where it lands for arc+missile.sparkBlast of its damage', () => {
-    const { f, t } = build('arc', { level: 12, secondary: 'missile', nodes: ['p:arc/conductive-air', ...times(3, 'p:arc/sustained-current'), 's:missile/redirect', 'x:arc+missile/warhead-sparks'] });
+  test('synergy Hunter Swarm: every bolt launches arc+missile.swarm sparks at other enemies; each starts a chain; its bar raises spark damage', () => {
+    const { f, t } = synergy('missile', 'hunter-swarm', times(2, 'x:arc+missile/hunter-sparks'));
     const s = t.sheet.stats;
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    f.spawn('mite', { d: 9.8, hp: 1e12, speed: 0, armor: 0 });             // beyond jump range, within spark reach
-    const evs = collect(f, 60 * 2);
-    const sp = hits(evs).filter((e) => e.cause === 'projectile');
-    const ex = evs.filter((e) => e.type === 'explosion');
-    expect(sp.length).toBeGreaterThan(0);
-    expect(ex.length).toBeGreaterThan(0);
-    const dmg = s.damage * (s['arc.chainShare'] / 100) * s['missile.carryDamage'] / 100;
-    expect(ex.some((e) => near(e.amount, dmg * s['arc+missile.sparkBlast'] / 100) || near(e.amount, dmg * s.critMult * s['arc+missile.sparkBlast'] / 100))).toBe(true);
-  });
-
-  test('keystone Hunter Swarm: every bolt launches arc+missile.swarm sparks at other enemies; each starts a 1-jump chain', () => {
-    const { f, t } = keystone('missile', 'x:arc+missile/hunter-swarm');
-    const s = t.sheet.stats;
-    expect(s['arc+missile.swarm']).toBe(3);
+    expect(s['arc+missile.swarm']).toBe(modOf('x:arc+missile/hunter-swarm', 1, 'arc+missile.swarm'));
+    expect(s['missile.carryDamage']).toBe(synergy('missile', 'hunter-swarm').t.sheet.stats['missile.carryDamage'] + modOf('x:arc+missile/hunter-sparks', 2, 'missile.carryDamage'));
     crowd(f, 12, 6, 0.4);
     const evs = collect(f, 60 * 2);
     const fires = evs.filter((e) => e.type === 'fire').length;
@@ -744,41 +611,16 @@ describe('arc+missile: Seeker Sparks', () => {
     expect(hunt.length).toBeGreaterThan(0);
   });
 
-  test('keystone Relentless Bolt: jumps reach missile.seekReach', () => {
-    const { f, t } = keystone('missile', 'x:arc+missile/relentless-bolt');
+  test('synergy Pursuit Lock: leftover jumps strike the first target with arc+missile.lockShare of the jump damage', () => {
+    const { f, t } = synergy('missile', 'pursuit-lock', times(2, 'x:arc+missile/hard-pursuit'));
     const s = t.sheet.stats;
-    f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    const far = f.spawn('mite', { d: 12.6 - units(s['arc.chainRange']) - 0.5, hp: 1e12, speed: 0, armor: 0 });
-    expect(units(s['missile.seekReach'])).toBeGreaterThan(units(s['arc.chainRange']) + 0.6);
-    const evs = collect(f, 60);
-    expect(evs.some((e) => e.type === 'chain' && e.name === 'arc.chain' && e.enemy === far.id)).toBe(true);
-  });
-
-  test('keystone Relentless Bolt: the jumps follow one another every arc+missile.huntDelay', () => {
-    const { f, t } = keystone('missile', 'x:arc+missile/relentless-bolt');
-    const s = t.sheet.stats;
-    expect(s['arc+missile.huntDelay']).toBeGreaterThan(0);
-    const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
-    for (let k = 1; k <= 3; k++) f.spawn('mite', { d: 12.6 - k * 0.4, hp: 1e12, speed: 0, armor: 0 });
-    const evs = collect(f, 120);
-    const a = attackHits(evs).find((e) => e.enemy === target.id)!;
-    const js = evs.filter((e) => e.type === 'chain' && e.name === 'arc.chain' && e.time >= a.time).slice(0, 3);
-    expect(js.length).toBe(3);
-    js.forEach((j, k) => {
-      expect(j.time - a.time).toBeGreaterThanOrEqual(k * s['arc+missile.huntDelay'] - 1e-9);
-      expect(j.time - a.time).toBeLessThan(k * (s['arc+missile.huntDelay'] + 3 / 60) + 1e-9);   // queued by the tick
-    });
-  });
-
-  test('keystone Pursuit Lock: leftover jumps strike the first target at full jump damage', () => {
-    const { f, t } = keystone('missile', 'x:arc+missile/pursuit-lock');
-    const s = t.sheet.stats;
+    expect(s['arc+missile.lockShare']).toBe(synergy('missile', 'pursuit-lock').t.sheet.stats['arc+missile.lockShare'] + modOf('x:arc+missile/hard-pursuit', 2, 'arc+missile.lockShare'));
     const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
     const back = at(evs, a.time).filter((e) => e.type === 'hit' && e.cause === 'chain' && e.enemy === target.id);
     expect(back.length).toBe(s['arc.chainJumps']);
-    for (const b of back) expect(near(b.amount, a.amount * s['arc.chainShare'] / 100)).toBe(true);
+    for (const b of back) expect(near(b.amount, a.amount * s['arc.chainShare'] / 100 * s['arc+missile.lockShare'] / 100)).toBe(true);
     expect(hits(evs).some((e) => e.cause === 'projectile')).toBe(false);    // no sparks: the leftovers turned back
   });
 });
@@ -789,7 +631,7 @@ function across(f: FightTest) {
   for (const off of [-0.6, -0.4, -0.2, 0.2, 0.4, 0.6]) f.spawn('mite', { d: 12, off, hp: 1e12, speed: 0, armor: 0 });
 }
 
-describe('arc+railgun: Lancing Arc', () => {
+describe('arc+railgun: Piercing Bolts', () => {
   test('gateway (arc+railgun.lance): every jump pierces railgun.passes enemies on its line, losing railgun.passLoss each', () => {
     const { f, t } = build('arc', { secondary: 'railgun' });
     const s = t.sheet.stats;
@@ -807,33 +649,27 @@ describe('arc+railgun: Lancing Arc', () => {
     expect(near(lanced[0].amount, jump * (1 - s['railgun.passLoss'] / 100))).toBe(true);
   });
 
-  test('Overshoot: the bolt pierces its target and railgun.passes enemies behind it before the chain', () => {
-    const { f, t } = build('arc', { level: 12, secondary: 'railgun', nodes: [...times(3, 'p:arc/step-up-coils'), 'p:arc/spark-gap', 's:railgun/hardened-tips', 'x:arc+railgun/overshoot'] });
-    const s = t.sheet.stats;
-    across(f);
-    const evs = collect(f, 30);
-    const fire = evs.find((e) => e.type === 'fire')!;
-    const atts = attackHits(at(evs, fire.time));
-    expect(atts.length).toBe(1 + s['railgun.passes']);
-  });
+  test('lane: lances lose less (railgun.passLoss)', () => laneTest('railgun', 'railgun.passLoss'));
 
-  test('keystone Lance Chain: jumps twice as far and lances lose nothing', () => {
-    const { f, t } = keystone('railgun', 'x:arc+railgun/lance-chain');
+  test('synergy Lance Chain: jumps twice as far and lances lose nothing; its bar raises jump range', () => {
+    const { f, t } = synergy('railgun', 'lance-chain', times(2, 'x:arc+railgun/long-lances'));
     const s = t.sheet.stats;
     expect(s['railgun.passLoss']).toBe(0);
+    expect(s['arc.chainRange']).toBeGreaterThan(synergy('railgun', 'lance-chain').t.sheet.stats['arc.chainRange']);
     const target = f.spawn('brute', { d: 12.6, hp: 1e12, speed: 0, armor: 0 });
     f.spawn('mite', { d: 12.0, hp: 1e12, speed: 0, armor: 0 });
     f.spawn('mite', { d: 11.2, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 30);
     const a = attackHits(evs).find((e) => e.enemy === target.id)!;
-    const ch = at(evs, a.time).filter((e) => (e.type === 'hit' || e.type === 'crit') && e.name === 'arc.chain');
+    const ch = boltJumps(evs, a.time);
     const jump = a.amount * s['arc.chainShare'] / 100;
     expect(ch.length).toBeGreaterThan(0);
     for (const h of ch) expect(near(h.amount, jump)).toBe(true);
   });
 
-  test('keystone Breach Bolt: the bolt pierces every enemy on its line; the chain starts from the last', () => {
-    const { f, t } = keystone('railgun', 'x:arc+railgun/breach-bolt');
+  test('synergy Breach Bolt: the bolt pierces every enemy on its line; the chain starts from the last; its bar raises jump damage', () => {
+    const { f, t } = synergy('railgun', 'breach-bolt', times(2, 'x:arc+railgun/breach-current'));
+    expect(t.sheet.stats['arc.chainShare']).toBe(synergy('railgun', 'breach-bolt').t.sheet.stats['arc.chainShare'] + modOf('x:arc+railgun/breach-current', 2, 'arc.chainShare'));
     across(f);
     const evs = collect(f, 30);
     const fire = evs.find((e) => e.type === 'fire')!;
@@ -842,7 +678,6 @@ describe('arc+railgun: Lancing Arc', () => {
     const firstChain = at(evs, fire.time).find((e) => e.type === 'chain' && e.name === 'arc.chain')!;
     const last = f.enemy(atts[atts.length - 1].enemy)!;
     expect(near(firstChain.x, last.x) && near(firstChain.y, last.y)).toBe(true);
-    void t;
   });
 });
 
@@ -860,12 +695,13 @@ describe('the whole registry', () => {
   test('Arc builds and Arc mastery pairings fight real waves with every implementer\'s mechanics on', () => {
     const f = createTestFight({ seed: 21, startGold: 1e6 });
     const builds: [WeaponId, WeaponId | null, string[]][] = [
-      ['arc', 'cannon', [...P_CHAIN_VOLT, ...S_FILL.cannon, ...X_FILL.cannon, 'x:arc+cannon/detonation-loop']],
-      ['arc', 'beam', [...P_CHAIN_VOLT, ...S_FILL.beam, ...X_FILL.beam, 'x:arc+beam/snap-line']],
-      ['arc', null, [...times(3, 'p:arc/long-arc'), 'p:arc/static-link', ...times(3, 'p:arc/quick-recharge'), 'p:arc/tesla-network', 'p:arc/lingering-charge', ...times(2, 'p:arc/death-spark')]],
-      ['gunner', 'arc', [...times(2, 's:arc/strong-current'), 's:arc/conduction', 's:arc/runaway-current']],
-      ['cannon', 'arc', ['s:arc/static-build-up', 's:arc/shock']],
-      ['railgun', 'arc', ['s:arc/static-build-up', 's:arc/shock']],
+      // the lane's first towers are the weakest: every tower meets enemies
+      ['gunner', 'arc', []],
+      ['arc', 'railgun', ['p:arc/high-voltage', 'x:arc+railgun/breach-bolt']],
+      ['arc', 'beam', ['p:arc/high-voltage', 'p:arc/overload', 'x:arc+beam/tether-web', 'x:arc+beam/dense-web']],
+      ['arc', null, ['p:arc/tesla-network', 'p:arc/lingering-charge', ...times(2, 'p:arc/death-spark'), ...times(3, 'p:arc/speed')]],
+      ['arc', 'missile', ['p:arc/chain-lightning', 'p:arc/rebound', 'x:arc+missile/hunter-swarm']],
+      ['arc', 'cannon', ['p:arc/chain-lightning', ...times(3, 'p:arc/spread'), 'x:arc+cannon/chain-demolition', ...times(2, 'x:arc+cannon/bigger-blasts')]],
     ];
     builds.forEach(([w, sec, nodes], k) => {
       const [c, r] = tileNear(f, 6 + k * 3);

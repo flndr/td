@@ -1,13 +1,12 @@
-// The five pairings with the Missile Launcher as PRIMARY: 16 mechanics. Each builds on its secondary mastery's
+// The five pairings with the Missile Launcher as PRIMARY: 11 mechanics. Each builds on its secondary mastery's
 // shared mechanic and numbers (owned by that weapon's implementer) through stats, tags and meters:
 // - missile+gunner: the Gunner mastery's wind-up (gunner.windUp, granted by the gateway); Reload Surge is a kill counter.
 // - missile+cannon: the Cannon mastery's explosion (cannonExplosion: cannon.payload, cannon.radius; Concussion).
 // - missile+railgun: the Railgun mastery's pierce numbers (railgun.passes, railgun.passLoss).
 // - missile+arc: the Arc mastery's jumps (arc.jumps, arc.jumpRange, arc.jumpShare) through the core's chains.
 // - missile+beam: the Beam mastery's Focus Lock (beam.lock: TowerView.lock, beam.lockPower; ../beam/lock.ts).
-import type { Foe, Link, ProjectileView } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { lockBefore, lockFull, lockPower, setLock } from '../beam/lock';
+import { lockFull, lockPower } from '../beam/lock';
 import { cannonExplosion } from '../cannon/shared';
 import {
   ARMOR_BURN, POD, RAIL_NAME, RIPPLE, capTurns, flyingDamage, impactDamage, isMissileHit, isMissileShot, isPod,
@@ -17,8 +16,8 @@ import {
 const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
 
 /* ======================================================================================================
- * missile+gunner: Belt-Fed Launcher. The gateway grants gunner.windUp itself (the Gunner implementer's); the
- * hybrid nodes are stats of it. Only Reload Surge is the pairing's.
+ * missile+gunner: Rapid Missiles. The gateway grants gunner.windUp itself (the Gunner implementer's); the lane
+ * and Missile Hail are stats of it. Only Reload Surge is the pairing's.
  * ====================================================================================================== */
 
 /** Reload Surge: "Every kill by this tower loads one missile, up to {missile+gunner.surge}: its next launch fires
@@ -48,7 +47,7 @@ export const surge = defineMechanic<{ loaded: number }>({
 });
 
 /* ======================================================================================================
- * missile+cannon: Double Detonation. The gateway grants cannon.concussion (the Cannon implementer's) and this;
+ * missile+cannon: Explosive Missiles. The gateway grants cannon.concussion (the Cannon implementer's) and this;
  * the Cannon mastery's gateway grants cannon.explosion, which only answers shots flagged EXPLOSIVE (none here).
  * ====================================================================================================== */
 
@@ -58,7 +57,7 @@ interface Pending { x: number; y: number; hit: number; at: number }
  *  the hit to every enemy within {cannon.radius}." The second explosion IS a Cannon mastery explosion: it is made
  *  with the Cannon implementer's cannonExplosion() (../cannon/shared.ts: payload, radius, Shaped Charge), so the
  *  mastery's Concussion (the pair's "stuns enemies for 0.2 s", cannon.concussion), Volatile and Chain Reaction
- *  answer it by themselves. Readings: the impact of the main missile (Bursting Pods: pods and ripples too),
+ *  answer it by themselves. Readings: the impact of the main missile (not pods and ripples),
  *  wherever it lands, also with no blast of its own (the Seeker keeps the second detonation, as the data says);
  *  "the hit" as for the warhead (the missile's damage at impact); "every enemy" includes the one the missile hit.
  *  Shockwave Warhead's push comes with it. Delayed by a pending list in the tick, so the push comes with the
@@ -71,7 +70,7 @@ export const double = defineMechanic<{ list: Pending[] }>({
   hooks: {
     land(ctx, L) {
       if (!isMissileShot(L.shot)) return;
-      if (isPod(ctx, L.shot) && !ctx.has('missile+cannon.burstingPods')) return;
+      if (isPod(ctx, L.shot)) return;
       ctx.state.list.push({ x: L.x, y: L.y, hit: impactDamage(ctx, L.shot, L.x, L.y), at: ctx.time + Math.max(0, ctx.stat('missile+cannon.delay')) });
     },
     tick(ctx) {
@@ -89,10 +88,6 @@ export const double = defineMechanic<{ list: Pending[] }>({
   },
 });
 
-/** Bursting Pods: "Pod missiles and ripple missiles also set off the second explosion." Read by Double Detonation
- *  (its land hook lets pods and ripples through when this is on). */
-export const burstingPods = defineMechanic({ id: 'missile+cannon.burstingPods', hooks: {} });
-
 /** Overhead Detonation: "Missiles explode above the target: everyone in the missile's blast takes the same damage
  *  as the target (a missile with no blast spreads only its second explosion)." Read by the warhead: its share
  *  becomes 100% of the hit (before crit, so a crit on the target is not copied to the crowd). The keystone's wider
@@ -105,7 +100,7 @@ export const airburst = defineMechanic({ id: 'missile+cannon.airburst', hooks: {
 export const shockwave = defineMechanic({ id: 'missile+cannon.shockwave', hooks: {} });
 
 /* ======================================================================================================
- * missile+railgun: Piercing Pursuit. The Railgun mastery's gateway also grants railgun.passThrough and
+ * missile+railgun: Piercing Missiles. The Railgun mastery's gateway also grants railgun.passThrough and
  * railgun.breach (the Railgun implementer's): breach's armour ignored works on the missile as on any attack; the
  * straight pierce of passThrough is REPLACED on the missile by pursuit (shot.pierce back to 0 here: the pairing
  * runs after the mastery).
@@ -130,14 +125,9 @@ export const pursuit = defineMechanic({
   },
 });
 
-/** Needle Pods: "Pod missiles and ripple missiles pierce and pursue like the main missile." Read by launchMissile
- *  (./shared.ts): with this on, pods and ripples carry Piercing Pursuit (carry on every hit, carryShare = 1 -
- *  railgun.passLoss, carryReach = missile+railgun.reach) or, with Rail Launch, its sweep. */
-export const needlePods = defineMechanic({ id: 'missile+railgun.needlePods', hooks: {} });
-
 /** Rail Launch: "Missiles leave the tube on rails and pierce every enemy on the straight line to their target,
  *  losing {railgun.passLoss} damage per enemy pierced, then explode on it. They do not pursue past the target." The
- *  speed (x3) and the halved passLoss are the keystone's stats (Sabot Casing lowers it further); the missile sweeps
+ *  speed (x3) and the halved passLoss are the synergy's stats (the pairing's lane lowers it further); the missile sweeps
  *  (Shot.sweep: it hits whatever its path crosses) with as many pierces as enemies stand on the line to its target
  *  (railPierces), so it stops and explodes on the target. The keystone revokes Piercing Pursuit (its fire hook
  *  also checks this); the Seeker's fly-ons after a kill are another mechanic and stay. */
@@ -156,10 +146,10 @@ export const railLaunch = defineMechanic({
 });
 
 /* ======================================================================================================
- * missile+arc: Storm Carrier. The pairing's gateway also grants arc.charge (the Arc implementer's, x3 charge per
+ * missile+arc: Charged Missiles. The pairing's gateway also grants arc.charge (the Arc implementer's, x3 charge per
  * hit): the missiles' own hits charge enemies and the Arc's code discharges them; nothing of it is copied here. The
- * sparks jump with s:arc's numbers through the core's chains (so Forked Sparks and Thunderhead, which add
- * arc.jumps, work).
+ * sparks jump with s:arc's numbers through the core's chains (so Thunderhead, which adds arc.jumps,
+ * works).
  * ====================================================================================================== */
 
 /** Storm Carrier: "Every {missile+arc.sparkEvery} in flight a missile throws a spark at the nearest enemy within
@@ -225,13 +215,12 @@ export const relay = defineMechanic({
 });
 
 /* ======================================================================================================
- * missile+beam: Focused Warheads. The gateway grants beam.lock (the Beam implementer's, ../beam/lock.ts): the
+ * missile+beam: Lock-on Missiles. The gateway grants beam.lock (the Beam implementer's, ../beam/lock.ts): the
  * Lock fills on the tower's target; what a full Lock gives on the launcher is here, scaled by beam.lockPower.
  * ====================================================================================================== */
 
-/** Focused Warheads: "At full Focus Lock, missiles deal +{missile+beam.lockDamage} damage, times the Lock strength
- *  ({beam.lockPower})." Reading (the pair's text: "the harder every missile hits IT"): the missiles' hits on the
- *  locked target, while the Lock is full. */
+/** Lock-on Missiles: "At full Lock, missiles deal +{missile+beam.lockDamage} damage to the locked target, times the
+ *  Lock strength ({beam.lockPower})." The missiles' hits on the locked target, while the Lock is full. */
 export const lens = defineMechanic({
   id: 'missile+beam.lens',
   listens: MISSILE_HITS,
@@ -240,81 +229,6 @@ export const lens = defineMechanic({
       if (!isMissileHit(hit) || hit.enemy !== ctx.target || !lockFull(ctx)) return;
       hit.amount *= 1 + (ctx.stat('missile+beam.lockDamage') / 100) * lockPower(ctx);
     },
-  },
-});
-
-/** Lock Relay: "When the locked target dies, the Lock passes in full to the next target; on a switch away from a
- *  living enemy it keeps {beam.lockKeep}." The switch rule is beam.lock's own (it keeps beam.lockKeep on every
- *  switch); on a death this puts back the whole Lock it had before (beam.lock runs first, order -20). When the
- *  death leaves no target, the Lock waits for the next one. With Singularity Lens ("a new target always starts from
- *  an empty Lock") the Lens wins, as the Beam implementer proposes (SHARED.md). */
-export const lockRelay = defineMechanic<{ pending: number }>({
-  id: 'missile+beam.lockRelay',
-  state: () => ({ pending: 0 }),
-  hooks: {
-    retarget(ctx, _from, to, why) {
-      const st = ctx.state;
-      if (ctx.has('beam.singularity')) { st.pending = 0; return; }   // "a new target always starts from an empty Lock"
-      if (why === 'died') st.pending = Math.max(st.pending, lockBefore(ctx));
-      if (to && st.pending > 0) { setLock(ctx, Math.max(ctx.tower.lock, st.pending)); st.pending = 0; }
-      else if (to && why !== 'died') st.pending = 0;
-    },
-  },
-});
-
-/** Superheated Warheads: "At full Lock, the blast deals +{missile+beam.lockBlast} damage to others, scaled by Lock
- *  strength ({beam.lockPower}). A missile with no blast (Seeker Battery, Thermal Execution) deals that much more
- *  damage to the locked target instead." The blast part is read by the warhead: a missile that hits the locked
- *  target at full Lock adds it to the blast's share (at most 100% in all). Without missile.warhead, this preHit
- *  raises the missile's own hit on the locked target at full Lock (Thermal Execution's burn follows the hit). */
-export const superheated = defineMechanic({
-  id: 'missile+beam.superheated',
-  listens: MISSILE_HITS,
-  hooks: {
-    preHit(ctx, hit) {
-      if (ctx.has('missile.warhead') || !isMissileHit(hit) || hit.enemy !== ctx.target || !lockFull(ctx)) return;
-      hit.amount *= 1 + (ctx.stat('missile+beam.lockBlast') / 100) * lockPower(ctx);
-    },
-  },
-});
-
-interface Beam { link: Link; to: Foe; toId: number }
-/** How often a flight beam looks again for the nearest enemy, and its drawn width in tiles (implementation and
- *  look, not design numbers). The link's own life is unbounded: the core ends it when the missile lands. */
-const RECHOOSE = 0.1;
-const BEAM_WIDTH = 0.05;
-
-/** Solar Pursuit: "While it flies, each missile beams the nearest enemy within {missile+beam.flightReach} for
- *  {missile+beam.flightBeam} of its damage per second." Each of the tower's missiles in the air holds a standing
- *  link (kind 'beam', cause 'link': like any beam it ignores armour) to the nearest enemy within reach of the
- *  missile, re-chosen every RECHOOSE seconds; the link rides on the missile (LinkSpec.from) and the core ends it
- *  when the missile lands. Its damage follows the missile's live damage (ProjectileView.damage). */
-export const solarPursuit = defineMechanic<{ beams: Map<number, Beam>; next: number }>({
-  id: 'missile+beam.solarPursuit',
-  makes: 'link',
-  state: () => ({ beams: new Map(), next: 0 }),
-  hooks: {
-    tick(ctx) {
-      const st = ctx.state;
-      if (ctx.time < st.next) return;
-      st.next = ctx.time + RECHOOSE;
-      const reach = units(ctx.stat('missile+beam.flightReach'));
-      const share = ctx.stat('missile+beam.flightBeam') / 100;
-      const seen = new Set<number>();
-      for (const p of ctx.projectiles()) {
-        if (p.kind !== 'missile') continue;
-        seen.add(p.id);
-        const e = ctx.nearest(p.x, p.y, reach);
-        const b = st.beams.get(p.id);
-        if (b && b.to === e && e && e.id === b.toId && b.link.until > ctx.time) continue;
-        if (b) { b.link.end(); st.beams.delete(p.id); }
-        if (!e) continue;
-        const link = ctx.link({ kind: 'beam', look: 'missile+beam.solarPursuit', a: null, from: p as ProjectileView, b: e, seconds: Infinity, dps: flyingDamage(p) * share, width: BEAM_WIDTH });
-        st.beams.set(p.id, { link, to: e, toId: e.id });
-      }
-      for (const [id, b] of st.beams) if (!seen.has(id)) { b.link.end(); st.beams.delete(id); }
-    },
-    off(ctx) { for (const b of ctx.state.beams.values()) b.link.end(); ctx.state.beams.clear(); },
   },
 });
 
@@ -374,8 +288,8 @@ export const orbitalStrike = defineMechanic<{ n: number }>({
 
 export const PAIRS = [
   surge,
-  double, burstingPods, airburst, shockwave,
-  pursuit, needlePods, railLaunch,
+  double, airburst, shockwave,
+  pursuit, railLaunch,
   storm, relay,
-  lens, lockRelay, superheated, solarPursuit, thermalExecution, orbitalStrike,
+  lens, thermalExecution, orbitalStrike,
 ];

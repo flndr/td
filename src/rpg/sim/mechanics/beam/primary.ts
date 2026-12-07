@@ -1,4 +1,5 @@
-// The Beam's primary tree p:beam: Focus (the ramp), Sweep (width), Pulse (stored energy in single hits).
+// The Beam's primary tree p:beam: Heat (beam.focus, the ramp), Spread (Spill), and the three forms: Sweeping Laser
+// (width), Pulsed Laser (stored energy in single hits, with its bonus pulse, the Capacitor), Focused Laser.
 // The core fires the beam: `rate` ticks a second, each dealing damage / rate to the target (so a tick's
 // shot.damage x rate is the beam's live damage per second, focus included).
 //
@@ -135,24 +136,14 @@ export const hotSpot = defineMechanic({
   },
 });
 
-/** Lock-On: "picks the enemy with the most health in range and stays on it until it dies or leaves range". With
- *  Hunter Beam (beam+missile.pursuit) "range" for staying is range + missile.seekReach (aim hooks: the first
- *  opinion wins, and this primary one runs before the pairing's). */
+/** How far the beam holds a target it already has: its range, plus missile.seekReach with Homing Beam
+ *  (beam+missile.pursuit). */
 export function holdReach(ctx: Ctx<any>): number {
   return rangeTiles(ctx) + (ctx.has('beam+missile.pursuit') ? units(ctx.stat('missile.seekReach')) : 0);
 }
 export function within(ctx: Ctx<any>, e: Foe, r: number): boolean {
   return Math.hypot(e.x - ctx.tower.x, e.y - ctx.tower.y) <= r + e.r;
 }
-export const lockOn = defineMechanic({
-  id: 'beam.lockOn',
-  hooks: {
-    aim(ctx, current) {
-      if (current && current.alive && within(ctx, current, holdReach(ctx))) return current;
-      return ctx.strongest(ctx.tower.x, ctx.tower.y, rangeTiles(ctx)) ?? undefined;
-    },
-  },
-});
 
 /* ---------------------------------------------------------------- Sweep */
 
@@ -325,5 +316,5 @@ export const pulsedLaser = defineMechanic<{ last: number }>({
 });
 
 export const PRIMARY_MECHANICS = [
-  focus, afterglow, focusedLaser, exposed, hotSpot, lockOn, spill, scorch, sweepingLaser, capacitor, shockPulse, overcharge, pulsedLaser,
+  focus, afterglow, focusedLaser, exposed, hotSpot, spill, scorch, sweepingLaser, capacitor, shockPulse, overcharge, pulsedLaser,
 ];

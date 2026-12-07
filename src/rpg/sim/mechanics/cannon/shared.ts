@@ -1,12 +1,11 @@
 // What every Cannon mechanic shares: the numbers the mechanic TEXTS fix (no stat carries them), the shot flags and
 // per-enemy tags, the per-tower stores, the shell's BLAST (where it is, how big, how hard) and the targeting rule
-// of Dead Zone and Spotter.
+// of Dead Zone.
 //
 // THE PUBLIC PART (other implementers may import it; keep the names stable):
 // - cannonExplosion(ctx, x, y, hitDamage, setter, opts?): one Cannon mastery explosion (s:cannon) set off by a hit
 //   of `hitDamage`: {cannon.payload} % of it to every enemy within {cannon.radius}, not to `setter` unless the tower
-//   has Shaped Charge. The X+cannon pairings (Detonator Rounds, Double Detonation, Detonator Slug, Cascade, Rupture
-//   ...) call it from their own hooks; the effect belongs to THEIR mechanic (its makes, again, lineage, depth).
+//   has Shaped Charge. The X+cannon pairings call it from their own hooks; the effect belongs to THEIR mechanic (its makes, again, lineage, depth).
 //   Concussion, Volatile and Chain Reaction then work on it by themselves (they listen to explosions and kills).
 // - EXPLOSIVE: a shot flag. A shot flagged with it is an explosive round: every hit it makes sets off a Cannon
 //   mastery explosion of that hit (done by cannon.explosion, so a pairing only has to flag the shot).
@@ -19,10 +18,6 @@ import { defineTag, shotFlag, units } from '../../registry';
 /* ---------- implementation constants (no stat: none of them is a design number) ---------- */
 // Every number the texts give is read from the sheet. These only pace things the texts leave to the fight:
 
-/** Flight speed (tiles per second) of homing bomblets (Hunter Bomblets) and seeking fragments: how soon they arrive,
- *  not how hard they hit (the texts give neither a speed nor a time; lobbed bomblets use the core's shell flight). */
-export const BOMBLET_SPEED = 12;
-export const FRAGMENT_SPEED = 14;
 /** Rolling Barrage: the shells of one salvo leave this far apart (the text says "salvos", not how tight; any small
  *  gap keeps the shells from landing as one). */
 export const SALVO_GAP = 0.12;
@@ -33,8 +28,6 @@ export const LANCE_TICK = 0.25;
 
 /** Explosive round (public, see the header). */
 export const EXPLOSIVE = shotFlag('cannon.explosive');
-/** Every Nth shell at the same target (cannon.breach). */
-export const BREACH = shotFlag('cannon.breach');
 /** A hammer shell (cannon+gunner.hammer): its blast radius x {cannon+gunner.hammerRadius}. */
 export const HAMMER = shotFlag('cannon+gunner.hammer');
 /** The shell of a Capacitor Shell cycle that throws the arcs (cannon+arc.capacitor). */
@@ -47,10 +40,6 @@ export const SPLIT = shotFlag('cannon.resplit');
  *  fraction (stacks x crack / 100); each Cannon keeps its own stacks on an enemy. Every set gives it
  *  {cannon.crackTime} seconds (the tag's own keep is only the fallback). */
 export const CRACK = defineTag({ id: 'cannon.crack', perTower: true, role: 'exposed' });
-/** Breaching Round: shells this tower fired at an enemy (never forgotten: "every Nth shell at the same target"). */
-export const BREACH_COUNT = defineTag({ id: 'cannon.breach.count', perTower: true, keep: Infinity });
-/** Rattle: blasts this tower caught an enemy in (never forgotten: "every Nth blast on the same enemy"). */
-export const RATTLE_COUNT = defineTag({ id: 'cannon+gunner.rattle.count', perTower: true, keep: Infinity });
 /** Thermal Lance: the Lock an emitter holds (the fullest of the enemy's emitters), drawn as EnemyView.lock. It is a
  *  per-tower tag, so the tower's `death` hooks (Meltdown) run when an enemy with emitters dies. */
 export const EMITTER_LOCK = defineTag({ id: 'cannon+beam.lock', perTower: true, view: 'lock' });
@@ -108,7 +97,7 @@ export function outsideList(ctx: Ctx<any>, x: number, y: number, r: number, reac
 
 /**
  * One blast of a Cannon shell, as every blast-driven mechanic sees it (Blast, Aftershock, Shockwave and Knockback on
- * the target, Bomblets, Seeded Blast, Conductive Shrapnel, Seeking Fragments, Rattle, Breaching Charge ...).
+ * the target, Bomblets, Charged Shells, Breaching Charge ...).
  * A blast happens where the shell LANDS (core `land` hook): a guided shell lands on its target, and a shell that
  * flies on after a kill (Stalker Shell) lands, and blasts, again at each enemy. Reused: never keep it.
  */
@@ -119,8 +108,7 @@ export interface Blast {
   r: number;
   /** The shell's damage ("of the shell's damage"). */
   shell: number;
-  /** Damage of the blast to each enemy in it: {cannon.blast} % of the shell (Kinetic Core adds to the explosion
-   *  itself, in its explode hook). */
+  /** Damage of the blast to each enemy in it: {cannon.blast} % of the shell. */
   amount: number;
   /** The enemy the shell hit directly (the blast spares it: "every OTHER enemy"), or null. */
   enemy: Foe | null;
@@ -179,9 +167,9 @@ export function caught(ctx: Ctx<any>, b: Blast, out: Foe[]): Foe[] {
 }
 
 /**
- * The cause of the Cannon's own explosions (the blast, its aftershock, bomblets, Relay Explosions): 'explosion',
+ * The cause of the Cannon's own explosions (the blast, its aftershock, bomblets): 'explosion',
  * except on a Cannon with the Arc mastery. The Arc's charge (arc.charge) charges every enemy an explosion of the
- * tower hits, which multiplies with the crowd in the blast (ruling 5); there Conductive Shrapnel gives the charge
+ * tower hits, which multiplies with the crowd in the blast (ruling 5); there Charged Shells gives the charge
  * itself, to the shell's target (its hit) and the {cannon+arc.chargeTargets} nearest enemies in the blast, and the
  * explosions carry cause 'effect' (same damage, same proc coefficient) so that arc.charge does not see them.
  */
@@ -189,21 +177,19 @@ export function ownCause(ctx: Ctx<any>): Cause {
   return ctx.has('cannon+arc.shrapnel') ? 'effect' : 'explosion';
 }
 
-/** Names of the explosions that are "a blast" of the shell (Shockwave stuns in every one of them; Kinetic Core
- *  strengthens the shell's blast and its aftershock). */
+/** Names of the explosions that are "a blast" of the shell (Shockwave stuns in every one of them). */
 export const BLAST_NAMES: readonly string[] = ['cannon.blast', 'cannon.aftershock', 'cannon+railgun.tunnel'];
 
-/* ---------- targeting: Dead Zone and Spotter ---------- */
+/* ---------- targeting: Dead Zone ---------- */
 
 /**
- * The target when Dead Zone or Spotter is on: among the enemies in range, those no closer than {cannon.minRange}
- * (Dead Zone), the one with the most health (Spotter: health plus shield, the core's 'strong'), else the one the
- * tower's targeting mode prefers. Both mechanics' aim hooks call this, so whichever runs first answers for both.
+ * The target when Dead Zone is on: among the enemies in range, those no closer than {cannon.minRange}, the one the
+ * tower's targeting mode prefers.
  */
 export function cannonAim(ctx: Ctx<any>): Foe | null {
   const t = ctx.tower;
   const dead = ctx.has('cannon.deadZone') ? units(ctx.stat('cannon.minRange')) : 0;
-  const mode: TargetMode = ctx.has('cannon.spotter') ? 'strong' : t.targeting;
+  const mode: TargetMode = t.targeting;
   const list = copyInto(AIM_BUF, ctx.inRange());
   let best: Foe | null = null, score = -Infinity;
   for (const e of list) {

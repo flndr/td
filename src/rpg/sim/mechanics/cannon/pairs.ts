@@ -1,33 +1,30 @@
-// The five pairings with the Cannon as PRIMARY: Thermal Lance (cannon+beam), Conductive Shrapnel (cannon+arc),
-// Autoloader (cannon+gunner), Guided Shells (cannon+missile), Penetrator Shells (cannon+railgun).
-// Each builds on its secondary mastery's shared numbers and mechanics: the Beam's Lock rate and strength
-// (../beam/lock.ts), the Arc's jumps and their stun (arc.jumps, arc.jumpRange, arc.jumpShare, arc.shockTime; the
-// Arc's own arc.charge charges every enemy a blast hits), the Gunner's hit counter numbers (gunner.nth,
-// gunner.countPower; its wind-up and counter are the Gunner implementer's mechanics), the Missile's re-targets
-// (missile.redirects, missile.seekReach; Relentless Pursuit is the Missile's), the Railgun's pierce (railgun.passes,
-// railgun.passLoss; its Breach is the Railgun's).
+// The five pairings with the Cannon as PRIMARY: Lock-on Shells (cannon+beam), Charged Shells (cannon+arc),
+// Rapid Shells (cannon+gunner), Homing Shells (cannon+missile), Piercing Shells (cannon+railgun).
+// Each builds on its second weapon's shared numbers and mechanics: the Beam's Lock rate and strength
+// (../beam/lock.ts), the Arc's jumps and charge (arc.jumps, arc.jumpRange, arc.jumpShare, arc.charge), the Gunner's
+// hit counter numbers (gunner.nth, gunner.countPower; its wind-up is the Gunner's mechanic), the Missile's
+// re-targets and fly-ons (missile.redirects, missile.seekReach, missile.carryOn, missile.carryDamage), the Railgun's
+// pierce (railgun.passes, railgun.passLoss).
 import type { Ctx, Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { addCharge, chargePerHit } from '../arc/shared';
 import { lockPower, lockRate } from '../beam/lock';
-import { blastHooks, throwBomblets } from './primary';
+import { blastHooks } from './primary';
 import {
-  CAPACITOR, EMITTER_LOCK, FRAGMENT_SPEED, HAMMER, LANCE_TICK, RATTLE_COUNT, SALVO_GAP,
+  CAPACITOR, EMITTER_LOCK, HAMMER, LANCE_TICK, SALVO_GAP,
   blastAmount, blastRadius, caught, copyInto, dist, isShell, live,
-  outsideList, ownCause, pct, perTower, ref, type Blast, type Ref,
+  outsideList, pct, perTower, ref, type Blast, type Ref,
 } from './shared';
 
 const BUF: Foe[] = [];
 
 /* ====================================================================================================== */
-/* cannon+beam: Thermal Lance                                                                               */
+/* cannon+beam: Lock-on Shells                                                                             */
 /* ====================================================================================================== */
 
 /** One embedded emitter: it burns its enemy and holds its own Lock on it. */
 interface Emitter {
   at: Ref;
-  /** Which of the enemy's emitters it is (1 .. {cannon+beam.emitters}): its burn has its own name. */
-  core: number;
   /** Burn per second before the Lock bonus. */
   base: number;
   until: number;
@@ -36,40 +33,28 @@ interface Emitter {
 }
 interface Lance { list: Emitter[]; lanceAt: number }
 const EMITTERS = perTower<Lance>(() => ({ list: [], lanceAt: 0 }));
-const BURN_NAMES = ['cannon+beam.emitter', 'cannon+beam.emitter.2', 'cannon+beam.emitter.3', 'cannon+beam.emitter.4', 'cannon+beam.emitter.5'];
-const LANCE_NAMES = ['cannon+beam.lance', 'cannon+beam.lance.2', 'cannon+beam.lance.3', 'cannon+beam.lance.4', 'cannon+beam.lance.5'];
 
 /** Burn per second of an emitter now: +{cannon+beam.lockBurn} % at full Lock, scaled by the Lock strength. */
 function emitterDps(ctx: Ctx<any>, m: Emitter): number {
   return m.base * (m.lock >= 1 - 1e-9 ? 1 + pct(ctx.stat('cannon+beam.lockBurn')) * lockPower(ctx) : 1);
 }
 
-/** Embeds an emitter of `base` burn per second in e, or renews one: an enemy carries at most 1 emitter, or
- *  {cannon+beam.emitters} with Stacked Cores. A new shell renews (time and strength, the stronger stays) the
- *  emitter closest to running out once the enemy carries the most it can; its Lock goes on. */
+/** Embeds an emitter of `base` burn per second in e, or renews it: an enemy carries at most one emitter of this
+ *  tower. A new shell renews it (time and strength, the stronger stays); its Lock goes on. */
 function plant(ctx: Ctx<any>, e: Foe, base: number): void {
   if (!(base > 0) || !e.alive) return;
   const st = EMITTERS.get(ctx.tower);
-  const most = ctx.has('cannon+beam.cores') ? Math.max(1, Math.floor(ctx.stat('cannon+beam.emitters'))) : 1;
   const time = ctx.stat('cannon+beam.emitterTime');
   if (!(time > 0)) return;
-  let mine = 0, oldest: Emitter | null = null;
-  const used = [false, false, false, false, false];
-  for (const m of st.list) {
-    if (live(m.at) !== e) continue;
-    mine++;
-    used[m.core - 1] = true;
-    if (!oldest || m.until < oldest.until) oldest = m;
-  }
-  if (mine >= most && oldest) {
-    // Meltdown: the emitter a new shell replaces explodes for its burn left first (its Lock goes on)
-    if (ctx.has('cannon+beam.meltdown')) meltdownBurst(ctx, e, emitterDps(ctx, oldest) * Math.max(0, oldest.until - ctx.time), null);
-    oldest.until = ctx.time + time;
-    oldest.base = Math.max(oldest.base, base);
+  const old = st.list.find((m) => live(m.at) === e);
+  if (old) {
+    // Meltdown: the emitter a new shell renews explodes for its burn left first (its Lock goes on)
+    if (ctx.has('cannon+beam.meltdown')) meltdownBurst(ctx, e, emitterDps(ctx, old) * Math.max(0, old.until - ctx.time), null);
+    old.until = ctx.time + time;
+    old.base = Math.max(old.base, base);
     return;
   }
-  const core = Math.min(BURN_NAMES.length, used.indexOf(false) + 1 || BURN_NAMES.length);
-  st.list.push({ at: ref(e), core, base, until: ctx.time + time, lock: 0 });
+  st.list.push({ at: ref(e), base, until: ctx.time + time, lock: 0 });
 }
 
 /** cannon+beam.emitter (gateway): "Each shell leaves an emitter in the enemy it hits: it burns for
@@ -97,45 +82,19 @@ export const emitter = defineMechanic({
         if (!e || ctx.time >= m.until) continue;
         list[k++] = m;
         m.lock = Math.min(1, m.lock + rate * ctx.dt);
-        ctx.burn(e, emitterDps(ctx, m), m.until - ctx.time, BURN_NAMES[m.core - 1]);
+        ctx.burn(e, emitterDps(ctx, m), m.until - ctx.time, 'cannon+beam.emitter');
+        // the Lock drawn on the enemy, kept as long as its emitter
+        ctx.setTag(e, EMITTER_LOCK, m.lock, m.until - ctx.time);
       }
       list.length = k;
-      // the Lock drawn on each enemy (its fullest emitter's), kept as long as its last emitter: one tag per enemy
-      for (let i = 0; i < list.length; i++) {
-        const m = list[i];
-        let first = true;
-        for (let j = 0; j < i && first; j++) if (list[j].at.id === m.at.id) first = false;
-        if (!first) continue;
-        let best = 0, end = 0;
-        for (const o of list) if (o.at.id === m.at.id) { best = Math.max(best, o.lock); end = Math.max(end, o.until); }
-        ctx.setTag(m.at.e, EMITTER_LOCK, best, end - ctx.time);
-      }
     },
     off(ctx) { EMITTERS.drop(ctx.tower); },
   },
 });
 
-/** cannon+beam.cores (Stacked Cores): "An enemy can carry {cannon+beam.emitters} emitters at once; each burns and
- *  fills its own Lock over {beam.lockTime}." The emitters are cannon+beam.emitter's; plant() lets an enemy carry
- *  this many while this mechanic is on, each with its own burn (named per core) and its own Lock. No hook of its own. */
-export const cores = defineMechanic({ id: 'cannon+beam.cores', hooks: {} });
-
-/** cannon+beam.seeding (Seeded Blast): "Enemies caught in the blast also get an emitter at {cannon+beam.seed}
- *  strength." Every enemy the shell's blast catches besides its target gets (or renews) an emitter of that share. */
-export const seeding = defineMechanic({
-  id: 'cannon+beam.seeding',
-  hooks: blastHooks((ctx, b) => {
-    if (b.tunnel) return;
-    const base = b.shell * pct(ctx.stat('cannon+beam.emitter')) * pct(ctx.stat('cannon+beam.seed'));
-    if (!(base > 0)) return;
-    for (const e of caught(ctx, b, BUF)) plant(ctx, e, base);
-  }),
-});
-
 /** cannon+beam.lance (Lance Emitters): "Each emitter also burns the nearest other enemy within
  *  {cannon+beam.lanceReach} at the same rate, full-Lock bonus ({beam.lockPower} strength) included." Re-judged
- *  every LANCE_TICK s: the nearest other enemy gets a burn of the emitter's current rate for that long (one burn per
- *  emitter core, so two cores lancing the same enemy both burn). */
+ *  every LANCE_TICK s: the nearest other enemy gets a burn of the emitter's current rate for that long. */
 export const lance = defineMechanic({
   id: 'cannon+beam.lance',
   hooks: {
@@ -150,7 +109,7 @@ export const lance = defineMechanic({
         if (!e || ctx.time >= m.until) continue;
         const o = ctx.nearest(e.x, e.y, reach, e);
         if (!o) continue;
-        ctx.burn(o, emitterDps(ctx, m), LANCE_TICK + ctx.dt, LANCE_NAMES[m.core - 1]);
+        ctx.burn(o, emitterDps(ctx, m), LANCE_TICK + ctx.dt, 'cannon+beam.lance');
         ctx.show(e.x, e.y, 0, o.x, o.y, o);
       }
     },
@@ -164,10 +123,9 @@ function meltdownBurst(ctx: Ctx<any>, e: Foe, left: number, dying: Foe | null): 
   if (amount > 0) ctx.explode(e.x, e.y, units(ctx.stat('cannon.blastRadius')), amount, { name: 'cannon+beam.meltdown', cause: 'explosion', exclude: dying });
 }
 
-/** cannon+beam.meltdown (Meltdown): "When an enemy with emitters dies, or a new shell replaces one of its emitters,
- *  the emitter explodes: {cannon+beam.meltdown} of the burn it had left hits its enemy and every enemy within the
- *  blast radius ({cannon.blastRadius})." The burn left is the emitter's current rate times its time left (summed
- *  over the enemy's emitters on a death). The replacement burst is in plant(); the death burst here, whoever kills
+/** cannon+beam.meltdown (Meltdown): "When an enemy with an emitter dies, or a new shell renews its emitter, the
+ *  emitter explodes: {cannon+beam.meltdown} of the burn it had left hits its enemy and every enemy within the
+ *  blast radius ({cannon.blastRadius})." The burn left is the emitter's current rate times its time left. The replacement burst is in plant(); the death burst here, whoever kills
  *  the enemy (the emitters' Lock tag is this tower's, so the core calls this death hook). One explosion per death
  *  or per renewed emitter: it never multiplies with the crowd. */
 export const meltdown = defineMechanic({
@@ -184,11 +142,11 @@ export const meltdown = defineMechanic({
 });
 
 /* ====================================================================================================== */
-/* cannon+arc: Conductive Shrapnel                                                                          */
+/* cannon+arc: Charged Shells                                                                               */
 /* ====================================================================================================== */
 
 /** The shell's damage of each attack whose blast threw arcs, by its root (the attack and everything it set off share
- *  it): Relay Explosion and Storm Front read "of the shell's damage" / the arc's damage from an arc's hit. */
+ *  it): Storm Front reads the arc's damage from an arc's hit. */
 const SHELL_BY_ROOT = perTower<Map<number, number>>(() => new Map());
 function noteShell(ctx: Ctx<any>, shell: number): void {
   const m = SHELL_BY_ROOT.get(ctx.tower);
@@ -196,7 +154,6 @@ function noteShell(ctx: Ctx<any>, shell: number): void {
   m.set(ctx.root ?? 0, shell);
 }
 const shellOf = (ctx: Ctx<any>): number => SHELL_BY_ROOT.get(ctx.tower).get(ctx.root ?? 0) ?? 0;
-const ARC_NAMES = ['cannon+arc.shrapnel', 'cannon+arc.stormFront'];
 
 /** cannon+arc.shrapnel (gateway): "Every blast throws arcs at {arc.jumps} enemies outside it, up to
  *  {arc.jumpRange} away; each takes {arc.jumpShare} of the shell's damage. The shell's target and the
@@ -255,32 +212,6 @@ export const stormFront = defineMechanic({
   },
 });
 
-/** cannon+arc.relay (Relay Explosion): "An enemy struck by an arc explodes for {cannon+arc.relay} of the shell's
- *  damage within {cannon+arc.relayRadius}." Arcs and Storm Front jumps; the shell is the one of the arc's root. The struck enemy is the bomb: the explosion hits the others. */
-export const relay = defineMechanic({
-  id: 'cannon+arc.relay',
-  makes: 'explosion',
-  listens: ['chain'],
-  hooks: {
-    hit(ctx, hit) {
-      if (!ARC_NAMES.includes(hit.name)) return;
-      const amount = shellOf(ctx) * pct(ctx.stat('cannon+arc.relay'));
-      // cause 'effect' (ownCause): an arc's explosion charges nobody; the charge is the blast's (shrapnel)
-      if (amount > 0) ctx.explode(hit.x, hit.y, units(ctx.stat('cannon+arc.relayRadius')), amount, { exclude: hit.enemy, name: 'cannon+arc.relay', cause: ownCause(ctx) });
-    },
-  },
-});
-
-/** cannon+arc.grounding (Grounding): "Arcs stun the enemies they strike for {arc.shockTime}, as discharges do."
- *  Arcs and Storm Front jumps (the discharges' stun is the Arc's arc.shock, granted by the same node). */
-export const grounding = defineMechanic({
-  id: 'cannon+arc.grounding',
-  listens: ['chain'],
-  hooks: {
-    hit(ctx, hit) { if (ARC_NAMES.includes(hit.name)) ctx.stun(hit.enemy, ctx.stat('arc.shockTime')); },
-  },
-});
-
 /** cannon+arc.capacitor (Capacitor Shell): "Every {cannon+arc.capEvery}th shell throws its arcs; the other shells
  *  throw none." Counts every shell the tower fires (repeats included) and flags each Nth; shrapnel throws arcs only
  *  for flagged shells. */
@@ -299,31 +230,16 @@ export const capacitor = defineMechanic<{ n: number }>({
 });
 
 /* ====================================================================================================== */
-/* cannon+gunner: Autoloader                                                                                */
+/* cannon+gunner: Rapid Shells                                                                             */
 /* ====================================================================================================== */
 
-/** cannon+gunner.rattle (Rattle): "Every {gunner.nth}th blast on the same enemy stuns it for
- *  {cannon+gunner.rattle}." Each blast counts once on every enemy it catches, the shell's target included; the
- *  count is kept per enemy (forgotten RATTLE_KEEP s after its last blast). */
-export const rattle = defineMechanic({
-  id: 'cannon+gunner.rattle',
-  hooks: blastHooks((ctx, b) => {
-    const nth = Math.max(1, Math.floor(ctx.stat('gunner.nth')));
-    const one = (e: Foe) => {
-      if (ctx.addTag(e, RATTLE_COUNT, 1) >= nth) { ctx.setTag(e, RATTLE_COUNT, 0); ctx.stun(e, ctx.stat('cannon+gunner.rattle')); }
-    };
-    if (b.enemy) one(b.enemy);
-    for (const e of caught(ctx, b, BUF)) one(e);
-  }),
-});
-
 /** cannon+gunner.barrage (Rolling Barrage): "The cannon fires its shells in salvos of {cannon+gunner.salvo} that roll
- *  back along the path: the first lands on the target, each next one on the next enemy behind it within twice the
+ *  back along the path, each with {cannon+gunner.salvoDamage} of the damage: the first lands on the target, each next one on the next enemy behind it within twice the
  *  blast radius ({cannon.blastRadius}), or on the target again if there is none." Reading: the fire rate still
  *  counts shells; they leave in salvos. The first shot of each cycle of `salvo` fires and brings the rest as repeats
  *  SALVO_GAP s apart; the other shots of the cycle are cancelled (the salvo is waiting for them). The repeats go to
  *  the enemies behind the target (smaller lane distance), nearest along the path first, each a different one.
- *  Runs before every other fire hook, so counters (Breaching Round, Hammer Cycle, Capacitor Shell) count only
+ *  Runs before every other fire hook, so counters (Hammer Cycle, Capacitor Shell) count only
  *  shells that leave. The repeats never make salvos (makes 'repeat'). */
 export const barrage = defineMechanic<{ n: number }>({
   id: 'cannon+gunner.barrage',
@@ -336,6 +252,8 @@ export const barrage = defineMechanic<{ n: number }>({
       if (salvo <= 1 || shot.cause !== 'attack') return;
       const k = ctx.state.n++ % salvo;
       if (k !== 0) { shot.cancel = true; return; }
+      const share = pct(ctx.stat('cannon+gunner.salvoDamage'));
+      shot.damage *= share;
       const tg = shot.target;
       let behind: Foe[] = [];
       if (tg) {
@@ -347,7 +265,7 @@ export const barrage = defineMechanic<{ n: number }>({
         behind.sort((a, b) => b.d - a.d);
       }
       for (let j = 1; j < salvo; j++) {
-        ctx.repeat({ target: behind[j - 1] ?? tg, delay: j * SALVO_GAP, look: 'cannon+gunner.barrage' });
+        ctx.repeat({ target: behind[j - 1] ?? tg, delay: j * SALVO_GAP, look: 'cannon+gunner.barrage', damage: share });
       }
     },
   },
@@ -381,7 +299,7 @@ export const hammer = defineMechanic<{ n: number }>({
 });
 
 /* ====================================================================================================== */
-/* cannon+missile: Guided Shells                                                                            */
+/* cannon+missile: Homing Shells                                                                           */
 /* ====================================================================================================== */
 
 /** cannon+missile.guided (gateway): "Shells steer after their target in flight and always land on it, even when it
@@ -400,35 +318,6 @@ export const guided = defineMechanic({
       if (!shot.look) shot.look = 'cannon+missile.guided';
     },
   },
-});
-
-/** cannon+missile.fragments (Seeking Fragments): "Every blast throws {cannon+missile.fragments} fragments that home
- *  on enemies outside it, within {missile.seekReach}, each for {cannon+missile.fragmentDamage} of the shell's
- *  damage." One fragment to each enemy outside the blast, nearest first; round again when there are more fragments
- *  than enemies. */
-export const fragments = defineMechanic({
-  id: 'cannon+missile.fragments',
-  makes: 'projectile',
-  hooks: blastHooks((ctx, b) => {
-    const n = Math.floor(ctx.stat('cannon+missile.fragments'));
-    const damage = b.shell * pct(ctx.stat('cannon+missile.fragmentDamage'));
-    if (n <= 0 || !(damage > 0)) return;
-    const list = outsideList(ctx, b.x, b.y, b.r, units(ctx.stat('missile.seekReach')), BUF);
-    if (!list.length) return;
-    for (let k = 0; k < n; k++) {
-      ctx.launch({ kind: 'fragment', look: 'cannon+missile.fragments', x: b.x, y: b.y, target: list[k % list.length], homing: true, speed: FRAGMENT_SPEED, damage });
-    }
-  }),
-});
-
-/** cannon+missile.hunterBomblets (Hunter Bomblets): "Bomblets home on separate enemies instead of scattering, with
- *  +{cannon+missile.hunterBomblets} points of damage." It throws the shell's bomblets (cannon.bomblets then leaves
- *  them to it), each homing on a separate enemy around the impact within the scatter; cannon.bomblets explodes
- *  them where they hit. */
-export const hunterBomblets = defineMechanic({
-  id: 'cannon+missile.hunterBomblets',
-  makes: 'projectile',
-  hooks: blastHooks((ctx, b) => throwBomblets(ctx, b, 'hunt')),
 });
 
 /** cannon+missile.stalker (Stalker Shell): "Every shell that lands on its target bounces on to the nearest enemy it
@@ -479,7 +368,7 @@ export const swarm = defineMechanic({
 });
 
 /* ====================================================================================================== */
-/* cannon+railgun: Penetrator Shells                                                                        */
+/* cannon+railgun: Piercing Shells                                                                          */
 /* ====================================================================================================== */
 
 /** cannon+railgun.pierce (gateway): "Shells pierce up to {railgun.passes} enemies: the first takes full damage, each
@@ -499,52 +388,13 @@ export const pierce = defineMechanic({
   },
 });
 
-/** cannon+railgun.channel (Blast Channel): "Every enemy the shell pierces explodes for {cannon+railgun.channel} of
- *  the shell's damage within {cannon+railgun.channelRadius}." Every enemy the shell went through (not the last, where it explodes anyway); the
- *  enemy is the bomb, the explosion hits the others. */
-export const channel = defineMechanic({
-  id: 'cannon+railgun.channel',
-  makes: 'explosion',
-  hooks: {
-    land(ctx, l) {
-      if (!isShell(l.shot)) return;
-      const amount = l.shot.damage * pct(ctx.stat('cannon+railgun.channel'));
-      if (!(amount > 0)) return;
-      for (let k = 0; k < l.hits.length - 1; k++) {
-        const e = l.hits[k];
-        ctx.explode(e.x, e.y, units(ctx.stat('cannon+railgun.channelRadius')), amount, { exclude: e, name: 'cannon+railgun.channel' });
-      }
-    },
-  },
-});
-
-/** cannon+railgun.kinetic (Kinetic Core): "The final blast gains {cannon+railgun.kinetic} damage for every enemy the
- *  shell pierced." It notes how many enemies each shell pierced (by its root) when it lands, and its explode hook
- *  strengthens that shell's blast and aftershock as they go off. */
-export const kinetic = defineMechanic<{ pierced: Map<number, number> }>({
-  id: 'cannon+railgun.kinetic',
-  state: () => ({ pierced: new Map() }),
-  hooks: {
-    land(ctx, l) {
-      if (!isShell(l.shot)) return;
-      const m = ctx.state.pierced;
-      if (m.size >= 64) m.delete(m.keys().next().value as number);
-      m.set(ctx.root ?? 0, l.pierced);
-    },
-    explode(ctx, x) {
-      if (x.name !== 'cannon.blast' && x.name !== 'cannon.aftershock') return;
-      const n = ctx.state.pierced.get(ctx.root ?? 0) ?? 0;
-      x.amount *= 1 + pct(ctx.stat('cannon+railgun.kinetic')) * n;
-    },
-  },
-});
-
 interface Pending { at: Ref; due: number; amount: number; r: number; x: number; y: number }
 
 /** cannon+railgun.tunnel (Tunnel Shell): "Shells fly the whole range and pierce everything; each enemy they pierced
- *  explodes {cannon+railgun.tunnelDelay} later with the full blast." The flight and the pierce are the keystone's
- *  mods on the line (passes +10, no loss). Every enemy the shell went through explodes that much later where it then is (or where it
- *  died), with the shell's full blast in the blast radius, sparing itself; the shell makes no other blast (the
+ *  explodes {cannon+railgun.tunnelDelay} later with {cannon+railgun.tunnelBlast} of the blast." The flight and the
+ *  pierce are the synergy's mods on the line (passes +10, no loss). Every enemy the shell went through explodes that
+ *  much later where it then is (or where it died), with that share of the shell's blast in the blast radius,
+ *  sparing itself; the shell makes no other blast (the
  *  explosions of the line are its blast). Shockwave and Knockback treat these as the blast. */
 export const tunnel = defineMechanic<{ list: Pending[] }>({
   id: 'cannon+railgun.tunnel',
@@ -554,7 +404,7 @@ export const tunnel = defineMechanic<{ list: Pending[] }>({
     hit(ctx, hit) {
       const shot = hit.shot;
       if (!isShell(shot)) return;
-      const amount = blastAmount(ctx, shot.damage);
+      const amount = blastAmount(ctx, shot.damage) * pct(ctx.stat('cannon+railgun.tunnelBlast'));
       if (!(amount > 0)) return;
       ctx.state.list.push({ at: ref(hit.enemy), due: ctx.time + ctx.stat('cannon+railgun.tunnelDelay'), amount, r: blastRadius(ctx, shot), x: hit.x, y: hit.y });
     },
@@ -575,7 +425,7 @@ export const tunnel = defineMechanic<{ list: Pending[] }>({
 /** cannon+railgun.breach (Breaching Charge): "Shells bury into the target and explode inside it: the target also
  *  takes {cannon+railgun.innerBlast} of the blast, and the blast is thrown forward behind it." The target takes that
  *  share of the blast's damage (cause 'explosion'); the forward throw of the blast is in its centre (see
- *  ./shared.ts). Pierce is revoked by the node. */
+ *  ./shared.ts). Pierce is revoked by the synergy. */
 export const breach = defineMechanic({
   id: 'cannon+railgun.breach',
   makes: 'explosion',
@@ -586,9 +436,9 @@ export const breach = defineMechanic({
 });
 
 export const PAIRS = [
-  emitter, cores, seeding, lance, meltdown,
-  shrapnel, stormFront, relay, grounding, capacitor,
-  rattle, barrage, hammer,
-  guided, fragments, hunterBomblets, stalker, swarm,
-  pierce, channel, kinetic, tunnel, breach,
+  emitter, lance, meltdown,
+  shrapnel, stormFront, capacitor,
+  barrage, hammer,
+  guided, stalker, swarm,
+  pierce, tunnel, breach,
 ];

@@ -4,7 +4,8 @@
 // path the tower is on IS suggested: a tower that follows the suggestions must end up specialized, not spread
 // over three branches (playtest 2). A keystone costs several points, so once its path has the points it asks
 // for, the suggestion is to SAVE for it ('save': nothing to buy yet) until it can be bought ('keystone').
-// Order: the keystone of the tower's path (buy, or save); else the last node bought again if it has a next rank;
+// Order: the keystone of the tower's path (buy, or save); until it is owned, the next node of that path; else the
+// last node bought again if it has a next rank;
 // else the cheapest buyable node in the path of the last node; else in the path with the most points; else the
 // cheapest buyable node of the primary tree, then of any open tree.
 import { PATHS, type NodeDef, type NodeId, type TowerBuild, type TreeId } from '../contract';
@@ -62,6 +63,27 @@ export function suggest(b: TowerBuild, last: NodeId | undefined, names: (tree: T
   const key = keystoneOf(b, last);
   if (key?.can) return { node: key.n, why: 'keystone', pathName: names(`p:${b.weapon}` as TreeId, key.path) };
   if (key?.saving) return { node: key.n, why: 'save', pathName: names(`p:${b.weapon}` as TreeId, key.path), need: key.need, have: key.have };
+  // until the tower is specialized it stays in its path (the one with the most points): the same node again if
+  // that is where the last point went, else the cheapest node of the path. Without this a point that had to go
+  // elsewhere (the path's next row was not open yet) pulled the following points after it, the paths overtook
+  // each other, and a Gunner or an Arc reached a keystone at level 18 instead of 12.
+  if (key) {
+    const tree = `p:${b.weapon}` as TreeId;
+    const ln = last ? node(last) : null;
+    if (ln && plain(ln) && treeOf(ln.id) === tree && ln.path === key.path && offer(b, ln.id).can) return { node: ln, why: 'repeat', pathName: names(tree, key.path) };
+    const inPath = treeNodes(tree).filter((m) => m.path === key.path);
+    const c = cheapest(b, inPath);
+    if (c) return { node: c, why: 'path', pathName: names(tree, key.path) };
+    // nothing of the path can be bought with the points in hand, but a node of it only waits for its price (many
+    // cost 2): save for the cheapest of those instead of spending the point in another path
+    let wait: NodeDef | null = null, waitCost = Infinity, have = 0;
+    for (const n of inPath) {
+      if (!plain(n)) continue;
+      const o = offer(b, n.id);
+      if (o.state === 'unaffordable' && (o.cost < waitCost || (o.cost === waitCost && wait !== null && n.row < wait.row))) { wait = n; waitCost = o.cost; have = o.pointsFree; }
+    }
+    if (wait) return { node: wait, why: 'save', pathName: names(tree, key.path), need: waitCost, have };
+  }
   if (last) {
     const n = node(last);
     if (n && plain(n) && trees.includes(treeOf(last))) {

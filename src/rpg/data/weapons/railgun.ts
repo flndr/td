@@ -54,7 +54,7 @@ const PRIMARY_STATS: StatDef[] = [
   { id: 'railgun.shredTime', label: 'Shatter duration', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'railgun.shredStacks', label: 'Shatter stacks', base: 3, integer: true, min: 0, conditional: true },
   // Range units (4 to a tile): half a tile between two parallel lines (Twin Rail, Multi-Rail).
-  { id: 'railgun.railGap', label: 'Gap between lines', digits: 1, base: 2, min: 0, conditional: true },
+  { id: 'railgun.railGap', label: 'Gap between lines', digits: 1, base: 1.2, min: 0, conditional: true },
 ];
 
 /* ---------- the primary tree p:railgun (61 points in all) ---------- */
@@ -195,7 +195,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/lattice-lines`, kind: 'mechanic', name: 'Lattice Lines', glyph: 'lock', path: 'multi', col: 4.5, row: 5,
     cost: [2], requires: [{ tree: P, path: 'multi', points: 5 }], grants: ['railgun.lattice'],
-    ranks: [rk('An enemy hit by two or more lines of the same shot takes 200% more damage from each', add('railgun.latticeBonus', 200))],
+    ranks: [rk('An enemy hit by two or more lines of the same shot takes 100% more damage from each', add('railgun.latticeBonus', 100))],
   },
   {
     id: `${P}/multi-rail`, kind: 'keystone', name: 'Multi-Rail', glyph: 'multi', path: 'multi', col: 4.5, row: 6,

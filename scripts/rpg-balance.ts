@@ -59,6 +59,9 @@ const EXTRA: Record<string, string[]> = {
   'beam/pulse': ['p:beam/overcharge', 'p:beam/spill', 'p:beam/broad-lens'],
 };
 
+/** Nodes a sensible player of this path never buys (they cost it damage), as slugs of the path. */
+const SKIP: Record<string, string[]> = {};
+
 function ordered(weapon: WeaponId, path: string, nodes: NodeDef[]): NodeDef[] {
   const o = ORDER[`${weapon}/${path}`];
   if (!o) return nodes;
@@ -69,7 +72,7 @@ function ordered(weapon: WeaponId, path: string, nodes: NodeDef[]): NodeDef[] {
     if (n) out.push(rk ? { ...n, cost: n.cost.slice(0, Number(rk)), id: n.id } : n);
   }
   for (const n of nodes) if (!out.some((x) => x.id === n.id)) out.push(n);
-  return out;
+  return out.filter((n) => !(SKIP[`${weapon}/${path}`] ?? []).some((slug) => n.id.endsWith(`/${slug}`)));
 }
 /** Ids for a greedy list: each once, where it last appears (a node listed early at a capped rank comes later in full). */
 function lastOnce(nodes: NodeDef[]): string[] {

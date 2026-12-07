@@ -52,7 +52,11 @@ function Hero() {
       <div class="s-wrap hero-in">
         <div class="hero-copy">
           <span class="hero-kick">Tower defense · plays in the browser</span>
-          <h1 class="hero-h"><b class="hero-name">BFGs</b><span>Every tower is a build</span></h1>
+          <h1 class="hero-h">
+            <b class="hero-name">BFG<i>s</i></b>
+            <em class="hero-full">Big f***ing guns</em>
+            <span>Every tower is a build</span>
+          </h1>
           <p class="hero-pitch">
             A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, the same {words(RPG.lanes.length)} lanes
             to push on every one, a form to choose, a second weapon on top. Then you see how many waves it holds.

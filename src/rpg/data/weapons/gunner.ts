@@ -31,8 +31,8 @@ const STATS: StatDef[] = [
   { id: 'gunner.staggerTime', label: 'Stun', unit: 's', digits: 1, base: 0.3, conditional: true },
   { id: 'gunner.shred', label: 'Armour shred per hit', unit: '%', base: 2, conditional: true, min: 0, max: 100 },
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
-  { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
-  { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 15, conditional: true },
+  { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 3, lowerIsBetter: true, conditional: true, min: 2, integer: true },
+  { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 40, conditional: true },
   { id: 'gunner.spinGrace', label: 'Spin kept without a target', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
   { id: 'gunner.shredTime', label: 'Armour shred duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
 ];
@@ -102,14 +102,14 @@ const PRIMARY: NodeDef[] = [
   {
     // The owner's mock-up node: three ranks, +15% each.
     id: 'p:gunner/fire-rate', kind: 'attribute', name: 'Fire Rate', glyph: 'rate', path: 'rapid', col: 0, row: 1,
-    ranks: ranks(3, (r) => ({ text: `Fire rate +${15 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 15 * r }] })),
+    ranks: ranks(3, (r) => ({ text: `Fire rate +${25 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 25 * r }] })),
     cost: [1, 1, 1], requires: [{ node: ROOT }],
   },
   {
     id: 'p:gunner/spin-up', kind: 'mechanic', name: 'Spin-Up', glyph: 'spin', path: 'rapid', col: 1, row: 2,
     ranks: ranks(2, (r) => ({
-      text: `While it fires without a pause, fire rate climbs over 3 s to +${25 * r}%`,
-      mods: [{ stat: 'gunner.spinMax', op: 'add', value: 25 * r }],
+      text: `While it fires without a pause, fire rate climbs over 3 s to +${50 * r}%`,
+      mods: [{ stat: 'gunner.spinMax', op: 'add', value: 50 * r }],
     })),
     cost: [2, 2], requires: [{ node: 'p:gunner/fire-rate' }], grants: ['gunner.spinUp'],
   },
@@ -149,7 +149,7 @@ const PRIMARY: NodeDef[] = [
   /* ---------- Heavy Fire: calibre, armour, stun ---------- */
   {
     id: 'p:gunner/heavy-calibre', kind: 'attribute', name: 'Heavy Calibre', glyph: 'damage', path: 'heavy', col: 2, row: 1,
-    ranks: ranks(3, (r) => ({ text: `Damage +${12 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 12 * r }] })),
+    ranks: ranks(3, (r) => ({ text: `Damage +${25 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 25 * r }] })),
     cost: [1, 1, 1], requires: [{ node: ROOT }],
   },
   {
@@ -164,7 +164,7 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:gunner/dense-core', kind: 'attribute', name: 'Dense Core', glyph: 'damage', path: 'heavy', col: 3, row: 4,
-    ranks: ranks(5, (r) => ({ text: `Damage +${6 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 6 * r }] })),
+    ranks: ranks(5, (r) => ({ text: `Damage +${12 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 12 * r }] })),
     cost: [1, 1, 1, 1, 1], requires: [{ node: 'p:gunner/ap-rounds' }],
   },
   {
@@ -175,9 +175,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/autocannon', kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 2.5, row: 6,
     ranks: [{
-      text: 'Heavy-calibre barrel. Damage x5, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
+      text: 'Heavy-calibre barrel. Damage x8, fire rate -45%. Shots ignore 40% more armour, and every 4th hit on the same enemy stuns it',
       mods: [
-        { stat: 'damage', op: 'mul', value: 5 },
+        { stat: 'damage', op: 'mul', value: 8 },
         { stat: 'rate', op: 'mul', value: 0.55 },
         { stat: 'gunner.armorPen', op: 'add', value: 40 },
         { stat: 'gunner.staggerEvery', op: 'add', value: -4 },
@@ -196,37 +196,37 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:gunner/optics', kind: 'attribute', name: 'Targeting Optics', glyph: 'crit', path: 'precision', col: 4, row: 2,
-    ranks: ranks(3, (r) => ({ text: `Crit chance +${4 * r}%`, mods: [{ stat: 'crit', op: 'add', value: 4 * r }] })),
+    ranks: ranks(3, (r) => ({ text: `Crit chance +${8 * r}%`, mods: [{ stat: 'crit', op: 'add', value: 8 * r }] })),
     cost: [1, 1, 1], requires: [{ node: 'p:gunner/extended-barrel' }],
   },
   {
     id: 'p:gunner/weak-point', kind: 'mechanic', name: 'Weak Point', glyph: 'target', path: 'precision', col: 5, row: 3,
     ranks: [
-      { text: 'Every 6th hit on the same enemy is a critical hit' },
-      { text: 'Every 4th hit on the same enemy is a critical hit', mods: [{ stat: 'gunner.weakEvery', op: 'add', value: -2 }] },
+      { text: 'Every 3rd hit on the same enemy is a critical hit' },
+      { text: 'Every 2nd hit on the same enemy is a critical hit', mods: [{ stat: 'gunner.weakEvery', op: 'add', value: -1 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:gunner/extended-barrel' }], grants: ['gunner.weakPoint'],
   },
   {
     id: 'p:gunner/expanding-rounds', kind: 'attribute', name: 'Expanding Rounds', glyph: 'critDamage', path: 'precision', col: 4, row: 4,
     ranks: ranks(5, (r) => ({
-      text: `Crit damage +${Math.round(2 * r) / 10}x`,
-      mods: [{ stat: 'critMult', op: 'add', value: Math.round(2 * r) / 10 }],
+      text: `Crit damage +${Math.round(4 * r) / 10}x`,
+      mods: [{ stat: 'critMult', op: 'add', value: Math.round(4 * r) / 10 }],
     })),
     cost: [1, 1, 1, 1, 1], requires: [{ node: 'p:gunner/optics' }],
   },
   {
     id: 'p:gunner/kill-order', kind: 'mechanic', name: 'Kill Order', glyph: 'mark', path: 'precision', col: 5, row: 5,
-    ranks: [{ text: 'Aims at the enemy with the most health in range and deals it +15% damage' }],
+    ranks: [{ text: 'Aims at the enemy with the most health in range and deals it +40% damage' }],
     cost: [2], requires: [{ node: 'p:gunner/weak-point' }], grants: ['gunner.killOrder'],
   },
   {
     id: 'p:gunner/sniper', kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 4.5, row: 6,
     ranks: [{
-      text: 'Long precision barrel. Range +60%, damage x8, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
+      text: 'Long precision barrel. Range +60%, damage x12, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
       mods: [
         { stat: 'range', op: 'mul', value: 1.6 },
-        { stat: 'damage', op: 'mul', value: 8 },
+        { stat: 'damage', op: 'mul', value: 12 },
         { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'crit', op: 'add', value: 10 },
         { stat: 'critMult', op: 'add', value: 1 },

@@ -151,11 +151,20 @@ const KEY_LEVEL = (n: NodeDef | undefined): number => {
 const RESPECCED = new WeakMap<object, Set<string>>();
 export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number; level: number },
   wish: NonNullable<BotPolicy['wish']>, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
-  // a keystone whose level has come but that the tower could not buy in order: reset once and rebuild
-  if (respec) for (const item of wish.strict) {
-    const id = item.split('@')[0];
-    const lv = KEY_LEVEL(NODE_BY_ID.get(id));
-    if (!lv || t.level < lv || t.build.ranks[id]) continue;
+  // a keystone is due once the level allows it AND the tower has the points for the strict list up to it; until
+  // then it is skipped. When it is due and not owned, reset once and rebuild in order.
+  const due = new Set<string>();
+  let cost = 0;
+  for (const item of wish.strict) {
+    if (item.startsWith('secondary:')) { cost += 2; continue; }
+    const [id, rk] = item.split('@');
+    const n = NODE_BY_ID.get(id);
+    if (n) cost += n.cost.slice(0, rk ? Number(rk) : n.cost.length).reduce((a, b) => a + b, 0);
+    const lv = KEY_LEVEL(n);
+    if (lv && t.level >= lv && t.level >= cost) due.add(id);
+  }
+  if (respec) for (const id of due) {
+    if (t.build.ranks[id]) continue;
     const done = RESPECCED.get(t) ?? new Set<string>();
     if (done.has(id)) continue;
     done.add(id); RESPECCED.set(t, done);
@@ -174,7 +183,7 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
       const n = NODE_BY_ID.get(id);
       const want = rk ? Number(rk) : (n?.ranks.length ?? 1);
       if ((t.build.ranks[id] ?? 0) >= want) continue;
-      if (respec && t.level < KEY_LEVEL(n)) continue;      // not yet: spend on down the list meanwhile
+      if (respec && KEY_LEVEL(n) && !due.has(id)) continue;      // not yet: spend on down the list meanwhile
       if (buy(id)) bought = true; else blocked = true;
       break;
     }

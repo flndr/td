@@ -12,9 +12,10 @@
 //
 // Build keys: `<weapon>/spec/<path>` (the path's keystone at level 12: 7 points of the path in row order, then
 // the keystone, then the rest of the path, then the other paths row by row) and
-// `<weapon>/hyb/<secondary>/<hybrid keystone slug>[/<path>]` (the path of the pairing's 3-point hybrid node to 8
-// points, the gateway at level 10, 2 points of the secondary tree, that hybrid node, the hybrid keystone at 20,
-// the path's keystone, then the secondary tree, the pairing's other nodes, the secondary keystone, the rest).
+// `<weapon>/hyb/<secondary>/<hybrid keystone slug>[/<path>]` (7 points of the path of the pairing's 3-point
+// hybrid node and its keystone at 12, the gateway, 2 points of the secondary tree, that hybrid node, the hybrid
+// keystone at 24, then the secondary tree, the pairing's other nodes, the secondary keystone, the rest).
+// Keystones are skipped until the level and the points allow them; then the tower resets (free) and rebuilds.
 import { PATHS, WEAPON_IDS, type NodeDef, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
@@ -38,6 +39,29 @@ function ranksTo(nodes: NodeDef[], points: number): { items: string[]; spent: nu
   return { items, spent };
 }
 
+/** Where row order is not what a sensible player buys first: the path's nodes in this order (slugs; the rest of the
+ *  path follows in row order). Requirements still hold (a node is bought once what it needs is owned). */
+const ORDER: Record<string, string[]> = {
+  'gunner/precision': ['extended-barrel@1', 'optics', 'weak-point@1', 'expanding-rounds', 'weak-point', 'kill-order', 'extended-barrel'],
+};
+function ordered(weapon: WeaponId, path: string, nodes: NodeDef[]): NodeDef[] {
+  const o = ORDER[`${weapon}/${path}`];
+  if (!o) return nodes;
+  const out: NodeDef[] = [];
+  for (const slug of o) {
+    const [id, rk] = slug.split('@');
+    const n = nodes.find((x) => x.id.endsWith(`/${id}`));
+    if (n) out.push(rk ? { ...n, cost: n.cost.slice(0, Number(rk)), id: n.id } : n);
+  }
+  for (const n of nodes) if (!out.some((x) => x.id === n.id)) out.push(n);
+  return out;
+}
+/** Ids for a greedy list: each once, where it last appears (a node listed early at a capped rank comes later in full). */
+function lastOnce(nodes: NodeDef[]): string[] {
+  const ids = nodes.map((n) => n.id);
+  return ids.filter((id, i) => ids.lastIndexOf(id) === i);
+}
+
 const pathOfReq = (n: NodeDef): string | undefined => n.requires?.map((r) => ('path' in r ? r.path : undefined)).find(Boolean);
 
 export function wishFor(key: string): Wish {
@@ -45,14 +69,14 @@ export function wishFor(key: string): Wish {
   const W = WEAPONS[weapon];
   if (!W) throw new Error(`no weapon in ${key}`);
   const prim = W.primary.filter((n) => n.row > 0 && n.kind !== 'keystone');
-  const onPath = (p: string) => prim.filter((n) => n.path === p).sort(byRow);
+  const onPath = (p: string) => ordered(weapon, p, prim.filter((n) => n.path === p).sort(byRow));
   const others = (p: string) => prim.filter((n) => n.path !== p).sort(byRow).map((n) => n.id);
   const ksOf = (p: string) => `p:${weapon}/${PATHS[weapon].find((x) => x.id === p)!.keystone}`;
   if (kind === 'spec') {
     const p = a;
     if (!PATHS[weapon].some((x) => x.id === p)) throw new Error(`no path ${p} in ${weapon}`);
     const pre = ranksTo(onPath(p), 7);
-    return { secondary: null, strict: [...pre.items, ksOf(p)], greedy: [...onPath(p).map((n) => n.id), ...others(p)] };
+    return { secondary: null, strict: [...pre.items, ksOf(p)], greedy: [...lastOnce(onPath(p)), ...others(p)] };
   }
   if (kind === 'hyb') {
     const sec = a as WeaponId;
@@ -65,11 +89,13 @@ export function wishFor(key: string): Wish {
     const three = c ? hybrids.find((n) => n.cost[0] >= 3 && pathOfReq(n) === c) ?? hybrids.find((n) => pathOfReq(n) === c)
       : hybrids.find((n) => n.cost[0] >= 3);
     const p = c ?? (three && pathOfReq(three)) ?? PATHS[weapon][0].id;
-    const pre = ranksTo(onPath(p), 8);
-    const secNodes = W && WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway' && n.kind !== 'keystone').sort(byRow);
+    // 7 points of the path and its keystone at 12 (12 points in p:<w>, the hybrid keystone needs 8), the gateway,
+    // 2 points of the secondary tree, 3 of the pairing tree, the hybrid keystone (at 24 by points)
+    const pre = ranksTo(onPath(p), 7);
+    const secNodes = WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway' && n.kind !== 'keystone').sort(byRow);
     const secKs = WEAPONS[sec].secondary.nodes.filter((n) => n.kind === 'keystone');
     const sec2 = ranksTo(secNodes, 2);
-    const strict = [...pre.items, `secondary:${sec}`, ...sec2.items];
+    const strict = [...pre.items, ksOf(p), `secondary:${sec}`, ...sec2.items];
     // x-tree points to 3: the 3-point node if it is on our path, else 2-point ranks of nodes on our path
     const onP = hybrids.filter((n) => pathOfReq(n) === p || !pathOfReq(n));
     const x3 = onP.find((n) => n.cost[0] >= 3);
@@ -77,8 +103,8 @@ export function wishFor(key: string): Wish {
     strict.push(hk.id);
     return {
       secondary: sec, strict,
-      greedy: [ksOf(p), ...secNodes.map((n) => n.id), ...onP.map((n) => n.id), ...(secKs[0] ? [secKs[0].id] : []),
-        ...onPath(p).map((n) => n.id), ...hybrids.map((n) => n.id), ...others(p)],
+      greedy: [...secNodes.map((n) => n.id), ...onP.map((n) => n.id), ...(secKs[0] ? [secKs[0].id] : []),
+        ...lastOnce(onPath(p)), ...hybrids.map((n) => n.id), ...others(p)],
     };
   }
   throw new Error(`bad build key ${key}`);

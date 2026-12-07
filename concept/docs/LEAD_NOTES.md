@@ -292,3 +292,29 @@ Not started:
 - THE FIGHT EXISTS (2026-12-06, about 23:00 UTC). `src/rpg/sim/`: contract with the mechanic API (triggers, effect primitives, tags, loop protection by `makes` / `again` / `perRoot` / depth 6 / budgets), the core (bullets that lead and re-aim, steering missiles, lobbed shells, pierce in flight, chains, the continuous beam whose fire rate is only its tick rate; waves, gold, tower prices 100 x 1.25^n, training, moving for 10%, selling, the gate, champions every 10 and bosses every 30 waves; save to JSON), `scripts/rpg-bots.ts` for balance. All 241 mechanics of the design are implemented in `src/rpg/sim/mechanics/<weapon>/` by six owners, 327 tests. Measured by bots: a tower that fights all the time reaches levels 10/20/30/40 at waves 11/24/41/66; a specialist bot's run ends at wave 132, a bot that spends no points at wave 18; 30 full towers, 450 enemies and every mechanic cost 0.5 ms per tick. Known imbalance: the Cannon deals about half of all damage in mixed runs. Architecture and API changes: `TOWER_RPG_FIGHT.md`. Open rounds: the design data fixes (`TOWER_RPG_DATAFIX.md`, being written) and the owners' cleanup of workarounds (`TOWER_RPG_CLEANUP.md`).
 - AFTER THE CLEANUP ROUND (2026-12-06, about 23:10 UTC): the design data was corrected (`TOWER_RPG_DATAFIX.md`: specialization keystones reachable at level 12 with 7 path points, hybrid keystones at level 20 with 8 / 4 / 3 points, `arc.charge` on every +Arc pairing, `arc.jump` removed, 39 text numbers turned into stats, about twenty wordings, a table of what does nothing on which primary) and all six mechanic owners removed their workarounds and read the new stats (`TOWER_RPG_CLEANUP.md`). State at commit 5a779e9 in a clean clone: 240 mechanics, coverage 240 of 240, no unread stats, 537 tests green across the rules engine, the data lint, the core and the six weapons. Republished from that commit: the design book (version 1796598710-5e83) and the screens prototype (version 1796598711-6bbb, still with drawn stand-ins for every tower until all six weapons have reviewed art). Typecheck: only `src/rpg/art/world.ts` fails while the world artist is editing it.
 - FIRST PLAYABLE BUILD OF THE TOWER RPG PUBLISHED (2026-12-07, about 00:10 UTC): "Tower RPG – playable (early)" https://claude.ai/artifact/CEg6muPDH6Q5AJfFszp7ZW (slug 5afd4a4c-4e02-40ac-b388-8a4542b21edd, version 1796602090-7040, 113 files, 18 MB: one page, fonts, tower art for all six weapons (21 of 24 heads; the Cannon's three specialization heads still missing), eight hardware sets with Arc, the new board and enemies). Built from a clean clone of ba58fc3 with the weapon numbers of 673a37a (before balancing began: the balance agent's unfinished Gunner numbers broke three tests): 539 tests green; the game's own touch script passed at 390x590 on the test build of the same code; the published build itself was played by touch at 390x590 and 360x520 (Play, place a Gunner, waves run; no errors, no other host, no sideways scroll). Lead's fix on the way: the build's copy step missed file names with a plus sign (all secondary hardware); `vite.rpggame.config.ts` now matches them. Known and said to the owner: not balanced (Cannon dominates), frame rate on a phone unknown, most secondary hardware not rendered, no sound, the Cannon's specializations look like the plain Cannon, a debug handle `window.__game` is still in the build.
+
+## 2026-12-07, morning: round 2, second playtest, bosses (state for whoever continues)
+
+- **Owner's standing rule since 05:35 UTC:** be frugal with tokens. No new agents without a clear need; the lead
+  integrates, tests and publishes itself. This overrides the earlier "as many agents as you can".
+- **Round 2 on every weapon** (brief `TOWER_RPG_ROUND2.md`): each specialization is best at something a player can
+  name, nodes that did nothing were redesigned, crowd effects are capped (explosions on the 4 nearest, at most 6
+  per attack; Arc charge on 3 per blast; Beam spill on 6), tests read their numbers from the data.
+- **Fight core:** damage meter per tower (`TowerView.meter`), event ring with a reader per consumer,
+  `fire.amount`, `source` on hits and crits. The tower page shows the meter (`src/rpg/ui/meter.tsx`).
+- **Screens and shell:** copy build (`src/rpg/ui/copy.ts`), the points star cycles the towers with points, boss bar
+  in the HUD, readable tree names at phone width, the suggestion saves for and offers the specialization keystone
+  (`src/rpg/game/suggest.ts`: a keystone costs 5 points; a suggestion that spends each point at once can never
+  afford one), advice on the game-over screen, art preloaded on the title.
+- **Pace (second playtest, `PLAYTEST_RPG_2.md`):** the run was a walk from wave 30 to 110 and then ended at once.
+  Raising the average health only moves the wall (a board kills a wave where it enters or drowns in it), so the
+  danger now comes from a boss every 10th wave (`rules.ts` BOSS, BOSS_HP, `bossShare`; a leak costs 25). Bots:
+  human ends at 142 with the gate dipping 16 to 18 at every boss and recovering, casual 122 with a gradual erosion.
+  Specialist boards under this rule: 131 to 152 (table in the lead's scratch notes; Siege Cannon raised to x6.5).
+- **Direct DPS** may be multiplied by a weapon's own stats (`WeaponDef.directDps.times`): Railgun volley, Cannon
+  impact. Chain, link and beam totals are still not on the sheet; the meter shows them in the fight.
+- **Art:** every head is lit for the dark board; the hardware of the second weapons is rendering in the
+  background (`art/rpg/queue.ts`, 114 sets); the playable gets them with each republish.
+- **Open:** nobody has heard the sound; frame rate on a real iPhone unknown; no bot kills a boss outright; the
+  standard `specialist` and `hybrid` bot policies never reach a keystone (mixed-board shares are skewed); Siege
+  Cannon and Arc chain/network end one boss cycle earlier than the rest; website and removal of the old game last.

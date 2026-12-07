@@ -85,13 +85,13 @@ export function applyGlow(s, e, ppt, o = {}) {
 // Changing a number here changes every tower image: bump BOARD_VERSION and PORTRAIT_VERSION.
 
 export const TOWER_LOOK = {
-  exposure: 0.66,
+  exposure: 0.65,
   /** emissive strength multipliers by light colour (kit.js LIGHT): orange 3.2 -> 3.8, cyan 3.0 -> 3.6; purple stays */
   lights: { orange: 3.8 / 3.2, cyan: 3.6 / 3.0 },
   /** glow halo: blur radius in tiles and strength (render() defaults: 0.022, 0.9) */
   glow: { r: 0.026, k: 1.1 },
   /** rim: width in tiles, strength, colour (sRGB), weight per direction of the empty neighbour (up = far side) */
-  rim: { width: 0.006, k: 0.35, color: [170, 210, 230], up: 1, diagUp: 0.8, side: 0.5, diagDown: 0.22, down: 0.1 },
+  rim: { width: 0.007, k: 0.45, color: [170, 210, 230], up: 1, diagUp: 0.8, side: 0.7, diagDown: 0.45, down: 0.3 },
 };
 
 const sameHex = (a, b) => { const d = (s) => [(a >> s) & 255, (b >> s) & 255]; return [16, 8, 0].every((s) => { const [x, y] = d(s); return Math.abs(x - y) <= 6; }); };

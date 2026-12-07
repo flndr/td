@@ -6,21 +6,34 @@ import { CHAIN_DISCHARGE, CHARGE } from './tags';
 
 /** arc.charge: "Each hit adds {arc.chargePerHit} charge to the enemy. At {arc.chargeMax} it discharges:
  *  {arc.discharge}% of the tower's damage to it, then {arc.jumps} jumps to enemies within {arc.jumpRange}, each
- *  with {arc.jumpShare}% of the discharge."
- *  Hits: the tower's own attacks and repeats, its secondary projectiles and its explosions (a Cannon blast charges
- *  every enemy in it: cannon+arc's gateway). Hits that already come from a discharge (its jumps, an explosion it set
+ *  with {arc.jumpShare}% of the discharge. One blast or one piercing shot charges at most {arc.areaCharge} enemies."
+ *  Hits: the tower's own attacks and repeats, its secondary projectiles and its explosions. The cap (round 2, the
+ *  lead's ruling 5: charge on every enemy of a blast multiplied with crowd size): of one explosion (Hit.group) the
+ *  first {arc.areaCharge} enemies it hits; of one piercing shot the target and the next enemies up to
+ *  {arc.areaCharge} in all (Hit.pierced). Hits that already come from a discharge (its jumps, an explosion it set
  *  off) never charge, by rule 2, unless Runaway Current's depth allows it. The full hook discharges whoever filled
  *  the charge (a hit, Thunderstrike, a field, a pairing's add), at most once per {arc.dischargeGuard} per enemy
  *  (SPENT) - except a charge completed through a jump (ctx.lineage holds 'chain': Conduction), which waits for the
  *  enemy's next hit; Runaway Current discharges those. Reading: an explosion set off by a jump counts as part of
  *  that jump. On a Beam each tick is a hit (beam+arc scales arc.chargePerHit x0.1 for that). */
-export const charge = defineMechanic({
+export const charge = defineMechanic<{ group: number; n: number }>({
   id: 'arc.charge',
   makes: 'discharge',
   again: 'arc.cascadeDepth',
   listens: ['attack', 'repeat', 'projectile', 'explosion'],
+  state: () => ({ group: 0, n: 0 }),
   hooks: {
-    hit(ctx, hit) { addCharge(ctx, hit.enemy, ctx.stat('arc.chargePerHit')); },
+    hit(ctx, hit) {
+      // the cap on crowd size (ruling 5): one blast or one piercing shot charges at most {arc.areaCharge} enemies
+      const cap = ctx.stat('arc.areaCharge');
+      if (hit.pierced >= cap) return;                          // the target is pierced 0, the next enemies 1, 2 ...
+      if (hit.cause === 'explosion' && hit.group !== 0) {
+        const st = ctx.state;
+        if (st.group !== hit.group) { st.group = hit.group; st.n = 0; }
+        if (++st.n > cap) return;
+      }
+      addCharge(ctx, hit.enemy, ctx.stat('arc.chargePerHit'));
+    },
     full(ctx, e, tag) {
       if (tag.key !== CHARGE.key) return;      // other mechanics' tags with a threshold (fuses, counters)
       if (viaJump(ctx)) return;                // filled by a jump: Runaway Current's, or the next hit's

@@ -65,10 +65,12 @@ target, still count).
 - `import { ... } from '../beam/lock'` (or `'../beam'`): everything in the table above.
 - Pulses, focus and beam contact are the Beam's own (primary.ts): a Capacitor pulse is cause `'discharge'`, name
   `'beam.capacitor'`; a Pulsed Laser tick is cause `'attack'` with the shot flag `'beam.pulse'`; Spill and Sweeping
-  Laser hits are cause `'effect'`, names `'beam.spill'` / `'beam.sweepingLaser'`.
+  Laser hits are cause `'effect'`, names `'beam.spill'` / `'beam.sweepingLaser'` (Spill reaches at most
+  `beam.spillTargets` enemies, the nearest to the target); Overcharge jumps are cause `'effect'`, name
+  `'beam.overcharge'` (a jump that kills jumps on, up to `beam.overchargeJumps`).
 - A Capacitor pulse is NOT an Arc discharge: a mechanic that listens to `'discharge'` and means the Arc's should
-  filter `hit.name === 'arc.charge'` (the data fix asks arc.shock to; Overload Discharge's arcs are cause 'chain',
-  name 'beam+arc.discharge', and emit the 'discharge' event only for drawing).
+  filter `hit.name === 'arc.charge'` (the data fix asks arc.shock to; Overload Discharge's hit on its target and its
+  arcs are cause 'chain', name 'beam+arc.discharge', and emit the 'discharge' event only for drawing).
 - beam+arc grants `arc.charge` (charge per hit x0.1): every beam tick charges its target through the Arc owner's
   mechanic; the Beam's arcs are `ctx.chain`s (names 'beam+arc.ion', 'beam+arc.web', 'beam+arc.pulseArcs',
   'beam+arc.discharge'), so Conduction and Runaway Current see their jumps.

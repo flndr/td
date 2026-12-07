@@ -140,6 +140,13 @@ export function blastAmount(ctx: Ctx<any>, shell: number): number {
   return shell * pct(ctx.stat('cannon.blast'));
 }
 
+/** The impact of a shell on the enemy it lands on, as a share of its damage ({cannon.shellHit}: x8 for Heavy
+ *  Artillery, x0.65 for Cluster Cannon, else 1). Only the impact: the blast, bomblets and every pairing's share
+ *  of "the shell's damage" read the shell's damage itself. */
+export function shellHit(ctx: Ctx<any>): number {
+  return pct(ctx.s['cannon.shellHit'] ?? 100);
+}
+
 function fill(ctx: Ctx<any>, shot: Shot, x: number, y: number, enemy: Foe | null): Blast {
   B.shot = shot; B.enemy = enemy; B.shell = shot.damage;
   B.r = blastRadius(ctx, shot);
@@ -169,6 +176,17 @@ export function caught(ctx: Ctx<any>, b: Blast, out: Foe[]): Foe[] {
   for (const e of out) if (e !== b.enemy) out[k++] = e;
   out.length = k;
   return out;
+}
+
+/**
+ * The cause of the Cannon's own explosions (the blast, its aftershock, bomblets, Relay Explosions): 'explosion',
+ * except on a Cannon with the Arc mastery. The Arc's charge (arc.charge) charges every enemy an explosion of the
+ * tower hits, which multiplies with the crowd in the blast (ruling 5); there Conductive Shrapnel gives the charge
+ * itself, to the shell's target (its hit) and the {cannon+arc.chargeTargets} nearest enemies in the blast, and the
+ * explosions carry cause 'effect' (same damage, same proc coefficient) so that arc.charge does not see them.
+ */
+export function ownCause(ctx: Ctx<any>): Cause {
+  return ctx.has('cannon+arc.shrapnel') ? 'effect' : 'explosion';
 }
 
 /** Names of the explosions that are "a blast" of the shell (Shockwave stuns in every one of them; Kinetic Core
@@ -218,7 +236,8 @@ export interface CannonExplosionOpts extends DamageOpts {
 }
 
 /**
- * One Cannon mastery explosion: {cannon.payload} % of `hitDamage` to every enemy within {cannon.radius} of (x, y).
+ * One Cannon mastery explosion: {cannon.payload} % of `hitDamage` to the {cannon.targets} nearest enemies within
+ * {cannon.radius} of (x, y) (the cap is cannon.explosion's explode hook, applied when it goes off).
  * `setter` (the enemy whose hit set it off) is spared; Shaped Charge's explode hook un-spares it ("also hit the
  * enemy that set them off"). Name 'cannon.explosion' unless opts.name. Its stun is Concussion's (cannon.concussion
  * stuns in every Cannon mastery explosion of the tower, see isMasteryExplosion). Acts through the caller's ctx: the
@@ -232,6 +251,22 @@ export function cannonExplosion(ctx: Ctx<any>, x: number, y: number, hitDamage: 
   MASTERY_NAMES.add(name);
   return ctx.explode(x, y, r, amount, { ...o, cause: 'explosion', name, exclude: setter });
 }
+
+/**
+ * The radius at which an explosion at (x, y) of radius r hits at most n enemies (the nearest by distance minus their
+ * radius, as the core counts an explosion's reach), `exclude` not counted: r itself if n or fewer are in it, else
+ * halfway between the n-th nearest and the next. The target cap of ruling 5, read where an explosion goes off.
+ */
+export function cappedRadius(ctx: Ctx<any>, x: number, y: number, r: number, n: number, exclude: Foe | null): number {
+  if (!(n > 0) || !(r > 0)) return r;
+  const list = ctx.near(x, y, r, exclude);
+  if (list.length <= n) return r;
+  KEYS.length = 0;
+  for (const e of list) KEYS.push(dist(e.x, e.y, x, y) - e.r);
+  KEYS.sort((a, b) => a - b);
+  return Math.max(0, Math.min(r, (KEYS[n - 1] + KEYS[n]) / 2));
+}
+const KEYS: number[] = [];
 
 /** Names of explosions made through cannonExplosion() (a pairing may give its own name). */
 const MASTERY_NAMES = new Set<string>(['cannon.explosion', 'cannon.volatile', 'cannon.chainReaction']);

@@ -20,8 +20,9 @@ handle, a different one throws.) `arc.jump` (Jumping Hits) and `CHAIN_HIT` are g
 
 ## Which primaries have it
 
-Every pairing with the Arc as secondary grants `arc.charge` in its gateway, with `arc.chargePerHit` scaled to its hits:
-gunner x1, cannon x4, railgun x3, missile x3, beam x0.1. On a Beam every tick is a hit (10 a second at 1 charge):
+Every pairing with the Arc as secondary grants `arc.charge` in its gateway, with `arc.chargePerHit` scaled to its hits
+in that pairing's gateway (each owner's number; at round 2: gunner x1, cannon x2 on the few it charges itself,
+railgun x2, missile x3, beam x0.1). On a Beam every tick is a hit (10 a second at 1 charge):
 a target fills in 10 s and its discharge is `arc.discharge` % (150%) of the Beam's Damage, which is per SECOND, so
 about 15% of the beam's damage over those 10 s, what a discharge is worth on a Gunner.
 
@@ -29,9 +30,11 @@ about 15% of the beam's damage over those 10 s, what a discharge is worth on a G
 
 - **`arc.charge`**. `makes: 'discharge'`, `again: 'arc.cascadeDepth'`.
   Listens to `attack`, `repeat`, `projectile`, `explosion`: every such hit of the tower adds `arc.chargePerHit`
-  (read at the hit) to the enemy, never above `arc.chargeMax` (read at the add). A Cannon blast or a missile's
-  blast charges every enemy in it; a pierce charges every enemy pierced; a beam tick charges its target; a killing
-  hit's charge still counts. Hits whose lineage already holds `discharge` do not charge (rule 2), unless the depth
+  (read at the hit) to the enemy, never above `arc.chargeMax` (read at the add). **Round 2 (the lead's ruling 5):
+  one explosion charges at most `arc.areaCharge` enemies (base 3: the first it hits, per `Hit.group`), one piercing
+  shot the target and the next enemies up to `arc.areaCharge` in all (`Hit.pierced` below it)**; a beam tick charges
+  its target; a killing hit's charge still counts. A pairing that wants other enemies charged adds it itself with
+  `addCharge` (the Cannon's Conductive Shrapnel does, on its nearest few). Hits whose lineage already holds `discharge` do not charge (rule 2), unless the depth
   is within `arc.cascadeDepth`.
   Its `full` hook (only for the tag `arc.charge`) discharges the enemy, whoever filled the charge, EXCEPT when the
   charge was completed through a jump (`ctx.lineage` holds `'chain'`): such an enemy waits for its next hit (any add

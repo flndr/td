@@ -24,6 +24,10 @@ export const MARK_ONLY = 1e-6;
  *  Bursting Pods extend the pairings to. */
 export const POD = shotFlag('missile.pod');
 export const RIPPLE = shotFlag('missile.ripple');
+/** An attack that has turned to a new target in a way the core's re-target count does not show (a seeking slug
+ *  of railgun+missile turns by carrying on after each hit): the pairing that turns it flags it, and Second Wind
+ *  (missile.secondWind) reads it. The same name gives the same handle in every folder. */
+export const TURNED = shotFlag('missile.turned');
 /** Rail Launch: the look of its missiles. */
 export const RAIL_NAME = 'missile+railgun.railLaunch';
 

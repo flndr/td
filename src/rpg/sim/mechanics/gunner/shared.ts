@@ -27,6 +27,8 @@ export const WEAK_HITS = defineTag({ id: 'gunner.weakPoint.hits', perTower: true
 /** Shredder: one value for every Gunner (the enemy's own armour state); each hit sets it for 'gunner.shredTime'
  *  seconds (setTag's seconds), so the tag's own keep never applies. */
 export const SHRED = defineTag({ id: 'gunner.shred', perTower: false, role: 'shred' });
+/** Shredder's torn plating: the same value and time as SHRED, as extra damage taken from every tower. */
+export const SHRED_EXPOSED = defineTag({ id: 'gunner.shred.exposed', perTower: false, role: 'exposed' });
 
 /* ---------- shot flags ---------- */
 

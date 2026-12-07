@@ -10,6 +10,7 @@
 //   heavy ticks stay 'attack' and carry the shot flag 'beam.pulse'. isPulse() tells both apart from the rest.
 import type { Ctx, Foe, Hit, Link, Tag } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
+import { LIMITS } from '../../rules';
 import { LATE, beamDps, beamRate, leaving, noteLive, rangeTiles, registry } from './shared';
 
 /* ---------------------------------------------------------------- focus state, shared by the Beam's mechanics */
@@ -155,9 +156,9 @@ export const lockOn = defineMechanic({
 
 /* ---------------------------------------------------------------- Sweep */
 
-/** Spill: "Enemies within {beam.spillRadius} of the target take {beam.spillShare} of the beam's damage." Each
- *  tick on the target spills that share of the tick (focus included; no crit) on every other enemy within the
- *  radius. */
+/** Spill: "The {beam.spillTargets} enemies nearest the target, within {beam.spillRadius} of it, take
+ *  {beam.spillShare} of the beam's damage." Each tick on the target spills that share of the tick (focus included;
+ *  no crit) on the nearest others within the radius, at most spillTargets of them (ruling 5: the cap). */
 export const spill = defineMechanic({
   id: 'beam.spill',
   makes: 'effect',
@@ -165,9 +166,10 @@ export const spill = defineMechanic({
     hit(ctx, hit) {
       if (!isMainTick(ctx, hit)) return;
       const amount = hit.shot!.damage * ctx.stat('beam.spillShare') / 100;
-      if (amount <= 0) return;
+      const cap = Math.floor(ctx.stat('beam.spillTargets'));
+      if (amount <= 0 || cap <= 0) return;
       const near = ctx.near(hit.x, hit.y, units(ctx.stat('beam.spillRadius')), hit.enemy);
-      for (const o of near) ctx.damage(o, amount, { cause: 'effect', name: 'beam.spill' });
+      for (const o of near.length > cap ? nearestN(near, hit.x, hit.y, cap) : near) ctx.damage(o, amount, { cause: 'effect', name: 'beam.spill' });
     },
   },
 });
@@ -268,17 +270,29 @@ export const shockPulse = defineMechanic({
   },
 });
 
-/** Overcharge: "When a pulse kills, {beam.overchargeShare} of the damage left over jumps to the nearest enemy."
- *  Nearest within the tower's range of the kill; cause 'effect' (so it never counts as a pulse). */
-export const overcharge = defineMechanic({
+/** Overcharge: "When a pulse kills, {beam.overchargeShare} of the damage left over jumps to the nearest enemy
+ *  within range; a jump that kills jumps on, up to {beam.overchargeJumps} jumps in all." Nearest within the tower's
+ *  range of the kill; cause 'effect' named 'beam.overcharge' (so it never counts as a pulse). A jump that kills
+ *  passes its own overkill on (the same share), while jumps are left: `again` lets this mechanic see its own jumps,
+ *  and the jump number rides on the enemy it was sent to. */
+export const overcharge = defineMechanic<{ sent: Map<number, number> }>({
   id: 'beam.overcharge',
   makes: 'effect',
-  listens: ['attack', 'discharge'],
+  again: LIMITS.maxDepth - 1,      // the jump count below is the cap (beam.overchargeJumps)
+  listens: ['attack', 'discharge', 'effect'],
+  state: () => ({ sent: new Map() }),
   hooks: {
     kill(ctx, hit) {
-      if (!isPulse(ctx, hit) || hit.overkill <= 0) return;
+      const sent = ctx.state.sent;
+      let k: number;
+      if (isPulse(ctx, hit)) k = 0;
+      else if (hit.cause === 'effect' && hit.name === 'beam.overcharge') { k = sent.get(hit.enemy.id) ?? Infinity; sent.delete(hit.enemy.id); }
+      else return;
+      if (hit.overkill <= 0 || k >= Math.max(1, Math.floor(ctx.stat('beam.overchargeJumps')))) return;
       const n = ctx.nearest(hit.x, hit.y, rangeTiles(ctx), hit.enemy);
       if (!n) return;
+      if (sent.size > 256) sent.clear();
+      sent.set(n.id, k + 1);
       ctx.damage(n, hit.overkill * ctx.stat('beam.overchargeShare') / 100, { name: 'beam.overcharge' });
       ctx.show(hit.x, hit.y, 0, n.x, n.y, n);
     },

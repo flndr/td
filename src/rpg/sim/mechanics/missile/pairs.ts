@@ -1,6 +1,6 @@
 // The five pairings with the Missile Launcher as PRIMARY: 16 mechanics. Each builds on its secondary mastery's
 // shared mechanic and numbers (owned by that weapon's implementer) through stats, tags and meters:
-// - missile+gunner: the Gunner mastery's wind-up (gunner.windUp, its meter TowerView.spin).
+// - missile+gunner: the Gunner mastery's wind-up (gunner.windUp, granted by the gateway); Reload Surge is a kill counter.
 // - missile+cannon: the Cannon mastery's explosion (cannonExplosion: cannon.payload, cannon.radius; Concussion).
 // - missile+railgun: the Railgun mastery's pierce numbers (railgun.passes, railgun.passLoss).
 // - missile+arc: the Arc mastery's jumps (arc.jumps, arc.jumpRange, arc.jumpShare) through the core's chains.
@@ -21,26 +21,28 @@ const MISSILE_HITS = ['attack', 'repeat', 'projectile'] as const;
  * hybrid nodes are stats of it. Only Reload Surge is the pairing's.
  * ====================================================================================================== */
 
-/** Reload Surge: "When a target dies, the next {missile+gunner.surge} missiles launch at once, with no reload, and
- *  the wind-up ({gunner.windUp}) is kept." When the tower's target dies (whoever killed it) and it has a new one,
- *  that many missiles leave at once as repeats of the attack (outside the fire rate; pods and ripples count them
- *  as launches). The wind-up meter (TowerView.spin, owner gunner.windUp) is put back to what it was before the
- *  death if anything lowered it; pairings run after the mastery, so this write comes last. */
-export const surge = defineMechanic<{ spin: number; pending: number }>({
+/** Reload Surge: "Every kill by this tower loads one missile, up to {missile+gunner.surge}: its next launch fires
+ *  all the loaded missiles with it at once, with no reload." Kills by any of the tower's hits (missiles, blasts,
+ *  sparks, the second explosion ...) load; the loaded missiles leave with the tower's next own attack as repeats of
+ *  it at the same target (outside the fire rate; pods and ripples count them as launches). Kills made by the
+ *  surge's own missiles (lineage 'repeat') never load (rule 2), so the surge cannot feed itself. */
+export const surge = defineMechanic<{ loaded: number }>({
   id: 'missile+gunner.surge',
+  listens: ['attack', 'repeat', 'projectile', 'chain', 'discharge', 'explosion', 'dot', 'zone', 'link', 'effect'],
   makes: 'repeat',
-  state: () => ({ spin: 0, pending: 0 }),
+  state: () => ({ loaded: 0 }),
   hooks: {
-    tick(ctx) { ctx.state.spin = ctx.tower.spin; },
-    retarget(ctx, _from, to, why) {
+    kill(ctx) {
+      const st = ctx.state, max = Math.max(0, Math.floor(ctx.stat('missile+gunner.surge')));
+      st.loaded = Math.min(max, st.loaded + 1);
+      ctx.pips(st.loaded, max);
+    },
+    fire(ctx, shot) {
       const st = ctx.state;
-      if (why === 'died') st.pending = Math.floor(ctx.stat('missile+gunner.surge'));
-      if (st.pending > 0 && to) {
-        for (let i = 0; i < st.pending; i++) ctx.repeat({ target: to, look: 'missile+gunner.surge' });
-        st.pending = 0;
-        if (ctx.has('gunner.windUp') && ctx.tower.spin < st.spin) ctx.meter('spin', st.spin);
-      }
-      if (!to && why !== 'died') st.pending = 0;
+      if (shot.cause !== 'attack' || st.loaded <= 0 || !shot.target) return;
+      for (let i = 0; i < st.loaded; i++) ctx.repeat({ target: shot.target, look: 'missile+gunner.surge' });
+      st.loaded = 0;
+      ctx.pips(0, Math.max(0, Math.floor(ctx.stat('missile+gunner.surge'))));
     },
   },
 });
@@ -92,8 +94,9 @@ export const double = defineMechanic<{ list: Pending[] }>({
 export const burstingPods = defineMechanic({ id: 'missile+cannon.burstingPods', hooks: {} });
 
 /** Overhead Detonation: "Missiles explode above the target: everyone in the missile's blast takes the same damage
- *  as the target." Read by the warhead: its share becomes 100% of the hit (before crit, so a crit on the target is
- *  not copied to the crowd). With no blast (Seeker Battery) there is nothing to spread. */
+ *  as the target (a missile with no blast spreads only its second explosion)." Read by the warhead: its share
+ *  becomes 100% of the hit (before crit, so a crit on the target is not copied to the crowd). The keystone's wider
+ *  second explosion is its mod on cannon.radius, so a Seeker (no blast) still gains from it. */
 export const airburst = defineMechanic({ id: 'missile+cannon.airburst', hooks: {} });
 
 /** Shockwave Warhead: "The second explosion pushes enemies back {missile+cannon.push}, away from the exit." Read by
@@ -132,11 +135,12 @@ export const pursuit = defineMechanic({
  *  railgun.passLoss, carryReach = missile+railgun.reach) or, with Rail Launch, its sweep. */
 export const needlePods = defineMechanic({ id: 'missile+railgun.needlePods', hooks: {} });
 
-/** Rail Launch: "Missiles leave the tube on rails and pierce every enemy on the straight line to their target with
- *  no damage lost, then explode on it. They do not pursue past the target." The speed (x3) and the passLoss x0 are
- *  the keystone's stats; the missile sweeps (Shot.sweep: it hits whatever its path crosses) with as many pierces as
- *  enemies stand on the line to its target (railPierces), so it stops and explodes on the target. Pursuit stands
- *  aside (its fire hook checks this); the Seeker's fly-ons after a kill are another mechanic and stay. */
+/** Rail Launch: "Missiles leave the tube on rails and pierce every enemy on the straight line to their target,
+ *  losing {railgun.passLoss} damage per enemy pierced, then explode on it. They do not pursue past the target." The
+ *  speed (x3) and the halved passLoss are the keystone's stats (Sabot Casing lowers it further); the missile sweeps
+ *  (Shot.sweep: it hits whatever its path crosses) with as many pierces as enemies stand on the line to its target
+ *  (railPierces), so it stops and explodes on the target. The keystone revokes Piercing Pursuit (its fire hook
+ *  also checks this); the Seeker's fly-ons after a kill are another mechanic and stay. */
 export const railLaunch = defineMechanic({
   id: 'missile+railgun.railLaunch',
   hooks: {
@@ -145,7 +149,7 @@ export const railLaunch = defineMechanic({
       shot.carryOnHit = false;
       shot.sweep = true;
       shot.pierce = railPierces(ctx, ctx.tower.x, ctx.tower.y, shot.target);
-      shot.pierceLoss = Math.max(0, Math.min(1, ctx.stat('railgun.passLoss') / 100));   // 0 with the keystone's x0
+      shot.pierceLoss = Math.max(0, Math.min(1, ctx.stat('railgun.passLoss') / 100));
       shot.look = RAIL_NAME;
     },
   },
@@ -199,8 +203,9 @@ export const storm = defineMechanic<{ next: Map<number, number>; sweep: number }
   },
 });
 
-/** Relay Warhead: "On impact the blast jumps as lightning from the target to up to {missile+arc.relayJumps}
- *  enemies within {arc.jumpRange}, each taking {missile+arc.relayDamage} of the damage." Reading: a chain (the
+/** Relay Warhead: "No sparks in flight: on impact lightning jumps from the target to up to {missile+arc.relayJumps}
+ *  enemies within {arc.jumpRange}, each jump dealing {missile+arc.relayDamage} of the missile's damage. The blast
+ *  stays." (The keystone revokes the sparks, missile+arc.storm; the warhead keeps exploding.) Reading: a chain (the
  *  data: "Relay Warhead turns each impact into a chain"): each jump goes from the last enemy reached to the next
  *  within jump range, each taking relayDamage of the missile's damage at impact. Every missile that would have
  *  exploded relays (pods and ripples too). A missile that lands on empty ground has no target to jump from. */
@@ -258,9 +263,20 @@ export const lockRelay = defineMechanic<{ pending: number }>({
 });
 
 /** Superheated Warheads: "At full Lock, the blast deals +{missile+beam.lockBlast} damage to others, scaled by Lock
- *  strength ({beam.lockPower})." Read by the warhead: a missile that hits the locked target at full Lock adds it to
- *  the blast's share (at most 100% in all). */
-export const superheated = defineMechanic({ id: 'missile+beam.superheated', hooks: {} });
+ *  strength ({beam.lockPower}). A missile with no blast (Seeker Battery, Thermal Execution) deals that much more
+ *  damage to the locked target instead." The blast part is read by the warhead: a missile that hits the locked
+ *  target at full Lock adds it to the blast's share (at most 100% in all). Without missile.warhead, this preHit
+ *  raises the missile's own hit on the locked target at full Lock (Thermal Execution's burn follows the hit). */
+export const superheated = defineMechanic({
+  id: 'missile+beam.superheated',
+  listens: MISSILE_HITS,
+  hooks: {
+    preHit(ctx, hit) {
+      if (ctx.has('missile.warhead') || !isMissileHit(hit) || hit.enemy !== ctx.target || !lockFull(ctx)) return;
+      hit.amount *= 1 + (ctx.stat('missile+beam.lockBlast') / 100) * lockPower(ctx);
+    },
+  },
+});
 
 interface Beam { link: Link; to: Foe; toId: number }
 /** How often a flight beam looks again for the nearest enemy, and its drawn width in tiles (implementation and

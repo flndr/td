@@ -40,6 +40,24 @@ export const breach = defineMechanic({
   },
 });
 
+/** Hardened Tips: "Where an attack's piercing costs it nothing (no damage lost per enemy) or it cannot pierce at
+ *  all, it deals {railgun.tipBonus}% more damage instead." The case where Hardened Tips' and Deep Penetration's own
+ *  numbers do nothing: a keystone that sets railgun.passLoss to 0 (Lancing Line, the pairings' lossless keystones) or
+ *  takes the Piercing away (a revoked railgun.passThrough). Read from the sheet, so it holds whatever delivery
+ *  carries the pierce; runs after every fire hook of the pairings (order 25), on every attack of the tower. */
+export const hardTips = defineMechanic({
+  id: 'railgun.hardTips',
+  order: 25,
+  hooks: {
+    fire(ctx, shot) {
+      const bonus = pct(ctx.stat('railgun.tipBonus'));
+      if (!(bonus > 0)) return;
+      if (ctx.has('railgun.passThrough') && ctx.stat('railgun.passLoss') > 0) return;
+      shot.damage *= 1 + bonus;
+    },
+  },
+});
+
 /** Line Up: "The tower picks the target with the most enemies lined up behind it." Behind = on the line from the
  *  tower through the enemy, beyond it, within range. With none lined up anywhere the tower's targeting decides. */
 export const alignShots = defineMechanic<AimSt>({
@@ -107,4 +125,4 @@ export const sunder = defineMechanic({
   },
 });
 
-export const SECONDARY = [passThrough, breach, alignShots, exitWound, spall, lancing, sunder];
+export const SECONDARY = [passThrough, breach, hardTips, alignShots, exitWound, spall, lancing, sunder];

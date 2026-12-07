@@ -59,6 +59,8 @@ export function mainSlug(ctx: Ctx<any>, shot: Shot | null): boolean {
 // the definitions keep the core's default.
 /** Shatter: this tower's armour strip on an enemy (a fraction of its armour; the core sums every shred). */
 export const SHATTER = defineTag({ id: 'railgun.shred', perTower: true, role: 'shred' });
+/** Shatter's second part: +railgun.shatterAmp per stack taken from THIS tower: a mark. */
+export const SHATTER_MARK = defineTag({ id: 'railgun.shatter', perTower: true, role: 'mark' });
 /** Exit Wound: +railgun.exposed damage taken from THIS tower (the text: "from this tower"): a mark. */
 export const EXIT = defineTag({ id: 'railgun.exitWound', perTower: true, role: 'mark' });
 /** Armour Breaker: armour lost "against every tower": one value for every tower (the strongest is kept). */

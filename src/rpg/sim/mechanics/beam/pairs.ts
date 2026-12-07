@@ -9,7 +9,7 @@ import { cannonExplosion, fused } from '../cannon/shared';
 import {
   focusBefore, focusFull, focusPct, holdReach, isContact, isMainTick, isPulse, nearestN, setFocusPct, within,
 } from './primary';
-import { LATE, beamDps, beamRate, leaving, live, noteLive, rangeTiles, ref, type Ref } from './shared';
+import { BASE_TICKS, LATE, beamDps, beamRate, leaving, live, noteLive, rangeTiles, ref, type Ref } from './shared';
 
 const bit = (c: (typeof CAUSES)[number]) => 1 << CAUSES.indexOf(c);
 const FULL = 1 - 1e-9;
@@ -58,9 +58,10 @@ export const strobeEdge = defineMechanic({
 
 /** Stray Bolts: "At full wind-up, every {gunner.nth}th tick a bolt flies at another enemy in range for
  *  {beam+gunner.boltShare} of the beam's damage per second." Ticks are counted only at full wind-up (the hit
- *  counter's number, gunner.nth, not its count: the Gunner mastery's own counter repeats ticks, if bought). The
- *  enemy is a random other one in range; the bolt is a bullet (cause 'projectile'). Bolt Storm: the keystone's
- *  stat changes (nth x0.4, +30 points). */
+ *  counter's number, gunner.nth, not its count: the Gunner mastery's own counter repeats ticks, if bought). A
+ *  Pulsed Laser pulse counts as the ticks it replaces (BASE_TICKS / its rate), so bolts come as often per second
+ *  on a Pulsed Laser as on a steady beam. The enemy is a random other one in range; the bolt is a bullet (cause
+ *  'projectile'); a pulse may throw several at once. Bolt Storm: the keystone's stat changes (nth x0.4, +30 points). */
 const BOLT = shotFlag('beam+gunner.bolt');
 export const bolts = defineMechanic<{ n: number }>({
   id: 'beam+gunner.bolts',
@@ -72,15 +73,19 @@ export const bolts = defineMechanic<{ n: number }>({
     fire(ctx, shot) {
       if (shot.cause !== 'attack' || ctx.tower.spin < FULL) return;
       const st = ctx.state;
-      st.n++;
+      st.n += ctx.has('beam.pulsedLaser') ? Math.max(1, Math.round(BASE_TICKS / beamRate(ctx))) : 1;
       const nth = Math.max(1, Math.round(ctx.stat('gunner.nth')));
+      if (st.n < nth) { ctx.pips(st.n, nth); return; }
+      const k = Math.floor(st.n / nth);        // 1 for a steady tick; a pulse may throw several
+      st.n -= k * nth;
       ctx.pips(st.n, nth);
-      if (st.n < nth) return;
-      st.n = 0;
       const others = ctx.inRange().filter((e) => e !== shot.target);
       if (others.length === 0) return;
-      const to = others[Math.floor(ctx.random() * others.length)];
-      ctx.launch({ kind: 'bullet', look: 'beam+gunner.bolts', target: to, damage: beamDps(ctx) * ctx.stat('beam+gunner.boltShare') / 100, flags: [BOLT] });
+      const damage = beamDps(ctx) * ctx.stat('beam+gunner.boltShare') / 100;
+      for (let i = 0; i < k; i++) {
+        const to = others[Math.floor(ctx.random() * others.length)];
+        ctx.launch({ kind: 'bullet', look: 'beam+gunner.bolts', target: to, damage, flags: [BOLT] });
+      }
     },
   },
 });
@@ -108,13 +113,14 @@ function contactPressure(ctx: Ctx<any>, seconds: number): number {
   return time > 0 ? seconds / time : 1;
 }
 
-/** Thermal Rupture: "Beam contact (spill and sweep included) fills an enemy's pressure in
- *  {beam+cannon.ruptureTime}, times the fuse ({cannon.fuse}). Then it ruptures: an explosion of {cannon.payload}
- *  of the beam's damage per second, focus included, to it and every enemy within {cannon.radius}."
- *  Contact: each beam tick is 1 / rate seconds of contact on every enemy it touches (target, pierced, spill,
- *  sweep); a Pulsed Laser tick is a whole second. The explosion is the Cannon mastery's (cannonExplosion from
- *  ../cannon/shared: payload, radius, Shaped Charge), named 'beam+cannon.rupture', so Concussion, Volatile and Chain
- *  Reaction work on it.
+/** Thermal Rupture: "A beam on an enemy (the target, an enemy it pierces, a Sweeping Laser beam; not Spill) fills its
+ *  pressure in {beam+cannon.ruptureTime}, times the fuse ({cannon.fuse}). Then it ruptures: an explosion of
+ *  {cannon.payload} of the beam's damage per second, focus included, to it and every enemy within {cannon.radius}."
+ *  Contact: each beam tick is 1 / rate seconds of contact on every enemy a beam line touches; a Pulsed Laser tick is
+ *  a whole second. Spill builds no pressure (ruling 5: an explosion at every enemy a share of the beam touches would
+ *  multiply with the crowd; the beams themselves are capped by sweepTargets and railgun.passes). The explosion is the
+ *  Cannon mastery's (cannonExplosion from ../cannon/shared: payload, radius, Shaped Charge), named
+ *  'beam+cannon.rupture', so Concussion, Volatile and Chain Reaction work on it.
  *  Ruptures may set off ruptures (Chain Rupture): allowed to depth 5 by `again`, each enemy at most once per 0.5 s. */
 export const rupture = defineMechanic({
   id: 'beam+cannon.rupture',
@@ -125,7 +131,7 @@ export const rupture = defineMechanic({
   hooks: {
     modify(ctx, l) { noteLive(ctx, l); },
     hit(ctx, hit) {
-      if (!isContact(hit)) return;
+      if (!isContact(hit) || hit.name === 'beam.spill') return;
       ctx.addTag(hit.enemy, PRESSURE, contactPressure(ctx, 1 / beamRate(ctx)), PRESSURE_KEEP);
     },
     full(ctx, e, tag) {
@@ -229,11 +235,17 @@ export const spark = defineMechanic<HuntSt>({
       HUNT.set(ctx.tower, { x: st.x, y: st.y, focus: focusBefore(ctx) });
       const near = nearestN(ctx.near(st.x, st.y, units(ctx.stat('missile.seekReach'))), st.x, st.y, Math.max(1, Math.round(ctx.stat('beam+missile.sparkCount'))));
       const dmg = beamDps(ctx) * ctx.stat('missile.carryDamage') / 100;
-      for (const e of near) ctx.launch({ kind: 'spark', look: 'beam+missile.spark', x: st.x, y: st.y, target: e, homing: true, damage: dmg, flags: [SPARK] });
+      for (const e of near) ctx.launch({ kind: 'spark', look: 'beam+missile.spark', x: st.x, y: st.y, target: e, homing: true, damage: dmg, flags: [SPARK], ...turns(ctx) });
     },
   },
 });
 const HUNT = new WeakMap<object, { x: number; y: number; focus: number }>();
+/** "A spark whose enemy dies first turns to another, up to {missile.redirects} times (+{missile.redirectBonus} damage
+ *  after a turn)": the Missile mastery's Pursuit on the Beam's own homing projectiles (sparks and seekers), so
+ *  Redirect and Second Wind do something on a Beam. */
+function turns(ctx: Ctx<any>): { retargets: number; reach: number; retargetBonus: number } {
+  return { retargets: Math.max(0, Math.floor(ctx.stat('missile.redirects'))), reach: units(ctx.stat('missile.seekReach')), retargetBonus: ctx.stat('missile.redirectBonus') / 100 };
+}
 
 /** Focus Relay: "The enemy a spark hits becomes the next target and starts with {beam+missile.relayFocus} of the
  *  focus." The focus the beam had when its prey died. Its aim runs before every other (orders.aim) while the enemy
@@ -270,6 +282,22 @@ function give(ctx: Ctx<any>, focus: number): void {
   if (!ctx.has('beam.focusedLaser')) setFocusPct(ctx, Math.max(focusPct(ctx), focus));
 }
 
+/** Tireless Chase: "When the beam's prey dies, the beam swings to the next enemy with {beam+missile.chaseFocus} of
+ *  the focus it had, even on a Focused Laser." On a death only (not when the prey escapes or on a plain switch); it
+ *  runs after every other retarget rule of the Beam (Focused Laser's reset, order 50; Afterglow), and gives the larger
+ *  of what they left and its share. */
+export const chase = defineMechanic({
+  id: 'beam+missile.chase',
+  order: 60,
+  hooks: {
+    retarget(ctx, from, _to, why) {
+      if (from || why !== 'died') return;
+      const keep = focusBefore(ctx) * ctx.stat('beam+missile.chaseFocus') / 100;
+      if (keep > focusPct(ctx)) setFocusPct(ctx, keep);
+    },
+  },
+});
+
 /** Seeker Swarm: "While firing, the beam sheds {beam+missile.shedRate} homing seekers at other enemies within
  *  {beam+missile.shedReach} its range, each for {beam+missile.shedShare} of its damage per second." Shed evenly while
  *  it has a target, each at a random other enemy within shedReach x the live range. */
@@ -290,7 +318,7 @@ export const seekers = defineMechanic<{ acc: number }>({
         const list = ctx.near(ctx.tower.x, ctx.tower.y, rangeTiles(ctx) * ctx.stat('beam+missile.shedReach'), t);
         if (list.length === 0) continue;
         const e = list[Math.floor(ctx.random() * list.length)];
-        ctx.launch({ kind: 'spark', look: 'beam+missile.seekers', target: e, homing: true, damage: beamDps(ctx) * ctx.stat('beam+missile.shedShare') / 100 });
+        ctx.launch({ kind: 'spark', look: 'beam+missile.seekers', target: e, homing: true, damage: beamDps(ctx) * ctx.stat('beam+missile.shedShare') / 100, ...turns(ctx) });
       }
     },
   },
@@ -466,8 +494,11 @@ export const pulseArcs = defineMechanic({
   },
 });
 
-/** Overload Discharge: "When focus fills, the target discharges {arc.jumps} jumps for {arc.discharge} of the beam's
- *  damage per second each, focus included; focus then falls to {beam+arc.dischargeFocus} of its cap." */
+/** Overload Discharge: "When focus fills, the target discharges: it takes {arc.discharge} of the beam's damage per
+ *  second (focus included), and {arc.jumps} jumps to the enemies around it each carry {arc.jumpShare} of that. Focus
+ *  then falls to {beam+arc.dischargeFocus} of its cap." The jumps are shared like the Arc's own discharge, so Hot
+ *  Current and Strong Current count. The hit on the target is cause 'chain' too (named like the jumps), so mechanics
+ *  that listen for the Arc's own discharge (name 'arc.charge') never mistake it. */
 export const overload = defineMechanic({
   id: 'beam+arc.discharge',
   orders: { modify: LATE },
@@ -477,8 +508,10 @@ export const overload = defineMechanic({
     tick(ctx) {
       const t = ctx.target;
       if (!t || !focusFull(ctx)) return;
-      arcs(ctx, t, OVERLOAD, beamDps(ctx), ctx.stat('arc.discharge') / 100);
-      ctx.discharge?.(t, beamDps(ctx) * ctx.stat('arc.discharge') / 100);
+      const amount = beamDps(ctx) * ctx.stat('arc.discharge') / 100;
+      ctx.damage(t, amount, { cause: 'chain', name: OVERLOAD });
+      arcs(ctx, t, OVERLOAD, amount, ctx.stat('arc.jumpShare') / 100);
+      ctx.discharge?.(t, amount);
       setFocusPct(ctx, ctx.stat('beam.focusMax') * ctx.stat('beam+arc.dischargeFocus') / 100);
     },
   },
@@ -487,7 +520,7 @@ export const overload = defineMechanic({
 export const PAIR_MECHANICS = [
   spin, strobeEdge, bolts,
   rupture, chainRupture, chargedPulses, criticalPressure,
-  pursuit, spark, relay, seekers,
+  pursuit, spark, relay, chase, seekers,
   pierce, carriedHeat, penetratorPulse, breach,
   ion, web, carriedFocus, pulseArcs, overload,
 ];

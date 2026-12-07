@@ -38,13 +38,18 @@ export const volley = defineMechanic({
   },
 });
 
-/** Searing Lock: "At full Lock, shots ignore {gunner+beam.lockPen} of the target's armour, scaled by Lock strength
- *  ({beam.lockPower})." Only at a full Lock (not in proportion to the fill). */
+/** Searing Lock: "At full Lock, shots ignore {gunner+beam.lockPen} of the target's armour and deal
+ *  +{gunner+beam.lockSear} damage to an armoured target, both scaled by Lock strength ({beam.lockPower})." Only at a
+ *  full Lock (not in proportion to the fill); the damage is the hit's amp on the tower's target when its own armour
+ *  is above 0 (attacks and repeats), under the core's one cap on extra damage taken. */
 export const burnThrough = defineMechanic({
   id: 'gunner+beam.burnThrough',
   hooks: {
     modify(ctx, live) {
       if (lockFull(ctx)) live.armorIgnore += pct(ctx.stat('gunner+beam.lockPen')) * power(ctx);
+    },
+    preHit(ctx, hit) {
+      if (lockFull(ctx) && hit.enemy === ctx.target && hit.enemy.armor > 0) hit.amp += pct(ctx.stat('gunner+beam.lockSear')) * power(ctx);
     },
   },
 });

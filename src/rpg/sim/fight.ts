@@ -20,6 +20,8 @@ import {
   type Live, type MechanicImpl, type Meter, type PlaceQuote, type ProjectileKind, type ProjectileView, type RepeatOpts, type Result,
   type RetargetReason, type Shot, type ShotFlag, type Tag, type TargetMode, type TowerActivity, type TowerView, type TrainQuote,
   type WavePreview, type Zone, type ZoneSpec, type FightSave, type Explosion, type BuildSource, type CallBonus, type EventReader,
+  type DamageMeter, type MeterEntry, type MeterSave, type MeterSplit,
+  EVENT_RING, METER_NAMES, METER_SLOTS, METER_STEP, METER_WINDOW,
 } from './contract';
 import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from './board';
 import { buildRegistry, tagDefByKey, units } from './registry';
@@ -32,6 +34,11 @@ import {
 import { makeWave, type Spawn, type WaveDef } from './waves';
 
 const NT = BOARD_COLS * BOARD_ROWS;
+/** The largest enemy body radius (the queries pad by it). */
+const MAX_RADIUS = Math.max(...Object.values(KINDS).map((k) => k.r));
+/** A push of m tiles along the lane moves an enemy at most m plus its lane offset times the turn it rounds (at
+ *  most 0.4 x pi): the queries' margin for pushed enemies (generous). */
+const PUSH_SLACK = 1.5;
 const bit = (c: Cause) => 1 << CAUSES.indexOf(c);
 const ATTACK_BIT = bit('attack');
 const DEFAULT_LISTENS = bit('attack') | bit('repeat');
@@ -45,7 +52,7 @@ const MISSILE_TURN_GROWTH = 12;
 const PJ_RADIUS = 0.06;
 const BULLET_SPEED = 30;
 const HIT_EVENTS_PER_TICK = 64;
-const MAX_EVENTS = 8192;
+const EVENT_MASK = EVENT_RING - 1;   // EVENT_RING is a power of two
 const MAX_TAGS = LIMITS.tagsPerEnemy;
 const ASSIST_SLOTS = 6;
 const MAX_BURNS = 16;
@@ -83,7 +90,7 @@ export function buildSource(id: string, build: TowerBuild): BuildSource {
 /* entities                                                                                                 */
 /* ====================================================================================================== */
 
-interface Burn { tower: number; name: string; dps: number; until: number }
+interface Burn { tower: number; name: string; dps: number; until: number; src: BuildSource }
 
 class En implements EnemyView {
   id = 0; alive = false; kind: EnemyKind = 'mite'; rank: EnemyRank = 'normal'; wave = 0;
@@ -95,6 +102,10 @@ class En implements EnemyView {
   off = 0; speed = 0; gold = 0; xpWorth = 0; xpPerHp = 0;
   stunUntil = 0; immuneUntil = 0; slow = 0; slowUntil = 0; pushed = 0; pushAt = -99;
   shieldAt = -99; healT = 0; healedAt = -99; ti = -1; lastTower = -1;
+  /** Lane distance it was pushed in tick pushTick (the spatial queries' margin for enemies moved since bucketing). */
+  pushTick = -1; pushSum = 0;
+  /** In the fight's enemies list (from spawn until sweep). */
+  listed = false;
   run: WaveRun | null = null;
   readonly tKey = new Int16Array(MAX_TAGS).fill(-1);
   readonly tSrc = new Int32Array(MAX_TAGS);
@@ -117,18 +128,30 @@ class ShotImpl implements Shot {
   target: Foe | null = null; tx = 0; ty = 0; damage = 0; crit = 0; critMult = 2; forceCrit = false; armorIgnore = 0; shieldMult = 1;
   pierce = 0; pierceLoss = 0; pierceGain = 0; retargets = 0; reach = 0; retargetBonus = 0; carry = 0; carryShare = 1; carryOnHit = false; carryReach = 0; sweep = false; pick: 'near' | 'strong' = 'near';
   speed = 0; homing = false; size = 1; index = 0; flags0 = 0; flags1 = 0; cancel = false;
-  // internal: lineage and depth of the shot, where in the build it comes from
-  lineage = ATTACK_BIT; depth = 0; root = 0; src: BuildSource = 'primary';
+  // internal: lineage and depth of the shot, where in the build it comes from, the mechanic that made it ('' for
+  // the tower's own attack; the damage meter's name for its hits)
+  lineage = ATTACK_BIT; depth = 0; root = 0; src: BuildSource = 'primary'; mech = '';
   reset(): this {
     this.kind = 'bullet'; this.look = ''; this.cause = 'attack'; this.target = null; this.tx = 0; this.ty = 0; this.damage = 0;
     this.crit = 0; this.critMult = 2; this.forceCrit = false; this.armorIgnore = 0; this.shieldMult = 1; this.pierce = 0;
     this.pierceLoss = 0; this.pierceGain = 0; this.retargets = 0; this.reach = 0; this.retargetBonus = 0; this.carry = 0;
     this.carryShare = 1; this.carryOnHit = false; this.carryReach = 0; this.sweep = false; this.pick = 'near'; this.speed = 0; this.homing = false; this.size = 1; this.flags0 = 0; this.flags1 = 0; this.cancel = false;
-    this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0; this.src = 'primary';
+    this.lineage = ATTACK_BIT; this.depth = 0; this.root = 0; this.src = 'primary'; this.mech = '';
     return this;
   }
   copy(o: ShotImpl): this {
     Object.assign(this, o);
+    return this;
+  }
+  /** copy() of a real shot, field by field (the same result: these are all of a shot's fields). */
+  copyShot(o: ShotImpl): this {
+    this.tower = o.tower; this.delivery = o.delivery; this.kind = o.kind; this.look = o.look; this.cause = o.cause; this.target = o.target;
+    this.tx = o.tx; this.ty = o.ty; this.damage = o.damage; this.crit = o.crit; this.critMult = o.critMult; this.forceCrit = o.forceCrit;
+    this.armorIgnore = o.armorIgnore; this.shieldMult = o.shieldMult; this.pierce = o.pierce; this.pierceLoss = o.pierceLoss; this.pierceGain = o.pierceGain;
+    this.retargets = o.retargets; this.reach = o.reach; this.retargetBonus = o.retargetBonus; this.carry = o.carry; this.carryShare = o.carryShare;
+    this.carryOnHit = o.carryOnHit; this.carryReach = o.carryReach; this.sweep = o.sweep; this.pick = o.pick; this.speed = o.speed; this.homing = o.homing;
+    this.size = o.size; this.index = o.index; this.flags0 = o.flags0; this.flags1 = o.flags1; this.cancel = o.cancel;
+    this.lineage = o.lineage; this.depth = o.depth; this.root = o.root; this.src = o.src; this.mech = o.mech;
     return this;
   }
 }
@@ -179,9 +202,134 @@ class Tw implements TowerView {
   hooks: Record<HookName, Inst[]> = emptyHooks();
   actionsThisTick = 0; launchesThisTick = 0;
   beamLink: LinkImpl | null = null;
-  constructor(build: TowerBuild) { this.build = build; this.sheet = modelSheet(build); }
+  readonly meter: TowerMeter;
+  constructor(build: TowerBuild, clock: { readonly time: number }) { this.build = build; this.sheet = modelSheet(build); this.meter = new TowerMeter(clock, this); }
   get rangeTiles(): number { return units(Math.min(CAPS.range, (this.sheet.stats.range ?? 0) * this.live.range)); }
 }
+/* ---------------------------------------------------------------- the damage meter (contract: DamageMeter) */
+
+const SRC_INDEX: Readonly<Record<BuildSource, number>> = { primary: 0, secondary: 1, keystone: 2 };
+const METER_STEPS = Math.round(METER_WINDOW / METER_STEP);
+/** One step of the window: primary, secondary, keystone, then one value per name slot. */
+const METER_ROW = 3 + METER_SLOTS;
+const OTHER = 'other';
+
+class Split implements MeterSplit { primary = 0; secondary = 0; keystone = 0; all = 0; }
+class Entry implements MeterEntry { name = ''; source: BuildSource = 'primary'; total = 0; recent = 0; }
+const byTotal = (a: Entry, b: Entry): number => b.total - a.total;
+
+/** Fixed-size tables per tower: totals by source and by name slot, and a ring of METER_STEPS steps of the window,
+ *  each step stamped with its step number (a step not stamped with one of the last METER_STEPS numbers counts as
+ *  empty, so nothing has to run while the tower is idle). add() allocates nothing; the read side fills reused
+ *  objects when it is read. */
+class TowerMeter implements DamageMeter {
+  private readonly src = new Float64Array(3);
+  private readonly slots: string[] = [];
+  private readonly nameSrc: BuildSource[] = [];
+  private readonly nameTot = new Float64Array(METER_SLOTS);
+  private readonly win = new Float64Array(METER_STEPS * METER_ROW);
+  private readonly stamp = new Float64Array(METER_STEPS).fill(-Infinity);
+  private lastName = '';
+  private lastSlot = -1;
+  private readonly tot = new Split();
+  private readonly rec = new Split();
+  private readonly pool: Entry[] = Array.from({ length: METER_SLOTS }, () => new Entry());
+  private readonly sorted: Entry[] = [];
+  private readonly top: Entry[] = [];
+  constructor(private readonly clock: { readonly time: number }, private readonly tw: { readonly born: number }) {}
+
+  private slot(name: string): number {
+    if (name === this.lastName && this.lastSlot >= 0) return this.lastSlot;
+    const names = this.slots;
+    let k = names.indexOf(name);
+    if (k < 0) {
+      if (names.length < METER_SLOTS - 1) { k = names.length; names.push(name); this.nameSrc.push('primary'); }
+      else {
+        k = names.indexOf(OTHER, METER_SLOTS - 1);
+        if (k < 0) { k = names.length; names.push(OTHER); this.nameSrc.push('primary'); }
+      }
+    }
+    this.lastName = name; this.lastSlot = k;
+    return k;
+  }
+  private step(time: number): number { return Math.floor(time / METER_STEP + 1e-9); }
+  /** A hit of the tower: `amount` taken by the enemy, from build source `src`, by mechanic `name`. */
+  add(src: BuildSource, name: string, amount: number, time: number): void {
+    const s = SRC_INDEX[src];
+    this.src[s] += amount;
+    const k = this.slot(name);
+    this.nameTot[k] += amount;
+    this.nameSrc[k] = src;
+    const st = this.step(time), b = st % METER_STEPS, o = b * METER_ROW;
+    if (this.stamp[b] !== st) { this.stamp[b] = st; this.win.fill(0, o, o + METER_ROW); }
+    this.win[o + s] += amount;
+    this.win[o + 3 + k] += amount;
+  }
+  /** Whether step b of the ring is inside the window that ends with the step of `now`. */
+  private inWindow(b: number, now: number): boolean { const st = this.stamp[b]; return st <= now && st > now - METER_STEPS; }
+
+  get total(): MeterSplit {
+    const T = this.tot, v = this.src;
+    T.primary = v[0]; T.secondary = v[1]; T.keystone = v[2]; T.all = v[0] + v[1] + v[2];
+    return T;
+  }
+  get recent(): MeterSplit {
+    const R = this.rec, now = this.step(this.clock.time);
+    let p = 0, q = 0, k = 0;
+    for (let b = 0; b < METER_STEPS; b++) {
+      if (!this.inWindow(b, now)) continue;
+      const o = b * METER_ROW;
+      p += this.win[o]; q += this.win[o + 1]; k += this.win[o + 2];
+    }
+    R.primary = p; R.secondary = q; R.keystone = k; R.all = p + q + k;
+    return R;
+  }
+  get window(): number { return Math.max(TICK, Math.min(METER_WINDOW, this.clock.time - this.tw.born)); }
+  get dps(): number { return this.recent.all / this.window; }
+  get names(): readonly MeterEntry[] {
+    const now = this.step(this.clock.time), n = this.slots.length, list = this.sorted;
+    list.length = 0;
+    for (let k = 0; k < n; k++) {
+      const E = this.pool[k];
+      E.name = this.slots[k]; E.source = this.nameSrc[k]; E.total = this.nameTot[k];
+      let r = 0;
+      for (let b = 0; b < METER_STEPS; b++) if (this.inWindow(b, now)) r += this.win[b * METER_ROW + 3 + k];
+      E.recent = r;
+      list.push(E);
+    }
+    list.sort(byTotal);
+    const top = this.top;
+    top.length = 0;
+    for (let k = 0; k < list.length && k < METER_NAMES; k++) top.push(list[k]);
+    return top;
+  }
+
+  save(): MeterSave {
+    const now = this.step(this.clock.time), win: number[][] = [];
+    for (let b = 0; b < METER_STEPS; b++) {
+      if (!this.inWindow(b, now)) continue;
+      const o = b * METER_ROW, row = [this.stamp[b]];
+      for (let j = 0; j < 3 + this.slots.length; j++) row.push(this.win[o + j]);
+      win.push(row);
+    }
+    return {
+      src: [this.src[0], this.src[1], this.src[2]],
+      names: this.slots.map((n, k) => [n, this.nameSrc[k], this.nameTot[k]] as [string, BuildSource, number]),
+      win,
+    };
+  }
+  load(sv: MeterSave): void {
+    for (let j = 0; j < 3; j++) this.src[j] = sv.src[j] ?? 0;
+    const n = Math.min(METER_SLOTS, sv.names.length);
+    for (let k = 0; k < n; k++) { const [name, src, tot] = sv.names[k]; this.slots.push(name); this.nameSrc.push(src); this.nameTot[k] = tot; }
+    for (const row of sv.win) {
+      const st = row[0], b = ((st % METER_STEPS) + METER_STEPS) % METER_STEPS, o = b * METER_ROW;
+      this.stamp[b] = st;
+      for (let j = 0; j < 3 + n && j + 1 < row.length; j++) this.win[o + j] = row[j + 1];
+    }
+  }
+}
+
 function emptyHooks(): Record<HookName, Inst[]> {
   const h = {} as Record<HookName, Inst[]>;
   for (const n of HOOK_NAMES) h[n] = [];
@@ -218,7 +366,7 @@ class Action {
   lineage = 0; depth = 0; cause: Cause = 'effect'; name = '';
   e: En | null = null; eId = -1; x = 0; y = 0; r = 0; amount = 0;
   crit: 'never' | 'roll' | 'always' = 'never'; armorIgnore = 0; shieldMult = 1;
-  exclude = -1; stun = 0; push = 0; slow = 0; slowTime = 0;
+  exclude = -1; excludeEn: En | null = null; stun = 0; push = 0; slow = 0; slowTime = 0;
   tagKey = -1; root = 0; group = 0;
   /** A launch's flagsFrom, copied when ctx.launch was called (the shot it names may be reused before it runs). */
   ff0 = 0; ff1 = 0;
@@ -237,9 +385,11 @@ function blankChain(): ChainSpec {
 /* the fight                                                                                                */
 /* ====================================================================================================== */
 
-/** One reader of the events (subscribe): a cursor into the fight's event buffer and its own output array. */
+/** One reader of the events (subscribe, and the default reader): the sequence number of the next event it has
+ *  not read, what it lost by falling behind, and its own output array. It holds nothing back: the fight writes
+ *  into a ring of EVENT_RING reused events whatever its readers do. */
 class Reader implements EventReader {
-  cursor = 0; open = true;
+  cursor = 0; open = true; lost = 0;
   readonly out: FightEvent[] = [];
   constructor(private readonly f: Fight) {}
   drain(): readonly FightEvent[] { return this.f.readFor(this); }
@@ -284,10 +434,10 @@ class Fight implements FightTest {
   private readonly waveCache = new Map<number, WaveDef>();
   private readonly enPool: En[] = [];
   private readonly pjPool: Pj[] = [];
+  /** The events: a ring of EVENT_RING reused objects; event number n (counted from the start) is ev[n & mask]. */
   private readonly ev: FightEvent[] = [];
-  private evN = 0;
-  /** Readers of the events; the first is drainEvents()'s. Events before every reader's cursor are reused. */
-  private readonly readers: Reader[] = [];
+  private evSeq = 0;
+  /** drainEvents()'s reader (FightApi.events). */
   private readonly main: Reader;
   readonly callBonus: CallBonus & { gold: number; max: number; perSecond: number; ok: boolean } = { gold: 0, max: 0, perSecond: 0, ok: false };
   private hitEvents = 0;
@@ -339,7 +489,6 @@ class Fight implements FightTest {
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
     this.main = new Reader(this);
-    this.readers.push(this.main);
   }
 
   /* ---------------------------------------------------------------- read helpers */
@@ -349,6 +498,7 @@ class Fight implements FightTest {
   }
   towerAt(c: number, r: number): TowerView | null { return this.towers.find((t) => t.c === c && t.r === r) ?? null; }
   tower(id: number): TowerView | null { return this.byId.get(id) ?? null; }
+  meter(id: number): DamageMeter | null { return this.byId.get(id)?.meter ?? null; }
   modes(id: number): readonly TargetMode[] {
     const t = this.byId.get(id);
     return t && AREA_WEAPONS.includes(t.weapon) ? ALL_MODES : PLAIN_MODES;
@@ -371,46 +521,41 @@ class Fight implements FightTest {
 
   /* ---------------------------------------------------------------- events */
 
+  /** The next event object (never refused: the ring overwrites the oldest event; a reader that had not read it
+   *  counts it as lost when it drains). */
   emit(type: FightEventType, x: number, y: number): FightEvent | null {
-    if (this.evN >= MAX_EVENTS) { this.stats.droppedBy.events = (this.stats.droppedBy.events ?? 0) + 1; return null; }   // cosmetic: not in `dropped`
-    let ev = this.ev[this.evN];
-    if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '' }; this.ev.push(ev); }
-    this.evN++;
+    const k = this.evSeq & EVENT_MASK;
+    let ev = this.ev[k];
+    if (!ev) { ev = { type, time: 0, tower: -1, enemy: -1, weapon: null, x: 0, y: 0, x1: 0, y1: 0, r: 0, amount: 0, cause: null, name: '', source: null }; this.ev[k] = ev; }
+    this.evSeq++;
     ev.type = type; ev.time = this.time; ev.tower = -1; ev.enemy = -1; ev.weapon = null; ev.x = x; ev.y = y; ev.x1 = x; ev.y1 = y;
     ev.r = 0; ev.amount = 0; ev.cause = null; ev.name = ''; ev.source = null;
     return ev;
   }
   drainEvents(): readonly FightEvent[] { return this.readFor(this.main); }
+  get events(): EventReader { return this.main; }
   subscribe(): EventReader {
     const r = new Reader(this);
-    r.cursor = this.evN;
-    this.readers.push(r);
+    r.cursor = this.evSeq;
     return r;
   }
   readFor(r: Reader): readonly FightEvent[] {
     const out = r.out;
     if (!r.open) { out.length = 0; return out; }
-    const n = this.evN - r.cursor;
+    let from = r.cursor;
+    const to = this.evSeq;
+    if (to - from > EVENT_RING) { r.lost += to - EVENT_RING - from; from = to - EVENT_RING; }
+    const n = to - from;
     out.length = n;
-    for (let i = 0; i < n; i++) out[i] = this.ev[r.cursor + i];
-    r.cursor = this.evN;
+    const ev = this.ev;
+    for (let i = 0; i < n; i++) out[i] = ev[(from + i) & EVENT_MASK];
+    r.cursor = to;
     return out;
   }
   unsubscribe(r: Reader): void {
     if (!r.open || r === this.main) return;
     r.open = false;
-    this.readers.splice(this.readers.indexOf(r), 1);
     r.out.length = 0;
-  }
-  /** At the start of a tick: events every reader has drained are reused (their objects move to the back). */
-  private compactEvents(): void {
-    let min = this.evN;
-    for (const r of this.readers) if (r.cursor < min) min = r.cursor;
-    if (min <= 0) return;
-    const ev = this.ev, keep = this.evN - min;
-    for (let i = 0; i < keep; i++) { const a = ev[i]; ev[i] = ev[min + i]; ev[min + i] = a; }
-    this.evN = keep;
-    for (const r of this.readers) r.cursor -= min;
   }
 
   /* ---------------------------------------------------------------- commands */
@@ -436,7 +581,7 @@ class Fight implements FightTest {
     if (this.towerAt(c, r)) return this.refuse('tile', 'A tower already stands there.');
     if (!q.afford) return this.refuse('gold', q.reason);
     this.gold -= q.cost;
-    const t = new Tw(newBuild(weapon, 1));
+    const t = new Tw(newBuild(weapon, 1), this);
     t.id = this.nextId++; t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5; t.weapon = weapon;
     t.price = q.cost; t.spent = q.cost; t.born = this.time;
     this.towers.push(t);
@@ -787,6 +932,7 @@ class Fight implements FightTest {
     this.ln.at(0, e.off, this.pt);
     e.x = this.pt.x; e.y = this.pt.y; e.hx = this.pt.hx; e.hy = this.pt.hy;
     this.enemies.push(e);
+    e.listed = true;
     if (e.rank === 'champion' || e.rank === 'boss') {
       const ev = this.emit('bossSpawn', e.x, e.y);
       if (ev) { ev.enemy = e.id; ev.amount = wave; ev.name = e.rank; }
@@ -808,7 +954,6 @@ class Fight implements FightTest {
   step(): void {
     if (this.over) return;
     const dt = TICK;
-    this.compactEvents();
     this.time += dt;
     this.tick++;
     this.hitEvents = 0;
@@ -929,6 +1074,7 @@ class Fight implements FightTest {
       if (e.alive) { i++; continue; }
       list[i] = list[list.length - 1];
       list.pop();
+      e.listed = false;
       this.enPool.push(e);
     }
     for (let k = this.runs.length - 1; k >= 0; k--) {
@@ -961,6 +1107,7 @@ class Fight implements FightTest {
   private bucket(): void {
     const start = this.bStart, pos = this.bPos;
     start.fill(0);
+    this.moved = 0;
     const list = this.enemies;
     for (const e of list) {
       let ti = -1;
@@ -982,16 +1129,27 @@ class Fight implements FightTest {
     const ext = r + (pad ? 0.45 : 0);
     const c0 = Math.max(0, Math.floor(x - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(x + ext));
     const r0 = Math.max(0, Math.floor(y - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(y + ext));
-    const test = (e: En) => {
-      if (!e.alive || e === exclude) return;
-      const dx = e.x - x, dy = e.y - y, rad = pad ? r + e.r : r;
-      if (dx * dx + dy * dy <= rad * rad) out.push(e);
-    };
-    for (let rr = r0; rr <= r1; rr++) for (let c = c0; c <= c1; c++) {
-      const ti = rr * BOARD_COLS + c;
-      for (let k = this.bStart[ti], end = this.bStart[ti + 1]; k < end; k++) test(this.bItems[k]);
+    if (c0 <= c1) {
+      const start = this.bStart, items = this.bItems;
+      // the tiles of one row are contiguous in the buckets: one run per row, in the same order as tile by tile
+      for (let rr = r0; rr <= r1; rr++) {
+        for (let k = start[rr * BOARD_COLS + c0], end = start[rr * BOARD_COLS + c1 + 1]; k < end; k++) {
+          const e = items[k];
+          if (!e.alive || e === exclude) continue;
+          const dx = e.x - x, dy = e.y - y, rad = pad ? r + e.r : r;
+          if (dx * dx + dy * dy <= rad * rad) out.push(e);
+        }
+      }
     }
-    if (y - ext < 0 || y + ext > BOARD_ROWS) for (const e of this.offBoard) test(e);
+    if (y - ext < 0 || y + ext > BOARD_ROWS) {
+      const off = this.offBoard;
+      for (let k = 0; k < off.length; k++) {
+        const e = off[k];
+        if (!e.alive || e === exclude) continue;
+        const dx = e.x - x, dy = e.y - y, rad = pad ? r + e.r : r;
+        if (dx * dx + dy * dy <= rad * rad) out.push(e);
+      }
+    }
     return out;
   }
 
@@ -1007,29 +1165,80 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     out.length = 0;
     const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-9, ux = dx / L, uy = dy / L;
     const ext = w + 0.45;
-    const A = this.segA;
-    const test = (e: En) => {
-      if (!e.alive) return;
-      const ox = e.x - x0, oy = e.y - y0, a = ox * ux + oy * uy, rr = w + e.r;
-      if (cap ? a < -rr || a > L + rr : a < 0 || a > L + e.r) return;
-      const perp = ox * uy - oy * ux;
-      if (Math.abs(perp) > rr) return;
-      if (cap && (a < 0 || a > L)) { const ex = a < 0 ? ox : e.x - x1, ey = a < 0 ? oy : e.y - y1; if (ex * ex + ey * ey > rr * rr) return; }
-      let j = out.length;
-      out.push(e);
-      while (j > 0 && A[j - 1] > a) { A[j] = A[j - 1]; out[j] = out[j - 1]; j--; }
-      A[j] = a; out[j] = e;
-    };
     const c0 = Math.max(0, Math.floor(Math.min(x0, x1) - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(Math.max(x0, x1) + ext));
     const r0 = Math.max(0, Math.floor(Math.min(y0, y1) - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(Math.max(y0, y1) + ext));
-    for (let rr = r0; rr <= r1; rr++) for (let c = c0; c <= c1; c++) {
-      const ti = rr * BOARD_COLS + c;
-      for (let k = this.bStart[ti], end = this.bStart[ti + 1]; k < end; k++) test(this.bItems[k]);
+    if (c0 <= c1) {
+      const start = this.bStart, items = this.bItems;
+      // Only the tiles of the box that the band around the segment can reach are scanned (an enemy that passes the
+      // test lies within w + 2 radii of it now, and its bucket position within `moved` of where it is now), in the
+      // same row-major order: the result is the same as scanning the whole box, for less.
+      const H = w + 2 * MAX_RADIUS + (this.moved > 0 ? this.moved + PUSH_SLACK : 0) + 1e-6;
+      const ylo = Math.min(y0, y1), yhi = Math.max(y0, y1);
+      for (let rr = r0; rr <= r1; rr++) {
+        let a = c0, b = c1;
+        const lo = rr - H, hi = rr + 1 + H;
+        if (yhi < lo || ylo > hi) continue;
+        if (dy !== 0) {
+          // the part of the segment whose y is within [lo, hi], and its x range
+          let t0 = (lo - y0) / dy, t1 = (hi - y0) / dy;
+          if (t0 > t1) { const q = t0; t0 = t1; t1 = q; }
+          t0 = Math.max(0, t0); t1 = Math.min(1, t1);
+          const xa = x0 + dx * t0, xb = x0 + dx * t1;
+          a = Math.max(c0, Math.floor(Math.min(xa, xb) - H)); b = Math.min(c1, Math.floor(Math.max(xa, xb) + H));
+          if (a > b) continue;
+        }
+        for (let k = start[rr * BOARD_COLS + a], end = start[rr * BOARD_COLS + b + 1]; k < end; k++) this.segTest(out, items[k], x0, y0, x1, y1, ux, uy, L, w, cap);
+      }
     }
-    if (Math.min(y0, y1) - ext < 0 || Math.max(y0, y1) + ext > BOARD_ROWS) for (const e of this.offBoard) test(e);
+    if (Math.min(y0, y1) - ext < 0 || Math.max(y0, y1) + ext > BOARD_ROWS) {
+      const off = this.offBoard;
+      for (let k = 0; k < off.length; k++) this.segTest(out, off[k], x0, y0, x1, y1, ux, uy, L, w, cap);
+    }
     return out;
   }
+  /** capsule() for one enemy: [e] if capsule(x0, y0, x1, y1, r) would contain it, else []. It stands where the
+   *  capsule query would look for it (its bucket in the query's box, or off the board when the query looks
+   *  there) and passes the same test. */
+  private capsuleOne(e: En | null, x0: number, y0: number, x1: number, y1: number, r: number): En[] {
+    const out = this.oneBuf;
+    out.length = 0;
+    if (!e || !e.alive) return out;
+    const ext = r + 0.45;
+    let looked: boolean;
+    if (e.ti >= 0) {
+      const c = e.ti % BOARD_COLS, rr = (e.ti - c) / BOARD_COLS;
+      const c0 = Math.max(0, Math.floor(Math.min(x0, x1) - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(Math.max(x0, x1) + ext));
+      const r0 = Math.max(0, Math.floor(Math.min(y0, y1) - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(Math.max(y0, y1) + ext));
+      looked = c >= c0 && c <= c1 && rr >= r0 && rr <= r1;
+    } else looked = Math.min(y0, y1) - ext < 0 || Math.max(y0, y1) + ext > BOARD_ROWS;
+    if (!looked) return out;
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1e-9;
+    this.segTest(out, e, x0, y0, x1, y1, dx / L, dy / L, L, r, true);
+    return out;
+  }
+  private readonly oneBuf: En[] = [];
+  /** One enemy against a segment (see segment): kept in order along it by insertion. */
+  private segTest(out: En[], e: En, x0: number, y0: number, x1: number, y1: number, ux: number, uy: number, L: number, w: number, cap: boolean): void {
+    if (!e.alive) return;
+    const ox = e.x - x0, oy = e.y - y0, a = ox * ux + oy * uy, rr = w + e.r;
+    if (cap ? a < -rr || a > L + rr : a < 0 || a > L + e.r) return;
+    const perp = ox * uy - oy * ux;
+    if (Math.abs(perp) > rr) return;
+    if (cap && (a < 0 || a > L)) { const ex = a < 0 ? ox : e.x - x1, ey = a < 0 ? oy : e.y - y1; if (ex * ex + ey * ey > rr * rr) return; }
+    const A = this.segA;
+    let j = out.length;
+    out.push(e);
+    while (j > 0 && A[j - 1] > a) { A[j] = A[j - 1]; out[j] = out[j - 1]; j--; }
+    A[j] = a; out[j] = e;
+  }
   private readonly segA = new Float64Array(2048);
+  /** The furthest any enemy was pushed since the buckets were made (its bucket is where it stood then). */
+  private moved = 0;
+  /** Scratch copies of a query's result for loops whose hits may run further queries (none of these nest). */
+  private readonly lobLine: En[] = [];
+  private readonly blastHits: En[] = [];
+  private readonly chainLine: En[] = [];
+  private readonly zoneHits: En[] = [];
   private readonly offBoard: En[] = [];
 
   /* ---------------------------------------------------------------- towers */
@@ -1108,14 +1317,16 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   /** Default targeting: the tower's mode among enemies in range. */
   private pick(t: Tw, range: number): En | null {
+    const mode = t.targeting;
+    if (mode !== 'thickest') return this.pickPlain(t, range, mode);
     const list = this.query(t.x, t.y, range, true, null);
     let best: En | null = null, score = -Infinity;
-    const mode = t.targeting;
     if (mode === 'thickest') {
-      const cand = list.slice(0, 48);
-      for (const e of cand) {
+      const m = Math.min(48, list.length);
+      for (let i = 0; i < m; i++) {
+        const e = list[i];
         let n = 0;
-        for (const o of cand) { const dx = o.x - e.x, dy = o.y - e.y; if (dx * dx + dy * dy <= 1) n++; }
+        for (let j = 0; j < m; j++) { const o = list[j], dx = o.x - e.x, dy = o.y - e.y; if (dx * dx + dy * dy <= 1) n++; }
         const v = n + e.d * 1e-3;
         if (v > score) { score = v; best = e; }
       }
@@ -1124,6 +1335,29 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const e of list) {
       const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - t.x, e.y - t.y);
       if (v > score) { score = v; best = e; }
+    }
+    return best;
+  }
+  /** pick() for the plain modes without building the query's list: the same candidates in the same order (the
+   *  query's), the same scores, the first best wins. */
+  private pickPlain(t: Tw, range: number, mode: TargetMode): En | null {
+    let best: En | null = null, score = -Infinity;
+    const x = t.x, y = t.y, ext = range + 0.45;
+    const c0 = Math.max(0, Math.floor(x - ext)), c1 = Math.min(BOARD_COLS - 1, Math.floor(x + ext));
+    const r0 = Math.max(0, Math.floor(y - ext)), r1 = Math.min(BOARD_ROWS - 1, Math.floor(y + ext));
+    const start = this.bStart, items = this.bItems, off = this.offBoard;
+    const offToo = y - ext < 0 || y + ext > BOARD_ROWS;
+    for (let rr = c0 <= c1 ? r0 : r1 + 1; rr <= r1 + (offToo ? 1 : 0); rr++) {
+      const fromOff = rr > r1;
+      const k0 = fromOff ? 0 : start[rr * BOARD_COLS + c0], k1 = fromOff ? off.length : start[rr * BOARD_COLS + c1 + 1];
+      for (let k = k0; k < k1; k++) {
+        const e = fromOff ? off[k] : items[k];
+        if (!e.alive) continue;
+        const dx = e.x - x, dy = e.y - y, rad = range + e.r;
+        if (dx * dx + dy * dy > rad * rad) continue;
+        const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(dx, dy);
+        if (v > score) { score = v; best = e; }
+      }
     }
     return best;
   }
@@ -1147,7 +1381,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (from) {
       shot.flags0 |= from.shot.flags0; shot.flags1 |= from.shot.flags1;
       if (from.shot.look) shot.look = from.shot.look;
-      if (from.inst) shot.src = from.inst.src;
+      if (from.inst) { shot.src = from.inst.src; shot.mech = from.inst.impl.id; }
     }
     t.shots++;
     shot.index = t.shots;
@@ -1160,7 +1394,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     }
     t.recoil = 1;
     const ev = this.emit('fire', t.x, t.y);
-    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; ev.source = shot.src; }
+    if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = cause; ev.source = shot.src; ev.amount = shot.damage; }
     this.deliver(t, shot, t.x, t.y, -1);
     // an instant line: the event carries where the line really ends (the event object stays valid this tick)
     if (ev && shot.delivery === 'line') { ev.x1 = this.lineEnd.x; ev.y1 = this.lineEnd.y; ev.r = 1; }
@@ -1191,7 +1425,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   private hitShot(t: Tw | null, e: En, dmg: number, shot: ShotImpl, pierced: number): HitImpl {
-    return this.resolve(t, e, dmg, shot.cause, shot.lineage, shot.depth, shot, pierced, '', shot.crit, shot.critMult, shot.forceCrit, shot.armorIgnore, shot.shieldMult);
+    return this.resolve(t, e, dmg, shot.cause, shot.lineage, shot.depth, shot, pierced, '', shot.crit, shot.critMult, shot.forceCrit, shot.armorIgnore, shot.shieldMult, shot.src);
   }
 
   /** Instant. targetFirst (bolt, beam tick): the target, then up to `pierce` enemies BEHIND it on the line from
@@ -1254,7 +1488,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (this.projectiles.length >= LIMITS.projectiles) { this.drop('projectiles'); return null; }
     const p = this.pjPool.pop() ?? new Pj();
     p.id = this.nextId++; p.alive = true; p.owner = t; p.tower = t ? t.id : -1; p.weapon = t ? t.weapon : 'gunner';
-    p.shot.copy(shot);
+    p.shot.copyShot(shot);
     p.kind = shot.kind === 'none' ? 'bullet' : shot.kind; p.look = shot.look; p.size = shot.size;
     p.x0 = p.x = ox; p.y0 = p.y = oy;
     p.z = 0; p.age = 0; p.t = 0; p.pierced = 0; p.kills = 0; p.hits.length = 0; p.dist = 0; p.chase = false; p.toPoint = false; p.launcher = null;
@@ -1335,7 +1569,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (shot.pierce > 0) {
       const ang = Math.atan2(p.ty - p.y0, p.tx - p.x0);
       let dmg = shot.damage * Math.max(0, 1 - shot.pierceLoss) * (1 + shot.pierceGain);
-      for (const o of this.queryLine(p.tx, p.ty, p.tx + Math.cos(ang) * 1.5, p.ty + Math.sin(ang) * 1.5, 0.15).slice()) {
+      const line = copyInto(this.lobLine, this.queryLine(p.tx, p.ty, p.tx + Math.cos(ang) * 1.5, p.ty + Math.sin(ang) * 1.5, 0.15));
+      for (const o of line) {
         if (o === hitE || !o.alive || pierced >= Math.min(LIMITS.pierce, Math.floor(shot.pierce))) continue;
         pierced++;
         p.hits.push(o);
@@ -1384,7 +1619,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const aimed = p.targetId >= 0 && p.hits.length === 0 && !p.toPoint && !shot.sweep;
     const step = Math.max(1, shot.speed) * dt;
     const nx = p.x + Math.cos(p.angle) * step, ny = p.y + Math.sin(p.angle) * step;
-    const crossed = this.capsule(p.x, p.y, nx, ny, PJ_RADIUS);
+    // aimed: only its target can be hit, so only its target is tested (the same answer the capsule query gives)
+    const crossed = aimed ? this.capsuleOne(tg, p.x, p.y, nx, ny, PJ_RADIUS) : this.capsule(p.x, p.y, nx, ny, PJ_RADIUS);
     for (let c = 0; c < crossed.length && p.alive; c++) {
       const e = crossed[c];
       if (!e.alive || p.hits.includes(e)) continue;
@@ -1479,7 +1715,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
    * the kill with its hooks, gold and experience.
    */
   resolve(t: Tw | null, e: En, amount: number, cause: Cause, lineage: number, depth: number, shot: ShotImpl | null, pierced: number,
-    name: string, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number, root = -1): HitImpl {
+    name: string, critChance: number, critMult: number, forceCrit: boolean, armorIgnore: number, shieldMult: number, src: BuildSource, root = -1): HitImpl {
     const h = this.hit;
     if (shot && shot.root) this.curRoot = shot.root; else if (root >= 0) this.curRoot = root;
     h.set(t ? t.id : -1, e, cause, lineage | bit(cause), depth, shot, pierced, name, amount, critChance, critMult, forceCrit, armorIgnore, shieldMult);
@@ -1527,6 +1763,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       t.dealt += taken;
       const k = name || 'direct';
       t.dealtBy[k] = (t.dealtBy[k] ?? 0) + taken;
+      if (taken > 0) t.meter.add(src, name || (shot ? shot.mech : '') || 'direct', taken, time);
       const xp = e.xpPerHp * taken;
       t.xpGain += xp;
       t.dmgXpWave += xp;
@@ -1536,7 +1773,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (this.hitEvents < HIT_EVENTS_PER_TICK) {
       this.hitEvents++;
       const ev = this.emit(crit ? 'crit' : 'hit', e.x, e.y);
-      if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; }
+      if (ev) { ev.enemy = e.id; ev.tower = tid; ev.amount = taken; ev.cause = cause; ev.name = name; ev.weapon = t ? t.weapon : null; ev.source = src; }
     }
     // a killed enemy is dead (alive false) before any hook sees the hit; hit and crit hooks may still tag it
     // (the killing hit's own charge counts), then its death hooks run, then the kill hooks
@@ -1676,31 +1913,34 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const m = Math.min(tiles, Math.max(0, left), e.d);
     if (m <= 0) return;
     e.pushed += m; e.d -= m; e.pushAt = this.time;
+    if (e.pushTick !== this.tick) { e.pushTick = this.tick; e.pushSum = 0; }
+    e.pushSum += m;
+    if (e.pushSum > this.moved) this.moved = e.pushSum;
     if (t) this.assistNote(e, t, 0, true);
     this.ln.at(e.d, e.off, this.pt);
     e.x = this.pt.x; e.y = this.pt.y;
     const ev = this.emit('push', e.x, e.y);
     if (ev) { ev.enemy = e.id; ev.amount = m; ev.tower = t ? t.id : -1; }
   }
-  burnE(e: En, t: Tw, name: string, dps: number, seconds: number): void {
+  burnE(e: En, t: Tw, name: string, dps: number, seconds: number, src: BuildSource): void {
     if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
     this.assistNote(e, t, 0, true);
     for (const b of e.burns) if (b.tower === t.id && b.name === name) {
       b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
     }
     if (e.burns.length >= MAX_BURNS) { this.drop('burns'); return; }
-    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
+    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds, src });
   }
   /** Stacking damage over time: each call is a stack (its own dps and timer), at most `stacks` per name per
    *  tower; at the cap the stack ending soonest is replaced. Sets the burning status like burn. */
-  dotE(e: En, t: Tw, name: string, dps: number, seconds: number, stacks: number): void {
+  dotE(e: En, t: Tw, name: string, dps: number, seconds: number, stacks: number, src: BuildSource): void {
     if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
     this.assistNote(e, t, 0, true);
     let n = 0, soon: Burn | null = null;
     for (const b of e.burns) if (b.tower === t.id && b.name === name) { n++; if (!soon || b.until < soon.until) soon = b; }
-    if (n >= stacks && soon) { soon.dps = dps; soon.until = this.time + seconds; return; }
+    if (n >= stacks && soon) { soon.dps = dps; soon.until = this.time + seconds; soon.src = src; return; }
     if (e.burns.length >= MAX_BURNS) { this.drop('burns'); return; }
-    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds });
+    e.burns.push({ tower: t.id, name, dps, until: this.time + seconds, src });
   }
   private dotT = 0;
   private dotStep(): void {
@@ -1713,7 +1953,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const b = e.burns[k];
         const t = this.tw(b.tower);
         const left = Math.min(dt, b.until - this.time + dt);
-        if (left > 0 && t) this.resolve(t, e, b.dps * left, 'dot', bit('dot'), 1, null, 0, b.name, 0, 1, false, 0, 1, this.newRoot());
+        if (left > 0 && t) this.resolve(t, e, b.dps * left, 'dot', bit('dot'), 1, null, 0, b.name, 0, 1, false, 0, 1, b.src, this.newRoot());
         if (this.time >= b.until || !t) e.burns.splice(k, 1);
         if (!e.alive) break;
       }
@@ -1760,17 +2000,22 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const a = this.actPool.pop() ?? new Action();
     a.type = type; a.tower = t; a.inst = i; a.cause = cause; a.lineage = lineage | bit(cause) | (i ? i.makes : 0); a.depth = depth;
     a.at = this.time + Math.max(0, delay); a.name = i ? i.impl.id : ''; a.e = null; a.eId = -1; a.amount = 0;
-    a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.exclude = -1; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
+    a.crit = 'never'; a.armorIgnore = 0; a.shieldMult = 1; a.exclude = -1; a.excludeEn = null; a.stun = 0; a.push = 0; a.slow = 0; a.slowTime = 0; a.tagKey = -1;
     a.root = this.curRoot; a.cont = false;
     if (delay > 0) this.delayed.push(a); else this.queue.push(a);
     return a;
   }
 
   private runActions(): void {
-    if (this.delayed.length) {
-      for (let k = this.delayed.length - 1; k >= 0; k--) {
-        const a = this.delayed[k];
-        if (a.at <= this.time) { this.delayed.splice(k, 1); this.queue.push(a); }
+    const dl = this.delayed;
+    if (dl.length) {
+      // the actions due now join the queue newest first (as they always have); the rest keep their order
+      let due = 0;
+      for (let k = dl.length - 1; k >= 0; k--) if (dl[k].at <= this.time) { this.queue.push(dl[k]); due++; }
+      if (due) {
+        let w = 0;
+        for (let k = 0; k < dl.length; k++) if (!(dl[k].at <= this.time)) dl[w++] = dl[k];
+        dl.length = w;
       }
     }
     let budget = LIMITS.actionsPerTick * 2;
@@ -1790,13 +2035,15 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     const e = a.e && a.e.alive && a.e.id === a.eId ? a.e : null;
     switch (a.type) {
       case 'damage':
-        if (e) this.resolve(t, e, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
+        if (e) this.resolve(t, e, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult, a.inst ? a.inst.src : 'primary');
         return;
       case 'explode': {
         const X = this.blastObj;
         X.x = a.x; X.y = a.y; X.r = a.r; X.amount = a.amount; X.name = a.name; X.cause = a.cause; X.stun = a.stun; X.push = a.push;
         X.slow = a.slow; X.slowTime = a.slowTime; X.group = a.group; X.cancel = false; X.origin = a.inst ? a.inst.impl.id : '';
-        X.exclude = a.exclude >= 0 ? this.enemies.find((o) => o.id === a.exclude) ?? null : null;
+        // the excluded enemy if it is still on the board's list (its object is reused only after it leaves it)
+        const xe = a.excludeEn;
+        X.exclude = a.exclude < 0 ? null : xe instanceof En ? (xe.listed && xe.id === a.exclude ? xe : null) : this.enemies.find((o) => o.id === a.exclude) ?? null;
         for (const i of t.hooks.explode) {
           if (i !== a.inst && !this.selfOk(i, a.lineage, a.depth, t)) continue;
           this.ctx.bind(t, i, a.lineage, a.depth, 1, a.root);
@@ -1813,13 +2060,13 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
           this.drop('area targets', list.length - LIMITS.areaTargets);
           list.length = LIMITS.areaTargets;
         }
-        const hits = list.slice(); // phase 2: no copy (resolve may run queries through hooks)
+        const hits = copyInto(this.blastHits, list);   // resolve may run queries through hooks (runAction never nests)
         let hitN = 0;
         for (const o of hits) if (o.id !== a.exclude && o.alive) hitN++;
         this.group = a.group; this.groupSize = hitN;
         for (const o of hits) {
           if (o.id === a.exclude || !o.alive) continue;
-          this.resolve(t, o, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult);
+          this.resolve(t, o, a.amount, a.cause, a.lineage, a.depth, null, 0, a.name, a.crit === 'never' ? 0 : critOf(t), (t.sheet.stats.critMult ?? 2), a.crit === 'always', a.armorIgnore, a.shieldMult, a.inst ? a.inst.src : 'primary');
           if (a.stun > 0) this.stunE(o, a.stun, t);
           if (a.slow > 0) this.slowE(o, a.slow, a.slowTime || 1, t);
           if (a.push > 0) this.pushE(o, a.push, t);
@@ -1845,12 +2092,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         shot.pierceGain = L.pierceGain ?? 0; shot.pick = L.pick ?? 'near'; shot.carryReach = L.carryReach ?? 0;
         shot.flags0 |= a.ff0; shot.flags1 |= a.ff1;
         shot.crit = L.crit === 'roll' ? critOf(t) : 0; shot.critMult = t.sheet.stats.critMult ?? 2; shot.size = L.size ?? 0.6;
-        shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root; shot.src = a.inst ? a.inst.src : 'primary';
+        shot.lineage = a.lineage; shot.depth = a.depth; shot.root = a.root; shot.src = a.inst ? a.inst.src : 'primary'; shot.mech = a.inst ? a.inst.impl.id : '';
         for (const f of L.flags ?? []) if (f.word === 0) shot.flags0 |= f.bit; else shot.flags1 |= f.bit;
         if (shot.delivery === 'line' || shot.delivery === 'bolt' || shot.delivery === 'beam') {
           // an instant line or bolt from a point: a 'fire' event from where it starts (cause: its own)
           const ev = shot.delivery === 'beam' ? null : this.emit('fire', ox, oy);
-          if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = shot.cause; ev.source = shot.src; }
+          if (ev) { ev.tower = t.id; ev.weapon = t.weapon; ev.x1 = shot.tx; ev.y1 = shot.ty; ev.name = shot.look; ev.cause = shot.cause; ev.source = shot.src; ev.amount = shot.damage; }
           this.deliver(t, shot, ox, oy, L.reach ?? -1);
           if (ev && shot.delivery === 'line') { ev.x1 = this.lineEnd.x; ev.y1 = this.lineEnd.y; ev.r = 1; }
           return;
@@ -1906,6 +2153,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     let from: En | null = origin;
     let fx = origin ? origin.x : a.x, fy = origin ? origin.y : a.y;
     const crit = spec.crit === 'roll' ? critOf(t) : 0, cm = t.sheet.stats.critMult ?? 2;
+    const csrc: BuildSource = a.inst ? a.inst.src : 'primary';
     const doJump = (sx: number, sy: number, src: En | null, to: En, index: number, fork: boolean, rebound: boolean): void => {
       let amount = spec.amount * Math.max(0, spec.share + spec.growth * (index - 1));
       if (rebound) amount *= spec.rebound;
@@ -1913,15 +2161,15 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (ev) { ev.x1 = to.x; ev.y1 = to.y; ev.enemy = to.id; ev.tower = t.id; ev.name = spec.name; ev.amount = amount; ev.weapon = t.weapon; ev.source = a.inst ? a.inst.src : 'primary'; }
       if (spec.pierce > 0) {
         let d = amount * (1 - spec.pierceLoss), n = 0;
-        const line = this.queryLine(sx, sy, to.x, to.y, 0.15).slice();
+        const line = copyInto(this.chainLine, this.queryLine(sx, sy, to.x, to.y, 0.15));
         for (const o of line) {
           if (o === src || o === to || !o.alive || n >= Math.min(LIMITS.pierce, spec.pierce)) continue;
           n++;
-          this.resolve(t, o, d, spec.cause, a.lineage, a.depth, null, n, spec.name, crit, cm, false, 0, 1, a.root);
+          this.resolve(t, o, d, spec.cause, a.lineage, a.depth, null, n, spec.name, crit, cm, false, 0, 1, csrc, a.root);
           d *= 1 - spec.pierceLoss;
         }
       }
-      if (to.alive) this.resolve(t, to, amount, spec.cause, a.lineage, a.depth, null, 0, spec.name, crit, cm, false, 0, 1, a.root);
+      if (to.alive) this.resolve(t, to, amount, spec.cause, a.lineage, a.depth, null, 0, spec.name, crit, cm, false, 0, 1, csrc, a.root);
       const J = this.jumpObj;
       J.name = spec.name; J.from = src ?? (a.first as Foe); J.to = to; J.index = index; J.amount = amount; J.fork = fork; J.rebound = rebound;
       J.x0 = sx; J.y0 = sy;
@@ -2041,10 +2289,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       z.next = this.time + z.every;
       this.newRoot();
       const inside = z.line ? this.queryLine(z.x, z.y, z.x1, z.y1, z.r) : this.query(z.x, z.y, z.r, true, null);
-      const list = inside.slice(0, LIMITS.areaTargets);
+      const list = copyInto(this.zoneHits, inside, LIMITS.areaTargets);
       for (const e of list) {
         if (z.once) { if (z.hitIds.includes(e.id)) continue; z.hitIds.push(e.id); }
-        if (z.dps > 0) this.resolve(t, e, z.dps * (z.once ? 1 : z.every), 'zone', bit('zone') | (z.inst ? z.inst.makes : 0), 1, null, 0, z.mechanic, 0, 1, false, 0, 1);
+        if (z.dps > 0) this.resolve(t, e, z.dps * (z.once ? 1 : z.every), 'zone', bit('zone') | (z.inst ? z.inst.makes : 0), 1, null, 0, z.mechanic, 0, 1, false, 0, 1, z.source);
         const zi = z.inst;
         if (zi && zi.impl.hooks.inZone && e.alive) { this.ctx.bind(t, zi, bit('zone'), 1, PROC.zone); zi.impl.hooks.inZone(this.ctx, z, e, z.every); }
       }
@@ -2079,8 +2327,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       if (l.dps > 0 && this.time >= l.next) {
         l.next = this.time + 0.25;
         const lin = bit('link') | (i ? i.makes : 0);
-        this.resolve(t, l.bEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1);
-        if (l.aEn && l.toA && l.aEn.alive) this.resolve(t, l.aEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1);
+        this.resolve(t, l.bEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1, l.source);
+        if (l.aEn && l.toA && l.aEn.alive) this.resolve(t, l.aEn, l.dps * 0.25, 'link', lin, 1, null, 0, l.mechanic, 0, 1, false, 0, 1, l.source);
       }
     }
   }
@@ -2129,6 +2377,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       towers: this.towers.map((t) => ({
         id: t.id, c: t.c, r: t.r, weapon: t.weapon, level: t.level, xp: t.xp, ranks: { ...t.build.ranks }, secondary: t.build.secondary,
         targeting: t.targeting, price: t.price, training: t.training, dealt: t.dealt, kills: t.kills, born: t.born,
+        meter: t.meter.save(),
       })),
     };
   }
@@ -2150,10 +2399,11 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const ts of sv.towers) {
       const legal = replay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary });
       const build = legal.ok ? { ...legal.build, xp: ts.xp } : { ...newBuild(ts.weapon, ts.level), xp: ts.xp };
-      const t = new Tw(build);
+      const t = new Tw(build, this);
       t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = ts.targeting;
       t.price = ts.price; t.training = ts.training; t.spent = ts.price + ts.training; t.dealt = ts.dealt; t.kills = ts.kills; t.born = ts.born;
       t.xp = ts.xp;
+      if (ts.meter) t.meter.load(ts.meter);
       this.towers.push(t);
       this.byId.set(t.id, t);
       this.takeSheet(t, build);
@@ -2162,6 +2412,14 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
 
   random(): number { return this.rng.next(); }
+}
+
+/** Copies src (at most `max`) into the reused array dst. */
+function copyInto(dst: En[], src: readonly En[], max = Infinity): En[] {
+  const n = Math.min(src.length, max);
+  dst.length = n;
+  for (let i = 0; i < n; i++) dst[i] = src[i];
+  return dst;
 }
 
 function critOf(t: Tw): number { return Math.min(CAPS.crit, (t.sheet.stats.crit ?? 0) / 100 + t.live.crit); }
@@ -2295,7 +2553,7 @@ class CtxImpl implements Ctx<any> {
     if (!a) return 0;
     a.group = this.f.nextGroup();
     a.x = x; a.y = y; a.r = radius; a.amount = amount; a.crit = o?.crit ?? 'never'; a.armorIgnore = o?.armorIgnore ?? 0; a.shieldMult = o?.shieldMult ?? 1;
-    a.exclude = o?.exclude ? o.exclude.id : -1; a.stun = o?.stun ?? 0; a.push = o?.push ?? 0; a.slow = o?.slow ?? 0; a.slowTime = o?.slowTime ?? 0;
+    a.exclude = o?.exclude ? o.exclude.id : -1; a.excludeEn = (o?.exclude ?? null) as En | null; a.stun = o?.stun ?? 0; a.push = o?.push ?? 0; a.slow = o?.slow ?? 0; a.slowTime = o?.slowTime ?? 0;
     if (o?.name) a.name = o.name;
     return a.group;
   }
@@ -2337,7 +2595,7 @@ class CtxImpl implements Ctx<any> {
   stun(e: Foe, seconds: number): void { this.f.stunE(e as En, seconds, this.t); }
   slow(e: Foe, share: number, seconds: number): void { this.f.slowE(e as En, share, seconds, this.t); }
   push(e: Foe, tiles: number): void { this.f.pushE(e as En, tiles, this.t); }
-  burn(e: Foe, dps: number, seconds: number, name?: string): void { this.f.burnE(e as En, this.t, name ?? this.i.impl.id, dps, seconds); }
+  burn(e: Foe, dps: number, seconds: number, name?: string): void { this.f.burnE(e as En, this.t, name ?? this.i.impl.id, dps, seconds, this.i.src); }
   zone(spec: ZoneSpec): Zone { return this.f.newZone(this.t, this.i, spec); }
   link(spec: LinkSpec): Link {
     const pj = spec.from instanceof Pj ? spec.from : null;
@@ -2393,7 +2651,7 @@ class CtxImpl implements Ctx<any> {
   pips(filled: number, max: number): void { this.t.pips = filled; this.t.pipsMax = max; this.t.meterBy.pips = this.i.impl.id; }
   get range(): number { return this.t.rangeTiles; }
   dot(e: Foe, dps: number, seconds: number, o?: { name?: string; stacks?: number }): void {
-    this.f.dotE(e as En, this.t, o?.name ?? this.i.impl.id, dps, seconds, Math.max(1, Math.floor(o?.stacks ?? 1)));
+    this.f.dotE(e as En, this.t, o?.name ?? this.i.impl.id, dps, seconds, Math.max(1, Math.floor(o?.stacks ?? 1)), this.i.src);
   }
   show(x: number, y: number, r = 0, x1 = x, y1 = y, e: Foe | null = null): void {
     const ev = this.f.emit('effect', x, y);

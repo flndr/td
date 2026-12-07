@@ -22,13 +22,17 @@ const LOOP_DEPTH = 6;
 /* ================================ arc+cannon: Cascade Detonation ================================ */
 
 /** The Cannon mastery explosion at the end of a chain: {cannon.payload}% of the hit plus {arc+cannon.perJump}% per
- *  jump made, within {cannon.radius}. Its stun is the Cannon mastery's (cannon.concussion, from Stunning
- *  Cascade), which sees this tower's explosions by itself. Named 'arc+cannon.cascade' whoever makes it. */
+ *  jump made, within {cannon.radius}. It is a mastery explosion (its name starts with 'arc+cannon.'), so the Cannon
+ *  mastery's own mechanics see it: the target cap (cannon.explosion's explode hook: the {cannon.targets} nearest
+ *  enemies, the lead's ruling 5), its stun (cannon.concussion, from Stunning Cascade), Volatile and Chain Reaction.
+ *  Named 'arc+cannon.cascade' whoever makes it. */
 function cascadeBlast(ctx: Ctx<any>, x: number, y: number, amount: number, jumps: number): void {
   const share = (ctx.stat('cannon.payload') + ctx.stat('arc+cannon.perJump') * jumps) / 100;
   if (!(share > 0) || !(amount > 0)) return;
-  ctx.explode(x, y, units(ctx.stat('cannon.radius')), amount * share, { cause: 'explosion', name: 'arc+cannon.cascade' });
+  ctx.explode(x, y, units(ctx.stat('cannon.radius')), amount * share, { cause: 'explosion', name: CASCADE });
 }
+
+const CASCADE = 'arc+cannon.cascade';
 
 /** arc+cannon.cascade: "The last enemy of a chain explodes for {cannon.payload} of the hit's damage plus
  *  {arc+cannon.perJump} per jump made, to every enemy within {cannon.radius}." The bolt's chains (a bolt that
@@ -267,15 +271,20 @@ export const volley = defineMechanic({
   },
 });
 
-/** arc+gunner.spray (Spark Spray): "Every {gunner.nth}th bolt forks at every jump." Every nth bolt the tower fires
- *  (its own count of bolts, with the Gunner mastery's {gunner.nth}). */
+/** arc+gunner.spray (Spark Spray): "Every {gunner.nth}th bolt forks at every jump; when that bolt is a hammer, the
+ *  next one does." Every nth bolt the tower fires (its own count of bolts, with the Gunner mastery's {gunner.nth}). */
 export const spray = defineMechanic<{ n: number }>({
   id: 'arc+gunner.spray',
+  orders: { fire: 1 },                         // after Hammer Bolt, which flags its bolt first
   state: () => ({ n: 0 }),
   hooks: {
     fire(ctx, shot) {
       const nth = ctx.stat('gunner.nth');
-      if (nth >= 1 && ++ctx.state.n >= nth) { ctx.state.n = 0; ctx.flag(shot, SPRAY); }
+      if (!(nth >= 1) || ++ctx.state.n < nth) return;
+      // a hammer bolt keeps its own shape: the spray passes to the next bolt (both count every bolt alike)
+      if (ctx.flagged(shot, HAMMER)) { ctx.state.n = nth - 1; return; }
+      ctx.state.n = 0;
+      ctx.flag(shot, SPRAY);
     },
     chain(ctx, spec) { if (spec.name === CHAIN_BOLT && ctx.flagged(spec.shot, SPRAY)) spec.fork = 1; },
   },
@@ -299,33 +308,25 @@ export const hammer = defineMechanic<{ n: number }>({
   },
 });
 
-/** arc+gunner.scatter (Scatter Volley): "Bolts in a row start at different enemies in range, so the chains cover the
- *  whole crowd. Stacks count every bolt, whatever it hits." Each bolt aims at an enemy in range that none of the
- *  last bolts aimed at (as many as there are other enemies in range), chosen by the tower's targeting mode; the
- *  stack rule is in Storm Volley ({arc+gunner.stackShare} per stack, {arc+gunner.stackMax} at most). */
-export const scatter = defineMechanic<{ recent: number[] }>({
+/** arc+gunner.scatter (Scatter Volley): "Each shot is a volley: besides the bolt at the target, {arc+gunner.scatter}
+ *  more bolts strike other enemies in range, each with {arc+gunner.scatterShare} of the damage, and each starts its
+ *  own chain. Stacks count every bolt." The extra bolts are repeats of the attack (cause 'repeat': they chain, count
+ *  for Storm Volley's stacks and the hit counter; by rule 2 they never scatter again) at the enemies in range the
+ *  tower's targeting mode ranks next after its target. With fewer enemies in range, fewer extra bolts. The stack
+ *  rule is in Storm Volley ({arc+gunner.stackShare} per stack, {arc+gunner.stackMax} at most). */
+export const scatter = defineMechanic({
   id: 'arc+gunner.scatter',
-  state: () => ({ recent: [] }),
+  makes: 'repeat',
   hooks: {
-    aim(ctx) {
-      const list = ctx.inRange();
-      if (list.length <= 1) return undefined;
-      const recent = ctx.state.recent;
-      while (recent.length > list.length - 1) recent.shift();
-      const mode = ctx.tower.targeting;
-      let best: Foe | null = null, score = -Infinity;
-      for (const e of list) {
-        if (recent.includes(e.id)) continue;
-        const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - ctx.tower.x, e.y - ctx.tower.y);
-        if (v > score) { score = v; best = e; }
-      }
-      return best ?? undefined;
-    },
     fire(ctx, shot) {
-      if (!shot.target) return;
-      const r = ctx.state.recent;
-      r.push(shot.target.id);
-      if (r.length > 64) r.shift();
+      const n = Math.floor(ctx.stat('arc+gunner.scatter'));
+      const tgt = shot.target;
+      if (!(n >= 1) || !tgt) return;
+      const mode = ctx.tower.targeting;
+      const score = (e: Foe) => mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - ctx.tower.x, e.y - ctx.tower.y);
+      const list = ctx.inRange().filter((e) => e.id !== tgt.id).sort((p, q) => score(q) - score(p));
+      const share = ctx.stat('arc+gunner.scatterShare') / 100;
+      for (let k = 0; k < Math.min(n, list.length); k++) ctx.repeat({ target: list[k], damage: share, look: 'arc+gunner.scatter' });
     },
   },
 });
@@ -428,12 +429,17 @@ export const hunterSwarm = defineMechanic({
 });
 
 /** arc+missile.relentless (Relentless Bolt): "The chain ignores jump range: every jump hunts the nearest enemy not
- *  yet hit, anywhere within {missile.seekReach}." The bolt's chains reach {missile.seekReach}. The trade-off's
- *  "slowly" is not shown: ChainSpec.delay could pace the jumps, but the data has no stat for how slow (open). */
+ *  yet hit, anywhere within {missile.seekReach}; the jumps follow one another every {arc+missile.huntDelay}." The
+ *  bolt's chains reach {missile.seekReach}, and after each jump the rest of the chain waits {arc+missile.huntDelay}
+ *  (ChainSpec.delay: the core runs it from the enemy reached; the first jump leaves at once). */
 export const relentless = defineMechanic({
   id: 'arc+missile.relentless',
   hooks: {
-    chain(ctx, spec) { if (spec.name === CHAIN_BOLT) spec.range = Math.max(spec.range, units(ctx.stat('missile.seekReach'))); },
+    chain(ctx, spec) {
+      if (spec.name !== CHAIN_BOLT) return;
+      spec.range = Math.max(spec.range, units(ctx.stat('missile.seekReach')));
+      spec.delay = Math.max(spec.delay ?? 0, ctx.stat('arc+missile.huntDelay'));
+    },
   },
 });
 

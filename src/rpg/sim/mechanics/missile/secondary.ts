@@ -4,15 +4,20 @@
 // - 'projectile' (Gunner bullet), 'homing' (a missile) and 'shell' (Cannon, lobbed or guided): they travel, so the
 //   core turns them when the target dies (Shot.retargets, reach measured from where the target stood) and carries
 //   them on after a kill (Shot.carry, carryShare, carryReach); these mechanics set those fields in a fire hook.
-// - 'line' (Railgun), 'bolt' (Arc), 'beam' (Beam): instant, so a target can never die "before the attack lands":
-//   Pursuit, Second Wind and Overkill Guard do nothing there (the texts say so). Relentless Pursuit's fly-on after
-//   a kill is launched from the kill point as the same kind of attack (a line, a bolt; a beam tick flies on as a
-//   bolt): the core carries only what travels.
+// - 'line' (Railgun), 'bolt' (Arc), 'beam' (Beam): instant, so a target can never die "before the attack lands".
+//   They re-target at the moment of the kill instead: Pursuit passes missile.overkillPass of the damage beyond a
+//   kill (Hit.overkill) on to a new enemy within missile.seekReach, up to missile.redirects times (each pass that
+//   kills passes on again); Second Wind adds to those passes; Overkill Guard raises the share to all of it.
+//   Relentless Pursuit's fly-on after a kill is launched from the kill point as the same kind of attack (a line, a
+//   bolt; a beam tick flies on as a bolt): the core carries only what travels.
 import type { Ctx, Foe, Hit, Shot } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { MARK_ONLY, TAG, capTurns, doomed, ranked } from './shared';
+import { MARK_ONLY, TAG, TURNED, capTurns, doomed, ranked } from './shared';
 
 const travels = (s: Shot) => s.delivery === 'projectile' || s.delivery === 'homing' || s.delivery === 'shell';
+/** The name of a pass of damage beyond a kill (Pursuit on an instant attack): its hits carry it. */
+const PASS = 'missile.redirect';
+const isPass = (hit: Hit) => hit.cause === 'effect' && hit.name === PASS;
 
 /** Launches an instant attack again from (x, y) at `to` (Relentless Pursuit on lines, bolts and beam ticks). */
 function relaunch(ctx: Ctx<any>, shot: Shot, x: number, y: number, to: Foe, damage: number): void {
@@ -25,38 +30,77 @@ function relaunch(ctx: Ctx<any>, shot: Shot, x: number, y: number, to: Foe, dama
 }
 
 /** Pursuit (the gateway): "When its target dies before the attack lands, the attack turns to a new enemy within
- *  {missile.seekReach}, up to {missile.redirects} times. Nothing is wasted on empty ground." */
+ *  {missile.seekReach}, up to {missile.redirects} times. Nothing is wasted on empty ground. An attack that lands at
+ *  once (a Railgun's line, an Arc's bolt, a Beam's tick) re-targets at the moment it kills: {missile.overkillPass}
+ *  of the damage beyond the kill goes on to a new enemy within {missile.seekReach}, up to {missile.redirects}
+ *  times."
+ *  Travelling attacks: the core's turn (Shot.retargets, reach). Instant attacks: a kill of the attack's first enemy
+ *  (not a pierced one: a line goes on through those by itself) passes overkillPass of Hit.overkill to the nearest
+ *  other enemy within seekReach, from the kill point, as one hit (cause 'effect', no crit roll: the overkill already
+ *  carries the crit; armour counts again). A pass that kills passes on again, at most `redirects` passes per attack
+ *  (the depth of the pass counts them; `again` lets the pass's own kill go on). */
 export const redirect = defineMechanic({
   id: 'missile.redirect',
+  listens: ['attack', 'repeat', 'effect'],
+  makes: 'effect',
+  again: 'missile.redirects',
   hooks: {
     fire(ctx, shot) {
       if (!travels(shot)) return;
       shot.retargets = Math.max(shot.retargets, capTurns(ctx.stat('missile.redirects')));
       shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
     },
+    kill(ctx, hit) {
+      if (!(hit.overkill > 0)) return;
+      if (isPass(hit)) { /* a pass that killed: on again */ } else {
+        const s = hit.shot;
+        if (!s || travels(s) || hit.pierced > 0 || (hit.cause !== 'attack' && hit.cause !== 'repeat')) return;
+      }
+      if (hit.depth >= capTurns(ctx.stat('missile.redirects'))) return;
+      const amount = hit.overkill * ctx.stat('missile.overkillPass') / 100;
+      if (!(amount > 0)) return;
+      const to = ctx.nearest(hit.x, hit.y, units(ctx.stat('missile.seekReach')), hit.enemy);
+      if (!to) return;
+      ctx.show(hit.x, hit.y, 0, to.x, to.y, to);
+      ctx.damage(to, amount, { cause: 'effect', crit: 'never', name: PASS });
+    },
   },
 });
 
-/** Turned: a travelling attack whose turn count (set by Pursuit at launch, spent by the core) went down. */
-function turned(ctx: Ctx<any>, hit: Hit): boolean {
-  const s = hit.shot;
-  return !!s && travels(s) && ctx.has('missile.redirect') && s.retargets < capTurns(ctx.stat('missile.redirects'));
-}
-
-/** Second Wind: "An attack that has turned to a new target deals +{missile.redirectBonus} damage." Once, however
- *  often it turned (the core's own retargetBonus would compound per turn, so it stays 0 and the bonus is applied
- *  here, on the hits after the turn; Shot.retargetBonus stays 0). */
+/** Second Wind: "An attack that has turned to a new target, or damage passed on beyond a kill, deals
+ *  +{missile.redirectBonus} damage." Once, however often it turned.
+ *  - A travelling attack (bullet, missile, shell) turned by the core (Shot.retargets): the core's retargetBonus,
+ *    set at launch, raises the shot's damage at the turn, so what the shot sets off where it lands (a shell's blast)
+ *    gains too. The core would compound it per turn: at the first hit after the turn(s) the extra turns are taken
+ *    back out of the shot's damage and the bonus is switched off for later turns. The turns are counted against the
+ *    re-targets Pursuit gives (capTurns(missile.redirects)); pairings that turn shots give the same number.
+ *  - An attack a pairing flagged TURNED (railgun+missile's seeking slug, which turns by carrying on, not by
+ *    re-targeting): +bonus on each of its hits after the turn.
+ *  - A pass of an instant attack (Pursuit): +bonus on its hit. */
 export const secondWind = defineMechanic({
   id: 'missile.secondWind',
+  listens: ['attack', 'repeat', 'effect'],
   hooks: {
-    preHit(ctx, hit) { if (turned(ctx, hit)) hit.amount *= 1 + ctx.stat('missile.redirectBonus') / 100; },
+    fire(ctx, shot) { if (travels(shot)) shot.retargetBonus = Math.max(shot.retargetBonus, ctx.stat('missile.redirectBonus') / 100); },
+    preHit(ctx, hit) {
+      const b = ctx.stat('missile.redirectBonus') / 100;
+      if (isPass(hit)) { hit.amount *= 1 + b; return; }
+      const s = hit.shot;
+      if (!s || !travels(s)) return;
+      const k = capTurns(ctx.stat('missile.redirects')) - s.retargets;
+      if (k >= 1 && s.retargetBonus > 0) {
+        if (k > 1) { const fix = Math.pow(1 + s.retargetBonus, k - 1); s.damage /= fix; hit.amount /= fix; }
+        s.retargetBonus = 0;
+      } else if (k < 1 && ctx.flagged(s, TURNED)) hit.amount *= 1 + b;
+    },
   },
 });
 
 /** Overkill Guard: "An attack aimed at an enemy that the attacks already on their way will kill turns to another
- *  enemy." At launch: if this tower's shots in flight at the target already carry its health and shield, the shot
+ *  enemy. Attacks that land at once pass on {missile.overkillPass} of the damage beyond a kill." The second sentence
+ *  is the node's mod on missile.overkillPass (Pursuit passes it). At launch: if this tower's shots in flight at the target already carry its health and shield, the shot
  *  goes to the best other enemy in range (the tower's targeting) that is not covered; if every one is covered it
- *  keeps its target. Instant attacks have nothing on their way, so it only acts for bullets, shells, missiles. */
+ *  keeps its target. Instant attacks have nothing on their way: for them the guard is the larger pass. */
 export const overkillGuard = defineMechanic({
   id: 'missile.overkillGuard',
   hooks: {

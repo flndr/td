@@ -36,5 +36,9 @@ export function beamDps(ctx: Ctx<any>): number { return LIVE.get(ctx.tower)?.dps
 /** Beam ticks a second right now (the core caps fire rate itself; this is only for "1 / rate seconds of contact"). */
 export function beamRate(ctx: Ctx<any>): number { return LIVE.get(ctx.tower)?.rate ?? Math.max(0.1, ctx.stat('rate')); }
 
+/** The tick rate the Beam is built on: WeaponDef.base.rate of the Beam (data/weapons/beam.ts; a test checks they
+ *  agree). A Pulsed Laser pulse replaces this many ticks per second of the beam it stores. */
+export const BASE_TICKS = 10;
+
 /** The tower's live range in tiles. */
 export function rangeTiles(ctx: Ctx<any>): number { return ctx.range ?? units(ctx.stat('range')); }

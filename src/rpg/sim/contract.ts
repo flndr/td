@@ -137,6 +137,75 @@ export interface TowerView {
   readonly dealtBy?: Readonly<Record<string, number>>;
   /** Fight time until which it stands still after a move (0 = not moving). */
   readonly pausedUntil?: number;
+  /** What this tower's damage is made of, by build source and by mechanic, since it was placed and over the last
+   *  METER_WINDOW seconds (phase 4; see DamageMeter). Live object, same identity for the tower's life. */
+  readonly meter?: DamageMeter;
+}
+
+/** The damage meter's rolling window in seconds of fight time, kept in METER_STEP steps (phase 4). */
+export const METER_WINDOW = 10;
+export const METER_STEP = 0.5;
+/** Most entries in DamageMeter.names (the biggest by total); the fight tracks up to METER_SLOTS names per tower and
+ *  sums any further ones under 'other'. */
+export const METER_NAMES = 6;
+export const METER_SLOTS = 12;
+
+/** Damage split by where in the build it comes from (BuildSource). */
+export interface MeterSplit {
+  readonly primary: number;
+  readonly secondary: number;
+  readonly keystone: number;
+  /** The three together. */
+  readonly all: number;
+}
+
+/** One line of the meter: a mechanic (or the plain attack) of this tower. */
+export interface MeterEntry {
+  /** 'direct' for the plain attack and its plain repeats' damage that no mechanic claims, else the mechanic id that
+   *  dealt it (a launched projectile, a repeat, a burn: the mechanic that made it; a named burn or effect: its
+   *  name), or 'other' for everything beyond METER_SLOTS names. */
+  readonly name: string;
+  /** Its build source (the latest seen: a pairing mechanic becomes 'keystone' once the keystone is bought). */
+  readonly source: BuildSource;
+  /** Damage taken by enemies (shield and health, no overkill), since placed and in the window. */
+  readonly total: number;
+  readonly recent: number;
+}
+
+/**
+ * A tower's damage meter (TowerView.meter, FightView.meter(id); phase 4): the playtest found that a player cannot
+ * see what a secondary mastery or a keystone adds. Every hit of the tower is counted by its BuildSource (as on
+ * the hit event) and by the mechanic that dealt it. Damage is what enemies took (shield and health together,
+ * overkill not counted), the same as TowerView.dealt: `total.all === dealt` up to rounding.
+ *
+ * Cheap: fixed-size tables per tower, nothing allocated per hit or per read (the objects are live and reused;
+ * read them each frame, do not keep the arrays). Saved and loaded with the fight (FightSave towers' `meter`).
+ *
+ * For the screens: "DPS now" = recent.all / window; the share of the secondary mastery = recent.secondary /
+ * recent.all (or total.* for the whole life); names lists the biggest contributors with their sources.
+ */
+export interface DamageMeter {
+  readonly total: MeterSplit;
+  /** About the last METER_WINDOW seconds of fight time (whole METER_STEP steps: the current, partial step and the
+   *  steps before it, METER_WINDOW in all). Falls to 0 while the tower does nothing. */
+  readonly recent: MeterSplit;
+  /** Seconds the recent figures cover: METER_WINDOW, or the time since the tower was placed if shorter (never
+   *  below one tick). */
+  readonly window: number;
+  /** recent.all / window. */
+  readonly dps: number;
+  /** The biggest contributors by total, at most METER_NAMES, largest first. */
+  readonly names: readonly MeterEntry[];
+}
+
+/** A meter in a save (FightSave towers' `meter`): totals by source, the names, and the window's steps. */
+export interface MeterSave {
+  /** Totals: primary, secondary, keystone. */
+  src: [number, number, number];
+  /** [name, source, total] per tracked name. */
+  names: [string, BuildSource, number][];
+  /** The window: for each step still inside it, [step number, primary, secondary, keystone, ...per name]. */
+  win: number[][];
 }
 
 /** Where in the tower's build a projectile, line, area or effect comes from, so the renderer never guesses from a
@@ -286,6 +355,8 @@ export interface FightView {
   readonly stats: FightStats;
   /** Targeting modes offered for a tower ('thickest' only for area weapons). */
   modes(tower: number): readonly TargetMode[];
+  /** The tower's damage meter (the same live object as TowerView.meter), null for no such tower (phase 4). */
+  meter?(tower: number): DamageMeter | null;
   /** The bonus for calling the next wave now (phase 3): a live object, refreshed every tick and at every
    *  command; read it each frame (no allocation). */
   readonly callBonus: CallBonus;
@@ -329,9 +400,14 @@ export type FightEventType =
                   //   LINE (delivery 'line': the railgun, a shell turned flat, a side rail) carries the real end
                   //   of the line in x1,y1 (its full reach), and r = 1. A line launched by a mechanic from a point
                   //   (ctx.launch with delivery 'line') is a 'fire' too: x,y = its start, cause = its cause
-                  //   ('projectile' ...), so the tower's muzzle is not where it starts
-  | 'hit'         // damage landed. enemy, x,y, amount (damage taken), cause, name = mechanic or look
-  | 'crit'        // the same, as a critical hit (instead of 'hit')
+                  //   ('projectile' ...), so the tower's muzzle is not where it starts.
+                  //   amount (phase 4) = the damage this one shot carries as it leaves (after the fire hooks and the
+                  //   live multipliers, before crit, marks, armour and shield; a beam: one tick's damage), so one
+                  //   heavy shot can be drawn and heard heavier than the tower's average (compare with
+                  //   TowerView.sheet.stats.damage, or with the tower's recent fire amounts)
+  | 'hit'         // damage landed. enemy, x,y, amount (damage taken), cause, name = mechanic or look,
+                  //   source (phase 4) = where in the build the damage comes from (as on 'fire')
+  | 'crit'        // the same, as a critical hit (instead of 'hit'); source as on 'hit'
   | 'kill'        // enemy died. enemy, tower (killer, -1 none), x,y, amount = gold paid, cause
   | 'explosion'   // x,y, r = radius (tiles), amount = damage per enemy, tower, name = mechanic ('cannon.blast' ...)
   | 'chain'       // ONE jump segment x,y -> x1,y1, from enemy to enemy (enemy = the one reached), tower, name
@@ -374,17 +450,29 @@ export interface FightEvent {
   amount: number;
   cause: Cause | null;
   name: string;
-  /** Where in the build the thing comes from: set on fire, land, effect, explosion, chain and discharge events;
-   *  null (or absent) on others. */
+  /** Where in the build the thing comes from: set on fire, land, effect, explosion, chain, discharge, hit and crit
+   *  events (hit and crit since phase 4: the source of the shot, effect, burn, zone or link that dealt it); null
+   *  (or absent) on others. */
   source?: BuildSource | null;
 }
 
-/** One reader of the fight's events (FightApi.subscribe). Every reader sees every event once, in order. */
+/** How many of the newest events the fight keeps for its readers (phase 4). The events live in one ring of this
+ *  many reused objects; a reader more than this many events behind has lost its oldest ones (EventReader.lost). */
+export const EVENT_RING = 16384;
+
+/** One reader of the fight's events (FightApi.subscribe, FightApi.events). Every reader sees every event once, in
+ *  order. Phase 4: readers are independent. A reader that drains late, or never, holds nothing back and costs
+ *  nothing: it only loses its OWN oldest events once it is more than EVENT_RING events behind (counted in `lost`);
+ *  every other reader still gets all of them. */
 export interface EventReader {
-  /** Events since this reader's last drain (oldest first); valid until the next step. No allocation per event. */
+  /** Events since this reader's last drain (oldest first; at most the newest EVENT_RING); valid until the next
+   *  step. No allocation per event. */
   drain(): readonly FightEvent[];
-  /** Stops reading: the fight no longer keeps events for it. */
+  /** Stops reading. (Optional since phase 4: an open reader that is never drained costs nothing.) */
   close(): void;
+  /** Events this reader lost since it was opened because it fell more than EVENT_RING events behind (phase 4).
+   *  0 for a reader drained every frame. */
+  readonly lost?: number;
 }
 
 /* ======================================================================================================
@@ -464,13 +552,18 @@ export interface FightApi extends FightView, FightCommands {
   frame(realSeconds: number): number;
   /** Exactly one tick of TICK seconds, paused or not (tests, bots). */
   step(): void;
-  /** Events since the last drain (oldest first); valid until the next step. This is the DEFAULT reader: one of
-   *  the readers of subscribe(), always there. */
+  /** Events since the last drain (oldest first); valid until the next step. This is the DEFAULT reader
+   *  (FightApi.events): a reader like those of subscribe(), always there. Phase 4: if nobody drains it, it costs
+   *  nothing and holds nothing back; drained late, it returns the newest EVENT_RING events and counts the rest in
+   *  `events.lost`. */
   drainEvents(): readonly FightEvent[];
-  /** A new reader of the events from now on, with its own drain() (phase 3): the renderer and the interface
-   *  each read every event once, without handing batches to each other. A reader that stops draining holds
-   *  events back until MAX events (8,192) are kept, after which the newest are dropped for everyone: close()
-   *  readers you no longer use. */
+  /** The default reader as an object (phase 4): `events.drain()` is drainEvents(), `events.lost` what it lost,
+   *  `events.close()` does nothing. The game shell can use it where it wants an EventReader. */
+  readonly events?: EventReader;
+  /** A new reader of the events from now on, with its own drain() (phase 3): the renderer, the interface and the
+   *  sound each read every event once, without handing batches to each other. Phase 4: readers are independent;
+   *  one that falls behind loses only its own oldest events (EventReader.lost), never another reader's. close()
+   *  a reader you drop (good manners; an undrained open reader costs nothing). */
   subscribe(): EventReader;
   /** The run as a plain JSON object (versioned) for Continue; load it with loadFight (./fight.ts). Between waves
    *  it is the board as it stands; while a wave is on the board it is the board as it was when the oldest wave
@@ -508,6 +601,8 @@ export interface FightSave {
     id: number; c: number; r: number; weapon: WeaponId; level: number; xp: number;
     ranks: Record<NodeId, number>; secondary: WeaponId | null; targeting: TargetMode;
     price: number; training: number; dealt: number; kills: number; born: number;
+    /** The damage meter (phase 4; absent in older saves: the meter then starts empty). */
+    meter?: MeterSave;
   }[];
 }
 

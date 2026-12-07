@@ -5,7 +5,7 @@ import { CAUSES } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import {
   BLAST_NAMES, BOMBLET, BOMBLET_SPEED, BREACH, BREACH_COUNT, CRACK,
-  SPLIT, blastRadius, cannonAim, copyInto, dist, isShell, landBlast, nearList, pct,
+  SPLIT, blastRadius, cannonAim, copyInto, dist, isShell, landBlast, nearList, ownCause, pct, shellHit,
   type Blast,
 } from './shared';
 
@@ -40,10 +40,13 @@ export const blast = defineMechanic({
     preHit(ctx, hit) {
       const g = ctx.stat('cannon.giant');
       if (g > 0 && hit.enemy.rank !== 'normal') hit.amount *= 1 + pct(g);
+      // the impact on the enemy a shell lands on: {cannon.shellHit} of its damage (Heavy Artillery, Cluster Cannon);
+      // the first enemy only (a piercing shell's later enemies take the shell as it is)
+      if ((hit.cause === 'attack' || hit.cause === 'repeat') && hit.pierced === 0 && isShell(hit.shot)) hit.amount *= shellHit(ctx);
     },
     ...blastHooks((ctx, b) => {
       if (b.tunnel || !(b.amount > 0)) return;
-      ctx.explode(b.x, b.y, b.r, b.amount, { exclude: b.enemy, name: 'cannon.blast' });
+      ctx.explode(b.x, b.y, b.r, b.amount, { exclude: b.enemy, name: 'cannon.blast', cause: ownCause(ctx) });
     }),
   },
 });
@@ -54,10 +57,11 @@ export const blast = defineMechanic({
  *  after a stun) turns repeated stuns into a rhythm. */
 export const shockwave = defineMechanic({
   id: 'cannon.shockwave',
-  listens: ['attack', 'repeat', 'explosion'],   // attack: its land hook answers the shells; explosion: the blasts' hits
+  // attack: its land hook answers the shells; explosion (or 'effect' with the Arc mastery, see ownCause): the blasts' hits
+  listens: ['attack', 'repeat', 'explosion', 'effect'],
   hooks: {
     land(ctx, l) { const b = landBlast(ctx, l); if (b?.enemy) ctx.stun(b.enemy, ctx.stat('cannon.stagger')); },
-    hit(ctx, hit) { if (hit.cause === 'explosion' && BLAST_NAMES.includes(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.stagger')); },
+    hit(ctx, hit) { if (hit.shot === null && BLAST_NAMES.includes(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.stagger')); },
   },
 });
 
@@ -66,11 +70,11 @@ export const shockwave = defineMechanic({
  *  per enemy is the core's. */
 export const knockback = defineMechanic({
   id: 'cannon.knockback',
-  listens: ['attack', 'repeat', 'explosion'],
+  listens: ['attack', 'repeat', 'explosion', 'effect'],
   hooks: {
     land(ctx, l) { const b = landBlast(ctx, l); if (b?.enemy) ctx.push(b.enemy, units(ctx.stat('cannon.knock'))); },
     hit(ctx, hit) {
-      if (hit.cause === 'explosion' && (hit.name === 'cannon.blast' || hit.name === 'cannon+railgun.tunnel')) ctx.push(hit.enemy, units(ctx.stat('cannon.knock')));
+      if (hit.shot === null && (hit.name === 'cannon.blast' || hit.name === 'cannon+railgun.tunnel')) ctx.push(hit.enemy, units(ctx.stat('cannon.knock')));
     },
   },
 });
@@ -83,7 +87,7 @@ export const aftershock = defineMechanic({
   makes: 'explosion',
   hooks: blastHooks((ctx, b) => {
     const amount = b.amount * pct(ctx.stat('cannon.aftershock'));
-    if (amount > 0) ctx.explode(b.x, b.y, b.r, amount, { delay: ctx.stat('cannon.aftershockDelay'), name: 'cannon.aftershock' });
+    if (amount > 0) ctx.explode(b.x, b.y, b.r, amount, { delay: ctx.stat('cannon.aftershockDelay'), name: 'cannon.aftershock', cause: ownCause(ctx) });
   }),
 });
 
@@ -98,10 +102,11 @@ export const deadZone = defineMechanic({
 
 /**
  * Throws the bomblets of one blast. 'scatter' (Bomblets): to random spots up to {cannon.scatter} around the impact.
- * 'group' (Cluster Cannon, "rains its bomblets on the whole group"): one at each enemy around the impact within the
- * scatter, nearest first (round again when there are more bomblets than enemies), led by the bomblet's flight;
- * spots at random when nobody is there. 'hunt' (Hunter Bomblets): each homes on a separate enemy within the scatter
- * and hits it; with no enemy it scatters.
+ * 'group' (Cluster Cannon, "one on each enemy within {cannon.scatter}, the rest on the ground around them"): one at
+ * each enemy around the impact within the scatter, nearest first, led by the bomblet's flight; AT MOST ONE PER
+ * ENEMY (round 2 of the lead: a lone boss no longer takes every bomblet), the rest to random spots within the
+ * scatter. 'hunt' (Hunter Bomblets, "home on separate enemies"): each homes on a separate enemy within the scatter
+ * and hits it, one per enemy; the rest scatter.
  * Each bomblet deals {cannon.bombletDamage} % of the shell's damage (+{cannon+missile.hunterBomblets} points with
  * Hunter Bomblets) within {cannon.bombletRadius} where it lands; with Second Breakup, {cannon.resplit} % of them
  * split before landing into two of half damage.
@@ -119,7 +124,7 @@ export function throwBomblets(ctx: Ctx<any>, b: Blast, mode: 'scatter' | 'group'
   for (let k = 0; k < n; k++) {
     const splits = split > 0 && ctx.chance(split, true);
     const flags = splits ? SPLIT_FLAGS : BOMBLET_FLAGS;
-    const e = around.length ? around[k % around.length] : null;
+    const e = k < around.length ? around[k] : null;
     if (e && mode === 'hunt') {
       ctx.launch({ kind: 'bomblet', look: 'cannon+missile.hunterBomblets', x: b.x, y: b.y, target: e, homing: true, speed: BOMBLET_SPEED, damage, flags });
       continue;
@@ -152,7 +157,7 @@ export const bomblets = defineMechanic({
       if (ctx.flagged(l.shot, BOMBLET)) {
         if (ctx.flagged(l.shot, SPLIT)) return;            // cannon.resplit splits it
         const r = units(ctx.stat('cannon.bombletRadius'));
-        if (l.shot.damage > 0) ctx.explode(l.x, l.y, r, l.shot.damage, { cause: 'explosion', exclude: l.enemy, name: 'cannon.bomblets' });
+        if (l.shot.damage > 0) ctx.explode(l.x, l.y, r, l.shot.damage, { cause: ownCause(ctx), exclude: l.enemy, name: 'cannon.bomblets' });
         return;
       }
       const b = landBlast(ctx, l);
@@ -277,27 +282,41 @@ export const breach = defineMechanic({
 
 /* ---------- the three specializations ---------- */
 
-/** cannon.heavyArtillery: "One huge shell at a time: a crater-wide blast that stuns everything it hits." Its
- *  numbers are the keystone's mods (damage x2.6, rate x0.5, radius x1.5, blast +15, stun +0.4 s, minimum range 6),
- *  its stun is Shockwave's and its minimum range Dead Zone's (both granted with it). This mechanic marks the shell
- *  as the huge one for drawing. */
+/** cannon.heavyArtillery: "One huge shell at a time: a crater-wide blast that stuns everything it hits for
+ *  {cannon.stagger}. Its shells and their blasts ignore armour." Its numbers are the keystone's mods, its stun is
+ *  Shockwave's and its minimum range Dead Zone's (both granted with it). This mechanic marks the shell as the huge
+ *  one for drawing and makes its hits ignore armour (Hit.armorIgnore 1, under the core's cap). */
 export const heavyArtillery = defineMechanic({
   id: 'cannon.heavyArtillery',
-  hooks: { fire(_ctx, shot) { if (isShell(shot)) { shot.size = Math.max(shot.size, 1.6); if (!shot.look) shot.look = 'cannon.heavyArtillery'; } } },
+  listens: ['attack', 'repeat', 'explosion', 'effect'],
+  hooks: {
+    fire(_ctx, shot) { if (isShell(shot)) { shot.size = Math.max(shot.size, 1.6); if (!shot.look) shot.look = 'cannon.heavyArtillery'; } },
+    // "Its shells and their blasts ignore armour": the shell's hits and every blast of it (blast, aftershock)
+    preHit(_ctx, hit) {
+      if ((hit.shot === null && BLAST_NAMES.includes(hit.name)) || ((hit.cause === 'attack' || hit.cause === 'repeat') && isShell(hit.shot))) hit.armorIgnore = 1;
+    },
+  },
 });
 
-/** cannon.clusterCannon: "The shell breaks apart above its target and rains its bomblets on the whole group." Its
- *  bomblets go one to each enemy around the impact (throwBomblets 'group') instead of random spots; the numbers
- *  are the keystone's mods. Hunter Bomblets, when also owned, sends them homing instead. */
+/** cannon.clusterCannon: "The shell breaks apart above its target and rains its {cannon.bomblets} bomblets on the
+ *  group: one on each enemy within {cannon.scatter}, the rest on the ground around them. The shell itself hits for
+ *  {cannon.shellHit} of the damage." Its bomblets go one to each enemy around the impact (throwBomblets 'group'),
+ *  the rest to random spots; the shell's share is cannon.blast's preHit and blastAmount(); the numbers are the
+ *  keystone's mods. Hunter Bomblets, when also owned, sends them homing instead. */
 export const clusterCannon = defineMechanic({
   id: 'cannon.clusterCannon',
   makes: 'projectile',
-  hooks: blastHooks((ctx, b) => { if (!ctx.has('cannon+missile.hunterBomblets')) throwBomblets(ctx, b, 'group'); }),
+  hooks: blastHooks((ctx, b) => {
+    // the airburst: an 'effect' event named cannon.clusterCannon where the shell breaks apart (r = the scatter,
+    // in tiles), for the renderer to draw and sound it
+    if (Math.floor(ctx.stat('cannon.bomblets')) > 0) ctx.show(b.x, b.y, units(ctx.stat('cannon.scatter')), b.x, b.y, b.enemy);
+    if (!ctx.has('cannon+missile.hunterBomblets')) throwBomblets(ctx, b, 'group');
+  }),
 });
 
-/** cannon.siegeCannon: "A long siege barrel: dense shells that crack armour deep and reach far." All of it is the
- *  keystone's mods (damage, range, crack +4 per stack, 3 more stacks, slower, smaller blast) and Armour Crack
- *  (granted with it); this mechanic marks the dense shell for drawing. */
+/** cannon.siegeCannon: "A long siege barrel: shells reach far and hit harder the further they fly, {cannon.plunge}
+ *  damage for every range unit beyond {cannon.plungeFree}." All of it is the keystone's mods (damage, range, plunge,
+ *  slower, smaller blast) and Plunging Fire (granted with it); this mechanic marks the dense shell for drawing. */
 export const siegeCannon = defineMechanic({
   id: 'cannon.siegeCannon',
   hooks: { fire(_ctx, shot: Shot) { if (isShell(shot)) { shot.size = Math.max(shot.size, 0.8); if (!shot.look) shot.look = 'cannon.siegeCannon'; } } },

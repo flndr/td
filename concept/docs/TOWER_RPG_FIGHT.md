@@ -183,6 +183,53 @@ Specialists end at 122 and 127, hybrids at 138 and 141: inside the 120 to 150 ta
 some ten waves earlier than in phase 2 (the boss at 120 is its cliff). Champion and boss waves now press every
 board between 30 and 80 (the dips at 35, 45, 65); they were not made stronger.
 
+### Phase 4
+
+Additions only (the contract grew; nothing renamed or removed; the fight's behaviour is unchanged: same seed and
+commands, the same enemies die at the same tick, checked by fingerprints of bot runs).
+
+Events
+- `fire.amount`: the damage that one shot carries as it leaves (after fire hooks and live multipliers, before crit,
+  marks, armour, shield; a beam: one tick's damage). Draw or play a heavy shot heavier than the tower's average.
+- `source` on `hit` and `crit` (as on fire, land, effect, explosion, chain, discharge): the BuildSource of the shot,
+  effect, burn, zone or link that dealt it.
+- Readers are independent. The events live in a ring of `EVENT_RING` (16,384) reused objects; each reader is a
+  cursor. A reader that drains late, or never, holds nothing back and costs nothing; it loses only its OWN oldest
+  events once it is more than EVENT_RING behind, counted in `EventReader.lost`. `drainEvents()` is still the
+  default reader; `FightApi.events` is that reader as an object (`drain`, `lost`, a no-op `close`). The old
+  "8,192 then dropped for everybody" is gone, and so is the compaction at the start of every tick.
+
+The damage meter (`TowerView.meter`, `FightView.meter(id)`, type `DamageMeter`)
+- Per tower: damage by BuildSource (`total`, `recent` = the last `METER_WINDOW` 10 s in 0.5 s steps; `window`;
+  `dps`) and by mechanic (`names`: the top `METER_NAMES` 6 of up to `METER_SLOTS` 12 tracked names, further names
+  summed under 'other'; each with source, total, recent). A launched projectile, repeat or burn counts under the
+  mechanic that made it (`TowerView.dealtBy`, which the bots and the balance tables read, is unchanged and still
+  puts launched projectiles under 'direct'). `total.all` equals `TowerView.dealt`.
+- Fixed tables per tower, no allocation per hit or per read; saved and loaded (`FightSave` towers' `meter`,
+  optional: older saves load with an empty meter).
+
+Speed (no behaviour change): row-wise bucket scans in queries, line queries that scan only the band of tiles a
+segment can touch, an O(1) hit test for a projectile that can only hit its own target, target picking without an
+intermediate list, no copies of query results, the delayed actions released in one pass, a projectile's shot copied
+field by field, the excluded enemy of an explosion found without a search. At full load (the bots' bench) about
+-18% CPU per tick; the 99th percentile is set by the Railgun's Lead Solution / Line Up search (below).
+
+Measured costs a mechanic owner should look at
+- `railgun.lineAim` and `railgun.alignShots` (`bestLine` in railgun/primary.ts): every 0.1 s, one full-range line
+  query per enemy in range, O(n^2), and every railgun searches on the same tick. In the bench every 6th tick costs
+  ~7 ms CPU against ~1.6 ms for the others; with the two aim hooks neutralised (measurement only) the bench mean
+  falls from ~2.1 to ~0.95 ms and its p99 from ~13 to ~6 ms. Suggested: stagger the search per tower (first `at`
+  offset by the tower id), and count lines with an angular sweep (sort the enemies in range by angle with their
+  half-widths, then one pass) or cap the candidates.
+
+Bots: `specialist12` (`BotPolicy.keystoneEarly`): the specialist build in a player's order, 7 points of the path, the
+keystone at level 12 (one free reset if the points went elsewhere), then the rest; `specialist` is unchanged.
+`RunOpts.onStep(f, ms, cpuMs)` observes every tick (fingerprints, profiling).
+
+Known quirk kept (fixing it would change behaviour): an Action reused from the pool keeps the previous chain's
+`delay` and `skip` when the new ChainSpec does not set them (ctx.chain resets the other fields with blankChain(),
+which has neither key).
+
 ## Files and who owns what
 
 | Path | Owner | What |

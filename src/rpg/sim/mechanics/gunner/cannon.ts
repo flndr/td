@@ -4,9 +4,9 @@
 // ends in a detonation to cannon.fuse %. The explosions are this tower's (cause 'explosion'), so the Cannon
 // mastery's Concussion, Volatile and Chain Reaction work on them by themselves.
 // Owner: the Gunner mechanic implementer.
-import type { Ctx, Hit } from '../../contract';
+import type { Ctx, Foe, Hit } from '../../contract';
 import { defineMechanic, defineTag, units } from '../../registry';
-import { cannonExplosion, fused } from '../cannon/shared';
+import { cannonExplosion, cappedRadius, fused } from '../cannon/shared';
 import { F_BARRAGE, hitPower, pct, perTower } from './shared';
 
 /** The belt: the count toward the next explosive round, shared by Detonator Rounds and Fire Discipline. */
@@ -123,20 +123,30 @@ export const barrage = defineMechanic<{ n: number }>({
     },
     land(ctx, l) {
       if (!ctx.flagged(l.shot, F_BARRAGE)) return;
-      ctx.explode(l.x, l.y, units(ctx.stat('cannon.radius')), pct(ctx.stat('gunner+cannon.barrageDamage')) * ctx.stat('damage'), {
+      ctx.explode(l.x, l.y, capped(ctx, l.x, l.y, null), pct(ctx.stat('gunner+cannon.barrageDamage')) * ctx.stat('damage'), {
         name: 'gunner+cannon.barrage',
       });
     },
   },
 });
 
-/** Limpet charges stuck on an enemy by this tower (kept until they go off). */
+/** Limpet charges stuck on an enemy by this tower (kept until they go off), and the damage they hold. */
 const LIMPETS = defineTag({ id: 'gunner+cannon.limpet', perTower: true, keep: Infinity });
+const LIMPET_LOAD = defineTag({ id: 'gunner+cannon.limpet.load', perTower: true, keep: Infinity });
+
+/** The pairing's own explosions (barrage shells, limpets) reach the Cannon mastery's {cannon.targets} nearest
+ *  enemies within {cannon.radius}, like every explosion the mastery adds (ruling 5's target cap). */
+function capped(ctx: Ctx<unknown>, x: number, y: number, exclude: Foe | null): number {
+  return cappedRadius(ctx, x, y, units(ctx.stat('cannon.radius')), ctx.stat('cannon.targets'), exclude);
+}
 
 /**
- * Limpet Rounds: "Hits stick charges on the target. At {gunner+cannon.limpetMax} charges, or when it dies, they all
- * go off as one explosion within {cannon.radius}: {gunner+cannon.limpetDamage} of the tower's damage per charge."
- * One charge per hit of the tower's attacks and repeats on the first enemy they reach. Reading: limpets are a
+ * Limpet Rounds: "Hits stick charges on the target, each worth {gunner+cannon.limpetDamage} of its hit. At
+ * {gunner+cannon.limpetMax} charges, or when it dies, they all go off as one explosion on the {cannon.targets}
+ * nearest enemies within {cannon.radius}."
+ * One charge per hit of the tower's attacks and repeats on the first enemy they reach, holding limpetDamage % of
+ * the damage that hit did (after armour, with its crit and every bonus of this tower: a Sniper's crits on a boss
+ * load heavy charges; overkill counted, so a killing hit loads in full). Reading: limpets are a
  * build-up that ends in a detonation, so the Cannon mastery's fuse shortens it like the explosive round
  * (limpetMax x fuse %, rounded, at least 2, the stat's minimum). The explosion is centred on the enemy and hits it
  * too (the charges are on it); on its death, whoever killed it, it goes off where it died.
@@ -147,17 +157,20 @@ export const limpet = defineMechanic({
   hooks: {
     hit(ctx, hit) {
       if (hit.pierced > 0) return;
-      const n = ctx.addTag(hit.enemy, LIMPETS, 1);     // a killing hit sticks its charge too: it goes off at death
+      // a killing hit sticks its charge too: it goes off at death
+      const load = ctx.addTag(hit.enemy, LIMPET_LOAD, (hit.dealt + hit.overkill) * pct(ctx.stat('gunner+cannon.limpetDamage')));
+      const n = ctx.addTag(hit.enemy, LIMPETS, 1);
       const need = Math.max(2, Math.round(fused(ctx, ctx.stat('gunner+cannon.limpetMax'))));
       if (n < need) return;
       ctx.clearTag(hit.enemy, LIMPETS);
-      ctx.explode(hit.enemy.x, hit.enemy.y, units(ctx.stat('cannon.radius')), n * pct(ctx.stat('gunner+cannon.limpetDamage')) * ctx.stat('damage'));
+      ctx.clearTag(hit.enemy, LIMPET_LOAD);
+      ctx.explode(hit.enemy.x, hit.enemy.y, capped(ctx, hit.enemy.x, hit.enemy.y, null), load, { name: 'gunner+cannon.limpet' });
     },
     death(ctx, e) {
-      const n = ctx.tag(e, LIMPETS);
-      if (n <= 0) return;
+      const load = ctx.tag(e, LIMPET_LOAD);
       ctx.clearTag(e, LIMPETS);
-      ctx.explode(e.x, e.y, units(ctx.stat('cannon.radius')), n * pct(ctx.stat('gunner+cannon.limpetDamage')) * ctx.stat('damage'));
+      ctx.clearTag(e, LIMPET_LOAD);
+      if (load > 0) ctx.explode(e.x, e.y, capped(ctx, e.x, e.y, null), load, { name: 'gunner+cannon.limpet' });
     },
   },
 });

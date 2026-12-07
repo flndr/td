@@ -8,8 +8,10 @@ import {
 } from '../src/rpg/sim';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { EXAMPLES, exampleCharge, exampleCount, exampleFocus } from '../src/rpg/sim/mechanics/examples';
-import { PRICE, START_GOLD, trainRate } from '../src/rpg/sim/rules';
+import { ARMOR_FLOOR, CALL_BONUS, GATE, GATE_REGEN, KINDS, LEAK, MOVE, PRICE, SELL, START_GOLD, STATUS_RULE, trainRate } from '../src/rpg/sim/rules';
 import { RULES } from '../src/rpg/data/rules';
+import { WEAPONS } from '../src/rpg/data';
+import { newBuild, sheet as modelSheet } from '../src/rpg/model';
 
 /** A free tile next to the lane around lane distance d (the tower then reaches enemies standing there). */
 function tileNear(f: FightTest, d: number): [number, number] {
@@ -61,7 +63,7 @@ describe('commands', () => {
     const tr = f.train(p.tower.id, 2);
     expect(tr.ok).toBe(true);
     const value = f.sellValue(p.tower.id);
-    expect(value).toBe(Math.floor(100 * 0.7 + (tr.ok ? tr.cost : 0) * 0.5));
+    expect(value).toBe(Math.floor(PRICE.base * SELL.price + (tr.ok ? tr.cost : 0) * SELL.training));
     const g = f.gold;
     expect(f.sell(p.tower.id).ok).toBe(true);
     expect(f.gold).toBe(g + value);
@@ -94,9 +96,14 @@ describe('commands', () => {
     const no = f.pickSecondary(id, 'arc');
     expect(no.ok).toBe(false);                          // level 1
     f.setLevel(id, 10);
+    const rate0 = p.tower.sheet.stats.rate;
     expect(f.buy(id, 'p:gunner/fire-rate').ok).toBe(true);
     expect(p.tower.build.ranks['p:gunner/fire-rate']).toBe(1);
-    expect(p.tower.sheet.stats.rate).toBeCloseTo(10 * 1.15, 5);
+    // the sheet the fight took is the model's sheet of that build (the node's numbers live in the data)
+    expect(p.tower.sheet.stats.rate).toBeCloseTo(modelSheet({ ...newBuild('gunner', 10), ranks: { ...p.tower.build.ranks } }).stats.rate, 9);
+    const mod = WEAPONS.gunner.primary.find((n) => n.id === 'p:gunner/fire-rate')!.ranks[0].mods!.find((m) => m.stat === 'rate')!;
+    if (mod.op === 'pct') expect(p.tower.sheet.stats.rate).toBeCloseTo(rate0 * (1 + mod.value / 100), 5);
+    else expect(p.tower.sheet.stats.rate).toBeGreaterThan(rate0);
     expect(f.pickSecondary(id, 'arc').ok).toBe(true);
     expect(p.tower.sheet.has['arc.charge']).toBe(true);
     // a build with a node the tower cannot own yet
@@ -107,7 +114,7 @@ describe('commands', () => {
     expect(other.ok).toBe(false);
     expect(f.respec(id).ok).toBe(true);
     expect(p.tower.build.secondary).toBe(null);
-    expect(p.tower.pointsFree).toBe(10);
+    expect(p.tower.pointsFree).toBe(p.tower.level);              // one point per level, all back after the reset
   });
 });
 
@@ -173,7 +180,7 @@ describe('the damage pipeline', () => {
     const e = f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: dmg - 10 });
     const evs = collect(f, 30).filter((x) => x.type === 'hit' && x.enemy === e.id);
     expect(evs.length).toBeGreaterThan(0);
-    expect(evs[0].amount).toBeCloseTo(dmg * 0.25, 6);     // 10 left after armour is below the 25% floor
+    expect(evs[0].amount).toBeCloseTo(dmg * ARMOR_FLOOR, 6);   // 10 left after armour is below the floor
   });
 
   test('ONE cap on extra damage taken: exposed far above the cap doubles damage, no more', () => {
@@ -200,8 +207,9 @@ describe('the damage pipeline', () => {
     const boss = f.spawn('boss', { d: 12, hp: 1e9, speed: 0.3 });
     const evs = collect(f, 60 * 3).filter((x) => x.type === 'stun' && x.enemy === boss.id);
     expect(evs.length).toBeGreaterThan(0);
-    expect(evs[0].amount).toBeCloseTo(0.5, 6);            // 2 s x 0.25 on a boss
-    expect(evs.length).toBeLessThanOrEqual(1);            // then 4 s of immunity
+    expect(evs[0].amount).toBeCloseTo(2 * STATUS_RULE.boss.stun, 6);   // 2 s, weakened on a boss
+    expect(STATUS_RULE.boss.stun * 2 + STATUS_RULE.boss.immune).toBeGreaterThan(3);
+    expect(evs.length).toBeLessThanOrEqual(1);            // then the boss's immunity
   });
 });
 
@@ -570,8 +578,8 @@ describe('the run', () => {
     collect(f, 60);
     expect(f.enemy(s.id)).toBe(null);
     const riders = f.enemies.filter((e) => e.kind === 'mite');
-    expect(riders.length + f.stats.kills - 1).toBeGreaterThanOrEqual(4);
-    for (const m of riders) expect(m.maxHp).toBeCloseTo(100 * 0.5 / 4, 6);
+    expect(riders.length + f.stats.kills - 1).toBeGreaterThanOrEqual(KINDS.splitter.split);
+    for (const m of riders) expect(m.maxHp).toBeCloseTo(100 * 0.5 / KINDS.splitter.split, 6);
   });
 
   test('training may take a tower to the level cap; the difficulty option scales enemy health', () => {
@@ -894,7 +902,7 @@ describe('phase 3: what the renderer and the interface asked for', () => {
     f.addGold(100000);
     f.train(p.tower.id, 20);
     const [c2, r2] = tileNear(f, 25);
-    expect(f.moveQuote!(p.tower.id, c2, r2).cost).toBe(10);
+    expect(f.moveQuote!(p.tower.id, c2, r2).cost).toBe(Math.ceil(PRICE.base * MOVE.fee));   // the purchase price only
   });
 
   test('the early-call bonus is readable at any time and is what callWave pays', () => {
@@ -903,7 +911,7 @@ describe('phase 3: what the renderer and the interface asked for', () => {
     f.callWave();
     f.run(60);
     expect(f.callBonus.ok).toBe(true);
-    expect(f.callBonus.max).toBe(Math.round(f.nextWave().gold * 0.25));
+    expect(f.callBonus.max).toBe(Math.round(f.nextWave().gold * CALL_BONUS));
     expect(f.callBonus.gold).toBeGreaterThan(0);
     expect(f.callBonus.gold).toBeLessThanOrEqual(f.callBonus.max);
     expect(f.callBonus.perSecond).toBeGreaterThan(0);
@@ -945,7 +953,7 @@ describe('phase 3: what the renderer and the interface asked for', () => {
     expect(ex?.source).toBe('primary');
     expect(ef?.source).toBe('secondary');
     expect(fire?.source).toBe('primary');
-    expect(evs.find((x) => x.type === 'hit')?.source ?? null).toBe(null);
+    expect(evs.find((x) => x.type === 'hit')?.source).toBe('primary');     // phase 4: hits carry their source
   });
 
   test('projectiles, links and fields carry their build source', () => {
@@ -1021,11 +1029,12 @@ describe('phase 3: the run\'s rules', () => {
     const full = f.spawn('brute', { d: f.lane.len - 0.05, hp: 100, speed: 3, armor: 0 });
     void full;
     f.run(5);
-    expect(f.gate).toBeCloseTo(100 - 3, 6);                        // a whole brute: its gate value
+    const g1 = GATE - KINDS.brute.gate;
+    expect(f.gate).toBeCloseTo(g1, 6);                             // a whole brute: its gate value
     const hurt = f.spawn('brute', { d: f.lane.len - 0.05, hp: 100, speed: 3, armor: 0 }) as unknown as { hp: number };
     hurt.hp = 10;
     f.run(5);
-    expect(f.gate).toBeCloseTo(97 - Math.round(3 * (0.3 + 0.7 * 0.1) * 10) / 10, 6);
+    expect(f.gate).toBeCloseTo(g1 - Math.round(KINDS.brute.gate * (LEAK.floor + (1 - LEAK.floor) * 0.1) * 10) / 10, 6);
     // a real wave cleared without a leak gives back GATE_REGEN
     f.addGold(1e6);
     for (const d of [3, 6, 9, 12]) {
@@ -1040,8 +1049,8 @@ describe('phase 3: the run\'s rules', () => {
       f.step();
       for (const e of f.drainEvents()) if (e.type === 'waveClear' && e.amount === 1) back = e.r;
     }
-    expect(back).toBe(2);                                         // wave 1 leaked nothing
-    expect(f.gate).toBeCloseTo(gateBefore + 2, 6);
+    expect(back).toBe(GATE_REGEN);                                // wave 1 leaked nothing
+    expect(f.gate).toBeCloseTo(gateBefore + GATE_REGEN, 6);
   });
 
   test('the wave\'s shared experience goes to every tower that fought in it, whoever killed', () => {
@@ -1137,5 +1146,147 @@ describe('phase 3: fixes from the Railgun owner', () => {
     let d = Math.abs(head - flown); if (d > Math.PI) d = 2 * Math.PI - d;
     expect(d).toBeLessThan(0.6);
     expect(Math.hypot(after[after.length - 1].x - p2.x, after[after.length - 1].y - p2.y)).toBeGreaterThan(0.2);
+  });
+});
+
+describe('phase 4: independent readers, shot damage on fire, hit sources, the damage meter', () => {
+  /** A tower whose test mechanic shows `n` effects every tick: a flood of events. */
+  function flood(n: number): FightTest {
+    const m = defineMechanic({ id: 'cannon.blast', hooks: { tick(ctx) { for (let i = 0; i < n; i++) ctx.show(1, 1); } } });
+    const f = createTestFight({ seed: 3, mechanics: [m] });
+    const [c, r] = tileNear(f, 12);
+    if (!f.place('cannon', c, r).ok) throw new Error('place');
+    return f;
+  }
+
+  test('a reader that falls behind loses only its own oldest events, with a count; nobody else loses any', async () => {
+    const { EVENT_RING } = await import('../src/rpg/sim');
+    const f = flood(200);
+    const idle = f.subscribe();          // never drained until the end
+    const live = f.subscribe();          // drained every tick
+    let seen = 0, effects = 0;
+    const ticks = Math.ceil((EVENT_RING * 1.5) / 200);
+    for (let i = 0; i < ticks; i++) {
+      f.step();
+      for (const e of live.drain()) { seen++; if (e.type === 'effect') effects++; }
+    }
+    expect(effects).toBe(200 * ticks);   // nothing dropped for the reader that keeps up, though two others never drained
+    expect(live.lost ?? 0).toBe(0);
+    const late = idle.drain();
+    expect(late.length).toBe(EVENT_RING);
+    expect(idle.lost).toBe(seen - EVENT_RING);
+    // the newest events, oldest first, ending with the last one emitted
+    expect(late[late.length - 1].time).toBe(f.time);
+    for (let i = 1; i < late.length; i++) expect(late[i].time).toBeGreaterThanOrEqual(late[i - 1].time);
+    // the default reader was never drained: it held nothing back and lost the same, readable on f.events
+    expect(f.drainEvents().length).toBe(EVENT_RING);
+    expect(f.events!.lost).toBeGreaterThan(0);
+    f.step();
+    expect(f.drainEvents().length).toBe(200);
+    expect(idle.drain().length).toBe(200);
+  });
+
+  test('an undrained default reader costs nothing: tick time with and without draining is the same order', () => {
+    const run = (drain: boolean) => {
+      const f = flood(50);
+      const t0 = performance.now();
+      for (let i = 0; i < 600; i++) { f.step(); if (drain) f.drainEvents(); }
+      return performance.now() - t0;
+    };
+    run(false); run(true);
+    const a = run(false), b = run(true);
+    expect(a).toBeLessThan(b * 3 + 20);
+  });
+
+  test('fire events carry the damage of that shot; hit and crit events carry their build source', () => {
+    let n = 0;
+    const heavy = defineMechanic({ id: 'railgun.pierce', hooks: { fire(_ctx, shot) { if (++n % 3 === 0) shot.damage *= 5; } } });
+    const lent = defineMechanic({ id: 'arc.charge', makes: 'discharge', hooks: { hit(ctx, hit) { ctx.damage(hit.enemy, 7); } } });
+    const f = createTestFight({ seed: 9, mechanics: [heavy, lent] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    expect(f.pickSecondary(p.tower.id, 'arc').ok).toBe(true);
+    f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    const evs = collect(f, 400);
+    const fires = evs.filter((x) => x.type === 'fire');
+    expect(fires.length).toBeGreaterThan(5);
+    const base = p.tower.sheet.stats.damage;
+    for (const x of fires) expect([base, base * 5].some((v) => Math.abs(v - x.amount) < 1e-6)).toBe(true);
+    expect(fires.some((x) => Math.abs(x.amount - base * 5) < 1e-6)).toBe(true);
+    const hits = evs.filter((x) => x.type === 'hit' || x.type === 'crit');
+    expect(hits.filter((x) => x.name === '').every((x) => x.source === 'primary')).toBe(true);
+    const lentHits = hits.filter((x) => x.name === 'arc.charge');
+    expect(lentHits.length).toBeGreaterThan(0);
+    expect(lentHits.every((x) => x.source === 'secondary')).toBe(true);
+  });
+
+  test('the damage meter: by source and by mechanic, total and the last 10 s, cheap, saved and loaded', async () => {
+    const { METER_WINDOW, loadFight } = await import('../src/rpg/sim');
+    const lent = defineMechanic({ id: 'arc.charge', makes: 'discharge', hooks: { hit(ctx, hit) { ctx.damage(hit.enemy, 7); } } });
+    const burn = defineMechanic({ id: 'railgun+arc.spine', hooks: { hit(ctx, hit) { ctx.burn(hit.enemy, 30, 1); } } });
+    const f = createTestFight({ seed: 10, mechanics: [lent, burn] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    const id = p.tower.id;
+    f.setLevel(id, 8);
+    expect(f.pickSecondary(id, 'arc').ok).toBe(true);
+    const e = f.spawn('brute', { d: 12, hp: 4000, speed: 0, armor: 0 });
+    const m = f.meter!(id)!;
+    expect(m).toBe(p.tower.meter!);
+    for (let i = 0; i < 600 && e.alive; i++) f.step();
+    expect(e.alive).toBe(false);
+    const tot = m.total;
+    expect(tot.all).toBeCloseTo(p.tower.dealt, 6);
+    expect(tot.primary).toBeGreaterThan(0);
+    expect(tot.secondary).toBeGreaterThan(0);
+    expect(tot.keystone).toBe(0);
+    expect(tot.primary + tot.secondary + tot.keystone).toBeCloseTo(tot.all, 9);
+    const names = m.names.map((x) => `${x.name}:${x.source}`);
+    expect(names).toContain('direct:primary');
+    expect(names).toContain('arc.charge:secondary');
+    // a burn of a lent mastery's mechanic counts under that mechanic's source
+    expect(m.names.find((x) => x.name === 'railgun+arc.spine')?.source).toBe('secondary');
+    for (let i = 1; i < m.names.length; i++) expect(m.names[i].total).toBeLessThanOrEqual(m.names[i - 1].total);
+    expect(m.recent.all).toBeCloseTo(tot.all, 6);           // all of it within the last 10 s
+    expect(m.window).toBeLessThanOrEqual(METER_WINDOW);
+    expect(m.dps).toBeCloseTo(m.recent.all / m.window, 9);
+    // saved and loaded (between waves the save is the board as it stands)
+    f.run(2);
+    const g = loadFight(f.save!(), { mechanics: [lent, burn] });
+    const gm = g.meter!(id)!;
+    expect(gm.total.all).toBeCloseTo(tot.all, 6);
+    expect(gm.total.secondary).toBeCloseTo(tot.secondary, 6);
+    expect(gm.recent.all).toBeCloseTo(m.recent.all, 6);
+    expect(gm.names.map((x) => `${x.name}:${x.source}:${Math.round(x.total)}`)).toEqual(m.names.map((x) => `${x.name}:${x.source}:${Math.round(x.total)}`));
+    // idle for longer than the window: recent falls to 0, the totals stay
+    f.run(Math.ceil((METER_WINDOW + 1) * 60));
+    expect(m.recent.all).toBe(0);
+    expect(m.names.every((x) => x.recent === 0)).toBe(true);
+    expect(m.total.all).toBeCloseTo(tot.all, 6);
+    // more names than slots: the rest go under 'other'; the read side never grows
+    expect(m.names.length).toBeLessThanOrEqual(6);
+  });
+
+  test('the meter tracks at most METER_SLOTS names and sums the rest under other', async () => {
+    const { METER_SLOTS } = await import('../src/rpg/sim');
+    const many = defineMechanic({ id: 'railgun.pierce', hooks: { hit(ctx, hit) { for (let k = 0; k < METER_SLOTS + 4; k++) ctx.damage(hit.enemy, 1 + k, { name: `n${k}` }); } } });
+    const f = createTestFight({ seed: 11, mechanics: [many] });
+    const [c, r] = tileNear(f, 12);
+    const p = f.place('railgun', c, r);
+    if (!p.ok) throw new Error(p.reason);
+    f.setLevel(p.tower.id, 8);
+    f.spawn('brute', { d: 12, hp: 1e9, speed: 0, armor: 0 });
+    f.run(120);
+    const m = p.tower.meter!;
+    expect(m.total.all).toBeCloseTo(p.tower.dealt, 6);
+    const sum = Object.values(p.tower.dealtBy!).reduce((a, b) => a + b, 0);
+    expect(sum).toBeCloseTo(p.tower.dealt, 6);
+    // direct and n0..n9 fill the slots; n10..n15 (11 + 12 + ... + 16 per hit) are summed under 'other'
+    const other = m.names.find((x) => x.name === 'other')!, n9 = m.names.find((x) => x.name === 'n9')!;
+    expect(other.total / n9.total).toBeCloseTo(81 / 10, 6);
+    expect(m.names.some((x) => x.name === 'n10')).toBe(false);
   });
 });

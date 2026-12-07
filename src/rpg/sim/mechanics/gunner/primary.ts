@@ -1,8 +1,9 @@
-// The Gunner's own tree p:gunner: Spin-Up, Twin Feed, Ricochet, Armour-Piercing Rounds, Stun Rounds, Shredder,
-// Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
-import type { Foe } from '../../contract';
+// The Gunner's own tree p:gunner: Spin-Up, Twin Feed, Ricochet, Glancing Fire (Gatling), Armour-Piercing Rounds
+// and its Hard Core, Stun Rounds, Shredder, Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
+import { CORE_STATS } from '../../../contract';
+import { ST_STUNNED, type Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { SHRED, STAGGER_HITS, WEAK_HITS, counts, pct } from './shared';
+import { SHRED, SHRED_EXPOSED, STAGGER_HITS, WEAK_HITS, counts, pct } from './shared';
 
 /**
  * Spin-Up (Rapid Fire node, granted again by the Gatling keystone).
@@ -30,6 +31,26 @@ export const spinUp = defineMechanic<{ idle: number }>({
   },
 });
 
+/** The core's fire-rate cap (CORE_STATS rate max: 40 shots a second). */
+const RATE_CAP = CORE_STATS.find((d) => d.id === 'rate')?.max ?? 40;
+
+/**
+ * Overflow (Coolant Loop): "At the fire-rate cap, {gunner.overflow} of the fire rate beyond it turns into damage."
+ * The live fire rate is the sheet's times every live multiplier (spin-up, wind-up, Lock ...); this modify runs
+ * after all of them (orders.modify). Above the cap the core fires at the cap; the share beyond it raises the
+ * damage instead: x (1 + overflow x (rate / cap - 1)).
+ */
+export const overflow = defineMechanic({
+  id: 'gunner.overflow',
+  orders: { modify: 100 },
+  hooks: {
+    modify(ctx, live) {
+      const rate = ctx.stat('rate') * live.rate;
+      if (rate > RATE_CAP) live.damage *= 1 + pct(ctx.stat('gunner.overflow')) * (rate / RATE_CAP - 1);
+    },
+  },
+});
+
 /**
  * Twin Feed: "Every {gunner.twinEvery}th shot fires a second bullet at the same target."
  * Counts the tower's own shots (cause 'attack'); the second bullet is a repeat of the attack at the same enemy,
@@ -51,19 +72,54 @@ export const twinFeed = defineMechanic<{ n: number }>({
 });
 
 /**
- * Ricochet: "A bullet that kills its target flies on to the nearest enemy within {gunner.ricochetReach}, up to
- * {gunner.ricochets} times."
- * The core's carry does the flying on (Shot.carry with its own reach, carryReach), at full damage (the text names no
- * loss). The core carries after every kill in flight, pierced enemies included, which is what Penetrator Rounds
- * (gunner+railgun) asks ("every enemy pierced counts as hit ... for Ricochet").
+ * Ricochet: "A bullet that kills its target, or finds it already dead, flies on to the nearest enemy within
+ * {gunner.ricochetReach}, up to {gunner.ricochets} times."
+ * The core's carry does the flying on after a kill (Shot.carry with its own reach, carryReach), at full damage (the
+ * text names no loss). The core carries after every kill in flight, pierced enemies included, which is what
+ * Penetrator Rounds (gunner+railgun) asks ("every enemy pierced counts as hit ... for Ricochet").
+ * "Finds it already dead": the core's re-target (Shot.retargets, reach) turns a bullet whose target died in flight
+ * (killed by another tower: the mixed boards' target theft) to the nearest enemy around where it stood. Round 2:
+ * in mixed boards more than half of a Gatling's bullets flew at enemies another tower had already killed.
+ * Idempotent with Seeker Rounds (gunner+missile): the larger count and reach win.
  */
 export const ricochet = defineMechanic({
   id: 'gunner.ricochet',
   hooks: {
     fire(ctx, shot) {
       if (shot.delivery !== 'projectile') return;
+      const n = ctx.stat('gunner.ricochets');
+      const reach = units(ctx.stat('gunner.ricochetReach'));
+      shot.carry = Math.max(shot.carry, n);
+      shot.carryReach = reach;
+      shot.retargets = Math.max(shot.retargets, n);
+      shot.reach = Math.max(shot.reach, reach);
+    },
+  },
+});
+
+/**
+ * Glancing Fire (Gatling): "After every hit, not only a kill, a bullet ricochets on to the nearest enemy within
+ * {gunner.ricochetReach}, up to {gunner.ricochets} times, keeping {gunner.glanceShare} of its damage each time."
+ * The core's pursuit (Shot.carryOnHit): the same carries as Ricochet (gunner.ricochet sets the count and the reach;
+ * this sets them too, so the order of the two does not matter), after every hit, at carryShare of the damage.
+ * A ricochet after a hit counts as a pierce (Hit.pierced > 0), so the per-enemy counters see only the first enemy.
+ * Armour stops a ricochet: no bullet flies on from an armoured enemy (EnemyView.armor above 0), killed or not.
+ */
+export const glance = defineMechanic({
+  id: 'gunner.glance',
+  order: 1,
+  hooks: {
+    fire(ctx, shot) {
+      if (shot.delivery !== 'projectile') return;
       shot.carry = Math.max(shot.carry, ctx.stat('gunner.ricochets'));
       shot.carryReach = units(ctx.stat('gunner.ricochetReach'));
+      shot.carryOnHit = true;
+      shot.carryShare = pct(ctx.stat('gunner.glanceShare'));
+    },
+    // "Armour stops a ricochet": a bullet that hits an armoured enemy flies no further (the core reads the carry
+    // after the hit hooks).
+    hit(_ctx, hit) {
+      if (hit.shot && hit.enemy.armor > 0) hit.shot.carry = 0;
     },
   },
 });
@@ -77,12 +133,34 @@ export const armorPen = defineMechanic({
   },
 });
 
-/** Stun Rounds: "Every {gunner.staggerEvery}th hit on the same enemy stuns it for {gunner.staggerTime}."
+/** Hard Core (Armour-Piercing Rounds; the Gatling's light bullets below zero): "Hits on an armoured enemy deal
+ *  {gunner.apDamage} more damage (less, below zero)." Armoured: its own armour (EnemyView.armor, before shred) above
+ *  0. Every hit of the tower's attacks and repeats (ricochets too); the bonus is the hit's amp, under the core's one
+ *  cap on extra damage taken; below zero the hit itself is lowered by that share. */
+export const apCore = defineMechanic({
+  id: 'gunner.apCore',
+  hooks: {
+    preHit(ctx, hit) {
+      if (!(hit.enemy.armor > 0)) return;
+      const v = pct(ctx.stat('gunner.apDamage'));
+      if (v >= 0) hit.amp += v;
+      else hit.amount *= 1 + v;                    // the core only counts extra damage taken above zero
+    },
+  },
+});
+
+/** Stun Rounds: "Every {gunner.staggerEvery}th hit on the same enemy stuns it for {gunner.staggerTime}. A stunned
+ *  enemy takes +{gunner.staggerAmp} damage from this tower."
  *  Hits of the tower's attacks and repeats; the count on an enemy is forgotten 4 s after its last hit (the tag's
- *  default), and goes on through the enemy's stun immunity (the stun is then simply refused by the core). */
+ *  default), and goes on through the enemy's stun immunity (the stun is then simply refused by the core). The bonus
+ *  is the hit's amp on any stunned enemy (whoever stunned it), under the core's one cap on extra damage taken;
+ *  the hit that stuns is not yet a hit on a stunned enemy. */
 export const stagger = defineMechanic({
   id: 'gunner.stagger',
   hooks: {
+    preHit(ctx, hit) {
+      if (hit.enemy.status & ST_STUNNED) hit.amp += pct(ctx.stat('gunner.staggerAmp'));
+    },
     hit(ctx, hit) {
       if (hit.killed || !counts(ctx, hit)) return;
       const n = ctx.addTag(hit.enemy, STAGGER_HITS, 1);
@@ -93,17 +171,23 @@ export const stagger = defineMechanic({
   },
 });
 
-/** Shredder: "Each hit strips {gunner.shred} of the target's armour for {gunner.shredTime}, up to {gunner.shredMax}."
+/** Shredder: "Each hit on an armoured enemy strips {gunner.shred} of its armour for {gunner.shredTime}, up to
+ *  {gunner.shredMax}, and it takes as much more damage from every tower."
  *  Reading: one shred value per enemy shared by every Gunner (it is the enemy's armour), each hit adds and
- *  renews it for shredTime; a tower never pushes it above its own shredMax. The core caps all shred at 75%. */
+ *  renews it for shredTime; a tower never pushes it above its own shredMax. The core caps all shred at 75%.
+ *  The torn plating is a second shared value with the same number and time (role 'exposed': extra damage taken
+ *  from every tower, under the core's one cap). Armoured: EnemyView.armor above 0. */
 export const shred = defineMechanic({
   id: 'gunner.shred',
   hooks: {
     hit(ctx, hit) {
-      if (hit.killed || !counts(ctx, hit)) return;
+      if (hit.killed || !counts(ctx, hit) || !(hit.enemy.armor > 0)) return;
       const max = pct(ctx.stat('gunner.shredMax'));
       const now = ctx.tag(hit.enemy, SHRED);
-      ctx.setTag(hit.enemy, SHRED, Math.max(now, Math.min(max, now + pct(ctx.stat('gunner.shred')))), ctx.stat('gunner.shredTime'));
+      const v = Math.max(now, Math.min(max, now + pct(ctx.stat('gunner.shred'))));
+      const time = ctx.stat('gunner.shredTime');
+      ctx.setTag(hit.enemy, SHRED, v, time);
+      ctx.setTag(hit.enemy, SHRED_EXPOSED, v, time);
     },
   },
 });
@@ -163,4 +247,16 @@ export const steadyShot = defineMechanic<{ last: number }>({
   },
 });
 
-export const PRIMARY = [spinUp, twinFeed, ricochet, armorPen, stagger, shred, weakPoint, killOrder, steadyShot];
+/** Big Game (Sniper): "Hits on champions and bosses deal +{gunner.bossDamage} damage." By the enemy's rank; every hit
+ *  of the tower's attacks and repeats; the hit's amp, under the core's one cap on extra damage taken. */
+export const bigGame = defineMechanic({
+  id: 'gunner.bigGame',
+  hooks: {
+    preHit(ctx, hit) {
+      const r = hit.enemy.rank;
+      if (r === 'champion' || r === 'boss') hit.amp += pct(ctx.stat('gunner.bossDamage'));
+    },
+  },
+});
+
+export const PRIMARY = [spinUp, overflow, twinFeed, ricochet, glance, armorPen, apCore, stagger, shred, weakPoint, killOrder, steadyShot, bigGame];

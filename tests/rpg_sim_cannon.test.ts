@@ -11,6 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverage, createTestFight, defineMechanic, units, type FightEvent, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
+import { CAUSES } from '../src/rpg/sim/contract';
 import type { EnemyView } from '../src/rpg/sim/contract';
 import { ST_EXPOSED, ST_LOCKED } from '../src/rpg/sim/contract';
 import { MECHANICS } from '../src/rpg/sim/mechanics/cannon';
@@ -308,30 +309,105 @@ describe('p:cannon', () => {
     for (const e of [tg, a]) expect(of(evs, 'stun').find((x) => x.enemy === e.id)?.amount).toBeCloseTo(1.0, 6);
   });
 
-  test('cannon.clusterCannon: the bomblets rain on the group, one at each enemy around the impact', () => {
+  test('cannon.clusterCannon: one bomblet on each enemy around the impact, the rest on the ground; the airburst is an effect event', () => {
     const f = fight();
     const t = tower(f);
     buy(f, t, ...CLUSTER4, 'p:cannon/quick-loader', 'p:cannon/airburst', 'p:cannon/extra-bomblets', 'p:cannon/cluster-cannon');
-    expect(S(t, 'cannon.bomblets')).toBe(9);
+    const n = S(t, 'cannon.bomblets');
     const group = [foe(f, 8), foe(f, 7.6), foe(f, 7.2), foe(f, 8.0, { off: 0.6 })];
+    expect(n).toBeGreaterThan(group.length);
     const evs = collect(f, 3);
-    const blasts = of(evs, 'explosion', 'cannon.blast').length;
+    const blasts = of(evs, 'explosion', 'cannon.blast');
     const bombs = of(evs, 'explosion', 'cannon.bomblets');
-    expect(bombs.length).toBeGreaterThanOrEqual(9 * (blasts - 2));
-    expect(bombs.length).toBeLessThanOrEqual(9 * blasts);
-    for (const b of bombs) expect(Math.min(...group.map((g) => Math.hypot(g.x - b.x, g.y - b.y)))).toBeLessThan(0.05);
-    expect(new Set(bombs.map((b) => `${b.x.toFixed(2)},${b.y.toFixed(2)}`)).size).toBe(group.length);
+    expect(bombs.length).toBeGreaterThanOrEqual(n * (blasts.length - 2));
+    expect(bombs.length).toBeLessThanOrEqual(n * blasts.length);
+    // per shell: every enemy gets one bomblet, the others land on the ground (none on an enemy twice)
+    const onEnemy = bombs.filter((b) => Math.min(...group.map((g) => Math.hypot(g.x - b.x, g.y - b.y))) < 0.05);
+    expect(onEnemy.length).toBeGreaterThanOrEqual(group.length * (blasts.length - 2));
+    expect(onEnemy.length).toBeLessThanOrEqual(group.length * blasts.length);
+    expect(bombs.length - onEnemy.length).toBeGreaterThan(0);
+    // the airburst: one 'effect' event named cannon.clusterCannon per blast, where the shell breaks apart
+    const air = of(evs, 'effect', 'cannon.clusterCannon');
+    expect(air.length).toBe(blasts.length);
+    for (let k = 0; k < air.length; k++) {
+      expect(Math.hypot(air[k].x - blasts[k].x, air[k].y - blasts[k].y)).toBeLessThan(1e-6);
+      expect(air[k].tower).toBe(t.id);
+      expect(air[k].r).toBeCloseTo(units(S(t, 'cannon.scatter')), 6);
+    }
   });
 
-  test('cannon.siegeCannon: dense shells crack deeper (crack +4% per stack, 3 more stacks)', () => {
+  test('cannon.clusterCannon: a lone enemy takes the shell\'s impact (shellHit%) and a single bomblet per shell', () => {
     const f = fight();
     const t = tower(f);
+    buy(f, t, ...CLUSTER4, 'p:cannon/quick-loader', 'p:cannon/airburst', 'p:cannon/extra-bomblets', 'p:cannon/cluster-cannon');
+    expect(S(t, 'cannon.shellHit')).toBeLessThan(100);
+    const boss = foe(f, 8);
+    const evs = collect(f, 3);
+    const shells = hitsOn(evs, boss, 'attack');
+    expect(shells.length).toBeGreaterThan(1);
+    for (const h of shells) expect(plainOrCrit(t, h.amount, S(t, 'damage') * S(t, 'cannon.shellHit') / 100)).toBe(true);
+    const bomblet = S(t, 'damage') * S(t, 'cannon.bombletDamage') / 100;
+    const direct = hitsOn(evs, boss).filter((x) => x.cause !== 'attack' && near(x.amount, bomblet));
+    // its own bomblet hits it directly; ground bomblets that happen to land near it may add an explosion, never a direct hit
+    const landed = of(evs, 'explosion', 'cannon.blast').length;
+    expect(direct.filter((x) => x.cause === 'attack' || x.cause === 'repeat').length).toBe(0);
+    expect(hitsOn(evs, boss, 'projectile').length).toBeLessThanOrEqual(landed);
+    expect(hitsOn(evs, boss, 'projectile').length).toBeGreaterThanOrEqual(landed - 1);
+    // the blast takes the impact's share too
+    expect(of(evs, 'explosion', 'cannon.blast')[0].amount).toBeCloseTo(S(t, 'damage') * S(t, 'cannon.blast') / 100, 6);
+  });
+
+  test('cannon.siegeCannon: long range, and Plunging Fire (granted) pays the keystone\'s plunge per range unit beyond plungeFree', () => {
+    const f = fight();
+    const t = tower(f, 'cannon', 2, 4);
+    const before = S(t, 'range');
     buy(f, t, ...SIEGE4, 'p:cannon/armour-crack', 'p:cannon/armour-crack', 'p:cannon/plunging-fire', 'p:cannon/siege-cannon');
-    expect(S(t, 'cannon.crackStacks')).toBe(8);
-    foe(f, 8);
-    const evs = collect(f, 9);
+    const node = WEAPON.primary.find((n) => n.id === 'p:cannon/siege-cannon')!;
+    const mod = (stat: string) => node.ranks[0].mods!.find((m) => m.stat === stat)!.value;
+    expect(t.sheet.has['cannon.plunge']).toBe(true);
+    expect(S(t, 'cannon.plunge')).toBeCloseTo(WEAPON.primary.find((n) => n.id === 'p:cannon/plunging-fire')!.ranks[0].mods![0].value + mod('cannon.plunge'), 6);
+    expect(S(t, 'range')).toBeGreaterThan(before * mod('range') * 0.999);
+    const tg = foe(f, 10.5);                              // far down the lane
+    const flown = Math.hypot(tg.x - t.x, tg.y - t.y) / units(1);
+    expect(flown).toBeGreaterThan(S(t, 'cannon.plungeFree'));
+    const evs = collect(f, 2);
     expect(of(evs, 'fire')[0].name).toBe('cannon.siegeCannon');
-    expect(Math.max(...of(evs, 'mark', 'cannon.crack').map((x) => x.amount))).toBeCloseTo(8 * S(t, 'cannon.crack') / 100, 6);
+    const want = S(t, 'damage') * (1 + S(t, 'cannon.plunge') / 100 * (flown - S(t, 'cannon.plungeFree')));
+    const crack = of(evs, 'mark', 'cannon.crack');
+    const first = hitsOn(evs, tg, 'attack')[0];
+    expect(plainOrCrit(t, first.amount, want)).toBe(true);
+    expect(crack.length).toBeGreaterThan(0);
+  });
+
+  test('cannon.heavyArtillery: the impact deals shellHit% of the damage and ignores armour; the blast ignores it too', () => {
+    const f = fight();
+    const t = tower(f);
+    buy(f, t, ...HEAVY4.slice(0, 3), 'p:cannon/shockwave', 'p:cannon/shockwave', 'p:cannon/aftershock', 'p:cannon/wide-blast', 'p:cannon/heavy-artillery');
+    expect(S(t, 'cannon.shellHit')).toBeGreaterThan(100);
+    const armor = 50;
+    const tg = f.spawn('brute', { d: 8, hp: 1e9, speed: 0, armor });
+    const side = f.spawn('brute', { d: 7.4, hp: 1e9, speed: 0, armor });
+    const evs = collect(f, 1.5);
+    expect(plainOrCrit(t, hitsOn(evs, tg, 'attack')[0].amount, S(t, 'damage') * S(t, 'cannon.shellHit') / 100)).toBe(true);
+    const blast = of(evs, 'explosion', 'cannon.blast')[0];
+    expect(blast.amount).toBeCloseTo(S(t, 'damage') * S(t, 'cannon.blast') / 100, 6);   // the blast is a share of Damage, not of the impact
+    expect(hitsOn(evs, side, 'explosion').find((x) => x.name === 'cannon.blast')!.amount).toBeCloseTo(blast.amount, 6);
+  });
+
+  test('cannon.spotter: Plunging Fire counts from plungeFree after its mod', () => {
+    const f = fight();
+    const t = tower(f, 'cannon', 2, 6);
+    buy(f, t, 'p:cannon/long-barrel', 'p:cannon/plunging-fire');
+    const free = S(t, 'cannon.plungeFree');
+    buy(f, t, 'p:cannon/spotter');
+    const mod = WEAPON.primary.find((n) => n.id === 'p:cannon/spotter')!.ranks[0].mods![0];
+    expect(mod.stat).toBe('cannon.plungeFree');
+    expect(S(t, 'cannon.plungeFree')).toBeCloseTo(free + mod.value, 6);
+    const tg = foe(f, 8.5);
+    const flown = Math.hypot(tg.x - t.x, tg.y - t.y) / units(1);
+    const evs = collect(f, 1.2);
+    const want = S(t, 'damage') * (1 + S(t, 'cannon.plunge') / 100 * Math.max(0, flown - S(t, 'cannon.plungeFree')));
+    expect(plainOrCrit(t, hitsOn(evs, tg, 'attack')[0].amount, want)).toBe(true);
   });
 });
 
@@ -384,16 +460,51 @@ describe('s:cannon on other primaries', () => {
       expect(of(evs, 'stun').find((x) => x.enemy === a.id)?.amount).toBeCloseTo(S(t, 'cannon.concussion'), 6);
     });
 
-    test(`${w}: cannon.volatile: enemies it kills explode for deathBlast% of their max health`, () => {
-      const { f, t } = mastery(w, ['s:cannon/volatile']);
+    test(`${w}: cannon.volatile: an enemy it kills explodes for deathBlast% of the killing hit, on the cannon.targets nearest`, () => {
+      // the setter stand-in, plus a record of every killing hit (hitDamage: before armour, crit included)
+      const killing: number[] = [];
+      const base = SETTERS[w];
+      const watch = defineMechanic({
+        id: base.id, listens: CAUSES,
+        hooks: {
+          fire: base.hooks.fire,
+          hit(ctx, hit) { if (hit.cause === 'attack' && base.hooks.hit) base.hooks.hit(ctx, hit); },
+          kill(_ctx, hit) { killing.push(hitDamage(hit)); },
+        },
+      });
+      const f = fight([watch]);
+      const t = tower(f, w);
+      second(f, t, 'cannon');
+      buy(f, t, 's:cannon/volatile');
       const tg = foe(f, 8, { hp: 30 });
-      const a = foe(f, 7.4);
+      const around = [7.7, 8.35, 7.45, 8.6, 7.25, 8.8].map((d) => foe(f, d));   // nearest first
       const evs = collect(f, 1.5);
       const v = of(evs, 'explosion', 'cannon.volatile');
       expect(v.length).toBe(1);
-      expect(v[0].amount).toBeCloseTo(tg.maxHp * S(t, 'cannon.deathBlast') / 100, 6);
-      expect(v[0].r).toBeCloseTo(units(S(t, 'cannon.radius')), 6);
-      expect(hitsOn(evs, a, 'explosion').some((x) => x.name === 'cannon.volatile')).toBe(true);
+      expect(tg.alive).toBe(false);
+      expect(killing.length).toBe(1);
+      expect(v[0].amount).toBeCloseTo(killing[0] * S(t, 'cannon.deathBlast') / 100, 6);
+      const most = S(t, 'cannon.targets');
+      const struck = around.filter((e) => hitsOn(evs, e, 'explosion').some((x) => x.name === 'cannon.volatile'));
+      expect(most).toBeLessThan(around.length);
+      expect(struck.map((e) => e.id)).toEqual(around.slice(0, most).map((e) => e.id));
+    });
+
+    test(`${w}: cannon.explosion: one attack sets off at most cannon.perAttack added explosions`, () => {
+      // a stand-in setter that explodes at every enemy within 3 tiles of the hit, all from one attack
+      const many = defineMechanic({
+        id: SETTERS[w].id, makes: 'explosion',
+        hooks: { hit(ctx, hit) { for (const e of ctx.near(hit.x, hit.y, 3)) cannonExplosion(ctx, e.x, e.y, hitDamage(hit), e); } },
+      });
+      const f = fight([many]);
+      const t = tower(f, w);
+      second(f, t, 'cannon');
+      for (let k = 0; k < 10; k++) foe(f, 8 - k * 0.15, { off: (k % 3 - 1) * 0.2 });
+      const evs = collect(f, 0.6);
+      const first = of(evs, 'explosion', 'cannon.explosion');
+      expect(first.length).toBeGreaterThan(0);
+      const t0 = first[0].time;
+      expect(first.filter((x) => Math.abs(x.time - t0) < 0.02).length).toBe(S(t, 'cannon.perAttack'));
     });
 
     test(`${w}: cannon.shapedCharge: smaller, harder explosions that also hit the enemy that set them off`, () => {
@@ -536,7 +647,8 @@ describe('cannon+beam: Thermal Lance', () => {
 
   test('keystone Meltdown: an enemy with emitters that dies explodes for meltdown% of the burn they had left', () => {
     const { f, t } = keystone('beam', HEAVY4, P6, ['x:cannon+beam/focused-emitters', 'x:cannon+beam/focused-emitters'], 'x:cannon+beam/meltdown');
-    expect(S(t, 'cannon+beam.emitterTime')).toBeCloseTo(2, 6);
+    const node = PAIRS.find((p) => p.id === 'cannon+beam')!.nodes.find((n) => n.id === 'x:cannon+beam/meltdown')!;
+    expect(S(t, 'cannon+beam.meltdown')).toBe(node.ranks[0].mods!.find((m) => m.stat === 'cannon+beam.meltdown')!.value);
     const tg = foe(f, 8);
     const a = foe(f, 7.3);
     collect(f, 0.9);
@@ -549,6 +661,23 @@ describe('cannon+beam: Thermal Lance', () => {
     expect(m[0].amount).toBeGreaterThan(0.5 * base * S(t, 'cannon+beam.meltdown') / 100);
     expect(m[0].amount).toBeLessThanOrEqual(most * S(t, 'cannon+beam.meltdown') / 100 + 1e-6);
     expect(hitsOn(evs, a, 'explosion').some((x) => x.name === 'cannon+beam.meltdown')).toBe(true);
+  });
+
+  test('keystone Meltdown: a new shell that replaces an emitter makes it melt down first, on its enemy too', () => {
+    const { f, t } = keystone('beam', HEAVY4, P6, ['x:cannon+beam/focused-emitters', 'x:cannon+beam/focused-emitters'], 'x:cannon+beam/meltdown');
+    const tg = foe(f, 8);
+    const evs = collect(f, 4);
+    const shells = hitsOn(evs, tg, 'attack');
+    expect(shells.length).toBeGreaterThanOrEqual(2);
+    const m = of(evs, 'explosion', 'cannon+beam.meltdown');
+    expect(m.length).toBe(shells.length - 1);             // every shell after the first replaces the emitter
+    expect(hitsOn(evs, tg, 'explosion').filter((x) => x.name === 'cannon+beam.meltdown').length).toBe(m.length);
+    const base = S(t, 'damage') * S(t, 'cannon+beam.emitter') / 100;
+    const full = base * (1 + S(t, 'cannon+beam.lockBurn') / 100 * S(t, 'beam.lockPower') / 100);
+    for (const x of m) {
+      expect(x.amount).toBeGreaterThan(0);
+      expect(x.amount).toBeLessThanOrEqual(full * S(t, 'cannon+beam.emitterTime') * S(t, 'cannon+beam.meltdown') / 100 + 1e-6);
+    }
   });
 });
 
@@ -577,7 +706,7 @@ describe('cannon+arc: Conductive Shrapnel', () => {
     expect(relay.length).toBeGreaterThanOrEqual(2);
     expect(relay[0].amount).toBeCloseTo(S(t, 'damage') * S(t, 'cannon+arc.relay') / 100, 6);
     expect(relay[0].r).toBeCloseTo(units(2), 6);
-    expect(hitsOn(evs, L.o2, 'explosion').some((x) => x.name === 'cannon+arc.relay')).toBe(true);
+    expect(hitsOn(evs, L.o2).some((x) => x.name === 'cannon+arc.relay')).toBe(true);
   });
 
   test('grounding: arcs stun the enemies they strike for arc.shockTime', () => {
@@ -613,7 +742,30 @@ describe('cannon+arc: Conductive Shrapnel', () => {
     expect(times.length).toBe(Math.floor(blasts.length / every));
     expect(arcs.filter((x) => x.time === times[0]).length).toBe(S(t, 'arc.jumps'));
     expect(arcs[0].amount).toBeCloseTo(S(t, 'damage') * S(t, 'arc.jumpShare') / 100, 6);
-    expect(S(t, 'arc.jumps')).toBe(8);
+    // the keystone's numbers, from the data (round 2: no balance number in a test)
+    const node = PAIRS.find((p) => p.id === 'cannon+arc')!.nodes.find((n) => n.id === 'x:cannon+arc/capacitor-shell')!;
+    const mod = (stat: string) => node.ranks[0].mods!.find((m) => m.stat === stat)!;
+    const g = pair('arc', [...HEAVY4, ...P6, ...SEC4.arc, 'x:cannon+arc/grounding', 'x:cannon+arc/grounding']).t;
+    expect(S(t, 'arc.jumps')).toBe(Math.floor(S(g, 'arc.jumps') * mod('arc.jumps').value));
+    expect(S(t, 'arc.jumpShare')).toBeCloseTo(S(g, 'arc.jumpShare') + mod('arc.jumpShare').value, 6);
+  });
+
+  test('gateway charge: the shell\'s target and the chargeTargets nearest enemies in the blast gain charge, nobody else in it', () => {
+    const { f, t } = pair('arc');
+    const per = S(t, 'arc.chargePerHit');
+    const most = S(t, 'cannon+arc.chargeTargets');
+    const tg = foe(f, 8);
+    const inside = [7.75, 7.6, 7.45, 7.3, 7.15].map((d) => foe(f, d));
+    expect(inside.length).toBeGreaterThan(most);
+    let n = 0;
+    while (!of(collect(f, 1 / 60), 'explosion', 'cannon.blast').length && n++ < 120);   // up to the first blast
+    collect(f, 2 / 60);                                   // the enemy views take the charge at the end of a tick
+    // (the target's own charge comes from its shell hit through the Arc's arc.charge, not loaded here)
+    void tg;
+    const charged = inside.filter((e) => e.charge > 0);
+    expect(charged.length).toBe(most);
+    expect(charged.map((e) => e.id)).toEqual(inside.slice(0, most).map((e) => e.id));   // the nearest
+    for (const e of charged) expect(e.charge).toBeCloseTo(per / S(t, 'arc.chargeMax'), 6);
   });
 });
 
@@ -646,6 +798,22 @@ describe('cannon+gunner: Autoloader', () => {
     expect(repeats.length).toBeLessThanOrEqual(2 * attacks.length);
     expect(repeats.every((x) => Math.hypot(x.x1 - tg.x, x.y1 - tg.y) < 0.01)).toBe(true);
     expect(repeats[0].time - attacks[0].time).toBeCloseTo(0.12, 1);
+  });
+
+  test('keystone Rolling Barrage: the salvo rolls back along the path, each next shell on the next enemy behind', () => {
+    const { f, t } = keystone('gunner', CLUSTER4, P6.slice(0, 3).concat(['p:cannon/heavy-charge', 'p:cannon/heavy-charge', 'p:cannon/heavy-charge']),
+      ['x:cannon+gunner/drum-magazine', 'x:cannon+gunner/drum-magazine'], 'x:cannon+gunner/rolling-barrage');
+    const salvo = S(t, 'cannon+gunner.salvo');
+    const lead = foe(f, 8);
+    const behind = [7.7, 7.4, 7.1].map((d) => foe(f, d));   // within twice the blast radius of the lead
+    expect(Math.hypot(behind[salvo - 2].x - lead.x, behind[salvo - 2].y - lead.y)).toBeLessThan(2 * units(S(t, 'cannon.blastRadius')));
+    const evs = collect(f, 0.5);
+    const fires = of(evs, 'fire');
+    const first = fires.findIndex((x) => x.cause === 'attack');
+    const at = (x: FightEvent) => [lead, ...behind].findIndex((e) => Math.hypot(e.x - x.x1, e.y - x.y1) < 0.01);
+    expect(at(fires[first])).toBe(0);
+    const reps = fires.filter((x) => x.cause === 'repeat').slice(0, salvo - 1);
+    expect(reps.map(at)).toEqual(behind.slice(0, salvo - 1).map((_, i) => i + 1));
   });
 
   test('keystone Hammer Cycle: every gunner.nth-th shell hits for hammerMult x countPower and blasts twice as wide', () => {
@@ -711,28 +879,31 @@ describe('cannon+missile: Guided Shells', () => {
     const aimed = new Set(fires.map((x) => es.findIndex((e) => Math.hypot(e.x - x.x1, e.y - x.y1) < 0.01)));
     expect(aimed.size).toBe(3);
     expect(aimed.has(-1)).toBe(false);
+    // each shell carries swarmDamage% of the damage (not a mod of Damage: the sheet's DPS keeps the whole salvo's worth)
+    const share = S(t, 'cannon+missile.swarmDamage') / 100;
+    expect(share).toBeLessThan(1);
+    const hits = of(collect(f, 1.5), 'hit').concat([]).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
+    expect(hits.length).toBeGreaterThan(0);
+    for (const h of hits) expect(plainOrCrit(t, h.amount, S(t, 'damage') * share)).toBe(true);
   });
 
-  test('keystone Stalker Shell: a shell that kills flies on and explodes again with missile.carryDamage% (Relentless Pursuit stand-in)', () => {
-    // stand-in for the Missile's missile.relentless: the attack gets carryOn fly-ons at carryDamage% within seekReach
-    const relentless = defineMechanic({
-      id: 'missile.relentless',
-      hooks: { fire(ctx, shot) { shot.carry = ctx.stat('missile.carryOn'); shot.carryShare = ctx.stat('missile.carryDamage') / 100; shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach'))); } },
-    });
-    // (no Seeking Fragments and no bomblets here: they would kill the next enemy before the shell reaches it)
+  test('keystone Stalker Shell: every shell that lands on its target bounces on, killed or not, with missile.carryDamage% each time', () => {
+    // (no Seeking Fragments and no bomblets here: they would hit the next enemies first)
     const { f, t } = keystone('missile', SIEGE4, ['p:cannon/quick-loader', 'p:cannon/quick-loader', 'p:cannon/airburst', 'p:cannon/heavy-charge', 'p:cannon/heavy-charge'],
-      ['x:cannon+missile/second-pass', 'x:cannon+missile/hunter-bomblets'], 'x:cannon+missile/stalker-shell', [relentless]);
-    expect(S(t, 'missile.carryOn')).toBe(2);
-    const a = foe(f, 8, { hp: 1 }), b = foe(f, 6.1, { hp: 1 }), c = foe(f, 4.2);
+      ['x:cannon+missile/second-pass', 'x:cannon+missile/hunter-bomblets'], 'x:cannon+missile/stalker-shell');
+    expect(t.sheet.has['cannon+missile.stalker']).toBe(true);
+    const node = PAIRS.find((p) => p.id === 'cannon+missile')!.nodes.find((n) => n.id === 'x:cannon+missile/stalker-shell')!;
+    expect(S(t, 'missile.carryOn')).toBe(node.ranks[0].mods!.find((m) => m.stat === 'missile.carryOn')!.value);
+    const a = foe(f, 8), b = foe(f, 6.1), c = foe(f, 4.2);    // tough: nobody dies
     const evs = collect(f, 2.5);
     const blasts = of(evs, 'explosion', 'cannon.blast');
     const first = blasts[0].amount;
     const share = S(t, 'missile.carryDamage') / 100;
-    // the first shell lands on a, flies on to b (a fly-on lands and blasts again) and on to c
     const at = (e: EnemyView) => blasts.filter((x) => Math.hypot(x.x - e.x, x.y - e.y) < 0.1).map((x) => x.amount / first);
     expect(at(a)[0]).toBeCloseTo(1, 6);
     expect(at(b).some((v) => near(v, share))).toBe(true);
     expect(at(c).some((v) => near(v, share * share))).toBe(true);
+    expect([a, b, c].every((e) => e.alive)).toBe(true);
   });
 });
 

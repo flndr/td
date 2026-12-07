@@ -8,12 +8,13 @@
 // railgun.passLoss; its Breach is the Railgun's).
 import type { Ctx, Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
+import { addCharge, chargePerHit } from '../arc/shared';
 import { lockPower, lockRate } from '../beam/lock';
 import { blastHooks, throwBomblets } from './primary';
 import {
   CAPACITOR, EMITTER_LOCK, FRAGMENT_SPEED, HAMMER, LANCE_TICK, RATTLE_COUNT, SALVO_GAP,
   blastAmount, blastRadius, caught, copyInto, dist, isShell, live,
-  outsideList, pct, perTower, ref, type Blast, type Ref,
+  outsideList, ownCause, pct, perTower, ref, type Blast, type Ref,
 } from './shared';
 
 const BUF: Foe[] = [];
@@ -61,6 +62,8 @@ function plant(ctx: Ctx<any>, e: Foe, base: number): void {
     if (!oldest || m.until < oldest.until) oldest = m;
   }
   if (mine >= most && oldest) {
+    // Meltdown: the emitter a new shell replaces explodes for its burn left first (its Lock goes on)
+    if (ctx.has('cannon+beam.meltdown')) meltdownBurst(ctx, e, emitterDps(ctx, oldest) * Math.max(0, oldest.until - ctx.time), null);
     oldest.until = ctx.time + time;
     oldest.base = Math.max(oldest.base, base);
     return;
@@ -154,10 +157,19 @@ export const lance = defineMechanic({
   },
 });
 
-/** cannon+beam.meltdown (Meltdown): "When an enemy with emitters dies, they explode: {cannon+beam.meltdown} of the
- *  burn they had left hits every enemy within the blast radius ({cannon.blastRadius})." The burn left is each
- *  emitter's current rate times its time left, summed. Whoever kills the enemy (the emitters' Lock tag is this
- *  tower's, so the core calls this death hook). */
+/** One Meltdown explosion at e: {cannon+beam.meltdown} % of `left` (burn left) on e and every enemy within the blast
+ *  radius ({cannon.blastRadius}). Named 'cannon+beam.meltdown'; `dying` is spared (it is dead anyway). */
+function meltdownBurst(ctx: Ctx<any>, e: Foe, left: number, dying: Foe | null): void {
+  const amount = left * pct(ctx.stat('cannon+beam.meltdown'));
+  if (amount > 0) ctx.explode(e.x, e.y, units(ctx.stat('cannon.blastRadius')), amount, { name: 'cannon+beam.meltdown', cause: 'explosion', exclude: dying });
+}
+
+/** cannon+beam.meltdown (Meltdown): "When an enemy with emitters dies, or a new shell replaces one of its emitters,
+ *  the emitter explodes: {cannon+beam.meltdown} of the burn it had left hits its enemy and every enemy within the
+ *  blast radius ({cannon.blastRadius})." The burn left is the emitter's current rate times its time left (summed
+ *  over the enemy's emitters on a death). The replacement burst is in plant(); the death burst here, whoever kills
+ *  the enemy (the emitters' Lock tag is this tower's, so the core calls this death hook). One explosion per death
+ *  or per renewed emitter: it never multiplies with the crowd. */
 export const meltdown = defineMechanic({
   id: 'cannon+beam.meltdown',
   makes: 'explosion',
@@ -166,8 +178,7 @@ export const meltdown = defineMechanic({
       const st = EMITTERS.get(ctx.tower);
       let left = 0;
       for (const m of st.list) if (m.at.e === e && m.at.id === e.id) left += emitterDps(ctx, m) * Math.max(0, m.until - ctx.time);
-      const amount = left * pct(ctx.stat('cannon+beam.meltdown'));
-      if (amount > 0) ctx.explode(e.x, e.y, units(ctx.stat('cannon.blastRadius')), amount, { name: 'cannon+beam.meltdown' });
+      meltdownBurst(ctx, e, left, e);
     },
   },
 });
@@ -188,15 +199,29 @@ const shellOf = (ctx: Ctx<any>): number => SHELL_BY_ROOT.get(ctx.tower).get(ctx.
 const ARC_NAMES = ['cannon+arc.shrapnel', 'cannon+arc.stormFront'];
 
 /** cannon+arc.shrapnel (gateway): "Every blast throws arcs at {arc.jumps} enemies outside it, up to
- *  {arc.jumpRange} away; each takes {arc.jumpShare} of the shell's damage." From the blast's centre to the nearest
- *  enemies the blast does not reach, within the jump range of the centre, one arc each (cause 'chain'). The other
- *  half of the gateway ("every enemy in a blast gains charge") is the Arc's arc.charge, which charges every enemy an
- *  explosion of the tower hits. With Capacitor Shell only the capacitor shells throw arcs. */
+ *  {arc.jumpRange} away; each takes {arc.jumpShare} of the shell's damage. The shell's target and the
+ *  {cannon+arc.chargeTargets} nearest enemies in the blast gain {arc.chargePerHit} charge; the other enemies in it
+ *  gain none." From the blast's centre to the nearest enemies the blast does not reach, within the jump range of the
+ *  centre, one arc each (cause 'chain'). With Capacitor Shell only the capacitor shells throw arcs.
+ *  The charge (ruling 5): the target gains it from its shell hit (the Arc's arc.charge); this mechanic gives one
+ *  hit's worth (addCharge, the Arc's public API) to the nearest few the blast catches. The Cannon's own explosions
+ *  on this tower carry cause 'effect' (ownCause in ./shared.ts), so arc.charge, which charges every explosion hit,
+ *  no longer charges every enemy in a blast. A charge filled here discharges through arc.charge's full hook. */
 export const shrapnel = defineMechanic({
   id: 'cannon+arc.shrapnel',
   makes: 'chain',
   hooks: blastHooks((ctx, b) => {
     noteShell(ctx, b.shell);
+    // the charge: the target has its own (its shell hit, through arc.charge); the nearest few in the blast get one
+    // hit's worth here (the blast's explosions carry cause 'effect' on this tower, so arc.charge skips them: ownCause)
+    if (!b.tunnel) {
+      const most = Math.floor(ctx.stat('cannon+arc.chargeTargets'));
+      const per = chargePerHit(ctx);
+      if (most > 0 && per > 0) {
+        const inBlast = caught(ctx, b, BUF);
+        for (let k = 0; k < Math.min(most, inBlast.length); k++) addCharge(ctx, inBlast[k], per);
+      }
+    }
     if (ctx.has('cannon+arc.capacitor') && !ctx.flagged(b.shot, CAPACITOR)) return;
     const n = Math.floor(ctx.stat('arc.jumps'));
     const amount = b.shell * pct(ctx.stat('arc.jumpShare'));
@@ -240,7 +265,8 @@ export const relay = defineMechanic({
     hit(ctx, hit) {
       if (!ARC_NAMES.includes(hit.name)) return;
       const amount = shellOf(ctx) * pct(ctx.stat('cannon+arc.relay'));
-      if (amount > 0) ctx.explode(hit.x, hit.y, units(ctx.stat('cannon+arc.relayRadius')), amount, { exclude: hit.enemy, name: 'cannon+arc.relay' });
+      // cause 'effect' (ownCause): an arc's explosion charges nobody; the charge is the blast's (shrapnel)
+      if (amount > 0) ctx.explode(hit.x, hit.y, units(ctx.stat('cannon+arc.relayRadius')), amount, { exclude: hit.enemy, name: 'cannon+arc.relay', cause: ownCause(ctx) });
     },
   },
 });
@@ -291,11 +317,14 @@ export const rattle = defineMechanic({
   }),
 });
 
-/** cannon+gunner.barrage (Rolling Barrage): "The cannon fires salvos of {cannon+gunner.salvo} shells at the same
- *  target." Reading: the fire rate still counts shells; they leave in salvos. The first shot of each cycle of
- *  `salvo` fires and brings the rest as repeats SALVO_GAP s apart at the same target; the other shots of the cycle
- *  are cancelled (the salvo is waiting for them). Runs before every other fire hook, so counters (Breaching Round,
- *  Hammer Cycle, Capacitor Shell) count only shells that leave. The repeats never make salvos (makes 'repeat'). */
+/** cannon+gunner.barrage (Rolling Barrage): "The cannon fires its shells in salvos of {cannon+gunner.salvo} that roll
+ *  back along the path: the first lands on the target, each next one on the next enemy behind it within twice the
+ *  blast radius ({cannon.blastRadius}), or on the target again if there is none." Reading: the fire rate still
+ *  counts shells; they leave in salvos. The first shot of each cycle of `salvo` fires and brings the rest as repeats
+ *  SALVO_GAP s apart; the other shots of the cycle are cancelled (the salvo is waiting for them). The repeats go to
+ *  the enemies behind the target (smaller lane distance), nearest along the path first, each a different one.
+ *  Runs before every other fire hook, so counters (Breaching Round, Hammer Cycle, Capacitor Shell) count only
+ *  shells that leave. The repeats never make salvos (makes 'repeat'). */
 export const barrage = defineMechanic<{ n: number }>({
   id: 'cannon+gunner.barrage',
   order: -20,
@@ -307,7 +336,19 @@ export const barrage = defineMechanic<{ n: number }>({
       if (salvo <= 1 || shot.cause !== 'attack') return;
       const k = ctx.state.n++ % salvo;
       if (k !== 0) { shot.cancel = true; return; }
-      for (let j = 1; j < salvo; j++) ctx.repeat({ target: shot.target, delay: j * SALVO_GAP, look: 'cannon+gunner.barrage' });
+      const tg = shot.target;
+      let behind: Foe[] = [];
+      if (tg) {
+        const reach = 2 * blastRadius(ctx, shot);
+        behind = copyInto(BUF, ctx.near(tg.x, tg.y, reach, tg));
+        let m = 0;
+        for (const e of behind) if (e.d < tg.d) behind[m++] = e;
+        behind.length = m;
+        behind.sort((a, b) => b.d - a.d);
+      }
+      for (let j = 1; j < salvo; j++) {
+        ctx.repeat({ target: behind[j - 1] ?? tg, delay: j * SALVO_GAP, look: 'cannon+gunner.barrage' });
+      }
     },
   },
 });
@@ -390,8 +431,28 @@ export const hunterBomblets = defineMechanic({
   hooks: blastHooks((ctx, b) => throwBomblets(ctx, b, 'hunt')),
 });
 
+/** cannon+missile.stalker (Stalker Shell): "Every shell that lands on its target bounces on to the nearest enemy it
+ *  has not hit within {missile.seekReach} and lands again, blast and all, with {missile.carryDamage} of its damage,
+ *  up to {missile.carryOn} times." The core's fly-on for lobbed shells with carryOnHit (not only after a kill): each
+ *  landing is a landing of the shell, so the blast and everything blast-driven happen at every enemy it reaches.
+ *  Runs late in fire so nothing else's carry overrides it. */
+export const stalker = defineMechanic({
+  id: 'cannon+missile.stalker',
+  orders: { fire: 20 },
+  hooks: {
+    fire(ctx, shot) {
+      if (!isShell(shot)) return;
+      shot.carry = Math.max(shot.carry, Math.floor(ctx.stat('missile.carryOn')));
+      shot.carryShare = pct(ctx.stat('missile.carryDamage'));
+      shot.carryOnHit = true;
+      shot.carryReach = Math.max(shot.carryReach, units(ctx.stat('missile.seekReach')));
+    },
+  },
+});
+
 /** cannon+missile.swarm (Shell Swarm): "Each shell splits in flight into {cannon+missile.split} guided shells that
- *  seek different enemies." The shell keeps its target; the others are repeats of the attack (guided like it, same
+ *  seek different enemies, each with {cannon+missile.swarmDamage} of the damage." The shell keeps its target (its
+ *  damage x that share); the others are repeats of the attack (guided like it, same
  *  damage) at the next enemies in range by the tower's targeting order (round again if there are fewer; at the
  *  target itself if it is alone). */
 export const swarm = defineMechanic({
@@ -410,7 +471,9 @@ export const swarm = defineMechanic({
       const t = ctx.tower;
       others.sort((a, b) => mode === 'last' ? a.d - b.d : mode === 'strong' ? (b.hp + b.shield) - (a.hp + a.shield)
         : mode === 'near' ? dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y) : b.d - a.d);
-      for (let j = 1; j < n; j++) ctx.repeat({ target: others.length ? others[(j - 1) % others.length] : tg, look: 'cannon+missile.swarm' });
+      const share = pct(ctx.stat('cannon+missile.swarmDamage'));
+      shot.damage *= share;
+      for (let j = 1; j < n; j++) ctx.repeat({ target: others.length ? others[(j - 1) % others.length] : tg, look: 'cannon+missile.swarm', damage: share });
     },
   },
 });
@@ -526,6 +589,6 @@ export const PAIRS = [
   emitter, cores, seeding, lance, meltdown,
   shrapnel, stormFront, relay, grounding, capacitor,
   rattle, barrage, hammer,
-  guided, fragments, hunterBomblets, swarm,
+  guided, fragments, hunterBomblets, stalker, swarm,
   pierce, channel, kinetic, tunnel, breach,
 ];

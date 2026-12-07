@@ -1,4 +1,4 @@
-// The Missile Launcher's own tree (p:missile): 15 mechanics. Every number comes from the sheet.
+// The Missile Launcher's own tree (p:missile): 16 mechanics. Every number comes from the sheet.
 import type { Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { lockFull, lockPower } from '../beam/lock';
@@ -101,6 +101,26 @@ export const spread = defineMechanic<{ i: number; shots: number; cur: Foe | null
   },
 });
 
+/** How often Barrage counts the enemies in range (an implementation step, not a design number). */
+const BARRAGE_LOOK = 0.25;
+
+/** Barrage (Spread Fire's second effect): "While at least {missile.spreadTargets} enemies are in range (enough to
+ *  spread over), fire rate +{missile.barrageRate}." The count is taken every BARRAGE_LOOK seconds. The Swarm
+ *  Launcher grants Spread Fire's aim but not this: the bonus is the node's (missile.barrageRate is 0 without it). */
+export const barrage = defineMechanic<{ on: boolean; next: number }>({
+  id: 'missile.barrage',
+  state: () => ({ on: false, next: 0 }),
+  hooks: {
+    tick(ctx) {
+      const st = ctx.state;
+      if (ctx.time < st.next) return;
+      st.next = ctx.time + BARRAGE_LOOK;
+      st.on = ctx.inRange().length >= Math.max(1, Math.floor(ctx.stat('missile.spreadTargets')));
+    },
+    modify(ctx, live) { if (ctx.state.on) live.rate *= 1 + ctx.stat('missile.barrageRate') / 100; },
+  },
+});
+
 /** Ripple Fire: "Every {missile.rippleEvery}th launch fires {missile.rippleCount} extra missiles at once, each
  *  dealing {missile.rippleDamage} damage, spread over enemies in range." Launches are counted as for pods; the
  *  ripple goes round the enemies in range by the tower's targeting, starting with the launch's own target. */
@@ -148,29 +168,37 @@ export const longFlight = defineMechanic({
   },
 });
 
-/** Penetrator Tip: "Missiles ignore {missile.armorPierce} of the target's armour." The missiles' own hits; the
- *  blast's hits on other enemies are not the target's. */
+/** Penetrator Tip: "Missiles and their blasts ignore {missile.armorPierce} of armour, and missiles deal
+ *  +{missile.armorBonus} damage to an enemy that has armour." The missiles' own hits and the warhead's blast hits
+ *  ignore the armour; the damage bonus is on the missiles' own hits on an enemy whose flat armour is above 0
+ *  (before any shred), not on the blast. */
 export const penetrator = defineMechanic({
   id: 'missile.penetrator',
-  listens: MISSILE_HITS,
+  listens: [...MISSILE_HITS, 'explosion'],
   hooks: {
-    preHit(ctx, hit) { if (isMissileHit(hit)) hit.armorIgnore += ctx.stat('missile.armorPierce') / 100; },
+    preHit(ctx, hit) {
+      const own = isMissileHit(hit);
+      if (!own && hit.name !== 'missile.warhead') return;
+      hit.armorIgnore += ctx.stat('missile.armorPierce') / 100;
+      if (own && hit.enemy.armor > 0) hit.amount *= 1 + ctx.stat('missile.armorBonus') / 100;
+    },
   },
 });
 
-/** Shock Blast: "Enemies caught in the blast are slowed by {missile.slow} for {missile.slowTime}." Everyone within
- *  the warhead's blast radius at the impact, the target too (it is at the centre of the blast). Only where there is
- *  a blast: without missile.warhead (Seeker Battery, Thermal Execution, Relay Warhead) nothing is slowed. */
+/** Shock Blast: "The enemy a missile hits and every enemy caught in its blast are slowed by {missile.slow} for
+ *  {missile.slowTime}." Everyone within the warhead's blast radius at the impact, the target too (it is at the centre
+ *  of the blast). Without missile.warhead (Seeker Battery, Thermal Execution) the enemy hit is still slowed. */
 export const shockBlast = defineMechanic({
   id: 'missile.shockBlast',
   listens: MISSILE_HITS,
   hooks: {
     land(ctx, L) {
-      if (!isMissileShot(L.shot) || !ctx.has('missile.warhead')) return;
+      if (!isMissileShot(L.shot)) return;
       const share = ctx.stat('missile.slow') / 100, time = ctx.stat('missile.slowTime');
-      const r = units(ctx.stat('missile.blast'));
-      if (!(share > 0) || !(time > 0) || !(r > 0)) return;
-      for (const e of ctx.near(L.x, L.y, r)) ctx.slow(e, share, time);
+      if (!(share > 0) || !(time > 0)) return;
+      const r = ctx.has('missile.warhead') ? units(ctx.stat('missile.blast')) : 0;
+      if (r > 0) for (const e of ctx.near(L.x, L.y, r)) ctx.slow(e, share, time);
+      else if (L.enemy && L.enemy.alive) ctx.slow(L.enemy, share, time);
     },
   },
 });
@@ -214,13 +242,18 @@ export const retarget = defineMechanic({
 });
 
 /** Threat Sorting: "Aims at the enemy nearest the exit first and counts missiles already in flight: no enemy gets
- *  more missiles than it needs to die." The target is the enemy furthest along the lane that the tower's missiles
+ *  more missiles than it needs to die. Missiles deal +{missile.threatDamage} damage to elites, champions and
+ *  bosses." The damage: the missiles' own hits on an enemy whose rank is not 'normal'. The target is the enemy furthest along the lane that the tower's missiles
  *  in flight will not already kill (Shot damage in flight against health and shield). If every enemy in range is
  *  covered, the tower holds its fire until a missile lands. With Spread Fire or Cruise Missile those aims decide
  *  (they skip doomed enemies themselves). */
 export const threatSort = defineMechanic({
   id: 'missile.threatSort',
+  listens: MISSILE_HITS,
   hooks: {
+    preHit(ctx, hit) {
+      if (isMissileHit(hit) && hit.enemy.rank !== 'normal') hit.amount *= 1 + ctx.stat('missile.threatDamage') / 100;
+    },
     aim(ctx) {
       if (ctx.has('missile.spread') || ctx.has('missile.cruise')) return undefined;
       let best: Foe | null = null, d = -Infinity, any = false;
@@ -276,4 +309,4 @@ export const hunt = defineMechanic({
   },
 });
 
-export const PRIMARY = [homing, warhead, pods, spread, ripple, swarm, longFlight, penetrator, shockBlast, cruise, retarget, threatSort, mark, terminal, hunt];
+export const PRIMARY = [homing, warhead, pods, spread, barrage, ripple, swarm, longFlight, penetrator, shockBlast, cruise, retarget, threatSort, mark, terminal, hunt];

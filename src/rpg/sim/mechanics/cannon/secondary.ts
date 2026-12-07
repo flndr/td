@@ -2,25 +2,47 @@
 // pairing's (X+cannon: Detonator Rounds, Double Detonation, Detonator Slug, Cascade Detonation, Thermal Rupture);
 // they call cannonExplosion() from ./shared.ts or flag a shot EXPLOSIVE. What an explosion IS, and what follows from
 // explosions and kills, is here, and works on every primary by itself.
-import { CAUSES } from '../../contract';
+import { CAUSES, type TowerView } from '../../contract';
+const EXPLOSION_BIT = 1 << CAUSES.indexOf('explosion');
 import { defineMechanic, units } from '../../registry';
 import { LIMITS } from '../../rules';
-import { EXPLOSIVE, cannonExplosion, hitDamage, isMasteryExplosion, pct } from './shared';
+import { EXPLOSIVE, cannonExplosion, cappedRadius, hitDamage, isMasteryExplosion, pct } from './shared';
 
-/** cannon.explosion (the gateway): "Explosions set off by this tower deal {cannon.payload} of the hit that set them
- *  off to every enemy within {cannon.radius}." The numbers are cannonExplosion()'s; this mechanic sets off the
- *  explosion of every hit of an explosive round (a shot a pairing flagged EXPLOSIVE: its attack, a repeat or a
- *  secondary projectile). "Of the hit": the hit's damage before armour, its crit included. */
+/** cannon.explosion (the gateway): "Explosions this mastery adds deal {cannon.payload} of the hit that set them off to
+ *  every enemy within {cannon.radius}. One attack sets off at most {cannon.perAttack} of them." The numbers are
+ *  cannonExplosion()'s; this mechanic sets off the explosion of every hit of an explosive round (a shot a pairing
+ *  flagged EXPLOSIVE: its attack, a repeat or a secondary projectile). "Of the hit": the hit's damage before armour,
+ *  its crit included.
+ *  RULING 5, in its explode hook (it sees every explosion of the tower, whoever made it, when it goes off):
+ *  - an added explosion (a pairing's detonation, an explosive round's: isMasteryExplosion, not a death explosion)
+ *    beyond the {cannon.perAttack}-th of one attack (ctx.perRoot: the attack and everything it set off) is
+ *    cancelled: an area or piercing primary sets one off per enemy it hits;
+ *  - a death explosion (Volatile, Chain Reaction) shrinks to the {cannon.targets} nearest enemies it would hit.
+ *  It runs late (after Shaped Charge un-spares the setter). `again` lets the explode hook see explosions at every
+ *  depth (rule 2 would hide them from a mechanic that makes explosions); the hit hook keeps the old guard itself: a
+ *  hit that already comes from an explosion never sets one off. */
 export const explosion = defineMechanic({
   id: 'cannon.explosion',
   makes: 'explosion',
+  again: LIMITS.maxDepth,
+  orders: { explode: 50 },
   listens: ['attack', 'repeat', 'projectile'],
   hooks: {
     hit(ctx, hit) {
+      if ((hit.lineage & EXPLOSION_BIT) !== 0) return;
       if (ctx.flagged(hit.shot, EXPLOSIVE)) cannonExplosion(ctx, hit.x, hit.y, hitDamage(hit), hit.enemy);
+    },
+    explode(ctx, x) {
+      if (!isMasteryExplosion(x.name)) return;
+      if (DEATH_NAMES.includes(x.name)) x.r = cappedRadius(ctx, x.x, x.y, x.r, Math.floor(ctx.stat('cannon.targets')), x.exclude);
+      else if (!ctx.perRoot!('added', Math.max(1, Math.floor(ctx.stat('cannon.perAttack'))))) x.cancel = true;
     },
   },
 });
+/** The enemy Chain Reaction last blew up, per tower: Volatile's kill hook (run after it) leaves that one alone. */
+const LINKED = new WeakMap<TowerView, number>();
+/** The death explosions: one per kill (Volatile) or per link (Chain Reaction). */
+const DEATH_NAMES: readonly string[] = ['cannon.volatile', 'cannon.chainReaction'];
 
 /** cannon.concussion: "Explosions stun the enemies they hit for {cannon.concussion}." Explosions ADDED by the Cannon
  *  mastery only (isMasteryExplosion: cannonExplosion(), the pairing's detonations, Volatile, Chain Reaction), never
@@ -34,22 +56,29 @@ export const concussion = defineMechanic({
   },
 });
 
-/** cannon.volatile: "Enemies this tower kills explode for {cannon.deathBlast} of their max health within
- *  {cannon.radius}." Kills by any cause of this tower. Loop guard: it makes explosions, so by rule 2 a kill by an
- *  explosion would never count; `again: 1` lets the kills of FIRST-level explosions count (the primary's own
- *  warheads and blasts, the pairing's detonations: depth 1), while kills by its own death explosions (depth 2)
- *  never set off another. An enemy that Chain Reaction will blow up (a kill by an explosion, with Chain Reaction
- *  on) is left to it, so one enemy never explodes twice. */
+/** cannon.volatile: "Every enemy this tower kills, by any of its attacks or explosions, explodes for
+ *  {cannon.deathBlast} of the killing hit on the {cannon.targets} nearest enemies within {cannon.radius}."
+ *  Round 2: a share of the KILLING HIT (its damage before armour, crit included: hitDamage), no longer of the dead
+ *  enemy's max health, which grew with the waves by itself; the target cap is cannon.explosion's explode hook (a
+ *  Volatile explosion is a mastery explosion). Kills by any cause of this tower. Loop guard: it makes explosions,
+ *  so by rule 2 a kill by an explosion would never count; `again: 2` lets the kills of explosions at depth 1 and 2
+ *  count (the primary's own warheads and blasts, the pairing's detonations: a Railgun's side rails and a Missile's
+ *  pods are launched, so their detonations sit at depth 2), and a death explosion's own kills a level deeper.
+ *  Each link is a share of a share, so the chain dies out by itself. An enemy that Chain Reaction blows up is left to
+ *  it (one enemy never explodes twice); once Chain Reaction's links of an attack are spent, Volatile takes the
+ *  kills again (before round 2 it skipped every kill by an explosion when Chain Reaction was owned, so it did
+ *  nothing on a Railgun + Cannon, whose kills are its detonations). */
 export const volatile = defineMechanic({
   id: 'cannon.volatile',
   makes: 'explosion',
-  again: 1,
+  again: 2,
   listens: CAUSES,
+  orders: { kill: 10 },          // after Chain Reaction, which marks the enemies it blows up
   hooks: {
     kill(ctx, hit) {
-      if (hit.cause === 'explosion' && isMasteryExplosion(hit.name) && ctx.has('cannon.chainReaction')) return;
       const e = hit.enemy;
-      const amount = e.maxHp * pct(ctx.stat('cannon.deathBlast'));
+      if (LINKED.get(ctx.tower) === e.id) return;
+      const amount = hitDamage(hit) * pct(ctx.stat('cannon.deathBlast'));
       const r = units(ctx.stat('cannon.radius'));
       if (amount > 0 && r > 0) ctx.explode(e.x, e.y, r, amount, { name: 'cannon.volatile' });
     },
@@ -71,7 +100,8 @@ export const shapedCharge = defineMechanic({
 });
 
 /** cannon.chainReaction: "An enemy killed by one of this mastery's explosions (an added explosion, a death explosion
- *  or a link) explodes too, up to {cannon.chainLinks} links." Explosions added by the Cannon mastery
+ *  or a link) explodes too, like the explosion that killed it, on the {cannon.targets} nearest enemies; up to
+ *  {cannon.chainLinks} links per attack." The target cap is cannon.explosion's explode hook. Explosions added by the Cannon mastery
  *  (isMasteryExplosion), never the primary's own blast. It explodes like the explosion that killed it (the same
  *  damage per enemy) within {cannon.radius}. The links are a budget per attack (ctx.perRoot: one attack and
  *  everything it set off makes at most chainLinks links, however deep it started). It makes explosions and listens
@@ -87,6 +117,7 @@ export const chainReaction = defineMechanic({
       const e = hit.enemy;
       const r = units(ctx.stat('cannon.radius'));
       if (!(hit.amount > 0) || !(r > 0) || !ctx.perRoot!('link', Math.floor(ctx.stat('cannon.chainLinks')))) return;
+      LINKED.set(ctx.tower, e.id);
       ctx.explode(e.x, e.y, r, hit.amount, { name: 'cannon.chainReaction' });
     },
   },

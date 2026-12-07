@@ -106,7 +106,8 @@ export const tracer = defineMechanic<{ n: number }>({
   },
 });
 
-/** Stitch Line: "The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide."
+/** Stitch Line: "The slugs of a burst step sideways, so one burst covers a band {railgun+gunner.stitchBand} wide, and each
+ *  slug hits up to {railgun.pierce} enemies." (the 3 more enemies are the sheet's railgun.pierce, read by Piercing Slug)
  *  The slugs of a burst are spread evenly across a band of stitchBand range units at the target's distance: the
  *  first on one side, the last on the other. A rail starts at the tower, so a step is a small turn of the line
  *  through a point beside the target (the slug aims at that point, not at the target: a lone target is hit by one

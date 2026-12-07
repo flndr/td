@@ -11,7 +11,12 @@
 // - none:        places towers and trains; never spends a point.
 // - casual:      the stand-in for a first-time player: places a tower whenever it can afford one, on the first
 //                free tile along the lane; spends points on the cheapest node it can buy; never trains.
-// - specialist:  primary tree only: its path first (row by row), the path's keystone, then the rest.
+// - specialist:  primary tree only: its path first (row by row), the path's keystone, then the rest (so the
+//                keystone comes at about level 16).
+// - specialist12: the same build in the order a player takes it (the balance instrument's, TOWER_RPG_BALANCE.md
+//                section 1): 7 points of the path in row order, the keystone as soon as it opens at level 12
+//                (resetting the points once, free, if they went elsewhere meanwhile), then the rest of the path and
+//                the other paths. BotPolicy.keystoneEarly.
 // - hybrid:      the path to 4 points, the secondary at level 8, the secondary tree, the pairing's hybrid nodes,
 //                the primary keystone, the pairing's keystone, then the rest.
 import { PATHS, WEAPON_IDS, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
@@ -38,6 +43,10 @@ export interface BotPolicy {
   secondary?: Partial<Record<WeaponId, WeaponId>>;
   /** Which hybrid keystone (index among the pairing's keystones). */
   keystone?: number;
+  /** points 'specialist' only: buy 7 points of the path, then the keystone as soon as the level allows it (12),
+   *  as the balance instrument's specialist does (spendWish with a reset when it is due), instead of the whole
+   *  path first. */
+  keystoneEarly?: boolean;
   /** Share of spare gold that goes to training instead of new towers (0..1). */
   train: number;
   /** Call the next wave as soon as the lane is empty. */
@@ -215,6 +224,27 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
   }
 }
 
+/** The early-keystone specialist's wish (BotPolicy.keystoneEarly): 7 points of the path in row order, its keystone,
+ *  then the rest of the path and the other paths row by row (the balance instrument's `<weapon>/spec/<path>`
+ *  without its per-path overrides). */
+function earlyKeystoneWish(weapon: WeaponId, policy: BotPolicy): NonNullable<BotPolicy['wish']> {
+  const path = PATHS[weapon][policy.path ?? 0];
+  const prim = WEAPONS[weapon].primary.filter((n) => n.row > 0 && n.kind !== 'keystone');
+  const onPath = prim.filter((n) => n.path === path.id).sort(byRow);
+  const strict: string[] = [];
+  let spent = 0;
+  for (const n of onPath) {
+    let r = 0;
+    while (r < n.cost.length && spent < 7) { spent += n.cost[r]; r++; }
+    if (r > 0) strict.push(`${n.id}@${r}`);
+    if (spent >= 7) break;
+  }
+  strict.push(`p:${weapon}/${path.keystone}`);
+  const rest = prim.filter((n) => n.path !== path.id).sort(byRow);
+  return { secondary: null, strict, greedy: [...onPath.map((n) => n.id), ...rest.map((n) => n.id)] };
+}
+const EARLY_WISH = new Map<string, NonNullable<BotPolicy['wish']>>();
+
 const LAST = new Map<number, NodeId>();
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
@@ -236,6 +266,13 @@ function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   }
   if (policy.wish) {
     spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
+    return;
+  }
+  if (policy.keystoneEarly && policy.points === 'specialist') {
+    const key = `${t.weapon}/${policy.path ?? 0}`;
+    let wish = EARLY_WISH.get(key);
+    if (!wish) { wish = earlyKeystoneWish(t.weapon, policy); EARLY_WISH.set(key, wish); }
+    spendWish(t, wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
     return;
   }
   const { list, secondary } = wishList(t.weapon, policy);
@@ -314,9 +351,10 @@ export interface RunOpts {
   difficulty?: number;
   /** Place one extra tower (paid by the harness) when this wave is sent. */
   lateAt?: number;
-  /** Called after every tick with the fight and the milliseconds that tick took (fingerprints, profiling). The
-   *  observer must not change the fight. */
-  onStep?: (f: FightTest, ms: number) => void;
+  /** Called after every tick with the fight and the milliseconds that tick took, wall clock and CPU time of this
+   *  process (fingerprints, profiling; CPU time is the fair one on a shared machine). The observer must not change
+   *  the fight. */
+  onStep?: (f: FightTest, ms: number, cpuMs: number) => void;
 }
 
 export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): BotResult {
@@ -365,7 +403,12 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   let ticks = 0;
   while (!f.over && f.wave <= maxWave) {
     for (let k = 0; k < 30 && !f.over; k++) {
-      if (opts.onStep) { const s0 = performance.now(); f.step(); opts.onStep(f, performance.now() - s0); } else f.step();
+      if (opts.onStep) {
+        const c0 = process.cpuUsage(), s0 = performance.now();
+        f.step();
+        const ms = performance.now() - s0, c1 = process.cpuUsage(c0);
+        opts.onStep(f, ms, (c1.user + c1.system) / 1000);
+      } else f.step();
       ticks++;
       if (f.wave !== lastWave) { lastWave = f.wave; sample(); }
     }
@@ -554,6 +597,8 @@ export const POLICIES: Record<string, Omit<BotPolicy, 'weapons'>> = {
   none: { name: 'none', points: 'none', train: 0.3, callEarly: false },
   casual: { name: 'casual', points: 'cheapest', place: 'first', train: 0, callEarly: false },
   specialist: { name: 'specialist', points: 'specialist', train: 0.3, callEarly: false },
+  // the same with the keystone at 12, as a player takes it (and as scripts/rpg-balance.ts builds specialists)
+  specialist12: { name: 'specialist12', points: 'specialist', keystoneEarly: true, train: 0.3, callEarly: false },
   hybrid: { name: 'hybrid', points: 'hybrid', train: 0.3, callEarly: false },
   // the playtester (PLAYTEST_RPG_1.md, finding 1): 3 to 6 towers over the first 15 waves (then one more every 8
   // waves), mixed weapons, points on the game's suggestion every 2nd wave, one trained level every 5th wave, gold

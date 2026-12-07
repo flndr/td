@@ -69,11 +69,34 @@ export const fork = defineMechanic({
 });
 
 /** arc.rebound: "When no new enemy is within jump range, the jump returns to an enemy already hit, with
- *  {arc.reboundShare}% of its damage." The core makes the return jump and applies the share (ChainSpec.rebound). */
+ *  {arc.reboundShare}% of its damage; an enemy standing alone takes the jumps itself." With other enemies already
+ *  hit in reach the core makes the return jump and applies the share (ChainSpec.rebound). The core never jumps
+ *  back to the enemy a jump leaves, so on an enemy alone in reach (a boss, a straggler) the bolt's leftover jumps
+ *  (ChainEnd.left) strike the enemy the chain ended on, here: each with the share of the jump it would have been
+ *  (growth included), times {arc.reboundShare}. With Seeker Sparks (arc+missile.seek) and enemies further away
+ *  than jump range, the leftovers are the sparks'; Pursuit Lock revokes Rebound. Its strikes are jumps
+ *  ('chain', ctx.zap), they start nothing (makes 'chain'). */
 export const rebound = defineMechanic({
   id: 'arc.rebound',
+  makes: 'chain',
+  again: 1,                                    // the bolt's own chain runs at depth 1
   hooks: {
     chain(ctx, spec) { if (spec.name === CHAIN_BOLT) spec.rebound = ctx.stat('arc.reboundShare') / 100; },
+    chainEnd(ctx, end) {
+      if (end.name !== CHAIN_BOLT || end.left < 1 || !end.last.alive) return;
+      const x = end.x ?? end.last.x, y = end.y ?? end.last.y;
+      if (ctx.has('arc+missile.seek')) {
+        const jr = units(ctx.stat('arc.chainRange'));
+        const far = ctx.near(x, y, units(ctx.stat('missile.seekReach')), end.last).some((o) => Math.hypot(o.x - x, o.y - y) > jr);
+        if (far) return;
+      }
+      const share = ctx.stat('arc.chainShare') / 100, growth = ctx.has('arc.chainLightning') ? ctx.stat('arc.chainGrowth') / 100 : 0;
+      const back = ctx.stat('arc.reboundShare') / 100;
+      for (let k = 0; k < end.left; k++) {
+        const amount = end.amount * Math.max(0, share + growth * (end.jumps + k)) * back;
+        if (amount > 0) ctx.zap(x, y - 0.6, end.last, amount, { name: CHAIN_BOLT });
+      }
+    },
   },
 });
 
@@ -197,7 +220,7 @@ export const deathSpark = defineMechanic({
 
 /** arc.teslaNetwork: "Links no longer fade while both ends are in the tower's range. Each bolt joins its targets to
  *  the network, up to {arc.linkMax} links." The link's clock stops while both ends are in the tower's (live) range
- *  and runs on when one leaves; the joining is Static Link's (the keystone needs it), with its +4 links and +30
+ *  and runs on when one leaves; the joining is Static Link's (the keystone needs it), with its +4 links and the added
  *  points of {arc.linkDamage} as mods. */
 export const teslaNetwork = defineMechanic<{ t: number }>({
   id: 'arc.teslaNetwork',

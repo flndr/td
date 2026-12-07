@@ -6,7 +6,7 @@
 // charge, call the Arc's discharge(), shape it, or react to its jumps. Owner: the Gunner mechanic implementer.
 import type { Foe, Zone } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { addCharge, conduct, conductedFull, discharge, fillCharge, hitDamage } from '../arc/shared';
+import { addCharge, conductedFull, discharge, fillCharge, hitDamage } from '../arc/shared';
 import { CHAIN_DISCHARGE } from '../arc/tags';
 import { F_OVERLOAD, pct } from './shared';
 
@@ -44,15 +44,17 @@ export const thunderstrike = defineMechanic({
 });
 
 /**
- * Thunderstorm: "Jumps carry {arc.conductShare} of a hit's charge on to the enemies they reach, so discharges set
- * off more discharges through a crowd, up to {arc.cascadeDepth} in a row after the first. An enemy discharges at
- * most once per {arc.dischargeGuard}."
- * Every jump of this tower (discharge lightning, overload lightning) leaves arc.conductShare % of arc.chargePerHit
- * on the enemy it reaches (the Arc's conduct(); if the tower also owns the Arc's Conduction, that one already
- * leaves it: the stat is the sum of both). An enemy a jump brings to full discharges at once (the Arc's
- * discharge(), which keeps every enemy to one discharge per arc.dischargeGuard).
+ * Thunderstorm: "Each jump leaves {gunner+arc.stormCharge} charge on the enemy it reaches (of {arc.chargeMax} to
+ * discharge), so discharges set off more discharges through a crowd, up to {arc.cascadeDepth} in a row after the
+ * first. An enemy discharges at most once every {arc.dischargeGuard}."
+ * Every jump of this tower (discharge lightning, overload lightning) adds stormCharge to the Arc's charge on the
+ * enemy it reaches (the Arc's addCharge(); the Arc's own Conduction, if owned, adds its share on top). An enemy a
+ * jump brings to full discharges at once (the Arc's discharge(), which keeps every enemy to one discharge per
+ * arc.dischargeGuard).
  * Loop guard: makes 'discharge', so a discharge's jump reaches this hook only by `again`: arc.cascadeDepth
  * discharges in a row after the first (the keystone adds 3), the same count as the Arc's Runaway Current.
+ * Round 2: the old storm passed 40% of ONE hit's charge (4 of 100), so a crowd almost never cascaded and the
+ * keystone was a loss (-15% damage for nothing); a jump now leaves a real share of a full charge.
  */
 export const thunderstorm = defineMechanic({
   id: 'gunner+arc.thunderstorm',
@@ -61,7 +63,7 @@ export const thunderstorm = defineMechanic({
   order: 1,                                // after the Arc's Conduction on the same jump
   hooks: {
     jump(ctx, j) {
-      if (!ctx.has('arc.conduction')) conduct(ctx, j.to);
+      addCharge(ctx, j.to, ctx.stat('gunner+arc.stormCharge'));
       if (conductedFull(ctx, j.to)) discharge(ctx, j.to);
     },
   },

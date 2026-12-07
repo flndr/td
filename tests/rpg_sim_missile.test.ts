@@ -12,6 +12,7 @@ import {
   coverage, createTestFight, defineMechanic, units, ST_BURNING, type FightEvent, type FightTest, type MechanicImpl, type TargetMode, type TowerView,
 } from '../src/rpg/sim';
 import type { WeaponId } from '../src/rpg/contract';
+import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS } from '../src/rpg/sim/mechanics/missile';
 
@@ -89,6 +90,12 @@ const hitsOf = (evs: FightEvent[], o: { enemy?: number; tower?: number; cause?: 
     && (o.name === undefined || e.name === o.name) && (o.crit === undefined || (e.type === 'crit') === o.crit));
 
 const near = (a: number, b: number, rel = 1e-6) => Math.abs(a - b) <= rel * Math.max(1, Math.abs(b));
+/** A mod's value on a node's last rank, from the data (so a balance pass never has to touch this file). */
+function modOf(node: string, statId: string): number {
+  const all = [...WEAPONS.missile.primary, ...WEAPONS.missile.secondary.nodes, ...Object.values(PAIRS).flatMap((p) => p.nodes)];
+  const n = all.find((x) => x.id === node)!;
+  return n.ranks[n.ranks.length - 1].mods!.find((m) => m.stat === statId)!.value;
+}
 const dmg = (t: TowerView) => t.sheet.stats.damage;
 const stat = (t: TowerView, id: string) => t.sheet.stats[id] ?? 0;
 
@@ -101,7 +108,9 @@ describe('coverage', () => {
     const cov = coverage(MECHANICS, sources);
     const mine = cov.mechanics.filter((m) => m.id.startsWith('missile.') || m.id.startsWith('missile+'));
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
-    expect(mine.length).toBe(37);
+    const declared = [...WEAPONS.missile.mechanics, ...WEAPONS.missile.secondary.mechanics,
+      ...Object.values(PAIRS).filter((p) => p.primary === 'missile').flatMap((p) => p.mechanics)];
+    expect(mine.length).toBe(declared.length);
     expect(cov.unknown).toEqual([]);
     expect(cov.unreadStats.filter((s) => s.startsWith('missile.') || s.startsWith('missile+'))).toEqual([]);
   });
@@ -156,17 +165,33 @@ describe('p:missile', () => {
     const f = fight();
     const t = tower(f, 'missile', 2, { nodes: ['p:missile/rapid-racks', 'p:missile/spread-fire'] });
     const n = stat(t, 'missile.spreadTargets');
-    expect(n).toBe(3);
-    const list = [2.5, 3.5, 4.5, 5.5, 6.5].map((x) => foe(f, x));
+    const list = Array.from({ length: n + 2 }, (_, k) => foe(f, 6.5 - k * 0.8));          // furthest first
     const evs = collect(f, 60 * 4);
     const struck = new Set(hitsOf(evs, { cause: 'attack' }).map((e) => e.enemy));
-    expect([...struck].sort()).toEqual([list[2].id, list[3].id, list[4].id].sort());   // the three furthest ('first')
+    expect([...struck].sort()).toEqual(list.slice(0, n).map((e) => e.id).sort());       // the n furthest ('first')
     const g = fight();
     tower(g, 'missile', 2, { nodes: ['p:missile/rapid-racks', 'p:missile/spread-fire'] });
     const solo = foe(g, 4.5);
     const evs2 = collect(g, 60 * 2);
     expect(hitsOf(evs2, { cause: 'attack' }).every((e) => e.enemy === solo.id)).toBe(true);
     expect(hitsOf(evs2, { cause: 'attack' }).length).toBeGreaterThan(3);
+  });
+
+  test('Spread Fire (Barrage): fire rate +missile.barrageRate while missile.spreadTargets enemies are in range', () => {
+    const launches = (count: number) => {
+      const f = fight();
+      const t = tower(f, 'missile', 2, { nodes: ['p:missile/rapid-racks', 'p:missile/spread-fire'] });
+      for (let k = 0; k < count; k++) foe(f, 6.5 - k * 0.8);
+      const evs = collect(f, 60 * 10);
+      return { t, n: evs.filter((e) => e.type === 'fire' && e.cause === 'attack').length };
+    };
+    const few = launches(1);
+    const n = stat(few.t, 'missile.spreadTargets');
+    const many = launches(n);
+    expect(stat(few.t, 'missile.barrageRate')).toBeGreaterThan(0);
+    expect(many.n / few.n).toBeCloseTo(1 + stat(few.t, 'missile.barrageRate') / 100, 1);
+    // the Swarm Launcher spreads too, but the fire rate bonus is the node's: without it, none
+    expect(stat(few.t, 'missile.barrageRate')).toBe(modOf('p:missile/spread-fire', 'missile.barrageRate'));
   });
 
   test('Ripple Fire: every missile.rippleEvery-th launch fires missile.rippleCount extra missiles at missile.rippleDamage', () => {
@@ -183,7 +208,7 @@ describe('p:missile', () => {
     evs.push(...collect(f, 45));
     const ripple = hitsOf(evs, { cause: 'projectile' });
     expect(ripple.length).toBe(count);
-    for (const h of ripple) expect(near(h.amount / dmg(t), h.type === 'crit' ? 2 * stat(t, 'missile.rippleDamage') / 100 : stat(t, 'missile.rippleDamage') / 100)).toBe(true);
+    for (const h of ripple) expect(near(h.amount / dmg(t), h.type === 'crit' ? stat(t, 'critMult') * stat(t, 'missile.rippleDamage') / 100 : stat(t, 'missile.rippleDamage') / 100)).toBe(true);
   });
 
   test('Swarm Launcher: small missiles spread over up to 6 enemies', () => {
@@ -192,12 +217,13 @@ describe('p:missile', () => {
       nodes: ['p:missile/rapid-racks*3', 'p:missile/spread-fire', 'p:missile/ripple-fire', 'p:missile/pod-missiles', 'p:missile/pod-racks', 'p:missile/swarm-launcher'],
     });
     expect(t.sheet.has['missile.swarm']).toBe(true);
-    expect(stat(t, 'missile.spreadTargets')).toBe(6);
-    const list = [1.8, 2.7, 3.6, 4.5, 5.4, 6.3, 7.2].map((x) => foe(f, x));
+    const n = stat(t, 'missile.spreadTargets');
+    expect(n).toBe(3 + modOf('p:missile/swarm-launcher', 'missile.spreadTargets'));
+    const list = Array.from({ length: n + 1 }, (_, k) => foe(f, 1.8 + k * (5.4 / n)));
     const evs = collect(f, 60 * 3);
     expect(evs.filter((e) => e.type === 'fire').every((e) => e.name === 'missile.swarm')).toBe(true);
     const struck = new Set(hitsOf(evs, { cause: 'attack' }).map((e) => e.enemy));
-    expect(struck.size).toBe(6);
+    expect(struck.size).toBe(n);
     expect(struck.has(list[0].id)).toBe(false);
   });
 
@@ -208,18 +234,25 @@ describe('p:missile', () => {
     const evs = collect(f, 60);
     const h = hitsOf(evs, { enemy: e.id, cause: 'attack', crit: false })[0];
     const d = Math.hypot(h.x - t.x, h.y - t.y);
-    expect(near(h.amount, dmg(t) * (1 + 0.4 * d / units(stat(t, 'range'))))).toBe(true);
-    expect(stat(t, 'missile.flightBonus')).toBe(40);
+    expect(stat(t, 'missile.flightBonus')).toBeGreaterThan(0);
+    expect(near(h.amount, dmg(t) * (1 + stat(t, 'missile.flightBonus') / 100 * d / units(stat(t, 'range'))))).toBe(true);
   });
 
-  test('Penetrator Tip: missiles ignore missile.armorPierce of the armour', () => {
+  test('Penetrator Tip: missiles and blasts ignore missile.armorPierce of armour; +missile.armorBonus on armoured enemies', () => {
     const f = fight();
     const t = tower(f, 'missile', 6, { nodes: ['p:missile/heavy-warhead', 'p:missile/long-flight', 'p:missile/penetrator*2'] });
-    const e = foe(f, 4.5, { armor: 60 });
+    const e = foe(f, 4.5, { armor: 60 }), o = foe(f, 4.3, { armor: 40 }), soft = foe(f, 4.4);
     const evs = collect(f, 60);
     const h = hitsOf(evs, { enemy: e.id, cause: 'attack', crit: false })[0];
-    const ff = 1 + 0.2 * Math.hypot(h.x - t.x, h.y - t.y) / units(stat(t, 'range'));
-    expect(near(h.amount, dmg(t) * ff - 60 * (1 - stat(t, 'missile.armorPierce') / 100))).toBe(true);
+    const ff = 1 + stat(t, 'missile.flightBonus') / 100 * Math.hypot(h.x - t.x, h.y - t.y) / units(stat(t, 'range'));
+    const keep = 1 - stat(t, 'missile.armorPierce') / 100;
+    expect(stat(t, 'missile.armorBonus')).toBeGreaterThan(0);
+    expect(near(h.amount, dmg(t) * ff * (1 + stat(t, 'missile.armorBonus') / 100) - 60 * keep)).toBe(true);
+    // the blast on an armoured neighbour: its share of the hit, armour ignored the same; no bonus on the blast
+    const ex = evs.find((x) => x.type === 'explosion')!;
+    const b = hitsOf(evs, { enemy: o.id, cause: 'explosion' })[0];
+    expect(near(b.amount, ex.amount - 40 * keep)).toBe(true);
+    expect(near(hitsOf(evs, { enemy: soft.id, cause: 'explosion' })[0].amount, ex.amount)).toBe(true);
   });
 
   test('Shock Blast: everyone in the blast is slowed by missile.slow for missile.slowTime', () => {
@@ -232,7 +265,19 @@ describe('p:missile', () => {
     expect(slows.some((s) => s.enemy === b.id)).toBe(true);
     expect(slows.some((s) => s.enemy === c.id)).toBe(false);
     for (const s of slows) expect(s.amount).toBeCloseTo(stat(t, 'missile.slow') / 100, 9);
-    expect(stat(t, 'missile.slowTime')).toBe(1);
+  });
+
+  test('Shock Blast with no blast (Seeker Battery): the enemy hit is still slowed', () => {
+    const f = fight();
+    tower(f, 'missile', 16, {
+      nodes: ['p:missile/target-optics*3', 'p:missile/pursuit-logic', 'p:missile/threat-sorting', 'p:missile/target-marking', 'p:missile/seeker-battery',
+        'p:missile/blast-charge', 'p:missile/extended-fuel', 'p:missile/shock-blast'],
+    });
+    const a = foe(f, 5.5), b = foe(f, 5.2);
+    const evs = collect(f, 60);
+    const slows = evs.filter((e) => e.type === 'slow');
+    expect(slows.some((s) => s.enemy === a.id)).toBe(true);
+    expect(slows.some((s) => s.enemy === b.id)).toBe(false);
   });
 
   test('Cruise Missile: always at the enemy with the most health in range', () => {
@@ -284,6 +329,22 @@ describe('p:missile', () => {
     expect(off.fires[1].x1).toBeCloseTo(off.a.x, 6);
   });
 
+  test('Threat Sorting: missiles deal +missile.threatDamage to elites, champions and bosses', () => {
+    const f = fight();
+    const t = tower(f, 'missile', 2, { nodes: ['p:missile/target-optics', 'p:missile/threat-sorting'] });
+    expect(stat(t, 'missile.threatDamage')).toBeGreaterThan(0);
+    const c = f.spawn('champion', { d: 5.0, hp: 1e9, speed: 0, armor: 0 });
+    expect(c.rank).not.toBe('normal');
+    const evs = collect(f, 60 * 2);
+    const h = hitsOf(evs, { enemy: c.id, cause: 'attack', crit: false })[0];
+    expect(near(h.amount, dmg(t) * (1 + stat(t, 'missile.threatDamage') / 100))).toBe(true);
+    const g = fight();
+    const u = tower(g, 'missile', 2, { nodes: ['p:missile/target-optics', 'p:missile/threat-sorting'] });
+    const m = foe(g, 4.5);
+    const hm = hitsOf(collect(g, 60 * 2), { enemy: m.id, cause: 'attack', crit: false })[0];
+    expect(near(hm.amount, dmg(u))).toBe(true);
+  });
+
   test('Target Marking: every hit marks for missile.markTime; marked enemies take +missile.markDamage from this tower', () => {
     const f = fight();
     const t = tower(f, 'missile', 3, { nodes: ['p:missile/pursuit-logic', 'p:missile/target-marking'] });
@@ -295,7 +356,7 @@ describe('p:missile', () => {
     const hs = hitsOf(evs, { enemy: e.id, cause: 'attack' });
     const m = (h: FightEvent) => h.amount / (h.type === 'crit' ? stat(t, 'critMult') : 1);
     expect(near(m(hs[0]), dmg(t))).toBe(true);                         // the first hit is not marked yet
-    expect(near(m(hs[hs.length - 1]), dmg(t) * 1.1)).toBe(true);
+    expect(near(m(hs[hs.length - 1]), dmg(t) * (1 + stat(t, 'missile.markDamage') / 100))).toBe(true);
   });
 
   test('Terminal Guidance: +missile.markCrit crit chance on marked enemies', () => {
@@ -306,9 +367,9 @@ describe('p:missile', () => {
     const hs = hitsOf(evs, { enemy: e.id, cause: 'attack' }).slice(1);
     const rate = hs.filter((h) => h.type === 'crit').length / hs.length;
     expect(hs.length).toBeGreaterThan(150);
-    expect(stat(t, 'crit') / 100 + stat(t, 'missile.markCrit') / 100).toBeCloseTo(0.25 + 0.03 * 0, 1);
-    expect(rate).toBeGreaterThan(0.17);
-    expect(rate).toBeLessThan(0.35);
+    const want = stat(t, 'crit') / 100 + stat(t, 'missile.markCrit') / 100;
+    expect(stat(t, 'missile.markCrit')).toBeGreaterThan(0);
+    expect(Math.abs(rate - want)).toBeLessThan(0.08);
   });
 
   test('Seeker Battery: no blast; a missile that kills flies on to the next enemy with full damage', () => {
@@ -318,7 +379,7 @@ describe('p:missile', () => {
       aim: 'near',
     });
     expect(t.sheet.has['missile.warhead']).toBeFalsy();
-    expect(stat(t, 'missile.hunts')).toBe(2);
+    expect(stat(t, 'missile.hunts')).toBe(modOf('p:missile/seeker-battery', 'missile.hunts'));
     const a = foe(f, 5.5, { hp: 1 }), b = foe(f, 4.5);        // Threat Sorting aims at A (nearest the exit)
     collect(f, 30, () => f.projectiles.length >= 1);
     const first = f.projectiles[0].id;
@@ -356,16 +417,16 @@ describe('s:missile on other primaries', () => {
   test('Pursuit and Second Wind on the Gunner: a bullet whose target died turns to a new enemy, +redirectBonus', () => {
     const plain = killMidFlight('gunner', [], 6.6, 4);
     expect(plain.onB.length).toBeGreaterThan(0);
-    expect(near(plain.onB[0].amount / dmg(plain.t), plain.onB[0].type === 'crit' ? 2 : 1)).toBe(true);
+    expect(near(plain.onB[0].amount / dmg(plain.t), plain.onB[0].type === 'crit' ? stat(plain.t, 'critMult') : 1)).toBe(true);
     const wind = killMidFlight('gunner', ['s:missile/redirect', 's:missile/second-wind'], 6.6, 4);
-    expect(near(wind.onB[0].amount / dmg(wind.t), (wind.onB[0].type === 'crit' ? 2 : 1) * 1.3)).toBe(true);
+    expect(near(wind.onB[0].amount / dmg(wind.t), (wind.onB[0].type === 'crit' ? stat(wind.t, 'critMult') : 1) * (1 + stat(wind.t, 'missile.redirectBonus') / 100))).toBe(true);
   });
 
   test('Pursuit and Second Wind on the Cannon: a shell whose target died is turned from where it lands', () => {
     const plain = killMidFlight('cannon', [], 7.25, 20);
     expect(plain.onB.length).toBeGreaterThan(0);
     const wind = killMidFlight('cannon', ['s:missile/redirect', 's:missile/second-wind'], 7.25, 20);
-    expect(near(wind.onB[0].amount / dmg(wind.t), (wind.onB[0].type === 'crit' ? 2 : 1) * 1.3)).toBe(true);
+    expect(near(wind.onB[0].amount / dmg(wind.t), (wind.onB[0].type === 'crit' ? stat(wind.t, 'critMult') : 1) * (1 + stat(wind.t, 'missile.redirectBonus') / 100))).toBe(true);
   });
 
   test('Overkill Guard on the Gunner and the Cannon: the next attack skips an enemy already doomed', () => {
@@ -386,6 +447,29 @@ describe('s:missile on other primaries', () => {
     expect(c.fires[1].x1).toBeCloseTo(c.b.x, 6);
   });
 
+  test('Pursuit on instant attacks (Arc, Beam): a kill passes missile.overkillPass of the damage beyond it to a new enemy', () => {
+    const run = (weapon: 'arc' | 'beam', nodes: string[]) => {
+      const f = fight();
+      const t = tower(f, weapon, 8, { sec: 'missile', nodes });
+      const a = foe(f, 6.2, { hp: 10 }), b = foe(f, 5.2);
+      const evs = collect(f, 30, () => !a.alive);
+      evs.push(...collect(f, 2));
+      const k = hitsOf(evs, { enemy: a.id, tower: t.id }).find((h) => h.cause === 'attack')!;
+      // the killing hit before the kill took its health: one attack (a beam: one tick, a tenth of a second's damage)
+      const raw = (weapon === 'beam' ? dmg(t) / stat(t, 'rate') : dmg(t)) * (k.type === 'crit' ? stat(t, 'critMult') : 1);
+      const pass = hitsOf(evs, { enemy: b.id, tower: t.id, cause: 'effect', name: 'missile.redirect' });
+      return { t, over: raw - 10, pass };
+    };
+    for (const weapon of ['arc', 'beam'] as const) {
+      const plain = run(weapon, []);
+      expect(plain.pass.length).toBe(1);
+      expect(near(plain.pass[0].amount, plain.over * stat(plain.t, 'missile.overkillPass') / 100, 1e-3)).toBe(true);
+      const full = run(weapon, ['s:missile/redirect', 's:missile/second-wind', 's:missile/guided-impact', 's:missile/overkill-guard']);
+      expect(stat(full.t, 'missile.overkillPass')).toBe(100);
+      expect(near(full.pass[0].amount, full.over * (1 + stat(full.t, 'missile.redirectBonus') / 100), 1e-3)).toBe(true);
+    }
+  });
+
   test('Tracking Mark on the Gunner and the Arc: hits mark; marked enemies take +missile.tagDamage from this tower', () => {
     for (const weapon of ['gunner', 'arc'] as const) {
       const f = fight();
@@ -394,11 +478,11 @@ describe('s:missile on other primaries', () => {
       const evs = collect(f, 120);
       const m = evs.find((x) => x.type === 'mark' && x.name === 'missile.tag')!;
       expect(m.amount).toBeCloseTo(stat(t, 'missile.tagDamage') / 100, 9);
-      expect(m.amount).toBeCloseTo(0.08, 9);
+      expect(m.amount).toBeGreaterThan(0);
       const hs = hitsOf(evs, { enemy: e.id, cause: 'attack' });
       const k = (h: FightEvent) => h.amount / (h.type === 'crit' ? stat(t, 'critMult') : 1);
       expect(near(k(hs[0]), dmg(t))).toBe(true);
-      expect(near(k(hs[hs.length - 1]), dmg(t) * 1.08)).toBe(true);
+      expect(near(k(hs[hs.length - 1]), dmg(t) * (1 + stat(t, 'missile.tagDamage') / 100))).toBe(true);
     }
   });
 
@@ -411,9 +495,8 @@ describe('s:missile on other primaries', () => {
       const a = foe(f, 5.5, { hp: 1 }), b = foe(f, 4.7);
       const evs = collect(f, 30);
       expect(a.alive).toBe(false);
-      const onB = hitsOf(evs, { enemy: b.id, tower: t.id })[0];
+      const onB = hitsOf(evs, { enemy: b.id, tower: t.id, cause: weapon === 'gunner' ? 'attack' : 'repeat' })[0];
       expect(onB).toBeDefined();
-      expect(onB.cause).toBe(weapon === 'gunner' ? 'attack' : 'repeat');
       expect(near(onB.amount / dmg(t), (onB.type === 'crit' ? stat(t, 'critMult') : 1) * stat(t, 'missile.carryDamage') / 100)).toBe(true);
     }
   });
@@ -439,20 +522,32 @@ const P10 = ['p:missile/rapid-racks*3', 'p:missile/heavy-warhead*3', 'p:missile/
 const P10_SWARM = ['p:missile/rapid-racks*3', 'p:missile/pod-missiles', 'p:missile/heavy-warhead*3', 'p:missile/blast-charge*3'];
 
 describe('missile+gunner: Belt-Fed Launcher', () => {
-  test('Reload Surge: when the target dies the next missile+gunner.surge missiles leave at once; the wind-up stays', () => {
+  test('Reload Surge: every kill loads a missile, up to missile+gunner.surge; the next launch fires them with it', () => {
     const f = fight(withShared('gunner.windUp'));
     const t = tower(f, 'missile', 40, {
       sec: 'gunner',
       nodes: [...P10_SWARM, 's:gunner/quick-cycle*3', 's:gunner/wind-up', 'x:missile+gunner/long-belt*2', 'x:missile+gunner/reload-surge'],
-      aim: 'near',
     });
     expect(t.sheet.has['missile+gunner.surge']).toBe(true);
-    const a = foe(f, 4.5, { hp: 1 }); foe(f, 6.0);
-    const evs = collect(f, 120, () => !a.alive);
-    const spin = t.spin;
-    evs.push(...collect(f, 2));
-    expect(evs.filter((e) => e.type === 'fire' && e.cause === 'repeat').length).toBe(stat(t, 'missile+gunner.surge'));
-    expect(t.spin).toBeGreaterThanOrEqual(spin);
+    const max = stat(t, 'missile+gunner.surge');
+    for (let k = 0; k < max + 3; k++) foe(f, 6.0 + 0.05 * k, { hp: 1, off: (k % 3 - 1) * 0.1 });   // one blast kills them all
+    foe(f, 3.0);
+    const evs: FightEvent[] = [];
+    let kills = 0, attacks = 0, firstAfter = -1;
+    for (let i = 0; i < 600 && firstAfter < 0; i++) {
+      f.step();
+      for (const e of f.drainEvents()) {
+        evs.push({ ...e });
+        if (e.type === 'kill' && e.tower === t.id) kills++;
+        if (e.type === 'fire' && e.cause === 'attack') { attacks++; if (kills > 0) firstAfter = e.time; }
+      }
+    }
+    expect(firstAfter).toBeGreaterThan(0);
+    const repeats = evs.filter((e) => e.type === 'fire' && e.cause === 'repeat' && Math.abs(e.time - firstAfter) < 1e-9);
+    expect(kills).toBeGreaterThan(max);
+    expect(repeats.length).toBe(max);                                   // loaded up to the cap, fired at once
+    expect(evs.filter((e) => e.type === 'fire' && e.cause === 'repeat' && e.time < firstAfter).length).toBe(0);
+    void attacks;
   });
 });
 
@@ -533,9 +628,11 @@ describe('missile+railgun: Piercing Pursuit', () => {
     for (let k = 1; k <= passes; k++) expect(ratios.some((r) => near(r, Math.pow(keep, k), 1e-6))).toBe(true);
   });
 
-  test('Rail Launch: pierces every enemy on the line to its target with no loss, no pursuit past it', () => {
+  test('Rail Launch: pierces every enemy on the line to its target losing railgun.passLoss, no pursuit past it', () => {
     const f = fight();
     const t = tower(f, 'missile', 40, { sec: 'railgun', nodes: [...P10, ...S6, 'x:missile+railgun/hardened-nose*2', 'x:missile+railgun/rail-launch'] });
+    expect(t.sheet.has['missile+railgun.pursuit']).toBeFalsy();                // replaced
+    expect(stat(t, 'railgun.passLoss')).toBeGreaterThan(0);
     const target = foe(f, 4.6), mid = foe(f, 4.5, { off: -1 }), side = foe(f, 3.0);
     const evs = collect(f, 60 * 2);
     const ratio = (h: FightEvent) => h.amount / dmg(t) / (h.type === 'crit' ? stat(t, 'critMult') : 1);
@@ -544,7 +641,7 @@ describe('missile+railgun: Piercing Pursuit', () => {
     expect(hm.length).toBeGreaterThan(0);
     expect(ht.length).toBeGreaterThan(0);
     expect(near(ratio(hm[0]), 1)).toBe(true);
-    expect(near(ratio(ht[0]), 1)).toBe(true);                // no damage lost on the way
+    expect(near(ratio(ht[0]), 1 - stat(t, 'railgun.passLoss') / 100)).toBe(true);    // one enemy pierced on the way
     expect(evs.find((e) => e.type === 'explosion')!.x).toBeCloseTo(target.x, 6);
     expect(hitsOf(evs, { enemy: side.id, cause: 'attack' }).length).toBe(0);
   });
@@ -580,34 +677,37 @@ describe('missile+arc: Storm Carrier', () => {
     void a; void o;
   });
 
-  test('Thunderhead: a spark every 0.2 s that jumps 2 more times', () => {
+  test('Thunderhead: sparks come more often and jump more times', () => {
     const f = fight();
     const t = tower(f, 'missile', 40, { sec: 'arc', nodes: [...P10, ...S6, 'x:missile+arc/charged-fuel*2', 'x:missile+arc/thunderhead'] });
-    expect(stat(t, 'missile+arc.sparkEvery')).toBeCloseTo(0.2, 9);
+    const gate = fight();
+    const g = tower(gate, 'missile', 40, { sec: 'arc', nodes: [...P10, ...S6, 'x:missile+arc/charged-fuel*2'] });
+    expect(stat(t, 'missile+arc.sparkEvery')).toBeCloseTo(stat(g, 'missile+arc.sparkEvery') * modOf('x:missile+arc/thunderhead', 'missile+arc.sparkEvery'), 9);
+    expect(stat(t, 'arc.jumps')).toBe(stat(g, 'arc.jumps') + modOf('x:missile+arc/thunderhead', 'arc.jumps'));
     for (const x of [6.1, 5.7, 5.3, 4.9, 4.5, 4.1, 3.7]) foe(f, x);
     const evs = collect(f, 30);
     const fire = evs.find((e) => e.type === 'fire')!;
     const sd = dmg(t) * stat(t, 'missile+arc.sparkDamage') / 100;
     const chain = hitsOf(evs, { cause: 'chain', name: 'missile+arc.storm' });
     const spark = chain.find((h) => near(h.amount, sd))!;
-    expect(spark.time - fire.time).toBeCloseTo(0.2, 1);
+    expect(spark.time - fire.time).toBeCloseTo(stat(t, 'missile+arc.sparkEvery'), 1);
     const jumps = chain.filter((h) => h.time === spark.time && h !== spark);
     expect(jumps.length).toBe(stat(t, 'arc.jumps'));
     for (const j of jumps) expect(near(j.amount, sd * stat(t, 'arc.jumpShare') / 100)).toBe(true);
-    expect(stat(t, 'arc.jumps')).toBe(4);
   });
 
-  test('Relay Warhead: no blast and no sparks; the impact jumps to missile+arc.relayJumps enemies for missile+arc.relayDamage', () => {
+  test('Relay Warhead: no sparks, the blast stays; the impact jumps to missile+arc.relayJumps enemies for missile+arc.relayDamage', () => {
     const f = fight();
     const t = tower(f, 'missile', 40, { sec: 'arc', nodes: [...P10, ...S6, 'x:missile+arc/charged-fuel*2', 'x:missile+arc/relay-warhead'] });
-    expect(t.sheet.has['missile.warhead']).toBeFalsy();
+    expect(t.sheet.has['missile.warhead']).toBe(true);
     expect(t.sheet.has['missile+arc.storm']).toBeFalsy();
     const a = foe(f, 6.5);
-    for (const x of [5.8, 5.1, 4.4, 3.7, 3.0, 2.3]) foe(f, x);
+    for (const x of [5.8, 5.1, 4.4, 3.7, 3.0, 2.3, 1.6, 0.9]) foe(f, x);
     const evs = collect(f, 60);
-    expect(evs.some((e) => e.type === 'explosion')).toBe(false);
+    expect(evs.some((e) => e.type === 'explosion' && e.name === 'missile.warhead')).toBe(true);
+    expect(hitsOf(evs, { name: 'missile+arc.storm' }).length).toBe(0);
     const impact = hitsOf(evs, { enemy: a.id, cause: 'attack' })[0];
-    const chain = hitsOf(evs, { cause: 'chain' }).filter((h) => h.time === impact.time);
+    const chain = hitsOf(evs, { cause: 'chain', name: 'missile+arc.relay' }).filter((h) => h.time === impact.time);
     expect(chain.length).toBe(stat(t, 'missile+arc.relayJumps'));
     for (const c of chain) expect(near(c.amount, dmg(t) * stat(t, 'missile+arc.relayDamage') / 100)).toBe(true);
   });

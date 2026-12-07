@@ -97,7 +97,7 @@ describe('p:railgun: the slug', () => {
     const shot = firstShot(collect(f, 60));
     const hit = col.map((e) => anyHits(shot, e.id));
     const n = s['railgun.pierce'];
-    expect(n).toBe(3);
+    expect(n).toBeLessThan(5);
     for (let k = 0; k < 5; k++) expect(hit[k].length).toBe(k < n ? 1 : 0);
     const armour = 40 * (1 - s['railgun.armorPen'] / 100);
     for (let k = 0; k < n; k++) {
@@ -108,17 +108,19 @@ describe('p:railgun: the slug', () => {
     expect(shot.filter((e) => e.type === 'pierce').length).toBe(n - 1);
   });
 
-  test('Overpenetration: more enemies, less loss (rank 2: 5 enemies, 10% each)', () => {
+  test('Overpenetration: more enemies (railgun.pierce), less loss (railgun.falloff)', () => {
+    const base = build('railgun', { level: 1 }).t.sheet.stats;
     const { f, t } = build('railgun', { level: 4, nodes: ['p:railgun/coil-cycling', ...times(2, 'p:railgun/overpenetration')] });
     const s = t.sheet.stats;
-    expect(s['railgun.pierce']).toBe(5);
-    expect(s['railgun.falloff']).toBe(10);
-    const col = column(f, 6, { gap: 0.35 });
+    const n = s['railgun.pierce'];
+    expect(n).toBeGreaterThan(base['railgun.pierce']);
+    expect(s['railgun.falloff']).toBeLessThan(base['railgun.falloff']);
+    const col = column(f, n + 1, { gap: 0.35 });
     const shot = firstShot(collect(f, 60));
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k <= n; k++) {
       const h = anyHits(shot, col[k].id);
-      expect(h.length).toBe(k < 5 ? 1 : 0);
-      if (h[0]?.type === 'hit') expect(near(h[0].amount, s.damage * Math.pow(0.9, k))).toBe(true);
+      expect(h.length).toBe(k < n ? 1 : 0);
+      if (h[0]?.type === 'hit') expect(near(h[0].amount, s.damage * Math.pow(1 - s['railgun.falloff'] / 100, k))).toBe(true);
     }
   });
 
@@ -146,12 +148,11 @@ describe('p:railgun: the slug', () => {
   test('Sonic Wake: every enemy a shot pierces is slowed by railgun.wakeSlow for railgun.wakeTime', () => {
     const { f, t } = build('railgun', { level: 4, nodes: ['p:railgun/coil-cycling', 'p:railgun/overpenetration', ...times(2, 'p:railgun/sonic-wake')] });
     const s = t.sheet.stats;
-    expect(s['railgun.wakeSlow']).toBe(25);
-    const col = column(f, 4);
+    const col = column(f, s['railgun.pierce']);
     const shot = firstShot(collect(f, 60));
     const slows = shot.filter((e) => e.type === 'slow');
-    expect(slows.length).toBe(4);                           // pierce 4: all four hit and slowed
-    for (const sl of slows) expect(near(sl.amount, 0.25)).toBe(true);
+    expect(slows.length).toBe(col.length);                  // every enemy the slug hits is slowed
+    for (const sl of slows) expect(near(sl.amount, s['railgun.wakeSlow'] / 100)).toBe(true);
     expect(new Set(slows.map((e) => e.enemy))).toEqual(new Set(col.map((e) => e.id)));
     expect(f.enemy(col[0].id)!.status & 2).toBe(2);          // ST_SLOWED
   });
@@ -167,17 +168,19 @@ describe('p:railgun: the slug', () => {
     expect(col[0].d).toBeLessThan(d0[0]);
   });
 
-  test('Shatter: each hit strips railgun.shred of the armour for 4 s, at most 3 times', () => {
+  test('Shatter: each hit strips railgun.shred of the armour and adds railgun.shatterAmp damage taken, up to railgun.shredStacks stacks', () => {
     const { f, t } = build('railgun', { level: 4, nodes: ['p:railgun/dense-slugs', 'p:railgun/tungsten-core', 'p:railgun/shatter'] });
     const s = t.sheet.stats;
     const e = foe(f, TX, 11, { armor: 100 });
     const evs = collect(f, 60 * 3);
-    const hs = anyHits(evs, e.id).slice(0, 6);
-    expect(hs.length).toBe(6);
+    const most = s['railgun.shredStacks'];
+    const hs = anyHits(evs, e.id).slice(0, most + 3);
+    expect(hs.length).toBe(most + 3);
     const ignore = s['railgun.armorPen'] / 100;
     hs.forEach((h, k) => {
-      const raw = h.type === 'crit' ? s.damage * s.critMult : s.damage;
-      expect(near(h.amount, raw - 100 * (1 - Math.min(3, k) * s['railgun.shred'] / 100) * (1 - ignore))).toBe(true);
+      const st = Math.min(most, k);
+      const raw = (h.type === 'crit' ? s.damage * s.critMult : s.damage) * (1 + st * s['railgun.shatterAmp'] / 100);
+      expect(near(h.amount, raw - 100 * (1 - st * s['railgun.shred'] / 100) * (1 - ignore))).toBe(true);
     });
     expect(f.enemy(e.id)!.status & ST_SHREDDED).toBe(ST_SHREDDED);
   });
@@ -194,60 +197,119 @@ describe('p:railgun: the slug', () => {
 });
 
 describe('p:railgun: the rails', () => {
-  test('Twin Rail: every railgun.twinEvery-th shot fires a side line with railgun.sideDamage, alternating sides', () => {
+  /** The side rails start railgun.railGap beside the tower (right: sign +1, left: -1, for a shot straight up the
+   *  column) and cross the main rail at the target: the x of a side rail at height y, for a crossing at (TX, cy). */
+  const railX = (t: TowerView, sign: number, cy: number, y: number) =>
+    TX + sign * units(t.sheet.stats['railgun.railGap']) * (1 - (TY - y) / (TY - cy));
+  /** The target where the rails cross, close to the tower so the rails part fast behind it. */
+  const CY = 12.3;
+  /** Heights up the board where a side rail is clear of the main rail (more than 0.28 tiles beside it). */
+  const BEYOND = [11.1, 10.8, 10.5, 10.2, 9.9];
+
+  test('Twin Rail: every railgun.twinEvery-th shot fires a side rail that crosses the main rail at the target, alternating sides', () => {
     const { f, t } = build('railgun', { level: 3, nodes: ['p:railgun/split-capacitors', 'p:railgun/twin-rail'] });
     const s = t.sheet.stats;
-    expect(s['railgun.twinEvery']).toBe(4);
-    column(f, 2);
-    const right = foe(f, TX + 0.5, 10.6), left = foe(f, TX - 0.5, 10.6);
+    const every = s['railgun.twinEvery'];
+    expect(every).toBeGreaterThan(1);
+    const T = foe(f, TX, CY);
+    const right = foe(f, railX(t, 1, CY, 10.5), 10.5), left = foe(f, railX(t, -1, CY, 10.5), 10.5);
     const evs = collect(f, 60 * 6);
     const shots = fires(evs).length;
+    const twins = Math.floor(shots / every);
+    expect(twins).toBeGreaterThan(1);
+    // the target is hit by the main rail of every shot and by every twin rail (they cross on it)
+    expect(anyHits(evs, T.id).length).toBe(shots + twins);
     const side = [...anyHits(evs, right.id), ...anyHits(evs, left.id)];
-    expect(side.length).toBe(Math.floor(shots / 4));
+    expect(side.length).toBe(twins);
     expect(anyHits(evs, right.id).length).toBeGreaterThan(0);
     expect(anyHits(evs, left.id).length).toBeGreaterThan(0);
-    for (const h of side.filter((e) => e.type === 'hit')) expect(near(h.amount, s.damage * s['railgun.sideDamage'] / 100)).toBe(true);
+    // behind the target: the twin rail's second enemy, after one loss
+    for (const h of side.filter((e) => e.type === 'hit')) expect(near(h.amount, s.damage * s['railgun.sideDamage'] / 100 * (1 - s['railgun.falloff'] / 100))).toBe(true);
   });
 
-  test('Wide Gauge: side lines turn outward by railgun.splay', () => {
+  test('Wide Gauge: side rails hit railgun.sidePierce more enemies than the main rail', () => {
     const { f, t } = build('railgun', { level: 6, nodes: ['p:railgun/split-capacitors', ...times(2, 'p:railgun/twin-rail'), ...times(2, 'p:railgun/wide-gauge')] });
-    const a = t.sheet.stats['railgun.splay'] * Math.PI / 180;
-    expect(t.sheet.stats['railgun.splay']).toBe(15);
-    column(f, 1, { y0: 11.5 });
-    const dist = 3.2;                                        // up a side rail turned outward, `dist` tiles from its start
-    const splayed = [1, -1].map((sg) => foe(f, TX + sg * (0.5 + Math.sin(a) * dist), TY - Math.cos(a) * dist));
-    const straight = [1, -1].map((sg) => foe(f, TX + sg * 0.5, TY - dist));
-    const evs = collect(f, 60 * 6);
-    for (const e of splayed) expect(anyHits(evs, e.id).length).toBeGreaterThan(0);
-    for (const e of straight) expect(anyHits(evs, e.id).length).toBe(0);
+    const s = t.sheet.stats;
+    const extra = s['railgun.sidePierce'];
+    expect(extra).toBeGreaterThan(0);
+    foe(f, TX, CY);
+    // a row of enemies on the right side rail behind the target (the first twin rail goes right)
+    const row = BEYOND.map((y) => foe(f, railX(t, 1, CY, y), y));
+    const evs = collect(f, 60 * 3);
+    const hitRow = row.filter((e) => anyHits(evs, e.id).length > 0).length;
+    expect(hitRow).toBe(Math.min(row.length, s['railgun.pierce'] + extra - 1));   // the target is the rail's first
+    expect(hitRow).toBeGreaterThan(s['railgun.pierce'] - 1);                     // more than a main rail would
   });
 
-  test('Lattice Lines: an enemy two lines of the same shot hit takes railgun.latticeBonus more from each', () => {
+  test('Lattice Lines: the target, where the rails cross, takes railgun.latticeBonus more from each rail', () => {
     const { f, t } = build('railgun', { level: 7, nodes: [...times(3, 'p:railgun/split-capacitors'), ...times(2, 'p:railgun/twin-rail'), 'p:railgun/lattice-lines'] });
     const s = t.sheet.stats;
-    const champ = foe(f, TX + 0.25, 11, { kind: 'champion' });   // wide: on the main rail and the right side rail
+    const T = foe(f, TX, 11);                                // an ordinary small enemy: the rails cross on it
     const evs = collect(f, 60 * 4);
-    const hs = plain(evs, champ.id);
+    const amounts = plain(evs, T.id).map((h) => h.amount);
     const bonus = 1 + s['railgun.latticeBonus'] / 100;
-    const amounts = hs.map((h) => h.amount);
     expect(amounts.some((v) => near(v, s.damage * bonus))).toBe(true);
     expect(amounts.some((v) => near(v, s.damage * s['railgun.sideDamage'] / 100 * bonus))).toBe(true);
-    expect(amounts.some((v) => near(v, s.damage))).toBe(true);   // shots without a twin line: no bonus
+    expect(amounts.some((v) => near(v, s.damage))).toBe(true);   // shots without a twin rail: no bonus
   });
 
-  test('Multi-Rail: every shot fires railgun.lines parallel lines; side lines deal railgun.sideDamage', () => {
-    const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/split-capacitors'), ...times(3, 'p:railgun/charged-rails'), 'p:railgun/lattice-lines', 'p:railgun/multi-rail'] });
+  const MULTI = [...times(3, 'p:railgun/split-capacitors'), ...times(3, 'p:railgun/charged-rails'), 'p:railgun/lattice-lines'];
+
+  test('Multi-Rail: railgun.lines rails cross at the target; behind it each side rail hits its own enemies', () => {
+    const { f, t } = build('railgun', { level: 13, nodes: [...MULTI, 'p:railgun/multi-rail'] });
     const s = t.sheet.stats;
-    expect(s['railgun.lines']).toBe(3);
-    const mid = column(f, 2);
-    const right = column(f, 2, { x: TX + 0.5 }), left = column(f, 2, { x: TX - 0.5 });
+    const lines = s['railgun.lines'];
+    expect(lines).toBeGreaterThan(1);
+    const share = (s['railgun.volley'] - 1) / (lines - 1);
+    expect(near(share, s['railgun.sideDamage'] / 100)).toBe(true);   // the two rows of the sheet agree
+    const T = foe(f, TX, CY);
+    const sides = [1, -1].map((sg) => foe(f, railX(t, sg, CY, 10.5), 10.5));
     const shot = firstShot(collect(f, 60));
-    for (const e of mid) expect(anyHits(shot, e.id).length).toBe(1);
-    for (const e of [...right, ...left]) {
+    expect(anyHits(shot, T.id).length).toBe(lines);         // every rail goes through the target
+    const bonus = 1 + s['railgun.latticeBonus'] / 100;
+    const onT = plain(shot, T.id).map((h) => h.amount);
+    // the target took the main rail and every side rail, each with the crossed-rail bonus
+    expect(near(onT.reduce((a, b) => a + b, 0), s.damage * bonus * (1 + share * (lines - 1)), 1e-4) || onT.length < lines).toBe(true);
+    for (const e of sides.slice(0, lines - 1)) {
       const h = anyHits(shot, e.id);
       expect(h.length).toBe(1);
-      if (h[0].type === 'hit') expect(near(h[0].amount, s.damage * s['railgun.sideDamage'] / 100 * (e === right[0] || e === left[0] ? 1 : 1 - s['railgun.falloff'] / 100))).toBe(true);
+      if (h[0].type === 'hit') expect(near(h[0].amount, s.damage * share * (1 - s['railgun.falloff'] / 100))).toBe(true);
     }
+  });
+
+  test('Multi-Rail: each side rail\'s fire event starts beside the tower and ends at the rail\'s real end, through the target', () => {
+    const { f, t } = build('railgun', { level: 13, nodes: [...MULTI, 'p:railgun/multi-rail'] });
+    const T = foe(f, TX, 11);
+    const shot = firstShot(collect(f, 60));
+    const side = shot.filter((e) => e.type === 'fire' && e.name === 'railgun.side');
+    expect(side.length).toBe(t.sheet.stats['railgun.lines'] - 1);
+    const R = units(t.sheet.stats.range);
+    for (const e of side) {
+      expect(e.r).toBe(1);
+      expect(near(Math.hypot(e.x - TX, e.y - TY), units(t.sheet.stats['railgun.railGap']), 1e-3)).toBe(true);
+      expect(near(Math.hypot(e.x1 - e.x, e.y1 - e.y), R, 1e-3)).toBe(true);
+      // the target lies on the segment
+      const ux = (e.x1 - e.x) / R, uy = (e.y1 - e.y) / R;
+      const along = (T.x - e.x) * ux + (T.y - e.y) * uy, across = Math.abs((T.x - e.x) * uy - (T.y - e.y) * ux);
+      expect(along > 0 && along < R).toBe(true);
+      expect(across).toBeLessThan(1e-3);
+    }
+  });
+
+  test('Multi-Rail on the sheet: direct DPS does not fall; the rails, the damage per rail and the total on the target are rows', () => {
+    const before = build('railgun', { level: 13, nodes: MULTI }).t.sheet;
+    const after = build('railgun', { level: 13, nodes: [...MULTI, 'p:railgun/multi-rail'] }).t.sheet;
+    expect(after.stats.dps).toBeGreaterThanOrEqual(before.stats.dps);
+    const m = after.mechanics.find((x) => x.def.id === 'railgun.multiRail')!;
+    const ids = m.lines.map((l) => l.id);
+    for (const id of ['railgun.lines', 'railgun.volley', 'railgun.sideDamage']) expect(ids).toContain(id);
+    for (const l of m.lines) expect(l.conditional).toBe(true);
+    const s = after.stats;
+    expect(near(s['railgun.volley'], 1 + (s['railgun.lines'] - 1) * s['railgun.sideDamage'] / 100)).toBe(true);
+    expect(m.text).not.toMatch(/\{/);
+    // Rail Sync keeps the total in step with the side rails
+    const sync = build('railgun', { level: 17, nodes: [...MULTI, 'p:railgun/multi-rail', 'p:railgun/twin-rail', ...times(3, 'p:railgun/rail-sync')] }).t.sheet.stats;
+    expect(near(sync['railgun.volley'], 1 + (sync['railgun.lines'] - 1) * sync['railgun.sideDamage'] / 100)).toBe(true);
   });
 });
 
@@ -255,12 +317,11 @@ describe('p:railgun: the keystones of the paths', () => {
   test('Hypervelocity: up to railgun.pierce enemies (capped by the core) take the full hit', () => {
     const { f, t } = build('railgun', { level: 13, nodes: [...times(3, 'p:railgun/coil-cycling'), ...times(3, 'p:railgun/long-rails'), ...times(2, 'p:railgun/overpenetration'), 'p:railgun/hypervelocity'] });
     const s = t.sheet.stats;
-    expect(s['railgun.pierce']).toBe(15);
     expect(s['railgun.falloff']).toBe(0);
     const col = column(f, 14, { y0: 11.4, gap: 0.27 });
     const shot = firstShot(collect(f, 60));
     const hit = col.filter((e) => anyHits(shot, e.id).length > 0);
-    expect(hit.length).toBe(1 + LIMITS.pierce);
+    expect(hit.length).toBe(Math.min(col.length, s['railgun.pierce'], 1 + LIMITS.pierce));
     for (const h of plain(shot)) expect(near(h.amount, s.damage)).toBe(true);
   });
 
@@ -305,11 +366,13 @@ describe('s:railgun: the lent piercing on other primaries', () => {
   test('Hardened Tips and Deep Penetration: more enemies, less loss (gunner)', () => {
     const { f, t } = build('gunner', { level: 12, secondary: 'railgun', nodes: [...times(3, 's:railgun/hardened-tips'), ...times(2, 's:railgun/deep-penetration')] });
     const s = t.sheet.stats;
-    expect(s['railgun.passes']).toBe(3);
-    expect(s['railgun.passLoss']).toBe(15);
-    const col = column(f, 5, { gap: 0.3 });
+    const plainS = build('gunner', { secondary: 'railgun' }).t.sheet.stats;
+    expect(s['railgun.passes']).toBeGreaterThan(plainS['railgun.passes']);
+    expect(s['railgun.passLoss']).toBeLessThan(plainS['railgun.passLoss']);
+    const n = s['railgun.passes'];
+    const col = column(f, n + 2, { gap: 0.3 });
     const evs = collect(f, 60);
-    for (let k = 0; k < 5; k++) expect(anyHits(evs, col[k].id).length > 0).toBe(k < 4);
+    for (let k = 0; k < n + 2; k++) expect(anyHits(evs, col[k].id).length > 0).toBe(k <= n);
   });
 
   for (const w of ['gunner', 'beam'] as WeaponId[]) {
@@ -350,16 +413,17 @@ describe('s:railgun: the lent piercing on other primaries', () => {
     });
   }
 
-  test('Lancing Line (keystone, gunner): railgun.passes more enemies with no loss; damage -15%', () => {
+  test('Lancing Line (keystone, gunner): railgun.passes more enemies with no loss; Hardened Tips then add railgun.tipBonus damage', () => {
     const { f, t } = build('gunner', { level: 12, secondary: 'railgun', nodes: [...times(3, 's:railgun/hardened-tips'), 's:railgun/deep-penetration', 's:railgun/lancing-line'] });
     const s = t.sheet.stats;
     expect(s['railgun.passLoss']).toBe(0);
+    expect(s['railgun.tipBonus']).toBeGreaterThan(0);
     const col = column(f, 6, { y0: 11, gap: 0.3 });
     const evs = collect(f, 30);
     for (const e of col) {
       const h = plain(evs, e.id);
       expect(h.length).toBeGreaterThan(0);
-      expect(near(h[0].amount, s.damage)).toBe(true);
+      expect(near(h[0].amount, s.damage * (1 + s['railgun.tipBonus'] / 100))).toBe(true);
     }
   });
 
@@ -509,32 +573,34 @@ describe('railgun+missile: Seeking Slug', () => {
     expect(first!.enemy).toBe(tough.id);
   });
 
-  test('Hunting Slug (keystone): turns after every enemy, up to missile.redirects', () => {
+  /** Nine enemies, each nearest the one before (the first in the column): the path a seeking slug follows. */
+  const ZIG: [number, number][] = [[TX, 11], [2.2, 10.9], [2.4, 10.2], [1.7, 9.9], [1.2, 9.4], [1.9, 9.0], [2.5, 8.6], [1.9, 8.1], [1.3, 7.7]];
+
+  test('Hunting Slug (keystone): the slug hits railgun.pierce enemies, turning after every one', () => {
     const { f, t } = keystone('missile', 'x:railgun+missile/hunting-slug');
     const s = t.sheet.stats;
-    expect(s['missile.redirects']).toBeGreaterThanOrEqual(11);
-    const zig = [foe(f, TX, 11), foe(f, 2.2, 10.9), foe(f, 2.4, 10.2), foe(f, 1.7, 9.9)];   // each nearest the one before
-    const evs = collect(f, 30);
-    const order = evs.filter((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'attack').map((e) => e.enemy);
+    expect(s['missile.redirects']).toBeGreaterThanOrEqual(s['railgun.pierce'] - 1);   // a turn after every enemy
+    const zig = ZIG.map(([x, y]) => foe(f, x, y));
+    const shot = firstShot(collect(f, 30));
+    const order = shot.filter((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'attack').map((e) => e.enemy);
     const n = Math.min(zig.length, s['railgun.pierce']);
-    expect(order.slice(0, n)).toEqual(zig.slice(0, n).map((e) => e.id));
+    expect(n).toBeGreaterThan(3);
+    expect(order).toEqual(zig.slice(0, n).map((e) => e.id));
   });
 
-  test('Kill Chain (keystone): a kill gives the slug one more enemy and its lost damage back', () => {
+  test('Kill Chain (keystone): a kill gives the slug railgun+missile.killPierce more enemies and its lost damage back', () => {
     const { f, t } = keystone('missile', 'x:railgun+missile/kill-chain');
     const s = t.sheet.stats;
-    expect(s['railgun.pierce']).toBe(2);
-    const T = foe(f, TX, 11, { hp: 1 });
-    const A = foe(f, 2.3, 10.8);
-    const B = foe(f, 3.0, 10.5);
-    const evs = collect(f, 10);
-    const a = anyHits(evs, A.id)[0], b = anyHits(evs, B.id)[0];
-    expect(a).toBeDefined();
-    expect(b).toBeDefined();                                  // a third enemy for a slug of two
-    const loss = 1 - s['railgun.falloff'] / 100;
+    const more = s['railgun+missile.killPierce'];
+    expect(more).toBeGreaterThan(0);
+    const zig = ZIG.map(([x, y], k) => foe(f, x, y, { hp: k === 0 ? 1 : 1e9 }));   // the first dies at once
+    const shot = firstShot(collect(f, 30));
+    const hits = shot.filter((e) => (e.type === 'hit' || e.type === 'crit') && e.cause === 'attack');
+    const n = Math.min(zig.length, s['railgun.pierce'] + more);
+    expect(hits.map((e) => e.enemy)).toEqual(zig.slice(0, n).map((e) => e.id));
+    const a = hits[1];
     expect(near(a.amount, a.type === 'crit' ? s.damage * s.critMult : s.damage)).toBe(true);   // damage back
-    expect(near(b.amount, (b.type === 'crit' ? s.critMult : 1) * s.damage * loss)).toBe(true);
-    expect(f.enemy(T.id)).toBe(null);
+    expect(f.enemy(zig[0].id)).toBe(null);
   });
 
   test('Return Run (keystone): at the end the slug flies its path back and hits everything on it again', () => {
@@ -595,10 +661,11 @@ describe('railgun+gunner: Rail Burst', () => {
     }
   });
 
-  test('Stitch Line (keystone): the slugs of a burst step across a band 4 wide; a lone enemy takes one slug a burst', () => {
+  test('Stitch Line (keystone): the slugs of a burst step across a band railgun+gunner.stitchBand wide; a lone enemy takes one slug a burst', () => {
     const { f, t } = keystone('gunner', 'x:railgun+gunner/stitch-line');
+    const half = units(t.sheet.stats['railgun+gunner.stitchBand']) / 2;
     const [e] = column(f, 1, { y0: 11 });
-    const right = foe(f, TX + 0.5, 11), left = foe(f, TX - 0.5, 11);
+    const right = foe(f, TX + half, 11), left = foe(f, TX - half, 11);
     const evs = collect(f, 60 * 3);
     const n = fires(evs).length;
     expect(Math.abs(anyHits(evs, e.id).length - n / 3)).toBeLessThanOrEqual(1);
@@ -703,18 +770,18 @@ describe('railgun+cannon: Detonator Slug', () => {
     expect(plain(shot, col[2].id).some((h) => h.cause === 'explosion')).toBe(true);   // the charge is inside it
   });
 
-  test('Concussion Line (keystone): every explosion stuns for cannon.concussion; explosion damage -40%', () => {
+  test('Concussion Line (keystone): every explosion stuns for cannon.concussion, with the cut cannon.payload', () => {
     // the stun is the Cannon mastery's Concussion (stand-in: it stuns in every explosion of a '<weapon>+cannon.' name)
     const CONCUSSION_STANDIN = defineMechanic({ id: 'cannon.concussion', listens: ['explosion'], hooks: { hit(ctx, hit) { if (/^[a-z]+\+cannon\./.test(hit.name)) ctx.stun(hit.enemy, ctx.stat('cannon.concussion')); } } });
     const { f, t } = keystone('cannon', 'x:railgun+cannon/concussion-line', { extra: [CONCUSSION_STANDIN] });
     const s = t.sheet.stats;
-    expect(s['cannon.concussion']).toBe(0.4);
+    expect(s['cannon.concussion']).toBeGreaterThan(0);
     column(f, 2, { gap: 0.6 });
     const beside = foe(f, TX + 0.35, 10.7);
     const shot = firstShot(collect(f, 60));
     const stuns = shot.filter((e) => e.type === 'stun' && e.enemy === beside.id);
     expect(stuns.length).toBe(1);
-    expect(near(stuns[0].amount, 0.4)).toBe(true);
+    expect(near(stuns[0].amount, s['cannon.concussion'])).toBe(true);
     for (const e of blasts(shot, 'railgun+cannon.detonate')) expect(near(e.amount, s.damage * s['cannon.payload'] / 100)).toBe(true);
   });
 });
@@ -807,7 +874,7 @@ describe('registry', () => {
     const sources = readdirSync(dir).filter((n) => n.endsWith('.ts')).map((n) => readFileSync(join(dir, n), 'utf8'));
     const cov = coverage(RAILGUN, sources);
     const mine = cov.mechanics.filter((m) => m.id.startsWith('railgun.') || m.id.startsWith('railgun+'));
-    expect(mine.length).toBe(42);
+    expect(mine.length).toBe(43);
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
     expect(cov.unknown).toEqual([]);
     expect(cov.unreadStats.filter((id) => id.startsWith('railgun.') || id.startsWith('railgun+'))).toEqual([]);

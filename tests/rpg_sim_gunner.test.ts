@@ -9,10 +9,39 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { NodeId, WeaponId } from '../src/rpg/contract';
+import type { Mod, NodeDef, NodeId, StatDef, WeaponId } from '../src/rpg/contract';
+import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { coverage, createTestFight, units, type EnemyView, type FightEvent, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { ALL_MECHANICS } from '../src/rpg/sim/mechanics';
 import { MECHANICS as GUNNER } from '../src/rpg/sim/mechanics/gunner';
+
+/* ------------------------------------------------------------------ the data (tests read balance numbers here) */
+
+const ALL_NODES: NodeDef[] = [
+  ...Object.values(WEAPONS).flatMap((w) => [...w.primary, ...w.secondary.nodes]),
+  ...Object.values(PAIRS).flatMap((p) => p?.nodes ?? []),
+];
+const ALL_STATS: StatDef[] = [
+  ...Object.values(WEAPONS).flatMap((w) => [...w.stats, ...w.secondary.stats]),
+  ...Object.values(PAIRS).flatMap((p) => p?.stats ?? []),
+];
+/** The value of `stat`'s modifier of `op` that `node` carries at `rank` (default its last rank): the number a
+ *  test checks, read from the data so that a balance pass never has to touch a test. */
+function modOf(node: NodeId, stat: string, op: Mod['op'] = 'add', rank?: number): number {
+  const n = ALL_NODES.find((x) => x.id === node);
+  if (!n) throw new Error(`no node ${node}`);
+  const m = n.ranks[(rank ?? n.ranks.length) - 1].mods?.find((x) => x.stat === stat && x.op === op);
+  if (!m) throw new Error(`${node} rank ${rank ?? n.ranks.length} has no ${op} ${stat}`);
+  return m.value;
+}
+/** A stat's own base (StatDef.base), or a weapon's base value. */
+function baseOf(stat: string, weapon: WeaponId = 'gunner'): number {
+  const d = ALL_STATS.find((x) => x.id === stat);
+  if (d?.base !== undefined) return d.base;
+  const b = WEAPONS[weapon].base[stat];
+  if (b === undefined) throw new Error(`no base for ${stat}`);
+  return b;
+}
 
 /* ------------------------------------------------------------------ the bench */
 
@@ -79,7 +108,9 @@ describe('coverage', () => {
     const sources = readdirSync(dir).filter((n) => n.endsWith('.ts')).map((n) => readFileSync(join(dir, n), 'utf8'));
     const cov = coverage(GUNNER, sources);
     const mine = cov.mechanics.filter((m) => m.id.startsWith('gunner.') || m.id.startsWith('gunner+'));
-    expect(mine.length).toBe(40);
+    const declared = new Set([...WEAPONS.gunner.mechanics, ...WEAPONS.gunner.secondary.mechanics,
+      ...Object.values(PAIRS).filter((p) => p?.primary === 'gunner').flatMap((p) => p!.mechanics)].map((m) => m.id));
+    expect(mine.length).toBe(declared.size);
     expect(mine.filter((m) => !m.implemented).map((m) => m.id)).toEqual([]);
     expect(cov.unknown).toEqual([]);
     expect(cov.unreadStats.filter((s) => s.startsWith('gunner.') || s.startsWith('gunner+'))).toEqual([]);
@@ -107,10 +138,37 @@ describe('p:gunner', () => {
     expect(t.spin).toBeCloseTo(1 - (110 / 60 - 1) / s['gunner.spinTime'], 1);
   });
 
-  test('Gatling: spin-up even without the Spin-Up node, 50 points higher', () => {
+  test('Gatling: spin-up even without the Spin-Up node, spinMax points higher', () => {
     const { t } = bench({ nodes: [...P10_RAPID.slice(0, 2), 'p:gunner/twin-feed', 'p:gunner/gatling'] });
     expect(t.sheet.has['gunner.spinUp']).toBe(true);
-    expect(t.sheet.stats['gunner.spinMax']).toBe(100);
+    expect(t.sheet.stats['gunner.spinMax']).toBe(modOf('p:gunner/spin-up', 'gunner.spinMax') + modOf('p:gunner/gatling', 'gunner.spinMax'));
+    const alone = bench({ nodes: [['p:gunner/fire-rate', 3], 'p:gunner/twin-feed', 'p:gunner/ricochet', 'p:gunner/gatling'] });
+    expect(alone.t.sheet.has['gunner.spinUp']).toBe(true);
+    expect(alone.s['gunner.spinMax']).toBe(modOf('p:gunner/gatling', 'gunner.spinMax'));
+  });
+
+  test('Gatling: glancing fire ricochets after every hit with glanceShare of the damage, never off armour', () => {
+    const nodes: Buy[] = [['p:gunner/fire-rate', 3], 'p:gunner/twin-feed', 'p:gunner/ricochet', 'p:gunner/gatling'];
+    const { f, t, s } = bench({ nodes });
+    expect(t.sheet.has['gunner.glance'] && t.sheet.has['gunner.ricochet']).toBe(true);
+    expect(s['gunner.ricochets']).toBe(modOf('p:gunner/ricochet', 'gunner.ricochets', 'add', 1) + modOf('p:gunner/gatling', 'gunner.ricochets'));
+    const share = s['gunner.glanceShare'] / 100;
+    const target = foe(f, 7);
+    const side = foe(f, 7 - units(s['gunner.ricochetReach']) * 0.5);   // within reach, never the target ('first')
+    const evs = collect(f, 60 * 2);
+    expect(t.target).toBe(target.id);
+    const glanced = hitsOn(evs, side.id).filter((x) => x.type === 'hit');
+    expect(glanced.length).toBeGreaterThan(10);
+    expect(glanced.some((x) => close(x.amount, s.damage * share))).toBe(true);
+    // an armoured target: no bullet flies on from it, and its hits are lowered by the Gatling's armour malus
+    const g = bench({ nodes });
+    const plate = foe(g.f, 7, { armor: 1 });
+    const beside = foe(g.f, 7 - units(s['gunner.ricochetReach']) * 0.5);
+    const evs2 = collect(g.f, 60 * 2);
+    expect(hitsOn(evs2, beside.id).length).toBe(0);
+    const h = hitsOn(evs2, plate.id).find((x) => x.type === 'hit')!;
+    expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 1, 6);
+    expect(s['gunner.apDamage']).toBe(modOf('p:gunner/gatling', 'gunner.apDamage'));
   });
 
   test('Twin Feed: every twinEvery-th shot fires a second bullet at the same target', () => {
@@ -144,13 +202,34 @@ describe('p:gunner', () => {
     expect(run(false).after.length).toBe(0);
   });
 
-  test('Armour-Piercing Rounds: shots ignore armorPen of the armour', () => {
+  test('Ricochet: a bullet whose target died in flight (another tower) turns to the nearest enemy within reach', () => {
+    const turned = (withRicochet: boolean) => {
+      const nodes: Buy[] = [['p:gunner/fire-rate', 2], 'p:gunner/twin-feed'];
+      if (withRicochet) nodes.push('p:gunner/ricochet');
+      const { f, t, s } = bench({ nodes });
+      const a = foe(f, 7);
+      const b = foe(f, 7 - units(s['gunner.ricochetReach']) * 0.6);
+      for (let k = 0; k < 60 && !f.drainEvents().some((x) => x.type === 'fire'); k++) f.step();
+      expect(f.projectiles.length).toBe(1);
+      (a as { alive: boolean }).alive = false;             // killed by someone else before the bullet lands
+      f.sell(t.id);
+      return hitsOn(collect(f, 60), b.id).length;
+    };
+    expect(turned(true)).toBe(1);
+    expect(turned(false)).toBe(0);
+  });
+
+  test('Armour-Piercing Rounds: shots ignore armorPen of the armour and deal +apDamage to armoured enemies', () => {
     const { f, s } = bench({ nodes: ['p:gunner/heavy-calibre', ['p:gunner/ap-rounds', 2]] });
-    expect(s['gunner.armorPen']).toBe(50);
+    expect(s['gunner.armorPen']).toBe(modOf('p:gunner/ap-rounds', 'gunner.armorPen'));
+    expect(s['gunner.apDamage']).toBe(modOf('p:gunner/ap-rounds', 'gunner.apDamage'));
     const e = foe(f, 7, { armor: 20 });
     const plain = hitsOn(collect(f, 60 * 2), e.id).filter((x) => x.type === 'hit');
     expect(plain.length).toBeGreaterThan(5);
-    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage - 20 * (1 - s['gunner.armorPen'] / 100), 6);
+    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 20 * (1 - s['gunner.armorPen'] / 100), 6);
+    const { f: g, s: s2 } = bench({ nodes: ['p:gunner/heavy-calibre', ['p:gunner/ap-rounds', 2]] });
+    const bare = foe(g, 7);                                // no armour: no bonus
+    for (const h of hitsOn(collect(g, 60), bare.id).filter((x) => x.type === 'hit')) expect(h.amount).toBeCloseTo(s2.damage, 6);
   });
 
   test('Stun Rounds: every staggerEvery-th hit on the same enemy stuns it for staggerTime', () => {
@@ -164,21 +243,34 @@ describe('p:gunner', () => {
     expect(stuns[0].time).toBe(hits[n - 1].time);          // the Nth hit stuns
     expect(stuns[0].amount).toBeCloseTo(s['gunner.staggerTime'], 6);
     expect(stuns.length).toBeLessThanOrEqual(Math.floor(hits.length / n));
+    // while it is stunned it takes +staggerAmp from this tower; before the first stun, plain damage
+    const t0 = stuns[0].time, t1 = t0 + stuns[0].amount;
+    const during = hits.filter((x) => x.type === 'hit' && x.time > t0 + 1e-9 && x.time < t1 - 1e-9);
+    expect(during.length).toBeGreaterThan(0);
+    for (const h of during) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.staggerAmp'] / 100), 6);
+    for (const h of hits.filter((x) => x.type === 'hit' && x.time < t0)) expect(h.amount).toBeCloseTo(s.damage, 6);
+    expect(s['gunner.staggerAmp']).toBe(baseOf('gunner.staggerAmp'));
   });
 
-  test('Autocannon: every 4th hit stuns and shots ignore 40% more armour', () => {
+  test('Autocannon: stuns more often and longer, stunned enemies take more, shots ignore more armour', () => {
     const { f, t, s } = bench({ nodes: [['p:gunner/heavy-calibre', 3], ['p:gunner/ap-rounds', 2], 'p:gunner/stagger', 'p:gunner/autocannon'] });
+    const A = 'p:gunner/autocannon';
     expect(t.sheet.has['gunner.stagger'] && t.sheet.has['gunner.armorPen']).toBe(true);
-    expect(s['gunner.staggerEvery']).toBe(4);
+    expect(s['gunner.staggerEvery']).toBe(baseOf('gunner.staggerEvery') + modOf(A, 'gunner.staggerEvery'));
+    expect(s['gunner.staggerTime']).toBeCloseTo(baseOf('gunner.staggerTime') + modOf(A, 'gunner.staggerTime'), 9);
+    expect(s['gunner.staggerAmp']).toBe(baseOf('gunner.staggerAmp') + modOf(A, 'gunner.staggerAmp'));
+    expect(s['gunner.armorPen']).toBe(modOf('p:gunner/ap-rounds', 'gunner.armorPen') + modOf(A, 'gunner.armorPen'));
     const e = foe(f, 7, { armor: 30 });
     const evs = collect(f, 60 * 4);
     const hits = hitsOn(evs, e.id);
-    expect(evs.find((x) => x.type === 'stun' && x.enemy === e.id)!.time).toBe(hits[3].time);
+    const stun = evs.find((x) => x.type === 'stun' && x.enemy === e.id)!;
+    expect(stun.time).toBe(hits[s['gunner.staggerEvery'] - 1].time);
+    expect(stun.amount).toBeCloseTo(s['gunner.staggerTime'], 6);
     const plain = hits.find((x) => x.type === 'hit')!;
-    expect(plain.amount).toBeCloseTo(s.damage - 30 * (1 - s['gunner.armorPen'] / 100), 6);
+    expect(plain.amount).toBeCloseTo(s.damage * (1 + s['gunner.apDamage'] / 100) - 30 * (1 - s['gunner.armorPen'] / 100), 6);
   });
 
-  test('Shredder: each hit strips shred of the armour for 3 s, up to shredMax', () => {
+  test('Shredder: each hit on an armoured enemy strips shred of its armour for shredTime, up to shredMax, and exposes it as much', () => {
     const { f, s } = bench({ nodes: ['p:gunner/heavy-calibre', 'p:gunner/stagger', 'p:gunner/shredder'] });
     const e = foe(f, 7, { armor: 30 });
     const evs = collect(f, 60 * 4);
@@ -187,8 +279,17 @@ describe('p:gunner', () => {
     expect(marks[0]).toBeCloseTo(step, 9);
     expect(marks[1]).toBeCloseTo(2 * step, 9);
     expect(Math.max(...marks)).toBeCloseTo(max, 9);
+    // at full shred: armour x (1 - max) and +max damage taken (plus Stun Rounds' bonus while it is stunned)
+    const amp = (h: FightEvent) => evs.some((x) => x.type === 'stun' && x.enemy === e.id && h.time > x.time + 1e-9 && h.time < x.time + x.amount - 1e-9) ? s['gunner.staggerAmp'] / 100 : 0;
     const last = hitsOn(evs, e.id).filter((x) => x.type === 'hit').pop()!;
-    expect(last.amount).toBeCloseTo(s.damage - 30 * (1 - max), 6);
+    expect(last.amount).toBeCloseTo(s.damage * (1 + max + amp(last)) - 30 * (1 - max), 6);
+    expect(f.enemy(e.id)!.status & 16).toBe(16);           // ST_EXPOSED: from every tower
+    // an enemy without armour is neither shredded nor exposed
+    const { f: h } = bench({ nodes: ['p:gunner/heavy-calibre', 'p:gunner/stagger', 'p:gunner/shredder'] });
+    const bare = foe(h, 7);
+    const evs3 = collect(h, 60 * 2);
+    expect(evs3.some((x) => x.type === 'mark' && x.name === 'gunner.shred' && x.enemy === bare.id)).toBe(false);
+    expect(h.enemy(bare.id)!.status & 48).toBe(0);
     // 3 s after the last hit the shred is gone: a fresh tower's first hit meets the full armour
     const { f: g, s: s2 } = bench({ nodes: ['p:gunner/heavy-calibre', 'p:gunner/stagger', 'p:gunner/shredder'] });
     const e2 = foe(g, 7, { armor: 30 });
@@ -203,7 +304,7 @@ describe('p:gunner', () => {
     for (const ranks of [1, 2]) {
       const { f, s } = bench({ nodes: ['p:gunner/extended-barrel', ['p:gunner/weak-point', ranks]] });
       const n = s['gunner.weakEvery'];
-      expect(n).toBe(ranks === 1 ? 6 : 4);
+      expect(n).toBe(baseOf('gunner.weakEvery') + (ranks === 1 ? 0 : modOf('p:gunner/weak-point', 'gunner.weakEvery', 'add', 2)));
       const e = foe(f, 7);
       const hits = hitsOn(collect(f, 60 * 5), e.id);
       for (let k = n - 1; k < hits.length; k += n) expect(hits[k].type).toBe('crit');
@@ -232,6 +333,20 @@ describe('p:gunner', () => {
     expect(t.target).toBe(b.id);
     expect(hitsOn(second, b.id)[0].type).toBe('crit');
   });
+
+  test('Big Game (Sniper): hits on champions and bosses deal +bossDamage', () => {
+    const { f, t, s } = bench({ nodes: [['p:gunner/extended-barrel', 3], ['p:gunner/optics', 3], 'p:gunner/weak-point', 'p:gunner/sniper'] });
+    expect(t.sheet.has['gunner.bigGame']).toBe(true);
+    expect(s['gunner.bossDamage']).toBe(modOf('p:gunner/sniper', 'gunner.bossDamage'));
+    const boss = f.spawn('boss', { d: 7, hp: 1e12, speed: 0, armor: 0 });
+    const evs = collect(f, 60 * 3);
+    const plain = hitsOn(evs, boss.id).filter((x) => x.type === 'hit');
+    expect(plain.length).toBeGreaterThan(0);
+    for (const h of plain) expect(h.amount).toBeCloseTo(s.damage * (1 + s['gunner.bossDamage'] / 100), 6);
+    const { f: g, s: s2 } = bench({ nodes: [['p:gunner/extended-barrel', 3], ['p:gunner/optics', 3], 'p:gunner/weak-point', 'p:gunner/sniper'] });
+    const mite = foe(g, 7);
+    for (const h of hitsOn(collect(g, 60 * 3), mite.id).filter((x) => x.type === 'hit')) expect(h.amount).toBeCloseTo(s2.damage, 6);
+  });
 });
 
 /* ------------------------------------------------------------------ the secondary tree s:gunner on other primaries */
@@ -253,11 +368,18 @@ describe('s:gunner on other primaries', () => {
     });
   }
 
-  test('Momentum on cannon: wind-up 25 points higher, kept through pauses of up to windHold', () => {
+  test('Wind-Up where the wind-up is already on (Missile Launcher): wind-up +windUp points', () => {
+    const before = bench({ weapon: 'missile', secondary: 'gunner', nodes: ['s:gunner/quick-cycle'] });
+    const after = bench({ weapon: 'missile', secondary: 'gunner', nodes: ['s:gunner/quick-cycle', 's:gunner/wind-up'] });
+    expect(before.t.sheet.has['gunner.windUp']).toBe(true);              // the pairing's gateway switched it on
+    expect(after.s['gunner.windUp'] - before.s['gunner.windUp']).toBe(modOf('s:gunner/wind-up', 'gunner.windUp'));
+  });
+
+  test('Momentum on cannon: wind-up higher, kept through pauses of up to windHold', () => {
     const { f, t, s } = bench({ weapon: 'cannon', secondary: 'gunner', nodes: ['s:gunner/quick-cycle', 's:gunner/wind-up', 's:gunner/momentum'] });
     const without = bench({ weapon: 'cannon', secondary: 'gunner', nodes: ['s:gunner/quick-cycle', 's:gunner/wind-up'] }).s;
-    expect(s['gunner.windUp'] - without['gunner.windUp']).toBe(25);
-    expect(s['gunner.windHold'] - without['gunner.windHold']).toBe(2);
+    expect(s['gunner.windUp'] - without['gunner.windUp']).toBe(modOf('s:gunner/momentum', 'gunner.windUp'));
+    expect(s['gunner.windHold'] - without['gunner.windHold']).toBe(modOf('s:gunner/momentum', 'gunner.windHold'));
     const e = foe(f, 7);
     skip(f, 60 * 5);
     expect(t.spin).toBeCloseTo(1, 6);
@@ -285,27 +407,29 @@ describe('s:gunner on other primaries', () => {
     });
   }
 
-  test('Fast Count on railgun: a repeat every 6 hits, critical hits count twice', () => {
+  test('Fast Count on railgun: a repeat every nth hits (fewer), critical hits count twice', () => {
     const { f, s } = bench({ weapon: 'railgun', secondary: 'gunner', nodes: ['s:gunner/hit-counter', 's:gunner/crit-count'] });
-    expect(s['gunner.nth']).toBe(6);
+    const nth = s['gunner.nth'];
+    expect(nth).toBe(baseOf('gunner.nth') + modOf('s:gunner/crit-count', 'gunner.nth'));
     const e = foe(f, 7);
     const evs = collect(f, 60 * 60);
     const attack = hitsOn(evs, e.id, 'attack');
     const counted = attack.length + attack.filter((x) => x.type === 'crit').length;
     const repeats = fires(evs, 'repeat').length;
     expect(attack.some((x) => x.type === 'crit')).toBe(true);
-    expect(repeats).toBeGreaterThanOrEqual(Math.floor(counted / 6) - 1);
-    expect(repeats).toBeLessThanOrEqual(Math.floor(counted / 6));
+    expect(repeats).toBeGreaterThanOrEqual(Math.floor(counted / nth) - 1);
+    expect(repeats).toBeLessThanOrEqual(Math.floor(counted / nth));
   });
 
-  test('Drumbeat on arc: repeats every 4 hits at 70% damage', () => {
+  test('Drumbeat on arc: repeats twice as often at less damage', () => {
     const { f, s } = bench({ weapon: 'arc', secondary: 'gunner', nodes: ['s:gunner/hit-counter', ['s:gunner/echo-weight', 2], 's:gunner/drumbeat'] });
-    expect(s['gunner.nth']).toBe(4);
-    expect(s['gunner.countPower']).toBeCloseTo(130 * 0.7, 9);
+    const D = 's:gunner/drumbeat';
+    expect(s['gunner.nth']).toBe(Math.floor(baseOf('gunner.nth') * modOf(D, 'gunner.nth', 'mul')));
+    expect(s['gunner.countPower']).toBeCloseTo((baseOf('gunner.countPower') + modOf('s:gunner/echo-weight', 'gunner.countPower', 'add', 2)) * modOf(D, 'gunner.countPower', 'mul'), 9);
     const e = foe(f, 7);
     const evs = collect(f, 60 * 12);
     const attackHits = hitsOn(evs, e.id, 'attack').length;
-    expect(fires(evs, 'repeat').length).toBe(Math.floor(attackHits / 4));
+    expect(fires(evs, 'repeat').length).toBe(Math.floor(attackHits / s['gunner.nth']));
   });
 
   for (const weapon of ['beam', 'missile'] as const) {
@@ -341,7 +465,7 @@ describe('gunner+arc (with the Arc mastery owner\'s arc.* mechanics)', () => {
 
   test('Shockbreaker: discharges deal shield x damage to shields', () => {
     const { f, s } = bench({ secondary: 'arc', also: ARC_OWNER, nodes: [...HEAVY4, ...S3, 'x:gunner+arc/shockbreaker'] });
-    expect(s['gunner+arc.shield']).toBe(2);
+    expect(s['gunner+arc.shield']).toBe(baseOf('gunner+arc.shield') + modOf('x:gunner+arc/shockbreaker', 'gunner+arc.shield', 'add', 1));
     const e = foe(f, 7, { hp: 1e9, shield: 1e9 });
     const dis = hitsOn(collect(f, 60 * 3), e.id, 'discharge');
     expect(dis.length).toBeGreaterThan(0);
@@ -371,13 +495,13 @@ describe('gunner+arc (with the Arc mastery owner\'s arc.* mechanics)', () => {
 
   test('Conductor Mesh: discharges jump to 1 more enemy (arc.jumps, read by the Arc)', () => {
     const { s } = bench({ secondary: 'arc', also: ARC_OWNER, nodes: [...RAPID4, 'p:gunner/heavy-calibre', ['s:arc/static-build-up', 3], 'x:gunner+arc/conductor-mesh'] });
-    expect(s['arc.jumps']).toBe(3);
+    expect(s['arc.jumps']).toBe(baseOf('arc.jumps') + modOf('x:gunner+arc/conductor-mesh', 'arc.jumps'));
   });
 
-  test('Thunderstorm (keystone): jumps carry charge, discharges set off discharges, once a second per enemy', () => {
+  test('Thunderstorm (keystone): jumps leave stormCharge, discharges set off discharges, once a second per enemy', () => {
     const { f, t, s } = bench({ secondary: 'arc', also: ARC_OWNER, nodes: [...P10_RAPID, ...S6, ...X4, 'x:gunner+arc/thunderstorm'] });
     expect(t.sheet.has['gunner+arc.thunderstorm']).toBe(true);
-    expect(s['arc.conductShare']).toBe(40);
+    expect(s['gunner+arc.stormCharge']).toBe(modOf('x:gunner+arc/thunderstorm', 'gunner+arc.stormCharge'));
     const target = foe(f, 7.2);
     const crowd = [6.9, 6.6, 6.3, 6.0].map((d, k) => foe(f, d, { off: k % 2 ? 0.1 : -0.1 }));
     const evs = collect(f, 60 * 30);
@@ -469,14 +593,16 @@ describe('gunner+beam (with the Beam mastery owner\'s beam.* mechanics)', () => 
     expect(fires(again, 'repeat', 'gunner+beam.volley').length).toBe(s['gunner+beam.volley']);
   });
 
-  test('Searing Lock: at full Lock shots ignore lockPen x lockPower of the armour', () => {
+  test('Searing Lock: at full Lock shots ignore lockPen x lockPower of the armour and deal +lockSear x lockPower to it', () => {
     const { f, s } = bench({ secondary: 'beam', also: BEAM_OWNER, nodes: [...HEAVY4, ...S3, 'x:gunner+beam/searing-lock'] });
     const e = foe(f, 7, { armor: 20 });
     const early = hitsOn(collect(f, 60), e.id).find((x) => x.type === 'hit')!;
     expect(early.amount).toBeCloseTo(s.damage - 20, 6);
     skip(f, Math.ceil(60 * s['beam.lockTime']));
     const late = hitsOn(collect(f, 60), e.id).find((x) => x.type === 'hit')!;
-    expect(late.amount).toBeCloseTo(s.damage - 20 * (1 - s['gunner+beam.lockPen'] / 100 * s['beam.lockPower'] / 100), 6);
+    const lp = s['beam.lockPower'] / 100;
+    expect(s['gunner+beam.lockSear']).toBe(modOf('x:gunner+beam/searing-lock', 'gunner+beam.lockSear'));
+    expect(late.amount).toBeCloseTo(s.damage * (1 + s['gunner+beam.lockSear'] / 100 * lp) - 20 * (1 - s['gunner+beam.lockPen'] / 100 * lp), 6);
   });
 
   test('Tracking Optics: at full Lock crit chance +lockCrit x lockPower', () => {
@@ -534,7 +660,7 @@ describe('gunner+beam (with the Beam mastery owner\'s beam.* mechanics)', () => 
       return { lock: t.lock, keep: s['beam.lockKeep'] / 100, add: s['gunner+beam.killLock'] / 100, tick: 2 / 60 / s['beam.lockTime'] };
     };
     const r = lockAfterKill(true);
-    expect(r.keep).toBeCloseTo(0.7, 9);
+    expect(r.keep).toBeCloseTo((baseOf('beam.lockKeep') + modOf('x:gunner+beam/rolling-lock', 'beam.lockKeep')) / 100, 9);
     expect(r.lock).toBeGreaterThanOrEqual(r.keep + r.add - 1e-6);
     expect(r.lock).toBeLessThanOrEqual(r.keep + r.add + r.tick + 1e-6);
     const plain = lockAfterKill(false);
@@ -573,13 +699,15 @@ describe('gunner+cannon', () => {
 
   test('Short Fuse shortens the count of explosive rounds', () => {
     const { f, s } = bench({ secondary: 'cannon', nodes: [['s:cannon/short-fuse', 2]] });
-    expect(s['cannon.fuse']).toBe(70);
+    expect(s['cannon.fuse']).toBeLessThan(baseOf('cannon.fuse'));
+    const n = Math.max(3, Math.round(s['gunner+cannon.blastEvery'] * s['cannon.fuse'] / 100));
+    expect(n).toBeLessThan(s['gunner+cannon.blastEvery']);
     const e = foe(f, 7.2);
     foe(f, 6.9);
     const evs = collect(f, 60 * 4);
     const hits = hitsOn(evs, e.id);
     const at = explosions(evs, 'gunner+cannon.blast').map((b) => hits.findIndex((h) => h.time === b.time));
-    expect(at.slice(0, 3)).toEqual([6, 13, 20]);           // every round(10 x 70%) = 7th hit
+    expect(at.slice(0, 3)).toEqual([n - 1, 2 * n - 1, 3 * n - 1]);
   });
 
   test('Primed Crits: every critical hit explodes too', () => {
@@ -609,7 +737,7 @@ describe('gunner+cannon', () => {
     const at = explosions(evs, 'gunner+cannon.blast').map((b) => hits.findIndex((h) => h.time === b.time));
     expect(at.length).toBeGreaterThan(3);
     expect(at[0]).toBe(n - 1);
-    for (let k = 1; k < at.length; k++) expect(at[k] - at[k - 1]).toBe(n - 3);
+    for (let k = 1; k < at.length; k++) expect(at[k] - at[k - 1]).toBe(n - s['gunner+cannon.disciplineHits']);
     // two enemies caught (the round's own target is spared): no bonus
     const g = bench({ secondary: 'cannon', nodes: [...RAPID4, 'p:gunner/heavy-calibre', ...S5, 'x:gunner+cannon/fire-discipline'] });
     const t2 = foe(g.f, 7.2);
@@ -629,11 +757,11 @@ describe('gunner+cannon', () => {
     const per = s['gunner+cannon.barrageShells'];
     expect(shells.length).toBeGreaterThanOrEqual(2 * per);
     for (let g = 0; g + per <= shells.length; g += per) {
-      expect(shells[g + per - 1].time - shells[g].time).toBeCloseTo(1.5, 1);
-      if (g > 0) expect(shells[g].time - shells[g - per].time).toBeGreaterThanOrEqual(2 - 1e-9);
+      expect(shells[g + per - 1].time - shells[g].time).toBeCloseTo(s['gunner+cannon.barrageSpan'], 1);
+      if (g > 0) expect(shells[g].time - shells[g - per].time).toBeGreaterThanOrEqual(s['gunner+cannon.barrageGuard'] - 1e-9);
     }
     for (const b of shells) expect(b.amount).toBeCloseTo(s.damage * s['gunner+cannon.barrageDamage'] / 100, 6);
-    expect(fires(evs, 'attack').length).toBeGreaterThan(40);
+    expect(fires(evs, 'attack').length).toBeGreaterThan(s['gunner+cannon.barrageEvery']);
   });
 
   test('Shell Rounds (keystone): every hit explodes, explosive rounds keep their x blastMult', () => {
@@ -656,22 +784,28 @@ describe('gunner+cannon', () => {
     const limpets = explosions(evs, 'gunner+cannon.limpet');
     expect(limpets.length).toBeGreaterThan(0);
     expect(limpets[0].time).toBe(hits[max - 1].time);
-    expect(limpets[0].amount).toBeCloseTo(max * s['gunner+cannon.limpetDamage'] / 100 * s.damage, 6);
+    const load = (hs: FightEvent[]) => hs.reduce((a, h) => a + h.amount, 0) * s['gunner+cannon.limpetDamage'] / 100;
+    expect(limpets[0].amount).toBeCloseTo(load(hits.slice(0, max)), 6);     // a share of what each hit did
     expect(hitsOn(evs, e.id, 'explosion').length).toBe(limpets.length);   // it carries them: it is caught too
     // death: whatever is stuck goes off where it dies
     const g = bench({ secondary: 'cannon', nodes: [...P10_RAPID, ...S6, ...X4, 'x:gunner+cannon/limpet-rounds'] });
     const v = foe(g.f, 7);
     let stuck = 0, boom: FightEvent | undefined;
+    const struck: FightEvent[] = [];
     for (let k = 0; k < 600 && !boom; k++) {
       g.f.step();
       for (const x of g.f.drainEvents()) {
-        if (isHit(x) && x.enemy === v.id && x.cause === 'attack') stuck++;
+        if (isHit(x) && x.enemy === v.id && x.cause === 'attack') { stuck++; struck.push({ ...x }); }
         if (x.type === 'explosion' && x.name === 'gunner+cannon.limpet') boom = { ...x };
       }
       if (stuck === 3 && !boom) kill(v);
     }
     expect(boom).toBeDefined();
-    expect(boom!.amount).toBeCloseTo(4 * s['gunner+cannon.limpetDamage'] / 100 * s.damage, 6);  // 3 + the killing hit
+    expect(struck.length).toBe(4);                         // 3 + the killing hit
+    // the killing hit loads what it dealt and its overkill: its full damage, here the plain hit or its crit
+    const first3 = load(struck.slice(0, 3));
+    const kill4 = [s.damage, s.damage * s.critMult].map((d) => first3 + d * s['gunner+cannon.limpetDamage'] / 100);
+    expect(kill4.some((x) => close(boom!.amount, x))).toBe(true);
   });
 });
 
@@ -724,7 +858,7 @@ describe('gunner+missile', () => {
     const booms = evs.filter((x) => x.type === 'explosion' && x.name === 'gunner+missile.rocket');
     expect(booms.length).toBeGreaterThanOrEqual(rockets.length - 1);
     expect(booms[0].amount).toBeCloseTo(s.damage * s['gunner+missile.rocketDamage'] / 100, 6);
-    expect(booms[0].r).toBeCloseTo(units(4), 9);
+    expect(booms[0].r).toBeCloseTo(units(s['gunner+missile.rocketRadius']), 9);
     expect(hitsOn(evs, target.id, 'explosion').length).toBe(booms.length);
     expect(hitsOn(evs, near.id, 'explosion').length).toBe(booms.length);
   });
@@ -742,14 +876,16 @@ describe('gunner+missile', () => {
     expect(hitsOn(evs, target.id, 'projectile').length).toBe(0);   // they seek other enemies
   });
 
-  test('Rocket Battery (keystone): rockets twice as often, 250% of damage', () => {
+  test('Rocket Battery (keystone): rockets more often, rocketDamage of the damage', () => {
     const { f, s } = bench({ secondary: 'missile', nodes: [...P10_MIX, ...S6, ...X4, 'x:gunner+missile/rocket-battery'] });
-    expect(s['gunner+missile.rocketEvery']).toBe(2);
-    expect(s['gunner+missile.rocketDamage']).toBe(250);
+    const RB = 'x:gunner+missile/rocket-battery';
+    const every = Math.floor((baseOf('gunner+missile.rocketEvery') + modOf('x:gunner+missile/micro-rockets', 'gunner+missile.rocketEvery', 'add', 2)) * modOf(RB, 'gunner+missile.rocketEvery', 'mul'));
+    expect(s['gunner+missile.rocketEvery']).toBe(every);
+    expect(s['gunner+missile.rocketDamage']).toBe(baseOf('gunner+missile.rocketDamage') + modOf(RB, 'gunner+missile.rocketDamage'));
     foe(f, 7.2);
     const evs = collect(f, 60 * 3);
-    expect(fires(evs, 'attack', 'gunner+missile.rocket').length).toBe(Math.floor(fires(evs, 'attack').length / 2));
-    expect(evs.find((x) => x.type === 'explosion')!.amount).toBeCloseTo(s.damage * 2.5, 6);
+    expect(fires(evs, 'attack', 'gunner+missile.rocket').length).toBe(Math.floor(fires(evs, 'attack').length / every));
+    expect(evs.find((x) => x.type === 'explosion')!.amount).toBeCloseTo(s.damage * s['gunner+missile.rocketDamage'] / 100, 6);
   });
 });
 
@@ -804,7 +940,7 @@ describe('gunner+railgun', () => {
 
   test('Long Bore: bullets pierce 1 more enemy (railgun.passes)', () => {
     const { s } = bench({ secondary: 'railgun', nodes: ['p:gunner/fire-rate', ['p:gunner/heavy-calibre', 3], ['p:gunner/extended-barrel', 2], ...S5, 'x:gunner+railgun/long-bore'] });
-    expect(s['railgun.passes']).toBe(2);
+    expect(s['railgun.passes']).toBe(baseOf('railgun.passes') + modOf('x:gunner+railgun/long-bore', 'railgun.passes'));
   });
 
   test('Kinetic Spike (keystone): bullets lose nothing as they pierce and gain spike per enemy pierced', () => {

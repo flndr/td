@@ -71,6 +71,11 @@ const STATS: StatDef[] = [
   { id: 'cannon.aftershockDelay', label: 'Aftershock delay', unit: 's', digits: 1, base: 0.6, min: 0, lowerIsBetter: true, conditional: true },
   { id: 'cannon.crackTime', label: 'Armour crack fades after', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'cannon.plungeFree', label: 'Plunging Fire starts beyond', digits: 1, base: 8, min: 0, lowerIsBetter: true, conditional: true },
+  // The impact of the shell on the enemy it lands on, as a share of Damage: Heavy Artillery x8 (one huge impact),
+  // Cluster Cannon x0.65 (the charge goes into the bomblets). Not a mod of Damage, so everything that is a share of
+  // "the shell's damage" (blast, bomblets, arcs, emitters, fragments ...) keeps its size and only the impact
+  // changes. (The model's direct DPS reads Damage x fire rate: it does not show this stat; see the report.)
+  { id: 'cannon.shellHit', label: 'Impact on the target', unit: '%', base: 100, min: 0 },
 ];
 
 const MECHANICS: MechanicDef[] = [
@@ -90,11 +95,13 @@ const MECHANICS: MechanicDef[] = [
     text: 'Each shell cracks its target: it takes {cannon.crack} more damage from every tower per stack, up to {cannon.crackStacks} stacks. Stacks fade {cannon.crackTime} after the last hit.',
     stats: ['cannon.crack', 'cannon.crackStacks', 'cannon.crackTime'] },
   { id: 'cannon.plunge', name: 'Plunging Fire', text: 'Shells gain {cannon.plunge} damage for every range unit they fly beyond {cannon.plungeFree}.', stats: ['cannon.plunge', 'cannon.plungeFree'] },
-  { id: 'cannon.spotter', name: 'Spotter', text: 'Targets the enemy with the most health in range instead of the one furthest along the path.', stats: [] },
+  { id: 'cannon.spotter', name: 'Spotter', text: 'Targets the enemy with the most health in range instead of the one furthest along the path, and corrects the fall of the shell: Plunging Fire counts from {cannon.plungeFree}.', stats: ['cannon.plungeFree'] },
   { id: 'cannon.breach', name: 'Breaching Round', text: 'Every {cannon.breachEvery}th shell at the same target deals {cannon.breachMult} damage.', stats: ['cannon.breachEvery', 'cannon.breachMult'] },
-  { id: 'cannon.heavyArtillery', name: 'Heavy Artillery', text: 'One huge shell at a time: a crater-wide blast that stuns everything it hits.', stats: ['cannon.blastRadius', 'cannon.stagger'] },
-  { id: 'cannon.clusterCannon', name: 'Cluster Cannon', text: 'The shell breaks apart above its target and rains its bomblets on the whole group.', stats: ['cannon.bomblets', 'cannon.bombletDamage'] },
-  { id: 'cannon.siegeCannon', name: 'Siege Cannon', text: 'A long siege barrel: dense shells that crack armour deep and reach far.', stats: ['cannon.crack', 'cannon.crackStacks'] },
+  { id: 'cannon.heavyArtillery', name: 'Heavy Artillery', text: 'One huge shell at a time: its impact deals {cannon.shellHit} of the damage to the enemy it lands on, and a crater-wide blast stuns everything it hits for {cannon.stagger}. Its shells and their blasts ignore armour.', stats: ['cannon.shellHit', 'cannon.blastRadius', 'cannon.stagger'] },
+  { id: 'cannon.clusterCannon', name: 'Cluster Cannon',
+    text: 'The shell breaks apart above its target and rains its {cannon.bomblets} bomblets on the group: one on each enemy within {cannon.scatter}, the rest on the ground around them. The shell\'s impact deals {cannon.shellHit} of the damage.',
+    stats: ['cannon.bomblets', 'cannon.bombletDamage', 'cannon.scatter', 'cannon.shellHit'] },
+  { id: 'cannon.siegeCannon', name: 'Siege Cannon', text: 'A long siege barrel: shells reach far and hit harder the further they fly, {cannon.plunge} damage for every range unit beyond {cannon.plungeFree}.', stats: ['range', 'cannon.plunge', 'cannon.plungeFree'] },
 ];
 
 /* ---------- primary tree p:cannon (61 points: root 1, paths 15 each, keystones 5 each) ---------- */
@@ -127,15 +134,19 @@ const PRIMARY: NodeDef[] = [
     { text: 'The blast pushes enemies 3 back along their path', mods: [{ stat: 'cannon.knock', op: 'add', value: 3 }] },
   ], [1, 1], [{ node: 'p:cannon/dense-filling' }], { grants: ['cannon.knockback'] }),
   node('p:cannon/heavy-artillery', 'keystone', 'Heavy Artillery', 'blast', { col: 0.5, row: 6, path: 'heavy' }, [{
-    text: 'One huge shell: damage x2.6, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.4 s longer. Fire rate x0.5; cannot fire at enemies closer than 6',
+    // Round 2: the boss and armour specialist. Its numbers are the old keystone's (damage x2.6, half the rate, a
+    // wider blast) plus an eight times harder impact on the enemy it lands on (cannon.shellHit, not Damage: the
+    // blast and every pairing's share of the shell keep their size) and armour ignored.
+    text: 'One huge shell: damage x2.6, its impact on the enemy it lands on x8, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.4 s longer, its shells and their blasts ignore armour. Fire rate x0.5; cannot fire at enemies closer than 6',
     mods: [
       { stat: 'damage', op: 'mul', value: 2.6 }, { stat: 'rate', op: 'mul', value: 0.5 },
+      { stat: 'cannon.shellHit', op: 'mul', value: 8 },
       { stat: 'cannon.blastRadius', op: 'mul', value: 1.5 }, { stat: 'cannon.blast', op: 'add', value: 15 },
       { stat: 'cannon.stagger', op: 'add', value: 0.4 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
     ],
   }], [5], keystoneReqs('heavy'), {
     exclusive: SPEC, grants: ['cannon.heavyArtillery', 'cannon.shockwave', 'cannon.deadZone'],
-    tradeoff: 'Half as many shells: weak enemies soak a whole shell, and enemies right under the barrel (closer than 6) cannot be hit.',
+    tradeoff: 'Half as many shells: a crowd of weak enemies takes less than from a Cluster Cannon, and enemies right under the barrel (closer than 6) cannot be hit. Its shells already ignore all armour, so a mastery\'s armour-ignoring nodes add nothing to it.',
   }),
 
   /* Cluster: shells that break into bomblets over a crowd. 15 points. */
@@ -150,24 +161,23 @@ const PRIMARY: NodeDef[] = [
   attr('p:cannon/extra-bomblets', 'Packed Casing', 'multi', { col: 3, row: 3, path: 'cluster' },
     'cannon.bomblets', 'add', 1, 'Bomblets', '', [{ node: 'p:cannon/bomblets' }]),
   attr('p:cannon/bomblet-charge', 'Bomblet Charge', 'blast', { col: 2, row: 4, path: 'cluster' },
-    'cannon.bombletDamage', 'add', 5, 'Bomblet damage', ' points of the shell\'s damage', [{ node: 'p:cannon/airburst' }, { node: 'p:cannon/bomblets' }]),
+    'cannon.bombletDamage', 'add', 7, 'Bomblet damage', ' points of the shell\'s damage', [{ node: 'p:cannon/airburst' }, { node: 'p:cannon/bomblets' }]),
   node('p:cannon/second-breakup', 'mechanic', 'Second Breakup', 'split', { col: 3, row: 5, path: 'cluster' }, [
     { text: '25% of bomblets split again into two bomblets of half damage', mods: [{ stat: 'cannon.resplit', op: 'add', value: 25 }] },
     { text: '50% of bomblets split again into two bomblets of half damage', mods: [{ stat: 'cannon.resplit', op: 'add', value: 50 }] },
   ], [1, 1], [{ node: 'p:cannon/extra-bomblets' }], { grants: ['cannon.resplit'] }),
   node('p:cannon/cluster-cannon', 'keystone', 'Cluster Cannon', 'split', { col: 2.5, row: 6, path: 'cluster' }, [{
-    // Bomblets are a share of the shell, so the shell's x0.65 would shrink them too: x1.54 on their share
-    // (1 / 0.65) keeps their damage what it was before it. The charge goes into the bomblets, not out of them.
-    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points and x1.54 (the charge goes into the bomblets: they hit as hard as before the shell\'s x0.65), they scatter 50% wider, fire rate +25%. The shell itself deals x0.65 damage',
+    // Bomblets are a share of Damage; the shell's own hit is cannon.shellHit of it (not a mod of Damage: the
+    // sheet's direct DPS must not read as a loss on the crowd keystone, ruling 7).
+    text: 'The shell breaks apart above its target: bomblets +4, bomblet damage +10 points, they scatter 50% wider, one bomblet on each enemy around it and the rest on the ground, fire rate +25%. The shell\'s impact and its blast deal 65%',
     mods: [
       { stat: 'cannon.bomblets', op: 'add', value: 4 }, { stat: 'cannon.bombletDamage', op: 'add', value: 10 },
-      { stat: 'cannon.bombletDamage', op: 'mul', value: 1.54 },
       { stat: 'cannon.scatter', op: 'mul', value: 1.5 }, { stat: 'rate', op: 'pct', value: 25 },
-      { stat: 'damage', op: 'mul', value: 0.65 },
+      { stat: 'cannon.shellHit', op: 'mul', value: 0.65 }, { stat: 'cannon.blast', op: 'mul', value: 0.65 },
     ],
   }], [5], keystoneReqs('cluster'), {
     exclusive: SPEC, grants: ['cannon.clusterCannon', 'cannon.bomblets'],
-    tradeoff: 'Most of the charge goes into the bomblets: the shell itself hits for 35% less, so a lone tough enemy takes less damage.',
+    tradeoff: 'Made for crowds: an enemy is hit by at most one bomblet, and the shell itself hits for 35% less, so a lone boss takes the shell and a single bomblet.',
   }),
 
   /* Siege: long range, armour crack, boss breaking. 15 points. */
@@ -184,21 +194,25 @@ const PRIMARY: NodeDef[] = [
   attr('p:cannon/giant-killer', 'Giant Killer', 'damage', { col: 5, row: 3, path: 'siege' },
     'cannon.giant', 'add', 15, 'Damage to elites and bosses', '%', [{ node: 'p:cannon/armour-crack' }]),
   node('p:cannon/spotter', 'mechanic', 'Spotter', 'target', { col: 4, row: 4, path: 'siege' }, [
-    { text: 'Targets the enemy with the most health in range' },
+    // Round 2: the targeting alone was worth nothing measurable (a dead node); the spotter also corrects the fall
+    // of the shell, so Plunging Fire pays from 4 range units instead of 8 (a Siege Cannon gains about 18 points).
+    { text: 'Targets the enemy with the most health in range; Plunging Fire starts at 4 instead of 8', mods: [{ stat: 'cannon.plungeFree', op: 'add', value: -4 }] },
   ], [1], [{ node: 'p:cannon/plunging-fire' }], { grants: ['cannon.spotter'] }),
   node('p:cannon/breaching-round', 'mechanic', 'Breaching Round', 'pierce', { col: 5, row: 5, path: 'siege' }, [
     { text: 'Every 4th shell at the same target deals 3x damage' },
   ], [3], [{ node: 'p:cannon/giant-killer' }], { grants: ['cannon.breach'] }),
   node('p:cannon/siege-cannon', 'keystone', 'Siege Cannon', 'armor', { col: 4.5, row: 6, path: 'siege' }, [{
-    text: 'A long siege barrel: damage x7, range x1.4, each shell cracks armour +4% per stack and up to 3 more stacks. Fire rate x0.7; blast radius x0.75',
+    // Round 2: the range specialist. It reaches furthest and hits hardest far away (Plunging Fire +3 points per
+    // range unit, granted with it); up close it is the weakest of the three.
+    text: 'A long siege barrel: damage x3.5, range x1.6, shells gain 3% more damage for every range unit they fly beyond 8 (Plunging Fire). Fire rate x0.7; blast radius x0.75',
     mods: [
-      { stat: 'damage', op: 'mul', value: 7 }, { stat: 'range', op: 'mul', value: 1.4 },
-      { stat: 'cannon.crack', op: 'add', value: 4 }, { stat: 'cannon.crackStacks', op: 'add', value: 3 },
+      { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'range', op: 'mul', value: 1.6 },
+      { stat: 'cannon.plunge', op: 'add', value: 3 },
       { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
     ],
   }], [5], keystoneReqs('siege'), {
-    exclusive: SPEC, grants: ['cannon.siegeCannon', 'cannon.crack'],
-    tradeoff: 'Dense shells punch instead of spraying: the blast covers a quarter less radius and the cannon fires 30% slower.',
+    exclusive: SPEC, grants: ['cannon.siegeCannon', 'cannon.plunge'],
+    tradeoff: 'Built for distance: the blast covers a quarter less radius, it fires 30% slower, and against enemies closer than 8 its shells get no Plunging Fire bonus.',
   }),
 ];
 
@@ -211,19 +225,28 @@ const SEC_STATS: StatDef[] = [
   { id: 'cannon.radius', label: 'Explosion radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'cannon.fuse', label: 'Build-up needed to detonate', unit: '%', base: 100, lowerIsBetter: true, min: 20, conditional: true },
   { id: 'cannon.concussion', label: 'Explosion stun', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
+  // A share of the KILLING HIT (round 2: no longer of the dead enemy's max health, which grew with the waves by
+  // itself), to the nearest cannon.targets enemies.
   { id: 'cannon.deathBlast', label: 'Death explosion', unit: '%', base: 0, min: 0, conditional: true },
   { id: 'cannon.chainLinks', label: 'Chain reaction links', base: 0, integer: true, min: 0, conditional: true },
+  // Ruling 5. A death explosion (Volatile, a Chain Reaction link) comes from every kill, and a crowd gives many kills
+  // at once: each hits at most this many enemies, the nearest first.
+  { id: 'cannon.targets', label: 'Death explosion targets', base: 4, integer: true, min: 1, conditional: true },
+  // Ruling 5. An area or piercing primary sets off one explosion per enemy it hits (a Railgun's pierced enemies, an
+  // Arc's chain, a missile's warhead): one attack sets off at most this many of the explosions this mastery adds,
+  // so they grow with the crowd once (as the primary's own hits do), not with its square.
+  { id: 'cannon.perAttack', label: 'Explosions per attack', base: 6, integer: true, min: 1, conditional: true },
 ];
 
 const SEC_MECHANICS: MechanicDef[] = [
   // The mastery acts on the explosions it ADDS (what its pairing sets off), never on a weapon's own blast (a shell's,
   // a missile's); Volatile acts on every enemy the tower kills.
-  { id: 'cannon.explosion', name: 'Explosions', text: 'Explosions this mastery adds (the ones its pairing sets off, never the weapon\'s own blast) deal {cannon.payload} of the hit that set them off to every enemy within {cannon.radius}.', stats: ['cannon.payload', 'cannon.radius'] },
+  { id: 'cannon.explosion', name: 'Explosions', text: 'Explosions this mastery adds (the ones its pairing sets off, never the weapon\'s own blast) deal {cannon.payload} of the hit that set them off to every enemy within {cannon.radius}. One attack sets off at most {cannon.perAttack} of them.', stats: ['cannon.payload', 'cannon.radius', 'cannon.perAttack'] },
   { id: 'cannon.concussion', name: 'Concussion', text: 'Explosions this mastery adds stun the enemies they hit for {cannon.concussion}.', stats: ['cannon.concussion'] },
-  { id: 'cannon.volatile', name: 'Volatile', text: 'Every enemy this tower kills, by any of its attacks, explodes for {cannon.deathBlast} of its max health within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.radius'] },
+  { id: 'cannon.volatile', name: 'Volatile', text: 'Every enemy this tower kills, by any of its attacks or explosions, explodes for {cannon.deathBlast} of the killing hit on the {cannon.targets} nearest enemies within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.targets', 'cannon.radius'] },
   { id: 'cannon.shortFuse', name: 'Short Fuse', text: 'Build-ups that end in a detonation need {cannon.fuse} of their normal amount: a Gunner\'s count to the next explosive round, a Beam\'s pressure before a rupture. A Missile Launcher, a Railgun and an Arc build up nothing, so it does nothing there.', stats: ['cannon.fuse'] },
   { id: 'cannon.shapedCharge', name: 'Shaped Charge', text: 'Explosions this mastery adds are smaller and harder, and also hit the enemy that set them off.', stats: ['cannon.payload', 'cannon.radius'] },
-  { id: 'cannon.chainReaction', name: 'Chain Reaction', text: 'An enemy killed by one of this mastery\'s explosions (an added explosion, a death explosion or a link) explodes too, up to {cannon.chainLinks} links in a row.', stats: ['cannon.chainLinks'] },
+  { id: 'cannon.chainReaction', name: 'Chain Reaction', text: 'An enemy killed by one of this mastery\'s explosions (an added explosion, a death explosion or a link) explodes too, like the explosion that killed it, on the {cannon.targets} nearest enemies; up to {cannon.chainLinks} links per attack.', stats: ['cannon.chainLinks', 'cannon.targets'] },
 ];
 
 const SEC_SPEC = 's:cannon/spec';
@@ -241,10 +264,10 @@ const SECONDARY: NodeDef[] = [
   ], [1], [{ node: 's:cannon/payload' }], { grants: ['cannon.concussion'] }),
   // Detonation: things blow up on death and after a build-up. 6 points.
   node('s:cannon/volatile', 'mechanic', 'Volatile', 'blast', { col: 4, row: 1, path: 'detonation' }, [
-    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 2% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 2 }] },
+    { text: 'Every enemy this tower kills explodes for 40% of the killing hit on the 4 nearest enemies around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 40 }] },
   ], [2], [{ node: 's:cannon/gateway' }], { grants: ['cannon.volatile'] }),
   attr('s:cannon/unstable', 'Unstable Mix', 'overload', { col: 4.5, row: 2, path: 'detonation' },
-    'cannon.deathBlast', 'add', 1, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
+    'cannon.deathBlast', 'add', 15, 'Death explosions', ' points of the killing hit', [{ node: 's:cannon/volatile' }], 2),
   node('s:cannon/short-fuse', 'mechanic', 'Short Fuse', 'cooldown', { col: 3.5, row: 3, path: 'detonation' }, [
     { text: 'Build-ups that end in a detonation need 15% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -15 }] },
     { text: 'Build-ups that end in a detonation need 30% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -30 }] },
@@ -271,7 +294,7 @@ const SECONDARY: NodeDef[] = [
 export const WEAPON: WeaponDef = {
   id: 'cannon',
   name: 'Cannon',
-  line: 'A heavy gun whose slow shells explode among the enemies.',
+  line: 'Slow, heavy shells that explode on impact. Every shell hits the enemies around its target too.',
   delivery: 'shell',
   base: { damage: 240, rate: 1.5, range: 14, crit: 5, critMult: 2, 'cannon.blast': 50, 'cannon.blastRadius': 4 },
   stats: STATS,
@@ -332,7 +355,7 @@ const THERMAL_LANCE: PairDef = {
     { id: 'cannon+beam.cores', name: 'Stacked Cores', text: 'An enemy can carry {cannon+beam.emitters} emitters at once; each burns and fills its own Lock over {beam.lockTime}.', stats: ['cannon+beam.emitters', 'beam.lockTime'] },
     { id: 'cannon+beam.seeding', name: 'Seeded Blast', text: 'Enemies caught in the blast also get an emitter at {cannon+beam.seed} strength.', stats: ['cannon+beam.seed'] },
     { id: 'cannon+beam.lance', name: 'Lance Emitters', text: 'Each emitter also burns the nearest other enemy within {cannon+beam.lanceReach} at the same rate, full-Lock bonus ({beam.lockPower} strength) included.', stats: ['cannon+beam.lanceReach', 'beam.lockPower'] },
-    { id: 'cannon+beam.meltdown', name: 'Meltdown', text: 'When an enemy with emitters dies, they explode: {cannon+beam.meltdown} of the burn they had left hits every enemy within the blast radius ({cannon.blastRadius}).', stats: ['cannon+beam.meltdown', 'cannon.blastRadius'] },
+    { id: 'cannon+beam.meltdown', name: 'Meltdown', text: 'When an enemy with emitters dies, or a new shell replaces one of its emitters, the emitter explodes: {cannon+beam.meltdown} of the burn it had left hits its enemy and every enemy within the blast radius ({cannon.blastRadius}).', stats: ['cannon+beam.meltdown', 'cannon.blastRadius'] },
   ],
   nodes: [
     node('x:cannon+beam/focused-emitters', 'hybrid', 'Focused Emitters', 'focus', { col: 0.5, row: 0 }, [
@@ -354,20 +377,22 @@ const THERMAL_LANCE: PairDef = {
       tradeoff: 'The energy goes into the lances: the shell\'s blast deals half damage.',
     }),
     node('x:cannon+beam/meltdown', 'hybridKeystone', 'Meltdown', 'burn', { col: 3.5, row: 2 }, [{
-      text: 'When an enemy with emitters dies, they explode for 150% of the burn they had left in the blast radius. Emitters last 2 s instead of 3',
-      mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 150 }, { stat: 'cannon+beam.emitterTime', op: 'add', value: -1 }],
+      // Round 2: an emitter also melts down when a new shell replaces it, so Meltdown works on an enemy that does
+      // not die (a boss); before, it only paid on deaths and its shorter emitters made it a loss (-8 to -35%).
+      text: 'Emitters melt down: when their enemy dies, or a new shell replaces one, it explodes for 150% of the burn it had left, on its enemy and in the blast radius. Emitter burn x0.9',
+      mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 150 }, { stat: 'cannon+beam.emitter', op: 'mul', value: 0.9 }],
     }], [5], hkReqs(TL), {
       exclusive: 'x:cannon+beam/keystone', grants: ['cannon+beam.meltdown'],
-      tradeoff: 'Emitters burn out a third sooner: less steady burn on a target that does not die.',
+      tradeoff: 'The emitters spend their energy in bursts: they burn 10% less while they last.',
     }),
   ],
 };
 
 /* cannon+arc: Conductive Shrapnel (designed here). Chaining and propagation: the blast carries on as arcs. The arcs
  * are the Arc mastery's jumps: how many (arc.jumps), how far (arc.jumpRange), how hard (arc.jumpShare, set to 30%
- * by the gateway), and their stun is arc.shockTime. Every enemy in a blast also gains Arc charge (x1: a cannon
- * fires slowly but each blast hits many; balance cut it from x4, since every enemy in a blast discharges), so the
- * Charge path's discharges work too.
+ * by the gateway), and their stun is arc.shockTime. The shell's target and the nearest cannon+arc.chargeTargets
+ * enemies in its blast also gain Arc charge (x2 per hit; round 2: not every enemy in the blast, which multiplied
+ * with the crowd), so the Charge path's discharges work too.
  * - Heavy Artillery: huge shells make huge arcs; Grounding adds a stun to its stun-everything blast.
  * - Cluster Cannon: low shell damage makes weak arcs, but Relay Explosion turns each arc into another explosion.
  * - Siege Cannon: its blast is small, so the arcs are what reach the crowd around a boss; Live Shrapnel adds arcs. */
@@ -375,15 +400,17 @@ const CS: PairId = 'cannon+arc';
 const CONDUCTIVE_SHRAPNEL: PairDef = {
   id: CS, primary: 'cannon', secondary: 'arc',
   name: 'Conductive Shrapnel',
-  text: 'The blast\'s shrapnel is charged: every blast throws arcs at enemies outside it and charges the enemies inside it.',
+  text: 'The blast\'s shrapnel is charged: every blast throws arcs at enemies outside it and charges its target and the enemies nearest to it.',
   role: 'Spreads each shell over a wider, looser crowd.',
-  bullets: ['Every blast throws arcs beyond its edge', 'Enemies in a blast gain charge', 'Reaches enemies the blast misses'],
+  bullets: ['Every blast throws arcs beyond its edge', 'Its target and the nearest enemies gain charge', 'Reaches enemies the blast misses'],
   gateway: {
-    text: 'Every blast throws arcs at 2 enemies outside it, up to 8 away; each takes 30% of the shell\'s damage. Every enemy in a blast gains 10 charge',
-    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.chargePerHit', op: 'mul', value: 1 }],
+    text: 'Every blast throws arcs at 2 enemies outside it, up to 8 away; each takes 30% of the shell\'s damage. The shell\'s target and the 3 nearest enemies in its blast gain 20 charge (charge per hit x2)',
+    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.chargePerHit', op: 'mul', value: 2 }],
     grants: ['cannon+arc.shrapnel', 'arc.charge'],
   },
   stats: [
+    // Ruling 5: a blast charges its target and this many of the nearest enemies in it, not every enemy in it.
+    { id: 'cannon+arc.chargeTargets', label: 'Enemies a blast charges', base: 3, integer: true, min: 0, conditional: true },
     { id: 'cannon+arc.relay', label: 'Relay explosion', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'cannon+arc.stormJumps', label: 'Storm Front jumps', base: 0, integer: true, min: 0, conditional: true },
     { id: 'cannon+arc.capEvery', label: 'Shells per capacitor shell', base: 4, integer: true, min: 2, lowerIsBetter: true, conditional: true },
@@ -392,7 +419,7 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
     { id: 'cannon+arc.stormLoss', label: 'Storm Front loss per jump', unit: '%', base: 20, min: 0, max: 100, lowerIsBetter: true, conditional: true },
   ],
   mechanics: [
-    { id: 'cannon+arc.shrapnel', name: 'Conductive Shrapnel', text: 'Every blast throws arcs at {arc.jumps} enemies outside it, up to {arc.jumpRange} away; each takes {arc.jumpShare} of the shell\'s damage.', stats: ['arc.jumps', 'arc.jumpRange', 'arc.jumpShare'] },
+    { id: 'cannon+arc.shrapnel', name: 'Conductive Shrapnel', text: 'Every blast throws arcs at {arc.jumps} enemies outside it, up to {arc.jumpRange} away; each takes {arc.jumpShare} of the shell\'s damage. The shell\'s target and the {cannon+arc.chargeTargets} nearest enemies in the blast gain {arc.chargePerHit} charge; the other enemies in it gain none.', stats: ['arc.jumps', 'arc.jumpRange', 'arc.jumpShare', 'cannon+arc.chargeTargets', 'arc.chargePerHit'] },
     { id: 'cannon+arc.relay', name: 'Relay Explosion', text: 'An enemy struck by an arc explodes for {cannon+arc.relay} of the shell\'s damage within {cannon+arc.relayRadius}.', stats: ['cannon+arc.relay', 'cannon+arc.relayRadius'] },
     { id: 'cannon+arc.grounding', name: 'Grounding', text: 'Arcs stun the enemies they strike for {arc.shockTime}, as discharges do.', stats: ['arc.shockTime'] },
     { id: 'cannon+arc.stormFront', name: 'Storm Front', text: 'Each arc jumps on {cannon+arc.stormJumps} more times to new enemies within {arc.jumpRange}; each jump deals {cannon+arc.stormLoss} of the arc\'s damage less than the one before.', stats: ['cannon+arc.stormJumps', 'arc.jumpRange', 'cannon+arc.stormLoss'] },
@@ -456,7 +483,7 @@ const AUTOLOADER: PairDef = {
   ],
   mechanics: [
     { id: 'cannon+gunner.rattle', name: 'Rattle', text: 'Every {gunner.nth}th blast on the same enemy stuns it for {cannon+gunner.rattle}.', stats: ['gunner.nth', 'cannon+gunner.rattle'] },
-    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The cannon fires its shells in salvos of {cannon+gunner.salvo} at the same target.', stats: ['cannon+gunner.salvo'] },
+    { id: 'cannon+gunner.barrage', name: 'Rolling Barrage', text: 'The cannon fires its shells in salvos of {cannon+gunner.salvo} that roll back along the path: the first lands on the target, each next one on the next enemy behind it within twice the blast radius ({cannon.blastRadius}), or on the target again if there is none.', stats: ['cannon+gunner.salvo', 'cannon.blastRadius'] },
     { id: 'cannon+gunner.hammer', name: 'Hammer Cycle', text: 'Every {gunner.nth}th shell in a row is a hammer shell: {cannon+gunner.hammerMult} damage, scaled by the repeat damage ({gunner.countPower}), and {cannon+gunner.hammerRadius} the blast radius.', stats: ['gunner.nth', 'cannon+gunner.hammerMult', 'cannon+gunner.hammerRadius', 'gunner.countPower'] },
   ],
   nodes: [
@@ -471,14 +498,16 @@ const AUTOLOADER: PairDef = {
       { text: 'Every 4th shell (the hit counter) is fired twice' },
     ], [3], hyReqs('siege', 's:gunner'), { grants: ['gunner.count'] }),
     node('x:cannon+gunner/rolling-barrage', 'hybridKeystone', 'Rolling Barrage', 'rate', { col: 1.5, row: 2 }, [{
-      text: 'Fires its shells in salvos of 3: fire rate x2.2, damage x0.5, blast radius x0.8',
+      // Round 2: the salvo rolls back along the path (each shell on the next enemy behind the target), so the blasts
+      // cover a column instead of piling on one enemy; the blast radius penalty is gone.
+      text: 'Fires its shells in salvos of 3 that roll back along the path, each on the next enemy behind the one before: fire rate x2.6, damage x0.5',
       mods: [
-        { stat: 'cannon+gunner.salvo', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 2.2 },
-        { stat: 'damage', op: 'mul', value: 0.5 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.8 },
+        { stat: 'cannon+gunner.salvo', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 2.6 },
+        { stat: 'damage', op: 'mul', value: 0.5 },
       ],
     }], [5], hkReqs(AL), {
       exclusive: 'x:cannon+gunner/keystone', grants: ['cannon+gunner.barrage'],
-      tradeoff: 'Each shell carries half the charge and a smaller blast: weaker against armour, every shell counts less.',
+      tradeoff: 'Each shell carries half the charge, and so do its blast and bomblets: a lone enemy takes only 30% more (2.6 x 0.5), and a Cluster Cannon loses about a third against one tough enemy.',
     }),
     node('x:cannon+gunner/hammer-cycle', 'hybridKeystone', 'Hammer Cycle', 'damage', { col: 3.5, row: 2 }, [{
       text: 'Every 4th shell in a row (the hit counter) is a hammer shell: 3x damage and twice the blast radius. Wind-up halved',
@@ -512,12 +541,16 @@ const GUIDED_SHELLS: PairDef = {
     { id: 'cannon+missile.fragmentDamage', label: 'Fragment damage', unit: '%', base: 20, min: 0, conditional: true },
     { id: 'cannon+missile.hunterBomblets', label: 'Hunter bomblet damage', unit: '%', base: 0, min: 0, conditional: true },
     { id: 'cannon+missile.split', label: 'Swarm shells', base: 1, integer: true, min: 1 },
+    // Shell Swarm: each of the shells carries this share of Damage (not a mod of Damage: three shells of 45% are 135%,
+    // and the sheet's direct DPS must not read -55%, ruling 7).
+    { id: 'cannon+missile.swarmDamage', label: 'Damage per swarm shell', unit: '%', base: 100, min: 0 },
   ],
   mechanics: [
     { id: 'cannon+missile.guided', name: 'Guided Shells', text: 'Shells steer after their target in flight and always land on it, even when it turns or speeds up. A shell whose target dies first turns to another enemy within {missile.seekReach}, up to {missile.redirects} times.', stats: ['missile.redirects', 'missile.seekReach'] },
     { id: 'cannon+missile.fragments', name: 'Seeking Fragments', text: 'Every blast throws {cannon+missile.fragments} fragments that home on enemies outside it, within {missile.seekReach}, each for {cannon+missile.fragmentDamage} of the shell\'s damage.', stats: ['cannon+missile.fragments', 'cannon+missile.fragmentDamage', 'missile.seekReach'] },
     { id: 'cannon+missile.hunterBomblets', name: 'Hunter Bomblets', text: 'Bomblets home on separate enemies instead of scattering, with +{cannon+missile.hunterBomblets} points of damage.', stats: ['cannon+missile.hunterBomblets'] },
-    { id: 'cannon+missile.swarm', name: 'Shell Swarm', text: 'Each shell splits in flight into {cannon+missile.split} guided shells that seek different enemies.', stats: ['cannon+missile.split'] },
+    { id: 'cannon+missile.stalker', name: 'Stalker Shell', text: 'Every shell that lands on its target bounces on to the nearest enemy it has not hit within {missile.seekReach} and lands again, blast and all, with {missile.carryDamage} of its damage, up to {missile.carryOn} times.', stats: ['missile.carryOn', 'missile.carryDamage', 'missile.seekReach'] },
+    { id: 'cannon+missile.swarm', name: 'Shell Swarm', text: 'Each shell splits in flight into {cannon+missile.split} guided shells that seek different enemies, each with {cannon+missile.swarmDamage} of the damage.', stats: ['cannon+missile.split', 'cannon+missile.swarmDamage'] },
   ],
   nodes: [
     node('x:cannon+missile/seeking-fragments', 'hybrid', 'Seeking Fragments', 'homing', { col: 0.5, row: 0 }, [
@@ -532,15 +565,17 @@ const GUIDED_SHELLS: PairDef = {
       { text: 'Shells re-target 1 more time; range +8%', mods: [{ stat: 'missile.redirects', op: 'add', value: 1 }, { stat: 'range', op: 'pct', value: 8 }] },
     ], [2], hyReqs('siege', 's:missile')),
     node('x:cannon+missile/stalker-shell', 'hybridKeystone', 'Stalker Shell', 'homing', { col: 1.5, row: 2 }, [{
-      text: 'A shell that kills its target flies on to the nearest enemy and explodes again with 60% of its damage, up to 2 times. Fire rate x0.8',
+      // Round 2: kill-only fly-ons almost never happened on a Cannon (its blast and bomblets kill, rarely the shell
+      // itself): a loss of 11 to 21% in the profile. Now every shell that lands on its target bounces on.
+      text: 'Every shell that lands on its target bounces on to the nearest enemy it has not hit and lands again with 60% of its damage, up to 2 times. Fire rate x0.8',
       mods: [{ stat: 'missile.carryOn', op: 'add', value: 2 }, { stat: 'rate', op: 'mul', value: 0.8 }],
     }], [5], hkReqs(GS), {
-      exclusive: 'x:cannon+missile/keystone', grants: ['missile.relentless'],
-      tradeoff: 'The heavier guided shell takes longer to load: fire rate -20%. Against one tough enemy nothing flies on.',
+      exclusive: 'x:cannon+missile/keystone', grants: ['cannon+missile.stalker'],
+      tradeoff: 'The heavier guided shell takes longer to load: fire rate -20%, and a lone enemy, a boss, has nobody to bounce on to: it takes 20% less.',
     }),
     node('x:cannon+missile/shell-swarm', 'hybridKeystone', 'Shell Swarm', 'multi', { col: 3.5, row: 2 }, [{
-      text: 'Each shell splits in flight into 3 guided shells that seek different enemies, each with 45% damage. Blast radius x0.6',
-      mods: [{ stat: 'cannon+missile.split', op: 'add', value: 2 }, { stat: 'damage', op: 'mul', value: 0.45 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
+      text: 'Each shell splits in flight into 3 guided shells that seek different enemies, each with 45% of the damage (135% in all). Blast radius x0.6',
+      mods: [{ stat: 'cannon+missile.split', op: 'add', value: 2 }, { stat: 'cannon+missile.swarmDamage', op: 'mul', value: 0.45 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.6 }],
     }], [5], hkReqs(GS), {
       exclusive: 'x:cannon+missile/keystone', grants: ['cannon+missile.swarm'],
       tradeoff: 'Three small shells instead of one: each hits for 45% with a smaller blast, so one target takes less.',

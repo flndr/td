@@ -367,3 +367,7 @@
 .rp-stripnote { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 15px; color: #e8f7ff; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: rp-in 140ms ease-out; }
 .rp-stripnote.is-bad { color: #ffd0d6; }
 .rp-root .rt-strip .rp-pts.is-big span { display: none; }
+
+/* the node sheet opens inside the screens' box UNDER their head, so the one close control (top left, back to the
+   board) stays in reach from an open sheet; the head is 52 px plus the top safe area plus its 1 px rule */
+.rp-col .rt-sheet-wrap { position: absolute; inset: calc(var(--sat) + 53px) 0 0 0; }

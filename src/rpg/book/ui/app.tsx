@@ -213,9 +213,9 @@ export function App(): JSX.Element {
       </aside>
       <main class="bk-main">
         <div id="top" class="bk-cover">
-          <p class="bk-kicker">Tower RPG · design, not yet built</p>
+          <p class="bk-kicker">Tower RPG · the design the game runs on</p>
           <h1>Design book</h1>
-          <p class="bk-lead">Every weapon, its trees, the thirty pairings with their synergies and keystones, example builds with numbers, and a consistency check, all read from the game's data. Nothing here is implemented in the game yet.</p>
+          <p class="bk-lead">Every weapon, its trees, the thirty pairings with their synergies and keystones, example builds with numbers, and a consistency check, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
           <div class="bk-facts">
             <div><span class="bk-fact-n">{designed}/6</span><span>weapons designed</span></div>
             <div><span class="bk-fact-n">{pairs}/30</span><span>pairings designed</span></div>

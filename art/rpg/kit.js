@@ -9,14 +9,17 @@
 //   R.prism([[x, z] ...], h, M.plate)         a plan outline extruded upward with chamfered edges
 //   R.strip(len, th, 'orange')                a light strip set into a dark recess, facing +Z
 //   R.onFace(obj, [x, y, z], [nx, ny, nz])    turn a +Z-facing detail onto a face and place it
-//   R.vents(w, h, n), R.bolt(r), R.bolts(...), R.grille(w, h), R.coilStack(...)
+//   R.vents(w, h, n), R.bolt(r), R.bolts(...), R.inset(w, h, mat), R.noShadow(mesh)
+// Weapon parts built from these (housings, barrels, rails, insulators, missiles ...) are in art/rpg/parts.js.
 import * as K from '../kit/index.js';
 const { THREE } = K;
 
 /** Light colours: orange and cyan in the armour of every tower, purple for secondary-mastery hardware. */
-export const LIGHT = { orange: 0xff8a1c, cyan: 0x2fe4ff, purple: 0xb45cff, white: 0xfff3e0 };
+export const LIGHT = { orange: 0xff8a1c, cyan: 0x2fe4ff, purple: 0xb45cff, white: 0xfff3e0,
+  /** white-blue of electric arcs (hotter than the cyan strips) */ arcWhite: 0xd6f7ff,
+  /** the Beam's lens: hot orange rim, near-white core */ lensRim: 0xff9a3c, lensCore: 0xffe2b8 };
 /** Default emissive strength of strips (the renderer tone-maps it to a hot core with a coloured rim). */
-export const GLOW_I = { orange: 3.2, cyan: 3.0, purple: 3.4, white: 2.4 };
+export const GLOW_I = { orange: 3.2, cyan: 3.0, purple: 3.4, white: 2.4, arcWhite: 5.5, lensRim: 3.6, lensCore: 5 };
 
 let _M = null;
 /** The material palette, shared by every tower so they read as one family. */
@@ -34,11 +37,15 @@ export function mats() {
     steel: K.surface('plain', 0x4a4f56, { rough: 0.3, metal: 0.92, grime: 0.22, edge: 1.5, wear: 0.15, seed: 5 }),
     steelLight: K.surface('plain', 0x7f868e, { rough: 0.28, metal: 0.95, grime: 0.18, edge: 1.4, wear: 0.1, seed: 6 }),
     bore: K.surface('plain', 0x07080a, { rough: 0.9, metal: 0, grime: 0, edge: 0.2, wear: 0 }),
+    // painted accent metal (shaded, worn at the edges): the missiles' orange warheads; a colour, not a light
+    accent: K.surface('plain', 0xc9621a, { rough: 0.4, metal: 0.55, grime: 0.28, edge: 1.4, wear: 0.35, seed: 11 }),
     glass: K.glass(0x1b2a33),
     rubber: K.rubber(),
   };
   return _M;
 }
+/** Mark a mesh (light, emitter, glow strip) as casting no shadow; returns it. */
+export function noShadow(m) { m.userData.noShadow = true; return m; }
 /** Emissive material for a light colour ('orange' | 'cyan' | 'purple' | 'white' | hex). */
 export function lit(color, intensity) {
   const hex = typeof color === 'number' ? color : LIGHT[color];

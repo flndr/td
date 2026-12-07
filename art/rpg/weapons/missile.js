@@ -10,7 +10,8 @@
 // the kit lacks (missile, launch tube socket, honeycomb cell, armoured pod, trunnion cradle, blast shield, radar)
 // are built here.
 import * as R from '../kit.js';
-import { yoke, cable } from './gunner.js';
+import { yoke, cable, zLathe, finSet, warheadMat, missile, socket, pod, cradle, honeycomb, clamp, radar } from '../parts.js';
+export { missile } from '../parts.js';
 const { K, THREE } = R;
 
 /** Model scale of the Missile Launcher's heads (applied by tower.js to the head and its hardware together). */
@@ -18,155 +19,9 @@ export const SCALE = 1.25;
 
 // ---------------------------------------------------------------- missiles
 
-/** A z-axis lathe: profile [[r, t]] with t along +Z from z, centred on (x, y). */
-function zLathe(pts, mat, z, x = 0, y = 0, seg = 20) {
-  const m = K.lathe(pts, mat, seg);
-  m.geometry.rotateX(Math.PI / 2);
-  m.position.set(x, y, z);
-  return m;
-}
-
-/** Fins on a z-axis body of radius r: n swept fins (span, root length len) with the trailing edge at z, rolled by a0. */
-function finSet(n, r, span, len, z, x, y, a0, mat, th = 0.008) {
-  const g = K.group();
-  for (let i = 0; i < n; i++) {
-    const f = R.slab([[z, 0], [z + len, 0], [z + len * 0.45, span], [z, span]], th, mat, 0.002);
-    f.position.y = r * 0.92;
-    const h = K.group(f);
-    h.rotation.z = a0 + i / n * Math.PI * 2;
-    h.position.set(x, y, 0);
-    g.add(h);
-  }
-  return g;
-}
-
-let _warhead = null;
-/** Painted orange warhead metal (shaded, worn at the edges): the missile family's colour, not a light. */
-function warheadMat() { return _warhead ??= K.surface('plain', 0xc9621a, { rough: 0.4, metal: 0.55, grime: 0.28, edge: 1.4, wear: 0.35, seed: 11 }); }
-
-/**
- * One missile along +Z centred on (x, y): tail at zt, body to zn, ogive nose to zp.
- * o: { glow (nose intensity), tail (nozzle and fins), fins: [n, span, len], canards: [n, span, len],
- *      bands: [t...] (dark bands along the body, 0..1), cyan (a cyan guidance ring), body (material) }
- */
-export function missile(r, zt, zn, zp, x, y, o = {}) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.zTube(r, zt, zn, o.body ?? M.plate2, x, y, 20));
-  // ogive warhead: a steel seeker collar, a painted orange warhead (shaded metal) and a glowing tip
-  const l = zp - zn, c = Math.min(0.012, l * 0.12), z0 = zn + c * 0.5, k = 0.6;
-  g.add(zLathe([[r * 0.6, 0], [r * 1.02, 0], [r * 1.02, c], [r * 0.6, c]], M.steelLight, zn - c * 0.5, x, y));
-  g.add(zLathe([[0, 0], [r * 0.99, 0], [r * 0.96, l * 0.2], [r * 0.86, l * 0.4], [r * 0.66, l * k], [0, l * k]], warheadMat(), z0, x, y, 24));
-  g.add(zLathe([[r * 0.68, 0], [r * 0.7, 0.004], [r * 0.6, 0.007], [0, 0.007]], M.dark, z0 + l * k - 0.004, x, y));
-  const tip = zLathe([[0, 0], [r * 0.6, 0], [r * 0.5, l * 0.12], [r * 0.3, l * 0.27], [r * 0.08, l * 0.38], [0, l * (1 - k)]], R.lit(0xff7414, o.glow ?? 1.4), z0 + l * k + 0.003, x, y);
-  tip.userData.noShadow = true;
-  g.add(tip);
-  for (const t of o.bands ?? [0.35]) g.add(R.zRing(r + 0.004, 0.012, zt + (zn - zt) * t, M.dark, x, y, 20, 0.003));
-  if (o.cyan) { const ring = R.zRing(r + 0.003, 0.008, zn - 0.03, R.lit('cyan', 3), x, y, 20, 0.002); ring.userData.noShadow = true; g.add(ring); }
-  if (o.tail) g.add(R.zTube(r * 0.62, zt - 0.022, zt, M.dark, x, y, 14, r * 0.78));
-  if (o.fins) g.add(finSet(o.fins[0], r, o.fins[1], o.fins[2], zt + 0.004, x, y, Math.PI / 4, M.plate2));
-  if (o.canards) g.add(finSet(o.canards[0], r, o.canards[1], o.canards[2], zn - 0.07, x, y, Math.PI / 4, M.plate2, 0.006));
-  return g;
-}
-
-/** Launch-tube socket in a face at z (facing +Z): octagonal armoured lip, steel ring, dark bore around the missile. */
-function socket(rt, z, x, y) {
-  const M = R.mats();
-  return K.group(
-    R.zRing(rt + 0.014, 0.026, z, M.plate2, x, y, 8, 0.006),
-    R.zRing(rt + 0.005, 0.014, z + 0.02, M.steelLight, x, y, 24, 0.003),
-    R.zTube(rt + 0.002, z - 0.04, z + 0.03, M.black, x, y, 20),
-  );
-}
 
 // ---------------------------------------------------------------- armoured pod
 
-/**
- * Armoured launcher box: a dark core; a stepped roof (deck, light spine with an orange strip, side plates with
- * cyan bars, bolts, a hatch); a hood (brow, chin and cheek lips) that frames the recessed launch face; on each side
- * a cheek of three stepped plates (lit vents, an orange L strip, bolts, a skirt plate); a rear box with lit vents.
- * o: { w, h, d, z (centre), y0, cheek, hood (how far the frame reaches past the face), exhaust (rear grille) }.
- */
-function pod(o = {}) {
-  const M = R.mats();
-  const w = o.w ?? 0.36, h = o.h ?? 0.28, d = o.d ?? 0.46, z = o.z ?? -0.03, y0 = o.y0 ?? 0.07;
-  const ch = o.cheek ?? 0.05, hood = o.hood ?? 0.05;
-  const g = K.group();
-  const zf = z + d / 2, zb = z - d / 2, yt = y0 + h;
-  g.add(R.cbox(w, h, d, M.plateDark, { c: 0.045, b: 0.018 }, 0, y0, z));
-  // recessed launch face
-  g.add(R.cbox(w - 0.03, h - 0.03, 0.02, M.dark, { c: 0.03, b: 0.006 }, 0, y0 + 0.015, zf + 0.004));
-  // hood: brow over the face and a chin under it
-  g.add(K.at(R.slab([[zf - 0.08, yt - 0.05], [zf + hood, yt - 0.045], [zf + hood + 0.005, yt - 0.015], [zf + hood - 0.03, yt + 0.02], [zf - 0.08, yt + 0.02]], w + 0.012, M.plate2, 0.01), 0, 0, 0));
-  g.add(R.onFace(R.strip(w * 0.5, 0.013, 'orange'), [0, yt - 0.03, zf + hood + 0.006], [0, 0, 1]));
-  g.add(K.at(R.slab([[zf - 0.06, y0 - 0.008], [zf + hood - 0.015, y0 - 0.004], [zf + hood, y0 + 0.02], [zf - 0.06, y0 + 0.03]], w * 0.9, M.plate2, 0.008), 0, 0, 0));
-  // roof deck, spine, side plates, hatch
-  g.add(R.cbox(w * 0.95, 0.032, d * 0.84, M.plate2, { c: 0.03, b: 0.012, taper: 0.08 }, 0, yt - 0.012, z - d * 0.05));
-  const spW = w * 0.46, spD = d * 0.56, spZ = z - d * 0.1;
-  g.add(R.cbox(spW, 0.05, spD, M.plate, { c: 0.02, b: 0.014, taper: 0.2, taperX: false }, 0, yt + 0.018, spZ));
-  g.add(R.cbox(spW * 0.6, 0.012, spD * 0.42, M.plate2, { c: 0.008, b: 0.004 }, 0, yt + 0.066, spZ - spD * 0.1));
-  { const s = R.strip(spW * 0.6, 0.018, 'orange'); R.onFace(s, [0, yt + 0.044, spZ + spD * 0.5 - 0.012], [0, 0.6, 0.8]); g.add(s); }
-  g.add(R.bolts([-spW * 0.32, yt + 0.069, spZ - spD * 0.36], [spW * 0.32, yt + 0.069, spZ - spD * 0.36], 3, [0, 1, 0], 0.006));
-  g.add(R.bolts([-spW * 0.32, yt + 0.069, spZ + spD * 0.3], [spW * 0.32, yt + 0.069, spZ + spD * 0.3], 3, [0, 1, 0], 0.006));
-  for (const sx of [-1, 1]) {
-    g.add(R.cbox(w * 0.2, 0.028, d * 0.5, M.plate2, { c: 0.012, b: 0.008, taper: 0.15 }, sx * (spW / 2 + w * 0.12), yt + 0.016, z - d * 0.1));
-    const c = R.strip(0.05, 0.011, 'cyan', { depth: 0.008 });
-    R.onFace(c, [sx * (spW / 2 + w * 0.12), yt + 0.032, z - d * 0.35], [0, 0.55, -0.83]); g.add(c);
-    // vent pair on the deck beside the spine, front
-    g.add(R.onFace(R.vents(0.05, 0.05, 3, { vertical: true }), [sx * (spW / 2 + w * 0.12), yt + 0.021, z + d * 0.22], [0, 1, 0]));
-  }
-  // side cheeks: three stepped plates, reaching forward to frame the face
-  const zc0 = zb - 0.02, zc1 = zf + hood;
-  const hex = (z0, z1, ya, yb, k) => [[z0, ya + k * 0.6], [z1 - k, ya], [z1, ya + k], [z1, yb - k], [z1 - k, yb], [z0 + k * 0.8, yb], [z0, yb - k * 0.8]];
-  for (const sx of [-1, 1]) {
-    const n = [sx, 0, 0];
-    g.add(K.at(R.slab(hex(zc0, zc1, y0 - 0.005, yt + 0.01, 0.06), ch, M.plate2, 0.014), sx * (w / 2 + ch / 2 - 0.01), 0, 0));
-    const xd = sx * (w / 2 + ch - 0.002), xo2 = sx * (w / 2 + ch + 0.012);
-    g.add(K.at(R.slab(hex(zc0 + 0.025, zc1 - 0.025, y0 + 0.03, yt - 0.012, 0.05), 0.016, M.plateDark, 0.005), xd, 0, 0));
-    const yo0 = y0 + 0.06, yo1 = yt - 0.025, zo0 = zc0 + 0.05, zo1 = zc1 - 0.05;
-    g.add(K.at(R.slab(hex(zo0, zo1, yo0, yo1, 0.04), 0.024, M.plate, 0.009), xo2, 0, 0));
-    g.add(K.at(R.slab([[zc0 + 0.04, y0 - 0.012], [zc1 - 0.03, y0 - 0.012], [zc1 - 0.06, y0 + 0.045], [zc0 + 0.06, y0 + 0.045]], 0.02, M.plate2, 0.006), sx * (w / 2 + ch - 0.004), 0, 0));
-    const xs = sx * (w / 2 + ch + 0.024), xk = sx * (w / 2 + ch + 0.007);
-    const zm = (zo0 + zo1) / 2, ym = (yo0 + yo1) / 2;
-    g.add(R.onFace(R.inset(0.12, (yo1 - yo0) * 0.5, M.plate2, { c: 0.01 }), [xs, ym + (yo1 - yo0) * 0.25, zm + 0.06], n));
-    g.add(R.onFace(R.vents(0.075, 0.05, 3, { vertical: true, slotLit: 'cyan' }), [xs, ym + 0.035, zm - 0.09], n));
-    g.add(R.onFace(R.bentStrip(0.08, 0.05, 0.012, 'orange', { dx: sx < 0 ? -1 : 1, dy: 1 }), [xs, yo0 + 0.022, zo1 - 0.035], n));
-    g.add(R.onFace(R.strip(0.08, 0.012, 'cyan'), [xk, y0 + 0.02, (zc0 + zc1) / 2], n));
-    g.add(R.bolts([xs, yo1 - 0.013, zo0 + 0.03], [xs, yo1 - 0.013, zo1 - 0.03], 4, n, 0.0055));
-    g.add(R.bolts([xs, yo0 + 0.012, zo0 + 0.02], [xs, yo0 + 0.012, zo0 + 0.07], 2, n, 0.005));
-  }
-  // rear: armour box with lit exhaust vents and a cyan strip
-  g.add(R.cbox(w * 0.74, h * 0.66, 0.04, M.plate2, { c: 0.022, b: 0.01 }, 0, y0 + h * 0.17, zb - 0.012));
-  if (o.exhaust) {
-    g.add(R.onFace(R.vents(w * 0.56, h * 0.34, 5, { slotLit: 'orange' }), [0, y0 + h * 0.74, zb - 0.032], [0, 0, -1]));
-  } else {
-    g.add(R.onFace(R.vents(w * 0.5, 0.06, 4, { lit: 'orange' }), [0, y0 + h * 0.72, zb - 0.032], [0, 0, -1]));
-  }
-  g.add(R.onFace(R.strip(w * 0.32, 0.012, 'cyan'), [0, y0 + h * 0.28, zb - 0.032], [0, 0, -1]));
-  g.add(R.bolts([-w * 0.3, y0 + h * 0.78, zb - 0.033], [-w * 0.3, y0 + h * 0.26, zb - 0.033], 3, [0, 0, -1], 0.006));
-  g.add(R.bolts([w * 0.3, y0 + h * 0.78, zb - 0.033], [w * 0.3, y0 + h * 0.26, zb - 0.033], 3, [0, 0, -1], 0.006));
-  return { g, zf, zb, y0, yt, top: yt + 0.07, W: w + 2 * ch + 0.05 };
-}
-
-/** Trunnion cradle: a mount block on the yoke, a cross bar under the load and a bolted trunnion hub at each side
- *  (at half width hw, height hy, depth hz) on a sloped bracket. */
-function cradle(hw, hy, hz, o = {}) {
-  const M = R.mats();
-  const g = K.group();
-  const yb = o.yb ?? 0.05;
-  g.add(R.cbox(o.blockW ?? 0.24, o.blockH ?? 0.03, o.blockD ?? 0.24, M.dark, { c: 0.02, b: 0.008 }, 0, yb, hz));
-  g.add(R.cbox(hw * 2 + 0.02, 0.03, 0.08, M.plateDark, { c: 0.012, b: 0.006 }, 0, yb, hz));
-  for (const sx of [-1, 1]) {
-    const x = sx * (hw + 0.02);
-    // bracket: a thick sloped plate from the cross bar up to the hub
-    g.add(K.at(R.slab([[hz - 0.075, yb], [hz + 0.075, yb], [hz + 0.05, hy + 0.02], [hz - 0.05, hy + 0.02]], 0.028, M.plate2, 0.008), x, 0, 0));
-    const hub = R.drum(0.058, 0.03, M.dark, 8, 0.008); hub.rotation.z = -sx * Math.PI / 2; hub.position.set(x + sx * 0.008, hy, hz); g.add(hub);
-    const cap = R.drum(0.036, 0.016, M.steel, 12, 0.005); cap.rotation.z = -sx * Math.PI / 2; cap.position.set(x + sx * 0.036, hy, hz); g.add(cap);
-    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * Math.PI * 2; g.add(R.onFace(R.bolt(0.0055), [x + sx * 0.039, hy + Math.sin(a) * 0.047, hz + Math.cos(a) * 0.047], [sx, 0, 0])); }
-    g.add(R.onFace(R.strip(0.04, 0.009, 'orange', { vertical: true }), [x + sx * 0.0145, yb + 0.045, hz + 0.05], [sx, 0, 0]));
-  }
-  return g;
-}
 
 // ---------------------------------------------------------------- heads
 
@@ -195,28 +50,6 @@ function plain() {
   return { head, muzzles, hp };
 }
 
-/** One honeycomb launch face of cols x rows hexagonal cells (pointy top) at z, centred on (cx, cy). */
-function honeycomb(cols, rows, rc, z, cx, cy, len = 0) {
-  const M = R.mats();
-  const g = K.group();
-  const px = rc * Math.sqrt(3), py = rc * 1.5, cells = [];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    const x = cx + (i - (cols - 1) / 2 + (j % 2 ? 0.25 : -0.25)) * px, y = cy + ((rows - 1) / 2 - j) * py;
-    const cell = R.drum(rc * 0.97, len + 0.03, (i + j) % 3 ? M.plate2 : M.plate, 6, 0.004);
-    cell.rotation.set(Math.PI / 2, 0, 0); cell.position.set(x, y, z - 0.03);
-    // pointy top: the drum's flat side faces +Z before the tilt; after rotateX it faces -y, so a pointy top needs no roll
-    g.add(cell);
-    const zf = z + len;
-    g.add(R.zTube(rc * 0.66, zf - 0.04, zf + 0.002, M.black, x, y, 14));
-    g.add(R.zRing(rc * 0.76, 0.01, zf - 0.008, M.steelLight, x, y, 14, 0.002));
-    const tip = K.lathe([[0, 0], [rc * 0.5, 0], [rc * 0.46, 0.012], [rc * 0.25, 0.024], [0, 0.03]], R.lit(0xff7414, 0.9), 10);
-    tip.geometry.rotateX(Math.PI / 2); tip.position.set(x, y, zf - 0.024);
-    tip.userData.noShadow = true;
-    g.add(tip);
-    cells.push([x, y]);
-  }
-  return { g, cells, w: (cols + 0.5) * px, h: (rows - 1) * py + rc * 2 };
-}
 
 function swarm() {
   const M = R.mats();
@@ -285,20 +118,6 @@ function swarm() {
   return { head, muzzles, hp };
 }
 
-/** A cradle clamp around a z-axis body of radius r at z: a bolted band with side jaws down to a rail bed at yb. */
-function clamp(r, z, y, yb, l = 0.04) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.zRing(r + 0.014, l, z - l / 2, M.dark, 0, y, 24, 0.006));
-  g.add(R.zRing(r + 0.018, 0.01, z - 0.005, M.steelLight, 0, y, 24, 0.003));
-  for (const sx of [-1, 1]) {
-    g.add(R.cbox(0.03, y - yb + 0.02, l + 0.016, M.plate2, { c: 0.008, b: 0.005 }, sx * (r + 0.01), yb, z));
-    g.add(R.bolts([sx * (r + 0.026), y - 0.02, z - l * 0.3], [sx * (r + 0.026), y - 0.02, z + l * 0.3], 2, [sx, 0, 0], 0.005));
-  }
-  g.add(R.cbox(0.05, 0.022, l + 0.01, M.plate2, { c: 0.008, b: 0.004 }, 0, y + r + 0.006, z));
-  g.add(R.onFace(R.bolt(0.006), [0, y + r + 0.03, z], [0, 1, 0]));
-  return g;
-}
 
 function cruise() {
   const M = R.mats();
@@ -368,31 +187,6 @@ function cruise() {
   return { head, muzzles, hp };
 }
 
-/** Radar: a mast with a tilted phased-array panel (cyan cells in a dark frame) and two whip antennas. */
-function radar(x, y, z) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.cbox(0.07, 0.03, 0.07, M.dark, { c: 0.012, b: 0.006 }, x, y, z));
-  g.add(K.cyl(0.016, 0.02, 0.09, M.steel, 10, x, y + 0.03, z));
-  g.add(R.cbox(0.05, 0.02, 0.05, M.plate2, { c: 0.008 }, x, y + 0.11, z));
-  const p = K.group();
-  p.add(R.cbox(0.24, 0.12, 0.024, M.plate2, { c: 0.02, b: 0.006 }, 0, -0.06, 0));
-  p.add(R.cbox(0.22, 0.1, 0.01, M.black, { c: 0.016, b: 0.003 }, 0, -0.05, 0.012));
-  for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
-    const c = R.cbox(0.026, 0.022, 0.006, R.lit('cyan', 2.4), { c: 0.004, b: 0.0015 }, (i - 2.5) * 0.034, -0.011 - 0.03 + (1 - j) * 0.03, 0.017);
-    c.userData.noShadow = true; p.add(c);
-  }
-  p.add(R.cbox(0.2, 0.1, 0.02, M.dark, { c: 0.016, b: 0.005 }, 0, -0.05, -0.02));
-  p.add(R.onFace(R.strip(0.12, 0.01, 'orange'), [0, 0.0, -0.031], [0, 0, -1]));
-  p.rotation.x = -0.35;
-  p.position.set(x, y + 0.175, z + 0.01);
-  g.add(p);
-  for (const sx of [-1, 1]) {
-    g.add(K.rod([x + sx * 0.03, y + 0.03, z - 0.03], [x + sx * 0.05, y + 0.21, z - 0.05], 0.004, M.steelLight, 6));
-    const t = K.sphere(0.008, R.lit('orange', 3), x + sx * 0.05, y + 0.21, z - 0.05, 8); t.userData.noShadow = true; g.add(t);
-  }
-  return g;
-}
 
 function seeker() {
   const M = R.mats();

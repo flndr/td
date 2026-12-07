@@ -11,7 +11,10 @@
 // Built on the Gunner's shared parts (yoke, housing, mantlet, cable): the same family, a different weapon.
 // Each build() returns { head, muzzles, hp }: head = Group with its origin at the base's pivot, nose +Z.
 import * as R from '../kit.js';
-import { yoke, housing, mantlet, cable } from './gunner.js';
+import { yoke, housing, mantlet, cable, turned, ringBolts, rimBolts, litBand, recoilCylinder, shell, sleeveSpine, breechCap } from '../parts.js';
+import * as P from '../parts.js';
+/** The jacket as approved and baked (drum tilted 22.5 degrees; see P.flatUp). Drop legacyTilt when the Cannon is re-baked. */
+const jacket = (r, z0, l, y, o = {}) => P.jacket(r, z0, l, y, { ...o, legacyTilt: true });
 const { K, THREE } = R;
 
 /** Model scale of the Cannon's heads (applied by tower.js to the head and its hardware together). */
@@ -19,100 +22,6 @@ export const SCALE = 1.25;
 
 // ---------------------------------------------------------------- parts this weapon needs (not in the kit)
 
-/**
- * Turned profile along +Z: pts [[r, z], ...] revolved about the z axis through (x, y). Every profile segment is
- * its own surface, so steps and chamfers stay crisp (machined edges) while the round stays smooth. A profile
- * that runs out along the outside, over the lip and back in along the bore gives a hollow muzzle.
- */
-function turned(pts, mat, x = 0, y = 0, seg = 32) {
-  const g = K.group();
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    if (a[0] === b[0] && a[1] === b[1]) continue;
-    const geo = new THREE.LatheGeometry([new THREE.Vector2(Math.max(1e-4, a[0]), a[1]), new THREE.Vector2(Math.max(1e-4, b[0]), b[1])], seg);
-    geo.rotateX(Math.PI / 2);
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, 0);
-    g.add(m);
-  }
-  return g;
-}
-/** Hex bolts on a face at radius r0 around the z axis, at z, facing +Z (or -Z with back). */
-function ringBolts(r0, z, n, y, x = 0, r = 0.0065, back = false, phase = 0.5) {
-  const g = K.group();
-  for (let i = 0; i < n; i++) { const a = (i + phase) / n * Math.PI * 2; g.add(R.onFace(R.bolt(r), [x + Math.cos(a) * r0, y + Math.sin(a) * r0, z], [0, 0, back ? -1 : 1])); }
-  return g;
-}
-/** Bolts on the outside of a ring (facing outward), n around, at z. */
-function rimBolts(r0, z, n, y, x = 0, r = 0.0055) {
-  const g = K.group();
-  for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; g.add(R.onFace(R.bolt(r), [x + Math.cos(a) * r0, y + Math.sin(a) * r0, z], [Math.cos(a), Math.sin(a), 0])); }
-  return g;
-}
-/** A glowing ring set into a dark groove around the z axis (a light band on a barrel). */
-function litBand(r, z, l, color, x = 0, y = 0) {
-  const M = R.mats();
-  const g = K.group(R.zRing(r + 0.004, l + 0.012, z - 0.006, M.black, x, y, 32, 0.002));
-  const b = R.zRing(r + 0.007, l, z, R.lit(color, color === 'orange' ? 3 : 2.8), x, y, 32, 0.002);
-  b.userData.noShadow = true;
-  g.add(b);
-  return g;
-}
-/** A hydraulic recoil cylinder from a to b: dark sleeve with bands on the a side, bright rod, bolted end blocks. */
-function recoilCylinder(a, b, r) {
-  const M = R.mats();
-  const m = a.map((v, i) => v + (b[i] - v) * 0.62);
-  const g = K.group(K.rod(a, m, r, M.dark, 16), K.rod(m, b, r * 0.52, M.steelLight, 12));
-  for (const t of [0.15, 0.5]) { const p = a.map((v, i) => v + (m[i] - v) * t), q = a.map((v, i) => v + (m[i] - v) * (t + 0.09)); g.add(K.rod(p, q, r * 1.16, M.steel, 16)); }
-  g.add(R.cbox(r * 2.7, r * 2.7, r * 2.4, M.plate2, { c: r * 0.7, b: 0.004 }, a[0], a[1] - r * 1.35, a[2]));
-  g.add(R.cbox(r * 2.3, r * 2.3, r * 2.2, M.plate2, { c: r * 0.6, b: 0.004 }, b[0], b[1] - r * 1.15, b[2]));
-  return g;
-}
-/** A big shell along +Z (base at z = 0): steel case, orange driving band, pointed ogive nose. */
-function shell(r, len) {
-  const M = R.mats();
-  const g = turned([[0, 0], [r * 0.92, 0], [r, r * 0.12], [r, len * 0.58], [r * 0.93, len * 0.7], [r * 0.62, len * 0.86], [r * 0.18, len * 0.98], [0, len]], M.steelLight, 0, 0, 20);
-  g.add(turned([[r * 0.995, len * 0.58], [r * 0.93, len * 0.7], [r * 0.62, len * 0.86], [r * 0.18, len * 0.98], [0, len + 0.0005]], M.plateDark, 0, 0, 20));
-  const b = R.zRing(r * 1.04, len * 0.07, len * 0.12, R.lit('orange', 2.8), 0, 0, 20, 0.002); b.userData.noShadow = true; g.add(b);
-  return g;
-}
-/** A raised flat plate on top of a round sleeve carrying a light strip along z (strips need a flat seat). */
-function sleeveSpine(y, z0, z1, w, color) {
-  const M = R.mats();
-  const g = K.group(R.cbox(w, 0.022, z1 - z0, M.plate, { c: 0.008, b: 0.005 }, 0, y - 0.006, (z0 + z1) / 2));
-  const s = R.strip((z1 - z0) * 0.62, 0.012, color, { vertical: true, depth: 0.009 });
-  R.onFace(s, [0, y + 0.0165, (z0 + z1) / 2], [0, 1, 0]); g.add(s);
-  g.add(R.bolts([0, y + 0.017, z0 + 0.012], [0, y + 0.017, z0 + 0.012], 1, [0, 1, 0], 0.005));
-  g.add(R.bolts([0, y + 0.017, z1 - 0.012], [0, y + 0.017, z1 - 0.012], 1, [0, 1, 0], 0.005));
-  return g;
-}
-/** Breech cap on the back of a housing: a bolted round plate with a hub (facing -Z at z). */
-function breechCap(r, y, z) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(turned([[0, z - 0.05], [r - 0.012, z - 0.05], [r, z - 0.038], [r, z]], M.plate2, 0, y, 12));
-  g.add(turned([[0, z - 0.066], [r * 0.58, z - 0.066], [r * 0.62, z - 0.058], [r * 0.62, z - 0.05]], M.steel, 0, y, 24));
-  g.add(turned([[0, z - 0.078], [r * 0.24, z - 0.078], [r * 0.24, z - 0.066]], M.dark, 0, y, 6));
-  g.add(ringBolts(r * 0.8, z - 0.05, 8, y, 0, 0.007, true));
-  return g;
-}
-
-/** Octagonal armoured jacket around a barrel (z0 to z0 + l), circumradius r: bolted facets, dark end bands, light
- *  strips on the facets listed in o.strips (0 = top, 2 = right, 4 = bottom, 6 = left), bolts on o.bolts. */
-function jacket(r, z0, l, y, o = {}) {
-  const M = R.mats();
-  const g = K.group();
-  const d = R.drum(r, l, o.mat ?? M.plate2, 8, 0.014); d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, y, z0); g.add(d);
-  for (const z of [z0 - 0.004, z0 + l - 0.018]) { const e = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); e.rotation.set(Math.PI / 2, 0, Math.PI / 8); e.position.set(0, y, z); g.add(e); }
-  const ap = r * Math.cos(Math.PI / 8);
-  const strips = o.strips ?? [1, 7], bolts = o.bolts ?? [2, 3, 5, 6], col = o.color ?? 'orange';
-  for (let k = 0; k < 8; k++) {
-    const a = k * Math.PI / 4, n = [Math.sin(a), Math.cos(a), 0], p = (t) => [n[0] * (ap + 0.001), y + n[1] * (ap + 0.001), z0 + l * t];
-    if (strips.includes(k)) { const s = R.strip((l - 0.05) * 0.7, 0.012, col, { depth: 0.008 }); R.onFace(s, p(0.5), n); g.add(s); }
-    if (bolts.includes(k)) g.add(R.bolts(p(0.16), p(0.84), Math.max(2, Math.round(l / 0.06)), n, 0.0055));
-  }
-  return g;
-}
 
 // ---------------------------------------------------------------- heads
 

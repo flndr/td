@@ -10,8 +10,8 @@
 // Each build() returns { head, muzzles, hp }: head = Group with its origin at the base's pivot, nose +Z.
 // Built on the Gunner's shared parts (yoke, housing, cable) so the family reads as one machine.
 import * as R from '../kit.js';
+import { yoke, housing, cable, along, rail, railPair, breech, capBlock as capacitor, capCellUp as cell, strut } from '../parts.js';
 import { COLLAR_R } from '../base.js';
-import { yoke, housing, cable } from './gunner.js';
 const { K } = R;
 
 /** Model scale of the Railgun's heads (as the Gunner: tower.js scales head and hardware together). */
@@ -19,197 +19,15 @@ export const SCALE = 1.25;
 
 const glow = (m) => { m.userData.noShadow = true; return m; };
 
-/** A slab following two height functions of z (bottom f0, top f1) from zA to zB, width wid, centred at x. */
-function along(zA, zB, f0, f1, wid, x, mat, b = 0.004) {
-  const s = R.slab([[zA, f0(zA)], [zB, f0(zB)], [zB, f1(zB)], [zA, f1(zA)]], wid, mat, b);
-  return K.at(s, x, 0, 0);
-}
 
 // ---------------------------------------------------------------- rails
 
-/**
- * One armoured rail along +Z from z0 to z1, centred on (x, y), width w, height h (shrinking by `taper` toward
- * the front). s = the outward side (+1 / -1). A dark core with a light chamfered top cap, a bright conductor
- * face toward the channel, a dark under-skirt and a row of stepped outer armour plates with seams, bolts,
- * cyan windows and vents.
- */
-function rail(o) {
-  const M = R.mats();
-  const g = K.group();
-  const { x, y, z0, z1, w, h, s } = o;
-  const tp = o.taper ?? 0, L = z1 - z0;
-  const hz = (z) => h * (1 - tp * Math.min(1, Math.max(0, (z - z0) / L)));
-  const top = (z) => y + hz(z) / 2, bot = (z) => y - hz(z) / 2;
-  // core with a chamfered nose
-  const c = Math.min(0.02, hz(z1) * 0.25);
-  g.add(K.at(R.slab([[z0, bot(z0)], [z1 - c * 0.6, bot(z1)], [z1, bot(z1) + c], [z1, top(z1) - c], [z1 - c, top(z1)], [z0, top(z0)]], w, M.plateDark, 0.007), x, 0, 0));
-  // top cap (light plate, the bright face seen from above), a dark seam line along its outer edge
-  g.add(along(z0 + 0.012, z1 - 0.03, (z) => top(z) - 0.004, (z) => top(z) + 0.014, w + 0.006, x + s * 0.002, M.plate, 0.005));
-  g.add(along(z0 + 0.03, z1 - 0.06, (z) => top(z) + 0.012, (z) => top(z) + 0.019, w * 0.42, x + s * w * 0.12, M.plate2, 0.003));
-  // conductor face toward the channel
-  g.add(along(z0 + 0.01, z1 - 0.012, (z) => bot(z) + hz(z) * 0.16, (z) => top(z) - hz(z) * 0.1, 0.008, x - s * (w / 2 + 0.002), M.steelLight, 0.002));
-  // under-skirt
-  g.add(along(z0 + 0.02, z1 - 0.04, (z) => bot(z) - 0.012, (z) => bot(z) + 0.004, w + 0.004, x, M.dark, 0.004));
-  // outer armour plates in segments (seams between them), alternating cyan windows and vents
-  const n = o.segs ?? Math.max(2, Math.round((L - 0.06) / 0.11));
-  const za0 = z0 + (o.plateStart ?? 0.03), segL = (z1 - 0.05 - za0) / n;
-  const xo = x + s * (w / 2 + 0.006), xf = x + s * (w / 2 + 0.013);
-  for (let i = 0; i < n; i++) {
-    const za = za0 + i * segL, zb = za + segL - 0.012, zm = (za + zb) / 2, hm = hz(zm);
-    g.add(along(za, zb, (z) => bot(z) + hz(z) * 0.12, (z) => top(z) - hz(z) * 0.1, 0.014, xo, i % 2 ? M.plate2 : M.plate, 0.005));
-    if (o.windows !== false && hm > 0.05) {
-      if (i % 2 === 0) g.add(R.onFace(R.strip(segL * 0.5, Math.min(0.013, hm * 0.14), 'cyan'), [xf, y + hm * 0.05, zm], [s, 0, 0]));
-      else g.add(R.onFace(R.vents(segL * 0.5, hm * 0.38, 4, { vertical: true }), [xf, y + hm * 0.02, zm], [s, 0, 0]));
-    }
-    const br = Math.min(0.0055, hm * 0.06);
-    g.add(R.bolts([xf, top(za) - hz(za) * 0.17, za + 0.012], [xf, top(zb) - hz(zb) * 0.17, zb - 0.012], 2, [s, 0, 0], br));
-    g.add(R.bolts([xf, bot(za) + hz(za) * 0.19, za + 0.012], [xf, bot(zb) + hz(zb) * 0.19, zb - 0.012], 2, [s, 0, 0], br));
-  }
-  return { g, hz, top, bot };
-}
-
-/**
- * A rail pair along +Z: two rails at x +- sep/2 with a glowing channel between them (black floor, a cyan
- * strip and a row of glowing armature segments), a spine underneath, clamp frames, accelerator rings and a
- * muzzle frame. o: { x, y, z0, z1, sep, w, h, taper, segs, clamps: [t], bridges: [t], rings: [t], muzzle,
- * windows, plateStart }. Returns { g, muzzle: [x, y, z], hz, W (outer width), H (rail height at z0) }.
- */
-function railPair(o) {
-  const M = R.mats();
-  const g = K.group();
-  const x = o.x ?? 0, y = o.y, z0 = o.z0, z1 = o.z1, sep = o.sep, w = o.w, h = o.h;
-  const L = z1 - z0, mL = o.muzzleL ?? Math.max(0.06, h * 0.75);
-  const rz1 = z1 - 0.01;
-  const rails = [-1, 1].map((s) => rail({ x: x + s * sep / 2, y, z0, z1: rz1, w, h, s, taper: o.taper, segs: o.segs, windows: o.windows, plateStart: o.plateStart }));
-  for (const r of rails) g.add(r.g);
-  const { hz, top, bot } = rails[0];
-  const gap = sep - w - 0.004, W = sep + w + 0.03;
-  // spine under both rails
-  g.add(along(z0 + 0.01, rz1 - mL * 0.5, (z) => bot(z) - 0.032, (z) => bot(z) - 0.006, sep + w - 0.012, x, M.plateDark, 0.008));
-  g.add(along(z0 + 0.04, rz1 - mL, (z) => bot(z) - 0.042, (z) => bot(z) - 0.028, (sep + w) * 0.55, x, M.dark, 0.004));
-  // the channel: black floor, glowing strip, armature segments
-  g.add(along(z0, rz1 - 0.004, (z) => bot(z) + 0.0, (z) => bot(z) + hz(z) * 0.22, gap + 0.004, x, M.black, 0.002));
-  g.add(glow(along(z0 + 0.01, rz1 - 0.01, (z) => bot(z) + hz(z) * 0.22, (z) => bot(z) + hz(z) * 0.3, gap * 0.55, x, R.lit('cyan', 3.2), 0.001)));
-  const nA = Math.max(3, Math.round((L - mL - 0.04) / (o.segStep ?? 0.062)));
-  for (let i = 0; i < nA; i++) {
-    const z = z0 + 0.04 + (i + 0.5) * (L - mL - 0.06) / nA, hh = hz(z);
-    g.add(glow(R.cbox(gap * 0.74, Math.max(0.012, hh * 0.2), 0.03, R.lit('cyan', 3.8), { c: 0.004, b: 0.002 }, x, y + hh * 0.2, z)));
-    // dark winding bars across the channel floor between the segments
-    g.add(R.cbox(gap + 0.002, hh * 0.12, 0.008, M.steel, { c: 0.002, b: 0.001 }, x, bot(z) + hh * 0.12, z + (L - mL - 0.06) / nA / 2));
-  }
-  // clamp frames (U frames under and beside the rails, an optional bridge over the top)
-  const frame = (t, l, bridge, lit) => {
-    const z = z0 + L * t, hh = hz(z), Wf = W + 0.012;
-    g.add(R.cbox(Wf, 0.026, l, M.dark, { c: 0.01, b: 0.005 }, x, bot(z) - 0.045, z));
-    for (const s of [-1, 1]) {
-      const xc = x + s * (Wf / 2 - 0.012);
-      g.add(R.cbox(0.026, hh + 0.06, l, M.dark, { c: 0.008, b: 0.005 }, xc, bot(z) - 0.045, z));
-      g.add(R.cbox(0.012, hh * 0.7, l * 0.6, M.plate2, { c: 0.004, b: 0.003 }, xc + s * 0.012, y - hh * 0.35, z));
-      g.add(R.bolts([xc + s * 0.019, top(z) + 0.004, z], [xc + s * 0.019, bot(z) - 0.03, z], 3, [s, 0, 0], 0.0055));
-      if (lit) g.add(R.onFace(R.strip(l * 0.45, 0.008, lit, { depth: 0.006 }), [xc + s * 0.014, top(z) + 0.004, z], [0, 1, 0]));
-    }
-    if (bridge) {
-      g.add(R.cbox(Wf, 0.02, l * 0.8, M.plate2, { c: 0.008, b: 0.005 }, x, top(z) + 0.014, z));
-      g.add(R.bolts([x - Wf * 0.3, top(z) + 0.034, z], [x + Wf * 0.3, top(z) + 0.034, z], 3, [0, 1, 0], 0.005));
-    }
-  };
-  for (const t of o.clamps ?? []) frame(t, 0.04, (o.bridges ?? []).includes(t), (o.litClamps ?? []).includes(t) ? 'orange' : null);
-  // accelerator rings: a chamfered collar around the whole pair with a glowing cyan band and bolts
-  for (const t of o.rings ?? []) {
-    const z = z0 + L * t, hh = hz(z), Wr = W + 0.03, Hr = hh + 0.07, l = o.ringL ?? 0.036;
-    g.add(R.cbox(Wr, Hr, l, M.dark, { c: 0.022, b: 0.006 }, x, y - Hr / 2 - 0.006, z));
-    g.add(R.cbox(Wr - 0.02, Hr - 0.02, l + 0.014, M.steel, { c: 0.016, b: 0.004 }, x, y - Hr / 2 + 0.004, z));
-    g.add(glow(R.cbox(Wr + 0.008, Hr + 0.008, 0.008, R.lit('cyan', 3.4), { c: 0.024, b: 0.002 }, x, y - Hr / 2 - 0.01, z)));
-    for (const s of [-1, 1]) g.add(R.onFace(R.bolt(0.005), [x + s * (Wr / 2 + 0.001), y + hh * 0.2, z + l * 0.3], [s, 0, 0]));
-  }
-  // muzzle frame: side blocks, floor and roof around the rail ends, a steel face plate, a glowing opening
-  if (o.muzzle !== false) {
-    const hh = hz(z1 - mL / 2), zc = z1 - mL / 2, Wm = W + 0.024, Hm = hh + 0.05;
-    const yb = y - Hm / 2;
-    for (const s of [-1, 1]) {
-      g.add(R.cbox(0.034, Hm, mL, M.plateDark, { c: 0.012, b: 0.007 }, x + s * (Wm / 2 - 0.017), yb, zc));
-      g.add(R.onFace(R.strip(mL * 0.55, 0.011, 'orange'), [x + s * (Wm / 2 + 0.001), y + hh * 0.12, zc], [s, 0, 0]));
-      g.add(R.onFace(R.vents(mL * 0.55, hh * 0.3, 3, { vertical: true }), [x + s * (Wm / 2 + 0.001), y - hh * 0.22, zc], [s, 0, 0]));
-    }
-    g.add(R.cbox(Wm, 0.026, mL, M.plateDark, { c: 0.01, b: 0.006 }, x, yb, zc));
-    g.add(R.cbox(Wm, 0.024, mL * 0.9, M.plate2, { c: 0.01, b: 0.006, taper: 0.06 }, x, y + hh / 2 + 0.002, zc - mL * 0.03));
-    g.add(R.cbox(Wm * 0.5, 0.01, mL * 0.5, M.plate, { c: 0.004, b: 0.003 }, x, y + hh / 2 + 0.026, zc - mL * 0.1));
-    // face plate: a steel frame around the opening
-    g.add(R.cbox(Wm - 0.006, 0.016, 0.012, M.steel, { c: 0.006, b: 0.003 }, x, y + hh / 2 + 0.006, z1 + 0.004));
-    g.add(R.cbox(Wm - 0.006, 0.016, 0.012, M.steel, { c: 0.006, b: 0.003 }, x, yb + 0.006, z1 + 0.004));
-    for (const s of [-1, 1]) g.add(R.cbox(0.016, Hm - 0.01, 0.012, M.steel, { c: 0.005, b: 0.003 }, x + s * (Wm / 2 - 0.012), yb + 0.005, z1 + 0.004));
-    g.add(R.cbox(Wm - 0.04, Hm - 0.04, 0.004, M.bore, { c: 0.004, b: 0.001 }, x, yb + 0.02, z1 + 0.001));
-    g.add(glow(R.cbox(gap * 0.5, hh * 0.62, 0.006, R.lit('cyan', 4), { c: 0.003, b: 0.001 }, x, y - hh * 0.31, z1 + 0.002)));
-    g.add(R.bolts([x - Wm * 0.36, y + hh / 2 + 0.014, z1 + 0.011], [x + Wm * 0.36, y + hh / 2 + 0.014, z1 + 0.011], 3, [0, 0, 1], 0.0045));
-  }
-  const H = h;
-  return { g, muzzle: [x, y, z1 + 0.012], hz, top, bot, W, H, mL };
-}
 
 /** Half-diagonal of a rail pair (for the barrel hard point: secondaries wrap bands of this radius around it). */
 const reach = (p, z) => Math.hypot(p.W / 2 + 0.006, p.hz(z) / 2 + 0.02);
 
 // ---------------------------------------------------------------- housing parts
 
-/** The breech collar where the rails leave the housing: a chamfered armoured frame with bolts and markers. */
-function breech(z, y, w, h) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.cbox(w, h, 0.06, M.plate2, { c: 0.04, b: 0.012 }, 0, y - h / 2, z + 0.01));
-  g.add(R.cbox(w * 0.82, h * 0.78, 0.022, M.plateDark, { c: 0.03, b: 0.006 }, 0, y - h * 0.39, z + 0.045));
-  g.add(R.cbox(w * 0.9, 0.014, 0.05, M.plate, { c: 0.006, b: 0.004 }, 0, y + h / 2 - 0.004, z + 0.005));
-  for (const sx of [-1, 1]) {
-    g.add(R.onFace(R.strip(0.03, 0.01, 'orange', { depth: 0.008 }), [sx * (w / 2 - 0.028), y - h / 2 + 0.032, z + 0.041], [0, 0, 1]));
-    g.add(R.bolts([sx * (w / 2 - 0.02), y + h / 2 - 0.03, z + 0.041], [sx * (w / 2 - 0.02), y - h / 2 + 0.06, z + 0.041], 3, [0, 0, 1], 0.0055));
-  }
-  return g;
-}
-
-/**
- * A capacitor block standing on y = 0 (bottom centre at the origin), outer face toward x side s: a dark body,
- * a light lid with two steel terminals, a stepped outer panel with a cyan window and vents, an orange end strip.
- */
-function capacitor(s, bw, bh, bl, o = {}) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.cbox(bw, bh, bl, M.plateDark, { c: Math.min(0.014, bw * 0.2), b: 0.006 }, 0, 0, 0));
-  g.add(R.cbox(bw * 0.92, 0.016, bl * 0.9, M.plate, { c: 0.008, b: 0.005, taper: 0.1 }, 0, bh - 0.004, 0));
-  g.add(R.cbox(bw + 0.006, 0.014, bl + 0.006, M.dark, { c: 0.005, b: 0.003 }, 0, bh * 0.08, 0));
-  const xo = s * (bw / 2 + 0.001);
-  g.add(R.onFace(R.inset(bl * 0.76, bh * 0.56, M.plate2, { c: 0.01, d: 0.01 }), [xo, bh * 0.55, 0], [s, 0, 0]));
-  g.add(R.onFace(R.strip(bl * 0.5, Math.min(0.013, bh * 0.12), o.window ?? 'cyan'), [xo + s * 0.011, bh * 0.66, 0], [s, 0, 0]));
-  g.add(R.onFace(R.vents(bl * 0.5, bh * 0.16, 3), [xo + s * 0.011, bh * 0.44, 0], [s, 0, 0]));
-  g.add(R.onFace(R.strip(bw * 0.5, 0.01, 'orange', { depth: 0.008 }), [0, bh * 0.72, bl / 2 + 0.001], [0, 0, 1]));
-  g.add(R.onFace(R.vents(bw * 0.6, bh * 0.25, 3), [0, bh * 0.45, -bl / 2 - 0.001], [0, 0, -1]));
-  for (const zz of [-bl * 0.26, bl * 0.26]) {
-    g.add(K.cyl(0.012, 0.014, 0.022, M.steel, 10, 0, bh + 0.008, zz));
-    g.add(K.cyl(0.016, 0.016, 0.008, M.dark, 10, 0, bh + 0.026, zz));
-  }
-  g.add(R.bolts([-bw * 0.3, bh + 0.012, 0], [bw * 0.3, bh + 0.012, 0], 2, [0, 1, 0], 0.0045));
-  return g;
-}
-
-/** A slender upright capacitor cell on y = 0: socket, banded body with a cyan band, steel cap and terminal. */
-function cell(r, h) {
-  const M = R.mats();
-  const g = K.group();
-  g.add(R.cbox(r * 2.6, 0.014, r * 2.6, M.dark, { c: r * 0.6, b: 0.003 }, 0, 0, 0));
-  g.add(K.cyl(r, r, h, M.plate2, 12, 0, 0.012, 0));
-  for (const t of [0.12, 0.8]) g.add(K.cyl(r * 1.12, r * 1.12, 0.01, M.dark, 12, 0, 0.012 + h * t, 0));
-  g.add(glow(K.cyl(r * 1.06, r * 1.06, 0.012, R.lit('cyan', 3.4), 12, 0, 0.012 + h * 0.5, 0)));
-  g.add(K.cyl(r * 0.85, r * 1.02, 0.014, M.steel, 12, 0, 0.012 + h, 0));
-  g.add(K.cyl(r * 0.3, r * 0.3, 0.014, M.steelLight, 6, 0, 0.026 + h, 0));
-  return g;
-}
-
-/** A bracing strut from a to b: a dark sleeve, a bright rod and chamfered end blocks. */
-function strut(a, b, r) {
-  const M = R.mats();
-  const m = a.map((v, i) => v + (b[i] - v) * 0.5);
-  return K.group(K.rod(a, m, r, M.dark, 10), K.rod(m, b, r * 0.62, M.steelLight, 8),
-    R.cbox(r * 2.8, r * 2.8, r * 2.6, M.plate2, { c: r * 0.6, b: 0.003 }, a[0], a[1] - r * 1.4, a[2]),
-    R.cbox(r * 2.4, r * 2.4, r * 2.2, M.plate2, { c: r * 0.5, b: 0.003 }, b[0], b[1] - r * 1.2, b[2]));
-}
 
 /** Hard points shared by the heads: roof spots, the housing's side faces, the back face. */
 function baseHp(H, y = 0.15, zTop = -0.15, sides = null) {

@@ -19,8 +19,11 @@ try {
 // no pinch zoom on iOS (the viewport tag alone is ignored by Safari)
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-// read-only hook for automated checks (and, with ?qa, the test fight's controls for screenshots)
-(window as unknown as { __game: unknown }).__game = { fight: () => run?.fight ?? null, view: () => boardView };
+// read-only hook for automated checks (and, with ?qa, the test fight's controls for screenshots): only in a
+// build made with VITE_QA=1 or in the dev server, never in the published game
+if (import.meta.env.VITE_QA || import.meta.env.DEV) {
+  (window as unknown as { __game: unknown }).__game = { fight: () => run?.fight ?? null, view: () => boardView };
+}
 
 const el = document.getElementById('app');
 if (el) render(<App />, el);

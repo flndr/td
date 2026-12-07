@@ -63,3 +63,29 @@ export async function bounds({ weapon = 'gunner' } = {}) {
   return out;
 }
 
+
+/** Fingerprint of every head (and head + each secondary): a hash of world-space vertex positions (rounded to
+ *  1e-5 tile), normals, mesh flags and material parameters. Same fingerprint = same model = same baked image
+ *  (the renderer is deterministic). Used to prove that refactors of the kit change nothing. */
+export async function fingerprint({ weapons = null, secondaries = ['arc'] } = {}) {
+  const { assemble, weaponModule, WEAPON_MODULES } = await T();
+  const out = {};
+  const h32 = (h, v) => Math.imul(h ^ v, 16777619) >>> 0;
+  const matKey = (m) => [m.type, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.flatShading, JSON.stringify(m.userData), m.customProgramCacheKey?.()].join('|');
+  for (const w of weapons ?? Object.keys(WEAPON_MODULES)) {
+    for (const spec of Object.keys((await weaponModule(w)).HEADS)) for (const sec of [null, ...secondaries]) {
+      const t = await assemble(w, spec, sec); t.root.updateMatrixWorld(true);
+      let h = 2166136261, n = 0; const v = new K.THREE.Vector3();
+      t.root.traverse((o) => {
+        if (!o.isMesh) { if (o.children.length === 0 && o.parent) { o.getWorldPosition(v); for (const c of [v.x, v.y, v.z]) h = h32(h, Math.round(c * 1e5)); } return; }
+        const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); h = h32(h, Math.round(v.x * 1e5)); h = h32(h, Math.round(v.y * 1e5)); h = h32(h, Math.round(v.z * 1e5)); }
+        const k = matKey(o.material) + '|' + !!o.userData.noShadow + '|' + o.visible;
+        for (let i = 0; i < k.length; i++) h = h32(h, k.charCodeAt(i));
+        n += p.count;
+      });
+      out[`${w}/${spec}${sec ? '+' + sec : ''}`] = `${(h >>> 0).toString(16)}:${n}`;
+    }
+  }
+  return { json: JSON.stringify(out) };
+}

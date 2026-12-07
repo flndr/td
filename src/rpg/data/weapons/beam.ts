@@ -127,7 +127,8 @@ const primary: NodeDef[] = [
   // Speed: fire rate adds no damage to a beam (its damage is per second), so the Speed lane is how fast it heats up.
   // On a beam, fire rate adds no damage, so Speed is its heat: it heats up faster and a new target keeps part of
   // the heat (the lead's balance pass: with heating alone the lane did nothing against a stream of weak enemies).
-  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Heats up +${20 * r}% faster; new targets keep ${5 * r}% heat`, mods: [{ stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusKeep', op: 'add', value: 5 * r }] })), grants: ['beam.afterglow'] },
+  // and the heat climbs higher: a lane that only heated faster added no damage against anything short-lived.
+  { ...lane('speed', 'Speed', 'speed', 1, (r) => ({ text: `Heat: +${20 * r}% faster, +${10 * r}% higher, ${5 * r}% kept`, mods: [{ stat: 'beam.focusRate', op: 'pct', value: 20 * r }, { stat: 'beam.focusMax', op: 'add', value: 10 * r }, { stat: 'beam.focusKeep', op: 'add', value: 5 * r }] })), grants: ['beam.afterglow'] },
   lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: today's Spill (25% / 40% for 4 points); the first step switches it on, every step is 5% more.

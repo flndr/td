@@ -150,7 +150,8 @@ export function defaultLanes(w: WeaponId, form: string): LaneId[] {
   const best = (WEAPONS[w].primary.find((n) => n.id === `p:${w}/${formOf(w, form).keystone}`)?.best ?? '').toLowerCase();
   if (/crowd|swarm|group/.test(best)) return ['speed', 'spread', 'power', 'reach'];
   if (/armou?r/.test(best)) return ['power', 'speed', 'reach', 'spread'];
-  return ['power', 'reach', 'speed', 'spread'];
+  // a form for one big enemy still has to clear the crowd on a board of its own kind: Spread second
+  return ['power', 'spread', 'speed', 'reach'];
 }
 
 /** The pairing's synergy node (by slug or index) and its bar. */

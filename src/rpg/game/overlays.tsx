@@ -134,6 +134,8 @@ function QuickBody({ t, id }: { t: TowerView; id: NodeId }): JSX.Element {
     if (offer(after.build, id).can) { setBought({ name: o.node.name, rank, max: o.rankMax, moved: false, n: got }); return; }
     const next = suggest(after.build, id, pathNameOf);
     if (!next) { say(`${o.node.name}: rank ${rank} of ${o.rankMax}`, 'info', -5, 1.8); close(); return; }
+    // the path has what its keystone asks for: the points left are kept for it, the sheet closes and says so
+    if (next.why === 'save') { say(`Saving for ${next.node.name}: ${next.have} of ${next.need} points`, 'info', -5, 2.4); close(); return; }
     setBought({ name: o.node.name, rank, max: o.rankMax, moved: true, n: got });
     openQuick(t.id, next.node.id);
   };
@@ -215,6 +217,10 @@ function ResultCard(): JSX.Element | null {
 function ResultBody(): JSX.Element {
   const res = result.value!;
   const own = useOwnTaps();
+  // the end comes in the middle of play: a tap aimed at the board or at "Call now" must not start a new run, so
+  // the card's buttons act only once it has been on screen for a moment (playtest 2)
+  const shown = useRef(performance.now());
+  const settled = (): boolean => performance.now() - shown.current > 900;
   const best = res.towers[0];
   const rec = records.value.best;
   return (
@@ -249,8 +255,8 @@ function ResultBody(): JSX.Element {
           </ul>
         </div>
         <footer class="rg-result-foot">
-          <button type="button" class="rg-btn rg-gold rg-grow" onClick={(e) => { if (own.ok(e)) newRun(); }}>Again</button>
-          <button type="button" class="rg-btn rg-grow" onClick={(e) => { if (own.ok(e)) toTitle(); }}>Title</button>
+          <button type="button" class="rg-btn rg-gold rg-grow" onClick={(e) => { if (own.ok(e) && settled()) newRun(); }}>Again</button>
+          <button type="button" class="rg-btn rg-grow" onClick={(e) => { if (own.ok(e) && settled()) toTitle(); }}>Title</button>
         </footer>
       </div>
     </div>

@@ -123,6 +123,11 @@ function PointsPrompt({ t }: { t: TowerView }): JSX.Element {
   );
 }
 
+// Calling waves early stacks them on the board: two quick taps must not send two waves (playtest 2: the gate
+// fell from full within a minute of mashing the button), so a call needs a moment before the next.
+const CALL_GAP_MS = 2500;
+let lastCall = -1e9;
+
 function WaveBar(): JSX.Element {
   void rev.value;
   const f = run!.fight;
@@ -146,7 +151,7 @@ function WaveBar(): JSX.Element {
       </div>}
       <button type="button" class="rg-btn rg-bar-go" aria-disabled={!cb.ok}
         aria-label={cb.ok ? `Call wave ${p.wave} now for ${Math.floor(cb.gold)} gold` : 'Call now: not possible yet'}
-        onClick={() => { done(f.callWave()); }}>
+        onClick={() => { if (performance.now() - lastCall < CALL_GAP_MS) { say('Wave called. Give it a moment before calling the next.', 'bad'); return; } lastCall = performance.now(); done(f.callWave()); }}>
         <span class="rg-2l"><b>Call now</b><em>{cb.ok ? `+${Math.floor(cb.gold)} gold` : 'not yet'}</em></span>
       </button>
     </div>
@@ -288,7 +293,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           )}
           {sug && (
             <button type="button" class="rg-btn rg-p-sug" onClick={() => openQuick(t.id, sug.node.id)}>
-              <span class="rg-2l rg-2l-left"><em>{sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
+              <span class="rg-2l rg-2l-left"><em>{sug.why === 'save' ? `Saving ${sug.have} of ${sug.need} for` : sug.why === 'keystone' ? 'Specialize' : sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
             </button>
           )}
           {canMove && (

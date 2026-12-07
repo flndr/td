@@ -930,10 +930,10 @@ const GUNNER_MISSILE: PairDef = {
     {
       id: 'x:gunner+missile/rocket-battery', kind: 'hybridKeystone', name: 'Rocket Battery', glyph: 'missile', col: 3.5, row: 2,
       ranks: [{
-        text: 'Micro-rockets come twice as often and explode for 200% of the tower\'s damage. Range -20%',
+        text: 'Micro-rockets come twice as often and explode for 175% of the tower\'s damage. Range -20%',
         mods: [
           { stat: 'gunner+missile.rocketEvery', op: 'mul', value: 0.5 },
-          { stat: 'gunner+missile.rocketDamage', op: 'add', value: 50 },
+          { stat: 'gunner+missile.rocketDamage', op: 'add', value: 25 },
           { stat: 'range', op: 'mul', value: 0.8 },
         ],
       }],

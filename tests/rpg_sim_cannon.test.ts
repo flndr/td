@@ -131,7 +131,9 @@ describe('p:cannon: the blast and the lanes', () => {
     const before = { rate: S(t, 'rate'), damage: S(t, 'damage'), range: S(t, 'range') };
     buy(f, t, ...times(3, 'p:cannon/speed'), ...times(2, 'p:cannon/power'), ...times(4, 'p:cannon/reach'));
     expect(S(t, 'rate')).toBeCloseTo(before.rate * (1 + modOf('p:cannon/speed', 'rate', 3) / 100), 6);
-    expect(S(t, 'damage')).toBeCloseTo(before.damage * (1 + modOf('p:cannon/power', 'damage', 2) / 100), 6);
+    // damage also grows with the level (a pct of its own): the lane's pct adds to it
+    const base = WEAPON.base.damage;
+    expect(S(t, 'damage')).toBeCloseTo(base * (before.damage / base + modOf('p:cannon/power', 'damage', 2) / 100), 6);
     expect(S(t, 'range')).toBeCloseTo(before.range * (1 + modOf('p:cannon/reach', 'range', 4) / 100), 6);
   });
 
@@ -322,7 +324,7 @@ describe('p:cannon: Siege Cannon and its upgrades', () => {
     expect(t.sheet.has['cannon.plunge']).toBe(true);
     expect(S(t, 'cannon.plunge')).toBeCloseTo(modOf(SIEGE, 'cannon.plunge'), 6);
     expect(S(t, 'range')).toBeCloseTo(before * modOf(SIEGE, 'range'), 6);
-    const tg = foe(f, 10.5);                              // far down the lane
+    const tg = foe(f, 9);                                 // far down the lane, just in range
     const flown = Math.hypot(tg.x - t.x, tg.y - t.y) / units(1);
     expect(flown).toBeGreaterThan(S(t, 'cannon.plungeFree'));
     const evs = collect(f, 2);

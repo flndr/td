@@ -80,7 +80,9 @@ export function bestLine(ctx: Ctx<any>, st: AimSt, behind: boolean): Foe | undef
   const t = ctx.tower, R = rangeTiles(ctx);
   const valid = (e: Foe | null): e is Foe => !!e && e.alive && e.id === st.pickId && Math.hypot(e.x - t.x, e.y - t.y) <= R + e.r;
   if (ctx.time < st.at) return valid(st.pick) ? st.pick : undefined;
-  st.at = ctx.time + AIM_EVERY;
+  // the first search is at once; the wait after it is longer by a share of AIM_EVERY that depends on the tower, so
+  // that a board of railguns does not search on the same tick (the search is the fight's dearest moment)
+  st.at = ctx.time + AIM_EVERY + (st.at < 0 ? ((t.id % 6) / 6) * AIM_EVERY : 0);
   const cands = copyInto(ctx.inRange(), st.buf);
   let best: Foe | null = null, bestN = behind ? 0 : 1;
   for (const e of cands) {

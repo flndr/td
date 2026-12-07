@@ -1,4 +1,4 @@
-# BFGs
+# BFG
 
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
@@ -12,8 +12,8 @@ A tower defense game for the phone browser, built portrait-first for the iPhone,
 build**. Towers level up like characters, and every tower grows the same way: four lanes to push, a form to
 choose, a second weapon on top. Then you see how many waves it holds.
 
-BFGs: big f***ing guns. The name is shooter players' old shorthand for the biggest gun in the game (it goes back
-to Doom's BFG). Here every tower can become one. The name is the only thing borrowed.
+BFG: big f***ing guns. The name is shooter players' old shorthand for the biggest gun in the game (it goes back
+to Doom). Here every tower can become one. The name is the only thing borrowed.
 
 - **Six weapons.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for good.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits

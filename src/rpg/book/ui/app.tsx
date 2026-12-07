@@ -195,7 +195,7 @@ export function App(): JSX.Element {
       <aside class={`bk-side${menuOpen.value ? ' is-open' : ''}`} onClick={(e) => { if (e.target === e.currentTarget) menuOpen.value = false; }}>
         <div class="bk-side-in">
           <div class="bk-side-h">
-            <p class="bk-side-t"><span class="bk-name">BFGs</span><br /><b>Design book</b></p>
+            <p class="bk-side-t">BFG<br /><b>Design book</b></p>
             <button class="bk-sq bk-side-s" onClick={() => { menuOpen.value = false; searchOpen.value = true; }} aria-label="Search"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" /><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></button>
           </div>
           <Contents current={cur} />
@@ -203,7 +203,7 @@ export function App(): JSX.Element {
       </aside>
       <main class="bk-main">
         <div id="top" class="bk-cover">
-          <p class="bk-kicker"><span class="bk-name">BFGs</span> · the design the game runs on</p>
+          <p class="bk-kicker">BFG · the design the game runs on</p>
           <h1>Design book</h1>
           <p class="bk-lead">Every weapon with its lanes, forms and upgrades, and the thirty pairings with their synergies, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
           <div class="bk-facts">

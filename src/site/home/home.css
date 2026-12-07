@@ -1,4 +1,4 @@
-/* Landing page: BFGs. Phone first (it must work at 375 x 550); two columns from 900 px.
+/* Landing page: BFG. Phone first (it must work at 375 x 550); two columns from 900 px.
    The game's own colours: cyan for a tower's weapon, purple for its second weapon, gold for keystones. */
 
 /* ---------- a tower's portrait (layers stacked, framed by its drawn box) ---------- */
@@ -29,10 +29,7 @@
 .hero-kick { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--s-cyan); }
 .hero-h { margin-top: 6px; font-weight: 700; text-transform: uppercase; color: var(--s-cream); }
 /* the name as a wordmark, the claim under it */
-/* (the name keeps its small s where everything around it is set in capitals) */
-.hero-name { display: block; text-transform: none; font-size: clamp(72px, 24vw, 132px); line-height: 0.92; letter-spacing: 0.04em; background: linear-gradient(180deg, #fff3cf 0%, #ffc940 55%, #d98a1e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255, 201, 64, 0.28)); }
-/* the plural s: small beside the three capitals */
-.hero-name i { font-style: normal; font-size: 0.62em; margin-left: 0.03em; }
+.hero-name { display: block; font-size: clamp(72px, 24vw, 132px); line-height: 0.92; letter-spacing: 0.04em; background: linear-gradient(180deg, #fff3cf 0%, #ffc940 55%, #d98a1e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255, 201, 64, 0.28)); }
 /* what the letters stand for, right under them and about as wide */
 .hero-full { display: block; margin-top: 8px; font-style: normal; font-size: clamp(12px, 3.5vw, 19px); letter-spacing: 0.3em; color: #ffc940; }
 .hero-h span { display: block; margin-top: 14px; font-size: clamp(20px, 5.6vw, 34px); letter-spacing: 0.05em; line-height: 1.08; }

@@ -39,7 +39,7 @@ function Title(): JSX.Element {
       <div class="rg-title-art" aria-hidden="true">
         {WEAPON_IDS.map((w) => <Portrait key={w} weapon={w} spec={null} secondary={null} class="rg-title-pic" />)}
       </div>
-      <h1 class="rg-logo">BFG<i>s</i></h1>
+      <h1 class="rg-logo">BFG</h1>
       <p class="rg-title-sub">Big f***ing guns</p>
       <Records />
       <div class="rg-title-btns">

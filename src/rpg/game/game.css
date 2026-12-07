@@ -63,7 +63,6 @@ body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; -we
 .rg-title-pic { width: min(100%, 100px); justify-self: center; }
 :where(.hv) .rg-title-pic { width: 74px; }
 .rg-logo { font-size: 56px; line-height: 1; font-weight: 700; letter-spacing: 0.06em; text-shadow: 0 0 22px rgba(47, 224, 255, 0.45); }
-.rg-logo i { font-style: normal; font-size: 0.62em; margin-left: 0.03em; }
 .rg-title-sub { font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--cyan); }
 .rg-title-btns { width: min(100%, 320px); display: grid; gap: 10px; margin-top: 8px; }
 :where(.hx) .rg-title-art { display: none; }

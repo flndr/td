@@ -8,7 +8,7 @@ export const SITE_URL = ((process.env.SITE_URL || 'https://flndr.github.io/td/')
 /** Path part of SITE_URL ('/td/'). */
 export const SITE_PATH = new URL(SITE_URL).pathname;
 
-export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'BFGs: a board of specialized towers fires beams, lightning and shells at a boss and its swarm.' };
+export const OG_IMAGE = { file: 'og.jpg', w: 1200, h: 630, alt: 'BFG: a board of specialized towers fires beams, lightning and shells at a boss and its swarm.' };
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
@@ -36,14 +36,14 @@ export function headTags(o: MetaOpts): string {
       `<meta name="apple-mobile-web-app-capable" content="yes" />`,
       `<meta name="mobile-web-app-capable" content="yes" />`,
       `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />`,
-      `<meta name="apple-mobile-web-app-title" content="BFGs" />`,
+      `<meta name="apple-mobile-web-app-title" content="BFG" />`,
     );
   }
   const url = o.path === null ? null : SITE_URL + o.path;
   if (url) t.push(`<link rel="canonical" href="${url}" />`);
   t.push(
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:site_name" content="BFGs" />`,
+    `<meta property="og:site_name" content="BFG" />`,
     `<meta property="og:title" content="${esc(o.title)}" />`,
     `<meta property="og:description" content="${esc(o.description)}" />`,
     ...(url ? [`<meta property="og:url" content="${url}" />`] : []),
@@ -63,8 +63,8 @@ export function headTags(o: MetaOpts): string {
 /** Title and description as written in an HTML file. */
 export function readTitle(html: string): { title: string; description: string } {
   const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const title = unesc(/<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() ?? 'BFGs');
-  const description = unesc(/<meta\s+name="description"\s+content="([^"]*)"/i.exec(html)?.[1] ?? 'BFGs is a tower defense for your phone in which every tower is a build. Plays in the browser.');
+  const title = unesc(/<title>([^<]*)<\/title>/i.exec(html)?.[1]?.trim() ?? 'BFG');
+  const description = unesc(/<meta\s+name="description"\s+content="([^"]*)"/i.exec(html)?.[1] ?? 'BFG is a tower defense for your phone in which every tower is a build. Plays in the browser.');
   return { title, description };
 }
 

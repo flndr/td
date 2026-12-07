@@ -422,3 +422,6 @@ documents. The earlier games keep their name, Age of Defense, and their addresse
 but the landing page, the menu and the not-found page no longer show or link them (their own pages still list
 each other). The site's icons still come from `play/icons/`: if the earlier games are ever taken off the site, the
 icons need a new home first. Not deployed yet: it needs the owner's word.
+
+Later the same hour the owner dropped the s: the game is called **BFG**. The line under the name stays "big
+f***ing guns" as the owner wrote it.

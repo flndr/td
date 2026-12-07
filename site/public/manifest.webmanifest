@@ -1,6 +1,6 @@
 {
-  "name": "BFGs",
-  "short_name": "BFGs",
+  "name": "BFG",
+  "short_name": "BFG",
   "description": "A tower defense for your phone in which every tower is a build: six weapons, four lanes, a form, a second weapon on top.",
   "id": "rpg/",
   "start_url": "rpg/",

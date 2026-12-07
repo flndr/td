@@ -8,7 +8,7 @@
 // page, "../" one level down (./machine/, ./tree/, ./lab/ ...). Every link is built from it, so the site works under
 // any sub-path (GitHub project pages).
 //
-// The site is about one game, BFGs: its design book and the game are the links (siteLinks, group 'main').
+// The site is about one game, BFG: its design book and the game are the links (siteLinks, group 'main').
 // The earlier games (Age of Defense: the machine game and the classic game) and their pages are not part of the
 // site's menu any more. Their pages still use this menu, and ONLY there it also lists them (group 'more',
 // "Earlier versions"), so that they can be walked among themselves; the landing page, the design book's link and
@@ -42,7 +42,7 @@ export function siteLinks(root: string): Item[] {
   const r = root.endsWith('/') ? root : root + '/';
   return [
     { id: 'home', label: 'Home', href: r, note: 'The front page', group: 'home' },
-    // the game the site is about: BFGs (rpg/) and its design book (book/)
+    // the game the site is about: BFG (rpg/) and its design book (book/)
     { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, forms and pairings', group: 'main' },
     { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The game', group: 'main' },
     // the earlier games and their pages: listed only on those pages themselves (SiteNav, `earlier`)
@@ -132,8 +132,8 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
     <>
       <nav class="sn" aria-label="Site">
         <div class="sn-in">
-          <a class="sn-name" href={home.href} aria-current={cur('home')} aria-label="BFGs, home">
-            <GateMark /><span class="sn-nm">BFGs</span>
+          <a class="sn-name" href={home.href} aria-current={cur('home')} aria-label="BFG, home">
+            <GateMark /><span class="sn-nm">BFG</span>
           </a>
           <span class="sn-sp" />
           <ul class="sn-links">

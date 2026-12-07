@@ -470,6 +470,3 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
 .rp-portrait svg { display: block; width: 100%; height: 100%; }
 .rp-canvas { position: absolute; }
 .rp-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-
-/* the game's name keeps its small s inside lines set in capitals */
-.bk-name { text-transform: none; }

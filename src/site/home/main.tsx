@@ -1,4 +1,4 @@
-// Landing page (./): BFGs. The weapons' names and lines, the specializations, the rules' numbers and the
+// Landing page (./): BFG. The weapons' names and lines, the specializations, the rules' numbers and the
 // counts come from the game's data at build time (virtual:site-rpg, vite.site.config.ts); this file writes none
 // of them by hand. Pictures: the towers' own layered portraits, loaded from the game's folder (rpg/art/, the
 // site ships no tower art), and screenshots of the game in src/site/assets/rpg/.
@@ -53,7 +53,7 @@ function Hero() {
         <div class="hero-copy">
           <span class="hero-kick">Tower defense · plays in the browser</span>
           <h1 class="hero-h">
-            <b class="hero-name">BFG<i>s</i></b>
+            <b class="hero-name">BFG</b>
             <em class="hero-full">Big f***ing guns</em>
             <span>Every tower is a build</span>
           </h1>
@@ -243,7 +243,7 @@ function Footer() {
   return (
     <footer class="s-foot">
       <div class="s-wrap foot-in">
-        <p><b>BFGs</b>. Big guns, built by you. A tower defense for the browser.</p>
+        <p><b>BFG</b>. Big guns, built by you. A tower defense for the browser.</p>
         <p class="foot-links">
           <a href={GAME}>Play</a><a href={BOOK}>Design book</a>
         </p>

@@ -224,8 +224,10 @@ function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
     const last = LAST.get(t.id);
     for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
       const b = { ...t.build, level: t.level };
-      const ks = PATHS[t.weapon].map((p) => `p:${t.weapon}/${p.keystone}`).find((id) => modelOffer(b, id).can);
-      if (ks && f.buy(t.id, ks).ok) continue;
+      const offers = PATHS[t.weapon].map((p) => modelOffer(b, `p:${t.weapon}/${p.keystone}`));
+      const ks = offers.find((o) => o.can);
+      if (ks && f.buy(t.id, ks.node.id).ok) continue;
+      if (offers.some((o) => o.state === 'unaffordable')) break;    // its path is ready: save the points for it
       const sg = suggest(b, LAST.get(t.id) ?? last, () => null);
       if (!sg || !f.buy(t.id, sg.node.id).ok) break;
       LAST.set(t.id, sg.node.id);

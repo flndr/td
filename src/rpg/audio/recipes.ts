@@ -44,7 +44,7 @@ function gun(sr: number, r: Rng, v: number): Float32Array {
   noise(o, sr, r, { type: 'bp', f0: 2400 * k, q: 0.9, a: 0.0004, tau: 0.009, amp: 1.1 });
   noise(o, sr, r, { type: 'hp', f0: 5200, a: 0.0002, tau: 0.003, amp: 0.6 });
   noise(o, sr, r, { type: 'lp', f0: 900, a: 0.0008, tau: 0.018, amp: 0.55 });
-  tone(o, sr, { f0: 170 * k, f1: 70, glide: 0.014, a: 0.0006, tau: 0.02, amp: 0.6 });
+  tone(o, sr, { f0: 170 * k, f1: 70, glide: 0.014, a: 0.0006, tau: 0.015, amp: 0.6 });
   drive(o, 2.6);
   return o;
 }
@@ -389,8 +389,8 @@ function uiSecondary(sr: number): Float32Array {
 }
 function uiDeny(sr: number): Float32Array {
   const o = buffer(sr, 0.2);
-  tone(o, sr, { f0: 150, dur: 0.06, wave: 'square', lp: 900, a: 0.002, amp: 0.35 });
-  tone(o, sr, { at: 0.09, f0: 150, dur: 0.06, wave: 'square', lp: 900, a: 0.002, amp: 0.35 });
+  tone(o, sr, { f0: 150, dur: 0.07, wave: 'square', lp: 900, a: 0.003, tau: 0.05, amp: 0.35 });
+  tone(o, sr, { at: 0.09, f0: 142, dur: 0.07, wave: 'square', lp: 900, a: 0.003, tau: 0.05, amp: 0.35 });
   return o;
 }
 

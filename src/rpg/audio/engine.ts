@@ -234,6 +234,9 @@ export class Engine {
     const C = audioContextClass();
     if (!C) return;
     if (!this.ctx) {
+      // a game's sound mixes with the player's own music and follows the silent switch (Safari 16.4+)
+      const nav = (typeof navigator !== 'undefined' ? navigator : null) as (Navigator & { audioSession?: { type: string } }) | null;
+      if (nav && nav.audioSession) { try { nav.audioSession.type = 'ambient'; } catch { /* older */ } }
       try { this.ctx = new C({ latencyHint: 'interactive' }); } catch { try { this.ctx = new C(); } catch { return; } }
       const ctx = this.ctx;
       this.graph = new Graph(ctx);

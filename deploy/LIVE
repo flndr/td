@@ -1,3 +1,3 @@
-52440fb2de7e36cfaece67d785fa599e7d2c1c9e
+dbd09476717d1ba15fa934fc93b5910a04f386fd
 # First line: the commit that GitHub Pages publishes. Changing this file starts the deployment (see .github/workflows/pages.yml).
-# Verified from a clean clone on 2026-12-06: typecheck, 929 tests, the game's touch test at 390x590, site assembled, all twelve pages loaded at 390x590 and 1280 wide with no errors and no outside hosts.
+# Verified from a clean clone on 2026-12-07: typecheck, 1522 tests, site assembled (49 MB), the landing page with its work in progress plate at 390x590, 360x520 and 1280 wide and the pages rpg/, book/, play/, machine/, classic/, lab/ loaded with no errors and no outside hosts; the game's play-through at 390x590.

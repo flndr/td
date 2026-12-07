@@ -76,6 +76,9 @@ them; nobody works on them.
 | Reset | In the prototype a tower's points can be reset freely. The rule for the game is open. |
 | Setting | One science-fiction world. Until new boards and enemies exist, the old Future board and units stand in. |
 | Name | "Age of Defense" no longer fits a game without ages. The owner decides; nothing is renamed yet. |
+| Bosses (2026-12-07) | A boss every 10th wave whose health grows with the run (0.6 x its wave's health at wave 10, 5 x from wave 80); a boss that gets through costs 25 of the gate's 100, less by the health it lost. Reason: the second playtest found a walk from wave 30 to 110 and then a sudden end, and the bots showed that a board either kills a whole wave where it enters or drowns in it, so danger has to come in spikes. |
+| Suggestions (2026-12-07) | The one-tap suggestion follows one branch, saves for that branch's keystone and offers it: a player who only follows suggestions ends up specialized. |
+| Tokens (2026-12-07) | The owner: "I dint want all my tokens wasted". Agents only where the work needs them; the lead integrates, tests and publishes itself. |
 
 ## How we get there
 
@@ -102,8 +105,12 @@ me. Wait for my go until you implement."
      for device pixel ratio 3 (pillar 9: nothing pixelated).
    - The game around it (`src/rpg/view/`, `src/rpg/ui/`): drawing at the device's real resolution, placing and
      growing towers, the tower page and trees of the prototype inside the game.
-4. Then: balance with bots (specialists against hybrids, weapon against weapon), a playtest, the playable game
-   as an artifact for the owner, and only then the website and the removal of the old game.
+4. **Done so far (2026-12-07):** balance with bots (`TOWER_RPG_BALANCE.md`), two playtests
+   (`PLAYTEST_RPG_1.md`, `PLAYTEST_RPG_2.md`), a second round on every weapon's trees (`TOWER_RPG_ROUND2.md`:
+   each specialization best at something a player can name, no node that does nothing, crowd effects capped),
+   the damage meter on the tower page, copy build, the playable game as an artifact.
+5. Then: the hardware of every second weapon on the board (rendering), a listen on a real phone (nobody has
+   heard the sound), frame rate on a real phone, and only then the website and the removal of the old game.
 
 ## Documents
 

@@ -8,8 +8,10 @@
 // page, "../" one level down (./machine/, ./tree/, ./lab/ ...). Every link is built from it, so the site works under
 // any sub-path (GitHub project pages).
 //
-// Nine destinations do not fit one row, so the menu has two tiers (siteLinks, `group`):
-//   main: Machine, Masteries, Tree, Lab, Play      more: Combinations, Enemies, Leaderboard, Classic
+// The site is about the Tower RPG: its design book and the game are the main links (siteLinks, `group`); the
+// earlier games and their pages sit in a second tier, "Earlier versions":
+//   main: Design book, Play (rpg/)      more: Machine game (play/), Machine, Masteries, Tree, Lab, Combinations,
+//   Enemies, Leaderboard, Classic
 // Phone: a slim sticky bar (mark, name, PLAY, menu button); the menu button opens a sheet from the bottom:
 // the main pages as large rows, the others as a compact grid under "More". It fits a 375 x 550 viewport.
 // From 760 px wide: a top bar with the main links inline, a "More" button with a small drop-down and PLAY;
@@ -22,7 +24,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import './nav.css';
 import { ensureSiteFonts } from './fonts';
 
-export type SitePage = 'home' | 'play' | 'machine' | 'masteries' | 'tree' | 'combinations' | 'towers' | 'enemies' | 'lab' | 'leaderboard' | 'classic' | 'notfound';
+export type SitePage = 'home' | 'play' | 'book' | 'machinegame' | 'machine' | 'masteries' | 'tree' | 'combinations' | 'towers' | 'enemies' | 'lab' | 'leaderboard' | 'classic' | 'notfound';
 
 export interface SiteNavProps {
   /** Internal: false when the page brings its own Chakra Petch faces (the Tower Lab). */
@@ -39,15 +41,20 @@ export function siteLinks(root: string): Item[] {
   const r = root.endsWith('/') ? root : root + '/';
   return [
     { id: 'home', label: 'Home', href: r, note: 'The front page', group: 'home' },
-    { id: 'machine', label: 'Machine', href: r + 'machine/', note: 'The one tower and its frames', group: 'main' },
-    { id: 'masteries', label: 'Masteries', href: r + 'masteries/', note: 'The eight lanes in depth', group: 'main' },
-    { id: 'tree', label: 'Tree', href: r + 'tree/', note: 'The mastery tree, to try', group: 'main' },
-    { id: 'lab', label: 'Lab', href: r + 'lab/', note: 'Test a build against a wave', group: 'main' },
-    { id: 'play', label: 'Play', href: r + 'play/', note: 'Early preview', group: 'main' },
-    { id: 'combinations', label: 'Combinations', href: r + 'combinations/', note: 'Pairs, first draft', group: 'more' },
-    { id: 'enemies', label: 'Enemies', href: r + 'enemies/', note: 'Who comes down the road', group: 'more' },
-    { id: 'leaderboard', label: 'Leaderboard', href: r + 'leaderboard/', note: 'Your best runs', group: 'more' },
-    { id: 'classic', label: 'Classic', href: r + 'classic/', note: 'The old tower game', group: 'more' },
+    // the game the site is about: the Tower RPG (rpg/) and its design book (book/)
+    { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, trees and pairings', group: 'main' },
+    { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The Tower RPG', group: 'main' },
+    // the earlier games and their pages, kept as an archive (the machine game stays under play/, where its
+    // pages load their art from)
+    { id: 'machinegame', label: 'Machine game', href: r + 'play/', note: 'The earlier game', group: 'more' },
+    { id: 'machine', label: 'Machine', href: r + 'machine/', note: 'Its one tower and frames', group: 'more' },
+    { id: 'masteries', label: 'Masteries', href: r + 'masteries/', note: 'Its eight lanes', group: 'more' },
+    { id: 'tree', label: 'Tree', href: r + 'tree/', note: 'Its mastery tree, to try', group: 'more' },
+    { id: 'lab', label: 'Lab', href: r + 'lab/', note: 'Its builds against a wave', group: 'more' },
+    { id: 'combinations', label: 'Combinations', href: r + 'combinations/', note: 'Its pairs, first draft', group: 'more' },
+    { id: 'enemies', label: 'Enemies', href: r + 'enemies/', note: 'Who came down the road', group: 'more' },
+    { id: 'leaderboard', label: 'Leaderboard', href: r + 'leaderboard/', note: 'Best runs of the earlier game', group: 'more' },
+    { id: 'classic', label: 'Classic', href: r + 'classic/', note: 'The first tower game', group: 'more' },
   ];
 }
 
@@ -133,7 +140,7 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
             ))}
             <li class="sn-more" ref={moreBox}>
               <button type="button" class={'sn-link' + (inMore ? ' on' : '')} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(!more)}>
-                More<Caret />
+                Earlier<Caret />
               </button>
               {more && (
                 <ul class="sn-drop">
@@ -169,7 +176,7 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
                 </li>
               ))}
             </ul>
-            <p class="sn-sub">More</p>
+            <p class="sn-sub">Earlier versions</p>
             <ul class="sn-grid">
               {extra.map((i) => (
                 <li key={i.id}>

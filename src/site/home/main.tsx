@@ -1,481 +1,223 @@
-// Landing page (./): the machine game as a showcase. Everything about the machine, its masteries, pairs, tree
-// and items comes from the game's data at build time (virtual:site-machine, vite.site.config.ts); the masteries
-// and combinations are being rethought, so this file holds no names, numbers or lines of its own about them.
-//   hero       the machine itself (layered portrait), changing its frame and two modules, or under the thumb
-//   machine    the three frames side by side, the sheet and the panel in the game
-//   masteries  the eight lanes as cards
-//   pairs      a few named pairs (a first draft)
-//   gallery    gameplay pictures of the machine game (shots.json, "machines-*"), each opens large on a tap
-//   tree       a live miniature of the tree with the example builds lighting up; the tree and a node window
-//   items      what the picks of a run became; picking and fitting one in the game
-//   lab        the Machine Lab with its two screenshots
-//   status     early preview, and the classic game as a footnote
+// Landing page (./): the Tower RPG. The weapons' names and lines, the specializations, the rules' numbers and the
+// counts come from the game's data at build time (virtual:site-rpg, vite.site.config.ts); this file writes none
+// of them by hand. Pictures: the towers' own layered portraits, loaded from the game's folder (rpg/art/, the
+// site ships no tower art), and screenshots of the game in src/site/assets/rpg/.
+//   hero      what the game is, the way in, a late board in a phone
+//   weapons   the six weapons; a tap on a specialization shows that tower
+//   growth    how one tower grows: levels, a specialization, a second weapon, a synergy
+//   run       what a run is like: bosses, the damage meter, copying a build
+//   status    where the game stands, and the earlier games as a footnote
 import { render } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import '../shared/site.css';
 import './home.css';
 import { SiteNav } from '../shared/nav';
-import { MachinePic, laneOf } from '../shared/machine-pic';
-import { shot, shotsMatching, type Shot } from '../shared/shots';
-import { MACHINE, type SitePair } from 'virtual:site-machine';
-import { LaneGlyph } from '../../mastery/glyphs';
+import { RPG, type SiteWeapon } from 'virtual:site-rpg';
+import boardShot from '../assets/rpg/board.webp';
+import bossShot from '../assets/rpg/boss.webp';
+import meterShot from '../assets/rpg/meter.webp';
+import panelShot from '../assets/rpg/panel.webp';
+import treeShot from '../assets/rpg/tree.webp';
+import towerShot from '../assets/rpg/tower.webp';
 
 const ROOT = './';
-const L = MACHINE.lanes;
-const FRAMES = MACHINE.art.frames;
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** "Steam frame" -> "Steam": the short label of a frame for small buttons. */
-const short = (frame: string): string => frame.split(' ')[0];
+const GAME = ROOT + 'rpg/';
+const BOOK = ROOT + 'book/';
+const R = RPG.rules;
+const SPECS = RPG.weapons.reduce((n, w) => n + w.specs.length, 0);
 const words = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
-const roman = (cols: number[]): string => (cols.length > 1 ? `${ROMAN[cols[0]]} to ${ROMAN[cols[cols.length - 1]]}` : ROMAN[cols[0]] ?? '');
-const pairTitle = (p: { a: string; b: string }): string => `${laneOf(p.a)?.title ?? p.a} + ${laneOf(p.b)?.title ?? p.b}`;
-const findPair = (a: string, b: string): SitePair | undefined => MACHINE.pairs.find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The pairs the hero walks through: the designers' favourites first, then the other named ones. */
-const SHOWCASE: SitePair[] = (() => {
-  const named = MACHINE.pairs.filter((p) => p.named);
-  const list = [...named.filter((p) => p.favourite), ...named.filter((p) => !p.favourite)];
-  return list.length ? list : MACHINE.pairs.slice(0, 6);
-})();
+/** What each specialization is best at: the one thing here that is not in the game's data. It is what the bots
+ *  measured in the second round on every weapon (concept/docs/TOWER_RPG_ROUND2.md and the owners' reports); a
+ *  specialization missing here simply shows no label. Keys: '<weapon>/<path id>'. */
+const BEST: Record<string, string> = {
+  'gunner/rapid': 'crowds', 'gunner/heavy': 'armour', 'gunner/precision': 'bosses, range',
+  'cannon/heavy': 'armour, bosses', 'cannon/cluster': 'crowds', 'cannon/siege': 'distance',
+  'missile/swarm': 'crowds', 'missile/cruise': 'range', 'missile/seeker': 'bosses',
+  'railgun/velocity': 'crowds', 'railgun/mass': 'armour', 'railgun/multi': 'bosses',
+  'arc/chain': 'crowds', 'arc/voltage': 'armour, bosses', 'arc/network': 'swarms',
+  'beam/focus': 'bosses', 'beam/sweep': 'crowds', 'beam/pulse': 'armour',
+};
 
-function Arrow() {
-  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>;
-}
-
-function Dot({ id }: { id: string }) {
-  return <i class="dot" style={{ background: laneOf(id)?.colour }} aria-hidden="true" />;
-}
-
-/** Two lane names in their colours. */
-function PairName({ a, b }: { a: string; b: string }) {
-  return <span class="pn"><span style={{ color: laneOf(a)?.colour }}>{laneOf(a)?.title}</span> + <span style={{ color: laneOf(b)?.colour }}>{laneOf(b)?.title}</span></span>;
-}
-
-// ---------------------------------------------------------------- screenshots (shots.json, set "machines")
-
-/** The screenshot open large, if any (one viewer for the page). */
-let openShot: (s: Shot | null) => void = () => {};
-
-/** A screenshot that opens large on a tap. Its box has the picture's size before it loads (no jump). */
-function Pic({ s, class: cls }: { s: Shot; class?: string }) {
+/** A tower's portrait: the game's layers stacked, framed by the drawn box so every tower's base ring has the same
+ *  size (the game's own rule, src/rpg/ui/portrait.tsx). */
+function Tower({ k, label, frame = 0.8 }: { k: string; label: string; frame?: number }) {
+  const a = RPG.portraits[k];
+  if (!a) return <div class="tw" role="img" aria-label={label} style={{ aspectRatio: `1 / ${frame}` }} />;
+  const ring = RPG.ring;
+  let s = ring ? 0.56 / ring.w : Math.min(0.9 / a.box.w, (frame * 0.9) / a.box.h);
+  if (ring) s = Math.min(s, 1.25 / a.box.w, (frame * 0.95) / a.box.h);
+  const cx = a.box.x + a.box.w / 2, cy = a.box.y + a.box.h / 2;
   return (
-    <button type="button" class={'pic' + (cls ? ' ' + cls : '')} onClick={() => openShot(s)} aria-label={'Show larger: ' + s.alt}>
-      <img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} loading="lazy" decoding="async" />
-    </button>
-  );
-}
-
-/** Game screens beside each other, with their descriptions. Files missing from shots.json are left out. */
-function Screens({ files, label }: { files: string[]; label: string }) {
-  const list = files.map((f) => shot(f)).filter((x): x is Shot => !!x);
-  if (!list.length) return null;
-  return (
-    <ul class="screens" aria-label={label}>
-      {list.map((x) => <li key={x.file}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>)}
-    </ul>
-  );
-}
-
-function Viewer() {
-  const [s, set] = useState<Shot | null>(null);
-  openShot = set;
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!s) return;
-    const prev = document.activeElement as HTMLElement | null;
-    const ov = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
-    close.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') set(null); };
-    window.addEventListener('keydown', onKey);
-    return () => { document.documentElement.style.overflow = ov; window.removeEventListener('keydown', onKey); prev?.focus(); };
-  }, [s]);
-  if (!s) return null;
-  return (
-    <div class="viewer" role="dialog" aria-modal="true" aria-label="Picture" onClick={() => set(null)}>
-      <img src={s.url} alt={s.alt} width={s.w || 780} height={s.h || 1688} />
-      <p>{s.alt}</p>
-      <button ref={close} type="button" class="viewer-x" aria-label="Close picture" onClick={() => set(null)}>
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M4 4l10 10M14 4 4 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
-      </button>
+    <div class="tw" role="img" aria-label={label} style={{ aspectRatio: `1 / ${frame}` }}>
+      <div class="tw-c" style={{ left: (0.5 - cx * s) * 100 + '%', top: ((frame / 2 - cy * s) / frame) * 100 + '%', width: a.w * s * 100 + '%', aspectRatio: `${a.w} / ${a.h}` }}>
+        {a.layers.map((src) => <img key={src} src={GAME + src} alt="" loading="lazy" decoding="async" draggable={false} />)}
+      </div>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- hero
+/** A screenshot of the game in a phone's outline. */
+function Phone({ src, alt, class: cls = '' }: { src: string; alt: string; class?: string }) {
+  return <figure class={'ph ' + cls}><img src={src} alt={alt} width="780" height="1180" loading="lazy" decoding="async" /></figure>;
+}
 
 function Hero() {
-  const [frame, setFrame] = useState(0);
-  const [mods, setMods] = useState<string[]>(() => (SHOWCASE[0] ? [SHOWCASE[0].a, SHOWCASE[0].b] : []));
-  const [auto, setAuto] = useState(!reduced);
-  const step = useRef(0);
-
-  useEffect(() => {
-    if (!auto) return;
-    const t = setInterval(() => {
-      step.current++;
-      const p = SHOWCASE[step.current % SHOWCASE.length];
-      if (p) setMods([p.a, p.b]);
-      if (step.current % 3 === 0) setFrame((f) => (f + 1) % FRAMES.length);
-    }, 2600);
-    return () => clearInterval(t);
-  }, [auto]);
-
-  // warm the next pictures so the cross-fade has them
-  useEffect(() => {
-    if (!auto || typeof Image === 'undefined') return;
-    const n = step.current + 1;
-    const p = SHOWCASE[n % SHOWCASE.length];
-    const f = n % 3 === 0 ? (frame + 1) % FRAMES.length : frame;
-    for (const layer of ['chassis', ...(p ? [p.a, p.b] : [])]) new Image().src = `${ROOT}play/${MACHINE.art.base}/${FRAMES[f]}/${layer}.webp`;
-  }, [mods, frame, auto]);
-
-  const toggle = (id: string): void => {
-    setAuto(false);
-    setMods((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id].slice(-MACHINE.maxLanes)));
-  };
-  const age = MACHINE.ages[frame];
-  const pair = mods.length === 2 ? findPair(mods[0], mods[1]) : undefined;
-  const lane = mods.length === 1 ? laneOf(mods[0]) : undefined;
-  const capName = pair ? (pair.named ? pair.name : pairTitle(pair)) : lane ? lane.title : MACHINE.name;
-  const capLine = pair ? (pair.line || `${laneOf(pair.a)?.installs} ${laneOf(pair.b)?.installs}`) : lane ? lane.installs : 'Tap a mastery below to bolt it on.';
-  const glow = mods.map((m) => laneOf(m)?.colour ?? '#29e0ff');
-
   return (
-    <header class="hero" style={{ '--g1': glow[0] ?? '#29e0ff', '--g2': glow[1] ?? glow[0] ?? '#d9c38a' }}>
-      <div class="hero-glow g1" aria-hidden="true" /><div class="hero-glow g2" aria-hidden="true" />
-      <div class="hero-in s-wrap">
+    <header class="hero">
+      <div class="s-wrap hero-in">
         <div class="hero-copy">
-          <p class="hero-kick">Start with steam. End with a monster.</p>
-          <h1 class="hero-h">Age of Defense</h1>
-          <p class="hero-pitch">A tower defense for your phone with one tower: the {MACHINE.name.toLowerCase()}. {MACHINE.line}</p>
-        </div>
-        <div class="hero-cta">
-          <div class="hero-act">
-            <a class="s-btn primary" href={ROOT + 'tree/'}>Explore the tree</a>
-            <a class="s-btn lab" href={ROOT + 'lab/'}>Open the lab</a>
-          </div>
-          <a class="hero-prev" href={ROOT + 'play/'}>Play the early preview <Arrow /></a>
-        </div>
-        <div class="hero-stage">
-          <div class="hero-pic">
-            <MachinePic root={ROOT} frame={frame} mods={mods} zoom={1.4} label={`The ${MACHINE.name.toLowerCase()} in its ${age?.frame ?? ''}${mods.length ? ' with ' + mods.map((m) => laneOf(m)?.title).join(' and ') : ''}`} />
-            <div class="hero-frames" role="group" aria-label="Frame">
-              {MACHINE.ages.map((a, i) => (
-                <button key={a.id} type="button" aria-pressed={i === frame} onClick={() => { setAuto(false); setFrame(i); }}>{short(a.frame)}</button>
-              ))}
-            </div>
-          </div>
-          <p class="hero-cap" aria-live="polite">
-            <b>{capName}</b>
-            {pair && pair.named && <PairName a={pair.a} b={pair.b} />}
-            <span class="hero-cl">{capLine}</span>
+          <span class="hero-kick">Tower RPG · plays in the browser</span>
+          <h1 class="hero-h">Every tower is a build</h1>
+          <p class="hero-pitch">
+            A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, a skill tree for each,
+            a second weapon on top, and keystones that turn a gun into a monster. Then you see how many waves it holds.
           </p>
-          <div class="hero-lanes" role="group" aria-label={`Masteries: pick up to ${words(MACHINE.maxLanes)}`}>
-            {L.map((l) => (
-              <button key={l.id} type="button" aria-pressed={mods.includes(l.id)}
-                style={{ '--c': l.colour }} onClick={() => toggle(l.id)}>
-                <LaneGlyph id={l.id} size={20} /><span>{l.title}</span>
-              </button>
-            ))}
+          <div class="hero-cta">
+            <a class="s-btn primary big" href={GAME}>Play</a>
+            <a class="s-btn" href={BOOK}>Design book</a>
           </div>
+          <ul class="hero-nums" aria-label="The game in numbers">
+            <li><b class="s-num">{RPG.weapons.length}</b><span>weapons</span></li>
+            <li><b class="s-num">{SPECS}</b><span>specializations</span></li>
+            <li><b class="s-num">{RPG.pairings}</b><span>pairings</span></li>
+            <li><b class="s-num">{RPG.nodes}</b><span>skill nodes</span></li>
+          </ul>
         </div>
+        <Phone class="hero-ph" src={boardShot} alt="The game on a phone: a board of level 40 towers firing beams, lightning and shells at a boss and its swarm at wave 101." />
       </div>
     </header>
   );
 }
 
-// ---------------------------------------------------------------- the machine: three frames
-
-function Machine() {
+function WeaponCard({ w }: { w: SiteWeapon }) {
+  const [spec, setSpec] = useState<string | null>(null);
+  const shown = spec ? w.specs.find((s) => s.id === spec) : null;
   return (
-    <section class="s-sec sec-machine" id="machine" aria-labelledby="mach-h">
-      <div class="s-wrap">
-        <span class="s-kick">One tower</span>
-        <h2 class="s-h2" id="mach-h">The {MACHINE.name.toLowerCase()}, in {words(MACHINE.ages.length)} frames</h2>
-        <p class="s-lead">Every {MACHINE.name.toLowerCase()} you place starts the same. Gold buys levels, levels buy points in its own tree, and the age of the world sets its frame.</p>
-        <ol class="frames">
-          {MACHINE.ages.map((a, i) => (
-            <li key={a.id} class="frame">
-              <MachinePic root={ROOT} frame={i} mods={[]} lazy zoom={1.3} label={`${a.frame}, ${a.name}`} />
-              <h3>{a.frame}</h3>
-              <p class="frame-age">{a.name}</p>
-              <p class="frame-n">Up to level <b class="s-num">{a.cap}</b>{a.grades.length ? <>, grades <b>{roman(a.grades)}</b></> : null}</p>
-            </li>
-          ))}
-        </ol>
-        <Screens files={['machines-screen-sheet.webp', 'machines-screen-panel.webp']} label="The machine in the game" />
-        <a class="s-btn sec-btn" href={ROOT + 'machine/'}>The machine: frames, levels, points <Arrow /></a>
+    <article class="wp">
+      <div class="wp-pic">
+        <Tower k={`${w.id}/${spec ?? 'plain'}`} label={shown ? `${w.name}, specialized as ${shown.name}` : w.name} />
       </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- masteries
-
-function Masteries() {
-  return (
-    <section class="s-sec sec-mast" id="masteries" aria-labelledby="mast-h">
-      <div class="s-wrap">
-        <span class="s-kick">{L.length} masteries</span>
-        <h2 class="s-h2" id="mast-h">Bolt on what it becomes</h2>
-        <p class="s-lead">The tree has a lane for every mastery. Its first node bolts that weapon or system onto the {MACHINE.name.toLowerCase()}; a machine runs {words(MACHINE.maxLanes)} at most.</p>
-        <ul class="mast-grid">
-          {L.map((l, i) => (
-            <li key={l.id}>
-              <a class="mast-card" href={`${ROOT}masteries/#${l.id}`} style={{ '--c': l.colour }}>
-                <MachinePic root={ROOT} frame={i % FRAMES.length} mods={[l.id]} lazy zoom={1.3} class="mast-pic" />
-                <span class="mast-h"><LaneGlyph id={l.id} size={20} /><b>{l.title}</b></span>
-                <span class="mast-line">{l.installs}</span>
-                <span class="mast-paths">{l.paths.map((p) => <i key={p.name}>{p.name}</i>)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-        <a class="s-btn sec-btn" href={ROOT + 'masteries/'}>Every mastery in depth <Arrow /></a>
-      </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- pairs
-
-function Pairs() {
-  const shown = SHOWCASE.slice(0, 6);
-  if (!shown.length) return null;
-  return (
-    <section class="s-sec sec-pairs" id="pairs" aria-labelledby="pairs-h">
-      <div class="s-wrap">
-        <span class="s-kick">Combinations</span>
-        <h2 class="s-h2" id="pairs-h">Two masteries make a pair</h2>
-        <p class="s-lead">Every pair of masteries has its own combination nodes, things neither can do alone. <span class="draft">First draft: {MACHINE.pairs.length} combinations, being reworked.</span></p>
-      </div>
-      <ul class="pair-strip s-wrap">
-        {shown.map((p, i) => (
-          <li key={p.a + p.b} class="pair-card">
-            <MachinePic root={ROOT} frame={i % FRAMES.length} mods={[p.a, p.b]} lazy zoom={1.25} />
-            <h3>{p.name}</h3>
-            <PairName a={p.a} b={p.b} />
-            {p.line && <p>{p.line}</p>}
+      <h3 class="wp-n">{w.name}{shown && <em>{shown.name}</em>}</h3>
+      <p class="wp-l">{w.line}</p>
+      <ul class="wp-specs" aria-label={`${w.name}: specializations`}>
+        {w.specs.map((s) => (
+          <li key={s.id}>
+            <button type="button" class={spec === s.id ? 'on' : ''} aria-pressed={spec === s.id} onClick={() => setSpec(spec === s.id ? null : s.id)}>
+              <b>{s.name}</b>
+              {BEST[`${w.id}/${s.id}`] && <span>{BEST[`${w.id}/${s.id}`]}</span>}
+            </button>
           </li>
         ))}
       </ul>
-      <div class="s-wrap"><a class="s-btn sec-btn" href={ROOT + 'combinations/'}>All combinations (first draft) <Arrow /></a></div>
+    </article>
+  );
+}
+
+function Weapons() {
+  return (
+    <section class="s-sec" id="weapons">
+      <div class="s-wrap">
+        <span class="s-kick">The weapons</span>
+        <h2 class="s-h2">{cap(words(RPG.weapons.length))} weapons, {SPECS} specializations</h2>
+        <p class="s-lead">
+          Every tower carries one weapon for good. From level {R.keystoneLevel} a keystone turns it into one of three forms, each best at something
+          else. Tap a form to see the tower it becomes.
+        </p>
+        <div class="wp-grid">
+          {RPG.weapons.map((w) => <WeaponCard key={w.id} w={w} />)}
+        </div>
+      </div>
     </section>
   );
 }
 
-// ---------------------------------------------------------------- tree: a live miniature
-
-const U = 10;                // one sub-column
-const LANE_W = 4 * U;        // spine and three paths
-const GAP = 8;
-const ROW = 32;
-const TOP = 30;
-const W = L.length * LANE_W + (L.length - 1) * GAP;
-const H = TOP + 6 * ROW + 6;
-const nx = (lane: number, sub: number): number => lane * (LANE_W + GAP) + sub * U + U / 2;
-const ny = (col: number): number => TOP + col * ROW + ROW / 2;
-
-function TreeMini() {
-  const presets = MACHINE.presets.filter((p) => p.at.length);
-  const [ix, setIx] = useState(0);
-  const [auto, setAuto] = useState(!reduced);
-  const box = useRef<HTMLDivElement>(null);
-  const [vis, setVis] = useState(false);
-  useEffect(() => {
-    const el = box.current;
-    if (!el || typeof IntersectionObserver === 'undefined') { setVis(true); return; }
-    const io = new IntersectionObserver((es) => setVis(es.some((e) => e.isIntersecting)), { threshold: 0.2 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    if (!auto || !vis || presets.length < 2) return;
-    const t = setInterval(() => setIx((i) => (i + 1) % presets.length), 6500);
-    return () => clearInterval(t);
-  }, [auto, vis, presets.length]);
-  const pre = presets[ix];
-  const lit = useMemo(() => {
-    const m = new Map<string, number>();
-    pre?.at.forEach((a, n) => { if (a[3] !== -1) m.set(`${a[0]}:${a[1]}:${a[2]}`, n); });
-    return m;
-  }, [pre]);
-  const combos = pre?.at.map((a, n) => ({ a, n })).filter((x) => x.a[3] === -1) ?? [];
-  const delay = (n: number): string => `${Math.min(n, 60) * 45}ms`;
-  // age bands (grade columns by world age)
-  const bands = MACHINE.ages.map((a) => a.grades).filter((g) => g.length);
-
+function Growth() {
+  const g = RPG.weapons.find((w) => w.id === 'gunner') ?? RPG.weapons[0];
+  const first = g.specs[0];
+  const hw = Object.keys(RPG.portraits).find((k) => k.startsWith(`${g.id}/${first.id}+`));
+  const steps: { n: string; h: string; p: string }[] = [
+    { n: `Level 1 to ${R.levelCap}`, h: 'It levels by fighting', p: `A tower earns experience from the damage it deals, and gold can train it. Every level gives ${words(R.pointsPerLevel)} skill point${R.pointsPerLevel === 1 ? '' : 's'} for its tree.` },
+    { n: `Level ${R.gatewayLevel}`, h: 'A second weapon', p: `Any of the other ${words(RPG.weapons.length - 1)} weapons can be fitted as a second mastery: ${RPG.pairings} pairings, each with its own nodes, and the tower grows the hardware to show it.` },
+    { n: `Level ${R.keystoneLevel}`, h: 'A specialization', p: 'The keystone at the end of a branch changes how the weapon fires, at a price the tree states as a number.' },
+    { n: `Level ${R.hybridKeystoneLevel}`, h: 'A synergy', p: 'A hybrid keystone lets the two weapons work as one attack. A specialist and a hybrid are both strong, in different ways.' },
+  ];
   return (
-    <div class="tm" ref={box}>
-      <svg key={pre?.id} class="tm-svg" viewBox={`-4 0 ${W + 8} ${H}`} role="img" aria-label={pre ? `The mastery tree with the example build ${pre.name} lit` : 'The mastery tree'}>
-        {bands.map((g, i) => (
-          <rect key={i} class={'tm-band b' + i} x={-4} y={ny(g[0]) - ROW / 2} width={W + 8} height={g.length * ROW} />
-        ))}
-        {L.map((l, li) => (
-          <g key={l.id} style={{ '--c': l.colour }}>
-            <g transform={`translate(${nx(li, 0) - 9} 4)`} class="tm-glyph"><LaneGlyph id={l.id} size={18} /></g>
-            <line class="tm-spine" x1={nx(li, 0)} x2={nx(li, 0)} y1={ny(0)} y2={ny(5)} />
-            {l.paths.map((p, pi) => p.columns.length > 1 && (
-              <line key={pi} class="tm-path" x1={nx(li, pi + 1)} x2={nx(li, pi + 1)} y1={ny(p.columns[0])} y2={ny(p.columns[p.columns.length - 1])} />
-            ))}
-            {[0, 1, 2, 3, 4, 5].map((c) => {
-              const n = lit.get(`${li}:0:${c}`);
-              return <rect key={'c' + c} class={'tm-core' + (n !== undefined ? ' on' : '')} style={n !== undefined ? { animationDelay: delay(n) } : undefined}
-                x={nx(li, 0) - 4} y={ny(c) - 4} width={8} height={8} rx={2} />;
-            })}
-            {l.paths.map((p, pi) => p.columns.map((c) => {
-              const n = lit.get(`${li}:${pi + 1}:${c}`);
-              return <circle key={`${pi}:${c}`} class={'tm-tier' + (n !== undefined ? ' on' : '')} style={n !== undefined ? { animationDelay: delay(n) } : undefined}
-                cx={nx(li, pi + 1)} cy={ny(c)} r={3} />;
-            }))}
-          </g>
-        ))}
-        {combos.map(({ a, n }) => {
-          const x1 = nx(a[0], 0), x2 = nx(a[1], 0), y = ny(a[2]);
-          const lift = Math.min(ROW * 0.9, 8 + Math.abs(x2 - x1) / 10);
-          return (
-            <g key={a.join(':')} class="tm-combo" style={{ animationDelay: delay(n) }}>
-              <path d={`M${x1} ${y}Q${(x1 + x2) / 2} ${y - lift * 2} ${x2} ${y}`} />
-              <rect x={(x1 + x2) / 2 - 3.5} y={y - lift - 3.5} width={7} height={7} transform={`rotate(45 ${(x1 + x2) / 2} ${y - lift})`} />
-            </g>
-          );
-        })}
-      </svg>
-      <div class="tm-legend" aria-hidden="true">
-        {MACHINE.ages.map((a, i) => a.grades.length ? <span key={a.id} class={'b' + i}>{a.name}: grades {roman(a.grades)}</span> : null)}
-      </div>
-      {pre && (
-        <div class="tm-pre">
-          <div class="tm-chips" role="group" aria-label="Example builds">
-            {presets.map((p, i) => (
-              <button key={p.id} type="button" aria-pressed={i === ix} onClick={() => { setAuto(false); setIx(i); }}>{p.name}</button>
-            ))}
+    <section class="s-sec grow" id="growth">
+      <div class="s-wrap">
+        <span class="s-kick">One tower</span>
+        <h2 class="s-h2">From a plain gun to your build</h2>
+        <div class="grow-in">
+          <div class="grow-l">
+            <ol class="grow-strip" aria-label={`A ${g.name} growing`}>
+              <li><Tower k={`${g.id}/plain`} label={g.name} /><span>{g.name}</span></li>
+              <li><Tower k={`${g.id}/${first.id}`} label={`${g.name} as ${first.name}`} /><span>{first.name}</span></li>
+              {hw && <li><Tower k={hw} label={`${first.name} with a second weapon's hardware`} /><span>with a second weapon</span></li>}
+            </ol>
+            <ol class="grow-steps">
+              {steps.map((s) => <li key={s.n}><em>{s.n}</em><b>{s.h}</b><p>{s.p}</p></li>)}
+            </ol>
           </div>
-          <p class="tm-story" key={pre.id}><b>{pre.name}</b>, level {pre.level}: {pre.story}</p>
+          <div class="grow-r">
+            <Phone src={treeShot} alt="A Gunner's skill tree on the phone: three branches, Rapid Fire, Heavy Fire and Precision, with the Sniper keystone taken." />
+            <Phone src={towerShot} alt="A tower's page: a level 40 Sniper with the Railgun as its second weapon, its damage, fire rate and range." />
+          </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-function Tree() {
-  return (
-    <section class="s-sec sec-tree" id="tree" aria-labelledby="tree-h">
-      <div class="s-wrap tree-in">
-        <div class="tree-copy">
-          <span class="s-kick">The mastery tree</span>
-          <h2 class="s-h2" id="tree-h">You can never have it all</h2>
-          <p class="s-lead">{MACHINE.nodeCount} nodes in {words(L.length)} lanes, and a {MACHINE.name.toLowerCase()} never holds more than {MACHINE.pointCap} points. Which lanes you fill is the game's main decision. Here the example builds light up, node by node.</p>
-          <a class="s-btn primary sec-btn" href={ROOT + 'tree/'}>Explore the tree <Arrow /></a>
-        </div>
-        <TreeMini />
+        <p class="grow-more"><a class="s-btn" href={BOOK}>Every tree and pairing in the design book</a></p>
       </div>
-      <div class="s-wrap"><Screens files={['machines-screen-tree.webp', 'machines-screen-node.webp']} label="The tree in the game" /></div>
     </section>
   );
 }
 
-// ---------------------------------------------------------------- items
-
-const RARITY_ORDER = ['common', 'rare', 'epic'];
-
-function Items() {
-  const its = MACHINE.items;
-  if (!its.length) return null;
-  const rarities = [...new Set(its.map((i) => i.rarity))].sort((a, b) => RARITY_ORDER.indexOf(a) - RARITY_ORDER.indexOf(b));
-  const pick = rarities.flatMap((r) => its.filter((i) => i.rarity === r && i.kind === 'fit').slice(0, 2));
-  const slots = MACHINE.itemSlots;
+function Run() {
+  const cards: { src: string; alt: string; h: string; p: string }[] = [
+    { src: bossShot, alt: 'A boss, the Harvester, walks the lane under fire with its health bar at the top of the screen.',
+      h: `A boss every ${RPG.boss.every} waves`, p: `It walks the whole lane under every tower's fire. If it gets through, the gate loses ${RPG.boss.gate} of its ${RPG.gate}, less by the health it lost, and the waves after it win that back.` },
+    { src: meterShot, alt: 'The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.',
+      h: 'See what a build really does', p: 'Every tower counts the damage it dealt in the fight: its own weapon, its second weapon, its keystones, and which mechanic did the work.' },
+    { src: panelShot, alt: 'A Sniper with Railgun hardware is selected in the middle of a boss fight: its range, its numbers, and its next skill one tap away.',
+      h: 'Twenty towers, a tap each', p: 'The star at the top jumps to the next tower with points, its panel offers the next skill of its branch, and a tower can copy the build of another one with the same weapon.' },
+  ];
   return (
-    <section class="s-sec sec-items" id="items" aria-labelledby="items-h">
+    <section class="s-sec run" id="run">
       <div class="s-wrap">
-        <span class="s-kick">Items</span>
-        <h2 class="s-h2" id="items-h">Picks that fit one machine</h2>
-        <p class="s-lead">During a run you pick items and fit them to a {MACHINE.name.toLowerCase()}: {words(slots.length)} slots at most, opening with its level{slots.length > 1 ? ` (${slots.join(', ')})` : ''}. There are {its.length} so far, in {words(rarities.length)} rarities.</p>
-        <ul class="item-grid">
-          {pick.map((it) => (
-            <li key={it.id} class={'item r-' + it.rarity} style={it.mastery ? { '--c': laneOf(it.mastery)?.colour } : undefined}>
-              <span class="item-r">{it.rarity}{it.mastery ? <> · <Dot id={it.mastery} />{laneOf(it.mastery)?.title}</> : null}</span>
-              <b>{it.name}</b>
-              <span>{it.line}</span>
-            </li>
+        <span class="s-kick">A run</span>
+        <h2 class="s-h2">Get strong. Hold the gate.</h2>
+        <p class="s-lead">One board, one lane, a gate with {RPG.gate} strength. The waves do not end: a run lasts as long as your towers do.</p>
+        <div class="run-grid">
+          {cards.map((c) => (
+            <article key={c.h} class="run-card">
+              <Phone src={c.src} alt={c.alt} />
+              <h3>{c.h}</h3>
+              <p>{c.p}</p>
+            </article>
           ))}
-        </ul>
-        <Screens files={['machines-screen-item-pick.webp', 'machines-screen-fit-target.webp']} label="Items in the game" />
-        <a class="s-btn sec-btn" href={ROOT + 'machine/#items'}>Every item <Arrow /></a>
-      </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- lab
-
-function Lab() {
-  return (
-    <section class="s-sec sec-lab" id="lab" aria-labelledby="lab-h">
-      <div class="s-wrap lab-in">
-        <div class="lab-copy">
-          <span class="s-kick">Machine Lab</span>
-          <h2 class="s-h2" id="lab-h">Test a build before you spend</h2>
-          <p class="s-lead">Put machines side by side on test lanes, give each a build, send any wave of the game at them and compare damage, damage per gold and kills. It runs the game's own simulation, and a setup can be copied as a link.</p>
-          <a class="s-btn lab sec-btn" href={ROOT + 'lab/'}>Open the lab <Arrow /></a>
         </div>
-        <Screens files={['machines-lab-lanes.webp', 'machines-lab-results.webp']} label="The Machine Lab" />
       </div>
     </section>
   );
 }
-
-// ---------------------------------------------------------------- gameplay pictures (once they exist)
-
-/** The gameplay pictures not shown elsewhere on the page, in this order: the tall hero, then each age's phone
- *  view next to a close-up. Pictures shots.json does not list are skipped; new "machines-" files that are not
- *  named here go to the end. */
-const GALLERY_ORDER = [
-  'machines-hero-tall', 'machines-combo-avalanche', 'machines-industrial-phone', 'machines-combo-acid-storm',
-  'machines-modern-phone', 'machines-combo-aurora', 'machines-future-phone', 'machines-combo-spark-repeater',
-];
-/** Shown in other sections, or a second view of a picture the gallery already has. */
-const NOT_IN_GALLERY = /^machines-(screen-|lab-|hero-wide|[a-z]+-board)/;
-
-function Gallery() {
-  const rank = (f: string): number => { const i = GALLERY_ORDER.indexOf(f.replace(/\.webp$/, '')); return i < 0 ? 99 : i; };
-  const shots: Shot[] = shotsMatching(/^machines-/).filter((x) => !NOT_IN_GALLERY.test(x.file)).sort((a, b) => rank(a.file) - rank(b.file));
-  if (!shots.length) return null;
-  return (
-    <section class="s-sec gallery" id="gallery" aria-labelledby="gal-h">
-      <div class="s-wrap">
-        <span class="s-kick">From the game</span>
-        <h2 class="s-h2" id="gal-h">On the board</h2>
-      </div>
-      <ul class="gal-strip s-wrap">
-        {shots.map((x) => (
-          <li key={x.file} style={{ '--ar': String((x.w || 780) / (x.h || 1688)) }}><figure><Pic s={x} /><figcaption>{x.alt}</figcaption></figure></li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- status and the classic game
 
 function Status() {
   return (
-    <section class="s-sec sec-status" id="status" aria-labelledby="st-h">
-      <div class="s-wrap">
-        <div class="st-plate s-plate brass">
-          <span class="s-kick">Status</span>
-          <h2 class="st-h" id="st-h">Early preview: the game is playable, its balance is not done.</h2>
-          <p>The masteries and their combinations are being reworked, so names and numbers on these pages change with the game's data. The tree and the lab show the current state.</p>
+    <section class="s-sec status" id="status">
+      <div class="s-wrap status-in">
+        <div class="status-main">
+          <span class="s-kick">Where it stands</span>
+          <h2 class="s-h2">Early, and playable</h2>
+          <p class="s-lead">
+            The whole game runs in the browser and is made for a phone held upright; a run is saved on the device. Every tree, pairing and
+            keystone is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
+          </p>
           <div class="st-btns">
-            <a class="s-btn primary" href={ROOT + 'play/'}>Play the early preview</a>
-            <a class="s-btn" href={ROOT + 'leaderboard/'}>Leaderboard</a>
+            <a class="s-btn primary big" href={GAME}>Play</a>
+            <a class="s-btn" href={BOOK}>Design book</a>
           </div>
         </div>
-        <aside class="classic" aria-label="The classic game">
-          <p><b>The classic game.</b> Before the {MACHINE.name.toLowerCase()} there were eight tower types and six ages, from the Stone Age on. That version stays playable.</p>
-          <a class="s-btn classic-btn" href={ROOT + 'classic/'}>Play the classic game</a>
+        <aside class="older" aria-label="Earlier versions">
+          <p><b>Earlier versions.</b> Before the Tower RPG this was a game about one machine and its mastery tree, and before that a game of eight tower types and six ages. Both stay playable.</p>
+          <p class="older-links"><a class="s-btn" href={ROOT + 'play/'}>The machine game</a><a class="s-btn" href={ROOT + 'classic/'}>The classic game</a></p>
         </aside>
       </div>
     </section>
@@ -487,10 +229,9 @@ function Footer() {
   return (
     <footer class="s-foot">
       <div class="s-wrap foot-in">
-        <p><b>Age of Defense</b>. A tower defense game for the browser.</p>
+        <p><b>Age of Defense</b>. A tower RPG for the browser.</p>
         <p class="foot-links">
-          <a href={ROOT + 'machine/'}>Machine</a><a href={ROOT + 'masteries/'}>Masteries</a><a href={ROOT + 'tree/'}>Tree</a><a href={ROOT + 'combinations/'}>Combinations</a>
-          <a href={ROOT + 'lab/'}>Lab</a><a href={ROOT + 'play/'}>Play</a><a href={ROOT + 'enemies/'}>Enemies</a><a href={ROOT + 'leaderboard/'}>Leaderboard</a><a href={ROOT + 'classic/'}>Classic</a>
+          <a href={GAME}>Play</a><a href={BOOK}>Design book</a><a href={ROOT + 'play/'}>Machine game</a><a href={ROOT + 'classic/'}>Classic game</a>
         </p>
         <p class="foot-build">This page reflects build <code>{b.commit}</code> of {b.date}.</p>
       </div>
@@ -504,17 +245,12 @@ function App() {
       <SiteNav page="home" root={ROOT} />
       <main class="s-main">
         <Hero />
-        <Machine />
-        <Masteries />
-        <Pairs />
-        <Gallery />
-        <Tree />
-        <Items />
-        <Lab />
+        <Weapons />
+        <Growth />
+        <Run />
         <Status />
       </main>
       <Footer />
-      <Viewer />
     </>
   );
 }

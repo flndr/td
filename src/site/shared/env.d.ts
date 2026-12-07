@@ -46,3 +46,27 @@ declare module 'virtual:site-machine' {
   }
   export const MACHINE: SiteMachine;
 }
+
+declare module 'virtual:site-rpg' {
+  /** One weapon of the Tower RPG as the landing page shows it (vite.site.config.ts, siteRpg). */
+  export interface SiteWeapon {
+    id: string; name: string; line: string; nodes: number;
+    /** Its three specializations: the path's id and name, and the keystone's name. */
+    specs: { id: string; path: string; name: string }[];
+  }
+  type Box = { x: number; y: number; w: number; h: number };
+  /** A tower's portrait: images to stack back to front (relative to the game's page), their canvas, the drawn box. */
+  export interface SitePortrait { layers: string[]; w: number; h: number; box: Box }
+  export const RPG: {
+    weapons: SiteWeapon[];
+    /** '<weapon>/<plain or path id>' and, where the hardware is baked, '<weapon>/<path id>+<second weapon>'. */
+    portraits: Record<string, SitePortrait>;
+    /** The base ring's box in the portrait canvas (the same size for every tower), or null. */
+    ring: Box | null;
+    pairings: number;
+    nodes: number;
+    rules: { levelCap: number; pointsPerLevel: number; keystoneLevel: number; hybridKeystoneLevel: number; gatewayLevel: number; gatewayCost: number };
+    boss: { every: number; gate: number };
+    gate: number;
+  };
+}

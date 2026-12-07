@@ -24,6 +24,10 @@ import { PRESET_BUILDS } from './src/mastery/data/rules';
 import { PAIRS } from './src/mastery/data/synergies';
 import { ITEMS, ITEM_RULES } from './src/mastery/data/items';
 import { MACHINE_ART } from './src/mastery/art';
+import { WEAPONS as RPG_WEAPONS, PAIRS as RPG_PAIRS, RULES as RPG_RULES } from './src/rpg/data';
+import { PATHS as RPG_PATHS, WEAPON_IDS as RPG_WEAPON_IDS } from './src/rpg/contract';
+import { BOSS as RPG_BOSS, GATE as RPG_GATE, KINDS as RPG_KINDS } from './src/rpg/sim/rules';
+import { RPG_ART as RPG_PICS, towerPortrait as rpgPortrait } from './src/rpg/art';
 
 function commitInfo(): { commit: string; date: string } {
   const env = process.env.SITE_COMMIT || process.env.LAB_COMMIT || process.env.GITHUB_SHA;
@@ -163,6 +167,54 @@ function siteHead(): Plugin {
   };
 }
 
+/**
+ * The Tower RPG's data as the landing page shows it, read from src/rpg/ at build time: the six weapons with their
+ * line and the three specializations, the rules' numbers, the counts. Types: src/site/shared/env.d.ts. The page
+ * writes no name or number of the game by hand, and the game's full data does not ship to the site.
+ */
+function siteRpg(): Plugin {
+  const id = 'virtual:site-rpg';
+  const rid = '\0' + id;
+  return {
+    name: 'site-rpg',
+    resolveId: (s) => (s === id ? rid : null),
+    load(s) {
+      if (s !== rid) return null;
+      const weapons = RPG_WEAPON_IDS.map((w) => {
+        const W = RPG_WEAPONS[w];
+        return {
+          id: w, name: W.name, line: W.line,
+          specs: RPG_PATHS[w].map((p) => ({ id: p.id, path: p.name, name: p.keystoneName })),
+          nodes: W.primary.length,
+        };
+      });
+      // the towers' layered portraits the page shows (base, head, hardware where it is baked), with the box of
+      // the drawn part: every weapon plain and specialized, and the Gunner's with a second weapon's hardware
+      const portraits: Record<string, unknown> = {};
+      const pic = (w: string, spec: string | null, sec: string | null): void => {
+        const a = rpgPortrait(w as never, spec, sec as never);
+        if (a && a.box && (!sec || a.layers.length > 2)) portraits[`${w}/${spec ?? 'plain'}${sec ? '+' + sec : ''}`] = a;
+      };
+      for (const w of RPG_WEAPON_IDS) { pic(w, null, null); for (const p of RPG_PATHS[w]) pic(w, p.id, null); }
+      for (const p of RPG_PATHS.gunner) for (const sec of RPG_WEAPON_IDS) if (sec !== 'gunner') pic('gunner', p.id, sec);
+      const pairs = Object.values(RPG_PAIRS).filter(Boolean);
+      const data = {
+        weapons,
+        portraits, ring: RPG_PICS.portrait.base?.box ?? null,
+        pairings: pairs.length,
+        nodes: weapons.reduce((n, w) => n + w.nodes, 0) + RPG_WEAPON_IDS.reduce((n, w) => n + RPG_WEAPONS[w].secondary.nodes.length, 0) + pairs.reduce((n, p) => n + (p?.nodes.length ?? 0), 0),
+        rules: {
+          levelCap: RPG_RULES.levelCap, pointsPerLevel: RPG_RULES.pointsPerLevel, keystoneLevel: RPG_RULES.keystoneLevel,
+          hybridKeystoneLevel: RPG_RULES.hybridKeystoneLevel, gatewayLevel: RPG_RULES.gateway.level, gatewayCost: RPG_RULES.gateway.cost,
+        },
+        boss: { every: RPG_BOSS.every, gate: RPG_KINDS.boss.gate },
+        gate: RPG_GATE,
+      };
+      return `export const RPG = ${JSON.stringify(data)};\n`;
+    },
+  };
+}
+
 /** Dev only: serve the game's art and fonts under /play/art/ and /play/fonts/ as the assembled site does. */
 function devArt(): Plugin {
   const root = resolve(__dirname, 'public');
@@ -171,7 +223,7 @@ function devArt(): Plugin {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const m = /\/play\/((?:art|fonts)\/[^?#]+)/.exec(req.url ?? '');
+        const m = /\/(?:play|rpg)\/((?:art|fonts)\/[^?#]+)/.exec(req.url ?? '');
         if (!m) return next();
         const p = normalize(join(root, decodeURIComponent(m[1])));
         if (!p.startsWith(root) || !existsSync(p) || !statSync(p).isFile()) return next();
@@ -187,7 +239,7 @@ export default defineConfig({
   base: './',
   // manifest.webmanifest and og.jpg (made by scripts/site-icons.ts) go to the site root
   publicDir: resolve(__dirname, 'site/public'),
-  plugins: [preact(), siteArt(), siteMachine(), siteHead(), devArt()],
+  plugins: [preact(), siteArt(), siteMachine(), siteRpg(), siteHead(), devArt()],
   define: { __SITE_BUILD__: JSON.stringify(BUILD) },
   build: {
     target: ['es2020', 'safari14'],

@@ -1,12 +1,15 @@
 // Assembles the complete website into site-out/ from its builds:
 //   dist-site/       (vite.site.config.ts: landing, machine, masteries, enemies, leaderboard,
 //                     towers pointer, 404)                                    ->  site-out/
+//   dist-rpggame/    (vite.rpggame.config.ts: the Tower RPG, the site's game) ->  site-out/rpg/
+//   dist-rpgbook/    (vite.rpgbook.config.ts: its design book, one file)      ->  site-out/book/
 //   dist-play/       (vite.config.ts with VITE_MACHINES=1: the machine game)  ->  site-out/play/
 //   dist/            (vite.config.ts, no flag: the classic tower game)        ->  site-out/classic/
 //   dist-lab/        (vite.lab.config.ts, VITE_SITE=1: the Machine Lab)       ->  site-out/lab/          (+ index.html)
 //   dist-mastery/    (vite.mastery.config.ts, VITE_SITE=1: the mastery tree)  ->  site-out/tree/         (+ index.html)
 //   dist-catalogue/  (vite.catalogue.config.ts, VITE_SITE=1: combinations)    ->  site-out/combinations/ (+ index.html)
-// The site ships no art of its own: its pages load the game's images from play/art/ (the machine's layered
+// The site ships no art of its own: the landing page loads the towers' portraits from rpg/art/, the earlier
+// game's pages load their images from play/art/ (the machine's layered
 // pictures from play/art/machine/). play/ drops the Stone, Bronze and Medieval art, which the machine game does
 // not load; classic/ keeps everything.
 //
@@ -32,6 +35,10 @@ function run(cmd: string[], env: Record<string, string> = {}): void {
 
 /** The builds that become sub-folders: [from, to, its page, title, description]. */
 const PARTS: { from: string; to: string; page: string; title: string; description: string; required?: boolean }[] = [
+  { from: 'dist-rpggame', to: 'rpg', page: 'index.html', required: true,
+    title: 'Play Age of Defense, the tower RPG', description: 'Six weapons, a skill tree for each, a second weapon and keystones: build your towers and hold the gate. Plays in the browser, made for a phone.' },
+  { from: 'dist-rpgbook', to: 'book', page: 'index.html', required: true,
+    title: 'The design book · Age of Defense', description: 'Every weapon of the tower RPG with its trees, the thirty pairings with their synergies and keystones, the rules and example builds.' },
   { from: 'dist-play', to: 'play', page: 'index.html', required: true,
     title: 'Play Age of Defense (early preview)', description: 'The machine game, an early preview: place machines, grow each one through its mastery tree. Plays in the browser.' },
   { from: 'dist', to: 'classic', page: 'index.html', required: true,
@@ -46,6 +53,8 @@ const PARTS: { from: string; to: string; page: string; title: string; descriptio
 
 if (build) {
   run(['bunx', 'tsc', '--noEmit']);
+  run(['bunx', 'vite', 'build', '--config', 'vite.rpggame.config.ts']);
+  run(['bunx', 'vite', 'build', '--config', 'vite.rpgbook.config.ts']);
   run(['bunx', 'vite', 'build', '--outDir', 'dist-play', '--emptyOutDir'], { VITE_MACHINES: '1' });
   run(['bunx', 'vite', 'build']);
   // built for the site: VITE_SITE=1 lets these pages show the site menu
@@ -96,5 +105,5 @@ function size(p: string): number {
   return s.isDirectory() ? readdirSync(p).reduce((n, f) => n + size(join(p, f)), 0) : s.size;
 }
 const mb = (n: number): string => (n / 1048576).toFixed(1) + ' MB';
-const parts = ['play', 'classic', 'lab', 'tree', 'combinations'].filter((d) => existsSync(join(OUT, d))).map((d) => `${d} ${mb(size(join(OUT, d)))}`);
+const parts = ['rpg', 'book', 'play', 'classic', 'lab', 'tree', 'combinations'].filter((d) => existsSync(join(OUT, d))).map((d) => `${d} ${mb(size(join(OUT, d)))}`);
 console.log(`${OUT}/: ${mb(size(OUT))} (site ${mb(size('dist-site'))}, ${parts.join(', ')})`);

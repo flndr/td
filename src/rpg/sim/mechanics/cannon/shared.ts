@@ -140,7 +140,7 @@ export function blastAmount(ctx: Ctx<any>, shell: number): number {
   return shell * pct(ctx.stat('cannon.blast'));
 }
 
-/** The impact of a shell on the enemy it lands on, as a share of its damage ({cannon.shellHit}: x8 for Heavy
+/** The impact of a shell on the enemy it lands on, as a share of its damage ({cannon.shellHit}: x9 for Heavy
  *  Artillery, x0.65 for Cluster Cannon, else 1). Only the impact: the blast, bomblets and every pairing's share
  *  of "the shell's damage" read the shell's damage itself. */
 export function shellHit(ctx: Ctx<any>): number {

@@ -2,10 +2,12 @@
 //
 // The Cannon fires heavy explosive shells, slowly. On one target it has less direct DPS than the Gunner
 // (240 x 1.5/s = 360 against 480) and pays that back with a blast around every impact.
-// Its three paths:
-// - Heavy Shells -> Heavy Artillery: one huge, slow shell with a wide blast that stuns and pushes back.
-// - Cluster -> Cluster Cannon: shells that break into bomblets over a crowd.
-// - Siege -> Siege Cannon: long range, cracks armour, breaks bosses.
+// Its three paths, each best at one thing (round 2, measured with scripts/rpg-balance.ts and the round's
+// scratch profile):
+// - Heavy Shells -> Heavy Artillery: BOSSES AND ARMOUR. One huge, slow shell: a nine times harder impact that
+//   ignores armour, and a wide blast that stuns.
+// - Cluster -> Cluster Cannon: CROWDS. The shell breaks into bomblets, one on each enemy of the group.
+// - Siege -> Siege Cannon: RANGE. The longest reach, and shells that hit harder the further they fly.
 // As a secondary it lends IMPACT and DETONATION: hits explode, kills explode, build-ups detonate, explosions stun.
 //
 // Caps the fight needs (no node here reaches them alone, but stacks of other trees could):
@@ -71,7 +73,7 @@ const STATS: StatDef[] = [
   { id: 'cannon.aftershockDelay', label: 'Aftershock delay', unit: 's', digits: 1, base: 0.6, min: 0, lowerIsBetter: true, conditional: true },
   { id: 'cannon.crackTime', label: 'Armour crack fades after', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'cannon.plungeFree', label: 'Plunging Fire starts beyond', digits: 1, base: 8, min: 0, lowerIsBetter: true, conditional: true },
-  // The impact of the shell on the enemy it lands on, as a share of Damage: Heavy Artillery x8 (one huge impact),
+  // The impact of the shell on the enemy it lands on, as a share of Damage: Heavy Artillery x9 (one huge impact),
   // Cluster Cannon x0.65 (the charge goes into the bomblets). Not a mod of Damage, so everything that is a share of
   // "the shell's damage" (blast, bomblets, arcs, emitters, fragments ...) keeps its size and only the impact
   // changes. (The model's direct DPS reads Damage x fire rate: it does not show this stat; see the report.)
@@ -135,14 +137,14 @@ const PRIMARY: NodeDef[] = [
   ], [1, 1], [{ node: 'p:cannon/dense-filling' }], { grants: ['cannon.knockback'] }),
   node('p:cannon/heavy-artillery', 'keystone', 'Heavy Artillery', 'blast', { col: 0.5, row: 6, path: 'heavy' }, [{
     // Round 2: the boss and armour specialist. Its numbers are the old keystone's (damage x2.6, half the rate, a
-    // wider blast) plus an eight times harder impact on the enemy it lands on (cannon.shellHit, not Damage: the
+    // wider blast) plus a nine times harder impact on the enemy it lands on (cannon.shellHit, not Damage: the
     // blast and every pairing's share of the shell keep their size) and armour ignored.
-    text: 'One huge shell: damage x2.6, its impact on the enemy it lands on x8, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.4 s longer, its shells and their blasts ignore armour. Fire rate x0.5; cannot fire at enemies closer than 6',
+    text: 'One huge shell: damage x2.6, its impact on the enemy it lands on x9, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.2 s longer, its shells and their blasts ignore armour. Fire rate x0.5; cannot fire at enemies closer than 6',
     mods: [
       { stat: 'damage', op: 'mul', value: 2.6 }, { stat: 'rate', op: 'mul', value: 0.5 },
-      { stat: 'cannon.shellHit', op: 'mul', value: 8 },
+      { stat: 'cannon.shellHit', op: 'mul', value: 9 },
       { stat: 'cannon.blastRadius', op: 'mul', value: 1.5 }, { stat: 'cannon.blast', op: 'add', value: 15 },
-      { stat: 'cannon.stagger', op: 'add', value: 0.4 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
+      { stat: 'cannon.stagger', op: 'add', value: 0.2 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
     ],
   }], [5], keystoneReqs('heavy'), {
     exclusive: SPEC, grants: ['cannon.heavyArtillery', 'cannon.shockwave', 'cannon.deadZone'],

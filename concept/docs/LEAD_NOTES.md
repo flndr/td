@@ -434,3 +434,10 @@ black, and the pages show it with `mix-blend-mode: screen`, which makes the blac
 stored transparency was three times as large). It is on the landing page, on the game's title screen (in place of
 the six portraits and the name set in type) and at the top of the README. The plate on it spells the phrase out,
 as the owner's picture has it.
+
+## 2026-12-07, 14:31 UTC: published as BFG
+
+On the owner's word the site was published from commit `833cfc0`: the game is called BFG and carries the owner's
+logo on the landing page and the title screen, and the earlier games are off the landing page, the menu and the
+not-found page (their pages are still served at their old addresses, unlinked). Checked from a clean clone before
+and on the live addresses after. Every later deployment needs the owner's word again.

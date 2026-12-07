@@ -269,10 +269,10 @@ export function shroud(r, z0, z1, y, o = {}) {
   const M = R.mats();
   const g = K.group();
   const d = R.drum(r, z1 - z0, o.mat ?? M.plate2, 8, 0.012);
-  d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, y, z0);
+  d.rotation.set(Math.PI / 2, Math.PI / 8, 0); d.position.set(0, y, z0);
   g.add(d);
   // end bands
-  for (const z of [z0, z1 - 0.022]) { const b = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); b.rotation.set(Math.PI / 2, 0, Math.PI / 8); b.position.set(0, y, z); g.add(b); }
+  for (const z of [z0, z1 - 0.022]) { const b = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); b.rotation.set(Math.PI / 2, Math.PI / 8, 0); b.position.set(0, y, z); g.add(b); }
   // cooling slots on the side facets and a strip on the top facet
   const ap = r * Math.cos(Math.PI / 8);
   const L = z1 - z0 - 0.06, nS = Math.max(2, Math.round(L / (o.slotStep ?? 0.035)));

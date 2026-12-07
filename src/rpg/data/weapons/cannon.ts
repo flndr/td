@@ -373,11 +373,13 @@ const THERMAL_LANCE: PairDef = {
       { text: 'An enemy can carry 3 emitters at once, each holding its own Lock', mods: [{ stat: 'cannon+beam.emitters', op: 'add', value: 2 }] },
     ], [3], hyReqs('siege', 's:beam'), { grants: ['cannon+beam.cores'] }),
     node('x:cannon+beam/lance-emitters', 'hybridKeystone', 'Lance Emitters', 'focus', { col: 1.5, row: 2 }, [{
-      text: 'Emitters become lances: burn x1.6, and each also burns the nearest other enemy within 4. Blast damage x0.5',
-      mods: [{ stat: 'cannon+beam.emitter', op: 'mul', value: 1.6 }, { stat: 'cannon+beam.lanceReach', op: 'add', value: 4 }, { stat: 'cannon.blast', op: 'mul', value: 0.5 }],
+      // Round 2: blast x0.5 -> x0.8. On the Siege path (its own: Stacked Cores) the board fell to 76 once the Siege
+      // Cannon lost its bomblets; the lances do not hold a crowd on their own.
+      text: 'Emitters become lances: burn x1.6, and each also burns the nearest other enemy within 4. Blast damage x0.8',
+      mods: [{ stat: 'cannon+beam.emitter', op: 'mul', value: 1.6 }, { stat: 'cannon+beam.lanceReach', op: 'add', value: 4 }, { stat: 'cannon.blast', op: 'mul', value: 0.8 }],
     }], [5], hkReqs(TL), {
       exclusive: 'x:cannon+beam/keystone', grants: ['cannon+beam.lance'],
-      tradeoff: 'The energy goes into the lances: the shell\'s blast deals half damage.',
+      tradeoff: 'The energy goes into the lances: the shell\'s blast deals 20% less.',
     }),
     node('x:cannon+beam/meltdown', 'hybridKeystone', 'Meltdown', 'burn', { col: 3.5, row: 2 }, [{
       // Round 2: an emitter also melts down when a new shell replaces it, so Meltdown works on an enemy that does

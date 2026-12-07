@@ -94,6 +94,9 @@ for (const p of PARTS) {
 // The machine game starts in the Industrial Age: the ages before it are not loaded by play/ (the classic game
 // in classic/ has them all).
 for (const age of ['stone', 'bronze', 'medieval']) rmSync(join(OUT, 'play', 'art', age), { recursive: true, force: true });
+// The Tower RPG's art belongs to rpg/ alone: the earlier games' builds copy all of public/art/, so it would
+// otherwise ship three more times (tens of megabytes each) to pages that never load it.
+for (const d of PARTS.map((p) => p.to).filter((d) => d !== 'rpg')) rmSync(join(OUT, d, 'art', 'rpg'), { recursive: true, force: true });
 console.log(`preview and canonical addresses under ${SITE_URL}`);
 
 writeFileSync(join(OUT, '.nojekyll'), '');

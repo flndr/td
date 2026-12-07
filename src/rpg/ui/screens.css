@@ -419,3 +419,22 @@
 .rp-cp-plan li.is-sec { border-left-color: var(--purple); }
 .rp-cp-plan li.is-miss { border-left-color: var(--muted2); border-left-style: dashed; }
 .rp-cp .rp-row2 .rp-btn { min-height: 48px; }
+
+/* The fight's damage meter on the tower page (meter.tsx): primary cyan, second weapon purple, keystones gold. */
+.rp-meter-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; margin: 0 2px 6px; font-size: 12.5px; color: var(--muted); }
+.rp-meter-top b { font-size: 16px; color: var(--text); }
+.rp-meter-bar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.rp-meter-bar i { display: block; min-width: 3px; flex-basis: 0; }
+.rp-meter .is-primary { --mc: var(--cyan); }
+.rp-meter .is-secondary { --mc: var(--purple); }
+.rp-meter .is-keystone { --mc: var(--gold); }
+.rp-meter-bar i { background: var(--mc); }
+.rp-meter-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 2px 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
+.rp-meter-legend li { display: flex; align-items: center; gap: 5px; }
+.rp-meter-legend i, .rp-meter-rows i { width: 8px; height: 8px; border-radius: 2px; background: var(--mc); flex: none; }
+.rp-meter-legend b { color: var(--text); }
+.rp-meter-rows { margin: 8px 2px 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
+.rp-meter-rows li { display: grid; grid-template-columns: 8px minmax(0, 1fr) 40px 58px; align-items: center; gap: 7px; min-height: 22px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.rp-meter-rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.rp-meter-rows b, .rp-meter-rows em { text-align: right; font-style: normal; }
+.rp-meter-rows b { color: var(--text); }

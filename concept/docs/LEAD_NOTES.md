@@ -345,3 +345,33 @@ Not started:
   fourth light now reads "On a real phone: plays", the README's "not yet tested" paragraph is gone (what is left
   open there: frame rate late in a long run on a phone, tuning the sound by ear). Whether the owner heard the
   sound was not said.
+
+## 2026-12-07: the owner's verdict after playing, and the skill tree redesign (preview only)
+
+- **Published 10:3x UTC** on the owner's word: `deploy/LIVE` = `13251cd` (the plate reads "On a real phone: plays").
+  The owner played on a phone: works, the sound plays.
+- **The owner's findings:** the regular skill tree is too complicated to read while the game is hectic; the lanes
+  should be much the same on every tower (range, damage, fire rate, and for some towers single target against
+  multi target) with a specialization at the end; upgraded towers do not feel different enough; the names and
+  wording of specializations and combinations must say what they do (a Missile as second weapon adds homing, and
+  the tree does not make that clear); when choosing a specialization the player wants to see the picture of the
+  resulting tower. "First, let's focus on the skill tree." "Do not implement that, just make previews."
+- **The lead's proposal, as an artifact** ("Tower RPG – skill tree redesign (preview)", slug
+  `c0c57270-a3c3-4bbb-b28a-a6771bc9dde5`, https://claude.ai/artifact/QoePp1tVnB4SA7kK39P97z; a tappable mock of
+  the tower screen plus the content for all six weapons). NOTHING OF IT IS IMPLEMENTED; wait for the owner's go.
+  - Three lanes on every tower, same place and colour: Speed (fire rate), Power (damage), Reach (range), five
+    one-point steps each, plus one lane for the weapon's own trick (Gunner Crit, Cannon Blast, Missile Salvo,
+    Railgun Pierce, Arc Jumps, Beam Spill).
+  - The lane you fill opens the form at level 12 (3 points), shown as the tower's picture: Speed = the crowd form,
+    Power = the armour form, Reach = the boss form. Gunner: Gatling / Autocannon / Sniper. Cannon: Cluster /
+    Heavy Artillery / Siege. Missile: Swarm / Cruise / Seeker. Railgun: Hypervelocity / Mass Driver / Multi-Rail.
+    Arc: Chain Lightning / High Voltage / Arc Network. Beam: Sweeping / Pulsed / Focused.
+  - After the form: three upgrades of that form (three ranks each, reusing today's mechanics) and steps 6 to 8 of
+    every lane ("overdrive").
+  - A second weapon (level 8, 2 points) adds ONE thing with one lane: Gunner = Rapid, Cannon = Explosive, Missile
+    = Homing, Railgun = Piercing, Arc = Charged, Beam = Lock-on; a pairing is named "<addition> <what the weapon
+    fires>" (Homing Rounds, Explosive Slugs). Synergy at level 20: two per pairing, one for crowds, one for a
+    single big enemy (the Gunner's ten are worded in the preview).
+  - Budget: 54 points of things for 40 levels. 353 skills become 162; one screen instead of three trees.
+  - Asked of the owner: four lanes or three; the lane decides the form; one addition per second weapon; anything
+    missing (for example something the player triggers in the fight).

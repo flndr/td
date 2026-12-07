@@ -12,6 +12,7 @@ import { useUi } from './ctx';
 import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
 import { Portrait } from './portrait';
 import { CopyBuild } from './copyui';
+import { Meter } from './meter';
 
 const SUMMARY = ['dps', 'damage', 'rate', 'range'] as const;
 
@@ -101,6 +102,7 @@ export function Tower(): JSX.Element {
           )}
       </div>
       <SynergyCard s={s} />
+      <Meter />
       <CopyBuild />
 
       <div class="rp-desc">

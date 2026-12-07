@@ -32,6 +32,24 @@ export interface TowerHost {
   copySources?: () => readonly CopySource[];
   /** Optional: told after a copy from source `key` (the game offers that source again in one tap). */
   copied?(key: number): void;
+  /** Optional: what this tower has really dealt in the fight, split by where in the build it comes from (the
+   *  fight's damage meter; read fresh each call). Absent or null: the tower page shows no meter. */
+  meter?: () => MeterView | null;
+}
+
+/** Damage by its place in the build. */
+export interface MeterSplitView { readonly primary: number; readonly secondary: number; readonly keystone: number; readonly all: number }
+/** The fight's damage meter as the tower page reads it (the shape of the fight's DamageMeter). */
+export interface MeterView {
+  /** Since the tower was placed. */
+  readonly total: MeterSplitView;
+  /** About the last `window` seconds of fighting. */
+  readonly recent: MeterSplitView;
+  readonly window: number;
+  /** recent.all / window. */
+  readonly dps: number;
+  /** The biggest contributors, largest first: 'direct' (the plain attack), a mechanic id, an effect's name, or 'other'. */
+  readonly names: readonly { readonly name: string; readonly source: 'primary' | 'secondary' | 'keystone'; readonly total: number }[];
 }
 
 /** Another tower of the same weapon whose build can be copied. */

@@ -100,6 +100,8 @@ export function makeHost(id: number): TowerHost {
     // above carry it out)
     copySources: () => copySources(id),
     copied: (from) => { const t = f.tower(id); if (t) r.copyLead.set(t.weapon, from); },
+    // what the tower has really dealt, by primary / secondary / keystone (the fight's damage meter)
+    meter: () => { void rev.value; return f.tower(id)?.meter ?? null; },
     name: () => { const t = f.tower(id); return t ? `${wname(t.weapon)}${t.sheet.spec ? ' · ' + t.sheet.spec.keystoneName : ''}` : 'Tower'; },
     onClose: closeScreens,
   };

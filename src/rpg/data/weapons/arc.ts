@@ -144,14 +144,14 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:arc/sustained-current', kind: 'attribute', name: 'Sustained Current', glyph: 'charge', path: 'chain', col: 0, row: 3,
-    ranks: steps(3, 6, 'Jump damage', 'arc.chainShare', 'add', ' points'), cost: [1, 1, 1],
+    ranks: steps(3, 12, 'Jump damage', 'arc.chainShare', 'add', ' points'), cost: [1, 1, 1],
     requires: [{ node: 'p:arc/conductive-air' }],
   },
   {
     id: 'p:arc/forking-bolt', kind: 'mechanic', name: 'Forking Bolt', glyph: 'split', path: 'chain', col: 1, row: 4,
     ranks: [
-      { text: 'At each jump, 15% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 15 }] },
-      { text: 'At each jump, 30% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 30 }] },
+      { text: 'At each jump, 25% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 25 }] },
+      { text: 'At each jump, 50% chance that the bolt forks into a second jump', mods: [{ stat: 'arc.forkChance', op: 'add', value: 50 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:arc/extra-jump' }], grants: ['arc.fork'],
   },
@@ -163,11 +163,11 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/chain-lightning', kind: 'keystone', name: 'Chain Lightning', glyph: 'chain', path: 'chain', col: 0.5, row: 6,
     ranks: [{
-      text: 'Jumps +3 and jump range +25%. Each jump deals 10% of the hit more than the one before. Damage -25%',
+      text: 'Jumps +3 and jump range +25%. Each jump deals 35% of the hit more than the one before. Damage -25%',
       mods: [
         { stat: 'arc.chainJumps', op: 'add', value: 3 },
         { stat: 'arc.chainRange', op: 'pct', value: 25 },
-        { stat: 'arc.chainGrowth', op: 'add', value: 10 },
+        { stat: 'arc.chainGrowth', op: 'add', value: 35 },
         { stat: 'damage', op: 'mul', value: 0.75 },
       ],
     }],
@@ -179,7 +179,7 @@ const PRIMARY: NodeDef[] = [
   // ---- Voltage: fewer jumps, heavy hits that stun and overload; strong against single tough enemies ----
   {
     id: 'p:arc/step-up-coils', kind: 'attribute', name: 'Step-Up Coils', glyph: 'damage', path: 'voltage', col: 2, row: 1,
-    ranks: steps(3, 12, 'Damage', 'damage', 'pct'), cost: [1, 1, 1],
+    ranks: steps(3, 25, 'Damage', 'damage', 'pct'), cost: [1, 1, 1],
     requires: [{ node: ROOT }],
   },
   {
@@ -192,14 +192,14 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:arc/spark-gap', kind: 'attribute', name: 'Spark Gap', glyph: 'crit', path: 'voltage', col: 2, row: 3,
-    ranks: steps(3, 4, 'Crit chance', 'crit', 'add', ' points'), cost: [1, 1, 1],
+    ranks: steps(3, 6, 'Crit chance', 'crit', 'add', ' points'), cost: [1, 1, 1],
     requires: [{ node: 'p:arc/step-up-coils' }],
   },
   {
     id: 'p:arc/overload', kind: 'mechanic', name: 'Overload', glyph: 'overload', path: 'voltage', col: 3, row: 4,
     ranks: [{
-      text: 'Every 5th bolt is overloaded: x2.5 damage and it always stuns',
-      mods: [{ stat: 'arc.overloadEvery', op: 'add', value: 5 }, { stat: 'arc.overloadMult', op: 'add', value: 2.5 }],
+      text: 'Every 5th bolt is overloaded: x4 damage and it always stuns',
+      mods: [{ stat: 'arc.overloadEvery', op: 'add', value: 5 }, { stat: 'arc.overloadMult', op: 'add', value: 4 }],
     }],
     cost: [3], requires: [{ node: 'p:arc/stunning-shock' }], grants: ['arc.overload'],
   },
@@ -214,13 +214,13 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/high-voltage', kind: 'keystone', name: 'High Voltage', glyph: 'overload', path: 'voltage', col: 2.5, row: 6,
     ranks: [{
-      text: 'Damage x1.7, jump damage +30 points, hits have +20% stun chance (0.3 s at least), +50% damage to stunned enemies. Fire rate -30%, half the jumps (rounded down)',
+      text: 'Damage x4, jump damage +30 points, hits have +20% stun chance (0.3 s at least), +100% damage to stunned enemies. Fire rate -30%, half the jumps (rounded down)',
       mods: [
-        { stat: 'damage', op: 'mul', value: 1.7 },
+        { stat: 'damage', op: 'mul', value: 4 },
         { stat: 'arc.chainShare', op: 'add', value: 30 },
         { stat: 'arc.stunChance', op: 'add', value: 20 },
         { stat: 'arc.stunTime', op: 'add', value: 0.3 },
-        { stat: 'arc.hvStunned', op: 'add', value: 50 },
+        { stat: 'arc.hvStunned', op: 'add', value: 100 },
         { stat: 'rate', op: 'mul', value: 0.7 },
         { stat: 'arc.chainJumps', op: 'mul', value: 0.5 },
       ],
@@ -239,10 +239,10 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:arc/static-link', kind: 'mechanic', name: 'Static Link', glyph: 'lock', path: 'network', col: 5, row: 2,
     ranks: [{
-      text: "Enemies joined by a jump stay linked for 2 s; each link deals 40% of the tower's damage per second to both ends; at most 4 links",
+      text: "Enemies joined by a jump stay linked for 2 s; each link deals 80% of the tower's damage per second to both ends; at most 4 links",
       mods: [
         { stat: 'arc.linkTime', op: 'add', value: 2 },
-        { stat: 'arc.linkDamage', op: 'add', value: 40 },
+        { stat: 'arc.linkDamage', op: 'add', value: 80 },
         { stat: 'arc.linkMax', op: 'add', value: 4 },
       ],
     }],
@@ -250,32 +250,32 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:arc/quick-recharge', kind: 'attribute', name: 'Quick Recharge', glyph: 'rate', path: 'network', col: 4, row: 3,
-    ranks: steps(3, 10, 'Fire rate', 'rate', 'pct'), cost: [1, 1, 1],
+    ranks: steps(3, 15, 'Fire rate', 'rate', 'pct'), cost: [1, 1, 1],
     requires: [{ node: 'p:arc/long-arc' }],
   },
   {
     id: 'p:arc/lingering-charge', kind: 'attribute', name: 'Lingering Charge', glyph: 'duration', path: 'network', col: 5, row: 4,
     ranks: [1, 2, 3].map((r) => ({
-      text: `Link duration +${r} s, link damage +${10 * r} points`,
-      mods: [{ stat: 'arc.linkTime', op: 'add' as const, value: r }, { stat: 'arc.linkDamage', op: 'add' as const, value: 10 * r }],
+      text: `Link duration +${r} s, link damage +${20 * r} points`,
+      mods: [{ stat: 'arc.linkTime', op: 'add' as const, value: r }, { stat: 'arc.linkDamage', op: 'add' as const, value: 20 * r }],
     })),
     cost: [1, 1, 1], requires: [{ node: 'p:arc/static-link' }],
   },
   {
     id: 'p:arc/death-spark', kind: 'mechanic', name: 'Death Spark', glyph: 'shock', path: 'network', col: 4, row: 5,
     ranks: [
-      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 60% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 60 }] },
-      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 120% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 120 }] },
+      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 100% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 100 }] },
+      { text: "When a linked enemy dies, its links pass on to the nearest enemy and a spark of 200% damage strikes it", mods: [{ stat: 'arc.sparkShare', op: 'add', value: 200 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:arc/lingering-charge' }], grants: ['arc.deathSpark'],
   },
   {
     id: 'p:arc/tesla-network', kind: 'keystone', name: 'Tesla Network', glyph: 'chain', path: 'network', col: 4.5, row: 6,
     ranks: [{
-      text: 'Links last while both ends are in range; links at once +4, link damage +30 points. Fire rate -25%, damage -15%',
+      text: 'Links last while both ends are in range; links at once +4, link damage +120 points. Fire rate -25%, damage -15%',
       mods: [
         { stat: 'arc.linkMax', op: 'add', value: 4 },
-        { stat: 'arc.linkDamage', op: 'add', value: 30 },
+        { stat: 'arc.linkDamage', op: 'add', value: 120 },
         { stat: 'rate', op: 'mul', value: 0.75 },
         { stat: 'damage', op: 'mul', value: 0.85 },
       ],

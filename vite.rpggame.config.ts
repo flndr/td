@@ -22,7 +22,7 @@ const shipOnlyWhatIsUsed = {
     // The renderer draws the RPG world art when it is baked (src/rpg/view/world.ts, WORLD_ART) and only then; the
     // old Future board it fell back to is named in the bundle too, so it ships only while the new board is absent.
     const html = readFileSync(page, 'utf8');
-    const used = new Set(html.match(/art\/[A-Za-z0-9_\-/.]+\.(?:webp|png|jpg|svg)/g) ?? []);
+    const used = new Set(html.match(/art\/[A-Za-z0-9_\-+/.]+\.(?:webp|png|jpg|svg)/g) ?? []);
     const world = [...used].some((u) => u.startsWith('art/rpg/world/board') && existsSync(join('public', u)));
     const weight: Record<string, number> = {};
     for (const u of used) {

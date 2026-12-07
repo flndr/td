@@ -18,6 +18,7 @@ import { PATHS, WEAPON_IDS, type NodeDef, type NodeId, type WeaponId } from '../
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
+import { offer as modelOffer } from '../src/rpg/model';
 
 export type PointsPolicy = 'none' | 'specialist' | 'hybrid' | 'cheapest';
 export type PlacePolicy = 'best' | 'first';
@@ -188,7 +189,11 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
       break;
     }
     if (blocked) return;
-    if (!bought) for (const id of wish.greedy) if (buy(id)) { bought = true; break; }
+    // the greedy part: the first item it can buy; an item that is open but needs more points is saved for
+    if (!bought) for (const id of wish.greedy) {
+      if (buy(id)) { bought = true; break; }
+      if (modelOffer({ ...(t.build as TowerView['build']), level: t.level }, id).state === 'unaffordable') return;
+    }
     if (!bought) return;
   }
 }

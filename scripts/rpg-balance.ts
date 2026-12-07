@@ -42,8 +42,16 @@ function ranksTo(nodes: NodeDef[], points: number): { items: string[]; spent: nu
 /** Where row order is not what a sensible player buys first: the path's nodes in this order (slugs; the rest of the
  *  path follows in row order). Requirements still hold (a node is bought once what it needs is owned). */
 const ORDER: Record<string, string[]> = {
+  'beam/pulse': ['capacitor', 'focusing-optics@1', 'hard-light@1', 'charge-coils', 'overcharge', 'hard-light', 'focusing-optics', 'shock-pulse'],
+  'beam/focus': ['lens-power', 'deep-focus', 'fast-focus', 'hot-spot', 'exposed', 'lock-on'],
   'gunner/precision': ['extended-barrel@1', 'optics', 'weak-point@1', 'expanding-rounds', 'weak-point', 'kill-order', 'extended-barrel'],
 };
+/** Ordinary nodes of other paths a sensible player of this path buys right after its keystone (full ids). */
+const EXTRA: Record<string, string[]> = {
+  'beam/focus': ['p:beam/spill', 'p:beam/broad-lens'],
+  'beam/pulse': ['p:beam/overcharge', 'p:beam/spill', 'p:beam/broad-lens'],
+};
+
 function ordered(weapon: WeaponId, path: string, nodes: NodeDef[]): NodeDef[] {
   const o = ORDER[`${weapon}/${path}`];
   if (!o) return nodes;
@@ -76,7 +84,7 @@ export function wishFor(key: string): Wish {
     const p = a;
     if (!PATHS[weapon].some((x) => x.id === p)) throw new Error(`no path ${p} in ${weapon}`);
     const pre = ranksTo(onPath(p), 7);
-    return { secondary: null, strict: [...pre.items, ksOf(p)], greedy: [...lastOnce(onPath(p)), ...others(p)] };
+    return { secondary: null, strict: [...pre.items, ksOf(p)], greedy: [...(EXTRA[`${weapon}/${p}`] ?? []), ...lastOnce(onPath(p)), ...others(p)] };
   }
   if (kind === 'hyb') {
     const sec = a as WeaponId;
@@ -103,7 +111,7 @@ export function wishFor(key: string): Wish {
     strict.push(hk.id);
     return {
       secondary: sec, strict,
-      greedy: [...secNodes.map((n) => n.id), ...onP.map((n) => n.id), ...(secKs[0] ? [secKs[0].id] : []),
+      greedy: [...(EXTRA[`${weapon}/${p}`] ?? []), ...secNodes.map((n) => n.id), ...onP.map((n) => n.id), ...(secKs[0] ? [secKs[0].id] : []),
         ...lastOnce(onPath(p)), ...hybrids.map((n) => n.id), ...others(p)],
     };
   }

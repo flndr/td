@@ -24,6 +24,8 @@ export const pierce = defineMechanic({
       shot.kind = 'slug';
       shot.pierce = Math.max(0, count(ctx.stat('railgun.pierce')) - 1);
       shot.pierceLoss = pct(ctx.stat('railgun.falloff'));
+      // the gain per enemy pierced: the Spread lane's, and the Mass Driver's on top (both are the one stat)
+      shot.pierceGain += pct(ctx.stat('railgun.momentum'));
       shot.armorIgnore += pct(ctx.stat('railgun.armorPen'));
     },
   },
@@ -55,7 +57,7 @@ export const massDriver = defineMechanic({
   order: -5,
   hooks: {
     fire(ctx, shot) {
-      shot.pierceGain += pct(ctx.stat('railgun.momentum'));
+      // its gain per enemy (railgun.momentum) is applied by Piercing Slug, with the Spread lane's
       shot.size = Math.max(shot.size, 1.8);
       shot.look = shot.look || 'railgun.massDriver';
       // its pierce is the slug's: 'railgun.pierce', applied by Piercing Slug

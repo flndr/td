@@ -134,13 +134,13 @@ describe('p:railgun: the slug and the lanes', () => {
     expect(near(s.range, b.range + baseOf('range') * modOf('p:railgun/reach', 'range', 'pct') / 100)).toBe(true);
   });
 
-  test('Spread: every step pierces more enemies or loses less per enemy; a full lane in the fight', () => {
+  test('Spread: every step pierces more enemies or gains more per enemy pierced; a full lane in the fight', () => {
     let prev = build('railgun', { level: 1 }).t.sheet.stats;
     for (let r = 1; r <= 10; r++) {
       const s = build('railgun', { level: 40, nodes: times(r, 'p:railgun/spread') }).t.sheet.stats;
       expect(s['railgun.pierce']).toBe(baseOf('railgun.pierce') + modOf('p:railgun/spread', 'railgun.pierce', 'add', r));
-      expect(s['railgun.falloff']).toBe(baseOf('railgun.falloff') + modOf('p:railgun/spread', 'railgun.falloff', 'add', r));
-      expect(s['railgun.pierce'] > prev['railgun.pierce'] || s['railgun.falloff'] < prev['railgun.falloff']).toBe(true);
+      expect(s['railgun.momentum']).toBe(modOf('p:railgun/spread', 'railgun.momentum', 'add', r));
+      expect(s['railgun.pierce'] > prev['railgun.pierce'] || s['railgun.momentum'] > (prev['railgun.momentum'] ?? 0)).toBe(true);
       prev = s;
     }
     const { f, t } = build('railgun', { level: 40, nodes: times(10, 'p:railgun/spread') });
@@ -148,10 +148,12 @@ describe('p:railgun: the slug and the lanes', () => {
     const n = s['railgun.pierce'];
     const col = column(f, n + 1, { y0: 11.6, gap: 0.24 });              // all within range
     const shot = firstShot(collect(f, 60));
+    // per enemy pierced the slug loses its falloff and gains the lane's share (the two multiply)
+    const step = (1 - s['railgun.falloff'] / 100) * (1 + s['railgun.momentum'] / 100);
     for (let k = 0; k <= n; k++) {
       const h = anyHits(shot, col[k].id);
       expect(h.length).toBe(k < n ? 1 : 0);
-      if (h[0]?.type === 'hit') expect(near(h[0].amount, s.damage * Math.pow(1 - s['railgun.falloff'] / 100, k))).toBe(true);
+      if (h[0]?.type === 'hit') expect(near(h[0].amount, s.damage * Math.pow(step, k))).toBe(true);
     }
   });
 });

@@ -81,10 +81,12 @@ const PRIMARY: NodeDef[] = [
   lane('speed', 'Speed', 'rate', 1, (r) => rk(`Fire rate +${10 * r}%`, pct('rate', 10 * r))),
   lane('power', 'Power', 'damage', 2, (r) => rk(`Damage +${14 * r}%`, pct('damage', 14 * r))),
   lane('reach', 'Reach', 'range', 3, (r) => rk(`Range +${4 * r}%`, pct('range', 4 * r))),
-  // Spread: from today's pierce (Overpenetration). Odd steps add an enemy, every step cuts the loss per enemy by 2%.
+  // Spread: odd steps add an enemy, and every step makes the slug gain 1% damage for each enemy it pierces (it
+  // compounds along the line). (The lead's balance pass: the first version cut the loss per enemy instead, which
+  // did nothing on the two forms that lose nothing. A gain works on every form.)
   lane('spread', 'Spread', 'pierce', 4, (r) => {
     const n = Math.ceil(r / 2);
-    return rk(`Pierces +${enemies(n)}; loss per enemy -${2 * r}%`, add('railgun.pierce', n), add('railgun.falloff', -2 * r));
+    return rk(`Pierces +${enemies(n)}; +${r}% damage per enemy pierced`, add('railgun.pierce', n), add('railgun.momentum', r));
   }),
 
   /* ---------- forms: cost 3, level 12, nothing else; each works on a tower that bought nothing else ---------- */
@@ -183,7 +185,7 @@ export const WEAPON: WeaponDef = {
   base: { damage: 160, rate: 2.5, range: 16, crit: 5, critMult: 2, 'railgun.armorPen': 30, 'railgun.pierce': 3, 'railgun.falloff': 20, 'railgun.lines': 1 },
   stats: PRIMARY_STATS,
   mechanics: [
-    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Shots hit up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% damage per enemy pierced, and ignore {railgun.armorPen}% of armour.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.armorPen'] },
+    { id: 'railgun.pierce', name: 'Piercing Slug', text: 'Shots hit up to {railgun.pierce} enemies in a line, losing {railgun.falloff}% and gaining {railgun.momentum} damage per enemy pierced, and ignore {railgun.armorPen}% of armour.', stats: ['railgun.pierce', 'railgun.falloff', 'railgun.momentum', 'railgun.armorPen'] },
     { id: 'railgun.lineAim', name: 'Lead Solution', text: 'Each shot is aimed along the line that crosses the most enemies in range.', stats: [] },
     { id: 'railgun.wake', name: 'Sonic Wake', text: 'Enemies a shot pierces are slowed by {railgun.wakeSlow}% for {railgun.wakeTime} s.', stats: ['railgun.wakeSlow', 'railgun.wakeTime'] },
     { id: 'railgun.knockback', name: 'Momentum', text: 'Enemies a shot pierces are pushed back {railgun.knockback}.', stats: ['railgun.knockback'] },

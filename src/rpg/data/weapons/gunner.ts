@@ -536,10 +536,9 @@ const GUNNER_ARC: PairDef = {
     {
       id: 'x:gunner+arc/thunderstorm', kind: 'hybridKeystone', name: 'Thunderstorm', glyph: 'shock', col: 0.5, row: 2,
       ranks: [{
-        text: 'Each jump leaves 50 charge on the enemy it reaches, so lightning runs on through a crowd, up to 3 discharges in a row after the first. Charge per hit +50%, discharge damage +150 points. Damage -15%',
+        text: 'Each jump leaves 35 charge on the enemy it reaches, so lightning runs on through a crowd, up to 3 discharges in a row after the first. Charge per hit +50%. Damage -15%',
         mods: [
-          { stat: 'gunner+arc.stormCharge', op: 'add', value: 50 },
-          { stat: 'arc.discharge', op: 'add', value: 150 },
+          { stat: 'gunner+arc.stormCharge', op: 'add', value: 35 },
           { stat: 'arc.cascadeDepth', op: 'add', value: 3 },
           { stat: 'arc.chargePerHit', op: 'pct', value: 50 },
           { stat: 'damage', op: 'mul', value: 0.85 },
@@ -725,9 +724,9 @@ const GUNNER_CANNON: PairDef = {
   name: 'Detonator Rounds',
   text: 'Explosive rounds are mixed into the belt. Every few hits a round strikes hard and detonates, hurting every enemy around the target.',
   role: 'Adds area damage to a single-target gun; the more it fires, the more it explodes.',
-  bullets: ['Every 10th hit is an explosive round', 'Explosions hurt all enemies near the target', 'Sustained fire can call a barrage'],
+  bullets: ['Every 10th hit is an explosive round', 'Explosions hurt the enemies nearest the target', 'Sustained fire can call a barrage'],
   gateway: {
-    text: 'Every 10th hit is an explosive round: it deals 3x damage and explodes, dealing 30% of that hit to every enemy within 4',
+    text: 'Every 10th hit is an explosive round: it deals 3x damage and explodes, dealing 30% of that hit to the 4 nearest enemies within 4',
     grants: ['gunner+cannon.blast'],
   },
   stats: [
@@ -746,13 +745,13 @@ const GUNNER_CANNON: PairDef = {
     {
       // Fight: the count is blastEvery x cannon.fuse / 100, rounded, at least 3.
       id: 'gunner+cannon.blast', name: 'Detonator Rounds',
-      text: 'Every {gunner+cannon.blastEvery}th hit is an explosive round: it deals {gunner+cannon.blastMult} damage and explodes for {cannon.payload} of that hit on every enemy within {cannon.radius}. The Cannon mastery\'s fuse ({cannon.fuse}) shortens the count.',
-      stats: ['gunner+cannon.blastEvery', 'gunner+cannon.blastMult', 'cannon.payload', 'cannon.radius', 'cannon.fuse'],
+      text: 'Every {gunner+cannon.blastEvery}th hit is an explosive round: it deals {gunner+cannon.blastMult} damage and explodes for {cannon.payload} of that hit on the {cannon.targets} nearest enemies within {cannon.radius}. The Cannon mastery\'s fuse ({cannon.fuse}) shortens the count.',
+      stats: ['gunner+cannon.blastEvery', 'gunner+cannon.blastMult', 'cannon.payload', 'cannon.targets', 'cannon.radius', 'cannon.fuse'],
     },
     {
       id: 'gunner+cannon.primedCrits', name: 'Primed Crits',
-      text: 'Every critical hit also explodes, for {cannon.payload} of the hit within {cannon.radius}.',
-      stats: ['cannon.payload', 'cannon.radius'],
+      text: 'Every critical hit also explodes, for {cannon.payload} of the hit on the {cannon.targets} nearest enemies within {cannon.radius}.',
+      stats: ['cannon.payload', 'cannon.targets', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.feedback', name: 'Fire Discipline',
@@ -766,8 +765,8 @@ const GUNNER_CANNON: PairDef = {
     },
     {
       id: 'gunner+cannon.shellRounds', name: 'Shell Rounds',
-      text: 'Every hit sets off an explosion of {cannon.payload} of the hit within {cannon.radius}, not only explosive rounds.',
-      stats: ['cannon.payload', 'cannon.radius'],
+      text: 'Every hit sets off an explosion of {cannon.payload} of the hit on the {cannon.targets} nearest enemies within {cannon.radius}, not only explosive rounds.',
+      stats: ['cannon.payload', 'cannon.targets', 'cannon.radius'],
     },
     {
       id: 'gunner+cannon.limpet', name: 'Limpet Rounds',
@@ -814,12 +813,12 @@ const GUNNER_CANNON: PairDef = {
     {
       id: 'x:gunner+cannon/shell-rounds', kind: 'hybridKeystone', name: 'Shell Rounds', glyph: 'blast', col: 2.5, row: 2,
       ranks: [{
-        text: 'Every hit sets off an explosion, not only explosive rounds. Fire rate -15%',
-        mods: [{ stat: 'rate', op: 'mul', value: 0.85 }],
+        text: 'Every hit sets off an explosion, not only explosive rounds. Fire rate -30%',
+        mods: [{ stat: 'rate', op: 'mul', value: 0.7 }],
       }],
       cost: [5], requires: keystoneReqs('cannon', 'gunner+cannon'), exclusive: 'x:gunner+cannon/keystone',
       grants: ['gunner+cannon.shellRounds'],
-      tradeoff: 'Fire rate -15%: shell rounds are heavier to feed.',
+      tradeoff: 'Fire rate -30%: shell rounds are heavier to feed (and a lone target gets only the bullets: an explosion spares the enemy that sets it off).',
     },
     {
       id: 'x:gunner+cannon/limpet-rounds', kind: 'hybridKeystone', name: 'Limpet Rounds', glyph: 'mark', col: 4.5, row: 2,
@@ -930,10 +929,9 @@ const GUNNER_MISSILE: PairDef = {
     {
       id: 'x:gunner+missile/rocket-battery', kind: 'hybridKeystone', name: 'Rocket Battery', glyph: 'missile', col: 3.5, row: 2,
       ranks: [{
-        text: 'Micro-rockets come twice as often and explode for 175% of the tower\'s damage. Range -20%',
+        text: 'Micro-rockets come twice as often. Range -20%',
         mods: [
           { stat: 'gunner+missile.rocketEvery', op: 'mul', value: 0.5 },
-          { stat: 'gunner+missile.rocketDamage', op: 'add', value: 25 },
           { stat: 'range', op: 'mul', value: 0.8 },
         ],
       }],

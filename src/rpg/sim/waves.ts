@@ -4,7 +4,7 @@
 // exactly what arrives.
 import type { EnemyKind, EnemyRank, WavePreview } from './contract';
 import { Rng } from './board';
-import { BOSS, CHAMPION, KINDS, WAVE_DUR, maxCount, waveBudget, waveGold, waveHp, waveXp } from './rules';
+import { BOSS, CHAMPION, KINDS, WAVE_DUR, bossShare, maxCount, waveBudget, waveGold, waveHp, waveXp } from './rules';
 
 export interface Spawn {
   t: number;
@@ -90,7 +90,7 @@ export function makeWave(w: number): WaveDef {
   const hpUnit = hpAll / hpW;
   const goldUnit = (goldAll * Math.max(0.3, 1 - special)) / goldW;
   const champHp = hpAll * CHAMPION.hp;
-  const bossHp = hpAll * BOSS.hp;
+  const bossHp = hpAll * bossShare(w);
   const hpTotal = hpAll + nChamp * champHp + (boss ? bossHp : 0);
   const xpAll = waveXp(w);
   const xpOf = (hp: number) => (xpAll * hp) / hpTotal;

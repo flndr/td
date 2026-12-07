@@ -186,13 +186,22 @@ export const KINDS: Readonly<Record<EnemyKind, KindDef>> = {
   splitter:  { kind: 'splitter',  hp: 3.8,  gold: 3,   w: 5.5,  r: 0.22,  speed: 0.64, armor: 0,    shield: 0,   split: 4, heal: 0,     gate: 2, from: 14, pack: 3 },
   healer:    { kind: 'healer',    hp: 3,    gold: 5,   w: 3.5,  r: 0.17,  speed: 0.68, armor: 0,    shield: 0,   split: 0, heal: 0.015, gate: 2, from: 17, pack: 3 },
   champion:  { kind: 'champion',  hp: 0,    gold: 0,   w: 0,    r: 0.36,  speed: 0.42, armor: 0.25, shield: 0,   split: 0, heal: 0,     gate: 5, from: 10, pack: 1 },
-  boss:      { kind: 'boss',      hp: 0,    gold: 0,   w: 0,    r: 0.42,  speed: 0.36, armor: 0.3,  shield: 0,   split: 0, heal: 0,     gate: 10, from: 30, pack: 1 },
+  boss:      { kind: 'boss',      hp: 0,    gold: 0,   w: 0,    r: 0.42,  speed: 0.36, armor: 0.3,  shield: 0,   split: 0, heal: 0,     gate: 25, from: 10, pack: 1 },
 };
 
-/** Champions every 10th wave, a boss every 30th (with its champions). Their health and gold are a share of
- *  the wave's (on top of the ordinary enemies): one champion is about 12% of its wave, a boss 30%. */
+/** Champions and a boss every 10th wave. Their health and gold are a share of the wave's (on top of the ordinary
+ *  enemies): one champion is about 12% of its wave.
+ *  The boss (playtest 2: from wave 30 to 110 every enemy died where it entered and the gate stood at 100 until the
+ *  run ended at once): the run's danger comes from its bosses, not from the average wave, because a board either
+ *  kills a whole wave at the entry or drowns in it (the bots show no state in between, whatever the health). One
+ *  boss carries BOSS_HP(w) x its wave's health: it walks the whole lane under every tower's fire, a board without
+ *  enough damage on one big enemy lets it through, and that costs the boss kind's `gate` (25, less by the health
+ *  it lost) which the waves after it win back 2 at a time. BOSS.hp is the first boss's share; later ones follow
+ *  BOSS_HP. */
 export const CHAMPION = { every: 10, hp: 0.12, gold: 0.12 };
-export const BOSS = { every: 30, hp: 0.3, gold: 0.3 };
+export const BOSS = { every: 10, hp: 0.6, gold: 0.3 };
+export const BOSS_HP = [[10, 0.6], [20, 1.2], [30, 2.5], [50, 4], [80, 5]] as const;
+export function bossShare(w: number): number { return w <= BOSS_HP[0][0] ? BOSS.hp : knot(BOSS_HP, w, false); }
 /** Elites: one ordinary enemy in this many has x3 health (and pays x3). */
 export const ELITE = { chance: 0.06, hp: 3 };
 /** Spread inside a wave: health x 0.7..1.3, speed x 0.8..1.2. */

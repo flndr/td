@@ -876,12 +876,12 @@ describe('gunner+missile', () => {
     expect(hitsOn(evs, target.id, 'projectile').length).toBe(0);   // they seek other enemies
   });
 
-  test('Rocket Battery (keystone): rockets more often, rocketDamage of the damage', () => {
+  test('Rocket Battery (keystone): rockets more often, each rocketDamage of the damage', () => {
     const { f, s } = bench({ secondary: 'missile', nodes: [...P10_MIX, ...S6, ...X4, 'x:gunner+missile/rocket-battery'] });
     const RB = 'x:gunner+missile/rocket-battery';
     const every = Math.floor((baseOf('gunner+missile.rocketEvery') + modOf('x:gunner+missile/micro-rockets', 'gunner+missile.rocketEvery', 'add', 2)) * modOf(RB, 'gunner+missile.rocketEvery', 'mul'));
     expect(s['gunner+missile.rocketEvery']).toBe(every);
-    expect(s['gunner+missile.rocketDamage']).toBe(baseOf('gunner+missile.rocketDamage') + modOf(RB, 'gunner+missile.rocketDamage'));
+    expect(s['gunner+missile.rocketDamage']).toBe(baseOf('gunner+missile.rocketDamage'));
     foe(f, 7.2);
     const evs = collect(f, 60 * 3);
     expect(fires(evs, 'attack', 'gunner+missile.rocket').length).toBe(Math.floor(fires(evs, 'attack').length / every));

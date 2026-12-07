@@ -16,9 +16,13 @@ const belt = perTower(() => ({ n: 0, armed: -1 }));
  *  least 3, the stat's own minimum). */
 const roundEvery = (ctx: Ctx<unknown>): number => Math.max(3, Math.round(fused(ctx, ctx.stat('gunner+cannon.blastEvery'))));
 
-/** The Cannon mastery's explosion of one hit ({cannon.payload} of it within {cannon.radius}). */
+/** The Cannon mastery's explosion of one hit ({cannon.payload} of it on the {cannon.targets} nearest enemies within
+ *  {cannon.radius}, the hit enemy spared). Round 2, ruling 5: the pairing caps its own explosions at the mastery's
+ *  target count (an Autocannon's x5 explosive rounds on every enemy around made Shell Rounds 172 waves). */
 function blastOf(ctx: Ctx<unknown>, hit: Hit, name: string): void {
-  cannonExplosion(ctx, hit.x, hit.y, hitPower(hit), hit.enemy, { name });
+  const r = units(ctx.stat('cannon.radius'));
+  if (!(r > 0)) return;
+  cannonExplosion(ctx, hit.x, hit.y, hitPower(hit), hit.enemy, { name, radiusMul: capped(ctx, hit.x, hit.y, hit.enemy) / r });
 }
 
 /**

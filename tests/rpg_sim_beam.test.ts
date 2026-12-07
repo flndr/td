@@ -256,6 +256,12 @@ function tower(weapon: WeaponId, level: number, secondary: WeaponId | null, step
   return { f, t: p.tower };
 }
 const tick = (t: TowerView) => S(t, 'damage') / S(t, 'rate');
+/** A stat right after a pairing's gateway: the secondary tree's base plus the gateway's 'add' mods (from the data). */
+const afterGateway = (pair: string, stat: string) => {
+  const p = (PAIRS as Record<string, (typeof PAIRS)[keyof typeof PAIRS]>)[pair]!;
+  const def = WEAPONS[p.secondary].secondary.stats.find((x) => x.id === stat)!;
+  return (def.base ?? 0) + (p.gateway.mods ?? []).filter((m) => m.stat === stat && m.op === 'add').reduce((a, m) => a + m.value, 0);
+};
 /** A node's mod on a stat at its last rank, read from the data (so no test pins a balance number). */
 const modOf = (node: string, stat: string, op: 'add' | 'pct' | 'mul' = 'add') => {
   const all = [...Object.values(WEAPONS).flatMap((w) => [...w.primary, ...w.secondary.nodes]), ...Object.values(PAIRS).flatMap((p) => p?.nodes ?? [])];
@@ -713,7 +719,7 @@ describe('beam+missile: Hunter Beam', () => {
 
   test('Split Spark: beam+missile.sparkCount sparks to different enemies', () => {
     const { f, t } = tower('beam', 30, 'missile', [...hyb('missile', 'sweep', AVOID_P), 'x:beam+missile/split-spark']);
-    expect(S(t, 'beam+missile.sparkCount')).toBe(2);
+    expect(S(t, 'beam+missile.sparkCount')).toBe(1 + modOf('x:beam+missile/split-spark', 'beam+missile.sparkCount'));
     const prey = still(f, 13.45);
     still(f, 13.4, { off: 0.35 }); still(f, 13.0);
     f.run(30);
@@ -764,7 +770,7 @@ describe('beam+railgun: Lancing Beam', () => {
 
   test('Through-Beam: the next railgun.passes enemies behind the target each take the beam less railgun.passLoss', () => {
     const { f, t } = tower('beam', 8, 'railgun', [], { at: [2, 11], waypoints: LINE });
-    expect(S(t, 'railgun.passes')).toBe(2);
+    expect(S(t, 'railgun.passes')).toBe(afterGateway('beam+railgun', 'railgun.passes'));
     const [a, b, c, d] = onLine(f, [9.2, 8.8, 8.4, 8.0]);
     const evs = collect(f, 60);
     const main = plain(evs, a.id);
@@ -841,7 +847,7 @@ describe('beam+arc: Ion Channel', () => {
 
   test('Ion Channel: each tick the target arcs arc.jumps times within arc.jumpRange, each jump arc.jumpShare of the tick', () => {
     const { f, t } = tower('beam', 8, 'arc', []);
-    expect(S(t, 'arc.jumps')).toBe(2);
+    expect(S(t, 'arc.jumps')).toBe(afterGateway('beam+arc', 'arc.jumps'));
     const a = still(f, 12.6);
     const b = still(f, 12.3), c = still(f, 12.0), d = still(f, 10.5);
     const evs = collect(f, 60);

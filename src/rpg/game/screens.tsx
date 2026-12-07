@@ -4,7 +4,7 @@
 // interface lists the buyable nodes and secondary masteries, so a run can be played through.
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import type { NodeId, TowerBuild, WeaponId } from '../contract';
+import type { NodeId, TowerBuild } from '../contract';
 import { RULES } from '../data';
 import { offer, secondaryOptions, sheet, treeNodes, treesOf } from '../model';
 import { IcCross, IcStar, pathNameOf, wname } from './common';
@@ -12,20 +12,9 @@ import { ui } from './sound';
 import { node as nodeDef } from '../model';
 import { OfferView } from './offer';
 import { bump, cancelPlacing, markSpent, quick, run, rev, screensOpen, selected, syncPause } from './store';
-import type { TrainOffer } from '../ui/host';
+import type { CopySource, TowerHost } from '../ui/host';
 
-export interface TowerHost {
-  build: () => TowerBuild;
-  xp: () => { now: number; next: number } | null;
-  buy(id: NodeId): string | null;
-  pickSecondary(s: WeaponId): string | null;
-  reset: (() => string | null) | null;
-  setLevel: ((level: number) => void) | null;
-  name: () => string;
-  onClose(): void;
-  buyMany?(id: NodeId, ranks: number): string | null;
-  train?: () => TrainOffer | null;
-}
+export type { TowerHost };
 type ScreensComp = (p: { host: TowerHost; start?: 'tower' | 'trees' }) => JSX.Element | null;
 const mods = import.meta.glob('../ui/host.tsx', { eager: true }) as Record<string, { TowerScreens?: ScreensComp }>;
 const Real: ScreensComp | null = Object.values(mods)[0]?.TowerScreens ?? null;
@@ -107,9 +96,28 @@ function makeHost(id: number): TowerHost {
     pickSecondary: (s) => { const x = f.pickSecondary(id, s); bump(); ui(x.ok ? 'secondary' : 'deny'); return res(x); },
     reset: () => { const x = f.respec(id); bump(); if (x.ok) r.lastBought.delete(id); return res(x); },
     setLevel: null,
+    // the player's other towers of this weapon, to copy a build from (src/rpg/ui/copy.ts plans it, the commands
+    // above carry it out)
+    copySources: () => copySources(id),
+    copied: (from) => { const t = f.tower(id); if (t) r.copyLead.set(t.weapon, from); },
     name: () => { const t = f.tower(id); return t ? `${wname(t.weapon)}${t.sheet.spec ? ' · ' + t.sheet.spec.keystoneName : ''}` : 'Tower'; },
     onClose: closeScreens,
   };
+}
+
+/** The other towers with the same weapon as tower `id`, strongest first, named by weapon and place in the
+ *  order they were built ("Gunner 2"). */
+export function copySources(id: number): CopySource[] {
+  void rev.value;
+  const f = run?.fight;
+  const me = f?.tower(id);
+  if (!f || !me) return [];
+  const same = f.towers.filter((t) => t.weapon === me.weapon);
+  return same
+    .map((t, i) => ({ t, label: `${wname(t.weapon)} ${i + 1}` }))
+    .filter(({ t }) => t.id !== id)
+    .sort((a, b) => b.t.level - a.t.level || b.t.spent - a.t.spent)
+    .map(({ t, label }) => ({ key: t.id, label, build: t.build }));
 }
 
 export function ScreensOverlay(): JSX.Element | null {

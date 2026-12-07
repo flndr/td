@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import type { NodeId, NodeState, TowerBuild, TreeId } from '../../contract';
 import { links, nodeState, offer, pointsIn, treeNodes } from '../../model';
 import { NodeGfx } from './nodegfx';
-import { layoutTree, reqHints, treeKind, type LNode } from './layout';
+import { NAME_PX, NAME_PX_SMALL, layoutTree, reqHints, treeKind, type LNode, type Measure } from './layout';
 import { safe, STATE_LABEL } from './util';
 import './tree.css';
 
@@ -41,7 +41,15 @@ export function TreeView(props: TreeViewProps): JSX.Element {
   const vpRef = useRef<HTMLDivElement>(null);
   // the layout is made for the box: at zoom 1 the whole tree fills it (the fit view)
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const lay = useMemo(() => layoutTree(tree, defs, box ?? undefined), [tree, defs, box?.w, box?.h]);
+  // names are measured in the font they are drawn in; once the web font has loaded, the layout is made again
+  const [fontsOk, setFontsOk] = useState(0);
+  useEffect(() => {
+    let live = true;
+    document.fonts?.ready.then(() => { if (live) setFontsOk((n) => n + 1); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const measure = useMemo(() => nameMeasure(vpRef.current), [fontsOk, box?.w]);
+  const lay = useMemo(() => layoutTree(tree, defs, box ?? undefined, measure), [tree, defs, box?.w, box?.h, measure]);
   const edges = useMemo(() => safe(() => links(tree), []), [tree]);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -277,7 +285,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         ))}
         {lay.ors.map((o, i) => <div key={i} class="rt-or rt-pos" style={{ '--x': o.x, '--y': o.y }}>or</div>)}
         {lay.nodes.map((n) => (
-          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)} rt-l${n.lines}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': n.lw }}>
+          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)} rt-l${n.lines}${n.smallType ? ' rt-ls' : ''}`} style={{ '--x': n.x + n.dx, '--y': n.y + n.r, '--w': n.lw }}>
             <span class="rt-label-name">{n.def.name}</span>
             {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).filter((h) => !h.met).slice(0, 2).map((h, i) => (
               <span key={i} class={`rt-hint${h.met ? ' rt-met' : ''}`}>{h.met ? '✓ ' : ''}{h.text}</span>
@@ -324,4 +332,19 @@ function NodeButton(p: { n: LNode; state: NodeState; build: TowerBuild; selected
       <NodeGfx def={def} shape={n.shape} state={state} rank={rank} cost={nextCost} showCost={showCost} selected={selected} />
     </button>
   );
+}
+
+/** Width of a node name in the font the labels use (canvas; the label's weight and the two type sizes). */
+function nameMeasure(el: HTMLElement | null): Measure | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return undefined;
+  const family = el ? getComputedStyle(el).fontFamily : 'system-ui, sans-serif';
+  const cache = new Map<string, number>();
+  return (t, small) => {
+    const k = (small ? 's' : 'b') + t;
+    let w = cache.get(k);
+    if (w === undefined) { ctx.font = `650 ${small ? NAME_PX_SMALL : NAME_PX}px ${family}`; w = ctx.measureText(t).width; cache.set(k, w); }
+    return w;
+  };
 }

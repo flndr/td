@@ -3,7 +3,7 @@
 import { CORE_STATS } from '../../../contract';
 import { ST_STUNNED, type Foe } from '../../contract';
 import { defineMechanic, units } from '../../registry';
-import { SHRED, SHRED_EXPOSED, STAGGER_HITS, WEAK_HITS, counts, pct } from './shared';
+import { SHRED, SHRED_EXPOSED, WEAK_HITS, counts, pct } from './shared';
 
 /**
  * Spin-Up (Rapid Fire node, granted again by the Gatling keystone).
@@ -149,24 +149,25 @@ export const apCore = defineMechanic({
   },
 });
 
-/** Stun Rounds: "Every {gunner.staggerEvery}th hit on the same enemy stuns it for {gunner.staggerTime}. A stunned
- *  enemy takes +{gunner.staggerAmp} damage from this tower."
- *  Hits of the tower's attacks and repeats; the count on an enemy is forgotten 4 s after its last hit (the tag's
- *  default), and goes on through the enemy's stun immunity (the stun is then simply refused by the core). The bonus
+/** Stun Rounds: "Every {gunner.staggerEvery}th hit is a stun round: it stuns the enemy it hits for
+ *  {gunner.staggerTime}, unless that enemy still resists from its last stun. A stunned enemy takes
+ *  +{gunner.staggerAmp} damage from this tower."
+ *  Counted over the tower's hits of its attacks and repeats (round 2: per tower, no longer per enemy); a stun round
+ *  that kills, or meets an enemy inside its stun immunity, stuns nothing (the core refuses it). The bonus
  *  is the hit's amp on any stunned enemy (whoever stunned it), under the core's one cap on extra damage taken;
  *  the hit that stuns is not yet a hit on a stunned enemy. */
-export const stagger = defineMechanic({
+export const stagger = defineMechanic<{ n: number }>({
   id: 'gunner.stagger',
+  state: () => ({ n: 0 }),
   hooks: {
     preHit(ctx, hit) {
       if (hit.enemy.status & ST_STUNNED) hit.amp += pct(ctx.stat('gunner.staggerAmp'));
     },
     hit(ctx, hit) {
-      if (hit.killed || !counts(ctx, hit)) return;
-      const n = ctx.addTag(hit.enemy, STAGGER_HITS, 1);
-      if (n < ctx.stat('gunner.staggerEvery')) return;
-      ctx.setTag(hit.enemy, STAGGER_HITS, 0);
-      ctx.stun(hit.enemy, ctx.stat('gunner.staggerTime'));
+      if (!counts(ctx, hit)) return;
+      if (++ctx.state.n < ctx.stat('gunner.staggerEvery')) return;
+      ctx.state.n = 0;
+      if (!hit.killed) ctx.stun(hit.enemy, ctx.stat('gunner.staggerTime'));
     },
   },
 });

@@ -1,7 +1,6 @@
 // The tree tabs of the tower screen: Primary, Secondary (once chosen) and Synergy, around TreeView; a tap on a
 // node opens NodeSheet (host.tsx). Points left sit in the tree's control strip, below the tree.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
 import type { NodeDef, Offer, TowerBuild, TreeId } from '../contract';
 import { RULES } from '../data';
 import { offer, treeNodes } from '../model';
@@ -67,10 +66,13 @@ function NoSecondary({ b }: { b: TowerBuild }): JSX.Element {
 
 /** The pairing's hybrid nodes and its alternative keystones as cards to compare; a tap opens NodeSheet. */
 export function SynergyPanel({ b }: { b: TowerBuild }): JSX.Element {
-  const s = useUi().sheet.value;
+  const ui = useUi();
+  const s = ui.sheet.value;
   const sec = b.secondary!;
   const tree: TreeId = `x:${b.weapon}+${sec}`;
-  const [mode, setMode] = useState<'cards' | 'tree'>('cards');
+  // kept in the screens' state: leaving the tab and coming back shows the same view
+  const mode = ui.synMode.value;
+  const setMode = (m: 'cards' | 'tree') => { ui.synMode.value = m; };
   if (!s.pair) {
     return (
       <div class="rp-empty rp-scroll">

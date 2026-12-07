@@ -1,5 +1,7 @@
 // The dock under the board, always the same height (the board never jumps): a bar (next wave, the first-point
-// prompt, placing or moving) over the six weapons, or, with a tower selected, its panel.
+// prompt, placing or moving) over the six weapons, or, with a tower selected, its panel. The message line lives
+// here too: the newest message takes the text column of the bar (or of the panel's head) for its few seconds,
+// so it never lies over the board (the lane's entry, the gate) and never moves a button.
 import type { JSX } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -12,6 +14,7 @@ import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, p
 import { openScreens } from './screens';
 import {
   boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, openQuick, rev, run, say, selectTower, selected,
+  toasts, type Toast,
 } from './store';
 import { suggest } from './suggest';
 
@@ -25,6 +28,23 @@ export function Dock(): JSX.Element | null {
   if (mode.value.kind === 'move') return <div class="rg-dock" key="move"><MoveBar /><Tray /></div>;
   if (t) return <div class="rg-dock" key={`t${t.id}`}><TowerPanel t={t} /></div>;
   return <div class="rg-dock" key="tray"><TopBar /><Tray /></div>;
+}
+
+/* ---------------------------------------------------------------- the message line */
+
+/** The newest message while it lasts. */
+function useMsg(): Toast | null {
+  void rev.value;
+  const t = toasts.value[0];
+  return t && t.until > performance.now() ? t : null;
+}
+
+/** A message in a text column: a level-up of a tower is a button to that tower. */
+function Msg({ t }: { t: Toast }): JSX.Element {
+  if (t.kind === 'level' && t.tower !== undefined && t.tower >= 0) {
+    return <button key={t.id} type="button" class="rg-msg is-level" aria-live="polite" onClick={() => selectTower(t.tower!)}>{t.text}</button>;
+  }
+  return <p key={t.id} class={`rg-msg is-${t.kind}`} role="status" aria-live="polite">{t.text}</p>;
 }
 
 /* ---------------------------------------------------------------- the bar and the tray */
@@ -89,6 +109,8 @@ function PointsPrompt({ t }: { t: TowerView }): JSX.Element {
     else openScreens(t.id, 'trees');
   };
   const n = t.pointsFree;
+  const m = useMsg();
+  if (m) return <div class="rg-bar"><Msg t={m} /></div>;
   return (
     <div class="rg-bar">
       <button type="button" class="rg-btn rg-bar-prompt" onClick={open}>
@@ -104,11 +126,12 @@ function WaveBar(): JSX.Element {
   void rev.value;
   const f = run!.fight;
   const p = f.nextWave();
+  const m = useMsg();
   if (!f.started) {
     // the first tower placed sends wave 1 (board.tsx confirmGhost)
     return (
       <div class="rg-bar">
-        <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon: the free pads light up. Wave 1 comes when your first tower stands.</p>
+        {m ? <Msg t={m} /> : <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon: the free pads light up. Wave 1 comes when your first tower stands.</p>}
       </div>
     );
   }
@@ -116,10 +139,10 @@ function WaveBar(): JSX.Element {
   const groups = p.groups.slice(0, 3).map((g) => `${g.count} ${g.kind}`).join(' · ');
   return (
     <div class={`rg-bar is-${p.kind}`}>
-      <div class="rg-bar-t">
+      {m ? <Msg t={m} /> : <div class="rg-bar-t">
         <b>Next: wave {p.wave}{p.kind !== 'normal' ? ` · ${p.kind}` : ''}{Number.isFinite(f.nextWaveIn) ? ` · ${Math.ceil(f.nextWaveIn)}s` : ''}</b>
         <span>{groups}</span>
-      </div>
+      </div>}
       <button type="button" class="rg-btn rg-bar-go" aria-disabled={!cb.ok}
         aria-label={cb.ok ? `Call wave ${p.wave} now for ${Math.floor(cb.gold)} gold` : 'Call now: not possible yet'}
         onClick={() => { done(f.callWave()); }}>
@@ -141,9 +164,10 @@ function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
   else if (!f.buildable(g.c, g.r)) line = 'Not there: use a lit pad.';
   else if (f.towerAt(g.c, g.r)) line = 'Taken: use a free lit pad.';
   else { ok = true; line = 'Place, or tap another pad.'; }
+  const m = useMsg();
   return (
     <div class="rg-bar is-place">
-      <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>
+      {m ? <Msg t={m} /> : <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>}
       <button type="button" class="rg-btn rg-gold rg-bar-go" data-snd="own" aria-disabled={!ok} onClick={() => { if (ok) confirmGhost(); else say(line, 'bad'); }}>Place</button>
       <button type="button" class="rg-btn rg-bar-x" onClick={() => { cancelPlacing(); bump(); }}>Done</button>
     </div>
@@ -162,9 +186,10 @@ function MoveBar(): JSX.Element {
   const ok = !!q && q.ok && q.afford;
   const line = !t ? 'The tower is gone.' : !g ? 'Tap the pad to move it to.' : q ? (ok ? `Costs ${q.cost} gold. Tap again, or Move.` : q.reason) : '';
   const cancel = () => { cancelPlacing(); if (t) selected.value = id; bump(); };
+  const msg = useMsg();
   return (
     <div class="rg-bar is-place">
-      <div class="rg-bar-t"><b>Move {t ? wshort(t.weapon) : ''}</b><span class={ok || !g ? '' : 'is-bad'}>{line}</span></div>
+      {msg ? <Msg t={msg} /> : <div class="rg-bar-t"><b>Move {t ? wshort(t.weapon) : ''}</b><span class={ok || !g ? '' : 'is-bad'}>{line}</span></div>}
       <button type="button" class="rg-btn rg-gold rg-bar-go" aria-disabled={!ok} onClick={() => { if (ok) confirmGhost(); else say(line, 'bad'); }}>Move</button>
       <button type="button" class="rg-btn rg-bar-x" onClick={cancel}>Cancel</button>
     </div>
@@ -194,14 +219,15 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const nextMode = (): TargetMode => modes[(modes.indexOf(t.targeting) + 1) % modes.length] ?? 'first';
   const num = (id: string) => byId.get(id);
   const dps = num('dps');
+  const msg = useMsg();
   return (
     <section class="rg-panel" aria-label={`${wname(t.weapon)} tower`}>
       <div class="rg-p-head">
         <Portrait weapon={t.weapon} spec={s.spec?.id ?? null} secondary={t.build.secondary} class="rg-p-pic" label={wname(t.weapon)} />
-        <div class="rg-p-name">
+        {msg ? <Msg t={msg} /> : <div class="rg-p-name">
           <b>{wname(t.weapon)}<span> · {sub || 'Not specialized'}</span></b>
           <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'}<span class="rg-p-range"> · range {num('range')?.text ?? '—'}</span></em>
-        </div>
+        </div>}
         <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
           <span>Lv <b class="rg-num">{t.level}</b>{top && <em class="rg-p-top"> top</em>}</span>
           <i class={`rg-xp${top ? ' is-top' : ''}`}><i style={{ width: `${xpPct}%` }} /></i>

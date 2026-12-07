@@ -112,6 +112,7 @@ export const deadZone = defineMechanic({
  * split before landing into two of half damage.
  */
 export function throwBomblets(ctx: Ctx<any>, b: Blast, mode: 'scatter' | 'group' | 'hunt'): void {
+  if (!ctx.has('cannon.bomblets')) return;            // revoked (Siege Cannon: dense shells throw none)
   const n = Math.floor(ctx.stat('cannon.bomblets'));
   if (n <= 0) return;
   const share = ctx.stat('cannon.bombletDamage') + (ctx.has('cannon+missile.hunterBomblets') ? ctx.stat('cannon+missile.hunterBomblets') : 0);
@@ -315,8 +316,10 @@ export const clusterCannon = defineMechanic({
 });
 
 /** cannon.siegeCannon: "A long siege barrel: shells reach far and hit harder the further they fly, {cannon.plunge}
- *  damage for every range unit beyond {cannon.plungeFree}." All of it is the keystone's mods (damage, range, plunge,
- *  slower, smaller blast) and Plunging Fire (granted with it); this mechanic marks the dense shell for drawing. */
+ *  damage for every range unit beyond {cannon.plungeFree}. Its dense shells throw no bomblets." All of it is the
+ *  keystone's mods (damage, range, plunge, slower, smaller blast), Plunging Fire (granted with it) and the revoked
+ *  Bomblets and Second Breakup (throwBomblets checks the mechanic, so Hunter Bomblets throws none either); this
+ *  mechanic marks the dense shell for drawing. */
 export const siegeCannon = defineMechanic({
   id: 'cannon.siegeCannon',
   hooks: { fire(_ctx, shot: Shot) { if (isShell(shot)) { shot.size = Math.max(shot.size, 0.8); if (!shot.look) shot.look = 'cannon.siegeCannon'; } } },

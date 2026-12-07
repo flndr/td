@@ -3,6 +3,7 @@
 import type { JSX } from 'preact';
 import { IcCoin, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
 import { banner, bump, cancelPlacing, choosingHolds, gateHit, quick, rev, run, syncPause, userPaused } from './store';
+import { boardView } from './board';
 
 export function setUserPause(p: boolean): void {
   const r = run;
@@ -23,9 +24,10 @@ export function Hud(): JSX.Element | null {
   const hit = performance.now() - gateHit.value < 600;
   const gatePct = Math.max(0, Math.min(1, f.gate / f.gateMax));
   const held = !userPaused.value && choosingHolds();
+  const boss = bossNow();
   const next = held ? 'paused' : !f.started ? 'not started' : Number.isFinite(f.nextWaveIn) ? `next in ${Math.ceil(f.nextWaveIn)}s` : 'next soon';
   return (
-    <header class="rg-hud">
+    <header class={`rg-hud${boss ? ' has-boss' : ''}`}>
       <button type="button" class="rg-icon rg-hud-btn" aria-label={userPaused.value ? 'Resume' : 'Pause'} onClick={() => setUserPause(!userPaused.value)}>
         {userPaused.value ? <IcPlay /> : <IcPause />}
       </button>
@@ -41,11 +43,49 @@ export function Hud(): JSX.Element | null {
         <b class="rg-num"><IcCoin size={15} />{f.gold >= 1e5 ? short(f.gold) : gold(f.gold)}</b>
         <span>gold</span>
       </div>
+      {boss && <BossLine b={boss} />}
       {b && <div class={`rg-strip is-${b.kind}`} role="status">{b.text}</div>}
       <button type="button" class="rg-icon rg-hud-btn rg-hud-speed" aria-label={`Speed ${f.speed}x, tap to change`}
         onClick={() => { f.setSpeed(f.speed === 3 ? 1 : ((f.speed + 1) as 2 | 3)); bump(); }}>
         <b>{f.speed}x</b>
       </button>
     </header>
+  );
+}
+
+/** The champion or boss on the lane, for the boss line in the HUD: the renderer's own query (`boss()` on the board
+ *  view: the boss, else the strongest champion, with its name); with a renderer that lacks it, the same is read
+ *  from the fight's enemies. */
+interface BossNow { name: string; health: number; max: number; boss: boolean }
+type BossQuery = () => { name: string; rank: 'boss' | 'champion'; health: number; max: number; shield?: number; maxShield?: number } | null;
+function bossNow(): BossNow | null {
+  const q = (boardView as unknown as { boss?: BossQuery } | null)?.boss;
+  if (typeof q === 'function') {
+    const b = q.call(boardView);
+    return b ? { name: b.name, health: b.health + (b.shield ?? 0), max: b.max + (b.maxShield ?? 0), boss: b.rank === 'boss' } : null;
+  }
+  const f = run?.fight;
+  if (!f) return null;
+  let best: { hp: number; max: number; boss: boolean } | null = null;
+  for (const e of f.enemies) {
+    if (!e.alive || (e.rank !== 'boss' && e.rank !== 'champion')) continue;
+    const boss = e.rank === 'boss';
+    if (!best || (boss && !best.boss) || (boss === best.boss && e.hp > best.hp)) best = { hp: e.hp + e.shield, max: e.maxHp + e.maxShield, boss };
+  }
+  return best ? { name: best.boss ? 'Boss' : 'Champion', health: best.hp, max: best.max, boss: best.boss } : null;
+}
+
+/** While a champion or boss lives, the HUD's second line (timer, gate bar, the word gold) gives way to its name,
+ *  health bar and health: inside the HUD's own height, so the board never moves and nothing lies over the lane. */
+function BossLine({ b }: { b: BossNow }): JSX.Element {
+  const pct = Math.max(0, Math.min(1, b.health / Math.max(1, b.max)));
+  const rank = b.boss ? 'Boss' : 'Champion';
+  const named = b.name.toLowerCase() !== rank.toLowerCase();
+  return (
+    <div class={`rg-boss${b.boss ? ' is-boss' : ''}`} role="status" aria-label={`${rank}${named ? ` ${b.name}` : ''}: ${Math.round(pct * 100)}% health`}>
+      <b class="rg-boss-name">{b.name}</b>{named && <em>{rank.toLowerCase()}</em>}
+      <i class="rg-boss-bar"><i style={{ width: `${pct * 100}%` }} /></i>
+      <span class="rg-num">{short(Math.ceil(b.health))}</span>
+    </div>
   );
 }

@@ -513,8 +513,13 @@
 .rt-tree .rt-rank { left: calc(100% - 0.3em); bottom: -2px; right: auto; transform: none; }
 .rt-tree .rt-badge { left: calc(100% - 0.35em); right: auto; top: 0; height: 1.45em; min-width: 1.45em; }
 .rt-label { font-size: clamp(11px, calc(11.5px * var(--s)), 15px); line-height: 14px; }
-.rt-l1 .rt-label-name { -webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; max-width: 100%; }
-.rt-l2 .rt-label-name { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+/* round 5: layout.ts measures every name and gives it the lines it needs (1 to 3, broken between words, never
+   inside one) and, where that saves a line, the smaller type; a name never ends in an ellipsis in the fit view */
+.rt-label.rt-ls { font-size: clamp(10.5px, calc(10.5px * var(--s)), 14px); }
+.rt-label { min-width: 40px; }
+.rt-l1 .rt-label-name { -webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; display: block; max-width: none; }
+.rt-l2 .rt-label-name { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: normal; }
+.rt-l3 .rt-label-name { -webkit-line-clamp: 3; line-clamp: 3; overflow-wrap: normal; }
 .rt-strip {
   flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid #22324f; background: linear-gradient(180deg, rgba(10, 18, 34, 0.98), #070d1a);

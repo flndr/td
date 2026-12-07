@@ -26,6 +26,8 @@ export interface Ui {
   inspect: Signal<NodeId | null>;
   candidate: Signal<WeaponId | null>;
   msg: Signal<Msg | null>;
+  /** The synergy tab's view (Compare or Tree), kept while the screens are open. */
+  synMode: Signal<'cards' | 'tree'>;
   go(t: Tab): void;
   close(): void;
   say(text: string, bad?: boolean): void;
@@ -45,10 +47,11 @@ export function createUi(host: TowerHost, start: Tab): Ui {
   const inspect = signal<NodeId | null>(null);
   const candidate = signal<WeaponId | null>(null);
   const msg = signal<Msg | null>(null);
+  const synMode = signal<'cards' | 'tree'>('cards');
   let key = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ui: Ui = {
-    host, build, sheet: sh, tab, cams, inspect, candidate, msg,
+    host, build, sheet: sh, tab, cams, inspect, candidate, msg, synMode,
     go(t) {
       inspect.value = null;
       tab.value = t;

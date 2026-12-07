@@ -50,6 +50,9 @@ export function StateBadge({ state }: { state: NodeState }): JSX.Element {
 }
 
 export const wname = (w: WeaponId): string => WEAPONS[w].name;
+/** A weapon's name for tight places (tabs): the data has no short name, so a long name keeps its first word
+ *  ("Missile Launcher" -> "Missile"), the same rule as the game's tray (src/rpg/game/common.tsx wshort). */
+export const wshortName = (w: WeaponId): string => { const n = WEAPONS[w].name; return n.length > 8 ? n.split(' ')[0] : n; };
 export const pairName = (p: WeaponId, s: WeaponId): string | null => PAIRS[`${p}+${s}` as PairId]?.name ?? null;
 
 export function treeTitle(tree: TreeId): string {
@@ -109,11 +112,12 @@ function Tabs(): JSX.Element {
   const t = ui.tab.value;
   const sec = b.secondary;
   let synSub = 'locked';
-  if (sec) { const x = s.synergy ? s.synergy.name : s.pair ? 'compare' : 'not designed'; synSub = x; }
+  // the sub line must fit a tab at 360 px: a long synergy name becomes "active" (its name is on the tab itself)
+  if (sec) synSub = s.synergy ? (s.synergy.name.length <= 10 ? s.synergy.name : 'active') : s.pair ? 'compare' : 'none yet';
   const tabs: { id: Tab; top: string; sub: string; cls: string }[] = [
     { id: 'tower', top: 'Tower', sub: `Lv ${b.level}`, cls: 'is-tower' },
-    { id: 'primary', top: s.weapon.name, sub: 'Primary', cls: 'is-primary' },
-    { id: 'secondary', top: sec ? wname(sec) : 'Add', sub: 'Secondary', cls: 'is-secondary' },
+    { id: 'primary', top: wshortName(s.weapon.id), sub: 'Primary', cls: 'is-primary' },
+    { id: 'secondary', top: sec ? wshortName(sec) : 'Add', sub: 'Secondary', cls: 'is-secondary' },
     { id: 'synergy', top: 'Synergy', sub: synSub, cls: 'is-synergy' },
   ];
   return (

@@ -27,6 +27,19 @@ export interface TowerHost {
   /** Optional: gold buys levels. Read during render like `xp`, so return fresh values (from signals). Return null
    *  when training is not possible at all (highest level). Absent: nothing about training is shown. */
   train?: () => TrainOffer | null;
+  /** Optional: the player's other towers with the same weapon, to copy a build from (read fresh each call).
+   *  Absent or empty: no "Copy build" on the tower page. */
+  copySources?: () => readonly CopySource[];
+  /** Optional: told after a copy from source `key` (the game offers that source again in one tap). */
+  copied?(key: number): void;
+}
+
+/** Another tower of the same weapon whose build can be copied. */
+export interface CopySource {
+  key: number;
+  /** Where it is, in a few words ("Gunner 3"), shown with its level, second weapon and specialization. */
+  label: string;
+  build: TowerBuild;
 }
 
 /** What training costs now. Levels give RULES.pointsPerLevel points each; the screens print that. */

@@ -20,3 +20,4 @@ export const IcBolt = ({ size = 16 }: I) => svg(size, <path fill="currentColor" 
 export const IcDot = ({ size = 16 }: I) => svg(size, <circle {...P} cx="12" cy="12" r="5" />);
 /** Gold: a coin with a milled rim and a struck mark (never the letter g). */
 export const IcCoin = ({ size = 16 }: I) => svg(size, <g><circle cx="12" cy="12" r="9.5" fill="#f2b630" stroke="#8a5a08" stroke-width="1.5" /><circle cx="12" cy="12" r="6.3" fill="none" stroke="#fff1b8" stroke-width="1.3" opacity="0.85" /><path d="M12 8.2L13.2 11H16L13.8 12.8L14.6 15.8L12 14L9.4 15.8L10.2 12.8L8 11H10.8Z" fill="#fff1b8" /></g>);
+export const IcCopy = ({ size = 18 }: I) => svg(size, <g {...P}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4H5.5A1.5 1.5 0 0 0 4 5.5V14.5A1.5 1.5 0 0 0 5.5 16H8" /></g>);

@@ -1,16 +1,16 @@
-// What lies over the board: the message line at the top (with the boss's health while one lives), the points
-// counter, the pause card (over the stage); the quick-buy sheet, the tower screens, settings and the result card
+// What lies over the board: the points counter at the top right (over scenery, never over the lane's entry; the
+// boss's health is in the HUD and the message line in the dock), the pause card (over the stage); the quick-buy
+// sheet, the tower screens, settings and the result card
 // (over everything but the HUD for the sheet; over everything for the rest).
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { IcCheck, IcPause, IcSound, IcStar, big, clock, short, wname } from './common';
-import { boardView } from './board';
+import { IcCheck, IcPause, IcSound, IcStar, big, clock, wname } from './common';
 import { setUserPause } from './hud';
 import { OfferView } from './offer';
 import { ScreensOverlay } from './screens';
 import {
   bump, choosingHolds, closeQuick, done, hintOnce, markSpent, newRun, openQuick, quick, records, result, rev, run, say, screensOpen,
-  selectTower, selected, settings, settingsOpen, setSettings, toTitle, toasts, userPaused,
+  selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused,
 } from './store';
 import { suggest } from './suggest';
 import { buy as modelBuy, offer, sheet, statDef } from '../model';
@@ -56,67 +56,12 @@ function PointsChip(): JSX.Element | null {
   );
 }
 
-/** The champion or boss on the lane, for the bar in the message line: the renderer's own query (`boss()` on the
- *  board view: the boss, else the strongest champion, with its name); with a renderer that lacks it, the same is
- *  read from the fight's enemies. */
-interface BossNow { name: string; health: number; max: number; boss: boolean }
-type BossQuery = () => { name: string; rank: 'boss' | 'champion'; health: number; max: number; shield?: number; maxShield?: number } | null;
-function bossNow(): BossNow | null {
-  const q = (boardView as unknown as { boss?: BossQuery } | null)?.boss;
-  if (typeof q === 'function') {
-    const b = q.call(boardView);
-    return b ? { name: b.name, health: b.health + (b.shield ?? 0), max: b.max + (b.maxShield ?? 0), boss: b.rank === 'boss' } : null;
-  }
-  const f = run?.fight;
-  if (!f) return null;
-  let best: { hp: number; max: number; boss: boolean } | null = null;
-  for (const e of f.enemies) {
-    if (!e.alive || (e.rank !== 'boss' && e.rank !== 'champion')) continue;
-    const boss = e.rank === 'boss';
-    if (!best || (boss && !best.boss) || (boss === best.boss && e.hp > best.hp)) best = { hp: e.hp + e.shield, max: e.maxHp + e.maxShield, boss };
-  }
-  return best ? { name: best.boss ? 'Boss' : 'Champion', health: best.hp, max: best.max, boss: best.boss } : null;
-}
-
-function BossBar(): JSX.Element | null {
-  const b = bossNow();
-  if (!b) return null;
-  const pct = Math.max(0, Math.min(1, b.health / Math.max(1, b.max)));
-  const rank = b.boss ? 'Boss' : 'Champion';
-  const named = b.name.toLowerCase() !== rank.toLowerCase();
-  return (
-    <div class={`rg-boss${b.boss ? ' is-boss' : ''}`} role="status" aria-label={`${rank} ${named ? b.name : ''}: ${Math.round(pct * 100)}% health`}>
-      <span class="rg-boss-name"><b>{b.name}</b>{named && <em>{rank}</em>}</span>
-      <i class="rg-boss-bar"><i style={{ width: `${pct * 100}%` }} /></i>
-      <span class="rg-num">{short(Math.ceil(b.health))}</span>
-    </div>
-  );
-}
-
-/** The one message line, at the top of the board (never over the gate or the lane's end): the newest message, or
- *  while placing, what the chosen weapon does. */
-function Messages(): JSX.Element {
-  void rev.value;
-  const t = toasts.value[0];
-  return (
-    <div class="rg-msgs" aria-live="polite">
-      <BossBar />
-      {t ? (
-        t.kind === 'level' && t.tower !== undefined && t.tower >= 0
-          ? <button key={t.id} type="button" class="rg-toast is-level" onClick={() => selectTower(t.tower!)}>{t.text}</button>
-          : <div key={t.id} class={`rg-toast is-${t.kind}`}>{t.text}</div>
-      ) : null}
-    </div>
-  );
-}
-
 function Stage(): JSX.Element {
   void rev.value;
   const r = run;
   return (
     <>
       <div class="rg-top">
-        <Messages />
         <PointsChip />
       </div>
       {userPaused.value && r && !r.fight.over && !screensOpen.value && (

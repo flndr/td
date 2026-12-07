@@ -27,7 +27,7 @@ const STATS: StatDef[] = [
   { id: 'gunner.ricochets', label: 'Ricochets', base: 0, conditional: true, min: 0, integer: true },
   { id: 'gunner.ricochetReach', label: 'Ricochet reach', digits: 1, base: 8, conditional: true },
   { id: 'gunner.armorPen', label: 'Armour ignored', unit: '%', base: 0, min: 0, max: 100 },
-  { id: 'gunner.staggerEvery', label: 'Hits per stun', base: 8, lowerIsBetter: true, conditional: true, min: 2, integer: true },
+  { id: 'gunner.staggerEvery', label: 'Hits per stun round', base: 8, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.staggerTime', label: 'Stun', unit: 's', digits: 1, base: 0.3, conditional: true },
   { id: 'gunner.shred', label: 'Armour shred per hit', unit: '%', base: 2, conditional: true, min: 0, max: 100 },
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
@@ -76,7 +76,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.stagger', name: 'Stun Rounds',
-    text: 'Every {gunner.staggerEvery}th hit on the same enemy stuns it for {gunner.staggerTime}, unless it still resists from its last stun (champions and bosses longer, and for less). A stunned enemy takes +{gunner.staggerAmp} damage from this tower.',
+    text: 'Every {gunner.staggerEvery}th hit is a stun round: it stuns the enemy it hits for {gunner.staggerTime}, unless that enemy still resists from its last stun (champions and bosses longer, and for less). A stunned enemy takes +{gunner.staggerAmp} damage from this tower.',
     stats: ['gunner.staggerEvery', 'gunner.staggerTime', 'gunner.staggerAmp'],
   },
   {
@@ -198,7 +198,9 @@ const PRIMARY: NodeDef[] = [
   {
     // Round 2: the stun alone was under 1% of every build; a stunned enemy is now open to this tower's fire.
     id: 'p:gunner/stagger', kind: 'mechanic', name: 'Stun Rounds', glyph: 'stagger', path: 'heavy', col: 2, row: 3,
-    ranks: [{ text: 'Every 8th hit on the same enemy stuns it for 0.3 s; stunned enemies take +50% damage from this tower' }],
+    // Counted over the tower's hits, not per enemy (round 2): a Sniper that switches targets never put 8 hits on
+    // one enemy, so the node did nothing there.
+    ranks: [{ text: 'Every 8th hit is a stun round: it stuns its enemy for 0.3 s; stunned enemies take +50% damage from this tower' }],
     cost: [2], requires: [{ node: 'p:gunner/heavy-calibre' }], grants: ['gunner.stagger'],
   },
   {
@@ -216,7 +218,7 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/autocannon', kind: 'keystone', name: 'Autocannon', glyph: 'stagger', path: 'heavy', col: 2.5, row: 6,
     ranks: [{
-      text: 'Heavy-calibre barrel. Damage x15, fire rate -45%. Shots ignore 40% more armour. Every 4th hit on the same enemy stuns it, 0.3 s longer, and stunned enemies take 25 points more damage from it',
+      text: 'Heavy-calibre barrel. Damage x15, fire rate -45%. Shots ignore 40% more armour. Every 4th hit is a stun round, its stun 0.3 s longer, and stunned enemies take 25 points more damage from it',
       mods: [
         { stat: 'damage', op: 'mul', value: 15 },
         { stat: 'rate', op: 'mul', value: 0.55 },

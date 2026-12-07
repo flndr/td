@@ -283,8 +283,9 @@ export const lattice = defineMechanic({
       if (v.time !== ctx.time || v.index !== shot.index || v.lines.length < 2) return;
       const seen = SEEN;
       seen.clear();
+      const side = count(ctx.stat('railgun.sidePierce'));
       for (let k = 0; k < v.lines.length; k++) {
-        for (const e of onRail(ctx, v.lines[k], 1 + Math.max(0, shot.pierce))) seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
+        for (const e of onRail(ctx, v.lines[k], 1 + Math.max(0, shot.pierce) + (k > 0 ? side : 0))) seen.set(e.id, (seen.get(e.id) ?? 0) + 1);
       }
       for (const [id, n] of seen) if (n >= 2) v.crossed.add(id);
     },

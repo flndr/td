@@ -90,6 +90,8 @@ export interface Run {
   lastBought: Map<number, NodeId>;
   /** One-line hints already shown in this run. */
   hints: Set<string>;
+  /** Per weapon, the tower whose build the player copied last: the tower panel offers it again in one tap. */
+  copyLead: Map<WeaponId, number>;
   /** The game's reader of the fight's events: the fight's default reader (drainEvents). The renderer takes its own
    *  reader with subscribe(). The default reader cannot be closed, and one that nobody drains holds every event
    *  back until the fight's buffer is full (then the newest, gameOver included, are dropped), so the game drains it. */
@@ -102,7 +104,7 @@ export const runId = signal(0);
 export const result = signal<RunResult | null>(null);
 
 function adopt(fight: FightApi, seed: number, played: number): Run {
-  return { fight, seed, played, lastBought: new Map(), hints: new Set(), events: { drain: () => fight.drainEvents(), close: () => {} }, result: null };
+  return { fight, seed, played, lastBought: new Map(), hints: new Set(), copyLead: new Map(), events: { drain: () => fight.drainEvents(), close: () => {} }, result: null };
 }
 
 /** The test fight with its cheats (?qa) exists only in a build made with VITE_QA=1. */

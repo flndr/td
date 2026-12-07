@@ -4,7 +4,7 @@
 // (240 x 1.5/s = 360 against 480) and pays that back with a blast around every impact.
 // Its three paths, each best at one thing (round 2, measured with scripts/rpg-balance.ts and the round's
 // scratch profile):
-// - Heavy Shells -> Heavy Artillery: BOSSES AND ARMOUR. One huge, slow shell: a nine times harder impact that
+// - Heavy Shells -> Heavy Artillery: BOSSES AND ARMOUR. One huge, slow shell: a ten times harder impact that
 //   ignores armour, and a wide blast that stuns.
 // - Cluster -> Cluster Cannon: CROWDS. The shell breaks into bomblets, one on each enemy of the group.
 // - Siege -> Siege Cannon: RANGE. The longest reach, and shells that hit harder the further they fly.
@@ -73,7 +73,7 @@ const STATS: StatDef[] = [
   { id: 'cannon.aftershockDelay', label: 'Aftershock delay', unit: 's', digits: 1, base: 0.6, min: 0, lowerIsBetter: true, conditional: true },
   { id: 'cannon.crackTime', label: 'Armour crack fades after', unit: 's', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'cannon.plungeFree', label: 'Plunging Fire starts beyond', digits: 1, base: 8, min: 0, lowerIsBetter: true, conditional: true },
-  // The impact of the shell on the enemy it lands on, as a share of Damage: Heavy Artillery x9 (one huge impact),
+  // The impact of the shell on the enemy it lands on, as a share of Damage: Heavy Artillery x10 (one huge impact),
   // Cluster Cannon x0.65 (the charge goes into the bomblets). Not a mod of Damage, so everything that is a share of
   // "the shell's damage" (blast, bomblets, arcs, emitters, fragments ...) keeps its size and only the impact
   // changes. (The model's direct DPS reads Damage x fire rate: it does not show this stat; see the report.)
@@ -103,7 +103,7 @@ const MECHANICS: MechanicDef[] = [
   { id: 'cannon.clusterCannon', name: 'Cluster Cannon',
     text: 'The shell breaks apart above its target and rains its {cannon.bomblets} bomblets on the group: one on each enemy within {cannon.scatter}, the rest on the ground around them. The shell\'s impact deals {cannon.shellHit} of the damage.',
     stats: ['cannon.bomblets', 'cannon.bombletDamage', 'cannon.scatter', 'cannon.shellHit'] },
-  { id: 'cannon.siegeCannon', name: 'Siege Cannon', text: 'A long siege barrel: shells reach far and hit harder the further they fly, {cannon.plunge} damage for every range unit beyond {cannon.plungeFree}.', stats: ['range', 'cannon.plunge', 'cannon.plungeFree'] },
+  { id: 'cannon.siegeCannon', name: 'Siege Cannon', text: 'A long siege barrel: shells reach far and hit harder the further they fly, {cannon.plunge} damage for every range unit beyond {cannon.plungeFree}. Its dense shells throw no bomblets.', stats: ['range', 'cannon.plunge', 'cannon.plungeFree'] },
 ];
 
 /* ---------- primary tree p:cannon (61 points: root 1, paths 15 each, keystones 5 each) ---------- */
@@ -137,12 +137,12 @@ const PRIMARY: NodeDef[] = [
   ], [1, 1], [{ node: 'p:cannon/dense-filling' }], { grants: ['cannon.knockback'] }),
   node('p:cannon/heavy-artillery', 'keystone', 'Heavy Artillery', 'blast', { col: 0.5, row: 6, path: 'heavy' }, [{
     // Round 2: the boss and armour specialist. Its numbers are the old keystone's (damage x2.6, half the rate, a
-    // wider blast) plus a nine times harder impact on the enemy it lands on (cannon.shellHit, not Damage: the
+    // wider blast) plus a ten times harder impact on the enemy it lands on (cannon.shellHit, not Damage: the
     // blast and every pairing's share of the shell keep their size) and armour ignored.
-    text: 'One huge shell: damage x2.6, its impact on the enemy it lands on x9, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.2 s longer, its shells and their blasts ignore armour. Fire rate x0.5; cannot fire at enemies closer than 6',
+    text: 'One huge shell: damage x2.6, its impact on the enemy it lands on x10, blast radius x1.5, blast damage +15 points, every blast stuns enemies 0.2 s longer, its shells and their blasts ignore armour. Fire rate x0.5; cannot fire at enemies closer than 6',
     mods: [
       { stat: 'damage', op: 'mul', value: 2.6 }, { stat: 'rate', op: 'mul', value: 0.5 },
-      { stat: 'cannon.shellHit', op: 'mul', value: 9 },
+      { stat: 'cannon.shellHit', op: 'mul', value: 10 },
       { stat: 'cannon.blastRadius', op: 'mul', value: 1.5 }, { stat: 'cannon.blast', op: 'add', value: 15 },
       { stat: 'cannon.stagger', op: 'add', value: 0.2 }, { stat: 'cannon.minRange', op: 'add', value: 6 },
     ],
@@ -205,16 +205,17 @@ const PRIMARY: NodeDef[] = [
   ], [3], [{ node: 'p:cannon/giant-killer' }], { grants: ['cannon.breach'] }),
   node('p:cannon/siege-cannon', 'keystone', 'Siege Cannon', 'armor', { col: 4.5, row: 6, path: 'siege' }, [{
     // Round 2: the range specialist. It reaches furthest and hits hardest far away (Plunging Fire +3 points per
-    // range unit, granted with it); up close it is the weakest of the three.
-    text: 'A long siege barrel: damage x3.5, range x1.6, shells gain 3% more damage for every range unit they fly beyond 8 (Plunging Fire). Fire rate x0.7; blast radius x0.75',
+    // range unit, granted with it). Its dense shells throw no bomblets (revoked: the Cluster path's bomblet nodes
+    // do nothing on it, and its text says so); the crack bonus went (Armour Crack stays the path's own node).
+    text: 'A long siege barrel: damage x5, range x1.6, shells gain 3% more damage for every range unit they fly beyond 8 (Plunging Fire). Fire rate x0.7; blast radius x0.75; its dense shells throw no bomblets',
     mods: [
-      { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'range', op: 'mul', value: 1.6 },
+      { stat: 'damage', op: 'mul', value: 5 }, { stat: 'range', op: 'mul', value: 1.6 },
       { stat: 'cannon.plunge', op: 'add', value: 3 },
       { stat: 'rate', op: 'mul', value: 0.7 }, { stat: 'cannon.blastRadius', op: 'mul', value: 0.75 },
     ],
   }], [5], keystoneReqs('siege'), {
-    exclusive: SPEC, grants: ['cannon.siegeCannon', 'cannon.plunge'],
-    tradeoff: 'Built for distance: the blast covers a quarter less radius, it fires 30% slower, and against enemies closer than 8 its shells get no Plunging Fire bonus.',
+    exclusive: SPEC, grants: ['cannon.siegeCannon', 'cannon.plunge'], revokes: ['cannon.bomblets', 'cannon.resplit'],
+    tradeoff: 'Built for distance: the blast covers a quarter less radius, it fires 30% slower, against enemies closer than 8 its shells get no Plunging Fire bonus, and its dense shells throw no bomblets (Bomblets, Packed Casing, Bomblet Charge and Second Breakup do nothing on it).',
   }),
 ];
 

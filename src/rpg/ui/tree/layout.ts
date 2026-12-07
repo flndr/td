@@ -13,9 +13,13 @@ export interface LNode {
   shape: Shape;
   /** Every node prints its name under it. */
   label: boolean;
-  /** Width the name may take (world units) and its lines (1 or 2; longer names end in an ellipsis). */
+  /** Width the name takes (world units), its shift from the node's centre (a name at the edge of the box or
+   *  beside a free cell moves sideways instead of being cut), its lines (1 to 3, broken between words) and
+   *  whether it uses the smaller type (only where that saves a line). */
   lw: number;
-  lines: 1 | 2;
+  dx: number;
+  lines: 1 | 2 | 3;
+  smallType: boolean;
   /** Room the label takes under the node, without (base) and with all requirement hints. */
   base: number;
   below: number;
@@ -72,7 +76,29 @@ export function shapeOf(def: NodeDef): Shape {
  * (two lines of name where they fit, else one); a node's touch area stays 44 px whatever it draws (TreeView).
  * Without a box (or a tiny one) a phone-sized default is used.
  */
-export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: number }): Layout {
+/** Width of a name at the label's type size (px): the tree view measures with the real font; without one (tests)
+ *  an estimate. */
+export type Measure = (text: string, small: boolean) => number;
+const estimate: Measure = (t, small) => t.length * (small ? 6.2 : 7.0);
+/** Type sizes the measure is for: names at zoom 1 (the fit view on a phone), and the smaller type. */
+export const NAME_PX = 11.5, NAME_PX_SMALL = 10.5;
+
+/** Lines a name needs in `w` px, broken after spaces and hyphens (never inside a word); Infinity when a word is
+ *  wider than `w`. */
+export function nameLines(text: string, w: number, m: (t: string) => number): number {
+  const parts = text.split(/(?<=[\s-])/);
+  let lines = 1, cur = '';
+  for (const p of parts) {
+    const next = cur + p;
+    if (m(next.trimEnd()) <= w) { cur = next; continue; }
+    if (m(p.trimEnd()) > w) return Infinity;
+    if (cur) lines++;
+    cur = p;
+  }
+  return lines;
+}
+
+export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: number }, measure: Measure = estimate): Layout {
   const W = Math.max(300, box?.w ?? 390), H = Math.max(300, box?.h ?? 440);
   const paths = treePaths(tree);
   const pathIds = new Set(paths.map((p) => p.id));
@@ -84,27 +110,65 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
   const r1 = rowsAll.length ? Math.max(...rowsAll) : 0;
   // columns: the span of columns plus one cell for the outer half-labels, capped so that wide screens stay compact
   const colW = Math.min(96, Math.max(50, (W - 8) / (c1 - c0 + 1)));
-  // rows: what is left of the height after the path tags, shared by the rows; capped for short trees
-  const rowH = Math.min(124, Math.max(46, (H - 8 - gap) / (r1 + 1)));
-  const lines: 1 | 2 = rowH >= 30 + 4 + 2 * NAME_LH ? 2 : 1;
-  const d = Math.max(26, Math.min(44, rowH - 4 - lines * NAME_LH));
-  const roomHints = rowH - d - 4 - lines * NAME_LH;
-  const small = roomHints >= HINT_LH;
   const x0 = (W - (c1 - c0) * colW) / 2 - c0 * colW - 8; // a little left: rank and cost chips sit right of nodes
-  const yOf = (row: number): number => 4 + d / 2 + row * rowH + (row >= tagRow ? gap : 0);
 
-  const nodes: LNode[] = defs.map((def) => {
+  // Names: each may use the room to the middle between it and its neighbours on the same row (to the box's edge
+  // where it has none), up to two cells wide; it is centred under its node and moves sideways only as far as
+  // that room asks. It takes as few lines as it can (1 to 3, broken between words), in the smaller type only
+  // where that saves a line.
+  const names = defs.map((def) => {
+    const x = x0 + def.col * colW;
+    const row = defs.filter((o) => o !== def && o.row === def.row);
+    const left = row.filter((o) => o.col < def.col).map((o) => (def.col - o.col) * colW / 2 - 3);
+    const right = row.filter((o) => o.col > def.col).map((o) => (o.col - def.col) * colW / 2 - 3);
+    const cap = colW * 1.9;
+    const roomL = Math.min(cap, left.length ? Math.min(...left) : x - 2);
+    const roomR = Math.min(cap, right.length ? Math.min(...right) : W - x - 2);
+    const room = Math.max(40, Math.min(cap, roomL + roomR));
+    const fit = (small: boolean) => {
+      const m = (t: string) => measure(t, small);
+      const n = nameLines(def.name, room, m);
+      // the width the name really takes on that many lines (shortest box that keeps the line count)
+      let w = room;
+      if (Number.isFinite(n)) { let lo = 20, hi = room; while (hi - lo > 1) { const mid = (lo + hi) / 2; if (nameLines(def.name, mid, m) <= n) hi = mid; else lo = mid; } w = hi; }
+      return { n, w: Math.ceil(w) + 2 };
+    };
+    const big = fit(false), sm = fit(true);
+    const useSmall = sm.n < big.n;
+    const f = useSmall ? sm : big;
+    const lines = Math.max(1, Math.min(3, Number.isFinite(f.n) ? f.n : 3)) as 1 | 2 | 3;
+    const lw = Math.max(40, Math.min(room, f.w));
+    // centred under the node, moved into its room where needed
+    const dx = Math.max(-roomL + lw / 2, Math.min(roomR - lw / 2, 0));
+    return { x, lw, dx, lines, smallType: useSmall };
+  });
+  const rowsN = r1 + 1;
+  const rowLines = Array.from({ length: rowsN }, (_, r) => Math.max(1, ...defs.map((d, i) => (d.row === r ? names[i].lines : 1))));
+  // rows: what is left of the height after the path tags and the names, shared by the rows; a row whose names
+  // need more lines gets that much more room (the nodes shrink to make the whole tree fit, never under 26 px)
+  const nameRoom = rowLines.reduce((a, l) => a + 4 + l * NAME_LH, 0);
+  const uniform = Math.min(124, Math.max(46, (H - 8 - gap) / rowsN));
+  const two = uniform >= 30 + 4 + 2 * NAME_LH && rowLines.every((l) => l <= 2);
+  const lines: 1 | 2 = two ? 2 : 1;
+  const d = two ? Math.max(26, Math.min(44, uniform - 4 - 2 * NAME_LH)) : Math.max(26, Math.min(44, (H - 8 - gap - nameRoom) / rowsN));
+  const rowH = (r: number): number => (two ? uniform : d + 4 + rowLines[r] * NAME_LH);
+  const roomHints = two ? uniform - d - 4 - 2 * NAME_LH : 0;
+  const small = roomHints >= HINT_LH;
+  const rowY: number[] = [];
+  for (let r = 0, y = 4 + d / 2; r < rowsN; y += rowH(r), r++) rowY.push(y);
+  const yOf = (row: number): number => {
+    const r = Math.max(0, Math.min(rowsN - 1, Math.floor(row)));
+    return rowY[r] + (row - r) * rowH(r) + (row >= tagRow ? gap : 0);
+  };
+
+  const nodes: LNode[] = defs.map((def, i) => {
     const shape = shapeOf(def);
     const r = (shape === 'hex' ? d * 1.18 : shape === 'gate' ? d * 1.1 : d) / 2;
-    // the name may use the room to its nearest neighbour on the same row
-    const near = defs.filter((o) => o !== def && o.row === def.row).map((o) => Math.abs(o.col - def.col));
-    const span = near.length ? Math.min(...near) : 2;
-    const x = x0 + def.col * colW;
-    // ... and stays inside the box
-    const lw = Math.max(48, Math.min(colW * 1.9, span * colW - 6, 2 * (x - 2), 2 * (W - x - 2)));
+    const nm = names[i];
+    const ln = two ? Math.max(lines, nm.lines) as 1 | 2 | 3 : nm.lines;
     const hints = small ? Math.min(2, (def.requires ?? []).filter((q) => !('node' in q)).length) : 0;
-    const base = 2 + lines * NAME_LH;
-    return { def, x, y: yOf(def.row), r, shape, label: true, lw, lines, base, below: base + hints * HINT_LH };
+    const base = 2 + ln * NAME_LH;
+    return { def, x: nm.x, y: yOf(def.row), r, shape, label: true, lw: nm.lw, dx: nm.dx, lines: ln, smallType: nm.smallType, base, below: base + hints * HINT_LH };
   });
   const byId = new Map(nodes.map((n) => [n.def.id, n]));
 
@@ -132,8 +196,8 @@ export function layoutTree(tree: TreeId, defs: NodeDef[], box?: { w: number; h: 
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const n of nodes) {
-    minX = Math.min(minX, n.x - Math.max(n.r + 2, n.lw / 2));
-    maxX = Math.max(maxX, n.x + Math.max(n.r + 26, n.lw / 2)); // the rank and cost chips sit right of the node
+    minX = Math.min(minX, n.x - Math.max(n.r + 2, n.lw / 2 - n.dx));
+    maxX = Math.max(maxX, n.x + Math.max(n.r + 26, n.lw / 2 + n.dx)); // the rank and cost chips sit right of the node
     minY = Math.min(minY, n.y - n.r - 4);
     maxY = Math.max(maxY, n.y + n.r + n.below);
   }

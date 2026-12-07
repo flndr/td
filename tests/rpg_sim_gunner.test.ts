@@ -232,7 +232,7 @@ describe('p:gunner', () => {
     for (const h of hitsOn(collect(g, 60), bare.id).filter((x) => x.type === 'hit')) expect(h.amount).toBeCloseTo(s2.damage, 6);
   });
 
-  test('Stun Rounds: every staggerEvery-th hit on the same enemy stuns it for staggerTime', () => {
+  test('Stun Rounds: every staggerEvery-th hit of the tower is a stun round of staggerTime', () => {
     const { f, s } = bench({ nodes: ['p:gunner/heavy-calibre', 'p:gunner/stagger'] });
     const e = foe(f, 7);
     const evs = collect(f, 60 * 6);
@@ -908,8 +908,13 @@ describe('gunner+railgun', () => {
     expect(pierced.length).toBeGreaterThan(10);
     expect(pierced[0].amount).toBeCloseTo(s.damage * (1 - s['railgun.passLoss'] / 100), 6);
     expect(hitsOn(evs, c.id).length).toBe(0);              // one enemy pierced
+    // the tower's hits counted together, the pierced ones too: every staggerEvery-th of them is a stun round, and
+    // the pierced enemy b is stunned by one
     const n = s['gunner.staggerEvery'];
-    expect(evs.find((x) => x.type === 'stun' && x.enemy === b.id)!.time).toBe(hitsOn(evs, b.id)[n - 1].time);
+    const all = evs.filter((x) => isHit(x) && (x.enemy === a.id || x.enemy === b.id) && x.cause === 'attack');
+    const onB = evs.find((x) => x.type === 'stun' && x.enemy === b.id)!;
+    expect(onB).toBeDefined();
+    expect(all.findIndex((x) => x.enemy === b.id && x.time === onB.time) % n).toBe(n - 1);
   });
 
   test('Riddle: every riddleEvery-th bullet pierces every enemy in its line with no loss', () => {

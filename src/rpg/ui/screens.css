@@ -352,8 +352,13 @@
 
 /* ---------- training (gold buys levels; only when the host offers it) ---------- */
 .rp-gold { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #ffd76a; }
-.rp-train { width: 100%; display: grid; gap: 6px; justify-items: stretch; }
-.rp-train .rp-gold { justify-self: end; }
+/* with training: a compact head (picture, level, experience, gold) and one row of the two train buttons under it,
+   so level, Train and both mastery cards are in view without scrolling at 360 x 520 */
+.rp-hero.has-train { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-bottom: 6px; }
+.rp-hero.has-train .rp-hero-pic { max-width: 168px; }
+.rp-hero.has-train .rp-hero-r { gap: 6px; }
+.rp-train { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+.rp-train.is-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .rp-trainbtn { width: 100%; min-width: 0; min-height: 48px; padding: 4px 10px; flex-direction: column; gap: 1px; white-space: normal; text-align: center; border-color: #7a5b12 !important; background: linear-gradient(180deg, #2a2310, #17130a); }
 .rp-trainbtn b { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; line-height: 17px; color: #ffe39a; }
 .rp-trainbtn span { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--muted); }
@@ -371,3 +376,46 @@
 /* the node sheet opens inside the screens' box UNDER their head, so the one close control (top left, back to the
    board) stays in reach from an open sheet; the head is 52 px plus the top safe area plus its 1 px rule */
 .rp-col .rt-sheet-wrap { position: absolute; inset: calc(var(--sat) + 53px) 0 0 0; }
+
+/* ---------- round 5: short screens with training; copy a build ---------- */
+@media (max-height: 600px) {
+  .rp-hero.has-train .rp-hero-pic { max-width: 132px; }
+  .rp-hero.has-train ~ .rp-h2 { margin: 10px 2px 6px; }
+}
+@media (max-height: 560px) {
+  .rp-hero.has-train .rp-hero-pic { max-width: 104px; }
+  .rp-hero.has-train .rp-lv b { font-size: 26px; }
+  .rp-hero.has-train ~ .rp-stats4 .rp-stat { padding: 5px 4px; }
+  .rp-hero.has-train ~ .rp-h2 { margin: 8px 2px 5px; }
+  .rp-hero.has-train ~ .rp-mast .rp-mcard { min-height: 58px; padding: 6px 8px; }
+}
+.rp-copybtn { margin-top: 8px; gap: 8px; }
+.rp-copybtn > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rp-cp { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; justify-content: flex-end; background: rgba(3, 6, 14, 0.66); animation: rp-in 140ms ease-out; }
+.rp-cp-panel {
+  max-height: 88%; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 8px; padding: 14px 12px calc(var(--sab, 0px) + 12px);
+  border-top: 1.5px solid var(--edge2); border-radius: 16px 16px 0 0; background: linear-gradient(180deg, #111c33, #0a1222);
+}
+.rp-cp-h { font-size: 16px; line-height: 1.25; font-weight: 700; }
+.rp-cp-sub { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.rp-cp-list { list-style: none; display: grid; gap: 6px; }
+.rp-cp-row {
+  width: 100%; min-height: 52px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 18px; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 11px; border: 1.5px solid var(--edge2); background: linear-gradient(180deg, #17233c, #0e172a); text-align: left;
+}
+.rp-cp-lv { display: grid; justify-items: center; line-height: 1; }
+.rp-cp-lv span { font-size: 11px; color: var(--muted); font-weight: 700; }
+.rp-cp-lv b { font-size: 20px; }
+.rp-cp-t { display: grid; min-width: 0; line-height: 1.25; }
+.rp-cp-t b { font-size: 14px; }
+.rp-cp-t span { font-size: 12px; color: var(--muted); }
+.rp-cp-n { display: grid; justify-items: end; line-height: 1.1; }
+.rp-cp-n b { font-size: 16px; color: var(--gold); }
+.rp-cp-n span { font-size: 11px; color: var(--muted); }
+.rp-cp-plan { list-style: none; display: grid; gap: 6px; }
+.rp-cp-plan li { display: grid; gap: 1px; padding: 7px 10px; border-left: 3px solid var(--cyan-d, #1b7f99); background: rgba(255, 255, 255, 0.03); border-radius: 0 9px 9px 0; }
+.rp-cp-plan li b { font-size: 13.5px; }
+.rp-cp-plan li span { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.rp-cp-plan li.is-sec { border-left-color: var(--purple); }
+.rp-cp-plan li.is-miss { border-left-color: var(--muted2); border-left-style: dashed; }
+.rp-cp .rp-row2 .rp-btn { min-height: 48px; }

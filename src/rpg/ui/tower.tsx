@@ -7,10 +7,11 @@ import { RANGE_UNITS_PER_TILE, type Sheet, type StatLine, type TreeId } from '..
 import { RULES } from '../data';
 import { treeNodes } from '../model';
 import { Glyph } from './bridge';
-import { HoldButton, Points, TowerFrame, pairName, wname } from './common';
+import { HoldButton, Points, TowerFrame, pairName, wname, wshortName } from './common';
 import { useUi } from './ctx';
 import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
 import { Portrait } from './portrait';
+import { CopyBuild } from './copyui';
 
 const SUMMARY = ['dps', 'damage', 'rate', 'range'] as const;
 
@@ -32,7 +33,7 @@ export function Tower(): JSX.Element {
           <IcTree /> Spend {s.pointsFree} point{s.pointsFree === 1 ? '' : 's'} in the trees<IcNext />
         </button>
       )}>
-      <section class="rp-hero">
+      <section class={`rp-hero${train ? ' has-train' : ''}`}>
         <Portrait weapon={b.weapon} spec={s.spec?.id ?? null} secondary={b.secondary} class="rp-hero-pic"
           label={`${s.weapon.name}${s.spec ? ', ' + s.spec.keystoneName : ''}${b.secondary ? ', with ' + wname(b.secondary) : ''}`} />
         <div class="rp-hero-r">
@@ -43,28 +44,29 @@ export function Tower(): JSX.Element {
               <span class="rp-num">{xp.next ? `${fmt(xp.now)} / ${fmt(xp.next)} XP` : 'Highest level'}</span>
             </div>
           )}
-          {train ? (
-            // with training the points live in the header chip and the foot button; the column trains
-            <div class="rp-train">
-              <span class="rp-gold" aria-label={`${fmt(train.gold)} gold`}><IcCoin size={14} /><b class="rp-num">{fmt(train.gold)}</b></span>
-              <button type="button" class={`rp-btn rp-trainbtn${train.levels < 1 ? ' is-short' : ''}`} aria-disabled={train.levels < 1} onClick={() => ui.train(false)}
-                aria-label={`Train to level ${b.level + 1} for ${train.cost} gold, plus ${ppl} skill point${ppl === 1 ? '' : 's'}${train.levels < 1 ? ', not enough gold' : ''}`}>
-                <b>{train.levels < 1 && <IcLock size={13} />}Train → Lv {b.level + 1}</b>
-                <span><IcCoin size={13} />{fmt(train.cost)} · +{ppl}<IcStar size={12} /></span>
-              </button>
-              {train.levels >= 2 && (
-                <button type="button" class="rp-btn rp-trainbtn is-max" onClick={() => ui.train(true)}
-                  aria-label={`Train ${train.levels} levels for ${train.costAll} gold, plus ${train.levels * ppl} skill points`}>
-                  <b>Train max +{train.levels * ppl}<IcStar size={12} /></b>
-                  <span><IcCoin size={13} />{fmt(train.costAll)} · Lv {b.level + train.levels}</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div class="rp-hero-pts"><span class="rp-lbl">Skill points</span><Points free={s.pointsFree} big /></div>
-          )}
+          {train
+            ? <span class="rp-gold" aria-label={`${fmt(train.gold)} gold`}><IcCoin size={14} /><b class="rp-num">{fmt(train.gold)}</b></span>
+            : <div class="rp-hero-pts"><span class="rp-lbl">Skill points</span><Points free={s.pointsFree} big /></div>}
         </div>
       </section>
+      {train && (
+        // with training the points live in the header chip and the foot button; this row trains (one row of two
+        // buttons under the picture, so the masteries stay in view on a 360 x 520 screen)
+        <div class={`rp-train${train.levels >= 2 ? ' is-two' : ''}`}>
+          <button type="button" class={`rp-btn rp-trainbtn${train.levels < 1 ? ' is-short' : ''}`} aria-disabled={train.levels < 1} onClick={() => ui.train(false)}
+            aria-label={`Train to level ${b.level + 1} for ${train.cost} gold, plus ${ppl} skill point${ppl === 1 ? '' : 's'}${train.levels < 1 ? ', not enough gold' : ''}`}>
+            <b>{train.levels < 1 && <IcLock size={13} />}Train → Lv {b.level + 1}</b>
+            <span><IcCoin size={13} />{fmt(train.cost)} · +{ppl}<IcStar size={12} /></span>
+          </button>
+          {train.levels >= 2 && (
+            <button type="button" class="rp-btn rp-trainbtn is-max" onClick={() => ui.train(true)}
+              aria-label={`Train ${train.levels} levels for ${train.costAll} gold, plus ${train.levels * ppl} skill points`}>
+              <b>Max → Lv {b.level + train.levels}</b>
+              <span><IcCoin size={13} />{fmt(train.costAll)} · +{train.levels * ppl}<IcStar size={12} /></span>
+            </button>
+          )}
+        </div>
+      )}
       {s.pointsFree < 0 && <p class="rp-warn">{-s.pointsFree} more spent than this level gives: raise the level or reset.</p>}
 
       <div class="rp-stats4">
@@ -83,7 +85,7 @@ export function Tower(): JSX.Element {
       <div class="rp-mast">
         <button type="button" class="rp-mcard is-primary" onClick={() => ui.go('primary')}>
           <span class="rp-mcard-g"><Glyph id={b.weapon} size={26} /></span>
-          <span class="rp-mcard-t"><span class="rp-lbl">Primary</span><b>{s.weapon.name}</b><span>{s.spec ? s.spec.keystoneName : 'Not specialized'}</span></span>
+          <span class="rp-mcard-t"><span class="rp-lbl">Primary</span><b>{wshortName(b.weapon)}</b><span>{s.spec ? s.spec.keystoneName : 'Not specialized'}</span></span>
         </button>
         {b.secondary
           ? (
@@ -99,6 +101,7 @@ export function Tower(): JSX.Element {
           )}
       </div>
       <SynergyCard s={s} />
+      <CopyBuild />
 
       <div class="rp-desc">
         <span class="rp-namerow-g"><Glyph id={b.weapon} size={22} /></span>

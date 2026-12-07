@@ -13,6 +13,7 @@ import { autoWin, SHOWCASE_TILES } from '../../kit/board.js';
 import { pack } from '../../kit/pack.js';
 import { createGround } from './ground.js';
 import greenwood from './greenwood.js';
+import foundry from './foundry.js';
 import { buildPath } from '/src/path.ts';
 
 export function makeBoard(ppt, log = () => {}, warn = () => {}) {
@@ -140,21 +141,24 @@ function check(root, bx, by, opts, warn) {
 }
 
 /** Bake the board: returns PNG data URLs (the bake CLI encodes WebP) and the data for src/rpg/art/world.ts. */
-export async function bakeBoard({ ppt = 156 } = {}) {
+export async function bakeBoard({ ppt = 156, style = 'garden', groundOnly = false } = {}) {
   const t0 = performance.now();
   const logs = [], warns = [];
   const log = (s) => { logs.push(s); console.log(s); };
   const B = makeBoard(ppt, log, (w) => { warns.push(w); console.log('WARNING ' + w); });
-  await greenwood(B);
+  if (groundOnly) B.place = () => null; // ground preview without any model rendered (no WebGL: no lock needed)
+  await (style === 'dark' ? foundry : greenwood)(B);
   log(`board painted and scenery rendered: ${Math.round(performance.now() - t0)} ms`);
   const canvas = B.compose();
-  const out = { 'public/art/rpg/world/board.webp': canvas.toDataURL('image/png') };
-  const data = { image: 'art/rpg/world/board.webp', w: canvas.width, h: canvas.height, ppt, origin: [0, ppt / 2] };
+  const nm = style === 'dark' ? 'board-dark' : 'board';
+  const out = { [`public/art/rpg/world/${nm}.webp`]: canvas.toDataURL('image/png') };
+  const data = { image: `art/rpg/world/${nm}.webp`, w: canvas.width, h: canvas.height, ppt, origin: [0, ppt / 2] };
   if (canvas.front.length) {
     const pk = pack(canvas.front, 4096);
-    out['public/art/rpg/world/board-front.webp'] = pk.canvas.toDataURL('image/png');
-    data.front = { image: 'art/rpg/world/board-front.webp', sprites: canvas.front.map((p, i) => ({ frame: pk.frames[i], at: p.at, y: p.y })) };
+    out[`public/art/rpg/world/${nm}-front.webp`] = pk.canvas.toDataURL('image/png');
+    data.front = { image: `art/rpg/world/${nm}-front.webp`, sprites: canvas.front.map((p, i) => ({ frame: pk.frames[i], at: p.at, y: p.y })) };
   }
+  if (groundOnly) return { [`ground-${style}.png`]: canvas.toDataURL('image/png') };
   out.data = JSON.stringify(data);
   out.warnings = JSON.stringify(warns);
   out.errors = canvas.width === COLS * ppt && canvas.height === (ROWS + 1) * ppt ? [] : ['board size ' + canvas.width + ' x ' + canvas.height];

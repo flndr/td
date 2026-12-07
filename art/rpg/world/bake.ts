@@ -7,10 +7,12 @@
 //   flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/world/bake.ts unit mite
 //   flock /tmp/claude-0/s/158573741181/scratchpad/bake.lock bun art/rpg/world/bake.ts boss
 // Commands (from /home/user/td):
-//   board [--ppt 156]              the board image and its front-scenery overlay
+//   board [--ppt 156]              the garden board (the live one) and its front-scenery overlay
+//   board-dark [--ppt 156]         the dark industrial board (art/rpg/world/foundry.js), NOT used by WORLD_ART
+//                                  until `data --board dark`
 //   unit <kind> [--ppt 234]        one unit kind (mite runner swarmling brute shield splitter healer champion)
 //   boss [--ppt 234]               the boss
-//   data                           write src/rpg/art/world.ts from art/rpg/world/.cache/*.json (also after each bake)
+//   data [--board dark|garden]     write src/rpg/art/world.ts from art/rpg/world/.cache/*.json (also after each bake)
 //   review                         the owner's phone pictures (no lock needed: 2D canvas only)
 //   run <module> <fn> [json]       any exported function under /art/ (labs); data: URLs written under --out
 // Every bake checks its frames (no missing facing or frame, no empty 1 x 1 frame) and exits 1 on a failure.
@@ -23,7 +25,7 @@ const SCRATCH = '/tmp/claude-0/s/158573741181/scratchpad/rpg-world';
 const CACHE = join(ROOT, 'art/rpg/world/.cache');
 const args = process.argv.slice(2);
 const flagVal = (name: string, def: string | null = null) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : def; };
-const valued = new Set(['--out', '--ppt', '--ss']);
+const valued = new Set(['--out', '--ppt', '--ss', '--board']);
 const pos = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && valued.has(args[i - 1])));
 export const KINDS = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'champion'];
 
@@ -80,12 +82,13 @@ async function withPage<T>(fn: (page: Page) => Promise<T>): Promise<T> {
 }
 
 /** Run a page function; write its data: URLs (keys are paths relative to `out`); return its other values. */
-async function run(mod: string, fn: string, arg: unknown, out: string): Promise<Record<string, any>> {
+async function run(mod: string, fn: string, arg: unknown, out: string, defer = false): Promise<Record<string, any>> {
   const t0 = Date.now();
   const res = await withPage((page) => page.evaluate(async ([m, f, a]) => (window as any).artRun(m, f, a), [mod, fn, arg] as const)) as Record<string, any>;
-  const rest: Record<string, any> = {};
+  const rest: Record<string, any> = { files: {} };
   for (const [name, val] of Object.entries(res || {})) {
     if (typeof val === 'string' && val.startsWith('data:')) {
+      if (defer) { rest.files[name] = val; continue; }
       writeDataUrl(join(out, name), val);
       console.log('wrote', join(out, name).replace(ROOT + '/', ''), `(${(statSync(join(out, name)).size / 1024).toFixed(1)} KB)`);
     } else if (name === 'errors' && Array.isArray(val)) { if (val.length) { failed = true; for (const e of val) console.log('FRAME ERROR', e); } }
@@ -102,17 +105,51 @@ function saveCache(name: string, d: any) {
   writeFileSync(join(CACHE, name + '.json'), JSON.stringify(d));
 }
 
+/**
+ * Publish a checked bake without ever leaving the game with frames that do not match their image: every image
+ * is written under a NEW name carrying a hash of its pixels ('unit-mite.webp' -> 'unit-mite-3k9x2a1b.webp'), the
+ * data is pointed at the new names, src/rpg/art/world.ts is rewritten, and only then are images that no data
+ * refers to any more removed. A bake with a frame error writes nothing at all.
+ */
+function publish(cacheName: string, files: Record<string, string>, d: any) {
+  if (failed) { console.log(`NOT PUBLISHED: ${cacheName} had errors; the live files and data are unchanged`); return; }
+  let json = JSON.stringify(d);
+  for (const [path, url] of Object.entries(files)) {
+    const png = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+    const h = (BigInt.asUintN(64, BigInt(Bun.hash(png))) % 2821109907456n).toString(36).padStart(8, '0');
+    const m = path.match(/^public\/(art\/rpg\/world\/)(.+?)((\.shadow)?\.webp)$/);
+    if (!m) throw new Error('unexpected output path ' + path);
+    const img = `${m[1]}${m[2]}-${h}${m[3]}`;
+    writeDataUrl(join(ROOT, 'public', img), url);
+    console.log('wrote public/' + img, `(${(statSync(join(ROOT, 'public', img)).size / 1024).toFixed(1)} KB)`);
+    json = json.split(JSON.stringify(m[1] + m[2] + m[3])).join(JSON.stringify(img));
+  }
+  saveCache(cacheName, JSON.parse(json));
+  data();
+  // remove images no cache refers to (only this folder's own images)
+  const used = new Set<string>();
+  for (const f of readdirSync(CACHE).filter((x) => x.endsWith('.json'))) {
+    const c = JSON.parse(readFileSync(join(CACHE, f), 'utf8'));
+    for (const k of ['image', 'shadowImage']) if (c[k]) used.add(c[k].split('/').pop());
+    if (c.front?.image) used.add(c.front.image.split('/').pop());
+  }
+  const dir = join(ROOT, 'public/art/rpg/world');
+  for (const f of readdirSync(dir)) if (f.endsWith('.webp') && !used.has(f)) { unlinkSync(join(dir, f)); console.log('removed stale', f); }
+}
+
 // ---------------------------------------------------------------- src/rpg/art/world.ts
 function data() {
   const read = (n: string) => existsSync(join(CACHE, n + '.json')) ? JSON.parse(readFileSync(join(CACHE, n + '.json'), 'utf8')) : null;
-  const board = read('board');
+  const choice = read('choice')?.board ?? 'garden';
+  const garden = read('board'), dark = read('board-dark');
+  const board = choice === 'dark' && dark ? dark : garden;
   const units: Record<string, any> = {};
   for (const k of KINDS) { const u = read('unit-' + k); if (u) units[k] = u; }
   const boss = read('boss');
   // bake times stay in the cache only (the README reports them)
   for (const e of [board, boss, ...Object.values(units)]) if (e) delete e.seconds;
   // bytes from the files on disk
-  if (board) { board.bytes = size(board.image); if (board.front) board.front.bytes = size(board.front.image); }
+  for (const b of [garden, dark]) if (b) { delete b.seconds; b.bytes = size(b.image); if (b.front) b.front.bytes = size(b.front.image); }
   for (const u of [...Object.values(units), ...(boss ? [boss] : [])]) { u.bytes = size(u.image); u.shadowBytes = size(u.shadowImage); }
   const complete = board && boss && KINDS.every((k) => units[k]);
   let total = 0;
@@ -185,8 +222,13 @@ export interface WorldArt {
   bytes: number;
 }
 
-${complete ? '' : '// INCOMPLETE BAKE: board, every unit kind and the boss are required; WORLD_ART stays null until then.\n'}export const WORLD_ART: WorldArt | null = ${complete ? `{
-  board: ${j(board)},
+${complete ? '' : '// INCOMPLETE BAKE: board, every unit kind and the boss are required; WORLD_ART stays null until then.\n'}/** The first board: the old Future age's garden city at 156 px/tile (art/rpg/world/greenwood.js). */
+export const WORLD_BOARD_GARDEN: WorldBoard | null = ${j(garden)};
+/** The dark industrial board in the towers' look (art/rpg/world/foundry.js), same map; null until baked. */
+export const WORLD_BOARD_DARK: WorldBoard | null = ${j(dark)};
+
+export const WORLD_ART: WorldArt | null = ${complete ? `{
+  board: ${board === dark ? 'WORLD_BOARD_DARK!' : 'WORLD_BOARD_GARDEN!'},
   units: {
 ${unitLines}
   },
@@ -206,8 +248,8 @@ async function main() {
     if (cmd === 'run') {
       const [, mod, fn, a] = pos;
       await run(mod, fn, a ? JSON.parse(a) : {}, flagVal('--out', SCRATCH)!);
-    } else if (cmd === 'board') {
-      const r = await run('/art/rpg/world/board.js', 'bakeBoard', { ppt: Number(flagVal('--ppt', '156')) }, ROOT);
+    } else if (cmd === 'board' || cmd === 'board-dark') {
+      const r = await run('/art/rpg/world/board.js', 'bakeBoard', { ppt: Number(flagVal('--ppt', '156')), style: cmd === 'board' ? 'garden' : 'dark' }, ROOT, true);
       for (const w of JSON.parse(r.warnings || '[]')) console.log('WARNING', w);
       if (!failed) {
         // the lane and tiles as the old game has them
@@ -221,18 +263,19 @@ async function main() {
           if (isLane) lane.push([c, row]); else if (!isSc) buildable.push([c, row]);
         }
         Object.assign(d, { cols: cfg.COLS, rows: cfg.ROWS, waypoints: cfg.WAYPOINTS, lane, scenery, buildable });
-        saveCache('board', { ...d, seconds: r.seconds });
+        publish(cmd, r.files, { ...d, seconds: r.seconds });
       }
-      data();
     } else if (cmd === 'unit' || cmd === 'boss') {
       const kind = cmd === 'boss' ? 'boss' : pos[1];
       if (cmd === 'unit' && !KINDS.includes(kind)) throw new Error('unit kinds: ' + KINDS.join(' '));
       const arg: any = { kind, ppt: Number(flagVal('--ppt', '234')) };
       if (flagVal('--ss')) arg.ss = Number(flagVal('--ss'));
-      const r = await run('/art/rpg/world/bakeunits.js', 'bakeKind', arg, ROOT);
-      if (!failed) saveCache(cmd === 'boss' ? 'boss' : 'unit-' + kind, { ...JSON.parse(r.data), seconds: r.seconds });
-      data();
+      const r = await run('/art/rpg/world/bakeunits.js', 'bakeKind', arg, ROOT, true);
+      publish(cmd === 'boss' ? 'boss' : 'unit-' + kind, r.files, { ...JSON.parse(r.data || '{}'), seconds: r.seconds });
     } else if (cmd === 'data') {
+      // --board dark | garden: which board WORLD_ART uses (kept in .cache/choice.json for later bakes)
+      const b = flagVal('--board');
+      if (b) { if (!['dark', 'garden'].includes(b)) throw new Error('--board dark | garden'); saveCache('choice', { board: b }); }
       data();
     } else if (cmd === 'review') {
       await run('/art/rpg/world/review.js', 'review', {}, flagVal('--out', SCRATCH)!);

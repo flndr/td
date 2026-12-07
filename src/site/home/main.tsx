@@ -4,8 +4,8 @@
 // site ships no tower art), and screenshots of the game in src/site/assets/rpg/.
 //   hero      what the game is, the way in, a late board in a phone
 //   sign      the "work in progress" plate (wip.tsx): what is in, what still moves
-//   weapons   the six weapons; a tap on a specialization shows that tower
-//   growth    how one tower grows: levels, a specialization, a second weapon, a synergy
+//   weapons   the six weapons; a tap on a form shows that tower and what it does
+//   growth    how one tower grows: four lanes, a form, its upgrades, a second weapon's one addition, a synergy
 //   run       what a run is like: bosses, the damage meter, copying a build
 //   status    where the game stands, and the earlier games as a footnote
 import { render } from 'preact';
@@ -20,8 +20,8 @@ import boardShot from '../assets/rpg/board.webp';
 import bossShot from '../assets/rpg/boss.webp';
 import meterShot from '../assets/rpg/meter.webp';
 import panelShot from '../assets/rpg/panel.webp';
-import treeShot from '../assets/rpg/tree.webp';
-import towerShot from '../assets/rpg/tower.webp';
+import buildShot from '../assets/rpg/build.webp';
+import formShot from '../assets/rpg/form.webp';
 
 const ROOT = './';
 const BOOK = ROOT + 'book/';
@@ -30,9 +30,8 @@ const SPECS = RPG.weapons.reduce((n, w) => n + w.specs.length, 0);
 const words = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** What each specialization is best at: the one thing here that is not in the game's data. It is what the bots
- *  measured in the second round on every weapon (concept/docs/TOWER_RPG_ROUND2.md and the owners' reports); a
- *  specialization missing here simply shows no label. Keys: '<weapon>/<path id>'. */
+/** What each form is best against, for a weapon whose data does not say it yet (the data's own `best` wins
+ *  where it is there). Keys: '<weapon>/<path id>'. */
 const BEST: Record<string, string> = {
   'gunner/rapid': 'crowds', 'gunner/heavy': 'armour', 'gunner/precision': 'bosses, range',
   'cannon/heavy': 'armour, bosses', 'cannon/cluster': 'crowds', 'cannon/siege': 'distance',
@@ -55,8 +54,8 @@ function Hero() {
           <span class="hero-kick">Tower RPG · plays in the browser</span>
           <h1 class="hero-h">Every tower is a build</h1>
           <p class="hero-pitch">
-            A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, a skill tree for each,
-            a second weapon on top, and keystones that turn a gun into a monster. Then you see how many waves it holds.
+            A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, the same {words(RPG.lanes.length)} lanes
+            to push on every one, a form to choose, a second weapon on top. Then you see how many waves it holds.
           </p>
           <div class="hero-cta">
             <a class="s-btn primary big" href={GAME}>Play</a>
@@ -64,9 +63,9 @@ function Hero() {
           </div>
           <ul class="hero-nums" aria-label="The game in numbers">
             <li><b class="s-num">{RPG.weapons.length}</b><span>weapons</span></li>
-            <li><b class="s-num">{SPECS}</b><span>specializations</span></li>
+            <li><b class="s-num">{SPECS}</b><span>forms</span></li>
             <li><b class="s-num">{RPG.pairings}</b><span>pairings</span></li>
-            <li><b class="s-num">{RPG.nodes}</b><span>skill nodes</span></li>
+            <li><b class="s-num">{R.levelCap}</b><span>levels</span></li>
           </ul>
         </div>
         <Phone class="hero-ph" src={boardShot} alt="The game on a phone: a board of level 40 towers firing beams, lightning and shells at a boss and its swarm at wave 101." />
@@ -84,13 +83,13 @@ function WeaponCard({ w }: { w: SiteWeapon }) {
         <Tower k={`${w.id}/${spec ?? 'plain'}`} label={shown ? `${w.name}, specialized as ${shown.name}` : w.name} />
       </div>
       <h3 class="wp-n">{w.name}{shown && <em>{shown.name}</em>}</h3>
-      <p class="wp-l">{w.line}</p>
-      <ul class="wp-specs" aria-label={`${w.name}: specializations`}>
+      <p class="wp-l">{shown?.line ?? w.line}{shown?.price && <span class="wp-price">{shown.price}</span>}</p>
+      <ul class="wp-specs" aria-label={`${w.name}: forms`}>
         {w.specs.map((s) => (
           <li key={s.id}>
             <button type="button" class={spec === s.id ? 'on' : ''} aria-pressed={spec === s.id} onClick={() => setSpec(spec === s.id ? null : s.id)}>
               <b>{s.name}</b>
-              {BEST[`${w.id}/${s.id}`] && <span>{BEST[`${w.id}/${s.id}`]}</span>}
+              {(s.best ?? BEST[`${w.id}/${s.id}`]) && <span>{(s.best ?? BEST[`${w.id}/${s.id}`]).toLowerCase()}</span>}
             </button>
           </li>
         ))}
@@ -104,10 +103,10 @@ function Weapons() {
     <section class="s-sec" id="weapons">
       <div class="s-wrap">
         <span class="s-kick">The weapons</span>
-        <h2 class="s-h2">{cap(words(RPG.weapons.length))} weapons, {SPECS} specializations</h2>
+        <h2 class="s-h2">{cap(words(RPG.weapons.length))} weapons, {SPECS} forms</h2>
         <p class="s-lead">
-          Every tower carries one weapon for good. From level {R.keystoneLevel} a keystone turns it into one of three forms, each best at something
-          else. Tap a form to see the tower it becomes.
+          Every tower carries one weapon for good. At level {R.keystoneLevel} you choose one of its three forms, each best against something
+          else. Tap a form to see the tower it becomes and what it does.
         </p>
         <div class="wp-grid">
           {RPG.weapons.map((w) => <WeaponCard key={w.id} w={w} />)}
@@ -117,38 +116,69 @@ function Weapons() {
   );
 }
 
+const LANE_WORDS: Record<string, [string, string]> = {
+  speed: ['Speed', 'fire rate'], power: ['Power', 'damage'], reach: ['Reach', 'range'], spread: ['Spread', 'hits more enemies'],
+};
+/** How full each lane is drawn in the picture of the four lanes (an example tower, not data). */
+const LANE_FILL = [7, 10, 2, 4];
+
 function Growth() {
   const g = RPG.weapons.find((w) => w.id === 'gunner') ?? RPG.weapons[0];
-  const first = g.specs[0];
-  const hw = Object.keys(RPG.portraits).find((k) => k.startsWith(`${g.id}/${first.id}+`));
-  const steps: { n: string; h: string; p: string }[] = [
-    { n: `Level 1 to ${R.levelCap}`, h: 'It levels by fighting', p: `A tower earns experience from the damage it deals, and gold can train it. Every level gives ${words(R.pointsPerLevel)} skill point${R.pointsPerLevel === 1 ? '' : 's'} for its tree.` },
-    { n: `Level ${R.gatewayLevel}`, h: 'A second weapon', p: `Any of the other ${words(RPG.weapons.length - 1)} weapons can be fitted as a second mastery: ${RPG.pairings} pairings, each with its own nodes, and the tower grows the hardware to show it.` },
-    { n: `Level ${R.keystoneLevel}`, h: 'A specialization', p: 'The keystone at the end of a branch changes how the weapon fires, at a price the tree states as a number.' },
-    { n: `Level ${R.hybridKeystoneLevel}`, h: 'A synergy', p: 'A hybrid keystone lets the two weapons work as one attack. A specialist and a hybrid are both strong, in different ways.' },
-  ];
+  const sh = RPG.shape;
+  const ups = g.specs[0]?.upgrades ?? [];
+  const examples = ['gunner+missile', 'railgun+cannon', 'beam+arc'].map((k) => RPG.pairNames[k]).filter(Boolean);
   return (
     <section class="s-sec grow" id="growth">
       <div class="s-wrap">
         <span class="s-kick">One tower</span>
-        <h2 class="s-h2">From a plain gun to your build</h2>
+        <h2 class="s-h2">Four lanes, one form, one addition</h2>
+        <p class="s-lead">
+          Nothing to read in the middle of a fight. Every tower grows the same way, and {R.levelCap} levels give {R.levelCap} points:
+          enough for about two full lanes, not for everything.
+        </p>
         <div class="grow-in">
           <div class="grow-l">
-            <ol class="grow-strip" aria-label={`A ${g.name} growing`}>
-              <li><Tower k={`${g.id}/plain`} label={g.name} /><span>{g.name}</span></li>
-              <li><Tower k={`${g.id}/${first.id}`} label={`${g.name} as ${first.name}`} /><span>{first.name}</span></li>
-              {hw && <li><Tower k={hw} label={`${first.name} with a second weapon's hardware`} /><span>with a second weapon</span></li>}
-            </ol>
-            <ol class="grow-steps">
-              {steps.map((s) => <li key={s.n}><em>{s.n}</em><b>{s.h}</b><p>{s.p}</p></li>)}
-            </ol>
+            <div class="gstep">
+              <em>From level 1</em>
+              <h3>The same four lanes on every tower</h3>
+              <div class="lanes" role="img" aria-label="Four lanes of ten steps each: Speed, Power, Reach and Spread">
+                {RPG.lanes.map((id, i) => (
+                  <div key={id} class={'lane l-' + id}>
+                    <b>{LANE_WORDS[id]?.[0] ?? id}</b><span>{LANE_WORDS[id]?.[1] ?? ''}</span>
+                    <i>{Array.from({ length: sh.laneSteps }, (_, k) => <u key={k} class={k < (LANE_FILL[i] ?? 0) ? 'on' : ''} />)}</i>
+                  </div>
+                ))}
+              </div>
+              <p>One tap, one step, {words(sh.laneSteps)} steps a lane. Spread is each weapon's own way to hit more enemies: {g.spread ? `on a ${g.name}, ${g.spread.charAt(0).toLowerCase() + g.spread.slice(1)}` : 'bullets bounce, blasts grow, lightning jumps further'}.</p>
+            </div>
+            <div class="gstep">
+              <em>Level {R.keystoneLevel}</em>
+              <h3>Choose a form, with its picture</h3>
+              <ol class="grow-strip" aria-label={`The three forms of the ${g.name}`}>
+                {g.specs.map((f) => <li key={f.id}><Tower k={`${g.id}/${f.id}`} label={f.name} /><span>{f.name}</span><small>{(f.best ?? BEST[`${g.id}/${f.id}`] ?? '').toLowerCase()}</small></li>)}
+              </ol>
+              <p>A free choice of three. You see the tower you will get, what it is best against and what it costs you, before you take it.{ups.length ? ` Each form then has ${words(ups.length)} upgrades of its own: the ${g.specs[0].name}'s are ${ups.join(', ')}.` : ''}</p>
+            </div>
+            <div class="gstep">
+              <em>Level {R.gatewayLevel}</em>
+              <h3>A second weapon adds one thing</h3>
+              <ul class="adds">
+                {RPG.weapons.map((w) => <li key={w.id}><b>{w.adds}</b><span>{w.name.split(' ')[0]}</span><p>{w.addsLine}</p></li>)}
+              </ul>
+              <p>The name says what you get{examples.length ? `: ${examples.join(', ')}` : ''}. One bar of {words(sh.secondLaneSteps)} steps makes it stronger.</p>
+            </div>
+            <div class="gstep">
+              <em>Level {R.hybridKeystoneLevel}</em>
+              <h3>Pick a synergy</h3>
+              <p>Every pairing offers {words(sh.synergies)}. You pick one, and it brings its own bar of {words(sh.barSteps)} steps. That is the whole tree.</p>
+            </div>
           </div>
           <div class="grow-r">
-            <Phone src={treeShot} alt="A Gunner's skill tree on the phone: three branches, Rapid Fire, Heavy Fire and Precision, with the Sniper keystone taken." />
-            <Phone src={towerShot} alt="A tower's page: a level 40 Sniper with the Railgun as its second weapon, its damage, fire rate and range." />
+            <Phone src={buildShot} alt="The Build screen of a Gatling with Homing Rounds: four lanes, its form, its upgrades, all on one screen." />
+            <Phone src={formShot} alt="Choosing a form: the Autocannon's picture, what it does, what it is best against, its price, and the tower's numbers before and after." />
           </div>
         </div>
-        <p class="grow-more"><a class="s-btn" href={BOOK}>Every tree and pairing in the design book</a></p>
+        <p class="grow-more"><a class="s-btn" href={BOOK}>Every form and pairing in the design book</a></p>
       </div>
     </section>
   );
@@ -160,8 +190,8 @@ function Run() {
       h: `A boss every ${RPG.boss.every} waves`, p: `It walks the whole lane under every tower's fire. If it gets through, the gate loses ${RPG.boss.gate} of its ${RPG.gate}, less by the health it lost, and the waves after it win that back.` },
     { src: meterShot, alt: 'The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.',
       h: 'See what a build really does', p: 'Every tower counts the damage it dealt in the fight: its own weapon, its second weapon, its keystones, and which mechanic did the work.' },
-    { src: panelShot, alt: 'A Sniper with Railgun hardware is selected in the middle of a boss fight: its range, its numbers, and its next skill one tap away.',
-      h: 'Twenty towers, a tap each', p: 'The star at the top jumps to the next tower with points, its panel offers the next skill of its branch, and a tower can copy the build of another one with the same weapon.' },
+    { src: panelShot, alt: 'A selected tower under the board: four lane buttons to spend a point with one tap, and a note that its form is ready.',
+      h: 'A point is one tap', p: 'Select a tower and its four lanes are right under the board. The star at the top jumps to the next tower with points, and a tower can copy the build of another one with the same weapon.' },
   ];
   return (
     <section class="s-sec run" id="run">
@@ -191,8 +221,8 @@ function Status() {
           <span class="s-kick">Where it stands</span>
           <h2 class="s-h2">Early, and playable</h2>
           <p class="s-lead">
-            The whole game runs in the browser and is made for a phone held upright; a run is saved on the device. Every tree, pairing and
-            keystone is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
+            The whole game runs in the browser and is made for a phone held upright; a run is saved on the device. Every lane, form,
+            pairing and synergy is in. The balance is still moving, and more of the second weapons' hardware is being drawn.
           </p>
           <div class="st-btns">
             <a class="s-btn primary big" href={GAME}>Play</a>

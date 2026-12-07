@@ -25,7 +25,7 @@ import { PAIRS } from './src/mastery/data/synergies';
 import { ITEMS, ITEM_RULES } from './src/mastery/data/items';
 import { MACHINE_ART } from './src/mastery/art';
 import { WEAPONS as RPG_WEAPONS, PAIRS as RPG_PAIRS, RULES as RPG_RULES } from './src/rpg/data';
-import { PATHS as RPG_PATHS, WEAPON_IDS as RPG_WEAPON_IDS } from './src/rpg/contract';
+import { LANES as RPG_LANES, PATHS as RPG_PATHS, SHAPE as RPG_SHAPE, WEAPON_IDS as RPG_WEAPON_IDS } from './src/rpg/contract';
 import { BOSS as RPG_BOSS, GATE as RPG_GATE, KINDS as RPG_KINDS } from './src/rpg/sim/rules';
 import { RPG_ART as RPG_PICS, towerPortrait as rpgPortrait } from './src/rpg/art';
 
@@ -182,9 +182,21 @@ function siteRpg(): Plugin {
       if (s !== rid) return null;
       const weapons = RPG_WEAPON_IDS.map((w) => {
         const W = RPG_WEAPONS[w];
+        const lane = (id: string) => W.primary.find((n) => n.role === 'lane' && n.lane === id);
         return {
-          id: w, name: W.name, line: W.line,
-          specs: RPG_PATHS[w].map((p) => ({ id: p.id, path: p.name, name: p.keystoneName })),
+          id: w, name: W.name, line: W.line, noun: W.noun,
+          // as a second weapon: the one word and the one sentence
+          adds: W.secondary.adds, addsLine: W.secondary.signature,
+          // what Spread means on this weapon: the lane's first step, as the data words it (null until converted)
+          spread: lane('spread')?.ranks[0]?.text ?? null,
+          specs: RPG_PATHS[w].map((p) => {
+            const k = W.primary.find((n) => n.id === `p:${w}/${p.keystone}`);
+            return {
+              id: p.id, path: p.name, name: p.keystoneName,
+              best: k?.best ?? null, line: k?.ranks[0]?.text ?? null, price: k?.tradeoff ?? null,
+              upgrades: W.primary.filter((n) => n.role === 'upgrade' && n.path === p.id).map((n) => n.name),
+            };
+          }),
           nodes: W.primary.length,
         };
       });
@@ -208,6 +220,9 @@ function siteRpg(): Plugin {
           hybridKeystoneLevel: RPG_RULES.hybridKeystoneLevel, gatewayLevel: RPG_RULES.gateway.level, gatewayCost: RPG_RULES.gateway.cost,
         },
         boss: { every: RPG_BOSS.every, gate: RPG_KINDS.boss.gate },
+        lanes: [...RPG_LANES], shape: RPG_SHAPE,
+        // every pairing's name, '<primary>+<secondary>' -> name
+        pairNames: Object.fromEntries(pairs.map((p) => [p!.id, p!.name])),
         gate: RPG_GATE,
       };
       return `export const RPG = ${JSON.stringify(data)};\n`;

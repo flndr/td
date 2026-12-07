@@ -10,7 +10,7 @@ import { Tower } from './tower';
 type State = 'in' | 'moving' | 'open';
 /** What stands where: 'in' (done, green), 'moving' (being worked on, amber, pulsing), 'open' (not checked yet). */
 const STATUS: { label: string; word: string; state: State }[] = [
-  { label: 'Trees, pairings, keystones', word: 'In', state: 'in' },
+  { label: 'Lanes, forms, pairings', word: 'In', state: 'in' },
   { label: 'Balance', word: 'Tuning', state: 'moving' },
   { label: 'Second-weapon hardware', word: 'Rendering', state: 'moving' },
   { label: 'On a real phone', word: 'Plays', state: 'in' },

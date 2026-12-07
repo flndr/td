@@ -334,7 +334,10 @@ Not started:
 - **Readme:** rewritten for the Tower RPG.
 - **Suggestions:** the one-tap suggestion now stays in the tower's branch and saves for its 2-point nodes, so a
   player who follows it specializes at level 12 to 13 with every weapon (before: Gunner and Arc at 18).
-- **Not published yet:** the site was verified from a clean clone at `5b3d865` (typecheck, 1522 tests, assembly
-  49 MB, landing page at three sizes, sub-pages, the game's play-through). Publishing means writing that hash on
-  the first line of `deploy/LIVE` and pushing; the session's safety check stopped the lead from doing that without
-  the owner's word. The live site still shows the machine game (`52440fb`).
+- **Published 2026-12-07, 09:11 UTC** on the owner's "Go": `deploy/LIVE` names `dbd0947` (verified from a clean
+  clone: typecheck, 1522 tests, assembly 49 MB, landing page and its work in progress plate at three sizes, the
+  sub-pages, the game's play-through). https://flndr.github.io/td/version.txt confirms it.
+- **Work in progress plate** (`src/site/home/wip.tsx`, `wip.css`): under the landing page's hero; its four status
+  lines are written by hand there. The README shows a still of the same component
+  (`src/site/assets/rpg/wip-sign.png`, made with `scripts/wip-sign.cjs` against a served `site-out/`): take it
+  again whenever the lines change. A deployment needs the owner's word each time.

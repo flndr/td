@@ -208,9 +208,14 @@ export const weakPoint = defineMechanic({
   },
 });
 
+/** Kill Order's scratch list (reused, never kept). */
+const FRONT: Foe[] = [];
+
 /**
- * Kill Order: "The tower aims at the enemy with the most health in range and deals it +{gunner.priority} damage."
- * Most health = health + shield. The bonus is the hit's amp (extra damage taken from this tower, under the core's
+ * Kill Order: "Of the {gunner.priorityPick} enemies in range nearest the gate, the tower aims at the one with the most
+ * health and deals it +{gunner.priority} damage." Nearest the gate = furthest along the lane (EnemyView.d).
+ * Round 2: it chose among all of the range, and a board of Snipers turned every gun on a boss while its horde walked
+ * through. Most health = health + shield. The bonus is the hit's amp (extra damage taken from this tower, under the core's
  * one cap) on hits of the tower's attacks on the enemy it aims at. With Fixation (gunner+beam) the tower keeps
  * a target it holds while it stays in range, as that keystone says.
  */
@@ -219,13 +224,22 @@ export const killOrder = defineMechanic({
   hooks: {
     aim(ctx, current) {
       const list = ctx.inRange();
-      let best: Foe | null = null, most = -1, keep = false;
+      const k = Math.max(1, ctx.stat('gunner.priorityPick'));
+      const front = FRONT;
+      front.length = 0;
+      let keep = false;
       for (const e of list) {
         if (e === current) keep = true;
-        const v = e.hp + e.shield;
-        if (v > most) { most = v; best = e; }
+        // the k enemies furthest along the lane (nearest the gate), kept sorted, furthest first
+        if (front.length < k || e.d > front[front.length - 1].d) {
+          let i = Math.min(front.length, k - 1);
+          if (front.length < k) front.push(e); else front[i] = e;
+          while (i > 0 && front[i - 1].d < front[i].d) { const t = front[i - 1]; front[i - 1] = front[i]; front[i] = t; i--; }
+        }
       }
       if (keep && current && ctx.has('gunner+beam.fixation')) return current;
+      let best: Foe | null = null, most = -1;
+      for (const e of front) { const v = e.hp + e.shield; if (v > most) { most = v; best = e; } }
       return best ?? undefined;
     },
     preHit(ctx, hit) {

@@ -33,6 +33,7 @@ const STATS: StatDef[] = [
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
   { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 40, conditional: true },
+  { id: 'gunner.priorityPick', label: 'Kill Order chooses among the first', base: 3, min: 1, integer: true, conditional: true },
   { id: 'gunner.spinGrace', label: 'Spin kept without a target', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
   { id: 'gunner.shredTime', label: 'Armour shred duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
   // Round 2: Stun Rounds, AP Rounds and the Gatling got an effect that shows where the old one did nothing.
@@ -96,8 +97,8 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'gunner.killOrder', name: 'Kill Order',
-    text: 'The tower aims at the enemy with the most health in range and deals it +{gunner.priority} damage.',
-    stats: ['gunner.priority'],
+    text: 'Of the {gunner.priorityPick} enemies in range nearest the gate, the tower aims at the one with the most health and deals it +{gunner.priority} damage.',
+    stats: ['gunner.priority', 'gunner.priorityPick'],
   },
   {
     id: 'gunner.steadyShot', name: 'Steady Shot',
@@ -262,7 +263,9 @@ const PRIMARY: NodeDef[] = [
   },
   {
     id: 'p:gunner/kill-order', kind: 'mechanic', name: 'Kill Order', glyph: 'mark', path: 'precision', col: 5, row: 5,
-    ranks: [{ text: 'Aims at the enemy with the most health in range and deals it +40% damage' }],
+    // Round 2: aiming at the most health in all of the range made a board of Snipers turn every gun on a boss
+    // while the horde that comes with it walked through (bosses every 10th wave); it now picks among the first 3.
+    ranks: [{ text: 'Of the 3 enemies nearest the gate in range, aims at the one with the most health and deals it +40% damage' }],
     cost: [2], requires: [{ node: 'p:gunner/weak-point' }], grants: ['gunner.killOrder'],
   },
   {

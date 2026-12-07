@@ -16,6 +16,11 @@ export const WEAPON_MODULES = {
 /** Secondary id -> module path (exports NAME and build(hp)). */
 export const SECONDARY_MODULES = {
   arc: './secondary/arc.js',
+  railgun: './secondary/railgun.js',
+  cannon: './secondary/cannon.js',
+  missile: './secondary/missile.js',
+  gunner: './secondary/gunner.js',
+  beam: './secondary/beam.js',
 };
 
 const cache = new Map();

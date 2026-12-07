@@ -46,19 +46,17 @@ export function rimBolts(r0, z, n, y, x = 0, r = 0.0055, a0 = 0.5) {
 /**
  * Euler angles that lay an R.drum (axis y, n sides) along +Z with a flat facet on top: [PI / 2, PI / n, 0].
  * three.js applies Euler XYZ as Rx * Ry * Rz, so the spin about the drum's own axis must be the y term; a z term
- * (the old [PI / 2, 0, PI / n]) tilts the axis PI / n off the barrel line. legacy = true reproduces that tilt for
- * heads that were approved and baked with it (Cannon jacket, Arc insulator discs) until they are re-baked.
+ * (the old [PI / 2, 0, PI / n]) tilts the axis PI / n off the barrel line. Every head uses this now (round 3 removed
+ * the last tilted parts: Cannon jacket, Arc insulators and drums, Seeker lens drum, Mass Driver hatches).
  */
-export function flatUp(n, legacy = false) { return legacy ? [Math.PI / 2, 0, Math.PI / n] : [Math.PI / 2, Math.PI / n, 0]; }
+export function flatUp(n) { return [Math.PI / 2, Math.PI / n, 0]; }
 /** A drum (faceted disc) along +Z from z, radius r, length l, centred on (x, y). rTop: radius at the far end. */
-export function zDrum(r, l, mat, z, x = 0, y = 0, n = 12, c = 0.006, rTop = r, legacyTilt = false) {
+export function zDrum(r, l, mat, z, x = 0, y = 0, n = 12, c = 0.006, rTop = r) {
   const d = R.drum(r, l, mat, n, c, rTop);
-  d.rotation.set(...flatUp(n, legacyTilt));
+  d.rotation.set(...flatUp(n));
   d.position.set(x, y, z);
   return d;
 }
-/** zDrum with the old tilt (the Arc heads as approved). */
-export function zDrumLegacy(r, l, mat, z, x = 0, y = 0, n = 12, c = 0.006, rTop = r) { return zDrum(r, l, mat, z, x, y, n, c, rTop, true); }
 
 /** Yoke: the turning drum that sits in the collar, with a row of small cyan lights on the front. Every head starts with it. */
 export function yoke(r = (COLLAR_R - 0.018) / HEAD_SCALE) {
@@ -364,13 +362,12 @@ export function breechCap(r, y, z) {
 }
 
 /** Octagonal armoured jacket around a barrel (z0 to z0 + l), circumradius r: bolted facets, dark end bands, light
- *  strips on the facets listed in o.strips (0 = top, 2 = right, 4 = bottom, 6 = left), bolts on o.bolts.
- *  o.legacyTilt: the Cannon's approved heads were baked with the drum tilted 22.5 degrees (see flatUp). */
+ *  strips on the facets listed in o.strips (0 = top, 2 = right, 4 = bottom, 6 = left), bolts on o.bolts. */
 export function jacket(r, z0, l, y, o = {}) {
   const M = R.mats();
   const g = K.group();
-  const d = R.drum(r, l, o.mat ?? M.plate2, 8, 0.014); d.rotation.set(...flatUp(8, o.legacyTilt)); d.position.set(0, y, z0); g.add(d);
-  for (const z of [z0 - 0.004, z0 + l - 0.018]) { const e = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); e.rotation.set(...flatUp(8, o.legacyTilt)); e.position.set(0, y, z); g.add(e); }
+  const d = R.drum(r, l, o.mat ?? M.plate2, 8, 0.014); d.rotation.set(...flatUp(8)); d.position.set(0, y, z0); g.add(d);
+  for (const z of [z0 - 0.004, z0 + l - 0.018]) { const e = R.drum(r + 0.008, 0.022, M.dark, 8, 0.005); e.rotation.set(...flatUp(8)); e.position.set(0, y, z); g.add(e); }
   const ap = r * Math.cos(Math.PI / 8);
   const strips = o.strips ?? [1, 7], bolts = o.bolts ?? [2, 3, 5, 6], col = o.color ?? 'orange';
   for (let k = 0; k < 8; k++) {
@@ -786,7 +783,7 @@ export function strut(a, b, r) {
 /**
  * Insulator stack along +Z: a dark core with n stacked faceted discs (light gunmetal, chamfered rims), a dark
  * spacer between them and a thin cyan glow ring in every other gap; heavy end flanges with bolts.
- * Returns the group; the stack runs from z0 to z0 + n * pitch. o: { shrink, legacyTilt (as zDrum) }.
+ * Returns the group; the stack runs from z0 to z0 + n * pitch. o: { shrink }.
  */
 export function insulatorZ(r, n, pitch, z0, x = 0, y = 0, o = {}) {
   const M = R.mats();
@@ -796,12 +793,12 @@ export function insulatorZ(r, n, pitch, z0, x = 0, y = 0, o = {}) {
   for (let i = 0; i < n; i++) {
     const rr = r * (o.shrink ? 1 - o.shrink * i / Math.max(1, n - 1) : 1);
     const z = z0 + i * pitch + pitch * 0.12;
-    g.add(zDrum(rr, pitch * 0.62, i % 2 ? M.plate2 : M.plate, z, x, y, 12, Math.min(0.008, pitch * 0.2), rr, o.legacyTilt));
+    g.add(zDrum(rr, pitch * 0.62, i % 2 ? M.plate2 : M.plate, z, x, y, 12, Math.min(0.008, pitch * 0.2), rr));
     if (i < n - 1 && i % 2 === 0) g.add(noSh(R.zRing(rr * 0.72, pitch * 0.22, z + pitch * 0.7, R.lit('cyan', 3.2), x, y, 16, 0.001)));
   }
   // flanges at both ends: dark octagonal plates with a ring of bolts
   for (const [z, s] of [[z0 - 0.022, 1], [z1, -1]]) {
-    g.add(zDrum(r * 1.12, 0.022, M.dark, z, x, y, 8, 0.006, r * 1.12, o.legacyTilt));
+    g.add(zDrum(r * 1.12, 0.022, M.dark, z, x, y, 8, 0.006, r * 1.12));
     for (let i = 0; i < 6; i++) {
       const a = (i + 0.5) / 6 * Math.PI * 2;
       g.add(R.onFace(R.bolt(0.0055), [x + Math.cos(a) * r * 0.9, y + Math.sin(a) * r * 0.9, s > 0 ? z0 : z1 + 0.022], [0, 0, s > 0 ? -1 : 1]));

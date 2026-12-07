@@ -11,10 +11,7 @@
 // weapon here is never a coil with a ball on top: prongs, tines, forks, insulator stacks, capacitor cans.
 // Each build() returns { head, muzzles, hp }: head = Group with its origin at the base's pivot, nose +Z.
 import * as R from '../kit.js';
-import { yoke, housing, cable, zDrumLegacy as zDrum, insulatorY, arcBolt, arcPair, prong, capCan as can, capBank, emitterBlock, sideCaps } from '../parts.js';
-import * as P from '../parts.js';
-/** Insulator stacks as approved and baked (discs tilted, see P.flatUp). Drop legacyTilt when the Arc is re-baked. */
-const insulatorZ = (r, n, pitch, z0, x, y, o = {}) => P.insulatorZ(r, n, pitch, z0, x, y, { ...o, legacyTilt: true });
+import { yoke, housing, cable, zDrum, insulatorZ, insulatorY, arcBolt, arcPair, prong, capCan as can, capBank, emitterBlock, sideCaps } from '../parts.js';
 import { COLLAR_R } from '../base.js';
 const { K, THREE } = R;
 

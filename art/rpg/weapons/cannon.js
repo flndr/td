@@ -11,10 +11,7 @@
 // Built on the Gunner's shared parts (yoke, housing, mantlet, cable): the same family, a different weapon.
 // Each build() returns { head, muzzles, hp }: head = Group with its origin at the base's pivot, nose +Z.
 import * as R from '../kit.js';
-import { yoke, housing, mantlet, cable, turned, ringBolts, rimBolts, litBand, recoilCylinder, shell, sleeveSpine, breechCap } from '../parts.js';
-import * as P from '../parts.js';
-/** The jacket as approved and baked (drum tilted 22.5 degrees; see P.flatUp). Drop legacyTilt when the Cannon is re-baked. */
-const jacket = (r, z0, l, y, o = {}) => P.jacket(r, z0, l, y, { ...o, legacyTilt: true });
+import { yoke, housing, mantlet, cable, turned, ringBolts, rimBolts, litBand, recoilCylinder, shell, sleeveSpine, breechCap, jacket } from '../parts.js';
 const { K, THREE } = R;
 
 /** Model scale of the Cannon's heads (applied by tower.js to the head and its hardware together). */

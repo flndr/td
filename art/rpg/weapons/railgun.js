@@ -10,7 +10,7 @@
 // Each build() returns { head, muzzles, hp }: head = Group with its origin at the base's pivot, nose +Z.
 // Built on the Gunner's shared parts (yoke, housing, cable) so the family reads as one machine.
 import * as R from '../kit.js';
-import { yoke, housing, cable, along, rail, railPair, breech, capBlock as capacitor, capCellUp as cell, strut } from '../parts.js';
+import { yoke, housing, cable, along, rail, railPair, breech, capBlock as capacitor, capCellUp as cell, strut, flatUp } from '../parts.js';
 import { COLLAR_R } from '../base.js';
 const { K } = R;
 
@@ -125,8 +125,8 @@ function mass() {
     const xs = sx * (cw / 2 + 0.001), n = [sx, 0, 0];
     head.add(R.onFace(R.inset(0.17, 0.16, M.plate2, { c: 0.03, d: 0.014 }), [xs, gy + 0.005, czm], n));
     // the hatch is built facing +Z (a faceted drum on its side, a raised steel boss, a big centre bolt) and turned onto the side
-    const hd = R.drum(0.055, 0.02, M.plate, 8, 0.006); hd.rotation.set(Math.PI / 2, 0, Math.PI / 8);
-    const hb = R.drum(0.03, 0.012, M.steel, 8, 0.004); hb.rotation.set(Math.PI / 2, 0, Math.PI / 8); hb.position.z = 0.018;
+    const hd = R.drum(0.055, 0.02, M.plate, 8, 0.006); hd.rotation.set(...flatUp(8));
+    const hb = R.drum(0.03, 0.012, M.steel, 8, 0.004); hb.rotation.set(...flatUp(8)); hb.position.z = 0.018;
     const hatch = K.group(hd, hb, K.at(R.bolt(0.012), 0, 0, 0.03));
     for (const sy of [-1, 1]) hatch.add(K.at(R.strip(0.05, 0.01, 'cyan', { depth: 0.006 }), 0, sy * 0.072, 0.003));
     head.add(R.onFace(hatch, [xs + sx * 0.012, gy + 0.005, czm], n));

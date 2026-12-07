@@ -10,7 +10,7 @@
 // the kit lacks (missile, launch tube socket, honeycomb cell, armoured pod, trunnion cradle, blast shield, radar)
 // are built here.
 import * as R from '../kit.js';
-import { yoke, cable, zLathe, finSet, warheadMat, missile, socket, pod, cradle, honeycomb, clamp, radar } from '../parts.js';
+import { yoke, cable, zLathe, finSet, warheadMat, missile, socket, pod, cradle, honeycomb, clamp, radar, flatUp } from '../parts.js';
 export { missile } from '../parts.js';
 const { K, THREE } = R;
 
@@ -196,7 +196,7 @@ function seeker() {
   const P = pod({ w: 0.22, h: 0.25, d: 0.42, z: -0.04, y0: 0.075, cheek: 0.035, hood: 0.02 });
   head.add(P.g);
   const ly = 0.2, lz = P.zf + 0.02;
-  { const d = R.drum(0.105, 0.05, M.plate2, 8, 0.012); d.rotation.set(Math.PI / 2, 0, Math.PI / 8); d.position.set(0, ly, lz - 0.02); head.add(d); }
+  { const d = R.drum(0.105, 0.05, M.plate2, 8, 0.012); d.rotation.set(...flatUp(8)); d.position.set(0, ly, lz - 0.02); head.add(d); }
   head.add(R.zRing(0.088, 0.04, lz + 0.02, M.dark, 0, ly, 24, 0.008));
   head.add(R.zRing(0.072, 0.016, lz + 0.055, M.steelLight, 0, ly, 24, 0.004));
   { const lens = R.zTube(0.064, lz + 0.03, lz + 0.062, R.lit('cyan', 3.4), 0, ly, 24); lens.userData.noShadow = true; head.add(lens); }

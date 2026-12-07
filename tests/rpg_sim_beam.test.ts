@@ -197,14 +197,15 @@ describe('Beam primary: heat and the lanes', () => {
     expect(after[0].amount).toBeLessThan(tick(t) * 1.03);
   });
 
-  test('Speed heats the beam up faster (beam.focusRate), not its tick rate; Power and Reach are damage and range', () => {
+  test('Speed makes the beam burn and heat up faster (damage and beam.focusRate), not tick faster; Power and Reach are damage and range', () => {
     const z = tower('beam', 30, null, []).t;       // the same level without lanes (levels add their own growth)
     const { f, t } = tower('beam', 30, null, [full(SPEED), full(POWER), full(REACH)]);
     close(S(t, 'beam.focusRate'), S(z, 'beam.focusRate') * (1 + modOf(SPEED, 'beam.focusRate', 'pct') / 100), 1e-6);
     close(S(t, 'rate'), S(z, 'rate'), 1e-6);
     // percentages add up: the level's own growth (a pct) and the lane's
     const pctOn = (stat: 'damage' | 'range', lane: string) => WEAPONS.beam.base[stat] * (S(z, stat) / WEAPONS.beam.base[stat] + modOf(lane, stat, 'pct') / 100);
-    close(S(t, 'damage'), pctOn('damage', POWER), 1e-6);
+    // the Speed lane's own damage multiplies with that (as fire rate does on the other weapons)
+    close(S(t, 'damage'), pctOn('damage', POWER) * modOf(SPEED, 'damage', 'mul'), 1e-6);
     close(S(t, 'range'), pctOn('range', REACH), 1e-6);
     still(f, 12);
     f.run(60);

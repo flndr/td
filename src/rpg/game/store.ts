@@ -6,7 +6,7 @@ import * as SIM from '../sim';
 import type { EventReader, FightApi, FightSave, Result, TowerView } from '../sim';
 import { createFight, loadFight } from '../sim';
 import type { NodeId, WeaponId } from '../contract';
-import { WEAPONS } from '../data';
+import { WEAPONS, RULES } from '../data';
 import { attachSound, ui } from './sound';
 
 /* ---------------------------------------------------------------- settings */
@@ -79,7 +79,12 @@ export const gateHit = signal(0);
 /* ---------------------------------------------------------------- the run */
 
 export interface TowerResult { id: number; weapon: WeaponId; level: number; build: string; dealt: number; kills: number }
-export interface RunResult { wave: number; time: number; kills: number; leaked: number; gold: number; towers: TowerResult[]; newBest?: boolean; prevBest?: number | null }
+export interface RunResult {
+  wave: number; time: number; kills: number; leaked: number; gold: number; towers: TowerResult[]; newBest?: boolean; prevBest?: number | null;
+  /** What was left unused when the gate fell (the end screen turns these into advice): skill points not spent,
+   *  towers old enough for a specialization that never took one, and gold in hand. */
+  left?: { points: number; unspecialized: number; gold: number };
+}
 
 export interface Run {
   fight: FightApi;
@@ -301,6 +306,11 @@ export function makeResult(f: FightApi, played: number): RunResult {
     wave: f.wave, time: played, kills: f.stats.kills, leaked: f.stats.leaked, gold: f.stats.goldEarned,
     towers: f.towers.map((t) => ({ id: t.id, weapon: t.weapon, level: t.level, build: towerBuildText(t), dealt: t.dealt, kills: t.kills }))
       .sort((a, b) => b.dealt - a.dealt),
+    left: {
+      points: f.towers.reduce((a, t) => a + Math.max(0, t.pointsFree), 0),
+      unspecialized: f.towers.filter((t) => t.level >= RULES.keystoneLevel && !t.sheet.spec).length,
+      gold: Math.floor(f.gold),
+    },
   };
 }
 

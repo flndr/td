@@ -10,8 +10,9 @@ import { OfferView } from './offer';
 import { ScreensOverlay } from './screens';
 import {
   bump, choosingHolds, closeQuick, done, hintOnce, markSpent, newRun, openQuick, quick, records, result, rev, run, say, screensOpen,
-  selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused,
+  selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
 } from './store';
+import { RULES } from '../data';
 import { suggest } from './suggest';
 import { buy as modelBuy, offer, sheet, statDef } from '../model';
 import type { NodeId, TowerBuild } from '../contract';
@@ -214,6 +215,18 @@ function ResultCard(): JSX.Element | null {
   return <ResultBody />;
 }
 
+/** What the player could do better next time, from what was left unused when the gate fell (at most two lines:
+ *  the specialization first, it is worth the most). */
+function advice(res: RunResult): string[] {
+  const l = res.left;
+  if (!l) return [];
+  const out: string[] = [];
+  if (l.unspecialized > 0) out.push(`${l.unspecialized} tower${l.unspecialized === 1 ? '' : 's'} never specialized. From level ${RULES.keystoneLevel} a keystone at the bottom of a tree multiplies a tower's power: follow one branch and save for it.`);
+  if (l.points >= 3) out.push(`${l.points} skill points were never spent. The star at the top right jumps to the next tower with points.`);
+  if (out.length < 2 && l.gold >= 500) out.push(`${big(l.gold)} gold was left. Train turns gold into tower levels.`);
+  return out.slice(0, 2);
+}
+
 function ResultBody(): JSX.Element {
   const res = result.value!;
   const own = useOwnTaps();
@@ -244,6 +257,7 @@ function ResultBody(): JSX.Element {
           {best && (
             <p class="rg-result-best">Best tower: <b>{wname(best.weapon)} Lv {best.level}</b>, {big(best.dealt)} damage</p>
           )}
+          {advice(res).map((x) => <p key={x} class="rg-result-tip">{x}</p>)}
           <ul class="rg-result-list">
             {res.towers.map((t) => (
               <li key={t.id}>

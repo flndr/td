@@ -233,3 +233,20 @@ Written by the pilot after converting the Gunner. Follow it in order; the Gunner
     `arc.jumpRange`, `arc.jumpShare`; Beam: `beam.lockTime`, `beam.lockPower`, `beam.lockKeep` (and its Lock code);
     Cannon: `cannon.payload`, `cannon.targets`, `cannon.radius` (no longer `cannon.fuse`); Missile:
     `missile.redirects`, `missile.seekReach`; Railgun: `railgun.passes`, `railgun.passLoss`.
+
+## The five conversions (the lead's rules on top of the guide)
+
+Cannon, Missile, Railgun, Arc and Beam are converted at the same time by five owners. Because of that:
+
+- An owner edits only `src/rpg/data/weapons/<w>.ts`, `src/rpg/sim/mechanics/<w>/**` and
+  `tests/rpg_sim_<w>.test.ts`. Never another weapon's file, the lint, the model, the core, the bots, the screens.
+- **Do not delete or rename any stat or mechanic of your own `secondary` in this round** (step 5 of the guide says
+  to delete the unused ones: not now). The other owners' pairings `x:<other>+<w>` read them while you work. Only
+  `secondary.nodes` (down to the gateway) and `secondary.paths` (empty) shrink. The lead removes what nobody
+  reads when all five are done; the lint's warning "nothing grants mechanic X" is expected until then.
+- In your own pairings `x:<w>+<s>` use the second weapon's stats and mechanics as you find them in its file. If
+  you need a change in another weapon's file, write it in your report and build without it.
+- Tests of yours that buy another weapon's old nodes (for example `p:gunner/fire-rate`, `s:gunner/*`) are yours to
+  rewrite against the new nodes (`p:gunner/speed`, the pairing's lane).
+- No balance campaigns. One `specialist` and one `hybrid` run on a board of your weapon show that it plays through;
+  the lead balances when all six are in.

@@ -12,9 +12,13 @@ export interface BoardView {
   draw(realSeconds: number): void;
   resize(): void;
   tileAt(clientX: number, clientY: number): { c: number; r: number } | null;
+  /** A point on the screen in board coordinates (tiles; may lie outside the board). */
+  pointAt(clientX: number, clientY: number): { x: number; y: number };
   towerAt(clientX: number, clientY: number): unknown;
   select(towerId: number | null): void;
   ghost(g: Ghost | null): void;
+  /** Light every free build pad without a ghost (a tower is being dragged and is not over the board yet). */
+  buildMarks?(on: boolean): void;
   quality(q: 'high' | 'low'): void;
   destroy(): void;
 }
@@ -153,8 +157,12 @@ function standIn(canvas: HTMLCanvasElement, fight: FightApi): BoardView {
     const c = Math.floor((cx - b.left - ox) / tile), r = Math.floor((cy - b.top - oy) / tile);
     return c >= 0 && r >= 0 && c < fight.cols && r < fight.rows ? { c, r } : null;
   };
+  const pointAt = (cx: number, cy: number) => {
+    const b = canvas.getBoundingClientRect();
+    return { x: (cx - b.left - ox) / tile, y: (cy - b.top - oy) / tile };
+  };
   return {
-    draw, resize, tileAt,
+    draw, resize, tileAt, pointAt,
     towerAt: (cx, cy) => { const t = tileAt(cx, cy); return t ? fight.towerAt(t.c, t.r) : null; },
     select: (id) => { sel = id; },
     ghost: (g) => { gh = g; },

@@ -9,7 +9,7 @@ import { WEAPON_IDS, type WeaponId } from '../contract';
 import type { TargetMode, TowerView } from '../sim';
 import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
-import { chooseWeapon, confirmGhost } from './board';
+import { abortDrag, beginDrag, chooseWeapon, confirmGhost, dropDrag, moveDrag } from './board';
 import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, short, wname, wshort } from './common';
 import { copySources, makeHost, openScreens } from './screens';
 import { copySummary, planCopy, runCopy } from '../ui/copy';
@@ -17,7 +17,7 @@ import { LaneIcon } from '../ui/build';
 import { readyChoice, shapeOf } from '../ui/shape';
 import type { NodeDef } from '../contract';
 import {
-  boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected,
+  boardFull, bump, cancelPlacing, done, drag, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected,
   toasts, type Toast,
 } from './store';
 
@@ -72,6 +72,14 @@ function TopBar(): JSX.Element {
   return <WaveBar />;
 }
 
+// A press on a weapon that moves further than this (pixels) is a drag: the tower comes off the tray and follows
+// the pointer (board.tsx beginDrag). A press that stays put is a tap, as before.
+const DRAG_START = 9;
+let press: { id: number; x: number; y: number; weapon: WeaponId; on: boolean } | null = null;
+/** True from the moment a press became a drag (or was refused as one) until its click arrives or the next press
+ *  begins: the click the browser sends when that press ends must not also choose the weapon. */
+let swallowClick = false;
+
 function Tray(): JSX.Element {
   void rev.value;
   const r = run!;
@@ -87,8 +95,39 @@ function Tray(): JSX.Element {
         return (
           <button key={w} type="button" class={`rg-wpn${on ? ' is-on' : ''}${poor ? ' is-poor' : ''}`} aria-pressed={on}
             aria-disabled={moving || f.over}
-            aria-label={`${wname(w)}, ${q.cost} gold${poor ? ', not enough gold' : ''}`}
+            aria-label={`${wname(w)}, ${q.cost} gold${poor ? ', not enough gold' : ''}. Tap to choose it, or drag it onto the board.`}
+            onPointerDown={(e) => {
+              if (e.button > 0 || f.over) return;
+              press = { id: e.pointerId, x: e.clientX, y: e.clientY, weapon: w, on: false };
+              swallowClick = false;
+              // a mouse reports its moves to whatever it is over: keep them coming here until the button is let go
+              try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* an old browser: touch works without it */ }
+            }}
+            onPointerMove={(e) => {
+              const p = press;
+              if (!p || p.id !== e.pointerId) return;
+              if (!p.on) {
+                if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < DRAG_START) return;
+                swallowClick = true;
+                if (!beginDrag(p.weapon, e.clientX, e.clientY, e.pointerType !== 'mouse')) { press = null; return; }
+                p.on = true;
+              }
+              moveDrag(e.clientX, e.clientY);
+            }}
+            onPointerUp={(e) => {
+              const p = press;
+              if (!p || p.id !== e.pointerId) return;
+              press = null;
+              if (p.on) dropDrag(e.clientX, e.clientY);
+            }}
+            onPointerCancel={(e) => {
+              const p = press;
+              if (!p || p.id !== e.pointerId) return;
+              press = null;
+              if (p.on) abortDrag();
+            }}
             onClick={() => {
+              if (swallowClick) { swallowClick = false; return; }
               if (f.over) return;
               if (moving) { say('Finish moving first: Move or Cancel.', 'info'); return; }
               chooseWeapon(w);
@@ -135,7 +174,7 @@ function WaveBar(): JSX.Element {
     // the first tower placed sends wave 1 (board.tsx confirmGhost)
     return (
       <div class="rg-bar">
-        {m ? <Msg t={m} /> : <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon: the free pads light up. Wave 1 comes when your first tower stands.</p>}
+        {m ? <Msg t={m} /> : <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Drag a weapon onto a lit pad. Wave 1 comes when your first tower stands.</p>}
       </div>
     );
   }
@@ -171,6 +210,15 @@ function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
   // what the weapon does gives way to the bar's own line as soon as that line says why not (a refused pad, gold)
   const m0 = useMsg();
   const m = m0 && !(m0.kind === 'weapon' && !ok) ? m0 : null;
+  // a tower in the hand: no buttons, only where it goes when the finger lets go
+  if (drag.value) {
+    const dl = !g ? 'Carry it to a lit pad. Let go here to put it back.' : ok ? 'Let go to place it here.' : line;
+    return (
+      <div class="rg-bar is-place is-drag">
+        <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok || !g ? '' : 'is-bad'}>{dl}</span></div>
+      </div>
+    );
+  }
   return (
     <div class="rg-bar is-place">
       {m ? <Msg t={m} /> : <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>}

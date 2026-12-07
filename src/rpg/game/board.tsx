@@ -13,9 +13,10 @@ import { FIGHT_RULES } from '../sim';
 import { atLeast1, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
-  banner, boardFull, bump, cancelPlacing, done, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
+  banner, boardFull, bump, cancelPlacing, done, drag, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
   saveRun, say, screensOpen, selectTower, selected, settings, userPaused,
 } from './store';
+import { Portrait } from '../ui/portrait';
 import { createView, towerIdOf, type BoardView } from './view';
 
 const baseRange = new Map<WeaponId, number>();
@@ -55,6 +56,109 @@ export function chooseWeapon(w: WeaponId): void {
   // what the weapon does, in the data's words, in the message line for a moment
   say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 4.5);
   bump();
+}
+
+/* ---------------------------------------------------------------- dragging a tower onto the board
+ * A weapon is dragged from the tray (dock.tsx): the tower follows the finger and stands where the finger lets go.
+ * A finger hides what is under it, so the tower is shown DRAG_LIFT pixels above the finger; a mouse pointer hides
+ * nothing. A point that is not on a free pad (the lane, a taken pad, just beside the board) takes the nearest free
+ * pad within SNAP tiles, so a drop does not need to be exact on a small screen. */
+
+/** Pixels the dragged tower stands above a finger. */
+export const DRAG_LIFT = 52;
+/** A point this far (in tiles) from a free pad's centre takes that pad. */
+const SNAP = 1.3;
+
+/** The pad a dragged tower would stand on with the pointer at (x, y), or null when the pointer is off the board
+ *  (or still over the tray: at or below `home`). */
+function dragTile(x: number, y: number, lift: number, home = Infinity): { c: number; r: number } | null {
+  const v = boardView, r = run;
+  if (!v || !r || y >= home) return null;
+  const f = r.fight;
+  const p = v.pointAt(x, y - lift);
+  // off the board (the dock, the HUD): no pad. Half a tile of margin, so that the edge rows are easy to reach.
+  if (p.x < -0.5 || p.y < -0.5 || p.x > f.cols + 0.5 || p.y > f.rows + 0.5) return null;
+  const free = (c: number, rr: number) => c >= 0 && rr >= 0 && c < f.cols && rr < f.rows && f.buildable(c, rr) && !f.towerAt(c, rr);
+  const c0 = Math.min(f.cols - 1, Math.max(0, Math.floor(p.x))), r0 = Math.min(f.rows - 1, Math.max(0, Math.floor(p.y)));
+  if (free(c0, r0)) return { c: c0, r: r0 };
+  let best: { c: number; r: number } | null = null, bd = SNAP * SNAP;
+  for (let rr = r0 - 2; rr <= r0 + 2; rr++) for (let c = c0 - 2; c <= c0 + 2; c++) {
+    if (!free(c, rr)) continue;
+    const d = (c + 0.5 - p.x) ** 2 + (rr + 0.5 - p.y) ** 2;
+    if (d < bd) { bd = d; best = { c, r: rr }; }
+  }
+  // no free pad near: the tile itself, shown as refused
+  return best ?? { c: c0, r: r0 };
+}
+
+function sameTile(a: { c: number; r: number } | null, b: { c: number; r: number } | null): boolean {
+  return a === b || (!!a && !!b && a.c === b.c && a.r === b.r);
+}
+
+/** Starts dragging a weapon from the tray. False (with the reason said) when a tower cannot be placed now. */
+export function beginDrag(w: WeaponId, x: number, y: number, touch: boolean): boolean {
+  const r = run;
+  if (!r || r.fight.over || screensOpen.value) return false;
+  if (mode.value.kind === 'move') { say('Finish moving first: Move or Cancel.', 'info'); return false; }
+  const q = r.fight.placeQuote();
+  if (!q.ok || !q.afford) { say(q.reason, 'bad'); ui('deny'); return false; }
+  const lift = touch ? DRAG_LIFT : 0;
+  // the board's bottom pads lie within the lift above the tray: while the finger is over the tray the tower is
+  // still "in the hand", not on those pads
+  const home = document.querySelector('.rg-tray')?.getBoundingClientRect().top ?? Infinity;
+  selected.value = null;
+  mode.value = { kind: 'place', weapon: w };
+  drag.value = { weapon: w, x, y, lift, home };
+  ghostTile.value = dragTile(x, y, lift, home);
+  bump();
+  return true;
+}
+
+/** The dragged tower follows the pointer. */
+export function moveDrag(x: number, y: number): void {
+  const d = drag.value;
+  if (!d) return;
+  drag.value = { ...d, x, y };
+  const t = dragTile(x, y, d.lift, d.home);
+  if (!sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); }
+}
+
+/** The pointer lets go: on a free pad the tower is placed; off the board nothing happens; elsewhere it says why not. */
+export function dropDrag(x: number, y: number): void {
+  const d = drag.value, r = run;
+  if (!d) return;
+  const t = r ? dragTile(x, y, d.lift, d.home) : null;
+  drag.value = null;
+  if (!r || !t) { cancelPlacing(); bump(); return; }
+  const f = r.fight;
+  ghostTile.value = t;
+  if (f.buildable(t.c, t.r) && !f.towerAt(t.c, t.r)) {
+    confirmGhost();
+    cancelPlacing();
+  } else {
+    cancelPlacing();
+    ui('deny');
+    say('Not there: drop it on a lit pad.', 'bad');
+  }
+  bump();
+}
+
+/** The drag ended without a drop (the browser took the touch away). */
+export function abortDrag(): void {
+  if (!drag.value) return;
+  cancelPlacing();
+  bump();
+}
+
+/** The dragged tower's picture at the finger while it is not over the board (over the board the renderer draws it). */
+function DragChip(): JSX.Element | null {
+  const d = drag.value;
+  if (!d || ghostTile.value) return null;
+  return (
+    <div class="rg-drag" style={{ left: `${d.x}px`, top: `${d.y - d.lift}px` }} aria-hidden="true">
+      <Portrait weapon={d.weapon} spec={null} secondary={null} class="rg-drag-pic" label="" />
+    </div>
+  );
 }
 
 /** The board's height is the short side on a phone; the renderer leaves half a tile empty above and below the
@@ -98,6 +202,8 @@ export function Board(): JSX.Element {
       const sel = selected.value;
       view.select(sel !== null && f.tower(sel) ? sel : null);
       view.ghost(ghost());
+      // a tower dragged from the tray that is not over the board yet: the free pads are lit all the same
+      view.buildMarks?.(drag.value !== null);
       if (settings.value.graphics !== quality) { quality = settings.value.graphics; view.quality(quality); }
       view.draw(dt);
       soundFrame();
@@ -125,21 +231,31 @@ export function Board(): JSX.Element {
     };
   }, []);
 
-  // ---- touch: a tap is a short press that hardly moved; a mouse hover moves the ghost while placing
-  const down = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
-  const onDown = (e: PointerEvent) => { down.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; };
+  // ---- touch: a tap is a short press that hardly moved; a mouse hover moves the ghost while placing; a finger
+  // that slides over the board while placing or moving carries the ghost with it (a look at ranges: letting go
+  // leaves the ghost there, and a tap on it or the bar's button confirms as before)
+  const down = useRef<{ x: number; y: number; t: number; id: number; slid: boolean } | null>(null);
+  const onDown = (e: PointerEvent) => { down.current = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, slid: false }; };
   const onMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse' || mode.value.kind === 'none' || !boardView) return;
-    const t = boardView.tileAt(e.clientX, e.clientY);
-    const g = ghostTile.value;
-    if (t && (!g || g.c !== t.c || g.r !== t.r)) ghostTile.value = t;
+    if (mode.value.kind === 'none' || !boardView) return;
+    if (e.pointerType === 'mouse') {
+      const t = boardView.tileAt(e.clientX, e.clientY);
+      if (t && !sameTile(t, ghostTile.value)) ghostTile.value = t;
+      return;
+    }
+    const d = down.current;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.slid && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 14) return;
+    d.slid = true;
+    const t = dragTile(e.clientX, e.clientY, DRAG_LIFT);
+    if (t && !sameTile(t, ghostTile.value)) { ghostTile.value = t; bump(); }
   };
   const onUp = (e: PointerEvent) => {
     const d = down.current;
     down.current = null;
     if (!d || d.id !== e.pointerId) return;
     // only a press that began on the board counts (a tap that closed a sheet began on the sheet)
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
+    if (d.slid || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
     tap(e.clientX, e.clientY, e.pointerType === 'mouse');
   };
 
@@ -153,6 +269,7 @@ export function Board(): JSX.Element {
       </div>
       <Dock />
       <Overlays.Top />
+      <DragChip />
     </div>
   );
 }

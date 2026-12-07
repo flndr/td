@@ -12,6 +12,8 @@ export interface BoardView {
   /** Fit the board into the canvas's CSS box at the device pixel ratio (up to 3), whole board visible, centred. */
   resize(): void;
   tileAt(clientX: number, clientY: number): { c: number; r: number } | null;
+  /** A point on the screen in board coordinates (tiles; may lie outside the board): for dragging a tower. */
+  pointAt(clientX: number, clientY: number): { x: number; y: number };
   /** A tower's id under the point (generous touch area), or null. */
   towerAt(clientX: number, clientY: number): number | null;
   /** Range ring, targeting line, the tower lifted out a little. */
@@ -37,6 +39,7 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     draw: (s) => v.draw(s),
     resize: () => v.resize(),
     tileAt: (x, y) => v.tileAt(x, y),
+    pointAt: (x, y) => v.pointAt(x, y),
     towerAt: (x, y) => v.towerAt(x, y),
     select: (id) => v.select(id),
     ghost: (g) => v.ghost(g),

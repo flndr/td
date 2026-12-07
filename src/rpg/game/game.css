@@ -117,6 +117,13 @@ p.rg-bar-t b { color: var(--gold); }
   border-radius: 10px; border: 1.5px solid var(--edge); background: linear-gradient(180deg, rgba(24, 37, 62, 0.9), rgba(12, 20, 36, 0.95)); min-width: 0;
 }
 .rg-wpn.is-on { border-color: var(--gold); box-shadow: 0 0 12px rgba(255, 201, 64, 0.35); }
+/* a weapon can be dragged off the tray onto the board: the browser must not take the touch for a scroll, a text
+   selection or a picture's own drag */
+.rg-wpn { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rg-wpn img { pointer-events: none; -webkit-user-drag: none; }
+/* the dragged tower at the finger while it is not over the board (there the board draws it on its pad) */
+.rg-drag { position: fixed; z-index: 60; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; display: grid; place-items: center; pointer-events: none; background: radial-gradient(circle, rgba(255, 201, 64, 0.28), rgba(255, 201, 64, 0) 70%); filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)); }
+.rg-drag-pic { width: 50px; height: auto; }
 /* not enough gold: the price turns red AND the picture dims (not colour alone) */
 .rg-wpn.is-poor .rg-wpn-c { color: var(--bad); text-decoration: line-through; }
 .rg-wpn.is-poor .rg-wpn-pic { opacity: 0.4; }

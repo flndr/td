@@ -51,6 +51,11 @@ export type Mode = { kind: 'none' } | { kind: 'place'; weapon: WeaponId } | { ki
 export const mode = signal<Mode>({ kind: 'none' });
 /** The tile the ghost stands on (placing or moving). */
 export const ghostTile = signal<{ c: number; r: number } | null>(null);
+/** A tower being dragged from the tray: the weapon, where the finger is, how far above the finger the tower is
+ *  shown (a finger hides what is under it; a mouse does not), and the tray's top edge on the screen (`home`: a
+ *  finger at or below it is still over the tray, and letting go there puts the tower back). Null when nothing is
+ *  dragged. */
+export const drag = signal<{ weapon: WeaponId; x: number; y: number; lift: number; home: number } | null>(null);
 /** The tower screens, full screen, for one tower. */
 export const screensOpen = signal<{ tower: number; start: 'tower' | 'build' } | null>(null);
 export const userPaused = signal(false);
@@ -158,6 +163,7 @@ export function choosingHolds(): boolean {
 export function cancelPlacing(): void {
   if (mode.value.kind !== 'none') mode.value = { kind: 'none' };
   ghostTile.value = null;
+  if (drag.value) drag.value = null;
   // the chosen weapon's line goes with it
   if (toasts.value.some((t) => t.kind === 'weapon')) toasts.value = toasts.value.filter((t) => t.kind !== 'weapon');
 }

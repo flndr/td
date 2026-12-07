@@ -159,6 +159,12 @@ export class View implements Cam {
     return [(px - this.ox) / this.S, (py - this.oy) / this.S];
   }
 
+  /** A point on the screen in board coordinates (tiles; may lie outside the board). */
+  pointAt(clientX: number, clientY: number): { x: number; y: number } {
+    const [x, y] = this.toBoard(clientX, clientY);
+    return { x, y };
+  }
+
   tileAt(clientX: number, clientY: number): { c: number; r: number } | null {
     const [x, y] = this.toBoard(clientX, clientY);
     const c = Math.floor(x), r = Math.floor(y);

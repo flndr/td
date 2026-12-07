@@ -314,6 +314,9 @@ export interface RunOpts {
   difficulty?: number;
   /** Place one extra tower (paid by the harness) when this wave is sent. */
   lateAt?: number;
+  /** Called after every tick with the fight and the milliseconds that tick took (fingerprints, profiling). The
+   *  observer must not change the fight. */
+  onStep?: (f: FightTest, ms: number) => void;
 }
 
 export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): BotResult {
@@ -362,7 +365,8 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   let ticks = 0;
   while (!f.over && f.wave <= maxWave) {
     for (let k = 0; k < 30 && !f.over; k++) {
-      f.step(); ticks++;
+      if (opts.onStep) { const s0 = performance.now(); f.step(); opts.onStep(f, performance.now() - s0); } else f.step();
+      ticks++;
       if (f.wave !== lastWave) { lastWave = f.wave; sample(); }
     }
     f.drainEvents();

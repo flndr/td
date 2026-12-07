@@ -55,7 +55,7 @@ export const RPG_ART: RpgArt = {
       "beam/plain": {"image":"art/rpg/portrait/beam/plain.webp","bytes":150708,"box":{"x":89,"y":417,"w":1175,"h":617}},
       "beam/plain+arc": {"image":"art/rpg/portrait/beam/plain+arc.webp","bytes":126622,"box":{"x":199,"y":320,"w":789,"h":668}},
       "beam/pulse": {"image":"art/rpg/portrait/beam/pulse.webp","bytes":164046,"box":{"x":64,"y":380,"w":1120,"h":630}},
-      "beam/sweep": {"image":"art/rpg/portrait/beam/sweep.webp","bytes":181014,"box":{"x":87,"y":442,"w":1018,"h":771}},
+      "beam/sweep": {"image":"art/rpg/portrait/beam/sweep.webp","bytes":163140,"box":{"x":87,"y":442,"w":1018,"h":771}},
       "cannon/cluster": {"image":"art/rpg/portrait/cannon/cluster.webp","bytes":176412,"box":{"x":150,"y":328,"w":1097,"h":807}},
       "cannon/heavy": {"image":"art/rpg/portrait/cannon/heavy.webp","bytes":144780,"box":{"x":67,"y":364,"w":1225,"h":695}},
       "cannon/heavy+arc": {"image":"art/rpg/portrait/cannon/heavy+arc.webp","bytes":71620,"box":{"x":284,"y":266,"w":852,"h":702}},

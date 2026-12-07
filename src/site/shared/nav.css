@@ -84,7 +84,6 @@ button.sn-link[aria-expanded='true'] .sn-caret { transform: rotate(180deg); }
 .sn a:focus-visible, .sn button:focus-visible, .sn-sheet a:focus-visible, .sn-sheet button:focus-visible { outline: 2px solid var(--sn-cyan); outline-offset: 2px; }
 
 @media (min-width: 760px) and (max-width: 999.98px) {
-  .sn-nm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sn-link { padding: 0 11px; }
 }
 @media (min-width: 760px) {

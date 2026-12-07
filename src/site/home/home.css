@@ -1,4 +1,4 @@
-/* Landing page: the Tower RPG. Phone first (it must work at 375 x 550); two columns from 900 px.
+/* Landing page: BFGs. Phone first (it must work at 375 x 550); two columns from 900 px.
    The game's own colours: cyan for a tower's weapon, purple for its second weapon, gold for keystones. */
 
 /* ---------- a tower's portrait (layers stacked, framed by its drawn box) ---------- */
@@ -27,7 +27,10 @@
 }
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding-top: 22px; padding-bottom: 30px; }
 .hero-kick { font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--s-cyan); }
-.hero-h { margin-top: 6px; font-size: clamp(34px, 10vw, 68px); font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--s-cream); line-height: 1.02; }
+.hero-h { margin-top: 6px; font-weight: 700; text-transform: uppercase; color: var(--s-cream); }
+/* the name as a wordmark, the claim under it */
+.hero-name { display: block; font-size: clamp(72px, 24vw, 132px); line-height: 0.92; letter-spacing: 0.04em; background: linear-gradient(180deg, #fff3cf 0%, #ffc940 55%, #d98a1e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px rgba(255, 201, 64, 0.28)); }
+.hero-h span { display: block; margin-top: 10px; font-size: clamp(20px, 5.6vw, 34px); letter-spacing: 0.05em; line-height: 1.08; }
 .hero-pitch { margin-top: 12px; font-size: 16px; line-height: 1.5; color: #c9d0dc; max-width: 540px; }
 .hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .hero-cta .s-btn.big { min-width: 150px; }
@@ -95,12 +98,7 @@
 .run-card p { grid-area: p; margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--s-muted); }
 
 /* ---------- status ---------- */
-.status-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .st-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.older { padding: 14px; border-radius: var(--s-radius); border: 1px solid var(--s-hair); background: #101724; align-self: start; }
-.older p { font-size: 14px; line-height: 1.5; color: var(--s-muted); }
-.older b { color: var(--s-text); }
-.older-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* ---------- footer ---------- */
 .foot-in { display: grid; gap: 8px; }
@@ -124,7 +122,6 @@
   .wp { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'pic' 'name' 'line' 'specs'; }
   .wp-n { margin-top: 10px; }
   .grow-in { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 36px; align-items: start; }
-  .status-in { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 36px; align-items: start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wp-specs button, .s-btn { transition: border-color 0.15s, background-color 0.15s; }

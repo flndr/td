@@ -1,9 +1,9 @@
 {
-  "name": "Age of Defense",
-  "short_name": "Age of Defense",
-  "description": "A tower defense for your phone with one tower: a machine you grow through a mastery tree, from the Industrial Age into the future.",
-  "id": "play/",
-  "start_url": "play/",
+  "name": "BFGs",
+  "short_name": "BFGs",
+  "description": "A tower defense for your phone in which every tower is a build: six weapons, four lanes, a form, a second weapon on top.",
+  "id": "rpg/",
+  "start_url": "rpg/",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -15,8 +15,6 @@
     { "src": "play/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Mastery tree", "url": "tree/" },
-    { "name": "Machine Lab", "url": "lab/" },
-    { "name": "Classic game", "url": "classic/" }
+    { "name": "Design book", "url": "book/" }
   ]
 }

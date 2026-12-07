@@ -1,4 +1,4 @@
-// Landing page (./): the Tower RPG. The weapons' names and lines, the specializations, the rules' numbers and the
+// Landing page (./): BFGs. The weapons' names and lines, the specializations, the rules' numbers and the
 // counts come from the game's data at build time (virtual:site-rpg, vite.site.config.ts); this file writes none
 // of them by hand. Pictures: the towers' own layered portraits, loaded from the game's folder (rpg/art/, the
 // site ships no tower art), and screenshots of the game in src/site/assets/rpg/.
@@ -7,7 +7,7 @@
 //   weapons   the six weapons; a tap on a form shows that tower and what it does
 //   growth    how one tower grows: four lanes, a form, its upgrades, a second weapon's one addition, a synergy
 //   run       what a run is like: bosses, the damage meter, copying a build
-//   status    where the game stands, and the earlier games as a footnote
+//   status    where the game stands
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import '../shared/site.css';
@@ -51,8 +51,8 @@ function Hero() {
     <header class="hero">
       <div class="s-wrap hero-in">
         <div class="hero-copy">
-          <span class="hero-kick">Tower RPG · plays in the browser</span>
-          <h1 class="hero-h">Every tower is a build</h1>
+          <span class="hero-kick">Tower defense · plays in the browser</span>
+          <h1 class="hero-h"><b class="hero-name">BFGs</b><span>Every tower is a build</span></h1>
           <p class="hero-pitch">
             A tower defense for your phone in which towers level up like characters. {cap(words(RPG.weapons.length))} weapons, the same {words(RPG.lanes.length)} lanes
             to push on every one, a form to choose, a second weapon on top. Then you see how many waves it holds.
@@ -216,7 +216,7 @@ function Run() {
 function Status() {
   return (
     <section class="s-sec status" id="status">
-      <div class="s-wrap status-in">
+      <div class="s-wrap">
         <div class="status-main">
           <span class="s-kick">Where it stands</span>
           <h2 class="s-h2">Early, and playable</h2>
@@ -229,10 +229,6 @@ function Status() {
             <a class="s-btn" href={BOOK}>Design book</a>
           </div>
         </div>
-        <aside class="older" aria-label="Earlier versions">
-          <p><b>Earlier versions.</b> Before the Tower RPG this was a game about one machine and its mastery tree, and before that a game of eight tower types and six ages. Both stay playable.</p>
-          <p class="older-links"><a class="s-btn" href={ROOT + 'play/'}>The machine game</a><a class="s-btn" href={ROOT + 'classic/'}>The classic game</a></p>
-        </aside>
       </div>
     </section>
   );
@@ -243,9 +239,9 @@ function Footer() {
   return (
     <footer class="s-foot">
       <div class="s-wrap foot-in">
-        <p><b>Age of Defense</b>. A tower RPG for the browser.</p>
+        <p><b>BFGs</b>. Big guns, built by you. A tower defense for the browser.</p>
         <p class="foot-links">
-          <a href={GAME}>Play</a><a href={BOOK}>Design book</a><a href={ROOT + 'play/'}>Machine game</a><a href={ROOT + 'classic/'}>Classic game</a>
+          <a href={GAME}>Play</a><a href={BOOK}>Design book</a>
         </p>
         <p class="foot-build">This page reflects build <code>{b.commit}</code> of {b.date}.</p>
       </div>

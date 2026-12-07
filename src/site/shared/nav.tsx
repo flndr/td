@@ -8,14 +8,15 @@
 // page, "../" one level down (./machine/, ./tree/, ./lab/ ...). Every link is built from it, so the site works under
 // any sub-path (GitHub project pages).
 //
-// The site is about the Tower RPG: its design book and the game are the main links (siteLinks, `group`); the
-// earlier games and their pages sit in a second tier, "Earlier versions":
-//   main: Design book, Play (rpg/)      more: Machine game (play/), Machine, Masteries, Tree, Lab, Combinations,
-//   Enemies, Leaderboard, Classic
-// Phone: a slim sticky bar (mark, name, PLAY, menu button); the menu button opens a sheet from the bottom:
-// the main pages as large rows, the others as a compact grid under "More". It fits a 375 x 550 viewport.
-// From 760 px wide: a top bar with the main links inline, a "More" button with a small drop-down and PLAY;
-// the name beside the mark shows from 1000 px.
+// The site is about one game, BFGs: its design book and the game are the links (siteLinks, group 'main').
+// The earlier games (Age of Defense: the machine game and the classic game) and their pages are not part of the
+// site's menu any more. Their pages still use this menu, and ONLY there it also lists them (group 'more',
+// "Earlier versions"), so that they can be walked among themselves; the landing page, the design book's link and
+// the not-found page show nothing of them.
+//   main: Design book, Play (rpg/)      more, on the earlier pages only: Machine game (play/), Machine, Masteries,
+//   Tree, Lab, Combinations, Enemies, Leaderboard, Classic
+// Phone: a slim sticky bar (mark, name, PLAY, menu button); the menu button opens a sheet from the bottom with
+// the pages as large rows. It fits a 375 x 550 viewport. From 760 px wide: a top bar with the links inline and PLAY.
 //
 // For a page that is not a Preact site page (the Machine Lab, the tree, the catalogue built for the site):
 // mountSiteNav('lab', '../') puts the bar as the first element of <body>.
@@ -41,11 +42,10 @@ export function siteLinks(root: string): Item[] {
   const r = root.endsWith('/') ? root : root + '/';
   return [
     { id: 'home', label: 'Home', href: r, note: 'The front page', group: 'home' },
-    // the game the site is about: the Tower RPG (rpg/) and its design book (book/)
-    { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, trees and pairings', group: 'main' },
-    { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The Tower RPG', group: 'main' },
-    // the earlier games and their pages, kept as an archive (the machine game stays under play/, where its
-    // pages load their art from)
+    // the game the site is about: BFGs (rpg/) and its design book (book/)
+    { id: 'book', label: 'Design book', href: r + 'book/', note: 'Weapons, forms and pairings', group: 'main' },
+    { id: 'play', label: 'Play', href: r + 'rpg/', note: 'The game', group: 'main' },
+    // the earlier games and their pages: listed only on those pages themselves (SiteNav, `earlier`)
     { id: 'machinegame', label: 'Machine game', href: r + 'play/', note: 'The earlier game', group: 'more' },
     { id: 'machine', label: 'Machine', href: r + 'machine/', note: 'Its one tower and frames', group: 'more' },
     { id: 'masteries', label: 'Masteries', href: r + 'masteries/', note: 'Its eight lanes', group: 'more' },
@@ -95,8 +95,10 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
   const home = items.find((i) => i.group === 'home')!;
   const play = items.find((i) => i.id === 'play')!;
   const main = items.filter((i) => i.group === 'main' && i.id !== 'play');
-  const extra = items.filter((i) => i.group === 'more');
-  const inMore = extra.some((i) => i.id === page);
+  // the earlier games' pages are listed only when this IS one of them
+  const earlier = items.filter((i) => i.group === 'more');
+  const inMore = earlier.some((i) => i.id === page) || page === 'towers';
+  const extra = inMore ? earlier : [];
 
   useEffect(() => {
     if (!open) return;
@@ -130,26 +132,28 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
     <>
       <nav class="sn" aria-label="Site">
         <div class="sn-in">
-          <a class="sn-name" href={home.href} aria-current={cur('home')} aria-label="Age of Defense, home">
-            <GateMark /><span class="sn-nm">Age of Defense</span>
+          <a class="sn-name" href={home.href} aria-current={cur('home')} aria-label="BFGs, home">
+            <GateMark /><span class="sn-nm">BFGs</span>
           </a>
           <span class="sn-sp" />
           <ul class="sn-links">
             {main.map((i) => (
               <li key={i.id}><a class="sn-link" href={i.href} aria-current={cur(i.id)}>{i.label}</a></li>
             ))}
-            <li class="sn-more" ref={moreBox}>
-              <button type="button" class={'sn-link' + (inMore ? ' on' : '')} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(!more)}>
-                Earlier<Caret />
-              </button>
-              {more && (
-                <ul class="sn-drop">
-                  {extra.map((i) => (
-                    <li key={i.id}><a href={i.href} aria-current={cur(i.id)} onClick={() => setMore(false)}>{i.label}<small>{i.note}</small></a></li>
-                  ))}
-                </ul>
-              )}
-            </li>
+            {extra.length > 0 && (
+              <li class="sn-more" ref={moreBox}>
+                <button type="button" class={'sn-link' + (inMore ? ' on' : '')} aria-expanded={more} aria-haspopup="true" onClick={() => setMore(!more)}>
+                  Earlier<Caret />
+                </button>
+                {more && (
+                  <ul class="sn-drop">
+                    {extra.map((i) => (
+                      <li key={i.id}><a href={i.href} aria-current={cur(i.id)} onClick={() => setMore(false)}>{i.label}<small>{i.note}</small></a></li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
           </ul>
           <a class="sn-play" href={play.href} aria-current={cur('play')}>Play</a>
           <button ref={btn} class="sn-menu" type="button" aria-label="Menu" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -176,14 +180,16 @@ export function SiteNav({ page, root, fonts = true }: SiteNavProps) {
                 </li>
               ))}
             </ul>
-            <p class="sn-sub">Earlier versions</p>
-            <ul class="sn-grid">
-              {extra.map((i) => (
-                <li key={i.id}>
-                  <a class="sn-tile" href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>{i.label}</a>
-                </li>
-              ))}
-            </ul>
+            {extra.length > 0 && <p class="sn-sub">Earlier versions</p>}
+            {extra.length > 0 && (
+              <ul class="sn-grid">
+                {extra.map((i) => (
+                  <li key={i.id}>
+                    <a class="sn-tile" href={i.href} aria-current={cur(i.id)} onClick={() => setOpen(false)}>{i.label}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}

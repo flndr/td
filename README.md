@@ -1,4 +1,4 @@
-# Age of Defense
+# BFGs
 
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
@@ -11,6 +11,9 @@
 A tower defense game for the phone browser, built portrait-first for the iPhone, in which **every tower is a
 build**. Towers level up like characters, and every tower grows the same way: four lanes to push, a form to
 choose, a second weapon on top. Then you see how many waves it holds.
+
+The name is shooter players' old shorthand for the biggest gun in the game (it goes back to Doom's BFG; the B is
+for "big", the G for "gun"). Here every tower can become one. The name is the only thing borrowed.
 
 - **Six weapons.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for good.
 - **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
@@ -49,10 +52,13 @@ the hardware of the second weapons is still being drawn for some combinations. T
 | https://flndr.github.io/td/ | The landing page: the weapons, how a tower grows, what a run is like. |
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
 | https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, and the rules. It is built from the same data the game fights with. |
-| https://flndr.github.io/td/play/ and `machine/`, `masteries/`, `tree/`, `lab/`, `combinations/`, `enemies/`, `leaderboard/` | The earlier game about one machine and its mastery tree, with its pages. Kept as it was. |
-| https://flndr.github.io/td/classic/ | The first game: eight tower types and six ages. Kept as it was. |
 
 https://flndr.github.io/td/version.txt names the commit the site was built from.
+
+Two earlier games live in this repository too, under their old name Age of Defense: one about a single machine
+and its mastery tree (`play/` with `machine/`, `masteries/`, `tree/`, `lab/`, `combinations/`, `enemies/`,
+`leaderboard/`) and the first one with eight tower types and six ages (`classic/`). The site still serves them
+at those addresses, but nothing links to them any more.
 
 ## Running it locally
 
@@ -158,7 +164,7 @@ push, because the branch gets many work-in-progress commits.
 - The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
   levels and training, bosses, saving and continuing a run, the damage meter, copying a build.
 - The design book and the website, both generated from the game's data.
-- The earlier games, unchanged, under `play/` and `classic/`.
+- The earlier games (Age of Defense), unchanged, at `play/` and `classic/`; the site no longer links to them.
 
 **In progress:**
 - Balance. Bots and two playtests shaped the run. On boards played by a bot the 18 forms end between wave 112
@@ -173,7 +179,8 @@ measured there yet: the frame rate late in a long run.
 ## Originality
 
 Every design in the game is its own: the weapons and their forms, the lanes, the pairings, the
-towers, the enemies, the boss, the board and the interface. Nothing is copied from another game or film.
+towers, the enemies, the boss, the board and the interface. Nothing is copied from another game or film. The
+name alone is a nod: "BFG" is what shooter players have called the biggest gun since Doom.
 
 ## Licence
 

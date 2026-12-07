@@ -1,7 +1,7 @@
 // Assembles the complete website into site-out/ from its builds:
 //   dist-site/       (vite.site.config.ts: landing, machine, masteries, enemies, leaderboard,
 //                     towers pointer, 404)                                    ->  site-out/
-//   dist-rpggame/    (vite.rpggame.config.ts: the Tower RPG, the site's game) ->  site-out/rpg/
+//   dist-rpggame/    (vite.rpggame.config.ts: BFGs, the site's game)          ->  site-out/rpg/
 //   dist-rpgbook/    (vite.rpgbook.config.ts: its design book, one file)      ->  site-out/book/
 //   dist-play/       (vite.config.ts with VITE_MACHINES=1: the machine game)  ->  site-out/play/
 //   dist/            (vite.config.ts, no flag: the classic tower game)        ->  site-out/classic/
@@ -36,9 +36,9 @@ function run(cmd: string[], env: Record<string, string> = {}): void {
 /** The builds that become sub-folders: [from, to, its page, title, description]. */
 const PARTS: { from: string; to: string; page: string; title: string; description: string; required?: boolean }[] = [
   { from: 'dist-rpggame', to: 'rpg', page: 'index.html', required: true,
-    title: 'Play Age of Defense, the tower RPG', description: 'Six weapons, a skill tree for each, a second weapon and keystones: build your towers and hold the gate. Plays in the browser, made for a phone.' },
+    title: 'Play BFGs', description: 'Six weapons, four lanes to push, a form to choose and a second weapon on top: build your towers and hold the gate. Plays in the browser, made for a phone.' },
   { from: 'dist-rpgbook', to: 'book', page: 'index.html', required: true,
-    title: 'The design book · Age of Defense', description: 'Every weapon of the tower RPG with its trees, the thirty pairings with their synergies and keystones, the rules and example builds.' },
+    title: 'The design book · BFGs', description: 'Every weapon of BFGs with its lanes, forms and upgrades, the thirty pairings with their synergies, and the rules.' },
   { from: 'dist-play', to: 'play', page: 'index.html', required: true,
     title: 'Play Age of Defense (early preview)', description: 'The machine game, an early preview: place machines, grow each one through its mastery tree. Plays in the browser.' },
   { from: 'dist', to: 'classic', page: 'index.html', required: true,

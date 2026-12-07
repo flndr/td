@@ -39,8 +39,8 @@ function Title(): JSX.Element {
       <div class="rg-title-art" aria-hidden="true">
         {WEAPON_IDS.map((w) => <Portrait key={w} weapon={w} spec={null} secondary={null} class="rg-title-pic" />)}
       </div>
-      <h1 class="rg-logo">Age of Defense</h1>
-      <p class="rg-title-sub">Tower RPG</p>
+      <h1 class="rg-logo">BFGs</h1>
+      <p class="rg-title-sub">Every tower is a build</p>
       <Records />
       <div class="rg-title-btns">
         {hasSave.value && (

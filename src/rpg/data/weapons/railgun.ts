@@ -78,8 +78,8 @@ const PRIMARY: NodeDef[] = [
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => rk(`Fire rate +${6 * r}%`, pct('rate', 6 * r))),
-  lane('power', 'Power', 'damage', 2, (r) => rk(`Damage +${8 * r}%`, pct('damage', 8 * r))),
+  lane('speed', 'Speed', 'rate', 1, (r) => rk(`Fire rate +${10 * r}%`, pct('rate', 10 * r))),
+  lane('power', 'Power', 'damage', 2, (r) => rk(`Damage +${14 * r}%`, pct('damage', 14 * r))),
   lane('reach', 'Reach', 'range', 3, (r) => rk(`Range +${4 * r}%`, pct('range', 4 * r))),
   // Spread: from today's pierce (Overpenetration). Odd steps add an enemy, every step cuts the loss per enemy by 2%.
   lane('spread', 'Spread', 'pierce', 4, (r) => {

@@ -108,8 +108,8 @@ const PRIMARY: NodeDef[] = [
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${6 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 6 * r }] })),
-  lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${8 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 8 * r }] })),
+  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
+  lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: a bigger blast (today's Wide Blast, +10% a rank for 3 ranks, now +5% a step for 10).
   lane('spread', 'Spread', 'radius', 4, (r) => ({ text: `Blast radius +${5 * r}%`, mods: [{ stat: 'cannon.blastRadius', op: 'pct', value: 5 * r }] })),

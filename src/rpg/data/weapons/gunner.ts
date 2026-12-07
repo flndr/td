@@ -139,8 +139,8 @@ const PRIMARY: NodeDef[] = [
   },
 
   /* ---------- lanes ---------- */
-  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${6 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 6 * r }] })),
-  lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${8 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 8 * r }] })),
+  lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${10 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 10 * r }] })),
+  lane('power', 'Power', 'damage', 2, (r) => ({ text: `Damage +${14 * r}%`, mods: [{ stat: 'damage', op: 'pct', value: 14 * r }] })),
   lane('reach', 'Reach', 'range', 3, (r) => ({ text: `Range +${4 * r}%`, mods: [{ stat: 'range', op: 'pct', value: 4 * r }] })),
   // Spread: from today's Ricochet and Glancing Fire. Every step is a 10% chance more that a hit bounces on.
   { ...lane('spread', 'Spread', 'split', 4, (r) => ({ text: `${10 * r}% of hits bounce on to another enemy`, mods: [{ stat: 'gunner.bounce', op: 'add', value: 10 * r }] })), grants: ['gunner.bounce'] },

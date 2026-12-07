@@ -9,30 +9,36 @@
 ![A late fight on the phone: a board of level 40 towers fires beams, lightning and shells at a boss and its swarm at wave 101.](src/site/assets/rpg/hero-wide.webp)
 
 A tower defense game for the phone browser, built portrait-first for the iPhone, in which **every tower is a
-build**. Towers level up like characters: a weapon, a skill tree, a second weapon on top, and keystones that
-change how the tower fights. Then you see how many waves it holds.
+build**. Towers level up like characters, and every tower grows the same way: four lanes to push, a form to
+choose, a second weapon on top. Then you see how many waves it holds.
 
 - **Six weapons.** Gunner, Cannon, Missile Launcher, Railgun, Arc and Beam. A tower carries one for good.
-- **Levels and points.** A tower earns experience by fighting (gold can train it too), up to level 40, with one
-  skill point per level. A tree costs clearly more than 40 points, so every tower is a choice.
-- **Eighteen specializations.** From level 12 a keystone turns a weapon into one of three forms, each best at
-  something else: a Gunner becomes a crowd-spraying Gatling, an armour-breaking Autocannon or a boss-hunting
-  Sniper. Every keystone states its price as a number.
-- **A second weapon.** From level 8 any other weapon can be fitted as a second mastery: 30 pairings, each with
-  its own nodes and, from level 20, its own synergy keystones. The tower grows the hardware to show it.
+- **Four lanes, the same on every tower.** Speed (fire rate), Power (damage), Reach (range) and Spread (hits
+  more enemies, each weapon in its own way). Ten steps a lane, one point a step, one tap. A tower earns
+  experience by fighting (gold can train it too) up to level 40, with one point per level: enough for about
+  two full lanes, not for everything.
+- **Eighteen forms.** At level 12 you choose one of the weapon's three forms, and you see the tower you will
+  get before you take it: a Gunner becomes a crowd-spraying Gatling, an armour-breaking Autocannon or a
+  boss-hunting Sniper. Every form states what it is best against and its price, and has three upgrades of its
+  own.
+- **A second weapon adds one thing.** From level 8 any other weapon can be fitted, and its name says what it
+  adds: Rapid, Explosive, Homing, Piercing, Charged or Lock-on. That makes 30 pairings, named for what you get
+  (Homing Rounds, Explosive Slugs), each with a bar to strengthen it. At level 20 a pairing offers two
+  synergies; you pick one, and it brings its own bar. The tower grows the hardware to show it.
 - **A boss every ten waves.** It walks the whole lane under every tower's fire; if it gets through, it costs up
   to a quarter of the gate.
-- **Numbers you can trust.** Every node shows the tower's numbers before and after, and every tower counts the
-  damage it really dealt in the fight: its weapon, its second weapon, its keystones.
+- **Numbers you can trust.** Every choice shows the tower's numbers before and after, and every tower counts
+  the damage it really dealt in the fight: its weapon, its second weapon, its synergy.
 
-**Early and playable.** Every tree, pairing and keystone is in the game. The balance is still moving, and the
-hardware of the second weapons is still being drawn for some combinations. The direction is written down in
-[`concept/docs/VISION.md`](concept/docs/VISION.md), the design the owner asked for in
+**Early and playable.** Every lane, form, pairing and synergy is in the game. The balance is still moving, and
+the hardware of the second weapons is still being drawn for some combinations. The direction is written down in
+[`concept/docs/VISION.md`](concept/docs/VISION.md), the rules of the lanes in
+[`concept/docs/TOWER_RPG_LANES.md`](concept/docs/TOWER_RPG_LANES.md), the design the owner first asked for in
 [`concept/docs/TOWER_RPG_DESIGN.md`](concept/docs/TOWER_RPG_DESIGN.md).
 
 <p>
-  <img src="src/site/assets/rpg/tree.webp" width="240" alt="A Gunner's skill tree on the phone: three branches, Rapid Fire, Heavy Fire and Precision, with the Sniper keystone taken.">
-  <img src="src/site/assets/rpg/tower.webp" width="240" alt="A tower's page: a level 40 Sniper with the Railgun as its second weapon, with its damage, fire rate and range.">
+  <img src="src/site/assets/rpg/build.webp" width="240" alt="A tower's Build screen on the phone: the four lanes Speed, Power, Reach and Spread, its form and its upgrades, on one screen.">
+  <img src="src/site/assets/rpg/form.webp" width="240" alt="Choosing a form: the Autocannon's picture, what it does, what it is best against, its price, and the tower's numbers before and after.">
   <img src="src/site/assets/rpg/meter.webp" width="240" alt="The damage meter of an Arc tower: 93 percent from the Arc, 7 percent from its second weapon, and the mechanics that dealt it.">
 </p>
 
@@ -42,7 +48,7 @@ hardware of the second weapons is still being drawn for some combinations. The d
 |---|---|
 | https://flndr.github.io/td/ | The landing page: the weapons, how a tower grows, what a run is like. |
 | https://flndr.github.io/td/rpg/ | **The game.** One page, made for a phone held upright; a run is saved on the device. |
-| https://flndr.github.io/td/book/ | The design book: every weapon with its trees, the 30 pairings with their synergies and keystones, the rules and example builds. It is built from the same data the game fights with. |
+| https://flndr.github.io/td/book/ | The design book: every weapon with its lanes, forms and upgrades, the 30 pairings with their synergies, and the rules. It is built from the same data the game fights with. |
 | https://flndr.github.io/td/play/ and `machine/`, `masteries/`, `tree/`, `lab/`, `combinations/`, `enemies/`, `leaderboard/` | The earlier game about one machine and its mastery tree, with its pages. Kept as it was. |
 | https://flndr.github.io/td/classic/ | The first game: eight tower types and six ages. Kept as it was. |
 
@@ -99,23 +105,23 @@ engine, no server: the whole game is static files.
 
 | Where | What |
 |---|---|
-| `src/rpg/contract.ts` | The data contract everything shares: weapons, trees, nodes, pairings, stats, a tower's build and its sheet. |
-| `src/rpg/data/` | The game's content: `rules.ts` and one file per weapon (`weapons/<weapon>.ts`) with its tree, its tree as a second weapon and the five pairings it leads. Texts print their numbers from the stats, and a lint checks it. |
+| `src/rpg/contract.ts` | The data contract everything shares: weapons, lanes, forms, pairings, stats, a tower's build and its sheet. |
+| `src/rpg/data/` | The game's content: `rules.ts` and one file per weapon (`weapons/<weapon>.ts`) with its lanes, forms and upgrades, what it adds as a second weapon, and the five pairings it leads. Texts print their numbers from the stats, and a lint checks it. |
 | `src/rpg/model.ts`, `src/rpg/model/` | The rules engine: what a build is allowed to buy, the tower's sheet, and the before/after offer of every node. |
-| `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` and `waves.ts` for the run's curve, and `mechanics/<weapon>/` for every mechanic of the trees and pairings. Deterministic, no browser needed. |
+| `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` and `waves.ts` for the run's curve, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
 | `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
-| `src/rpg/ui/` | The tower's screens: its page, the trees, the choice of a second weapon, synergies, the damage meter, copying a build. |
+| `src/rpg/ui/` | The tower's screens: its page and its Build screen (lanes, forms with the tower's picture, upgrades, second weapon, synergy), the damage meter, copying a build. |
 | `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel, skill suggestions, pause, saving, the end of a run. |
 | `src/rpg/audio/` | Sound, synthesized in the browser (no sound files). |
 | `src/rpg/book/` | The design book, generated from the data. |
 | `art/rpg/`, `public/art/rpg/` | The art pipeline and its output (below). |
-| `src/site/`, `site/`, `scripts/site-assemble.ts` | The website. The landing page reads the weapons, the specializations and the rules' numbers from the game's data at build time. |
+| `src/site/`, `site/`, `scripts/site-assemble.ts` | The website. The landing page reads the weapons, their forms, what each adds as a second weapon and the rules' numbers from the game's data at build time. |
 | `concept/docs/` | Vision, design, the fight's rules, balance reports, playtests and the lead's notes. |
 | `src/` outside `rpg/` and `site/` | The earlier games (the machine game in `src/mastery/`, the classic game, the lab). |
 
 ### The art
 
-Every tower is a 3D model written in code (`art/rpg/`, three.js): a base, a head per weapon and specialization,
+Every tower is a 3D model written in code (`art/rpg/`, three.js): a base, a head per weapon and form,
 and a kit of hardware per second weapon that bolts onto any head. `art/rpg/bake.ts` renders them in a headless
 browser into sprite sheets for the board (16 facings, with shadows) and layered portraits for the tower page;
 `art/rpg/queue.ts` works through every combination and skips what is up to date. The board, the enemies and the
@@ -148,14 +154,14 @@ push, because the branch gets many work-in-progress commits.
 ## State of the project
 
 **What works:**
-- The whole game: six weapons, their trees, 18 specializations, 30 pairings with their synergy keystones,
+- The whole game: six weapons, four lanes, 18 forms with their upgrades, 30 pairings with two synergies each,
   levels and training, bosses, saving and continuing a run, the damage meter, copying a build.
 - The design book and the website, both generated from the game's data.
 - The earlier games, unchanged, under `play/` and `classic/`.
 
 **In progress:**
 - Balance. Bots and two playtests shaped the run; the weapons are within reach of each other, but a few
-  specializations end earlier than the rest and no board of the bots kills a late boss outright.
+  forms end earlier than the rest and no board of the bots kills a late boss outright.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.
 
@@ -164,7 +170,7 @@ measured there yet: the frame rate late in a long run.
 
 ## Originality
 
-Every design in the game is its own: the weapons and their specializations, the trees, the pairings, the
+Every design in the game is its own: the weapons and their forms, the lanes, the pairings, the
 towers, the enemies, the boss, the board and the interface. Nothing is copied from another game or film.
 
 ## Licence

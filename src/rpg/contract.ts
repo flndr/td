@@ -54,7 +54,7 @@ export const PATHS: Record<WeaponId, readonly { id: string; name: string; keysto
   arc: [
     { id: 'chain', name: 'Chaining', keystone: 'chain-lightning', keystoneName: 'Chain Lightning' },
     { id: 'voltage', name: 'Voltage', keystone: 'high-voltage', keystoneName: 'High Voltage' },
-    { id: 'network', name: 'Network', keystone: 'tesla-network', keystoneName: 'Tesla Network' },
+    { id: 'network', name: 'Network', keystone: 'tesla-network', keystoneName: 'Arc Network' },
   ],
   beam: [
     { id: 'focus', name: 'Focus', keystone: 'focused-laser', keystoneName: 'Focused Laser' },

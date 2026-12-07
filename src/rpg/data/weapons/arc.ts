@@ -112,7 +112,7 @@ const PRIMARY_MECHANICS = [
     stats: ['arc.sparkShare'],
   },
   {
-    id: 'arc.teslaNetwork', name: 'Tesla Network',
+    id: 'arc.teslaNetwork', name: 'Arc Network',
     text: 'Links no longer fade while both ends are in the tower\'s range. Each bolt joins its targets to the network, up to {arc.linkMax} links.',
     stats: ['arc.linkMax', 'arc.linkDamage'],
   },
@@ -270,7 +270,7 @@ const PRIMARY: NodeDef[] = [
     cost: [2, 2], requires: [{ node: 'p:arc/lingering-charge' }], grants: ['arc.deathSpark'],
   },
   {
-    id: 'p:arc/tesla-network', kind: 'keystone', name: 'Tesla Network', glyph: 'chain', path: 'network', col: 4.5, row: 6,
+    id: 'p:arc/tesla-network', kind: 'keystone', name: 'Arc Network', glyph: 'chain', path: 'network', col: 4.5, row: 6,
     ranks: [{
       text: 'Links last while both ends are in range; links at once +4, link damage +400 points. Fire rate -25%, damage -15%',
       mods: [

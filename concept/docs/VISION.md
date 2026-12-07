@@ -69,15 +69,16 @@ them; nobody works on them.
 | Question | Ruling |
 |---|---|
 | First roster | The six the document proposes: Gunner, Cannon, Missile, Railgun, Arc, Beam: 30 directional pairings. The other eight weapons are shown as "later". |
-| Points | One per level; level cap 40. A primary tree costs clearly more than 40, so even a specialist chooses. |
+| Points | One per level; level cap 40. Everything a tower can buy costs clearly more than 40 (the four lanes alone cost 40), so every tower chooses. |
 | Experience | A tower earns experience by fighting (its damage and kills). Gold builds towers and can also train a tower (buy experience), so gold always turns into power. |
-| Secondary mastery | Unlocked through a gateway node for 2 points from tower level 8. The gateway gives the pairing's inherited mechanic at once. |
-| Keystones | Primary specialization from level 12, hybrid keystones from level 20; one of each per tower. |
+| Second weapon | From tower level 8, for 2 points: it adds one thing to every attack (Rapid, Explosive, Homing, Piercing, Charged, Lock-on), with a bar of five steps. |
+| Forms and synergies | A form (free choice of three) from level 12; a synergy (one of the pairing's two) from level 20, with its own bar; one of each per tower. |
 | Reset | In the prototype a tower's points can be reset freely. The rule for the game is open. |
 | Setting | One science-fiction world. Until new boards and enemies exist, the old Future board and units stand in. |
 | Name | "Age of Defense" no longer fits a game without ages. The owner decides; nothing is renamed yet. |
 | Bosses (2026-12-07) | A boss every 10th wave whose health grows with the run (0.6 x its wave's health at wave 10, 5 x from wave 80); a boss that gets through costs 25 of the gate's 100, less by the health it lost. Reason: the second playtest found a walk from wave 30 to 110 and then a sudden end, and the bots showed that a board either kills a whole wave where it enters or drowns in it, so danger has to come in spikes. |
 | Suggestions (2026-12-07) | The one-tap suggestion follows one branch, saves for that branch's keystone and offers it: a player who only follows suggestions ends up specialized. |
+| Skill trees (2026-12-07, after the owner played) | The trees were too much to read in a hectic fight and towers felt alike. Rebuilt as `TOWER_RPG_LANES.md` says: four lanes that are the same on every tower (Speed, Power, Reach, Spread; ten steps each; 40 points do not fill them all), a free choice of one of three forms at level 12 shown as the tower's picture, three upgrades per form, a second weapon that adds one named thing with one bar, and one of two synergies with its own bar. Nothing is triggered by hand in the fight. The owner's decisions are quoted in that file. |
 | Tokens (2026-12-07) | The owner: "I dint want all my tokens wasted". Agents only where the work needs them; the lead integrates, tests and publishes itself. |
 
 ## How we get there

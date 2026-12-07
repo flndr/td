@@ -80,6 +80,7 @@ them; nobody works on them.
 | Suggestions (2026-12-07) | The one-tap suggestion follows one branch, saves for that branch's keystone and offers it: a player who only follows suggestions ends up specialized. |
 | Skill trees (2026-12-07, after the owner played) | The trees were too much to read in a hectic fight and towers felt alike. Rebuilt as `TOWER_RPG_LANES.md` says: four lanes that are the same on every tower (Speed, Power, Reach, Spread; ten steps each; 40 points do not fill them all), a free choice of one of three forms at level 12 shown as the tower's picture, three upgrades per form, a second weapon that adds one named thing with one bar, and one of two synergies with its own bar. Nothing is triggered by hand in the fight. The owner's decisions are quoted in that file. |
 | Tokens (2026-12-07) | The owner: "I dint want all my tokens wasted". Agents only where the work needs them; the lead integrates, tests and publishes itself. |
+| The name | **BFGs** ("big f***ing guns"): the owner's choice, 2026-12-07. The earlier games keep the name Age of Defense and are off the landing page. |
 
 ## How we get there
 

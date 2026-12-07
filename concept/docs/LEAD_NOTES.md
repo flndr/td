@@ -411,3 +411,14 @@ On the owner's word the site was published from commit `a388c10` (`deploy/LIVE`)
 one addition and with drag and drop, the design book with the form pictures, the new landing page. Checked from a
 clean clone before (typecheck, 1462 tests, the assembled site, the pages and a drag in the site's own game build)
 and on the live addresses after. Every later deployment needs the owner's word again.
+
+## 2026-12-07, 14:04 UTC: the game is called BFGs
+
+The owner named the game **BFGs** ("big f***ing guns", the shooter slang that goes back to Doom's BFG) and asked
+for the earlier games to come off the landing page. The name is on the title screen, the page titles, the design
+book, the site's menu, the landing page (a wordmark with a small s and the line "big f***ing guns" under it), the
+head tags, the manifest, the not-found page and the README. "Tower RPG" stays the working title in the design
+documents. The earlier games keep their name, Age of Defense, and their addresses, and are still built and served,
+but the landing page, the menu and the not-found page no longer show or link them (their own pages still list
+each other). The site's icons still come from `play/icons/`: if the earlier games are ever taken off the site, the
+icons need a new home first. Not deployed yet: it needs the owner's word.

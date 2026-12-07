@@ -14,3 +14,4 @@ dist-rpggame/
 
 # temporary files of a running art bake
 *.tmp.png
+art/rpg/.cache/*.pid

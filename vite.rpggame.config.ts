@@ -2,8 +2,10 @@
 // relative paths (works from any sub-path and as uploaded files). Beside it only what the page loads: the fonts
 // and the images the bundle names. Nothing else of public/ is shipped. VITE_QA=1 keeps the ?qa test switch (for
 // the screenshot scripts; build that into another folder with --outDir); a published build has no such switch.
+// RPG_FIXTURE=1 (development only): the Gunner in the new tree shape from src/rpg/ui/dev/fixture-data.ts.
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { rpgFixture } from './src/rpg/ui/dev/fixture-plugin';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -44,7 +46,7 @@ export default defineConfig(({ command }) => ({
   base: './',
   // the dev server serves public/ (fonts, art); the build copies only what the page uses
   publicDir: command === 'serve' ? 'public' : false,
-  plugins: [preact(), viteSingleFile(), shipOnlyWhatIsUsed],
+  plugins: [rpgFixture(process.cwd(), !!process.env.RPG_FIXTURE), preact(), viteSingleFile(), shipOnlyWhatIsUsed],
   build: {
     target: ['es2020', 'safari14'],
     outDir: 'dist-rpggame',

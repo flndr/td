@@ -1,6 +1,6 @@
 // Small pieces the game's screens share: numbers, names from the data, icons.
 import type { JSX } from 'preact';
-import { PATHS, type TreeId, type WeaponId } from '../contract';
+import type { WeaponId } from '../contract';
 import { WEAPONS } from '../data';
 import { formatNumber } from '../model';
 
@@ -10,13 +10,6 @@ export const wshort = (w: WeaponId): string => { const n = WEAPONS[w].name; retu
 /** What the weapon does, in the data's own words. */
 export const wline = (w: WeaponId): string => { const l = WEAPONS[w].line; const i = l.indexOf('. '); return i > 0 ? l.slice(0, i + 1) : l; };
 
-/** A path's name from the data: PATHS for a primary tree, the secondary's own paths for s:<w>. */
-export function pathNameOf(tree: TreeId, path: string): string | null {
-  const [kind, rest] = tree.split(':');
-  if (kind === 'p') return PATHS[rest as WeaponId]?.find((p) => p.id === path)?.name ?? null;
-  if (kind === 's') return WEAPONS[rest as WeaponId]?.secondary.paths.find((p) => p.id === path)?.name ?? null;
-  return null;
-}
 
 export const gold = (n: number): string => formatNumber(Math.floor(n));
 export function big(n: number): string {

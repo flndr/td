@@ -542,3 +542,126 @@ describe('core stat limits from the contract', () => {
     expect(s.stats.rate).toBe(40);
   });
 });
+
+/* ---------- the lanes shape (concept/docs/TOWER_RPG_LANES.md): 10-rank lanes, forms on level alone, upgrades and
+ * bars that require their node, synergies on level alone, revokes, the offer of every kind, a reset ---------- */
+
+describe('the lanes shape', () => {
+  const ln = (w: string, lane: 'speed' | 'power', stat: string, step: number): NodeDef => n({
+    id: `p:${w}/${lane}`, role: 'lane', lane, requires: [{ node: `p:${w}/root` }], cost: Array(10).fill(1),
+    ranks: Array.from({ length: 10 }, (_, i) => ({ text: `+${step * (i + 1)}%`, mods: [{ stat, op: 'pct' as const, value: step * (i + 1) }] })),
+  });
+  const G: WeaponDef = {
+    ...GUNNER,
+    stats: [{ id: 'gunner.spinMax', label: 'Spin-up', unit: '%', conditional: true }],
+    mechanics: [
+      { id: 'gunner.spinUp', name: 'Spin-up', text: 'Up to {gunner.spinMax}.', stats: ['gunner.spinMax'] },
+      { id: 'gunner.glance', name: 'Glance', text: 'Glances.', stats: [] },
+    ],
+    primary: [
+      n({ id: 'p:gunner/root', row: 0, ranks: [{ text: 'Gunner.' }], cost: [1] }),
+      ln('gunner', 'speed', 'rate', 6), ln('gunner', 'power', 'damage', 8),
+      n({ id: 'p:gunner/gatling', kind: 'keystone', path: 'rapid', exclusive: 'p:gunner/spec', requires: [{ level: 12 }], cost: [3], best: 'Crowds', tradeoff: 'Damage x0.5',
+        grants: ['gunner.spinUp', 'gunner.glance'], ranks: [{ text: 'Spins', mods: [{ stat: 'gunner.spinMax', op: 'add', value: 50 }, { stat: 'damage', op: 'mul', value: 0.5 }] }] }),
+      n({ id: 'p:gunner/sniper', kind: 'keystone', path: 'precision', exclusive: 'p:gunner/spec', requires: [{ level: 12 }], cost: [3], best: 'Bosses',
+        revokes: ['gunner.glance'], ranks: [{ text: 'Aims', mods: [{ stat: 'range', op: 'mul', value: 1.6 }] }] }),
+      n({ id: 'p:gunner/spin-up', role: 'upgrade', path: 'rapid', requires: [{ node: 'p:gunner/gatling' }], cost: [1, 1, 1],
+        ranks: [15, 30, 45].map((v) => ({ text: `Spin +${v}`, mods: [{ stat: 'gunner.spinMax', op: 'add' as const, value: v }] })) }),
+      n({ id: 'p:gunner/glancer', role: 'upgrade', path: 'precision', requires: [{ node: 'p:gunner/sniper' }], cost: [1, 1, 1], grants: ['gunner.glance'],
+        ranks: [1, 2, 3].map((v) => ({ text: `Glance ${v}` })) }),
+    ],
+  };
+  const X: PairDef = {
+    ...GUNNER_ARC,
+    nodes: [
+      n({ id: 'x:gunner+arc/lane', kind: 'hybrid', role: 'lane', cost: [1, 1, 1, 1, 1],
+        ranks: [1, 2, 3, 4, 5].map((v) => ({ text: `Charge +${v}`, mods: [{ stat: 'gunner+arc.charge', op: 'add' as const, value: v }] })) }),
+      n({ id: 'x:gunner+arc/storm', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone', requires: [{ level: 20 }], cost: [3], ranks: [{ text: 'Storm' }] }),
+      n({ id: 'x:gunner+arc/over', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone', requires: [{ level: 20 }], cost: [3], ranks: [{ text: 'Over' }] }),
+      n({ id: 'x:gunner+arc/storm-bar', kind: 'hybrid', role: 'bar', requires: [{ node: 'x:gunner+arc/storm' }], cost: [1, 1, 1, 1, 1],
+        ranks: [1, 2, 3, 4, 5].map((v) => ({ text: `Storm +${v}`, mods: [{ stat: 'damage', op: 'pct' as const, value: v }] })) }),
+    ],
+  };
+  const L = createModel({ weapons: { gunner: G, arc: ARC, beam: BEAM }, pairs: { 'gunner+arc': X }, rules: RULES });
+  const buyN = (b: TowerBuild, id: string, k: number) => { for (let i = 0; i < k; i++) { const nb = L.buy(b, id); if (!nb) throw new Error(`${id}: ${L.offer(b, id).blockers.join(' ')}`); b = nb; } return b; };
+
+  test('a lane has 10 ranks of 1 point; each rank is its whole effect', () => {
+    let b = L.newBuild('gunner', 12);
+    const o = L.offer(b, 'p:gunner/speed');
+    expect([o.state, o.rankMax, o.cost, o.ranks.length]).toEqual(['available', 10, 1, 10]);
+    b = buyN(b, 'p:gunner/speed', 10);
+    expect(L.nodeState(b, 'p:gunner/speed')).toBe('maxed');
+    close(L.sheet(b).stats.rate, GUNNER.base.rate * 1.6);
+    expect(L.buy(b, 'p:gunner/speed')).toBe(null);
+    expect(L.sheet(b).pointsFree).toBe(2);
+  });
+
+  test('a form needs only the level (no points in a path) and costs 3; one form per tower', () => {
+    const b11 = L.newBuild('gunner', 11);
+    const o = L.offer(b11, 'p:gunner/gatling');
+    expect(o.state).toBe('locked');
+    expect(o.blockers).toEqual(['Needs tower level 12 (it is 11).']);
+    const b = L.buy(L.newBuild('gunner', 12), 'p:gunner/gatling')!;
+    expect(b).not.toBe(null);
+    expect(L.sheet(b).pointsSpent).toBe(3);
+    expect(L.sheet(b).spec?.keystoneName).toBe('Gatling');
+    expect(L.sheet(b).has['gunner.spinUp']).toBe(true);
+    expect(L.nodeState(b, 'p:gunner/sniper')).toBe('excluded');
+  });
+
+  test('an upgrade opens with its form; the offer shows before and after for lanes, forms, upgrades', () => {
+    let b = L.newBuild('gunner', 20);
+    const up = L.offer(b, 'p:gunner/spin-up');
+    expect(up.state).toBe('locked');
+    expect(up.blockers).toEqual(['Needs gatling.']);
+    const form = L.offer(b, 'p:gunner/gatling');
+    expect(form.gains.map((m) => m.id)).toEqual(['gunner.spinUp', 'gunner.glance']);
+    expect(form.lines.find((x) => x.id === 'damage')!.dir).toBe('down');
+    expect(form.tradeoff).toBe('Damage x0.5');
+    b = L.buy(b, 'p:gunner/gatling')!;
+    const o = L.offer(b, 'p:gunner/spin-up');
+    expect([o.state, o.cost]).toEqual(['available', 1]);
+    expect(o.lines.find((x) => x.id === 'gunner.spinMax')).toMatchObject({ before: '50%', after: '65%', dir: 'up' });
+    b = buyN(b, 'p:gunner/spin-up', 3);
+    expect(L.sheet(b).stats['gunner.spinMax']).toBe(95);
+    expect(L.offer(b, 'p:gunner/speed').lines.find((x) => x.id === 'rate')!.dir).toBe('up');
+  });
+
+  test('revokes win over grants in any order; the offer lists what a form switches off', () => {
+    let b = L.newBuild('gunner', 20);
+    const o = L.offer(b, 'p:gunner/sniper');
+    expect(o.loses).toEqual([]);
+    b = L.buy(b, 'p:gunner/sniper')!;
+    const g = L.offer(b, 'p:gunner/glancer');
+    expect(g.gains).toEqual([]);                              // revoked by the form it belongs to
+    b = L.buy(b, 'p:gunner/glancer')!;
+    expect(L.sheet(b).has['gunner.glance']).toBeUndefined();
+  });
+
+  test('second weapon: the pairing lane opens with the gateway; a synergy needs level 20 only; its bar needs it', () => {
+    let b = L.newBuild('gunner', 19);
+    expect(L.offer(b, 'x:gunner+arc/lane').state).toBe('locked');
+    b = L.pickSecondary(b, 'arc')!;
+    expect(L.offer(b, 'x:gunner+arc/lane').state).toBe('available');
+    expect(L.offer(b, 'x:gunner+arc/storm').blockers).toEqual(['Needs tower level 20 (it is 19).']);
+    expect(L.offer(b, 'x:gunner+arc/storm-bar').blockers).toEqual(['Needs storm.']);
+    b = L.setLevel(b, 20);
+    b = L.buy(b, 'x:gunner+arc/storm')!;
+    expect(L.sheet(b).synergy?.id).toBe('x:gunner+arc/storm');
+    expect(L.nodeState(b, 'x:gunner+arc/over')).toBe('excluded');
+    b = buyN(b, 'x:gunner+arc/storm-bar', 5);
+    b = buyN(b, 'x:gunner+arc/lane', 5);
+    expect(L.sheet(b).stats['gunner+arc.charge']).toBe(15);    // gateway 10 + lane 5
+    expect(L.sheet(b).pointsSpent).toBe(2 + 3 + 5 + 5);
+  });
+
+  test('a reset gives every point back and keeps level and root; then any form can be taken', () => {
+    let b = L.newBuild('gunner', 30);
+    b = buyN(L.buy(b, 'p:gunner/gatling')!, 'p:gunner/power', 4);
+    b = L.pickSecondary(b, 'arc')!;
+    const r = L.reset(b);
+    expect(r).toEqual({ ...b, ranks: { 'p:gunner/root': 1 }, secondary: null });
+    expect(L.sheet(r).pointsFree).toBe(30);
+    expect(L.buy(r, 'p:gunner/sniper')).not.toBe(null);
+  });
+});

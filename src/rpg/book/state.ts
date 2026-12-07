@@ -1,14 +1,11 @@
-// The book's little state: which pairing is open, the contents drawer, the search, the example builds (computed
-// after the first paint) and a jump helper that scrolls to an anchor and marks it for a moment.
+// The book's little state: which pairing is open, the contents drawer, the search, and a jump helper that scrolls to an anchor and marks it for a moment.
 import { signal } from '@preact/signals';
-import type { PairId, WeaponId } from '../contract';
-import type { BuildResult } from './builds';
+import type { PairId } from '../contract';
 
 export const openPair = signal<PairId | null>(null);
 export const menuOpen = signal(false);
 export const searchOpen = signal(false);
 export const query = signal('');
-export const builds = signal<Partial<Record<WeaponId, BuildResult[]>> | null>(null);
 export const wide = signal(false);
 
 export function jump(id: string): void {

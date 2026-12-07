@@ -1,22 +1,19 @@
-// Pieces every screen uses: the frame (head, body, foot), the points chip, state badges, names of trees.
+// Pieces every screen uses: the frame (head, body, foot), the points chip, the two tabs, weapon names.
 import type { ComponentChildren, JSX } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
-import type { NodeState, PairId, TreeId, WeaponId } from '../contract';
+import type { PairId, WeaponId } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
 import { UiCtx, useUi, type Tab } from './ctx';
-import { IcBack, IcCheck, IcCross, IcDot, IcLock, IcStar } from './icons';
+import { IcBack, IcCross, IcLock, IcStar } from './icons';
 
 export function Frame({ title, sub, onBack, backLabel = 'Back', closeIcon = false, right, nav, children, foot, bodyClass = '' }: {
   title: string; sub?: string; onBack?: () => void; backLabel?: string; closeIcon?: boolean; right?: ComponentChildren; nav?: ComponentChildren;
   children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
 }): JSX.Element {
   // the screens' message: a slim line under the head that moves the content down, never over a control
-  // (while the node sheet is open the sheet shows it instead)
+  // (while a choice sheet is open the sheet shows it instead)
   const ui = useContext(UiCtx);
-  // (while the node sheet is open the sheet shows it; on a tree tab the tree's control strip does, so the tree
-  // box keeps its size and its layout)
-  const treeTab = !!ui && (ui.tab.value === 'primary' || (ui.tab.value === 'secondary' && !!ui.build.value.secondary) || ui.tab.value === 'synergy');
-  const m = ui && !ui.inspect.value && !treeTab ? ui.msg.value : null;
+  const m = ui && !ui.choice.value ? ui.msg.value : null;
   return (
     <div class="rp-frame">
       <header class="rp-head">
@@ -41,13 +38,6 @@ export function Points({ free, big = false }: { free: number; big?: boolean }): 
   );
 }
 
-export const STATE_WORD: Record<NodeState, string> = {
-  maxed: 'Maxed', owned: 'Owned', available: 'Available', unaffordable: 'Need points', locked: 'Locked', excluded: 'Excluded',
-};
-export function StateBadge({ state }: { state: NodeState }): JSX.Element {
-  const ic = state === 'maxed' || state === 'owned' ? <IcCheck size={13} /> : state === 'locked' ? <IcLock size={13} /> : state === 'excluded' ? <IcCross size={13} /> : state === 'unaffordable' ? <IcStar size={12} /> : <IcDot size={12} />;
-  return <span class={`rp-badge is-${state}`}>{ic}{STATE_WORD[state]}</span>;
-}
 
 export const wname = (w: WeaponId): string => WEAPONS[w].name;
 /** A weapon's name for tight places (tabs): the data has no short name, so a long name keeps its first word
@@ -55,17 +45,6 @@ export const wname = (w: WeaponId): string => WEAPONS[w].name;
 export const wshortName = (w: WeaponId): string => { const n = WEAPONS[w].name; return n.length > 8 ? n.split(' ')[0] : n; };
 export const pairName = (p: WeaponId, s: WeaponId): string | null => PAIRS[`${p}+${s}` as PairId]?.name ?? null;
 
-export function treeTitle(tree: TreeId): string {
-  const [kind, rest] = tree.split(':') as ['p' | 's' | 'x', string];
-  if (kind === 'x') {
-    const [p, s] = rest.split('+') as [WeaponId, WeaponId];
-    return pairName(p, s) ?? `${wname(p)} + ${wname(s)}`;
-  }
-  return wname(rest as WeaponId);
-}
-export function treeRole(tree: TreeId): 'primary' | 'secondary' | 'synergy' {
-  return tree.startsWith('p:') ? 'primary' : tree.startsWith('s:') ? 'secondary' : 'synergy';
-}
 
 /** A button that repeats while held (level steps). The first step is on press; a keyboard press steps once. */
 export function HoldButton({ onStep, label, disabled, children }: { onStep: () => void; label: string; disabled?: boolean; children: ComponentChildren }): JSX.Element {
@@ -110,18 +89,12 @@ function Tabs(): JSX.Element {
   const b = ui.build.value;
   const s = ui.sheet.value;
   const t = ui.tab.value;
-  const sec = b.secondary;
-  let synSub = 'locked';
-  // the sub line must fit a tab at 360 px: a long synergy name becomes "active" (its name is on the tab itself)
-  if (sec) synSub = s.synergy ? (s.synergy.name.length <= 10 ? s.synergy.name : 'active') : s.pair ? 'compare' : 'none yet';
   const tabs: { id: Tab; top: string; sub: string; cls: string }[] = [
     { id: 'tower', top: 'Tower', sub: `Lv ${b.level}`, cls: 'is-tower' },
-    { id: 'primary', top: wshortName(s.weapon.id), sub: 'Primary', cls: 'is-primary' },
-    { id: 'secondary', top: sec ? wshortName(sec) : 'Add', sub: 'Secondary', cls: 'is-secondary' },
-    { id: 'synergy', top: 'Synergy', sub: synSub, cls: 'is-synergy' },
+    { id: 'build', top: 'Build', sub: s.pointsFree > 0 ? `${s.pointsFree} ${s.pointsFree === 1 ? 'point' : 'points'}` : s.spec?.keystoneName ?? 'no points', cls: 'is-build' },
   ];
   return (
-    <nav class="rp-tabs" role="tablist" aria-label="Tower screen">
+    <nav class="rp-tabs is-two" role="tablist" aria-label="Tower screen">
       {tabs.map((x) => (
         <button key={x.id} type="button" role="tab" aria-selected={t === x.id} class={`rp-tab ${x.cls}${t === x.id ? ' is-on' : ''}`} onClick={() => ui.go(x.id)}>
           <b>{x.top}</b><span>{x.sub}</span>

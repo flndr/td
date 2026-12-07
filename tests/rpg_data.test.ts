@@ -1,10 +1,12 @@
-// Lint over the real weapon data in src/rpg/data, per weapon. A weapon whose WeaponDef still has `stub: true` is
-// skipped (its designer is not done). Budgets and soft guidance are printed as warnings and never fail.
+// Lint over the real weapon data in src/rpg/data, per weapon (one describe per weapon, one test per check), so that
+// a converted weapon is green on its own while the others are still being converted to the lanes shape
+// (concept/docs/TOWER_RPG_LANES.md). A weapon whose WeaponDef still has `stub: true` is skipped. Points and soft
+// guidance are printed as warnings and never fail.
 import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { WEAPON_IDS } from '../src/rpg/contract';
 import { PAIRS, RULES, WEAPONS } from '../src/rpg/data';
 import * as M from '../src/rpg/model';
-import { LINT_CHECKS, cheapestRoutes, lintWeapon } from '../src/rpg/model/lint';
+import { LINT_CHECKS, lintWeapon } from '../src/rpg/model/lint';
 
 // The lint walks every node of six weapons; on a loaded machine it needs more than bun's 5 s.
 setDefaultTimeout(60_000);
@@ -30,116 +32,106 @@ for (const w of WEAPON_IDS) {
       });
     }
 
-    test.skipIf(stub)('budgets and guidance (warnings only)', () => {
+    test.skipIf(stub)('points and guidance (warnings only)', () => {
       const r = result();
-      console.log([`rpg data lint, ${w}:`, ...r.budgets.map((b) => `  budget  ${b}`), ...r.warnings.map((x) => `  warning ${x}`)].join('\n'));
+      console.log([`rpg data lint, ${w}:`, ...r.budgets.map((b) => `  points  ${b}`), ...r.warnings.map((x) => `  warning ${x}`)].join('\n'));
       expect(true).toBe(true);
     });
   });
 }
 
-/* ---------- the game-wide checks catch what they guard against (the design edit) ---------- */
+/* ---------- the checks catch what they guard against (defects planted in the Gunner's file) ---------- */
 
-describe('game-wide lint checks catch broken data', () => {
-  // Each test lints a copy of the real catalogue with one defect planted in the Railgun's file.
+describe('lint checks catch broken data', () => {
+  // Each test lints a copy of the real catalogue with one defect planted in the Gunner's file.
   const broken = (plant: (weapons: typeof WEAPONS, pairs: typeof PAIRS) => void) => {
     const weapons = structuredClone(WEAPONS);
     const pairs = structuredClone(PAIRS);
     plant(weapons, pairs);
     const cat = { weapons, pairs, rules: RULES };
-    return lintWeapon(cat, M.createModel(cat), 'railgun').errors;
+    return lintWeapon(cat, M.createModel(cat), 'gunner').errors;
   };
+  const node = (weapons: typeof WEAPONS, id: string) => weapons.gunner.primary.find((n) => n.id === id)!;
 
-  test('the real data is clean on every new check', () => {
-    for (const w of WEAPON_IDS) {
-      const r = lintWeapon({ weapons: WEAPONS, pairs: PAIRS, rules: RULES }, model, w);
-      for (const c of ['visibility', 'names', 'secondaryUse', 'texts', 'vocabulary', 'layout'] as const) expect(r.errors[c]).toEqual([]);
-    }
+  test('primary: a node that is not a lane, a form or an upgrade is an error', () => {
+    const e = broken((weapons) => { weapons.gunner.primary.push({ ...node(weapons, 'p:gunner/speed'), id: 'p:gunner/extra', role: undefined, lane: undefined, name: 'Extra Node' }); });
+    expect(e.primary.some((x) => x.includes('p:gunner/extra') && x.includes('not part of the shape'))).toBe(true);
   });
 
-  test('secondaryUse: a pairing that ignores its secondary tree is an error', () => {
-    const e = broken((_, pairs) => {
-      const p = pairs['railgun+arc']!;
-      p.gateway = { text: 'Nothing of the Arc tree', grants: [] };
-      for (const n of p.nodes) { n.grants = []; n.revokes = []; for (const r of n.ranks) r.mods = []; }
+  test('primary: a lane with 3 ranks or another name is an error', () => {
+    const e = broken((weapons) => {
+      const n = node(weapons, 'p:gunner/power');
+      n.ranks = n.ranks.slice(0, 3); n.cost = n.cost.slice(0, 3); n.name = 'Damage';
     });
-    expect(e.secondaryUse.some((x) => x.includes('gateway'))).toBe(true);
-    expect(e.secondaryUse.some((x) => x.includes('no hybrid node'))).toBe(true);
+    expect(e.primary.some((x) => x.includes('p:gunner/power') && x.includes('ranks of 1 point'))).toBe(true);
+    expect(e.primary.some((x) => x.includes("named 'Power'"))).toBe(true);
   });
 
-  test('names: a name used for two different things is an error', () => {
-    const e = broken((weapons) => { weapons.railgun.primary[1].name = 'Chain Reaction'; });
-    expect(e.names.some((x) => x.includes("'Chain Reaction'"))).toBe(true);
+  test('forms: a form that needs path points or costs 5 is an error', () => {
+    const e = broken((weapons) => {
+      const k = node(weapons, 'p:gunner/sniper');
+      k.requires = [{ tree: 'p:gunner', path: 'precision', points: 7 }, { level: 12 }];
+      k.cost = [5];
+    });
+    expect(e.forms.some((x) => x.includes('sniper') && x.includes('nothing else'))).toBe(true);
+    expect(e.forms.some((x) => x.includes('sniper') && x.includes('costs [3]'))).toBe(true);
+    expect(e.requirements.some((x) => x.includes('no longer a requirement'))).toBe(true);
+  });
+
+  test('forms: an upgrade that requires another node than its form is an error', () => {
+    const e = broken((weapons) => { node(weapons, 'p:gunner/coolant').requires = [{ node: 'p:gunner/spin-up' }]; });
+    expect(e.forms.some((x) => x.includes('p:gunner/coolant'))).toBe(true);
+  });
+
+  test('secondary: a node besides the gateway is an error', () => {
+    const e = broken((weapons) => { weapons.gunner.secondary.nodes.push({ ...weapons.gunner.secondary.nodes[0], id: 's:gunner/extra', kind: 'attribute', name: 'Extra Node' }); });
+    expect(e.secondary.some((x) => x.includes('only its gateway'))).toBe(true);
+  });
+
+  test('pairings: a wrong name, a synergy with a points requirement and a missing bar are errors', () => {
+    const e = broken((_, pairs) => {
+      const p = pairs['gunner+arc']!;
+      p.name = 'Conductive Ammunition';
+      p.nodes.find((n) => n.id === 'x:gunner+arc/thunderstorm')!.requires = [{ level: 20 }, { tree: 'p:gunner', points: 8 }];
+      p.nodes = p.nodes.filter((n) => n.id !== 'x:gunner+arc/overload-power');
+    });
+    expect(e.pairings.some((x) => x.includes("'Charged Rounds'"))).toBe(true);
+    expect(e.pairings.some((x) => x.includes('thunderstorm') && x.includes('nothing else'))).toBe(true);
+    expect(e.pairings.some((x) => x.includes('overload-rounds') && x.includes('0 bars'))).toBe(true);
+  });
+
+  test('secondaryUse: a pairing whose gateway ignores its secondary tree is an error', () => {
+    const e = broken((_, pairs) => { pairs['gunner+arc']!.gateway = { text: 'Nothing of the Arc tree', grants: [] }; });
+    expect(e.secondaryUse.some((x) => x.includes('gateway'))).toBe(true);
+  });
+
+  test('names: a name used for two different things is an error; lanes share theirs', () => {
+    const e = broken((weapons) => { node(weapons, 'p:gunner/ricochet').name = 'Thunderstorm'; });
+    expect(e.names.some((x) => x.includes("'Thunderstorm'"))).toBe(true);
+    expect(broken(() => {}).names).toEqual([]);
   });
 
   test('visibility: a stat or placeholder the tower does not have is an error', () => {
     const e = broken((weapons) => {
-      weapons.railgun.primary[1].ranks[0].mods = [{ stat: 'arc.jumps', op: 'add', value: 1 }];
-      weapons.railgun.mechanics[0].text += ' {gunner.windUp}';
+      node(weapons, 'p:gunner/speed').ranks[0].mods = [{ stat: 'arc.jumps', op: 'add', value: 1 }];
+      weapons.gunner.mechanics[0].text += ' {cannon.payload}';
     });
     expect(e.visibility.some((x) => x.includes("'arc.jumps'"))).toBe(true);
-    expect(e.visibility.some((x) => x.includes("'gunner.windUp'"))).toBe(true);
+    expect(e.visibility.some((x) => x.includes("'cannon.payload'"))).toBe(true);
   });
 
-  test('texts: a rank text whose number disagrees with its mods is an error', () => {
-    const e = broken((weapons) => { weapons.railgun.primary[1].ranks[0].text = 'Fire rate +99%'; });
-    expect(e.texts.length).toBeGreaterThan(0);
-  });
-
-  test('vocabulary: a retired word is an error', () => {
-    const e = broken((weapons) => { weapons.railgun.primary[1].ranks[0].text += ', staggers enemies'; });
-    expect(e.vocabulary.some((x) => x.includes('staggers'))).toBe(true);
-  });
-
-  test('layout: a hybrid node outside the top row is an error', () => {
-    const e = broken((_, pairs) => { pairs['railgun+arc']!.nodes[0].row = 1; });
-    expect(e.layout.length).toBeGreaterThan(0);
-  });
-
-  /* ---------- the data fix (concept/docs/TOWER_RPG_DATAFIX.md) ---------- */
-
-  test('keystones: a specialization keystone that needs 8 path points (level 13) is an error', () => {
-    const e = broken((weapons) => {
-      const k = weapons.railgun.primary.find((n) => n.id === 'p:railgun/mass-driver')!;
-      k.requires = k.requires!.map((r) => ('tree' in r ? { ...r, points: 8 } : r));
-    });
-    expect(e.keystones.some((x) => x.includes('mass-driver'))).toBe(true);
-    expect(e.reachability.some((x) => x.includes('mass-driver') && x.includes('13 points'))).toBe(true);
-  });
-
-  test('layout and reachability: the old hybrid keystone gate (10, 6, 4: level 25) is an error', () => {
-    const e = broken((_, pairs) => {
-      const k = pairs['railgun+arc']!.nodes.find((n) => n.kind === 'hybridKeystone')!;
-      k.requires = [{ level: 20 }, { tree: 'p:railgun', points: 10 }, { tree: 's:arc', points: 6 }, { tree: 'x:railgun+arc', points: 4 }];
-    });
-    expect(e.layout.some((x) => x.includes('a hybrid keystone requires exactly'))).toBe(true);
-    expect(e.reachability.some((x) => x.includes('x:railgun+arc') && x.includes('25 points'))).toBe(true);
-  });
-
-  test('reachability: a pairing whose hybrid nodes all start at 2 points cannot reach its keystone at 20', () => {
-    const e = broken((_, pairs) => { for (const n of pairs['railgun+arc']!.nodes) if (n.kind === 'hybrid') n.cost = n.cost.map(() => 2); });
-    expect(e.reachability.some((x) => x.includes('x:railgun+arc') && x.includes('21 points'))).toBe(true);
-  });
-
-  test('layout: a hybrid node that asks more of the secondary tree than its keystone is an error', () => {
-    const e = broken((_, pairs) => {
-      const n = pairs['railgun+arc']!.nodes[0];
-      n.requires = n.requires!.map((r) => ('tree' in r && r.tree === 's:arc' ? { ...r, points: 5 } : r));
-    });
-    expect(e.layout.some((x) => x.includes('asks at most 4'))).toBe(true);
+  test('texts: a rank text whose number disagrees with its mods is an error; a form may state it in its tradeoff', () => {
+    expect(broken((weapons) => { node(weapons, 'p:gunner/speed').ranks[0].text = 'Fire rate +99%'; }).texts.length).toBeGreaterThan(0);
+    expect(broken((weapons) => { node(weapons, 'p:gunner/autocannon').tradeoff = 'Fewer shots'; }).texts.some((x) => x.includes('autocannon'))).toBe(true);
   });
 
   test('texts: a number written into a mechanic text (not a stat) is an error', () => {
-    const e = broken((weapons) => { weapons.railgun.mechanics[0].text += ' Stuns for 0.5 s.'; });
+    const e = broken((weapons) => { weapons.gunner.mechanics[0].text += ' Stuns for 0.5 s.'; });
     expect(e.texts.some((x) => x.includes('must be stats'))).toBe(true);
   });
 
-  test('every keystone is reachable at its stated level (cheapest route, exact)', () => {
-    const cat = { weapons: WEAPONS, pairs: PAIRS, rules: RULES };
-    for (const w of WEAPON_IDS) {
-      const routes = cheapestRoutes(cat, w);
-      for (const n of WEAPONS[w].primary.filter((x) => x.kind === 'keystone')) expect(routes.get(n.id)).toBe(RULES.keystoneLevel * RULES.pointsPerLevel);
-      for (const p of Object.values(PAIRS)) if (p && p.primary === w) for (const n of p.nodes.filter((x) => x.kind === 'hybridKeystone')) expect(routes.get(n.id)).toBe(RULES.hybridKeystoneLevel * RULES.pointsPerLevel);
-    }
+  test('vocabulary: a retired word is an error', () => {
+    const e = broken((weapons) => { node(weapons, 'p:gunner/speed').ranks[0].text += ', staggers enemies'; });
+    expect(e.vocabulary.some((x) => x.includes('staggers'))).toBe(true);
   });
 });

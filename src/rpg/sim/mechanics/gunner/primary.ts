@@ -1,4 +1,4 @@
-// The Gunner's own tree p:gunner: Spin-Up, Twin Feed, Ricochet, Glancing Fire (Gatling), Armour-Piercing Rounds
+// The Gunner's own tree p:gunner: Bounce (the Spread lane), Spin-Up, Ricochet, Glancing Fire (Gatling), Armour-Piercing Rounds
 // and its Hard Core, Stun Rounds, Shredder, Weak Point, Kill Order, Steady Shot. Owner: the Gunner mechanic implementer.
 import { CORE_STATS } from '../../../contract';
 import { ST_STUNNED, type Foe } from '../../contract';
@@ -6,7 +6,7 @@ import { defineMechanic, units } from '../../registry';
 import { SHRED, SHRED_EXPOSED, WEAK_HITS, counts, pct } from './shared';
 
 /**
- * Spin-Up (Rapid Fire node, granted again by the Gatling keystone).
+ * Spin-Up (granted by the Gatling form and its Spin-Up upgrade).
  * "While the tower fires without a pause, its fire rate climbs over {gunner.spinTime} to +{gunner.spinMax}. It
  * spins down after {gunner.spinGrace} without a target."
  * Reading: the climb is linear while the tower has a target (a change of target is no pause). After spinGrace
@@ -35,7 +35,7 @@ export const spinUp = defineMechanic<{ idle: number }>({
 const RATE_CAP = CORE_STATS.find((d) => d.id === 'rate')?.max ?? 40;
 
 /**
- * Overflow (Coolant Loop): "At the fire-rate cap, {gunner.overflow} of the fire rate beyond it turns into damage."
+ * Overflow (Coolant, a Gatling upgrade): "At the fire-rate cap, {gunner.overflow} of the fire rate beyond it turns into damage."
  * The live fire rate is the sheet's times every live multiplier (spin-up, wind-up, Lock ...); this modify runs
  * after all of them (orders.modify). Above the cap the core fires at the cap; the share beyond it raises the
  * damage instead: x (1 + overflow x (rate / cap - 1)).
@@ -52,21 +52,25 @@ export const overflow = defineMechanic({
 });
 
 /**
- * Twin Feed: "Every {gunner.twinEvery}th shot fires a second bullet at the same target."
- * Counts the tower's own shots (cause 'attack'); the second bullet is a repeat of the attack at the same enemy,
- * and as a repeat it never counts itself (makes 'repeat').
+ * Bounce (the Spread lane): "After a hit, a bullet has a {gunner.bounce} chance to bounce on to the nearest enemy
+ * within {gunner.ricochetReach}, keeping {gunner.glanceShare} of its damage. On a Gatling, whose bullets glance on
+ * anyway, it is a chance of one more ricochet."
+ * Rolled once per bullet when it is fired (not a proc: exact). Runs after Glancing Fire (order 2): where glancing
+ * fire is on (Shot.carryOnHit), a success adds one carry to its count, under its share and its armour rule; else
+ * the bullet gets one carry after its hit, at glanceShare of the damage.
  */
-export const twinFeed = defineMechanic<{ n: number }>({
-  id: 'gunner.twinFeed',
-  state: () => ({ n: 0 }),
-  makes: 'repeat',
+export const bounce = defineMechanic({
+  id: 'gunner.bounce',
+  order: 2,
   hooks: {
     fire(ctx, shot) {
-      if (shot.cause !== 'attack') return;
-      const every = ctx.stat('gunner.twinEvery');
-      if (++ctx.state.n < every) return;
-      ctx.state.n = 0;
-      ctx.repeat({ target: shot.target });
+      if (shot.delivery !== 'projectile') return;
+      if (!ctx.chance(pct(ctx.stat('gunner.bounce')), true)) return;
+      if (shot.carryOnHit) { shot.carry += 1; return; }
+      shot.carry = Math.max(shot.carry, 1);
+      shot.carryOnHit = true;
+      shot.carryShare = pct(ctx.stat('gunner.glanceShare'));
+      shot.carryReach = units(ctx.stat('gunner.ricochetReach'));
     },
   },
 });
@@ -76,11 +80,11 @@ export const twinFeed = defineMechanic<{ n: number }>({
  * {gunner.ricochetReach}, up to {gunner.ricochets} times."
  * The core's carry does the flying on after a kill (Shot.carry with its own reach, carryReach), at full damage (the
  * text names no loss). The core carries after every kill in flight, pierced enemies included, which is what
- * Penetrator Rounds (gunner+railgun) asks ("every enemy pierced counts as hit ... for Ricochet").
+ * Piercing Rounds (gunner+railgun) asks ("every enemy pierced counts as hit ... for Ricochet").
  * "Finds it already dead": the core's re-target (Shot.retargets, reach) turns a bullet whose target died in flight
  * (killed by another tower: the mixed boards' target theft) to the nearest enemy around where it stood. Round 2:
  * in mixed boards more than half of a Gatling's bullets flew at enemies another tower had already killed.
- * Idempotent with Seeker Rounds (gunner+missile): the larger count and reach win.
+ * Idempotent with Homing Rounds (gunner+missile): the larger count and reach win.
  */
 export const ricochet = defineMechanic({
   id: 'gunner.ricochet',
@@ -274,4 +278,4 @@ export const bigGame = defineMechanic({
   },
 });
 
-export const PRIMARY = [spinUp, overflow, twinFeed, ricochet, glance, armorPen, apCore, stagger, shred, weakPoint, killOrder, steadyShot, bigGame];
+export const PRIMARY = [bounce, spinUp, overflow, ricochet, glance, armorPen, apCore, stagger, shred, weakPoint, killOrder, steadyShot, bigGame];

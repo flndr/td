@@ -13,7 +13,11 @@ import { attachSound, ui } from './sound';
 
 export interface Settings { graphics: 'high' | 'low'; liveScreens: boolean }
 const SETTINGS_KEY = 'td-rpggame-settings-v1';
-const RUN_KEY = 'td-rpggame-run-v1';
+// v2 since the lanes rebuild (concept/docs/TOWER_RPG_LANES.md): a run saved with the old trees is discarded
+// (its key is removed on start, never read)
+const RUN_KEY = 'td-rpggame-run-v2';
+const OLD_RUN_KEYS = ['td-rpggame-run-v1'];
+try { for (const k of OLD_RUN_KEYS) localStorage.removeItem(k); } catch { /* no storage */ }
 
 function loadSettings(): Settings {
   const d: Settings = { graphics: 'high', liveScreens: false };
@@ -48,11 +52,9 @@ export const mode = signal<Mode>({ kind: 'none' });
 /** The tile the ghost stands on (placing or moving). */
 export const ghostTile = signal<{ c: number; r: number } | null>(null);
 /** The tower screens, full screen, for one tower. */
-export const screensOpen = signal<{ tower: number; start: 'tower' | 'trees' } | null>(null);
+export const screensOpen = signal<{ tower: number; start: 'tower' | 'build' } | null>(null);
 export const userPaused = signal(false);
 export const settingsOpen = signal(false);
-/** A quick-buy sheet open for a node of the selected tower. */
-export const quick = signal<{ tower: number; node: NodeId } | null>(null);
 
 /* ---------------------------------------------------------------- messages */
 
@@ -134,7 +136,7 @@ function startWith(r: Run): void {
   runId.value++;
   attachSound(r.fight);
   selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null;
-  quick.value = null; userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
+  userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
   screen.value = 'board';
   bump();
 }
@@ -148,9 +150,9 @@ export function syncPause(): void {
   if (!r || r.fight.over) return;
   r.fight.setPaused(userPaused.value || choosingHolds());
 }
-/** True while a sheet or the screens hold the fight. */
+/** True while the screens hold the fight. */
 export function choosingHolds(): boolean {
-  return (quick.value !== null || screensOpen.value !== null) && !settings.value.liveScreens;
+  return screensOpen.value !== null && !settings.value.liveScreens;
 }
 /** Leaves placing and moving: no ghost survives anything else being opened. */
 export function cancelPlacing(): void {
@@ -163,17 +165,6 @@ export function cancelPlacing(): void {
 export function selectTower(id: number | null): void {
   cancelPlacing();
   selected.value = id;
-  bump();
-}
-export function openQuick(tower: number, node: NodeId): void {
-  cancelPlacing();
-  quick.value = { tower, node };
-  syncPause();
-  bump();
-}
-export function closeQuick(): void {
-  quick.value = null;
-  syncPause();
   bump();
 }
 /** The player spent a point this run (the first-point prompt above the tray goes away for good). */
@@ -219,7 +210,7 @@ export function finishRun(): void {
   res.prevBest = prev;
   r.result = res;
   result.value = res;
-  selected.value = null; cancelPlacing(); screensOpen.value = null; quick.value = null; userPaused.value = false;
+  selected.value = null; cancelPlacing(); screensOpen.value = null; userPaused.value = false;
   clearSave();
 }
 
@@ -228,7 +219,7 @@ export function toTitle(): void {
   run?.events.close();
   run = null;
   attachSound(null);
-  result.value = null; screensOpen.value = null; quick.value = null; userPaused.value = false; cancelPlacing(); selected.value = null;
+  result.value = null; screensOpen.value = null; userPaused.value = false; cancelPlacing(); selected.value = null;
   screen.value = 'title';
   hasSave.value = readSave() !== null;
 }
@@ -295,7 +286,7 @@ export function continueRun(): boolean {
 
 export function towerBuildText(t: TowerView): string {
   const s = t.sheet;
-  const parts = [s.spec ? s.spec.keystoneName : 'Not specialized'];
+  const parts = [s.spec ? s.spec.keystoneName : 'No form'];
   if (t.build.secondary) parts.push(`+ ${WEAPONS[t.build.secondary].name}${s.pair ? ` (${s.pair.name})` : ''}`);
   if (s.synergy) parts.push(s.synergy.name);
   return parts.join(' · ');

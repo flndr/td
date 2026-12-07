@@ -7,27 +7,29 @@
 //   bun scripts/rpg-bots.ts --report              + per run: tower levels by wave, gate by wave, the gold curve
 //   bun scripts/rpg-bots.ts --late=40             + one extra tower placed at wave 40 (catch-up measurement)
 //
-// Policies:
+// Builds follow the lanes shape (concept/docs/TOWER_RPG_LANES.md): four lanes of 10 steps, a form at level 12 (3
+// points) and its three upgrades, a second weapon at level 8 (2 points) with its lane of 5, a synergy at level 20
+// (3 points) and its bar of 5. A build is a BuildSpec (form, lanes in the order to push them, second weapon and
+// synergy or none); buildWish turns it into a wish list for spendWish. Policies:
 // - none:        places towers and trains; never spends a point.
-// - casual:      the stand-in for a first-time player: places a tower whenever it can afford one, on the first
-//                free tile along the lane; spends points on the cheapest node it can buy; never trains.
-// - specialist:  primary tree only: its path first (row by row), the path's keystone, then the rest (so the
-//                keystone comes at about level 16).
-// - specialist12: the same build in the order a player takes it (the balance instrument's, TOWER_RPG_BALANCE.md
-//                section 1): 7 points of the path in row order, the keystone as soon as it opens at level 12
-//                (resetting the points once, free, if they went elsewhere meanwhile), then the rest of the path and
-//                the other paths. BotPolicy.keystoneEarly.
-// - hybrid:      the path to 4 points, the secondary at level 8, the secondary tree, the pairing's hybrid nodes,
-//                the primary keystone, the pairing's keystone, then the rest.
-import { PATHS, WEAPON_IDS, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
+// - casual:      a first-time player: towers on the first free tile, every point into ONE lane (towers take Speed,
+//                Power, Reach and Spread in turn), never a form or a second weapon; never trains.
+// - human:       a typical player (the playtester's pace: few towers, points every 2nd wave): pushes one or two
+//                lanes, the form at 12 (the towers take the three forms in turn) and its upgrades; every other tower
+//                takes a second weapon at 8, its lane, a synergy at 20 and its bar.
+// - specialist:  the form of `path` (default the first) at 12 with 9 points of its first lane before it, then its
+//                upgrades and lanes; no second weapon.
+// - hybrid:      the form at 12, a second weapon at 8 (`secondary`, default the first pairing), its lane, the
+//                synergy (`keystone`: index) at 20 and its bar, then the upgrades and lanes.
+// - tall:        3 towers, every coin into training them, the specialist's build.
+import { LANES, PATHS, WEAPON_IDS, type LaneId, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { offer as modelOffer } from '../src/rpg/model';
-import { suggest } from '../src/rpg/game/suggest';
 import { WAVE_GAP as WAVE_GAP_S } from '../src/rpg/sim/rules';
 
-export type PointsPolicy = 'none' | 'specialist' | 'hybrid' | 'cheapest' | 'suggest';
+export type PointsPolicy = 'none' | 'casual' | 'human' | 'specialist' | 'hybrid';
 export type PlacePolicy = 'best' | 'first';
 
 export interface BotPolicy {
@@ -37,16 +39,14 @@ export interface BotPolicy {
   place?: PlacePolicy;
   /** Weapons placed in turn. */
   weapons: readonly WeaponId[];
-  /** Path index (0..2) of PATHS[weapon] the specialist follows; the hybrid follows it to 4 points. */
+  /** The form: index (0..2) into PATHS[weapon] (specialist, hybrid). */
   path?: number;
-  /** Secondary for each primary (hybrid); default the first other weapon whose pairing exists. */
+  /** Lanes in the order to push them (default: by the form's `best`, see defaultLanes). */
+  lanes?: readonly LaneId[];
+  /** Second weapon for each primary (hybrid); default the first other weapon whose pairing exists. */
   secondary?: Partial<Record<WeaponId, WeaponId>>;
-  /** Which hybrid keystone (index among the pairing's keystones). */
+  /** Which synergy (index among the pairing's hybrid keystones). */
   keystone?: number;
-  /** points 'specialist' only: buy 7 points of the path, then the keystone as soon as the level allows it (12),
-   *  as the balance instrument's specialist does (spendWish with a reset when it is due), instead of the whole
-   *  path first. */
-  keystoneEarly?: boolean;
   /** Share of spare gold that goes to training instead of new towers (0..1). */
   train: number;
   /** Call the next wave as soon as the lane is empty. */
@@ -55,10 +55,10 @@ export interface BotPolicy {
    *  is in the last WAVE_GAP seconds), even with enemies still on the lane: about one wave per wave's spawning
    *  time, the playtester's pace (22 waves in 4 minutes). */
   callGreedy?: boolean;
-  /** A fixed build for every tower (balance instrument, scripts/rpg-balance.ts): `strict` is bought in order, each
-   *  item to its rank (`<node>@<rank>`, default all ranks; `secondary:<weapon>` picks the mastery), waiting for
-   *  points rather than skipping; then `greedy` as the other policies do (the first item it can buy). */
-  wish?: { secondary: WeaponId | null; strict: string[]; greedy: string[] };
+  /** A fixed build for every tower (scripts/rpg-balance.ts): `strict` is bought in order, each item to its rank
+   *  (`<node>@<rank>`, default all ranks; `secondary:<weapon>` picks the second weapon), waiting for points rather
+   *  than skipping; then `greedy` (the first item it can buy). */
+  wish?: Wish;
   /** Most towers on the board at a wave (default: as many as gold allows). */
   towerCap?: (wave: number) => number;
   /** Points are spent only at the start of every n-th wave (a player who looks at the tree now and then). */
@@ -66,6 +66,7 @@ export interface BotPolicy {
   /** Besides `train`: one level for the lowest tower at the start of every n-th wave, if the gold is there. */
   trainEvery?: number;
 }
+export type Wish = { secondary: WeaponId | null; strict: string[]; greedy: string[] };
 
 /** The board when wave `wave` was sent. */
 export interface WaveSample {
@@ -132,59 +133,114 @@ try {
 }
 export const registry = (): readonly MechanicImpl<any>[] => REGISTRY;
 
-/* ---------------------------------------------------------------- wish lists */
+/* ---------------------------------------------------------------- builds of the lanes shape */
 
-const byRow = (a: NodeDef, b: NodeDef) => a.row - b.row || a.col - b.col;
+/** One build: a form (a PATHS id or its keystone's slug), lanes in the order to push them, and optionally a second
+ *  weapon and its synergy (a hybrid keystone's slug or index). */
+export interface BuildSpec { weapon: WeaponId; form: string; lanes?: readonly LaneId[]; secondary?: WeaponId | null; synergy?: string | number }
 
-function wishList(weapon: WeaponId, policy: BotPolicy): { list: NodeId[]; secondary: WeaponId | null } {
-  const w = WEAPONS[weapon];
-  const path = PATHS[weapon][policy.path ?? 0];
-  const prim = w.primary.filter((n) => n.row > 0);
-  const onPath = prim.filter((n) => n.path === path.id && n.kind !== 'keystone').sort(byRow);
-  const keystone = `p:${weapon}/${path.keystone}`;
-  const rest = prim.filter((n) => n.path !== path.id && n.kind !== 'keystone').sort(byRow);
-  if (policy.points === 'specialist') return { list: [...onPath.map((n) => n.id), keystone, ...rest.map((n) => n.id)], secondary: null };
-  if (policy.points === 'none') return { list: [], secondary: null };
-  if (policy.points === 'cheapest') return { list: [...prim].sort(byRow).map((n) => n.id), secondary: null };
-  const sec = policy.secondary?.[weapon] ?? WEAPON_IDS.find((o) => o !== weapon && PAIRS[`${weapon}+${o}`])!;
-  const pair = PAIRS[`${weapon}+${sec}`]!;
-  const secNodes = WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway').sort(byRow);
-  const secPlain = secNodes.filter((n) => n.kind !== 'keystone');
-  const hybrids = pair.nodes.filter((n) => n.kind === 'hybrid').sort(byRow);
-  const hks = pair.nodes.filter((n) => n.kind === 'hybridKeystone');
-  const hk = hks[Math.min(hks.length - 1, policy.keystone ?? 0)];
-  const early = onPath.slice(0, 3);
+const formOf = (w: WeaponId, form: string) => {
+  const p = PATHS[w].find((x) => x.id === form || x.keystone === form);
+  if (!p) throw new Error(`no form '${form}' in ${w} (${PATHS[w].map((x) => `${x.id}/${x.keystone}`).join(', ')})`);
+  return p;
+};
+
+/** The lanes a form pushes first, by what the form is best against (its node's `best`). */
+export function defaultLanes(w: WeaponId, form: string): LaneId[] {
+  const best = (WEAPONS[w].primary.find((n) => n.id === `p:${w}/${formOf(w, form).keystone}`)?.best ?? '').toLowerCase();
+  if (/crowd|swarm|group/.test(best)) return ['speed', 'spread', 'power', 'reach'];
+  if (/armou?r/.test(best)) return ['power', 'speed', 'reach', 'spread'];
+  return ['power', 'reach', 'speed', 'spread'];
+}
+
+/** The pairing's synergy node (by slug or index) and its bar. */
+function synergyOf(w: WeaponId, s: WeaponId, which: string | number | undefined): { syn: NodeDef; bar: NodeDef | undefined } {
+  const pair = PAIRS[`${w}+${s}`];
+  if (!pair) throw new Error(`no pairing ${w}+${s}`);
+  const syns = pair.nodes.filter((n) => n.kind === 'hybridKeystone');
+  const syn = typeof which === 'string' ? syns.find((n) => n.id.endsWith(`/${which}`)) : syns[Math.min(syns.length - 1, which ?? 0)];
+  if (!syn) throw new Error(`no synergy ${which} in ${pair.id}: ${syns.map((n) => n.id).join(', ')}`);
+  const bar = pair.nodes.find((n) => n.role === 'bar' && n.requires?.some((r) => 'node' in r && r.node === syn.id));
+  return { syn, bar };
+}
+
+/** A build as a wish list. Specialist: 9 points of the first lane, the form at 12, the first upgrade, the first
+ *  lane full, the other upgrades, then the lanes in order. With a second weapon: 6 points of the first lane, the
+ *  gateway at 8, a 7th point, the form at 12, the pairing's lane, the synergy at 20, its bar, then the upgrades and
+ *  the lanes. `split` (the human): the first two lanes share the points before the form. */
+export function buildWish(b: BuildSpec, split = false): Wish {
+  const w = b.weapon;
+  const W = WEAPONS[w];
+  const f = formOf(w, b.form);
+  const lanes = [...(b.lanes ?? []), ...defaultLanes(w, b.form)].filter((l, i, a) => a.indexOf(l) === i);
+  const lane = (k: number) => `p:${w}/${lanes[k]}`;
+  const form = `p:${w}/${f.keystone}`;
+  const ups = W.primary.filter((n) => n.role === 'upgrade' && n.path === f.id).map((n) => n.id);
+  const greedy = [lane(1), lane(2), lane(3)];
+  const pre = (pts: number) => (split ? [`${lane(0)}@${Math.ceil(pts / 2)}`, `${lane(1)}@${Math.floor(pts / 2)}`] : [`${lane(0)}@${pts}`]);
+  if (!b.secondary) return { secondary: null, strict: [...pre(9), form, ups[0], lane(0), ...ups.slice(1), lane(1)].filter(Boolean), greedy };
+  const s = b.secondary;
+  const { syn, bar } = synergyOf(w, s, b.synergy);
   return {
-    list: [...early.map((n) => n.id), ...secPlain.map((n) => n.id), ...hybrids.map((n) => n.id), keystone, hk.id,
-      ...onPath.slice(3).map((n) => n.id), ...rest.map((n) => n.id)],
-    secondary: sec,
+    secondary: s,
+    strict: [...pre(6), `secondary:${s}`, `${lane(0)}@${split ? 4 : 7}`, form, `x:${w}+${s}/lane`, syn.id, ...(bar ? [bar.id] : []), ups[0], lane(0), ...ups.slice(1)].filter(Boolean),
+    greedy,
   };
+}
+
+/** The second weapon a policy gives a primary: its own choice, or the first other weapon with a pairing. */
+const secondOf = (w: WeaponId, policy: BotPolicy, k = 0): WeaponId => {
+  const others = WEAPON_IDS.filter((o) => o !== w && PAIRS[`${w}+${o}`]);
+  return policy.secondary?.[w] ?? others[k % others.length];
+};
+
+/** The build a policy gives one tower (`id`: the tower's id, for the policies that vary from tower to tower). */
+export function policyBuild(policy: BotPolicy, w: WeaponId, id: number): { wish: Wish | null; split: boolean } {
+  const form = (k: number) => PATHS[w][k % 3].id;
+  switch (policy.points) {
+    case 'none': return { wish: null, split: false };
+    case 'casual': return { wish: { secondary: null, strict: [], greedy: [`p:${w}/${LANES[id % LANES.length]}`] }, split: false };
+    case 'specialist': return { wish: buildWish({ weapon: w, form: form(policy.path ?? 0), lanes: policy.lanes }), split: false };
+    case 'hybrid': return { wish: buildWish({ weapon: w, form: form(policy.path ?? 0), lanes: policy.lanes, secondary: secondOf(w, policy), synergy: policy.keystone ?? 0 }), split: false };
+    case 'human': {
+      const second = id % 2 === 1;
+      return {
+        wish: buildWish({ weapon: w, form: form(id), lanes: policy.lanes, secondary: second ? secondOf(w, policy, id >> 1) : null, synergy: (id >> 1) % 2 }, true),
+        split: true,
+      };
+    }
+  }
 }
 
 const NODE_BY_ID = new Map<string, NodeDef>();
 for (const w of Object.values(WEAPONS)) for (const n of [...w.primary, ...w.secondary.nodes]) NODE_BY_ID.set(n.id, n);
 for (const p of Object.values(PAIRS)) if (p) for (const n of p.nodes) NODE_BY_ID.set(n.id, n);
 
-/** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. A keystone of the strict
- *  part that the tower's level does not allow yet is skipped (the points go on down the list); when the level comes
- *  the tower resets its points (free in the prototype, RESPEC_COST) and buys the strict part in order, keystone
- *  included: what a player who knows the build does. */
+/** A fixed wish list (BotPolicy.wish): the strict part in order, then the greedy part. A form or synergy of the
+ *  strict part that the tower's level does not allow yet is skipped (the points go on down the list); when the level
+ *  comes the tower resets its points (free) and buys the strict part in order, form included: what a player who
+ *  knows the build does. */
 const KEY_LEVEL = (n: NodeDef | undefined): number => {
   const r = n?.requires?.find((q) => 'level' in q) as { level: number } | undefined;
   return n && (n.kind === 'keystone' || n.kind === 'hybridKeystone') && r ? r.level : 0;
 };
 const RESPECCED = new WeakMap<object, Set<string>>();
 export function spendWish(t: { build: { ranks: Record<string, number>; secondary: WeaponId | null }; pointsFree: number; level: number },
-  wish: NonNullable<BotPolicy['wish']>, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
+  wish: Wish, buy: (id: NodeId) => boolean, pick: (w: WeaponId) => boolean, respec?: () => boolean): void {
   // a keystone is due once the level allows it AND the tower has the points for the strict list up to it; until
   // then it is skipped. When it is due and not owned, reset once and rebuild in order.
   const due = new Set<string>();
+  const counted = new Map<string, number>();       // ranks already counted per node (an item may come back later)
   let cost = 0;
   for (const item of wish.strict) {
-    if (item.startsWith('secondary:')) { cost += 2; continue; }
+    if (item.startsWith('secondary:')) { cost += RULES.gateway.cost; continue; }
     const [id, rk] = item.split('@');
     const n = NODE_BY_ID.get(id);
-    if (n) cost += n.cost.slice(0, rk ? Number(rk) : n.cost.length).reduce((a, b) => a + b, 0);
+    if (n) {
+      const from = counted.get(id) ?? 0, to = Math.max(from, rk ? Number(rk) : n.cost.length);
+      cost += n.cost.slice(from, to).reduce((a, b) => a + b, 0);
+      counted.set(id, to);
+    }
     const lv = KEY_LEVEL(n);
     if (lv && t.level >= lv && t.level >= cost) due.add(id);
   }
@@ -206,7 +262,8 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
       }
       const [id, rk] = item.split('@');
       const n = NODE_BY_ID.get(id);
-      const want = rk ? Number(rk) : (n?.ranks.length ?? 1);
+      if (!n) continue;                                          // a weapon not converted to the lanes shape yet
+      const want = rk ? Number(rk) : n.ranks.length;
       if ((t.build.ranks[id] ?? 0) >= want) continue;
       if (respec && KEY_LEVEL(n) && !due.has(id)) continue;      // not yet: spend on down the list meanwhile
       if (buy(id)) bought = true; else blocked = true;
@@ -216,7 +273,7 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
     // the greedy part: the first item it can buy; an item that is open but needs more points is saved for
     if (!bought) for (const item of wish.greedy) {
       const [id, rk] = item.split('@');
-      if (rk && (t.build.ranks[id] ?? 0) >= Number(rk)) continue;
+      if (!NODE_BY_ID.has(id) || (rk && (t.build.ranks[id] ?? 0) >= Number(rk))) continue;
       if (buy(id)) { bought = true; break; }
       if (modelOffer({ ...(t.build as TowerView['build']), level: t.level }, id).state === 'unaffordable') return;
     }
@@ -224,75 +281,17 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
   }
 }
 
-/** The early-keystone specialist's wish (BotPolicy.keystoneEarly): 7 points of the path in row order, its keystone,
- *  then the rest of the path and the other paths row by row (the balance instrument's `<weapon>/spec/<path>`
- *  without its per-path overrides). */
-function earlyKeystoneWish(weapon: WeaponId, policy: BotPolicy): NonNullable<BotPolicy['wish']> {
-  const path = PATHS[weapon][policy.path ?? 0];
-  const prim = WEAPONS[weapon].primary.filter((n) => n.row > 0 && n.kind !== 'keystone');
-  const onPath = prim.filter((n) => n.path === path.id).sort(byRow);
-  const strict: string[] = [];
-  let spent = 0;
-  for (const n of onPath) {
-    let r = 0;
-    while (r < n.cost.length && spent < 7) { spent += n.cost[r]; r++; }
-    if (r > 0) strict.push(`${n.id}@${r}`);
-    if (spent >= 7) break;
-  }
-  strict.push(`p:${weapon}/${path.keystone}`);
-  const rest = prim.filter((n) => n.path !== path.id).sort(byRow);
-  return { secondary: null, strict, greedy: [...onPath.map((n) => n.id), ...rest.map((n) => n.id)] };
-}
-const EARLY_WISH = new Map<string, NonNullable<BotPolicy['wish']>>();
-
-const LAST = new Map<number, NodeId>();
+const WISHES = new Map<string, Wish | null>();
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
-  if (policy.points === 'suggest') {
-    // the game's suggestion (src/rpg/game/suggest.ts: never a keystone), and the keystone of its dominant path as
-    // soon as it opens (the playtester bought Mass Driver at level 13 that way)
-    const last = LAST.get(t.id);
-    for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
-      const b = { ...t.build, level: t.level };
-      const offers = PATHS[t.weapon].map((p) => modelOffer(b, `p:${t.weapon}/${p.keystone}`));
-      const ks = offers.find((o) => o.can);
-      if (ks && f.buy(t.id, ks.node.id).ok) continue;
-      if (offers.some((o) => o.state === 'unaffordable')) break;    // its path is ready: save the points for it
-      const sg = suggest(b, LAST.get(t.id) ?? last, () => null);
-      if (!sg || !f.buy(t.id, sg.node.id).ok) break;
-      LAST.set(t.id, sg.node.id);
-    }
-    return;
+  let wish = policy.wish ?? null;
+  if (!wish) {
+    const key = `${policy.name}/${policy.points}/${t.weapon}/${t.id}/${policy.path ?? 0}/${policy.keystone ?? 0}`;
+    if (!WISHES.has(key)) WISHES.set(key, policyBuild(policy, t.weapon, t.id).wish);
+    wish = WISHES.get(key)!;
   }
-  if (policy.wish) {
-    spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
-    return;
-  }
-  if (policy.keystoneEarly && policy.points === 'specialist') {
-    const key = `${t.weapon}/${policy.path ?? 0}`;
-    let wish = EARLY_WISH.get(key);
-    if (!wish) { wish = earlyKeystoneWish(t.weapon, policy); EARLY_WISH.set(key, wish); }
-    spendWish(t, wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
-    return;
-  }
-  const { list, secondary } = wishList(t.weapon, policy);
-  if (secondary && !t.build.secondary && t.level >= 8 && t.pointsFree >= 2) f.pickSecondary(t.id, secondary);
-  for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
-    let bought = false;
-    // the casual player: the cheapest next rank it can buy now (ties in tree order)
-    const order = policy.points === 'cheapest'
-      ? [...list].sort((a, b) => nextCost(t, a) - nextCost(t, b))
-      : list;
-    for (const id of order) {
-      if (f.buy(t.id, id).ok) { bought = true; break; }
-    }
-    if (!bought) break;
-  }
-}
-function nextCost(t: TowerView, id: NodeId): number {
-  const n = NODE_BY_ID.get(id);
-  const r = t.build.ranks[id] ?? 0;
-  return n && r < n.cost.length ? n.cost[r] : Infinity;
+  if (!wish) return;
+  spendWish(t, wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
 }
 
 /* ---------------------------------------------------------------- placement */
@@ -371,7 +370,7 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   let lastWave = 0, lastEarned = 0, firstLeak = 0;
   let lateId = -1;
   let loopWave = -1;
-  LAST.clear();
+  WISHES.clear();
   const place = (w: WeaponId, extra: boolean): boolean => {
     const tile = (policy.place ?? 'best') === 'first' ? firstTile(f) : bestTile(f, w, cache);
     if (!tile) return false;
@@ -516,7 +515,7 @@ export function benchFullLoad(ticks = 600): { msPerTick: number; enemies: number
     const p = f.place(w, tile[0], tile[1]);
     if (!p.ok) break;
     f.setLevel(p.tower.id, 40);
-    spendPoints(f, p.tower, { ...(i % 2 ? POLICIES.hybrid : POLICIES.specialist), weapons: mix, keystone: i % 3 });
+    spendPoints(f, p.tower, { ...(i % 2 ? POLICIES.hybrid : POLICIES.specialist), weapons: mix, path: i % 3, keystone: i % 2 });
   }
   const len = f.lane.len;
   for (let k = 0; k < 450; k++) f.spawn((['mite', 'brute', 'shield', 'runner', 'splitter', 'healer'] as const)[k % 6], { d: 1 + (k / 450) * (len * 0.8), off: ((k % 7) - 3) * 0.08, hp: 1e13, speed: 0.15, wave: 60 });
@@ -595,17 +594,15 @@ export function goldTable(r: BotResult, step = 10): string {
 
 export const POLICIES: Record<string, Omit<BotPolicy, 'weapons'>> = {
   none: { name: 'none', points: 'none', train: 0.3, callEarly: false },
-  casual: { name: 'casual', points: 'cheapest', place: 'first', train: 0, callEarly: false },
+  casual: { name: 'casual', points: 'casual', place: 'first', train: 0, callEarly: false },
   specialist: { name: 'specialist', points: 'specialist', train: 0.3, callEarly: false },
-  // the same with the keystone at 12, as a player takes it (and as scripts/rpg-balance.ts builds specialists)
-  specialist12: { name: 'specialist12', points: 'specialist', keystoneEarly: true, train: 0.3, callEarly: false },
   hybrid: { name: 'hybrid', points: 'hybrid', train: 0.3, callEarly: false },
   // the playtester (PLAYTEST_RPG_1.md, finding 1): 3 to 6 towers over the first 15 waves (then one more every 8
-  // waves), mixed weapons, points on the game's suggestion every 2nd wave, one trained level every 5th wave, gold
+  // waves), mixed weapons, points every 2nd wave (policyBuild 'human'), one trained level every 5th wave, gold
   // otherwise left lying, the next wave called whenever the call button pays gold
-  human: { name: 'human', points: 'suggest', place: 'first', train: 0, callEarly: false, callGreedy: true, spendEvery: 2, trainEvery: 5,
+  human: { name: 'human', points: 'human', place: 'first', train: 0, callEarly: false, callGreedy: true, spendEvery: 2, trainEvery: 5,
     towerCap: (w) => (w <= 15 ? Math.min(6, 3 + Math.floor(w / 5)) : 6 + Math.floor((w - 15) / 8)) },
-  // few tall towers: 3 towers, every coin into training them, a specialization keystone at 12
+  // few tall towers: 3 towers, every coin into training them, the specialist's build (a form at 12)
   tall: { name: 'tall', points: 'specialist', train: 1, callEarly: false, towerCap: () => 3 },
 };
 

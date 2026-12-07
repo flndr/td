@@ -13,7 +13,8 @@ export const open = signal(false);
 /** Bumped on every opening, so each opening mounts fresh screens. */
 export const opening = signal(0);
 
-const KEY = 'td-rpg-proto-v2';
+// v3 since the lanes rebuild: a build of the old trees is not read
+const KEY = 'td-rpg-proto-v3';
 
 export function openTower(b: TowerBuild): void { build.value = b; opening.value++; open.value = true; save(); }
 export function newTower(w: WeaponId): void { openTower(newBuild(w, 1)); }

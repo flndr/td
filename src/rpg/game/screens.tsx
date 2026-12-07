@@ -1,31 +1,22 @@
-// The tower screens (tower page, trees, node sheet, mastery selection, synergies), full screen over the board,
-// for one tower. The real ones are the prototype's, made into a component by their author:
-// `TowerScreens` from src/rpg/ui/host.tsx. Until that file exists a plain stand-in behind the same host
-// interface lists the buyable nodes and secondary masteries, so a run can be played through.
+// The tower screens (the tower page and the Build screen: src/rpg/ui/host.tsx), full screen over the board, for
+// one tower, with the game's host: every purchase goes through the fight's own commands.
 import type { JSX } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import type { NodeId, TowerBuild } from '../contract';
 import { RULES } from '../data';
-import { offer, secondaryOptions, sheet, treeNodes, treesOf } from '../model';
-import { IcCross, IcStar, pathNameOf, wname } from './common';
-import { ui } from './sound';
 import { node as nodeDef } from '../model';
-import { OfferView } from './offer';
-import { bump, cancelPlacing, markSpent, quick, run, rev, screensOpen, selected, syncPause } from './store';
-import type { CopySource, TowerHost } from '../ui/host';
+import { wname } from './common';
+import { ui } from './sound';
+import { bump, cancelPlacing, markSpent, run, rev, screensOpen, selected, syncPause } from './store';
+import { TowerScreens, type CopySource, type TowerHost } from '../ui/host';
 
 export type { TowerHost };
-type ScreensComp = (p: { host: TowerHost; start?: 'tower' | 'trees' }) => JSX.Element | null;
-const mods = import.meta.glob('../ui/host.tsx', { eager: true }) as Record<string, { TowerScreens?: ScreensComp }>;
-const Real: ScreensComp | null = Object.values(mods)[0]?.TowerScreens ?? null;
-export const realScreens = Real !== null;
 
-/** Opens the screens for a tower; pauses the fight unless the setting keeps it live. Placing ends, a sheet closes. */
-export function openScreens(tower: number, start: 'tower' | 'trees' = 'tower'): void {
+/** Opens the screens for a tower; pauses the fight unless the setting keeps it live. Placing ends. */
+export function openScreens(tower: number, start: 'tower' | 'build' = 'tower'): void {
   const r = run;
   if (!r) return;
   cancelPlacing();
-  quick.value = null;
   screensOpen.value = { tower, start };
   ui('open');
   syncPause();
@@ -41,7 +32,7 @@ export function closeScreens(): void {
   bump();
 }
 
-/** A specialization or hybrid keystone (its own sound). */
+/** A form or a synergy (its own sound). */
 export function isKeystone(id: NodeId): boolean { const k = nodeDef(id)?.kind; return k === 'keystone' || k === 'hybridKeystone'; }
 
 const res = (r: { ok: boolean; reason?: string }): string | null => (r.ok ? null : r.reason ?? 'Not possible now.');
@@ -130,67 +121,7 @@ export function ScreensOverlay(): JSX.Element | null {
   if (!s || !r || !host) return null;
   return (
     <div class="rg-screens" role="dialog" aria-label="Tower">
-      {Real ? <Real host={host} start={s.start} /> : <StandIn host={host} />}
+      <TowerScreens host={host} start={s.start} />
     </div>
   );
 }
-
-/* ---------------------------------------------------------------- the stand-in */
-
-function StandIn({ host }: { host: TowerHost }): JSX.Element {
-  const b = host.build();
-  const sh = sheet(b);
-  const xp = host.xp();
-  const [open, setOpen] = useState<NodeId | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const trees = treesOf(b);
-  const nodes = trees.flatMap((t) => treeNodes(t)).filter((n) => n.kind !== 'gateway');
-  const avail = nodes.filter((n) => offer(b, n.id).can);
-  const owned = nodes.filter((n) => (b.ranks[n.id] ?? 0) > 0);
-  const secs = !b.secondary && b.level >= RULES.gateway.level ? secondaryOptions(b) : [];
-  return (
-    <div class="rg-sc">
-      <header class="rg-sc-head">
-        <div><b>{host.name()}</b><span>Lv {b.level}{xp ? ` · ${xp.now} / ${xp.next} XP` : ''}</span></div>
-        <span class="rg-pts"><IcStar size={14} /><b>{sh.pointsFree}</b></span>
-        <button type="button" class="rg-icon" aria-label="Close" onClick={host.onClose}><IcCross /></button>
-      </header>
-      <div class="rg-sc-body">
-        <p class="rg-fine">Stand-in for the tower screens (src/rpg/ui/host.tsx is not there yet).</p>
-        {msg && <p class="rg-warn">{msg}</p>}
-        {open ? (
-          <div class="rg-sc-offer">
-            <OfferView b={b} id={open} />
-            <div class="rg-row">
-              <button type="button" class="rg-btn" onClick={() => setOpen(null)}>Back</button>
-              <button type="button" class="rg-btn rg-gold rg-grow" disabled={!offer(b, open).can}
-                onClick={() => { const e = host.buy(open); setMsg(e); if (!e) setOpen(null); }}>Buy</button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {secs.length > 0 && <h3 class="rg-h3">Secondary mastery</h3>}
-            {secs.map((o) => (
-              <button key={o.weapon} type="button" class="rg-sc-node" disabled={!o.can}
-                onClick={() => { const e = host.pickSecondary(o.weapon); setMsg(e); }}>
-                <b>{wname(o.weapon)}{o.pair ? ` · ${o.pair.name}` : ''}</b>
-                <span>{o.can ? (o.pair?.gateway.text ?? '') : o.blockers[0]}</span>
-              </button>
-            ))}
-            <h3 class="rg-h3">Buyable now ({avail.length})</h3>
-            {avail.map((n) => (
-              <button key={n.id} type="button" class="rg-sc-node" onClick={() => setOpen(n.id)}>
-                <b>{n.name} <em>{b.ranks[n.id] ?? 0}/{n.ranks.length}</em></b>
-                <span>{n.path ? pathNameOf(n.id.split('/')[0] as never, n.path) ?? '' : ''} · {offer(b, n.id).text}</span>
-              </button>
-            ))}
-            {owned.length > 0 && <h3 class="rg-h3">Owned</h3>}
-            {owned.map((n) => <p key={n.id} class="rg-fine">{n.name} {b.ranks[n.id]}/{n.ranks.length}</p>)}
-            {host.reset && <button type="button" class="rg-btn rg-wide" onClick={() => setMsg(host.reset!())}>Reset points</button>}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-

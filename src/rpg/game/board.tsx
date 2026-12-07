@@ -13,7 +13,7 @@ import { FIGHT_RULES } from '../sim';
 import { atLeast1, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
-  banner, boardFull, bump, cancelPlacing, closeQuick, done, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
+  banner, boardFull, bump, cancelPlacing, done, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
   saveRun, say, screensOpen, selectTower, selected, settings, userPaused,
 } from './store';
 import { createView, towerIdOf, type BoardView } from './view';
@@ -49,7 +49,6 @@ export function bestTile(w: WeaponId): { c: number; r: number } | null {
 export function chooseWeapon(w: WeaponId): void {
   const m = mode.value;
   if (m.kind === 'place' && m.weapon === w) { cancelPlacing(); bump(); return; }
-  if (quick.value) closeQuick();
   selected.value = null;
   mode.value = { kind: 'place', weapon: w };
   ghostTile.value = bestTile(w);
@@ -110,8 +109,7 @@ export function Board(): JSX.Element {
     const onKey = (e: KeyboardEvent) => {
       if (screensOpen.value || result.value) return;
       if (e.key === 'Escape') {
-        if (quick.value) closeQuick();
-        else if (mode.value.kind !== 'none') cancelPlacing();
+        if (mode.value.kind !== 'none') cancelPlacing();
         else selected.value = null;
         bump();
       } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setUserPause(!userPaused.value); }
@@ -203,7 +201,7 @@ export function confirmGhost(): void {
 
 function tap(x: number, y: number, mouse: boolean): void {
   const r = run, v = boardView;
-  if (!r || !v || r.fight.over || screensOpen.value || quick.value) return;
+  if (!r || !v || r.fight.over || screensOpen.value) return;
   const m = mode.value;
   if (m.kind !== 'none') {
     // placing, a tap on a tower selects that tower and ends placing (no need to press Done first)

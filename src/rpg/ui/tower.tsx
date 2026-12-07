@@ -1,15 +1,15 @@
-// Screen: the tower's character page. Picture, level and experience, points, the four summary numbers, the two
-// masteries and the synergy (kept high so they are in view on a short screen), the rest of the sheet on demand,
-// the way into the trees; and, where the host offers them, the level control and Reset.
+// Screen: the tower's character page. Picture, level and experience, points, the four summary numbers, what the
+// tower has become (form, second weapon, synergy: one card into the Build screen), the damage meter, copy build,
+// the rest of the sheet on demand; and, where the host offers them, the level control and Reset.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { RANGE_UNITS_PER_TILE, type Sheet, type StatLine, type TreeId } from '../contract';
+import { RANGE_UNITS_PER_TILE, type Sheet, type StatLine } from '../contract';
 import { RULES } from '../data';
-import { treeNodes } from '../model';
-import { Glyph } from './bridge';
-import { HoldButton, Points, TowerFrame, pairName, wname, wshortName } from './common';
+import { Glyph } from './glyph';
+import { HoldButton, Points, TowerFrame, wname } from './common';
 import { useUi } from './ctx';
 import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
+import { formOf, isNewShape, pairTitle, synergyOf } from './shape';
 import { Portrait } from './portrait';
 import { CopyBuild } from './copyui';
 import { Meter } from './meter';
@@ -26,12 +26,12 @@ export function Tower(): JSX.Element {
   const ppl = RULES.pointsPerLevel;
   const [all, setAll] = useState(false);
   const byId = new Map(s.lines.map((l) => [l.id, l]));
-  const sub = [s.spec?.keystoneName, s.synergy?.name ?? s.pair?.name].filter(Boolean).join(' + ') || (s.weapon.stub ? 'placeholder data' : 'Not specialized');
+  const sub = [s.spec?.keystoneName, s.synergy?.name ?? s.pair?.name].filter(Boolean).join(' + ') || (s.weapon.stub ? 'placeholder data' : 'No form yet');
   return (
     <TowerFrame sub={sub}
       foot={s.pointsFree > 0 && (
-        <button type="button" class="rp-btn rp-btn-gold rp-wide" onClick={() => ui.go('primary')}>
-          <IcTree /> Spend {s.pointsFree} point{s.pointsFree === 1 ? '' : 's'} in the trees<IcNext />
+        <button type="button" class="rp-btn rp-btn-gold rp-wide" onClick={() => ui.go('build')}>
+          <IcTree /> Spend {s.pointsFree} point{s.pointsFree === 1 ? '' : 's'}<IcNext />
         </button>
       )}>
       <section class={`rp-hero${train ? ' has-train' : ''}`}>
@@ -82,26 +82,7 @@ export function Tower(): JSX.Element {
         })}
       </div>
 
-      <h2 class="rp-h2">Masteries</h2>
-      <div class="rp-mast">
-        <button type="button" class="rp-mcard is-primary" onClick={() => ui.go('primary')}>
-          <span class="rp-mcard-g"><Glyph id={b.weapon} size={26} /></span>
-          <span class="rp-mcard-t"><span class="rp-lbl">Primary</span><b>{wshortName(b.weapon)}</b><span>{s.spec ? s.spec.keystoneName : 'Not specialized'}</span></span>
-        </button>
-        {b.secondary
-          ? (
-            <button type="button" class="rp-mcard is-secondary" onClick={() => ui.go('secondary')}>
-              <span class="rp-mcard-g"><Glyph id={b.secondary} size={26} /></span>
-              <span class="rp-mcard-t"><span class="rp-lbl">Secondary</span><b>{wname(b.secondary)}</b><span>{pairName(b.weapon, b.secondary) ?? 'Pairing not designed yet'}</span></span>
-            </button>
-          ) : (
-            <button type="button" class="rp-mcard is-empty" onClick={() => ui.go('secondary')}>
-              <span class="rp-mcard-g"><IcPlus /></span>
-              <span class="rp-mcard-t"><span class="rp-lbl">Secondary</span><b>Add</b><span>{b.level < RULES.gateway.level ? `From level ${RULES.gateway.level}` : 'Empty slot'}</span></span>
-            </button>
-          )}
-      </div>
-      <SynergyCard s={s} />
+      <BuildCard s={s} />
       <Meter />
       <CopyBuild />
 
@@ -137,36 +118,30 @@ export function Tower(): JSX.Element {
 const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
 const tiles = (range: number): string => { const t = range / RANGE_UNITS_PER_TILE; return Number.isInteger(t) ? String(t) : t.toFixed(1); };
 
-function SynergyCard({ s }: { s: Sheet }): JSX.Element {
+/** What the tower has become, in one card into the Build screen: its form, its second weapon, its synergy. */
+function BuildCard({ s }: { s: Sheet }): JSX.Element {
   const ui = useUi();
   const b = s.build;
-  if (s.synergy) {
+  if (!isNewShape(b.weapon)) {
     return (
-      <button type="button" class="rp-syn is-owned" onClick={() => ui.go('synergy')}>
-        <span class="rp-mcard-g"><Glyph id={s.synergy.glyph} size={26} /></span>
-        <span class="rp-mcard-t"><span class="rp-lbl">Synergy</span><b>{s.synergy.name}</b><span>{s.synergy.ranks[0]?.text}</span></span>
+      <button type="button" class="rp-syn" onClick={() => ui.go('build')}>
+        <span class="rp-mcard-g"><Glyph id={b.weapon} size={26} /></span>
+        <span class="rp-mcard-t"><span class="rp-lbl">Build</span><b>{s.weapon.name}</b><span>This weapon is being rebuilt.</span></span>
         <IcNext />
       </button>
     );
   }
-  let why: string;
-  if (!b.secondary) why = 'Unlock a secondary mastery to choose a synergy.';
-  else {
-    const keys = s.pair ? keyCount(`x:${b.weapon}+${b.secondary}`) : 0;
-    if (!s.pair) why = 'This pairing is not designed yet.';
-    else if (b.level < RULES.hybridKeystoneLevel) why = `Synergy keystones from level ${RULES.hybridKeystoneLevel}. ${keys} to choose from.`;
-    else why = `None chosen yet: ${keys} keystones to compare.`;
-  }
+  const form = formOf(b), syn = synergyOf(b);
+  const parts = [form?.name ?? 'No form yet', syn?.name].filter(Boolean).join(' · ');
+  const todo = !form ? (b.level < RULES.keystoneLevel ? `A form at level ${RULES.keystoneLevel}` : 'Pick a form') : !b.secondary ? (b.level < RULES.gateway.level ? `A second weapon at level ${RULES.gateway.level}` : 'Add a second weapon') : !syn ? (b.level < RULES.hybridKeystoneLevel ? `A synergy at level ${RULES.hybridKeystoneLevel}` : 'Pick a synergy') : null;
+  const next = [b.secondary ? pairTitle(b.weapon, b.secondary) : null, todo].filter(Boolean).join(' · ');
   return (
-    <button type="button" class="rp-syn" onClick={() => ui.go(b.secondary ? 'synergy' : 'secondary')}>
-      <span class="rp-mcard-g"><IcLock size={22} /></span>
-      <span class="rp-mcard-t"><span class="rp-lbl">Synergy</span><b>{s.pair ? s.pair.name : 'None'}</b><span>{why}</span></span>
+    <button type="button" class={`rp-syn${syn ? ' is-owned' : ''}`} onClick={() => ui.go('build')}>
+      <span class="rp-mcard-g"><Glyph id={syn?.glyph ?? form?.glyph ?? b.weapon} size={26} /></span>
+      <span class="rp-mcard-t"><span class="rp-lbl">Build</span><b>{parts}</b><span>{next}</span></span>
       <IcNext />
     </button>
   );
-}
-function keyCount(tree: TreeId): number {
-  try { return treeNodes(tree).filter((n) => n.kind === 'hybridKeystone').length; } catch { return 0; }
 }
 
 function Row({ l }: { l: StatLine }): JSX.Element {

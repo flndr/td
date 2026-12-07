@@ -2,8 +2,10 @@
 // with relative paths, so it works from any sub-path and as files uploaded to a page host. Next to it only what
 // the page uses: the fonts, and the tower art under public/art/rpg/ once the artist adds it. Nothing else of
 // public/ is shipped. The game's builds are not touched.
+// RPG_FIXTURE=1 (development only): the Gunner in the new tree shape from src/rpg/ui/dev/fixture-data.ts.
 import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
+import { rpgFixture } from './src/rpg/ui/dev/fixture-plugin';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -29,7 +31,7 @@ const shipOnlyWhatIsUsed = {
 export default defineConfig({
   base: './',
   publicDir: false,
-  plugins: [preact(), viteSingleFile(), shipOnlyWhatIsUsed],
+  plugins: [rpgFixture(process.cwd(), !!process.env.RPG_FIXTURE), preact(), viteSingleFile(), shipOnlyWhatIsUsed],
   build: {
     target: ['es2020', 'safari14'],
     outDir: TEST || 'dist-rpg',

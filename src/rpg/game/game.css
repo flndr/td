@@ -154,9 +154,14 @@ p.rg-bar-t b { color: var(--gold); }
 .rg-p-copy .rg-2l em { color: #4a3300; }
 .rg-p-copy .rg-2l b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 116px; }
 .rg-act-max { min-width: 118px; }
-.rg-p-sug { width: 150px; padding: 0 6px 0 10px; border-color: var(--gold-d) !important; }
-.rg-p-sug .rg-2l { flex: 1; }
-.rg-p-sug .rg-2l em { color: var(--gold); }
+/* the four lanes while the tower has points: one tap, one step (the Build screen's colours) */
+.rg-p-pts .rg-2l em { color: #4a3300; opacity: 1; }
+.rg-p-lane { --c: #6fe39a; flex: none; width: 52px; padding: 0; display: grid; justify-items: center; align-content: center; gap: 1px; color: var(--c); border-color: color-mix(in srgb, var(--c) 55%, transparent) !important; background: linear-gradient(180deg, rgba(24, 37, 62, 0.9), rgba(12, 20, 36, 0.95)); }
+.rg-p-lane b { font-size: 13px; line-height: 1; color: var(--text); }
+.rg-p-lane.ln-speed { --c: #ffd23f; } .rg-p-lane.ln-power { --c: #ff7a4d; } .rg-p-lane.ln-reach { --c: #29e0ff; } .rg-p-lane.ln-spread { --c: #6fe39a; }
+.rg-p-lane.is-full { opacity: 0.55; border-style: dashed !important; }
+.rg-p-lane.is-full b { font-size: 10.5px; letter-spacing: 0.06em; color: var(--c); }
+.rg-p-lane.is-poor { opacity: 0.5; }
 .rg-p-gap { flex: none; width: 14px; }
 .rg-act-sell { border-style: dashed !important; }
 .rg-2l-left { justify-items: start; text-align: left; }

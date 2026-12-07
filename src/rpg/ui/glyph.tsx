@@ -1,7 +1,7 @@
 // Line icons for every GlyphId in the contract. One family: a 24 x 24 grid, 1.8 px round strokes in
 // currentColor, small solid accents only where a shape needs weight. Drawn for this game; no borrowed set.
 import type { JSX } from 'preact';
-import type { GlyphId } from '../../contract';
+import type { GlyphId } from '../contract';
 
 type Part = string | { d: string; fill?: boolean; w?: number; dash?: string };
 

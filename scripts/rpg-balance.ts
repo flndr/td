@@ -10,129 +10,53 @@
 //   bun scripts/rpg-balance.ts ablate --builds=.. [--level=40]         nodes under 1% of their build
 //   bun scripts/rpg-balance.ts mixed --policy=specialist|hybrid|fixed --seeds=1,2 [--json=f]
 //
-// Build keys: `<weapon>/spec/<path>` (the path's keystone at level 12: 7 points of the path in row order, then
-// the keystone, then the rest of the path, then the other paths row by row) and
-// `<weapon>/hyb/<secondary>/<hybrid keystone slug>[/<path>]` (7 points of the path of the pairing's 3-point
-// hybrid node and its keystone at 12, the gateway, 2 points of the secondary tree, that hybrid node, the hybrid
-// keystone at 24, then the rest of its path, the pairing's nodes on that path, the secondary tree, the secondary
-// keystone, the pairing's other nodes, the other paths).
-// Keystones are skipped until the level and the points allow them; then the tower resets (free) and rebuilds.
-import { PATHS, WEAPON_IDS, type NodeDef, type WeaponId } from '../src/rpg/contract';
+// Build keys (the lanes shape, concept/docs/TOWER_RPG_LANES.md; scripts/rpg-bots.ts buildWish says the order):
+//   <weapon>/spec/<form>[/<lanes>]                       a form, no second weapon
+//   <weapon>/hyb/<second>/<synergy>[/<form>][/<lanes>]   with a second weapon and one of its pairing's synergies
+// <form> is a PATHS id or its keystone's slug (gunner/spec/rapid = gunner/spec/gatling); <synergy> a hybrid
+// keystone's slug (thunderstorm) or index (0, 1); <lanes> the lanes to push first, joined by '+' (speed+spread;
+// the rest follow by the form's `best`). Without <form>, a hybrid takes the form whose `best` matches the synergy's.
+// Forms and synergies are skipped until the level allows them; then the tower resets (free) and rebuilds.
+import { LANES, PATHS, WEAPON_IDS, type LaneId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
-import { POLICIES, registry, runBot, spendWish, type BotPolicy, type BotResult } from './rpg-bots';
-
-type Wish = NonNullable<BotPolicy['wish']>;
-const byRow = (a: NodeDef, b: NodeDef) => a.row - b.row || a.col - b.col;
+import { POLICIES, buildWish, registry, runBot, spendWish, type BotPolicy, type BotResult, type BuildSpec, type Wish } from './rpg-bots';
 
 /* ---------------------------------------------------------------- builds */
 
-/** Ranks of `nodes` (in order, rank by rank) until `points` are spent: items `<id>@<rank>`. */
-function ranksTo(nodes: NodeDef[], points: number): { items: string[]; spent: number } {
-  const items: string[] = [];
-  let spent = 0;
-  for (const n of nodes) {
-    let r = 0;
-    while (r < n.cost.length && spent < points) { spent += n.cost[r]; r++; }
-    if (r > 0) items.push(`${n.id}@${r}`);
-    if (spent >= points) break;
-  }
-  return { items, spent };
-}
+const isLanes = (x: string) => x.split('+').every((l) => (LANES as readonly string[]).includes(l));
 
-/** Where row order is not what a sensible player buys first: the path's nodes in this order (slugs; the rest of the
- *  path follows in row order). Requirements still hold (a node is bought once what it needs is owned). */
-const ORDER: Record<string, string[]> = {
-  'beam/pulse': ['capacitor', 'focusing-optics@1', 'hard-light@1', 'charge-coils', 'overcharge', 'hard-light', 'focusing-optics', 'shock-pulse'],
-  'beam/focus': ['lens-power', 'deep-focus', 'fast-focus', 'hot-spot', 'exposed', 'lock-on'],
-  'cannon/siege': ['armour-crack', 'long-barrel@1', 'plunging-fire', 'giant-killer', 'breaching-round', 'long-barrel', 'spotter'],
-  'gunner/precision': ['extended-barrel@1', 'optics', 'weak-point@1', 'expanding-rounds', 'weak-point', 'kill-order', 'extended-barrel'],
-};
-/** Ordinary nodes of other paths a sensible player of this path buys before its keystone (strict, `<id>@<rank>`). */
-const PRE: Record<string, string[]> = {
-  'beam/pulse': ['p:beam/spill@2'],
-  // hybrids (key + '/hyb'): the Beam's crowd tool is Spill; it comes before the gateway
-  'beam/focus/hyb': ['p:beam/spill@2'],
-  'beam/sweep/hyb': ['p:beam/spill@2'],
-  'beam/pulse/hyb': ['p:beam/spill@2'],
-};
-/** Ordinary nodes of other paths a sensible player of this path buys right after its keystone (full ids). */
-const EXTRA: Record<string, string[]> = {
-  'beam/focus': ['p:beam/spill', 'p:beam/broad-lens'],
-  'gunner/heavy': ['p:gunner/fire-rate@2', 'p:gunner/twin-feed', 'p:gunner/ricochet'],
-  // hybrids only (key + '/hyb'): fewer points in the path, so the crowd tool comes first
-  'gunner/precision/hyb': ['p:gunner/fire-rate@2', 'p:gunner/twin-feed', 'p:gunner/ricochet'],
-  'railgun/multi': ['p:railgun/coil-cycling', 'p:railgun/long-rails', 'p:railgun/lead-solution', 'p:railgun/overpenetration'],
-  'beam/pulse': ['p:beam/overcharge', 'p:beam/spill', 'p:beam/broad-lens'],
-};
-
-/** Nodes a sensible player of this path never buys (they cost it damage), as slugs of the path. */
-const SKIP: Record<string, string[]> = {};
-
-function ordered(weapon: WeaponId, path: string, nodes: NodeDef[]): NodeDef[] {
-  const o = ORDER[`${weapon}/${path}`];
-  if (!o) return nodes;
-  const out: NodeDef[] = [];
-  for (const slug of o) {
-    const [id, rk] = slug.split('@');
-    const n = nodes.find((x) => x.id.endsWith(`/${id}`));
-    if (n) out.push(rk ? { ...n, cost: n.cost.slice(0, Number(rk)), id: n.id } : n);
-  }
-  for (const n of nodes) if (!out.some((x) => x.id === n.id)) out.push(n);
-  return out.filter((n) => !(SKIP[`${weapon}/${path}`] ?? []).some((slug) => n.id.endsWith(`/${slug}`)));
-}
-/** Ids for a greedy list: each once, where it last appears (a node listed early at a capped rank comes later in full). */
-function lastOnce(nodes: NodeDef[]): string[] {
-  const ids = nodes.map((n) => n.id);
-  return ids.filter((id, i) => ids.lastIndexOf(id) === i);
-}
-
-const pathOfReq = (n: NodeDef): string | undefined => n.requires?.map((r) => ('path' in r ? r.path : undefined)).find(Boolean);
-
-export function wishFor(key: string): Wish {
-  const [weapon, kind, a, b, c] = key.split('/') as [WeaponId, string, string, string?, string?];
-  const W = WEAPONS[weapon];
-  if (!W) throw new Error(`no weapon in ${key}`);
-  const prim = W.primary.filter((n) => n.row > 0 && n.kind !== 'keystone');
-  const onPath = (p: string) => ordered(weapon, p, prim.filter((n) => n.path === p).sort(byRow));
-  const others = (p: string) => prim.filter((n) => n.path !== p).sort(byRow).map((n) => n.id);
-  const ksOf = (p: string) => `p:${weapon}/${PATHS[weapon].find((x) => x.id === p)!.keystone}`;
+/** A build key as a BuildSpec (see the key syntax above). */
+export function parseBuild(key: string): BuildSpec {
+  const [weapon, kind, ...rest] = key.split('/') as [WeaponId, string, ...string[]];
+  if (!WEAPONS[weapon]) throw new Error(`no weapon in ${key}`);
+  const lanesPart = rest.length && isLanes(rest[rest.length - 1]) ? rest.pop()! : '';
+  const lanes = lanesPart ? lanesPart.split('+') as LaneId[] : undefined;
   if (kind === 'spec') {
-    const p = a;
-    if (!PATHS[weapon].some((x) => x.id === p)) throw new Error(`no path ${p} in ${weapon}`);
-    const pre = ranksTo(onPath(p), 7);
-    return { secondary: null, strict: [...pre.items, ...(PRE[`${weapon}/${p}`] ?? []), ksOf(p)], greedy: [...(EXTRA[`${weapon}/${p}`] ?? []), ...lastOnce(onPath(p)), ...others(p)] };
+    if (!rest[0]) throw new Error(`no form in ${key}`);
+    return { weapon, form: rest[0], lanes };
   }
   if (kind === 'hyb') {
-    const sec = a as WeaponId;
-    const pair = PAIRS[`${weapon}+${sec}`];
-    if (!pair) throw new Error(`no pairing ${weapon}+${sec}`);
-    const hk = pair.nodes.find((n) => n.kind === 'hybridKeystone' && n.id.endsWith(`/${b}`));
-    if (!hk) throw new Error(`no hybrid keystone ${b} in ${pair.id}: ${pair.nodes.filter((n) => n.kind === 'hybridKeystone').map((n) => n.id).join(', ')}`);
-    const hybrids = pair.nodes.filter((n) => n.kind === 'hybrid').sort(byRow);
-    // the 3-point hybrid node opens the keystone; its path is the build's path unless one is given
-    const three = c ? hybrids.find((n) => n.cost[0] >= 3 && pathOfReq(n) === c) ?? hybrids.find((n) => pathOfReq(n) === c)
-      : hybrids.find((n) => n.cost[0] >= 3);
-    const p = c ?? (three && pathOfReq(three)) ?? PATHS[weapon][0].id;
-    // 7 points of the path and its keystone at 12 (12 points in p:<w>, the hybrid keystone needs 8), the gateway,
-    // 2 points of the secondary tree, 3 of the pairing tree, the hybrid keystone (at 24 by points)
-    const pre = ranksTo(onPath(p), 7);
-    const secNodes = WEAPONS[sec].secondary.nodes.filter((n) => n.kind !== 'gateway' && n.kind !== 'keystone').sort(byRow);
-    const secKs = WEAPONS[sec].secondary.nodes.filter((n) => n.kind === 'keystone');
-    const sec2 = ranksTo(secNodes, 2);
-    const strict = [...pre.items, ksOf(p), ...(PRE[`${weapon}/${p}/hyb`] ?? []), `secondary:${sec}`, ...sec2.items];
-    // x-tree points to 3: the 3-point node if it is on our path, else 2-point ranks of nodes on our path
-    const onP = hybrids.filter((n) => pathOfReq(n) === p || !pathOfReq(n));
-    const x3 = onP.find((n) => n.cost[0] >= 3);
-    if (x3) strict.push(`${x3.id}@1`); else strict.push(...ranksTo(onP, 3).items);
-    strict.push(hk.id);
-    return {
-      secondary: sec, strict,
-      greedy: [...(EXTRA[`${weapon}/${p}/hyb`] ?? EXTRA[`${weapon}/${p}`] ?? []), ...lastOnce(onPath(p)), ...onP.map((n) => n.id), ...secNodes.map((n) => n.id),
-        ...(secKs[0] ? [secKs[0].id] : []), ...hybrids.map((n) => n.id), ...others(p)],
-    };
+    const [second, syn, form] = rest as [WeaponId, string, string?];
+    const pair = PAIRS[`${weapon}+${second}`];
+    if (!pair) throw new Error(`no pairing ${weapon}+${second}`);
+    const synergy = /^\d+$/.test(syn ?? '') ? Number(syn) : syn;
+    let f = form;
+    if (!f) {
+      const node = pair.nodes.find((n) => n.kind === 'hybridKeystone' && (typeof synergy === 'number' ? false : n.id.endsWith(`/${synergy}`)))
+        ?? pair.nodes.filter((n) => n.kind === 'hybridKeystone')[typeof synergy === 'number' ? synergy : 0];
+      const best = (node?.best ?? '').toLowerCase();
+      const forms = PATHS[weapon].map((p) => ({ p, best: (WEAPONS[weapon].primary.find((n) => n.id === `p:${weapon}/${p.keystone}`)?.best ?? '').toLowerCase() }));
+      const crowd = /crowd|swarm|group/.test(best);
+      f = (forms.find((x) => crowd === /crowd|swarm|group/.test(x.best)) ?? forms[0]).p.id;
+    }
+    return { weapon, form: f, lanes, secondary: second, synergy };
   }
   throw new Error(`bad build key ${key}`);
+}
+
+export function wishFor(key: string): Wish {
+  return buildWish(parseBuild(key));
 }
 
 export function allBuilds(): string[] {

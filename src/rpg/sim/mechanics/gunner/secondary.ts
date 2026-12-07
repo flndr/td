@@ -1,5 +1,6 @@
-// The Gunner mastery s:gunner, lent to the other five primaries: REPETITION. Wind-Up, the Hit Counter, Fast Count
-// and Twin Trigger work on any weapon's attack (bullet, shell, missile, rail line, arc bolt, beam tick).
+// The Gunner as a second weapon (s:gunner, only its gateway since the lanes redesign): it adds "Rapid", the
+// Wind-Up, which a pairing x:<other>+gunner switches on in its gateway. The Hit Counter stays for the pairings that
+// still grant it. Both work on any weapon's attack (bullet, shell, missile, rail line, arc bolt, beam tick).
 // Owner: the Gunner mechanic implementer.
 //
 // "Hit" (the data file's definition): one application of the primary's damage: a shell, a missile, a rail shot,
@@ -40,8 +41,7 @@ export const windUp = defineMechanic<{ pause: number }>({
 /**
  * Hit Counter (adopted from the worked example): "Every {gunner.nth} hits, the next attack repeats at once with
  * {gunner.countPower} damage." The repeat is the primary's attack again at the tower's target; as a repeat it
- * never counts (makes 'repeat'). Fast Count (gunner.critCount) makes a critical hit count twice. The count is
- * shown as the tower's pips.
+ * never counts (makes 'repeat'). The count is shown as the tower's pips.
  */
 export const count = defineMechanic<{ hits: number }>({
   id: 'gunner.count',
@@ -51,7 +51,7 @@ export const count = defineMechanic<{ hits: number }>({
     hit(ctx, hit) {
       if (hit.pierced > 0) return;          // one count per attack, not per enemy it pierces
       const st = ctx.state;
-      st.hits += hit.crit && ctx.has('gunner.critCount') ? 2 : 1;
+      st.hits += 1;
       const nth = ctx.stat('gunner.nth');
       if (st.hits >= nth) { st.hits -= nth; ctx.repeat({ damage: pct(ctx.stat('gunner.countPower')) }); }
       ctx.pips(st.hits, nth);
@@ -60,21 +60,4 @@ export const count = defineMechanic<{ hits: number }>({
   },
 });
 
-/** Fast Count: "Critical hits count twice toward the hit counter." The counting is gunner.count's (above); this
- *  mechanic only has to be switched on. */
-export const critCount = defineMechanic({ id: 'gunner.critCount', hooks: {} });
-
-/** Twin Trigger: "Each attack has a {gunner.repeat} chance to repeat at once at full damage." Rolled once per attack
- *  of the tower's own fire (a beam: per tick); the repeat never rolls again (makes 'repeat'). */
-export const twinTrigger = defineMechanic({
-  id: 'gunner.repeat',
-  makes: 'repeat',
-  hooks: {
-    fire(ctx, shot) {
-      if (shot.cause !== 'attack') return;
-      if (ctx.chance(pct(ctx.stat('gunner.repeat')))) ctx.repeat({ target: shot.target });
-    },
-  },
-});
-
-export const SECONDARY = [windUp, count, critCount, twinTrigger];
+export const SECONDARY = [windUp, count];

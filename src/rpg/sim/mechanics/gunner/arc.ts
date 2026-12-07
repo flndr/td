@@ -1,47 +1,12 @@
-// gunner+arc, Conductive Ammunition (the owner's showcase). Builds on the Arc mastery's charge and discharge
+// gunner+arc, Charged Rounds (the Arc's charge and discharge on a gun); synergies Thunderstorm and Overload Rounds. Builds on the Arc mastery's charge and discharge
 // (mechanic 'arc.charge', owned by the Arc implementer: mechanics/arc/, its API in arc/SHARED.md): the per-enemy
 // tag CHARGE ('arc.charge', threshold 'arc.chargeMax'), the discharge (cause 'discharge' and a chain, both named
 // 'arc.charge'; at most once a second per enemy), and its numbers arc.chargePerHit, arc.discharge, arc.jumps,
 // arc.jumpRange, arc.jumpShare, arc.conductShare. Nothing of the discharge is copied here: these mechanics fill
 // charge, call the Arc's discharge(), shape it, or react to its jumps. Owner: the Gunner mechanic implementer.
-import type { Foe, Zone } from '../../contract';
 import { defineMechanic, units } from '../../registry';
 import { addCharge, conductedFull, discharge, fillCharge, hitDamage } from '../arc/shared';
-import { CHAIN_DISCHARGE } from '../arc/tags';
 import { F_OVERLOAD, pct } from './shared';
-
-/**
- * Shockbreaker: "Discharges deal {gunner+arc.shield} damage to shields."
- * A discharge is its hit on the charged enemy (cause 'discharge') and the lightning it sends on (its chain): both
- * are named 'arc.charge' by the Arc. Its node's "+40 points of discharge damage" is arc.discharge, which the
- * Arc's discharge reads.
- */
-export const shockbreaker = defineMechanic({
-  id: 'gunner+arc.shockbreaker',
-  listens: ['discharge', 'chain'],
-  hooks: {
-    preHit(ctx, hit) {
-      if (hit.name === CHAIN_DISCHARGE) hit.shieldMult *= ctx.stat('gunner+arc.shield');
-    },
-  },
-});
-
-/**
- * Thunderstrike: "A critical hit fills its target's charge at once, and the jumps of that discharge reach
- * {gunner+arc.strikeReach} as far." A crit of the tower's attack or repeat discharges the enemy at once through the Arc's discharge(), with the
- * jump range x strikeReach. Inside the Arc's once-a-second guard it cannot discharge: the charge is then filled, and the
- * enemy discharges (at the normal range) on the first hit after the guard.
- */
-export const thunderstrike = defineMechanic({
-  id: 'gunner+arc.thunderstrike',
-  makes: 'discharge',
-  hooks: {
-    crit(ctx, hit) {
-      if (hit.killed) return;
-      if (!discharge(ctx, hit.enemy, { rangeMul: ctx.stat('gunner+arc.strikeReach') })) fillCharge(ctx, hit.enemy);
-    },
-  },
-});
 
 /**
  * Thunderstorm: "Each jump leaves {gunner+arc.stormCharge} charge on the enemy it reaches (of {arc.chargeMax} to
@@ -100,42 +65,4 @@ export const overload = defineMechanic<{ n: number }>({
   },
 });
 
-/**
- * Conductive Field: "While the tower fires without a pause, an electric field grows around it over {gunner+arc.fieldGrow} to radius
- * {gunner+arc.fieldRadius}. Enemies inside take {gunner+arc.fieldDps} of the tower's direct DPS each second and
- * gain {gunner+arc.fieldCharge} charge each second."
- * A pause is a tick without a target: the field collapses and grows again from nothing. "Direct DPS" is the
- * sheet's (Sheet.stats.dps, the number the tower page shows), not the live rate of spin-up or Lock. Field damage is
- * cause 'zone' (no armour); the charge it adds fills the Arc's threshold like a hit's, so enemies in the field
- * discharge without being shot.
- */
-export const field = defineMechanic<{ t: number; zone: Zone | null }>({
-  id: 'gunner+arc.field',
-  state: () => ({ t: 0, zone: null }),
-  hooks: {
-    tick(ctx) {
-      const st = ctx.state;
-      if (ctx.tower.activity === 'idle') {
-        st.t = 0;
-        if (st.zone) { st.zone.end(); st.zone = null; }
-        return;
-      }
-      st.t += ctx.dt;
-      const grow = Math.min(1, st.t / Math.max(ctx.dt, ctx.stat('gunner+arc.fieldGrow')));
-      if (!st.zone) {
-        st.zone = ctx.zone({ kind: 'field', look: 'gunner+arc.field', x: ctx.tower.x, y: ctx.tower.y, r: 0, seconds: Infinity, follow: 'tower' });
-      }
-      st.zone.r = units(ctx.stat('gunner+arc.fieldRadius')) * grow;
-      st.zone.dps = pct(ctx.stat('gunner+arc.fieldDps')) * ctx.stat('dps');
-      st.zone.power = grow;
-    },
-    inZone(ctx, _zone, e: Foe, dt) {
-      addCharge(ctx, e, ctx.stat('gunner+arc.fieldCharge') * dt);
-    },
-    expire(ctx, thing) {
-      if (ctx.state.zone && thing.id === ctx.state.zone.id) ctx.state.zone = null;
-    },
-  },
-});
-
-export const ARC = [shockbreaker, thunderstrike, thunderstorm, overload, field];
+export const ARC = [thunderstorm, overload];

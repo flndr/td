@@ -1,6 +1,5 @@
-// gunner+missile, Seeker Rounds. Builds on the Missile mastery's pursuit (missile.redirect: an attack whose target
-// dies turns to a new enemy within missile.seekReach, up to missile.redirects times; its Overkill Guard
-// missile.overkillGuard comes with Fan Tracking). The Missile implementer owns those mechanics; the settings
+// gunner+missile, Homing Rounds; synergies Swarm Fire and Rocket Battery. Builds on the Missile mastery's pursuit (missile.redirect: an attack whose target
+// dies turns to a new enemy within missile.seekReach, up to missile.redirects times). The Missile implementer owns those mechanics; the settings
 // below are idempotent (the larger value wins), so a bullet gets them once whoever sets them first.
 // Owner: the Gunner mechanic implementer.
 import type { Foe } from '../../contract';
@@ -8,7 +7,7 @@ import { defineMechanic, units } from '../../registry';
 import { F_ROCKET, pct } from './shared';
 
 /**
- * Seeker Rounds (gateway): "Bullets curve onto their target and never miss a moving enemy. A bullet whose target
+ * Homing Rounds (gateway): "Bullets curve onto their target and never miss a moving enemy. A bullet whose target
  * dies first turns to another enemy within {missile.seekReach}, up to {missile.redirects} times."
  * Every bullet of the tower (attacks and repeats) homes, and re-targets through the core (Shot.retargets, reach).
  * The core's bullets already never miss a live target today (phase 1); `homing` keeps them so when bullets can
@@ -22,44 +21,6 @@ export const guided = defineMechanic({
       shot.homing = true;
       shot.retargets = Math.max(shot.retargets, ctx.stat('missile.redirects'));
       shot.reach = Math.max(shot.reach, units(ctx.stat('missile.seekReach')));
-    },
-  },
-});
-
-/**
- * Fan Tracking: "Bullets in a row steer to different enemies near the target, up to {gunner+missile.fanTargets},
- * and never to one that the bullets already in flight will kill."
- * Reading: "near the target" is the pursuit reach (missile.seekReach) around the tower's target. Successive bullets
- * take the target, then the nearest other enemies, in turn (fanTargets in all); an enemy that the bullets in
- * flight already carry enough damage to kill (health + shield, before armour) is skipped. If every candidate is
- * as good as dead the bullet keeps the tower's target.
- */
-export const fan = defineMechanic<{ k: number; pool: Foe[]; dist: number[] }>({
-  id: 'gunner+missile.fan',
-  state: () => ({ k: 0, pool: [], dist: [] }),
-  hooks: {
-    fire(ctx, shot) {
-      const t = shot.target;
-      if (!t || shot.delivery !== 'projectile') return;
-      const st = ctx.state;
-      const n = Math.max(1, ctx.stat('gunner+missile.fanTargets'));
-      const pool = st.pool, dist = st.dist;
-      pool.length = 0; dist.length = 0;
-      pool.push(t); dist.push(0);
-      for (const e of ctx.near(t.x, t.y, units(ctx.stat('missile.seekReach')), t)) {
-        const d = Math.hypot(e.x - t.x, e.y - t.y);
-        let i = pool.length;
-        while (i > 1 && dist[i - 1] > d) i--;
-        pool.splice(i, 0, e); dist.splice(i, 0, d);
-      }
-      if (pool.length > n) { pool.length = n; dist.length = n; }
-      for (let tries = 0; tries < pool.length; tries++) {
-        const e = pool[st.k++ % pool.length];
-        if (ctx.incoming(e) >= e.hp + e.shield) continue;
-        shot.target = e; shot.tx = e.x; shot.ty = e.y;
-        break;
-      }
-      if (st.k >= n * 1000) st.k = 0;
     },
   },
 });
@@ -131,4 +92,4 @@ export const swarm = defineMechanic<{ pool: Foe[]; dist: number[] }>({
   },
 });
 
-export const MISSILE = [guided, fan, rocket, swarm];
+export const MISSILE = [guided, rocket, swarm];

@@ -10,14 +10,16 @@ import type { TargetMode, TowerView } from '../sim';
 import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
 import { chooseWeapon, confirmGhost } from './board';
-import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname, wshort } from './common';
+import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, short, wname, wshort } from './common';
 import { copySources, makeHost, openScreens } from './screens';
 import { copySummary, planCopy, runCopy } from '../ui/copy';
+import { LaneIcon } from '../ui/build';
+import { readyChoice, shapeOf } from '../ui/shape';
+import type { NodeDef } from '../contract';
 import {
-  boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, openQuick, rev, run, say, selectTower, selected,
+  boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected,
   toasts, type Toast,
 } from './store';
-import { suggest } from './suggest';
 
 export function Dock(): JSX.Element | null {
   void rev.value;
@@ -103,12 +105,8 @@ function Tray(): JSX.Element {
 }
 
 function PointsPrompt({ t }: { t: TowerView }): JSX.Element {
-  const r = run!;
-  const open = () => {
-    const sug = suggest(t.build, r.lastBought.get(t.id), pathNameOf);
-    if (sug) openQuick(t.id, sug.node.id);
-    else openScreens(t.id, 'trees');
-  };
+  // the tower's panel has its lanes: one tap there spends a point (an old-shape weapon opens its screens)
+  const open = () => { if (shapeOf(t.weapon)) selectTower(t.id); else openScreens(t.id, 'build'); };
   const n = t.pointsFree;
   const m = useMsg();
   if (m) return <div class="rg-bar"><Msg t={m} /></div>;
@@ -116,7 +114,7 @@ function PointsPrompt({ t }: { t: TowerView }): JSX.Element {
     <div class="rg-bar">
       <button type="button" class="rg-btn rg-bar-prompt" onClick={open}>
         <IcStar size={18} />
-        <span class="rg-2l rg-2l-left"><b>{wname(t.weapon)} has {n} {n === 1 ? 'point' : 'points'}</b><em>Tap to choose a skill · the fight waits</em></span>
+        <span class="rg-2l rg-2l-left"><b>{wname(t.weapon)} has {n} {n === 1 ? 'point' : 'points'}</b><em>{shapeOf(t.weapon) ? 'Tap, then tap a lane to spend it' : 'Tap to spend it · the fight waits'}</em></span>
         <IcNext />
       </button>
     </div>
@@ -219,7 +217,8 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const q1 = f.trainQuote(t.id, 1);
   const qm = f.trainQuote(t.id, 'max');
   const modes = f.modes(t.id);
-  const sug = t.pointsFree > 0 ? suggest(t.build, r.lastBought.get(t.id), pathNameOf) : null;
+  const ready = t.pointsFree > 0 ? readyChoice(t.build, t.pointsFree) : null;
+  const lanes = t.pointsFree > 0 ? shapeOf(t.weapon)?.lanes ?? [] : [];
   const sell = f.sellValue(t.id);
   const canMove = moveCommand(f) !== null;
   const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
@@ -235,7 +234,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       <div class="rg-p-head">
         <Portrait weapon={t.weapon} spec={s.spec?.id ?? null} secondary={t.build.secondary} class="rg-p-pic" label={wname(t.weapon)} />
         {msg ? <Msg t={msg} /> : <div class="rg-p-name">
-          <b>{wshort(t.weapon)}<span> · {sub || 'Not specialized'}</span></b>
+          <b>{wshort(t.weapon)}<span> · {sub || 'No form yet'}</span></b>
           <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'}<span class="rg-p-range"> · range {num('range')?.text ?? '—'}</span></em>
         </div>}
         <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
@@ -257,14 +256,16 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       ) : (
         <ScrollRow>
           {t.pointsFree > 0 ? (
-            <button type="button" class="rg-btn rg-gold rg-p-pts" onClick={() => openScreens(t.id, 'trees')}>
-              <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}</span>
+            <button type="button" class="rg-btn rg-gold rg-p-pts" aria-label={`Build: ${t.pointsFree} ${t.pointsFree === 1 ? 'point' : 'points'} to spend${ready ? ', ' + READY[ready] : ''}`}
+              onClick={() => openScreens(t.id, 'build')}>
+              <span class="rg-2l"><b><IcStar size={14} />{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}</b><em>{ready ? READY[ready] : 'Build'}</em></span>
             </button>
           ) : (
             <button type="button" class="rg-btn rg-cyan rg-p-pts" onClick={() => openScreens(t.id, 'tower')}>
               <IcTree /><span>Build</span>
             </button>
           )}
+          {lanes.map((n) => <LaneButton key={n.id} t={t} n={n} />)}
           {copy && (
             <button type="button" class="rg-btn rg-gold rg-p-copy" aria-label={`Copy the build of ${copy.label}: ${copy.what}`} onClick={copy.run}>
               <span class="rg-2l rg-2l-left"><em>{copy.head}</em><b>{copy.what}</b></span>
@@ -291,11 +292,6 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
               <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? <>to Lv {t.level + qm.levels} · <IcCoin size={12} />{short(qm.cost)}</> : 'not enough gold'}</b></span>
             </button>
           )}
-          {sug && (
-            <button type="button" class="rg-btn rg-p-sug" onClick={() => openQuick(t.id, sug.node.id)}>
-              <span class="rg-2l rg-2l-left"><em>{sug.why === 'save' ? `Saving ${sug.have} of ${sug.need} for` : sug.why === 'keystone' ? 'Specialize' : sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
-            </button>
-          )}
           {canMove && (
             <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
               <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? <><IcCoin size={12} />{short(moveFee)}</> : ''}</b></span>
@@ -308,6 +304,29 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
         </ScrollRow>
       )}
     </section>
+  );
+}
+
+const READY = { form: 'Form ready', second: '2nd weapon', synergy: 'Synergy ready' } as const;
+
+/** One lane of the tower in one tap: its icon and steps; full or out of points says so by its look. */
+function LaneButton({ t, n }: { t: TowerView; n: NodeDef }): JSX.Element {
+  const rank = t.build.ranks[n.id] ?? 0;
+  const max = n.ranks.length;
+  const full = rank >= max;
+  const cost = n.cost[rank] ?? 1;
+  const poor = !full && t.pointsFree < cost;
+  const lane = n.lane ?? 'spread';
+  return (
+    <button type="button" class={`rg-btn rg-p-lane ln-${lane}${full ? ' is-full' : ''}${poor ? ' is-poor' : ''}`} data-snd="own"
+      aria-label={`${n.name}: ${rank} of ${max}${full ? ', full' : `. Tap to buy one step: ${n.ranks[rank]?.text ?? ''}`}`}
+      onClick={() => {
+        if (full) { say(`${n.name} is full.`, 'info'); return; }
+        const why = makeHost(t.id).buy(n.id);
+        if (why) say(why, 'bad');
+      }}>
+      <LaneIcon lane={lane} /><b class="rg-num">{full ? 'MAX' : rank}</b>
+    </button>
   );
 }
 

@@ -15,7 +15,7 @@ export function hitPower(hit: Hit): number {
 }
 
 /** Primary mechanics that count hits on one enemy (Stun Rounds, Weak Point, Shredder, Ricochet) see only the first
- *  enemy an attack hits, unless Penetrator Rounds (gunner+railgun) make every enemy pierced count as hit. */
+ *  enemy an attack hits, unless Piercing Rounds (gunner+railgun) make every enemy pierced count as hit. */
 export function counts(ctx: Ctx<unknown>, hit: Hit): boolean {
   return hit.pierced === 0 || ctx.has('gunner+railgun.throughCount');
 }

@@ -154,3 +154,82 @@ runs to see that nothing is broken are enough).
    Nothing goes live without the owner's word.
 
 Saved runs of the old trees cannot be loaded into the new ones: a save from before this rebuild is discarded.
+
+## How to convert a weapon
+
+Written by the pilot after converting the Gunner. Follow it in order; the Gunner's files are the worked example
+(`src/rpg/data/weapons/gunner.ts`, `src/rpg/sim/mechanics/gunner/`, `tests/rpg_sim_gunner.test.ts`).
+
+1. **Primary tree, lanes.** Four nodes `p:<w>/speed|power|reach|spread`, kind `attribute`, `role: 'lane'`, `lane`,
+   named Speed, Power, Reach, Spread, 10 ranks of cost 1, `requires: [{ node: 'p:<w>/root' }]` (or none), no path.
+   Each rank is the WHOLE effect at that rank. The Gunner's helper and two lanes:
+   ```ts
+   const lane = (l, name, glyph, col, step) => ({ id: `p:gunner/${l}`, kind: 'attribute', role: 'lane', lane: l, name,
+     glyph, col, row: 1, ranks: ranks(10, step), cost: ones(10), requires: [{ node: ROOT }] });
+   lane('speed', 'Speed', 'rate', 1, (r) => ({ text: `Fire rate +${6 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 6 * r }] })),
+   { ...lane('spread', 'Spread', 'split', 4, (r) => ({ text: `${10 * r}% of hits bounce on to another enemy`,
+     mods: [{ stat: 'gunner.bounce', op: 'add', value: 10 * r }] })), grants: ['gunner.bounce'] },
+   ```
+   Spread's rank text says what spreads on your weapon. If Spread needs a mechanic, the lane grants it from rank 1
+   and the steps raise its number (the Gunner's Bounce: a chance that a hit bounces on, new mechanic `gunner.bounce`).
+2. **Forms.** Keep the three keystone ids of `PATHS`. Each: kind `keystone`, `exclusive: 'p:<w>/spec'`, `path` =
+   its PATHS id, `requires: [{ level: 12 }]` and nothing else, `cost: [3]`, `best` ("Crowds", "Armour", "Bosses"),
+   `tradeoff` as a short clause with its number and no full stop ("Fire rate -45%"). The rank text is the one
+   sentence (about 90 characters) and carries the numbers; numbers of the tradeoff may stand only in the tradeoff.
+   A form works alone: put in its `grants` every mechanic it used to lean on (Gatling grants `gunner.spinUp` and its
+   glancing fire; the Autocannon grants `gunner.stagger` itself). Keep the round-2 mods.
+3. **Upgrades.** Three per form: kind `attribute` (numbers only) or `mechanic` (it grants something), `role:
+   'upgrade'`, `path` = the form's PATHS id, `requires: [{ node: 'p:<w>/<keystone>' }]` only, 3 ranks of cost 1.
+   Keep today's node id where the upgrade is today's node (`p:gunner/ap-rounds`, `p:gunner/weak-point`). An upgrade
+   that grants a mechanic the form already grants is fine (it links the names). Rank lines about 45 characters.
+   Rank 1 may carry no mods when the mechanic's base numbers are the effect (`'Every 6th hit on one enemy is a crit'`).
+4. **Delete** every other primary node. Then delete the mechanics only those nodes granted and the stats only those
+   mechanics or nodes used, in the data AND in `src/rpg/sim/mechanics/<w>/` (remove the `defineMechanic` and its
+   entry in the folder's list), and dead branches such as `ctx.has('<w>.gone')`. Search the whole `src/rpg/sim`
+   for the deleted ids. The lint warns "nothing in the catalogue grants it" for a mechanic left without a node.
+5. **Secondary tree.** `secondary.nodes` = the gateway only; `secondary.paths = []`; `secondary.adds` = your one
+   word; `signature` one sentence. KEEP the secondary stats and mechanics that pairings read (yours as primary and
+   the other weapons' `x:<other>+<w>`: search the data for `'<w>.` and `{<w>.`). Delete the rest with their code.
+6. **Pairings** `x:<w>+<s>`, exactly five nodes, made with three small helpers (copy `pairLane`, `synergy`, `bar`
+   from gunner.ts): `x:<w>+<s>/lane` (kind `hybrid`, `role: 'lane'`, 5 ranks of 1, no requirements: the gateway
+   opens the tree); two synergies (kind `hybridKeystone`, `exclusive: 'x:<w>+<s>/keystone'`, `requires: [{ level:
+   20 }]` only, `cost: [3]`, `best`, `tradeoff`); one bar per synergy (kind `hybrid`, `role: 'bar'`, `requires:
+   [{ node: <synergy id> }]` only, 5 ranks of 1). Keep the synergy ids you keep. `name` = `<secondary adds> <your
+   noun>`; `text`, `role` one short sentence; `bullets: []` is fine; the gateway text one sentence.
+   Pick the two synergies from round 2 (`TOWER_RPG_BALANCE.md`), one for crowds and one for a big enemy where you
+   can; the other hybrid nodes and keystones go with their mechanics and stats.
+7. **Coverage.** `coverage()` must list every mechanic of your data as implemented and no implementation without
+   data. Your test file's coverage test checks both and that every own stat is read by your mechanic code as a
+   quoted literal; it fails on a stat you deleted from code but kept in data.
+8. **Tests.** Keep `modOf`/`baseOf` (numbers from the data). Rewrite builds: a form is bought alone at level 40
+   (`bench({ nodes: ['p:<w>/<keystone>', ['p:<w>/<upgrade>', 2]] })`), a synergy alone after `secondary`. Delete
+   the fillers for path points and every test of a deleted node. Add one test per lane that is not a plain stat
+   (Spread), one per upgrade that changes behaviour, the pairing lane and each bar (read its numbers with `modOf`).
+9. **Lint rules that bite most** (`src/rpg/model/lint.ts`): `requirements` (no `{ tree, points }` anywhere now);
+   `primary` "not part of the shape" (a leftover node); `forms` (requires exactly `[{ level: 12 }]`, cost `[3]`,
+   exactly 3 upgrades with the form's path); `pairings` (the name rule; a bar per synergy; leftover hybrids);
+   `texts` (every mod's number in the rank text: an `add` may state the value or base+value, a `mul` the factor
+   or its percent; forms and synergies may use the tradeoff); `names` (Title Case, unique names; lanes exempt);
+   `vocabulary` (no closing full stop in rank texts; retired words such as "stops", "goes through", "tiles").
+10. **Checks.** `bunx tsc --noEmit`; `bun test tests/rpg_data.test.ts -t <w>` (your describe must be all green;
+    the warnings it prints are wording lengths); `bun test tests/rpg_sim_<w>.test.ts`; `bun test tests/rpg_model.test.ts
+    tests/rpg_sim.test.ts`. A quick view of every weapon's lint: run `lintWeapon` per weapon as the data test does.
+11. **Bots** (only on boards of converted weapons): `bun scripts/rpg-bots.ts --policy=specialist|hybrid|human|casual|none
+    --weapon=<w> --seeds=1`, or one build: `bun scripts/rpg-balance.ts board --build=<key> --seed=1`. Keys:
+    `<w>/spec/<form>[/<lanes>]` and `<w>/hyb/<second>/<synergy>[/<form>][/<lanes>]`; `<form>` is a PATHS id or the
+    keystone slug, `<synergy>` a slug or index, `<lanes>` e.g. `speed+spread`. Examples: `gunner/spec/gatling`,
+    `gunner/spec/sniper/power+reach`, `gunner/hyb/arc/thunderstorm`, `gunner/hyb/cannon/1/heavy`. Do not tune.
+12. **The Gunner as YOUR second weapon** (`x:<w>+gunner`, yours to convert). `s:gunner` is only its gateway now:
+    the nodes Quick Cycle, Wind-Up, Momentum, Hit Counter, Heavy Repeats, Fast Count, Twin Trigger and Drumbeat are
+    gone, so no requirement on `s:gunner` points can be met and their tests fail. The Gunner adds **Rapid**: the
+    wind-up. Your pairing's gateway grants `gunner.windUp` (and may move `gunner.windUp`, `gunner.windTime`,
+    `gunner.windHold` with mods); your lane raises those. Kept for you: stats `gunner.windUp`, `gunner.windTime`,
+    `gunner.windHold`, `gunner.nth`, `gunner.countPower` and mechanics `gunner.windUp`, `gunner.count` (the Hit
+    Counter, no longer granted by the Gunner's data; it no longer counts crits twice). Gone: `gunner.critCount`,
+    `gunner.repeat` (Twin Trigger) and stat `gunner.repeat`. If no pairing grants `gunner.count` after the five
+    conversions, the lead deletes it. Its sim test runs it under the wind-up's id.
+13. **What the Gunner's pairings read of your secondary** (keep these stats and mechanics, or tell the lead):
+    Arc: `arc.charge`, `arc.chargePerHit`, `arc.chargeMax`, `arc.discharge`, `arc.cascadeDepth`, `arc.dischargeGuard`,
+    `arc.jumpRange`, `arc.jumpShare`; Beam: `beam.lockTime`, `beam.lockPower`, `beam.lockKeep` (and its Lock code);
+    Cannon: `cannon.payload`, `cannon.targets`, `cannon.radius` (no longer `cannon.fuse`); Missile:
+    `missile.redirects`, `missile.seekReach`; Railgun: `railgun.passes`, `railgun.passLoss`.

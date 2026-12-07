@@ -1,19 +1,19 @@
-// The state of ONE mounted TowerScreens: which screen and tab, the open node, the previewed secondary, the
-// message line. Made fresh for every host (host.tsx), so two towers opened one after the other share nothing.
+// The state of ONE mounted TowerScreens: which tab, the open choice sheet (a form, a second weapon, a synergy),
+// the message line. Made fresh for every host (host.tsx), so two towers opened one after the other share nothing.
 // Every rule question goes to the host (the game or the prototype), never to a global store.
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
 import { RULES } from '../data';
-import { node, sheet } from '../model';
+import { sheet } from '../model';
 import type { TowerHost } from './host';
 
-/** The tower screen's tabs. 'secondary' shows the mastery selection while the tower has none. */
-export type Tab = 'tower' | 'primary' | 'secondary' | 'synergy';
-/** A tree view's camera, kept per tree while the screens are open. */
-export interface TreeCam { s: number; tx: number; ty: number; w: number; h: number }
+/** The tower screen's tabs: the tower page, and the Build screen (lanes, form, second weapon, synergy). */
+export type Tab = 'tower' | 'build';
 export interface Msg { key: number; text: string; bad: boolean }
+/** A choice sheet on the Build screen: a form (node id), a second weapon (weapon id) or a synergy (node id). */
+export type Choice = { kind: 'form' | 'synergy'; id: NodeId } | { kind: 'second'; id: WeaponId };
 
 export interface Ui {
   host: TowerHost;
@@ -21,17 +21,14 @@ export interface Ui {
   build: ReadonlySignal<TowerBuild>;
   sheet: ReadonlySignal<Sheet>;
   tab: Signal<Tab>;
-  /** The last camera of each tree (TreeView restores it when the tab is shown again). */
-  cams: Map<string, TreeCam>;
-  inspect: Signal<NodeId | null>;
-  candidate: Signal<WeaponId | null>;
+  /** The open choice sheet, or null. */
+  choice: Signal<Choice | null>;
   msg: Signal<Msg | null>;
-  /** The synergy tab's view (Compare or Tree), kept while the screens are open. */
-  synMode: Signal<'cards' | 'tree'>;
   go(t: Tab): void;
   close(): void;
   say(text: string, bad?: boolean): void;
-  buyMany(id: NodeId, ranks: number): void;
+  /** One rank of a node through the host: true when bought; a refusal is said on the message line. */
+  buyOne(id: NodeId): boolean;
   train(all: boolean): void;
   pick(w: WeaponId): boolean;
   reset(): void;
@@ -43,21 +40,18 @@ export function createUi(host: TowerHost, start: Tab): Ui {
   const build = computed(() => host.build());
   const sh = computed(() => sheet(build.value));
   const tab = signal<Tab>(start);
-  const cams = new Map<string, TreeCam>();
-  const inspect = signal<NodeId | null>(null);
-  const candidate = signal<WeaponId | null>(null);
+  const choice = signal<Choice | null>(null);
   const msg = signal<Msg | null>(null);
-  const synMode = signal<'cards' | 'tree'>('cards');
   let key = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ui: Ui = {
-    host, build, sheet: sh, tab, cams, inspect, candidate, msg, synMode,
+    host, build, sheet: sh, tab, choice, msg,
     go(t) {
-      inspect.value = null;
+      choice.value = null;
       tab.value = t;
     },
     close() {
-      inspect.value = null;
+      choice.value = null;
       host.onClose();
     },
     say(text, bad = false) {
@@ -65,24 +59,12 @@ export function createUi(host: TowerHost, start: Tab): Ui {
       clearTimeout(timer);
       timer = setTimeout(() => { msg.value = null; }, bad ? 4500 : 2600);
     },
-    buyMany(id, ranks) {
-      const n = node(id);
-      let bought = 0;
-      let why: string | null = null;
-      if (host.buyMany) {
-        const r0 = build.value.ranks[id] ?? 0;
-        why = host.buyMany(id, ranks);
-        bought = (build.value.ranks[id] ?? 0) - r0;
-      } else {
-        for (let i = 0; i < ranks; i++) { why = host.buy(id); if (why) break; bought++; }
-      }
-      if (!bought) { ui.say(why ?? 'Not possible right now.', true); return; }
-      const rank = build.value.ranks[id] ?? 0;
-      const max = n?.ranks.length ?? rank;
-      if (why) ui.say(`Bought ${bought} of ${ranks}: ${why}`, true);
-      else ui.say(`${n?.name ?? 'Node'}: rank ${rank}/${max}`);
-      // the sheet stays on the node while it has ranks left
-      if (rank >= max) inspect.value = null;
+    buyOne(id) {
+      const r0 = build.value.ranks[id] ?? 0;
+      const why = host.buy(id);
+      if ((build.value.ranks[id] ?? 0) > r0) return true;
+      ui.say(why ?? 'Not possible right now.', true);
+      return false;
     },
     train(all) {
       const t = host.train?.();
@@ -96,7 +78,7 @@ export function createUi(host: TowerHost, start: Tab): Ui {
     pick(w) {
       const why = host.pickSecondary(w);
       if (why) { ui.say(why, true); return false; }
-      candidate.value = null;
+      choice.value = null;
       return true;
     },
     reset() {

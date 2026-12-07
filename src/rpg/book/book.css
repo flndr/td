@@ -455,3 +455,18 @@ button.bk-prow:active { background: rgba(255, 255, 255, 0.05); }
 
 .bk-syn { font-family: var(--head); font-weight: 700; color: var(--gold); }
 @media (min-width: 760px) { .bk-strip ol { columns: 2; column-gap: 28px; } .bk-strip li { break-inside: avoid; } }
+
+/* the lanes shape (ui/lanes.tsx): plain lists */
+.ln-speed { color: #ffd23f; } .ln-power { color: #ff7a4d; } .ln-reach { color: #29e0ff; } .ln-spread { color: #6fe39a; }
+.bk-lanes, .bk-ups { margin: 8px 0 0; padding-left: 18px; }
+.bk-lanes li, .bk-ups li { margin-top: 5px; }
+.bk-form { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
+.bk-form-pic { width: 96px; }
+.bk-form-n { font-family: var(--head); font-size: 18px; font-weight: 700; }
+.bk-form p { margin: 3px 0 0; }
+.bk-best { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; border: 1px solid rgba(111, 227, 154, 0.6); color: #6fe39a; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: 2px; }
+.bk-price { color: #ff8a99; font-size: 14px; }
+.rp-portrait { position: relative; display: block; }
+.rp-portrait svg { display: block; width: 100%; height: 100%; }
+.rp-canvas { position: absolute; }
+.rp-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }

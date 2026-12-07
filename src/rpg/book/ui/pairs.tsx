@@ -1,13 +1,13 @@
-// Chapter 4: the thirty directional pairings. A 6 x 6 grid (rows: primary, columns: secondary), a plain list
+// Chapter 4: the thirty directional pairings (rows: the tower's weapon, columns: its second weapon). A 6 x 6 grid (rows: primary, columns: secondary), a plain list
 // of all thirty, and a pairing's own page that opens over the book.
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { PairDef, PairId, WeaponId } from '../../contract';
-import { MECHS, RULES, WEAPON_IDS, codes, mechText, modText, nodeCost, ordered, pairOf, pairTree, wname } from '../derive';
-import { ownerFor, ownerName, ownerNameElsewhere } from '../owner';
+import { WEAPON_IDS, pairOf, wname } from '../derive';
+import { ownerFor, ownerName } from '../owner';
 import { openPair } from '../state';
-import { Chip, Mechanics, NodeCard, Pending, Requirements } from './common';
-import { TreeDiagram } from './tree';
+import { Chip, Pending } from './common';
+import { LanePair } from './lanes';
 
 type Origin = 'owner' | 'owner-pair' | 'new';
 export function origin(p: PairDef): Origin {
@@ -115,63 +115,15 @@ export function PairSheet(): JSX.Element | null {
 }
 
 function PairBody({ p }: { p: PairDef }): JSX.Element {
-  const t = pairTree(p);
-  const code = codes(t.nodes);
-  const keys = ordered(t.nodes.filter((n) => n.kind === 'hybridKeystone'));
-  const hybrids = ordered(t.nodes.filter((n) => n.kind !== 'hybridKeystone'));
   const o = origin(p);
   const owner = ownerFor(p.id);
   const reverse = pairOf(p.secondary, p.primary);
-  const hPts = hybrids.reduce((s, n) => s + nodeCost(n), 0);
   return (
     <div class="bk-sheet-body">
-      <p class="bk-kicker">A {wname(p.primary)} tower with the {wname(p.secondary)} mastery</p>
+      <p class="bk-kicker">A {wname(p.primary)} tower with the {wname(p.secondary)} as its second weapon</p>
       <h2 class="bk-pname">{p.name}</h2>
       <p class="bk-porigin"><Chip tone={o === 'owner' ? 'owner' : o === 'new' ? 'new' : 'muted'}>{ORIGIN_WORDS[o]}</Chip></p>
-      <p class="bk-lead">{p.text}</p>
-      <p class="bk-role"><span class="bk-lbl">Role</span>{p.role}</p>
-      {p.bullets?.length ? <ul class="bk-checks">{p.bullets.map((x, i) => <li key={i}>{x}</li>)}</ul> : null}
-
-      <h3 class="bk-treeh t-s"><span class="bk-swatch" />At once, with the gateway</h3>
-      <div class="bk-gate">
-        <p class="bk-small">{RULES.gateway.cost} points, from level {RULES.gateway.level}.</p>
-        <p>{p.gateway?.text}</p>
-        {p.gateway?.mods?.length ? <p class="bk-nums"><span class="bk-lbl">Numbers</span>{p.gateway.mods.map(modText).join(' · ')}</p> : null}
-        <Mechanics ids={p.gateway?.grants} mods={p.gateway?.mods} />
-      </div>
-
-      <h3 class="bk-treeh t-x"><span class="bk-swatch" />Hybrid nodes <span class="bk-h-n">{hybrids.length} · {hPts} points</span></h3>
-      {hybrids.length ? hybrids.map((n) => <NodeCard key={n.id} n={n} code={code.get(n.id)} tone="x" />) : <Pending>No hybrid nodes yet.</Pending>}
-
-      <h3 class="bk-treeh t-x"><span class="bk-swatch" />Hybrid keystones, side by side</h3>
-      <p class="bk-small">A tower owns one of them. Each from level {RULES.hybridKeystoneLevel}.{keys.length > 1 ? ' Swipe to compare on a phone.' : ''}</p>
-      {keys.length ? (
-        <div class="bk-compare" role="region" aria-label="Hybrid keystones" tabIndex={0}>
-          {keys.map((k) => {
-            const own = ownerName(p.id, k.name) ?? ownerNameElsewhere(p.id, k.name);
-            return (
-              <article key={k.id} class="bk-kcard" id={`k-${k.id}`}>
-                <p class="bk-kcard-n">{k.name}</p>
-                <p class="bk-small">{nodeCost(k)} points{own ? <> · <Chip tone="owner">{own.pair === p.id ? "owner's name" : `owner's name for ${own.left} + ${own.right}`}</Chip></> : null}</p>
-                <p>{k.ranks?.[0]?.text}</p>
-                {k.grants?.map((g) => { const m = MECHS.get(g); return <p key={g} class="bk-mech"><b>{m?.name ?? g}</b>{m ? ` — ${mechText(m, k.ranks?.[0]?.mods)}` : ''}</p>; })}
-                <div class={`bk-trade${k.tradeoff ? '' : ' is-missing'}`}><span class="bk-lbl">Trade-off</span><p>{k.tradeoff || 'None written.'}</p></div>
-                <Requirements n={k} />
-                {k.ranks?.[0]?.mods?.length ? <p class="bk-nums"><span class="bk-lbl">Numbers</span>{k.ranks[0].mods.map(modText).join(' · ')}</p> : null}
-              </article>
-            );
-          })}
-        </div>
-      ) : <Pending>This pairing has no hybrid keystone yet.</Pending>}
-
-      {t.nodes.length > 1 ? (
-        <>
-          <h3 class="bk-treeh t-x"><span class="bk-swatch" />The pairing's tree</h3>
-          <TreeDiagram tree={t} tone="x" label={`${p.name} tree`} />
-        </>
-      ) : null}
-
-      {p.mechanics?.length ? <><h3 class="bk-treeh t-x"><span class="bk-swatch" />Its mechanics</h3><Mechanics ids={p.mechanics.map((m) => m.id)} title="Declared by this pairing" /></> : null}
+      <LanePair p={p} />
 
       <h3 class="bk-treeh"><span class="bk-swatch" />In the owner's catalogue</h3>
       {owner.length ? (

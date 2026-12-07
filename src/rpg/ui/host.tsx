@@ -1,16 +1,15 @@
 // The tower screens as one component for any host: the game (src/rpg/game/, for the tower the player tapped)
-// or the prototype page (app.tsx). Tower page, trees with tabs, secondary mastery selection and synergy
-// comparison, with the tree agent's TreeView and NodeSheet. It fills the box it is mounted in (give that box a
+// or the prototype page (app.tsx). Two tabs: the tower page and the Build screen (build.tsx: lanes, forms, second
+// weapon, synergy). It fills the box it is mounted in (give that box a
 // size and position: relative, absolute or fixed) and brings its own styles. State lives per mounted host.
 import type { JSX } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import type { NodeId, TowerBuild, WeaponId } from '../contract';
-import { NodeSheet } from './bridge';
+import { Build } from './build';
 import { UiCtx, createUi, useUi } from './ctx';
-import { Mastery } from './mastery';
 import { Tower } from './tower';
-import { Trees } from './trees';
 import './screens.css';
+import './build.css';
 
 export interface TowerHost {
   build: () => TowerBuild;
@@ -75,10 +74,10 @@ export interface TrainOffer {
   all(): string | null;
 }
 
-export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'trees' }): JSX.Element {
+export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'build' }): JSX.Element {
   const { host, start = 'tower' } = props;
   // a new host (another tower) gets new state: nothing carries over
-  const ui = useMemo(() => createUi(host, start === 'trees' ? 'primary' : 'tower'), [host, start]);
+  const ui = useMemo(() => createUi(host, start), [host, start]);
   useEffect(() => () => ui.dispose(), [ui]);
   return (
     <UiCtx.Provider value={ui}>
@@ -89,20 +88,10 @@ export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'trees'
 
 function Screens(): JSX.Element {
   const ui = useUi();
-  const t = ui.tab.value;
-  const b = ui.build.value;
-  const open = ui.inspect.value;
-  const m = ui.msg.value;
   return (
     <div class="rp-root">
       <div class="rp-col">
-        {t === 'tower' && <Tower />}
-        {(t === 'primary' || t === 'synergy' || (t === 'secondary' && b.secondary)) && <Trees />}
-        {t === 'secondary' && !b.secondary && <Mastery />}
-        {open && (
-          <NodeSheet build={ui.build.value} nodeId={open} onBuy={(id) => ui.buyMany(id, 1)} onBuyMany={(id, n) => ui.buyMany(id, n)}
-            note={m ? { text: m.text, bad: m.bad } : null} onClose={() => { ui.inspect.value = null; }} />
-        )}
+        {ui.tab.value === 'tower' ? <Tower /> : <Build />}
       </div>
     </div>
   );

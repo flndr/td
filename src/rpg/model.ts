@@ -16,6 +16,8 @@
 // - NodeDef.revokes wins over grants in any order: a revoked mechanic leaves has, mechanics, and its own stats
 //   leave the lines and the offers; Offer.loses lists what a purchase switches off.
 // - Direct DPS: see directDps in engine.ts ('continuous': damage is per second, rate does not change DPS).
+// - The lanes shape (concept/docs/TOWER_RPG_LANES.md) needs no special case: lanes are 10-rank nodes, forms and
+//   synergies need only their level, upgrades and bars require their node; tests/rpg_model.test.ts 'the lanes shape'.
 import { PAIRS, RULES, WEAPONS } from './data';
 import { createModel } from './model/engine';
 

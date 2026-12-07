@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PairId, WeaponId } from '../../contract';
 import { MECHS, PAIRS, RULES, mechText, WEAPON_IDS, W, anchor, isStub, pairOf, wname, NODES } from '../derive';
 import { jump, menuOpen, openPair, query, searchOpen } from '../state';
-import { BuildsChapter, ChecksChapter } from './builds';
 import { RosterChapter, RulesChapter, WeaponChapter } from './chapters';
 import { PairSheet, PairingsChapter } from './pairs';
 
@@ -15,8 +14,7 @@ function contents(): Entry[] {
   const e: Entry[] = [
     { id: 'top', label: 'Design book', depth: 0 },
     { id: 'rules', label: '1 · The idea and the rules', depth: 0 },
-    { id: 'rules-kinds', label: 'Node kinds and costs', depth: 1 },
-    { id: 'rules-gates', label: 'When things open', depth: 1 },
+    { id: 'rules-lanes', label: 'What a tower can buy', depth: 1 },
     { id: 'rules-open', label: 'Open decisions for the owner', depth: 1 },
     { id: 'roster', label: '2 · The roster', depth: 0 },
     { id: 'weapons', label: '3 · The six weapons', depth: 0 },
@@ -24,21 +22,13 @@ function contents(): Entry[] {
   WEAPON_IDS.forEach((w, i) => {
     e.push({ id: `w-${w}`, label: `3.${i + 1} ${wname(w)}`, depth: 1, note: isStub(w) ? 'being designed' : undefined });
     if (!isStub(w)) {
-      e.push({ id: `w-${w}-primary`, label: 'Primary tree', depth: 2 });
-      e.push({ id: `w-${w}-secondary`, label: 'As a secondary mastery', depth: 2 });
+      e.push({ id: `w-${w}-primary`, label: 'Lanes and forms', depth: 2 });
+      e.push({ id: `w-${w}-secondary`, label: 'As a second weapon', depth: 2 });
     }
   });
   e.push(
     { id: 'pairings', label: '4 · The pairings', depth: 0 },
     { id: 'pairings-list', label: 'All thirty, as a list', depth: 1 },
-    { id: 'builds', label: '5 · Example builds', depth: 0 },
-  );
-  for (const w of WEAPON_IDS) e.push({ id: `builds-${w}`, label: wname(w), depth: 1 });
-  e.push(
-    { id: 'checks', label: '6 · Consistency', depth: 0 },
-    { id: 'checks-budgets', label: 'Tree budgets', depth: 1 },
-    { id: 'checks-dps', label: 'Direct DPS side by side', depth: 1 },
-    { id: 'checks-findings', label: 'Findings', depth: 1 },
   );
   return e;
 }
@@ -157,8 +147,8 @@ function Search(): JSX.Element | null {
 
 /* ---------- the book ---------- */
 
-const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings', 'builds', 'checks'];
-const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings', builds: 'Example builds', checks: 'Consistency' };
+const CHAPTERS = ['rules', 'roster', 'weapons', ...WEAPON_IDS.map((w) => `w-${w}`), 'pairings'];
+const TITLES: Record<string, string> = { rules: 'The idea and the rules', roster: 'The roster', weapons: 'The six weapons', pairings: 'The pairings' };
 
 export function App(): JSX.Element {
   const [cur, setCur] = useState('top');
@@ -215,7 +205,7 @@ export function App(): JSX.Element {
         <div id="top" class="bk-cover">
           <p class="bk-kicker">Tower RPG · the design the game runs on</p>
           <h1>Design book</h1>
-          <p class="bk-lead">Every weapon, its trees, the thirty pairings with their synergies and keystones, example builds with numbers, and a consistency check, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
+          <p class="bk-lead">Every weapon with its lanes, forms and upgrades, and the thirty pairings with their synergies, all read from the game's data: the same data the playable game fights with, so a number changed there changes here.</p>
           <div class="bk-facts">
             <div><span class="bk-fact-n">{designed}/6</span><span>weapons designed</span></div>
             <div><span class="bk-fact-n">{pairs}/30</span><span>pairings designed</span></div>
@@ -232,8 +222,6 @@ export function App(): JSX.Element {
         </section>
         {WEAPON_IDS.map((w, i) => <WeaponChapter key={w} w={w} index={i} />)}
         <PairingsChapter />
-        <BuildsChapter />
-        <ChecksChapter />
         <footer class="bk-foot">
           <p class="bk-small">Read from src/rpg/data (the six weapon files and their pairings), src/rpg/model.ts, the owner's design document and VISION.md. Rebuild the book to follow the design.</p>
         </footer>

@@ -2,15 +2,15 @@
 // open below it): pause and speed act on the first tap, whatever else is open.
 import type { JSX } from 'preact';
 import { IcCoin, IcGate, IcPause, IcPlay, gateNum, gold, short } from './common';
-import { banner, bump, cancelPlacing, choosingHolds, gateHit, quick, rev, run, syncPause, userPaused } from './store';
+import { banner, bump, cancelPlacing, choosingHolds, gateHit, rev, run, syncPause, userPaused } from './store';
 import { boardView } from './board';
 
 export function setUserPause(p: boolean): void {
   const r = run;
   if (!r || r.fight.over) return;
   userPaused.value = p;
-  // the pause card is the only thing open while paused: a sheet closes, placing ends
-  if (p) { quick.value = null; cancelPlacing(); }
+  // the pause card is the only thing open while paused: placing ends
+  if (p) cancelPlacing();
   syncPause();
   bump();
 }

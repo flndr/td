@@ -1,25 +1,17 @@
 // What lies over the board: the points counter at the top right (over scenery, never over the lane's entry; the
-// boss's health is in the HUD and the message line in the dock), the pause card (over the stage); the quick-buy
-// sheet, the tower screens, settings and the result card
-// (over everything but the HUD for the sheet; over everything for the rest).
+// boss's health is in the HUD and the message line in the dock), the pause card (over the stage); the tower
+// screens, settings and the result card (over everything).
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { IcCheck, IcPause, IcSound, IcStar, big, clock, wname } from './common';
+import { useEffect, useRef } from 'preact/hooks';
+import { IcSound, IcStar, big, clock, wname } from './common';
 import { setUserPause } from './hud';
-import { OfferView } from './offer';
 import { ScreensOverlay } from './screens';
 import {
-  bump, choosingHolds, closeQuick, done, hintOnce, markSpent, newRun, openQuick, quick, records, result, rev, run, say, screensOpen,
+  bump, newRun, records, result, rev, run, screensOpen,
   selectTower, selected, settings, settingsOpen, setSettings, toTitle, userPaused, type RunResult,
 } from './store';
 import { RULES } from '../data';
-import { suggest } from './suggest';
-import { buy as modelBuy, offer, sheet, statDef } from '../model';
-import type { NodeId, TowerBuild } from '../contract';
-import type { TowerView } from '../sim';
-import { isKeystone } from './screens';
 import { muted, setMuted, ui } from './sound';
-import { pathNameOf } from './common';
 
 /* ---------------------------------------------------------------- a guard against the ghost click */
 
@@ -90,90 +82,6 @@ function Stage(): JSX.Element {
 /** Plays open when it appears and close when it goes (sheets and cards). */
 function useOpenSound(): void { useEffect(() => { ui('open'); return () => ui('close'); }, []); }
 
-function QuickSheet(): JSX.Element | null {
-  void rev.value;
-  const qk = quick.value;
-  const r = run;
-  if (!qk || !r) return null;
-  const t = r.fight.tower(qk.tower);
-  if (!t) { closeQuick(); return null; }
-  return <QuickBody key={t.id} t={t} id={qk.node} />;
-}
-
-interface Bought { name: string; rank: number; max: number; moved: boolean; n: number }
-
-function QuickBody({ t, id }: { t: TowerView; id: NodeId }): JSX.Element {
-  useOpenSound();
-  const r = run!;
-  const own = useOwnTaps();
-  const [bought, setBought] = useState<Bought | null>(null);
-  const o = offer(t.build, id);
-  const all = chain(t.build, id);
-  // after the first tower's first node: one line on why towers grow and what comes next
-  const growHint = () => {
-    if (r.fight.towers.length !== 1) return;
-    hintOnce('grow', `Your ${wname(t.weapon)} levels up by fighting: each level is one more point.`, 'info', undefined, 5);
-  };
-  const close = () => { closeQuick(); growHint(); };
-  const buyN = (n: number) => {
-    let got = 0;
-    for (let i = 0; i < n; i++) {
-      const x = r.fight.buy(t.id, id);
-      if (!x.ok) { if (got === 0) done(x); break; }
-      got++;
-    }
-    bump();
-    if (!got) return;
-    markSpent();
-    ui(isKeystone(id) ? 'keystone' : 'buy');
-    r.lastBought.set(t.id, id);
-    const after = r.fight.tower(t.id);
-    const rank = after?.build.ranks[id] ?? 0;
-    if (!after || after.pointsFree <= 0) { say(`${o.node.name}: rank ${rank} of ${o.rankMax}`, 'info', -5, 1.8); close(); return; }
-    // the sheet stays on this node while it has ranks to buy, then moves to the next suggestion; either way the
-    // top of the sheet says what was just bought, and the body is redrawn so the change is seen
-    if (offer(after.build, id).can) { setBought({ name: o.node.name, rank, max: o.rankMax, moved: false, n: got }); return; }
-    const next = suggest(after.build, id, pathNameOf);
-    if (!next) { say(`${o.node.name}: rank ${rank} of ${o.rankMax}`, 'info', -5, 1.8); close(); return; }
-    // the path has what its keystone asks for: the points left are kept for it, the sheet closes and says so
-    if (next.why === 'save') { say(`Saving for ${next.node.name}: ${next.have} of ${next.need} points`, 'info', -5, 2.4); close(); return; }
-    setBought({ name: o.node.name, rank, max: o.rankMax, moved: true, n: got });
-    openQuick(t.id, next.node.id);
-  };
-  const held = choosingHolds();
-  return (
-    <div class="rg-scrim is-under-hud" onPointerDown={own.arm} onClick={(e) => { if (e.target === e.currentTarget && own.ok(e)) close(); }}>
-      <div class="rg-sheet" role="dialog" aria-label={o.node.name}>
-        <div class="rg-sheet-body">
-          <p class="rg-lbl">{wname(t.weapon)} · Lv {t.level} · <IcStar size={12} /> {t.pointsFree} left
-            {held && <span class="rg-held"><IcPause size={12} /> Fight paused</span>}</p>
-          {bought && (
-            <p key={`${bought.name}-${bought.rank}`} class="rg-bought" role="status">
-              <IcCheck size={16} /><span>Bought <b>{bought.name}</b> · rank {bought.rank} of {bought.max}.{bought.moved ? ' Next suggestion:' : ''}</span>
-            </p>
-          )}
-          <div key={`${id}-${t.build.ranks[id] ?? 0}`} class="rg-sheet-node">
-            <OfferView b={t.build} id={id} />
-            {all.n >= 2 && <ChainView before={t.build} after={all.after} n={all.n} cost={all.cost} rankTo={(t.build.ranks[id] ?? 0) + all.n} rankMax={o.rankMax} />}
-          </div>
-        </div>
-        <div class="rg-sheet-foot">
-          <button type="button" class="rg-btn rg-sheet-done" onClick={(e) => { if (own.ok(e)) close(); }}>Done</button>
-          <button type="button" class={`rg-btn rg-grow${all.n >= 2 ? '' : ' rg-gold'}`} data-snd="own" aria-disabled={!o.can}
-            onClick={(e) => { if (!own.ok(e)) return; if (o.can) buyN(1); else { ui('deny'); say(o.blockers[0] ?? 'Not possible now.', 'bad'); } }}>
-            Buy 1 rank · {o.cost}<IcStar size={14} />
-          </button>
-          {all.n >= 2 && (
-            <button type="button" class="rg-btn rg-gold rg-grow" data-snd="own" onClick={(e) => { if (own.ok(e)) buyN(all.n); }}>
-              Buy {all.n} ranks · {all.cost}<IcStar size={14} />
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SettingsSheet(): JSX.Element | null {
   if (!settingsOpen.value) return null;
   const s = settings.value;
@@ -221,7 +129,7 @@ function advice(res: RunResult): string[] {
   const l = res.left;
   if (!l) return [];
   const out: string[] = [];
-  if (l.unspecialized > 0) out.push(`${l.unspecialized} tower${l.unspecialized === 1 ? '' : 's'} never specialized. From level ${RULES.keystoneLevel} a keystone at the bottom of a tree multiplies a tower's power: follow one branch and save for it.`);
+  if (l.unspecialized > 0) out.push(`${l.unspecialized} tower${l.unspecialized === 1 ? '' : 's'} never took a form. From level ${RULES.keystoneLevel} a form (3 points, on the Build screen) changes how a tower fights.`);
   if (l.points >= 3) out.push(`${l.points} skill points were never spent. The star at the top right jumps to the next tower with points.`);
   if (out.length < 2 && l.gold >= 500) out.push(`${big(l.gold)} gold was left. Train turns gold into tower levels.`);
   return out.slice(0, 2);
@@ -282,7 +190,6 @@ function Top(): JSX.Element {
   return (
     <>
       <ScreensOverlay />
-      <QuickSheet />
       <SettingsSheet />
       <ResultCard />
     </>
@@ -301,52 +208,3 @@ export function SoundSwitch({ wide = false }: { wide?: boolean }): JSX.Element {
 }
 
 export const Overlays = { Stage, Top };
-
-/* ---------------------------------------------------------------- several ranks at once */
-
-/** The ranks of one node buyable now in a row: the model's buy chained on a copy of the build, one rank at a
- *  time with its offer's checks (never around the model). */
-function chain(b: TowerBuild, id: NodeId): { n: number; after: TowerBuild; cost: number } {
-  let x = b, n = 0, cost = 0;
-  for (let guard = 0; guard < 10; guard++) {
-    const o = offer(x, id);
-    if (!o.can) break;
-    const y = modelBuy(x, id);
-    if (!y) break;
-    cost += o.cost; x = y; n++;
-  }
-  return { n, after: x, cost };
-}
-
-/** Before and after of the whole purchase, from the model's sheets. */
-function ChainView({ before, after, n, cost, rankTo, rankMax }: { before: TowerBuild; after: TowerBuild; n: number; cost: number; rankTo: number; rankMax: number }): JSX.Element {
-  const a = sheet(before), z = sheet(after);
-  const lines = (s: typeof a) => [...s.lines, ...s.mechanics.flatMap((m) => m.lines)];
-  const was = new Map(lines(a).map((l) => [l.id, l]));
-  const rows = lines(z).filter((l, i, all) => all.findIndex((m) => m.id === l.id) === i)
-    .filter((l) => l.id === 'dps' || was.get(l.id)?.text !== l.text);
-  const gains = z.mechanics.filter((m) => !a.mechanics.some((k) => k.def.id === m.def.id));
-  return (
-    <div class="rg-chain">
-      <p class="rg-h3">All {n} ranks <span>to rank {rankTo} of {rankMax} · {cost} points</span></p>
-      {gains.map((m) => <p key={m.def.id} class="rg-offer-gain">New: <b>{m.def.name}</b></p>)}
-      <table class="rg-cmp">
-        <tbody>
-          {rows.map((l) => {
-            const b0 = was.get(l.id);
-            const low = statDef(l.id, after)?.lowerIsBetter;
-            const dir = !b0 ? (low ? 'down' : 'up') : b0.value === l.value ? 'same' : (l.value > b0.value) !== !!low ? 'up' : 'down';
-            return (
-              <tr key={l.id} class={`is-${dir}`}>
-                <th>{l.label}{l.conditional ? ' *' : ''}</th>
-                <td>{b0?.text ?? '—'}</td>
-                <td>{l.text}</td>
-                <td class="rg-cmp-d">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}

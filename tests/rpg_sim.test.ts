@@ -97,11 +97,11 @@ describe('commands', () => {
     expect(no.ok).toBe(false);                          // level 1
     f.setLevel(id, 10);
     const rate0 = p.tower.sheet.stats.rate;
-    expect(f.buy(id, 'p:gunner/fire-rate').ok).toBe(true);
-    expect(p.tower.build.ranks['p:gunner/fire-rate']).toBe(1);
+    expect(f.buy(id, 'p:gunner/speed').ok).toBe(true);
+    expect(p.tower.build.ranks['p:gunner/speed']).toBe(1);
     // the sheet the fight took is the model's sheet of that build (the node's numbers live in the data)
     expect(p.tower.sheet.stats.rate).toBeCloseTo(modelSheet({ ...newBuild('gunner', 10), ranks: { ...p.tower.build.ranks } }).stats.rate, 9);
-    const mod = WEAPONS.gunner.primary.find((n) => n.id === 'p:gunner/fire-rate')!.ranks[0].mods!.find((m) => m.stat === 'rate')!;
+    const mod = WEAPONS.gunner.primary.find((n) => n.id === 'p:gunner/speed')!.ranks[0].mods!.find((m) => m.stat === 'rate')!;
     if (mod.op === 'pct') expect(p.tower.sheet.stats.rate).toBeCloseTo(rate0 * (1 + mod.value / 100), 5);
     else expect(p.tower.sheet.stats.rate).toBeGreaterThan(rate0);
     expect(f.pickSecondary(id, 'arc').ok).toBe(true);
@@ -287,14 +287,16 @@ describe('registry and coverage', () => {
 
 describe('the three worked examples', () => {
   test('(1) hit counter: every Nth hit repeats the attack once; repeats do not count', () => {
-    const f = createTestFight({ seed: 6, mechanics: [exampleCount] });
+    // Since the lanes redesign no node of the data grants gunner.count any more (the Gunner as a second weapon adds
+    // its wind-up, gunner.windUp, through the pairing's gateway): the worked example runs under that id on a
+    // Missile Launcher with the Gunner as its second weapon (the sheet carries gunner.nth and gunner.countPower).
+    const f = createTestFight({ seed: 6, mechanics: [{ ...exampleCount, id: 'gunner.windUp' }] });
     const [c, r] = tileNear(f, 12);
-    const p = f.place('railgun', c, r);
+    const p = f.place('missile', c, r);
     if (!p.ok) throw new Error(p.reason);
     f.setLevel(p.tower.id, 9);
     expect(f.pickSecondary(p.tower.id, 'gunner').ok).toBe(true);
-    expect(f.buy(p.tower.id, 's:gunner/hit-counter').ok).toBe(true);
-    expect(p.tower.sheet.has['gunner.count']).toBe(true);
+    expect(p.tower.sheet.has['gunner.windUp']).toBe(true);
     f.spawn('brute', { d: 12, hp: 1e12, speed: 0, armor: 0 });
     const evs = collect(f, 60 * 20).filter((x) => x.type === 'fire');
     const attacks = evs.filter((x) => x.cause === 'attack').length;

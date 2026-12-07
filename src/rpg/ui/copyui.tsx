@@ -11,7 +11,7 @@ import { copySummary, missingLine, planCopy, runCopy, type CopyPlan } from './co
 import { wname, wshortName } from './common';
 import { IcCopy, IcNext } from './icons';
 
-const specOf = (s: CopySource): string => sheet(s.build).spec?.keystoneName ?? 'not specialized';
+const specOf = (s: CopySource): string => sheet(s.build).spec?.keystoneName ?? 'no form';
 const secOf = (s: CopySource): string => (s.build.secondary ? `+ ${wshortName(s.build.secondary)}` : 'no second weapon');
 
 export function CopyBuild(): JSX.Element | null {
@@ -85,7 +85,7 @@ function Confirm({ src, plan, onBack, onDone }: { src: CopySource; plan: CopyPla
         {!plan.secondary && plan.secondaryWhy && src.build.secondary && (
           <li class="is-miss"><b>Not the second weapon ({wname(src.build.secondary)})</b><span>{plan.secondaryWhy}.</span></li>
         )}
-        <li><b>Buys {plan.ranks} {plan.ranks === 1 ? 'rank' : 'ranks'}</b><span>for {plan.points} {plan.points === 1 ? 'point' : 'points'}, the specialization's path first.</span></li>
+        <li><b>Buys {plan.ranks} {plan.ranks === 1 ? 'rank' : 'ranks'}</b><span>for {plan.points} {plan.points === 1 ? 'point' : 'points'}: the form and its upgrades first, then the rest.</span></li>
         {miss && <li class="is-miss"><b>Still missing</b><span>{miss}.</span></li>}
       </ul>
       <div class="rp-row2">

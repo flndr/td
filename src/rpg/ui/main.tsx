@@ -1,4 +1,5 @@
-// The tower RPG prototype (rpg.html): roster, tower page, trees, secondary mastery and synergies.
+// The tower RPG prototype (rpg.html): roster, the tower page and the Build screen (lanes, forms, second weapon,
+// synergy).
 // Built by `bun run build:rpg` into dist-rpg/ (one self-contained index.html, fonts beside it).
 import { render } from 'preact';
 import './page.css';

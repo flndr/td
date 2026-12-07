@@ -78,9 +78,10 @@ export function applyGlow(s, e, ppt, o = {}) {
 //
 // The towers were first lit for a bright garden board; on the dark industrial deck their dark steel rims and shadow
 // sides merged into the ground. TOWER_LOOK lifts them without changing their character: a little more exposure,
-// the orange and cyan strips a little hotter with a wider halo, and a thin cool rim light on the silhouette (strongest
-// on the upper, far edges as from a light behind the tower, weaker on the sides, almost none on the lower edges),
-// applied as a post-process. Only renderTower() uses it (board.js and portrait.js colour layers): render() and its
+// the orange and cyan strips a little hotter with a wider halo, and a thin cool rim light on the silhouette (2 px at
+// 312 px/tile; strongest on the upper, far edges as from a light behind the tower, less on the sides, least on the
+// lower edges, which still need some so dark skirts and barrels part from the deck), applied as a post-process.
+// Chosen by looking at the towers over the dark board at 84, 117 and 312 px per tile (round 3 notes, README). Only renderTower() uses it (board.js and portrait.js colour layers): render() and its
 // defaults are unchanged, so the world artist's units and boards (art/rpg/world, which call render()) are untouched.
 // Changing a number here changes every tower image: bump BOARD_VERSION and PORTRAIT_VERSION.
 

@@ -318,3 +318,23 @@ Not started:
 - **Open:** nobody has heard the sound; frame rate on a real iPhone unknown; no bot kills a boss outright; the
   standard `specialist` and `hybrid` bot policies never reach a keystone (mixed-board shares are skewed); Siege
   Cannon and Arc chain/network end one boss cycle earlier than the rest; website and removal of the old game last.
+
+## 2026-12-07: website and readme for the Tower RPG
+
+- **Landing page** (`src/site/home/main.tsx`, `home.css`): rewritten for the Tower RPG. Names, lines,
+  specializations, rules' numbers and counts come from the game's data at build time (`virtual:site-rpg` in
+  `vite.site.config.ts`, types in `src/site/shared/env.d.ts`); the towers' portraits are the game's own layers,
+  loaded from `rpg/art/`. Only the "best at" labels of the specializations are written in the page (from the
+  round 2 reports). Screenshots: `src/site/assets/rpg/` (taken with a scripted late board; the scripts are in the
+  lead's scratch folder and are not kept).
+- **Site layout:** the game under `rpg/` (dist-rpggame), the design book under `book/` (dist-rpgbook); the machine
+  game stays under `play/` because its pages load their art from there. The menu's main links are Design book and
+  Play; everything of the earlier games is under "Earlier versions". `scripts/site-assemble.ts` builds and places
+  the two new parts and removes `art/rpg` from the earlier games' folders (their builds copy all of `public/art/`).
+- **Readme:** rewritten for the Tower RPG.
+- **Suggestions:** the one-tap suggestion now stays in the tower's branch and saves for its 2-point nodes, so a
+  player who follows it specializes at level 12 to 13 with every weapon (before: Gunner and Arc at 18).
+- **Not published yet:** the site was verified from a clean clone at `5b3d865` (typecheck, 1522 tests, assembly
+  49 MB, landing page at three sizes, sub-pages, the game's play-through). Publishing means writing that hash on
+  the first line of `deploy/LIVE` and pushing; the session's safety check stopped the lead from doing that without
+  the owner's word. The live site still shows the machine game (`52440fb`).

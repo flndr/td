@@ -1,15 +1,19 @@
 // Railgun as a secondary mastery (Piercing: shots pierce enemies and ignore armour): hardware with purple light,
-// mounted on any head through its hard points. It says "the shots go straight through now" by turning every
-// barrel into the breech of a magnetic accelerator stage:
-//   - a squared rail cage clamped along every barrel (or around a bank of barrels) and carried on past the muzzle:
-//     two long, heavy armoured rails with purple conductor lines in the gap between them, purple-lit drive rings
-//     around the rails along the way and an open end frame with a glowing purple aperture beyond the muzzle
-//     (the weapon gets visibly longer: the silhouette change). Barrel kinds: a 'tube' gets its own cage, tubes side
-//     by side share one around the bank (Autocannon pair, missile banks, the Arc's prongs), a 'cluster' (rotary) is
-//     caged as one, a 'pod' (box of launch tubes) gets an open launch tunnel standing on its face instead (its box is
-//     wider than its face); tilted barrels and pods are followed through R.barrelFrame
+// mounted on any head through its hard points. It says "the shots go straight through now" by clamping a magnetic
+// accelerator stage onto the weapon:
+//   - two solid accelerator rails, left and right of every barrel (or of a bank of barrels), like two heavy
+//     tuning-fork prongs: thick chamfered armoured slabs, full height at a heavy bolted root clamp on the barrel,
+//     stepping down to a lower tip section that runs on past the muzzle (the weapon gets visibly longer: the
+//     silhouette change). The head's own barrel and muzzle stay open between them. Purple only where the energy is:
+//     a strip on each rail's inner face, a thin line on its inner top edge and a hot glow at the tips. A dark steel
+//     yoke under the barrel (and a bridge over the root on single barrels) ties the rails together.
+//     Barrel kinds: a 'tube' or 'cluster' gets its own pair; tubes side by side share one pair on the bank's outer
+//     sides (shorter); a 'pod' gets a short pair standing on its launch face's outer edges (its box is wider than
+//     the face; never a tunnel over the face). Tilted barrels and pods are followed through R.barrelFrame. b.flare
+//     (optional: the radius of the muzzle device in front of the free length) sets the rails outside it, or, when
+//     it is much wider (a fan, claws), ends the stage at the end of the free length.
 //   - a capacitor block on the free side: a heavy armoured box with a row of cells behind purple charge windows,
-//     cell caps and terminals, on a bolted bracket, feeding the cage through two thick power cables
+//     cell caps, on a bolted bracket, feeding the root clamps' terminals through two thick power cables
 // build(hp) returns a Group in the head's space (pivot origin, nose +Z, before the weapon's SCALE).
 import * as R from '../kit.js';
 import { rail } from '../parts.js';
@@ -28,7 +32,10 @@ const glow = R.noShadow;
 export const Z_CAP = 0.9, Z_CAP_X = 0.24;
 /** How far a stage runs on past the end of the barrel's free length (head space, before the cap): enough to clear
  *  the muzzle devices after it (up to 0.43 on the Beam Focus head); a pod's tunnel runs this far in front of its face. */
-const EXT = 0.42, EXT_POD = 0.34;
+const EXT = 0.42, EXT_BANK = 0.26, EXT_POD = 0.2;
+/** A flare (muzzle device wider than the barrel) up to this much past the envelope is cleared by setting the rails
+ *  outside it; a wider one (a fan, claws) ends the stage at the end of the free length instead. */
+const FLARE_OUT = 0.115;
 
 // ---------------------------------------------------------------- barrel groups
 
@@ -63,111 +70,120 @@ export function stages(barrels) {
     }
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const m of members) { const e = env(m); x0 = Math.min(x0, m.x - e.a); x1 = Math.max(x1, m.x + e.a); y0 = Math.min(y0, m.y - e.c); y1 = Math.max(y1, m.y + e.c); }
-    out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z0: b.z0, z1: b.z1, dir: b.dir, a: (x1 - x0) / 2, c: (y1 - y0) / 2, kind: members.length > 1 ? 'bank' : k, n: members.length });
+    // flare: how far past its envelope a member's muzzle device reaches sideways (b.flare, optional; absent = b.r)
+    const flare = Math.max(0, ...members.map((m) => (m.flare ?? m.r) - m.r));
+    out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z0: b.z0, z1: b.z1, dir: b.dir, a: (x1 - x0) / 2, c: (y1 - y0) / 2, flare, kind: members.length > 1 ? 'bank' : k, n: members.length });
   }
   return out;
 }
 
 // ---------------------------------------------------------------- the rail stage
 
-/** Cross-section of a stage around an envelope a x c: gap to the rails, rail width and height, rail centre, and
- *  the ring's outer half width (Wr / 2). */
+/** Cross-section of a stage around an envelope a x c: gap to the rails, rail thickness and root height, rail centre,
+ *  and `half`, the stage's lateral reach used by the length cap (rail outer face + 0.034). */
 export function stageDims(a, c, o = {}) {
-  // between the envelope and a rail's inner face: wide enough for most muzzle devices (brakes, rings, bore blocks are
-  // up to about twice the barrel's radius), capped so a big barrel's stage does not get too wide
-  const gap = o.gap ?? 0.02 + Math.min(0.04, 0.5 * Math.min(a, c));
-  const rw = Math.min(0.064, Math.max(0.052, 0.3 * c + 0.03));
-  const rh = o.rh ?? Math.min(0.2, Math.max(0.115, 1.3 * c));
-  const xr = a + gap + rw / 2;                                    // rail centre
-  return { gap, rw, rh, xr, half: xr + rw / 2 + 0.054 };
+  const gap = o.gap ?? 0.014 + Math.min(0.03, 0.3 * Math.min(a, c));   // envelope to a rail's inner face
+  // mass first: each rail at least a third of the barrel's diameter thick, never thinner than 0.056
+  const rw = o.rw ?? Math.min(0.09, Math.max(0.056, 0.7 * Math.min(a, c)));
+  const rh = o.rh ?? Math.min(0.24, Math.max(0.13, 1.6 * c));
+  const xr = a + gap + rw / 2;
+  return { gap, rw, rh, xr, half: xr + rw / 2 + 0.034 };
+}
+
+/** A slab between two linear height lines from zA to zB (bottom b0 -> b1, top t0 -> t1), width wid, centred at x. */
+function band(zA, zB, b0, b1, t0, t1, wid, x, mat, bev = 0.004) {
+  return K.at(R.slab([[zA, b0], [zB, b1], [zB, t1], [zA, t0]], wid, mat, bev), x, 0, 0);
 }
 
 /**
- * One accelerator stage in its own frame (axis = local z from 0, centred on x = y = 0) around an envelope of half
- * width a and half height c (the barrel or bank it is clamped to), from zs to ze. o.Lb: the barrel's free length
- * (drive rings standing on it get saddle pads down onto the envelope: clamped, not floating).
- * Returns { g, W, H, rear (z of the rear ring), tip (z where the rails end) }.
+ * One solid accelerator rail along +Z on side s (outer face toward s): a thick chamfered armoured slab from zs to ze,
+ * full height at the root, tapering to a step at zm and running on as a lower tip section with a chamfered nose.
+ * Outer face: stepped armour plates with seams and bolt rows; top: a light cap. Purple only where the energy is: a
+ * glowing strip in a dark groove along the inner face (at the line of fire), a thin line on the inner top edge and a
+ * bright glowing tip face.
+ */
+export function solidRail(s, xr, rw, rh, zs, zm, ze) {
+  const M = R.mats();
+  const g = K.group();
+  const h0 = rh / 2, h1 = rh * 0.42, h2 = rh * 0.3, n0 = 0.05;            // half heights: root, body end, tip
+  const zt = zm + 0.022;                                                  // the step down to the tip section
+  const top = (z) => (z <= zm ? h0 + (h1 - h0) * (z - zs) / (zm - zs) : h2), bot = (z) => -(z <= zm ? h0 + (h1 - h0) * 0.6 * (z - zs) / (zm - zs) : h2 + 0.012);
+  const bm = bot(zm);
+  // the core: one profile with the step and a sloped nose
+  const prof = [[zs, -h0], [zm, bm], [zt, -(h2 + 0.012)], [ze - 0.012, -(h2 + 0.012)], [ze, -(h2 + 0.012) + 0.012], [ze, h2 - n0 * 0.7], [ze - n0, h2], [zt, h2], [zm, h1], [zs, h0]];
+  g.add(K.at(R.slab(prof, rw, M.plateDark, 0.009), s * xr, 0, 0));
+  // top caps (light plates, bright from above) on both sections
+  g.add(band(zs + 0.01, zm - 0.006, h0 - 0.004, h1 - 0.004, h0 + 0.014, h1 + 0.014, rw + 0.006, s * xr, M.plate, 0.005));
+  g.add(band(zt + 0.006, ze - n0 - 0.004, h2 - 0.004, h2 - 0.004, h2 + 0.012, h2 + 0.012, rw * 0.9, s * xr, M.plate2, 0.004));
+  // outer armour: plates on the root/body section and on the tip section, seams between, bolt rows top and bottom
+  const xo = s * (xr + rw / 2 + 0.006), xb = s * (xr + rw / 2 + 0.0135);
+  const plates = (zA, zB, nSeg, mats) => {
+    const seg = (zB - zA) / nSeg;
+    for (let i = 0; i < nSeg; i++) {
+      const za = zA + i * seg + 0.006, zb = za + seg - 0.012;
+      const b0 = bot(za) * 0.78, b1 = bot(zb) * 0.78, t0 = top(za) * 0.8, t1 = top(zb) * 0.8;
+      g.add(band(za, zb, b0, b1, t0, t1, 0.014, xo, mats[i % 2], 0.005));
+      g.add(R.bolts([xb, t0 - 0.012, za + 0.014], [xb, t1 - 0.012, zb - 0.014], 3, [s, 0, 0], 0.0055));
+      g.add(R.bolts([xb, b0 + 0.012, za + 0.014], [xb, b1 + 0.012, zb - 0.014], 3, [s, 0, 0], 0.0055));
+    }
+  };
+  plates(zs + 0.09, zm, Math.max(1, Math.round((zm - zs - 0.09) / 0.13)), [M.plate2, M.plate]);
+  if (ze - n0 - zt > 0.05) plates(zt + 0.004, ze - n0, Math.max(1, Math.round((ze - n0 - zt) / 0.13)), [M.plate, M.plate2]);
+  // a dark under-skirt along the body
+  g.add(band(zs + 0.02, zm - 0.01, bot(zs + 0.02) - 0.012, bot(zm - 0.01) - 0.012, bot(zs + 0.02) + 0.006, bot(zm - 0.01) + 0.006, rw * 0.7, s * xr, M.dark, 0.004));
+  // purple: the inner-face strip in a dark groove (the field in the gap), the inner top-edge line, the hot tip
+  const xi = s * (xr - rw / 2 - 0.0015);
+  g.add(band(zs + 0.07, ze - 0.02, -0.017, -0.017, 0.017, 0.017, 0.006, xi, M.black, 0.001));
+  g.add(glow(band(zs + 0.075, ze - 0.025, -0.011, -0.011, 0.011, 0.011, 0.007, xi - s * 0.0015, R.lit('purple', 3.8), 0.001)));
+  const xe = s * (xr - rw / 2 + 0.006);
+  g.add(glow(band(zs + 0.09, zm - 0.004, h0 + 0.012, h1 + 0.012, h0 + 0.018, h1 + 0.018, 0.006, xe, R.lit('purple', 3.4), 0.001)));
+  g.add(glow(band(zt + 0.008, ze - n0, h2 + 0.01, h2 + 0.01, h2 + 0.016, h2 + 0.016, 0.006, xe, R.lit('purple', 3.4), 0.001)));
+  g.add(glow(R.cbox(rw * 0.62, (h2 + 0.012) + h2 - n0 * 0.7 - 0.016, 0.008, R.lit('purple', 4.6), { c: 0.006, b: 0.002 }, s * (xr - rw * 0.12), -(h2 + 0.012) + 0.01, ze + 0.001)));
+  g.add(glow(R.cbox(0.012, h2 * 1.1, n0 * 0.9, R.lit('purple', 4.4), { c: 0.003, b: 0.001 }, s * (xr - rw / 2 - 0.002), -h2 * 0.55, ze - n0 * 0.45)));
+  return { g, top, bot };
+}
+
+/**
+ * One accelerator stage in its own frame (axis = local z from 0, centred on x = y = 0): two solid rails, left and
+ * right of an envelope of half width a and half height c (the barrel, bank or launch face), from zs to ze, gripped at
+ * the root by a heavy clamp each (jaw pads onto the envelope, bolted blocks, cable terminals) and tied by a dark steel
+ * yoke under the barrel (and a bridge over it when o.bridge). The head's barrel and muzzle stay open between them.
+ * o.Lb: the barrel's free length (the step to the tip section sits at its end when that leaves room).
+ * Returns { g, rear (z of the root clamp), tip (z of the rail tips), plugs: [[x, y, z] left, right] }.
  */
 export function railStage(a, c, zs, ze, o = {}) {
   const M = R.mats();
   const g = K.group();
   const { gap, rw, rh, xr } = stageDims(a, c, o);
-  const tipL = 0.045;                                             // the rails run on past the end frame
-  const zeR = ze - tipL;                                          // front face of the end frame
   const L = ze - zs;
-  // the two rails (the Railgun's armoured rail, without its cyan windows)
+  const zm = Math.min(ze - 0.09, Math.max(zs + L * 0.45, (o.Lb ?? zs + L * 0.55)));
+  for (const s of [-1, 1]) g.add(solidRail(s, xr, rw, rh, zs, zm, ze).g);
+  // root clamps: a heavy bolted block around each rail's root, a jaw pad onto the envelope, a cable terminal
+  const cl = 0.085, zc = zs + cl / 2 - 0.005, ch = rh + 0.044, cw = rw + 0.03;
   for (const s of [-1, 1]) {
-    const r = rail({ x: s * xr, y: 0, z0: zs, z1: ze, w: rw, h: rh, s, windows: false, segs: Math.max(2, Math.round(L / 0.12)), plateStart: 0.02 });
-    g.add(r.g);
-    // purple conductor lines on the inner face (the glow in the gap between the rails)
-    const xi = s * (xr - rw / 2 - 0.006);
-    g.add(glow(R.cbox(0.006, Math.max(0.012, rh * 0.12), L - 0.03, R.lit('purple', 3.8), { c: 0.002, b: 0.001 }, xi, rh * 0.08, zs + L / 2 - 0.005)));
-    g.add(glow(R.cbox(0.006, 0.008, L - 0.06, R.lit('purple', 3.2), { c: 0.002, b: 0.001 }, xi, -rh * 0.3, zs + L / 2)));
-    // a long purple line in a dark groove along the inner edge of each rail's top cap: the rails read as two long
-    // lit lines at phone size
-    const xt = s * (xr - rw * 0.22), lt = L - 0.07, zt = zs + 0.025 + lt / 2;
-    g.add(R.cbox(0.016, 0.006, lt + 0.008, M.black, { c: 0.002, b: 0.001 }, xt, rh / 2 + 0.0115, zt));
-    g.add(glow(R.cbox(0.009, 0.006, lt, R.lit('purple', 3.6), { c: 0.002, b: 0.001 }, xt, rh / 2 + 0.0135, zt)));
-    // a hot purple tip face at the front of each rail's conductor
-    g.add(glow(R.cbox(0.01, rh * 0.5, 0.006, R.lit('purple', 4), { c: 0.002, b: 0.001 }, s * (xr - rw * 0.25), -rh * 0.25, ze + 0.001)));
+    g.add(R.cbox(cw, ch, cl, M.dark, { c: 0.016, b: 0.007 }, s * xr, -ch / 2, zc));
+    g.add(R.cbox(cw - 0.012, 0.016, cl - 0.012, M.plate, { c: 0.006, b: 0.004, taper: 0.1 }, s * xr, ch / 2 - 0.004, zc));
+    const xo = s * (xr + cw / 2 + 0.001);
+    g.add(R.onFace(R.inset(cl * 0.7, ch * 0.5, M.plate2, { c: 0.01, d: 0.012 }), [xo, ch * 0.22, zc], [s, 0, 0]));
+    g.add(R.bolts([xo, ch / 2 - 0.016, zc - cl * 0.36], [xo, ch / 2 - 0.016, zc + cl * 0.36], 3, [s, 0, 0], 0.006));
+    g.add(R.bolts([xo, -ch / 2 + 0.016, zc - cl * 0.36], [xo, -ch / 2 + 0.016, zc + cl * 0.36], 3, [s, 0, 0], 0.006));
+    // terminal box with two steel studs (the cables plug in here)
+    g.add(R.cbox(0.026, 0.05, 0.05, M.plateDark, { c: 0.006, b: 0.003 }, s * (xr + cw / 2 + 0.012), -0.05, zc));
+    for (const dz of [-0.012, 0.012]) g.add(R.onFace(R.bolt(0.008, M.steelLight), [s * (xr + cw / 2 + 0.025), -0.026, zc + dz], [s, 0, 0]));
+    // the jaw: a steel pad from the rail's inner face onto the envelope's side
+    if (gap > 0.004) g.add(R.cbox(gap + 0.006, Math.min(0.05, c * 1.1), cl * 0.7, M.steel, { c: 0.004, b: 0.002 }, s * (a + gap / 2 - 0.002), -Math.min(0.025, c * 0.55), zc));
   }
-  const W = 2 * (xr + rw / 2), H = rh;
-  // drive rings: squared collars around both rails (four bars), a purple band around the outside, bolts
-  const t = 0.03;
-  const Wr = W + 0.04, Hr = H + 0.06, yb = -Hr / 2;
-  const ring = (z, l, end, rear) => {
-    g.add(R.cbox(Wr, t, l, M.dark, { c: 0.012, b: 0.006 }, 0, yb, z));                 // floor bar
-    g.add(R.cbox(Wr, t, l, M.plateDark, { c: 0.012, b: 0.006 }, 0, Hr / 2 - t, z));     // roof bar
-    for (const s of [-1, 1]) {
-      g.add(R.cbox(0.03, Hr, l, M.dark, { c: 0.012, b: 0.006 }, s * (Wr / 2 - 0.015), yb, z));
-      g.add(R.cbox(0.012, Hr * 0.55, l * 0.62, M.plate2, { c: 0.004, b: 0.003 }, s * (Wr / 2 + 0.004), -Hr * 0.3, z));
-      g.add(R.bolts([s * (Wr / 2 + 0.011), Hr * 0.18, z], [s * (Wr / 2 + 0.011), -Hr * 0.22, z], 2, [s, 0, 0], 0.0055));
-    }
-    g.add(R.cbox(Wr * 0.6, 0.012, l * 0.7, M.plate, { c: 0.004, b: 0.003 }, 0, Hr / 2, z));
-    g.add(R.bolts([-Wr * 0.38, Hr / 2 + 0.004, z], [Wr * 0.38, Hr / 2 + 0.004, z], 2, [0, 1, 0], 0.005));
-    // purple band: a glowing seam around the outside of the ring (four thin bars, open in the middle)
-    const bt = 0.0075, bz = z - l / 2 - 0.002, bI = end ? 3.8 : 3.2;
-    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, 0, Hr / 2 - bt * 0.6, bz)));
-    g.add(glow(R.cbox(Wr + 0.004, bt, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, 0, yb - bt * 0.4, bz)));
-    for (const s of [-1, 1]) g.add(glow(R.cbox(bt, Hr + 0.004, bt, R.lit('purple', bI), { c: 0.002, b: 0.001 }, s * (Wr / 2 - bt * 0.4), yb - 0.002, bz)));
-    // saddle pads down onto the barrel envelope where the ring stands on the barrel
-    if (o.Lb != null && z < o.Lb + 0.01) {
-      const span = Hr / 2 - t - c;
-      if (span > 0.004) for (const sy of [-1, 1]) g.add(R.cbox(Math.min(0.05, a + 0.02), span + 0.004, l * 0.8, M.steel, { c: 0.004, b: 0.002 }, 0, sy > 0 ? c - 0.002 : -(c + span + 0.002), z));
-      const sp = gap;
-      for (const s of [-1, 1]) g.add(R.cbox(sp + 0.004, Math.min(0.03, c), l * 0.8, M.steel, { c: 0.004, b: 0.002 }, s * (a + sp / 2 - 0.002), -Math.min(0.015, c / 2), z));
-    }
-    if (rear) {
-      // power terminals on the outside of the rear ring: where the capacitor cables plug in
-      for (const s of [-1, 1]) {
-        const xt = s * (Wr / 2 + 0.016);
-        g.add(R.cbox(0.032, Hr * 0.62, l + 0.012, M.plateDark, { c: 0.008, b: 0.004 }, xt, -Hr * 0.34, z));
-        g.add(R.cbox(0.036, 0.012, l + 0.018, M.plate, { c: 0.004, b: 0.003 }, xt, Hr * 0.28 - 0.006, z));
-        g.add(R.onFace(R.strip(Hr * 0.3, 0.009, 'purple', { vertical: true, intensity: 3.8 }), [xt + s * 0.017, -Hr * 0.06, z + l * 0.18], [s, 0, 0]));
-        g.add(R.onFace(R.bolt(0.006), [xt + s * 0.017, -Hr * 0.06, z - l * 0.3], [s, 0, 0]));
-      }
-    }
-    if (end) {
-      // the open end frame: a steel face around the aperture and glowing purple rim lines inside it
-      const zf = z + l / 2 + 0.002;
-      g.add(R.cbox(Wr - 0.004, 0.018, 0.012, M.steel, { c: 0.005, b: 0.003 }, 0, Hr / 2 - 0.022, zf));
-      g.add(R.cbox(Wr - 0.004, 0.018, 0.012, M.steel, { c: 0.005, b: 0.003 }, 0, yb + 0.004, zf));
-      const ai = W - 2 * rw - 0.004, zl = zf - 0.004;
-      g.add(glow(R.cbox(ai, 0.007, 0.012, R.lit('purple', 4.2), { c: 0.002, b: 0.001 }, 0, Hr / 2 - t - 0.007, zl)));
-      g.add(glow(R.cbox(ai, 0.007, 0.012, R.lit('purple', 4.2), { c: 0.002, b: 0.001 }, 0, yb + t, zl)));
-      g.add(R.bolts([-Wr * 0.36, Hr / 2 - 0.013, zf + 0.006], [Wr * 0.36, Hr / 2 - 0.013, zf + 0.006], 3, [0, 0, 1], 0.0045));
-    }
-  };
-  const rl = 0.046, el = 0.056, al = 0.06;
-  const zA = zs + al / 2 + 0.008, zB = zeR - el / 2;
-  const n = zB - zA > 0.26 ? 3 : 2;
-  for (let i = 0; i < n; i++) { const z = zA + (zB - zA) * i / (n - 1); ring(z, i === n - 1 ? el : i === 0 ? al : rl, i === n - 1, i === 0); }
-  // a heavy spine under the floor bars, tying the rings together from the rear terminal ring to the end frame
-  g.add(R.cbox(Wr * 0.46, 0.024, zB - zA, M.plateDark, { c: 0.01, b: 0.006 }, 0, yb - 0.02, (zA + zB) / 2));
-  g.add(R.cbox(Wr * 0.3, 0.012, zB - zA - 0.04, M.dark, { c: 0.004, b: 0.003 }, 0, yb - 0.03, (zA + zB) / 2));
-  // where the cables plug in: the outer face of each rear terminal, [x, y, z] in the stage frame
-  const plugs = [-1, 1].map((s) => [s * (Wr / 2 + 0.034), -Hr * 0.2, zA]);
-  return { g, W: Wr, H: Hr, rear: zA, tip: ze, plugs };
+  // the yoke: a dark steel bridge under the envelope between the two clamps; a bridge over it where there is room
+  const yy = Math.min(-c - 0.004, -ch / 2 + 0.03);
+  g.add(R.cbox(2 * xr, 0.034, cl * 0.8, M.dark, { c: 0.01, b: 0.005 }, 0, yy - 0.034, zc));
+  g.add(R.bolts([-xr * 0.6, yy - 0.017, zc + cl * 0.4 + 0.001], [xr * 0.6, yy - 0.017, zc + cl * 0.4 + 0.001], 3, [0, 0, 1], 0.005));
+  if (o.bridge && ch / 2 - (c + 0.006) > 0.016) {
+    const yb = c + 0.006, hb = ch / 2 - yb;
+    g.add(R.cbox(2 * xr, hb, cl * 0.6, M.plateDark, { c: 0.008, b: 0.004 }, 0, yb, zc));
+    g.add(R.bolts([-xr * 0.6, yb + hb + 0.002, zc], [xr * 0.6, yb + hb + 0.002, zc], 3, [0, 1, 0], 0.005));
+  }
+  const plugs = [-1, 1].map((s) => [s * (xr + cw / 2 + 0.026), -0.026, zc]);
+  return { g, rear: zc, tip: ze, plugs };
 }
 
 // ---------------------------------------------------------------- capacitor block
@@ -224,19 +240,25 @@ export function build(hp) {
   const plugs = [];   // head-space plug points on the outer face of each stage's rear terminals
   for (const S of stages(hp.barrels)) {
     const L = S.z1 - S.z0;
-    const pod = S.kind === 'pod';
-    // a pod's armoured box is wider than its launch face (w, h), so its stage is not clamped along the box but
-    // stands on the face and runs on in front of it: the rails stand on the face's side edges (an open launch
-    // tunnel the missiles leave through); pods side by side (the Swarm's two) keep their stages apart
-    const podO = { gap: -0.026, rh: 2 * S.c };
-    const dims = pod ? stageDims(S.a, S.c, podO) : stageDims(S.a, S.c);
+    const pod = S.kind === 'pod', bank = S.kind === 'bank';
+    let o = { Lb: L, bridge: !bank && !pod }, ext = pod ? EXT_POD : bank ? EXT_BANK : EXT, zs = Math.min(0.04, L * 0.25);
+    if (pod) {
+      // a pod's box is wider than its launch face: the rails stand on the face, on its two outer edges, and run on
+      // in front of it (never a tunnel over the face)
+      const d0 = stageDims(S.a, S.c);
+      o = { gap: -d0.rw * 0.35, rh: 2 * S.c * 0.95 };
+      zs = L;
+    } else if (S.flare > 0) {
+      const d0 = stageDims(S.a, S.c);
+      if (S.flare <= FLARE_OUT) o.gap = Math.max(d0.gap, S.flare + 0.014);   // rails set outside the flare
+      else { ext = 0; zs = 0; }                                              // too wide: stop at the free length
+    }
+    const dims = stageDims(S.a, S.c, o);
     const lat = Math.abs(S.x) + dims.half;
     const dz = (S.dir ?? [0, 0, 1])[2];
-    const ze = Math.min(L + (pod ? EXT_POD : EXT), (Z_CAP - Z_CAP_X * lat - S.z0) / dz);
-    // tubes: the rails start a little way along the free length (clear of flanges at the mantlet)
-    const zs = pod ? L : Math.min(0.04, L * 0.25);
+    const ze = ext ? Math.max(zs + 0.16, Math.min(L + ext, (Z_CAP - Z_CAP_X * lat - S.z0) / dz)) : L;
     const { g: f } = R.barrelFrame({ x: S.x, y: S.y, z0: S.z0, z1: S.z1, dir: S.dir });
-    const stg = pod ? railStage(S.a, S.c, zs, ze, podO) : railStage(S.a, S.c, zs, ze, { Lb: L });
+    const stg = railStage(S.a, S.c, zs, ze, o);
     f.add(stg.g);
     g.add(f);
     f.updateMatrixWorld(true);

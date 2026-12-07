@@ -109,6 +109,44 @@ export async function hwgrid({ secondary = 'arc', facing = 1, size = 300, ss = 1
 }
 
 /**
+ * Muzzle devices: for every barrel hard point of every head, the largest radius from the barrel axis of the head's own
+ * geometry in front of z1 (from z1 to the end of the head, within 0.45 of the axis; head space), next to r and the
+ * declared flare. Use it to set `flare` (README 8a).
+ */
+export async function flares({ weapons = null } = {}) {
+  const { weaponModule, WEAPON_MODULES } = await T();
+  const out = {};
+  const v = new K.THREE.Vector3();
+  for (const w of weapons ?? Object.keys(WEAPON_MODULES)) {
+    const W = await weaponModule(w);
+    for (const spec of Object.keys(W.HEADS)) {
+      const { head, hp } = W.HEADS[spec].build();
+      head.updateMatrixWorld(true);
+      const pts = [];
+      head.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pts.push([v.x, v.y, v.z]); } });
+      const axisDist = (b, p) => {
+        const d = b.dir ?? [0, 0, 1], q = [p[0] - b.x, p[1] - b.y, p[2] - b.z0], t = q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
+        return [t, Math.hypot(q[0] - t * d[0], q[1] - t * d[1], q[2] - t * d[2])];
+      };
+      out[`${w}/${spec}`] = (hp.barrels || []).map((b, bi) => {
+        const L = b.z1 - b.z0;
+        let m = 0, far = 0;
+        for (const p of pts) {
+          const [t, rr] = axisDist(b, p);
+          if (t <= L + 0.002) continue;
+          if (rr > 0.45) continue;
+          // geometry nearer another barrel's axis belongs to that barrel
+          if (hp.barrels.some((o, oi) => oi !== bi && axisDist(o, p)[1] < rr - 1e-6)) continue;
+          if (rr > m) m = rr; if (t - L > far) far = t - L;
+        }
+        return `r ${b.r.toFixed(3)} front ${m.toFixed(3)} (over ${far.toFixed(3)})${b.flare !== undefined ? ' flare ' + b.flare : ''}`;
+      }).join(' | ');
+    }
+  }
+  return { json: JSON.stringify(out, null, 1) };
+}
+
+/**
  * Hard point check (README "Hard points"): for every head, counts the head's own vertices inside the room each
  * point guarantees (head space, before SCALE). top: an upright cylinder r 0.045 from 0.045 to 0.2 above the spot;
  * sides: a box from 0.015 to 0.07 out along n, +-0.06 in y, +-0.09 in z (the first 0.045 / 0.015 may hold surface

@@ -122,7 +122,7 @@ function heavy() {
   const hp = R.hardPoints({
     top: [[0.15, H.yt + 0.04, -0.06], [0.15, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,   // both right of the magazine: front, then back
     sides: [{ p: [H.w / 2 + 0.005, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.005, 0.15, -0.08], n: [-1, 0, 0] }],
-    barrels: [{ x: -sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }, { x: sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }],
+    barrels: [{ x: -sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r, flare: 0.07 }, { x: sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r, flare: 0.07 }],
     back: [0, 0.15, H.zb],
   });
   return { head, muzzles, hp };
@@ -160,7 +160,7 @@ function precision() {
   const hp = R.hardPoints({
     top: [[-0.09, H.yt + 0.04, -0.3], [0.09, H.yt + 0.04, -0.3]], roofY: H.yt + 0.04,
     sides: [{ p: [H.w / 2 + 0.005, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.005, 0.15, -0.08], n: [-1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: z1 - 0.15, r }],
+    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: z1 - 0.15, r, flare: 0.055 }],
     back: [0, 0.15, cz],
   });
   return { head, muzzles, hp };

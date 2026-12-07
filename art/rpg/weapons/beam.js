@@ -52,7 +52,7 @@ function plain() {
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.15], [0.07, H.yt + 0.04, -0.15]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.09], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.09], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: z0 + 0.06, z1: 0.392, r }],
+    barrels: [{ x: 0, y: gy, z0: z0 + 0.06, z1: 0.392, r, flare: 0.18 }],
     back: [0, 0.17, P.zr],
   });
   return { head, muzzles, hp };
@@ -93,7 +93,7 @@ function focus() {
   const hp = R.hardPoints({
     top: [[-0.115, H.yt + 0.03, -0.24], [0.115, H.yt + 0.03, -0.24]], roofY: H.yt + 0.03,
     sides: [{ p: [-H.w / 2 - 0.005, 0.15, -0.1], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.1], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: z0 + 0.05, z1: 0.35, r: 0.088 }],
+    barrels: [{ x: 0, y: gy, z0: z0 + 0.05, z1: 0.35, r: 0.088, flare: 0.11 }],
     back: [0, 0.15, P.zr],
   });
   return { head, muzzles, hp };
@@ -163,7 +163,7 @@ function sweep() {
   const hp = R.hardPoints({
     top: [[-0.08, H.yt + 0.04, -0.17], [0.08, H.yt + 0.04, -0.17]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.14, -0.11], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.14, -0.11], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: z0 + 0.08, z1: zb - 0.06, r: 0.08 }],
+    barrels: [{ x: 0, y: gy, z0: z0 + 0.08, z1: zb - 0.06, r: 0.08, flare: 0.42 }],
     back: [0, 0.14, P.zr],
   });
   return { head, muzzles, hp };

@@ -279,6 +279,13 @@ hardware together. `bun art/rpg/bake.ts run /art/rpg/lab.js hpcheck '{}'` checks
   - `'pod'`: a box of launch tubes (the Swarm's honeycomb pods): r as for a pair, `w` and `h` the launch face, z1
     at the face's front; give `dir` when the pod is tilted (the Swarm's pods are raised 0.13 rad: `dir` =
     [0, sin, cos] and the start point is taken through the same transform as the pod).
+  `flare` (optional): the radius around the axis, in the units of `r`, of whatever the head carries in front of z1
+  (muzzle brake, swell, emitter housing, claws, a six-bore drum, a fan emitter); absent means `r`. Hardware that
+  reaches past the muzzle uses it to clear the device. Set from `lab.js flares` (measures, for every barrel of every
+  head, the widest head geometry in front of z1 nearest that axis): gunner heavy 0.07, precision 0.055; cannon plain
+  0.12, heavy 0.175, cluster 0.18, siege 0.075; beam plain 0.18, focus 0.11, sweep 0.42; arc plain 0.135, chain 0.27.
+  The others carry nothing wider than `r` in front (or nothing at all: gunner plain and rapid end at z1). The Beam's
+  Pulsed Laser has `r` 0.205: the envelope over its four capacitor banks, not the bare barrel.
   Build barrel hardware with `R.barrelFrame(b)` (a group at the start, turned along `dir`; local z from 0 to L)
   so tilted barrels and pods are followed. **Guaranteed:** a free length z1 - z0 of at least 0.05, and r is the
   envelope over that length. Not guaranteed: an empty annulus; barrels carry their own rings, clamps, belts and

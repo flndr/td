@@ -55,7 +55,7 @@ function plain() {
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.15], [0.07, H.yt + 0.04, -0.15]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.17, -0.08], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.17, -0.08], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zc + 0.04, z1: zm - 0.01, r: rt }],
+    barrels: [{ x: 0, y: gy, z0: zc + 0.04, z1: zm - 0.01, r: rt, flare: 0.12 }],
     back: [0, 0.16, H.zb - 0.08],
   });
   return { head, muzzles, hp };
@@ -117,7 +117,7 @@ function heavy() {
   const hp = R.hardPoints({
     top: [[-0.08, H.yt + 0.04, -0.14], [0.08, H.yt + 0.04, -0.14]], roofY: H.yt + 0.04,
     sides: [{ p: [H.w / 2 + 0.005, 0.18, -0.1], n: [1, 0, 0] }, { p: [hx + hs * 0.05, 0.18, -0.12], n: [hs, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: zm - 0.01, r: rt }],
+    barrels: [{ x: 0, y: gy, z0: zs + 0.02, z1: zm - 0.01, r: rt, flare: 0.175 }],
     back: [0, 0.18, bz - 0.13],
   });
   return { head, muzzles, hp };
@@ -187,7 +187,7 @@ function cluster() {
   const hp = R.hardPoints({
     top: [[-0.075, H.yt + 0.04, -0.17], [0.075, H.yt + 0.04, -0.17]], roofY: H.yt + 0.04,
     sides: [{ p: [-rx - 0.06, 0.13, -0.07], n: [-1, 0, 0] }, { p: [rx + 0.06, 0.13, -0.07], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zb0 + 0.02, z1: zf0 + 0.06, r: rt }],
+    barrels: [{ x: 0, y: gy, z0: zb0 + 0.02, z1: zf0 + 0.06, r: rt, flare: 0.18 }],
     back: [0, 0.16, H.zb],
   });
   return { head, muzzles, hp };
@@ -254,7 +254,7 @@ function siege() {
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.22], [0.07, H.yt + 0.04, -0.22]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.16, -0.12], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.16, -0.12], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: sc + 0.05, z1: z1 - 0.1, r: rt }],   // the free run between the strut collar and the muzzle collar
+    barrels: [{ x: 0, y: gy, z0: sc + 0.05, z1: z1 - 0.1, r: rt, flare: 0.075 }],   // the free run between the strut collar and the muzzle collar
     back: [0, 0.16, cz - 0.1],
   });
   return { head, muzzles, hp };

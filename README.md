@@ -3,7 +3,7 @@
 **Website: https://flndr.github.io/td/** · play: https://flndr.github.io/td/rpg/ · design book: https://flndr.github.io/td/book/
 
 <p align="center">
-  <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Trees, pairings and keystones: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: plays.">
+  <img src="src/site/assets/rpg/wip-sign.png" width="876" alt="Work in progress, an early build: playable from the first wave on; numbers, art and sound are still moving. Lanes, forms and pairings: in. Balance: tuning. Second-weapon hardware: rendering. On a real phone: plays.">
 </p>
 
 ![A late fight on the phone: a board of level 40 towers fires beams, lightning and shells at a boss and its swarm at wave 101.](src/site/assets/rpg/hero-wide.webp)
@@ -91,10 +91,11 @@ published build has neither.
 ```sh
 bun scripts/rpg-bots.ts --policy=human --seeds=2 --report    # a run played by a bot: wave reached, levels, gate by wave
 bun scripts/rpg-balance.ts board --build=cannon/spec/siege --seed=1   # a board of one build, to compare builds
+bun scripts/rpg-ratio.ts                                     # every synergy against the same tower without a second weapon
 ```
 
-Policies range from `none` (never spends a point) over `casual` and `human` (follows the game's own skill
-suggestion) to `specialist` and `hybrid`. What the balance passes found is in
+Policies range from `none` (never spends a point) over `casual` (one lane, never a form) and `human` (forms,
+and a second weapon on every other tower) to `specialist` and `hybrid`. What the balance passes found is in
 [`concept/docs/TOWER_RPG_BALANCE.md`](concept/docs/TOWER_RPG_BALANCE.md); two written playtests are in
 `concept/docs/PLAYTEST_RPG_1.md` and `PLAYTEST_RPG_2.md`.
 
@@ -111,7 +112,7 @@ engine, no server: the whole game is static files.
 | `src/rpg/sim/` | The fight: a combat core (deliveries, triggers, effects, events), `rules.ts` and `waves.ts` for the run's curve, and `mechanics/<weapon>/` for every mechanic of the forms, upgrades and pairings. Deterministic, no browser needed. |
 | `src/rpg/view/` | The board's renderer: sprites drawn down from larger sources at the device's real resolution, attacks, damage numbers, the boss. |
 | `src/rpg/ui/` | The tower's screens: its page and its Build screen (lanes, forms with the tower's picture, upgrades, second weapon, synergy), the damage meter, copying a build. |
-| `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel, skill suggestions, pause, saving, the end of a run. |
+| `src/rpg/game/` | The game around them: title, HUD, placing, the tower panel with its four lane buttons, pause, saving, the end of a run. |
 | `src/rpg/audio/` | Sound, synthesized in the browser (no sound files). |
 | `src/rpg/book/` | The design book, generated from the data. |
 | `art/rpg/`, `public/art/rpg/` | The art pipeline and its output (below). |
@@ -160,8 +161,9 @@ push, because the branch gets many work-in-progress commits.
 - The earlier games, unchanged, under `play/` and `classic/`.
 
 **In progress:**
-- Balance. Bots and two playtests shaped the run; the weapons are within reach of each other, but a few
-  forms end earlier than the rest and no board of the bots kills a late boss outright.
+- Balance. Bots and two playtests shaped the run. On boards played by a bot the 18 forms end between wave 112
+  and 151 and a mixed board reaches about wave 155; no board of the bots kills a late boss outright, and a
+  few pure boss killers cannot hold a lane alone.
 - The hardware of the second weapons on the board: drawn for every weapon, rendered so far for some
   combinations.
 

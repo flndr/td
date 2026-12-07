@@ -396,6 +396,51 @@ wave it stood under 75 to the end.
 4. Keystones now multiply damage by 3 to 15. The node sheet shows that honestly, but numbers like "damage x15" may feel
    strange next to "+12%". Prefer smaller per-level steps and bigger perLevel growth instead (a data rule, not mine)?
 
+## 6. The lanes pass (2026-12-07, by the lead)
+
+After the trees became lanes, forms and one addition (`TOWER_RPG_LANES.md`), everything above was measured again.
+What sections 2 to 5 say about single nodes of the old trees is history; the instrument is the same, with new build
+keys (`<weapon>/spec/<form>[/<lanes>]`, `<weapon>/hyb/<second>/<synergy>[/<form>][/<lanes>]`).
+
+**A second instrument: `scripts/rpg-ratio.ts`.** A board takes minutes and ends in steps of ten waves (a run ends
+when a boss gets through), so it cannot tell a synergy that is 30% too weak from one that is right. The ratio table
+puts one tower with a second weapon against the same form without one, per column (crowd, armour, boss) at levels
+24 and 40, for all 60 synergies on all three forms, in 20 seconds.
+
+**What it found.** With the lanes at their balanced strength (Speed +10%, Power +14% a step) a tower that gave 15
+points to a second weapon did 30% to 70% of the plain tower's damage in its own purpose column, for about 40 of the
+60 synergies: lanes multiply each other and no pairing gave that much back. On boards this showed between waves 40
+and 60, where towers are at level 20 to 28 and have just paid for the pairing: eleven of 60 boards ended at wave 44
+to 73 where the plain forms reach 131 to 151.
+
+**What changed.**
+- Every step of a pairing's lane and of a synergy's bar also adds 5% damage (`src/rpg/data/pairstep.ts`). 8% was
+  tried first: most synergies then stood at 150% to 350% of the plain form.
+- Lifted: Gunner (Swarm Fire fragments 60%, Kinetic Spike pierces 2 more, Thunderstorm), Cannon (Lance Emitters x2),
+  Missile (Missile Hail -35% damage instead of -45%), Railgun (Strong Current), Arc (Hunter Swarm -15% instead of
+  -35%, Pursuit Lock, Lance Chain and Breach Bolt -10% jump damage, tethers 40% a second, Focal Tether +200%), Beam
+  (Endless Line heat cap -25%, Ion Web -10%).
+- Trimmed: Limpet Rounds, Fixation, Rocket Battery, Hammer Cycle, Meltdown, Rail Gatling, Terminal Charge,
+  Overdrive Lens, Critical Pressure, Overload Discharge.
+- Arc: with Homing Bolts, Rebound gave back none of the leftover jumps when any enemy stood further away than a
+  jump (the chain form lost most of its damage in a crowd); now every such enemy takes one as a spark and the rest
+  come back. A lone boss took all leftover jumps at the chain's full growth, which made the crowd form the Arc's
+  best boss killer (twice High Voltage); jumps that come back now grow a third as fast, and High Voltage is x5.
+
+**Boards after it (one seed).** Forms: Gunner 135 / 132 / 142, Cannon 151 / 132 / 151, Missile 137 / 132 / 146,
+Railgun 133 / 131 / 145, Arc 132 / 141 / 132, Beam sweep 142, pulse 132, focus 112 (62 if the tower takes Power
+before Spread: a beam has no area damage of its own). The eleven weak pairings: 128 to 152, except three that are
+boss killers without any area damage, which cannot hold a lane alone by design: Beam + Cannon Critical Pressure 72,
+Beam + Arc Overload Discharge 92 (both on the Focused Laser) and Missile + Beam Thermal Execution 46 (no blast).
+The strongest boards: Beam + Cannon Pressure Cascade 182, Railgun + Cannon Terminal Charge 174, Cannon + Missile
+Stalker Shell 172. The human bot on a mixed board: wave 159 and 152 (two seeds), level 40 around wave 80.
+
+**Open.** The ratio table still shows crowd synergies on crowd forms at 50% to 80% of the plain form at level 24
+(Rolling Lock, Ion Web, Endless Line, Seeker Swarm, Lance Emitters): the valley right after the synergy is paid
+for. The Missile's Seeker Battery does five to ten times the boss damage of the other weapons' boss forms in the
+single-tower column. Mechanics of the old second-weapon trees that nothing grants any more are still in the data
+and the code (the lint lists them).
+
 ## Appendix: final matrix
 
 Boards of one build, FINAL numbers and rules; waves per seed, mean, then front/gate lost at waves 40, 60, 80 per

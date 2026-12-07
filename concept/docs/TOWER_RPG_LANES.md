@@ -134,11 +134,26 @@ if possible one for crowds and one for a single big enemy; reword them (below); 
 
 ## Numbers
 
-Placeholders until the balance pass: Speed +6% fire rate a step, Power +8% damage a step, Reach +4% range a step,
-Spread by weapon. Aim for a full lane to be worth about as much as it is today to follow one path to its end
-without the keystone. The forms keep their multipliers of round 2. The lead runs the bots when all six weapons
-are in and tunes the lanes and the bars then: the owners do not run balance campaigns in this round (one or two
-runs to see that nothing is broken are enough).
+As balanced by the lead with the bots (2026-12-07; the measurements are in `TOWER_RPG_BALANCE.md`, section 6).
+
+- **Lanes, a step:** Speed +10% fire rate, Power +14% damage, Reach +4% range. Spread by weapon: Gunner +10% chance
+  that a hit bounces on, Cannon +5% blast radius, Missile pods (1, 2 from step 4, 3 from step 8, each (30 + 2 a
+  step)% of the missile), Railgun +1 enemy pierced on odd steps and +1% damage per enemy pierced a step, Arc +1 jump
+  at steps 1, 4, 7 and 10 and +3% jump damage a step, Beam 5% of the beam to the enemies next to the target a step.
+  The Beam's fire rate adds nothing to a beam, so its Speed is damage x(1 + 8% a step), heat 20% faster a step and
+  5% heat kept a step.
+- **A step of a pairing is a step for the tower** (`src/rpg/data/pairstep.ts`, `PAIR_STEP`): every step of a
+  pairing's lane and of a synergy's bar adds 5% damage besides what it does for the pairing, multiplied with the
+  lanes as one more lane would be. Why: a second weapon takes 15 of the 40 points, one and a half lanes, and lanes
+  multiply each other, so without this a tower with a second weapon was left behind the same tower without one
+  in the middle of a run, whatever its pairing did. The weapon files write only the pairing's own effect; `paid`
+  adds this part to the text ("...; damage +25%") and to the modifiers.
+- **Forms** keep their multipliers of round 2, except the Arc's High Voltage (damage x5, was x4). The Arc's
+  Rebound: jumps that come back to an enemy grow a third as fast as jumps that travel on, so the crowd form is not
+  also the best boss killer; with Homing Bolts every enemy further away than a jump takes one leftover jump as a
+  spark and the rest come back.
+- **The run:** `DIFFICULTY` in `src/rpg/sim/rules.ts` was eased for the middle of a run (towers hold fewer
+  multipliers at levels 12 to 30 than the old trees gave).
 
 ## Order of work and who owns what
 

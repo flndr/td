@@ -64,28 +64,28 @@ export async function bounds({ weapon = 'gunner' } = {}) {
 }
 
 
-/** Fingerprint of every head (and head + each secondary): a hash of world-space vertex positions (rounded to
- *  1e-5 tile), normals, mesh flags and material parameters. Same fingerprint = same model = same baked image
- *  (the renderer is deterministic). Used to prove that refactors of the kit change nothing. */
-export async function fingerprint({ weapons = null, secondaries = ['arc'] } = {}) {
+/** Fingerprints of every piece (see fingerprint.js): run before and after a refactor and compare. */
+export async function fingerprint({ weapons = null, secondaries = null } = {}) {
+  const F = await import('./fingerprint.js?' + Date.now());
+  return { json: JSON.stringify(await F.fingerprints({ weapons, secondaries })) };
+}
+
+/** All heads of all weapons with one secondary, one row per weapon (single frames, for hard point checks). */
+export async function hwgrid({ secondary = 'arc', facing = 1, size = 300, ss = 1, q = 0, weapons = null } = {}) {
   const { assemble, weaponModule, WEAPON_MODULES } = await T();
-  const out = {};
-  const h32 = (h, v) => Math.imul(h ^ v, 16777619) >>> 0;
-  const matKey = (m) => [m.type, m.color?.getHex(), m.emissive?.getHex(), m.emissiveIntensity, m.roughness, m.metalness, m.side, m.flatShading, JSON.stringify(m.userData), m.customProgramCacheKey?.()].join('|');
-  for (const w of weapons ?? Object.keys(WEAPON_MODULES)) {
-    for (const spec of Object.keys((await weaponModule(w)).HEADS)) for (const sec of [null, ...secondaries]) {
-      const t = await assemble(w, spec, sec); t.root.updateMatrixWorld(true);
-      let h = 2166136261, n = 0; const v = new K.THREE.Vector3();
-      t.root.traverse((o) => {
-        if (!o.isMesh) { if (o.children.length === 0 && o.parent) { o.getWorldPosition(v); for (const c of [v.x, v.y, v.z]) h = h32(h, Math.round(c * 1e5)); } return; }
-        const p = o.geometry.attributes.position;
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); h = h32(h, Math.round(v.x * 1e5)); h = h32(h, Math.round(v.y * 1e5)); h = h32(h, Math.round(v.z * 1e5)); }
-        const k = matKey(o.material) + '|' + !!o.userData.noShadow + '|' + o.visible;
-        for (let i = 0; i < k.length; i++) h = h32(h, k.charCodeAt(i));
-        n += p.count;
-      });
-      out[`${w}/${spec}${sec ? '+' + sec : ''}`] = `${(h >>> 0).toString(16)}:${n}`;
+  const ws = weapons ?? Object.keys(WEAPON_MODULES);
+  const win = { x0: -0.75, z0: -1.35, w: 2.0, h: 1.8 };
+  const W = size, H = Math.round(size * win.h / win.w);
+  const c = document.createElement('canvas'); c.width = W * 4; c.height = H * ws.length; const x = c.getContext('2d');
+  for (let r = 0; r < ws.length; r++) {
+    const specs = Object.keys((await weaponModule(ws[r])).HEADS);
+    for (let i = 0; i < specs.length; i++) {
+      const t = await assemble(ws[r], specs[i], ws[r] === secondary ? null : secondary);
+      t.turn.rotation.y = yawForFacing(facing, 16);
+      const s = render(t.root, win, size / win.w, { quality: q, ss });
+      x.drawImage(onGround(s), i * W, r * H);
+      x.font = '600 14px sans-serif'; x.fillStyle = '#fff'; x.fillText(`${ws[r]}/${specs[i]}`, i * W + 6, r * H + 16);
     }
   }
-  return { json: JSON.stringify(out) };
+  return { [`hwgrid-${secondary}-f${facing}.png`]: c.toDataURL('image/png') };
 }

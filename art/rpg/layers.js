@@ -56,3 +56,32 @@ export function toCanvas(s) {
   return c;
 }
 export { trimColor };
+
+/** Blur a sprite's ground-shadow mask in place (separable box blur, three passes ~ gaussian, sigma in px).
+ *  Portraits have no ground to read a shadow against: a sharp shadow just outside a barrel's silhouette reads as
+ *  part of the model (a dark fin under the muzzle), so portrait ground shadows are soft contact shading. */
+export function blurShadow(s, sigma) {
+  const W = s.W, H = s.H, a = new Float32Array(W * H), t = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) a[i] = s.shadow[i];
+  const r = Math.max(1, Math.round(sigma * 1.0));
+  const pass = (src, dst, horiz) => {
+    const n = horiz ? W : H, m = horiz ? H : W;
+    for (let j = 0; j < m; j++) {
+      let acc = 0;
+      const at = (i) => src[horiz ? j * W + Math.min(n - 1, Math.max(0, i)) : Math.min(n - 1, Math.max(0, i)) * W + j];
+      for (let i = -r; i <= r; i++) acc += at(i);
+      for (let i = 0; i < n; i++) { dst[horiz ? j * W + i : i * W + j] = acc / (2 * r + 1); acc += at(i + r + 1) - at(i - r); }
+    }
+  };
+  for (let k = 0; k < 3; k++) { pass(a, t, true); pass(t, a, false); }
+  const out = new Uint8ClampedArray(W * H);
+  for (let i = 0; i < W * H; i++) out[i] = Math.round(a[i]);
+  return { ...s, shadow: out };
+}
+
+/** Bounding box [x, y, w, h] of the pixels drawn with alpha above a threshold (null when empty). */
+export function alphaBox(s, thr = 24) {
+  let x0 = s.W, y0 = s.H, x1 = -1, y1 = -1;
+  for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) if (s.rgba[(y * s.W + x) * 4 + 3] > thr) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+}

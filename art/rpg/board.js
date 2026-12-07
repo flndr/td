@@ -7,6 +7,11 @@ import { yawForFacing, project, markOccluders } from '../kit/engine.js';
 import { trimShadow, pack, encode } from '../kit/pack.js';
 import { render } from './render.js';
 import { overLayer, trimColor } from './layers.js';
+import { fingerprintOf } from './fingerprint.js';
+
+/** Version of the board pipeline (resolution, sampling, layer scheme, encoding). Bump it when a change here must
+ *  re-bake every board piece; art/rpg/queue.ts compares it with the cached pieces. */
+export const BOARD_VERSION = 1;
 
 /** Pixels per tile of the board sprites: four times the 78 px of the board image (draw at k = tilePx / 312;
  *  a 39 CSS px tile at DPR 3 is 117 px, so sprites are always drawn down, never up). */
@@ -73,7 +78,7 @@ export async function bakeBase() {
   const pk = pack([col, sh], 1024);
   const enc = encode(pk.canvas, { format: 'png' });
   const F = pk.frames.map(round2);
-  const entry = { image: 'art/rpg/board/base.webp', bytes: enc.bytes, frame: F[0], shadow: F[1], top: Math.round(col.ay) };
+  const entry = { image: 'art/rpg/board/base.webp', bytes: enc.bytes, frame: F[0], shadow: F[1], top: Math.round(col.ay), fp: fingerprintOf(t.base), pv: BOARD_VERSION };
   return {
     'public/art/rpg/board/base.webp': enc.url,
     'art/rpg/.cache/board-base.json': b64(JSON.stringify(entry)),
@@ -115,7 +120,7 @@ export async function bakeHead({ weapon = 'gunner', spec = 'plain' } = {}) {
   const key = `${weapon}/${spec}`;
   const entry = {
     image: `art/rpg/board/${weapon}/${spec}.webp`, bytes: enc.bytes, shadowImage: `art/rpg/board/${weapon}/${spec}.shadow.webp`,
-    frames: F, shadows: S2, muzzles, grounds, top: Math.round(top),
+    frames: F, shadows: S2, muzzles, grounds, top: Math.round(top), fp: fingerprintOf(probe.root), pv: BOARD_VERSION,
     tops: pieces.map((p) => Math.round(p.ay)),
   };
   return {
@@ -154,7 +159,7 @@ export async function bakeHardware({ weapon = 'gunner', spec = 'plain', secondar
   }
   const { enc, sen, F, S2, dims } = packTwo(pieces, shadows);
   const key = `${weapon}/${spec}+${secondary}`;
-  const entry = { image: `art/rpg/board/${weapon}/${spec}+${secondary}.webp`, bytes: enc.bytes, shadowImage: `art/rpg/board/${weapon}/${spec}+${secondary}.shadow.webp`, frames: F, shadows: S2, top: Math.round(top) };
+  const entry = { image: `art/rpg/board/${weapon}/${spec}+${secondary}.webp`, bytes: enc.bytes, shadowImage: `art/rpg/board/${weapon}/${spec}+${secondary}.shadow.webp`, frames: F, shadows: S2, top: Math.round(top), fp: fingerprintOf(probe.root), pv: BOARD_VERSION };
   return {
     [`public/art/rpg/board/${weapon}/${spec}+${secondary}.webp`]: enc.url,
     [`public/art/rpg/board/${weapon}/${spec}+${secondary}.shadow.webp`]: sen.url,

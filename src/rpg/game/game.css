@@ -187,15 +187,6 @@ p.rg-bar-t b { color: var(--gold); }
 }
 .rg-chip.is-small { padding: 0 10px; min-width: 56px; justify-content: center; font-size: 15px; }
 @keyframes rg-pulse { 50% { box-shadow: 0 0 26px rgba(255, 190, 50, 0.8); } }
-.rg-banner {
-  position: absolute; left: 12px; right: 12px; top: 30%; z-index: 6; pointer-events: none; display: grid; justify-items: center; gap: 2px;
-  padding: 10px 12px; border-radius: 14px; text-align: center; border: 1.5px solid #ffb36b; background: rgba(40, 20, 6, 0.88);
-  box-shadow: 0 0 30px rgba(255, 140, 40, 0.4); animation: rg-in 0.25s ease-out;
-}
-.rg-banner b { font-size: 22px; letter-spacing: 0.06em; text-transform: uppercase; color: #ffd08a; }
-.rg-banner span { font-size: 13px; color: #ffe6c7; }
-.rg-banner.is-boss { border-color: var(--bad); background: rgba(46, 8, 18, 0.9); box-shadow: 0 0 34px rgba(255, 60, 90, 0.5); }
-.rg-banner.is-boss b { color: #ff9aa8; }
 @keyframes rg-in { from { transform: scale(0.85); opacity: 0; } }
 .rg-toasts { position: absolute; left: 8px; right: 8px; bottom: 6px; z-index: 6; display: grid; justify-items: center; gap: 4px; pointer-events: none; }
 .rg-toast {
@@ -282,3 +273,34 @@ button.rg-toast { pointer-events: auto; min-height: 44px; }
 .rg-result-list em { font-style: normal; font-size: 12px; color: var(--gold); }
 .rg-result-foot { flex: none; display: flex; gap: 8px; padding: 10px 12px calc(var(--sab) + 10px); border-top: 1px solid var(--edge); }
 .rg-result-foot .rg-btn { min-height: 52px; font-size: 16px; }
+
+/* champion and boss: a slim strip over the HUD for a moment, never over the board */
+.rg-hud { position: relative; }
+.rg-strip {
+  position: absolute; left: 52px; right: 52px; top: calc(var(--sat) + 4px); bottom: 4px; z-index: 3; pointer-events: none;
+  display: grid; place-items: center; border-radius: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.1em;
+  text-transform: uppercase; color: #ffd08a; border: 1.5px solid #ffb36b; background: rgba(40, 20, 6, 0.96);
+  animation: rg-strip 1.2s ease-out both;
+}
+.rg-strip.is-boss { color: #ffc2cb; border-color: var(--bad); background: rgba(46, 8, 18, 0.96); }
+@keyframes rg-strip { 0% { opacity: 0; transform: translateY(-6px); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* sound switch */
+.rg-snd { flex: none; gap: 6px; }
+.rg-snd.is-off { color: var(--muted); border-style: dashed !important; }
+.rg-pause .rg-row .rg-snd span { display: none; }
+
+/* several ranks at once */
+.rg-chain { margin-top: 10px; padding-top: 6px; border-top: 1px dashed var(--edge2); }
+.rg-chain .rg-h3 { margin-top: 0; }
+.rg-chain .rg-h3 span { margin-left: 6px; font-size: 11.5px; letter-spacing: 0.02em; text-transform: none; font-weight: 500; color: var(--muted); }
+.rg-sheet-foot .rg-btn { padding: 0 10px; }
+
+/* the sideways action row: fade and chevron on each side that has more */
+.rg-p-wrap { position: relative; min-width: 0; }
+.rg-p-more { position: absolute; top: 0; bottom: 1px; width: 34px; display: none; align-items: center; pointer-events: none; color: var(--text); z-index: 1; }
+.rg-p-more.is-r { right: 0; justify-content: flex-end; background: linear-gradient(90deg, rgba(8, 16, 32, 0), #081020 75%); }
+.rg-p-more.is-l { left: 0; justify-content: flex-start; background: linear-gradient(270deg, rgba(8, 16, 32, 0), #081020 75%); }
+.rg-p-more.is-l .rg-ic { transform: scaleX(-1); }
+.rg-p-wrap.more-r .rg-p-more.is-r, .rg-p-wrap.more-l .rg-p-more.is-l { display: flex; }
+:where(.hs) .rg-act-train { min-width: 92px; }

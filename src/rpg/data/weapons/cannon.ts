@@ -241,10 +241,10 @@ const SECONDARY: NodeDef[] = [
   ], [1], [{ node: 's:cannon/payload' }], { grants: ['cannon.concussion'] }),
   // Detonation: things blow up on death and after a build-up. 6 points.
   node('s:cannon/volatile', 'mechanic', 'Volatile', 'blast', { col: 4, row: 1, path: 'detonation' }, [
-    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 5% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 5 }] },
+    { text: 'Every enemy this tower kills, by any of its attacks, explodes for 2% of its max health around it', mods: [{ stat: 'cannon.deathBlast', op: 'add', value: 2 }] },
   ], [2], [{ node: 's:cannon/gateway' }], { grants: ['cannon.volatile'] }),
   attr('s:cannon/unstable', 'Unstable Mix', 'overload', { col: 4.5, row: 2, path: 'detonation' },
-    'cannon.deathBlast', 'add', 2.5, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
+    'cannon.deathBlast', 'add', 1, 'Death explosions', ' points of max health', [{ node: 's:cannon/volatile' }], 2),
   node('s:cannon/short-fuse', 'mechanic', 'Short Fuse', 'cooldown', { col: 3.5, row: 3, path: 'detonation' }, [
     { text: 'Build-ups that end in a detonation need 15% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -15 }] },
     { text: 'Build-ups that end in a detonation need 30% less (nothing on a Missile Launcher, a Railgun or an Arc)', mods: [{ stat: 'cannon.fuse', op: 'pct', value: -30 }] },

@@ -2,16 +2,21 @@
 // quick-buy sheet, the tower screens, settings and the result card (over everything).
 import type { JSX } from 'preact';
 import { guardTaps, tapsGuarded } from './board';
-import { IcStar, big, clock, wname } from './common';
+import { IcSound, IcStar, big, clock, wname } from './common';
 import { setUserPause } from './hud';
 import { OfferView } from './offer';
 import { ScreensOverlay } from './screens';
 import {
-  banner, bump, done, newRun, quick, result, rev, run, say, screensOpen, selected, settings, settingsOpen,
+  bump, done, hintOnce, newRun, quick, result, rev, run, say, screensOpen, selected, settings, settingsOpen,
   setSettings, toTitle, toasts, userPaused,
 } from './store';
 import { suggest } from './suggest';
-import { offer } from '../model';
+import { buy as modelBuy, offer, sheet, statDef } from '../model';
+import type { NodeId, TowerBuild } from '../contract';
+import type { TowerView } from '../sim';
+import { useEffect } from 'preact/hooks';
+import { isKeystone } from './screens';
+import { muted, setMuted, ui } from './sound';
 import { pathNameOf } from './common';
 
 /* ---------------------------------------------------------------- over the stage */
@@ -47,14 +52,10 @@ function PointsChip(): JSX.Element | null {
 
 function Stage(): JSX.Element {
   void rev.value;
-  const b = banner.value;
   const r = run;
   return (
     <>
       <PointsChip />
-      {b && (
-        <div class={`rg-banner is-${b.kind}`} role="status"><b>{b.text}</b><span>{b.sub}</span></div>
-      )}
       <div class="rg-toasts" aria-live="polite">
         {toasts.value.map((t) => (
           t.kind === 'level' && t.tower !== undefined && t.tower >= 0
@@ -69,6 +70,7 @@ function Stage(): JSX.Element {
             <p class="rg-fine">Wave {r.fight.wave} · {clock(r.played)} played</p>
             <button type="button" class="rg-btn rg-gold rg-wide" onClick={() => { setUserPause(false); guardTaps(); }}>Resume</button>
             <div class="rg-row">
+              <SoundSwitch />
               <button type="button" class="rg-btn rg-grow" onClick={() => { settingsOpen.value = true; }}>Settings</button>
               <button type="button" class="rg-btn rg-grow" onClick={() => toTitle()}>Title</button>
             </div>
@@ -81,6 +83,9 @@ function Stage(): JSX.Element {
 
 /* ---------------------------------------------------------------- over everything */
 
+/** Plays open when it appears and close when it goes (sheets and cards). */
+function useOpenSound(): void { useEffect(() => { ui('open'); return () => ui('close'); }, []); }
+
 function QuickSheet(): JSX.Element | null {
   void rev.value;
   const qk = quick.value;
@@ -88,30 +93,60 @@ function QuickSheet(): JSX.Element | null {
   if (!qk || !r) return null;
   const t = r.fight.tower(qk.tower);
   if (!t) { quick.value = null; return null; }
-  const o = offer(t.build, qk.node);
-  const close = () => { quick.value = null; guardTaps(); bump(); };
+  return <QuickBody t={t} id={qk.node} />;
+}
+
+function QuickBody({ t, id }: { t: TowerView; id: NodeId }): JSX.Element {
+  useOpenSound();
+  const r = run!;
+  const o = offer(t.build, id);
+  const all = chain(t.build, id);
+  // after the first tower's first node: one line on why towers grow and what comes next
+  const growHint = () => {
+    if (r.fight.towers.length !== 1) return;
+    hintOnce('grow', `Your ${wname(t.weapon)} levels up by fighting: each level is one more point. Next tower: ${r.fight.placeQuote().cost} gold.`, 'info', undefined, 6);
+  };
+  const close = () => { quick.value = null; guardTaps(); bump(); growHint(); };
+  const buyN = (n: number) => {
+    if (tapsGuarded()) return;
+    let bought = 0;
+    for (let i = 0; i < n; i++) {
+      const x = r.fight.buy(t.id, id);
+      if (!x.ok) { if (bought === 0) done(x); break; }
+      bought++;
+    }
+    bump();
+    if (!bought) return;
+    ui(isKeystone(id) ? 'keystone' : 'buy');
+    r.lastBought.set(t.id, id);
+    const after = r.fight.tower(t.id);
+    say(`${o.node.name}: rank ${after?.build.ranks[id] ?? 0}/${o.rankMax}`, 'info', -5, 1.6);
+    if (!after || after.pointsFree <= 0) { quick.value = null; guardTaps(); growHint(); return; }
+    // the sheet stays on this node while it has ranks to buy, then moves to the next suggestion
+    if (offer(after.build, id).can) return;
+    const next = suggest(after.build, id, pathNameOf);
+    quick.value = next ? { tower: t.id, node: next.node.id } : null;
+    if (!next) guardTaps();
+  };
   return (
     <div class="rg-scrim" onClick={(e) => { if (e.target === e.currentTarget && !tapsGuarded()) close(); }}>
       <div class="rg-sheet" role="dialog" aria-label={o.node.name}>
         <div class="rg-sheet-body">
           <p class="rg-lbl">{wname(t.weapon)} · Lv {t.level} · <IcStar size={12} /> {t.pointsFree}</p>
-          <OfferView b={t.build} id={qk.node} />
+          <OfferView b={t.build} id={id} />
+          {all.n >= 2 && <ChainView before={t.build} after={all.after} n={all.n} cost={all.cost} rankTo={(t.build.ranks[id] ?? 0) + all.n} rankMax={o.rankMax} />}
         </div>
         <div class="rg-sheet-foot">
           <button type="button" class="rg-btn" onClick={() => { if (!tapsGuarded()) close(); }}>Not now</button>
-          <button type="button" class="rg-btn rg-gold rg-grow" aria-disabled={!o.can} onClick={() => {
-            if (tapsGuarded()) return;
-            const x = r.fight.buy(t.id, qk.node);
-            if (!done(x)) return;
-            r.lastBought.set(t.id, qk.node);
-            const after = r.fight.tower(t.id);
-            say(`${o.node.name}: rank ${after?.build.ranks[qk.node] ?? 0}/${o.rankMax}`, 'info', -5, 1.8);
-            const next = after && after.pointsFree > 0 ? suggest(after.build, qk.node, pathNameOf) : null;
-            quick.value = next ? { tower: t.id, node: next.node.id } : null;
-            if (!next) guardTaps();
-          }}>
-            <IcStar size={16} /> Buy · {o.cost} {o.cost === 1 ? 'point' : 'points'}
+          <button type="button" class={`rg-btn rg-grow${all.n >= 2 ? '' : ' rg-gold'}`} data-snd="own" aria-disabled={!o.can}
+            onClick={() => (o.can ? buyN(1) : (ui('deny'), say(o.blockers[0] ?? 'Not possible now.', 'bad')))}>
+            Buy 1 · {o.cost}<IcStar size={14} />
           </button>
+          {all.n >= 2 && (
+            <button type="button" class="rg-btn rg-gold rg-grow" data-snd="own" onClick={() => buyN(all.n)}>
+              Buy all {all.n} · {all.cost}<IcStar size={14} />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -125,6 +160,7 @@ function SettingsSheet(): JSX.Element | null {
 }
 
 export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose: () => void }): JSX.Element {
+  useOpenSound();
   return (
     <div class="rg-scrim" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div class="rg-sheet" role="dialog" aria-label="Settings">
@@ -143,7 +179,7 @@ export function SettingsCard({ s, onClose }: { s: typeof settings.value; onClose
             <button type="button" role="radio" aria-checked={s.liveScreens} class={s.liveScreens ? 'is-on' : ''} onClick={() => setSettings({ liveScreens: true })}>Keep it running</button>
           </div>
           <p class="rg-lbl">Sound</p>
-          <p class="rg-fine">Comes later.</p>
+          <SoundSwitch wide />
         </div>
         <div class="rg-sheet-foot"><button type="button" class="rg-btn rg-cyan rg-grow" onClick={onClose}>Done</button></div>
       </div>
@@ -203,4 +239,64 @@ function Top(): JSX.Element {
   );
 }
 
+/** The sound on/off switch (title, pause card, settings): an icon and a word, 44 px. */
+export function SoundSwitch({ wide = false }: { wide?: boolean }): JSX.Element {
+  const off = muted.value;
+  return (
+    <button type="button" class={`rg-btn rg-snd${wide ? ' rg-wide' : ''}${off ? ' is-off' : ''}`} role="switch" aria-checked={!off}
+      aria-label={off ? 'Sound is off: turn it on' : 'Sound is on: turn it off'} onClick={() => setMuted(!off)}>
+      <IcSound off={off} /><span>{off ? 'Sound off' : 'Sound on'}</span>
+    </button>
+  );
+}
+
 export const Overlays = { Stage, Top };
+
+/* ---------------------------------------------------------------- several ranks at once */
+
+/** The ranks of one node buyable now in a row: the model's buy chained on a copy of the build, one rank at a
+ *  time with its offer's checks (never around the model). */
+function chain(b: TowerBuild, id: NodeId): { n: number; after: TowerBuild; cost: number } {
+  let x = b, n = 0, cost = 0;
+  for (let guard = 0; guard < 10; guard++) {
+    const o = offer(x, id);
+    if (!o.can) break;
+    const y = modelBuy(x, id);
+    if (!y) break;
+    cost += o.cost; x = y; n++;
+  }
+  return { n, after: x, cost };
+}
+
+/** Before and after of the whole purchase, from the model's sheets. */
+function ChainView({ before, after, n, cost, rankTo, rankMax }: { before: TowerBuild; after: TowerBuild; n: number; cost: number; rankTo: number; rankMax: number }): JSX.Element {
+  const a = sheet(before), z = sheet(after);
+  const lines = (s: typeof a) => [...s.lines, ...s.mechanics.flatMap((m) => m.lines)];
+  const was = new Map(lines(a).map((l) => [l.id, l]));
+  const rows = lines(z).filter((l, i, all) => all.findIndex((m) => m.id === l.id) === i)
+    .filter((l) => l.id === 'dps' || was.get(l.id)?.text !== l.text);
+  const gains = z.mechanics.filter((m) => !a.mechanics.some((k) => k.def.id === m.def.id));
+  return (
+    <div class="rg-chain">
+      <p class="rg-h3">All {n} ranks <span>to rank {rankTo} of {rankMax} · {cost} points</span></p>
+      {gains.map((m) => <p key={m.def.id} class="rg-offer-gain">New: <b>{m.def.name}</b></p>)}
+      <table class="rg-cmp">
+        <tbody>
+          {rows.map((l) => {
+            const b0 = was.get(l.id);
+            const low = statDef(l.id, after)?.lowerIsBetter;
+            const dir = !b0 ? (low ? 'down' : 'up') : b0.value === l.value ? 'same' : (l.value > b0.value) !== !!low ? 'up' : 'down';
+            return (
+              <tr key={l.id} class={`is-${dir}`}>
+                <th>{l.label}{l.conditional ? ' *' : ''}</th>
+                <td>{b0?.text ?? '—'}</td>
+                <td>{l.text}</td>
+                <td class="rg-cmp-d">{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

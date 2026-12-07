@@ -56,4 +56,5 @@ export const IcMove = ({ size = 18 }: I) => svg(size, <g {...P}><path d="M12 3V2
 export const IcUp = ({ size = 16 }: I) => svg(size, <path {...P} d="M6 14L12 8L18 14" />);
 export const IcTarget = ({ size = 18 }: I) => svg(size, <g {...P}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 1.5V5M12 19V22.5M1.5 12H5M19 12H22.5" /></g>);
 export const IcNext = ({ size = 16 }: I) => svg(size, <path {...P} d="M9 5L16 12L9 19" />);
+export const IcSound = ({ size = 20, off = false }: I & { off?: boolean }) => svg(size, <g {...P}><path d="M4 9H8L13 5V19L8 15H4Z" />{off ? <path d="M17 9L22 15M22 9L17 15" /> : <path d="M16.5 8.5A5 5 0 0 1 16.5 15.5M19 6A8.5 8.5 0 0 1 19 18" />}</g>);
 export const IcBolt = ({ size = 16 }: I) => svg(size, <path fill="currentColor" d="M13 2L4 14H11L10 22L20 9H13Z" />);

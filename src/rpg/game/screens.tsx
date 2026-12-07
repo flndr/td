@@ -9,6 +9,8 @@ import { RULES } from '../data';
 import { offer, secondaryOptions, sheet, treeNodes, treesOf } from '../model';
 import { IcCross, IcStar, pathNameOf, wname } from './common';
 import { guardTaps } from './board';
+import { ui } from './sound';
+import { node as nodeDef } from '../model';
 import { OfferView } from './offer';
 import { bump, run, rev, screensOpen, selected, settings, userPaused } from './store';
 
@@ -32,6 +34,7 @@ export function openScreens(tower: number, start: 'tower' | 'trees' = 'tower'): 
   const r = run;
   if (!r) return;
   screensOpen.value = { tower, start };
+  ui('open');
   if (!settings.value.liveScreens) r.fight.setPaused(true);
   bump();
 }
@@ -39,11 +42,15 @@ export function closeScreens(): void {
   const r = run;
   const s = screensOpen.value;
   screensOpen.value = null;
+  ui('close');
   if (r && !userPaused.value && !r.fight.over) r.fight.setPaused(false);
   if (s && r?.fight.tower(s.tower)) selected.value = s.tower;
   guardTaps();
   bump();
 }
+
+/** A specialization or hybrid keystone (its own sound). */
+export function isKeystone(id: NodeId): boolean { const k = nodeDef(id)?.kind; return k === 'keystone' || k === 'hybridKeystone'; }
 
 const res = (r: { ok: boolean; reason?: string }): string | null => (r.ok ? null : r.reason ?? 'Not possible now.');
 
@@ -54,8 +61,12 @@ function makeHost(id: number): TowerHost {
   return {
     build: () => { void rev.value; const t = f.tower(id); if (t) last = t.build; return last; },
     xp: () => { void rev.value; const t = f.tower(id); return t && t.xpNext > 0 ? { now: Math.floor(t.xp), next: t.xpNext } : null; },
-    buy: (node) => { const x = f.buy(id, node); bump(); if (x.ok) r.lastBought.set(id, node); return res(x); },
-    pickSecondary: (s) => { const x = f.pickSecondary(id, s); bump(); return res(x); },
+    buy: (node) => {
+      const x = f.buy(id, node); bump();
+      if (x.ok) { r.lastBought.set(id, node); ui(isKeystone(node) ? 'keystone' : 'buy'); } else ui('deny');
+      return res(x);
+    },
+    pickSecondary: (s) => { const x = f.pickSecondary(id, s); bump(); ui(x.ok ? 'secondary' : 'deny'); return res(x); },
     reset: () => { const x = f.respec(id); bump(); if (x.ok) r.lastBought.delete(id); return res(x); },
     setLevel: null,
     name: () => { const t = f.tower(id); return t ? `${wname(t.weapon)}${t.sheet.spec ? ' · ' + t.sheet.spec.keystoneName : ''}` : 'Tower'; },

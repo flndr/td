@@ -3,14 +3,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{margin:0;background:#0d1117;color:#dde;font:14px sans-serif} canvas{display:block;max-width:100%;margin:12px 0} .phone canvas{width:390px;max-width:none}</style>
 </head><body>
-<!-- Open under vite: bunx vite --port 8920 --strictPort, then http://localhost:8920/art/rpg/review.html
+<!-- Open under vite: bunx vite --port 8920 --strictPort, then http://localhost:8920/art/rpg/review.html?weapon=cannon&secondary=arc
      Everything is drawn from public/art/rpg/** with 2D canvas calls through src/rpg/art.ts. -->
 <p>Phone size (390 CSS px wide, the board at 2x):</p>
 <div class="phone" id="phone"></div>
 <div id="rest"></div>
 <script type="module">
   import { boardSheet, facingsSheet, portraitSheet } from './review.js';
-  const o = { base: '/' };
+  const q = new URLSearchParams(location.search);
+  const o = { base: '/', weapon: q.get('weapon') || 'gunner', secondary: q.get('secondary') || 'arc' };
   document.getElementById('phone').append(await boardSheet(o));
   const rest = document.getElementById('rest');
   rest.append(await facingsSheet(o));

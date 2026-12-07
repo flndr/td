@@ -11,8 +11,9 @@ import { Hud, setUserPause } from './hud';
 import { Overlays } from './overlays';
 import { pathNameOf, tenths, wname } from './common';
 import { suggest } from './suggest';
+import { soundFrame, ui } from './sound';
 import {
-  banner, bump, clearSave, done, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
+  banner, boardFull, bump, clearSave, done, hintOnce, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
   saveRun, say, screensOpen, selected, settings, userPaused,
 } from './store';
 import { createView, towerIdOf, type BoardView } from './view';
@@ -61,6 +62,7 @@ export function Board(): JSX.Element {
       view.ghost(ghost());
       if (settings.value.graphics !== quality) { quality = settings.value.graphics; view.quality(quality); }
       view.draw(dt);
+      soundFrame();
       if (now - lastHud > 100) { lastHud = now; pruneToasts(); if (banner.value && banner.value.until < now) banner.value = null; bump(); }
     };
     raf = requestAnimationFrame(loop);
@@ -142,6 +144,7 @@ export function confirmGhost(): void {
   if (m.kind === 'place') {
     const res = f.place(m.weapon, g.c, g.r);
     if (done(res) && res.ok) {
+      ui('place');
       ghostTile.value = null;
       // the first tower sends wave 1 at once: the run starts with something to watch
       if (!f.started) done(f.callWave());
@@ -201,7 +204,7 @@ function handle(evs: readonly FightEvent[]): void {
         break;
       case 'waveStart':
         if (e.name === 'champion' || e.name === 'boss') {
-          banner.value = { text: e.name === 'boss' ? `Boss wave ${e.amount}` : `Champion wave ${e.amount}`, sub: e.name === 'boss' ? 'A boss and its champions are coming.' : 'A champion leads this wave.', kind: e.name, until: now + 2600 };
+          banner.value = { text: e.name === 'boss' ? `Boss wave ${e.amount}` : `Champion wave ${e.amount}`, sub: e.name === 'boss' ? 'A boss and its champions are coming.' : 'A champion leads this wave.', kind: e.name, until: now + 1200 };
         }
         break;
       case 'bossSpawn': {
@@ -210,7 +213,10 @@ function handle(evs: readonly FightEvent[]): void {
         say(boss ? 'The boss is on the lane!' : 'A champion is on the lane!', 'wave', -2, 2.4);
         break;
       }
-      case 'waveClear': say(`Wave ${e.amount} cleared${e.r > 0 ? ` · gate +${tenths(e.r)}` : ''}`, 'wave', -3, 1.6); saveRun(); break;
+      case 'waveClear':
+        say(`Wave ${e.amount} cleared${e.r > 0 ? ` · gate +${tenths(e.r)}` : ''}`, 'wave', -3, 1.6);
+        if (boardFull(f)) hintOnce('full', 'The board is full: gold now buys levels. Tap a tower, then Train (each level is a point).', 'info', undefined, 6);
+        saveRun(); break;
       case 'gameOver': finish(); break;
       default: break;
     }
@@ -219,6 +225,11 @@ function handle(evs: readonly FightEvent[]): void {
     const t = f.tower(id);
     if (!t) continue;
     const pts = t.pointsFree;
+    if (pts > 0 && run && !run.hints.has('level')) {
+      // the first level-up of the run says why towers grow and what to do with it
+      hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point. Tap here to spend it.`, 'level', id, 5);
+      continue;
+    }
     say(`${wname(t.weapon)} reached level ${lv}${pts > 0 ? ` · ${pts} ${pts === 1 ? 'point' : 'points'} to spend` : ''}`, 'level', id, 3);
   }
 }

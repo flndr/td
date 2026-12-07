@@ -5,7 +5,7 @@ import { useErrorBoundary } from 'preact/hooks';
 import { WEAPON_IDS } from '../contract';
 import { Portrait } from '../ui/portrait';
 import { Board } from './board';
-import { SettingsCard } from './overlays';
+import { SettingsCard, SoundSwitch } from './overlays';
 import { continueRun, hasSave, newRun, runId, savedSummary, screen, settings, toTitle } from './store';
 import { watchSize } from './measure';
 
@@ -46,7 +46,10 @@ function Title(): JSX.Element {
         <button type="button" class={`rg-btn rg-wide rg-big ${hasSave.value ? 'rg-cyan' : 'rg-gold'}`} onClick={() => newRun()}>
           {hasSave.value ? 'New run' : 'Play'}
         </button>
-        <button type="button" class="rg-btn rg-wide" onClick={() => setSet(true)}>Settings</button>
+        <div class="rg-row">
+          <SoundSwitch />
+          <button type="button" class="rg-btn rg-grow" onClick={() => setSet(true)}>Settings</button>
+        </div>
       </div>
       {set && <SettingsCard s={settings.value} onClose={() => setSet(false)} />}
     </div>

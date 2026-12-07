@@ -8,7 +8,8 @@
 //   weapon <weapon> [--only plain,rapid] [--secondary arc] [--no-portraits]
 //                                  bake a weapon: board heads, board hardware of every secondary that has a
 //                                  module, portraits; then regenerate src/rpg/art/manifest.ts
-//   base                           bake the shared base (board + portrait)
+//                                  --portraits-only: only the portraits of those heads (head and hardware layers)
+//   base [--board-only | --portrait-only]   bake the shared base (board + portrait)
 //   manifest                       regenerate src/rpg/art/manifest.ts from art/rpg/.cache/*.json
 //   run <module> <fn> [json]       run any exported function of a module under /art/ (labs, review pages);
 //                                  data: URLs are written under --out (default: the scratch folder rpg-art)
@@ -97,11 +98,14 @@ function manifest() {
   let bytes = 0;
   for (const f of files) {
     const d = JSON.parse(readFileSync(join(dir, f), 'utf8'));
-    if (f === 'board-base.json') board.base = d;
-    else if (f.startsWith('board-head-')) board.heads[d.key] = d.entry;
-    else if (f.startsWith('board-hw-')) board.hardware[d.key] = d.entry;
-    else if (f === 'portrait-base.json') portrait.base = { image: d.image, bytes: d.bytes };
-    else if (f.startsWith('portrait-')) for (const e of d) portrait.layers[e.key] = { image: e.image, bytes: e.bytes };
+    // fp / pv (fingerprint, pipeline version) stay in the cache: they are the queue's, not the game's
+    const strip = (e: any) => { const { fp, pv, ...rest } = e; return rest; };
+    const img = (e: any) => ({ image: e.image, bytes: e.bytes, ...(e.box ? { box: e.box } : {}) });
+    if (f === 'board-base.json') board.base = strip(d);
+    else if (f.startsWith('board-head-')) board.heads[d.key] = strip(d.entry);
+    else if (f.startsWith('board-hw-')) board.hardware[d.key] = strip(d.entry);
+    else if (f === 'portrait-base.json') portrait.base = img(d);
+    else if (f.startsWith('portrait-')) for (const e of d) portrait.layers[e.key] = img(e);
   }
   // drop entries whose image is gone (a piece removed from the sources)
   const exists = (img: string) => existsSync(join(ROOT, 'public', img));
@@ -144,8 +148,8 @@ async function main() {
       const [, mod, fn, a] = pos;
       await run(mod, fn, a ? JSON.parse(a) : {}, flagVal('--out', SCRATCH)!);
     } else if (cmd === 'base') {
-      await run('/art/rpg/board.js', 'bakeBase', {}, ROOT);
-      await run('/art/rpg/portrait.js', 'portraitBase', {}, ROOT);
+      if (!args.includes('--portrait-only')) await run('/art/rpg/board.js', 'bakeBase', {}, ROOT);
+      if (!args.includes('--board-only')) await run('/art/rpg/portrait.js', 'portraitBase', {}, ROOT);
       manifest();
     } else if (cmd === 'manifest') {
       manifest();
@@ -155,11 +159,11 @@ async function main() {
       const only = flagVal('--only') ? flagVal('--only')!.split(',') : heads;
       const secs = flagVal('--secondary') ? flagVal('--secondary')!.split(',') : null;
       const allSecs: string[] = (await withPage((p) => p.evaluate(async () => Object.keys((await import('/art/rpg/tower.js' as string)).SECONDARY_MODULES)))) as string[];
-      for (const spec of only) {
+      for (const spec of args.includes('--portraits-only') ? [] : only) {
         if (!secs || secs.includes('none')) await run('/art/rpg/board.js', 'bakeHead', { weapon, spec }, ROOT);
-        for (const s of secs ?? allSecs) if (s !== 'none') await run('/art/rpg/board.js', 'bakeHardware', { weapon, spec, secondary: s }, ROOT);
+        for (const s of secs ?? allSecs) if (s !== 'none' && s !== weapon) await run('/art/rpg/board.js', 'bakeHardware', { weapon, spec, secondary: s }, ROOT);
       }
-      if (!args.includes('--no-portraits')) for (const spec of only) await run('/art/rpg/portrait.js', 'portraitHead', { weapon, spec, secondaries: (secs ?? allSecs).filter((x) => x !== 'none') }, ROOT);
+      if (!args.includes('--no-portraits')) for (const spec of only) await run('/art/rpg/portrait.js', 'portraitHead', { weapon, spec, secondaries: (secs ?? allSecs).filter((x) => x !== 'none' && x !== weapon), head: !secs || secs.includes('none') }, ROOT);
       manifest();
     } else {
       console.log('usage: bun art/rpg/bake.ts weapon <weapon> | base | manifest | run <module> <fn> [json]');

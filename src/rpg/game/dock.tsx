@@ -1,6 +1,7 @@
 // The dock under the board: the tray (next wave, the six weapons) or, with a tower selected, its panel.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { WEAPON_IDS, type WeaponId } from '../contract';
 import type { TargetMode, TowerView } from '../sim';
 import { RULES } from '../data';
@@ -9,7 +10,7 @@ import { confirmGhost } from './board';
 import { IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
 import { openScreens } from './screens';
 import {
-  bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected,
+  boardFull, bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected,
 } from './store';
 import { suggest } from './suggest';
 
@@ -140,6 +141,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const [sellArm, setSellArm] = useState<{ id: number; until: number } | null>(null);
   const byId = new Map(s.lines.map((l) => [l.id, l]));
   const top = t.level >= RULES.levelCap;
+  const full = boardFull(f);
   const xpPct = t.xpNext > 0 ? Math.min(100, (t.xp / t.xpNext) * 100) : 100;
   const q1 = f.trainQuote(t.id, 1);
   const qm = f.trainQuote(t.id, 'max');
@@ -175,7 +177,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           return <span key={id}><em>{id === 'dps' ? 'DPS' : l?.label ?? id}</em><b class="rg-num">{id === 'dps' && l ? big(l.value) : l?.text ?? '—'}</b></span>;
         })}
       </div>
-      <div class="rg-p-row">
+      <ScrollRow>
         {t.pointsFree > 0 ? (
           <button type="button" class="rg-btn rg-gold rg-p-pts" onClick={() => openScreens(t.id, 'trees')}>
             <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}<span class="rg-p-long"> to spend</span></span>
@@ -201,12 +203,13 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           </button>
         ) : (
           <>
-            <button type="button" class="rg-btn rg-act" aria-disabled={!q1.afford} onClick={() => { done(f.train(t.id, 1)); }}>
-              <span class="rg-2l"><em>Train +1</em><b>{q1.cost ? `${short(q1.cost)}g` : '—'}</b></span>
+            <button type="button" class={`rg-btn rg-act rg-act-train${full && q1.afford ? ' rg-gold' : ''}`} aria-disabled={!q1.afford}
+              aria-label={`Train to level ${t.level + 1} for ${q1.cost} gold: one more point`} onClick={() => { done(f.train(t.id, 1)); }}>
+              <span class="rg-2l"><em>Train → Lv {t.level + 1}</em><b>{q1.cost ? `${short(q1.cost)}g · +1★` : '—'}</b></span>
             </button>
             <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
               onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
-              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels} · ${short(qm.cost)}g` : '—'}</b></span>
+              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels}★ · ${short(qm.cost)}g` : '—'}</b></span>
             </button>
           </>
         )}
@@ -224,7 +227,36 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           }}>
           <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+{short(sell)}</b></span>
         </button>
-      </div>
+      </ScrollRow>
     </section>
+  );
+}
+
+/** The action row. On short screens it scrolls sideways inside itself; a fade and a chevron mark each side
+ *  that has more (shape, not colour alone). */
+function ScrollRow({ children }: { children: ComponentChildren }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  const read = () => {
+    const el = ref.current;
+    if (!el) return;
+    const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdge((e) => (e.l === l && e.r === r ? e : { l, r }));
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.addEventListener('scroll', read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', read); ro.disconnect(); };
+  }, []);
+  useEffect(read);
+  return (
+    <div class={`rg-p-wrap${edge.l ? ' more-l' : ''}${edge.r ? ' more-r' : ''}`}>
+      <div class="rg-p-row" ref={ref}>{children}</div>
+      <span class="rg-p-more is-l" aria-hidden="true"><IcNext size={18} /></span>
+      <span class="rg-p-more is-r" aria-hidden="true"><IcNext size={18} /></span>
+    </div>
   );
 }

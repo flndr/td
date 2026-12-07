@@ -115,3 +115,38 @@ Review pictures (`bake.ts review`, scratch folder rpg-world/): `owner-world-phon
 `owner-world-phone-old.png` (same scene, old 78 px art), `owner-world-crop*.png` (1:1 crops, new and old),
 `owner-world-compare.png` (1:1, new left, old right), `owner-world-units.png` (every kind and facing at phone
 scale), `owner-world-walk.png` (walk frames at atlas scale).
+
+## Round 2 (2026-12-07): the dark board, the army v2, safe publishing
+
+**Safe publishing.** A bake never writes over a live image any more. Each checked bake writes its images under
+new names carrying a hash of their pixels (`unit-mite-p1bsxslt.webp`), points its cache entry at them, rewrites
+`src/rpg/art/world.ts`, and only then removes images that no cache entry refers to. A bake with a frame error
+writes nothing (`NOT PUBLISHED`), so `WORLD_ART` is valid at every moment. The garden board files keep their
+old names until the garden board is baked again.
+
+**The dark board** (`foundry.js`, command `board-dark`, about 70 s): a fortified installation at night. Dark
+cast-concrete deck; an armoured pad on every buildable tile (bevel lit from the north-west, corner bolts, two
+dim cyan corner ticks, a recessed gutter), so the build grid reads without the placing overlay; the lane a
+darker segmented guideway with rails and faint chevrons in the travel direction, outlined by steel kerbs with a
+thin cyan light line inside and amber lamps outside; grated floors on the scenery plots; hazard edging at the
+margins; broad pools of light and shade. Sparse, low scenery: the breached barrier and blown blast doors at the
+entry, beacons on the lane's outer corners, a cooling block and a coolant tank (north-east), a landing pad with
+a dropship (south-west), a pylon and transformers (south-east), a fortified gate with a cyan reactor core at the
+exit. Same map, size (1560 x 2340, 156 px/tile) and front-overlay scheme. It is 90 KB + 16 KB.
+
+It is exported as `WORLD_BOARD_DARK` but NOT used: `WORLD_ART.board` is `WORLD_BOARD_GARDEN!`. To switch, run
+`bun art/rpg/world/bake.ts data --board dark` (remembered in `.cache/choice.json`; `--board garden` switches
+back). That rewrites one line of src/rpg/art/world.ts, `board: WORLD_BOARD_GARDEN!,` -> `board: WORLD_BOARD_DARK!,`,
+and recomputes `WORLD_ART.bytes`. A hand edit of that one line also works, but leaves `bytes` slightly off.
+
+**The army v2** (live). Deeper red without clearcoat and with less pale edge wear (it no longer looks pink), all
+red lights about 1.3 to 1.7 times stronger with a wider glow. Silhouettes at phone size: the trooper carries a
+long rifle across its body and has a tall crest; the shield trooper is bulkier behind a bigger, glowing screen
+in a heavy frame; the technician keeps its pale plates with a taller mast, a bigger beacon and a lit ring. The
+boss: faceted half-dome shell segments tapering to a tail with spikes and glowing vents, a head 1.3 times
+larger with swept brow plates, horns, glowing eye slits and maw, and long curved cutter jaws with glowing
+edges. The champion: horns on the hip actuators, a glowing visor slit, two missile pods, heavier twin cannons,
+glowing side vents. Kinds, sizes, windows, strides, facings and frame counts are unchanged.
+
+Review: `bun art/rpg/world/bake.ts review --v2` writes `owner-board-dark-*.png` (phone, side by side with the
+garden board, 1:1 crops) and `v2-*.png` (the garden phone, crops and the unit sheet).

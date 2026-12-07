@@ -7,6 +7,7 @@ import type { EventReader, FightApi, FightSave, Result, TowerView } from '../sim
 import { createFight, loadFight } from '../sim';
 import type { NodeId, WeaponId } from '../contract';
 import { WEAPONS } from '../data';
+import { attachSound, ui } from './sound';
 
 /* ---------------------------------------------------------------- settings */
 
@@ -55,14 +56,16 @@ export const quick = signal<{ tower: number; node: NodeId } | null>(null);
 
 /* ---------------------------------------------------------------- messages */
 
-export interface Toast { id: number; text: string; kind: 'info' | 'level' | 'bad' | 'gold' | 'wave'; tower?: number; until: number }
+export interface Toast { id: number; text: string; kind: 'info' | 'level' | 'bad' | 'gold' | 'wave'; tower?: number; until: number; hint?: boolean }
 export const toasts = signal<Toast[]>([]);
 let toastId = 0;
-export function say(text: string, kind: Toast['kind'] = 'info', tower?: number, seconds = 2.6): void {
+/** One message line: the newest wins, except that a hint is not pushed away by routine news (wave cleared,
+ *  gold, info) while it lasts; leaks, refusals and level-ups still take the line. */
+export function say(text: string, kind: Toast['kind'] = 'info', tower?: number, seconds = 2.6, hint = false): void {
   const now = performance.now();
-  const list = toasts.value.filter((t) => t.until > now && !(tower !== undefined && t.tower === tower && t.kind === kind));
-  list.push({ id: ++toastId, text, kind, tower, until: now + seconds * 1000 });
-  toasts.value = list.slice(-1);
+  const cur = toasts.value.find((t) => t.until > now);
+  if (cur?.hint && !hint && (kind === 'wave' || kind === 'gold' || kind === 'info')) return;
+  toasts.value = [{ id: ++toastId, text, kind, tower, until: now + seconds * 1000, hint }];
 }
 export function pruneToasts(): void {
   const now = performance.now();
@@ -85,6 +88,8 @@ export interface Run {
   played: number;
   /** Last node each tower bought (for "repeat last"). */
   lastBought: Map<number, NodeId>;
+  /** One-line hints already shown in this run. */
+  hints: Set<string>;
   /** The game's reader of the fight's events: the fight's default reader (drainEvents). The renderer takes its own
    *  reader with subscribe(). The default reader cannot be closed, and one that nobody drains holds every event
    *  back until the fight's buffer is full (then the newest, gameOver included, are dropped), so the game drains it. */
@@ -97,7 +102,7 @@ export const runId = signal(0);
 export const result = signal<RunResult | null>(null);
 
 function adopt(fight: FightApi, seed: number, played: number): Run {
-  return { fight, seed, played, lastBought: new Map(), events: { drain: () => fight.drainEvents(), close: () => {} }, result: null };
+  return { fight, seed, played, lastBought: new Map(), hints: new Set(), events: { drain: () => fight.drainEvents(), close: () => {} }, result: null };
 }
 
 /** The test fight with its cheats (?qa) exists only in a build made with VITE_QA=1. */
@@ -120,6 +125,7 @@ function startWith(r: Run): void {
   run?.events.close();
   run = r;
   runId.value++;
+  attachSound(r.fight);
   selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null;
   quick.value = null; userPaused.value = false; result.value = null; banner.value = null; toasts.value = [];
   screen.value = 'board';
@@ -130,6 +136,7 @@ export function toTitle(): void {
   if (run && !run.fight.over) saveRun();
   run?.events.close();
   run = null;
+  attachSound(null);
   result.value = null; screensOpen.value = null; userPaused.value = false;
   screen.value = 'title';
   hasSave.value = readSave() !== null;
@@ -211,9 +218,19 @@ export function makeResult(f: FightApi, played: number): RunResult {
   };
 }
 
+/** A one-line hint, once per run, at the moment it helps (no tutorial screens). */
+export function hintOnce(key: string, text: string, kind: Toast['kind'] = 'info', tower?: number, seconds = 5): void {
+  const r = run;
+  if (!r || r.hints.has(key)) return;
+  r.hints.add(key);
+  say(text, kind, tower, seconds, true);
+}
+/** True when the board holds all the towers it can (the run still on). */
+export function boardFull(f: FightApi): boolean { const q = f.placeQuote(); return !f.over && !q.ok; }
+
 /** Shows a command's refusal in plain words. Returns whether it succeeded. */
 export function done(r: Result): boolean {
   bump();
-  if (!r.ok) { say(r.reason, 'bad'); return false; }
+  if (!r.ok) { ui('deny'); say(r.reason, 'bad'); return false; }
   return true;
 }

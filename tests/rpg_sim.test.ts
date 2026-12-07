@@ -257,7 +257,8 @@ describe('loop guards', () => {
 describe('registry and coverage', () => {
   test('every mechanic id of the data is listed; coverage counts implementations and unread stats', () => {
     const none = coverage([]);
-    expect(none.total).toBeGreaterThan(200);
+    // the lanes rebuild made the catalogue smaller (far fewer nodes, so fewer mechanics); it is still well over a hundred
+    expect(none.total).toBeGreaterThan(120);
     expect(none.implemented).toBe(0);
     const ex = coverage(EXAMPLES);
     expect(ex.implemented).toBe(3);
@@ -610,7 +611,7 @@ describe('saves', () => {
     if (!p.ok) throw new Error(p.reason);
     f.addGold(2000);
     f.train(p.tower.id, 9);
-    expect(f.buy(p.tower.id, 'p:railgun/coil-cycling').ok).toBe(true);
+    expect(f.buy(p.tower.id, 'p:railgun/speed').ok).toBe(true);
     const sv = f.save!();
     const json = JSON.parse(JSON.stringify(sv));
     const g = loadFight(json, { mechanics: [] });

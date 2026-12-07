@@ -229,7 +229,11 @@ export const HP_SECONDS = 20;
 // Balance (the run, after the playtest): the climb of waves 20 to 45 eased and spread to wave 60 (a first-time
 // player died in a wall at waves 18 to 22), the plateau after 60 slightly higher (the rebalanced weapons are stronger
 // late). Was [[1,0.6],[8,0.91],[20,2.0],[30,3.6],[45,4.5],[60,4.65],[100,4.95]].
-export const DIFFICULTY = [[1, 0.6], [8, 0.91], [20, 1.6], [30, 2.4], [40, 3.3], [50, 4.3], [60, 4.8], [100, 5.2]] as const;
+// Balance after the lanes rebuild: before its form (level 12) a tower now has only lane steps, which are worth less
+// per point than the old early nodes were, so a typical player's board (few towers, forms around wave 22 to 25)
+// fell at waves 18 to 35 again. The climb from wave 8 to 60 is gentler; the end is unchanged.
+// Was [[1,0.6],[8,0.91],[20,1.6],[30,2.4],[40,3.3],[50,4.3],[60,4.8],[100,5.2]].
+export const DIFFICULTY = [[1, 0.6], [8, 0.85], [20, 1.3], [30, 1.9], [40, 2.8], [50, 3.9], [60, 4.6], [100, 5.2]] as const;
 export const LATE = 1.05;
 export function waveHp(w: number): number {
   const late = w > 100 ? Math.pow(LATE, w - 100) : 1;

@@ -6,7 +6,7 @@ import {
   FX_BLAST, FX_BOLT, FX_BUILD, FX_DISCHARGE, FX_FLASH, FX_IMPACT, FX_LEVEL, FX_LINE, FX_MARK, FX_PLACE, FX_RAIL,
   FX_RING, FX_SCORCH, FX_SELL, FX_SPIKE, FX_STRIKE, FX_STUN, P_COIN, P_DEBRIS, P_DUST, P_EMBER,
 } from './fx';
-import { N_GOLD, N_INFO, N_LEVEL, N_XP } from './numbers';
+import { N_INFO } from './numbers';
 import { styleOf, TINTS, type Style, type Tint } from './palette';
 import type { View } from './view';
 
@@ -45,16 +45,22 @@ export function route(v: View, ev: FightEvent): void {
     case 'hit': case 'crit': {
       const e = v.enemyById.get(ev.enemy);
       const crit = ev.type === 'crit';
-      v.nums.damage(ev.enemy, ev.amount, crit, ev.x, ev.y - (e ? v.hitH(e) * 1.6 : 0.3), now);
-      if (v.impacts >= MAX_IMPACTS || v.fx.counts[FX_IMPACT] >= MAX_LIVE_IMPACTS) return;
+      const c = ev.cause;
+      // how this hit compares with what is usual at this wave: numbers, impacts and shake scale with it
+      const rel = c === 'dot' || c === 'zone' || c === 'link' ? v.relOf(ev.amount) : v.noteHit(ev.tower, ev.amount);
       const h = v.hitH(e);
+      const key = (ev.tower + 1) * 4096 + (Math.floor(ev.x) & 63) * 64 + (Math.floor(ev.y + 1) & 63);
+      v.nums.damage(key, ev.amount, crit, rel > 5, ev.x, ev.y - h * 1.6, now);
+      if (v.impacts >= MAX_IMPACTS || v.fx.counts[FX_IMPACT] >= MAX_LIVE_IMPACTS) return;
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : null);
-      const c = ev.cause;
+      const sc = Math.max(0.75, Math.min(2.6, Math.pow(rel, 0.33)));
+      const spec = t && st.fam === 'p' ? t.sheet.spec?.id ?? '' : '';
+      if ((c === 'attack' || c === 'repeat') && rel > 8) v.shake(v.S * 0.01 * Math.min(3, Math.log2(rel / 4)));
       if (crit) {
         v.impacts++;
-        const it = v.fx.add(FX_IMPACT, now, 0.28, ev.x, ev.y, h, st.tint); it.r = 0.35; it.big = true;
-        v.sparks(6, st.tint, ev.x, ev.y, h, 3.2, 0, Math.PI);
+        const it = v.fx.add(FX_IMPACT, now, 0.28, ev.x, ev.y, h, st.tint); it.r = 0.35 * sc; it.big = true;
+        v.sparks(Math.round(5 + 3 * sc), st.tint, ev.x, ev.y, h, 3.2 * sc, 0, Math.PI);
         return;
       }
       if (c === 'attack' || c === 'repeat' || c === 'projectile') {
@@ -62,29 +68,51 @@ export function route(v: View, ev: FightEvent): void {
         const w = st.w;
         if (t && t.weapon === 'cannon' && c === 'attack' && !ev.name) {
           // the shell's own burst where it lands
-          const it = v.fx.add(FX_BLAST, now, 0.4, ev.x, ev.y, 0, st.tint); it.r = 0.42;
+          const it = v.fx.add(FX_BLAST, now, 0.4, ev.x, ev.y, 0, st.tint); it.r = 0.42 * sc;
           v.sparks(5, st.tint, ev.x, ev.y, 0.1, 2.6, 0, Math.PI);
           v.smoke(2, ev.x, ev.y, 0.1, 0.45, true);
           return;
         }
         if (t && t.weapon === 'missile' && c === 'attack' && !ev.name) {
-          const it = v.fx.add(FX_BLAST, now, 0.35, ev.x, ev.y, h * 0.5, st.tint); it.r = 0.34;
+          const it = v.fx.add(FX_BLAST, now, 0.35, ev.x, ev.y, h * 0.5, st.tint); it.r = 0.34 * sc;
           v.sparks(5, st.tint, ev.x, ev.y, h, 2.6, 0, Math.PI);
           v.smoke(1, ev.x, ev.y, h, 0.4, true);
           return;
         }
-        if (w === 'beam' && c === 'attack') return; // the beam draws its own impact
-        if (w === 'railgun' && c === 'attack') return; // the rail line is the impact
-        const it = v.fx.add(FX_IMPACT, now, 0.12, ev.x, ev.y, h, st.tint); it.r = w === 'arc' ? 0.26 : 0.16;
-        if (t) {
-          const a = Math.atan2(ev.y - t.y, ev.x - t.x);
-          v.sparks(w === 'gunner' ? 3 : 2, st.tint, ev.x, ev.y, h, 2.4, a + Math.PI, 0.9, 0.18);
+        const a = t ? Math.atan2(ev.y - t.y, ev.x - t.x) : 0;
+        if (w === 'railgun' && c === 'attack') {
+          if (spec === 'mass') {
+            // the slug punches through: a heavy flare and a spray out of the back of every enemy it passes
+            const it = v.fx.add(FX_IMPACT, now, 0.3, ev.x, ev.y, h, TINTS.rail); it.r = 0.45 * sc; it.big = true;
+            v.sparks(8, TINTS.rail, ev.x, ev.y, h, 4.5, a, 0.5, 0.35);
+          }
+          return; // otherwise the rail line is the impact
         }
+        if (w === 'beam' && c === 'attack') {
+          if (spec === 'pulse') { const it = v.fx.add(FX_IMPACT, now, 0.3, ev.x, ev.y, h, st.tint); it.r = 0.5 * sc; it.big = true; v.sparks(8, st.tint, ev.x, ev.y, h, 3.5, 0, Math.PI); }
+          return; // a steady beam draws its own impact
+        }
+        if (spec === 'heavy' && w === 'gunner') {
+          const it = v.fx.add(FX_BLAST, now, 0.3, ev.x, ev.y, h * 0.6, st.tint); it.r = 0.26 * sc;
+          v.sparks(4, st.tint, ev.x, ev.y, h, 3, a + Math.PI, 1.2, 0.22);
+          return;
+        }
+        if (spec === 'precision' && w === 'gunner') {
+          const it = v.fx.add(FX_IMPACT, now, 0.25, ev.x, ev.y, h, TINTS.gold); it.r = 0.32 * sc; it.big = true;
+          v.sparks(6, TINTS.gold, ev.x, ev.y, h, 4, a, 0.4, 0.3);
+          return;
+        }
+        if (spec === 'voltage' && w === 'arc') {
+          const it = v.fx.add(FX_DISCHARGE, now, 0.22, ev.x, ev.y, h, st.tint); it.r = 0.55 * sc;
+          return;
+        }
+        const it = v.fx.add(FX_IMPACT, now, 0.12, ev.x, ev.y, h, st.tint); it.r = (w === 'arc' ? 0.26 : 0.16) * sc;
+        if (t) v.sparks(w === 'gunner' ? 3 : 2, st.tint, ev.x, ev.y, h, 2.4, a + Math.PI, 0.9, 0.18);
         return;
       }
       if (c === 'chain' || c === 'discharge') {
         v.impacts++;
-        const it = v.fx.add(FX_IMPACT, now, 0.14, ev.x, ev.y, h, st.tint); it.r = 0.22;
+        const it = v.fx.add(FX_IMPACT, now, 0.14, ev.x, ev.y, h, st.tint); it.r = 0.22 * sc;
       }
       return;
     }
@@ -101,7 +129,6 @@ export function route(v: View, ev: FightEvent): void {
       }
       if (ev.amount > 0) {
         v.parts.emit(P_COIN, 0, ev.x, ev.y, h, (v.rnd() - 0.5) * 0.4, -0.2, 1.8, 0.55, 1);
-        if (v.nums.count < 22 || big) v.nums.pop(N_GOLD, ev.amount, ev.x + 0.15, ev.y - h * 1.2, now);
       }
       return;
     }
@@ -109,6 +136,12 @@ export function route(v: View, ev: FightEvent): void {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : ev.weapon ?? 'cannon', ev.source);
       blast(v, st, ev.x, ev.y, Math.max(0.3, ev.r));
+      const tv = t && st.fam === 'p' ? v.tvs.get(t.id) : undefined;
+      if (tv && (tv.spec === 'heavy' || tv.spec === 'cruise' || tv.spec === 'siege') && (t!.weapon === 'cannon' || t!.weapon === 'missile')) {
+        // Heavy Artillery, Siege, Cruise: the blast throws a shock ring and shakes the board
+        const r = v.fx.add(FX_RING, now, 0.45, ev.x, ev.y, 0, st.tint); r.r = Math.max(0.8, ev.r * 1.5); r.tint2 = TINTS.white;
+        v.shake(v.S * 0.015 * tv.pw);
+      }
       return;
     }
     case 'chain': {
@@ -173,7 +206,6 @@ export function route(v: View, ev: FightEvent): void {
     case 'sell': {
       v.fx.add(FX_SELL, now, 0.6, ev.x, ev.y, 0, TINTS.gold);
       v.smoke(4, ev.x, ev.y, 0.2, 0.7);
-      v.nums.pop(N_GOLD, ev.amount, ev.x, ev.y - 0.4, now);
       return;
     }
     case 'build': {
@@ -185,24 +217,20 @@ export function route(v: View, ev: FightEvent): void {
     }
     case 'levelUp': {
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
-      v.fx.add(FX_LEVEL, now, 1.3, ev.x, ev.y, 0, TINTS.gold);
-      for (let i = 0; i < (v.low ? 4 : 14); i++) v.parts.emit(P_EMBER, TINTS.gold.g, ev.x + (v.rnd() - 0.5) * 0.6, ev.y + (v.rnd() - 0.5) * 0.3, 0.1 + v.rnd() * 0.4, 0, 0, 0.8 + v.rnd() * 0.8, 0.9, 1.2);
-      v.nums.pop(N_LEVEL, ev.amount, ev.x, ev.y - 0.5, now, 'LEVEL ' + ev.amount);
+      { const it = v.fx.add(FX_LEVEL, now, 0.55, ev.x, ev.y, 0, TINTS.gold); it.r = 1; }
+      for (let i = 0; i < (v.low ? 3 : 8); i++) v.parts.emit(P_EMBER, TINTS.gold.g, ev.x + (v.rnd() - 0.5) * 0.6, ev.y + (v.rnd() - 0.5) * 0.3, 0.1 + v.rnd() * 0.4, 0, 0, 0.8 + v.rnd() * 0.8, 0.9, 1.2);
       if (t) { const tv = v.tvs.get(t.id); if (tv) { tv.levelT = now; tv.look = null; } }
       return;
     }
     case 'xp': {
-      if (v.nums.count > 16 || ev.amount < 1) return;
-      v.nums.pop(N_XP, ev.amount, ev.x - 0.2, ev.y - 0.6, now);
-      return;
+      return; // the HUD and the tower page show experience: no floating text on the board
     }
     case 'train': {
       for (let i = 0; i < 10; i++) v.parts.emit(P_EMBER, TINTS.gold.g, ev.x + (v.rnd() - 0.5) * 0.7, ev.y, 0.05, 0, 0, 1 + v.rnd(), 0.8, 1);
       return;
     }
     case 'gold': {
-      v.nums.pop(N_GOLD, ev.amount, ev.x, ev.y, now);
-      return;
+      return; // the HUD shows gold: no floating text on the board
     }
     case 'waveStart': {
       const L = v.fight.lane;
@@ -214,12 +242,20 @@ export function route(v: View, ev: FightEvent): void {
       return;
     }
     case 'bossSpawn': {
-      const it = v.fx.add(FX_RING, now, 1.1, ev.x, ev.y, 0, TINTS.red); it.r = 2; it.tint2 = TINTS.gold;
-      v.warnT = now; v.warnBoss = true;
+      // an arrival: a shock ring where it enters, a second ring, a flash, the board darkened for a beat
+      const e = v.enemyById.get(ev.enemy);
+      const boss = !e || e.rank === 'boss';
+      const tint = boss ? TINTS.red : TINTS.gold;
+      const it = v.fx.add(FX_RING, now, 1.0, ev.x, ev.y, 0, tint); it.r = boss ? 3 : 2.2; it.tint2 = TINTS.gold; it.big = true;
+      const i2 = v.fx.add(FX_RING, now + 0.15, 0.9, ev.x, ev.y, 0, TINTS.white); i2.r = boss ? 2 : 1.5;
+      const f = v.fx.add(FX_IMPACT, now, 0.45, ev.x, ev.y, 0.3, tint); f.r = boss ? 1.2 : 0.8; f.big = true;
+      v.darkT = now; v.shake(v.S * (boss ? 0.04 : 0.025));
+      if (boss) { v.warnT = now; v.warnBoss = true; }
       return;
     }
     case 'leak': {
       const it = v.fx.add(FX_RING, now, 0.6, ev.x, Math.min(ev.y, v.fight.rows - 0.3), 0, TINTS.red); it.r = 0.9;
+      v.gateFlashT = now; // the gate's own bar flashes red and shakes
       if (now - v.warnT > 4) { v.warnT = now; v.warnBoss = false; } // a pulse, not a strobe while a crowd leaks
       return;
     }
@@ -233,38 +269,91 @@ function fire(v: View, ev: FightEvent): void {
   if (!weapon) return;
   const now = v.now;
   const st = styleOf(ev.name, weapon, ev.source);
-  const tint = st.tint;
+  let tint = st.tint;
   // a mechanic's line or bolt starts where it was launched; the tower's own attack at its muzzle
   const fromTower = !!t && Math.abs(ev.x - t.x) < 0.05 && Math.abs(ev.y - t.y) < 0.05;
   if (fromTower) v.muzzle(t!, mz); else { mz.x = ev.x; mz.y = ev.y; mz.z = 0.2; }
   const e = ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : t ? v.enemyById.get(t.target) : undefined;
+  // the tower's specialization keystone (primary attacks only) and how hard it hits against this wave
+  const tv = t ? v.tvs.get(t.id) : undefined;
+  const spec = st.fam === 'p' && tv ? tv.spec : '';
+  const pw = tv ? Math.min(1.4, tv.pw) : 1; // lines thicken with power, within reason
   // instant lines carry their real end (r = 1): drawn exactly from start to end, whatever the weapon
   if (ev.r === 1 && st.w !== 'arc') {
-    const it = v.fx.add(FX_RAIL, now, weapon === 'railgun' ? 0.42 : 0.32, mz.x, mz.y, mz.z, tint);
-    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18; it.w = weapon === 'railgun' ? 0.04 : 0.03;
+    if (weapon === 'railgun' && spec === 'mass') {
+      // Mass Driver: one enormous slug: a thick white-blue line, shock rings along its path, a hard kick
+      tint = TINTS.mass;
+      const it = v.fx.add(FX_RAIL, now, 0.6, mz.x, mz.y, mz.z, tint);
+      it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18; it.w = 0.085 * pw; it.n = 1; it.tint2 = TINTS.white;
+      flash(v, fromTower, tint, 0.16, 0.6 * pw);
+      if (fromTower) { v.smoke(3, mz.x, mz.y, mz.z, 0.5); v.shake(v.S * 0.02 * pw); }
+      return;
+    }
+    const side = ev.name === 'railgun.side';
+    if (weapon === 'railgun' && spec === 'velocity' && !side) tint = TINTS.hyper;
+    const it = v.fx.add(FX_RAIL, now, weapon === 'railgun' ? (spec === 'velocity' ? 0.6 : 0.42) : 0.32, mz.x, mz.y, mz.z, tint);
+    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = 0.18;
+    // Hypervelocity: a needle-thin white line that lingers; Multi-Rail: the side lines are as visible as the main
+    it.w = weapon === 'railgun' ? (spec === 'velocity' ? 0.024 : side ? 0.034 : 0.04) * pw : 0.03 * pw;
+    if (spec === 'velocity') it.n = 2;
     it.tint2 = st.fam === 'p' ? TINTS.white : st.tint2;
-    flash(v, fromTower, tint, 0.1, weapon === 'railgun' ? 0.34 : 0.22);
+    flash(v, fromTower, tint, 0.1, (weapon === 'railgun' ? 0.34 : 0.22) * pw);
     return;
   }
   if (st.w === 'arc' || weapon === 'arc') {
-    const it = v.fx.add(FX_BOLT, now, 0.17, mz.x, mz.y, mz.z, tint);
-    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = fromTower ? 0.032 : 0.026; it.big = fromTower;
+    // Chain Lightning: longer-lived, branching bolts; High Voltage: thick white-hot bolts; Tesla Network: thin
+    // bolts (its standing links carry it)
+    if (spec === 'voltage') tint = TINTS.volt;
+    const it = v.fx.add(FX_BOLT, now, spec === 'chain' ? 0.24 : 0.17, mz.x, mz.y, mz.z, tint);
+    it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e);
+    it.w = (fromTower ? (spec === 'voltage' ? 0.07 : spec === 'network' ? 0.022 : 0.032) : 0.026) * pw;
+    it.big = fromTower; it.n = spec === 'chain' ? 1 : 0;
     if (st.fam === 'h') it.tint2 = TINTS.purple;
-    flash(v, fromTower, tint, 0.08, 0.22);
+    flash(v, fromTower, tint, 0.08, (spec === 'voltage' ? 0.36 : 0.22) * pw);
     return;
   }
   if (!fromTower) return; // a mechanic's projectile: its flight is drawn from the projectile itself
   const lots = v.impacts >= MAX_IMPACTS;
   switch (weapon) {
     case 'gunner': {
-      if (lots && t!.shots % 3) return;
-      flash(v, fromTower, tint, 0.06, st.fam === 'p' ? 0.2 : 0.26);
+      if (spec === 'precision') {
+        // Sniper: a crack of light from the barrel straight to the target
+        const it = v.fx.add(FX_LINE, now, 0.22, mz.x, mz.y, mz.z, TINTS.gold);
+        it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.022 * pw;
+        flash(v, true, TINTS.gold, 0.12, 0.4 * pw);
+        return;
+      }
+      if (lots && spec !== 'heavy' && t!.shots % 3) return;
+      flash(v, true, tint, spec === 'heavy' ? 0.1 : 0.06, (spec === 'heavy' ? 0.36 : spec === 'rapid' ? 0.26 : st.fam === 'p' ? 0.2 : 0.26) * pw);
+      if (spec === 'heavy') v.smoke(1, mz.x, mz.y, mz.z, 0.3);
       return;
     }
-    case 'cannon': flash(v, fromTower, tint, 0.12, 0.42); v.smoke(3, mz.x, mz.y, mz.z, 0.45); return;
-    case 'missile': flash(v, fromTower, tint, 0.08, 0.24); v.smoke(1, mz.x, mz.y, mz.z, 0.35); return;
-    case 'railgun': flash(v, fromTower, tint, 0.1, 0.3); return;
-    case 'beam': if (t!.shots % 20 === 1) flash(v, fromTower, tint, 0.1, 0.22); return;
+    case 'cannon': {
+      // Heavy Artillery and Siege: a huge flash, a smoke ring and a kick
+      const heavy = spec === 'heavy' || spec === 'siege';
+      flash(v, true, tint, heavy ? 0.16 : 0.12, (heavy ? 0.65 : 0.42) * pw);
+      v.smoke(heavy ? 5 : 3, mz.x, mz.y, mz.z, heavy ? 0.65 : 0.45);
+      if (heavy) v.shake(v.S * 0.012 * pw);
+      return;
+    }
+    case 'missile': {
+      const big = spec === 'cruise';
+      flash(v, true, tint, big ? 0.14 : 0.08, (big ? 0.42 : spec === 'swarm' ? 0.16 : 0.24) * pw);
+      v.smoke(big ? 3 : 1, mz.x, mz.y, mz.z, big ? 0.5 : 0.35);
+      return;
+    }
+    case 'railgun': flash(v, true, tint, 0.1, 0.3 * pw); return;
+    case 'beam': {
+      if (spec === 'pulse') {
+        // Pulsed Laser: no steady beam, one heavy pulse a second: a thick bright bolt of light to the target
+        const it = v.fx.add(FX_RAIL, now, 0.32, mz.x, mz.y, mz.z, TINTS.focus);
+        it.x1 = ev.x1; it.y1 = ev.y1; it.z1 = v.hitH(e); it.w = 0.09 * pw; it.tint2 = TINTS.beam;
+        flash(v, true, TINTS.focus, 0.14, 0.45 * pw);
+        return;
+      }
+      if (t!.shots % 20 === 1) flash(v, true, tint, 0.1, 0.22);
+      return;
+    }
   }
 }
 

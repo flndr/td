@@ -250,8 +250,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/target-marking`, kind: 'mechanic', name: 'Target Marking', glyph: 'mark', path: 'seeker', col: 5, row: 3,
     ranks: [
-      { text: 'Every hit marks the enemy for 4 s; marked enemies take +20% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 20 }] },
-      { text: 'Every hit marks the enemy for 4 s; marked enemies take +40% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 40 }] },
+      { text: 'Every hit marks the enemy for 4 s; marked enemies take +10% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 10 }] },
+      { text: 'Every hit marks the enemy for 4 s; marked enemies take +30% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 30 }] },
     ],
     cost: [2, 2], requires: [{ node: `${P}/pursuit-logic` }], grants: ['missile.mark'],
   },
@@ -263,8 +263,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/terminal-guidance`, kind: 'mechanic', name: 'Terminal Guidance', glyph: 'lock', path: 'seeker', col: 5, row: 5,
     ranks: [
+      { text: 'Missiles that hit a marked enemy have +10% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 10 }] },
       { text: 'Missiles that hit a marked enemy have +20% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 20 }] },
-      { text: 'Missiles that hit a marked enemy have +40% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 40 }] },
     ],
     cost: [2, 2], requires: [{ node: `${P}/target-marking` }], grants: ['missile.terminal'],
   },
@@ -300,11 +300,11 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x11, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 6 times. No blast',
+      text: 'Seeker missiles: damage x15, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 2 times. No blast',
       mods: [
-        { stat: 'damage', op: 'mul', value: 11 }, { stat: 'crit', op: 'add', value: 15 },
+        { stat: 'damage', op: 'mul', value: 15 }, { stat: 'crit', op: 'add', value: 15 },
         { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
-        { stat: 'missile.hunts', op: 'add', value: 6 },
+        { stat: 'missile.hunts', op: 'add', value: 2 },
       ],
     }],
     cost: [5], requires: [{ tree: P, path: 'seeker', points: 7 }, KEY_LEVEL],

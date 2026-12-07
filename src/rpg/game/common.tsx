@@ -5,6 +5,10 @@ import { WEAPONS } from '../data';
 import { formatNumber } from '../model';
 
 export const wname = (w: WeaponId): string => WEAPONS[w].name;
+/** For the tray and the bars: a long name loses its second word ("Missile Launcher" -> "Missile"). */
+export const wshort = (w: WeaponId): string => { const n = WEAPONS[w].name; return n.length > 8 ? n.split(' ')[0] : n; };
+/** What the weapon does, in the data's own words. */
+export const wline = (w: WeaponId): string => { const l = WEAPONS[w].line; const i = l.indexOf('. '); return i > 0 ? l.slice(0, i + 1) : l; };
 
 /** A path's name from the data: PATHS for a primary tree, the secondary's own paths for s:<w>. */
 export function pathNameOf(tree: TreeId, path: string): string | null {
@@ -28,6 +32,10 @@ export function short(n: number): string {
   if (n >= 1e3) return formatNumber(n / 1e3, 1) + 'k';
   return formatNumber(Math.round(n));
 }
+/** The gate's strength as a whole number: never 0 while it still stands (0.3 shows as 1). */
+export function gateNum(n: number): string { return String(n <= 0 ? 0 : Math.max(1, Math.ceil(n - 1e-6))); }
+/** A small amount that may be fractional, as a whole number of at least 1 (a leak of 0.3 still costs "1"). */
+export function atLeast1(n: number): string { return String(Math.max(1, Math.round(n))); }
 /** One decimal only when needed: 3, 2.4. */
 export function tenths(n: number): string {
   const v = Math.round(n * 10) / 10;
@@ -57,4 +65,5 @@ export const IcUp = ({ size = 16 }: I) => svg(size, <path {...P} d="M6 14L12 8L1
 export const IcTarget = ({ size = 18 }: I) => svg(size, <g {...P}><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /><path d="M12 1.5V5M12 19V22.5M1.5 12H5M19 12H22.5" /></g>);
 export const IcNext = ({ size = 16 }: I) => svg(size, <path {...P} d="M9 5L16 12L9 19" />);
 export const IcSound = ({ size = 20, off = false }: I & { off?: boolean }) => svg(size, <g {...P}><path d="M4 9H8L13 5V19L8 15H4Z" />{off ? <path d="M17 9L22 15M22 9L17 15" /> : <path d="M16.5 8.5A5 5 0 0 1 16.5 15.5M19 6A8.5 8.5 0 0 1 19 18" />}</g>);
+export const IcCheck = ({ size = 16 }: I) => svg(size, <path {...P} d="M5 12.5L10 17.5L19 7" />);
 export const IcBolt = ({ size = 16 }: I) => svg(size, <path fill="currentColor" d="M13 2L4 14H11L10 22L20 9H13Z" />);

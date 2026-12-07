@@ -1,6 +1,6 @@
-// Damage numbers and quiet pops (gold, experience). Damage is merged per enemy over a short window, so a
-// crowd shows one number per enemy at most, growing while hits land; crits are bigger and gold; big numbers
-// are abbreviated (51.2K). A hard cap keeps the numbers from ever hiding the fight.
+// Damage numbers. Damage from one tower into one area is merged over half a second, so a crowd shows a few
+// growing numbers, not a pile; crits are bigger and gold, hits far above the usual for the wave bigger too; big
+// numbers are abbreviated (51.2K). A hard cap (18, 10 in low quality) keeps them from ever hiding the fight.
 import type { Cam } from './fx';
 
 export const N_DMG = 0, N_CRIT = 1, N_GOLD = 2, N_XP = 3, N_LEVEL = 4, N_INFO = 5;
@@ -10,8 +10,8 @@ class Num {
 }
 
 const MAX = 36;
-const MERGE = 0.32;     // seconds: hits on one enemy within this join its number
-const LIFE = 0.85;
+const MERGE = 0.5;      // seconds: one tower's hits in one area within this join one number
+const LIFE = 0.8;
 
 export function short(v: number): string {
   const a = Math.abs(v);
@@ -48,36 +48,42 @@ export class Numbers {
       n = this.list.splice(k, 1)[0];
       this.retire(n);
     }
-    n.live = true; n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false; n.lift = 0; n.twFor = '';
+    n.live = true; n.t0 = now; n.last = now; n.pop = now; n.textAmt = -1; n.big = false;
+    if (this.list.length >= MAX) { const o = this.list.shift()!; this.retire(o); this.pool.push(o); } n.lift = 0; n.twFor = '';
     this.list.push(n);
     return n;
   }
 
-  damage(enemy: number, amount: number, crit: boolean, x: number, y: number, now: number): void {
+  /** Most numbers alive at once (the view lowers it in low quality). */
+  max = 18;
+
+  /** Damage from one tower into one area (key = tower and a tile-sized cell) joins one number for half a
+   *  second; `big` marks a hit far above what is usual at this wave (drawn larger, like a crit). */
+  damage(key: number, amount: number, crit: boolean, big: boolean, x: number, y: number, now: number): void {
     if (amount <= 0) return;
-    // merge into this enemy's open number
     {
-      const n = this.open.get(enemy);
-      if (n && n.live && n.enemy === enemy && (n.kind === N_DMG || n.kind === N_CRIT) && now - n.last < MERGE && now - n.t0 < 0.7) {
-        n.amount += amount; n.last = now; n.x = x; n.y = y;
-        if (crit && n.kind !== N_CRIT) { n.kind = N_CRIT; n.pop = now; }
-        else if (crit) n.pop = now;
+      const n = this.open.get(key);
+      if (n && n.live && n.enemy === key && (n.kind === N_DMG || n.kind === N_CRIT) && now - n.t0 < MERGE) {
+        n.amount += amount; n.last = now;
+        if (crit && n.kind !== N_CRIT) n.kind = N_CRIT;
+        if (crit || big) { n.pop = now; n.big = n.big || big; }
         return;
       }
     }
-    // a crowd: when nearly full, small plain hits join the nearest open number instead
-    if (this.list.length >= MAX - 6 && !crit) {
-      let best: Num | null = null, bd = 0.7 * 0.7;
+    // full: plain hits join the nearest open number; only a crit or a big hit takes a new place
+    if (this.list.length >= this.max) {
+      let best: Num | null = null, bd = 1.2 * 1.2;
       for (const n of this.list) {
-        if (n.kind !== N_DMG || now - n.t0 > 0.45) continue;
+        if ((n.kind !== N_DMG && n.kind !== N_CRIT) || now - n.t0 > MERGE) continue;
         const d = (n.x - x) * (n.x - x) + (n.y - y) * (n.y - y);
         if (d < bd) { bd = d; best = n; }
       }
-      if (best) { best.amount += amount; best.last = now; return; }
+      if (best) { best.amount += amount; best.last = now; if (crit) best.kind = N_CRIT; best.big = best.big || big; return; }
+      if (!crit && !big) return;
     }
     const n = this.take(now);
-    n.kind = crit ? N_CRIT : N_DMG; n.enemy = enemy; n.amount = amount; n.x = x; n.y = y;
-    this.open.set(enemy, n);
+    n.kind = crit ? N_CRIT : N_DMG; n.enemy = key; n.amount = amount; n.x = x; n.y = y; n.big = big;
+    this.open.set(key, n);
   }
 
   pop(kind: number, amount: number, x: number, y: number, now: number, text = ''): void {
@@ -119,8 +125,8 @@ export class Numbers {
       const popT = Math.max(0, 1 - (now - n.pop) / 0.14);
       let font = this.font, fill = '#FFFFFF', stroke = '#1A0E08', scale = 1;
       let text: string;
-      if (n.kind === N_CRIT) { font = this.list.length > 24 ? this.font : this.fontBig; fill = '#FFD34A'; stroke = '#3A1400'; scale = 1 + 0.35 * popT; }
-      else if (n.kind === N_DMG) { scale = 1 + 0.18 * popT; }
+      if (n.kind === N_CRIT) { font = this.fontBig; fill = '#FFD34A'; stroke = '#3A1400'; scale = 1 + 0.35 * popT; }
+      else if (n.kind === N_DMG) { if (n.big) { font = this.fontBig; fill = '#FFF4E0'; } scale = 1 + (n.big ? 0.3 : 0.18) * popT; }
       else if (n.kind === N_GOLD) { font = this.fontSmall; fill = '#FFD86A'; stroke = '#2A1800'; }
       else if (n.kind === N_XP) { font = this.fontSmall; fill = '#8FF0FF'; stroke = '#05202A'; }
       else if (n.kind === N_LEVEL) { font = this.fontBig; fill = '#FFE58A'; stroke = '#3A2000'; scale = 1 + 0.4 * Math.max(0, 1 - age / 0.2); }

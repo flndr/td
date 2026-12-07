@@ -7,6 +7,7 @@ import { createTestFight, type EnemyKind, type EnemyView, type FieldKind, type F
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_LOCKED, ST_MARKED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED } from '../sim';
 import { PATHS, type WeaponId } from '../contract';
 import { examples } from '../ui/examples';
+import { WEAPONS } from '../data';
 import { createBoardView, type BoardView, type Fight } from './index';
 
 /* ---------------------------------------------------------------- injection */
@@ -115,6 +116,23 @@ function place(f: FightTest, w: WeaponId, c: number, r: number, level = 1, build
     if (ex) { f.setLevel(t.id, 40); f.setBuild(t.id, { ...ex.build, level: 40, xp: 0 }); }
   }
   return f.tower(t.id);
+}
+
+/** Buys a tower its specialization keystone through the fight's own commands: the path's nodes first. */
+function specialize(f: FightTest, id: number, w: WeaponId, path: string): void {
+  const nodes = WEAPONS[w].primary;
+  const p = PATHS[w].find((q) => q.id === path);
+  if (!p) return;
+  const ks = `p:${w}/${p.keystone}`;
+  for (let i = 0; i < 90; i++) {
+    if (f.buy(id, ks).ok) return;
+    let bought = false;
+    for (const n of [...nodes].sort((a, b) => a.row - b.row)) {
+      if (n.kind === 'keystone' || (n.path && n.path !== path)) continue;
+      if (f.buy(id, n.id).ok) { bought = true; break; }
+    }
+    if (!bought) return;
+  }
 }
 
 function crowd(f: FightTest, n: number, d0: number, d1: number, hp: number, kinds: EnemyKind[] = ['mite', 'mite', 'runner', 'swarmling', 'brute', 'shield', 'healer', 'splitter'], speed?: number): void {
@@ -391,6 +409,72 @@ const SCENES: Scene[] = [
     },
   },
   {
+    name: 'keystones',
+    setup(f) {
+      // all 18 specialization keystones at level 30, one row per weapon
+      const rows = [3, 4, 6, 7, 9, 10];
+      ALL.forEach((w, i) => PATHS[w].forEach((p, j) => {
+        const t = place(f, w, [2, 4, 6][j], rows[i], 30);
+        if (t) specialize(f, t.id, w, p.id);
+      }));
+      crowd(f, 60, 2, 34, 4e5);
+    },
+    tick(f) { feed(f, 60, 4e5); },
+  },
+  {
+    name: 'massdriver',
+    setup(f, _i, s) {
+      place(f, 'railgun', 2, 3, 2);
+      const a = place(f, 'railgun', 5, 3, 14); if (a) specialize(f, a.id, 'railgun', 'mass');
+      const b = place(f, 'railgun', 4, 6, 30); if (b) specialize(f, b.id, 'railgun', 'mass');
+      const c = place(f, 'railgun', 6, 9, 30); if (c) specialize(f, c.id, 'railgun', 'multi');
+      const d = place(f, 'railgun', 3, 9, 30); if (d) specialize(f, d.id, 'railgun', 'velocity');
+      if (b) s.sel = null;
+      crowd(f, 40, 4, 30, 2e5);
+    },
+    tick(f) { feed(f, 40, 2e5); },
+  },
+  {
+    name: 'growth',
+    setup(f) {
+      // level 1, level 12, level 30 with a keystone, level 40 with a hybrid keystone
+      place(f, 'gunner', 2, 3, 1);
+      place(f, 'gunner', 4, 3, 12);
+      const k = place(f, 'gunner', 6, 3, 30); if (k) specialize(f, k.id, 'gunner', 'rapid');
+      place(f, 'gunner', 4, 6, 40, true);
+      place(f, 'cannon', 2, 9, 1);
+      const c = place(f, 'cannon', 5, 9, 30); if (c) specialize(f, c.id, 'cannon', 'heavy');
+      crowd(f, 30, 4, 30, 2e5);
+    },
+    tick(f) { feed(f, 30, 2e5); },
+  },
+  {
+    name: 'arrival', proxy: true,
+    setup(f, _i, s) {
+      place(f, 'beam', 4, 3, 20); place(f, 'arc', 5, 6, 20);
+      const b = f.spawn('boss', { d: 6, hp: 5e7, speed: 0.15 });
+      const c = f.spawn('champion', { d: 14, hp: 4e6, speed: 0.2 });
+      s.ids = [b.id, c.id];
+      crowd(f, 25, 2, 30, 1e5);
+    },
+    tick(f, inj, s, dt) {
+      feed(f, 25, 1e5);
+      // the arrival moment again every 3 s (a test spawn does not announce itself)
+      if (every(s, 'arr', 3, dt) || s.t < dt * 1.5) {
+        const e = f.enemies.find((q) => q.id === s.ids[Math.floor(s.t / 3) % 2] && q.alive);
+        if (e) inj.ev('bossSpawn', { enemy: e.id, x: e.x, y: e.y, amount: 30 });
+      }
+    },
+  },
+  {
+    name: 'gate', proxy: true,
+    setup(f) { place(f, 'gunner', 2, 10, 5); crowd(f, 6, 30, 36, 5e5); },
+    tick(f) {
+      let alive = 0; for (const e of f.enemies) if (e.alive) alive++;
+      if (alive < 8) f.spawn(Math.random() < 0.5 ? 'mite' : 'brute', { d: f.lane.len - 4 - Math.random() * 3, hp: 5e5 });
+    },
+  },
+  {
     name: 'stress',
     setup(f) {
       const spots: [number, number][] = [];
@@ -425,6 +509,8 @@ const SCENES: Scene[] = [
 const params = new URLSearchParams(location.search);
 if (params.get('shot')) document.body.classList.add('shot');
 const canvas = document.getElementById('board') as HTMLCanvasElement;
+// ?ch=420: the board's box as tall as inside the game's screen (390 x 590 with the HUD: a tile is about 28 CSS px)
+if (params.get('ch')) { canvas.style.height = params.get('ch') + 'px'; canvas.style.top = Math.round((innerHeight - Number(params.get('ch'))) / 2) + 'px'; canvas.style.bottom = 'auto'; }
 const bar = document.getElementById('bar')!;
 const stat = document.getElementById('stat')!;
 

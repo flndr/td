@@ -373,6 +373,33 @@ if (import.meta.main) {
       console.log(`  under 1%: ${dead.map((x) => x.node).join(', ') || 'none'}`);
     }
     if (json) await Bun.write(json, JSON.stringify(all));
+  } else if (mode === 'policy') {
+    // a named policy (rpg-bots POLICIES) on several seeds: wave, game minutes, first gate loss, the cliff (waves
+    // from the first lost gate strength to the end), towers, top level at waves 10/20/30
+    const pol = arg('policy', 'human');
+    const seeds = arg('seeds', '1,2,3,4,5').split(',').map(Number);
+    const wpn = arg('weapon', 'mix');
+    const weapons: WeaponId[] = wpn === 'mix' ? ['gunner', 'cannon', 'railgun', 'missile', 'arc', 'beam'] : wpn.split(',') as WeaponId[];
+    const build = arg('build', '');
+    const out: unknown[] = [];
+    for (const seed of seeds) {
+      const policy: BotPolicy = { ...POLICIES[pol], weapons, ...(build ? { wish: wishFor(build) } : {}) };
+      const r = runBot(policy, seed, { maxWave: Number(arg('max', '200')) });
+      const top = (w: number) => { const x = r.samples.find((q) => q.wave === w); return x ? Math.max(...Object.values(x.levels)) : 0; };
+      // the cliff: from the last wave the gate stood at 100 (or the first loss) to the end
+      let lastFull = 0;
+      for (const q of r.samples) if (q.gate >= 99.95) lastFull = q.wave;
+      const row = { policy: pol, seed, wave: r.wave, minutes: Math.round(r.seconds / 6) / 10, firstLeak: r.firstLeak, cliff: r.wave - r.firstLeak,
+        lastFull, slope: r.wave - lastFull, towers: r.towers, levels: r.levels.join('/'), top10: top(10), top20: top(20), top30: top(30),
+        // power felt: the best tower's direct DPS at wave 30 against the whole board's at wave 10; one trained level
+        dps10: r.samples.find((q) => q.wave === 10)?.dpsSum ?? 0, top30dps: r.samples.find((q) => q.wave === 30)?.dpsMax ?? 0,
+        train: [10, 20, 30, 40].map((w) => r.samples.find((q) => q.wave === w)?.trainLevel ?? 0).join('/'),
+        below75: (() => { const q = r.samples.find((x) => x.gate < 75); return q ? r.wave - q.wave : 0; })(),
+        gate: r.samples.filter((q) => q.wave % 2 === 0).map((q) => `${q.wave}:${Math.round(q.gate)}`).join(' ') };
+      out.push(row);
+      console.log(JSON.stringify(row));
+    }
+    if (json) await Bun.write(json, JSON.stringify(out));
   } else if (mode === 'mixed') {
     applyScales(arg('scales', ''));
     const pol = arg('policy', 'specialist');

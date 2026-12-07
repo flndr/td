@@ -13,7 +13,10 @@ export function Frame({ title, sub, onBack, backLabel = 'Back', closeIcon = fals
   // the screens' message: a slim line under the head that moves the content down, never over a control
   // (while the node sheet is open the sheet shows it instead)
   const ui = useContext(UiCtx);
-  const m = ui && !ui.inspect.value ? ui.msg.value : null;
+  // (while the node sheet is open the sheet shows it; on a tree tab the tree's control strip does, so the tree
+  // box keeps its size and its layout)
+  const treeTab = !!ui && (ui.tab.value === 'primary' || (ui.tab.value === 'secondary' && !!ui.build.value.secondary) || ui.tab.value === 'synergy');
+  const m = ui && !ui.inspect.value && !treeTab ? ui.msg.value : null;
   return (
     <div class="rp-frame">
       <header class="rp-head">

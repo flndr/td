@@ -1,4 +1,5 @@
-// The dock under the board: the tray (next wave, the six weapons) or, with a tower selected, its panel.
+// The dock under the board, always the same height (the board never jumps): a bar (next wave, the first-point
+// prompt, placing or moving) over the six weapons, or, with a tower selected, its panel.
 import type { JSX } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -6,11 +7,11 @@ import { WEAPON_IDS, type WeaponId } from '../contract';
 import type { TargetMode, TowerView } from '../sim';
 import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
-import { confirmGhost } from './board';
-import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
+import { chooseWeapon, confirmGhost } from './board';
+import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname, wshort } from './common';
 import { openScreens } from './screens';
 import {
-  boardFull, bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected,
+  boardFull, bump, cancelPlacing, done, ghostTile, mode, moveCommand, moveQuote, openQuick, rev, run, say, selectTower, selected,
 } from './store';
 import { suggest } from './suggest';
 
@@ -20,14 +21,33 @@ export function Dock(): JSX.Element | null {
   if (!r) return null;
   const sel = selected.value;
   const t = sel !== null ? r.fight.tower(sel) : null;
-  if (mode.value.kind === 'move') return <div class="rg-dock"><MoveBar /></div>;
-  if (t) return <div class="rg-dock"><TowerPanel t={t} /></div>;
-  return <div class="rg-dock"><Tray /></div>;
+  // keyed: the panel's pictures are never reused for the tray's (different sizes)
+  if (mode.value.kind === 'move') return <div class="rg-dock" key="move"><MoveBar /><Tray /></div>;
+  if (t) return <div class="rg-dock" key={`t${t.id}`}><TowerPanel t={t} /></div>;
+  return <div class="rg-dock" key="tray"><TopBar /><Tray /></div>;
 }
 
-/* ---------------------------------------------------------------- the tray */
+/* ---------------------------------------------------------------- the bar and the tray */
 
 const MODE_NAME: Record<string, string> = { first: 'First', last: 'Last', strong: 'Strong', near: 'Near', thickest: 'Crowd' };
+
+/** The waves during which an unspent first point is offered above the tray. */
+const PROMPT_WAVES = 3;
+
+function TopBar(): JSX.Element {
+  void rev.value;
+  const r = run!;
+  const m = mode.value;
+  if (m.kind === 'place') return <PlaceBar weapon={m.weapon} />;
+  // until the player has spent a first point in this run, a tower's point is offered here, above the tray: a
+  // sheet opens only from this tap, never by itself
+  // (only in the first waves: later the star at the top is enough, and the next-wave bar comes back)
+  if (!r.hints.has('spent') && r.fight.started && !r.fight.over && r.fight.wave <= PROMPT_WAVES) {
+    const t = r.fight.towers.find((x) => x.pointsFree > 0);
+    if (t) return <PointsPrompt t={t} />;
+  }
+  return <WaveBar />;
+}
 
 function Tray(): JSX.Element {
   void rev.value;
@@ -35,28 +55,48 @@ function Tray(): JSX.Element {
   const f = r.fight;
   const m = mode.value;
   const q = f.placeQuote();
+  const moving = m.kind === 'move';
   return (
-    <>
-      {m.kind === 'place' ? <PlaceBar weapon={m.weapon} /> : <WaveBar />}
-      <div class="rg-tray" role="toolbar" aria-label="Place a tower">
-        {WEAPON_IDS.map((w) => {
-          const on = m.kind === 'place' && m.weapon === w;
-          return (
-            <button key={w} type="button" class={`rg-wpn${on ? ' is-on' : ''}${q.afford ? '' : ' is-poor'}`} aria-pressed={on}
-              aria-label={`${wname(w)}, ${q.cost} gold`}
-              onClick={() => {
-                if (on) { mode.value = { kind: 'none' }; ghostTile.value = null; }
-                else { mode.value = { kind: 'place', weapon: w }; selected.value = null; if (!q.ok || !q.afford) say(q.reason, 'bad'); }
-                bump();
-              }}>
-              <Portrait weapon={w} spec={null} secondary={null} class="rg-wpn-pic" label={wname(w)} />
-              <span class="rg-wpn-n">{wname(w)}</span>
-              <span class="rg-wpn-c rg-num">{q.ok ? gold(q.cost) : 'Full'}</span>
-            </button>
-          );
-        })}
-      </div>
-    </>
+    <div class="rg-tray" role="toolbar" aria-label="Place a tower">
+      {WEAPON_IDS.map((w) => {
+        const on = m.kind === 'place' && m.weapon === w;
+        const poor = q.ok && !q.afford;
+        return (
+          <button key={w} type="button" class={`rg-wpn${on ? ' is-on' : ''}${poor ? ' is-poor' : ''}`} aria-pressed={on}
+            aria-disabled={moving || f.over}
+            aria-label={`${wname(w)}, ${q.cost} gold${poor ? ', not enough gold' : ''}`}
+            onClick={() => {
+              if (f.over) return;
+              if (moving) { say('Finish moving first: Move or Cancel.', 'info'); return; }
+              chooseWeapon(w);
+              if (!on && (!q.ok || !q.afford)) say(q.reason, 'bad');
+            }}>
+            <Portrait weapon={w} spec={null} secondary={null} class="rg-wpn-pic" label={wname(w)} />
+            <span class="rg-wpn-n">{wshort(w)}</span>
+            <span class="rg-wpn-c rg-num">{f.over ? '' : q.ok ? gold(q.cost) : 'Full'}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PointsPrompt({ t }: { t: TowerView }): JSX.Element {
+  const r = run!;
+  const open = () => {
+    const sug = suggest(t.build, r.lastBought.get(t.id), pathNameOf);
+    if (sug) openQuick(t.id, sug.node.id);
+    else openScreens(t.id, 'trees');
+  };
+  const n = t.pointsFree;
+  return (
+    <div class="rg-bar">
+      <button type="button" class="rg-btn rg-bar-prompt" onClick={open}>
+        <IcStar size={18} />
+        <span class="rg-2l rg-2l-left"><b>{wname(t.weapon)} has {n} {n === 1 ? 'point' : 'points'}</b><em>Tap to choose a skill · the fight waits</em></span>
+        <IcNext />
+      </button>
+    </div>
   );
 }
 
@@ -68,7 +108,7 @@ function WaveBar(): JSX.Element {
     // the first tower placed sends wave 1 (board.tsx confirmGhost)
     return (
       <div class="rg-bar">
-        <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon, then a tile beside the lane: wave 1 comes when your first tower stands.</p>
+        <p class="rg-bar-t">You have <b>{gold(f.gold)} gold</b>. Tap a weapon: the free pads light up. Wave 1 comes when your first tower stands.</p>
       </div>
     );
   }
@@ -97,15 +137,15 @@ function PlaceBar({ weapon }: { weapon: WeaponId }): JSX.Element {
   let line: string;
   let ok = false;
   if (!q.ok || !q.afford) line = q.reason;
-  else if (!g) line = 'Tap a tile beside the lane.';
-  else if (!f.buildable(g.c, g.r)) line = 'Not on the lane or the scenery.';
-  else if (f.towerAt(g.c, g.r)) line = 'A tower already stands there.';
-  else { ok = true; line = 'Tap the tile again, or Place.'; }
+  else if (!g) line = 'Tap a lit pad by the lane.';
+  else if (!f.buildable(g.c, g.r)) line = 'Not there: use a lit pad.';
+  else if (f.towerAt(g.c, g.r)) line = 'Taken: use a free lit pad.';
+  else { ok = true; line = 'Place, or tap another pad.'; }
   return (
     <div class="rg-bar is-place">
-      <div class="rg-bar-t"><b>{wname(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>
-      <button type="button" class="rg-btn rg-gold rg-bar-go" aria-disabled={!ok} onClick={() => { if (ok) confirmGhost(); else say(line, 'bad'); }}>Place</button>
-      <button type="button" class="rg-btn rg-bar-x" onClick={() => { mode.value = { kind: 'none' }; ghostTile.value = null; bump(); }}>Done</button>
+      <div class="rg-bar-t"><b>{wshort(weapon)} · {gold(q.cost)} gold</b><span class={ok ? '' : 'is-bad'}>{line}</span></div>
+      <button type="button" class="rg-btn rg-gold rg-bar-go" data-snd="own" aria-disabled={!ok} onClick={() => { if (ok) confirmGhost(); else say(line, 'bad'); }}>Place</button>
+      <button type="button" class="rg-btn rg-bar-x" onClick={() => { cancelPlacing(); bump(); }}>Done</button>
     </div>
   );
 }
@@ -120,11 +160,11 @@ function MoveBar(): JSX.Element {
   const g = ghostTile.value;
   const q = t && g ? moveQuote(f, id, g.c, g.r) : null;
   const ok = !!q && q.ok && q.afford;
-  const line = !t ? 'The tower is gone.' : !g ? 'Tap the tile to move it to.' : q ? (ok ? `Moving costs ${q.cost} gold. Tap again, or Move.` : q.reason) : '';
-  const cancel = () => { mode.value = { kind: 'none' }; ghostTile.value = null; if (t) selected.value = id; bump(); };
+  const line = !t ? 'The tower is gone.' : !g ? 'Tap the pad to move it to.' : q ? (ok ? `Costs ${q.cost} gold. Tap again, or Move.` : q.reason) : '';
+  const cancel = () => { cancelPlacing(); if (t) selected.value = id; bump(); };
   return (
     <div class="rg-bar is-place">
-      <div class="rg-bar-t"><b>Move {t ? wname(t.weapon) : ''}</b><span class={ok || !g ? '' : 'is-bad'}>{line}</span></div>
+      <div class="rg-bar-t"><b>Move {t ? wshort(t.weapon) : ''}</b><span class={ok || !g ? '' : 'is-bad'}>{line}</span></div>
       <button type="button" class="rg-btn rg-gold rg-bar-go" aria-disabled={!ok} onClick={() => { if (ok) confirmGhost(); else say(line, 'bad'); }}>Move</button>
       <button type="button" class="rg-btn rg-bar-x" onClick={cancel}>Cancel</button>
     </div>
@@ -138,7 +178,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const r = run!;
   const f = r.fight;
   const s = t.sheet;
-  const [sellArm, setSellArm] = useState<{ id: number; until: number } | null>(null);
+  const [selling, setSelling] = useState(false);
   const byId = new Map(s.lines.map((l) => [l.id, l]));
   const top = t.level >= RULES.levelCap;
   const full = boardFull(f);
@@ -148,7 +188,6 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
   const modes = f.modes(t.id);
   const sug = t.pointsFree > 0 ? suggest(t.build, r.lastBought.get(t.id), pathNameOf) : null;
   const sell = f.sellValue(t.id);
-  const armed = sellArm && sellArm.id === t.id && sellArm.until > performance.now();
   const canMove = moveCommand(f) !== null;
   const moveFee = canMove ? moveQuote(f, t.id, t.c, t.r)?.cost ?? null : null;
   const sub = [s.spec ? s.spec.keystoneName : null, t.build.secondary ? `+ ${wname(t.build.secondary)}` : null, s.synergy?.name ?? null].filter(Boolean).join(' · ');
@@ -160,79 +199,78 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       <div class="rg-p-head">
         <Portrait weapon={t.weapon} spec={s.spec?.id ?? null} secondary={t.build.secondary} class="rg-p-pic" label={wname(t.weapon)} />
         <div class="rg-p-name">
-          <b>{wname(t.weapon)}</b>
-          <span>{sub || 'Not specialized'}</span>
-          <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'} · range {num('range')?.text ?? '—'}</em>
+          <b>{wname(t.weapon)}<span> · {sub || 'Not specialized'}</span></b>
+          <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'}<span class="rg-p-range"> · range {num('range')?.text ?? '—'}</span></em>
         </div>
         <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
-          <span>Lv <b class="rg-num">{t.level}</b></span>
+          <span>Lv <b class="rg-num">{t.level}</b>{top && <em class="rg-p-top"> top</em>}</span>
           <i class={`rg-xp${top ? ' is-top' : ''}`}><i style={{ width: `${xpPct}%` }} /></i>
-          {top && <em class="rg-p-top">highest</em>}
         </div>
-        <button type="button" class="rg-icon" aria-label="Close" onClick={() => { selected.value = null; bump(); }}><IcCross /></button>
+        <button type="button" class="rg-icon" aria-label="Close" onClick={() => selectTower(null)}><IcCross /></button>
       </div>
-      <div class="rg-p-stats">
-        {(['dps', 'damage', 'rate', 'range'] as const).map((id) => {
-          const l = byId.get(id);
-          return <span key={id}><em>{id === 'dps' ? 'DPS' : l?.label ?? id}</em><b class="rg-num">{id === 'dps' && l ? big(l.value) : l?.text ?? '—'}</b></span>;
-        })}
-      </div>
-      <ScrollRow>
-        {t.pointsFree > 0 ? (
-          <button type="button" class="rg-btn rg-gold rg-p-pts" onClick={() => openScreens(t.id, 'trees')}>
-            <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}<span class="rg-p-long"> to spend</span></span>
-          </button>
-        ) : (
-          <button type="button" class="rg-btn rg-cyan rg-p-pts" onClick={() => openScreens(t.id, 'tower')}>
-            <IcTree /><span>Build</span><IcNext />
-          </button>
-        )}
-        {sug && (
-          <button type="button" class="rg-btn rg-p-sug" onClick={() => { quick.value = { tower: t.id, node: sug.node.id }; bump(); }}>
-            <span class="rg-2l"><em>{sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
-          </button>
-        )}
-        <i class="rg-p-br" aria-hidden="true" />
-        <button type="button" class="rg-btn rg-act" aria-label={`Targeting: ${MODE_NAME[t.targeting] ?? t.targeting}. Tap to change.`}
-          onClick={() => { done(f.setTargeting(t.id, nextMode())); }}>
-          <IcTarget size={16} /><span class="rg-2l"><em>Target</em><b>{MODE_NAME[t.targeting] ?? t.targeting}</b></span>
-        </button>
-        {top ? (
-          <button type="button" class="rg-btn rg-act rg-act-wide" aria-disabled="true" onClick={() => say(q1.reason, 'info')}>
-            <span class="rg-2l"><em>Train</em><b>Highest level</b></span>
-          </button>
-        ) : (
-          <>
-            <button type="button" class={`rg-btn rg-act rg-act-train${full && q1.afford ? ' rg-gold' : ''}`} aria-disabled={!q1.afford}
-              aria-label={`Train to level ${t.level + 1} for ${q1.cost} gold: one more point`} onClick={() => { done(f.train(t.id, 1)); }}>
-              <span class="rg-2l"><em>Train → Lv {t.level + 1}</em><b>{q1.cost ? <><IcCoin size={12} />{short(q1.cost)} · +1★</> : '—'}</b></span>
-            </button>
-            <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
-              onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
-              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? <>+{qm.levels}★ · <IcCoin size={12} />{short(qm.cost)}</> : '—'}</b></span>
-            </button>
-          </>
-        )}
-        {canMove && (
-          <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
-            <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? <><IcCoin size={12} />{short(moveFee)}</> : ''}</b></span>
-          </button>
-        )}
-        <button type="button" class={`rg-btn rg-act${armed ? ' is-armed' : ''}`}
-          onClick={() => {
-            if (!armed) { setSellArm({ id: t.id, until: performance.now() + 3000 }); return; }
+      {selling ? (
+        <div class="rg-p-confirm" role="alertdialog" aria-label="Sell this tower?">
+          <p><b>Sell {wshort(t.weapon)} for {gold(sell)} gold?</b><span>Its levels and points are lost.</span></p>
+          <button type="button" class="rg-btn rg-danger" data-snd="own" onClick={() => {
             const x = f.sell(t.id);
-            if (done(x) && x.ok) { say(`Sold for ${x.refund} gold`, 'info'); selected.value = null; r.lastBought.delete(t.id); }
-            setSellArm(null);
-          }}>
-          <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+<IcCoin size={12} />{short(sell)}</b></span>
-        </button>
-      </ScrollRow>
+            if (done(x) && x.ok) { say(`Sold for ${gold(x.refund)} gold`, 'info'); r.lastBought.delete(t.id); selectTower(null); }
+            setSelling(false);
+          }}>Sell</button>
+          <button type="button" class="rg-btn rg-cyan" onClick={() => setSelling(false)}>Keep</button>
+        </div>
+      ) : (
+        <ScrollRow>
+          {t.pointsFree > 0 ? (
+            <button type="button" class="rg-btn rg-gold rg-p-pts" onClick={() => openScreens(t.id, 'trees')}>
+              <IcStar size={18} /><span>{t.pointsFree} {t.pointsFree === 1 ? 'point' : 'points'}</span>
+            </button>
+          ) : (
+            <button type="button" class="rg-btn rg-cyan rg-p-pts" onClick={() => openScreens(t.id, 'tower')}>
+              <IcTree /><span>Build</span>
+            </button>
+          )}
+          {top ? (
+            <button type="button" class="rg-btn rg-act rg-act-train" aria-disabled="true" onClick={() => say(q1.reason, 'info')}>
+              <span class="rg-2l"><em>Train</em><b>Top level</b></span>
+            </button>
+          ) : (
+            <button type="button" class={`rg-btn rg-act rg-act-train${full && q1.afford ? ' rg-gold' : ''}`} aria-disabled={!q1.afford}
+              aria-label={`Train to level ${t.level + 1} for ${q1.cost} gold: one more point`}
+              onClick={() => { if (done(f.train(t.id, 1))) say(`${wshort(t.weapon)} trained to level ${t.level + 1}: +1 point`, 'level', t.id, 1.6); }}>
+              <span class="rg-2l"><em>Train to Lv {t.level + 1}</em><b><IcCoin size={12} />{short(q1.cost)} · +1<IcStar size={11} /></b></span>
+            </button>
+          )}
+          <button type="button" class="rg-btn rg-act" aria-label={`Targeting: ${MODE_NAME[t.targeting] ?? t.targeting}. Tap to change.`}
+            onClick={() => { done(f.setTargeting(t.id, nextMode())); }}>
+            <IcTarget size={16} /><span class="rg-2l"><em>Target</em><b>{MODE_NAME[t.targeting] ?? t.targeting}</b></span>
+          </button>
+          {!top && (
+            <button type="button" class="rg-btn rg-act rg-act-max" aria-disabled={qm.levels < 2}
+              onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
+              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? <>to Lv {t.level + qm.levels} · <IcCoin size={12} />{short(qm.cost)}</> : 'not enough gold'}</b></span>
+            </button>
+          )}
+          {sug && (
+            <button type="button" class="rg-btn rg-p-sug" onClick={() => openQuick(t.id, sug.node.id)}>
+              <span class="rg-2l rg-2l-left"><em>{sug.why === 'repeat' ? 'Again' : sug.pathName ? `Next in ${sug.pathName}` : 'Next'}</em><b>{sug.node.name}</b></span><IcNext />
+            </button>
+          )}
+          {canMove && (
+            <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
+              <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? <><IcCoin size={12} />{short(moveFee)}</> : ''}</b></span>
+            </button>
+          )}
+          <i class="rg-p-gap" aria-hidden="true" />
+          <button type="button" class="rg-btn rg-act rg-act-sell" onClick={() => setSelling(true)}>
+            <span class="rg-2l"><em>Sell</em><b>+<IcCoin size={12} />{short(sell)}</b></span>
+          </button>
+        </ScrollRow>
+      )}
     </section>
   );
 }
 
-/** The action row. On short screens it scrolls sideways inside itself; a fade and a chevron mark each side
+/** The action row. On narrow screens it scrolls sideways inside itself; a fade and a chevron mark each side
  *  that has more (shape, not colour alone). */
 function ScrollRow({ children }: { children: ComponentChildren }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);

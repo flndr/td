@@ -9,12 +9,12 @@ import { newBuild, sheet } from '../model';
 import { Dock } from './dock';
 import { Hud, setUserPause } from './hud';
 import { Overlays } from './overlays';
-import { pathNameOf, tenths, wname } from './common';
-import { suggest } from './suggest';
+import { FIGHT_RULES } from '../sim';
+import { atLeast1, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
-  banner, boardFull, bump, clearSave, done, hintOnce, gateHit, ghostTile, makeResult, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
-  saveRun, say, screensOpen, selected, settings, userPaused,
+  banner, boardFull, bump, cancelPlacing, closeQuick, done, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, quick, result, run,
+  saveRun, say, screensOpen, selectTower, selected, settings, userPaused,
 } from './store';
 import { createView, towerIdOf, type BoardView } from './view';
 
@@ -27,11 +27,49 @@ function rangeOf(w: WeaponId): number {
 
 /** The renderer while the board is on screen (for the dock's ghost and the QA hooks). */
 export let boardView: BoardView | null = null;
-/** No taps until then (a tap that closed a sheet must not land on the board under it). */
-let tapGuard = 0;
-export function guardTaps(ms = 350): void { tapGuard = performance.now() + ms; }
-/** True right after a tap opened something: the browser's click that follows a touch must not close it again. */
-export function tapsGuarded(): boolean { return performance.now() < tapGuard; }
+
+/** The free pad where a weapon covers the most lane: where the ghost first stands when a weapon is chosen, so that
+ *  the free pads light up at once (the renderer draws them while a ghost is shown) with a sensible spot to start. */
+export function bestTile(w: WeaponId): { c: number; r: number } | null {
+  const r = run;
+  if (!r) return null;
+  const f = r.fight, L = f.lane, R = rangeOf(w) / RANGE_UNITS_PER_TILE;
+  let best: { c: number; r: number } | null = null, bestN = -1;
+  const step = Math.max(1, Math.floor(L.px.length / 400));
+  for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) {
+    if (!f.buildable(x, y) || f.towerAt(x, y)) continue;
+    let n = 0;
+    for (let i = 0; i < L.px.length; i += step) if (Math.hypot(L.px[i] - x - 0.5, L.py[i] - y - 0.5) <= R) n++;
+    if (n > bestN) { bestN = n; best = { c: x, r: y }; }
+  }
+  return best;
+}
+
+/** Chooses a weapon to place (or, with the same weapon again, stops placing). */
+export function chooseWeapon(w: WeaponId): void {
+  const m = mode.value;
+  if (m.kind === 'place' && m.weapon === w) { cancelPlacing(); bump(); return; }
+  if (quick.value) closeQuick();
+  selected.value = null;
+  mode.value = { kind: 'place', weapon: w };
+  ghostTile.value = bestTile(w);
+  // what the weapon does, in the data's words, in the message line for a moment
+  say(`${wshort(w)}: ${wline(w)}`, 'weapon', undefined, 4.5);
+  bump();
+}
+
+/** The board's height is the short side on a phone; the renderer leaves half a tile empty above and below the
+ *  board. The canvas reaches that far under the HUD and the dock, so the tiles get those pixels. */
+function fitBleed(wrap: HTMLElement): void {
+  const r = run;
+  if (!r) return;
+  const f = r.fight;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (w <= 0 || h <= 0) return;
+  const S = Math.min(w / f.cols, h / f.rows);
+  const bleed = Math.max(0, Math.floor((S * (f.rows + 1) - h) / 2));
+  wrap.style.setProperty('--bleed', `${bleed}px`);
+}
 
 export function Board(): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -44,7 +82,8 @@ export function Board(): JSX.Element {
     boardView = view;
     view.quality(settings.value.graphics);
     let raf = 0, last = performance.now(), lastHud = 0, quality = settings.value.graphics;
-    const ro = new ResizeObserver(() => view.resize());
+    const ro = new ResizeObserver(() => { fitBleed(wrap); view.resize(); });
+    fitBleed(wrap); view.resize();
     ro.observe(wrap);
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
@@ -71,8 +110,8 @@ export function Board(): JSX.Element {
     const onKey = (e: KeyboardEvent) => {
       if (screensOpen.value || result.value) return;
       if (e.key === 'Escape') {
-        if (quick.value) quick.value = null;
-        else if (mode.value.kind !== 'none') { mode.value = { kind: 'none' }; ghostTile.value = null; }
+        if (quick.value) closeQuick();
+        else if (mode.value.kind !== 'none') cancelPlacing();
         else selected.value = null;
         bump();
       } else if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setUserPause(!userPaused.value); }
@@ -101,8 +140,8 @@ export function Board(): JSX.Element {
     const d = down.current;
     down.current = null;
     if (!d || d.id !== e.pointerId) return;
+    // only a press that began on the board counts (a tap that closed a sheet began on the sheet)
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
-    if (performance.now() < tapGuard) return;
     tap(e.clientX, e.clientY, e.pointerType === 'mouse');
   };
 
@@ -145,13 +184,15 @@ export function confirmGhost(): void {
     const res = f.place(m.weapon, g.c, g.r);
     if (done(res) && res.ok) {
       ui('place');
-      ghostTile.value = null;
+      // the weapon stays chosen for the next tower; its ghost moves to the next best pad
+      ghostTile.value = bestTile(m.weapon);
       // the first tower sends wave 1 at once: the run starts with something to watch
       if (!f.started) done(f.callWave());
-      // a new tower comes with a point: offer its first node right away (one tap, or Not now)
-      const t = res.tower;
-      const sug = t.pointsFree > 0 ? suggest(t.build, undefined, pathNameOf) : null;
-      if (sug) { quick.value = { tower: t.id, node: sug.node.id }; guardTaps(450); }
+      // no sheet opens by itself: the tower's point waits behind the star and the prompt above the tray
+      if (f.towers.length === 1) {
+        const pct = Math.round((FIGHT_RULES.PRICE.growth - 1) * 100);
+        hintOnce('price', `Next tower: ${f.placeQuote().cost} gold. Each tower costs ${pct}% more, whatever the weapon.`, 'info', undefined, 6);
+      }
     }
   } else if (m.kind === 'move') {
     const mv = moveCommand(f);
@@ -162,25 +203,28 @@ export function confirmGhost(): void {
 
 function tap(x: number, y: number, mouse: boolean): void {
   const r = run, v = boardView;
-  if (!r || !v || r.fight.over || screensOpen.value) return;
+  if (!r || !v || r.fight.over || screensOpen.value || quick.value) return;
   const m = mode.value;
   if (m.kind !== 'none') {
+    // placing, a tap on a tower selects that tower and ends placing (no need to press Done first)
+    const hit = m.kind === 'place' ? towerIdOf(v.towerAt(x, y)) : null;
+    if (hit !== null) { selectTower(hit); return; }
     const t = v.tileAt(x, y);
     if (!t) return;
-    // placing, a tap on a tower opens that tower instead (no need to press Done first)
-    const tw = m.kind === 'place' ? r.fight.towerAt(t.c, t.r) : null;
-    if (tw) { mode.value = { kind: 'none' }; ghostTile.value = null; selected.value = tw.id; bump(); return; }
     const g = ghostTile.value;
     // touch: the first tap shows the ghost (range, allowed or not), a second tap on the same tile confirms;
     // a mouse has hovered already, so one click confirms
     if (mouse || (g && g.c === t.c && g.r === t.r)) { ghostTile.value = t; confirmGhost(); }
-    else ghostTile.value = t;
+    else {
+      ghostTile.value = t;
+      // a refused spot: the reason in words (the bar above the tray) and the free pads lit around it
+      if (m.kind === 'place' && (!r.fight.buildable(t.c, t.r) || r.fight.towerAt(t.c, t.r))) ui('deny');
+    }
     bump();
     return;
   }
   const id = towerIdOf(v.towerAt(x, y));
-  selected.value = id !== null && id === selected.value ? null : id;
-  bump();
+  selectTower(id !== null && id === selected.value ? null : id);
 }
 
 /* ---------------------------------------------------------------- events */
@@ -200,7 +244,7 @@ function handle(evs: readonly FightEvent[]): void {
       case 'leak':
         if (now > leakUntil) leakSum = 0;
         leakSum += e.amount; leakUntil = now + 1800; gateHit.value = now;
-        say(`Leak! The gate loses ${tenths(leakSum)}`, 'bad', -1, 1.8);
+        say(`Leak! The gate loses ${atLeast1(leakSum)}`, 'bad', -1, 1.8);
         break;
       case 'waveStart':
         if (e.name === 'champion' || e.name === 'boss') {
@@ -214,7 +258,7 @@ function handle(evs: readonly FightEvent[]): void {
         break;
       }
       case 'waveClear':
-        say(`Wave ${e.amount} cleared${e.r > 0 ? ` · gate +${tenths(e.r)}` : ''}`, 'wave', -3, 1.6);
+        say(`Wave ${e.amount} cleared${Math.round(e.r) >= 1 ? ` · gate +${Math.round(e.r)}` : ''}`, 'wave', -3, 1.6);
         if (boardFull(f)) hintOnce('full', 'The board is full: gold now buys levels. Tap a tower, then Train (each level is a point).', 'info', undefined, 6);
         saveRun(); break;
       case 'gameOver': finish(); break;
@@ -227,20 +271,12 @@ function handle(evs: readonly FightEvent[]): void {
     const pts = t.pointsFree;
     if (pts > 0 && run && !run.hints.has('level')) {
       // the first level-up of the run says why towers grow and what to do with it
-      hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point. Tap here to spend it.`, 'level', id, 5);
+      hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point. Tap here to see it.`, 'level', id, 5);
       continue;
     }
     say(`${wname(t.weapon)} reached level ${lv}${pts > 0 ? ` · ${pts} ${pts === 1 ? 'point' : 'points'} to spend` : ''}`, 'level', id, 3);
   }
 }
 
-function finish(): void {
-  const r = run;
-  if (!r || r.result) return;
-  r.result = makeResult(r.fight, r.played);
-  result.value = r.result;
-  selected.value = null; mode.value = { kind: 'none' }; ghostTile.value = null; screensOpen.value = null; userPaused.value = false;
-  clearSave();
-  guardTaps(600);
-}
+function finish(): void { finishRun(); }
 

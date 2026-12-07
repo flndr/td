@@ -56,7 +56,7 @@ export const quick = signal<{ tower: number; node: NodeId } | null>(null);
 
 /* ---------------------------------------------------------------- messages */
 
-export interface Toast { id: number; text: string; kind: 'info' | 'level' | 'bad' | 'gold' | 'wave'; tower?: number; until: number; hint?: boolean }
+export interface Toast { id: number; text: string; kind: 'info' | 'level' | 'bad' | 'gold' | 'wave' | 'weapon'; tower?: number; until: number; hint?: boolean }
 export const toasts = signal<Toast[]>([]);
 let toastId = 0;
 /** One message line: the newest wins, except that a hint is not pushed away by routine news (wave cleared,
@@ -79,7 +79,7 @@ export const gateHit = signal(0);
 /* ---------------------------------------------------------------- the run */
 
 export interface TowerResult { id: number; weapon: WeaponId; level: number; build: string; dealt: number; kills: number }
-export interface RunResult { wave: number; time: number; kills: number; leaked: number; gold: number; towers: TowerResult[] }
+export interface RunResult { wave: number; time: number; kills: number; leaked: number; gold: number; towers: TowerResult[]; newBest?: boolean; prevBest?: number | null }
 
 export interface Run {
   fight: FightApi;
@@ -132,12 +132,96 @@ function startWith(r: Run): void {
   bump();
 }
 
+/* ---------------------------------------------------------------- one rule for pausing */
+
+/** The fight stands still while the player paused it, and while a sheet or the tower screens are open (unless the
+ *  setting keeps it running). Every opening and closing calls this, so no state is left behind. */
+export function syncPause(): void {
+  const r = run;
+  if (!r || r.fight.over) return;
+  r.fight.setPaused(userPaused.value || choosingHolds());
+}
+/** True while a sheet or the screens hold the fight. */
+export function choosingHolds(): boolean {
+  return (quick.value !== null || screensOpen.value !== null) && !settings.value.liveScreens;
+}
+/** Leaves placing and moving: no ghost survives anything else being opened. */
+export function cancelPlacing(): void {
+  if (mode.value.kind !== 'none') mode.value = { kind: 'none' };
+  ghostTile.value = null;
+  // the chosen weapon's line goes with it
+  if (toasts.value.some((t) => t.kind === 'weapon')) toasts.value = toasts.value.filter((t) => t.kind !== 'weapon');
+}
+/** Selects a tower (or none); placing ends. */
+export function selectTower(id: number | null): void {
+  cancelPlacing();
+  selected.value = id;
+  bump();
+}
+export function openQuick(tower: number, node: NodeId): void {
+  cancelPlacing();
+  quick.value = { tower, node };
+  syncPause();
+  bump();
+}
+export function closeQuick(): void {
+  quick.value = null;
+  syncPause();
+  bump();
+}
+/** The player spent a point this run (the first-point prompt above the tray goes away for good). */
+export function markSpent(): void { run?.hints.add('spent'); }
+
+/* ---------------------------------------------------------------- the best wave and the last runs */
+
+export interface RunRecord { wave: number; at: number; time: number; towers: number; best: { weapon: WeaponId; level: number } | null }
+interface Records { v: 1; best: RunRecord | null; last: RunRecord[] }
+const RECORDS_KEY = 'td-rpggame-records-v1';
+function readRecords(): Records {
+  const d: Records = { v: 1, best: null, last: [] };
+  try {
+    const raw = localStorage.getItem(RECORDS_KEY);
+    if (!raw) return d;
+    const x = JSON.parse(raw) as Partial<Records>;
+    const ok = (r: unknown): r is RunRecord => !!r && typeof (r as RunRecord).wave === 'number' && typeof (r as RunRecord).at === 'number';
+    if (ok(x.best)) d.best = x.best;
+    if (Array.isArray(x.last)) d.last = x.last.filter(ok).slice(0, 3);
+  } catch { /* none */ }
+  return d;
+}
+export const records = signal<Records>(readRecords());
+/** Keeps a finished run: the best wave (with its date and best tower) and the last three runs. Returns whether it
+ *  is a new best. Nothing else carries over. */
+function keepRecord(res: RunResult): boolean {
+  const top = res.towers[0];
+  const rec: RunRecord = { wave: res.wave, at: Date.now(), time: res.time, towers: res.towers.length, best: top ? { weapon: top.weapon, level: top.level } : null };
+  const cur = records.value;
+  const isBest = !cur.best || rec.wave > cur.best.wave;
+  const next: Records = { v: 1, best: isBest ? rec : cur.best, last: [rec, ...cur.last].slice(0, 3) };
+  records.value = next;
+  try { localStorage.setItem(RECORDS_KEY, JSON.stringify(next)); } catch { /* this visit only */ }
+  return isBest;
+}
+/** Ends the run: the result card and the records. */
+export function finishRun(): void {
+  const r = run;
+  if (!r || r.result) return;
+  const res = makeResult(r.fight, r.played);
+  const prev = records.value.best?.wave ?? null;
+  res.newBest = keepRecord(res);
+  res.prevBest = prev;
+  r.result = res;
+  result.value = res;
+  selected.value = null; cancelPlacing(); screensOpen.value = null; quick.value = null; userPaused.value = false;
+  clearSave();
+}
+
 export function toTitle(): void {
   if (run && !run.fight.over) saveRun();
   run?.events.close();
   run = null;
   attachSound(null);
-  result.value = null; screensOpen.value = null; userPaused.value = false;
+  result.value = null; screensOpen.value = null; quick.value = null; userPaused.value = false; cancelPlacing(); selected.value = null;
   screen.value = 'title';
   hasSave.value = readSave() !== null;
 }

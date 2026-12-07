@@ -1,11 +1,13 @@
 // One skill tree, drawn from its nodes' col/row grid: pan by drag, zoom by pinch, wheel and buttons, "fit".
+// (Round 4, by the app's author: the layout is made for the box so the tree opens whole with every node's name;
+// zoom and fit sit in a strip under the tree; the last view per tree is kept by the caller; double tap fits.)
 // A tap on a node only inspects it (onInspect); buying happens in the node sheet.
 //
 // Camera: the scale and offset live in three CSS custom properties on the root (--s, --tx, --ty), written in a
 // requestAnimationFrame, so panning re-renders nothing. The link layer is one scaled SVG; nodes, tags and labels
 // are positioned from the same variables but keep readable text and a touch area of at least 44 px at any zoom.
-import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { NodeId, NodeState, TowerBuild, TreeId } from '../../contract';
 import { links, nodeState, offer, pointsIn, treeNodes } from '../../model';
 import { NodeGfx } from './nodegfx';
@@ -18,35 +20,48 @@ export interface TreeViewProps {
   tree: TreeId;
   selected?: NodeId | null;
   onInspect: (id: NodeId) => void;
+  /** Optional (added by the app's author): the last view of each tree, kept by the caller while its screen is
+   *  open. The view is restored when the same tree is shown again in a box of the same size. */
+  views?: Map<string, SavedView>;
+  /** Optional: shown at the start of the control strip under the tree (for example the points left). */
+  strip?: ComponentChildren;
 }
+export interface SavedView { s: number; tx: number; ty: number; w: number; h: number }
 
 const MIN_S = 0.3;
 const MAX_S = 2.6;
-const FIT_MAX = 1.3;
 const DRAG_PX = 8;
+const DOUBLE_MS = 320;
 
 interface Cam { s: number; tx: number; ty: number }
-type FitMode = 'whole' | 'width';
 
 export function TreeView(props: TreeViewProps): JSX.Element {
-  const { build, tree, selected, onInspect } = props;
+  const { build, tree, selected, onInspect, views, strip } = props;
   const defs = useMemo(() => safe(() => treeNodes(tree), []), [tree]);
-  const lay = useMemo(() => layoutTree(tree, defs), [tree, defs]);
+  const vpRef = useRef<HTMLDivElement>(null);
+  // the layout is made for the box: at zoom 1 the whole tree fills it (the fit view)
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const lay = useMemo(() => layoutTree(tree, defs, box ?? undefined), [tree, defs, box?.w, box?.h]);
   const edges = useMemo(() => safe(() => links(tree), []), [tree]);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const vpRef = useRef<HTMLDivElement>(null);
   const cam = useRef<Cam>({ s: 1, tx: 0, ty: 0 });
-  const touched = useRef(false); // the player moved the camera: a resize keeps their view
   const dragged = useRef(false); // the current gesture is a drag, not a tap
   const raf = useRef(0);
   const anim = useRef(0);
-  const [mode, setMode] = useState<FitMode>('whole');
-  const modeRef = useRef<FitMode>('whole');
-  const userMode = useRef<FitMode | null>(null);
   const layRef = useRef(lay);
   layRef.current = lay;
+  const viewsRef = useRef(views);
+  viewsRef.current = views;
 
+  const size = (): { w: number; h: number } => {
+    const vp = vpRef.current;
+    return vp ? { w: vp.clientWidth, h: vp.clientHeight } : { w: 1, h: 1 };
+  };
+  const remember = (): void => {
+    const { w, h } = size();
+    viewsRef.current?.set(tree, { ...cam.current, w, h });
+  };
   const write = (): void => {
     raf.current = 0;
     const el = rootRef.current;
@@ -58,10 +73,15 @@ export function TreeView(props: TreeViewProps): JSX.Element {
   };
   const schedule = (): void => { if (!raf.current) raf.current = requestAnimationFrame(write); };
 
-  const size = (): { w: number; h: number } => {
-    const vp = vpRef.current;
-    return vp ? { w: vp.clientWidth, h: vp.clientHeight } : { w: 1, h: 1 };
+  /** The whole tree in the box (about zoom 1, since the layout is made for this box). */
+  const wholeCam = (): Cam => {
+    const { w, h } = size();
+    const L = layRef.current;
+    const bw = L.maxX - L.minX, bh = L.maxY - L.minY;
+    const s = Math.max(MIN_S, Math.min(1, w / bw, h / bh));
+    return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: (h - bh * s) / 2 - L.minY * s };
   };
+  const minScale = (): number => Math.min(MIN_S * 2, wholeCam().s * 0.8);
 
   /** Keep part of the tree on screen. */
   const clamp = (c: Cam): Cam => {
@@ -74,33 +94,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
     const ty = Math.min(h - keep - top, Math.max(keep - bottom, c.ty));
     return { s, tx, ty };
   };
-
-  /** The whole tree in the box. */
-  const wholeCam = (): Cam => {
-    const { w, h } = size();
-    const L = layRef.current;
-    const bw = L.maxX - L.minX, bh = L.maxY - L.minY;
-    const pad = 6, bottomPad = 50; // room for the zoom buttons in the lower right corner
-    const s = Math.max(MIN_S, Math.min(FIT_MAX, (w - pad * 2) / bw, (h - pad - bottomPad) / bh));
-    return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: pad + Math.max(0, (h - pad - bottomPad - bh * s) / 2) - L.minY * s };
-  };
-  /** The tree as wide as the box, its top (root and path tags) in view; never so small that touch areas overlap. */
-  const widthCam = (): Cam => {
-    const { w } = size();
-    const L = layRef.current;
-    const bw = L.maxX - L.minX;
-    const s = Math.max(L.noOverlap, Math.min(FIT_MAX, (w - 4) / bw));
-    return { s, tx: (w - bw * s) / 2 - L.minX * s, ty: 6 - L.minY * s };
-  };
-  /** Whole tree only while nodes stay at least 40 px across and no touch areas overlap. */
-  const autoMode = (): FitMode => {
-    const L = layRef.current;
-    const s = wholeCam().s;
-    return s * L.minR * 2 >= 40 && s >= L.noOverlap ? 'whole' : 'width';
-  };
-  const minScale = (): number => Math.min(MIN_S * 2, wholeCam().s * 0.8);
-
-  const set = (c: Cam): void => { cam.current = clamp(c); schedule(); };
+  const set = (c: Cam): void => { cam.current = clamp(c); schedule(); remember(); };
 
   const tween = (to: Cam): void => {
     cancelAnimationFrame(anim.current);
@@ -111,7 +105,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
       const e = 1 - Math.pow(1 - k, 3);
       cam.current = { s: from.s + (to.s - from.s) * e, tx: from.tx + (to.tx - from.tx) * e, ty: from.ty + (to.ty - from.ty) * e };
       write();
-      if (k < 1) anim.current = requestAnimationFrame(step);
+      if (k < 1) anim.current = requestAnimationFrame(step); else remember();
     };
     anim.current = requestAnimationFrame(step);
   };
@@ -121,42 +115,47 @@ export function TreeView(props: TreeViewProps): JSX.Element {
     const s = Math.min(MAX_S, Math.max(minScale(), c.s * factor));
     const wx = (px - c.tx) / c.s, wy = (py - c.ty) / c.s;
     const next = clamp({ s, tx: px - wx * s, ty: py - wy * s });
-    touched.current = true;
     if (smooth) tween(next); else set(next);
   };
 
-  const fit = (smooth: boolean, m?: FitMode): void => {
-    touched.current = false;
-    const want = m ?? userMode.current ?? autoMode();
-    if (want !== mode) setMode(want);
-    modeRef.current = want;
-    const c = clamp(want === 'whole' ? wholeCam() : widthCam());
-    if (smooth) tween(c); else { cam.current = c; write(); }
-  };
-  const toggleFit = (): void => {
-    const next: FitMode = modeRef.current === 'whole' ? 'width' : 'whole';
-    userMode.current = next;
-    fit(true, next);
+  /** Back to the fit view: the whole tree. */
+  const fit = (smooth: boolean): void => {
+    const c = clamp(wholeCam());
+    if (smooth) tween(c); else { cam.current = c; write(); remember(); }
   };
 
-  // Open fitted; refit when the box changes size, unless the player has moved the view.
-  useEffect(() => {
-    userMode.current = null;
-    fit(false);
+  // Measure the box; the layout follows its size.
+  useLayoutEffect(() => {
     const vp = vpRef.current;
-    if (!vp || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => { if (!touched.current) fit(false); else set(cam.current); });
+    if (!vp) return;
+    const measure = (): void => {
+      const w = vp.clientWidth, h = vp.clientHeight;
+      if (w > 0 && h > 0) setBox((b) => (b && Math.abs(b.w - w) < 1 && Math.abs(b.h - h) < 1 ? b : { w, h }));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
     ro.observe(vp);
     return () => ro.disconnect();
+  }, []);
+
+  // Open on the player's last view of this tree (same box), else on the fit view.
+  useLayoutEffect(() => {
+    if (!box) return;
+    const v = views?.get(tree);
+    if (v && Math.abs(v.w - box.w) < 1 && Math.abs(v.h - box.h) < 1) { cam.current = { s: v.s, tx: v.tx, ty: v.ty }; write(); }
+    else fit(false);
   }, [tree, lay]);
 
-  // Pointer gestures: one finger or the mouse pans, two fingers pinch; the wheel zooms at the cursor.
+  // Pointer gestures: one finger or the mouse pans, two fingers pinch; the wheel zooms at the cursor; a double
+  // tap on the background returns to the fit view.
   useEffect(() => {
     const vp = vpRef.current;
     if (!vp) return;
     const pts = new Map<number, { x: number; y: number }>();
     let start: { x: number; y: number; cam: Cam; dist: number; mx: number; my: number } | null = null;
     let moved = 0;
+    let lastTap = 0;
     const local = (e: PointerEvent): { x: number; y: number } => {
       const r = vp.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -199,18 +198,22 @@ export function TreeView(props: TreeViewProps): JSX.Element {
         s = Math.min(MAX_S, Math.max(minScale(), c0.s * (dist / start.dist)));
       }
       const wx = (start.mx - c0.tx) / c0.s, wy = (start.my - c0.ty) / c0.s;
-      touched.current = true;
       set({ s, tx: mx - wx * s, ty: my - wy * s });
     };
     const up = (e: PointerEvent): void => {
       if (!pts.delete(e.pointerId)) return;
-      if (pts.size > 0) begin(); else start = null;
+      if (pts.size > 0) { begin(); return; }
+      start = null;
+      if (e.type !== 'pointerup' || dragged.current) return;
+      const onNode = (e.target as Element | null)?.closest?.('.rt-node');
+      const now = performance.now();
+      if (!onNode && now - lastTap < DOUBLE_MS) { lastTap = 0; fit(true); } else lastTap = onNode ? 0 : now;
     };
     const wheel = (e: WheelEvent): void => {
       e.preventDefault();
       const r = vp.getBoundingClientRect();
-      const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      zoomAt(Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+      const dd = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomAt(Math.exp(-dd * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
     };
     const stop = (e: Event): void => e.preventDefault();
     vp.addEventListener('pointerdown', down);
@@ -233,7 +236,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
       cancelAnimationFrame(raf.current);
       cancelAnimationFrame(anim.current);
     };
-  }, []);
+  }, [tree]);
 
   const states = new Map<NodeId, NodeState>(lay.nodes.map((n) => [n.def.id, safe<NodeState>(() => nodeState(build, n.def.id), 'locked')]));
   const owned = (id: NodeId): boolean => (build.ranks[id] ?? 0) > 0;
@@ -245,6 +248,7 @@ export function TreeView(props: TreeViewProps): JSX.Element {
   return (
     <div ref={rootRef} class={`rt-tree rt-t-${kind}`} data-tree={tree}>
       <div ref={vpRef} class="rt-vp">
+        {box && <>
         <svg class="rt-links" aria-hidden="true" width={1} height={1} overflow="visible">
           {edges.map((e) => {
             const a = lay.byId.get(e.from), b = lay.byId.get(e.to);
@@ -252,8 +256,9 @@ export function TreeView(props: TreeViewProps): JSX.Element {
             const lit = owned(e.from) && owned(e.to);
             const next = !lit && owned(e.from) && ['available', 'unaffordable'].includes(states.get(e.to) ?? '');
             const y2 = b.y - b.r;
-            const under = a.y + a.r + (lay.small ? a.base + (owned(a.def.id) ? 0 : reqHints(a.def.requires, have, build.level).filter((h) => !h.met).length * 12) : 0);
-            const y1 = under < y2 - 16 ? under : a.y + a.r;
+            // from under the name of the node above when there is room, else from its rim
+            const under = a.y + a.r + a.base + (lay.small && !owned(a.def.id) ? Math.min(2, reqHints(a.def.requires, have, build.level).filter((h) => !h.met).length) * 13 : 0);
+            const y1 = under < y2 - 10 ? under : a.y + a.r;
             const my = (y1 + y2) / 2;
             const d = `M${a.x} ${y1}C${a.x} ${my} ${b.x} ${my} ${b.x} ${y2}`;
             return (
@@ -271,10 +276,10 @@ export function TreeView(props: TreeViewProps): JSX.Element {
           </div>
         ))}
         {lay.ors.map((o, i) => <div key={i} class="rt-or rt-pos" style={{ '--x': o.x, '--y': o.y }}>or</div>)}
-        {lay.nodes.map((n) => n.label && (
-          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)}${n.def.ranks.length > 1 ? ' rt-label-rk' : ''}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': lay.colW * 1.45 }}>
+        {lay.nodes.map((n) => (
+          <div key={`l-${n.def.id}`} class={`rt-label rt-pos rt-lb-${states.get(n.def.id)} rt-l${n.lines}`} style={{ '--x': n.x, '--y': n.y + n.r, '--w': n.lw }}>
             <span class="rt-label-name">{n.def.name}</span>
-            {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).filter((h) => !h.met).map((h, i) => (
+            {lay.small && !owned(n.def.id) && reqHints(n.def.requires, have, build.level).filter((h) => !h.met).slice(0, 2).map((h, i) => (
               <span key={i} class={`rt-hint${h.met ? ' rt-met' : ''}`}>{h.met ? '✓ ' : ''}{h.text}</span>
             ))}
           </div>
@@ -285,19 +290,18 @@ export function TreeView(props: TreeViewProps): JSX.Element {
             onTap={() => { if (!dragged.current) onInspect(n.def.id); }} />
         ))}
         {!lay.nodes.length && <div class="rt-empty">No nodes in this tree yet.</div>}
+        </>}
       </div>
-      <div class="rt-zoom">
-        <button type="button" class="rt-zbtn" aria-label="Zoom in" onClick={() => { const c = center(); zoomAt(1.35, c.x, c.y, true); }}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
-        </button>
+      <div class="rt-strip">
+        <div class="rt-strip-start">{strip}</div>
         <button type="button" class="rt-zbtn" aria-label="Zoom out" onClick={() => { const c = center(); zoomAt(1 / 1.35, c.x, c.y, true); }}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14" /></svg>
         </button>
-        <button type="button" class="rt-zbtn" data-fit={mode} onClick={toggleFit}
-          aria-label={mode === 'whole' ? 'Fit the tree to the width' : 'Show the whole tree'}>
-          {mode === 'whole'
-            ? <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 12h18M3 12l3.5-3.5M3 12l3.5 3.5M21 12l-3.5-3.5M21 12l-3.5 3.5M3 4v16M21 4v16" /></svg>
-            : <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>}
+        <button type="button" class="rt-zbtn" aria-label="Zoom in" onClick={() => { const c = center(); zoomAt(1.35, c.x, c.y, true); }}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+        </button>
+        <button type="button" class="rt-zbtn" aria-label="Show the whole tree" onClick={() => fit(true)}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
         </button>
       </div>
     </div>

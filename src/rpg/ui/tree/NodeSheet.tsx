@@ -3,7 +3,7 @@
 // missing, points now and after, and the Upgrade button. Inspection is always possible; buying only by the button.
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
-import { CORE_STATS, type NodeId, type Offer, type OfferLine, type TowerBuild } from '../../contract';
+import { CORE_STATS, type NodeDef, type NodeId, type Offer, type OfferLine, type TowerBuild } from '../../contract';
 import { buy as modelBuy, formatStat, offer as getOffer, sheet as getSheet, statDef, treeOf } from '../../model';
 import { Glyph } from './glyph';
 import { shapeOf, treeKind, treeName, treePaths } from './layout';
@@ -103,6 +103,12 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
   const titleId = `rt-sh-t-${def.id.replace(/[^a-z0-9]/gi, '-')}`;
   const verb = o.rankNow === 0 && o.rankMax === 1 ? 'Unlock' : 'Upgrade';
 
+  // where the rank's text says "+12%" and the tower gains less (percentages add up with what it already has)
+  const pctNotes = maxed ? [] : percentNotes(def, o);
+  // a rank that changes no number row: show the mechanics its numbers belong to, with their numbers
+  const changes = o.lines.some((l) => l.dir !== 'same');
+  const related = !maxed && !changes && o.gains.length === 0 ? relatedMechanics(build, def, o.rankNow) : null;
+
   // every rank that can be bought now, chained rank by rank through the model on a copy of the build
   const all = onBuyMany && o.can ? safe(() => chain(build, def.id), null) : null;
   const many = all && all.n >= 2 ? all : null;
@@ -157,6 +163,13 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
             <h4 class="rt-h-tab">{maxed ? 'Stats' : 'Stat changes (if upgraded)'}</h4>
             <StatTable lines={core} maxed={maxed} />
             {other.length > 0 && <><h4>Other stats</h4><StatTable lines={other} maxed={maxed} /></>}
+            {pctNotes.map((t) => <p key={t} class="rt-note rt-pct">{t}</p>)}
+            {related && (related.length ? related.map((m) => (
+              <div key={m.name} class="rt-mech rt-related">
+                <strong>{m.name}</strong><span>{m.text}</span>
+                {m.lines.map((l) => <span key={l.label} class="rt-rel-line">{l.label}: <b>{l.text}</b></span>)}
+              </div>
+            )) : <p class="rt-note">No number of this tower changes with this rank yet.</p>)}
             {cond.length > 0 && (
               <div class="rt-cond">
                 <h4><Glyph id="chain" size={15} /> Conditional: not guaranteed</h4>
@@ -243,6 +256,33 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
       </section>
     </div>
   );
+}
+
+/** "+12% of the base value: +9.7% on this tower now", for each percent step of the next rank that the tower
+ *  feels differently (by more than half a point) because percentages add up with what it already has. */
+function percentNotes(def: NodeDef, o: Offer): string[] {
+  const now = o.rankNow > 0 ? def.ranks[o.rankNow - 1]?.mods ?? [] : [];
+  const next = def.ranks[o.rankNow]?.mods ?? [];
+  const out: string[] = [];
+  for (const m of next) {
+    if (m.op !== 'pct') continue;
+    const was = now.filter((x) => x.stat === m.stat && x.op === 'pct').reduce((a, x) => a + x.value, 0);
+    const step = m.value - was;
+    const line = o.lines.find((l) => l.id === m.stat);
+    const got = line ? parseFloat((line.delta.match(/[+-]?\d+(?:\.\d+)?(?=%)/) ?? [''])[0]) : NaN;
+    if (!line || !Number.isFinite(got) || Math.abs(step - got) <= 0.5) continue;
+    const sign = (v: number): string => (v > 0 ? '+' : '');
+    out.push(`${line.label} ${sign(step)}${+step.toFixed(1)}% of the base value: ${line.delta} on this tower now.`);
+  }
+  return out;
+}
+
+/** The tower's active mechanics whose parameters the node's next rank changes, with their current numbers. */
+function relatedMechanics(b: TowerBuild, def: NodeDef, rankNow: number): { name: string; text: string; lines: { label: string; text: string }[] }[] {
+  const stats = new Set((def.ranks[rankNow]?.mods ?? []).map((m) => m.stat));
+  return safe(() => getSheet(b).mechanics
+    .filter((m) => m.def.stats.some((x) => stats.has(x)) || (def.grants ?? []).includes(m.def.id))
+    .map((m) => ({ name: m.def.name, text: m.text, lines: m.lines.map((l) => ({ label: l.label, text: l.text })) })), []);
 }
 
 /** Buys `id` rank by rank on a copy of the build while the model allows it; the before and after of the whole

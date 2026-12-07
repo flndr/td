@@ -30,8 +30,8 @@
   background: radial-gradient(120% 60% at 50% 0%, #10203d 0%, var(--bg) 60%), var(--bg);
 }
 .rp-root *, .rp-root *::before, .rp-root *::after { box-sizing: border-box; }
-.rp-root :where(h1, h2, h3, p, ul, dl, dd) { margin: 0; padding: 0; }
-.rp-root :where(button) { font: inherit; color: inherit; margin: 0; border: 0; background: none; cursor: pointer; text-align: inherit; touch-action: manipulation; }
+:where(.rp-root) :where(h1, h2, h3, p, ul, dl, dd) { margin: 0; padding: 0; }
+:where(.rp-root) :where(button) { font: inherit; color: inherit; margin: 0; border: 0; background: none; cursor: pointer; text-align: inherit; touch-action: manipulation; }
 .rp-root button:focus-visible, .rp-root input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .rp-root button:disabled { cursor: default; }
 .rp-col { position: relative; width: 100%; max-width: 560px; height: 100%; min-width: 0; overflow: hidden; }
@@ -352,10 +352,18 @@
 
 /* ---------- training (gold buys levels; only when the host offers it) ---------- */
 .rp-gold { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #ffd76a; }
-.rp-train { display: flex; gap: 8px; margin: 0 0 10px; }
-.rp-trainbtn { flex: 1; min-width: 0; min-height: 48px; padding: 4px 10px; flex-direction: column; gap: 1px; white-space: normal; text-align: center; border-color: #7a5b12 !important; background: linear-gradient(180deg, #2a2310, #17130a); }
+.rp-train { width: 100%; display: grid; gap: 6px; justify-items: stretch; }
+.rp-train .rp-gold { justify-self: end; }
+.rp-trainbtn { width: 100%; min-width: 0; min-height: 48px; padding: 4px 10px; flex-direction: column; gap: 1px; white-space: normal; text-align: center; border-color: #7a5b12 !important; background: linear-gradient(180deg, #2a2310, #17130a); }
 .rp-trainbtn b { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; line-height: 17px; color: #ffe39a; }
 .rp-trainbtn span { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--muted); }
 .rp-trainbtn b .rp-ic, .rp-trainbtn span .rp-ic:last-child { color: var(--gold); }
 .rp-trainbtn.is-max { border-color: var(--gold) !important; box-shadow: 0 0 12px rgba(255, 201, 64, 0.18), inset 0 1px 0 var(--hi); }
 .rp-trainbtn.is-short { opacity: 0.6; border-style: dashed !important; }
+
+/* ---------- round 4: the tower tab, range in tiles ---------- */
+.rp-tab.is-tower.is-on { border-color: var(--edge2); color: var(--text); box-shadow: 0 0 12px rgba(160, 190, 240, 0.15); }
+.rp-stat-u { font-size: 11px; line-height: 13px; color: var(--muted); }
+.rp-stripnote { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 15px; color: #e8f7ff; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; animation: rp-in 140ms ease-out; }
+.rp-stripnote.is-bad { color: #ffd0d6; }
+.rp-root .rt-strip .rp-pts.is-big span { display: none; }

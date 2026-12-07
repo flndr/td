@@ -20,6 +20,8 @@ export interface BoardView {
   ghost(g: { weapon: WeaponId; c: number; r: number; ok: boolean; range: number } | null): void;
   quality(level: 'high' | 'low'): void;
   destroy(): void;
+  /** The boss on the board, or else the strongest champion, for the shell's bar at the top; null when none. */
+  boss(): { id: number; kind: string; rank: 'boss' | 'champion'; name: string; health: number; max: number; shield: number; maxShield: number } | null;
   /** Counts for diagnostics (dev page). */
   info(): ViewInfo;
   /** Dev: start (true) or stop measuring milliseconds per drawing stage; returns the running sums. */
@@ -39,6 +41,7 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     quality: (q) => v.quality(q),
     destroy: () => v.destroy(),
     info: () => v.info(),
+    boss: () => v.boss(),
     profile: (on) => { if (on && !v.prof) v.prof = new Float64Array(24); if (!on) v.prof = null; return v.prof; },
   };
 }

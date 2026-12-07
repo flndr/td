@@ -18,6 +18,11 @@ export const TINTS = {
   red: { core: '#FFE8E0', main: '#FF5A4A', deep: '#C0101A', g: 8 },
   white: { core: '#FFFFFF', main: '#E6F0FF', deep: '#8AA4C8', g: 9 },
   frost: { core: '#F0FBFF', main: '#8FD8FF', deep: '#3C8DE0', g: 10 },
+  // keystone variants of the primary colours: hotter, whiter, heavier
+  mass: { core: '#FFFFFF', main: '#8ADFFF', deep: '#4B4BFF', g: 11 },
+  hyper: { core: '#FFFFFF', main: '#E2FCFF', deep: '#3FC4FF', g: 12 },
+  volt: { core: '#FFFFFF', main: '#CFF6FF', deep: '#6E8CFF', g: 13 },
+  focus: { core: '#FFFFFF', main: '#FFE6B0', deep: '#FF7A1A', g: 14 },
 } satisfies Record<string, Tint>;
 export type TintId = keyof typeof TINTS;
 export const TINT_LIST: Tint[] = Object.values(TINTS);

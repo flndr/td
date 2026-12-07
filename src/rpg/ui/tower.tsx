@@ -43,26 +43,28 @@ export function Tower(): JSX.Element {
               <span class="rp-num">{xp.next ? `${fmt(xp.now)} / ${fmt(xp.next)} XP` : 'Highest level'}</span>
             </div>
           )}
-          <div class="rp-hero-pts"><span class="rp-lbl">Skill points</span><Points free={s.pointsFree} big /></div>
-          {train && <span class="rp-gold" aria-label={`${fmt(train.gold)} gold`}><IcCoin size={14} /><b class="rp-num">{fmt(train.gold)}</b></span>}
-        </div>
-      </section>
-      {train && (
-        <div class="rp-train">
-          <button type="button" class={`rp-btn rp-trainbtn${train.levels < 1 ? ' is-short' : ''}`} aria-disabled={train.levels < 1} onClick={() => ui.train(false)}
-            aria-label={`Train to level ${b.level + 1} for ${train.cost} gold, plus ${ppl} skill point${ppl === 1 ? '' : 's'}${train.levels < 1 ? ', not enough gold' : ''}`}>
-            <b>{train.levels < 1 && <IcLock size={13} />}Train → Lv {b.level + 1}</b>
-            <span><IcCoin size={13} />{fmt(train.cost)} · +{ppl}<IcStar size={12} /></span>
-          </button>
-          {train.levels >= 2 && (
-            <button type="button" class="rp-btn rp-trainbtn is-max" onClick={() => ui.train(true)}
-              aria-label={`Train ${train.levels} levels for ${train.costAll} gold, plus ${train.levels * ppl} skill points`}>
-              <b>Train max +{train.levels * ppl}<IcStar size={12} /></b>
-              <span><IcCoin size={13} />{fmt(train.costAll)} · Lv {b.level + train.levels}</span>
-            </button>
+          {train ? (
+            // with training the points live in the header chip and the foot button; the column trains
+            <div class="rp-train">
+              <span class="rp-gold" aria-label={`${fmt(train.gold)} gold`}><IcCoin size={14} /><b class="rp-num">{fmt(train.gold)}</b></span>
+              <button type="button" class={`rp-btn rp-trainbtn${train.levels < 1 ? ' is-short' : ''}`} aria-disabled={train.levels < 1} onClick={() => ui.train(false)}
+                aria-label={`Train to level ${b.level + 1} for ${train.cost} gold, plus ${ppl} skill point${ppl === 1 ? '' : 's'}${train.levels < 1 ? ', not enough gold' : ''}`}>
+                <b>{train.levels < 1 && <IcLock size={13} />}Train → Lv {b.level + 1}</b>
+                <span><IcCoin size={13} />{fmt(train.cost)} · +{ppl}<IcStar size={12} /></span>
+              </button>
+              {train.levels >= 2 && (
+                <button type="button" class="rp-btn rp-trainbtn is-max" onClick={() => ui.train(true)}
+                  aria-label={`Train ${train.levels} levels for ${train.costAll} gold, plus ${train.levels * ppl} skill points`}>
+                  <b>Train max +{train.levels * ppl}<IcStar size={12} /></b>
+                  <span><IcCoin size={13} />{fmt(train.costAll)} · Lv {b.level + train.levels}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div class="rp-hero-pts"><span class="rp-lbl">Skill points</span><Points free={s.pointsFree} big /></div>
           )}
         </div>
-      )}
+      </section>
       {s.pointsFree < 0 && <p class="rp-warn">{-s.pointsFree} more spent than this level gives: raise the level or reset.</p>}
 
       <div class="rp-stats4">

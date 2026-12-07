@@ -34,8 +34,20 @@ function TreeBox({ build: b, tree }: { build: TowerBuild; tree: TreeId }): JSX.E
   return (
     <div class={`rp-treebox is-${treeRole(tree)}`}>
       <TreeView build={b} tree={tree} selected={ui.inspect.value} onInspect={(id) => { ui.inspect.value = id; }}
-        views={ui.cams} strip={<Points free={ui.sheet.value.pointsFree} big />} />
+        views={ui.cams} strip={<StripStart />} />
     </div>
+  );
+}
+
+/** Points left, and the screens' message when there is one (here it covers nothing and moves nothing). */
+function StripStart(): JSX.Element {
+  const ui = useUi();
+  const m = ui.msg.value;
+  return (
+    <>
+      <Points free={ui.sheet.value.pointsFree} big />
+      {m && <p class={`rp-stripnote${m.bad ? ' is-bad' : ''}`} role={m.bad ? 'alert' : 'status'} key={m.key}>{m.text}</p>}
+    </>
   );
 }
 

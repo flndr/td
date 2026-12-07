@@ -8,7 +8,7 @@ import {
   type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
 import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
-import { Fx, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
+import { Fx, FX_LEVEL, gput, Particles, P_EMBER, P_SMOKE, P_SMOKE_DARK, P_SPARK, type Cam } from './fx';
 import { Numbers } from './numbers';
 import { styleOf, TINTS, type Tint } from './palette';
 import { put, Sprites } from './sprites';
@@ -37,6 +37,12 @@ const TAU = Math.PI * 2;
 /** Per tower drawing state. */
 export class TV {
   id = -1; ang = 0; f = 0; barrel = 0; seen = 0; levelT = -9; lift = 0;
+  /** Tile size the look was built for (grows with level), and the growth factor. */
+  lookS = 0; grow = 1;
+  /** Keystones seen ('spec|synergy'), null before the first frame. */
+  ks: string | null = null;
+  /** Its specialization keystone (a PATHS id, '' none) and its hit power against the wave (1 = ordinary). */
+  spec = ''; pw = 1;
   look: TowerLook | null = null;
   /** Muzzle of the current barrel: ground offset (tiles) and height (tiles). */
   mx = 0; my = 0; mz = 0.3;
@@ -133,7 +139,7 @@ export class View implements Cam {
       this.units.clear();
       this.towerArt.reset();
       this.front = null;
-      for (const tv of this.tvs.values()) tv.look = null;
+      for (const tv of this.tvs.values()) { tv.look = null; tv.lookS = 0; }
     }
     this.boardDirty = true;
     this.buildPath = null;
@@ -142,7 +148,7 @@ export class View implements Cam {
     this.glowGrid = new Float32Array(this.glowCols * (Math.ceil(H / this.glowCell) + 1));
   }
 
-  quality(level: 'high' | 'low'): void { this.low = level === 'low'; this.parts.cap = this.low ? 0.25 : 1; }
+  quality(level: 'high' | 'low'): void { this.low = level === 'low'; this.parts.cap = this.low ? 0.25 : 1; this.nums.max = this.low ? 10 : 18; }
 
   /* ------------------------------------------------------------------ input */
 
@@ -198,7 +204,7 @@ export class View implements Cam {
     let v = this.tvs.get(t.id);
     if (!v) {
       v = this.tvPool.pop() ?? new TV();
-      v.id = t.id; v.ang = t.angle; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0;
+      v.id = t.id; v.ang = t.angle; v.levelT = -9; v.look = null; v.lift = 0; v.barrel = 0; v.lookS = 0; v.grow = 1; v.ks = null;
       this.tvs.set(t.id, v);
     }
     return v;
@@ -224,6 +230,9 @@ export class View implements Cam {
   static readonly UNIT_SCALE: Record<EnemyKind, number> = {
     mite: 1.6, runner: 1.6, swarmling: 1.6, brute: 1.55, shield: 1.6, splitter: 1.5, healer: 1.6, champion: 1.9, boss: 1.7,
   };
+
+  /** How much larger a kind is drawn than the art's own scale (for rings and marks sized by the body). */
+  unitGrow(kind: EnemyKind): number { const u = this.unitGfx(kind); return (u.k * u.u.ppt) / this.S; }
 
   private unitGfx(kind: EnemyKind): UnitGfx {
     let u = this.units.get(kind);
@@ -319,6 +328,7 @@ export class View implements Cam {
     let alive = 0;
     for (const e of F.enemies) { this.enemyById.set(e.id, e); if (e.alive) alive++; }
     this.crowd = alive;
+    this.nums.max = this.low ? 10 : alive > 150 ? 12 : 18;
     // towers: facing and muzzle
     for (const t of F.towers) {
       const v = this.tv(t);
@@ -327,7 +337,23 @@ export class View implements Cam {
       d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI;
       v.ang += d * Math.min(1, dt * 22);
       v.f = (((Math.round((v.ang / TAU) * 16) % 16) + 16) % 16);
-      if (!v.look || !v.look.art) v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, S);
+      // a tower grows with its level: 1.0 at level 1 to 1.3 from level 30 (sprites stay drawn downward)
+      const grow = 1 + 0.3 * Math.min(1, Math.max(0, (t.level - 1) / 29));
+      const Se = Math.round(S * Math.round(grow / 0.05) * 0.05);
+      if (!v.look || !v.look.art || v.lookS !== Se) { v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, Se); v.lookS = Se; }
+      v.grow = Se / S;
+      v.spec = t.sheet.spec?.id ?? '';
+      v.pw = Math.max(0.85, Math.min(2.2, Math.pow(this.towerRel(t.id), 0.3)));
+      // a keystone bought: its own celebration (the first sight of a tower only records what it has)
+      const ks = (t.sheet.spec?.id ?? '') + '|' + (t.sheet.synergy?.id ?? '');
+      if (v.ks !== ks) {
+        if (v.ks !== null && ks !== '|') {
+          const it = this.fx.add(FX_LEVEL, now, 0.55, t.x, t.y, 0, t.sheet.synergy && !v.ks.endsWith('|' + t.sheet.synergy.id) ? TINTS.gold : TINTS.rail);
+          it.r = 1.4;
+          v.levelT = now;
+        }
+        v.ks = ks;
+      }
       const L = v.look;
       const ms = L.muzzles[v.f], gs = L.grounds[v.f];
       const b = ms.length ? t.shots % ms.length : 0;
@@ -336,7 +362,7 @@ export class View implements Cam {
       const sel = this.selected === t.id ? 1 : 0;
       v.lift += (sel - v.lift) * Math.min(1, dt * 14);
     }
-    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); this.tvPool.push(v); }
+    for (const [id, v] of this.tvs) if (v.seen !== this.frame) { this.tvs.delete(id); this.tvPool.push(v); this.towerLog.delete(id); }
 
     // events
     this.impacts = 0;
@@ -392,7 +418,6 @@ export class View implements Cam {
     this.nums.draw(g, this, now); this.pMark(18);
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarn(g); this.pMark(19);
-    if (P) { g.getImageData(0, 0, 1, 1); const q = performance.now(); P[21] += q - pt; pt = q; }
   }
 
   private pT = 0;
@@ -410,6 +435,22 @@ export class View implements Cam {
     if (a > cur) { this.shakeA = Math.min(this.S * 0.06, a); this.shakeT = this.now; }
   }
   darkT = -9;
+
+  // what a hit usually deals at this wave (running mean of log damage), and per tower
+  private hitLog = Math.log(50);
+  private hitN = 0;
+  private towerLog = new Map<number, number>();
+  /** Records a hit; returns its damage relative to what is usual at this wave (1 = usual). */
+  noteHit(tower: number, amount: number): number {
+    const l = Math.log(Math.max(1e-3, amount));
+    if (this.hitN < 40) { this.hitLog = (this.hitLog * this.hitN + l) / (this.hitN + 1); this.hitN++; }
+    else this.hitLog += (l - this.hitLog) * 0.004;
+    if (tower >= 0) { const tl = this.towerLog.get(tower); this.towerLog.set(tower, tl === undefined ? l : tl + (l - tl) * 0.2); }
+    return Math.exp(l - this.hitLog);
+  }
+  relOf(amount: number): number { return Math.exp(Math.log(Math.max(1e-3, amount)) - this.hitLog); }
+  /** A tower's usual hit relative to the wave's usual hit (1 = an ordinary tower). */
+  towerRel(tower: number): number { const tl = this.towerLog.get(tower); return tl === undefined ? 1 : Math.exp(tl - this.hitLog); }
 
   /* ------------------------------------------------------------------ ground */
 
@@ -560,6 +601,93 @@ export class View implements Cam {
     g.globalAlpha = 1;
   }
 
+  /** Under each tower: its base lights brighter with level, and a standing ring and light column for a keystone
+   *  (cyan for a specialization, gold for a hybrid keystone). */
+  private drawTowerGround(g: CanvasRenderingContext2D, sp: Sprites): void {
+    const S = this.S, now = this.now;
+    g.globalCompositeOperation = 'lighter';
+    for (const t of this.fight.towers) {
+      const v = this.tvs.get(t.id);
+      if (!v) continue;
+      const lf = Math.min(1, Math.max(0, (t.level - 1) / 29));
+      const X = this.ox + t.x * S, Y = this.oy + t.y * S;
+      const R = S * 0.47 * v.grow;
+      if (lf > 0.02) {
+        g.globalAlpha = 0.12 + 0.5 * lf;
+        g.strokeStyle = TINTS.bullet.main; g.lineWidth = Math.max(1, S * (0.012 + 0.02 * lf));
+        g.beginPath(); g.ellipse(X, Y + S * 0.04, R, R * 0.62, 0, 0, TAU); g.stroke();
+        g.globalAlpha = 0.25 * lf; gput(g, this, sp.halo[TINTS.bullet.g], X, Y + S * 0.04, R * 1.1);
+      }
+      const spec = !!t.sheet.spec, syn = !!t.sheet.synergy;
+      if (spec || syn) {
+        const pul = 0.75 + 0.25 * Math.sin(now * 2.6 + t.id);
+        const tint = syn ? TINTS.gold : TINTS.rail;
+        g.globalAlpha = 0.55 * pul; gput(g, this, sp.halo[tint.g], X, Y, R * 1.45);
+        g.globalAlpha = 0.9; g.strokeStyle = tint.main; g.lineWidth = Math.max(1.5, S * 0.03);
+        g.beginPath(); g.ellipse(X, Y + S * 0.03, R * 1.18, R * 0.75, 0, 0, TAU); g.stroke();
+        if (syn && spec) { g.globalAlpha = 0.8; g.strokeStyle = TINTS.rail.main; g.lineWidth = Math.max(1, S * 0.016); g.beginPath(); g.ellipse(X, Y + S * 0.03, R * 1.02, R * 0.64, 0, 0, TAU); g.stroke(); }
+        // a soft column of light behind the tower
+        const w = R * 0.9, h = S * 1.25 * v.grow;
+        g.globalAlpha = 0.22 * pul;
+        g.drawImage(sp.column[tint.g], 0, 0, 128, 96, X - w, Y - h, w * 2, h);
+      }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+
+  /** The board darkens for a beat when a champion or the boss arrives (drawn under the units). */
+  private drawDarken(g: CanvasRenderingContext2D): void {
+    const a = this.now - this.darkT;
+    if (a < 0 || a > 1.1) return;
+    const f = a < 0.12 ? a / 0.12 : 1 - (a - 0.12) / 0.98;
+    g.globalAlpha = 0.55 * f; g.fillStyle = '#02040A';
+    g.fillRect(0, 0, this.W, this.H);
+    g.globalAlpha = 1;
+  }
+
+  gateFlashT = -9;
+  /** The gate's strength ON the gate set piece at the lane's end: ten segments, red flash on a leak. */
+  private drawGate(g: CanvasRenderingContext2D): void {
+    const F = this.fight, S = this.S, L = F.lane;
+    if (!L.px.length || !(F.gateMax > 0)) return;
+    const n = L.px.length - 1;
+    const gx = L.px[n], gy = Math.min(F.rows - 0.75, L.py[n] - 0.75);
+    const X = this.ox + gx * S, Y = Math.round(this.oy + gy * S);
+    const q = Math.max(0, Math.min(1, F.gate / F.gateMax));
+    const fl = Math.max(0, 1 - (this.now - this.gateFlashT) / 0.6);
+    const shake = fl > 0 ? Math.round(Math.sin(this.now * 70) * S * 0.03 * fl) : 0;
+    const w = Math.round(S * 1.5), h = Math.max(4, Math.round(S * 0.13)), x0 = Math.round(X - w / 2) + shake;
+    if (fl > 0) {
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.9 * fl;
+      gput(g, this, this.sp!.glow[TINTS.red.g], X, Y + S * 0.3, S * 1.3);
+      g.globalCompositeOperation = 'source-over';
+    }
+    g.globalAlpha = 0.85; g.fillStyle = '#05080F';
+    g.fillRect(x0 - 3, Y - 3, w + 6, h + 6);
+    g.globalAlpha = 1;
+    const segs = 10, gap = Math.max(1, Math.round(S * 0.015)), sw = (w - gap * (segs - 1)) / segs;
+    const col = q > 0.5 ? '#5CE8FF' : q > 0.25 ? '#FFC23A' : '#FF4A3A';
+    for (let i = 0; i < segs; i++) {
+      const sx = Math.round(x0 + i * (sw + gap)), ex = Math.round(x0 + i * (sw + gap) + sw);
+      const fill = Math.max(0, Math.min(1, q * segs - i));
+      g.fillStyle = '#1B2636'; g.fillRect(sx, Y, ex - sx, h);
+      if (fill > 0) { g.fillStyle = fl > 0.5 ? '#FFFFFF' : col; g.fillRect(sx, Y, Math.round((ex - sx) * fill), h); }
+    }
+    g.strokeStyle = fl > 0 ? '#FF6A5A' : '#3A5878'; g.lineWidth = Math.max(1, Math.round(S * 0.012));
+    g.strokeRect(x0 - 2.5, Y - 2.5, w + 5, h + 5);
+  }
+
+  /** The boss on the board (or the strongest champion) for the shell's bar at the top; null when none. */
+  boss(): { id: number; kind: EnemyKind; rank: 'boss' | 'champion'; name: string; health: number; max: number; shield: number; maxShield: number } | null {
+    let best: EnemyView | null = null;
+    for (const e of this.fight.enemies) {
+      if (!e.alive || (e.rank !== 'boss' && e.rank !== 'champion')) continue;
+      if (!best || (e.rank === 'boss' && best.rank !== 'boss') || (e.rank === best.rank && e.hp > best.hp)) best = e;
+    }
+    if (!best) return null;
+    return { id: best.id, kind: best.kind, rank: best.rank as 'boss' | 'champion', name: WORLD.units[best.kind].name || (best.rank === 'boss' ? 'Boss' : 'Champion'), health: best.hp, max: best.maxHp, shield: best.shield, maxShield: best.maxShield };
+  }
+
   private drawShadows(g: CanvasRenderingContext2D): void {
     const S = this.S;
     g.globalAlpha = 1;
@@ -587,19 +715,27 @@ export class View implements Cam {
       const special = e.rank === 'champion' || e.rank === 'boss';
       if (!st && !special) continue;
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
-      const R = Math.max(0.22, e.r * 1.25) * S;
+      const R = Math.max(0.22, e.r * 1.25) * S * this.unitGrow(e.kind);
       if (special) {
+        // a marker that follows it: a solid glowing ring, three turning brackets, and (boss) a second ring
         const boss = e.rank === 'boss';
+        const tint = boss ? TINTS.red : TINTS.gold;
         const pulse = 0.5 + 0.5 * Math.sin(now * (boss ? 3 : 4) + e.id);
+        const RR = R * (boss ? 1.25 : 1.2);
         g.globalCompositeOperation = 'lighter';
-        g.globalAlpha = (boss ? 0.45 : 0.3) + 0.2 * pulse;
-        gput(g, this, sp.halo[(boss ? TINTS.red : TINTS.gold).g], X, Y, R * (boss ? 2.1 : 1.7));
-        g.globalAlpha = 0.85; g.strokeStyle = boss ? '#FF5A4A' : '#FFD45A'; g.lineWidth = Math.max(1.5, S * 0.03);
-        g.setLineDash([S * 0.12, S * 0.08]); g.lineDashOffset = now * S * (boss ? 0.3 : 0.5);
-        g.beginPath(); g.arc(X, Y, R * (boss ? 1.6 : 1.35), 0, TAU); g.stroke();
-        g.setLineDash([]);
-        if (boss) { g.globalAlpha = 0.6; g.strokeStyle = '#FFD45A'; g.lineWidth = Math.max(1, S * 0.015); g.beginPath(); g.arc(X, Y, R * 1.75, 0, TAU); g.stroke(); }
+        g.globalAlpha = 0.45 + 0.25 * pulse;
+        gput(g, this, sp.halo[tint.g], X, Y, RR * 1.6);
         g.globalCompositeOperation = 'source-over';
+        g.globalAlpha = 0.9; g.strokeStyle = '#05070C'; g.lineWidth = Math.max(3, S * 0.07);
+        g.beginPath(); g.ellipse(X, Y, RR, RR * 0.7, 0, 0, TAU); g.stroke();
+        g.globalAlpha = 1; g.strokeStyle = tint.main; g.lineWidth = Math.max(2, S * 0.04);
+        g.beginPath(); g.ellipse(X, Y, RR, RR * 0.7, 0, 0, TAU); g.stroke();
+        g.strokeStyle = boss ? '#FFD45A' : '#FFF6C8'; g.lineWidth = Math.max(2, S * 0.035);
+        const a0 = now * (boss ? 0.9 : 1.4);
+        for (let k = 0; k < 3; k++) {
+          const a = a0 + (k * TAU) / 3;
+          g.beginPath(); g.ellipse(X, Y, RR * 1.22, RR * 0.85, 0, a, a + 0.75); g.stroke();
+        }
         g.globalAlpha = 1;
       }
       if (st & ST_SLOWED) {
@@ -618,7 +754,7 @@ export class View implements Cam {
         g.globalAlpha = 0.45; g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(1, S * 0.012);
         g.beginPath(); g.arc(X, Y, R * 1.12, 0, TAU); g.stroke(); g.globalAlpha = 1;
       }
-      if ((st & ST_CHARGED) && e.charge > 0) {
+      if ((st & ST_CHARGED) && e.charge > (this.crowd > 90 ? 0.85 : 0)) {
         const c = Math.min(1, e.charge);
         if (this.crowd <= 90) {
           g.globalAlpha = 0.35; g.strokeStyle = '#3D8BFF'; g.lineWidth = Math.max(2, S * 0.04);
@@ -702,7 +838,7 @@ export class View implements Cam {
     const fr = uu.frames > 1 ? Math.floor((e.walk / uu.stride) * uu.frames) % uu.frames : 0;
     const idx = f * uu.frames + (fr < 0 ? fr + uu.frames : fr);
     blit(g, u.spr.frames[idx], X, Y);
-    if (e.flash > 0.05 && u.spr.white && !this.low && (this.crowd < 200 || e.flash > 0.7)) {
+    if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
       // a beam hits every tick: keep big targets readable under a constant flash
       g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5);
       blit(g, u.spr.white[idx], X, Y);
@@ -721,7 +857,7 @@ export class View implements Cam {
       const u = this.unitGfx(e.kind);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       const h = u.h * 2 * S; // top of the sprite
-      const R = Math.max(0.2, e.r * 1.2) * S;
+      const R = Math.max(0.2, e.r * 1.2) * S * this.unitGrow(e.kind);
       if ((st & ST_SHIELDED) && e.maxShield > 0) {
         const q = Math.max(0.15, e.shield / e.maxShield);
         const cx = X + e.hx * R * 0.5, cy = Y - h * 0.5 + e.hy * R * 0.4;
@@ -805,8 +941,11 @@ export class View implements Cam {
     g.lineCap = 'round';
     for (const p of F.projectiles) {
       const st = styleOf(p.look, p.weapon, p.source);
-      const tint = st.tint;
+      let tint = st.tint;
       const v = p.tower >= 0 ? this.tvs.get(p.tower) : undefined;
+      // the tower's specialization keystone shapes its own rounds; size grows with its hit power
+      const spec = v && st.fam === 'p' ? v.spec : '';
+      const pz = (v ? v.pw : 1) * p.size;
       // start at the muzzle: blend the muzzle offset out over the first tile
       let x = p.x, y = p.y, z = 0.22;
       if (p.kind === 'shell' || p.kind === 'bomblet') {
@@ -821,14 +960,18 @@ export class View implements Cam {
       const ca = Math.cos(p.angle), sa = Math.sin(p.angle);
       switch (p.kind) {
         case 'bullet': case 'fragment': case 'slug': {
+          // Gatling: long hot streams; Autocannon: fat glowing rounds; Sniper: a white-gold dart
           const travelled = Math.hypot(p.x - p.x0, p.y - p.y0);
-          const len = Math.min(travelled + 0.05, p.kind === 'slug' ? 0.7 : p.kind === 'fragment' ? 0.22 : 0.42) * S * p.size;
-          const w = (p.kind === 'slug' ? 0.05 : p.kind === 'fragment' ? 0.018 : 0.028) * S * p.size;
+          const lk = spec === 'rapid' ? 1.4 : spec === 'heavy' ? 0.75 : spec === 'precision' ? 1.3 : 1;
+          const wk = spec === 'heavy' ? 2 : spec === 'precision' ? 1.2 : 1;
+          if (spec === 'precision') tint = TINTS.gold; else if (spec === 'heavy') tint = TINTS.shell;
+          const len = Math.min(travelled + 0.05, (p.kind === 'slug' ? 0.7 : p.kind === 'fragment' ? 0.22 : 0.42) * lk) * S * pz;
+          const w = (p.kind === 'slug' ? 0.05 : p.kind === 'fragment' ? 0.018 : 0.028) * S * pz * wk;
           const tx = X - ca * len, ty = Y - sa * len;
           if (!this.low) { g.globalAlpha = 0.4; g.strokeStyle = tint.deep; g.lineWidth = w * 3.2; g.beginPath(); g.moveTo(X, Y); g.lineTo(tx, ty); g.stroke(); }
           g.globalAlpha = 0.95; g.strokeStyle = tint.main; g.lineWidth = w * 1.4; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.7, Y - sa * len * 0.7); g.stroke();
           g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.7); g.beginPath(); g.moveTo(X, Y); g.lineTo(X - ca * len * 0.35, Y - sa * len * 0.35); g.stroke();
-          if (p.kind === 'slug' || st.fam !== 'p') { g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X, Y, S * (p.kind === 'slug' ? 0.22 : 0.14) * p.size); }
+          if (p.kind === 'slug' || st.fam !== 'p' || spec === 'heavy') { g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X, Y, S * (p.kind === 'slug' ? 0.22 : 0.14) * pz * wk); }
           break;
         }
         case 'spark': {
@@ -837,18 +980,25 @@ export class View implements Cam {
           break;
         }
         case 'shell': case 'bomblet': {
-          const r = S * (p.kind === 'shell' ? 0.075 : 0.045) * p.size;
+          // Heavy Artillery: one huge shell; Siege: a long heavy round trailing thick smoke
+          const r = Math.min(S * 0.14, S * (p.kind === 'shell' ? 0.07 : 0.045) * Math.min(1.4, pz) * (spec === 'heavy' ? 1.45 : spec === 'siege' ? 1.2 : 1));
           g.globalAlpha = 0.7; gput(g, this, sp.glow[tint.g], X, Y, r * 2.6);
           g.globalCompositeOperation = 'source-over';
           g.globalAlpha = 1; g.fillStyle = '#2A2422'; g.beginPath(); g.arc(X, Y, r, 0, TAU); g.fill();
           g.fillStyle = tint.main; g.beginPath(); g.arc(X - r * 0.3, Y - r * 0.3, r * 0.45, 0, TAU); g.fill();
           if (p.kind === 'bomblet' && Math.sin(this.now * 30 + p.id) > 0) { g.fillStyle = '#FF3A2A'; g.beginPath(); g.arc(X, Y, r * 0.3, 0, TAU); g.fill(); }
           g.globalCompositeOperation = 'lighter';
-          if (!this.low && p.kind === 'shell' && (this.frame + p.id) % 3 === 0) this.parts.emit(P_SMOKE, 0, x, y, z, 0, 0, 0.05, 0.5, 0.35 * p.size);
+          if (!this.low && p.kind === 'shell' && (this.frame + p.id) % (spec === 'siege' || spec === 'heavy' ? 1 : 3) === 0) this.parts.emit(P_SMOKE, 0, x, y, z, 0, 0, 0.05, 0.5, 0.35 * pz * (spec ? 1.5 : 1));
           break;
         }
         case 'missile': case 'rocket': {
-          this.drawMissile(g, sp, p, x, y, z, X, Y, tint);
+          // Cruise: one big missile with a thick trail; Swarm: darting small rockets; Seeker: a lock line to its prey
+          this.drawMissile(g, sp, p, x, y, z, X, Y, tint, pz * (spec === 'cruise' ? 1.7 : spec === 'swarm' ? 0.75 : 1));
+          if (spec === 'seeker' && !this.low) {
+            const TX = this.ox + p.tx * S, TY = this.oy + (p.ty - 0.2) * S;
+            g.globalAlpha = 0.5; g.strokeStyle = TINTS.red.main; g.lineWidth = Math.max(1, S * 0.01);
+            g.setLineDash([S * 0.05, S * 0.07]); g.beginPath(); g.moveTo(X, Y); g.lineTo(TX, TY); g.stroke(); g.setLineDash([]);
+          }
           break;
         }
       }
@@ -858,7 +1008,7 @@ export class View implements Cam {
     this.sweepTrails();
   }
 
-  private drawMissile(g: CanvasRenderingContext2D, sp: Sprites, p: ProjectileView, x: number, y: number, z: number, X: number, Y: number, tint: Tint): void {
+  private drawMissile(g: CanvasRenderingContext2D, sp: Sprites, p: ProjectileView, x: number, y: number, z: number, X: number, Y: number, tint: Tint, size: number): void {
     const S = this.S;
     let tr = this.trails.get(p.id);
     if (!tr) { tr = this.trailPool.pop() ?? new Trail(); tr.n = 0; tr.lx = x; tr.ly = y; tr.smokeD = 0; this.trails.set(p.id, tr); }
@@ -873,7 +1023,7 @@ export class View implements Cam {
       tr.lx = x; tr.ly = y;
       if (tr.smokeD > 0.14 && !this.low) { tr.smokeD = 0; this.parts.emit(P_SMOKE, 0, x, y, z, (this.rnd() - 0.5) * 0.2, (this.rnd() - 0.5) * 0.2, 0.08, 0.9, p.kind === 'rocket' ? 0.28 : 0.4); }
     } else { tr.xs[0] = x; tr.ys[0] = y; tr.zs[0] = z; }
-    const small = p.kind === 'rocket' ? 0.7 : 1;
+    const small = (p.kind === 'rocket' ? 0.7 : 1) * size;
     // exhaust ribbon: hot near the nozzle, fading back
     if (tr.n > 1) {
       for (let i = 0; i < tr.n - 1; i++) {
@@ -889,7 +1039,7 @@ export class View implements Cam {
     // body along the flight direction
     let dx = Math.cos(p.angle), dy = Math.sin(p.angle);
     if (tr.n > 1) { const ex = tr.xs[0] - tr.xs[1], ey = tr.ys[0] - tr.ys[1] - (tr.zs[0] - tr.zs[1]); const l = Math.hypot(ex, ey); if (l > 1e-4) { dx = ex / l; dy = ey / l; } }
-    const L = S * 0.16 * small * p.size;
+    const L = S * 0.16 * small;
     g.globalAlpha = 0.9; gput(g, this, sp.glow[tint.g], X - dx * L * 0.6, Y - dy * L * 0.6, S * 0.2 * small);
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
@@ -934,7 +1084,11 @@ export class View implements Cam {
       const X1 = this.ox + this.pb.x * S, Y1 = this.oy + (this.pb.y - this.pb.z) * S;
       const power = Math.max(0, Math.min(1, Math.max(l.power, t ? t.focus : 0)));
       switch (l.kind) {
-        case 'beam': this.drawBeam(g, sp, l, X0, Y0, X1, Y1, power, tint, st.tint2); break;
+        case 'beam': {
+          const tv = t && st.fam === 'p' ? this.tvs.get(t.id) : undefined;
+          this.drawBeam(g, sp, l, X0, Y0, X1, Y1, power, tint, st.tint2, tv ? tv.spec : '', tv ? tv.pw : 1);
+          break;
+        }
         case 'held': {
           const w = Math.max(l.width, 0.06) * S * (0.9 + 0.2 * Math.sin(now * 25 + l.id));
           if (!this.low) { g.globalAlpha = 0.35; g.strokeStyle = tint.deep; g.lineWidth = w * 4; line(g, X0, Y0, X1, Y1); }
@@ -950,12 +1104,15 @@ export class View implements Cam {
           break;
         }
         case 'link': {
+          // Tesla Network: its links are the weapon: heavier, with a node glow at each end
+          const net = st.fam === 'p' && t ? this.tvs.get(t.id)?.spec === 'network' : false;
+          const k = net ? 1.7 : 1;
           const step = Math.floor(now / 0.06);
           const n = this.fx.jag(X0, Y0, X1, Y1, l.id * 53 + step * 11, S * 0.07, S * 0.12);
-          if (!this.low) this.fx.strokePts(g, n, tint.deep, S * 0.07, 0.3);
-          this.fx.strokePts(g, n, tint.main, Math.max(1, S * 0.025), 0.85);
-          this.fx.strokePts(g, n, tint.core, Math.max(1, S * 0.01), 0.95);
-          g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X0, Y0, S * 0.15); gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.15);
+          if (!this.low) this.fx.strokePts(g, n, tint.deep, S * 0.07 * k, 0.3);
+          this.fx.strokePts(g, n, tint.main, Math.max(1, S * 0.025 * k), 0.85);
+          this.fx.strokePts(g, n, tint.core, Math.max(1, S * 0.01 * k), 0.95);
+          g.globalAlpha = 0.8; gput(g, this, sp.glow[tint.g], X0, Y0, S * 0.15 * k); gput(g, this, sp.glow[tint.g], X1, Y1, S * 0.15 * k);
           break;
         }
         default: { // tether: a taut energy cord with pulses running along it
@@ -971,13 +1128,25 @@ export class View implements Cam {
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
-  private drawBeam(g: CanvasRenderingContext2D, sp: Sprites, l: LinkView, X0: number, Y0: number, X1: number, Y1: number, power: number, tint: Tint, tint2: Tint): void {
+  private drawBeam(g: CanvasRenderingContext2D, sp: Sprites, l: LinkView, X0: number, Y0: number, X1: number, Y1: number, power: number, tint: Tint, tint2: Tint, spec: string, pw: number): void {
     const S = this.S, now = this.now;
     const fl = 0.92 + 0.08 * Math.sin(now * 47 + l.id * 1.7);
-    const w = S * (Math.max(0.03, l.width * 0.5) + 0.06 * power) * fl;
-    if (!this.low) { g.globalAlpha = 0.28 + 0.15 * power; g.strokeStyle = tint.deep; g.lineWidth = w * 4.2; line(g, X0, Y0, X1, Y1); }
-    g.globalAlpha = 0.9; g.strokeStyle = tint.main; g.lineWidth = w * 1.7; line(g, X0, Y0, X1, Y1);
-    g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * 0.7); line(g, X0, Y0, X1, Y1);
+    // Focused Laser: white-hot and tight, heat rings blooming at the target as focus climbs; Sweeping Laser: a
+    // broad beam, its fan of side beams thinner; Pulsed Laser: only a faint guide line (its pulses are bolts)
+    const fan = l.look === 'beam.sweepingLaser';
+    const wk = (spec === 'focus' ? 0.85 : spec === 'sweep' ? (fan ? 0.6 : 1.35) : spec === 'pulse' ? 0.35 : 1) * Math.min(1.3, pw) / pw;
+    if (spec === 'focus') tint = TINTS.focus;
+    const w = S * (Math.max(0.03, l.width * 0.5) + 0.06 * power) * fl * wk * pw;
+    if (!this.low) { g.globalAlpha = (0.28 + 0.15 * power) * (spec === 'pulse' ? 0.4 : 1); g.strokeStyle = tint.deep; g.lineWidth = w * 4.2; line(g, X0, Y0, X1, Y1); }
+    g.globalAlpha = spec === 'pulse' ? 0.4 : 0.9; g.strokeStyle = tint.main; g.lineWidth = w * 1.7; line(g, X0, Y0, X1, Y1);
+    g.globalAlpha = 1; g.strokeStyle = tint.core; g.lineWidth = Math.max(1, w * (spec === 'focus' ? 0.95 : 0.7)); line(g, X0, Y0, X1, Y1);
+    if (spec === 'focus' && power > 0.2) {
+      for (let k = 0; k < 2; k++) {
+        const q = (now * 1.6 + k * 0.5) % 1;
+        g.globalAlpha = (1 - q) * power * 0.9; g.strokeStyle = tint.main; g.lineWidth = Math.max(1, S * 0.02);
+        g.beginPath(); g.ellipse(X1, Y1, S * (0.12 + 0.35 * q), S * (0.08 + 0.25 * q), 0, 0, TAU); g.stroke();
+      }
+    }
     // energy running down the beam
     if (!this.low) {
       g.globalAlpha = 0.55; g.strokeStyle = tint2 !== tint ? tint2.main : tint.core; g.lineWidth = Math.max(1, w * 1.1);
@@ -996,18 +1165,19 @@ export class View implements Cam {
 
   private drawBars(g: CanvasRenderingContext2D): void {
     const S = this.S;
-    // a crowd: thinner bars, and one bar per small cell of the board (the most hurt wins), so a packed lane
-    // shows a readable row of bars instead of a green smear
-    const crowd = this.crowd > 90;
-    const bh = crowd ? Math.max(2, Math.round(S * 0.035)) : Math.max(3, Math.round(S * 0.055));
-    if (crowd) this.markBarCells();
+    // bars only on damaged enemies, thin. In a crowd (more than 40 alive): elites, champions and the boss, and of
+    // the ordinary ones only the 6 most advanced (the ones about to reach the gate), never a striped block.
+    const crowd = this.crowd > 40;
+    const bh = Math.max(2, Math.round(S * 0.042));
+    if (crowd) this.markFront();
     for (const e of this.fight.enemies) {
       if (!e.alive) continue;
       const boss = e.rank === 'boss', champ = e.rank === 'champion';
-      const hurt = e.hp < e.maxHp - 1e-6;
+      const hurt = e.hp < e.maxHp - 1e-6 || (e.maxShield > 0 && e.shield < e.maxShield);
       const icons = e.status & (ST_EXPOSED | ST_SHREDDED);
-      if (!hurt && !boss && !champ && !(e.maxShield > 0 && e.shield < e.maxShield) && !icons) continue;
-      if (crowd && !boss && !champ && this.barOwner[this.barCell(e)] !== e.id) continue;
+      if (!hurt && !boss && !champ) continue;
+      if (crowd && e.rank === 'normal' && !this.isFront(e.id)) continue;
+      if (!hurt && !icons && !boss && !champ) continue;
       const u = this.unitGfx(e.kind);
       const X = this.ox + e.x * S, Y = this.oy + e.y * S;
       const w = Math.round(S * (boss ? 1.3 : champ ? 0.9 : e.rank === 'elite' ? 0.6 : 0.48));
@@ -1070,27 +1240,26 @@ export class View implements Cam {
 
   /** Alive enemies this frame. */
   crowd = 0;
-  private barBest = new Float32Array(64 * 64);
-  private barOwner = new Int32Array(64 * 64);
-  private barCell(e: EnemyView): number {
-    const cx = Math.max(0, Math.min(63, Math.floor(e.x / 0.42))), cy = Math.max(0, Math.min(63, Math.floor((e.y + 1) / 0.3)));
-    return cy * 64 + cx;
-  }
-  private markBarCells(): void {
-    this.barBest.fill(2); this.barOwner.fill(-1);
+  private frontId = new Int32Array(6);
+  private frontD = new Float32Array(6);
+  /** The 6 most advanced damaged ordinary enemies (partial selection, no sort, no allocation). */
+  private markFront(): void {
+    this.frontId.fill(-1); this.frontD.fill(-1);
     for (const e of this.fight.enemies) {
-      if (!e.alive || e.hp >= e.maxHp) continue;
-      const k = this.barCell(e), q = e.hp / e.maxHp;
-      if (q < this.barBest[k]) { this.barBest[k] = q; this.barOwner[k] = e.id; }
+      if (!e.alive || e.rank !== 'normal' || e.hp >= e.maxHp) continue;
+      let k = -1, lo = Infinity;
+      for (let i = 0; i < 6; i++) if (this.frontD[i] < lo) { lo = this.frontD[i]; k = i; }
+      if (e.d > lo) { this.frontD[k] = e.d; this.frontId[k] = e.id; }
     }
   }
+  private isFront(id: number): boolean { for (let i = 0; i < 6; i++) if (this.frontId[i] === id) return true; return false; }
 
   private badgeFont = '';
   private badgeS = 0;
 
   private drawTowerHud(g: CanvasRenderingContext2D, sp: Sprites): void {
     const S = this.S, now = this.now;
-    if (this.badgeS !== S) { this.badgeS = S; this.badgeFont = `700 ${Math.round(S * 0.17)}px 'Chakra Petch', ui-rounded, system-ui, sans-serif`; }
+    if (this.badgeS !== S) { this.badgeS = S; this.badgeFont = `700 ${Math.max(11, Math.round(S * 0.22))}px 'Chakra Petch', ui-rounded, system-ui, sans-serif`; }
     for (const t of this.fight.towers) {
       const v = this.tvs.get(t.id);
       if (!v || !v.look) continue;
@@ -1132,21 +1301,24 @@ export class View implements Cam {
           g.fillStyle = i < t.pips ? '#FFD45A' : '#3A4452'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
         }
       }
-      // level badge
-      const bx = Math.round(gx + S * 0.3), by = Math.round(gy + S * 0.24), br = Math.round(S * 0.135);
-      g.fillStyle = '#0A1220';
-      hexPath(g, bx, by, br + 1.5); g.fill();
-      g.fillStyle = '#16243A'; hexPath(g, bx, by, br); g.fill();
-      g.strokeStyle = t.sheet.synergy ? '#FFD45A' : t.build.secondary ? '#C27CFF' : '#5CE8FF'; g.lineWidth = Math.max(1, Math.round(S * 0.018));
-      hexPath(g, bx, by, br); g.stroke();
-      g.font = this.badgeFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#EAF6FF';
-      g.fillText(LEVEL_TEXT[t.level] ?? String(t.level), bx, by + 1);
+      // level badge: a readable pill at the base's front right; rim cyan, purple with a secondary, gold with a hybrid keystone
+      const bh = Math.max(14, Math.round(S * 0.27));
+      const lv = LEVEL_TEXT[t.level] ?? String(t.level);
+      const bw = Math.round(bh * 0.55 + lv.length * bh * 0.5);
+      const bx = Math.round(gx + S * 0.3 * v.grow), by = Math.round(gy + S * 0.3);
+      const rim = t.sheet.synergy ? '#FFD45A' : t.build.secondary ? '#C27CFF' : '#5CE8FF';
+      g.fillStyle = '#04070D'; pill(g, bx - bw / 2 - 1.5, by - bh / 2 - 1.5, bw + 3, bh + 3); g.fill();
+      g.fillStyle = t.sheet.spec || t.sheet.synergy ? '#1C2E48' : '#132136'; pill(g, bx - bw / 2, by - bh / 2, bw, bh); g.fill();
+      g.strokeStyle = rim; g.lineWidth = Math.max(1.5, Math.round(S * 0.022));
+      pill(g, bx - bw / 2, by - bh / 2, bw, bh); g.stroke();
+      g.font = this.badgeFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#F2FAFF';
+      g.fillText(lv, bx, by + 1);
       if (t.pointsFree > 0) {
-        const px = bx + br * 0.85, py = by - br * 0.85, pr = Math.max(3, S * 0.045);
+        const px = bx + bw / 2, py = by - bh / 2, pr = Math.max(3.5, S * 0.06);
         const pul = 0.5 + 0.5 * Math.sin(now * 5 + t.id);
-        g.globalAlpha = 0.5 * pul; g.strokeStyle = '#FFD45A'; g.lineWidth = Math.max(1, S * 0.015);
-        g.beginPath(); g.arc(px, py, pr * (1.5 + pul * 0.6), 0, TAU); g.stroke();
-        g.globalAlpha = 1; g.fillStyle = '#3A2400'; g.beginPath(); g.arc(px, py, pr + 1, 0, TAU); g.fill();
+        g.globalAlpha = 0.6 * pul; g.strokeStyle = '#FFD45A'; g.lineWidth = Math.max(1.5, S * 0.018);
+        g.beginPath(); g.arc(px, py, pr * (1.4 + pul * 0.6), 0, TAU); g.stroke();
+        g.globalAlpha = 1; g.fillStyle = '#2A1A00'; g.beginPath(); g.arc(px, py, pr + 1.5, 0, TAU); g.fill();
         g.fillStyle = '#FFD45A'; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.fill();
       }
     }
@@ -1202,17 +1374,24 @@ export class View implements Cam {
     const W = this.W, H = this.H, e = Math.round(Math.min(W, H) * 0.14);
     if (!this.warnBand) {
       const c = makeCanvas(256, 256, true), q = c.getContext('2d')!;
-      const gr = q.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, 'rgba(255,30,20,1)'); gr.addColorStop(1, 'rgba(255,30,20,0)');
-      q.fillStyle = gr; q.fillRect(0, 0, 256, 64);
+      const band = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+        const gr = q.createLinearGradient(x0, y0, x1, y1);
+        gr.addColorStop(0, 'rgba(255,30,20,0.9)'); gr.addColorStop(0.35, 'rgba(255,30,20,0.35)'); gr.addColorStop(1, 'rgba(255,30,20,0)');
+        q.fillStyle = gr; q.fillRect(rx, ry, rw, rh);
+      };
+      band(0, 0, 0, 64, 0, 0, 256, 64);        // top: strong at the top edge
+      band(0, 128, 0, 64, 0, 64, 256, 64);     // bottom: strong at the bottom edge
+      band(0, 0, 64, 0, 0, 128, 64, 128);      // left: strong at the left edge
+      band(128, 0, 64, 0, 64, 128, 64, 128);   // right: strong at the right edge
       this.warnBand = c;
     }
     const b = this.warnBand;
     g.globalAlpha = f;
+    // top and bottom: the band as baked (opaque edge at y = 0); left and right: from the band's side copy
     g.drawImage(b, 0, 0, 256, 64, 0, 0, W, e);
-    g.save(); g.translate(0, H); g.scale(1, -1); g.drawImage(b, 0, 0, 256, 64, 0, 0, W, e); g.restore();
-    g.save(); g.rotate(-Math.PI / 2); g.scale(-1, 1); g.drawImage(b, 0, 0, 256, 64, 0, 0, H, e); g.restore();
-    g.save(); g.translate(W, 0); g.rotate(Math.PI / 2); g.drawImage(b, 0, 0, 256, 64, 0, 0, H, e); g.restore();
+    g.drawImage(b, 0, 64, 256, 64, 0, H - e, W, e);
+    g.drawImage(b, 0, 128, 64, 128, 0, 0, e, H);
+    g.drawImage(b, 64, 128, 64, 128, W - e, 0, e, H);
     g.globalAlpha = 1;
   }
   private warnBand: HTMLCanvasElement | null = null;
@@ -1246,8 +1425,9 @@ function line(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y
   g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
 }
 
-function hexPath(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  g.beginPath();
-  for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; if (i === 0) g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); else g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
-  g.closePath();
+function pill(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const r = h / 2;
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+  g.lineTo(x + r, y + h); g.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5); g.closePath();
 }
+

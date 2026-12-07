@@ -8,11 +8,11 @@ import type { NodeId, TowerBuild, WeaponId } from '../contract';
 import { RULES } from '../data';
 import { offer, secondaryOptions, sheet, treeNodes, treesOf } from '../model';
 import { IcCross, IcStar, pathNameOf, wname } from './common';
-import { guardTaps } from './board';
 import { ui } from './sound';
 import { node as nodeDef } from '../model';
 import { OfferView } from './offer';
-import { bump, run, rev, screensOpen, selected, settings, userPaused } from './store';
+import { bump, cancelPlacing, markSpent, quick, run, rev, screensOpen, selected, syncPause } from './store';
+import type { TrainOffer } from '../ui/host';
 
 export interface TowerHost {
   build: () => TowerBuild;
@@ -23,19 +23,23 @@ export interface TowerHost {
   setLevel: ((level: number) => void) | null;
   name: () => string;
   onClose(): void;
+  buyMany?(id: NodeId, ranks: number): string | null;
+  train?: () => TrainOffer | null;
 }
 type ScreensComp = (p: { host: TowerHost; start?: 'tower' | 'trees' }) => JSX.Element | null;
 const mods = import.meta.glob('../ui/host.tsx', { eager: true }) as Record<string, { TowerScreens?: ScreensComp }>;
 const Real: ScreensComp | null = Object.values(mods)[0]?.TowerScreens ?? null;
 export const realScreens = Real !== null;
 
-/** Opens the screens for a tower; pauses the fight unless the setting keeps it live. */
+/** Opens the screens for a tower; pauses the fight unless the setting keeps it live. Placing ends, a sheet closes. */
 export function openScreens(tower: number, start: 'tower' | 'trees' = 'tower'): void {
   const r = run;
   if (!r) return;
+  cancelPlacing();
+  quick.value = null;
   screensOpen.value = { tower, start };
   ui('open');
-  if (!settings.value.liveScreens) r.fight.setPaused(true);
+  syncPause();
   bump();
 }
 export function closeScreens(): void {
@@ -43,9 +47,8 @@ export function closeScreens(): void {
   const s = screensOpen.value;
   screensOpen.value = null;
   ui('close');
-  if (r && !userPaused.value && !r.fight.over) r.fight.setPaused(false);
+  syncPause();
   if (s && r?.fight.tower(s.tower)) selected.value = s.tower;
-  guardTaps();
   bump();
 }
 
@@ -63,8 +66,43 @@ function makeHost(id: number): TowerHost {
     xp: () => { void rev.value; const t = f.tower(id); return t && t.xpNext > 0 ? { now: Math.floor(t.xp), next: t.xpNext } : null; },
     buy: (node) => {
       const x = f.buy(id, node); bump();
-      if (x.ok) { r.lastBought.set(id, node); ui(isKeystone(node) ? 'keystone' : 'buy'); } else ui('deny');
+      if (x.ok) { r.lastBought.set(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy'); } else ui('deny');
       return res(x);
+    },
+    // several ranks of one node: the fight's buy once per rank, stopping at the first refusal (what could be
+    // bought stays bought: null, as the screens expect); one sound for the whole purchase
+    buyMany: (node, ranks) => {
+      let got = 0, why: string | null = null;
+      for (let i = 0; i < ranks; i++) {
+        const x = f.buy(id, node);
+        if (!x.ok) { why = res(x); break; }
+        got++;
+      }
+      bump();
+      if (got === 0) { ui('deny'); return why ?? 'Not possible now.'; }
+      r.lastBought.set(id, node); markSpent(); ui(isKeystone(node) ? 'keystone' : 'buy');
+      return null;
+    },
+    // gold buys levels through the fight's own train command; read during render (rev), fresh each time
+    train: () => {
+      void rev.value;
+      const t = f.tower(id);
+      if (!t || f.over) return null;
+      const q1 = f.trainQuote(id, 1);
+      const qm = f.trainQuote(id, 'max');
+      if (t.level >= RULES.levelCap) return null; // the highest level: nothing to train
+      const levels = qm.levels;
+      const pay = (n: number | 'max'): string | null => {
+        const x = f.train(id, n); bump();
+        if (!x.ok) { ui('deny'); return res(x); }
+        ui('buy');
+        return null;
+      };
+      return {
+        gold: Math.floor(f.gold), cost: q1.cost, levels, costAll: levels > 0 ? qm.cost : 0,
+        one: () => pay(1),
+        all: () => (levels > 0 ? pay('max') : qm.reason || 'Not enough gold.'),
+      };
     },
     pickSecondary: (s) => { const x = f.pickSecondary(id, s); bump(); ui(x.ok ? 'secondary' : 'deny'); return res(x); },
     reset: () => { const x = f.respec(id); bump(); if (x.ok) r.lastBought.delete(id); return res(x); },

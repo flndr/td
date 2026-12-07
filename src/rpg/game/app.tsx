@@ -6,7 +6,8 @@ import { WEAPON_IDS } from '../contract';
 import { Portrait } from '../ui/portrait';
 import { Board } from './board';
 import { SettingsCard, SoundSwitch } from './overlays';
-import { continueRun, hasSave, newRun, runId, savedSummary, screen, settings, toTitle } from './store';
+import { continueRun, hasSave, newRun, records, runId, savedSummary, screen, settings, toTitle, type RunRecord } from './store';
+import { clock, wname } from './common';
 import { watchSize } from './measure';
 
 export function App(): JSX.Element {
@@ -37,6 +38,7 @@ function Title(): JSX.Element {
       </div>
       <h1 class="rg-logo">Age of Defense</h1>
       <p class="rg-title-sub">Tower RPG</p>
+      <Records />
       <div class="rg-title-btns">
         {hasSave.value && (
           <button type="button" class="rg-btn rg-gold rg-wide rg-big" onClick={() => continueRun()}>
@@ -52,6 +54,27 @@ function Title(): JSX.Element {
         </div>
       </div>
       {set && <SettingsCard s={settings.value} onClose={() => setSet(false)} />}
+    </div>
+  );
+}
+
+const day = (at: number): string => {
+  try { return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch { return ''; }
+};
+
+/** The best wave (with its date and best tower) and the last three runs: the only things kept between runs. */
+function Records(): JSX.Element | null {
+  const { best, last } = records.value;
+  if (!best) return null;
+  const line = (r: RunRecord) => `Wave ${r.wave} · ${clock(r.time)} · ${r.towers} ${r.towers === 1 ? 'tower' : 'towers'} · ${day(r.at)}`;
+  return (
+    <div class="rg-records">
+      <p class="rg-best"><b>Best: wave {best.wave}</b><span>{day(best.at)}{best.best ? ` · ${wname(best.best.weapon)} Lv ${best.best.level}` : ''}</span></p>
+      {last.length > 0 && (
+        <ul class="rg-last" aria-label="Last runs">
+          {last.map((r, i) => <li key={i}>{line(r)}{r.at === best.at ? ' · best' : ''}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

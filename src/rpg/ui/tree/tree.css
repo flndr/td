@@ -28,6 +28,8 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background:
     radial-gradient(ellipse at 50% 0%, rgba(63, 211, 255, 0.10), transparent 60%),
     linear-gradient(180deg, #0a1426, #060c18);
@@ -39,8 +41,9 @@
 .rt-t-x.rt-tree { background: radial-gradient(ellipse at 50% 0%, rgba(245, 192, 76, 0.10), transparent 60%), linear-gradient(180deg, #0f1424, #070b17); }
 
 .rt-vp {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   touch-action: none;
   cursor: grab;
@@ -207,9 +210,9 @@
 }
 
 .rt-label {
-  transform: translate(calc(var(--x) * var(--s) * 1px + var(--tx) * 1px), calc(var(--y) * var(--s) * 1px + var(--ty) * 1px)) translate(-50%, 9px);
+  transform: translate(calc(var(--x) * var(--s) * 1px + var(--tx) * 1px), calc(var(--y) * var(--s) * 1px + var(--ty) * 1px)) translate(-50%, 3px);
   width: calc(var(--w) * var(--s) * 1px);
-  min-width: 68px;
+  min-width: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -220,7 +223,6 @@
   line-height: 1.15;
   text-shadow: 0 1px 2px #000, 0 0 6px #000;
 }
-.rt-label-rk { transform: translate(calc(var(--x) * var(--s) * 1px + var(--tx) * 1px), calc(var(--y) * var(--s) * 1px + var(--ty) * 1px)) translate(-50%, 17px); }
 .rt-label-name { font-weight: 650; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .rt-lb-locked .rt-label-name, .rt-lb-excluded .rt-label-name { color: #8a97ad; }
 .rt-lb-excluded .rt-label-name { text-decoration: line-through; }
@@ -505,3 +507,20 @@
 .rt-chain .rt-note { font-weight: 500; margin-left: 4px; }
 .rt-note-line { margin: 0; padding: 7px 10px; border-radius: 9px; font-size: 13px; line-height: 1.3; background: rgba(47, 224, 255, 0.08); border: 1px solid rgba(47, 224, 255, 0.35); color: #e8f7ff; }
 .rt-note-line.rt-note-bad { background: rgba(255, 138, 153, 0.1); border-color: #ff8a99; color: #ffe1e5; }
+
+/* round 4 (the app's author): rank pill and cost badge sit OUTSIDE the node, to its right (never over its icon);
+   the name under every node, one or two lines (layout.ts decides by the room a row has); controls in a strip */
+.rt-tree .rt-rank { left: calc(100% - 0.3em); bottom: -2px; right: auto; transform: none; }
+.rt-tree .rt-badge { left: calc(100% - 0.35em); right: auto; top: 0; height: 1.45em; min-width: 1.45em; }
+.rt-label { font-size: clamp(11px, calc(11.5px * var(--s)), 15px); line-height: 14px; }
+.rt-l1 .rt-label-name { -webkit-line-clamp: 1; line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; max-width: 100%; }
+.rt-l2 .rt-label-name { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.rt-strip {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #22324f; background: linear-gradient(180deg, rgba(10, 18, 34, 0.98), #070d1a);
+}
+.rt-strip-start { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.rt-pct { margin-top: 6px !important; color: #cfdaea; }
+.rt-related { margin-top: 6px; }
+.rt-rel-line { font-size: 13px; color: var(--rt-dim); }
+.rt-rel-line b { color: var(--rt-ink); }

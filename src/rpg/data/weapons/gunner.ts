@@ -31,7 +31,7 @@ const STATS: StatDef[] = [
   { id: 'gunner.staggerTime', label: 'Stun', unit: 's', digits: 1, base: 0.3, conditional: true },
   { id: 'gunner.shred', label: 'Armour shred per hit', unit: '%', base: 2, conditional: true, min: 0, max: 100 },
   { id: 'gunner.shredMax', label: 'Armour shred at most', unit: '%', base: 30, conditional: true, max: 100 },
-  { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 3, lowerIsBetter: true, conditional: true, min: 2, integer: true },
+  { id: 'gunner.weakEvery', label: 'Hits per weak-point crit', base: 6, lowerIsBetter: true, conditional: true, min: 2, integer: true },
   { id: 'gunner.priority', label: 'Damage to the strongest', unit: '%', base: 40, conditional: true },
   { id: 'gunner.spinGrace', label: 'Spin kept without a target', unit: 's', digits: 1, base: 1, min: 0, conditional: true },
   { id: 'gunner.shredTime', label: 'Armour shred duration', unit: 's', digits: 1, base: 3, min: 0, conditional: true },
@@ -102,14 +102,14 @@ const PRIMARY: NodeDef[] = [
   {
     // The owner's mock-up node: three ranks, +15% each.
     id: 'p:gunner/fire-rate', kind: 'attribute', name: 'Fire Rate', glyph: 'rate', path: 'rapid', col: 0, row: 1,
-    ranks: ranks(3, (r) => ({ text: `Fire rate +${25 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 25 * r }] })),
+    ranks: ranks(3, (r) => ({ text: `Fire rate +${15 * r}%`, mods: [{ stat: 'rate', op: 'pct', value: 15 * r }] })),
     cost: [1, 1, 1], requires: [{ node: ROOT }],
   },
   {
     id: 'p:gunner/spin-up', kind: 'mechanic', name: 'Spin-Up', glyph: 'spin', path: 'rapid', col: 1, row: 2,
     ranks: ranks(2, (r) => ({
-      text: `While it fires without a pause, fire rate climbs over 3 s to +${50 * r}%`,
-      mods: [{ stat: 'gunner.spinMax', op: 'add', value: 50 * r }],
+      text: `While it fires without a pause, fire rate climbs over 3 s to +${25 * r}%`,
+      mods: [{ stat: 'gunner.spinMax', op: 'add', value: 25 * r }],
     })),
     cost: [2, 2], requires: [{ node: 'p:gunner/fire-rate' }], grants: ['gunner.spinUp'],
   },
@@ -134,16 +134,16 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/gatling', kind: 'keystone', name: 'Gatling', glyph: 'spin', path: 'rapid', col: 0.5, row: 6,
     ranks: [{
-      text: 'Six rotating barrels that start slow and climb. Fire rate x0.6, damage x4.5. Spin-up climbs 250 points higher (+250% even without Spin-Up)',
+      text: 'Six rotating barrels. Fire rate +50%, damage x3.5. Spin-up climbs 50 points higher (+50% even without Spin-Up)',
       mods: [
-        { stat: 'rate', op: 'mul', value: 0.6 },
-        { stat: 'damage', op: 'mul', value: 4.5 },
-        { stat: 'gunner.spinMax', op: 'add', value: 250 },
+        { stat: 'rate', op: 'mul', value: 1.5 },
+        { stat: 'damage', op: 'mul', value: 3.5 },
+        { stat: 'gunner.spinMax', op: 'add', value: 50 },
       ],
     }],
     cost: [5], requires: [{ tree: 'p:gunner', path: 'rapid', points: 7 }, { level: KEYSTONE_LEVEL }],
     exclusive: 'p:gunner/spec', grants: ['gunner.spinUp'],
-    tradeoff: 'Cold barrels fire 40% slower: after every pause the Gatling needs its spin-up time to reach full fire, so gaps between enemies and short fights cost it most of its power.',
+    tradeoff: 'Full fire needs spun-up barrels: after every pause the Gatling climbs again, and past the fire-rate cap (40 a second) more speed is wasted. Its bullets stay light: armour cuts a larger share of each than of an Autocannon shell.',
   },
 
   /* ---------- Heavy Fire: calibre, armour, stun ---------- */
@@ -202,8 +202,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/weak-point', kind: 'mechanic', name: 'Weak Point', glyph: 'target', path: 'precision', col: 5, row: 3,
     ranks: [
-      { text: 'Every 3rd hit on the same enemy is a critical hit' },
-      { text: 'Every 2nd hit on the same enemy is a critical hit', mods: [{ stat: 'gunner.weakEvery', op: 'add', value: -1 }] },
+      { text: 'Every 6th hit on the same enemy is a critical hit' },
+      { text: 'Every 4th hit on the same enemy is a critical hit', mods: [{ stat: 'gunner.weakEvery', op: 'add', value: -2 }] },
     ],
     cost: [2, 2], requires: [{ node: 'p:gunner/extended-barrel' }], grants: ['gunner.weakPoint'],
   },
@@ -223,10 +223,10 @@ const PRIMARY: NodeDef[] = [
   {
     id: 'p:gunner/sniper', kind: 'keystone', name: 'Sniper', glyph: 'target', path: 'precision', col: 4.5, row: 6,
     ranks: [{
-      text: 'Long precision barrel. Range +60%, damage x12, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
+      text: 'Long precision barrel. Range +60%, damage x15, fire rate -70%. Crit chance +10%, crit damage +1x. The first shot at each new target is a critical hit',
       mods: [
         { stat: 'range', op: 'mul', value: 1.6 },
-        { stat: 'damage', op: 'mul', value: 12 },
+        { stat: 'damage', op: 'mul', value: 15 },
         { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'crit', op: 'add', value: 10 },
         { stat: 'critMult', op: 'add', value: 1 },

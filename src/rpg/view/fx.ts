@@ -111,7 +111,8 @@ export class Fx {
         const q = easeOut(a);
         const rr = it.r * S * (0.15 + 0.85 * q);
         g.globalAlpha = (1 - a) * 0.95;
-        g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.05 * (1 - a));
+        if (it.big) { gput(g, c, sp.halo[it.tint.g], X, Y, rr * 1.1); }
+        g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * (it.big ? 0.14 : 0.05) * (1 - a));
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         if (c.low || this.counts[FX_RING] > 8) continue;
         g.globalAlpha = (1 - a) * 0.6; g.strokeStyle = it.tint2.core; g.lineWidth = Math.max(1, S * 0.012);
@@ -132,11 +133,12 @@ export class Fx {
         g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         gput(g, c, sp.halo[it.tint.g], X, Y, rr * 1.3);
       } else if (it.type === FX_LEVEL) {
+        const big = it.r > 0 ? it.r : 1;
         for (let k = 0; k < 2; k++) {
-          const q = Math.min(1, Math.max(0, a * 1.6 - k * 0.25));
+          const q = Math.min(1, Math.max(0, a * 1.4 - k * 0.22));
           if (q <= 0 || q >= 1) continue;
-          const rr = S * (0.3 + 0.55 * easeOut(q));
-          g.globalAlpha = (1 - q) * 0.9; g.strokeStyle = TINTS.gold.main; g.lineWidth = Math.max(1.5, S * 0.035 * (1 - q));
+          const rr = S * (0.3 + 0.6 * big * easeOut(q));
+          g.globalAlpha = (1 - q) * 0.95; g.strokeStyle = k ? it.tint.core : it.tint.main; g.lineWidth = Math.max(2, S * 0.05 * (1 - q));
           g.beginPath(); g.ellipse(X, Y, rr, rr, 0, 0, TAU); g.stroke();
         }
       }
@@ -176,7 +178,7 @@ export class Fx {
         case FX_RAIL: case FX_LINE: {
           const X1 = c.ox + it.x1 * S, Y1 = c.oy + (it.y1 - it.z1) * S;
           const w = it.w * S;
-          const coreA = Math.max(0, 1 - age / (it.life * 0.35));
+          const coreA = Math.max(0, 1 - age / (it.life * (it.n === 2 ? 0.7 : 0.35)));
           // glow
           if (!c.low) {
             g.globalAlpha = 0.45 * (1 - a);
@@ -190,6 +192,17 @@ export class Fx {
             g.globalAlpha = coreA;
             g.strokeStyle = it.tint.core; g.lineWidth = Math.max(1, w * 0.7);
             g.beginPath(); g.moveTo(X, Y); g.lineTo(X1, Y1); g.stroke();
+          }
+          if (it.n === 1) {
+            // Mass Driver: shock rings blown out along the slug's path
+            const dx = X1 - X, dy = Y1 - Y, L = Math.hypot(dx, dy);
+            const m = Math.min(14, Math.floor(L / (S * 0.8)));
+            g.globalAlpha = 0.8 * (1 - a); g.strokeStyle = it.tint.main; g.lineWidth = Math.max(1.5, S * 0.03 * (1 - a));
+            for (let k = 1; k <= m; k++) {
+              const q = k / (m + 1), rr = S * (0.1 + 0.42 * easeOut(Math.min(1, a * 1.6))) * (1 - q * 0.3);
+              g.beginPath(); g.ellipse(X + dx * q, Y + dy * q, rr, rr * 0.75, 0, 0, TAU); g.stroke();
+            }
+            gput(g, c, sp.glow[it.tint.g], X1, Y1, S * 0.7 * (1 - a));
           }
           if (it.type === FX_RAIL) {
             // an ion helix wound round the line, lingering after the core has gone
@@ -226,7 +239,7 @@ export class Fx {
           this.strokePts(g, n, it.tint.core, Math.max(1, w * 0.8), f);
           // a fork or two
           if (!boltLow) {
-            for (let k = 0; k < (it.big ? 2 : 1); k++) {
+            for (let k = 0; k < (it.big ? 2 : 1) + it.n * 2; k++) {
               const i0 = 2 + Math.floor(hash(it.seed + k * 7 + step) * Math.max(1, n - 4));
               const px = this.pts[i0 * 2], py = this.pts[i0 * 2 + 1];
               const ang = Math.atan2(Y1 - Y, X1 - X) + (hash(it.seed + k * 3 + step * 5) - 0.5) * 2.2;
@@ -274,13 +287,14 @@ export class Fx {
           break;
         }
         case FX_LEVEL: {
-          // a column of gold light through the tower and sparks rising
-          const f = a < 0.1 ? a / 0.1 : 1 - (a - 0.1) / 0.9;
-          const h = S * 2.2, w = S * 0.3 * (1 - a * 0.4);
+          // a short flash and a burst of light up through the tower (under the units: it never hides an enemy)
+          const f = a < 0.12 ? a / 0.12 : 1 - (a - 0.12) / 0.88;
+          const big = it.r > 0 ? it.r : 1;
+          const h = S * 1.5 * big, w = S * 0.28 * big * (1 - a * 0.4);
           const yb = c.oy + it.y * S;
-          g.globalAlpha = f;
-          g.drawImage(sp.column[TINTS.gold.g], 0, 0, 128, 96, X - w, yb - h, w * 2, h);
-          gput(g, c, sp.glow[TINTS.gold.g], X, yb - S * 0.35, S * 0.9 * f);
+          g.globalAlpha = f * 0.9;
+          g.drawImage(sp.column[it.tint.g], 0, 0, 128, 96, X - w, yb - h, w * 2, h);
+          gput(g, c, sp.glow[it.tint.g], X, yb - S * 0.3, S * 0.75 * big * f);
           break;
         }
         case FX_BUILD: {

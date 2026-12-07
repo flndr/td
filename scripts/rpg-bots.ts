@@ -19,8 +19,10 @@ import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
 import { createTestFight, type FightTest, type MechanicImpl, type TowerView } from '../src/rpg/sim';
 import { offer as modelOffer } from '../src/rpg/model';
+import { suggest } from '../src/rpg/game/suggest';
+import { WAVE_GAP as WAVE_GAP_S } from '../src/rpg/sim/rules';
 
-export type PointsPolicy = 'none' | 'specialist' | 'hybrid' | 'cheapest';
+export type PointsPolicy = 'none' | 'specialist' | 'hybrid' | 'cheapest' | 'suggest';
 export type PlacePolicy = 'best' | 'first';
 
 export interface BotPolicy {
@@ -40,10 +42,20 @@ export interface BotPolicy {
   train: number;
   /** Call the next wave as soon as the lane is empty. */
   callEarly: boolean;
+  /** Call the next wave whenever the call button pays gold and the wave before has finished spawning (its countdown
+   *  is in the last WAVE_GAP seconds), even with enemies still on the lane: about one wave per wave's spawning
+   *  time, the playtester's pace (22 waves in 4 minutes). */
+  callGreedy?: boolean;
   /** A fixed build for every tower (balance instrument, scripts/rpg-balance.ts): `strict` is bought in order, each
    *  item to its rank (`<node>@<rank>`, default all ranks; `secondary:<weapon>` picks the mastery), waiting for
    *  points rather than skipping; then `greedy` as the other policies do (the first item it can buy). */
   wish?: { secondary: WeaponId | null; strict: string[]; greedy: string[] };
+  /** Most towers on the board at a wave (default: as many as gold allows). */
+  towerCap?: (wave: number) => number;
+  /** Points are spent only at the start of every n-th wave (a player who looks at the tree now and then). */
+  spendEvery?: number;
+  /** Besides `train`: one level for the lowest tower at the start of every n-th wave, if the gold is there. */
+  trainEvery?: number;
 }
 
 /** The board when wave `wave` was sent. */
@@ -63,6 +75,9 @@ export interface WaveSample {
   engaged: number[];
   /** How far down the lane the front came during the wave before (0..1; 1 = it reached the gate). */
   front: number;
+  /** Direct DPS of the whole board (sheet) and of its best tower. */
+  dpsSum: number;
+  dpsMax: number;
 }
 
 export interface TowerLife { id: number; weapon: WeaponId; bornWave: number; extra: boolean }
@@ -200,8 +215,23 @@ export function spendWish(t: { build: { ranks: Record<string, number>; secondary
   }
 }
 
+const LAST = new Map<number, NodeId>();
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none' || t.pointsFree <= 0) return;
+  if (policy.points === 'suggest') {
+    // the game's suggestion (src/rpg/game/suggest.ts: never a keystone), and the keystone of its dominant path as
+    // soon as it opens (the playtester bought Mass Driver at level 13 that way)
+    const last = LAST.get(t.id);
+    for (let guard = 0; guard < 60 && t.pointsFree > 0; guard++) {
+      const b = { ...t.build, level: t.level };
+      const ks = PATHS[t.weapon].map((p) => `p:${t.weapon}/${p.keystone}`).find((id) => modelOffer(b, id).can);
+      if (ks && f.buy(t.id, ks).ok) continue;
+      const sg = suggest(b, LAST.get(t.id) ?? last, () => null);
+      if (!sg || !f.buy(t.id, sg.node.id).ok) break;
+      LAST.set(t.id, sg.node.id);
+    }
+    return;
+  }
   if (policy.wish) {
     spendWish(t, policy.wish, (id) => f.buy(t.id, id).ok, (w) => f.pickSecondary(t.id, w).ok, () => f.respec(t.id).ok);
     return;
@@ -297,6 +327,8 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
   let spentTowers = 0, spentTrain = 0;
   let lastWave = 0, lastEarned = 0, firstLeak = 0;
   let lateId = -1;
+  let loopWave = -1;
+  LAST.clear();
   const place = (w: WeaponId, extra: boolean): boolean => {
     const tile = (policy.place ?? 'best') === 'first' ? firstTile(f) : bestTile(f, w, cache);
     if (!tile) return false;
@@ -316,6 +348,8 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
       wave: f.wave, gate: f.gate, gold: Math.floor(f.gold), income: Math.round(f.stats.goldEarned - lastEarned),
       towerPrice: f.placeQuote().cost, trainLevel: Math.ceil(RULES.xpToNext(Math.min(39, avg)) * rate), towers: f.towers.length,
       levels, engaged: [...engaged], front: Math.round(front * 100) / 100,
+      dpsSum: Math.round(f.towers.reduce((a, t) => a + (t.sheet.stats.dps ?? 0), 0)),
+      dpsMax: Math.round(f.towers.reduce((a, t) => Math.max(a, t.sheet.stats.dps ?? 0), 0)),
     });
     lastEarned = f.stats.goldEarned;
     engaged.clear();
@@ -341,17 +375,27 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
     const q = f.placeQuote();
     const lowest = f.towers.reduce<TowerView | null>((m, t) => (!m || t.level < m.level ? t : m), null);
     const trainQ = policy.train > 0 && lowest && lowest.level < 40 ? f.trainQuote(lowest.id, 1) : null;
-    if (q.afford) {
+    const capped = policy.towerCap ? f.towers.length >= policy.towerCap(f.wave) : false;
+    const newWave = f.wave !== loopWave;
+    loopWave = f.wave;
+    if (newWave && policy.trainEvery && f.wave % policy.trainEvery === 0 && lowest && lowest.level < 40) {
+      const tq = f.trainQuote(lowest.id, 1);
+      if (tq.afford && f.train(lowest.id, 1).ok) spentTrain += tq.cost;
+    }
+    if (q.afford && !capped) {
       if (place(policy.weapons[next % policy.weapons.length], false)) { next++; spentTowers += q.cost; }
-    } else if (lowest && trainQ && trainQ.afford && spentTrain + trainQ.cost <= policy.train * (spentTowers + spentTrain + trainQ.cost)) {
+    } else if (capped && policy.train >= 1 && lowest && trainQ && trainQ.afford) {
+      if (f.train(lowest.id, 1).ok) spentTrain += trainQ.cost;
+    } else if (!(policy.towerCap && policy.train >= 1) && lowest && trainQ && trainQ.afford && spentTrain + trainQ.cost <= policy.train * (spentTowers + spentTrain + trainQ.cost)) {
       if (f.train(lowest.id, 1).ok) spentTrain += trainQ.cost;
     }
-    for (const t of f.towers) spendPoints(f, t, policy);
+    if (!policy.spendEvery || (newWave && f.wave % policy.spendEvery === 0)) for (const t of f.towers) spendPoints(f, t, policy);
     // the pace: the busiest tower (the one that fights all the time), by its level
     let top = 0;
     for (const t of f.towers) top = Math.max(top, t.level);
     for (let i = 0; i < 4; i++) if (!pace[i] && top >= (i + 1) * 10) pace[i] = f.wave;
     if (policy.callEarly && f.enemies.length === 0 && f.canCall) f.callWave();
+    else if (policy.callGreedy && f.callBonus.ok && f.callBonus.gold >= 1 && f.nextWaveIn <= WAVE_GAP_S) f.callWave();
   }
   sample();
   const bySource: Record<string, number> = {};
@@ -505,6 +549,13 @@ export const POLICIES: Record<string, Omit<BotPolicy, 'weapons'>> = {
   casual: { name: 'casual', points: 'cheapest', place: 'first', train: 0, callEarly: false },
   specialist: { name: 'specialist', points: 'specialist', train: 0.3, callEarly: false },
   hybrid: { name: 'hybrid', points: 'hybrid', train: 0.3, callEarly: false },
+  // the playtester (PLAYTEST_RPG_1.md, finding 1): 3 to 6 towers over the first 15 waves (then one more every 8
+  // waves), mixed weapons, points on the game's suggestion every 2nd wave, one trained level every 5th wave, gold
+  // otherwise left lying, the next wave called whenever the call button pays gold
+  human: { name: 'human', points: 'suggest', place: 'first', train: 0, callEarly: false, callGreedy: true, spendEvery: 2, trainEvery: 5,
+    towerCap: (w) => (w <= 15 ? Math.min(6, 3 + Math.floor(w / 5)) : 6 + Math.floor((w - 15) / 8)) },
+  // few tall towers: 3 towers, every coin into training them, a specialization keystone at 12
+  tall: { name: 'tall', points: 'specialist', train: 1, callEarly: false, towerCap: () => 3 },
 };
 
 /* ---------------------------------------------------------------- command line */

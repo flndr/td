@@ -426,8 +426,11 @@ icons need a new home first. Not deployed yet: it needs the owner's word.
 Later the same hour the owner dropped the s: the game is called **BFG**. The line under the name stays "big
 f***ing guns" as the owner wrote it.
 
-**A logo (open).** The owner sent a picture of a logo they like (steel letters, a gun firing above, the words on a
-plate). The lead's own attempt in that style (letters extruded and lit with three.js, the game's Heavy Artillery
-on top) did not please the owner and is not in the repository. Using the owner's picture itself waits for the
-owner's explicit word, because the rule so far was that the owner's pictures never go into the repository. Until
-then the name is set in type on the landing page and the title screen.
+**The logo.** The owner sent a picture of a logo (steel letters, a gun firing above, the words on a plate). The
+lead's own attempt in that style did not please the owner and is not in the repository. On the owner's word ("Use
+my picture") the owner's picture itself is the logo: `src/rpg/art/logo.webp`, the one exception to the rule that
+the owner's pictures do not go into the repository. It is kept on its black background with the edges faded to
+black, and the pages show it with `mix-blend-mode: screen`, which makes the black see-through (a version with
+stored transparency was three times as large). It is on the landing page, on the game's title screen (in place of
+the six portraits and the name set in type) and at the top of the README. The plate on it spells the phrase out,
+as the owner's picture has it.

@@ -37,7 +37,7 @@ export function loudness(x: Float32Array, sr: number, win = 0.1): number {
   return best > 0 ? 10 * Math.log10(best) - 0.691 : -200;
 }
 
-/** Spectral centroid from 2048-point frames (Hann), weighted by magnitude. */
+/** Spectral centroid from 2048-point frames (Hann), weighted by power (the dominant part of the sound). */
 export function centroid(x: Float32Array, sr: number): number {
   const N = 2048, re = new Float64Array(N), im = new Float64Array(N);
   let num = 0, den = 0;
@@ -49,7 +49,7 @@ export function centroid(x: Float32Array, sr: number): number {
     }
     fft(re, im);
     for (let k = 1; k < N / 2; k++) {
-      const m = Math.hypot(re[k], im[k]);
+      const m = re[k] * re[k] + im[k] * im[k];
       num += m * (k * sr) / N; den += m;
     }
   }

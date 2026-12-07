@@ -61,7 +61,7 @@ function plain() {
   // a support strut under the rails from the housing
   head.add(strut([0, 0.075, H.zf - 0.02], [0, gy - 0.115, z0 + 0.3], 0.016));
   const zb0 = H.zf + 0.29;
-  const hp = R.hardPoints({ ...baseHp(H, 0.15, -0.15), barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), cluster: true }] });
+  const hp = R.hardPoints({ ...baseHp(H, 0.15, -0.15), barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), kind: 'pair', w: P.W, h: P.hz(zb0) + 0.04 }] });
   const muzzles = [R.muzzle(head, ...P.muzzle)];
   return { head, muzzles, hp };
 }
@@ -96,7 +96,7 @@ function velocity() {
   head.add(R.onFace(R.strip(0.12, 0.016, 'orange'), [0, 0.18, cz - 0.066], [0, 0, -1]));
   head.add(R.bolts([-0.08, 0.105, cz - 0.066], [0.08, 0.105, cz - 0.066], 4, [0, 0, -1], 0.0065));
   const zb0 = 0.4;
-  const hp = R.hardPoints({ ...baseHp(H, 0.15, -0.28), barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), cluster: true }], back: [0, 0.15, cz] });
+  const hp = R.hardPoints({ ...baseHp(H, 0.15, -0.28), barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), kind: 'pair', w: P.W, h: P.hz(zb0) + 0.04 }], back: [0, 0.15, cz] });
   const muzzles = [R.muzzle(head, ...P.muzzle)];
   return { head, muzzles, hp };
 }
@@ -155,7 +155,7 @@ function mass() {
   const zb0 = z0 + 0.08;
   const hp = R.hardPoints({
     ...baseHp(H, 0.16, -0.22, [{ p: [bx + 0.055, 0.16, -0.12], n: [1, 0, 0] }, { p: [-bx - 0.055, 0.16, -0.12], n: [-1, 0, 0] }]),
-    barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), cluster: true }],
+    barrels: [{ x: 0, y: gy, z0: zb0, z1: z1 - P.mL - 0.01, r: reach(P, zb0), kind: 'pair', w: P.W, h: P.hz(zb0) + 0.04 }],
   });
   const muzzles = [R.muzzle(head, ...P.muzzle)];
   return { head, muzzles, hp };
@@ -202,8 +202,8 @@ function multi() {
   }
   head.add(strut([0, 0.075, H.zf - 0.02], [0, gy - 0.1, z0 + 0.3], 0.014));
   const hp = R.hardPoints({
-    ...baseHp(H, 0.15, -0.16),
-    barrels: pairs.map((p) => ({ x: p.muzzle[0], y: gy, z0: z0 + 0.2, z1: p.muzzle[2] - p.mL - 0.02, r: reach(p, z0 + 0.2), cluster: true })),
+    ...baseHp(H, 0.15, -0.16, [{ p: [H.w / 2 + 0.017, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.017, 0.15, -0.08], n: [-1, 0, 0] }]),
+    barrels: pairs.map((p) => ({ x: p.muzzle[0], y: gy, z0: z0 + 0.2, z1: p.muzzle[2] - p.mL - 0.02, r: reach(p, z0 + 0.2), kind: 'pair', w: p.W, h: p.hz(z0 + 0.2) + 0.04 })),
   });
   const muzzles = pairs.map((p) => R.muzzle(head, ...p.muzzle));
   return { head, muzzles, hp };

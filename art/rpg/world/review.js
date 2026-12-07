@@ -109,13 +109,13 @@ async function phone(which, boardSel = null) {
 }
 
 /** Every kind at all facings and frame 0 at phone scale (k = T / ppt) on the new board's ground colour. */
-async function unitSheet() {
+async function unitSheet(bg = '#34463a') {
   const A = WORLD_ART;
   const kinds = ['mite', 'runner', 'swarmling', 'brute', 'shield', 'splitter', 'healer', 'champion', 'boss'];
   const rowH = (kind) => kind === 'boss' ? 2.1 * T : kind === 'champion' ? 1.3 * T : kind === 'splitter' ? 1.0 * T : 0.8 * T;
   const Hs = kinds.reduce((s, k) => s + rowH(k) * (k === 'boss' || k === 'champion' ? 2 : 1), 0) + 40;
   const c = document.createElement('canvas'); c.width = W; c.height = Math.ceil(Hs);
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#34463a'; ctx.fillRect(0, 0, c.width, c.height);
+  const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   let y = 20;
   for (const kind of kinds) {
@@ -213,4 +213,16 @@ export async function reviewV2() {
     out['owner-board-dark-crop-top.png'] = crop(d, 300, ty, 870, 700).toDataURL('image/png');
   }
   return out;
+}
+
+/** Round 3: the live (dark) board with the gate and the breach, the army lit for it; 1:1 crops of both ends. */
+export async function reviewR3() {
+  const d = await phone('new');
+  return {
+    'r3-phone.png': d.toDataURL('image/png'),
+    'r3-crop-gate.png': crop(d, 120, BOARD_Y + 11.4 * T, 930, 3.6 * T).toDataURL('image/png'),
+    'r3-crop-entry.png': crop(d, 0, BOARD_Y, 760, 3.4 * T).toDataURL('image/png'),
+    'r3-crop-middle.png': crop(d, 0, BOARD_Y + 4.7 * T, 640, 760).toDataURL('image/png'),
+    'r3-units.png': (await unitSheet('#22262b')).toDataURL('image/png'),
+  };
 }

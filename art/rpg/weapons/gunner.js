@@ -120,7 +120,7 @@ function heavy() {
   head.add(R.onFace(R.strip(0.1, 0.018, 'cyan'), [mx, my + 0.09, mz + 0.111], [0, 0, 1]));
   const muzzles = [R.muzzle(head, -sep, gy, z1 + 0.015), R.muzzle(head, sep, gy, z1 + 0.015)];
   const hp = R.hardPoints({
-    top: [[0.12, H.yt + 0.04, -0.06], [0.12, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,
+    top: [[0.15, H.yt + 0.04, -0.06], [0.15, H.yt + 0.04, -0.2]], roofY: H.yt + 0.04,   // both right of the magazine: front, then back
     sides: [{ p: [H.w / 2 + 0.005, 0.15, -0.08], n: [1, 0, 0] }, { p: [-H.w / 2 - 0.005, 0.15, -0.08], n: [-1, 0, 0] }],
     barrels: [{ x: -sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }, { x: sep, y: gy, z0: z0 + 0.22, z1: z1 - 0.14, r }],
     back: [0, 0.15, H.zb],

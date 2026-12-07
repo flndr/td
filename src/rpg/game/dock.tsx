@@ -7,7 +7,7 @@ import type { TargetMode, TowerView } from '../sim';
 import { RULES } from '../data';
 import { Portrait } from '../ui/portrait';
 import { confirmGhost } from './board';
-import { IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
+import { IcCoin, IcCross, IcMove, IcNext, IcStar, IcTarget, IcTree, big, gold, pathNameOf, short, wname } from './common';
 import { openScreens } from './screens';
 import {
   boardFull, bump, done, ghostTile, mode, moveCommand, moveQuote, quick, rev, run, say, selected,
@@ -205,17 +205,17 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
           <>
             <button type="button" class={`rg-btn rg-act rg-act-train${full && q1.afford ? ' rg-gold' : ''}`} aria-disabled={!q1.afford}
               aria-label={`Train to level ${t.level + 1} for ${q1.cost} gold: one more point`} onClick={() => { done(f.train(t.id, 1)); }}>
-              <span class="rg-2l"><em>Train → Lv {t.level + 1}</em><b>{q1.cost ? `${short(q1.cost)}g · +1★` : '—'}</b></span>
+              <span class="rg-2l"><em>Train → Lv {t.level + 1}</em><b>{q1.cost ? <><IcCoin size={12} />{short(q1.cost)} · +1★</> : '—'}</b></span>
             </button>
             <button type="button" class="rg-btn rg-act" aria-disabled={qm.levels < 2}
               onClick={() => { if (qm.levels < 2) { say(qm.levels === 1 ? 'Gold for one level only: use Train +1.' : qm.reason, 'bad'); return; } done(f.train(t.id, 'max')); }}>
-              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? `+${qm.levels}★ · ${short(qm.cost)}g` : '—'}</b></span>
+              <span class="rg-2l"><em>Train max</em><b>{qm.levels >= 2 ? <>+{qm.levels}★ · <IcCoin size={12} />{short(qm.cost)}</> : '—'}</b></span>
             </button>
           </>
         )}
         {canMove && (
           <button type="button" class="rg-btn rg-act" onClick={() => { mode.value = { kind: 'move', tower: t.id }; ghostTile.value = null; bump(); }}>
-            <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? `${short(moveFee)}g` : ''}</b></span>
+            <IcMove size={16} /><span class="rg-2l"><em>Move</em><b>{moveFee !== null ? <><IcCoin size={12} />{short(moveFee)}</> : ''}</b></span>
           </button>
         )}
         <button type="button" class={`rg-btn rg-act${armed ? ' is-armed' : ''}`}
@@ -225,7 +225,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
             if (done(x) && x.ok) { say(`Sold for ${x.refund} gold`, 'info'); selected.value = null; r.lastBought.delete(t.id); }
             setSellArm(null);
           }}>
-          <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+{short(sell)}</b></span>
+          <span class="rg-2l"><em>{armed ? 'Sure? Sell' : 'Sell'}</em><b>+<IcCoin size={12} />{short(sell)}</b></span>
         </button>
       </ScrollRow>
     </section>

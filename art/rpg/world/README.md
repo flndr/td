@@ -150,3 +150,34 @@ glowing side vents. Kinds, sizes, windows, strides, facings and frame counts are
 
 Review: `bun art/rpg/world/bake.ts review --v2` writes `owner-board-dark-*.png` (phone, side by side with the
 garden board, 1:1 crops) and `v2-*.png` (the garden phone, crops and the unit sheet).
+
+## Round 3 (2026-12-07): the dark board is the game's board
+
+`WORLD_ART.board` is `WORLD_BOARD_DARK` (set by `data --board dark`, kept in `.cache/choice.json`).
+
+**The gate** is now a set piece across the bottom margin, x 2.95 to 6.05: a wide armoured plinth, two stepped
+octagonal bastions with cyan light columns and amber crown lamps, inner portal pillars and a lintel with dull
+hazard chevrons over the guideway, and the reactor core on top (an armoured ring standing on edge, facing the
+board, a bright cyan core, conduits down to the bastions). Its footprint stays in the margin (y > 14). The
+bastions are kept low (about 0.45 tile) so they do not rise over the buildable tiles of row 13 (2, 3, 5, 6, 7);
+only the core, which stands above the lane's exit column (x 4 to 5), rises higher, over the lower part of lane
+tile (4, 13). The renderer draws nothing on the gate itself (src/rpg/view/events.ts only pops a "+N gate"
+number at the lane's end, about (4.5, 13.8), which floats above everything).
+
+**The breach** at the entry: torn, bent frame posts of the blast gate in the barrier with smouldering edges and
+knocked-askew warning lamps, both door leaves blown inward onto the lane tile beside the guideway (low; never
+over the line the enemies walk), debris, and scorched, cracked ground with a dull ember glow fanning in.
+
+**Brightness:** all scenery tops are dark (plateDark, dark concrete 0x2c2e31), scenery exposure 0.42; only
+small cyan and amber lights are bright.
+
+**Units lit for the dark board** (bakeunits.js): exposure 0.62 -> 0.68 and a thin warm rim on the silhouette's
+upper edges (width 0.009 tile, strength 0.5, colour 255/176/150), so dark steel parts separate from the deck.
+
+**Note for the tower artist** (not done here: the tower kit is theirs): the towers read well on the dark board
+already; if they want the same separation, the same post-process in art/rpg/render.js with a cool rim
+(width 0.006 tile = 2 px at 312, strength 0.35, colour 170/210/230), exposure 0.62 -> 0.66, and the light strips
+a little hotter (GLOW_I orange 3.2 -> 3.8, cyan 3.0 -> 3.6, glow k 0.9 -> 1.1).
+
+Review: `bun art/rpg/world/bake.ts review --r3` writes r3-phone.png, r3-crop-gate.png, r3-crop-entry.png,
+r3-crop-middle.png, r3-units.png.

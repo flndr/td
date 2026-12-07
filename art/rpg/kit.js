@@ -234,16 +234,29 @@ export function boreCap(r, z, x = 0, y = 0) {
 // ---------------------------------------------------------------- hard points
 
 /**
- * Hard points: named mounting places a weapon head exposes for secondary-mastery hardware (all in the head's
- * local space, pivot at the origin, nose +Z). Every head returns them; every secondary builds from them only,
- * so one secondary module works on every head of every weapon.
- *   top:    [x, y, z] spots on the roof (at least two), where coils, emitters, cells stand
- *   sides:  [{ p: [x, y, z], n: [nx, 0, nz] }] side faces for side-mounted pods (left first, then right)
- *   barrels: [{ x, y, z0, z1, r }] the weapon's tubes (z0 at the mantlet, z1 at the muzzle), for energy bands
- *   back:   [x, y, z] the rear face centre (cables, tanks)
- *   roofY:  height of the roof surface
+ * Hard points: named mounting places a weapon head exposes for secondary-mastery hardware (head space: pivot at
+ * the origin, nose +Z, before SCALE). Every head returns them; every secondary builds from them only. Contract
+ * (README "Hard points"): top = two roof spots, left then right (front then back when both are on one side);
+ * sides = two side faces, the FREE side first; barrels = every launch axis { x, y, z0, z1, r, kind, dir?, w?, h? };
+ * back = rear face centre; roofY = roof height.
  */
 export function hardPoints(o) { return { top: [], sides: [], barrels: [], back: [0, 0.2, -0.2], roofY: 0.3, ...o }; }
+// The full contract (ordering, kinds, room each point guarantees) is in art/rpg/README.md, "Hard points";
+// art/rpg/lab.js hpcheck tests every head against it.
+
+/**
+ * A Group placed at a barrel hard point's start (x, y, z0) and turned so its +Z runs along the barrel (b.dir, a unit
+ * vector in head space; default +Z). Build barrel hardware inside it in barrel space: the axis is the local z axis
+ * from 0 to L = z1 - z0, centred on x = y = 0. Returns { g, L }.
+ */
+export function barrelFrame(b) {
+  const g = K.group();
+  g.position.set(b.x, b.y, b.z0);
+  if (b.dir) g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...b.dir).normalize());
+  return { g, L: b.z1 - b.z0 };
+}
+/** The kind of a barrel hard point: 'tube' (default), 'cluster', 'pair' or 'pod' (b.cluster: true means 'cluster'). */
+export function barrelKind(b) { return b.kind ?? (b.cluster ? 'cluster' : 'tube'); }
 
 /** Empty marker for a muzzle (where shots start). */
 export function muzzle(parent, x, y, z) { return K.muzzle(parent, x, y, z); }

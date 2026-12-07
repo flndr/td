@@ -68,3 +68,13 @@ export async function fingerprints({ weapons = null, secondaries = null } = {}) 
   }
   return out;
 }
+
+/** Everything the bake queue needs: registries (weapons with their heads, secondaries), pipeline versions and the
+ *  fingerprints of every piece. */
+export async function info() {
+  const T = await import('./tower.js?' + Date.now());
+  const B = await import('./board.js?' + Date.now()), P = await import('./portrait.js?' + Date.now());
+  const weapons = {};
+  for (const w of Object.keys(T.WEAPON_MODULES)) weapons[w] = Object.keys((await T.weaponModule(w)).HEADS);
+  return { json: JSON.stringify({ weapons, secondaries: Object.keys(T.SECONDARY_MODULES), boardVersion: B.BOARD_VERSION, portraitVersion: P.PORTRAIT_VERSION, fps: await fingerprints({}) }) };
+}

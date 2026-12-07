@@ -43,7 +43,7 @@ function plain() {
   for (const sx of [-1, 1]) head.add(cable([[sx * 0.12, 0.1, P.zb - 0.02], [sx * 0.2, 0.07, P.zb + 0.04], [sx * (P.W / 2 + 0.01), 0.08, -0.16]], 0.009, 2));
   const hp = R.hardPoints({
     top: [[-0.085, P.yt + 0.04, -0.17], [0.085, P.yt + 0.04, -0.17]], roofY: P.yt + 0.04,
-    sides: [{ p: [-(P.W / 2 + 0.005), 0.2, 0.05], n: [-1, 0, 0] }, { p: [P.W / 2 + 0.005, 0.2, 0.05], n: [1, 0, 0] }],
+    sides: [{ p: [-(P.W / 2 + 0.016), 0.2, 0.05], n: [-1, 0, 0] }, { p: [P.W / 2 + 0.016, 0.2, 0.05], n: [1, 0, 0] }],
     barrels,
     back: [0, 0.2, P.zb - 0.03],
   });
@@ -85,8 +85,9 @@ function swarm() {
       }
       inner.add(R.bolts([cx - bw * 0.3, cy + bh / 2 + 0.001, bz], [cx + bw * 0.3, cy + bh / 2 + 0.001, bz], 3, [0, 1, 0], 0.005)); }
     muzzles.push(R.muzzle(inner, cx, cy, P.zf + len + 0.01));
-    const c = tf([cx, cy, 0]);
-    barrels.push({ x: c[0], y: tf([cx, cy, P.zf])[1], z0: P.zf - 0.1, z1: P.zf + len, r: Math.hypot(faceW, H.h) / 2 + 0.012, cluster: true });
+    // the pod's launch axis, raised with the pods: starts at the face (minus 0.1) and runs along the tilt
+    const c = tf([cx, cy, P.zf - 0.1]);
+    barrels.push({ x: c[0], y: c[1], z0: c[2], z1: c[2] + len + 0.1, r: Math.hypot(faceW, H.h) / 2 + 0.012, kind: 'pod', dir: [0, Math.sin(tilt), Math.cos(tilt)], w: faceW + 0.03, h: H.h + 0.03 });
     // exhaust deflector under the rear grille
     inner.add(K.at(R.slab([[P.zb - 0.06, y0 + 0.01], [P.zb, y0 + 0.01], [P.zb, y0 + 0.07], [P.zb - 0.03, y0 + 0.07]], w * 0.7, M.plateDark, 0.006), cx, 0, 0));
     W = Math.abs(cx) + P.W / 2;
@@ -111,7 +112,7 @@ function swarm() {
   const xt = gap + w / 2 + 0.04;
   const hp = R.hardPoints({
     top: [tf([-xt, P.yt + 0.04, -0.15]), tf([xt, P.yt + 0.04, -0.15])], roofY: tf([0, P.yt + 0.04, -0.15])[1],
-    sides: [{ p: tf([-(W + 0.005), 0.2, 0.06]), n: [-1, 0, 0] }, { p: tf([W + 0.005, 0.2, 0.06]), n: [1, 0, 0] }],
+    sides: [{ p: tf([-(W + 0.045), 0.2, 0.06]), n: [-1, 0, 0] }, { p: tf([W + 0.045, 0.2, 0.06]), n: [1, 0, 0] }],
     barrels,
     back: tf([0, 0.24, P.zb - 0.03]),
   });

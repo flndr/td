@@ -257,7 +257,7 @@ function siege() {
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.22], [0.07, H.yt + 0.04, -0.22]], roofY: H.yt + 0.04,
     sides: [{ p: [-H.w / 2 - 0.005, 0.16, -0.12], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.16, -0.12], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zs + 0.1, z1: sc - 0.03, r: rt * 0.95 }],
+    barrels: [{ x: 0, y: gy, z0: sc + 0.05, z1: z1 - 0.1, r: rt }],   // the free run between the strut collar and the muzzle collar
     back: [0, 0.16, cz - 0.1],
   });
   return { head, muzzles, hp };

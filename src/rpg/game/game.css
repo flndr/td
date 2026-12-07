@@ -304,3 +304,4 @@ button.rg-toast { pointer-events: auto; min-height: 44px; }
 .rg-p-more.is-l .rg-ic { transform: scaleX(-1); }
 .rg-p-wrap.more-r .rg-p-more.is-r, .rg-p-wrap.more-l .rg-p-more.is-l { display: flex; }
 :where(.hs) .rg-act-train { min-width: 92px; }
+.rg-2l b .rg-ic { display: inline-block; vertical-align: -1px; margin-right: 2px; }

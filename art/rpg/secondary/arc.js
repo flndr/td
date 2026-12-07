@@ -65,20 +65,23 @@ export function build(hp) {
   if (tops.length === 2) g.add(bolt(tops[0], tops[1], 11, 0.04, 8));
   // energy bands on the barrels: a dark clamp with a glowing purple ring, two per barrel, and a muzzle ring
   for (const b of hp.barrels) {
-    const L = b.z1 - b.z0;
+    // built in the barrel's own frame (follows tilted barrels and pods): axis = local z from 0 to L
+    const { g: f, L } = R.barrelFrame(b);
+    const wide = R.barrelKind(b) !== 'tube';
     // one clamp collar with two glowing purple bands, and glowing purple lines along the barrel
-    const z = b.z0 + L * (b.cluster ? 0.3 : 0.25);
-    g.add(R.zRing(b.r + 0.01, 0.05, z, M.dark, b.x, b.y, 24, 0.006));
-    for (const dz of [0.008, 0.034]) { const ring = R.zRing(b.r + 0.013, 0.008, z + dz, R.lit('purple', 3.8), b.x, b.y, 24, 0.002); ring.userData.noShadow = true; g.add(ring); }
-    const nL = b.cluster ? 4 : 2;
+    const z = L * (wide ? 0.3 : 0.25);
+    f.add(R.zRing(b.r + 0.01, 0.05, z, M.dark, 0, 0, 24, 0.006));
+    for (const dz of [0.008, 0.034]) { const ring = R.zRing(b.r + 0.013, 0.008, z + dz, R.lit('purple', 3.8), 0, 0, 24, 0.002); ring.userData.noShadow = true; f.add(ring); }
+    const nL = wide ? 4 : 2;
     for (let i = 0; i < nL; i++) {
       const a = i / nL * Math.PI * 2 + Math.PI / 4;
       const rr = b.r + 0.003;
-      const line = R.zTube(0.0045, z + 0.06, b.z1 - 0.02, R.lit('purple', 3.6), b.x + Math.cos(a) * rr, b.y + Math.sin(a) * rr, 6);
-      line.userData.noShadow = true; g.add(line);
+      const line = R.zTube(0.0045, z + 0.06, L - 0.02, R.lit('purple', 3.6), Math.cos(a) * rr, Math.sin(a) * rr, 6);
+      line.userData.noShadow = true; f.add(line);
     }
-    const mz = R.zRing(b.r + 0.006, 0.01, b.z1 - 0.012, R.lit('purple', 4.2), b.x, b.y, 24, 0.002); mz.userData.noShadow = true;
-    g.add(mz);
+    const mz = R.zRing(b.r + 0.006, 0.01, L - 0.012, R.lit('purple', 4.2), 0, 0, 24, 0.002); mz.userData.noShadow = true;
+    f.add(mz);
+    g.add(f);
   }
   // capacitor pod on the left side
   const s = hp.sides[0];

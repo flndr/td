@@ -47,6 +47,12 @@ them). Plain drawing in this order is therefore correct in every facing; the ren
 tower. `src/rpg/art.ts` has `towerBoardArt(weapon, spec, secondary)` (what to load and draw),
 `drawTowerShadow`, `drawTower`, `towerFacing(dx, dy)` and `towerPortrait(weapon, spec, secondary)`.
 A secondary whose hardware is not drawn yet for that head draws the tower without it (never a missing tower).
+Portraits: each layer's manifest entry has `box` = `[x, y, w, h]`, the bounding box of what the layer draws
+(alpha above about 10 %, soft ground shadow included), and `towerPortrait()` returns `box`, the union over the
+layers it returns, so a screen can frame the tower tightly instead of showing the canvas's empty margins (scale
+the layers so that box fills the frame; never above 1:1 if sharpness matters). Portrait ground shadows are soft
+contact shading (blurred 18 px): a portrait has no ground to read a sharp shadow against, and a crisp shadow just
+outside a long barrel read as a fin under the muzzle.
 
 Drawing quality: the sprites are always reduced (4:1 at DPR 2). `drawTower` sets `imageSmoothingQuality = 'high'`;
 Chrome and Safari then filter properly. A renderer that draws many towers per frame may instead pre-scale each
@@ -131,8 +137,13 @@ Run from `/home/user/td`, **always behind the shared lock** (one bake at a time 
 | The shared base (board and portrait) | `... bun art/rpg/bake.ts base` |
 | Regenerate `src/rpg/art/manifest.ts` from the cached pieces | `bun art/rpg/bake.ts manifest` (no lock needed) |
 | Lab: one tower at one facing / the four heads with and without a secondary | `... bun art/rpg/bake.ts run /art/rpg/lab.js shot '{"spec":"rapid","secondary":"arc","facing":1}'`, `... lineup '{"weapon":"gunner","facing":4}'` (PNGs to the scratch folder `rpg-art/`) |
-| Review sheets from the baked images (no lock: no WebGL) | `bun art/rpg/bake.ts run /art/rpg/review.js all '{}'` -> `review-board-phone.png`, `review-facings.png`, `review-portraits.png`, `review-portrait-*.png` |
-| Review page in a browser | `bunx vite --port 8920 --strictPort`, open `http://localhost:8920/art/rpg/review.html` |
+| **Bake queue: everything missing or out of date**, in priority order, one piece at a time (each behind the lock) | `bun art/rpg/queue.ts --dry-run` (what it would do), `bun art/rpg/queue.ts [--weapons cannon,beam] [--secondaries field] [--only hardware] [--by kind] [--max 5]`; progress in `/tmp/claude-0/s/158573741181/scratchpad/rpg-art/queue.log`; stop with Ctrl-C or `kill`, start again any time |
+| Hard point check of every head (no lock: no rendering) | `bun art/rpg/bake.ts run /art/rpg/lab.js hpcheck '{}'` (must print only `ok`) |
+| All heads of all weapons with a secondary, one frame each | `... bun art/rpg/bake.ts run /art/rpg/lab.js hwgrid '{"secondary":"arc","facing":1}'` (and `"facing":9` for the other side) |
+| Fingerprints (prove a refactor changed no model) | `bun art/rpg/bake.ts run /art/rpg/lab.js fingerprint '{}'` before and after, compare |
+| **Owner pictures for any weapon** (no lock: drawn from the baked images) | `bun art/rpg/bake.ts run /art/rpg/review.js owner '{"weapon":"cannon"}' --out <dir>` -> `owner-head-<spec>[+<sec>].png` for every head plain and with each secondary that has art, `owner-facings-plain[+<sec>].png` (16 facings at 1:1), `owner-phone-dpr3.png`, `owner-phone-crop-1to1.png`; options `specs`, `secondaries`, `facings: [["heavy","arc"]]`, `phone: false`, `tight: false` |
+| Older contact sheets for any weapon | `bun art/rpg/bake.ts run /art/rpg/review.js all '{"weapon":"beam","secondary":"arc"}'` |
+| Review page in a browser | `bunx vite --port 8920 --strictPort`, open `http://localhost:8920/art/rpg/review.html?weapon=cannon&secondary=arc` |
 | Typecheck | `bunx tsc --noEmit` |
 
 `art/rpg/bake.ts` starts a fresh Chromium for every step (a lost WebGL context cannot spoil the next one),
@@ -141,7 +152,17 @@ with `FRAME ERROR` / `FAILED` lines when something is wrong: never ship such a b
 (no `Math.random`, no clock; use `K.rng(seed)`). Every piece writes its own cache file in `art/rpg/.cache/`,
 so re-baking one head replaces only that head's entry in the manifest.
 
-## 6. The kit (`art/rpg/kit.js`, `base.js`, `render.js`, `layers.js`)
+**What is up to date.** Every cached piece records the fingerprint of its model (`art/rpg/fingerprint.js`: world
+vertices and normals, materials with their pattern uniforms, shadow flags, muzzle markers) and the pipeline
+version it was baked with (`BOARD_VERSION` in `board.js`, `PORTRAIT_VERSION` in `portrait.js`). The queue bakes a
+piece when its image is missing, its fingerprint differs from the model's, or its version is older. So: moving
+code without changing a model re-bakes nothing; changing one head re-bakes that head, its hardware sets and its
+portraits; changing the base re-bakes everything (every layer is cut by the base); a change to the bake settings
+needs a version bump. Fingerprints round vertices to 1e-5 tile: building the same part in a different order can
+shift a vertex by float32 noise (1e-8 tile) and occasionally mark a piece changed; the re-bake is harmless.
+`queue.ts stamp` marks existing pieces current without baking; use it only when you know they match.
+
+## 6. The kit (`art/rpg/kit.js`, `parts.js`, `base.js`, `render.js`, `layers.js`)
 
 `import * as R from '../kit.js'` gives, on top of the shared kit (`R.K`, never edited):
 
@@ -162,13 +183,34 @@ so re-baking one head replaces only that head's entry in the manifest.
 - `R.hardPoints({ top, sides, barrels, back, roofY })`: the mounting places a head exposes (section 7).
 - `base.js`: `base()`, `PIVOT`, `COLLAR_R` (a head's yoke must stay inside the collar), `FOOT_R`.
 - `render.js`: `render()` = the kit's `renderSprite` plus a glow pass (bloom) for emissive parts.
-- Weapon helpers you may reuse from `weapons/gunner.js`: `yoke()` (the turning drum every head starts with),
-  `housing()` (layered armoured body: core, stepped roof, three-plate cheeks, cable runs, rear vents), `mantlet()`,
-  `rotary()` (barrel cluster with bolted clamps and a muzzle ring), `shroud()` (octagonal slotted barrel shroud),
-  `ammoDrum()`, `belt()` (ammunition belt along a curve), `fins()` (radial cooling fins), `brake()` (slotted
-  muzzle brake), `cable()` (insulated cable with clamps).
+- `R.noShadow(mesh)`: lights, emitters and glow strips cast no shadow. Palette colours also include
+  `R.LIGHT.arcWhite` (white-blue of electric arcs), `lensRim` / `lensCore` (the Beam's hot lens) and
+  `R.mats().accent` (painted orange warhead metal: a shaded colour, not a light).
+- `R.barrelFrame(b)` / `R.barrelKind(b)`: build barrel hardware in a barrel hard point's own frame (section 8a).
 
-## 7. Adding a weapon (Cannon, Missile Launcher, Railgun, Arc, Beam)
+**Shared weapon parts: `art/rpg/parts.js`** (`import * as P from '../parts.js'`). Everything the six weapon
+artists built that another head can use, moved here unchanged (the fingerprints of all 24 heads and their Arc
+sets are identical before and after the move). By use:
+
+| Use | Parts |
+|---|---|
+| bolts | `ringBolts` (on a ring's face, +Z or -Z), `rimBolts` (around a ring, outward) |
+| turned and tubular | `turned` (turned profile along z, every step a crisp edge), `zLathe` (smooth lathe along z), `zPrism` (n-sided armoured tube along z, flat facet on top), `zDrum` (n-sided disc along z), `flatUp(n)` (the rotation that lays an `R.drum` along z) |
+| housing | `yoke`, `housing`, `mantlet`, `breech` (chamfered rectangular collar), `emitterBlock`, `breechCap`, `pod` (armoured launcher box), `cradle` (trunnion cradle) |
+| barrels | `rotary`, `shroud`, `jacket`, `brake` (slotted muzzle brake), `litBand` (glowing band in a groove), `sleeveSpine`, `slots`, `heatSpine`, `focusRing`, `emitter` (glowing lens in an armoured iris), `rail` / `railPair` / `along` (rails that follow a taper) |
+| mechanics | `piston`, `recoilCylinder`, `strut`, `braceStrut`, `clamp`, `fins`, `finSet` |
+| feed and power | `ammoDrum`, `belt`, `shell`, `cable`, `coolant` (hose with couplings and glowing sleeves), `capCan`, `capBank`, `sideCaps`, `capBlock`, `capCellUp`, `capRod`, `powerBlock`, `insulatorZ`, `insulatorY` |
+| electric | `arcBolt(a, b, seed, amp, n, r, color, intensity)` (jagged filament; white-blue by default, `R.LIGHT.purple` for secondary hardware), `arcPair`, `prong` |
+| missiles | `missile`, `socket` (launch-tube socket), `honeycomb` (honeycomb launch face), `radar` (mast with phased array), `warheadMat` |
+
+Laying a drum along z: three.js applies Euler angles as Rx * Ry * Rz, so the spin about the drum's own axis must be
+the y term: `rotation.set(Math.PI / 2, Math.PI / n, 0)` (`P.flatUp(n)`). The old `(Math.PI / 2, 0, Math.PI / n)`
+tilts the axis by PI / n. `P.zDrum`, `P.jacket`, `P.insulatorZ` and `P.shroud` are correct; the Cannon's jacket
+and the Arc's insulator discs were approved and baked tilted and keep that look through `legacyTilt: true` in their
+weapon files until the owner decides (the Gunner's shroud is fixed).
+
+
+## 7. Adding a weapon
 
 1. Create `art/rpg/weapons/<weapon>.js` exporting `SCALE` (the Gunner uses 1.25: model at a comfortable
    size, tower.js scales head and hardware together) and `HEADS = { plain, <path id> x 3 }`, each
@@ -177,14 +219,16 @@ so re-baking one head replaces only that head's entry in the manifest.
      `yoke()` so the head sits in the collar the same way on every weapon. Keep the head's lowest parts above
      y = 0.05 outside the yoke radius so nothing cuts into the collar in any facing.
    - `muzzles`: `R.muzzle(head, x, y, z)` at each barrel or launch tube's end.
-   - `hp`: hard points (head space, before SCALE): `top` (two roof spots for coils, emitters, cells),
-     `sides` (left `-x` first: `{ p, n }`), `barrels` (`{ x, y, z0, z1, r, cluster? }` for every tube, a cluster
-     as one entry with its outer radius), `back`, `roofY`. Secondary hardware is built ONLY from these, so
-     one secondary module fits every head of every weapon.
+   - `hp`: hard points (head space, before SCALE), exactly as section 8a says (top spots left then right,
+     the free side first, every launch axis with its kind and, if tilted, its dir). Secondary hardware is built
+     ONLY from these, so one secondary module fits every head of every weapon. Run `lab.js hpcheck`.
+   Build from `art/rpg/parts.js` first (section 6): a part you write that another head could use goes into
+   parts.js too (prove with `lab.js fingerprint` that moving it changed nothing).
 2. List it in `WEAPON_MODULES` in `art/rpg/tower.js`.
 3. Iterate with `lab.js shot` / `lineup` at facings 1 (east-south-east, like the portrait), 4 (toward the
-   camera) and 12 (away); then bake with `weapon <id> --no-portraits`, look at the review sheets, then bake
-   with portraits.
+   camera) and 12 (away), and `lab.js hwgrid` with an existing secondary; then `bun art/rpg/queue.ts --weapons
+   <id>` bakes its heads, the hardware of every secondary on them and the portraits; make the owner pictures
+   with `review.js owner '{"weapon":"<id>"}'`.
 
 Silhouette rules: each weapon must be recognisable at k = 0.5 by its weapon geometry (the concept pictures:
 Cannon one fat short barrel with a big muzzle ring; Missile Launcher a box of 2 x 3 missile tubes with
@@ -195,11 +239,48 @@ not only details. Barrels may reach 0.55 to 0.68 tiles from the pivot before SCA
 longer than that and the tower covers its neighbours. Keep the base (do not model your own): it is the shared
 family piece.
 
+## 8a. Hard points (the contract between heads and secondary hardware)
+
+All in head space (pivot at the origin, y up, nose +Z), before the weapon's SCALE; tower.js scales head and
+hardware together. `bun art/rpg/bake.ts run /art/rpg/lab.js hpcheck '{}'` checks every head against this.
+
+- `top`: exactly two roof spots `[x, y, z]`, ordered left (-x) then right (+x); when the roof carries something
+  that leaves room on one side only, both are on that side, ordered front then back (Gunner Autocannon: right of
+  the magazine). y is the roof surface where hardware stands. **Room guaranteed:** an upright cylinder of radius
+  0.045 from 0.045 to 0.2 above each spot is free of the head; the first 0.045 may hold surface detail (plates,
+  bolts, strips): hardware brings a socket at least that tall. The two spots are at least 0.1 apart.
+- `sides`: exactly two side mounts `{ p, n }` with n = [+1 or -1, 0, 0]. **The free side comes first:** `sides[0]` is
+  the side with room for a pod (normally -x; +x when the head carries its own drum, hoist or box on -x, as the
+  Gunner, the Cannon's Heavy Artillery); `sides[1]` is the other and may be crowded: put only small parts there.
+  **Room guaranteed:** a box from 0.015 to 0.07 out along n, +-0.06 in y and +-0.09 along the side, centred on p (the
+  first 0.015 may hold bolts and strips).
+- `barrels`: every launch axis, as `{ x, y, z0, z1, r, kind, dir?, w?, h? }`. The axis starts at (x, y, z0) and runs
+  along `dir` (a unit vector; default +Z) for z1 - z0: z0 is where the free length starts (after the mantlet,
+  breech or sleeve), z1 where it ends (before the muzzle brake, emitter or warhead). r is the radius of the envelope
+  around the axis: hardware puts bands at r + 0.01 and lines on r. `kind`:
+  - `'tube'` (default): one barrel, r its outer radius. Several separate barrels = several entries (the Autocannon's
+    two, the Missile Launcher's six missiles, the Arc's two prongs).
+  - `'cluster'` (also written `cluster: true`): a rotary or bundled group treated as one: r is the bundle's outer
+    radius.
+  - `'pair'`: two rails or prongs worked as one envelope (Railgun): r is the half-diagonal of the pair's section;
+    `w` and `h` give its width and height for rectangular collars.
+  - `'pod'`: a box of launch tubes (the Swarm's honeycomb pods): r as for a pair, `w` and `h` the launch face, z1
+    at the face's front; give `dir` when the pod is tilted (the Swarm's pods are raised 0.13 rad: `dir` =
+    [0, sin, cos] and the start point is taken through the same transform as the pod).
+  Build barrel hardware with `R.barrelFrame(b)` (a group at the start, turned along `dir`; local z from 0 to L)
+  so tilted barrels and pods are followed. **Guaranteed:** a free length z1 - z0 of at least 0.05, and r is the
+  envelope over that length. Not guaranteed: an empty annulus; barrels carry their own rings, clamps, belts and
+  strips, so barrel hardware clamps over them (bands at most about 0.05 long, glow lines thin, as the Arc's).
+- `back`: the rear face centre `[x, y, z]`; room for a box 0.08 deep behind it. `roofY`: the roof height.
+
+Adjusting a head's hard points changes only its hardware layers (the head's own images stay); the queue re-bakes
+exactly those.
+
 ## 8. Adding a secondary's hardware
 
 Create `art/rpg/secondary/<weapon>.js` exporting `NAME` and `build(hp)` (a Group in head space, built from
-the hard points), list it in `SECONDARY_MODULES` in `tower.js`, and bake `weapon <w> --secondary <s>` for every
-weapon. Hardware uses purple light (`R.lit('purple')`) and keeps the primary weapon readable: add to the head,
+the hard points, section 8a; barrel parts inside `R.barrelFrame(b)`), list it in `SECONDARY_MODULES` in
+`tower.js`, and run `bun art/rpg/queue.ts --secondaries <s>` (it bakes that hardware on every head that lacks it). Hardware uses purple light (`R.lit('purple')`) and keeps the primary weapon readable: add to the head,
 do not cover the weapon. The concept examples: Arc = field-coil stacks on the roof and purple energy on the
 barrels (`secondary/arc.js`); Beam = an emitter lens and focusing ring; Field = rings or orbiting nodes around
 the head; Plasma = glowing cells beside the head and purple-lit rails; Missile = a small pod of tubes on the

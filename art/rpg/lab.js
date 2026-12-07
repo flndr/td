@@ -89,3 +89,44 @@ export async function hwgrid({ secondary = 'arc', facing = 1, size = 300, ss = 1
   }
   return { [`hwgrid-${secondary}-f${facing}.png`]: c.toDataURL('image/png') };
 }
+
+/**
+ * Hard point check (README "Hard points"): for every head, counts the head's own vertices inside the room each
+ * point guarantees (head space, before SCALE). top: an upright cylinder r 0.045 from 0.045 to 0.2 above the spot;
+ * sides: a box from 0.015 to 0.07 out along n, +-0.06 in y, +-0.09 in z (the first 0.045 / 0.015 may hold surface
+ * detail: plates, bolts, strips; hardware brings its own socket).
+ * barrels: a free length of at least 0.05.
+ * Also checks: two top spots at least 0.1 apart and ordered (left to right, or front to back).
+ */
+export async function hpcheck({ weapons = null } = {}) {
+  const { weaponModule, WEAPON_MODULES } = await T();
+  const out = {};
+  for (const w of weapons ?? Object.keys(WEAPON_MODULES)) {
+    const W = await weaponModule(w);
+    for (const spec of Object.keys(W.HEADS)) {
+      const { head, hp } = W.HEADS[spec].build();
+      head.updateMatrixWorld(true);
+      const pts = [];
+      const v = new K.THREE.Vector3();
+      head.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; const st = Math.max(1, Math.floor(p.count / 3000)); for (let i = 0; i < p.count; i += st) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); pts.push([v.x, v.y, v.z]); } });
+      const issues = [];
+      (hp.top || []).forEach((t, i) => { const n = pts.filter((p) => Math.hypot(p[0] - t[0], p[2] - t[2]) < 0.045 && p[1] > t[1] + 0.045 && p[1] < t[1] + 0.2).length; if (n) issues.push(`top[${i}] blocked (${n})`); });
+      if ((hp.top || []).length < 2) issues.push('fewer than 2 top spots');
+      else { if (Math.hypot(hp.top[0][0] - hp.top[1][0], hp.top[0][2] - hp.top[1][2]) < 0.1) issues.push('top spots closer than 0.1'); if (hp.top[0][0] > hp.top[1][0] + 1e-6 || (Math.abs(hp.top[0][0] - hp.top[1][0]) < 1e-6 && hp.top[0][2] < hp.top[1][2])) issues.push('top spots not ordered left to right (or front to back)'); }
+      (hp.sides || []).forEach((s, i) => {
+        const inBox = (p) => Math.abs(p[1] - s.p[1]) < 0.06 && Math.abs((p[2] - s.p[2]) * Math.abs(s.n[0]) + (p[0] - s.p[0]) * Math.abs(s.n[2])) < 0.09;
+        const ds = pts.filter(inBox).map((p) => (p[0] - s.p[0]) * s.n[0] + (p[2] - s.p[2]) * s.n[2]).filter((d) => d > 0.015 && d < 0.4);
+        const hit = ds.filter((d) => d < 0.07);
+        if (hit.length) issues.push(`sides[${i}] (${s.n[0] > 0 ? '+x' : '-x'}) blocked (${hit.length}), move out ${(Math.max(...ds.filter((d) => d < 0.25)) - 0.01).toFixed(3)}`);
+      });
+      if ((hp.sides || []).length < 2) issues.push('fewer than 2 sides');
+      if (!(hp.barrels || []).length) issues.push('no barrels');
+      (hp.barrels || []).forEach((b, i) => {
+        const d = b.dir ?? [0, 0, 1], L = b.z1 - b.z0;
+        if (!(L > 0.05)) { issues.push(`barrels[${i}] free length ${L.toFixed(3)}`); return; }
+      });
+      out[`${w}/${spec}`] = issues.join('; ') || 'ok';
+    }
+  }
+  return { json: JSON.stringify(out, null, 1) };
+}

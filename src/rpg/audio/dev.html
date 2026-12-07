@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Sound: dev page</title>
+<style>
+  html, body { margin: 0; background: #060B16; color: #CFE3F5; font: 600 13px system-ui, sans-serif; }
+  body { padding: 8px; }
+  h2 { font-size: 13px; margin: 14px 0 6px; color: #5CE8FF; text-transform: uppercase; letter-spacing: 0.06em; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { background: #10203A; color: #CFE3F5; border: 1px solid #2B4A6E; border-radius: 4px; font: inherit; padding: 8px 10px; min-width: 64px; }
+  button:active { border-color: #5CE8FF; }
+  button.on { border-color: #5CE8FF; color: #fff; background: #17325A; }
+  #stat, #out { white-space: pre; font: 12px ui-monospace, monospace; background: #0B1528; padding: 6px; border-radius: 4px; margin-top: 6px; overflow-x: auto; }
+  label { display: inline-flex; align-items: center; gap: 6px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <button id="unlock">Start audio</button>
+  <button id="mute">Mute</button>
+  <label>Volume <input id="vol" type="range" min="0" max="1" step="0.01" /></label>
+</div>
+<h2>Weapons</h2><div class="row" id="weapons"></div>
+<h2>The run</h2><div class="row" id="run"></div>
+<h2>Interface</h2><div class="row" id="ui"></div>
+<h2>Fight</h2>
+<div class="row">
+  <button id="full">Full load (late wave, 30 towers)</button>
+  <button id="measure">Measure every sound (offline)</button>
+  <button id="loadOffline">Measure full load (offline, 10 s)</button>
+</div>
+<div id="stat"></div>
+<div id="out"></div>
+<script type="module" src="./dev.ts"></script>
+</body>
+</html>

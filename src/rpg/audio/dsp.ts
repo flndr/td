@@ -59,12 +59,6 @@ export class Biquad {
 
 export function buffer(sr: number, seconds: number): Float32Array { return new Float32Array(Math.max(1, Math.ceil(sr * seconds))); }
 
-/** Attack ramp then exponential decay. */
-function env(t: number, a: number, tau: number): number {
-  if (t < a) return t / a;
-  return tau > 0 ? Math.exp(-(t - a) / tau) : 1;
-}
-
 /** Frequency at time t: an exponential drop/rise toward f1 with time constant `glide`, or (no glide) an
  *  exponential sweep from f0 to f1 over `dur`. */
 function freqAt(t: number, f0: number, f1: number, glide: number | undefined, dur: number): number {
@@ -103,44 +97,58 @@ export interface ToneOpts {
 
 export function tone(out: Float32Array, sr: number, o: ToneOpts): void {
   const start = Math.floor((o.at ?? 0) * sr);
-  const end = o.dur !== undefined ? Math.min(out.length, start + Math.floor(o.dur * sr)) : out.length;
-  const len = end - start;
+  let len = (o.dur !== undefined ? Math.min(out.length, start + Math.floor(o.dur * sr)) : out.length) - start;
   if (len <= 0) return;
-  const dur = len / sr;
-  const f1 = o.f1 ?? o.f0, wave = o.wave ?? 'sine', a = o.a ?? 0.002, tau = o.tau ?? 0;
+  const full = len, dur = len / sr;
+  const f1 = o.f1 ?? o.f0, wave = o.wave ?? 'sine', tau = o.tau ?? 0;
+  const aN = Math.max(1, Math.floor((o.a ?? 0.002) * sr));
+  // a decaying tone ends where it falls below -80 dB
+  if (tau > 0) len = Math.min(len, aN + Math.ceil(tau * sr * 9.2));
   const fade = Math.min(len, Math.floor(0.004 * sr));
   const lp = o.lp !== undefined ? new Biquad().set('lp', o.lp, 0.707, sr) : null;
-  let ph = 0, mph = 0;
+  const kd = tau > 0 ? Math.exp(-1 / (tau * sr)) : 1;
+  // frequency: an exponential approach to f1 (glide) or an exponential sweep over the tone's own length
+  const glide = o.glide !== undefined && f0ne(o.f0, f1);
+  const kg = glide ? Math.exp(-1 / (o.glide! * sr)) : 1;
+  const ks = !glide && f0ne(o.f0, f1) ? Math.pow(f1 / o.f0, 1 / Math.max(1, full)) : 1;
+  let fd = o.f0 - f1, fs = o.f0;
+  const fm = o.fm, kfm = fm && fm.tau ? Math.exp(-1 / (fm.tau * sr)) : 1;
+  let idx = fm ? fm.index : 0;
+  const twoPi = 2 * Math.PI;
+  let ph = 0, mph = 0, e = 0;
   for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    let f = freqAt(t, o.f0, f1, o.glide, dur);
-    if (o.vib) f *= 1 + o.vib.depth * Math.sin(2 * Math.PI * o.vib.rate * t);
+    let f: number;
+    if (glide) { f = f1 + fd; fd *= kg; } else { f = fs; fs *= ks; }
+    if (o.vib) f *= 1 + o.vib.depth * Math.sin(twoPi * o.vib.rate * (i / sr));
     let phase = ph;
-    if (o.fm) {
-      const idx = o.fm.index * (o.fm.tau ? Math.exp(-t / o.fm.tau) : 1);
-      mph += (f * o.fm.ratio) / sr; mph -= Math.floor(mph);
-      phase += (idx * Math.sin(2 * Math.PI * mph)) / (2 * Math.PI);
+    if (fm) {
+      mph += (f * fm.ratio) / sr; if (mph >= 1) mph -= Math.floor(mph);
+      phase += (idx * Math.sin(twoPi * mph)) / twoPi;
       phase -= Math.floor(phase);
+      idx *= kfm;
     }
     const dt = f / sr;
     let s: number;
     switch (wave) {
       case 'saw': s = 2 * phase - 1 - blep(phase, dt); break;
-      case 'square': { let p2 = phase + 0.5; p2 -= Math.floor(p2); s = (phase < 0.5 ? 1 : -1) + blep(phase, dt) - blep(p2, dt); break; }
+      case 'square': { let p2 = phase + 0.5; if (p2 >= 1) p2 -= 1; s = (phase < 0.5 ? 1 : -1) + blep(phase, dt) - blep(p2, dt); break; }
       case 'tri': s = 1 - 4 * Math.abs(phase - 0.5); break;
-      default: s = Math.sin(2 * Math.PI * phase);
+      default: s = Math.sin(twoPi * phase);
     }
-    ph += dt; ph -= Math.floor(ph);
+    ph += dt; if (ph >= 1) ph -= Math.floor(ph);
     if (lp) {
-      if (o.lp1 !== undefined && (i & 15) === 0) lp.set('lp', o.lp! * Math.pow(o.lp1 / o.lp!, t / dur), 0.707, sr);
+      if (o.lp1 !== undefined && (i & 15) === 0) lp.set('lp', o.lp! * Math.pow(o.lp1 / o.lp!, i / sr / dur), 0.707, sr);
       s = lp.run(s);
     }
-    let g = o.amp * env(t, a, tau);
-    if (o.trem) g *= 1 - o.trem.depth * 0.5 * (1 - Math.cos(2 * Math.PI * o.trem.rate * t));
+    if (i < aN) e = i / aN; else if (i === aN) e = 1; else e *= kd;
+    let g = o.amp * e;
+    if (o.trem) g *= 1 - o.trem.depth * 0.5 * (1 - Math.cos(twoPi * o.trem.rate * (i / sr)));
     if (i >= len - fade) g *= (len - i) / fade;
     out[start + i] += s * g;
   }
 }
+
+function f0ne(a: number, b: number): boolean { return Math.abs(a - b) > 1e-9; }
 
 export interface NoiseOpts {
   at?: number;
@@ -162,17 +170,18 @@ export interface NoiseOpts {
 
 export function noise(out: Float32Array, sr: number, rng: Rng, o: NoiseOpts): void {
   const start = Math.floor((o.at ?? 0) * sr);
-  const end = o.dur !== undefined ? Math.min(out.length, start + Math.floor(o.dur * sr)) : out.length;
-  const len = end - start;
+  let len = (o.dur !== undefined ? Math.min(out.length, start + Math.floor(o.dur * sr)) : out.length) - start;
   if (len <= 0) return;
-  const dur = len / sr, a = o.a ?? 0.001, tau = o.tau ?? 0;
+  const dur = len / sr, tau = o.tau ?? 0;
+  const aN = Math.max(1, Math.floor((o.a ?? 0.001) * sr));
+  if (tau > 0) len = Math.min(len, aN + Math.ceil(tau * sr * 9.2));
+  const kd = tau > 0 ? Math.exp(-1 / (tau * sr)) : 1;
   const f0 = o.f0 ?? 1000, f1 = o.f1 ?? f0, q = o.q ?? 0.707;
   const filt = o.type ? new Biquad().set(o.type, f0, q, sr) : null;
   const sweep = filt && f1 !== f0;
   const fade = Math.min(len, Math.floor(0.004 * sr));
-  let grainLeft = 0, grainGain = 1, br = 0;
+  let grainLeft = 0, grainGain = 1, br = 0, e = 0;
   for (let i = 0; i < len; i++) {
-    const t = i / sr;
     let s = rng.bi();
     if (o.brown) { br = br * 0.985 + s * 0.15; s = br * 2.5; }
     if (o.crackle !== undefined) {
@@ -184,10 +193,11 @@ export function noise(out: Float32Array, sr: number, rng: Rng, o: NoiseOpts): vo
       s *= grainGain;
     }
     if (filt) {
-      if (sweep && (i & 15) === 0) filt.set(o.type!, freqAt(t, f0, f1, o.glide, dur), q, sr);
+      if (sweep && (i & 15) === 0) filt.set(o.type!, freqAt(i / sr, f0, f1, o.glide, dur), q, sr);
       s = filt.run(s);
     }
-    let g = o.amp * env(t, a, tau);
+    if (i < aN) e = i / aN; else if (i === aN) e = 1; else e *= kd;
+    let g = o.amp * e;
     if (i >= len - fade) g *= (len - i) / fade;
     out[start + i] += s * g;
   }

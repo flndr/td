@@ -279,7 +279,7 @@ async function main() {
       if (b) { if (!['dark', 'garden'].includes(b)) throw new Error('--board dark | garden'); saveCache('choice', { board: b }); }
       data();
     } else if (cmd === 'review') {
-      await run('/art/rpg/world/review.js', args.includes('--v2') ? 'reviewV2' : 'review', {}, flagVal('--out', SCRATCH)!);
+      await run('/art/rpg/world/review.js', args.includes('--r3') ? 'reviewR3' : args.includes('--v2') ? 'reviewV2' : 'review', {}, flagVal('--out', SCRATCH)!);
     } else {
       console.log('usage: bun art/rpg/world/bake.ts board | unit <kind> | boss | data | review | run <module> <fn> [json]');
       process.exitCode = 2;

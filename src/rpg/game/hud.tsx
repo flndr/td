@@ -1,6 +1,6 @@
 // The HUD: pause, wave and its timer, the gate, gold, speed. One row, always in view.
 import type { JSX } from 'preact';
-import { IcCoin, IcGate, IcPause, IcPlay, gold, tenths } from './common';
+import { IcCoin, IcGate, IcPause, IcPlay, gold, short, tenths } from './common';
 import { banner, bump, gateHit, rev, run, userPaused } from './store';
 
 export function setUserPause(p: boolean): void {
@@ -34,7 +34,7 @@ export function Hud(): JSX.Element | null {
         <i class="rg-hud-bar"><i style={{ width: `${gatePct * 100}%` }} /></i>
       </div>
       <div class="rg-hud-cell rg-hud-gold" aria-label={`${gold(f.gold)} gold`}>
-        <b class="rg-num"><IcCoin size={15} />{gold(f.gold)}</b>
+        <b class="rg-num"><IcCoin size={15} />{f.gold >= 1e5 ? short(f.gold) : gold(f.gold)}</b>
         <span>gold</span>
       </div>
       {b && <div class={`rg-strip is-${b.kind}`} role="status">{b.text}</div>}

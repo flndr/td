@@ -8,6 +8,29 @@ import { trimColor, trimShadow, pack } from '../../kit/pack.js';
 import { render } from '../render.js';
 import { UNITS, BOSS } from './units.js';
 
+/**
+ * Lit for the dark board (round 3): a little more exposure, and a thin warm rim on the upper (north) edges of
+ * the silhouette, as from lamps behind the units, so dark steel parts separate from the dark deck.
+ */
+const EXPOSURE = 0.68, RIM = { width: 0.009, k: 0.5, color: [255, 176, 150] };
+export function rim(sp, ppt, o = RIM) {
+  const { W, H, rgba } = sp, R = Math.max(1, Math.round(o.width * ppt));
+  const a = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? 0 : rgba[(y * W + x) * 4 + 3];
+  const out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const al = a(x, y); if (al < 8) continue;
+    let e = 0;
+    for (let k = 1; k <= R; k++) { const w = 1 - (k - 1) / R; e = Math.max(e, (1 - a(x, y - k) / 255) * w, (1 - a(x - k, y - k) / 255) * w * 0.7, (1 - a(x + k, y - k) / 255) * w * 0.7); }
+    out[y * W + x] = e;
+  }
+  for (let i = 0; i < W * H; i++) {
+    const e = out[i] * o.k; if (e <= 0) continue;
+    for (let c = 0; c < 3; c++) rgba[i * 4 + c] = Math.round(rgba[i * 4 + c] + (o.color[c] - rgba[i * 4 + c]) * e);
+  }
+  return sp;
+}
+const renderU = (root, win, ppt, opts) => rim(render(root, win, ppt, { exposure: EXPOSURE, ...opts }), ppt);
+
 /** Supersampling per kind (the render is ss x ss times the output pixels). */
 const SS = { boss: 2, champion: 3 };
 
@@ -27,7 +50,7 @@ export async function bakeKind({ kind, ppt = 234, ss }) {
     for (let k = 0; k < frames; k++) {
       const g = spec.build(k / frames);
       const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, facings);
-      const sp = render(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
+      const sp = renderU(root, win, ppt, { quality: 1, ss: sso, shadowSize, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
       const tr = trimColor(sp);
       if (tr.empty || tr.w < 8 || tr.h < 8) errors.push(`${kind}: facing ${f} frame ${k} is empty (${tr.w} x ${tr.h})`);
       sprites.push(tr);
@@ -86,7 +109,7 @@ export async function labAll({ ppt = 234, ss = 2, kinds = ['mite', 'shield', 'he
     for (const f of n === 16 ? [2, 6] : [1, 3]) {
       const g = spec.build(0);
       const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, n);
-      cells.push(render(root, win, ppt, { quality: 1, ss, shadowSize: 1536, glow: { r: 0.016, k: 1.1 } }));
+      cells.push(renderU(root, win, ppt, { quality: 1, ss, shadowSize: 1536, glow: { r: 0.016, k: 1.1 } }));
     }
   }
   const out = {};

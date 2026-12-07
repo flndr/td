@@ -207,7 +207,7 @@ function voltage() {
   const hp = R.hardPoints({
     top: [[-0.07, H.yt + 0.04, -0.02], [0.07, H.yt + 0.04, -0.02]], roofY: H.yt + 0.04,
     sides: [{ p: [-(H.w / 2 + 0.005), 0.15, -0.02], n: [-1, 0, 0] }, { p: [H.w / 2 + 0.005, 0.15, -0.02], n: [1, 0, 0] }],
-    barrels: [{ x: 0, y: gy, z0: zl0 + 0.28, z1: z1 - 0.1, r: 0.05 }],
+    barrels: [{ x: 0, y: gy, z0: zl0 + 0.08, z1: z1 - 0.16, r: 0.085 }],   // the lance is a cone: r at its start
     back: [0, 0.2, bz - bank.d / 2],
   });
   return { head, muzzles, hp };

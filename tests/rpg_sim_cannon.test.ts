@@ -58,6 +58,11 @@ function modOf(nodeId: string, stat: string, rank?: number): number {
   if (!m) throw new Error(`no ${stat} on ${nodeId} rank ${rank}`);
   return m.value;
 }
+/** A stat's base from the Cannon's data. */
+function baseOf(stat: string): number {
+  const all = [...WEAPON.stats, ...WEAPON.secondary.stats, ...PAIRS.flatMap((p) => p.stats)];
+  return all.find((x) => x.id === stat)!.base ?? 0;
+}
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps * Math.max(1, Math.abs(b));
 /** A hit's amount is `base` or `base` x crit multiplier. */
 const plainOrCrit = (t: TowerView, amount: number, base: number) => near(amount, base) || near(amount, base * S(t, 'critMult'));
@@ -577,7 +582,7 @@ describe('cannon+arc: Charged Shells', () => {
     const { f, t } = pair('arc', [STORM, 'x:cannon+arc/steady-storm']);
     const jumps = S(t, 'cannon+arc.stormJumps');
     expect(jumps).toBe(modOf(STORM, 'cannon+arc.stormJumps'));
-    expect(S(t, 'cannon+arc.stormLoss')).toBeCloseTo(20 + modOf('x:cannon+arc/steady-storm', 'cannon+arc.stormLoss', 1), 6);
+    expect(S(t, 'cannon+arc.stormLoss')).toBeCloseTo(baseOf('cannon+arc.stormLoss') + modOf('x:cannon+arc/steady-storm', 'cannon+arc.stormLoss', 1), 6);
     for (const d of [8, 6.6, 6.0, 5.4, 4.8, 4.2, 3.6]) foe(f, d);
     const evs = collect(f, 1);
     const A = S(t, 'damage') * S(t, 'arc.jumpShare') / 100;
@@ -626,7 +631,7 @@ describe('cannon+gunner: Rapid Shells', () => {
   test('Rolling Barrage (synergy): salvos of cannon+gunner.salvo shells; the fire rate still counts shells', () => {
     const { f, t } = pair('gunner', [ROLL]);
     const salvo = S(t, 'cannon+gunner.salvo');
-    expect(salvo).toBe(1 + modOf(ROLL, 'cannon+gunner.salvo'));
+    expect(salvo).toBe(baseOf('cannon+gunner.salvo') + modOf(ROLL, 'cannon+gunner.salvo'));
     const tg = foe(f, 8);
     const T = 6;
     const evs = collect(f, T);
@@ -656,7 +661,7 @@ describe('cannon+gunner: Rapid Shells', () => {
 
   test('Rolling Barrage bar: every shell of a salvo carries salvoDamage% of the damage', () => {
     const { f, t } = pair('gunner', [ROLL, ...times(3, 'x:cannon+gunner/salvo-power')]);
-    expect(S(t, 'cannon+gunner.salvoDamage')).toBe(100 + modOf('x:cannon+gunner/salvo-power', 'cannon+gunner.salvoDamage', 3));
+    expect(S(t, 'cannon+gunner.salvoDamage')).toBe(baseOf('cannon+gunner.salvoDamage') + modOf('x:cannon+gunner/salvo-power', 'cannon+gunner.salvoDamage', 3));
     const tg = foe(f, 8);
     const hits = hitsOn(collect(f, 3), tg).filter((x) => x.cause === 'attack' || x.cause === 'repeat');
     expect(hits.length).toBeGreaterThan(3);
@@ -710,7 +715,7 @@ describe('cannon+missile: Homing Shells', () => {
   test('Shell Swarm (synergy, with its bar): each shell splits into cannon+missile.split guided shells at different enemies', () => {
     const { f, t } = pair('missile', [SWARM, 'x:cannon+missile/swarm-charge']);
     const split = S(t, 'cannon+missile.split');
-    expect(split).toBe(1 + modOf(SWARM, 'cannon+missile.split'));
+    expect(split).toBe(baseOf('cannon+missile.split') + modOf(SWARM, 'cannon+missile.split'));
     const es = Array.from({ length: split }, (_, k) => foe(f, 8.4 - k));
     const evs = collect(f, 0.2);
     const fires = of(evs, 'fire');
@@ -721,7 +726,7 @@ describe('cannon+missile: Homing Shells', () => {
     expect(aimed.has(-1)).toBe(false);
     // each shell carries swarmDamage% of the damage (the bar raises it)
     const share = S(t, 'cannon+missile.swarmDamage') / 100;
-    expect(share).toBeCloseTo(modOf(SWARM, 'cannon+missile.swarmDamage') * (1 + modOf('x:cannon+missile/swarm-charge', 'cannon+missile.swarmDamage', 1) / 100), 6);
+    expect(share).toBeCloseTo(baseOf('cannon+missile.swarmDamage') / 100 * modOf(SWARM, 'cannon+missile.swarmDamage') * (1 + modOf('x:cannon+missile/swarm-charge', 'cannon+missile.swarmDamage', 1) / 100), 6);
     const hits = of(collect(f, 1.5), 'hit').filter((x) => x.cause === 'attack' || x.cause === 'repeat');
     expect(hits.length).toBeGreaterThan(0);
     for (const h of hits) expect(plainOrCrit(t, h.amount, S(t, 'damage') * share)).toBe(true);
@@ -774,7 +779,7 @@ describe('cannon+railgun: Piercing Shells', () => {
 
   test('Tunnel Shell (synergy, with its bar): pierces everything without loss; each enemy pierced explodes later with tunnelBlast% of the blast', () => {
     const { f, t } = pair('railgun', [TUNNEL, ...times(2, 'x:cannon+railgun/tunnel-charge')]);
-    expect(S(t, 'cannon+railgun.tunnelBlast')).toBe(100 + modOf('x:cannon+railgun/tunnel-charge', 'cannon+railgun.tunnelBlast', 2));
+    expect(S(t, 'cannon+railgun.tunnelBlast')).toBe(baseOf('cannon+railgun.tunnelBlast') + modOf('x:cannon+railgun/tunnel-charge', 'cannon+railgun.tunnelBlast', 2));
     const es = row(f);
     const evs = collect(f, 0.6);
     const dmg = S(t, 'damage');

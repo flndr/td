@@ -109,6 +109,8 @@ function data() {
   const units: Record<string, any> = {};
   for (const k of KINDS) { const u = read('unit-' + k); if (u) units[k] = u; }
   const boss = read('boss');
+  // bake times stay in the cache only (the README reports them)
+  for (const e of [board, boss, ...Object.values(units)]) if (e) delete e.seconds;
   // bytes from the files on disk
   if (board) { board.bytes = size(board.image); if (board.front) board.front.bytes = size(board.front.image); }
   for (const u of [...Object.values(units), ...(boss ? [boss] : [])]) { u.bytes = size(u.image); u.shadowBytes = size(u.shadowImage); }
@@ -169,6 +171,10 @@ export interface WorldUnit extends UnitKind {
   shadowBytes: number;
   /** Pixels per tile of image and shadowImage (shadow frames: ppt / shadow.scale). */
   ppt: number;
+  /** Atlas sizes in px [w, h] (for memory budgets) and the supersampling the kind was rendered with. */
+  atlas: Offset;
+  shadowAtlas: Offset;
+  ss: number;
 }
 
 export interface WorldArt {

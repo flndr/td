@@ -91,6 +91,27 @@ except the scale: each atlas states its `ppt`; draw at `k = tilePx / ppt` with `
   shadow, top, tops, radius; px at 234 px/tile) plus `image`, `shadowImage`, their bytes and `ppt`.
 - `WORLD_ART.bytes`: total bytes of all world images.
 
-## Numbers of the current bake
+## Numbers of the current bake (2026-12-07)
 
-See the report table at the end of this file (filled in by the artist after each full bake).
+| Part | Image px | Bytes (colour + shadow) | Bake time (inside the lock) |
+|---|---|---|---|
+| board.webp + board-front.webp | 1560 x 2340, front atlas of 10 sprites | 466 KB + 36 KB | 124 s |
+| mite (32 frames) | 440 x 477 | 43 KB + 4 KB | 24 s |
+| runner (8) | 272 x 356 | 16 KB + 4 KB | 16 s |
+| swarmling (32) | 284 x 301 | 23 KB + 2 KB | 16 s |
+| brute (32) | 656 x 688 | 78 KB + 6 KB | 49 s |
+| shield (32) | 492 x 508 | 57 KB + 5 KB | 36 s |
+| splitter (8) | 348 x 452 | 23 KB + 6 KB | 29 s |
+| healer (32) | 428 x 456 | 51 KB + 4 KB | 27 s |
+| champion (64) | 1340 x 1241 | 252 KB + 22 KB | 154 s |
+| boss (64) | 2896 x 2800 | 788 KB + 70 KB | 267 s |
+| **Total** | | **about 1.96 MB** (WORLD_ART.bytes) | about 12.4 min |
+
+The old world art for comparison: board 241 KB + 22 KB, units 198 KB, boss 348 KB (about 0.8 MB, at 78 px/tile).
+Decoded in memory the boss atlas is the largest image (2896 x 2800, about 32 MB RGBA); a renderer that wants
+less can pre-scale each atlas once to the current tile size (k = 0.5 on a DPR-3 phone).
+
+Review pictures (`bake.ts review`, scratch folder rpg-world/): `owner-world-phone.png` (the phone at DPR 3),
+`owner-world-phone-old.png` (same scene, old 78 px art), `owner-world-crop*.png` (1:1 crops, new and old),
+`owner-world-compare.png` (1:1, new left, old right), `owner-world-units.png` (every kind and facing at phone
+scale), `owner-world-walk.png` (walk frames at atlas scale).

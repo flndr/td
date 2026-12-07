@@ -250,8 +250,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/target-marking`, kind: 'mechanic', name: 'Target Marking', glyph: 'mark', path: 'seeker', col: 5, row: 3,
     ranks: [
-      { text: 'Every hit marks the enemy for 4 s; marked enemies take +10% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 10 }] },
       { text: 'Every hit marks the enemy for 4 s; marked enemies take +20% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 20 }] },
+      { text: 'Every hit marks the enemy for 4 s; marked enemies take +40% damage from this tower', mods: [{ stat: 'missile.markDamage', op: 'add', value: 40 }] },
     ],
     cost: [2, 2], requires: [{ node: `${P}/pursuit-logic` }], grants: ['missile.mark'],
   },
@@ -263,8 +263,8 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/terminal-guidance`, kind: 'mechanic', name: 'Terminal Guidance', glyph: 'lock', path: 'seeker', col: 5, row: 5,
     ranks: [
-      { text: 'Missiles that hit a marked enemy have +10% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 10 }] },
       { text: 'Missiles that hit a marked enemy have +20% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 20 }] },
+      { text: 'Missiles that hit a marked enemy have +40% crit chance', mods: [{ stat: 'missile.markCrit', op: 'add', value: 40 }] },
     ],
     cost: [2, 2], requires: [{ node: `${P}/target-marking` }], grants: ['missile.terminal'],
   },
@@ -273,22 +273,22 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/swarm-launcher`, kind: 'keystone', name: 'Swarm Launcher', glyph: 'multi', path: 'swarm', col: 0.5, row: 6,
     ranks: [{
-      text: 'Fires swarms of small missiles: fire rate x3.5, damage per missile x0.4 (direct DPS x1.4). Missiles spread over up to 6 enemies. Blast radius -50%',
+      text: 'Fires swarms of small missiles: fire rate x3.5, damage per missile x0.8 (direct DPS x2.8). Missiles spread over up to 6 enemies. Blast radius -50%',
       mods: [
-        { stat: 'rate', op: 'mul', value: 3.5 }, { stat: 'damage', op: 'mul', value: 0.4 },
+        { stat: 'rate', op: 'mul', value: 3.5 }, { stat: 'damage', op: 'mul', value: 0.8 },
         { stat: 'missile.blast', op: 'mul', value: 0.5 }, { stat: 'missile.spreadTargets', op: 'add', value: 3 },
       ],
     }],
     cost: [5], requires: [{ tree: P, path: 'swarm', points: 7 }, KEY_LEVEL],
     exclusive: `${P}/spec`, grants: ['missile.swarm', 'missile.spread'],
-    tradeoff: 'Small warheads: each missile deals 60% less damage and its blast is half as wide, so armour blunts it most.',
+    tradeoff: 'Small warheads: each missile deals 20% less damage and its blast is half as wide, so armour blunts it most.',
   },
   {
     id: `${P}/cruise-missile`, kind: 'keystone', name: 'Cruise Missile', glyph: 'missile', path: 'cruise', col: 2.5, row: 6,
     ranks: [{
-      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x3.5, fire rate x0.3 (direct DPS x1.05), range +40%, blast radius +50%, missile speed -40%',
+      text: 'One heavy cruise missile at a time, at the enemy with the most health: damage x9, fire rate x0.3 (direct DPS x2.7), range +40%, blast radius +50%, missile speed -40%',
       mods: [
-        { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'rate', op: 'mul', value: 0.3 },
+        { stat: 'damage', op: 'mul', value: 9 }, { stat: 'rate', op: 'mul', value: 0.3 },
         { stat: 'range', op: 'pct', value: 40 }, { stat: 'missile.blast', op: 'pct', value: 50 },
         { stat: 'missile.speed', op: 'mul', value: 0.6 },
       ],
@@ -300,11 +300,11 @@ const PRIMARY: NodeDef[] = [
   {
     id: `${P}/seeker-battery`, kind: 'keystone', name: 'Seeker Battery', glyph: 'target', path: 'seeker', col: 4.5, row: 6,
     ranks: [{
-      text: 'Seeker missiles: damage x1.25, crit chance +15%, crit damage +0.5x. Every hit marks (+10% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 2 times. No blast',
+      text: 'Seeker missiles: damage x3.5, crit chance +15%, crit damage +0.5x. Every hit marks (+20% damage taken). A missile that kills flies on to the nearest enemy within range with full damage, up to 4 times. No blast',
       mods: [
-        { stat: 'damage', op: 'mul', value: 1.25 }, { stat: 'crit', op: 'add', value: 15 },
-        { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 10 },
-        { stat: 'missile.hunts', op: 'add', value: 2 },
+        { stat: 'damage', op: 'mul', value: 3.5 }, { stat: 'crit', op: 'add', value: 15 },
+        { stat: 'critMult', op: 'add', value: 0.5 }, { stat: 'missile.markDamage', op: 'add', value: 20 },
+        { stat: 'missile.hunts', op: 'add', value: 4 },
       ],
     }],
     cost: [5], requires: [{ tree: P, path: 'seeker', points: 7 }, KEY_LEVEL],

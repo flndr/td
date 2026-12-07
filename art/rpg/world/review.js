@@ -170,8 +170,8 @@ function side(a, b, gap = 12) {
 
 export async function review() {
   const nw = await phone('new'), od = await phone('old');
-  // 1:1 crops: the middle of the board with the champion, towers and a crowd; the bottom with the boss
-  const cx = 0, cy = BOARD_Y + 5.6 * T, cw = 640, ch = 760;
+  // 1:1 crops: the middle of the board with the champion, towers and a crowd; the bottom with the gate
+  const cx = 0, cy = BOARD_Y + 4.7 * T, cw = 640, ch = 760;
   const c1 = crop(nw, cx, cy, cw, ch), c1o = crop(od, cx, cy, cw, ch);
   const by = BOARD_Y + 9.3 * T, bx = 420;
   const c2 = crop(nw, bx, by, 750, 760), c2o = crop(od, bx, by, 750, 760);
@@ -181,8 +181,8 @@ export async function review() {
     'owner-world-phone-old.png': od.toDataURL('image/png'),
     'owner-world-crop.png': c1.toDataURL('image/png'),
     'owner-world-crop-old.png': c1o.toDataURL('image/png'),
-    'owner-world-crop-boss.png': c2.toDataURL('image/png'),
-    'owner-world-crop-boss-old.png': c2o.toDataURL('image/png'),
+    'owner-world-crop-gate.png': c2.toDataURL('image/png'),
+    'owner-world-crop-gate-old.png': c2o.toDataURL('image/png'),
     'owner-world-compare.png': side(c1, c1o).toDataURL('image/png'),
     'owner-world-units.png': u.toDataURL('image/png'),
     'owner-world-walk.png': wk.toDataURL('image/png'),

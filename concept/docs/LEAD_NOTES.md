@@ -395,3 +395,12 @@ Not started:
   killers without area damage (Focused Laser with Power first, Thermal Execution) cannot hold a lane alone: by
   design, but a new player can walk into it. The Seeker Battery's boss damage is far above the other boss forms.
   The hardware render of the second weapons stopped when the machine restarted (about 100 sets to go).
+
+## 2026-12-07, later: placing a tower by drag and drop
+
+The owner found placing odd (tap a weapon, a ghost appears on a pad chosen for you, tap a pad, tap it again or
+press Place, then Done). Now a weapon is dragged off the tray onto the board (`src/rpg/game/board.tsx`: beginDrag,
+moveDrag, dropDrag; the tray's buttons in `dock.tsx`): the tower follows the pointer, shown 52 px above a finger,
+takes the nearest free pad within 1.3 tiles, and stands where the pointer lets go; letting go over the tray puts
+it back. The tap way stays. Checked by touch and by mouse at 390 x 590 and 360 x 520. Not yet tried on a real
+phone: how the lift and the snapping feel under a thumb is the owner's call.

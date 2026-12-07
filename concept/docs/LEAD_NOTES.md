@@ -425,3 +425,9 @@ icons need a new home first. Not deployed yet: it needs the owner's word.
 
 Later the same hour the owner dropped the s: the game is called **BFG**. The line under the name stays "big
 f***ing guns" as the owner wrote it.
+
+**A logo (open).** The owner sent a picture of a logo they like (steel letters, a gun firing above, the words on a
+plate). The lead's own attempt in that style (letters extruded and lit with three.js, the game's Heavy Artillery
+on top) did not please the owner and is not in the repository. Using the owner's picture itself waits for the
+owner's explicit word, because the rule so far was that the owner's pictures never go into the repository. Until
+then the name is set in type on the landing page and the title screen.

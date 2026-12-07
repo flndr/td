@@ -97,6 +97,20 @@ for (const age of ['stone', 'bronze', 'medieval']) rmSync(join(OUT, 'play', 'art
 // The Tower RPG's art belongs to rpg/ alone: the earlier games' builds copy all of public/art/, so it would
 // otherwise ship three more times (tens of megabytes each) to pages that never load it.
 for (const d of PARTS.map((p) => p.to).filter((d) => d !== 'rpg')) rmSync(join(OUT, d, 'art', 'rpg'), { recursive: true, force: true });
+// The design book shows every form's tower: it gets the portraits it asks for (the base, and each weapon's plain
+// and form pictures; not the second weapons' hardware layers) beside it, about 2 MB.
+{
+  const from = join(OUT, 'rpg', 'art', 'rpg', 'portrait'), to = join(OUT, 'book', 'art', 'rpg', 'portrait');
+  if (existsSync(from) && existsSync(join(OUT, 'book'))) {
+    mkdirSync(to, { recursive: true });
+    for (const f of readdirSync(from)) {
+      const src = join(from, f);
+      if (!statSync(src).isDirectory()) { copyFileSync(src, join(to, f)); continue; }
+      mkdirSync(join(to, f), { recursive: true });
+      for (const g of readdirSync(src)) if (!g.includes('+')) copyFileSync(join(src, g), join(to, f, g));
+    }
+  }
+}
 console.log(`preview and canonical addresses under ${SITE_URL}`);
 
 writeFileSync(join(OUT, '.nojekyll'), '');

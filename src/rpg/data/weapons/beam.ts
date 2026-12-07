@@ -17,6 +17,7 @@
 // As a second weapon the Beam adds "Lock-on": staying on one target fills a Lock meter, switching empties it. What a
 // full Lock gives depends on the primary (the pairing says).
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 
 const FORM_LEVEL = 12;          // RULES.keystoneLevel
 const SYNERGY_LEVEL = 20;       // RULES.hybridKeystoneLevel
@@ -295,7 +296,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string, revokes?: string[]): NodeDef => ({
@@ -305,7 +306,7 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- beam+gunner: Rapid Beam ----------
@@ -313,8 +314,8 @@ const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], 
  * what, and raises DAMAGE here (fire rate is only the tick rate on a beam). It survives target switches, unlike heat.
  * Bolt Storm fires on the Gunner mastery's hit counter number (gunner.nth, counted in ticks). */
 const OVERDRIVE = synergy('beam+gunner', 'overdrive-lens', 'Overdrive Lens', 'overload', 1.5, 'One big enemy', {
-  text: 'Overdriven lenses: full wind-up adds +60% damage more',
-  mods: [{ stat: 'gunner.windUp', op: 'add', value: 60 }, { stat: 'range', op: 'mul', value: 0.85 }],
+  text: 'Overdriven lenses: full wind-up adds +40% damage more',
+  mods: [{ stat: 'gunner.windUp', op: 'add', value: 40 }, { stat: 'range', op: 'mul', value: 0.85 }],
 }, [], 'Range -15%');
 // Round 2 ran Bolt Storm on top of Stray Bolts (bolts at 40% to 70%); the synergy now carries a bolt share of its own.
 const BOLT_STORM = synergy('beam+gunner', 'bolt-storm', 'Bolt Storm', 'multi', 3.5, 'Crowds', {
@@ -349,10 +350,10 @@ const gunner: PairDef = {
       stats: ['gunner.nth', 'beam+gunner.boltShare'] },
   ],
   nodes: [
-    pairLane('beam+gunner', 'Rapid Beam', 'spin', (r) => ({ text: `Full wind-up: damage +${6 * r}% more`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 6 * r }] })),
+    pairLane('beam+gunner', 'Rapid Beam', 'spin', (r) => ({ text: `Full wind-up: damage +${4 * r}% more`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 4 * r }] })),
     OVERDRIVE,
     BOLT_STORM,
-    bar(OVERDRIVE, 'overdrive-power', 'Overdrive Power', 'overload', (r) => ({ text: `Full wind-up: damage +${10 * r}% more`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 10 * r }] })),
+    bar(OVERDRIVE, 'overdrive-power', 'Overdrive Power', 'overload', (r) => ({ text: `Full wind-up: damage +${4 * r}% more`, mods: [{ stat: 'gunner.windUp', op: 'add', value: 4 * r }] })),
     bar(BOLT_STORM, 'heavy-bolts', 'Heavy Bolts', 'multi', (r) => ({ text: `Bolt damage +${8 * r}%`, mods: [{ stat: 'beam+gunner.boltShare', op: 'add', value: 8 * r }] })),
   ],
 };
@@ -362,10 +363,10 @@ const gunner: PairDef = {
  * not of one hit), its radius cannon.radius (x1.5), the build-up is shortened by cannon.fuse.
  * CAP: an enemy ruptures at most once every 0.5 s, so chain reactions cannot loop within one moment. */
 const CRITICAL = synergy('beam+cannon', 'critical-pressure', 'Critical Pressure', 'overload', 1.5, 'One big enemy', {
-  text: 'An exploded enemy keeps 50% pressure; each explosion on it is 25% stronger, up to 6 times',
+  text: 'An exploded enemy keeps 30% pressure; each explosion on it is 10% stronger, up to 6 times',
   mods: [
-    { stat: 'beam+cannon.residualPressure', op: 'add', value: 50 },
-    { stat: 'beam+cannon.ruptureGrowth', op: 'add', value: 25 },
+    { stat: 'beam+cannon.residualPressure', op: 'add', value: 30 },
+    { stat: 'beam+cannon.ruptureGrowth', op: 'add', value: 10 },
     { stat: 'cannon.radius', op: 'mul', value: 0.5 },
   ],
 }, ['beam+cannon.criticalPressure'], 'Explosion radius -50%');
@@ -410,7 +411,7 @@ const cannon: PairDef = {
     pairLane('beam+cannon', 'Explosive Beam', 'blast', (r) => ({ text: `Explodes after ${r2(4 - 0.3 * r)} s of beam`, mods: [{ stat: 'beam+cannon.ruptureTime', op: 'add', value: r2(-0.3 * r) }] })),
     CRITICAL,
     CASCADE,
-    bar(CRITICAL, 'rising-pressure', 'Rising Pressure', 'overload', (r) => ({ text: `Growth per explosion +${5 * r}%`, mods: [{ stat: 'beam+cannon.ruptureGrowth', op: 'add', value: 5 * r }] })),
+    bar(CRITICAL, 'rising-pressure', 'Rising Pressure', 'overload', (r) => ({ text: `Growth per explosion +${3 * r}%`, mods: [{ stat: 'beam+cannon.ruptureGrowth', op: 'add', value: 3 * r }] })),
     bar(CASCADE, 'chain-pressure', 'Chain Pressure', 'blast', (r) => ({ text: `Pressure passed on +${6 * r}%`, mods: [{ stat: 'beam+cannon.spreadPressure', op: 'add', value: 6 * r }] })),
   ],
 };
@@ -479,8 +480,8 @@ const missile: PairDef = {
  * and what they lose is the Railgun mastery's (railgun.passes: 2 after the gateway; railgun.passLoss: 60%). */
 const ENDLESS = synergy('beam+railgun', 'endless-line', 'Endless Line', 'pierce', 1.5, 'Crowds', {
   text: 'The beam pierces 6 more enemies, down the whole line',
-  mods: [{ stat: 'railgun.passes', op: 'add', value: 6 }, { stat: 'beam.focusMax', op: 'mul', value: 0.5 }],
-}, [], 'Heat cap -50%');
+  mods: [{ stat: 'railgun.passes', op: 'add', value: 6 }, { stat: 'beam.focusMax', op: 'mul', value: 0.75 }],
+}, [], 'Heat cap -25%');
 const DRILL = synergy('beam+railgun', 'core-drill', 'Core Drill', 'armor', 3.5, 'One big enemy', {
   text: 'Each second at full heat the target takes +8% from all, up to +40%',
   mods: [
@@ -528,13 +529,13 @@ const railgun: PairDef = {
  * (arc.discharge). Every tick also charges its enemy (arc.charge, x0.1 since a tick is a tenth of the damage).
  * CAP: an enemy is hit by at most one arc per tick; arcs never start new arcs. */
 const OVERLOAD = synergy('beam+arc', 'overload-discharge', 'Overload Discharge', 'shock', 1.5, 'One big enemy', {
-  text: 'At full heat the target discharges 200% of the beam into 6 arcs; no steady arcs',
-  mods: [{ stat: 'arc.jumps', op: 'add', value: 4 }, { stat: 'arc.discharge', op: 'add', value: 50 }],
+  text: 'At full heat the target discharges 150% of the beam into 6 arcs; no steady arcs',
+  mods: [{ stat: 'arc.jumps', op: 'add', value: 4 }],
 }, ['beam+arc.discharge'], 'Heat drops to 75% after each discharge', ['beam+arc.ion']);
 const WEB = synergy('beam+arc', 'ion-web', 'Ion Web', 'chain', 3.5, 'Crowds', {
   text: 'Every enemy the beam touches, spread and fan included, starts its own arcs',
-  mods: [{ stat: 'arc.jumpShare', op: 'mul', value: 0.8 }],
-}, ['beam+arc.web'], 'Arc damage -20%');
+  mods: [{ stat: 'arc.jumpShare', op: 'mul', value: 0.9 }],
+}, ['beam+arc.web'], 'Arc damage -10%');
 
 const arc: PairDef = {
   id: 'beam+arc', primary: 'beam', secondary: 'arc',
@@ -564,7 +565,7 @@ const arc: PairDef = {
     pairLane('beam+arc', 'Charged Beam', 'charge', (r) => ({ text: `Arc damage +${4 * r}%`, mods: [{ stat: 'arc.jumpShare', op: 'add', value: 4 * r }] })),
     OVERLOAD,
     WEB,
-    bar(OVERLOAD, 'discharge-power', 'Discharge Power', 'shock', (r) => ({ text: `Discharge damage +${20 * r}%`, mods: [{ stat: 'arc.discharge', op: 'add', value: 20 * r }] })),
+    bar(OVERLOAD, 'discharge-power', 'Discharge Power', 'shock', (r) => ({ text: `Discharge damage +${12 * r}%`, mods: [{ stat: 'arc.discharge', op: 'add', value: 12 * r }] })),
     bar(WEB, 'web-current', 'Web Current', 'chain', (r) => ({ text: `Arc damage +${5 * r}%`, mods: [{ stat: 'arc.jumpShare', op: 'add', value: 5 * r }] })),
   ],
 };

@@ -497,7 +497,8 @@ describe('railgun+missile: Homing Slugs', () => {
     const a = run(0), b = run(5);
     expect(a.s['railgun+missile.returnDamage']).toBe(baseOf('railgun+missile.returnDamage'));
     expect(b.s['railgun+missile.returnDamage']).toBe(a.s['railgun+missile.returnDamage'] + modOf('x:railgun+missile/heavy-return', 'railgun+missile.returnDamage'));
-    expect(near(b.back, a.back * b.s['railgun+missile.returnDamage'] / a.s['railgun+missile.returnDamage'], 1e-4)).toBe(true);
+    // a step of a bar also raises the tower's damage (data/pairstep.ts): the sheets' damage carries it
+    expect(near(b.back, a.back * b.s['railgun+missile.returnDamage'] / a.s['railgun+missile.returnDamage'] * b.s.damage / a.s.damage, 1e-4)).toBe(true);
   });
 });
 

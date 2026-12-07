@@ -21,6 +21,7 @@
 //   again within 1 s of a stun ending.
 // - Re-targets, fly-ons, pierces and jumps are counts with small bases; the fight keeps a hard limit of 10 per missile.
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 import { RULES } from '../rules';
 
 const FORM_LEVEL = RULES.keystoneLevel;            // 12
@@ -357,7 +358,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string, revokes?: string[]): NodeDef => ({
@@ -368,17 +369,17 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- missile+gunner: Rapid Missiles (Gunner mastery's wind-up: gunner.windUp, windTime, windHold) ---------- */
 const HAIL = synergy('missile+gunner', 'missile-hail', 'Missile Hail', 'rate', 1.5, 'One big enemy', {
   text: 'A hail of lighter missiles: fire rate x1.8, wind-up +20%; blast radius -30%',
   mods: [
-    { stat: 'rate', op: 'mul', value: 1.8 }, { stat: 'damage', op: 'mul', value: 0.55 },
+    { stat: 'rate', op: 'mul', value: 1.8 }, { stat: 'damage', op: 'mul', value: 0.65 },
     { stat: 'gunner.windUp', op: 'add', value: 20 }, { stat: 'missile.blast', op: 'mul', value: 0.7 },
   ],
-}, [], 'Damage per missile -45%');
+}, [], 'Damage per missile -35%');
 const SURGE = synergy('missile+gunner', 'reload-surge', 'Reload Surge', 'overload', 3.5, 'Crowds', {
   text: 'Every kill loads a missile, up to 3; the next launch fires them all at once',
   mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],

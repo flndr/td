@@ -267,6 +267,7 @@ describe('p:arc', () => {
     expect(extra).toBeLessThan(bolts * t.sheet.stats['arc.chainJumps'] * p / 100 * 1.5);
   });
 
+  // a jump that comes back grows a third as fast as one that travels on (mechanics/arc/primary.ts)
   test('Rebound (arc.rebound): an enemy alone in reach takes the leftover jumps itself, each with arc.reboundShare of the jump', () => {
     const { f, t } = build('arc', { level: L, nodes: ['p:arc/chain-lightning', ...times(3, 'p:arc/rebound')] });
     const s = t.sheet.stats;
@@ -278,7 +279,7 @@ describe('p:arc', () => {
     expect(js.length).toBe(s['arc.chainJumps']);
     js.forEach((j, k) => {
       expect(j.enemy).toBe(tgt.id);
-      expect(near(j.amount, a.amount * (s['arc.chainShare'] + s['arc.chainGrowth'] * k) / 100 * s['arc.reboundShare'] / 100)).toBe(true);
+      expect(near(j.amount, a.amount * (s['arc.chainShare'] + s['arc.chainGrowth'] * k / 3) / 100 * s['arc.reboundShare'] / 100)).toBe(true);
     });
   });
 

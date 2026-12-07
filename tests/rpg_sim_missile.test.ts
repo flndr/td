@@ -427,7 +427,8 @@ describe('missile+gunner: Rapid Missiles', () => {
     const g = tower(f, 'missile', 40, { sec: 'gunner', at: [1, 1] });
     const t = launcher(f, [`${X}/missile-hail`, `${X}/belt-feed*5`], 'gunner');
     expect(stat(t, 'rate') / stat(g, 'rate')).toBeCloseTo(modOf(`${X}/missile-hail`, 'rate'), 9);
-    expect(dmg(t) / dmg(g)).toBeCloseTo(modOf(`${X}/missile-hail`, 'damage'), 9);
+    // the bar's five steps also raise the tower's damage (data/pairstep.ts)
+    expect(dmg(t) / dmg(g)).toBeCloseTo(modOf(`${X}/missile-hail`, 'damage') * modOf(`${X}/belt-feed`, 'damage'), 9);
     expect(stat(t, 'gunner.windUp')).toBe(stat(g, 'gunner.windUp') + modOf(`${X}/missile-hail`, 'gunner.windUp'));
     expect(stat(t, 'gunner.windTime') / stat(g, 'gunner.windTime')).toBeCloseTo(1 + modOf(`${X}/belt-feed`, 'gunner.windTime') / 100, 9);
   });

@@ -17,6 +17,7 @@
 //   the fight should still cap the product at +100%.
 // - range at 30, fire rate at 40/s (the Cannon stays far below: about 5/s with Rolling Barrage).
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 import { RULES } from '../rules';
 
 const FORM_LEVEL = RULES.keystoneLevel;
@@ -272,7 +273,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string, revokes?: string[]): NodeDef => ({
@@ -282,7 +283,7 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- cannon+arc: Charged Shells (the Arc's jumps: arc.jumps, arc.jumpRange, arc.jumpShare; its charge) ----------
@@ -337,12 +338,12 @@ const CANNON_ARC: PairDef = {
  * down when a new shell replaces it). Gone: Focused Emitters, Seeded Blast, Stacked Cores. */
 const LANCE = synergy('cannon+beam', 'lance-emitters', 'Lance Emitters', 'focus', 1.5, 'Crowds', {
   // Round 2: blast x0.5 -> x0.8.
-  text: 'Emitters burn x1.6 and also burn the nearest other enemy within 4',
-  mods: [{ stat: 'cannon+beam.emitter', op: 'mul', value: 1.6 }, { stat: 'cannon+beam.lanceReach', op: 'add', value: 4 }, { stat: 'cannon.blast', op: 'mul', value: 0.8 }],
+  text: 'Emitters burn x2 and also burn the nearest other enemy within 4',
+  mods: [{ stat: 'cannon+beam.emitter', op: 'mul', value: 2 }, { stat: 'cannon+beam.lanceReach', op: 'add', value: 4 }, { stat: 'cannon.blast', op: 'mul', value: 0.8 }],
 }, ['cannon+beam.lance'], 'Blast damage -20%');
 const MELTDOWN = synergy('cannon+beam', 'meltdown', 'Meltdown', 'burn', 3.5, 'One big enemy', {
-  text: 'Emitters explode for 150% of their burn left when renewed or when their enemy dies',
-  mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 150 }, { stat: 'cannon+beam.emitter', op: 'mul', value: 0.9 }],
+  text: 'Emitters explode for 100% of their burn left when renewed or when their enemy dies',
+  mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 100 }, { stat: 'cannon+beam.emitter', op: 'mul', value: 0.9 }],
 }, ['cannon+beam.meltdown'], 'Emitter burn -10%');
 
 const CANNON_BEAM: PairDef = {
@@ -373,7 +374,7 @@ const CANNON_BEAM: PairDef = {
     LANCE,
     MELTDOWN,
     bar(LANCE, 'lance-heat', 'Lance Heat', 'focus', (r) => ({ text: `Emitter burn +${5 * r}%`, mods: [{ stat: 'cannon+beam.emitter', op: 'pct', value: 5 * r }] })),
-    bar(MELTDOWN, 'hot-meltdown', 'Hot Meltdown', 'burn', (r) => ({ text: `Meltdown explosion +${20 * r}%`, mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 20 * r }] })),
+    bar(MELTDOWN, 'hot-meltdown', 'Hot Meltdown', 'burn', (r) => ({ text: `Meltdown explosion +${12 * r}%`, mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 12 * r }] })),
   ],
 };
 
@@ -390,9 +391,9 @@ const ROLLING = synergy('cannon+gunner', 'rolling-barrage', 'Rolling Barrage', '
   ],
 }, ['cannon+gunner.barrage'], 'Damage per shell -50%');
 const HAMMER = synergy('cannon+gunner', 'hammer-cycle', 'Hammer Cycle', 'damage', 3.5, 'One big enemy', {
-  // Round 2: 3x -> 2.5x. The hit counter's halving (gunner.nth x0.5) moved here from the old gateway.
-  text: 'Every 4th shell in a row is a hammer shell: 2.5x damage, blast radius doubled',
-  mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: 2.5 }, { stat: 'gunner.nth', op: 'mul', value: 0.5 }, { stat: 'gunner.windUp', op: 'mul', value: 0.5 }],
+  // Round 2: 3x -> 2.5x; the lanes pass: 2x (every step of the pairing also raises the tower's damage now).
+  text: 'Every 4th shell in a row is a hammer shell: 2x damage, blast radius doubled',
+  mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: 2 }, { stat: 'gunner.nth', op: 'mul', value: 0.5 }, { stat: 'gunner.windUp', op: 'mul', value: 0.5 }],
 }, ['cannon+gunner.hammer'], 'Wind-up halved');
 
 const CANNON_GUNNER: PairDef = {
@@ -421,7 +422,7 @@ const CANNON_GUNNER: PairDef = {
     ROLLING,
     HAMMER,
     bar(ROLLING, 'salvo-power', 'Salvo Power', 'rate', (r) => ({ text: `Salvo shell damage +${6 * r}%`, mods: [{ stat: 'cannon+gunner.salvoDamage', op: 'add', value: 6 * r }] })),
-    bar(HAMMER, 'heavier-hammer', 'Heavier Hammer', 'damage', (r) => ({ text: `Hammer shell damage +${r2(0.2 * r)}x`, mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: r2(0.2 * r) }] })),
+    bar(HAMMER, 'heavier-hammer', 'Heavier Hammer', 'damage', (r) => ({ text: `Hammer shell damage +${r2(0.1 * r)}x`, mods: [{ stat: 'cannon+gunner.hammerMult', op: 'add', value: r2(0.1 * r) }] })),
   ],
 };
 
@@ -461,7 +462,7 @@ const CANNON_MISSILE: PairDef = {
   ],
   nodes: [
     pairLane('cannon+missile', 'Homing Shells', 'homing', (r) => ({
-      text: `Range +${2 * r}%; turns to a new target ${1 + r} times`,
+      text: `Range +${2 * r}%; re-aims ${1 + r} times`,
       mods: [{ stat: 'range', op: 'pct', value: 2 * r }, { stat: 'missile.redirects', op: 'add', value: r }],
     })),
     STALKER,

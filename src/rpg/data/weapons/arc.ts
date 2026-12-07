@@ -31,6 +31,7 @@
 //   arc.capacitor     the tower shows the charge stored on its target.
 // The secondary stats and mechanics stay whole in this round (the lead's rule for the five conversions).
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 
 const FORM_LEVEL = 12;          // RULES.keystoneLevel
 const SYNERGY_LEVEL = 20;       // RULES.hybridKeystoneLevel
@@ -182,9 +183,9 @@ const PRIMARY: NodeDef[] = [
   {
     id: VOLTAGE, kind: 'keystone', name: 'High Voltage', glyph: 'overload', path: 'voltage', col: 3, row: 2,
     ranks: [{
-      text: 'Damage x4, jump damage +30%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
+      text: 'Damage x5, jump damage +30%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
       mods: [
-        { stat: 'damage', op: 'mul', value: 4 },
+        { stat: 'damage', op: 'mul', value: 5 },
         { stat: 'arc.chainShare', op: 'add', value: 30 },
         { stat: 'arc.stunChance', op: 'add', value: 20 },
         { stat: 'arc.stunTime', op: 'add', value: 0.3 },
@@ -353,7 +354,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string, revokes?: string[]): NodeDef => ({
@@ -363,7 +364,7 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- arc+cannon: Explosive Bolts (Cannon mastery's explosion: cannon.payload, cannon.radius, cannon.targets) ----------
@@ -432,8 +433,8 @@ const WEB = synergy('arc+beam', 'tether-web', 'Tether Web', 'chain', 1.5, 'Crowd
   mods: [{ stat: 'arc+beam.tetherDamage', op: 'add', value: 200 }, { stat: 'rate', op: 'mul', value: 0.85 }],
 }, ['arc+beam.web'], 'Fire rate -15%');
 const FOCAL = synergy('arc+beam', 'focal-tether', 'Focal Tether', 'focus', 3.5, 'One big enemy', {
-  text: "All tethers pour their damage into the bolt's first target; full-Lock bonus +100%",
-  mods: [{ stat: 'arc+beam.lockDamage', op: 'add', value: 100 }],
+  text: "All tethers pour their damage into the bolt's first target; full-Lock bonus +200%",
+  mods: [{ stat: 'arc+beam.lockDamage', op: 'add', value: 200 }],
 }, ['arc+beam.focal'], 'Tethers spare the crowd');
 
 const ARC_BEAM: PairDef = {
@@ -443,13 +444,13 @@ const ARC_BEAM: PairDef = {
   role: 'Damage between bolts, best on dense, slow waves.',
   bullets: [],
   gateway: {
-    text: 'Jumps leave 2 s tethers: 20% of the damage a second to both ends, +100% at full Lock (2 s)',
+    text: 'Jumps leave 2 s tethers: 40% of the damage a second to both ends, +100% at full Lock (2 s)',
     mods: [{ stat: 'beam.lockTime', op: 'mul', value: 0.5 }],
     grants: ['arc+beam.tether'],
   },
   stats: [
     { id: 'arc+beam.tetherTime', label: 'Tether duration', unit: 's', digits: 1, base: 2, min: 0, conditional: true },
-    { id: 'arc+beam.tetherDamage', label: 'Tether damage per second', unit: '%', base: 20, min: 0, conditional: true },
+    { id: 'arc+beam.tetherDamage', label: 'Tether damage per second', unit: '%', base: 40, min: 0, conditional: true },
     { id: 'arc+beam.lockDamage', label: 'Tether bonus at full Lock', unit: '%', base: 100, min: 0, conditional: true },
   ],
   mechanics: [
@@ -533,12 +534,12 @@ const ARC_GUNNER: PairDef = {
  * enemy). Gone: Relentless Bolt (under 1% in the profile), Warhead Sparks, Target Priority, Far Sparks. */
 const SWARM = synergy('arc+missile', 'hunter-swarm', 'Hunter Swarm', 'multi', 1.5, 'Crowds', {
   text: 'Every bolt also sends 3 homing sparks at other enemies; each jumps on once',
-  mods: [{ stat: 'arc+missile.swarm', op: 'add', value: 3 }, { stat: 'damage', op: 'mul', value: 0.65 }],
-}, ['arc+missile.hunterSwarm'], 'Damage -35%');
+  mods: [{ stat: 'arc+missile.swarm', op: 'add', value: 3 }, { stat: 'damage', op: 'mul', value: 0.85 }],
+}, ['arc+missile.hunterSwarm'], 'Damage -15%');
 const PURSUIT = synergy('arc+missile', 'pursuit-lock', 'Pursuit Lock', 'lock', 3.5, 'One big enemy', {
   text: "Spare jumps turn back and strike the bolt's first target at full jump damage",
-  mods: [{ stat: 'arc.chainShare', op: 'add', value: -20 }],
-}, ['arc+missile.lock'], 'Jump damage -20%', ['arc.rebound']);
+  mods: [{ stat: 'arc.chainShare', op: 'add', value: -10 }],
+}, ['arc+missile.lock'], 'Jump damage -10%', ['arc.rebound']);
 
 const ARC_MISSILE: PairDef = {
   id: 'arc+missile', primary: 'arc', secondary: 'missile',
@@ -577,7 +578,7 @@ const ARC_MISSILE: PairDef = {
     pairLane('arc+missile', 'Homing Bolts', 'homing', (r) => ({ text: `Spark reach +${10 * r}%`, mods: [{ stat: 'missile.seekReach', op: 'pct', value: 10 * r }] })),
     SWARM,
     PURSUIT,
-    bar(SWARM, 'hunter-sparks', 'Hunter Sparks', 'multi', (r) => ({ text: `Spark damage +${8 * r}%`, mods: [{ stat: 'missile.carryDamage', op: 'add', value: 8 * r }] })),
+    bar(SWARM, 'hunter-sparks', 'Hunter Sparks', 'multi', (r) => ({ text: `Spark damage +${12 * r}%`, mods: [{ stat: 'missile.carryDamage', op: 'add', value: 12 * r }] })),
     bar(PURSUIT, 'hard-pursuit', 'Hard Pursuit', 'lock', (r) => ({ text: `Turned-back jumps deal +${10 * r}%`, mods: [{ stat: 'arc+missile.lockShare', op: 'add', value: 10 * r }] })),
   ],
 };
@@ -591,13 +592,13 @@ const LANCE = synergy('arc+railgun', 'lance-chain', 'Lance Chain', 'chain', 1.5,
   mods: [
     { stat: 'arc.chainRange', op: 'mul', value: 2 },
     { stat: 'railgun.passLoss', op: 'mul', value: 0 },
-    { stat: 'arc.chainJumps', op: 'add', value: -1 },
+    { stat: 'arc.chainShare', op: 'add', value: -10 },
   ],
-}, ['arc+railgun.lanceChain'], 'Jumps -1');
+}, ['arc+railgun.lanceChain'], 'Jump damage -10%');
 const BREACH = synergy('arc+railgun', 'breach-bolt', 'Breach Bolt', 'pierce', 3.5, 'One big enemy', {
   text: 'The bolt pierces its whole line at full damage; the chain starts from the last enemy',
-  mods: [{ stat: 'arc.chainShare', op: 'add', value: -25 }],
-}, ['arc+railgun.breachBolt'], 'Jump damage -25%');
+  mods: [{ stat: 'arc.chainShare', op: 'add', value: -10 }],
+}, ['arc+railgun.breachBolt'], 'Jump damage -10%');
 
 const ARC_RAILGUN: PairDef = {
   id: 'arc+railgun', primary: 'arc', secondary: 'railgun',
@@ -633,7 +634,7 @@ const ARC_RAILGUN: PairDef = {
     LANCE,
     BREACH,
     bar(LANCE, 'long-lances', 'Long Lances', 'chain', (r) => ({ text: `Jump range +${10 * r}%`, mods: [{ stat: 'arc.chainRange', op: 'pct', value: 10 * r }] })),
-    bar(BREACH, 'breach-current', 'Breach Current', 'pierce', (r) => ({ text: `Jump damage +${5 * r}%`, mods: [{ stat: 'arc.chainShare', op: 'add', value: 5 * r }] })),
+    bar(BREACH, 'breach-current', 'Breach Current', 'pierce', (r) => ({ text: `Jump damage +${10 * r}%`, mods: [{ stat: 'arc.chainShare', op: 'add', value: 10 * r }] })),
   ],
 };
 

@@ -12,6 +12,7 @@
 // Caps the fight needs: railgun.armorPen and railgun.armorIgnore at 100; the core caps the enemies one slug pierces
 // (LIMITS.pierce: Hypervelocity is at it already, so Spread's extra enemies count on the other two forms).
 import type { Mod, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 import { RULES } from '../rules';
 
 /* ---------- small helpers (local to this file) ---------- */
@@ -225,7 +226,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string, revokes?: string[]): NodeDef => ({
@@ -235,7 +236,7 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- railgun+arc: Charged Slugs (the Arc mastery's lightning and charge along the line) ---------- */
@@ -272,7 +273,7 @@ const ARC: PairDef = {
     GROUND_FAULT,
     RETURN_STROKE,
     bar(GROUND_FAULT, 'ground-power', 'Ground Power', 'blast', (r) => rk(`Discharge +${2 * r}% per linked enemy`, add('railgun+arc.groundBurst', 2 * r))),
-    bar(RETURN_STROKE, 'strong-current', 'Strong Current', 'overload', (r) => rk(`Linked enemies take +${4 * r}% of the slug`, add('arc.jumpShare', 4 * r))),
+    bar(RETURN_STROKE, 'strong-current', 'Strong Current', 'overload', (r) => rk(`Linked enemies take +${8 * r}% of the slug`, add('arc.jumpShare', 8 * r))),
   ],
 };
 
@@ -318,7 +319,7 @@ const STITCH = synergy('railgun+gunner', 'stitch-line', 'Stitch Line', 'split', 
     mul('rate', 3), mul('damage', 0.3), add('railgun.pierce', 3)),
   ['railgun+gunner.burst', 'railgun+gunner.stitch'], 'Damage per slug x0.3');
 const RAIL_GATLING = synergy('railgun+gunner', 'rail-gatling', 'Rail Gatling', 'spin', 3.5, 'One big enemy',
-  rk('The wind-up climbs to +80% fire rate over 4 s of firing', add('gunner.windUp', 55), add('railgun.pierce', -1)),
+  rk('The wind-up climbs to +65% fire rate over 4 s of firing', add('gunner.windUp', 40), add('railgun.pierce', -1)),
   ['gunner.windUp'], 'Pierces 1 enemy fewer');
 
 const GUNNER: PairDef = {
@@ -353,7 +354,7 @@ const ROLLING = synergy('railgun+cannon', 'rolling-charge', 'Rolling Charge', 'r
   rk('Each explosion along the line is 12% bigger and stronger than the one before', add('railgun+cannon.growth', 12), pct('rate', -20)),
   ['railgun+cannon.rolling'], 'Fire rate -20%');
 const TERMINAL = synergy('railgun+cannon', 'terminal-charge', 'Terminal Charge', 'blast', 3.5, 'One big enemy',
-  rk('One explosion in the last enemy hit: 150% of the slug, radius +4', add('railgun+cannon.terminal', 150), add('cannon.radius', 4)),
+  rk('One explosion in the last enemy hit: 100% of the slug, radius +4', add('railgun+cannon.terminal', 100), add('cannon.radius', 4)),
   ['railgun+cannon.terminal'], 'No explosions along the line', ['railgun+cannon.detonate']);
 
 const CANNON: PairDef = {
@@ -380,8 +381,8 @@ const CANNON: PairDef = {
     pairLane('railgun+cannon', 'Explosive Slugs', 'blast', (r) => rk(`Explosion damage +${3 * r}% of the slug`, add('cannon.payload', 3 * r))),
     ROLLING,
     TERMINAL,
-    bar(ROLLING, 'growing-blasts', 'Growing Blasts', 'radius', (r) => rk(`Each explosion +${2 * r}% more than the last`, add('railgun+cannon.growth', 2 * r))),
-    bar(TERMINAL, 'bigger-charge', 'Bigger Charge', 'blast', (r) => rk(`Last explosion +${20 * r}% of the slug`, add('railgun+cannon.terminal', 20 * r))),
+    bar(ROLLING, 'growing-blasts', 'Growing Blasts', 'radius', (r) => rk(`Each explosion +${2 * r}% on the last`, add('railgun+cannon.growth', 2 * r))),
+    bar(TERMINAL, 'bigger-charge', 'Bigger Charge', 'blast', (r) => rk(`Last explosion +${12 * r}% of the slug`, add('railgun+cannon.terminal', 12 * r))),
   ],
 };
 
@@ -419,7 +420,7 @@ const BEAM: PairDef = {
     pairLane('railgun+beam', 'Lock-on Slugs', 'lock', (r) => rk(`Full Lock: +${30 + 6 * r}% damage taken`, add('railgun+beam.lockDamage', 6 * r))),
     HELD,
     FOCAL_POINT,
-    bar(HELD, 'hotter-line', 'Hotter Line', 'beam', (r) => rk(`Held beam +${20 * r}% of the slug per second`, add('railgun+beam.holdDamage', 20 * r))),
+    bar(HELD, 'hotter-line', 'Hotter Line', 'beam', (r) => rk(`Held beam +${20 * r}% of the slug a second`, add('railgun+beam.holdDamage', 20 * r))),
     bar(FOCAL_POINT, 'strong-lock', 'Strong Lock', 'lock', (r) => rk(`Lock strength +${10 * r}%`, add('beam.lockPower', 10 * r))),
   ],
 };

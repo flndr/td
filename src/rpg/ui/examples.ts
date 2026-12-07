@@ -1,7 +1,8 @@
 // Example towers for the roster: built by code through the model's buy() from a short list of wishes, so they
 // follow the data as it changes and tolerate anything missing. No ranks, names or numbers are written here: a
-// wish names a weapon, one of its PATHS (the contract's fixed ids), optionally a secondary weapon and which of
-// the pairing's keystones to aim for (by position). Everything else is chosen by the planner below.
+// wish names a weapon, one of its forms (PATHS, the contract's fixed ids), optionally a second weapon and which
+// of the pairing's synergies to take (by position). Everything else is chosen by the planner below: the form's
+// upgrades, the pairing's bars, then the lanes in the order the form wants them.
 import { PATHS, type NodeDef, type NodeState, type NodeId, type Req, type TowerBuild, type TreeId, type WeaponId } from '../contract';
 import { RULES, WEAPONS } from '../data';
 import { buy, newBuild, node, nodeState, pickSecondary, pointsIn, sheet, treeNodes } from '../model';
@@ -76,14 +77,29 @@ function aim(b: TowerBuild, id: NodeId, depth = 0): TowerBuild {
   return b;
 }
 
-/** Spends what is left: the chosen path first, then the rest of the primary, then the secondary and hybrid trees. */
-function fill(b: TowerBuild, path: string): TowerBuild {
-  const trees: [TreeId, string | undefined][] = [[`p:${b.weapon}`, path], [`p:${b.weapon}`, undefined]];
-  if (b.secondary) trees.push([`x:${b.weapon}+${b.secondary}`, undefined], [`s:${b.secondary}`, undefined]);
-  let guard = 80;
+/** The lanes in the order a form wants them: by what the form is best against. */
+function laneOrder(b: TowerBuild, key: NodeId): NodeId[] {
+  const best = (node(key)?.best ?? '').toLowerCase();
+  const order = /crowd|swarm|pack/.test(best) ? ['speed', 'spread', 'power', 'reach']
+    : /boss|champion/.test(best) ? ['power', 'spread', 'speed', 'reach'] : ['power', 'speed', 'reach', 'spread'];
+  return order.map((l) => `p:${b.weapon}/${l}` as NodeId);
+}
+
+/** Spends what is left: the form's upgrades, then the pairing (its bar and the synergy's bar), then the lanes. */
+function fill(b: TowerBuild, path: string, key: NodeId): TowerBuild {
+  const trees: [TreeId, string | undefined][] = [[`p:${b.weapon}`, path]];
+  if (b.secondary) trees.push([`x:${b.weapon}+${b.secondary}`, undefined]);
+  let guard = 120;
   for (const [tree, p] of trees) {
     while (free(b) > 0 && guard-- > 0) {
       const next = buyOne(b, tree, p);
+      if (!next) break;
+      b = next;
+    }
+  }
+  for (const id of laneOrder(b, key)) {
+    while (free(b) > 0 && guard-- > 0) {
+      const next = buy(b, id);
       if (!next) break;
       b = next;
     }
@@ -106,7 +122,7 @@ function make(w: Wish): Example | null {
       if (k) b = aim(b, k.id);
     }
   }
-  b = fill(b, path.id);
+  b = fill(b, path.id, `p:${w.weapon}/${path.keystone}`);
   const s = sheet(b);
   const parts = [s.spec?.keystoneName ?? path.name];
   if (s.pair) parts.push(s.synergy?.name ?? s.pair.name);

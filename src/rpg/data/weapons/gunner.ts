@@ -7,6 +7,7 @@
 // The fight fires at most 40 shots per second (a spun-up Gatling with Speed passes it: Coolant turns the rest into
 // damage). Chances and armour shares carry max 100; counts are integers. Stuns are weaker on champions and bosses.
 import type { MechanicDef, NodeDef, PairDef, RankDef, StatDef, WeaponDef } from '../../contract';
+import { paid } from '../pairstep';
 
 const FORM_LEVEL = 12;          // RULES.keystoneLevel
 const SYNERGY_LEVEL = 20;       // RULES.hybridKeystoneLevel
@@ -313,7 +314,7 @@ export const WEAPON: WeaponDef = {
 
 /** The pairing's lane: 5 steps of 1 point that strengthen what the gateway added. */
 const pairLane = (pair: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
-  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, step), cost: ones(5),
+  id: `x:${pair}/lane`, kind: 'hybrid', role: 'lane', name, glyph, col: 2.5, row: 1, ranks: ranks(5, paid(step)), cost: ones(5),
 });
 /** A synergy: level 20, 3 points, one of the pairing's exclusive group. */
 const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph'], col: number, best: string, rank: RankDef, grants: string[], tradeoff: string): NodeDef => ({
@@ -323,19 +324,19 @@ const synergy = (pair: string, slug: string, name: string, glyph: NodeDef['glyph
 /** A synergy's bar: 5 steps of 1 point, open once the synergy is owned. */
 const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], step: (r: number) => RankDef): NodeDef => ({
   id: `${syn.id.slice(0, syn.id.indexOf('/'))}/${slug}`, kind: 'hybrid', role: 'bar', name, glyph, col: syn.col, row: 3,
-  ranks: ranks(5, step), cost: ones(5), requires: [{ node: syn.id }],
+  ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
 /* ---------- gunner+arc: Charged Rounds (Arc mastery's charge and discharge, arc.charge) ---------- */
 const THUNDERSTORM = synergy('gunner+arc', 'thunderstorm', 'Thunderstorm', 'shock', 1.5, 'Crowds', {
-  text: 'Jumps leave 35 charge: lightning runs on through crowds, up to 3 discharges in a row; charge +50%',
+  text: 'Jumps leave 50 charge: lightning runs on through crowds, up to 3 discharges in a row; charge +100%',
   mods: [
-    { stat: 'gunner+arc.stormCharge', op: 'add', value: 35 },
+    { stat: 'gunner+arc.stormCharge', op: 'add', value: 50 },
     { stat: 'arc.cascadeDepth', op: 'add', value: 3 },
-    { stat: 'arc.chargePerHit', op: 'pct', value: 50 },
-    { stat: 'damage', op: 'mul', value: 0.85 },
+    { stat: 'arc.chargePerHit', op: 'pct', value: 100 },
+    { stat: 'damage', op: 'mul', value: 0.9 },
   ],
-}, ['gunner+arc.thunderstorm'], 'Damage -15%');
+}, ['gunner+arc.thunderstorm'], 'Damage -10%');
 const OVERLOAD = synergy('gunner+arc', 'overload-rounds', 'Overload Rounds', 'overload', 3.5, 'One big enemy', {
   text: 'Every 8th shot is an overload round: 250% damage, a full charge, lightning to 3 more enemies',
   mods: [{ stat: 'arc.chargePerHit', op: 'pct', value: -30 }],
@@ -382,10 +383,10 @@ const GUNNER_ARC: PairDef = {
 
 /* ---------- gunner+beam: Lock-on Rounds (Beam mastery's Lock: beam.lockTime, beam.lockPower, beam.lockKeep) ---------- */
 const FIXATION = synergy('gunner+beam', 'fixation', 'Fixation', 'focus', 1.5, 'One big enemy', {
-  text: 'Lock fills twice as fast and full Lock gives +40% more fire rate; it keeps its target till it dies',
+  text: 'Lock fills twice as fast and full Lock gives +20% more fire rate; it keeps its target till it dies',
   mods: [
     { stat: 'beam.lockTime', op: 'mul', value: 0.5 },
-    { stat: 'gunner+beam.lockRate', op: 'add', value: 40 },
+    { stat: 'gunner+beam.lockRate', op: 'add', value: 20 },
     { stat: 'range', op: 'mul', value: 0.85 },
   ],
 }, ['gunner+beam.fixation'], 'Range -15%');
@@ -427,10 +428,10 @@ const GUNNER_BEAM: PairDef = {
     },
   ],
   nodes: [
-    pairLane('gunner+beam', 'Lock-on Rounds', 'lock', (r) => ({ text: `Fire rate at full Lock +${8 * r}%`, mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 8 * r }] })),
+    pairLane('gunner+beam', 'Lock-on Rounds', 'lock', (r) => ({ text: `Fire rate at full Lock +${5 * r}%`, mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 5 * r }] })),
     FIXATION,
     ROLLING,
-    bar(FIXATION, 'deep-lock', 'Deep Lock', 'lock', (r) => ({ text: `Fire rate at full Lock +${6 * r}%`, mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 6 * r }] })),
+    bar(FIXATION, 'deep-lock', 'Deep Lock', 'lock', (r) => ({ text: `Fire rate at full Lock +${4 * r}%`, mods: [{ stat: 'gunner+beam.lockRate', op: 'add', value: 4 * r }] })),
     bar(ROLLING, 'kill-lock', 'Kill Lock', 'chain', (r) => ({ text: `Lock gained per kill +${6 * r}%`, mods: [{ stat: 'gunner+beam.killLock', op: 'add', value: 6 * r }] })),
   ],
 };
@@ -441,7 +442,7 @@ const BARRAGE = synergy('gunner+cannon', 'saturation-barrage', 'Saturation Barra
   mods: [{ stat: 'rate', op: 'mul', value: 0.9 }],
 }, ['gunner+cannon.barrage'], 'Fire rate -10%');
 const LIMPET = synergy('gunner+cannon', 'limpet-rounds', 'Limpet Rounds', 'mark', 3.5, 'One big enemy', {
-  text: 'Hits stick charges worth 40% of the hit; at 10, or when it dies, they explode together',
+  text: 'Hits stick charges worth 25% of the hit; at 10, or when it dies, they explode together',
   mods: [{ stat: 'cannon.payload', op: 'add', value: -10 }],
 }, ['gunner+cannon.limpet'], 'Explosion damage -10 points');
 
@@ -464,7 +465,7 @@ const GUNNER_CANNON: PairDef = {
     { id: 'gunner+cannon.barrageSpan', label: 'Barrage duration', unit: 's', digits: 1, base: 1.5, min: 0, conditional: true },
     { id: 'gunner+cannon.barrageGuard', label: 'Time between barrages', unit: 's', digits: 1, base: 2, min: 0, lowerIsBetter: true, conditional: true },
     { id: 'gunner+cannon.limpetMax', label: 'Charges to detonate', base: 10, min: 2, integer: true, conditional: true },
-    { id: 'gunner+cannon.limpetDamage', label: 'Charge (of the damage of the hit that sticks it)', unit: '%', base: 40, conditional: true },
+    { id: 'gunner+cannon.limpetDamage', label: 'Charge (of the damage of the hit that sticks it)', unit: '%', base: 25, conditional: true },
   ],
   mechanics: [
     {
@@ -488,17 +489,17 @@ const GUNNER_CANNON: PairDef = {
     BARRAGE,
     LIMPET,
     bar(BARRAGE, 'heavy-barrage', 'Heavy Barrage', 'cannon', (r) => ({ text: `Barrage shell damage +${30 * r}%`, mods: [{ stat: 'gunner+cannon.barrageDamage', op: 'add', value: 30 * r }] })),
-    bar(LIMPET, 'heavy-limpets', 'Heavy Limpets', 'mark', (r) => ({ text: `Limpet charge +${6 * r}% of the hit`, mods: [{ stat: 'gunner+cannon.limpetDamage', op: 'add', value: 6 * r }] })),
+    bar(LIMPET, 'heavy-limpets', 'Heavy Limpets', 'mark', (r) => ({ text: `Limpet charge +${3 * r}% of the hit`, mods: [{ stat: 'gunner+cannon.limpetDamage', op: 'add', value: 3 * r }] })),
   ],
 };
 
 /* ---------- gunner+missile: Homing Rounds (Missile mastery's pursuit: missile.redirects, missile.seekReach) ---------- */
 const SWARM = synergy('gunner+missile', 'swarm-fire', 'Swarm Fire', 'split', 1.5, 'Crowds', {
-  text: 'Each bullet that hits splits into 2 homing fragments, each with 35% of its damage',
+  text: 'Each bullet that hits splits into 2 homing fragments, each with 60% of its damage',
   mods: [{ stat: 'damage', op: 'mul', value: 0.9 }],
 }, ['gunner+missile.swarm'], 'Damage -10%');
 const ROCKETS = synergy('gunner+missile', 'rocket-battery', 'Rocket Battery', 'missile', 3.5, 'Tough groups', {
-  text: 'Every 3rd shot is a homing micro-rocket that explodes for 150% of the damage within 4',
+  text: 'Every 3rd shot is a homing micro-rocket that explodes for 120% of the damage within 4',
   mods: [{ stat: 'gunner+missile.rocketEvery', op: 'mul', value: 0.5 }, { stat: 'range', op: 'mul', value: 0.8 }],
 }, ['gunner+missile.rocket'], 'Range -20%');
 
@@ -515,10 +516,10 @@ const GUNNER_MISSILE: PairDef = {
   },
   stats: [
     { id: 'gunner+missile.rocketEvery', label: 'Shots per micro-rocket', base: 6, lowerIsBetter: true, min: 2, integer: true, conditional: true },
-    { id: 'gunner+missile.rocketDamage', label: 'Micro-rocket damage', unit: '%', base: 150, conditional: true },
+    { id: 'gunner+missile.rocketDamage', label: 'Micro-rocket damage', unit: '%', base: 120, conditional: true },
     { id: 'gunner+missile.rocketRadius', label: 'Micro-rocket radius', digits: 1, base: 4, min: 0, conditional: true },
     { id: 'gunner+missile.fragments', label: 'Fragments per hit', base: 2, min: 0, integer: true, conditional: true },
-    { id: 'gunner+missile.fragmentDamage', label: 'Fragment damage', unit: '%', base: 35, conditional: true },
+    { id: 'gunner+missile.fragmentDamage', label: 'Fragment damage', unit: '%', base: 60, conditional: true },
   ],
   mechanics: [
     {
@@ -540,21 +541,21 @@ const GUNNER_MISSILE: PairDef = {
   ],
   nodes: [
     pairLane('gunner+missile', 'Homing Rounds', 'homing', (r) => ({
-      text: `Range +${3 * r}%; turns to a new target ${1 + r} times`,
+      text: `Range +${3 * r}%; re-aims ${1 + r} times`,
       mods: [{ stat: 'range', op: 'pct', value: 3 * r }, { stat: 'missile.redirects', op: 'add', value: r }],
     })),
     SWARM,
     ROCKETS,
-    bar(SWARM, 'sharp-fragments', 'Sharp Fragments', 'split', (r) => ({ text: `Fragment damage +${5 * r}%`, mods: [{ stat: 'gunner+missile.fragmentDamage', op: 'add', value: 5 * r }] })),
-    bar(ROCKETS, 'bigger-rockets', 'Bigger Rockets', 'missile', (r) => ({ text: `Micro-rocket damage +${20 * r}%`, mods: [{ stat: 'gunner+missile.rocketDamage', op: 'add', value: 20 * r }] })),
+    bar(SWARM, 'sharp-fragments', 'Sharp Fragments', 'split', (r) => ({ text: `Fragment damage +${8 * r}%`, mods: [{ stat: 'gunner+missile.fragmentDamage', op: 'add', value: 8 * r }] })),
+    bar(ROCKETS, 'bigger-rockets', 'Bigger Rockets', 'missile', (r) => ({ text: `Micro-rocket damage +${12 * r}%`, mods: [{ stat: 'gunner+missile.rocketDamage', op: 'add', value: 12 * r }] })),
   ],
 };
 
 /* ---------- gunner+railgun: Piercing Rounds (Railgun mastery's pierce: railgun.passes, railgun.passLoss) ---------- */
 const SPIKE = synergy('gunner+railgun', 'kinetic-spike', 'Kinetic Spike', 'speed', 1.5, 'Crowds', {
-  text: 'Bullets lose no damage as they pierce and gain 10% more at each enemy they pierce',
-  mods: [{ stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.8 }],
-}, ['gunner+railgun.spike'], 'Fire rate -20%');
+  text: 'Bullets pierce 2 more enemies, lose no damage and gain 10% more at each enemy they pierce',
+  mods: [{ stat: 'railgun.passes', op: 'add', value: 2 }, { stat: 'railgun.passLoss', op: 'mul', value: 0 }, { stat: 'rate', op: 'mul', value: 0.9 }],
+}, ['gunner+railgun.spike'], 'Fire rate -10%');
 const RAIL = synergy('gunner+railgun', 'rail-round', 'Rail Round', 'railgun', 3.5, 'Big enemies', {
   text: 'Every 6th shot is a rail round: 200% damage, piercing the whole line with no loss',
   mods: [{ stat: 'railgun.passes', op: 'add', value: -1 }],
@@ -596,7 +597,7 @@ const GUNNER_RAILGUN: PairDef = {
     pairLane('gunner+railgun', 'Piercing Rounds', 'pierce', (r) => ({ text: `Bullets lose ${30 - 4 * r}% per enemy pierced`, mods: [{ stat: 'railgun.passLoss', op: 'add', value: -4 * r }] })),
     SPIKE,
     RAIL,
-    bar(SPIKE, 'kinetic-gain', 'Kinetic Gain', 'speed', (r) => ({ text: `Damage gained per enemy pierced +${2 * r}%`, mods: [{ stat: 'gunner+railgun.spike', op: 'add', value: 2 * r }] })),
+    bar(SPIKE, 'kinetic-gain', 'Kinetic Gain', 'speed', (r) => ({ text: `Damage gained per enemy pierced +${4 * r}%`, mods: [{ stat: 'gunner+railgun.spike', op: 'add', value: 4 * r }] })),
     bar(RAIL, 'heavy-rail', 'Heavy Rail', 'railgun', (r) => ({ text: `Rail round damage +${25 * r}%`, mods: [{ stat: 'gunner+railgun.railDamage', op: 'add', value: 25 * r }] })),
   ],
 };

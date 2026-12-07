@@ -71,8 +71,8 @@ export const fork = defineMechanic({
  *  hit in reach the core makes the return jump and applies the share (ChainSpec.rebound). The core never jumps
  *  back to the enemy a jump leaves, so on an enemy alone in reach (a boss, a straggler) the bolt's leftover jumps
  *  (ChainEnd.left) strike the enemy the chain ended on, here: each with the share of the jump it would have been
- *  (growth included), times {arc.reboundShare}. With Seeker Sparks (arc+missile.seek) and enemies further away
- *  than jump range, the leftovers are the sparks'; Pursuit Lock revokes Rebound. Its strikes are jumps
+ *  (growth included), times {arc.reboundShare}. With Homing Bolts (arc+missile.seek) every enemy further away
+ *  than jump range takes one leftover as a spark and the rest come back; Pursuit Lock revokes Rebound. Its strikes are jumps
  *  ('chain', ctx.zap), they start nothing (makes 'chain'). */
 export const rebound = defineMechanic({
   id: 'arc.rebound',
@@ -83,15 +83,20 @@ export const rebound = defineMechanic({
     chainEnd(ctx, end) {
       if (end.name !== CHAIN_BOLT || end.left < 1 || !end.last.alive) return;
       const x = end.x ?? end.last.x, y = end.y ?? end.last.y;
+      let left = end.left;
       if (ctx.has('arc+missile.seek')) {
+        // every enemy further away than a jump gets a spark; only the jumps left over after them come back
         const jr = units(ctx.stat('arc.chainRange'));
-        const far = ctx.near(x, y, units(ctx.stat('missile.seekReach')), end.last).some((o) => Math.hypot(o.x - x, o.y - y) > jr);
-        if (far) return;
+        let far = 0;
+        for (const o of ctx.near(x, y, units(ctx.stat('missile.seekReach')), end.last)) if (Math.hypot(o.x - x, o.y - y) > jr) far++;
+        left -= Math.min(left, far);
       }
       const share = ctx.stat('arc.chainShare') / 100, growth = ctx.has('arc.chainLightning') ? ctx.stat('arc.chainGrowth') / 100 : 0;
       const back = ctx.stat('arc.reboundShare') / 100;
-      for (let k = 0; k < end.left; k++) {
-        const amount = end.amount * Math.max(0, share + growth * (end.jumps + k)) * back;
+      for (let k = 0; k < left; k++) {
+        // a jump that comes back did not travel on: it grows a third as fast as one that reaches a new enemy
+        // (with full growth the crowd form was also the Arc's best against a boss standing alone)
+        const amount = end.amount * Math.max(0, share + growth * (end.jumps + k / 3)) * back;
         if (amount > 0) ctx.zap(x, y - 0.6, end.last, amount, { name: CHAIN_BOLT });
       }
     },

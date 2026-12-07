@@ -52,7 +52,7 @@ export interface SoundDev extends Sound {
 }
 
 export interface SoundOptions {
-  /** Plays into this instead of Web Audio (tests): it counts as unlocked and running at once. */
+  /** Plays into this instead of Web Audio (tests): it counts as running from the first unlock(). */
   backend?: Backend;
 }
 
@@ -74,7 +74,7 @@ export function createSound(opts: SoundOptions = {}): SoundDev {
     duck: (d, h) => { if (engine!.graph) engine!.graph.duck(d, h); },
   };
   const director = new Director(be);
-  let unlockedTest = !!opts.backend;
+  let unlockedTest = false;
   let fight: FightApi | null = null;
   let reader: EventReader | null = null;
   const timing = { frames: 0, total: 0, worst: 0, events: 0 };

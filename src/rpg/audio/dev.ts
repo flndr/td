@@ -130,6 +130,7 @@ function startFull(): void {
     st.last = t;
     keepBusy(f);
     f.frame(dt);
+    f.drainEvents(); // the default reader (the game's): it must be drained or it holds every event back
     const t0 = performance.now();
     sound.frame();
     st.times.push(performance.now() - t0);
@@ -206,6 +207,7 @@ async function fullLoadOffline(seconds = 10, volume = 1): Promise<{ loudness: nu
   for (let i = 0; i < seconds * 60; i++) {
     keepBusy(f);
     f.step();
+    f.drainEvents();
     frames.push({ evs: reader.drain().map((e) => ({ ...e })), links: f.links.map((l) => ({ kind: l.kind, power: l.power, x0: l.x0 })) });
   }
   reader.close();

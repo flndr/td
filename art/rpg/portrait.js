@@ -43,7 +43,7 @@ export async function portraitBase() {
   const enc = encode(toCanvas(L), { format: 'png' });
   return {
     'public/art/rpg/portrait/base.webp': enc.url,
-    'art/rpg/.cache/portrait-base.json': b64(JSON.stringify({ key: 'base', image: 'art/rpg/portrait/base.webp', bytes: enc.bytes, box: alphaBox(L), fp: fingerprintOf(t.base), pv: PORTRAIT_VERSION })),
+    'art/rpg/.cache/portrait-base.json': b64(JSON.stringify({ key: 'base', image: 'art/rpg/portrait/base.webp', bytes: enc.bytes, box: alphaBox(S), fp: fingerprintOf(t.base), pv: PORTRAIT_VERSION })),
     errors, result: `portrait base ${(enc.bytes / 1024).toFixed(1)} KB, ${Math.round(performance.now() - t0)} ms`,
   };
 }
@@ -67,7 +67,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
     edgeCheck(A, `portrait ${weapon}/${spec}`, errors); emptyCheck(head, `portrait ${weapon}/${spec}`, errors);
     const eh = encode(toCanvas(head), { format: 'png' });
     out[`public/art/rpg/portrait/${weapon}/${spec}.webp`] = eh.url;
-    entries.push({ key: `${weapon}/${spec}`, image: `art/rpg/portrait/${weapon}/${spec}.webp`, bytes: eh.bytes, box: alphaBox(head), fp: fingerprintOf((await assemble(weapon, spec, null)).root), pv: PORTRAIT_VERSION });
+    entries.push({ key: `${weapon}/${spec}`, image: `art/rpg/portrait/${weapon}/${spec}.webp`, bytes: eh.bytes, box: alphaBox(A), fp: fingerprintOf((await assemble(weapon, spec, null)).root), pv: PORTRAIT_VERSION });
   }
   // hardware over head and base
   if (secondaries.length) {
@@ -81,7 +81,7 @@ export async function portraitHead({ weapon = 'gunner', spec = 'plain', secondar
       edgeCheck(A2, `portrait ${weapon}/${spec}+${sec}`, errors); emptyCheck(hw, `portrait ${weapon}/${spec}+${sec}`, errors);
       const e = encode(toCanvas(hw), { format: 'png' });
       out[`public/art/rpg/portrait/${weapon}/${spec}+${sec}.webp`] = e.url;
-      entries.push({ key: `${weapon}/${spec}+${sec}`, image: `art/rpg/portrait/${weapon}/${spec}+${sec}.webp`, bytes: e.bytes, box: alphaBox(hw), fp: fingerprintOf((await assemble(weapon, spec, sec)).root), pv: PORTRAIT_VERSION });
+      entries.push({ key: `${weapon}/${spec}+${sec}`, image: `art/rpg/portrait/${weapon}/${spec}+${sec}.webp`, bytes: e.bytes, box: alphaBox(A2), fp: fingerprintOf((await assemble(weapon, spec, sec)).root), pv: PORTRAIT_VERSION });
     }
   }
   let prev = [];

@@ -7,7 +7,6 @@ import { useEffect, useMemo } from 'preact/hooks';
 import type { NodeId, TowerBuild, WeaponId } from '../contract';
 import { NodeSheet } from './bridge';
 import { UiCtx, createUi, useUi } from './ctx';
-import { IcLock } from './icons';
 import { Mastery } from './mastery';
 import { Tower } from './tower';
 import { Trees } from './trees';
@@ -22,6 +21,27 @@ export interface TowerHost {
   setLevel: ((level: number) => void) | null;
   name: () => string;
   onClose(): void;
+  /** Optional: buy `ranks` ranks of one node in one go (null on success, else why). Absent: `buy` is called once
+   *  per rank, stopping at the first refusal. */
+  buyMany?(id: NodeId, ranks: number): string | null;
+  /** Optional: gold buys levels. Read during render like `xp`, so return fresh values (from signals). Return null
+   *  when training is not possible at all (highest level). Absent: nothing about training is shown. */
+  train?: () => TrainOffer | null;
+}
+
+/** What training costs now. Levels give RULES.pointsPerLevel points each; the screens print that. */
+export interface TrainOffer {
+  /** Gold the player has. */
+  gold: number;
+  /** Gold for the next level (shown even when it cannot be paid). */
+  cost: number;
+  /** How many levels the gold buys now, up to the level cap (0: not even one). */
+  levels: number;
+  /** Gold for those `levels` levels. */
+  costAll: number;
+  /** Buy one level / buy `levels` levels: null on success, else why in plain words. */
+  one(): string | null;
+  all(): string | null;
 }
 
 export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'trees' }): JSX.Element {
@@ -47,11 +67,9 @@ function Screens(): JSX.Element {
         {sc === 'tower' && <Tower />}
         {sc === 'trees' && <Trees />}
         {sc === 'mastery' && <Mastery />}
-        {open && <NodeSheet build={ui.build.value} nodeId={open} onBuy={(id) => ui.buy(id)} onClose={() => { ui.inspect.value = null; }} />}
-        {m && (
-          <div class={`rp-toast${m.bad ? ' is-bad' : ''}`} role={m.bad ? 'alert' : 'status'} key={m.key}>
-            {m.bad && <IcLock size={16} />}<span>{m.text}</span>
-          </div>
+        {open && (
+          <NodeSheet build={ui.build.value} nodeId={open} onBuy={(id) => ui.buyMany(id, 1)} onBuyMany={(id, n) => ui.buyMany(id, n)}
+            note={m ? { text: m.text, bad: m.bad } : null} onClose={() => { ui.inspect.value = null; }} />
         )}
       </div>
     </div>

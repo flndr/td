@@ -34,6 +34,8 @@ export const BED_GATLING = 1;
 export const GLOBAL_VOICES = 32;
 /** A voice counts against the budgets for its loud part only: tails past this many seconds are quiet. */
 export const VOICE_BUSY = 0.8;
+/** Minor sounds (ticks, crits, kills) give way once the global budget is this full. */
+export const MINOR_SHARE = 0.7;
 
 const K = SOUNDS.length;
 
@@ -393,6 +395,11 @@ export class Director {
     for (let i = 1; i < GLOBAL_VOICES; i++) if (ge[i] < ge[g]) g = i;
     const free = ge[g] <= now;
     if (!free && !ui && !d.priority) { st.budget[id] += n; return false; }
+    if (d.minor) {
+      let busy = 0;
+      for (let i = 0; i < GLOBAL_VOICES; i++) if (ge[i] > now) busy++;
+      if (busy > GLOBAL_VOICES * MINOR_SHARE) { st.budget[id] += n; return false; }
+    }
     // variation: another variant than last time, pitch and level
     let v = 0;
     if (d.variants > 1) {

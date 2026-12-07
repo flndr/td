@@ -365,8 +365,9 @@ const THERMAL_LANCE: PairDef = {
 
 /* cannon+arc: Conductive Shrapnel (designed here). Chaining and propagation: the blast carries on as arcs. The arcs
  * are the Arc mastery's jumps: how many (arc.jumps), how far (arc.jumpRange), how hard (arc.jumpShare, set to 30%
- * by the gateway), and their stun is arc.shockTime. Every enemy in a blast also gains Arc charge (x4: a cannon
- * fires slowly but each blast hits many), so the Charge path's discharges work too.
+ * by the gateway), and their stun is arc.shockTime. Every enemy in a blast also gains Arc charge (x2: a cannon
+ * fires slowly but each blast hits many; balance cut it from x4, since every enemy in a blast discharges), so the
+ * Charge path's discharges work too.
  * - Heavy Artillery: huge shells make huge arcs; Grounding adds a stun to its stun-everything blast.
  * - Cluster Cannon: low shell damage makes weak arcs, but Relay Explosion turns each arc into another explosion.
  * - Siege Cannon: its blast is small, so the arcs are what reach the crowd around a boss; Live Shrapnel adds arcs. */
@@ -378,8 +379,8 @@ const CONDUCTIVE_SHRAPNEL: PairDef = {
   role: 'Spreads each shell over a wider, looser crowd.',
   bullets: ['Every blast throws arcs beyond its edge', 'Enemies in a blast gain charge', 'Reaches enemies the blast misses'],
   gateway: {
-    text: 'Every blast throws arcs at 2 enemies outside it, up to 8 away; each takes 30% of the shell\'s damage. Every enemy in a blast gains 40 charge',
-    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.chargePerHit', op: 'mul', value: 4 }],
+    text: 'Every blast throws arcs at 2 enemies outside it, up to 8 away; each takes 30% of the shell\'s damage. Every enemy in a blast gains 20 charge',
+    mods: [{ stat: 'arc.jumpShare', op: 'add', value: -20 }, { stat: 'arc.chargePerHit', op: 'mul', value: 2 }],
     grants: ['cannon+arc.shrapnel', 'arc.charge'],
   },
   stats: [

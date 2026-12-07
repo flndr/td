@@ -100,7 +100,7 @@ async function phone(which, boardSel = null) {
   ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, W, BOARD_Y);
   ctx.fillRect(0, BOARD_Y + 15 * T, W, H - BOARD_Y - 15 * T);
   ctx.fillStyle = "#e8eef6"; ctx.font = `600 ${12.5 * DPR}px sans-serif`;
-  ctx.fillText(which === 'new' ? (boardSel === 'dark' ? 'Dark board (proposal), units and boss v2' : 'Garden board (live), units and boss v2') : 'Old 78 px world art (board, units, boss), same scene', 10 * DPR, 30 * DPR);
+  ctx.fillText(which === 'new' ? (BD === WORLD_BOARD_DARK ? 'Dark board (live), units and boss lit for it' : 'Garden board, units and boss') : 'Old 78 px world art (board, units, boss), same scene', 10 * DPR, 30 * DPR);
   ctx.font = `${10.5 * DPR}px sans-serif`; ctx.fillStyle = "#9fb0c4";
   ctx.fillText(`iPhone 390 x 844 CSS px at DPR 3 (1170 x 2532), tile ${T} px. Gunner towers: 312 px/tile.`, 10 * DPR, 54 * DPR);
   if (which === 'new') ctx.fillText(`Drawn at k = ${(T / BD.ppt).toFixed(2)} (board) and ${(T / A.boss.ppt).toFixed(2)} (units, boss): always downward.`, 10 * DPR, 74 * DPR);

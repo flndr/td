@@ -3,26 +3,71 @@
 // (the index of its PATHS entry), with purple-lit hardware once a secondary mastery is fitted.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { towerPortrait } from '../art';
+import { RPG_ART, towerPortrait } from '../art';
 import { PATHS, type WeaponId } from '../contract';
 
-interface Props { weapon: WeaponId; spec: string | null; secondary: WeaponId | null; class?: string; label?: string }
+interface Props {
+  weapon: WeaponId; spec: string | null; secondary: WeaponId | null; class?: string; label?: string;
+  /** The frame's height / width. The picture is laid out in a box of that shape (its width comes from CSS). */
+  frame?: number;
+}
+type Box = { x: number; y: number; w: number; h: number };
 
-export function Portrait({ weapon, spec, secondary, class: cls = '', label }: Props): JSX.Element {
+/** Share of the frame's width the base ring takes when the art says where it is: the same for every weapon. */
+const RING = 0.56;
+/** Margin around the drawn part when the picture is fitted by its box alone. */
+const MARGIN = 0.05;
+
+/** QA only: boxes measured by hand (VITE_RPG_FAKEBOX = JSON {image url: box}), for testing the framing before
+ *  the art kit's own boxes land. Empty in every normal build. */
+const FAKE: Record<string, Box> = (() => {
+  try { const j = import.meta.env.VITE_RPG_FAKEBOX as string | undefined; return j ? JSON.parse(j) as Record<string, Box> : {}; } catch { return {}; }
+})();
+function union(bs: Box[]): Box {
+  const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y));
+  const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Where the layer canvas goes inside the frame (as shares of the frame), from the drawn box and the base ring. */
+function place(w: number, h: number, box: Box, ring: Box | undefined, R: number): { left: number; top: number; width: number } {
+  // scale s: frame widths per canvas pixel. With the ring known, the ring has the same size for every weapon
+  // and a long barrel may reach out of the frame (up to a quarter of it) rather than shrink the tower;
+  // the height must fit.
+  let s = ring ? RING / ring.w : Math.min((1 - 2 * MARGIN) / box.w, (R * (1 - 2 * MARGIN)) / box.h);
+  if (ring) s = Math.min(s, 1.25 / box.w, (R * (1 - MARGIN)) / box.h);
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  return { left: 0.5 - cx * s, top: (R / 2 - cy * s) / R, width: w * s, };
+}
+
+export function Portrait({ weapon, spec, secondary, class: cls = '', label, frame = 0.78 }: Props): JSX.Element {
   const [broken, setBroken] = useState(false);
   let art: ReturnType<typeof towerPortrait> = null;
   try { art = towerPortrait(weapon, spec, secondary); } catch { art = null; }
   if (art && art.layers.length && !broken) {
+    const fake = art.layers.every((l) => FAKE[l]) ? union(art.layers.map((l) => FAKE[l]!)) : undefined;
+    const box = art.box ?? fake;
+    const baseImg = RPG_ART.portrait.base;
+    const ring = baseImg?.box ?? (baseImg ? FAKE[baseImg.image] : undefined);
+    const imgs = art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />);
+    if (box) {
+      const p = place(art.w, art.h, box, ring, frame);
+      return (
+        <div class={`rp-portrait rp-art rp-framed ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
+          <div class="rp-canvas" style={{ left: p.left * 100 + '%', top: p.top * 100 + '%', width: p.width * 100 + '%', aspectRatio: `${art.w} / ${art.h}` }}>{imgs}</div>
+        </div>
+      );
+    }
     return (
-      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `${art.w} / ${art.h}`, maxWidth: `${art.w / 2}px` }}>
-        {/* sized by CSS; capped at half its pixels in CSS px, so even on a 2x screen it is never enlarged */}
-        {art.layers.map((src) => <img key={src} src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(true)} />)}
+      <div class={`rp-portrait rp-art ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
+        {/* no box: the whole canvas, contained in the frame */}
+        {imgs}
       </div>
     );
   }
   const v = Math.max(0, PATHS[weapon].findIndex((p) => p.id === spec)); // 0 also when not specialized
   return (
-    <div class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon}>
+    <div class={`rp-portrait ${cls}`} role="img" aria-label={label ?? weapon} style={{ aspectRatio: `1 / ${frame}` }}>
       <svg viewBox="-4 6 214 154" aria-hidden="true">
         <Defs />
         <ellipse cx="100" cy="152" rx="78" ry="6" fill="#000" opacity="0.45" />

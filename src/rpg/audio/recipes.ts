@@ -22,6 +22,8 @@ export interface SoundDef {
   readonly voices: number;
   /** Plays even when the global voice budget is full (rare, important sounds). */
   readonly priority?: boolean;
+  /** Detail that gives way first: plays only while the global budget is less than MINOR_SHARE full. */
+  readonly minor?: boolean;
   /** Random pitch per play, +- semitones, and level, +- dB. */
   readonly pitch: number;
   readonly level: number;
@@ -42,7 +44,7 @@ function gun(sr: number, r: Rng, v: number): Float32Array {
   noise(o, sr, r, { type: 'bp', f0: 2400 * k, q: 0.9, a: 0.0004, tau: 0.009, amp: 1.1 });
   noise(o, sr, r, { type: 'hp', f0: 5200, a: 0.0002, tau: 0.003, amp: 0.6 });
   noise(o, sr, r, { type: 'lp', f0: 900, a: 0.0008, tau: 0.018, amp: 0.55 });
-  tone(o, sr, { f0: 170 * k, f1: 70, glide: 0.014, a: 0.0006, tau: 0.02, amp: 0.8 });
+  tone(o, sr, { f0: 170 * k, f1: 70, glide: 0.014, a: 0.0006, tau: 0.02, amp: 0.6 });
   drive(o, 2.6);
   return o;
 }
@@ -407,10 +409,10 @@ const DEFS = {
   rail: W({ name: 'rail', variants: 3, target: -20, rate: 5, burst: 2, gap: 0.08, voices: 3, pitch: 0.8, level: 1.0, render: rail }),
   railWhine: W({ name: 'railWhine', variants: 1, target: -27, rate: 4, burst: 2, gap: 0.12, voices: 2, pitch: 0.3, level: 0.5, render: (sr) => railWhine(sr) }),
   arc: W({ name: 'arc', variants: 4, target: -20, rate: 9, burst: 3, gap: 0.05, voices: 4, pitch: 1.5, level: 1.5, render: arc }),
-  chainTick: W({ name: 'chainTick', variants: 1, target: -26, rate: 22, burst: 6, gap: 0.022, voices: 6, pitch: 0.4, level: 1.0, render: (sr, r) => chainTick(sr, r) }),
+  chainTick: W({ name: 'chainTick', minor: true, variants: 1, target: -26, rate: 14, burst: 6, gap: 0.022, voices: 6, pitch: 0.4, level: 1.0, render: (sr, r) => chainTick(sr, r) }),
   discharge: W({ name: 'discharge', variants: 2, target: -20, rate: 5, burst: 2, gap: 0.08, voices: 3, pitch: 1.5, level: 1.0, render: discharge }),
   beamHum: W({ name: 'beamHum', variants: 1, target: -24, rate: 0, gap: 0, voices: 1, loop: true, render: (sr, r) => beamHum(sr, r) }),
-  beamOn: W({ name: 'beamOn', variants: 1, target: -24, rate: 3, burst: 2, gap: 0.15, voices: 2, pitch: 1.0, level: 1.0, render: (sr, r) => beamOn(sr, r) }),
+  beamOn: W({ name: 'beamOn', minor: true, variants: 1, target: -24, rate: 3, burst: 2, gap: 0.15, voices: 2, pitch: 1.0, level: 1.0, render: (sr, r) => beamOn(sr, r) }),
   // the run: explosions above the shots, alarms above everything
   blastS: E({ name: 'blastS', variants: 2, target: -17, rate: 7, burst: 3, gap: 0.06, voices: 4, pitch: 1.2, level: 1.0, render: explosion(0) }),
   blastM: E({ name: 'blastM', variants: 2, target: -15, rate: 5, burst: 2, gap: 0.08, voices: 3, pitch: 1.0, level: 1.0, render: explosion(1) }),
@@ -418,8 +420,8 @@ const DEFS = {
   missileBlast: E({ name: 'missileBlast', variants: 2, target: -16, rate: 6, burst: 3, gap: 0.07, voices: 4, pitch: 1.0, level: 1.0, render: missileBlast }),
   thunder: E({ name: 'thunder', variants: 2, target: -17, rate: 3, burst: 2, gap: 0.12, voices: 2, pitch: 1.0, level: 1.0, render: thunder }),
   thump: E({ name: 'thump', low: true, variants: 2, target: -19, rate: 4, burst: 2, gap: 0.1, voices: 2, pitch: 1.0, level: 1.0, render: thump }),
-  crit: E({ name: 'crit', variants: 2, target: -22, rate: 5, burst: 2, gap: 0.09, voices: 2, pitch: 1.0, level: 1.0, render: crit }),
-  kill: E({ name: 'kill', variants: 3, target: -26, rate: 6, burst: 3, gap: 0.06, voices: 3, pitch: 1.5, level: 2.0, render: kill }),
+  crit: E({ name: 'crit', minor: true, variants: 2, target: -22, rate: 3, burst: 2, gap: 0.14, voices: 2, pitch: 1.0, level: 1.0, render: crit }),
+  kill: E({ name: 'kill', minor: true, variants: 3, target: -26, rate: 4, burst: 3, gap: 0.06, voices: 3, pitch: 1.5, level: 2.0, render: kill }),
   bigKill: E({ name: 'bigKill', variants: 1, target: -13, rate: 2, burst: 2, gap: 0.2, voices: 2, priority: true, pitch: 0.5, level: 0.5, render: (sr, r) => bigKill(sr, r) }),
   levelUp: E({ name: 'levelUp', variants: 1, target: -22, rate: 3, burst: 2, gap: 0.14, voices: 2, pitch: 0, level: 0.5, render: (sr, r) => levelUp(sr, r) }),
   train: E({ name: 'train', variants: 1, target: -21, rate: 3, burst: 1, gap: 0.2, voices: 1, priority: true, pitch: 0, level: 0, render: (sr, r) => train(sr, r) }),

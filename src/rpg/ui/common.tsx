@@ -1,13 +1,18 @@
 // Pieces every screen uses: the frame (head, body, foot), the points chip, state badges, names of trees.
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useRef } from 'preact/hooks';
 import type { NodeState, PairId, TreeId, WeaponId } from '../contract';
 import { PAIRS, WEAPONS } from '../data';
+import { UiCtx } from './ctx';
 import { IcBack, IcCheck, IcCross, IcDot, IcLock, IcStar } from './icons';
 
 export function Frame({ title, sub, onBack, backLabel = 'Back', right, children, foot, bodyClass = '' }: {
   title: string; sub?: string; onBack?: () => void; backLabel?: string; right?: ComponentChildren; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string;
 }): JSX.Element {
+  // the screens' message: a slim line under the head that moves the content down, never over a control
+  // (while the node sheet is open the sheet shows it instead)
+  const ui = useContext(UiCtx);
+  const m = ui && !ui.inspect.value ? ui.msg.value : null;
   return (
     <div class="rp-frame">
       <header class="rp-head">
@@ -15,6 +20,7 @@ export function Frame({ title, sub, onBack, backLabel = 'Back', right, children,
         <div class="rp-head-t"><h1>{title}</h1>{sub && <span>{sub}</span>}</div>
         <div class="rp-head-r">{right}</div>
       </header>
+      {m && <p class={`rp-note${m.bad ? ' is-bad' : ''}`} role={m.bad ? 'alert' : 'status'} key={m.key}>{m.bad && <IcLock size={14} />}<span>{m.text}</span></p>}
       <main class={`rp-body ${bodyClass}`}>{children}</main>
       {foot && <footer class="rp-foot">{foot}</footer>}
     </div>

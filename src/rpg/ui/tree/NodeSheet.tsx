@@ -4,7 +4,7 @@
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { CORE_STATS, type NodeId, type Offer, type OfferLine, type TowerBuild } from '../../contract';
-import { formatStat, offer as getOffer, sheet as getSheet, statDef, treeOf } from '../../model';
+import { buy as modelBuy, formatStat, offer as getOffer, sheet as getSheet, statDef, treeOf } from '../../model';
 import { Glyph } from './glyph';
 import { shapeOf, treeKind, treeName, treePaths } from './layout';
 import { NodeGfx, StarIcon } from './nodegfx';
@@ -16,6 +16,11 @@ export interface NodeSheetProps {
   nodeId: NodeId;
   onBuy: (id: NodeId) => void;
   onClose: () => void;
+  /** Optional (added by the app's author): buy `ranks` ranks at once. With it the sheet offers "Buy 1" and
+   *  "Buy all k" with the before and after of the whole purchase whenever two or more ranks can be bought now. */
+  onBuyMany?: (id: NodeId, ranks: number) => void;
+  /** Optional: a short message from the host (a purchase made, a refusal), shown as a line above the buttons. */
+  note?: { text: string; bad: boolean } | null;
 }
 
 const CORE = new Set(['dps', ...CORE_STATS.map((s) => s.id)]);
@@ -24,7 +29,7 @@ const STAT_GLYPH: Record<string, Parameters<typeof Glyph>[0]['id']> = {
 };
 
 export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
-  const { build, nodeId, onBuy, onClose } = props;
+  const { build, nodeId, onBuy, onBuyMany, onClose, note } = props;
   const o = safe<Offer | null>(() => getOffer(build, nodeId), null);
   const sheetRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -98,6 +103,10 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
   const titleId = `rt-sh-t-${def.id.replace(/[^a-z0-9]/gi, '-')}`;
   const verb = o.rankNow === 0 && o.rankMax === 1 ? 'Unlock' : 'Upgrade';
 
+  // every rank that can be bought now, chained rank by rank through the model on a copy of the build
+  const all = onBuyMany && o.can ? safe(() => chain(build, def.id), null) : null;
+  const many = all && all.n >= 2 ? all : null;
+
   let reason = '';
   if (!o.can) {
     if (maxed) reason = o.rankMax > 1 ? `All ${o.rankMax} ranks owned` : 'Owned';
@@ -157,6 +166,14 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
             )}
           </section>
 
+          {many && (
+            <section class="rt-sec rt-chain">
+              <h4 class="rt-h-tab">All {many.n} ranks <span class="rt-note">to rank {o.rankNow + many.n}/{o.rankMax} · {many.cost} points</span></h4>
+              <StatTable lines={many.lines} maxed={false} />
+              {many.gains.length > 0 && <p class="rt-note">Switches on: {many.gains.join(', ')}</p>}
+            </section>
+          )}
+
           {o.state !== 'locked' && !o.can && !maxed && o.blockers.length > 0 && <Missing blockers={o.blockers} />}
 
           {o.gains.length > 0 && (
@@ -197,11 +214,22 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
         </div>
 
         <footer class="rt-sh-foot">
+          {note && <p class={`rt-note-line${note.bad ? ' rt-note-bad' : ''}`} role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
           <div class="rt-points">
             <StarIcon />
             <span>Skill points <b>{o.pointsFree}</b></span>
             {!maxed && o.can && <span class="rt-after">&rarr; <b>{o.pointsAfter}</b> after</span>}
           </div>
+          {many ? (
+            <div class="rt-buy2">
+              <button type="button" class="rt-buy rt-buy-one" onClick={() => onBuy(def.id)}>
+                <span class="rt-buy-main">Buy 1 · {o.cost}<StarIcon /></span>
+              </button>
+              <button type="button" class="rt-buy rt-buy-all" onClick={() => onBuyMany!(def.id, many.n)}>
+                <span class="rt-buy-main">Buy all {many.n} · {many.cost}<StarIcon /></span>
+              </button>
+            </div>
+          ) : (
           <button type="button" class="rt-buy" disabled={!o.can} aria-disabled={!o.can}
             onClick={() => { if (o.can) onBuy(def.id); }}>
             <span class="rt-buy-main">
@@ -210,10 +238,42 @@ export function NodeSheet(props: NodeSheetProps): JSX.Element | null {
             </span>
             {reason && <span class="rt-buy-why">{reason}</span>}
           </button>
+          )}
         </footer>
       </section>
     </div>
   );
+}
+
+/** Buys `id` rank by rank on a copy of the build while the model allows it; the before and after of the whole
+ *  purchase as offer lines (dps and every number that changes), from the model's own sheets. */
+function chain(b: TowerBuild, id: NodeId): { n: number; cost: number; lines: OfferLine[]; gains: string[] } {
+  let x = b, n = 0, cost = 0;
+  for (let guard = 0; guard < 10; guard++) {
+    const o = getOffer(x, id);
+    if (!o.can) break;
+    const y = modelBuy(x, id);
+    if (!y) break;
+    cost += o.cost; x = y; n++;
+  }
+  const a = getSheet(b), z = getSheet(x);
+  const flat = (s: typeof a) => [...s.lines, ...s.mechanics.flatMap((m) => m.lines)];
+  const was = new Map(flat(a).map((l) => [l.id, l]));
+  const seen = new Set<string>();
+  const lines: OfferLine[] = [];
+  for (const l of flat(z)) {
+    if (seen.has(l.id)) continue;
+    seen.add(l.id);
+    const p = was.get(l.id);
+    if (l.id !== 'dps' && p?.text === l.text) continue;
+    const low = !!statDef(l.id, x)?.lowerIsBetter;
+    const dir: OfferLine['dir'] = !p ? (low ? 'down' : 'up') : p.value === l.value ? 'same' : (l.value > p.value) !== low ? 'up' : 'down';
+    const pct = p && p.value !== 0 && p.value !== l.value ? ((l.value - p.value) / Math.abs(p.value)) * 100 : null;
+    const delta = pct === null ? (p ? '' : 'new') : `${pct > 0 ? '+' : ''}${Math.abs(pct) < 10 ? pct.toFixed(1) : Math.round(pct)}%`;
+    lines.push({ id: l.id, label: l.label, before: p?.text ?? '—', after: l.text, delta, dir, conditional: l.conditional });
+  }
+  const gains = z.mechanics.filter((m) => !a.mechanics.some((k) => k.def.id === m.def.id)).map((m) => m.def.name);
+  return { n, cost, lines, gains };
 }
 
 function Head(p: { title: string; onClose: () => void; onHandle: (e: PointerEvent) => void }): JSX.Element {

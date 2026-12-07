@@ -13,10 +13,10 @@ export interface PortraitLayers {
   layers: string[];
   w: number;
   h: number;
-  /** Optional: the bounding box [x, y, w, h] in canvas px of everything the layers draw (their union), for
-   *  framing the picture tighter than the canvas: draw the layers so that this box fills the frame. Absent when
-   *  a layer was baked before boxes existed. */
-  box?: [number, number, number, number];
+  /** Optional: the bounding box in pixels of the portrait image of everything drawn in all its layers (their
+   *  union), shadow excluded, measured from the alpha at bake time. For framing the picture tighter than the
+   *  canvas: draw the layers so that this box fills the frame. */
+  box?: { x: number; y: number; w: number; h: number };
 }
 
 /** Head key part for a specialization: null or 'plain' -> 'plain'; a PATHS id or a keystone id -> the PATHS id. */
@@ -39,11 +39,11 @@ export function towerPortrait(weapon: WeaponId, spec: string | null, secondary: 
   const hw = secondary && secondary !== weapon ? P.layers[`${weapon}/${s}+${secondary}`] : undefined;
   if (hw) layers.push(hw.image);
   const parts = [P.base, head, ...(hw ? [hw] : [])];
-  let box: [number, number, number, number] | undefined;
+  let box: { x: number; y: number; w: number; h: number } | undefined;
   if (parts.every((p) => p.box)) {
-    const x0 = Math.min(...parts.map((p) => p.box![0])), y0 = Math.min(...parts.map((p) => p.box![1]));
-    const x1 = Math.max(...parts.map((p) => p.box![0] + p.box![2])), y1 = Math.max(...parts.map((p) => p.box![1] + p.box![3]));
-    box = [x0, y0, x1 - x0, y1 - y0];
+    const x0 = Math.min(...parts.map((p) => p.box!.x)), y0 = Math.min(...parts.map((p) => p.box!.y));
+    const x1 = Math.max(...parts.map((p) => p.box!.x + p.box!.w)), y1 = Math.max(...parts.map((p) => p.box!.y + p.box!.h));
+    box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
   return box ? { layers, w: P.size, h: P.size, box } : { layers, w: P.size, h: P.size };
 }

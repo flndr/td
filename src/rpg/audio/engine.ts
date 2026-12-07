@@ -9,6 +9,8 @@ import { ID, renderRate, renderSound, SOUNDS } from './recipes';
 const PANS = [-0.7, -0.35, 0, 0.35, 0.7];
 /** Master gain at full volume (before the compressor's own make-up). */
 const MASTER = 0.9;
+/** Level stages kept per lane (a voice takes a free one: no node made per voice but its source). */
+const POOL = 6;
 
 type AC = typeof AudioContext;
 
@@ -28,6 +30,9 @@ export class Graph implements Backend {
   private readonly ui: GainNode;
   private readonly wPans: AudioNode[];
   private readonly ePans: AudioNode[];
+  /** Per lane (weapon pans 0-4, event pans 5-9, interface 10): level stages reused by the voices. */
+  private readonly pool: GainNode[][];
+  private readonly poolEnd: Float64Array[];
   private readonly buffers: (AudioBuffer | undefined)[][] = SOUNDS.map(() => []);
   private readonly beds: { src: AudioBufferSourceNode | null; gain: GainNode; pan: AudioNode & { pan?: AudioParam }; level: number; rate: number; p: number }[];
   private vol = 1;
@@ -60,6 +65,9 @@ export class Graph implements Backend {
     this.ui = ctx.createGain(); this.ui.gain.value = Math.SQRT1_2; this.ui.connect(this.master);
     this.wPans = PANS.map((p) => this.panner(p, this.weapon));
     this.ePans = PANS.map((p) => this.panner(p, this.event));
+    const outs = [...this.wPans, ...this.ePans, this.ui];
+    this.pool = outs.map((o) => Array.from({ length: POOL }, () => { const g = ctx.createGain(); g.connect(o); return g; }));
+    this.poolEnd = outs.map(() => new Float64Array(POOL));
     this.beds = [0, 1].map(() => {
       const gain = ctx.createGain(); gain.gain.value = 0;
       const pan = this.panner(0, this.weapon);
@@ -114,18 +122,23 @@ export class Graph implements Backend {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = rate;
-    const g = ctx.createGain();
+    const bus = SOUNDS[id].bus;
+    const lane = bus === 'ui' ? 10 : (bus === 'weapon' ? 0 : 5) + (pan < -0.52 ? 0 : pan < -0.17 ? 1 : pan <= 0.17 ? 2 : pan <= 0.52 ? 3 : 4);
+    const len = (buf.duration - offset) / rate;
+    const start = Math.max(when, this.clock());
+    // a level stage from the pool of this lane whose last voice is over; a new one only when all are busy
+    const pool = this.pool[lane], ends = this.poolEnd[lane];
+    let g: GainNode | null = null;
+    for (let i = 0; i < POOL; i++) if (ends[i] <= this.clock()) { g = pool[i]; ends[i] = start + len + 0.05; break; }
+    if (!g) {
+      g = ctx.createGain();
+      g.connect(lane === 10 ? this.ui : lane < 5 ? this.wPans[lane] : this.ePans[lane - 5]);
+      src.onended = ended;
+    }
     g.gain.value = gain;
     src.connect(g);
-    const bus = SOUNDS[id].bus;
-    if (bus === 'ui') g.connect(this.ui);
-    else {
-      const i = pan < -0.52 ? 0 : pan < -0.17 ? 1 : pan <= 0.17 ? 2 : pan <= 0.52 ? 3 : 4;
-      g.connect(bus === 'weapon' ? this.wPans[i] : this.ePans[i]);
-    }
-    src.onended = ended;
-    src.start(Math.max(when, this.clock()), offset);
-    return (buf.duration - offset) / rate;
+    src.start(start, offset);
+    return len;
   }
 
   bed(which: number, level: number, rate: number, pan: number): void {

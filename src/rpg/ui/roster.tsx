@@ -28,7 +28,7 @@ export function Roster(): JSX.Element {
               const s = sheet(e.build);
               return (
                 <button key={e.id} type="button" class="rp-ex" onClick={() => openTower(e.build)}>
-                  <Portrait weapon={e.build.weapon} spec={s.spec?.id ?? null} secondary={e.build.secondary} class="rp-ex-pic" label={e.title} />
+                  <Portrait weapon={e.build.weapon} spec={s.spec?.id ?? null} secondary={e.build.secondary} class="rp-ex-pic" frame={56 / 74} label={e.title} />
                   <span class="rp-ex-t"><b>{e.title}</b><span>{e.sub}</span></span>
                   <span class="rp-ex-n"><span class="rp-lbl">DPS</span><b class="rp-num">{e.dps}</b><span class="rp-lbl">Lv {e.build.level}</span></span>
                 </button>
@@ -44,7 +44,7 @@ export function Roster(): JSX.Element {
             const d = WEAPONS[w];
             return (
               <button key={w} type="button" class="rp-wcard" onClick={() => newTower(w)}>
-                <Portrait weapon={w} spec={null} secondary={null} class="rp-wcard-pic" label={d.name} />
+                <Portrait weapon={w} spec={null} secondary={null} class="rp-wcard-pic" frame={0.56} label={d.name} />
                 <b>{d.name}</b>
                 <span class="rp-wcard-l">{d.line}</span>
                 <span class="rp-wcard-p">{PATHS[w].map((p) => p.keystoneName).join(' · ')}</span>

@@ -79,9 +79,10 @@ export function blurShadow(s, sigma) {
   return { ...s, shadow: out };
 }
 
-/** Bounding box [x, y, w, h] of the pixels drawn with alpha above a threshold (null when empty). */
+/** Bounding box { x, y, w, h } of the pixels drawn with alpha above a threshold (null when empty). Pass the model
+ *  render (before shadows are composited) to get the box of what is drawn, shadow excluded. */
 export function alphaBox(s, thr = 24) {
   let x0 = s.W, y0 = s.H, x1 = -1, y1 = -1;
   for (let y = 0; y < s.H; y++) for (let x = 0; x < s.W; x++) if (s.rgba[(y * s.W + x) * 4 + 3] > thr) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }

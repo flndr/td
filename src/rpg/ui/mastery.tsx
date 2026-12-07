@@ -57,7 +57,7 @@ export function Mastery(): JSX.Element {
       {pick && (
         <section class="rp-preview" aria-live="polite">
           <div class="rp-preview-top">
-            <Portrait weapon={b.weapon} spec={s.spec?.id ?? null} secondary={pick.weapon} class="rp-preview-pic"
+            <Portrait weapon={b.weapon} spec={s.spec?.id ?? null} secondary={pick.weapon} class="rp-preview-pic" frame={0.8}
               label={`${s.weapon.name} with ${wname(pick.weapon)} hardware`} />
             <div>
               <span class="rp-lbl">{s.weapon.name} + {wname(pick.weapon)}</span>

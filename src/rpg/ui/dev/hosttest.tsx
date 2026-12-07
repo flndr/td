@@ -7,12 +7,27 @@ import { signal } from '@preact/signals';
 import type { TowerBuild, WeaponId } from '../../contract';
 import { RULES } from '../../data';
 import { addXp, buy, newBuild, offer, pickSecondary, reset, secondaryOptions, setLevel } from '../../model';
-import { TowerScreens, type TowerHost } from '../host';
+import { TowerScreens, type TowerHost, type TrainOffer } from '../host';
 
 function makeHost(name: string, start: TowerBuild, game: boolean): TowerHost & { b: typeof bs } {
   const bs = signal(start);
+  // test numbers only: gold and a made-up price per level
+  const price = (l: number): number => 20 * l + 24;
+  const train = (): TrainOffer | null => {
+    const b = bs.value;
+    if (b.level >= RULES.levelCap) return null;
+    let levels = 0, costAll = 0;
+    while (b.level + levels < RULES.levelCap && costAll + price(b.level + levels) <= gold.value) { costAll += price(b.level + levels); levels++; }
+    const up = (n: number): string | null => {
+      if (n < 1) return `Not enough gold: ${price(b.level)} needed, you have ${gold.value}.`;
+      let c = 0; for (let i = 0; i < n; i++) c += price(b.level + i);
+      gold.value -= c; bs.value = setLevel(bs.value, b.level + n); return null;
+    };
+    return { gold: gold.value, cost: price(b.level), levels, costAll, one: () => up(Math.min(1, levels)), all: () => up(levels) };
+  };
   return {
     b: bs,
+    ...(game ? { train } : { buyMany: (id: string, n: number) => { let x = bs.value; for (let i = 0; i < n; i++) { const y = buy(x, id); if (!y) { bs.value = x; return i ? null : offer(x, id).blockers[0] ?? 'No.'; } x = y; } bs.value = x; return null; } }),
     build: () => bs.value,
     xp: game ? () => ({ now: bs.value.xp, next: bs.value.level >= RULES.levelCap ? 0 : RULES.xpToNext(bs.value.level) }) : () => null,
     buy(id) { if (refuse.value) return 'Not now: the tower is reloading (test refusal).'; const n = buy(bs.value, id); if (!n) return offer(bs.value, id).blockers[0] ?? 'No.'; bs.value = n; return null; },
@@ -23,6 +38,7 @@ function makeHost(name: string, start: TowerBuild, game: boolean): TowerHost & {
     onClose: () => { closed.value++; current.value = null; },
   };
 }
+const gold = signal(500);
 const ex = pickSecondary(newBuild('railgun', 14), 'arc') ?? newBuild('railgun', 14);
 const A = makeHost('Railgun #1', ex, true);
 const B = makeHost('Gunner #2', newBuild('gunner', 10), false);
@@ -53,6 +69,6 @@ function Page(): JSX.Element {
     </>
   );
 }
-(window as unknown as { __t: unknown }).__t = { A: () => A.b.value, B: () => B.b.value, closed: () => closed.value, open: (k: 'A' | 'B') => { current.value = k === 'A' ? A : B; }, fightA, refuse: (on: boolean) => { refuse.value = on; } };
+(window as unknown as { __t: unknown }).__t = { A: () => A.b.value, B: () => B.b.value, closed: () => closed.value, open: (k: 'A' | 'B') => { current.value = k === 'A' ? A : B; }, fightA, gold: (g: number) => { gold.value = g; }, refuse: (on: boolean) => { refuse.value = on; } };
 const el = document.getElementById('app');
 if (el) render(<Page />, el);

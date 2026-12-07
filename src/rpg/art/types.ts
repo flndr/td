@@ -69,9 +69,9 @@ export interface RpgBoardHardware {
 export interface RpgImage {
   image: string;
   bytes: number;
-  /** Portraits: the bounding box [x, y, w, h] (canvas px) of what this layer actually draws (alpha above ~10 %,
-   *  soft ground shadow included). Missing on layers baked before it existed. */
-  box?: readonly [number, number, number, number];
+  /** Portraits: the bounding box (px of the portrait image) of what this layer draws, shadow excluded (measured
+   *  from the alpha at bake time; the glow halo of lights counts as drawn). */
+  box?: { x: number; y: number; w: number; h: number };
 }
 
 export interface RpgArt {

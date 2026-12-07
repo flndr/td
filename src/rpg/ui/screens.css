@@ -131,8 +131,7 @@
 @media (min-width: 520px) { .rp-exlist { grid-template-columns: 1fr 1fr; } }
 .rp-ex { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 64px; padding: 6px 12px 6px 6px; text-align: left; }
 .rp-ex:active, .rp-wcard:active, .rp-mcard:active, .rp-syn:active, .rp-ncard:active, .rp-scell:active { filter: brightness(1.25); }
-.rp-ex-pic { width: 74px; height: 56px; }
-.rp-ex-pic.rp-art, .rp-wcard-pic.rp-art, .rp-preview-pic.rp-art { aspect-ratio: auto !important; }
+.rp-ex-pic { width: 74px; }
 .rp-ex-t { min-width: 0; display: grid; }
 .rp-ex-t b { font-size: 15px; }
 .rp-ex-t span { font-size: 12.5px; line-height: 1.3; color: var(--cyan); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -141,7 +140,7 @@
 .rp-wgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (min-width: 520px) { .rp-wgrid { grid-template-columns: 1fr 1fr 1fr; } }
 .rp-wcard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 10px 10px; min-width: 0; text-align: left; }
-.rp-wcard-pic { width: 100%; height: 86px; }
+.rp-wcard-pic { width: 100%; }
 .rp-wcard b { font-size: 15.5px; }
 .rp-wcard-l { font-size: 12px; line-height: 1.3; color: var(--muted); }
 .rp-wcard-p { margin-top: 3px; font-size: 11px; line-height: 1.3; color: var(--cyan); opacity: 0.85; }
@@ -154,15 +153,21 @@
 /* ---------- portrait ---------- */
 .rp-portrait { position: relative; display: block; }
 .rp-portrait svg { display: block; width: 100%; height: 100%; }
+.rp-framed { overflow: visible; }
+/* the layer canvas inside a framed portrait; its outer few percent fade out, so the art's faint ground shadow
+   never ends in a visible square, while a long barrel can still reach past the frame */
+.rp-canvas { position: absolute; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 4%, #000 96%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 4%, #000 96%, transparent); mask-composite: intersect; }
+.rp-ex, .rp-wcard, .rp-preview { overflow: hidden; }
 .rp-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; -webkit-user-select: none; user-select: none; pointer-events: none; }
 
 /* ---------- tower page ---------- */
 .rp-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); align-items: center; gap: 8px; margin-bottom: 8px; }
-.rp-hero-pic { width: 100%; max-width: 230px; justify-self: center; aspect-ratio: 214 / 154; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
+.rp-hero-pic { width: 100%; max-width: 270px; justify-self: center; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
 /* the artist's square portraits: sized by the box, never above their own pixels; no filter over them (sharp) */
-.rp-hero-pic.rp-art { filter: none; max-width: none; max-height: 220px; }
+.rp-hero-pic.rp-art { filter: none; }
+.rp-hero-r { position: relative; z-index: 1; }
 /* the portrait's soft ground shadow fades out instead of ending in a square */
-.rp-art { -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent); mask-image: radial-gradient(closest-side, #000 78%, transparent); }
+.rp-art:not(.rp-framed) { -webkit-mask-image: radial-gradient(closest-side, #000 78%, transparent); mask-image: radial-gradient(closest-side, #000 78%, transparent); }
 .rp-hero-r { display: grid; gap: 8px; justify-items: end; text-align: right; min-width: 0; }
 .rp-lv { display: flex; align-items: baseline; gap: 4px; }
 .rp-lv span { font-size: 15px; color: var(--muted); font-weight: 700; }
@@ -310,7 +315,7 @@
 .rp-scell.is-locked:not(.is-on) { opacity: 0.75; border-style: dashed; }
 .rp-preview { margin-top: 10px; padding: 10px 12px 12px; border-color: var(--purple-d); }
 .rp-preview-top { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 10px; align-items: center; }
-.rp-preview-pic { width: 118px; height: 94px; }
+.rp-preview-pic { width: 118px; }
 .rp-role { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
 .rp-bullets { list-style: none; margin-top: 8px; display: grid; gap: 4px; }
 .rp-bullets li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; font-size: 13px; }
@@ -323,30 +328,34 @@
 .rp-block { margin-top: 6px; display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 5px; font-size: 12.5px; color: #ffd0d6; }
 .rp-block .rp-ic { margin-top: 2px; }
 
-/* ---------- message line ---------- */
-.rp-toast {
-  position: absolute; left: 10px; right: 10px; top: calc(var(--sat) + 58px); z-index: 30;
-  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 2px 4px 2px 14px; border-radius: 12px;
-  background: rgba(14, 24, 44, 0.97); border: 1px solid var(--edge2); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7); font-size: 13.5px;
-  animation: rp-in 160ms ease-out;
+/* ---------- message line: under the head, in the flow (moves the content, covers nothing) ---------- */
+.rp-note {
+  flex: none; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 5px 14px;
+  font-size: 13px; line-height: 1.3; color: #e8f7ff; background: rgba(47, 224, 255, 0.09); border-bottom: 1px solid rgba(47, 224, 255, 0.3);
+  animation: rp-in 140ms ease-out;
 }
-.rp-toast span { flex: 1; min-width: 0; }
-/* taps go through the message to what is under it, except on its Undo */
-.rp-toast { pointer-events: none; }
-.rp-toast .rp-btn { pointer-events: auto; }
-@keyframes rp-in { from { opacity: 0; transform: translateY(-8px); } }
-/* a refusal: at the bottom, over the node sheet, just above its Upgrade button, where the thumb is */
-.rp-toast.is-bad { top: auto; bottom: calc(var(--sab) + 104px); z-index: 60; border: 1.5px solid var(--bad); background: rgba(46, 14, 24, 0.97); color: #ffe1e5; gap: 8px; padding-left: 12px; animation-name: rp-up; }
-.rp-toast.is-bad .rp-ic { color: var(--bad); }
-@keyframes rp-up { from { opacity: 0; transform: translateY(8px); } }
+.rp-note span { min-width: 0; }
+.rp-note.is-bad { color: #ffe1e5; background: rgba(255, 138, 153, 0.1); border-bottom-color: var(--bad); }
+.rp-note.is-bad .rp-ic { color: var(--bad); }
+@keyframes rp-in { from { opacity: 0; } }
 
 /* short screens (360 x 520): the picture gives way so the masteries stay in view */
 @media (max-height: 600px) {
-  .rp-hero-pic, .rp-hero-pic.rp-art { max-height: 150px; }
+  .rp-hero-pic { max-width: 200px; }
 }
 @media (max-height: 560px) {
-  .rp-hero-pic, .rp-hero-pic.rp-art { max-height: 118px; }
+  .rp-hero-pic { max-width: 152px; }
   .rp-lv b { font-size: 28px; }
   .rp-hero-r { gap: 5px; }
   .rp-h2 { margin-top: 12px; }
 }
+
+/* ---------- training (gold buys levels; only when the host offers it) ---------- */
+.rp-gold { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #ffd76a; }
+.rp-train { display: flex; gap: 8px; margin: 0 0 10px; }
+.rp-trainbtn { flex: 1; min-width: 0; min-height: 48px; padding: 4px 10px; flex-direction: column; gap: 1px; white-space: normal; text-align: center; border-color: #7a5b12 !important; background: linear-gradient(180deg, #2a2310, #17130a); }
+.rp-trainbtn b { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; line-height: 17px; color: #ffe39a; }
+.rp-trainbtn span { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--muted); }
+.rp-trainbtn b .rp-ic, .rp-trainbtn span .rp-ic:last-child { color: var(--gold); }
+.rp-trainbtn.is-max { border-color: var(--gold) !important; box-shadow: 0 0 12px rgba(255, 201, 64, 0.18), inset 0 1px 0 var(--hi); }
+.rp-trainbtn.is-short { opacity: 0.6; border-style: dashed !important; }

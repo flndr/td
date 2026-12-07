@@ -5,6 +5,7 @@ import { computed, signal, type ReadonlySignal, type Signal } from '@preact/sign
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
+import { RULES } from '../data';
 import { node, sheet } from '../model';
 import type { TowerHost } from './host';
 
@@ -26,7 +27,8 @@ export interface Ui {
   go(s: Screen, t?: Tab): void;
   back(): void;
   say(text: string, bad?: boolean): void;
-  buy(id: NodeId): void;
+  buyMany(id: NodeId, ranks: number): void;
+  train(all: boolean): void;
   pick(w: WeaponId): boolean;
   reset(): void;
   level(n: number): void;
@@ -64,12 +66,33 @@ export function createUi(host: TowerHost, start: Screen): Ui {
       clearTimeout(timer);
       timer = setTimeout(() => { msg.value = null; }, bad ? 4500 : 2600);
     },
-    buy(id) {
-      const before = build.value.ranks[id] ?? 0;
-      const why = host.buy(id);
-      if (why) { ui.say(why, true); return; }
+    buyMany(id, ranks) {
       const n = node(id);
-      if (n) ui.say(`${n.name}: rank ${build.value.ranks[id] ?? before + 1}/${n.ranks.length}`);
+      let bought = 0;
+      let why: string | null = null;
+      if (host.buyMany) {
+        const r0 = build.value.ranks[id] ?? 0;
+        why = host.buyMany(id, ranks);
+        bought = (build.value.ranks[id] ?? 0) - r0;
+      } else {
+        for (let i = 0; i < ranks; i++) { why = host.buy(id); if (why) break; bought++; }
+      }
+      if (!bought) { ui.say(why ?? 'Not possible right now.', true); return; }
+      const rank = build.value.ranks[id] ?? 0;
+      const max = n?.ranks.length ?? rank;
+      if (why) ui.say(`Bought ${bought} of ${ranks}: ${why}`, true);
+      else ui.say(`${n?.name ?? 'Node'}: rank ${rank}/${max}`);
+      // the sheet stays on the node while it has ranks left
+      if (rank >= max) inspect.value = null;
+    },
+    train(all) {
+      const t = host.train?.();
+      if (!t) return;
+      const was = build.value.level;
+      const why = all ? t.all() : t.one();
+      if (why) { ui.say(why, true); return; }
+      const now = build.value.level;
+      ui.say(now > was ? `Trained to level ${now}: +${(now - was) * RULES.pointsPerLevel} points.` : 'Trained.');
     },
     pick(w) {
       const why = host.pickSecondary(w);

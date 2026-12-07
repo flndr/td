@@ -47,9 +47,9 @@ them). Plain drawing in this order is therefore correct in every facing; the ren
 tower. `src/rpg/art.ts` has `towerBoardArt(weapon, spec, secondary)` (what to load and draw),
 `drawTowerShadow`, `drawTower`, `towerFacing(dx, dy)` and `towerPortrait(weapon, spec, secondary)`.
 A secondary whose hardware is not drawn yet for that head draws the tower without it (never a missing tower).
-Portraits: each layer's manifest entry has `box` = `[x, y, w, h]`, the bounding box of what the layer draws
-(alpha above about 10 %, soft ground shadow included), and `towerPortrait()` returns `box`, the union over the
-layers it returns, so a screen can frame the tower tightly instead of showing the canvas's empty margins (scale
+Portraits: each layer's manifest entry has `box` = `{ x, y, w, h }`, the bounding box in portrait pixels of what
+the layer draws, shadow excluded (measured from the model's alpha at bake time; the glow halo of lights counts),
+and `towerPortrait()` returns `box`, the union over the layers it returns, so a screen can frame the tower tightly instead of showing the canvas's empty margins (scale
 the layers so that box fills the frame; never above 1:1 if sharpness matters). Portrait ground shadows are soft
 contact shading (blurred 18 px): a portrait has no ground to read a sharp shadow against, and a crisp shadow just
 outside a long barrel read as a fin under the muzzle.

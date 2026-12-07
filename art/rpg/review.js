@@ -132,8 +132,8 @@ export async function ownerHead({ base = BASE_DEFAULT, weapon = 'gunner', spec =
   if (!P) throw new Error(`no portrait for ${weapon}/${spec}`);
   let [cx, cy, cw, chh] = [0, 0, P.w, P.h];
   if (tight && P.box) {
-    const m = 0.06 * P.w, side = Math.min(P.w, Math.max(minSide, P.box[2] + 2 * m, P.box[3] + 2 * m + 80));
-    const mx = P.box[0] + P.box[2] / 2, my = P.box[1] + P.box[3] / 2 - 40;
+    const m = 0.06 * P.w, side = Math.min(P.w, Math.max(minSide, P.box.w + 2 * m, P.box.h + 2 * m + 80));
+    const mx = P.box.x + P.box.w / 2, my = P.box.y + P.box.h / 2 - 40;
     cx = Math.round(Math.min(P.w - side, Math.max(0, mx - side / 2))); cy = Math.round(Math.min(P.h - side, Math.max(0, my - side / 2))); cw = chh = Math.round(side);
   }
   const [c, x] = canvas(cw, chh, '#16191d');

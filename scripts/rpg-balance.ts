@@ -14,7 +14,8 @@
 // the keystone, then the rest of the path, then the other paths row by row) and
 // `<weapon>/hyb/<secondary>/<hybrid keystone slug>[/<path>]` (7 points of the path of the pairing's 3-point
 // hybrid node and its keystone at 12, the gateway, 2 points of the secondary tree, that hybrid node, the hybrid
-// keystone at 24, then the secondary tree, the pairing's other nodes, the secondary keystone, the rest).
+// keystone at 24, then the rest of its path, the pairing's nodes on that path, the secondary tree, the secondary
+// keystone, the pairing's other nodes, the other paths).
 // Keystones are skipped until the level and the points allow them; then the tower resets (free) and rebuilds.
 import { PATHS, WEAPON_IDS, type NodeDef, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
@@ -55,6 +56,8 @@ const PRE: Record<string, string[]> = {
 const EXTRA: Record<string, string[]> = {
   'beam/focus': ['p:beam/spill', 'p:beam/broad-lens'],
   'gunner/heavy': ['p:gunner/fire-rate@2', 'p:gunner/twin-feed', 'p:gunner/ricochet'],
+  // hybrids only (key + '/hyb'): fewer points in the path, so the crowd tool comes first
+  'gunner/precision/hyb': ['p:gunner/fire-rate@2', 'p:gunner/twin-feed', 'p:gunner/ricochet'],
   'railgun/multi': ['p:railgun/coil-cycling', 'p:railgun/long-rails', 'p:railgun/lead-solution', 'p:railgun/overpenetration'],
   'beam/pulse': ['p:beam/overcharge', 'p:beam/spill', 'p:beam/broad-lens'],
 };
@@ -121,8 +124,8 @@ export function wishFor(key: string): Wish {
     strict.push(hk.id);
     return {
       secondary: sec, strict,
-      greedy: [...(EXTRA[`${weapon}/${p}`] ?? []), ...secNodes.map((n) => n.id), ...onP.map((n) => n.id), ...(secKs[0] ? [secKs[0].id] : []),
-        ...lastOnce(onPath(p)), ...hybrids.map((n) => n.id), ...others(p)],
+      greedy: [...(EXTRA[`${weapon}/${p}/hyb`] ?? EXTRA[`${weapon}/${p}`] ?? []), ...lastOnce(onPath(p)), ...onP.map((n) => n.id), ...secNodes.map((n) => n.id),
+        ...(secKs[0] ? [secKs[0].id] : []), ...hybrids.map((n) => n.id), ...others(p)],
     };
   }
   throw new Error(`bad build key ${key}`);

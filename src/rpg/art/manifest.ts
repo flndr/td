@@ -45,7 +45,7 @@ export const RPG_ART: RpgArt = {
   },
   portrait: {
     size: 1536,
-    base: {"image":"art/rpg/portrait/base.webp","bytes":58556},
+    base: {"image":"art/rpg/portrait/base.webp","bytes":57002,"box":{"x":122,"y":640,"w":839,"h":717}},
     layers: {
       "arc/chain": {"image":"art/rpg/portrait/arc/chain.webp","bytes":192420},
       "arc/network": {"image":"art/rpg/portrait/arc/network.webp","bytes":186710},

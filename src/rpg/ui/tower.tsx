@@ -9,7 +9,7 @@ import { treeNodes } from '../model';
 import { Glyph } from './bridge';
 import { Frame, HoldButton, Points, pairName, wname } from './common';
 import { useUi } from './ctx';
-import { IcBolt, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcTree } from './icons';
+import { IcBolt, IcCoin, IcLock, IcMinus, IcNext, IcPlus, IcReset, IcStar, IcTree } from './icons';
 import { Portrait } from './portrait';
 
 const SUMMARY = ['dps', 'damage', 'rate', 'range'] as const;
@@ -20,6 +20,8 @@ export function Tower(): JSX.Element {
   const s = ui.sheet.value;
   const b = ui.build.value;
   const xp = host.xp();
+  const train = b.level < RULES.levelCap ? host.train?.() ?? null : null;
+  const ppl = RULES.pointsPerLevel;
   const [all, setAll] = useState(false);
   const byId = new Map(s.lines.map((l) => [l.id, l]));
   const sub = [s.spec?.keystoneName, s.synergy?.name ?? s.pair?.name].filter(Boolean).join(' + ') || (s.weapon.stub ? 'placeholder data' : 'Not specialized');
@@ -43,8 +45,25 @@ export function Tower(): JSX.Element {
             </div>
           )}
           <div class="rp-hero-pts"><span class="rp-lbl">Skill points</span><Points free={s.pointsFree} big /></div>
+          {train && <span class="rp-gold" aria-label={`${fmt(train.gold)} gold`}><IcCoin size={14} /><b class="rp-num">{fmt(train.gold)}</b></span>}
         </div>
       </section>
+      {train && (
+        <div class="rp-train">
+          <button type="button" class={`rp-btn rp-trainbtn${train.levels < 1 ? ' is-short' : ''}`} aria-disabled={train.levels < 1} onClick={() => ui.train(false)}
+            aria-label={`Train to level ${b.level + 1} for ${train.cost} gold, plus ${ppl} skill point${ppl === 1 ? '' : 's'}${train.levels < 1 ? ', not enough gold' : ''}`}>
+            <b>{train.levels < 1 && <IcLock size={13} />}Train → Lv {b.level + 1}</b>
+            <span><IcCoin size={13} />{fmt(train.cost)} · +{ppl}<IcStar size={12} /></span>
+          </button>
+          {train.levels >= 2 && (
+            <button type="button" class="rp-btn rp-trainbtn is-max" onClick={() => ui.train(true)}
+              aria-label={`Train ${train.levels} levels for ${train.costAll} gold, plus ${train.levels * ppl} skill points`}>
+              <b>Train max +{train.levels * ppl}<IcStar size={12} /></b>
+              <span><IcCoin size={13} />{fmt(train.costAll)} · Lv {b.level + train.levels}</span>
+            </button>
+          )}
+        </div>
+      )}
       {s.pointsFree < 0 && <p class="rp-warn">{-s.pointsFree} more spent than this level gives: raise the level or reset.</p>}
 
       <div class="rp-stats4">

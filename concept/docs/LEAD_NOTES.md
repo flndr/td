@@ -404,3 +404,10 @@ moveDrag, dropDrag; the tray's buttons in `dock.tsx`): the tower follows the poi
 takes the nearest free pad within 1.3 tiles, and stands where the pointer lets go; letting go over the tray puts
 it back. The tap way stays. Checked by touch and by mouse at 390 x 590 and 360 x 520. Not yet tried on a real
 phone: how the lift and the snapping feel under a thumb is the owner's call.
+
+## 2026-12-07, 13:52 UTC: published
+
+On the owner's word the site was published from commit `a388c10` (`deploy/LIVE`): the game with lanes, forms and
+one addition and with drag and drop, the design book with the form pictures, the new landing page. Checked from a
+clean clone before (typecheck, 1462 tests, the assembled site, the pages and a drag in the site's own game build)
+and on the live addresses after. Every later deployment needs the owner's word again.

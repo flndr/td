@@ -83,6 +83,8 @@ const K_OF = Object.fromEntries(ELEMENT_IDS.map((id, k) => [id, k])) as Record<E
 const LIMX = LIM as unknown as { work?: { units: number }; queue?: { enemy: number; deaths: number } };
 const WORK = LIMX.work ?? { units: 300 };
 const QUEUE = LIMX.queue ?? { enemy: 4000, deaths: 2000 };
+/** The two, for the tests (they may lower them for a case and put them back). */
+export const ELEMENT_WORK = { work: WORK, queue: QUEUE };
 
 /** A dead enemy kept for a death effect that waits past its tick (the fight reuses the enemy object itself). */
 class DeadEnemy {
@@ -159,7 +161,7 @@ export class ElementCore {
   /** Tests and tools: counters of what ran. */
   readonly counts = { deaths: 0, thresholds: 0, explosions: 0, spreads: 0, zones: 0, pulls: 0, carried: 0 };
   /** Enemy triggers and deaths waiting for a later tick (tests, tools). */
-  get waiting(): { enemy: number; deaths: number } { return { enemy: this.etrigs.length - this.etrigHead, deaths: this.deaths.length - this.deathHead }; }
+  get waiting(): { enemy: number; tower: number; deaths: number } { return { enemy: this.etrigs.length - this.etrigHead, tower: this.trigs.length - this.trigHead, deaths: this.deaths.length - this.deathHead }; }
 
   constructor(private readonly host: ElementHost, impls: readonly ElementImpl[], defs: Partial<Record<ElementId, ElementDef>> = ELEMENTS) {
     const byId = new Map(impls.map((i) => [i.id, i]));
@@ -269,7 +271,9 @@ export class ElementCore {
 
   /** An enemy died (fight.kill). Its effects run in step(), after the attack that killed it. */
   onDeath(e: CoreEnemy, killer: number): void {
-    if (!e.el || !e.el.mask) return;
+    if (!e.el) return;
+    this.keepWaiting(e);
+    if (!e.el.mask) return;
     if (this.deaths.length - this.deathHead >= QUEUE.deaths) { this.host.drop('element deaths'); return; }
     this.deaths.push(e);
     this.deathBy.push(killer);
@@ -486,6 +490,23 @@ export class ElementCore {
     for (let k = this.zones.length - 1; k >= 0; k--) if (!this.zones[k].alive) this.zones.splice(k, 1);
   }
 
+  /** A trigger carried past its tick (WORK) whose enemy dies while it waits still runs, on a snapshot of the enemy
+   *  as it died: a mass of thresholds reached at one instant all happen, only later (nothing is lost). Triggers of the
+   *  current tick keep the rule of an unlimited tick: a killed enemy's threshold does not run. Carried triggers are at
+   *  the front of each queue (first in, first out), so this looks at those only. */
+  private keepWaiting(e: CoreEnemy): void {
+    const now = this.host.tick;
+    let snap: CoreEnemy | null = null;
+    for (const [list, head] of [[this.etrigs, this.etrigHead], [this.trigs, this.trigHead]] as const) {
+      for (let i = head; i < list.length; i++) {
+        const q = list[i];
+        if (q.tick >= now) break;
+        if (q.e === e && q.eId === e.id) { if (!snap) { const d = new DeadEnemy(); d.copy(e); snap = d as unknown as CoreEnemy; } q.e = snap; }
+      }
+    }
+  }
+  private static dead(e: CoreEnemy | null): boolean { return e instanceof DeadEnemy; }
+
   private compact(list: Trig[], head: number): void {
     let w = 0;
     for (let i = head; i < list.length; i++) list[w++] = list[i];
@@ -522,7 +543,7 @@ export class ElementCore {
       const q = this.etrigs[this.etrigHead++];
       n++;
       this.units++;
-      const e = q.e && q.e.alive && q.e.id === q.eId ? q.e : null;
+      const e = q.e && (q.e.alive || ElementCore.dead(q.e)) && q.e.id === q.eId ? q.e : null;
       if (e && e.el && this.tables[q.k]) {
         if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; }
         this.runEnemy(q.kind, q.k, e, 0, -1, q.amount);
@@ -540,7 +561,7 @@ export class ElementCore {
       const q = this.trigs[this.trigHead++];
       n++;
       this.units++;
-      const e = q.e && q.e.alive && q.e.id === q.eId ? q.e : null;
+      const e = q.e && (q.e.alive || ElementCore.dead(q.e)) && q.e.id === q.eId ? q.e : null;
       const tb = this.tables[q.k];
       if (tb) {
         if (q.kind === T.threshold || q.kind === T.statusApplied || q.kind === T.shieldBroken) {
@@ -605,7 +626,7 @@ export class ElementCore {
       const ab = en.ab;
       if (ab.on === 'tick') ab.run(this.ctx, e, dt);
       else if (ab.on === 'statusApplied' || ab.on === 'threshold' || ab.on === 'expire' || ab.on === 'shieldBroken' || ab.on === 'death') ab.run(this.ctx, e);
-      if (kind !== T.death && kind !== T.expire && !e.alive) return;
+      if (kind !== T.death && kind !== T.expire && !e.alive && !ElementCore.dead(e)) return;
     }
   }
 

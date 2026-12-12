@@ -307,7 +307,8 @@ You never edit the index files (`data/enemies/index.ts`, `sim/enemies/core/all.t
 3. Health, speed, armour, shield and repair need NO code: the core runs them. Abilities go in `abilities` as
    `{ id, ...params }`. Use a core ability when it fits:
    - `heal { radius 1.5, every 1, share 0.1, targets 4 }` (Medic): never itself, never a boss, through the cap.
-   - `protect { radius 1.5, share 0.3 }` (Guardian, Overlord): the strongest counts, never on the giver, at most 50%.
+   - `protect { radius 1.5, share 0.3 }` (Guardian, Overlord): the strongest counts, never on the giver, never on a
+     boss, at most 50%; it ends in the tick its giver dies or the enemy leaves the radius (`EnemyView.protectFrom`).
    - `cloak { visible 3, hidden 2, warn 0.6 }` (Phantom): one rhythm per wave, counted from the wave's start.
    - `onDeath { of, count, hp, spacing 0.17, back 0 }` (Splitter, Carrier, Volatile): offspring at and behind.
    - `lay { of, every, count, max, hp, back 0.3, half }` (Broodmother, Hive): `half` = how many below half health.
@@ -355,8 +356,10 @@ Pausing: a stun or a freeze pauses every non-`passive` ability (its timer waits)
   damage meets it only through its own `armorIgnore` (the elements pass 1). The minimum any hit keeps: 12.5%.
 - **Shields** come back 1 s after the last hit at 50% a second; lasting damage hurts a shield without resetting that
   clock. Events `shieldDown` and `shieldUp`.
-- **Repair**: all repair an enemy receives (its own `repair` and every healer) is capped at 10% of its health a second
-  (`REPAIR_CAP`); Burn cuts it further (the element's heal cut).
+- **Repair**: all repair an enemy receives (its own `repair` and every healer) is capped strictly: in any one second at
+  most 10% of its health (`REPAIR_CAP`, a sliding second: over T seconds at most 10% x ceil(T)). Its own regeneration
+  reads the elements' regeneration cut, healing by another the healing cut. `EnemyView.repair` is what it really
+  receives a second now (its regeneration while below its line, plus the healing of the last second, capped).
 - **Cloak**: nothing selects a hidden enemy: no tower pick, no aim hook's choice, no re-target of a flying shot, no
   carry, no chain jump, no `ctx.nearest` / `ctx.strongest` / `ctx.inRange`; a launch at it becomes a shot at its
   place. Geometry still hits it: blasts, zones, lines, pierce, burns, shots already flying, `ctx.near`, `ctx.line`.
@@ -367,8 +370,16 @@ Pausing: a stun or a freeze pauses every non-`passive` ability (its timer waits)
   then is dropped and counted (`stats.droppedBy.offspring`). An offspring's data must have `family: 'offspring'`
   and `speed` at most 1 (`defineEnemy` checks).
 - **Status resistance**: `statusTime` (Resistant: durations x 0.5) and `slowPower` (Unstoppable: slows x 0.5) on top of
-  the boss rule, never below 0.5 (`STATUS_FLOOR`).
-- **Speed** grows to x1.2 by wave 100 (`speedScale`), from the WaveSpec.
+  the boss rule, never below 0.5 (`STATUS_FLOOR`). Resistant shortens stuns, slows, tower burns and stacking damage
+  over time, and marks, exposed and shred tags; the element core reads `EnemyView.statusTime` for the element
+  statuses. Push-back is a movement, not a status: Resistant leaves it alone.
+- **Speed** grows to x1.2 by wave 100: ONE curve, the wave generator's (`SPEED_SCALE` in src/rpg/data/waves;
+  `rules.speedScale` reads it, `WaveSpec.speedScale` is the same number).
+- **Repeats and launches at a hidden enemy**: a queued `ctx.repeat` that comes due at a hidden enemy turns to the
+  tower's own target, or else goes at the place where the hidden one stands; a launch at one becomes a shot at its
+  place. The hidden bit (`ST_HIDDEN`, `EnemyView.hidden`) changes in the same tick as the cloak.
+- **Beam damage through `ctx.damage`** (a fan, a spill): pass `DamageOpts.beamTicks` (the beam's ticks a second) and
+  armour meets it once per quarter second like the beam's own ticks.
 - **Targeting** (nine modes, `TARGET_MODES`): Support picks enemies with `support: true` or giving protection; Shielded
   the most shield; Armoured the most armour; all three fall back to First. Re-judged 4 times a second (`REJUDGE`;
   First every tick); a valid target is kept between. A tower's `windUp` (seconds) delays its first shot after a pause
@@ -388,7 +399,8 @@ Pausing: a stun or a freeze pauses every non-`passive` ability (its timer waits)
 `enemyBench()` gives a fight on a straight lane (an enemy at lane distance d stands at (4.5, d - 0.5)) with no tower;
 `enemy(f, id, d, { hp, speed, tier, mods, shield, armourHits, abilities })` places one (still unless `speed`);
 `strike(f, e, amount, { cause, armorIgnore, shieldMult, beamTicks, tower })` hits it without a tower;
-`tower(f, weapon, { tile, level })`; `run(f, seconds)` returns the events; `ofType`, `alive(f, id)`. Test rules, not
+`tower(f, weapon, { tile, level })`; `run(f, seconds)` returns the events (test spawns of one wave share one run, so a
+Phantom group spawned by hand hides together); `ofType`, `alive(f, id)`. Test rules, not
 strength: "a hit loses 8 reference hits", "the shield is back 1 s after the last hit", "nothing spawns from a
 Splitling". `tests/rpg_enemies_core.test.ts` has an example of every rule above; copy from it.
 
@@ -422,7 +434,13 @@ core also never puts a modifier on an offspring, never lets a stub enemy use one
 shield 3x, speed 3 Grunts, status multipliers 0.5). The tiers (`TIERS`: enhanced 1 modifier, elite 2, champion 3 with
 health x1.5; drawn size x1, x1.2, x1.35) are data the core reads; WAVES' generator decides which enemy gets which
 tier and modifiers and already counts their health (`WaveGroup.hp`), so `hp` of a modifier matters for test spawns
-and for WAVES' numbers. Test with `enemy(f, 'grunt', 7, { tier: 'enhanced', mods: ['hardened'] })`.
+and for WAVES' numbers. Test with `enemy(f, 'grunt', 7, { tier: 'enhanced', mods: ['hardened'] })` (a test spawn
+composes its health with its tier and modifiers unless the test gives `hp`).
+
+**One source for where a modifier goes**: this file (`notEnemies`, `notFamilies`, `notWith`, and `group` with
+`withMost`: Accelerated takes at most one durability modifier and never goes with Unstoppable). The wave generator
+reads it (src/rpg/data/waves `notOn` is derived from it; `modsValid` checks `notWith` and `withMost`) and the fight
+refuses the same combinations (compose.ts). Change it here only.
 
 ## How to build a boss (ENGINE; the boss owners)
 
@@ -452,12 +470,21 @@ The worked example is `src/rpg/data/enemies/boss-harvester.ts`. A `BossDef` is a
   at most 50%), above 1 as extra damage taken. Ignored on anything but a boss. `x.guards(boss)` counts its living
   guard: `pulse(x, e) { x.takes(e, x.guards(e) >= 3 ? 0.5 : 1); }`.
 - **Guards** (the Overlord): WAVES spawns them with the boss (`WaveBoss.guards`); the fight ties each to the boss
-  (`guardOf`) and the bar counts the living ones. The Overlord's "half damage while 3 or more guards live" is an
-  ability of the boss: count `x.near(...)` guards or read them through your own module, and give protection with
-  `x.protect(guard, boss, 0.5, 0.3)` from a guard (the core never lets an enemy protect itself).
+  (`EnemyView.guardOf` = the boss's id: the renderer finds a boss's guards as the alive enemies whose `guardOf` is
+  its id, and draws the lines from them) and the bar counts the living ones. A tied guard walks at the boss's pace
+  in a formation around it (0.2 to 1 tile ahead or behind, in spawn order); slows and stuns still hold it back, it
+  catches up at no more than its own speed; when the boss dies it goes on alone. The "half damage while 3 or more
+  guards live" is `x.takes(boss, ...)` from the boss's module (above). **Protection never covers a boss**: no aura,
+  not even its own guard's; a boss's damage taken is its phases', its cycle's and `takes`. `EnemyView.takenMult`
+  shows the module's multiplier and the protected bit is set while it is below 1 ("Guarded: half damage").
 - **Spawner boss** (the Hive): the core `lay` ability with `max` and `half`. Its `lay.max` in the data is the ONE
   source of the most Hatchlings; WAVES' `WaveBoss.maxOffspring` is for its budget and must agree (a test checks it).
-- **Modifiers on a boss**: the generator gives the Harvester tiers from wave 50; they compose like any enemy's.
+- **Modifiers on a boss**: the generator gives the Harvester tiers from wave 50; they compose like any enemy's, and
+  the tier shows (`EnemyView.tier`, the bar's `tier`, drawn bigger).
+- **Endless rounds**: "a rank stronger" per round means more health only (WAVES' `WaveBoss.hp`); the fight never
+  reads `WaveBoss.rank`. Build no per-rank extras.
+- **Ability state through phases**: at a health phase change an ability present before and after keeps its state and
+  its rhythm (a counter of laid Hatchlings survives half health); new ones start fresh.
 - **The bar** (`FightView.bossBar`) reads `name`, phase `name` and `line`, the thresholds, the guards. Test with
   `enemy(f, '<id>', 7, { hp: 1000 })`, `strike` past each line, and check `phase`, the numbers, the event, the line.
 

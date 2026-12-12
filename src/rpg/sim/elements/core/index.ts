@@ -4,7 +4,7 @@ export type {
   ApplyOpts, ChainOpts, CoreTower, ElementAbility, ElementAttack, ElementCtx, ElementDamageOpts, ElementHit, ElementImpl,
   ElementTrigger, ElementZone, ElementZoneSpec, ExplodeOpts, SetOpts, SpreadOpts, TowerElement,
 } from './types';
-export { ElementCore, TRIGGER_BITS, type CoreEnemy, type ElementHost, type EnemyClass } from './engine';
+export { ELEMENT_WORK, ElementCore, TRIGGER_BITS, type CoreEnemy, type ElementHost, type EnemyClass } from './engine';
 export { ElemState } from './state';
 export { units } from '../../registry';
 export { elementCoverage } from './coverage';

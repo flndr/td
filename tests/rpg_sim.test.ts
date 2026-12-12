@@ -460,8 +460,9 @@ describe('deliveries', () => {
   test('missiles steer onto a moving target and hit it; a lobbed shell leads its target along the lane', () => {
     const m = shooter('missile', 14);
     const e = m.f.spawn('runner', { d: 13, hp: 1e9, speed: 2.4, armor: 0 });
-    const hits = collect(m.f, 60 * 5)   // (GUNS' ladder: about one salvo a second).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
-    expect(hits.length).toBeGreaterThan(2);
+    // GUNS' ladder: a salvo of two missiles every two seconds
+    const hits = collect(m.f, 60 * 5).filter((x) => (x.type === 'hit' || x.type === 'crit') && x.enemy === e.id);
+    expect(hits.length).toBeGreaterThanOrEqual(2);   // one whole salvo lands on the runner before it is out of reach
     const c = shooter('cannon', 14);
     const g = c.f.spawn('mite', { d: 13, hp: 1e9, speed: 1.2, armor: 0 });
     const shells = collect(c.f, 180);

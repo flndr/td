@@ -25,66 +25,18 @@
 //        root and each branch, every element scenario; and Gatling / Heavy Cannon carriers beside a partner)
 //        --impl=<file.ts>: run a draft implementation (its `export const ELEMENT`) instead of the game's for its element
 //   bun scripts/rpg-balance.ts pair --build=<build with el:> --partner=<build> [--scenarios=..]   one carrier + partner
-import { ARCHETYPE_IDS, ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type EnemyId, type LaneId, type WeaponId } from '../src/rpg/contract';
-import { PAIRS, WEAPONS } from '../src/rpg/data';
+import { ARCHETYPE_IDS, ELEMENT_IDS, WEAPON_IDS, type ElementId, type EnemyId, type WeaponId } from '../src/rpg/contract';
+import { WEAPONS } from '../src/rpg/data';
 import { ALL_ELEMENTS, createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
 import { ELEMENTS } from '../src/rpg/data';
-import { POLICIES, buildWish, elementsArg, registry, runBot, spendWish, type BotPolicy, type BotResult, type BuildSpec, type Wish } from './rpg-bots';
+import { POLICIES, elementsArg, registry, runBot, spendWish, type BotPolicy, type BotResult } from './rpg-bots';
 
 /* ---------------------------------------------------------------- builds */
 
-const isLanes = (x: string) => x.split('+').every((l) => (LANES as readonly string[]).includes(l));
-
-/** A build key as a BuildSpec (see the key syntax above). */
-export function parseBuild(key: string): BuildSpec {
-  const parts = key.split('/');
-  const elPart = parts.find((x) => x.startsWith('el:'));
-  const [weapon, kind, ...rest] = parts.filter((x) => x !== elPart) as [WeaponId, string, ...string[]];
-  if (!WEAPONS[weapon]) throw new Error(`no weapon in ${key}`);
-  const [, elId, br] = elPart ? elPart.split(':') : [];
-  if (elId && !(ELEMENT_IDS as readonly string[]).includes(elId)) throw new Error(`no element '${elId}' in ${key}`);
-  const el = elId ? { element: elId as ElementId, branches: br ? br.split('+') : undefined } : {};
-  const lanesPart = rest.length && isLanes(rest[rest.length - 1]) ? rest.pop()! : '';
-  const lanes = lanesPart ? lanesPart.split('+') as LaneId[] : undefined;
-  if (kind === 'spec') {
-    if (!rest[0]) throw new Error(`no form in ${key}`);
-    return { weapon, form: rest[0], lanes, ...el };
-  }
-  if (kind === 'hyb') {
-    const [second, syn, form] = rest as [WeaponId, string, string?];
-    const pair = PAIRS[`${weapon}+${second}`];
-    if (!pair) throw new Error(`no pairing ${weapon}+${second}`);
-    const synergy = /^\d+$/.test(syn ?? '') ? Number(syn) : syn;
-    let f = form;
-    if (!f) {
-      const node = pair.nodes.find((n) => n.kind === 'hybridKeystone' && (typeof synergy === 'number' ? false : n.id.endsWith(`/${synergy}`)))
-        ?? pair.nodes.filter((n) => n.kind === 'hybridKeystone')[typeof synergy === 'number' ? synergy : 0];
-      const best = (node?.best ?? '').toLowerCase();
-      const forms = PATHS[weapon].map((p) => ({ p, best: (WEAPONS[weapon].primary.find((n) => n.id === `p:${weapon}/${p.keystone}`)?.best ?? '').toLowerCase() }));
-      const crowd = /crowd|swarm|group/.test(best);
-      f = (forms.find((x) => crowd === /crowd|swarm|group/.test(x.best)) ?? forms[0]).p.id;
-    }
-    return { weapon, form: f, lanes, secondary: second, synergy, ...el };
-  }
-  throw new Error(`bad build key ${key}`);
-}
-
-export function wishFor(key: string): Wish {
-  return buildWish(parseBuild(key));
-}
-
-export function allBuilds(): string[] {
-  const out: string[] = [];
-  for (const w of WEAPON_IDS) {
-    for (const p of PATHS[w]) out.push(`${w}/spec/${p.id}`);
-    for (const s of WEAPON_IDS) {
-      const pair = PAIRS[`${w}+${s}`];
-      if (!pair) continue;
-      for (const n of pair.nodes) if (n.kind === 'hybridKeystone') out.push(`${w}/hyb/${s}/${n.id.split('/')[1]}`);
-    }
-  }
-  return out;
-}
+// The build keys (parseBuild, wishFor, allBuilds) live in the balancing framework since its first wave
+// (src/rpg/balance/scenario/build.ts, the same keys with the same meaning, and more); re-exported here.
+export { allBuilds, parseBuild, wishFor } from '../src/rpg/balance/scenario/build';
+import { allBuilds, wishFor } from '../src/rpg/balance/scenario/build';
 
 function pickBuilds(spec: string): string[] {
   if (spec.includes(',') && spec.split(',').every((x) => !x.includes('/'))) return spec.split(',').flatMap(pickBuilds);

@@ -11,6 +11,10 @@ export { CAMPAIGN_WAVES } from '../../data/waves';
 
 const runs = new Map<number, { st: GenState; waves: WaveSpec[] }>();
 
+/** Forgets every made wave (CONFIG calls it after a configuration changed the waves' data: the next campaignWave()
+ *  makes them again from the data as it is then). Changes nothing else. */
+export function clearCampaignCache(): void { runs.clear(); }
+
 /** Wave n (1-based) of the run made with `seed` (default: the campaign's). */
 export function campaignWave(n: number, seed: number = CAMPAIGN_SEED): WaveSpec {
   if (!Number.isInteger(n) || n < 1) throw new RangeError(`campaignWave: wave ${n}`);

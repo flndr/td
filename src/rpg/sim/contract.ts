@@ -811,6 +811,9 @@ export interface RestoreReport {
 export interface SpawnOpts {
   d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number;
   armourHits?: number; tier?: TierId; mods?: readonly ModifierId[]; noAbilities?: boolean;
+  /** Its threat for the telemetry's accounting (default: the archetype's threat with these modifiers and tier,
+   *  src/rpg/sim/telemetry.ts testThreat). Changes nothing in the fight. */
+  threat?: number;
 }
 
 /** For tests and bots only (createTestFight in ./fight.ts): set up a situation without playing to it. */
@@ -830,6 +833,19 @@ export interface FightTest extends FightApi {
   strike?(enemy: EnemyView, amount: number, o?: { tower?: number; cause?: Cause; armorIgnore?: number; shieldMult?: number; beamTicks?: number }): { dealt: number; killed: boolean };
   /** Gives an enemy these abilities instead of its own (tests of one ability). */
   giveAbilities?(enemy: EnemyView, abilities: readonly AbilitySpec[]): void;
+  // ---- the balancing framework (ENGINE; concept/docs/balance/TELEMETRY.md) ----
+  /** A hash of the whole state of the fight (towers, enemies with health, shields, positions, statuses and element
+   *  meters, projectiles, zones, the random generator, gold, gate, wave, time): equal states, equal hashes; 16 hex
+   *  digits. Reads only. */
+  stateHash?(): string;
+  /** Switches off, for one tower, its element's effects ('element') and/or mechanics by id (a weapon mechanic such as
+   *  'cannon.blast' or an element mechanic such as 'poison.rupture'), without changing its build, sheet, cost or
+   *  plain attack: "what does this add" comparisons. An empty list switches everything back on. Refused for an
+   *  unknown id. Test fights only. */
+  mute?(tower: number, what: readonly string[]): Result;
+  /** Between waves: the next wave sent (callWave, or the timer) is wave `wave` (the campaign's own wave of that
+   *  number). Refused while a wave is on the board. */
+  setWave?(wave: number): Result;
 }
 
 export interface FightSave {
@@ -878,6 +894,9 @@ export interface FightOptions {
   defaultTargeting?: boolean;
   /** Custom lane as tile-centre waypoints (tests). */
   waypoints?: readonly (readonly [number, number])[];
+  /** A telemetry recorder the fight writes into (./telemetry.ts createTelemetry). Absent or null: no telemetry and
+   *  no work for it. It never changes an outcome. One recorder per fight. */
+  telemetry?: import('./telemetry').TelemetryRecorder | null;
 }
 
 /* ======================================================================================================

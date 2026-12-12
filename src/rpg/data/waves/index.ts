@@ -15,6 +15,17 @@ const notOnOf = (m: ModifierId): ArchetypeId[] => {
 
 export type Knots = readonly (readonly [number, number])[];
 
+/** CONFIG (src/rpg/balance/config): the plain numbers of this file the balancing framework may change, moved here WITH
+ *  THE SAME VALUES. The old exports (SPEED_EXP, VOLATILE_SPARKS, REINFORCED_HP, MODIFIER_DEBUT_SHARE, ELITE_FOLD,
+ *  BOSS_GOLD, BOSS_AT) keep their names and values: copies of this object, refreshed by syncWaveNumbers(). */
+export const WAVE_NUMBERS = { speedExp: 0.7, volatileSparks: 3, reinforcedHp: 1.6, modifierDebutShare: 0.3, eliteFold: 1.12, bossGold: 0.3, bossAt: 0.35 };
+/** Copies WAVE_NUMBERS into the old exports (CONFIG calls it after changing one). */
+export function syncWaveNumbers(): void {
+  SPEED_EXP = WAVE_NUMBERS.speedExp; VOLATILE_SPARKS = WAVE_NUMBERS.volatileSparks; REINFORCED_HP = WAVE_NUMBERS.reinforcedHp;
+  MODIFIER_DEBUT_SHARE = WAVE_NUMBERS.modifierDebutShare; ELITE_FOLD = WAVE_NUMBERS.eliteFold; BOSS_GOLD = WAVE_NUMBERS.bossGold;
+  BOSS_AT = WAVE_NUMBERS.bossAt;
+}
+
 export interface WaveArchetype {
   readonly name: string;
   readonly plural: string;
@@ -56,7 +67,7 @@ export const OFFSPRING: Readonly<Record<OffspringId, { readonly name: string; re
   spark: { name: 'Spark', plural: 'Sparks', hp: 0.2, speed: 0.8 },
 };
 /** WAVES' formula, kept for offspring only: threat of one young = health x speed^0.7. */
-export const SPEED_EXP = 0.7;
+export let SPEED_EXP = WAVE_NUMBERS.speedExp;
 
 export interface WaveModifier {
   readonly id: ModifierId;
@@ -87,8 +98,8 @@ export const MODIFIERS: Readonly<Record<ModifierId, WaveModifier>> = {
 /** Accelerated with at most this many durability modifiers (no fast and doubly tough). */
 export const ACCELERATED_MAX_DURABILITY = 1;
 /** Volatile's Sparks per carrier. */
-export const VOLATILE_SPARKS = 3;
-export const REINFORCED_HP = 1.6;
+export let VOLATILE_SPARKS = WAVE_NUMBERS.volatileSparks;
+export let REINFORCED_HP = WAVE_NUMBERS.reinforcedHp;
 
 export const TIERS: Readonly<Record<TierId, { readonly name: string; readonly modifiers: number; readonly from: number; readonly hpMult: number; readonly threatMult: number; readonly rule: string }>> = {
   normal:   { name: 'Normal', modifiers: 0, from: 1, hpMult: 1, threatMult: 1, rule: '' },
@@ -173,12 +184,12 @@ export const SCRIPT: Readonly<Record<number, { readonly formation: FormationId; 
 /** Budget multipliers: a newcomer's wave, a modifier's first wave, the wave after a boss. */
 export const WAVE_MULT = { debut: 0.8, modifierDebut: 0.85, afterBoss: 0.85 };
 /** Share of a modifier's debut wave that carries it. */
-export const MODIFIER_DEBUT_SHARE = 0.3;
+export let MODIFIER_DEBUT_SHARE = WAVE_NUMBERS.modifierDebutShare;
 
 /** The threat budget: today's waveBudget to wave 20, then these knots, then +1% a wave past 100. */
 export const BUDGET = { todayUntil: 20, knots: [[20, 112], [30, 150], [40, 185], [50, 215], [60, 240], [70, 265], [80, 290], [90, 315], [100, 340]] as Knots, endless: 1.01 };
 /** Grunt health = shift x ELITE_FOLD x today's waveHp / budget. ELITE_FOLD folds today's random x3 elites in. */
-export const ELITE_FOLD = 1.12;
+export let ELITE_FOLD = WAVE_NUMBERS.eliteFold;
 export const SHIFT: Knots = [[1, 1], [30, 1], [42, 0.92], [58, 0.92], [72, 1], [90, 1.06], [100, 1.1]];
 export const SPEED_SCALE: Knots = [[1, 1], [10, 1.04], [50, 1.16], [100, 1.2]];
 /** Bodies a wave may hold counting every possible offspring; above it a wave is fewer and tougher. */
@@ -218,9 +229,9 @@ export const BOSSES: Readonly<Record<BossId, WaveBossDef>> = {
 export const ENDLESS_BOSSES: readonly BossId[] = ['leviathan', 'aegis', 'hive', 'overlord', 'colossus'];
 export const ENDLESS = { bossShare: 5.5, escortShare: 0.6 };
 /** Share of a boss wave's gold the boss (and its guard) pays. */
-export const BOSS_GOLD = 0.3;
+export let BOSS_GOLD = WAVE_NUMBERS.bossGold;
 /** The boss spawns at this share of its escort's spawn time. */
-export const BOSS_AT = 0.35;
+export let BOSS_AT = WAVE_NUMBERS.bossAt;
 /** Hive: Hatchlings laid at once and how often (the fight's numbers; for the worst-case peak only). */
 export const HIVE_LAY = { every: 3, per: 6 };
 

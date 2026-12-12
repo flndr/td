@@ -1,7 +1,10 @@
 // The board view: draws a FightView every animation frame at the device's real resolution.
-// Draw order: board layer; ground (fields, decals, rings, build marks, range); shadows; ground statuses;
-// standing sprites sorted by ground y (front scenery, towers, enemies); overhead statuses; smoke; projectiles;
-// standing lines; air effects; sparks; bars; tower badges; selection and ghost; numbers; screen warnings.
+// Draw order: board layer; ground (fields, element zones, decals, rings, build marks, range); shadows; element colour
+// at the feet; ground statuses; element blasts and implosions; standing sprites sorted by ground y (front scenery,
+// towers, enemies: frozen ones iced, pulled ones leaning); overhead statuses; pull streaks; smoke; projectiles;
+// standing lines; air effects (element spreads, jumps, freezes, flares, a field's lightning); sparks; bars and element
+// meter lines and marks; tower badges (level, element); selection and ghost; numbers; screen warnings.
+// The element layer is ./elements.ts (its own quality, 'full' or 'reduced', and automatic thinning).
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
   ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED,

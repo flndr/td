@@ -6,6 +6,7 @@
 //   el-all               the eight side by side (zones, lines, marks, badges): tell them apart in one still
 //   el-states            frozen, pulled (leaning to the anchor), full meters, the tapped enemy's marks
 //   el-events            every element's explosion, spread, jump, pull, freeze, zone birth and flare, in turn
+//                        (&kind=0..6: only one of them: explosion, spread, jump, pull, freeze, zone, flare)
 //   el-swarm             400 affected enemies walking, 36 zones, 12 element towers, a stream of events
 // URL: &fx=reduced (reduced effects), &nothin=1 (no automatic thinning), &plain=1 (el-swarm without any element).
 import { ELEMENT_IDS, type ElementId } from '../contract';
@@ -226,9 +227,14 @@ export function elementScenes(H: ElHelpers): ElScene[] {
       const es = f.enemies.filter((e) => e.alive);
       if (es.length < 8) return;
       // all eight elements at once, one kind of event at a time (explosion, spread, jump, pull, freeze, zone, flare)
-      if (H.every(s, 'e', 0.8, dt)) {
-        const kind = Math.floor(s.t / 0.8) % 7;
-        ELEMENT_IDS.forEach((el, i) => fireEvents(inj, el, kind, es[(i * 2) % es.length], es[(i * 2 + 1) % es.length], s.ids[0] ?? -1));
+      // every 0.8 s one kind of event for all eight elements, one element a frame (the view takes only a few of a
+      // kind in one frame, as it does from the fight)
+      if (H.every(s, 'e', 0.8, dt)) s.acc.q = 8;
+      if ((s.acc.q ?? 0) > 0) {
+        const i = 8 - s.acc.q--;
+        const fixed = H.params.get('kind');
+        const kind = fixed !== null ? Number(fixed) : Math.floor(s.t / 0.8) % 7;
+        fireEvents(inj, ELEMENT_IDS[i], kind, es[(i * 2) % es.length], es[(i * 2 + 1) % es.length], s.ids[0] ?? -1);
       }
     },
     post(f) { assertState(f); },

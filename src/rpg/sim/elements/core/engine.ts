@@ -61,6 +61,16 @@ export interface ElementHost {
 
 const TRIGGERS: readonly ElementTrigger[] = ['apply', 'hit', 'attack', 'impact', 'statusApplied', 'threshold', 'tick', 'expire', 'shieldBroken', 'death', 'zoneEnter', 'zoneTick', 'zoneExpire'];
 const T = Object.fromEntries(TRIGGERS.map((t, i) => [t, i])) as Record<ElementTrigger, number>;
+/** The Beam (the BALANCE pass): its sheet's direct DPS leaves out Focus, which multiplies its damage while it holds
+ *  one target (about x8 on a boss at level 40). Elemental damage sized from the sheet would be worth almost nothing
+ *  on the boss gun, so the damage over time on the enemy a tower is holding grows with that tower's live Focus:
+ *  x (1 + Focus bonus). Only that enemy: spreads, explosions and zones stay sized from the sheet (a Beam's area
+ *  effects in a crowd do not grow). 1 for every other weapon (their towers have no Focus). */
+export function heldFocus(t: CoreTower, e: Foe): number {
+  const f = 0 * t.focus; // BEFORE-RUN TEMP
+  if (!(f > 0) || t.target !== e.id) return 1;
+  return 1 + f * Math.max(0, t.sheet.stats['beam.focusMax'] ?? 0) / 100;
+}
 export const TRIGGER_BITS = Object.fromEntries(TRIGGERS.map((t, i) => [t, 1 << i])) as Record<ElementTrigger, number>;
 const TICKS_PER_STATUS = Math.max(1, Math.round(LIM.tick * 60));
 const K_OF = Object.fromEntries(ELEMENT_IDS.map((id, k) => [id, k])) as Record<ElementId, number>;
@@ -812,6 +822,7 @@ class Ctx implements ElementCtx {
   }
   ready(slot: number, seconds: number): boolean { return this.c.towerReady(this.t.id, this.k, slot, seconds); }
   frozen(e: Foe): boolean { const st = (e as CoreEnemy).el; return !!st && this.h.time < st.frozenUntil; }
+  focus(e: Foe): number { return heldFocus(this.t, e); }
   best(e: Foe, stat: string): number {
     const st = (e as CoreEnemy).el;
     let v = 0;
@@ -846,7 +857,7 @@ class Ctx implements ElementCtx {
       const t = this.h.tower(id);
       if (!t || !t.alive) continue;
       const part = sum > 0 ? st.cAmt[i] / sum : 1 / NC;
-      const amount = meter * part * st.cPot[i] * st.cLand[i] * seconds * factor;
+      const amount = meter * part * st.cPot[i] * st.cLand[i] * seconds * factor * heldFocus(t, en);
       if (amount > 0) this.h.damage(t, en, amount, this.mech, 1, sm, ELEMENT_IDS[k]);
     }
   }

@@ -29,7 +29,7 @@ import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, typ
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { ALL_ELEMENTS, createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
 import { ELEMENTS } from '../src/rpg/data';
-import { POLICIES, buildWish, registry, runBot, spendWish, type BotPolicy, type BotResult, type BuildSpec, type Wish } from './rpg-bots';
+import { POLICIES, buildWish, elementsArg, registry, runBot, spendWish, type BotPolicy, type BotResult, type BuildSpec, type Wish } from './rpg-bots';
 
 /* ---------------------------------------------------------------- builds */
 
@@ -472,7 +472,7 @@ if (import.meta.main) {
     const build = arg('build', '');
     const out: unknown[] = [];
     for (const seed of seeds) {
-      const policy: BotPolicy = { ...POLICIES[pol], weapons, elements: arg('elements', 'on') !== 'none', ...(build ? { wish: wishFor(build) } : {}) };
+      const policy: BotPolicy = { ...POLICIES[pol], weapons, elements: elementsArg(arg('elements', 'on')), ...(build ? { wish: wishFor(build) } : {}) };
       const r = runBot(policy, seed, { maxWave: Number(arg('max', '200')) });
       const top = (w: number) => { const x = r.samples.find((q) => q.wave === w); return x ? Math.max(...Object.values(x.levels)) : 0; };
       // the cliff: from the last wave the gate stood at 100 (or the first loss) to the end

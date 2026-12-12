@@ -52,6 +52,8 @@ function eventEl(ev: FightEvent): number {
 
 /** Dark ground colour of each element's zone (fills under the rim), and the light one (frost's ice, etc.). */
 const DARK = ['#2A0A04', '#0C2A3C', '#0B2A0E', '#262E04', '#2A2604', '#14082E', '#2E1804', '#04020C'];
+/** A zone's single fill when many zones are drawn (no additive second fill): readable on the dark board. */
+const MID = ['#7A2410', '#3E7C98', '#22802E', '#66780E', '#6A6020', '#43307A', '#7A4810', '#0A0620'];
 const ICE = '#F2FCFF', ICE_FILL = '#BFEFFF';
 
 function hash(n: number): number { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); }
@@ -708,7 +710,7 @@ export class ElementLayer {
       case EL_POISON: {
         // a toxic pool: a liquid blob that slowly breathes, a bright meniscus, bubbles rising and bursting
         this.outlines(g, zs, k, idx, off, n);
-        g.globalAlpha = 0.6 * a; g.fillStyle = DARK[k]; g.fill();
+        if (rich) { g.globalAlpha = 0.6 * a; g.fillStyle = DARK[k]; g.fill(); } else { g.globalAlpha = 0.55 * a; g.fillStyle = MID[k]; g.fill(); }
         g.globalCompositeOperation = add;
         if (rich) { g.globalAlpha = 0.32 * a; g.fillStyle = t.deep; g.fill(); }
         g.globalAlpha = 0.9 * a; g.strokeStyle = t.main; g.lineWidth = rimW; g.stroke();
@@ -741,7 +743,7 @@ export class ElementLayer {
       case EL_CORROSION: {
         // acid: an etched, bitten patch: dark pitted ground, broken etch rings eating outward, drips at the edge
         this.outlines(g, zs, k, idx, off, n);
-        g.globalAlpha = 0.65 * a; g.fillStyle = DARK[k]; g.fill();
+        if (rich) { g.globalAlpha = 0.65 * a; g.fillStyle = DARK[k]; g.fill(); } else { g.globalAlpha = 0.55 * a; g.fillStyle = MID[k]; g.fill(); }
         g.globalCompositeOperation = add;
         if (rich) { g.globalAlpha = 0.22 * a; g.fillStyle = t.main; g.fill(); }
         if (rich) { this.dash[0] = S * 0.1; this.dash[1] = S * 0.05; g.setLineDash(this.dash); g.lineDashOffset = 0; }
@@ -802,7 +804,7 @@ export class ElementLayer {
           g.globalCompositeOperation = 'source-over';
         }
         this.outlines(g, zs, k, idx, off, n);
-        g.globalAlpha = 0.4 * a; g.fillStyle = DARK[k]; g.fill();
+        g.globalAlpha = 0.4 * a; g.fillStyle = rich ? DARK[k] : MID[k]; g.fill();
         g.globalCompositeOperation = add;
         this.dash[0] = S * 0.22; this.dash[1] = S * 0.1; g.setLineDash(this.dash); g.lineDashOffset = -now * S * 2.2;
         g.globalAlpha = 0.9 * a; g.strokeStyle = t.main; g.lineWidth = rimW; g.stroke();
@@ -826,7 +828,7 @@ export class ElementLayer {
       case EL_GRAVITY: {
         // a gravity well: a dark centre, rings closing in, particles spiralling INWARD, chevrons on the rim pointing in
         this.outlines(g, zs, k, idx, off, n);
-        g.globalAlpha = 0.5 * a; g.fillStyle = DARK[k]; g.fill();
+        g.globalAlpha = 0.5 * a; g.fillStyle = rich ? DARK[k] : MID[k]; g.fill();
         g.globalCompositeOperation = add;
         if (rich) for (let j = 0; j < n; j++) { this.at(zs, idx, off + j); g.globalAlpha = 0.25 * a * (0.65 + 0.35 * this.zP); gput(g, v, sp.halo[t.g], this.zX, this.zY, this.zR); }
         this.outlines(g, zs, k, idx, off, n);
@@ -862,7 +864,7 @@ export class ElementLayer {
       case EL_RADIATION: {
         // radiation: a contaminated patch with a dotted edge, pulses running out from its centre, a slow trefoil
         this.outlines(g, zs, k, idx, off, n);
-        g.globalAlpha = 0.45 * a; g.fillStyle = DARK[k]; g.fill();
+        g.globalAlpha = 0.45 * a; g.fillStyle = rich ? DARK[k] : MID[k]; g.fill();
         g.globalCompositeOperation = add;
         if (rich) for (let j = 0; j < n; j++) { this.at(zs, idx, off + j); g.globalAlpha = 0.22 * a; gput(g, v, sp.halo[t.g], this.zX, this.zY, this.zR * 1.05); }
         // the dotted edge: small squares around the rim, creeping round (one fill; a dash would cost far more)

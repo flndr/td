@@ -25,7 +25,8 @@
 // Elements (concept/docs/next/ELEMENTS_BUILD.md): a build may name an element and the order of its branches
 // (BuildSpec.element, .branches); from level 14, once the form is owned, the tower takes the element and spends its
 // element points (a pool of their own) branch by branch, each node to its last rank. The `human` policy gives every
-// other tower an element (the elements that are not stubs, in turn; `--elements=none` turns that off).
+// other tower an element (the elements that are not stubs, in turn; `--elements=none` turns that off,
+// `--elements=<id>[,<id>]` gives only those, in turn: one element alone on the board).
 import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type NodeDef, type NodeId, type WeaponId } from '../src/rpg/contract';
 import { ELEMENTS, PAIRS, WEAPONS } from '../src/rpg/data';
 import { RULES } from '../src/rpg/data/rules';
@@ -69,8 +70,9 @@ export interface BotPolicy {
   spendEvery?: number;
   /** Besides `train`: one level for the lowest tower at the start of every n-th wave, if the gold is there. */
   trainEvery?: number;
-  /** human: give every other tower an element (default true). */
-  elements?: boolean;
+  /** human: give every other tower an element (default true: the ready elements in turn; a list: only those, in
+   *  turn; false: none). */
+  elements?: boolean | readonly ElementId[];
 }
 /** A build as a wish list; `element`: the element and its nodes in the order to buy them (each to its last rank). */
 export type Wish = { secondary: WeaponId | null; strict: string[]; greedy: string[]; element?: { id: ElementId; nodes: string[] } | null };
@@ -235,7 +237,8 @@ export function policyBuild(policy: BotPolicy, w: WeaponId, id: number): { wish:
     case 'human': {
       const second = id % 2 === 1;
       // every other tower (by id) takes an element, the ready ones in turn, its branches in a turn of their own
-      const el = policy.elements !== false && READY_ELEMENTS.length && id % 2 === 0 ? READY_ELEMENTS[(id >> 1) % READY_ELEMENTS.length] : null;
+      const pool: readonly ElementId[] = Array.isArray(policy.elements) ? policy.elements as readonly ElementId[] : policy.elements === false ? [] : READY_ELEMENTS;
+      const el = pool.length && id % 2 === 0 ? pool[(id >> 1) % pool.length] : null;
       const branches = el ? [ELEMENTS[el].branches[(id >> 1) % 3].id] : undefined;
       return {
         wish: buildWish({ weapon: w, form: form(id), lanes: policy.lanes, secondary: second ? secondOf(w, policy, id >> 1) : null, synergy: (id >> 1) % 2, element: el, branches }, true),
@@ -330,11 +333,20 @@ function spendMain(t: WishTower, wish: Wish, buy: (id: NodeId) => boolean, pick:
 }
 
 const WISHES = new Map<string, Wish | null>();
+const elementsKey = (e: BotPolicy['elements']) => (Array.isArray(e) ? (e as readonly string[]).join('+') : String(e !== false));
+/** `--elements=` of the command lines: none | all (default, the ready elements in turn) | <id>[,<id>..] (only those). */
+export function elementsArg(v: string): BotPolicy['elements'] {
+  if (v === 'none') return false;
+  if (v === 'on' || v === 'all' || !v) return true;
+  const ids = v.split(',');
+  for (const x of ids) if (!(ELEMENT_IDS as readonly string[]).includes(x)) throw new Error(`no element '${x}'`);
+  return ids as ElementId[];
+}
 function spendPoints(f: FightTest, t: TowerView, policy: BotPolicy): void {
   if (policy.points === 'none') return;
   let wish = policy.wish ?? null;
   if (!wish) {
-    const key = `${policy.name}/${policy.points}/${t.weapon}/${t.id}/${policy.path ?? 0}/${policy.keystone ?? 0}/${policy.elements !== false}`;
+    const key = `${policy.name}/${policy.points}/${t.weapon}/${t.id}/${policy.path ?? 0}/${policy.keystone ?? 0}/${elementsKey(policy.elements)}`;
     if (!WISHES.has(key)) WISHES.set(key, policyBuild(policy, t.weapon, t.id).wish);
     wish = WISHES.get(key)!;
   }
@@ -696,7 +708,7 @@ if (import.meta.main) {
     for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES.specialist, weapons: mix }, s, { maxWave: Math.min(maxWave, 80), difficulty: 0.5, lateAt }));
   } else {
     for (const name of pol === 'all' ? Object.keys(POLICIES) : pol.split(',')) {
-      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix, elements: arg('elements', 'on') !== 'none' }, s, { maxWave, lateAt, difficulty }));
+      for (let s = seed0; s < seed0 + seeds; s++) rows.push(runBot({ ...POLICIES[name], weapons: mix, elements: elementsArg(arg('elements', 'on')) }, s, { maxWave, lateAt, difficulty }));
     }
   }
   console.log(table(rows));

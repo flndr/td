@@ -254,6 +254,9 @@ export interface ElementCtx {
   left(e: Foe, el?: ElementId): number;
   /** Whether e is frozen now (by any element's freeze). */
   frozen(e: Foe): boolean;
+  /** The acting tower's live Focus on e: 1 + its Focus bonus while it is a Beam holding e, else 1. The core's `dot`
+   *  already grows by it; an element that sizes other damage on the held enemy from the tower's DPS may use it. */
+  focus(e: Foe): number;
   /** The largest value of `stat` among the towers whose live contributions are on e (this element): "the strongest
    *  applies, never the sum" for a shared meter's effect (Frost's and Gravity's slow). */
   best(e: Foe, stat: StatId): number;

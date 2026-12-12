@@ -55,7 +55,7 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'fire.burning', name: 'Burning',
-    text: 'Attacks build up Heat on the enemies they hit: {fire.buildup} a second of fire on the target, at most {fire.max}. Heat falls by {fire.decay} of its most every second and ends {fire.seconds} after the last build-up. From {fire.igniteAt} Heat the enemy is burning: each point of Heat deals {fire.burn} of the tower\'s direct DPS a second, through armour.',
+    text: 'Attacks build up Heat: {fire.buildup} a second of fire on the target, at most {fire.max}. It falls by {fire.decay} of its most a second and ends {fire.seconds} after the last build-up. From {fire.igniteAt} Heat the enemy burns: each point deals {fire.burn} of the tower\'s direct DPS a second, through armour.',
     stats: ['fire.buildup', 'fire.max', 'fire.decay', 'fire.seconds', 'fire.igniteAt', 'fire.burn'],
   },
   {

@@ -48,7 +48,7 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'corrosion.base', name: 'Corrosion',
-    text: 'Attacks build up Corrosion on the enemies they hit: {corrosion.buildup} a second of fire on the target, at most {corrosion.max}. It fades {corrosion.seconds} after the last build-up. Every ten Corrosion take away {corrosion.strip} of the enemy\'s armour for every tower, at most {corrosion.most}; worn armour stays worn for {corrosion.linger} after the Corrosion ends. No effect on enemies without armour.',
+    text: 'Attacks build up Corrosion: {corrosion.buildup} a second of fire on the target, at most {corrosion.max}, fading {corrosion.seconds} after the last build-up. Every ten points take away {corrosion.strip} of the enemy\'s armour for every tower, at most {corrosion.most}, and worn armour stays worn {corrosion.linger} longer.',
     stats: ['corrosion.buildup', 'corrosion.max', 'corrosion.seconds', 'corrosion.strip', 'corrosion.most', 'corrosion.linger'],
   },
   {
@@ -78,7 +78,7 @@ const MECHANICS: MechanicDef[] = [
   },
   {
     id: 'corrosion.rupture', name: 'Critical Degradation',
-    text: 'At {corrosion.ruptureAt} fatigue an enemy ruptures: its fatigue is used up and the {corrosion.ruptureTargets} nearest enemies within {corrosion.ruptureRadius}, itself included, take {corrosion.ruptureDamage} of the tower\'s direct DPS. One enemy ruptures at most once every {corrosion.ruptureGuard}.',
+    text: 'At {corrosion.ruptureAt} fatigue an enemy ruptures: its fatigue is used up and the {corrosion.ruptureTargets} nearest enemies within {corrosion.ruptureRadius}, itself included, share {corrosion.ruptureDamage} of the tower\'s direct DPS. One enemy ruptures at most once every {corrosion.ruptureGuard}.',
     stats: ['corrosion.ruptureAt', 'corrosion.ruptureDamage', 'corrosion.ruptureRadius', 'corrosion.ruptureTargets', 'corrosion.ruptureGuard'],
   },
   {

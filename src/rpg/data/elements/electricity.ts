@@ -64,7 +64,7 @@ const T = templates(STATS);
 const MECHANICS: MechanicDef[] = [
   {
     id: 'electricity.voltage', name: 'Voltage',
-    text: 'Attacks build up Voltage on the enemies they hit: {electricity.buildup} a second of fire on the target, at most {electricity.max}. It fades {electricity.seconds} after the last build-up. Every hit on an energy shield also jolts the shield for {electricity.shieldJolt} of the hit\'s damage. The tower\'s elemental damage does {electricity.shieldMult} to shields, and up to {electricity.voltageShield} more on an enemy full of Voltage.',
+    text: 'Attacks build up Voltage: {electricity.buildup} a second of fire on the target, at most {electricity.max}, fading {electricity.seconds} after the last build-up. A hit on an energy shield also jolts it for {electricity.shieldJolt} of the hit. Elemental damage does {electricity.shieldMult} to shields, up to {electricity.voltageShield} more at full Voltage.',
     stats: ['electricity.buildup', 'electricity.max', 'electricity.seconds', 'electricity.shieldJolt', 'electricity.shieldMult', 'electricity.voltageShield'],
   },
   {

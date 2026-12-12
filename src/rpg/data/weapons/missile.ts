@@ -566,7 +566,7 @@ const MISSILE_ARC: PairDef = {
     pairLane('missile+arc', 'Charged Missiles', 'charge', (r) => ({ text: `Spark damage +${5 * r}%`, mods: [{ stat: 'missile+arc.sparkDamage', op: 'add', value: 5 * r }] })),
     THUNDERHEAD,
     RELAY,
-    bar(THUNDERHEAD, 'static-charge', 'Static Charge', 'shock', (r) => ({ text: `Time between sparks -${6 * r}%`, mods: [{ stat: 'missile+arc.sparkEvery', op: 'pct', value: -6 * r }] })),
+    bar(THUNDERHEAD, 'static-charge', 'Quick Sparks', 'shock', (r) => ({ text: `Time between sparks -${6 * r}%`, mods: [{ stat: 'missile+arc.sparkEvery', op: 'pct', value: -6 * r }] })),
     bar(RELAY, 'relay-power', 'Relay Power', 'chain', (r) => ({ text: `Relay damage +${8 * r}%`, mods: [{ stat: 'missile+arc.relayDamage', op: 'add', value: 8 * r }] })),
   ],
 };

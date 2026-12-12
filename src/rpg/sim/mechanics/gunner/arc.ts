@@ -1,4 +1,4 @@
-// gunner+arc, Charged Rounds (the Arc's charge and discharge on a gun); synergies Thunderstorm and Overload Rounds. Builds on the Arc mastery's charge and discharge
+// gunner+arc, Charged Rounds (the Arc's charge and discharge on a gun); synergies Thunderstorm and Boosted Rounds. Builds on the Arc mastery's charge and discharge
 // (mechanic 'arc.charge', owned by the Arc implementer: mechanics/arc/, its API in arc/SHARED.md): the per-enemy
 // tag CHARGE ('arc.charge', threshold 'arc.chargeMax'), the discharge (cause 'discharge' and a chain, both named
 // 'arc.charge'; at most once a second per enemy), and its numbers arc.chargePerHit, arc.discharge, arc.jumps,
@@ -35,7 +35,7 @@ export const thunderstorm = defineMechanic({
 });
 
 /**
- * Overload Rounds: "Every {gunner+arc.overloadEvery}th shot is an overload round: {gunner+arc.overloadDamage}
+ * Boosted Rounds: "Every {gunner+arc.overloadEvery}th shot is a boosted round: {gunner+arc.overloadDamage}
  * damage, it fills its target's charge, and lightning jumps from it to {gunner+arc.overloadJumps} more enemies."
  * Counts the tower's own shots (not repeats). The lightning is a chain named 'gunner+arc.overload' with the Arc
  * mastery's jump range and jump share of the round's hit (crit included); if the round killed its target the

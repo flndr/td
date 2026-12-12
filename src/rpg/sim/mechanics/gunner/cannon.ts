@@ -1,7 +1,7 @@
 // gunner+cannon, Explosive Rounds; synergies Saturation Barrage and Limpet Rounds. Builds on the Cannon mastery's
 // explosion (owned by the Cannon implementer: mechanics/cannon/shared.ts): cannonExplosion() deals cannon.payload %
 // of the hit that set it off to every enemy within cannon.radius (not the enemy that set it off, unless Shaped Charge). The explosions are this tower's (cause 'explosion'), so the Cannon
-// mastery's Concussion, Volatile and Chain Reaction work on them by themselves.
+// mastery's Concussion, Death Explosion and Domino Blasts work on them by themselves.
 // Owner: the Gunner mechanic implementer.
 import type { Ctx, Foe, Hit } from '../../contract';
 import { defineMechanic, defineTag, units } from '../../registry';

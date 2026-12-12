@@ -47,6 +47,9 @@ export const rev = signal(0);
 export function bump(): void { rev.value++; }
 
 export const selected = signal<number | null>(null);
+/** The tapped enemy (its card in the dock) and whether its details sheet is open. */
+export const selectedEnemy = signal<number | null>(null);
+export const enemyDetails = signal(false);
 export type Mode = { kind: 'none' } | { kind: 'place'; weapon: WeaponId } | { kind: 'move'; tower: number };
 export const mode = signal<Mode>({ kind: 'none' });
 /** The tile the ghost stands on (placing or moving). */
@@ -57,7 +60,7 @@ export const ghostTile = signal<{ c: number; r: number } | null>(null);
  *  dragged. */
 export const drag = signal<{ weapon: WeaponId; x: number; y: number; lift: number; home: number } | null>(null);
 /** The tower screens, full screen, for one tower. */
-export const screensOpen = signal<{ tower: number; start: 'tower' | 'build' } | null>(null);
+export const screensOpen = signal<{ tower: number; start: 'tower' | 'build' | 'element' } | null>(null);
 export const userPaused = signal(false);
 export const settingsOpen = signal(false);
 
@@ -171,6 +174,7 @@ export function cancelPlacing(): void {
 export function selectTower(id: number | null): void {
   cancelPlacing();
   selected.value = id;
+  if (id !== null) { selectedEnemy.value = null; enemyDetails.value = false; }
   bump();
 }
 /** The player spent a point this run (the first-point prompt above the tray goes away for good). */

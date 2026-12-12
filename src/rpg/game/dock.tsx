@@ -15,9 +15,14 @@ import { copySources, makeHost, openScreens } from './screens';
 import { copySummary, planCopy, runCopy } from '../ui/copy';
 import { LaneIcon } from '../ui/build';
 import { readyChoice, shapeOf } from '../ui/shape';
+import { EMark, Gem, elStyle } from '../ui/emark';
+import { elementReady } from '../ui/common';
+import { elementPoints } from '../model';
+import { ELEMENTS } from '../data';
+import { EnemyCard } from './enemy';
 import type { NodeDef } from '../contract';
 import {
-  boardFull, bump, cancelPlacing, done, drag, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected,
+  boardFull, bump, cancelPlacing, done, drag, ghostTile, mode, moveCommand, moveQuote, rev, run, say, selectTower, selected, selectedEnemy,
   toasts, type Toast,
 } from './store';
 
@@ -30,6 +35,8 @@ export function Dock(): JSX.Element | null {
   // keyed: the panel's pictures are never reused for the tray's (different sizes)
   if (mode.value.kind === 'move') return <div class="rg-dock" key="move"><MoveBar /><Tray /></div>;
   if (t) return <div class="rg-dock" key={`t${t.id}`}><TowerPanel t={t} /></div>;
+  const en = selectedEnemy.value;
+  if (en !== null) return <div class="rg-dock" key="enemy"><EnemyCard id={en} /></div>;
   return <div class="rg-dock" key="tray"><TopBar /><Tray /></div>;
 }
 
@@ -282,7 +289,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
       <div class="rg-p-head">
         <Portrait weapon={t.weapon} spec={s.spec?.id ?? null} secondary={t.build.secondary} class="rg-p-pic" label={wname(t.weapon)} />
         {msg ? <Msg t={msg} /> : <div class="rg-p-name">
-          <b>{wshort(t.weapon)}<span> · {sub || 'No form yet'}</span></b>
+          <b>{wshort(t.weapon)}<span> · {sub || 'No form yet'}</span>{t.build.element && <span class="rg-p-elm" style={elStyle(t.build.element)}><EMark el={t.build.element} size={13} label={ELEMENTS[t.build.element].name} /></span>}</b>
           <em class="rg-p-nums rg-num">DPS <b>{dps ? big(dps.value) : '—'}</b> · {num('damage')?.text ?? '—'} dmg · {num('rate')?.text ?? '—'}<span class="rg-p-range"> · range {num('range')?.text ?? '—'}</span></em>
         </div>}
         <div class="rg-p-lv" aria-label={top ? `Level ${t.level}, the highest` : `Level ${t.level}, ${Math.floor(t.xp)} of ${t.xpNext} experience`}>
@@ -313,6 +320,7 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
               <IcTree /><span>Build</span>
             </button>
           )}
+          <ElementButton t={t} />
           {lanes.map((n) => <LaneButton key={n.id} t={t} n={n} />)}
           {copy && (
             <button type="button" class="rg-btn rg-gold rg-p-copy" aria-label={`Copy the build of ${copy.label}: ${copy.what}`} onClick={copy.run}>
@@ -356,6 +364,30 @@ function TowerPanel({ t }: { t: TowerView }): JSX.Element {
 }
 
 const READY = { form: 'Form ready', second: '2nd weapon', synergy: 'Synergy ready' } as const;
+
+/** The tower's element: its mark and name, lit with its free element points (they are spent in the tree, never
+ *  from here: the owner); or "Element ready" once a form and level 14 allow one; nothing before. One tap: the tree
+ *  (or the eight to choose from). */
+function ElementButton({ t }: { t: TowerView }): JSX.Element | null {
+  const el = t.build.element ?? null;
+  if (!el) {
+    if (!elementReady(t.build)) return null;
+    return (
+      <button type="button" class="rg-btn rg-p-el is-ready" aria-label="Element ready: choose one of the eight" onClick={() => openScreens(t.id, 'element')}>
+        <span class="rg-2l"><b><Gem size={13} />Element</b><em>ready</em></span>
+      </button>
+    );
+  }
+  const def = ELEMENTS[el];
+  const free = elementPoints(t.build).free;
+  return (
+    <button type="button" class={`rg-btn rg-p-el${free > 0 ? ' is-lit' : ''}`} style={elStyle(el)}
+      aria-label={`${def.name}${free > 0 ? `: ${free} element ${free === 1 ? 'point' : 'points'} to spend` : ''}. Open its tree.`}
+      onClick={() => openScreens(t.id, 'element')}>
+      <span class="rg-2l"><b><EMark el={el} size={14} />{def.name}</b><em>{free > 0 ? `${free} ${free === 1 ? 'point' : 'points'}` : 'Tree'}</em></span>
+    </button>
+  );
+}
 
 /** One lane of the tower in one tap: its icon and steps; full or out of points says so by its look. */
 function LaneButton({ t, n }: { t: TowerView; n: NodeDef }): JSX.Element {

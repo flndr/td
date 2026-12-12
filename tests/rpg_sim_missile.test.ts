@@ -600,7 +600,7 @@ describe('missile+arc: Charged Missiles', () => {
     }
   });
 
-  test('Thunderhead and Static Charge: sparks come more often and jump more times', () => {
+  test('Thunderhead and Quick Sparks: sparks come more often and jump more times', () => {
     for (const bar of [0, 5]) {
       const f = fight();
       const t = launcher(f, [`${X}/thunderhead`, ...(bar ? [`${X}/static-charge*${bar}`] : [])], 'arc');

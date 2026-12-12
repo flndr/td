@@ -295,7 +295,7 @@ describe('p:arc', () => {
     expect(s['arc.chainShare']).toBe(s0['arc.chainShare'] + modOf('p:arc/sustained-current', 3, 'arc.chainShare'));
   });
 
-  test('High Voltage alone: hits on a stunned enemy deal +arc.hvStunned', () => {
+  test('Heavy Arc alone: hits on a stunned enemy deal +arc.hvStunned', () => {
     const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage'] });
     const s = t.sheet.stats;
     expect(t.sheet.has['arc.highVoltage'] && t.sheet.has['arc.stun']).toBe(true);
@@ -321,7 +321,7 @@ describe('p:arc', () => {
     expect(stuns.every((e) => near(e.amount, s['arc.stunTime']))).toBe(true);
   });
 
-  test('Overload (arc.overload): every arc.overloadEvery-th bolt deals x arc.overloadMult (jumps too) and stuns its target', () => {
+  test('Boosted Bolt (arc.overload): every arc.overloadEvery-th bolt deals x arc.overloadMult (jumps too) and stuns its target', () => {
     const { f, t } = build('arc', { level: L, nodes: ['p:arc/high-voltage', ...times(2, 'p:arc/overload')] });
     const s = t.sheet.stats;
     expect(s['arc.overloadMult']).toBe(modOf('p:arc/overload', 2, 'arc.overloadMult'));

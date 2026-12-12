@@ -156,6 +156,8 @@ Boards of one build, two seeds for specialists, one seed for the hybrids (the fu
 | Arc | chain 132, voltage 148, network 132 | Cannon Final Charge 168, Chain Demolition 165, Gunner Hammer Bolt 149, Railgun Breach Bolt 142 | 168 | 0.89 | +14%: not met (Arc + Cannon) |
 | Beam | focus 141, sweep 145.5, pulse 151 | Cannon Critical Pressure 157, Missile Seeker Swarm 141, Arc Ion Web 134 | 157 | 0.93 | +4%: met |
 
+Renamed on 12 December 2026 (concept/docs/next/RENAMES.md): Critical Pressure -> Critical Strain; the Arc's voltage form is the Heavy Arc.
+
 - (a) best single-weapon board of each weapon: the specialists alone 142 to 154 (within 8%); counting hybrids 154 to
   174 (the two Arc-charge / Cannon-cascade outliers make it 12%).
 - (b) specialists within 15%: met for five weapons; Railgun not (Multi-Rail 122 stops at the wave-120 boss: three

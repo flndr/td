@@ -9,6 +9,7 @@ import { PATHS, type WeaponId } from '../contract';
 import { examples } from '../ui/examples';
 import { WEAPONS } from '../data';
 import { createBoardView, type BoardView, type Fight } from './index';
+import { elementScenes } from './dev-elements';
 
 /* ---------------------------------------------------------------- injection */
 
@@ -159,8 +160,10 @@ interface Scene {
   proxy?: boolean;
   setup(f: FightTest, inj: Inject, s: State): void;
   tick?(f: FightTest, inj: Inject, s: State, dt: number): void;
+  /** After the fight's step (element scenes re-assert their synthetic state here). */
+  post?(f: FightTest, inj: Inject, s: State): void;
 }
-interface State { t: number; acc: Record<string, number>; sel: number | null; view: BoardView | null; ids: number[] }
+interface State { t: number; acc: Record<string, number>; sel: number | null; view: BoardView | null; ids: number[]; tapped: number | null }
 
 function every(s: State, key: string, period: number, dt: number): boolean {
   s.acc[key] = (s.acc[key] ?? 0) + dt;
@@ -502,6 +505,7 @@ const SCENES: Scene[] = [
       if (every(s, 'd', 0.3, dt)) { const e = es[Math.floor(Math.random() * es.length)]; inj.ev('discharge', { x: e.x, y: e.y, enemy: e.id, r: 0.8, tower: tw('arc')?.id ?? -1, name: 'gunner+arc.overload' }); }
     },
   },
+  ...elementScenes({ place, every, params: new URLSearchParams(location.search) }),
 ];
 
 /* ---------------------------------------------------------------- the page */
@@ -526,7 +530,7 @@ function start(name: string): void {
   fight = createTestFight({ seed: 7, startGold: 1e9 });
   FightProto = Object.getPrototypeOf(fight);
   inj = new Inject();
-  st = { t: 0, acc: {}, sel: null, view: null, ids: [] };
+  st = { t: 0, acc: {}, sel: null, view: null, ids: [], tapped: null };
   scene.setup(fight, inj, st);
   if (!scene.proxy) {
     // events only: patch the instance (no proxy in the way of the measured path)
@@ -534,9 +538,11 @@ function start(name: string): void {
     (fight as { subscribe: () => EventReader }).subscribe = () => injectedReader(f0, i0);
   }
   const F: Fight = scene.proxy ? wrap(fight, inj) : fight;
-  view = createBoardView(canvas, F, { base: '/', quality: params.get('low') ? 'low' : 'high' });
+  view = createBoardView(canvas, F, { base: '/', quality: params.get('low') ? 'low' : 'high', effects: params.get('fx') === 'reduced' ? 'reduced' : 'full', autoThin: !params.get('nothin') });
   st.view = view;
   view.select(st.sel);
+  view.tapEnemy(st.tapped);
+  scene.post?.(fight, inj, st);
   if (params.get('prof')) (window as unknown as { __prof: Float64Array | null }).__prof = view.profile(true);
   for (const b of bar.querySelectorAll('button')) b.classList.toggle('on', b.textContent === scene.name);
   history.replaceState(null, '', '?' + new URLSearchParams({ ...Object.fromEntries(params), scene: scene.name }).toString());
@@ -551,11 +557,16 @@ for (const s of SCENES) {
 const q = document.createElement('button'); q.textContent = 'low/high';
 q.onclick = () => { lowQ = !lowQ; view.quality(lowQ ? 'low' : 'high'); };
 bar.appendChild(q);
+const fxb = document.createElement('button'); fxb.textContent = 'fx full/reduced';
+let fxR = params.get('fx') === 'reduced';
+fxb.onclick = () => { fxR = !fxR; view.effects(fxR ? 'reduced' : 'full'); };
+bar.appendChild(fxb);
 let lowQ = !!params.get('low');
 
 canvas.addEventListener('pointerdown', (e) => {
   const id = view.towerAt(e.clientX, e.clientY);
   view.select(id);
+  if (id === null) { const en = view.enemyAt(e.clientX, e.clientY); view.tapEnemy(en); }
   const tile = view.tileAt(e.clientX, e.clientY);
   stat.dataset.tap = tile ? `${tile.c},${tile.r} tower ${id}` : 'off board';
 });
@@ -581,7 +592,7 @@ function frame(now: number): void {
   if (!warmed && warm > 0) {
     warmed = true;
     // play `warm` seconds in sixtieths, drawing (so effects and trails build up) without presenting
-    for (let i = 0; i < warm * 60; i++) { scene.tick?.(fight, inj, st, 1 / 60); st.t += 1 / 60; fight.frame(1 / 60); view.draw(1 / 60); }
+    for (let i = 0; i < warm * 60; i++) { scene.tick?.(fight, inj, st, 1 / 60); st.t += 1 / 60; fight.frame(1 / 60); scene.post?.(fight, inj, st); view.draw(1 / 60); }
     dt = 1 / 60;
   }
   const freeze = Number(params.get('freeze') ?? 0);
@@ -599,6 +610,7 @@ function frame(now: number): void {
   st.t += dt;
   scene.tick?.(fight, inj, st, dt);
   fight.frame(dt);
+  scene.post?.(fight, inj, st);
   const t1 = performance.now();
   view.draw(dt);
   const t2 = performance.now();

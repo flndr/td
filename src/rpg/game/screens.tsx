@@ -4,16 +4,16 @@ import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
 import type { NodeId, TowerBuild } from '../contract';
 import { RULES } from '../data';
-import { node as nodeDef } from '../model';
+import { elementChangeBlocked, node as nodeDef } from '../model';
 import { wname } from './common';
 import { ui } from './sound';
-import { bump, cancelPlacing, markSpent, run, rev, screensOpen, selected, syncPause } from './store';
+import { bump, cancelPlacing, markSpent, run, rev, saveRun, screensOpen, selected, syncPause } from './store';
 import { TowerScreens, type CopySource, type TowerHost } from '../ui/host';
 
 export type { TowerHost };
 
 /** Opens the screens for a tower; pauses the fight unless the setting keeps it live. Placing ends. */
-export function openScreens(tower: number, start: 'tower' | 'build' = 'tower'): void {
+export function openScreens(tower: number, start: 'tower' | 'build' | 'element' = 'tower'): void {
   const r = run;
   if (!r) return;
   cancelPlacing();
@@ -93,6 +93,18 @@ export function makeHost(id: number): TowerHost {
     copied: (from) => { const t = f.tower(id); if (t) r.copyLead.set(t.weapon, from); },
     // what the tower has really dealt, by primary / secondary / keystone (the fight's damage meter)
     meter: () => { void rev.value; return f.tower(id)?.meter ?? null; },
+    // the element: the fight's own commands (the first element and its points at any time; changing or removing it
+    // between waves only: the fight refuses with code 'wave' and the reason)
+    element: {
+      pick: (el) => {
+        if (!f.pickElement) return 'Elements are not available in this fight.';
+        const x = f.pickElement(id, el); bump();
+        if (x.ok) { markSpent(); ui(el ? 'keystone' : 'buy'); saveRun(); } else ui('deny');
+        return res(x);
+      },
+      changeBlocked: () => { void rev.value; const t = f.tower(id); return t ? elementChangeBlocked(t.build, !!f.waveRunning) : null; },
+      waveRunning: () => { void rev.value; return !!f.waveRunning; },
+    },
     name: () => { const t = f.tower(id); return t ? `${wname(t.weapon)}${t.sheet.spec ? ' · ' + t.sheet.spec.keystoneName : ''}` : 'Tower'; },
     onClose: closeScreens,
   };

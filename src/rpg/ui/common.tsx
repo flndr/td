@@ -1,7 +1,9 @@
 // Pieces every screen uses: the frame (head, body, foot), the points chip, the two tabs, weapon names.
 import type { ComponentChildren, JSX } from 'preact';
 import { useContext, useEffect, useRef } from 'preact/hooks';
-import type { PairId, WeaponId } from '../contract';
+import { ELEMENT_RULES, type PairId, type TowerBuild, type WeaponId } from '../contract';
+import { elementOptions } from '../model';
+import { EMark, Gem, elStyle } from './emark';
 import { PAIRS, WEAPONS } from '../data';
 import { UiCtx, useUi, type Tab } from './ctx';
 import { IcBack, IcCross, IcLock, IcStar } from './icons';
@@ -76,8 +78,13 @@ export function HoldButton({ onStep, label, disabled, children }: { onStep: () =
 export function TowerFrame({ sub, children, foot, bodyClass }: { sub: string; children: ComponentChildren; foot?: ComponentChildren; bodyClass?: string }): JSX.Element {
   const ui = useUi();
   const s = ui.sheet.value;
+  const el = s.element;
+  // on the element tab the head shows element points (a gem in the element's colour), elsewhere build points (the star)
+  const right = ui.tab.value === 'element' && el
+    ? <span class="rp-epts" style={elStyle(el.def.id)} aria-label={`${el.pointsFree} element ${el.pointsFree === 1 ? 'point' : 'points'} left`}><Gem size={16} /><b class="rp-num">{el.pointsFree}</b></span>
+    : <Points free={s.pointsFree} />;
   return (
-    <Frame title={ui.host.name()} sub={sub} onBack={() => ui.close()} backLabel="Close" closeIcon right={<Points free={s.pointsFree} />}
+    <Frame title={ui.host.name()} sub={sub} onBack={() => ui.close()} backLabel="Close" closeIcon right={right}
       nav={<Tabs />} foot={foot} bodyClass={bodyClass}>
       {children}
     </Frame>
@@ -93,13 +100,26 @@ function Tabs(): JSX.Element {
     { id: 'tower', top: 'Tower', sub: `Lv ${b.level}`, cls: 'is-tower' },
     { id: 'build', top: 'Build', sub: s.pointsFree > 0 ? `${s.pointsFree} ${s.pointsFree === 1 ? 'point' : 'points'}` : s.spec?.keystoneName ?? 'no points', cls: 'is-build' },
   ];
+  const el = s.element;
+  const ready = !el && elementReady(b);
   return (
-    <nav class="rp-tabs is-two" role="tablist" aria-label="Tower screen">
+    <nav class="rp-tabs is-three" role="tablist" aria-label="Tower screen">
       {tabs.map((x) => (
         <button key={x.id} type="button" role="tab" aria-selected={t === x.id} class={`rp-tab ${x.cls}${t === x.id ? ' is-on' : ''}`} onClick={() => ui.go(x.id)}>
           <b>{x.top}</b><span>{x.sub}</span>
         </button>
       ))}
+      <button type="button" role="tab" aria-selected={t === 'element'} class={`rp-tab is-el${t === 'element' ? ' is-on' : ''}${ready ? ' is-ready' : ''}`} style={elStyle(el?.def.id)}
+        aria-label={el ? `${el.def.name}: ${el.pointsFree} element points` : ready ? 'Element: ready to choose' : `Element: from level ${ELEMENT_RULES.level}`}
+        onClick={() => ui.go('element')}>
+        <b>{el ? <EMark el={el.def.id} size={14} /> : <Gem size={13} />}{el ? el.def.name : 'Element'}</b>
+        <span>{el ? (el.pointsFree > 0 ? <><Gem size={11} />{el.pointsFree}</> : 'tree') : ready ? 'ready' : `Lv ${ELEMENT_RULES.level}`}</span>
+      </button>
     </nav>
   );
+}
+
+/** A tower that can take its first element now: a form and the level (the model's own rule, any element). */
+export function elementReady(b: TowerBuild): boolean {
+  return !b.element && elementOptions(b).some((o) => o.can);
 }

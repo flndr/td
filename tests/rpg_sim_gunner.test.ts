@@ -484,7 +484,7 @@ describe('gunner+arc (with the Arc mastery owner\'s arc.* mechanics)', () => {
     }
   });
 
-  test('Overload Rounds (synergy, with its bar): every 8th shot deals overloadDamage, fills the charge and jumps to 3 more', () => {
+  test('Boosted Rounds (synergy, with its bar): every 8th shot deals overloadDamage, fills the charge and jumps to 3 more', () => {
     const { f, s } = bench({ secondary: 'arc', also: ARC_OWNER, nodes: [O, ['x:gunner+arc/overload-power', 2]] });
     expect(s['gunner+arc.overloadDamage']).toBe(baseOf('gunner+arc.overloadDamage') + modOf('x:gunner+arc/overload-power', 'gunner+arc.overloadDamage', 'add', 2));
     const target = foe(f, 7.2);

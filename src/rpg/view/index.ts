@@ -23,11 +23,20 @@ export interface BoardView {
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower); a ghost lights them too. */
   buildMarks(on: boolean): void;
   quality(level: 'high' | 'low'): void;
+  /** The element effects' quality, apart from the simulation: 'full' (default) or 'reduced' (fewer particles,
+   *  simpler zones, no accents on shots). Switchable at any time; the view also thins itself under load. */
+  effects(level: 'full' | 'reduced'): void;
+  /** The enemy the player tapped (its element marks are shown whatever its rank), null for none. */
+  tapEnemy(enemyId: number | null): void;
+  /** The living enemy under the point (a generous touch area, the nearest wins), or null: for the enemy card. */
+  enemyAt(clientX: number, clientY: number): number | null;
   destroy(): void;
   /** The boss on the board, or else the strongest champion, for the shell's bar at the top; null when none. */
   boss(): { id: number; kind: string; rank: 'boss' | 'champion'; name: string; health: number; max: number; shield: number; maxShield: number } | null;
   /** Counts for diagnostics (dev page). */
   info(): ViewInfo;
+  /** Dev: the view object itself (dev page and measuring tools only). */
+  raw(): unknown;
   /** Dev: start (true) or stop measuring milliseconds per drawing stage; returns the running sums. */
   profile(on: boolean): Float64Array | null;
 }
@@ -45,9 +54,13 @@ export function createBoardView(canvas: HTMLCanvasElement, fight: Fight, opts?: 
     ghost: (g) => v.ghost(g),
     buildMarks: (on) => v.buildMarks(on),
     quality: (q) => v.quality(q),
+    effects: (q) => v.el.setQuality(q),
+    tapEnemy: (id) => { v.el.tapped = id ?? -1; },
+    enemyAt: (x, y) => v.enemyAt(x, y),
     destroy: () => v.destroy(),
     info: () => v.info(),
     boss: () => v.boss(),
+    raw: () => v,
     profile: (on) => { if (on && !v.prof) v.prof = new Float64Array(24); if (!on) v.prof = null; return v.prof; },
   };
 }

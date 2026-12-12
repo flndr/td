@@ -4,7 +4,8 @@ import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { FightEvent } from '../sim';
 import type { WeaponId } from '../contract';
-import { RANGE_UNITS_PER_TILE } from '../contract';
+import { ELEMENT_RULES, RANGE_UNITS_PER_TILE, elementPointsAt } from '../contract';
+import { EnemyDetails, dropEnemy } from './enemy';
 import { newBuild, sheet } from '../model';
 import { Dock } from './dock';
 import { Hud, setUserPause } from './hud';
@@ -14,7 +15,7 @@ import { atLeast1, wline, wname, wshort } from './common';
 import { soundFrame, ui } from './sound';
 import {
   banner, boardFull, bump, cancelPlacing, done, drag, finishRun, hintOnce, gateHit, ghostTile, mode, moveCommand, moveQuote, pruneToasts, result, run,
-  saveRun, say, screensOpen, selectTower, selected, settings, userPaused,
+  saveRun, say, screensOpen, selectTower, selected, settings, userPaused, enemyDetails, selectedEnemy,
 } from './store';
 import { Portrait } from '../ui/portrait';
 import { createView, towerIdOf, type BoardView } from './view';
@@ -268,6 +269,7 @@ export function Board(): JSX.Element {
         <Overlays.Stage />
       </div>
       <Dock />
+      <EnemyDetails />
       <Overlays.Top />
       <DragChip />
     </div>
@@ -339,7 +341,35 @@ function tap(x: number, y: number, mouse: boolean): void {
     return;
   }
   const id = towerIdOf(v.towerAt(x, y));
+  // no tower there: the nearest enemy close to the finger gets its card in the dock (pads are never on the lane)
+  if (id === null) {
+    const en = enemyNear(x, y);
+    if (en !== null) {
+      selected.value = null;
+      selectedEnemy.value = en; enemyDetails.value = false;
+      (v as BoardView & { selectEnemy?(id: number | null): void }).selectEnemy?.(en);
+      bump();
+      return;
+    }
+    if (selectedEnemy.value !== null) { dropEnemy(); (v as BoardView & { selectEnemy?(id: number | null): void }).selectEnemy?.(null); }
+  }
   selectTower(id !== null && id === selected.value ? null : id);
+}
+
+/** The living enemy nearest to a screen point, within its body and about 24 px of slack; null for none. */
+function enemyNear(x: number, y: number): number | null {
+  const r = run, v = boardView;
+  if (!r || !v) return null;
+  const p = v.pointAt(x, y);
+  const a = v.pointAt(x + 24, y);
+  const slack = Math.abs(a.x - p.x);
+  let best: number | null = null, bd = Infinity;
+  for (const e of r.fight.enemies) {
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - p.x, e.y - p.y);
+    if (d < e.r + slack && d < bd) { bd = d; best = e.id; }
+  }
+  return best;
 }
 
 /* ---------------------------------------------------------------- events */
@@ -389,7 +419,10 @@ function handle(evs: readonly FightEvent[]): void {
       hintOnce('level', `${wname(t.weapon)} reached level ${lv} by fighting: +1 point. Tap here to see it.`, 'level', id, 5);
       continue;
     }
-    say(`${wname(t.weapon)} reached level ${lv}${pts > 0 ? ` · ${pts} ${pts === 1 ? 'point' : 'points'} to spend` : ''}`, 'level', id, 3);
+    // an element point comes at every even level from 14 (the element's own pool); at 14 a tower with a form can take one
+    const elNew = elementPointsAt(lv) > elementPointsAt(lv - 1) && !!t.sheet.spec;
+    const elText = !elNew ? '' : t.build.element ? ' · +1 element point' : lv === ELEMENT_RULES.level ? ' · choose an element' : '';
+    say(`${wname(t.weapon)} reached level ${lv}${pts > 0 ? ` · ${pts} ${pts === 1 ? 'point' : 'points'} to spend` : ''}${elText}`, 'level', id, elText ? 4 : 3);
   }
 }
 

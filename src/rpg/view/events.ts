@@ -47,10 +47,11 @@ export function route(v: View, ev: FightEvent): void {
       const crit = ev.type === 'crit';
       const c = ev.cause;
       // how this hit compares with what is usual at this wave: numbers, impacts and shake scale with it
-      const rel = c === 'dot' || c === 'zone' || c === 'link' ? v.relOf(ev.amount) : v.noteHit(ev.tower, ev.amount);
+      const rel = c === 'dot' || c === 'zone' || c === 'link' || c === 'element' ? v.relOf(ev.amount) : v.noteHit(ev.tower, ev.amount);
       const h = v.hitH(e);
       const key = (ev.tower + 1) * 4096 + (Math.floor(ev.x) & 63) * 64 + (Math.floor(ev.y + 1) & 63);
       v.nums.damage(key, ev.amount, crit, rel > 5, ev.x, ev.y - h * 1.6, now);
+      if (c === 'element') return; // its look is the element's own (statuses, zones, blasts): no impact flare
       if (v.impacts >= MAX_IMPACTS || v.fx.counts[FX_IMPACT] >= MAX_LIVE_IMPACTS) return;
       const t = ev.tower >= 0 ? v.fight.tower(ev.tower) : null;
       const st = styleOf(ev.name, t ? t.weapon : null);
@@ -176,6 +177,8 @@ export function route(v: View, ev: FightEvent): void {
       return;
     }
     case 'effect': return effect(v, ev);
+    case 'elementExplosion': case 'elementSpread': case 'elementChain': case 'elementPull': case 'elementFreeze':
+    case 'elementZone': case 'elementTrigger': return v.el.event(ev);
     case 'stun': {
       const e = v.enemyById.get(ev.enemy);
       const it = v.fx.add(FX_STUN, now, 0.35, ev.x, ev.y, v.hitH(e) * 2.1, TINTS.gold); it.r = 0.3;
@@ -298,10 +301,11 @@ function fire(v: View, ev: FightEvent): void {
     if (spec === 'velocity') it.n = 2;
     it.tint2 = st.fam === 'p' ? TINTS.white : st.tint2;
     flash(v, fromTower, tint, 0.1, (weapon === 'railgun' ? 0.34 : 0.22) * pw);
+    if (fromTower) v.el.accent(t, ev.x1, ev.y1, 0.18);
     return;
   }
   if (st.w === 'arc' || weapon === 'arc') {
-    // Chain Lightning: longer-lived, branching bolts; High Voltage: thick white-hot bolts; Tesla Network: thin
+    // Chain Lightning: longer-lived, branching bolts; High Voltage: thick white-hot bolts; the Network keystone: thin
     // bolts (its standing links carry it)
     if (spec === 'voltage') tint = TINTS.volt;
     const it = v.fx.add(FX_BOLT, now, spec === 'chain' ? 0.24 : 0.17, mz.x, mz.y, mz.z, tint);
@@ -310,6 +314,7 @@ function fire(v: View, ev: FightEvent): void {
     it.big = fromTower; it.n = spec === 'chain' ? 1 : 0;
     if (st.fam === 'h') it.tint2 = TINTS.purple;
     flash(v, fromTower, tint, 0.08, (spec === 'voltage' ? 0.36 : 0.22) * pw);
+    if (fromTower) v.el.accent(t, ev.x1, ev.y1, it.z1);
     return;
   }
   if (!fromTower) return; // a mechanic's projectile: its flight is drawn from the projectile itself

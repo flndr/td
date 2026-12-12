@@ -26,7 +26,7 @@ export function addCharge(ctx: Ctx<any>, e: Foe, amount: number): number {
 /** One hit's worth of charge ('arc.chargePerHit', the pairing's gateway scales it to its hit rate). */
 export function chargePerHit(ctx: Ctx<any>): number { return ctx.stat('arc.chargePerHit'); }
 
-/** Fills `e` to full at once (Thunderstrike, Overload Rounds). */
+/** Fills `e` to full at once (Thunderstrike, Boosted Rounds). */
 export function fillCharge(ctx: Ctx<any>, e: Foe): number { return addCharge(ctx, e, ctx.stat('arc.chargeMax')); }
 
 export interface DischargeOpts {

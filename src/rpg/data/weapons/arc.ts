@@ -56,8 +56,8 @@ const PRIMARY_STATS: StatDef[] = [
   // Stun chance is capped at 100%. Stuns are weaker on champions and bosses (the core's rule).
   { id: 'arc.stunChance', label: 'Stun chance', unit: '%', min: 0, max: 100, conditional: true },
   { id: 'arc.stunTime', label: 'Stun', unit: 's', digits: 1, conditional: true },
-  { id: 'arc.overloadEvery', label: 'Bolts per overload', lowerIsBetter: true, integer: true, min: 0, conditional: true },
-  { id: 'arc.overloadMult', label: 'Overload damage', unit: 'x', digits: 1, conditional: true },
+  { id: 'arc.overloadEvery', label: 'Bolts per boost', lowerIsBetter: true, integer: true, min: 0, conditional: true },
+  { id: 'arc.overloadMult', label: 'Boost damage', unit: 'x', digits: 1, conditional: true },
   { id: 'arc.ionize', label: 'Ionized: damage taken', unit: '%', conditional: true },
   { id: 'arc.hvStunned', label: 'Damage to stunned', unit: '%', conditional: true },
   { id: 'arc.linkTime', label: 'Link duration', unit: 's', digits: 1, conditional: true },
@@ -94,8 +94,8 @@ const PRIMARY_MECHANICS: MechanicDef[] = [
     stats: ['arc.stunChance', 'arc.stunTime'],
   },
   {
-    id: 'arc.overload', name: 'Overload',
-    text: 'Every {arc.overloadEvery}th bolt is overloaded: {arc.overloadMult} damage on its target and its jumps, and it always stuns.',
+    id: 'arc.overload', name: 'Boosted Bolt',
+    text: 'Every {arc.overloadEvery}th bolt is boosted: {arc.overloadMult} damage on its target and its jumps, and it always stuns.',
     stats: ['arc.overloadEvery', 'arc.overloadMult'],
   },
   {
@@ -104,12 +104,12 @@ const PRIMARY_MECHANICS: MechanicDef[] = [
     stats: ['arc.ionize', 'arc.ionizeTime'],
   },
   {
-    id: 'arc.highVoltage', name: 'High Voltage',
+    id: 'arc.highVoltage', name: 'Heavy Arc',
     text: 'Fewer, heavier bolts. Hits on a stunned enemy deal +{arc.hvStunned} damage.',
     stats: ['arc.hvStunned', 'arc.stunChance', 'arc.stunTime'],
   },
   {
-    id: 'arc.link', name: 'Static Link',
+    id: 'arc.link', name: 'Arc Link',
     text: 'Enemies joined by a jump stay linked for {arc.linkTime}. A link deals {arc.linkDamage} of the tower\'s damage per second to the enemy at each end. At most {arc.linkMax} links at once.',
     stats: ['arc.linkTime', 'arc.linkDamage', 'arc.linkMax'],
   },
@@ -131,7 +131,7 @@ const PRIMARY_MECHANICS: MechanicDef[] = [
 
 const ROOT = 'p:arc/root';
 const CHAIN = 'p:arc/chain-lightning';
-const VOLTAGE = 'p:arc/high-voltage';
+const VOLTAGE = 'p:arc/high-voltage';    // the Heavy Arc (its id is older than its name)
 const NETWORK = 'p:arc/tesla-network';      // the Arc Network (its id is older than its name)
 
 /** A lane: 10 steps of 1 point, open from the start. */
@@ -181,7 +181,7 @@ const PRIMARY: NodeDef[] = [
     tradeoff: 'Damage -25%',
   },
   {
-    id: VOLTAGE, kind: 'keystone', name: 'High Voltage', glyph: 'overload', path: 'voltage', col: 3, row: 2,
+    id: VOLTAGE, kind: 'keystone', name: 'Heavy Arc', glyph: 'overload', path: 'voltage', col: 3, row: 2,
     ranks: [{
       text: 'Damage x5, jump damage +30%; 20% of hits stun 0.3 s, and stunned enemies take +100%',
       mods: [
@@ -226,12 +226,12 @@ const PRIMARY: NodeDef[] = [
   upgrade('sustained-current', CHAIN, 'chain', 'Sustained Current', 'charge', 1.5,
     (r) => ({ text: `Jump damage +${12 * r}%`, mods: [{ stat: 'arc.chainShare', op: 'add', value: 12 * r }] })),
 
-  /* ---------- High Voltage upgrades ---------- */
+  /* ---------- Heavy Arc upgrades ---------- */
   upgrade('stunning-shock', VOLTAGE, 'voltage', 'Stunning Shock', 'shock', 2.5, (r) => ({
     text: `Stun chance +${10 * r}%, stun +${r2(0.1 * r)} s`,
     mods: [{ stat: 'arc.stunChance', op: 'add', value: 10 * r }, { stat: 'arc.stunTime', op: 'add', value: r2(0.1 * r) }],
   }), ['arc.stun']),
-  upgrade('overload', VOLTAGE, 'voltage', 'Overload', 'overload', 3, (r) => ({
+  upgrade('overload', VOLTAGE, 'voltage', 'Boosted Bolt', 'overload', 3, (r) => ({
     text: `Every 5th bolt: x${3 + r} damage, and it stuns`,
     mods: [{ stat: 'arc.overloadEvery', op: 'add', value: 5 }, { stat: 'arc.overloadMult', op: 'add', value: 3 + r }],
   }), ['arc.overload']),
@@ -317,7 +317,7 @@ export const WEAPON: WeaponDef = {
   id: 'arc',
   name: 'Arc',
   noun: 'Bolts',
-  line: 'Lightning that jumps from enemy to enemy. It grows into crowd-sweeping Chain Lightning, armour-cracking High Voltage or a swarm-holding Arc Network.',
+  line: 'Lightning that jumps from enemy to enemy. It grows into crowd-sweeping Chain Lightning, armour-cracking Heavy Arc or a swarm-holding Arc Network.',
   delivery: 'chain',
   directDps: {
     formula: 'shots',
@@ -496,7 +496,7 @@ const ARC_GUNNER: PairDef = {
   id: 'arc+gunner', primary: 'arc', secondary: 'gunner',
   name: 'Rapid Bolts',
   text: 'The Arc fires faster the longer it keeps firing.',
-  role: 'Steady pressure; the speed is lost when the tower pauses.',
+  role: 'Steady damage; the speed is lost when the tower pauses.',
   bullets: [],
   gateway: {
     text: 'Fire rate climbs while the tower fires without a pause, up to +25% after 4 s',

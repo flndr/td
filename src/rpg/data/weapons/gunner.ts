@@ -327,7 +327,8 @@ const bar = (syn: NodeDef, slug: string, name: string, glyph: NodeDef['glyph'], 
   ranks: ranks(5, paid(step)), cost: ones(5), requires: [{ node: syn.id }],
 });
 
-/* ---------- gunner+arc: Charged Rounds (Arc mastery's charge and discharge, arc.charge) ---------- */
+/* ---------- gunner+arc: Charged Rounds (Arc mastery's charge and discharge, arc.charge) ----------
+ * Boosted Rounds was Overload Rounds until 12 December 2026 (Overload is Electricity's word now). */
 const THUNDERSTORM = synergy('gunner+arc', 'thunderstorm', 'Thunderstorm', 'shock', 1.5, 'Crowds', {
   text: 'Jumps leave 50 charge: lightning runs on through crowds, up to 3 discharges in a row; charge +100%',
   mods: [
@@ -337,8 +338,8 @@ const THUNDERSTORM = synergy('gunner+arc', 'thunderstorm', 'Thunderstorm', 'shoc
     { stat: 'damage', op: 'mul', value: 0.9 },
   ],
 }, ['gunner+arc.thunderstorm'], 'Damage -10%');
-const OVERLOAD = synergy('gunner+arc', 'overload-rounds', 'Overload Rounds', 'overload', 3.5, 'One big enemy', {
-  text: 'Every 8th shot is an overload round: 250% damage, a full charge, lightning to 3 more enemies',
+const OVERLOAD = synergy('gunner+arc', 'overload-rounds', 'Boosted Rounds', 'overload', 3.5, 'One big enemy', {
+  text: 'Every 8th shot is a boosted round: 250% damage, a full charge, lightning to 3 more enemies',
   mods: [{ stat: 'arc.chargePerHit', op: 'pct', value: -30 }],
 }, ['gunner+arc.overload'], 'Charge per hit -30%');
 
@@ -354,9 +355,9 @@ const GUNNER_ARC: PairDef = {
   },
   stats: [
     { id: 'gunner+arc.stormCharge', label: 'Charge left by each jump', base: 0, min: 0, conditional: true },
-    { id: 'gunner+arc.overloadEvery', label: 'Shots per overload round', base: 8, lowerIsBetter: true, min: 2, integer: true, conditional: true },
-    { id: 'gunner+arc.overloadDamage', label: 'Overload round damage', unit: '%', base: 250, conditional: true },
-    { id: 'gunner+arc.overloadJumps', label: 'Overload jumps', base: 3, min: 0, integer: true, conditional: true },
+    { id: 'gunner+arc.overloadEvery', label: 'Shots per boosted round', base: 8, lowerIsBetter: true, min: 2, integer: true, conditional: true },
+    { id: 'gunner+arc.overloadDamage', label: 'Boosted round damage', unit: '%', base: 250, conditional: true },
+    { id: 'gunner+arc.overloadJumps', label: 'Boosted round jumps', base: 3, min: 0, integer: true, conditional: true },
   ],
   mechanics: [
     {
@@ -367,8 +368,8 @@ const GUNNER_ARC: PairDef = {
       stats: ['gunner+arc.stormCharge', 'arc.chargeMax', 'arc.cascadeDepth', 'arc.dischargeGuard'],
     },
     {
-      id: 'gunner+arc.overload', name: 'Overload Rounds',
-      text: 'Every {gunner+arc.overloadEvery}th shot is an overload round: {gunner+arc.overloadDamage} damage, it fills its target\'s charge, and lightning jumps from it to {gunner+arc.overloadJumps} more enemies.',
+      id: 'gunner+arc.overload', name: 'Boosted Rounds',
+      text: 'Every {gunner+arc.overloadEvery}th shot is a boosted round: {gunner+arc.overloadDamage} damage, it fills its target\'s charge, and lightning jumps from it to {gunner+arc.overloadJumps} more enemies.',
       stats: ['gunner+arc.overloadEvery', 'gunner+arc.overloadDamage', 'gunner+arc.overloadJumps'],
     },
   ],
@@ -377,7 +378,7 @@ const GUNNER_ARC: PairDef = {
     THUNDERSTORM,
     OVERLOAD,
     bar(THUNDERSTORM, 'storm-charge', 'Storm Charge', 'shock', (r) => ({ text: `Charge left by each jump +${5 * r}`, mods: [{ stat: 'gunner+arc.stormCharge', op: 'add', value: 5 * r }] })),
-    bar(OVERLOAD, 'overload-power', 'Overload Power', 'overload', (r) => ({ text: `Overload round damage +${30 * r}%`, mods: [{ stat: 'gunner+arc.overloadDamage', op: 'add', value: 30 * r }] })),
+    bar(OVERLOAD, 'overload-power', 'Boost Power', 'overload', (r) => ({ text: `Boosted round damage +${30 * r}%`, mods: [{ stat: 'gunner+arc.overloadDamage', op: 'add', value: 30 * r }] })),
   ],
 };
 

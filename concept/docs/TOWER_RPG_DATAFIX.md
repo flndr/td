@@ -329,6 +329,8 @@ gateway (2); requirements are checked at the first rank, as the model does. Comp
 | x:beam+railgun | Carried Heat 10, Longer Line 9, Penetrator Pulse 9, Back Burn 12, Endless Line 20*, Core Drill 20* |
 | x:beam+arc | Carried Focus 10, Conductive Haze 9, Pulse Arcs 9, Hot Current 12, Overload Discharge 20*, Ion Web 20* |
 
+Renamed on 12 December 2026 (concept/docs/next/RENAMES.md): Volatile -> Death Explosion, Chain Reaction (s:cannon) -> Domino Blasts, Overload -> Boosted Bolt, High Voltage -> Heavy Arc, Static Link -> Arc Link, Overfocus -> Hard Lock, Lock Heat -> Lock Burn, Split Focus -> Split Lock, Overload Rounds -> Boosted Rounds, Static Charge -> Quick Sparks, Critical Pressure -> Critical Strain, Pressure Cascade -> Strain Cascade, Overload Discharge -> Boosted Discharge; Singularity Lens removed.
+
 ## 4. Check B: does every secondary node do something on every primary?
 
 For each of the 30 pairings, every node of `s:<S>` was checked against what the pairing and the shared mechanics

@@ -196,8 +196,9 @@ const PRIMARY: NodeDef[] = [
  * Secondary tree s:cannon: the gateway only. As a second weapon the Cannon adds "Explosive".
  * Shared parameters every X+cannon pairing uses (kept in this round: the other owners' pairings read them): an
  * "explosion" deals cannon.payload % of the hit that set it off within cannon.radius; build-ups that end in a
- * detonation need cannon.fuse % of their normal amount; Concussion, Volatile, Short Fuse, Shaped Charge and Chain
- * Reaction are switched on by those pairings.
+ * detonation need cannon.fuse % of their normal amount; Concussion, Death Explosion, Short Fuse, Shaped Charge and
+ * Domino Blasts are switched on by those pairings. (Death Explosion was Volatile and Domino Blasts was Chain Reaction
+ * until 12 December 2026: "Volatile" is an enemy modifier, "Chain Reaction" an Electricity branch.)
  * ===================================================================================================== */
 
 const SEC_STATS: StatDef[] = [
@@ -207,7 +208,7 @@ const SEC_STATS: StatDef[] = [
   { id: 'cannon.concussion', label: 'Explosion stun', unit: 's', digits: 1, base: 0, min: 0, conditional: true },
   // A share of the KILLING HIT (round 2), to the nearest cannon.targets enemies.
   { id: 'cannon.deathBlast', label: 'Death explosion', unit: '%', base: 0, min: 0, conditional: true },
-  { id: 'cannon.chainLinks', label: 'Chain reaction links', base: 0, integer: true, min: 0, conditional: true },
+  { id: 'cannon.chainLinks', label: 'Domino blasts per attack', base: 0, integer: true, min: 0, conditional: true },
   // Ruling 5. A death explosion comes from every kill, and a crowd gives many kills at once: each hits at most this
   // many enemies, the nearest first.
   { id: 'cannon.targets', label: 'Death explosion targets', base: 4, integer: true, min: 1, conditional: true },
@@ -218,13 +219,13 @@ const SEC_STATS: StatDef[] = [
 
 const SEC_MECHANICS: MechanicDef[] = [
   // They act on the explosions the Cannon ADDS as a second weapon (what its pairing sets off), never on a weapon's
-  // own blast (a shell's, a missile's); Volatile acts on every enemy the tower kills.
+  // own blast (a shell's, a missile's); Death Explosion acts on every enemy the tower kills.
   { id: 'cannon.explosion', name: 'Explosions', text: 'Explosions the Cannon adds as a second weapon deal {cannon.payload} of the hit that set them off to every enemy within {cannon.radius}. One attack sets off at most {cannon.perAttack} of them.', stats: ['cannon.payload', 'cannon.radius', 'cannon.perAttack'] },
   { id: 'cannon.concussion', name: 'Concussion', text: 'Explosions the Cannon adds stun the enemies they hit for {cannon.concussion}.', stats: ['cannon.concussion'] },
-  { id: 'cannon.volatile', name: 'Volatile', text: 'Every enemy this tower kills, by any of its attacks or explosions, explodes for {cannon.deathBlast} of the killing hit on the {cannon.targets} nearest enemies within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.targets', 'cannon.radius'] },
-  { id: 'cannon.shortFuse', name: 'Short Fuse', text: 'Build-ups that end in a detonation need {cannon.fuse} of their normal amount: a Gunner\'s count to the next explosive round, a Beam\'s pressure before a rupture.', stats: ['cannon.fuse'] },
+  { id: 'cannon.volatile', name: 'Death Explosion', text: 'Every enemy this tower kills, by any of its attacks or explosions, explodes for {cannon.deathBlast} of the killing hit on the {cannon.targets} nearest enemies within {cannon.radius}.', stats: ['cannon.deathBlast', 'cannon.targets', 'cannon.radius'] },
+  { id: 'cannon.shortFuse', name: 'Short Fuse', text: 'Build-ups that end in a detonation need {cannon.fuse} of their normal amount: a Gunner\'s count to the next explosive round, a Beam\'s strain before it explodes.', stats: ['cannon.fuse'] },
   { id: 'cannon.shapedCharge', name: 'Shaped Charge', text: 'Explosions the Cannon adds are smaller and harder, and also hit the enemy that set them off.', stats: ['cannon.payload', 'cannon.radius'] },
-  { id: 'cannon.chainReaction', name: 'Chain Reaction', text: 'An enemy killed by one of the Cannon\'s added explosions (an added explosion, a death explosion or a link) explodes too, like the explosion that killed it, on the {cannon.targets} nearest enemies; up to {cannon.chainLinks} links per attack.', stats: ['cannon.chainLinks', 'cannon.targets'] },
+  { id: 'cannon.chainReaction', name: 'Domino Blasts', text: 'An enemy killed by one of the Cannon\'s added explosions (an added explosion, a death explosion or a domino blast) explodes too, like the explosion that killed it, on the {cannon.targets} nearest enemies; up to {cannon.chainLinks} domino blasts per attack.', stats: ['cannon.chainLinks', 'cannon.targets'] },
 ];
 
 const SEC_NODES: NodeDef[] = [
@@ -373,7 +374,7 @@ const CANNON_BEAM: PairDef = {
     pairLane('cannon+beam', 'Lock-on Shells', 'lock', (r) => ({ text: `Emitter burn at full Lock +${15 * r}%`, mods: [{ stat: 'cannon+beam.lockBurn', op: 'add', value: 15 * r }] })),
     LANCE,
     MELTDOWN,
-    bar(LANCE, 'lance-heat', 'Lance Heat', 'focus', (r) => ({ text: `Emitter burn +${5 * r}%`, mods: [{ stat: 'cannon+beam.emitter', op: 'pct', value: 5 * r }] })),
+    bar(LANCE, 'lance-heat', 'Lance Burn', 'focus', (r) => ({ text: `Emitter burn +${5 * r}%`, mods: [{ stat: 'cannon+beam.emitter', op: 'pct', value: 5 * r }] })),
     bar(MELTDOWN, 'hot-meltdown', 'Hot Meltdown', 'burn', (r) => ({ text: `Meltdown explosion +${12 * r}%`, mods: [{ stat: 'cannon+beam.meltdown', op: 'add', value: 12 * r }] })),
   ],
 };

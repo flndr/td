@@ -4,7 +4,7 @@
 import { signal } from '@preact/signals';
 import { WEAPON_IDS, type NodeId, type Offer, type TowerBuild, type WeaponId } from '../contract';
 import { RULES } from '../data';
-import { buy, newBuild, offer, pickSecondary, reset, secondaryOptions, setLevel, sheet } from '../model';
+import { buy, clearElement, elementOptions, newBuild, offer, pickElement, pickSecondary, reset, secondaryOptions, setLevel, sheet } from '../model';
 import type { TowerHost } from './host';
 
 export const build = signal<TowerBuild | null>(null);
@@ -54,6 +54,18 @@ export const protoHost: TowerHost = {
     const b = cur();
     const next = setLevel(b, Math.max(1, Math.min(RULES.levelCap, Math.round(level))));
     if (next !== b && next.level !== b.level) set(next);
+  },
+  // the element: no waves on this page, so changing is always allowed
+  element: {
+    pick(el) {
+      const b = cur();
+      if (el === null) { set(clearElement(b)); return null; }
+      const next = pickElement(b, el);
+      if (next) { set(next); return null; }
+      return elementOptions(b).find((o) => o.element === el)?.blockers[0] ?? 'Not possible right now.';
+    },
+    changeBlocked: () => null,
+    waveRunning: () => false,
   },
   name: () => sheet(cur()).weapon.name,
   onClose: () => { open.value = false; save(); },

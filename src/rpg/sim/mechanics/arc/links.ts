@@ -27,7 +27,7 @@ export function arcLinks(ctx: Ctx<any>): LinkRec[] {
   return list;
 }
 
-/** Links a and b (a Static Link) for `seconds` with `dps` to each end; refreshes a link the pair already has; at
+/** Links a and b (an Arc Link) for `seconds` with `dps` to each end; refreshes a link the pair already has; at
  *  'arc.linkMax' links the oldest gives way. Returns the record, or null if no link could be made. */
 export function makeLink(ctx: Ctx<any>, a: Foe, b: Foe, seconds: number, dps: number): LinkRec | null {
   const max = ctx.stat('arc.linkMax');

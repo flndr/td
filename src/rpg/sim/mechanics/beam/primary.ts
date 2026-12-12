@@ -31,7 +31,7 @@ export function focusFrac(ctx: Ctx<any>): number { return ctx.tower.focus; }
 export function focusFull(ctx: Ctx<any>): boolean { return FOCUS.has(ctx.tower) && ctx.tower.focus >= FULL; }
 /** Focus just before the last target switch (in %). */
 export function focusBefore(ctx: Ctx<any>): number { return FOCUS.get(ctx.tower)?.before ?? 0; }
-/** Sets the focus bonus (in %, capped by focusMax). Pairings of this folder use it (Focus Relay, Overload). */
+/** Sets the focus bonus (in %, capped by focusMax). Pairings of this folder use it (Focus Relay, Boosted Discharge). */
 export function setFocusPct(ctx: Ctx<any>, pct: number): void {
   const st = FOCUS.get(ctx.tower);
   if (!st) return;

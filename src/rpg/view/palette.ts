@@ -23,9 +23,23 @@ export const TINTS = {
   hyper: { core: '#FFFFFF', main: '#E2FCFF', deep: '#3FC4FF', g: 12 },
   volt: { core: '#FFFFFF', main: '#CFF6FF', deep: '#6E8CFF', g: 13 },
   focus: { core: '#FFFFFF', main: '#FFE6B0', deep: '#FF7A1A', g: 14 },
+  // the eight elements (ELEMENT_IDS order; main = the element's colour, SCREENS_ELEMENTS.md section 6)
+  elFire: { core: '#FFF3D6', main: '#FF5A2A', deep: '#C8200A', g: 15 },
+  elFrost: { core: '#FFFFFF', main: '#5FD8FF', deep: '#2A7FD0', g: 16 },
+  elPoison: { core: '#EFFFE0', main: '#5FE05A', deep: '#1F8A2A', g: 17 },
+  elCorrosion: { core: '#FBFFD8', main: '#C8E02A', deep: '#6E8A0A', g: 18 },
+  elElectricity: { core: '#FFFFFF', main: '#FFF07A', deep: '#E0A820', g: 19 },
+  elGravity: { core: '#F2EAFF', main: '#A07BFF', deep: '#5A2AD0', g: 20 },
+  elRadiation: { core: '#FFF4D8', main: '#FFA12A', deep: '#C85A0A', g: 21 },
+  elVoid: { core: '#E8E4FF', main: '#8A7BFF', deep: '#2A1A80', g: 22 },
 } satisfies Record<string, Tint>;
 export type TintId = keyof typeof TINTS;
 export const TINT_LIST: Tint[] = Object.values(TINTS);
+
+/** The element tints by ELEMENT_IDS index (fire, frost, poison, corrosion, electricity, gravity, radiation, void). */
+export const ELEMENT_TINT: readonly Tint[] = [
+  TINTS.elFire, TINTS.elFrost, TINTS.elPoison, TINTS.elCorrosion, TINTS.elElectricity, TINTS.elGravity, TINTS.elRadiation, TINTS.elVoid,
+];
 
 export const WEAPON_TINT: Record<WeaponId, Tint> = {
   gunner: TINTS.bullet, cannon: TINTS.shell, missile: TINTS.missile, railgun: TINTS.rail, arc: TINTS.arc, beam: TINTS.beam,

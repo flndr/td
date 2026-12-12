@@ -179,8 +179,8 @@ const SWEEPING = 'p:beam/sweeping-laser', PULSED = 'p:beam/pulsed-laser', FOCUSE
 
 /* ---------------------------------------------------------------- the primary tree: heat and the lanes */
 
-describe('Beam primary: heat and the lanes', () => {
-  test('Heat climbs beam.focusRate a second to +beam.focusMax, resets on a switch, survives a level-up', () => {
+describe('Beam primary: focus and the lanes', () => {
+  test('Focus climbs beam.focusRate a second to +beam.focusMax, resets on a switch, survives a level-up', () => {
     const { f, t } = tower('beam', 1, null, []);
     const a = still(f, 12);
     const first = plain(collect(f, 12), a.id)[0];
@@ -197,7 +197,7 @@ describe('Beam primary: heat and the lanes', () => {
     expect(after[0].amount).toBeLessThan(tick(t) * 1.03);
   });
 
-  test('Speed makes the beam burn and heat up faster (damage and beam.focusRate), not tick faster; Power and Reach are damage and range', () => {
+  test('Speed makes the beam burn and build focus faster (damage and beam.focusRate), not tick faster; Power and Reach are damage and range', () => {
     const z = tower('beam', 30, null, []).t;       // the same level without lanes (levels add their own growth)
     const { f, t } = tower('beam', 30, null, [full(SPEED), full(POWER), full(REACH)]);
     close(S(t, 'beam.focusRate'), S(z, 'beam.focusRate') * (1 + modOf(SPEED, 'beam.focusRate', 'pct') / 100), 1e-6);
@@ -261,7 +261,7 @@ describe('Beam primary: Sweeping Laser', () => {
     }
   });
 
-  test('Afterglow: when the target dies the next starts with beam.focusKeep of the heat; not on a plain switch', () => {
+  test('Afterglow: when the target dies the next starts with beam.focusKeep of the focus; not on a plain switch', () => {
     const { f, t } = tower('beam', 40, null, [SWEEPING, 'p:beam/afterglow']);
     expect(S(t, 'beam.focusKeep')).toBe(modOf('p:beam/afterglow', 'beam.focusKeep', 'add', 1));
     const a = still(f, 12.6);
@@ -365,7 +365,7 @@ describe('Beam primary: Pulsed Laser', () => {
 /* ---------------------------------------------------------------- Focused Laser */
 
 describe('Beam primary: Focused Laser', () => {
-  test('the form alone: faster, higher heat, more damage, a new target always starts from zero; Deep Focus raises the cap', () => {
+  test('the form alone: faster, higher focus, more damage, a new target always starts from zero; Deep Focus raises the cap', () => {
     const { f, t } = tower('beam', 12, null, [FOCUSED]);
     expect(t.sheet.has['beam.focusedLaser']).toBe(true);
     const base = WEAPONS.beam.base;
@@ -384,7 +384,7 @@ describe('Beam primary: Focused Laser', () => {
     close(S(deep, 'beam.focusMax'), S(t, 'beam.focusMax') + modOf('p:beam/deep-focus', 'beam.focusMax'), 1e-6);
   });
 
-  test('Exposed: at full heat the target takes +beam.exposeAmp from every tower', () => {
+  test('Exposed: at full focus the target takes +beam.exposeAmp from every tower', () => {
     const { f, t } = tower('beam', 40, null, [FOCUSED, full('p:beam/exposed'), full(SPEED)]);
     const e = still(f, 12);
     const [c, r] = tileNear(f, 13);
@@ -397,7 +397,7 @@ describe('Beam primary: Focused Laser', () => {
     expect(late[0].amount).toBeCloseTo(o.tower.sheet.stats.damage * (1 + S(t, 'beam.exposeAmp') / 100), 6);
   });
 
-  test('Hot Spot: crit chance rises with heat to +beam.focusCrit', () => {
+  test('Hot Spot: crit chance rises with focus to +beam.focusCrit', () => {
     const { f, t } = tower('beam', 40, null, [FOCUSED, full('p:beam/hot-spot'), full(SPEED)], { seed: 3 });
     const e = still(f, 12);
     collect(f, 60 * Math.ceil(S(t, 'beam.focusMax') / S(t, 'beam.focusRate')));
@@ -435,7 +435,7 @@ describe('pairings: lanes and bars', () => {
 });
 
 describe('beam+gunner: Rapid Beam', () => {
-  test('wind-up: damage climbs over gunner.windTime to +gunner.windUp and survives a switch (heat does not)', () => {
+  test('wind-up: damage climbs over gunner.windTime to +gunner.windUp and survives a switch (focus does not)', () => {
     const { f, t } = tower('beam', 8, 'gunner', []);
     expect(t.sheet.has['beam+gunner.spin']).toBe(true);
     still(f, 12);
@@ -463,7 +463,7 @@ describe('beam+gunner: Rapid Beam', () => {
     close(plain(evs, b.id)[0].amount, tick(t) * (1 + S(t, 'gunner.windUp') / 100));
   });
 
-  test('Bolt Storm (synergy): at full wind-up every gunner.nth tick a bolt hits another enemy for beam+gunner.boltShare of the beam; the heat cap is halved, heat still builds', () => {
+  test('Bolt Storm (synergy): at full wind-up every gunner.nth tick a bolt hits another enemy for beam+gunner.boltShare of the beam; the focus cap is halved, focus still builds', () => {
     const plainCap = tower('beam', 30, 'gunner', ['x:beam+gunner/overdrive-lens']).t.sheet.stats['beam.focusMax'];
     const { f, t } = tower('beam', 30, 'gunner', ['x:beam+gunner/bolt-storm']);
     expect(t.sheet.has['beam.focus'] && t.sheet.has['beam+gunner.bolts']).toBe(true);
@@ -487,7 +487,7 @@ describe('beam+gunner: Rapid Beam', () => {
 });
 
 describe('beam+cannon: Explosive Beam', () => {
-  test('rupture: contact fills pressure in ruptureTime x fuse; an explosion of cannon.payload of the beam per second within cannon.radius', () => {
+  test('rupture: contact fills strain in ruptureTime x fuse; an explosion of cannon.payload of the beam per second within cannon.radius', () => {
     const { f, t } = tower('beam', 8, 'cannon', []);
     const a = still(f, 12.3);
     const b = still(f, 12);
@@ -512,7 +512,7 @@ describe('beam+cannon: Explosive Beam', () => {
     close(evs.filter((x) => x.type === 'explosion')[0].time, fill, 0.04);
   });
 
-  test('Critical Pressure (synergy): keeps residual pressure, each explosion grows by ruptureGrowth up to growthSteps times', () => {
+  test('Critical Strain (synergy): keeps residual strain, each explosion grows by ruptureGrowth up to growthSteps times', () => {
     const { f, t } = tower('beam', 30, 'cannon', ['x:beam+cannon/critical-pressure']);
     const a = still(f, 12);
     const evs = collect(f, 60 * 30);
@@ -529,7 +529,7 @@ describe('beam+cannon: Explosive Beam', () => {
     }
   });
 
-  test('Pressure Cascade (synergy): explosions set off chain reactions, each enemy at most once every 0.5 s', () => {
+  test('Strain Cascade (synergy): explosions set off more explosions, each enemy at most once every 0.5 s', () => {
     const { f, t } = tower('beam', 30, 'cannon', ['x:beam+cannon/pressure-cascade'], { seed: 4 });
     expect(t.sheet.has['beam+cannon.chainRupture']).toBe(true);
     still(f, 12.4);
@@ -564,13 +564,13 @@ describe('beam+missile: Homing Beam', () => {
     return { beyond, focusAt };
   };
 
-  test('pursuit: the beam holds its target up to missile.seekReach beyond range, heat intact', () => {
+  test('pursuit: the beam holds its target up to missile.seekReach beyond range, focus intact', () => {
     const r = holds(tower('beam', 8, 'missile', [], { d: 10 }));
     expect(r.beyond).toBeGreaterThan(1);
     expect(r.focusAt).toBeGreaterThan(0.5);
   });
 
-  test('Tireless Chase (synergy): the prey is held further, and a kill keeps beam+missile.chaseFocus of the heat, even on a Focused Laser', () => {
+  test('Tireless Chase (synergy): the prey is held further, and a kill keeps beam+missile.chaseFocus of the focus, even on a Focused Laser', () => {
     const plainReach = units(tower('beam', 30, 'missile', ['x:beam+missile/seeker-swarm']).t.sheet.stats['missile.seekReach']);
     const s1 = tower('beam', 30, 'missile', ['x:beam+missile/tireless-chase'], { d: 10 });
     expect(units(S(s1.t, 'missile.seekReach'))).toBeCloseTo(plainReach + units(modOf('x:beam+missile/tireless-chase', 'missile.seekReach')), 6);
@@ -624,7 +624,7 @@ describe('beam+railgun: Piercing Beam', () => {
     close(plain(evs, c.id)[k].amount, main[k].amount / f0 * loss);
   });
 
-  test('Endless Line (synergy): pierces railgun.passes enemies down the line; the heat cap is halved, heat still builds', () => {
+  test('Endless Line (synergy): pierces railgun.passes enemies down the line; the focus cap is halved, focus still builds', () => {
     const plainCap = tower('beam', 30, 'railgun', ['x:beam+railgun/core-drill']).t.sheet.stats['beam.focusMax'];
     const { f, t } = tower('beam', 30, 'railgun', ['x:beam+railgun/endless-line', full(REACH)], { at: [2, 11], waypoints: LINE });
     expect(t.sheet.has['beam.focus']).toBe(true);
@@ -638,7 +638,7 @@ describe('beam+railgun: Piercing Beam', () => {
     for (const x of plain(evs, es[0].id).slice(-5)) close(x.amount, tick(t) * (1 + S(t, 'beam.focusMax') / 100));
   });
 
-  test('Core Drill (synergy): each second at full heat the target takes +beam+railgun.breachPerSec from every source, up to the cap', () => {
+  test('Core Drill (synergy): each second at full focus the target takes +beam+railgun.breachPerSec from every source, up to the cap', () => {
     const { f, t } = tower('beam', 30, 'railgun', ['x:beam+railgun/core-drill']);
     const e = still(f, 12);
     const [c, r] = tileNear(f, 13);
@@ -687,7 +687,7 @@ describe('beam+arc: Charged Beam', () => {
     expect(arcHits(evs, 'beam+arc.ion').length).toBeGreaterThan(10);
   });
 
-  test('Overload Discharge (synergy): when heat fills the target takes arc.discharge (heat included) and arc.jumps jumps carry arc.jumpShare of it; heat falls to beam+arc.dischargeFocus; no steady arcs', () => {
+  test('Boosted Discharge (synergy): when focus fills the target takes arc.discharge (focus included) and arc.jumps jumps carry arc.jumpShare of it; focus falls to beam+arc.dischargeFocus; no steady arcs', () => {
     const { f, t } = tower('beam', 30, 'arc', ['x:beam+arc/overload-discharge']);
     expect(t.sheet.has['beam+arc.ion']).toBeFalsy();
     still(f, 13.4);

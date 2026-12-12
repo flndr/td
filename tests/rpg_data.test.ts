@@ -109,7 +109,12 @@ describe('element lint catches broken data', () => {
 test('name collisions of the element trees are listed (the lead decides renames)', () => {
   const list = elementNameCollisions({ weapons: WEAPONS, pairs: PAIRS, rules: RULES, elements: ELEMENTS });
   console.log(`element name collisions:\n${list.map((c) => `  ${c.name}: ${c.where.join(', ')}`).join('\n')}`);
-  expect(list.some((c) => c.name === 'Overload')).toBe(true);
+  // The old upgrades renamed on 12 December 2026 (concept/docs/next/RENAMES.md) no longer share a name with an
+  // element: whatever the element trees list, no weapon, path, pairing or weapon node or mechanic is in these.
+  const weaponSide = /^(weapon |path |pairing |node [psx]:|mech (gunner|cannon|missile|railgun|arc|beam)[.+])/;
+  for (const name of ['Overload', 'Voltage', 'High Voltage', 'Chain Reaction', 'Volatile', 'Pressure', 'Heat', 'Singularity', 'Static Field']) {
+    expect([name, list.find((c) => c.name === name)?.where.filter((w) => weaponSide.test(w)) ?? []]).toEqual([name, []]);
+  }
 });
 
 /* ---------- the checks catch what they guard against (defects planted in the Gunner's file) ---------- */

@@ -2,7 +2,7 @@
 // 3 mechanics. The explosions are the Cannon mastery's (cannonExplosion() in
 // mechanics/cannon/shared.ts, its owner's): cannon.payload (20% via the gateway) of the shot's damage within
 // cannon.radius (2 via the gateway), sparing the enemy that set it off unless the mastery's Shaped Charge says
-// otherwise. What follows from such an explosion is the mastery's own (its Concussion and Chain Reaction, where a
+// otherwise. What follows from such an explosion is the mastery's own (its Concussion and Domino Blasts, where a
 // node grants them).
 //
 // Terminal Charge: the slug comes to rest INSIDE the last enemy and the charge goes off there, so that enemy is hit.

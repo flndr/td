@@ -338,7 +338,8 @@ export class ElementCore {
       const m = Math.min(st.pullLeft, st.pullSpeed * dt, LIM.pull.perTick, Math.max(0, budget), Math.max(0, e.d - st.pullTo), e.d);
       if (m > 1e-9) { this.host.laneBack(e, m); st.pullSpent += m; st.pullLeft -= m; st.pullAt = this.host.time; }
       else st.pullLeft = 0;
-      if (st.pullLeft > 1e-9) list[w++] = e;
+      // a pull that ends on a rounding remainder must end at exactly 0: `order()` only lists an enemy again from 0
+      if (st.pullLeft > 1e-9) list[w++] = e; else st.pullLeft = 0;
     }
     list.length = w;
   }

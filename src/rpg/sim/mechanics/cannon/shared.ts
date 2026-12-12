@@ -6,7 +6,7 @@
 // - cannonExplosion(ctx, x, y, hitDamage, setter, opts?): one Cannon mastery explosion (s:cannon) set off by a hit
 //   of `hitDamage`: {cannon.payload} % of it to every enemy within {cannon.radius}, not to `setter` unless the tower
 //   has Shaped Charge. The X+cannon pairings call it from their own hooks; the effect belongs to THEIR mechanic (its makes, again, lineage, depth).
-//   Concussion, Volatile and Chain Reaction then work on it by themselves (they listen to explosions and kills).
+//   Concussion, Death Explosion and Domino Blasts then work on it by themselves (they listen to explosions and kills).
 // - EXPLOSIVE: a shot flag. A shot flagged with it is an explosive round: every hit it makes sets off a Cannon
 //   mastery explosion of that hit (done by cannon.explosion, so a pairing only has to flag the shot).
 // - fused(ctx, normal): a build-up that ends in a detonation, shortened by {cannon.fuse} (Short Fuse and the
@@ -260,7 +260,7 @@ const MASTERY_NAMES = new Set<string>(['cannon.explosion', 'cannon.volatile', 'c
 /**
  * True for an explosion ADDED by the Cannon mastery (the design's vocabulary: a "blast" is a shell's or missile's
  * own explosion, an "explosion" one the Cannon mastery adds): anything made through cannonExplosion(), the death
- * explosions (Volatile, Chain Reaction), and every explosion of an X+cannon pairing mechanic (its name starts with
+ * explosions (Death Explosion, Domino Blasts), and every explosion of an X+cannon pairing mechanic (its name starts with
  * '<weapon>+cannon.'). A primary's own blast ('missile.warhead', 'cannon.blast' ...) is not one.
  */
 export function isMasteryExplosion(name: string): boolean {

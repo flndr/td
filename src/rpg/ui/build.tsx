@@ -12,6 +12,7 @@ import { offer, secondaryOptions } from '../model';
 import { TowerFrame, wname, wshortName } from './common';
 import { useUi, type Ui } from './ctx';
 import { Glyph } from './glyph';
+import { ElementRow } from './element';
 import { IcCheck, IcLock, IcReset, IcStar } from './icons';
 import { Portrait } from './portrait';
 import { addsOf, formOf, gatewayOf, pairShape, pairTitle, shapeOf, synergyOf, type WeaponShape } from './shape';
@@ -56,6 +57,7 @@ export function Build(): JSX.Element {
       <Forms sh={sh} />
       {/* the chosen form's row stands right above: its upgrades need no heading of their own */}
       {form && sh.upgrades(form).map((n) => <UpRow key={n.id} n={n} />)}
+      <ElementRow />
       <Second />
       <Synergy />
       {ui.host.reset && (s.pointsSpent > 0 || b.secondary) && (
@@ -273,7 +275,9 @@ function Synergy(): JSX.Element | null {
 
 function ChoiceSheet(): JSX.Element | null {
   const ui = useUi();
-  const c = ui.choice.value;
+  const c0 = ui.choice.value;
+  // the element's sheets are the element tab's (element.tsx)
+  const c = c0 && (c0.kind === 'form' || c0.kind === 'synergy' || c0.kind === 'second') ? c0 : null;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { if (c) ref.current?.focus(); }, [c?.kind, c?.id]);
   if (!c) return null;

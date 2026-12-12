@@ -140,6 +140,8 @@ Duplicates (the owner's or the weapon's own name kept, the other changed):
 | Exit Wound (x:beam+railgun) | Back Burn | s:railgun |
 | Wide Blast (x:arc+cannon) | Wide Cascade | p:cannon |
 
+Renamed on 12 December 2026 (element names, concept/docs/next/RENAMES.md): High Voltage -> Heavy Arc, Overload -> Boosted Bolt, Static Link -> Arc Link, Overload Rounds -> Boosted Rounds, Overload Power -> Boost Power, Overload Discharge -> Boosted Discharge, Static Charge -> Quick Sparks, Volatile -> Death Explosion, Chain Reaction (s:cannon) -> Domino Blasts, Heat (beam.focus) -> Focus, Kept Heat -> Kept Focus, Lance Heat -> Lance Burn, Lock Heat -> Lock Burn, Split Focus -> Split Lock, Overfocus -> Hard Lock, Critical Pressure -> Critical Strain, Pressure Cascade -> Strain Cascade, Rising Pressure -> Rising Strain, Chain Pressure -> Spreading Strain; Singularity Lens removed.
+
 Vocabulary and style: Stagger Rounds (p:gunner) to Stun Rounds; Tagging (s:missile) to Tracking Mark; Shock Stop
 (p:railgun) to Impact Stun; Concussive Blast (x:arc+cannon) to Stunning Cascade; Relay Burst (x:cannon+arc) to
 Relay Explosion; Title Case for Homing Missiles, Pod Missiles, Cannon Mastery, Dead Zone, Second Breakup, Armour

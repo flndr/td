@@ -1,5 +1,5 @@
 // The Cannon mastery (tree s:cannon) on any other primary: IMPACT AND DETONATION. What sets an explosion off is the
-// pairing's (X+cannon: Detonator Rounds, Double Detonation, Detonator Slug, Cascade Detonation, Thermal Rupture);
+// pairing's (X+cannon: Detonator Rounds, Double Detonation, Detonator Slug, Cascade Detonation, Explosive Beam);
 // they call cannonExplosion() from ./shared.ts or flag a shot EXPLOSIVE. What an explosion IS, and what follows from
 // explosions and kills, is here, and works on every primary by itself.
 import { CAUSES, type TowerView } from '../../contract';
@@ -17,7 +17,7 @@ import { EXPLOSIVE, cannonExplosion, cappedRadius, hitDamage, isMasteryExplosion
  *  - an added explosion (a pairing's detonation, an explosive round's: isMasteryExplosion, not a death explosion)
  *    beyond the {cannon.perAttack}-th of one attack (ctx.perRoot: the attack and everything it set off) is
  *    cancelled: an area or piercing primary sets one off per enemy it hits;
- *  - a death explosion (Volatile, Chain Reaction) shrinks to the {cannon.targets} nearest enemies it would hit.
+ *  - a death explosion (Death Explosion, Domino Blasts) shrinks to the {cannon.targets} nearest enemies it would hit.
  *  It runs late (after Shaped Charge un-spares the setter). `again` lets the explode hook see explosions at every
  *  depth (rule 2 would hide them from a mechanic that makes explosions); the hit hook keeps the old guard itself: a
  *  hit that already comes from an explosion never sets one off. */
@@ -39,13 +39,13 @@ export const explosion = defineMechanic({
     },
   },
 });
-/** The enemy Chain Reaction last blew up, per tower: Volatile's kill hook (run after it) leaves that one alone. */
+/** The enemy Domino Blasts last blew up, per tower: Death Explosion's kill hook (run after it) leaves that one alone. */
 const LINKED = new WeakMap<TowerView, number>();
-/** The death explosions: one per kill (Volatile) or per link (Chain Reaction). */
+/** The death explosions: one per kill (Death Explosion) or per link (Domino Blasts). */
 const DEATH_NAMES: readonly string[] = ['cannon.volatile', 'cannon.chainReaction'];
 
 /** cannon.concussion: "Explosions stun the enemies they hit for {cannon.concussion}." Explosions ADDED by the Cannon
- *  mastery only (isMasteryExplosion: cannonExplosion(), the pairing's detonations, Volatile, Chain Reaction), never
+ *  mastery only (isMasteryExplosion: cannonExplosion(), the pairing's detonations, Death Explosion, Domino Blasts), never
  *  the primary's own blast (a missile's warhead): the lead's ruling on the design's glossary. The core's stun rule
  *  (champions, bosses, immunity after a stun) keeps explosions in a row from holding a crowd forever. */
 export const concussion = defineMechanic({
@@ -60,20 +60,20 @@ export const concussion = defineMechanic({
  *  {cannon.deathBlast} of the killing hit on the {cannon.targets} nearest enemies within {cannon.radius}."
  *  Round 2: a share of the KILLING HIT (its damage before armour, crit included: hitDamage), no longer of the dead
  *  enemy's max health, which grew with the waves by itself; the target cap is cannon.explosion's explode hook (a
- *  Volatile explosion is a mastery explosion). Kills by any cause of this tower. Loop guard: it makes explosions,
+ *  Death Explosion is a mastery explosion). Kills by any cause of this tower. Loop guard: it makes explosions,
  *  so by rule 2 a kill by an explosion would never count; `again: 2` lets the kills of explosions at depth 1 and 2
  *  count (the primary's own warheads and blasts, the pairing's detonations: a Railgun's side rails and a Missile's
  *  pods are launched, so their detonations sit at depth 2), and a death explosion's own kills a level deeper.
- *  Each link is a share of a share, so the chain dies out by itself. An enemy that Chain Reaction blows up is left to
- *  it (one enemy never explodes twice); once Chain Reaction's links of an attack are spent, Volatile takes the
- *  kills again (before round 2 it skipped every kill by an explosion when Chain Reaction was owned, so it did
+ *  Each link is a share of a share, so the chain dies out by itself. An enemy that Domino Blasts blows up is left to
+ *  it (one enemy never explodes twice); once Domino Blasts' links of an attack are spent, Death Explosion takes the
+ *  kills again (before round 2 it skipped every kill by an explosion when Domino Blasts was owned, so it did
  *  nothing on a Railgun + Cannon, whose kills are its detonations). */
 export const volatile = defineMechanic({
   id: 'cannon.volatile',
   makes: 'explosion',
   again: 2,
   listens: CAUSES,
-  orders: { kill: 10 },          // after Chain Reaction, which marks the enemies it blows up
+  orders: { kill: 10 },          // after Domino Blasts, which marks the enemies it blows up
   hooks: {
     kill(ctx, hit) {
       const e = hit.enemy;
@@ -86,7 +86,7 @@ export const volatile = defineMechanic({
 });
 
 /** cannon.shortFuse: "Build-ups that end in a detonation need {cannon.fuse} of their normal amount." The build-ups
- *  are the pairings' (Detonator Rounds' count, Limpet charges, Thermal Rupture's pressure ...); they read the fuse
+ *  are the pairings' (Detonator Rounds' count, Limpet charges, Explosive Beam's strain ...); they read the fuse
  *  through fused() in ./shared.ts (or the stat itself). The mastery has no build-up of its own, so this mechanic has
  *  no hook: it is the switch that the node turns on. */
 export const shortFuse = defineMechanic({ id: 'cannon.shortFuse', hooks: {} });

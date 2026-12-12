@@ -4,7 +4,7 @@
 // standing lines; air effects; sparks; bars; tower badges; selection and ghost; numbers; screen warnings.
 import { RANGE_UNITS_PER_TILE, type WeaponId } from '../contract';
 import {
-  ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_LOCKED, ST_MARKED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED,
+  ST_BURNING, ST_CHARGED, ST_EXPOSED, ST_FROZEN, ST_LOCKED, ST_MARKED, ST_PULLED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED,
   type EnemyKind, type EnemyView, type EventReader, type FieldView, type FightEvent, type FightView, type LinkView, type ProjectileView, type TowerView,
 } from '../sim';
 import { blit, Images, makeCanvas, Sheet, type PF } from './atlas';
@@ -15,6 +15,8 @@ import { put, Sprites } from './sprites';
 import { TowerArt, type TowerLook } from './towers';
 import { WORLD, type WUnit } from './world';
 import { route } from './events';
+import { elIndex, ElementLayer, type EffectsQuality } from './elements';
+import { ELEMENT_TINT } from './palette';
 
 /** What the view reads: the fight's read side and its events, through its own reader when the fight offers
  *  subscribe() (so the interface can read events too), else the default drainEvents(). */
@@ -24,13 +26,17 @@ export interface BoardViewOptions {
   /** Prefix for image URLs (default '': relative to the page, as the art manifests give them). */
   base?: string;
   quality?: 'high' | 'low';
+  /** The element effects' quality (default 'full'), apart from the simulation. */
+  effects?: EffectsQuality;
+  /** Thin the element effects by themselves when a frame's drawing runs over budget (default true). */
+  autoThin?: boolean;
   /** Highest device pixel ratio used (default 3). */
   maxDpr?: number;
 }
 
 export interface GhostSpec { weapon: WeaponId; c: number; r: number; ok: boolean; range: number }
 
-export interface ViewInfo { fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
+export interface ViewInfo { zones: number; elementFx: number; elementThin: number; effects: EffectsQuality; fields: number; links: number; fxByType: number[]; enemies: number; towers: number; projectiles: number; fx: number; particles: number; numbers: number; S: number; dpr: number; world: string }
 
 const TAU = Math.PI * 2;
 
@@ -44,6 +50,8 @@ export class TV {
   /** Its specialization keystone (a PATHS id, '' none) and its hit power against the wave (1 = ordinary). */
   spec = ''; pw = 1;
   look: TowerLook | null = null;
+  /** Its element (ELEMENT_IDS index, -1 none). */
+  el = -1;
   /** Muzzle of the current barrel: ground offset (tiles) and height (tiles). */
   mx = 0; my = 0; mz = 0.3;
 }
@@ -107,6 +115,8 @@ export class View implements Cam {
   }
   /** Dev: per stage milliseconds, summed (set to a Float64Array to measure). */
   prof: Float64Array | null = null;
+  /** The elements' layer: zones, statuses on enemies, element events, tower badges (./elements.ts). */
+  readonly el: ElementLayer;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly fight: Fight, opts: BoardViewOptions = {}) {
     this.g = canvas.getContext('2d', { alpha: false })!;
@@ -117,6 +127,9 @@ export class View implements Cam {
     this.low = opts.quality === 'low';
     this.maxDpr = opts.maxDpr ?? 3;
     this.resize();
+    this.el = new ElementLayer(this);
+    if (opts.effects) this.el.setQuality(opts.effects);
+    if (opts.autoThin === false) this.el.autoThin = false;
   }
 
   /* ------------------------------------------------------------------ layout */
@@ -186,6 +199,19 @@ export class View implements Cam {
   }
 
   select(id: number | null): void { this.selected = id; }
+
+  enemyAt(clientX: number, clientY: number): number | null {
+    const [x, y] = this.toBoard(clientX, clientY);
+    let best: number | null = null, bd = 0.6 * 0.6;
+    for (const e of this.fight.enemies) {
+      if (!e.alive) continue;
+      // the body stands up from its feet: test a point half its height up as well
+      const h = this.hitH(e);
+      const d = Math.min((e.x - x) ** 2 + (e.y - y) ** 2, (e.x - x) ** 2 + (e.y - h - y) ** 2);
+      if (d < bd) { bd = d; best = e.id; }
+    }
+    return best;
+  }
   ghost(g: GhostSpec | null): void { this.ghostSpec = g; }
   private marksOn = false;
   /** Light every free build pad without a ghost (choosing a weapon, moving a tower). */
@@ -200,6 +226,7 @@ export class View implements Cam {
 
   info(): ViewInfo {
     return {
+      zones: this.fight.elementZones?.length ?? 0, elementFx: this.el.effects, elementThin: this.el.thin, effects: this.el.quality,
       fields: this.fight.fields.length, links: this.fight.links.length,
       fxByType: Array.from(this.fx.counts.slice(0, 19)),
       enemies: this.fight.enemies.length, towers: this.fight.towers.length, projectiles: this.fight.projectiles.length,
@@ -324,6 +351,7 @@ export class View implements Cam {
 
   draw(realSeconds: number): void {
     if (this.destroyed) return;
+    const tStart = performance.now();
     const dt = Math.max(0, Math.min(0.1, realSeconds || 0));
     this.now += dt;
     this.frame++;
@@ -352,6 +380,7 @@ export class View implements Cam {
       if (!v.look || !v.look.art || v.lookS !== Se) { v.look = this.towerArt.get(t.weapon, t.sheet.spec?.id ?? null, t.build.secondary, Se); v.lookS = Se; }
       v.grow = Se / S;
       v.spec = t.sheet.spec?.id ?? '';
+      v.el = elIndex(t.element ?? null);
       v.pw = Math.max(0.85, Math.min(2.2, Math.pow(this.towerRel(t.id), 0.3)));
       // a keystone bought: its own celebration (the first sight of a tower only records what it has)
       const ks = (t.sheet.spec?.id ?? '') + '|' + (t.sheet.synergy?.id ?? '');
@@ -376,6 +405,7 @@ export class View implements Cam {
     // events
     this.impacts = 0;
     this.glowGrid.fill(0);
+    this.el.begin();
     const evs = this.reader ? this.reader.drain() : F.drainEvents();
     for (let i = 0; i < evs.length; i++) route(this, evs[i]);
 
@@ -401,25 +431,32 @@ export class View implements Cam {
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
     this.pStart();
     g.drawImage(this.boardLayer!, 0, 0); this.pMark(0);
-    this.drawFieldsGround(g, sp); this.pMark(1);
+    this.drawFieldsGround(g, sp);
+    this.el.drawZones(g); this.pMark(1);
     this.fx.drawGround(g, this, sp, now); this.pMark(2);
     if (this.ghostSpec || this.marksOn) this.drawBuildMarks(g);
     this.drawRanges(g);
     this.drawTowerGround(g, sp); this.pMark(3);
     this.drawShadows(g); this.pMark(4);
+    this.el.drawFeet(g);
     this.drawGroundStatus(g, sp); this.pMark(5);
     // big glows (blasts, discharges, columns) and smoke go UNDER the units: an enemy never vanishes in a blast
     this.parts.drawSmoke(g, this, sp); this.pMark(6);
     this.drawFieldsAir(g, sp);
-    this.fx.drawAir(g, this, sp, now, 0); this.pMark(7);
+    this.fx.drawAir(g, this, sp, now, 0);
+    this.el.drawFx(g, 0); this.pMark(7);
     this.drawDarken(g);
     this.drawStanding(g); this.pMark(8);
-    this.drawOverhead(g, sp); this.pMark(9);
+    this.drawOverhead(g, sp);
+    this.el.drawPulled(g); this.pMark(9);
     this.drawProjectiles(g, sp); this.pMark(10);
     this.drawLinks(g, sp); this.pMark(11);
-    this.fx.drawAir(g, this, sp, now, 1); this.pMark(12);
+    this.fx.drawAir(g, this, sp, now, 1);
+    this.el.drawZonesAir(g);
+    this.el.drawFx(g, 1); this.pMark(12);
     this.parts.drawGlow(g, this, sp); this.pMark(13);
-    this.drawBars(g); this.pMark(14);
+    this.drawBars(g);
+    this.el.drawMeters(g); this.pMark(14);
     this.drawGate(g); this.pMark(15);
     this.drawTowerHud(g, sp); this.pMark(16);
     this.drawSelection(g);
@@ -427,6 +464,7 @@ export class View implements Cam {
     this.nums.draw(g, this, now); this.pMark(18);
     g.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWarn(g); this.pMark(19);
+    this.el.end(performance.now() - tStart);
   }
 
   private pT = 0;
@@ -850,13 +888,18 @@ export class View implements Cam {
     const f = facing(e.hx, e.hy, uu.facings);
     const fr = uu.frames > 1 ? Math.floor((e.walk / uu.stride) * uu.frames) % uu.frames : 0;
     const idx = f * uu.frames + (fr < 0 ? fr + uu.frames : fr);
+    // pulled by an element: it leans toward the anchor of the pull (a skew about its feet)
+    const lean = e.status & ST_PULLED ? this.el.lean(e) : 0;
+    if (lean) { g.save(); g.translate(X, Y); g.transform(1, 0, lean, 1, 0, 0); g.translate(-X, -Y); }
     blit(g, u.spr.frames[idx], X, Y);
-    if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
+    if (e.status & ST_FROZEN) this.el.frozen(g, e, X, Y, u.spr.white ? u.spr.white[idx] : null);
+    else if (e.flash > 0.05 && u.spr.white && !this.low && this.crowd < 120) {
       // a beam hits every tick: keep big targets readable under a constant flash
       g.globalAlpha = e.flash * (e.rank === 'boss' || e.rank === 'champion' ? 0.28 : 0.5);
       blit(g, u.spr.white[idx], X, Y);
       g.globalAlpha = 1;
     }
+    if (lean) g.restore();
   }
 
   /* ------------------------------------------------------------------ overhead statuses */
@@ -1015,6 +1058,8 @@ export class View implements Cam {
           break;
         }
       }
+      // a tower with an element: a small glow of its colour on every shot (not in reduced effects)
+      if (v && v.el >= 0 && this.el.lvl === 2) { g.globalAlpha = 0.75; gput(g, this, sp.glow[ELEMENT_TINT[v.el].g], X, Y, S * 0.12 * Math.min(1.5, pz)); }
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -1096,6 +1141,8 @@ export class View implements Cam {
       const X0 = this.ox + this.pa.x * S, Y0 = this.oy + (this.pa.y - this.pa.z) * S;
       const X1 = this.ox + this.pb.x * S, Y1 = this.oy + (this.pb.y - this.pb.z) * S;
       const power = Math.max(0, Math.min(1, Math.max(l.power, t ? t.focus : 0)));
+      const lv = t ? this.tvs.get(t.id) : undefined;
+      if (lv && lv.el >= 0 && this.el.lvl === 2 && l.kind !== 'tracer') { g.globalAlpha = 0.6 + 0.2 * Math.sin(now * 23 + l.id); gput(g, this, sp.glow[ELEMENT_TINT[lv.el].g], X1, Y1, S * 0.2); }
       switch (l.kind) {
         case 'beam': {
           const tv = t && st.fam === 'p' ? this.tvs.get(t.id) : undefined;
@@ -1117,7 +1164,7 @@ export class View implements Cam {
           break;
         }
         case 'link': {
-          // Tesla Network: its links are the weapon: heavier, with a node glow at each end
+          // the Arc's Network keystone: its links are the weapon: heavier, with a node glow at each end
           const net = st.fam === 'p' && t ? this.tvs.get(t.id)?.spec === 'network' : false;
           const k = net ? 1.7 : 1;
           const step = Math.floor(now / 0.06);
@@ -1326,6 +1373,8 @@ export class View implements Cam {
       pill(g, bx - bw / 2, by - bh / 2, bw, bh); g.stroke();
       g.font = this.badgeFont; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#F2FAFF';
       g.fillText(lv, bx, by + 1);
+      // its element: a badge with the element's mark at the base's front left
+      if (v.el >= 0) this.el.drawTowerBadge(g, t, gx, gy, v.grow);
       if (t.pointsFree > 0) {
         const px = bx + bw / 2, py = by - bh / 2, pr = Math.max(3.5, S * 0.06);
         const pul = 0.5 + 0.5 * Math.sin(now * 5 + t.id);

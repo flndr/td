@@ -4,12 +4,14 @@
 // size and position: relative, absolute or fixed) and brings its own styles. State lives per mounted host.
 import type { JSX } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
-import type { NodeId, TowerBuild, WeaponId } from '../contract';
+import type { ElementId, NodeId, TowerBuild, WeaponId } from '../contract';
 import { Build } from './build';
-import { UiCtx, createUi, useUi } from './ctx';
+import { ElementTab } from './element';
+import { UiCtx, createUi, useUi, type Tab } from './ctx';
 import { Tower } from './tower';
 import './screens.css';
 import './build.css';
+import './element.css';
 
 export interface TowerHost {
   build: () => TowerBuild;
@@ -34,6 +36,18 @@ export interface TowerHost {
   /** Optional: what this tower has really dealt in the fight, split by where in the build it comes from (the
    *  fight's damage meter; read fresh each call). Absent or null: the tower page shows no meter. */
   meter?: () => MeterView | null;
+  /** Optional: the element layer. Absent: the element tab says elements are not available here. */
+  element?: ElementHost;
+}
+
+/** The tower's element through the host (the game: the fight's commands; the prototype: the model). */
+export interface ElementHost {
+  /** Takes, changes to (`el`) or removes (null) the element: null on success, else why in plain words. */
+  pick(el: ElementId | null): string | null;
+  /** Why the element cannot be changed or removed now ("Change between waves."), or null. Read during render. */
+  changeBlocked(): string | null;
+  /** True while a wave is running (read during render); the model's options take it. */
+  waveRunning(): boolean;
 }
 
 /** Damage by its place in the build. */
@@ -74,7 +88,7 @@ export interface TrainOffer {
   all(): string | null;
 }
 
-export function TowerScreens(props: { host: TowerHost; start?: 'tower' | 'build' }): JSX.Element {
+export function TowerScreens(props: { host: TowerHost; start?: Tab }): JSX.Element {
   const { host, start = 'tower' } = props;
   // a new host (another tower) gets new state: nothing carries over
   const ui = useMemo(() => createUi(host, start), [host, start]);
@@ -91,7 +105,7 @@ function Screens(): JSX.Element {
   return (
     <div class="rp-root">
       <div class="rp-col">
-        {ui.tab.value === 'tower' ? <Tower /> : <Build />}
+        {ui.tab.value === 'tower' ? <Tower /> : ui.tab.value === 'element' ? <ElementTab /> : <Build />}
       </div>
     </div>
   );

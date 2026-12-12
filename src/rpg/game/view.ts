@@ -21,6 +21,12 @@ export interface BoardView {
   buildMarks?(on: boolean): void;
   quality(q: 'high' | 'low'): void;
   destroy(): void;
+  /** Element effects' quality, apart from the simulation (default 'full'); the renderer also thins itself under load. */
+  effects?(level: 'full' | 'reduced'): void;
+  /** The enemy the player tapped: its element marks show whatever its rank (null: none). */
+  tapEnemy?(enemyId: number | null): void;
+  /** The living enemy under a point (generous touch area), or null: for opening the enemy card. */
+  enemyAt?(clientX: number, clientY: number): number | null;
 }
 
 type Create = (canvas: HTMLCanvasElement, fight: FightApi, opts?: unknown) => BoardView;

@@ -103,8 +103,8 @@ const GUNNER_ARC: PairDef = {
       ranks: [{ text: 'Charge +5', mods: [{ stat: 'gunner+arc.charge', op: 'add', value: 5 }] }], cost: [2] }),
     n({ id: 'x:gunner+arc/thunderstorm', name: 'Thunderstorm', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone',
       requires: [{ node: 'x:gunner+arc/static' }, { level: 20 }], ranks: [{ text: 'Storm.' }], cost: [5] }),
-    n({ id: 'x:gunner+arc/overload', name: 'Overload Rounds', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone',
-      requires: [{ node: 'x:gunner+arc/static' }, { level: 20 }], ranks: [{ text: 'Overload.' }], cost: [5] }),
+    n({ id: 'x:gunner+arc/overload', name: 'Boosted Rounds', kind: 'hybridKeystone', exclusive: 'x:gunner+arc/keystone',
+      requires: [{ node: 'x:gunner+arc/static' }, { level: 20 }], ranks: [{ text: 'Boosted.' }], cost: [5] }),
   ],
 };
 

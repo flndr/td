@@ -94,9 +94,9 @@ const GUARD_SECONDS = 0.5;   // the data's CAP comment on beam+cannon (a loop gu
 /** Implementation: how long pressure and the rupture count stay on an enemy no beam touches (frees its tag slot;
  *  the text has no decay, so this is long). */
 const PRESSURE_KEEP = 30;
-/** Ruptures this enemy has had from this tower (Critical Pressure's growth). */
+/** Ruptures this enemy has had from this tower (Critical Strain's growth). */
 const RUPTURES = defineTag({ id: 'beam+cannon.ruptures', perTower: true, keep: PRESSURE_KEEP });
-/** Enemies that ruptured this tick (so Critical Pressure knows the rupture went off, not the guard). */
+/** Enemies that ruptured this tick (so Critical Strain knows the rupture went off, not the guard). */
 const JUST = new WeakMap<object, Set<number>>();
 
 /** Pressure gained by `seconds` of beam contact: full in ruptureTime x fuse. */
@@ -112,7 +112,7 @@ function contactPressure(ctx: Ctx<any>, seconds: number): number {
  *  a whole second. Spill builds no pressure (ruling 5: an explosion at every enemy a share of the beam touches would
  *  multiply with the crowd; the beams themselves are capped by sweepTargets and railgun.passes). The explosion is the
  *  Cannon mastery's (cannonExplosion from ../cannon/shared: payload, radius, Shaped Charge), named
- *  'beam+cannon.rupture', so Concussion, Volatile and Chain Reaction work on it.
+ *  'beam+cannon.rupture', so Concussion, Death Explosion and Domino Blasts work on it.
  *  Ruptures may set off ruptures (Chain Rupture): allowed to depth 5 by `again`, each enemy at most once per 0.5 s. */
 export const rupture = defineMechanic({
   id: 'beam+cannon.rupture',
@@ -143,7 +143,7 @@ export const rupture = defineMechanic({
   },
 });
 
-/** Chain Rupture (and Pressure Cascade, which grants it): "Enemies caught in a rupture gain
+/** Chain Rupture (and Strain Cascade, which grants it): "Enemies caught in a rupture gain
  *  {beam+cannon.spreadPressure} pressure." Every enemy a rupture's explosion hits, the ruptured one included (it
  *  cannot rupture again within 0.5 s). A fill sets off its rupture through the full hook (depth-limited). */
 export const chainRupture = defineMechanic({
@@ -157,7 +157,7 @@ export const chainRupture = defineMechanic({
   },
 });
 
-/** Critical Pressure: "After a rupture the enemy keeps {beam+cannon.residualPressure} pressure, and each rupture on
+/** Critical Strain: "After a rupture the enemy keeps {beam+cannon.residualPressure} strain, and each rupture on
  *  it is {beam+cannon.ruptureGrowth} stronger than the last, up to six times." Runs after the rupture's own full
  *  hook: counts the rupture (the rupture scales by the count: +growth x min(count, growthSteps): six steps of 25% make +150%) and
  *  leaves the residual pressure. */
@@ -303,7 +303,7 @@ function arcs(ctx: Ctx<any>, from: Foe, name: string, amount: number, share: num
  *  {arc.jumpShare} of the beam's damage." Every tick on the target starts a chain of arc.jumps jumps (the Arc's
  *  chain: each jump to the nearest enemy not yet hit), each jump jumpShare of the tick without the focus bonus. The data's CAP: arcs never start new arcs (hits whose lineage holds a chain are
  *  ignored: arcs are 'chain' hits and this hook only takes attacks), and an enemy is hit by at most one arc per
- *  tick (the preHit below cancels a second arc on the same enemy in the same tick: Ion Web and Overload Discharge).
+ *  tick (the preHit below cancels a second arc on the same enemy in the same tick: Ion Web and Boosted Discharge).
  *  `makes` is left out on purpose: its preHit must see the chain hits it caps (rule 2 would hide them). */
 export const ion = defineMechanic<{ at: number; hit: Set<number> }>({
   id: 'beam+arc.ion',
@@ -341,7 +341,7 @@ export const web = defineMechanic({
   },
 });
 
-/** Overload Discharge: "When focus fills, the target discharges: it takes {arc.discharge} of the beam's damage per
+/** Boosted Discharge: "When focus fills, the target discharges: it takes {arc.discharge} of the beam's damage per
  *  second (focus included), and {arc.jumps} jumps to the enemies around it each carry {arc.jumpShare} of that. Focus
  *  then falls to {beam+arc.dischargeFocus} of its cap." The jumps are shared like the Arc's own discharge, so Hot
  *  Current and Strong Current count. The hit on the target is cause 'chain' too (named like the jumps), so mechanics

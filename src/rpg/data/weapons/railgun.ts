@@ -326,7 +326,7 @@ const GUNNER: PairDef = {
   id: 'railgun+gunner', primary: 'railgun', secondary: 'gunner',
   name: 'Rapid Slugs',
   text: 'The longer the rails fire without a pause, the faster they fire.',
-  role: 'Steady pressure on long waves.',
+  role: 'Steady damage on long waves.',
   bullets: [],
   gateway: {
     text: 'The rails wind up: fire rate climbs to +25% over 4 s of firing without a pause',

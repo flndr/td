@@ -19,7 +19,7 @@ export function leaving(from: Foe | null, why: RetargetReason): boolean { return
 
 /**
  * The beam's live damage per second and live tick rate, as this tick's live modifiers make them (focus, wind-up,
- * Overfocus ... included). Mechanics that need them call noteLive from a `modify` hook that runs after every other
+ * Hard Lock ... included). Mechanics that need them call noteLive from a `modify` hook that runs after every other
  * (`orders: { modify: LATE }`), so the multipliers are complete.
  */
 interface LiveBeam { dps: number; rate: number }

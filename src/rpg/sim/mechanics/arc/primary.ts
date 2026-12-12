@@ -1,5 +1,5 @@
 // The Arc's own tree p:arc: the jumping bolt (arc.chain) and what changes it (forks, rebound, Chain Lightning),
-// stuns and Overload, Ionize, High Voltage, and the Arc Network's standing links (arc.link, Death Spark,
+// stuns and Boosted Bolt, Ionize, Heavy Arc, and the Arc Network's standing links (arc.link, Death Spark,
 // arc.teslaNetwork). Every number from the sheet.
 import { ST_STUNNED, type ChainSpec, type Ctx, type Foe, type Shot } from '../../contract';
 import { defineMechanic, defineTag, shotFlag, units } from '../../registry';
@@ -10,7 +10,7 @@ import { CHAIN_BOLT } from './tags';
 /* ---------- shot flags the pairings set on a bolt and arc.chain reads when the bolt's chain starts ---------- */
 /** Hammer Bolt (arc+gunner.hammer): this bolt has 2 more jumps. */
 export const HAMMER = shotFlag('arc+gunner.hammer');
-/** Overload (arc.overload): an overloaded bolt. */
+/** Boosted Bolt (arc.overload): a boosted bolt. */
 export const OVERLOADED = shotFlag('arc.overload');
 /** The spec of the bolt's chain: {arc.chainJumps} jumps within {arc.chainRange}, each {arc.chainShare}% of the hit,
  *  growing by {arc.chainGrowth} with Chain Lightning. Pairings change it further in their `chain` hooks. */
@@ -119,7 +119,7 @@ export const stun = defineMechanic({
   listens: ['attack', 'repeat', 'chain'],
   hooks: {
     hit(ctx, hit) {
-      if (ctx.flagged(hit.shot, OVERLOADED)) return;          // stunned by Overload anyway
+      if (ctx.flagged(hit.shot, OVERLOADED)) return;          // stunned by Boosted Bolt anyway
       if (ctx.chance(ctx.stat('arc.stunChance') / 100)) ctx.stun(hit.enemy, ctx.stat('arc.stunTime'));
     },
   },
@@ -172,7 +172,7 @@ export const highVoltage = defineMechanic({
   },
 });
 
-/** arc.link (Static Link): "Enemies joined by a jump stay linked for {arc.linkTime}s. A link deals {arc.linkDamage}%
+/** arc.link (Arc Link): "Enemies joined by a jump stay linked for {arc.linkTime}s. A link deals {arc.linkDamage}%
  *  of the tower's damage per second to the enemy at each end. At most {arc.linkMax} links at once." Every jump of
  *  the tower (forks and rebounds included) links its two ends; a pair already linked is refreshed; at the most
  *  links the oldest gives way to the new one. */

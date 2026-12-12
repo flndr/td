@@ -116,6 +116,8 @@ mechanics say otherwise, but keeps three per form and the plain wording):
 | | Pulsed Laser (Armour) | Charge Coils, Shock Pulse, Overcharge |
 | | Focused Laser (Bosses) | Deep Focus, Exposed, Hot Spot |
 
+Renamed on 12 December 2026 (concept/docs/next/RENAMES.md): High Voltage -> Heavy Arc, Overload -> Boosted Bolt; the Beam's heat is its focus.
+
 A form must work on a tower that bought nothing else: where today's keystone leans on a node that goes (the
 Gatling's spin needs Spin-Up, the Cluster Cannon needs Bomblets, the Pulsed Laser needs the Capacitor), the form
 grants that mechanic itself.

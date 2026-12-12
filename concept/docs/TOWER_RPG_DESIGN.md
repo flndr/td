@@ -42,6 +42,8 @@ Each weapon is defined by its attack delivery mechanism and has a signature mech
 | Field | Persistent spatial zones | Spatial manipulation | Compression / Expansion / Disruption |
 | Mine | Deploys triggered traps | Delayed activation, traps | Minefield / Heavy Charges / Smart Mines |
 
+Renamed on 12 December 2026 (concept/docs/next/RENAMES.md): High Voltage -> Heavy Arc; Tesla Network was already the Arc Network.
+
 The roster is a candidate design space, not a commitment to implement all 14 weapons at launch. A proposed initial roster is Gunner, Cannon, Missile, Railgun, Arc and Beam. Keep overlapping identities distinct: a Gunner Sniper emphasizes precision and critical hits, whereas a Railgun emphasizes penetration.
 
 ## 4. Tower progression and skill trees
@@ -124,6 +126,8 @@ The following are candidate effects discussed during design. They are a curated 
 | Arc + Mine | — | Lightning leaves dormant electrical traps. |
 | Drone + Gunner | — | Drones inherit rapid-fire weapons. |
 | Gunner + Drone | — | Repeated hits deploy miniature attack drones. |
+
+Renamed on 12 December 2026 (concept/docs/next/RENAMES.md): the Beam + Cannon synergy is the Explosive Beam in the game; its pressure is strain (Critical Pressure -> Critical Strain, Pressure Cascade -> Strain Cascade).
 
 ### Alternative synergies for the same pairing
 

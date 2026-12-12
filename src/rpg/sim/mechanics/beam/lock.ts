@@ -3,7 +3,7 @@
 // ids stable.
 //
 // The Lock: while a tower stays on one target its Lock fills over beam.lockTime seconds (0 -> 1). A target switch
-// keeps beam.lockKeep % of it (Residual Lock; Singularity Lens keeps none). The fill lives on the tower
+// keeps beam.lockKeep % of it (Residual Lock). The fill lives on the tower
 // (TowerView.lock, ctx.tower.lock) and on the enemy it belongs to (the tag 'beam.lock', which also feeds
 // EnemyView.lock). When it fills, the core's `full` hook runs ONCE per fill for every mechanic of the tower, with the
 // tag 'beam.lock' and the target. What a full Lock gives is the pairing's, scaled by beam.lockPower / 100.
@@ -28,7 +28,7 @@ interface LockSt {
   v: number;
   /** The fill just before the last target switch (for pairings that pass a Lock on: Lock Relay). */
   before: number;
-  /** Split Focus: the Lock left on enemies the tower turned away from (newest last). */
+  /** Split Lock: the Lock left on enemies the tower turned away from (newest last). */
   mem: Mem[];
   full: boolean;
 }
@@ -48,7 +48,7 @@ export function lockTime(ctx: Ctx<any>): number { return Math.max(0.05, ctx.stat
 /** Share of a Lock gained per second of holding (1 / lockTime): for a Lock of your own (per emitter, per pierce,
  *  per tether), add lockRate x seconds and treat 1 as full. */
 export function lockRate(ctx: Ctx<any>): number { return 1 / lockTime(ctx); }
-/** The Lock this tower holds on enemy e: the current target's fill, or (Split Focus) what it kept on e. */
+/** The Lock this tower holds on enemy e: the current target's fill, or (Split Lock) what it kept on e. */
 export function lockOn(ctx: Ctx<any>, e: Foe): number {
   const st = LOCKS.get(ctx.tower);
   if (!st) return 0;
@@ -105,7 +105,7 @@ export const lock = defineMechanic<LockSt>({
   },
 });
 
-/* ---------------------------------------------------------------- Split Focus and Singularity Lens */
+/* ---------------------------------------------------------------- Split Lock */
 
 /** "Lock is held on up to {beam.lockTargets} enemies at once: coming back to one resumes its Lock." The current
  *  target is one of them; the others keep the Lock they had when the tower turned away (it does not grow there). */
@@ -134,28 +134,9 @@ export const splitFocus = defineMechanic({
   },
 });
 
-/** "Lock strength {beam.lockPower}, but a new target always starts from an empty Lock." The strength is the node's
- *  stat change; here: every switch empties the Lock, whatever beam.lockKeep says. */
-export const singularity = defineMechanic({
-  id: 'beam.singularity',
-  order: -19,
-  // Its retarget runs after every pairing's: "a switch keeps nothing and nothing gives the Lock back" (the data
-  // fix: Singularity beats Lock Relay, Rolling Lock and any push in a retarget hook).
-  orders: { retarget: 1000 },
-  hooks: {
-    retarget(ctx, from, _to, why) {
-      const st = LOCKS.get(ctx.tower);
-      if (!st || !leaving(from, why)) return;
-      st.v = 0; st.full = false;
-      ctx.meter('lock', 0);
-      if (ctx.target) ctx.setTag(ctx.target, LOCK, 0, LINGER);
-    },
-  },
-});
-
 /* ---------------------------------------------------------------- what the mastery's own nodes give */
 
-/** Overfocus: "At full Lock, hits deal +{beam.overfocus} damage." The attack's damage (every hit it makes). Not
+/** Hard Lock: "At full Lock, hits deal +{beam.overfocus} damage." The attack's damage (every hit it makes). Not
  *  scaled by lockPower: the text does not say so; lockPower scales what the PAIRING gives. */
 export const overfocus = defineMechanic({
   id: 'beam.overfocus',
@@ -180,7 +161,7 @@ export const lockMark = defineMechanic({
   },
 });
 
-/** Lock Heat: "At full Lock, hits set the target burning for {beam.lockBurn} of the hit's damage over
+/** Lock Burn: "At full Lock, hits set the target burning for {beam.lockBurn} of the hit's damage over
  *  {beam.lockBurnTime}." Each hit's burn stacks (ctx.dot). Hits are pooled per enemy and released as one stack every
  *  HEAT_BUCKET seconds, so a Gatling's 40 hits a second do not need 80 stacks: the total and the duration are the
  *  text's, only the start of each burn is rounded to the bucket. */
@@ -215,4 +196,4 @@ export const lockHeat = defineMechanic<{ list: Heat[]; next: number }>({
   },
 });
 
-export const LOCK_MECHANICS = [lock, splitFocus, singularity, overfocus, lockMark, lockHeat];
+export const LOCK_MECHANICS = [lock, splitFocus, overfocus, lockMark, lockHeat];

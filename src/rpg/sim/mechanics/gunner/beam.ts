@@ -35,8 +35,7 @@ export const fixation = defineMechanic({
  * 70% more" is beam.lockKeep, which the Beam's Lock reads.)
  * Each kill by the tower's attacks banks killLock; when the tower next takes a target (the retarget hook, which
  * runs after the Lock's own switch rule), the bank is pushed onto the Lock and the Lock owner carries on from
- * there. Several kills before the next target add up, to a full Lock at most. With the Beam mastery's Singularity
- * Lens ("no other node gives the Lock back") the bank is dropped.
+ * there. Several kills before the next target add up, to a full Lock at most.
  */
 export const rolling = defineMechanic<{ bank: number }>({
   id: 'gunner+beam.rolling',
@@ -45,7 +44,7 @@ export const rolling = defineMechanic<{ bank: number }>({
     kill(ctx) { ctx.state.bank = Math.min(1, ctx.state.bank + pct(ctx.stat('gunner+beam.killLock'))); },
     retarget(ctx, _from, to) {
       if (!to || ctx.state.bank <= 0) return;
-      if (!ctx.has('beam.singularity')) pushLock(ctx, ctx.state.bank);
+      pushLock(ctx, ctx.state.bank);
       ctx.state.bank = 0;
     },
   },

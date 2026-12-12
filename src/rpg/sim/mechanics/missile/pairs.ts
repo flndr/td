@@ -56,7 +56,7 @@ interface Pending { x: number; y: number; hit: number; at: number }
 /** Double Detonation: "Every impact sets off a second explosion {missile+cannon.delay} later: {cannon.payload} of
  *  the hit to every enemy within {cannon.radius}." The second explosion IS a Cannon mastery explosion: it is made
  *  with the Cannon implementer's cannonExplosion() (../cannon/shared.ts: payload, radius, Shaped Charge), so the
- *  mastery's Concussion (the pair's "stuns enemies for 0.2 s", cannon.concussion), Volatile and Chain Reaction
+ *  mastery's Concussion (the pair's "stuns enemies for 0.2 s", cannon.concussion), Death Explosion and Domino Blasts
  *  answer it by themselves. Readings: the impact of the main missile (not pods and ripples),
  *  wherever it lands, also with no blast of its own (the Seeker keeps the second detonation, as the data says);
  *  "the hit" as for the warhead (the missile's damage at impact); "every enemy" includes the one the missile hit.

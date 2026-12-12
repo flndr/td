@@ -133,5 +133,5 @@ group, five pairings, budgets in range). Remove `stub: true`.
 - `railgun.pierce` (the Railgun's own) is the TOTAL number of enemies one slug hits; `railgun.passes` (the
   Railgun mastery) counts the EXTRA enemies an attack hits after its target. Texts say "hit" for the first and
   "pierce ... more" for the second.
-- The Cannon mastery acts on the explosions it ADDS (Payload, Wide Charges, Concussion, Shaped Charge, Chain
-  Reaction), never on a weapon's own blast; Volatile acts on every enemy the tower kills.
+- The Cannon mastery acts on the explosions it ADDS (Payload, Wide Charges, Concussion, Shaped Charge, Domino
+  Blasts), never on a weapon's own blast; Death Explosion acts on every enemy the tower kills.

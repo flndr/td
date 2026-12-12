@@ -62,7 +62,7 @@ about 15% of the beam's damage over those 10 s, what a discharge is worth on a G
 ## How a pairing uses it (`import { ... } from '../arc/shared'`)
 
 - **Add charge from your own trigger** (a field tick, a blast, an arc): `addCharge(ctx, e, amount)`; one hit's worth
-  is `chargePerHit(ctx)`. Fill at once (Thunderstrike, Overload Rounds): `fillCharge(ctx, e)`. Reaching
+  is `chargePerHit(ctx)`. Fill at once (Thunderstrike, Boosted Rounds): `fillCharge(ctx, e)`. Reaching
   `arc.chargeMax` calls the `full` hooks of your tower with YOUR hook's lineage: `arc.charge` discharges it unless
   that lineage holds `'chain'` (then: next hit, or Runaway Current) or holds `discharge` beyond `arc.cascadeDepth`.
 - **Discharge yourself**: `discharge(ctx, e, { mult, jumps, rangeMul, shieldMult, force })` from any hook. The effects

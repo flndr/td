@@ -4,16 +4,20 @@
 import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals';
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import type { NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
+import type { ElementId, NodeId, Sheet, TowerBuild, WeaponId } from '../contract';
 import { RULES } from '../data';
 import { sheet } from '../model';
 import type { TowerHost } from './host';
 
-/** The tower screen's tabs: the tower page, and the Build screen (lanes, form, second weapon, synergy). */
-export type Tab = 'tower' | 'build';
+/** The tower screen's tabs: the tower page, the Build screen (lanes, form, second weapon, synergy) and the element
+ *  (the eight to choose from, or the chosen element's tree: element.tsx). */
+export type Tab = 'tower' | 'build' | 'element';
 export interface Msg { key: number; text: string; bad: boolean }
-/** A choice sheet on the Build screen: a form (node id), a second weapon (weapon id) or a synergy (node id). */
-export type Choice = { kind: 'form' | 'synergy'; id: NodeId } | { kind: 'second'; id: WeaponId };
+/** A choice sheet on the Build screen: a form (node id), a second weapon (weapon id) or a synergy (node id); on the
+ *  element tab: one element's page, one step of its tree, or the question before changing or removing it. */
+export type Choice =
+  | { kind: 'form' | 'synergy'; id: NodeId } | { kind: 'second'; id: WeaponId }
+  | { kind: 'element'; id: ElementId } | { kind: 'step'; id: NodeId } | { kind: 'elchange' | 'elremove' };
 
 export interface Ui {
   host: TowerHost;
@@ -24,6 +28,8 @@ export interface Ui {
   /** The open choice sheet, or null. */
   choice: Signal<Choice | null>;
   msg: Signal<Msg | null>;
+  /** The element tab shows the eight to change to (the tower keeps its element until another is taken). */
+  changing: Signal<boolean>;
   go(t: Tab): void;
   close(): void;
   say(text: string, bad?: boolean): void;
@@ -31,6 +37,12 @@ export interface Ui {
   buyOne(id: NodeId): boolean;
   train(all: boolean): void;
   pick(w: WeaponId): boolean;
+  /** Takes an element (or changes to it): true when done; a refusal is said on the message line. */
+  pickElement(el: ElementId): boolean;
+  /** Removes the element: true when done. */
+  removeElement(): boolean;
+  /** Why the element cannot be changed or removed now ("Change between waves."), or null. */
+  elementLocked(): string | null;
   reset(): void;
   level(n: number): void;
   dispose(): void;
@@ -42,12 +54,14 @@ export function createUi(host: TowerHost, start: Tab): Ui {
   const tab = signal<Tab>(start);
   const choice = signal<Choice | null>(null);
   const msg = signal<Msg | null>(null);
+  const changing = signal(false);
   let key = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ui: Ui = {
-    host, build, sheet: sh, tab, choice, msg,
+    host, build, sheet: sh, tab, choice, msg, changing,
     go(t) {
       choice.value = null;
+      changing.value = false;
       tab.value = t;
     },
     close() {
@@ -80,6 +94,30 @@ export function createUi(host: TowerHost, start: Tab): Ui {
       if (why) { ui.say(why, true); return false; }
       choice.value = null;
       return true;
+    },
+    pickElement(el) {
+      if (!host.element) { ui.say('Elements are not available here.', true); return false; }
+      const had = build.value.element ?? null;
+      const why = host.element.pick(el);
+      if (why) { ui.say(why, true); return false; }
+      choice.value = null;
+      changing.value = false;
+      const name = sh.value.element?.def.name ?? el;
+      ui.say(had ? `Changed to ${name}: its points are back to spend.` : `${name} taken.`);
+      return true;
+    },
+    removeElement() {
+      if (!host.element) return false;
+      const name = sh.value.element?.def.name ?? 'The element';
+      const why = host.element.pick(null);
+      if (why) { ui.say(why, true); return false; }
+      choice.value = null;
+      changing.value = false;
+      ui.say(`${name} removed: its points wait for the next element.`);
+      return true;
+    },
+    elementLocked() {
+      return host.element?.changeBlocked() ?? null;
     },
     reset() {
       if (!host.reset) return;

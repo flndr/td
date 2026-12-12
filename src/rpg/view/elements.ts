@@ -76,9 +76,11 @@ function loadMarks(): void {
 /* ------------------------------------------------------------------ pooled event effects */
 
 const E_EXPL = 1, E_SPREAD = 2, E_CHAIN = 3, E_PULL = 4, E_FREEZE = 5, E_ZONE = 6, E_TRIG = 7;
-/** New effects accepted per frame, by type (the fight sends up to 96 element events a tick; the rest is dropped). */
-const INTAKE = [0, 10, 20, 20, 6, 14, 8, 14];
-const MAX_EFX = 200;
+/** New effects accepted per frame, by type (the fight sends up to 96 element events a tick; the rest is dropped
+ *  quietly), and how many of each type may be alive at once (over it, the oldest of that type gives way). */
+const INTAKE = [0, 3, 5, 4, 2, 3, 2, 3];
+const LIVE = [0, 10, 26, 18, 6, 12, 8, 12];
+const MAX_EFX = 160;
 
 class EFx {
   type = 0; k = 0; t0 = 0; life = 0;
@@ -104,6 +106,7 @@ export class ElementLayer {
   private act: EFx[] = [];
   private free: EFx[] = [];
   private intake = new Int16Array(8);
+  private live = new Int16Array(8);
   private seedN = 7;
   // meter lines, bucketed by element: x, y, width, fill
   private static readonly CAP = 512;
@@ -139,12 +142,16 @@ export class ElementLayer {
     }
   }
 
+  /** Detail of per-enemy effects this frame: lvl, one lower in a big crowd (more than 150 alive). */
+  elvl = 2;
+
   setQuality(q: EffectsQuality): void { this.quality = q; }
 
   /** Once a frame before drawing: detail level, per-frame intake and counters. */
   begin(): void {
     const base = this.quality === 'reduced' || this.v.low ? 0 : 2;
     this.lvl = Math.max(0, base - this.thin);
+    this.elvl = this.v.crowd > 150 ? Math.min(1, this.lvl) : this.lvl;
     this.intake.fill(0);
     this.frozenN = 0;
     this.sweep();
@@ -198,6 +205,7 @@ export class ElementLayer {
       case 'elementExplosion': {
         if (!this.take(E_EXPL)) return;
         const r = Math.max(0.35, ev.r || 0.8);
+        if ((k === EL_FIRE && v.fx.counts[FX_BLAST] > 10) || (k === EL_ELECTRICITY && v.fx.counts[FX_DISCHARGE] > 6)) return;
         if (k === EL_FIRE) {
           // a fire blast: the fireball, a scorch, embers thrown up
           const it = v.fx.add(FX_BLAST, now, 0.6, ev.x, ev.y, 0, tint); it.r = r;
@@ -250,7 +258,7 @@ export class ElementLayer {
         const e = ev.enemy >= 0 ? v.enemyById.get(ev.enemy) : undefined;
         const h = e ? v.hitH(e) : 0.25;
         this.add(E_FREEZE, k, 0.5, e ? e.x : ev.x, e ? e.y : ev.y, h);
-        if (lvl > 0) v.sparks(lvl === 2 ? 6 : 3, ELEMENT_TINT[EL_FROST], ev.x, ev.y, h, 2.2, 0, Math.PI, 0.3);
+        if (this.elvl > 1) v.sparks(lvl === 2 ? 6 : 3, ELEMENT_TINT[EL_FROST], ev.x, ev.y, h, 2.2, 0, Math.PI, 0.3);
         return;
       }
       case 'elementZone': {
@@ -278,15 +286,22 @@ export class ElementLayer {
   }
 
   private take(type: number): boolean {
-    const cap = this.lvl === 2 ? INTAKE[type] : Math.max(2, INTAKE[type] >> 1);
+    const cap = this.lvl === 2 ? INTAKE[type] : Math.max(1, INTAKE[type] >> 1);
     if (this.intake[type] >= cap) return false;
     this.intake[type]++;
     return true;
   }
 
   private add(type: number, k: number, life: number, x: number, y: number, z: number): EFx {
-    let it = this.free.pop();
-    if (!it) it = this.act.shift()!; // over the cap: the oldest goes, quietly
+    const cap = this.lvl === 2 ? LIVE[type] : Math.max(2, LIVE[type] >> 1);
+    let it: EFx | undefined;
+    if (this.live[type] >= cap) {
+      // the oldest of this type gives way (no reordering: it is taken out and pushed again as the newest)
+      const a = this.act;
+      for (let i = 0; i < a.length; i++) if (a[i].type === type) { it = a[i]; a.copyWithin(i, i + 1); a.length--; break; }
+    } else this.live[type]++;
+    if (!it) it = this.free.pop();
+    if (!it) { it = this.act.shift()!; this.live[it.type]--; this.live[type]++; } // the pool is out: the oldest goes
     it.type = type; it.k = k; it.t0 = this.v.now; it.life = life;
     it.x = it.x1 = x; it.y = it.y1 = y; it.z = it.z1 = z; it.r = 0;
     it.seed = (this.seedN = (this.seedN * 16807) % 2147483647) % 100000;
@@ -299,7 +314,7 @@ export class ElementLayer {
     let j = 0;
     for (let i = 0; i < a.length; i++) {
       const it = a[i];
-      if (now - it.t0 >= it.life) this.free.push(it); else a[j++] = it;
+      if (now - it.t0 >= it.life) { this.free.push(it); this.live[it.type]--; } else a[j++] = it;
     }
     a.length = j;
   }
@@ -334,7 +349,10 @@ export class ElementLayer {
     const v = this.v, S = v.S, F = v.fight, CAP = ElementLayer.CAP;
     const ln = this.ln; ln.fill(0);
     const bh = Math.max(2, Math.round(S * 0.042));
-    const lh = Math.max(2, Math.round(S * 0.03));
+    // in a crowd the lines are thinner and shorter and lose their dark slot, so hundreds never read as a block
+    const crowd = v.crowd > 40;
+    const lh = crowd ? Math.max(2, Math.round(S * 0.024)) : Math.max(2, Math.round(S * 0.03));
+    const wk = crowd ? 0.75 : 1;
     const es = F.enemies;
     let any = 0;
     for (let i = 0; i < es.length; i++) {
@@ -345,7 +363,7 @@ export class ElementLayer {
       const n = ln[k];
       if (n >= CAP) continue;
       const boss = e.rank === 'boss', champ = e.rank === 'champion';
-      const w = Math.round(S * (boss ? 1.3 : champ ? 0.9 : e.rank === 'elite' ? 0.6 : 0.48));
+      const w = Math.round(S * (boss ? 1.3 : champ ? 0.9 : e.rank === 'elite' ? 0.6 : 0.48 * wk));
       const h = boss ? bh + 3 : champ ? bh + 1 : bh;
       const X = v.ox + e.x * S, Y = v.oy + e.y * S;
       const y0 = Math.round(Y - v.hitH(e) * 2 * S - S * 0.14 - h);
@@ -357,7 +375,8 @@ export class ElementLayer {
       // backing: a dark slot the length of the bar, so a short line still reads as "part full"
       g.globalAlpha = 0.85; g.fillStyle = '#05080E';
       g.beginPath();
-      for (let k = 0; k < N_EL; k++) for (let n = 0; n < ln[k]; n++) { const j = k * CAP + n; g.rect(this.lx[j] - 1, this.ly[j] - 1, this.lw[j] + 2, lh + 2); }
+      if (crowd) { for (let k = 0; k < N_EL; k++) for (let n = 0; n < ln[k]; n++) { const j = k * CAP + n; g.rect(this.lx[j] - 1, this.ly[j] - 1, Math.max(1, Math.round(this.lw[j] * this.lf[j])) + 2, lh + 2); } }
+      else for (let k = 0; k < N_EL; k++) for (let n = 0; n < ln[k]; n++) { const j = k * CAP + n; g.rect(this.lx[j] - 1, this.ly[j] - 1, this.lw[j] + 2, lh + 2); }
       g.fill();
       g.globalAlpha = 1;
       for (let k = 0; k < N_EL; k++) {
@@ -448,7 +467,8 @@ export class ElementLayer {
   frozen(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number, white: PF | null): void {
     const v = this.v, S = v.S;
     if (white) { g.globalAlpha = 0.55; blit(g, white, X, Y); g.globalAlpha = 1; }
-    if (this.frozenN++ >= (this.lvl === 2 ? 90 : 40)) return;
+    if (this.frozenN++ >= (this.elvl === 2 ? 90 : this.elvl === 1 ? 40 : 16)) return;
+    const rich = this.elvl === 2;
     const H = v.hitH(e) * 2 * S;
     const R = Math.max(0.2, e.r * 1.15) * S * v.unitGrow(e.kind);
     const s = e.id * 7.3;
@@ -464,7 +484,8 @@ export class ElementLayer {
     g.lineTo(X + R * 0.9 * p6, Y + R * 0.18);
     g.closePath();
     g.globalAlpha = 0.28; g.fillStyle = ICE_FILL; g.fill();
-    g.globalAlpha = 0.95; g.strokeStyle = ICE; g.lineWidth = Math.max(1.2, S * 0.022); g.stroke();
+    g.globalAlpha = rich ? 0.95 : 0.7; g.strokeStyle = ICE; g.lineWidth = Math.max(1.2, S * (rich ? 0.022 : 0.016)); g.stroke();
+    if (!rich) { g.globalAlpha = 1; return; }
     // facets
     g.globalAlpha = 0.6; g.lineWidth = Math.max(1, S * 0.012);
     g.beginPath();
@@ -481,7 +502,7 @@ export class ElementLayer {
     g.fill();
     // a glint that wanders over the ice
     const gl = (v.now * 0.7 + hash(s)) % 1;
-    if (this.lvl > 0 && gl < 0.25) {
+    if (gl < 0.25) {
       const gx = X - R * 0.6 + gl * 4 * R * 1.2, gy = Y - H * (0.9 - gl * 2);
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = 1 - gl * 4;
       put(g, v.sp!.flare, gx, gy, S * 0.12);
@@ -493,7 +514,7 @@ export class ElementLayer {
   /** Streaks from pulled enemies toward the anchor of their pull (over the units). */
   drawPulled(g: CanvasRenderingContext2D): void {
     const v = this.v, S = v.S, es = v.fight.enemies;
-    const cap = this.lvl === 2 ? 90 : this.lvl === 1 ? 50 : 24;
+    const cap = this.lvl === 2 ? (v.crowd > 120 ? 40 : 90) : this.lvl === 1 ? 30 : 16;
     let col = -1;
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
@@ -522,10 +543,10 @@ export class ElementLayer {
       }
       if (!n) break;
       const t = ELEMENT_TINT[col < 0 ? EL_GRAVITY : col];
-      if (pass === 0) { g.globalAlpha = 0.55; g.strokeStyle = t.main; g.lineWidth = Math.max(2, S * 0.035); }
-      else { g.globalAlpha = 0.9; g.strokeStyle = t.core; g.lineWidth = Math.max(1, S * 0.012); }
+      if (pass === 0) { g.globalAlpha = 0.6; g.strokeStyle = t.main; g.lineWidth = Math.max(2, S * 0.03); }
+      else { g.globalAlpha = 0.8; g.strokeStyle = t.core; g.lineWidth = Math.max(1, S * 0.01); }
       g.stroke();
-      if (this.lvl === 0) break;
+      if (this.elvl < 2) break;
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
@@ -1112,7 +1133,7 @@ export class ElementLayer {
       if (j === 0) { gput(g, v, v.sp!.glow[t.g], X, Y, S * 0.2); this.glyph(g, it.k, X, Y, S * 0.06, fa); }
       else { g.fillStyle = t.main; g.beginPath(); g.arc(X, Y, S * 0.035 * (1 - j / (trail + 1)), 0, TAU); g.fill(); }
     }
-    if (q > 0.75) {
+    if (q > 0.75 && this.elvl === 2) {
       // arrival: a small ring at the one it reached
       const r = (q - 0.75) / 0.25;
       const X = v.ox + it.x1 * S, Y = v.oy + (it.y1 - it.z1) * S;
@@ -1179,9 +1200,9 @@ export class ElementLayer {
   private freeze(g: CanvasRenderingContext2D, it: EFx, q: number): void {
     const v = this.v, S = v.S, t = ELEMENT_TINT[EL_FROST];
     const X = v.ox + it.x * S, Yg = v.oy + it.y * S, Y = Yg - it.z * S;
-    const f = 1 - q, rr = S * (0.15 + 0.35 * easeOut(q));
+    const f = 1 - q, rr = S * (0.15 + 0.35 * easeOut(q)) * (this.elvl === 2 ? 1 : 0.7);
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = 0.8 * f; gput(g, v, v.sp!.glow[t.g], X, Y, S * 0.35 * (1 - q * 0.5));
+    if (this.elvl === 2) { g.globalAlpha = 0.8 * f; gput(g, v, v.sp!.glow[t.g], X, Y, S * 0.35 * (1 - q * 0.5)); }
     g.globalAlpha = f; g.strokeStyle = ICE; g.lineWidth = Math.max(1.2, S * 0.025);
     g.beginPath();
     for (let i = 0; i < 6; i++) {
@@ -1212,12 +1233,15 @@ export class ElementLayer {
   private flare(g: CanvasRenderingContext2D, it: EFx, q: number): void {
     const v = this.v, S = v.S, t = ELEMENT_TINT[it.k];
     const X = v.ox + it.x * S, Y = v.oy + (it.y - it.z) * S;
+    const sz = this.elvl === 2 ? 1 : 0.6;
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = 1 - q; gput(g, v, v.sp!.glow[t.g], X, Y, S * 0.45 * (0.6 + 0.6 * q));
-    g.globalAlpha = (1 - q) * (1 - q);
-    g.save(); g.translate(X, Y); g.rotate(it.seed * 0.01 + q);
-    put(g, v.sp!.flare, 0, 0, S * 0.5 * (0.8 + 0.5 * q));
-    g.restore();
+    g.globalAlpha = 1 - q; gput(g, v, v.sp!.glow[t.g], X, Y, S * 0.45 * sz * (0.6 + 0.6 * q));
+    if (this.elvl === 2) {
+      g.globalAlpha = (1 - q) * (1 - q);
+      g.save(); g.translate(X, Y); g.rotate(it.seed * 0.01 + q);
+      put(g, v.sp!.flare, 0, 0, S * 0.5 * (0.8 + 0.5 * q));
+      g.restore();
+    }
     this.glyph(g, it.k, X, Y - S * 0.45 * easeOut(q), S * 0.07, 1 - q);
     g.globalCompositeOperation = 'source-over';
   }

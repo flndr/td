@@ -264,9 +264,10 @@ export function elementScenes(H: ElHelpers): ElScene[] {
       if (plain) return;
       renewZones(f, inj, 5);
       const es = f.enemies;
-      // a stream of events every tick, about 30 a tick on average (the fight sends at most 96)
-      for (let j = 0; j < Math.round(30 * dt * 60); j++) {
-        const a = es[Math.floor(Math.random() * es.length)], b = es[Math.floor(Math.random() * es.length)];
+      // a stream of events every tick: 8 a tick (&evr=30 for a storm; the fight sends at most 96, most are dropped)
+      const rate = Number(H.params.get('evr') ?? 8);
+      for (let j = 0; j < Math.round(rate * dt * 60); j++) {
+        const ia = Math.floor(Math.random() * es.length), a = es[ia], b = es[Math.min(es.length - 1, ia + 1 + Math.floor(Math.random() * 6))];
         if (!a.alive || !b.alive) continue;
         const k = Math.floor(Math.random() * 8);
         const kind = [1, 1, 1, 2, 2, 6, 6, 0, 4, 3, 5][Math.floor(Math.random() * 11)];

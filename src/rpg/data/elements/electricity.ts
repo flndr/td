@@ -40,11 +40,11 @@ const STATS: StatDef[] = [
   { id: 'electricity.cascades', label: 'Generations of cascading jolts', base: 3, min: 1, max: 4, integer: true, conditional: true },
   { id: 'electricity.cascadeJumps', label: 'More enemies a cascading jolt reaches', base: 1, min: 0, integer: true, conditional: true },
   // Overload
-  { id: 'electricity.blastDamage', label: 'Blast damage per point of Voltage used, shared', unit: '%', digits: 2, base: 0.4, min: 0, conditional: true },
+  { id: 'electricity.blastDamage', label: 'Blast damage per point of Voltage used, shared', unit: '%', digits: 2, base: 0.35, min: 0, conditional: true },
   { id: 'electricity.blastRadius', label: 'Blast radius', digits: 1, base: 4, min: 0, conditional: true },
   { id: 'electricity.blastTargets', label: 'Enemies a blast hits', base: 3, min: 1, integer: true, conditional: true },
   { id: 'electricity.blastGuard', label: 'Blasts of one enemy at most every', unit: 's', digits: 1, base: 1.5, min: 0.25, lowerIsBetter: true, conditional: true },
-  { id: 'electricity.overloadBonus', label: 'Blast damage with Critical Overload', unit: 'x', digits: 2, base: 1.5, min: 1, conditional: true },
+  { id: 'electricity.overloadBonus', label: 'Blast damage with Critical Overload', unit: 'x', digits: 2, base: 1.3, min: 1, conditional: true },
   { id: 'electricity.collapseDamage', label: 'Shield collapse blast, of the shield that collapsed', unit: '%', base: 5, min: 0, conditional: true },
   { id: 'electricity.collapseCap', label: 'Shield collapse blast at most', unit: '%', base: 50, min: 0, conditional: true },
   { id: 'electricity.collapseVoltage', label: 'Voltage a shield collapse blast gives', base: 25, min: 0, conditional: true },
@@ -122,7 +122,7 @@ const NODES = [
     { kind: 'mechanic', name: 'Critical Voltage', glyph: 'blast', grants: ['electricity.critical'], ranks: [{ text: 'Enemies blast at full Voltage, hurting those around them' }] },
     { kind: 'enhancement', name: 'Shield Overload', glyph: 'shield', ranks: ranks(3, (r) => ({ text: `Against shields +${round2(0.15 * r)}x, shield jolts +${5 * r}%`, mods: [{ stat: 'electricity.shieldMult', op: 'add', value: round2(0.15 * r) }, { stat: 'electricity.shieldJolt', op: 'add', value: 5 * r }] })) },
     { kind: 'enhancement', name: 'Wider Jolts', glyph: 'radius', ranks: ranks(3, (r) => ({ text: `Blast radius +${r}, blast damage +${15 * r}%`, mods: [{ stat: 'electricity.blastRadius', op: 'add', value: r }, { stat: 'electricity.blastDamage', op: 'pct', value: 15 * r }] })) },
-    { kind: 'keystone', name: 'Critical Overload', glyph: 'star', grants: ['electricity.criticalOverload'], ranks: [{ text: 'Blasts deal x1.5 and collapsing shields blast too' }] },
+    { kind: 'keystone', name: 'Critical Overload', glyph: 'star', grants: ['electricity.criticalOverload'], ranks: [{ text: 'Blasts deal x1.3 and collapsing shields blast too' }] },
   ]),
   ...branch('electricity', 'static-field', 2, [
     { kind: 'attribute', name: 'Residual Voltage', glyph: 'duration', ranks: ranks(3, (r) => ({ text: `Voltage lasts +${r} s`, mods: [{ stat: 'electricity.seconds', op: 'add', value: r }] })) },

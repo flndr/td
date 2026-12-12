@@ -14,6 +14,12 @@ export const MAX_ABILITIES = 6;
 /** Repairs remembered per enemy for the one cap (the last second's). */
 export const REP_SLOTS = 16;
 export const AB_STATE = 4;
+// scratch of setAbilities (keep): the old slots' ids, rhythms and state
+const OLD_ID: string[] = [];
+const OLD_NEXT = new Float64Array(8);
+const OLD_S = new Float64Array(8 * 4);
+const OLD_USED = new Uint8Array(8);
+const KEPT = new Uint8Array(8);
 /** Sideways places of offspring, as shares of the lane's free width (deterministic). */
 const SPREAD = [0, 0.5, -0.5, 0.25, -0.25, 0.75, -0.75, 0.1, -0.1, 0.6, -0.6, 0.35];
 
@@ -83,7 +89,14 @@ export class EnemyRuntime {
   impl(id: string): EnemyAbilityImpl<any> | null { return this.impls.get(id) ?? null; }
 
   /** Sets e's ability slots from a list (archetype, modifiers, boss phase) and runs their spawn hooks. */
-  setAbilities(e: REnemy, list: readonly AbilitySpec[], fresh: boolean): void {
+  setAbilities(e: REnemy, list: readonly AbilitySpec[], fresh: boolean, keep = false): void {
+    // keep (a boss's phase change): an ability present before and after keeps its state and its rhythm
+    const oldN = keep ? e.abN : 0;
+    for (let k = 0; k < oldN; k++) {
+      OLD_ID[k] = e.abSpec[k]!.id; OLD_NEXT[k] = e.abNext[k];
+      for (let j = 0; j < AB_STATE; j++) OLD_S[k * AB_STATE + j] = e.abS[k * AB_STATE + j];
+      OLD_USED[k] = 0;
+    }
     let n = 0;
     for (const p of list) {
       const impl = this.impls.get(p.id);
@@ -91,10 +104,18 @@ export class EnemyRuntime {
       if (n >= MAX_ABILITIES) { this.host.drop('abilities'); break; }
       if (e.child && (p.id === 'onDeath' || p.id === 'lay')) { this.counts.refused++; continue; }   // never from an offspring
       e.abSpec[n] = p; e.abImpl[n] = impl;
-      for (let k = 0; k < AB_STATE; k++) e.abS[n * AB_STATE + k] = 0;
-      const every = impl.every ? impl.every(p) : 0;
-      const first = impl.first ? impl.first(p) : every * (0.5 + 0.5 * this.host.random());
-      e.abNext[n] = every > 0 ? this.host.time + first : Infinity;
+      let was = -1;
+      for (let k = 0; k < oldN; k++) if (!OLD_USED[k] && OLD_ID[k] === p.id) { was = k; OLD_USED[k] = 1; break; }
+      KEPT[n] = was >= 0 ? 1 : 0;
+      if (was >= 0) {
+        for (let k = 0; k < AB_STATE; k++) e.abS[n * AB_STATE + k] = OLD_S[was * AB_STATE + k];
+        e.abNext[n] = OLD_NEXT[was];
+      } else {
+        for (let k = 0; k < AB_STATE; k++) e.abS[n * AB_STATE + k] = 0;
+        const every = impl.every ? impl.every(p) : 0;
+        const first = impl.first ? impl.first(p) : every * (0.5 + 0.5 * this.host.random());
+        e.abNext[n] = every > 0 ? this.host.time + first : Infinity;
+      }
       n++;
     }
     for (let k = n; k < e.abN; k++) { e.abSpec[k] = null; e.abImpl[k] = null; }
@@ -102,7 +123,7 @@ export class EnemyRuntime {
     let give = 0, rad = 0;
     for (let k = 0; k < n; k++) { const g = e.abImpl[k]!.gives?.(e.abSpec[k]!); if (g && g.share > give) { give = g.share; rad = g.radius; } }
     e.protGive = give; e.protRadius = rad;
-    if (fresh) for (let k = 0; k < n; k++) { const f = e.abImpl[k]!.spawn; if (f) { this.ctx.dt = 0; f(this.ctx, e, e.abSpec[k]!, this.slot(e, k)); } }
+    if (fresh) for (let k = 0; k < n; k++) { const f = e.abImpl[k]!.spawn; if (f && !KEPT[k]) { this.ctx.dt = 0; f(this.ctx, e, e.abSpec[k]!, this.slot(e, k)); } }
   }
 
   private slot(e: REnemy, k: number): Float64Array { return e.abS.subarray(k * AB_STATE, k * AB_STATE + AB_STATE); }
@@ -209,7 +230,8 @@ export class EnemyRuntime {
 
   /** Protection: the strongest counts, at most PROTECT_CAP, never on the giver itself. */
   protect(giver: REnemy, e: REnemy, share: number, seconds: number): void {
-    if (giver === e || !e.alive || !(share > 0)) return;
+    // never on the giver itself, and never on a boss (a boss's damage taken is its own: phases, takes)
+    if (giver === e || !e.alive || !(share > 0) || e.family === 'boss') return;
     const s = Math.min(PROTECT_CAP, share);
     const time = this.host.time;
     if (e.protUntil <= time || s >= e.protGets) {

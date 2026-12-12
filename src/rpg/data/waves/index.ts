@@ -74,7 +74,6 @@ export interface WaveModifier {
 }
 
 export const MODIFIER_IDS: readonly ModifierId[] = MODIFIERS_ALL;
-const SPAWNERS: readonly ArchetypeId[] = ['splitter', 'carrier', 'broodmother'];
 export const MODIFIERS: Readonly<Record<ModifierId, WaveModifier>> = {
   reinforced:   { id: 'reinforced', name: 'Reinforced', group: 'durability', effect: 'Health +60%.', threatMult: 1.5, add: 0, notOn: notOnOf('reinforced'), debut: 19, key: 'HEALTH' },
   hardened:     { id: 'hardened', name: 'Hardened', group: 'durability', effect: "Armour one step up: every hit loses 2 bullets' worth more, but keeps a quarter.", threatMult: 1.5, add: 0, notOn: notOnOf('hardened'), debut: 52, key: 'ARMOUR' },

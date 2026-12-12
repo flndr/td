@@ -1276,7 +1276,7 @@ class Fight implements FightTest {
     const def = e.edef as BossDef;
     const ph = def.phases[k];
     this.applyPhase(e, ph, true);
-    if (!def.stub) this.rt.setAbilities(e, [...compose(def, e.tier, e.mods).abilities, ...(ph.abilities ?? [])], true);
+    if (!def.stub) this.rt.setAbilities(e, [...compose(def, e.tier, e.mods).abilities, ...(ph.abilities ?? [])], true, true);
     e.staggerUntil = this.time + def.stagger;
     e.nextPhaseAt = def.phases[k + 1]?.at ?? 0;
     const ev = this.emit('phase', e.x, e.y);
@@ -1394,6 +1394,7 @@ class Fight implements FightTest {
     if (e.hidden) s |= ST_HIDDEN;
     if (time < e.warnUntil) s |= ST_WARN;
     if (e.protGets > 0 && time < e.protUntil) s |= ST_PROTECTED; else e.protectFrom = -1;
+    if (e.bossMul < 1) s |= ST_PROTECTED;   // a boss guarded by its module (the Overlord: half damage)
     if (time - e.repairedAt < 0.5) s |= ST_REPAIRING; else e.repairRate = 0;
     if (time < e.staggerUntil) s |= ST_STAGGERED | ST_WARN;
     // the screens' numbers (EnemyView): repair a second, cloak, offspring left

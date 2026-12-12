@@ -369,7 +369,7 @@ export function Board(): JSX.Element {
     if (wasPinch || !d || d.id !== e.pointerId || d.pan) return;
     // only a press that began on the board counts (a tap that closed a sheet began on the sheet)
     if (d.slid || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 700) return;
-    tap(e.clientX, e.clientY, e.pointerType === 'mouse');
+    tap(e.clientX, e.clientY, e.pointerType === 'mouse', e.timeStamp);
   };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
@@ -439,7 +439,9 @@ export function confirmGhost(): void {
   }
 }
 
-function tap(x: number, y: number, mouse: boolean): void {
+/** `when` is the touch's own time stamp: a double tap is judged by when the fingers lifted, not by when a busy
+ *  frame got round to handling them. */
+function tap(x: number, y: number, mouse: boolean, when = performance.now()): void {
   const r = run, v = boardView;
   if (!r || !v || r.fight.over || screensOpen.value) return;
   const m = mode.value;
@@ -475,7 +477,7 @@ function tap(x: number, y: number, mouse: boolean): void {
     }
     if (selectedEnemy.value !== null) dropEnemy();
     // empty ground: a second tap within a moment, near the first, zooms in there (or back out to the whole board)
-    const now = performance.now(), lt = lastTap;
+    const now = when, lt = lastTap;
     if (lt && now - lt.t < 350 && Math.hypot(x - lt.x, y - lt.y) < 36 && v.zoomAt && !zoomBlocked()) {
       lastTap = null;
       if ((v.zoom?.() ?? 1) > 1.01) v.resetZoom?.(true); else v.zoomAt(x, y, TAP_ZOOM, true);

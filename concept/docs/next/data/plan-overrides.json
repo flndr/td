@@ -1,36 +1,100 @@
 {
-  "archetypes": {
-    "juggernaut": { "armourWord": "None", "special": "Eight Grunts of health and no armour at all; slow. A wall of plain health." },
-    "bulwark": { "special": "Heavy plating: every hit loses a fixed bite worth 8 standard bullets, but always keeps at least a quarter of itself." },
-    "sentinel": { "special": "An energy shield as big as its health; it comes back 1 s after the last hit, half of it a second." },
-    "phantom": { "special": "Visible 3 s (the last 0.6 s as a warning), hidden 2 s, the whole group in one rhythm. Nothing aims at a hidden Phantom; blasts, fire, pools and shots already flying still hit." },
-    "splitter": { "special": "Breaks into 3 young (30% of a Grunt's health each, slower than a Grunt) at and behind the place it dies." },
-    "carrier": { "special": "Releases 10 young (10% of a Grunt's health each, slow) at and behind the place it dies." },
-    "broodmother": { "special": "Lays 2 young behind itself every 4 s, 12 at most; stops when it dies." },
-    "medic": { "special": "Every second repairs the 4 most hurt enemies within 1.5 tiles by 10% of their health; never itself, never a boss." },
-    "guardian": { "special": "Enemies within 1.5 tiles take 30% less damage (not the Guardian itself; two Guardians do not add up). Plated and shielded itself." }
+ "archetypes": {
+  "juggernaut": {
+   "armourWord": "None",
+   "special": "Eight Grunts of health and no armour at all; slow. A wall of plain health."
   },
-  "recompute": ["juggernaut", "phantom", "splitter", "carrier", "broodmother", "medic", "guardian"],
-  "weapons": {
-    "cannon": { "identity": "Slow lobbed shells that burst on a crowd and land where the enemy will be.", "feel": ["one deep boom a second and a bit, numbers twice today's", "shells in the air: a runner or a turn can slip out of the blast", "a blast aimed at a Grunt also catches the hidden Phantom beside it"] },
-    "beam": { "rateLabel": "Armour counts a second", "damageLabel": "Damage a second, cold" }
+  "bulwark": {
+   "special": "Heavy plating: every hit loses a fixed bite worth 8 standard bullets, but always keeps at least a quarter of itself."
   },
-  "modifiers": {
-    "hardened": "Armour one step up: every hit loses 2 standard bullets' worth more (a hit still always keeps a quarter of itself).",
-    "energized": "An energy shield of 50% of its health that comes back 1 s after the last hit, like every shield.",
-    "resistant": "Status effects on it last half as long.",
-    "volatile": "On death releases 3 slow young (20% of a Grunt's health each) at or behind it."
+  "sentinel": {
+   "special": "An energy shield as big as its health; it comes back 1 s after the last hit, half of it a second."
   },
-  "tiers": {
-    "enhanced": "one modifier; a thin light outline and the modifier's mark",
-    "elite": "two modifiers; 20% larger, a bright double outline",
-    "champion": "three modifiers, half as much health again; 35% larger, a crown mark, its own health bar at the top of the screen"
+  "phantom": {
+   "special": "Visible 3 s (the last 0.6 s as a warning), hidden 2 s, the whole group in one rhythm. Nothing aims at a hidden Phantom; blasts, fire, pools and shots already flying still hit."
   },
-  "bosses": {
-    "harvester": { "phases": ["One phase: light armour, health by its wave. From wave 50 it carries modifiers (Enhanced at 50, Elite at 70, Champion at 90)."] },
-    "leviathan": { "phases": ["Three plates (each 12% of its health): heavy armour.", "Two plates: medium armour.", "One plate: light armour.", "Bare hull (64% of its health): no armour."] },
-    "hive": { "fight": "A slow living nest. It lays 4 young behind itself every 3 s, 6 below half health, at most 80 in all; it stops the moment it dies.", "asks": "Single-target damage on the Hive and area damage on its young at the same time.", "phases": ["Above half health: 4 young every 3 s.", "Below half health: 6 young every 3 s (the same limit of 80)."] },
-    "overlord": { "fight": "A commander walking inside an honour guard of 4 Elite Guardians and 4 Elite Medics, tied to each by a visible line. Enemies within 2.5 tiles take 30% less damage (never added to a Guardian's); the Overlord itself takes half damage while 3 or more of its guard live." },
-    "colossus": { "fight": "The finale: a giant with three health phases, every one a different defence, each announced by a 2 s stagger in which it stands still (it never becomes invulnerable). It never heals back above a threshold it passed.", "phases": ["100 to 66%: plated, heavy armour.", "66 to 33%: shielded, a shield of 30% of its health that regrows after 2 s without a hit.", "33 to 0%: regenerating, 2% of its health a second, never above the 33% line."] }
+  "splitter": {
+   "special": "Breaks into 3 Fragments (30% of a Grunt's health each, slower than a Grunt) at and behind the place it dies."
+  },
+  "carrier": {
+   "special": "Releases 10 Drones (10% of a Grunt's health each, slow) at and behind the place it dies."
+  },
+  "broodmother": {
+   "special": "Lays 2 Hatchlings behind itself every 4 s, 12 at most; stops when it dies."
+  },
+  "medic": {
+   "special": "Every second repairs the 4 most hurt enemies within 1.5 tiles by 10% of their health; never itself, never a boss."
+  },
+  "guardian": {
+   "special": "Enemies within 1.5 tiles take 30% less damage (not the Guardian itself; two Guardians do not add up). Plated and shielded itself."
   }
+ },
+ "recompute": [
+  "juggernaut",
+  "phantom",
+  "splitter",
+  "carrier",
+  "broodmother",
+  "medic",
+  "guardian"
+ ],
+ "weapons": {
+  "cannon": {
+   "identity": "Slow lobbed shells that burst on a crowd and land where the enemy will be.",
+   "feel": [
+    "one deep boom a second and a bit, numbers twice today's",
+    "shells in the air: a runner or a turn can slip out of the blast",
+    "a blast aimed at a Grunt also catches the hidden Phantom beside it"
+   ]
+  },
+  "beam": {
+   "rateLabel": "Armour counts a second",
+   "damageLabel": "Damage a second, cold"
+  }
+ },
+ "modifiers": {
+  "hardened": "Armour one step up: every hit loses 2 standard bullets' worth more (a hit still always keeps a quarter of itself).",
+  "energized": "An energy shield of 50% of its health that comes back 1 s after the last hit, like every shield.",
+  "resistant": "Status effects on it last half as long.",
+  "volatile": "On death releases 3 slow Sparks (20% of a Grunt's health each) at or behind it."
+ },
+ "tiers": {
+  "enhanced": "one modifier; a thin light outline and the modifier's mark",
+  "elite": "two modifiers; 20% larger, a bright double outline",
+  "champion": "three modifiers, half as much health again; 35% larger, a crown mark, its own health bar at the top of the screen"
+ },
+ "bosses": {
+  "harvester": {
+   "phases": [
+    "One phase: light armour, health by its wave. From wave 50 it carries modifiers (Enhanced at 50, Elite at 70, Champion at 90)."
+   ]
+  },
+  "leviathan": {
+   "phases": [
+    "Three plates (each 12% of its health): heavy armour.",
+    "Two plates: medium armour.",
+    "One plate: light armour.",
+    "Bare hull (64% of its health): no armour."
+   ]
+  },
+  "hive": {
+   "fight": "A slow living nest. It lays 4 Hatchlings behind itself every 3 s, 6 below half health, at most 80 in all; it stops the moment it dies.",
+   "asks": "Single-target damage on the Hive and area damage on its Hatchlings at the same time.",
+   "phases": [
+    "Above half health: 4 Hatchlings every 3 s.",
+    "Below half health: 6 Hatchlings every 3 s (the same limit of 80)."
+   ]
+  },
+  "overlord": {
+   "fight": "A commander walking inside an honour guard of 4 Elite Guardians and 4 Elite Medics, tied to each by a visible line. Enemies within 2.5 tiles take 30% less damage (never added to a Guardian's); the Overlord itself takes half damage while 3 or more of its guard live."
+  },
+  "colossus": {
+   "fight": "The finale: a giant with three health phases, every one a different defence, each announced by a 2 s stagger in which it stands still (it never becomes invulnerable). It never heals back above a threshold it passed.",
+   "phases": [
+    "100 to 66%: plated, heavy armour.",
+    "66 to 33%: shielded, a shield of 30% of its health that regrows after 2 s without a hit.",
+    "33 to 0%: regenerating, 2% of its health a second, never above the 33% line."
+   ]
+  }
+ }
 }

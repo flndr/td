@@ -107,16 +107,31 @@ function enemies(): string {
 const SIGN: Record<string, [string, string]> = { '++': ['pp', 'strong answer'], '+': ['p', 'works'], '~': ['t', 'depends on the build'], '-': ['m', 'weak'], '−': ['m', 'weak'] };
 function matrix(): string {
   const m = combat.matrix ?? {};
-  const differs = new Map<string, any>((combat.differsFromOwner ?? []).map((d: any) => [`${d.enemy}/${d.weapon}`, d]));
-  const rows = archetypes.map((a) => `<tr><th>${mark('archetypes', a.id, 14)}${esc(a.name)}${redo.has(a.id) ? '<sup>*</sup>' : ''}</th>${WEAPONS.map((w) => {
-    const v = String(m[a.id]?.[w] ?? '');
-    const s = SIGN[v] ?? ['n', ''];
-    return `<td class="s-${s[0]}${differs.has(`${a.id}/${w}`) ? ' dif' : ''}" title="${esc(wname[w])} against ${esc(a.name)}: ${s[1]}">${esc(v.replace('-', '−'))}</td>`;
-  }).join('')}</tr>`).join('');
-  const dif = (combat.differsFromOwner ?? []).slice(0, 12).map((d: any) => `<li><b>${esc(wname[d.weapon] ?? d.weapon)} against ${esc(aname(d.enemy))}:</b> your table says ${esc(d.owner)}, the numbers give ${esc(d.computed)}. ${esc(d.why)}</li>`).join('');
-  return `<div class="scroll"><table class="mx"><thead><tr><th></th>${WEAPONS.map((w) => `<th>${esc(wname[w])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
-  <p class="legend"><span><b class="s-pp">++</b>strong answer</span><span><b class="s-p">+</b>works</span><span><b class="s-t">~</b>depends on the build</span><span><b class="s-m">−</b>weak</span><span><b class="dif-l">▢</b>differs from your table</span><span><b class="star">*</b>computed again with the settled numbers</span></p>
-  ${dif ? `<details class="more"><summary>Where the numbers disagree with your table (${(combat.differsFromOwner ?? []).length})</summary><ul class="plain">${dif}</ul></details>` : ''}`;
+  const target: Record<string, string[]> = plan.target ?? {};
+  const COLS: [string, string][] = [['gunner', 'Gunner'], ['cannon', 'Cannon'], ['missile', 'Missile'], ['railgun', 'Railgun'], ['ab', 'Arc + Beam']];
+  const RANK: Record<string, number> = { '-': 0, '~': 1, '+': 2, '++': 3 };
+  const computed = (enemy: string, col: string): string => {
+    if (col !== 'ab') return String(m[enemy]?.[col] ?? '');
+    const a = String(m[enemy]?.arc ?? ''), b = String(m[enemy]?.beam ?? '');
+    return (RANK[a] ?? -1) >= (RANK[b] ?? -1) ? a : b;
+  };
+  let open = 0;
+  const notes: string[] = [];
+  const rows = archetypes.map((a) => {
+    const t = target[a.id] ?? [];
+    return `<tr><th>${mark('archetypes', a.id, 14)}${esc(a.name)}</th>${COLS.map(([c, label], i) => {
+      const want = String(t[i] ?? '');
+      const got = computed(a.id, c);
+      const s = SIGN[want] ?? ['n', ''];
+      const short = (RANK[got] ?? 9) < (RANK[want] ?? 0), over = (RANK[got] ?? 0) > (RANK[want] ?? 9);
+      if (short || over) { open++; notes.push(`<li><b>${esc(label)} against ${esc(a.name)}:</b> your table says ${esc(want.replace('-', '−'))}, the first computation gives ${esc(got.replace('-', '−'))}${redo.has(a.id) ? ' (this row is computed again with the settled numbers first)' : ''}.</li>`); }
+      const who = c === 'ab' && t[5] ? `<small>${esc(t[5])}</small>` : '';
+      return `<td class="s-${s[0]}${short || over ? ' dif' : ''}" title="${esc(label)} against ${esc(a.name)}: ${s[1]}">${esc(want.replace('-', '−'))}${who}</td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  return `<div class="scroll"><table class="mx"><thead><tr><th></th>${COLS.map(([, l]) => `<th>${esc(l)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="legend"><span><b class="s-pp">++</b>strong answer</span><span><b class="s-p">+</b>works</span><span><b class="s-t">~</b>depends on the build</span><span><b class="s-m">−</b>weak</span><span><b class="dif-l">▢</b>not reached yet by the planned numbers (${open} of ${archetypes.length * COLS.length})</span></p>
+  ${notes.length ? `<details class="more"><summary>The ${open} fields still to tune</summary><ul class="plain">${notes.join('')}</ul></details>` : ''}`;
 }
 
 function bar(label: string, now: number, next: number, max: number, unit: string): string {
@@ -220,7 +235,7 @@ function order(): string {
   return ps.map((p, i) => `<li><b>${i + 1}. ${esc(p.name)}</b><span>${esc(Array.isArray(p.does) ? p.does.join('; ') : p.what ?? '')}</span>${p.size ? `<em>${esc(p.size)}</em>` : ''}</li>`).join('');
 }
 function decisions(): string {
-  return (plan.decisions ?? []).map((d: any, i: number) => `<article class="dc"><h4><span>${i + 1}</span>${esc(d.q)}</h4>${d.why ? `<p>${esc(d.why)}</p>` : ''}<ul>${(d.options ?? []).map((o: any) => `<li${o.recommended ? ' class="rec"' : ''}><b>${esc(o.name)}${o.recommended ? ' <em>recommended</em>' : ''}</b><span>${esc(o.what)}</span></li>`).join('')}</ul></article>`).join('');
+  return (plan.decisions ?? []).map((d: any, i: number) => `<article class="dc"><h4><span>${i + 1}</span>${esc(d.q)}</h4>${d.why ? `<p>${esc(d.why)}</p>` : ''}<ul>${(d.options ?? []).map((o: any) => `<li class="${o.chosen ? 'rec' : 'off'}"><b>${o.chosen ? '✓ ' : ''}${esc(o.name)}${o.chosen ? ' <em>your choice</em>' : o.recommended ? ' <em class="was">I had recommended this</em>' : ''}</b>${o.what ? `<span>${esc(o.what)}</span>` : ''}</li>`).join('')}</ul></article>`).join('');
 }
 
 /* ---------- the wave explorer's data: small, inline ---------- */
@@ -299,7 +314,7 @@ details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--cyan
 .mx tbody th{text-align:left;color:var(--text);font-weight:600;white-space:nowrap;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}.mx tbody th .mk{margin-right:4px}
 .mx td{font-weight:700;font-size:15px}
 .s-pp{color:#0b1018;background:var(--good)}.s-p{color:var(--good);background:rgba(111,227,154,.12)}.s-t{color:var(--gold);background:rgba(255,201,64,.1)}.s-m{color:var(--bad);background:rgba(255,138,153,.1)}.s-n{color:var(--muted2)}
-.mx td.dif{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+.mx td.dif{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}.mx td small{display:block;font-size:9px;font-weight:600;letter-spacing:.04em;opacity:.8;line-height:1}
 .legend{font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.legend b{display:inline-block;min-width:26px;text-align:center;border-radius:5px;font-weight:700}
 .dif-l{color:#fff;background:none!important}.star{color:var(--gold)}
 /* weapons */
@@ -383,19 +398,19 @@ sup{color:var(--gold)}
 .dc p{font-size:13.5px}.dc ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:5px}
 .dc li{padding:8px 10px;border-radius:9px;border:1px solid var(--hair);font-size:13.5px;color:var(--muted)}
 .dc li.rec{border-color:rgba(111,227,154,.6);background:rgba(111,227,154,.06)}
-.dc li b{display:block;color:var(--text)}.dc li em{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--good);margin-left:6px}
+.dc li.off{opacity:.55;padding:5px 10px}.dc li.off span{display:none}.dc li em.was{color:var(--gold)}.dc li b{display:block;color:var(--text)}.dc li em{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--good);margin-left:6px}
 @media (min-width:700px){.ens{grid-template-columns:1fr 1fr}.bos{grid-template-columns:1fr 1fr}h1{font-size:34px}}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 </style>
 </head>
 <body>
 ${logo ? `<img class="logo" src="${logo}" alt="BFG" width="900" height="300">` : ''}
-<span class="kick">The next update · the plan</span>
+<span class="kick">The next update · the plan · your answers of 12 December are in</span>
 <h1>${esc(plan.title ?? 'Enemies, waves, elements')}</h1>
 <p>${esc(plan.intro ?? '')}</p>
 <p class="state">${esc(plan.state ?? 'This page is the plan. Nothing here is in the game yet; say what should change and what may be built.')}</p>
 <div class="five">${five}</div>
-<nav class="toc" aria-label="On this page"><a href="#enemies">Enemies</a><a href="#table">Weapons against enemies</a><a href="#weapons">Six weapons</a><a href="#elements">Elements</a><a href="#waves">Waves</a><a href="#bosses">Bosses</a><a href="#phone">On the phone</a><a href="#order">Order of work</a><a href="#settled">Settled</a><a href="#decide">Your decisions</a></nav>
+<nav class="toc" aria-label="On this page"><a href="#enemies">Enemies</a><a href="#table">Weapons against enemies</a><a href="#weapons">Six weapons</a><a href="#elements">Elements</a><a href="#waves">Waves</a><a href="#bosses">Bosses</a><a href="#phone">On the phone</a><a href="#order">Order of work</a><a href="#settled">Settled</a><a href="#decide">What you decided</a></nav>
 
 <h2 id="enemies">Thirteen enemies in five families</h2>
 <p>${esc(plan.enemiesLead ?? '')}</p>
@@ -404,7 +419,7 @@ ${enemies()}
 <div class="defs">${(plan.defences ?? []).map((d: any) => `<div><b>${mark(d.group ?? 'defences', d.id, 16)}${esc(d.name)}</b><span>${esc(d.text)}</span></div>`).join('')}</div>
 <p class="note">${esc(plan.fairness ?? '')}</p>
 
-<h2 id="table">The six weapons against the thirteen enemies</h2>
+<h2 id="table">Your table: the six weapons against the thirteen enemies</h2>
 <p>${esc(plan.tableLead ?? '')}</p>
 ${matrix()}
 
@@ -457,7 +472,7 @@ ${(plan.risks ?? engine.risks ?? []).length ? `<h3>What could go wrong</h3><ul c
 <p>${esc(plan.settledLead ?? '')}</p>
 <div class="scroll"><table class="st"><tbody>${settled()}</tbody></table></div>
 
-<h2 id="decide">Your decisions</h2>
+<h2 id="decide">What you decided</h2>
 <p>${esc(plan.decideLead ?? '')}</p>
 <div class="dcs">${decisions()}</div>
 

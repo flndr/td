@@ -788,6 +788,13 @@ export interface FightTest extends FightApi {
   setLevel(tower: number, level: number): Result<{ tower: TowerView }>;
   /** Runs n ticks. */
   run(ticks: number): void;
+  /** One hit on an enemy outside any tower's attack (tests of the damage pipeline): from `tower` (-1 none), of
+   *  `cause` (default 'attack'), with the hit's own armour ignored and shield multiplier; `beamTicks` makes it a beam
+   *  tick of a beam ticking that many times a second. Returns what it dealt. Offspring of a kill appear at the end of
+   *  the next step. */
+  strike?(enemy: EnemyView, amount: number, o?: { tower?: number; cause?: Cause; armorIgnore?: number; shieldMult?: number; beamTicks?: number }): { dealt: number; killed: boolean };
+  /** Gives an enemy these abilities instead of its own (tests of one ability). */
+  giveAbilities?(enemy: EnemyView, abilities: readonly AbilitySpec[]): void;
 }
 
 export interface FightSave {
@@ -812,6 +819,9 @@ export interface FightSave {
     /** Its element (absent in saves made before the elements, and for a tower without one). */
     element?: ElementId | null;
   }[];
+  /** The campaign was won, and the player chose endless play (absent in older saves: neither). */
+  won?: boolean;
+  endless?: boolean;
 }
 
 export interface FightOptions {
@@ -828,6 +838,9 @@ export interface FightOptions {
   /** Enemy health x this (default 1): an easy mode, and bots that measure the pace (experience is a share of a
    *  wave's health, so the pace does not depend on it). */
   difficulty?: number;
+  /** New towers start on their weapon's default mode (DEFAULT_TARGETING); false: on First (createTestFight's
+   *  default, so hand-made test situations stay as they were). */
+  defaultTargeting?: boolean;
   /** Custom lane as tile-centre waypoints (tests). */
   waypoints?: readonly (readonly [number, number])[];
 }

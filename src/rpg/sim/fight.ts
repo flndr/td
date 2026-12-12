@@ -10,12 +10,13 @@ import { RULES } from '../data/rules';
 import { liveRhythm } from '../model/band';
 import { newBuild, pickSecondary as modelPick, reset as modelReset, buy as modelBuy, offer as modelOffer, pointsFree, secondaryOptions, sheet as modelSheet,
   pickElement as modelPickElement, clearElement as modelClearElement, resetElement as modelResetElement, elementOptions } from '../model';
-import type { AbilitySpec, BossDef, BossId, ElementId, EnemyDef, EnemyId, FamilyId, ModifierId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
-import { ELEMENT_IDS, MODIFIER_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
+import type { AbilitySpec, BossDef, BossId, ElementId, EnemyDef, EnemyId, FamilyId, NodeId, Sheet, TierId, TowerBuild, WeaponId } from '../contract';
+import { ELEMENT_IDS, WEAPON_IDS, elementPointsAt } from '../contract';
 import { ARMOUR_CAP, ENEMIES, TIERS } from '../data/enemies';
-import { AB_STATE, EnemyRuntime, MAX_ABILITIES, statusMul, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
+import { AB_STATE, EnemyRuntime, MAX_ABILITIES, type ChildSpec, type EnemyHost, type REnemy } from './enemies/core/runtime';
 import { compose, modMask } from './enemies/core/compose';
 import { ALL_ABILITIES } from './enemies/core/all';
+import { scoreFor } from './enemies/core/targeting';
 import { campaignWave, type WaveSpec } from './waves/index';
 import { PAIRS, WEAPONS } from '../data';
 import {
@@ -23,7 +24,7 @@ import {
   ST_CHARGED, ST_EXPOSED, ST_LINKED, ST_LOCKED, ST_MARKED, ST_PUSHED, ST_RESISTING, ST_SHIELDED, ST_SHREDDED, ST_SLOWED, ST_STUNNED, ST_BURNING,
   ST_ELEMENT, ST_FROZEN, ST_PULLED, type ElementZoneView,
   ST_HIDDEN, ST_WARN, ST_PROTECTED, ST_REPAIRING, ST_STAGGERED, KIND_TO_ENEMY, DEFAULT_TARGETING, TARGET_MODES,
-  type BossBarView, type CampaignView, type SpawnOpts, type WaveLine, type EnemyAbilityImpl,
+  type BossBarView, type SpawnOpts, type EnemyAbilityImpl,
   type Cause, type ChainEnd, type ChainSpec, type Ctx, type DamageOpts, type Delivery, type EnemyKind, type EnemyRank, type EnemyView,
   type ExplodeOpts, type FieldKind, type FieldView, type FightApi, type FightEvent, type FightEventType, type FightOptions, type FightStats, type FightTest,
   type Foe, type Hit, type Jump, type Landing, type LaneView, type Link, type LinkKind, type LinkSpec, type LinkView, type LaunchSpec,
@@ -37,9 +38,9 @@ import { BOARD_COLS, BOARD_ROWS, Rng, buildLane, unbuildable, type Lane } from '
 import { buildRegistry, tagDefByKey, units } from './registry';
 import { ALL_MECHANICS } from './mechanics';
 import {
-  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, REPAIR_CAP, GATE_REGEN, LEAK, CALL_BONUS, CAPS, ELITE, GATE, HARD_CAP, HEAL, KILL_XP, KINDS, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
+  AREA_WEAPONS, ARMOR_FLOOR, ASSIST, BEAM_PACKET, CAMPAIGN, GRUNT_SPEED, OFFSPRING, REJUDGE, SHIELD_MULT, WINDUP_PAUSE, gruntHp, PROTECT_CAP, REPAIR_CAP, GATE_REGEN, LEAK, CALL_BONUS, CAPS, GATE, HARD_CAP, KILL_XP, LIMITS, MAX_LIVE_CALL, MAX_SPAWNING, SHARED, catchUp,
   MAX_TOWERS, MOVE, PRICE, PROC, RESPEC_COST, ROAD, SELL, SHIELD, SPREAD, START_GOLD, STATUS_RULE, WAVE_GAP, refHit, speedScale, trainRate,
-  xpBetween, type KindDef,
+  xpBetween,
 } from './rules';
 import { ElementCore, type ElementHost, type ElementImpl, type ElemState, type TowerElement } from './elements/core';
 import { ALL_ELEMENTS } from './elements';
@@ -68,8 +69,15 @@ const MAX_TAGS = LIMITS.tagsPerEnemy;
 const ASSIST_SLOTS = 6;
 const MAX_BURNS = 16;
 const DOT_TICKS = 15;         // damage over time ticks every 15 ticks (0.25 s)
-const ALL_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near', 'thickest'];
-const PLAIN_MODES: readonly TargetMode[] = ['first', 'last', 'strong', 'near'];
+/** The nine modes (Crowd = 'thickest' for area weapons only); the eight for the others. */
+const ALL_MODES: readonly TargetMode[] = TARGET_MODES;
+const PLAIN_MODES: readonly TargetMode[] = TARGET_MODES.filter((m) => m !== 'thickest');
+/** A saved or asked mode as the fight takes it ('near' is gone: First), or the weapon's default if not offered. */
+function modeFor(weapon: WeaponId, mode: string | undefined): TargetMode {
+  const m = (mode === 'near' ? 'first' : mode) as TargetMode;
+  const offered = AREA_WEAPONS.includes(weapon) ? ALL_MODES : PLAIN_MODES;
+  return offered.includes(m) ? m : (offered.includes(DEFAULT_TARGETING[weapon]) ? DEFAULT_TARGETING[weapon] : 'first');
+}
 
 const DELIVERY: Record<WeaponId, Delivery> = {
   gunner: 'projectile', cannon: 'shell', missile: 'homing', railgun: 'line', arc: 'bolt', beam: 'beam',
@@ -244,7 +252,7 @@ class Tw implements TowerView {
   pausedUntil = 0;
   // internal
   readonly meterBy: Record<Meter | 'pips', string> = { spin: '', focus: '', lock: '', charge: '', pips: '' };
-  alive = true; dmgXpWave = 0; assistWave = 0; pickAt = 0; foughtRun: WaveRun | null = null;
+  alive = true; idleAt = 0; windUntil = 0; dmgXpWave = 0; assistWave = 0; pickAt = 0; foughtRun: WaveRun | null = null;
   price = 0; training = 0; cd = 0; tgt: En | null = null; hold = false; xpGain = 0; xpShown = 0; xpEvtAt = 0;
   live: Live = { damage: 1, rate: 1, range: 1, crit: 0, critMult: 0, armorIgnore: 0 };
   insts: Inst[] = [];
@@ -507,7 +515,9 @@ class Reader implements EventReader {
 
 export function createFight(opts: FightOptions = {}): FightApi { return new Fight(opts); }
 /** The same fight with the test controls (FightTest). Tests and bots only. */
-export function createTestFight(opts: FightOptions = {}): FightTest { return new Fight(opts); }
+/** Test fights place towers on First (a situation set up by hand); a test of the defaults passes
+ *  `defaultTargeting: true`. The game (createFight) and loads use each weapon's default. */
+export function createTestFight(opts: FightOptions = {}): FightTest { return new Fight({ defaultTargeting: false, ...opts }); }
 /** A fight from a save (FightApi.save): the same seed and state; mechanics and options as given. */
 export function loadFight(save: FightSave, opts: FightOptions = {}): FightApi {
   const f = new Fight({ ...opts, seed: save.seed });
@@ -537,6 +547,7 @@ class Fight implements FightTest {
   private readonly byId = new Map<number, Tw>();
   private seed = 1;
   private difficulty = 1;
+  private defaultTargeting = true;
   /** The enemy framework's runtime (src/rpg/sim/enemies/core/runtime.ts). */
   private readonly rt: EnemyRuntime;
   /** The campaign (CampaignView). */
@@ -606,6 +617,7 @@ class Fight implements FightTest {
     this.noBuild = unbuildable(this.ln, !opts.waypoints);
     this.gold = opts.startGold ?? START_GOLD;
     this.difficulty = opts.difficulty ?? 1;
+    this.defaultTargeting = opts.defaultTargeting ?? true;
     this.reg = buildRegistry(opts.mechanics ?? ALL_MECHANICS);
     this.ctx = new CtxImpl(this);
     this.main = new Reader(this);
@@ -770,7 +782,7 @@ class Fight implements FightTest {
     this.gold -= q.cost;
     const t = new Tw(newBuild(weapon, 1), this);
     t.id = this.nextId++; t.c = c; t.r = r; t.x = c + 0.5; t.y = r + 0.5; t.weapon = weapon;
-    t.price = q.cost; t.spent = q.cost; t.born = this.time;
+    t.price = q.cost; t.spent = q.cost; t.born = this.time; t.targeting = this.defaultTargeting ? modeFor(weapon, undefined) : 'first';
     this.towers.push(t);
     this.byId.set(t.id, t);
     this.takeSheet(t, t.build);
@@ -916,8 +928,9 @@ class Fight implements FightTest {
   setTargeting(id: number, mode: TargetMode): Result {
     const t = this.tw(id);
     if (!t) return this.refuse('tower', 'There is no such tower.');
-    if (!this.modes(id).includes(mode)) return this.refuse('build', `${WEAPONS[t.weapon].name} towers cannot aim at the thickest crowd.`);
-    t.targeting = mode;
+    const m = mode === 'near' ? 'first' : mode;
+    if (!this.modes(id).includes(m)) return this.refuse('build', `${WEAPONS[t.weapon].name} towers cannot aim at the thickest crowd.`);
+    t.targeting = m;
     return { ok: true };
   }
 
@@ -1608,12 +1621,15 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     for (const i of t.hooks.aim) {
       this.ctx.bind(t, i, 0, 0, 1);
       const r = i.impl.hooks.aim!(this.ctx, prev);
-      if (r !== undefined) { next = r && r.alive ? r as En : null; opinion = true; break; }
+      // an aim hook's choice that is hidden is ignored: nothing aims at a hidden enemy (the mode decides)
+      if (r !== undefined && !(r && (r as En).hidden)) { next = r && r.alive ? r as En : null; opinion = true; break; }
     }
     if (!opinion) {
-      const keep = this.inReach(t, prev, range) && (t.hold || (t.targeting === 'thickest' && this.time < t.pickAt));
+      // a valid target is kept between re-judgements (4 a second); hold keeps it until it dies, leaves or hides
+      // (First is judged every tick: it is stable, cheap and the default)
+      const keep = this.inReach(t, prev, range) && !prev!.hidden && (t.hold || (t.targeting !== 'first' && this.time < t.pickAt));
       next = keep ? prev : this.pick(t, range);
-      if (t.targeting === 'thickest' && !keep) t.pickAt = this.time + 0.25;
+      if (!keep) t.pickAt = this.time + REJUDGE;
     }
     if (next !== prev || (t.tgt !== null && !prev)) {
       const why: RetargetReason = t.tgt && !prev ? 'died' : prev && !this.inReach(t, prev, range) ? 'left' : 'switched';
@@ -1628,7 +1644,13 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const ids = run.fought ?? (run.fought = []);
       if (!ids.includes(t.id)) ids.push(t.id);
     }
-    t.activity = 'firing';
+    // wind-up: after a pause (no target for WINDUP_PAUSE s) the first shot waits windUp seconds
+    if (t.idleAt >= 0) {
+      const wu = t.sheet.stats.windUp ?? 0;
+      if (wu > 0 && this.time - t.idleAt >= WINDUP_PAUSE) { t.windUntil = this.time + wu; t.cd = Math.max(t.cd, wu); }
+      t.idleAt = -1;
+    }
+    t.activity = this.time < t.windUntil ? 'charging' : 'firing';
     t.angle = Math.atan2(next.y - t.y, next.x - t.x);
     // 4. fire at the live rate (capped)
     const s = t.sheet.stats;
@@ -1654,35 +1676,30 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
   private idle(t: Tw, dt: number): void {
     t.activity = 'idle';
+    if (t.idleAt < 0) t.idleAt = this.time;
     t.cd = Math.max(0, t.cd - dt);
     if (t.beamLink) { t.beamLink.until = -1; t.beamLink = null; }
   }
 
-  /** Default targeting: the tower's mode among enemies in range. */
+  /** Default targeting: the tower's mode among enemies in range (never a hidden one). */
   private pick(t: Tw, range: number): En | null {
     const mode = t.targeting;
     if (mode !== 'thickest') return this.pickPlain(t, range, mode);
     const list = this.query(t.x, t.y, range, true, null);
     let best: En | null = null, score = -Infinity;
-    if (mode === 'thickest') {
-      const m = Math.min(48, list.length);
-      for (let i = 0; i < m; i++) {
-        const e = list[i];
-        let n = 0;
-        for (let j = 0; j < m; j++) { const o = list[j], dx = o.x - e.x, dy = o.y - e.y; if (dx * dx + dy * dy <= 1) n++; }
-        const v = n + e.d * 1e-3;
-        if (v > score) { score = v; best = e; }
-      }
-      return best;
-    }
-    for (const e of list) {
-      const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(e.x - t.x, e.y - t.y);
+    const m = Math.min(48, list.length);
+    for (let i = 0; i < m; i++) {
+      const e = list[i];
+      if (e.hidden) continue;
+      let n = 0;
+      for (let j = 0; j < m; j++) { const o = list[j], dx = o.x - e.x, dy = o.y - e.y; if (dx * dx + dy * dy <= 1) n++; }
+      const v = n + e.d * 1e-3;
       if (v > score) { score = v; best = e; }
     }
     return best;
   }
-  /** pick() for the plain modes without building the query's list: the same candidates in the same order (the
-   *  query's), the same scores, the first best wins. */
+  /** pick() for the plain modes without building the query's list: the candidates in the query's order, the first
+   *  best wins (enemies/core/targeting.ts scoreFor). */
   private pickPlain(t: Tw, range: number, mode: TargetMode): En | null {
     let best: En | null = null, score = -Infinity;
     const x = t.x, y = t.y, ext = range + 0.45;
@@ -1695,10 +1712,10 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const k0 = fromOff ? 0 : start[rr * BOARD_COLS + c0], k1 = fromOff ? off.length : start[rr * BOARD_COLS + c1 + 1];
       for (let k = k0; k < k1; k++) {
         const e = fromOff ? off[k] : items[k];
-        if (!e.alive) continue;
+        if (!e.alive || e.hidden) continue;
         const dx = e.x - x, dy = e.y - y, rad = range + e.r;
         if (dx * dx + dy * dy > rad * rad) continue;
-        const v = mode === 'first' ? e.d : mode === 'last' ? -e.d : mode === 'strong' ? e.hp + e.shield : -Math.hypot(dx, dy);
+        const v = mode === 'first' ? e.d : scoreFor(mode, e, t);
         if (v > score) { score = v; best = e; }
       }
     }
@@ -2024,7 +2041,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   private nearestFresh(x: number, y: number, r: number, skip: readonly En[], pick: 'near' | 'strong' = 'near'): En | null {
     let best: En | null = null, bd = Infinity;
     for (const o of this.query(x, y, r, true, null)) {
-      if (skip.includes(o)) continue;
+      if (o.hidden || skip.includes(o)) continue;   // nothing re-targets onto a hidden enemy
       const d = pick === 'strong' ? -(o.hp + o.shield) : Math.hypot(o.x - x, o.y - y);
       if (d < bd) { bd = d; best = o; }
     }
@@ -2094,7 +2111,8 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     if (prot > 0) dmg *= 1 - prot;
     const preArmour = dmg;   // the element's landed share: (after the shield multiplier and armour) / this
     // lasting damage (burning, zones, links, elements) ignores armour and does not reset a shield's clock
-    const lasting = (bit(cause) & DOT_LIKE) !== 0 || !own;
+    // (an element's damage meets armour through its own armorIgnore: the elements pass 1, sized from what landed)
+    const lasting = (bit(cause) & DOT_LIKE) !== 0;
     let taken = 0;
     const sh0 = e.shield;
     if (e.shield > 0) {
@@ -2253,7 +2271,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   stunE(e: En, seconds: number, t: Tw | null): number {
     if (!e.alive || !(seconds > 0) || this.time < e.immuneUntil) return 0;
     const rule = STATUS_RULE[e.statusClass()];
-    const s = seconds * rule.stun;
+    const s = seconds * rule.stun * e.statusTime;   // Resistant: status effects last half as long
     if (s <= 0) return 0;
     e.stunUntil = Math.max(e.stunUntil, this.time + s);
     e.immuneUntil = e.stunUntil + rule.immune;
@@ -2265,7 +2283,9 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   /** `quiet` (the elements' renewals): the 'slow' event only when the slow starts or its share changes by 1 point. */
   slowE(e: En, share: number, seconds: number, t: Tw | null, quiet = false): void {
     if (!e.alive || !(share > 0) || !(seconds > 0)) return;
-    const v = Math.min(CAPS.slow, share * STATUS_RULE[e.statusClass()].slow);
+    // Unstoppable: slows half as strong; Resistant: they last half as long (both never below STATUS_FLOOR)
+    const v = Math.min(CAPS.slow, share * STATUS_RULE[e.statusClass()].slow * e.slowPower);
+    seconds *= e.statusTime;
     const was = this.time < e.slowUntil, old = e.slow;
     if (this.time >= e.slowUntil || v > e.slow) { e.slow = v; e.slowUntil = this.time + seconds; }
     else if (v === e.slow) e.slowUntil = Math.max(e.slowUntil, this.time + seconds);
@@ -2291,6 +2311,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
   burnE(e: En, t: Tw, name: string, dps: number, seconds: number, src: BuildSource): void {
     if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
+    seconds *= e.statusTime;
     this.assistNote(e, t, 0, true);
     for (const b of e.burns) if (b.tower === t.id && b.name === name) {
       b.dps = Math.max(b.dps, dps); b.until = Math.max(b.until, this.time + seconds); return;
@@ -2302,6 +2323,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
    *  tower; at the cap the stack ending soonest is replaced. Sets the burning status like burn. */
   dotE(e: En, t: Tw, name: string, dps: number, seconds: number, stacks: number, src: BuildSource): void {
     if (!e.alive || !(dps > 0) || !(seconds > 0)) return;
+    seconds *= e.statusTime;
     this.assistNote(e, t, 0, true);
     let n = 0, soon: Burn | null = null;
     for (const b of e.burns) if (b.tower === t.id && b.name === name) { n++; if (!soon || b.until < soon.until) soon = b; }
@@ -2449,9 +2471,12 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         const shot = a.shot.reset();
         shot.tower = t.id;
         shot.delivery = L.delivery ?? (L.flight ? 'shell' : L.homing ? 'homing' : 'projectile');
-        shot.kind = L.kind; shot.look = L.look ?? ''; shot.cause = a.cause; shot.target = L.target && L.target.alive ? L.target : null;
+        shot.kind = L.kind; shot.look = L.look ?? ''; shot.cause = a.cause;
+        // a launch at a hidden enemy becomes a shot at the place where it stands (nothing aims at a hidden enemy)
+        const lt = L.target && L.target.alive ? L.target : null;
+        shot.target = lt && !(lt as En).hidden ? lt : null;
         const ox = L.x ?? t.x, oy = L.y ?? t.y;
-        shot.tx = L.tx ?? (shot.target ? shot.target.x : ox); shot.ty = L.ty ?? (shot.target ? shot.target.y : oy);
+        shot.tx = L.tx ?? (lt ? lt.x : ox); shot.ty = L.ty ?? (lt ? lt.y : oy);
         shot.damage = L.damage; shot.speed = L.speed ?? BULLET_SPEED; shot.homing = !!L.homing;
         shot.pierce = L.pierce ?? 0; shot.pierceLoss = L.pierceLoss ?? 0; shot.retargets = L.retargets ?? 0; shot.reach = L.reach ?? 0;
         shot.carry = L.carry ?? 0; shot.carryOnHit = !!L.carryOnHit; shot.armorIgnore = L.armorIgnore ?? 0;
@@ -2550,7 +2575,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       const list = this.query(x, y, spec.range, true, src);
       let best: En | null = null, score = -Infinity;
       for (const o of list) {
-        if (visited.includes(o.id)) continue;
+        if (o.hidden || visited.includes(o.id)) continue;   // a chain never jumps to a hidden enemy
         const v = spec.pick === 'strong' ? o.hp + o.shield : -Math.hypot(o.x - x, o.y - y);
         if (v > score) { score = v; best = o; }
       }
@@ -2601,6 +2626,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   nearestEn(x: number, y: number, r: number, exclude: En | null): En | null {
     let best: En | null = null, bd = Infinity;
     for (const o of this.query(x, y, r, true, exclude)) {
+      if (o.hidden) continue;   // selection: never a hidden enemy
       const d = Math.hypot(o.x - x, o.y - y);
       if (d < bd) { bd = d; best = o; }
     }
@@ -2608,7 +2634,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
   }
   strongestEn(x: number, y: number, r: number, exclude: En | null): En | null {
     let best: En | null = null, bh = -1;
-    for (const o of this.query(x, y, r, true, exclude)) if (o.hp + o.shield > bh) { bh = o.hp + o.shield; best = o; }
+    for (const o of this.query(x, y, r, true, exclude)) if (!o.hidden && o.hp + o.shield > bh) { bh = o.hp + o.shield; best = o; }
     return best;
   }
 
@@ -2702,20 +2728,26 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
 
   /* ---------------------------------------------------------------- test controls (FightTest) */
 
-  spawn(kind: EnemyKind, o: { d?: number; off?: number; hp?: number; speed?: number; wave?: number; armor?: number; shield?: number } = {}): EnemyView {
+  spawn(kind: EnemyKind | EnemyId, o: SpawnOpts = {}): EnemyView {
     const w = o.wave ?? 1;
     const def = this.waveDef(w);
-    const hp = o.hp ?? (def.spawns.find((s) => s.kind === kind)?.hp ?? def.hp / Math.max(1, def.spawns.length));
-    const run: WaveRun = { def: { ...def, spawns: [{ t: 0, kind, rank: kind === 'boss' ? 'boss' : kind === 'champion' ? 'champion' : 'normal', hp, gold: 1, xp: 1 }] }, i: 0, t: 0, left: 1, cleared: true };
+    const id: EnemyId = (kind in KIND_TO_ENEMY ? KIND_TO_ENEMY[kind as EnemyKind] : kind) as EnemyId;
+    const ed = ENEMIES[id] ?? ENEMIES.grunt;
+    const tier: TierId = o.tier ?? (kind === 'champion' ? 'champion' : 'normal');
+    const hp = o.hp ?? ed.hp * def.gruntHp * (ed.family === 'boss' ? 10 : 1);
+    const run: WaveRun = { def: { ...def, spawns: [{ t: 0, id, tier, mods: modMask(o.mods), hp: hp / this.difficulty, gold: 1, xp: 1 }] }, i: 0, t: 0, left: 1, cleared: true, start: this.time };
     const save = this.rng.state;
     const e = this.spawnEnemy(run, run.def.spawns[0], true, w);
     this.rng.state = save;
-    e.rank = run.def.spawns[0].rank;
+    if (kind in KIND_TO_ENEMY) e.kind = kind as EnemyKind;
     e.hp = e.maxHp = hp;
-    e.maxShield = e.shield = o.shield ?? KINDS[kind].shield * hp;
+    if (o.shield !== undefined) e.maxShield = e.shield = o.shield; else e.maxShield = e.shield = compose(ed, e.tier, e.mods).shield * hp;
+    e.repBucket = REPAIR_CAP * hp;
     e.xpPerHp = (e.xpWorth * (1 - KILL_XP) * (1 - SHARED)) / Math.max(1e-9, hp + e.maxShield);
-    if (o.armor !== undefined) e.armor = o.armor;
-    if (o.speed !== undefined) e.speed = o.speed;
+    if (o.armourHits !== undefined) { e.armourHits = o.armourHits; e.armor = o.armourHits * e.armorUnit; }
+    if (o.armor !== undefined) { e.armor = o.armor; e.armourHits = e.armorUnit > 0 ? o.armor / e.armorUnit : 0; }
+    if (o.speed !== undefined) { e.speed = o.speed; e.vNow = o.speed; }
+    if (o.noAbilities) this.rt.setAbilities(e, [], false);
     e.off = o.off ?? 0;
     e.d = o.d ?? 10;
     this.ln.at(e.d, e.off, this.pt);
@@ -2723,6 +2755,27 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.bucket();
     return e;
   }
+  strike(e: EnemyView, amount: number, o: { tower?: number; cause?: Cause; armorIgnore?: number; shieldMult?: number; beamTicks?: number } = {}): { dealt: number; killed: boolean } {
+    const t = o.tower !== undefined && o.tower >= 0 ? this.tw(o.tower) : null;
+    const cause = o.cause ?? 'attack';
+    let shot: ShotImpl | null = null;
+    if (o.beamTicks) {
+      shot = this.scratchShot.reset();
+      shot.delivery = 'beam'; shot.cause = cause; shot.packets = Math.max(1, o.beamTicks * BEAM_PACKET); shot.shieldMult = o.shieldMult ?? 1; shot.armorIgnore = o.armorIgnore ?? 0;
+    }
+    const h = this.resolve(t, e as En, amount, cause, bit(cause), 0, shot, 0, 'test', 0, 1, false, o.armorIgnore ?? 0, o.shieldMult ?? 1, 'primary', this.newRoot());
+    this.runActions();
+    return { dealt: h.dealt, killed: h.killed };
+  }
+  giveAbilities(e: EnemyView, abilities: readonly AbilitySpec[]): void {
+    const en = e as En;
+    this.rt.setAbilities(en, abilities, true);
+    const kids = this.rt.left(en);
+    en.offspringLeft = kids;
+    if (kids > 0) { en.childXp = (en.xpWorth * OFFSPRING.xpShare) / kids; }
+  }
+  /** The enemy runtime (tests and tools: counters). */
+  get enemyRuntime(): EnemyRuntime { return this.rt; }
   addGold(gold: number): void { this.gold += gold; }
   setLevel(id: number, level: number): Result<{ tower: TowerView }> {
     const t = this.tw(id);
@@ -2747,6 +2800,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
         meter: t.meter.save(),
         ...(t.build.element ? { element: t.build.element } : {}),
       })),
+      ...(this.campaign.won ? { won: true } : {}), ...(this.campaign.endless ? { endless: true } : {}),
     };
   }
 
@@ -2765,10 +2819,11 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
     this.nextWaveIn = this.started ? WAVE_GAP : Infinity;
     this.countdownFull = WAVE_GAP;
     for (const ts of sv.towers) {
-      const legal = replay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) });
-      const build = legal.ok ? { ...legal.build, xp: ts.xp } : { ...newBuild(ts.weapon, ts.level), xp: ts.xp };
+      const legal = safeReplay(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) });
+      const build = legal.ok ? { ...legal.build, xp: ts.xp }
+        : { ...salvage(ts.weapon, ts.level, { weapon: ts.weapon, level: ts.level, xp: ts.xp, ranks: ts.ranks, secondary: ts.secondary, ...(ts.element ? { element: ts.element } : {}) }), xp: ts.xp };
       const t = new Tw(build, this);
-      t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = ts.targeting;
+      t.id = ts.id; t.c = ts.c; t.r = ts.r; t.x = ts.c + 0.5; t.y = ts.r + 0.5; t.weapon = ts.weapon; t.targeting = modeFor(ts.weapon, ts.targeting);
       t.price = ts.price; t.training = ts.training; t.spent = ts.price + ts.training; t.dealt = ts.dealt; t.kills = ts.kills; t.born = ts.born;
       t.xp = ts.xp;
       if (ts.meter) t.meter.load(ts.meter);
@@ -2776,6 +2831,7 @@ queryLine(x0: number, y0: number, x1: number, y1: number, w: number): En[] { ret
       this.byId.set(t.id, t);
       this.takeSheet(t, build);
     }
+    this.campaign.won = !!sv.won; this.campaign.endless = !!sv.endless;
     this.updateCanCall();
   }
 
@@ -2844,6 +2900,30 @@ function replay(weapon: WeaponId, level: number, want: TowerBuild): { ok: true; 
     if ((b.ranks[id] ?? 0) !== (target[id] ?? 0)) return { ok: false, reason: `The build does not match this tower (${id}).` };
   }
   return { ok: true, build: b };
+}
+/** replay() that never throws (a step id the data no longer has makes it a failure, then salvage() keeps the rest). */
+function safeReplay(weapon: WeaponId, level: number, want: TowerBuild): { ok: true; build: TowerBuild } | { ok: false; reason: string } {
+  try { return replay(weapon, level, want); } catch (err) { return { ok: false, reason: String(err) }; }
+}
+/** A build that no longer replays whole (a step renamed or gone, a rule changed): everything that still replays is
+ *  kept, in the saved order, and only the steps that cannot be owned are dropped. */
+function salvage(weapon: WeaponId, level: number, want: TowerBuild): TowerBuild {
+  let b = newBuild(weapon, level);
+  if (want.secondary) { const s = modelPick(b, want.secondary); if (s) b = s; }
+  for (let pass = 0; pass < 64; pass++) {
+    let progress = false;
+    if (want.element && b.element !== want.element) { const p = modelPickElement(b, want.element); if (p) { b = p; progress = true; } }
+    for (const [id, r] of Object.entries(want.ranks)) {
+      while ((b.ranks[id] ?? 0) < r) {
+        let n: TowerBuild | null = null;
+        try { n = modelBuy(b, id); } catch { n = null; }
+        if (!n) break;
+        b = n; progress = true;
+      }
+    }
+    if (!progress) break;
+  }
+  return b;
 }
 function isRoot(id: string): boolean { return /^[pe]:[a-z]+\/root$/.test(id); }
 
@@ -3037,7 +3117,14 @@ class CtxImpl implements Ctx<any> {
   line(x0: number, y0: number, x1: number, y1: number, w: number): readonly Foe[] { return this.f.queryLine(x0, y0, x1, y1, w); }
   nearest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.nearestEn(x, y, r, (exclude ?? null) as En | null); }
   strongest(x: number, y: number, r: number, exclude?: Foe | null): Foe | null { return this.f.strongestEn(x, y, r, (exclude ?? null) as En | null); }
-  inRange(): readonly Foe[] { return this.f.query(this.t.x, this.t.y, this.t.rangeTiles, true, null); }
+  /** Selection: hidden enemies are left out (ctx.near and ctx.line are geometry and keep them). */
+  inRange(): readonly Foe[] {
+    const q = this.f.query(this.t.x, this.t.y, this.t.rangeTiles, true, null);
+    let w = 0;
+    for (let k = 0; k < q.length; k++) if (!q[k].hidden) q[w++] = q[k];
+    q.length = w;
+    return q;
+  }
   densest(r: number): { x: number; y: number; n: number } {
     const list = this.inRange();
     let bx = this.t.x, by = this.t.y, bn = 0;

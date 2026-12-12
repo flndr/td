@@ -101,16 +101,16 @@ export const WORD_LABEL: Record<DefenceWord, string> = {
 };
 /** What the defence means for the player, in one line (the wave panel). */
 export const WORD_MEANS: Record<DefenceWord, string> = {
-  ARMOUR: 'Every hit loses a fixed amount, but keeps at least a quarter: big hits go through.',
-  SHIELD: 'A shield takes the hits first and comes back 1 s after the last one: keep firing.',
-  REPAIR: 'They mend themselves: steady fire, or one tower that hits hard.',
+  ARMOUR: 'Every hit loses a fixed amount: big hits go through.',
+  SHIELD: 'Shields come back 1 s after the last hit: keep firing.',
+  REPAIR: 'They mend themselves: steady fire or one heavy hitter.',
   CROWD: 'Many at once: blasts, chains and fast fire.',
   SPEED: 'Fast walkers: long reach and slows.',
   HEALTH: 'A lot of health: towers that hit hard.',
-  HIDDEN: 'Some hide for a while: nothing can aim at them then, but blasts still hit.',
-  SPAWN: 'They release others when they die or as they walk: blasts for the young.',
-  SUPPORT: 'Medics heal, Guardians protect: take them first (targeting: Support).',
-  BOSS: 'A boss: its bar is at the top; it changes its defence at the marks.',
+  HIDDEN: 'Hidden ones cannot be aimed at; blasts still hit.',
+  SPAWN: 'They release others: blasts for the young.',
+  SUPPORT: 'Medics heal, Guardians protect: take them first.',
+  BOSS: 'A boss: it changes its defence at the marks on its bar.',
 };
 export const WORD_CLASS: Record<DefenceWord, string> = {
   ARMOUR: 'armour', SHIELD: 'shield', REPAIR: 'regen', CROWD: 'crowd', SPEED: 'fast', HEALTH: 'heavy', HIDDEN: 'cloak', SPAWN: 'spawn',

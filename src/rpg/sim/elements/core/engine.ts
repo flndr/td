@@ -75,10 +75,12 @@ export const TRIGGER_BITS = Object.fromEntries(TRIGGERS.map((t, i) => [t, 1 << i
 const TICKS_PER_STATUS = Math.max(1, Math.round(LIM.tick * 60));
 const K_OF = Object.fromEntries(ELEMENT_IDS.map((id, k) => [id, k])) as Record<ElementId, number>;
 /** The element step's work a tick and its queues (finding 5 of the review). TO MOVE into ELEMENT_LIMITS in rules.ts
- *  (ENGINE owns rules.ts in this round): `work: { enemy: 48, deaths: 48 }, queue: { enemy: 4000, deaths: 2000 }`.
+ *  (ENGINE owns rules.ts in this round): `work: { units: 300 }, queue: { enemy: 4000, deaths: 2000 }`. A unit is
+ *  one enemy trigger or death run, plus one per enemy its effects reach (an explosion's targets, a spread's, a chain's
+ *  jumps, a pull's), plus one per zone or single damage: deterministic, and close to the time it costs.
  *  Read from there as soon as it exists. */
-const LIMX = LIM as unknown as { work?: { enemy: number; deaths: number }; queue?: { enemy: number; deaths: number } };
-const WORK = LIMX.work ?? { enemy: 48, deaths: 48 };
+const LIMX = LIM as unknown as { work?: { units: number }; queue?: { enemy: number; deaths: number } };
+const WORK = LIMX.work ?? { units: 300 };
 const QUEUE = LIMX.queue ?? { enemy: 4000, deaths: 2000 };
 
 /** A dead enemy kept for a death effect that waits past its tick (the fight reuses the enemy object itself). */
@@ -115,7 +117,7 @@ interface ElementTable {
 
 /** A queued trigger (tower triggers, thresholds, status applied, shield broken). Pooled. */
 class Trig {
-  kind = 0; k = 0; tower = -1; e: CoreEnemy | null = null; eId = -1; x = 0; y = 0; amount = 0; land = 1; share = 0; applied = 0;
+  kind = 0; k = 0; tower = -1; e: CoreEnemy | null = null; eId = -1; x = 0; y = 0; amount = 0; land = 1; share = 0; applied = 0; tick = 0;
   cause: ElementHit['cause'] = 'attack'; dealt = 0; crit = false; killed = false; pierced = 0;
 }
 
@@ -322,7 +324,8 @@ export class ElementCore {
     if (!was && tb.by[T.statusApplied].length) this.queue(T.statusApplied, k, -1, e, e.x, e.y, 0);
     if (st.thr[k] > 0 && st.meter[k] >= st.thr[k] && !(st.pending & bit) && now - st.thrAt[k] >= LIM.thresholdGuard) {
       // pending only once it is really queued: a refused trigger leaves the threshold free to fire later
-      if (this.queue(T.threshold, k, -1, e, e.x, e.y, 0)) st.pending |= bit;
+      // (the meter it reached travels with it: a decay before it runs, or a wait for a later tick, does not cancel it)
+      if (this.queue(T.threshold, k, -1, e, e.x, e.y, st.meter[k])) st.pending |= bit;
     }
     return add;
   }
@@ -340,14 +343,14 @@ export class ElementCore {
 
   /** The strongest contribution of element k on e that has mechanic `bit` and whose tower still carries element k
    *  (index into the contribution arrays), or -1. `thresholdOnly`: only contributions whose threshold is reached. */
-  strongest(st: ElemState, k: number, bit: number, thresholdOnly = false, anyTime = false): number {
+  strongest(st: ElemState, k: number, bit: number, thresholdOnly = false, anyTime = false, reached = 0): number {
     let best = -1;
     const now = this.host.time;
     for (let i = k * NC, n = i + NC; i < n; i++) {
       const id = st.cTower[i];
       if (id < 0 || !(st.cMask[i] & bit)) continue;
       if (!anyTime && st.cUntil[i] <= now && st.mask & (1 << k)) continue;
-      if (thresholdOnly && !(st.cThr[i] > 0 && st.meter[k] >= st.cThr[i])) continue;
+      if (thresholdOnly && !(st.cThr[i] > 0 && Math.max(st.meter[k], reached) >= st.cThr[i])) continue;
       const t = this.host.tower(id);
       if (!t || !t.alive || !t.elem || t.elem.k !== k) continue;
       if (best < 0 || st.cPot[i] > st.cPot[best]) best = i;
@@ -387,23 +390,24 @@ export class ElementCore {
   }
 
   /** Statuses: every ELEMENT_LIMITS.tick seconds, damage over time ('tick' abilities), decay, expiry. */
+  /** Every tick, one slice of the enemies (by id, TICKS_PER_STATUS slices): each enemy's statuses tick once every
+   *  ELEMENT_LIMITS.tick seconds as before, but the work is spread over the ticks instead of falling on one. */
   statusStep(): void {
     this.beginTick();
-    if (++this.statusT < TICKS_PER_STATUS) return;
-    const dt = this.statusT / 60;
-    this.statusT = 0;
+    const phase = this.statusT;
+    this.statusT = (this.statusT + 1) % TICKS_PER_STATUS;
     this.inStatus = true;
-    try { this.statusTicks(dt); } finally { this.inStatus = false; }
+    try { this.statusTicks(TICKS_PER_STATUS / 60, phase); } finally { this.inStatus = false; }
   }
   /** True while the status ticks run: damage and health damage made there do not spend the per-tower effect budget
    *  (they are bounded by the enemies x their statuses x the abilities, once per status tick each), like `dot`. */
   inStatus = false;
-  private statusTicks(dt: number): void {
+  private statusTicks(dt: number, phase: number): void {
     const now = this.host.time;
     const list = this.host.enemies;
     for (let n = 0; n < list.length; n++) {
       const e = list[n], st = e.el;
-      if (!e.alive || !st || !st.mask) continue;
+      if (!e.alive || !st || !st.mask || e.id % TICKS_PER_STATUS !== phase) continue;
       for (let k = 0; k < NE && e.alive; k++) {
         const bit = 1 << k;
         if (!(st.mask & bit)) continue;
@@ -441,29 +445,30 @@ export class ElementCore {
 
   /** After the tick's actions: zones, queued triggers, deaths (see the order at the top). */
   /**
-   * After the tick's actions: zones, then the queued triggers and deaths, in order. Tower triggers (hit, apply,
-   * attack, impact) all run this tick. Enemy triggers (threshold, status applied, shield broken) and deaths run at
-   * most WORK.enemy and WORK.deaths a tick (a mass of thresholds reached at one instant must not make one long tick);
-   * the rest wait, in order, for the next ticks: deterministic, nothing lost, nothing starved (first in, first out).
+   * After the tick's actions: zones, then the queued triggers and deaths, in order. Enemy triggers (threshold, status
+   * applied, shield broken), tower triggers (hit, apply, attack, impact) and deaths run while the tick's work units
+   * last (WORK; at least one of each a tick); a mass of thresholds reached at one instant must not make one long tick.
+   * The rest wait, in order, for the next ticks: deterministic, nothing lost, nothing starved (first in, first out).
    * A death that waits past this tick is kept as a snapshot (the enemy object itself is reused after the sweep).
    * The queues are bounded (QUEUE): past it a trigger or a death is dropped and counted in FightStats.droppedBy.
    */
   step(): void {
     this.beginTick();
     this.zoneStep();
-    let enemyLeft = WORK.enemy, deathsLeft = WORK.deaths;
+    // the work of this tick so far (units, see WORK): zones are not deferred (their ticks keep time)
+    this.units = 0;
+    let first = true;
     for (;;) {
       // enemy triggers first (a hit's threshold runs before that hit's own 'hit' and 'apply' triggers: the hit that
-      // freezes an enemy is already brittle), then every tower trigger (they never queue tower triggers), then deaths
-      const ran = this.runEnemyTriggers(enemyLeft);
-      enemyLeft -= ran;
-      this.runTriggers();
-      const died = this.runDeaths(deathsLeft);
-      deathsLeft -= died;
-      if (ran === 0 && died === 0) break;      // each round spends budget, so this ends
+      // freezes an enemy is already brittle), then every tower trigger (they never queue tower triggers), then deaths.
+      // At least one enemy trigger and one death run every tick (nothing is starved); the rest while units remain.
+      const ran = this.runEnemyTriggers(first);
+      const tw = this.runTriggers(first);
+      const died = this.runDeaths(first);
+      first = false;
+      if (ran === 0 && died === 0 && tw === 0) break;   // each round spends units, so this ends
     }
-    this.runTriggers();
-    this.trigs.length = 0; this.trigHead = 0;
+    this.compact(this.trigs, this.trigHead); this.trigHead = 0;
     this.compact(this.etrigs, this.etrigHead); this.etrigHead = 0;
     // deaths that wait: keep them as snapshots, in order
     const rest = this.deaths.length - this.deathHead;
@@ -499,21 +504,24 @@ export class ElementCore {
     if (waiting >= (enemy ? QUEUE.enemy : LIM.triggersPerTick)) { this.host.drop(enemy ? 'element enemy triggers' : 'element triggers'); return null; }
     this.triggers++;
     const q = this.trigPool.pop() ?? new Trig();
-    q.kind = kind; q.k = k; q.tower = tower; q.e = e; q.eId = e ? e.id : -1; q.x = x; q.y = y; q.amount = amount; q.land = 1; q.share = 0; q.applied = 0;
+    q.kind = kind; q.k = k; q.tower = tower; q.e = e; q.eId = e ? e.id : -1; q.x = x; q.y = y; q.amount = amount; q.land = 1; q.share = 0; q.applied = 0; q.tick = this.host.tick;
     list.push(q);
     return q;
   }
 
-  /** Enemy triggers, at most `max`; returns how many ran. */
-  private runEnemyTriggers(max: number): number {
+  /** Work units spent in this tick's element step. */
+  units = 0;
+  /** Enemy triggers while units remain (at least one if `one`); returns how many ran. */
+  private runEnemyTriggers(one: boolean): number {
     let n = 0;
-    while (n < max && this.etrigHead < this.etrigs.length) {
+    while ((this.units < WORK.units || (one && n === 0)) && this.etrigHead < this.etrigs.length) {
       const q = this.etrigs[this.etrigHead++];
       n++;
+      this.units++;
       const e = q.e && q.e.alive && q.e.id === q.eId ? q.e : null;
       if (e && e.el && this.tables[q.k]) {
         if (q.kind === T.threshold) { e.el.pending &= ~(1 << q.k); e.el.thrAt[q.k] = this.host.time; this.counts.thresholds++; }
-        this.runEnemy(q.kind, q.k, e, 0);
+        this.runEnemy(q.kind, q.k, e, 0, -1, q.amount);
       }
       q.e = null;
       this.trigPool.push(q);
@@ -521,9 +529,13 @@ export class ElementCore {
     return n;
   }
 
-  private runTriggers(): void {
-    while (this.trigHead < this.trigs.length) {
+  /** Tower triggers while units remain (at least one if `one`); returns how many ran. */
+  private runTriggers(one: boolean): number {
+    let n = 0;
+    while ((this.units < WORK.units || (one && n === 0)) && this.trigHead < this.trigs.length) {
       const q = this.trigs[this.trigHead++];
+      n++;
+      this.units++;
       const e = q.e && q.e.alive && q.e.id === q.eId ? q.e : null;
       const tb = this.tables[q.k];
       if (tb) {
@@ -540,6 +552,7 @@ export class ElementCore {
       q.e = null;
       this.trigPool.push(q);
     }
+    return n;
   }
 
   private readonly hitObj = { enemy: null as unknown as Foe, x: 0, y: 0, cause: 'attack' as ElementHit['cause'], amount: 0, dealt: 0, crit: false, killed: false, pierced: 0, share: 0, applied: 0 };
@@ -553,7 +566,8 @@ export class ElementCore {
       switch (ab.on) {
         case 'apply': if (e) ab.run(this.ctx, e, q.amount); break;
         case 'hit': {
-          if (!e && !q.killed) break;
+          // a killing hit's enemy is dead but readable in its own tick; once it waited past it, the object is reused
+          if (!e && (!q.killed || q.tick !== this.host.tick)) break;
           const H = this.hitObj;
           H.enemy = q.e!; H.x = q.x; H.y = q.y; H.cause = q.cause; H.amount = q.amount; H.dealt = q.dealt; H.crit = q.crit; H.killed = q.killed; H.pierced = q.pierced; H.share = q.share; H.applied = q.applied;
           ab.run(this.ctx, H);
@@ -567,14 +581,14 @@ export class ElementCore {
   }
 
   /** Runs the enemy trigger `kind` of element k on e: once per mechanic, for the strongest contribution with it. */
-  private runEnemy(kind: number, k: number, e: CoreEnemy, dt: number, killer = -1): void {
+  private runEnemy(kind: number, k: number, e: CoreEnemy, dt: number, killer = -1, reached = 0): void {
     const tb = this.tables[k];
     const st = e.el;
     if (!tb || !st) return;
     const list = tb.by[kind];
     for (let a = 0; a < list.length; a++) {
       const en = list[a];
-      const i = this.strongest(st, k, en.bit, kind === T.threshold, kind === T.expire || kind === T.death);
+      const i = this.strongest(st, k, en.bit, kind === T.threshold, kind === T.expire || kind === T.death, reached);
       if (i < 0) continue;
       const cd = en.ab.cooldown;
       if (cd && kind !== T.death) {
@@ -591,11 +605,12 @@ export class ElementCore {
     }
   }
 
-  /** Deaths, at most `max`; returns how many ran. */
-  private runDeaths(max: number): number {
+  /** Deaths while units remain (at least one if `one`); returns how many ran. */
+  private runDeaths(one: boolean): number {
     let done = 0;
-    while (done < max && this.deathHead < this.deaths.length) {
+    while ((this.units < WORK.units || (one && done === 0)) && this.deathHead < this.deaths.length) {
       done++;
+      this.units++;
       const e = this.deaths[this.deathHead];
       const killer = this.deathBy[this.deathHead];
       this.deathHead++;
@@ -964,6 +979,7 @@ class Ctx implements ElementCtx {
     const list = this.pick(this.bufX, x, y, r, o?.exclude ?? null, max);
     let n = 0;
     const sm = this.shieldOf(o), ai = o?.armorIgnore ?? 1, name = o?.name ?? this.mech;
+    this.c.units += list.length;
     for (const e of list) {
       if (!e.alive) continue;
       n++;
@@ -985,6 +1001,7 @@ class Ctx implements ElementCtx {
       return !filter || filter(e);
     } : null;
     const list = this.pick(this.bufS, x, y, r, o?.exclude ?? null, max, pred);
+    this.c.units += list.length;
     const now = this.h.time;
     let n = 0;
     for (const e of list) {
@@ -1016,6 +1033,7 @@ class Ctx implements ElementCtx {
       }
       if (!best) break;
       seen.push(best.id);
+      this.c.units++;
       const ev = this.c.event('elementChain', x, y, this.k, this.t, name);
       if (ev) { ev.x1 = best.x; ev.y1 = best.y; ev.enemy = best.id; ev.amount = amount; }
       x = best.x; y = best.y;
@@ -1042,6 +1060,7 @@ class Ctx implements ElementCtx {
 
   zone(spec: ElementZoneSpec): ElementZone | null {
     if (!this.c.spend(this.t)) return null;
+    this.c.units++;
     return this.c.makeZone(this.t, this.k, this.mech, this.mask, this.pot, this.dep + 1, spec, this.lnd);
   }
   zonesAt(x: number, y: number): readonly ElementZone[] { return this.c.zonesAt(this.k, x, y, false); }
@@ -1052,6 +1071,7 @@ class Ctx implements ElementCtx {
     const ax = anchor.x, ay = anchor.y;
     const to = isFoe ? (anchor as Foe).d : this.h.laneD(ax, ay);
     const list = this.pick(this.bufP, ax, ay, r, isFoe ? (anchor as Foe) : null, LIM.explosionTargets);
+    this.c.units += list.length;
     let n = 0;
     for (const e of list) {
       if (!e.alive) continue;

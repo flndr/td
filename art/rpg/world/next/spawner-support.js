@@ -385,7 +385,7 @@ export function guardian(phase = 0) {
  * parent's shape, only its parts: steel, a scrap of red plate, a hot core.
  */
 export function spark(phase = 0) {
-  const P = pal(), g = K.group();
+  const P = pal(), g = K.group(); g.scale.setScalar(1.2);
   const b = K.group(); b.position.y = 0.036 + Math.abs(Math.sin(phase * Math.PI * 2)) * 0.003; g.add(b);
   const can = R.drum(0.028, 0.07, P.frame, 6, 0.006); can.rotation.x = Math.PI / 2; can.position.set(0, 0.0, -0.035); b.add(can);
   for (const z of [-0.03, 0.03]) { const r = K.at(K.torus(0.029, 0.005, P.steel, 6), 0, 0, z); r.rotation.x = Math.PI / 2; r.rotation.z = Math.PI / 6; b.add(r); }
@@ -421,9 +421,9 @@ export const ART_B = {
   drone: { name: 'Drone', build: (p) => tick(p), frames: 2, stride: 0.18, size: 0.13, facings: 8 },
   broodmother: { name: 'Broodmother', build: (p) => broodmother(p, { overlay: true, held: 0 }), frames: 4, stride: 0.6, size: 0.64, facings: 16,
     points: ['cradle0', 'cradle1', 'cradle2', 'cradle3', 'cradle4', 'cradle5', 'chuteTop', 'chuteEnd'] },
-  'brood-egg': { name: 'Broodmother egg (overlay)', build: () => egg(1.05, 3.6, true), frames: 1, stride: 1, size: 0.07, facings: 1, overlayOnly: true, shadow: false },
+  'brood-egg': { name: 'Broodmother egg (overlay)', build: () => egg(1.05, 3.6, true), frames: 1, stride: 1, size: 0.09, facings: 1, overlayOnly: true, shadow: false },
   hatchling: { name: 'Hatchling', build: (p) => hatchling(p), frames: 2, stride: 0.2, size: 0.16, facings: 8 },
-  spark: { name: 'Spark', build: (p) => spark(p), frames: 2, stride: 0.16, size: 0.1, facings: 8 },
+  spark: { name: 'Spark', build: (p) => spark(p), frames: 2, stride: 0.16, size: 0.12, facings: 8 },
   guardian: { name: 'Guardian', build: (p) => guardian(p), frames: 4, stride: 0.4, size: 0.3, facings: 8, points: ['halo'] },
 };
 
@@ -537,6 +537,7 @@ export const NEXT_B = {
   'broodmother-laying': { name: 'Broodmother (laying)', build: (p) => broodmother(p, { held: 3, lay: 0.6 }), size: 0.5, frames: 4 },
   'brood-offspring': { name: 'Hatchling', build: (p) => hatchling(p), size: 0.16, frames: 4 },
   guardian: { name: 'Guardian', build: (p) => guardian(p), size: 0.3, frames: 4 },
+  spark: { name: 'Spark', build: (p) => spark(p), size: 0.12, frames: 2 },
 };
 
 // ---------------------------------------------------------------- rendering
@@ -694,4 +695,43 @@ function scene(opts = {}) {
   for (const dx of [-1.6, -1.1, -0.7]) put(NEXT_B['brood-offspring'], 0, bx + dx * tile, by + (dx === -1.1 ? 0.12 : -0.08) * tile);
   put(NEXT_B['broodmother-laying'], 0, bx, by);
   return { 'scene-b.png': c.toDataURL('image/png') };
+}
+
+/**
+ * Quick check of every ART-B id at the game's scale with supersampling 1 (about a ninth of a bake's work): no
+ * frame touches its window edge, and the atlas sizes (packed as the bake packs; trimmed sizes equal the bake's
+ * within a pixel). Returns a JSON summary and a proof sheet of facing-0..n frame 0 of every id at k = 1/3.
+ */
+export async function checkB({ ppt = 234, ids = Object.keys(ART_B) } = {}) {
+  const errors = [], rows = [], sum = {};
+  for (const id of ids) {
+    const spec = ART_B[id], s = spec.size, win = { x0: -s, z0: -1.65 * s, w: 2 * s, h: 2.3 * s };
+    const sprites = [], shadows = [], first = [];
+    for (let f = 0; f < spec.facings; f++) for (let k = 0; k < spec.frames; k++) {
+      const g = spec.build(k / spec.frames);
+      const root = new K.THREE.Group(); root.add(g); g.rotation.y = yawForFacing(f, spec.facings);
+      const sp = render(root, win, ppt, { exposure: EXPOSURE, quality: 1, ss: 1, shadowSize: 1024, ground: k === 0, glow: { r: 0.016, k: 1.1 } });
+      const e = edgeAlpha(sp); if (e) errors.push(`${id}: facing ${f} frame ${k} touches the ${e} edge`);
+      const tr = trimColor(sp); sprites.push(tr);
+      if (k === 0 && spec.shadow !== false) shadows.push(trimShadow(sp, 0.75));
+      if (k === 0) first.push(sp);
+    }
+    const pc = pack(sprites, 4096), ps = shadows.length ? pack(shadows, 4096) : null;
+    const hMax = Math.max(...sprites.map((q) => q.h)), wMax = Math.max(...sprites.map((q) => q.w));
+    sum[id] = { facings: spec.facings, frames: spec.frames, sprites: sprites.length, atlas: [pc.canvas.width, pc.canvas.height], shadowAtlas: ps ? [ps.canvas.width, ps.canvas.height] : null,
+      decodedBytes: pc.canvas.width * pc.canvas.height * 4 + (ps ? ps.canvas.width * ps.canvas.height * 4 : 0), maxSprite: [wMax, hMax], heightTiles: Math.round(Math.max(...sprites.map((q) => q.ay)) / ppt * 100) / 100 };
+    rows.push({ id, first });
+  }
+  // sheet: each id one row, its facings (frame 0) side by side, at k = 1/3 on #0b1018
+  const k = 1 / 3, cw = 90, rh = 110;
+  const c = document.createElement('canvas'); c.width = cw * 16 + 90; c.height = rh * rows.length;
+  const x = c.getContext('2d'); x.fillStyle = '#0b1018'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high';
+  rows.forEach(({ id, first }, r) => {
+    x.fillStyle = '#8b97a8'; x.font = '11px sans-serif'; x.fillText(id, 4, r * rh + 14);
+    first.forEach((sp, f) => {
+      const cv = spCanvas(sp, 0.7), ox = 90 + f * cw + cw / 2, oy = r * rh + rh * 0.72;
+      x.drawImage(cv, ox - sp.ax * k, oy - sp.ay * k, sp.W * k, sp.H * k);
+    });
+  });
+  return { 'check-b.png': c.toDataURL('image/png'), 'check-b.json': 'data:application/json;base64,' + btoa(JSON.stringify(sum, null, 1)), errors, result: Object.entries(sum).map(([i, v]) => `${i} ${v.atlas.join('x')} ${(v.decodedBytes / 1e6).toFixed(2)} MB`).join('; ') };
 }

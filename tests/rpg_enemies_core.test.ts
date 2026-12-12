@@ -1,0 +1,323 @@
+// The enemy framework (ENEMIES_BUILD.md): the damage pipeline, shields, repair, protection, cloak, targeting,
+// spawning, status resistance, bosses, the campaign, saves. Tests prove that rules work, not how strong anything is.
+import { describe, expect, test } from 'bun:test';
+import { ARCHETYPE_IDS, BOSS_IDS, ENEMY_IDS, OFFSPRING_IDS } from '../src/rpg/contract';
+import { BOSSES, ENEMIES } from '../src/rpg/data/enemies';
+import { createFight, createTestFight, loadFight } from '../src/rpg/sim/fight';
+import { ST_HIDDEN, ST_PROTECTED, type FightSave } from '../src/rpg/sim/contract';
+import { ARMOR_FLOOR, OFFSPRING, REPAIR_CAP, SHIELD, speedScale } from '../src/rpg/sim/rules';
+import { alive, enemy, enemyBench, ofType, run, strike, tower } from '../src/rpg/sim/enemies/core/testkit';
+import { scoreFor } from '../src/rpg/sim/enemies/core/targeting';
+import { compose } from '../src/rpg/sim/enemies/core/compose';
+import { campaignWave } from '../src/rpg/sim/waves/index';
+
+const close = (a: number, b: number, rel = 1e-6) => expect(Math.abs(a - b)).toBeLessThanOrEqual(rel * Math.max(1, Math.abs(b)));
+
+describe('data', () => {
+  test('every id of the contract has its data, ids match, offspring never spawn', () => {
+    for (const id of ENEMY_IDS) expect(ENEMIES[id].id).toBe(id);
+    expect(ARCHETYPE_IDS.length).toBe(13);
+    expect(OFFSPRING_IDS.length).toBe(4);
+    expect(BOSS_IDS.length).toBe(6);
+    for (const id of OFFSPRING_IDS) {
+      expect(ENEMIES[id].family).toBe('offspring');
+      expect(ENEMIES[id].abilities.some((a) => a.id === 'onDeath' || a.id === 'lay')).toBe(false);
+      expect(ENEMIES[id].speed).toBeLessThanOrEqual(1);
+    }
+    for (const id of BOSS_IDS) expect(BOSSES[id].phases[0].at).toBe(1);
+  });
+  test('a stub walks as a Grunt with its own name', () => {
+    const c = compose(ENEMIES.juggernaut, 'normal', 0);
+    expect(ENEMIES.juggernaut.stub).toBe(true);
+    expect(c.abilities.length).toBe(0);
+    expect(c.speed).toBe(1);
+    expect(ENEMIES.juggernaut.name).toBe('Juggernaut');
+  });
+});
+
+describe('the damage pipeline', () => {
+  test('armour on health: a hit loses the armour, keeps at least a quarter; penetration lowers it', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'bulwark', 7, { hp: 1e9 });
+    expect(e.armourHits).toBe(8);
+    const A = e.armor;
+    close(strike(f, e, A * 3).dealt, A * 2);
+    close(strike(f, e, A).dealt, A * ARMOR_FLOOR);
+    close(strike(f, e, A * 3, { armorIgnore: 0.5 }).dealt, A * 2.5);
+  });
+  test('the shield takes the hit first, with the multiplier kept between 0.5 and 3, and armour never protects it', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'bulwark', 7, { hp: 1e9, shield: 1000 });
+    close(strike(f, e, 100).dealt, 100);           // all on the shield: no armour
+    close(strike(f, e, 100, { shieldMult: 2 }).dealt, 200);
+    close(strike(f, e, 100, { shieldMult: 10 }).dealt, 300);   // capped at x3
+    close(strike(f, e, 100, { shieldMult: 0.1 }).dealt, 50);   // at least x0.5
+  });
+  test('lasting damage ignores armour and does not reset the shield clock', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'bulwark', 7, { hp: 1e9 });
+    close(strike(f, e, 10, { cause: 'dot' }).dealt, 10);
+    const s = enemy(f, 'sentinel', 8, { hp: 1e9, shield: 1000 });
+    strike(f, s, 500);
+    run(f, SHIELD.delay - 0.2);
+    strike(f, s, 10, { cause: 'dot' });   // a burn tick: the shield still comes back on time
+    run(f, 0.5);
+    expect(s.shield).toBeGreaterThan(490);
+  });
+  test('a shield comes back 1 s after the last hit at 50% a second', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'sentinel', 7, { hp: 1e9, shield: 1000 });
+    strike(f, e, 1000);
+    expect(e.shield).toBe(0);
+    run(f, 0.9);
+    expect(e.shield).toBe(0);
+    run(f, 1.1);
+    close(e.shield, 1000 * SHIELD.regen * 1, 0.05);
+    const evs = run(f, 2);
+    expect(e.shield).toBe(1000);
+    void evs;
+  });
+  test('the beam meets armour once per quarter second: the same per second at any tick rate', () => {
+    const { f } = enemyBench();
+    const per = (ticks: number): number => {
+      const e = enemy(f, 'bulwark', 7, { hp: 1e9 });
+      let sum = 0;
+      for (let k = 0; k < ticks; k++) sum += strike(f, e, (e.armor * 6) / ticks, { beamTicks: ticks }).dealt;
+      return sum;
+    };
+    close(per(10), per(40), 1e-9);
+    const e = enemy(f, 'bulwark', 7, { hp: 1e9 });
+    close(per(10), e.armor * 6 - e.armor * 4, 1e-9);   // 6 armour of damage a second: four packets lose 4
+  });
+  test('protection: the strongest counts, at most 50%, never on the giver', () => {
+    const { f } = enemyBench();
+    const g1 = enemy(f, 'grunt', 7, { hp: 1e9, abilities: [{ id: 'protect', radius: 2, share: 0.3 }] });
+    enemy(f, 'grunt', 7.2, { hp: 1e9, abilities: [{ id: 'protect', radius: 2, share: 0.2 }] });
+    const e = enemy(f, 'grunt', 7.4, { hp: 1e9 });
+    run(f, 0.1);
+    expect(e.status & ST_PROTECTED).toBeTruthy();
+    close(strike(f, e, 100).dealt, 70);                // 0.3 and 0.2: the strongest, not the sum
+    close(strike(f, g1, 100).dealt, 80);               // the giver gets only the other's 20%
+    enemy(f, 'grunt', 7.6, { hp: 1e9, abilities: [{ id: 'protect', radius: 2, share: 0.9 }] });
+    run(f, 0.3);
+    close(strike(f, e, 100).dealt, 50);                // capped at 50%
+  });
+});
+
+describe('repair', () => {
+  test('all repair an enemy receives is capped at 10% of its health a second; never above full; healers never heal themselves or a boss', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'grunt', 7, { hp: 1000 });
+    for (let k = 0; k < 3; k++) enemy(f, 'medic', 7.2 + k * 0.1, { hp: 1e9 });
+    strike(f, e, 900);
+    run(f, 0.05);
+    const h0 = e.hp;
+    run(f, 2);
+    expect(e.hp - h0).toBeLessThanOrEqual(REPAIR_CAP * 1000 * 2.06 + 1e-6);
+    expect(e.hp - h0).toBeGreaterThan(REPAIR_CAP * 1000 * 1.5);
+    run(f, 20);
+    expect(e.hp).toBe(1000);
+    const m = enemy(f, 'medic', 8, { hp: 1000 });
+    strike(f, m, 500);
+    const b = enemy(f, 'harvester', 7.5, { hp: 1000 });
+    strike(f, b, 500);
+    const hm = m.hp, hb = b.hp;
+    run(f, 3);
+    expect(b.hp).toBe(hb);                              // never a boss
+    expect(m.hp).toBeGreaterThan(hm);                   // the other Medics heal it ...
+    const lone = enemyBench().f;
+    const solo = enemy(lone, 'medic', 7, { hp: 1000 });
+    strike(lone, solo, 500);
+    run(lone, 3);
+    expect(solo.hp).toBe(500);                          // ... but never itself
+  });
+});
+
+describe('cloak', () => {
+  test('nothing aims at a hidden enemy; the rhythm is the wave\'s; hits still land', () => {
+    const { f } = enemyBench();
+    const t = tower(f, 'gunner');
+    const e = enemy(f, 'grunt', 7, { hp: 1e12, abilities: [{ id: 'cloak', visible: 1, hidden: 2, warn: 0.3 }] });
+    run(f, 0.5);
+    expect(f.tower(t.id)!.target).toBe(e.id);
+    const evs = run(f, 1);
+    expect(ofType(evs, 'cloakIn').length).toBe(1);
+    expect(e.status & ST_HIDDEN).toBeTruthy();
+    expect(f.tower(t.id)!.target).toBe(-1);
+    expect(scoreFor('first', e, t)).toBe(e.d);
+    expect(strike(f, e, 10).dealt).toBe(10);            // geometry still hits it
+    const back = run(f, 2);
+    expect(ofType(back, 'cloakOut').length).toBe(1);
+    run(f, 0.1);
+    expect(f.tower(t.id)!.target).toBe(e.id);
+  });
+});
+
+describe('targeting', () => {
+  test('the nine modes; the specialised ones fall back to First; Near loads as First', () => {
+    const { f } = enemyBench();
+    const t = tower(f, 'gunner');
+    const a = enemy(f, 'grunt', 6.6, { hp: 1e9 });
+    const b = enemy(f, 'grunt', 7.4, { hp: 3e9 });
+    const s = enemy(f, 'sentinel', 7, { hp: 2e9, shield: 5e8 });
+    const pick = (m: Parameters<typeof f.setTargeting>[1]) => { expect(f.setTargeting(t.id, m).ok).toBe(true); run(f, 0.3); return f.tower(t.id)!.target; };
+    expect(pick('first')).toBe(b.id);
+    expect(pick('last')).toBe(a.id);
+    expect(pick('strong')).toBe(b.id);
+    expect(pick('weak')).toBe(a.id);
+    expect(pick('shielded')).toBe(s.id);
+    expect(pick('armoured')).toBe(b.id);               // nobody armoured: First
+    expect(pick('support')).toBe(b.id);                // nobody supports: First
+    expect(f.setTargeting(t.id, 'near').ok).toBe(true);
+    expect(f.tower(t.id)!.targeting).toBe('first');
+    expect(f.modes(t.id)).not.toContain('thickest');
+  });
+  test('each weapon starts on its default in a real fight', () => {
+    const f = createFight({ seed: 1 });
+    const tiles: [number, number][] = [];
+    for (let c = 0; c < f.cols; c++) for (let r = 0; r < f.rows; r++) if (f.buildable(c, r)) tiles.push([c, r]);
+    const g = createTestFight({ seed: 1, defaultTargeting: true });
+    g.addGold(1e9);
+    expect(g.place('cannon', tiles[0][0], tiles[0][1]).ok && g.towers[0].targeting).toBe('thickest');
+    expect(g.place('railgun', tiles[1][0], tiles[1][1]).ok && g.towers[1].targeting).toBe('strong');
+    expect(g.place('gunner', tiles[2][0], tiles[2][1]).ok && g.towers[2].targeting).toBe('first');
+  });
+});
+
+describe('spawning', () => {
+  test('a Splitter breaks into 3 Splitlings at or behind it, offspring never spawn, they ease in', () => {
+    const { f } = enemyBench();
+    const s = enemy(f, 'splitter', 7, { hp: 100, speed: 0.6 });
+    run(f, 0.5);
+    const d0 = s.d;
+    expect(strike(f, s, 1e6).killed).toBe(true);
+    expect(alive(f, 'splitling').length).toBe(0);       // not inside the hit: after the tick's actions
+    const evs = run(f, 1 / 60);
+    const kids = alive(f, 'splitling');
+    expect(kids.length).toBe(3);
+    expect(ofType(evs, 'offspring').length).toBe(3);
+    for (const k of kids) {
+      expect(k.d).toBeLessThanOrEqual(d0 + 1e-9);
+      expect(k.child).toBe(true);
+      close(k.maxHp, 0.3 * campaignWave(1).gruntHp);
+    }
+    // an offspring that dies releases nothing, even if given a spawning ability
+    f.giveAbilities!(kids[0], [{ id: 'onDeath', of: 'splitling', count: 3, hp: 0.3 }]);
+    expect(kids[0].offspringLeft ?? -1).toBeLessThanOrEqual(0);
+    strike(f, kids[0], 1e9);
+    run(f, 0.1);
+    expect(alive(f, 'splitling').length).toBe(2);
+  });
+  test('the blast that kills a parent does not hit its offspring (released after the tick\'s actions)', () => {
+    const { f } = enemyBench();
+    const t = tower(f, 'cannon', { level: 10 });
+    const s = enemy(f, 'splitter', 7, { hp: 1 });
+    let killedAt = -1;
+    for (let k = 0; k < 600 && killedAt < 0; k++) {
+      f.step();
+      for (const e of f.drainEvents()) if (e.type === 'kill' && e.enemy === s.id) killedAt = f.tick;
+    }
+    expect(killedAt).toBeGreaterThan(0);
+    const kids = new Set(alive(f, 'splitling').map((e) => e.id));
+    expect(kids.size).toBe(3);
+    void t;
+  });
+  test('offspring wait for a place in the alive limit at most 2 s', () => {
+    const { f, rt } = enemyBench();
+    for (let k = 0; k < 449; k++) enemy(f, 'grunt', 1 + (k % 9) * 0.1, { hp: 1e9 });
+    const s = enemy(f, 'splitter', 8, { hp: 10 });
+    strike(f, s, 1e9);
+    run(f, 0.5);
+    expect(rt.waiting).toBe(2);                        // the parent's own place went to one of them
+    run(f, OFFSPRING.wait);
+    expect(rt.waiting).toBe(0);
+    expect(f.stats.droppedBy?.offspring).toBe(2);
+  });
+});
+
+describe('status resistance and speed', () => {
+  test('status durations and slows never below half', () => {
+    const { f } = enemyBench();
+    const e = enemy(f, 'grunt', 7, { hp: 1e9 }) as unknown as { statusTime: number; slowPower: number };
+    expect(e.statusTime).toBe(1);
+    const c = compose(ENEMIES.grunt, 'normal', 0);
+    expect(c.statusTime).toBeGreaterThanOrEqual(0.5);
+  });
+  test('speed grows to x1.2 by wave 100', () => {
+    close(speedScale(1), 1);
+    close(speedScale(100), 1.2);
+    close(speedScale(150), 1.2);
+  });
+});
+
+describe('bosses', () => {
+  test('phases by health: in order, never healed back above a passed line, a stagger without invulnerability, the bar', () => {
+    const L = BOSSES.leviathan as unknown as { phases: unknown; stagger: number; stub?: boolean };
+    const keep = { phases: L.phases, stagger: L.stagger };
+    L.phases = [{ at: 1, name: 'A', line: '', armour: 8 }, { at: 0.66, name: 'B', line: '', armour: 0, repair: 0.05 }, { at: 0.33, name: 'C', line: '', shield: 0.5 }];
+    L.stagger = 1;
+    try {
+      const { f } = enemyBench();
+      const b = enemy(f, 'leviathan', 7, { hp: 1000 });
+      run(f, 0.05);
+      expect(f.bossBar?.thresholds).toEqual([1, 0.66, 0.33]);
+      expect(b.armourHits).toBe(8);
+      strike(f, b, 400, { armorIgnore: 1 });        // 1000 -> 600: phase B
+      expect(b.phase).toBe(1);
+      expect(b.armourHits).toBe(0);
+      expect(strike(f, b, 10).dealt).toBe(10);                    // staggered, still takes damage
+      run(f, 30);
+      expect(b.hp).toBeLessThanOrEqual(660 + 1e-6);               // repairs, but never above the line it passed
+      strike(f, b, 500);                                           // two lines at once: one event each
+      expect(b.phase).toBe(2);
+      expect(b.maxShield).toBe(500);
+    } finally { L.phases = keep.phases; L.stagger = keep.stagger; }
+  });
+});
+
+describe('the campaign and saves', () => {
+  test('wave 100 cleared wins; the fight waits; endless goes on', () => {
+    const base = createTestFight({ seed: 3 });
+    const sv = (base as unknown as { save(): FightSave }).save();
+    const f = loadFight({ ...sv, wave: 99, started: true }, { mechanics: [] }) as ReturnType<typeof createTestFight>;
+    const evs: string[] = [];
+    for (let k = 0; k < 60 * 600 && !f.campaign!.won; k++) {
+      f.step();
+      for (const e of f.enemies) if (e.alive) f.strike?.(e, 1e15);
+      for (const e of f.drainEvents()) evs.push(e.type);
+    }
+    expect(f.campaign!.won).toBe(true);
+    expect(evs).toContain('campaignWon');
+    expect(f.wave).toBe(100);
+    expect(f.callWave().ok).toBe(false);
+    for (let k = 0; k < 600; k++) f.step();
+    expect(f.wave).toBe(100);
+    expect(f.continueEndless!().ok).toBe(true);
+    for (let k = 0; k < 60 * 10 && f.wave === 100; k++) f.step();
+    expect(f.wave).toBe(101);
+    expect(f.save!().won).toBe(true);
+  });
+  test('an old save loads: Near becomes First, an unknown step is dropped and the rest kept', () => {
+    const f = createTestFight({ seed: 2 });
+    f.addGold(1e9);
+    let tile: [number, number] = [0, 0];
+    for (let c = 0; c < f.cols; c++) for (let r = 0; r < f.rows; r++) if (f.buildable(c, r)) tile = [c, r];
+    const p = f.place('gunner', tile[0], tile[1]);
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    f.setLevel(p.tower.id, 10);
+    const offer = Object.keys(f.tower(p.tower.id)!.build.ranks);
+    const sv = f.save!();
+    const ts = sv.towers[0];
+    const lane = 'p:gunner/speed';
+    const want = f.buy(p.tower.id, lane).ok;
+    const sv2 = f.save!();
+    const t2 = { ...sv2.towers[0], targeting: 'near' as const, ranks: { ...sv2.towers[0].ranks, 'p:gunner/gone-away': 1 } };
+    const g = loadFight({ ...sv2, towers: [t2] });
+    const lt = g.towers[0];
+    expect(lt.targeting).toBe('first');
+    if (want) expect(lt.build.ranks[lane]).toBe(1);
+    expect(lt.build.ranks['p:gunner/gone-away']).toBeUndefined();
+    void offer; void ts;
+  });
+});

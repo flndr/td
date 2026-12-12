@@ -421,7 +421,9 @@ export interface RunOpts {
 }
 
 export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): BotResult {
-  const f = createTestFight({ seed, mechanics: opts.mechanics ?? REGISTRY, difficulty: opts.difficulty });
+  // targeting policy (stated, no tuning): every tower keeps its weapon's default mode (DEFAULT_TARGETING: Cannon and
+  // Missile Crowd, Railgun and Beam Strongest, the others First)
+  const f = createTestFight({ seed, mechanics: opts.mechanics ?? REGISTRY, difficulty: opts.difficulty, defaultTargeting: true });
   const maxWave = opts.maxWave ?? 200;
   const cache = new Map<WeaponId, Float64Array>();
   const pace: [number, number, number, number] = [0, 0, 0, 0];
@@ -476,6 +478,8 @@ export function runBot(policy: BotPolicy, seed: number, opts: RunOpts = {}): Bot
       if (f.wave !== lastWave) { lastWave = f.wave; sample(); }
     }
     f.drainEvents();
+    // the campaign: after wave 100 is won the bot goes on into endless play
+    if (f.campaign?.won && !f.campaign.endless) f.continueEndless?.();
     for (const t of f.towers) if (t.target >= 0) engaged.add(t.id);
     for (const e of f.enemies) if (e.alive && e.d / f.lane.len > front) front = Math.min(1, e.d / f.lane.len);
     if (!firstLeak && f.gate < f.gateMax) firstLeak = f.wave;

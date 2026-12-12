@@ -997,7 +997,7 @@ function phonePreview(spec, data, atlas, shadowAtlas, fs) {
       const cs = frs.map(crop);
       for (let q = 0; q < frs.length; q++) { const d = dark(cs[q]), fr = frs[q]; for (let a = 0; a < 8; a++) { const t = a / 8 * Math.PI * 2; x.drawImage(d, X - fr[4] * k + Math.cos(t) * ow, Y - fr[5] * k + Math.sin(t) * ow, fr[2] * k, fr[3] * k); } }
       frs.forEach((fr, q) => x.drawImage(cs[q], X - fr[4] * k, Y - fr[5] * k, fr[2] * k, fr[3] * k));
-      x.fillStyle = '#9aa7b4'; x.font = '24px sans-serif'; x.textAlign = 'center'; x.fillText(cell.label, X, r * rowH + rowH - 8);
+      x.fillStyle = '#9aa7b4'; x.font = '24px sans-serif'; x.textAlign = 'center'; x.fillText(cell.label, X, r * rowH + 26);
     });
   });
   const s1 = document.createElement('canvas'); s1.width = Math.round(c.width / 3); s1.height = Math.round(c.height / 3);

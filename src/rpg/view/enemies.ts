@@ -159,7 +159,7 @@ export class EnemyLayer {
         // released: from the parent's place (x1, y1) to the offspring; its kind of birth by what it is
         this.bornAt.set(ev.enemy, now);
         const e = v.enemyById.get(ev.enemy);
-        const it = this.add(X_SPAWN, 0.45, ev.x1, ev.y1);
+        const it = this.add(X_SPAWN, 0.6, ev.x1, ev.y1);
         if (!it) return;
         it.x1 = e ? e.x : ev.x; it.y1 = e ? e.y : ev.y; it.enemy = ev.enemy;
         const k = e?.arch ?? ev.name;
@@ -219,7 +219,7 @@ export class EnemyLayer {
 
   private add(type: number, life: number, x: number, y: number): XFx | null {
     let it: XFx | undefined;
-    if (this.live[type] >= LIVE[type]) {
+    if (this.live[type] >= (this.v.crowd > 150 ? LIVE[type] >> 1 : LIVE[type])) {
       const a = this.act;
       for (let i = 0; i < a.length; i++) if (a[i].type === type) { it = a[i]; a.copyWithin(i, i + 1); a.length--; break; }
     } else this.live[type]++;
@@ -248,67 +248,55 @@ export class EnemyLayer {
     return Math.sin(this.v.now * 9 + e.id) * 0.12;
   }
 
-  /** After the body: the cloak's outline over a hidden enemy (never invisible: a dashed pale outline shows where it is). */
+  /** After the body: the cloak's outline over a hidden enemy (never invisible: a dashed pale outline shows where it is;
+   *  in a big crowd a plain one). */
   afterBody(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number, white: PF | null): void {
     if (!(e.status & ST_HIDDEN || e.hidden === 1)) return;
-    const v = this.v, S = v.S;
-    if (white) { g.globalAlpha = 0.16; blit(g, white, X, Y); }
+    const v = this.v, S = v.S, many = v.crowd > 120;
+    if (white && !many) { g.globalAlpha = 0.16; blit(g, white, X, Y); }
     const H = v.hitH(e) * 2 * S, R = Math.max(0.2, e.r * 1.1) * S * v.unitGrow(e);
     g.globalAlpha = 0.85; g.strokeStyle = CLOAK; g.lineWidth = Math.max(1.2, S * 0.018);
-    this.dash[0] = S * 0.07; this.dash[1] = S * 0.06; g.setLineDash(this.dash); g.lineDashOffset = -v.now * S * 0.2;
-    g.beginPath(); g.ellipse(X, Y - H * 0.45, R * 0.9, H * 0.58, 0, 0, TAU); g.stroke();
-    g.setLineDash(EMPTY); g.globalAlpha = 1;
+    if (!many) { this.dash[0] = S * 0.07; this.dash[1] = S * 0.06; g.setLineDash(this.dash); g.lineDashOffset = -v.now * S * 0.2; }
+    g.beginPath();
+    if (many) poly(g, X, Y - H * 0.45, R * 0.9, H * 0.58, 10); else g.ellipse(X, Y - H * 0.45, R * 0.9, H * 0.58, 0, 0, TAU);
+    g.stroke();
+    if (!many) g.setLineDash(EMPTY);
+    g.globalAlpha = 1;
   }
 
   /* ---------------------------------------------------------------- ground (under the units) */
 
   drawGround(g: CanvasRenderingContext2D): void {
     const n = this.need;
-    if (!(n & (N_PROTECT | N_CLOAK | N_SHIELD | N_WARN | N_BOSS)) && !this.act.length) return;
+    if (!(n & (N_PROTECT | N_CLOAK | N_WARN)) && !this.act.length) return;
     const v = this.v, S = v.S, now = v.now, es = v.fight.enemies;
     g.lineCap = 'round';
-    for (let i = 0; i < es.length; i++) {
-      const e = es[i];
-      if (!e.alive) continue;
-      const X = v.ox + e.x * S, Y = v.oy + e.y * S;
-      // protection given: the giver's ring at its real radius (dashed, turning; the Overlord's with brackets)
-      const pg = e.protectGives ?? 0;
-      if (pg > 0 && (e.protectRadius ?? 0) > 0) {
-        const R = (e.protectRadius ?? 1.5) * S, boss = e.arch === 'overlord';
-        g.globalAlpha = 0.08; g.fillStyle = PROTECT; g.beginPath(); g.arc(X, Y, R, 0, TAU); g.fill();
-        g.globalAlpha = 0.75; g.strokeStyle = PROTECT; g.lineWidth = Math.max(1.2, S * (boss ? 0.028 : 0.02));
-        this.dash[0] = S * 0.16; this.dash[1] = S * 0.1; g.setLineDash(this.dash); g.lineDashOffset = -now * S * 0.25;
-        g.beginPath(); g.arc(X, Y, R, 0, TAU); g.stroke(); g.setLineDash(EMPTY);
-        if (boss) {
+    if (n & N_PROTECT) {
+      // protection given: every giver's ring at its real radius, all in one fill and one stroke (dashed and turning
+      // while there are few; the Overlord's with turning brackets as well)
+      let givers = 0;
+      g.beginPath();
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        if (!e.alive || !((e.protectGives ?? 0) > 0) || !((e.protectRadius ?? 0) > 0)) continue;
+        const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = (e.protectRadius ?? 1.5) * S;
+        if (givers < 6) { g.moveTo(X + R, Y); g.arc(X, Y, R, 0, TAU); } else poly(g, X, Y, R, R, 24);
+        givers++;
+      }
+      if (givers) {
+        g.globalAlpha = givers > 6 ? 0.05 : 0.08; g.fillStyle = PROTECT; g.fill();
+        g.globalAlpha = 0.75; g.strokeStyle = PROTECT; g.lineWidth = Math.max(1.2, S * 0.02);
+        if (givers <= 6) { this.dash[0] = S * 0.16; this.dash[1] = S * 0.1; g.setLineDash(this.dash); g.lineDashOffset = -now * S * 0.25; }
+        g.stroke(); g.setLineDash(EMPTY);
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i];
+          if (!e.alive || e.arch !== 'overlord') continue;
+          const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = (e.protectRadius ?? 2.5) * S;
           g.globalAlpha = 0.9; g.lineWidth = Math.max(2, S * 0.04);
           for (let k = 0; k < 4; k++) { const a = now * 0.5 + (k * TAU) / 4; g.beginPath(); g.arc(X, Y, R * 1.04, a, a + 0.35); g.stroke(); }
         }
       }
-      // the cloak's timer at the feet: the arc runs out until it hides (or shows again)
-      const ci = e.cloakIn ?? Infinity;
-      if (ci < 1e6 && ci >= 0 && !(e.arch && BOSS.has(e.arch))) {
-        const hid = e.status & ST_HIDDEN || e.hidden === 1;
-        const len = this.cloakLen.get(e.id) ?? (hid ? 2 : 3);
-        const q = clamp01(ci / Math.max(0.1, len));
-        const R = Math.max(0.2, e.r * 1.2) * S * v.unitGrow(e);
-        g.globalAlpha = hid ? 0.5 : 0.8; g.strokeStyle = CLOAK; g.lineWidth = Math.max(1.5, S * 0.024);
-        g.beginPath(); g.ellipse(X, Y, R, R * 0.6, 0, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.stroke();
-      }
-      // a boss's warning (the Aegis' shield about to change, a phase coming): a ring on the ground that empties
-      if (e.status & ST_WARN && e.arch && BOSS.has(e.arch)) {
-        let w0 = this.warnAt.get(e.id);
-        if (w0 === undefined) { w0 = now; this.warnAt.set(e.id, now); }
-        const len = ci < 1e6 && ci > 0 ? ci + (now - w0) : 1.5;
-        const q = clamp01(1 - (now - w0) / Math.max(0.2, len));
-        const R = Math.max(0.6, e.r * 1.6) * S * v.unitGrow(e);
-        g.globalAlpha = 0.35; g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(2, S * 0.05);
-        g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, 0, TAU); g.stroke();
-        g.globalAlpha = 0.95; g.lineWidth = Math.max(2, S * 0.04);
-        g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.stroke();
-      } else if (this.warnAt.size && this.warnAt.has(e.id)) this.warnAt.delete(e.id);
-    }
-    // protected enemies: a short red bracket under the feet (one path)
-    if (n & N_PROTECT) {
+      // protected enemies: a short red bracket under the feet (one path)
       g.globalAlpha = 0.9; g.strokeStyle = PROTECT; g.lineWidth = Math.max(1.5, S * 0.026);
       g.beginPath();
       for (let i = 0; i < es.length; i++) {
@@ -319,8 +307,46 @@ export class EnemyLayer {
       }
       g.stroke();
     }
+    if (n & N_CLOAK) {
+      // the cloak's timer at the feet: the arc runs out until it hides (bright) or shows again (dim); two paths
+      for (let pass = 0; pass < 2; pass++) {
+        g.beginPath();
+        let any = 0;
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i];
+          const ci = e.cloakIn ?? Infinity;
+          if (!e.alive || !(ci < 1e6 && ci >= 0) || (e.arch && BOSS.has(e.arch))) continue;
+          const hid = e.status & ST_HIDDEN || e.hidden === 1 ? 1 : 0;
+          if (hid !== pass) continue;
+          const len = this.cloakLen.get(e.id) ?? (hid ? 2 : 3);
+          const q = clamp01(ci / Math.max(0.1, len));
+          const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = Math.max(0.2, e.r * 1.2) * S * v.unitGrow(e);
+          const a0 = -Math.PI / 2;
+          g.moveTo(X + Math.cos(a0) * R, Y + Math.sin(a0) * R * 0.6); g.ellipse(X, Y, R, R * 0.6, 0, a0, a0 + q * TAU);
+          any++;
+        }
+        if (!any) continue;
+        g.globalAlpha = pass ? 0.5 : 0.8; g.strokeStyle = CLOAK; g.lineWidth = Math.max(1.5, S * 0.024); g.stroke();
+      }
+    }
+    if (n & N_WARN) for (let i = 0; i < es.length; i++) {
+      // a boss's warning (the Aegis' shield about to change, a phase coming): a ring on the ground that empties
+      const e = es[i];
+      if (!e.alive || !e.arch || !BOSS.has(e.arch)) continue;
+      if (!(e.status & ST_WARN)) { if (this.warnAt.has(e.id)) this.warnAt.delete(e.id); continue; }
+      let w0 = this.warnAt.get(e.id);
+      if (w0 === undefined) { w0 = now; this.warnAt.set(e.id, now); }
+      const ci = e.cloakIn ?? Infinity;
+      const len = ci < 1e6 && ci > 0 ? ci + (now - w0) : 1.5;
+      const q = clamp01(1 - (now - w0) / Math.max(0.2, len));
+      const X = v.ox + e.x * S, Y = v.oy + e.y * S, R = Math.max(0.6, e.r * 1.6) * S * v.unitGrow(e);
+      g.globalAlpha = 0.35; g.strokeStyle = '#FFFFFF'; g.lineWidth = Math.max(2, S * 0.05);
+      g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, 0, TAU); g.stroke();
+      g.globalAlpha = 0.95; g.lineWidth = Math.max(2, S * 0.04);
+      g.beginPath(); g.ellipse(X, Y, R, R * 0.62, 0, -Math.PI / 2, -Math.PI / 2 + q * TAU); g.stroke();
+    }
     g.globalAlpha = 1;
-    // effects on the ground: heal pulses, births' rings, cloak changes
+    // effects on the ground: heal pulses, births' rings, phase bursts
     this.drawFx(g, 0);
   }
 
@@ -328,25 +354,18 @@ export class EnemyLayer {
 
   drawOver(g: CanvasRenderingContext2D): void {
     const n = this.need;
-    if (!(n & (N_SHIELD | N_REPAIR | N_PROTECT | N_EGGS | N_BOSS | N_WARN)) && !this.act.length) return;
-    const v = this.v, S = v.S, now = v.now, es = v.fight.enemies, crowd = v.crowd > 150;
-    let repairs = 0;
-    for (let i = 0; i < es.length; i++) {
-      const e = es[i];
-      if (!e.alive) continue;
-      const st = e.status;
-      const X = v.ox + e.x * S, Y = v.oy + e.y * S;
-      const hid = st & ST_HIDDEN || e.hidden === 1;
-      if (e.maxShield > 0 && !hid) this.shield(g, e, X, Y);
-      // repair: a Revenant's own climbing ring while hurt; any repaired enemy a rising plus now and then
-      if ((st & ST_REPAIRING || e.arch === 'revenant') && e.hp < e.maxHp && !hid && repairs < (crowd ? 24 : 80)) { repairs++; this.repair(g, e, X, Y); }
-      // eggs or drones left (a Broodmother, the Hive): pips over it
-      const left = e.offspringLeft ?? -1;
-      if (left > 0 && (e.arch === 'broodmother' || e.arch === 'hive' || e.arch === 'carrier')) this.pips(g, e, X, Y, left);
-      // a boss: its stand-in's phase look, the stagger
-      if (e.arch && BOSS.has(e.arch)) this.boss(g, e, X, Y);
+    if (!(n & (N_SHIELD | N_REPAIR | N_PROTECT | N_EGGS | N_BOSS)) && !this.act.length) return;
+    const v = this.v, S = v.S, es = v.fight.enemies, many = v.crowd > 120;
+    if (n & N_SHIELD) {
+      let ns = 0;
+      for (let i = 0; i < es.length; i++) { const e = es[i]; if (e.alive && e.maxShield > 0 && !(e.status & ST_HIDDEN)) ns++; }
+      if (ns <= 16 && !many) { for (let i = 0; i < es.length; i++) { const e = es[i]; if (e.alive && e.maxShield > 0 && !(e.status & ST_HIDDEN)) this.shield(g, e, v.ox + e.x * S, v.oy + e.y * S); } }
+      else this.shields(g);
     }
-    // the Overlord's lines to its guard
+    if (n & N_REPAIR) { if (many) this.repairs(g); else { let k = 0; for (let i = 0; i < es.length && k < 60; i++) { const e = es[i]; if (e.alive && (e.status & ST_REPAIRING || e.arch === 'revenant') && e.hp < e.maxHp && !(e.status & ST_HIDDEN)) { k++; this.repair(g, e, v.ox + e.x * S, v.oy + e.y * S); } } } }
+    if (n & N_EGGS) this.pips(g);
+    if (n & N_BOSS) for (let i = 0; i < es.length; i++) { const e = es[i]; if (e.alive && e.arch && BOSS.has(e.arch)) this.boss(g, e, v.ox + e.x * S, v.oy + e.y * S); }
+    // the Overlord's lines to its guard; guarded (3 or more in its ring): a red bracket ring round its body
     if (n & N_PROTECT) for (let i = 0; i < es.length; i++) {
       const o = es[i];
       if (!o.alive || o.arch !== 'overlord') continue;
@@ -361,15 +380,77 @@ export class EnemyLayer {
       }
       g.stroke();
       g.globalCompositeOperation = 'source-over';
-      // guarded (3 or more around it): a red bracket ring round its body; exposed: none
       if (k >= 3) {
-        const Rb = Math.max(0.5, o.r * 1.3) * S * v.unitGrow(o), Yb = v.oy + o.y * S - v.hitH(o) * S;
+        const Rb = Math.max(0.5, o.r * 1.3) * S * v.unitGrow(o);
         g.globalAlpha = 0.9; g.strokeStyle = PROTECT; g.lineWidth = Math.max(2, S * 0.04);
-        for (let q = 0; q < 6; q++) { const a = -now * 0.8 + (q * TAU) / 6; g.beginPath(); g.arc(X, Yb, Rb, a, a + 0.5); g.stroke(); }
+        for (let q = 0; q < 6; q++) { const a = -v.now * 0.8 + (q * TAU) / 6; g.beginPath(); g.arc(X, Y, Rb, a, a + 0.5); g.stroke(); }
       }
     }
     g.globalAlpha = 1;
     this.drawFx(g, 1);
+  }
+
+  /** Many shields at once: every dome in one fill and one rim, every recharge arc in one stroke, every broken dome in
+   *  one faint stroke (no dashes, no lattice). */
+  private shields(g: CanvasRenderingContext2D): void {
+    const v = this.v, S = v.S, es = v.fight.enemies, now = v.now;
+    for (let pass = 0; pass < 3; pass++) {
+      g.beginPath();
+      let any = 0;
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        if (!e.alive || !(e.maxShield > 0) || e.status & ST_HIDDEN) continue;
+        const q = e.shield / e.maxShield;
+        const X = v.ox + e.x * S, Y = v.oy + e.y * S;
+        const H = v.hitH(e) * 2 * S, R = Math.max(0.22, e.r * 1.2) * S * v.unitGrow(e);
+        const big = !!e.arch && BOSS.has(e.arch);
+        const cy = Y - H * 0.48, ry = H * (big ? 0.7 : 0.62), rx = big ? Math.max(R * 1.05, H * 0.62) : R * 1.05;
+        // a hexagonal dome (the shield's own mark is a hexagon): far cheaper than a curve for dozens of them
+        if (pass === 0 && q > 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
+        else if (pass === 1 && q <= 0) { poly(g, X, cy, rx, ry, 6, Math.PI / 6); any++; }
+        else if (pass === 2 && q < 0.999) {
+          const d = this.downAt.get(e.id);
+          const fr = q > 0 ? q : d !== undefined ? clamp01((now - d) / 1) : 0;
+          if (fr <= 0) continue;
+          const a0 = -Math.PI / 2;
+          g.moveTo(X, Y - R * 0.6); g.ellipse(X, Y, R * 1.05, R * 0.6, 0, a0, a0 + fr * TAU); any++;
+        }
+      }
+      if (!any) continue;
+      if (pass === 0) {
+        g.globalAlpha = 0.14; g.fillStyle = SHIELD_FILL; g.fill();
+        g.globalAlpha = 0.6; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.2, S * 0.018); g.stroke();
+      } else if (pass === 1) { g.globalAlpha = 0.3; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1, S * 0.012); g.stroke(); }
+      else { g.globalAlpha = 0.85; g.strokeStyle = SHIELD_RIM; g.lineWidth = Math.max(1.4, S * 0.022); g.stroke(); }
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** Many repaired enemies at once: their climbing rings in one stroke and their plus marks in another. */
+  private repairs(g: CanvasRenderingContext2D): void {
+    const v = this.v, S = v.S, es = v.fight.enemies, now = v.now;
+    g.globalCompositeOperation = 'lighter';
+    for (let pass = 0; pass < 2; pass++) {
+      g.beginPath();
+      let any = 0;
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        if (!e.alive || !(e.status & ST_REPAIRING || e.arch === 'revenant') || e.hp >= e.maxHp || e.status & ST_HIDDEN) continue;
+        const X = v.ox + e.x * S, Y = v.oy + e.y * S, H = v.hitH(e) * 2 * S, R = Math.max(0.18, e.r) * S * v.unitGrow(e);
+        if (pass === 0) {
+          const q = ((now + hash(e.id) * 3) % 1) / 0.6;
+          if (q >= 1) continue;
+          const cy = Y - H * 0.6 * q, rx = R * (0.9 - 0.2 * q), ry = R * 0.35;
+          poly(g, X, cy, rx, ry, 8); any++;
+        } else {
+          const s = S * 0.05, px = X + R * 0.5, py = Y - H * 0.95;
+          g.moveTo(px - s, py); g.lineTo(px + s, py); g.moveTo(px, py - s); g.lineTo(px, py + s); any++;
+        }
+      }
+      if (!any) continue;
+      g.globalAlpha = pass ? 0.8 : 0.55; g.strokeStyle = pass ? REPAIR_CORE : REPAIR; g.lineWidth = Math.max(1.2, S * (pass ? 0.02 : 0.016)); g.stroke();
+    }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
 
   /** A shield: a dome round the body while it holds (stronger at the front, lattice when few), a flash and shards
@@ -377,7 +458,8 @@ export class EnemyLayer {
   private shield(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number): void {
     const v = this.v, S = v.S, now = v.now;
     const H = v.hitH(e) * 2 * S, R = Math.max(0.22, e.r * 1.2) * S * v.unitGrow(e);
-    const cy = Y - H * 0.48, ry = H * 0.62, rx = R * 1.05;
+    const big = !!e.arch && BOSS.has(e.arch);
+    const cy = Y - H * 0.48, ry = H * (big ? 0.7 : 0.62), rx = big ? Math.max(R * 1.05, H * 0.62) : R * 1.05;
     const q = e.shield / e.maxShield;
     const many = v.crowd > 120;
     if (q > 0) {
@@ -441,19 +523,28 @@ export class EnemyLayer {
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
   }
 
-  /** Offspring left: lit pips in two rows over the body (a Broodmother's eggs, the Hive's drones, a Carrier's load). */
-  private pips(g: CanvasRenderingContext2D, e: EnemyView, X: number, Y: number, left: number): void {
-    const v = this.v, S = v.S;
-    const H = v.hitH(e) * 2 * S;
-    const n = Math.min(12, left), cols = Math.min(6, n), r = Math.max(1.5, S * 0.03), sp = r * 2.6;
-    const y0 = Y - H * 0.55;
-    g.fillStyle = '#05080E'; g.globalAlpha = 0.85;
-    g.beginPath(); g.rect(X - (cols * sp) / 2 - r, y0 - r * 1.6, cols * sp + r * 2, (n > 6 ? 2 : 1) * sp + r * 1.2); g.fill();
-    g.globalAlpha = 1; g.fillStyle = '#FFB040';
-    g.beginPath();
-    for (let i = 0; i < n; i++) { const cx = X - (cols * sp) / 2 + sp / 2 + (i % 6) * sp, cy = y0 + Math.floor(i / 6) * sp; g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, TAU); }
-    g.fill();
-    if (left > 12) { g.strokeStyle = '#FFB040'; g.lineWidth = 1; g.beginPath(); g.moveTo(X + (cols * sp) / 2 + r, y0 - r); g.lineTo(X + (cols * sp) / 2 + r, y0 + sp + r); g.stroke(); }
+  /** Offspring left: lit pips in up to two rows of six over the body (a Broodmother's eggs, the Hive's drones, a
+   *  Carrier's load; more than 12: a bar after the pips). All of them in one backing fill and one pip fill. */
+  private pips(g: CanvasRenderingContext2D): void {
+    const v = this.v, S = v.S, es = v.fight.enemies;
+    const r = Math.max(1.5, S * 0.03), sp = r * 2.6;
+    for (let pass = 0; pass < 2; pass++) {
+      g.beginPath();
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i];
+        const left = e.offspringLeft ?? -1;
+        if (!e.alive || left <= 0 || !(e.arch === 'broodmother' || e.arch === 'hive' || e.arch === 'carrier')) continue;
+        const X = v.ox + e.x * S, Y = v.oy + e.y * S, y0 = Y - v.hitH(e) * 2 * S * 0.55;
+        const k = Math.min(12, left), cols = Math.min(6, k), x0 = X - (cols * sp) / 2;
+        if (pass === 0) g.rect(x0 - r, y0 - r * 1.6, cols * sp + r * 2 + (left > 12 ? r * 2 : 0), (k > 6 ? 2 : 1) * sp + r * 1.2);
+        else {
+          for (let j = 0; j < k; j++) { const cx = x0 + sp / 2 + (j % 6) * sp, cy = y0 + Math.floor(j / 6) * sp; g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, TAU); }
+          if (left > 12) g.rect(x0 + cols * sp + r * 0.3, y0 - r, r * 1.2, sp + r * 2);
+        }
+      }
+      g.globalAlpha = pass ? 1 : 0.85; g.fillStyle = pass ? '#FFB040' : '#05080E'; g.fill();
+    }
+    g.globalAlpha = 1;
   }
 
   /** A boss: while its art stands in, its phase look drawn over it (the Leviathan's casings as rims, the Colossus'
@@ -546,8 +637,8 @@ export class EnemyLayer {
           g.globalAlpha = 0.8 * f; g.strokeStyle = it.kind === 4 ? '#FFE14A' : '#FFB040'; g.lineWidth = Math.max(1.2, S * 0.02);
           this.dash[0] = S * 0.05; this.dash[1] = S * 0.05; g.setLineDash(this.dash); g.lineDashOffset = -now * S;
           g.beginPath(); g.moveTo(X, Y); g.lineTo(X1, Y1); g.stroke(); g.setLineDash(EMPTY);
-          const rr = S * (0.15 + 0.35 * easeOut(q));
-          g.globalAlpha = f; g.lineWidth = Math.max(1.5, S * 0.03);
+          const rr = S * (0.25 + 0.45 * easeOut(q));
+          g.globalAlpha = f; g.lineWidth = Math.max(2, S * 0.045);
           if (it.kind === 1) { // split: two half-rings flying apart
             g.beginPath(); g.arc(X - rr * 0.4, Y, rr, Math.PI * 0.5, Math.PI * 1.5); g.stroke();
             g.beginPath(); g.arc(X + rr * 0.4, Y, rr, -Math.PI * 0.5, Math.PI * 0.5); g.stroke();
@@ -624,3 +715,11 @@ export class EnemyLayer {
 }
 
 const EMPTY: number[] = [];
+
+/** Appends a closed polygon of n sides round (X, Y) with radii rx, ry (cheap stand-ins for ellipses in big crowds). */
+function poly(g: CanvasRenderingContext2D, X: number, Y: number, rx: number, ry: number, n: number, rot = 0): void {
+  for (let i = 0; i <= n; i++) {
+    const a = rot + (i / n) * TAU, x = X + Math.cos(a) * rx, y = Y + Math.sin(a) * ry;
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+}

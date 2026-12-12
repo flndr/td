@@ -25,7 +25,7 @@
 //        root and each branch, every element scenario; and Gatling / Heavy Cannon carriers beside a partner)
 //        --impl=<file.ts>: run a draft implementation (its `export const ELEMENT`) instead of the game's for its element
 //   bun scripts/rpg-balance.ts pair --build=<build with el:> --partner=<build> [--scenarios=..]   one carrier + partner
-import { ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type LaneId, type WeaponId } from '../src/rpg/contract';
+import { ARCHETYPE_IDS, ELEMENT_IDS, LANES, PATHS, WEAPON_IDS, type ElementId, type EnemyId, type LaneId, type WeaponId } from '../src/rpg/contract';
 import { PAIRS, WEAPONS } from '../src/rpg/data';
 import { ALL_ELEMENTS, createTestFight, FIGHT_RULES, type FightTest, type TowerView } from '../src/rpg/sim';
 import { ELEMENTS } from '../src/rpg/data';
@@ -145,7 +145,11 @@ const WAVE_AT: Record<number, number> = { 12: 11, 20: 25, 30: 45, 40: 70 };
  *  - tank    one enemy standing in range with endless health and armour 0.35 hit (today's scale)
  *  - tank8   the same with armour 8 hits (the planned armour scale: eight standard bullets off every hit) */
 export const SCENARIOS = ['crowd', 'armour', 'boss', 'dense', 'stream', 'runners', 'healed', 'shield', 'tank', 'tank8'] as const;
-export type Crowd = (typeof SCENARIOS)[number];
+/** The archetype scenarios (ENEMIES_BUILD.md, for the enemy owners): 'arch:<id>' is one enemy of `id` every second
+ *  for 25 s, each with its own data (health = its share of a Grunt of the wave, armour, shield, abilities). Run
+ *  `bun scripts/rpg-balance.ts archetypes --builds=<keys> --level=40 [--ids=bulwark,sentinel]`. */
+export type Crowd = (typeof SCENARIOS)[number] | `arch:${EnemyId}`;
+export const ARCH_SCENARIOS: readonly Crowd[] = ARCHETYPE_IDS.map((id) => `arch:${id}` as Crowd);
 /** The scenarios of the element report (crowd left out: everything clears it). */
 export const ELEMENT_SCENARIOS: readonly Crowd[] = ['dense', 'stream', 'runners', 'armour', 'healed', 'shield', 'tank', 'tank8', 'boss'];
 
@@ -168,6 +172,11 @@ function scenarioStep(f: FightTest, crowd: Crowd, k: number, T: number, wave: nu
     case 'shield': if (k % 42 === 0 && k < T - 300) { const e = f.spawn('shield', { d: 0.1, wave, hp: 20 * ref, shield: 10 * ref, armor: 0 }); offered += e.maxHp + e.maxShield; } break;
     case 'tank': if (k === 0) f.spawn('brute', { d: 8.5, speed: 0, wave, hp: 1e13, armor: 0.35 * hit }); break;
     case 'tank8': if (k === 0) f.spawn('brute', { d: 8.5, speed: 0, wave, hp: 1e13, armor: 8 * hit }); break;
+    default:
+      if (crowd.startsWith('arch:') && k % 60 === 0 && k < T - 300) {
+        const e = f.spawn(crowd.slice(5) as EnemyId, { d: 0.1, wave });
+        offered += e.maxHp + e.maxShield;
+      }
   }
   return offered;
 }
@@ -451,6 +460,16 @@ if (import.meta.main) {
       console.log(b, JSON.stringify(res[b]));
     }
     if (json) await Bun.write(json, JSON.stringify(res));
+  } else if (mode === 'archetypes') {
+    // one tower per build against a stream of each archetype (its own data): damage dealt and the share of the
+    // health offered (no tuning: an instrument for the enemy owners)
+    const builds = pickBuilds(arg('builds', 'specs'));
+    const level = Number(arg('level', '40'));
+    const ids = arg('ids', ARCHETYPE_IDS.join(',')).split(',') as EnemyId[];
+    for (const b of builds) {
+      const row = ids.map((id) => { const r = profileOne(b, level, `arch:${id}` as Crowd); return `${id} ${r.offered > 0 ? Math.round((100 * r.dealt) / r.offered) : 0}%`; });
+      console.log(`${b} L${level}: ${row.join(', ')}`);
+    }
   } else if (mode === 'ablate') {
     const builds = pickBuilds(arg('builds', 'specs'));
     const level = Number(arg('level', '40'));

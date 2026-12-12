@@ -370,6 +370,7 @@ describe('status effects', () => {
 
 describe('triggered effects', () => {
   test('on-death effects run exactly once per qualifying death, after the attack, whoever killed it', () => {
+    P.dot = false;                                        // the plain tower's bullet must be what kills it
     const { f, t } = bench({ nodes: TRANSMISSION });
     const plain = addTower(f, { tile: [3, 6] });          // a tower without an element
     const e = foe(f, 7, { hp: 1e12 });
@@ -814,9 +815,10 @@ describe('second pass: core options', () => {
     hold(f, t);
     const e = foe(f, 7), s = foe(f, 9, { shield: 1000 });
     probe(f, t, (ctx) => { ctx.zone({ x: e.x, y: e.y, r: 0.4, seconds: 5, apply: 100, applyMax: 30 }); ctx.zone({ x: s.x, y: s.y, r: 0.4, seconds: 0.6, dps: 100, shieldMult: 2 }); });
-    skip(f, 120);
-    expect(meterOf(e, 'poison')).toBeCloseTo(30, 6);
+    skip(f, 40);                                               // two zone ticks (before any shield recharge)
     expect(1000 - s.shield).toBeCloseTo(100 * 0.5 * 2 * 2, 3);   // two ticks of 50, x2 on the shield
+    skip(f, 80);
+    expect(meterOf(e, 'poison')).toBeCloseTo(30, 6);
   });
 
   test('set: a tower\'s expose, shred and cut follow its value down; another tower\'s stronger cut is not lowered', () => {

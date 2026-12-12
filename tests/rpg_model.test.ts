@@ -703,7 +703,7 @@ function everyBuild(M: typeof REAL, w: RealId): { name: string; b: TowerBuild; f
       const lane = all(withS, rep(5, `x:${w}+${s}/lane`))!;
       out.push({ name: `${w} ${p.id} + ${s}`, b: lane, form });
       for (const syn of pair.nodes.filter((nd) => nd.kind === 'hybridKeystone')) {
-        const bar = pair.nodes.find((nd) => nd.role === 'bar' && nd.requires?.[0]?.node === syn.id)!;
+        const bar = pair.nodes.find((nd) => nd.role === 'bar' && JSON.stringify(nd.requires) === JSON.stringify([{ node: syn.id }]))!;
         const full = all(lane, [syn.id, ...rep(bar.ranks.length, bar.id)]);
         if (!full) throw new Error(`${w}: cannot build ${syn.id} with its bar`);
         out.push({ name: `${w} ${p.id} + ${s} ${syn.name}`, b: full, form });

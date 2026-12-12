@@ -54,10 +54,8 @@ export function WaveText({ p, timer }: { p: WavePreview; timer: string }): JSX.E
       <span class="rg-wv-row">
         {boss && <span class="rg-wv-g is-boss"><EnemyMark id={boss} />{foeName(boss)}</span>}
         {fresh && (
-          <>
-            <span class="rg-wv-g is-new"><EnemyMark id={fresh} />{freshGroup ? roughly(freshGroup.count) : ''}</span>
-            <span class="rg-wv-rule">{p.newRule ?? enemyDef(fresh)?.rule ?? foeName(fresh)}</span>
-          </>
+          // the newcomer by name; its rule is the panel's first line (one tap), whole, never cut
+          <span class="rg-wv-g is-new"><EnemyMark id={fresh} />{freshGroup ? `${roughly(freshGroup.count)} ` : ''}{foeName(fresh, (freshGroup?.count ?? 2) !== 1)}</span>
         )}
         {shown.map((g) => <span key={g.id} class="rg-wv-g"><EnemyMark id={g.id} />{roughly(g.count)}</span>)}
         {!fresh && tiers.slice(0, 1).map((g) => (
@@ -86,7 +84,7 @@ export function WavePanel(): JSX.Element | null {
       <div class="rg-wp-head">
         <div class="rg-wp-t">
           <b><span>Wave {p.wave}{p.formation ? ` · ${p.formation}` : ''}</span>{p.word && <Key word={p.word} />}</b>
-          <em>{[p.question, means].filter(Boolean).join(' ')}</em>
+          {p.isNew ? <em class="is-new">{means}</em> : <>{p.question && <em>{p.question}</em>}{means && <em>{means}</em>}</>}
         </div>
         <button type="button" class="rg-icon" aria-label="Close" onClick={close}><IcCross /></button>
       </div>

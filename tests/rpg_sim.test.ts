@@ -573,16 +573,18 @@ describe('the run', () => {
     expect(helper.tower.level).toBeLessThanOrEqual(killer.tower.level);
   });
 
-  test('splitters release riders that share half their health', () => {
+  // Changed with the enemy framework (ENEMIES_BUILD.md): a Splitter releases 3 Splitlings of 30% of a Grunt's health
+  // (no longer 4 riders sharing half its own); tests/rpg_enemies_core.test.ts has the spawning rules.
+  test('splitters release their Splitlings', () => {
     const f = createTestFight({ seed: 1, mechanics: [] });
     const [c, r] = tileNear(f, 12);
     f.place('railgun', c, r);
     const s = f.spawn('splitter', { d: 12, hp: 100, speed: 0, armor: 0 });
     collect(f, 60);
     expect(f.enemy(s.id)).toBe(null);
-    const riders = f.enemies.filter((e) => e.kind === 'mite');
-    expect(riders.length + f.stats.kills - 1).toBeGreaterThanOrEqual(KINDS.splitter.split);
-    for (const m of riders) expect(m.maxHp).toBeCloseTo(100 * 0.5 / KINDS.splitter.split, 6);
+    const riders = f.enemies.filter((e) => e.arch === 'splitling');
+    expect(riders.length + f.stats.kills - 1).toBeGreaterThanOrEqual(3);
+    for (const m of riders) expect(m.child).toBe(true);
   });
 
   test('training may take a tower to the level cap; the difficulty option scales enemy health', () => {

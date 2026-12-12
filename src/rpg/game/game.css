@@ -508,3 +508,9 @@ button.rg-msg { min-height: 44px; border-radius: 0 10px 10px 0; border: 1.5px so
 .rg-boss-bar { position: relative; }
 .rg-boss-bar > b { position: absolute; top: -1px; bottom: -1px; width: 2px; background: #1a0508; }
 .rg-boss-ph { flex: none; font-style: normal; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.rg-wv-g.is-new::after { content: none; }
+.rg-wv-g.is-new::before { content: 'NEW'; order: -1; margin-right: 3px; padding: 0 3px; border-radius: 3px; background: var(--gold); color: #241700; font-size: 11px; line-height: 14px; letter-spacing: 0.04em; }
+.rg-wp-t > em.is-new { color: var(--gold); }
+/* the campaign won: the result card in gold, not the fallen gate's red */
+.rg-result.is-win .rg-result-card { border-color: var(--gold); box-shadow: 0 0 40px rgba(255, 201, 64, 0.28); background: linear-gradient(180deg, #2a2210, #0b1325 45%); }
+.rg-result.is-win .rg-result-head .rg-lbl { color: var(--gold); }

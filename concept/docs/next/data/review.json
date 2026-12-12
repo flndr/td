@@ -1,0 +1,1529 @@
+{
+ "contradictions": [
+  {
+   "n": 1,
+   "topic": "Armour scale",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "§3-4: None 0, Low 1, Medium 4, High 8 reference hits; Bulwark 8, Guardian 4, Carrier/Broodmother 1, Juggernaut 1"
+    },
+    {
+     "who": "WAVES",
+     "says": "§A.1-A.2, §D: Bulwark 0.5, Guardian 0.25, Carrier/Broodmother 0.1, Juggernaut 0; Hardened +0.3; Leviathan 1.2/0.8/0.4, Colossus 1.0, Harvester 0.3"
+    },
+    {
+     "who": "ENGINE",
+     "says": "§C4.5: composition cap COMPOSE.armor 1.0 reference hit"
+    },
+    {
+     "who": "SCREENS",
+     "says": "card text 'Hardened: armour +30'"
+    },
+    {
+     "who": "spec",
+     "says": "§4: Juggernaut armour None"
+    }
+   ],
+   "settle": "COMBAT's scale everywhere; Juggernaut 0; Hardened +2; boss armour High/Medium/Low layers, Colossus High, Harvester Low; ENGINE cap 10.",
+   "why": "COMBAT's weapon ladders only tell weapons apart on its scale, and it is the only scale measured against hit sizes.",
+   "touches": [
+    "WAVES.md",
+    "waves.json",
+    "ENGINE.md",
+    "engine.json",
+    "COMBAT.md",
+    "combat.json",
+    "SCREENS.md"
+   ]
+  },
+  {
+   "n": 2,
+   "topic": "Threat costs",
+   "sides": [
+    {
+     "who": "spec",
+     "says": "§11 illustrative: Juggernaut 10, Bulwark 5, Guardian 5, Swarm 0.1"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§3 computed: Juggernaut 3.47, Bulwark 3.36, Guardian 8.3, Swarm 0.29"
+    },
+    {
+     "who": "WAVES",
+     "says": "§A.1 formula fitted to the 0.35 scale: Juggernaut 5.9, Bulwark 3.5, Guardian 4.8; fed COMBAT's numbers it gives Bulwark 29.7, Guardian 25.3, Juggernaut 17.7"
+    }
+   ],
+   "settle": "Generator reads COMBAT's computed costs as data, re-run after the armour, support and young settlements; WAVES' formula only for modifiers and young; bots calibrate per formation.",
+   "why": "Costs come from mechanics at the right armour scale; WAVES' armour term explodes on that scale.",
+   "touches": [
+    "WAVES.md",
+    "waves.json",
+    "COMBAT.md",
+    "combat.json"
+   ]
+  },
+  {
+   "n": 3,
+   "topic": "Armour against beams and damage over time",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C4.3: continuous damage keeps max(0.25, 1 - k x armour share), k 1 beam, 0.5 burns/fields/links"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§4: a beam meets armour once per quarter second on that packet; damage over time ignores armour"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "§4.1: Burn is 30% of the hit before armour and shield and ignores armour; Plasma pools ignore armour"
+    }
+   ],
+   "settle": "Beams: COMBAT's quarter-second packet, flat armour, floor 25%. Burns, zones, links, pools ignore armour. Element damage is a share of the damage that landed (after armour and shield multiplier).",
+   "why": "ENGINE's formula floors every Beam at 25% against Low armour on COMBAT's scale, and raw-damage fire makes Burn, not Corrosion, the plating answer (x2.2 for a Gatling on a Bulwark).",
+   "touches": [
+    "ENGINE.md",
+    "engine.json",
+    "ELEMENTS.md",
+    "elements.json"
+   ]
+  },
+  {
+   "n": 4,
+   "topic": "Corrosion cannot lift small hits off the floor",
+   "sides": [
+    {
+     "who": "ELEMENTS",
+     "says": "§6: Gatling is the best Corrosion user; Corrosion -30% to -50% armour, shred cap 75%"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§3: Gatling hits are 2.4 to 2.75 reference hits against High 8; even at the 75% cap a 2.4 hit keeps 17%, under the 25% floor"
+    }
+   ],
+   "settle": "Keep Corrosion as a share of armour for the whole board; pitch it as lifting mid-size hits (Arc, Missile, blasts, Beam packets); drop the Gatling claim; the Gunner's plating answer is the Autocannon and Sniper.",
+   "why": "Otherwise the element's headline use does nothing in the game.",
+   "touches": [
+    "ELEMENTS.md",
+    "elements.json"
+   ]
+  },
+  {
+   "n": 5,
+   "topic": "Aiming at cloaked enemies",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C6: no selection path acquires a cloaked enemy, chain jumps included; geometry still hits"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§2.1, §2.4: Cannon and Missile may aim at a cloaked enemy; Arc jumps reach cloaked enemies; Phantom row depends on it"
+    },
+    {
+     "who": "spec",
+     "says": "§3.3: cannot be acquired as a direct target while cloaked"
+    }
+   ],
+   "settle": "ENGINE's rule; COMBAT re-runs the Phantom row against a mixed Ghost Wave.",
+   "why": "It is the spec's literal rule and needs no per-weapon exception.",
+   "touches": [
+    "COMBAT.md",
+    "combat.json"
+   ]
+  },
+  {
+   "n": 6,
+   "topic": "Shield recovery, multipliers and fire",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "§4: 1 s after the last hit, 50%/s; multipliers 0.5 to 2"
+    },
+    {
+     "who": "WAVES",
+     "says": "Energized 3 s, 25%/s; Aegis 2 s 15%/s; Colossus 2 s 20%/s"
+    },
+    {
+     "who": "SCREENS",
+     "says": "§1 advice text: shields refill 3 s after the last hit"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "§4.4 Static: no recharge, shield damage x on top of any cap (to x4 with Arc); §4.1 a shield blocks fire completely"
+    },
+    {
+     "who": "ENGINE",
+     "says": "§C4.5 multiplier clamp 0.25 to 3"
+    }
+   ],
+   "settle": "All ordinary shields 1 s and 50%/s; bosses keep their phase numbers; total multiplier (weapon x Static) capped at x3; damage over time hurts shields normally but does not reset the recharge clock.",
+   "why": "One rule to learn, 'keep the pressure on' becomes real, and 'shield blocks fire' is a complete immunity the spec forbids.",
+   "touches": [
+    "WAVES.md",
+    "waves.json",
+    "SCREENS.md",
+    "ELEMENTS.md",
+    "elements.json",
+    "ENGINE.md"
+   ]
+  },
+  {
+   "n": 7,
+   "topic": "Medic, Guardian, Overlord, repair cap",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "Medic 4 targets, 2 tiles, 12%/1 s; Guardian aura 35%; Revenant 8%/s; regeneration cap 10%/s"
+    },
+    {
+     "who": "WAVES",
+     "says": "Medic 4, 1.5 tiles, 5%/1 s; Guardian 25%; Overlord 30% within 2.5 tiles plus 2%/s heal; Revenant 2%/s"
+    },
+    {
+     "who": "ENGINE",
+     "says": "RESIST.aura 0.3"
+    },
+    {
+     "who": "SCREENS",
+     "says": "card: heals 3 by 5% every 2 s"
+    },
+    {
+     "who": "ART_C",
+     "says": "Overlord aura drawn at 1.45 tiles"
+    }
+   ],
+   "settle": "One protection number 30% (Guardian 1.5 tiles, Overlord 2.5); Medic 10% of 4 most hurt within 1.5 tiles every 1 s, never itself or a boss; Revenant 8%/s; all repair an enemy receives capped at 10%/s.",
+   "why": "COMBAT's own Medic breaks its own cap, and stacked repair reaches 22%/s with nothing bounding it (spec §17).",
+   "touches": [
+    "COMBAT.md",
+    "combat.json",
+    "WAVES.md",
+    "waves.json",
+    "SCREENS.md",
+    "ART_C.md"
+   ]
+  },
+  {
+   "n": 8,
+   "topic": "Offspring counts, strength, speed and names",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "Splitter 3 x 0.3; Carrier 8 x 0.1; Broodmother 2 every 2.5 s, max 12, 0.1"
+    },
+    {
+     "who": "WAVES",
+     "says": "Splitter 3 x 0.4; Carrier 10 x 0.1 at 0.9; Broodmother 2 every 4 s, max 12, 0.25; Hive drones 0.15; Volatile Sparks"
+    },
+    {
+     "who": "ART_B",
+     "says": "Carrier 10 Ticks; Broodmother max 6, one per lay; names Splitter part, Tick, Hatchling"
+    },
+    {
+     "who": "ART_C",
+     "says": "Hive cells hold Swarm drones"
+    },
+    {
+     "who": "SCREENS",
+     "says": "'On death: 8 Swarm'; 'a Swarm every 3 s'"
+    }
+   ],
+   "settle": "Splitter 3 x 0.3; Carrier 10 x 0.1; Broodmother 2 every 4 s, max 12 (six cradles of two), young 0.1; Hive releases the Broodmother's young; Volatile 3 x 0.2; all young at 0.8 of a Grunt, easing from the parent's speed; one player word 'young'.",
+   "why": "Threat, bakes and screen text all depend on one table; five young types with three names each are unreadable.",
+   "touches": [
+    "COMBAT.md",
+    "combat.json",
+    "WAVES.md",
+    "waves.json",
+    "ART_B.md",
+    "ART_C.md",
+    "SCREENS.md"
+   ]
+  },
+  {
+   "n": 9,
+   "topic": "Weapon charge-up",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C5.1: charge before each shot, acquire delay, owner question on a lost charge"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§2.4: only the Railgun, 0.5 s (Mass Driver 0.8 s), only after a pause; no acquisition delay"
+    }
+   ],
+   "settle": "COMBAT's wind-up after idle as the core stat; drop the acquire stat and the owner question.",
+   "why": "COMBAT owns the weapon feel and a warm Railgun never loses a charge.",
+   "touches": [
+    "ENGINE.md",
+    "engine.json"
+   ]
+  },
+  {
+   "n": 10,
+   "topic": "Phantom cycle",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "2.5 s visible, 2.5 s hidden"
+    },
+    {
+     "who": "WAVES",
+     "says": "hidden 40% of the time"
+    },
+    {
+     "who": "ART_A",
+     "says": "3 s visible, 2 s hidden, 0.6 s warning, hidden at 15% with outline"
+    },
+    {
+     "who": "SCREENS",
+     "says": "'hides 2 s in 6'"
+    },
+    {
+     "who": "ENGINE",
+     "says": "warning 0.6 s, hidden at 35% opacity"
+    }
+   ],
+   "settle": "3 s visible (last 0.6 s warning), 2 s hidden, the group in one rhythm; drawn as ART_A draws it.",
+   "why": "Matches WAVES' threat and ART_A's timing, and is the fairer cycle.",
+   "touches": [
+    "COMBAT.md",
+    "combat.json",
+    "SCREENS.md",
+    "ENGINE.md"
+   ]
+  },
+  {
+   "n": 11,
+   "topic": "Condition elements on slow weapons",
+   "sides": [
+    {
+     "who": "ELEMENTS",
+     "says": "§3: full in 1.5 to 2 s because every form hits at least once a second; at most 2 steps a hit"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§2.3: Mass Driver, Heavy Artillery, Railgun 0.5/s, Cruise 0.45/s"
+    }
+   ],
+   "settle": "A hit adds 2 steps plus 2 per second since that tower's last step, no per-hit cap (max 5); ELEMENTS redoes its weapon table with COMBAT's rates.",
+   "why": "Otherwise a slug fills in 4 s and the 'same on every weapon' promise is false.",
+   "touches": [
+    "ELEMENTS.md",
+    "elements.json"
+   ]
+  },
+  {
+   "n": 12,
+   "topic": "Status resistance and the Resistant modifier",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C4.4: floor 0.4 (up to 60%)"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§4: cap 50%; lists Resistant as a damage cut"
+    },
+    {
+     "who": "WAVES",
+     "says": "Resistant halves status durations"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "asked for 40% slow resistance on heavies; tables say Frost is weak on heavies"
+    },
+    {
+     "who": "spec",
+     "says": "§9: Resistant reduces status duration"
+    }
+   ],
+   "settle": "Resistant halves durations, Unstoppable halves slows, cap 50% on top of today's boss rule; no hidden per-archetype slow resistance.",
+   "why": "One number, the spec's meaning, and no defence the player cannot see.",
+   "touches": [
+    "ENGINE.md",
+    "COMBAT.md",
+    "combat.json",
+    "ELEMENTS.md",
+    "elements.json"
+   ]
+  },
+  {
+   "n": 13,
+   "topic": "Targeting modes",
+   "sides": [
+    {
+     "who": "spec",
+     "says": "§7: 8 modes"
+    },
+    {
+     "who": "ENGINE",
+     "says": "§C5, F3.1: 10 in the engine, show 9 (drop Near); Fast = highest current speed"
+    },
+    {
+     "who": "SCREENS",
+     "says": "§3: 10 in Order and Hunt rows; Fast as a Hunt mode with fallback; defaults per weapon"
+    },
+    {
+     "who": "COMBAT",
+     "says": "§5.1: table computed with First for every weapon"
+    }
+   ],
+   "settle": "Count is owner question 6; Fast is a plain rule; words First, Last, Strongest, Weakest, Fastest, Support, Shielded, Armoured, Crowd; defaults per weapon and COMBAT re-runs with them.",
+   "why": "The picker, saves and the computed table all depend on it.",
+   "touches": [
+    "ENGINE.md",
+    "SCREENS.md",
+    "screens.json",
+    "COMBAT.md"
+   ]
+  },
+  {
+   "n": 14,
+   "topic": "Wave preview format",
+   "sides": [
+    {
+     "who": "WAVES",
+     "says": "§G: two text lines up to 56 characters"
+    },
+    {
+     "who": "SCREENS",
+     "says": "§1: about 30 characters fit at 360 px; marks + counts + one key-defence word"
+    },
+    {
+     "who": "ENGINE",
+     "says": "WavePreview lacks key defence, new flag, one-line rule"
+    }
+   ],
+   "settle": "SCREENS' bar; WAVES' strings in the panel; ENGINE adds key, isNew and rule.",
+   "why": "Only SCREENS' version was measured at 360 px.",
+   "touches": [
+    "WAVES.md",
+    "waves.json",
+    "ENGINE.md",
+    "engine.json"
+   ]
+  },
+  {
+   "n": 15,
+   "topic": "Element step level and swapping",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§D1: requires level 12 and the form; exclusive group in ranks"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "§7: level 16; change free at any time, bar moves with it"
+    },
+    {
+     "who": "SCREENS",
+     "says": "§4: level 16"
+    }
+   ],
+   "settle": "Level 16; ENGINE designs the swap as one recorded command that moves the bar ranks.",
+   "why": "Two reports agree on 16 and the swap has no model design yet.",
+   "touches": [
+    "ENGINE.md",
+    "engine.json"
+   ]
+  },
+  {
+   "n": 16,
+   "topic": "Modifier and tier looks",
+   "sides": [
+    {
+     "who": "WAVES",
+     "says": "§E: a body change and an icon per modifier; Elite +20%, Champion +35% with crest; icons over every enemy"
+    },
+    {
+     "who": "SCREENS",
+     "says": "§5: icons collide; defence mark + ▲; only the tier mark on the board"
+    },
+    {
+     "who": "ART_A/B/C",
+     "says": "no modifier body change drawn"
+    }
+   ],
+   "settle": "SCREENS' marks; no per-modifier body changes; tiers by outline and size in the renderer.",
+   "why": "8 x 13 rebakes were assumed by WAVES and planned by nobody; the icons collide.",
+   "touches": [
+    "WAVES.md",
+    "waves.json"
+   ]
+  },
+  {
+   "n": 17,
+   "topic": "Boss atlases and facings",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C9: today's boss atlas about 34 MB decoded; 8 facings, one decoded at a time"
+    },
+    {
+     "who": "ART_C",
+     "says": "16 facings with baked states (Leviathan 256 frames, about 135 MB decoded); quotes file size"
+    },
+    {
+     "who": "ART_A",
+     "says": "8 facings for small units"
+    },
+    {
+     "who": "ART_B",
+     "says": "16 facings for every unit, young included"
+    }
+   ],
+   "settle": "Bosses 8 facings, states as overlays, one decoded, about 35 MB each; 16 facings only for Juggernaut, Carrier, Broodmother; 8 for the rest.",
+   "why": "Phone memory is a hard limit.",
+   "touches": [
+    "ART_C.md",
+    "art-c.json",
+    "ART_B.md",
+    "art-b.json"
+   ]
+  },
+  {
+   "n": 18,
+   "topic": "Colour collisions",
+   "sides": [
+    {
+     "who": "ELEMENTS",
+     "says": "Frost #8fd8ff, Corrosion #a6e22e, Burn #ff6a1a"
+    },
+    {
+     "who": "ART_A",
+     "says": "shield #5CB8FF/#BDEBFF, repair #62E36C, enemy light #FF2A12"
+    },
+    {
+     "who": "ART_C",
+     "says": "shield light 0x8fd4ff"
+    },
+    {
+     "who": "WAVES",
+     "says": "Volatile ticking orange core"
+    }
+   ],
+   "settle": "Shields keep blue, repair keeps green; Frost moves to near-white ice, Corrosion to a rust or olive; element tints carried by shape.",
+   "why": "Frost and shields are the same colour; the spec forbids colour alone.",
+   "touches": [
+    "ELEMENTS.md",
+    "elements.json",
+    "SCREENS.md"
+   ]
+  },
+  {
+   "n": 19,
+   "topic": "Colossus phases",
+   "sides": [
+    {
+     "who": "WAVES",
+     "says": "4 phases: plated, shielded, regenerating, all three at half"
+    },
+    {
+     "who": "ART_C",
+     "says": "3 model states"
+    }
+   ],
+   "settle": "Three phases at 100/66/33%.",
+   "why": "Readable, and the fourth look was drawn by nobody.",
+   "touches": [
+    "WAVES.md",
+    "waves.json"
+   ]
+  },
+  {
+   "n": 20,
+   "topic": "Rewards for young",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C7: young pay no gold; XP 2/3 parent, 1/3 young"
+    },
+    {
+     "who": "WAVES",
+     "says": "§F: gold split by threat; unreleased young paid at the mother's death"
+    }
+   ],
+   "settle": "ENGINE's rule with WAVES' total (the parent's gold covers its worst-case young).",
+   "why": "Both are farm-proof; one rule is simpler.",
+   "touches": [
+    "WAVES.md",
+    "waves.json"
+   ]
+  },
+  {
+   "n": 21,
+   "topic": "Alive cap headroom",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C7: reserve 40 inside HARD_CAP 450, wait up to 2 s"
+    },
+    {
+     "who": "WAVES",
+     "says": "§H: headroom 50 above 450"
+    }
+   ],
+   "settle": "ENGINE's; reserve 30 (WAVES' worst-case peak is 420).",
+   "why": "The phone limit stays 450.",
+   "touches": [
+    "WAVES.md",
+    "ENGINE.md"
+   ]
+  },
+  {
+   "n": 22,
+   "topic": "Harvester marker",
+   "sides": [
+    {
+     "who": "ART_C",
+     "says": "the Harvester gets the champion's gold ring"
+    },
+    {
+     "who": "WAVES",
+     "says": "the Harvester carries Enhanced/Elite/Champion tiers"
+    },
+    {
+     "who": "SCREENS",
+     "says": "gold frame = tiers, crown = Champion"
+    }
+   ],
+   "settle": "The Harvester uses the boss frame and bar; its tier marks show its modifiers.",
+   "why": "A gold ring would read as Champion.",
+   "touches": [
+    "ART_C.md",
+    "art-c.json"
+   ]
+  },
+  {
+   "n": 23,
+   "topic": "Child speed at spawn",
+   "sides": [
+    {
+     "who": "ENGINE",
+     "says": "§C7: starts at the parent's speed, eases in 1 s"
+    },
+    {
+     "who": "WAVES",
+     "says": "young walk at once at their own speed"
+    },
+    {
+     "who": "ART_B",
+     "says": "no acceleration burst"
+    }
+   ],
+   "settle": "ENGINE's ease.",
+   "why": "Spec §8 rule 3.",
+   "touches": [
+    "WAVES.md",
+    "waves.json",
+    "ART_B.md"
+   ]
+  },
+  {
+   "n": 24,
+   "topic": "Speed growth",
+   "sides": [
+    {
+     "who": "WAVES",
+     "says": "x1.2 at wave 100"
+    },
+    {
+     "who": "COMBAT",
+     "says": "model used today's growth to x1.4"
+    }
+   ],
+   "settle": "x1.2; COMBAT re-runs.",
+   "why": "The Runner and spawner rows move with it.",
+   "touches": [
+    "COMBAT.md",
+    "combat.json"
+   ]
+  },
+  {
+   "n": 25,
+   "topic": "Existing masteries changed in kind",
+   "sides": [
+    {
+     "who": "COMBAT",
+     "says": "§2.3: Hypervelocity 8.75/s to 1/s, Pulsed Laser to a stutter, Seeker -25%, Railgun wind-up, Gatling armour malus removed, Sniper bonus against champions and bosses (now any Champion-tier enemy)"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "§9: every burn follows Burn's rules; renames Static Link, Static Charge, Armour Crack; deletes ungranted mechanics"
+    },
+    {
+     "who": "spec",
+     "says": "§17: existing definitions preserved; no new masteries without a separate decision"
+    }
+   ],
+   "settle": "Owner questions 2 and 3.",
+   "why": "Two acceptance criteria are not met without the owner's yes.",
+   "touches": [
+    "COMBAT.md",
+    "ELEMENTS.md"
+   ]
+  },
+  {
+   "n": 26,
+   "topic": "Smaller mismatches",
+   "sides": [
+    {
+     "who": "SCREENS",
+     "says": "Elite from 70; card lists Corroded and Armour cut, Chilled and Slowed separately"
+    },
+    {
+     "who": "WAVES",
+     "says": "Elite from 71, exactly two modifiers; modifiers from wave 19; 60 bodies at wave 1; young called Sparks"
+    },
+    {
+     "who": "ELEMENTS",
+     "says": "renames Static Charge to Spark Rate"
+    },
+    {
+     "who": "ENGINE",
+     "says": "offspring id 'spawnling'"
+    },
+    {
+     "who": "COMBAT",
+     "says": "refers to a section 10 that does not exist"
+    }
+   ],
+   "settle": "Elite from 71 with two modifiers; modifiers from 19 shown to the owner; WAVES' body caps; one effect mark each for shred and slow; young ids from the young table.",
+   "why": "Small, but each shows up on a screen.",
+   "touches": [
+    "SCREENS.md",
+    "WAVES.md",
+    "ENGINE.md",
+    "COMBAT.md"
+   ]
+  }
+ ],
+ "numbers": [
+  {
+   "quantity": "Bulwark armour (reference hits)",
+   "values": {
+    "COMBAT": "8",
+    "WAVES": "0.5",
+    "ENGINE": "cap 1.0"
+   },
+   "use": "8"
+  },
+  {
+   "quantity": "Guardian armour",
+   "values": {
+    "COMBAT": "4",
+    "WAVES": "0.25"
+   },
+   "use": "4"
+  },
+  {
+   "quantity": "Carrier / Broodmother armour",
+   "values": {
+    "COMBAT": "1",
+    "WAVES": "0.1"
+   },
+   "use": "1"
+  },
+  {
+   "quantity": "Juggernaut armour",
+   "values": {
+    "COMBAT": "1",
+    "WAVES": "0",
+    "spec": "None"
+   },
+   "use": "0"
+  },
+  {
+   "quantity": "Hardened",
+   "values": {
+    "WAVES": "+0.3",
+    "SCREENS": "+30 (mock-up)"
+   },
+   "use": "+2"
+  },
+  {
+   "quantity": "Armour composition cap",
+   "values": {
+    "ENGINE": "1.0"
+   },
+   "use": "10"
+  },
+  {
+   "quantity": "Boss armour",
+   "values": {
+    "WAVES": "Leviathan 1.2/0.8/0.4, Colossus 1.0, Harvester 0.3"
+   },
+   "use": "Leviathan High/Medium/Low, Colossus High, Harvester Low"
+  },
+  {
+   "quantity": "Sentinel shield (share of health)",
+   "values": {
+    "COMBAT": "1.0",
+    "WAVES": "0.6"
+   },
+   "use": "1.0"
+  },
+  {
+   "quantity": "Guardian shield",
+   "values": {
+    "COMBAT": "0.5",
+    "WAVES": "0.3"
+   },
+   "use": "0.5"
+  },
+  {
+   "quantity": "Shield delay / refill",
+   "values": {
+    "COMBAT": "1 s, 50%/s",
+    "WAVES": "Energized 3 s, 25%/s",
+    "SCREENS": "3 s",
+    "today": "3 s, 25%/s"
+   },
+   "use": "1 s, 50%/s"
+  },
+  {
+   "quantity": "Shield multiplier range",
+   "values": {
+    "ENGINE": "0.25-3",
+    "COMBAT": "0.5-2",
+    "ELEMENTS": "Static on top, to x4"
+   },
+   "use": "0.5-3 in total"
+  },
+  {
+   "quantity": "Revenant regeneration",
+   "values": {
+    "COMBAT": "8%/s",
+    "WAVES": "2%/s"
+   },
+   "use": "8%/s"
+  },
+  {
+   "quantity": "Repair cap",
+   "values": {
+    "COMBAT": "10%/s regeneration only",
+    "WAVES": "none on healing"
+   },
+   "use": "10%/s for all repair"
+  },
+  {
+   "quantity": "Medic",
+   "values": {
+    "COMBAT": "12% every 1 s, 4 targets, 2 tiles",
+    "WAVES": "5% every 1 s, 4, 1.5 tiles",
+    "SCREENS": "5% every 2 s, 3",
+    "today": "1.3 tiles"
+   },
+   "use": "10% every 1 s, 4, 1.5 tiles"
+  },
+  {
+   "quantity": "Guardian aura",
+   "values": {
+    "COMBAT": "35%",
+    "WAVES": "25%",
+    "ENGINE": "30%"
+   },
+   "use": "30%"
+  },
+  {
+   "quantity": "Overlord aura radius",
+   "values": {
+    "WAVES": "2.5 tiles",
+    "ART_C": "1.45 tiles"
+   },
+   "use": "2.5 tiles"
+  },
+  {
+   "quantity": "Phantom cycle",
+   "values": {
+    "COMBAT": "2.5 / 2.5 s",
+    "WAVES": "40% hidden",
+    "ART_A": "3 / 2 s",
+    "SCREENS": "4 / 2 s"
+   },
+   "use": "3 s visible (0.6 s warning) / 2 s hidden"
+  },
+  {
+   "quantity": "Hidden opacity",
+   "values": {
+    "ENGINE": "35%",
+    "ART_A": "15% with outline"
+   },
+   "use": "ART_A"
+  },
+  {
+   "quantity": "Splitter young health",
+   "values": {
+    "COMBAT": "0.3",
+    "WAVES": "0.4"
+   },
+   "use": "0.3"
+  },
+  {
+   "quantity": "Carrier young count",
+   "values": {
+    "COMBAT": "8",
+    "WAVES": "10",
+    "ART_B": "10",
+    "SCREENS": "8"
+   },
+   "use": "10"
+  },
+  {
+   "quantity": "Carrier young speed (of a Grunt)",
+   "values": {
+    "COMBAT": "0.8",
+    "WAVES": "0.9"
+   },
+   "use": "0.8"
+  },
+  {
+   "quantity": "Broodmother laying",
+   "values": {
+    "COMBAT": "2 every 2.5 s",
+    "WAVES": "2 every 4 s",
+    "ART_B": "1 per lay",
+    "SCREENS": "1 every 3 s"
+   },
+   "use": "2 every 4 s"
+  },
+  {
+   "quantity": "Broodmother maximum",
+   "values": {
+    "COMBAT": "12",
+    "WAVES": "12",
+    "ART_B": "6"
+   },
+   "use": "12 (six cradles of two)"
+  },
+  {
+   "quantity": "Broodmother young health",
+   "values": {
+    "COMBAT": "0.1",
+    "WAVES": "0.25"
+   },
+   "use": "0.1"
+  },
+  {
+   "quantity": "Hive young",
+   "values": {
+    "WAVES": "Hive drone 0.15",
+    "ART_C": "Swarm drone"
+   },
+   "use": "the Broodmother's young, 0.1"
+  },
+  {
+   "quantity": "Status resistance cap",
+   "values": {
+    "ENGINE": "60% (floor 0.4)",
+    "COMBAT": "50%",
+    "WAVES": "Resistant 50%"
+   },
+   "use": "50%"
+  },
+  {
+   "quantity": "Element unlock level",
+   "values": {
+    "ELEMENTS": "16",
+    "SCREENS": "16",
+    "ENGINE": "12"
+   },
+   "use": "16"
+  },
+  {
+   "quantity": "Targeting modes shown",
+   "values": {
+    "spec": "8",
+    "ENGINE": "9",
+    "SCREENS": "10"
+   },
+   "use": "owner decision"
+  },
+  {
+   "quantity": "Speed growth at wave 100",
+   "values": {
+    "WAVES": "1.2",
+    "COMBAT": "1.4 (today)"
+   },
+   "use": "1.2"
+  },
+  {
+   "quantity": "Alive headroom for young",
+   "values": {
+    "ENGINE": "40 inside 450",
+    "WAVES": "50 above 450"
+   },
+   "use": "30 inside 450"
+  },
+  {
+   "quantity": "Colossus phases",
+   "values": {
+    "WAVES": "4",
+    "ART_C": "3"
+   },
+   "use": "3"
+  },
+  {
+   "quantity": "Boss facings",
+   "values": {
+    "ENGINE": "8",
+    "ART_C": "16"
+   },
+   "use": "8"
+  },
+  {
+   "quantity": "Small unit facings",
+   "values": {
+    "ART_A": "8",
+    "ART_B": "16"
+   },
+   "use": "8"
+  },
+  {
+   "quantity": "Elite tier from wave",
+   "values": {
+    "WAVES": "71",
+    "SCREENS": "70"
+   },
+   "use": "71"
+  },
+  {
+   "quantity": "Threat Grunt / Swarm / Runner",
+   "values": {
+    "spec": "1 / 0.1 / 1.5",
+    "COMBAT": "1 / 0.3 / 2",
+    "WAVES": "1 / 0.12 / 1.2"
+   },
+   "use": "COMBAT"
+  },
+  {
+   "quantity": "Threat Juggernaut / Bulwark",
+   "values": {
+    "spec": "10 / 5",
+    "COMBAT": "3.5 / 3.5",
+    "WAVES": "5.9 / 3.5",
+    "WAVES formula on COMBAT numbers": "17.7 / 29.7"
+   },
+   "use": "COMBAT (Juggernaut re-run at armour 0)"
+  },
+  {
+   "quantity": "Threat Sentinel / Revenant / Phantom",
+   "values": {
+    "spec": "4 / 4 / 2.5",
+    "COMBAT": "3 / 2.3 / 2.5",
+    "WAVES": "2.4 / 2.6 / 1.7"
+   },
+   "use": "COMBAT (Phantom re-run at 3/2)"
+  },
+  {
+   "quantity": "Threat Splitter / Carrier / Broodmother",
+   "values": {
+    "spec": "3 / 5 / 8",
+    "COMBAT": "2.5 / 5 / 5",
+    "WAVES": "2.3 / 3.7 / 5.5"
+   },
+   "use": "COMBAT (re-run with the young table)"
+  },
+  {
+   "quantity": "Threat Medic / Guardian",
+   "values": {
+    "spec": "3 / 5",
+    "COMBAT": "4 / 7.5",
+    "WAVES": "2.5 / 4.8",
+    "WAVES formula on COMBAT numbers": "2.5 / 25.3"
+   },
+   "use": "COMBAT (re-run with the support numbers)"
+  }
+ ],
+ "criteria": [
+  {
+   "criterion": "§1 Every archetype a distinct challenge",
+   "status": "met",
+   "where": "WAVES §B, COMBAT §6"
+  },
+  {
+   "criterion": "§1 Every base tower has strengths and weaknesses",
+   "status": "met",
+   "where": "COMBAT §6 (model; boards must confirm)"
+  },
+  {
+   "criterion": "§1 No tower optimal against every enemy",
+   "status": "cannot tell",
+   "where": "COMBAT §6 for weapons; Burn from raw damage (REVIEW A3) unmeasured"
+  },
+  {
+   "criterion": "§1 Masteries compensate or amplify",
+   "status": "met",
+   "where": "COMBAT §6.1"
+  },
+  {
+   "criterion": "§1 Difficulty through mechanics, not only health",
+   "status": "met",
+   "where": "WAVES §C.3"
+  },
+  {
+   "criterion": "§1 Abilities predictable and recognisable",
+   "status": "not met",
+   "where": "Phantom cycle, modifier looks, Colossus phases differ (REVIEW A10, A16, A19)"
+  },
+  {
+   "criterion": "§1 Enemies never disable, damage or weaken towers",
+   "status": "met",
+   "where": "all reports; WAVES §D"
+  },
+  {
+   "criterion": "§1 No complete immunities",
+   "status": "not met",
+   "where": "ELEMENTS §4.1 'a shield blocks fire' (REVIEW A6)"
+  },
+  {
+   "criterion": "§1 No fast enemies released near the end",
+   "status": "met",
+   "where": "ENGINE §C7, young table"
+  },
+  {
+   "criterion": "§1 Players keep control of their weapons",
+   "status": "met",
+   "where": "ENGINE §C5, SCREENS §3"
+  },
+  {
+   "criterion": "§8 rules 1-2 never fast, normal or reduced speed",
+   "status": "met",
+   "where": "ENGINE §C7, young at 0.8"
+  },
+  {
+   "criterion": "§8 rule 3 no immediate acceleration",
+   "status": "met",
+   "where": "ENGINE §C7 ease (not WAVES/ART_B wording)"
+  },
+  {
+   "criterion": "§8 rule 4 at or behind the parent",
+   "status": "met",
+   "where": "ENGINE §C7, ART_B"
+  },
+  {
+   "criterion": "§8 rules 5, 6, 7, 9 no invulnerability, no recursion, configurable maxima, targetable at once",
+   "status": "met",
+   "where": "ENGINE §C7, §B7"
+  },
+  {
+   "criterion": "§8 rule 8 young in the threat budget",
+   "status": "met",
+   "where": "ENGINE §C9, WAVES §A.1, COMBAT §3"
+  },
+  {
+   "criterion": "§8 rule 10 visible spawning",
+   "status": "met",
+   "where": "ART_B, ART_C, ENGINE spawnChild event"
+  },
+  {
+   "criterion": "§8 killing area attack does not hit the young; rewards not farmable",
+   "status": "met",
+   "where": "ENGINE §C7, WAVES §F"
+  },
+  {
+   "criterion": "§17 All 13 archetypes supported",
+   "status": "met",
+   "where": "ENGINE §C1"
+  },
+  {
+   "criterion": "§17 Attributes and abilities configurable",
+   "status": "met",
+   "where": "ENGINE §C1"
+  },
+  {
+   "criterion": "§17 Defences interact consistently with tower mechanics",
+   "status": "not met",
+   "where": "armour, cloak and shields disagree (REVIEW A3, A5, A6)"
+  },
+  {
+   "criterion": "§17 Effectiveness from weapon characteristics",
+   "status": "met",
+   "where": "COMBAT §2.4; the Sniper's named bonus waits for the owner"
+  },
+  {
+   "criterion": "§17 Every base tower has strengths and weaknesses",
+   "status": "met",
+   "where": "COMBAT §6 (model)"
+  },
+  {
+   "criterion": "§17 No enemy interferes with towers",
+   "status": "met",
+   "where": "all"
+  },
+  {
+   "criterion": "§17 Spawning never produces fast runners",
+   "status": "met",
+   "where": "young table"
+  },
+  {
+   "criterion": "§17 Recursive spawning prohibited",
+   "status": "met",
+   "where": "ENGINE §C7"
+  },
+  {
+   "criterion": "§17 Spawning and support abilities bounded",
+   "status": "not met",
+   "where": "healing has no cap; up to 22%/s of repair (REVIEW A7)"
+  },
+  {
+   "criterion": "§17 No invulnerable combinations",
+   "status": "met",
+   "where": "ENGINE §C4.1 12.5% minimum, once the armour cap is 10"
+  },
+  {
+   "criterion": "§17 Threat budgets and formation templates",
+   "status": "met",
+   "where": "WAVES, ENGINE §C9"
+  },
+  {
+   "criterion": "§17 Progression by archetypes, modifiers and composition",
+   "status": "met",
+   "where": "WAVES §C"
+  },
+  {
+   "criterion": "§17 Counts and effects manageable on mobile",
+   "status": "cannot tell",
+   "where": "simulation measured (ENGINE §A7); drawing and memory not; ART_C's atlases exceed ENGINE's budget"
+  },
+  {
+   "criterion": "§17 Existing tower and mastery definitions preserved",
+   "status": "not met",
+   "where": "COMBAT §2.3, ELEMENTS §9 (REVIEW A25)"
+  },
+  {
+   "criterion": "§17 No new masteries without a separate decision",
+   "status": "not met",
+   "where": "Railgun wind-up and the new burn rules need the owner (REVIEW A25)"
+  }
+ ],
+ "tooMuch": [
+  {
+   "what": "13 formation names on the wave bar",
+   "cut": "show only the key-defence word on the bar; formation names in the panel and the book"
+  },
+  {
+   "what": "Five kinds of young with up to three names each",
+   "cut": "one word 'young' with the parent's name"
+  },
+  {
+   "what": "Ten targeting modes",
+   "cut": "drop Near, Crowd only on area guns, a default per gun"
+  },
+  {
+   "what": "Ten effect marks on the enemy card",
+   "cut": "merge Corroded with Armour cut and Chilled with Slowed"
+  },
+  {
+   "what": "Burn's four rules",
+   "cut": "one rule: burning enemies cannot be repaired"
+  },
+  {
+   "what": "Overlord's three rules and Colossus' four phases",
+   "cut": "Overlord: aura and guard only; Colossus: three phases"
+  },
+  {
+   "what": "Eight new modifier icons",
+   "cut": "the defence mark plus a small triangle (five marks and one sign)"
+  },
+  {
+   "what": "Element swapping at any time",
+   "cut": "free, but between waves only"
+  },
+  {
+   "what": "Resistant and Unstoppable as two modifiers",
+   "cut": "optional, with the owner's yes: one modifier"
+  },
+  {
+   "what": "Counts: 47 things by wave 20, 68 by 50, 83 by 100 (today about 19)",
+   "cut": "after the first four cuts: 37, 50, 62"
+  }
+ ],
+ "holes": [
+  "The game book (src/rpg/book) and the website are not planned by anyone, though the owner asked for the book first.",
+  "Nobody re-checked the 30 pairings and 60 synergies under COMBAT's new fire rates.",
+  "No bot policy picks elements or targeting modes, yet threat calibration and element balance need one.",
+  "Slow resistance on heavies: ELEMENTS asked COMBAT, COMBAT did not provide it.",
+  "Pooled burn per tower, shared element steps with a per-tower timer, Static's blocks and the support elements' meter lines: ELEMENTS asked ENGINE, ENGINE says 'the parts exist'.",
+  "Per-status time left, time to next cloak or phase, young left, isNew, key defence, huntMatch and per-tower loss counters for SCREENS: not in ENGINE's EnemyView or meter.",
+  "Modifier body changes and Champion crests: WAVES assumed art, no ART agent drew them.",
+  "Threat costs: WAVES and COMBAT each left the re-run to the other.",
+  "The Hive's young: ART_C left it to combat, COMBAT did not cover bosses, WAVES invented a sixth young type.",
+  "Offspring names and ids: ENGINE left them to WAVES and COMBAT, who chose different sets.",
+  "Element looks on the board (emblems, tints, pools, crackle): described by ELEMENTS and SCREENS, owned by no art agent and no engine phase.",
+  "Whether Medics heal bosses: open in ENGINE, assumed by WAVES.",
+  "The campaign-won screen: agreed by ENGINE and WAVES, drawn by nobody.",
+  "A phone measurement of drawing: asked for, owned by nobody.",
+  "Elements and tower identity, the owner's own two asks, are in none of ENGINE's phases."
+ ],
+ "ownerDecisions": [
+  {
+   "q": "Should armour become a real wall?",
+   "why": "A heavily plated enemy would shrug off three quarters of every small bullet, so a plain machine gun or lightning barely scratches it. Every other number in the plan is sized on this answer.",
+   "options": [
+    {
+     "name": "Strong armour",
+     "what": "Plated enemies need a big gun, an armour-piercing form or Corrosion",
+     "recommended": true
+    },
+    {
+     "name": "Light armour as today",
+     "what": "Armour stays a small cut that hardly tells the guns apart"
+    }
+   ]
+  },
+  {
+   "q": "Should the six guns become much more different?",
+   "why": "Today several guns fire at the same speed for similar damage. The plan spreads them out: the Gunner sprays 12 small bullets a second, the Railgun fires one huge slug every two seconds after its rails glow, the Arc is the shortest gun, the Missile the long-range one. Some forms change character: Hypervelocity fires once a second through the whole lane, the Pulsed Laser stutters, the Seeker Battery loses a quarter of its strength.",
+   "options": [
+    {
+     "name": "Yes, as proposed",
+     "what": "Base guns and forms both change",
+     "recommended": true
+    },
+    {
+     "name": "Only the base guns",
+     "what": "Forms keep today's rhythm"
+    },
+    {
+     "name": "Keep today's guns",
+     "what": "Only enemies and elements change"
+    }
+   ]
+  },
+  {
+   "q": "May some existing upgrades change their rules or names?",
+   "why": "Every burn would follow the new fire rule (burning enemies cannot be repaired); the Sniper's bonus against champions and bosses becomes a bonus against enemies with a lot of health; three upgrades get new names so 'static' and 'shock' each mean one thing.",
+   "options": [
+    {
+     "name": "Yes",
+     "what": "Burns, the Sniper bonus and three names change",
+     "recommended": true
+    },
+    {
+     "name": "No",
+     "what": "Every existing upgrade stays exactly as it is"
+    }
+   ]
+  },
+  {
+   "q": "Are these the elements: Burn, Corrosion, Frost, Static and Plasma, one per tower?",
+   "why": "Plasma would be an element that leaves burning pools, not a seventh gun; there is no Poison; the electric one is called Static because 'shock' already means a stun in the game.",
+   "options": [
+    {
+     "name": "These five",
+     "what": "Burn, Corrosion, Frost, Static, Plasma",
+     "recommended": true
+    },
+    {
+     "name": "Plasma as a seventh gun",
+     "what": "Four elements, a new gun"
+    },
+    {
+     "name": "Add Poison",
+     "what": "Six elements"
+    }
+   ]
+  },
+  {
+   "q": "When can a tower take an element, and can it swap?",
+   "why": "The element is how you answer the next wave, so swapping matters; swapping mid-fight is one more thing to fiddle with on a phone.",
+   "options": [
+    {
+     "name": "Level 16, swap free at any time",
+     "what": "Change the element whenever you like, its steps move with it",
+     "recommended": true
+    },
+    {
+     "name": "Level 16, swap free between waves only",
+     "what": "The same, but not while a wave is running"
+    },
+    {
+     "name": "Swap only by starting the tower over",
+     "what": "Like forms and second weapons today"
+    }
+   ]
+  },
+  {
+   "q": "How many targeting choices should a tower have?",
+   "why": "More choices give more control but take longer to read in a fight. Each gun would start on a sensible default either way.",
+   "options": [
+    {
+     "name": "Your eight, with Crowd for area guns and Near dropped",
+     "what": "First, Last, Strongest, Weakest, Fastest, Support, Shielded, Armoured (+ Crowd)",
+     "recommended": true
+    },
+    {
+     "name": "All ten in two rows of five",
+     "what": "Also Near and Crowd for every gun"
+    }
+   ]
+  },
+  {
+   "q": "Is the run a 100-wave campaign?",
+   "why": "The same designed waves for everyone, a win screen at wave 100, then endless mode if you want; a good first run should be able to win.",
+   "options": [
+    {
+     "name": "Yes",
+     "what": "Campaign to 100, endless as a choice after",
+     "recommended": true
+    },
+    {
+     "name": "Endless from the start",
+     "what": "Wave 100 is only a milestone"
+    },
+    {
+     "name": "New random waves every run",
+     "what": "No fixed campaign"
+    }
+   ]
+  },
+  {
+   "q": "Does today's boss, the Harvester, stay?",
+   "why": "Five new bosses arrive every twenty waves; the Harvester could fill the tenth waves between them.",
+   "options": [
+    {
+     "name": "Keep it as a mini-boss",
+     "what": "Waves 10, 30, 50, 70, 90",
+     "recommended": true
+    },
+    {
+     "name": "Only the five new bosses",
+     "what": "Each comes twice"
+    },
+    {
+     "name": "Retire it",
+     "what": "No Harvester at all"
+    }
+   ]
+  },
+  {
+   "q": "Can the biggest swarm waves be about 400 tougher enemies instead of 1,000?",
+   "why": "Phones cannot draw 1,000 enemies at once.",
+   "options": [
+    {
+     "name": "Yes",
+     "what": "About 400 tougher swarm enemies",
+     "recommended": true
+    },
+    {
+     "name": "Find another way",
+     "what": "Fewer but bigger waves, or more waves"
+    }
+   ]
+  },
+  {
+   "q": "Do you accept the computed table of guns against enemies where it differs from yours?",
+   "why": "At most two or three 'best answer' guns per enemy; Arc and Beam become the best answer to Runners; the Arc is weak against plating; Cannon and Missile are only so-so against a lone Juggernaut; the Railgun hunts Medics and Guardians best when told to target Support.",
+   "options": [
+    {
+     "name": "Accept",
+     "what": "Use the table that comes from the guns' mechanics",
+     "recommended": true
+    },
+    {
+     "name": "Keep your table",
+     "what": "Tune the guns until it matches"
+    }
+   ]
+  }
+ ],
+ "leadDecisions": [
+  {
+   "q": "Armour against beams and burns",
+   "recommend": "Beams per quarter-second packet, burns and pools ignore armour, element damage from what landed"
+  },
+  {
+   "q": "Shield recovery",
+   "recommend": "1 s and 50%/s for all ordinary shields; damage over time hurts shields but does not reset their clock; total shield multiplier x3"
+  },
+  {
+   "q": "Cloaked enemies",
+   "recommend": "Nothing aims at a hidden enemy; blasts, burns, pools, lines and shots in flight still hit"
+  },
+  {
+   "q": "Threat costs",
+   "recommend": "COMBAT's computed costs as generator data; bots calibrate per formation"
+  },
+  {
+   "q": "Support numbers",
+   "recommend": "Protection 30% (Guardian 1.5 tiles, Overlord 2.5); Medic 10% of 4 within 1.5 tiles a second; Revenant 8%/s; all repair capped at 10%/s; Medics never heal bosses"
+  },
+  {
+   "q": "Young",
+   "recommend": "Splitter 3 x 0.3, Carrier 10 x 0.1, Broodmother 2 every 4 s up to 12 x 0.1, Hive uses the Broodmother's young, Volatile 3 x 0.2, all at 0.8 speed easing in; one word 'young'"
+  },
+  {
+   "q": "Phantom cycle",
+   "recommend": "3 s visible (0.6 s warning), 2 s hidden"
+  },
+  {
+   "q": "Colossus and Overlord",
+   "recommend": "Colossus three phases; Overlord aura and guard, no own heal"
+  },
+  {
+   "q": "Railgun charge",
+   "recommend": "Wind-up only after a pause; no acquisition delay"
+  },
+  {
+   "q": "Condition element steps",
+   "recommend": "No per-hit cap: every weapon fills on its second hit"
+  },
+  {
+   "q": "Status resistance",
+   "recommend": "Resistant halves durations, Unstoppable halves slows, cap 50%, no hidden heavy resistance"
+  },
+  {
+   "q": "Wave preview",
+   "recommend": "SCREENS' bar; WAVES' text in the panel"
+  },
+  {
+   "q": "Modifier looks",
+   "recommend": "Defence mark plus triangle; no per-modifier body changes; tier mark only on the board"
+  },
+  {
+   "q": "Art budget",
+   "recommend": "Bosses 8 facings with overlays, one decoded, about 35 MB each, Harvester size; small units 8 facings"
+  },
+  {
+   "q": "Colours",
+   "recommend": "Shields blue, repair green, grey plated Bulwark, blue Sentinel pane; move Frost and Corrosion tints off those"
+  },
+  {
+   "q": "Names",
+   "recommend": "'Brood' for the formation, 'Static' for the element"
+  },
+  {
+   "q": "Rewards for young",
+   "recommend": "Young pay nothing, the parent pays all on death"
+  },
+  {
+   "q": "Alive reserve",
+   "recommend": "30 places inside 450"
+  },
+  {
+   "q": "Enemy details sheet",
+   "recommend": "Pauses the fight; the card and wave panel do not"
+  },
+  {
+   "q": "'Why' lines",
+   "recommend": "Only when one cause took a quarter of a tower's damage, at most one a wave"
+  },
+  {
+   "q": "Carrier load and Splitter parts",
+   "recommend": "Carrier 10, Splitter always 3"
+  },
+  {
+   "q": "Modifiers before wave 51",
+   "recommend": "Reinforced from 19 replacing today's random elites; say so in the preview page"
+  },
+  {
+   "q": "Armour numbers in words",
+   "recommend": "Juggernaut 0, Hardened +2, boss layers High/Medium/Low, engine armour cap 10"
+  }
+ ]
+}

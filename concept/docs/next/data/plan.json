@@ -1,0 +1,103 @@
+{
+  "title": "Enemies, waves, elements, sharper guns",
+  "intro": "Your enemy specification and your element specification, worked through by a team of nine agents: what each enemy is and looks like, how the six guns get their own rhythm, how a run of 100 waves builds up, what the five bosses do, and how it all fits on the phone. A tenth agent then read all of it against your rules and listed where the reports disagreed; this page shows the settled version.",
+  "state": "Two different states. The element system is being built right now, as you asked. Everything else on this page (enemies, waves, bosses, the changes to the six guns) is a plan: nothing of it is in the game until you say so. Ten decisions at the end are yours.",
+  "lines": [
+    { "head": "13 enemies instead of 7", "text": "Five families, each enemy asks one clear question of your defence. Seven are today's enemies with sharper rules, six are new. All have concept models already." },
+    { "head": "Six guns that feel different", "text": "From 12 small bullets a second (Gunner) to one huge slug every two seconds (Railgun). Armour becomes a real wall, shields a real second health bar, so the choice of gun matters." },
+    { "head": "Elements: eight, each with its own tree", "text": "Fire, Frost, Poison, Corrosion, Electricity, Gravity, Radiation, Void. One per tower after the form, 16 nodes in three branches, combinations between towers come from the fight itself. In work now." },
+    { "head": "A campaign of 100 waves", "text": "Seven phases, 13 formations, a new enemy always alone first, stronger versions later, a boss every tenth wave. Endless mode after wave 100." },
+    { "head": "Fair by rule", "text": "No enemy ever touches your towers, nothing is immune, nothing fast is released near your base, nothing spawns from something spawned. Tested, not promised." }
+  ],
+  "enemiesLead": "Health and speed are given against the Grunt (100%). \"Answer\" and \"struggle\" come from a model that fights every weapon and form against every enemy; they are a first computation and get measured again with the bots when the enemies exist.",
+  "defences": [
+    { "id": "armour", "name": "Armour", "text": "Takes a fixed bite out of every hit, so many small hits lose most and one big hit loses little. A hit always keeps at least a quarter. Beams meet it four times a second; fire, pools and other lasting damage ignore it." },
+    { "id": "shield", "name": "Shield", "text": "A second bar over the health. Comes back one second after the last hit, half a second later it is half full: keep the pressure on. Arc and Beam do double damage to it, the Railgun half." },
+    { "id": "regeneration", "name": "Repair", "text": "Revenants repair themselves, Medics repair four others. All repair together is capped at 10% of an enemy's health a second, so it can always be out-damaged." },
+    { "id": "cloak", "name": "Cloak", "text": "Phantoms are visible 3 seconds (the last 0.6 as a warning) and hidden 2. Nothing aims at a hidden enemy; blasts, fire, pools and shots already flying still hit." },
+    { "group": "archetypes", "id": "guardian", "name": "Protection", "text": "A Guardian takes 30% off the damage of the enemies around it. Two Guardians do not add up: the strongest counts." },
+    { "group": "archetypes", "id": "broodmother", "name": "Young", "text": "Splitters break into 3, Carriers release 10 on death, Broodmothers lay 2 every 4 seconds (12 at most). Young are slow, appear behind the parent, never spawn themselves, and the blast that killed the parent does not hit them." }
+  ],
+  "fairness": "Fixed for all of them: enemies never disable, damage, weaken or re-aim a tower; every defence leaves at least 12.5% of a hit; every repair has a cap; status effects on tough enemies get shorter, never zero.",
+  "tableLead": "Your specification had this table as a target. The team computed it from the planned numbers instead of setting it by hand: one tower of each weapon (and its three forms) against a lane of each enemy. It agrees with your table in 28 of 72 fields and is close in most others; the framed fields differ, with the reason below. Three rows (Juggernaut, Phantom, the spawners) are computed again after the settlement.",
+  "weaponsLead": "You asked that towers feel more different in fire rate and damage. Today all six sit close together; the plan pulls them apart on three ladders (the bars are drawn on a log scale so that 12 a second and one every two seconds fit on one line). Damage per second at level 1 stays about the same; what changes is how it arrives, and therefore what armour and shields do to it.",
+  "elementsLead": "This part is your second specification and is being built now. A tower takes one element after its form (from level 14). The pick is free and gives the element's base effect; its tree is paid from element points of their own (one at every even level from 14 to 40, 14 in all), so an element never competes with lanes, form and second weapon. A branch is bought in order and ends in a keystone; 14 points are one whole branch, or two keystones by the shortest way, never all three. Tap an element for its three branches.",
+  "elementsRules": [
+    { "head": "The weapon delivers, the element decides", "text": "How strongly a tower applies its element depends on its share of damage, not on how often it fires: a Gunner and a Railgun fill the same meter in about the same time." },
+    { "head": "Combinations come from the fight", "text": "There are no written reactions. Gravity pulls enemies together, so a Poison pool or a Fire blast catches more of them; Corrosion strips armour for everyone; Frost keeps them inside Electricity's chains." },
+    { "head": "Bounded on purpose", "text": "Every chain, spread and explosion has a counter and a limit; one enemy holds one state per element, shared by at most four towers; Gravity moves enemies only along the lane and never forward." }
+  ],
+  "wavesLead": "A run is designed, not random: everyone gets the same 100 waves, generated once from a threat budget and formation templates. A new enemy always comes alone first, mixed waves only afterwards. Health alone no longer carries the difficulty: health per enemy follows today's curve and is even eased a little in the middle (waves 36 to 60), where four new enemies and the modifiers arrive.",
+  "formationsLead": "A formation is a wave's question. The bar above the tray names the one defence that matters (ARMOUR, SHIELD, CROWD ...); the formation's name lives in the wave panel and the book.",
+  "bossesLead": "A new boss every twentieth wave, each a test of one thing the run has taught; today's Harvester stays as the mini-boss on the tenth waves between. Bosses follow the same fairness rules as everything else. Their states are concept models, not yet game art.",
+  "phoneLead": "Rule for every screen: everything new sits in the dock at the bottom, nothing covers the board. These are static mock-ups in the game's own style at 390 x 590, the size of the real phone view. The element screens here are being redone for your eight-element trees.",
+  "phoneShots": ["ui-1a-wave-bar", "ui-1c-wave-panel-elite", "ui-1d-wave-panel-boss", "ui-2a-enemy-card", "ui-2b-enemy-cards", "ui-2c-enemy-cards-boss", "ui-2d-enemy-details", "ui-3b-target-picker", "ui-6a-boss-line", "ui-6b-lines", "ui-6c-board-look", "ui-5a-marks"],
+  "orderLead": "Elements first, because you asked for them next; they are built on today's enemies and get re-measured when the new enemies arrive. After that the order puts the largest balance move early and alone, so its effect is visible before new enemies blur it.",
+  "order": [
+    { "name": "Elements (in work now)", "does": ["foundation and Poison as the pilot", "then the other seven elements, the screens and the effects in parallel", "bots that pick elements, balance, stress test at 450 enemies"], "size": "running" },
+    { "name": "One table of truth", "does": ["every settled number of this page in one data file", "the weapon model and the wave generator run again on it"], "size": "small, needs your decisions 1, 2 and 10" },
+    { "name": "Split the fight code", "does": ["today's one large file becomes parts for damage, targeting, abilities, spawning", "bots must play exactly as before"], "size": "medium, invisible to you" },
+    { "name": "Sharper guns on today's enemies", "does": ["the three ladders, real armour, shields that come back fast, the Railgun's wind-up, targeting choices", "all 18 forms and 60 synergies measured again"], "size": "large: the biggest balance move" },
+    { "name": "The first six enemies and the wave generator", "does": ["Grunt, Swarm, Runner, Bulwark, Sentinel, Juggernaut", "wave bar and enemy card", "a measurement on a real phone"], "size": "large" },
+    { "name": "The other seven enemies", "does": ["Splitter, Revenant, Carrier, Medic, Broodmother, Guardian, Phantom", "their game art baked from the concept models"], "size": "large" },
+    { "name": "Stronger versions and all formations", "does": ["8 modifiers, Enhanced, Elite, Champion", "the 100 waves calibrated formation by formation with bots"], "size": "medium" },
+    { "name": "Bosses and the end of the campaign", "does": ["Leviathan, Aegis, Hive, Overlord, Colossus", "the wave-100 win screen and endless mode"], "size": "large (art memory is the limit)" },
+    { "name": "Book and website", "does": ["every chapter generated from the game's own data, after each step, not only at the end"], "size": "small each time" }
+  ],
+  "risks": [
+    "The new armour and the new fire rates move every form, second weapon and synergy at once: 215 mechanics and 60 synergies were tuned to today's rhythm. This is weeks of re-tuning, which is why it gets its own step and is measured per build.",
+    "Wave difficulty rests on computed threat costs nobody has played. One wrong cost makes a formation a wall or a walkover, so each formation is calibrated with bots before it joins the mix.",
+    "The phone. About 60 things to recognise by wave 100 instead of 19 today, and five bosses whose pictures must fit in memory one at a time. If a first playtest says \"too much to read\", the list of cuts is ready: no formation names on the bar, one word for all young, fewer targeting choices."
+  ],
+  "settledLead": "Where the reports disagreed, these values now hold. They are mine to set; say so if one looks wrong.",
+  "settled": [
+    ["Armour", "None 0, Low 1, Medium 4, High 8 (in hits of a standard bullet). Bulwark High, Guardian Medium, Carrier and Broodmother Low, Juggernaut none"],
+    ["Shields", "back 1 s after the last hit, 50% a second; Sentinel's shield as large as its health, Guardian's half"],
+    ["Repair", "Revenant 8% a second; Medic 10% a second to the 4 most hurt within 1.5 tiles; all repair capped at 10% a second; Medics never heal bosses"],
+    ["Protection", "Guardian and Overlord 30%, never added up"],
+    ["Young", "Splitter 3 at 30% health; Carrier 10 at 10%; Broodmother 2 every 4 s, 12 at most, at 10%; all walk at 80% of a Grunt; they pay nothing, the parent pays for all"],
+    ["Phantom", "3 s visible, 2 s hidden, the whole group in one rhythm"],
+    ["Railgun", "its rails glow for half a second only after a pause; a Railgun that keeps finding targets fires every two seconds"],
+    ["Stronger versions", "Reinforced from wave 19 (replaces today's random elites), the other modifiers from 52, Elite (two modifiers) from 71, Champion (three) from 90; shown by marks, not by new bodies"],
+    ["Limits", "450 enemies alive at most, 30 places of it kept free for young"],
+    ["Boss art", "8 facings, states as overlays, one boss in memory at a time"]
+  ],
+  "decideLead": "Ten questions only you can answer, most important first. The green option is what I would do; if you say nothing about a question, I take the green one.",
+  "decisions": [
+    { "q": "Should armour become a real wall?", "why": "A heavily plated enemy would shrug off three quarters of every small bullet. A plain machine gun or lightning barely scratches it; you need a big gun, an armour-piercing form, or Corrosion. Everything else is sized on this answer.", "options": [
+      { "name": "Strong armour", "what": "As planned on this page. Guns differ because armour punishes small hits.", "recommended": true },
+      { "name": "Light armour as today", "what": "Simpler, but the six guns stay close to each other whatever their fire rate." } ] },
+    { "q": "Should the six guns become much more different, forms included?", "why": "Some forms change character with it: Hypervelocity fires one line a second through the whole lane instead of like a machine gun, the Pulsed Laser stutters twice a second, the Seeker Battery loses a quarter of its strength.", "options": [
+      { "name": "Yes, as proposed", "what": "Base guns and forms move to the new ladders; second weapons and synergies are re-tuned after.", "recommended": true },
+      { "name": "Only the base guns", "what": "Forms keep today's rhythm; less re-tuning, less difference." },
+      { "name": "Keep today's", "what": "No change to weapons; armour and shields would then have to stay mild." } ] },
+    { "q": "Your enemy table lists \"Arc / Beam\" as one tower and \"Plasma\" as a sixth. The game has Arc and Beam as two guns and no Plasma. Keep it that way?", "why": "Your element specification also says \"six existing base weapon types\" and names Plasma only in one table.", "options": [
+      { "name": "Keep the six guns of the game", "what": "Gunner, Cannon, Missile Launcher, Railgun, Arc, Beam. No Plasma; pools on the ground come from the elements.", "recommended": true },
+      { "name": "Add Plasma as a seventh gun", "what": "A new weapon with three forms, 5 pairings and 10 synergies more: a large job of its own." } ] },
+    { "q": "May some existing upgrades change their rule or name?", "why": "The Sniper's \"+50% against champions and bosses\" would become \"+50% against enemies with a lot of health\" (Champion becomes a tier of any enemy). A few words would mean two things once the elements exist, for example \"Static\" and \"Shock\", which today's upgrades already use.", "options": [
+      { "name": "Yes, where it avoids two meanings for one word", "what": "Each change is listed in the book.", "recommended": true },
+      { "name": "Keep every existing upgrade exactly as it is", "what": "Elements get other names where they collide." } ] },
+    { "q": "When can a tower change its element?", "why": "Changing is free and gives the element points back.", "options": [
+      { "name": "Between waves only", "what": "The same freedom to answer the next wave's preview, without fiddling in the middle of a fight.", "recommended": true },
+      { "name": "At any time", "what": "Also during a wave." },
+      { "name": "Never", "what": "Only by selling the tower and starting over." } ] },
+    { "q": "How many targeting choices on the phone?", "why": "Today there are five. Each gun starts on a sensible one either way (Cannon and Missile on Crowd, Railgun and Beam on Strongest).", "options": [
+      { "name": "Nine", "what": "First, Last, Strongest, Weakest, Fastest, Support, Shielded, Armoured from your list, plus Crowd for the area guns; \"Near\" goes.", "recommended": true },
+      { "name": "Ten in two rows of five", "what": "As in the mock-up: keeps \"Near\"." },
+      { "name": "Only your eight", "what": "\"Crowd\" goes too; area guns aim at the first enemy." } ] },
+    { "q": "Is a run a campaign of 100 waves?", "why": "The same designed waves for everyone, a win screen at 100, and a good first run should be able to win.", "options": [
+      { "name": "Yes, with endless mode after the win", "what": "Wave 100 is the goal; whoever wants goes on.", "recommended": true },
+      { "name": "Endless from the start", "what": "Wave 100 is only a milestone." },
+      { "name": "New random waves every run", "what": "More variety, but waves cannot be calibrated one by one." } ] },
+    { "q": "Does today's boss, the Harvester, stay?", "options": [
+      { "name": "As mini-boss on waves 10, 30, 50, 70, 90", "what": "Between the five new bosses; later ones carry modifiers.", "recommended": true },
+      { "name": "Only the five new bosses", "what": "Each comes twice." },
+      { "name": "Retire it", "what": "A boss only every twentieth wave." } ] },
+    { "q": "Can the biggest swarm waves be about 400 tougher enemies instead of 1,000?", "why": "Your specification mentions swarms of a thousand. The fight itself could compute them; a phone cannot draw them.", "options": [
+      { "name": "Yes", "what": "At most 450 alive at once; a swarm wave is many, not a thousand.", "recommended": true },
+      { "name": "Try for more", "what": "Needs a different way of drawing crowds; a project of its own." } ] },
+    { "q": "Do you accept the computed table of guns against enemies where it differs from yours?", "why": "At most two or three \"++\" in a row; Arc and Beam become the best answer to Runners; the Arc is weak against plating; Cannon and Missile are only so-so against a lone Juggernaut.", "options": [
+      { "name": "Accept the computed table", "what": "Guns keep the characters of this page; the table follows from them.", "recommended": true },
+      { "name": "Keep your table", "what": "The guns are tuned until the table matches yours." } ] }
+  ]
+}

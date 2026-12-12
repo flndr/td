@@ -1,0 +1,738 @@
+[
+ {
+  "name": "Fire",
+  "id": "fire",
+  "meter": "Heat",
+  "colour": "#ff7a2e",
+  "effect": "Heat and burning",
+  "role": "Burst damage, explosions",
+  "base": "Attacks apply heat buildup. Sufficient heat causes burning damage over time.",
+  "branches": [
+   {
+    "name": "Combustion",
+    "focus": "Accumulated heat converted into explosive damage.",
+    "nodes": [
+     {
+      "name": "Thermal Potency",
+      "does": "Increases heat application."
+     },
+     {
+      "name": "Critical Temperature",
+      "does": "Unlocks explosive reactions at a heat threshold."
+     },
+     {
+      "name": "Volatile Heat",
+      "does": "Increases explosion damage."
+     },
+     {
+      "name": "Blast Expansion",
+      "does": "Increases explosion radius."
+     },
+     {
+      "name": "Chain Combustion",
+      "does": "Explosions apply heat to nearby enemies and may cause further detonations."
+     }
+    ],
+    "keystone": "Chain Combustion"
+   },
+   {
+    "name": "Scorched Earth",
+    "focus": "Persistent burning areas.",
+    "nodes": [
+     {
+      "name": "Persistent Flame",
+      "does": "Increases burning duration."
+     },
+     {
+      "name": "Burning Residue",
+      "does": "Burning enemies leave fire on the ground when killed."
+     },
+     {
+      "name": "Expanding Flames",
+      "does": "Increases ground-fire radius."
+     },
+     {
+      "name": "Sustained Inferno",
+      "does": "Increases ground-fire duration and damage."
+     },
+     {
+      "name": "Scorched Earth",
+      "does": "Creates powerful persistent burning zones."
+     }
+    ],
+    "keystone": "Scorched Earth"
+   },
+   {
+    "name": "Wildfire",
+    "focus": "Spreading burning effects.",
+    "nodes": [
+     {
+      "name": "Flame Intensity",
+      "does": "Increases burning damage."
+     },
+     {
+      "name": "Flame Transmission",
+      "does": "Burning spreads to nearby enemies under defined conditions."
+     },
+     {
+      "name": "Death Ignition",
+      "does": "Burning enemies transfer heat when killed."
+     },
+     {
+      "name": "Expanding Wildfire",
+      "does": "Increases propagation radius and efficiency."
+     },
+     {
+      "name": "Firestorm",
+      "does": "Enables bounded successive propagation."
+     }
+    ],
+    "keystone": "Firestorm"
+   }
+  ]
+ },
+ {
+  "name": "Frost",
+  "id": "frost",
+  "meter": "Chill",
+  "colour": "#8fe6ff",
+  "effect": "Chill and freezing",
+  "role": "Movement control",
+  "base": "Attacks apply chill buildup, reducing enemy movement speed. Sufficient buildup temporarily freezes enemies.",
+  "branches": [
+   {
+    "name": "Shatter",
+    "focus": "Turning frozen enemies into sources of burst damage.",
+    "nodes": [
+     {
+      "name": "Brittle Ice",
+      "does": "Frozen enemies receive additional impact damage."
+     },
+     {
+      "name": "Ice Fracture",
+      "does": "Increases vulnerability while frozen."
+     },
+     {
+      "name": "Death Shatter",
+      "does": "Frozen enemies release damaging fragments on death."
+     },
+     {
+      "name": "Fragment Expansion",
+      "does": "Increases shatter radius and damage."
+     },
+     {
+      "name": "Crystalline Rupture",
+      "does": "Ice fragments apply chill to nearby enemies."
+     }
+    ],
+    "keystone": "Crystalline Rupture"
+   },
+   {
+    "name": "Permafrost",
+    "focus": "Persistent frozen ground.",
+    "nodes": [
+     {
+      "name": "Persistent Chill",
+      "does": "Increases chill duration."
+     },
+     {
+      "name": "Frozen Residue",
+      "does": "Chilled enemies leave frozen ground on death."
+     },
+     {
+      "name": "Frost Coverage",
+      "does": "Increases frozen area radius."
+     },
+     {
+      "name": "Glacial Persistence",
+      "does": "Increases frozen area duration."
+     },
+     {
+      "name": "Permafrost",
+      "does": "Persistent frozen areas continuously apply chill."
+     }
+    ],
+    "keystone": "Permafrost"
+   },
+   {
+    "name": "Deep Freeze",
+    "focus": "Maximum movement control.",
+    "nodes": [
+     {
+      "name": "Cooling Efficiency",
+      "does": "Increases chill application."
+     },
+     {
+      "name": "Deep Chill",
+      "does": "Improves slowing effectiveness."
+     },
+     {
+      "name": "Cryogenic Threshold",
+      "does": "Reduces the buildup required to freeze enemies."
+     },
+     {
+      "name": "Frozen Duration",
+      "does": "Extends freezing duration."
+     },
+     {
+      "name": "Absolute Zero",
+      "does": "Freezing an enemy triggers a frost nova."
+     }
+    ],
+    "keystone": "Absolute Zero"
+   }
+  ]
+ },
+ {
+  "name": "Poison",
+  "id": "poison",
+  "meter": "Toxicity",
+  "colour": "#5fdc5a",
+  "effect": "Stacking toxicity",
+  "role": "Sustained damage, proliferation",
+  "base": "Attacks apply stacking toxicity, dealing sustained damage over time.",
+  "branches": [
+   {
+    "name": "Infection",
+    "focus": "Spreading poison through enemy deaths.",
+    "nodes": [
+     {
+      "name": "Infectious Toxicity",
+      "does": "Increases poison application."
+     },
+     {
+      "name": "Death Transmission",
+      "does": "Poison spreads when an infected enemy dies."
+     },
+     {
+      "name": "Transmission Radius",
+      "does": "Increases spread radius."
+     },
+     {
+      "name": "Potent Infection",
+      "does": "Increases inherited toxicity."
+     },
+     {
+      "name": "Pandemic",
+      "does": "Enables successive poison propagation."
+     }
+    ],
+    "keystone": "Pandemic"
+   },
+   {
+    "name": "Toxic Rupture",
+    "focus": "Accumulating toxicity until enemies explode.",
+    "nodes": [
+     {
+      "name": "Toxic Potency",
+      "does": "Increases poison damage."
+     },
+     {
+      "name": "Toxic Capacity",
+      "does": "Increases maximum toxicity stacks."
+     },
+     {
+      "name": "Chemical Instability",
+      "does": "Unlocks detonations at a toxicity threshold."
+     },
+     {
+      "name": "Rupture Damage",
+      "does": "Increases explosion damage and radius."
+     },
+     {
+      "name": "Toxic Rupture",
+      "does": "Converts accumulated toxicity into an area explosion."
+     }
+    ],
+    "keystone": "Toxic Rupture"
+   },
+   {
+    "name": "Toxic Wasteland",
+    "focus": "Creating persistent poison pools.",
+    "nodes": [
+     {
+      "name": "Toxic Persistence",
+      "does": "Increases poison duration."
+     },
+     {
+      "name": "Death Residue",
+      "does": "Poisoned enemies leave toxic pools when killed."
+     },
+     {
+      "name": "Pool Expansion",
+      "does": "Increases pool radius."
+     },
+     {
+      "name": "Persistent Contamination",
+      "does": "Increases pool duration."
+     },
+     {
+      "name": "Toxic Wasteland",
+      "does": "Pools damage and infect passing enemies."
+     }
+    ],
+    "keystone": "Toxic Wasteland"
+   }
+  ]
+ },
+ {
+  "name": "Corrosion",
+  "id": "corrosion",
+  "meter": "Corrosion",
+  "colour": "#c9d63a",
+  "effect": "Armor degradation",
+  "role": "Anti-armor, offensive support",
+  "base": "Attacks progressively degrade enemy armor.",
+  "branches": [
+   {
+    "name": "Armor Dissolution",
+    "focus": "Maximum armor degradation.",
+    "nodes": [
+     {
+      "name": "Corrosive Potency",
+      "does": "Increases armor degradation."
+     },
+     {
+      "name": "Material Penetration",
+      "does": "Increases maximum degradation."
+     },
+     {
+      "name": "Persistent Erosion",
+      "does": "Extends degradation duration."
+     },
+     {
+      "name": "Exposed Structure",
+      "does": "Heavily corroded enemies receive increased damage."
+     },
+     {
+      "name": "Armor Dissolution",
+      "does": "Maximum corrosion exposes structural weaknesses."
+     }
+    ],
+    "keystone": "Armor Dissolution"
+   },
+   {
+    "name": "Acid Pools",
+    "focus": "Persistent armor-degrading ground effects.",
+    "nodes": [
+     {
+      "name": "Acid Potency",
+      "does": "Increases corrosive effectiveness."
+     },
+     {
+      "name": "Corrosive Residue",
+      "does": "Dead affected enemies leave acid pools."
+     },
+     {
+      "name": "Pool Expansion",
+      "does": "Increases acid pool radius."
+     },
+     {
+      "name": "Persistent Acid",
+      "does": "Increases pool duration."
+     },
+     {
+      "name": "Acid Wasteland",
+      "does": "Acid pools continuously damage and degrade armor."
+     }
+    ],
+    "keystone": "Acid Wasteland"
+   },
+   {
+    "name": "Structural Failure",
+    "focus": "Converting corrosion into destructive area damage.",
+    "nodes": [
+     {
+      "name": "Structural Weakness",
+      "does": "Increases corrosion buildup."
+     },
+     {
+      "name": "Material Fatigue",
+      "does": "Adds structural damage accumulation."
+     },
+     {
+      "name": "Critical Degradation",
+      "does": "Unlocks rupture at a threshold."
+     },
+     {
+      "name": "Fragmentation",
+      "does": "Increases rupture damage and radius."
+     },
+     {
+      "name": "Structural Collapse",
+      "does": "Triggers a powerful corrosive explosion."
+     }
+    ],
+    "keystone": "Structural Collapse"
+   }
+  ]
+ },
+ {
+  "name": "Electricity",
+  "id": "electricity",
+  "meter": "Voltage",
+  "colour": "#ffe95c",
+  "effect": "Electrical charge",
+  "role": "Anti-shield, chain damage",
+  "base": "Attacks accumulate electrical charge and deal increased damage to energy shields.",
+  "branches": [
+   {
+    "name": "Chain Reaction",
+    "focus": "Propagating electricity across multiple enemies.",
+    "nodes": [
+     {
+      "name": "Conductivity",
+      "does": "Increases charge application."
+     },
+     {
+      "name": "Electrical Transmission",
+      "does": "Charge can transfer to nearby enemies."
+     },
+     {
+      "name": "Extended Conductivity",
+      "does": "Increases transmission range."
+     },
+     {
+      "name": "Death Discharge",
+      "does": "Charged enemies release electricity on death."
+     },
+     {
+      "name": "Supercharge",
+      "does": "Enables cascading electrical discharges."
+     }
+    ],
+    "keystone": "Supercharge"
+   },
+   {
+    "name": "Overload",
+    "focus": "Charge accumulation and detonations.",
+    "nodes": [
+     {
+      "name": "Charge Capacity",
+      "does": "Increases electrical charge storage."
+     },
+     {
+      "name": "Critical Voltage",
+      "does": "Unlocks detonations at maximum charge."
+     },
+     {
+      "name": "Shield Overload",
+      "does": "Increases effectiveness against shields."
+     },
+     {
+      "name": "Discharge Expansion",
+      "does": "Increases detonation radius and damage."
+     },
+     {
+      "name": "Critical Overload",
+      "does": "Triggers electrical explosions and shield-collapse bursts."
+     }
+    ],
+    "keystone": "Critical Overload"
+   },
+   {
+    "name": "Static Field",
+    "focus": "Persistent electrical zones.",
+    "nodes": [
+     {
+      "name": "Residual Charge",
+      "does": "Increases charge persistence."
+     },
+     {
+      "name": "Ground Discharge",
+      "does": "Charged enemies leave electrical fields on death."
+     },
+     {
+      "name": "Field Expansion",
+      "does": "Increases field radius."
+     },
+     {
+      "name": "Persistent Voltage",
+      "does": "Increases field duration."
+     },
+     {
+      "name": "Lightning Field",
+      "does": "Electrical zones release periodic lightning pulses."
+     }
+    ],
+    "keystone": "Lightning Field"
+   }
+  ]
+ },
+ {
+  "name": "Gravity",
+  "id": "gravity",
+  "meter": "Pressure",
+  "colour": "#b98cff",
+  "effect": "Gravitational pressure",
+  "role": "Enemy positioning and grouping",
+  "base": "Attacks apply gravitational pressure, reducing enemy movement speed.",
+  "branches": [
+   {
+    "name": "Attraction",
+    "focus": "Pulling enemies together.",
+    "nodes": [
+     {
+      "name": "Gravitational Force",
+      "does": "Increases gravity application."
+     },
+     {
+      "name": "Attraction Pulse",
+      "does": "Attacks or buildup thresholds trigger a localized pull."
+     },
+     {
+      "name": "Attraction Radius",
+      "does": "Increases the radius of gravitational attraction."
+     },
+     {
+      "name": "Sustained Attraction",
+      "does": "Extends the duration of attraction effects."
+     },
+     {
+      "name": "Singularity",
+      "does": "Creates persistent gravitational attraction fields."
+     }
+    ],
+    "keystone": "Singularity"
+   },
+   {
+    "name": "Compression",
+    "focus": "Converting gravitational pressure into destructive implosions.",
+    "nodes": [
+     {
+      "name": "Gravitational Pressure",
+      "does": "Increases pressure buildup."
+     },
+     {
+      "name": "Compression",
+      "does": "Compressed enemies accumulate additional pressure."
+     },
+     {
+      "name": "Critical Mass",
+      "does": "Unlocks implosion at a pressure threshold."
+     },
+     {
+      "name": "Implosion Expansion",
+      "does": "Increases implosion damage and radius."
+     },
+     {
+      "name": "Gravitational Collapse",
+      "does": "Releases destructive gravitational energy."
+     }
+    ],
+    "keystone": "Gravitational Collapse"
+   },
+   {
+    "name": "Displacement",
+    "focus": "Persistent movement control.",
+    "nodes": [
+     {
+      "name": "Gravitational Resistance",
+      "does": "Improves movement reduction."
+     },
+     {
+      "name": "Reverse Pull",
+      "does": "Allows limited backward displacement along the path."
+     },
+     {
+      "name": "Displacement Strength",
+      "does": "Increases permitted displacement."
+     },
+     {
+      "name": "Persistent Well",
+      "does": "Extends gravitational control duration."
+     },
+     {
+      "name": "Temporal Well",
+      "does": "Creates persistent areas of severe movement reduction."
+     }
+    ],
+    "keystone": "Temporal Well"
+   }
+  ]
+ },
+ {
+  "name": "Radiation",
+  "id": "radiation",
+  "meter": "Contamination",
+  "colour": "#ffb02e",
+  "effect": "Contamination",
+  "role": "Vulnerability, healing suppression",
+  "base": "Attacks contaminate enemies, increasing damage received and reducing healing and regeneration.",
+  "branches": [
+   {
+    "name": "Contagion",
+    "focus": "Spreading vulnerability.",
+    "nodes": [
+     {
+      "name": "Radiation Exposure",
+      "does": "Increases contamination buildup."
+     },
+     {
+      "name": "Contamination Transfer",
+      "does": "Contamination spreads to nearby enemies."
+     },
+     {
+      "name": "Death Contamination",
+      "does": "Affected enemies spread radiation on death."
+     },
+     {
+      "name": "Exposure Radius",
+      "does": "Increases propagation radius and potency."
+     },
+     {
+      "name": "Contagion",
+      "does": "Enables bounded successive contamination."
+     }
+    ],
+    "keystone": "Contagion"
+   },
+   {
+    "name": "Critical Mass",
+    "focus": "Radioactive detonations.",
+    "nodes": [
+     {
+      "name": "Radiation Intensity",
+      "does": "Increases contamination potency."
+     },
+     {
+      "name": "Exposure Capacity",
+      "does": "Increases maximum contamination."
+     },
+     {
+      "name": "Critical Exposure",
+      "does": "Unlocks radiation explosions."
+     },
+     {
+      "name": "Radioactive Burst",
+      "does": "Increases explosion radius and damage."
+     },
+     {
+      "name": "Critical Mass",
+      "does": "Triggers a powerful radioactive explosion."
+     }
+    ],
+    "keystone": "Critical Mass"
+   },
+   {
+    "name": "Fallout",
+    "focus": "Persistent radioactive areas.",
+    "nodes": [
+     {
+      "name": "Persistent Radiation",
+      "does": "Increases contamination duration."
+     },
+     {
+      "name": "Radioactive Residue",
+      "does": "Dead contaminated enemies leave radiation zones."
+     },
+     {
+      "name": "Fallout Expansion",
+      "does": "Increases zone radius."
+     },
+     {
+      "name": "Persistent Fallout",
+      "does": "Increases zone duration."
+     },
+     {
+      "name": "Nuclear Fallout",
+      "does": "Creates powerful persistent contamination zones."
+     }
+    ],
+    "keystone": "Nuclear Fallout"
+   }
+  ]
+ },
+ {
+  "name": "Void",
+  "id": "void",
+  "meter": "Decay",
+  "colour": "#7f7dff",
+  "effect": "Health decay",
+  "role": "Heavy enemy and boss elimination",
+  "base": "Attacks apply decay, dealing damage partially based on enemy maximum HP.",
+  "branches": [
+   {
+    "name": "Consumption",
+    "focus": "Sustained health decay.",
+    "nodes": [
+     {
+      "name": "Decay Potency",
+      "does": "Increases decay damage."
+     },
+     {
+      "name": "Persistent Decay",
+      "does": "Increases decay duration."
+     },
+     {
+      "name": "Accelerated Consumption",
+      "does": "Sustained exposure increases decay potency."
+     },
+     {
+      "name": "Deep Consumption",
+      "does": "Increases the capped maximum-HP damage component."
+     },
+     {
+      "name": "Oblivion",
+      "does": "Repeated exposure triggers additional decay damage."
+     }
+    ],
+    "keystone": "Oblivion"
+   },
+   {
+    "name": "Collapse",
+    "focus": "Destructive void implosions.",
+    "nodes": [
+     {
+      "name": "Void Accumulation",
+      "does": "Increases decay buildup."
+     },
+     {
+      "name": "Destabilization",
+      "does": "Adds instability to affected enemies."
+     },
+     {
+      "name": "Critical Instability",
+      "does": "Unlocks implosions."
+     },
+     {
+      "name": "Collapse Expansion",
+      "does": "Increases implosion damage and radius."
+     },
+     {
+      "name": "Void Collapse",
+      "does": "Releases accumulated decay into surrounding enemies."
+     }
+    ],
+    "keystone": "Void Collapse"
+   },
+   {
+    "name": "Rift",
+    "focus": "Persistent decay zones.",
+    "nodes": [
+     {
+      "name": "Void Persistence",
+      "does": "Increases decay duration."
+     },
+     {
+      "name": "Death Rift",
+      "does": "Affected enemies leave void rifts on death."
+     },
+     {
+      "name": "Rift Expansion",
+      "does": "Increases rift radius."
+     },
+     {
+      "name": "Rift Stability",
+      "does": "Increases rift duration."
+     },
+     {
+      "name": "Endless Rift",
+      "does": "Creates powerful persistent decay zones."
+     }
+    ],
+    "keystone": "Endless Rift"
+   }
+  ]
+ }
+]

@@ -1,0 +1,479 @@
+// Builds the plan preview page (index.html + img/ + fonts/) from the design round's data:
+//   concept/docs/next/data/{combat,elements,waves,engine,art-a,art-b,art-c,screens}.json, the stills in
+//   scratch next/art/, the mock-up screenshots and marks in scratch next/ui/, and plan.json beside this file
+//   (the lead's own words: the plan in five lines, the order of work, the decisions for the owner).
+// bun build.ts
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const HERE = import.meta.dir;
+const DATA = '/home/user/td/concept/docs/next/data';
+const ART = '/tmp/claude-0/s/158573741181/scratchpad/next/art';
+const UI = '/tmp/claude-0/s/158573741181/scratchpad/next/ui';
+const IMG = join(HERE, 'img');
+mkdirSync(IMG, { recursive: true });
+
+const json = (p: string): any => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+const combat = json(join(DATA, 'combat.json')) ?? {};
+const elements = json(join(DATA, 'elements.json')) ?? {};
+const waves = json(join(DATA, 'waves.json')) ?? {};
+const engine = json(join(DATA, 'engine.json')) ?? {};
+const artA = json(join(DATA, 'art-a.json')) ?? {};
+const artB = json(join(DATA, 'art-b.json')) ?? {};
+const artC = json(join(DATA, 'art-c.json')) ?? {};
+const screens = json(join(DATA, 'screens.json')) ?? {};
+const marks = json(join(UI, 'marks.svg.json')) ?? {};
+const plan = json(join(HERE, 'plan.json')) ?? {};
+const over = json(join(HERE, 'overrides.json')) ?? {};
+const el8: any[] = json(join(HERE, 'elements8.json')) ?? [];
+const screensEl = json(join(DATA, 'screens-elements.json')) ?? {};
+
+const esc = (s: unknown): string => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const num = (n: unknown, d = 1): string => (typeof n === 'number' && isFinite(n) ? (Math.abs(n) >= 100 ? Math.round(n).toLocaleString('en') : String(+n.toFixed(d))) : esc(n));
+
+/* ---------- pictures: every still as a small WebP beside the page ---------- */
+const made = new Set<string>();
+function pic(src: string, name: string, size: number, flatten = false): string | null {
+  if (!existsSync(src)) return null;
+  const out = `${name}.webp`;
+  if (!made.has(out)) {
+    const args = ['convert', src, ...(flatten ? [] : ['-trim', '+repage']), '-resize', `${size}x${size}`, '-define', 'webp:lossless=false', '-quality', '86', '-define', 'webp:alpha-quality=90', join(IMG, out)];
+    const r = Bun.spawnSync(args);
+    if (r.exitCode !== 0) { console.log('convert failed', src, r.stderr.toString().slice(0, 200)); return null; }
+    made.add(out);
+  }
+  return `img/${out}`;
+}
+const still = (file: string | undefined, size = 384): string | null => (file ? pic(join(ART, file), file.replace(/\.png$/, ''), size) : null);
+const mark = (group: string, id: string, size = 18): string => {
+  const svg: string | undefined = marks?.[group]?.[id];
+  if (!svg) return `<i class="mk mk-none" style="width:${size}px;height:${size}px"></i>`;
+  return `<i class="mk" style="width:${size}px;height:${size}px">${svg.replace(/<svg /, `<svg width="${size}" height="${size}" aria-hidden="true" `)}</i>`;
+};
+
+/* ---------- the pieces ---------- */
+const FAMILY: Record<string, { name: string; does: string; c: string }> = {
+  standard: { name: 'Standard', does: 'the basic tests of a defence', c: 'var(--f-std)' },
+  heavy: { name: 'Heavy', does: 'take a lot of damage, or shrug small hits off', c: 'var(--f-heavy)' },
+  energy: { name: 'Energy', does: 'defend themselves in other ways: shield, repair, cloak', c: 'var(--f-energy)' },
+  spawner: { name: 'Spawner', does: 'become more enemies', c: 'var(--f-spawn)' },
+  support: { name: 'Support', does: 'make the enemies around them stronger', c: 'var(--f-support)' },
+};
+const artUnits: Record<string, any> = {};
+for (const u of [...(artA.units ?? []), ...(artB.units ?? [])]) artUnits[u.id] = u;
+const WEAPONS = ['gunner', 'cannon', 'missile', 'railgun', 'arc', 'beam'];
+const wname: Record<string, string> = { gunner: 'Gunner', cannon: 'Cannon', missile: 'Missile', railgun: 'Railgun', arc: 'Arc', beam: 'Beam' };
+const archetypes: any[] = (combat.archetypes ?? []).map((a: any) => ({ ...a, ...(over.archetypes?.[a.id] ?? {}) }));
+const redo = new Set<string>(over.recompute ?? []);
+const aname = (id: string): string => archetypes.find((a) => a.id === id)?.name ?? cap(id);
+
+function times(x: unknown): string { return typeof x === 'number' ? `${num(x * 100, 0)}%` : esc(x); }
+
+function enemyCard(a: any): string {
+  const art = artUnits[a.id] ?? {};
+  const img = still(art.still ?? `${a.id}.png`);
+  const f = FAMILY[a.family] ?? FAMILY.standard;
+  const chips = [
+    `<span><b>${times(a.hp)}</b> health</span>`,
+    `<span><b>${times(a.speed)}</b> speed</span>`,
+    a.armourWord && a.armourWord !== 'None' ? `<span class="is-arm"><b>${esc(a.armourWord)}</b> armour</span>` : '',
+    a.shieldWord && a.shieldWord !== 'None' ? `<span class="is-sh"><b>${esc(a.shieldWord)}</b> shield</span>` : '',
+  ].filter(Boolean).join('');
+  const first = waves.firstSeen?.[a.id];
+  return `<article class="en" style="--c:${f.c}">
+    <div class="en-pic">${img ? `<img src="${img}" alt="${esc(a.name)}" loading="lazy">` : mark('archetypes', a.id, 44)}</div>
+    <div class="en-t">
+      <h4>${mark('archetypes', a.id, 16)}${esc(a.name)}${a.was == null ? '<em class="new">new</em>' : `<em>today's ${esc(a.was)}</em>`}</h4>
+      <p class="en-s">${esc(a.special)}</p>
+      <div class="chips">${chips}</div>
+      <p class="en-a"><b>Answer:</b> ${esc((a.counters ?? []).slice(0, 4).join(', '))}${(a.struggles ?? []).length ? `<br><span class="bad">Struggle: ${esc(a.struggles.slice(0, 3).join(', '))}</span>` : ''}</p>
+      ${first ? `<p class="en-w">first seen in wave ${esc(first)}, alone</p>` : ''}
+    </div>
+  </article>`;
+}
+
+function enemies(): string {
+  let h = '';
+  for (const fam of Object.keys(FAMILY)) {
+    const list = archetypes.filter((a) => a.family === fam);
+    if (!list.length) continue;
+    const f = FAMILY[fam];
+    h += `<h3 class="fam" style="--c:${f.c}">${esc(f.name)} <span>${esc(f.does)}</span></h3><div class="ens">${list.map(enemyCard).join('')}</div>`;
+  }
+  return h;
+}
+
+const SIGN: Record<string, [string, string]> = { '++': ['pp', 'strong answer'], '+': ['p', 'works'], '~': ['t', 'depends on the build'], '-': ['m', 'weak'], '−': ['m', 'weak'] };
+function matrix(): string {
+  const m = combat.matrix ?? {};
+  const differs = new Map<string, any>((combat.differsFromOwner ?? []).map((d: any) => [`${d.enemy}/${d.weapon}`, d]));
+  const rows = archetypes.map((a) => `<tr><th>${mark('archetypes', a.id, 14)}${esc(a.name)}${redo.has(a.id) ? '<sup>*</sup>' : ''}</th>${WEAPONS.map((w) => {
+    const v = String(m[a.id]?.[w] ?? '');
+    const s = SIGN[v] ?? ['n', ''];
+    return `<td class="s-${s[0]}${differs.has(`${a.id}/${w}`) ? ' dif' : ''}" title="${esc(wname[w])} against ${esc(a.name)}: ${s[1]}">${esc(v.replace('-', '−'))}</td>`;
+  }).join('')}</tr>`).join('');
+  const dif = (combat.differsFromOwner ?? []).slice(0, 12).map((d: any) => `<li><b>${esc(wname[d.weapon] ?? d.weapon)} against ${esc(aname(d.enemy))}:</b> your table says ${esc(d.owner)}, the numbers give ${esc(d.computed)}. ${esc(d.why)}</li>`).join('');
+  return `<div class="scroll"><table class="mx"><thead><tr><th></th>${WEAPONS.map((w) => `<th>${esc(wname[w])}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="legend"><span><b class="s-pp">++</b>strong answer</span><span><b class="s-p">+</b>works</span><span><b class="s-t">~</b>depends on the build</span><span><b class="s-m">−</b>weak</span><span><b class="dif-l">▢</b>differs from your table</span><span><b class="star">*</b>computed again with the settled numbers</span></p>
+  ${dif ? `<details class="more"><summary>Where the numbers disagree with your table (${(combat.differsFromOwner ?? []).length})</summary><ul class="plain">${dif}</ul></details>` : ''}`;
+}
+
+function bar(label: string, now: number, next: number, max: number, unit: string): string {
+  const w = (v: number) => Math.max(3, Math.round(100 * Math.log10(1 + 9 * Math.min(1, v / max))));
+  return `<div class="bar"><span>${esc(label)}</span><div><i class="now" style="width:${w(now)}%"></i><i class="next" style="width:${w(next)}%"></i></div><b>${num(now)} → <u>${num(next)}</u>${unit}</b></div>`;
+}
+function identity(): string {
+  const ws: any[] = (combat.weapons ?? []).map((w: any) => ({ ...w, ...(over.weapons?.[w.id] ?? {}) }));
+  const mx = (k: string) => Math.max(...ws.flatMap((w) => [w.now?.[k] ?? 0, w.next?.[k] ?? 0]), 1);
+  const mr = mx('rate'), md = mx('damage'), mg = mx('range');
+  return ws.map((w) => `<article class="wp">
+    <h4>${esc(w.name)}</h4>
+    <p class="wp-i">${esc(w.identity)}</p>
+    ${bar(w.rateLabel ?? 'Shots a second', w.now?.rate ?? 0, w.next?.rate ?? 0, mr, '')}
+    ${bar(w.damageLabel ?? 'Damage a hit', w.now?.damage ?? 0, w.next?.damage ?? 0, md, '')}
+    ${bar('Range in tiles', w.now?.range ?? 0, w.next?.range ?? 0, mg, '')}
+    ${w.cost ? `<p class="note">${esc(w.cost)}</p>` : ''}
+    <ul class="feel">${(w.feel ?? []).slice(0, 4).map((f: string) => `<li>${esc(f)}</li>`).join('')}</ul>
+    <p class="sw"><span class="good">Strong: ${esc((w.strong ?? []).map(aname).join(', '))}</span><span class="bad">Weak: ${esc((w.weak ?? []).map(aname).join(', '))}</span></p>
+  </article>`).join('');
+}
+
+const DEF_WORD: Record<string, string> = { strong: 's-pp', works: 's-p', weak: 's-m' };
+function elementCards(): string {
+  const es: any[] = elements.elements ?? [];
+  return es.map((e) => `<article class="el" style="--c:${esc(e.colour ?? '#fff')}">
+    <h4>${mark('elements', e.id, 22)}${esc(e.name)}</h4>
+    <p class="el-1">${esc(e.oneLine)}</p>
+    <p class="el-2">${esc(e.status)}</p>
+    <p class="sw"><span class="good">Good against: ${esc((e.strongAgainst ?? []).map(aname).join(', '))}</span><span class="bad">Little use against: ${esc((e.weakAgainst ?? []).map(aname).join(', '))}</span></p>
+    <details class="more"><summary>On each weapon</summary><ul class="plain">${WEAPONS.map((w) => (e.byWeapon?.[w] ? `<li><b>${esc(wname[w])}:</b> ${esc(e.byWeapon[w])}</li>` : '')).join('')}</ul></details>
+  </article>`).join('');
+}
+function elementTable(): string {
+  const es: any[] = elements.elements ?? [];
+  if (!es.length) return '';
+  const keys = [...new Set(es.flatMap((e) => Object.keys(e.defences ?? {})))];
+  return `<div class="scroll"><table class="mx el-mx"><thead><tr><th></th>${es.map((e) => `<th>${esc(e.name)}</th>`).join('')}</tr></thead><tbody>${keys.map((k) => `<tr><th>${esc(cap(k))}</th>${es.map((e) => { const v = String(e.defences?.[k] ?? ''); return `<td class="${DEF_WORD[v] ?? 's-n'}">${v === 'strong' ? '++' : v === 'works' ? '+' : v === 'weak' ? '−' : esc(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function elements8(): string {
+  return el8.map((e) => `<details class="e8" style="--c:${esc(e.colour)}">
+    <summary><span class="e8-m">${marks?.elements8?.[e.id] ? mark('elements8', e.id, 26) : '<i class="e8-dot"></i>'}</span><span class="e8-t"><b>${esc(e.name)}</b><em>${esc(e.role)}</em></span><span class="e8-k">${esc(e.meter)}</span></summary>
+    <p class="e8-b">${esc(e.base)}</p>
+    <div class="e8-brs">${(e.branches ?? []).map((b: any) => `<div class="e8-br"><h5>${esc(b.name)}</h5><p>${esc(b.focus)}</p><ol>${(b.nodes ?? []).map((n: any, i: number) => `<li${i === 4 ? ' class="key"' : ''}><b>${esc(n.name)}</b><span>${esc(n.does)}</span></li>`).join('')}</ol></div>`).join('')}</div>
+  </details>`).join('');
+}
+function elementShots(): string {
+  const list: any[] = screensEl.shots ?? [];
+  const use = list.filter((s) => /-390\.png$/.test(s.file));
+  return use.map((s) => { const i = pic(join(UI, s.file), s.file.replace(/\.png$/, ''), 780, true); return i ? `<figure class="shot"><img src="${i}" alt="${esc(s.shows)}" loading="lazy"><figcaption>${esc(s.shows)}</figcaption></figure>` : ''; }).join('');
+}
+function settled(): string {
+  return (plan.settled ?? []).map((r: string[]) => `<tr><th>${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('');
+}
+
+function phases(): string {
+  const all: any[] = waves.phases ?? [];
+  const ps = all.filter((p) => p.to != null);
+  const after = all.filter((p) => p.to == null);
+  if (!ps.length) return '';
+  const total = Math.max(...ps.map((p) => p.to));
+  const strip = ps.map((p, i) => `<div style="flex:${p.to - p.from + 1}" class="ph ph-${i % 7}"><b>${p.from}–${p.to}</b></div>`).join('');
+  const rows = ps.map((p, i) => `<li class="ph-${i % 7}"><b>Waves ${p.from}–${p.to}: ${esc(p.name)}</b><span>${esc((p.new ?? []).join(', '))}</span>${p.note ? `<em>${esc(p.note)}</em>` : ''}</li>`).join('');
+  const more = after.map((p) => `<li class="ph-0"><b>After wave ${p.from - 1}: ${esc(p.name)}</b>${p.note ? `<em>${esc(p.note)}</em>` : ''}</li>`).join('');
+  return `<div class="strip" aria-label="${total} waves in ${ps.length} phases">${strip}</div><ul class="phl">${rows}${more}</ul>`;
+}
+function formations(): string {
+  return (waves.formations ?? []).map((f: any) => `<article class="fo"><h4>${esc(f.name)}<em>from wave ${esc(f.from)}</em></h4><p class="fo-p">${(() => { const ps: any[] = f.parts ?? []; const named = ps.filter((p) => p.archetype !== '*'); const open = ps.length - named.length; return named.map((p) => `${mark('archetypes', p.archetype, 14)}<span>${esc(aname(p.archetype))}</span>`).join('') + (open ? `<span class="any">${named.length ? '+ ' : ''}${open === 1 ? 'any one kind the run has shown' : `any ${open} kinds the run has shown`}</span>` : ''); })()}</p><p>${esc(f.question)}</p><p class="note">${esc(f.rhythm)}</p></article>`).join('');
+}
+function modifiers(): string {
+  return (waves.modifiers ?? []).map((m: any) => `<li>${mark('modifiers', m.id, 18)}<b>${esc(m.name)}</b><span>${esc(over.modifiers?.[m.id] ?? m.effect)} <em>from wave ${esc(m.from)}</em></span></li>`).join('');
+}
+function tiers(): string {
+  return (waves.tiers ?? []).filter((t: any) => t.id !== 'normal').map((t: any) => `<li>${mark('tiers', t.id, 18)}<b>${esc(t.name)}</b><span>${esc(over.tiers?.[t.id] ?? t.look ?? '')} <em>from wave ${esc(t.from)}</em></span></li>`).join('');
+}
+function bosses(): string {
+  const art: Record<string, any> = {};
+  for (const b of artC.bosses ?? []) art[b.id] = b;
+  return [...(waves.bosses ?? [])].sort((x: any, y: any) => (x.id === 'harvester' ? 1 : 0) - (y.id === 'harvester' ? 1 : 0) || (Array.isArray(x.wave) ? x.wave[0] : x.wave) - (Array.isArray(y.wave) ? y.wave[0] : y.wave)).map((b0: any) => {
+    const b = { ...b0, ...(over.bosses?.[b0.id] ?? {}) };
+    const a = art[b.id] ?? {};
+    const img = still(a.still ?? `boss-${b.id}.png`, 512);
+    const states = (a.states ?? []).map((s: any) => { const i = still(s.still, 256); return i ? `<figure><img src="${i}" alt="${esc(b.name)}: ${esc(s.means)}" loading="lazy"><figcaption>${esc(String(s.means).replace(' and a healing pulse (both drawn by the renderer)', ' (drawn by the renderer)'))}</figcaption></figure>` : ''; }).join('');
+    return `<article class="bo">
+      <div class="bo-pic">${img ? `<img src="${img}" alt="${esc(b.name)}" loading="lazy">` : ''}</div>
+      <div><h4>${esc(b.name)}<em>${Array.isArray(b.wave) && b.wave.length > 1 ? `waves ${esc(b.wave.join(', '))}` : `wave ${esc(Array.isArray(b.wave) ? b.wave[0] : b.wave)}`}</em></h4><p>${esc(b.fight)}</p><p class="en-a"><b>Asks for:</b> ${esc(b.asks)}</p>${(b.phases ?? []).length ? `<ol class="bo-ph">${b.phases.map((p: string) => `<li>${esc(p)}</li>`).join('')}</ol>` : ''}</div>
+      ${states ? `<div class="bo-st">${states}</div>` : ''}
+    </article>`;
+  }).join('');
+}
+function shots(): string {
+  const list: any[] = screens.shots ?? [];
+  const want: string[] = plan.phoneShots ?? [];
+  const use = want.length ? want.map((n) => list.find((s) => s.file === `${n}-390.png`)).filter(Boolean) : list.filter((s) => /-390\.png$/.test(s.file));
+  return use.map((s) => { const i = pic(join(UI, s.file), s.file.replace(/\.png$/, ''), 780, true); return i ? `<figure class="shot"><img src="${i}" alt="${esc(s.shows)}" loading="lazy"><figcaption>${esc(s.shows)}</figcaption></figure>` : ''; }).join('');
+}
+function order(): string {
+  const ps: any[] = plan.order ?? engine.phases ?? [];
+  return ps.map((p, i) => `<li><b>${i + 1}. ${esc(p.name)}</b><span>${esc(Array.isArray(p.does) ? p.does.join('; ') : p.what ?? '')}</span>${p.size ? `<em>${esc(p.size)}</em>` : ''}</li>`).join('');
+}
+function decisions(): string {
+  return (plan.decisions ?? []).map((d: any, i: number) => `<article class="dc"><h4><span>${i + 1}</span>${esc(d.q)}</h4>${d.why ? `<p>${esc(d.why)}</p>` : ''}<ul>${(d.options ?? []).map((o: any) => `<li${o.recommended ? ' class="rec"' : ''}><b>${esc(o.name)}${o.recommended ? ' <em>recommended</em>' : ''}</b><span>${esc(o.what)}</span></li>`).join('')}</ul></article>`).join('');
+}
+
+/* ---------- the wave explorer's data: small, inline ---------- */
+const waveData = (waves.waves ?? []).map((w: any) => ({ w: w.wave, f: w.formation, t: w.threat, n: w.total, b: w.boss?.id ?? null, p: w.preview ?? [], g: (w.groups ?? []).map((g: any) => [g.archetype, g.count, g.tier ?? 'normal', g.modifiers ?? []]), note: w.note ?? '' })).filter((w: any) => w.w <= 100);
+const names: Record<string, string> = {}; for (const a of archetypes) names[a.id] = a.name;
+const fnames: Record<string, string> = {}; for (const f of waves.formations ?? []) fnames[f.id] = f.name;
+const mnames: Record<string, string> = {}; for (const m of waves.modifiers ?? []) mnames[m.id] = m.name;
+const bnames: Record<string, string> = {}; for (const b of waves.bosses ?? []) bnames[b.id] = b.name;
+
+const five = (plan.lines ?? []).map((l: any) => `<div><b>${esc(l.head)}</b><span>${esc(l.text)}</span></div>`).join('');
+const logo = pic('/home/user/td/src/rpg/art/logo.webp', 'logo', 900, true);
+
+const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>BFG next update plan</title>
+<meta name="claude:search" content="The plan for the next update of the tower defence game BFG, before anything is built: thirteen enemy types in five families with pictures, a table of the six weapons against them, how each weapon gets its own fire rate and damage, elemental add-ons for towers, a progression over 100 waves with a wave explorer, five bosses, phone mock-ups and the decisions still open. A dark, game-styled design document.">
+<style>
+@font-face{font-family:'Chakra Petch';font-weight:500;font-display:swap;src:url(fonts/ChakraPetch-500-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:600;font-display:swap;src:url(fonts/ChakraPetch-600-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-weight:700;font-display:swap;src:url(fonts/ChakraPetch-700-latin.woff2) format('woff2')}
+/* One world, the game's own: dark steel blue, cream headings, the families and signs in five and four colours.
+   A single column of cards, wide tables scroll inside themselves. */
+:root{color-scheme:dark;--bg:#0b1018;--card:#131b29;--card2:#182236;--hair:rgba(255,255,255,.1);--hair2:rgba(255,255,255,.2);--text:#eef1f6;--muted:#a9b2c6;--muted2:#8a94aa;--cream:#f6f1e4;--gold:#ffc940;--cyan:#29e0ff;--good:#6fe39a;--bad:#ff8a99;
+--f-std:#c9d3e6;--f-heavy:#ffb36b;--f-energy:#6fd6ff;--f-spawn:#b8f06a;--f-support:#f08cff}
+*{box-sizing:border-box;margin:0}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);font-family:'Chakra Petch',ui-rounded,system-ui,sans-serif;font-weight:500;color:var(--text);font-size:15px;line-height:1.45;padding:0 16px 56px;max-width:880px;margin:0 auto}
+img{max-width:100%;height:auto}
+h1{font-size:28px;line-height:1.08;text-transform:uppercase;letter-spacing:.03em;color:var(--cream);margin-top:6px;text-wrap:balance}
+h2{font-size:23px;line-height:1.15;color:var(--cream);margin:46px 0 6px;text-wrap:balance}
+h3{font-size:16px;color:var(--cream);margin-top:22px}
+h4{font-size:15.5px;color:var(--cream);line-height:1.2}
+p{color:var(--muted);margin-top:8px;max-width:68ch}
+p b,li b{color:var(--text)}
+a{color:var(--cyan)}
+.kick{display:block;margin-top:18px;font-size:11px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--cyan)}
+.note{font-size:12.5px;color:var(--muted2)}
+.good{color:var(--good)}.bad{color:var(--bad)}
+ul.plain{margin:8px 0 0;padding-left:18px;color:var(--muted)} ul.plain li{margin-top:5px}
+.logo{display:block;width:min(100%,520px);margin:14px 0 0 -3%;mix-blend-mode:screen}
+.state{margin-top:14px;padding:10px 12px;border-left:3px solid var(--gold);background:rgba(255,201,64,.07);border-radius:0 8px 8px 0;color:var(--text);font-size:14px}
+.five{display:grid;gap:8px;margin-top:14px}
+.five div{padding:10px 12px;border-radius:12px;border:1px solid var(--hair);background:var(--card)}
+.five b{display:block;color:var(--cream)}.five span{color:var(--muted);font-size:14px}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.toc a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--hair2);text-decoration:none;color:var(--text);font-size:13px;font-weight:600}
+.mk{display:inline-grid;place-items:center;vertical-align:-3px;margin-right:6px;color:var(--c,currentColor)}
+.mk-none{border-radius:50%;border:1.5px solid currentColor;opacity:.5}
+.scroll{overflow-x:auto;margin-top:12px}
+details.more{margin-top:8px}details.more summary{cursor:pointer;color:var(--cyan);font-size:13.5px;min-height:36px;display:flex;align-items:center}
+/* enemies */
+.fam{display:flex;align-items:baseline;gap:10px;color:var(--c);text-transform:uppercase;letter-spacing:.12em;font-size:14px;border-bottom:1px solid var(--hair);padding-bottom:5px}
+.fam span{color:var(--muted2);text-transform:none;letter-spacing:0;font-weight:500;font-size:13px}
+.ens{display:grid;gap:8px;margin-top:8px}
+.en{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding:10px;border-radius:14px;border:1px solid var(--hair);background:var(--card);border-left:3px solid var(--c)}
+.en-pic{display:grid;place-items:center;background:radial-gradient(circle at 50% 60%,#22304a,#101724 70%);border-radius:10px;min-height:92px}
+.en-pic img{width:86px;height:86px;object-fit:contain}
+.en h4 em,.fo h4 em,.bo h4 em{font-style:normal;font-weight:500;font-size:11.5px;color:var(--muted2);margin-left:8px}
+.en h4 em.new{color:#0b1018;background:var(--c);border-radius:5px;padding:1px 6px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:10px}
+.en-s{margin-top:4px;font-size:14px;color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chips span{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--hair2);color:var(--muted)}
+.chips b{color:var(--text)}.chips .is-arm{border-color:rgba(255,179,107,.6)}.chips .is-sh{border-color:rgba(111,214,255,.6)}
+.en-a{font-size:13px;margin-top:7px}.en-w{font-size:12px;color:var(--muted2);margin-top:3px}
+.defs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-top:12px}
+.defs div{padding:10px 12px;border-radius:12px;border:1px solid var(--hair);background:var(--card)}
+.defs b{display:block;color:var(--cream)}.defs span{font-size:13.5px;color:var(--muted)}
+/* tables of signs */
+.mx{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;table-layout:fixed}.mx th:first-child{width:31%}
+.mx th,.mx td{padding:7px 2px;border-bottom:1px solid var(--hair);text-align:center;font-size:13.5px}
+.mx thead th{color:var(--muted2);font-size:10px;letter-spacing:.02em;text-transform:uppercase}
+.mx tbody th{text-align:left;color:var(--text);font-weight:600;white-space:nowrap;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}.mx tbody th .mk{margin-right:4px}
+.mx td{font-weight:700;font-size:15px}
+.s-pp{color:#0b1018;background:var(--good)}.s-p{color:var(--good);background:rgba(111,227,154,.12)}.s-t{color:var(--gold);background:rgba(255,201,64,.1)}.s-m{color:var(--bad);background:rgba(255,138,153,.1)}.s-n{color:var(--muted2)}
+.mx td.dif{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+.legend{font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.legend b{display:inline-block;min-width:26px;text-align:center;border-radius:5px;font-weight:700}
+.dif-l{color:#fff;background:none!important}.star{color:var(--gold)}
+/* weapons */
+.wps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px;margin-top:12px}
+.wp,.el,.fo,.dc{padding:12px;border-radius:14px;border:1px solid var(--hair);background:var(--card)}
+.wp-i{margin-top:3px;color:var(--text);font-size:14px}
+.bar{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted2)}
+.bar div{position:relative;height:14px}.bar i{position:absolute;left:0;height:6px;border-radius:3px}
+.bar .now{top:0;background:rgba(255,255,255,.28)}.bar .next{top:8px;background:var(--gold);box-shadow:0 0 6px rgba(255,201,64,.6)}
+.bar b{font-size:12.5px;color:var(--muted);white-space:nowrap}.bar u{text-decoration:none;color:var(--gold)}
+.feel{margin:9px 0 0;padding-left:17px;color:var(--muted);font-size:13.5px}
+.sw{display:grid;gap:2px;font-size:12.5px;margin-top:8px}
+.bars-key{font-size:12.5px;color:var(--muted2);margin-top:8px}.bars-key i{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:1px;margin:0 5px 0 10px}
+/* elements */
+.els{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-top:12px}
+.el{border-top:3px solid var(--c)}.el h4{color:var(--c)}.el-1{color:var(--text);font-size:14.5px;margin-top:4px}.el-2{font-size:13px}
+.e8s{display:grid;gap:6px;margin-top:12px}
+.e8{border-radius:14px;border:1px solid var(--hair);background:var(--card);border-left:3px solid var(--c)}
+.e8 summary{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:56px;padding:6px 12px;cursor:pointer;list-style:none}
+.e8 summary::-webkit-details-marker{display:none}
+.e8-m{display:grid;place-items:center;color:var(--c)}.e8-m .mk{margin:0}
+.e8-dot{display:block;width:18px;height:18px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.e8-t b{display:block;color:var(--c);font-size:16px;line-height:1.15}.e8-t em{display:block;font-style:normal;font-size:12.5px;color:var(--muted)}
+.e8-k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);border:1px solid var(--hair2);border-radius:99px;padding:2px 8px}
+.e8[open] summary{border-bottom:1px solid var(--hair)}
+.e8-b{padding:0 12px;font-size:14px;color:var(--text)}
+.e8-brs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;padding:10px 12px 12px}
+.e8-br{padding:10px;border-radius:10px;background:rgba(255,255,255,.04)}
+.e8-br h5{font-size:14px;color:var(--cream)}.e8-br p{font-size:12.5px;margin-top:2px}
+.e8-br ol{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:4px;counter-reset:n}
+.e8-br li{counter-increment:n;display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:6px;font-size:13px;color:var(--muted)}
+.e8-br li::before{content:counter(n);grid-row:1/3;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--c);border:1px solid var(--c)}
+.e8-br li.key::before{content:'★';background:var(--c);color:#0b1018}
+.e8-br li b{color:var(--text);font-weight:600}.e8-br li span{grid-column:2;font-size:12.5px}
+.st{border-collapse:collapse;width:100%}.st th,.st td{padding:8px 8px;border-bottom:1px solid var(--hair);text-align:left;vertical-align:top;font-size:13.5px}
+.st th{color:var(--cream);white-space:nowrap;font-weight:600}.st td{color:var(--muted)}
+.ml em{font-style:normal;color:var(--muted2);font-size:12px;white-space:nowrap}
+.ex-p{margin-top:10px;padding:8px 10px;border-radius:9px;background:#0b111c;border:1px solid var(--hair2);font-size:13px;color:var(--text)}
+.ex-p span{display:block}.ex-p span+span{color:var(--muted)}.ex-p small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2);margin-bottom:3px}
+sup{color:var(--gold)}
+/* waves */
+.strip{display:flex;gap:2px;margin-top:14px;border-radius:10px;overflow:hidden}
+.ph{min-height:34px;display:grid;place-items:center;font-size:11px;color:#0b1018}
+.ph-0{--p:#c9d3e6}.ph-1{--p:#ffb36b}.ph-2{--p:#b8f06a}.ph-3{--p:#6fd6ff}.ph-4{--p:#ffc940}.ph-5{--p:#f08cff}.ph-6{--p:#ff8a99}
+.strip .ph{background:var(--p)}
+.phl{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.phl li{padding:8px 12px;border-radius:10px;border:1px solid var(--hair);background:var(--card);border-left:3px solid var(--p)}
+.phl b{display:block;color:var(--cream)}.phl span{display:block;font-size:13.5px;color:var(--text)}.phl em{display:block;font-style:normal;font-size:12.5px;color:var(--muted2)}
+.fos{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin-top:12px}
+.fo p{font-size:13.5px}.fo-p .any{margin-left:0;color:var(--muted)}.fo-p{display:flex;flex-wrap:wrap;gap:2px 10px;color:var(--text)}.fo-p span{margin-left:-4px}
+.ml{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:5px}
+.ml li{display:grid;grid-template-columns:26px 118px minmax(0,1fr);gap:4px;align-items:baseline;font-size:13.5px;color:var(--muted)}
+.ex{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--hair2);background:var(--card2)}
+.ex label{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2)}
+.ex input[type=range]{width:100%;margin-top:8px;accent-color:var(--gold);min-height:32px}
+.ex-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:6px}
+.ex-h b{font-size:22px;color:var(--cream)}.ex-h span{color:var(--gold);font-weight:700}
+.ex-g{display:grid;gap:5px;margin-top:8px}
+.ex-g div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:7px 10px;border-radius:9px;background:rgba(255,255,255,.05);font-size:14px}
+.ex-g em{font-style:normal;color:var(--muted2);font-size:12.5px;margin-left:6px}.ex-g b{font-variant-numeric:tabular-nums}
+.ex-n{font-size:12.5px;color:var(--muted2);margin-top:8px}
+.ex-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.ex-b button{font:inherit;font-size:12.5px;font-weight:700;min-height:40px;padding:0 10px;border-radius:9px;border:1px solid var(--hair2);background:#0e1420;color:var(--text);cursor:pointer}
+/* bosses */
+.bos{display:grid;gap:8px;margin-top:12px}
+.bo{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px;border-radius:14px;border:1px solid var(--hair);background:var(--card)}
+.bo-pic{display:grid;place-items:center;background:radial-gradient(circle at 50% 60%,#2a2238,#101724 70%);border-radius:10px;min-height:120px}
+.bo p{font-size:14px}.bo-ph{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13px}
+.bo-st{grid-column:1/-1;display:flex;gap:8px;overflow-x:auto}
+.bo-st figure{flex:none;width:112px;margin:0}.bo-st img{width:112px;height:112px;object-fit:contain;background:#0e1420;border-radius:8px}.bo-st figcaption{font-size:11.5px;color:var(--muted2);line-height:1.25;margin-top:3px}
+/* mock-ups */
+.shots{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:12px;padding-bottom:6px}
+.shot{flex:none;width:min(72vw,270px);margin:0;scroll-snap-align:start}
+.shot img{display:block;width:100%;border-radius:16px;border:1px solid var(--hair2)}
+.shot figcaption{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.3}
+/* order and decisions */
+.ol{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.ol li{padding:9px 12px;border-radius:10px;border:1px solid var(--hair);background:var(--card)}
+.ol b{display:block;color:var(--cream)}.ol span{display:block;font-size:13.5px;color:var(--muted)}.ol em{display:block;font-style:normal;font-size:12px;color:var(--muted2);margin-top:2px}
+.dcs{display:grid;gap:10px;margin-top:12px}
+.dc h4{display:flex;gap:10px;align-items:flex-start}.dc h4 span{flex:none;width:26px;height:26px;border-radius:8px;background:var(--gold);color:#0b1018;display:grid;place-items:center;font-size:14px}
+.dc p{font-size:13.5px}.dc ul{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:5px}
+.dc li{padding:8px 10px;border-radius:9px;border:1px solid var(--hair);font-size:13.5px;color:var(--muted)}
+.dc li.rec{border-color:rgba(111,227,154,.6);background:rgba(111,227,154,.06)}
+.dc li b{display:block;color:var(--text)}.dc li em{font-style:normal;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--good);margin-left:6px}
+@media (min-width:700px){.ens{grid-template-columns:1fr 1fr}.bos{grid-template-columns:1fr 1fr}h1{font-size:34px}}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+</style>
+</head>
+<body>
+${logo ? `<img class="logo" src="${logo}" alt="BFG" width="900" height="300">` : ''}
+<span class="kick">The next update · the plan</span>
+<h1>${esc(plan.title ?? 'Enemies, waves, elements')}</h1>
+<p>${esc(plan.intro ?? '')}</p>
+<p class="state">${esc(plan.state ?? 'This page is the plan. Nothing here is in the game yet; say what should change and what may be built.')}</p>
+<div class="five">${five}</div>
+<nav class="toc" aria-label="On this page"><a href="#enemies">Enemies</a><a href="#table">Weapons against enemies</a><a href="#weapons">Six weapons</a><a href="#elements">Elements</a><a href="#waves">Waves</a><a href="#bosses">Bosses</a><a href="#phone">On the phone</a><a href="#order">Order of work</a><a href="#settled">Settled</a><a href="#decide">Your decisions</a></nav>
+
+<h2 id="enemies">Thirteen enemies in five families</h2>
+<p>${esc(plan.enemiesLead ?? '')}</p>
+${enemies()}
+<h3>How they defend themselves</h3>
+<div class="defs">${(plan.defences ?? []).map((d: any) => `<div><b>${mark(d.group ?? 'defences', d.id, 16)}${esc(d.name)}</b><span>${esc(d.text)}</span></div>`).join('')}</div>
+<p class="note">${esc(plan.fairness ?? '')}</p>
+
+<h2 id="table">The six weapons against the thirteen enemies</h2>
+<p>${esc(plan.tableLead ?? '')}</p>
+${matrix()}
+
+<h2 id="weapons">Six weapons that feel different</h2>
+<p>${esc(plan.weaponsLead ?? '')}</p>
+<p class="bars-key"><i style="background:rgba(255,255,255,.28)"></i>today<i style="background:var(--gold)"></i>planned</p>
+<div class="wps">${identity()}</div>
+
+<h2 id="elements">Eight elements, each with its own tree</h2>
+<p class="state">In work now. This section is your element specification as it is being built.</p>
+<p>${esc(plan.elementsLead ?? '')}</p>
+<div class="e8s">${elements8()}</div>
+<div class="five">${(plan.elementsRules ?? []).map((l: any) => `<div><b>${esc(l.head)}</b><span>${esc(l.text)}</span></div>`).join('')}</div>
+${elementShots() ? `<h3>The element screens on the phone</h3><p>${esc(plan.elementShotsLead ?? '')}</p><div class="shots">${elementShots()}</div>` : ''}
+
+<h2 id="waves">A run in seven phases</h2>
+<p>${esc(plan.wavesLead ?? '')}</p>
+${phases()}
+<h3>Look at any wave</h3>
+<div class="ex">
+  <label for="wv">Wave</label>
+  <input id="wv" type="range" min="1" max="${Math.max(1, waveData.length)}" value="40">
+  <div class="ex-b" id="wj"></div>
+  <div class="ex-h"><b id="wn"></b><span id="wf"></span></div>
+  <div class="ex-p" id="wp"></div>
+  <div class="ex-g" id="wg"></div>
+  <p class="ex-n" id="wx"></p>
+</div>
+<h3>${(waves.formations ?? []).length} formations</h3>
+<p>${esc(plan.formationsLead ?? '')}</p>
+<div class="fos">${formations()}</div>
+<h3>Stronger versions: modifiers and tiers</h3>
+<ul class="ml">${modifiers()}</ul>
+<ul class="ml">${tiers()}</ul>
+
+<h2 id="bosses">Five bosses</h2>
+<p>${esc(plan.bossesLead ?? '')}</p>
+<div class="bos">${bosses()}</div>
+
+<h2 id="phone">On the phone</h2>
+<p>${esc(plan.phoneLead ?? '')}</p>
+<div class="shots">${shots()}</div>
+
+<h2 id="order">The order of work</h2>
+<p>${esc(plan.orderLead ?? '')}</p>
+<ol class="ol">${order()}</ol>
+${(plan.risks ?? engine.risks ?? []).length ? `<h3>What could go wrong</h3><ul class="plain">${(plan.risks ?? engine.risks).map((r: string) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+
+<h2 id="settled">What I settled</h2>
+<p>${esc(plan.settledLead ?? '')}</p>
+<div class="scroll"><table class="st"><tbody>${settled()}</tbody></table></div>
+
+<h2 id="decide">Your decisions</h2>
+<p>${esc(plan.decideLead ?? '')}</p>
+<div class="dcs">${decisions()}</div>
+
+<script>
+const W=${JSON.stringify(waveData)},N=${JSON.stringify(names)},F=${JSON.stringify(fnames)},M=${JSON.stringify(mnames)},B=${JSON.stringify(bnames)};
+const $=(i)=>document.getElementById(i);
+function show(n){const w=W[n-1];if(!w)return;$('wv').value=n;$('wn').textContent='Wave '+w.w;$('wf').textContent=(w.b?(B[w.b]||w.b)+' · ':'')+(F[w.f]||w.f||'');
+$('wg').innerHTML=w.g.map(function(g){var t=g[2]&&g[2]!=='normal'?g[2].charAt(0).toUpperCase()+g[2].slice(1)+' ':'';var m=(g[3]||[]).map(function(x){return M[x]||x}).join(', ');return '<div><span>'+t+(N[g[0]]||g[0])+(m?'<em>'+m+'</em>':'')+'</span><b>'+g[1]+'</b></div>'}).join('');
+$('wp').innerHTML='<small>What the wave panel says</small>'+(w.p||[]).map(function(x){return '<span>'+x.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</span>'}).join('');
+$('wx').textContent=(w.n?w.n+' enemies in all':'')+(w.t?' · threat '+Math.round(w.t):'')+(w.note?' · '+w.note:'');}
+$('wv').addEventListener('input',function(e){show(+e.target.value)});
+$('wj').innerHTML=[1,5,12,20,25,40,46,60,75,80,90,100].filter(function(n){return n<=W.length}).map(function(n){return '<button type="button" data-n="'+n+'">'+n+'</button>'}).join('');
+$('wj').addEventListener('click',function(e){var n=e.target&&e.target.getAttribute('data-n');if(n)show(+n)});
+show(Math.min(40,W.length));
+</script>
+</body>
+</html>
+`;
+writeFileSync(join(HERE, 'index.html'), html);
+console.log('index.html', html.length, 'bytes;', made.size, 'pictures;', readdirSync(IMG).length, 'files in img/');
